@@ -25,17 +25,18 @@ export interface AnimalDef {
   climbs?: boolean;
 }
 
+/** Ticks between an animal's steps, wandering (`walk`) and fleeing (`run`): four and two times slower since 2026-11-28 (the user: "the animals move too quickly ... i need time to see what they're doing"). */
 export const ANIMALS: Record<AnimalKind, AnimalDef> = {
-  grouse: { name: 'grouse', count: 10, walk: 12, run: 3, active: [[5, 20]], sense: 2, game: 1, range: 10 },
-  hare: { name: 'hare', count: 12, walk: 6, run: 3, active: [[4, 9], [18, 23]], sense: 4, game: 0, range: 10 },
-  marmot: { name: 'marmot', count: 8, walk: 9, run: 4, active: [[7, 19]], sense: 6, game: 2, range: 6 },
-  jay: { name: 'jay', count: 6, walk: 4, run: 2, active: [[5, 20]], sense: 3, range: 18, flies: true },
-  packrat: { name: 'pack rat', count: 3, walk: 6, run: 4, active: [[21, 24], [0, 5]], sense: 2, range: 26 },
-  porcupine: { name: 'porcupine', count: 2, walk: 15, run: 12, active: [[20, 24], [0, 6]], sense: 1, range: 12 },
-  bear: { name: 'black bear', count: 1, walk: 8, run: 4, active: [[6, 21]], sense: 9, danger: 0, range: 22 },
-  elk: { name: 'elk', count: 6, walk: 8, run: 4, active: [[5, 22]], sense: 6, danger: 1, range: 14 },
-  cougar: { name: 'cougar', count: 1, walk: 7, run: 3, active: [[17, 24], [0, 7]], sense: 12, danger: 2, range: 26 },
-  goat: { name: 'mountain goat', count: 4, walk: 10, run: 6, active: [[6, 20]], sense: 6, range: 10, climbs: true },
+  grouse: { name: 'grouse', count: 10, walk: 48, run: 6, active: [[5, 20]], sense: 2, game: 1, range: 10 },
+  hare: { name: 'hare', count: 12, walk: 24, run: 6, active: [[4, 9], [18, 23]], sense: 4, game: 0, range: 10 },
+  marmot: { name: 'marmot', count: 8, walk: 36, run: 8, active: [[7, 19]], sense: 6, game: 2, range: 6 },
+  jay: { name: 'jay', count: 6, walk: 16, run: 4, active: [[5, 20]], sense: 3, range: 18, flies: true },
+  packrat: { name: 'pack rat', count: 3, walk: 24, run: 8, active: [[21, 24], [0, 5]], sense: 2, range: 26 },
+  porcupine: { name: 'porcupine', count: 2, walk: 60, run: 24, active: [[20, 24], [0, 6]], sense: 1, range: 12 },
+  bear: { name: 'black bear', count: 1, walk: 32, run: 8, active: [[6, 21]], sense: 9, danger: 0, range: 22 },
+  elk: { name: 'elk', count: 6, walk: 32, run: 8, active: [[5, 22]], sense: 6, danger: 1, range: 14 },
+  cougar: { name: 'cougar', count: 1, walk: 28, run: 6, active: [[17, 24], [0, 7]], sense: 12, danger: 2, range: 26 },
+  goat: { name: 'mountain goat', count: 4, walk: 40, run: 12, active: [[6, 20]], sense: 6, range: 10, climbs: true },
 };
 
 export const KINDS = Object.keys(ANIMALS) as AnimalKind[];

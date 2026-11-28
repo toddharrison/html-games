@@ -21,6 +21,7 @@ import { ALL, periodAt } from './weather.ts';
 import { sightOf } from './sight.ts';
 import { stepHazards } from './hazards.ts';
 import { animalAt } from './animals.ts';
+import { lightningTree } from './wildfire.ts';
 import { addCondition } from './body.ts';
 import { ANIMAL_TEXT } from '../content/animalText.ts';
 import { idx, inBounds, passable, scrambleAt, stepTicks, type World } from './world.ts';
@@ -229,6 +230,9 @@ function apply(state: GameState, world: World, cmd: Command, events: SimEvent[])
       break;
     case 'debug-safe':
       state.dev = { ...state.dev, safe: cmd.on };
+      break;
+    case 'debug-strike':
+      if (lightningTree(state, world, events, true)) events.push({ type: 'lightning', near: true });
       break;
     case 'debug-free':
       state.dev = { ...state.dev, safe: state.dev?.safe ?? false };

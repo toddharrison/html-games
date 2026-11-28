@@ -125,7 +125,8 @@ export interface Animal {
   /** Its home. */
   hx: number;
   hy: number;
-  mode: 'wander' | 'flee' | 'warn' | 'leave' | 'stalk' | 'gone';
+  /** `den`: down its burrow out of the rain or snow (marmots, pack rats), out of sight until it passes. */
+  mode: 'wander' | 'flee' | 'warn' | 'leave' | 'stalk' | 'gone' | 'den';
   t: number;
   timer: number;
   /** Where it is heading (jays), or -1. */
@@ -214,6 +215,13 @@ export interface SkySet {
   fog?: number;
 }
 
+/** A tree burning, from lightning or a fire spreading (sim/wildfire.ts): where, and until when. */
+export interface TreeFire {
+  x: number;
+  y: number;
+  until: number;
+}
+
 export interface GameState {
   /** The save format's version (SPEC 11.6). */
   schema: number;
@@ -238,6 +246,8 @@ export interface GameState {
   builds: Build[];
   /** Counts of things that have happened, for reflection and insights (SPEC 8.1). Looked up, never iterated. */
   memory: Record<string, number>;
+  /** Trees burning (sorted by row, then column) and the tiles burnt out (tile index -> tick); absent until lightning first sets a tree alight (sim/wildfire.ts). Looked up, never iterated. */
+  wild?: { burning: TreeFire[]; burnt: Record<string, number> };
   /** A lightning-struck snag still smouldering, and until when (SPEC 8.3, captured fire). */
   smoulder: { x: number; y: number; until: number } | null;
   /** The run's weather, fixed at the start (SPEC 6.5): an index into weather.ts's ALL for each 3-hour period. */
@@ -297,6 +307,8 @@ export type Command =
   | { t: number; c: 'debug-vital'; vital: keyof Vitals; value: number }
   /** Free builds (the dev panel): anything known or not is made and built from nothing, nothing used up. */
   | { t: number; c: 'debug-free'; on: boolean }
+  /** Lightning strikes a tree near the survivor now (the dev panel), with its flash. */
+  | { t: number; c: 'debug-strike' }
   /** Free roam (the dev panel): the survivor can't be hurt and has no thoughts to stop for. */
   | { t: number; c: 'debug-safe'; on: boolean }
   /** The weather from `ahead` forecast periods on (0 is now) becomes `w`, an index into weather.ts's ALL. */
@@ -316,7 +328,7 @@ export type SimEvent =
   | { type: 'fire-lit'; x: number; y: number }
   | { type: 'say'; text: string }
   /** A thought of the survivor's (sim/thoughts.ts), and how to act on it. */
-  | { type: 'thought'; text: string; hint: string }
+  | { type: 'thought'; text: string; hint: string; at?: { x: number; y: number } }
   | { type: 'task-start'; action: string }
   | { type: 'task-done'; action: string }
   | { type: 'eat' }
@@ -328,11 +340,14 @@ export type SimEvent =
   | { type: 'wake' }
   | { type: 'over'; kind: 'death' | 'rescue' }
   | { type: 'weather'; id: string }
-  | { type: 'lightning' }
+  /** A flash of lightning; `near` when it struck a tree close by (a crack at once, not a rumble). */
+  | { type: 'lightning'; near?: boolean }
   | { type: 'animal'; kind: string; what: string }
   | { type: 'aircraft' }
   | { type: 'storm' }
   | { type: 'slide' }
   | { type: 'snow'; band: number }
   | { type: 'notice'; x: number; y: number }
+  /** Something the kid saw and said, and where: the screen marks the spot a moment (2026-11-28). */
+  | { type: 'seen'; x: number; y: number }
   | { type: 'fish'; what: 'spooked' | 'caught' };

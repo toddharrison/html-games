@@ -4,6 +4,7 @@
 
 import { MIN, SCREEN_H, SCREEN_W, SUB, TILE } from '../content/balance.ts';
 import { F, T, TERRAIN } from '../content/terrain.ts';
+import { abroad } from '../sim/animals.ts';
 import type { Fire, GameState } from '../sim/state.ts';
 import { burning } from '../sim/surroundings.ts';
 import { sightCircles } from '../sim/step.ts';
@@ -104,6 +105,10 @@ export class Renderer {
   /** Where each fish is drawn (world pixels), easing toward its tile; rings where trout rise at dusk. */
   private readonly fishAt = new Map<number, { x: number; y: number; left: boolean }>();
   /** Each animal's glide between tiles (`animalAt`): from, to, when it set off, how long it takes, when its tile last changed. */
+  /** Where the kid saw something, marked a moment (`markSeen`). */
+  private marks: { x: number; y: number; until: number; born: number }[] = [];
+  /** Charred versions of drawings (`charred`). */
+  private readonly charCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   private readonly animalGlide = new Map<number, { fx: number; fy: number; tx: number; ty: number; t0: number; dur: number; changed: number }>();
   private rings: { x: number; y: number; t: number }[] = [];
   private lastFrame = 0;
@@ -134,6 +139,69 @@ export class Renderer {
   private byFalls = new Uint8Array(0);
   private clouds: HTMLCanvasElement | null = null;
   private mistBlob: HTMLCanvasElement | null = null;
+
+  /**
+   * Mark where something the kid saw is (a `seen` or `notice` event, or a thought about a place), so the
+   * player sees it too (2026-11-28): a pencilled ring round it, or an arrow at the screen's edge if it's off
+   * the screen, for `ms`, then fading.
+   */
+  markSeen(x: number, y: number, now: number, ms = 3500): void {
+    const same = this.marks.find((m) => m.x === x && m.y === y);
+    if (same) same.until = Math.max(same.until, now + ms);
+    else this.marks.push({ x, y, until: now + ms, born: now });
+  }
+
+  /** While a note about it is open, a mark stays (and fades a couple of seconds after it closes). */
+  holdMarks(now: number): void {
+    for (const m of this.marks) m.until = Math.max(m.until, now + 2500);
+  }
+
+  private drawMarks(cam: Camera, timeMs: number): void {
+    this.marks = this.marks.filter((m) => m.until > timeMs);
+    if (!this.marks.length) return;
+    const g = this.g;
+    // From the survivor's place on the screen, toward each mark.
+    const ox = this.snap(cam.px * TILE) - cam.x + 8;
+    const oy = this.snap(cam.py * TILE) - cam.y + 8;
+    for (const m of this.marks) {
+      const a = Math.min(1, (m.until - timeMs) / 800) * Math.min(1, (timeMs - m.born) / 200);
+      const sx = m.x * TILE + 8 - cam.x;
+      const sy = m.y * TILE + 8 - cam.y;
+      const pulse = Math.sin((timeMs - m.born) / 180) * 1.5;
+      g.lineWidth = 1;
+      if (sx > 6 && sy > 6 && sx < SCREEN_W - 6 && sy < SCREEN_H - 6) {
+        // A ring pencilled round it, twice over, a little off, like the kid's notebook.
+        g.strokeStyle = `rgba(250,236,196,${0.9 * a})`;
+        g.beginPath();
+        g.ellipse(sx, sy, 12 + pulse, 9 + pulse * 0.7, -0.15, 0, Math.PI * 2);
+        g.stroke();
+        g.strokeStyle = `rgba(250,236,196,${0.45 * a})`;
+        g.beginPath();
+        g.ellipse(sx + 1, sy - 0.5, 13 + pulse, 10 + pulse * 0.7, 0.1, 0.3, Math.PI * 2.1);
+        g.stroke();
+        continue;
+      }
+      // Off the screen: an arrow at its edge, pointing the way.
+      const dx = sx - ox;
+      const dy = sy - oy;
+      const k = Math.min((SCREEN_W / 2 - 10) / Math.max(1e-6, Math.abs(dx)), (SCREEN_H / 2 - 10) / Math.max(1e-6, Math.abs(dy)));
+      const ax = SCREEN_W / 2 + dx * k;
+      const ay = SCREEN_H / 2 + dy * k;
+      const ang = Math.atan2(dy, dx);
+      g.save();
+      g.translate(ax, ay);
+      g.rotate(ang);
+      g.fillStyle = `rgba(250,236,196,${0.9 * a})`;
+      g.beginPath();
+      g.moveTo(6 + pulse, 0);
+      g.lineTo(-3, -5);
+      g.lineTo(-1, 0);
+      g.lineTo(-3, 5);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+  }
 
   lightning(now: number): void {
     this.flashAt = now;
@@ -468,6 +536,20 @@ export class Renderer {
     this.ground.setSeason(this.season);
     this.ground.draw(g, cam.x, cam.y, SCREEN_W, SCREEN_H);
     this.water(cam, timeMs, x0, y0, x1, y1);
+    // Scorched ground where a tree has burned (sim/wildfire.ts), flat under everything that stands.
+    const burnt = state.wild?.burnt;
+    if (burnt) {
+      g.fillStyle = 'rgba(28,22,18,0.5)';
+      for (const key in burnt) {
+        const i = Number(key);
+        const bx = i % world.size;
+        const by = (i - bx) / world.size;
+        if (bx < x0 - 1 || bx > x1 + 1 || by < y0 - 1 || by > y1 + 1) continue;
+        g.beginPath();
+        g.ellipse(bx * TILE + 8 - cam.x, by * TILE + 12 - cam.y, 9 + rh(bx, by, 150) * 4, 5 + rh(bx, by, 151) * 2, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
     this.fish(state, cam, timeMs, dt);
     // The scar the crash ploughed, flat on the ground under everything that stands.
     const wr = this.wreck;
@@ -493,8 +575,11 @@ export class Renderer {
 
     const wind = weatherNow(state, world).wind;
     this.swayPhase += (dt * 1000) / (900 - wind * 400);
-    this.cloudDrift += dt * (3 + wind * 14);
+    // Cloud shadows sail across the ground with the wind: a screen in half a minute in a breeze (2026-11-28: they crept).
+    this.cloudDrift += dt * (10 + wind * 30);
     const sway = (x: number, y: number) => Math.round(Math.sin(this.swayPhase + x * 0.9 + y * 0.43) * (0.55 + wind * 1.6));
+    // The grass's tips, bending in heavier wind; under everything standing.
+    this.ground.tips(g, cam.x, cam.y, SCREEN_W, SCREEN_H, this.swayPhase, wind);
     const sun = this.sun(state);
     const day = clock(state.tick).day;
     const shadows: [number, number, number, number][] = [];
@@ -506,6 +591,9 @@ export class Renderer {
     // Rows below the view are included: a tall tree there can reach up into it (three tiles).
     const layer: (() => void)[] = [];
     const over: (() => void)[] = [];
+    // Trees burning (sim/wildfire.ts), by tile, for this frame.
+    const fireTiles = new Set<number>();
+    for (const f of state.wild?.burning ?? []) fireTiles.add(idx(f.x, f.y));
     // Whether anything tall stands over the survivor this frame (each fades, but several together can hide them).
     let hidden = false;
     const pcol = Math.round(cam.px);
@@ -578,7 +666,9 @@ export class Renderer {
             f === F.aspen ? this.aspenLeaf(world, tx, ty, day) : 0,
             this.treeForm[i] as ConiferForm,
           );
-          const t = { c: this.snowy(bare.c, i), crown: bare.crown };
+          // Burnt by a wildfire (sim/wildfire.ts): a charred silhouette for the rest of the run.
+          const burnt = state.wild?.burnt[i] !== undefined;
+          const t = { c: burnt ? this.charred(bare.c) : this.snowy(bare.c, i), crown: bare.crown };
           // Trees grow where their seed fell, not on the grid: each off its tile's centre (`treeOffset`).
           const [jx, jy] = this.treeOffset(tx, ty);
           const left = sx + 8 + jx - Math.floor(t.c.width / 2);
@@ -590,9 +680,10 @@ export class Renderer {
           const under = tx === pcol && ty === prow;
           const behind = under || (prow < ty && survivorPx + 12 > left + 3 && survivorPx + 4 < left + t.c.width - 3 && survivorPy + 14 > top && survivorPy < sy);
           if (behind) hidden = true;
-          const s = sway(tx, ty);
+          const s = burnt ? 0 : sway(tx, ty);
           // Stripped bark leaves the raw wood showing, for the rest of the run.
           const stripped = barkStripped(state, i);
+          const onFire = fireTiles.has(i);
           (under ? over : layer).push(() => {
             if (behind) g.globalAlpha = 0.45;
             g.drawImage(t.c, 0, 0, t.c.width, t.crown, left + s, top, t.c.width, t.crown);
@@ -602,6 +693,13 @@ export class Renderer {
               g.fillRect(sx + 7 + jx, sy + 12 + jy, 2, 3);
             }
             g.globalAlpha = 1;
+            // Burning: blackening, flames through the crown, smoke rising.
+            if (onFire) {
+              g.globalAlpha = 0.55;
+              g.drawImage(this.charred(bare.c), left, top);
+              g.globalAlpha = 1;
+              this.flames(left + t.c.width / 2, top, h, t.c.width, timeMs, i, wind);
+            }
           });
           continue;
         }
@@ -621,7 +719,7 @@ export class Renderer {
             const [jx, jy] = this.treeOffset(tx, ty);
             for (const [ox, oy, size] of parts) {
               const t = this.tree(F.conifer, size, (v + ox + 9) % CONIFER_VARIANTS, 0, this.treeForm[i] as ConiferForm);
-              g.drawImage(this.snowy(t.c, i), sx + 8 + Math.round(jx / 2) + ox - Math.floor(t.c.width / 2), sy + 16 + Math.round(jy / 2) + oy - t.c.height);
+              g.drawImage(state.wild?.burnt[i] !== undefined ? this.charred(t.c) : this.snowy(t.c, i), sx + 8 + Math.round(jx / 2) + ox - Math.floor(t.c.width / 2), sy + 16 + Math.round(jy / 2) + oy - t.c.height);
             }
             g.globalAlpha = 1;
           });
@@ -747,6 +845,7 @@ export class Renderer {
     this.light(state, cam, timeMs);
     // What the kid is going through, over everything (render/feel.ts).
     drawFeel(g, state, world, this.snap(cam.px * TILE) - cam.x, this.snap(cam.py * TILE) - cam.y, timeMs, this.reduceFlashes);
+    this.drawMarks(cam, timeMs);
     this.ground.warm(cam.x, cam.y, SCREEN_W, SCREEN_H);
     if (ghost) drawGhost(g, ghost.kind, ghost.x * TILE - cam.x, ghost.y * TILE - cam.y, ghost.ok);
     return cam;
@@ -860,8 +959,19 @@ export class Renderer {
       });
     }
     for (const f of state.fires) if (f.y === ty) layer.push(() => this.drawFire(f, f.x * TILE - cam.x, f.y * TILE - cam.y, timeMs));
+    // A fallen trunk, the snag, or a young stand burning (trees draw their own flames).
+    for (const f of state.wild?.burning ?? []) {
+      if (f.y !== ty || f.x < x0 - 2 || f.x > x1 + 2) continue;
+      const ft = this.world!.feature[idx(f.x, f.y)];
+      if (ft === F.conifer || ft === F.aspen || ft === F.stunted) continue;
+      const fx = f.x * TILE + 8 - cam.x;
+      const fy = f.y * TILE - cam.y;
+      const tall = ft === F.snag ? 50 : ft === F.thicket ? 26 : 12;
+      const wind = weatherNow(state, this.world!).wind;
+      layer.push(() => this.flames(fx, fy + 16 - tall, tall, ft === F.log ? 22 : 16, timeMs, idx(f.x, f.y), wind));
+    }
     for (const a of state.animals) {
-      if (a.y !== ty || a.x < x0 || a.x > x1 || a.mode === 'gone') continue;
+      if (a.y !== ty || a.x < x0 || a.x > x1 || !abroad(a)) continue;
       const near = Math.max(Math.abs(a.x - state.player.x), Math.abs(a.y - state.player.y));
       if (a.kind === 'grouse' && a.mode !== 'flee' && near > 2) continue;
       const last = this.lastX.get(a.id) ?? a.x;
@@ -874,6 +984,60 @@ export class Renderer {
       const ay = Math.round(wy) - cam.y;
       if (a.kind !== 'jay') shadows.push([ax + 8, ay + 15, 8, 8]);
       layer.push(() => g.drawImage(this.atlas.animal(a.kind, this.facingLeft.get(a.id) ?? false), ax, ay - bob));
+    }
+  }
+
+  /** A drawing burnt black, keeping its shape: a tree after a wildfire. Cached per drawing. */
+  private charred(c: HTMLCanvasElement): HTMLCanvasElement {
+    let out = this.charCache.get(c);
+    if (!out) {
+      out = document.createElement('canvas');
+      out.width = c.width;
+      out.height = c.height;
+      const cg = out.getContext('2d')!;
+      cg.drawImage(c, 0, 0);
+      cg.globalCompositeOperation = 'source-atop';
+      cg.fillStyle = 'rgba(34,27,22,0.92)';
+      cg.fillRect(0, 0, c.width, c.height);
+      // A few embers' worth of grey ash on the upper edges.
+      cg.fillStyle = 'rgba(120,112,104,0.35)';
+      cg.fillRect(0, 0, c.width, Math.ceil(c.height * 0.15));
+      this.charCache.set(c, out);
+    }
+    return out;
+  }
+
+  /**
+   * Flames through something burning (a tree's crown: `top` to `top + h`, `w` wide, round `cx`), flickering,
+   * and smoke rising from the top and leaning with the wind.
+   */
+  private flames(cx: number, top: number, h: number, w: number, timeMs: number, seed: number, wind: number): void {
+    const g = this.g;
+    const frame = Math.floor(timeMs / 110);
+    // A glow through the whole crown, pulsing.
+    const glow = g.createRadialGradient(cx, top + h * 0.5, 0, cx, top + h * 0.5, Math.max(w, h) * 0.6);
+    const pulse = 0.35 + rh(1, frame, seed) * 0.15;
+    glow.addColorStop(0, `rgba(255,170,60,${pulse})`);
+    glow.addColorStop(1, 'rgba(255,120,40,0)');
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = glow;
+    g.fillRect(cx - w, top - 4, w * 2, h + 8);
+    g.globalCompositeOperation = 'source-over';
+    // Tongues of flame licking up through it, brightest low and in the middle.
+    const cols = ['#fff1b0', '#ffd36a', '#ffa23a', '#ff7a22', '#e0441a'];
+    for (let k = 0; k < 30; k++) {
+      const across = rh(k, frame, seed) - 0.5;
+      const fx = Math.round(cx + across * w * 0.85);
+      const fy = Math.round(top + h * 0.1 + rh(k + 40, frame, seed) * h * 0.85);
+      const tall = 3 + Math.floor(rh(k + 80, frame, seed) * 5 * (1 - Math.abs(across)));
+      g.fillStyle = cols[Math.min(4, Math.floor(Math.abs(across) * 6 + rh(k + 120, frame, seed) * 2))]!;
+      g.fillRect(fx, fy - tall, k % 3 === 0 ? 2 : 1, tall);
+    }
+    for (let k = 0; k < 7; k++) {
+      const age = (timeMs / 2200 + k / 7 + (seed % 7) / 7) % 1;
+      g.fillStyle = `rgba(70,66,62,${0.45 * (1 - age)})`;
+      const r = 2 + Math.round(age * 4);
+      g.fillRect(Math.round(cx - r + Math.sin(age * 4 + k) * 2 + age * 18 * (0.3 + wind)), Math.round(top - age * 46), r * 2, r * 2);
     }
   }
 
@@ -896,7 +1060,7 @@ export class Renderer {
     };
     if (x !== m.tx || y !== m.ty) {
       const [cx, cy] = at(timeMs);
-      m.dur = Math.max(80, Math.min(600, timeMs - m.changed));
+      m.dur = Math.max(80, Math.min(900, timeMs - m.changed));
       m.changed = timeMs;
       m.fx = cx;
       m.fy = cy;
@@ -1059,7 +1223,7 @@ export class Renderer {
     const ox = (((-cam.x * 0.98 + drift) % size) + size) % size;
     const oy = (((-cam.y * 0.98 + drift * 0.35) % size) + size) % size;
     const g = this.g;
-    g.globalAlpha = def.gloom > 0.1 ? 0.12 : 0.16;
+    g.globalAlpha = def.gloom > 0.1 ? 0.15 : 0.2;
     g.imageSmoothingEnabled = true;
     g.globalCompositeOperation = 'multiply';
     for (let y = oy - size; y < SCREEN_H; y += size) for (let x = ox - size; x < SCREEN_W; x += size) g.drawImage(this.clouds, x, y, size, size);

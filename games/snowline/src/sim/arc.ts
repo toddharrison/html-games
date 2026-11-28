@@ -87,6 +87,8 @@ export function signalChance(s: GameState, w: World): number {
     }
     best = Math.max(best, p);
   }
+  // A burning tree puts up a column of smoke: hard to miss from the air, the higher the better.
+  for (const t of s.wild?.burning ?? []) best = Math.max(best, 0.35 + 0.1 * w.band[idx(t.x, t.y)]!);
   if ((s.memory['mirror-at'] ?? -1e9) >= s.tick - FLIGHT_MINUTES * MIN && skyNow(s).clear) best += 0.25;
   return Math.max(0, Math.min(0.95, best));
 }

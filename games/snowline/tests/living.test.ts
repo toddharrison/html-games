@@ -131,7 +131,8 @@ describe('animals (SPEC 9)', () => {
     const hare = animal(state, 'hare', 128, 131);
     step(state, world, [{ t: state.tick, c: 'move', dir: 2 }]);
     runTo(state, world, [{ t: state.tick, c: 'halt' }], state.tick + 60);
-    expect(hare.mode === 'flee' || Math.abs(hare.y - state.player.y) > 2).toBe(true);
+    // Fled: still running, or well away (any way: it may bolt sideways).
+    expect(hare.mode === 'flee' || Math.max(Math.abs(hare.x - state.player.x), Math.abs(hare.y - state.player.y)) > 2).toBe(true);
   });
 
   function bear(deterrent: 'face' | 'noise' | 'fire') {

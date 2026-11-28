@@ -19,7 +19,7 @@ import {
   WEATHER_IDS,
   type WeatherId,
 } from '../content/weather.ts';
-import { BAND_COOLING, BLOWING, DAY, DAY_CURVE, HOUR, MIN, NIGHT_POOLING, SEASON_BASE, SEASON_COOLING, START_MINUTE } from '../content/balance.ts';
+import { BAND_COOLING, BLOWING, DAY, DAY_CURVE, HOUR, MIN, NIGHT_POOLING, SEASON_BASE, SEASON_COOLING, START_MINUTE, WEATHER_EASE } from '../content/balance.ts';
 import { T } from '../content/terrain.ts';
 import { learn, see } from './knowledge.ts';
 import { say } from './log.ts';
@@ -134,15 +134,31 @@ export interface Sky {
   set: boolean;
 }
 
+/**
+ * The forecast's wind, rain, fog, and cloud now: a new period's come on over `WEATHER_EASE` minutes from
+ * the last one's, slowly at first (smoothstep), so rain starts as a few drops and builds, and stops the same way.
+ */
+function eased(s: GameState): { wind: number; rain: number; fog: number; gloom: number } {
+  const d = WEATHER[weatherAt(s)];
+  const since = ((START_MINUTE * MIN + s.tick) % PERIOD_TICKS) / MIN;
+  if (since >= WEATHER_EASE || periodAt(s.tick) === 0) return d;
+  const p = WEATHER[weatherAt(s, s.tick - (since + 1) * MIN)];
+  const k = since / WEATHER_EASE;
+  const t = k * k * (3 - 2 * k);
+  const mix = (a: number, b: number) => a + (b - a) * t;
+  return { wind: mix(p.wind, d.wind), rain: mix(p.rain, d.rain), fog: mix(p.fog, d.fog), gloom: mix(p.gloom, d.gloom) };
+}
+
 export function skyNow(s: GameState): Sky {
   const id = weatherAt(s);
   const d = WEATHER[id];
+  const e = eased(s);
   const o = s.dev?.sky;
-  if (!o) return { id, name: d.name, day: d.day, night: d.night, wind: d.wind, rain: d.rain, wet: d.wet, thunder: d.thunder ? 2 : -1, fog: d.fog, gloom: d.gloom, clear: id === 'clear', set: false };
-  const wind = o.wind ?? d.wind;
-  const rain = o.rain ?? d.rain;
-  const fog = o.fog ?? d.fog;
-  const gloom = o.cloud ?? d.gloom;
+  if (!o) return { id, name: d.name, day: d.day, night: d.night, wind: e.wind, rain: e.rain, wet: e.rain > 0, thunder: d.thunder ? 2 : -1, fog: e.fog, gloom: e.gloom, clear: id === 'clear', set: false };
+  const wind = o.wind ?? e.wind;
+  const rain = o.rain ?? e.rain;
+  const fog = o.fog ?? e.fog;
+  const gloom = o.cloud ?? e.gloom;
   const thunder = o.thunder ?? (d.thunder ? 2 : -1);
   const wet = rain > 0;
   const clear = gloom < 0.05 && !wet && fog < 0.05;
@@ -177,14 +193,20 @@ export function baseAir(s: GameState, band: number): number {
   return SEASON_BASE - SEASON_COOLING * days + curve - BAND_COOLING * band - (night && band === 0 ? NIGHT_POOLING : 0);
 }
 
+/** Is what's falling in a band snow? Where the snowline has come down to, and anywhere it's freezing (2026-11-28). */
+export function snowingAt(s: GameState, band: number, sky = skyNow(s)): boolean {
+  const h = clock(s.tick).hour;
+  const night = h < 6 || h >= 21;
+  return sky.wet && (sky.snow ?? (band >= snowBand(s.tick) || baseAir(s, band) + (night ? sky.night : sky.day) < 0.5));
+}
+
 /** The weather where the survivor stands. */
 export function weatherNow(s: GameState, w?: World): { temp: number; wind: number; wetting: boolean; hot: boolean; snow: boolean; fog: number } {
   const sky = skyNow(s);
   const h = clock(s.tick).hour;
   const night = h < 6 || h >= 21;
   const band = w ? w.band[idx(s.player.x, s.player.y)]! : 0;
-  // It falls as snow where the snowline has come down to, and anywhere it's freezing (2026-11-28).
-  const snow = sky.wet && (sky.snow ?? (band >= snowBand(s.tick) || baseAir(s, band) + (night ? sky.night : sky.day) < 0.5));
+  const snow = snowingAt(s, band, sky);
   return {
     temp: (night ? sky.night : sky.day) - (snow ? 3 : 0),
     wind: sky.wind * (1 + band * 0.15),
@@ -215,7 +237,7 @@ function stormWithin(s: GameState, fromTick: number, hours: number): boolean {
 }
 
 /** Each game minute: signs, lightning, and a thunderstorm's toll at night. */
-export function weatherMinute(s: GameState, w: World, ev: SimEvent[], strike: () => void): void {
+export function weatherMinute(s: GameState, w: World, ev: SimEvent[], strike: () => void, strikeTree: () => boolean): void {
   const c = clock(s.tick);
   const id = weatherAt(s);
   const awake = !s.sleep || s.sleep.awake;
@@ -229,10 +251,20 @@ export function weatherMinute(s: GameState, w: World, ev: SimEvent[], strike: ()
   }
 
   // Lightning in a thunderstorm; it may set the split snag smouldering (captured fire, SPEC 8.3).
+  // One fire at most from each storm (2026-11-28, the user: "no multiple fires per lightning storm"): once
+  // a flash has set the snag or a tree alight, the rest of that storm's flashes only flash.
   const overhead = skyNow(s).thunder === 2;
   if (overhead && chance(s.rng.weather, 1 / 40)) {
-    ev.push({ type: 'lightning' });
-    if (!s.smoulder && chance(s.rng.weather, 0.12)) strike();
+    const flash: SimEvent = { type: 'lightning' };
+    ev.push(flash);
+    const storm = stormStart(s);
+    if (s.memory['storm-fire'] !== storm) {
+      const had = s.smoulder;
+      if (!s.smoulder && chance(s.rng.weather, 0.12)) strike();
+      // Or it hits a tree near the survivor and sets it burning (sim/wildfire.ts): a crack at once, close by.
+      else if (strikeTree()) flash.near = true;
+      if (flash.near || (s.smoulder && s.smoulder !== had)) s.memory['storm-fire'] = storm;
+    }
   }
   if (overhead && id !== 'severe' && (c.hour >= 21 || c.hour < 5)) s.vitals.morale = Math.max(0, s.vitals.morale - 0.03);
 
@@ -243,6 +275,13 @@ export function weatherMinute(s: GameState, w: World, ev: SimEvent[], strike: ()
     for (const p of due) judgeSign(s, p.d, p.t - (SIGN_LEAD + 3) * HOUR, ev);
   }
   void w;
+}
+
+/** The forecast period this storm began in: back through the thundery periods before this one (this one, if it's set by hand). */
+function stormStart(s: GameState): number {
+  let p = Math.min(s.weather.f.length - 1, periodAt(s.tick));
+  while (p > 0 && WEATHER[ALL[s.weather.f[p - 1]!]!].thunder && WEATHER[ALL[s.weather.f[p]!]!].thunder) p--;
+  return p;
 }
 
 function showSigns(s: GameState, ev: SimEvent[]): void {

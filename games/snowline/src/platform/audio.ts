@@ -148,7 +148,8 @@ export class Sound {
     const ctx = this.ctx;
     const kit = this.kit;
     if (!ctx || !kit) return;
-    if (e.type === 'lightning') this.ambience?.lightning(rand(0.3, 3));
+    // A strike close by cracks at once; any other flash rumbles in after a moment.
+    if (e.type === 'lightning') this.ambience?.lightning(e.near ? 0.12 : rand(0.3, 3));
     effect(kit, e);
     const piece =
       e.type === 'fire-lit' && s && (s.memory['fires-lit'] ?? 0) <= 1 ? 'fire' : e.type === 'viewpoint' ? 'view' : e.type === 'snow' ? 'snow' : e.type === 'over' && e.kind === 'rescue' ? 'rescue' : '';

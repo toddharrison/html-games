@@ -10,4 +10,8 @@ export const TUNE = {
   plane: 0,
   /** Synthesized rain: how much is separate drops (the rest a matted wash). 0–1. Heavy rain adds more. */
   rainDrops: 0.4,
+  /** Recorded rain: how loud the bright hiss over heavy rain in the open is (the downpour recording has no top). */
+  rainTop: 0.8,
+  /** Drips off the trees: how loud one is. */
+  drips: 0.18,
 };

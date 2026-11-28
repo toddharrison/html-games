@@ -1,7 +1,7 @@
 // What the survivor's surroundings give them: shelter (SPEC 7.6), fire's light and warmth (8.3), and the
 // weather where they stand (6.5).
 
-import { FIRE_LIGHT } from '../content/balance.ts';
+import { FIRE_LIGHT, TREE_FIRE_LIGHT } from '../content/balance.ts';
 import { T } from '../content/terrain.ts';
 import type { Fire, GameState } from './state.ts';
 import { idx, type World } from './world.ts';
@@ -53,6 +53,8 @@ export function lightsOf(s: GameState): { x: number; y: number; radius: number }
     if (burning(f)) out.push({ x: f.x, y: f.y, radius: FIRE_LIGHT });
     else if (f.coals > 0 && !f.banked) out.push({ x: f.x, y: f.y, radius: 1 });
   }
+  // A burning tree lights the ground round it (sim/wildfire.ts).
+  for (const t of s.wild?.burning ?? []) out.push({ x: t.x, y: t.y, radius: TREE_FIRE_LIGHT });
   return out;
 }
 
@@ -73,6 +75,13 @@ export function warmthNear(s: GameState, x: number, y: number): number {
     const d2 = dx * dx + dy * dy;
     if (d2 > reach * reach) continue;
     best = Math.max(best, (1 - d2 / (reach * reach + 1)) * (reflect ? 1.3 : 1));
+  }
+  // A burning tree warms like a fire, a little further.
+  for (const t of s.wild?.burning ?? []) {
+    const dx = t.x - x;
+    const dy = t.y - y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= 16) best = Math.max(best, 1 - d2 / 17);
   }
   return best;
 }

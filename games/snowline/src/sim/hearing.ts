@@ -13,15 +13,15 @@
 
 import { ANIMALS, RUT, TROUT_RUN, type AnimalKind } from '../content/animals.ts';
 import { BAND, F, FLAG, T, WATER } from '../content/terrain.ts';
-import { PERIOD_HOURS } from '../content/weather.ts';
+import { PERIOD_HOURS, WEATHER } from '../content/weather.ts';
 import { MIN, START_MINUTE } from '../content/balance.ts';
-import { cheb } from './animals.ts';
-import { insectsKeptOff, insectsOut } from './hazards.ts';
+import { abroad, cheb, stormBound } from './animals.ts';
+import { insectsKeptOff, insectsOut, insectTime } from './hazards.ts';
 import { lowWater, lakeIce, snowpack } from './seasons.ts';
 import type { GameState } from './state.ts';
 import { burning, shelterAt } from './surroundings.ts';
 import { clock } from './time.ts';
-import { baseAir, periodAt, skyNow, weatherNow, ALL } from './weather.ts';
+import { baseAir, periodAt, skyNow, weatherAt, weatherNow, ALL } from './weather.ts';
 import { idx, inBounds, SIZE, type World } from './world.ts';
 
 /** Things heard from somewhere. */
@@ -76,6 +76,8 @@ export interface Beds {
   surface: 'open' | 'canopy' | 'shelter' | 'lake';
   /** Snow falling now (no patter, everything softer). */
   snowing: boolean;
+  /** Water dripping off the leaves and needles round about (or the overhang's lip), 0–1: in rain, and for a while after. */
+  drip: number;
   /** Mosquitoes at the ear, 0–1. */
   whine: number;
   /** Crickets, 0–1, and the air's warmth (their chirping quickens with it). */
@@ -229,11 +231,14 @@ export function waterEmitters(w: World): Emitter[] {
           le += 0.004 * e;
         }
       }
-      if ((t === T.marsh || t === T.reeds) && w.band[i]! <= BAND.montane) {
-        mp += 0.0015;
-        mx += 0.0015 * x;
-        my += 0.0015 * y;
-        me += 0.0015 * e;
+      // Where the insects rise, the same water the bites come from (`insectsOut`): wet ground thickest,
+      // then streams and shallows; low down only.
+      const bugs = w.band[i]! > BAND.montane ? 0 : t === T.marsh || t === T.reeds ? 0.005 : t === T.stream || t === T.gravel || t === T.shallows ? 0.003 : 0;
+      if (bugs) {
+        mp += bugs;
+        mx += bugs * x;
+        my += bugs * y;
+        me += bugs * e;
       }
     }
     if (sp > 0) out.push({ kind: 'stream', x: sx / sp, y: sy / sp, elev: se / sp, power: sp, rough: sr / sp });
@@ -293,6 +298,8 @@ interface Raw {
 }
 
 const RANGE = 48;
+/** How far off the insects over water are worked out at all. */
+const SWARM_RANGE = 8;
 
 export function hear(s: GameState, w: World): Hearing {
   const p = s.player;
@@ -311,24 +318,26 @@ export function hear(s: GameState, w: World): Hearing {
 
   // Water: the snow-fed falls and streams go quieter as the rivers drop; the lake's waves need wind and open water.
   const waves = (0.25 + wx.wind) * (1 - ice / 3);
-  const insectHour = ((hour >= 5 && hour < 8) || (hour >= 19 && hour < 22)) && day < 45 && !sky.wet;
+  // The insects over the water are heard before the kid walks into them (2026-11-28, the user: a warning).
+  const insectHour = insectTime(s);
   for (const e of waterEmitters(w)) {
     if (Math.abs(e.x - p.x) > RANGE || Math.abs(e.y - p.y) > RANGE) continue;
     if (e.kind === 'swarm') {
-      if (insectHour && Math.abs(e.x - p.x) <= 10 && Math.abs(e.y - p.y) <= 10) raw.push({ kind: 'swarm', x: e.x, y: e.y, elev: e.elev, power: e.power, rough: 0 });
+      if (insectHour && Math.abs(e.x - p.x) <= SWARM_RANGE && Math.abs(e.y - p.y) <= SWARM_RANGE) raw.push({ kind: 'swarm', x: e.x, y: e.y, elev: e.elev, power: e.power, rough: 0 });
       continue;
     }
     const scale = e.kind === 'lake' ? waves : 1 - 0.55 * low;
     raw.push({ kind: e.kind, x: e.x, y: e.y, elev: e.elev, power: e.power * scale, rough: e.rough });
   }
 
-  // Fires.
+  // Fires, and burning trees (louder: a whole tree going up).
   for (const f of s.fires) if (burning(f) && cheb(f.x, f.y, p.x, p.y) <= 12) raw.push({ kind: 'fire', x: f.x, y: f.y, elev: w.elev[idx(f.x, f.y)]!, power: f.signal ? 0.05 : 0.015, rough: 0 });
+  for (const t of s.wild?.burning ?? []) if (cheb(t.x, t.y, p.x, p.y) <= 24) raw.push({ kind: 'fire', x: t.x, y: t.y, elev: w.elev[idx(t.x, t.y)]!, power: 0.08, rough: 0 });
 
   // Animals, each when it would be making a noise.
   let hush = false;
   for (const a of s.animals) {
-    if (a.mode === 'gone') continue;
+    if (!abroad(a)) continue;
     const d = cheb(a.x, a.y, p.x, p.y);
     if (d > RANGE) continue;
     const at = idx(a.x, a.y);
@@ -337,8 +346,8 @@ export function hear(s: GameState, w: World): Hearing {
     const awake = active(a.kind, hour);
     switch (a.kind) {
       case 'jay':
-        // Loudest at a patch they're raiding: the safe berries (SPEC 9).
-        if (awake) push('jay', a.tx >= 0 && cheb(a.x, a.y, a.tx, a.ty) <= 2 ? 0.05 : 0.02);
+        // Loudest at a patch they're raiding: the safe berries (SPEC 9). Quiet, sitting out the rain.
+        if (awake && !stormBound(s, w, a)) push('jay', a.tx >= 0 && cheb(a.x, a.y, a.tx, a.ty) <= 2 ? 0.05 : 0.02);
         break;
       case 'marmot':
         if (a.mode === 'flee') push('whistle', 0.4);
@@ -416,6 +425,13 @@ export function hear(s: GameState, w: World): Hearing {
   const shelter = shelterAt(s, w, p.x, p.y);
   const rain = sky.wet && !wx.snow ? sky.rain : 0;
   const surface = shelter.rain >= 0.5 ? 'shelter' : forest > 0.35 ? 'canopy' : waterNear ? 'lake' : 'open';
+  // Drips off the trees: while it rains, and for two hours after a wet spell ends, fewer as they dry (the
+  // user, 2026-11-28: "need dripping sounds from leaves"). Not in snow: it lies on the branches.
+  const since = ((START_MINUTE * MIN + s.tick) % (PERIOD_HOURS * 60 * MIN)) / MIN;
+  const before = WEATHER[weatherAt(s, s.tick - (since + 1) * MIN)].rain;
+  const wetLeaves = wx.snow ? 0 : Math.max(rain, before * Math.max(0, 1 - since / 120) * (sky.wet ? 1 : 0.8));
+  const leafy = Math.min(1, (conifer + aspen * (1 - aspenBare(day, band))) / n / 0.35);
+  const drip = wetLeaves * Math.min(1, leafy + (shelter.rain >= 0.5 ? 0.6 : 0));
   const whine = insectsOut(s, w) && !insectsKeptOff(s, w) ? 0.6 : 0;
   const night = hour >= 21 || hour < 5;
   const crickets = night && day < 45 && band <= BAND.montane && !sky.wet && air > 4 ? Math.min(1, (air - 4) / 8) : 0;
@@ -461,6 +477,7 @@ export function hear(s: GameState, w: World): Hearing {
     rain,
     surface,
     snowing: wx.snow && sky.wet,
+    drip,
     whine,
     crickets,
     temp: air,

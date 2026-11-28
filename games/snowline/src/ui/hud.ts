@@ -22,19 +22,20 @@ export class Hud {
   private readonly when = h('div', { class: 'when' });
   /** What needs seeing to, on a slip of the notebook; a click opens the "How I feel" page. */
   private readonly slip = h('div', { class: 'slip', title: 'How I feel (click for the page)' });
-  /** Called when the slip is clicked. */
-  onSlip: () => void = () => {};
+  /** Called when the slip is clicked: `idle` when nothing needs seeing to and it shows only the notebook. */
+  onSlip: (idle: boolean) => void = () => {};
   private readonly task = h('div', { class: 'task' }, h('span', { class: 'label' }), h('span', { class: 'bar' }, h('span', { class: 'fill' })));
   private readonly lines = h('div', { class: 'lines' });
   private readonly caption = h('div', { class: 'caption' });
-  private lastKey = '';
+  /** What the slip shows now (`slipKey`); never '-' so the first update always draws it. */
+  private lastKey = '-';
   private shownLog = 0;
   private captionTimer = 0;
 
   constructor() {
     this.slip.addEventListener('mousedown', (e) => {
       e.stopPropagation();
-      this.onSlip();
+      this.onSlip(this.lastKey === '');
     });
     this.el.append(this.when, this.slip, this.task, this.lines, this.caption);
   }
@@ -43,7 +44,7 @@ export class Hud {
   reset(state: GameState): void {
     this.shownLog = state.log.length;
     this.lines.replaceChildren();
-    this.lastKey = '';
+    this.lastKey = '-';
   }
 
   update(s: GameState, taskLabel: string | null, w?: World): void {
@@ -63,6 +64,10 @@ export class Hud {
     if (key !== this.lastKey) {
       this.lastKey = key;
       this.slip.replaceChildren(...slipRows(s));
+      // All's well: just the notebook, to open it.
+      const idle = key === '';
+      this.slip.classList.toggle('idle', idle);
+      this.slip.title = idle ? 'The notebook (J)' : 'How I feel (click for the page)';
     }
 
     this.task.classList.toggle('on', !!s.task && !!taskLabel);

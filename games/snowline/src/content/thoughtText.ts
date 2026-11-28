@@ -162,6 +162,18 @@ export const OUTLET_THOUGHT: ThoughtText = {
   hint: 'The only way home is to be found. Search planes look for smoke, so keep a signal fire ready.',
 };
 
+/** Once, the first time the survivor stands at the foot of the rim by day (sim/thoughts.ts). */
+export const RIM_THOUGHT: ThoughtText = {
+  text: "It just goes straight up. Bare rock, wet and crumbling, higher than I can see the top of. Nobody could climb that without ropes, and I'd fall before I got halfway. This is the edge of my world now.",
+  hint: "The valley's walls can't be climbed: there's no walking out. Live here until you're found.",
+};
+
+/** Once, the first time a tree burns within ten tiles (lightning, sim/wildfire.ts). */
+export const TREE_FIRE_THOUGHT: ThoughtText = {
+  text: "That tree is on fire! The lightning did it. Fire I didn't have to make. I just can't get too close, or let it get between me and camp.",
+  hint: 'With some bark to carry them, you can take embers from a burning tree: right-click it. In a dry spell a fire spreads to the trees beside it; rain slows it down.',
+};
+
 /** Once, the first time the pockets overflow. */
 export const FULL_THOUGHT: ThoughtText = {
   text: "My hands are full. If I had something to carry things in...",

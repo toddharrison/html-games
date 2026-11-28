@@ -6,6 +6,7 @@
 // and replay export and import.
 
 import { BAND_NAMES, FEATURES, FLAG, TERRAIN } from '../content/terrain.ts';
+import { abroad } from '../sim/animals.ts';
 import { describeRules } from '../sim/rules.ts';
 import { STREAMS } from '../sim/rng.ts';
 import { clock, formatClock } from '../sim/time.ts';
@@ -32,6 +33,8 @@ export interface DebugActions {
   safe(on: boolean): void;
   /** Free builds on or off: make and build anything, from nothing. */
   free(on: boolean): void;
+  /** Lightning strikes a tree near the survivor. */
+  strike(): void;
   /** Open the real map, everything shown, to jump anywhere on. */
   jumpMap(): void;
   jump(x: number, y: number): void;
@@ -134,7 +137,7 @@ export class DebugPanel {
         ...TIMES.map(([name, at]) => h('button', { onclick: () => actions.skip(((at - this.minuteNow + 1440 - 1) % 1440) + 1) }, name)),
         h('button', { onclick: () => actions.skip(10 * 1440) }, '+10 days'),
       ),
-      h('div', { class: 'row' }, h('span', {}, 'weather'), weather, ...this.partLists(), h('button', { onclick: () => actions.sky(null) }, 'all forecast')),
+      h('div', { class: 'row' }, h('span', {}, 'weather'), weather, ...this.partLists(), h('button', { onclick: () => actions.sky(null) }, 'all forecast'), h('button', { onclick: () => actions.strike() }, 'lightning strike')),
       this.info,
       this.speedRow,
       h(
@@ -250,7 +253,7 @@ export class DebugPanel {
       hover ? `mouse ${hover.x},${hover.y}: ${tileInfo(w, hover.x, hover.y)}` : 'mouse: off the view',
       `viewpoints ${st.viewpoints.filter(Boolean).length}/${st.viewpoints.length} · fires ${st.fires.length} · weather ${skyLine(st)} · severe storm day ${st.weather.severeDay} · snowline band ${snowBand(st.tick)}`,
       `animals near: ${st.animals
-        .filter((a) => a.mode !== 'gone' && Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) <= 14)
+        .filter((a) => abroad(a) && Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) <= 14)
         .map((a) => `${a.kind}@${a.x},${a.y} ${a.mode}`)
         .join(', ') || 'none'}`,
       // What the sim says can be heard here (sim/hearing.ts): a `?` marks what's too faint to stand out.

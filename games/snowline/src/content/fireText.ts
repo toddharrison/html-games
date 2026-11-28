@@ -35,6 +35,10 @@ export const FIRE_MSG = {
   unlaid: (w: Who) => `${w.name} took the laid fire apart.`,
   banked: (w: Who) => `${w.name} buried the coals in ash for the night.`,
   wrapped: (w: Who) => `${w.name} wrapped a few live embers in bark.`,
+  /** Lightning sets a tree alight (sim/wildfire.ts): seen, or only heard and glimpsed. */
+  treeStruck: (seen: boolean) => (seen ? 'Lightning hit a tree close by with a crack like the sky splitting. The tree is burning!' : 'A crack of lightning, close. Somewhere out there, a tree is burning.'),
+  treeSpreads: () => 'The fire is spreading to the trees beside it.',
+  treeEmbers: (w: Who) => `${w.name} pulled a few glowing pieces from the burning tree and wrapped them in bark.`,
   snagEmbers: (w: Who) => `The snag was still smouldering. ${w.name} wrapped a few glowing pieces in bark.`,
   filled: (w: Who) => `${w.name} filled it with water.`,
   cooked: (w: Who, food: string) => `${w.name} cooked it over the fire: ${food}.`,

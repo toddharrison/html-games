@@ -16,6 +16,7 @@ import { fishMinute, fishTick } from './fish.ts';
 import { noticeMinute } from './notice.ts';
 import { thinkMinute } from './thoughts.ts';
 import { notebookMinute } from './notebook.ts';
+import { burningAt, lightningTree, wildMinute } from './wildfire.ts';
 import { HOUR } from '../content/balance.ts';
 
 type Hook = (s: GameState, w: World, events: SimEvent[]) => void;
@@ -32,7 +33,14 @@ export function tickHooks(s: GameState, w: World, events: SimEvent[]): void {
 export function minuteHooks(s: GameState, w: World, events: SimEvent[]): void {
   const wind = weatherNow(s, w).wind;
   fireMinute(s, w, events, wind, (f) => rainOn(s, w, f));
-  weatherMinute(s, w, events, () => strikeSnag(s, w, events));
+  weatherMinute(
+    s,
+    w,
+    events,
+    () => strikeSnag(s, w, events),
+    () => lightningTree(s, w, events),
+  );
+  wildMinute(s, w, events);
   hazardsMinute(s, w, events);
   arcMinute(s, w, events);
   if (s.tick % HOUR === 0) trapsHour(s, w, events);
@@ -59,6 +67,8 @@ export function blockedBySystems(s: GameState, w: World, x: number, y: number): 
   // A fire is not walked through (nor one laid ready to light), nor a big animal.
   if (s.fires.some((f) => f.x === x && f.y === y)) return true;
   if (s.builds.some((b) => b.kind === 'fire-lay' && b.x === x && b.y === y)) return true;
+  // Nor a burning tree (sim/wildfire.ts).
+  if (burningAt(s, idx(x, y))) return true;
   const a = animalAt(s, x, y);
   if (a && blocks(a)) return true;
   if (arcOpens(s, w, idx(x, y))) return false;

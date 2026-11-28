@@ -31,7 +31,8 @@ body {
 .stage {
   position: relative;
   --text: 1;
-  font-size: calc(var(--k) * 5.2px * var(--text));
+  /* Bigger all round (2026-11-28, was 5.2px): the Text size setting scales from here. */
+  font-size: calc(var(--k) * 6px * var(--text));
 }
 
 button.link {
@@ -815,6 +816,18 @@ button:focus-visible,
   color: #b23a2e;
 }
 
+.hud .slip.idle {
+  /* Nothing needs seeing to: only the notebook, small. */
+  min-width: 0;
+  padding: 0.25em 0.35em 0.1em;
+  background-image: none;
+  cursor: pointer;
+}
+
+.hud .slip .book {
+  display: block;
+}
+
 .hud .slip p.ok {
   color: #7a705e;
   font-size: 0.9em;
@@ -1390,8 +1403,8 @@ canvas.sketch {
 }
 
 .sounds .cap.bed {
-  left: 0.7em;
-  bottom: 2.6em;
+  left: 0.9em;
+  top: 2.4em;
   transform: none;
   opacity: 0.75;
 }

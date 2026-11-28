@@ -79,6 +79,38 @@ export const NIGHT_SIGHT = 2;
 export const MOON_LIGHT = 28;
 export const MOON_MINUTES = 42524;
 export const MOON_START = 0.38;
+/**
+ * A change of weather comes on over this many game minutes (2026-11-28, the user: rain "much too sudden,
+ * should start slow then increase"): the wind, the rain, the cloud, and fog ease from the last period's to
+ * the new one's, slowly at first.
+ */
+export const WEATHER_EASE = 60;
+/**
+ * Keeping still (2026-11-28): after this many ticks (3 game minutes) without a step, timid animals within
+ * `CALM_REACH` tiles drift nearer now and then, to two tiles off.
+ */
+export const CALM_TICKS = 60;
+export const CALM_REACH = 10;
+/**
+ * Sheltering (2026-11-28, sim/animals.ts `takeCover`): in steady rain or falling snow, animals look this many
+ * tiles round for cover (conifers, the overhang) and stay under it; marmots and pack rats go down their holes.
+ */
+export const COVER_REACH = 6;
+/**
+ * Lightning and wildfire (2026-11-28, sim/wildfire.ts). Each flash of lightning has `STRIKE_TREE` chance to
+ * hit a tree within `STRIKE_RANGE` tiles of the survivor (never nearer than `STRIKE_NEAREST`). A tree burns
+ * `TREE_BURN` minutes (lowest, highest), half again as fast in steady rain. A burning tree sets each tree
+ * beside it alight with `SPREAD` chance a minute, times how dry the forest is and the wind (more so
+ * downwind, to the east), never while it rains; no more than `MAX_BURNING` at once.
+ */
+export const STRIKE_TREE = 0.1;
+export const STRIKE_RANGE = 16;
+export const STRIKE_NEAREST = 3;
+export const TREE_BURN = [120, 300] as const;
+export const SPREAD = 0.003;
+export const MAX_BURNING = 60;
+/** How far a burning tree lights the ground, in tiles. */
+export const TREE_FIRE_LIGHT = 5;
 /** How far a fire lights, in tiles. */
 export const FIRE_LIGHT = 6;
 /** Standing within this many tiles of a viewpoint reveals the map around it. */

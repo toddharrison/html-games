@@ -39,14 +39,18 @@ function repelPlantNear(s: GameState, w: World, x: number, y: number): number {
   return -1;
 }
 
-/** Mosquitoes and blackflies are out round the survivor: dawn and dusk, near water, low down, before the cold, not in rain (SPEC 9). */
-export function insectsOut(s: GameState, w: World): boolean {
+/** The insects' time: dawn and dusk, before the cold, not in steady rain. (Where: low down, by water.) */
+export function insectTime(s: GameState): boolean {
   const c = clock(s.tick);
-  const p = s.player;
   const insectHour = (c.hour >= 5 && c.hour < 8) || (c.hour >= 19 && c.hour < 22);
   // Steady rain keeps them down, and storms (2026-11-28: a thunderstorm and the great storm hadn't); a drizzle doesn't.
-  const raining = skyNow(s).rain >= 0.5;
-  return insectHour && c.day < 45 && w.band[idx(p.x, p.y)]! <= BAND.montane && nearWater(w, p.x, p.y) && !raining;
+  return insectHour && c.day < 45 && skyNow(s).rain < 0.5;
+}
+
+/** Mosquitoes and blackflies are out round the survivor: dawn and dusk, near water, low down, before the cold, not in rain (SPEC 9). */
+export function insectsOut(s: GameState, w: World): boolean {
+  const p = s.player;
+  return insectTime(s) && w.band[idx(p.x, p.y)]! <= BAND.montane && nearWater(w, p.x, p.y);
 }
 
 /** What keeps them off: smoke from a fire close by, a remedy rubbed on, the plant they avoid. */

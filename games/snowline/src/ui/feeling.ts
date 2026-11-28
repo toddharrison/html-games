@@ -74,9 +74,24 @@ function meter(value: number): HTMLElement {
 }
 
 /** The slip in the corner: what needs seeing to, a line each, or that all's well. */
+/**
+ * When nothing needs seeing to, the slip is just the notebook, pencilled (2026-11-28): a click opens it. Its
+ * cover, a spiral down the side, and a few ruled lines.
+ */
+function notebookMark(): HTMLElement {
+  const el = h('span', { class: 'book', 'aria-label': `${FEELING_OK}: open the notebook` });
+  el.innerHTML =
+    '<svg viewBox="0 0 20 22" width="1.5em" height="1.65em" fill="none" stroke="#3f392f" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M5 2.2 L17.4 1.8 L17.8 20.2 L5.3 20.6 Z"/>' +
+    '<path d="M3 4.5 h3 M3 8.5 h3 M3 12.5 h3 M3 16.5 h3" stroke-width="1.1"/>' +
+    '<path d="M8.5 7 L15.2 6.8 M8.5 10.4 L15 10.2 M8.6 13.8 L13.4 13.7" stroke-width="0.9" opacity="0.7"/>' +
+    '</svg>';
+  return el;
+}
+
 export function slipRows(s: GameState): HTMLElement[] {
   const rows = needs(s).slice(0, 5);
-  if (!rows.length) return [h('p', { class: 'ok' }, FEELING_OK)];
+  if (!rows.length) return [notebookMark()];
   return rows.map((r) => h('p', { class: r.urgency > 0.75 ? 'bad' : '' }, h('span', { class: 'word' }, r.shape ? `${r.shape} ${r.word}` : r.word!), r.value !== null ? meter(r.value) : ''));
 }
 

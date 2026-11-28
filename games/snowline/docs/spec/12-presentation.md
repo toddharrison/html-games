@@ -35,7 +35,7 @@
 - Variant tiles chosen by a smooth noise field, and a tint that drifts across the map with it (6.8).
 - Ground detail of several sizes that is only drawn: flowers, pebbles, ferns, grass clumps, small rocks. Loose things (6.7) stay readable over it: each has a soft shadow and a darker outline, and the cursor names it.
 - Trees in sizes from sapling to tall, the tall ones rising into the tile above, drawn back to front, the canopy fading when the survivor is behind it.
-- Shadows under trees and things, long at dawn and dusk; wind moving the tree tops and grass; cloud shadows drifting over the ground; mist on the valley floor at dawn.
+- Shadows under trees and things, long at dawn and dusk; wind moving the tree tops and grass (the meadow grass from a fresh wind on, in gusts that roll across it: 2026-11-28); cloud shadows drifting over the ground; mist on the valley floor at dawn.
 
 **What the kid is going through shows on screen** (decided 2026-11-28). The player sees the body's state without opening the notebook, all in the renderer: insects swarming round the kid whenever they're out and biting (a few hanging off at a distance when smoke, a remedy, or the plant they avoid keeps them away); a queasy green-yellow at the edges of the view when sick, a hot orange with a fever (and sweat on the kid), a red that throbs like a heartbeat with a wound, frost creeping in from the edges with cold (and the kid shivering), darkness at the edges and now and then a slow blink when worn out, the colour draining from everything as health fails; drips off wet clothes; a limp on a sprain. Each grows with how bad it is. With "fewer flashes" set, nothing pulses or blinks.
 
@@ -83,6 +83,8 @@ Music: earlier drafts had none during play. The reference's mood owes a lot to i
 | Placing (from Make) | A see-through preview under the mouse (or on the faced tile), green where it can go and red with the reason where not; click or E to place, Esc to stop |
 
 **The kid's notebook for everything in play** (decided 2026-11-27). The inventory (I) is a page of the kid's notebook, an inventory they keep: what they're carrying, each thing as a pencil sketch with a line in their words and what they've learned about it ("It throws sparks off steel!", "I don't know what it does yet.", "eat soon"); and on a second tab, everything they've found in the valley that can be picked up (plants, remedies, stones, woods, tinder), sketched the same way with what they know. Make (8.2) uses the same sketches. The small menus in play (what can be done here, an item's uses, rest) are slips torn from the notebook, and the name beside the cursor is a scrap of the same paper. The pause menu and settings are outside the story and stay as they are. Sketches are drawn in code (`render/sketch.ts`): a few wobbly graphite strokes gone over twice, with coloured pencil where colour is the point (berries, embers, a red cross).
+
+**What the kid saw, marked** (decided 2026-11-28): whatever the kid says they saw (an animal, a fire, prints, something on the ground) is on the player's screen, and the spot is ringed in pencil a moment (an arrow at the edge if it's just off), held while a note about it is read.
 
 **Left moves, right acts** (decided 2026-11-28; the user: "let's make left click move and right click action there (where i click) for consistency"). Until then a click walked or acted, whichever the tile offered, and a right-click opened the menu. The name under the cursor says what a right-click will do.
 

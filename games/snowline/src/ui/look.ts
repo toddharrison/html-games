@@ -5,6 +5,7 @@
 import { ANIMALS } from '../content/animals.ts';
 import { DENS, isTracks } from '../content/loose.ts';
 import { F, FEATURES, FLAG, T, TERRAIN } from '../content/terrain.ts';
+import { abroad } from '../sim/animals.ts';
 import { itemName } from '../sim/food.ts';
 import { lookName, thingName } from '../sim/knowledge.ts';
 import { looseAt, looseName } from '../sim/loose.ts';
@@ -85,7 +86,7 @@ export function nameAt(s: GameState, w: World, x: number, y: number): string {
   const visible = seen(s, x, y);
   if (visible) {
     if (s.fish.some((f) => f.x === x && f.y === y)) return 'a trout';
-    const a = s.animals.find((an) => an.x === x && an.y === y && an.mode !== 'gone');
+    const a = s.animals.find((an) => an.x === x && an.y === y && abroad(an));
     if (a && (a.kind !== 'grouse' || a.mode === 'flee')) return ANIMALS[a.kind].name;
   }
   const fire = s.fires.find((f) => f.x === x && f.y === y);

@@ -20,7 +20,9 @@ import type { Animal, GameState, SimEvent, Stash } from './state.ts';
 import { burning } from './surroundings.ts';
 import { clock, daylight } from './time.ts';
 import { idx, inBounds, passableAt, type World } from './world.ts';
-import { DAY } from '../content/balance.ts';
+import { DAY, CALM_REACH, CALM_TICKS, COVER_REACH } from '../content/balance.ts';
+import { onScreen } from './sight.ts';
+import { skyNow, snowingAt } from './weather.ts';
 
 const DX = [0, 1, 0, -1] as const;
 const DY = [-1, 0, 1, 0] as const;
@@ -142,20 +144,106 @@ function wander(s: GameState, w: World, a: Animal): void {
     stepToward(s, w, a, a.hx, a.hy);
     return;
   }
-  if (nextFloat(r) < 0.35) return;
+  // Grazing, looking about: half the time it stays put a while (2026-11-28: they never stopped).
+  if (nextFloat(r) < 0.5) {
+    a.t += def.walk;
+    return;
+  }
+  // The survivor has kept still a while: the timid ones grow used to them and drift nearer, never closer
+  // than two tiles (2026-11-28, the user: "if i stay still for a while, the animals should be willing to get
+  // closer"). Moving again, they're within reach of a fright as ever.
+  const near = cheb(a.x, a.y, s.player.x, s.player.y);
+  const still = s.tick - (s.memory['last-step'] ?? 0);
+  if (def.danger === undefined && still >= CALM_TICKS && near > 2 && near <= CALM_REACH && nextFloat(r) < 0.4) {
+    stepToward(s, w, a, s.player.x, s.player.y);
+    return;
+  }
   const d = nextInt(r, 4);
   const nx = a.x + DX[d]!;
   const ny = a.y + DY[d]!;
+  // Never wandering right up to the survivor: two tiles off is as close as it comes of its own accord.
+  if (def.danger === undefined && cheb(nx, ny, s.player.x, s.player.y) < 2) return;
   if (animalCanEnter(s, w, a, nx, ny)) {
     a.x = nx;
     a.y = ny;
   }
 }
 
-/** The survivor can see the animal now: awake, and within their sight or a firelit circle. */
+/** Out and about: not hunted out of the valley, and not down its burrow. */
+export function abroad(a: Animal): boolean {
+  return a.mode !== 'gone' && a.mode !== 'den';
+}
+
+/** Burrowers go down their holes out of the weather; the rest find cover. */
+const BURROWS: ReadonlySet<AnimalKind> = new Set(['marmot', 'packrat']);
+
+/**
+ * Weather to get out of where the animal is (2026-11-28, the user: "animals should seek shelter in the rain
+ * and snow"): steady rain (a drizzle doesn't send them in), or any snow falling.
+ */
+export function stormBound(s: GameState, w: World, a: Animal): boolean {
+  const sky = skyNow(s);
+  return sky.wet && (sky.rain >= 0.5 || snowingAt(s, w.band[idx(a.x, a.y)]!, sky));
+}
+
+/** Cover from the weather: under conifers (thick enough to keep it off), or under the overhang. */
+function isCover(w: World, i: number): boolean {
+  const f = w.feature[i]!;
+  return f === F.conifer || f === F.stunted || w.terrain[i] === T.shelter;
+}
+
+/**
+ * Get out of the weather. Burrowers go home and down the hole. The others make for the nearest cover within
+ * `COVER_REACH` tiles and stay put under it; with none near, they hunker where they are.
+ */
+function takeCover(c: Ctx, a: Animal): void {
+  const { s, w } = c;
+  const def = ANIMALS[a.kind];
+  if (BURROWS.has(a.kind)) {
+    // Home, or something's in the way of the hole: in where it is.
+    if ((a.x === a.hx && a.y === a.hy) || !stepToward(s, w, a, a.hx, a.hy)) {
+      a.mode = 'den';
+      a.t = 60;
+    }
+    return;
+  }
+  if (def.flies || isCover(w, idx(a.x, a.y))) {
+    // Jays sit it out in the trees; under cover, keep still.
+    a.t = def.walk * 3;
+    return;
+  }
+  let best = -1;
+  let bd = Infinity;
+  for (let dy = -COVER_REACH; dy <= COVER_REACH; dy++) {
+    for (let dx = -COVER_REACH; dx <= COVER_REACH; dx++) {
+      const x = a.x + dx;
+      const y = a.y + dy;
+      if (!inBounds(x, y) || cheb(x, y, a.hx, a.hy) > def.range + COVER_REACH) continue;
+      const i = idx(x, y);
+      const d = cheb(x, y, a.x, a.y);
+      if (d < bd && isCover(w, i) && animalCanEnter(s, w, a, x, y)) {
+        bd = d;
+        best = i;
+      }
+    }
+  }
+  if (best < 0) {
+    a.t = def.walk * 2;
+    return;
+  }
+  stepToward(s, w, a, best % 256, (best - (best % 256)) / 256);
+}
+
+/** Say what an animal did, and where it was, so the screen can mark the spot (`seen` event). */
+function tell(s: GameState, a: Animal, text: string, ev: SimEvent[]): void {
+  say(s, text, ev);
+  ev.push({ type: 'seen', x: a.x, y: a.y });
+}
+
+/** The survivor can see the animal now: awake, within their sight, and on the player's screen too (`onScreen`). */
 function seen(s: GameState, a: Animal, sight: number): boolean {
   if (s.sleep && !s.sleep.awake) return false;
-  return cheb(a.x, a.y, s.player.x, s.player.y) <= sight;
+  return cheb(a.x, a.y, s.player.x, s.player.y) <= sight && onScreen(s, a.x, a.y);
 }
 
 /** Shared context for a tick of animals. */
@@ -181,6 +269,22 @@ export function animalsTick(s: GameState, w: World, ev: SimEvent[], sight: numbe
       }
       continue;
     }
+    // Down the hole until the weather passes.
+    if (a.mode === 'den') {
+      if (--a.t > 0) continue;
+      if (stormBound(s, w, a)) a.t = 60;
+      else {
+        a.mode = 'wander';
+        a.t = ANIMALS[a.kind].walk;
+      }
+      continue;
+    }
+    // A fright doesn't wait for the next step: the timid ones notice the survivor every tick. (Not a
+    // porcupine: slow, and trusting its quills, it only reacts when it next moves.)
+    if (a.kind !== 'porcupine' && spooked(ctx, a)) {
+      flee(ctx, a);
+      continue;
+    }
     if (--a.t > 0) continue;
     decide(ctx, a);
   }
@@ -202,15 +306,12 @@ function decide(c: Ctx, a: Animal): void {
     }
     a.mode = 'wander';
   }
-  const awake = !s.sleep || s.sleep.awake;
-  // Sneaking, the survivor is noticed at half the distance.
-  const sense = def.sense - (s.protagonist.background === 'hunter' ? 1 : 0);
-  const notice = p.sneak ? Math.ceil(sense / 2) : sense;
-  if (awake && d <= notice && (c.still < 30 || d <= 1)) return flee(c, a);
+  if (spooked(c, a)) return flee(c, a);
   if (!isActive(a.kind, c.hour)) {
     a.t = 300;
     return;
   }
+  if (stormBound(s, w, a)) return takeCover(c, a);
   switch (a.kind) {
     case 'jay':
       return jay(c, a, d);
@@ -229,18 +330,35 @@ function decide(c: Ctx, a: Animal): void {
   }
 }
 
+/**
+ * A timid animal (not one with a temper: those have `danger`) sees the survivor coming: within its sense
+ * (half that if they're sneaking) while they move, or right beside it even if they keep still.
+ */
+function spooked(c: Ctx, a: Animal): boolean {
+  const { s } = c;
+  const def = ANIMALS[a.kind];
+  if (a.mode === 'flee' || a.mode === 'leave' || (def.danger !== undefined && (a.kind !== 'elk' || inRut(s, a)))) return false;
+  if (s.sleep && !s.sleep.awake) return false;
+  const p = s.player;
+  const d = cheb(a.x, a.y, p.x, p.y);
+  // Sneaking, the survivor is noticed at half the distance.
+  const sense = def.sense - (s.protagonist.background === 'hunter' ? 1 : 0);
+  const notice = p.sneak ? Math.ceil(sense / 2) : sense;
+  return d <= notice && (c.still < 30 || d <= 1);
+}
+
 function flee(c: Ctx, a: Animal): void {
   const { s, w } = c;
   a.mode = 'flee';
   a.timer = 5 + nextInt(s.rng.animals, 4);
   a.t = ANIMALS[a.kind].run;
   stepToward(s, w, a, s.player.x, s.player.y, true);
-  if (a.kind === 'grouse' && seen(s, a, c.sight)) say(s, ANIMAL_TEXT.flush(), c.ev);
+  if (a.kind === 'grouse' && seen(s, a, c.sight)) tell(s, a, ANIMAL_TEXT.flush(), c.ev);
   if (a.kind === 'hare') remember(s, 'seen-hare');
   if (a.kind === 'marmot') {
-    if (seen(s, a, c.sight + 4)) say(s, ANIMAL_TEXT.whistle(), c.ev);
+    if (seen(s, a, c.sight + 4)) tell(s, a, ANIMAL_TEXT.whistle(), c.ev);
     for (const o of s.animals) {
-      if (o === a || o.mode === 'gone' || ANIMALS[o.kind].danger !== undefined) continue;
+      if (o === a || !abroad(o) || ANIMALS[o.kind].danger !== undefined) continue;
       if (cheb(o.x, o.y, a.x, a.y) <= 10 && o.mode !== 'flee') {
         o.mode = 'flee';
         o.timer = 4;
@@ -264,7 +382,7 @@ function jay(c: Ctx, a: Animal, d: number): void {
     const dd = w.data[here]!;
     const o = s.rules.plants[dd]!;
     if ((o === 'nourishing' || o === 'poor') && d <= 7 && seen(s, a, c.sight) && !fact(s, 'plant', dd)) {
-      say(s, ANIMAL_TEXT.jayEats(), c.ev);
+      tell(s, a, ANIMAL_TEXT.jayEats(), c.ev);
       learn(s, 'plant', dd, 'suspected', 'safe', 'I watched jays eat them', c.ev);
     }
     a.t = 60;
@@ -326,13 +444,13 @@ function steal(c: Ctx, a: Animal, st: Stash, wants: (it: { k: string }) => boole
   s.stashes = s.stashes.filter((x) => x.items.length > 0);
   remember(s, 'stolen');
   if (kind === 'packrat') a.carry = { ...it, n: 1 };
-  say(s, kind === 'jay' ? ANIMAL_TEXT.jaySteals(name) : kind === 'packrat' ? ANIMAL_TEXT.ratSteals(name) : ANIMAL_TEXT.gnawed(name), c.ev);
+  tell(s, a, kind === 'jay' ? ANIMAL_TEXT.jaySteals(name) : kind === 'packrat' ? ANIMAL_TEXT.ratSteals(name) : ANIMAL_TEXT.gnawed(name), c.ev);
   c.ev.push({ type: 'animal', kind: a.kind, what: 'steal' });
 }
 
 /** Watching goats on the cliffs shows where a cliff band can be climbed (SPEC 8.1, observation). */
 function showRoute(s: GameState, w: World, a: Animal, ev: SimEvent[]): void {
-  say(s, ANIMAL_TEXT.goats(), ev);
+  tell(s, a, ANIMAL_TEXT.goats(), ev);
   for (let dy = -12; dy <= 12; dy++) {
     for (let dx = -12; dx <= 12; dx++) {
       const x = a.x + dx;
@@ -393,9 +511,9 @@ function danger(c: Ctx, a: Animal, d: number): void {
       a.timer = 20;
       if (turned) {
         remember(s, `temper-turned:${i}`);
-        say(s, ANIMAL_TEXT.turned(name, temper.deterrent), ev);
+        tell(s, a, ANIMAL_TEXT.turned(name, temper.deterrent), ev);
         noteTemper(s, i, `it backed off from ${temper.deterrent}`, ev);
-      } else say(s, ANIMAL_TEXT.backedAway(name), ev);
+      } else tell(s, a, ANIMAL_TEXT.backedAway(name), ev);
       return;
     }
     attack(c, a, name);
@@ -413,7 +531,7 @@ function danger(c: Ctx, a: Animal, d: number): void {
   // Watching from a distance, standing still, teaches its temper safely (SPEC 6.6).
   if (sees && d >= 6 && d <= 12 && c.still >= 200 && daylight(s.tick) > 40 && !recall(s, `temper-seen:${i}`)) {
     remember(s, `temper-seen:${i}`);
-    say(s, ANIMAL_TEXT.watched(name, DANGER_ANIMALS[i]!.warnings[temper.warning]!), ev);
+    tell(s, a, ANIMAL_TEXT.watched(name, DANGER_ANIMALS[i]!.warnings[temper.warning]!), ev);
     noteTemper(s, i, 'I watched it from a distance', ev);
   }
 
@@ -422,7 +540,7 @@ function danger(c: Ctx, a: Animal, d: number): void {
     if (temper.boldness === 'shy' && nextFloat(s.rng.animals) < 0.5) {
       a.mode = 'leave';
       a.timer = 15;
-      say(s, ANIMAL_TEXT.shyLeaves(name), ev);
+      tell(s, a, ANIMAL_TEXT.shyLeaves(name), ev);
       return;
     }
     a.mode = 'warn';
@@ -430,12 +548,16 @@ function danger(c: Ctx, a: Animal, d: number): void {
     a.t = 10;
     a.mark = s.stats.distance;
     remember(s, `temper-seen:${i}`);
-    say(s, ANIMAL_TEXT.warns(name, DANGER_ANIMALS[i]!.warnings[temper.warning]!), ev);
+    tell(s, a, ANIMAL_TEXT.warns(name, DANGER_ANIMALS[i]!.warnings[temper.warning]!), ev);
     noteTemper(s, i, 'it warned me off', ev);
     ev.push({ type: 'animal', kind: a.kind, what: 'warn' });
     return;
   }
 
+  if (stormBound(s, w, a)) {
+    if (a.mode === 'stalk') a.mode = 'wander';
+    return takeCover(c, a);
+  }
   if (a.kind === 'cougar') return cougar(c, a, d);
   if (!isActive(a.kind, c.hour)) {
     a.t = 300;
@@ -455,7 +577,7 @@ function bear(c: Ctx, a: Animal): void {
       st.items = st.items.filter((it) => !itemDef(it.k).food);
       s.stashes = s.stashes.filter((x) => x.items.length > 0);
       remember(s, 'stolen');
-      say(s, ANIMAL_TEXT.bearRaid(eaten.map((it) => itemName(s, it)).join(', ')), ev);
+      tell(s, a, ANIMAL_TEXT.bearRaid(eaten.map((it) => itemName(s, it)).join(', ')), ev);
       return;
     }
     return void stepToward(s, w, a, st.x, st.y);
@@ -482,7 +604,7 @@ function cougar(c: Ctx, a: Animal, d: number): void {
   else if (d < 5) stepToward(s, w, a, s.player.x, s.player.y, true);
   if (d <= 8 && !s.memory[`followed:${clock(s.tick).day}`]) {
     remember(s, `followed:${clock(s.tick).day}`);
-    say(s, ANIMAL_TEXT.followed(who(s.protagonist)), ev);
+    tell(s, a, ANIMAL_TEXT.followed(who(s.protagonist)), ev);
   }
   if (--a.timer <= 0) {
     // Close in to warning distance.
@@ -497,7 +619,7 @@ function attack(c: Ctx, a: Animal, name: string): void {
   s.vitals.health = Math.max(0, s.vitals.health - 12);
   s.vitals.morale = Math.max(0, s.vitals.morale - 20);
   remember(s, 'attacked');
-  say(s, ANIMAL_TEXT.attack(wh, name), ev);
+  tell(s, a, ANIMAL_TEXT.attack(wh, name), ev);
   if (s.protagonist.trait === 'glasses' && !s.memory['glasses-broken'] && chance(s.rng.animals, 0.4)) {
     s.memory['glasses-broken'] = 1;
     say(s, ANIMAL_TEXT.glasses(wh), ev);
@@ -525,7 +647,7 @@ export function warning(s: GameState): Animal | null {
 
 /** An animal standing on a tile, or null. */
 export function animalAt(s: GameState, x: number, y: number): Animal | null {
-  return s.animals.find((a) => a.mode !== 'gone' && a.x === x && a.y === y) ?? null;
+  return s.animals.find((a) => abroad(a) && a.x === x && a.y === y) ?? null;
 }
 
 /** Big animals and porcupines block the survivor's way; small ones scatter. */

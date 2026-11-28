@@ -5,7 +5,7 @@
 // (`clue`) comes at once. Reads the state; writes only `memory` (`thought:<id>` counts and `thought-at`),
 // the log, and a `thought` event for the screen.
 
-import { BEAR_TRAIL_THOUGHT, CLUES, OUTLET_THOUGHT, COLD_THOUGHTS, FIRE_THOUGHTS, FIRST_THOUGHTS, FULL_THOUGHT, NOTICING, type ThoughtText } from '../content/thoughtText.ts';
+import { BEAR_TRAIL_THOUGHT, CLUES, OUTLET_THOUGHT, RIM_THOUGHT, TREE_FIRE_THOUGHT, COLD_THOUGHTS, FIRE_THOUGHTS, FIRST_THOUGHTS, FULL_THOUGHT, NOTICING, type ThoughtText } from '../content/thoughtText.ts';
 import { L } from '../content/loose.ts';
 import { T, TRAIL_BY, WATER } from '../content/terrain.ts';
 import { count, has } from './inventory.ts';
@@ -17,6 +17,7 @@ import { fireNear, shelterAt } from './surroundings.ts';
 import { clock, daylight } from './time.ts';
 import { weatherNow } from './weather.ts';
 import { idx, inBounds, type World } from './world.ts';
+import { treeFireNear } from './wildfire.ts';
 import { HOUR, MIN } from '../content/balance.ts';
 
 /** Game time between thoughts (30 game minutes). */
@@ -29,11 +30,12 @@ const RETURN_GAP = 8 * HOUR;
 const BEAR_GAP = 12 * HOUR;
 
 /** On a tile of the bear's trail, with bear prints within three tiles. */
-function onBearTrail(s: GameState, w: World): boolean {
+/** On the bear's trail with its prints in sight: where the prints are, or null. */
+function onBearTrail(s: GameState, w: World): { x: number; y: number } | null {
   const { x, y } = s.player;
-  if (w.trails[idx(x, y)] !== TRAIL_BY.bear) return false;
-  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (inBounds(x + dx, y + dy) && w.loose[idx(x + dx, y + dy)] === L.tracksBear) return true;
-  return false;
+  if (w.trails[idx(x, y)] !== TRAIL_BY.bear) return null;
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (inBounds(x + dx, y + dy) && w.loose[idx(x + dx, y + dy)] === L.tracksBear) return { x: x + dx, y: y + dy };
+  return null;
 }
 
 /** A first-evening thought holds back the ones after it until its need is met, or this long has passed (2 game hours). */
@@ -121,12 +123,13 @@ const FIRE_REACTIONS: { id: keyof typeof FIRE_THOUGHTS; when: (s: GameState) => 
 /** A reaction waits only this long after the last thought (10 game minutes). */
 const REACT_GAP = 10 * MIN;
 
-function think(s: GameState, id: string, t: ThoughtText, events: SimEvent[]): void {
+/** Think it: a note that stops the game; `at`, the place it's about, which the screen marks meanwhile. */
+function think(s: GameState, id: string, t: ThoughtText, events: SimEvent[], at?: { x: number; y: number }): void {
   remember(s, `thought:${id}`);
   s.memory['thought-at'] = s.tick;
   s.memory[`thought-last:${id}`] = s.tick;
   say(s, `“${t.text}”`);
-  events.push({ type: 'thought', text: t.text, hint: t.hint ?? '' });
+  events.push({ type: 'thought', text: t.text, hint: t.hint ?? '', ...(at ? { at } : {}) });
 }
 
 /**
@@ -148,18 +151,30 @@ export function clue(s: GameState, id: keyof typeof CLUES, events: SimEvent[], f
 /** How near the lake's outlet falls the survivor must be, by day, to see there's no way down. */
 const OUTLET_NEAR = 5;
 
-/** The survivor stands within `OUTLET_NEAR` of the outlet: the lake's own water falling over the rim. */
-function atOutlet(s: GameState, w: World): boolean {
-  if (daylight(s.tick) < 30) return false;
+/** The survivor stands within `OUTLET_NEAR` of the outlet (the lake's own water falling over the rim): where, or null. */
+function atOutlet(s: GameState, w: World): { x: number; y: number } | null {
+  if (daylight(s.tick) < 30) return null;
   const p = s.player;
   for (let dy = -OUTLET_NEAR; dy <= OUTLET_NEAR; dy++) {
     for (let dx = -OUTLET_NEAR; dx <= OUTLET_NEAR; dx++) {
       if (!inBounds(p.x + dx, p.y + dy)) continue;
       const i = idx(p.x + dx, p.y + dy);
-      if (w.terrain[i] === T.waterfall && w.water[i] === WATER.lake) return true;
+      if (w.terrain[i] === T.waterfall && w.water[i] === WATER.lake) return { x: p.x + dx, y: p.y + dy };
     }
   }
-  return false;
+  return null;
+}
+
+/** By day, the survivor stands beside the rim (a headwall tile within a tile): where, or null. */
+function atRim(s: GameState, w: World): { x: number; y: number } | null {
+  if (daylight(s.tick) < 30) return null;
+  const p = s.player;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (inBounds(p.x + dx, p.y + dy) && w.terrain[idx(p.x + dx, p.y + dy)] === T.headwall) return { x: p.x + dx, y: p.y + dy };
+    }
+  }
+  return null;
 }
 
 export function thinkMinute(s: GameState, w: World, events: SimEvent[]): void {
@@ -181,9 +196,17 @@ export function thinkMinute(s: GameState, w: World, events: SimEvent[]): void {
     return think(s, `cold:${id}`, COLD_THOUGHTS[id], events);
   }
   // A warning doesn't wait its turn: on a bear's trail with its prints in sight, say so now.
-  if (onBearTrail(s, w) && s.tick - (s.memory['thought-last:bear-trail'] ?? -BEAR_GAP) >= BEAR_GAP) return think(s, 'bear-trail', BEAR_TRAIL_THOUGHT, events);
+  const prints = onBearTrail(s, w);
+  if (prints && s.tick - (s.memory['thought-last:bear-trail'] ?? -BEAR_GAP) >= BEAR_GAP) return think(s, 'bear-trail', BEAR_TRAIL_THOUGHT, events, prints);
   // The lake pouring out over the rim, seen close to by day: once, at once. The river is no way out.
-  if (!thought(s, 'outlet') && atOutlet(s, w)) return think(s, 'outlet', OUTLET_THOUGHT, events);
+  const outlet = thought(s, 'outlet') ? null : atOutlet(s, w);
+  if (outlet) return think(s, 'outlet', OUTLET_THOUGHT, events, outlet);
+  // The foot of the rim by day: once, at once. It can't be climbed.
+  const rim = thought(s, 'rim') ? null : atRim(s, w);
+  if (rim) return think(s, 'rim', RIM_THOUGHT, events, rim);
+  // A tree burning close by, the first time: fire for the taking, and fire to keep clear of.
+  const treeFire = thought(s, 'tree-fire') ? null : treeFireNear(s, s.player.x, s.player.y, 10);
+  if (treeFire) return think(s, 'tree-fire', TREE_FIRE_THOUGHT, events, { x: treeFire.x, y: treeFire.y });
   const since = s.tick - (s.memory['thought-at'] ?? -THOUGHT_GAP);
   // What just happened comes before the next idea: an insight is the moment to say what it means.
   if (since >= REACT_GAP) {

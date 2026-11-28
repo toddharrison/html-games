@@ -134,6 +134,8 @@ export class Ground {
   /** The first cell of `heathCells` (x, y) and how many cells a row holds. */
   private heathOrigin: [number, number, number] = [0, 0, 0];
   private readonly fast: Float32Array;
+  /** Per rim (headwall) tile, how many tiles in from the valley it lies, up to 10: how far up the wall. */
+  private readonly rimIn: Float32Array;
 
   constructor(world: World, seed: number) {
     this.w = world;
@@ -263,6 +265,27 @@ export class Ground {
         const narrow = wide <= 3;
         this.dryness[i] = (b >= BAND.subalpine ? 1 : b === BAND.montane ? 0.55 : 0.25) * (narrow ? 1 : 0.45);
         this.fast[i] = world.terrain[i] === T.waterfall ? 1 : Math.min(1, drop / 5);
+      }
+    }
+    // How far up the rim each of its tiles is: steps in from the nearest ground that isn't wall.
+    this.rimIn = new Float32Array(n);
+    const rq: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const t = world.terrain[i]!;
+      if (t === T.headwall) this.rimIn[i] = 10;
+      else if (t !== T.cliff) rq.push(i);
+    }
+    for (let h = 0; h < rq.length; h++) {
+      const i = rq[h]!;
+      const x = i % SIZE;
+      const y = (i - x) / SIZE;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        if (x + dx < 0 || y + dy < 0 || x + dx >= SIZE || y + dy >= SIZE) continue;
+        const j = idx(x + dx, y + dy);
+        if (world.terrain[j] === T.headwall && this.rimIn[j]! > this.rimIn[i]! + 1) {
+          this.rimIn[j] = this.rimIn[i]! + 1;
+          rq.push(j);
+        }
       }
     }
   }
@@ -528,6 +551,44 @@ export class Ground {
         const c = this.chunk(cx, cy);
         g.drawImage(c, cx * CPX - camX, cy * CPX - camY);
       }
+    }
+  }
+
+  /**
+   * The tips of the meadows' grass clumps, drawn each frame over the ground (2026-11-28, the user: "grass
+   * should slightly move in heavier wind"). Still in a breeze; from a fresh wind on they bend downwind (the
+   * valley's westerly, to the east) a pixel, two at a gale's height, in gusts that roll across the meadow.
+   * `phase` is the renderer's sway (the trees' clock).
+   */
+  tips(g: CanvasRenderingContext2D, camX: number, camY: number, width: number, height: number, phase: number, wind: number): void {
+    const tx0 = Math.max(0, Math.floor(camX / TILE));
+    const ty0 = Math.max(0, Math.floor(camY / TILE));
+    const tx1 = Math.min(SIZE - 1, Math.floor((camX + width) / TILE));
+    const ty1 = Math.min(SIZE - 1, Math.floor((camY + height) / TILE));
+    const strong = Math.max(0, Math.min(1.3, (wind - 0.35) / 0.65));
+    const rects = new Map<string, number[]>();
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const tile = idx(tx, ty);
+        const t = this.w.terrain[tile];
+        if ((t !== T.meadow && t !== T.highMeadow) || this.coverAt(tile) > 0.55) continue;
+        let shift = 0;
+        if (strong > 0) {
+          const gust = Math.sin(phase * 1.6 - tx * 0.55 - ty * 0.2 + perlin(this.seed + 91, tx / 7, ty / 7) * 2.5);
+          shift = Math.round(strong * (0.25 + 0.95 * (0.5 + 0.5 * gust)));
+        }
+        for (const b of grassBlades(tx, ty, this.mood[tile]!, this.cureAt(tile))) {
+          let list = rects.get(b.col);
+          if (!list) rects.set(b.col, (list = []));
+          list.push(tx * TILE - camX + b.x + Math.min(2, b.lean + shift), ty * TILE - camY + b.y - b.h);
+        }
+      }
+    }
+    for (const [col, list] of rects) {
+      g.fillStyle = col;
+      g.beginPath();
+      for (let k = 0; k < list.length; k += 2) g.rect(list[k]!, list[k + 1]!, 1, 1);
+      g.fill();
     }
   }
 
@@ -947,6 +1008,39 @@ export class Ground {
     return o;
   }
 
+  /**
+   * The rim seen from below (2026-11-28, the user: the map's edge wasn't clear): a wall going up, not more
+   * rocky ground. A dark seam where it meets the valley; gullies running straight down its face, the way
+   * the ground falls; ledges catching old snow higher up; and the top paling into the haze, far above.
+   */
+  private rimFace(c: RGB, wx: number, wy: number, seed: number): RGB {
+    // Past the map's edge the wall goes on up.
+    const out = Math.max(0, -wx / TILE, wx / TILE - SIZE, -wy / TILE, wy / TILE - SIZE);
+    const up = this.field(this.rimIn, wx, wy) + out;
+    // Gullies run down the slope: streaks long along the fall line, narrow across it.
+    const fx = this.field(this.flowX, wx, wy);
+    const fy = this.field(this.flowY, wx, wy);
+    const along = wx * fx + wy * fy;
+    const across = wx * fy - wy * fx;
+    const gully = perlin(seed + 86, across / 10, along / 70) + perlin(seed + 87, across / 4, along / 22) * 0.35;
+    const rise = Math.min(1, up / 5);
+    // The face is darker, bluer rock than the valley's: shadowed, and wet with seepage.
+    c = lerp(c, C('#454a50'), 0.35 + 0.15 * rise);
+    if (gully > 0.12) c = lerp(c, C('#24272a'), Math.min(0.8, (gully - 0.12) * 2.5) * (0.5 + 0.5 * rise));
+    else if (gully < -0.2) c = lerp(c, C('#a9aba5'), Math.min(0.5, (-0.2 - gully) * 1.8) * (0.4 + 0.6 * rise));
+    // Old snow lodged down the gullies and on ledges, more the higher it is.
+    if (up > 1.5 && gully > 0.38 - rise * 0.15 && perlin(seed + 88, wx / 7, wy / 7) > -0.15) c = lerp(c, C('#dde3e6'), 0.8);
+    // Ledges: light lines across the face, broken.
+    const ledge = Math.abs(perlin(seed + 89, across / 40, along / 11));
+    if (up > 1.2 && ledge < 0.035 && perlin(seed + 90, across / 14, along / 14) > 0) c = lerp(c, C('#bfc2bc'), 0.6);
+    else if (up > 1.2 && Math.abs(perlin(seed + 89, across / 40, (along - 2) / 11)) < 0.035 && perlin(seed + 90, across / 14, along / 14) > 0) c = lerp(c, C('#1f2124'), 0.5);
+    // The foot of the wall in its own shadow: a dark seam all along the valley's edge.
+    if (up < 1.6) c = lerp(c, C('#1e2022'), ((1.6 - up) / 1.6) * 0.7);
+    // High up it pales into the haze.
+    if (up > 3.5) c = lerp(c, C('#a3adb5'), Math.min(0.55, (up - 3.5) * 0.12));
+    return c;
+  }
+
   /** The colour of ground `t` at a world pixel, before shore, trail, snow, and shade. */
   private colour(t: number, wx: number, wy: number, tile: number, seed: number): RGB {
     const h = rh(wx, wy, 3);
@@ -1084,6 +1178,7 @@ export class Ground {
             else if (Math.abs(perlin(seed + 81, wx / 10, (wy + 1) / 10)) < 0.01) c = lerp(c, C('#b3b5ad'), 0.25);
           }
           if (h < 0.025) c = lerp(c, C(h < 0.008 ? '#b58f4a' : '#8f9a66'), 0.5);
+          if (t === T.headwall) c = this.rimFace(c, wx, wy, seed);
           break;
         }
         case T.talus:
@@ -1134,6 +1229,37 @@ function dot(g: CanvasRenderingContext2D, x: number, y: number, c: string, w = 1
 }
 
 const FLOWERS = ['#e7e2cf', '#e4c24e', '#9b7fb8', '#c9604a', '#7fa0c9'];
+
+/** A blade of a meadow's grass clumps: its root (x, y within the tile), height, which way its tip leans, colour. */
+export interface Blade {
+  x: number;
+  y: number;
+  h: number;
+  lean: number;
+  col: string;
+}
+
+/**
+ * The blades of a meadow tile's grass clumps (0–2 clumps, as `grassClump` draws them), cured tan in the
+ * autumn. The ground bakes their stems; the renderer draws their tips, bending downwind in heavier wind.
+ */
+export function grassBlades(tx: number, ty: number, mood: number, cure: number): Blade[] {
+  const r = (k: number) => rh(tx, ty, 60 + k);
+  const clumps = (r(1) < 0.55 ? 1 : 0) + (r(2) < 0.25 ? 1 : 0);
+  const out: Blade[] = [];
+  const dark = cure > 0.5 ? '#7d6e45' : '#4e6a35';
+  const light = cure > 0.5 ? '#c2b27a' : mood < 0.5 ? '#8fae5a' : '#a3a862';
+  for (let k = 0; k < clumps; k++) {
+    const x = 2 + Math.floor(r(3 + k) * 12);
+    const y = 3 + Math.floor(r(3 + k + 50) * 12);
+    const size = r(5 + k) < 0.2 ? 2 : r(5 + k) < 0.6 ? 1 : 0;
+    const n = 2 + size * 2;
+    for (let j = 0; j < n; j++) {
+      out.push({ x: x + j - Math.floor(n / 2), y, h: 2 + size + ((j * 7) % 3), lean: j < n / 2 ? -1 : j > n / 2 ? 1 : 0, col: j % 2 ? light : dark });
+    }
+  }
+  return out;
+}
 
 function grassClump(g: CanvasRenderingContext2D, x: number, y: number, size: number, dark: string, light: string): void {
   const n = 2 + size * 2;
@@ -1281,12 +1407,8 @@ export function decorate(g: CanvasRenderingContext2D, w: World, tx: number, ty: 
   switch (t) {
     case T.meadow:
     case T.highMeadow: {
-      const clumps = (r(1) < 0.55 ? 1 : 0) + (r(2) < 0.25 ? 1 : 0);
-      for (let k = 0; k < clumps; k++) {
-        const [x, y] = at(3 + k);
-        // Cured tan in the autumn.
-        grassClump(g, x, y, r(5 + k) < 0.2 ? 2 : r(5 + k) < 0.6 ? 1 : 0, cure > 0.5 ? '#7d6e45' : '#4e6a35', cure > 0.5 ? '#c2b27a' : mood < 0.5 ? '#8fae5a' : '#a3a862');
-      }
+      // The grass clumps' stems; their tips are drawn each frame, so they can move in the wind (`grassBlades`).
+      for (const b of grassBlades(tx, ty, mood, cure)) dot(g, ox + b.x, oy + b.y - b.h + 1, b.col, 1, b.h - 1);
       // Flowers come in drifts, where the flower field is high, until they go over in the autumn.
       if (cure < 0.3 && (flowerField > 0.12 || (t === T.highMeadow && flowerField > -0.05))) {
         const col = FLOWERS[Math.floor((perlin(seed + 52, tx / 9, ty / 9) + 0.7) * 3.5) % FLOWERS.length]!;

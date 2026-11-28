@@ -127,9 +127,10 @@ export class App {
       (alpha, now) => this.onFrame(alpha, now),
     );
     // The slip in the corner opens the "How I feel" page, when nothing else is up.
-    this.hud.onSlip = () => {
+    this.hud.onSlip = (idle) => {
       if (!this.session || this.modal !== null) return;
-      this.journalTab = 'body';
+      // The notebook mark opens the journal where it was left; the slip of needs, at "How I feel".
+      if (!idle) this.journalTab = 'body';
       this.openJournal();
     };
     this.stage.append(this.canvas, this.hud.el, this.captions.el, this.tip, this.overlay);
@@ -385,6 +386,10 @@ export class App {
         this.hud.say([e.index === 0 ? TEXT.viewpointKnoll : e.index === 1 ? TEXT.viewpointWreck : TEXT.viewpoint]);
       } else if (e.type === 'thought') {
         this.notes.push({ kind: 'thought', text: e.text, hint: this.hints ? e.hint : '' });
+        if (e.at) this.renderer.markSeen(e.at.x, e.at.y, performance.now());
+      } else if (e.type === 'seen' || e.type === 'notice') {
+        // Where the kid saw it: marked on the screen a moment, so the player sees it too.
+        this.renderer.markSeen(e.x, e.y, performance.now());
       } else if (e.type === 'discovery' && this.session) {
         const card = insightText(this.session.state, e.key);
         if (card) this.notes.push({ kind: 'insight', ...card });
@@ -450,6 +455,8 @@ export class App {
     this.stage.classList.toggle('asleep', !!st.sleep && !st.sleep.awake);
     this.updateLook(st);
     const mark = this.look && this.modal === null && (this.look.primary || this.look.options.length) ? { x: this.look.x, y: this.look.y } : null;
+    // A note about something seen keeps its mark up while it's read.
+    if (this.modal === 'note') this.renderer.holdMarks(now);
     this.camera = this.renderer.draw(st, alpha, now, this.debug && !this.debug.el.hidden ? this.hover : null, this.placing ? null : mark, this.ghost(st));
     this.hud.update(st, this.taskLabel, s.world);
     this.debug?.update(s, this.hover, now, this.heard?.h ?? null);
@@ -903,6 +910,7 @@ export class App {
         if (on) this.notes = [];
       },
       free: (on) => this.session?.queue({ c: 'debug-free', on }),
+      strike: () => this.session?.queue({ c: 'debug-strike' }),
       jumpMap: () => {
         if (!this.session || (this.modal !== null && this.modal !== 'map')) return;
         this.debug!.revealMap = true;

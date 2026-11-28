@@ -9,7 +9,7 @@ import { technique } from '../content/insights.ts';
 import { who } from '../content/messages.ts';
 import { F, T, TERRAIN, WATER } from '../content/terrain.ts';
 import { type ActionDef, type ItemActionDef, canSee, frontTile, receive } from './actionKit.ts';
-import { cheb, kill, warning } from './animals.ts';
+import { abroad, cheb, kill, warning } from './animals.ts';
 import { treat } from './body.ts';
 import { buildAt } from './camp.ts';
 import { steelTool } from './fire.ts';
@@ -40,7 +40,7 @@ function quarry(s: GameState, reach: number): Animal | null {
   let best: Animal | null = null;
   let bd = Infinity;
   for (const a of s.animals) {
-    if (a.mode === 'gone' || ANIMALS[a.kind].game === undefined) continue;
+    if (!abroad(a) || ANIMALS[a.kind].game === undefined) continue;
     const d = cheb(a.x, a.y, s.player.x, s.player.y);
     if (d > reach || d < 1) continue;
     // A grouse that hasn't flushed is all but invisible (SPEC 9), unless the hunter has the eye for it.

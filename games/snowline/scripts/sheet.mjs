@@ -1,7 +1,7 @@
 // Sprite sheets drawn with the game's own code, for judging the art up close: the survivor in every
-// direction (kid), trees by size (aspens), every loose thing in its variants (loose).
+// direction (kid), trees by size (aspens), every loose thing in its variants (loose), every kind of ground (ground).
 //
-//   node scripts/sheet.mjs [kid|aspens|loose ...]   -> renders/sheet/<name>.png (all three if none named)
+//   node scripts/sheet.mjs [kid|aspens|loose|ground ...]   -> renders/sheet/<name>.png (all of them if none named)
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -9,7 +9,7 @@ import { createServer } from 'vite';
 import { openBrowser, sleep } from './browser.mjs';
 
 const root = resolve(import.meta.dirname, '..');
-const SHEETS = ['kid', 'aspens', 'loose'];
+const SHEETS = ['kid', 'aspens', 'loose', 'ground'];
 const names = process.argv.slice(2).length ? process.argv.slice(2) : SHEETS;
 const unknown = names.filter((n) => !SHEETS.includes(n));
 if (unknown.length) throw new Error(`no such sheet: ${unknown.join(', ')} (sheets: ${SHEETS.join(', ')})`);

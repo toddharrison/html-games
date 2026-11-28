@@ -23,6 +23,9 @@ import { TUNE } from './tune.ts';
 const QUIET_ABOVE = 20;
 
 /** The layers of the mix, each with its own volume (0–1) in the settings. */
+/** The music is off for now (2026-11-28, the user: "disable all music for now"); true plays the pieces again. */
+const MUSIC_ON = false;
+
 export const PARTS = ['bed', 'life', 'acts', 'music'] as const;
 export type Part = (typeof PARTS)[number];
 
@@ -149,7 +152,7 @@ export class Sound {
     effect(kit, e);
     const piece =
       e.type === 'fire-lit' && s && (s.memory['fires-lit'] ?? 0) <= 1 ? 'fire' : e.type === 'viewpoint' ? 'view' : e.type === 'snow' ? 'snow' : e.type === 'over' && e.kind === 'rescue' ? 'rescue' : '';
-    if (piece && !this.played.has(piece) && this.levels.music > 0) {
+    if (MUSIC_ON && piece && !this.played.has(piece) && this.levels.music > 0) {
       this.played.add(piece);
       playPiece(ctx, this.buses.music![0]!, piece);
     }

@@ -32,10 +32,11 @@ const MOOD: Partial<Record<number, [RGB, RGB]>> = {
   [T.highMeadow]: [C('#879f57'), C('#a3a067')],
   [T.forest]: [C('#34502f'), C('#3d4331')],
   [T.scrub]: [C('#66724a'), C('#7a7656')],
-  [T.reeds]: [C('#748646'), C('#8f8a4c')],
+  [T.reeds]: [C('#46583a'), C('#535838')],
   [T.marsh]: [C('#58733f'), C('#667145')],
   [T.sand]: [C('#c9b98b'), C('#b9a77a')],
   [T.talus]: [C('#6a675f'), C('#5e5d57')],
+  [T.scree]: [C('#8a877e'), C('#7b7870')],
   [T.rock]: [C('#7a776d'), C('#6c6e6a')],
   [T.boulders]: [C('#78776c'), C('#6e6c62')],
   [T.cliff]: [C('#6e716c'), C('#646660')],
@@ -74,6 +75,8 @@ function lerp(a: RGB, b: RGB, t: number): RGB {
 }
 
 const isWater = (t: number) => TERRAIN[t]!.water;
+/** Heath mats on scrub are scattered one to a cell this many pixels across (some cells bare). */
+const HEATH_CELL = 7;
 
 export class Ground {
   private readonly w: World;
@@ -124,6 +127,12 @@ export class Ground {
    * the drop to the water beside it: fast water ices last).
    */
   private readonly dryness: Float32Array;
+  /** Heath mats per pixel (`heathMat`) for the chunk being painted, a pixel's margin round it; null between. */
+  private heathCache: { x: number; y: number; w: number; v: Float32Array } | null = null;
+  /** Per cell of the chunk being painted (and two cells round it): mat centre x, y, radius, and whether it's filled in. */
+  private heathCells: Float32Array | null = null;
+  /** The first cell of `heathCells` (x, y) and how many cells a row holds. */
+  private heathOrigin: [number, number, number] = [0, 0, 0];
   private readonly fast: Float32Array;
 
   constructor(world: World, seed: number) {
@@ -609,6 +618,14 @@ export class Ground {
   }
 
   private paint(g: CanvasRenderingContext2D, tx0: number, ty0: number): void {
+    {
+      const g0x = Math.floor((tx0 * TILE - 1) / HEATH_CELL) - 1;
+      const g0y = Math.floor((ty0 * TILE - 1) / HEATH_CELL) - 1;
+      const across = Math.floor((tx0 * TILE + CPX) / HEATH_CELL) + 1 - g0x + 1;
+      this.heathOrigin = [g0x, g0y, across];
+      this.heathCells = new Float32Array(across * across * 4);
+    }
+    this.heathCache = { x: tx0 * TILE - 1, y: ty0 * TILE - 1, w: CPX + 2, v: new Float32Array((CPX + 2) * (CPX + 2)).fill(Number.NaN) };
     // Who owns each pixel, with a margin so the shore (2 px) and a river's banks (10 px) can be seen
     // across a chunk's edge.
     const M = 10;
@@ -749,6 +766,8 @@ export class Ground {
       }
     }
     g.putImageData(img, 0, 0);
+    this.heathCache = null;
+    this.heathCells = null;
     for (let ty = ty0; ty < ty0 + CHUNK; ty++) {
       for (let tx = tx0; tx < tx0 + CHUNK; tx++) {
         const tile = idx(tx, ty);
@@ -876,6 +895,58 @@ export class Ground {
     return c;
   }
 
+  /**
+   * Heath mats on scrub: clumps scattered one to a 7-pixel cell (some cells bare), each an ellipse a little
+   * wider than tall, more of them where the large field says (and where the mood is lush). Returns the
+   * nearest clump's distance over its radius: under 1 is inside a mat.
+   */
+  private heathMat(wx: number, wy: number): number {
+    // Each pixel is asked for itself and for the pixels beside it: worked out once while a chunk is painted.
+    const hc = this.heathCache;
+    const k = hc ? (wy - hc.y) * hc.w + (wx - hc.x) : -1;
+    const inCache = hc !== null && wx >= hc.x && wy >= hc.y && wx < hc.x + hc.w && wy < hc.y + hc.w;
+    if (inCache && !Number.isNaN(hc.v[k]!)) return hc.v[k]!;
+    const cx = Math.floor(wx / HEATH_CELL);
+    const cy = Math.floor(wy / HEATH_CELL);
+    // The nearest mat by (distance / radius) squared; the root is taken once, at the end.
+    let best2 = 81;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const o = this.heathCell(cx + dx, cy + dy);
+        const t = this.heathCells!;
+        const r = t[o + 2]!;
+        if (!r) continue;
+        const ex = (wx - t[o]!) * 0.8;
+        const ey = wy - t[o + 1]!;
+        const d2 = (ex * ex + ey * ey) / (r * r);
+        if (d2 < best2) best2 = d2;
+      }
+    }
+    const best = Math.sqrt(best2);
+    if (inCache) hc.v[k] = best;
+    return best;
+  }
+
+  /**
+   * One cell's heath mat, as an offset into `heathCells` (centre x, centre y, radius; a radius of 0 where
+   * the cell is bare). The table covers the chunk being painted and is filled as cells are first asked for.
+   */
+  private heathCell(gx: number, gy: number): number {
+    const o = ((gy - this.heathOrigin[1]) * this.heathOrigin[2] + (gx - this.heathOrigin[0])) * 4;
+    const t = this.heathCells!;
+    if (t[o + 3]) return o;
+    const mx = (gx + rh(gx, gy, 142)) * HEATH_CELL;
+    const my = (gy + rh(gx, gy, 143)) * HEATH_CELL;
+    // Thicker where the large field says, and where the ground under the mat's centre is lush.
+    const under = idx(Math.max(0, Math.min(SIZE - 1, Math.floor(mx / TILE))), Math.max(0, Math.min(SIZE - 1, Math.floor(my / TILE))));
+    const dense = 0.07 + perlin(this.seed + 135, mx / 40, my / 40) * 0.3 + (0.5 - this.mood[under]!) * 0.15;
+    t[o] = mx;
+    t[o + 1] = my;
+    t[o + 2] = rh(gx, gy, 141) > dense ? 0 : 2 + rh(gx, gy, 144) * 3.5;
+    t[o + 3] = 1;
+    return o;
+  }
+
   /** The colour of ground `t` at a world pixel, before shore, trail, snow, and shade. */
   private colour(t: number, wx: number, wy: number, tile: number, seed: number): RGB {
     const h = rh(wx, wy, 3);
@@ -921,20 +992,64 @@ export class Ground {
           else if (blade > 0.9) c = lerp(c, C('#3f5a2c'), 0.35);
           break;
         }
-        case T.forest:
-          if (h < 0.06) c = lerp(c, C('#5a4634'), 0.6);
-          else if (h > 0.93) c = lerp(c, C('#4f6a3a'), 0.5);
-          break;
-        case T.reeds: {
-          const stalk = rh(wx, Math.floor(wy / 5), 11);
-          if (stalk < 0.16) c = lerp(c, C('#a3a560'), 0.5);
-          else if (stalk > 0.9) c = lerp(c, C('#3e4a2a'), 0.4);
+        case T.scrub: {
+          // Subalpine heath: low rounded mats of juniper and heather on thin stony soil, thicker in some
+          // places than others. Each mat is a clump (`heathMat`), dark blue-green and lit along its upper
+          // edge; rusty heath round its foot; bare soil, grit, and pebbles between.
+          const m = this.heathMat(wx, wy);
+          if (m < 1) {
+            const lit = this.heathMat(wx - 1, wy - 1) >= 1;
+            c = lit ? C('#6f8a58') : rh(wx, wy, 137) < 0.3 ? C('#2f4231') : C('#3c5238');
+          } else if (this.heathMat(wx, wy - 1) < 1) c = lerp(c, C('#2a2a1e'), 0.45);
+          else if (m < 1.45) c = lerp(c, perlin(seed + 138, wx / 10, wy / 10) > 0.1 ? C('#80583c') : C('#7a7a4a'), 0.5);
+          else {
+            c = lerp(c, C('#867c62'), 0.35);
+            if (h < 0.05) c = lerp(c, C('#b2ad9f'), 0.6);
+            else if (h > 0.96) c = lerp(c, C('#4a4638'), 0.5);
+          }
           break;
         }
-        case T.sand:
-          if (h < 0.08) c = lerp(c, C('#9c8c62'), 0.5);
-          else if ((wy + Math.floor(perlin(seed + 43, wx / 10, wy / 10) * 6)) % 7 === 0) c = lerp(c, C('#ad9d70'), 0.35);
+        case T.forest: {
+          // The floor under conifers: rust-brown needle litter, moss in drifts where it's damp (more of it
+          // where the mood is lush), and sun coming through in patches.
+          const moss = perlin(seed + 120, wx / 6, wy / 6) + perlin(seed + 121, wx / 2.2, wy / 2.2) * 0.3 + (0.5 - this.mood[tile]!) * 0.5;
+          if (moss > 0.3) c = lerp(c, h < 0.2 ? C('#5c7a3e') : C('#435f33'), Math.min(0.6, (moss - 0.3) * 2));
+          else {
+            c = lerp(c, C('#4a3f2c'), 0.4);
+            // Needles: short strokes on a slant, rust and dark.
+            const needle = rh(wx - wy, Math.floor((wx + wy) / 3), 122);
+            if (needle < 0.09) c = lerp(c, C('#7a5c3a'), 0.45);
+            else if (needle > 0.93) c = lerp(c, C('#22281b'), 0.5);
+          }
+          const sun = perlin(seed + 123, wx / 8, wy / 6);
+          if (sun > 0.3) c = lerp(c, C('#7d8a4c'), Math.min(0.16, (sun - 0.3) * 0.7));
           break;
+        }
+        case T.reeds: {
+          // A bed of reeds standing in wet ground: tall stalks packed side by side, each pixel column a
+          // run of stalks staggered against the next, pale at the tip and dark at the foot, with the dark
+          // water and mud showing between.
+          const stag = Math.floor(rh(wx, 7, 124) * 10);
+          const seg = Math.floor((wy + stag) / 10);
+          const stalk = rh(wx, seg, 125);
+          const along = ((wy + stag) % 10) / 9;
+          const thick = perlin(seed + 126, wx / 5, wy / 5) * 0.25;
+          if (stalk < 0.58 + thick) {
+            const tip = stalk < 0.2 ? C('#c2b778') : stalk < 0.4 ? C('#9fae5e') : C('#7d9447');
+            c = lerp(tip, C('#3f5130'), Math.min(1, along * 1.1));
+          } else if (rh(wx, wy, 127) < 0.05) c = lerp(c, C('#6f8f92'), 0.5);
+          else c = lerp(c, C('#2c3826'), 0.4);
+          break;
+        }
+        case T.sand: {
+          // Wind and wave ripples running along the shore, a few pebbles, darker grains.
+          const ripple = (((wy + perlin(seed + 43, wx / 14, wy / 14) * 3.5 + perlin(seed + 128, wx / 30, 0.5) * 4) % 5) + 5) % 5;
+          if (ripple < 0.9) c = lerp(c, C('#a89770'), 0.3);
+          else if (ripple < 1.8) c = lerp(c, C('#e2d4a8'), 0.2);
+          if (h < 0.05) c = lerp(c, C('#8c7f62'), 0.5);
+          else if (h > 0.985) c = lerp(c, C(h > 0.993 ? '#6f706a' : '#b9a27a'), 0.8);
+          break;
+        }
         case T.marsh: {
           // A wet meadow: sedge in tussocks, and small pools of standing water with a glint of sky.
           const sedge = rh(wx, Math.floor(wy / 3), 15);
@@ -977,10 +1092,22 @@ export class Ground {
           if (h < 0.1) c = lerp(c, C('#c4c9c4'), 0.35);
           else if (h > 0.88) c = lerp(c, C('#3b4350'), 0.35);
           break;
-        case T.rock:
-          if (h < 0.03) c = lerp(c, C('#b5864a'), 0.4);
-          else if (h > 0.97) c = lerp(c, C('#8f9a6a'), 0.4);
+        case T.rock: {
+          // Bare rock in slabs: mottled, broken by cracks (each with a lit lip above), grained, and
+          // patched with lichen, orange and grey-green.
+          const mott = perlin(seed + 129, wx / 8, wy / 8) * 0.5 + perlin(seed + 130, wx / 3, wy / 3) * 0.2;
+          c = lerp(c, mott > 0 ? C('#9a978c') : C('#5d5f5b'), Math.abs(mott) * 0.8);
+          if (perlin(seed + 139, wx / 13, wy / 13) > 0.05) {
+            const crack = (x: number, y: number) => Math.abs(perlin(seed + 131, x / 11 + perlin(seed + 140, x / 5, y / 5) * 0.4, y / 11));
+            if (crack(wx, wy) < 0.012) c = lerp(c, C('#34363a'), 0.55);
+            else if (crack(wx, wy + 1) < 0.012) c = lerp(c, C('#b8b6ac'), 0.35);
+          }
+          const lichen = perlin(seed + 132, wx / 2.6, wy / 2.6) + perlin(seed + 133, wx / 9, wy / 9) * 0.4;
+          if (lichen > 0.45) c = lerp(c, perlin(seed + 134, wx / 12, wy / 12) > 0 ? C('#b8894a') : C('#9ba47c'), 0.55);
+          if (h < 0.04) c = lerp(c, C('#c2c0b6'), 0.3);
+          else if (h > 0.96) c = lerp(c, C('#44464a'), 0.3);
           break;
+        }
         case T.shelter:
           if (h < 0.1) c = lerp(c, C('#3b4350'), 0.4);
           break;
@@ -1091,6 +1218,19 @@ function stone(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   }
 }
 
+/** A low shrub on the heath: a mound of dark leaves, lit on top, its shadow under it; a willow is greener, a juniper bluer. */
+function shrub(g: CanvasRenderingContext2D, x: number, y: number, size: number, willow: boolean): void {
+  const w = 3 + size * 2;
+  const body = willow ? '#4d6a3a' : '#35503f';
+  const lit = willow ? '#7d9a56' : '#5f7d62';
+  dot(g, x - 1, y + 1, 'rgba(20,24,16,0.45)', w + 1, 1);
+  dot(g, x, y - size, body, w, size + 1);
+  dot(g, x + 1, y - size - 1, body, w - 2, 1);
+  dot(g, x + 1, y - size - 1, lit, w - 3, 1);
+  dot(g, x, y - size, lit, 2, 1);
+  if (size > 1) dot(g, x + w - 2, y - 1, willow ? '#9a8a4a' : '#7a8fa0');
+}
+
 function fern(g: CanvasRenderingContext2D, x: number, y: number, size: number): void {
   const c = '#4f7a3e';
   const d = '#2f4a28';
@@ -1165,6 +1305,17 @@ export function decorate(g: CanvasRenderingContext2D, w: World, tx: number, ty: 
       break;
     }
     case T.forest: {
+      // Fallen twigs and cones in the litter.
+      if (r(11) < 0.35) {
+        const [x, y] = at(12);
+        const dir = r(13) < 0.5 ? 1 : -1;
+        for (let j = 0; j < 4; j++) dot(g, x + j, y + (j >> 1) * dir, '#5a4230');
+      }
+      if (r(14) < 0.3) {
+        const [x, y] = at(15);
+        dot(g, x, y, '#6e4a2c', 2, 2);
+        dot(g, x, y, '#8c6440');
+      }
       // Ferns grow in damp hollows: where the mood field is lush.
       if (!blocked && r(1) < 0.12 + (1 - mood) * 0.3) {
         const [x, y] = at(2);
@@ -1181,11 +1332,32 @@ export function decorate(g: CanvasRenderingContext2D, w: World, tx: number, ty: 
       break;
     }
     case T.scrub: {
-      if (r(1) < 0.6) {
+      // Now and then a low shrub, a dwarf willow or juniper: a rounded mound, lit on top, a shadow under it.
+      if (!blocked && r(1) < 0.3) {
         const [x, y] = at(2);
-        const s = r(3) < 0.3 ? 2 : 1;
-        dot(g, x - s, y - s, '#4f5a38', 2 * s + 2, s + 1);
-        dot(g, x - s + 1, y - s - 1, '#66724a', 2 * s, 1);
+        shrub(g, x, y, r(3) < 0.35 ? 2 : 1, r(4) < 0.5);
+      }
+      if (!blocked && r(5) < 0.08) {
+        const [x, y] = at(6);
+        rock(g, x, y, 3, 2, '#8b877b', '#b9b6aa', '#5f5d56');
+      }
+      break;
+    }
+    case T.reeds: {
+      // Cattail heads standing above the bed, and a few long leaves bent over.
+      const n = 1 + (r(1) < 0.6 ? 1 : 0) + (r(2) < 0.3 ? 1 : 0);
+      for (let k = 0; k < n; k++) {
+        const [x, y] = at(3 + k);
+        dot(g, x, y - 5, cure > 0.5 ? '#b3a47c' : '#8a9a52', 1, 2);
+        dot(g, x, y - 3, cure > 0.6 ? '#9b8a6a' : '#5e3b22', 1, 3);
+        dot(g, x + 1, y - 2, cure > 0.6 ? '#7d6e55' : '#43291a', 1, 2);
+        dot(g, x, y, '#3f5130', 1, 2);
+      }
+      for (let k = 0; k < 2; k++) {
+        if (r(10 + k) < 0.5) continue;
+        const [x, y] = at(12 + k);
+        const dir = r(14 + k) < 0.5 ? -1 : 1;
+        for (let j = 0; j < 4; j++) dot(g, x + dir * Math.floor(j / 2) * (j > 2 ? 2 : 1), y - j, j > 1 ? (cure > 0.5 ? '#bba870' : '#a7b466') : '#5e7a3c');
       }
       break;
     }

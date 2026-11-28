@@ -35,8 +35,12 @@ const inputName = (i: Ingredient) => (i.d !== undefined ? lookName(i.k === 'tind
 /** "3 sticks", "1 cord", "2 green boughs": a bare one-word name counts up. */
 const counted = (n: number, name: string) => `${n} ${n > 1 && /^[a-z]+$/.test(name) && !name.endsWith('s') ? `${name}s` : name}`;
 
+/** The dev panel's free builds (`debug-free`): everything made and built from nothing, nothing used up. */
+const free = (s: GameState) => !!s.dev?.free;
+
 /** What's lacking of `inputs`, counting what's carried and (for a site) what's already in it. */
 function missingInputs(s: GameState, inputs: Ingredient[], put: Item[] = []): string {
+  if (free(s)) return '';
   const lack: string[] = [];
   for (const i of inputs) {
     const have = count(s, i.k, i.d) + inSite(put, i);
@@ -54,10 +58,10 @@ export function craftOptions(s: GameState, _w: World): CraftOption[] {
   if (s.over || s.sleep) return [];
   const out: CraftOption[] = [];
   for (const r of RECIPES) {
-    if (r.technique && !knowsTechnique(s, r.technique)) continue;
+    if (r.technique && !knowsTechnique(s, r.technique) && !free(s)) continue;
     let missing = missingInputs(s, r.inputs);
-    if (r.steel && !steelTool(s)) missing = [missing, 'a steel tool'].filter(Boolean).join(', ');
-    if (r.fire && !fireNear(s, s.player.x, s.player.y, 1) && !frontFire(s)) missing = [missing, 'a fire close by'].filter(Boolean).join(', ');
+    if (r.steel && !steelTool(s) && !free(s)) missing = [missing, 'a steel tool'].filter(Boolean).join(', ');
+    if (r.fire && !fireNear(s, s.player.x, s.player.y, 1) && !frontFire(s) && !free(s)) missing = [missing, 'a fire close by'].filter(Boolean).join(', ');
     out.push({ recipe: r.id, label: r.label, minutes: recipeMinutes(s, r), missing });
   }
   return out;
@@ -85,9 +89,9 @@ export function finishCraft(s: GameState, _w: World, recipe: string, events: Sim
   const r = RECIPES.find((x) => x.id === recipe);
   if (!r || missingInputs(s, r.inputs)) return;
   const wood = r.keepsWood ? s.inventory.find((i) => i.k === 'firewood')?.d : undefined;
-  for (const i of r.inputs) take(s, i.k, i.n, i.d);
+  if (!free(s)) for (const i of r.inputs) take(s, i.k, i.n, i.d);
   practise(s, 'crafting', 1.5);
-  const failChance = (r.fail ?? 0) * (1 - level(s, 'crafting') / 5);
+  const failChance = free(s) ? 0 : (r.fail ?? 0) * (1 - level(s, 'crafting') / 5);
   if (failChance > 0 && chance(s.rng['skill-checks'], failChance)) {
     say(s, CRAFT_MSG.failed(wh, `a ${itemDef(r.out.k).name}`), events);
     clue(s, 'craftFail', events);
@@ -153,7 +157,7 @@ export function buildDef(id: string): BuildDef | undefined {
 }
 
 export function knowsBuild(s: GameState, b: BuildDef): boolean {
-  return !b.technique || knowsTechnique(s, b.technique);
+  return !b.technique || knowsTechnique(s, b.technique) || free(s);
 }
 
 function buildMinutes(s: GameState, b: BuildDef): number {
@@ -256,7 +260,7 @@ const thingOf = (b: BuildDef) => b.label.replace(/^\w+ an? /i, '').toLowerCase()
 /** Put in what's carried, and if that's everything, build it. */
 function work(s: GameState, site: Build, def: BuildDef, ev: SimEvent[]): void {
   const wh = who(s.protagonist);
-  const put = putIn(s, site, def);
+  const put = free(s) ? [] : putIn(s, site, def);
   if (siteLacks(s, site, def)) {
     if (put.length) say(s, CRAFT_MSG.putIn(wh, put, thingOf(def), siteLacks(s, site, def)), ev);
     return;

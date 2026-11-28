@@ -20,7 +20,7 @@ import { chance, nextInt, nextRange } from './rng.ts';
 import type { GameState, SimEvent } from './state.ts';
 import { burning, shelterAt } from './surroundings.ts';
 import { daylight } from './time.ts';
-import { weatherAt } from './weather.ts';
+import { skyNow, weatherAt } from './weather.ts';
 import { idx, inBounds, passableAt, type World } from './world.ts';
 
 
@@ -87,7 +87,7 @@ export function signalChance(s: GameState, w: World): number {
     }
     best = Math.max(best, p);
   }
-  if ((s.memory['mirror-at'] ?? -1e9) >= s.tick - FLIGHT_MINUTES * MIN && weatherAt(s) === 'clear') best += 0.25;
+  if ((s.memory['mirror-at'] ?? -1e9) >= s.tick - FLIGHT_MINUTES * MIN && skyNow(s).clear) best += 0.25;
   return Math.max(0, Math.min(0.95, best));
 }
 

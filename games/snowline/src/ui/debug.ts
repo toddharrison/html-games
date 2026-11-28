@@ -1,6 +1,6 @@
 // The debug overlay, the dev panel (`?debug=1`, SPEC 11.5). The backquote key hides and shows it.
 // For walking the valley with none of the game's cares (to look, and to listen): free roam (the survivor
-// can't be hurt, and no thought stops the game), the real map to jump anywhere on, a list of places to jump
+// can't be hurt, and no thought stops the game), free builds (anything made or built from nothing), the real map to jump anywhere on, a list of places to jump
 // to, the clock, and the weather. Under those: tick, time, position, the tile under the survivor and under
 // the mouse, what the survivor can hear, stream counters, speed, reveal-rules, a test fire, a small console,
 // and replay export and import.
@@ -8,12 +8,13 @@
 import { BAND_NAMES, FEATURES, FLAG, TERRAIN } from '../content/terrain.ts';
 import { describeRules } from '../sim/rules.ts';
 import { STREAMS } from '../sim/rng.ts';
-import { clock, daylight, formatClock, sightRadius } from '../sim/time.ts';
+import { clock, formatClock } from '../sim/time.ts';
+import { lightNow, moonlight, moonPhase, sightOf } from '../sim/sight.ts';
 import type { Hearing } from '../sim/hearing.ts';
-import { ALL, snowBand, weatherAt } from '../sim/weather.ts';
+import { ALL, skyNow, snowBand } from '../sim/weather.ts';
 import { idx, inBounds, type World } from '../sim/world.ts';
 import type { Session } from '../platform/session.ts';
-import type { Vitals } from '../sim/state.ts';
+import type { SkySet, Vitals } from '../sim/state.ts';
 import { VERSION } from '../platform/version.ts';
 import { h } from './dom.ts';
 
@@ -29,6 +30,8 @@ export interface DebugActions {
   vital(vital: keyof Vitals, value: number): void;
   /** Free roam on or off. */
   safe(on: boolean): void;
+  /** Free builds on or off: make and build anything, from nothing. */
+  free(on: boolean): void;
   /** Open the real map, everything shown, to jump anywhere on. */
   jumpMap(): void;
   jump(x: number, y: number): void;
@@ -36,6 +39,8 @@ export interface DebugActions {
   places(): { name: string; x: number; y: number }[];
   /** The weather from now on (an index into ALL), or from `ahead` three-hour periods on. */
   weather(w: number, ahead: number): void;
+  /** Each part of the weather set by hand over the forecast (a part left out follows it), or null for the forecast. */
+  sky(set: SkySet | null): void;
   skip(minutes: number): void;
 }
 
@@ -48,6 +53,19 @@ const TIMES: [string, number][] = [
 ];
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
+/** The parts of the weather that can be set by hand: each a choice of values (with a word where one fits), or the forecast. */
+type Part = 'wind' | 'rain' | 'snow' | 'thunder' | 'cloud' | 'fog';
+const PARTS: [Part, [number | boolean, string][]][] = [
+  ['wind', [[0, 'calm'], [0.1, ''], [0.2, 'light'], [0.3, ''], [0.4, 'breezy'], [0.5, ''], [0.6, 'windy'], [0.7, ''], [0.8, ''], [0.9, 'gale'], [1, 'storm']]],
+  ['rain', [[0, 'none'], [0.1, ''], [0.2, 'light drizzle'], [0.35, 'drizzle'], [0.5, ''], [0.6, ''], [0.7, 'rain'], [0.8, ''], [0.9, 'heavy'], [1, 'downpour']]],
+  ['snow', [[false, 'rain'], [true, 'snow']]],
+  ['thunder', [[0, 'none'], [1, 'far off'], [2, 'overhead']]],
+  ['cloud', [[0, 'clear'], [0.15, 'some'], [0.25, 'overcast'], [0.5, 'dark'], [0.8, 'black']]],
+  ['fog', [[0, 'none'], [0.15, 'mist'], [0.3, 'fog'], [0.6, 'thick']]],
+];
+/** What each part is called in its list. */
+const PART_LABEL: Record<Part, string> = { wind: 'wind', rain: 'rain', snow: 'falls as', thunder: 'thunder', cloud: 'cloud', fog: 'fog' };
+
 export class DebugPanel {
   readonly el = h('div', { class: 'debug' });
   revealMap = false;
@@ -59,6 +77,10 @@ export class DebugPanel {
   private lastUpdate = 0;
   private readonly safeBtn = h('button', { onclick: () => this.actions.safe(!this.safe) }, 'free roam: off');
   private safe = false;
+  private readonly freeBtn = h('button', { onclick: () => this.actions.free(!this.free) }, 'free builds: off');
+  private free = false;
+  /** One list per part of the weather; the first choice in each is the forecast. */
+  private readonly parts = new Map<Part, HTMLSelectElement>();
   /** Minutes after midnight now, for the clock buttons. */
   private minuteNow = 0;
 
@@ -90,8 +112,10 @@ export class DebugPanel {
       places.value = '';
       places.blur();
     });
-    const weather = h('select', {}, h('option', { value: '' }, 'weather…'), ...ALL.map((id, k) => h('option', { value: String(k) }, id)), h('option', { value: 'coming' }, 'storm coming (in 6 hours)'));
+    // A whole kind of weather: the forecast from now on becomes it, and anything set by hand is let go.
+    const weather = h('select', {}, h('option', { value: '' }, 'forecast…'), ...ALL.map((id, k) => h('option', { value: String(k) }, id)), h('option', { value: 'coming' }, 'storm coming (in 6 hours)'));
     weather.addEventListener('change', () => {
+      if (weather.value) actions.sky(null);
       if (weather.value === 'coming') {
         actions.weather(ALL.indexOf('cloudy'), 0);
         actions.weather(ALL.indexOf('thunderstorm'), 2);
@@ -101,7 +125,7 @@ export class DebugPanel {
     });
     this.el.append(
       h('div', { class: 'head' }, `dev panel · ${VERSION} · \` hides it`),
-      h('div', { class: 'row' }, this.safeBtn, h('button', { onclick: () => actions.jumpMap() }, 'map: jump anywhere'), places),
+      h('div', { class: 'row' }, this.safeBtn, this.freeBtn, h('button', { onclick: () => actions.jumpMap() }, 'map: jump anywhere'), places),
       h(
         'div',
         { class: 'row' },
@@ -109,8 +133,8 @@ export class DebugPanel {
         h('button', { onclick: () => actions.skip(60) }, '+1 h'),
         ...TIMES.map(([name, at]) => h('button', { onclick: () => actions.skip(((at - this.minuteNow + 1440 - 1) % 1440) + 1) }, name)),
         h('button', { onclick: () => actions.skip(10 * 1440) }, '+10 days'),
-        weather,
       ),
+      h('div', { class: 'row' }, h('span', {}, 'weather'), weather, ...this.partLists(), h('button', { onclick: () => actions.sky(null) }, 'all forecast')),
       this.info,
       this.speedRow,
       h(
@@ -131,6 +155,33 @@ export class DebugPanel {
       this.rules,
     );
     this.markSpeed();
+  }
+
+  /** A list for each part of the weather; changing any sends them all (what's on "forecast" is left out). */
+  private partLists(): HTMLSelectElement[] {
+    const send = () => {
+      const set: SkySet = {};
+      for (const [part, list] of this.parts) {
+        if (!list.value) continue;
+        if (part === 'snow') set.snow = list.value === 'true';
+        else set[part] = Number(list.value);
+      }
+      this.actions.sky(Object.keys(set).length ? set : null);
+    };
+    return PARTS.map(([part, values]) => {
+      const list = h(
+        'select',
+        { title: PART_LABEL[part] },
+        h('option', { value: '' }, `${PART_LABEL[part]}: forecast`),
+        ...values.map(([v, word]) => h('option', { value: String(v) }, `${PART_LABEL[part]} ${typeof v === 'number' && part !== 'thunder' ? v : ''}${word ? ` ${word}` : ''}`.replace(/  +/g, ' '))),
+      );
+      list.addEventListener('change', () => {
+        send();
+        list.blur();
+      });
+      this.parts.set(part, list);
+      return list;
+    });
   }
 
   /** A tiny console: `give <item> [data] [count]`, `set <vital> <value>`. */
@@ -179,14 +230,25 @@ export class DebugPanel {
     this.safe = !!st.dev?.safe;
     this.safeBtn.textContent = `free roam: ${this.safe ? 'ON (can\u2019t be hurt)' : 'off'}`;
     this.safeBtn.classList.toggle('on', this.safe);
+    this.free = !!st.dev?.free;
+    this.freeBtn.textContent = `free builds: ${this.free ? 'ON (no materials)' : 'off'}`;
+    this.freeBtn.classList.toggle('on', this.free);
+    // The lists show what's set by hand now (a replay, or "all forecast", can change it from outside).
+    const set = st.dev?.sky;
+    for (const [part, list] of this.parts) {
+      if (document.activeElement === list) continue;
+      const v = set?.[part];
+      list.value = v === undefined ? '' : String(v);
+      list.classList.toggle('on', v !== undefined);
+    }
     const p = st.player;
     const lines = [
       `seed ${s.seed}${w.genSeed !== s.seed ? ` (valley from ${w.genSeed}, ${w.attempts} tries)` : ''}`,
-      `tick ${st.tick} · day ${c.day} ${formatClock(c)} · light ${daylight(st.tick)} · sight ${sightRadius(st.tick)}`,
+      `tick ${st.tick} · day ${c.day} ${formatClock(c)} · light ${lightNow(st)} (moon ${moonPhase(st.tick).lit.toFixed(2)} lit, ${moonlight(st).toFixed(2)} now) · sight ${sightOf(st)}`,
       `at ${p.x},${p.y} facing ${'NESW'[p.facing]} · step ${p.stepLeft}/${p.stepTotal}`,
       `here: ${tileInfo(w, p.x, p.y)}`,
       hover ? `mouse ${hover.x},${hover.y}: ${tileInfo(w, hover.x, hover.y)}` : 'mouse: off the view',
-      `viewpoints ${st.viewpoints.filter(Boolean).length}/${st.viewpoints.length} · fires ${st.fires.length} · weather ${weatherAt(st)} · severe storm day ${st.weather.severeDay} · snowline band ${snowBand(st.tick)}`,
+      `viewpoints ${st.viewpoints.filter(Boolean).length}/${st.viewpoints.length} · fires ${st.fires.length} · weather ${skyLine(st)} · severe storm day ${st.weather.severeDay} · snowline band ${snowBand(st.tick)}`,
       `animals near: ${st.animals
         .filter((a) => a.mode !== 'gone' && Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) <= 14)
         .map((a) => `${a.kind}@${a.x},${a.y} ${a.mode}`)
@@ -215,6 +277,15 @@ export class DebugPanel {
       );
     }
   }
+}
+
+/** The weather for the readout: the forecast's kind, and each part as it is now (* where set by hand). */
+function skyLine(st: Session['state']): string {
+  const k = skyNow(st);
+  const o = st.dev?.sky ?? {};
+  const mark = (part: Part) => (o[part] !== undefined ? '*' : '');
+  const thunder = k.thunder === 2 ? 'overhead' : k.thunder === 1 ? 'far' : k.thunder === 0 ? 'none' : 'by forecast';
+  return `${k.id}: wind ${k.wind}${mark('wind')} rain ${k.rain}${mark('rain')}${o.snow !== undefined ? ` as ${o.snow ? 'snow' : 'rain'}*` : ''} thunder ${thunder}${mark('thunder')} cloud ${k.gloom}${mark('cloud')} fog ${k.fog}${mark('fog')}`;
 }
 
 function tileInfo(w: World, x: number, y: number): string {

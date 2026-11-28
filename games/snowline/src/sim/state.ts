@@ -32,6 +32,8 @@ export interface PlayerState {
   wet: number;
   /** Where a click sent the survivor (SPEC 5.2), or null. */
   route: Route | null;
+  /** Walking slowly and quietly (Shift held; `sneak`): absent when not. */
+  sneak?: boolean;
   /**
    * Free walking only (`GameState.walk` 'free'): where the survivor's feet are, in 1/256ths of a tile
    * (`x`, `y` are the tile under them), and where they were a tick ago (for the renderer); the way held
@@ -198,6 +200,20 @@ export interface Outcome {
   tick: number;
 }
 
+/**
+ * The weather set by hand in the dev panel, part by part, over the forecast; a part left out follows the
+ * forecast. Numbers 0–1. `thunder`: 0 none, 1 far off, 2 overhead (with lightning). `snow`: whether what
+ * falls is snow (left out, the height and the cold decide).
+ */
+export interface SkySet {
+  wind?: number;
+  rain?: number;
+  snow?: boolean;
+  thunder?: number;
+  cloud?: number;
+  fog?: number;
+}
+
 export interface GameState {
   /** The save format's version (SPEC 11.6). */
   schema: number;
@@ -252,8 +268,8 @@ export interface GameState {
   drinks: { w: number; t: number }[];
   log: LogEntry[];
   over: Outcome | null;
-  /** Debug only (the dev panel's free roam, `debug-safe`); absent in play. */
-  dev?: { safe: boolean };
+  /** Debug only (the dev panel's free roam, `debug-safe`, and the sky set by hand, `debug-sky`); absent in play. */
+  dev?: { safe: boolean; sky?: SkySet; free?: boolean };
   stats: { discoveries: number; meals: number; distance: number };
   /** The survivor walked or worked this game minute (for the body's drains). */
   exerting: boolean;
@@ -272,15 +288,21 @@ export type Command =
   | { t: number; c: 'sleep'; minutes: number; awake: boolean }
   | { t: number; c: 'wake' }
   | { t: number; c: 'cancel' }
+  /** Shift held or let go: walking slowly and quietly, or not. */
+  | { t: number; c: 'sneak'; on: boolean }
   | { t: number; c: 'goto'; x: number; y: number; onto: boolean; action: string | null; at: 'front' | 'here' }
   | { t: number; c: 'debug-teleport'; x: number; y: number }
   | { t: number; c: 'debug-fire' }
   | { t: number; c: 'debug-give'; k: string; d: number; n: number }
   | { t: number; c: 'debug-vital'; vital: keyof Vitals; value: number }
+  /** Free builds (the dev panel): anything known or not is made and built from nothing, nothing used up. */
+  | { t: number; c: 'debug-free'; on: boolean }
   /** Free roam (the dev panel): the survivor can't be hurt and has no thoughts to stop for. */
   | { t: number; c: 'debug-safe'; on: boolean }
   /** The weather from `ahead` forecast periods on (0 is now) becomes `w`, an index into weather.ts's ALL. */
   | { t: number; c: 'debug-weather'; w: number; ahead: number }
+  /** Each part of the weather set by hand over the forecast (a part left out follows it); null goes back to the forecast. */
+  | { t: number; c: 'debug-sky'; sky: SkySet | null }
   /** The clock jumps on by `minutes`, nothing in between happening. */
   | { t: number; c: 'debug-skip'; minutes: number };
 

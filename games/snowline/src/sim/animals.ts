@@ -203,7 +203,9 @@ function decide(c: Ctx, a: Animal): void {
     a.mode = 'wander';
   }
   const awake = !s.sleep || s.sleep.awake;
-  const notice = def.sense - (s.protagonist.background === 'hunter' ? 1 : 0);
+  // Sneaking, the survivor is noticed at half the distance.
+  const sense = def.sense - (s.protagonist.background === 'hunter' ? 1 : 0);
+  const notice = p.sneak ? Math.ceil(sense / 2) : sense;
   if (awake && d <= notice && (c.still < 30 || d <= 1)) return flee(c, a);
   if (!isActive(a.kind, c.hour)) {
     a.t = 300;

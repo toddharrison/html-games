@@ -8,11 +8,11 @@ import type { Fire, GameState } from '../sim/state.ts';
 import { burning } from '../sim/surroundings.ts';
 import { sightCircles } from '../sim/step.ts';
 import { clock, daylight } from '../sim/time.ts';
-import { WEATHER } from '../content/weather.ts';
-import { weatherAt, weatherNow } from '../sim/weather.ts';
+import { skyNow, weatherNow } from '../sim/weather.ts';
 import { arcOpens, flightNow } from '../sim/arc.ts';
 import { FLIGHT_MINUTES } from '../content/arc.ts';
-import { idx, type World } from '../sim/world.ts';
+import { idx, rockSize, type World } from '../sim/world.ts';
+import { lightNow } from '../sim/sight.ts';
 import { gradeAt } from './grade.ts';
 import { PALETTE } from './palette.ts';
 import { buildAtlas, rh, type Atlas } from './tiles.ts';
@@ -103,8 +103,17 @@ export class Renderer {
   private lowland = new Uint8Array(0);
   /** Where each fish is drawn (world pixels), easing toward its tile; rings where trout rise at dusk. */
   private readonly fishAt = new Map<number, { x: number; y: number; left: boolean }>();
+  /** Each animal's glide between tiles (`animalAt`): from, to, when it set off, how long it takes, when its tile last changed. */
+  private readonly animalGlide = new Map<number, { fx: number; fy: number; tx: number; ty: number; t0: number; dur: number; changed: number }>();
   private rings: { x: number; y: number; t: number }[] = [];
   private lastFrame = 0;
+  /**
+   * How far the trees have swayed and the cloud shadows drifted, run on a frame at a time at the wind's
+   * speed. The wind is the kid's own place's (it's stronger higher up), so it changes at a band's edge: as
+   * time times speed, the clouds and every tree jumped there, by more the longer the game had run.
+   */
+  private swayPhase = 0;
+  private cloudDrift = 0;
   /** Draw the survivor lying down whatever the state says: the opening scene, before they get up. */
   lying = false;
   /** Where the camera's eased aim is (the survivor's sprite corner, world pixels); null snaps it next frame. */
@@ -215,22 +224,9 @@ export class Renderer {
         }
         if (world.feature[i] === F.conifer || world.feature[i] === F.thicket) this.treeForm[i] = this.formAt(world, x, y);
         const f = world.feature[i];
-        if (f === F.boulder || f === F.outcrop) {
-          // Rocks that crowd together grow into one outcropping; a lone one is a boulder.
-          let near = 0;
-          for (let dy = -1; dy <= 1; dy++)
-            for (let dx = -1; dx <= 1; dx++) {
-              if (!dx && !dy) continue;
-              const n2 = idx(x + dx, y + dy);
-              const nf = world.feature[n2];
-              if (nf === F.boulder || nf === F.outcrop || nf === F.overhang || world.terrain[n2] === T.cliff) near++;
-            }
-          const r = rh(x, y, 74);
-          // Boulders come in all sizes, mostly small; an outcrop is a crag, bigger where rock crowds round it.
-          let size = f === F.boulder ? (r < 0.4 ? 0 : r < 0.75 ? 1 : r < 0.93 ? 2 : 3) : near >= 3 ? 3 : 2;
-          if (f === F.boulder && near >= 3 && size < 3) size++;
-          this.rockSize[i] = Math.max(0, Math.min(3, size));
-        }
+        // Rocks that crowd together grow into one outcropping; a lone one is a boulder. The size is the
+        // sim's (`rockSize`): small boulders can be scrambled over.
+        if (f === F.boulder || f === F.outcrop) this.rockSize[i] = rockSize(world, x, y);
         if (world.band[i] === 0) {
           let wet = false;
           for (let dy = -3; dy <= 3 && !wet; dy++) for (let dx = -3; dx <= 3 && !wet; dx++) if (TERRAIN[world.terrain[idx(x + dx, y + dy)] ?? 0]?.water) wet = true;
@@ -239,6 +235,7 @@ export class Renderer {
       }
     }
     this.fishAt.clear();
+    this.animalGlide.clear();
     this.rings = [];
   }
 
@@ -431,7 +428,7 @@ export class Renderer {
     if (m < 330 || m > 1230) return null;
     const t = (m - 330) / 900;
     const dx = t * 2 - 1;
-    const gloom = WEATHER[weatherAt(state)].gloom;
+    const gloom = skyNow(state).gloom;
     const alpha = Math.min(1, daylight(state.tick) / 60) * (1 - gloom * 1.1) * 0.3;
     if (alpha <= 0.02) return null;
     return { dx, len: 0.35 + 1.4 * Math.abs(dx) ** 1.6, alpha };
@@ -495,7 +492,9 @@ export class Renderer {
     }
 
     const wind = weatherNow(state, world).wind;
-    const sway = (x: number, y: number) => Math.round(Math.sin(timeMs / (900 - wind * 400) + x * 0.9 + y * 0.43) * (0.55 + wind * 1.6));
+    this.swayPhase += (dt * 1000) / (900 - wind * 400);
+    this.cloudDrift += dt * (3 + wind * 14);
+    const sway = (x: number, y: number) => Math.round(Math.sin(this.swayPhase + x * 0.9 + y * 0.43) * (0.55 + wind * 1.6));
     const sun = this.sun(state);
     const day = clock(state.tick).day;
     const shadows: [number, number, number, number][] = [];
@@ -743,7 +742,7 @@ export class Renderer {
     }
     if (mark) this.brackets(mark.x * TILE - cam.x, mark.y * TILE - cam.y, timeMs);
 
-    this.cloudShadows(state, cam, timeMs, wind);
+    this.cloudShadows(state, cam);
     this.mist(state, cam, timeMs, x0, y0, x1, y1);
     this.light(state, cam, timeMs);
     // What the kid is going through, over everything (render/feel.ts).
@@ -868,12 +867,45 @@ export class Renderer {
       const last = this.lastX.get(a.id) ?? a.x;
       if (last !== a.x) this.facingLeft.set(a.id, a.x < last);
       this.lastX.set(a.id, a.x);
-      const bob = a.mode === 'flee' || a.mode === 'leave' ? Math.floor(timeMs / 120 + a.id) % 2 : 0;
-      const ax = a.x * TILE - cam.x;
-      const ay = a.y * TILE - cam.y;
+      const [wx, wy, moving] = this.animalAt(a.id, a.x, a.y, timeMs);
+      const bob = moving || a.mode === 'flee' || a.mode === 'leave' ? Math.floor(timeMs / (a.mode === 'flee' ? 90 : 160) + a.id) % 2 : 0;
+      // Rounded on the world's pixels, then the camera taken off (so it doesn't jitter against the ground).
+      const ax = Math.round(wx) - cam.x;
+      const ay = Math.round(wy) - cam.y;
       if (a.kind !== 'jay') shadows.push([ax + 8, ay + 15, 8, 8]);
       layer.push(() => g.drawImage(this.atlas.animal(a.kind, this.facingLeft.get(a.id) ?? false), ax, ay - bob));
     }
+  }
+
+  /**
+   * Where an animal is drawn (world pixels), and whether it's on the move: it glides from where it was
+   * drawn to its tile over about as long as its last step took (so a walk is slow and a bolt quick), rather
+   * than jumping tile to tile. A jump of more than two tiles (back from being gone) snaps.
+   */
+  private animalAt(id: number, tx: number, ty: number, timeMs: number): [number, number, boolean] {
+    const x = tx * TILE;
+    const y = ty * TILE;
+    let m = this.animalGlide.get(id);
+    if (!m || Math.abs(x - m.tx) > 2 * TILE || Math.abs(y - m.ty) > 2 * TILE) {
+      m = { fx: x, fy: y, tx: x, ty: y, t0: timeMs, dur: 1, changed: timeMs };
+      this.animalGlide.set(id, m);
+    }
+    const at = (now: number): [number, number] => {
+      const k = Math.min(1, Math.max(0, (now - m!.t0) / m!.dur));
+      return [m!.fx + (m!.tx - m!.fx) * k, m!.fy + (m!.ty - m!.fy) * k];
+    };
+    if (x !== m.tx || y !== m.ty) {
+      const [cx, cy] = at(timeMs);
+      m.dur = Math.max(80, Math.min(600, timeMs - m.changed));
+      m.changed = timeMs;
+      m.fx = cx;
+      m.fy = cy;
+      m.tx = x;
+      m.ty = y;
+      m.t0 = timeMs;
+    }
+    const [px, py] = at(timeMs);
+    return [px, py, timeMs - m.t0 < m.dur];
   }
 
   /** Every shadow on the screen, cast away from the sun, merged so overlaps don't darken twice. */
@@ -997,8 +1029,8 @@ export class Renderer {
   }
 
   /** Cloud shadows drifting over the ground on a broken-cloud day (SPEC 12.1). */
-  private cloudShadows(state: GameState, cam: Camera, timeMs: number, wind: number): void {
-    const def = WEATHER[weatherAt(state)];
+  private cloudShadows(state: GameState, cam: Camera): void {
+    const def = skyNow(state);
     if (def.fog > 0 || def.gloom > 0.4 || daylight(state.tick) < 35) return;
     if (!this.clouds) {
       const c = document.createElement('canvas');
@@ -1023,7 +1055,7 @@ export class Renderer {
     }
     const scale = 9;
     const size = 96 * scale;
-    const drift = (timeMs / 1000) * (3 + wind * 14);
+    const drift = this.cloudDrift;
     const ox = (((-cam.x * 0.98 + drift) % size) + size) % size;
     const oy = (((-cam.y * 0.98 + drift * 0.35) % size) + size) % size;
     const g = this.g;
@@ -1076,7 +1108,9 @@ export class Renderer {
     const asleep = this.lying || (state.sleep !== null && !state.sleep.awake);
     const sprite = this.atlas.person(state.protagonist, asleep ? -1 : p.facing, frame);
     // Shaking with cold, hobbling on a sprain (render/feel.ts).
-    const [dx, dy] = survivorShake(state, moving, frame, performance.now());
+    const [dx, shakeY] = survivorShake(state, moving, frame, performance.now());
+    // Scrambling over a small boulder: up on top of it.
+    const dy = shakeY - (this.world?.feature[idx(p.x, p.y)] === F.boulder ? 3 : 0);
     // On a device pixel, not a screen pixel: the survivor moves as smoothly as the camera (see `camera`).
     this.g.drawImage(sprite, this.snap(cam.px * TILE) - cam.x + dx, this.snap(cam.py * TILE) - cam.y + dy);
   }
@@ -1158,7 +1192,8 @@ export class Renderer {
 
     this.weather(state, cam, timeMs);
 
-    const dark = (1 - daylight(state.tick) / 100) * NIGHT_DARKNESS;
+    // Moonlight on a clear night lifts the dark (sim/sight.ts), as it lets the kid see further.
+    const dark = (1 - lightNow(state) / 100) * NIGHT_DARKNESS;
 
     // A fire is a warm pool of light, and the only colour at night.
     fires.forEach((f, k) => {
@@ -1245,8 +1280,7 @@ export class Renderer {
   /** Rain, snow, fog, and cloud over the graded scene (SPEC 12.1: weather you can feel). */
   private weather(state: GameState, cam: Camera, timeMs: number): void {
     const g = this.g;
-    const id = weatherAt(state);
-    const def = WEATHER[id];
+    const def = skyNow(state);
     const here = this.world ? weatherNow(state, this.world) : null;
     if (def.gloom > 0) {
       g.globalCompositeOperation = 'multiply';
@@ -1260,7 +1294,9 @@ export class Renderer {
       g.fillRect(0, 0, SCREEN_W, SCREEN_H);
     }
     if (def.wet) {
-      const n = id === 'drizzle' ? 60 : id === 'rain' ? 140 : 220;
+      // Drops by how hard it's falling: drizzle (0.35) 60, rain (0.7) 140, a thunderstorm (0.9) and harder 220.
+      const r = def.rain;
+      const n = Math.round(r <= 0.35 ? 60 * (r / 0.35) : r <= 0.7 ? 60 + ((r - 0.35) / 0.35) * 80 : Math.min(220, 140 + ((r - 0.7) / 0.2) * 80));
       const snowing = here?.snow ?? false;
       const t = timeMs / (snowing ? 2600 : 420);
       const slant = Math.round(def.wind * 6);
@@ -1271,7 +1307,7 @@ export class Renderer {
         const x = Math.round(fx + fy * slant * 8 - ((cam.x * 0.2) % SCREEN_W) * 0) % SCREEN_W;
         const y = Math.round(fy * (SCREEN_H + 20)) - 10;
         if (snowing) g.fillRect((x + Math.round(Math.sin(t * 6 + k) * 3) + SCREEN_W) % SCREEN_W, y, 2, 2);
-        else g.fillRect((x + SCREEN_W) % SCREEN_W, y, 1, id === 'drizzle' ? 3 : 6);
+        else g.fillRect((x + SCREEN_W) % SCREEN_W, y, 1, r < 0.5 ? 3 : 6);
       }
     }
   }

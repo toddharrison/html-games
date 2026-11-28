@@ -1,5 +1,5 @@
-// What's under the mouse (SPEC 12.4): its name, the cursor to show, and what a click would do. Reads the
-// state and the world; the choices themselves come from sim/reach.ts, so a click offers only what the
+// What's under the mouse (SPEC 12.4): its name, the cursor to show, and what a right-click would do. Reads
+// the state and the world; the choices themselves come from sim/reach.ts, so a click offers only what the
 // rules allow. Only what the survivor has seen is named.
 
 import { ANIMALS } from '../content/animals.ts';
@@ -21,14 +21,14 @@ export interface Look {
   y: number;
   name: string;
   cursor: Cursor;
-  /** What a left-click does: an action, or walking there (`action` null), or nothing. */
+  /** What a right-click does without asking (the obvious thing here), or null: nothing to do, or a choice to make. */
   primary: Reach | null;
   walk: boolean;
   /** Everything on offer here, including what can't be done again yet (`spent`). */
   options: Reach[];
 }
 
-/** The obvious thing to do, when a tile offers several (SPEC 12.4: click does the obvious thing). */
+/** The obvious thing to do, when a tile offers several (SPEC 12.4: a right-click does the obvious thing). */
 const OBVIOUS = [
   'gather-loose',
   'pick-up',
@@ -117,10 +117,10 @@ export function offered(o: { label: string; minutes: number; spent?: string }): 
   return o.spent ? { label: o.label, hint: o.spent, disabled: true } : { label: o.label, hint: `${o.minutes} min` };
 }
 
-/** The hint under the name: what a click does, or why nothing here can be done again yet. */
+/** The hint under the name: what a right-click does, or why nothing here can be done again yet. */
 export function lookHint(l: Look): string {
   const live = l.options.filter((o) => !o.spent);
-  if (l.primary) return `${l.primary.label}${live.length > 1 || live.length < l.options.length ? ' · right-click for more' : ''}`;
+  if (l.primary) return `right-click: ${l.primary.label}${live.length > 1 || live.length < l.options.length ? ' · Alt for more' : ''}`;
   if (live.length) return 'right-click to choose';
   const spent = l.options[0];
   return spent ? `${spent.label}: ${spent.spent}` : '';

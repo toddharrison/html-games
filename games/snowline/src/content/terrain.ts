@@ -40,8 +40,9 @@ export const TERRAIN: readonly TerrainDef[] = [
   { id: 'headwall', name: 'headwall', passable: false, stepTicks: 0, water: false },
   { id: 'cliff', name: 'cliff', passable: false, stepTicks: 0, water: false },
   { id: 'deep', name: 'deep water', passable: false, stepTicks: 0, water: true },
-  { id: 'shallows', name: 'shallows', passable: true, stepTicks: 12, water: true },
-  { id: 'stream', name: 'stream', passable: true, stepTicks: 11, water: true },
+  // Wading is slow (2026-11-28, the user: "wading water should be slow"): about three meadow steps; a stream's current slower still.
+  { id: 'shallows', name: 'shallows', passable: true, stepTicks: 18, water: true },
+  { id: 'stream', name: 'stream', passable: true, stepTicks: 20, water: true },
   { id: 'waterfall', name: 'waterfall', passable: false, stepTicks: 0, water: true },
   { id: 'sand', name: 'sand', passable: true, stepTicks: 7, water: false },
   { id: 'reeds', name: 'reeds', passable: true, stepTicks: 8, water: false },

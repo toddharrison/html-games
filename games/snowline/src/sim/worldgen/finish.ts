@@ -23,6 +23,17 @@ function drinkable(g: Gen, i: number): boolean {
  * Trails keep to easy grades (climbing is costly, so they contour), cross streams where they're narrow,
  * wander a little, and run together where one already goes.
  */
+/**
+ * A step's ticks for an animal laying a trail: the ground's, but water as it always was for them (shallows
+ * 12, a stream 11). The survivor's wading was slowed (2026-11-28); the animals' trails, and so every valley,
+ * stay as they were.
+ */
+function animalStep(t: number): number {
+  if (t === T.shallows) return 12;
+  if (t === T.stream) return 11;
+  return TERRAIN[t]!.stepTicks;
+}
+
 export function layTrails(g: Gen): void {
   const cost = (from: number, to: number) => {
     const t = g.terrain[to]!;
@@ -33,7 +44,7 @@ export function layTrails(g: Gen): void {
     // and a smooth field too (a boggy patch, a tangle of deadfall) so long trails bend round things.
     const x = to % 256;
     const y = (to - x) / 256;
-    let c = TERRAIN[t]!.stepTicks / 6 + Math.abs(g.elev[to]! - g.elev[from]!) * 0.35 + (f.blocks ? 2.5 : 0) + hash2f(g.word, x, y, 41) * 0.5 + (perlin((g.word + 42) | 0, x / 11, y / 11) + 0.7) * 3;
+    let c = animalStep(t) / 6 + Math.abs(g.elev[to]! - g.elev[from]!) * 0.35 + (f.blocks ? 2.5 : 0) + hash2f(g.word, x, y, 41) * 0.5 + (perlin((g.word + 42) | 0, x / 11, y / 11) + 0.7) * 3;
     if (TERRAIN[t]!.water) c += 3;
     if (g.flags[to]! & FLAG.trail) c *= 0.4;
     return c;

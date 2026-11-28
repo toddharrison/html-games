@@ -15,7 +15,7 @@ export interface Prefs {
 }
 
 export function loadPrefs(): Prefs {
-  return { textSize: 1, reduceFlashes: false, hints: true, captions: false, ...settings.get<Partial<Prefs>>('settings', {}) };
+  return { textSize: 1, reduceFlashes: false, hints: true, captions: true, ...settings.get<Partial<Prefs>>('settings', {}) };
 }
 
 const ACTION_NAMES: [string, string][] = [
@@ -38,7 +38,7 @@ const PART_NAMES: [Part, string][] = [
   ['bed', 'Background: wind, water, rain'],
   ['life', 'Wildlife: birds, insects, animals'],
   ['acts', 'Your own sounds: steps, work'],
-  ['music', 'Music at the moments that matter'],
+  ['music', 'Music at the moments that matter (off for now)'],
 ];
 
 export interface SettingsHooks {
@@ -138,7 +138,7 @@ export function settingsScreen(hooks: SettingsHooks): HTMLElement {
         h('button', { onclick: () => ((keys = { ...DEFAULT_KEYS }), settings.set('keys', {}), hooks.rebind(keys), draw()) }, 'Default keys'),
         h('button', { onclick: hooks.back, autofocus: true }, 'Done'),
       ),
-      h('p', { class: 'keys' }, 'Shift and a direction turns on the spot. 1–9 use what you carry.'),
+      h('p', { class: 'keys' }, 'Hold Shift to walk slowly and quietly. Alt and a direction turns on the spot. 1–9 use what you carry.'),
     );
   };
 

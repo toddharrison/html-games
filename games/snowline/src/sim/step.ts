@@ -1,16 +1,16 @@
 // One simulation tick (SPEC 5): step(state, world, commands) -> events. It mutates `state` in place and
 // reads nothing but its arguments.
 
-import { CORNER_EASE, FOOT_HALF_H, FOOT_HALF_W, FORD_WET, HOUR, ROUTE_FORD, ROUTE_MUCK, ROUTE_ROUGH, ROUTE_TRAIL, ROUTE_UNKNOWN, ROUTE_WADE, SUB, TAP_TICKS, TICKS_PER_MINUTE, VIEWPOINT_REACH, VIEWPOINT_REVEAL } from '../content/balance.ts';
+import { CORNER_EASE, FOOT_HALF_H, FOOT_HALF_W, FORD_WET, HOUR, ROUTE_FORD, ROUTE_MUCK, ROUTE_ROUGH, ROUTE_TRAIL, ROUTE_UNKNOWN, ROUTE_WADE, SNEAK_SLOW, SUB, TAP_TICKS, TICKS_PER_MINUTE, VIEWPOINT_REACH, VIEWPOINT_REVEAL } from '../content/balance.ts';
 import { ITEMS, itemDef } from '../content/items.ts';
 import { MSG, who } from '../content/messages.ts';
-import { FLAG, T, TERRAIN } from '../content/terrain.ts';
+import { F, FLAG, T, TERRAIN } from '../content/terrain.ts';
 import { startAction, startUse, workTask } from './actions.ts';
 import { bodyMinute, slowFactor } from './body.ts';
 import { resolvePending, spoil } from './food.ts';
 import { carryLimit, give, load } from './inventory.ts';
 import { say } from './log.ts';
-import type { Command, Dir, GameState, SimEvent } from './state.ts';
+import type { Command, Dir, GameState, SimEvent, SkySet } from './state.ts';
 import { blockedBySystems, commandHooks, minuteHooks, tickHooks } from './systems.ts';
 import { lightsOf, shelterAt } from './surroundings.ts';
 import { startCraft } from './craft.ts';
@@ -23,7 +23,7 @@ import { stepHazards } from './hazards.ts';
 import { animalAt } from './animals.ts';
 import { addCondition } from './body.ts';
 import { ANIMAL_TEXT } from '../content/animalText.ts';
-import { idx, inBounds, passable, stepTicks, type World } from './world.ts';
+import { idx, inBounds, passable, scrambleAt, stepTicks, type World } from './world.ts';
 import { findRoute } from './route.ts';
 import { lieDown } from './rest.ts';
 
@@ -159,6 +159,10 @@ function apply(state: GameState, world: World, cmd: Command, events: SimEvent[])
       }
       break;
     }
+    case 'sneak':
+      if (cmd.on) p.sneak = true;
+      else delete p.sneak;
+      break;
     case 'face':
       if (state.sleep && !state.sleep.awake) break;
       p.facing = cmd.dir;
@@ -224,8 +228,32 @@ function apply(state: GameState, world: World, cmd: Command, events: SimEvent[])
       state.vitals[cmd.vital] = Math.max(0, Math.min(100, cmd.value));
       break;
     case 'debug-safe':
-      state.dev = { safe: cmd.on };
+      state.dev = { ...state.dev, safe: cmd.on };
       break;
+    case 'debug-free':
+      state.dev = { ...state.dev, safe: state.dev?.safe ?? false };
+      if (cmd.on) state.dev.free = true;
+      else delete state.dev.free;
+      break;
+    case 'debug-sky': {
+      // Only parts that make sense, each in its range: a replay file can carry anything.
+      const o = cmd.sky;
+      const part = (v: unknown, max = 1) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : undefined);
+      const sky: SkySet = {};
+      if (o) {
+        for (const k of ['wind', 'rain', 'cloud', 'fog'] as const) {
+          const v = part(o[k]);
+          if (v !== undefined) sky[k] = v;
+        }
+        const thunder = part(o.thunder, 2);
+        if (thunder !== undefined) sky.thunder = Math.round(thunder);
+        if (typeof o.snow === 'boolean') sky.snow = o.snow;
+      }
+      const any = Object.keys(sky).length > 0;
+      if (any) state.dev = { ...state.dev, safe: state.dev?.safe ?? false, sky };
+      else if (state.dev) delete state.dev.sky;
+      break;
+    }
     case 'debug-weather': {
       if (!(cmd.w >= 0 && cmd.w < ALL.length)) break;
       for (let k = Math.max(0, periodAt(state.tick) + cmd.ahead); k < state.weather.f.length; k++) state.weather.f[k] = cmd.w;
@@ -281,6 +309,7 @@ function movePlayer(state: GameState, world: World, events: SimEvent[]): boolean
   const to = idx(nx, ny);
   let ticks = stepTicks(world, idx(p.x, p.y), to) * slowFactor(state);
   if (load(state) > carryLimit(state) * 0.8) ticks *= 1.3;
+  if (p.sneak) ticks *= SNEAK_SLOW;
   ticks = Math.max(1, Math.round(ticks));
   p.fromX = p.x;
   p.fromY = p.y;
@@ -474,6 +503,7 @@ function moveFree(state: GameState, world: World, events: SimEvent[]): boolean {
   const ahead = inBounds(ax, ay) && canEnter(state, world, ax, ay) ? idx(ax, ay) : here;
   let ticks = stepTicks(world, here, ahead) * slowFactor(state);
   if (load(state) > carryLimit(state) * 0.8) ticks *= 1.3;
+  if (p.sneak) ticks *= SNEAK_SLOW;
   let speed = Math.max(1, Math.round(SUB / Math.max(1, ticks)));
   if (vx && vy) speed = Math.max(1, Math.round((speed * 181) / 256));
   // From a standstill, straight off at the ground's speed; on the move, half the gap each tick, so a
@@ -545,7 +575,7 @@ export function routeCost(state: GameState, world: World, from: number, to: numb
   const f = world.flags[to]!;
   if (TERRAIN[t]!.water && !(f & FLAG.bridge)) c += f & FLAG.ford ? ROUTE_FORD : ROUTE_WADE;
   else if (t === T.marsh || t === T.reeds) c += ROUTE_MUCK;
-  else if (t === T.talus || t === T.scree || t === T.boulders) c += ROUTE_ROUGH;
+  else if (t === T.talus || t === T.scree || t === T.boulders || world.feature[to] === F.boulder) c += ROUTE_ROUGH;
   if (f & FLAG.trail) c -= ROUTE_TRAIL;
   if (!isExplored(state, to)) c += ROUTE_UNKNOWN;
   return c;
@@ -626,7 +656,8 @@ function arrive(state: GameState, world: World, events: SimEvent[]): void {
 export function canEnter(state: GameState, world: World, x: number, y: number): boolean {
   if (!inBounds(x, y)) return false;
   const override = blockedBySystems(state, world, x, y);
-  return override === null ? passable(world, x, y) : !override;
+  // A small boulder can be scrambled over (slowly: `stepTicks`), though it blocks animals.
+  return override === null ? passable(world, x, y) || scrambleAt(world, x, y) : !override;
 }
 
 function visitViewpoints(state: GameState, world: World, events: SimEvent[]): void {

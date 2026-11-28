@@ -9,7 +9,10 @@ import { dealRules } from '../src/sim/rules.ts';
 import type { GameState, SimEvent } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
 import { clock } from '../src/sim/time.ts';
-import { ALL, periodAt, weatherAt } from '../src/sim/weather.ts';
+import { BUILD_ACTIONS, craftOptions } from '../src/sim/craft.ts';
+import { FIRE_ACTIONS } from '../src/sim/fire.ts';
+import { hear } from '../src/sim/hearing.ts';
+import { ALL, periodAt, skyNow, weatherAt, weatherNow } from '../src/sim/weather.ts';
 import { idx, type World } from '../src/sim/world.ts';
 import { interestingPlaces } from '../src/tools/places.ts';
 import { flatWorld } from './sample.ts';
@@ -72,6 +75,74 @@ describe('the dev panel', () => {
     // Nonsense is ignored.
     step(s, w, [{ t: s.tick, c: 'debug-weather', w: 99, ahead: 0 }]);
     expect(weatherAt(s)).toBe('cloudy');
+  });
+
+  it('sets each part of the weather by hand, leaving the rest to the forecast', () => {
+    const { s, w } = setup();
+    s.weather.f = s.weather.f.map(() => ALL.indexOf('clear'));
+    expect(skyNow(s)).toMatchObject({ wind: 0, rain: 0, wet: false, clear: true, set: false });
+    // Windy and pouring, nothing else said: the cloud and fog stay the clear sky's.
+    step(s, w, [{ t: s.tick, c: 'debug-sky', sky: { wind: 0.7, rain: 0.9 } }]);
+    expect(skyNow(s)).toMatchObject({ wind: 0.7, rain: 0.9, wet: true, gloom: 0, fog: 0, clear: false, set: true });
+    expect(weatherNow(s, w).wetting).toBe(true);
+    // Rain without wind, and the forecast's wind back.
+    step(s, w, [{ t: s.tick, c: 'debug-sky', sky: { rain: 0.35 } }]);
+    expect(skyNow(s)).toMatchObject({ wind: 0, rain: 0.35 });
+    // The rain the sim hears is how hard it falls.
+    expect(hear(s, w).beds.rain).toBe(0.35);
+    // Snow by hand, whatever the height and the cold.
+    step(s, w, [{ t: s.tick, c: 'debug-sky', sky: { rain: 0.5, snow: true } }]);
+    expect(weatherNow(s, w).snow).toBe(true);
+    // Back to the forecast; free roam is kept through it all.
+    step(s, w, [{ t: s.tick, c: 'debug-safe', on: true }]);
+    step(s, w, [{ t: s.tick, c: 'debug-sky', sky: null }]);
+    expect(skyNow(s).set).toBe(false);
+    expect(s.dev?.safe).toBe(true);
+    // Nonsense is clamped or dropped.
+    step(s, w, [{ t: s.tick, c: 'debug-sky', sky: { wind: 7, rain: Number.NaN, thunder: 5 } }]);
+    expect(s.dev?.sky).toEqual({ wind: 1, thunder: 2 });
+  });
+
+  it('thunder overhead by hand brings lightning, and none keeps the forecast storm quiet', () => {
+    const { s, w } = setup();
+    s.weather.f = s.weather.f.map(() => ALL.indexOf('clear'));
+    step(s, w, [{ t: s.tick, c: 'debug-sky', sky: { thunder: 2 } }]);
+    expect(run(s, w, 6 * HOUR).some((e) => e.type === 'lightning')).toBe(true);
+    s.weather.f = s.weather.f.map(() => ALL.indexOf('thunderstorm'));
+    step(s, w, [{ t: s.tick, c: 'debug-sky', sky: { thunder: 0 } }]);
+    expect(run(s, w, 6 * HOUR).some((e) => e.type === 'lightning')).toBe(false);
+    expect(hear(s, w).beds.thunder).toBe(0);
+  });
+
+  it('free builds: anything made or built from nothing, fires too, unknown or not, nothing used up (and off again)', () => {
+    const { s, w } = setup();
+    s.inventory = [];
+    s.animals = [];
+    // Cord needs fibre and a technique the city kid doesn't know: not offered.
+    expect(craftOptions(s, w).find((o) => o.recipe === 'cord')).toBeUndefined();
+    step(s, w, [{ t: s.tick, c: 'debug-free', on: true }]);
+    expect(craftOptions(s, w).find((o) => o.recipe === 'cord')?.missing).toBe('');
+    step(s, w, [{ t: s.tick, c: 'craft', recipe: 'cord' }]);
+    run(s, w, 60 * 20 * 2);
+    expect(s.inventory.find((i) => i.k === 'cord')?.n).toBe(1);
+    // A lean-to goes up at once, with nothing carried.
+    const lean = BUILD_ACTIONS.find((a) => a.id === 'place:lean-to')!;
+    const tile = idx(s.player.x + 1, s.player.y);
+    lean.done(s, w, tile, []);
+    expect(s.builds.some((b) => b.kind === 'lean-to' && b.x === s.player.x + 1)).toBe(true);
+    // A fire laid and lit from nothing.
+    const fireTile = idx(s.player.x - 1, s.player.y);
+    FIRE_ACTIONS.find((a) => a.id === 'place:fire')!.done(s, w, fireTile, []);
+    const lightIt = FIRE_ACTIONS.find((a) => a.id === 'fire-light')!;
+    expect(lightIt.offer(s, w, fireTile, true)).toBe('Light the fire');
+    const lit: SimEvent[] = [];
+    lightIt.done(s, w, fireTile, lit);
+    expect(s.fires.some((f) => f.x === s.player.x - 1 && f.y === s.player.y && f.fuel > 0)).toBe(true);
+    expect(lit.some((e) => e.type === 'fire-lit')).toBe(true);
+    expect(s.inventory.filter((i) => i.k !== 'cord')).toEqual([]);
+    step(s, w, [{ t: s.tick, c: 'debug-free', on: false }]);
+    expect(s.dev?.free).toBeUndefined();
+    expect(craftOptions(s, w).find((o) => o.recipe === 'cord')).toBeUndefined();
   });
 
   it('jumps the clock on', () => {

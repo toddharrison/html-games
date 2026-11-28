@@ -12,6 +12,10 @@ export interface WeatherDef {
   wind: number;
   /** Rain falls (snow above the snowline). */
   wet: boolean;
+  /** How hard it falls, 0–1 (0 when not wet): drizzle 0.35, rain 0.7, a thunderstorm 0.9, the great storm 1. */
+  rain: number;
+  /** Thunder overhead, and lightning. */
+  thunder: boolean;
   /** Fraction of sight lost. */
   fog: number;
   /** How dark the sky is, 0–1, for the renderer. */
@@ -19,14 +23,14 @@ export interface WeatherDef {
 }
 
 export const WEATHER: Record<WeatherId, WeatherDef> = {
-  clear: { name: 'clear', day: 2, night: -3, wind: 0, wet: false, fog: 0, gloom: 0 },
-  cloudy: { name: 'overcast', day: -1, night: 1, wind: 0.2, wet: false, fog: 0, gloom: 0.25 },
-  fog: { name: 'fog', day: -2, night: 0, wind: 0, wet: false, fog: 0.6, gloom: 0.3 },
-  drizzle: { name: 'drizzle', day: -2, night: 0, wind: 0.2, wet: true, fog: 0.15, gloom: 0.35 },
-  rain: { name: 'rain', day: -4, night: -1, wind: 0.4, wet: true, fog: 0.25, gloom: 0.5 },
-  thunderstorm: { name: 'thunderstorm', day: -5, night: -2, wind: 0.7, wet: true, fog: 0.3, gloom: 0.65 },
-  wind: { name: 'high wind', day: -3, night: -3, wind: 0.9, wet: false, fog: 0, gloom: 0.15 },
-  severe: { name: 'the great storm', day: -7, night: -5, wind: 1, wet: true, fog: 0.4, gloom: 0.8 },
+  clear: { name: 'clear', day: 2, night: -3, wind: 0, wet: false, rain: 0, thunder: false, fog: 0, gloom: 0 },
+  cloudy: { name: 'overcast', day: -1, night: 1, wind: 0.2, wet: false, rain: 0, thunder: false, fog: 0, gloom: 0.25 },
+  fog: { name: 'fog', day: -2, night: 0, wind: 0, wet: false, rain: 0, thunder: false, fog: 0.6, gloom: 0.3 },
+  drizzle: { name: 'drizzle', day: -2, night: 0, wind: 0.2, wet: true, rain: 0.35, thunder: false, fog: 0.15, gloom: 0.35 },
+  rain: { name: 'rain', day: -4, night: -1, wind: 0.4, wet: true, rain: 0.7, thunder: false, fog: 0.25, gloom: 0.5 },
+  thunderstorm: { name: 'thunderstorm', day: -5, night: -2, wind: 0.7, wet: true, rain: 0.9, thunder: true, fog: 0.3, gloom: 0.65 },
+  wind: { name: 'high wind', day: -3, night: -3, wind: 0.9, wet: false, rain: 0, thunder: false, fog: 0, gloom: 0.15 },
+  severe: { name: 'the great storm', day: -7, night: -5, wind: 1, wet: true, rain: 1, thunder: true, fog: 0.4, gloom: 0.8 },
 };
 
 export const WEATHER_IDS: readonly WeatherId[] = ['clear', 'cloudy', 'fog', 'drizzle', 'rain', 'thunderstorm', 'wind'];

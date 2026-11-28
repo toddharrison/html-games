@@ -25,6 +25,8 @@ import { h } from './dom.ts';
 import { feelPage } from './feeling.ts';
 import { notebookWear, type NotebookWear } from '../sim/notebook.ts';
 import { rh } from '../render/tiles.ts';
+import { KID_MAP_SIZE, drawKidMap } from '../render/kidMap.ts';
+import type { World } from '../sim/world.ts';
 
 const DECKS: Record<Row, Deck<string>[]> = {
   plant: [PLANT_DECK],
@@ -37,7 +39,7 @@ const DECKS: Record<Row, Deck<string>[]> = {
   sign: [SIGN_DECK],
 };
 
-export type JournalTab = 'notes' | 'log' | 'skills' | 'body';
+export type JournalTab = 'notes' | 'log' | 'map' | 'skills' | 'body';
 
 /**
  * Water damage on what was written at tick `t` (SPEC 8.1): only writing from before the last soaking,
@@ -152,13 +154,23 @@ function skills(s: GameState): HTMLElement {
   );
 }
 
-export function journal(s: GameState, tab: JournalTab, choose: (t: JournalTab) => void, hints = true, opening = false): HTMLElement {
+/** The kid's map as a page of the notebook (2026-11-28): the same drawing as M shows (render/kidMap.ts). */
+function mapPage(s: GameState, w: World): HTMLElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = KID_MAP_SIZE;
+  c.className = 'kid-map';
+  drawKidMap(c.getContext('2d')!, s, w);
+  return c;
+}
+
+export function journal(s: GameState, w: World, tab: JournalTab, choose: (t: JournalTab) => void, hints = true, opening = false): HTMLElement {
   // The kid's notebook: the same paper and hand as their map (render/kidMap.ts), with index tabs, and
   // whatever the water has done to it.
   const wear = notebookWear(s);
   const tabs: [JournalTab, string][] = [
     ['notes', 'Valley notes'],
     ['log', 'Diary'],
+    ['map', 'My map'],
     ['skills', 'What I can do'],
     ['body', 'How I feel'],
   ];
@@ -170,7 +182,7 @@ export function journal(s: GameState, tab: JournalTab, choose: (t: JournalTab) =
       'div',
       { class: `page${wear.damp > 25 ? ' damp' : ''}` },
       ...stains(wear),
-      tab === 'notes' ? notes(s, wear) : tab === 'log' ? log(s, wear, hints) : tab === 'skills' ? skills(s) : feelPage(s),
+      tab === 'notes' ? notes(s, wear) : tab === 'log' ? log(s, wear, hints) : tab === 'map' ? mapPage(s, w) : tab === 'skills' ? skills(s) : feelPage(s),
     ),
     h('p', { class: 'keys' }, '← → to turn the page · J or Esc to close'),
   );

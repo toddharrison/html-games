@@ -311,6 +311,38 @@ function light(s: GameState, _w: World, tile: number, m: Method, ev: SimEvent[])
   if (wood >= 0) burnWood(s, wood);
 }
 
+// ---- Free builds (the dev panel's `debug-free`): a fire laid and lit from nothing ----
+
+const free = (s: GameState) => !!s.dev?.free;
+
+/** A laid fire filled from nothing: tinder that catches, kindling, and a wood that burns long if the valley has one. */
+function layFree(s: GameState, b: Build): void {
+  const tinder = Math.max(0, s.rules.tinders.indexOf('catches'));
+  const wood = Math.max(0, s.rules.woods.indexOf('long-burning'));
+  b.items = [
+    { k: 'tinder', n: 1, d: tinder },
+    { k: 'stick', n: LAY_STICKS },
+    { k: 'firewood', n: 1, d: wood },
+  ];
+}
+
+/** A laid fire lit from nothing, at once: it catches, whatever is in it, with nothing used and nothing learned. */
+function lightFree(s: GameState, tile: number, ev: SimEvent[]): void {
+  const lay = layAt(s, tile);
+  if (!lay) return;
+  const parts = layParts(lay);
+  const wood = parts.wood ? (parts.wood.d ?? 0) : -1;
+  const fuel = Math.max(LAY_STICKS, parts.sticks) * STICK_BURN + (wood >= 0 ? WOOD_BURN[s.rules.woods[wood]!]! : 0);
+  s.builds = s.builds.filter((b) => b !== lay);
+  const { x, y } = xy(tile);
+  s.fires.push({ x, y, fuel, coals: 0, banked: false, smoke: 0, signal: false });
+  s.fires.sort((a, b) => a.y - b.y || a.x - b.x);
+  const first = !s.memory['fires-lit'];
+  remember(s, 'fires-lit');
+  say(s, first ? FIRE_MSG.firstFire(who(s.protagonist)) : FIRE_MSG.lit(who(s.protagonist), false), ev);
+  ev.push({ type: 'fire-lit', x, y });
+}
+
 /**
  * Tinder that didn't catch: the kid's clue to why (2026-11-27), from what really counted against it, worst
  * first: a tinder that never catches, a spark with no nest to land in (thought through twice, that's the
@@ -499,7 +531,8 @@ export const FIRE_ACTIONS: ActionDef[] = [
       s.builds.push(b);
       s.builds.sort((a, c) => a.y - c.y || a.x - c.x || (a.kind < c.kind ? -1 : 1));
       say(s, FIRE_MSG.ringed(who(s.protagonist)), ev);
-      layIn(s, b, ev);
+      if (free(s)) layFree(s, b);
+      else layIn(s, b, ev);
     },
   },
   {
@@ -536,10 +569,13 @@ export const FIRE_ACTIONS: ActionDef[] = [
   {
     // A laid fire and no way the kid knows of to light it: the row says so, in the kid's words.
     id: 'fire-light',
-    offer: (s, _w, t, front) => (front && layAt(s, t) && !METHODS.some((m) => knowsOf(s, m)) ? 'Light the fire' : null),
-    spent: () => 'I need a way to start it',
+    // With free builds on, it's offered on any laid fire and lights it from nothing.
+    offer: (s, _w, t, front) => (front && layAt(s, t) && (free(s) || !METHODS.some((m) => knowsOf(s, m))) ? 'Light the fire' : null),
+    spent: (s) => (free(s) ? null : 'I need a way to start it'),
     minutes: 1,
-    done: () => {},
+    done: (s, _w, t, ev) => {
+      if (free(s)) lightFree(s, t, ev);
+    },
   },
   lightAction('match', 3),
   lightAction('embers', 8),

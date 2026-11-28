@@ -1,0 +1,69 @@
+<!doctype html><html><body style="margin:0;background:#222;color:#ccc;font:12px monospace">
+<!-- Every kind of ground, drawn by the game's own ground code (render/ground.ts) on a made-up world, at 3×.
+     Each panel is that ground with meadow down its left side and the lake along its foot, so its edges show. -->
+<canvas id="c" style="image-rendering:pixelated"></canvas>
+<script type="module">
+import { Ground } from '/src/render/ground.ts';
+import { T } from '/src/content/terrain.ts';
+import { flatWorld } from '/tests/sample.ts';
+
+const KINDS = [
+  ['meadow', T.meadow], ['high meadow', T.highMeadow], ['scrub', T.scrub], ['forest floor', T.forest],
+  ['reeds', T.reeds], ['marsh', T.marsh], ['sand', T.sand], ['rock', T.rock],
+  ['talus', T.talus], ['scree', T.scree], ['boulder field', T.boulders], ['snow', T.snow],
+];
+const PW = 14; // panel, tiles
+const PH = 9;
+const COLS = 4;
+const w = flatWorld();
+const S = w.size;
+const at = (x, y) => y * S + x;
+KINDS.forEach(([, kind], k) => {
+  const x0 = 8 + (k % COLS) * (PW + 2);
+  const y0 = 8 + Math.floor(k / COLS) * (PH + 2);
+  for (let y = 0; y < PH; y++) {
+    for (let x = 0; x < PW; x++) {
+      // A wandering edge: meadow on the left, the lake along the foot (shallows, then deep).
+      const edgeL = 2 + ((x * 0 + y * 7) % 3 === 0 ? 1 : 0);
+      const lakeAt = PH - 2 - ((x * 5) % 4 === 0 ? 1 : 0);
+      let t = x < edgeL ? T.meadow : kind;
+      if (y >= lakeAt) t = y >= PH - 1 ? T.deep : T.shallows;
+      w.terrain[at(x0 + x, y0 + y)] = t;
+      w.band[at(x0 + x, y0 + y)] = kind === T.snow || kind === T.scree ? 3 : kind === T.scrub || kind === T.highMeadow ? 2 : 0;
+      w.water[at(x0 + x, y0 + y)] = t === T.deep || t === T.shallows ? 1 : 0;
+      // A little relief, so the hill shade shows.
+      w.elev[at(x0 + x, y0 + y)] = 100 + Math.round(Math.sin((x0 + x) / 3) * 3 + Math.cos((y0 + y) / 2) * 2);
+    }
+  }
+});
+const ground = new Ground(w, 12345);
+const TILE = 16;
+const c = document.getElementById('c');
+c.width = (8 + COLS * (PW + 2)) * TILE - 8 * TILE;
+c.height = Math.ceil(KINDS.length / COLS) * (PH + 2) * TILE;
+c.style.width = `${c.width * 3}px`;
+c.style.height = `${c.height * 3}px`;
+const g = c.getContext('2d');
+g.imageSmoothingEnabled = false;
+g.fillStyle = '#222';
+g.fillRect(0, 0, c.width, c.height);
+KINDS.forEach(([name], k) => {
+  const x0 = 8 + (k % COLS) * (PW + 2);
+  const y0 = 8 + Math.floor(k / COLS) * (PH + 2);
+  const sx = (k % COLS) * (PW + 2) * TILE;
+  const sy = Math.floor(k / COLS) * (PH + 2) * TILE;
+  // Only this panel: draw the ground under a clip.
+  g.save();
+  g.beginPath();
+  g.rect(sx, sy + 12, PW * TILE, PH * TILE);
+  g.clip();
+  g.translate(sx, sy + 12);
+  ground.draw(g, x0 * TILE, y0 * TILE, PW * TILE, PH * TILE);
+  g.restore();
+  g.fillStyle = '#ddd';
+  g.font = '9px monospace';
+  g.fillText(name, sx + 2, sy + 9);
+});
+window.size = [c.width * 3, c.height * 3];
+window.done = true;
+</script></body></html>

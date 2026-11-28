@@ -15,7 +15,7 @@ import { chance } from './rng.ts';
 import type { GameState, SimEvent } from './state.ts';
 import { burning } from './surroundings.ts';
 import { clock, daylight } from './time.ts';
-import { snowBand, weatherAt } from './weather.ts';
+import { skyNow, snowBand } from './weather.ts';
 import { idx, type World } from './world.ts';
 import { DAY, HOUR } from '../content/balance.ts';
 
@@ -44,7 +44,9 @@ export function insectsOut(s: GameState, w: World): boolean {
   const c = clock(s.tick);
   const p = s.player;
   const insectHour = (c.hour >= 5 && c.hour < 8) || (c.hour >= 19 && c.hour < 22);
-  return insectHour && c.day < 45 && w.band[idx(p.x, p.y)]! <= BAND.montane && nearWater(w, p.x, p.y) && !weatherAt(s).includes('rain');
+  // Steady rain keeps them down, and storms (2026-11-28: a thunderstorm and the great storm hadn't); a drizzle doesn't.
+  const raining = skyNow(s).rain >= 0.5;
+  return insectHour && c.day < 45 && w.band[idx(p.x, p.y)]! <= BAND.montane && nearWater(w, p.x, p.y) && !raining;
 }
 
 /** What keeps them off: smoke from a fire close by, a remedy rubbed on, the plant they avoid. */
@@ -76,7 +78,7 @@ export function hazardsMinute(s: GameState, w: World, ev: SimEvent[]): void {
   }
 
   // Sunburn high up on a clear day (SPEC 7.7).
-  if (awake && w.band[here]! >= BAND.subalpine && weatherAt(s) === 'clear' && c.hour >= 11 && c.hour < 16 && !hasCondition(s, 'sunburn') && chance(s.rng.health, 1 / 240)) {
+  if (awake && w.band[here]! >= BAND.subalpine && skyNow(s).clear && c.hour >= 11 && c.hour < 16 && !hasCondition(s, 'sunburn') && chance(s.rng.health, 1 / 240)) {
     addCondition(s, 'sunburn', 45);
     say(s, HAZARD_TEXT.sunburn(wh), ev);
   }

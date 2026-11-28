@@ -13,7 +13,7 @@
 
 import { ANIMALS, RUT, TROUT_RUN, type AnimalKind } from '../content/animals.ts';
 import { BAND, F, FLAG, T, WATER } from '../content/terrain.ts';
-import { PERIOD_HOURS, WEATHER } from '../content/weather.ts';
+import { PERIOD_HOURS } from '../content/weather.ts';
 import { MIN, START_MINUTE } from '../content/balance.ts';
 import { cheb } from './animals.ts';
 import { insectsKeptOff, insectsOut } from './hazards.ts';
@@ -21,7 +21,7 @@ import { lowWater, lakeIce, snowpack } from './seasons.ts';
 import type { GameState } from './state.ts';
 import { burning, shelterAt } from './surroundings.ts';
 import { clock } from './time.ts';
-import { baseAir, periodAt, weatherAt, weatherNow, ALL } from './weather.ts';
+import { baseAir, periodAt, skyNow, weatherNow, ALL } from './weather.ts';
 import { idx, inBounds, SIZE, type World } from './world.ts';
 
 /** Things heard from somewhere. */
@@ -302,9 +302,8 @@ export function hear(s: GameState, w: World): Hearing {
   const c = clock(s.tick);
   const hour = c.hour;
   const day = c.day;
-  const id = weatherAt(s);
+  const sky = skyNow(s);
   const wx = weatherNow(s, w);
-  const def = WEATHER[id];
   const low = lowWater(day);
   const ice = lakeIce(day);
   const air = baseAir(s, band) + wx.temp;
@@ -312,7 +311,7 @@ export function hear(s: GameState, w: World): Hearing {
 
   // Water: the snow-fed falls and streams go quieter as the rivers drop; the lake's waves need wind and open water.
   const waves = (0.25 + wx.wind) * (1 - ice / 3);
-  const insectHour = ((hour >= 5 && hour < 8) || (hour >= 19 && hour < 22)) && day < 45 && !def.wet;
+  const insectHour = ((hour >= 5 && hour < 8) || (hour >= 19 && hour < 22)) && day < 45 && !sky.wet;
   for (const e of waterEmitters(w)) {
     if (Math.abs(e.x - p.x) > RANGE || Math.abs(e.y - p.y) > RANGE) continue;
     if (e.kind === 'swarm') {
@@ -415,23 +414,27 @@ export function hear(s: GameState, w: World): Hearing {
   const exposed = Math.min(1, Math.max(0, above / 12) + (band >= BAND.alpine ? 0.5 : band === BAND.subalpine ? 0.2 : 0));
   const forest = (conifer + aspen) / n;
   const shelter = shelterAt(s, w, p.x, p.y);
-  const rain = def.wet && !wx.snow ? (id === 'drizzle' ? 0.35 : id === 'rain' ? 0.7 : id === 'thunderstorm' ? 0.9 : 1) : 0;
+  const rain = sky.wet && !wx.snow ? sky.rain : 0;
   const surface = shelter.rain >= 0.5 ? 'shelter' : forest > 0.35 ? 'canopy' : waterNear ? 'lake' : 'open';
   const whine = insectsOut(s, w) && !insectsKeptOff(s, w) ? 0.6 : 0;
   const night = hour >= 21 || hour < 5;
-  const crickets = night && day < 45 && band <= BAND.montane && !def.wet && air > 4 ? Math.min(1, (air - 4) / 8) : 0;
+  const crickets = night && day < 45 && band <= BAND.montane && !sky.wet && air > 4 ? Math.min(1, (air - 4) / 8) : 0;
   // Birds: a chorus at dawn, quieter by day, a little at evening, fewer as the season goes; none at night or in hard rain.
   const birdHour = hour >= 5 && hour < 8 ? 0.7 : hour >= 8 && hour < 18 ? 0.3 : hour >= 18 && hour < 20 ? 0.45 : 0;
-  const birdWeather = id === 'drizzle' || id === 'fog' ? 0.5 : def.wet || id === 'wind' ? 0 : 1;
+  // None in rain or a gale; fewer in a drizzle or fog.
+  const birdWeather = sky.rain >= 0.5 || sky.wind >= 0.8 ? 0 : sky.wet || sky.fog >= 0.5 ? 0.5 : 1;
   const birdsWould = birdHour * birdWeather * (0.3 + 0.7 * forest) * Math.max(0.15, 1 - Math.max(0, day - 20) / 40) * (band >= BAND.alpine ? 0.3 : 1);
   const birds = hush ? 0 : birdsWould;
   // Thunder: overhead in a thunderstorm; before one, far rumbles that come nearer over the last nine hours.
   let thunder = 0;
   let thunderNear = false;
-  if (id === 'thunderstorm' || id === 'severe') {
+  if (sky.thunder === 2) {
     thunder = 1;
     thunderNear = true;
-  } else {
+  } else if (sky.thunder === 1) {
+    // Set by hand in the dev panel: far off, about as near as it gets before a storm.
+    thunder = 0.5;
+  } else if (sky.thunder < 0) {
     const now = periodAt(s.tick);
     const f = s.weather.f;
     const period = PERIOD_HOURS * 60 * MIN;
@@ -457,7 +460,7 @@ export function hear(s: GameState, w: World): Hearing {
     exposed,
     rain,
     surface,
-    snowing: wx.snow && def.wet,
+    snowing: wx.snow && sky.wet,
     whine,
     crickets,
     temp: air,

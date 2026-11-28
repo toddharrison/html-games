@@ -87,23 +87,40 @@ export class Input {
     return '?';
   }
 
+  /** Shift is held: walking slowly and quietly. */
+  private sneaking = false;
+
   /** Let go of everything (a menu opened, or the window lost focus). */
   release(): void {
     if (this.held.length) this.command(FREE_WALK ? { c: 'walk', dx: 0, dy: 0, dir: -1 } : { c: 'halt' });
     this.held = [];
+    this.sneak(false);
+  }
+
+  /** Tell the sim when Shift goes down or comes up (and on letting go of everything). */
+  private sneak(on: boolean): void {
+    if (on === this.sneaking) return;
+    this.sneaking = on;
+    this.command({ c: 'sneak', on });
   }
 
   private down(e: KeyboardEvent): void {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.metaKey || e.ctrlKey) return;
+    // Shift held: walk slowly and quietly, with the keys or the mouse.
+    if (e.key === 'Shift') {
+      if (this.playing) this.sneak(true);
+      return;
+    }
     const a = this.byCode.get(e.code);
     if (!a) return;
     const dir = MOVES[a];
-    if (dir !== undefined && this.playing && e.shiftKey) {
-      // Shift and a direction turns to face it without stepping.
+    if (dir !== undefined && this.playing && e.altKey) {
+      // Alt and a direction turns to face it without stepping.
       e.preventDefault();
       if (!e.repeat) this.command({ c: 'face', dir });
       return;
     }
+    if (e.altKey) return;
     if (dir !== undefined && this.playing) {
       e.preventDefault();
       if (e.repeat) return;
@@ -121,6 +138,7 @@ export class Input {
   }
 
   private up(e: KeyboardEvent): void {
+    if (e.key === 'Shift') return this.sneak(false);
     const a = this.byCode.get(e.code);
     const dir = a ? MOVES[a] : undefined;
     if (dir === undefined || !this.held.includes(dir)) return;

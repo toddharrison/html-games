@@ -61,7 +61,8 @@ export function fishTick(s: GameState, w: World, ev: SimEvent[]): void {
   if (!s.fish.length) return;
   const p = s.player;
   if (p.stepLeft > 0 && p.stepLeft === p.stepTotal) {
-    const near = spookFish(s, p.x, p.y, 1, 0.55) + spookFish(s, p.x, p.y, 2, 0.2);
+    // Sneaking, only a fish right beside the step may dart, and less often.
+    const near = p.sneak ? spookFish(s, p.x, p.y, 1, 0.25) : spookFish(s, p.x, p.y, 1, 0.55) + spookFish(s, p.x, p.y, 2, 0.2);
     if (near) ev.push({ type: 'fish', what: 'spooked' });
   }
   for (const f of s.fish) {

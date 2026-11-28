@@ -155,6 +155,19 @@ describe('clicked walks (SPEC 5.2)', () => {
     expect(state.player.wet).toBeGreaterThan(0);
   });
 
+  it('walks to gravel shallows ten tiles off the line rather than wading (2026-11-28)', () => {
+    const { state, world } = across();
+    for (const y of [132, 133]) world.flags[idx(138, y)]! |= FLAG.ford;
+    const walked = path(state, world, 128, 136);
+    expect(walked).toContain('138,132');
+    expect(walked.some((t) => t === '128,132' || t === '129,132')).toBe(false);
+  });
+
+  it('wading is slow: a stream step takes over three meadow steps (2026-11-28)', () => {
+    const { world } = across();
+    expect(stepTicks(world, idx(128, 131), idx(128, 132))).toBeGreaterThanOrEqual(3 * BASE_STEP_TICKS);
+  });
+
   it('crosses at gravel shallows, wet to the ankles only', () => {
     const { state, world } = across();
     for (const y of [132, 133]) world.flags[idx(131, y)]! |= FLAG.ford;

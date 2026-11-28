@@ -18,7 +18,7 @@ export interface ThoughtText {
 export const FIRST_THOUGHTS = {
   wreck: {
     text: "The plane. There might still be something in there I can use.",
-    hint: 'Click the wreck to search it.',
+    hint: 'Right-click the wreck to search it. (A left click walks; a right click does things.)',
   },
   cold: {
     text: "There's snow up on those peaks. It's going to be cold tonight. Really cold. I need a fire before dark.",
@@ -26,11 +26,11 @@ export const FIRST_THOUGHTS = {
   },
   gather: {
     text: "A fire needs something dry that'll catch, little sticks, then bigger wood. There's stuff all over the ground.",
-    hint: 'Hover over things to see what they are; click to pick them up. Make (C) shows what the fire still needs.',
+    hint: 'Hover over things to see what they are; right-click to pick them up. Make (C) shows what the fire still needs.',
   },
   fire: {
     text: 'How do I light it without matches? Some rocks spark if you hit them with steel. I could try the rocks around here.',
-    hint: 'Click a rock outcrop to strike it with your tool.',
+    hint: 'Right-click a rock outcrop to strike it with your tool.',
   },
   lay: {
     text: "I've got enough to start one. I should pick a good spot, out in the open, and lay it.",
@@ -38,7 +38,7 @@ export const FIRST_THOUGHTS = {
   },
   shelter: {
     text: "The sun's getting low. I need somewhere out of the wind for the night. Under rock, or something I build.",
-    hint: 'R to rest or sleep. Shelter, a bed of boughs, and a fire all make a night warmer. Click a lean-to to sleep in it.',
+    hint: 'R to rest or sleep. Shelter, a bed of boughs, and a fire all make a night warmer. Right-click a lean-to to sleep in it.',
   },
   dark: {
     text: "It's getting dark. I shouldn't wander far now.",
@@ -64,7 +64,7 @@ export const NOTICING = {
     { text: "This wind goes straight through me. I've got to get out of it." },
   ],
   thirsty: [
-    { text: 'My mouth is like sand. I need a drink before anything else.', hint: "Click water to drink, or face it and press E. Can't see any? L to stand still and listen for it." },
+    { text: 'My mouth is like sand. I need a drink before anything else.', hint: "Right-click water to drink, or face it and press E. Can't see any? L to stand still and listen for it." },
     { text: "I'm so thirsty. I need water." },
     { text: 'My lips are cracking. Water, now.' },
   ],
@@ -134,7 +134,7 @@ export const CLUES = {
 export const FIRE_THOUGHTS = {
   sparked: {
     text: "Sparks! If I take a piece of this rock with me, and get the sparks into something dry... that's a fire.",
-    hint: 'Click the rock again to pry a piece loose. Then Make (C), A fire.',
+    hint: 'Right-click the rock again to pry a piece loose. Then Make (C), A fire.',
   },
   carrying: {
     text: 'Got a piece of the sparking rock. Now somewhere to light it.',
@@ -142,7 +142,7 @@ export const FIRE_THOUGHTS = {
   },
   laid: {
     text: 'Okay. Tinder, sticks. Now the sparks, right down into the dry stuff, and blow gently.',
-    hint: 'Click the laid fire to light it.',
+    hint: 'Right-click the laid fire to light it.',
   },
   lit: {
     text: "I did it. I actually did it. Fire. I'm not going to freeze tonight.",
@@ -154,6 +154,12 @@ export const FIRE_THOUGHTS = {
 export const BEAR_TRAIL_THOUGHT: ThoughtText = {
   text: "Those are bear prints, and they keep going along here. This is a bear's trail. I shouldn't be following it.",
   hint: "Hover over prints to see what made them; look closer to learn more. A bear's den is somewhere along its trail.",
+};
+
+/** Once, the first time the lake's outlet is seen close to, pouring over the rim (2026-11-28). */
+export const OUTLET_THOUGHT: ThoughtText = {
+  text: "All the lake's water goes out this way, and then it just drops off the edge, straight down the cliff. I can't follow the river out. There's no way down from here. I'm stuck in this valley.",
+  hint: 'The only way home is to be found. Search planes look for smoke, so keep a signal fire ready.',
 };
 
 /** Once, the first time the pockets overflow. */

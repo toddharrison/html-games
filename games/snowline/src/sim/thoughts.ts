@@ -5,16 +5,16 @@
 // (`clue`) comes at once. Reads the state; writes only `memory` (`thought:<id>` counts and `thought-at`),
 // the log, and a `thought` event for the screen.
 
-import { BEAR_TRAIL_THOUGHT, CLUES, COLD_THOUGHTS, FIRE_THOUGHTS, FIRST_THOUGHTS, FULL_THOUGHT, NOTICING, type ThoughtText } from '../content/thoughtText.ts';
+import { BEAR_TRAIL_THOUGHT, CLUES, OUTLET_THOUGHT, COLD_THOUGHTS, FIRE_THOUGHTS, FIRST_THOUGHTS, FULL_THOUGHT, NOTICING, type ThoughtText } from '../content/thoughtText.ts';
 import { L } from '../content/loose.ts';
-import { T, TRAIL_BY } from '../content/terrain.ts';
+import { T, TRAIL_BY, WATER } from '../content/terrain.ts';
 import { count, has } from './inventory.ts';
 import { fact, knownWith } from './knowledge.ts';
 import { say } from './log.ts';
 import { recall, remember } from './memory.ts';
 import type { GameState, SimEvent } from './state.ts';
 import { fireNear, shelterAt } from './surroundings.ts';
-import { clock } from './time.ts';
+import { clock, daylight } from './time.ts';
 import { weatherNow } from './weather.ts';
 import { idx, inBounds, type World } from './world.ts';
 import { HOUR, MIN } from '../content/balance.ts';
@@ -145,6 +145,23 @@ export function clue(s: GameState, id: keyof typeof CLUES, events: SimEvent[], f
 }
 
 /** Each game minute: the next thought, if one is due. */
+/** How near the lake's outlet falls the survivor must be, by day, to see there's no way down. */
+const OUTLET_NEAR = 5;
+
+/** The survivor stands within `OUTLET_NEAR` of the outlet: the lake's own water falling over the rim. */
+function atOutlet(s: GameState, w: World): boolean {
+  if (daylight(s.tick) < 30) return false;
+  const p = s.player;
+  for (let dy = -OUTLET_NEAR; dy <= OUTLET_NEAR; dy++) {
+    for (let dx = -OUTLET_NEAR; dx <= OUTLET_NEAR; dx++) {
+      if (!inBounds(p.x + dx, p.y + dy)) continue;
+      const i = idx(p.x + dx, p.y + dy);
+      if (w.terrain[i] === T.waterfall && w.water[i] === WATER.lake) return true;
+    }
+  }
+  return false;
+}
+
 export function thinkMinute(s: GameState, w: World, events: SimEvent[]): void {
   // (In the dev panel's free roam, nothing stops the game to be read.)
   if (s.over || s.dev?.safe) return;
@@ -165,6 +182,8 @@ export function thinkMinute(s: GameState, w: World, events: SimEvent[]): void {
   }
   // A warning doesn't wait its turn: on a bear's trail with its prints in sight, say so now.
   if (onBearTrail(s, w) && s.tick - (s.memory['thought-last:bear-trail'] ?? -BEAR_GAP) >= BEAR_GAP) return think(s, 'bear-trail', BEAR_TRAIL_THOUGHT, events);
+  // The lake pouring out over the rim, seen close to by day: once, at once. The river is no way out.
+  if (!thought(s, 'outlet') && atOutlet(s, w)) return think(s, 'outlet', OUTLET_THOUGHT, events);
   const since = s.tick - (s.memory['thought-at'] ?? -THOUGHT_GAP);
   // What just happened comes before the next idea: an insight is the moment to say what it means.
   if (since >= REACT_GAP) {

@@ -105,6 +105,57 @@ export function weatherAt(s: GameState, tick = s.tick): WeatherId {
   return ALL[v ?? 0]!;
 }
 
+/**
+ * The sky now, part by part: the forecast's kind, with any part the dev panel has set laid over it
+ * (`GameState.dev.sky`). Everything that asks what the weather is doing now reads this; what the forecast
+ * says (the great storm, the signs, the snowpack, driftwood after a blow) still reads `weatherAt`.
+ */
+export interface Sky {
+  /** The forecast's kind. */
+  id: WeatherId;
+  /** What the HUD calls it. */
+  name: string;
+  /** Degrees added to the air, by day and by night (the forecast's). */
+  day: number;
+  night: number;
+  wind: number;
+  /** How hard it falls, 0–1; `wet` when it's more than 0. */
+  rain: number;
+  wet: boolean;
+  /** Snow or rain, when set by hand; otherwise the height and the cold decide (`weatherNow`). */
+  snow?: boolean;
+  /** 0 none, 1 far off, 2 overhead with lightning. Left at -1 by the forecast: then it's worked out from what's coming (`hear`). */
+  thunder: number;
+  fog: number;
+  gloom: number;
+  /** A clear sky: sun to burn and a mirror to flash. */
+  clear: boolean;
+  /** Any part set by hand. */
+  set: boolean;
+}
+
+export function skyNow(s: GameState): Sky {
+  const id = weatherAt(s);
+  const d = WEATHER[id];
+  const o = s.dev?.sky;
+  if (!o) return { id, name: d.name, day: d.day, night: d.night, wind: d.wind, rain: d.rain, wet: d.wet, thunder: d.thunder ? 2 : -1, fog: d.fog, gloom: d.gloom, clear: id === 'clear', set: false };
+  const wind = o.wind ?? d.wind;
+  const rain = o.rain ?? d.rain;
+  const fog = o.fog ?? d.fog;
+  const gloom = o.cloud ?? d.gloom;
+  const thunder = o.thunder ?? (d.thunder ? 2 : -1);
+  const wet = rain > 0;
+  const clear = gloom < 0.05 && !wet && fog < 0.05;
+  const words = [
+    wet ? `${rain < 0.25 ? 'light ' : rain >= 0.85 ? 'heavy ' : ''}${o.snow ? 'snow' : rain < 0.5 && o.snow === undefined ? 'drizzle' : 'rain'}` : '',
+    thunder === 2 ? 'thunder' : thunder === 1 ? 'thunder far off' : '',
+    wind >= 0.8 ? 'gale' : wind >= 0.5 ? 'windy' : wind >= 0.25 ? 'breezy' : '',
+    fog >= 0.4 ? 'fog' : fog >= 0.1 ? 'mist' : '',
+  ].filter(Boolean);
+  if (!words.length) words.push(clear ? 'clear' : gloom >= 0.2 ? 'overcast' : 'some cloud');
+  return { id, name: `${words.join(', ')} (set)`, day: d.day, night: d.night, wind, rain, wet, snow: o.snow, thunder, fog, gloom, clear, set: true };
+}
+
 /** The lowest band with lying snow and snowfall: 4 is none yet, 0 is snow down to the lake (SPEC 6.5). */
 export function snowBand(tick: number): number {
   const day = clock(tick).day;
@@ -128,26 +179,25 @@ export function baseAir(s: GameState, band: number): number {
 
 /** The weather where the survivor stands. */
 export function weatherNow(s: GameState, w?: World): { temp: number; wind: number; wetting: boolean; hot: boolean; snow: boolean; fog: number } {
-  const id = weatherAt(s);
-  const def = WEATHER[id];
+  const sky = skyNow(s);
   const h = clock(s.tick).hour;
   const night = h < 6 || h >= 21;
   const band = w ? w.band[idx(s.player.x, s.player.y)]! : 0;
   // It falls as snow where the snowline has come down to, and anywhere it's freezing (2026-11-28).
-  const snow = def.wet && (band >= snowBand(s.tick) || baseAir(s, band) + (night ? def.night : def.day) < 0.5);
+  const snow = sky.wet && (sky.snow ?? (band >= snowBand(s.tick) || baseAir(s, band) + (night ? sky.night : sky.day) < 0.5));
   return {
-    temp: (night ? def.night : def.day) - (snow ? 3 : 0),
-    wind: def.wind * (1 + band * 0.15),
-    wetting: def.wet,
-    hot: id === 'clear' && h >= 10 && h < 17,
+    temp: (night ? sky.night : sky.day) - (snow ? 3 : 0),
+    wind: sky.wind * (1 + band * 0.15),
+    wetting: sky.wet,
+    hot: sky.clear && h >= 10 && h < 17,
     snow,
-    fog: def.fog,
+    fog: sky.fog,
   };
 }
 
 /** Is this fire out in the rain? A fire under the overhang or a lean-to is covered. */
 export function rainOn(s: GameState, w: World, f: Fire): boolean {
-  if (!WEATHER[weatherAt(s)].wet) return false;
+  if (!skyNow(s).wet) return false;
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const x = f.x + dx;
@@ -179,11 +229,12 @@ export function weatherMinute(s: GameState, w: World, ev: SimEvent[], strike: ()
   }
 
   // Lightning in a thunderstorm; it may set the split snag smouldering (captured fire, SPEC 8.3).
-  if ((id === 'thunderstorm' || id === 'severe') && chance(s.rng.weather, 1 / 40)) {
+  const overhead = skyNow(s).thunder === 2;
+  if (overhead && chance(s.rng.weather, 1 / 40)) {
     ev.push({ type: 'lightning' });
     if (!s.smoulder && chance(s.rng.weather, 0.12)) strike();
   }
-  if (id === 'thunderstorm' && (c.hour >= 21 || c.hour < 5)) s.vitals.morale = Math.max(0, s.vitals.morale - 0.03);
+  if (overhead && id !== 'severe' && (c.hour >= 21 || c.hour < 5)) s.vitals.morale = Math.max(0, s.vitals.morale - 0.03);
 
   // Signs come due: did a storm follow?
   const due = s.pending.filter((p) => p.kind === 'sign' && p.t <= s.tick);

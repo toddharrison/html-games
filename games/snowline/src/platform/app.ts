@@ -28,7 +28,8 @@ import type { MakeEntry } from '../sim/craft.ts';
 import { fireSiteProblem } from '../sim/fire.ts';
 import { buildDef, buildSiteProblem } from '../sim/craft.ts';
 import { standFor } from '../sim/reach.ts';
-import { idx } from '../sim/world.ts';
+import { idx, inBounds } from '../sim/world.ts';
+import { canEnter } from '../sim/step.ts';
 import { DX4, DY4 } from '../sim/worldgen/grid.ts';
 import { interestingPlaces } from '../tools/places.ts';
 import { DebugPanel } from '../ui/debug.ts';
@@ -72,6 +73,8 @@ const faced = (st: GameState) => ({ x: st.player.x + DX4[st.player.facing]!, y: 
 
 export class App {
   private readonly stage = h('div', { class: 'stage' });
+  /** The left button held down on the scene: the tile it last sent the walk to, and when. */
+  private held: { x: number; y: number; at: number } | null = null;
   private readonly canvas = h('canvas', { width: SCREEN_W, height: SCREEN_H, class: 'view' });
   private readonly overlay = h('div', { class: 'overlay' });
   private readonly renderer = new Renderer(this.canvas);
@@ -136,20 +139,33 @@ export class App {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.autosave();
     });
-    this.canvas.addEventListener('mousemove', (e) => this.pointAt(e));
+    this.canvas.addEventListener('mousemove', (e) => {
+      this.pointAt(e);
+      this.followHeld();
+    });
     this.canvas.addEventListener('mouseleave', () => {
       this.hover = null;
       this.mouse = null;
+      this.held = null;
     });
-    // The mouse (SPEC 12.4): a click does the obvious thing; a right-click offers everything.
+    // Holding the left button down keeps the walk heading for the mouse, wherever it's moved.
+    addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.held = null;
+    });
+    // The mouse (SPEC 12.4): a left click walks there; a right click does what there is to do there
+    // (with Alt held, it offers everything). On a Mac, Ctrl and a click is a right click, not a walk.
+    const mac = /Mac/.test(navigator.platform);
     this.canvas.addEventListener('mousedown', (e) => {
       this.pointAt(e);
-      if (e.button === 0) this.click();
+      if (e.button === 0 && !(mac && e.ctrlKey)) {
+        this.walkClick();
+        if (!this.placing && this.hover) this.held = { ...this.hover, at: performance.now() };
+      }
     });
     this.canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       this.pointAt(e);
-      this.contextMenu();
+      this.actClick(e.altKey);
     });
     this.overlay.addEventListener('mousedown', (e) => {
       if (this.modal === 'note') this.closeNote();
@@ -592,7 +608,8 @@ export class App {
         (this.tip.lastChild as HTMLElement).textContent = 'click to choose · Esc to stop';
         return;
       }
-      this.canvas.dataset.cursor = l ? l.cursor : 'none';
+      // Ground not seen yet can still be walked toward (`walkUnseen`).
+      this.canvas.dataset.cursor = l ? l.cursor : hv && inBounds(hv.x, hv.y) ? 'walk' : 'none';
       this.tip.hidden = !l;
       if (l) {
         (this.tip.firstChild as HTMLElement).textContent = l.name;
@@ -600,8 +617,15 @@ export class App {
       }
     }
     if (this.look && this.mouse) {
-      this.tip.style.left = `${this.mouse.x + 14}px`;
-      this.tip.style.top = `${this.mouse.y + 10}px`;
+      // Beside the cursor, or on its other side near the stage's right or bottom edge, so it stays in view.
+      const tw = this.tip.offsetWidth;
+      const th = this.tip.offsetHeight;
+      const sw = this.stage.clientWidth;
+      const sh = this.stage.clientHeight;
+      const x = this.mouse.x + 14 + tw > sw - 4 ? this.mouse.x - 8 - tw : this.mouse.x + 14;
+      const y = this.mouse.y + 10 + th > sh - 4 ? this.mouse.y - 6 - th : this.mouse.y + 10;
+      this.tip.style.left = `${Math.max(4, x)}px`;
+      this.tip.style.top = `${Math.max(4, y)}px`;
     }
   }
 
@@ -611,42 +635,78 @@ export class App {
     this.taskLabel = r ? r.label : '';
     const here = l.x === p.x && l.y === p.y;
     if (!r) {
-      if (l.walk) s.queue({ c: 'goto', x: l.x, y: l.y, onto: true, action: null, at: 'front' });
+      // Onto the tile, or up to it and facing it if it can't be stood on (a tree, a rock, deep water).
+      if (!here) s.queue({ c: 'goto', x: l.x, y: l.y, onto: l.walk, action: null, at: 'front' });
       return;
     }
     s.queue({ c: 'goto', x: l.x, y: l.y, onto: here || !!r.onto, action: r.action, at: r.at });
   }
 
-  private click(): void {
+  /** What's under the mouse now, for a click; null if a click can't do anything just now (a menu up, the run over). */
+  private clicked(): Look | null {
     const s = this.session;
-    if (!s || this.modal !== null || s.state.over) return;
+    if (!s || this.modal !== null || s.state.over) return null;
     if (s.state.sleep) {
       s.queue({ c: 'wake' });
-      return;
+      return null;
     }
-    if (this.placing) {
+    this.lookKey = '';
+    this.updateLook(s.state);
+    return this.look;
+  }
+
+  /** A left click: walk there, and nothing else (or put down what's being placed). */
+  private walkClick(): void {
+    if (this.placing && this.session && this.modal === null && !this.session.state.sleep) {
       if (this.hover) this.place(this.hover.x, this.hover.y);
       return;
     }
-    this.lookKey = '';
-    this.updateLook(s.state);
-    const l = this.look;
-    if (!l) return;
-    if (l.primary) return this.send(l, l.primary);
-    if (l.options.some((o) => !o.spent) || (l.options.length && !l.walk)) return this.contextMenu();
-    this.send(l, null);
+    const l = this.clicked();
+    if (l) return this.send(l, null);
+    this.walkUnseen();
   }
 
-  private contextMenu(): void {
+  /**
+   * A left click on ground not seen yet (in the dark, or beyond sight): head that way all the same, onto
+   * it if it can be stood on, else up to it. The route keeps to known ground where it can (`routeCost`).
+   */
+  private walkUnseen(): void {
     const s = this.session;
-    if (!s || this.modal !== null || s.state.over || s.state.sleep) return;
-    this.lookKey = '';
-    this.updateLook(s.state);
-    const l = this.look;
-    if (!l || (!l.options.length && !l.walk)) return;
-    const items = l.options.map((o) => ({ ...offered(o), run: () => this.send(l, o) }));
-    if (l.walk) items.push({ label: 'Walk here', hint: '', run: () => this.send(l, null) });
-    this.openList(l.name, items, 'Click, or a number key · Esc to close', this.mouse ?? undefined);
+    const hv = this.hover;
+    if (!s || !hv || this.modal !== null || s.state.over || s.state.sleep || !inBounds(hv.x, hv.y)) return;
+    const p = s.state.player;
+    if (hv.x === p.x && hv.y === p.y) return;
+    this.taskLabel = '';
+    s.queue({ c: 'goto', x: hv.x, y: hv.y, onto: canEnter(s.state, s.world, hv.x, hv.y), action: null, at: 'front' });
+  }
+
+  /** The left button held down: when the mouse reaches another tile, walk on toward it (a few times a second at most). */
+  private followHeld(): void {
+    const h = this.held;
+    const hv = this.hover;
+    if (!h || !hv || (hv.x === h.x && hv.y === h.y)) return;
+    const now = performance.now();
+    if (now - h.at < 150) return;
+    this.held = { ...hv, at: now };
+    this.walkClick();
+  }
+
+  /**
+   * A right click: do what there is to do there. The obvious thing if there is one; a small menu at the
+   * cursor if there's a choice with no obvious one, or (`all`, Alt held) to see everything.
+   */
+  private actClick(all: boolean): void {
+    if (this.placing) return;
+    const l = this.clicked();
+    if (!l) return;
+    if (l.primary && !all) return this.send(l, l.primary);
+    if (!l.options.length) return this.hud.say(['Nothing to do there.'], 1500);
+    this.openList(
+      l.name,
+      l.options.map((o) => ({ ...offered(o), run: () => this.send(l, o) })),
+      'Click, or a number key · Esc to close',
+      this.mouse ?? undefined,
+    );
   }
 
   private openActions(): void {
@@ -771,6 +831,7 @@ export class App {
       'journal',
       journal(
         s.state,
+        s.world,
         this.journalTab,
         (t) => {
           this.journalTab = t;
@@ -783,7 +844,7 @@ export class App {
   }
 
   private turnPage(d: number): void {
-    const tabs: JournalTab[] = ['notes', 'log', 'skills', 'body'];
+    const tabs: JournalTab[] = ['notes', 'log', 'map', 'skills', 'body'];
     this.journalTab = tabs[(tabs.indexOf(this.journalTab) + d + tabs.length) % tabs.length]!;
     this.openJournal();
   }
@@ -841,6 +902,7 @@ export class App {
         // Nothing waiting to be read either.
         if (on) this.notes = [];
       },
+      free: (on) => this.session?.queue({ c: 'debug-free', on }),
       jumpMap: () => {
         if (!this.session || (this.modal !== null && this.modal !== 'map')) return;
         this.debug!.revealMap = true;
@@ -849,6 +911,7 @@ export class App {
       jump: (x, y) => this.session?.queue({ c: 'debug-teleport', x, y }),
       places: () => (this.session ? interestingPlaces(this.session.world) : []),
       weather: (w, ahead) => this.session?.queue({ c: 'debug-weather', w, ahead }),
+      sky: (set) => this.session?.queue({ c: 'debug-sky', sky: set }),
       skip: (minutes) => this.session?.queue({ c: 'debug-skip', minutes }),
       exportReplay: () => {
         const s = this.session;

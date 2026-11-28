@@ -5,7 +5,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SEED } from '../src/sim/newGame.ts';
 import type { Command, Dir } from '../src/sim/state.ts';
-import { passable } from '../src/sim/world.ts';
+import { passable, scrambleAt } from '../src/sim/world.ts';
 import { runTo, startScenario, stateHash } from '../src/tools/runner.ts';
 
 const FC = { seed: 20261125, numRuns: 40 };
@@ -35,7 +35,8 @@ describe('invariants after any input', () => {
           runTo(state, world, commands.slice(k, end), state.tick + 1);
           k = end;
           const p = state.player;
-          if (!passable(world, p.x, p.y)) return false;
+          // Open ground, or a small boulder being scrambled over.
+          if (!passable(world, p.x, p.y) && !scrambleAt(world, p.x, p.y)) return false;
           if (p.stepLeft < 0 || p.stepLeft > p.stepTotal) return false;
           if (Math.abs(p.x - p.fromX) + Math.abs(p.y - p.fromY) > 1 && p.stepLeft > 0) return false;
         }

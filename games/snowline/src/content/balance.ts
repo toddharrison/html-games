@@ -26,18 +26,23 @@ export const BASE_STEP_TICKS = 6;
 export const CLIMB_PER_TICK = 2;
 /** The most ticks a climb adds to one step. */
 export const MAX_CLIMB_TICKS = 6;
+/** Scrambling over a small boulder (size 0 or 1, `rockSize`): ticks added to the step (2026-11-28). */
+export const SCRAMBLE_TICKS = 10;
+/** Boulders this size or smaller can be scrambled over; bigger ones, outcrops, and crags block. */
+export const SCRAMBLE_MAX = 1;
 /** Ticks a step along a fallen tree across a stream takes (careful, but dry). */
 export const LOG_STEP_TICKS = 9;
 /** Ticks a step through gravel shallows takes: ankle-deep, firm underfoot. */
 export const FORD_STEP_TICKS = 8;
 /**
- * What a clicked walk would rather avoid, in ticks added to a step (SPEC 5.2, 2026-11-27): wading (about
- * six tiles of meadow, so a bridge or gravel shallows a few tiles off the line is taken instead), gravel
- * shallows (a little), ground not yet seen (a step's worth: the kid takes the way they know), muck and
- * loose rock. A game trail is a tick easier.
+ * What a clicked walk would rather avoid, in ticks added to a step (SPEC 5.2, 2026-11-27): wading (twenty
+ * tiles of meadow since 2026-11-28, was six: the user wanted gravel shallows taken like logs, so wading is
+ * the last resort and a crossing well off the line is walked to), gravel shallows (nothing more than their
+ * step, like a log), ground not yet seen (a step's worth: the kid takes the way they know), muck and loose
+ * rock. A game trail is a tick easier.
  */
-export const ROUTE_WADE = 36;
-export const ROUTE_FORD = 3;
+export const ROUTE_WADE = 120;
+export const ROUTE_FORD = 0;
 export const ROUTE_UNKNOWN = BASE_STEP_TICKS;
 export const ROUTE_MUCK = 2;
 export const ROUTE_ROUGH = 3;
@@ -58,12 +63,22 @@ export const FOOT_HALF_W = 80;
 export const FOOT_HALF_H = 48;
 /** A tap of a direction key walks at least this many ticks. */
 export const TAP_TICKS = 3;
+/** Sneaking (Shift held): steps take this many times as long, and animals notice the survivor at half their usual distance. */
+export const SNEAK_SLOW = 2;
 /** How far round a corner the survivor is eased when they walk into its edge (1/256ths of a tile, about 4 px). */
 export const CORNER_EASE = 64;
 
 /** How far the survivor sees, in tiles: by day, and at night with no light (SPEC 6.4). */
 export const DAY_SIGHT = 14;
 export const NIGHT_SIGHT = 2;
+/**
+ * The moon (2026-11-28): a full moon high in a clear sky gives this much light, on daylight's 0–100 scale
+ * (sight about 5 tiles instead of 2). It goes through its phases every `MOON_DAYS` (in minutes, 29.53 days),
+ * day 1 at `MOON_START` of the way round (0 new, 0.5 full: a waxing moon, full on about day 4).
+ */
+export const MOON_LIGHT = 28;
+export const MOON_MINUTES = 42524;
+export const MOON_START = 0.38;
 /** How far a fire lights, in tiles. */
 export const FIRE_LIGHT = 6;
 /** Standing within this many tiles of a viewpoint reveals the map around it. */

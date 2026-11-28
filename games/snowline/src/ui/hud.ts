@@ -6,7 +6,7 @@ import { partOfDay } from '../content/text.ts';
 import type { GameState } from '../sim/state.ts';
 import { clock, formatClock } from '../sim/time.ts';
 import { WEATHER } from '../content/weather.ts';
-import { weatherAt, weatherNow } from '../sim/weather.ts';
+import { skyNow, weatherAt, weatherNow } from '../sim/weather.ts';
 import { WEATHER_TEXT } from '../content/weatherText.ts';
 import type { World } from '../sim/world.ts';
 import { TECHNIQUES } from '../content/insights.ts';
@@ -53,7 +53,9 @@ export class Hud {
     const wid = weatherAt(s);
     // Wet weather where it's falling as snow is called that.
     const snowName = w && weatherNow(s, w).snow ? WEATHER_TEXT.snowName[wid] : undefined;
-    const sky = wid === 'clear' ? '' : ` · ${snowName ?? WEATHER[wid].name}`;
+    // Set by hand in the dev panel: its own words.
+    const set = skyNow(s);
+    const sky = set.set ? ` · ${set.name}` : wid === 'clear' ? '' : ` · ${snowName ?? WEATHER[wid].name}`;
     const text = `Day ${c.day} · ${watch ? formatClock(c) : partOfDay(c.minute)}${sky}${sleeping}`;
     if (text !== this.when.textContent) this.when.textContent = text;
 

@@ -2,8 +2,8 @@
 // arrays; it is not part of GameState. What changes during play (the rockslide, a felled tree) will be
 // kept in GameState as differences from it.
 
-import { BASE_STEP_TICKS, CLIMB_PER_TICK, FORD_STEP_TICKS, LOG_STEP_TICKS, MAP_SIZE, MAX_CLIMB_TICKS } from '../content/balance.ts';
-import { FEATURES, FLAG, TERRAIN } from '../content/terrain.ts';
+import { BASE_STEP_TICKS, CLIMB_PER_TICK, FORD_STEP_TICKS, LOG_STEP_TICKS, MAP_SIZE, MAX_CLIMB_TICKS, SCRAMBLE_MAX, SCRAMBLE_TICKS } from '../content/balance.ts';
+import { F, FEATURES, FLAG, T, TERRAIN } from '../content/terrain.ts';
 
 export interface Point {
   x: number;
@@ -113,9 +113,51 @@ export function passable(w: World, x: number, y: number): boolean {
   return inBounds(x, y) && passableAt(w, idx(x, y));
 }
 
+/** A fixed hash of a tile and a salt, 0–1: integer arithmetic only, the same on every machine. */
+function tileHash(x: number, y: number, s: number): number {
+  let h = (x * 374761393 + y * 668265263 + s * 2246822519) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * How big the rock on a tile is, 0–3: a boulder mostly small (bigger where rock crowds round it), an
+ * outcrop a crag of 2 or 3. The renderer draws them this size, and the survivor can scramble over a
+ * boulder of `SCRAMBLE_MAX` or less (2026-11-28). -1 where there's no boulder or outcrop.
+ */
+export function rockSize(w: World, x: number, y: number): number {
+  const i = idx(x, y);
+  const f = w.feature[i];
+  if (f !== F.boulder && f !== F.outcrop) return -1;
+  let near = 0;
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!inBounds(nx, ny)) continue;
+      const n2 = idx(nx, ny);
+      const nf = w.feature[n2];
+      if (nf === F.boulder || nf === F.outcrop || nf === F.overhang || w.terrain[n2] === T.cliff) near++;
+    }
+  const r = tileHash(x, y, 74);
+  let size = f === F.boulder ? (r < 0.4 ? 0 : r < 0.75 ? 1 : r < 0.93 ? 2 : 3) : near >= 3 ? 3 : 2;
+  if (f === F.boulder && near >= 3 && size < 3) size++;
+  return Math.max(0, Math.min(3, size));
+}
+
+/** A small boulder on open ground: the survivor can scramble over it, slowly (animals go round). */
+export function scrambleAt(w: World, x: number, y: number): boolean {
+  if (!inBounds(x, y)) return false;
+  const i = idx(x, y);
+  return w.feature[i] === F.boulder && TERRAIN[w.terrain[i]!]!.passable && rockSize(w, x, y) <= SCRAMBLE_MAX;
+}
+
 /** Ticks a step from one tile to a neighbour takes (SPEC 5.2): ground, feature, and climb. */
 export function stepTicks(w: World, from: number, to: number): number {
   let ticks = TERRAIN[w.terrain[to]!]!.stepTicks + FEATURES[w.feature[to]!]!.extraTicks;
+  // Scrambling over a small boulder (only the survivor goes there: `canEnter`).
+  if (w.feature[to] === F.boulder) ticks += SCRAMBLE_TICKS;
   if (w.flags[to]! & FLAG.trail) ticks = Math.min(ticks, BASE_STEP_TICKS);
   // A fallen tree across a stream: careful steps, but no wading.
   if (w.flags[to]! & FLAG.bridge) ticks = LOG_STEP_TICKS;

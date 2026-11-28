@@ -2,6 +2,7 @@
 // choice is position-hashed (SPEC 11.3, rule 2) from the ground and features around it, never the deal.
 // It doesn't affect validation; it only decides what lies where.
 
+import { PLANTS } from '../../content/decks.ts';
 import { L } from '../../content/loose.ts';
 import { BAND, F, FEATURES, FLAG, T, TERRAIN, TRAIL_BY, WATER } from '../../content/terrain.ts';
 import { hash2f } from '../rng.ts';
@@ -23,6 +24,16 @@ const CHANCE = {
   fluff: 0.16,
   stalks: 0.1,
   feather: 0.004,
+  /** Beside a bulb patch where an animal goes (its trail, its range). */
+  diggings: 0.3,
+  /** Beside a mushroom patch. */
+  nibbled: 0.25,
+  /** Old forest, under the conifers a squirrel lives in. */
+  midden: 0.008,
+  /** Open grass by cover: bushes, reeds, a forest edge. */
+  nest: 0.008,
+  /** A hollow in bare rock. */
+  pool: 0.7,
   tracks: 0.08,
   tracksTrail: 0.16,
   /** Prints on firm ground show only here and there. */
@@ -83,11 +94,33 @@ export function scatterLoose(g: Gen): Uint8Array {
       else if (territory(i, 'elk') && roll(3, p)) l = L.tracksElk;
       else if ((soft || trail) && g.band[i] === BAND.floor && roll(4, trail ? CHANCE.hare * 2 : CHANCE.hare)) l = L.tracksHare;
     }
+    // Feeding signs beside a patch of a dealt plant: placed by the patch and the animals' ground only,
+    // never by what the plant is (the look says that, from the deal).
+    if (!l) {
+      const patch = (kind: string) => (n: number) => g.feature[n] === F.plant && PLANTS[g.data[n]!]?.kind === kind;
+      const animals = trail || territory(i, 'bear') || territory(i, 'elk');
+      // Bears and elk dig on their rounds; marmots and ground squirrels wherever the bulbs are.
+      if (around(i, patch('bulb')) && roll(17, animals ? CHANCE.diggings : CHANCE.diggings * 0.4)) l = L.diggings;
+      else if (around(i, patch('mushroom')) && roll(18, CHANCE.nibbled)) l = L.nibbled;
+    }
+    // Rainwater stands in a hollow of bare rock: lower than the rock all round it.
+    if (!l && t === T.rock) {
+      let hollow = true;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const n = at(x + dx, y + dy);
+        if (n < 0 || g.terrain[n] !== T.rock || g.elev[n]! < g.elev[i]!) hollow = false;
+      }
+      if (hollow && roll(19, CHANCE.pool)) l = L.pool;
+    }
     if (!l && outcropNear(i) && roll(5, CHANCE.chip)) l = L.chip;
     if (!l && (t === T.sand || t === T.reeds || t === T.marsh) && around(i, isLake)) {
       if (roll(6, CHANCE.driftlog)) l = L.driftlog;
       else if (roll(7, CHANCE.driftwood)) l = L.driftwood;
     }
+    // A squirrel's hoard of cones under old conifers (forest that hasn't burned in 150 years or more).
+    if (!l && t === T.forest && g.age[i]! >= 150 && around(i, (n) => g.feature[n] === F.conifer) && roll(20, CHANCE.midden)) l = L.midden;
+    // A ground nest in open grass, by cover.
+    if (!l && (t === T.meadow || t === T.highMeadow || t === T.marsh) && around(i, (n) => g.feature[n] === F.bush || g.terrain[n] === T.reeds || isTree(n)) && roll(21, CHANCE.nest)) l = L.nest;
     if (!l && around(i, isTree)) {
       if (around(i, (n) => g.feature[n] === F.conifer) && roll(8, CHANCE.cones)) l = L.cones;
       else if (around(i, (n) => g.feature[n] !== F.snag && isTree(n)) && roll(9, CHANCE.branch)) l = L.branch;

@@ -2,6 +2,15 @@
 
 ### 13.1 Decided
 
+**2026-11-28, rocks, rim tarns, the weakest drawings, the bot, more discoveries.** The user asked for the leftover review items (talus and rim boulders repeating, tarns in the rim turning to falls) and the rest of M7 (more discoveries, the art passes the playtest named, the bot and balance redone).
+
+| Decision | Where it shows up |
+|---|---|
+| A hollow reaching into the rim's margin is filled (a bog if deep), never a tarn: the rim's headwalls would cut it off and its water would be drawn as falling. Only the outlet falls through the rim. | 6.3 |
+| Talus, scree, and boulder fields are drawn as packed, angular broken rock of mixed sizes, spilling across tile edges; buttresses along cliffs and the rim come in runs with gaps, each its own build, either way round. Render only. | 12.1 |
+| More discoveries, each put where something real would make it, never by the deal: **torn-up earth** by a bulb patch (more often on an animal's trail or in its range) and **nibbled caps** by a mushroom patch, which say whether the plant was eaten (a suspicion: safe or unsafe); a **squirrel's hoard** of cones in old forest (pine nuts in any season, once); a **ground nest** in open grass by cover (eggs, days 1–16, once; best cooked); **rainwater** standing in hollows of bare rock for two days after rain (clean to drink, whatever the valley's water; noticed the first time). | 6.7 |
+| The bot is a fairer probe: it skips greyed-out options, forages only with room, heads to camp from 18:00 wherever it is, keeps out of the water where there's a way round, carries two kinds of tinder until one is known to catch, fetches what a fire lacks before dark, gets up from a rest when an animal warns, and faces an animal known to back off when faced. The game's numbers are unchanged. | 11.4 |
+
 **2026-11-27, the opening.** The user asked for a wake-up scene, the kid lying at the crash site, that explains the start.
 
 | Decision | Where it shows up |

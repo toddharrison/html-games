@@ -21,6 +21,8 @@ export const ITEM_NOTES: Record<string, string> = {
   mussels: 'Mussels from the shore. I should cook them first.',
   'cooked-crayfish': 'Cooked crayfish. Eat them today.',
   'cooked-mussels': 'Cooked mussels. Eat them today.',
+  eggs: 'Speckled eggs from a nest in the grass. Cook them first if I can.',
+  'cooked-eggs': 'Cooked eggs. Eat them soon.',
   plant: "Something I picked. I don't know yet if it's safe.",
   herb: 'A plant I picked for what it might do.',
   stick: 'Dry sticks. Kindling, a lean-to, a handle, anything.',

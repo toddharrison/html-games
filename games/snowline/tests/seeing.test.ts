@@ -7,7 +7,9 @@ import { L, LOOSE } from '../src/content/loose.ts';
 import { F, T, WATER } from '../src/content/terrain.ts';
 import { availableActions } from '../src/sim/actions.ts';
 import { count, give, maxSlots } from '../src/sim/inventory.ts';
-import { knowsTechnique } from '../src/sim/knowledge.ts';
+import { fact, knowsTechnique } from '../src/sim/knowledge.ts';
+import { PLANTS } from '../src/content/decks.ts';
+import { itemDef } from '../src/content/items.ts';
 import { looseAt } from '../src/sim/loose.ts';
 import { ALL, periodAt } from '../src/sim/weather.ts';
 import { newGame } from '../src/sim/newGame.ts';
@@ -105,6 +107,85 @@ describe('loose things (SPEC 6.7)', () => {
     run(state, world, [{ c: 'act', action: 'look-tracks', tile: idx(128, 129) }], 100);
     expect(state.known.seen).toContain('temper:0');
     expect(state.log.at(-1)!.text).toMatch(/bear/);
+  });
+});
+
+describe('more discoveries (SPEC 6.7, 2026-11-28)', () => {
+  const PALE_BULBS = PLANTS.findIndex((p) => p.id === 'pale-bulbs');
+  const BROWN_CAPS = PLANTS.findIndex((p) => p.id === 'brown-mushrooms');
+
+  it('torn-up earth by a bulb patch says whether the bulbs were eaten, and that becomes a suspicion', () => {
+    for (const [outcome, value] of [['nourishing', 'safe'], ['deadly', 'unsafe']] as const) {
+      const { state, world } = setup((w) => {
+        w.loose[idx(128, 129)] = L.diggings;
+        w.feature[idx(129, 130)] = F.plant;
+        w.data[idx(129, 130)] = PALE_BULBS;
+      });
+      state.rules.plants[PALE_BULBS] = outcome;
+      expect(availableActions(state, world).map((o) => o.action)).toContain('look-sign');
+      expect(availableActions(state, world).map((o) => o.action)).not.toContain('gather-loose');
+      run(state, world, [{ c: 'act', action: 'look-sign', tile: idx(128, 129) }], 200);
+      expect(fact(state, 'plant', PALE_BULBS)).toMatchObject({ level: 'suspected', value });
+    }
+  });
+
+  it('nibbled caps do the same for mushrooms', () => {
+    const { state, world } = setup((w) => {
+      w.loose[idx(128, 129)] = L.nibbled;
+      w.feature[idx(127, 129)] = F.plant;
+      w.data[idx(127, 129)] = BROWN_CAPS;
+    });
+    state.rules.plants[BROWN_CAPS] = 'poor';
+    run(state, world, [{ c: 'act', action: 'look-sign', tile: idx(128, 129) }], 200);
+    expect(fact(state, 'plant', BROWN_CAPS)).toMatchObject({ level: 'suspected', value: 'safe' });
+  });
+
+  it('rainwater stands in the rock only after rain, is clean to drink, and is gone until it rains again', () => {
+    const { state, world } = setup((w) => (w.loose[idx(128, 129)] = L.pool));
+    const pool = idx(128, 129);
+    expect(looseAt(state, world, pool), 'no rain yet').toBe(0);
+    state.weather.f[periodAt(state.tick)] = ALL.indexOf('rain');
+    expect(looseAt(state, world, pool)).toBe(L.pool);
+    state.vitals.hydration = 40;
+    run(state, world, [{ c: 'act', action: 'drink-pool', tile: pool }], 200);
+    expect(state.vitals.hydration).toBeGreaterThan(50);
+    expect(state.pending.some((p) => p.kind === 'water-ill'), 'rainwater is clean').toBe(false);
+    expect(looseAt(state, world, pool), 'drunk dry').toBe(0);
+    state.tick += 6 * HOUR;
+    state.weather.f[periodAt(state.tick)] = ALL.indexOf('drizzle');
+    expect(looseAt(state, world, pool), 'filled again').toBe(L.pool);
+    state.tick += 3 * DAY;
+    expect(looseAt(state, world, pool), 'dried up two days after the rain').toBe(0);
+  });
+
+  it('the first rainwater near the survivor is noticed, once', () => {
+    const { state, world } = setup((w) => (w.loose[idx(131, 128)] = L.pool));
+    state.weather.f[periodAt(state.tick)] = ALL.indexOf('rain');
+    const before = state.stats.discoveries;
+    run(state, world, [], 2 * MIN);
+    expect(state.stats.discoveries).toBe(before + 1);
+    run(state, world, [], 2 * MIN);
+    expect(state.stats.discoveries).toBe(before + 1);
+  });
+
+  it('a squirrel’s hoard gives pine nuts out of season, once, and says what was found', () => {
+    const { state, world } = setup((w) => (w.loose[idx(128, 129)] = L.midden));
+    run(state, world, [{ c: 'act', action: 'gather-loose', tile: idx(128, 129) }], 400);
+    expect(count(state, 'pine-nuts')).toBeGreaterThanOrEqual(4);
+    expect(state.log.some((l) => /hidden its cones/.test(l.text))).toBe(true);
+    state.tick += 60 * DAY;
+    expect(looseAt(state, world, idx(128, 129))).toBe(0);
+  });
+
+  it('a nest in the grass has eggs only early on, and eggs cook', () => {
+    const { state, world } = setup((w) => (w.loose[idx(128, 129)] = L.nest));
+    expect(looseAt(state, world, idx(128, 129))).toBe(L.nest);
+    run(state, world, [{ c: 'act', action: 'gather-loose', tile: idx(128, 129) }], 200);
+    expect(count(state, 'eggs')).toBeGreaterThanOrEqual(2);
+    expect(itemDef('eggs').food?.cooksTo).toBe('cooked-eggs');
+    const late = setup((w) => (w.loose[idx(128, 129)] = L.nest));
+    late.state.tick += 20 * DAY;
+    expect(looseAt(late.state, late.world, idx(128, 129)), 'hatched and gone').toBe(0);
   });
 });
 

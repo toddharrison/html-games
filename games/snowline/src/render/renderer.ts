@@ -17,7 +17,7 @@ import { gradeAt } from './grade.ts';
 import { PALETTE } from './palette.ts';
 import { buildAtlas, rh, type Atlas } from './tiles.ts';
 import { Ground } from './ground.ts';
-import { type AspenLeaf, CONIFER_VARIANTS, type ConiferForm, LOG_SIZE, aspen, boulder, conifer, crag, log, spanLog, stunted, type Tall } from './flora.ts';
+import { type AspenLeaf, CONIFER_VARIANTS, CRAG_VARIANTS, type ConiferForm, LOG_SIZE, aspen, boulder, conifer, crag, log, spanLog, stunted, type Tall } from './flora.ts';
 import { bearDen, bonePile, carcass, rockArch, tallSnag } from './landmarks.ts';
 import { drawLay } from './fireArt.ts';
 import { buildArt, drawGhost, drawSite } from './buildArt.ts';
@@ -25,7 +25,7 @@ import { siteProgress } from '../sim/craft.ts';
 import { WRECK_W, crashScar, forwardWreck, tailWreck } from './wreck.ts';
 import { type Fall, type FallsArt, faceOn, fallsArt, findFalls } from './falls.ts';
 import { LooseArt } from './looseArt.ts';
-import { L, isTracks } from '../content/loose.ts';
+import { L, isFlat } from '../content/loose.ts';
 import { looseAt, looseData } from '../sim/loose.ts';
 import { barkStripped } from '../sim/materials.ts';
 import { hashString } from '../sim/rng.ts';
@@ -506,7 +506,7 @@ export class Renderer {
             const stoneTint = l === L.chip ? (looseData(world, i, 'outcrop') ?? 1) : 1;
             const art = this.looseArt.get(l, v, stoneTint);
             layer.push(() => g.drawImage(art, sx + ox, sy + oy));
-            if (!isTracks(l)) shadows.push([sx + 8 + ox, sy + 14 + oy, 9, 2]);
+            if (!isFlat(l)) shadows.push([sx + 8 + ox, sy + 14 + oy, 9, 2]);
           }
         }
         // A falls seen face-on only where its river runs toward the viewer; any other way it's the cascade on the ground.
@@ -523,19 +523,28 @@ export class Renderer {
               const n = world.terrain[idx(Math.max(0, Math.min(world.size - 1, tx + dx)), Math.max(0, Math.min(world.size - 1, ty + dy)))];
               if (n !== T.cliff && n !== T.headwall) open = true;
             }
-            const roll = rh(tx, ty, 77);
-            if (open ? roll > 0.7 : tt !== T.headwall || roll > 0.12) continue;
-            const big = rh(tx, ty, 78);
-            const size = !open ? 3 : tt === T.headwall ? (big < 0.5 ? 2 : 3) : big < 0.45 ? 1 : big < 0.85 ? 2 : 3;
-            const r = this.rock(size, -1, Math.floor(rh(tx, ty, 75) * 6));
-            const [bx, by] = this.offset(tx, ty, 29, 4, 3, 2);
+            // Buttresses come in runs with gaps between (a smooth field, so a rim isn't a row of evenly
+            // spaced rocks), bigger where the run is strongest, each its own build and either way round.
+            const run = perlin(this.groveSeed + 29, tx / 5, ty / 5) + (rh(tx, ty, 77) - 0.5) * 0.5;
+            if (open ? run < -0.12 : tt !== T.headwall || rh(tx, ty, 77) > 0.12) continue;
+            const big = Math.max(0, Math.min(0.999, run * 0.9 + 0.35 + (rh(tx, ty, 78) - 0.5) * 0.5));
+            const size = !open ? 3 : tt === T.headwall ? (big < 0.5 ? 2 : 3) : big < 0.4 ? 1 : big < 0.8 ? 2 : 3;
+            const r = this.rock(size, -1, Math.floor(rh(tx, ty, 75) * CRAG_VARIANTS));
+            const [bx, by] = this.offset(tx, ty, 29, 4, 5, 2);
             const left = sx + 8 + bx - Math.floor(r.c.width / 2);
             const top = sy + 16 + by - r.c.height;
+            const mirror = rh(tx, ty, 79) < 0.5;
             const behind = prow < ty && survivorPx + 12 > left + 3 && survivorPx + 4 < left + r.c.width - 3 && survivorPy + 14 > top && survivorPy < sy;
             if (behind) hidden = true;
             layer.push(() => {
               if (behind) g.globalAlpha = 0.5;
-              g.drawImage(r.c, left, top);
+              if (mirror) {
+                g.save();
+                g.translate(left + r.c.width, top);
+                g.scale(-1, 1);
+                g.drawImage(r.c, 0, 0);
+                g.restore();
+              } else g.drawImage(r.c, left, top);
               g.globalAlpha = 1;
             });
           }
@@ -621,10 +630,10 @@ export class Renderer {
         const v3 = Math.floor(rh(tx, ty, 75) * 3);
         if (f === F.boulder || f === F.outcrop || f === F.overhang) {
           const size = f === F.overhang ? 3 : this.rockSize[i]!;
-          const r = this.rock(size, f === F.boulder ? -2 : f === F.overhang ? -1 : world.data[i]!, Math.floor(rh(tx, ty, 75) * 6));
-          // Boulders sit anywhere on their tile, and either way round; an outcrop shifts a little; the overhang stays put.
+          const r = this.rock(size, f === F.boulder ? -2 : f === F.overhang ? -1 : world.data[i]!, Math.floor(rh(tx, ty, 75) * (f === F.boulder ? 6 : CRAG_VARIANTS)));
+          // Boulders and outcrops sit off their tile's centre, either way round; the overhang stays put.
           const [ox, oy] = f === F.boulder ? this.offset(tx, ty, 21, 5, 4, 3) : f === F.outcrop ? this.offset(tx, ty, 25, 3, 2, 2) : [0, 0];
-          standUp(r, sx + 8 + ox, f === F.boulder && rh(tx, ty, 80) < 0.5, r.c.width - 2, oy);
+          standUp(r, sx + 8 + ox, f !== F.overhang && rh(tx, ty, 80) < 0.5, r.c.width - 2, oy);
           continue;
         }
         if (f === F.snag) {

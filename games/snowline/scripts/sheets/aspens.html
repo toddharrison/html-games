@@ -1,0 +1,16 @@
+<!doctype html><html><body style="margin:0;background:#3b4a33">
+<canvas id="c" width="384" height="216" style="width:1152px;height:648px;image-rendering:pixelated"></canvas>
+<script type="module">
+import { aspen, conifer } from '/src/render/flora.ts';
+const g = document.getElementById('c').getContext('2d');
+g.fillStyle = '#5d7a45'; g.fillRect(0, 0, 384, 216);
+const base = 120; let x = 8; const out = [];
+for (let s = 0; s < 5; s++) { const t = conifer(s, 0); g.drawImage(t.c, x, base - t.c.height); out.push(`conifer ${s}: ${t.c.height}px`); x += 26; }
+x += 10;
+for (let s = 0; s < 4; s++) { const t = aspen(s, 0, 0); g.drawImage(t.c, x, base - t.c.height); out.push(`aspen ${s}: ${t.c.height}px`); x += 24; }
+// A 16px tile and a 14px figure for scale.
+g.fillStyle = '#2d3f8f'; g.fillRect(x + 4, base - 14, 6, 14); g.fillStyle = 'rgba(255,255,255,0.4)'; g.strokeStyle = '#fff'; g.strokeRect(x + 0.5, base - 15.5, 16, 16);
+// A mixed stand: giants with mature aspens among them.
+let sx = 8; for (let k = 0; k < 9; k++) { const t = k % 3 === 1 ? aspen(3, k % 3, 0) : conifer(k % 2 ? 3 : 4, k % 3); g.drawImage(t.c, sx, 205 - t.c.height); sx += 18; }
+window.sizes = out.join('\n'); window.done = true;
+</script></body></html>

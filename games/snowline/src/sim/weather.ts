@@ -83,6 +83,17 @@ export function blewSince(s: GameState, since: number): boolean {
   return false;
 }
 
+/**
+ * Did it rain or snow (a wet period) in any forecast period from the one holding `from` up to now? With
+ * `after`, only in the periods after that one.
+ */
+export function wetSince(s: GameState, from: number, after = false): boolean {
+  const f = s.weather.f;
+  const last = Math.min(f.length - 1, periodAt(s.tick));
+  for (let p = Math.max(0, periodAt(from) + (after ? 1 : 0)); p <= last; p++) if (WEATHER[ALL[f[p]!]!].wet) return true;
+  return false;
+}
+
 /** The forecast period at a tick. */
 export function periodAt(tick: number): number {
   return Math.floor((START_MINUTE * MIN + tick) / PERIOD_TICKS);

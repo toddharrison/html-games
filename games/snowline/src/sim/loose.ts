@@ -4,7 +4,12 @@
 // never comes back, GameState.taken under the same key. Wind brings fallen branches and driftwood back early.
 
 import { ANIMALS } from '../content/animals.ts';
-import { DENS, LOOSE, TRACKS_TEXT, isTracks, type LooseData } from '../content/loose.ts';
+import { DENS, L, LOOSE, SIGN_TEXT, TRACKS_TEXT, isTracks, type LooseData } from '../content/loose.ts';
+import { PLANTS } from '../content/decks.ts';
+import { DAY, DRINK, POOL_HOLDS } from '../content/balance.ts';
+import { POOL_DRINK } from '../content/discoveries.ts';
+import { learn } from './knowledge.ts';
+import { who } from '../content/messages.ts';
 import { WOOD_SOURCE } from '../content/recipes.ts';
 import { F } from '../content/terrain.ts';
 import { type ActionDef, gather, inSeason } from './actionKit.ts';
@@ -12,12 +17,11 @@ import { hasRoom } from './inventory.ts';
 import { lookName, see } from './knowledge.ts';
 import { say } from './log.ts';
 import { remember } from './memory.ts';
-import { blewSince } from './weather.ts';
+import { blewSince, wetSince } from './weather.ts';
 import { nextRange } from './rng.ts';
 import { level, practise } from './skills.ts';
 import type { GameState } from './state.ts';
 import { idx, inBounds, type World } from './world.ts';
-import { DAY } from '../content/balance.ts';
 
 const SIZE = 256;
 
@@ -28,7 +32,11 @@ export function looseAt(s: GameState, w: World, tile: number): number {
   const def = LOOSE[l]!;
   if (def.once && s.taken[`l${tile}`]) return 0;
   const back = s.regrow[`l${tile}`] ?? 0;
-  if (back > s.tick && !(def.blows && blewSince(s, back - def.regrow * DAY))) return 0;
+  if (def.rains) {
+    // Standing water: only after rain, and once drunk, not again until it rains again.
+    if (!wetSince(s, s.tick - POOL_HOLDS)) return 0;
+    if (back > s.tick && !wetSince(s, back - def.regrow * DAY, true)) return 0;
+  } else if (back > s.tick && !(def.blows && blewSince(s, back - def.regrow * DAY))) return 0;
   if (def.season && !inSeason(s, def.season)) return 0;
   // A fire laid on the tile, or a stash, covers what was there.
   if (s.fires.some((f) => idx(f.x, f.y) === tile)) return 0;
@@ -85,7 +93,7 @@ export const LOOSE_ACTIONS: ActionDef[] = [
     id: 'gather-loose',
     offer: (s, w, t) => {
       const l = looseAt(s, w, t);
-      if (!l || isTracks(l)) return null;
+      if (!l || isTracks(l) || !LOOSE[l]!.gives) return null;
       return `Pick up ${looseName(w, t, l)}`;
     },
     spent: (s, w, t) => {
@@ -111,6 +119,11 @@ export const LOOSE_ACTIONS: ActionDef[] = [
         gather(s, def.also.k, def.also.n, ev, ad);
       }
       practise(s, 'foraging', 0.3);
+      if (def.says && remember(s, `found-${def.id}`) === 1) {
+        say(s, def.says, ev);
+        s.stats.discoveries++;
+        ev.push({ type: 'discovery', key: `found:${def.id}` });
+      }
       if (def.once) s.taken[`l${t}`] = 1;
       else s.regrow[`l${t}`] = s.tick + def.regrow * DAY;
     },
@@ -130,6 +143,43 @@ export const LOOSE_ACTIONS: ActionDef[] = [
         s.stats.discoveries++;
         ev.push({ type: 'discovery', key: `den:${den.animal}` });
       }
+    },
+  },
+  {
+    // Signs of feeding beside a dealt plant (SPEC 6.7): eaten down, or bitten and left. A suspicion.
+    id: 'look-sign',
+    offer: (s, w, t) => {
+      const l = looseAt(s, w, t);
+      return LOOSE[l]?.sign ? `Look at the ${looseName(w, t, l)}` : null;
+    },
+    minutes: 3,
+    needsLight: true,
+    done: (s, w, t, ev) => {
+      const def = LOOSE[looseAt(s, w, t)];
+      if (!def?.sign) return;
+      const kind = def.sign;
+      const p = nearest(t, 1, (i) => w.feature[i] === F.plant && PLANTS[w.data[i]!]?.kind === kind);
+      if (p < 0) return;
+      const d = w.data[p]!;
+      const outcome = s.rules.plants[d];
+      const eaten = outcome === 'nourishing' || outcome === 'poor';
+      const text = SIGN_TEXT[kind];
+      say(s, (eaten ? text.eaten : text.left)(lookName('plant', d)), ev);
+      learn(s, 'plant', d, 'suspected', eaten ? 'safe' : 'unsafe', eaten ? text.how.eaten : text.how.left, ev);
+      if (remember(s, `sign-${kind}`) === 1) s.stats.discoveries++;
+    },
+  },
+  {
+    // Rainwater standing in the rock: clean, whatever the valley's water is.
+    id: 'drink-pool',
+    offer: (s, w, t) => (looseAt(s, w, t) === L.pool ? 'Drink the rainwater' : null),
+    minutes: 3,
+    done: (s, w, t, ev) => {
+      if (looseAt(s, w, t) !== L.pool) return;
+      s.vitals.hydration = Math.min(100, s.vitals.hydration + DRINK);
+      ev.push({ type: 'drink' });
+      say(s, POOL_DRINK(who(s.protagonist)), ev);
+      s.regrow[`l${t}`] = s.tick + LOOSE[L.pool]!.regrow * DAY;
     },
   },
   {

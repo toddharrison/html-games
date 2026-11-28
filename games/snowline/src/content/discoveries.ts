@@ -3,6 +3,7 @@
 // sim/notice.ts.
 
 import type { Item } from '../sim/state.ts';
+import type { Who } from './messages.ts';
 
 export interface DebrisDef {
   id: string;
@@ -33,3 +34,8 @@ export const LANDMARK_NOTICE: Record<string, string> = {
   'beaver-dam': 'Sticks and mud were piled across the water ahead, too neatly to be chance.',
   carcass: 'A bad smell came on the air, and the hum of flies. Something dead lay in the water.',
 };
+
+/** The first rainwater the survivor comes near after rain (SPEC 6.7): obvious, noticed once. */
+export const POOL_NOTICE = 'The rain had filled a hollow in the bare rock. The water lay clear and still, and nothing had been in it.';
+
+export const POOL_DRINK = (w: Who): string => `${w.name} drank the rainwater out of the rock. It tasted of nothing at all, and it was clean.`;

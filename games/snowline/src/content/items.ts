@@ -48,6 +48,8 @@ export const ITEMS: Record<string, ItemDef> = {
   mussels: { name: 'mussels', weight: 0.3, stack: 6, food: { nutrition: 4, hydration: 1, spoils: 1440, rawRisk: 0.3, cooksTo: 'cooked-mussels' } },
   'cooked-crayfish': { name: 'cooked crayfish', weight: 0.2, stack: 6, food: { nutrition: 7, hydration: 1, spoils: 1440 } },
   'cooked-mussels': { name: 'cooked mussels', weight: 0.3, stack: 6, food: { nutrition: 7, hydration: 1, spoils: 1440 } },
+  eggs: { name: 'speckled eggs', weight: 0.1, stack: 6, small: true, food: { nutrition: 5, hydration: 1, spoils: 4 * 1440, rawRisk: 0.1, cooksTo: 'cooked-eggs' } },
+  'cooked-eggs': { name: 'cooked eggs', weight: 0.1, stack: 6, food: { nutrition: 8, hydration: 0, spoils: 2 * 1440 } },
   // Dealt plants: d is the PLANTS index. Their nutrition and harm come from the deal (sim/food.ts).
   plant: { name: 'plant', weight: 0.2, stack: 10, food: { nutrition: 0, hydration: 1, spoils: 3 * 1440 } },
   herb: { name: 'herb', weight: 0.1, stack: 10, small: true },

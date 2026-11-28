@@ -56,7 +56,7 @@ export const GOLDENS: Golden[] = [
       // A click: walk to a tile by the route the simulation finds (SPEC 5.2).
       { t: 21000, c: 'goto', x: 150, y: 175, onto: true, action: null, at: 'front' },
     ]).sort((a, b) => a.t - b.t),
-    worldHash: '5b73f872',
+    worldHash: '321d83ba',
     stateHash: 'abaa2b0b',
   },
   {
@@ -79,7 +79,7 @@ export const GOLDENS: Golden[] = [
       { t: 22000, c: 'debug-teleport', x: 144, y: 144 },
       ...walk([[3, 24000, 800]]),
     ],
-    worldHash: 'ce98368d',
+    worldHash: 'fab555fd',
     stateHash: 'fab7e0b6',
   },
 ];

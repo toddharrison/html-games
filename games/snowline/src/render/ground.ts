@@ -34,7 +34,7 @@ const MOOD: Partial<Record<number, [RGB, RGB]>> = {
   [T.reeds]: [C('#748646'), C('#8f8a4c')],
   [T.marsh]: [C('#58733f'), C('#667145')],
   [T.sand]: [C('#c9b98b'), C('#b9a77a')],
-  [T.talus]: [C('#8e8a7f'), C('#7c7a72')],
+  [T.talus]: [C('#6a675f'), C('#5e5d57')],
   [T.rock]: [C('#7a776d'), C('#6c6e6a')],
   [T.boulders]: [C('#78776c'), C('#6e6c62')],
   [T.cliff]: [C('#6e716c'), C('#646660')],
@@ -547,6 +547,15 @@ export class Ground {
         const tile = idx(tx, ty);
         if (this.w.band[tile]! >= snow) continue;
         decorate(g, this.w, tx, ty, (tx - tx0) * TILE, (ty - ty0) * TILE, this.mood[tile]!, seed);
+      }
+    }
+    // Broken rock spills over its tile's edges, so it's laid in its own pass with a tile's margin round
+    // the chunk, always in the same order: a block across a chunk's edge is drawn the same on both sides.
+    for (let ty = Math.max(0, ty0 - 1); ty <= Math.min(this.w.size - 1, ty0 + CHUNK); ty++) {
+      for (let tx = Math.max(0, tx0 - 1); tx <= Math.min(this.w.size - 1, tx0 + CHUNK); tx++) {
+        const tile = idx(tx, ty);
+        if (this.w.band[tile]! >= snow) continue;
+        rubble(g, this.w, tx, ty, (tx - tx0) * TILE, (ty - ty0) * TILE, seed);
         this.crevasses(g, tx, ty, (tx - tx0) * TILE, (ty - ty0) * TILE);
       }
     }
@@ -811,6 +820,69 @@ function rock(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
   dot(g, x + 1, y + h - 1, dark, w - 1, 1);
 }
 
+/**
+ * A broken block of rock, `w`×`h` at (x, y): a lopsided outline of five to seven corners, its faces
+ * shaded by which way they turn (lit up and to the left, dark down and to the right), a flat top a
+ * little lighter, the darkest along its foot, and a soft shadow under it. `bright` scales the stone's
+ * grey and `warm` (−0.5 to 0.5) turns it a little brown or blue, so no two lie alike.
+ */
+function stone(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, bright: number, warm: number, salt: number): void {
+  const cx = w / 2;
+  const cy = h / 2;
+  const n = 5 + Math.floor(rh(salt, w, 160) * 3);
+  const pts: [number, number][] = [];
+  for (let k = 0; k < n; k++) {
+    const a = ((k + (rh(salt, k, 161) - 0.5) * 0.6) / n) * Math.PI * 2;
+    const rr = 0.72 + rh(k, salt, 162) * 0.28;
+    pts.push([cx + Math.cos(a) * cx * rr, cy + Math.sin(a) * cy * rr]);
+  }
+  const inside = (px: number, py: number) => {
+    let c = false;
+    for (let a = 0, b = n - 1; a < n; b = a++) {
+      const [ax, ay] = pts[a]!;
+      const [bx, by] = pts[b]!;
+      if (ay > py !== by > py && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) c = !c;
+    }
+    return c;
+  };
+  const base = [143 * bright + warm * 14, 139 * bright + warm * 4, 128 * bright - warm * 10];
+  const col = (f: number) => `rgb(${Math.round(Math.min(255, base[0]! * f))},${Math.round(Math.min(255, base[1]! * f))},${Math.round(Math.min(255, base[2]! * f))})`;
+  const face = Math.max(1.2, Math.min(w, h) * 0.3);
+  const fill: boolean[] = [];
+  for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) fill.push(inside(px + 0.5, py + 0.5));
+  const at = (px: number, py: number) => px >= 0 && py >= 0 && px < w && py < h && fill[py * w + px]!;
+  dot(g, x + 1, y + h, 'rgba(0,0,0,0.22)', w - 1, 1);
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      if (!at(px, py)) continue;
+      // The face this pixel is on: the nearest edge, if near enough; else the top.
+      let best = face;
+      let nx = 0;
+      let ny = 0;
+      for (let a = 0, b = n - 1; a < n; b = a++) {
+        const [ax, ay] = pts[b]!;
+        const [bx, by] = pts[a]!;
+        const ex = bx - ax;
+        const ey = by - ay;
+        const l = Math.hypot(ex, ey) || 1;
+        const d = Math.abs((px + 0.5 - ax) * ey - (py + 0.5 - ay) * ex) / l;
+        if (d < best) {
+          best = d;
+          nx = ey / l;
+          ny = -ex / l;
+        }
+      }
+      // The outline runs one way round, so its normals point out; light from the upper left.
+      const lit = -(nx * 0.6 + ny * 0.8);
+      let f = best >= face ? 1.12 : lit > 0.3 ? 1.28 : lit < -0.3 ? 0.66 : 0.9;
+      if (!at(px, py + 1) || !at(px + 1, py)) f = 0.5;
+      else if (!at(px, py - 1) && lit > -0.3) f = 1.4;
+      if (rh(px + x, py + y, 163) < 0.06) f *= 0.82;
+      dot(g, x + px, y + py, col(f));
+    }
+  }
+}
+
 function fern(g: CanvasRenderingContext2D, x: number, y: number, size: number): void {
   const c = '#4f7a3e';
   const d = '#2f4a28';
@@ -822,6 +894,32 @@ function fern(g: CanvasRenderingContext2D, x: number, y: number, size: number): 
     }
   }
   dot(g, x, y - len + 1, d, 1, len - 1);
+}
+
+/**
+ * Broken rock on talus, scree, and boulder fields, packed: angular blocks of every size, coarse in some
+ * stretches and fine in others (a smooth field), each its own shape and shade, reaching up to a third of
+ * a tile past its own tile's edges (so the tiles don't show), drawn back to front so near ones overlap.
+ */
+function rubble(g: CanvasRenderingContext2D, w: World, tx: number, ty: number, ox: number, oy: number, seed: number): void {
+  const t = w.terrain[idx(tx, ty)]!;
+  if (t !== T.talus && t !== T.scree && t !== T.boulders) return;
+  const r = (k: number) => rh(tx, ty, 60 + k);
+  const coarse = perlin(seed + 90, tx / 4, ty / 4) + 0.5;
+  const n = t === T.scree ? 4 + Math.floor(r(1) * 3) : t === T.boulders ? 2 + Math.floor(r(1) * 2) : 5 + Math.floor(r(1) * 3 - coarse * 2);
+  const reach = 5;
+  const stones: [number, number, number, number, number][] = [];
+  for (let k = 0; k < n; k++) {
+    const roll = r(14 + k) * (0.7 + coarse * 0.6);
+    const s = t === T.scree ? 2 + Math.floor(roll * 3) : t === T.boulders ? 5 + Math.floor(roll * 7) : roll > 0.78 ? 8 + Math.floor(r(30 + k) * 5) : 4 + Math.floor(roll * 5);
+    const sw = Math.min(TILE - 2, s + Math.floor(r(34 + k) * 2));
+    const sh = Math.max(2, Math.round(s * (0.55 + r(38 + k) * 0.3)));
+    const x = ox - reach + Math.floor(r(4 + k) * (TILE + reach * 2 - sw));
+    const y = oy - reach + Math.floor(r(54 + k) * (TILE + reach * 2 - sh));
+    stones.push([x, y, sw, sh, k]);
+  }
+  stones.sort((a, b) => a[1] + a[3] - (b[1] + b[3]) || a[4] - b[4]);
+  for (const [x, y, sw, sh, k] of stones) stone(g, x, y, sw, sh, 0.86 + r(42 + k) * 0.26, r(46 + k) - 0.5, tx * 7 + ty * 13 + k);
 }
 
 /** Scatter a tile's drawn detail: what, how big, and how much, from its ground, hash, and the mood field. */
@@ -902,19 +1000,6 @@ export function decorate(g: CanvasRenderingContext2D, w: World, tx: number, ty: 
         const [x, y] = at(10);
         dot(g, x, y + 1, '#55603a', 1, 2);
         dot(g, x, y, '#eeeee4');
-      }
-      break;
-    }
-    case T.talus:
-    case T.scree:
-    case T.boulders: {
-      const n = t === T.boulders ? 2 : 3;
-      for (let k = 0; k < n; k++) {
-        if (r(k) > 0.7) continue;
-        const [x, y] = at(4 + k);
-        const big = t === T.boulders ? r(10 + k) < 0.45 : r(10 + k) < 0.15;
-        const sw = big ? 6 + Math.floor(r(14 + k) * 3) : 2 + Math.floor(r(14 + k) * 3);
-        rock(g, Math.min(x, ox + TILE - sw - 1), Math.min(y, oy + TILE - 5), sw, big ? 5 : 2 + Math.floor(sw / 2), '#8f8b80', '#c4c3b8', '#56544d');
       }
       break;
     }

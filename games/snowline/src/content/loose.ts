@@ -21,6 +21,11 @@ export const L = {
   tracksElk: 13,
   tracksBear: 14,
   tracksCougar: 15,
+  diggings: 16,
+  nibbled: 17,
+  midden: 18,
+  nest: 19,
+  pool: 20,
 } as const;
 export type LooseId = (typeof L)[keyof typeof L];
 
@@ -43,7 +48,13 @@ export interface LooseDef {
   /** Wind (BLOWING) brings another before `regrow` is up: fallen branches, driftwood. */
   blows?: true;
   /** Only there in this food's season. */
-  season?: 'pine-nuts';
+  season?: 'pine-nuts' | 'eggs';
+  /** Said when it's picked up: what the survivor finds there. */
+  says?: string;
+  /** Signs of an animal feeding on a dealt plant beside it (SPEC 6.7): looked at, not picked up. */
+  sign?: 'bulb' | 'mushroom';
+  /** Rainwater: there only after rain, and once drunk, gone until it rains again. */
+  rains?: true;
   /** Tracks: which animal made them. */
   animal?: 'hare' | 'elk' | 'bear' | 'cougar';
   /** Bigger things are drawn bigger (SPEC 6.8). */
@@ -68,10 +79,52 @@ export const LOOSE: readonly LooseDef[] = [
   { id: 'tracks-elk', name: 'split-hoof prints', minutes: 3, regrow: 0, animal: 'elk' },
   { id: 'tracks-bear', name: 'broad prints with claw marks', minutes: 3, regrow: 0, animal: 'bear' },
   { id: 'tracks-cougar', name: 'round prints, no claw marks', minutes: 3, regrow: 0, animal: 'cougar' },
+  // More discoveries (SPEC 6.7, 2026-11-28): each put where something real would make it.
+  { id: 'diggings', name: 'torn-up earth', minutes: 3, regrow: 0, sign: 'bulb' },
+  { id: 'nibbled', name: 'nibbled caps', minutes: 3, regrow: 0, sign: 'mushroom' },
+  {
+    id: 'midden',
+    name: 'a heap of cone scales',
+    gives: { k: 'pine-nuts', n: [4, 6] },
+    minutes: 15,
+    regrow: 0,
+    once: true,
+    says: 'Under the heap of chewed scales, something had hidden its cones away. Some were still shut tight, full of nuts.',
+  },
+  {
+    id: 'nest',
+    name: 'a nest in the grass',
+    gives: { k: 'eggs', n: [2, 4] },
+    minutes: 2,
+    regrow: 0,
+    once: true,
+    season: 'eggs',
+    says: 'A bird burst up out of the grass and ran off low, dragging a wing as if it was hurt. Where it had been sat a shallow nest, and in it speckled eggs.',
+  },
+  { id: 'pool', name: 'rainwater in the rock', minutes: 3, regrow: 30, rains: true },
 ];
+
+/** What looking at a feeding sign says, by whether the plant beside it was eaten (SPEC 6.7). */
+export const SIGN_TEXT: Record<'bulb' | 'mushroom', { eaten: (plant: string) => string; left: (plant: string) => string; how: { eaten: string; left: string } }> = {
+  bulb: {
+    eaten: (plant) => `Something had dug here with big claws and turned the earth right over. The ${plant} were gone, every one, eaten down to the last root.`,
+    left: (plant) => `Something had dug here and turned up the ${plant}, then left them lying. One had a single bite out of it, and had been dropped.`,
+    how: { eaten: 'something dug them up and ate them', left: 'something dug them up and left them' },
+  },
+  mushroom: {
+    eaten: (plant) => `The ${plant} here had been nibbled: tiny tooth marks all round the caps, and some eaten right down to the stalk.`,
+    left: (plant) => `Something had taken one bite out of the ${plant} and dropped it. The rest stood untouched.`,
+    how: { eaten: 'small teeth had eaten them', left: 'something bit one and left the rest' },
+  },
+};
 
 export function isTracks(l: number): boolean {
   return l >= L.tracksHare && l <= L.tracksCougar;
+}
+
+/** Lying flat on the ground (prints, torn earth, standing water): drawn without a shadow or an outline. */
+export function isFlat(l: number): boolean {
+  return isTracks(l) || l === L.diggings || l === L.pool;
 }
 
 /** What looking at tracks tells (SPEC 6.7): plain, and never a real species' name for a dealt thing. */

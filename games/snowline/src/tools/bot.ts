@@ -7,13 +7,15 @@
 // exploring and from a viewpoint.
 
 import { itemDef } from '../content/items.ts';
-import { F, T, TERRAIN } from '../content/terrain.ts';
+import { BAND, F, T, TERRAIN } from '../content/terrain.ts';
+import { TINDER_SOURCE } from '../content/recipes.ts';
 import { availableActions, frontTile, itemActions } from '../sim/actions.ts';
-import { canSee } from '../sim/actionKit.ts';
+import { canSee, inSeason } from '../sim/actionKit.ts';
+import { PLANTS } from '../content/decks.ts';
 import { warning } from '../sim/animals.ts';
 import { siteAt } from '../sim/craft.ts';
 import { fireSiteProblem, layAt, layReady } from '../sim/fire.ts';
-import { count, has } from '../sim/inventory.ts';
+import { count, has, hasRoom } from '../sim/inventory.ts';
 import { ROWS, fact, knowsTechnique } from '../sim/knowledge.ts';
 import { describeTemper } from '../sim/newGame.ts';
 import type { Protagonist } from '../sim/protagonist.ts';
@@ -61,8 +63,19 @@ export function handDeal(s: GameState): void {
   s.known.facts.sort((a, b) => (a.key < b.key ? -1 : 1));
 }
 
-/** Breadth-first search from the survivor to the nearest tile meeting `goal`; returns the first steps. */
+/** Water to wade through: avoided where there's a way round (a player's clicked walk avoids it too). */
+const wades = (w: World, i: number) => {
+  const t = w.terrain[i];
+  return t === T.stream || t === T.shallows;
+};
+
+/** The way to the nearest tile meeting `goal`, keeping out of the water if it can. */
 function route(s: GameState, w: World, goal: (i: number) => boolean, limit = 20000): Dir[] | null {
+  return search(s, w, goal, limit, true) ?? search(s, w, goal, limit, false);
+}
+
+/** Breadth-first search from the survivor to the nearest tile meeting `goal`; returns the first steps. */
+function search(s: GameState, w: World, goal: (i: number) => boolean, limit: number, dry: boolean): Dir[] | null {
   const start = idx(s.player.x, s.player.y);
   if (goal(start)) return [];
   const prev = new Map<number, number>();
@@ -77,7 +90,7 @@ function route(s: GameState, w: World, goal: (i: number) => boolean, limit = 200
       const nx = x + DX[d]!;
       const ny = y + DY[d]!;
       const n = ny * 256 + nx;
-      if (prev.has(n) || !canEnter(s, w, nx, ny)) continue;
+      if (prev.has(n) || !canEnter(s, w, nx, ny) || (dry && wades(w, n) && !goal(n))) continue;
       prev.set(n, i);
       dirOf.set(n, d as Dir);
       if (goal(n)) {
@@ -112,7 +125,10 @@ export class Bot {
   decide(): Body[] {
     const s = this.s;
     const w = this.w;
-    if (s.over || s.sleep || s.task || s.player.stepLeft > 0) return [];
+    if (s.over) return [];
+    // Resting awake, a player who sees an animal warning gets up to deal with it.
+    if (s.sleep?.awake && warning(s)) return [{ c: 'wake' }];
+    if (s.sleep || s.task || s.player.stepLeft > 0) return [];
     if (this.firstFire < 0 && s.memory['fires-lit']) this.firstFire = clock(s.tick).day;
     const v = s.vitals;
     const c = clock(s.tick);
@@ -124,7 +140,12 @@ export class Bot {
     if (a) {
       this.path = [];
       const t = fact(s, 'temper', ['bear', 'elk', 'cougar'].indexOf(a.kind));
-      if (t?.value.includes('noise')) return this.act('shout', here) ?? [];
+      if (t?.value.includes('backs off from noise')) return this.act('shout', here) ?? [];
+      // One that backs off when faced: turn to it and stand still (backing away doesn't count).
+      if (t?.value.includes('backs off from face')) {
+        const d = dirTo(s.player.x, s.player.y, a.x, a.y);
+        return s.player.facing === d ? [] : [{ c: 'face', dir: d }];
+      }
       const away = ([0, 1, 2, 3] as Dir[]).sort((d1, d2) => dist(a.x, a.y, s.player.x + DX[d2]!, s.player.y + DY[d2]!) - dist(a.x, a.y, s.player.x + DX[d1]!, s.player.y + DY[d1]!));
       return [{ c: 'move', dir: away[0]! }, { c: 'halt' }];
     }
@@ -170,7 +191,16 @@ export class Bot {
     // Night, or a downpour: camp, a fire, sleep.
     const night = c.hour >= 21 || c.hour < 5;
     const pouring = WEATHER[weatherAt(s)].wet && v.warmth < 50;
-    if (night || pouring || (c.hour >= 19 && dist2t(here, camp) > 20)) {
+    // From six, home to camp wherever it is (it used to go only from 20+ tiles out, and then forage
+    // its way back out past 20 and turn round again, all evening).
+    if (night || pouring || c.hour >= 18 || (c.hour >= 16 && dist2t(here, camp) > 60)) {
+      // No fire going at camp and still light: what's missing for one comes first (more tinder after a
+      // kind that wouldn't catch), while there's light to find it.
+      const campFire = s.fires.some((f) => burning(f) && dist2t(idx(f.x, f.y), camp) <= 1);
+      if (!night && !campFire && canSee(s)) {
+        const more = this.fireSupplies();
+        if (more) return more;
+      }
       if (here !== camp) {
         const back = this.go('camp', (i) => i === camp, 65536);
         if (back) return back;
@@ -266,13 +296,15 @@ export class Bot {
     const target = (i: number) => {
       if (!ready(i)) return false;
       const f = w.feature[i];
-      if (f === F.plant && plantOk(w.data[i]!)) {
-        const kind = w.data[i]! <= 4 ? 'berry' : 'other';
-        return kind !== 'berry' || day <= 30;
-      }
+      if (f === F.plant && plantOk(w.data[i]!)) return inSeason(s, PLANTS[w.data[i]!]!.kind) && hasRoom(s, 'plant', w.data[i]!);
       const t = w.terrain[i];
       const cold = s.vitals.warmth < 55 || s.player.wet > 50;
-      return (t === T.reeds && !cold) || (t === T.shallows && !cold) || (f === F.bush && day >= 10) || looseAt(s, w, i) === L.cones;
+      return (
+        (t === T.reeds && !cold && hasRoom(s, 'cattail-root')) ||
+        (t === T.shallows && !cold && hasRoom(s, 'crayfish') && hasRoom(s, 'mussels')) ||
+        (f === F.bush && day >= 10 && hasRoom(s, 'rose-hips')) ||
+        (looseAt(s, w, i) === L.cones && hasRoom(s, 'pine-nuts'))
+      );
     };
     const action = (i: number) => {
       const f = w.feature[i];
@@ -315,22 +347,37 @@ export class Bot {
       if (front >= 0 && isIt(front)) return this.act('take-stone', front);
       return this.goAdjacentTo('spark-stone', isIt, 20000);
     }
-    // Tinder: three of something not known to fail.
-    const goodTinder = s.inventory.filter((it) => it.k === 'tinder' && fact(s, 'tinder', it.d!)?.value !== 'fails').reduce((n, it) => n + it.n, 0);
-    if (goodTinder < 3) {
+    // Tinder: four of what isn't known to fail; and until one is known to catch, two kinds of it, so
+    // one that won't light doesn't leave the night without a fire.
+    const carried = s.inventory.filter((it) => it.k === 'tinder' && fact(s, 'tinder', it.d!)?.value !== 'fails');
+    const goodTinder = carried.reduce((n, it) => n + it.n, 0);
+    const kinds = new Set(carried.map((it) => it.d));
+    const catches = carried.some((it) => fact(s, 'tinder', it.d!)?.value === 'catches');
+    const wanted = (d: number) => fact(s, 'tinder', d)?.value !== 'fails' && (goodTinder < 4 || (!catches && kinds.size < 2 && !kinds.has(d)));
+    if (goodTinder < 4 || (!catches && kinds.size < 2)) {
       const opts = availableActions(s, w).filter((o) => o.action.startsWith('tinder-') && !o.spent);
       for (const o of opts) {
         const tinderIndex = { 'tinder-bark': 1, 'tinder-lichen': 2, 'tinder-punk': 4 }[o.action]!;
-        if (fact(s, 'tinder', tinderIndex)?.value !== 'fails') return this.act(o.action, o.tile);
+        if (wanted(tinderIndex) && hasRoom(s, 'tinder', tinderIndex)) return this.act(o.action, o.tile);
       }
       const okTinder = (i: number) => {
         const l = looseAt(s, w, i);
         const d = l === L.grass ? 0 : l === L.fluff ? 3 : -1;
-        return d >= 0 && fact(s, 'tinder', d)?.value !== 'fails';
+        return d >= 0 && wanted(d) && hasRoom(s, 'tinder', d);
       };
       const near = this.gatherNear(okTinder);
       if (near) return near;
-      return this.goAdjacentTo('tinder', okTinder, 8000);
+      // Or off a tree or log, if that's a kind wanted: inner bark (aspen), lichen (trees up high), punk (a log).
+      const source = (i: number) => {
+        const f = w.feature[i];
+        if (f === F.aspen) return wanted(TINDER_SOURCE.innerBark) && steel;
+        if (f === F.log) return wanted(TINDER_SOURCE.punk);
+        if ((f === F.stunted || f === F.conifer) && w.band[i]! >= BAND.montane) return wanted(TINDER_SOURCE.lichen);
+        return false;
+      };
+      const go = this.goAdjacentTo('tinder', (i) => okTinder(i) || source(i), 8000);
+      // Nothing near enough: on to sticks and wood, with what there is.
+      if (go && (goodTinder < 4 || !has(s, 'stick'))) return go;
     }
     if (count(s, 'stick') < 2) {
       const twigs = (i: number) => looseAt(s, w, i) === L.twigs || looseAt(s, w, i) === L.branch;
@@ -417,7 +464,8 @@ export class Bot {
 
   /** Do an action if it's on offer: on this tile if possible, or wherever the menu offers it. */
   private act(action: string, tile: number): Body[] | null {
-    const opts = availableActions(this.s, this.w).filter((o) => o.action === action);
+    // Only what can be done now: a greyed-out option (out of season, hands full, used up) is no option.
+    const opts = availableActions(this.s, this.w).filter((o) => o.action === action && !o.spent);
     const o = opts.find((x) => x.tile === tile) ?? opts[0];
     return o ? [{ c: 'act', action, tile: o.tile }] : null;
   }

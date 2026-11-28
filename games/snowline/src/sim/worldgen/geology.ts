@@ -705,6 +705,9 @@ export function shapeValley(g: Gen): string | null {
     }
   }
 
+  // How far (x, y) lies inside the rim: negative under the rim's headwalls, 3–7 tiles deep all round.
+  const rimEdge = (x: number, y: number) => Math.min(x, y, SIZE - 1 - x, SIZE - 1 - y) - (3 + Math.floor((perlin((w + 77) | 0, x / 10, y / 10) + 0.7) * 2.9));
+
   // Other hollows: high ones are tarns; the rest are filled in (bogs, for the ground to come).
   const lakeSeed = lowestNear();
   const lakeLevel = filled[lakeSeed]!;
@@ -734,7 +737,10 @@ export function shapeValley(g: Gen): string | null {
     }
     const high = top > lakeLevel + 0.3;
     const upperLake = upper >= 0 && members.includes(upper) && members.length >= 40 && members.length <= 1200 && deep > 0.01;
-    if (upperLake || (high && members.length >= 5 && members.length <= 140 && deep > 0.006)) for (const m of members) tarn[m] = 1;
+    // A hollow reaching into the rim's margin would be cut off by its headwalls and drawn as falling
+    // water; the rim is the valley's wall, so that hollow filled in long ago.
+    const underRim = members.some((m) => rimEdge(m % SIZE, Math.floor(m / SIZE)) < 1);
+    if (!underRim && (upperLake || (high && members.length >= 5 && members.length <= 140 && deep > 0.006))) for (const m of members) tarn[m] = 1;
     else {
       // Filled level: sediment and peat. A deep one is a bog that holds water in spring.
       for (const m of members) {
@@ -944,9 +950,7 @@ export function shapeValley(g: Gen): string | null {
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
       const i = y * SIZE + x;
-      const edge = Math.min(x, y, SIZE - 1 - x, SIZE - 1 - y);
-      const margin = 3 + Math.floor((perlin((w + 77) | 0, x / 10, y / 10) + 0.7) * 2.9);
-      if (edge >= margin) continue;
+      if (rimEdge(x, y) >= 0) continue;
       if (g.water[i] !== WATER.none) {
         g.terrain[i] = T.waterfall;
         continue;

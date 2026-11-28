@@ -362,14 +362,23 @@ export function log(angle: number, len: number, burnt: boolean, v: number): HTML
   return c;
 }
 
-/** A shade of a colour: f below 1 darker, above 1 lighter. */
-function shade(hex: string, f: number): string {
+/** The red, green, and blue of a shade of a colour: f below 1 darker, above 1 lighter. */
+function channels(hex: string, f: number): number[] {
   const n = parseInt(hex.slice(1), 16);
-  const ch = (k: number) => {
+  return [16, 8, 0].map((k) => {
     const v = (n >> k) & 255;
     return Math.max(0, Math.min(255, Math.round(f < 1 ? v * f : v + (255 - v) * (f - 1))));
-  };
-  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+  });
+}
+
+/** A shade of a colour, for drawing. */
+function shade(hex: string, f: number): string {
+  return `rgb(${channels(hex, f).join(',')})`;
+}
+
+/** A shade of a colour as hex, so it can be shaded again. */
+function shadeHex(hex: string, f: number): string {
+  return `#${channels(hex, f).map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
 
 /** One rounded mass of a rock: centre, half-width, half-height, and how square its shoulders are (2 round, 4+ blocky). */
@@ -477,30 +486,47 @@ export function boulder(size: number, v: number, body: string, mark: string): Ta
   return { c: paintRock(W, H, lumps, body, mark, v, 0), crown: 0 };
 }
 
+/** How many builds of crag there are (each also drawn mirrored). */
+export const CRAG_VARIANTS = 12;
+
 /**
- * A crag: rock standing up out of the ground in a few jointed buttresses, the tallest near the middle,
+ * A crag: rock standing up out of the ground in a few jointed buttresses, the tallest anywhere along it,
  * square-shouldered and flat-topped, with rubble at its foot. Size 1 a tile high, 2 a tile and a half,
  * 3 two tiles. For outcrops, the overhang, and cliff edges.
  */
 export function crag(size: number, v: number, body: string, mark: string): Tall {
   const s = Math.max(1, size);
-  const W = [0, 20, 26, 32][s]!;
-  const H = [0, 17, 24, 31][s]!;
+  // Each variant its own build: wider or narrower, one to four buttresses, the tallest anywhere along it
+  // (not always the middle), some rounder and some squarer, now and then a block perched on top, and a
+  // little warmer or cooler than the next. Neighbours along a rim stop reading as one block repeated.
+  const wide = 0.85 + rh(v, s, 209) * 0.35;
+  const W = Math.round([0, 20, 26, 32][s]! * wide);
+  const H = [0, 17, 24, 31][s]! - Math.floor(rh(s, v, 210) * 3);
   const base = H - 1;
   const lumps: Lump[] = [];
-  const n = 2 + Math.floor(rh(v, s, 202) * 2);
+  const n = s === 1 ? 1 + Math.floor(rh(v, s, 202) * 3) : 2 + Math.floor(rh(v, s, 202) * 3);
+  const peak = 0.15 + rh(v, s, 211) * 0.7;
+  const squareness = 2.8 + rh(s, v, 212) * 1.6;
   for (let k = 0; k < n; k++) {
     const t = n === 1 ? 0.5 : k / (n - 1);
-    const mid = 1 - Math.abs(t - 0.5) * 1.4;
-    const rx = (W / (n + 0.6)) * (0.75 + rh(k, v, 203) * 0.35);
-    const ry = ((H - 3) / 2) * (0.55 + mid * 0.4) * (0.85 + rh(v, k, 204) * 0.25);
-    lumps.push({ cx: 3 + rx * 0.8 + (W - 6 - rx * 1.6) * t, cy: base - ry - (k % 2) * 1.5, rx, ry, p: 3.2 + rh(k, v, 205) * 2 });
+    const tall = 1 - Math.min(1, Math.abs(t - peak) * 1.3);
+    const rx = n === 1 ? W * 0.38 : (W / (n + 0.6)) * (0.8 + rh(k, v, 203) * 0.4);
+    const ry = Math.max(rx * 0.6, ((H - 3) / 2) * (0.5 + tall * 0.45) * (0.85 + rh(v, k, 204) * 0.25));
+    const cx = n === 1 ? W / 2 + (rh(v, s, 213) - 0.5) * 3 : 3 + rx * 0.8 + (W - 6 - rx * 1.6) * t;
+    lumps.push({ cx, cy: base - ry - rh(k, v, 214) * 2, rx, ry, p: squareness + (rh(k, v, 205) - 0.5) * 1.4 });
+  }
+  // A block perched on a shoulder.
+  if (s >= 2 && rh(v, s, 215) < 0.35) {
+    const top = lumps[Math.floor(rh(s, v, 216) * n)]!;
+    const r = top.rx * 0.45;
+    lumps.push({ cx: top.cx + (rh(v, s, 217) - 0.5) * top.rx, cy: top.cy - top.ry * 0.75, rx: r, ry: r * 0.7, p: 3 });
   }
   // Rubble fallen at its foot.
-  const rubble = 1 + Math.floor(rh(v, s, 206) * 2);
+  const rubble = Math.floor(rh(v, s, 206) * 3);
   for (let k = 0; k < rubble; k++) {
-    const r = 2 + rh(k, v, 207) * 2;
+    const r = 1.6 + rh(k, v, 207) * 2.4;
     lumps.push({ cx: 3 + rh(v, k, 208) * (W - 6), cy: base - r * 0.6, rx: r, ry: r * 0.6, p: 2.2 });
   }
-  return { c: paintRock(W, H, lumps, body, mark, v, s), crown: 0 };
+  const tint = 0.92 + rh(v, s, 218) * 0.16;
+  return { c: paintRock(W, H, lumps, shadeHex(body, tint), mark, v, Math.max(0, s - (rh(v, s, 219) < 0.4 ? 1 : 0))), crown: 0 };
 }

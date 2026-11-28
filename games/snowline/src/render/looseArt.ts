@@ -2,7 +2,7 @@
 // variants and, except tracks, a soft dark outline so it reads against the drawn ground detail, which
 // never has one. Tracks are drawn faint on purpose: they are for a careful eye.
 
-import { L } from '../content/loose.ts';
+import { L, isFlat } from '../content/loose.ts';
 import { rh } from './tiles.ts';
 
 type G = CanvasRenderingContext2D;
@@ -18,14 +18,24 @@ function line(g: G, x0: number, y0: number, x1: number, y1: number, c: string): 
   for (let k = 0; k <= n; k++) px(g, Math.round(x0 + ((x1 - x0) * k) / Math.max(1, n)), Math.round(y0 + ((y1 - y0) * k) / Math.max(1, n)), c);
 }
 
-/** Paint rows of characters, '.' clear, at (x, y). */
-function grid(g: G, x: number, y: number, legend: Record<string, string>, rows: string[]): void {
-  rows.forEach((row, dy) => {
-    for (let dx = 0; dx < row.length; dx++) {
-      const c = legend[row[dx]!];
-      if (c) px(g, x + dx, y + dy, c);
-    }
-  });
+/**
+ * A blade of grass from (x, y) at the root, `len` long, leaning `lean` (sideways per step up) and bending
+ * `droop` more each step, so a long one arches over; `root` colours its lowest two pixels.
+ */
+function blade(g: G, x: number, y: number, lean: number, len: number, droop: number, c: string, root: string): void {
+  let bx = x;
+  let by = y;
+  let dx = lean * 0.5;
+  let dy = -1;
+  for (let k = 0; k < len; k++) {
+    px(g, Math.round(bx), Math.round(by), k < 2 ? root : c);
+    dx += droop;
+    dy += Math.abs(droop) * 0.9;
+    const l = Math.hypot(dx, dy) || 1;
+    bx += dx / l;
+    by += dy / l;
+    if (by > y) break;
+  }
 }
 
 function outline(c: HTMLCanvasElement, colour: string): void {
@@ -88,33 +98,51 @@ function paintLoose(g: G, l: number, v: number, stoneTint: number): void {
       }
       break;
     }
-    case L.grass:
-      // A tuft of dead, pale straw: blades of different heights, leaning out of a matted base.
-      grid(g, v % 2 ? 3 : 2, 7, { a: '#e0d3a0', b: '#c8b47a', c: '#9c8656' }, [
-        '....a....a..',
-        '..a..b..b...',
-        '...bab.ab.a.',
-        '.a.babbab.b.',
-        '..bbabbabb..',
-        '.cbbbbbbbbc.',
-        '..cccccccc..',
-      ]);
+    case L.grass: {
+      // A tuft of dead, pale straw: a dozen blades from one matted root, each its own length and
+      // lean, the long ones arching over and the odd one snapped and hanging; darker toward the root.
+      const n = 7 + Math.floor(r(0) * 3);
+      const sway = (r(1) - 0.5) * 0.3;
+      for (let k = 0; k < n; k++) {
+        const t = k / (n - 1) - 0.5;
+        const len = 5 + r(10 + k) * 7 * (1 - Math.abs(t) * 0.7);
+        const lean = t * 2.2 + sway + (r(30 + k) - 0.5) * 0.3;
+        const droop = Math.abs(t) > 0.25 && (len > 7 || r(50 + k) < 0.3) ? 0.05 + r(70 + k) * 0.04 : 0;
+        blade(g, 8 + t * 4 + (r(90 + k) - 0.5), 14, lean, len, droop * Math.sign(t), k % 3 === 0 ? '#c8b47a' : k % 3 === 1 ? '#e0d3a0' : '#b5a06a', '#8d7a4e');
+      }
+      px(g, 5, 14, '#7d6c45', 7, 1);
+      px(g, 6, 13, '#9c8656', 5, 1);
       break;
-    case L.fluff:
-      // Cattail heads gone to seed: brown spikes on green stalks, bursting into white fluff.
-      grid(g, v % 2 ? 3 : 2, 3, { w: '#ffffff', f: '#e6e0d0', s: '#6a4a30', g: '#6e7440' }, [
-        '..w.....w...',
-        '.wfw...wfw..',
-        '..s.....s...',
-        '.wsf...fs...',
-        '..s..w..s...',
-        '..s.wfw.sw..',
-        '..g..s..g...',
-        '..g..s..g...',
-        '..g..g..g...',
-        '..g..g..g...',
-      ]);
+    }
+    case L.fluff: {
+      // Cattails gone to seed: two or three stems of different heights, each with its brown head split
+      // and the down bursting out of it in soft lumps, a wisp or two drifting off; a strap leaf arching
+      // up among them.
+      const n = 2 + Math.floor(r(0) * 2);
+      line(g, 4 + Math.floor(r(1) * 3), 15, 2 + Math.floor(r(2) * 3), 6, '#6e7440');
+      px(g, 2 + Math.floor(r(2) * 3), 5, '#8a8a4a');
+      for (let k = 0; k < n; k++) {
+        const x = 5 + k * 3 + Math.floor(r(3 + k) * 2);
+        const top = 2 + Math.floor(r(6 + k) * 4);
+        const lean = r(9 + k) < 0.5 ? 0 : k % 2 ? 1 : -1;
+        line(g, x, 15, x + lean, top + 5, k % 2 ? '#7a7a42' : '#6e7440');
+        // The head: a brown cylinder, lit on its left, split open down one side.
+        const hx = x + lean;
+        px(g, hx, top, '#4a3424', 2, 5);
+        px(g, hx, top + 1, '#7a5a3a', 1, 3);
+        px(g, hx + 1, top - 1, '#6e7440');
+        const side = r(12 + k) < 0.5 ? -1 : 1;
+        const burst = 2 + Math.floor(r(15 + k) * 3);
+        for (let b = 0; b < burst; b++) {
+          const by = top + Math.floor(r(18 + k * 4 + b) * 5);
+          const bx = side < 0 ? hx - 1 - Math.floor(r(28 + k * 4 + b) * 2) : hx + 2 + Math.floor(r(28 + k * 4 + b) * 2) - 1;
+          px(g, bx, by, '#f2efe6', 2, 2);
+          px(g, bx + (side < 0 ? 0 : 1), by + 1, '#cfc8b8');
+        }
+        if (r(40 + k) < 0.6) px(g, hx + side * (3 + Math.floor(r(43 + k) * 2)), top - 1 - Math.floor(r(46 + k) * 2), '#e9e6dc');
+      }
       break;
+    }
     case L.driftwood:
       line(g, 2, 11 + (v % 2), 12, 9, '#c9c2ad');
       line(g, 2, 12 + (v % 2), 12, 10, '#9d9584');
@@ -129,15 +157,32 @@ function paintLoose(g: G, l: number, v: number, stoneTint: number): void {
       px(g, 4, 10, '#a59d89', 3, 1);
       px(g, 10, 9, '#ece6d4', 2, 1);
       break;
-    case L.stalks:
-      // A clump of tall fibrous stalks, leaning out, with rusty seed tops.
-      for (let k = 0; k < 4; k++) {
-        const lean = k - 1.5;
-        const top = 3 + ((k * 3 + v) % 3);
-        line(g, 8, 13, Math.round(8 + lean * 2), top + 2, k % 2 ? '#7d7a44' : '#66683a');
-        px(g, Math.round(8 + lean * 2), top, '#9a5a3a', 1, 2);
+    case L.stalks: {
+      // A stand of tall, stiff stalks gone dry and reddish, not from one root but a few apart, each its
+      // own height, with paired leaves curling down off them and a rusty plume of seed at the top.
+      const n = 3 + Math.floor(r(0) * 3);
+      for (let k = 0; k < n; k++) {
+        const x = 3 + Math.floor(((k + r(1 + k) * 0.8) / n) * 10);
+        const base = 14 + (r(8 + k) < 0.4 ? 1 : 0);
+        const top = 1 + Math.floor(r(12 + k) * 7);
+        const tx = x + (r(16 + k) < 0.5 ? (x < 8 ? -1 : 1) * (1 + Math.floor(r(18 + k) * 2)) : 0);
+        const stem = k % 2 ? '#7d6a44' : '#86593a';
+        line(g, x, base, tx, top + 2, stem);
+        // Leaves in pairs down the stalk, drooping.
+        for (let y = top + 5; y < base - 2; y += 4) {
+          const sx = Math.round(x + ((tx - x) * (base - y)) / (base - top - 2));
+          const leaf = r(20 + y + k);
+          if (leaf < 0.4) px(g, sx - 1, y + 1, '#6a5a32');
+          else if (leaf < 0.8) px(g, sx + 1, y + 1, '#7a6638');
+        }
+        // The seed plume: rusty, a little lighter at the tip, and a white wisp off it now and then.
+        px(g, tx, top, '#a5603e', 1, 3);
+        px(g, tx, top - 1, '#c0805a');
+        if (r(40 + k) < 0.5) px(g, tx + (k % 2 ? 1 : -1), top, '#9a5a3a');
+        if (r(44 + k) < 0.3) px(g, tx + (k % 2 ? -1 : 1), top - 2, '#e9e6dc');
       }
       break;
+    }
     case L.cones:
       for (let k = 0; k < 2 + (v % 2); k++) {
         const x = 3 + k * 4 + Math.floor(r(k) * 2);
@@ -158,6 +203,88 @@ function paintLoose(g: G, l: number, v: number, stoneTint: number): void {
           px(g, x + 2 + (v % 2), y + 6, ch === 'k' ? '#3b3b36' : ch === 'w' ? '#eceee8' : '#bfc4bf');
         }
       });
+      break;
+    }
+    case L.diggings: {
+      // Earth torn up and thrown back: a dark scrape, clods round it, raked claw lines, a pale skin or two.
+      const cx = 7 + (v % 2);
+      for (let y = -3; y <= 3; y++) {
+        for (let x = -5; x <= 5; x++) {
+          const e = (x * x) / 30 + (y * y) / 10 + (r(20 + ((x + 5) * 7 + y + 3) % 40) - 0.5) * 0.35;
+          if (e < 1) px(g, cx + x, 10 + y, e < 0.45 ? '#2f241a' : '#4a3a2a');
+        }
+      }
+      for (let k = 0; k < 3; k++) line(g, cx - 3 + k * 2, 8, cx - 2 + k * 2, 12, '#21180f');
+      for (let k = 0; k < 6; k++) px(g, Math.floor(1 + r(k) * 14), Math.floor(5 + r(k + 6) * 10), r(k + 12) < 0.5 ? '#5a4632' : '#3e3024', 2, 1);
+      px(g, cx + 3, 9, '#e4dcc4', 2, 1);
+      if (v !== 1) px(g, cx - 4, 12, '#d8cfb2', 1, 1);
+      break;
+    }
+    case L.nibbled: {
+      // Two or three small brown caps, bites taken out of their rims, and crumbs about.
+      const n = 2 + (v % 2);
+      for (let k = 0; k < n; k++) {
+        const x = 3 + k * 4 + Math.floor(r(k) * 2);
+        const y = 9 + Math.floor(r(k + 3) * 3);
+        px(g, x + 1, y + 2, '#d8cbb0', 1, 2);
+        px(g, x, y, '#8a5a34', 3, 2);
+        px(g, x + 1, y - 1, '#a6703f');
+        px(g, x, y, '#b98a58');
+        // The bite: a notch out of the rim.
+        g.clearRect(x + (k % 2 ? 0 : 2), y, 1, 1);
+      }
+      for (let k = 0; k < 3; k++) px(g, Math.floor(2 + r(k + 9) * 12), Math.floor(12 + r(k + 12) * 3), '#c2a47a');
+      break;
+    }
+    case L.midden: {
+      // A low heap of chewed cone scales, rusty brown and speckled, a few whole cones on top.
+      for (let y = -3; y <= 2; y++) {
+        for (let x = -6; x <= 6; x++) {
+          if ((x * x) / 40 + (y * y) / 9 > 1) continue;
+          const n = r(30 + ((x + 6) * 6 + y + 3) % 60);
+          px(g, 8 + x, 12 + y, n < 0.3 ? '#5e3f26' : n < 0.7 ? '#7a5434' : n < 0.92 ? '#94683f' : '#b68a5a');
+        }
+      }
+      for (const [x, y] of [[5, 8], [9, 9], [11, 8]] as const) {
+        if (x === 11 && v === 2) continue;
+        px(g, x, y, '#6a4a2e', 2, 3);
+        px(g, x, y, '#9a6e44');
+        px(g, x + 1, y + 2, '#4a3220');
+      }
+      break;
+    }
+    case L.nest: {
+      // A shallow cup of pale grass, darker inside, with speckled eggs.
+      for (let y = -3; y <= 3; y++) {
+        for (let x = -5; x <= 5; x++) {
+          const e = (x * x) / 26 + (y * y) / 9;
+          if (e > 1) continue;
+          px(g, 8 + x, 11 + y, e > 0.55 ? (r(40 + ((x + 5) * 7 + y + 3) % 50) < 0.5 ? '#c8b47a' : '#a8925e') : '#6e5a3a');
+        }
+      }
+      line(g, 3, 10, 6, 8, '#d9c890');
+      line(g, 10, 8, 13, 10, '#d9c890');
+      const eggs = v === 0 ? 3 : v === 1 ? 2 : 4;
+      for (let k = 0; k < eggs; k++) {
+        const x = 5 + (k % 2) * 3 + (k > 1 ? 1 : 0);
+        const y = 10 + (k > 1 ? 1 : 0) - (k % 2);
+        px(g, x, y, '#e6dcc6', 2, 2);
+        px(g, x + 1, y + 1, '#8a7a62');
+      }
+      break;
+    }
+    case L.pool: {
+      // Rainwater in a hollow of the rock: a dark wet rim, the water dark with the sky in it, a glint.
+      const w0 = 5 + (v % 2);
+      for (let y = -3; y <= 3; y++) {
+        for (let x = -w0 - 1; x <= w0 + 1; x++) {
+          const e = (x * x) / ((w0 + 1) * (w0 + 1)) + (y * y) / 10 + (r(50 + ((x + 7) * 7 + y + 3) % 60) - 0.5) * 0.2;
+          if (e > 1) continue;
+          px(g, 8 + x, 10 + y, e > 0.7 ? 'rgba(40,44,46,0.55)' : y < 0 ? '#5d7a86' : '#3c5560');
+        }
+      }
+      px(g, 5, 8, '#a9c3cc', 4, 1);
+      px(g, 10, 9, '#e9f2f4', 1, 1);
       break;
     }
     case L.tracksHare:
@@ -200,7 +327,7 @@ export class LooseArt {
       c.width = 16;
       c.height = 16;
       paintLoose(c.getContext('2d')!, l, v, stone);
-      if (l < L.tracksHare) outline(c, 'rgba(18,20,24,0.55)');
+      if (!isFlat(l)) outline(c, l === L.nibbled ? 'rgba(18,20,24,0.35)' : 'rgba(18,20,24,0.55)');
       this.cache.set(key, c);
     }
     return c;

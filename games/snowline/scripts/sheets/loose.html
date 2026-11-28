@@ -1,0 +1,29 @@
+<!doctype html><html><body style="margin:0;background:#222">
+<!-- Every loose thing but the prints, three variants each on four grounds (meadow, high grass, forest, rock), at 3×. -->
+<canvas id="c" style="image-rendering:pixelated"></canvas>
+<script type="module">
+import { LooseArt } from '/src/render/looseArt.ts';
+import { L, LOOSE, isTracks } from '/src/content/loose.ts';
+const art = new LooseArt();
+const kinds = LOOSE.map((_, l) => l).filter((l) => l !== L.none && !isTracks(l));
+const grounds = ['#6f9049', '#748646', '#34502f', '#7a776d'];
+const c = document.getElementById('c');
+c.width = 2 + 12 * 17;
+c.height = kinds.length * 22;
+c.style.width = `${c.width * 3}px`;
+c.style.height = `${c.height * 3}px`;
+const g = c.getContext('2d');
+g.imageSmoothingEnabled = false;
+g.fillStyle = '#222';
+g.fillRect(0, 0, c.width, c.height);
+kinds.forEach((l, row) => {
+  for (let col = 0; col < 12; col++) {
+    g.fillStyle = grounds[col % 4];
+    g.fillRect(2 + col * 17, row * 22 + 2, 17, 19);
+    g.drawImage(art.get(l, Math.floor(col / 4)), 2 + col * 17, row * 22 + 4);
+  }
+});
+window.size = [c.width * 3, c.height * 3];
+window.sizes = kinds.map((l) => LOOSE[l].id).join(', ');
+window.done = true;
+</script></body></html>

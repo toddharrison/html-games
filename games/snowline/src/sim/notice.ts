@@ -2,7 +2,9 @@
 // obvious things (the wreckage, landmarks) the first time they come near in daylight. Subtle things
 // (tracks, a feather) are only drawn: they are never pointed out.
 
-import { DEBRIS, LANDMARK_NOTICE, NOTICE_RANGE } from '../content/discoveries.ts';
+import { DEBRIS, LANDMARK_NOTICE, NOTICE_RANGE, POOL_NOTICE } from '../content/discoveries.ts';
+import { L } from '../content/loose.ts';
+import { looseAt } from './loose.ts';
 import { WATER } from '../content/terrain.ts';
 import { drop } from './inventory.ts';
 import { say } from './log.ts';
@@ -79,6 +81,17 @@ export function noticeMinute(s: GameState, w: World, ev: SimEvent[]): void {
     notice(s, d.notice, x, y, ev);
   });
   if (!light) return;
+  // The first rainwater standing in the rock, once, when it's near.
+  if (!s.memory['noticed-pool']) {
+    for (let y = p.y - NOTICE_RANGE; y <= p.y + NOTICE_RANGE && !s.memory['noticed-pool']; y++) {
+      for (let x = p.x - NOTICE_RANGE; x <= p.x + NOTICE_RANGE; x++) {
+        if (!inBounds(x, y) || w.loose[idx(x, y)] !== L.pool || looseAt(s, w, idx(x, y)) !== L.pool) continue;
+        s.memory['noticed-pool'] = 1;
+        notice(s, POOL_NOTICE, x, y, ev);
+        break;
+      }
+    }
+  }
   w.landmarks.forEach((lm, k) => {
     const key = `noticed-${k}`;
     if (s.memory[key] || cheb(lm.x, lm.y, p.x, p.y) > NOTICE_RANGE) return;

@@ -34,6 +34,8 @@ const OBVIOUS = [
   'pick-up',
   'spear-fish',
   'look-tracks',
+  'look-sign',
+  'drink-pool',
   'look-den',
   'watch-fish',
   'search-crash',
@@ -58,7 +60,7 @@ const OBVIOUS = [
   // A rock: strike it to see what it does (offered only until that's known), then pry a piece loose.
   'strike-outcrop',
 ];
-const WATCHING = new Set(['watch-fish', 'look-tracks', 'look-den', 'watch', 'examine-cause']);
+const WATCHING = new Set(['watch-fish', 'look-tracks', 'look-sign', 'look-den', 'watch', 'examine-cause']);
 
 const BUILD_NAMES: Record<string, string> = {
   'lean-to': 'the lean-to',

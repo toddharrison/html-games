@@ -340,6 +340,19 @@ const SKETCHES: Record<string, (p: Pen) => void> = {
     for (const x of [16, 25, 34]) p.line(x, 29 - (x - 8) / 4, x + 1, 25 - (x - 8) / 4, LEAD, 1.6);
     for (const x of [12, 20, 30]) p.line(x, 30 - (x - 8) / 4, x - 3, 38 - (x - 8) / 4, SOFT);
   },
+  eggs: (p) => {
+    for (const [x, y, a] of [[17, 28, 0.3], [29, 26, -0.2], [23, 34, 0.1]] as [number, number, number][]) {
+      p.ellipse(x, y, 5, 6.5, a);
+      for (const [dx, dy] of [[-1, -2], [2, 0], [-2, 2], [1, 3]] as Pt[]) p.line(x + dx, y + dy, x + dx + 0.6, y + dy + 0.4, SOFT);
+    }
+  },
+  'cooked-eggs': (p) => {
+    p.ellipse(18, 28, 6, 7.5, 0.3);
+    p.ellipse(30, 27, 5, 4, 0);
+    p.colour(30, 27, 2.5, TINT.orange!);
+    p.circle(30, 27, 2.5);
+    p.path([[24, 30], [28, 33], [34, 32], [36, 28]], false);
+  },
   'pine-nuts': (p) => {
     for (const [x, y] of [[16, 24], [26, 20], [22, 32], [32, 30], [36, 22]] as Pt[]) p.ellipse(x, y, 3, 5, 0.6);
   },

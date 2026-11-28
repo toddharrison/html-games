@@ -127,6 +127,8 @@ export const DRYING = { fire: 1, day: 0.35, night: 0.08 };
 
 /** Hydration from one drink at a source. */
 export const DRINK = 18;
+/** How long rainwater stands in a hollow of the rock after the rain stops (SPEC 6.7): two days, in ticks. */
+export const POOL_HOLDS = 2 * DAY;
 /** Chance per drink of waterborne illness, by source (SPEC 7.3). The dealt foul source multiplies it. */
 export const WATER_RISK = { lake: 0.035, stream: 0.012, high: 0.003 };
 export const FOUL_RISK = 7;
@@ -156,4 +158,6 @@ export const SEASONS = {
   mushroom: [4, 45],
   'pine-nuts': [14, 80],
   'rose-hips': [10, 80],
+  /** Eggs in the ground nests, until they hatch. */
+  eggs: [1, 16],
 } as const;

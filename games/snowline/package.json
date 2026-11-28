@@ -18,6 +18,8 @@
     "inspect": "node scripts/inspect.ts",
     "places": "node scripts/places.mjs",
     "tour": "node scripts/tour.mjs",
+    "sheet": "node scripts/sheet.mjs",
+    "kidmap": "node scripts/kidmap.mjs",
     "bot": "node scripts/bot.ts"
   },
   "devDependencies": {

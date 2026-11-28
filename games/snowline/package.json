@@ -21,6 +21,7 @@
     "sheet": "node scripts/sheet.mjs",
     "kidmap": "node scripts/kidmap.mjs",
     "feel": "node scripts/feel.mjs",
+    "seasons": "node scripts/seasons.mjs",
     "bot": "node scripts/bot.ts"
   },
   "devDependencies": {

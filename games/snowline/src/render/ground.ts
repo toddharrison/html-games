@@ -5,7 +5,8 @@
 // rocks of several sizes) are scattered by position hash and noise. All of it is the renderer's own: the
 // same for a seed and a tile every time, and never read by the simulation.
 
-import { BAND, F, FLAG, T, TERRAIN } from '../content/terrain.ts';
+import { BAND, F, FLAG, T, TERRAIN, WATER } from '../content/terrain.ts';
+import type { Season } from '../sim/seasons.ts';
 import { perlin } from '../sim/worldgen/noise.ts';
 import { idx, type World } from '../sim/world.ts';
 import { PALETTE, TERRAIN_COLOR, rgb } from './palette.ts';
@@ -46,7 +47,17 @@ const STREAM = C('#3a6a74');
 const FOAM = C('#a9c6bf');
 /** Ankle-deep water over a gravel bar (gravel shallows). */
 const GRAVEL_WATER = C('#8aa79c');
-const SNOW = C('#e9ece6');
+const SNOW = C('#eef1ee');
+/** Snow in shade: a little blue. */
+const SNOW_SHADE = C('#c9d5e0');
+/** Grass cured in the autumn, and reeds gone over. */
+const CURED = C('#ad9e62');
+const CURED_REEDS = C('#9c8656');
+/** Ice on still water, and its cracks. */
+const LAKE_ICE = C('#b7cad1');
+const ICE_CRACK = C('#8ea6b1');
+/** Ground that cures in the autumn. */
+const GRASSY = new Set<number>([T.meadow, T.highMeadow, T.scrub, T.marsh, T.reeds]);
 const PATH = C('#7d6c52');
 const ICE = C('#b4ccd6');
 const ICE_BAND = C('#8fadbb');
@@ -97,6 +108,23 @@ export class Ground {
   private readonly fallDir: Map<number, [number, number]>;
   /** Ice caves where meltwater comes out: per ice tile, the side (0 south, 1 east, 2 west, 3 north). */
   private readonly portals = new Map<number, number>();
+  /**
+   * The seasons (sim/seasons.ts): per tile, how much of its band's snow lies there (`lie`: more on
+   * shaded north-facing slopes and in hollows, less on sunny slopes, under conifers, and on cliffs, and a
+   * drift field), and how high in its band it is (`frac`: the top takes snow before the foot); then, for
+   * the season now, the snow on each tile (`snow`, about 1 a full cover).
+   */
+  private readonly lie: Float32Array;
+  private readonly frac: Float32Array;
+  private readonly snow: Float32Array;
+  private season: Season = { day: 1, depth: [0, 0, 0, 0], cure: [0, 0, 0, 0], lakeIce: 0, low: 0, key: '' };
+  /**
+   * Per running-water tile: how much it drops in the autumn (`dryness`: a small high creek fed only by
+   * melt nearly dries; a big stream low in the valley only shrinks), and how fast it runs (`fast`, from
+   * the drop to the water beside it: fast water ices last).
+   */
+  private readonly dryness: Float32Array;
+  private readonly fast: Float32Array;
 
   constructor(world: World, seed: number) {
     this.w = world;
@@ -167,6 +195,114 @@ export class Ground {
         this.bright[i] = perlin(seed + 13, x / 5, y / 5) * 0.09 + perlin(seed + 14, x / 2.2, y / 2.2) * 0.03;
       }
     }
+    // Where snow lies, and how high in its band each tile is.
+    this.lie = new Float32Array(n);
+    this.frac = new Float32Array(n);
+    this.snow = new Float32Array(n);
+    const lo = [255, 255, 255, 255];
+    const hi = [0, 0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      if (isWater(world.terrain[i]!)) continue;
+      const b = world.band[i]!;
+      lo[b] = Math.min(lo[b]!, world.elev[i]!);
+      hi[b] = Math.max(hi[b]!, world.elev[i]!);
+    }
+    const e = (x: number, y: number) => world.elev[idx(Math.max(0, Math.min(SIZE - 1, x)), Math.max(0, Math.min(SIZE - 1, y)))]!;
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        const i = idx(x, y);
+        const b = world.band[i]!;
+        this.frac[i] = hi[b]! > lo[b]! ? Math.max(0, Math.min(1, (world.elev[i]! - lo[b]!) / (hi[b]! - lo[b]!))) : 0.5;
+        // Facing north (higher ground to the south): in shade, it keeps its snow. Facing south, it melts.
+        const north = Math.max(-1, Math.min(1, (e(x, y + 2) - e(x, y - 2)) / 10));
+        let around = 0;
+        let canopy = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            around += e(x + dx, y + dy);
+            const f = world.feature[idx(Math.max(0, Math.min(SIZE - 1, x + dx)), Math.max(0, Math.min(SIZE - 1, y + dy)))];
+            if (f === F.conifer || f === F.thicket) canopy++;
+          }
+        }
+        const hollow = Math.max(-1, Math.min(1, (around / 9 - world.elev[i]!) / 3));
+        const drift = perlin(seed + 38, x / 6, y / 6);
+        const t = world.terrain[i]!;
+        let lie = 1 + north * 0.4 - canopy * 0.07 + hollow * 0.25 + drift * 0.35;
+        if (t === T.cliff || t === T.headwall) lie *= 0.45;
+        this.lie[i] = Math.max(0.15, Math.min(1.8, lie));
+      }
+    }
+    this.dryness = new Float32Array(n);
+    this.fast = new Float32Array(n);
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        const i = idx(x, y);
+        if (!Ground.running(world.terrain[i]!)) continue;
+        let wide = 0;
+        let drop = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = Math.max(0, Math.min(SIZE - 1, x + dx));
+            const ny = Math.max(0, Math.min(SIZE - 1, y + dy));
+            const j = idx(nx, ny);
+            if (!isWater(world.terrain[j]!)) continue;
+            wide++;
+            drop = Math.max(drop, Math.abs(world.elev[j]! - world.elev[i]!));
+          }
+        }
+        const b = world.band[i]!;
+        const narrow = wide <= 3;
+        this.dryness[i] = (b >= BAND.subalpine ? 1 : b === BAND.montane ? 0.55 : 0.25) * (narrow ? 1 : 0.45);
+        this.fast[i] = world.terrain[i] === T.waterfall ? 1 : Math.min(1, drop / 5);
+      }
+    }
+  }
+
+  /** The water body at a pixel drawn as water: its tile's, or, on a land tile at a curving shore, the one beside it. */
+  private bodyNear(wx: number, wy: number, tile: number): number {
+    const own = this.w.water[tile]!;
+    if (own) return own;
+    for (const [dx, dy] of [[-8, 0], [8, 0], [0, -8], [0, 8], [-8, -8], [8, 8], [-8, 8], [8, -8]] as const) {
+      const x = Math.floor((wx + dx) / TILE);
+      const y = Math.floor((wy + dy) / TILE);
+      if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) continue;
+      const b = this.w.water[idx(x, y)]!;
+      if (b) return b;
+    }
+    return 0;
+  }
+
+  /** Running water: a stream, gravel shallows, or falling water. */
+  private static running(t: number): boolean {
+    return t === T.stream || t === T.gravel || t === T.waterfall;
+  }
+
+  /** The season to draw (sim/seasons.ts): the snow on each tile, worked out again when it changes. */
+  setSeason(season: Season): void {
+    if (season.key === this.season.key) return;
+    this.season = season;
+    const d = season.depth;
+    for (let i = 0; i < SIZE * SIZE; i++) {
+      if (isWater(this.w.terrain[i]!)) {
+        this.snow[i] = 0;
+        continue;
+      }
+      const b = this.w.band[i]!;
+      // The top of a band gets the snow of the band above, some of it, before its foot does.
+      const up = b < 3 ? Math.max(0, (this.frac[i]! - 0.55) / 0.45) : 0;
+      const depth = d[b]! + (b < 3 ? Math.max(0, d[b + 1]! - d[b]!) * up * up * 0.6 : 0);
+      this.snow[i] = depth * this.lie[i]!;
+    }
+  }
+
+  /** How snowed over a tile is now: 0 bare, 1 buried. For the renderer's snow on things standing there. */
+  coverAt(tile: number): number {
+    return Math.max(0, Math.min(1, (this.snow[tile]! - 0.2) / 0.8));
+  }
+
+  /** How cured the grass is on a tile now, 0–1. */
+  cureAt(tile: number): number {
+    return this.season.cure[this.w.band[tile]!]!;
   }
 
   /** Each glacier's shape for drawing: depth in from its edge, height up it, and where it steepens. */
@@ -373,34 +509,34 @@ export class Ground {
   }
 
   /** Draw the ground under a view whose top-left is (camX, camY) in world pixels. */
-  draw(g: CanvasRenderingContext2D, camX: number, camY: number, width: number, height: number, snow: number): void {
+  draw(g: CanvasRenderingContext2D, camX: number, camY: number, width: number, height: number): void {
     const cx0 = Math.floor(camX / CPX);
     const cy0 = Math.floor(camY / CPX);
     const cx1 = Math.floor((camX + width - 1) / CPX);
     const cy1 = Math.floor((camY + height - 1) / CPX);
     for (let cy = cy0; cy <= cy1; cy++) {
       for (let cx = cx0; cx <= cx1; cx++) {
-        const c = this.chunk(cx, cy, snow);
+        const c = this.chunk(cx, cy);
         g.drawImage(c, cx * CPX - camX, cy * CPX - camY);
       }
     }
   }
 
   /** Build the chunks around a point ahead of time (a spare moment), so walking never waits on one. */
-  warm(camX: number, camY: number, width: number, height: number, snow: number): void {
+  warm(camX: number, camY: number, width: number, height: number): void {
     const cx = Math.floor((camX + width / 2) / CPX);
     const cy = Math.floor((camY + height / 2) / CPX);
     for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) {
-      const key = `${cx + dx},${cy + dy},${snow}`;
+      const key = `${cx + dx},${cy + dy},${this.season.key}`;
       if (!this.chunks.has(key) && cx + dx >= 0 && cy + dy >= 0 && cx + dx < SIZE / CHUNK && cy + dy < SIZE / CHUNK) {
-        this.chunk(cx + dx, cy + dy, snow);
+        this.chunk(cx + dx, cy + dy);
         return;
       }
     }
   }
 
-  private chunk(cx: number, cy: number, snow: number): HTMLCanvasElement {
-    const key = `${cx},${cy},${snow}`;
+  private chunk(cx: number, cy: number): HTMLCanvasElement {
+    const key = `${cx},${cy},${this.season.key}`;
     let c = this.chunks.get(key);
     if (c) {
       this.chunks.delete(key);
@@ -411,7 +547,7 @@ export class Ground {
     c.width = CPX;
     c.height = CPX;
     const g = c.getContext('2d')!;
-    this.paint(g, cx * CHUNK, cy * CHUNK, snow);
+    this.paint(g, cx * CHUNK, cy * CHUNK);
     this.chunks.set(key, c);
     if (this.chunks.size > MAX_CHUNKS) this.chunks.delete(this.chunks.keys().next().value!);
     return c;
@@ -472,9 +608,10 @@ export class Ground {
     return a + (b - a) * v;
   }
 
-  private paint(g: CanvasRenderingContext2D, tx0: number, ty0: number, snow: number): void {
-    // Who owns each pixel, with a 2 px margin so the shore can look across a chunk's edge.
-    const M = 2;
+  private paint(g: CanvasRenderingContext2D, tx0: number, ty0: number): void {
+    // Who owns each pixel, with a margin so the shore (2 px) and a river's banks (10 px) can be seen
+    // across a chunk's edge.
+    const M = 10;
     const W = CPX + 2 * M;
     const own = new Uint8Array(W * W);
     const px0 = tx0 * TILE - M;
@@ -497,12 +634,66 @@ export class Ground {
           if (isWater(own[k - r]!) !== water || isWater(own[k + r]!) !== water || isWater(own[k - r * W]!) !== water || isWater(own[k + r * W]!) !== water) near = r;
         }
         let c = this.colour(t, wx, wy, tile, seed);
-        if (water && near === 1) c = lerp(c, FOAM, 0.75);
+        const season = this.season;
+        // Autumn: the grass cures, from the top of the valley down.
+        if (GRASSY.has(t)) {
+          const cure = season.cure[this.w.band[tile]!]!;
+          if (cure > 0) c = lerp(c, t === T.reeds || t === T.marsh ? CURED_REEDS : CURED, cure * (0.45 + this.mood[tile]! * 0.2));
+        }
+        // Running water through the autumn: the river drops as the melt stops, its bed showing at the
+        // edges (a small high creek nearly dry), then ice grows in from the banks, fast water last; a
+        // small creek high up freezes over.
+        let dryBed = false;
+        let riverIce = false;
+        if (Ground.running(t) && (season.low > 0 || season.depth[this.w.band[tile]!]! > 1)) {
+          let bank = 10;
+          for (let r = 1; r <= 10 && bank === 10; r++) {
+            if (!isWater(own[k - r]!) || !isWater(own[k + r]!) || !isWater(own[k - r * W]!) || !isWater(own[k + r * W]!)) bank = r;
+          }
+          const dry = this.field(this.dryness, wx, wy);
+          const wob = perlin(seed + 73, wx / 4, wy / 4) * 1.5;
+          const expose = season.low * ((t === T.waterfall ? 4 : 3) + 6 * dry);
+          const snowed = season.depth[this.w.band[tile]!]!;
+          const iceW = snowed > 1 ? Math.min(12, (snowed - 1) * 3) * (1 - this.field(this.fast, wx, wy) * 0.85) + (dry > 0.7 && snowed > 2 ? 12 : 0) : 0;
+          if (bank + wob <= expose) {
+            dryBed = true;
+            // The bed showing: stones, wet and dark next to the water, paler and drier further back.
+            const stone = rh(wx >> 1, wy >> 1, 74);
+            const wet = bank + wob > expose - 1.5;
+            c = C(stone < 0.3 ? '#8f897a' : stone < 0.6 ? '#a69e88' : stone < 0.85 ? '#7a776d' : '#c2b998');
+            if (wet) c = lerp(c, C('#4a4f4c'), 0.5);
+          } else if (bank + wob <= Math.max(expose, 0) + iceW) {
+            riverIce = true;
+            c = lerp(LAKE_ICE, SNOW, Math.min(0.8, Math.max(0, snowed - 1.5) * 0.3) + perlin(seed + 75, wx / 6, wy / 6) * 0.1);
+            if (bank + wob > Math.max(expose, 0) + iceW - 1) c = lerp(c, SNOW, 0.5);
+          } else if (t !== T.waterfall) {
+            // Lower and clearer: the glacial milk gone, the colour of the stones showing through.
+            c = lerp(c, C('#3f7d79'), season.low * 0.35);
+            if (bank + wob <= expose + iceW + 1.2) c = lerp(c, FOAM, 0.35);
+          }
+        }
+        // Ice on still water: a tarn once its band is snowed in, the lake in from its shores late on.
+        // (A pixel of water on a land tile, where a shore curves through it, takes the water beside it.)
+        const body = water ? this.bodyNear(wx, wy, tile) : 0;
+        const frozen =
+          (t === T.shallows || t === T.deep) &&
+          ((body === WATER.tarn && season.depth[this.w.band[tile]!]! > 1.2) ||
+            // The lake from its shores; a stream's slow, wide water (its mouth, its pools) like the lake's edge, or once its band is snowed in.
+            ((body === WATER.lake || body === WATER.streamA || body === WATER.streamB) && this.field(this.depth, wx, wy) + perlin(seed + 66, wx / 14, wy / 14) * 0.9 < season.lakeIce + (body !== WATER.lake && season.depth[this.w.band[tile]!]! > 1.5 ? 3 : 0)));
+        if (dryBed || riverIce) {
+          // Drawn above.
+        } else if (frozen) {
+          // Smooth grey-blue ice with a sheen across it and a few long thin cracks.
+          c = lerp(LAKE_ICE, SNOW, 0.12 + perlin(seed + 69, wx / 20, wy / 9) * 0.12);
+          if (Math.abs(perlin(seed + 67, wx / 11, wy / 11)) < 0.012) c = lerp(c, ICE_CRACK, 0.7);
+          const dust = season.depth[this.w.band[tile]!]!;
+          if (dust > 0.5) c = lerp(c, SNOW, Math.min(0.85, (dust - 0.5) * 0.4 + perlin(seed + 68, wx / 4, wy / 4) * 0.2));
+        } else if (water && near === 1) c = lerp(c, FOAM, 0.75);
         else if (water && near === 2) c = lerp(c, FOAM, 0.25);
         else if (!water && near <= 2 && t !== T.cliff && t !== T.headwall) c = lerp(c, WET, near === 1 ? 0.28 : 0.14);
         // Beside falling water the banks are wet dark rock: a little gorge.
         if (!water) {
-          for (let r = 1; r <= M; r++) {
+          for (let r = 1; r <= 2; r++) {
             if (own[k - r] === T.waterfall || own[k + r] === T.waterfall || own[k - r * W] === T.waterfall || own[k + r * W] === T.waterfall) {
               c = lerp(c, FALL_ROCK, r === 1 ? 0.85 : 0.55);
               break;
@@ -528,10 +719,26 @@ export class Ground {
             if (dist + wob < width) c = lerp(c, PATH, 0.45 + rh(wx, wy, 33) * 0.15);
           }
         }
-        // Snow lying where the snowline has come down to.
-        if (this.w.band[tile]! >= snow && !water && t !== T.cliff && t !== T.headwall) {
-          const patch = 0.6 + perlin(seed + 35, wx / 9, wy / 9) * 0.6;
-          c = lerp(c, SNOW, Math.max(0, Math.min(0.92, patch)));
+        // Snow: a dusting of specks at first, then patches, then a full cover, with soft, wandering edges.
+        if (!water || dryBed) {
+          const v = this.field(this.snow, wx, wy) + perlin(seed + 36, wx / 5, wy / 5) * 0.3 + perlin(seed + 37, wx / 1.7, wy / 1.7) * 0.1;
+          const cover = Math.max(0, Math.min(1, (v - 0.2) / 0.8));
+          if (cover > 0) {
+            // Blue in the shade of a slope, blending smoothly; a soft texture of drifts and wind-scoured
+            // patches; never quite flat white.
+            const shadeAmt = Math.max(0, Math.min(1, -this.field(this.shade, wx, wy) / 0.12));
+            const tex = perlin(seed + 70, wx / 9, wy / 5) * 0.05 + perlin(seed + 71, wx / 3, wy / 3) * 0.025;
+            let snowCol = lerp(SNOW, SNOW_SHADE, 0.15 + shadeAmt * 0.55 - tex * 3);
+            snowCol = [snowCol[0] * (1 + tex), snowCol[1] * (1 + tex), snowCol[2] * (1 + tex)];
+            // The first dusting gathers in little clumps (in the grass, behind stones), not as single specks.
+            if (cover < 0.6 && perlin(seed + 40, wx / 3.2, wy / 3.2) * 0.9 + perlin(seed + 41, wx / 1.4, wy / 1.4) * 0.25 + rh(wx, wy, 39) * 0.08 > 0.5 - cover * 1.2) c = lerp(c, snowCol, 0.85);
+            const full = Math.max(0, Math.min(1, (cover - 0.35) / 0.5));
+            if (full > 0) {
+              // Where it's thin, the tops of the grass and the dark of the ground show through here and there.
+              const through = (1 - cover) * 0.9 * (perlin(seed + 72, wx / 2.2, wy / 2.2) > 0.15 ? 1 : 0);
+              c = lerp(c, snowCol, full * full * (3 - 2 * full) * (t === T.cliff || t === T.headwall ? 0.7 : 0.97) * (1 - through));
+            }
+          }
         }
         const s = 1 + this.field(this.shade, wx, wy);
         const o = (y * CPX + x) * 4;
@@ -545,8 +752,9 @@ export class Ground {
     for (let ty = ty0; ty < ty0 + CHUNK; ty++) {
       for (let tx = tx0; tx < tx0 + CHUNK; tx++) {
         const tile = idx(tx, ty);
-        if (this.w.band[tile]! >= snow) continue;
-        decorate(g, this.w, tx, ty, (tx - tx0) * TILE, (ty - ty0) * TILE, this.mood[tile]!, seed);
+        // Under the snow, the grass and flowers and stones are gone; in the autumn, the flowers are over.
+        if (this.coverAt(tile) > 0.55) continue;
+        decorate(g, this.w, tx, ty, (tx - tx0) * TILE, (ty - ty0) * TILE, this.mood[tile]!, seed, this.cureAt(tile));
       }
     }
     // Broken rock spills over its tile's edges, so it's laid in its own pass with a tile's margin round
@@ -554,7 +762,7 @@ export class Ground {
     for (let ty = Math.max(0, ty0 - 1); ty <= Math.min(this.w.size - 1, ty0 + CHUNK); ty++) {
       for (let tx = Math.max(0, tx0 - 1); tx <= Math.min(this.w.size - 1, tx0 + CHUNK); tx++) {
         const tile = idx(tx, ty);
-        if (this.w.band[tile]! >= snow) continue;
+        if (this.coverAt(tile) > 0.75) continue;
         rubble(g, this.w, tx, ty, (tx - tx0) * TILE, (ty - ty0) * TILE, seed);
         this.crevasses(g, tx, ty, (tx - tx0) * TILE, (ty - ty0) * TILE);
       }
@@ -923,7 +1131,7 @@ function rubble(g: CanvasRenderingContext2D, w: World, tx: number, ty: number, o
 }
 
 /** Scatter a tile's drawn detail: what, how big, and how much, from its ground, hash, and the mood field. */
-export function decorate(g: CanvasRenderingContext2D, w: World, tx: number, ty: number, ox: number, oy: number, mood: number, seed: number): void {
+export function decorate(g: CanvasRenderingContext2D, w: World, tx: number, ty: number, ox: number, oy: number, mood: number, seed: number, cure = 0): void {
   const t = w.terrain[idx(tx, ty)]!;
   const f = w.feature[idx(tx, ty)]!;
   const blocked = f !== F.none && f !== F.plant && f !== F.herb;
@@ -936,10 +1144,11 @@ export function decorate(g: CanvasRenderingContext2D, w: World, tx: number, ty: 
       const clumps = (r(1) < 0.55 ? 1 : 0) + (r(2) < 0.25 ? 1 : 0);
       for (let k = 0; k < clumps; k++) {
         const [x, y] = at(3 + k);
-        grassClump(g, x, y, r(5 + k) < 0.2 ? 2 : r(5 + k) < 0.6 ? 1 : 0, '#4e6a35', mood < 0.5 ? '#8fae5a' : '#a3a862');
+        // Cured tan in the autumn.
+        grassClump(g, x, y, r(5 + k) < 0.2 ? 2 : r(5 + k) < 0.6 ? 1 : 0, cure > 0.5 ? '#7d6e45' : '#4e6a35', cure > 0.5 ? '#c2b27a' : mood < 0.5 ? '#8fae5a' : '#a3a862');
       }
-      // Flowers come in drifts, where the flower field is high.
-      if (flowerField > 0.12 || (t === T.highMeadow && flowerField > -0.05)) {
+      // Flowers come in drifts, where the flower field is high, until they go over in the autumn.
+      if (cure < 0.3 && (flowerField > 0.12 || (t === T.highMeadow && flowerField > -0.05))) {
         const col = FLOWERS[Math.floor((perlin(seed + 52, tx / 9, ty / 9) + 0.7) * 3.5) % FLOWERS.length]!;
         const n = 1 + Math.floor(r(7) * 4);
         for (let k = 0; k < n; k++) {

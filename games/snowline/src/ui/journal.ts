@@ -1,7 +1,6 @@
 // The journal (J, SPEC 8.1, 6.6): the message log, the valley notes chart, the techniques learned, and
 // the body in numbers. The notes show only what the survivor knows (GameState.known), never the deal.
 
-import { CONDITIONS } from '../content/conditions.ts';
 import {
   BOLDNESS_DECK,
   DETERRENT_DECK,
@@ -23,6 +22,7 @@ import { partOfDay } from '../content/text.ts';
 import { diaryLine } from '../content/diary.ts';
 import { firstEntry } from '../content/waking.ts';
 import { h } from './dom.ts';
+import { feelPage } from './feeling.ts';
 import { notebookWear, type NotebookWear } from '../sim/notebook.ts';
 import { rh } from '../render/tiles.ts';
 
@@ -152,20 +152,6 @@ function skills(s: GameState): HTMLElement {
   );
 }
 
-function body(s: GameState): HTMLElement {
-  const v = s.vitals;
-  const row = (name: string, value: number) => h('tr', {}, h('td', {}, name), h('td', {}, String(Math.round(value))), h('td', {}, h('span', { class: 'bar', style: `width:${Math.round(value)}%` })));
-  const conds = s.conditions.filter((c) => c.since <= s.tick);
-  return h(
-    'div',
-    { class: 'body' },
-    h('h3', {}, 'How I feel'),
-    h('table', {}, row('Health', v.health), row('Water', v.hydration), row('Food', v.nutrition), row('Rest', v.rest), row('Warmth', v.warmth), row('Spirits', v.morale), row('Wet', s.player.wet)),
-    h('h3', {}, "What's wrong"),
-    conds.length ? h('ul', {}, ...conds.map((c) => h('li', {}, `${CONDITIONS[c.id].shape} ${CONDITIONS[c.id].name} (${Math.round(c.sev)})`))) : h('p', { class: 'empty' }, 'Nothing, for now.'),
-  );
-}
-
 export function journal(s: GameState, tab: JournalTab, choose: (t: JournalTab) => void, hints = true, opening = false): HTMLElement {
   // The kid's notebook: the same paper and hand as their map (render/kidMap.ts), with index tabs, and
   // whatever the water has done to it.
@@ -184,7 +170,7 @@ export function journal(s: GameState, tab: JournalTab, choose: (t: JournalTab) =
       'div',
       { class: `page${wear.damp > 25 ? ' damp' : ''}` },
       ...stains(wear),
-      tab === 'notes' ? notes(s, wear) : tab === 'log' ? log(s, wear, hints) : tab === 'skills' ? skills(s) : body(s),
+      tab === 'notes' ? notes(s, wear) : tab === 'log' ? log(s, wear, hints) : tab === 'skills' ? skills(s) : feelPage(s),
     ),
     h('p', { class: 'keys' }, '← → to turn the page · J or Esc to close'),
   );

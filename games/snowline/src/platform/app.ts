@@ -119,6 +119,12 @@ export class App {
       () => this.onTick(),
       (alpha, now) => this.onFrame(alpha, now),
     );
+    // The slip in the corner opens the "How I feel" page, when nothing else is up.
+    this.hud.onSlip = () => {
+      if (!this.session || this.modal !== null) return;
+      this.journalTab = 'body';
+      this.openJournal();
+    };
     this.stage.append(this.canvas, this.hud.el, this.tip, this.overlay);
     root.append(this.stage);
     if (this.debug) root.append(this.debug.el);

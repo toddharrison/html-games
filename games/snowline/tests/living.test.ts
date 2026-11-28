@@ -1,6 +1,7 @@
 // M4: the living world. Weather, animals and their dealt tempers, fishing and hunting, illness and
 // injury, remedies, winter. Hand-built worlds and deals, and a real seed where it matters.
 
+import { cure, lakeIce, seasonAt, snowFrom } from '../src/sim/seasons.ts';
 import { describe, expect, it } from 'vitest';
 import { ANIMALS, KINDS } from '../src/content/animals.ts';
 import { F, T, WATER } from '../src/content/terrain.ts';
@@ -340,5 +341,46 @@ describe('determinism with the living world', () => {
     runTo(b.state, b.world, [], 2 * DAY);
     expect(JSON.stringify(a.state.animals)).toBe(JSON.stringify(b.state.animals));
     expect(weatherAt(a.state)).toBe(weatherAt(b.state));
+  });
+});
+
+describe('the seasons (2026-11-28)', () => {
+  const run = () => startScenario({ seed: 'first-light', protagonist: 0, commands: [], ticks: 0 }).state;
+  const onDay = (s: ReturnType<typeof run>, day: number) => {
+    s.tick = (day - 1) * DAY + 2 * HOUR;
+    return seasonAt(s);
+  };
+
+  it('no snow lies anywhere before the first dustings, and the peaks get it first, the floor last', () => {
+    const s = run();
+    expect(onDay(s, 15).depth).toEqual([0, 0, 0, 0]);
+    s.weather.f = s.weather.f.map(() => ALL.indexOf('rain'));
+    const first = onDay(s, snowFrom(3) + 1).depth;
+    expect(first[3], 'the peaks').toBeGreaterThan(0.5);
+    expect(first[2], 'not yet the band below').toBe(0);
+    expect(first[0], 'nor the floor').toBe(0);
+    const late = onDay(s, 70).depth;
+    for (const d of late) expect(d).toBeGreaterThan(1);
+  });
+
+  it('an early dusting melts off in a sunny spell; snow that lies after the snowline comes stays', () => {
+    const s = run();
+    const from = snowFrom(3);
+    // Snow a few days before the snowline reaches the peaks, then clear skies.
+    s.weather.f = s.weather.f.map((_, p) => {
+      const day = Math.floor((p * 3 * 60 - 11 * 60) / 1440) + 1;
+      return ALL.indexOf(day === from - 3 || day === from + 2 ? 'rain' : 'clear');
+    });
+    expect(onDay(s, from - 3).depth[3]).toBeGreaterThan(0);
+    expect(onDay(s, from - 1).depth[3], 'melted').toBe(0);
+    expect(onDay(s, from + 8).depth[3], 'lying').toBeGreaterThan(0.5);
+  });
+
+  it('grass cures from the top of the valley down, and the lake freezes in late', () => {
+    expect(cure(10, 3)).toBe(0);
+    expect(cure(25, 3)).toBeGreaterThan(cure(25, 0));
+    expect(cure(60, 0)).toBe(1);
+    expect(lakeIce(50)).toBe(0);
+    expect(lakeIce(70)).toBeGreaterThan(lakeIce(62));
   });
 });

@@ -605,17 +605,23 @@ button:focus-visible,
   font-size: 1.15em;
 }
 
-.notebook .body .bar {
-  display: inline-block;
-  height: 0.6em;
-  vertical-align: middle;
-  background: repeating-linear-gradient(-55deg, var(--pencil) 0 1px, transparent 1px 4px);
-  border: 1px solid var(--pencil);
-  border-radius: 2px;
+/* "How I feel": the corner slip's rows, full size (ui/feeling.ts). */
+.notebook .body td {
+  padding-right: 1em;
 }
 
-.notebook .body td:nth-child(3) {
-  width: 12em;
+.notebook .body .meter {
+  width: 9em;
+  height: 0.7em;
+}
+
+.notebook .body tr.needs .word {
+  color: var(--red-pen);
+}
+
+.notebook .body .help {
+  color: var(--faint);
+  font-size: 0.9em;
 }
 
 .notebook ul {
@@ -742,78 +748,75 @@ button:focus-visible,
   display: none;
 }
 
-.hud .vitals {
+.hud .slip {
+  /* What needs seeing to, on a slip of the notebook's paper in the kid's hand (ui/feeling.ts). */
   position: absolute;
   right: 0.7em;
   top: 0.5em;
-  display: flex;
-  gap: 0.6em;
-  padding: 0.3em 0.5em 0.35em;
-  background: rgba(16, 18, 22, 0.45);
-  border-radius: 0.2em;
-  font-size: 1em;
-  text-shadow: 0 0 0.4em rgba(0, 0, 0, 0.9);
+  min-width: 7.5em;
+  padding: 0.15em 0.6em 0.25em;
+  font-family: 'Comic Sans MS', 'Chalkboard SE', 'Marker Felt', 'Comic Neue', cursive;
+  font-size: 0.85em;
+  line-height: 1.45em;
+  color: #3f392f;
+  background-color: rgba(239, 230, 204, 0.93);
+  background-image: repeating-linear-gradient(transparent 0, transparent calc(1.45em - 1px), rgba(110, 150, 190, 0.3) calc(1.45em - 1px), rgba(110, 150, 190, 0.3) 1.45em);
+  box-shadow: 0 0.15em 0.6em rgba(0, 0, 0, 0.45);
+  transform: rotate(0.8deg);
+  pointer-events: auto;
+  cursor: pointer;
 }
 
-.hud .vital {
+.hud .slip p {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  line-height: 1;
-  color: rgba(230, 225, 210, 0.8);
+  justify-content: space-between;
+  gap: 0.6em;
+  margin: 0;
 }
 
-.hud .vital .icon {
-  font-size: 0.95em;
-  margin-bottom: 0.2em;
+.hud .slip p.bad .word {
+  color: #b23a2e;
 }
 
-/* Four segments per vital (SPEC Q24), drawn as blocks. */
-.hud .vital .pips {
-  display: flex;
-  gap: 0.1em;
+.hud .slip p.ok {
+  color: #7a705e;
+  font-size: 0.9em;
 }
 
-.hud .vital .pips i {
+/* A pencil bar, how full: hatched, in the slip and on the "How I feel" page. */
+.meter {
+  display: inline-block;
+  width: 3.6em;
+  height: 0.55em;
+  border: 1px solid rgba(63, 57, 47, 0.7);
+  vertical-align: middle;
+}
+
+.meter span {
   display: block;
-  width: 0.42em;
-  height: 0.5em;
-  border: 1px solid currentColor;
-  opacity: 0.55;
+  height: 100%;
+  background: repeating-linear-gradient(115deg, rgba(63, 57, 47, 0.75) 0 1px, transparent 1px 3px);
 }
 
-.hud .vital .pips i.on {
-  background: currentColor;
-  opacity: 1;
+.meter.low span {
+  background: repeating-linear-gradient(115deg, rgba(200, 110, 30, 0.9) 0 1px, transparent 1px 3px);
 }
 
-.hud .vital.fair {
-  color: #d9c9a4;
+.meter.critical span {
+  background: repeating-linear-gradient(115deg, rgba(178, 58, 46, 0.95) 0 1.5px, transparent 1.5px 3px);
 }
 
-.hud .vital.low {
-  color: #e8a33d;
-}
-
-.hud .vital.critical {
-  color: #e06a5a;
-  animation: pulse 1.2s infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .meter.critical {
+    animation: pulse 1.2s infinite;
+  }
 }
 
 @keyframes pulse {
   50% {
     opacity: 0.4;
   }
-}
-
-.hud .feel {
-  position: absolute;
-  right: 0.8em;
-  top: 3.3em;
-  font-size: 0.9em;
-  font-style: italic;
-  color: #d9c9a4;
-  text-shadow: 0 0 0.4em rgba(0, 0, 0, 0.9);
 }
 
 .hud .task {

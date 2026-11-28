@@ -100,12 +100,14 @@ try {
   await speed(1);
   await hideDebug();
   await shot('after-taste');
+  // Each page by its tab (the notebook opens where it was last left: after waking, the Diary).
+  const tab = (name) => b.evaluate(`[...document.querySelectorAll('.notebook .tabs button')].find((x) => x.textContent === ${JSON.stringify(name)}).click()`);
   await key('KeyJ');
+  await tab('Valley notes');
   await shot('journal-notes');
-  await key('ArrowRight');
+  await tab('Diary');
   await shot('journal-log');
-  await key('ArrowRight');
-  await key('ArrowRight');
+  await tab('How I feel');
   await shot('journal-body');
   await key('Escape');
   await key('KeyR');

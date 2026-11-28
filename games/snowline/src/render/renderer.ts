@@ -9,7 +9,7 @@ import { burning } from '../sim/surroundings.ts';
 import { sightCircles } from '../sim/step.ts';
 import { clock, daylight } from '../sim/time.ts';
 import { WEATHER } from '../content/weather.ts';
-import { snowBand, weatherAt, weatherNow } from '../sim/weather.ts';
+import { weatherAt, weatherNow } from '../sim/weather.ts';
 import { arcOpens, flightNow } from '../sim/arc.ts';
 import { FLIGHT_MINUTES } from '../content/arc.ts';
 import { idx, type World } from '../sim/world.ts';
@@ -26,6 +26,9 @@ import { WRECK_W, crashScar, forwardWreck, tailWreck } from './wreck.ts';
 import { type Fall, type FallsArt, faceOn, fallsArt, findFalls } from './falls.ts';
 import { LooseArt } from './looseArt.ts';
 import { drawFeel, survivorShake } from './feel.ts';
+import { autumn, snowCap, snowLevel } from './seasonArt.ts';
+import { type Season, seasonAt } from '../sim/seasons.ts';
+import { periodAt } from '../sim/weather.ts';
 import { L, isFlat } from '../content/loose.ts';
 import { looseAt, looseData } from '../sim/loose.ts';
 import { barkStripped } from '../sim/materials.ts';
@@ -90,6 +93,9 @@ export class Renderer {
   /** When the last lightning flashed (ms), and whether flashes are toned down (SPEC 12.4). */
   private flashAt = -1e9;
   reduceFlashes = false;
+  /** The season being drawn, and the forecast period it's for. */
+  private season: Season | null = null;
+  private seasonPeriod = -1;
   /** Per tile: a tree's size (0 sapling to 4 giant), and low ground near water where dawn mist lies. */
   private treeSize = new Uint8Array(0);
   /** Per tile, which conifer grows there (ConiferForm): from the ground's history, height, and aspect. */
@@ -325,9 +331,14 @@ export class Renderer {
    * An aspen's leaves on a day: green from late summer, then gold, then thinning. Each grove is one clone
    * and turns together (a smooth field), higher ones sooner, from about day 8 to day 26.
    */
+  /** A drawing with the snow lying on its tile on it (render/seasonArt.ts). */
+  private snowy(c: HTMLCanvasElement, tile: number): HTMLCanvasElement {
+    return this.ground ? snowCap(c, snowLevel(this.ground.coverAt(tile))) : c;
+  }
+
   private aspenLeaf(world: World, tx: number, ty: number, day: number): AspenLeaf {
     const turn = 8 + (perlin(this.groveSeed, tx / 9, ty / 9) + 0.7) * 10 - world.band[idx(tx, ty)]! * 2;
-    return day < turn ? 0 : day < turn + 5 ? 1 : day < turn + 22 ? 2 : 3;
+    return day < turn ? 0 : day < turn + 5 ? 1 : day < turn + 14 ? 2 : day < turn + 20 ? 3 : 4;
   }
 
   /**
@@ -451,8 +462,14 @@ export class Renderer {
     const y0 = Math.floor(cam.y / TILE);
     const x1 = Math.min(world.size - 1, x0 + Math.ceil(SCREEN_W / TILE));
     const y1 = Math.min(world.size - 1, y0 + Math.ceil(SCREEN_H / TILE));
-    const snow = snowBand(state.tick);
-    this.ground.draw(g, cam.x, cam.y, SCREEN_W, SCREEN_H, snow);
+    // The season (sim/seasons.ts): worked out again each three-hour period, when the snow can change.
+    const period = periodAt(state.tick);
+    if (!this.season || this.seasonPeriod !== period) {
+      this.season = seasonAt(state);
+      this.seasonPeriod = period;
+    }
+    this.ground.setSeason(this.season);
+    this.ground.draw(g, cam.x, cam.y, SCREEN_W, SCREEN_H);
     this.water(cam, timeMs, x0, y0, x1, y1);
     this.fish(state, cam, timeMs, dt);
     // The scar the crash ploughed, flat on the ground under everything that stands.
@@ -505,7 +522,8 @@ export class Renderer {
             const v = Math.floor(rh(tx, ty, 77) * 3);
             const [ox, oy] = this.offset(tx, ty, 41, 5, 4, 3);
             const stoneTint = l === L.chip ? (looseData(world, i, 'outcrop') ?? 1) : 1;
-            const art = this.looseArt.get(l, v, stoneTint);
+            const plain = this.looseArt.get(l, v, stoneTint);
+            const art = isFlat(l) ? plain : this.snowy(plain, i);
             layer.push(() => g.drawImage(art, sx + ox, sy + oy));
             if (!isFlat(l)) shadows.push([sx + 8 + ox, sy + 14 + oy, 9, 2]);
           }
@@ -530,7 +548,8 @@ export class Renderer {
             if (open ? run < -0.12 : tt !== T.headwall || rh(tx, ty, 77) > 0.12) continue;
             const big = Math.max(0, Math.min(0.999, run * 0.9 + 0.35 + (rh(tx, ty, 78) - 0.5) * 0.5));
             const size = !open ? 3 : tt === T.headwall ? (big < 0.5 ? 2 : 3) : big < 0.4 ? 1 : big < 0.8 ? 2 : 3;
-            const r = this.rock(size, -1, Math.floor(rh(tx, ty, 75) * CRAG_VARIANTS));
+            const rr = this.rock(size, -1, Math.floor(rh(tx, ty, 75) * CRAG_VARIANTS));
+            const r = { c: this.snowy(rr.c, i), crown: rr.crown };
             const [bx, by] = this.offset(tx, ty, 29, 4, 5, 2);
             const left = sx + 8 + bx - Math.floor(r.c.width / 2);
             const top = sy + 16 + by - r.c.height;
@@ -553,13 +572,14 @@ export class Renderer {
         }
         if (f === F.conifer || f === F.aspen || f === F.stunted) {
           const size = this.treeSize[i]!;
-          const t = this.tree(
+          const bare = this.tree(
             f,
             size,
             Math.floor(rh(tx, ty, 73) * (f === F.conifer ? CONIFER_VARIANTS : 3)),
             f === F.aspen ? this.aspenLeaf(world, tx, ty, day) : 0,
             this.treeForm[i] as ConiferForm,
           );
+          const t = { c: this.snowy(bare.c, i), crown: bare.crown };
           // Trees grow where their seed fell, not on the grid: each off its tile's centre (`treeOffset`).
           const [jx, jy] = this.treeOffset(tx, ty);
           const left = sx + 8 + jx - Math.floor(t.c.width / 2);
@@ -602,7 +622,7 @@ export class Renderer {
             const [jx, jy] = this.treeOffset(tx, ty);
             for (const [ox, oy, size] of parts) {
               const t = this.tree(F.conifer, size, (v + ox + 9) % CONIFER_VARIANTS, 0, this.treeForm[i] as ConiferForm);
-              g.drawImage(t.c, sx + 8 + Math.round(jx / 2) + ox - Math.floor(t.c.width / 2), sy + 16 + Math.round(jy / 2) + oy - t.c.height);
+              g.drawImage(this.snowy(t.c, i), sx + 8 + Math.round(jx / 2) + ox - Math.floor(t.c.width / 2), sy + 16 + Math.round(jy / 2) + oy - t.c.height);
             }
             g.globalAlpha = 1;
           });
@@ -631,7 +651,8 @@ export class Renderer {
         const v3 = Math.floor(rh(tx, ty, 75) * 3);
         if (f === F.boulder || f === F.outcrop || f === F.overhang) {
           const size = f === F.overhang ? 3 : this.rockSize[i]!;
-          const r = this.rock(size, f === F.boulder ? -2 : f === F.overhang ? -1 : world.data[i]!, Math.floor(rh(tx, ty, 75) * (f === F.boulder ? 6 : CRAG_VARIANTS)));
+          const rr = this.rock(size, f === F.boulder ? -2 : f === F.overhang ? -1 : world.data[i]!, Math.floor(rh(tx, ty, 75) * (f === F.boulder ? 6 : CRAG_VARIANTS)));
+          const r = { c: this.snowy(rr.c, i), crown: rr.crown };
           // Boulders and outcrops sit off their tile's centre, either way round; the overhang stays put.
           const [ox, oy] = f === F.boulder ? this.offset(tx, ty, 21, 5, 4, 3) : f === F.outcrop ? this.offset(tx, ty, 25, 3, 2, 2) : [0, 0];
           standUp(r, sx + 8 + ox, f !== F.overhang && rh(tx, ty, 80) < 0.5, r.c.width - 2, oy);
@@ -672,10 +693,13 @@ export class Renderer {
         const bare = (f === F.plant || f === F.herb || f === F.bush) && (state.regrow[i] ?? 0) > state.tick;
         if (f === F.log) {
           const lg = this.logArt(world, tx, ty);
-          layer.push(() => g.drawImage(lg.art, sx + lg.dx, sy + lg.dy));
+          const logArt = this.snowy(lg.art, i);
+          layer.push(() => g.drawImage(logArt, sx + lg.dx, sy + lg.dy));
           continue;
         }
-        const art = this.atlas.feature(f, world.data[i]!);
+        // Bushes and plants turn in the autumn (as their band's grass cures), and take the snow.
+        const leafy = this.atlas.feature(f, world.data[i]!);
+        const art = this.snowy((f === F.bush || f === F.plant || f === F.herb) && this.ground.cureAt(i) > 0.55 ? autumn(leafy) : leafy, i);
         // Bushes and plants grow where they took root, not on a grid: off-centre, and either way round.
         const grows = f === F.plant || f === F.herb || f === F.bush;
         const [ox, oy] = grows ? this.offset(tx, ty, 33, 5, 4, 3) : [0, 0];
@@ -724,7 +748,7 @@ export class Renderer {
     this.light(state, cam, timeMs);
     // What the kid is going through, over everything (render/feel.ts).
     drawFeel(g, state, world, this.snap(cam.px * TILE) - cam.x, this.snap(cam.py * TILE) - cam.y, timeMs, this.reduceFlashes);
-    this.ground.warm(cam.x, cam.y, SCREEN_W, SCREEN_H, snow);
+    this.ground.warm(cam.x, cam.y, SCREEN_W, SCREEN_H);
     if (ghost) drawGhost(g, ghost.kind, ghost.x * TILE - cam.x, ghost.y * TILE - cam.y, ghost.ok);
     return cam;
   }
@@ -744,13 +768,36 @@ export class Renderer {
     const behind = prow < ty && survivorPx + 12 > left + 3 && survivorPx + 4 < left + art.c.width - 3 && survivorPy + 14 > top && survivorPy < sy;
     const g = this.g;
     const { x0, x1, y0, y1 } = art.sheet;
+    // The season (sim/seasons.ts): the sheet narrows as the river drops, and once its band is snowed
+    // in, ice builds down its sides while the water still runs in the middle.
+    const season = this.season;
+    const low = season?.low ?? 0;
+    const snowed = season?.depth[this.world!.band[idx(fall.x, fall.y)]!] ?? 0;
+    const narrow = Math.floor((x1 - x0) * low * 0.3);
+    const iceW = snowed > 1 ? Math.min(Math.floor((x1 - x0) / 2) - 1 - narrow, Math.floor((snowed - 1) * 1.5)) : 0;
+    const wx0 = x0 + narrow + Math.max(0, iceW);
+    const wx1 = x1 - narrow - Math.max(0, iceW);
     layer.push(() => {
       if (behind) g.globalAlpha = 0.5;
       g.drawImage(art.c, left, top);
-      // Streaks of white sliding down the sheet, quicker toward the bottom.
+      // Where the water no longer falls: wet dark rock at the sides.
+      if (narrow > 0) {
+        g.fillStyle = 'rgba(52,60,62,0.92)';
+        g.fillRect(left + x0, top + y0, narrow, y1 - y0);
+        g.fillRect(left + x1 - narrow, top + y0, narrow, y1 - y0);
+      }
+      // Ice down the sides: pale columns of different lengths, icicles at their feet.
+      for (let x = x0 + narrow; iceW > 0 && x < x1 - narrow; x++) {
+        if (x >= wx0 && x < wx1) continue;
+        const len = Math.floor((y1 - y0) * (0.55 + rh(x, fall.x, 96) * 0.45));
+        g.fillStyle = rh(x, fall.y, 97) < 0.5 ? 'rgba(220,234,240,0.95)' : 'rgba(186,208,220,0.95)';
+        g.fillRect(left + x, top + y0, 1, len);
+        if (rh(x, 3, 98) < 0.4) g.fillRect(left + x, top + y0 + len, 1, 2);
+      }
+      // Streaks of white sliding down the sheet, quicker toward the bottom: only where it still runs.
       g.fillStyle = 'rgba(255,255,255,0.85)';
-      for (let k = 0; k < (x1 - x0) * 1.4; k++) {
-        const x = x0 + ((k * 7) % (x1 - x0));
+      for (let k = 0; k < (wx1 - wx0) * 1.4 && wx1 > wx0; k++) {
+        const x = wx0 + ((k * 7) % (wx1 - wx0));
         const h = y1 - y0;
         const p = ((timeMs / 420 + k * 0.37 + ((k * 13) % 5) * 0.11) % 1) ** 1.4;
         g.fillRect(left + x, top + y0 + Math.floor(p * (h - 3)), 1, 2 + Math.floor(p * 3));

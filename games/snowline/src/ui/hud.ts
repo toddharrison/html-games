@@ -1,8 +1,7 @@
-// The HUD (SPEC 2 pillar 2, 7.1, 12.1): as little as possible. The day; the six vitals as small marks
-// that fill and empty (exact numbers are in the journal); words for what the survivor feels (wet,
-// cold, queasy); what they are doing; and the last few lines of the log.
+// The HUD (SPEC 2 pillar 2, 7.1, 12.1): as little as possible. The day; a slip of the notebook in the
+// corner saying what needs seeing to (thirsty, cold, queasy), the small form of the "How I feel" page
+// (ui/feeling.ts), which a click on it opens; what the kid is doing; and the last few lines of the log.
 
-import { CONDITIONS } from '../content/conditions.ts';
 import { partOfDay } from '../content/text.ts';
 import type { GameState } from '../sim/state.ts';
 import { clock, formatClock } from '../sim/time.ts';
@@ -10,44 +9,32 @@ import { WEATHER } from '../content/weather.ts';
 import { weatherAt } from '../sim/weather.ts';
 import { TECHNIQUES } from '../content/insights.ts';
 import { h } from './dom.ts';
+import { slipKey, slipRows } from './feeling.ts';
 
 /** Log lines that pop up as notes instead (SPEC 12.2): the kid's thoughts, in quotes, and what was worked out. */
 const REALIZED = new Set(TECHNIQUES.map((t) => t.learned));
 const isNote = (text: string) => text.startsWith('“') || REALIZED.has(text);
 
-const VITALS: [keyof GameState['vitals'], string, string][] = [
-  ['health', '♥', 'health'],
-  ['hydration', '◊', 'water'],
-  ['nutrition', '●', 'food'],
-  ['rest', '☾', 'rest'],
-  ['warmth', '≈', 'warmth'],
-  ['morale', '☼', 'spirits'],
-];
-
-function state(v: number): string {
-  return v > 60 ? 'good' : v > 30 ? 'fair' : v > 10 ? 'low' : 'critical';
-}
-
 export class Hud {
   readonly el = h('div', { class: 'hud' });
   private readonly when = h('div', { class: 'when' });
-  private readonly vitals = h('div', { class: 'vitals' });
-  private readonly feel = h('div', { class: 'feel' });
+  /** What needs seeing to, on a slip of the notebook; a click opens the "How I feel" page. */
+  private readonly slip = h('div', { class: 'slip', title: 'How I feel (click for the page)' });
+  /** Called when the slip is clicked. */
+  onSlip: () => void = () => {};
   private readonly task = h('div', { class: 'task' }, h('span', { class: 'label' }), h('span', { class: 'bar' }, h('span', { class: 'fill' })));
   private readonly lines = h('div', { class: 'lines' });
   private readonly caption = h('div', { class: 'caption' });
-  private readonly marks: HTMLElement[] = [];
   private lastKey = '';
   private shownLog = 0;
   private captionTimer = 0;
 
   constructor() {
-    for (const [, icon, name] of VITALS) {
-      const m = h('span', { class: 'vital', title: name }, h('span', { class: 'icon' }, icon), h('span', { class: 'pips' }, h('i'), h('i'), h('i'), h('i')));
-      this.marks.push(m);
-      this.vitals.append(m);
-    }
-    this.el.append(this.when, this.vitals, this.feel, this.task, this.lines, this.caption);
+    this.slip.addEventListener('mousedown', (e) => {
+      e.stopPropagation();
+      this.onSlip();
+    });
+    this.el.append(this.when, this.slip, this.task, this.lines, this.caption);
   }
 
   /** Start fresh for a new run, showing nothing older than now. */
@@ -66,25 +53,10 @@ export class Hud {
     const text = `Day ${c.day} · ${watch ? formatClock(c) : partOfDay(c.minute)}${sky}${sleeping}`;
     if (text !== this.when.textContent) this.when.textContent = text;
 
-    const v = s.vitals;
-    const conds = s.conditions.filter((x) => x.since <= s.tick);
-    const words: string[] = [];
-    if (s.player.wet > 40) words.push('wet');
-    if (v.warmth < 30) words.push(v.warmth < 10 ? 'freezing' : 'cold');
-    if (v.hydration < 25) words.push('thirsty');
-    if (v.nutrition < 20) words.push('hungry');
-    if (v.rest < 20) words.push('exhausted');
-    for (const cd of conds) words.push(`${CONDITIONS[cd.id].shape} ${CONDITIONS[cd.id].word}`);
-    const key = VITALS.map(([k]) => `${state(v[k])}${Math.round(v[k] / 25)}`).join() + words.join();
+    const key = slipKey(s);
     if (key !== this.lastKey) {
       this.lastKey = key;
-      VITALS.forEach(([k], i) => {
-        const m = this.marks[i]!;
-        m.className = `vital ${state(v[k])}`;
-        const pips = Math.round(v[k] / 25);
-        [...(m.lastChild as HTMLElement).children].forEach((seg, k) => seg.classList.toggle('on', k < pips));
-      });
-      this.feel.textContent = words.join(' · ');
+      this.slip.replaceChildren(...slipRows(s));
     }
 
     this.task.classList.toggle('on', !!s.task && !!taskLabel);

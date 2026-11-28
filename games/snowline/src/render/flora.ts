@@ -193,7 +193,8 @@ const ASPEN: [number, number][] = [
 ];
 
 /** An aspen's leaves through the season: green, turning (some leaves gold), gold, and thinning. */
-export type AspenLeaf = 0 | 1 | 2 | 3;
+/** 0 green, 1 turning, 2 gold, 3 thinning, 4 bare (2026-11-28). */
+export type AspenLeaf = 0 | 1 | 2 | 3 | 4;
 const ASPEN_LEAVES: [string, string, string][] = [
   ['#5f7a3a', '#7f9a4a', '#a3bb63'],
   ['#5f7a3a', '#7f9a4a', '#a3bb63'],
@@ -238,8 +239,8 @@ export function aspen(size: number, v: number, leaf: AspenLeaf = 0): Tall {
     }
   }
   // Leaf clusters, scattered through the crown's ellipse, lit from the upper left.
-  const [dark, mid, lit] = ASPEN_LEAVES[leaf]!;
-  const clusters = Math.round((8 + size * 8) * (leaf === 3 ? 0.45 : 1));
+  const [dark, mid, lit] = ASPEN_LEAVES[Math.min(3, leaf)]!;
+  const clusters = Math.round((8 + size * 8) * (leaf === 4 ? 0 : leaf === 3 ? 0.45 : 1));
   for (let b = 0; b < clusters; b++) {
     const a = rh(b, v, 131) * 6.283;
     const d = Math.sqrt(rh(v, b, 132));

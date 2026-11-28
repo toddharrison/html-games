@@ -2,7 +2,7 @@
 
 ### 7.1 Vitals
 
-Five meters, each 0–100. The HUD shows them as small icons that change state, with exact numbers only in the status screen.
+Five meters, each 0–100. The HUD shows what needs seeing to on a slip of the notebook in the corner, in words ("thirsty", "cold"), with a pencil bar for how much is left; the notebook's "How I feel" page shows all of them (decided 2026-11-28, Q24).
 
 | Vital | Drains from | Restored by | At zero |
 |---|---|---|---|

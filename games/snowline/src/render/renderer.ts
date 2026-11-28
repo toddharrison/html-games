@@ -1288,7 +1288,9 @@ export class Renderer {
     g.fillStyle = fire.banked ? PALETTE.fog : PALETTE.bark;
     g.fillRect(x + 4, y + 11, 8, 3);
     if (burning(fire)) {
-      const tall = Math.min(1, fire.fuel / 40) * 0.6 + 0.4;
+      // Quick wood or kindling just put on: the flames leap up high and bright a while (`Fire.flare`).
+      const flare = (fire.flare ?? 0) > 0;
+      const tall = flare ? 1.6 : Math.min(1, fire.fuel / 40) * 0.6 + 0.4;
       for (let k = 0; k < 4; k++) {
         const h = Math.round((3 + Math.floor(rh(k, f, 3) * 6)) * tall);
         g.fillStyle = k % 2 ? PALETTE.fire : PALETTE.ember;
@@ -1296,6 +1298,11 @@ export class Renderer {
       }
       g.fillStyle = PALETTE.cream;
       g.fillRect(x + 7, y + 9, 2, 2);
+      if (flare) {
+        g.fillRect(x + 6, y + 6 - Math.floor(rh(9, f, 3) * 3), 2, 3);
+        g.fillStyle = PALETTE.fire;
+        if (rh(8, f, 3) < 0.5) g.fillRect(x + 5 + Math.floor(rh(7, f, 3) * 6), y + 1 - Math.floor(rh(6, f, 3) * 4), 1, 1);
+      }
       // Smoke drifts up from a smoky fire: what an aircraft would see.
       if (fire.smoke > 0) {
         for (let k = 0; k < 6; k++) {

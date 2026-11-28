@@ -174,16 +174,21 @@ export function journal(s: GameState, w: World, tab: JournalTab, choose: (t: Jou
     ['skills', 'What I can do'],
     ['body', 'How I feel'],
   ];
+  // The map is a whole page of its own (2026-11-28, the user: "not a page in a page"): its drawing is the
+  // page, as wide as the notebook and scrolled up and down. It stays dry (no stains: the kid keeps it safe).
+  const map = tab === 'map';
   return h(
     'div',
     { class: `screen journal notebook${opening ? ' opening' : ''}` },
     h('div', { class: 'tabs' }, ...tabs.map(([t, name]) => h('button', { class: t === tab ? 'on' : '', onclick: () => choose(t) }, name))),
-    h(
-      'div',
-      { class: `page${wear.damp > 25 ? ' damp' : ''}` },
-      ...stains(wear),
-      tab === 'notes' ? notes(s, wear) : tab === 'log' ? log(s, wear, hints) : tab === 'map' ? mapPage(s, w) : tab === 'skills' ? skills(s) : feelPage(s),
-    ),
-    h('p', { class: 'keys' }, '← → to turn the page · J or Esc to close'),
+    map
+      ? h('div', { class: 'page map-page' }, mapPage(s, w))
+      : h(
+          'div',
+          { class: `page${wear.damp > 25 ? ' damp' : ''}` },
+          ...stains(wear),
+          tab === 'notes' ? notes(s, wear) : tab === 'log' ? log(s, wear, hints) : tab === 'skills' ? skills(s) : feelPage(s),
+        ),
+    h('p', { class: 'keys' }, map ? '↑ ↓ or the wheel to look up and down the map · ← → to turn the page · J or Esc to close' : '← → to turn the page · J or Esc to close'),
   );
 }

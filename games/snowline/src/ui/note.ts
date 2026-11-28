@@ -15,5 +15,5 @@ export function notePage(n: Note, more: number): HTMLElement {
       ? [h('p', { class: 'thought' }, n.text), ...(n.hint ? [h('p', { class: 'hint' }, n.hint)] : [])]
       : [h('p', { class: 'title' }, n.title), h('p', { class: 'line' }, n.line), h('p', { class: 'sub' }, n.sub)];
   const on = more > 0 ? `more (${more})` : 'carry on';
-  return h('div', { class: `note ${n.kind}` }, ...body, h('p', { class: 'keys' }, `Click or press E to ${on}`));
+  return h('div', { class: `paper-note ${n.kind}` }, ...body, h('p', { class: 'keys' }, `Click or press E to ${on}`));
 }

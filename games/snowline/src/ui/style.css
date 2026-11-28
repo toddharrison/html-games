@@ -272,15 +272,21 @@ button:focus-visible,
   margin: 0.4em 0 0;
 }
 
-/* The kid's map as a page of the journal: fitted to the page, drawn smooth. */
-.notebook .page canvas.kid-map {
+/* The kid's map as a page of the journal: the drawing is the page (its own paper, rules, and margin), as
+   wide as the notebook, scrolled up and down. */
+.notebook .page.map-page {
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background-image: none;
+}
+
+.notebook .page.map-page canvas.kid-map {
   display: block;
-  width: min(100%, calc(var(--k) * 150px));
+  width: 100%;
   height: auto;
   aspect-ratio: 1;
-  margin: 0 auto;
   image-rendering: auto;
-  transform: rotate(-0.6deg);
 }
 
 /* The kid's map: a notebook page, drawn smooth, a little askew. */
@@ -1073,7 +1079,7 @@ button:focus-visible,
   cursor: pointer;
 }
 
-.note {
+.paper-note {
   --rule: 1.45em;
   min-width: 16em;
   max-width: 30em;
@@ -1097,38 +1103,38 @@ button:focus-visible,
   }
 }
 
-.note p {
+.paper-note p {
   margin: 0;
 }
 
-.note .thought {
+.paper-note .thought {
   font-size: 1.3em;
   line-height: calc(var(--rule) * 1.1);
 }
 
-.note .hint {
+.paper-note .hint {
   margin-top: 0.3em;
   font-size: 0.9em;
   color: #5d6f80;
 }
 
-.note .title {
+.paper-note .title {
   color: #b23a2e;
   font-weight: bold;
   font-size: 0.85em;
   text-decoration: underline;
 }
 
-.note .line {
+.paper-note .line {
   font-size: 1.15em;
 }
 
-.note .sub {
+.paper-note .sub {
   color: #7a705e;
   font-size: 0.85em;
 }
 
-.note .keys {
+.paper-note .keys {
   margin-top: 0.4em;
   color: #9a907c;
   font-size: 0.75em;
@@ -1266,12 +1272,12 @@ button:focus-visible,
   font-size: 0.8em;
 }
 
-/* Pencil on the page: the sketch sits on the paper rather than over it. */
+/* Pencil on the page: drawn on a clear canvas, so it sits on the paper. (No blend mode: dozens of blended
+   canvases on a scrolling page made Chromium drop layers, the text and the dev panel flickering, 2026-11-28.) */
 canvas.sketch {
   flex: none;
   width: calc(var(--rule) * 2.5);
   height: calc(var(--rule) * 2.5);
-  mix-blend-mode: multiply;
   transform: rotate(-2deg);
 }
 
@@ -1373,7 +1379,6 @@ canvas.sketch {
 
 .make canvas.sketch {
   image-rendering: auto;
-  mix-blend-mode: multiply;
 }
 
 /* Sound captions (docs/spec/12-sound.md): toward each thing heard, at the screen's edge. */

@@ -114,6 +114,8 @@ export interface Fire {
   smoke: number;
   /** Built as a signal fire on open high ground (SPEC 10). */
   signal: boolean;
+  /** Minutes of high, bright flame left: quick wood or kindling just put on (2026-11-28). Absent in old saves. */
+  flare?: number;
 }
 
 /** An animal (SPEC 9). `t` counts ticks to its next step; `mode` is what it's doing; `gone` counts down a hunted one's return. */

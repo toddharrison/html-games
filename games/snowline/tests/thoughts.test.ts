@@ -85,6 +85,8 @@ describe('thoughts (SPEC 12.2)', () => {
     const { state, world } = setup();
     give(state, 'tinder', 2, 0);
     give(state, 'stick', 2);
+    // And the stones for a ring (2026-11-28): everything gathered, so no thought about gathering.
+    give(state, 'stone', 4);
     const before = live(state, world, 14 * 60 - START_MINUTE - 5).map((t) => t.text);
     expect(before).not.toContain(FIRST_THOUGHTS.cold.text);
     const after = live(state, world, 2 * 60).map((t) => t.text);

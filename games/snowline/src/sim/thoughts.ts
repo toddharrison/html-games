@@ -13,6 +13,7 @@ import { fact, knownWith } from './knowledge.ts';
 import { say } from './log.ts';
 import { recall, remember } from './memory.ts';
 import type { GameState, SimEvent } from './state.ts';
+import { RING_STONES, ringStones } from './fire.ts';
 import { fireNear, shelterAt } from './surroundings.ts';
 import { clock, daylight } from './time.ts';
 import { weatherNow } from './weather.ts';
@@ -67,7 +68,8 @@ const knowsSparkStone = (s: GameState) => knownWith(s, 'stone', 'sparks') >= 0;
 const carriesSparkStone = (s: GameState) => s.inventory.some((it) => it.k === 'stone' && it.d !== undefined && fact(s, 'stone', it.d)?.value === 'sparks');
 const laid = (s: GameState) => s.builds.some((b) => b.kind === 'fire-lay');
 const canLightSomehow = (s: GameState) => carriesSparkStone(s) || has(s, 'matches') || has(s, 'ember-pouch');
-const enoughToLay = (s: GameState) => has(s, 'tinder') && count(s, 'stick') >= 2;
+/** Enough to lay a fire: tinder, kindling, and a ring for it (one standing, or the stones). */
+const enoughToLay = (s: GameState) => has(s, 'tinder') && count(s, 'stick') >= 2 && (s.builds.some((b) => b.kind === 'fire-lay') || ringStones(s) >= RING_STONES);
 
 /** Something the kid noticed already says it's cold out (the wind, rain, wet clothes). */
 const feltCold = (s: GameState) => thought(s, 'wind') || thought(s, 'rain') || thought(s, 'wetCold') || thought(s, 'chilled');

@@ -50,6 +50,8 @@ export function steelTool(s: GameState): string | null {
  * placing shows the reason; the survivor stands beside the spot to lay it, never on it.
  */
 export function fireSiteProblem(s: GameState, w: World, tile: number): string | null {
+  // A ring already there (a fire that went out): lay it again.
+  if (layAt(s, tile)) return null;
   const t = w.terrain[tile]!;
   if (TERRAIN[t]!.water) return 'not on the water';
   if (!TERRAIN[t]!.passable) return "can't get there";
@@ -60,7 +62,33 @@ export function fireSiteProblem(s: GameState, w: World, tile: number): string | 
   if (fireAt(s, tile)) return "there's a fire there";
   if (s.builds.some((b) => b.x === x && b.y === y)) return "there's something there";
   if (s.stashes.some((st) => st.x === x && st.y === y && st.items.length)) return 'things are lying there';
+  if (!s.dev?.free && ringStones(s) < RING_STONES) return `needs ${RING_STONES} stones for the ring`;
   return null;
+}
+
+/**
+ * Stones a fire's ring takes (2026-11-28, the user: "maybe you have to lay the fire ring stones first?", then
+ * chose carried stones). The ring stays when the fire is out, to be laid again.
+ */
+export const RING_STONES = 4;
+
+/** Carried stones that can go in a ring: any but a piece of one known to spark (that's for lighting). */
+export function ringStones(s: GameState): number {
+  return s.inventory.filter((it) => it.k === 'stone' && !sparkPiece(s, it)).reduce((n, it) => n + it.n, 0);
+}
+
+const sparkPiece = (s: GameState, it: Item) => it.d !== undefined && fact(s, 'stone', it.d)?.value === 'sparks';
+
+/** Take the ring's stones from the pockets: plain stones first, never a spark-stone. */
+function takeRingStones(s: GameState): void {
+  let left = RING_STONES;
+  const slots = s.inventory.filter((it) => it.k === 'stone' && !sparkPiece(s, it)).sort((a, b) => (a.d === undefined ? 0 : 1) - (b.d === undefined ? 0 : 1));
+  for (const it of slots) {
+    const n = Math.min(left, it.n);
+    take(s, 'stone', n, it.d);
+    left -= n;
+    if (!left) return;
+  }
 }
 
 /** A fire laid but not lit (SPEC 8.3): a ring of stones that tinder, kindling, and wood are put into. */
@@ -117,7 +145,10 @@ export function fireParts(s: GameState): MakePart[] {
   const tinder = knownWith(s, 'tinder', 'catches');
   const wood = knownWith(s, 'wood', 'long-burning');
   const kindling = knowsTechnique(s, 'kindling');
-  const parts: MakePart[] = [
+  const parts: MakePart[] = [];
+  // Stones for its ring, until there's a ring standing empty to lay again.
+  if (!s.builds.some((b) => b.kind === LAY && !b.items?.length)) parts.push({ k: 'stone', n: RING_STONES, have: ringStones(s), name: 'stones for a ring' });
+  parts.push(
     tinder >= 0
       ? { k: 'tinder', n: 1, have: count(s, 'tinder', tinder), name: lookName('tinder', tinder) }
       : knowsTinder(s)
@@ -126,7 +157,7 @@ export function fireParts(s: GameState): MakePart[] {
     kindling
       ? { k: 'stick', n: LAY_STICKS, have: count(s, 'stick'), name: 'sticks for kindling' }
       : { k: 'stick', n: LAY_STICKS, have: count(s, 'stick'), name: 'something to burn', unknown: true },
-  ];
+  );
   // Wood that keeps it going is something a kid thinks of once they know a fire is built up from small to big.
   if (wood >= 0) parts.push({ k: 'firewood', n: 1, have: count(s, 'firewood', wood), name: lookName('wood', wood), optional: true });
   else if (kindling) parts.push({ k: 'firewood', n: 1, have: count(s, 'firewood'), name: 'wood that burns well', unknown: true, optional: true });
@@ -213,8 +244,7 @@ function bestTinder(s: GameState): number {
 
 /** A known spark-stone that the survivor carries, or -1. */
 function sparkStone(s: GameState): number {
-  for (const it of s.inventory) if (it.k === 'stone' && it.d !== undefined && fact(s, 'stone', it.d)?.value === 'sparks') return it.d;
-  return -1;
+  return s.inventory.find((it) => it.k === 'stone' && sparkPiece(s, it))?.d ?? -1;
 }
 
 type Method = 'sparks' | 'embers' | 'drill' | 'match';
@@ -400,23 +430,39 @@ export function woodLesson(s: GameState, wood: number, ev: SimEvent[]): void {
 
 function addFuel(s: GameState, f: Fire, k: 'stick' | 'firewood' | 'boughs', d: number | undefined, ev: SimEvent[]): void {
   const wh = who(s.protagonist);
-  if (!take(s, k, 1, d)) return;
+  // Free builds (the dev panel) put it on from nothing.
+  if (!free(s) && !take(s, k, 1, d)) return;
   const wasOut = !burning(f);
-  if (k === 'stick') f.fuel += STICK_BURN;
-  else if (k === 'boughs') {
-    f.fuel += 8;
-    f.smoke = Math.max(f.smoke, 45);
-  } else {
-    const o = s.rules.woods[d ?? 0]!;
-    f.fuel += WOOD_BURN[o]!;
-    if (o === 'smoky') f.smoke = Math.max(f.smoke, 30);
-    burnWood(s, d ?? 0);
-  }
-  f.banked = false;
   if (wasOut) {
     say(s, FIRE_MSG.revived(wh), ev);
     ev.push({ type: 'fire-lit', x: f.x, y: f.y });
   }
+  if (k === 'stick') {
+    f.fuel += STICK_BURN;
+    f.flare = Math.max(f.flare ?? 0, 3);
+  } else if (k === 'boughs') {
+    f.fuel += 8;
+    f.smoke = Math.max(f.smoke, 45);
+  } else {
+    // Seen as it catches (2026-11-28, the user: "add wood to a fire, seeing how well it burns"): quick wood
+    // flares up high, smoky wood smokes, long-burning wood settles low. What it is comes later (`woodLesson`).
+    const wood = d ?? 0;
+    const o = s.rules.woods[wood]!;
+    f.fuel += WOOD_BURN[o]!;
+    if (o === 'smoky') f.smoke = Math.max(f.smoke, 30);
+    if (o === 'quick') f.flare = Math.max(f.flare ?? 0, 20);
+    say(s, FIRE_MSG.woodCatches(lookName('wood', wood), o), ev);
+    burnWood(s, wood);
+    if (free(s) && !has(s, 'firewood')) remember(s, 'free-wood');
+  }
+  f.banked = false;
+}
+
+/** The firewood to put on a fire: the first carried; with free builds and none carried, each of the valley's woods in turn. */
+function feedWood(s: GameState): number {
+  const slot = slotOf(s, 'firewood');
+  if (slot >= 0) return s.inventory[slot]!.d ?? 0;
+  return recall(s, 'free-wood') % s.rules.woods.length;
 }
 
 /** A fire's minute: fuel burns (faster in wind), then the coals cool; banked coals keep. */
@@ -425,6 +471,7 @@ export function fireMinute(s: GameState, w: World, ev: SimEvent[], wind: number,
   const wh = who(s.protagonist);
   for (const f of s.fires) {
     f.smoke = Math.max(0, f.smoke - 1);
+    if (f.flare) f.flare = f.fuel > 0 ? f.flare - 1 : 0;
     if (f.banked) {
       f.coals -= 1;
       continue;
@@ -444,6 +491,13 @@ export function fireMinute(s: GameState, w: World, ev: SimEvent[], wind: number,
   const out = s.fires.filter((f) => f.fuel <= 0 && f.coals <= 0);
   if (out.some((f) => near(s, f, 8))) say(s, FIRE_MSG.out(wh), ev);
   s.fires = s.fires.filter((f) => f.fuel > 0 || f.coals > 0);
+  // A fire that's gone out leaves its ring of stones, to be laid again (2026-11-28, the user: "a burnt out fire
+  // should be able to be resetup"): an empty laid fire. Not a signal fire's pile on the heights.
+  for (const f of out) {
+    if (f.signal || s.builds.some((b) => b.x === f.x && b.y === f.y)) continue;
+    s.builds.push({ kind: LAY, x: f.x, y: f.y, items: [] });
+    s.builds.sort((a, c) => a.y - c.y || a.x - c.x || (a.kind < c.kind ? -1 : 1));
+  }
   // What burned wood taught.
   const lessons = s.pending.filter((p) => p.kind === 'wood' && p.t <= s.tick);
   if (lessons.length) {
@@ -523,14 +577,18 @@ export const FIRE_ACTIONS: ActionDef[] = [
     // Placed from the Make panel (it offers no menu row of its own): clear a spot, ring it, put in what's carried.
     id: 'place:fire',
     unlisted: true,
-    offer: (s, w, t, front) => (front && !fireSiteProblem(s, w, t) ? 'Clear a spot and lay a fire' : null),
+    offer: (s, w, t, front) => (front && !fireSiteProblem(s, w, t) ? (layAt(s, t) ? 'Lay the fire' : 'Clear a spot, ring it with stones, and lay a fire') : null),
     minutes: 4,
     done: (s, _w, t, ev) => {
-      const { x, y } = xy(t);
-      const b: Build = { kind: LAY, x, y, items: [] };
-      s.builds.push(b);
-      s.builds.sort((a, c) => a.y - c.y || a.x - c.x || (a.kind < c.kind ? -1 : 1));
-      say(s, FIRE_MSG.ringed(who(s.protagonist)), ev);
+      let b = layAt(s, t);
+      if (!b) {
+        const { x, y } = xy(t);
+        b = { kind: LAY, x, y, items: [] };
+        if (!free(s)) takeRingStones(s);
+        s.builds.push(b);
+        s.builds.sort((a, c) => a.y - c.y || a.x - c.x || (a.kind < c.kind ? -1 : 1));
+        say(s, FIRE_MSG.ringed(who(s.protagonist)), ev);
+      }
       if (free(s)) layFree(s, b);
       else layIn(s, b, ev);
     },
@@ -546,24 +604,41 @@ export const FIRE_ACTIONS: ActionDef[] = [
     },
     spent: (s, _w, t) => {
       const b = layAt(s, t)!;
-      return canLayIn(s, b) ? null : `needs ${layLacks(s, b)}`;
+      return free(s) || canLayIn(s, b) ? null : `needs ${layLacks(s, b)}`;
     },
     minutes: 2,
     done: (s, _w, t, ev) => {
       const b = layAt(s, t);
-      if (b) layIn(s, b, ev);
+      if (b && free(s)) layFree(s, b);
+      else if (b) layIn(s, b, ev);
     },
   },
   {
     id: 'unlay-fire',
-    offer: (s, _w, t) => (layAt(s, t) ? 'Take the laid fire apart' : null),
+    // What's in it comes out; the ring of stones stays.
+    offer: (s, _w, t) => (layAt(s, t)?.items?.length ? 'Take the laid fire apart' : null),
     minutes: 2,
     done: (s, _w, t, ev) => {
       const b = layAt(s, t);
       if (!b) return;
       for (const it of b.items ?? []) giveOrDrop(s, it.k, it.n, it.d);
-      s.builds = s.builds.filter((x) => x !== b);
+      b.items = [];
       say(s, FIRE_MSG.unlaid(who(s.protagonist)), ev);
+    },
+  },
+  {
+    id: 'take-ring',
+    offer: (s, _w, t) => {
+      const b = layAt(s, t);
+      return b && !b.items?.length ? 'Take up the ring stones' : null;
+    },
+    minutes: 3,
+    done: (s, _w, t, ev) => {
+      const b = layAt(s, t);
+      if (!b) return;
+      s.builds = s.builds.filter((x) => x !== b);
+      giveOrDrop(s, 'stone', RING_STONES);
+      say(s, FIRE_MSG.ringTaken(who(s.protagonist)), ev);
     },
   },
   {
@@ -602,14 +677,14 @@ export const FIRE_ACTIONS: ActionDef[] = [
       id: `feed-${k}`,
       offer: (s, _w, t) => {
         const f = fireAt(s, t);
-        if (!f || (!burning(f) && f.coals <= 0) || !has(s, k)) return null;
-        if (k === 'firewood') return `Put ${itemName(s, s.inventory[slotOf(s, 'firewood')]!)} on the fire`;
+        if (!f || (!burning(f) && f.coals <= 0) || (!has(s, k) && !free(s))) return null;
+        if (k === 'firewood') return `Put ${itemName(s, { k: 'firewood', n: 1, d: feedWood(s) })} on the fire`;
         return k === 'stick' ? 'Put a stick on the fire' : 'Throw green boughs on the fire';
       },
       minutes: 1,
       done: (s, _w, t, ev) => {
         const f = fireAt(s, t);
-        if (f) addFuel(s, f, k, k === 'firewood' ? s.inventory[slotOf(s, 'firewood')]?.d : undefined, ev);
+        if (f) addFuel(s, f, k, k === 'firewood' ? feedWood(s) : undefined, ev);
       },
     }),
   ),

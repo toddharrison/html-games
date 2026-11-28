@@ -49,3 +49,5 @@ Once lit, fire has its own rules because so much depends on it.
 ### 8.4 Skills
 
 Five skills, each level 0–5: firecraft, foraging, fishing, hunting, crafting. They rise with use, including failed attempts. Higher skill means better success odds and shorter task times. There are no skill points to spend.
+
+**A fire's ring** (2026-11-28): a fire is laid in a ring of four stones the kid has gathered (loose stones by the water and on rocky ground, or pieces pried off rock). The ring stays when the fire is out, to be laid and lit again; taken up, the stones come back. Wood put on a fire is seen as it catches (flaring, settling low, smoking); what it is is known once it has burned a while.

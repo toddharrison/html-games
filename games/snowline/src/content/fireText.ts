@@ -20,7 +20,17 @@ export const FIRE_MSG = {
           : `The ${wood} burned steadily.`,
   revived: (w: Who) => `${w.name} blew on the coals until they caught again.`,
   burnedDown: (_w: Who) => `The fire had burned down to coals.`,
-  out: (_w: Who) => `The fire went out.`,
+  out: (_w: Who) => `The fire went out. The ring of stones is still there, ready to lay again.`,
+  /** Wood put on a fire, as it catches: what anyone would see (what it is, once it has burned a while: `woodBurned`). */
+  woodCatches: (wood: string, outcome: string) =>
+    outcome === 'long-burning'
+      ? `The ${wood} caught slowly and settled into a low, steady burn.`
+      : outcome === 'smoky'
+        ? `The ${wood} hissed, and thick white smoke rolled up off it.`
+        : outcome === 'quick'
+          ? `The ${wood} caught at once, and the flames leapt up high and bright.`
+          : `The ${wood} caught and burned evenly.`,
+  ringTaken: (w: Who) => `${w.name} took up the stones of the old fire ring.`,
   embersDied: (_w: Who) => `The embers in the bark had gone cold.`,
   lightning: () => `Lightning struck high on the slope. Something up there was burning.`,
   sparks: (w: Who, stone: string, weak: boolean) =>

@@ -5,7 +5,7 @@ import { F, T, WATER } from '../src/content/terrain.ts';
 import { availableActions } from '../src/sim/actions.ts';
 import { sleepQuality } from '../src/sim/body.ts';
 import { buildDef, buildSiteProblem, craftOptions, makeBook } from '../src/sim/craft.ts';
-import { fireSiteProblem, layAt, layParts, layReady, strikeSnag } from '../src/sim/fire.ts';
+import { fireSiteProblem, layAt, layParts, layReady, RING_STONES, ringStones, strikeSnag } from '../src/sim/fire.ts';
 import { DAY, MIN, SUPPLY } from '../src/content/balance.ts';
 import { count, give } from '../src/sim/inventory.ts';
 import { fact, knowsTechnique } from '../src/sim/knowledge.ts';
@@ -34,6 +34,8 @@ function setup(opts: { edit?: (w: World) => void; rules?: (r: Rules) => void; wh
 }
 
 function act(s: GameState, w: World, action: string, tile: number): SimEvent[] {
+  // A new fire's ring takes stones (2026-11-28): handed over just before, so they don't crowd out the rest.
+  if (action === 'place:fire' && !layAt(s, tile) && ringStones(s) < RING_STONES) give(s, 'stone', RING_STONES);
   const ev = step(s, w, [{ t: s.tick, c: 'act', action, tile }]);
   if (!s.task) throw new Error(`${action} did not start: ${availableActions(s, w).map((a) => a.action).join(', ')}`);
   for (let k = 0; s.task && k < 100000; k++) ev.push(...step(s, w, []));
@@ -117,7 +119,23 @@ describe('laying a fire (SPEC 8.3)', () => {
   it('says why a spot will not do', () => {
     const { state, world } = setup({ edit: (w) => ((w.terrain[FRONT] = T.shallows), (w.water[FRONT] = WATER.lake)) });
     expect(fireSiteProblem(state, world, FRONT)).toBe('not on the water');
+    // Open ground will do, once there are stones for the ring.
+    expect(fireSiteProblem(state, world, idx(130, 130))).toBe(`needs ${RING_STONES} stones for the ring`);
+    give(state, 'stone', RING_STONES);
     expect(fireSiteProblem(state, world, idx(130, 130))).toBeNull();
+  });
+
+  it('the ring takes the stones, never a spark-stone, and stays when the fire is taken apart; taken up, the stones come back', () => {
+    const { state, world } = sparksReady('catches');
+    act(state, world, 'place:fire', FRONT);
+    expect(ringStones(state)).toBe(0);
+    expect(count(state, 'stone', 0)).toBe(1);
+    act(state, world, 'unlay-fire', FRONT);
+    expect(layAt(state, FRONT)?.items).toEqual([]);
+    expect(availableActions(state, world).some((a) => a.action === 'unlay-fire')).toBe(false);
+    act(state, world, 'take-ring', FRONT);
+    expect(layAt(state, FRONT)).toBeNull();
+    expect(ringStones(state)).toBe(RING_STONES);
   });
 
   it('a laid fire waits for tinder and sticks, and can be taken apart again', () => {
@@ -133,7 +151,7 @@ describe('laying a fire (SPEC 8.3)', () => {
     act(state, world, 'lay-fire', FRONT);
     expect(layReady(layAt(state, FRONT)!)).toBe(true);
     act(state, world, 'unlay-fire', FRONT);
-    expect(layAt(state, FRONT)).toBeNull();
+    expect(layAt(state, FRONT)?.items).toEqual([]);
     expect(count(state, 'stick')).toBe(2);
     expect(count(state, 'tinder', 0)).toBe(1);
   });
@@ -171,10 +189,13 @@ describe('fire by sparks', () => {
     const { state, world } = sparksReady('catches');
     state.rules.tinders[0] = 'slow';
     state.known.techniques = state.known.techniques.filter((t) => t !== 'tinder-nest');
-    give(state, 'tinder', 30, 0);
+    give(state, 'stone', RING_STONES);
+    give(state, 'tinder', 22, 0);
     for (let k = 0; k < 40 && !knowsTechnique(state, 'tinder-nest'); k++) {
       tryLight(state, world, 'sparks');
-      state.fires = []; // lit: put it out and try again, for the next failure
+      // Lit: put it out (its ring stays) and try again, for the next failure.
+      if (state.fires.length) state.builds.push({ kind: 'fire-lay', x: 128, y: 129, items: [] });
+      state.fires = [];
     }
     expect(state.memory['thought:clue:nest']).toBe(2);
     expect(knowsTechnique(state, 'tinder-nest'), 'thinking it through twice is the insight').toBe(true);
@@ -265,6 +286,40 @@ describe('a fire burning', () => {
     expect(state.fires[0]!.coals).toBeGreaterThan(0);
     minutes(state, world, 60);
     expect(state.fires).toHaveLength(0);
+  });
+
+  it('a fire that goes out leaves its ring, to be laid and lit again', () => {
+    const { state, world } = lit();
+    minutes(state, world, 91);
+    expect(state.fires).toHaveLength(0);
+    const ring = layAt(state, FRONT)!;
+    expect(ring.items).toEqual([]);
+    give(state, 'tinder', 1, 0);
+    give(state, 'stick', 2);
+    act(state, world, 'lay-fire', FRONT);
+    expect(layReady(layAt(state, FRONT)!)).toBe(true);
+  });
+
+  it('wood put on is seen as it catches: quick wood flares up, and the flare dies down', () => {
+    const { state, world } = setup({ rules: (r) => (r.woods[1] = 'quick') });
+    state.fires.push({ x: 128, y: 129, fuel: 30, coals: 0, banked: false, smoke: 0, signal: false });
+    give(state, 'firewood', 1, 1);
+    const ev = act(state, world, 'feed-firewood', FRONT);
+    expect(ev.some((e) => e.type === 'say' && e.text.includes('leapt up high'))).toBe(true);
+    expect(state.fires[0]!.flare).toBeGreaterThan(0);
+    minutes(state, world, 25);
+    expect(state.fires[0]?.flare ?? 0).toBe(0);
+  });
+
+  it('with free builds, wood goes on from nothing, each of the valley\'s woods in turn', () => {
+    const { state, world } = lit();
+    state.dev = { safe: false, free: true };
+    const before = state.fires[0]!.fuel;
+    act(state, world, 'feed-firewood', FRONT);
+    act(state, world, 'feed-firewood', FRONT);
+    expect(state.fires[0]!.fuel).toBeGreaterThan(before);
+    expect(state.memory['free-wood']).toBe(2);
+    expect(count(state, 'firewood')).toBe(0);
   });
 
   it('firewood keeps it going, and teaches what the wood does', () => {
@@ -521,7 +576,11 @@ describe('the Make page (SPEC 8.2)', () => {
       { key: 'stone:2', level: 'known', value: 'sparks', how: 'test', tick: 0 },
     );
     expect(fire().parts.some((p) => p.unknown)).toBe(false);
-    expect(fire().parts.map((p) => p.name)[1]).toBe('sticks for kindling');
-    expect(fire().parts.map((p) => p.name)[3]).toMatch(/^a piece of the /);
+    // Stones for its ring come first (2026-11-28), until a ring stands empty to lay again.
+    expect(fire().parts.map((p) => p.name)[0]).toBe('stones for a ring');
+    expect(fire().parts.map((p) => p.name)[2]).toBe('sticks for kindling');
+    expect(fire().parts.map((p) => p.name)[4]).toMatch(/^a piece of the /);
+    state.builds.push({ kind: 'fire-lay', x: 130, y: 130, items: [] });
+    expect(fire().parts.map((p) => p.name)[0]).not.toBe('stones for a ring');
   });
 });

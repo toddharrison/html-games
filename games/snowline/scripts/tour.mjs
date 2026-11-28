@@ -72,7 +72,7 @@ try {
   await shot('start');
   // The first thought: the game stops for it.
   await speed(16);
-  await b.waitFor("document.querySelector('.note')", 30000);
+  await b.waitFor("document.querySelector('.paper-note')", 30000);
   await speed(1);
   await shot('note');
   await key('ArrowDown', 700);

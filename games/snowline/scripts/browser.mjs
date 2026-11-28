@@ -123,7 +123,7 @@ export async function openBrowser({ width = 1152, height = 648 } = {}) {
     },
     /** Thoughts and insights pause the game as notes, and a new run opens on pages of the waking scene and then the notebook: read away any that are up (each can't be closed for 400 ms). */
     async clearNotes() {
-      for (let k = 0; k < 30 && (await evaluate("!!document.querySelector('.note, .waking-page')")); k++) {
+      for (let k = 0; k < 30 && (await evaluate("!!document.querySelector('.paper-note, .waking-page')")); k++) {
         await sleep(450);
         await evaluate("document.querySelector('.overlay').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
       }

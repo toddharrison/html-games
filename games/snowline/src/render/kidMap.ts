@@ -361,7 +361,8 @@ function blobField(points: { x: number; y: number; r: number }[]): (x: number, y
 }
 
 /** Fill where `inside` holds with crayon scribble (or solid), and run a pencil line round its edge. */
-function crayon(g: CanvasRenderingContext2D, inside: (x: number, y: number) => boolean, fill: string, edge: string | null, salt: number, solid = false): void {
+/** Fill the area `inside` with crayon, with a pencil edge; returns its mask (opaque inside), to keep other lines out of it. */
+function crayon(g: CanvasRenderingContext2D, inside: (x: number, y: number) => boolean, fill: string, edge: string | null, salt: number, solid = false): HTMLCanvasElement {
   const S = KID_MAP_SIZE;
   const mask = document.createElement('canvas');
   mask.width = mask.height = S;
@@ -390,7 +391,7 @@ function crayon(g: CanvasRenderingContext2D, inside: (x: number, y: number) => b
   fg.globalCompositeOperation = 'destination-in';
   fg.drawImage(mask, 0, 0);
   g.drawImage(fillC, 0, 0);
-  if (!edge) return;
+  if (!edge) return mask;
   const at = (x: number, y: number) => x >= 0 && y >= 0 && x < S && y < S && on[y * S + x] === 1;
   g.fillStyle = edge;
   for (let y = 0; y < S; y++) {
@@ -399,6 +400,7 @@ function crayon(g: CanvasRenderingContext2D, inside: (x: number, y: number) => b
       g.fillRect(x - 0.6, y - 0.6, 1.8, 1.8);
     }
   }
+  return mask;
 }
 
 /** The survivor's map of the valley, drawn into `g` (KID_MAP_SIZE square). */
@@ -523,9 +525,14 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
       }
     }
   }
+  // Where the lake and tarns are drawn: the creeks stop at their shores (2026-11-28, the user: a river ran on
+  // into the lake, forks and all).
+  let waterMask: HTMLCanvasElement | null = null;
+  let inWater = (_x: number, _y: number) => false;
   if (wet.length) {
     const field = blobField(wet);
-    crayon(g, (x, y) => field(x, y) > 0.5, 'rgba(120,172,215,0.38)', WATER_INK, 2, true);
+    inWater = (x, y) => field(x, y) > 0.5;
+    waterMask = crayon(g, inWater, 'rgba(120,172,215,0.38)', WATER_INK, 2, true);
     // Waves: little squiggles here and there, well inside the water.
     for (let y = 40; y < S; y += 34) {
       for (let x = 40 + ((y / 34) % 2) * 17; x < S; x += 44) {
@@ -611,11 +618,20 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
       runs.push(run);
     }
   }
+  // Drawn on a sheet of their own with the water cut out of it, so each creek ends at the shore.
+  const creeks = document.createElement('canvas');
+  creeks.width = creeks.height = S;
+  const cg = creeks.getContext('2d')!;
   runs.forEach((run, k) => {
     const pts = smooth(run, 3);
-    pencil(g, pts, 'rgba(110,165,215,0.5)', 5, 700 + k);
-    pencil(g, pts, WATER_INK, 2.2, 800 + k);
+    pencil(cg, pts, 'rgba(110,165,215,0.5)', 5, 700 + k);
+    pencil(cg, pts, WATER_INK, 2.2, 800 + k);
   });
+  if (waterMask) {
+    cg.globalCompositeOperation = 'destination-out';
+    cg.drawImage(waterMask, 0, 0);
+  }
+  g.drawImage(creeks, 0, 0);
   // The longest gets a name.
   const longest = runs.reduce<Pt[] | null>((b, r) => (r.length > (b?.length ?? 5) ? r : b), null);
 
@@ -790,8 +806,9 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
   // Names for the big things, after the places', if there's room.
   if (lakeN > 12) write(g, 'the lake', lakeX / lakeN - 30, lakeY / lakeN + 6, 20, WATER_INK, 12, placed);
   if (longest) {
-    const m = longest[Math.floor(longest.length / 2)]!;
-    label(g, 'creek', m, 14, WATER_INK, 13, placed);
+    // Named at the middle of what's drawn of it, never out on the lake.
+    const dry = longest.filter(([x, y]) => !inWater(x, y));
+    if (dry.length) label(g, 'creek', dry[Math.floor(dry.length / 2)]!, 14, WATER_INK, 13, placed);
   }
   if (peaks.length >= 4) {
     const far = peaks.reduce((b, p) => (p[2] > b[2] ? p : b));

@@ -510,6 +510,8 @@ export class App {
     if (this.modal === 'journal') {
       if (a === 'pause' || a === 'journal') this.setModal(null);
       else if (a === 'left' || a === 'right') this.turnPage(a === 'right' ? 1 : -1);
+      // Up and down look up and down a page taller than the view (the map).
+      else if (a === 'up' || a === 'down') this.overlay.querySelector('.journal .page')?.scrollBy({ top: (a === 'down' ? 1 : -1) * 120, behavior: 'smooth' });
       return;
     }
     if (this.modal === 'map') {

@@ -25,8 +25,8 @@ export const FIRST_THOUGHTS = {
     hint: 'C opens Make: what you know how to make, and what each thing needs. A fire is first.',
   },
   gather: {
-    text: "A fire needs something dry that'll catch, little sticks, then bigger wood. There's stuff all over the ground.",
-    hint: 'Hover over things to see what they are; right-click to pick them up. Make (C) shows what the fire still needs.',
+    text: "A fire needs a ring of stones round it, something dry that'll catch, little sticks, then bigger wood. There's stuff all over the ground.",
+    hint: 'Hover over things to see what they are; right-click to pick them up. Loose stones lie by the water and on rocky ground. Make (C) shows what the fire still needs.',
   },
   fire: {
     text: 'How do I light it without matches? Some rocks spark if you hit them with steel. I could try the rocks around here.',

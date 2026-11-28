@@ -14,7 +14,7 @@ import { canSee, inSeason } from '../sim/actionKit.ts';
 import { PLANTS } from '../content/decks.ts';
 import { warning } from '../sim/animals.ts';
 import { siteAt } from '../sim/craft.ts';
-import { fireSiteProblem, layAt, layReady } from '../sim/fire.ts';
+import { fireSiteProblem, layAt, layReady, RING_STONES, ringStones } from '../sim/fire.ts';
 import { count, has, hasRoom } from '../sim/inventory.ts';
 import { ROWS, fact, knowsTechnique } from '../sim/knowledge.ts';
 import { describeTemper } from '../sim/newGame.ts';
@@ -378,6 +378,18 @@ export class Bot {
       const go = this.goAdjacentTo('tinder', (i) => okTinder(i) || source(i), 8000);
       // Nothing near enough: on to sticks and wood, with what there is.
       if (go && (goodTinder < 4 || !has(s, 'stick'))) return go;
+    }
+    // Stones for the fire's ring, unless there's a ring near to lay again.
+    if (!s.builds.some((b) => b.kind === 'fire-lay' && Math.abs(b.x - s.player.x) + Math.abs(b.y - s.player.y) <= 30) && ringStones(s) < RING_STONES) {
+      const stones = (i: number) => looseAt(s, w, i) === L.stones && hasRoom(s, 'stone');
+      const near = this.gatherNear(stones);
+      if (near) return near;
+      // Or pried off a rock that isn't the spark-stone.
+      const front = frontTile(s);
+      const plainRock = (i: number) => w.feature[i] === F.outcrop && fact(s, 'stone', w.data[i]!)?.value !== 'sparks' && hasRoom(s, 'stone', w.data[i]!);
+      if (front >= 0 && plainRock(front)) return this.act('take-stone', front);
+      const go = this.goAdjacentTo('ring stones', (i) => stones(i) || plainRock(i), 8000);
+      if (go) return go;
     }
     if (count(s, 'stick') < 2) {
       const twigs = (i: number) => looseAt(s, w, i) === L.twigs || looseAt(s, w, i) === L.branch;

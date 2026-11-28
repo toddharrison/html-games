@@ -58,6 +58,9 @@ const OBVIOUS = [
   'fire-embers',
   'fire-sparks',
   'fire-drill',
+  // A fire going (or coals): put wood on it and watch how it burns; a stick, with no wood.
+  'feed-firewood',
+  'feed-stick',
   // A rock: strike it to see what it does (offered only until that's known), then pry a piece loose.
   'strike-outcrop',
 ];

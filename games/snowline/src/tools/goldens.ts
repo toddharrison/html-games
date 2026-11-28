@@ -57,7 +57,7 @@ export const GOLDENS: Golden[] = [
       { t: 21000, c: 'goto', x: 150, y: 175, onto: true, action: null, at: 'front' },
     ]).sort((a, b) => a.t - b.t),
     worldHash: '321d83ba',
-    stateHash: 'abaa2b0b',
+    stateHash: '62dea258',
   },
   {
     // Another valley: a debug fire after dark, a walk through the night, and a teleport back to the start.
@@ -80,7 +80,7 @@ export const GOLDENS: Golden[] = [
       ...walk([[3, 24000, 800]]),
     ],
     worldHash: 'fab555fd',
-    stateHash: 'fab7e0b6',
+    stateHash: '3c426d19',
   },
 ];
 

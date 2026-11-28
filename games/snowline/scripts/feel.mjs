@@ -1,6 +1,6 @@
 // What the kid is going through, on screen (render/feel.ts): a run on the default valley with each state
 // set through the debug hook, screenshotted: insects at dusk by the water, sick, fever, a wound, cold,
-// worn out, faint, soaked.
+// worn out, faint, soaked, hypothermic, frostbitten, and snow falling where it's freezing.
 //
 //   node scripts/feel.mjs   -> renders/feel/<state>.png
 
@@ -23,6 +23,10 @@ const cases = {
   tired: "s.vitals.rest = 2; s.conditions.push({ id: 'exhaustion', sev: 80, since: 0, until: s.tick + 1e7 })",
   faint: 's.vitals.health = 10',
   wet: 's.player.wet = 90',
+  hypothermia: "s.vitals.warmth = 2; s.conditions.push({ id: 'hypothermia', sev: 90, since: 0, until: 1e12 })",
+  frostbite: "s.vitals.warmth = 30; s.conditions.push({ id: 'frostbite-hands', sev: 70, since: 0, until: 1e12 }, { id: 'frostbite-feet', sev: 40, since: 0, until: 1e12 }); s.memory['frost-bitten-hands'] = 1",
+  // Rain high up on a cold morning, long before the snowline: it falls as snow.
+  snowfall: "s.tick = 19 * 28800 + (8 * 60 - 11 * 60) * 20; s.weather.f = s.weather.f.map(() => 4); window.__snowline.queue({ c: 'debug-teleport', x: 234, y: 208 })",
 };
 try {
   for (const [name, js] of Object.entries(cases)) {

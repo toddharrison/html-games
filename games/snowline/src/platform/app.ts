@@ -419,7 +419,7 @@ export class App {
     this.updateLook(st);
     const mark = this.look && this.modal === null && (this.look.primary || this.look.options.length) ? { x: this.look.x, y: this.look.y } : null;
     this.camera = this.renderer.draw(st, alpha, now, this.debug && !this.debug.el.hidden ? this.hover : null, this.placing ? null : mark, this.ghost(st));
-    this.hud.update(st, this.taskLabel);
+    this.hud.update(st, this.taskLabel, s.world);
     this.debug?.update(s, this.hover, now);
     this.sound.update(this.modal === null || this.modal === 'menu' ? st : null, s.world, this.loop.speed);
     if (st.over && !this.overShown && this.modal === null) {

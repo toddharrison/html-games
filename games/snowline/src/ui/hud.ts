@@ -6,7 +6,9 @@ import { partOfDay } from '../content/text.ts';
 import type { GameState } from '../sim/state.ts';
 import { clock, formatClock } from '../sim/time.ts';
 import { WEATHER } from '../content/weather.ts';
-import { weatherAt } from '../sim/weather.ts';
+import { weatherAt, weatherNow } from '../sim/weather.ts';
+import { WEATHER_TEXT } from '../content/weatherText.ts';
+import type { World } from '../sim/world.ts';
 import { TECHNIQUES } from '../content/insights.ts';
 import { h } from './dom.ts';
 import { slipKey, slipRows } from './feeling.ts';
@@ -44,12 +46,14 @@ export class Hud {
     this.lastKey = '';
   }
 
-  update(s: GameState, taskLabel: string | null): void {
+  update(s: GameState, taskLabel: string | null, w?: World): void {
     const c = clock(s.tick);
     const watch = s.inventory.some((i) => i.k === 'watch');
     const sleeping = s.sleep ? (s.sleep.awake ? ' · resting' : ' · asleep') : '';
     const wid = weatherAt(s);
-    const sky = wid === 'clear' ? '' : ` · ${WEATHER[wid].name}`;
+    // Wet weather where it's falling as snow is called that.
+    const snowName = w && weatherNow(s, w).snow ? WEATHER_TEXT.snowName[wid] : undefined;
+    const sky = wid === 'clear' ? '' : ` · ${snowName ?? WEATHER[wid].name}`;
     const text = `Day ${c.day} · ${watch ? formatClock(c) : partOfDay(c.minute)}${sky}${sleeping}`;
     if (text !== this.when.textContent) this.when.textContent = text;
 

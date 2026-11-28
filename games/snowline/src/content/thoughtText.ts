@@ -161,3 +161,44 @@ export const FULL_THOUGHT: ThoughtText = {
   text: "My hands are full. If I had something to carry things in...",
   hint: 'What does not fit is set down at your feet. Put things down from your pockets (I) to make room.',
 };
+
+/**
+ * The cold getting into the body (2026-11-28): said at once, the first time each stage comes on, and
+ * again after a while if it comes back (sim/cold.ts).
+ */
+export const COLD_THOUGHTS = {
+  hypothermia: {
+    text: "My hands won't do what I tell them. Everything's slow and clumsy. I have to get warm now, while I still can.",
+    hint: 'Hypothermia. A fire, shelter out of the wind, dry clothes. It gets harder to light a fire the colder you are.',
+  },
+  'hypothermia-severe': {
+    text: "I've stopped shivering. I feel... almost warm. I just want to lie down for a minute.",
+    hint: "That's the cold winning. Don't sleep out here: get to a fire or shelter.",
+  },
+  'numb-hands': {
+    text: "My fingers have gone white and I can't feel them.",
+    hint: "Frostnip. Warm them slowly: by a fire, or under your arms. Don't rub them.",
+  },
+  'numb-feet': {
+    text: "I can't feel my toes. My feet are like blocks of wood.",
+    hint: 'Frostnip. Dry socks and boots, and warm them slowly by a fire. Stay out of the water.',
+  },
+  'frostbite-hands': {
+    text: 'There are blisters on my fingers, and they hurt now they are warming up. Frostbite.',
+    hint: 'Keep them warm and dry, and never let them freeze again: that does the most harm.',
+  },
+  'frostbite-feet': {
+    text: 'My toes have gone hard and grey-white, with blisters. Frostbite.',
+    hint: 'Keep them warm and dry, and never let them freeze again. Walking will be slower for a while.',
+  },
+  'lasting-hands': {
+    text: "My fingers never quite came back. They're stiff and clumsy, and they ache in the cold.",
+  },
+  'lasting-feet': {
+    text: "My toes never quite came back. I can't walk the way I used to.",
+  },
+  numb: {
+    text: "My hands are shaking too much to hold anything steady. I can't make the sparks go where I want.",
+    hint: 'Warm up a little first if you can: out of the wind, hands under your arms.',
+  },
+} satisfies Record<string, ThoughtText>;

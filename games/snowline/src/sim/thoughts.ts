@@ -5,7 +5,7 @@
 // (`clue`) comes at once. Reads the state; writes only `memory` (`thought:<id>` counts and `thought-at`),
 // the log, and a `thought` event for the screen.
 
-import { BEAR_TRAIL_THOUGHT, CLUES, FIRE_THOUGHTS, FIRST_THOUGHTS, FULL_THOUGHT, NOTICING, type ThoughtText } from '../content/thoughtText.ts';
+import { BEAR_TRAIL_THOUGHT, CLUES, COLD_THOUGHTS, FIRE_THOUGHTS, FIRST_THOUGHTS, FULL_THOUGHT, NOTICING, type ThoughtText } from '../content/thoughtText.ts';
 import { L } from '../content/loose.ts';
 import { T, TRAIL_BY } from '../content/terrain.ts';
 import { count, has } from './inventory.ts';
@@ -152,6 +152,16 @@ export function thinkMinute(s: GameState, w: World, events: SimEvent[]): void {
     return;
   }
   if (s.tick < FIRST_AT) return;
+  // The cold getting into the body (sim/cold.ts): said at once, most pressing first; again after twelve
+  // hours if it's still so; what never came back, once.
+  for (const id of Object.keys(COLD_THOUGHTS) as (keyof typeof COLD_THOUGHTS)[]) {
+    const key = `cold-pend:${id}`;
+    if (!s.memory[key]) continue;
+    delete s.memory[key];
+    const last = s.memory[`thought-last:cold:${id}`];
+    if (last !== undefined && (id.startsWith('lasting') || s.tick - last < 12 * 60 * MIN)) continue;
+    return think(s, `cold:${id}`, COLD_THOUGHTS[id], events);
+  }
   // A warning doesn't wait its turn: on a bear's trail with its prints in sight, say so now.
   if (onBearTrail(s, w) && s.tick - (s.memory['thought-last:bear-trail'] ?? -BEAR_GAP) >= BEAR_GAP) return think(s, 'bear-trail', BEAR_TRAIL_THOUGHT, events);
   const since = s.tick - (s.memory['thought-at'] ?? -THOUGHT_GAP);

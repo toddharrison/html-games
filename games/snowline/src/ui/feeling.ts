@@ -5,7 +5,7 @@
 
 import { CONDITIONS } from '../content/conditions.ts';
 import { FEELINGS, FEELING_OK, WET_HELP, WET_WORDS } from '../content/feelings.ts';
-import type { GameState } from '../sim/state.ts';
+import type { Condition, GameState } from '../sim/state.ts';
 import { h } from './dom.ts';
 
 interface FeelingRow {
@@ -41,9 +41,23 @@ function feelingRows(s: GameState): FeelingRow[] {
   for (const c of s.conditions) {
     if (c.since > s.tick) continue;
     const def = CONDITIONS[c.id];
-    rows.push({ name: def.name, word: def.word, value: null, urgency: 0.25 + (c.sev / 100) * 0.6, shape: def.shape });
+    rows.push({ name: def.name, word: conditionWord(s, c), value: null, urgency: 0.25 + (c.sev / 100) * 0.6, shape: def.shape, help: def.help });
   }
   return rows;
+}
+
+/**
+ * A condition's word now: one that creeps up (the cold) has a word for each stage, and none until it's
+ * noticeable; frostbite, once it has bitten, is called that until it's healed.
+ */
+function conditionWord(s: GameState, c: Condition): string | null {
+  const def = CONDITIONS[c.id];
+  if (!def.words) return def.word;
+  if (c.id === 'frostbite-hands' && s.memory['frost-bitten-hands']) return def.word;
+  if (c.id === 'frostbite-feet' && s.memory['frost-bitten-feet']) return def.word;
+  let w: string | null = null;
+  for (const [from, word] of def.words) if (c.sev >= from) w = word;
+  return w;
 }
 
 /** What needs seeing to, most pressing first. */

@@ -71,7 +71,8 @@ Each condition is a small state machine: onset, acute phase, recovery, with a se
 |---|---|---|---|
 | Food poisoning | Toxic plants, raw or spoiled food | Vomiting, hydration and nutrition loss, weakness for 1–2 days; the deadly bulb can kill | Rest, water |
 | Waterborne illness | Untreated water (delayed onset, 2–5 days) | Recurring cramps, hydration loss for a week | Boiled water, rest |
-| Hypothermia | Warmth at zero | Slowed actions, then health loss | Fire, dry clothes, shelter |
+| Hypothermia (2026-11-28) | Warmth under 15; as bad as the warmth is low | Clumsy hands and slow walking (worse the deeper it goes), fire much harder to light, rest and spirits drained; at its worst the shivering stops and the kid feels warm and wants to sleep, and sleeping out in it without a fire harms on top of the cold. Eases only slowly once warm | Fire, dry clothes, shelter, before the hands stop working |
+| Frostbite (2026-11-28) | Hands and feet below freezing, faster in wind, wet, or wading icy water; slower with warm layers, the hands tucked in asleep | Cold, then numb (frostnip: warms away in an hour), then frostbitten: hands clumsy (work and fire-lighting), feet slow, for days; past the worst, some never comes back (a little clumsy or slow for the rest of the run). Freezing again after a thaw does the most harm and can bring infection | Warm slowly by a fire or under the arms, don't rub, keep dry, never let it refreeze |
 | Going under | Wading a stream (more in the dark, worn out, or a poor swimmer; less in the lake's still shallows; never on gravel shallows) | Soaked through, warmth and morale lost | Fire, dry clothes |
 | Wound | Animal attack, tool slip when exhausted | Bleeding, pain, infection risk | Clean with boiled water, rest |
 | Infection | Untreated wound | Fever, health loss over days | Cleaning early; first-aid kit from wreckage |

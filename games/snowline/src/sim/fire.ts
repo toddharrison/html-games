@@ -4,6 +4,7 @@
 // teaches what the dealt tinder does; burning wood teaches what the dealt wood does.
 
 import { STICK_BURN, TINDER_CATCH, TOOL_WORK, WOOD_BURN } from '../content/recipes.ts';
+import { coldGrip } from './cold.ts';
 import { FIRE_MSG } from '../content/fireText.ts';
 import { itemDef } from '../content/items.ts';
 import { who } from '../content/messages.ts';
@@ -269,12 +270,16 @@ function light(s: GameState, _w: World, tile: number, m: Method, ev: SimEvent[])
   if (m === 'embers') p = Math.min(0.95, p * 1.4 + 0.2);
   if (m === 'match') p = Math.min(0.97, p * 1.5 + 0.3);
   if (outcome !== 'fails') p += 0.07 * level(s, 'firecraft') + (knowsTechnique(s, 'tinder-nest') ? 0.15 : 0);
+  // Shaking hands, numb fingers: the colder the kid, the harder it is to make it catch (sim/cold.ts).
+  const grip = coldGrip(s);
+  p *= (1 - grip.hypothermia * 0.45) * (1 - grip.hands * 0.35);
   // The tinder burns away either way: a failed try needs more put in.
   lay.items = (lay.items ?? []).filter((i) => i !== parts.tinder);
   if (!chance(s.rng['skill-checks'], Math.min(0.95, p))) {
     remember(s, 'fire-fails');
     const n = remember(s, `tinder-fail:${tinder}`);
     say(s, FIRE_MSG.wouldNotCatch(wh, lookName('tinder', tinder)), ev);
+    if (grip.hypothermia > 0.4 || grip.hands > 0.35) s.memory['cold-pend:numb'] = 1;
     if (outcome === 'fails' && n >= 2) learn(s, 'tinder', tinder, 'known', 'fails', 'it would never catch', ev);
     else if (n >= 2 && !fact(s, 'tinder', tinder)) learn(s, 'tinder', tinder, 'suspected', 'fails', 'it would not catch', ev);
     catchClue(s, tinder, outcome, m, ev);

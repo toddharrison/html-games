@@ -13,7 +13,10 @@ export type ConditionId =
   | 'quills'
   | 'bites'
   | 'sunburn'
-  | 'exhaustion';
+  | 'exhaustion'
+  | 'hypothermia'
+  | 'frostbite-hands'
+  | 'frostbite-feet';
 
 export interface ConditionDef {
   name: string;
@@ -36,6 +39,15 @@ export interface ConditionDef {
   clumsy?: number;
   /** Severity lost per minute while resting (asleep or resting), on top of the steady recovery. */
   restHeals?: number;
+  /**
+   * Words by how bad it is, for a condition that creeps up (2026-11-28): from each severity up, the word
+   * the slip shows; below the first, it doesn't show at all. `word` is used when there are none.
+   */
+  words?: [number, string][];
+  /** What helps, in the kid's words, for the "How I feel" page. */
+  help?: string;
+  /** Run by its own rules (sim/cold.ts), not by `minutes` and the steady recovery. */
+  managed?: true;
 }
 
 export const CONDITIONS: Record<ConditionId, ConditionDef> = {
@@ -85,4 +97,55 @@ export const CONDITIONS: Record<ConditionId, ConditionDef> = {
   bites: { name: 'insect bites', ends: 'The bites had stopped itching.', word: 'bitten', shape: '∴', minutes: 600, morale: 0.03, rest: 0.01 },
   sunburn: { name: 'sunburn', ends: 'The sunburn had faded.', word: 'burnt', shape: '○', minutes: 1440, morale: 0.01, hydration: 0.01 },
   exhaustion: { name: 'exhaustion', ends: 'The worst of the tiredness had lifted.', word: 'spent', shape: '_', minutes: 720, slow: 1.3, clumsy: 1.4, morale: 0.01, restHeals: 0.3 },
+  // The cold (2026-11-28): hypothermia follows the warmth down and eases only slowly once warm; frostbite
+  // builds on the hands and feet below freezing. Both run by their own rules in sim/cold.ts.
+  hypothermia: {
+    name: 'hypothermia',
+    ends: 'The deep cold had finally gone out of the body.',
+    word: 'hypothermic',
+    words: [
+      [1, 'hypothermic'],
+      [70, 'dangerously cold'],
+    ],
+    shape: '*',
+    minutes: 30 * 1440,
+    rest: 0.05,
+    morale: 0.05,
+    slow: 1.6,
+    clumsy: 2.1,
+    help: "get warm now, while my hands still work: a fire, shelter, dry clothes. Don't sleep out in it",
+    managed: true,
+  },
+  'frostbite-hands': {
+    name: 'frostbite on the hands',
+    ends: 'The feeling had come back into the fingers.',
+    word: 'frostbitten fingers',
+    words: [
+      [15, 'cold fingers'],
+      [35, 'numb fingers'],
+      [60, 'frostbitten fingers'],
+    ],
+    shape: '×',
+    minutes: 30 * 1440,
+    morale: 0.015,
+    clumsy: 1.7,
+    help: "warm them slowly, by a fire or under my arms. Don't rub them, and don't let them freeze again",
+    managed: true,
+  },
+  'frostbite-feet': {
+    name: 'frostbite on the feet',
+    ends: 'The feeling had come back into the toes.',
+    word: 'frostbitten toes',
+    words: [
+      [15, 'cold toes'],
+      [35, 'numb toes'],
+      [60, 'frostbitten toes'],
+    ],
+    shape: '¤',
+    minutes: 30 * 1440,
+    morale: 0.015,
+    slow: 1.6,
+    help: "dry socks and boots, and warm them slowly by a fire. Keep out of the water",
+    managed: true,
+  },
 };

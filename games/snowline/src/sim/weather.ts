@@ -19,7 +19,7 @@ import {
   WEATHER_IDS,
   type WeatherId,
 } from '../content/weather.ts';
-import { BLOWING, HOUR, MIN, START_MINUTE } from '../content/balance.ts';
+import { BAND_COOLING, BLOWING, DAY, DAY_CURVE, HOUR, MIN, NIGHT_POOLING, SEASON_BASE, SEASON_COOLING, START_MINUTE } from '../content/balance.ts';
 import { T } from '../content/terrain.ts';
 import { learn, see } from './knowledge.ts';
 import { say } from './log.ts';
@@ -112,6 +112,20 @@ export function snowBand(tick: number): number {
   return Math.max(0, 3 - Math.floor((day - SNOW_FROM) / SNOW_STEP));
 }
 
+/**
+ * The air's temperature at a tile before the weather (roughly degrees): the season cooling day by day,
+ * the time of day, the height, and cold air pooling on the valley floor at night.
+ */
+export function baseAir(s: GameState, band: number): number {
+  const c = clock(s.tick);
+  const h = c.hour;
+  const m = c.minute - h * 60;
+  const curve = DAY_CURVE[h]! + ((DAY_CURVE[h + 1]! - DAY_CURVE[h]!) * m) / 60;
+  const night = h < 6 || h >= 21;
+  const days = (s.tick / DAY) | 0;
+  return SEASON_BASE - SEASON_COOLING * days + curve - BAND_COOLING * band - (night && band === 0 ? NIGHT_POOLING : 0);
+}
+
 /** The weather where the survivor stands. */
 export function weatherNow(s: GameState, w?: World): { temp: number; wind: number; wetting: boolean; hot: boolean; snow: boolean; fog: number } {
   const id = weatherAt(s);
@@ -119,7 +133,8 @@ export function weatherNow(s: GameState, w?: World): { temp: number; wind: numbe
   const h = clock(s.tick).hour;
   const night = h < 6 || h >= 21;
   const band = w ? w.band[idx(s.player.x, s.player.y)]! : 0;
-  const snow = def.wet && band >= snowBand(s.tick);
+  // It falls as snow where the snowline has come down to, and anywhere it's freezing (2026-11-28).
+  const snow = def.wet && (band >= snowBand(s.tick) || baseAir(s, band) + (night ? def.night : def.day) < 0.5);
   return {
     temp: (night ? def.night : def.day) - (snow ? 3 : 0),
     wind: def.wind * (1 + band * 0.15),
@@ -158,7 +173,7 @@ export function weatherMinute(s: GameState, w: World, ev: SimEvent[], strike: ()
   // A new period: the sky changes, and signs may show.
   if (periodAt(s.tick) !== periodAt(s.tick - MIN)) {
     const prev = weatherAt(s, s.tick - MIN);
-    if (prev !== id && awake) say(s, WEATHER_TEXT.change[id], ev);
+    if (prev !== id && awake) say(s, (weatherNow(s, w).snow ? WEATHER_TEXT.snowChange[id] : undefined) ?? WEATHER_TEXT.change[id], ev);
     ev.push({ type: 'weather', id });
     if (awake && c.hour >= 5 && c.hour < 22) showSigns(s, ev);
   }

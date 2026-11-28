@@ -13,6 +13,15 @@ export const WEATHER_TEXT = {
     wind: 'The wind picked up, tearing at everything.',
     severe: 'The sky went dark as evening. Something worse than any storm so far was coming down the valley.',
   } satisfies Record<WeatherId, string>,
+  /** The same, where it falls as snow (2026-11-28). */
+  snowChange: {
+    drizzle: 'A few flakes of snow came drifting down.',
+    rain: 'It began to snow.',
+    thunderstorm: 'Snow came driving down the valley, thick and fast.',
+    severe: 'The sky went dark as evening, and the snow came down so thick the far side of the valley vanished.',
+  } as Partial<Record<WeatherId, string>>,
+  /** What the HUD calls wet weather where it falls as snow. */
+  snowName: { drizzle: 'flurries', rain: 'snow', thunderstorm: 'heavy snow', severe: 'blizzard' } as Partial<Record<WeatherId, string>>,
   sign: [
     'The wind swung round to blow off the lake.',
     'There was a ring round the moon.',

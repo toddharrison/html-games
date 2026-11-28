@@ -1,7 +1,7 @@
 // What the kid is going through, on the screen (2026-11-28): the body's state drawn over the scene so the
 // player sees it without opening the notebook. Insects swarm when they're really out and biting; sickness
 // greens the edges of the view, fever heats them, a wound throbs red, cold creeps in as frost, exhaustion
-// darkens and blinks, failing health drains the colour; on the kid, wet clothes drip, fever sweats, cold
+// (and the drowsiness of deep hypothermia) darkens and blinks, failing health drains the colour; on the kid, wet clothes drip, fever sweats, cold
 // shivers, a sprain limps. Render only: it reads the state and never feeds back.
 
 import { SCREEN_H, SCREEN_W } from '../content/balance.ts';
@@ -24,7 +24,9 @@ function severity(s: GameState, ids: string[]): number {
 /** How strongly each feeling shows, 0–1. */
 export function feelings(s: GameState): { sick: number; fever: number; wound: number; cold: number; tired: number; faint: number } {
   const v = s.vitals;
-  const tiredness = Math.max(severity(s, ['exhaustion']) * 0.8, v.rest < 15 ? (15 - v.rest) / 15 : 0);
+  // Worn out, or so cold the body wants to sleep (severe hypothermia, sim/cold.ts).
+  const hypo = severity(s, ['hypothermia']);
+  const tiredness = Math.max(severity(s, ['exhaustion']) * 0.8, v.rest < 15 ? (15 - v.rest) / 15 : 0, hypo >= 0.7 ? 0.45 + (hypo - 0.7) * 1.5 : 0);
   return {
     sick: severity(s, SICK) > 0 ? 0.35 + severity(s, SICK) * 0.65 : 0,
     fever: severity(s, ['infection']) > 0 ? 0.35 + severity(s, ['infection']) * 0.65 : 0,
@@ -39,7 +41,8 @@ export function feelings(s: GameState): { sick: number; fever: number; wound: nu
 export function survivorShake(s: GameState, moving: boolean, frame: number, timeMs: number): [number, number] {
   let dx = 0;
   let dy = 0;
-  if (s.vitals.warmth < 25 && !(s.sleep && !s.sleep.awake)) dx = Math.floor(timeMs / 70) % 2 ? 0.5 : -0.5;
+  // Shivering, until hypothermia is so deep the shivering stops: that stillness is the danger sign.
+  if (s.vitals.warmth < 25 && severity(s, ['hypothermia']) < 0.7 && !(s.sleep && !s.sleep.awake)) dx = Math.floor(timeMs / 70) % 2 ? 0.5 : -0.5;
   if (moving && frame === 1 && severity(s, ['sprain']) > 0) dy = 1;
   return [dx, dy];
 }

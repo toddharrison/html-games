@@ -12,6 +12,9 @@ import { dealRules, type Rules } from '../src/sim/rules.ts';
 import { decodeRun, encodeRun } from '../src/sim/runCode.ts';
 import type { Command, GameState, SimEvent } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
+import { coldMinute, lastingFrost } from '../src/sim/cold.ts';
+import { clumsyFactor } from '../src/sim/body.ts';
+import { ALL, weatherNow } from '../src/sim/weather.ts';
 import { idx, type World } from '../src/sim/world.ts';
 import { migrate, restore, toRecord } from '../src/platform/saves.ts';
 import { runTo, stateHash } from '../src/tools/runner.ts';
@@ -366,5 +369,105 @@ describe('saves and run codes', () => {
     expect(decodeRun(encodeRun('Ünïcødé ✓', p))?.seed).toBe('Ünïcødé ✓');
     expect(decodeRun('first-light')).toBeNull();
     expect(decodeRun('SL1.%%%')).toBeNull();
+  });
+});
+
+describe('the cold: hypothermia and frostbite (2026-11-28)', () => {
+  const freezing = { feel: -12, fire: 0, wind: 0.6, shelterWind: 0, asleep: false };
+  const byFire = { feel: 20, fire: 1, wind: 0, shelterWind: 0, asleep: false };
+  const minutes = (state: GameState, world: World, ctx: typeof freezing, n: number) => {
+    const ev: SimEvent[] = [];
+    let harm = 0;
+    for (let k = 0; k < n; k++) harm += coldMinute(state, world, ctx, ev);
+    return { ev, harm };
+  };
+
+  it('hypothermia follows the warmth down, makes work clumsy, and eases only slowly once warm', () => {
+    const { state, world } = setup();
+    const before = clumsyFactor(state);
+    state.vitals.warmth = 5;
+    minutes(state, world, freezing, 1);
+    const hypo = state.conditions.find((c) => c.id === 'hypothermia')!;
+    expect(hypo.sev).toBeGreaterThan(60);
+    expect(clumsyFactor(state)).toBeGreaterThan(before * 1.6);
+    expect(state.memory['cold-pend:hypothermia']).toBe(1);
+    state.vitals.warmth = 60;
+    minutes(state, world, byFire, 30);
+    expect(state.conditions.some((c) => c.id === 'hypothermia'), 'not gone in half an hour').toBe(true);
+    const { ev } = minutes(state, world, byFire, 120);
+    expect(state.conditions.some((c) => c.id === 'hypothermia')).toBe(false);
+    expect(state.log.some((l) => /deep cold/.test(l.text))).toBe(true);
+    void ev;
+  });
+
+  it('at its worst, sleeping out in it without a fire harms on top of the cold', () => {
+    const { state, world } = setup();
+    state.vitals.warmth = 1;
+    expect(minutes(state, world, { ...freezing, asleep: true }, 10).harm).toBeGreaterThan(0.5);
+    expect(minutes(state, world, { ...freezing, asleep: true, fire: 1 }, 10).harm).toBe(0);
+    expect(state.memory['cold-pend:hypothermia-severe']).toBe(1);
+  });
+
+  it('frostbite goes cold, numb, then frostbitten; warms away as frostnip but heals only slowly once bitten', () => {
+    const { state, world } = setup();
+    minutes(state, world, freezing, 240);
+    const hands = state.conditions.find((c) => c.id === 'frostbite-hands')!;
+    expect(hands.sev).toBeGreaterThan(35);
+    expect(state.memory['cold-pend:numb-hands']).toBe(1);
+    // Frostnip, caught in time: an hour by a fire and it's gone.
+    hands.sev = 40;
+    minutes(state, world, byFire, 90);
+    expect(state.conditions.some((c) => c.id === 'frostbite-hands')).toBe(false);
+    // Bitten: a night by the fire barely touches it.
+    minutes(state, world, freezing, 600);
+    expect(state.memory['frost-bitten-hands']).toBe(1);
+    const bitten = state.conditions.find((c) => c.id === 'frostbite-hands')!.sev;
+    minutes(state, world, byFire, 600);
+    expect(state.conditions.find((c) => c.id === 'frostbite-hands')!.sev).toBeGreaterThan(bitten - 10);
+  });
+
+  it('wet hands and feet freeze faster; warm layers slow it; the feet freeze wading in icy water', () => {
+    const dry = setup();
+    minutes(dry.state, dry.world, freezing, 120);
+    const wet = setup();
+    wet.state.player.wet = 100;
+    minutes(wet.state, wet.world, freezing, 120);
+    const sev = (s: GameState, id: string) => s.conditions.find((c) => c.id === id)?.sev ?? 0;
+    expect(sev(wet.state, 'frostbite-feet')).toBeGreaterThan(sev(dry.state, 'frostbite-feet') * 1.5);
+    const layered = setup();
+    give(layered.state, 'warm-layers', 1);
+    minutes(layered.state, layered.world, freezing, 120);
+    expect(sev(layered.state, 'frostbite-hands')).toBeLessThan(sev(dry.state, 'frostbite-hands') * 0.6);
+    const wading = setup((w) => (w.terrain[idx(128, 128)] = T.stream));
+    minutes(wading.state, wading.world, { ...freezing, feel: 1 }, 120);
+    expect(sev(wading.state, 'frostbite-feet')).toBeGreaterThan(10);
+  });
+
+  it('bad frostbite leaves the hands clumsy for good, and freezing again after a thaw makes it worse', () => {
+    const { state, world } = setup();
+    minutes(state, world, { ...freezing, feel: -25, wind: 1 }, 600);
+    expect(lastingFrost(state, 'hands')).toBeGreaterThan(0);
+    const hands = state.conditions.find((c) => c.id === 'frostbite-hands')!;
+    hands.sev = 70;
+    minutes(state, world, byFire, 10);
+    expect(state.memory['frost-thawed-hands']).toBe(1);
+    const thawed = hands.sev;
+    minutes(state, world, freezing, 1);
+    expect(hands.sev).toBeGreaterThan(thawed + 9);
+    // However it heals, some stays.
+    state.conditions = state.conditions.filter((c) => c !== hands);
+    expect(clumsyFactor(state)).toBeGreaterThan(1);
+  });
+
+  it('what falls is snow wherever it is freezing, not only below the snowline', () => {
+    const { state, world } = setup((w) => w.band.fill(3));
+    state.weather.f = state.weather.f.map(() => ALL.indexOf('rain'));
+    // Day 2, the small hours, on the peaks: well below freezing, long before the snowline comes down.
+    state.tick = DAY + 15 * 60 * MIN;
+    expect(weatherNow(state, world).snow).toBe(true);
+    const low = setup((w) => w.band.fill(0));
+    low.state.weather.f = state.weather.f;
+    low.state.tick = DAY + 3 * 60 * MIN;
+    expect(weatherNow(low.state, low.world).snow, 'a summer afternoon on the valley floor').toBe(false);
   });
 });

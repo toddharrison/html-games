@@ -2,11 +2,8 @@
 // and death. Runs once per game minute.
 
 import {
-  BAND_COOLING,
   COLD_LOSS,
   COMFORT,
-  DAY,
-  DAY_CURVE,
   DRAIN,
   DRYING,
   EMPTY_HARM,
@@ -16,9 +13,6 @@ import {
   HEAL_RATE,
   MIN,
   MORALE_DRIFT,
-  NIGHT_POOLING,
-  SEASON_BASE,
-  SEASON_COOLING,
   SLEEP_DRAIN,
   SLEEP_GAIN,
   SUN_WARMTH,
@@ -33,17 +27,12 @@ import type { Condition, GameState, SimEvent } from './state.ts';
 import { clock } from './time.ts';
 import { idx, type World } from './world.ts';
 import { shelterAt, warmthNear, weatherHere } from './surroundings.ts';
+import { baseAir } from './weather.ts';
+import { coldMinute, lastingFrost } from './cold.ts';
 
 /** Air temperature in °C at a tile now (SPEC 6.5): season, time of day, weather, and height. */
 export function airTemp(s: GameState, w: World, x: number, y: number): number {
-  const c = clock(s.tick);
-  const h = c.hour;
-  const m = c.minute - h * 60;
-  const curve = DAY_CURVE[h]! + ((DAY_CURVE[h + 1]! - DAY_CURVE[h]!) * m) / 60;
-  const band = w.band[idx(x, y)]!;
-  const night = h < 6 || h >= 21;
-  const days = (s.tick / DAY) | 0;
-  return SEASON_BASE - SEASON_COOLING * days + curve - BAND_COOLING * band - (night && band === 0 ? NIGHT_POOLING : 0) + weatherHere(s).temp;
+  return baseAir(s, w.band[idx(x, y)]!) + weatherHere(s, w).temp;
 }
 
 // ---- Conditions ----
@@ -85,7 +74,8 @@ export function slowFactor(s: GameState): number {
     if (slow) f *= 1 + ((slow - 1) * c.sev) / 100;
   }
   if (s.vitals.rest < 10) f *= 1.3;
-  if (s.vitals.warmth < 10) f *= 1.3;
+  // Feet that never quite came back from frostbite (sim/cold.ts). The cold itself is hypothermia's `slow`.
+  f *= 1 + lastingFrost(s, 'feet');
   return f;
 }
 
@@ -99,7 +89,8 @@ export function clumsyFactor(s: GameState): number {
   }
   if (s.vitals.morale < 25) f *= 1.25;
   if (s.vitals.nutrition <= 0) f *= 1.4;
-  if (s.vitals.warmth < 10) f *= 1.3;
+  // Hands that never quite came back from frostbite (sim/cold.ts). The cold itself is hypothermia's `clumsy`.
+  f *= 1 + lastingFrost(s, 'hands');
   return f;
 }
 
@@ -143,6 +134,8 @@ export function bodyMinute(s: GameState, w: World, ctx: MinuteContext, events: S
   }
   if (weather.hot && shelter.rain < 0.5) v.warmth = clamp(v.warmth + SUN_WARMTH);
   if (fire > 0) v.warmth = clamp(v.warmth + FIRE_WARMTH * fire);
+  // Hypothermia and frostbite (sim/cold.ts).
+  const coldHarm = coldMinute(s, w, { feel, fire, wind: weather.wind, shelterWind: shelter.wind, asleep }, events);
 
   // Drying out: by a fire, in the sun, or slowly anywhere out of the rain.
   const inWater = (w.terrain[here] === T.shallows || w.terrain[here] === T.stream) && !(w.flags[here]! & FLAG.bridge);
@@ -179,7 +172,8 @@ export function bodyMinute(s: GameState, w: World, ctx: MinuteContext, events: S
     if (resting && d.restHeals) c.sev = Math.max(0, c.sev - d.restHeals);
     if (v.hydration > 60 && (c.id === 'food-poisoning' || c.id === 'waterborne')) c.sev = Math.max(0, c.sev - 0.02);
   }
-  const ending = s.conditions.filter((c) => c.since <= s.tick && (c.until <= s.tick || c.sev <= 0));
+  // The cold's conditions end by their own rules (sim/cold.ts).
+  const ending = s.conditions.filter((c) => c.since <= s.tick && !CONDITIONS[c.id].managed && (c.until <= s.tick || c.sev <= 0));
   for (const c of ending) say(s, CONDITIONS[c.id].ends, events);
   s.conditions = s.conditions.filter((c) => !ending.includes(c));
 
@@ -188,6 +182,7 @@ export function bodyMinute(s: GameState, w: World, ctx: MinuteContext, events: S
   if (v.hydration <= 0) empty.push([EMPTY_HARM.hydration, 'thirst']);
   if (v.nutrition <= 0) empty.push([EMPTY_HARM.nutrition, 'hunger']);
   if (v.warmth <= 0) empty.push([EMPTY_HARM.warmth, 'cold']);
+  if (coldHarm > 0) empty.push([coldHarm, 'cold']);
   for (const [h, cause] of empty) {
     harm += h;
     if (h > worstHarm) {

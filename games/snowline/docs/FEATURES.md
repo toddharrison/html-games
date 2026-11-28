@@ -170,7 +170,7 @@ Placed in order, each on a random tile meeting its rule, claiming room round its
 - **Trails drawn as lines** (`M7` · `482337e` · `playtest: pending` · SPEC §6.3, §12.1): trails used to be drawn tile by tile, each worn tile joined to every neighbouring one, so where two trails ran side by side or met, the touching pairs drew rungs: a comb. Now `layTrails` keeps each laid trail's bend points (`taut` collects them; `meander` returns `{ path, bends }`) in `Gen.trailLines` / `World.trailLines` (not in `worldHash`; generation is unchanged). `Ground.indexTrail` rounds each line's corners (two Chaikin passes, each cut at most 20 px so it stays on the tiles laid) and lists each segment on every tile within 1.25 tiles; `paint` draws the worn path within ~1–2 px of the nearest segment (perlin wobble), wherever the smoothed `tread` field (1 on `FLAG.trail` tiles) is over 0.3, thinner as it falls, so a path fades out where the ground stops holding a tread. Trails side by side show as two braided paths. **Gotcha:** a test world built by hand (`tests/sample.ts`) needs `trailLines: []`.
 
 ### No tarns under the rim
-`M7` · `uncommitted` · `playtest: pending` · SPEC §6.3
+`M7` · `7c54bf9` · `playtest: pending` · SPEC §6.3
 
 A hollow that reaches within a tile of the rim's margin is filled level (a bog if deep), never kept as a tarn: the rim is laid over the margin last and turned any water there into `T.waterfall`, so a tarn there showed as falls on the valley's wall (`cold-harbor` at 4,104; `s-0`, and 4 in 14 sample seeds). Now only the outlet falls through the rim. `rimEdge(x, y)` in `shapeValley` (`src/sim/worldgen/geology.ts`) is the rim's margin, used by both the hollow check and the rim itself. The default seed and the goldens didn't change (it had none). 200-seed sweep: all valid, 194 first try, 5 second, 1 third (stream too short 4; a viewpoint, the overhang on foot, the knoll 1 each), 297 s.
 
@@ -261,7 +261,7 @@ Trees are two to three tiles tall (`CONIFER` and `ASPEN` sizes in `src/render/fl
 - **Gotcha:** hovering is still by tile: a tree's canopy over the tile behind it isn't the tree; click the trunk's tile. A bark-stripped tree's scar is placed by trunk (`sx + 7 + jx` for both): change it if the canvases' widths change.
 
 ### Broken rock, and buttresses in runs
-`M7` · `uncommitted` · `playtest: pending` · SPEC §12.1
+`M7` · `7c54bf9` · `playtest: pending` · SPEC §12.1
 
 The user had seen talus and rim boulders repeat as rows of the same blocks. Render only.
 - **Cliffs and the rim** (`Renderer.draw`, the cliff branch): buttresses stand where a smooth field (`perlin(groveSeed + 29, x/5, y/5)` plus a little hash) is high, so they come in runs with gaps instead of on 70% of edge tiles each by its own roll; their size follows the same field; each is drawn mirrored half the time (hash 79) and may sit up to 5 px up the face. Outcrops are mirrored too now (the overhang stays put).
@@ -654,7 +654,7 @@ Shift and a direction turns to face it without stepping (`face` command). Needed
 - **Gotcha:** the bot is a balance probe, not a good player: it never makes warm layers, hunts, fishes with a spear, or builds walls, and it climbs to the wreckage without preparing. A careful human should do better.
 
 ### The bot redone for the new gathering and valleys
-`M7` · `uncommitted` · `playtest: n/a` · SPEC §11.4
+`M7` · `7c54bf9` · `playtest: n/a` · SPEC §11.4
 
 The bot (`src/tools/bot.ts`) spent its learning runs stuck. Fixed, the game unchanged:
 - `act` skips greyed-out options (`spent`): it had stood for hours trying to pick a plant out of season. Forage targets check the season (`inSeason`) and room to carry (`hasRoom`): it had picked berries with full hands and left them for the jays.
@@ -720,7 +720,7 @@ A `goto` command (`x, y, onto, action, at`) starts a `Route` on `PlayerState.rou
 - **Gotcha:** state is in `memory`: `debris-<id>` is 0 (not yet), 1 (lying there), 2 (noticed or gone); `debris-<id>-at` is its tile; `noticed-<k>` per landmark.
 
 ### More discoveries: feeding signs, a hoard, a nest, rainwater
-`M7` · `uncommitted` · `playtest: pending` · SPEC §6.7
+`M7` · `7c54bf9` · `playtest: pending` · SPEC §6.7
 
 Five new loose kinds (`L.diggings` 16 to `L.pool` 20 in `src/content/loose.ts`), each placed in `scatterLoose` (`src/sim/worldgen/loose.ts`) by what would make it, never the deal. On first-light: 9 diggings, 7 nibbled, 43 hoards, 45 nests, 30 pools (other seeds 7–14, 7–11, 43–53, 41–60, 30–45).
 - **Torn-up earth** (`diggings`, `CHANCE.diggings` 0.3 on an animal's trail or in the bear's or elk's range, 0.12 elsewhere) beside a bulb patch, and **nibbled caps** (`nibbled`, 0.25) beside a mushroom patch. *Look at …* (`look-sign` in `src/sim/loose.ts`, 3 min, needs light) finds the plant beside it (`nearest`, 1 tile), says from the deal whether it was eaten down or bitten and left (`SIGN_TEXT`), and `learn`s a suspicion (`safe` or `unsafe`), as the jays do for berries. Drawn flat, with no shadow (`isFlat`).
@@ -732,7 +732,7 @@ Five new loose kinds (`L.diggings` 16 to `L.pool` 20 in `src/content/loose.ts`),
 - **Gotcha:** the bot doesn't use any of these.
 
 ### The weakest loose drawings redrawn
-`M7` · `uncommitted` · `playtest: pending` · SPEC §12.1
+`M7` · `7c54bf9` · `playtest: pending` · SPEC §12.1
 
 The straw tuft, cattail fluff, and stalks (the playtest's weakest) are drawn from parts now, each variant its own (`paintLoose` in `src/render/looseArt.ts`): **dry grass** is 7–9 blades fanned from one root (`blade`: each its own length and lean, the outer ones curling outward), darker at the root; **cattail fluff** is two or three stems of different heights, each brown head split with the down bursting out one side in soft lumps, a wisp drifting, and a strap leaf; **fibrous stalks** are three to five stiff reddish stalks a little apart, each its own height and lean, a few drooping leaves, a rusty seed plume. `npm run sheet -- loose` draws a sheet of every loose thing (`renders/sheet/loose.png`).
 

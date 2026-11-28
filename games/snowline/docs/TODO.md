@@ -3,7 +3,7 @@
 Open work and the hand-off between sessions. See CLAUDE.md for how to maintain it. **Only open items live here:** when a task is done, move it to [FEATURES.md](FEATURES.md) (under its system, with the tag line) and delete it here.
 
 ## Hand-off notes
-- **This session (2026-11-28, uncommitted, on `main`):** the user asked for the review's leftovers and the rest of M7, then will send playtest feedback. All done; details in FEATURES; decisions in `13-decisions.md` (2026-11-28).
+- **This session (2026-11-28, `7c54bf9` on branch `snowline/discoveries`, not merged or pushed):** the user asked for the review's leftovers and the rest of M7, then will send playtest feedback. All done; details in FEATURES; decisions in `13-decisions.md` (2026-11-28).
   1. *Rocks* (FEATURES §7 "Broken rock, and buttresses in runs"): talus, scree, and boulder fields are packed angular blocks across tile edges; cliff and rim buttresses come in runs with gaps, 12 builds, mirrored. Render only.
   2. *No tarns under the rim* (FEATURES §4): a hollow reaching the rim's margin is filled, so only the outlet falls through the rim. Default seed and goldens unchanged. 200-seed sweep: all valid, 194/5/1 tries, 297 s.
   3. *The weakest drawings* (FEATURES §25 "The weakest loose drawings redrawn"): dry grass, cattail fluff, fibrous stalks.

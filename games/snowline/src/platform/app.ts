@@ -385,7 +385,9 @@ export class App {
     this.renderer.lying = false;
     this.overlay.classList.remove('dark');
     this.hud.el.hidden = false;
-    this.setModal(null);
+    // Up, and the first thing: the notebook, open at its first page, which says what it's for.
+    this.journalTab = 'log';
+    this.openJournal(true);
   }
 
   /** Pause on the next thought or insight, on a notebook slip. */
@@ -736,14 +738,20 @@ export class App {
     );
   }
 
-  private openJournal(): void {
+  private openJournal(opening = false): void {
     const s = this.session!;
     this.setModal(
       'journal',
-      journal(s.state, this.journalTab, (t) => {
-        this.journalTab = t;
-        this.openJournal();
-      }),
+      journal(
+        s.state,
+        this.journalTab,
+        (t) => {
+          this.journalTab = t;
+          this.openJournal();
+        },
+        this.hints,
+        opening,
+      ),
     );
   }
 

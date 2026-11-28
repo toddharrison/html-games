@@ -39,6 +39,21 @@ function repelPlantNear(s: GameState, w: World, x: number, y: number): number {
   return -1;
 }
 
+/** Mosquitoes and blackflies are out round the survivor: dawn and dusk, near water, low down, before the cold, not in rain (SPEC 9). */
+export function insectsOut(s: GameState, w: World): boolean {
+  const c = clock(s.tick);
+  const p = s.player;
+  const insectHour = (c.hour >= 5 && c.hour < 8) || (c.hour >= 19 && c.hour < 22);
+  return insectHour && c.day < 45 && w.band[idx(p.x, p.y)]! <= BAND.montane && nearWater(w, p.x, p.y) && !weatherAt(s).includes('rain');
+}
+
+/** What keeps them off: smoke from a fire close by, a remedy rubbed on, the plant they avoid. */
+export function insectsKeptOff(s: GameState, w: World): boolean {
+  const p = s.player;
+  const smoke = s.fires.some((f) => burning(f) && Math.abs(f.x - p.x) <= 3 && Math.abs(f.y - p.y) <= 3);
+  return smoke || (s.memory['repel-until'] ?? 0) > s.tick || repelPlantNear(s, w, p.x, p.y) >= 0;
+}
+
 /** Each game minute. */
 export function hazardsMinute(s: GameState, w: World, ev: SimEvent[]): void {
   const c = clock(s.tick);
@@ -47,16 +62,13 @@ export function hazardsMinute(s: GameState, w: World, ev: SimEvent[]): void {
   const here = idx(p.x, p.y);
   const awake = !s.sleep || s.sleep.awake;
 
-  // Mosquitoes and blackflies: dawn and dusk, near water, low down, before the cold (SPEC 9).
-  const insectHour = (c.hour >= 5 && c.hour < 8) || (c.hour >= 19 && c.hour < 22);
-  if (insectHour && c.day < 45 && w.band[here]! <= BAND.montane && nearWater(w, p.x, p.y) && !weatherAt(s).includes('rain')) {
-    const smoke = s.fires.some((f) => burning(f) && Math.abs(f.x - p.x) <= 3 && Math.abs(f.y - p.y) <= 3);
-    const repelled = (s.memory['repel-until'] ?? 0) > s.tick;
+  // Mosquitoes and blackflies (SPEC 9).
+  if (insectsOut(s, w)) {
     const plant = repelPlantNear(s, w, p.x, p.y);
     if (plant >= 0 && !fact(s, 'remedy', plant) && c.minute % 30 === 0) {
       say(s, HAZARD_TEXT.insectsAvoid(lookName('remedy', plant)), ev);
       learn(s, 'remedy', plant, 'suspected', 'insects', 'the insects kept away from it', ev);
-    } else if (!smoke && !repelled && plant < 0 && chance(s.rng.health, 1 / 25)) {
+    } else if (!insectsKeptOff(s, w) && chance(s.rng.health, 1 / 25)) {
       const first = !hasCondition(s, 'bites');
       addCondition(s, 'bites', 25);
       if (first) say(s, HAZARD_TEXT.bitten(wh), ev);

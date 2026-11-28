@@ -599,6 +599,12 @@ button:focus-visible,
   margin-top: 0;
 }
 
+/* The notebook's first page, written on waking. */
+.notebook .log .first {
+  font-weight: bold;
+  font-size: 1.15em;
+}
+
 .notebook .body .bar {
   display: inline-block;
   height: 0.6em;

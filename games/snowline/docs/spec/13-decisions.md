@@ -2,6 +2,14 @@
 
 ### 13.1 Decided
 
+**2026-11-28, the kid's map, the notebook's first page, the body on screen.** The user found the kid's map not very good yet, asked for a first journal entry on waking that explains how the journal works ("I survived an airplane crash, I'm going to take notes in this journal to help me survive"), and for effects to be visible (swarming bugs, being sick, and so on).
+
+| Decision | Where it shows up |
+|---|---|
+| The kid's map fills the page with what's known (up to 20 px a tile near home, was 11); shores from 2-tile cells with a wash and waves, the lake named; streams as smooth lines traced as a tree of the seen stream (no zigzag), the longest named "creek"; mountains as big overlapping peaks, snow-capped up high, "big mountains"; forest filled with little crayoned trees. | 6.4 |
+| On getting up, the notebook opens at its first page (the diary's oldest entry, not part of the log): the crash, why the notebook, a line by background, each part of the notebook, the map; and how to open them. | 12.2 |
+| The body's state is drawn on screen: insects, sickness, fever, a wound, cold, exhaustion, failing health, wet clothes, a sprain. Render only; "fewer flashes" stops the pulsing. | 12.1 |
+
 **2026-11-28, rocks, rim tarns, the weakest drawings, the bot, more discoveries.** The user asked for the leftover review items (talus and rim boulders repeating, tarns in the rim turning to falls) and the rest of M7 (more discoveries, the art passes the playtest named, the bot and balance redone).
 
 | Decision | Where it shows up |

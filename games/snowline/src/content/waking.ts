@@ -52,3 +52,31 @@ export function wakingPages(w: Who, background: string): WakingPage[] {
     },
   ];
 }
+
+/** What each kid already carries in their head, as they'd put it on the notebook's first page. */
+const TAUGHT: Record<string, string> = {
+  scout: 'At scouts they always said: stay calm, stay where people will look, and keep warm and dry.',
+  angler: 'My uncle says if you watch the water long enough, it tells you things. I am going to watch everything.',
+  hunter: 'Grandpa says the woods give you what you need, if you pay attention.',
+  farm: 'On the farm you write down what works and what doesn\'t. So that\'s what I\'ll do.',
+  runner: 'Coach says one step at a time. One day at a time, then.',
+  reader: 'In every book I ever read about this, the ones who made it were the ones who paid attention.',
+  city: "I don't know anything about the woods. I'm going to have to learn all of it.",
+};
+
+/**
+ * The notebook's first page (2026-11-28): written on waking, the oldest entry in the diary. It says
+ * what the notebook is for and what each part of it holds, in the kid's words.
+ */
+export function firstEntry(background: string): string[] {
+  return [
+    'I survived a plane crash.',
+    "I'm going to write everything down in this notebook, so I don't forget anything, and so I can work out how to stay alive until somebody finds me.",
+    TAUGHT[background] ?? TAUGHT.city!,
+    'Valley notes: what I find out about this place. Which plants are safe to eat, which rocks make sparks, which water is bad. A ? means I don\'t know yet.',
+    'Diary: what happens, every day. This is the first page.',
+    'What I can do: the things I know how to do, and the things I work out.',
+    "How I feel: hungry, thirsty, cold, tired, and anything that's wrong with me.",
+    "I'm drawing a map, too, on its own page. I'll add to it as I go.",
+  ];
+}

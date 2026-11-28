@@ -11,6 +11,9 @@ import { idx } from '../src/sim/world.ts';
 import { runTo, valley } from '../src/tools/runner.ts';
 import { DEFAULT_SEED } from '../src/sim/newGame.ts';
 import { flatWorld } from './sample.ts';
+import { firstEntry } from '../src/content/waking.ts';
+import { BACKGROUNDS } from '../src/content/protagonists.ts';
+import { feelings } from '../src/render/feel.ts';
 
 describe('the diary, in the first person and the kid\'s words', () => {
   it('turns the narration into "I", "me", and "my"', () => {
@@ -114,5 +117,29 @@ describe('fallen trees across the streams', () => {
     }
     expect(stream).toBeGreaterThan(10);
     expect(lake).toBeGreaterThan(5);
+  });
+});
+
+describe("the notebook's first page (2026-11-28)", () => {
+  it('says the kid survived, what the notebook is for, and what each part holds, for every background', () => {
+    for (const b of BACKGROUNDS) {
+      const page = firstEntry(b.id).join(' ');
+      expect(page).toMatch(/^I survived a plane crash\./);
+      for (const part of ['Valley notes:', 'Diary:', 'What I can do:', 'How I feel:', 'map']) expect(page, b.id).toContain(part);
+    }
+    expect(new Set(BACKGROUNDS.map((b) => firstEntry(b.id)[2])).size, 'each background its own line').toBe(BACKGROUNDS.length);
+  });
+});
+
+describe('what the kid is going through, on screen (2026-11-28)', () => {
+  it('shows nothing on a well kid, and each trouble when it is there', () => {
+    const s = newGame('flat', candidate('flat', 0), flatWorld(), dealRules('flat'));
+    s.vitals = { health: 100, hydration: 100, nutrition: 100, rest: 100, warmth: 100, morale: 60 };
+    expect(Object.values(feelings(s)).every((v) => v === 0)).toBe(true);
+    s.conditions.push({ id: 'food-poisoning', sev: 60, since: 0, until: 1e9 }, { id: 'infection', sev: 40, since: 0, until: 1e9 }, { id: 'wound', sev: 50, since: 0, until: 1e9 });
+    s.vitals.warmth = 10;
+    s.vitals.rest = 3;
+    s.vitals.health = 20;
+    for (const [k, v] of Object.entries(feelings(s))) expect(v, k).toBeGreaterThan(0);
   });
 });

@@ -37,6 +37,8 @@
 - Trees in sizes from sapling to tall, the tall ones rising into the tile above, drawn back to front, the canopy fading when the survivor is behind it.
 - Shadows under trees and things, long at dawn and dusk; wind moving the tree tops and grass; cloud shadows drifting over the ground; mist on the valley floor at dawn.
 
+**What the kid is going through shows on screen** (decided 2026-11-28). The player sees the body's state without opening the notebook, all in the renderer: insects swarming round the kid whenever they're out and biting (a few hanging off at a distance when smoke, a remedy, or the plant they avoid keeps them away); a queasy green-yellow at the edges of the view when sick, a hot orange with a fever (and sweat on the kid), a red that throbs like a heartbeat with a wound, frost creeping in from the edges with cold (and the kid shivering), darkness at the edges and now and then a slow blink when worn out, the colour draining from everything as health fails; drips off wet clothes; a limp on a sprain. Each grows with how bad it is. With "fewer flashes" set, nothing pulses or blinks.
+
 Still later, if wanted: more animation frames for the survivor, the lake mirroring the far shore, leaves turning, a larger palette. Whether a human artist redraws it before release is still open (Q43).
 
 ### 12.2 Text
@@ -44,6 +46,8 @@ Still later, if wanted: more animation frames for the survivor, the lake mirrori
 A scrolling message log in short, plain, past-tense sentences carries much of the atmosphere: "The berries were bitter. He ate them anyway." Names and pronouns are filled in from the protagonist. All text lives in `content/` for later editing or translation.
 
 **The opening** (decided 2026-11-27): a new run starts with a short scene, read a page at a time (a click or E; Esc skips). In the dark: the kid flying north in a little plane (where to depends on their background), the engine failing, the pilot looking for somewhere to land, trees, then nothing. Then the scene fades in on the kid lying on the ground by the wreck, waking: the pilot in the front seat doesn't answer (implied, never shown), the tail is gone, nobody knows where the plane came down but someone will be looking, and the kid has to stay alive until then, with one plain line on what the game is. Then the kid gets up and play begins.
+
+**The notebook's first page** (decided 2026-11-28): when the kid gets up, the notebook opens at its first page, the oldest entry in the diary, in the kid's words: they survived a plane crash; they'll write everything down so they don't forget and can work out how to stay alive until someone finds them; a line of what they already know, by background; what each part of the notebook holds (valley notes, the diary, what I can do, how I feel); and the map, on its own page. Under it, plainly (the how-to setting can hide it): J opens the notebook, M the map.
 
 Tone (decided 2026-11-25): suitable for ages 10 and up. The pilot's death is implied in the opening text and never shown. Despair is expressed through morale and the message log, never through self-harm.
 

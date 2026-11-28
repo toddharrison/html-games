@@ -21,6 +21,7 @@ import type { GameState } from '../sim/state.ts';
 import { clock, formatClock } from '../sim/time.ts';
 import { partOfDay } from '../content/text.ts';
 import { diaryLine } from '../content/diary.ts';
+import { firstEntry } from '../content/waking.ts';
 import { h } from './dom.ts';
 import { notebookWear, type NotebookWear } from '../sim/notebook.ts';
 import { rh } from '../render/tiles.ts';
@@ -115,7 +116,7 @@ function notes(s: GameState, wear: NotebookWear): HTMLElement {
  * kid would write it: they have no clock, so the part of the day (the time only with a watch); each
  * line in the first person and their own words (content/diary.ts).
  */
-function log(s: GameState, wear: NotebookWear): HTMLElement {
+function log(s: GameState, wear: NotebookWear, hints: boolean): HTMLElement {
   const lines = s.log.slice(-120).reverse();
   const watch = s.inventory.some((i) => i.k === 'watch');
   const out: HTMLElement[] = [];
@@ -127,6 +128,15 @@ function log(s: GameState, wear: NotebookWear): HTMLElement {
     last = when;
     out.push(h('p', { class: blot(wear, l.t, l.text.length).trim() }, diaryLine(l.text, s.protagonist.name, s.protagonist.gender)));
   }
+  // The first page, written on waking: always the oldest entry, so it comes last.
+  out.push(h('p', { class: 'when' + blot(wear, 0, 1) }, 'day 1, after the crash'));
+  for (const [k, line] of firstEntry(s.protagonist.background).entries()) {
+    // A part of the notebook named at the start of a line is underlined, like its tab.
+    const part = /^(Valley notes|Diary|What I can do|How I feel):/.exec(line);
+    const text = part ? [h('u', {}, part[1]!), line.slice(part[1]!.length)] : [line];
+    out.push(h('p', { class: `${k ? '' : 'first '}${blot(wear, 0, line.length)}`.trim() }, ...text));
+  }
+  if (hints) out.push(h('p', { class: 'keys' }, 'J opens this notebook any time, M the map.'));
   return h('div', { class: 'log' }, ...out);
 }
 
@@ -156,7 +166,7 @@ function body(s: GameState): HTMLElement {
   );
 }
 
-export function journal(s: GameState, tab: JournalTab, choose: (t: JournalTab) => void): HTMLElement {
+export function journal(s: GameState, tab: JournalTab, choose: (t: JournalTab) => void, hints = true, opening = false): HTMLElement {
   // The kid's notebook: the same paper and hand as their map (render/kidMap.ts), with index tabs, and
   // whatever the water has done to it.
   const wear = notebookWear(s);
@@ -168,13 +178,13 @@ export function journal(s: GameState, tab: JournalTab, choose: (t: JournalTab) =
   ];
   return h(
     'div',
-    { class: 'screen journal notebook' },
+    { class: `screen journal notebook${opening ? ' opening' : ''}` },
     h('div', { class: 'tabs' }, ...tabs.map(([t, name]) => h('button', { class: t === tab ? 'on' : '', onclick: () => choose(t) }, name))),
     h(
       'div',
       { class: `page${wear.damp > 25 ? ' damp' : ''}` },
       ...stains(wear),
-      tab === 'notes' ? notes(s, wear) : tab === 'log' ? log(s, wear) : tab === 'skills' ? skills(s) : body(s),
+      tab === 'notes' ? notes(s, wear) : tab === 'log' ? log(s, wear, hints) : tab === 'skills' ? skills(s) : body(s),
     ),
     h('p', { class: 'keys' }, '← → to turn the page · J or Esc to close'),
   );

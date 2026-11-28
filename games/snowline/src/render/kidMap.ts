@@ -71,8 +71,9 @@ function makePage(state: GameState, world: World, home: Pt, seed: number): Page 
   const bottom = S - 40;
   const left = 70;
   const right = S - 40;
-  // At most about 11 px a tile near home: a map begun with little known is drawn small mid-page.
-  const k = Math.min(11, (right - left) / Math.max(x1 - x0, 24), (bottom - top) / Math.max(y1 - y0, 24));
+  // As big as the page allows, up to about 20 px a tile near home: what's known fills the page, the way
+  // a kid draws it, and only gets smaller as more is added round it.
+  const k = Math.min(20, (right - left) / Math.max(x1 - x0, 24), (bottom - top) / Math.max(y1 - y0, 24));
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
   const at = (x: number, y: number): Pt => {
@@ -140,17 +141,63 @@ function label(g: CanvasRenderingContext2D, text: string, p: Pt, size: number, c
 
 // ---- Little drawings ----
 
+/** A fir as a kid draws it: a trunk and a pointed top, crayoned green. */
 function tree(g: CanvasRenderingContext2D, x: number, y: number, s: number, salt: number): void {
-  const h = 7 * s;
-  pencil(g, [[x, y], [x, y - h * 0.35]], '#6b5236', 1.2, salt);
-  pencil(g, [[x - h * 0.35, y - h * 0.3], [x, y - h], [x + h * 0.35, y - h * 0.3], [x - h * 0.35, y - h * 0.3]], TREE_INK, 1.3, salt + 1);
+  const h = 9 * s;
+  const w = h * (0.3 + rh(salt, 1, 504) * 0.1);
+  pencil(g, [[x, y], [x, y - h * 0.3]], '#6b5236', 1.3, salt);
+  g.fillStyle = 'rgba(95,150,70,0.55)';
+  g.beginPath();
+  g.moveTo(x - w, y - h * 0.25);
+  g.lineTo(x + (rh(salt, 2, 504) - 0.5) * 2, y - h);
+  g.lineTo(x + w, y - h * 0.25);
+  g.closePath();
+  g.fill();
+  pencil(g, [[x - w, y - h * 0.25], [x, y - h], [x + w, y - h * 0.25], [x - w, y - h * 0.25]], TREE_INK, 1.3, salt + 1);
 }
 
+/** A mountain: a peak with a shoulder, the paper showing through (so the ones in front hide the ones behind), snow on top if high. */
 function mountain(g: CanvasRenderingContext2D, x: number, y: number, s: number, snowy: boolean, salt: number): void {
-  const w = 11 * s;
-  const h = 10 * s;
-  pencil(g, [[x - w, y], [x - w * 0.1, y - h], [x + w * 0.15, y - h * 0.8], [x + w, y]], ROCK_INK, 1.4, salt);
-  if (snowy) pencil(g, [[x - w * 0.45, y - h * 0.55], [x - w * 0.2, y - h * 0.4], [x, y - h * 0.6], [x + w * 0.3, y - h * 0.45]], ICE_INK, 1.1, salt + 1);
+  const w = 14 * s;
+  const h = (13 + rh(salt, 1, 505) * 6) * s;
+  const lean = (rh(salt, 2, 505) - 0.5) * w * 0.5;
+  const pts: Pt[] = [[x - w, y], [x - w * 0.35 + lean * 0.5, y - h * 0.55], [x + lean, y - h], [x + w * 0.4 + lean * 0.5, y - h * 0.5], [x + w, y]];
+  g.fillStyle = PAPER;
+  g.beginPath();
+  g.moveTo(pts[0]![0], pts[0]![1]);
+  for (const [px, py] of pts) g.lineTo(px, py);
+  g.closePath();
+  g.fill();
+  if (snowy) {
+    g.fillStyle = 'rgba(225,236,245,0.95)';
+    g.beginPath();
+    g.moveTo(x + lean - w * 0.3, y - h * 0.62);
+    g.lineTo(x + lean, y - h);
+    g.lineTo(x + lean + w * 0.28, y - h * 0.65);
+    g.lineTo(x + lean + w * 0.08, y - h * 0.72);
+    g.closePath();
+    g.fill();
+    pencil(g, [[x + lean - w * 0.3, y - h * 0.62], [x + lean - w * 0.12, y - h * 0.7], [x + lean + w * 0.08, y - h * 0.62], [x + lean + w * 0.28, y - h * 0.65]], ICE_INK, 1.1, salt + 1);
+  }
+  pencil(g, pts, ROCK_INK, 1.6, salt);
+  // A shaded side, a few strokes.
+  for (let k = 1; k <= 3; k++) pencil(g, [[x + lean + k * w * 0.12, y - h + k * h * 0.2], [x + lean + k * w * 0.18, y - h * 0.15]], 'rgba(107,97,82,0.45)', 1, salt + 2 + k);
+}
+
+/** Smooth a line by cutting its corners (Chaikin), keeping its ends. */
+function smooth(pts: Pt[], times = 2): Pt[] {
+  let p = pts;
+  for (let t = 0; t < times && p.length > 2; t++) {
+    const out: Pt[] = [p[0]!];
+    for (let k = 0; k < p.length - 1; k++) {
+      const [ax, ay] = p[k]!;
+      const [bx, by] = p[k + 1]!;
+      out.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]);
+    }
+    out.push(p[p.length - 1]!);
+    p = out;
+  }
+  return p;
 }
 
 function icon(g: CanvasRenderingContext2D, kind: string, x: number, y: number, salt: number, tint = PENCIL): void {
@@ -277,10 +324,10 @@ function icon(g: CanvasRenderingContext2D, kind: string, x: number, y: number, s
 
 /**
  * A smooth blob from points (metaballs): each point pulls the field up near it, and the blob is where
- * the field is over a half (`max`: each point on its own, for a line of even width). Built on a coarse
+ * the field is over a half. Built on a coarse
  * grid and read smoothly, so its edge is a soft curve.
  */
-function blobField(points: { x: number; y: number; r: number }[], merge: 'sum' | 'max' = 'sum'): (x: number, y: number) => number {
+function blobField(points: { x: number; y: number; r: number }[]): (x: number, y: number) => number {
   const S = KID_MAP_SIZE;
   const STEP = 3;
   const n = Math.ceil(S / STEP) + 1;
@@ -296,7 +343,7 @@ function blobField(points: { x: number; y: number; r: number }[], merge: 'sum' |
         const d2 = ((gx * STEP - p.x) ** 2 + (gy * STEP - p.y) ** 2) / (p.r * p.r);
         if (d2 >= 4.84) continue;
         const v = (1 - d2 / 4.84) ** 2;
-        f[gy * n + gx] = merge === 'sum' ? f[gy * n + gx]! + v : Math.max(f[gy * n + gx]!, v);
+        f[gy * n + gx]! += v;
       }
     }
   }
@@ -424,27 +471,76 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
   }
   const centre = (cx: number, cy: number) => page.at(cx * CELL + CELL / 2, cy * CELL + CELL / 2);
 
-  // Water and ice: smooth blobs from the cells, crayon inside and a pencil edge.
-  for (const [want, fill, edge] of [
-    [2, WATER_CRAYON, WATER_INK],
-    [3, 'rgba(235,242,247,0.95)', ICE_INK],
-  ] as const) {
+  // Ice: smooth blobs from the survey's cells, white crayon and a pencil edge.
+  {
     const pts: { x: number; y: number; r: number }[] = [];
     for (let cy = 0; cy < C; cy++) {
       for (let cx = 0; cx < C; cx++) {
-        if (kind[cy * C + cx] !== want) continue;
+        if (kind[cy * C + cx] !== 3) continue;
         const [x, y] = centre(cx, cy);
         pts.push({ x, y, r: page.scale(cx * CELL, cy * CELL) * CELL * 0.75 });
       }
     }
-    if (!pts.length) continue;
-    const field = blobField(pts);
-    crayon(g, (x, y) => field(x, y) > 0.5, fill, edge, want);
+    if (pts.length) {
+      const field = blobField(pts);
+      crayon(g, (x, y) => field(x, y) > 0.5, 'rgba(235,242,247,0.95)', ICE_INK, 3);
+    }
   }
 
-  // Streams: one pencil line, however wide the stream: its seen tiles gathered into small cells (the
-  // middle of each), each joined to the cells beside it, filled in so the line never breaks where the
-  // page is stretched.
+  // Water, finer than the survey (2-tile cells), so a shore keeps its shape: a light wash, a pencil
+  // edge, a few waves drawn in, and the lake named.
+  const WC = 2;
+  const wn = Math.ceil(world.size / WC);
+  const wet: { x: number; y: number; r: number }[] = [];
+  let lakeX = 0;
+  let lakeY = 0;
+  let lakeN = 0;
+  for (let cy = 0; cy < wn; cy++) {
+    for (let cx = 0; cx < wn; cx++) {
+      let n = 0;
+      let water = 0;
+      let lake = 0;
+      for (let y = cy * WC; y < Math.min(world.size, cy * WC + WC); y++) {
+        for (let x = cx * WC; x < Math.min(world.size, cx * WC + WC); x++) {
+          if (!seen(x, y)) continue;
+          n++;
+          const i = idx(x, y);
+          const t = world.terrain[i]!;
+          const w = world.water[i]!;
+          if ((w === WATER.lake || w === WATER.tarn) && (t === T.deep || t === T.shallows)) {
+            water++;
+            if (w === WATER.lake) lake++;
+          }
+        }
+      }
+      if (!n || water * 2 < n) continue;
+      const [x, y] = page.at(cx * WC + WC / 2, cy * WC + WC / 2);
+      wet.push({ x, y, r: page.scale(cx * WC, cy * WC) * WC * 0.8 });
+      if (lake) {
+        lakeX += x;
+        lakeY += y;
+        lakeN++;
+      }
+    }
+  }
+  if (wet.length) {
+    const field = blobField(wet);
+    crayon(g, (x, y) => field(x, y) > 0.5, 'rgba(120,172,215,0.38)', WATER_INK, 2, true);
+    // Waves: little squiggles here and there, well inside the water.
+    for (let y = 40; y < S; y += 34) {
+      for (let x = 40 + ((y / 34) % 2) * 17; x < S; x += 44) {
+        const wx = x + (rh(x, y, 530) - 0.5) * 14;
+        const wy = y + (rh(y, x, 531) - 0.5) * 10;
+        if (field(wx - 10, wy) < 0.9 || field(wx + 10, wy) < 0.9 || field(wx, wy - 8) < 0.9 || field(wx, wy + 8) < 0.9) continue;
+        pencil(g, [[wx - 7, wy], [wx - 3.5, wy - 2.5], [wx, wy], [wx + 3.5, wy - 2.5], [wx + 7, wy]], 'rgba(63,111,154,0.6)', 1.2, x + y);
+      }
+    }
+  }
+
+  // Streams: each seen stream as one smooth pencil line, tributaries and all. Its tiles are gathered
+  // into small cells (the middle of each); neighbouring cells are joined as a tree (shortest joins
+  // first, never a loop, which is what made the line zigzag), and each run between forks is drawn as
+  // one curve.
   const SC = 3;
   const sn = Math.ceil(world.size / SC);
   const sum = new Float64Array(sn * sn * 3);
@@ -459,32 +555,69 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
       sum[c + 2]! += 1;
     }
   }
-  const mid = (cx: number, cy: number): Pt | null => {
-    if (cx < 0 || cy < 0 || cx >= sn || cy >= sn) return null;
-    const c = (cy * sn + cx) * 3;
-    return sum[c + 2] ? [sum[c]! / sum[c + 2]!, sum[c + 1]! / sum[c + 2]!] : null;
-  };
-  const stream: { x: number; y: number; r: number }[] = [];
+  const node = new Int32Array(sn * sn).fill(-1);
+  const nodes: Pt[] = [];
+  for (let c = 0; c < sn * sn; c++) {
+    if (!sum[c * 3 + 2]) continue;
+    node[c] = nodes.length;
+    nodes.push(page.at(sum[c * 3]! / sum[c * 3 + 2]!, sum[c * 3 + 1]! / sum[c * 3 + 2]!));
+  }
+  const joins: [number, number, number][] = [];
   for (let cy = 0; cy < sn; cy++) {
     for (let cx = 0; cx < sn; cx++) {
-      const m = mid(cx, cy);
-      if (!m) continue;
-      const r = Math.max(1.6, Math.min(3.2, page.scale(m[0], m[1]) * 0.3));
-      const a = page.at(m[0], m[1]);
-      stream.push({ x: a[0], y: a[1], r });
+      const a = node[cy * sn + cx]!;
+      if (a < 0) continue;
       for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]] as const) {
-        const o = mid(cx + dx, cy + dy);
-        if (!o) continue;
-        const b = page.at(o[0], o[1]);
-        const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / r);
-        for (let k = 1; k < steps; k++) stream.push({ x: a[0] + ((b[0] - a[0]) * k) / steps, y: a[1] + ((b[1] - a[1]) * k) / steps, r });
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny >= sn || nx >= sn) continue;
+        const b = node[ny * sn + nx]!;
+        if (b >= 0) joins.push([dx && dy ? 1.414 : 1, a, b]);
       }
     }
   }
-  if (stream.length) {
-    const field = blobField(stream, 'max');
-    crayon(g, (x, y) => field(x, y) > 0.5, WATER_INK, null, 9, true);
+  joins.sort((p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2]);
+  const root = nodes.map((_, i) => i);
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i]!)));
+  const links: number[][] = nodes.map(() => []);
+  for (const [, a, b] of joins) {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra === rb) continue;
+    root[ra] = rb;
+    links[a]!.push(b);
+    links[b]!.push(a);
   }
+  const done = new Set<string>();
+  const runs: Pt[][] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    if (links[i]!.length === 2) continue;
+    for (const first of links[i]!) {
+      if (done.has(`${i}:${first}`)) continue;
+      const run = [nodes[i]!];
+      let prev = i;
+      let at = first;
+      done.add(`${i}:${first}`);
+      for (;;) {
+        run.push(nodes[at]!);
+        if (links[at]!.length !== 2) {
+          done.add(`${at}:${prev}`);
+          break;
+        }
+        const next = links[at]![0] === prev ? links[at]![1]! : links[at]![0]!;
+        prev = at;
+        at = next;
+      }
+      runs.push(run);
+    }
+  }
+  runs.forEach((run, k) => {
+    const pts = smooth(run, 3);
+    pencil(g, pts, 'rgba(110,165,215,0.5)', 5, 700 + k);
+    pencil(g, pts, WATER_INK, 2.2, 800 + k);
+  });
+  // The longest gets a name.
+  const longest = runs.reduce<Pt[] | null>((b, r) => (r.length > (b?.length ?? 5) ? r : b), null);
 
   // Trails the survivor has seen: dotted, along each trail's line.
   g.setLineDash([2, 5]);
@@ -504,19 +637,42 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
   }
   g.setLineDash([]);
 
-  // Mountains and trees: a few drawn, not every one, the way a kid would.
-  for (let cy = 0; cy < C; cy++) {
-    for (let cx = 0; cx < C; cx++) {
-      const k = kind[cy * C + cx]!;
-      if (k !== 4 && k !== 5) continue;
-      const r = rh(cx, cy, 520);
-      const [x, y] = centre(cx, cy);
-      const s = Math.min(1.6, Math.max(0.6, page.scale(cx * CELL, cy * CELL) / 3));
-      if (k === 4 && (cx + cy) % 2 === 0 && r < 0.7) mountain(g, x, y, s, high[cy * C + cx]! >= BAND.alpine, cx * 31 + cy);
-      if (k === 5 && r < 0.55) tree(g, x + (rh(cx, cy, 521) - 0.5) * 6, y, s, cx * 17 + cy);
+  // Mountains along the high, rocky ground and trees through the forest, spaced out on the page the
+  // way a kid fills them in, back to front so the near ones overlap the far.
+  const peaks: [number, number, number, boolean, number][] = [];
+  const trees: [number, number, number, number][] = [];
+  const order: number[] = [];
+  for (let c = 0; c < C * C; c++) if (kind[c] === 4 || kind[c] === 5 || (kind[c] === 1 && high[c]! >= BAND.alpine)) order.push(c);
+  order.sort((p, q) => rh(p % C, Math.floor(p / C), 522) - rh(q % C, Math.floor(q / C), 522) || p - q);
+  for (const c of order) {
+    const cx = c % C;
+    const cy = Math.floor(c / C);
+    const [x0, y0] = centre(cx, cy);
+    const x = x0 + (rh(cx, cy, 523) - 0.5) * 8;
+    const y = y0 + (rh(cy, cx, 524) - 0.5) * 8;
+    const sc = page.scale(cx * CELL, cy * CELL);
+    if (kind[c] === 5) {
+      const s2 = Math.min(1.3, Math.max(0.85, sc / 4));
+      const gap = 12 * s2;
+      if (trees.some(([tx, ty]) => Math.abs(tx - x) < gap && Math.abs(ty - y) < gap * 0.8)) continue;
+      if (peaks.some(([px, py, ps]) => Math.abs(px - x) < 14 * ps && y < py && py - y < 16 * ps)) continue;
+      trees.push([x, y, s2, c]);
+    } else {
+      const alpine = high[c]! >= BAND.alpine;
+      const s2 = Math.min(2, Math.max(1.1, sc / 3.5)) * (alpine ? 1.15 : 0.95);
+      const gap = 20 * s2;
+      if (peaks.some(([px, py]) => Math.abs(px - x) < gap && Math.abs(py - y) < gap * 0.6)) continue;
+      peaks.push([x, y, s2, alpine, c]);
     }
   }
-
+  peaks.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+  for (const [x, y, s2, snowy, c] of peaks) {
+    mountain(g, x, y, s2, snowy, c);
+    // Labels keep off a peak's top half.
+    placed.push([x - 7 * s2, y - 17 * s2, x + 7 * s2, y - 6 * s2]);
+  }
+  trees.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+  for (const [x, y, s2, c] of trees) tree(g, x, y, s2, c);
   // The places, with what's known of them.
   const places: { x: number; y: number; first: boolean; draw: () => void; write: () => void }[] = [];
   const written = new Set<string>();
@@ -631,6 +787,17 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
   for (const p of places) p.draw();
   for (const p of places) if (p.first) p.write();
   for (const p of places) if (!p.first) p.write();
+  // Names for the big things, after the places', if there's room.
+  if (lakeN > 12) write(g, 'the lake', lakeX / lakeN - 30, lakeY / lakeN + 6, 20, WATER_INK, 12, placed);
+  if (longest) {
+    const m = longest[Math.floor(longest.length / 2)]!;
+    label(g, 'creek', m, 14, WATER_INK, 13, placed);
+  }
+  if (peaks.length >= 4) {
+    const far = peaks.reduce((b, p) => (p[2] > b[2] ? p : b));
+    label(g, 'big mountains', [far[0], far[1] - 26 * far[2]], 14, ROCK_INK, 14, placed);
+  }
+
 
   // Me: only near somewhere drawn on the map.
   const pl = state.player;

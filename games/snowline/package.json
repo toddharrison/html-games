@@ -20,6 +20,7 @@
     "tour": "node scripts/tour.mjs",
     "sheet": "node scripts/sheet.mjs",
     "kidmap": "node scripts/kidmap.mjs",
+    "feel": "node scripts/feel.mjs",
     "bot": "node scripts/bot.ts"
   },
   "devDependencies": {

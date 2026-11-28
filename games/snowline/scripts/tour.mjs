@@ -58,6 +58,13 @@ try {
   }
   await sleep(3200);
   await shot('waking');
+  // Up, and the notebook opens at its first page.
+  for (let k = 0; k < 12 && (await b.evaluate("!!document.querySelector('.waking-page')")); k++) {
+    await sleep(450);
+    await b.evaluate("document.querySelector('.overlay').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
+  }
+  await b.waitFor("document.querySelector('.notebook.opening')");
+  await shot('waking-first-page');
   await b.clearNotes();
   await b.waitFor("document.querySelector('.hud') && !document.querySelector('.hud').hidden");
   await hideDebug();

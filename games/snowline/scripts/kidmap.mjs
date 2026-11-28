@@ -47,12 +47,15 @@ async function exploring() {
     for (let i = 0; i < w.size * w.size; i++) if (w.feature[i] === 19) pts.push({ x: i % w.size, y: Math.floor(i / w.size) });
     return pts.map((p) => [p.x, p.y]);
   })())`);
+  // Walked, not jumped: from place to place in short hops, so what's seen joins up as it would on foot.
+  let [px, py] = JSON.parse(await browser.evaluate('JSON.stringify([window.__snowline.state.player.x, window.__snowline.state.player.y])'));
   for (const [x, y] of JSON.parse(spots)) {
-    for (const [dx, dy] of [[0, 2], [2, 0], [0, -2], [-2, 0], [1, 1]]) {
-      await browser.evaluate(`window.__snowline.queue({ c: 'debug-teleport', x: ${x + dx}, y: ${y + dy} })`);
-      await sleep(60);
+    const hops = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / 5));
+    for (let k = 1; k <= hops; k++) {
+      await browser.evaluate(`window.__snowline.queue({ c: 'debug-teleport', x: ${Math.round(px + ((x - px) * k) / hops)}, y: ${Math.round(py + ((y - py) * k) / hops) + 2} })`);
+      await sleep(40);
     }
-    await sleep(150);
+    [px, py] = [x, y];
   }
   // Home: a camp by the overhang, a day count, and some of what tasting and looking taught.
   await browser.evaluate(`(() => {

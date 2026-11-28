@@ -25,6 +25,7 @@ import { siteProgress } from '../sim/craft.ts';
 import { WRECK_W, crashScar, forwardWreck, tailWreck } from './wreck.ts';
 import { type Fall, type FallsArt, faceOn, fallsArt, findFalls } from './falls.ts';
 import { LooseArt } from './looseArt.ts';
+import { drawFeel, survivorShake } from './feel.ts';
 import { L, isFlat } from '../content/loose.ts';
 import { looseAt, looseData } from '../sim/loose.ts';
 import { barkStripped } from '../sim/materials.ts';
@@ -721,6 +722,8 @@ export class Renderer {
     this.cloudShadows(state, cam, timeMs, wind);
     this.mist(state, cam, timeMs, x0, y0, x1, y1);
     this.light(state, cam, timeMs);
+    // What the kid is going through, over everything (render/feel.ts).
+    drawFeel(g, state, world, this.snap(cam.px * TILE) - cam.x, this.snap(cam.py * TILE) - cam.y, timeMs, this.reduceFlashes);
     this.ground.warm(cam.x, cam.y, SCREEN_W, SCREEN_H, snow);
     if (ghost) drawGhost(g, ghost.kind, ghost.x * TILE - cam.x, ghost.y * TILE - cam.y, ghost.ok);
     return cam;
@@ -1025,8 +1028,10 @@ export class Renderer {
     const frame = moving ? stride : state.task ? Math.floor(performance.now() / 350) % 2 : 0;
     const asleep = this.lying || (state.sleep !== null && !state.sleep.awake);
     const sprite = this.atlas.person(state.protagonist, asleep ? -1 : p.facing, frame);
+    // Shaking with cold, hobbling on a sprain (render/feel.ts).
+    const [dx, dy] = survivorShake(state, moving, frame, performance.now());
     // On a device pixel, not a screen pixel: the survivor moves as smoothly as the camera (see `camera`).
-    this.g.drawImage(sprite, this.snap(cam.px * TILE) - cam.x, this.snap(cam.py * TILE) - cam.y);
+    this.g.drawImage(sprite, this.snap(cam.px * TILE) - cam.x + dx, this.snap(cam.py * TILE) - cam.y + dy);
   }
 
   private drawFire(fire: Fire, x: number, y: number, timeMs: number): void {

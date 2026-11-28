@@ -252,6 +252,8 @@ export interface GameState {
   drinks: { w: number; t: number }[];
   log: LogEntry[];
   over: Outcome | null;
+  /** Debug only (the dev panel's free roam, `debug-safe`); absent in play. */
+  dev?: { safe: boolean };
   stats: { discoveries: number; meals: number; distance: number };
   /** The survivor walked or worked this game minute (for the body's drains). */
   exerting: boolean;
@@ -274,7 +276,13 @@ export type Command =
   | { t: number; c: 'debug-teleport'; x: number; y: number }
   | { t: number; c: 'debug-fire' }
   | { t: number; c: 'debug-give'; k: string; d: number; n: number }
-  | { t: number; c: 'debug-vital'; vital: keyof Vitals; value: number };
+  | { t: number; c: 'debug-vital'; vital: keyof Vitals; value: number }
+  /** Free roam (the dev panel): the survivor can't be hurt and has no thoughts to stop for. */
+  | { t: number; c: 'debug-safe'; on: boolean }
+  /** The weather from `ahead` forecast periods on (0 is now) becomes `w`, an index into weather.ts's ALL. */
+  | { t: number; c: 'debug-weather'; w: number; ahead: number }
+  /** The clock jumps on by `minutes`, nothing in between happening. */
+  | { t: number; c: 'debug-skip'; minutes: number };
 
 /** What happened in a tick, for sound, text, and the HUD (SPEC 12.3: hooks from the start). */
 export type SimEvent =

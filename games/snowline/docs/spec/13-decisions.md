@@ -2,6 +2,21 @@
 
 ### 13.1 Decided
 
+**2026-11-28, sound as clues.** The user: "ambient sound is going to be very important. the sound of wind in the forest, buzz of insects. animals. rain. thunder. flowing water and waterfalls. these provide clues to the player as well. we need to carefully get these right."
+
+| Decision | Where it shows up |
+|---|---|
+| What the kid can hear is decided by the simulation (`sim/hearing.ts`, a pure function of state and world): each source's kind, way, distance, loudness, and muffling. The audio plays it; Listen and captions read the same list. | 12-sound.md |
+| A *Listen* action (L): two minutes still, then up to three things heard, in the kid's words, in the log and diary. Sound captions as a setting, off by default. | 12-sound.md, 12.4 |
+| Q35: a mix. Wind, rain, and water synthesized from the sim's numbers; animals, birds, insects, and the forest's bed from CC0 field recordings, credited, bundled, each approved by ear. | 12-sound.md |
+| Water and wind first (directional, far-carrying water; wind by forest kind and exposure), with `npm run listen` rendering scenes to WAV files for the user to judge. Then weather, then insects and animals. | 12-sound.md |
+| After the first listen (the user: "way too loud... too regular, and sounds like static"): water and rain are built from separate bubbles and drops, not filtered noise; wind is dark and swells and dies; the whole bed is 10–15 dB quieter. Judged against measurements of real recordings (`scripts/soundstats.mjs`) and spectrograms, since Claude can't hear. | 12-sound.md |
+| The mix is in four layers, each with its own volume in the settings: background, wildlife, your own sounds, music (the user's suggestion). The music switch became the music volume. | 12-sound.md |
+| After the second listen (wind, gales, the waterfall, and birds good; rain "crackly... needs to be more matted"; streams not right and so loud nothing else could be heard; the breeze and the flies not heard): rain is mostly a dull wash with soft drops under it; a stream is mostly a soft, shifting hush with bubbles under it, and a near sound only; breezes are lifted. Each sound is judged alone first (`npm run listen -- --solo`), then together. | 12-sound.md |
+| After hearing each sound alone ("wind was good, but we might need to use real sounds for most of the others"; "everything was too harsh"; bubbles chirp, birds and insects synthetic, thunder not rumbling, the bear and the fire not right): only wind and rain stay synthesized. Streams, birds, a jay, the elk, the bear, thunder, mosquitoes, flies, a fire's crackle, and rockfall play public-domain recordings (U.S. National Park Service sound libraries; Wikimedia Commons PD/CC0), cut by `scripts/sounds.mjs`, credited in `assets/sound/CREDITS.md`, each a candidate until approved by ear. Q35's "CC0 only" becomes "public domain". | 12-sound.md, Q35 |
+| The recordings heard (the stream, the falls, thunder, birds, the jay, the elk, flies approved): rain is recorded too ("can we find real rain sounds and use them?"), light, steady, and heavy, on a roof, and under trees; the lake's shore, fish splashing, rockfall, the fire, and the bear are new recordings in place of ones turned down; mosquitoes and a swarm are the flies' recording played higher (the user's idea, after a recording with people talking); the search aircraft is a recorded propeller plane; every wind has the deep low tone of the ridge gale. | 12-sound.md |
+| The user approved the sounds one at a time ("these sounds are great") and asked for a dev panel to hear them in play: `?debug=1` gains free roam (can't be hurt, nothing stops the game), the real map to jump anywhere on, places to jump to, the clock, and the weather. Debug only; the game itself is unchanged. | 11.5 |
+
 **2026-11-28, the kid's map, the notebook's first page, the body on screen.** The user found the kid's map not very good yet, asked for a first journal entry on waking that explains how the journal works ("I survived an airplane crash, I'm going to take notes in this journal to help me survive"), and for effects to be visible (swarming bugs, being sick, and so on).
 
 | Decision | Where it shows up |

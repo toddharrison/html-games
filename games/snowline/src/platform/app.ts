@@ -30,6 +30,7 @@ import { buildDef, buildSiteProblem } from '../sim/craft.ts';
 import { standFor } from '../sim/reach.ts';
 import { idx } from '../sim/world.ts';
 import { DX4, DY4 } from '../sim/worldgen/grid.ts';
+import { interestingPlaces } from '../tools/places.ts';
 import { DebugPanel } from '../ui/debug.ts';
 import { h } from '../ui/dom.ts';
 import { Hud } from '../ui/hud.ts';
@@ -42,7 +43,10 @@ import { selectScreen } from '../ui/select.ts';
 import { summaryScreen } from '../ui/summary.ts';
 import { randomSeed, titleScreen } from '../ui/title.ts';
 import { loadPrefs, settingsScreen, type Prefs } from '../ui/settings.ts';
-import { Sound, playEvents } from './audio.ts';
+import { Captions } from '../ui/captions.ts';
+import { hear, type Hearing } from '../sim/hearing.ts';
+import { installListenHook } from './listenHook.ts';
+import { Sound } from './audio.ts';
 import { Input, type Action } from './input.ts';
 import { download, parseReplay, toReplay } from './replay.ts';
 import { deleteRun, loadRun, migrate, parseSave, restore, saveRun, toRecord, type SaveRecord } from './saves.ts';
@@ -125,7 +129,7 @@ export class App {
       this.journalTab = 'body';
       this.openJournal();
     };
-    this.stage.append(this.canvas, this.hud.el, this.tip, this.overlay);
+    this.stage.append(this.canvas, this.hud.el, this.captions.el, this.tip, this.overlay);
     root.append(this.stage);
     if (this.debug) root.append(this.debug.el);
     addEventListener('resize', () => this.fit());
@@ -164,7 +168,13 @@ export class App {
     this.stage.style.setProperty('--text', String(p.textSize));
     this.renderer.reduceFlashes = p.reduceFlashes;
     this.hints = p.hints;
+    this.captions.on = p.captions;
   }
+
+  /** Sound captions (Prefs.captions). */
+  private readonly captions = new Captions();
+  /** What the kid can hear, worked out a few times a second for the audio and the captions. */
+  private heard: { at: number; tick: number; h: Hearing } | null = null;
 
   /** Show the how-to line under a thought (Prefs.hints). */
   private hints = true;
@@ -177,11 +187,11 @@ export class App {
         prefs: loadPrefs(),
         volume: this.sound.volume,
         muted: this.sound.muted,
-        music: this.sound.music,
+        levels: this.sound.levels,
         apply: (p) => this.applyPrefs(p),
         setVolume: (v) => this.sound.setVolume(v),
         setMuted: (m) => this.sound.setMuted(m),
-        setMusic: (m) => this.sound.setMusic(m),
+        setLevel: (part, v) => this.sound.setLevel(part, v),
         rebind: (k) => this.input.rebind(k),
         back,
       }),
@@ -215,6 +225,8 @@ export class App {
     this.overlay.classList.toggle('ctx', !!content?.classList.contains('context'));
     this.overlay.classList.toggle('noting', m === 'note');
     this.overlay.classList.toggle('waking', m === 'waking');
+    // The dev panel stands aside while the map is up, so the whole map can be clicked.
+    this.debug?.el.classList.toggle('aside', m === 'map');
     this.overlay.hidden = !content;
     this.input.playing = m === null;
     if (m !== null) this.input.release();
@@ -289,10 +301,14 @@ export class App {
       if (saved) s.state = restore(saved, rules);
       this.session = s;
       // In debug, the running session for scripts that drive the game (renders/kidmap).
-      if (this.debug) (window as unknown as { __snowline: Session }).__snowline = s;
+      if (this.debug) {
+        (window as unknown as { __snowline: Session }).__snowline = s;
+        installListenHook(() => this.session);
+      }
       this.overShown = false;
       this.notes = [];
       this.sound.newRun();
+      this.heard = null;
       this.renderer.setWorld(world);
       then?.(s);
       const at = this.debug ? /^(\d+),(\d+)$/.exec(this.params.get('at') ?? '') : null;
@@ -345,7 +361,7 @@ export class App {
   }
 
   private onEvents(events: SimEvent[]): void {
-    playEvents(events, this.sound, this.session?.state);
+    for (const e of events) this.sound.event(e, this.session?.state);
     for (const e of events) {
       if (e.type === 'task-start') this.steadied = false;
       else if (STEADY_ON.has(e.type)) this.steadied = true;
@@ -420,8 +436,11 @@ export class App {
     const mark = this.look && this.modal === null && (this.look.primary || this.look.options.length) ? { x: this.look.x, y: this.look.y } : null;
     this.camera = this.renderer.draw(st, alpha, now, this.debug && !this.debug.el.hidden ? this.hover : null, this.placing ? null : mark, this.ghost(st));
     this.hud.update(st, this.taskLabel, s.world);
-    this.debug?.update(s, this.hover, now);
-    this.sound.update(this.modal === null || this.modal === 'menu' ? st : null, s.world, this.loop.speed);
+    this.debug?.update(s, this.hover, now, this.heard?.h ?? null);
+    if (!this.heard || (now - this.heard.at > 120 && this.heard.tick !== st.tick)) this.heard = { at: now, tick: st.tick, h: hear(st, s.world) };
+    const listening = this.modal === null || this.modal === 'menu';
+    this.sound.update(listening ? st : null, this.loop.speed, this.heard.h);
+    this.captions.update(listening && !st.over && !(st.sleep && !st.sleep.awake) ? this.heard.h : null);
     if (st.over && !this.overShown && this.modal === null) {
       this.overShown = true;
       setTimeout(() => this.showSummary(), 2500);
@@ -506,6 +525,8 @@ export class App {
         return this.openRest();
       case 'map':
         return this.openMap();
+      case 'listen':
+        return this.queueAct({ action: 'listen', tile: idx(s.state.player.x, s.state.player.y), label: 'Listening' });
       case 'pause':
         if (s.state.task || s.state.player.route) s.queue({ c: 'cancel' });
         else this.openPause();
@@ -815,6 +836,20 @@ export class App {
       give: (k, d, n) => this.session?.queue({ c: 'debug-give', k, d, n }),
       vital: (vital, value) => this.session?.queue({ c: 'debug-vital', vital, value }),
       toggleMap: () => (this.modal === 'map' ? this.setModal(null) : this.modal === null && this.session && this.openMap()),
+      safe: (on) => {
+        this.session?.queue({ c: 'debug-safe', on });
+        // Nothing waiting to be read either.
+        if (on) this.notes = [];
+      },
+      jumpMap: () => {
+        if (!this.session || (this.modal !== null && this.modal !== 'map')) return;
+        this.debug!.revealMap = true;
+        this.openMap();
+      },
+      jump: (x, y) => this.session?.queue({ c: 'debug-teleport', x, y }),
+      places: () => (this.session ? interestingPlaces(this.session.world) : []),
+      weather: (w, ahead) => this.session?.queue({ c: 'debug-weather', w, ahead }),
+      skip: (minutes) => this.session?.queue({ c: 'debug-skip', minutes }),
       exportReplay: () => {
         const s = this.session;
         if (s) download(`snowline-${s.seed}-t${s.state.tick}.json`, JSON.stringify(toReplay(s)));

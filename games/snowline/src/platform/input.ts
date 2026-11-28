@@ -18,6 +18,7 @@ export type Action =
   | 'journal'
   | 'map'
   | 'rest'
+  | 'listen'
   | 'pause'
   | 'debug'
   | 'confirm'
@@ -35,6 +36,7 @@ export const DEFAULT_KEYS: Record<string, string[]> = {
   journal: ['KeyJ'],
   map: ['KeyM'],
   rest: ['KeyR'],
+  listen: ['KeyL'],
   pause: ['Escape'],
   debug: ['Backquote'],
   confirm: ['Enter', 'NumpadEnter'],

@@ -88,7 +88,8 @@ describe('loose things (SPEC 6.7)', () => {
 
   it('the ground itself no longer gives anything: a bare meadow offers nothing to gather', () => {
     const { state, world } = setup();
-    expect(availableActions(state, world).filter((o) => o.action !== 'drink')).toEqual([]);
+    // (Listen is offered anywhere, on the kid's own tile.)
+    expect(availableActions(state, world).filter((o) => o.action !== 'drink' && o.action !== 'listen')).toEqual([]);
   });
 
   it('a branch gives sticks and a piece of the nearby tree\'s wood', () => {
@@ -103,7 +104,7 @@ describe('loose things (SPEC 6.7)', () => {
 
   it('tracks are looked at, not picked up, and name a dangerous animal in the notes', () => {
     const { state, world } = setup((w) => (w.loose[idx(128, 129)] = L.tracksBear));
-    expect(availableActions(state, world).map((o) => o.action)).toEqual(['look-tracks']);
+    expect(availableActions(state, world).map((o) => o.action).filter((a) => a !== 'listen')).toEqual(['look-tracks']);
     run(state, world, [{ c: 'act', action: 'look-tracks', tile: idx(128, 129) }], 100);
     expect(state.known.seen).toContain('temper:0');
     expect(state.log.at(-1)!.text).toMatch(/bear/);

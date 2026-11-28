@@ -122,7 +122,7 @@ Tests are split by where they run, because `npm test` gates the deploy of the wh
 
 ### 11.5 Debug tools
 
-`?seed=...` in the URL sets the seed. `?debug=1` adds an overlay (tick, position, tile info, animal states, stream counters), time controls, a reveal-map toggle, a reveal-rules toggle that shows the valley's deal, and a console for spawning items and setting vitals. Replays can be exported and imported as a file.
+`?seed=...` in the URL sets the seed. `?debug=1` adds the dev panel: an overlay (tick, position, tile info, animal states, what the survivor hears, stream counters), time controls, a reveal-map toggle, a reveal-rules toggle that shows the valley's deal, and a console for spawning items and setting vitals. For walking the valley with none of the game's cares, to look and to listen (2026-11-28): **free roam** (the survivor can't be hurt, nothing ends the run, and no thought stops the game), the real map to jump anywhere on, a list of the valley's places to jump to, the clock (on an hour, to dawn, noon, dusk, night, on ten days), and the weather (any kind from now on, or a storm coming). Replays can be exported and imported as a file.
 
 ### 11.6 Saves
 

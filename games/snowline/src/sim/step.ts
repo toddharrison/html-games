@@ -17,6 +17,7 @@ import { startCraft } from './craft.ts';
 import { reflect } from './insight.ts';
 import { remember } from './memory.ts';
 import { clock } from './time.ts';
+import { ALL, periodAt } from './weather.ts';
 import { sightOf } from './sight.ts';
 import { stepHazards } from './hazards.ts';
 import { animalAt } from './animals.ts';
@@ -40,7 +41,23 @@ export function step(state: GameState, world: World, commands: readonly Command[
   tickHooks(state, world, events);
   state.tick++;
   if (state.tick % TICKS_PER_MINUTE === 0 && !state.over) minute(state, world, events);
+  if (state.dev?.safe) return shield(state, events);
   return events;
+}
+
+/**
+ * Free roam (debug): the body is kept whole and well whatever happens to it, and nothing ends the run, so
+ * the valley can be walked and listened to with none of the game's cares.
+ */
+function shield(s: GameState, events: SimEvent[]): SimEvent[] {
+  const v = s.vitals;
+  v.health = v.hydration = v.nutrition = v.rest = v.warmth = 100;
+  v.morale = Math.max(v.morale, 80);
+  s.conditions = [];
+  s.player.wet = 0;
+  if (!s.over) return events;
+  s.over = null;
+  return events.filter((e) => e.type !== 'over');
 }
 
 function minute(s: GameState, w: World, events: SimEvent[]): void {
@@ -170,19 +187,23 @@ function apply(state: GameState, world: World, cmd: Command, events: SimEvent[])
     case 'goto':
       startRoute(state, world, cmd, events);
       break;
-    case 'debug-teleport':
-      if (!passable(world, cmd.x, cmd.y)) break;
-      p.x = p.fromX = cmd.x;
-      p.y = p.fromY = cmd.y;
+    case 'debug-teleport': {
+      // Onto that tile, or the nearest one that can be stood on (a click on the map lands somewhere).
+      const to = nearestPassable(world, cmd.x, cmd.y);
+      if (!to) break;
+      p.x = p.fromX = to.x;
+      p.y = p.fromY = to.y;
       p.stepLeft = p.stepTotal = 0;
       if (state.walk === 'free') {
-        p.fx = p.lastFx = cmd.x * SUB + SUB / 2;
-        p.fy = p.lastFy = cmd.y * SUB + SUB / 2;
+        p.fx = p.lastFx = to.x * SUB + SUB / 2;
+        p.fy = p.lastFy = to.y * SUB + SUB / 2;
       }
       state.task = null;
+      p.route = null;
       events.push({ type: 'teleport' });
       reveal(state);
       break;
+    }
     case 'debug-fire': {
       // On the faced tile if it's open ground, else where the survivor stands.
       const fx = p.x + DX[p.facing];
@@ -202,9 +223,34 @@ function apply(state: GameState, world: World, cmd: Command, events: SimEvent[])
     case 'debug-vital':
       state.vitals[cmd.vital] = Math.max(0, Math.min(100, cmd.value));
       break;
+    case 'debug-safe':
+      state.dev = { safe: cmd.on };
+      break;
+    case 'debug-weather': {
+      if (!(cmd.w >= 0 && cmd.w < ALL.length)) break;
+      for (let k = Math.max(0, periodAt(state.tick) + cmd.ahead); k < state.weather.f.length; k++) state.weather.f[k] = cmd.w;
+      break;
+    }
+    case 'debug-skip':
+      state.tick += Math.max(0, Math.min(cmd.minutes, 60 * 24 * 60)) * TICKS_PER_MINUTE;
+      state.task = null;
+      state.sleep = null;
+      reveal(state);
+      break;
     default:
       commandHooks(state, world, cmd, events);
   }
+}
+
+/** The tile itself if it can be stood on, else the nearest that can within 8 tiles (rings outward, row by row). */
+function nearestPassable(world: World, x: number, y: number): { x: number; y: number } | null {
+  for (let r = 0; r <= 8; r++)
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        if (passable(world, x + dx, y + dy)) return { x: x + dx, y: y + dy };
+      }
+  return null;
 }
 
 function movePlayer(state: GameState, world: World, events: SimEvent[]): boolean {

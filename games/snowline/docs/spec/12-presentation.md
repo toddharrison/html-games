@@ -61,6 +61,8 @@ Hunting and butchering are abstract but clear (decided 2026-11-25). Nothing grap
 
 Sound carries as much of the mood in 12.1 as the picture does, and it costs far less than detailed art. Decided 2026-11-25: build the event hooks from the start, and bring the ambient loops in with the weather in M4 instead of leaving all sound to the end. Target set: ambient loops (wind, lake, night insects, rain, fire, elk bugling at dusk) and about 20 effects, with real silence between them.
 
+**The ambient sound, and sound as clues, is in [12-sound.md](12-sound.md)** (2026-11-28): what can be heard is decided by the simulation, so it can be listened for (*Listen*) and captioned.
+
 Music: earlier drafts had none during play. The reference's mood owes a lot to its music, so there is now a little of it: a few short, quiet pieces that play once at moments that matter (the first fire, a first wide view from high ground, the first snow), and nothing looping under ordinary play. Music stays in M6, and the game must work without it.
 
 ### 12.4 Controls
@@ -72,6 +74,7 @@ Music: earlier drafts had none during play. The reference's mood owes a lot to i
 | 1–8 | Use or equip inventory slot |
 | I, C, J, M | What I've got (a notebook page: what I'm carrying, what I've found), Make (a notebook page, 8.2), journal, map |
 | R | Rest or sleep (choose duration) |
+| L | Listen: stand still two minutes and note what's heard, and which way (12-sound.md) |
 | Esc | Pause and settings |
 | Mouse over | Names what is under the cursor; the cursor shows a hand (something to do) or an eye (something to watch) |
 | Click | Walk to it and do the obvious thing: gather it, watch it, drink, or just walk there (5.2) |

@@ -298,8 +298,10 @@ describe('sight and the map', () => {
     const { state, world } = setup((w) => {
       w.terrain[idx(10, 10)] = T.deep;
     });
+    // Onto water: the nearest ground beside it (a click on the debug map lands somewhere), never the water.
     step(state, world, [{ t: 0, c: 'debug-teleport', x: 10, y: 10 }]);
-    expect(state.player.x).toBe(128);
+    expect(Math.max(Math.abs(state.player.x - 10), Math.abs(state.player.y - 10))).toBe(1);
+    expect(world.terrain[idx(state.player.x, state.player.y)]).not.toBe(T.deep);
     step(state, world, [{ t: 1, c: 'debug-teleport', x: 20, y: 20 }]);
     expect([state.player.x, state.player.y]).toEqual([20, 20]);
   });

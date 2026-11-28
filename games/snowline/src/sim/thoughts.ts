@@ -146,7 +146,8 @@ export function clue(s: GameState, id: keyof typeof CLUES, events: SimEvent[], f
 
 /** Each game minute: the next thought, if one is due. */
 export function thinkMinute(s: GameState, w: World, events: SimEvent[]): void {
-  if (s.over) return;
+  // (In the dev panel's free roam, nothing stops the game to be read.)
+  if (s.over || s.dev?.safe) return;
   if (s.sleep) {
     s.memory['thought:slept'] = 1;
     return;

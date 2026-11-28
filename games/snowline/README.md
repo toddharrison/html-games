@@ -40,3 +40,7 @@ npm test -w snowline         # the tests
 
 ---
 *Inspired by Gary Paulsen's novel* Hatchet*, and by Tom Wham's board game* The Awful Green Things from Outer Space*, where the rules are dealt fresh every game. Snowline is an original game with its own characters, setting, and events.*
+
+## Sound credits
+
+Most of the recorded sounds (streams, birds, elk, a bear, thunder) are from the U.S. National Park Service's sound libraries, which are in the public domain. Every recording's source and licence is listed in [assets/sound/CREDITS.md](assets/sound/CREDITS.md).

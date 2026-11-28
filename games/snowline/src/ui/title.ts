@@ -55,7 +55,7 @@ export function titleScreen(actions: TitleActions): HTMLElement {
     h('p', { class: 'tagline' }, TEXT.tagline),
     TEXT.inDevelopment ? h('p', { class: 'notice' }, TEXT.inDevelopment) : null,
     menu,
-    h('p', { class: 'keys' }, 'WASD or arrows to walk (Shift to turn) · E act · I carry · C make · J journal · R rest · M map · Esc pause'),
+    h('p', { class: 'keys' }, 'WASD or arrows to walk (Shift to turn) · E act · I carry · C make · J journal · R rest · L listen · M map · Esc pause'),
     h(
       'div',
       { class: 'foot' },

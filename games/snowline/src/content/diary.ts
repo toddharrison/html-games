@@ -156,6 +156,8 @@ const PHRASES: Rule[] = [
   [/^My hands and pockets were full\.$/, 'My pockets are full.'],
   [/^My hands and pockets were full, so I set (.+) down at my feet\.$/, 'Pockets full. Put $1 down.'],
   [/^There was nothing more here for now\.$/, 'Nothing left here for now.'],
+  [/^I stood still and listened\. Nothing at all\. It was very still\.$/, 'Listened. Nothing. So quiet.'],
+  [/^I stood still and listened\. (.+)$/, 'Listened. $1'],
   [/^I knew one thing already, from home: (.+), (.+)\.$/, 'One thing I know from home: $1 is $2.'],
   [/^I searched the broken nose of the plane again\. There was nothing more to take\.$/, 'Checked the plane again. Nothing left.'],
 ];

@@ -55,6 +55,13 @@ button.link {
   font-size: 0.85em;
 }
 
+/* The volume of each layer of the sound, under the main volume. */
+.settings .row.sub {
+  margin-left: 1.4em;
+  justify-content: space-between;
+  opacity: 0.85;
+}
+
 .settings button {
   min-width: 0;
   padding: 0.15em 0.6em;
@@ -291,6 +298,10 @@ button:focus-visible,
   z-index: 10;
 }
 
+.debug.aside {
+  display: none;
+}
+
 .debug pre {
   margin: 4px 0;
   white-space: pre-wrap;
@@ -313,6 +324,19 @@ button:focus-visible,
   padding: 2px 6px;
   font-size: 11px;
   font-family: inherit;
+}
+
+.debug select {
+  font: inherit;
+  background: #14181c;
+  color: inherit;
+  border: 1px solid var(--line);
+  max-width: 16em;
+}
+
+.debug .row span {
+  align-self: center;
+  opacity: 0.7;
 }
 
 .debug button.on {
@@ -1322,4 +1346,37 @@ canvas.sketch {
 .make canvas.sketch {
   image-rendering: auto;
   mix-blend-mode: multiply;
+}
+
+/* Sound captions (docs/spec/12-sound.md): toward each thing heard, at the screen's edge. */
+.sounds {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sounds .cap {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-size: 0.8em;
+  font-style: italic;
+  color: rgba(235, 232, 220, 0.85);
+  text-shadow: 0 0 0.4em rgba(0, 0, 0, 0.95);
+}
+
+.sounds .cap.loud {
+  color: rgba(250, 248, 240, 1);
+  font-size: 0.9em;
+}
+
+.sounds .cap.faint {
+  opacity: 0.6;
+}
+
+.sounds .cap.bed {
+  left: 0.7em;
+  bottom: 2.6em;
+  transform: none;
+  opacity: 0.75;
 }

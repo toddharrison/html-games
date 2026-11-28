@@ -15,7 +15,7 @@ const PIECES: Record<string, { root: number; beat: number; notes: [number, numbe
   rescue: { root: 196, beat: 0.5, notes: [[0, 1], [4, 1], [7, 1], [12, 2], [11, 1], [12, 1], [16, 2], [14, 1], [12, 4]] },
 };
 
-export function playPiece(ctx: AudioContext, out: AudioNode, name: string): void {
+export function playPiece(ctx: BaseAudioContext, out: AudioNode, name: string): void {
   const p = PIECES[name];
   if (!p) return;
   // An echo: a feedback delay, quietly.

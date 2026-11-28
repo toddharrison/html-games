@@ -1,6 +1,7 @@
-// Settings (SPEC 12.4): text size, fewer lightning flashes, sound, music, and remappable keys. Kept in
+// Settings (SPEC 12.4): text size, fewer lightning flashes, sound and the volume of each of its layers, captions, and remappable keys. Kept in
 // localStorage under `snowline/...` (SPEC 11.6): small conveniences, per browser.
 
+import type { Part } from '../platform/audio.ts';
 import { DEFAULT_KEYS } from '../platform/input.ts';
 import { h, settings } from './dom.ts';
 
@@ -9,10 +10,12 @@ export interface Prefs {
   reduceFlashes: boolean;
   /** Show how to act on a thought, under it (the tutorial's how-to lines). */
   hints: boolean;
+  /** Sound captions: a few words at the screen's edge toward each thing heard (docs/spec/12-sound.md). */
+  captions: boolean;
 }
 
 export function loadPrefs(): Prefs {
-  return { textSize: 1, reduceFlashes: false, hints: true, ...settings.get<Partial<Prefs>>('settings', {}) };
+  return { textSize: 1, reduceFlashes: false, hints: true, captions: false, ...settings.get<Partial<Prefs>>('settings', {}) };
 }
 
 const ACTION_NAMES: [string, string][] = [
@@ -26,18 +29,28 @@ const ACTION_NAMES: [string, string][] = [
   ['journal', 'Journal'],
   ['rest', 'Rest or sleep'],
   ['map', 'Map'],
+  ['listen', 'Listen'],
   ['pause', 'Pause'],
+];
+
+/** The layers of the mix, as the settings name them. */
+const PART_NAMES: [Part, string][] = [
+  ['bed', 'Background: wind, water, rain'],
+  ['life', 'Wildlife: birds, insects, animals'],
+  ['acts', 'Your own sounds: steps, work'],
+  ['music', 'Music at the moments that matter'],
 ];
 
 export interface SettingsHooks {
   prefs: Prefs;
   volume: number;
   muted: boolean;
-  music: boolean;
+  /** The layers of the mix (platform/audio.ts), each 0–1. */
+  levels: Record<Part, number>;
   apply(p: Prefs): void;
   setVolume(v: number): void;
   setMuted(m: boolean): void;
-  setMusic(m: boolean): void;
+  setLevel(part: Part, v: number): void;
   rebind(keys: Record<string, string[]>): void;
   back(): void;
 }
@@ -94,8 +107,16 @@ export function settingsScreen(hooks: SettingsHooks): HTMLElement {
       h(
         'label',
         { class: 'row' },
-        h('input', { type: 'checkbox', ...(hooks.music ? { checked: true } : {}), onchange: (e: Event) => hooks.setMusic((e.target as HTMLInputElement).checked) }),
-        'Music at the moments that matter',
+        h('input', { type: 'checkbox', ...(prefs.captions ? { checked: true } : {}), onchange: (e: Event) => ((prefs.captions = (e.target as HTMLInputElement).checked), save()) }),
+        'Sound captions (what can be heard, and which way)',
+      ),
+      ...PART_NAMES.map(([part, name]) =>
+        h(
+          'label',
+          { class: 'row sub' },
+          name,
+          h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: hooks.levels[part], oninput: (e: Event) => hooks.setLevel(part, Number((e.target as HTMLInputElement).value)) }),
+        ),
       ),
       h('h3', {}, 'Keys'),
       h(

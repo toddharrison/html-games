@@ -1,12 +1,16 @@
-// The debug overlay (`?debug=1`, SPEC 11.5): tick, time, position, the tile under the survivor and
-// under the mouse, stream counters, time controls, reveal-map and reveal-rules toggles, a test fire,
-// and replay export and import. The backquote key hides and shows it.
+// The debug overlay, the dev panel (`?debug=1`, SPEC 11.5). The backquote key hides and shows it.
+// For walking the valley with none of the game's cares (to look, and to listen): free roam (the survivor
+// can't be hurt, and no thought stops the game), the real map to jump anywhere on, a list of places to jump
+// to, the clock, and the weather. Under those: tick, time, position, the tile under the survivor and under
+// the mouse, what the survivor can hear, stream counters, speed, reveal-rules, a test fire, a small console,
+// and replay export and import.
 
 import { BAND_NAMES, FEATURES, FLAG, TERRAIN } from '../content/terrain.ts';
 import { describeRules } from '../sim/rules.ts';
 import { STREAMS } from '../sim/rng.ts';
 import { clock, daylight, formatClock, sightRadius } from '../sim/time.ts';
-import { snowBand, weatherAt } from '../sim/weather.ts';
+import type { Hearing } from '../sim/hearing.ts';
+import { ALL, snowBand, weatherAt } from '../sim/weather.ts';
 import { idx, inBounds, type World } from '../sim/world.ts';
 import type { Session } from '../platform/session.ts';
 import type { Vitals } from '../sim/state.ts';
@@ -23,7 +27,26 @@ export interface DebugActions {
   toggleMap(): void;
   give(k: string, d: number, n: number): void;
   vital(vital: keyof Vitals, value: number): void;
+  /** Free roam on or off. */
+  safe(on: boolean): void;
+  /** Open the real map, everything shown, to jump anywhere on. */
+  jumpMap(): void;
+  jump(x: number, y: number): void;
+  /** This valley's places worth jumping to. */
+  places(): { name: string; x: number; y: number }[];
+  /** The weather from now on (an index into ALL), or from `ahead` three-hour periods on. */
+  weather(w: number, ahead: number): void;
+  skip(minutes: number): void;
 }
+
+/** Times of day to jump the clock to, in minutes after midnight. */
+const TIMES: [string, number][] = [
+  ['dawn', 5 * 60 + 30],
+  ['noon', 12 * 60],
+  ['dusk', 19 * 60 + 30],
+  ['night', 23 * 60],
+];
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 export class DebugPanel {
   readonly el = h('div', { class: 'debug' });
@@ -34,6 +57,10 @@ export class DebugPanel {
   private readonly speedRow = h('div', { class: 'row' });
   private speed = 1;
   private lastUpdate = 0;
+  private readonly safeBtn = h('button', { onclick: () => this.actions.safe(!this.safe) }, 'free roam: off');
+  private safe = false;
+  /** Minutes after midnight now, for the clock buttons. */
+  private minuteNow = 0;
 
   private readonly actions: DebugActions;
 
@@ -49,8 +76,41 @@ export class DebugPanel {
       if (file.files?.[0]) actions.importReplay(file.files[0]);
       file.value = '';
     });
+    // Places to jump to: worked out the first time the list is opened (it scans the valley).
+    const places = h('select', {}, h('option', { value: '' }, 'jump to a place…'));
+    const fill = () => {
+      if (places.childElementCount > 1) return;
+      for (const p of actions.places()) places.append(h('option', { value: `${p.x},${p.y}` }, `${p.name} (${p.x},${p.y})`));
+    };
+    places.addEventListener('pointerdown', fill);
+    places.addEventListener('focus', fill);
+    places.addEventListener('change', () => {
+      const [x, y] = places.value.split(',').map(Number);
+      if (places.value) actions.jump(x!, y!);
+      places.value = '';
+      places.blur();
+    });
+    const weather = h('select', {}, h('option', { value: '' }, 'weather…'), ...ALL.map((id, k) => h('option', { value: String(k) }, id)), h('option', { value: 'coming' }, 'storm coming (in 6 hours)'));
+    weather.addEventListener('change', () => {
+      if (weather.value === 'coming') {
+        actions.weather(ALL.indexOf('cloudy'), 0);
+        actions.weather(ALL.indexOf('thunderstorm'), 2);
+      } else if (weather.value) actions.weather(Number(weather.value), 0);
+      weather.value = '';
+      weather.blur();
+    });
     this.el.append(
-      h('div', { class: 'head' }, `debug · ${VERSION}`),
+      h('div', { class: 'head' }, `dev panel · ${VERSION} · \` hides it`),
+      h('div', { class: 'row' }, this.safeBtn, h('button', { onclick: () => actions.jumpMap() }, 'map: jump anywhere'), places),
+      h(
+        'div',
+        { class: 'row' },
+        h('span', {}, 'clock'),
+        h('button', { onclick: () => actions.skip(60) }, '+1 h'),
+        ...TIMES.map(([name, at]) => h('button', { onclick: () => actions.skip(((at - this.minuteNow + 1440 - 1) % 1440) + 1) }, name)),
+        h('button', { onclick: () => actions.skip(10 * 1440) }, '+10 days'),
+        weather,
+      ),
       this.info,
       this.speedRow,
       h(
@@ -58,7 +118,7 @@ export class DebugPanel {
         { class: 'row' },
         h('button', { onclick: () => this.toggle('map') }, 'reveal map'),
         h('button', { onclick: () => this.toggle('rules') }, 'reveal rules'),
-        h('button', { onclick: () => actions.toggleMap() }, 'map (click to teleport)'),
+        h('button', { onclick: () => actions.toggleMap() }, 'map'),
       ),
       h(
         'div',
@@ -109,12 +169,16 @@ export class DebugPanel {
     this.lastUpdate = 0;
   }
 
-  update(s: Session, hover: { x: number; y: number } | null, now: number): void {
+  update(s: Session, hover: { x: number; y: number } | null, now: number, heard: Hearing | null = null): void {
     if (now - this.lastUpdate < 200 || this.el.hidden) return;
     this.lastUpdate = now;
     const st = s.state;
     const w = s.world;
     const c = clock(st.tick);
+    this.minuteNow = c.minute;
+    this.safe = !!st.dev?.safe;
+    this.safeBtn.textContent = `free roam: ${this.safe ? 'ON (can\u2019t be hurt)' : 'off'}`;
+    this.safeBtn.classList.toggle('on', this.safe);
     const p = st.player;
     const lines = [
       `seed ${s.seed}${w.genSeed !== s.seed ? ` (valley from ${w.genSeed}, ${w.attempts} tries)` : ''}`,
@@ -127,6 +191,16 @@ export class DebugPanel {
         .filter((a) => a.mode !== 'gone' && Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) <= 14)
         .map((a) => `${a.kind}@${a.x},${a.y} ${a.mode}`)
         .join(', ') || 'none'}`,
+      // What the sim says can be heard here (sim/hearing.ts): a `?` marks what's too faint to stand out.
+      heard
+        ? `hears: ${heard.sources.slice(0, 6).map((x) => `${x.kind}${x.dir < 0 ? ' here' : ` ${COMPASS[x.dir]}`} ${x.level.toFixed(2)}${x.clear ? '' : '?'}`).join(', ') || 'nothing placed'}`
+        : 'hears: (not worked out yet)',
+      heard
+        ? `all round: ${Object.entries(heard.beds)
+            .filter(([, v]) => typeof v === 'number' && v > 0.01)
+            .map(([k, v]) => `${k} ${(v as number).toFixed(2)}`)
+            .join(', ')}${heard.beds.rain > 0 ? ` on ${heard.beds.surface}` : ''}${heard.beds.hushed ? ' · birds hushed' : ''}`
+        : '',
       `streams: ${STREAMS.filter((n) => n in st.rng)
         .map((n) => `${n} ${st.rng[n].n}`)
         .join(', ')}`,

@@ -64,7 +64,7 @@ export const NOTICING = {
     { text: "This wind goes straight through me. I've got to get out of it." },
   ],
   thirsty: [
-    { text: 'My mouth is like sand. I need a drink before anything else.', hint: 'Click water to drink, or face it and press E.' },
+    { text: 'My mouth is like sand. I need a drink before anything else.', hint: "Click water to drink, or face it and press E. Can't see any? L to stand still and listen for it." },
     { text: "I'm so thirsty. I need water." },
     { text: 'My lips are cracking. Water, now.' },
   ],

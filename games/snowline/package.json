@@ -22,7 +22,9 @@
     "kidmap": "node scripts/kidmap.mjs",
     "feel": "node scripts/feel.mjs",
     "seasons": "node scripts/seasons.mjs",
-    "bot": "node scripts/bot.ts"
+    "bot": "node scripts/bot.ts",
+    "listen": "node scripts/listen.mjs",
+    "sounds": "node scripts/sounds.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

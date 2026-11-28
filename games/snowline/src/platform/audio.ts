@@ -1,69 +1,96 @@
-// Sound (SPEC 12.3): ambient loops from M4, synthesized with WebAudio so the game ships no audio files.
-// Wind, water, rain, fire, night insects, an elk bugling at dusk in the rut, thunder after lightning,
-// and real silence between them. Every sim event passes through `event`, so effects (M6) hook in here.
-// The browser only allows sound after a key or click, so `start` is called on the first one.
+// Sound (SPEC 12.3, docs/spec/12-sound.md): the valley as the kid hears it, synthesized with WebAudio
+// (recordings, once approved, in their place: platform/samples.ts). What can be heard comes from the
+// simulation (`sim/hearing.ts`); platform/ambience.ts plays it. Every sim event passes through `event`
+// for the effects (platform/effects.ts), thunder after lightning, and the music at moments that matter.
+// The mix is in layers, each with its own volume in the settings (`PARTS`): the background (weather, water,
+// a fire), wildlife, the kid's own sounds, and music. The browser only allows sound after a key or click,
+// so `start` is called on the first one. `render` plays a moment offline into a buffer, for `npm run listen`.
 
-import { RUT } from '../content/animals.ts';
-import { WEATHER } from '../content/weather.ts';
-import { T } from '../content/terrain.ts';
-import type { GameState, SimEvent } from '../sim/state.ts';
-import { burning } from '../sim/surroundings.ts';
-import { clock } from '../sim/time.ts';
-import { weatherAt, weatherNow } from '../sim/weather.ts';
-import { idx, inBounds, type World } from '../sim/world.ts';
-import { settings } from '../ui/dom.ts';
-import { effect } from './effects.ts';
-import { playPiece } from './music.ts';
-import { flightNow } from '../sim/arc.ts';
 import { FLIGHT_MINUTES } from '../content/arc.ts';
 import { MIN } from '../content/balance.ts';
+import { flightNow } from '../sim/arc.ts';
+import type { Hearing } from '../sim/hearing.ts';
+import type { GameState, SimEvent } from '../sim/state.ts';
+import { settings } from '../ui/dom.ts';
+import { Ambience } from './ambience.ts';
+import { effect } from './effects.ts';
+import { playPiece } from './music.ts';
+import { Samples } from './samples.ts';
+import { filter, Layer, looped, makeVerb, noiseBuffers, rand, textures, type Kit } from './synth.ts';
+import { TUNE } from './tune.ts';
 
-interface Loop {
-  gain: GainNode;
-  filter: BiquadFilterNode;
-}
+/** Above this game speed (asleep, hours passing in seconds) the valley goes quiet. */
+const QUIET_ABOVE = 20;
+
+/** The layers of the mix, each with its own volume (0–1) in the settings. */
+export const PARTS = ['bed', 'life', 'acts', 'music'] as const;
+export type Part = (typeof PARTS)[number];
 
 export class Sound {
-  private ctx: AudioContext | null = null;
+  private ctx: BaseAudioContext | null = null;
   private master: GainNode | null = null;
-  private noise: AudioBuffer | null = null;
-  private loops: Record<'wind' | 'water' | 'rain' | 'fire' | 'drone', Loop> | null = null;
+  /** The kid's own sounds (steps, work, what happens to them) play here. */
+  private kit: Kit | null = null;
+  private buses: Partial<Record<Part, GainNode[]>> = {};
+  private ambience: Ambience | null = null;
+  private drone: Layer | null = null;
+  private recordedPlane = false;
+  /** The bus everything ambient goes through: snow on the ground softens it. */
+  private soft: BiquadFilterNode | null = null;
+  private softGain: GainNode | null = null;
+  private readonly samples = new Samples();
+  /** Resolves when the recordings are decoded and the ambience is built on them. */
+  private ready: Promise<void> = Promise.resolve();
   /** Pieces already played this run (each plays once). */
   private played = new Set<string>();
-  private nextChirp = 0;
-  private nextCrackle = 0;
-  private nextBugle = 0;
   muted = settings.get<boolean>('muted', false);
   volume = settings.get<number>('volume', 0.8);
+  /** How loud each layer is. (Music used to be a switch: off there is 0 here.) */
+  levels: Record<Part, number> = { bed: 1, life: 1, acts: 1, music: settings.get<boolean>('music', true) ? 1 : 0, ...settings.get<Partial<Record<Part, number>>>('levels', {}) };
 
-  /** Create the audio graph (on the first key or click). */
-  start(): void {
-    if (this.ctx) return;
+  /** Create the audio graph (on the first key or click), or on a context given (offline). */
+  start(given?: BaseAudioContext): void {
+    if (this.ctx && !given) return;
     try {
-      const ctx = new AudioContext();
+      const ctx = given ?? new AudioContext();
       this.ctx = ctx;
       this.master = ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : this.volume;
-      this.master.connect(ctx.destination);
-      const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      this.noise = buf;
-      const loop = (type: BiquadFilterType, freq: number, q = 0.7): Loop => {
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.loop = true;
-        const filter = ctx.createBiquadFilter();
-        filter.type = type;
-        filter.frequency.value = freq;
-        filter.Q.value = q;
-        const gain = ctx.createGain();
-        gain.gain.value = 0;
-        src.connect(filter).connect(gain).connect(this.master!);
-        src.start(0, Math.random() * 2);
-        return { gain, filter };
+      this.master.gain.value = this.muted && !given ? 0 : this.volume;
+      // A gentle limiter, so thunder and a fall together never clip.
+      const limit = ctx.createDynamicsCompressor();
+      limit.threshold.value = -10;
+      limit.knee.value = 8;
+      limit.ratio.value = 4;
+      this.master.connect(limit).connect(ctx.destination);
+      this.soft = filter(ctx, 'lowpass', 18000, 0.5);
+      this.softGain = ctx.createGain();
+      // The top end taken down a little all the time: the user found everything too harsh.
+      this.soft.connect(filter(ctx, 'highshelf', 4500, 0.7, -3.5)).connect(this.softGain).connect(this.master);
+      const verb = makeVerb(ctx, this.soft);
+      const sources = { ctx, ...noiseBuffers(ctx), ...textures(ctx) };
+      // A layer of the mix: what's sent straight out and what's sent into the echo both follow its volume.
+      const bus = (part: Part, to: AudioNode): Kit => {
+        const out = ctx.createGain();
+        const send = ctx.createGain();
+        out.gain.value = send.gain.value = this.levels[part];
+        out.connect(to);
+        send.connect(verb);
+        this.buses[part] = [out, send];
+        return { ...sources, out, verb: send };
       };
-      this.loops = { wind: loop('bandpass', 420, 0.6), water: loop('lowpass', 320), rain: loop('highpass', 1400), fire: loop('bandpass', 900, 2), drone: loop('bandpass', 110, 6) };
+      this.kit = bus('acts', this.soft);
+      const bed = bus('bed', this.soft);
+      const life = bus('life', this.soft);
+      bus('music', this.master);
+      // The ambience is built when the recordings are in (a moment), so each voice knows whether it has one.
+      const acts = this.kit;
+      this.ready = this.samples.load(ctx).then(() => {
+        this.ambience = new Ambience(bed, life, this.samples);
+        // The search aircraft: a recorded propeller plane, duller the farther off it is; or a low drone.
+        const plane = this.samples.loop('plane');
+        this.recordedPlane = !!plane;
+        this.drone = plane ? new Layer(acts, looped(acts, plane), [filter(ctx, 'lowpass', 600)], 0, 0.25) : new Layer(acts, looped(acts, acts.brown), [filter(ctx, 'bandpass', 110, 6)]);
+      });
     } catch {
       this.ctx = null;
     }
@@ -81,55 +108,10 @@ export class Sound {
     if (this.master && this.ctx && !this.muted) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.1);
   }
 
-  /** Every frame: fade each loop toward what the survivor would hear now. */
-  update(s: GameState | null, w: World | null, speed: number): void {
-    const ctx = this.ctx;
-    const L = this.loops;
-    if (!ctx || !L) return;
-    const now = ctx.currentTime;
-    const set = (l: Loop, v: number) => l.gain.gain.setTargetAtTime(v, now, 0.6);
-    if (!s || !w || s.over || speed > 4) {
-      for (const l of Object.values(L)) set(l, 0);
-      return;
-    }
-    const p = s.player;
-    const wx = weatherNow(s, w);
-    const id = weatherAt(s);
-    const band = w.band[idx(p.x, p.y)]!;
-    set(L.wind, 0.012 + wx.wind * 0.09 + band * 0.008);
-    L.wind.filter.frequency.setTargetAtTime(300 + wx.wind * 500 + 80 * Math.sin(now * 0.3), now, 0.5);
-    let water = 0;
-    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
-      if (!inBounds(p.x + dx, p.y + dy)) continue;
-      const t = w.terrain[idx(p.x + dx, p.y + dy)]!;
-      if (t === T.shallows || t === T.stream || t === T.gravel || t === T.waterfall) water = Math.max(water, (t === T.waterfall ? 1.6 : t === T.stream || t === T.gravel ? 1.1 : 0.8) * (1 - Math.max(Math.abs(dx), Math.abs(dy)) / 5));
-    }
-    set(L.water, water * (0.05 + 0.02 * Math.sin(now * 0.8)));
-    const wet = WEATHER[id].wet && !wx.snow ? (id === 'drizzle' ? 0.03 : id === 'rain' ? 0.07 : 0.1) : 0;
-    set(L.rain, s.sleep && !s.sleep.awake ? wet * 0.5 : wet);
-    const fire = s.fires.some((f) => burning(f) && Math.abs(f.x - p.x) <= 4 && Math.abs(f.y - p.y) <= 4);
-    set(L.fire, fire ? 0.02 : 0);
-    const flight = flightNow(s);
-    set(L.drone, flight ? 0.06 * (1 - Math.abs((s.tick - flight.t) / (FLIGHT_MINUTES * MIN) - 0.5) * 1.6) : 0);
-    if (fire && now > this.nextCrackle) {
-      this.nextCrackle = now + 0.05 + Math.random() * 0.4;
-      this.burst(1800 + Math.random() * 2000, 0.012 + Math.random() * 0.03, 0.04 + Math.random() * 0.05);
-    }
-    const c = clock(s.tick);
-    const night = c.hour >= 21 || c.hour < 5;
-    if (night && c.day < 45 && band <= 1 && !WEATHER[id].wet && now > this.nextChirp) {
-      this.nextChirp = now + 0.3 + Math.random() * 1.6;
-      this.chirp(3800 + Math.random() * 900);
-    }
-    if (c.day >= RUT[0] && c.day <= RUT[1] && c.hour >= 18 && c.hour < 21 && now > this.nextBugle) {
-      this.nextBugle = now + 25 + Math.random() * 60;
-      this.bugle();
-    }
-  }
-
-  setMusic(m: boolean): void {
-    this.music = m;
-    settings.set('music', m);
+  setLevel(part: Part, v: number): void {
+    this.levels[part] = v;
+    settings.set('levels', this.levels);
+    if (this.ctx) for (const g of this.buses[part] ?? []) g.gain.setTargetAtTime(v, this.ctx.currentTime, 0.1);
   }
 
   /** A new run: every piece may play again. */
@@ -137,96 +119,64 @@ export class Sound {
     this.played.clear();
   }
 
-  /** A sim event: thunder after lightning, the effects, and music at the moments that matter. */
+  /** Every frame: the valley as the kid hears it now (`heard`), or quiet (menus, asleep, the run over). */
+  update(s: GameState | null, speed: number, heard: Hearing | null): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.ambience) return;
+    const quiet = !s || s.over || speed > QUIET_ABOVE;
+    const asleep = !!s?.sleep && !s.sleep.awake;
+    const h = quiet ? null : heard;
+    this.ambience.update(h);
+    // Snow on the ground and falling softens everything; asleep, the world is far away.
+    const soft = h?.beds.softened ?? 0;
+    this.soft!.frequency.setTargetAtTime(18000 - 15000 * soft - (asleep ? 12000 : 0), ctx.currentTime, 0.8);
+    this.softGain!.gain.setTargetAtTime((1 - 0.35 * soft) * (asleep ? 0.5 : 1), ctx.currentTime, 0.8);
+    // An aircraft comes from far off, passes over, and goes: 0.2 at each end of its pass, 1 overhead.
+    const flight = s && !quiet ? flightNow(s) : null;
+    const over = TUNE.plane || (flight ? 1 - Math.abs((s!.tick - flight.t) / (FLIGHT_MINUTES * MIN) - 0.5) * 1.6 : 0);
+    if (this.drone) {
+      this.drone.set(over * (this.recordedPlane ? 0.5 * over : 0.06), 1.5);
+      if (this.recordedPlane) this.drone.tune(0, 350 + 3500 * over * over, 1.5);
+    }
+  }
+
+  /** A sim event: the effects, thunder after lightning, and music at the moments that matter. */
   event(e: SimEvent, s?: GameState): void {
     const ctx = this.ctx;
-    if (!ctx || !this.master || !this.noise) return;
-    if (e.type === 'lightning') setTimeout(() => this.thunder(), 400 + Math.random() * 2500);
-    effect(ctx, this.master, this.noise, e);
+    const kit = this.kit;
+    if (!ctx || !kit) return;
+    if (e.type === 'lightning') this.ambience?.lightning(rand(0.3, 3));
+    effect(kit, e);
     const piece =
       e.type === 'fire-lit' && s && (s.memory['fires-lit'] ?? 0) <= 1 ? 'fire' : e.type === 'viewpoint' ? 'view' : e.type === 'snow' ? 'snow' : e.type === 'over' && e.kind === 'rescue' ? 'rescue' : '';
-    if (piece && !this.played.has(piece) && this.music) {
+    if (piece && !this.played.has(piece) && this.levels.music > 0) {
       this.played.add(piece);
-      playPiece(ctx, this.master, piece);
+      playPiece(ctx, this.buses.music![0]!, piece);
     }
   }
 
-  music = settings.get<boolean>('music', true);
-
-  private burst(freq: number, gain: number, dur: number): void {
-    const ctx = this.ctx!;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = freq;
-    const g = ctx.createGain();
-    const t = ctx.currentTime;
-    g.gain.setValueAtTime(gain, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(this.master!);
-    src.start(t, Math.random() * 1.5, dur + 0.05);
-  }
-
-  private chirp(freq: number): void {
-    const ctx = this.ctx!;
-    const t = ctx.currentTime;
-    for (let k = 0; k < 3; k++) {
-      const o = ctx.createOscillator();
-      o.frequency.value = freq;
-      const g = ctx.createGain();
-      const at = t + k * 0.07;
-      g.gain.setValueAtTime(0, at);
-      g.gain.linearRampToValueAtTime(0.012, at + 0.01);
-      g.gain.linearRampToValueAtTime(0, at + 0.04);
-      o.connect(g).connect(this.master!);
-      o.start(at);
-      o.stop(at + 0.05);
+  /**
+   * Play a moment offline (npm run listen): `seconds` of what the kid hears at `s`, held still, into a
+   * stereo buffer. The hearing is worked out by the caller (it doesn't change while the state is held).
+   */
+  static async render(s: GameState, heard: Hearing, seconds: number, events: { at: number; e: SimEvent }[] = []): Promise<AudioBuffer> {
+    const rate = 44100;
+    const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
+    const sound = new Sound();
+    sound.muted = false;
+    sound.volume = 0.8;
+    sound.levels = { bed: 1, life: 1, acts: 1, music: 1 };
+    sound.start(ctx);
+    await sound.ready;
+    const step = 1 / 30;
+    for (let t = 0; t < seconds; t += step) {
+      const at = t;
+      void ctx.suspend(at).then(() => {
+        sound.update(s, 1, heard);
+        for (const x of events) if (x.at >= at && x.at < at + step) sound.event(x.e, s);
+        void ctx.resume();
+      });
     }
+    return ctx.startRendering();
   }
-
-  private bugle(): void {
-    const ctx = this.ctx!;
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(500, t);
-    o.frequency.exponentialRampToValueAtTime(1500, t + 1.2);
-    o.frequency.exponentialRampToValueAtTime(900, t + 2.4);
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 1800;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.012, t + 0.4);
-    g.gain.linearRampToValueAtTime(0, t + 2.6);
-    o.connect(f).connect(g).connect(this.master!);
-    o.start(t);
-    o.stop(t + 2.7);
-  }
-
-  private thunder(): void {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    src.loop = true;
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 140;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.5, t + 0.15);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 3.5);
-    src.connect(f).connect(g).connect(this.master!);
-    src.start(t);
-    src.stop(t + 3.6);
-  }
-}
-
-/** Kept for the step's event hook: the app routes events to its Sound. */
-export function playEvents(events: readonly SimEvent[], sound?: Sound, s?: GameState): void {
-  if (!sound) return;
-  for (const e of events) sound.event(e, s);
 }

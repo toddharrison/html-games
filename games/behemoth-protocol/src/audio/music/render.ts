@@ -276,10 +276,6 @@ async function renderBattle(piece: Piece): Promise<Render> {
     return input;
   };
   const synth = new Synth(ctx as unknown as AudioContext, stem(0));
-  // A paused offline context reads as not running, and the synth frees voices on wall-clock
-  // timers (far behind a render running faster than real time): lift both.
-  Object.defineProperty(synth, 'running', { get: () => true });
-  const voices = synth as unknown as { voices: number };
   synth.startMachine();
   const music = new MusicEngine(ctx, stem(2));
   // Bars are scheduled a little ahead as the render steps, as the live player does.
@@ -293,7 +289,6 @@ async function renderBattle(piece: Piece): Promise<Render> {
   const sfx = battle(bar);
   let next = 0;
   everyStep(ctx, STEP / SAMPLE_RATE, (t, dt) => {
-    voices.voices = 0;
     plan(t + 0.3);
     synth.update(DRIVE, false, CRUISE_FRAC, REACTOR);
     for (; next < sfx.length && sfx[next]!.t < t + dt; next++) {
@@ -443,8 +438,6 @@ async function renderSounds(): Promise<Render> {
   const total = TAKES.reduce((a, t) => a + t.seconds, 0) + HOLD_TAKES.length * (HOLD_SECONDS + 1) + DRIVES.length * DRIVE_SECONDS + MELTDOWN_SECONDS + TRAINS.length * TRAIN_SECONDS + 3;
   const ctx = new OfflineAudioContext(2, Math.ceil(total * SAMPLE_RATE), SAMPLE_RATE);
   const synth = new Synth(ctx as unknown as AudioContext, ctx.destination);
-  Object.defineProperty(synth, 'running', { get: () => true });
-  const voices = synth as unknown as { voices: number };
   // What happens when: one-shots as (time, play), and what to keep doing over a span.
   const shots: { t: number; go: () => void }[] = [];
   const spans: { from: number; to: number; each: () => void }[] = [];
@@ -497,7 +490,6 @@ async function renderSounds(): Promise<Render> {
 
   let next = 0;
   everyStep(ctx, (128 * 4) / SAMPLE_RATE, (t, dt) => {
-    voices.voices = 0;
     // The held sounds fade when nothing triggers them (the game calls this every frame).
     synth.update({ speed: 0, load: 0, treadWear: 0, running: false }, false, CRUISE_FRAC, quiet);
     for (; next < shots.length && shots[next]!.t < t + dt; next++) shots[next]!.go();

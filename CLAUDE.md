@@ -13,7 +13,7 @@ A monorepo of browser games and the code they share, published to GitHub Pages a
 - [games/snowline/](games/snowline/) (see its [CLAUDE.md](games/snowline/CLAUDE.md)): a top-down survival RPG about a teenager alone in a mountain valley. M0–M6 are built; M7 (seeing and touching) is in progress. Design index in [docs/SPEC.md](games/snowline/docs/SPEC.md). No framework: TypeScript 7, Vite 8, Vitest 5, Canvas 2D.
 
 ## Packages
-- [packages/sound/](packages/sound/) (see its [CLAUDE.md](packages/sound/CLAUDE.md)): `@html-games/sound`, the sound engine the games share, being built in steps out of both games' sound systems. So far the tooling (offline rendering, measuring, comparing, and benchmarking sound) and the core (noise, reverb tails, placement, the master chain, scheduling, held sounds that rest when silent). **Read it before working on either game's sound.**
+- [packages/sound/](packages/sound/) (see its [CLAUDE.md](packages/sound/CLAUDE.md)): `@html-games/sound`, the sound engine the games share, being built in steps out of both games' sound systems. So far the tooling (offline rendering, measuring, comparing, and benchmarking sound) and the core (noise, reverb tails, placement, the master chain, scheduling, held sounds that rest when silent, layered one-shots and their voice pool). **Read it before working on either game's sound.**
 
 ## Commands (from the repo root)
 - `npm install` installs every workspace. There's one lockfile, at the root.

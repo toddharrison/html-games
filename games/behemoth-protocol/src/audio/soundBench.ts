@@ -15,9 +15,8 @@ import { Synth } from './synth';
  * plays it (cues placed and rate-limited each frame, as `BattleAudio.sound` does; the loops updated
  * each frame; music planned a bar ahead) and timed (packages/sound/src/bench.ts).
  *
- * Unlike the listening renders (music/render.ts), the voice cap is live here: a voice is freed when
- * its time is up on the render's own clock, as a wall-clock timer frees it in play. So the bench also
- * counts what the cap costs: sounds asked for and refused.
+ * The voice cap is as it is in play (voices are let go on the audio clock, which a render has too), so
+ * the bench also counts what the cap costs: sounds refused, and sounds cut short for a louder one.
  */
 
 /** A frame of the battle scene (s). */
@@ -49,11 +48,34 @@ function rotaries(guns: number, seconds: number): { t: number; cue: Cue }[] {
   return out.sort((p, q) => p.t - q.t);
 }
 
+/**
+ * More than the cap can hold: a blast every twentieth of a second for ten seconds, near and far, big and
+ * small (each sounds for seconds), with the Behemoth's own main gun every two seconds and an alarm in the
+ * middle. What the cap does then: the quiet far ones are refused or cut short, and the gun and the alarm sound.
+ */
+function barrage(): { t: number; cue: Cue }[] {
+  const rng = seeded(13);
+  const r = (lo: number, hi: number) => lo + rng() * (hi - lo);
+  const out: { t: number; cue: Cue }[] = [];
+  for (let t = 0.5; t < 10.5; t += 0.05) out.push({ t, cue: { sound: 'explosion', size: r(0.3, 1.2), x: r(60, 400), y: r(-150, 150) } });
+  for (let t = 1; t < 10.5; t += 2) out.push({ t, cue: { sound: 'cannon', size: 0.8 } });
+  out.push({ t: 5.5, cue: { sound: 'alarm', size: 1 } });
+  return out.sort((p, q) => p.t - q.t);
+}
+
+/**
+ * Each held sound used for a second, left for long enough to rest, and used for a second again: what
+ * they cost while they are silent, and that one can be woken.
+ */
+const holdsUsed = (): { t: number; cue: Cue }[] =>
+  (['beam', 'scrape', 'burn', 'flame'] as const).flatMap((sound, k) => [0.5, 12].flatMap((from) => Array.from({ length: 60 }, (_, i) => ({ t: from + k * 1.5 + i / 60, cue: { sound, size: 1, x: 40, y: 10 } })))).sort((p, q) => p.t - q.t);
+
 const skirmish = () => battle(barSeconds(PIECE)).map((e) => ({ t: e.t, cue: { sound: e.sound, size: e.size, x: e.x, y: e.y } }));
 const SKIRMISH_SECONDS = Math.ceil(SKIRMISH.length * barSeconds(PIECE) + TAIL);
 
 const SCENES: Scene[] = [
   { name: 'the machine idling', seconds: 20, machine: true, music: false, cues: () => [] },
+  { name: 'idling after every hold was used', seconds: 20, machine: true, music: false, cues: holdsUsed },
   { name: 'one rotary gun', seconds: 20, machine: true, music: false, cues: () => rotaries(1, 20) },
   { name: 'two rotary guns', seconds: 20, machine: true, music: false, cues: () => rotaries(2, 20) },
   { name: 'a skirmish: effects', seconds: SKIRMISH_SECONDS, machine: true, music: false, cues: skirmish },
@@ -61,23 +83,8 @@ const SCENES: Scene[] = [
   { name: 'a skirmish: both', seconds: SKIRMISH_SECONDS, machine: true, music: true, cues: skirmish },
   // The skirmish again with two rotary guns never letting up: what the voice cap does to everything else.
   { name: 'a skirmish with two rotaries', seconds: SKIRMISH_SECONDS, machine: true, music: true, cues: () => [...skirmish(), ...rotaries(2, SKIRMISH_SECONDS)].sort((p, q) => p.t - q.t) },
+  { name: 'a barrage past the cap', seconds: 16, machine: true, music: false, cues: barrage },
 ];
-
-/**
- * The battle's synth on a render: it reads as running (a paused offline context doesn't), and each voice
- * is let go when its time is up on the render's own clock, as a wall-clock timer lets it go in play
- * (`tick` at every step). Or, for the check, never let go.
- */
-function stage(ctx: OfflineAudioContext, letGo = true): { synth: Synth; tick(t: number): void } {
-  const synth = new Synth(ctx as unknown as AudioContext, ctx.destination);
-  Object.defineProperty(synth, 'running', { get: () => true });
-  const due: { at: number; fn: () => void }[] = [];
-  synth.after = (seconds, fn) => void (letGo && due.push({ at: ctx.currentTime + seconds, fn }));
-  const tick = (t: number) => {
-    for (let i = due.length - 1; i >= 0; i--) if (due[i]!.at <= t) due.splice(i, 1)[0]!.fn();
-  };
-  return { synth, tick };
-}
 
 function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult> {
   return bench(
@@ -85,8 +92,7 @@ function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult>
     scene.seconds,
     (ctx, watch) => {
       const was = random.use(seeded(1));
-      const { synth, tick } = stage(ctx);
-      const voices = synth as unknown as { voices: number };
+      const synth = new Synth(ctx as unknown as AudioContext, ctx.destination);
       if (scene.machine) synth.startMachine();
       const music = scene.music ? new MusicEngine(ctx, ctx.destination) : null;
       const { plans } = timeline(PIECE, SKIRMISH);
@@ -100,13 +106,11 @@ function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult>
       const limiter = new CueLimiter();
       let next = 0;
       let asked = 0;
-      let most = 0;
       const refused = new Map<string, number>();
       everyStep(
         ctx,
         FRAME,
         (t, dt) => {
-          tick(t);
           plan(t + 0.3);
           // What `BattleAudio.sound` does with a frame's cues.
           const frame: Cue[] = [];
@@ -117,11 +121,10 @@ function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult>
               synth.hold(cue.sound as HoldId, at);
               continue;
             }
-            const before = voices.voices;
+            const before = synth.voices.refused;
             synth.play(cue.sound as SoundId, cue.size, at, cue.signal);
             asked++;
-            if (voices.voices === before) refused.set(cue.sound, (refused.get(cue.sound) ?? 0) + 1);
-            most = Math.max(most, voices.voices);
+            if (synth.voices.refused > before) refused.set(cue.sound, (refused.get(cue.sound) ?? 0) + 1);
             const duck = duckFor(cue.sound as SoundId, cue.size, at);
             if (duck) music?.duck(duck);
           }
@@ -133,7 +136,7 @@ function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult>
         random.use(was);
         const lost = [...refused].sort((p, q) => q[1] - p[1]);
         const which = lost.length ? ` (${lost.map(([sound, n]) => `${sound} ${n}`).join(', ')})` : '';
-        return asked ? `${asked} sounds, ${lost.reduce((n, [, k]) => n + k, 0)} refused at the cap${which}; ${most} voices at most` : '';
+        return asked ? `${asked} sounds, ${synth.voices.refused} refused at the cap${which}, ${synth.voices.cut} cut short; ${synth.voices.most} voices at most` : '';
       };
     },
     { runs, pauseMs },
@@ -161,10 +164,12 @@ async function lone(letGo: boolean): Promise<Float32Array[]> {
   const rate = 44100;
   const ctx = new OfflineAudioContext(2, rate * 16, rate);
   const was = random.use(seeded(3));
-  const { synth, tick } = stage(ctx, letGo);
+  const synth = new Synth(ctx as unknown as AudioContext, ctx.destination);
+  // Never let go: the pool is never swept.
+  if (!letGo) synth.voices.sweep = () => undefined;
   let next = 0;
   everyStep(ctx, FRAME, (t, dt) => {
-    tick(t);
+    synth.voices.sweep(t);
     for (; next < LONE.length && LONE[next]![0] < t + dt; next++) {
       const [, sound, size, far] = LONE[next]!;
       synth.play(sound, size, place({ x: 0, y: 0 }, far ? { x: far, y: far * 0.3 } : {}));

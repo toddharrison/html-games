@@ -1,3 +1,4 @@
+import { levelSpread, pitchSpread, Spacing } from '@html-games/sound';
 import { ENEMIES } from '../content/enemies';
 import type { ObstacleClass } from '../content/obstacles';
 import { MATERIALS } from '../content/terrain';
@@ -105,6 +106,13 @@ export interface Cue {
 }
 
 export const HOLDS: ReadonlySet<string> = new Set<HoldId>(['beam', 'scrape', 'burn', 'flame']);
+
+/**
+ * Sounds the player must hear, whatever else is sounding: the cab's warnings (missing one costs the
+ * fight) and the moments a battle turns on. With every voice taken, one of these is never refused and
+ * never cut short for another sound (`Synth.play`).
+ */
+export const VITAL: ReadonlySet<SoundId> = new Set<SoundId>(['alarm', 'missileWarning', 'lockOn', 'incoming', 'radio', 'horn', 'componentBlown', 'immobilized', 'detonation']);
 
 /** Every weapon's report. A Record, so a new weapon doesn't compile until it has one. */
 export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: number }> = {
@@ -549,17 +557,17 @@ export const LEVEL_SPREAD = 0.18;
  * in semitones, so up and down shifts are equally likely to the ear.
  */
 export function pitchFactor(sound: SoundId, r: number): number {
-  return 2 ** (((r * 2 - 1) * PITCH_SPREAD[sound]) / 12);
+  return pitchSpread(r, PITCH_SPREAD[sound]);
 }
 
 /** The level factor for one play, from a uniform random number in [0, 1). Fixed for alarms. */
 export function levelFactor(sound: SoundId, r: number): number {
-  return PITCH_SPREAD[sound] === 0 ? 1 : 1 + (r * 2 - 1) * LEVEL_SPREAD;
+  return PITCH_SPREAD[sound] === 0 ? 1 : levelSpread(r, LEVEL_SPREAD);
 }
 
 /** Rate-limits one-shots by `MIN_GAP`, preferring the loudest when a frame brings several. */
 export class CueLimiter {
-  private readonly last = new Map<SoundId, number>();
+  private readonly spacing = new Spacing(MIN_GAP);
 
   /** The cues worth playing now, loudest first. */
   filter<T extends { cue: Cue; at: Placement }>(items: T[], now: number): T[] {
@@ -571,10 +579,7 @@ export class CueLimiter {
         continue;
       }
       if (item.at.gain * Math.min(1, item.cue.size + 0.5) < HEARING.cutoff) continue;
-      const id = sound as SoundId;
-      const prev = this.last.get(id);
-      if (prev !== undefined && now - prev < MIN_GAP[id]) continue;
-      this.last.set(id, now);
+      if (!this.spacing.allow(sound as SoundId, now)) continue;
       out.push(item);
     }
     return out;

@@ -2,7 +2,7 @@
 
 The sound engine shared by the games in this repository. It is being built in steps from the two sound systems already written, [Behemoth Protocol](../../games/behemoth-protocol/)'s (layered one-shots placed by distance, adaptive music) and [Snowline](../../games/snowline/)'s (a valley's ambience driven by the simulation, recordings with synthesized stand-ins).
 
-So far it holds the core both games' sound is built on (`src/noise.ts`, `impulse.ts`, `place.ts`, `mix.ts`, `schedule.ts`, `life.ts`, and `held.ts`: held sounds that rest while they can't be heard), and the tools both games use to work on sound nobody at the keyboard can hear:
+So far it holds the core both games' sound is built on (`src/noise.ts`, `impulse.ts`, `place.ts`, `mix.ts`, `schedule.ts`, `life.ts`, `held.ts`: held sounds that rest while they can't be heard, `voice.ts` and `voices.ts`: layered one-shots and the pool that says which play), and the tools both games use to work on sound nobody at the keyboard can hear:
 
 - **Render** a game's sound offline, stepped the way the game steps it live, into WAV files (`src/offline.ts`, `src/wav.ts`).
 - **Measure** a render: level, peak, how alike the two sides are, and per octave band how loud it is, how much it swells, and how much it is made of separate events (`src/stats.ts`, `scripts/stats.mjs`).

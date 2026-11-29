@@ -1,6 +1,6 @@
 # @html-games/sound
 
-The sound engine the games share. It is being built in steps out of what Behemoth Protocol's and Snowline's sound systems each do best (the plan and where it stands: [docs/TODO.md](docs/TODO.md)). **So far it holds the tooling** (rendering a game's sound offline, measuring it, comparing two renders, benchmarking what it costs) **and the core both games' sound stands on** (noise, the reverb tail, placement, the master chain and the mix's layers, the interval scheduler, a live context's life, and held sounds that rest when they can't be heard). One-shots and music are still each game's own.
+The sound engine the games share. It is being built in steps out of what Behemoth Protocol's and Snowline's sound systems each do best (the plan and where it stands: [docs/TODO.md](docs/TODO.md)). **So far it holds the tooling** (rendering a game's sound offline, measuring it, comparing two renders, benchmarking what it costs) **and the core both games' sound stands on** (noise, the reverb tail, placement, the master chain and the mix's layers, the interval scheduler, a live context's life, held sounds that rest when they can't be heard, the layered one-shot voice, and the pool that says which voices play). Music is still Behemoth's own.
 
 This is a workspace in the html-games monorepo, beside the games. The repo-wide rules are in the root [CLAUDE.md](../../CLAUDE.md). **Paths here are relative to `packages/sound/`.**
 

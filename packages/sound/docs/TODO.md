@@ -3,10 +3,9 @@
 Open work on the shared sound engine and the hand-off between sessions. See [../CLAUDE.md](../CLAUDE.md) for the rules. **Only open items live here:** when a step is done, move what was built to [FEATURES.md](FEATURES.md) and delete it here.
 
 ## Hand-off notes
-- **Steps 1 and 2 are committed (`b6ede6c`); step 3 is committed too (`0a486cc`, 2026-11-29).** Step 3: held sounds are the package's (`Drift`, `Gusts`, `Loop`, `Layer`: FEATURES §14), Snowline's are on them, and a held sound rests while it can't be heard. Snowline's sound now costs what is audible: 0.9% of a core in silence (was 12.7%), 4.7 to 9.8% in the benchmark's scenes (was 13 to 15%). 91 tests here; both games' tests, typecheck, and build pass.
-- **Waiting for the user's ear (Snowline's playtest queue):** resting is on in play. Every check says it changes nothing heard (FEATURES §14), but the checks are numbers. `TUNE.rest = false` in `platform/tune.ts` turns it off; `npm run listen -- --tune rest=false` renders without it.
-- **Also waiting:** Behemoth no longer drops sounds at the voice cap; Snowline's sound stops while its tab is hidden.
-- **The exact next step: step 4, one-shots.** Behemoth's `Voice` builder into the package, with voices on the audio clock and stolen by priority; then its `Hold`s and loops onto `Layer` (they run for ever once first used). Keep `letGoCheck` and Snowline's rest check passing.
+- **Steps 1 to 3 are committed (`b6ede6c`, `0a486cc`); step 4 is built and uncommitted (2026-11-29).** Step 4: the layered one-shot voice, the voice pool (on the audio clock; at the cap the quietest is cut short for a louder sound), and variation and spacing are the package's (FEATURES §15–§17), and Behemoth's effects are on them. Its held weapon sounds rest once faded. 115 tests here; both games' tests, typecheck, and build pass; the effects audition renders the same before and after.
+- **Waiting for the user's ear (the games' playtest queues):** Snowline's held sounds resting, and its sound stopping in a hidden tab; Behemoth no longer dropping sounds at the cap, and what the cap does when it is reached.
+- **The exact next step: step 5, music.** First find where the music's 10.6% of a core goes, part by part (the hall's convolver, the ensemble inserts, the notes), before moving anything. Then the score notation, director, engine, player, ducking, and MIDI writer into the package, the instruments and scores staying in Behemoth.
 - **The rule that has caught two mistakes:** anything said to be inaudible or unchanged gets rendered both ways before it's believed. It caught the voice-cap fix cutting a lone shot's echo, and the first rest check comparing a render with itself.
 
 ## What the benchmark says (2026-11-29, this Mac; `npm run bench:sound` in each game)
@@ -32,6 +31,7 @@ The plan below is ordered by these, not by the guesses made before measuring.
 - **Behemoth's voice cap dropped sounds; fixed 2026-11-29** (Behemoth FEATURES "Sound benchmark"). In a skirmish with two rotary guns firing, 343 of 3,677 sounds were refused; a voice is now let go when its own sound ends, and none are. What is left for step 4: when the cap is reached, the newest sound is still the one refused, whatever it is.
 - **Step 2 cost nothing** (run again after it, alone): Snowline 13.1 to 15.4% across the five scenes, Behemoth's skirmish with both 15.4%: the same as the table within what one run differs from the next (about half a point). A run made while tests and a build were using the machine read 2 to 3 points high: run the bench with nothing else busy.
 - **Step 3 (resting) took Snowline's silence from 12.7% to 0.9%**, and its scenes to between a third and two thirds of what they cost (FEATURES §14 has the table). What is left in a busy scene is what's sounding, most of it recordings in several copies (rain is ten, the swarm seven).
+- **Step 4 changed no cost** (Behemoth's skirmish with both is 13.5%, as before) except that its held weapon sounds, once used, no longer run on: idling after all four have been used once is 2.7% (was 3.5%, against 2.3% for the machine alone; the scene now uses each twice and reads 2.9%).
 - **Not measured yet:** memory. By arithmetic Snowline holds about 68 MB of decoded recordings (352 s, mono, at 48 kHz) and 21 MB of generated noise and textures; building all of it takes about 140 ms before the first sound. Measure before deciding whether to decode on first use.
 
 ## The plan
@@ -50,12 +50,11 @@ Five steps. Each ends with both games passing their tests, a seeded render compa
 - [ ] Recordings decoded on first use, not all 58 on the first click. Measure the memory first (by arithmetic about 68 MB decoded): it decides whether this is worth doing.
 - [ ] Fewer copies where the ear can't tell: rain plays ten loops and the swarm seven. Needs the user's ear.
 
-### Step 4: one-shots, and Behemoth's effects onto them
-- [ ] Behemoth's `Voice` builder (noise, tone, modes; envelope, `am`, `rough`, drive, `wide`, `near`) as the one-shot primitive; Snowline's `burst` and `blip` become calls on it.
-- [ ] **Voices on the audio clock** (Behemoth's are freed by a wall-clock timer, `Synth.after`), **and stolen by priority when full**: the quietest goes, never an alarm. (Freed when their own sound ends: done in Behemoth. Its `letGoCheck` must keep passing: tails that many voices feed are held at two channels, or a lone sound's echo is cut.)
-- [ ] The rate limiter (`CueLimiter`, `MIN_GAP`) and per-play pitch and level variation, pure and tested.
-- [ ] Port Behemoth's effects; compare the `sounds` audition before and after.
-- [ ] Behemoth's `Hold`s (beam, scrape, burn, flame) and its weather and train loops onto `Layer`, so they rest: once first used they run for ever at zero gain.
+### Step 4: one-shots (built; what's left of it)
+- [ ] **Needs the user's ear: Snowline's `burst` and `blip` onto the layered voice.** Their envelopes are another shape (exponential up and down), so every effect and call would change a little. Worth doing only with the user listening to the solo clips before and after.
+- [ ] Behemoth's weather and train loops resting when silent (its `Hold`s do now). Each exists only in a battle that has one, so there is little to save.
+- [ ] Behemoth's `Hold` and its engine, reactor, weather, and train loops built on `Layer` and `Loop`. They are hand-built graphs with their own channels; `Layer` would need to take a channel it's given.
+- [ ] Snowline's one-shots through a pool too: it has no cap at all. Nothing has shown it needs one.
 
 ### Step 5: music
 - [ ] Find where the music's 10.8% goes, per part.

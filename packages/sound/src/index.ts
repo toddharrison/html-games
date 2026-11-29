@@ -13,4 +13,7 @@ export { channel, type Channel, type ChannelSpec, type SendSpec } from './place.
 export { dice, seeded, type Dice, type Random } from './random.ts';
 export { Every } from './schedule.ts';
 export { BANDS, correlation, db, difference, flaws, rmsDb, same, slice, soundStats, statLines, summaryLine, type BandStats, type Difference, type SoundStats } from './stats.ts';
+export { levelSpread, pitchSpread, Spacing } from './vary.ts';
+export { Voice, type FilterSpec, type NoiseLayer, type Shape, type ToneLayer, type VoiceKit } from './voice.ts';
+export { Voices, type PoolVoice } from './voices.ts';
 export { decodeWav, encodeWav, mono, toBase64, type Pcm } from './wav.ts';

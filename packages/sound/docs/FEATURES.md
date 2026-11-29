@@ -17,6 +17,9 @@ What's built in `@html-games/sound`, by part. See [../CLAUDE.md](../CLAUDE.md) f
 12. [Scheduling](#12-scheduling)
 13. [A live context's life](#13-a-live-contexts-life)
 14. [Held sounds, and resting](#14-held-sounds-and-resting)
+15. [One-shots: the layered voice](#15-one-shots-the-layered-voice)
+16. [The voice pool](#16-the-voice-pool)
+17. [Variation and spacing](#17-variation-and-spacing)
 
 ## 1. The package
 `step 1` · `b6ede6c` · n/a
@@ -157,3 +160,29 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** a source's own knobs (an oscillator's frequency, a loop's rate) are reached through `layer.live`, which is null while it rests. Work out the value first (it may step a `Drift`, and those rolls must happen whether or not the layer is awake), then set it if there is something to set.
 - **Gotcha:** two renders compared for a knob must be made one after the other. The rest check first started both at once, both read the knob the same way, and it reported a perfect match.
 - Still Snowline's own: `Held` (a recording in copies, each coming and going) in `ambience.ts`, built on `Layer`. Behemoth's `Hold` and its loops are not on `Layer` yet (step 4).
+
+## 15. One-shots: the layered voice
+`step 4` · `uncommitted` · `tests/voice.test.ts` (12)
+
+`src/voice.ts`: `Voice(kit, t, out, { wide, pitch, near, width })` builds one play of a sound from layers, each with its own envelope, starting at `t` on the audio clock. From Behemoth's `synth.ts`, moved as it was (same nodes, same rolls in the same order).
+- `noise({ color, rate, type, f, f1, glide, q, wide, ...shape })`, `tone({ type, f, f1, glide, filter, ...shape })`, `modes(base, ratios, peak, decay, delay)` (struck metal: a tone for each inharmonic partial), `filter(spec, t0, dest)` for a recipe that builds nodes of its own. A shape is `peak`, `attack`, `decay` (seconds to fall 60 dB), `delay`, `dest`, and `am` or `rough`.
+- `driven` (a soft-clipper shared by the voice's loud layers), `wide` (a second, unrelated copy added to one ear and taken from the other, scaled by `near` and `width`), one `pitch` factor for every frequency and noise rate, and `end` (when its last layer is over).
+- A `VoiceKit` is what voices draw on, made once per context: `{ ctx, random, noise: { white, brown, ...colours }, drive }`.
+- **In Behemoth:** its `Voice` extends this one with the placed channel's sends (`send`, `echo()`); every recipe builds on it. The effects audition rendered before and after is the same.
+- **Not in Snowline yet.** Its `burst` and `blip` shape a sound differently (exponential ramps up and down, where a voice's layer rises in a line and falls by a time constant), so moving them onto `Voice` would change every effect and call. That needs the user's ear: in TODO.
+- **Gotcha:** a quiet layer sent to `driven` is crushed by the sub tone it shares the clipper with: body layers go straight out, and need a peak of 4 to 6 because band-passed pink noise is quiet.
+- **Gotcha:** `modes` rolls for every partial, including one too high to sound, which it then leaves out. Don't "fix" that: the rolls after it would move.
+
+## 16. The voice pool
+`step 4` · `uncommitted` · `tests/voices.test.ts` (8) · `playtest: pending` (Behemoth)
+
+`src/voices.ts`: `Voices(max)` holds what is sounding. `room(now, weight)` says whether a sound may play; `add({ end, weight, release, cut })` gives it a place; `sweep(now)` lets go of every voice whose time is up. It counts `refused`, `cut`, and `most`.
+- **On the audio clock.** The pool keeps no timers: the caller sweeps with the context's time (Behemoth: every frame in `Synth.update`, and before every play). A render lets voices go exactly when play does, so Behemoth's renders no longer lift the cap or pretend to be running, and the benchmark needs no clock of its own (three workarounds gone).
+- **At the cap, by loudness.** The quietest voice playing is cut short (a 10 ms fade, let go 50 ms later) if the new sound is louder; a sound no louder than everything playing is refused; a sound of weight `Infinity` always plays and is never cut. Before, the newest sound was dropped, whatever it was.
+- **In Behemoth:** weight is the sound's gain at the listener times its size; `VITAL` in `cues.ts` (the cab's warnings, a component blown, immobilized, the detonation) is what must be heard. **Measured** (`a barrage past the cap` in its benchmark: a blast every twentieth of a second for ten seconds, the main gun every two, an alarm in the middle): of 181 sounds, 4 quiet blasts refused and 23 cut short, the gun and the alarm always sounding. In every other scene the cap is not reached (26 voices at most in the heaviest).
+- **Gotcha:** only let a voice go once its own sound has ended, and keep the echoes' delays at two channels (FEATURES §10, CLAUDE.md): Behemoth's `letGoCheck` renders it both ways.
+
+## 17. Variation and spacing
+`step 4` · `uncommitted` · `tests/vary.test.ts` (4)
+
+`src/vary.ts`, pure: `pitchSpread(roll, semitones)` (even in semitones), `levelSpread(roll, fraction)`, and `Spacing(gaps)` (`allow(id, now)`: two starts of the same sound at least its gap apart). Behemoth's `pitchFactor`, `levelFactor`, and `CueLimiter` in `cues.ts` are built on them; its own tests of those are untouched and pass.

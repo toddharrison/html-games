@@ -395,7 +395,7 @@ Every sim event goes to the app's `Sound` (`Sound.event`, `src/platform/audio.ts
 - Collapse: at rest 0 the survivor falls asleep where they stand for 4 hours. While asleep they wake if thirsty or freezing.
 - **Gotcha:** `surroundings.ts` is where shelter, fire warmth, and the weather plug in; later systems fill it in.
 
-- **Drying under cover in the rain (2026-11-28, `uncommitted`, `playtest: pending`):** wet clothes dried only when it wasn't raining anywhere, so a kid under the overhang by a fire stayed soaked all through a storm. Now they dry out of the rain too (shelter rain cover 0.5 or more: `bodyMinute` in `src/sim/body.ts`). Test: `tests/feedback.test.ts`.
+- **Drying under cover in the rain (2026-11-28, `d764b27`, `playtest: pending`):** wet clothes dried only when it wasn't raining anywhere, so a kid under the overhang by a fire stayed soaked all through a storm. Now they dry out of the rain too (shelter rain cover 0.5 or more: `bodyMinute` in `src/sim/body.ts`). Test: `tests/feedback.test.ts`.
 ### Conditions
 `M2` · `12a039f` · `playtest: pending` · SPEC §7.7
 
@@ -466,7 +466,7 @@ E (or Space) offers what can be done to the faced tile and the survivor's own (`
 - **Gotcha:** later systems add their actions to `SYSTEM_ACTIONS` in `src/sim/systemActions.ts`, importing only `actionKit.ts`, which avoids import cycles.
 
 ### Tasks carried on after a break
-`M7` · `uncommitted` · `playtest: pending` · SPEC §7.8, §12.4
+`M7` · `d764b27` · `playtest: pending` · SPEC §7.8, §12.4
 
 The user: "tasks should allow partial completion and then continuation if they get interrupted". A task broken off (a step, a click elsewhere, Esc, a collapse from exhaustion: `interrupt` in `src/sim/actionKit.ts`, called from `step.ts`) remembers how many ticks were done in `GameState.progress` (the last 8: `key`, `done`, `at`; optional, so saves stay schema 6). Started again (`beginTask`, used by `startAction`, `startUse`, `startCraft`), it takes only what's left, and the menu says "(carry on)" with the minutes left (`carriedOn`, in `availableActions`). The result still comes only when it's finished. Keys (`taskKey`): an action and its tile; an item's action and the item (kind and dealt index), since slots move; a recipe. The dev panel's teleport and time skip still drop the task. Test: `tests/fire.test.ts` ("a task broken off carries on").
 - **Gotcha:** nothing is given for half a task: a long one broken off and never taken up again is lost time, not lost goods.
@@ -492,7 +492,7 @@ Only what really comes back within a run regrows on a timer (`GameState.regrow`)
 
 `src/content/items.ts` lists every item (including those for later milestones). `src/sim/inventory.ts`: 8 slots and a carrying weight of 12 (a basket adds 4 slots and 8 weight); stacks merge by kind and data; `drop` makes a stash on the ground (drawn as a bundle), and *pick up* takes it back. I opens the kid's notebook inventory (FEATURES §12 "The inventory as the kid's notebook"); 1–9 open an item's uses (eat, taste, put down). Skills (`src/sim/skills.ts`) rise with use, levels 0–5, backgrounds start at level 1 in theirs; City kid learns 1.3× faster.
 
-- **More room to carry (2026-11-28, `uncommitted`, `playtest: pending`):** the user: increase the kid's carry capacity ("we can reduce that for future hard setting runs"). `POCKET_SLOTS` 10 (was 8), `CARRY_LIMIT` 18 (was 12), in `src/content/items.ts`; a basket or the flight bag still adds 4 and 8. A fire's ring of stones (2.4) and a night's wood had crowded everything else out.
+- **More room to carry (2026-11-28, `d764b27`, `playtest: pending`):** the user: increase the kid's carry capacity ("we can reduce that for future hard setting runs"). `POCKET_SLOTS` 10 (was 8), `CARRY_LIMIT` 18 (was 12), in `src/content/items.ts`; a basket or the flight bag still adds 4 and 8. A fire's ring of stones (2.4) and a night's wood had crowded everything else out.
 ### The inventory as the kid's notebook
 `M7` · `6b6bb55` · `playtest: pending` · SPEC §12.4
 
@@ -608,7 +608,7 @@ Any kid knows the fire, the lean-to, and the sharpened stick (`newGame` adds `sh
 `sleep-in` and `rest-in` (`CAMP_ACTIONS`, `src/sim/camp.ts`), offered standing on a lean-to, a bough bed, or the overhang's floor (`bedPlace`): *Sleep in the lean-to till morning* (at `bedtime`: from 17:00, before 06:00, or rest < 50; sleeps until 06:30, `minutesUntil`) and *Rest in the lean-to for an hour* (awake; not on the overhang's open floor, where it would turn every click there into a menu). Both 1 minute, then `lieDown` (`src/sim/rest.ts`, shared with the rest menu's `sleep` command; its own module to avoid an import cycle through `step.ts`). Clicked from afar via `ON_TILE` in `reach.ts`; `sleep-in` is in `OBVIOUS`, so at bedtime a click on the lean-to walks in and sleeps.
 
 ### The brush hut
-`M7` · `uncommitted` · `playtest: pending` · SPEC §7.6
+`M7` · `d764b27` · `playtest: pending` · SPEC §7.6
 
 The user asked for a better structure than the lean-to, then "build the brush hut as described". `hut` in `BUILDS` (`src/content/recipes.ts`): 12 sticks, 8 green boughs, 2 cord, 4 hours, a camp spot. Shelter (`shelterAt`): rain 0.95, wind 0.8, insulation +0.5, security 0.6 (a lean-to: 0.6, 0.3, 0, 0.1; the overhang 0.8, 0.25). It stands through the severe storm (not in `storm`'s fragile list; a half-built one too). **Over a lean-to** (`placeAction` in `src/sim/craft.ts`): the site starts with the lean-to's 8 sticks and 4 boughs in it, so 4 sticks, 4 boughs, and 2 cord more; built, the lean-to is gone into it. Not under the overhang, and no lean-to where a hut stands (`buildSiteProblem`). **Learned** by reflection after two nights' sleep in a lean-to (`slept-lean-to`, `RIPE` in `src/sim/insight.ts`; text in `content/insights.ts`). Slept in like the lean-to ("in the brush hut", `camp.ts`); counts as shelter for the first evening's thought. Drawn as a dome of boughs and litter with a dark doorway (`SPRITES.hut`), sketched for the Make page (`build:hut`). Tests: `tests/fire.test.ts`, `tests/arc.test.ts`.
 - The bot doesn't build one: it camps under the overhang, where a hut can't go.
@@ -629,7 +629,7 @@ The user asked for a better structure than the lean-to, then "build the brush hu
 
 ## 17. Weather
 
-- **Warm layers come at once (2026-11-28, `uncommitted`, `playtest: pending`):** the user: "hides are obvious, if they were cold and have a hide, that should be enough for the idea". No longer by reflection after sleep (it wanted warmth under 50 on waking, which anyone sleeping by a fire never was): `obviousMinute` (`src/sim/insight.ts`, from `systems.ts`) teaches it the minute a hide is held and the kid is cold now (warmth under 50) or has been (woken by the cold, `woke-cold`, or the `chilled` thought).
+- **Warm layers come at once (2026-11-28, `d764b27`, `playtest: pending`):** the user: "hides are obvious, if they were cold and have a hide, that should be enough for the idea". No longer by reflection after sleep (it wanted warmth under 50 on waking, which anyone sleeping by a fire never was): `obviousMinute` (`src/sim/insight.ts`, from `systems.ts`) teaches it the minute a hide is held and the kid is cold now (warmth under 50) or has been (woken by the cold, `woke-cold`, or the `chilled` thought).
 ### The forecast, temperature, rain, and the snowline
 `M4` · `28dfbbf` · `playtest: pending` · SPEC §6.5
 
@@ -757,13 +757,13 @@ The user: ambient sound is very important and carries clues; "carefully get thes
 `planArc` (`src/sim/arc.ts`) fixes the flights at the start from the `events` stream: two or three search flights on days 2–10 between 9:00 and 17:00, then late flights every 5–9 days from about day 40. A distant drone is heard 20 minutes before; the aircraft is overhead for 12 minutes (drawn crossing the sky). At the end of its pass, the chance it saw the survivor (`signalChance`) comes from the best burning fire with smoke: 0.25, plus 0.12 a band up, 0.3 on the signal knoll, 0.1 for a lit signal pile, 0.08 if no trees within 2 tiles (less among trees); a fire without smoke 0.03; flashing the mirror in clear weather +0.25 (*Flash the mirror at the aircraft*). Late flights see 70% as well. Seen: rescue 2½ hours later. A missed search flight costs 18 morale.
 - The signal pile (build, *signal* technique) is lit with matches, embers, or the spark-stone (*Light the signal fire*): a big fire with 5 hours of smoke.
 
-- **No rescue in the first week (2026-11-28, `uncommitted`, `playtest: pending`):** the user found rescue on days 3–9 too short for a survival game; chose to keep the early flights with no chance. An early flight (`!late`) is heard as before (`droneFar`), then seen far off (`ARC_TEXT.farOff`; drawn a third the size, faint, along the top of the sky, out and back: `Renderer.aircraft`; its drone never louder than 0.3: `audio.ts`), and never sees anyone (`arcMinute`: chance 0); the miss says "They're looking. Just not here." (`missedFar`) and costs 18 morale as before. Three days after the last, by day, once: `SEARCH_OVER_THOUGHT` (`sim/thoughts.ts`). The late flights are unchanged, and one always comes in the last week (`LAST_FLIGHT_DAYS` 66–71, `planArc`). A seen rescue is always "late aircraft" now. Goldens unchanged. Tests: `tests/arc.test.ts`.
+- **No rescue in the first week (2026-11-28, `d764b27`, `playtest: pending`):** the user found rescue on days 3–9 too short for a survival game; chose to keep the early flights with no chance. An early flight (`!late`) is heard as before (`droneFar`), then seen far off (`ARC_TEXT.farOff`; drawn a third the size, faint, along the top of the sky, out and back: `Renderer.aircraft`; its drone never louder than 0.3: `audio.ts`), and never sees anyone (`arcMinute`: chance 0); the miss says "They're looking. Just not here." (`missedFar`) and costs 18 morale as before. Three days after the last, by day, once: `SEARCH_OVER_THOUGHT` (`sim/thoughts.ts`). The late flights are unchanged, and one always comes in the last week (`LAST_FLIGHT_DAYS` 66–71, `planArc`). A seen rescue is always "late aircraft" now. Goldens unchanged. Tests: `tests/arc.test.ts`.
 ### The severe storm and the rockslide
 `M5` · `f32db44` · `playtest: pending` · SPEC §6.5, §10
 
 On the severe storm's first minute (`storm` in `src/sim/arc.ts`): lean-tos, walls, beds, woodpiles, signal piles, and snares are wrecked (reflector stones, the cache, and the weir stand); fires go out (a banked one may survive); everything left lying out is flung up to 5 tiles; about a hundred trees across the valley come down (`arc.felled`: drawn and passable as deadfall); the survivor is soaked and shaken, and outside a shelter chilled and perhaps hurt. When the storm passes, the mountain comes down: the cliff ring's gap opens (`arcOpens`, read by `blockedBySystems`), and seeing the slide from near it says so.
 
-- **Shelter keeps the storm off (2026-11-28, `uncommitted`, `playtest: pending`):** the user chose it after the bot's deaths clustered on the storm's night (27 of 43 cold deaths within 2½ days after it). The storm soaked the kid through under any shelter; now only as far as the rain gets in: `wet` at least 100 × (1 − shelter rain cover) (a brush hut 5, the overhang 20, a lean-to 40, the open 100). A fire it puts out leaves its ring of stones, as a fire burning out does (`storm` in `src/sim/arc.ts`; the reflector stones stay too). Test: `tests/arc.test.ts`.
+- **Shelter keeps the storm off (2026-11-28, `d764b27`, `playtest: pending`):** the user chose it after the bot's deaths clustered on the storm's night (27 of 43 cold deaths within 2½ days after it). The storm soaked the kid through under any shelter; now only as far as the rain gets in: `wet` at least 100 × (1 − shelter rain cover) (a brush hut 5, the overhang 20, a lean-to 40, the open 100). A fire it puts out leaves its ring of stones, as a fire burning out does (`storm` in `src/sim/arc.ts`; the reflector stones stay too). Test: `tests/arc.test.ts`.
 ### The forward wreck's finds
 `M7` · `2f706de` · `playtest: pending` · SPEC §10, §7.8
 
@@ -774,7 +774,7 @@ On the severe storm's first minute (`storm` in `src/sim/arc.ts`): lean-tos, wall
 
 *Search the tail wreckage* (once): the beacon, a metal pot, 12 matches, fishing line and hooks, a first-aid kit, and 4 packs of food (what doesn't fit is left on the ground). *Switch on the beacon*: rescue comes 1–3 days later, which still have to be survived.
 
-- **No beacon: the harder run (2026-11-28, `uncommitted`, `playtest: pending`):** the user: "let's also play a game option where there is no beacon in the tail of the aircraft, and see how it goes". `GameState.options.noBeacon` (`RunOptions` in `src/sim/state.ts`; set by `newGame`'s new `options`, from the title screen's *Harder: no beacon in the tail*, kept in settings as `runOptions` for the next run; `Session` and `App.begin` pass it). The tail then holds everything but the beacon, and an empty bracket says so (`ARC_TEXT.searchTailNoBeacon`). Rescue comes only from a late flight. Saved with the run; not in run codes yet. The bot: `npm run bot -- --no-beacon`. Test: `tests/arc.test.ts`.
+- **No beacon: the harder run (2026-11-28, `d764b27`, `playtest: pending`):** the user: "let's also play a game option where there is no beacon in the tail of the aircraft, and see how it goes". `GameState.options.noBeacon` (`RunOptions` in `src/sim/state.ts`; set by `newGame`'s new `options`, from the title screen's *Harder: no beacon in the tail*, kept in settings as `runOptions` for the next run; `Session` and `App.begin` pass it). The tail then holds everything but the beacon, and an empty bracket says so (`ARC_TEXT.searchTailNoBeacon`). Rescue comes only from a late flight. Saved with the run; not in run codes yet. The bot: `npm run bot -- --no-beacon`. Test: `tests/arc.test.ts`.
 ### Title and summary
 `M5` · `f32db44` · `playtest: pending` · SPEC §5.4, §11.1
 
@@ -806,7 +806,7 @@ The bot (`src/tools/bot.ts`) spent its learning runs stuck. Fixed, the game unch
 - **Numbers (30 seeds):** before, learning the valley median 6.4 days (first fire 22 of 30), handed the deal 21 (2 rescued). Partway through the fixes: 15.4 (29 of 30) and 19.3 (0 rescued). With all of them: 14.4 (29 of 30) and 20.4 (30 of 30; 2 rescued). Cold still ends most runs around days 19–28: it makes no warm layers or walls.
 
 ### The bot plays the arc
-`M7` · `uncommitted` · `playtest: n/a` · SPEC §11.4
+`M7` · `d764b27` · `playtest: n/a` · SPEC §11.4
 
 The user: "run the bots, try to improve them, see if the game is winnable"; then "teach the bot warm layers and a lean-to". `src/tools/bot.ts`, the game unchanged except where noted elsewhere.
 - **Bugs that killed it:** handed the deal, it dropped every stone it pried loose as junk (known not to spark), so it never had a ring's four and froze on day 2–3; its stone-gathering asked for a ring near where it stood and its junk rule for one at camp, so far from camp it picked up and dropped the same stones all day (`ringAtCamp`); with every slot full it stood by a tree for hours wanting wood; it set snares where it had seen hares running off, far from where they live.
@@ -835,7 +835,7 @@ Results of the 70-seed run are in TODO.md's hand-off. Changes made because the b
 
 `src/ui/settings.ts`, from the title and the pause menu: text size (90–140%, scaling every screen), fewer and softer lightning flashes, volume, sound, music, and remapping every key (click *Change*, press a key; a key does one thing; *Default keys*). Stored as `snowline/settings`, `snowline/keys`, `snowline/volume`, `snowline/muted`, `snowline/music`. Conditions already show a shape as well as a word (M2).
 
-- **Space pauses (2026-11-28, `uncommitted`, `playtest: pending`):** the user: "make spacebar pause and unpause, and close modals". Space is a new action, `togglePause` (`DEFAULT_KEYS`; remappable in Settings as "Pause and unpause; close what's open"): in play it opens the pause menu at once (what's in hand waits; Esc still stops a walk or task first, then pauses); with anything open (a notebook page, a note, the map, the menu, the pause menu, the opening) it does what Esc does: closes it. It's no longer a second act key: E acts. Settings' own screen keeps its keys (it listens for a key to rebind).
+- **Space pauses (2026-11-28, `d764b27`, `playtest: pending`):** the user: "make spacebar pause and unpause, and close modals". Space is a new action, `togglePause` (`DEFAULT_KEYS`; remappable in Settings as "Pause and unpause; close what's open"): in play it opens the pause menu at once (what's in hand waits; Esc still stops a walk or task first, then pauses); with anything open (a notebook page, a note, the map, the menu, the pause menu, the opening) it does what Esc does: closes it. It's no longer a second act key: E acts. Settings' own screen keeps its keys (it listens for a key to rebind).
 
 ### Art pass
 `M6` · `8d45bb1` · `playtest: pending` · SPEC §12.1
@@ -905,7 +905,7 @@ The straw tuft, cattail fluff, and stalks (the playtest's weakest) are drawn fro
 - **Loose things** (`src/render/looseArt.ts`): drawn in code in 3 variants each, with a soft dark outline so they read over the ground detail (which has none); tracks are faint on purpose.
 - **Light and air** (`src/render/renderer.ts`): shadows for trees, rocks, things, animals, and the survivor, cast away from the sun and long at dawn and dusk, merged in one layer; cloud shadows drifting on fair days; mist on the valley floor near water at dawn; waterfall foam falling; corner marks for the mouse.
 - **Cloud shadows and sway no longer jump at a band's edge** (2026-11-28, `c37fb11`, `playtest: pending`): the user saw "the dark shading on the ground jumps around" crossing from scrub into meadow at first-light 136,219. The wind drawn is the kid's own place's (`weatherNow`: stronger a band up), and the clouds' drift and the trees' sway were the time since the page opened times the wind's speed, so a step over a band's edge (x 141 there) moved every cloud shadow at once, by more the longer the game had run (tens to hundreds of pixels), and flicked every tree. Now `Renderer.cloudDrift` and `swayPhase` run on a frame at a time (`dt`) at the wind's speed: a change of wind changes the speed, never the place. Measured over a minute's play and the crossing: one frame changed the whole screen before, none after.
-- **Cloud shadows darker (2026-11-28, `uncommitted`, `playtest: pending`):** the user: "a bit darker". `cloudShadows` draws them at 0.3 (0.22 on a greyer day), was 0.2 (0.15).
+- **Cloud shadows darker (2026-11-28, `d764b27`, `playtest: pending`):** the user: "a bit darker". `cloudShadows` draws them at 0.3 (0.22 on a greyer day), was 0.2 (0.15).
 - **Cloud shadows sail across (2026-11-28, `515b51c`, `playtest: pending`):** the user wanted them to move across the ground; they crept at 3–6 px a second. Now 10 + 30 × wind (a screen in half a minute in a breeze), a little darker (alpha 0.2, 0.15 under cloud).
 - **Gotcha:** anything drawn moving at a speed that can change (wind, the time of day, the weather) must run on with `dt`, not be `timeMs × speed`.
 - **Gotcha:** frame time is steady at 60 fps in headless Chromium; the first frame in a new area builds a chunk or two (a few ms each).

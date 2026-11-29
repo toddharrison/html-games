@@ -1,5 +1,6 @@
 // Starting a run (SPEC 4.3, 5.4): a run is the world seed plus the protagonist.
 
+import { calmStorm } from './weather.ts';
 import { FREE_WALK, MAP_SIZE, SUB } from '../content/balance.ts';
 import { DANGER_ANIMALS, PLANTS, REMEDIES, STONES, WOODS } from '../content/decks.ts';
 import { START_FACT, who } from '../content/messages.ts';
@@ -90,11 +91,24 @@ export function newGame(seed: string, protagonist: Protagonist, world: World, ru
   give(state, protagonist.tool, 1);
   for (const p of protagonist.pockets) give(state, p, 1);
   startingFact(state);
+  // A run's options first: the arc plans the late flights up to this run's winter (its season).
+  applyRunOptions(state, options);
   startSystems(state, world);
   state.stats.discoveries = 0;
   reveal(state);
-  if (options?.noBeacon) state.options = { noBeacon: true };
+  if (state.options?.noStorm) calmStorm(state);
   return state;
+}
+
+/** A run's options, fixed at its start: kept on the state (absent if none), and no great storm in the forecast if so. */
+export function applyRunOptions(state: GameState, options?: RunOptions): void {
+  const o: RunOptions = {};
+  if (options?.noBeacon) o.noBeacon = true;
+  if (options?.noStorm) o.noStorm = true;
+  if (options?.season) o.season = options.season;
+  if (!o.noBeacon && !o.noStorm && !o.season) return;
+  state.options = o;
+  if (o.noStorm && state.weather.f.length) calmStorm(state);
 }
 
 /**

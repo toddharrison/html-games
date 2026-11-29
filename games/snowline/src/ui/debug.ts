@@ -251,7 +251,7 @@ export class DebugPanel {
       `at ${p.x},${p.y} facing ${'NESW'[p.facing]} · step ${p.stepLeft}/${p.stepTotal}`,
       `here: ${tileInfo(w, p.x, p.y)}`,
       hover ? `mouse ${hover.x},${hover.y}: ${tileInfo(w, hover.x, hover.y)}` : 'mouse: off the view',
-      `viewpoints ${st.viewpoints.filter(Boolean).length}/${st.viewpoints.length} · fires ${st.fires.length} · weather ${skyLine(st)} · severe storm day ${st.weather.severeDay} · snowline band ${snowBand(st.tick)}`,
+      `viewpoints ${st.viewpoints.filter(Boolean).length}/${st.viewpoints.length} · fires ${st.fires.length} · weather ${skyLine(st)} · severe storm day ${st.weather.severeDay} · snowline band ${snowBand(st, st.tick)}`,
       `animals near: ${st.animals
         .filter((a) => abroad(a) && Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) <= 14)
         .map((a) => `${a.kind}@${a.x},${a.y} ${a.mode}`)

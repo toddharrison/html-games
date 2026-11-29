@@ -57,7 +57,7 @@ A shelter site has four ratings: rain cover, wind cover, insulation, and securit
 - Bough bed (insulation, sleep quality)
 - Fire pit with reflector stones (warmth)
 - Hanging food cache (keeps out pack rats, jays, bears)
-- Woodpile with cover (dry fuel after rain)
+- Woodpile with cover: holds 24 pieces of firewood at camp, stacked and taken as needed (2026-11-28); a storm wrecks it and scatters what's on it. (Dry fuel after rain is still to come: Q48.)
 - Signal fire pile on open ground (see section 10)
 
 A lean-to, a brush hut, a bough bed, or the overhang can be clicked (decided 2026-11-27): the kid walks onto it and sleeps there till morning (offered in the evening, at night, or worn out), or rests there an hour out of the weather (the lean-to and bed).

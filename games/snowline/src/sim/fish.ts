@@ -9,7 +9,7 @@ import { chance, nextFloat, nextInt } from './rng.ts';
 import type { Fish, GameState, SimEvent } from './state.ts';
 import { cheb } from './animals.ts';
 import { idx, inBounds, type World } from './world.ts';
-import { clock } from './time.ts';
+import { seasonDay } from './time.ts';
 
 const DX = [0, 1, 0, -1] as const;
 const DY = [-1, 0, 1, 0] as const;
@@ -30,7 +30,7 @@ export function fishWater(w: World, x: number, y: number): boolean {
 /** How many fish a water tile holds, 0–1 (SPEC 7.4): the spawning gravel best, the run doubling the stream. */
 export function fishHere(s: GameState, w: World, tile: number): number {
   const t = w.terrain[tile]!;
-  const day = clock(s.tick).day;
+  const day = seasonDay(s, s.tick);
   const run = day >= TROUT_RUN[0] && day <= TROUT_RUN[1];
   let d = t === T.gravel ? 0.5 : t === T.stream ? 0.32 : t === T.shallows ? (w.water[tile] === WATER.tarn ? 0.1 : 0.22) : 0;
   if (run && (t === T.gravel || (t === T.stream && w.water[tile] === WATER.streamA))) d *= 2;

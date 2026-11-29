@@ -26,7 +26,7 @@ import { say } from './log.ts';
 import { recall, remember } from './memory.ts';
 import { chance, nextFloat, nextRange, type RngState } from './rng.ts';
 import type { Fire, GameState, SimEvent } from './state.ts';
-import { clock } from './time.ts';
+import { clock, seasonDay, seasonOffset } from './time.ts';
 import { idx, type World } from './world.ts';
 
 /** Every weather id, in the order the forecast stores them. */
@@ -34,6 +34,17 @@ export const ALL: readonly WeatherId[] = [...WEATHER_IDS, 'severe'];
 const PERIOD_TICKS = PERIOD_HOURS * HOUR;
 
 /** The forecast for a run: one weather per three-hour period from midnight before day 1. */
+/** The great storm lasts four periods (15:00 to 03:00), from this period of its day. */
+export const STORM_PERIODS = 4;
+export function stormFirst(severeDay: number): number {
+  return (severeDay - 1) * 8 + 5;
+}
+
+/** A run with no great storm (`RunOptions.noStorm`): its periods are heavy rain instead. */
+export function calmStorm(s: GameState): void {
+  s.weather.f = s.weather.f.map((v) => (ALL[v] === 'severe' ? ALL.indexOf('rain') : v));
+}
+
 export function makeForecast(rng: RngState): { f: number[]; severeDay: number } {
   const periods = FORECAST_DAYS * (24 / PERIOD_HOURS);
   const f: number[] = [];
@@ -68,8 +79,8 @@ export function makeForecast(rng: RngState): { f: number[]; severeDay: number } 
   }
   // The severe storm: an afternoon and night in its window.
   const severeDay = nextRange(rng, SEVERE_WINDOW[0], SEVERE_WINDOW[1]);
-  const first = (severeDay - 1) * 8 + 5;
-  for (let p = first; p < first + 4 && p < periods; p++) f[p] = ALL.indexOf('severe');
+  const first = stormFirst(severeDay);
+  for (let p = first; p < first + STORM_PERIODS && p < periods; p++) f[p] = ALL.indexOf('severe');
   // Before it, the sky builds.
   if (first - 1 >= 0) f[first - 1] = ALL.indexOf('cloudy');
   return { f, severeDay };
@@ -173,8 +184,8 @@ export function skyNow(s: GameState): Sky {
 }
 
 /** The lowest band with lying snow and snowfall: 4 is none yet, 0 is snow down to the lake (SPEC 6.5). */
-export function snowBand(tick: number): number {
-  const day = clock(tick).day;
+export function snowBand(s: Pick<GameState, 'options'>, tick: number): number {
+  const day = seasonDay(s, tick);
   if (day < SNOW_FROM) return 4;
   return Math.max(0, 3 - Math.floor((day - SNOW_FROM) / SNOW_STEP));
 }
@@ -189,7 +200,8 @@ export function baseAir(s: GameState, band: number): number {
   const m = c.minute - h * 60;
   const curve = DAY_CURVE[h]! + ((DAY_CURVE[h + 1]! - DAY_CURVE[h]!) * m) / 60;
   const night = h < 6 || h >= 21;
-  const days = (s.tick / DAY) | 0;
+  // Days into the season (the crash's date: `seasonOffset`).
+  const days = ((s.tick / DAY) | 0) + seasonOffset(s);
   return SEASON_BASE - SEASON_COOLING * days + curve - BAND_COOLING * band - (night && band === 0 ? NIGHT_POOLING : 0);
 }
 
@@ -197,7 +209,7 @@ export function baseAir(s: GameState, band: number): number {
 export function snowingAt(s: GameState, band: number, sky = skyNow(s)): boolean {
   const h = clock(s.tick).hour;
   const night = h < 6 || h >= 21;
-  return sky.wet && (sky.snow ?? (band >= snowBand(s.tick) || baseAir(s, band) + (night ? sky.night : sky.day) < 0.5));
+  return sky.wet && (sky.snow ?? (band >= snowBand(s, s.tick) || baseAir(s, band) + (night ? sky.night : sky.day) < 0.5));
 }
 
 /** The weather where the survivor stands. */

@@ -53,7 +53,21 @@ export const TRANSITIONS: Record<Exclude<WeatherId, 'severe'>, Partial<Record<We
 export const PERIOD_HOURS = 3;
 /** Days the forecast covers. */
 export const FORECAST_DAYS = 90;
-/** From this day, rain falls as snow at and above the snowline band; the snowline drops a band every SNOW_STEP days. */
+/**
+ * The calendar (2026-11-28, the user: pin the start date). Day 1 of a run is the day of the crash: 15 August
+ * unless the run is set earlier or later (`RunOptions.season`). Everything the season drives (the air cooling,
+ * the snowline, grass and aspens turning, insects, the rut, the trout run, berries, ice, the winter that ends a
+ * run) counts from 15 August as day 1, whatever day of the run it is: `seasonDay` in sim/time.ts. The search,
+ * the storm, and the late flights count from the crash.
+ */
+export const SEASON_STARTS = {
+  early: { offset: -14, date: '1 August', name: 'Early August' },
+  mid: { offset: 0, date: '15 August', name: 'Mid-August' },
+  late: { offset: 17, date: '1 September', name: 'Early September' },
+} as const;
+export type SeasonStart = keyof typeof SEASON_STARTS;
+
+/** From this day of the season, rain falls as snow at and above the snowline band; the snowline drops a band every SNOW_STEP days. */
 export const SNOW_FROM = 30;
 export const SNOW_STEP = 10;
 /** The severe storm comes once, in this window of days (SPEC 6.5). */

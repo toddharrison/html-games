@@ -1,6 +1,7 @@
 // The clock (SPEC 5.1) and daylight (6.4). Integer arithmetic and a lookup table only.
 
 import { DAYLIGHT, DAY_SIGHT, MINUTES_PER_DAY, NIGHT_SIGHT, START_MINUTE, TICKS_PER_MINUTE } from '../content/balance.ts';
+import { SEASON_STARTS } from '../content/weather.ts';
 
 export interface Clock {
   /** Day of the run, from 1. */
@@ -8,6 +9,19 @@ export interface Clock {
   /** Minute of the day, 0–1439. */
   minute: number;
   hour: number;
+}
+
+/** Days the season is ahead of the run (negative: behind): the crash's date (content/weather.ts `SEASON_STARTS`). */
+export function seasonOffset(s: { options?: { season?: 'early' | 'late' } }): number {
+  return SEASON_STARTS[s.options?.season ?? 'mid'].offset;
+}
+
+/**
+ * The day of the season (2026-11-28): day 1 is 15 August. What the season drives reads this; what counts from
+ * the crash (the first day's thoughts, the search, the storm) reads `clock(tick).day`.
+ */
+export function seasonDay(s: { options?: { season?: 'early' | 'late' } }, tick: number): number {
+  return clock(tick).day + seasonOffset(s);
 }
 
 /** Game minutes since midnight before day 1, at a tick. */

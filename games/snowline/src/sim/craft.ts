@@ -268,8 +268,8 @@ function work(s: GameState, site: Build, def: BuildDef, ev: SimEvent[]): void {
   site.kind = def.id;
   // The lean-to it was built over is part of it now.
   if (def.id === 'hut') s.builds = s.builds.filter((b) => !(b.kind === 'lean-to' && b.x === site.x && b.y === site.y));
-  // A cache and a weir hold things (food, fish); the rest hold nothing once built.
-  if (def.id === 'cache' || def.id === 'weir') site.items = [];
+  // A cache, a weir, and a woodpile hold things (food, fish, firewood); the rest hold nothing once built.
+  if (def.id === 'cache' || def.id === 'weir' || def.id === 'woodpile') site.items = [];
   else delete site.items;
   s.builds.sort((a, c) => a.y - c.y || a.x - c.x || (a.kind < c.kind ? -1 : 1));
   practise(s, 'crafting', 2);

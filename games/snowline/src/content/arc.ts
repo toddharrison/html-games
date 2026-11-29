@@ -14,7 +14,7 @@ export const LATE_GAP = [5, 9] as const;
  * on days 3-9 was too short for a survival game; keep the flights, with no chance). They're heard far off and
  * never see the survivor. A late flight is sure to come in the last week, too: a last chance.
  */
-export const LAST_FLIGHT_DAYS = [66, 71] as const;
+export const LAST_FLIGHT_DAYS = [66, 71] as const; // of a mid-August run: the week before winter (shifted with the season)
 /** Minutes a flight is overhead. */
 export const FLIGHT_MINUTES = 12;
 /** Days after the beacon is switched on until rescue comes (SPEC 10: 1–3). */

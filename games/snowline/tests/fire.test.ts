@@ -9,6 +9,7 @@ import { fireSiteProblem, layAt, layParts, layReady, RING_STONES, ringStones, st
 import { DAY, MIN, SUPPLY } from '../src/content/balance.ts';
 import { count, give } from '../src/sim/inventory.ts';
 import { shelterAt } from '../src/sim/surroundings.ts';
+import { pileCount } from '../src/sim/camp.ts';
 import { ripe } from '../src/sim/insight.ts';
 import { POCKET_SLOTS } from '../src/content/items.ts';
 import { fact, knowsTechnique } from '../src/sim/knowledge.ts';
@@ -539,6 +540,22 @@ describe('camp (SPEC 7.6)', () => {
     state.known.techniques.push('hut');
     expect(ripe(state)).not.toContain('hut');
     void world;
+  });
+
+  it('a covered woodpile keeps firewood at camp, up to 24, and gives the longest-burning back first (2026-11-28)', () => {
+    const { state, world } = setup({ rules: (r) => ((r.woods[1] = 'quick'), (r.woods[2] = 'long-burning')) });
+    state.known.facts.push({ key: 'wood:2', level: 'known', value: 'long-burning', how: 'test', tick: 0 }, { key: 'wood:1', level: 'known', value: 'quick', how: 'test', tick: 0 });
+    state.builds.push({ kind: 'woodpile', x: 128, y: 129, items: [] });
+    give(state, 'firewood', 6, 1);
+    give(state, 'firewood', 6, 2);
+    act(state, world, 'woodpile-store', FRONT);
+    expect(count(state, 'firewood')).toBe(0);
+    expect(pileCount(state.builds[0]!)).toBe(12);
+    act(state, world, 'woodpile-take', FRONT);
+    expect(count(state, 'firewood', 2)).toBe(6);
+    expect(count(state, 'firewood', 1)).toBe(0);
+    state.builds[0]!.items = [{ k: 'firewood', n: 24, d: 1 }];
+    expect(availableActions(state, world).some((a) => a.action === 'woodpile-store')).toBe(false);
   });
 
   it('a site taken apart gives back what went in', () => {

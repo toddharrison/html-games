@@ -12,7 +12,7 @@
 import { MIN, START_MINUTE } from '../content/balance.ts';
 import { PERIOD_HOURS, SNOW_FROM, SNOW_STEP, WEATHER, type WeatherId } from '../content/weather.ts';
 import type { GameState } from './state.ts';
-import { clock } from './time.ts';
+import { clock, seasonDay, seasonOffset } from './time.ts';
 import { ALL, periodAt } from './weather.ts';
 
 export interface Season {
@@ -45,9 +45,9 @@ export function snowFrom(band: number): number {
 const PERIOD_TICKS = PERIOD_HOURS * 60 * MIN;
 
 /** The day of the run a forecast period starts on (the periods before the crash count as day 1). */
-function periodDay(p: number): number {
+function periodDay(p: number, offset: number): number {
   const tick = p * PERIOD_TICKS - START_MINUTE * MIN;
-  return tick < 0 ? 1 : clock(tick).day;
+  return (tick < 0 ? 1 : clock(tick).day) + offset;
 }
 
 /** Snow depth on each band now: every period so far, in order, laying snow or melting it. */
@@ -57,7 +57,7 @@ export function snowpack(s: GameState): number[] {
   const last = Math.min(f.length - 1, periodAt(s.tick));
   for (let p = Math.max(0, periodAt(0) - 8); p <= last; p++) {
     const id = ALL[f[p]!]!;
-    const day = periodDay(p);
+    const day = periodDay(p, seasonOffset(s));
     const hour = (p * PERIOD_HOURS) % 24;
     const sunny = id === 'clear' && hour >= 9 && hour < 18;
     for (let b = 0; b < 4; b++) {
@@ -96,7 +96,7 @@ export function lowWater(day: number): number {
 
 /** The season now. */
 export function seasonAt(s: GameState): Season {
-  const day = clock(s.tick).day;
+  const day = seasonDay(s, s.tick);
   const depth = snowpack(s);
   const cures = [0, 1, 2, 3].map((b) => cure(day, b));
   const ice = lakeIce(day);

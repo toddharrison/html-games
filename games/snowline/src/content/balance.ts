@@ -96,6 +96,8 @@ export const CALM_REACH = 10;
  * tiles round for cover (conifers, the overhang) and stay under it; marmots and pack rats go down their holes.
  */
 export const COVER_REACH = 6;
+/** Pieces of firewood a covered woodpile holds (2026-11-28: it held nothing before, Q48). */
+export const WOODPILE_HOLDS = 24;
 /**
  * Lightning and wildfire (2026-11-28, sim/wildfire.ts). Each flash of lightning has `STRIKE_TREE` chance to
  * hit a tree within `STRIKE_RANGE` tiles of the survivor (never nearer than `STRIKE_NEAREST`). A tree burns

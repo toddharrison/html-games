@@ -12,4 +12,6 @@ If none of these happens before winter sets in, the run ends in death.
 
 A fourth route, walking out over a high pass before the snow closes it, would suit the mountain setting but needs either a second map or an abstracted journey. It is not part of v1 and will be reconsidered once v1 is playable.
 
+**A gentler run: no great storm** (2026-11-28). A title-screen option replaces the great storm with an afternoon and night of hard rain; the mountain still comes down after, so the way to the tail opens as usual.
+
 **A harder run: no beacon** (2026-11-28). A title-screen option takes the beacon out of the tail (an empty bracket where it was): rescue can then only come from a late flight. The option is fixed for the run when it starts.

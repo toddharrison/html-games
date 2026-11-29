@@ -12,7 +12,7 @@ import { nextRange } from './rng.ts';
 import { level } from './skills.ts';
 import type { Dir, GameState, SimEvent } from './state.ts';
 import { lightsOf } from './surroundings.ts';
-import { clock, daylight } from './time.ts';
+import { daylight, seasonDay } from './time.ts';
 import { idx, inBounds, type World } from './world.ts';
 
 const DX = [0, 1, 0, -1] as const;
@@ -65,13 +65,10 @@ export function canSee(s: GameState): boolean {
   return lightsOf(s).some((l) => (l.x - p.x) * (l.x - p.x) + (l.y - p.y) * (l.y - p.y) <= l.radius * l.radius);
 }
 
-export function day(s: GameState): number {
-  return clock(s.tick).day;
-}
-
 export function inSeason(s: GameState, what: keyof typeof SEASONS): boolean {
   const [a, b] = SEASONS[what];
-  const d = day(s);
+  // The season's day (15 August is day 1), not the run's.
+  const d = seasonDay(s, s.tick);
   return d >= a && d <= b;
 }
 

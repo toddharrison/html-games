@@ -192,6 +192,10 @@ button:focus-visible,
   cursor: pointer;
 }
 
+.title .option select {
+  font: inherit;
+}
+
 .foot {
   position: absolute;
   left: 1em;

@@ -18,7 +18,7 @@ import { recall, remember } from './memory.ts';
 import { chance, nextFloat, nextInt, pick } from './rng.ts';
 import type { Animal, GameState, SimEvent, Stash } from './state.ts';
 import { burning } from './surroundings.ts';
-import { clock, daylight } from './time.ts';
+import { clock, daylight, seasonDay } from './time.ts';
 import { idx, inBounds, passableAt, type World } from './world.ts';
 import { DAY, CALM_REACH, CALM_TICKS, COVER_REACH } from '../content/balance.ts';
 import { onScreen } from './sight.ts';
@@ -468,7 +468,7 @@ function markExplored(s: GameState, x: number, y: number): void {
 }
 
 function inRut(s: GameState, a: Animal): boolean {
-  const day = clock(s.tick).day;
+  const day = seasonDay(s, s.tick);
   return !!a.bull && day >= RUT[0] && day <= RUT[1];
 }
 

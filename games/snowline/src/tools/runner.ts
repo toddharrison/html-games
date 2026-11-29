@@ -5,7 +5,7 @@ import { hashValue } from '../sim/hash.ts';
 import { buildValley, newGame } from '../sim/newGame.ts';
 import { candidate, type Protagonist } from '../sim/protagonist.ts';
 import type { Rules } from '../sim/rules.ts';
-import type { Command, GameState, SimEvent } from '../sim/state.ts';
+import type { Command, GameState, SimEvent, RunOptions } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import type { World } from '../sim/world.ts';
 
@@ -16,6 +16,8 @@ export interface Scenario {
   commands: readonly Command[];
   /** Run until this tick. */
   ticks: number;
+  /** The run's options (season, no storm, no beacon), if any. */
+  options?: RunOptions;
 }
 
 /** Valleys already built, by seed: generation is the slow part, and a valley never changes. */
@@ -33,7 +35,7 @@ export function valley(seed: string): { rules: Rules; world: World } {
 export function startScenario(s: Scenario): { state: GameState; world: World } {
   const { rules, world } = valley(s.seed);
   const who = typeof s.protagonist === 'number' ? candidate(s.seed, s.protagonist) : s.protagonist;
-  return { state: newGame(s.seed, who, world, structuredClone(rules)), world };
+  return { state: newGame(s.seed, who, world, structuredClone(rules), undefined, s.options), world };
 }
 
 /** Run `state` forward to tick `until` (or the end of the run), feeding each command on its tick. Commands must be in tick order. */

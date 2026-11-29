@@ -74,11 +74,19 @@ describe('weather (SPEC 6.5)', () => {
     expect(new Set(state.weather.f.map((v) => ALL[v])).size).toBeGreaterThanOrEqual(6);
   });
 
-  it('the snowline comes down a band every ten days from day 30', () => {
-    expect(snowBand(20 * DAY)).toBe(4);
-    expect(snowBand(30 * DAY)).toBe(3);
-    expect(snowBand(41 * DAY)).toBe(2);
-    expect(snowBand(62 * DAY)).toBe(0);
+  it('the snowline comes down a band every ten days from day 30 of the season', () => {
+    const mid = {};
+    expect(snowBand(mid, 20 * DAY)).toBe(4);
+    expect(snowBand(mid, 30 * DAY)).toBe(3);
+    expect(snowBand(mid, 41 * DAY)).toBe(2);
+    expect(snowBand(mid, 62 * DAY)).toBe(0);
+    // A crash in early September (day 1 is the season's day 18): the snow is 17 days sooner in the run.
+    const late = { options: { season: 'late' as const } };
+    expect(snowBand(late, 13 * DAY)).toBe(3);
+    // Early August: 14 days later.
+    const early = { options: { season: 'early' as const } };
+    expect(snowBand(early, 30 * DAY)).toBe(4);
+    expect(snowBand(early, 44 * DAY)).toBe(3);
   });
 
   it('rain soaks the survivor in the open, not under the overhang, and puts out an uncovered fire', () => {

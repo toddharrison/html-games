@@ -1,12 +1,15 @@
 // Camp actions (SPEC 7.6): using what has been built. The hanging cache keeps food out of reach of pack
-// rats, jays, and bears (M4); a signal pile is lit like any fire (M5).
+// rats, jays, and bears (M4); a signal pile is lit like any fire (M5); a covered woodpile keeps firewood at
+// camp (2026-11-28).
 
 import { CRAFT_MSG } from '../content/fireText.ts';
 import { itemDef } from '../content/items.ts';
 import { who } from '../content/messages.ts';
 import type { ActionDef } from './actionKit.ts';
 import { T } from '../content/terrain.ts';
-import { give } from './inventory.ts';
+import { give, has, take } from './inventory.ts';
+import { fact } from './knowledge.ts';
+import { WOODPILE_HOLDS } from '../content/balance.ts';
 import { say } from './log.ts';
 import type { Build, GameState } from './state.ts';
 import { lieDown } from './rest.ts';
@@ -28,6 +31,11 @@ const bedtime = (s: GameState) => {
   const h = clock(s.tick).hour;
   return h >= 17 || h < 6 || s.vitals.rest < 50;
 };
+
+/** Pieces of firewood on a woodpile. */
+export function pileCount(b: Build): number {
+  return (b.items ?? []).reduce((n, i) => n + i.n, 0);
+}
 
 export function buildAt(s: GameState, tile: number, kind: string): Build | null {
   const x = tile % 256;
@@ -76,6 +84,52 @@ export const CAMP_ACTIONS: ActionDef[] = [
       s.inventory = s.inventory.filter((i) => !itemDef(i.k).food);
       c.items = [...(c.items ?? []), ...food];
       say(s, CRAFT_MSG.stored(who(s.protagonist)), ev);
+    },
+  },
+  {
+    // A covered woodpile (2026-11-28): firewood kept at camp, out of the rain, instead of carried about.
+    id: 'woodpile-store',
+    offer: (s, _w, t) => {
+      const b = buildAt(s, t, 'woodpile');
+      return b && has(s, 'firewood') && pileCount(b) < WOODPILE_HOLDS ? 'Stack the firewood on the woodpile' : null;
+    },
+    minutes: 3,
+    done: (s, _w, t, ev) => {
+      const b = buildAt(s, t, 'woodpile');
+      if (!b) return;
+      b.items ??= [];
+      let n = 0;
+      for (const it of s.inventory.filter((i) => i.k === 'firewood')) {
+        const put = Math.min(it.n, WOODPILE_HOLDS - pileCount(b));
+        if (put <= 0) break;
+        take(s, 'firewood', put, it.d);
+        const same = b.items.find((x) => x.d === it.d);
+        if (same) same.n += put;
+        else b.items.push({ k: 'firewood', n: put, ...(it.d !== undefined ? { d: it.d } : {}) });
+        n += put;
+      }
+      say(s, CRAFT_MSG.woodStacked(who(s.protagonist), n, pileCount(b)), ev);
+    },
+  },
+  {
+    id: 'woodpile-take',
+    offer: (s, _w, t) => (buildAt(s, t, 'woodpile')?.items?.length ? 'Take firewood from the woodpile' : null),
+    minutes: 2,
+    done: (s, _w, t, ev) => {
+      const b = buildAt(s, t, 'woodpile');
+      if (!b?.items?.length) return;
+      // A stack's worth, the wood known to burn longest first.
+      const rank = (d: number | undefined) => ({ 'long-burning': 0, smoky: 2, quick: 3 })[fact(s, 'wood', d ?? 0)?.value ?? ''] ?? 1;
+      b.items.sort((a, c) => rank(a.d) - rank(c.d));
+      let n = 0;
+      for (const it of b.items) {
+        const got = give(s, 'firewood', Math.min(it.n, itemDef('firewood').stack - n), it.d);
+        it.n -= got;
+        n += got;
+        if (n >= itemDef('firewood').stack) break;
+      }
+      b.items = b.items.filter((i) => i.n > 0);
+      if (n) say(s, CRAFT_MSG.woodTaken(who(s.protagonist), n, pileCount(b)), ev);
     },
   },
   {

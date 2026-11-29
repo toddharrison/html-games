@@ -20,7 +20,7 @@ import { remember } from './memory.ts';
 import { chance } from './rng.ts';
 import { level, practise } from './skills.ts';
 import type { Animal, GameState, SimEvent } from './state.ts';
-import { clock } from './time.ts';
+import { clock, seasonDay } from './time.ts';
 import { idx, type World } from './world.ts';
 import { FISH_REACH, fishHere, fishOn, spookFish } from './fish.ts';
 
@@ -149,7 +149,7 @@ export const HUNT_ACTIONS: ActionDef[] = [
     offer: (s, _w, t) => (t === idx(s.player.x, s.player.y) && canSee(s) && s.fish.some((f) => cheb(f.x, f.y, s.player.x, s.player.y) <= 4) ? 'Watch the trout' : null),
     minutes: 15,
     done: (s, w, _t, ev) => {
-      const day = clock(s.tick).day;
+      const day = seasonDay(s, s.tick);
       const near = s.fish.find((f) => cheb(f.x, f.y, s.player.x, s.player.y) <= FISH_REACH);
       const run = day >= TROUT_RUN[0] && day <= TROUT_RUN[1] && !!near && w.water[idx(near.x, near.y)] === WATER.streamA;
       const n = remember(s, 'watched-fish');

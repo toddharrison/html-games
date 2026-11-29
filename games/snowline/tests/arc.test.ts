@@ -5,13 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { FLAG, T } from '../src/content/terrain.ts';
 import { flightNow, signalChance } from '../src/sim/arc.ts';
 import { count, drop, give } from '../src/sim/inventory.ts';
-import { newGame } from '../src/sim/newGame.ts';
+import { applyRunOptions, newGame } from '../src/sim/newGame.ts';
 import { candidate } from '../src/sim/protagonist.ts';
 import { dealRules } from '../src/sim/rules.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { canEnter, step } from '../src/sim/step.ts';
-import { ALL } from '../src/sim/weather.ts';
-import { clock } from '../src/sim/time.ts';
+import { ALL, baseAir } from '../src/sim/weather.ts';
+import { clock, seasonDay } from '../src/sim/time.ts';
 import { idx, type World } from '../src/sim/world.ts';
 import { playBot } from '../src/tools/bot.ts';
 import { runTo } from '../src/tools/runner.ts';
@@ -112,6 +112,31 @@ describe('the severe storm and the rockslide (SPEC 6.5, 10)', () => {
     return t;
   }
 
+  it('with no great storm (a run option), its day is only rain, nothing is wrecked, and the slide still opens', () => {
+    const { state, world } = stormy();
+    // The storm's day as the forecast would place it (day 1: periods 5 to 8).
+    state.weather.severeDay = 1;
+    state.weather.f = state.weather.f.map((v, i) => (i >= 5 && i < 9 ? ALL.indexOf('severe') : i < 9 ? ALL.indexOf('cloudy') : v));
+    applyRunOptions(state, { noStorm: true });
+    state.builds.push({ kind: 'lean-to', x: 128, y: 128 });
+    expect(state.weather.f.some((v) => ALL[v] === 'severe')).toBe(false);
+    expect(canEnter(state, world, 128, 120)).toBe(false);
+    runTo(state, world, [], 40 * HOUR);
+    expect(state.arc.stormHit).toBe(false);
+    expect(state.builds.map((b) => b.kind)).toEqual(['lean-to']);
+    expect(state.arc.slide).toBe(true);
+    expect(canEnter(state, world, 128, 120)).toBe(true);
+  });
+
+  it('a woodpile wrecked by the storm leaves its wood lying about, not gone (2026-11-28)', () => {
+    const { state, world } = stormy();
+    state.builds.push({ kind: 'woodpile', x: 130, y: 130, items: [{ k: 'firewood', n: 10, d: 1 }] });
+    runTo(state, world, [], 7 * 3 * 60 * MIN);
+    expect(state.builds.some((b) => b.kind === 'woodpile')).toBe(false);
+    const lying = state.stashes.flatMap((st) => st.items).filter((i) => i.k === 'firewood').reduce((n, i) => n + i.n, 0);
+    expect(lying).toBe(10);
+  });
+
   it('a brush hut stands through the storm, though the lean-to and bed beside it go (2026-11-28)', () => {
     const { state, world } = stormy();
     state.builds.push({ kind: 'hut', x: 128, y: 128 }, { kind: 'bed', x: 128, y: 128 }, { kind: 'lean-to', x: 130, y: 130 });
@@ -180,5 +205,30 @@ describe('the bot (SPEC 11.4)', () => {
       expect(r.days).toBeGreaterThan(1);
       if (knows) expect(r.firstFireDay).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('the season (2026-11-28): when the crash was', () => {
+  const run = (season?: 'early' | 'late') => newGame('season', candidate('season', 0), flatWorld(), dealRules('season'), undefined, season ? { season } : undefined);
+
+  it('day 1 is the season\'s day 1 in mid-August, 14 days behind in early August, 17 ahead in early September', () => {
+    expect(seasonDay(run(), 0)).toBe(1);
+    expect(seasonDay(run('early'), 0)).toBe(-13);
+    expect(seasonDay(run('late'), 0)).toBe(18);
+  });
+
+  it('the late flights run up to that run\'s winter, the last one in its last week', () => {
+    for (const season of ['early', undefined, 'late'] as const) {
+      const s = run(season);
+      const winter = 72 - (season === 'early' ? -14 : season === 'late' ? 17 : 0);
+      const last = clock(s.arc.flights.filter((f) => f.late).at(-1)!.t).day;
+      expect(last, String(season)).toBeLessThan(winter);
+      expect(last, String(season)).toBeGreaterThanOrEqual(winter - 12);
+    }
+  });
+
+  it('a later crash is colder sooner: the same day of the run, the air is colder', () => {
+    expect(baseAir(run('late'), 0)).toBeLessThan(baseAir(run(), 0));
+    expect(baseAir(run('early'), 0)).toBeGreaterThan(baseAir(run(), 0));
   });
 });

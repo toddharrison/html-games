@@ -70,6 +70,8 @@ export const CRAFT_MSG = {
   cut: (w: Who, n: number, thing: string, tool: string) => `${w.name} cut ${n} ${thing} with the ${tool}.`,
   noTool: (w: Who) => `${w.name} needed something sharp for that.`,
   stored: (w: Who) => `${w.name} hung the food in the cache.`,
+  woodStacked: (w: Who, n: number, all: number) => `${w.name} stacked ${n} ${n === 1 ? 'piece' : 'pieces'} of firewood on the woodpile, under its bark roof. ${all} there now.`,
+  woodTaken: (w: Who, n: number, left: number) => `${w.name} took ${n} ${n === 1 ? 'piece' : 'pieces'} of firewood from the woodpile. ${left ? `${left} left.` : 'That was the last of it.'}`,
   unstored: (w: Who) => `${w.name} took the food down from the cache.`,
   reflect: (w: Who) => `Lying awake before dawn, ${w.name} turned things over in ${w.their} mind.`,
 };

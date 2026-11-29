@@ -14,7 +14,7 @@ import { recall, remember } from './memory.ts';
 import { chance } from './rng.ts';
 import type { GameState, SimEvent } from './state.ts';
 import { burning } from './surroundings.ts';
-import { clock, daylight } from './time.ts';
+import { clock, daylight, seasonDay } from './time.ts';
 import { skyNow, snowBand } from './weather.ts';
 import { idx, type World } from './world.ts';
 import { DAY, HOUR } from '../content/balance.ts';
@@ -44,7 +44,7 @@ export function insectTime(s: GameState): boolean {
   const c = clock(s.tick);
   const insectHour = (c.hour >= 5 && c.hour < 8) || (c.hour >= 19 && c.hour < 22);
   // Steady rain keeps them down, and storms (2026-11-28: a thunderstorm and the great storm hadn't); a drizzle doesn't.
-  return insectHour && c.day < 45 && skyNow(s).rain < 0.5;
+  return insectHour && seasonDay(s, s.tick) < 45 && skyNow(s).rain < 0.5;
 }
 
 /** Mosquitoes and blackflies are out round the survivor: dawn and dusk, near water, low down, before the cold, not in rain (SPEC 9). */
@@ -113,12 +113,12 @@ export function hazardsMinute(s: GameState, w: World, ev: SimEvent[]): void {
       }
     }
     s.memory['walked-at-midnight'] = s.stats.distance;
-    const band = snowBand(s.tick);
-    if (band !== snowBand(s.tick - DAY)) {
+    const band = snowBand(s, s.tick);
+    if (band !== snowBand(s, s.tick - DAY)) {
       say(s, band === 0 ? WEATHER_TEXT.winter : WEATHER_TEXT.snowFirst, ev);
       ev.push({ type: 'snow', band });
     }
-    if (c.day >= WINTER_DAY && !s.over) {
+    if (seasonDay(s, s.tick) >= WINTER_DAY && !s.over) {
       s.over = { kind: 'death', cause: 'winter', tick: s.tick };
       say(s, HAZARD_TEXT.winterEnd(wh), ev);
       ev.push({ type: 'over', kind: 'death' });

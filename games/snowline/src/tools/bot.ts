@@ -31,7 +31,8 @@ import { looseAt } from '../sim/loose.ts';
 import { woodLeft, woodOf } from '../sim/materials.ts';
 import { WOOD_SOURCE } from '../content/recipes.ts';
 import { startScenario } from './runner.ts';
-import { DAY, MIN } from '../content/balance.ts';
+import { DAY, MIN, WOODPILE_HOLDS } from '../content/balance.ts';
+import { pileCount } from '../sim/camp.ts';
 import { CRASH_FINDS, FLIGHT_MINUTES } from '../content/arc.ts';
 import { flightNow } from '../sim/arc.ts';
 import { recall } from '../sim/memory.ts';
@@ -503,7 +504,29 @@ export class Bot {
     // (Only while there's room for it: with every slot taken it had stood by a tree for hours.)
     const woodRoom = s.inventory.some((it) => it.k === 'firewood' && hasRoom(s, 'firewood', it.d)) || hasRoom(s, 'firewood', -1);
     // (Twelve when a storm is coming: a storm's night burns twice what a calm one does.)
-    if (count(s, 'firewood') < (this.stormSigned() ? 12 : 6) && woodRoom) {
+    // With a woodpile at camp, wood is gathered a load (a stack, six) at a time up to what the pile holds, and
+    // stacked there (2026-11-28, the user: store it at camp instead of carrying it everywhere).
+    const pile = this.woodpile();
+    // A storm coming wrecks a woodpile and scatters what's on it: twelve carried for its night instead.
+    if (pile && this.stormSigned()) {
+      if (count(s, 'firewood') < 12 && pile.items?.length && woodRoom) {
+        const camp = idx(pile.x, pile.y);
+        if (idx(s.player.x, s.player.y) !== camp) return this.go('camp', (i) => i === camp, 65536);
+        const take = this.act('woodpile-take', camp);
+        if (take) return take;
+      }
+    } else if (pile) {
+      const carried = count(s, 'firewood');
+      const stored = pileCount(pile);
+      const camp = idx(pile.x, pile.y);
+      if (carried > 0 && (carried >= 6 || stored + carried >= WOODPILE_HOLDS || !woodRoom) && stored < WOODPILE_HOLDS) {
+        if (idx(s.player.x, s.player.y) !== camp) return this.go('camp', (i) => i === camp, 65536);
+        const store = this.act('woodpile-store', camp);
+        if (store) return store;
+      }
+    }
+    const woodWanted = this.stormSigned() ? 12 : pile ? Math.min(6, Math.max(0, WOODPILE_HOLDS - pileCount(pile))) : 6;
+    if (count(s, 'firewood') < woodWanted && woodRoom) {
       // Wood that burns long first, then any not known to burn quick: a quick wood is gone in half an hour,
       // and the night's fire wants hours. (Each source gives its own dealt wood: `woodOf`.)
       const burns = (d: number) => fact(s, 'wood', d)?.value;
@@ -579,6 +602,12 @@ export class Bot {
     const x = s.player.x;
     const y = s.player.y;
     const lit = s.fires.find((f) => Math.abs(f.x - x) + Math.abs(f.y - y) === 1);
+    // Wood from the woodpile, when the fire wants it and none is carried (the pile is on the camp tile).
+    const pile = this.woodpile();
+    if (pile?.items?.length && !has(s, 'firewood') && idx(x, y) === idx(pile.x, pile.y) && (!lit || !burning(lit) || lit.fuel < 420)) {
+      const take = this.act('woodpile-take', idx(x, y));
+      if (take) return take;
+    }
     if (lit && burning(lit)) {
       if (lit.fuel < 420 && (has(s, 'firewood') || has(s, 'stick'))) {
         const d = dirTo(x, y, lit.x, lit.y);
@@ -613,7 +642,7 @@ export class Bot {
     const s = this.s;
     const w = this.w;
     const hasBed = s.builds.some((b) => b.kind === 'bed' && idx(b.x, b.y) === camp);
-    if (hasBed) return this.campWall(camp);
+    if (hasBed) return this.campWoodpile(camp) ?? this.campWall(camp);
     if (!knowsTechnique(s, 'bough-bed')) return null;
     if (count(s, 'boughs') < 4) {
       if (!(has(s, 'hatchet') || has(s, 'knife') || has(s, 'multitool'))) return null;
@@ -628,6 +657,44 @@ export class Bot {
     return [{ c: 'act', action: siteAt(s, camp) ? 'site-work' : 'place:bed', tile: camp }];
   }
 
+  /** The covered woodpile at camp, if there is one. */
+  private woodpile() {
+    const c = this.w.overhang.shelter;
+    return this.s.builds.find((b) => b.kind === 'woodpile' && b.x === c.x && b.y === c.y) ?? null;
+  }
+
+  /**
+   * A covered woodpile on the camp tile, once the kid knows how: four sticks and two sheets of bark (from a tree,
+   * with a blade). It holds the wood the bot used to carry everywhere.
+   */
+  private campWoodpile(camp: number): Body[] | null {
+    const s = this.s;
+    const w = this.w;
+    if (!knowsTechnique(s, 'woodpile') || this.woodpile() || !canSee(s)) return null;
+    const site = siteAt(s, camp);
+    if (site && site.def.id !== 'woodpile') return null;
+    if (!site && count(s, 'bark') < 2) {
+      const tree = (i: number) => w.feature[i] === F.aspen || w.feature[i] === F.conifer;
+      const front = frontTile(s);
+      if (front >= 0 && tree(front)) {
+        const strip = this.act('bark', front);
+        if (strip) return strip;
+      }
+      return this.goAdjacentTo('bark', (i) => tree(i) && !availableActions(s, w).some((o) => o.tile === i && o.action === 'bark' && o.spent), 6000);
+    }
+    if (!site && count(s, 'stick') < 4) {
+      // (The fire takes the sticks: it had waited for them for weeks.)
+      const twigs = (i: number) => (looseAt(s, w, i) === L.twigs || looseAt(s, w, i) === L.branch) && hasRoom(s, 'stick');
+      return this.gatherNear(twigs) ?? this.goAdjacentTo('sticks', twigs, 6000);
+    }
+    // Built like any build: from beside the spot, facing it.
+    const go = this.goAdjacentTo('camp-side', (i) => i === camp, 65536);
+    if (go) return go;
+    if (frontTile(s) !== camp) return null;
+    // (Placing is unlisted, started by name as the Make page does: `act` would never find it.)
+    return [{ c: 'act', action: site ? 'site-work' : 'place:woodpile', tile: camp }];
+  }
+
   /**
    * A woven wall round the camp, once the bed is down and the kid knows how (walls: wind and insulation where
    * it sleeps). Six sticks and a cord, kept back from the warm layers' two.
@@ -640,7 +707,7 @@ export class Bot {
     const go = this.goAdjacentTo('camp-side', (i) => i === camp, 65536);
     if (go) return go;
     if (frontTile(s) !== camp) return null;
-    return this.act(site ? 'site-work' : 'place:wall', camp);
+    return [{ c: 'act', action: site ? 'site-work' : 'place:wall', tile: camp }];
   }
 
   /**
@@ -831,8 +898,7 @@ function dirTo(fx: number, fy: number, tx: number, ty: number): Dir {
 
 /** Play one run to its end (or `maxDays`). */
 export function playBot(seed: string, protagonist: Protagonist | number, knowsDeal: boolean, maxDays = 75, options?: RunOptions): BotResult {
-  const { state, world } = startScenario({ seed, protagonist, commands: [], ticks: 0 });
-  if (options?.noBeacon) state.options = { noBeacon: true };
+  const { state, world } = startScenario({ seed, protagonist, commands: [], ticks: 0, options });
   // The bot steps tile by tile (it was written for it), so it plays on the grid even while free walking is tried (SPEC 5.2).
   if (state.walk === 'free') {
     delete state.walk;

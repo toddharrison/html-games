@@ -4,6 +4,7 @@
 // beacon in the tail wreckage once the storm's rockslide opens a way up, or a late aircraft crossing
 // the range after day 40.
 
+import { WINTER_DAY } from './hazards.ts';
 import { ARC_TEXT, BEACON_DAYS, FLIGHT_MINUTES, LAST_FLIGHT_DAYS, LATE_FROM, LATE_GAP, SEARCH_DAYS, SEARCH_FLIGHTS, WRECK_ITEMS } from '../content/arc.ts';
 import { DAY, MIN, START_MINUTE } from '../content/balance.ts';
 import { itemDef } from '../content/items.ts';
@@ -19,8 +20,8 @@ import { say } from './log.ts';
 import { chance, nextInt, nextRange } from './rng.ts';
 import type { GameState, SimEvent } from './state.ts';
 import { burning, shelterAt } from './surroundings.ts';
-import { daylight } from './time.ts';
-import { skyNow, weatherAt } from './weather.ts';
+import { daylight, seasonOffset } from './time.ts';
+import { skyNow, weatherAt, periodAt, STORM_PERIODS, stormFirst } from './weather.ts';
 import { idx, inBounds, passableAt, type World } from './world.ts';
 
 
@@ -53,13 +54,16 @@ export function planArc(s: GameState): Arc {
     if (!days.includes(d)) days.push(d);
   }
   for (const d of days.sort((a, b) => a - b)) flights.push({ t: tickAt(d, nextRange(r, 9 * 60, 17 * 60)), late: false });
+  // Up to this run's winter: the season's day 72, earlier or later in the run by when the crash was.
+  const winter = WINTER_DAY - seasonOffset(s);
+  const last: [number, number] = [LAST_FLIGHT_DAYS[0] - seasonOffset(s), LAST_FLIGHT_DAYS[1] - seasonOffset(s)];
   let lastDay = 0;
-  for (let d = LATE_FROM + nextRange(r, 0, 4); d < 72; d += nextRange(r, LATE_GAP[0], LATE_GAP[1])) {
+  for (let d = LATE_FROM + nextRange(r, 0, 4); d < winter; d += nextRange(r, LATE_GAP[0], LATE_GAP[1])) {
     flights.push({ t: tickAt(d, nextRange(r, 10 * 60, 16 * 60)), late: true });
     lastDay = d;
   }
   // And one in the last week, if none has come yet: a last chance before the winter.
-  if (lastDay < LAST_FLIGHT_DAYS[0]) flights.push({ t: tickAt(nextRange(r, LAST_FLIGHT_DAYS[0], LAST_FLIGHT_DAYS[1]), nextRange(r, 10 * 60, 16 * 60)), late: true });
+  if (lastDay < last[0]) flights.push({ t: tickAt(nextRange(r, last[0], last[1]), nextRange(r, 10 * 60, 16 * 60)), late: true });
   return { flights, stormHit: false, slide: false, searched: false, rescueAt: -1, rescueBy: '', felled: {} };
 }
 
@@ -125,7 +129,9 @@ export function arcMinute(s: GameState, w: World, ev: SimEvent[]): void {
 
   const id = weatherAt(s);
   if (id === 'severe' && !s.arc.stormHit) storm(s, w, ev);
-  if (s.arc.stormHit && !s.arc.slide && id !== 'severe') {
+  // With no great storm in this run, the mountain still comes down when its rain is over.
+  const rained = s.options?.noStorm && periodAt(s.tick) >= stormFirst(s.weather.severeDay) + STORM_PERIODS;
+  if ((s.arc.stormHit || rained) && !s.arc.slide && id !== 'severe') {
     s.arc.slide = true;
     say(s, ARC_TEXT.slide(), ev);
     ev.push({ type: 'slide' });
@@ -154,6 +160,8 @@ function storm(s: GameState, w: World, ev: SimEvent[]): void {
   // A site half-built goes the same way as the thing it would have been.
   const isFragile = (kind: string) => fragile.includes(kind.replace(/^site:/, ''));
   const lost = s.builds.filter((b) => isFragile(b.kind)).map((b) => b.kind.replace(/^site:/, ''));
+  // What a woodpile held falls where it stood (and is flung with everything else left out, below).
+  for (const b of s.builds) if (b.kind === 'woodpile') for (const it of b.items ?? []) drop(s, b.x, b.y, it);
   s.builds = s.builds.filter((b) => !isFragile(b.kind));
   for (const f of s.fires) {
     if (!f.banked || chance(r, 0.6)) {

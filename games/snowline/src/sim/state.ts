@@ -227,6 +227,10 @@ export interface TreeFire {
 /** A run's options (`GameState.options`). */
 export interface RunOptions {
   noBeacon?: boolean;
+  /** No great storm (2026-11-28): its afternoon and night are ordinary heavy rain, and the slide still comes down after. */
+  noStorm?: boolean;
+  /** When the crash was (2026-11-28): early August or early September; absent, mid-August (content/weather.ts `SEASON_STARTS`). */
+  season?: 'early' | 'late';
 }
 
 export interface GameState {

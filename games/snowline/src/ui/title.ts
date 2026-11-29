@@ -4,6 +4,8 @@ import { TEXT } from '../content/text.ts';
 import { DEFAULT_SEED } from '../sim/newGame.ts';
 import { VERSION } from '../platform/version.ts';
 import { h, settings } from './dom.ts';
+import type { RunOptions } from '../sim/state.ts';
+import { SEASON_STARTS, type SeasonStart } from '../content/weather.ts';
 
 const WORDS_A = ['quiet', 'cold', 'high', 'lost', 'grey', 'still', 'far', 'thin', 'late', 'pale', 'long', 'deep'];
 const WORDS_B = ['larch', 'tarn', 'ridge', 'scree', 'cirque', 'col', 'fir', 'aspen', 'moraine', 'saddle', 'basin', 'spur'];
@@ -41,12 +43,39 @@ export function titleScreen(actions: TitleActions): HTMLElement {
     file.value = '';
   });
   const fromDisk = location.protocol === 'file:';
-  // A harder run (2026-11-28): no beacon in the tail, so only an aircraft can bring rescue. Kept for next time.
-  const opts = settings.get<{ noBeacon?: boolean }>('runOptions', {});
-  const box = h('input', { type: 'checkbox' }) as HTMLInputElement;
-  box.checked = !!opts.noBeacon;
-  box.addEventListener('change', () => settings.set('runOptions', box.checked ? { noBeacon: true } : {}));
-  const noBeacon = h('label', { class: 'option', title: 'The tail wreckage holds no emergency beacon: only an aircraft can find you.' }, box, ' Harder: no beacon in the tail');
+  // A run's options (2026-11-28), kept for next time: no beacon in the tail (harder: only an aircraft can bring
+  // rescue), and no great storm (its rain only; the way to the tail still opens after).
+  const toggle = (key: 'noBeacon' | 'noStorm', text: string, title: string) => {
+    const box = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    box.checked = !!settings.get<RunOptions>('runOptions', {})[key];
+    box.addEventListener('change', () => {
+      const o = { ...settings.get<RunOptions>('runOptions', {}) };
+      if (box.checked) o[key] = true;
+      else delete o[key];
+      settings.set('runOptions', o);
+    });
+    return h('label', { class: 'option', title }, box, ` ${text}`);
+  };
+  // When the crash was (2026-11-28): the season comes on sooner or later, all of it together.
+  const season = h(
+    'select',
+    { 'aria-label': 'When the plane went down' },
+    ...(Object.keys(SEASON_STARTS) as SeasonStart[]).map((k) => h('option', { value: k }, `${SEASON_STARTS[k].name} (${SEASON_STARTS[k].date})`)),
+  ) as HTMLSelectElement;
+  season.value = settings.get<RunOptions>('runOptions', {}).season ?? 'mid';
+  season.addEventListener('change', () => {
+    const o = { ...settings.get<RunOptions>('runOptions', {}) };
+    if (season.value === 'mid') delete o.season;
+    else o.season = season.value as 'early' | 'late';
+    settings.set('runOptions', o);
+  });
+  const noBeacon = h(
+    'div',
+    {},
+    h('label', { class: 'option', title: 'Earlier, a long mild start and winter far off; later, the cold, the rut, and the snow come soon.' }, 'The crash: ', season),
+    toggle('noBeacon', 'Harder: no beacon in the tail', 'The tail wreckage holds no emergency beacon: only an aircraft can find you.'),
+    toggle('noStorm', 'Gentler: no great storm', 'The great storm never comes: a day of hard rain, and the way to the tail still opens after.'),
+  );
   const menu = h(
     'div',
     { class: 'menu' },
@@ -62,7 +91,7 @@ export function titleScreen(actions: TitleActions): HTMLElement {
     h('p', { class: 'tagline' }, TEXT.tagline),
     TEXT.inDevelopment ? h('p', { class: 'notice' }, TEXT.inDevelopment) : null,
     menu,
-    h('p', { class: 'keys' }, 'Click to walk (hold to keep going) · right-click to do things · WASD or arrows to walk · Shift to sneak · E act · I carry · C make · J journal · R rest · L listen · M map · Esc pause'),
+    h('p', { class: 'keys' }, 'Click to walk (hold to keep going) · right-click to do things · WASD or arrows to walk · Shift to sneak · E act · I carry · C make · J journal · R rest · L listen · M map · Space or Esc pause'),
     h(
       'div',
       { class: 'foot' },

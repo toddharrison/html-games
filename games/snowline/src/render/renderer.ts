@@ -8,7 +8,7 @@ import { abroad } from '../sim/animals.ts';
 import type { Fire, GameState } from '../sim/state.ts';
 import { burning } from '../sim/surroundings.ts';
 import { sightCircles } from '../sim/step.ts';
-import { clock, daylight } from '../sim/time.ts';
+import { clock, daylight, seasonDay } from '../sim/time.ts';
 import { skyNow, weatherNow } from '../sim/weather.ts';
 import { arcOpens, flightNow } from '../sim/arc.ts';
 import { FLIGHT_MINUTES } from '../content/arc.ts';
@@ -581,7 +581,8 @@ export class Renderer {
     // The grass's tips, bending in heavier wind; under everything standing.
     this.ground.tips(g, cam.x, cam.y, SCREEN_W, SCREEN_H, this.swayPhase, wind);
     const sun = this.sun(state);
-    const day = clock(state.tick).day;
+    // The season's day: the aspens turn by the calendar.
+    const day = seasonDay(state, state.tick);
     const shadows: [number, number, number, number][] = [];
     const survivorPx = this.snap(cam.px * TILE) - cam.x;
     const survivorPy = this.snap(cam.py * TILE) - cam.y;

@@ -20,7 +20,7 @@ import { insectsKeptOff, insectsOut, insectTime } from './hazards.ts';
 import { lowWater, lakeIce, snowpack } from './seasons.ts';
 import type { GameState } from './state.ts';
 import { burning, shelterAt } from './surroundings.ts';
-import { clock } from './time.ts';
+import { clock, seasonDay } from './time.ts';
 import { baseAir, periodAt, skyNow, weatherAt, weatherNow, ALL } from './weather.ts';
 import { idx, inBounds, SIZE, type World } from './world.ts';
 
@@ -308,7 +308,8 @@ export function hear(s: GameState, w: World): Hearing {
   const ear = w.elev[here]! + 2;
   const c = clock(s.tick);
   const hour = c.hour;
-  const day = c.day;
+  // The season's day (crickets, birds thinning, the rut, the trout run, ice, low water, bare aspens).
+  const day = seasonDay(s, s.tick);
   const sky = skyNow(s);
   const wx = weatherNow(s, w);
   const low = lowWater(day);

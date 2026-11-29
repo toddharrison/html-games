@@ -17,7 +17,7 @@ import { say } from './log.ts';
 import { chance, nextInt } from './rng.ts';
 import { onScreen, sightOf } from './sight.ts';
 import type { GameState, SimEvent, TreeFire } from './state.ts';
-import { clock } from './time.ts';
+import { seasonDay } from './time.ts';
 import { ALL, periodAt, skyNow } from './weather.ts';
 import { idx, inBounds, type World } from './world.ts';
 
@@ -86,7 +86,7 @@ function dryness(s: GameState): number {
   const now = periodAt(s.tick);
   let wet = 0;
   for (let p = Math.max(0, now - 8); p < now; p++) if (WEATHER[ALL[s.weather.f[p]!]!].wet) wet++;
-  return Math.max(0, 1 - wet / 4) * (clock(s.tick).day < 12 ? 0.6 : 1);
+  return Math.max(0, 1 - wet / 4) * (seasonDay(s, s.tick) < 12 ? 0.6 : 1);
 }
 
 const AROUND: readonly [number, number][] = [

@@ -1655,7 +1655,7 @@ The battle music plays at its written tempo at cruise, up to 6% quicker at the c
 
 
 ### Last stand music
-`M5` · `uncommitted` · `playtest: pending` · SPEC §11.4 "Music", §15 "Last stand music", §16 Q46
+`M5` · `8a3e706` · `playtest: pending` · SPEC §11.4 "Music", §15 "Last stand music", §16 Q46
 When the Behemoth is Immobilized, its piece turns into a charge made from itself and stays that way until the detonation (the user, 2026-11-29: "create modifications of each theme and blend them in for the final. it should be high energy and exciting"; having heard the last stand at three tempos and chosen none of them). **The user approved it from the renders the same day: "love them"**; in a battle it is still unheard.
 - `lastStand(key, groups, melody, melodic, rhythm, pulse)` in `src/audio/music/scores.ts` builds it for a piece, as `siegeTank` builds the siege tank's: layers `lastStand.gallop` (col legno: a long and two shorts to every beat, in place of `pulse`), `lastStand.drums` (timpani on every beat, root on each group and the fifth between), `lastStand.snare` (eighths, in every piece, the two that had no snare included), `lastStand.fanfare` and `lastStand.fanfare.low` (brass and trombones: the melody through `fanfare`), and `lastStand.crash` (a cymbal every other bar). It replaces the piece's ostinato, drums, snare, and answering voice; the melody's own layers stay.
 - `fanfare(bars, cell)` (exported, pure): a note at least two beats long is struck again on each beat, its last beat a triplet leading on; shorter notes are left alone; only a note's first stroke keeps its accent.

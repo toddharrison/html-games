@@ -16,7 +16,6 @@ import { newGame } from '../src/sim/newGame.ts';
 import { debrisSites } from '../src/sim/notice.ts';
 import { candidate } from '../src/sim/protagonist.ts';
 import { actionsAt } from '../src/sim/reach.ts';
-import { clock } from '../src/sim/time.ts';
 import { dealRules } from '../src/sim/rules.ts';
 import type { Command, GameState } from '../src/sim/state.ts';
 import type { CommandBody } from '../src/platform/session.ts';
@@ -220,19 +219,19 @@ describe('walking somewhere by a click (SPEC 5.2)', () => {
     expect(state.player.route).toBeNull();
   });
 
-  it('a lean-to clicked at bedtime: the survivor walks in and sleeps there; by day, rests there', () => {
+  it('a lean-to clicked: the survivor walks in, and the screen is asked how long to rest or sleep', () => {
     const { state, world } = setup();
     const { x, y } = state.player;
     state.builds.push({ kind: 'lean-to', x: x + 3, y });
-    const day = actionsAt(state, world, x + 3, y);
-    expect(day.map((o) => o.action)).toEqual(['rest-in']);
-    state.tick += DAY - ((state.tick + START_MINUTE * MIN) % DAY) + 20 * HOUR;
-    const night = actionsAt(state, world, x + 3, y).find((o) => o.action === 'sleep-in')!;
-    expect(night).toMatchObject({ at: 'here', onto: true, label: 'Sleep in the lean-to till morning' });
-    run(state, world, [{ c: 'goto', x: x + 3, y, onto: true, action: 'sleep-in', at: 'here' }], 200);
+    const there = actionsAt(state, world, x + 3, y);
+    expect(there.map((o) => o.action)).toEqual(['lie-in']);
+    expect(there[0]).toMatchObject({ at: 'here', onto: true, label: 'Rest or sleep in the lean-to…' });
+    const events = step(state, world, [{ t: state.tick, c: 'goto', x: x + 3, y, onto: true, action: 'lie-in', at: 'here' }]);
+    for (let k = 0; k < 200; k++) events.push(...step(state, world, []));
     expect([state.player.x, state.player.y]).toEqual([x + 3, y]);
-    expect(state.sleep?.awake).toBe(false);
-    expect(clock(state.sleep!.until).hour).toBe(6);
+    expect(events).toContainEqual({ type: 'rest', place: 'in the lean-to' });
+    // Nothing is chosen for them: still up until the menu's answer comes.
+    expect(state.sleep).toBeNull();
   });
 
   it('searching the forward wreck finds the flight bag, wire, and aluminium, then nothing', () => {

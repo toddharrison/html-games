@@ -4,6 +4,7 @@
 // teaches what the dealt tinder does; burning wood teaches what the dealt wood does.
 
 import { STICK_BURN, TINDER_CATCH, TOOL_WORK, WOOD_BURN } from '../content/recipes.ts';
+import { WOODS } from '../content/decks.ts';
 import { coldGrip } from './cold.ts';
 import { FIRE_MSG } from '../content/fireText.ts';
 import { itemDef } from '../content/items.ts';
@@ -11,7 +12,7 @@ import { who } from '../content/messages.ts';
 import { F, T, TERRAIN } from '../content/terrain.ts';
 import { type ActionDef, type ItemActionDef, frontTile, receive } from './actionKit.ts';
 import { itemName, waterRisk } from './food.ts';
-import { count, giveOrDrop, has, slotOf, take, takeFromSlot } from './inventory.ts';
+import { count, giveOrDrop, has, slotOf, stashAt, take, takeFromSlot, toHand } from './inventory.ts';
 import { fact, knownWith, knowsTechnique, learn, learnTechnique, lookName } from './knowledge.ts';
 import { say } from './log.ts';
 import { recall, remember } from './memory.ts';
@@ -77,6 +78,9 @@ export function ringStones(s: GameState): number {
   return s.inventory.filter((it) => it.k === 'stone' && !sparkPiece(s, it)).reduce((n, it) => n + it.n, 0);
 }
 
+/** Plain stones (no spark-stone) lying at the survivor's feet: they'd be picked up for a ring (the Make page counts them). */
+const plainAtFeet = (s: GameState) => (stashAt(s, s.player.x, s.player.y)?.items ?? []).filter((it) => it.k === 'stone' && !sparkPiece(s, it)).reduce((n, it) => n + it.n, 0);
+
 const sparkPiece = (s: GameState, it: Item) => it.d !== undefined && fact(s, 'stone', it.d)?.value === 'sparks';
 
 /** Take the ring's stones from the pockets: plain stones first, never a spark-stone. */
@@ -140,6 +144,7 @@ const knowsTinder = (s: GameState) => knowsTechnique(s, 'tinder-nest') || knownW
  * A fire's parts as the kid would write them (SPEC 8.2, 8.3): a thing they've found by its look; a thing they
  * know is needed but not which one here with a question mark; and, where they don't know what's needed at
  * all, only what it's for ("something to burn?", "a way to start a fire?"). A discovery is never given away.
+ * What lies at the kid's feet counts as had: choosing the fire picks it up (platform/app.ts `takeUpFor`).
  */
 export function fireParts(s: GameState): MakePart[] {
   const tinder = knownWith(s, 'tinder', 'catches');
@@ -147,20 +152,20 @@ export function fireParts(s: GameState): MakePart[] {
   const kindling = knowsTechnique(s, 'kindling');
   const parts: MakePart[] = [];
   // Stones for its ring, until there's a ring standing empty to lay again.
-  if (!s.builds.some((b) => b.kind === LAY && !b.items?.length)) parts.push({ k: 'stone', n: RING_STONES, have: ringStones(s), name: 'stones for a ring' });
+  if (!s.builds.some((b) => b.kind === LAY && !b.items?.length)) parts.push({ k: 'stone', n: RING_STONES, have: ringStones(s) + plainAtFeet(s), name: 'stones for a ring' });
   parts.push(
     tinder >= 0
-      ? { k: 'tinder', n: 1, have: count(s, 'tinder', tinder), name: lookName('tinder', tinder) }
+      ? { k: 'tinder', n: 1, have: toHand(s, 'tinder', tinder), name: lookName('tinder', tinder) }
       : knowsTinder(s)
-        ? { k: 'tinder', n: 1, have: count(s, 'tinder'), name: 'tinder that catches', unknown: true }
-        : { k: 'tinder', n: 1, have: count(s, 'tinder'), name: 'something dry to get it going', unknown: true },
+        ? { k: 'tinder', n: 1, have: toHand(s, 'tinder'), name: 'tinder that catches', unknown: true }
+        : { k: 'tinder', n: 1, have: toHand(s, 'tinder'), name: 'something dry to get it going', unknown: true },
     kindling
-      ? { k: 'stick', n: LAY_STICKS, have: count(s, 'stick'), name: 'sticks for kindling' }
-      : { k: 'stick', n: LAY_STICKS, have: count(s, 'stick'), name: 'something to burn', unknown: true },
+      ? { k: 'stick', n: LAY_STICKS, have: toHand(s, 'stick'), name: 'sticks for kindling' }
+      : { k: 'stick', n: LAY_STICKS, have: toHand(s, 'stick'), name: 'something to burn', unknown: true },
   );
   // Wood that keeps it going is something a kid thinks of once they know a fire is built up from small to big.
-  if (wood >= 0) parts.push({ k: 'firewood', n: 1, have: count(s, 'firewood', wood), name: lookName('wood', wood), optional: true });
-  else if (kindling) parts.push({ k: 'firewood', n: 1, have: count(s, 'firewood'), name: 'wood that burns well', unknown: true, optional: true });
+  if (wood >= 0) parts.push({ k: 'firewood', n: 1, have: toHand(s, 'firewood', wood), name: lookName('wood', wood), optional: true });
+  else if (kindling) parts.push({ k: 'firewood', n: 1, have: toHand(s, 'firewood'), name: 'wood that burns well', unknown: true, optional: true });
   parts.push(starter(s));
   return parts;
 }
@@ -458,6 +463,19 @@ function addFuel(s: GameState, f: Fire, k: 'stick' | 'firewood' | 'boughs', d: n
   f.banked = false;
 }
 
+/** A fire on this tile that will take fuel: burning, or down to coals. */
+function alive(s: GameState, t: number): boolean {
+  const f = fireAt(s, t);
+  return !!f && (burning(f) || f.coals > 0);
+}
+
+/** What the kid knows of how a wood burns, for its row on the fire's list (", burns long"), or ''. */
+function woodNote(s: GameState, d: number): string {
+  const f = fact(s, 'wood', d);
+  const said = f ? { 'long-burning': 'burns long', smoky: 'smoky', quick: 'burns up fast', plain: 'burns okay' }[f.value] : undefined;
+  return said ? ` (${said}${f!.level === 'known' ? '' : '?'})` : '';
+}
+
 /** The firewood to put on a fire: the first carried; with free builds and none carried, each of the valley's woods in turn. */
 function feedWood(s: GameState): number {
   const slot = slotOf(s, 'firewood');
@@ -616,6 +634,7 @@ export const FIRE_ACTIONS: ActionDef[] = [
   },
   {
     id: 'unlay-fire',
+    careful: true,
     // What's in it comes out; the ring of stones stays.
     offer: (s, _w, t) => (layAt(s, t)?.items?.length ? 'Take the laid fire apart' : null),
     minutes: 2,
@@ -629,6 +648,7 @@ export const FIRE_ACTIONS: ActionDef[] = [
   },
   {
     id: 'take-ring',
+    careful: true,
     offer: (s, _w, t) => {
       const b = layAt(s, t);
       return b && !b.items?.length ? 'Take up the ring stones' : null;
@@ -673,22 +693,54 @@ export const FIRE_ACTIONS: ActionDef[] = [
       receive(s, 'stone', 1, ev, w.data[t]!);
     },
   },
-  ...(['stick', 'firewood', 'boughs'] as const).map(
-    (k): ActionDef => ({
-      id: `feed-${k}`,
-      offer: (s, _w, t) => {
-        const f = fireAt(s, t);
-        if (!f || (!burning(f) && f.coals <= 0) || (!has(s, k) && !free(s))) return null;
-        if (k === 'firewood') return `Put ${itemName(s, { k: 'firewood', n: 1, d: feedWood(s) })} on the fire`;
-        return k === 'stick' ? 'Put a stick on the fire' : 'Throw green boughs on the fire';
-      },
+  // What goes on a fire that's going (or down to coals). Sticks and wood are always on the list, greyed out
+  // when there are none carried, and each kind of firewood carried has its own row, so the kid chooses what
+  // burns (2026-11-29, the user: "the fire should let me select what kind of wood i'm putting on it").
+  {
+    id: 'feed-stick',
+    offer: (s, _w, t) => (alive(s, t) ? 'Put a stick on the fire' : null),
+    spent: (s) => (has(s, 'stick') || free(s) ? null : 'no sticks'),
+    minutes: 1,
+    done: (s, _w, t, ev) => {
+      const f = fireAt(s, t);
+      if (f) addFuel(s, f, 'stick', undefined, ev);
+    },
+  },
+  {
+    // Wood, with none carried: on the list greyed out (or, with the dev panel's free builds, put on from nothing).
+    id: 'feed-firewood',
+    offer: (s, _w, t) => {
+      if (!alive(s, t)) return null;
+      if (free(s) && !has(s, 'firewood')) return `Put ${lookName('wood', feedWood(s))} on the fire`;
+      return has(s, 'firewood') ? null : 'Put wood on the fire';
+    },
+    spent: (s) => (has(s, 'firewood') || free(s) ? null : 'no firewood'),
+    minutes: 1,
+    done: (s, _w, t, ev) => {
+      const f = fireAt(s, t);
+      if (f) addFuel(s, f, 'firewood', feedWood(s), ev);
+    },
+  },
+  ...WOODS.map(
+    (_, d): ActionDef => ({
+      id: `feed-wood:${d}`,
+      offer: (s, _w, t) => (alive(s, t) && has(s, 'firewood', d) ? `Put ${lookName('wood', d)} on the fire${woodNote(s, d)}` : null),
       minutes: 1,
       done: (s, _w, t, ev) => {
         const f = fireAt(s, t);
-        if (f) addFuel(s, f, k, k === 'firewood' ? feedWood(s) : undefined, ev);
+        if (f && has(s, 'firewood', d)) addFuel(s, f, 'firewood', d, ev);
       },
     }),
   ),
+  {
+    id: 'feed-boughs',
+    offer: (s, _w, t) => (alive(s, t) && (has(s, 'boughs') || free(s)) ? 'Throw green boughs on the fire' : null),
+    minutes: 1,
+    done: (s, _w, t, ev) => {
+      const f = fireAt(s, t);
+      if (f) addFuel(s, f, 'boughs', undefined, ev);
+    },
+  },
   {
     id: 'bank',
     offer: (s, _w, t) => {

@@ -11,7 +11,7 @@ import { F, T, TERRAIN } from '../content/terrain.ts';
 import { type ActionDef, beginTask, frontTile, receive } from './actionKit.ts';
 import { clumsyFactor } from './body.ts';
 import { fireAt, fireParts, layAt, steelTool } from './fire.ts';
-import { count, giveOrDrop, take, takeFromSlot } from './inventory.ts';
+import { giveOrDrop, stashAt, takeAtFeet, takeFromSlot, takeToHand, toHand } from './inventory.ts';
 import { knowsTechnique, lookName } from './knowledge.ts';
 import { say } from './log.ts';
 import { toolTime } from './materials.ts';
@@ -38,12 +38,12 @@ const counted = (n: number, name: string) => `${n} ${n > 1 && /^[a-z]+$/.test(na
 /** The dev panel's free builds (`debug-free`): everything made and built from nothing, nothing used up. */
 const free = (s: GameState) => !!s.dev?.free;
 
-/** What's lacking of `inputs`, counting what's carried and (for a site) what's already in it. */
+/** What's lacking of `inputs`, counting what's to hand (carried, or on the ground at the feet) and (for a site) what's already in it. */
 function missingInputs(s: GameState, inputs: Ingredient[], put: Item[] = []): string {
   if (free(s)) return '';
   const lack: string[] = [];
   for (const i of inputs) {
-    const have = count(s, i.k, i.d) + inSite(put, i);
+    const have = toHand(s, i.k, i.d) + inSite(put, i);
     if (have < i.n) lack.push(counted(i.n - have, inputName(i)));
   }
   return lack.join(', ');
@@ -87,8 +87,10 @@ export function finishCraft(s: GameState, _w: World, recipe: string, events: Sim
   const wh = who(s.protagonist);
   const r = RECIPES.find((x) => x.id === recipe);
   if (!r || missingInputs(s, r.inputs)) return;
-  const wood = r.keepsWood ? s.inventory.find((i) => i.k === 'firewood')?.d : undefined;
-  if (!free(s)) for (const i of r.inputs) take(s, i.k, i.n, i.d);
+  // The wood that will be used: off the ground at the feet first, as `takeToHand` takes it.
+  const lying = (stashAt(s, s.player.x, s.player.y)?.items ?? []).filter((i) => i.k === 'firewood');
+  const wood = r.keepsWood ? (lying[lying.length - 1] ?? s.inventory.find((i) => i.k === 'firewood'))?.d : undefined;
+  if (!free(s)) for (const i of r.inputs) takeToHand(s, i.k, i.n, i.d);
   practise(s, 'crafting', 1.5);
   const failChance = free(s) ? 0 : (r.fail ?? 0) * (1 - level(s, 'crafting') / 5);
   if (failChance > 0 && chance(s.rng['skill-checks'], failChance)) {
@@ -112,6 +114,8 @@ export interface MakePart {
   unknown?: boolean;
   /** Better with it, but not needed. */
   optional?: boolean;
+  /** Which one of a dealt kind, when it must be that one. */
+  d?: number;
 }
 
 /** An entry in the Make panel (SPEC 8.2, 12.4): something the kid knows how to make or build. */
@@ -129,7 +133,7 @@ export interface MakeEntry {
 }
 
 function partsOf(s: GameState, inputs: Ingredient[]): MakePart[] {
-  return inputs.map((i) => ({ k: i.k, n: i.n, have: count(s, i.k, i.d), name: inputName(i) }));
+  return inputs.map((i) => ({ k: i.k, n: i.n, have: toHand(s, i.k, i.d), name: inputName(i), ...(i.d !== undefined ? { d: i.d } : {}) }));
 }
 
 /** Everything in the Make panel, grouped by need in the panel's order: the fire first, then what's known. */
@@ -221,7 +225,7 @@ export function buildSiteProblem(s: GameState, w: World, b: BuildDef, tile: numb
   return null;
 }
 
-/** Put what's carried into the site, up to what it needs. Returns what went in, as words. */
+/** Put what's to hand (carried, then lying at the feet) into the site, up to what it needs. Returns what went in, as words. */
 function putIn(s: GameState, site: Build, def: BuildDef): string[] {
   site.items ??= [];
   const put: string[] = [];
@@ -239,6 +243,14 @@ function putIn(s: GameState, site: Build, def: BuildDef): string[] {
       want -= n;
       moved += n;
     }
+    // Then what lies at the feet.
+    for (const got of want > 0 ? takeAtFeet(s, i.k, want, i.d) : []) {
+      const same = site.items.find((x) => x.k === got.k && x.d === got.d);
+      if (same) same.n += got.n;
+      else site.items.push({ k: got.k, n: got.n, ...(got.d !== undefined ? { d: got.d } : {}) });
+      want -= got.n;
+      moved += got.n;
+    }
     if (moved) put.push(counted(moved, inputName(i)));
   }
   return put;
@@ -249,9 +261,9 @@ function siteLacks(s: GameState, site: Build, def: BuildDef): string {
   return missingInputs(s, def.inputs, site.items ?? []);
 }
 
-/** Something carried is still wanted by the site. */
+/** Something to hand is still wanted by the site. */
 function canPutIn(s: GameState, site: Build, def: BuildDef): boolean {
-  return def.inputs.some((i) => inSite(site.items ?? [], i) < i.n && count(s, i.k, i.d) > 0);
+  return def.inputs.some((i) => inSite(site.items ?? [], i) < i.n && toHand(s, i.k, i.d) > 0);
 }
 
 /** The thing a build makes, as the log names it ("the lean-to"). */
@@ -329,6 +341,7 @@ export const BUILD_ACTIONS: ActionDef[] = [
   },
   {
     id: 'site-undo',
+    careful: true,
     offer: (s, _w, t, front) => {
       const here = front && siteAt(s, t);
       return here ? `Take the ${thingOf(here.def)} apart` : null;

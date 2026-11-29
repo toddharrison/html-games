@@ -8,7 +8,7 @@ import { MSG, who } from '../content/messages.ts';
 import { BAND, WATER } from '../content/terrain.ts';
 import { addCondition } from './body.ts';
 import { takeFromSlot } from './inventory.ts';
-import { learn, lookName, see } from './knowledge.ts';
+import { fact, learn, lookName, see } from './knowledge.ts';
 import { say } from './log.ts';
 import { chance, nextRange } from './rng.ts';
 import type { GameState, Item, SimEvent } from './state.ts';
@@ -100,11 +100,14 @@ export function resolvePending(s: GameState, events: SimEvent[]): void {
     } else if (p.kind === 'eat') {
       const name = lookName('plant', p.d);
       const o = s.rules.plants[p.d]!;
+      // What a good or poor plant does is said once, when it's learned: after that the kid knows (2026-11-29,
+      // the user: "don't repeat messages ... like the berries are nourishing, once i already know that").
+      const news = fact(s, 'plant', p.d)?.level !== 'known';
       if (o === 'nourishing') {
-        say(s, MSG.eatGood(w, name), events);
+        if (news) say(s, MSG.eatGood(w, name), events);
         learn(s, 'plant', p.d, 'known', 'nourishing', 'eaten', events);
       } else if (o === 'poor') {
-        say(s, MSG.eatPoor(w, name), events);
+        if (news) say(s, MSG.eatPoor(w, name), events);
         learn(s, 'plant', p.d, 'known', 'poor', 'eaten', events);
       } else if (o === 'sickening') {
         addCondition(s, 'food-poisoning', 45 * stomach(s));

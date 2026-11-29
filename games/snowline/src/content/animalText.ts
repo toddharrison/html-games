@@ -49,3 +49,21 @@ export const ANIMAL_TEXT = {
   snareCaught: () => 'Something was caught in the snare.',
   snareTook: (w: Who) => `${w.name} took the hare from the snare.`,
 };
+
+/**
+ * The kid's note on each kind of animal they've seen, for the valley notes (2026-11-29): what anyone would
+ * see of it, the same in every valley. What's dealt (how bold the bear is, what turns it) is written beside
+ * the dangerous ones from what's been learned, not here.
+ */
+export const ANIMAL_NOTES: Record<string, string> = {
+  grouse: "sits tight in the brush till I'm nearly on it",
+  hare: 'out at dawn and dusk; bolts if I come close',
+  marmot: 'up in the rocks; whistles when it sees me',
+  jay: 'noisy; after berries, and food left lying out',
+  packrat: 'comes at night; carries off small things',
+  porcupine: 'slow, all quills; gnaws wood at night',
+  goat: "climbs where I can't",
+  bear: 'big. Keep well back',
+  elk: 'big, in a herd; the bulls have antlers',
+  cougar: 'a big cat; out at dusk and in the dark',
+};

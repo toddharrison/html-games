@@ -460,13 +460,18 @@ button:focus-visible,
   width: 1em;
 }
 
+/* The label keeps to one line; a long reason beside it (why a greyed-out row can't be done) wraps in its own column. */
 .menu-list .label {
-  flex: 1;
+  flex: 1 0 auto;
+  white-space: nowrap;
 }
 
 .menu-list .hint {
+  flex: 0 1 auto;
+  max-width: 16em;
   color: var(--dim);
   font-size: 0.8em;
+  text-align: right;
 }
 
 .empty {
@@ -501,28 +506,39 @@ button:focus-visible,
 
 .notebook .tabs {
   display: flex;
-  gap: 0.25em;
+  align-items: flex-end;
+  gap: 0.2em;
   padding-left: 2.4em;
 }
 
+/* Index tabs: the page that's open has the tall one, standing up above the rest (2026-11-29, the user: "make
+   the selected tab the tall one and all the others the short ones"). */
 .notebook .tabs button {
   min-width: 0;
-  padding: 0.2em 0.9em 0.3em;
+  padding: 0.05em 0.7em 0.1em;
   font: inherit;
+  font-size: 0.8em;
+  white-space: nowrap;
   color: var(--pencil);
   border: none;
   border-radius: 0.4em 0.4em 0 0;
   background: #d9cfae;
   box-shadow: inset 0 -0.15em 0 rgba(0, 0, 0, 0.12);
+  cursor: pointer;
 }
 
-.notebook .tabs button:nth-child(1) { background: #e9d58f; }
-.notebook .tabs button:nth-child(2) { background: #b9d2e3; }
-.notebook .tabs button:nth-child(3) { background: #c9dfb0; }
-.notebook .tabs button:nth-child(4) { background: #ecc0b3; }
+.notebook .tabs button:nth-child(8n + 1) { background: #e9d58f; }
+.notebook .tabs button:nth-child(8n + 2) { background: #b9d2e3; }
+.notebook .tabs button:nth-child(8n + 3) { background: #c9dfb0; }
+.notebook .tabs button:nth-child(8n + 4) { background: #ecc0b3; }
+.notebook .tabs button:nth-child(8n + 5) { background: #d9cfae; }
+.notebook .tabs button:nth-child(8n + 6) { background: #cfc3e0; }
+.notebook .tabs button:nth-child(8n + 7) { background: #e3d0a6; }
+.notebook .tabs button:nth-child(8n + 8) { background: #b8dcd2; }
 
 .notebook .tabs button.on {
-  transform: translateY(0.15em);
+  padding: 0.35em 0.9em 0.3em;
+  font-size: 1em;
   box-shadow: none;
   font-weight: bold;
 }
@@ -1151,6 +1167,14 @@ button:focus-visible,
   margin-top: 0.4em;
   color: #9a907c;
   font-size: 0.75em;
+  /* It can't be closed at once (NOTE_GUARD in platform/app.ts, the same 0.9 s): the way on shows when it can. */
+  animation: note-keys 0.2s 0.9s both;
+}
+
+@keyframes note-keys {
+  from {
+    opacity: 0;
+  }
 }
 
 /* The Make page: a notebook page of things the kid can make, by what they're for. */
@@ -1327,7 +1351,7 @@ canvas.sketch {
   color: var(--faint);
 }
 
-/* Going through a pile, the woodpile, or the cache (ui/sort.ts): two columns on one page. */
+/* What I've got (ui/pack.ts): what's carried on the left; on the right the ground here, or the pile, woodpile, or cache being gone through. */
 .sort .sort-cols {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1336,6 +1360,11 @@ canvas.sketch {
 
 .sort .side {
   min-width: 0;
+}
+
+/* Nothing beside to move things to (a task in hand): what's carried has the whole page. */
+.sort .sort-cols:has(.side:only-child) {
+  grid-template-columns: 1fr;
 }
 
 .sort .sort-row {

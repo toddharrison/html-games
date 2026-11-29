@@ -12,12 +12,10 @@ import { fact } from './knowledge.ts';
 import { WOODPILE_HOLDS } from '../content/balance.ts';
 import { say } from './log.ts';
 import type { Build, GameState } from './state.ts';
-import { lieDown } from './rest.ts';
-import { clock, minutesUntil } from './time.ts';
 import { idx, type World } from './world.ts';
 
 /** What the survivor would be sleeping in or on, standing on `tile`: a lean-to, a bed, the overhang; or null. */
-function bedPlace(s: GameState, w: World, tile: number): string | null {
+export function bedPlace(s: GameState, w: World, tile: number): string | null {
   if (tile !== idx(s.player.x, s.player.y)) return null;
   if (buildAt(s, tile, 'hut')) return 'in the brush hut';
   if (buildAt(s, tile, 'lean-to')) return 'in the lean-to';
@@ -25,12 +23,6 @@ function bedPlace(s: GameState, w: World, tile: number): string | null {
   if (w.terrain[tile] === T.shelter) return 'under the overhang';
   return null;
 }
-
-/** Evening, night, or worn out: a time to go to bed. */
-const bedtime = (s: GameState) => {
-  const h = clock(s.tick).hour;
-  return h >= 17 || h < 6 || s.vitals.rest < 50;
-};
 
 /** Pieces of firewood on a woodpile. */
 export function pileCount(b: Build): number {
@@ -44,36 +36,21 @@ export function buildAt(s: GameState, tile: number, kind: string): Build | null 
 }
 
 export const CAMP_ACTIONS: ActionDef[] = [
-  // A shelter or bed clicked: walk onto it and lie down (sim/reach.ts ON_TILE). Sleep is offered when it's
-  // time for bed; resting out of the weather, any time.
+  // A shelter or bed clicked: walk onto it, and the screen asks how long to rest or sleep (the `rest` event;
+  // 2026-11-29, the user: "for resting ... give me the option popup of what to do").
   {
-    id: 'sleep-in',
+    id: 'lie-in',
     offer: (s, w, t) => {
       const place = bedPlace(s, w, t);
-      return place && bedtime(s) ? `Sleep ${place} till morning` : null;
+      return place ? `Rest or sleep ${place}…` : null;
     },
     minutes: 1,
     done: (s, w, t, ev) => {
       const place = bedPlace(s, w, t);
-      if (!place) return;
-      lieDown(s, minutesUntil(s.tick, 6, 30), false, ev, `${who(s.protagonist).name} lay down ${place} to sleep.`);
+      if (place) ev.push({ type: 'rest', place });
     },
   },
-  {
-    id: 'rest-in',
-    // Not on the overhang's open floor: every click there would ask instead of walking.
-    offer: (s, w, t) => {
-      const place = bedPlace(s, w, t);
-      return place && place !== 'under the overhang' ? `Rest ${place} for an hour` : null;
-    },
-    minutes: 1,
-    done: (s, w, t, ev) => {
-      const place = bedPlace(s, w, t);
-      if (!place) return;
-      lieDown(s, 60, true, ev, `${who(s.protagonist).name} sat ${place} and rested.`);
-    },
-  },
-  // Going through the woodpile or the cache, a kind at a time, as many as wanted (sim/stores.ts, ui/sort.ts).
+  // Going through the woodpile or the cache, a kind at a time, as many as wanted (sim/stores.ts, ui/pack.ts).
   {
     id: 'sort-woodpile',
     offer: (s, _w, t) => {

@@ -1,4 +1,4 @@
-// The Make page (C, SPEC 8.2, 12.4): a page of the kid's notebook listing what they know how to make,
+// The Make page (C, SPEC 8.2, 12.4): a page of the kid's notebook (ui/journal.ts) listing what they know how to make,
 // grouped by what it's for, each with a picture and its parts. A part the kid can't name yet is written
 // as what it's for, with a question mark ("a way to start a fire?"), and gets no tick: the kid doesn't
 // know whether what they carry will do. Things for the world (the fire, every build) are placed with a
@@ -41,8 +41,8 @@ function note(e: MakeEntry): string {
   return `${e.minutes} min`;
 }
 
-/** The page. `choose` is called with an entry that can be started. Number keys pick the first nine. */
-export function makePage(s: GameState, w: World, choose: (e: MakeEntry) => void): { el: HTMLElement; entries: MakeEntry[] } {
+/** The page's contents. `choose` is called with an entry that can be started. Number keys pick the first nine. */
+export function makePage(s: GameState, w: World, choose: (e: MakeEntry) => void): { els: HTMLElement[]; entries: MakeEntry[] } {
   const entries = makeBook(s, w);
   const sections: HTMLElement[] = [];
   let n = 0;
@@ -64,12 +64,5 @@ export function makePage(s: GameState, w: World, choose: (e: MakeEntry) => void)
       );
     }
   }
-  const el = h(
-    'div',
-    { class: 'screen make notebook' },
-    h('div', { class: 'tabs' }, h('button', { class: 'on' }, 'Things I can make')),
-    h('div', { class: 'page' }, ...sections),
-    h('p', { class: 'keys' }, 'Click, or a number key · C or Esc to close'),
-  );
-  return { el, entries };
+  return { els: sections, entries };
 }

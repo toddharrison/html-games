@@ -818,6 +818,17 @@ export class Renderer {
       if (ty <= y1) this.rowThings(state, cam, ty, x0, x1, timeMs, layer, shadows);
       if (ty === prow) {
         layer.push(() => this.drawSurvivor(state, cam));
+        // Under a roof they've built (a lean-to, a hut): its drawing again over them, see-through, so they're
+        // seen to be inside it (2026-11-29, the user: "i was just standing there and not sure if i was out of
+        // the rain"). The bed inside shows through the same way.
+        const roof = state.builds.find((b) => (b.kind === 'lean-to' || b.kind === 'hut') && b.x === state.player.x && b.y === state.player.y);
+        if (roof) {
+          layer.push(() => {
+            g.globalAlpha = 0.55;
+            buildArt(g, roof.kind, roof.x * TILE - cam.x, roof.y * TILE - cam.y);
+            g.globalAlpha = 1;
+          });
+        }
         // A tree the survivor stands under goes on top of them.
         for (const d of over) layer.push(d);
         over.length = 0;

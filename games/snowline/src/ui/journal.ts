@@ -1,5 +1,8 @@
-// The journal (J, SPEC 8.1, 6.6): the message log, the valley notes chart, the techniques learned, and
-// the body in numbers. The notes show only what the survivor knows (GameState.known), never the deal.
+// The kid's notebook (SPEC 8.1, 6.6, 12.4): every page the game has, behind index tabs (2026-11-29, the user:
+// "combine all the interfaces: inventory is just a tab in the journal"). What I've got and what's on the
+// ground here (I), things to make (C), what I've found, the valley notes chart, the diary, the map (M), the
+// techniques learned, and how the kid feels. J opens it where it was last read. The notes show only what the
+// survivor knows (GameState.known), never the deal.
 
 import {
   BOLDNESS_DECK,
@@ -13,7 +16,14 @@ import {
   WOOD_DECK,
   type Deck,
 } from '../content/decks.ts';
+import { DANGER_ANIMALS } from '../content/decks.ts';
+import { ANIMALS, KINDS } from '../content/animals.ts';
+import { ANIMAL_NOTES } from '../content/animalText.ts';
 import { TECHNIQUES } from '../content/insights.ts';
+import { sawAnimal } from '../sim/animals.ts';
+import type { MakeEntry } from '../sim/craft.ts';
+import { makePage } from './make.ts';
+import { foundPage, packKeys, packPage, type Beside, type SortMove } from './pack.ts';
 import { ROWS, type Row } from '../sim/knowledge.ts';
 import { level, SKILLS } from '../sim/skills.ts';
 import type { GameState } from '../sim/state.ts';
@@ -39,7 +49,31 @@ const DECKS: Record<Row, Deck<string>[]> = {
   sign: [SIGN_DECK],
 };
 
-export type JournalTab = 'notes' | 'log' | 'map' | 'skills' | 'body';
+export type JournalTab = 'pack' | 'make' | 'found' | 'notes' | 'log' | 'map' | 'skills' | 'body';
+
+/** The tabs in order, with the words on each. */
+export const JOURNAL_TABS: readonly [JournalTab, string][] = [
+  ['pack', "What I've got"],
+  ['make', 'Make'],
+  ['found', 'Finds'],
+  ['notes', 'Valley notes'],
+  ['log', 'Diary'],
+  ['map', 'My map'],
+  ['skills', 'What I can do'],
+  ['body', 'How I feel'],
+];
+
+/** What the pages that do things need from the app: the others only show. */
+export interface JournalDoes {
+  /** What's beside the kid to move things to and from (null: nothing can be moved just now). */
+  beside: Beside | null;
+  /** Open a carried thing's uses. */
+  use: (slot: number) => void;
+  /** Move things between the pockets and what's beside. */
+  move: (m: SortMove[]) => void;
+  /** Start making, or placing, an entry of the Make page. */
+  make: (e: MakeEntry) => void;
+}
 
 /**
  * Water damage on what was written at tick `t` (SPEC 8.1): only writing from before the last soaking,
@@ -87,6 +121,10 @@ function deckLine(row: Row, size: number, s: GameState): HTMLElement {
 function notes(s: GameState, wear: NotebookWear): HTMLElement {
   const blocks: HTMLElement[] = [];
   for (const r of ROWS) {
+    if (r.row === 'temper') {
+      blocks.push(animals(s, wear));
+      continue;
+    }
     const seen = r.things.map((_, i) => i).filter((i) => s.known.seen.includes(`${r.row}:${i}`));
     const rows = seen.map((i) => {
       const f = s.known.facts.find((x) => x.key === `${r.row}:${i}`);
@@ -114,6 +152,38 @@ function notes(s: GameState, wear: NotebookWear): HTMLElement {
 }
 
 /**
+ * Every kind of animal the kid has seen (2026-11-29, the user: "valley notes should show all the animals i've
+ * spotted, not just dangerous ones"), each with a note; the three with a temper also with what's been learned
+ * of it here, from the deal's list. No "of how many": the kid can't know what else lives here.
+ */
+function animals(s: GameState, wear: NotebookWear): HTMLElement {
+  const rows: HTMLElement[] = [];
+  for (const kind of KINDS) {
+    const i = ANIMALS[kind].danger;
+    if (!sawAnimal(s, kind) && !(i !== undefined && s.known.seen.includes(`temper:${i}`))) continue;
+    const f = i === undefined ? undefined : s.known.facts.find((x) => x.key === `temper:${i}`);
+    const status = i === undefined ? '' : !f ? '?' : f.level === 'known' ? f.value : `${f.value}?`;
+    const verdict = f && f.level === 'known' ? (BAD.has(f.value.split(' ')[0]!) ? ' bad' : ' good') : '';
+    rows.push(
+      h(
+        'tr',
+        { class: (i === undefined ? 'seen' : f ? f.level : 'unknown') + verdict + blot(wear, f ? f.tick : 0, kind.length * 7 + 6) },
+        h('td', {}, ANIMALS[kind].name),
+        h('td', { class: 'status' }, status),
+        h('td', { class: 'how' }, f ? f.how : (ANIMAL_NOTES[kind] ?? '')),
+      ),
+    );
+  }
+  return h(
+    'section',
+    {},
+    h('h3', {}, 'Animals', h('span', { class: 'count' }, rows.length ? ` ${rows.length} seen so far` : '')),
+    deckLine('temper', DANGER_ANIMALS.length, s),
+    rows.length ? h('table', {}, ...rows) : h('p', { class: 'empty' }, 'None seen yet.'),
+  );
+}
+
+/**
  * The diary: newest first, under a heading for each stretch of a day ("day 2, early morning"), as the
  * kid would write it: they have no clock, so the part of the day (the time only with a watch); each
  * line in the first person and their own words (content/diary.ts).
@@ -134,11 +204,11 @@ function log(s: GameState, wear: NotebookWear, hints: boolean): HTMLElement {
   out.push(h('p', { class: 'when' + blot(wear, 0, 1) }, 'day 1, after the crash'));
   for (const [k, line] of firstEntry(s.protagonist.background).entries()) {
     // A part of the notebook named at the start of a line is underlined, like its tab.
-    const part = /^(Valley notes|Diary|What I can do|How I feel):/.exec(line);
+    const part = /^(What I've got|Valley notes|Diary|What I can do|How I feel):/.exec(line);
     const text = part ? [h('u', {}, part[1]!), line.slice(part[1]!.length)] : [line];
     out.push(h('p', { class: `${k ? '' : 'first '}${blot(wear, 0, line.length)}`.trim() }, ...text));
   }
-  if (hints) out.push(h('p', { class: 'keys' }, 'J opens this notebook any time, M the map.'));
+  if (hints) out.push(h('p', { class: 'keys' }, "J opens this notebook any time; I at what I've got, C at things to make, M at the map."));
   return h('div', { class: 'log' }, ...out);
 }
 
@@ -163,32 +233,38 @@ function mapPage(s: GameState, w: World): HTMLElement {
   return c;
 }
 
-export function journal(s: GameState, w: World, tab: JournalTab, choose: (t: JournalTab) => void, hints = true, opening = false): HTMLElement {
+export function journal(s: GameState, w: World, tab: JournalTab, choose: (t: JournalTab) => void, does: JournalDoes, hints = true, opening = false): { el: HTMLElement; entries: MakeEntry[] } {
   // The kid's notebook: the same paper and hand as their map (render/kidMap.ts), with index tabs, and
   // whatever the water has done to it.
   const wear = notebookWear(s);
-  const tabs: [JournalTab, string][] = [
-    ['notes', 'Valley notes'],
-    ['log', 'Diary'],
-    ['map', 'My map'],
-    ['skills', 'What I can do'],
-    ['body', 'How I feel'],
-  ];
   // The map is a whole page of its own (2026-11-28, the user: "not a page in a page"): its drawing is the
   // page, as wide as the notebook and scrolled up and down. It stays dry (no stains: the kid keeps it safe).
   const map = tab === 'map';
-  return h(
+  const made = tab === 'make' ? makePage(s, w, does.make) : null;
+  const content: HTMLElement[] =
+    tab === 'pack'
+      ? packPage(s, does.beside, does.use, does.move)
+      : made
+        ? made.els
+        : tab === 'found'
+          ? foundPage(s)
+          : [tab === 'notes' ? notes(s, wear) : tab === 'log' ? log(s, wear, hints) : tab === 'skills' ? skills(s) : feelPage(s)];
+  // The pages of things (carried, made, found) keep their own look (`pack`, `sort`, `make` in the stylesheet).
+  const look = tab === 'pack' ? ' pack sort' : tab === 'found' ? ' pack' : tab === 'make' ? ' make' : '';
+  const keys =
+    tab === 'pack'
+      ? packKeys(does.beside)
+      : tab === 'make'
+        ? 'Click, or a number key'
+        : map
+          ? '↑ ↓ or the wheel to look up and down the map'
+          : '';
+  const el = h(
     'div',
-    { class: `screen journal notebook${opening ? ' opening' : ''}` },
-    h('div', { class: 'tabs' }, ...tabs.map(([t, name]) => h('button', { class: t === tab ? 'on' : '', onclick: () => choose(t) }, name))),
-    map
-      ? h('div', { class: 'page map-page' }, mapPage(s, w))
-      : h(
-          'div',
-          { class: `page${wear.damp > 25 ? ' damp' : ''}` },
-          ...stains(wear),
-          tab === 'notes' ? notes(s, wear) : tab === 'log' ? log(s, wear, hints) : tab === 'skills' ? skills(s) : feelPage(s),
-        ),
-    h('p', { class: 'keys' }, map ? '↑ ↓ or the wheel to look up and down the map · ← → to turn the page · J or Esc to close' : '← → to turn the page · J or Esc to close'),
+    { class: `screen journal notebook${look}${opening ? ' opening' : ''}` },
+    h('div', { class: 'tabs' }, ...JOURNAL_TABS.map(([t, name]) => h('button', { class: t === tab ? 'on' : '', onclick: () => choose(t) }, name))),
+    map ? h('div', { class: 'page map-page' }, mapPage(s, w)) : h('div', { class: `page${wear.damp > 25 ? ' damp' : ''}` }, ...stains(wear), ...content),
+    h('p', { class: 'keys' }, `${keys ? `${keys} · ` : ''}← → to turn the page · Esc, or a click outside, to close`),
   );
+  return { el, entries: made?.entries ?? [] };
 }

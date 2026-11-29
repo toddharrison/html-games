@@ -612,7 +612,9 @@ export class Bot {
       if (lit.fuel < 420 && (has(s, 'firewood') || has(s, 'stick'))) {
         const d = dirTo(x, y, lit.x, lit.y);
         if (s.player.facing !== d) return [{ c: 'face', dir: d }];
-        const feed = this.act('feed-firewood', idx(lit.x, lit.y)) ?? this.act('feed-stick', idx(lit.x, lit.y));
+        // The first wood carried (each kind has its own row on the fire's list), else a stick.
+        const wood = s.inventory.find((i) => i.k === 'firewood');
+        const feed = (wood ? this.act(`feed-wood:${wood.d ?? 0}`, idx(lit.x, lit.y)) : null) ?? this.act('feed-stick', idx(lit.x, lit.y));
         if (feed) return feed;
       }
       return null;

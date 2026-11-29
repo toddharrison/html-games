@@ -25,6 +25,8 @@ export interface ActionOption {
   minutes: number;
   /** Why it can't be done just now (picked over, stripped, hands full); the menu shows it greyed out with this. */
   spent?: string;
+  /** Undoes work: a click never does it without asking, even when it's the only thing on offer. */
+  careful?: true;
 }
 
 export interface ActionDef {
@@ -40,6 +42,11 @@ export interface ActionDef {
   needsLight?: boolean;
   /** Started only by a command that names it (placing from the Make panel), never offered in a menu or by a click. */
   unlisted?: boolean;
+  /**
+   * Undoes work (taking a build apart, taking up the fire's ring): a click always asks first (2026-11-29, the
+   * user: "breaking down a build, like the fire ring, shouldn't be so easy (i did it by accident)").
+   */
+  careful?: true;
   done(s: GameState, w: World, tile: number, events: SimEvent[]): void;
 }
 

@@ -292,7 +292,8 @@ export interface GameState {
    */
   progress?: { key: string; done: number; at: number }[];
   /** Asleep (or resting awake) until a tick. */
-  sleep: { until: number; awake: boolean; from: number } | null;
+  /** Lying down or sitting: until when, asleep or only resting, since when; `dry`, up as soon as the rain or snow stops (waiting it out under cover). */
+  sleep: { until: number; awake: boolean; from: number; dry?: true } | null;
   stashes: Stash[];
   /** Tile index (with a kind prefix: `l` loose things) -> the tick its food or wood comes back. Looked up, never iterated. */
   regrow: Record<string, number>;
@@ -323,7 +324,7 @@ export type Command =
   /** Going through a store (sim/stores.ts): take up to `n` of a kind from it, or put up to `n` from a slot into it. */
   | { t: number; c: 'fetch'; store: StoreKind; tile: number; k: string; d?: number; n: number }
   | { t: number; c: 'stow'; store: StoreKind; tile: number; slot: number; n: number }
-  | { t: number; c: 'sleep'; minutes: number; awake: boolean }
+  | { t: number; c: 'sleep'; minutes: number; awake: boolean; dry?: boolean }
   | { t: number; c: 'wake' }
   | { t: number; c: 'cancel' }
   /** Shift held or let go: walking slowly and quietly, or not. */
@@ -362,8 +363,10 @@ export type SimEvent =
   | { type: 'eat' }
   | { type: 'drink' }
   | { type: 'pickup' }
-  /** The survivor is at a store and going through it: the page opens (ui/sort.ts). */
+  /** The survivor is at a store and going through it: the page opens (ui/pack.ts). */
   | { type: 'sort'; store: StoreKind; tile: number }
+  /** The kid is in a shelter or on a bed and ready to lie down: the screen asks how long (`place`: "in the lean-to"). */
+  | { type: 'rest'; place: string }
   | { type: 'sick' }
   | { type: 'discovery'; key: string }
   | { type: 'sleep' }

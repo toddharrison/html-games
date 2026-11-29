@@ -19,7 +19,7 @@ import { fetchFrom, stowInto } from './stores.ts';
 import { reflect } from './insight.ts';
 import { remember } from './memory.ts';
 import { clock } from './time.ts';
-import { ALL, periodAt } from './weather.ts';
+import { ALL, periodAt, skyNow } from './weather.ts';
 import { sightOf } from './sight.ts';
 import { stepHazards } from './hazards.ts';
 import { animalAt } from './animals.ts';
@@ -75,6 +75,8 @@ function minute(s: GameState, w: World, events: SimEvent[]): void {
   const wh = who(s.protagonist);
   if (s.sleep) {
     if (s.tick >= s.sleep.until) wake(s, w, MSG.wake(wh), events);
+    // Waiting out the weather under cover: up as soon as it stops.
+    else if (s.sleep.dry && !skyNow(s).wet) wake(s, w, MSG.dryNow(wh), events);
     else if (!s.sleep.awake && s.vitals.hydration < 6) wake(s, w, MSG.wakeThirst(wh), events);
     else if (!s.sleep.awake && s.vitals.warmth < 8 && s.tick - s.sleep.from > HOUR && (s.memory['woke-cold'] ?? -1e9) < s.tick - 3 * HOUR) {
       s.memory['woke-cold'] = s.tick;
@@ -180,7 +182,8 @@ function apply(state: GameState, world: World, cmd: Command, events: SimEvent[])
       break;
     case 'sleep':
       if (state.task || state.sleep) break;
-      lieDown(state, cmd.minutes, cmd.awake, events);
+      if (cmd.dry) lieDown(state, cmd.minutes, true, events, MSG.waitDry(who(state.protagonist)), true);
+      else lieDown(state, cmd.minutes, cmd.awake, events);
       break;
     case 'wake':
       if (state.sleep) wake(state, world, MSG.wake(who(state.protagonist)), events);

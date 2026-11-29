@@ -55,7 +55,7 @@ export const ACTIONS: ActionDef[] = [
   },
   {
     // A pile on the ground: kneel by it and go through it, taking what's wanted and leaving the rest
-    // (sim/stores.ts; the page is ui/sort.ts). Picking it all up is still on the list (Alt and a right-click).
+    // (sim/stores.ts; the page is ui/pack.ts). Picking it all up is on the list beside it.
     id: 'sort-pile',
     offer: (s, _w, t) => (stashAt(s, t % 256, Math.floor(t / 256))?.items.length ? 'Go through the pile' : null),
     minutes: 1,
@@ -283,6 +283,7 @@ export function availableActions(s: GameState, w: World): ActionOption[] {
       const o: ActionOption = { action: a.id, tile: t, label: done > 0 ? `${label} (carry on)` : label, minutes: Math.max(1, total - done) };
       const spent = a.spent?.(s, w, t);
       if (spent) o.spent = spent;
+      if (a.careful) o.careful = true;
       out.push(o);
     }
   }

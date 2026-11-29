@@ -73,6 +73,8 @@ const PHRASES: Rule[] = [
   [/^I woke shivering\.$/, 'Woke up freezing.'],
   [/^I lay down to sleep\.$/, 'Went to sleep.'],
   [/^I sat and rested\.$/, 'Sat down for a rest.'],
+  [/^I sat under cover to wait out the weather\.$/, 'Stayed under cover until it stopped.'],
+  [/^It had stopped\. I got up\.$/, 'It stopped. Back to it.'],
   [/^I could not keep my eyes open, and slept where I fell\.$/, "Couldn't stay awake. Fell asleep right there."],
   [/^I was shivering hard\.$/, "So cold. Can't stop shivering."],
   [/^My stomach ached with hunger\.$/, 'So hungry my stomach hurts.'],

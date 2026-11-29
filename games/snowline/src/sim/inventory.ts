@@ -114,6 +114,49 @@ export function take(s: GameState, k: string, n = 1, d?: number): boolean {
   return true;
 }
 
+/**
+ * How many of a kind lie on the ground at the survivor's feet (2026-11-29, the user: "if i'm crafting something
+ * and standing where there are things on the ground i need for it, i can use them").
+ */
+export function atFeet(s: GameState, k: string, d?: number): number {
+  let n = 0;
+  for (const it of stashAt(s, s.player.x, s.player.y)?.items ?? []) if (it.k === k && (d === undefined || it.d === d)) n += it.n;
+  return n;
+}
+
+/** How many of a kind are to hand: carried, or on the ground at the survivor's feet. */
+export function toHand(s: GameState, k: string, d?: number): number {
+  return count(s, k, d) + atFeet(s, k, d);
+}
+
+/**
+ * Take up to `n` of a kind off the ground at the survivor's feet, the last of the pile first. Returns what
+ * came up, as items (their data kept).
+ */
+export function takeAtFeet(s: GameState, k: string, n: number, d?: number): Item[] {
+  const st = stashAt(s, s.player.x, s.player.y);
+  const out: Item[] = [];
+  if (!st) return out;
+  let left = n;
+  for (let i = st.items.length - 1; i >= 0 && left > 0; i--) {
+    const it = st.items[i]!;
+    if (it.k !== k || (d !== undefined && it.d !== d)) continue;
+    const t = Math.min(left, it.n);
+    it.n -= t;
+    left -= t;
+    out.push({ ...it, n: t });
+  }
+  if (out.length) tidyStashes(s);
+  return out;
+}
+
+/** Take `n` of a kind from what's to hand: off the ground at the feet first, then from what's carried. False (taking nothing) if there aren't enough. */
+export function takeToHand(s: GameState, k: string, n = 1, d?: number): boolean {
+  if (toHand(s, k, d) < n) return false;
+  const got = takeAtFeet(s, k, n, d).reduce((m, it) => m + it.n, 0);
+  return got >= n || take(s, k, n - got, d);
+}
+
 /** Put items on the ground at a tile, merging with what is already there. */
 export function drop(s: GameState, x: number, y: number, item: Item): void {
   let st = s.stashes.find((t) => t.x === x && t.y === y);

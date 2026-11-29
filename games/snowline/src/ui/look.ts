@@ -1,4 +1,5 @@
-// What's under the mouse (SPEC 12.4): its name, the cursor to show, and what a right-click would do. Reads
+// What's under the mouse (SPEC 12.4): its name, the cursor to show, and what a right-click would do (the one
+// thing there is, or a menu of them all). Reads
 // the state and the world; the choices themselves come from sim/reach.ts, so a click offers only what the
 // rules allow. Only what the survivor has seen is named.
 
@@ -22,50 +23,14 @@ export interface Look {
   y: number;
   name: string;
   cursor: Cursor;
-  /** What a right-click does without asking (the obvious thing here), or null: nothing to do, or a choice to make. */
-  primary: Reach | null;
+  /** What a right-click does without asking: the one thing on offer here, if it can be done now and undoes nothing. Else null: nothing to do, or a menu. */
+  only: Reach | null;
   walk: boolean;
   /** Everything on offer here, including what can't be done again yet (`spent`). */
   options: Reach[];
 }
 
-/** The obvious thing to do, when a tile offers several (SPEC 12.4: a right-click does the obvious thing). */
-const OBVIOUS = [
-  'gather-loose',
-  // A pile, the woodpile, the cache: go through it, a kind at a time (2026-11-28, the user).
-  'sort-pile',
-  'spear-fish',
-  'look-tracks',
-  'look-sign',
-  'drink-pool',
-  'look-den',
-  'watch-fish',
-  'search-crash',
-  // A lean-to, a bed, the overhang, at bedtime: walk in and lie down.
-  'sleep-in',
-  'examine-cause',
-  'pick',
-  'pick-herb',
-  'rose-hips',
-  'drink',
-  'weir-take',
-  'snare-take',
-  'sort-woodpile',
-  'sort-cache',
-  // A build begun: bring what it needs, and build it once that's everything.
-  'site-work',
-  // A laid fire: finish laying it, then light it the best way to hand.
-  'lay-fire',
-  'fire-match',
-  'fire-embers',
-  'fire-sparks',
-  'fire-drill',
-  // A fire going (or coals): put wood on it and watch how it burns; a stick, with no wood.
-  'feed-firewood',
-  'feed-stick',
-  // A rock: strike it to see what it does (offered only until that's known), then pry a piece loose.
-  'strike-outcrop',
-];
+/** Looking, not handling: the cursor is an eye. */
 const WATCHING = new Set(['watch-fish', 'look-tracks', 'look-sign', 'look-den', 'watch', 'examine-cause']);
 
 const BUILD_NAMES: Record<string, string> = {
@@ -124,11 +89,10 @@ export function offered(o: { label: string; minutes: number; spent?: string }): 
   return o.spent ? { label: o.label, hint: o.spent, disabled: true } : { label: o.label, hint: `${o.minutes} min` };
 }
 
-/** The hint under the name: what a right-click does, or why nothing here can be done again yet. */
+/** The hint under the name: what a right-click does, that it asks, or why the one thing here can't be done again yet. */
 export function lookHint(l: Look): string {
-  const live = l.options.filter((o) => !o.spent);
-  if (l.primary) return `right-click: ${l.primary.label}${live.length > 1 || live.length < l.options.length ? ' · Alt for more' : ''}`;
-  if (live.length) return 'right-click to choose';
+  if (l.only) return `right-click: ${l.only.label}`;
+  if (l.options.length > 1 || l.options[0]?.careful) return 'right-click to choose';
   const spent = l.options[0];
   return spent ? `${spent.label}: ${spent.spent}` : '';
 }
@@ -137,9 +101,10 @@ export function lookAt(s: GameState, w: World, x: number, y: number): Look | nul
   if (!inBounds(x, y) || !isExplored(s, idx(x, y))) return null;
   const options = actionsAt(s, w, x, y);
   const live = options.filter((o) => !o.spent);
-  const primary = OBVIOUS.map((id) => live.find((o) => o.action === id)).find((o) => o) ?? (live.length === 1 ? live[0]! : null);
+  // One thing to do, and nothing else that could be: done at a click. Any more, and the click asks (2026-11-29).
+  const only = options.length === 1 && live.length === 1 && !live[0]!.careful ? live[0]! : null;
   const here = x === s.player.x && y === s.player.y;
   const walk = !here && canEnter(s, w, x, y) && w.terrain[idx(x, y)] !== T.deep;
-  const cursor: Cursor = primary ? (WATCHING.has(primary.action) ? 'eye' : 'hand') : live.length ? 'hand' : walk ? 'walk' : 'none';
-  return { x, y, name: nameAt(s, w, x, y), cursor, primary, walk, options };
+  const cursor: Cursor = only ? (WATCHING.has(only.action) ? 'eye' : 'hand') : live.length ? 'hand' : walk ? 'walk' : 'none';
+  return { x, y, name: nameAt(s, w, x, y), cursor, only, walk, options };
 }

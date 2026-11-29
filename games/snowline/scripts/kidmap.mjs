@@ -87,7 +87,7 @@ async function soaked() {
   await browser.clearNotes();
   await key('KeyJ');
   await sleep(300);
-  await browser.evaluate("[...document.querySelectorAll('.notebook .tabs button')][1].click()");
+  await browser.evaluate("[...document.querySelectorAll('.notebook .tabs button')].find((x) => x.textContent === 'Diary').click()");
   await sleep(300);
   const out = resolve(root, 'renders/kidmap/wet-diary.png');
   writeFileSync(out, await browser.screenshot());

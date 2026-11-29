@@ -20,6 +20,7 @@ import { weatherNow } from './weather.ts';
 import { idx, inBounds, type World } from './world.ts';
 import { treeFireNear } from './wildfire.ts';
 import { HOUR, MIN } from '../content/balance.ts';
+import { feltBelow } from '../content/feelings.ts';
 
 /** Game time between thoughts (30 game minutes). */
 const THOUGHT_GAP = 30 * MIN;
@@ -103,10 +104,10 @@ const NOTICE: { id: keyof typeof NOTICING; when: (s: GameState, w: World) => boo
   { id: 'wetCold', when: (s) => s.player.wet >= 50 && s.vitals.warmth < 65 && noFire(s) },
   { id: 'rain', when: (s, w) => weatherNow(s, w).wetting && shelter(s, w).rain < 0.5 && s.player.wet >= 25 },
   { id: 'wind', when: (s, w) => weatherNow(s, w).wind >= 0.6 && s.vitals.warmth < 72 && shelter(s, w).wind < 0.3 && noFire(s) },
-  { id: 'thirsty', when: (s) => s.vitals.hydration < 62 },
+  { id: 'thirsty', when: (s) => s.vitals.hydration < feltBelow('hydration') },
   { id: 'chilled', when: (s) => s.vitals.warmth < 35 && noFire(s) },
   { id: 'hot', when: (s, w) => weatherNow(s, w).hot && s.vitals.hydration < 80 && shelter(s, w).rain < 0.5 },
-  { id: 'hungry', when: (s) => s.vitals.nutrition < 60 },
+  { id: 'hungry', when: (s) => s.vitals.nutrition < feltBelow('nutrition') },
   { id: 'tired', when: (s) => s.vitals.rest < 20 },
 ];
 

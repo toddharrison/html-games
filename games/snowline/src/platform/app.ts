@@ -17,10 +17,11 @@ import type { GameState, SimEvent, RunOptions, StoreKind } from '../sim/state.ts
 import { clock } from '../sim/time.ts';
 import { runTo, stateHash, valley } from '../tools/runner.ts';
 import { restOptions } from '../ui/actionsUi.ts';
-import { makePage } from '../ui/make.ts';
-import { packPage, type PackTab } from '../ui/pack.ts';
-import { sortPage, type SortMove } from '../ui/sort.ts';
+import type { Beside, SortMove } from '../ui/pack.ts';
 import { canReachStore } from '../sim/stores.ts';
+import { count, stashAt } from '../sim/inventory.ts';
+import { shelterAt } from '../sim/surroundings.ts';
+import { skyNow } from '../sim/weather.ts';
 import { insightText } from '../ui/insight.ts';
 import { notePage, type Note } from '../ui/note.ts';
 import { wakingPage } from '../ui/waking.ts';
@@ -37,7 +38,7 @@ import { interestingPlaces } from '../tools/places.ts';
 import { DebugPanel } from '../ui/debug.ts';
 import { h, settings } from '../ui/dom.ts';
 import { Hud } from '../ui/hud.ts';
-import { journal, type JournalTab } from '../ui/journal.ts';
+import { journal, JOURNAL_TABS, type JournalTab } from '../ui/journal.ts';
 import { MapScreen } from '../ui/mapScreen.ts';
 import { lookAt, lookHint, offered, type Look } from '../ui/look.ts';
 import type { Reach } from '../sim/reach.ts';
@@ -55,10 +56,18 @@ import { download, parseReplay, toReplay } from './replay.ts';
 import { deleteRun, loadRun, migrate, parseSave, restore, saveRun, toRecord, type SaveRecord } from './saves.ts';
 import { Loop, Session } from './session.ts';
 
-type Modal = 'title' | 'loading' | 'select' | 'map' | 'pause' | 'menu' | 'journal' | 'make' | 'pack' | 'summary' | 'settings' | 'note' | 'waking' | 'sort' | null;
+type Modal = 'title' | 'loading' | 'select' | 'map' | 'pause' | 'menu' | 'journal' | 'summary' | 'settings' | 'note' | 'waking' | null;
 
-/** A note can't be closed this soon after it shows (ms), so a key or click already on its way doesn't skip it unread. */
-const NOTE_GUARD = 400;
+/**
+ * A note can't be closed this soon after it shows (ms), so a key or click already on its way doesn't skip it
+ * unread (2026-11-29, the user: "have a minimum display time so if i was clicking at the same time the click
+ * is cancelled and i still see the notification"; was 400). Its "click to carry on" line fades in as this
+ * ends (`.paper-note .keys` in the stylesheet: keep the two together).
+ */
+const NOTE_GUARD = 900;
+
+/** The notebook's tabs that a key opens straight to; J opens the last of the others that was read. */
+const KEY_TAB: Partial<Record<Action, JournalTab>> = { inventory: 'pack', craft: 'make', map: 'map' };
 
 /** The most device pixels the canvas draws to a game pixel: past it, a high-density screen gets the window's own scale (a 4K canvas costs too much a frame). */
 const MAX_DEVICE_SCALE = 8;
@@ -68,7 +77,7 @@ const SLEEP_SPEED = 180;
 /** Game minutes pass this many times faster while the survivor is busy with a task (SPEC 5.1). */
 const TASK_SPEED = 16;
 /** Events that drop a fast-forwarded task back to normal speed for the rest of it: the player should see them. */
-const STEADY_ON = new Set<SimEvent['type']>(['animal', 'thought', 'storm', 'slide', 'aircraft', 'sick', 'weather', 'lightning', 'notice', 'over']);
+const STEADY_ON = new Set<SimEvent['type']>(['animal', 'storm', 'slide', 'aircraft', 'sick', 'weather', 'lightning', 'notice', 'over']);
 
 /** The tile the survivor faces. */
 const faced = (st: GameState) => ({ x: st.player.x + DX4[st.player.facing]!, y: st.player.y + DY4[st.player.facing]! });
@@ -89,16 +98,22 @@ export class App {
   private session: Session | null = null;
   private modal: Modal = null;
   private menu: ListMenu | null = null;
+  /** The notebook's page showing (or last shown). */
   private journalTab: JournalTab = 'notes';
-  private packTab: PackTab = 'carrying';
+  /** The last page read that no key of its own opens: where J opens the notebook. */
+  private readTab: JournalTab = 'notes';
   /** The store being gone through (a pile, the woodpile, the cache), its page up or waiting behind a note. */
   private sorting: { store: StoreKind; tile: number } | null = null;
+  /** The kid has settled in a shelter or on a bed (`rest` event): the rest menu, up or waiting behind a note. */
+  private resting: string | null = null;
+  /** Where Esc (or a click outside) on the menu showing goes back to, if not to play. */
+  private menuBack: (() => void) | null = null;
   private speed = 1;
   /** Something happened during the current task, so it runs at normal speed until it ends. */
   private steadied = false;
   /** Choosing where to lay a fire (from the Make page): the tile under the mouse shows a preview. */
   private placing: MakeEntry | null = null;
-  /** The Make page's entries, for its number keys. */
+  /** The Make page's entries, for its number keys (empty on any other page). */
   private makeEntries: MakeEntry[] = [];
   private scale = 1;
   /** The valley behind the title, kept to draw again when a resize clears the canvas. */
@@ -134,8 +149,7 @@ export class App {
     this.hud.onSlip = (idle) => {
       if (!this.session || this.modal !== null) return;
       // The notebook mark opens the journal where it was left; the slip of needs, at "How I feel".
-      if (!idle) this.journalTab = 'body';
-      this.openJournal();
+      this.openJournal(idle ? this.readTab : 'body');
     };
     this.stage.append(this.canvas, this.hud.el, this.captions.el, this.tip, this.overlay);
     root.append(this.stage);
@@ -157,8 +171,8 @@ export class App {
     addEventListener('mouseup', (e) => {
       if (e.button === 0) this.held = null;
     });
-    // The mouse (SPEC 12.4): a left click walks there; a right click does what there is to do there
-    // (with Alt held, it offers everything). On a Mac, Ctrl and a click is a right click, not a walk.
+    // The mouse (SPEC 12.4): a left click walks there; a right click does what there is to do there, asking
+    // first whenever there's more than one thing. On a Mac, Ctrl and a click is a right click, not a walk.
     const mac = /Mac/.test(navigator.platform);
     this.canvas.addEventListener('mousedown', (e) => {
       this.pointAt(e);
@@ -170,12 +184,13 @@ export class App {
     this.canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       this.pointAt(e);
-      this.actClick(e.altKey);
+      this.actClick();
     });
     this.overlay.addEventListener('mousedown', (e) => {
       if (this.modal === 'note') this.closeNote();
       else if (this.modal === 'waking') this.nextWaking();
-      else if (e.target === this.overlay && this.modal === 'menu') this.setModal(null);
+      // A click outside whatever's open closes it (2026-11-29, the user: "clicking off the journal should close the journal too").
+      else if (e.target === this.overlay && (this.modal === 'menu' || this.modal === 'journal' || this.modal === 'map' || this.modal === 'pause')) this.onAction('pause');
     });
     this.overlay.addEventListener('contextmenu', (e) => e.preventDefault());
     this.applyPrefs(loadPrefs());
@@ -241,7 +256,13 @@ export class App {
 
   private setModal(m: Modal, content?: HTMLElement): void {
     this.modal = m;
-    if (m !== 'menu') this.menu = null;
+    if (m !== 'menu') {
+      this.menu = null;
+      this.menuBack = null;
+    }
+    if (m !== 'journal') this.makeEntries = [];
+    // Whatever opens takes the mouse: a held walk ends.
+    if (m !== null) this.held = null;
     this.overlay.replaceChildren(...(content ? [content] : []));
     this.overlay.classList.toggle('ctx', !!content?.classList.contains('context'));
     this.overlay.classList.toggle('noting', m === 'note');
@@ -402,14 +423,29 @@ export class App {
         this.autosave();
       } else if (e.type === 'sort') {
         this.sorting = { store: e.store, tile: e.tile };
+      } else if (e.type === 'rest') {
+        this.resting = e.place;
       } else if (e.type === 'lightning') {
         this.renderer.lightning(performance.now());
       } else if (e.type === 'over') {
         void deleteRun();
       }
     }
-    if (this.notes.length && this.modal === null) this.showNote();
-    else if (this.sorting && this.modal === null) this.openSort();
+    this.next();
+  }
+
+  /**
+   * What's waiting to be shown, when nothing is up: the next thought or insight, then the store being gone
+   * through, then the rest menu. A note waits for the task in hand to end (2026-11-29, the user: "don't
+   * interrupt what i'm doing if i'm crafting, wait till after the action to give inspiration notices").
+   */
+  private next(): void {
+    const s = this.session;
+    if (!s || this.modal !== null) return;
+    if (this.notes.length) {
+      if (!s.state.task) this.showNote();
+    } else if (this.sorting) this.openJournal('pack');
+    else if (this.resting) this.openRest();
   }
 
   /** A new run opens on the kid lying by the wreck: what happened, read a page at a time, then they get up. */
@@ -437,14 +473,16 @@ export class App {
     this.overlay.classList.remove('dark');
     this.hud.el.hidden = false;
     // Up, and the first thing: the notebook, open at its first page, which says what it's for.
-    this.journalTab = 'log';
-    this.openJournal(true);
+    this.openJournal('log', true);
   }
 
   /** Pause on the next thought or insight, on a notebook slip. */
   private showNote(): void {
     const n = this.notes.shift();
-    if (!n) return this.sorting ? this.openSort() : this.setModal(null);
+    if (!n) {
+      this.setModal(null);
+      return this.next();
+    }
     this.noteAt = performance.now();
     this.setModal('note', notePage(n, this.notes.length));
   }
@@ -461,12 +499,14 @@ export class App {
     const st = s.state;
     this.loop.speed = (this.speed || 1) * (st.sleep ? SLEEP_SPEED : st.task && !this.steadied ? TASK_SPEED : 1);
     this.stage.classList.toggle('asleep', !!st.sleep && !st.sleep.awake);
+    // A note held back while the kid was busy comes once they're done (or have broken off).
+    if (this.notes.length && this.modal === null && !st.task) this.showNote();
     this.updateLook(st);
-    const mark = this.look && this.modal === null && (this.look.primary || this.look.options.length) ? { x: this.look.x, y: this.look.y } : null;
+    const mark = this.look && this.modal === null && this.look.options.length ? { x: this.look.x, y: this.look.y } : null;
     // A note about something seen keeps its mark up while it's read.
     if (this.modal === 'note') this.renderer.holdMarks(now);
     this.camera = this.renderer.draw(st, alpha, now, this.debug && !this.debug.el.hidden ? this.hover : null, this.placing ? null : mark, this.ghost(st));
-    this.hud.update(st, this.taskLabel, s.world);
+    this.hud.update(st, this.taskLabel, s.world, shelterAt(st, s.world, st.player.x, st.player.y).rain >= 0.5);
     this.debug?.update(s, this.hover, now, this.heard?.h ?? null);
     if (!this.heard || (now - this.heard.at > 120 && this.heard.tick !== st.tick)) this.heard = { at: now, tick: st.tick, h: hear(st, s.world) };
     const listening = this.modal === null || this.modal === 'menu';
@@ -499,35 +539,23 @@ export class App {
       return;
     }
     if (this.modal === 'menu' && this.menu) {
-      if (a === 'pause') this.setModal(null);
+      if (a === 'pause') this.closeMenu();
       else this.menu.key(a);
       return;
     }
-    if (this.modal === 'pack') {
-      if (a === 'pause' || a === 'inventory') this.setModal(null);
-      else if (a === 'left' || a === 'right') {
-        this.packTab = this.packTab === 'carrying' ? 'found' : 'carrying';
-        this.openInventory();
-      } else if (a.startsWith('slot') && this.packTab === 'carrying') this.openItem(Number(a.slice(4)) - 1);
-      return;
-    }
-    if (this.modal === 'sort') {
-      if (a === 'pause' || a === 'act' || a === 'confirm' || a === 'inventory') this.closeSort();
-      return;
-    }
-    if (this.modal === 'make') {
-      if (a === 'pause' || a === 'craft') this.setModal(null);
-      else if (a.startsWith('slot')) {
-        const e = this.makeEntries[Number(a.slice(4)) - 1];
-        if (e && (!e.missing || e.where === 'placed')) this.chooseMake(e);
-      }
-      return;
-    }
     if (this.modal === 'journal') {
-      if (a === 'pause' || a === 'journal') this.setModal(null);
+      const to = a === 'journal' ? this.readTab : KEY_TAB[a];
+      if (a === 'pause') this.closeJournal();
+      // A page's own key closes the notebook from that page, and turns to it from any other.
+      else if (to) to === this.journalTab ? this.closeJournal() : this.openJournal(to);
       else if (a === 'left' || a === 'right') this.turnPage(a === 'right' ? 1 : -1);
       // Up and down look up and down a page taller than the view (the map).
       else if (a === 'up' || a === 'down') this.overlay.querySelector('.journal .page')?.scrollBy({ top: (a === 'down' ? 1 : -1) * 120, behavior: 'smooth' });
+      else if (a.startsWith('slot') && this.journalTab === 'pack') this.openItem(Number(a.slice(4)) - 1, () => this.openJournal());
+      else if (a.startsWith('slot') && this.journalTab === 'make') {
+        const e = this.makeEntries[Number(a.slice(4)) - 1];
+        if (e && (!e.missing || e.where === 'placed')) this.chooseMake(e);
+      }
       return;
     }
     if (this.modal === 'map') {
@@ -557,15 +585,13 @@ export class App {
       case 'act':
         return this.openActions();
       case 'inventory':
-        return this.openInventory();
       case 'craft':
-        return this.openMake();
+      case 'map':
+        return this.openJournal(KEY_TAB[a]);
       case 'journal':
-        return this.openJournal();
+        return this.openJournal(this.readTab);
       case 'rest':
         return this.openRest();
-      case 'map':
-        return this.openMap();
       case 'listen':
         return this.queueAct({ action: 'listen', tile: idx(s.state.player.x, s.state.player.y), label: 'Listening' });
       case 'pause':
@@ -577,7 +603,14 @@ export class App {
     }
   }
 
-  private openList(title: string, items: { label: string; hint?: string; disabled?: boolean; run: () => void }[], note?: string, at?: { x: number; y: number }): void {
+  /** Esc on a menu: back to where it was opened from (the notebook), or to play. */
+  private closeMenu(): void {
+    const back = this.menuBack;
+    this.setModal(null);
+    back?.();
+  }
+
+  private openList(title: string, items: { label: string; hint?: string; disabled?: boolean; run: () => void }[], note?: string, at?: { x: number; y: number }, back?: () => void): void {
     this.menu = new ListMenu(
       title,
       items,
@@ -598,6 +631,7 @@ export class App {
       el.style.top = `${Math.min(at.y + 6, SCREEN_H * this.scale * 0.55)}px`;
     }
     this.setModal('menu', this.menu.el);
+    this.menuBack = back ?? null;
   }
 
   private queueAct(o: { action: string; tile: number; label: string }): void {
@@ -717,15 +751,17 @@ export class App {
   }
 
   /**
-   * A right click: do what there is to do there. The obvious thing if there is one; a small menu at the
-   * cursor if there's a choice with no obvious one, or (`all`, Alt held) to see everything.
+   * A right click: do what there is to do there. The one thing, if there's only one; otherwise a small menu
+   * at the cursor of everything, what can't be done just now greyed out with why (2026-11-29, the user: "it
+   * should always prompt for the action to take ... don't require alt click at all"). Something that undoes
+   * work (`careful`) is never done without asking.
    */
-  private actClick(all: boolean): void {
+  private actClick(): void {
     if (this.placing) return;
     const l = this.clicked();
     if (!l) return;
-    if (l.primary && !all) return this.send(l, l.primary);
     if (!l.options.length) return this.hud.say(['Nothing to do there.'], 1500);
+    if (l.only) return this.send(l, l.only);
     this.openList(
       l.name,
       l.options.map((o) => ({ ...offered(o), run: () => this.send(l, o) })),
@@ -741,14 +777,15 @@ export class App {
       this.hud.say(['Nothing to do here.'], 1500);
       return;
     }
-    if (opts.length === 1 && !opts[0]!.spent) return this.queueAct(opts[0]!);
+    if (opts.length === 1 && !opts[0]!.spent && !opts[0]!.careful) return this.queueAct(opts[0]!);
     this.openList(
       'Do what?',
       opts.map((o) => ({ ...offered(o), run: () => this.queueAct(o) })),
     );
   }
 
-  private openItem(slot: number): void {
+  /** A carried thing's uses, as a menu; `back`, where Esc returns to (the notebook, when opened from it). */
+  private openItem(slot: number, back?: () => void): void {
     const s = this.session!;
     const it = s.state.inventory[slot];
     if (!it) return;
@@ -763,67 +800,90 @@ export class App {
           s.queue({ c: 'use', action: o.action, slot });
         },
       })),
+      undefined,
+      undefined,
+      back,
     );
   }
 
-  private openInventory(): void {
+  /**
+   * What's beside the kid to move things to and from, on the page of what they've got: the store being gone
+   * through (a pile faced, the woodpile, the cache) while it can be reached, else the ground at their feet;
+   * null while nothing can be moved (a task in hand).
+   */
+  private beside(): Beside | null {
     const s = this.session!;
-    this.setModal(
-      'pack',
-      packPage(
-        s.state,
-        this.packTab,
-        (slot) => this.openItem(slot),
-        (t) => {
-          this.packTab = t;
-          this.openInventory();
-        },
-      ),
-    );
+    const at = this.sorting;
+    const here = idx(s.state.player.x, s.state.player.y);
+    if (at && canReachStore(s.state, s.world, at.store, at.tile)) return { ...at, feet: at.store === 'ground' && at.tile === here };
+    this.sorting = null;
+    return canReachStore(s.state, s.world, 'ground', here) ? { store: 'ground', tile: here, feet: true } : null;
   }
 
-  /** The page for the store being gone through, drawn from the state now; closed if it can't be reached any more. */
-  private openSort(): void {
-    const s = this.session;
-    const at = this.sorting;
-    if (!s || !at || !canReachStore(s.state, s.world, at.store, at.tile)) return this.closeSort();
-    const focused = (document.activeElement as HTMLElement | null)?.dataset?.key;
-    const el = sortPage(s.state, at.store, at.tile, (moves) => this.sortMove(moves));
-    this.setModal('sort', el);
-    const again = focused ? el.querySelector<HTMLElement>(`[data-key="${focused}"]:not([disabled])`) : null;
-    (again ?? el.querySelector<HTMLElement>('button:not([disabled])'))?.focus();
+  /**
+   * The notebook, at a page (the one last shown, if none is named). Drawn from the state now; a focused
+   * button keeps the focus when the page is drawn again after a move.
+   */
+  private openJournal(tab: JournalTab = this.journalTab, opening = false): void {
+    const s = this.session!;
+    this.journalTab = tab;
+    if (!Object.values(KEY_TAB).includes(tab)) this.readTab = tab;
+    const focused = this.modal === 'journal' ? (document.activeElement as HTMLElement | null)?.dataset?.key : undefined;
+    const { el, entries } = journal(
+      s.state,
+      s.world,
+      tab,
+      (t) => this.openJournal(t),
+      {
+        beside: tab === 'pack' ? this.beside() : null,
+        use: (slot) => this.openItem(slot, () => this.openJournal()),
+        move: (moves) => this.sortMove(moves),
+        make: (e) => this.chooseMake(e),
+      },
+      this.hints,
+      opening,
+    );
+    this.setModal('journal', el);
+    this.makeEntries = entries;
+    if (focused) el.querySelector<HTMLElement>(`[data-key="${focused}"]:not([disabled])`)?.focus();
+  }
+
+  private closeJournal(): void {
+    this.sorting = null;
+    this.setModal(null);
+    this.next();
+  }
+
+  private turnPage(d: number): void {
+    const tabs = JOURNAL_TABS.map(([t]) => t);
+    this.openJournal(tabs[(tabs.indexOf(this.journalTab) + d + tabs.length) % tabs.length]!);
   }
 
   /** Moves on the page: sent to the sim and run at once (one tick, the game paused round it), then the page again. */
   private sortMove(moves: SortMove[]): void {
     const s = this.session;
-    const at = this.sorting;
+    const at = this.beside();
     if (!s || !at) return;
     for (const m of moves) {
       if (m.take) s.queue({ c: 'fetch', store: at.store, tile: at.tile, k: m.k, ...(m.d !== undefined ? { d: m.d } : {}), n: m.n });
       else s.queue({ c: 'stow', store: at.store, tile: at.tile, slot: m.slot, n: m.n });
     }
+    // The page stays on this store, even emptied (things can go back).
+    this.sorting = { store: at.store, tile: at.tile };
     this.onTick();
-    if (this.modal === 'sort') this.openSort();
+    if (this.modal === 'journal') this.openJournal();
   }
 
-  private closeSort(): void {
-    this.sorting = null;
-    if (this.notes.length) this.showNote();
-    else this.setModal(null);
-  }
-
-  private openMake(): void {
-    const s = this.session!;
-    const { el, entries } = makePage(s.state, s.world, (e) => this.chooseMake(e));
-    this.makeEntries = entries;
-    this.setModal('make', el);
-  }
-
+  /**
+   * Chosen on the Make page. Something placed (the fire, a build) first takes up what it needs of what's lying
+   * at the kid's feet, as far as they can carry it (2026-11-29, the user: "if i have to build something
+   * somewhere, i would pick them up (if i can) go there and craft it"), then asks where it goes.
+   */
   private chooseMake(e: MakeEntry): void {
     const s = this.session!;
     this.setModal(null);
     if (e.where === 'placed') {
+      this.takeUpFor(e);
       this.placing = e;
       this.lookKey = '';
       this.hud.say([e.id === 'fire' ? 'Where should the fire go? Somewhere open, near where I sleep.' : buildDef(e.id.slice(6))!.ask], 4000);
@@ -831,6 +891,29 @@ export class App {
     }
     this.taskLabel = e.label;
     s.queue({ c: 'craft', recipe: e.id });
+  }
+
+  /** Pick up, from the ground at the feet, what an entry's parts still want beyond what's carried. */
+  private takeUpFor(e: MakeEntry): void {
+    const s = this.session!;
+    const st = s.state;
+    const pile = stashAt(st, st.player.x, st.player.y);
+    if (!pile || st.task || st.sleep) return;
+    const here = idx(st.player.x, st.player.y);
+    let asked = false;
+    for (const p of e.parts) {
+      let want = p.n - count(st, p.k, p.d);
+      for (const it of pile.items) {
+        if (want <= 0) break;
+        if (it.k !== p.k || (p.d !== undefined && it.d !== p.d)) continue;
+        const n = Math.min(want, it.n);
+        s.queue({ c: 'fetch', store: 'ground', tile: here, k: it.k, ...(it.d !== undefined ? { d: it.d } : {}), n });
+        want -= n;
+        asked = true;
+      }
+    }
+    // Picked up now (one tick), so where it can go is judged with it in hand.
+    if (asked) this.onTick();
   }
 
   private stopPlacing(): void {
@@ -867,44 +950,32 @@ export class App {
     this.session!.queue({ c: 'goto', x, y, onto: false, action: e.id === 'fire' ? 'place:fire' : `place:${e.id.slice(6)}`, at: 'front' });
   }
 
+  /**
+   * How long to rest or sleep: from R, or on settling in a shelter or on a bed (`resting`, its place in the
+   * title). Under cover while it rains or snows, the first choice is to wait it out (2026-11-29, the user: "i
+   * need to be able to make a choice to stay out of the rain").
+   */
   private openRest(): void {
     const s = this.session!;
+    const st = s.state;
+    const place = this.resting;
+    this.resting = null;
+    if (st.task || st.sleep || st.over) return;
+    const covered = shelterAt(st, s.world, st.player.x, st.player.y).rain >= 0.5;
+    const wait = covered && skyNow(st).wet ? [{ label: 'Stay under cover until it stops', minutes: 6 * 60, awake: true, dry: true }] : [];
     this.openList(
-      'Rest',
-      restOptions(s.state).map((o) => ({
+      place ? `Rest ${place}` : covered ? 'Rest, under cover' : 'Rest',
+      [...wait, ...restOptions(st).map((o) => ({ ...o, dry: false }))].map((o) => ({
         label: o.label,
         run: () => {
           this.taskLabel = '';
-          s.queue({ c: 'sleep', minutes: o.minutes, awake: o.awake });
+          s.queue({ c: 'sleep', minutes: o.minutes, awake: o.awake, ...(o.dry ? { dry: true } : {}) });
         },
       })),
     );
   }
 
-  private openJournal(opening = false): void {
-    const s = this.session!;
-    this.setModal(
-      'journal',
-      journal(
-        s.state,
-        s.world,
-        this.journalTab,
-        (t) => {
-          this.journalTab = t;
-          this.openJournal();
-        },
-        this.hints,
-        opening,
-      ),
-    );
-  }
-
-  private turnPage(d: number): void {
-    const tabs: JournalTab[] = ['notes', 'log', 'map', 'skills', 'body'];
-    this.journalTab = tabs[(tabs.indexOf(this.journalTab) + d + tabs.length) % tabs.length]!;
-    this.openJournal();
-  }
-
+  /** The dev panel's accurate map (the kid's own is a page of the notebook). */
   private openMap(): void {
     const s = this.session!;
     this.map.draw(s.state, s.world, {

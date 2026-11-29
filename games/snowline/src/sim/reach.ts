@@ -12,8 +12,8 @@ const DY = [-1, 0, 1, 0] as const;
 
 /** Actions done from where the survivor stands that are about the trout clicked on (watching it). */
 const FROM_BESIDE = new Set(['watch-fish']);
-/** Actions done standing on the tile clicked (lying down in a lean-to): the survivor walks onto it first. */
-const ON_TILE = new Set(['sleep-in', 'rest-in']);
+/** Actions done standing on the tile clicked (settling down in a lean-to): the survivor walks onto it first. */
+const ON_TILE = new Set(['lie-in']);
 
 export interface Reach extends ActionOption {
   /** Do it to the tile (faced) or from where the survivor ends up standing. */

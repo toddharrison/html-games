@@ -53,14 +53,14 @@ try {
   await hideDebug();
   await shot('waking-dark');
   for (let k = 0; k < 2; k++) {
-    await sleep(450);
+    await sleep(950);
     await b.evaluate("document.querySelector('.overlay').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
   }
   await sleep(3200);
   await shot('waking');
   // Up, and the notebook opens at its first page.
   for (let k = 0; k < 12 && (await b.evaluate("!!document.querySelector('.waking-page')")); k++) {
-    await sleep(450);
+    await sleep(950);
     await b.evaluate("document.querySelector('.overlay').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
   }
   await b.waitFor("document.querySelector('.notebook.opening')");
@@ -85,11 +85,17 @@ try {
   await consoleCmd('give crayfish -1 2');
   await hideDebug();
   await sleep(600);
+  // The notebook, a page at a time: what's carried (with the ground here beside it), then the finds.
+  const tab = (name) => b.evaluate(`[...document.querySelectorAll('.notebook .tabs button')].find((x) => x.textContent === ${JSON.stringify(name)}).click()`);
   await key('KeyI');
   await shot('inventory');
-  await key('ArrowRight');
+  // Put a crayfish down: it shows on the right, to take back.
+  await b.evaluate("[...document.querySelectorAll('.pack .sort-row')].find((r) => /crayfish/.test(r.textContent)).querySelector('button.all').click()");
+  await shot('inventory-ground');
+  await b.evaluate("document.querySelector('.pack [data-key=\"take:0\"]').click()");
+  await tab('Finds');
   await shot('inventory-found');
-  await key('ArrowLeft');
+  await tab("What I've got");
   // Taste the first plant: find its slot from the inventory page's order.
   const idx = await b.evaluate("[...document.querySelectorAll('.pack .thing .what b')].findIndex((l) => /berries|bulbs|greens|fungus|mushrooms/.test(l.textContent))");
   await key(`Digit${idx + 1}`);
@@ -100,8 +106,7 @@ try {
   await speed(1);
   await hideDebug();
   await shot('after-taste');
-  // Each page by its tab (the notebook opens where it was last left: after waking, the Diary).
-  const tab = (name) => b.evaluate(`[...document.querySelectorAll('.notebook .tabs button')].find((x) => x.textContent === ${JSON.stringify(name)}).click()`);
+  // Each page by its tab (J opens the notebook where it was last read: after waking, the Diary).
   await key('KeyJ');
   await tab('Valley notes');
   await shot('journal-notes');
@@ -109,6 +114,8 @@ try {
   await shot('journal-log');
   await tab('How I feel');
   await shot('journal-body');
+  await key('KeyM');
+  await shot('journal-map');
   await key('Escape');
   await key('KeyR');
   await shot('rest');
@@ -149,6 +156,8 @@ try {
   // Lay a fire from the Make page: choose it, see where it would go, place it in front, then the laid fire's menu.
   await consoleCmd('give tinder 0 2');
   await consoleCmd('give stick -1 2');
+  // Stones for its ring.
+  await consoleCmd('give stone -1 4');
   await hideDebug();
   await key('KeyC');
   await sleep(200);

@@ -47,7 +47,8 @@ export class Hud {
     this.lastKey = '-';
   }
 
-  update(s: GameState, taskLabel: string | null, w?: World): void {
+  /** `covered`: the kid is under a roof that keeps the rain off (the overhang, a lean-to, a hut). */
+  update(s: GameState, taskLabel: string | null, w?: World, covered = false): void {
     const c = clock(s.tick);
     const watch = s.inventory.some((i) => i.k === 'watch');
     const sleeping = s.sleep ? (s.sleep.awake ? ' · resting' : ' · asleep') : '';
@@ -57,7 +58,8 @@ export class Hud {
     // Set by hand in the dev panel: its own words.
     const set = skyNow(s);
     const sky = set.set ? ` · ${set.name}` : wid === 'clear' ? '' : ` · ${snowName ?? WEATHER[wid].name}`;
-    const text = `Day ${c.day} · ${watch ? formatClock(c) : partOfDay(c.minute)}${sky}${sleeping}`;
+    // Under a roof, it says so (2026-11-29, the user: "i was just standing there and not sure if i was out of the rain").
+    const text = `Day ${c.day} · ${watch ? formatClock(c) : partOfDay(c.minute)}${sky}${covered ? ' · under cover' : ''}${sleeping}`;
     if (text !== this.when.textContent) this.when.textContent = text;
 
     const key = slipKey(s);
@@ -80,6 +82,8 @@ export class Hud {
     if (s.log.length > this.shownLog) {
       for (const l of s.log.slice(this.shownLog)) {
         if (isNote(l.text)) continue;
+        // Said again while it's still up: once is enough.
+        if ([...this.lines.children].some((x) => x.textContent === l.text && !x.classList.contains('old'))) continue;
         const p = h('p', {}, l.text);
         this.lines.append(p);
         setTimeout(() => p.classList.add('old'), 9000);

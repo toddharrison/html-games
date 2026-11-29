@@ -308,7 +308,7 @@ describe('a fire burning', () => {
     const { state, world } = setup({ rules: (r) => (r.woods[1] = 'quick') });
     state.fires.push({ x: 128, y: 129, fuel: 30, coals: 0, banked: false, smoke: 0, signal: false });
     give(state, 'firewood', 1, 1);
-    const ev = act(state, world, 'feed-firewood', FRONT);
+    const ev = act(state, world, 'feed-wood:1', FRONT);
     expect(ev.some((e) => e.type === 'say' && e.text.includes('leapt up high'))).toBe(true);
     expect(state.fires[0]!.flare).toBeGreaterThan(0);
     minutes(state, world, 25);
@@ -329,7 +329,7 @@ describe('a fire burning', () => {
   it('firewood keeps it going, and teaches what the wood does', () => {
     const { state, world } = lit();
     give(state, 'firewood', 1, 1);
-    act(state, world, 'feed-firewood', FRONT);
+    act(state, world, 'feed-wood:1', FRONT);
     expect(state.fires[0]!.fuel).toBeGreaterThan(120);
     minutes(state, world, 45);
     expect(fact(state, 'wood', 1)).toMatchObject({ level: 'known', value: 'long-burning' });

@@ -20,7 +20,7 @@ import type { Animal, GameState, SimEvent, Stash } from './state.ts';
 import { burning } from './surroundings.ts';
 import { clock, daylight, seasonDay } from './time.ts';
 import { idx, inBounds, passableAt, type World } from './world.ts';
-import { DAY, CALM_REACH, CALM_TICKS, COVER_REACH } from '../content/balance.ts';
+import { DAY, CALM_REACH, CALM_TICKS, COVER_REACH, MIN } from '../content/balance.ts';
 import { onScreen } from './sight.ts';
 import { skyNow, snowingAt } from './weather.ts';
 
@@ -246,6 +246,23 @@ function seen(s: GameState, a: Animal, sight: number): boolean {
   return cheb(a.x, a.y, s.player.x, s.player.y) <= sight && onScreen(s, a.x, a.y);
 }
 
+/**
+ * In plain view: out and about, seen (`seen`), and not a grouse sitting tight in the brush (drawn, and named
+ * under the mouse, only when flushed or within two tiles).
+ */
+function inView(s: GameState, a: Animal, sight: number): boolean {
+  if (!abroad(a) || !seen(s, a, sight)) return false;
+  return a.kind !== 'grouse' || a.mode === 'flee' || cheb(a.x, a.y, s.player.x, s.player.y) <= 2;
+}
+
+/**
+ * The survivor has seen this kind of animal in the valley (2026-11-29, the user: "valley notes should show all
+ * the animals i've spotted, not just dangerous ones"): it has a line in the notes.
+ */
+export function sawAnimal(s: GameState, kind: AnimalKind): boolean {
+  return !!s.memory[`saw:${kind}`];
+}
+
 /** Shared context for a tick of animals. */
 interface Ctx {
   s: GameState;
@@ -260,6 +277,8 @@ interface Ctx {
 /** Every animal's tick (SPEC 11.7: all animals simulate every tick, in ID order). */
 export function animalsTick(s: GameState, w: World, ev: SimEvent[], sight: number): void {
   const ctx: Ctx = { s, w, ev, hour: clock(s.tick).hour, sight, still: s.tick - (s.memory['last-step'] ?? 0) };
+  // Once a game minute: every kind in plain view goes in the kid's notes (`sawAnimal`).
+  if (s.tick % MIN === 0) for (const a of s.animals) if (!s.memory[`saw:${a.kind}`] && inView(s, a, sight)) s.memory[`saw:${a.kind}`] = 1;
   for (const a of s.animals) {
     if (a.mode === 'gone') {
       if (--a.gone <= 0) {

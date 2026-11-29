@@ -1,6 +1,6 @@
 // Going through a store of things (SPEC 7.8, 12.4; 2026-11-28, the user: "i should pick what I'm picking
 // up, how many i'm setting down"): a pile on the ground, the covered woodpile, the hanging cache. The page
-// (ui/sort.ts) moves one kind at a time, as many as asked, either way. Each move is a command (`fetch`,
+// (ui/pack.ts) moves one kind at a time, as many as asked, either way. Each move is a command (`fetch`,
 // `stow`) checked here again, so a stale page can never do what the rules don't allow.
 
 import { WOODPILE_HOLDS } from '../content/balance.ts';

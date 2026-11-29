@@ -14,10 +14,10 @@ export async function openBrowser({ width = 1152, height = 648 } = {}) {
   const b = await open({ width, height, name: 'snowline' });
   return {
     ...b,
-    /** Thoughts and insights pause the game as notes, and a new run opens on pages of the waking scene and then the notebook: read away any that are up (each can't be closed for 400 ms). */
+    /** Thoughts and insights pause the game as notes, and a new run opens on pages of the waking scene and then the notebook: read away any that are up (each can't be closed for 900 ms). */
     async clearNotes() {
       for (let k = 0; k < 30 && (await b.evaluate("!!document.querySelector('.paper-note, .waking-page')")); k++) {
-        await sleep(450);
+        await sleep(950);
         await b.evaluate("document.querySelector('.overlay').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
       }
       // The opening ends with the notebook open at its first page: close it too.

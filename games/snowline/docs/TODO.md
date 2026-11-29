@@ -30,7 +30,7 @@ Open work and the hand-off between sessions. See CLAUDE.md for how to maintain i
   512 tests pass; typecheck passes; tour passes (renders cleared and the tour regenerated at the user's request; the other folders under `renders/` come back from their commands). The loose helper scripts that lived under `renders/` are now checked in as `npm run sheet` and `npm run kidmap` (FEATURES §1); the hex and free-walk experiments were dropped.
 - **Next:** the user's playtest feedback. Q48 is half answered (the woodpile holds wood now; wetness for wood still open).
 - **The bot still can't:** make warm layers, build walls, hunt, spear fish, or prepare for the climb, so cold kills most runs around days 19–28 as the season turns. It's a balance probe, not a good player.
-- **Released 0.4.0 (2026-11-28):** a pre-release on GitHub (`snowline-v0.4.0`), fast-forwarded into `main` and pushed. Saves are still schema 6 (0.3.0 saves load: the new animal mode `den` and the `storm-fire` memory are only ever added). The playtest queue is what the user hasn't seen yet.
+- **Released 0.5.0 (2026-11-28):** a pre-release on GitHub (`snowline-v0.5.0`), `snowline/fire-ring` fast-forwarded into `main` and pushed. Saves are still schema 6 (0.4.0 saves load: run options, task progress, the woodpile's wood, and fire flares are optional). The playtest queue is what the user hasn't seen yet.
 - **Ideas the user raised that aren't done:** none open. (Tile-based hover is kept: a tree's canopy over the tile behind it isn't the tree.)
 
 ## M7, what's left (SPEC 14)

@@ -162,7 +162,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - Still Snowline's own: `Held` (a recording in copies, each coming and going) in `ambience.ts`, built on `Layer`. Behemoth's `Hold` and its loops are not on `Layer` yet (step 4).
 
 ## 15. One-shots: the layered voice
-`step 4` · `uncommitted` · `tests/voice.test.ts` (12)
+`step 4` · `975018d` · `tests/voice.test.ts` (12)
 
 `src/voice.ts`: `Voice(kit, t, out, { wide, pitch, near, width })` builds one play of a sound from layers, each with its own envelope, starting at `t` on the audio clock. From Behemoth's `synth.ts`, moved as it was (same nodes, same rolls in the same order).
 - `noise({ color, rate, type, f, f1, glide, q, wide, ...shape })`, `tone({ type, f, f1, glide, filter, ...shape })`, `modes(base, ratios, peak, decay, delay)` (struck metal: a tone for each inharmonic partial), `filter(spec, t0, dest)` for a recipe that builds nodes of its own. A shape is `peak`, `attack`, `decay` (seconds to fall 60 dB), `delay`, `dest`, and `am` or `rough`.
@@ -174,7 +174,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** `modes` rolls for every partial, including one too high to sound, which it then leaves out. Don't "fix" that: the rolls after it would move.
 
 ## 16. The voice pool
-`step 4` · `uncommitted` · `tests/voices.test.ts` (8) · `playtest: pending` (Behemoth)
+`step 4` · `975018d` · `tests/voices.test.ts` (8) · `playtest: pending` (Behemoth)
 
 `src/voices.ts`: `Voices(max)` holds what is sounding. `room(now, weight)` says whether a sound may play; `add({ end, weight, release, cut })` gives it a place; `sweep(now)` lets go of every voice whose time is up. It counts `refused`, `cut`, and `most`.
 - **On the audio clock.** The pool keeps no timers: the caller sweeps with the context's time (Behemoth: every frame in `Synth.update`, and before every play). A render lets voices go exactly when play does, so Behemoth's renders no longer lift the cap or pretend to be running, and the benchmark needs no clock of its own (three workarounds gone).
@@ -183,6 +183,6 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** only let a voice go once its own sound has ended, and keep the echoes' delays at two channels (FEATURES §10, CLAUDE.md): Behemoth's `letGoCheck` renders it both ways.
 
 ## 17. Variation and spacing
-`step 4` · `uncommitted` · `tests/vary.test.ts` (4)
+`step 4` · `975018d` · `tests/vary.test.ts` (4)
 
 `src/vary.ts`, pure: `pitchSpread(roll, semitones)` (even in semitones), `levelSpread(roll, fraction)`, and `Spacing(gaps)` (`allow(id, now)`: two starts of the same sound at least its gap apart). Behemoth's `pitchFactor`, `levelFactor`, and `CueLimiter` in `cues.ts` are built on them; its own tests of those are untouched and pass.

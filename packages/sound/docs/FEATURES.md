@@ -132,7 +132,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - Checked in headless Chromium (2026-11-29): running, then suspended with its clock stopped while hidden, then running again; no page errors.
 
 ## 14. Held sounds, and resting
-`step 3` · `uncommitted` · `tests/held.test.ts` (14) · `playtest: pending` (Snowline)
+`step 3` · `0a486cc` · `tests/held.test.ts` (14) · `playtest: pending` (Snowline)
 
 `src/held.ts`: what goes on for as long as something is so, its level and tone moved from moment to moment.
 - `Drift(random, lo, hi, every, ease)` (a wandering value) and `Gusts(random)` (a swell, flurries on it, buffeting): from Snowline, exact (the tests hold the originals as fixtures).

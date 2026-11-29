@@ -3,8 +3,8 @@
 Open work on the shared sound engine and the hand-off between sessions. See [../CLAUDE.md](../CLAUDE.md) for the rules. **Only open items live here:** what is built is in [FEATURES.md](FEATURES.md).
 
 ## Hand-off notes
-- **The five-step plan is finished (2026-11-29):** the tooling, the core, held sounds that rest, one-shots and the voice pool, and music are all the package's, and both games run on them (FEATURES §1–§22). Committed (`b6ede6c`, `0a486cc`, `975018d`, `612567c`) and merged to `main`; not yet pushed (a push deploys; bump the games' versions then).
-- **Since the plan:** the music player's tempo can follow the game (`pace`, FEATURES §21; `73441e4`, on the branch `behemoth/music-tempo`, not yet merged). Behemoth uses it for its speed and its last stand.
+- **The five-step plan is finished (2026-11-29):** the tooling, the core, held sounds that rest, one-shots and the voice pool, and music are all the package's, and both games run on them (FEATURES §1–§22). Committed (`b6ede6c`, `0a486cc`, `975018d`, `612567c`), and released with Behemoth Protocol 0.10.0 and Snowline 0.6.1 (2026-11-29).
+- **Since the plan:** the music player's tempo can follow the game (`pace`, FEATURES §21; `73441e4`, in the same release). Behemoth uses it for its speed and its last stand.
 - **Nothing is owed.** What is left is the list below. Most of it waits on the user's ear or on a second game wanting it; the first thing worth doing unasked is the dice carried by the engine instance.
 - **Waiting for the user's ear, in the games' playtest queues:** Snowline's held sounds resting, and its sound stopping in a hidden tab; Behemoth no longer dropping sounds at the cap, what the cap does when it is reached, its held weapon sounds after a rest, and its music after the move.
 - **What the benchmark has shown** is in FEATURES §6. Run it before and after anything meant to change a cost, with nothing else busy.

@@ -4,7 +4,7 @@
 
 import { T } from '../content/terrain.ts';
 import type { SimEvent } from '../sim/state.ts';
-import { blip, burst, rand, type Kit } from './synth.ts';
+import { blip, burst, rand, random, type Kit } from './synth.ts';
 
 let lastStep = 0;
 
@@ -23,7 +23,7 @@ export function effect(kit: Kit, e: SimEvent): void {
         burst(kit, { at: after(0.05), type: 'highpass', freq: 2500, gain: 0.012, dur: 0.15, pan });
       } else if (t === T.talus || t === T.scree || t === T.boulders || t === T.rock) {
         burst(kit, { type: 'bandpass', freq: 2600, q: 2, gain: 0.03, dur: 0.07, pan });
-        if (t !== T.rock && Math.random() < 0.3) burst(kit, { at: after(0.08), type: 'bandpass', freq: rand(1800, 3500), q: 4, gain: 0.012, dur: 0.04, pan });
+        if (t !== T.rock && random() < 0.3) burst(kit, { at: after(0.08), type: 'bandpass', freq: rand(1800, 3500), q: 4, gain: 0.012, dur: 0.04, pan });
       } else if (t === T.snow) {
         // A squeaky crunch.
         burst(kit, { type: 'bandpass', freq: 1400, q: 1.5, gain: 0.035, dur: 0.14, attack: 0.03, pan });

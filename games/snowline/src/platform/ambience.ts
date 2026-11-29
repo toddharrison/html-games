@@ -8,41 +8,20 @@
 // Wind and rain are synthesized (the user's ear, 2026-11-28: wind in every kind is good, rain is good); most
 // of the rest plays a recording when there is one (platform/samples.ts) and is synthesized only without.
 // What keeps the synthesized parts from sounding like static (judged against real recordings with
-// scripts/soundstats.mjs): wind is dark, and swells and dies by tens of decibels; rain is a matted wash with
-// soft drops under it; nothing holds a steady level; and all of it sits under the kid's own sounds.
+// packages/sound/scripts/stats.mjs): wind is dark, and swells and dies by tens of decibels; rain is a
+// matted wash with soft drops under it; nothing holds a steady level; and all of it sits under the kid's
+// own sounds.
 // The weather and water play into the background layer of the mix (`bed`), the living things into `life`.
 
+import { Every } from '@html-games/sound';
 import type { Beds, Heard, Hearing, SourceKind } from '../sim/hearing.ts';
 import * as call from './calls.ts';
 import type { Samples } from './samples.ts';
-import { blip, burst, clamp, Drift, filter, Gusts, Layer, looped, panOf, rand, type Kit } from './synth.ts';
+import { blip, burst, clamp, Drift, filter, Gusts, Layer, looped, panOf, rand, random, type Kit } from './synth.ts';
 import { TUNE } from './tune.ts';
 
 /** Mix levels: how loud each kind plays at loudness 1. */
 const MIX = { falls: 1, stream: 0.6, lake: 0.5, wind: 1, rain: 1, swarm: 0.1, flies: 0.14, fire: 0.5 } as const;
-
-/** Runs something at random intervals, scheduled a little ahead so it keeps time whatever the frame rate. */
-class Every {
-  private next = -1;
-
-  run(now: number, gap: () => number, fn: (at: number) => void): void {
-    if (this.next < now - 0.5) this.next = now + gap() * Math.random();
-    let n = 0;
-    while (this.next < now + 0.12 && n++ < 40) {
-      fn(this.next);
-      this.next += Math.max(0.004, gap());
-    }
-  }
-
-  /** The next one comes at `at`. */
-  from(at: number): void {
-    this.next = at;
-  }
-
-  stop(): void {
-    this.next = -1;
-  }
-}
 
 /** How bright something sounds: duller far off, round a ridge, through trees. */
 function cutoff(h: Heard): number {
@@ -178,7 +157,7 @@ class LakeVoice implements WaterVoice {
   private readonly kit: Kit;
   /** The recording (water lapping on a shore), when there is one; or else synthesized waves. */
   private readonly rec: Held | null;
-  private readonly laps = new Every();
+  private readonly laps = new Every(random);
   /** Waves come in sets: a few close together, then a wait. */
   private readonly sets = new Drift(0.2, 1, [4, 12], 2);
 
@@ -200,7 +179,7 @@ class LakeVoice implements WaterVoice {
       const g = a * rand(0.25, 1.2) * (0.5 + 0.5 * set);
       const p = pan + rand(-0.25, 0.25);
       burst(this.kit, { at, buf: this.kit.pink, type: 'lowpass', freq: Math.min(cut, rand(450, 900)), gain: g, dur: rand(0.5, 1.3), attack: rand(0.25, 0.6), pan: p });
-      if (Math.random() < 0.7) burst(this.kit, { at: at + rand(0.3, 0.6), buf: this.kit.pink, type: 'bandpass', freq: Math.min(cut, rand(900, 1900)), q: 0.7, gain: g * 0.6, dur: rand(0.08, 0.25), attack: 0.01, pan: p });
+      if (random() < 0.7) burst(this.kit, { at: at + rand(0.3, 0.6), buf: this.kit.pink, type: 'bandpass', freq: Math.min(cut, rand(900, 1900)), q: 0.7, gain: g * 0.6, dur: rand(0.08, 0.25), attack: 0.01, pan: p });
       burst(this.kit, { at: at + rand(0.6, 1), buf: this.kit.pink, type: 'bandpass', freq: 1800, q: 0.4, gain: g * 0.25, dur: rand(0.5, 1.1), attack: 0.15, pan: p, dull: Math.min(cut, 4000) });
     });
   }
@@ -251,8 +230,8 @@ class Wind {
   private readonly sides = [new Gusts(), new Gusts()];
   private readonly sway = new Drift(-0.5, 0.5, [3, 8], 3);
   private readonly whistleAt = [new Drift(700, 1500, [2, 6], 2), new Drift(1100, 1900, [2, 6], 2)];
-  private readonly knocks = new Every();
-  private readonly creaks = new Every();
+  private readonly knocks = new Every(random);
+  private readonly creaks = new Every(random);
 
   constructor(kit: Kit) {
     const c = kit.ctx;
@@ -363,7 +342,7 @@ class Rain {
   private readonly top: Layer;
   private readonly topShiver = new Drift(0.75, 1.15, [0.2, 0.9], 0.25);
   /** Drops falling off the leaves and needles, and the overhang's lip, one by one. */
-  private readonly drips = new Every();
+  private readonly drips = new Every(random);
   private readonly dripBursts = new Drift(0.3, 1.4, [1, 5], 1.5);
   private readonly kit: Kit;
 
@@ -443,7 +422,7 @@ class Rain {
       // In rain, the drops close by stand out over it (big, gathered drops falling from the branches).
       const g = TUNE.drips * Math.sqrt(d) * (1 + 2 * r) * (1 - 0.7 * far) * rand(0.35, 1);
       const place = { at, pan: rand(-0.9, 0.9), verb: 0.05 + 0.2 * far, dull: 9000 - 5000 * far };
-      const kind = Math.random();
+      const kind = random();
       if (kind < 0.72) burst(this.kit, { ...place, buf: this.kit.pink, type: 'bandpass', freq: rand(1400, 4200), q: rand(1.2, 2.5), gain: g, dur: rand(0.012, 0.035), attack: 0.001 });
       else if (kind < 0.94) burst(this.kit, { ...place, buf: this.kit.pink, type: 'bandpass', freq: rand(450, 1000), q: 1.4, gain: g * 1.3, dur: rand(0.035, 0.07), attack: 0.002 });
       else blip(this.kit, { ...place, freq: rand(1000, 1500), to: rand(1150, 1700), gain: g * 0.5, dur: rand(0.03, 0.05), attack: 0.002 });
@@ -521,7 +500,7 @@ class Insects {
       return { osc: o, base, d: new Drift(-1, 1, [0.08, 0.5], 0.1), g, near: new Drift(0, 1, [0.3, 1.8], 0.35) };
     });
     this.fly = new Layer(kit, fsum, [filter(c, 'lowpass', 1600), filter(c, 'highpass', 140)], 0, 0.05);
-    this.chirps = [-0.7, 0.2, 0.75, -0.25, 0.5].map((pan) => ({ every: new Every(), pan, freq: rand(3900, 4800), pace: rand(0.9, 1.1), far: rand(0.25, 1), until: 0, singing: Math.random() < 0.6 }));
+    this.chirps = [-0.7, 0.2, 0.75, -0.25, 0.5].map((pan) => ({ every: new Every(random), pan, freq: rand(3900, 4800), pace: rand(0.9, 1.1), far: rand(0.25, 1), until: 0, singing: random() < 0.6 }));
   }
 
   update(h: Hearing | null, now: number, dt: number): void {
@@ -596,14 +575,14 @@ export class Ambience {
   private readonly rain: Rain;
   private readonly insects: Insects;
   private readonly fire: Layer;
-  private readonly crackles = new Every();
+  private readonly crackles = new Every(random);
   /** Recorded: a fire's crackle, and a dawn chorus to hold under the single songs. */
   private readonly fireRec: Held | null;
   private readonly crackleRec: Held | null;
   private readonly chorusRec: Held | null;
   private readonly flames = new Drift(0.4, 1.2, [0.3, 1.4], 0.4);
-  private readonly birds = new Every();
-  private readonly thunders = new Every();
+  private readonly birds = new Every(random);
+  private readonly thunders = new Every(random);
   private rumbling = false;
   private readonly calls = new Map<string, Every>();
   /** This valley's birds: a few of the song kinds. */
@@ -629,7 +608,7 @@ export class Ambience {
     this.crackleRec = crackle ? new Held(kit, crackle, { copies: 1, near: [0.4, 1.2], every: [0.5, 3], ease: 0.6, spread: 0.1 }) : null;
     const dawn = samples.loop('chorus');
     this.chorusRec = dawn ? new Held(life, dawn, { copies: 2, near: [0.75, 1.1], every: [2, 7], ease: 2, spread: 0.7, verb: 0.15 }) : null;
-    const kinds = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5);
+    const kinds = [0, 1, 2, 3, 4, 5].sort(() => random() - 0.5);
     this.chorus = kinds.slice(0, 4);
   }
 
@@ -657,7 +636,7 @@ export class Ambience {
       this.fire.panTo(pan);
       const g = fire.level * fire.level * MIX.fire;
       // Crackles come in little runs, with quiet between.
-      this.crackles.run(now, () => (Math.random() < 0.3 ? rand(0.5, 2.2) : rand(0.02, 0.22)), (at) => call.crackle(this.kit, { at, pan: pan + rand(-0.1, 0.1), gain: g * rand(0.4, 2), dull: cutoff(fire) }));
+      this.crackles.run(now, () => (random() < 0.3 ? rand(0.5, 2.2) : rand(0.02, 0.22)), (at) => call.crackle(this.kit, { at, pan: pan + rand(-0.1, 0.1), gain: g * rand(0.4, 2), dull: cutoff(fire) }));
     } else this.crackles.stop();
     // The dawn chorus, under the single songs: only when there are many birds.
     const many = h ? clamp((h.beds.birds - 0.3) / 0.7, 0, 1) : 0;
@@ -698,7 +677,7 @@ export class Ambience {
       live.add(key);
       let e = this.calls.get(key);
       if (!e) {
-        e = new Every();
+        e = new Every(random);
         this.calls.set(key, e);
         // The first call comes soon after it can be heard.
         e.from(now + rand(c.first[0], c.first[1]));

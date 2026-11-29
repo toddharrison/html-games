@@ -63,9 +63,11 @@ Four layers, each with its own volume in the settings under the main one (the us
 
 Claude, who builds this, can't hear it. So: `npm run listen` renders scenes from real valleys to `renders/listen/*.wav` (beside a fall, a stream through the trees, the lakeshore in wind, a ridge in a gale, the aspens before and after leaf fall), and the user judges them by ear. The model itself is tested in Node: what's heard where, which way, through a ridge, masked, through the season.
 
+**A render repeats (2026-11-29).** The sound's randomness (which bird, when, each gust) is seeded in an offline render, so the same code renders the same sound twice, and two renders that differ mean the sound changed: `node ../../packages/sound/scripts/compare.mjs before/ after/`. In play it stays unseeded: no two minutes of the valley are alike. `npm run bench:sound` says what the sound costs to play.
+
 **One sound at a time first.** `npm run listen -- --solo` renders each sound alone, nothing behind it (a slow stream, a steep one, each kind of wind and rain, each insect, each animal's call: `scripts/solo.mjs`), into `renders/listen/solo/`, with `index.html` to play them from. Each says whether it's a recording or synthesized; where the user had called a synthesized one good or ok, that's there too, to compare. The user goes through these first; the valley scenes (sounds together) come after.
 
-**Numbers stand in for ears until the user listens.** `npm run listen` also prints, per octave band from 125 Hz to 8 kHz, how loud each scene is, how far its loudness moves over seconds (*swell*), and how far its loud moments stand above the usual (*events*), and draws a spectrogram of each scene that Claude can look at. `node scripts/soundstats.mjs file.wav` measures any recording the same way. Measured on real field recordings (2026-11-28; used to aim at, not shipped):
+**Numbers stand in for ears until the user listens.** `npm run listen` also prints, per octave band from 125 Hz to 8 kHz, how loud each scene is, how far its loudness moves over seconds (*swell*), and how far its loud moments stand above the usual (*events*), and draws a spectrogram of each scene that Claude can look at. `node ../../packages/sound/scripts/stats.mjs file.wav` measures any recording the same way (the measuring is shared with Behemoth Protocol: `packages/sound`). Measured on real field recordings (2026-11-28; used to aim at, not shipped):
 
 | | Shape across the bands | Swell | Events |
 |---|---|---|---|

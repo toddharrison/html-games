@@ -1,0 +1,41 @@
+// What the battle's sound costs to play (src/audio/soundBench.ts, packages/sound/src/bench.ts): the
+// machine idling, the rotary guns firing without a break, and a scripted skirmish (its sound effects,
+// its music, and both), each rendered offline in headless Chromium the way the battle scene plays it and
+// timed. Per second of sound: the audio thread's work as a share of one core, and the main thread's in
+// milliseconds. And what the 48-voice cap refused, and whether letting a voice go when its own sound
+// has ended cuts anything still to be heard (exits 1 if it does). (`npm run bench` is the autopilot's,
+// with no sound.)
+//
+//   npm run bench:sound [-- --runs 3 --only "two rotary guns,the machine idling"]   -> prints a table; renders/bench-sound.txt
+//
+// Read the rows against each other, and against the last run's: it's one machine's numbers, not a promise.
+
+import { resolve } from 'node:path';
+import { openBrowser, reportBench, serve } from '@html-games/sound/tools';
+
+const root = resolve(import.meta.dirname, '..');
+const args = process.argv.slice(2);
+const flag = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  return i < 0 ? fallback : args[i + 1];
+};
+const runs = Number(flag('runs', '3'));
+const only = flag('only', '').split(',').filter(Boolean);
+
+const server = await serve(root);
+const b = await openBrowser({ name: 'behemoth' });
+try {
+  // Any same-origin page will do; this one doesn't boot the game.
+  await b.goto(`${server.url}src/audio/soundBench.ts`);
+  const letGo = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.letGoCheck())`);
+  if (!letGo.ok) process.exitCode = 1;
+  const results = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.run(${runs}, ${JSON.stringify(only)}))`);
+  reportBench(root, 'Behemoth Protocol', runs, results, [letGo.line]);
+  if (b.errors.length) {
+    console.log(b.errors.join('\n'));
+    process.exitCode = 1;
+  }
+} finally {
+  await b.close();
+  await server.close();
+}

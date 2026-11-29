@@ -2,7 +2,13 @@
 // of thousands of small events (water's bubbles, raindrops), filters, and short bursts and tones placed
 // left or right with a little of the valley's echo.
 // Everything takes a BaseAudioContext, so the same graph plays live or renders offline (npm run listen).
-// The randomness here is the platform's own (Math.random): it never reaches the simulation.
+// The randomness here is the platform's own, and never reaches the simulation: every roll in the sound
+// code goes through `random`, which is Math.random in play and seeded in an offline render (audio.ts), so
+// the same render comes out the same twice.
+
+import { channel, dice, noiseBuffer } from '@html-games/sound';
+
+export const random = dice();
 
 export interface Kit {
   ctx: BaseAudioContext;
@@ -23,8 +29,8 @@ export interface Kit {
   verb: AudioNode;
 }
 
-export const rand = (a: number, b: number) => a + Math.random() * (b - a);
-export const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)]!;
+export const rand = (a: number, b: number) => a + random() * (b - a);
+export const pick = <T>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)]!;
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /**
@@ -32,40 +38,7 @@ export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b
  * length and several seconds long, and the ends are folded into each other, so no loop can be heard.
  */
 export function noiseBuffers(ctx: BaseAudioContext): { white: AudioBuffer; pink: AudioBuffer; brown: AudioBuffer } {
-  const rate = ctx.sampleRate;
-  const fold = 2048;
-  const make = (seconds: number, colour: 'white' | 'pink' | 'brown') => {
-    const n = Math.floor(rate * seconds);
-    const buf = ctx.createBuffer(2, n, rate);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = buf.getChannelData(ch);
-      const over = new Float32Array(fold);
-      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
-      for (let i = 0; i < n + fold; i++) {
-        const x = Math.random() * 2 - 1;
-        let v = x;
-        if (colour === 'pink') {
-          // Paul Kellet's pink filter.
-          b0 = 0.99886 * b0 + x * 0.0555179;
-          b1 = 0.99332 * b1 + x * 0.0750759;
-          b2 = 0.969 * b2 + x * 0.153852;
-          b3 = 0.8665 * b3 + x * 0.3104856;
-          b4 = 0.55 * b4 + x * 0.5329522;
-          b5 = -0.7616 * b5 - x * 0.016898;
-          v = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + x * 0.5362) * 0.11;
-          b6 = x * 0.115926;
-        } else if (colour === 'brown') {
-          last = (last + 0.02 * x) / 1.02;
-          v = last * 3.5;
-        }
-        if (i < n) d[i] = v;
-        else over[i - n] = v;
-      }
-      // The run past the end fades out as the start fades in.
-      for (let i = 0; i < fold; i++) d[i] = d[i]! * Math.sqrt(i / fold) + over[i]! * Math.sqrt(1 - i / fold);
-    }
-    return buf;
-  };
+  const make = (seconds: number, colour: 'white' | 'pink' | 'brown') => noiseBuffer(ctx, colour, { seconds, channels: 2, fold: 2048, random });
   return { white: make(5, 'white'), pink: make(7, 'pink'), brown: make(9, 'brown') };
 }
 
@@ -127,12 +100,12 @@ function water(ctx: BaseAudioContext, seconds: number, o: { runs: number; most: 
   const R = buf.getChannelData(1);
   const count = Math.floor(o.runs * seconds);
   for (let k = 0; k < count; k++) {
-    let at = Math.random() * seconds;
-    let f = o.lo * Math.pow(o.hi / o.lo, Math.pow(Math.random(), o.lean));
+    let at = random() * seconds;
+    let f = o.lo * Math.pow(o.hi / o.lo, Math.pow(random(), o.lean));
     const pan = rand(-0.9, 0.9);
-    const loud = Math.pow(Math.random(), o.few);
+    const loud = Math.pow(random(), o.few);
     const step = rand(0.96, 1.1);
-    const m = 1 + Math.floor(Math.random() * Math.random() * o.most);
+    const m = 1 + Math.floor(random() * random() * o.most);
     for (let b = 0; b < m; b++) {
       const decay = 0.043 * f + 0.0014 * f * Math.sqrt(f);
       // Higher bubbles die sooner, so they need more of a start to be heard at all.
@@ -155,9 +128,9 @@ function rainfall(ctx: BaseAudioContext, seconds: number, o: { each: number; lo:
   const R = buf.getChannelData(1);
   const count = Math.floor(o.each * seconds);
   for (let k = 0; k < count; k++) {
-    const f = o.lo * Math.pow(o.hi / o.lo, Math.random());
+    const f = o.lo * Math.pow(o.hi / o.lo, random());
     // Small drops tick high and are gone at once: they need more of a start to count beside the taps.
-    ring(L, R, rate, Math.random() * seconds, f, Math.pow(Math.random(), o.few) * Math.sqrt(f / 1000), rand(-1, 1), f * rand(o.ring[0], o.ring[1]), 0, o.soft);
+    ring(L, R, rate, random() * seconds, f, Math.pow(random(), o.few) * Math.sqrt(f / 1000), rand(-1, 1), f * rand(o.ring[0], o.ring[1]), 0, o.soft);
   }
   return level(buf, 0.1);
 }
@@ -184,7 +157,7 @@ export function makeVerb(ctx: BaseAudioContext, out: AudioNode): AudioNode {
       const t = i / ctx.sampleRate;
       // Darker as it goes: each reflection off rock and trees loses its highs.
       const k = 0.15 + 0.6 * (1 - t / 2.6);
-      lp = lp + k * (Math.random() * 2 - 1 - lp);
+      lp = lp + k * (random() * 2 - 1 - lp);
       d[i] = lp * (1 - t / 2.6) * (1 - t / 2.6) * (t < 0.01 ? t / 0.01 : 1);
     }
   }
@@ -213,21 +186,13 @@ export function looped(kit: Kit, buf: AudioBuffer, rate = 1): AudioBufferSourceN
   src.buffer = buf;
   src.loop = true;
   src.playbackRate.value = rate;
-  src.start(kit.ctx.currentTime, Math.random() * (buf.duration - 0.5));
+  src.start(kit.ctx.currentTime, random() * (buf.duration - 0.5));
   return src;
 }
 
 /** Where a short sound goes: panned, with some of it into the echo (more for far things). */
 export function dest(kit: Kit, pan: number, verb: number): AudioNode {
-  const p = kit.ctx.createStereoPanner();
-  p.pan.value = clamp(pan, -1, 1);
-  p.connect(kit.out);
-  if (verb > 0) {
-    const s = kit.ctx.createGain();
-    s.gain.value = verb;
-    p.connect(s).connect(kit.verb);
-  }
-  return p;
+  return channel(kit.ctx, kit.out, { pan: clamp(pan, -1, 1), sends: verb > 0 ? [{ to: kit.verb, level: verb }] : [] }).input;
 }
 
 export interface Placed {
@@ -239,11 +204,8 @@ export interface Placed {
 }
 
 function placed(kit: Kit, o: Placed): AudioNode {
-  const d = dest(kit, o.pan ?? 0, o.verb ?? 0);
-  if (!o.dull) return d;
-  const f = filter(kit.ctx, 'lowpass', o.dull);
-  f.connect(d);
-  return f;
+  const verb = o.verb ?? 0;
+  return channel(kit.ctx, kit.out, { cutoff: o.dull || undefined, q: 0.7, pan: clamp(o.pan ?? 0, -1, 1), sends: verb > 0 ? [{ to: kit.verb, level: verb }] : [] }).input;
 }
 
 /** A burst of filtered noise. */
@@ -261,7 +223,7 @@ export function burst(kit: Kit, o: Placed & { buf?: AudioBuffer; type: BiquadFil
   g.gain.exponentialRampToValueAtTime(Math.max(0.0002, o.gain), t + a);
   g.gain.exponentialRampToValueAtTime(0.0001, t + a + o.dur);
   src.connect(f).connect(g).connect(placed(kit, o));
-  src.start(t, Math.random() * 3.5, a + o.dur + 0.05);
+  src.start(t, random() * 3.5, a + o.dur + 0.05);
 }
 
 /** A tone, gliding from `freq` to `to`. */
@@ -307,19 +269,12 @@ export class Layer {
   constructor(kit: Kit, src: AudioNode, filters: BiquadFilterNode[], pan = 0, verb = 0) {
     this.kit = kit;
     this.filters = filters;
-    const ctx = kit.ctx;
-    this.gain = ctx.createGain();
-    this.gain.gain.value = 0;
-    this.pan = ctx.createStereoPanner();
-    this.pan.pan.value = pan;
+    const placed = channel(kit.ctx, kit.out, { level: 0, pan, sends: verb > 0 ? [{ to: kit.verb, level: verb }] : [] });
+    this.gain = placed.level!;
+    this.pan = placed.pan;
     let node: AudioNode = src;
     for (const f of filters) node = node.connect(f);
-    node.connect(this.gain).connect(this.pan).connect(kit.out);
-    if (verb > 0) {
-      const s = ctx.createGain();
-      s.gain.value = verb;
-      this.pan.connect(s).connect(kit.verb);
-    }
+    node.connect(this.gain);
   }
 
   set(v: number, tc = 0.5): void {

@@ -4,21 +4,21 @@
 // then renders what the kid hears there, held still. Beside each WAV: what the simulation says is heard,
 // and Listen's line. Numbers per scene are printed and kept in report.txt: loudness (RMS, peak), and per
 // octave band how loud, how much it swells over seconds, and how much it's made of separate events
-// (scripts/soundstats.mjs: static is flat, steady, and smooth, and real water, wind, and rain are not).
+// (packages/sound/src/stats.ts: static is flat, steady, and smooth, and real water, wind, and rain are not).
 // With ffmpeg installed, a spectrogram of each scene is drawn beside it, which Claude can look at.
 //
 //   node scripts/listen.mjs [--only name,name] [--seconds 16]   -> renders/listen/<scene>.wav, .png, report.txt
 //   node scripts/listen.mjs --solo [--only name,name]            -> renders/listen/solo/: each sound on its own
 //                                                                  (scripts/solo.mjs), and index.html to play them
+//   --out dir   writes there instead of renders/listen (to compare with what's there, and leave it be)
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createServer } from 'vite';
+import { describeWav, serve, spectrogram } from '@html-games/sound/tools';
 import { DAY, MIN, START_MINUTE } from '../src/content/balance.ts';
 import { ALL } from '../src/sim/weather.ts';
 import { openBrowser, sleep } from './browser.mjs';
 import { SOLO, soloPage } from './solo.mjs';
-import { readWav, soundStats, statLines } from './soundstats.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -28,7 +28,7 @@ const flag = (name, fallback) => {
 };
 const only = flag('only', '').split(',').filter(Boolean);
 const seconds = Number(flag('seconds', '16'));
-const out = resolve(root, 'renders/listen');
+const out = resolve(process.env.INIT_CWD ?? process.cwd(), flag('out', resolve(root, 'renders/listen')));
 mkdirSync(out, { recursive: true });
 
 const W = (id) => ALL.indexOf(id);
@@ -90,17 +90,9 @@ const placesOf = {};
 const { execFileSync } = await import('node:child_process');
 const places = (seed) => (placesOf[seed] ??= JSON.parse(execFileSync('node', [resolve(root, 'scripts/places.ts'), seed], { encoding: 'utf8' })));
 
-const server = await createServer({ root, logLevel: 'error', server: { port: 0 } });
-await server.listen();
+const server = await serve(root);
 const b = await openBrowser();
 const report = [];
-const spectrogram = (file) => {
-  try {
-    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', file, '-lavfi', 'showspectrumpic=s=900x360:legend=1:scale=log:fscale=log:drange=90:start=40:stop=16000', file.replace(/\.wav$/, '.png')]);
-  } catch {
-    // No ffmpeg: the numbers will do.
-  }
-};
 const solo = args.includes('--solo');
 try {
   if (solo) {
@@ -108,7 +100,7 @@ try {
     const dir = resolve(out, 'solo');
     if (!only.length) rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
-    await b.goto(`${server.resolvedUrls.local[0]}?seed=first-light&debug=1&ff=12:00`);
+    await b.goto(`${server.url}?seed=first-light&debug=1&ff=12:00`);
     await b.waitFor("document.querySelector('.hud') && !document.querySelector('.hud').hidden && window.__snowline && window.__snowlineListen");
     const rows = [];
     for (const [k, sc] of SOLO.entries()) {
@@ -120,8 +112,8 @@ try {
       const buf = Buffer.from(r.wav, 'base64');
       writeFileSync(resolve(dir, file), buf);
       spectrogram(resolve(dir, file));
-      const st = soundStats(readWav(buf));
-      const line = `${n} ${sc.name.padEnd(22)} rms ${st.rms.toFixed(1)} dB, peak ${st.peak.toFixed(1)} dB\n${statLines(st)}`;
+      const about = describeWav(buf);
+      const line = `${n} ${sc.name.padEnd(22)} ${about.summary}\n${about.bands}`;
       console.log(line);
       report.push(line);
     }
@@ -129,7 +121,7 @@ try {
     if (!only.length) writeFileSync(resolve(dir, 'report.txt'), `${report.join('\n')}\n`);
   }
   for (const sc of solo ? [] : scenes) {
-    await b.goto(`${server.resolvedUrls.local[0]}?seed=${sc.seed}&debug=1&ff=12:00`);
+    await b.goto(`${server.url}?seed=${sc.seed}&debug=1&ff=12:00`);
     await b.waitFor("document.querySelector('.hud') && !document.querySelector('.hud').hidden && window.__snowline && window.__snowlineListen");
     await b.evaluate("document.querySelector('.debug').hidden = true");
     await b.clearNotes();
@@ -175,8 +167,8 @@ try {
     const heard = r.heard.sources.slice(0, 5).map((h) => `${h.kind}${h.dir < 0 ? '@here' : `@${'N NE E SE S SW W NW'.split(' ')[h.dir]}`} ${h.level.toFixed(2)}${h.clear ? '' : '?'}`).join(', ');
     const beds = Object.entries(r.heard.beds).filter(([, v]) => v && typeof v === 'number' && v > 0.01).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ');
     spectrogram(file);
-    const st = soundStats(readWav(buf));
-    const line = `${sc.name.padEnd(16)} rms ${st.rms.toFixed(1)} dB, peak ${st.peak.toFixed(1)} dB\n${statLines(st)}\n    heard: ${heard || '(nothing)'}\n    beds: ${beds} ${r.heard.beds.surface}${r.heard.beds.hushed ? ' HUSHED' : ''}\n    listen: ${r.lines.join(' | ')}`;
+    const about = describeWav(buf);
+    const line = `${sc.name.padEnd(16)} ${about.summary}\n${about.bands}\n    heard: ${heard || '(nothing)'}\n    beds: ${beds} ${r.heard.beds.surface}${r.heard.beds.hushed ? ' HUSHED' : ''}\n    listen: ${r.lines.join(' | ')}`;
     console.log(line);
     report.push(line);
     if (b.errors.length) {

@@ -1,3 +1,5 @@
+import { encodeWav, everyStep, pauseAt, rmsDb, seeded, toBase64 } from '@html-games/sound';
+import { random } from '../random';
 import { place, TUNNEL_SOUND, WHISTLE_SIGNALS, type EngineState, type HoldId, type ReactorState, type SoundId, type WhistleSignal } from '../cues';
 import { Synth } from '../synth';
 import { barEvents, timeline, type BarPlan, type MusicInput } from './director';
@@ -66,7 +68,7 @@ async function render(name: string, piece: Piece, inputs: readonly MusicInput[])
     (p) => `${String(p.bar + 1).padStart(2)} L${p.level} ${p.layers.join(' ')}${p.stingers.map((s) => ` [${s.id}]`).join('')}`,
   );
   const data = [audio.getChannelData(0), audio.getChannelData(1)];
-  return { name, wav: base64(wav(data, audio.sampleRate)), mid: base64(writeMidi(notes, piece.tempo, piece.beatsPerBar, piece.beatUnit)), log };
+  return { name, wav: toBase64(encodeWav(data, audio.sampleRate)), mid: toBase64(writeMidi(notes, piece.tempo, piece.beatsPerBar, piece.beatUnit)), log };
 }
 
 /**
@@ -75,16 +77,7 @@ async function render(name: string, piece: Piece, inputs: readonly MusicInput[])
  * fair measure of what the music costs in a battle.
  */
 function byBar(ctx: OfflineAudioContext, plans: readonly BarPlan[], bar: number, play: (plan: BarPlan, start: number) => void): void {
-  const QUANTUM = 128;
-  plans.forEach((plan, i) => {
-    const start = i * bar;
-    const frame = Math.floor(((start - 0.1) * ctx.sampleRate) / QUANTUM) * QUANTUM;
-    if (frame <= 0) return play(plan, start);
-    void ctx.suspend(frame / ctx.sampleRate).then(() => {
-      play(plan, start);
-      void ctx.resume();
-    });
-  });
+  plans.forEach((plan, i) => pauseAt(ctx, i * bar - 0.1, () => play(plan, i * bar)));
 }
 
 /** Each voice alone, in its register: two bars (4/4 at `AUDITION_TEMPO`), then a bar to ring out. */
@@ -134,7 +127,7 @@ async function renderVoices(): Promise<Render> {
   byBar(ctx, plans, bar, (plan, start) => engine.playBar(barEvents(piece, plan), start, bar / 4));
   const audio = await ctx.startRendering();
   const log = ids.map((voice, i) => `${(i * SLOT * bar).toFixed(1).padStart(6)} s  ${voice}`);
-  return { name: 'voices', wav: base64(wav([audio.getChannelData(0), audio.getChannelData(1)], audio.sampleRate)), log };
+  return { name: 'voices', wav: toBase64(encodeWav([audio.getChannelData(0), audio.getChannelData(1)], audio.sampleRate)), log };
 }
 
 /**
@@ -143,33 +136,38 @@ async function renderVoices(): Promise<Render> {
  * one voice only needs its audition.
  */
 export async function renderAll(only?: 'sounds' | 'voices' | 'demos'): Promise<Render[]> {
-  if (only === 'sounds') return [await renderSounds()];
-  const out: Render[] = [await renderSounds(), await renderVoices()];
+  if (only === 'sounds') return [await repeatable(renderSounds)];
+  const out: Render[] = [await repeatable(renderSounds), await repeatable(renderVoices)];
   if (only === 'voices') return out.slice(1);
   for (const piece of new Set(Object.values(PIECES))) {
-    out.push(await render(`${piece.id}-demo`, piece, DEMO));
-    if (!only) out.push(await renderBattle(piece));
+    out.push(await repeatable(() => render(`${piece.id}-demo`, piece, DEMO)));
+    if (!only) out.push(await repeatable(() => renderBattle(piece)));
   }
   return out;
 }
 
+/**
+ * Each render rolls the same seeded run of numbers from its start (`random`: every shot's pitch and
+ * level, the noise, the players' timing), so it comes out the same every time, whichever others are
+ * rendered with it. A render that differs from the last one is a change in the sound
+ * (`node ../../packages/sound/scripts/compare.mjs before/ after/`).
+ */
+async function repeatable<T>(fn: () => Promise<T>): Promise<T> {
+  const was = random.use(seeded(1));
+  try {
+    return await fn();
+  } finally {
+    random.use(was);
+  }
+}
+
 /** A sound effect at a time in the scripted battle; no position = on board the Behemoth. */
-interface Sfx {
+export interface Sfx {
   t: number;
   sound: SoundId;
   size: number;
   x?: number;
   y?: number;
-}
-
-/** A small seeded generator, so every render of the battle is the same battle. */
-function seeded(seed: number): () => number {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 /** How often each kind of action happens (per second) over a stretch of the battle. */
@@ -187,7 +185,7 @@ interface Activity {
  * approach, the fight building, a siege tank (its gun every 5 s, a critical alarm), its death,
  * and the fight dying down. Positions are sim units from the Behemoth (+x ahead).
  */
-function battle(bar: number): Sfx[] {
+export function battle(bar: number): Sfx[] {
   const rng = seeded(7);
   const r = (lo: number, hi: number) => lo + rng() * (hi - lo);
   const out: Sfx[] = [];
@@ -245,9 +243,9 @@ function battle(bar: number): Sfx[] {
   return out.sort((p, q) => p.t - q.t);
 }
 
-const DRIVE: EngineState = { speed: 0.6, load: 0.5, treadWear: 0.1, running: true };
-const REACTOR: ReactorState = { charge: 0.8, damage: 0.1, meltdown: 0 };
-const CRUISE_FRAC = 0.6;
+export const DRIVE: EngineState = { speed: 0.6, load: 0.5, treadWear: 0.1, running: true };
+export const REACTOR: ReactorState = { charge: 0.8, damage: 0.1, meltdown: 0 };
+export const CRUISE_FRAC = 0.6;
 /** How often the battle steps (frames, a multiple of the 128-frame render quantum: ~46 ms). */
 const STEP = 128 * 16;
 
@@ -294,29 +292,25 @@ async function renderBattle(piece: Piece): Promise<Render> {
   plan(0.3);
   const sfx = battle(bar);
   let next = 0;
-  for (let frame = STEP; frame < ctx.length - STEP; frame += STEP) {
-    const t = frame / SAMPLE_RATE;
-    void ctx.suspend(t).then(() => {
-      voices.voices = 0;
-      plan(t + 0.3);
-      synth.update(DRIVE, false, CRUISE_FRAC, REACTOR);
-      for (; next < sfx.length && sfx[next]!.t < t + STEP / SAMPLE_RATE; next++) {
-        const e = sfx[next]!;
-        e.t = t; // when it actually played
-        const placed = place({ x: 0, y: 0 }, e);
-        synth.play(e.sound, e.size, placed);
-        const duck = duckFor(e.sound, e.size, placed);
-        if (duck) music.duck(duck);
-      }
-      void ctx.resume();
-    });
-  }
+  everyStep(ctx, STEP / SAMPLE_RATE, (t, dt) => {
+    voices.voices = 0;
+    plan(t + 0.3);
+    synth.update(DRIVE, false, CRUISE_FRAC, REACTOR);
+    for (; next < sfx.length && sfx[next]!.t < t + dt; next++) {
+      const e = sfx[next]!;
+      e.t = t; // when it actually played
+      const placed = place({ x: 0, y: 0 }, e);
+      synth.play(e.sound, e.size, placed);
+      const duck = duckFor(e.sound, e.size, placed);
+      if (duck) music.duck(duck);
+    }
+  });
   const audio = await ctx.startRendering();
   const ch = [0, 1, 2, 3].map((c) => audio.getChannelData(c));
   const fx = [ch[0]!, ch[1]!];
   const mu = [ch[2]!, ch[3]!];
   const sum = [0, 1].map((c) => fx[c]!.map((v, i) => v + mu[c]![i]!));
-  return { name: `${piece.id}-battle`, wav: base64(wav(sum, audio.sampleRate)), log: audibility(sfx, fx, mu, audio.sampleRate) };
+  return { name: `${piece.id}-battle`, wav: toBase64(encodeWav(sum, audio.sampleRate)), log: audibility(sfx, fx, mu, audio.sampleRate) };
 }
 
 /** One entry of the sound effects' audition: a sound (or a burst of it), its size, how far off, and how long it gets. */
@@ -501,28 +495,16 @@ async function renderSounds(): Promise<Render> {
   shots.push({ t: at, go: () => synth.setTrain({ roll: 0, rolling: stood, work: 0, engine: stood, lead: null, raider: null, danger: null }) });
   shots.sort((a, b) => a.t - b.t);
 
-  const QUANTUM = 128 * 4;
   let next = 0;
-  for (let frame = QUANTUM; frame < ctx.length - QUANTUM; frame += QUANTUM) {
-    const t = frame / SAMPLE_RATE;
-    void ctx.suspend(t).then(() => {
-      voices.voices = 0;
-      // The held sounds fade when nothing triggers them (the game calls this every frame).
-      synth.update({ speed: 0, load: 0, treadWear: 0, running: false }, false, CRUISE_FRAC, quiet);
-      for (; next < shots.length && shots[next]!.t < t + QUANTUM / SAMPLE_RATE; next++) shots[next]!.go();
-      for (const s of spans) if (t >= s.from && t < s.to) s.each();
-      void ctx.resume();
-    });
-  }
+  everyStep(ctx, (128 * 4) / SAMPLE_RATE, (t, dt) => {
+    voices.voices = 0;
+    // The held sounds fade when nothing triggers them (the game calls this every frame).
+    synth.update({ speed: 0, load: 0, treadWear: 0, running: false }, false, CRUISE_FRAC, quiet);
+    for (; next < shots.length && shots[next]!.t < t + dt; next++) shots[next]!.go();
+    for (const s of spans) if (t >= s.from && t < s.to) s.each();
+  });
   const audio = await ctx.startRendering();
-  return { name: 'sounds', wav: base64(wav([audio.getChannelData(0), audio.getChannelData(1)], audio.sampleRate)), log };
-}
-
-/** RMS level in dB over a window, both channels together. */
-function rmsDb(data: Float32Array[], from: number, to: number): number {
-  let sum = 0;
-  for (const d of data) for (let i = from; i < to; i++) sum += d[i]! * d[i]!;
-  return 10 * Math.log10(sum / (data.length * (to - from)) + 1e-12);
+  return { name: 'sounds', wav: toBase64(encodeWav([audio.getChannelData(0), audio.getChannelData(1)], audio.sampleRate)), log };
 }
 
 /** For each kind of sound: how far above the (ducked) music it lands, over its first `ONSET`. */
@@ -548,34 +530,4 @@ function audibility(sfx: readonly Sfx[], fx: Float32Array[], mu: Float32Array[],
     `Under the music (${under.length} of ${sfx.length}):`,
     ...under,
   ];
-}
-
-/** 16-bit PCM WAV. */
-function wav(data: Float32Array[], sampleRate: number): Uint8Array {
-  const chans = data.length;
-  const len = data[0]!.length;
-  const out = new DataView(new ArrayBuffer(44 + len * chans * 2));
-  const str = (at: number, s: string) => [...s].forEach((c, i) => out.setUint8(at + i, c.charCodeAt(0)));
-  str(0, 'RIFF');
-  out.setUint32(4, 36 + len * chans * 2, true);
-  str(8, 'WAVEfmt ');
-  out.setUint32(16, 16, true);
-  out.setUint16(20, 1, true);
-  out.setUint16(22, chans, true);
-  out.setUint32(24, sampleRate, true);
-  out.setUint32(28, sampleRate * chans * 2, true);
-  out.setUint16(32, chans * 2, true);
-  out.setUint16(34, 16, true);
-  str(36, 'data');
-  out.setUint32(40, len * chans * 2, true);
-  for (let i = 0, at = 44; i < len; i++) {
-    for (let c = 0; c < chans; c++, at += 2) out.setInt16(at, Math.max(-1, Math.min(1, data[c]![i]!)) * 0x7fff, true);
-  }
-  return new Uint8Array(out.buffer);
-}
-
-function base64(bytes: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
 }

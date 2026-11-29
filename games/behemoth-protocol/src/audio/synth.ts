@@ -1,5 +1,7 @@
 import { STEREO } from '../content/tuning';
 import { HEARING, levelFactor, pitchFactor, WHISTLE_SIGNALS, type EngineState, type HoldId, type Placement, type ReactorState, type SoundId, type TrainSound, type WhistleSignal } from './cues';
+import { bandedTail, channel as placed, master, noiseBuffer, type Channel as Placed } from '@html-games/sound';
+import { random } from './random';
 
 /**
  * Procedural battle sound (SPEC §11.4) on Web Audio. No sample files: every sound is built from
@@ -115,8 +117,8 @@ interface Bank {
 
 const banks = new WeakMap<BaseAudioContext, Bank>();
 
-const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
-const vary = (v: number, pct = 0.06) => v * (1 + (Math.random() * 2 - 1) * pct);
+const rand = (lo: number, hi: number) => lo + random() * (hi - lo);
+const vary = (v: number, pct = 0.06) => v * (1 + (random() * 2 - 1) * pct);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Noise and impulse buffers, made once per audio context (a few tens of ms of math). */
@@ -129,39 +131,15 @@ function bank(ctx: BaseAudioContext): Bank {
     fill(buf.getChannelData(0));
     return buf;
   };
-  const white = mono(2, (d) => {
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  });
-  // Paul Kellet's pink filter: -3 dB/octave, the "body" of most real noises.
-  const pink = mono(2, (d) => {
-    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-    for (let i = 0; i < d.length; i++) {
-      const w = Math.random() * 2 - 1;
-      b0 = 0.99886 * b0 + w * 0.0555179;
-      b1 = 0.99332 * b1 + w * 0.0750759;
-      b2 = 0.969 * b2 + w * 0.153852;
-      b3 = 0.8665 * b3 + w * 0.3104856;
-      b4 = 0.55 * b4 + w * 0.5329522;
-      b5 = -0.7616 * b5 - w * 0.016898;
-      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
-      b6 = w * 0.115926;
-    }
-  });
-  // Brown (red) noise: integrated white, -6 dB/octave. Rumble.
-  const brown = mono(2, (d) => {
-    let last = 0;
-    for (let i = 0; i < d.length; i++) {
-      last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-      d[i] = last * 3.5;
-    }
-  });
+  // White, pink (-3 dB an octave: the body of most real noises), and brown (-6 dB: rumble).
+  const [white, pink, brown] = (['white', 'pink', 'brown'] as const).map((colour) => noiseBuffer(ctx, colour, { seconds: 2, random })) as [AudioBuffer, AudioBuffer, AudioBuffer];
   // Sparse random clicks of random weight: debris, splinters, fire, droplets, rubble.
   const crackle = mono(4, (d) => {
     for (let i = 0; i < d.length; i++) {
-      if (Math.random() > 0.0016) continue;
-      const amp = Math.random() ** 2.5 * (Math.random() < 0.5 ? -1 : 1);
+      if (random() > 0.0016) continue;
+      const amp = random() ** 2.5 * (random() < 0.5 ? -1 : 1);
       const len = Math.floor(sr * rand(0.0004, 0.004));
-      for (let j = 0; j < len && i + j < d.length; j++) d[i + j]! += amp * Math.exp((-5 * j) / len) * (Math.random() * 2 - 1);
+      for (let j = 0; j < len && i + j < d.length; j++) d[i + j]! += amp * Math.exp((-5 * j) / len) * (random() * 2 - 1);
     }
   });
   const made: Bank = { noise: { white, pink, brown, crackle }, treads: treadBuffer(ctx), rails: railBuffer(ctx), impulse: outdoorImpulse(ctx), cab: cabImpulse(ctx), drive: driveCurve(2.4) };
@@ -194,7 +172,7 @@ function treadBuffer(ctx: BaseAudioContext): AudioBuffer {
       let lp = 0;
       for (let j = 0; j < len; j++) {
         const t = j / sr;
-        lp += 0.15 * (Math.random() * 2 - 1 - lp);
+        lp += 0.15 * (random() * 2 - 1 - lp);
         const v = lp * Math.exp(-t * 160) * 1.4 + Math.sin(2 * Math.PI * ring * t) * Math.exp(-t * 70) * 0.25 + Math.sin(2 * Math.PI * thunk * t) * Math.exp(-t * 40) * 0.6;
         const idx = (at + j + size) % size;
         d[idx]! += v * amp;
@@ -232,7 +210,7 @@ function railBuffer(ctx: BaseAudioContext): AudioBuffer {
         let lp = 0;
         for (let j = 0; j < len; j++) {
           const t = j / sr;
-          lp += 0.22 * (Math.random() * 2 - 1 - lp);
+          lp += 0.22 * (random() * 2 - 1 - lp);
           const v = lp * Math.exp(-t * 130) * 1.5 + Math.sin(2 * Math.PI * ring * t) * Math.exp(-t * 55) * 0.2 + Math.sin(2 * Math.PI * thud * t) * Math.exp(-t * 32) * 0.7;
           d[(at + j + size) % size]! += v * amp;
         }
@@ -252,25 +230,14 @@ function outdoorImpulse(ctx: BaseAudioContext): AudioBuffer {
   const sr = ctx.sampleRate;
   const len = Math.floor(sr * 2.6);
   const buf = ctx.createBuffer(2, len, sr);
-  const kLow = 1 - Math.exp((-2 * Math.PI * 300) / sr);
-  const kMid = 1 - Math.exp((-2 * Math.PI * 2500) / sr);
-  const fall = (t: number, t60: number) => Math.exp((-6.9 * t) / t60);
   for (let ch = 0; ch < 2; ch++) {
     const d = buf.getChannelData(ch);
     const pre = Math.floor(sr * 0.012);
-    let low = 0;
-    let mid = 0;
-    for (let i = pre; i < len; i++) {
-      const t = (i - pre) / sr;
-      const x = Math.random() * 2 - 1;
-      low += kLow * (x - low);
-      mid += kMid * (x - mid);
-      d[i] = 0.3 * Math.min(1, t / 0.08) * (low * 2 * fall(t, 2.4) + (mid - low) * fall(t, 1.5) + (x - mid) * 0.6 * fall(t, 0.5));
-    }
+    bandedTail(d, sr, { pre, level: 0.3, fadeIn: 0.08, lowBelow: 300, highAbove: 2500, low: [2, 2.4], mid: [1, 1.5], high: [0.6, 0.5] }, random);
     for (let r = 0; r < 9; r++) {
       const t = rand(0.02, 0.45);
       const at = pre + Math.floor(sr * t);
-      const amp = rand(0.5, 1) * Math.exp(-t / 0.25) * (Math.random() < 0.5 ? -1 : 1);
+      const amp = rand(0.5, 1) * Math.exp(-t / 0.25) * (random() < 0.5 ? -1 : 1);
       // A later slap has come further: smeared over more samples, so duller.
       const smear = 2 + Math.floor(t * 60);
       for (let j = 0; j < smear * 4; j++) d[at + j]! += (amp / smear) * Math.exp(-j / smear);
@@ -295,7 +262,7 @@ function cabImpulse(ctx: BaseAudioContext): AudioBuffer {
     let lp = 0;
     for (let i = pre; i < len; i++) {
       const t = (i - pre) / sr;
-      lp += kLow * (Math.random() * 2 - 1 - lp);
+      lp += kLow * (random() * 2 - 1 - lp);
       let ring = 0;
       for (const m of modes) ring += Math.sin(m.w * i + m.phase);
       d[i] = (lp + ring * 0.12) * Math.exp((-6.9 * t) / 0.22);
@@ -383,10 +350,14 @@ class Voice {
     return this.drive;
   }
 
-  /** How much of this sound comes back off the land as distinct echoes (`ECHOES`). */
+  /**
+   * How much of this sound comes back off the land as distinct echoes (`ECHOES`). The echoes ring
+   * on in the bus's own delay lines after the voice has gone (they are held at two channels so
+   * that they do: see `Synth`), so they don't keep its place: a voice counts against `MAX_VOICES`
+   * only while it is itself sounding. `npm run bench:sound` checks that letting voices go cuts nothing.
+   */
   echo(amount: number): void {
     this.ch.echo.gain.value = amount;
-    this.end = Math.max(this.end, this.t + ECHOES[ECHOES.length - 1]![0] + 0.5);
   }
 
   /**
@@ -441,7 +412,7 @@ class Voice {
         // Slowed down: a shudder, not a hiss, but quick enough to shake a short sound more than once.
         src.playbackRate.value = 0.45;
         src.connect(by);
-        src.start(t0, Math.random());
+        src.start(t0, random());
         src.stop(stop);
       }
     }
@@ -474,7 +445,7 @@ class Voice {
     src.loop = true;
     src.playbackRate.value = (o.rate ?? vary(1, 0.03)) * this.pitch;
     src.connect(o.f !== undefined || o.type ? this.filter(o, t0, gain) : gain);
-    src.start(t0, Math.random() * buf.duration);
+    src.start(t0, random() * buf.duration);
     src.stop(stop);
   }
 
@@ -778,7 +749,7 @@ const RECIPES: Record<SoundId, Recipe> = {
     v.modes(vary(230, 0.15), PLATE, 0.15 + 0.1 * s, 0.18);
     v.tone({ f: 120, f1: 55, glide: 0.08, peak: 0.25 + 0.2 * s, attack: 0.001, decay: 0.09 });
     v.noise({ color: 'crackle', type: 'bandpass', f: 1600, q: 0.8, peak: 0.25, attack: 0.003, decay: 0.12, delay: 0.01 });
-    if (Math.random() < RICOCHET_WHINE) {
+    if (random() < RICOCHET_WHINE) {
       const f = vary(2400, 0.25);
       v.tone({ f, f1: f * rand(0.35, 0.5), glide: rand(0.25, 0.45), peak: 0.1, attack: 0.008, decay: rand(0.3, 0.5), delay: 0.012 });
     }
@@ -797,7 +768,7 @@ const RECIPES: Record<SoundId, Recipe> = {
   vehicleKill: (v, s) => {
     blast(v, s * 0.9);
     v.modes(vary(180, 0.15), BAR, 0.15, 0.6, 0.05);
-    const pops = Math.round(1 + 3 * Math.min(s, 1) * Math.random());
+    const pops = Math.round(1 + 3 * Math.min(s, 1) * random());
     for (let i = 0; i < pops; i++) {
       const delay = rand(0.25, 1.4);
       v.noise({ color: 'pink', f: 2000, peak: 0.35, attack: 0.001, decay: 0.12, delay });
@@ -822,7 +793,7 @@ const RECIPES: Record<SoundId, Recipe> = {
   // A tree going down: the trunk creaks and snaps, splintering, the canopy thrashing, the thud.
   wood: (v, s) => {
     v.tone({ type: 'sawtooth', f: vary(260, 0.2), f1: 150, glide: 0.18, peak: 0.12 * s, attack: 0.02, decay: 0.2, filter: { type: 'bandpass', f: 700, q: 6 } });
-    const snaps = 2 + Math.floor(Math.random() * 3);
+    const snaps = 2 + Math.floor(random() * 3);
     let at = 0;
     for (let i = 0; i < snaps; i++) {
       v.noise({ type: 'bandpass', f: vary(1800, 0.25), q: 2, peak: 0.6, attack: 0.0005, decay: 0.03, delay: at });
@@ -840,7 +811,7 @@ const RECIPES: Record<SoundId, Recipe> = {
     v.noise({ color: 'crackle', type: 'bandpass', f: 900, q: 0.6, peak: 1.2, attack: 0.05, decay: 1.6, delay: 0.05 });
     v.noise({ color: 'crackle', type: 'bandpass', f: 4500, q: 1, peak: 0.25 * s, attack: 0.02, decay: 0.8, delay: 0.03 });
     v.tone({ f: 55, f1: 30, glide: 0.8, peak: 0.6, attack: 0.02, decay: 1.2 });
-    const thuds = 2 + Math.floor(Math.random() * 3);
+    const thuds = 2 + Math.floor(random() * 3);
     for (let i = 0; i < thuds; i++) {
       const delay = rand(0.2, 1.3);
       v.tone({ f: vary(75, 0.2), f1: 38, glide: 0.1, peak: 0.3 * s, attack: 0.002, decay: 0.2, delay });
@@ -1084,6 +1055,7 @@ interface Channel {
   echo: GainNode;
   /** Past the pan, for layers spread across both ears. */
   wide: GainNode;
+  placed: Placed;
 }
 
 /**
@@ -1091,33 +1063,18 @@ interface Channel {
  * reverb, the echoes, and the cab, and a second way in that skips the pan (`wide`).
  */
 function channel(s: Synth, level: number, at: Placement): Channel {
-  const ctx = s.ctx;
-  const input = ctx.createGain();
-  input.gain.value = level;
-  const lp = ctx.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.frequency.value = distanceCutoff(at.distance);
-  const pan = ctx.createStereoPanner();
-  pan.pan.value = at.pan;
-  const send = ctx.createGain();
-  send.gain.value = reverbSend(at.distance, at.distance === 0);
-  const echo = ctx.createGain();
-  echo.gain.value = 0;
-  const cab = ctx.createGain();
-  cab.gain.value = cabSend(at.distance);
-  const wide = ctx.createGain();
-  wide.gain.value = level;
-  input.connect(lp).connect(pan).connect(s.bus);
-  pan.connect(send).connect(s.reverbIn);
-  pan.connect(echo).connect(s.echoIn);
-  lp.connect(cab).connect(s.cabIn);
-  wide.connect(s.bus);
-  return { input, lp, pan, send, echo, wide };
-}
-
-/** Lets a finished channel go. */
-function release(ch: Channel): void {
-  for (const n of [ch.input, ch.lp, ch.pan, ch.send, ch.echo, ch.wide]) n.disconnect();
+  const c = placed(s.ctx, s.bus, {
+    level,
+    cutoff: distanceCutoff(at.distance),
+    pan: at.pan,
+    wide: true,
+    sends: [
+      { to: s.reverbIn, level: reverbSend(at.distance, at.distance === 0) },
+      { to: s.echoIn, level: 0 },
+      { to: s.cabIn, level: cabSend(at.distance), beforePan: true },
+    ],
+  });
+  return { input: c.level!, lp: c.filter!, pan: c.pan, send: c.sends[0]!, echo: c.sends[1]!, wide: c.wide!, placed: c };
 }
 
 /** A looping source of a bank buffer. */
@@ -1125,7 +1082,7 @@ function loopSource(ctx: AudioContext, buf: AudioBuffer): AudioBufferSourceNode 
   const src = ctx.createBufferSource();
   src.buffer = buf;
   src.loop = true;
-  src.start(ctx.currentTime, Math.random() * buf.duration);
+  src.start(ctx.currentTime, random() * buf.duration);
   return src;
 }
 
@@ -1216,7 +1173,7 @@ class Hold {
 
   stop(): void {
     for (const n of this.sources) n.stop();
-    release(this.ch);
+    this.ch.placed.release();
   }
 }
 
@@ -1333,7 +1290,7 @@ class EngineLoop {
     this.body.gain.setTargetAtTime(0.35 + 0.35 * load, t, 0.2);
     this.rumble.gain.setTargetAtTime(ENGINE.rumble * (0.3 + speed), t, 0.3);
     // The clatter buffer is cut for cruise speed. Worn treads judder: the rate stumbles.
-    const judder = e.treadWear > 0.3 && Math.random() < e.treadWear * 0.15 ? rand(-0.25, 0.1) * e.treadWear : 0;
+    const judder = e.treadWear > 0.3 && random() < e.treadWear * 0.15 ? rand(-0.25, 0.1) * e.treadWear : 0;
     const rate = Math.max(0.02, speed / cruiseFrac + judder);
     this.treads.playbackRate.setTargetAtTime(rate, t, judder ? 0.02 : 0.15);
     this.treadGain.gain.setTargetAtTime(ENGINE.treads * Math.min(1, speed * 3), t, 0.15);
@@ -1434,8 +1391,8 @@ class TrainLoop {
     for (const ch of [this.wheels, this.engine]) ch.input.gain.setTargetAtTime(0, t, 0.05);
     for (const n of this.sources) n.stop(t + 0.4);
     setTimeout(() => {
-      release(this.wheels);
-      release(this.engine);
+      this.wheels.placed.release();
+      this.engine.placed.release();
     }, 500);
   }
 }
@@ -1479,7 +1436,7 @@ class WeatherLoop {
   update(kind: 'night' | 'storm' | null, squall: number): void {
     const t = this.s.ctx.currentTime;
     // Gusts: a slow random walk on top of the squall.
-    this.gust = Math.max(-1, Math.min(1, this.gust + (Math.random() - 0.5) * 0.12));
+    this.gust = Math.max(-1, Math.min(1, this.gust + (random() - 0.5) * 0.12));
     const wobble = 1 + 0.35 * this.gust;
     const wind = kind === 'night' ? WEATHER.night : kind === 'storm' ? (WEATHER.base + WEATHER.squall * squall) * wobble : 0;
     this.wind.gain.setTargetAtTime(Math.max(0, wind), t, 0.4);
@@ -1608,19 +1565,10 @@ export class Synth {
     destination: AudioNode,
   ) {
     this.bank = bank(ctx);
-    this.bus = ctx.createGain();
-    this.bus.gain.value = 0;
-    this.bus.gain.setTargetAtTime(1, ctx.currentTime, 0.2);
     // Glue and protection: a compressor rides the big blasts so nothing clips.
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -16;
-    comp.knee.value = 8;
-    comp.ratio.value = 5;
-    comp.attack.value = 0.004;
-    comp.release.value = 0.25;
-    const master = ctx.createGain();
-    master.gain.value = 0.9;
-    this.bus.connect(comp).connect(master).connect(destination);
+    const out = master(ctx, destination, { level: 0, trim: 0.9, limiter: { threshold: -16, knee: 8, ratio: 5, attack: 0.004, release: 0.25 } });
+    this.bus = out.input;
+    out.fade(1, 0.2);
     this.reverbIn = ctx.createGain();
     const verb = ctx.createConvolver();
     verb.buffer = this.bank.impulse;
@@ -1634,6 +1582,13 @@ export class Synth {
       delay.delayTime.value = seconds;
       const dull = ctx.createBiquadFilter();
       dull.frequency.value = cutoff;
+      // Held at two channels: a delay whose input goes away (the last voice let go) would otherwise
+      // drop to one channel, and a browser empties a delay line when its channel count changes,
+      // cutting the echoes still on their way back.
+      for (const n of [delay, dull]) {
+        n.channelCount = 2;
+        n.channelCountMode = 'explicit';
+      }
       const back = ctx.createGain();
       back.gain.value = level;
       const pan = ctx.createStereoPanner();
@@ -1658,17 +1613,24 @@ export class Synth {
   play(sound: SoundId, size: number, at: Placement, signal?: WhistleSignal): void {
     if (!this.running || this.voices >= MAX_VOICES) return;
     const ctx = this.ctx;
-    const ch = channel(this, LEVEL[sound] * levelFactor(sound, Math.random()) * at.gain, at);
+    const ch = channel(this, LEVEL[sound] * levelFactor(sound, random()) * at.gain, at);
     const near = clamp(1 - (at.distance - HEARING.near) / (NEAR - HEARING.near), 0, 1);
-    const v = new Voice(ctx, this.bank, ctx.currentTime + 0.005, ch, pitchFactor(sound, Math.random()), near);
+    const v = new Voice(ctx, this.bank, ctx.currentTime + 0.005, ch, pitchFactor(sound, random()), near);
     RECIPES[sound](v, size, signal);
     this.voices++;
-    // Disconnect once it (and its reverb send) has died away.
-    const life = v.end - ctx.currentTime + 0.1;
-    setTimeout(() => {
-      release(ch);
+    // Let it go once its own sound has died away (what it sent to the reverb and the echoes rings on without it).
+    this.after(v.end - ctx.currentTime + 0.1, () => {
+      ch.placed.release();
       this.voices--;
-    }, life * 1000);
+    });
+  }
+
+  /**
+   * Runs `fn` once `seconds` have gone by: on a wall-clock timer, which keeps time with a live context.
+   * An offline render runs faster than the clock, so the sound bench (soundBench.ts) puts its own in.
+   */
+  after(seconds: number, fn: () => void): void {
+    setTimeout(fn, seconds * 1000);
   }
 
   hold(id: HoldId, at: Placement): void {

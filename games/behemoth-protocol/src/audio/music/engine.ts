@@ -1,5 +1,7 @@
 import type { NoteEvent } from './director';
 import type { Duck } from './duck';
+import { bandedTail, noiseBuffer } from '@html-games/sound';
+import { random } from '../random';
 import type { VoiceId } from './score';
 
 /**
@@ -165,15 +167,13 @@ type Voice = (ctx: BaseAudioContext, out: AudioNode, note: Shot) => void;
 
 const noises = new WeakMap<BaseAudioContext, AudioBuffer>();
 const waves = new WeakMap<BaseAudioContext, Map<string, PeriodicWave>>();
-const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
+const rand = (lo: number, hi: number) => lo + random() * (hi - lo);
 const hz = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12);
 
 function noise(ctx: BaseAudioContext): AudioBufferSourceNode {
   let buf = noises.get(ctx);
   if (!buf) {
-    buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    buf = noiseBuffer(ctx, 'white', { seconds: 2, random });
     noises.set(ctx, buf);
   }
   const src = ctx.createBufferSource();
@@ -725,25 +725,13 @@ function hall(ctx: BaseAudioContext): AudioBuffer {
   const len = Math.round(sr * HALL_SECONDS);
   const pre = Math.round(sr * 0.022);
   const buf = ctx.createBuffer(2, len, sr);
-  const kLow = 1 - Math.exp((-2 * Math.PI * HALL.lowBelow) / sr);
-  const kMid = 1 - Math.exp((-2 * Math.PI * HALL.highAbove) / sr);
-  const fall = (seconds: number, rt: number) => Math.exp((-6.9 * seconds) / rt);
   for (let ch = 0; ch < 2; ch++) {
     const d = buf.getChannelData(ch);
-    let low = 0;
-    let mid = 0;
-    for (let i = pre; i < len; i++) {
-      const s = (i - pre) / sr;
-      const x = Math.random() * 2 - 1;
-      low += kLow * (x - low);
-      mid += kMid * (x - mid);
-      const bands = low * fall(s, HALL.low) + (mid - low) * fall(s, HALL.mid) + (x - mid) * fall(s, HALL.high);
-      d[i] = 0.07 * Math.min(1, s / 0.06) * bands;
-    }
+    bandedTail(d, sr, { pre, level: 0.07, fadeIn: 0.06, lowBelow: HALL.lowBelow, highAbove: HALL.highAbove, low: [1, HALL.low], mid: [1, HALL.mid], high: [1, HALL.high] }, random);
     for (let k = 0; k < 12; k++) {
-      const s = 0.003 + Math.random() * 0.07;
+      const s = 0.003 + random() * 0.07;
       const at = pre + Math.round(s * sr);
-      const amp = (Math.random() < 0.5 ? -1 : 1) * (0.75 - 6 * s);
+      const amp = (random() < 0.5 ? -1 : 1) * (0.75 - 6 * s);
       d[at] = d[at]! + amp;
       d[at + 1] = d[at + 1]! + amp * 0.5;
     }

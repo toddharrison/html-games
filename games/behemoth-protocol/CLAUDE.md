@@ -16,6 +16,7 @@ This game is one workspace in the html-games monorepo. The repo-wide rules (layo
 - TypeScript (strict), Vite, Phaser, Vitest. Static hosting; no backend.
 - **`src/sim/` is pure TS with no Phaser imports**: deterministic, unit-tested, fixed 60 Hz timestep. Phaser scenes only render sim state and turn input into commands.
 - **All randomness goes through the seeded RNG** (`sim/rng.ts`). Never use `Math.random()` in sim code.
+- **Sound rolls `random`, never `Math.random`.** Every roll in `src/audio/` goes through `random` (`src/audio/random.ts`), so offline renders are seeded and repeat. The shared sound tooling and its rules are in [packages/sound](../../packages/sound/CLAUDE.md): read it before working on sound.
 - **Content is data-driven:** weapons, enemies, chassis, add-ons, terrain, biomes, etc. are typed tables in `src/content/`. Game-wide tuning knobs (anything not per unit, weapon, chassis, etc.) all live in `src/content/tuning.ts`; don't scatter tuning numbers through sim code. Behaviors and projectile types are reusable pieces combined per unit or weapon.
 - Sim code must not assume a camera view (a side-on battle mode may be added later). Hits report an abstract arc (front-left/front-right/rear/left/right/top).
 - Chunky pixel art at a low internal resolution with integer scaling (`pixelArt: true`). Placeholder sprites are generated in code. The Behemoth is composed of independent component sprites.

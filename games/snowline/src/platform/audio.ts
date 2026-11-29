@@ -6,6 +6,7 @@
 // a fire), wildlife, the kid's own sounds, and music. The browser only allows sound after a key or click,
 // so `start` is called on the first one. `render` plays a moment offline into a buffer, for `npm run listen`.
 
+import { bus as mixBus, everyStep, master, quietWhenHidden, seeded, stopwatch, type BenchRun, type Bus, type Random } from '@html-games/sound';
 import { FLIGHT_MINUTES } from '../content/arc.ts';
 import { MIN } from '../content/balance.ts';
 import { flightNow } from '../sim/arc.ts';
@@ -16,7 +17,7 @@ import { Ambience } from './ambience.ts';
 import { effect } from './effects.ts';
 import { playPiece } from './music.ts';
 import { Samples } from './samples.ts';
-import { filter, Layer, looped, makeVerb, noiseBuffers, rand, textures, type Kit } from './synth.ts';
+import { filter, Layer, looped, makeVerb, noiseBuffers, rand, random, textures, type Kit } from './synth.ts';
 import { TUNE } from './tune.ts';
 
 /** Above this game speed (asleep, hours passing in seconds) the valley goes quiet. */
@@ -34,7 +35,7 @@ export class Sound {
   private master: GainNode | null = null;
   /** The kid's own sounds (steps, work, what happens to them) play here. */
   private kit: Kit | null = null;
-  private buses: Partial<Record<Part, GainNode[]>> = {};
+  private buses: Partial<Record<Part, Bus>> = {};
   private ambience: Ambience | null = null;
   private drone: Layer | null = null;
   private recordedPlane = false;
@@ -46,6 +47,8 @@ export class Sound {
   private ready: Promise<void> = Promise.resolve();
   /** Pieces already played this run (each plays once). */
   private played = new Set<string>();
+  /** An offline render's own seeded rolls (`render`); null in play, where every roll is Math.random. */
+  private rolls: Random | null = null;
   muted = settings.get<boolean>('muted', false);
   volume = settings.get<number>('volume', 0.8);
   /** How loud each layer is. (Music used to be a switch: off there is 0 here.) */
@@ -57,14 +60,10 @@ export class Sound {
     try {
       const ctx = given ?? new AudioContext();
       this.ctx = ctx;
-      this.master = ctx.createGain();
-      this.master.gain.value = this.muted && !given ? 0 : this.volume;
       // A gentle limiter, so thunder and a fall together never clip.
-      const limit = ctx.createDynamicsCompressor();
-      limit.threshold.value = -10;
-      limit.knee.value = 8;
-      limit.ratio.value = 4;
-      this.master.connect(limit).connect(ctx.destination);
+      this.master = master(ctx, ctx.destination, { level: this.muted && !given ? 0 : this.volume, limiter: { threshold: -10, knee: 8, ratio: 4 } }).input;
+      // A hidden tab's game has stopped: so does its sound, until it's seen again.
+      if (ctx instanceof AudioContext) quietWhenHidden(ctx);
       this.soft = filter(ctx, 'lowpass', 18000, 0.5);
       this.softGain = ctx.createGain();
       // The top end taken down a little all the time: the user found everything too harsh.
@@ -73,13 +72,9 @@ export class Sound {
       const sources = { ctx, ...noiseBuffers(ctx), ...textures(ctx) };
       // A layer of the mix: what's sent straight out and what's sent into the echo both follow its volume.
       const bus = (part: Part, to: AudioNode): Kit => {
-        const out = ctx.createGain();
-        const send = ctx.createGain();
-        out.gain.value = send.gain.value = this.levels[part];
-        out.connect(to);
-        send.connect(verb);
-        this.buses[part] = [out, send];
-        return { ...sources, out, verb: send };
+        const layer = mixBus(ctx, { to, reverb: verb, level: this.levels[part] });
+        this.buses[part] = layer;
+        return { ...sources, out: layer.out, verb: layer.send! };
       };
       this.kit = bus('acts', this.soft);
       const bed = bus('bed', this.soft);
@@ -87,13 +82,15 @@ export class Sound {
       bus('music', this.master);
       // The ambience is built when the recordings are in (a moment), so each voice knows whether it has one.
       const acts = this.kit;
-      this.ready = this.samples.load(ctx).then(() => {
-        this.ambience = new Ambience(bed, life, this.samples);
-        // The search aircraft: a recorded propeller plane, duller the farther off it is; or a low drone.
-        const plane = this.samples.loop('plane');
-        this.recordedPlane = !!plane;
-        this.drone = plane ? new Layer(acts, looped(acts, plane), [filter(ctx, 'lowpass', 600)], 0, 0.25) : new Layer(acts, looped(acts, acts.brown), [filter(ctx, 'bandpass', 110, 6)]);
-      });
+      this.ready = this.samples.load(ctx).then(() =>
+        random.during(this.rolls, () => {
+          this.ambience = new Ambience(bed, life, this.samples);
+          // The search aircraft: a recorded propeller plane, duller the farther off it is; or a low drone.
+          const plane = this.samples.loop('plane');
+          this.recordedPlane = !!plane;
+          this.drone = plane ? new Layer(acts, looped(acts, plane), [filter(ctx, 'lowpass', 600)], 0, 0.25) : new Layer(acts, looped(acts, acts.brown), [filter(ctx, 'bandpass', 110, 6)]);
+        }),
+      );
     } catch {
       this.ctx = null;
     }
@@ -114,7 +111,7 @@ export class Sound {
   setLevel(part: Part, v: number): void {
     this.levels[part] = v;
     settings.set('levels', this.levels);
-    if (this.ctx) for (const g of this.buses[part] ?? []) g.gain.setTargetAtTime(v, this.ctx.currentTime, 0.1);
+    this.buses[part]?.set(v, 0.1);
   }
 
   /** A new run: every piece may play again. */
@@ -157,32 +154,46 @@ export class Sound {
       e.type === 'fire-lit' && s && (s.memory['fires-lit'] ?? 0) <= 1 ? 'fire' : e.type === 'viewpoint' ? 'view' : e.type === 'snow' ? 'snow' : e.type === 'over' && e.kind === 'rescue' ? 'rescue' : '';
     if (MUSIC_ON && piece && !this.played.has(piece) && this.levels.music > 0) {
       this.played.add(piece);
-      playPiece(ctx, this.buses.music![0]!, piece);
+      playPiece(ctx, this.buses.music!.out, piece);
     }
   }
 
   /**
    * Play a moment offline (npm run listen): `seconds` of what the kid hears at `s`, held still, into a
    * stereo buffer. The hearing is worked out by the caller (it doesn't change while the state is held).
+   * The render pauses `step` seconds apart to do what the app does each frame. `timing` is filled in with
+   * what it took (`npm run bench:sound`).
+   *
+   * It renders the same samples every time: the render's own code (building the sound, each step) rolls
+   * a seeded run of numbers, and the game playing in the same page goes on rolling Math.random.
    */
-  static async render(s: GameState, heard: Hearing, seconds: number, events: { at: number; e: SimEvent }[] = []): Promise<AudioBuffer> {
+  static async render(s: GameState, heard: Hearing, seconds: number, events: { at: number; e: SimEvent }[] = [], o: { step?: number; timing?: BenchRun } = {}): Promise<AudioBuffer> {
     const rate = 44100;
     const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
+    const began = performance.now();
     const sound = new Sound();
     sound.muted = false;
     sound.volume = 0.8;
     sound.levels = { bed: 1, life: 1, acts: 1, music: 1 };
-    sound.start(ctx);
+    const rolls = (sound.rolls = seeded(1));
+    random.during(rolls, () => sound.start(ctx));
     await sound.ready;
-    const step = 1 / 30;
-    for (let t = 0; t < seconds; t += step) {
-      const at = t;
-      void ctx.suspend(at).then(() => {
-        sound.update(s, 1, heard);
-        for (const x of events) if (x.at >= at && x.at < at + step) sound.event(x.e, s);
-        void ctx.resume();
-      });
-    }
-    return ctx.startRendering();
+    const built = performance.now();
+    const watch = stopwatch();
+    everyStep(
+      ctx,
+      o.step ?? 1 / 30,
+      (at, dt) =>
+        random.during(rolls, () => {
+          sound.update(s, 1, heard);
+          for (const x of events) if (x.at >= at && x.at < at + dt) sound.event(x.e, s);
+        }),
+      { from: 0, watch },
+    );
+    // The first update ran at once, before the render: it isn't part of the render's time.
+    watch.ms = 0;
+    const buf = await ctx.startRendering();
+    if (o.timing) Object.assign(o.timing, { setupMs: built - began, renderMs: performance.now() - built, controlMs: watch.ms, pauses: watch.pauses } satisfies BenchRun);
+    return buf;
   }
 }

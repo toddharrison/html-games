@@ -24,9 +24,11 @@
     "seasons": "node scripts/seasons.mjs",
     "bot": "node scripts/bot.ts",
     "listen": "node scripts/listen.mjs",
+    "bench:sound": "node scripts/bench-sound.mjs",
     "sounds": "node scripts/sounds.mjs"
   },
   "devDependencies": {
+    "@html-games/sound": "*",
     "@types/node": "^26.6.6",
     "fast-check": "^4.11.0",
     "typescript": "^7.0.2",

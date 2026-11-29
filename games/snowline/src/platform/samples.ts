@@ -10,6 +10,7 @@
 // and `crackle`, `flies`, `whine`, `swarm`, `plane` (the search aircraft), and rain (`drizzle`, `rain`, `downpour`, `rain-leaves`,
 // `rain-roof`, `rain-lake`).
 
+import { random } from './synth.ts';
 import { TUNE } from './tune.ts';
 
 const FILES = import.meta.glob('../../assets/sound/*.{ogg,mp3,m4a,wav,opus,webm}', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
@@ -51,27 +52,31 @@ function seamless(ctx: BaseAudioContext, buf: AudioBuffer): AudioBuffer {
 export class Samples {
   private readonly bufs: Record<string, AudioBuffer[]> = {};
 
-  /** Decode every recording. The ambience is built once this is done, so it knows what it has. */
+  /**
+   * Decode every recording. The ambience is built once this is done, so it knows what it has. Each key's
+   * recordings are kept in their files' order, whichever was decoded first: a seeded render picks the same one.
+   */
   load(ctx: BaseAudioContext): Promise<void> {
-    const jobs: Promise<void>[] = [];
-    for (const [key, urls] of Object.entries(RECORDED)) {
-      for (const url of urls) {
-        jobs.push(
+    const jobs = Object.entries(RECORDED).map(async ([key, urls]) => {
+      const decoded = await Promise.all(
+        urls.map((url) =>
           fetch(url)
             .then((r) => r.arrayBuffer())
             .then((b) => ctx.decodeAudioData(b))
-            .then((buf) => void (this.bufs[key] ??= []).push(LOOPS.has(key) ? seamless(ctx, buf) : buf))
-            .catch(() => undefined),
-        );
-      }
-    }
+            .then((buf) => (LOOPS.has(key) ? seamless(ctx, buf) : buf))
+            .catch(() => null),
+        ),
+      );
+      const got = decoded.filter((buf) => buf !== null);
+      if (got.length) this.bufs[key] = got;
+    });
     return Promise.all(jobs).then(() => undefined);
   }
 
   /** A recording of `key`, picked at random, or null to synthesize it. */
   get(key: string): AudioBuffer | null {
     const b = TUNE.real ? this.bufs[key] : undefined;
-    return b?.length ? b[Math.floor(Math.random() * b.length)]! : null;
+    return b?.length ? b[Math.floor(random() * b.length)]! : null;
   }
 
   /** A held recording of `key`, ready to loop, or null to synthesize it. */

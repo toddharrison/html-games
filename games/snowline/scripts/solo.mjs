@@ -3,7 +3,7 @@
 // --solo` renders them into renders/listen/solo/ with a page to play them from (index.html). Each says
 // whether it's a recording or synthesized, and whether it's new or changed since the user last heard it.
 
-const BEDS = { wind: 0, conifer: 0, aspen: 0, bare: 0, open: 1, exposed: 0, rain: 0, surface: 'open', snowing: false, drip: 0, whine: 0, crickets: 0, temp: 15, birds: 0, hushed: false, thunder: 0, thunderNear: false, softened: 0 };
+export const BEDS = { wind: 0, conifer: 0, aspen: 0, bare: 0, open: 1, exposed: 0, rain: 0, surface: 'open', snowing: false, drip: 0, whine: 0, crickets: 0, temp: 15, birds: 0, hushed: false, thunder: 0, thunderNear: false, softened: 0 };
 const beds = (o) => ({ sources: [], beds: { ...BEDS, ...o } });
 /** One source: right here unless given a way (0 north, clockwise) and a distance in tiles. */
 const one = (kind, level, o = {}) => ({ sources: [{ kind, dir: -1, x: 0, y: 0, dist: 1, level, muffle: 0, dull: 0, rough: 0, clear: true, ...o }], beds: { ...BEDS } });

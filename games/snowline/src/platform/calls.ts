@@ -2,7 +2,7 @@
 // thunder, branches. Each plays a recording if one has been approved (platform/samples.ts), or else a
 // synthesized stand-in. `o.gain` is how loud it arrives; `o.pan`, `o.dull`, and `o.verb` place it.
 
-import { blip, bubble, burst, dest, filter, pick, rand, type Kit, type Placed } from './synth.ts';
+import { blip, bubble, burst, dest, filter, pick, rand, random, type Kit, type Placed } from './synth.ts';
 import type { Samples } from './samples.ts';
 
 export type Call = Placed & { gain: number };
@@ -54,7 +54,7 @@ export function whistle(kit: Kit, samples: Samples, o: Call): void {
 export function bear(kit: Kit, samples: Samples, o: Call): void {
   if (recorded(kit, samples, 'bear', o)) {
     // Now and then the bear itself: a huff, a pop of the jaw.
-    if (Math.random() < 0.3) recorded(kit, samples, 'growl', { ...o, at: t0(kit, o) + rand(1, 3), gain: o.gain * 0.8 });
+    if (random() < 0.3) recorded(kit, samples, 'growl', { ...o, at: t0(kit, o) + rand(1, 3), gain: o.gain * 0.8 });
     return;
   }
   const t = t0(kit, o);
@@ -66,7 +66,7 @@ export function bear(kit: Kit, samples: Samples, o: Call): void {
     // The rustle of leaves after it.
     burst(kit, { ...o, at: at + 0.03, buf: kit.pink, type: 'highpass', freq: 1800, gain: o.gain * 0.25, dur: rand(0.2, 0.5), attack: 0.05 });
   }
-  if (Math.random() < 0.3) burst(kit, { ...o, at: t + rand(0.6, 1.4), buf: kit.brown, type: 'lowpass', freq: 260, q: 2, gain: o.gain * 0.9, dur: 0.35, attack: 0.04 });
+  if (random() < 0.3) burst(kit, { ...o, at: t + rand(0.6, 1.4), buf: kit.brown, type: 'lowpass', freq: 260, q: 2, gain: o.gain * 0.9, dur: 0.35, attack: 0.04 });
 }
 
 /** A bull elk's bugle: a low grunt rising into a long high whistle that slides down, then grunts. */
@@ -129,7 +129,7 @@ export function rockfall(kit: Kit, samples: Samples, o: Call): void {
   for (let k = 0; k < n; k++) {
     const g = o.gain * (1 - k / (n + 2)) * rand(0.6, 1);
     burst(kit, { ...o, at, type: 'bandpass', freq: rand(1200, 3600), q: 5, gain: g, dur: rand(0.02, 0.05) });
-    if (Math.random() < 0.4) burst(kit, { ...o, at: at + 0.01, type: 'bandpass', freq: rand(600, 900), q: 4, gain: g * 0.5, dur: 0.04 });
+    if (random() < 0.4) burst(kit, { ...o, at: at + 0.01, type: 'bandpass', freq: rand(600, 900), q: 4, gain: g * 0.5, dur: 0.04 });
     at += gap * rand(0.7, 1.2);
     gap *= 0.82;
   }
@@ -248,7 +248,7 @@ export function knock(kit: Kit, o: Call): void {
   const t = t0(kit, o);
   const f = rand(350, 700);
   blip(kit, { ...o, at: t, freq: f, to: f * 0.8, gain: o.gain, dur: 0.06, attack: 0.002, type: 'triangle' });
-  if (Math.random() < 0.5) blip(kit, { ...o, at: t + rand(0.08, 0.2), freq: f * 1.2, to: f, gain: o.gain * 0.7, dur: 0.05, attack: 0.002, type: 'triangle' });
+  if (random() < 0.5) blip(kit, { ...o, at: t + rand(0.08, 0.2), freq: f * 1.2, to: f, gain: o.gain * 0.7, dur: 0.05, attack: 0.002, type: 'triangle' });
 }
 
 /** A trunk creaking as the wind leans on it. */
@@ -274,5 +274,5 @@ export function creak(kit: Kit, o: Call): void {
 /** A crackle from a fire. */
 export function crackle(kit: Kit, o: Call): void {
   burst(kit, { ...o, type: 'bandpass', freq: rand(1800, 4200), q: 1.5, gain: o.gain * rand(0.4, 1.2), dur: rand(0.01, 0.05) });
-  if (Math.random() < 0.15) burst(kit, { ...o, at: (o.at ?? kit.ctx.currentTime) + 0.01, type: 'bandpass', freq: rand(500, 900), q: 1, gain: o.gain * 0.8, dur: 0.06 });
+  if (random() < 0.15) burst(kit, { ...o, at: (o.at ?? kit.ctx.currentTime) + 0.01, type: 'bandpass', freq: rand(500, 900), q: 1, gain: o.gain * 0.8, dur: 0.06 });
 }

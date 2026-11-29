@@ -4,10 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "workspaces": [
-    "games/*"
+    "games/*",
+    "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspaces && node scripts/build-site.mjs",
+    "build": "npm run build --workspaces --if-present && node scripts/build-site.mjs",
     "test": "npm test --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "preview": "npx vite preview --outDir dist"

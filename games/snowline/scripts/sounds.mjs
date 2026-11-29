@@ -13,7 +13,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { readWav } from './soundstats.mjs';
+import { decodeWav, mono } from '@html-games/sound';
 
 const root = resolve(import.meta.dirname, '..');
 const cache = resolve(root, 'renders/sound-src');
@@ -166,7 +166,7 @@ for (const c of CLIPS) {
   const tmp = resolve(cache, '_cut.wav');
   const fades = c.loop ? '' : `,afade=t=in:d=${c.fade[0]},afade=t=out:st=${(c.dur - c.fade[1]).toFixed(3)}:d=${c.fade[1]}`;
   ff('-ss', String(c.from), '-t', String(c.dur), '-i', src, '-ac', '1', '-ar', '44100', '-af', `${c.af}${fades}`, tmp);
-  const { x } = readWav(readFileSync(tmp));
+  const x = mono(decodeWav(readFileSync(tmp)));
   let peak = 0;
   let sum = 0;
   for (const v of x) {

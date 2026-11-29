@@ -15,12 +15,14 @@
     "render:music": "node scripts/render-music.mjs",
     "playtest": "node scripts/playtest.mjs",
     "audit:text": "node scripts/text-audit.mjs",
-    "bench": "node scripts/bench.mjs"
+    "bench": "node scripts/bench.mjs",
+    "bench:sound": "node scripts/bench-sound.mjs"
   },
   "dependencies": {
     "phaser": "^4.2.1"
   },
   "devDependencies": {
+    "@html-games/sound": "*",
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",

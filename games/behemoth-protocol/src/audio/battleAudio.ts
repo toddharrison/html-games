@@ -4,10 +4,13 @@ import type { PlayerCommand } from '../sim/behemoth';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
 import { AlarmWatch, CueLimiter, cuesFor, engineState, HOLDS, place, reactorState, trainSound, WHISTLE_RUN, WhistleClock, type Cue, type CueContext, type HoldId, type Listener, type SoundId } from './cues';
+import { MusicPlayer } from '@html-games/sound/music';
 import { duckFor } from './music/duck';
 import { HeatGauge } from './music/heat';
-import { MusicPlayer } from './music/player';
+import { BAND } from './music/orchestra';
+import type { VoiceId } from './music/score';
 import { PIECES } from './music/scores';
+import { random } from './random';
 import { Synth } from './synth';
 
 /**
@@ -20,6 +23,8 @@ import { Synth } from './synth';
  */
 /** Seconds the music takes to fade out after extraction. */
 const MUSIC_OUTRO = 3;
+/** The detonation: seconds of silence before the piece's `finale` stinger lands. */
+const FINALE_DELAY = 3;
 
 export class BattleAudio {
   private readonly alarms = new AlarmWatch();
@@ -31,7 +36,7 @@ export class BattleAudio {
   private warned = false;
   private dead = false;
   private paused = false;
-  private music: MusicPlayer | null = null;
+  private music: MusicPlayer<VoiceId> | null = null;
   private heat: HeatGauge | null = null;
 
   private constructor(
@@ -57,7 +62,8 @@ export class BattleAudio {
     const piece = PIECES[w.terrain.recipe.biome];
     const heat = new HeatGauge((id) => id in piece.themes);
     this.heat = heat;
-    this.music = new MusicPlayer(this.synth.ctx, this.out, piece, () => heat.read(w));
+    // A timer ticks it, so its bars keep coming whatever the frame rate.
+    this.music = new MusicPlayer(this.synth.ctx, this.out, BAND, piece, () => heat.read(w)).run();
     if (this.paused) this.music.setPaused(true);
   }
 
@@ -79,7 +85,8 @@ export class BattleAudio {
       else if (ev.type === 'detonation') {
         this.dead = true;
         this.synth.stopMachine();
-        this.music?.detonate();
+        // The music stops dead, and after a silence the finale lands.
+        this.music?.finale('finale', FINALE_DELAY);
       }
     }
     this.sound(cues);
@@ -107,7 +114,7 @@ export class BattleAudio {
     const train = trainSound(w, this.listener);
     this.synth.setTrain(train);
     if (train) {
-      const due: (Cue | null)[] = [this.whistles.main.tick(w.time, train.lead, Math.random), this.whistles.raid.tick(w.time, train.raider, Math.random)];
+      const due: (Cue | null)[] = [this.whistles.main.tick(w.time, train.lead, random), this.whistles.raid.tick(w.time, train.raider, random)];
       const d = train.danger;
       if (d && !this.warned) due.push({ sound: d.raid ? 'raidWhistle' : 'trainWhistle', size: 1, x: d.x, y: d.y, carry: WHISTLE_RUN.main.carry, signal: 'danger' });
       this.warned = !!d;
@@ -126,7 +133,12 @@ export class BattleAudio {
 
   /** The music's state for the debug overlay. */
   musicStatus(): string | null {
-    return this.music?.status() ?? null;
+    const m = this.music;
+    if (!m) return null;
+    if (!m.last) return 'MUSIC -';
+    const { input, plan } = m.last;
+    const extra = [...input.themes, ...plan.stingers.map((s) => `[${s.id}]`)].join(' ');
+    return `MUSIC L${plan.level} HEAT ${input.heat.toFixed(2)}${m.playing ? '' : ' OFF'}${extra ? ` ${extra}` : ''}`;
   }
 
   setPaused(paused: boolean): void {

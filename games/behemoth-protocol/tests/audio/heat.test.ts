@@ -24,7 +24,7 @@ const gauge = () => new HeatGauge((id) => id === 'siegeTank');
 
 describe('music heat', () => {
   it('is cold with nothing in view', () => {
-    expect(gauge().read(world())).toEqual({ heat: 0, bosses: [], downed: [] });
+    expect(gauge().read(world())).toEqual({ heat: 0, themes: [], ended: [] });
   });
 
   it('grows with the threat on screen, up to its share', () => {
@@ -85,12 +85,12 @@ describe('music heat', () => {
     const g = gauge();
     const tank = onScreen(w, 'siegeTank');
     onScreen(w, 'heavyTank');
-    expect(g.read(w).bosses).toEqual(['siegeTank']);
+    expect(g.read(w).themes).toEqual(['siegeTank']);
     tank.x = frameRight(w.frame) + 80; // backed out ahead of the frame
-    expect(g.read(w).bosses).toEqual(['siegeTank']);
+    expect(g.read(w).themes).toEqual(['siegeTank']);
     tank.alive = false;
     g.observe([{ type: 'enemyDestroyed', id: tank.id, enemy: 'siegeTank', x: 0, y: 0, cause: 'shot' }], 0);
-    expect(g.read(w)).toMatchObject({ bosses: [], downed: ['siegeTank'] });
-    expect(g.read(w).downed).toEqual([]); // handed over once
+    expect(g.read(w)).toMatchObject({ themes: [], ended: ['siegeTank'] });
+    expect(g.read(w).ended).toEqual([]); // handed over once
   });
 });

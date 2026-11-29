@@ -15,7 +15,7 @@ import type { GameState, SimEvent } from '../sim/state.ts';
 import { settings } from '../ui/dom.ts';
 import { Ambience } from './ambience.ts';
 import { effect } from './effects.ts';
-import { playPiece } from './music.ts';
+import { playPiece, type Playing } from './music.ts';
 import { Samples } from './samples.ts';
 import { filter, Layer, looped, makeVerb, noiseBuffers, rand, random, textures, type Kit } from './synth.ts';
 import { TUNE } from './tune.ts';
@@ -47,6 +47,8 @@ export class Sound {
   private ready: Promise<void> = Promise.resolve();
   /** Pieces already played this run (each plays once). */
   private played = new Set<string>();
+  /** Pieces sounding now: each is taken apart once it has died away. */
+  private pieces: Playing[] = [];
   /** An offline render's own seeded rolls (`render`); null in play, where every roll is Math.random. */
   private rolls: Random | null = null;
   muted = settings.get<boolean>('muted', false);
@@ -130,6 +132,7 @@ export class Sound {
   update(s: GameState | null, speed: number, heard: Hearing | null): void {
     const ctx = this.ctx;
     if (!ctx || !this.ambience) return;
+    if (this.pieces.length) this.pieces = this.pieces.filter((p) => ctx.currentTime < p.until || (p.stop(), false));
     const quiet = !s || s.over || speed > QUIET_ABOVE;
     const asleep = !!s?.sleep && !s.sleep.awake;
     const h = quiet ? null : heard;
@@ -161,7 +164,8 @@ export class Sound {
       e.type === 'fire-lit' && s && (s.memory['fires-lit'] ?? 0) <= 1 ? 'fire' : e.type === 'viewpoint' ? 'view' : e.type === 'snow' ? 'snow' : e.type === 'over' && e.kind === 'rescue' ? 'rescue' : '';
     if (MUSIC_ON && piece && !this.played.has(piece) && this.levels.music > 0) {
       this.played.add(piece);
-      playPiece(ctx, this.buses.music!.out, piece);
+      const playing = playPiece(ctx, this.buses.music!.out, piece);
+      if (playing) this.pieces.push(playing);
     }
   }
 

@@ -1,3 +1,4 @@
+import type { Duck } from '@html-games/sound/music';
 import type { Placement, SoundId } from '../cues';
 
 /**
@@ -8,13 +9,6 @@ import type { Placement, SoundId } from '../cues';
  * Behemoth's own main gun ducks the music and a light tank's far-off shot doesn't. Cab sounds
  * (alarms, the lock tone, the radio) always land at full level: missing one costs the fight.
  */
-
-export interface Duck {
-  /** 0–1: the share of the music's level taken away. */
-  depth: number;
-  /** Seconds it stays down before easing back. */
-  hold: number;
-}
 
 const DUCK: Partial<Record<SoundId, Duck>> = {
   cannon: { depth: 0.45, hold: 0.25 },

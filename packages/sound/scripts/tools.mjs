@@ -46,13 +46,13 @@ export function describeWav(bytes) {
 
 /**
  * Prints a benchmark's table (`benchLines`) under a line saying whose it is and when, and keeps it in the
- * game's `renders/bench-sound.txt`. `after` is any lines to go under the table.
+ * game's `renders/bench-sound.txt` (or `file`). `after` is any lines to go under the table.
  */
-export function reportBench(root, game, runs, results, after = []) {
+export function reportBench(root, game, runs, results, after = [], file = 'bench-sound.txt') {
   const commit = execFileSync('git', ['describe', '--always', '--dirty', '--exclude', '*'], { cwd: root, encoding: 'utf8' }).trim();
   const head = `${game} sound, ${new Date().toISOString().slice(0, 10)}, at ${commit}, the middle of ${runs} runs each. Audio thread: its share of one core. Main thread: ms of it a second.`;
   const text = [head, ...benchLines(results), ...after].join('\n');
   console.log(text);
   mkdirSync(resolve(root, 'renders'), { recursive: true });
-  writeFileSync(resolve(root, 'renders/bench-sound.txt'), `${text}\n`);
+  writeFileSync(resolve(root, 'renders', file), `${text}\n`);
 }

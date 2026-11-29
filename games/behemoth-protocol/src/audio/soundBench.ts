@@ -1,10 +1,10 @@
 import { bench, difference, everyStep, pauseCost, seeded, type BenchResult } from '@html-games/sound';
+import { barSeconds, timeline, voicesOf, type Band } from '@html-games/sound/music';
 import { CueLimiter, HOLDS, place, WEAPON_SOUNDS, type Cue, type HoldId, type SoundId } from './cues';
-import { barEvents, timeline } from './music/director';
 import { duckFor } from './music/duck';
-import { MusicEngine } from './music/engine';
-import { battle, CRUISE_FRAC, DRIVE, REACTOR, SKIRMISH } from './music/render';
-import { barSeconds } from './music/score';
+import { BAND } from './music/orchestra';
+import { battle, CRUISE_FRAC, DRIVE, REACTOR, scripted, SKIRMISH } from './music/render';
+import type { VoiceId } from './music/score';
 import { PIECES } from './music/scores';
 import { random } from './random';
 import { Synth } from './synth';
@@ -13,7 +13,7 @@ import { Synth } from './synth';
  * What the battle's sound costs to play (dev only; nothing in the game imports this). `npm run
  * bench:sound` loads it in headless Chrome: each scene is rendered offline the way the battle scene
  * plays it (cues placed and rate-limited each frame, as `BattleAudio.sound` does; the loops updated
- * each frame; music planned a bar ahead) and timed (packages/sound/src/bench.ts).
+ * each frame; the music's player ticked) and timed (packages/sound/src/bench.ts).
  *
  * The voice cap is as it is in play (voices are let go on the audio clock, which a render has too), so
  * the bench also counts what the cap costs: sounds refused, and sounds cut short for a louder one.
@@ -94,14 +94,7 @@ function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult>
       const was = random.use(seeded(1));
       const synth = new Synth(ctx as unknown as AudioContext, ctx.destination);
       if (scene.machine) synth.startMachine();
-      const music = scene.music ? new MusicEngine(ctx, ctx.destination) : null;
-      const { plans } = timeline(PIECE, SKIRMISH);
-      const bar = barSeconds(PIECE);
-      let planned = 0;
-      const plan = (until: number) => {
-        for (; music && planned < plans.length && planned * bar < until; planned++) music.playBar(barEvents(PIECE, plans[planned]!), planned * bar, bar / PIECE.beatsPerBar);
-      };
-      plan(0.3);
+      const music = scene.music ? scripted(ctx, ctx.destination, PIECE, SKIRMISH) : null;
       const cues = scene.cues();
       const limiter = new CueLimiter();
       let next = 0;
@@ -111,7 +104,7 @@ function time(scene: Scene, runs: number, pauseMs: number): Promise<BenchResult>
         ctx,
         FRAME,
         (t, dt) => {
-          plan(t + 0.3);
+          music?.tick(t);
           // What `BattleAudio.sound` does with a frame's cues.
           const frame: Cue[] = [];
           for (; next < cues.length && cues[next]!.t < t + dt; next++) frame.push(cues[next]!.cue);
@@ -190,4 +183,51 @@ export async function letGoCheck(): Promise<{ ok: boolean; line: string }> {
   const d = difference({ channels: await lone(true), rate: 44100 }, { channels: await lone(false), rate: 44100 });
   const ok = d.level < -120;
   return { ok, line: `Letting voices go ${ok ? 'cuts nothing' : 'CUTS SOMETHING'}: against never letting them go, the difference is ${d.level.toFixed(0)} dB beside ${d.of.toFixed(0)} dB.` };
+}
+
+/**
+ * Where the music's cost goes: the skirmish's music with parts of the orchestra taken away (the hall,
+ * the channels' inserts, the glue compressor), with no notes at all (what the bus costs to keep
+ * running), and each voice's notes on their own with nothing after them. Read each row against the first.
+ */
+export async function musicParts(runs = 3): Promise<BenchResult[]> {
+  const pauseMs = await pauseCost();
+  const used = voicesOf(PIECE);
+  const notes = timeline(PIECE, SKIRMISH).notes;
+  const bare = Object.fromEntries(Object.entries(BAND.seats).map(([id, { insert: _, ...seat }]) => [id, seat])) as Band<VoiceId>['seats'];
+  /** The band with only some voices' notes sounding (the rest are asked for and play nothing). */
+  const only = (band: Band<VoiceId>, keep: (v: VoiceId) => boolean): Band<VoiceId> => ({
+    ...band,
+    instruments: Object.fromEntries(Object.entries(band.instruments).map(([id, play]) => [id, keep(id as VoiceId) ? play : () => undefined])) as Band<VoiceId>['instruments'],
+  });
+  const one = (name: string, band: Band<VoiceId>, keep: (v: VoiceId) => boolean = () => true, piece = PIECE) =>
+    bench(
+      name,
+      SKIRMISH_SECONDS,
+      (ctx, watch) => {
+        const was = random.use(seeded(1));
+        const music = scripted(ctx, ctx.destination, piece, SKIRMISH, only(band, keep));
+        everyStep(ctx, FRAME, (t) => music.tick(t), { watch });
+        return () => {
+          random.use(was);
+          return `${notes.filter((n) => keep(n.voice)).length} notes`;
+        };
+      },
+      { runs, pauseMs },
+    );
+  const alone: Band<VoiceId> = { ...BAND, seats: bare, hall: undefined, glue: undefined };
+  // A part that never plays for every voice the orchestra has: a channel each, as before a piece's own were all it got.
+  const everyVoice = { ...PIECE, layers: { ...PIECE.layers, ...Object.fromEntries(Object.keys(BAND.seats).map((voice) => [`unused.${voice}`, { voice: voice as VoiceId, gain: 0, bars: [[]] }])) } };
+  const out: BenchResult[] = [
+    await one('the music, as played', BAND),
+    await one('with a channel for every voice', BAND, undefined, everyVoice),
+    await one('no notes: the bus alone', BAND, () => false),
+    await one('no notes, a channel for every voice', BAND, () => false, everyVoice),
+    await one('without the hall', { ...BAND, hall: undefined }),
+    await one('without the inserts', { ...BAND, seats: bare }),
+    await one('without the glue', { ...BAND, glue: undefined }),
+    await one('the notes alone', alone),
+  ];
+  for (const voice of used) if (notes.some((n) => n.voice === voice)) out.push(await one(`the notes alone: ${voice}`, alone, (v) => v === voice));
+  return out;
 }

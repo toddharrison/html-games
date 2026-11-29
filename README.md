@@ -17,4 +17,4 @@ npm test                             # test every game
 npm run build                        # build the whole site into dist/
 ```
 
-Each game lives in `games/<name>/`; code the games share lives in `packages/<name>/` (so far [packages/sound](packages/sound/), their sound engine's tooling). Every push to `main` deploys the site to GitHub Pages through [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
+Each game lives in `games/<name>/`; code the games share lives in `packages/<name>/` (so far [packages/sound](packages/sound/), their sound engine). Every push to `main` deploys the site to GitHub Pages through [.github/workflows/deploy.yml](.github/workflows/deploy.yml).

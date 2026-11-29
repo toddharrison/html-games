@@ -1,5 +1,6 @@
 import type { BiomeId } from '../../content/biomes';
-import { layer, parse, transpose, type Layer, type Piece, type Stinger, type Theme, type VoiceId } from './score';
+import { layer, parse, transpose } from '@html-games/sound/music';
+import type { Layer, Piece, Stinger, Theme, VoiceId } from './score';
 
 /**
  * The scores (SPEC §11.4 "Music"). Mars-inspired, not a transcription: an odd or lopsided meter,

@@ -1,12 +1,11 @@
-import { encodeWav, everyStep, pauseAt, rmsDb, seeded, toBase64 } from '@html-games/sound';
+import { encodeWav, everyStep, rmsDb, seeded, toBase64 } from '@html-games/sound';
+import { barSeconds, layer, MusicPlayer, timeline, writeMidi, type MusicInput } from '@html-games/sound/music';
 import { random } from '../random';
 import { place, TUNNEL_SOUND, WHISTLE_SIGNALS, type EngineState, type HoldId, type ReactorState, type SoundId, type WhistleSignal } from '../cues';
 import { Synth } from '../synth';
-import { barEvents, timeline, type BarPlan, type MusicInput } from './director';
 import { duckFor } from './duck';
-import { MusicEngine } from './engine';
-import { writeMidi } from './midi';
-import { barSeconds, layer, type Piece, type VoiceId } from './score';
+import { BAND, GM } from './orchestra';
+import type { Piece, VoiceId } from './score';
 import { PIECES } from './scores';
 
 /**
@@ -17,8 +16,8 @@ import { PIECES } from './scores';
 const SAMPLE_RATE = 44100;
 const TAIL_SECONDS = 4;
 
-const bars = (n: number, heat: number, bosses: string[] = [], downed: string[] = []): MusicInput[] =>
-  Array.from({ length: n }, (_, i) => ({ heat, bosses, downed: i === 0 ? downed : [] }));
+const bars = (n: number, heat: number, themes: string[] = [], ended: string[] = []): MusicInput[] =>
+  Array.from({ length: n }, (_, i) => ({ heat, themes, ended: i === 0 ? ended : [] }));
 
 /**
  * The demo run, for listening: half the piece at each of the lower levels (the theme at level 0,
@@ -56,28 +55,32 @@ export interface Render {
   log: string[];
 }
 
+/**
+ * The player a render ticks: the piece through the game's orchestra, its first downbeat at the render's
+ * start, fed a scripted run of bars and over when they run out. Its first bar is planned at once.
+ */
+export function scripted(ctx: OfflineAudioContext, out: AudioNode, piece: Piece, inputs: readonly MusicInput[], band = BAND): MusicPlayer<VoiceId> {
+  let bar = 0;
+  const player = new MusicPlayer(ctx, out, band, piece, () => inputs[bar++] ?? null, { at: 0 });
+  player.tick(0);
+  return player;
+}
+
+/** How often a render of music alone ticks its player (s): as the game's timer does. */
+const TICK = 0.05;
+
 async function render(name: string, piece: Piece, inputs: readonly MusicInput[]): Promise<Render> {
   const { plans, notes } = timeline(piece, inputs);
   const bar = barSeconds(piece);
-  const beat = bar / piece.beatsPerBar;
   const ctx = new OfflineAudioContext(2, Math.ceil((plans.length * bar + TAIL_SECONDS) * SAMPLE_RATE), SAMPLE_RATE);
-  const engine = new MusicEngine(ctx, ctx.destination);
-  byBar(ctx, plans, bar, (plan, start) => engine.playBar(barEvents(piece, plan), start, beat));
+  const player = scripted(ctx, ctx.destination, piece, inputs);
+  everyStep(ctx, TICK, (t) => player.tick(t));
   const audio = await ctx.startRendering();
   const log = plans.map(
     (p) => `${String(p.bar + 1).padStart(2)} L${p.level} ${p.layers.join(' ')}${p.stingers.map((s) => ` [${s.id}]`).join('')}`,
   );
   const data = [audio.getChannelData(0), audio.getChannelData(1)];
-  return { name, wav: toBase64(encodeWav(data, audio.sampleRate)), mid: toBase64(writeMidi(notes, piece.tempo, piece.beatsPerBar, piece.beatUnit)), log };
-}
-
-/**
- * Schedules each bar just before its downbeat, as the live player does, by pausing the render
- * there: the graph only ever holds a bar or two of notes, so a render is fast and its time is a
- * fair measure of what the music costs in a battle.
- */
-function byBar(ctx: OfflineAudioContext, plans: readonly BarPlan[], bar: number, play: (plan: BarPlan, start: number) => void): void {
-  plans.forEach((plan, i) => pauseAt(ctx, i * bar - 0.1, () => play(plan, i * bar)));
+  return { name, wav: toBase64(encodeWav(data, audio.sampleRate)), mid: toBase64(writeMidi(notes, piece, GM)), log };
 }
 
 /** Each voice alone, in its register: two bars (4/4 at `AUDITION_TEMPO`), then a bar to ring out. */
@@ -120,11 +123,11 @@ async function renderVoices(): Promise<Render> {
     stingers: {},
     themes: {},
   };
-  const { plans } = timeline(piece, bars(ids.length * SLOT, 0));
+  const inputs = bars(ids.length * SLOT, 0);
   const bar = barSeconds(piece);
-  const ctx = new OfflineAudioContext(2, Math.ceil((plans.length * bar + TAIL_SECONDS) * SAMPLE_RATE), SAMPLE_RATE);
-  const engine = new MusicEngine(ctx, ctx.destination);
-  byBar(ctx, plans, bar, (plan, start) => engine.playBar(barEvents(piece, plan), start, bar / 4));
+  const ctx = new OfflineAudioContext(2, Math.ceil((inputs.length * bar + TAIL_SECONDS) * SAMPLE_RATE), SAMPLE_RATE);
+  const player = scripted(ctx, ctx.destination, piece, inputs);
+  everyStep(ctx, TICK, (t) => player.tick(t));
   const audio = await ctx.startRendering();
   const log = ids.map((voice, i) => `${(i * SLOT * bar).toFixed(1).padStart(6)} s  ${voice}`);
   return { name: 'voices', wav: toBase64(encodeWav([audio.getChannelData(0), audio.getChannelData(1)], audio.sampleRate)), log };
@@ -260,9 +263,8 @@ const ONSET = 0.15;
  * stands above the music in the moment it lands.
  */
 async function renderBattle(piece: Piece): Promise<Render> {
-  const { plans } = timeline(piece, SKIRMISH);
   const bar = barSeconds(piece);
-  const ctx = new OfflineAudioContext(4, Math.ceil((plans.length * bar + TAIL_SECONDS) * SAMPLE_RATE), SAMPLE_RATE);
+  const ctx = new OfflineAudioContext(4, Math.ceil((SKIRMISH.length * bar + TAIL_SECONDS) * SAMPLE_RATE), SAMPLE_RATE);
   const merge = ctx.createChannelMerger(4);
   merge.connect(ctx.destination);
   ctx.destination.channelCount = 4;
@@ -277,19 +279,12 @@ async function renderBattle(piece: Piece): Promise<Render> {
   };
   const synth = new Synth(ctx as unknown as AudioContext, stem(0));
   synth.startMachine();
-  const music = new MusicEngine(ctx, stem(2));
-  // Bars are scheduled a little ahead as the render steps, as the live player does.
-  let planned = 0;
-  const plan = (until: number) => {
-    for (; planned < plans.length && planned * bar < until; planned++) {
-      music.playBar(barEvents(piece, plans[planned]!), planned * bar, bar / piece.beatsPerBar);
-    }
-  };
-  plan(0.3);
+  // Bars are planned a little ahead as the render steps, as they are in the game.
+  const music = scripted(ctx, stem(2), piece, SKIRMISH);
   const sfx = battle(bar);
   let next = 0;
   everyStep(ctx, STEP / SAMPLE_RATE, (t, dt) => {
-    plan(t + 0.3);
+    music.tick(t);
     synth.update(DRIVE, false, CRUISE_FRAC, REACTOR);
     for (; next < sfx.length && sfx[next]!.t < t + dt; next++) {
       const e = sfx[next]!;

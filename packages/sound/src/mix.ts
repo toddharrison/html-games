@@ -20,6 +20,17 @@ export interface Master {
   fade(level: number, tc: number): void;
 }
 
+/** A compressor set as described. */
+export function compressor(ctx: BaseAudioContext, o: LimiterSpec): DynamicsCompressorNode {
+  const c = ctx.createDynamicsCompressor();
+  c.threshold.value = o.threshold;
+  c.knee.value = o.knee;
+  c.ratio.value = o.ratio;
+  if (o.attack !== undefined) c.attack.value = o.attack;
+  if (o.release !== undefined) c.release.value = o.release;
+  return c;
+}
+
 /**
  * A level, a limiter, and a trim, into `to`. The limiter is there so that the loudest moments (a blast
  * on top of a blast, thunder on top of a fall) never clip, and to glue a busy mix together.
@@ -27,12 +38,7 @@ export interface Master {
 export function master(ctx: BaseAudioContext, to: AudioNode, o: { level?: number; trim?: number; limiter: LimiterSpec }): Master {
   const input = ctx.createGain();
   input.gain.value = o.level ?? 1;
-  const limiter = ctx.createDynamicsCompressor();
-  limiter.threshold.value = o.limiter.threshold;
-  limiter.knee.value = o.limiter.knee;
-  limiter.ratio.value = o.limiter.ratio;
-  if (o.limiter.attack !== undefined) limiter.attack.value = o.limiter.attack;
-  if (o.limiter.release !== undefined) limiter.release.value = o.limiter.release;
+  const limiter = compressor(ctx, o.limiter);
   const output = ctx.createGain();
   output.gain.value = o.trim ?? 1;
   input.connect(limiter).connect(output).connect(to);

@@ -20,12 +20,17 @@ What's built in `@html-games/sound`, by part. See [../CLAUDE.md](../CLAUDE.md) f
 15. [One-shots: the layered voice](#15-one-shots-the-layered-voice)
 16. [The voice pool](#16-the-voice-pool)
 17. [Variation and spacing](#17-variation-and-spacing)
+18. [Music: scores as data](#18-music-scores-as-data)
+19. [Music: the director](#19-music-the-director)
+20. [Music: the engine, inserts, and what instruments are made of](#20-music-the-engine-inserts-and-what-instruments-are-made-of)
+21. [Music: the player and its bar clock](#21-music-the-player-and-its-bar-clock)
+22. [Music: MIDI export](#22-music-midi-export)
 
 ## 1. The package
 `step 1` · `b6ede6c` · n/a
 
 A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` workspaces: `games/*`, `packages/*`). Each game lists it in `devDependencies` (`"*"`: npm links the folder); Vite bundles what a game imports, so no game gains a third-party runtime dependency.
-- Two entry points (`exports`): `@html-games/sound` → `src/index.ts` (what a page loads), `@html-games/sound/tools` → `scripts/tools.mjs` (Node).
+- Three entry points (`exports`): `@html-games/sound` → `src/index.ts` (what a page loads), `@html-games/sound/music` → `src/music/index.ts` (music, §18–§22: its own entry because its names are common ones, `Layer`, `filter`, `osc`), `@html-games/sound/tools` → `scripts/tools.mjs` (Node).
 - The source is consumed as TypeScript, not built. A game's `tsc` type-checks what it imports under the game's own options, so Behemoth's `tsconfig.json` has `allowImportingTsExtensions`.
 - The root `build` runs `--if-present`: the package has no build. `scripts/build-site.mjs` reads `games/` only.
 - **Gotcha:** Node refuses to strip types from files under `node_modules`, but the workspace link resolves to the real path under `packages/`, so `scripts/*.mjs` importing `../src/*.ts` works (checked on Node 26; CI doesn't run the scripts).
@@ -85,7 +90,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 
 `scripts/`, imported as `@html-games/sound/tools`:
 - `browser.mjs`: `openBrowser({ width, height, args, name })` (headless Chromium over the DevTools protocol; Playwright's cached shell or `CHROME_HEADLESS`), `findShell`, `sleep`. From Snowline's `scripts/browser.mjs`, which is now a wrapper that adds `clearNotes`; Behemoth's `render-music.mjs` had its own copy.
-- `tools.mjs`: `serve(root)` (a Vite dev server on a game), `spectrogram(file)` (ffmpeg, if installed), `describeWav(bytes)`, and `reportBench(root, game, runs, results)` (prints a benchmark's table and keeps it in the game's `renders/bench-sound.txt`). Only what needs Node is here: a script imports the pure functions (`decodeWav`, `soundStats`, `benchLines`...) from `@html-games/sound`, as a page does.
+- `tools.mjs`: `serve(root)` (a Vite dev server on a game), `spectrogram(file)` (ffmpeg, if installed), `describeWav(bytes)`, and `reportBench(root, game, runs, results, after, file)` (prints a benchmark's table and keeps it in the game's `renders/bench-sound.txt`, or `file`). Only what needs Node is here: a script imports the pure functions (`decodeWav`, `soundStats`, `benchLines`...) from `@html-games/sound`, as a page does.
 - `stats.mjs` and `compare.mjs`: the two commands (see [../CLAUDE.md](../CLAUDE.md)).
 - **Gotcha:** what `evaluate` returns comes back as one message; a long render's bytes are too big for it and the call never returns. Keep renders in the page and fetch them one at a time.
 - **Gotcha:** Behemoth's `scripts/playtest.mjs` still launches its own browser (it needs WebGL flags). Not sound; left alone.
@@ -116,9 +121,9 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 ## 11. The master chain and the mix's layers
 `step 2` · `b6ede6c` · `tests/mix.test.ts` (5)
 
-`src/mix.ts`: `master(ctx, to, { level, trim, limiter })` (a level, a limiter, a trim; `fade(level, tc)`) and `bus(ctx, { to, reverb, level })` (a layer of the mix: what goes straight out and what goes to the reverb follow one volume; `set(level, tc)`).
+`src/mix.ts`: `master(ctx, to, { level, trim, limiter })` (a level, a limiter, a trim; `fade(level, tc)`), `compressor(ctx, spec)` (the limiter by itself: the music engine's glue is one), and `bus(ctx, { to, reverb, level })` (a layer of the mix: what goes straight out and what goes to the reverb follow one volume; `set(level, tc)`).
 - **In the games:** Behemoth's battle bus (`Synth`: the level is its pause fade, the trim 0.9) and Snowline's master and its four layers (`Sound.start`).
-- Still in the games: where the volumes are kept (Snowline's settings, Behemoth's mute), Snowline's tone on the way out (the snow low-pass and the high shelf), and the music engine's own chain.
+- Still in the games: where the volumes are kept (Snowline's settings, Behemoth's mute) and Snowline's tone on the way out (the snow low-pass and the high shelf). (The music engine's chain is §20: its level sits after its compressor, so it shares `compressor` and not `master`.)
 
 ## 12. Scheduling
 `step 2` · `b6ede6c` · `tests/schedule.test.ts` (6)
@@ -186,3 +191,50 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 `step 4` · `975018d` · `tests/vary.test.ts` (4)
 
 `src/vary.ts`, pure: `pitchSpread(roll, semitones)` (even in semitones), `levelSpread(roll, fraction)`, and `Spacing(gaps)` (`allow(id, now)`: two starts of the same sound at least its gap apart). Behemoth's `pitchFactor`, `levelFactor`, and `CueLimiter` in `cues.ts` are built on them; its own tests of those are untouched and pass.
+
+## 18. Music: scores as data
+`step 5` · `uncommitted` · `tests/music/score.test.ts` (7)
+
+`src/music/score.ts`, pure: a piece is looping layers written in a text notation, plus stingers (one-off phrases on a downbeat) and themes (the music of something present: a stinger when it arrives, its own layers while it stays, a resolution when it ends). From Behemoth, moved as it was.
+- Notation, a string per layer: bars split by `|`; a pitch (`C3`, `Eb4`), a chord (`C3+G3`), a rest (`.`), a tie (`-`), `%` (repeat the last bar); then `:dur` in beats (`1`, `1/3`; carried to the next token), `*n`, and `!` (accent) or `'` (ghost). `parse` throws if a bar doesn't fill the meter.
+- `layer(voice, gain, src, beatsPerBar)`, `transpose`, `midi('C4')`, `barSeconds(piece)`, and `voicesOf(piece)` (every voice its layers and stingers call on).
+- **A voice is only a name here.** `Piece<Voice>`, `Layer<Voice>`, and the rest take the game's own list of instrument names; what each sounds like is the game's (§20).
+- **In the games:** Behemoth's five battle pieces (`src/audio/music/scores.ts`; its `score.ts` is now its voice names and the types in terms of them). Snowline's four short pieces (`src/platform/music.ts`), each one long bar played once.
+
+## 19. Music: the director
+`step 5` · `uncommitted` · `tests/music/director.test.ts` (15)
+
+`src/music/director.ts`, pure: `Director.next(input)` once a bar turns the game's state into the bar's plan (its level, which layers play, which stingers start); `barEvents(piece, plan)` gives the plan's notes; `timeline(piece, inputs)` runs a scripted list of bars (for renders and MIDI).
+- `MusicInput` is `{ heat, themes, ended }`: how hot things are (0 to 1), the names present that have a theme, and which of those gone since the last bar came to an end (only those play a resolution). **Renamed in the move** from Behemoth's `bosses` and `downed`, which were its own words.
+- It rises to a level at once and falls one level at a time after `HOLD_BARS` (2) bars below it; a theme holds a floor; a stinger mutes the layers it names while it plays; `rises` names a stinger for the bar a level is reached.
+- A note carries `dyn` (its own dynamic, for its tone), `vel` (that times its part's gain, for its level), and `slur` (it follows straight on from another pitch in a single line, and from how far).
+
+## 20. Music: the engine, inserts, and what instruments are made of
+`step 5` · `uncommitted` · `tests/music/engine.test.ts` (12)
+
+`src/music/engine.ts`: `MusicEngine(ctx, out, band, voices?)` is the music bus: a channel per voice (its insert, its pan, its send) into a dry path and a hall, a low cut, a glue compressor, the level, and the duck. `playBar(notes, start, beatSeconds)`, `fade`, `silenceUntil(until)` (cut now, back at `until`, never ducked again: a finale), `duck({ depth, hold })` (a deeper or longer duck takes over), `destroy`.
+- **A game supplies its `Band`:** `level`, `seats` (per voice: `level`, `pan`, `wet`, `loose` seconds of raggedness, an `insert`), `instruments` (per voice, a function that builds one note's nodes into its channel), and optionally `hall` (`impulse(ctx)` and `wet`), `lowCut` (Hz, two stages), `glue` (a `LimiterSpec`), `duck` (attack and release), `touch` (how far a note's level strays, 0.06 unless given), and its `random`. Whatever is left out isn't built.
+- `src/music/inserts.ts`, a channel's fixed processing, built once: `eq(...bands)` (a body, a vowel), `ensemble(mix)` (three swept delay lines: what makes three sawtooths a section), `lean(k)` (a wide part's sides leaned together so it sums), `echo(time, feedback, mix)`, and `chain(...)`.
+- `src/music/patch.ts`, what an instrument is patched from: `osc`, `filter`, `hit` (a struck envelope), `vibrato` (blooms once a note has settled), `tune` (a scoop or a slide), `wave` and `phased` (waveforms made once per context), `hz`.
+- **Only the voices given get a channel** (`voicesOf(piece)`; the player does this). An insert runs whether or not its voice ever plays. **Measured** on Behemoth's temperate piece, which has no part for four of its sixteen voices: the bus with no notes sounding costs 0.7% of a core, against 1.0% with a channel for every voice. With the notes playing the difference is inside what one run differs from the next. A note for a voice with no channel throws.
+- **In the games:** Behemoth's orchestra (`src/audio/music/orchestra.ts`: sixteen instruments, their seats, the hall, `BAND`). Snowline's two voices and an echo (`src/platform/music.ts`).
+- **Gotcha:** channels are made in the order of the band's `seats`, whichever are wanted, so the same parts always sum in the same order (a render compares the same).
+- **Gotcha:** `playBar` rolls twice for every note (its raggedness, its touch), even at a `loose` or `touch` of 0, so the rolls after it don't move.
+- **Gotcha:** the inserts' LFOs never stop on their own; `destroy()` stops them.
+
+## 21. Music: the player and its bar clock
+`step 5` · `uncommitted` · `tests/music/player.test.ts` (11)
+
+`src/music/player.ts`: `MusicPlayer(ctx, out, band, piece, input, { at, ahead })` makes the engine (with the piece's voices) and a director, and on each `tick(now)` plans every bar whose downbeat is within `ahead` (0.3 s) of now: it asks `input()` for the state, plans the bar, and schedules its notes on the audio clock.
+- **One bar clock for play and for renders.** `tick` doesn't care what calls it: `run(everyMs)` ticks it from a timer in a live game; a render ticks it from its own steps. Before, Behemoth's live player kept one clock and its renders and benchmark planned bars by hand in three places.
+- Bar `n`'s downbeat is `at + n × bar` exactly (multiplied, not added up, so nothing drifts). Left behind by a slow timer, it starts again on a fresh downbeat and doesn't cram in what was missed.
+- `input()` returning null says the piece is over (a scripted render's last bar; a piece played once). `last` is the last bar planned and what from (a debug overlay); `playing` says whether bars are still coming.
+- `duck`, `setPaused` (fades only: the bar clock runs on underneath, so it comes back mid-phrase), `finale(stinger, delay)` (stop dead, a silence, then the stinger with nothing ducking it), `fadeOut(seconds)`, `destroy()` (a quick fade, then the engine is taken apart: a wall-clock timer, for a live game's scene ending).
+- **In the games:** Behemoth's battle music (`battleAudio.ts`: `.run()`, `finale('finale', 3)` at the detonation) and its renders and benchmark (`scripted` in `render.ts`: fed a list of bars, first downbeat at 0, ticked every step). Snowline's pieces (one bar, ticked once).
+- **Checked:** Behemoth's two auditions, five demo pieces, and five battle mixes rendered before and after the move are the same, and the demos' MIDI files are byte for byte the same. Snowline's four pieces rendered the old way and the new are the same.
+- **Gotcha:** a render's bars come out the same only if the player is ticked at the same point in each step as before (in Behemoth's battle render, before the effects), because music and effects roll the same dice.
+
+## 22. Music: MIDI export
+`step 5` · `uncommitted` · `tests/music/midi.test.ts` (4)
+
+`src/music/midi.ts`, pure: `writeMidi(notes, piece, gm)` writes a type 1 Standard MIDI File (a conductor track, then a track per layer or stinger part) so a score opens in any notation program or DAW. `gm` is the game's General MIDI stand-in for each voice: `{ program }` or, for a drum, `{ drum }` (its key on channel 10). An eighth-note meter (`beatUnit: 8`) is written as n/8 with the tempo in quarters.

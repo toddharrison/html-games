@@ -7,6 +7,7 @@
 // with no sound.)
 //
 //   npm run bench:sound [-- --runs 3 --only "two rotary guns,the machine idling"]   -> prints a table; renders/bench-sound.txt
+//   npm run bench:sound -- --music    -> where the music's cost goes, part by part; renders/bench-music.txt
 //
 // Read the rows against each other, and against the last run's: it's one machine's numbers, not a promise.
 
@@ -27,10 +28,15 @@ const b = await openBrowser({ name: 'behemoth' });
 try {
   // Any same-origin page will do; this one doesn't boot the game.
   await b.goto(`${server.url}src/audio/soundBench.ts`);
-  const letGo = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.letGoCheck())`);
-  if (!letGo.ok) process.exitCode = 1;
-  const results = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.run(${runs}, ${JSON.stringify(only)}))`);
-  reportBench(root, 'Behemoth Protocol', runs, results, [letGo.line]);
+  if (args.includes('--music')) {
+    const results = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.musicParts(${runs}))`);
+    reportBench(root, 'Behemoth Protocol music', runs, results, [], 'bench-music.txt');
+  } else {
+    const letGo = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.letGoCheck())`);
+    if (!letGo.ok) process.exitCode = 1;
+    const results = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.run(${runs}, ${JSON.stringify(only)}))`);
+    reportBench(root, 'Behemoth Protocol', runs, results, [letGo.line]);
+  }
   if (b.errors.length) {
     console.log(b.errors.join('\n'));
     process.exitCode = 1;

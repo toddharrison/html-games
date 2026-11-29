@@ -1,57 +1,12 @@
+import { barSeconds, Director, timeline, voicesOf, writeMidi, type MusicInput } from '@html-games/sound/music';
 import { describe, expect, it } from 'vitest';
-import { barEvents, Director, HOLD_BARS, levelFor, timeline, type MusicInput } from '../../src/audio/music/director';
 import { duckFor } from '../../src/audio/music/duck';
-import { vlq, writeMidi } from '../../src/audio/music/midi';
-import { barSeconds, layer, midi, parse, transpose, type Piece } from '../../src/audio/music/score';
-import { ADVANCE, MIRAGE, PIECES } from '../../src/audio/music/scores';
+import { BAND, GM } from '../../src/audio/music/orchestra';
+import type { Piece } from '../../src/audio/music/score';
+import { ADVANCE, PIECES } from '../../src/audio/music/scores';
 
-const calm: MusicInput = { heat: 0, bosses: [] };
-const at = (heat: number, bosses: string[] = [], downed: string[] = []): MusicInput => ({ heat, bosses, downed });
-
-describe('notation', () => {
-  it('names pitches in MIDI numbers', () => {
-    expect(midi('C4')).toBe(60);
-    expect(midi('A4')).toBe(69);
-    expect(midi('Eb3')).toBe(51);
-    expect(midi('F#2')).toBe(42);
-    expect(midi('C-1')).toBe(0);
-    expect(() => midi('H2')).toThrow();
-  });
-
-  it('lays tokens end to end, carrying the last duration', () => {
-    const [bar] = parse("C3:1/3! C3' C3' D3:1 .:2 E3:1", 5);
-    expect(bar!.map((n) => [n.pitch, +n.beat.toFixed(3), +n.dur.toFixed(3), n.vel])).toEqual([
-      [48, 0, 0.333, 1],
-      [48, 0.333, 0.333, 0.4],
-      [48, 0.667, 0.333, 0.4],
-      [50, 1, 1, 0.7],
-      [52, 4, 1, 0.7],
-    ]);
-  });
-
-  it('reads chords, repeats, ties across bar lines, and bar repeats', () => {
-    const bars = parse('C3+G3:3 -:2 | -:1 D3:1/2*8 | %', 5);
-    expect(bars[0]!.map((n) => [n.pitch, n.dur])).toEqual([
-      [48, 6],
-      [55, 6],
-    ]);
-    expect(bars[1]!).toHaveLength(8);
-    expect(bars[1]![7]!.beat).toBe(4.5);
-    expect(bars[2]).toEqual(bars[1]);
-    expect(bars[2]).not.toBe(bars[1]);
-  });
-
-  it('rejects a bar that does not fill the meter', () => {
-    expect(() => parse('C3:4 | C3:5', 5)).toThrow(/bar 1: 4 beats, not 5/);
-    expect(() => parse('C3:5 | C3:6', 5)).toThrow(/bar 2/);
-    expect(() => parse('%', 5)).toThrow();
-    expect(() => parse('C3:x', 5)).toThrow();
-  });
-
-  it('transposes', () => {
-    expect(transpose(parse('C3:5', 5), 12)[0]![0]!.pitch).toBe(60);
-  });
-});
+const calm: MusicInput = { heat: 0, themes: [] };
+const at = (heat: number, themes: string[] = [], ended: string[] = []): MusicInput => ({ heat, themes, ended });
 
 describe('scores', () => {
   const pieces: Piece[] = Object.values(PIECES);
@@ -113,30 +68,8 @@ describe('scores', () => {
   });
 });
 
-describe('director', () => {
+describe('the director on a battle score', () => {
   const piece = ADVANCE;
-
-  it('maps heat to levels by the thresholds', () => {
-    expect(levelFor(0, [0.15, 0.4, 0.7])).toBe(0);
-    expect(levelFor(0.4, [0.15, 0.4, 0.7])).toBe(2);
-    expect(levelFor(1, [0.15, 0.4, 0.7])).toBe(3);
-  });
-
-  it('rises at once and falls a level at a time after the hold', () => {
-    const d = new Director(piece);
-    expect(d.next(calm).level).toBe(0);
-    expect(d.next(at(0.9)).level).toBe(3);
-    const levels = Array.from({ length: HOLD_BARS * 3 + 1 }, () => d.next(calm).level);
-    expect(levels).toEqual([3, 2, 2, 1, 1, 0, 0]);
-  });
-
-  it('a brief lull does not drop the level', () => {
-    const d = new Director(piece);
-    d.next(at(0.9));
-    expect(d.next(calm).level).toBe(3);
-    expect(d.next(at(0.9)).level).toBe(3);
-    expect(d.next(calm).level).toBe(3);
-  });
 
   it('a big enemy brings its stinger on the next bar, then its layers in place of the ones it replaces', () => {
     const d = new Director(piece);
@@ -154,79 +87,24 @@ describe('director', () => {
     expect(down.layers).not.toContain('siegeTank.march');
     expect(down.layers).not.toContain('ground'); // the resolution has the stage
   });
-
-  it('a big enemy left behind alive just drops its layers, with no resolution', () => {
-    const d = new Director(piece);
-    d.next(at(0, ['siegeTank']));
-    d.next(at(0, ['siegeTank']));
-    const gone = d.next(calm);
-    expect(gone.stingers).toEqual([]);
-    expect(gone.layers).not.toContain('siegeTank.march');
-  });
-
-  it('ignores bosses with no theme', () => {
-    const d = new Director(piece);
-    expect(d.next(at(0, ['nobody']))).toMatchObject({ level: 0, stingers: [] });
-  });
-
-  it('plays layers by bar number, with velocities scaled by the part gain', () => {
-    const p: Piece = {
-      id: 't',
-      tempo: 120,
-      beatsPerBar: 4,
-      layers: { a: layer('legno', 0.5, 'C3:4 | D3:4', 4) },
-      levels: [['a']],
-      thresholds: [],
-      stingers: {},
-      themes: {},
-    };
-    const second = barEvents(p, { bar: 3, level: 0, layers: ['a'], stingers: [] });
-    expect(second).toEqual([{ beat: 0, dur: 4, pitch: 50, vel: 0.35, dyn: 0.7, slur: -2, track: 'a', voice: 'legno' }]);
-    const { notes } = timeline(p, [calm, calm, calm]);
-    expect(notes.map((n) => [n.beat, n.pitch])).toEqual([
-      [0, 48],
-      [4, 50],
-      [8, 48],
-    ]);
-  });
 });
 
-describe('phrasing', () => {
-  const line = (src: string, beatsPerBar = 4): Piece => ({
-    id: 't',
-    tempo: 120,
-    beatsPerBar,
-    layers: { a: layer('brass', 0.5, src, beatsPerBar) },
-    levels: [['a']],
-    thresholds: [],
-    stingers: {},
-    themes: {},
-  });
-  const slurs = (p: Piece, bar: number) => barEvents(p, { bar, level: 0, layers: ['a'], stingers: [] }).map((n) => n.slur);
-
-  it("a note's dynamic is its own, whatever its part's gain", () => {
-    const [accent, plain, ghost] = barEvents(line("C4:1! D4:1 .:1 E4:1'"), { bar: 0, level: 0, layers: ['a'], stingers: [] });
-    expect([accent!.dyn, plain!.dyn, ghost!.dyn]).toEqual([1, 0.7, 0.4]);
-    expect(accent!.vel).toBe(0.5);
+describe('the orchestra', () => {
+  it('has a seat, an instrument, and a MIDI stand-in for every voice the scores call on', () => {
+    for (const piece of Object.values(PIECES)) {
+      for (const voice of voicesOf(piece)) {
+        expect(BAND.seats[voice], voice).toBeDefined();
+        expect(BAND.instruments[voice], voice).toBeTypeOf('function');
+        expect(GM[voice], voice).toBeDefined();
+      }
+    }
   });
 
-  it('slurs a note that follows straight on from another pitch, by the interval it came from', () => {
-    expect(slurs(line('C4:1 D4:1 C4:1 G4:1'), 0)).toEqual([undefined, -2, 2, -7]);
-  });
-
-  it('starts afresh on an accent, after a rest, on a repeated pitch, and in or after a chord', () => {
-    expect(slurs(line('C4:1 D4:1! .:1 E4:1'), 0)).toEqual([undefined, undefined, undefined]);
-    expect(slurs(line('C4:1 C4:1 C4+E4:1 D4:1'), 0)).toEqual([undefined, undefined, undefined, undefined, undefined]);
-  });
-
-  it('slurs across a bar line, from a note that ends on it or is tied over it', () => {
-    const p = line('C4:2 E4:2 | D4:4 | -:2 F4:2 | C4:4');
-    expect(slurs(p, 1)).toEqual([2]);
-    expect(slurs(p, 2)).toEqual([-3]);
-    // The piece's first bar has nothing before it; the loop's first bar does.
-    expect(slurs(p, 0)).toEqual([undefined, -4]);
-    expect(slurs(p, 4)).toEqual([undefined, -4]); // C4 after C4: the same pitch
-    expect(slurs(line('C4:4 | D4:4'), 2)).toEqual([2]);
+  it('writes a MIDI file of a score, a track for each part', () => {
+    const { notes } = timeline(ADVANCE, [at(0.9), at(0.9, ['siegeTank'])]);
+    const bytes = writeMidi(notes, ADVANCE, GM);
+    expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe('MThd');
+    expect([...bytes.subarray(8, 12)]).toEqual([0, 1, 0, new Set(notes.map((n) => n.track)).size + 1]);
   });
 });
 
@@ -254,81 +132,3 @@ describe('ducking under the sound effects', () => {
     }
   });
 });
-
-describe('MIDI export', () => {
-  it('writes variable-length quantities', () => {
-    expect(vlq(0)).toEqual([0]);
-    expect(vlq(127)).toEqual([127]);
-    expect(vlq(128)).toEqual([0x81, 0]);
-    expect(vlq(0x3fff)).toEqual([0xff, 0x7f]);
-  });
-
-  it('writes a type 1 file with a conductor track and one track per part', () => {
-    const { notes } = timeline(ADVANCE, [at(0.9), at(0.9, ['siegeTank'])]);
-    const bytes = writeMidi(notes, ADVANCE.tempo, ADVANCE.beatsPerBar);
-    const tracks = new Set(notes.map((n) => n.track)).size;
-    expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe('MThd');
-    expect([...bytes.subarray(8, 12)]).toEqual([0, 1, 0, tracks + 1]);
-    const read = readMidi(bytes);
-    expect(read.tracks).toBe(tracks + 1);
-    expect(read.ons).toBe(notes.length);
-    expect(read.unmatched).toBe(0);
-  });
-
-  it('writes an eighth-note meter as n/8, with the tempo in quarters', () => {
-    const bytes = writeMidi([], MIRAGE.tempo, MIRAGE.beatsPerBar, MIRAGE.beatUnit);
-    const at = (seq: number[]) => bytes.findIndex((_, i) => seq.every((b, j) => bytes[i + j] === b));
-    const sig = at([0xff, 0x58, 4]);
-    expect([...bytes.subarray(sig + 3, sig + 7)]).toEqual([9, 3, 12, 8]);
-    const t = at([0xff, 0x51, 3]);
-    const us = (bytes[t + 3]! << 16) | (bytes[t + 4]! << 8) | bytes[t + 5]!;
-    expect(60e6 / us).toBeCloseTo(MIRAGE.tempo / 2, 1);
-  });
-});
-
-/** Walks a MIDI file's tracks: counts note-ons and the ones left without a note-off. */
-function readMidi(bytes: Uint8Array): { tracks: number; ons: number; unmatched: number } {
-  let at = 14;
-  let tracks = 0;
-  let ons = 0;
-  const open = new Map<number, number>();
-  const vlqAt = () => {
-    let v = 0;
-    let b: number;
-    do {
-      b = bytes[at++]!;
-      v = (v << 7) | (b & 0x7f);
-    } while (b & 0x80);
-    return v;
-  };
-  while (at < bytes.length) {
-    expect(String.fromCharCode(...bytes.subarray(at, at + 4))).toBe('MTrk');
-    const len = (bytes[at + 4]! << 24) | (bytes[at + 5]! << 16) | (bytes[at + 6]! << 8) | bytes[at + 7]!;
-    const end = at + 8 + len;
-    at += 8;
-    tracks++;
-    while (at < end) {
-      vlqAt();
-      const status = bytes[at++]!;
-      if (status === 0xff) {
-        at++;
-        const len = vlqAt(); // read first: `at += vlqAt()` would add to the old `at`
-        at += len;
-      } else if ((status & 0xf0) === 0xc0) {
-        at++;
-      } else {
-        const key = ((status & 0x0f) << 8) | bytes[at]!;
-        if ((status & 0xf0) === 0x90) {
-          ons++;
-          open.set(key, (open.get(key) ?? 0) + 1);
-        } else {
-          expect(status & 0xf0).toBe(0x80);
-          open.set(key, (open.get(key) ?? 0) - 1);
-        }
-        at += 2;
-      }
-    }
-    expect(at).toBe(end);
-  }
-  return { tracks, ons, unmatched: [...open.values()].reduce((a, b) => a + Math.abs(b), 0) };
-}

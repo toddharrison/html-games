@@ -1,12 +1,13 @@
 // The sound engine the games share (docs/TODO.md has the plan). So far: what renders a game's sound for
 // listening and measuring, and the core both games' sound is built on (noise, placement, the master chain
-// and the mix's layers, scheduling, a live context's life).
+// and the mix's layers, scheduling, a live context's life, held sounds, one-shots). Music is its own
+// entry, `@html-games/sound/music` (src/music/index.ts).
 
 export { bench, benchLines, median, pauseCost, summarize, type BenchResult, type BenchRun } from './bench.ts';
 export { Drift, Gusts, Layer, Loop, type LiveSource } from './held.ts';
 export { bandedTail, type BandedTail } from './impulse.ts';
 export { quietWhenHidden } from './life.ts';
-export { bus, master, type Bus, type LimiterSpec, type Master } from './mix.ts';
+export { bus, compressor, master, type Bus, type LimiterSpec, type Master } from './mix.ts';
 export { fillNoise, foldLoop, noiseBuffer, type NoiseColour } from './noise.ts';
 export { everyStep, pauseAt, quantumFrame, stopwatch, QUANTUM, type Stopwatch } from './offline.ts';
 export { channel, type Channel, type ChannelSpec, type SendSpec } from './place.ts';

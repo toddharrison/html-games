@@ -3,9 +3,10 @@
 Open work on the shared sound engine and the hand-off between sessions. See [../CLAUDE.md](../CLAUDE.md) for the rules. **Only open items live here:** when a step is done, move what was built to [FEATURES.md](FEATURES.md) and delete it here.
 
 ## Hand-off notes
-- **Steps 1 to 4 are committed (`b6ede6c`, `0a486cc`, `975018d`; 2026-11-29).** Step 4: the layered one-shot voice, the voice pool (on the audio clock; at the cap the quietest is cut short for a louder sound), and variation and spacing are the package's (FEATURES §15–§17), and Behemoth's effects are on them. Its held weapon sounds rest once faded. 115 tests here; both games' tests, typecheck, and build pass; the effects audition renders the same before and after.
-- **Waiting for the user's ear (the games' playtest queues):** Snowline's held sounds resting, and its sound stopping in a hidden tab; Behemoth no longer dropping sounds at the cap, and what the cap does when it is reached.
-- **The exact next step: step 5, music.** First find where the music's 10.6% of a core goes, part by part (the hall's convolver, the ensemble inserts, the notes), before moving anything. Then the score notation, director, engine, player, ducking, and MIDI writer into the package, the instruments and scores staying in Behemoth.
+- **All five steps of the plan are built. Steps 1 to 4 are committed (`b6ede6c`, `0a486cc`, `975018d`); step 5, music, is built and uncommitted (2026-11-29).** Step 5: the score notation, the director, the music bus, the player, and the MIDI writer are the package's (`src/music/`, imported as `@html-games/sound/music`; FEATURES §18–§22). Behemoth keeps its scores, its orchestra, its ducking table, and its heat gauge; Snowline's four pieces are scores on the same player (still switched off). One bar clock serves the battle, the renders, and the benchmark. 164 tests here; both games' tests, typecheck, and build pass; every Behemoth render (two auditions, five demos, five battle mixes) and all four Snowline pieces are the same before and after.
+- **Where the music's cost goes is measured, and there is nothing cheap to fix** (below, and Behemoth FEATURES "Sound benchmark"): the notes are nearly three quarters of it.
+- **Waiting for the user's ear (the games' playtest queues):** Snowline's held sounds resting, and its sound stopping in a hidden tab; Behemoth no longer dropping sounds at the cap, what the cap does when it is reached, and its held weapon sounds after a rest. Step 5 added nothing to listen for: it changed no sample.
+- **The exact next step: none is owed.** What is left is the list below, most of it waiting on the user's ear or on a second user. The next thing worth doing unasked is the dice carried by the engine instance (step 3's list).
 - **The rule that has caught two mistakes:** anything said to be inaudible or unchanged gets rendered both ways before it's believed. It caught the voice-cap fix cutting a lone shot's echo, and the first rest check comparing a render with itself.
 
 ## What the benchmark says (2026-11-29, this Mac; `npm run bench:sound` in each game)
@@ -27,11 +28,12 @@ The plan below is ordered by these, not by the guesses made before measuring.
 - **Snowline pays for silence.** Nine tenths of its cost is there when nothing can be heard: about 72 looping sources and their filters run from the first click, at zero gain when unheard. Resting them is the largest saving on offer in either game.
 - **The main thread's share is small everywhere** (under 5 ms a second, so under 0.1 ms a frame). Snowline's 150–200 parameter writes a frame looked expensive on paper and aren't. Don't spend effort throttling them.
 - **Behemoth's sound effects are cheap, built from scratch or not.** 751 shots in 20 s cost 3 ms a second of main thread and under 3% of a core. Pre-rendering ("baking") rapid-fire sounds would save little; it is off the plan as a speed-up.
-- **Behemoth's music is three quarters of its cost** (10.8%). Where in the music is not yet known (the hall's convolver, the ensemble inserts, the notes themselves): measure per part before changing anything.
+- **Behemoth's music is three quarters of its cost** (10.8%), **and nearly three quarters of that is the notes themselves** (measured in step 5, `npm run bench:sound -- --music` in Behemoth: the music 10.1%; the notes alone 7.3%, the strings 2.2% of it and no other instrument over 1.2%; the hall about 2 points; the inserts about half a point; the glue compressor nothing that shows; the bus with no notes sounding 0.7%). The cost follows how many oscillators are sounding. Tried on the notes: no vibrato saves 0.2 points, pitch worked out once a block (`detune` at k-rate) 0.6. Nothing here is worth changing the sound for.
 - **Behemoth's voice cap dropped sounds; fixed 2026-11-29** (Behemoth FEATURES "Sound benchmark"). In a skirmish with two rotary guns firing, 343 of 3,677 sounds were refused; a voice is now let go when its own sound ends, and none are. What is left for step 4: when the cap is reached, the newest sound is still the one refused, whatever it is.
 - **Step 2 cost nothing** (run again after it, alone): Snowline 13.1 to 15.4% across the five scenes, Behemoth's skirmish with both 15.4%: the same as the table within what one run differs from the next (about half a point). A run made while tests and a build were using the machine read 2 to 3 points high: run the bench with nothing else busy.
 - **Step 3 (resting) took Snowline's silence from 12.7% to 0.9%**, and its scenes to between a third and two thirds of what they cost (FEATURES §14 has the table). What is left in a busy scene is what's sounding, most of it recordings in several copies (rain is ten, the swarm seven).
 - **Step 4 changed no cost** (Behemoth's skirmish with both is 13.5%, as before) except that its held weapon sounds, once used, no longer run on: idling after all four have been used once is 2.7% (was 3.5%, against 2.3% for the machine alone; the scene now uses each twice and reads 2.9%).
+- **Step 5 changed no cost** (both benchmarks run again after it: Behemoth's skirmish with both 13.6%, its music 10.6%; Snowline 0.7% in silence to 9.7% at dusk by the water).
 - **Not measured yet:** memory. By arithmetic Snowline holds about 68 MB of decoded recordings (352 s, mono, at 48 kHz) and 21 MB of generated noise and textures; building all of it takes about 140 ms before the first sound. Measure before deciding whether to decode on first use.
 
 ## The plan
@@ -56,11 +58,10 @@ Five steps. Each ends with both games passing their tests, a seeded render compa
 - [ ] Behemoth's `Hold` and its engine, reactor, weather, and train loops built on `Layer` and `Loop`. They are hand-built graphs with their own channels; `Layer` would need to take a channel it's given.
 - [ ] Snowline's one-shots through a pool too: it has no cap at all. Nothing has shown it needs one.
 
-### Step 5: music
-- [ ] Find where the music's 10.8% goes, per part.
-- [ ] Behemoth's score notation, director, engine, player, ducking, and MIDI writer into the package; instruments and scores stay in the game.
-- [ ] One bar clock for the live player (a 50 ms timer, 0.3 s ahead) and the renders (which plan bars by hand in two places), driven by a tick: from a timer live, from a render's steps offline. And the music engine's own chain onto `master`.
-- [ ] Snowline's four pieces rewritten as scores (its music is switched off for now: `MUSIC_ON`).
+### Step 5: music (built; what's left of it)
+- [ ] **Needs the user's ear, and only if the music's cost ever matters:** it is honest work (the notes), so making it cheaper means changing it. What each could save: fewer sawtooths to a string note (strings are 2.2 of the 10 points), a shorter hall (about 2 points for all of it), `detune` at k-rate (0.6). Rendering a piece's layers to loops when a battle loads would trade the notes' cost for memory and a wait; not measured.
+- [ ] Behemoth's instrument helpers that roll (`burst`, its noise source) into `src/music/patch.ts`, when a second game's instruments want them: they need the band's dice passed in.
+- [ ] Snowline's music back on (`MUSIC_ON` in its `audio.ts`): the user switched it off (2026-11-28). The pieces play as they did.
 
 ## Later, if wanted
 - Behemoth's `scripts/playtest.mjs` onto the shared headless browser (it needs its WebGL flags passed through).

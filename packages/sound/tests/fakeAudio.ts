@@ -63,13 +63,18 @@ export function fakeContext(sampleRate = 44100) {
       return n;
     },
     createOscillator: () => {
-      const n = node('oscillator', { type: 'sine', frequency: param(440), started: [] as (number | undefined)[], stopAt: [] as (number | undefined)[] });
+      const n = node('oscillator', { type: 'sine', frequency: param(440), detune: param(0), wave: null, started: [] as (number | undefined)[], stopAt: [] as (number | undefined)[] });
+      n.setPeriodicWave = (w: unknown) => void (n.wave = w);
       n.start = (when?: number) => void (n.started as (number | undefined)[]).push(when);
       n.stop = (when?: number) => void (n.stopAt as (number | undefined)[]).push(when);
       return n;
     },
     createWaveShaper: () => node('shaper', { curve: null, oversample: 'none' }),
     createChannelMerger: () => node('merger'),
+    createChannelSplitter: () => node('splitter'),
+    createConvolver: () => node('convolver', { buffer: null }),
+    createDelay: () => node('delay', { delayTime: param(0) }),
+    createPeriodicWave: (real: Float32Array, imag: Float32Array) => ({ real, imag }),
     createBuffer: (channels: number, length: number, rate: number) => {
       const data = Array.from({ length: channels }, () => new Float32Array(length));
       return { numberOfChannels: channels, length, sampleRate: rate, duration: length / rate, getChannelData: (c: number) => data[c]! };

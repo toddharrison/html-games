@@ -1,11 +1,12 @@
 {
   "name": "@html-games/sound",
-  "description": "The sound engine the games share. So far: offline rendering, measuring, and benchmarking.",
+  "description": "The sound engine the games share: placement, held sounds, one-shots, music, and the tools to render, measure, and benchmark them.",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./music": "./src/music/index.ts",
     "./tools": "./scripts/tools.mjs"
   },
   "scripts": {

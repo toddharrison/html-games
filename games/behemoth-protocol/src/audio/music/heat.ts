@@ -1,7 +1,7 @@
 import type { SimEvent } from '../../sim/events';
 import { frameRight } from '../../sim/frame';
 import type { World } from '../../sim/world';
-import type { MusicInput } from './director';
+import type { MusicInput } from '@html-games/sound/music';
 
 /**
  * How hot the fight is, for the music (SPEC §11.4 "Music", §16 Q33). Pure, render-side: it reads
@@ -80,7 +80,7 @@ export class HeatGauge {
     const heat = w.lastStand ? 1 : Math.min(1, presence * HEAT.presenceShare + this.bump);
     const downed = this.downed;
     this.downed = [];
-    return { heat, bosses: [...bosses], downed };
+    return { heat, themes: [...bosses], ended: downed };
   }
 
   private add(v: number): void {

@@ -565,6 +565,22 @@ export function levelFactor(sound: SoundId, r: number): number {
   return PITCH_SPREAD[sound] === 0 ? 1 : levelSpread(r, LEVEL_SPREAD);
 }
 
+/** The least time between two wave horns in a last stand (s): late on, the waves come closer together than a horn can be told from the last. */
+export const WAVE_HORN_GAP = 6;
+
+/**
+ * Whether a last-stand wave sounds its horn. The waves come faster and faster (`waveInterval`), down to
+ * every few seconds, and a horn on each would be one long horn (and hold the music down under it): so a
+ * wave that brought nothing is silent, and so is one within `WAVE_HORN_GAP` of the last horn.
+ */
+export class WaveHorn {
+  private readonly spacing = new Spacing({ wave: WAVE_HORN_GAP });
+
+  sounds(units: number, time: number): boolean {
+    return units > 0 && this.spacing.allow('wave', time);
+  }
+}
+
 /** Rate-limits one-shots by `MIN_GAP`, preferring the loudest when a frame brings several. */
 export class CueLimiter {
   private readonly spacing = new Spacing(MIN_GAP);

@@ -658,13 +658,17 @@ export const CONDITION = {
 export const LAST_STAND = {
   /** Seconds from Immobilized to the first wave. */
   firstWave: 4,
-  /** Seconds between waves: starts at `interval`, shrinking by `intervalShrink` per wave down to `minInterval`. */
+  /**
+   * Seconds between waves: `interval` after the first, then each gap `intervalRatio` of the one before,
+   * down to `minInterval`. They come faster and faster: 14 s, 12, 10, 8.6, 7.3... and every 3 s from the
+   * eleventh wave, about 80 s in.
+   */
   interval: 14,
-  intervalShrink: 1,
-  minInterval: 7,
-  /** Threat spawned by the first wave, and how much more each later wave brings. */
-  budget: 4,
-  budgetGrowth: 2,
+  intervalRatio: 0.85,
+  minInterval: 3,
+  /** Threat spawned by the first wave, and how much more each later wave brings (half as much again as the 4 and 2 they were). */
+  budget: 6,
+  budgetGrowth: 3,
   /** Ceiling on live threat, so a long stand can't flood the sim. */
   maxThreat: 30,
   /**

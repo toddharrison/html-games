@@ -5,7 +5,7 @@ import { MATERIALS, type MaterialId } from '../../src/content/terrain';
 import { IDLE_COMMAND, damageComponent, revealRadius } from '../../src/sim/behemoth';
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { SimEvent } from '../../src/sim/events';
-import { wavePlacement, waveBudget } from '../../src/sim/lastStand';
+import { wavePlacement, waveBudget, waveInterval } from '../../src/sim/lastStand';
 import { entryPoint } from '../../src/sim/spawner';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
@@ -85,9 +85,33 @@ describe('last stand', () => {
     // Later waves can come up short once the live-threat ceiling is full (nothing dies here).
     expect(waves.slice(0, 3).every((e) => e.units > 0)).toBe(true);
     for (let n = 1; n < 6; n++) expect(waveBudget(n + 1)).toBeGreaterThan(waveBudget(n));
-    expect(w.lastStand!.nextWave).toBeLessThanOrEqual(LAST_STAND.interval - LAST_STAND.intervalShrink * (waves.length - 1) + 0.01);
+    expect(w.lastStand!.nextWave).toBeLessThanOrEqual(waveInterval(waves.length) + 0.01);
     const live = w.enemies.reduce((s, e) => s + (e.alive ? e.def.threat : 0), 0);
     expect(live).toBeLessThanOrEqual(LAST_STAND.maxThreat);
+  });
+
+  it('the waves come faster and faster: each gap a share of the one before, down to a floor', () => {
+    expect(waveInterval(1)).toBe(LAST_STAND.interval);
+    for (let n = 1; n < 10; n++) {
+      expect(waveInterval(n + 1)).toBeLessThan(waveInterval(n));
+      expect(waveInterval(n + 1) / waveInterval(n)).toBeCloseTo(LAST_STAND.intervalRatio, 9);
+    }
+    expect(waveInterval(40)).toBe(LAST_STAND.minInterval);
+    // More waves in each stretch of the stand than in the one before.
+    const times = [LAST_STAND.firstWave];
+    while (times.at(-1)! < 135) times.push(times.at(-1)! + waveInterval(times.length));
+    const within = (from: number, to: number) => times.filter((t) => t >= from && t < to).length;
+    expect(within(0, 45)).toBeLessThan(within(45, 90));
+    expect(within(45, 90)).toBeLessThan(within(90, 135));
+  });
+
+  it('a stand that lasts a minute and a half sees half as many waves again as at the old pace', () => {
+    const w = immobilized(1, { autos: false });
+    w.behemoth.reactor.hp = w.behemoth.reactor.max = 1e9;
+    const waves = steps(w, 60 * 95).filter((e) => e.type === 'wave');
+    // The first at 4 s, then gaps of 14, 11.9, 10.1, 8.6, 7.3, 6.2, 5.3, 4.5, 3.8, 3.2, and 3 from then on.
+    // (Shrinking a second a wave to 7 s, as they did, it was nine.)
+    expect(waves.length).toBeGreaterThanOrEqual(15);
   });
 
   it('every unit on the map converges to its siege ring, from any side', () => {

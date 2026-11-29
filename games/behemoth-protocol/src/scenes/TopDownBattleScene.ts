@@ -1084,7 +1084,8 @@ export class TopDownBattleScene extends Phaser.Scene {
           this.shake(400, 5);
           break;
         case 'wave':
-          this.waveShownAt = w.time;
+          // Late in a stand a wave can find the field full and bring nothing: nothing to announce.
+          if (ev.units > 0) this.waveShownAt = w.time;
           break;
         case 'alert':
           this.alertShownAt = w.time;

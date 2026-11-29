@@ -3,7 +3,7 @@ import { stormy } from '../content/conditions';
 import type { PlayerCommand } from '../sim/behemoth';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
-import { AlarmWatch, CueLimiter, cuesFor, engineState, HOLDS, place, reactorState, trainSound, WHISTLE_RUN, WhistleClock, type Cue, type CueContext, type HoldId, type Listener, type SoundId } from './cues';
+import { AlarmWatch, CueLimiter, cuesFor, engineState, HOLDS, place, reactorState, trainSound, WaveHorn, WHISTLE_RUN, WhistleClock, type Cue, type CueContext, type HoldId, type Listener, type SoundId } from './cues';
 import { MusicPlayer } from '@html-games/sound/music';
 import { duckFor } from './music/duck';
 import { HeatGauge } from './music/heat';
@@ -31,6 +31,7 @@ const FINALE_DELAY = 3;
 export class BattleAudio {
   private readonly alarms = new AlarmWatch();
   private readonly limiter = new CueLimiter();
+  private readonly waveHorn = new WaveHorn();
   private listener: Listener = { x: 0, y: 0 };
   private fuseStart: number | null = null;
   private readonly whistles = { main: new WhistleClock(WHISTLE_RUN.main), raid: new WhistleClock(WHISTLE_RUN.raid) };
@@ -80,6 +81,7 @@ export class BattleAudio {
     const ctx: CueContext = { tileSize: w.terrain.tileSize, wet };
     const cues: Cue[] = [];
     for (const ev of events) {
+      if (ev.type === 'wave' && !this.waveHorn.sounds(ev.units, w.time)) continue;
       cues.push(...cuesFor(ev, ctx));
       if (ev.type === 'componentDamaged') {
         const alarm = this.alarms.check(b, ev.component);

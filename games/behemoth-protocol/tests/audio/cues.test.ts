@@ -17,6 +17,8 @@ import {
   reactorState,
   trainSound,
   TUNNEL_SOUND,
+  WAVE_HORN_GAP,
+  WaveHorn,
   WEAPON_SOUNDS,
   WHISTLE_RUN,
   WHISTLE_SIGNALS,
@@ -421,5 +423,23 @@ describe('an armored train (SPEC §7.3)', () => {
     expect(far.gain).toBeLessThan(0.1);
     expect(whistle.gain).toBe(0.5);
     expect(place({ x: 0, y: 0 }, { x: 10, y: 0, carry: 0.5 }).gain).toBe(1);
+  });
+});
+
+describe("the last stand's wave horn", () => {
+  it('sounds for a wave that brings something, and not on top of the last horn', () => {
+    const horn = new WaveHorn();
+    expect(horn.sounds(3, 4)).toBe(true);
+    expect(horn.sounds(4, 18)).toBe(true);
+    // Late in a stand the waves are 3 s apart: one horn in every stretch of the gap.
+    expect(horn.sounds(5, 18 + WAVE_HORN_GAP / 2)).toBe(false);
+    expect(horn.sounds(5, 18 + WAVE_HORN_GAP)).toBe(true);
+  });
+
+  it('is silent for a wave that found the field full, and that silence does not put off the next horn', () => {
+    const horn = new WaveHorn();
+    expect(horn.sounds(2, 60)).toBe(true);
+    expect(horn.sounds(0, 70)).toBe(false);
+    expect(horn.sounds(1, 73)).toBe(true);
   });
 });

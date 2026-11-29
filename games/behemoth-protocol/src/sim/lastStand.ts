@@ -10,8 +10,8 @@ import type { World } from './world';
 /**
  * The Immobilized last stand (SPEC §5.1). When the treads give out, the camera stops, every unit
  * on the map converges (`besiege`), the frame eases to center the hull, and the defenders and alert clock
- * give way to escalating waves from every side. The Behemoth can still fire everything, but nothing ends this except the
- * reactor going up.
+ * give way to escalating waves from every side, each sooner after the last (`waveInterval`). The Behemoth can
+ * still fire everything, but nothing ends this except the reactor going up.
  */
 
 export interface LastStandState {
@@ -38,7 +38,7 @@ export function stepLastStand(w: World, dt: number): void {
   ls.nextWave -= dt;
   if (ls.nextWave > 0) return;
   ls.wave++;
-  ls.nextWave = Math.max(LAST_STAND.minInterval, LAST_STAND.interval - LAST_STAND.intervalShrink * (ls.wave - 1));
+  ls.nextWave = waveInterval(ls.wave);
   const count = sendWave(w, waveBudget(ls.wave));
   w.events.push({ type: 'wave', wave: ls.wave, units: count });
 }
@@ -53,6 +53,11 @@ export function endLastStand(w: World): void {
   for (const e of w.enemies) if (e.alive) leaveSiege(e, w);
 }
 
+
+/** Seconds from a given wave (1-based) to the next: each gap a share of the one before, down to a floor. */
+export function waveInterval(wave: number): number {
+  return Math.max(LAST_STAND.minInterval, LAST_STAND.interval * LAST_STAND.intervalRatio ** (wave - 1));
+}
 
 /** Threat a given wave brings (1-based). */
 export function waveBudget(wave: number): number {

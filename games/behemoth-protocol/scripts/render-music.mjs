@@ -2,12 +2,13 @@
 // the game: starts a Vite dev server, loads src/audio/music/render.ts in Playwright's headless
 // Chromium shell over the DevTools protocol, and writes what renderAll() returns.
 //
-//   npm run render:music [-- [--demos | --voices | --sounds | --tempo] <out dir>]
+//   npm run render:music [-- [--demos | --voices | --sounds | --tempo | --laststand] <out dir>]
 //
 // Writes to renders/music (git-ignored) unless told otherwise. --demos skips the slow battle
 // renders; --voices renders only the instruments on their own (voices.wav); --sounds only the
 // sound effects on their own (sounds.wav); --tempo renders something else: every piece at the tempos
-// the Behemoth's speed gives it (slow, cruise, fast, a drive that changes speed, the last stand).
+// the Behemoth's speed gives it (slow, cruise, fast, a drive that changes speed); --laststand every
+// piece's last stand (a limp, the charge blended in, the detonation, the finale).
 //
 // Each render is seeded, so it comes out the same every time: to tell whether a change altered the
 // sound, render before and after and `node ../../packages/sound/scripts/compare.mjs before/ after/`.
@@ -21,7 +22,7 @@ import { openBrowser, serve } from '@html-games/sound/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
-const only = ['sounds', 'voices', 'demos', 'tempo'].find((o) => args.includes(`--${o}`));
+const only = ['sounds', 'voices', 'demos', 'tempo', 'laststand'].find((o) => args.includes(`--${o}`));
 const outDir = resolve(root, args.find((a) => !a.startsWith('--')) ?? 'renders/music');
 
 const server = await serve(root);

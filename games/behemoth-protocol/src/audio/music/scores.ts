@@ -1,5 +1,5 @@
 import type { BiomeId } from '../../content/biomes';
-import { layer, parse, transpose } from '@html-games/sound/music';
+import { layer, parse, transpose, type Note } from '@html-games/sound/music';
 import type { Layer, Piece, Stinger, Theme, VoiceId } from './score';
 
 /**
@@ -31,6 +31,7 @@ import type { Layer, Piece, Stinger, Theme, VoiceId } from './score';
  *    into each half, a crash on the climb.
  *
  * The siege tank's theme is the same in every piece, in that piece's key and meter (`siegeTank`).
+ * So is the way each piece turns into its last stand (`lastStand`): a charge made from its own theme.
  */
 
 /** The heat at which each level above the first begins (calibrated on *Advance* with the bot). */
@@ -153,19 +154,134 @@ function siegeTank(
   };
 }
 
-/** A piece from its own layers and levels, with the siege tank's theme and the arrival at the top level added. */
-function piece(p: Omit<Piece, 'thresholds' | 'stingers' | 'themes' | 'rises'>, tank: ReturnType<typeof siegeTank>): Piece {
+/** The theme the last stand's music goes by, in every piece: present for as long as the stand lasts (`HeatGauge`). */
+export const LAST_STAND = 'lastStand';
+
+/** A plain note's level in the notation (neither accented nor ghosted). */
+const PLAIN = 0.7;
+
+/**
+ * A line hammered out as a fanfare: every note at least two `cell`s long is struck again on each
+ * cell, and its last cell is a triplet leading on to the next note. Shorter notes are left alone.
+ * Only a note's first stroke keeps its accent.
+ */
+export function fanfare(bars: readonly Note[][], cell: number): Note[][] {
+  return bars.map((bar) =>
+    bar.flatMap((n) => {
+      const cells = Math.floor(n.dur / cell + 1e-6);
+      if (cells < 2) return [{ ...n }];
+      const out: Note[] = [];
+      for (let i = 0; i < cells - 1; i++) out.push({ ...n, beat: n.beat + i * cell, dur: cell, vel: i === 0 ? n.vel : PLAIN });
+      const last = n.beat + (cells - 1) * cell;
+      for (let k = 0; k < 3; k++) out.push({ ...n, beat: last + (k * cell) / 3, dur: cell / 3, vel: PLAIN });
+      const left = n.dur - cells * cell;
+      if (left > 1e-6) out.push({ ...n, beat: n.beat + cells * cell, dur: left, vel: PLAIN });
+      return out;
+    }),
+  );
+}
+
+/**
+ * The last stand's music (the user, Nov 29, 2026: a variation of each piece's theme, blended in,
+ * "high energy and exciting"), for a piece `key` semitones from C. The piece goes on from the bar
+ * it had reached, as a charge:
+ * - its ostinato becomes a gallop (a long and two shorts to every beat), the drums pound every beat
+ *   and a snare drives between them, each accenting the piece's own `groups`;
+ * - its `melody` is taken up by the brass as a fanfare (`fanfare`), trombones an octave under,
+ *   over whatever was carrying it (the choir still sings, the reed still snakes);
+ * - a crash marks every other bar.
+ *
+ * It is blended in over a bar. The stinger (a rolled cymbal and a drum roll swelling under a brass
+ * call) takes the melody out while the gallop starts under it, and the fanfare lands on the next
+ * downbeat. The tempo climbs with it (`PACE.lastStand`).
+ *
+ * `pulse`: as for the siege tank. `melodic`: the piece's melody layers, which the stinger silences.
+ * `rhythm`: the layers the gallop, the drums, and the snare take the place of.
+ */
+function lastStand(
+  key: number,
+  groups: readonly number[],
+  melody: Layer,
+  melodic: readonly string[],
+  rhythm: readonly string[],
+  pulse = 1,
+): { layers: Record<string, Layer>; stinger: Stinger; theme: Theme } {
+  const B = groups.reduce((a, b) => a + b, 0);
+  const C = (voice: VoiceId, gain: number, src: string): Layer => ({ voice, gain, bars: transpose(parse(src, B), key) });
+  const u = pulse;
+  // A bar's worth of a figure: `cell(first)` for every beat of every group (`first`: it opens a group), and a single note for what is left of a group.
+  const bar = (cell: (first: boolean) => string, rest: (len: number) => string) =>
+    groups
+      .map((g) => {
+        const cells = Math.floor(g / u + 1e-6);
+        const left = g - cells * u;
+        return [...Array.from({ length: cells }, (_, i) => cell(i === 0)), ...(left > 1e-6 ? [rest(left)] : [])].join(' ');
+      })
+      .join(' ');
+  const fanfared = fanfare(melody.bars, u);
+  const crash = `E4:${B}!`;
+  const layers: Record<string, Layer> = {
+    'lastStand.gallop': C(
+      'legno',
+      0.8,
+      bar(
+        (first) => `C3:${u}/2${first ? '!' : ''} C3:${u}/4' C3:${u}/4'`,
+        (len) => `C3:${len}`,
+      ),
+    ),
+    'lastStand.drums': C(
+      'timpani',
+      0.4,
+      bar(
+        (first) => (first ? `C3:${u}!` : `G2:${u}`),
+        (len) => `G2:${len}'`,
+      ),
+    ),
+    'lastStand.snare': C(
+      'snare',
+      0.3,
+      bar(
+        (first) => `D2:${u}/2${first ? '!' : ''} D2:${u}/2'`,
+        (len) => `D2:${len}'`,
+      ),
+    ),
+    'lastStand.fanfare': { voice: 'brass', gain: 0.5, bars: fanfared },
+    'lastStand.fanfare.low': { voice: 'lowBrass', gain: 0.3, bars: transpose(fanfared, -12) },
+    'lastStand.crash': layer('cymbal', 0.3, Array.from({ length: FORM }, (_, i) => (i % 2 === 0 && i % 8 !== 0 ? crash : `.:${B}`)).join(' | '), B),
+  };
+  // The roll: quiet, then full, then three strokes into the downbeat.
+  const roll = `C3:${u}/6*${Math.round((6 * (B - 2 * u)) / u)}' C3:${u}/6*6 C3:${u}/3! C3 C3`;
+  return {
+    layers,
+    stinger: {
+      mutes: [...melodic, 'lastStand.fanfare', 'lastStand.fanfare.low'],
+      parts: [
+        C('swell', 0.4, `E4:${B}`),
+        C('timpani', 0.5, roll),
+        C('lowBrass', 0.6, bar((first) => (first ? `C2+C3:${u}!` : `.:${u}`), (len) => `.:${len}`)),
+        // The call: up the fifth and the octave, into the fanfare.
+        C('brass', 0.6, `.:${B - u} G3:${u}/3! C4! G4!`),
+        C('tamtam', 0.5, `E3:${B}!`),
+      ],
+    },
+    theme: { stinger: LAST_STAND, layers: Object.keys(layers), replaces: [...rhythm], floor: THRESHOLDS.length },
+  };
+}
+
+/** A piece from its own layers and levels, with the siege tank's theme, the last stand's, and the arrival at the top level added. */
+function piece(p: Omit<Piece, 'thresholds' | 'stingers' | 'themes' | 'rises'>, tank: ReturnType<typeof siegeTank>, stand: ReturnType<typeof lastStand>): Piece {
   const ground = p.layers.ground!;
   return {
     ...p,
-    layers: { ...p.layers, ...tank.layers, 'siegeTank.ground': { ...ground, bars: ground.bars.slice(0, THEME_BARS) } },
+    layers: { ...p.layers, ...tank.layers, ...stand.layers, 'siegeTank.ground': { ...ground, bars: ground.bars.slice(0, THEME_BARS) } },
     thresholds: THRESHOLDS,
     stingers: {
       ...tank.stingers,
+      [LAST_STAND]: stand.stinger,
       // Reaching full intensity: a crash on that downbeat.
       arrival: { mutes: [], parts: [layer('cymbal', 0.45, `E4:${p.beatsPerBar}!`, p.beatsPerBar)] },
     },
-    themes: { siegeTank: tank.theme },
+    themes: { siegeTank: tank.theme, [LAST_STAND]: stand.theme },
     rises: { [p.levels.length - 1]: 'arrival' },
   };
 }
@@ -322,6 +438,7 @@ export const ADVANCE: Piece = (() => {
       levels: stack(['pulse', 'drone'], ['ground', 'timpani', 'bass'], ['snare', 'brass', 'answer'], ['high', 'harmony', 'tamtam', 'swell', 'cymbal']),
     },
     siegeTank(0, [3, 2], ['brass', 'answer', 'high', 'harmony'], 'timpani'),
+    lastStand(0, [3, 2], melody, ['brass', 'answer', 'high', 'harmony'], ['pulse', 'timpani', 'snare', 'answer']),
   );
 })();
 
@@ -475,6 +592,7 @@ export const WHITEOUT: Piece = (() => {
       levels: stack(['pulse', 'glint', 'drone'], ['ground', 'timpani', 'bass'], ['choir', 'horns', 'answer'], ['high', 'harmony', 'tamtam', 'swell', 'cymbal']),
     },
     siegeTank(4, [3, 3], ['choir', 'horns', 'answer', 'high', 'harmony'], 'timpani'),
+    lastStand(4, [3, 3], melody, ['choir', 'horns', 'answer', 'high', 'harmony'], ['pulse', 'timpani', 'answer']),
   );
 })();
 
@@ -612,6 +730,7 @@ export const FOUNDRY: Piece = (() => {
       levels: stack(['pulse', 'drone'], ['hammer', 'ground', 'timpani', 'bass'], ['snare', 'brass', 'answer'], ['high', 'harmony', 'tamtam', 'swell', 'cymbal']),
     },
     siegeTank(-5, [2, 2, 3], ['brass', 'answer', 'high', 'harmony'], 'timpani'),
+    lastStand(-5, [2, 2, 3], melody, ['brass', 'answer', 'high', 'harmony'], ['pulse', 'timpani', 'snare', 'answer']),
   );
 })();
 
@@ -711,6 +830,7 @@ export const MIRAGE: Piece = (() => {
       levels: stack(['pulse', 'drone'], ['ground', 'drum', 'bass'], ['snare', 'reed', 'answer'], ['horns', 'tamtam', 'swell', 'cymbal']),
     },
     siegeTank(2, [2, 2, 2, 3], ['reed', 'answer', 'horns'], 'drum', 2),
+    lastStand(2, [2, 2, 2, 3], melody, ['reed', 'answer', 'horns'], ['pulse', 'drum', 'snare', 'answer'], 2),
   );
 })();
 
@@ -847,6 +967,7 @@ export const ASHES: Piece = (() => {
       levels: stack(['pulse', 'toll', 'drone'], ['ground', 'timpani', 'bass'], ['choir', 'horns', 'answer'], ['brass', 'harmony', 'tamtam', 'swell', 'cymbal']),
     },
     siegeTank(-2, [1.5, 1.5, 1], ['choir', 'horns', 'answer', 'brass', 'harmony'], 'timpani'),
+    lastStand(-2, [1.5, 1.5, 1], melody, ['choir', 'horns', 'answer', 'brass', 'harmony'], ['pulse', 'timpani', 'answer']),
   );
 })();
 

@@ -8,7 +8,8 @@
  * - It is smoothed over a few seconds, read once a bar, and the tempo moves toward it by a small
  *   step a bar: the speed is under the player's thumb, and music that followed it directly would
  *   lurch with every touch of the brake.
- * - The last stand (Immobilized: no speed at all) has a tempo of its own, taken on the next bar line.
+ * - The last stand (Immobilized: no speed at all) has a tempo of its own, well above the written one,
+ *   and climbs to it faster: an accelerando into the piece's charge (`lastStand` in scores.ts).
  */
 export const PACE = {
   /** The tempo against the written one at the chassis's rated minimum speed and below (cruise is 1). */
@@ -19,8 +20,9 @@ export const PACE = {
   smooth: 3,
   /** The most the tempo changes from one bar to the next, as a share of itself. */
   step: 0.025,
-  /** The last stand's tempo against the written one (1: as written; under 1: a dirge). */
-  lastStand: 1,
+  /** The last stand's tempo against the written one, and the most it climbs toward it a bar. */
+  lastStand: 1.12,
+  lastStandStep: 0.05,
 };
 
 /** A chassis's rated speeds (`ChassisDef.speed`). */
@@ -51,13 +53,12 @@ export class PaceGauge {
 
   /**
    * The tempo for the next bar, against the written one. Call it once a bar: each call moves the
-   * tempo a step toward what the speed asks for. The first bar takes it outright, and so does the
-   * bar the last stand begins on.
+   * tempo a step toward what the speed asks for (in the last stand, a bigger step toward the last
+   * stand's own). The first bar takes it outright.
    */
   read(rated: RatedSpeeds, lastStand: boolean): number {
-    if (lastStand) return (this.pace = PACE.lastStand);
-    const want = paceFor(this.speed ?? rated.cruise, rated);
-    const step = 1 + PACE.step;
+    const want = lastStand ? PACE.lastStand : paceFor(this.speed ?? rated.cruise, rated);
+    const step = 1 + (lastStand ? PACE.lastStandStep : PACE.step);
     this.pace = this.pace === null ? want : this.pace * Math.min(step, Math.max(1 / step, want / this.pace));
     return this.pace;
   }

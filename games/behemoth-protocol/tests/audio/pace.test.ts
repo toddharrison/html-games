@@ -60,11 +60,17 @@ describe("the music's tempo from the Behemoth's speed", () => {
     expect(g.read(RATED, false)).toBeGreaterThan(0.99);
   });
 
-  it("the last stand takes its own tempo on the next bar, whatever the speed was", () => {
+  it('the last stand climbs to its own tempo, well above the written one, in bigger steps', () => {
+    expect(PACE.lastStand).toBeGreaterThan(PACE.fast);
+    expect(PACE.lastStandStep).toBeGreaterThan(PACE.step);
     const g = new PaceGauge();
-    g.observe(RATED.top, 0);
-    expect(g.read(RATED, false)).toBeCloseTo(PACE.fast, 9);
+    // A limp on worn treads, then Immobilized.
+    g.observe(RATED.min, 0);
+    expect(g.read(RATED, false)).toBeCloseTo(PACE.slow, 9);
     g.observe(0, 1);
-    expect(g.read(RATED, true)).toBe(PACE.lastStand);
+    const bars = Array.from({ length: 6 }, () => g.read(RATED, true));
+    expect(bars[0]).toBeCloseTo(PACE.slow * (1 + PACE.lastStandStep), 9);
+    for (let i = 1; i < bars.length; i++) expect(bars[i]!).toBeGreaterThanOrEqual(bars[i - 1]!);
+    expect(bars.at(-1)).toBeCloseTo(PACE.lastStand, 9);
   });
 });

@@ -2,6 +2,7 @@ import type { SimEvent } from '../../sim/events';
 import { frameRight } from '../../sim/frame';
 import type { World } from '../../sim/world';
 import type { MusicInput } from '@html-games/sound/music';
+import { LAST_STAND } from './scores';
 
 /**
  * How hot the fight is, for the music (SPEC §11.4 "Music", §16 Q33). Pure, render-side: it reads
@@ -10,7 +11,7 @@ import type { MusicInput } from '@html-games/sound/music';
  * - **Presence** (most of it): the threat of the enemies on screen, revealed and alive.
  * - **Bumps** on top, each fading over a few seconds: hits on the Behemoth (by damage), enemy
  *   shots, a component destroyed, an alert wave sent.
- * - The **last stand** is always full heat.
+ * - The **last stand** is always full heat, and brings its own theme (`LAST_STAND`): the piece's charge.
  *
  * A themed big enemy is on the field from its first sighting until it dies or is left behind
  * (despawned), so one backing in and out of the frame doesn't replay its stinger.
@@ -80,7 +81,7 @@ export class HeatGauge {
     const heat = w.lastStand ? 1 : Math.min(1, presence * HEAT.presenceShare + this.bump);
     const downed = this.downed;
     this.downed = [];
-    return { heat, themes: [...bosses], ended: downed };
+    return { heat, themes: w.lastStand ? [...bosses, LAST_STAND] : [...bosses], ended: downed };
   }
 
   private add(v: number): void {

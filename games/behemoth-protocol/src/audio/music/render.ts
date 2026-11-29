@@ -8,7 +8,7 @@ import { duckFor } from './duck';
 import { BAND, GM } from './orchestra';
 import { PACE, PaceGauge } from './pace';
 import type { Piece, VoiceId } from './score';
-import { PIECES } from './scores';
+import { LAST_STAND, PIECES } from './scores';
 
 /**
  * Offline renders for listening outside the game (dev only; nothing in the game imports this).
@@ -138,13 +138,15 @@ async function renderVoices(): Promise<Render> {
 /** The speeds the tempo renders drive at: the Class II's rated ones. */
 const RATED = CHASSIS.class2.speed;
 
-/** A drive for a tempo render: the bars, the hull's speed at each moment, and when (if ever) it is Immobilized. */
+/** A drive for a tempo render: the bars, and the hull's speed at each moment. */
 interface Drive {
   name: string;
   inputs: MusicInput[];
   speed: (t: number) => number;
-  /** Seconds in at which the last stand begins, and the tempo it is given (`PACE.lastStand` for this render). */
-  lastStand?: { at: number; pace: number };
+  /** The bar the last stand begins on (Immobilized), if it does. */
+  standFrom?: number;
+  /** The detonation: this many seconds after the last bar begins the music stops dead, and the finale follows the silence. */
+  detonate?: number;
 }
 
 /** Straight lines between (time, speed) points: a throttle held, eased over a few seconds. */
@@ -160,72 +162,83 @@ const through =
 
 /**
  * The tempo following the Behemoth's speed (`PaceGauge`), for listening: each piece held at its rated
- * minimum, cruise, and top speeds (half the piece with the melody in, half at full intensity); a drive
- * that surges, brakes, and comes back to cruise; and a limp on worn treads into the last stand, at
- * each tempo the last stand might take (as written, left where the limp had it, a dirge).
+ * minimum, cruise, and top speeds (half the piece with the melody in, half at full intensity), and a
+ * drive that surges, brakes, and comes back to cruise.
  */
 function drives(): Drive[] {
   const steady = [...bars(8, 0.4), ...bars(8, 0.8)];
-  const limp = through([0, RATED.cruise], [6, RATED.cruise], [12, RATED.min], [20, RATED.min], [22, 0]);
-  const lastStand = (name: string, pace: number): Drive => ({ name: `tempo-laststand-${name}`, inputs: [...bars(8, 0.8), ...bars(10, 1)], speed: limp, lastStand: { at: 20, pace } });
   return [
     { name: 'tempo-slow', inputs: steady, speed: () => RATED.min },
     { name: 'tempo-cruise', inputs: steady, speed: () => RATED.cruise },
     { name: 'tempo-fast', inputs: steady, speed: () => RATED.top },
     { name: 'tempo-drive', inputs: bars(30, 0.5), speed: through([0, RATED.cruise], [8, RATED.cruise], [12, RATED.top], [28, RATED.top], [34, RATED.min], [52, RATED.min], [56, RATED.cruise]) },
-    lastStand('written', 1),
-    lastStand('slow', PACE.slow),
-    lastStand('dirge', 0.8),
   ];
 }
 
+/** Seconds of silence between the detonation and the finale (as `BattleAudio` has it). */
+const FINALE_DELAY = 3;
+
+/**
+ * The last stand, for listening: a hot fight limping on worn treads for six bars, then Immobilized:
+ * the piece's charge (`lastStand` in scores.ts) blended in and climbing in tempo for eighteen bars,
+ * the detonation cutting it dead, and the finale after the silence.
+ */
+const LAST_STAND_DRIVE: Drive = {
+  name: 'laststand',
+  inputs: [...bars(6, 0.8), ...bars(18, 1, [LAST_STAND])],
+  speed: through([0, RATED.cruise], [4, RATED.min], [12, RATED.min], [14, 0]),
+  standFrom: 6,
+  detonate: 1.5,
+};
+
 async function renderTempo(piece: Piece, drive: Drive): Promise<Render> {
   const bar = barSeconds(piece);
-  const slowest = Math.min(PACE.slow, drive.lastStand?.pace ?? 1);
-  const ctx = new OfflineAudioContext(2, Math.ceil(((drive.inputs.length * bar) / slowest + TAIL_SECONDS) * SAMPLE_RATE), SAMPLE_RATE);
+  const ctx = new OfflineAudioContext(2, Math.ceil(((drive.inputs.length * bar) / PACE.slow + FINALE_DELAY + bar + TAIL_SECONDS) * SAMPLE_RATE), SAMPLE_RATE);
   const { plans } = timeline(piece, drive.inputs);
   const gauge = new PaceGauge();
   const log: string[] = [];
-  const was = PACE.lastStand;
-  if (drive.lastStand) PACE.lastStand = drive.lastStand.pace;
   let now = 0;
   // Where the next bar begins: each bar's length is the written one over its tempo.
   let at = 0;
   const pace = () => {
-    const p = gauge.read(RATED, !!drive.lastStand && now >= drive.lastStand.at);
     const plan = plans[log.length]!;
-    log.push(`${String(plan.bar + 1).padStart(2)}  ${at.toFixed(1).padStart(5)} s  speed ${drive.speed(now).toFixed(0).padStart(2)}  tempo ${(p * 100).toFixed(1).padStart(5)}% (${(piece.tempo * p).toFixed(0)} bpm)  L${plan.level}`);
+    const p = gauge.read(RATED, drive.standFrom !== undefined && plan.bar >= drive.standFrom);
+    const what = `L${plan.level}${plan.stingers.map((s) => ` [${s.id}]`).join('')}${plan.layers.some((l) => l.startsWith(LAST_STAND)) ? ' the last stand' : ''}`;
+    log.push(`${String(plan.bar + 1).padStart(2)}  ${at.toFixed(1).padStart(5)} s  speed ${drive.speed(now).toFixed(0).padStart(2)}  tempo ${(p * 100).toFixed(1).padStart(5)}% (${(piece.tempo * p).toFixed(0)} bpm)  ${what}`);
     at += bar / p;
     return p;
   };
-  try {
-    gauge.observe(drive.speed(0), 0);
-    const player = scripted(ctx, ctx.destination, piece, drive.inputs, BAND, pace);
-    everyStep(ctx, TICK, (t) => {
-      now = t;
-      gauge.observe(drive.speed(t), t);
-      player.tick(t);
-    });
-    const audio = await ctx.startRendering();
-    // The slowest it could have gone left room at the end: keep the music and its ring.
-    const frames = Math.min(audio.length, Math.ceil((at + TAIL_SECONDS) * SAMPLE_RATE));
-    const data = [audio.getChannelData(0).subarray(0, frames), audio.getChannelData(1).subarray(0, frames)];
-    return { name: `${piece.id}-${drive.name}`, wav: toBase64(encodeWav(data, audio.sampleRate)), log };
-  } finally {
-    PACE.lastStand = was;
-  }
+  gauge.observe(drive.speed(0), 0);
+  const player = scripted(ctx, ctx.destination, piece, drive.inputs, BAND, pace);
+  let end: number | null = null;
+  everyStep(ctx, TICK, (t) => {
+    now = t;
+    gauge.observe(drive.speed(t), t);
+    player.tick(t);
+    // Every bar is planned and the last has been going for a moment: the reactor goes.
+    if (drive.detonate !== undefined && end === null && log.length === plans.length && t >= at - bar / PACE.lastStand + drive.detonate) {
+      player.finale('finale', FINALE_DELAY);
+      end = t + FINALE_DELAY + bar;
+      log.push(`    ${t.toFixed(1).padStart(5)} s  the detonation: silence, then the finale at ${(t + FINALE_DELAY).toFixed(1)} s`);
+    }
+  });
+  const audio = await ctx.startRendering();
+  // The slowest it could have gone left room at the end: keep the music and its ring.
+  const frames = Math.min(audio.length, Math.ceil(((end ?? at) + TAIL_SECONDS) * SAMPLE_RATE));
+  const data = [audio.getChannelData(0).subarray(0, frames), audio.getChannelData(1).subarray(0, frames)];
+  return { name: `${piece.id}-${drive.name}`, wav: toBase64(encodeWav(data, audio.sampleRate)), log };
 }
 
 /**
  * The sound effects alone (`sounds`), the instruments alone (`voices`), then every piece: its demo
  * and the scripted battle. `only` stops short: the battles are slow, and a change to one sound or
- * one voice only needs its audition. `tempo` renders something else: every piece at the tempos the
- * Behemoth's speed gives it (`drives`).
+ * one voice only needs its audition. `tempo` and `laststand` render something else: every piece at
+ * the tempos the Behemoth's speed gives it (`drives`), and every piece's last stand.
  */
-export async function renderAll(only?: 'sounds' | 'voices' | 'demos' | 'tempo'): Promise<Render[]> {
-  if (only === 'tempo') {
+export async function renderAll(only?: 'sounds' | 'voices' | 'demos' | 'tempo' | 'laststand'): Promise<Render[]> {
+  if (only === 'tempo' || only === 'laststand') {
     const out: Render[] = [];
-    for (const piece of new Set(Object.values(PIECES))) for (const drive of drives()) out.push(await repeatable(() => renderTempo(piece, drive)));
+    for (const piece of new Set(Object.values(PIECES))) for (const drive of only === 'tempo' ? drives() : [LAST_STAND_DRIVE]) out.push(await repeatable(() => renderTempo(piece, drive)));
     return out;
   }
   if (only === 'sounds') return [await repeatable(renderSounds)];

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES } from '../../src/content/enemies';
 import { HEAT, HeatGauge } from '../../src/audio/music/heat';
+import { LAST_STAND } from '../../src/audio/music/scores';
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import { frameRight } from '../../src/sim/frame';
@@ -78,6 +79,14 @@ describe('music heat', () => {
     const w = world();
     w.lastStand = { time: 0, wave: 0, nextWave: 5 };
     expect(gauge().read(w).heat).toBe(1);
+  });
+
+  it("brings the last stand's theme for as long as the stand lasts, beside any big enemy's", () => {
+    const w = world();
+    expect(gauge().read(w).themes).toEqual([]);
+    onScreen(w, 'siegeTank');
+    w.lastStand = { time: 0, wave: 0, nextWave: 5 };
+    expect(gauge().read(w).themes).toEqual(['siegeTank', LAST_STAND]);
   });
 
   it('keeps a themed big enemy on the field from first sight until it dies, even off screen', () => {

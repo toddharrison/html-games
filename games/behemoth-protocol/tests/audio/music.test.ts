@@ -1,9 +1,9 @@
-import { barSeconds, Director, timeline, voicesOf, writeMidi, type MusicInput } from '@html-games/sound/music';
+import { barEvents, barSeconds, Director, parse, timeline, voicesOf, writeMidi, type MusicInput } from '@html-games/sound/music';
 import { describe, expect, it } from 'vitest';
 import { duckFor } from '../../src/audio/music/duck';
 import { BAND, GM } from '../../src/audio/music/orchestra';
 import type { Piece } from '../../src/audio/music/score';
-import { ADVANCE, PIECES } from '../../src/audio/music/scores';
+import { ADVANCE, fanfare, LAST_STAND, PIECES } from '../../src/audio/music/scores';
 
 const calm: MusicInput = { heat: 0, themes: [] };
 const at = (heat: number, themes: string[] = [], ended: string[] = []): MusicInput => ({ heat, themes, ended });
@@ -86,6 +86,70 @@ describe('the director on a battle score', () => {
     expect(down.stingers).toEqual([{ id: 'siegeTankDown', bar: 0 }]);
     expect(down.layers).not.toContain('siegeTank.march');
     expect(down.layers).not.toContain('ground'); // the resolution has the stage
+  });
+});
+
+describe('the last stand', () => {
+  const stand = at(1, [LAST_STAND]);
+  /** The layer that carries a piece's melody: the full-length one at the melody's gain among those the third level adds. */
+  const melodyOf = (piece: Piece) => piece.levels[2]!.find((id) => piece.layers[id]!.bars.length === 16 && piece.layers[id]!.gain === 0.5)!;
+
+  for (const piece of Object.values(PIECES)) {
+    it(`${piece.id}: a charge of its own theme, blended in over a bar`, () => {
+      const theme = piece.themes[LAST_STAND]!;
+      expect(theme).toMatchObject({ stinger: LAST_STAND, floor: piece.levels.length - 1 });
+      for (const p of piece.stingers[LAST_STAND]!.parts) expect(p.bars).toHaveLength(1);
+      const d = new Director(piece);
+      d.next(at(0.9));
+      // The bar it begins: the stinger, the gallop and the drums already under it, the melody and the fanfare held back.
+      const first = d.next(stand);
+      expect(first.stingers).toEqual([{ id: LAST_STAND, bar: 0 }]);
+      expect(first.layers).toEqual(expect.arrayContaining(['lastStand.gallop', 'lastStand.drums', 'lastStand.snare']));
+      expect(first.layers).not.toContain('pulse');
+      expect(first.layers).not.toContain('lastStand.fanfare');
+      // The next: the fanfare over whatever carries the melody, which is back.
+      const second = d.next(stand);
+      expect(second.stingers).toEqual([]);
+      expect(second.layers).toEqual(expect.arrayContaining(['lastStand.fanfare', 'lastStand.fanfare.low', 'ground', melodyOf(piece)]));
+      expect(second.level).toBe(piece.levels.length - 1);
+    });
+
+    it(`${piece.id}: the gallop is busier than the ostinato it replaces, and the fanfare keeps the melody's notes`, () => {
+      const strokes = (id: string) => piece.layers[id]!.bars[0]!.length;
+      expect(strokes('lastStand.gallop')).toBeGreaterThan(strokes('pulse'));
+      const melody = piece.layers[melodyOf(piece)]!;
+      const pitches = (bars: typeof melody.bars) => bars.map((bar) => [...new Set(bar.map((n) => n.pitch))].sort());
+      expect(pitches(piece.layers['lastStand.fanfare']!.bars)).toEqual(pitches(melody.bars));
+      expect(piece.layers['lastStand.fanfare']!.bars.flat().length).toBeGreaterThan(melody.bars.flat().length);
+    });
+  }
+
+  it('hammers out a long note beat by beat, a triplet in its last beat, and leaves short notes alone', () => {
+    const [bar] = fanfare(parse('G3:3! C4:1 D4:1/2 E4:1/2', 5), 1);
+    expect(bar!.map((n) => [n.pitch, +n.beat.toFixed(3), +n.dur.toFixed(3), n.vel])).toEqual([
+      [55, 0, 1, 1],
+      [55, 1, 1, 0.7],
+      [55, 2, 0.333, 0.7],
+      [55, 2.333, 0.333, 0.7],
+      [55, 2.667, 0.333, 0.7],
+      [60, 3, 1, 0.7],
+      [62, 4, 0.5, 0.7],
+      [64, 4.5, 0.5, 0.7],
+    ]);
+  });
+
+  it('keeps a note that runs past whole beats to its end, and one tied over the bar line going', () => {
+    const [bar] = fanfare(parse('C4:2.5 D4:2.5', 5), 1);
+    expect(bar!.filter((n) => n.pitch === 60).map((n) => [+n.beat.toFixed(3), +n.dur.toFixed(3)])).toEqual([
+      [0, 1],
+      [1, 0.333],
+      [1.333, 0.333],
+      [1.667, 0.333],
+      [2, 0.5],
+    ]);
+    // Advance's first long C is tied two beats into the next bar: its strokes carry on over the line.
+    const first = barEvents(ADVANCE, { bar: 0, level: 3, layers: ['lastStand.fanfare'], stingers: [] });
+    expect(Math.max(...first.map((n) => n.beat + n.dur))).toBeCloseTo(7, 9);
   });
 });
 

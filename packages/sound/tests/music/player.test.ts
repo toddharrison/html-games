@@ -6,7 +6,7 @@ import { fakeContext } from '../fakeAudio.ts';
 import { PIECE, type TestVoice } from './piece.ts';
 
 /** A player on a fake context whose instruments write down each note's voice and start. The piece's bar is 2 s. */
-function stage(inputs: () => MusicInput | null, o: { at?: number; ahead?: number } = {}) {
+function stage(inputs: () => MusicInput | null, o: { at?: number; ahead?: number; pace?: () => number } = {}) {
   const fakes = fakeContext();
   const played: { voice: TestVoice; t: number }[] = [];
   const seat = { level: 1, pan: 0, wet: 0, loose: 0 };
@@ -144,6 +144,31 @@ describe('MusicPlayer', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("plays each bar at the tempo it is given, the next bar starting where that one's length ends", () => {
+    const paces = [1, 1, 1.25, 1.25, 0.8];
+    let bar = 0;
+    const { player, played, downbeats } = stage(calm, { at: 0, pace: () => paces[bar++] ?? 1 });
+    for (let t = 0; t < 9; t += 0.1) player.tick(t);
+    // Two bars of 2 s, two of 1.6 s, then one of 2.5 s.
+    expect(downbeats().map((t) => +t.toFixed(9))).toEqual([0, 2, 4, 5.6, 7.2]);
+    expect(player.last!.pace).toBe(0.8);
+    player.tick(9.5);
+    expect(+downbeats()[5]!.toFixed(9)).toBe(9.7);
+    // The beats inside a bar keep its tempo: the third bar's pulse is 0.4 s apart.
+    const third = played.filter((p) => p.voice === 'drum').slice(8, 12).map((p) => +p.t.toFixed(9));
+    expect(third).toEqual([4, 4.4, 4.8, 5.2]);
+  });
+
+  it('asks for the tempo exactly once a bar, and plays as written when there is none to ask', () => {
+    let asked = 0;
+    const { player } = stage(calm, { at: 0, pace: () => (asked++, 1) });
+    for (const t of [0, 0.5, 1.8, 1.9, 3.8]) player.tick(t);
+    expect(asked).toBe(3);
+    const plain = stage(calm, { at: 0 });
+    plain.player.tick(0);
+    expect(plain.player.last!.pace).toBe(1);
   });
 
   it('makes channels only for the voices its piece uses', () => {

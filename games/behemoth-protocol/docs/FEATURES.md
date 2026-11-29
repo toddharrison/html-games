@@ -1640,6 +1640,19 @@ Every battle plays its biome's piece (see "Music for each biome"), driven by the
 - **Gotcha:** a fight crowded by `?mix=` overrides pins the heat at 1 (L3 all the way); judge the dynamics on plain seeds.
 - **Gotcha:** the player's input closure holds the battle's `World`; a battle restart builds a new scene, `BattleAudio`, and player.
 
+
+### Music tempo follows the Behemoth's speed
+`M5` · `uncommitted` · `playtest: pending` · SPEC §11.4 "Music", §15 "Music tempo", §16 Q45
+The battle music plays at its written tempo at cruise, up to 6% quicker at the chassis's rated top speed, and down to 8% slower at its rated minimum (the user's idea, 2026-11-29, built at the numbers I proposed; **the user approved the range from the renders the same day: "i like the current range"**; in a battle it is still unheard). Worn treads slow it too, because the speed is measured against the rated speeds, not the worn ones.
+- `src/audio/music/pace.ts` (pure, `tests/audio/pace.test.ts`): `PACE` (`slow` 0.92, `fast` 1.06, `smooth` 3 s, `step` 0.025, `lastStand` 1), `paceFor(speed, rated)` (straight lines from the minimum through cruise to the top, no further at either end), and `PaceGauge`: `observe(speed, time)` every frame smooths the speed; `read(rated, lastStand)` once a bar moves the tempo one step toward what the speed asks for. The first bar, and the bar the last stand begins on, take theirs outright.
+- `battleAudio.ts`: `handle()` feeds the gauge `b.vx`; the player asks it once a bar (`pace` in the sound package's `MusicPlayer`: its FEATURES §21). The debug overlay's music line shows `TEMPO <n>%`.
+- **How it behaves** (the *Advance* drive render): after a surge from cruise to flat out the tempo reaches 105% in four bars and 106% in eight; after braking to the minimum it is down to 92.5% in six bars. A quarter of a second on the brake moves it under 1%.
+- **Renders for listening:** `npm run render:music -- --tempo renders/music/tempo` writes, for each piece, `-tempo-slow`, `-tempo-cruise`, `-tempo-fast` (16 bars each: 8 with the melody in, 8 at full intensity), `-tempo-drive` (cruise, a surge, a long brake, back to cruise), and `-tempo-laststand-written`, `-slow`, and `-dirge` (a limp on worn treads into the last stand at each tempo it might take). Each `.txt` lists every bar's time, speed, and tempo.
+- **Nothing else changed:** with no speed to follow (the renders, the benchmark) the player plays as written; the `sounds` and `voices` auditions and the five demos are the same before and after.
+- **Gotcha:** `PaceGauge.read` must be called exactly once a bar (each call is a step). The player does; a second caller would double the pace of change.
+- **Gotcha:** a tempo change moves the bar line's time but not what is fixed in seconds: the instruments' attacks and releases, the hall, a duck's hold. Inside ±8% that is not heard as wrong; a much wider range would need the instruments to scale.
+- Not done: the alarms, the engine, and the whistles don't follow it (they are not music); the heat's thresholds are untouched.
+
 ### Music for each biome
 `M5` (pulled forward) · 5954d5b · `playtest: pending` · SPEC §11.4 "Music", §15 "Music", §16 Q33
 A piece of its own for every biome (the user's request; my calls on each one), all Mars-inspired in the same frame as *Advance*: an 8-bar loop over a pedal, a hammered ostinato, a semitone clash, the tritone, four intensity levels, and the siege tank's theme in that piece's key and meter.

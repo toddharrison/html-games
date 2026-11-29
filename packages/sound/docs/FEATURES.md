@@ -223,11 +223,12 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** the inserts' LFOs never stop on their own; `destroy()` stops them.
 
 ## 21. Music: the player and its bar clock
-`step 5` · `612567c` · `tests/music/player.test.ts` (11)
+`step 5` · `612567c` (the tempo: `uncommitted`) · `tests/music/player.test.ts` (13)
 
 `src/music/player.ts`: `MusicPlayer(ctx, out, band, piece, input, { at, ahead })` makes the engine (with the piece's voices) and a director, and on each `tick(now)` plans every bar whose downbeat is within `ahead` (0.3 s) of now: it asks `input()` for the state, plans the bar, and schedules its notes on the audio clock.
 - **One bar clock for play and for renders.** `tick` doesn't care what calls it: `run(everyMs)` ticks it from a timer in a live game; a render ticks it from its own steps. Before, Behemoth's live player kept one clock and its renders and benchmark planned bars by hand in three places.
-- Bar `n`'s downbeat is `at + n × bar` exactly (multiplied, not added up, so nothing drifts). Left behind by a slow timer, it starts again on a fresh downbeat and doesn't cram in what was missed.
+- At a steady tempo bar `n`'s downbeat is `at + n × bar` exactly (multiplied, not added up, so nothing drifts); a change of tempo starts the count again from its own downbeat. Left behind by a slow timer, it starts again on a fresh downbeat and doesn't cram in what was missed.
+- **The tempo can follow the game:** `pace` (an option) is asked exactly once for each bar as it is planned, and gives that bar's tempo against the written one (1.06: six parts in a hundred quicker). The change lands on the bar line; how fast it may change is the game's to say in what it answers (Behemoth: its speed, smoothed, 2.5% a bar at most). Without it every bar is as written, and the downbeats are where they were before it existed. `last.pace` is the last bar's.
 - `input()` returning null says the piece is over (a scripted render's last bar; a piece played once). `last` is the last bar planned and what from (a debug overlay); `playing` says whether bars are still coming.
 - `duck`, `setPaused` (fades only: the bar clock runs on underneath, so it comes back mid-phrase), `finale(stinger, delay)` (stop dead, a silence, then the stinger with nothing ducking it), `fadeOut(seconds)`, `destroy()` (a quick fade, then the engine is taken apart: a wall-clock timer, for a live game's scene ending).
 - **In the games:** Behemoth's battle music (`battleAudio.ts`: `.run()`, `finale('finale', 3)` at the detonation) and its renders and benchmark (`scripted` in `render.ts`: fed a list of bars, first downbeat at 0, ticked every step). Snowline's pieces (one bar, ticked once).

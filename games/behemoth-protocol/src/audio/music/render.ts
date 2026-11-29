@@ -1,10 +1,12 @@
 import { encodeWav, everyStep, rmsDb, seeded, toBase64 } from '@html-games/sound';
 import { barSeconds, layer, MusicPlayer, timeline, writeMidi, type MusicInput } from '@html-games/sound/music';
+import { CHASSIS } from '../../content/chassis';
 import { random } from '../random';
 import { place, TUNNEL_SOUND, WHISTLE_SIGNALS, type EngineState, type HoldId, type ReactorState, type SoundId, type WhistleSignal } from '../cues';
 import { Synth } from '../synth';
 import { duckFor } from './duck';
 import { BAND, GM } from './orchestra';
+import { PACE, PaceGauge } from './pace';
 import type { Piece, VoiceId } from './score';
 import { PIECES } from './scores';
 
@@ -59,9 +61,9 @@ export interface Render {
  * The player a render ticks: the piece through the game's orchestra, its first downbeat at the render's
  * start, fed a scripted run of bars and over when they run out. Its first bar is planned at once.
  */
-export function scripted(ctx: OfflineAudioContext, out: AudioNode, piece: Piece, inputs: readonly MusicInput[], band = BAND): MusicPlayer<VoiceId> {
+export function scripted(ctx: OfflineAudioContext, out: AudioNode, piece: Piece, inputs: readonly MusicInput[], band = BAND, pace?: () => number): MusicPlayer<VoiceId> {
   let bar = 0;
-  const player = new MusicPlayer(ctx, out, band, piece, () => inputs[bar++] ?? null, { at: 0 });
+  const player = new MusicPlayer(ctx, out, band, piece, () => inputs[bar++] ?? null, { at: 0, pace });
   player.tick(0);
   return player;
 }
@@ -133,12 +135,99 @@ async function renderVoices(): Promise<Render> {
   return { name: 'voices', wav: toBase64(encodeWav([audio.getChannelData(0), audio.getChannelData(1)], audio.sampleRate)), log };
 }
 
+/** The speeds the tempo renders drive at: the Class II's rated ones. */
+const RATED = CHASSIS.class2.speed;
+
+/** A drive for a tempo render: the bars, the hull's speed at each moment, and when (if ever) it is Immobilized. */
+interface Drive {
+  name: string;
+  inputs: MusicInput[];
+  speed: (t: number) => number;
+  /** Seconds in at which the last stand begins, and the tempo it is given (`PACE.lastStand` for this render). */
+  lastStand?: { at: number; pace: number };
+}
+
+/** Straight lines between (time, speed) points: a throttle held, eased over a few seconds. */
+const through =
+  (...points: [t: number, speed: number][]) =>
+  (t: number): number => {
+    const next = points.findIndex(([at]) => at > t);
+    if (next <= 0) return points[next < 0 ? points.length - 1 : 0]![1];
+    const [t0, v0] = points[next - 1]!;
+    const [t1, v1] = points[next]!;
+    return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+  };
+
+/**
+ * The tempo following the Behemoth's speed (`PaceGauge`), for listening: each piece held at its rated
+ * minimum, cruise, and top speeds (half the piece with the melody in, half at full intensity); a drive
+ * that surges, brakes, and comes back to cruise; and a limp on worn treads into the last stand, at
+ * each tempo the last stand might take (as written, left where the limp had it, a dirge).
+ */
+function drives(): Drive[] {
+  const steady = [...bars(8, 0.4), ...bars(8, 0.8)];
+  const limp = through([0, RATED.cruise], [6, RATED.cruise], [12, RATED.min], [20, RATED.min], [22, 0]);
+  const lastStand = (name: string, pace: number): Drive => ({ name: `tempo-laststand-${name}`, inputs: [...bars(8, 0.8), ...bars(10, 1)], speed: limp, lastStand: { at: 20, pace } });
+  return [
+    { name: 'tempo-slow', inputs: steady, speed: () => RATED.min },
+    { name: 'tempo-cruise', inputs: steady, speed: () => RATED.cruise },
+    { name: 'tempo-fast', inputs: steady, speed: () => RATED.top },
+    { name: 'tempo-drive', inputs: bars(30, 0.5), speed: through([0, RATED.cruise], [8, RATED.cruise], [12, RATED.top], [28, RATED.top], [34, RATED.min], [52, RATED.min], [56, RATED.cruise]) },
+    lastStand('written', 1),
+    lastStand('slow', PACE.slow),
+    lastStand('dirge', 0.8),
+  ];
+}
+
+async function renderTempo(piece: Piece, drive: Drive): Promise<Render> {
+  const bar = barSeconds(piece);
+  const slowest = Math.min(PACE.slow, drive.lastStand?.pace ?? 1);
+  const ctx = new OfflineAudioContext(2, Math.ceil(((drive.inputs.length * bar) / slowest + TAIL_SECONDS) * SAMPLE_RATE), SAMPLE_RATE);
+  const { plans } = timeline(piece, drive.inputs);
+  const gauge = new PaceGauge();
+  const log: string[] = [];
+  const was = PACE.lastStand;
+  if (drive.lastStand) PACE.lastStand = drive.lastStand.pace;
+  let now = 0;
+  // Where the next bar begins: each bar's length is the written one over its tempo.
+  let at = 0;
+  const pace = () => {
+    const p = gauge.read(RATED, !!drive.lastStand && now >= drive.lastStand.at);
+    const plan = plans[log.length]!;
+    log.push(`${String(plan.bar + 1).padStart(2)}  ${at.toFixed(1).padStart(5)} s  speed ${drive.speed(now).toFixed(0).padStart(2)}  tempo ${(p * 100).toFixed(1).padStart(5)}% (${(piece.tempo * p).toFixed(0)} bpm)  L${plan.level}`);
+    at += bar / p;
+    return p;
+  };
+  try {
+    gauge.observe(drive.speed(0), 0);
+    const player = scripted(ctx, ctx.destination, piece, drive.inputs, BAND, pace);
+    everyStep(ctx, TICK, (t) => {
+      now = t;
+      gauge.observe(drive.speed(t), t);
+      player.tick(t);
+    });
+    const audio = await ctx.startRendering();
+    // The slowest it could have gone left room at the end: keep the music and its ring.
+    const frames = Math.min(audio.length, Math.ceil((at + TAIL_SECONDS) * SAMPLE_RATE));
+    const data = [audio.getChannelData(0).subarray(0, frames), audio.getChannelData(1).subarray(0, frames)];
+    return { name: `${piece.id}-${drive.name}`, wav: toBase64(encodeWav(data, audio.sampleRate)), log };
+  } finally {
+    PACE.lastStand = was;
+  }
+}
+
 /**
  * The sound effects alone (`sounds`), the instruments alone (`voices`), then every piece: its demo
  * and the scripted battle. `only` stops short: the battles are slow, and a change to one sound or
- * one voice only needs its audition.
+ * one voice only needs its audition. `tempo` renders something else: every piece at the tempos the
+ * Behemoth's speed gives it (`drives`).
  */
-export async function renderAll(only?: 'sounds' | 'voices' | 'demos'): Promise<Render[]> {
+export async function renderAll(only?: 'sounds' | 'voices' | 'demos' | 'tempo'): Promise<Render[]> {
+  if (only === 'tempo') {
+    const out: Render[] = [];
+    for (const piece of new Set(Object.values(PIECES))) for (const drive of drives()) out.push(await repeatable(() => renderTempo(piece, drive)));
+    return out;
+  }
   if (only === 'sounds') return [await repeatable(renderSounds)];
   const out: Render[] = [await repeatable(renderSounds), await repeatable(renderVoices)];
   if (only === 'voices') return out.slice(1);

@@ -8,6 +8,7 @@ import { MusicPlayer } from '@html-games/sound/music';
 import { duckFor } from './music/duck';
 import { HeatGauge } from './music/heat';
 import { BAND } from './music/orchestra';
+import { PaceGauge } from './music/pace';
 import type { VoiceId } from './music/score';
 import { PIECES } from './music/scores';
 import { random } from './random';
@@ -18,7 +19,8 @@ import { Synth } from './synth';
  * the engine, treads, and reactor loops following the Behemoth's state. Heard from the Behemoth.
  * Trains have their own loops (wheels on the rails, an engine at work), and their engines whistle
  * now and then on the run (`WHISTLE_RUN`): the armored train's lead engine, and the nearest attack train's.
- * Also runs the music: the biome's piece, fed by a heat gauge, ducking under the big sounds.
+ * Also runs the music: the biome's piece, fed by a heat gauge, its tempo following the Behemoth's
+ * speed (`PaceGauge`), ducking under the big sounds.
  * Render-side, like the effects; null when the browser has no Web Audio.
  */
 /** Seconds the music takes to fade out after extraction. */
@@ -38,6 +40,7 @@ export class BattleAudio {
   private paused = false;
   private music: MusicPlayer<VoiceId> | null = null;
   private heat: HeatGauge | null = null;
+  private readonly pace = new PaceGauge();
 
   private constructor(
     private readonly synth: Synth,
@@ -63,7 +66,7 @@ export class BattleAudio {
     const heat = new HeatGauge((id) => id in piece.themes);
     this.heat = heat;
     // A timer ticks it, so its bars keep coming whatever the frame rate.
-    this.music = new MusicPlayer(this.synth.ctx, this.out, BAND, piece, () => heat.read(w)).run();
+    this.music = new MusicPlayer(this.synth.ctx, this.out, BAND, piece, () => heat.read(w), { pace: () => this.pace.read(w.behemoth.chassis.speed, !!w.lastStand) }).run();
     if (this.paused) this.music.setPaused(true);
   }
 
@@ -71,6 +74,7 @@ export class BattleAudio {
     if (!this.music) this.startMusic(w);
     this.heat!.observe(events, w.time);
     const b = w.behemoth;
+    this.pace.observe(b.vx, w.time);
     // The battlefield's middle is the screen's: the camera doesn't move sideways.
     if (!b.destroyed) this.listener = { x: b.x, y: b.y, center: w.terrain.height / 2 };
     const ctx: CueContext = { tileSize: w.terrain.tileSize, wet };
@@ -136,9 +140,9 @@ export class BattleAudio {
     const m = this.music;
     if (!m) return null;
     if (!m.last) return 'MUSIC -';
-    const { input, plan } = m.last;
+    const { input, plan, pace } = m.last;
     const extra = [...input.themes, ...plan.stingers.map((s) => `[${s.id}]`)].join(' ');
-    return `MUSIC L${plan.level} HEAT ${input.heat.toFixed(2)}${m.playing ? '' : ' OFF'}${extra ? ` ${extra}` : ''}`;
+    return `MUSIC L${plan.level} HEAT ${input.heat.toFixed(2)} TEMPO ${Math.round(pace * 100)}%${m.playing ? '' : ' OFF'}${extra ? ` ${extra}` : ''}`;
   }
 
   setPaused(paused: boolean): void {

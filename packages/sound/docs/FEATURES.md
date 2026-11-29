@@ -18,7 +18,7 @@ What's built in `@html-games/sound`, by part. See [../CLAUDE.md](../CLAUDE.md) f
 13. [A live context's life](#13-a-live-contexts-life)
 
 ## 1. The package
-`step 1` · `uncommitted` · n/a
+`step 1` · `b6ede6c` · n/a
 
 A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` workspaces: `games/*`, `packages/*`). Each game lists it in `devDependencies` (`"*"`: npm links the folder); Vite bundles what a game imports, so no game gains a third-party runtime dependency.
 - Two entry points (`exports`): `@html-games/sound` → `src/index.ts` (what a page loads), `@html-games/sound/tools` → `scripts/tools.mjs` (Node).
@@ -27,7 +27,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** Node refuses to strip types from files under `node_modules`, but the workspace link resolves to the real path under `packages/`, so `scripts/*.mjs` importing `../src/*.ts` works (checked on Node 26; CI doesn't run the scripts).
 
 ## 2. WAV
-`step 1` · `uncommitted` · `tests/wav.test.ts` (7)
+`step 1` · `b6ede6c` · `tests/wav.test.ts` (7)
 
 `src/wav.ts`: `encodeWav(channels, rate)` (16-bit PCM), `decodeWav(bytes)` → `Pcm { channels, rate }`, `mono(pcm)`, `toBase64(bytes)`. Replaces the two encoders in the games (Behemoth's `render.ts`, Snowline's `listenHook.ts`) and the reader in Snowline's `soundstats.mjs`.
 - Written at 32767 to full scale and truncated, read at 32768, exactly as the games' own did: old and new files and numbers compare.
@@ -35,7 +35,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** a `NaN` sample is written as 0. Check a render for `NaN` on the float data in the page (`flaws`), not on the file.
 
 ## 3. Measuring a sound
-`step 1` · `uncommitted` · `tests/stats.test.ts` (16)
+`step 1` · `b6ede6c` · `tests/stats.test.ts` (16)
 
 `src/stats.ts`, pure:
 - `soundStats(pcm)` → `rms`, `peak` (dB, of the channels mixed to one), `correlation` (the two sides; null for mono), and per octave band from 125 Hz to 8 kHz: `level`, `swell` (the spread of quarter-second frames: how far it moves over seconds), `events` (how far loud 6 ms frames stand above the usual: about 5 for steady noise). From Snowline's `soundstats.mjs`, numbers unchanged. `summaryLine`, `statLines` print them.
@@ -48,7 +48,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** a sound shorter than a frame has no swell or events: they read 0, not `NaN`.
 
 ## 4. Seeded randomness
-`step 1` · `uncommitted` · `tests/random.test.ts` (8)
+`step 1` · `b6ede6c` · `tests/random.test.ts` (8)
 
 `src/random.ts`: `seeded(seed)` (mulberry32, the generator Behemoth's scripted battle already used; pinned by a test) and `dice()`: a function that rolls `Math.random` until `use(source)` swaps in another, with `during(source, fn)` for the length of one synchronous call.
 - **In the games:** Behemoth `src/audio/random.ts` and Snowline `src/platform/synth.ts` each export one `random = dice()`, and every roll in their sound code goes through it (57 `Math.random()` calls replaced). In play nothing is seeded: the sound is as varied as before.
@@ -58,7 +58,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** anything that orders itself by which promise finished first breaks a seeded render. Snowline's `Samples.load` pushed each recording as it was decoded, so "variant 2" was a different file from run to run; it now keeps the files' order.
 
 ## 5. Stepping an offline render
-`step 1` · `uncommitted` · `tests/offline.test.ts` (8)
+`step 1` · `b6ede6c` · `tests/offline.test.ts` (8)
 
 `src/offline.ts`: `pauseAt(ctx, seconds, fn, watch?)` pauses an `OfflineAudioContext` render on the next render quantum (128 frames) to run `fn`, then resumes; `everyStep(ctx, every, fn(t, dt), { from, watch })` does it through the whole render. Replaces four hand-written suspend/resume loops (three in Behemoth's `render.ts`, one in Snowline's `Sound.render`).
 - Everything asked for on one quantum shares one pause, in the order asked (a browser rejects a second `suspend` at the same frame).
@@ -68,7 +68,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** `everyStep` stops a step short of the end, as Behemoth's loops did. Snowline's used to step right to the end: its renders now get no update in the last 35 ms.
 
 ## 6. Benchmark
-`step 1` · `uncommitted` · `tests/bench.test.ts` (6)
+`step 1` · `b6ede6c` · `tests/bench.test.ts` (6)
 
 `src/bench.ts`: `bench(name, seconds, make, { runs })` renders a staged scene offline several times and times it; `summarize` reports the middle run as the audio thread's share of one core (`dsp`) and the main thread's milliseconds per second of sound (`control`), plus `setupMs` (building the graph before any sound: the first click's hitch). `pauseCost()` measures what one pause of a render costs by itself, on an empty render, so it can be taken off. `benchLines` prints the table.
 - **In the games:** `npm run bench:sound` in each (Behemoth `src/audio/soundBench.ts` + `scripts/bench-sound.mjs`; Snowline `__snowlineSoundBench` in `src/platform/listenHook.ts` + `scripts/bench-sound.mjs`). Each writes `renders/bench-sound.txt`. The first numbers are in [TODO.md](TODO.md).
@@ -77,7 +77,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** it is one machine's numbers on one core. Compare rows with each other and with the last run, and run it with nothing else busy.
 
 ## 7. Node tools
-`step 1` · `uncommitted` · n/a (run by hand)
+`step 1` · `b6ede6c` · n/a (run by hand)
 
 `scripts/`, imported as `@html-games/sound/tools`:
 - `browser.mjs`: `openBrowser({ width, height, args, name })` (headless Chromium over the DevTools protocol; Playwright's cached shell or `CHROME_HEADLESS`), `findShell`, `sleep`. From Snowline's `scripts/browser.mjs`, which is now a wrapper that adds `clearNotes`; Behemoth's `render-music.mjs` had its own copy.
@@ -87,7 +87,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** Behemoth's `scripts/playtest.mjs` still launches its own browser (it needs WebGL flags). Not sound; left alone.
 
 ## 8. Noise
-`step 2` · `uncommitted` · `tests/noise.test.ts` (6)
+`step 2` · `b6ede6c` · `tests/noise.test.ts` (6)
 
 `src/noise.ts`: `fillNoise(colour, random, out, over?)` (white, pink by Paul Kellet's filter, brown; one roll a sample), `foldLoop(d, over)` (the run past the end fades out over the start fading in), `noiseBuffer(ctx, colour, { seconds, channels, fold, random })`. Replaces three copies of the same generators (Behemoth's `bank` and its music engine's noise, Snowline's `noiseBuffers`).
 - Each game still asks for what it had: Behemoth one channel, 2 s, no fold; Snowline two channels, 5, 7, and 9 s, 2,048 samples folded. The tests hold the games' original loops as fixtures and require the same samples.
@@ -95,14 +95,14 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - Behemoth's `crackle` and Snowline's textures (bubbles, drops) are still in the games.
 
 ## 9. Impulses
-`step 2` · `uncommitted` · `tests/impulse.test.ts` (3)
+`step 2` · `b6ede6c` · `tests/impulse.test.ts` (3)
 
 `src/impulse.ts`: `bandedTail(d, rate, spec, random)` fills one channel of an impulse response with noise in three bands, each falling 60 dB over its own time, after a pre-delay and a fade-in. It is the shared core of Behemoth's outdoor reverb (`outdoorImpulse` in `synth.ts`) and its music's hall (`hall` in `music/engine.ts`), which were the same loop with different numbers; each still adds its own early reflections after it. Exact: the tests hold both originals as fixtures.
 - **Gotcha:** the bands are split by one-pole filters, so the slow low band leaks upward: at 8 kHz the tail falls about 35 dB in a second where the high band alone would fall 120.
 - Not on it: Behemoth's cab (a box with its own resonances) and Snowline's valley (noise that darkens as it goes). Putting the valley on the banded tail would be a change in the sound.
 
 ## 10. Placement
-`step 2` · `uncommitted` · `tests/place.test.ts` (7)
+`step 2` · `b6ede6c` · `tests/place.test.ts` (7)
 
 `src/place.ts`: `channel(ctx, out, { level?, cutoff?, q?, pan, sends?, wide? })` → a level, a distance low-pass, and a pan into a bus, with a gain for each send (taken after the pan, or before it with `beforePan`) and an optional second way in that skips the pan (`wide`). Only the stages asked for are made. `move({ level, cutoff, pan }, tc)` eases it somewhere else; `release()` disconnects what it made.
 - **In the games:** Behemoth's `channel()` in `synth.ts` (all five stages, sends to the reverb, the echoes, and the cab) and Snowline's `dest`, `placed`, and `Layer` in `platform/synth.ts`.
@@ -110,21 +110,21 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** `move` does not touch the sends: how much goes to a reverb at a given distance is the game's to say. Behemoth's cab send is still set once, when a channel is made.
 
 ## 11. The master chain and the mix's layers
-`step 2` · `uncommitted` · `tests/mix.test.ts` (5)
+`step 2` · `b6ede6c` · `tests/mix.test.ts` (5)
 
 `src/mix.ts`: `master(ctx, to, { level, trim, limiter })` (a level, a limiter, a trim; `fade(level, tc)`) and `bus(ctx, { to, reverb, level })` (a layer of the mix: what goes straight out and what goes to the reverb follow one volume; `set(level, tc)`).
 - **In the games:** Behemoth's battle bus (`Synth`: the level is its pause fade, the trim 0.9) and Snowline's master and its four layers (`Sound.start`).
 - Still in the games: where the volumes are kept (Snowline's settings, Behemoth's mute), Snowline's tone on the way out (the snow low-pass and the high shelf), and the music engine's own chain.
 
 ## 12. Scheduling
-`step 2` · `uncommitted` · `tests/schedule.test.ts` (6)
+`step 2` · `b6ede6c` · `tests/schedule.test.ts` (6)
 
 `src/schedule.ts`: `Every(random, ahead = 0.12)`: things at intervals (drips, crackles, calls), topped up from the frame loop and scheduled on the audio clock a little ahead. From Snowline's `ambience.ts`, where nine of them now come from here.
 - After half a second with nothing scheduled (a hidden tab), it starts afresh and doesn't cram in what was missed. At most 40 at once, none closer than 4 ms.
 - Not yet on it: Behemoth's music player (a 50 ms timer that plans a bar 0.3 s ahead) and the two places its renders plan bars by hand. With the music, in step 5.
 
 ## 13. A live context's life
-`step 2` · `uncommitted` · `tests/life.test.ts` (5) · `playtest: pending` (Snowline)
+`step 2` · `b6ede6c` · `tests/life.test.ts` (5) · `playtest: pending` (Snowline)
 
 `src/life.ts`: `quietWhenHidden(ctx)` suspends a live context while the page is hidden and resumes it when it's seen again (only if it was the one that stopped it). Snowline's `Sound.start` uses it; Phaser already does the same for Behemoth.
 - Why: a running context costs what its graph costs whether or not anyone is listening (about 13% of a core for Snowline), and a hidden page's game has stopped. Before, the last moment's sound played on in a background tab.

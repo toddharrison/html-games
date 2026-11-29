@@ -193,7 +193,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 `src/vary.ts`, pure: `pitchSpread(roll, semitones)` (even in semitones), `levelSpread(roll, fraction)`, and `Spacing(gaps)` (`allow(id, now)`: two starts of the same sound at least its gap apart). Behemoth's `pitchFactor`, `levelFactor`, and `CueLimiter` in `cues.ts` are built on them; its own tests of those are untouched and pass.
 
 ## 18. Music: scores as data
-`step 5` · `uncommitted` · `tests/music/score.test.ts` (7)
+`step 5` · `612567c` · `tests/music/score.test.ts` (7)
 
 `src/music/score.ts`, pure: a piece is looping layers written in a text notation, plus stingers (one-off phrases on a downbeat) and themes (the music of something present: a stinger when it arrives, its own layers while it stays, a resolution when it ends). From Behemoth, moved as it was.
 - Notation, a string per layer: bars split by `|`; a pitch (`C3`, `Eb4`), a chord (`C3+G3`), a rest (`.`), a tie (`-`), `%` (repeat the last bar); then `:dur` in beats (`1`, `1/3`; carried to the next token), `*n`, and `!` (accent) or `'` (ghost). `parse` throws if a bar doesn't fill the meter.
@@ -202,7 +202,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **In the games:** Behemoth's five battle pieces (`src/audio/music/scores.ts`; its `score.ts` is now its voice names and the types in terms of them). Snowline's four short pieces (`src/platform/music.ts`), each one long bar played once.
 
 ## 19. Music: the director
-`step 5` · `uncommitted` · `tests/music/director.test.ts` (15)
+`step 5` · `612567c` · `tests/music/director.test.ts` (15)
 
 `src/music/director.ts`, pure: `Director.next(input)` once a bar turns the game's state into the bar's plan (its level, which layers play, which stingers start); `barEvents(piece, plan)` gives the plan's notes; `timeline(piece, inputs)` runs a scripted list of bars (for renders and MIDI).
 - `MusicInput` is `{ heat, themes, ended }`: how hot things are (0 to 1), the names present that have a theme, and which of those gone since the last bar came to an end (only those play a resolution). **Renamed in the move** from Behemoth's `bosses` and `downed`, which were its own words.
@@ -210,7 +210,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - A note carries `dyn` (its own dynamic, for its tone), `vel` (that times its part's gain, for its level), and `slur` (it follows straight on from another pitch in a single line, and from how far).
 
 ## 20. Music: the engine, inserts, and what instruments are made of
-`step 5` · `uncommitted` · `tests/music/engine.test.ts` (12)
+`step 5` · `612567c` · `tests/music/engine.test.ts` (12)
 
 `src/music/engine.ts`: `MusicEngine(ctx, out, band, voices?)` is the music bus: a channel per voice (its insert, its pan, its send) into a dry path and a hall, a low cut, a glue compressor, the level, and the duck. `playBar(notes, start, beatSeconds)`, `fade`, `silenceUntil(until)` (cut now, back at `until`, never ducked again: a finale), `duck({ depth, hold })` (a deeper or longer duck takes over), `destroy`.
 - **A game supplies its `Band`:** `level`, `seats` (per voice: `level`, `pan`, `wet`, `loose` seconds of raggedness, an `insert`), `instruments` (per voice, a function that builds one note's nodes into its channel), and optionally `hall` (`impulse(ctx)` and `wet`), `lowCut` (Hz, two stages), `glue` (a `LimiterSpec`), `duck` (attack and release), `touch` (how far a note's level strays, 0.06 unless given), and its `random`. Whatever is left out isn't built.
@@ -223,7 +223,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** the inserts' LFOs never stop on their own; `destroy()` stops them.
 
 ## 21. Music: the player and its bar clock
-`step 5` · `uncommitted` · `tests/music/player.test.ts` (11)
+`step 5` · `612567c` · `tests/music/player.test.ts` (11)
 
 `src/music/player.ts`: `MusicPlayer(ctx, out, band, piece, input, { at, ahead })` makes the engine (with the piece's voices) and a director, and on each `tick(now)` plans every bar whose downbeat is within `ahead` (0.3 s) of now: it asks `input()` for the state, plans the bar, and schedules its notes on the audio clock.
 - **One bar clock for play and for renders.** `tick` doesn't care what calls it: `run(everyMs)` ticks it from a timer in a live game; a render ticks it from its own steps. Before, Behemoth's live player kept one clock and its renders and benchmark planned bars by hand in three places.
@@ -235,6 +235,6 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** a render's bars come out the same only if the player is ticked at the same point in each step as before (in Behemoth's battle render, before the effects), because music and effects roll the same dice.
 
 ## 22. Music: MIDI export
-`step 5` · `uncommitted` · `tests/music/midi.test.ts` (4)
+`step 5` · `612567c` · `tests/music/midi.test.ts` (4)
 
 `src/music/midi.ts`, pure: `writeMidi(notes, piece, gm)` writes a type 1 Standard MIDI File (a conductor track, then a track per layer or stinger part) so a score opens in any notation program or DAW. `gm` is the game's General MIDI stand-in for each voice: `{ program }` or, for a drum, `{ drum }` (its key on channel 10). An eighth-note meter (`beatUnit: 8`) is written as n/8 with the tempo in quarters.

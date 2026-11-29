@@ -80,10 +80,32 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 `step 1` · `b6ede6c` · `tests/bench.test.ts` (6)
 
 `src/bench.ts`: `bench(name, seconds, make, { runs })` renders a staged scene offline several times and times it; `summarize` reports the middle run as the audio thread's share of one core (`dsp`) and the main thread's milliseconds per second of sound (`control`), plus `setupMs` (building the graph before any sound: the first click's hitch). `pauseCost()` measures what one pause of a render costs by itself, on an empty render, so it can be taken off. `benchLines` prints the table.
-- **In the games:** `npm run bench:sound` in each (Behemoth `src/audio/soundBench.ts` + `scripts/bench-sound.mjs`; Snowline `__snowlineSoundBench` in `src/platform/listenHook.ts` + `scripts/bench-sound.mjs`). Each writes `renders/bench-sound.txt`. The first numbers are in [TODO.md](TODO.md).
+- **In the games:** `npm run bench:sound` in each (Behemoth `src/audio/soundBench.ts` + `scripts/bench-sound.mjs`; Snowline `__snowlineSoundBench` in `src/platform/listenHook.ts` + `scripts/bench-sound.mjs`). Each writes `renders/bench-sound.txt`. Behemoth's takes `-- --music` for the music part by part (`renders/bench-music.txt`).
 - A render is a fair measure only if it is stepped as the game steps it, with sounds scheduled just ahead (Behemoth's notes: a whole piece scheduled up front took four times as long).
 - **Gotcha:** the split is by where the work happens in the render: `control` is the time inside the step callbacks (building nodes, moving parameters), everything else is `dsp`. Live, `control` lands on the main thread and `dsp` on the audio thread.
-- **Gotcha:** it is one machine's numbers on one core. Compare rows with each other and with the last run, and run it with nothing else busy.
+- **Gotcha:** it is one machine's numbers on one core. Compare rows with each other and with the last run, and run it with nothing else busy: a run made while tests and a build were using the machine read 2 to 3 points high. One run differs from the next by about half a point.
+- **What it has shown** (2026-11-29, this Mac; the audio thread's share of one core, before the five steps and after):
+
+  | Game | Scene | Before | After |
+  |---|---|---|---|
+  | Snowline | Nothing to hear at all | 12.7% | 0.7% |
+  | Snowline | A still meadow | 13.2% | 4.5% |
+  | Snowline | Forest in rain | 13.6% | 5.7% |
+  | Snowline | Dusk by the water (insects, fire, birds) | 15.1% | 9.7% |
+  | Snowline | Thunderstorm by the falls | 13.9% | 7.8% |
+  | Behemoth | The machine idling | 2.3% | 2.4% |
+  | Behemoth | Two rotary guns, never letting up | 5.1% | 4.3% |
+  | Behemoth | A skirmish: effects | 3.9% | 4.0% |
+  | Behemoth | A skirmish: music | 10.8% | 10.6% |
+  | Behemoth | A skirmish: both | 13.9% | 13.6% |
+
+  - **Snowline paid for silence**, and resting its held sounds was the one large saving in either game (§14). What a busy scene costs now is what is sounding, most of it recordings in several copies.
+  - **The main thread's share is small everywhere** (under 5 ms a second, so under 0.1 ms a frame). Snowline's 150 to 200 parameter writes a frame looked expensive on paper and aren't: don't spend effort throttling them.
+  - **Behemoth's sound effects are cheap, built from scratch or not:** 751 shots in 20 s cost 3 ms a second of main thread and under 3% of a core. Pre-rendering rapid-fire sounds would save little.
+  - **Behemoth's music is three quarters of its cost, and nearly three quarters of that is the notes themselves** (the notes alone 7.3 of 10.1 points, the strings 2.2 and no other instrument over 1.2; the hall about 2; the inserts about half a point; the bus with no notes sounding 0.7). It follows how many oscillators are sounding, and there is nothing cheap to fix (Behemoth FEATURES "Sound benchmark" has the table).
+  - **The benchmark found a bug nobody had heard:** Behemoth's voice cap was refusing a tenth of a heavy fight's sounds (§16).
+  - Moving code into the package (steps 2, 4, and 5) changed no cost.
+- **Not measured:** memory. By arithmetic Snowline holds about 68 MB of decoded recordings (352 s, mono, at 48 kHz) and 21 MB of generated noise and textures, and building all of it takes about 140 ms before the first sound.
 
 ## 7. Node tools
 `step 1` · `b6ede6c` · n/a (run by hand)

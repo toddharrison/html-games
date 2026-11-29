@@ -1,11 +1,11 @@
 # @html-games/sound
 
-The sound engine the games share, built in five steps out of what Behemoth Protocol's and Snowline's sound systems each do best (what is left of each step: [docs/TODO.md](docs/TODO.md)). **It holds the tooling** (rendering a game's sound offline, measuring it, comparing two renders, benchmarking what it costs), **the core both games' sound stands on** (noise, the reverb tail, placement, the master chain and the mix's layers, the interval scheduler, a live context's life, held sounds that rest when they can't be heard, the layered one-shot voice, and the pool that says which voices play), **and music** (scores as data, the director, the bus, the player, MIDI export: `src/music/`, imported as `@html-games/sound/music`).
+The sound engine the games share, built in five steps out of what Behemoth Protocol's and Snowline's sound systems each do best (what is still open: [docs/TODO.md](docs/TODO.md)). **It holds the tooling** (rendering a game's sound offline, measuring it, comparing two renders, benchmarking what it costs), **the core both games' sound stands on** (noise, the reverb tail, placement, the master chain and the mix's layers, the interval scheduler, a live context's life, held sounds that rest when they can't be heard, the layered one-shot voice, and the pool that says which voices play), **and music** (scores as data, the director, the bus, the player, MIDI export: `src/music/`, imported as `@html-games/sound/music`).
 
 This is a workspace in the html-games monorepo, beside the games. The repo-wide rules are in the root [CLAUDE.md](../../CLAUDE.md). **Paths here are relative to `packages/sound/`.**
 
 ## Starting a session
-1. [docs/TODO.md](docs/TODO.md): the hand-off notes, the plan, and the measured costs the plan rests on.
+1. [docs/TODO.md](docs/TODO.md): the hand-off notes and what is still open, by what each item waits on. What the benchmark has shown is in [docs/FEATURES.md](docs/FEATURES.md) §6.
 2. The [docs/FEATURES.md](docs/FEATURES.md) entries for what you touch: code pointers and gotchas.
 3. The game's own sound docs for whichever game you are porting (Behemoth: `docs/FEATURES.md` §13 and "Offline audio rendering"; Snowline: `docs/spec/12-sound.md` and `docs/FEATURES.md` §21).
 

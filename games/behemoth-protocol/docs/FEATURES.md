@@ -963,7 +963,7 @@ The camera eases back to center the hull (`centerFrame` in sim/frame.ts, `center
 
 
 ### Last stand pace: waves sooner and bigger
-`M5` · `uncommitted` · `playtest: pending` · SPEC §5.1, §15 "Last stand pace", §16 Q47
+`M5` · `1106105` · `playtest: pending` · SPEC §5.1, §15 "Last stand pace", §16 Q47
 In the last stand the waves now accelerate and each is half as big again (the user, 2026-11-29: "during the last stand enemies come faster (accellerating)", then "and increase each waves budget"; the numbers are mine).
 - `LAST_STAND` in `src/content/tuning.ts`: `interval` 14, `intervalRatio` 0.85, `minInterval` 3 (were a 1 s shrink per wave down to 7 s); `budget` 6 and `budgetGrowth` 3 (were 4 and 2). `waveInterval(wave)` in `src/sim/lastStand.ts`: the first wave 4 s in, the next 14 s later, each gap 85% of the last (11.9, 10.1, 8.6, 7.3, 6.2, 5.3, 4.5, 3.8, 3.2), then every 3 s from the eleventh wave, 79 s in.
 - **The 30 live-threat ceiling is unchanged**, so once the field is full a wave only tops it up, and one that finds it full brings nothing. Such a wave shows no banner (`TopDownBattleScene`), and the wave horn (`WaveHorn` in `audio/cues.ts`, `WAVE_HORN_GAP` 6 s) sounds only for a wave that brought something and never within 6 s of the last horn: at a wave every 3 s it would be one long horn, and each horn holds the music down for a second and a half.

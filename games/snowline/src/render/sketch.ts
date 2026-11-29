@@ -443,6 +443,14 @@ const SKETCHES: Record<string, (p: Pen) => void> = {
     for (let k = 0; k < 6; k++) p.line(10 + k * 6, 16, 4 + k * 6, 40, SOFT);
     for (let k = 0; k < 5; k++) p.path([[6 + k * 7, 22], [9 + k * 7, 26], [12 + k * 7, 22]], false, 'rgba(60,100,60,0.75)');
   },
+  'build:hut': (p) => {
+    // A low dome of boughs and litter, a dark doorway.
+    p.path([[4, 40], [8, 22], [16, 12], [24, 9], [32, 12], [40, 22], [44, 40]], false, LEAD, 1.8);
+    p.line(4, 40, 44, 40);
+    p.path([[18, 40], [19, 28], [24, 25], [29, 28], [30, 40]], true);
+    p.hatch(20, 29, 9, 10);
+    for (let k = 0; k < 6; k++) p.path([[8 + k * 6, 30 - Math.abs(k - 2.5) * 3], [11 + k * 6, 26 - Math.abs(k - 2.5) * 3], [14 + k * 6, 30 - Math.abs(k - 2.5) * 3]], false, 'rgba(60,100,60,0.75)');
+  },
   'build:bed': (p) => {
     p.path([[8, 22], [40, 18], [42, 32], [10, 36]], true);
     for (let k = 0; k < 8; k++) p.line(12 + k * 4, 33 - k * 0.5, 14 + k * 4, 22 - k * 0.5, 'rgba(60,100,60,0.75)');

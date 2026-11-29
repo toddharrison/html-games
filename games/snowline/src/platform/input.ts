@@ -20,6 +20,7 @@ export type Action =
   | 'rest'
   | 'listen'
   | 'pause'
+  | 'togglePause'
   | 'debug'
   | 'confirm'
   | `slot${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
@@ -30,7 +31,7 @@ export const DEFAULT_KEYS: Record<string, string[]> = {
   right: ['KeyD', 'ArrowRight'],
   down: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
-  act: ['KeyE', 'Space'],
+  act: ['KeyE'],
   inventory: ['KeyI'],
   craft: ['KeyC'],
   journal: ['KeyJ'],
@@ -38,6 +39,8 @@ export const DEFAULT_KEYS: Record<string, string[]> = {
   rest: ['KeyR'],
   listen: ['KeyL'],
   pause: ['Escape'],
+  // Space pauses and unpauses, and closes whatever's open (2026-11-28, the user; it was a second act key).
+  togglePause: ['Space'],
   debug: ['Backquote'],
   confirm: ['Enter', 'NumpadEnter'],
   slot1: ['Digit1'],

@@ -4,15 +4,16 @@
 import { BACKGROUNDS } from '../content/protagonists.ts';
 import { candidate } from '../sim/protagonist.ts';
 import { type BotResult, playBot } from './bot.ts';
+import type { RunOptions } from '../sim/state.ts';
 
-export function botRuns(count: number, maxDays = 75, onRun?: (r: BotResult) => void): BotResult[] {
+export function botRuns(count: number, maxDays = 75, onRun?: (r: BotResult) => void, options?: RunOptions): BotResult[] {
   const out: BotResult[] = [];
   for (let k = 0; k < count; k++) {
     const seed = `bot-${k}`;
     const bg = BACKGROUNDS[k % BACKGROUNDS.length]!.id;
     const who = { ...candidate(seed, 0), background: bg };
     for (const knows of [false, true]) {
-      const r = playBot(seed, who, knows, maxDays);
+      const r = playBot(seed, who, knows, maxDays, options);
       out.push(r);
       onRun?.(r);
     }

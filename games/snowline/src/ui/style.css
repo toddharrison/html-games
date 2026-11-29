@@ -183,6 +183,15 @@ button:focus-visible,
   font-size: 0.75em;
 }
 
+/* A run's option on the title screen (2026-11-28): small, under the ways in. */
+.title .option {
+  display: block;
+  margin-top: 0.5em;
+  font-size: 0.8em;
+  color: var(--dim);
+  cursor: pointer;
+}
+
 .foot {
   position: absolute;
   left: 1em;

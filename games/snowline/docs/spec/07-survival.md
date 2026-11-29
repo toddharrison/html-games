@@ -52,6 +52,7 @@ Every protagonist begins with one of three steel tools. It never wears out, but 
 
 A shelter site has four ratings: rain cover, wind cover, insulation, and security. The rock overhang starts with good rain cover and little else. Improvements, built in stages from gathered materials. Every build works the way a fire is laid (8.2, 8.3; decided 2026-11-27): chosen in Make, placed with a preview, then the kid walks beside the spot, marks it out, and puts in what they carry. If that's everything, it's built then and there; if not, it stands as a site, drawn faint and firming up as its parts go in, until the rest is brought (click it) or it's taken apart again. A storm takes a site the way it takes the thing it would have been. Camp builds (lean-to, bed, wall, woodpile) share the spot slept on; reflector stones go round a fire, a cache on a tree, a weir in the shallows, the signal pile on open ground:
 
+- Brush hut (2026-11-28): a lean-to closed in and roofed thick with boughs and litter: nearly all the rain and most of the wind kept out, real insulation, and it stands through the severe storm. Learned after a couple of nights in a lean-to; built over one, it takes the lean-to in. Not under the overhang (the rock is shelter already).
 - Woven wall and door (wind, security)
 - Bough bed (insulation, sleep quality)
 - Fire pit with reflector stones (warmth)
@@ -59,7 +60,7 @@ A shelter site has four ratings: rain cover, wind cover, insulation, and securit
 - Woodpile with cover (dry fuel after rain)
 - Signal fire pile on open ground (see section 10)
 
-A lean-to, a bough bed, or the overhang can be clicked (decided 2026-11-27): the kid walks onto it and sleeps there till morning (offered in the evening, at night, or worn out), or rests there an hour out of the weather (the lean-to and bed).
+A lean-to, a brush hut, a bough bed, or the overhang can be clicked (decided 2026-11-27): the kid walks onto it and sleeps there till morning (offered in the evening, at night, or worn out), or rests there an hour out of the weather (the lean-to and bed).
 
 The player may build further camps, including a rough high camp for the climb to the wreckage. Unsecured food and small items attract raiders.
 
@@ -85,6 +86,6 @@ The treatments in the table work in every valley. Each valley also has a few pla
 
 ### 7.8 Inventory
 
-- No backpack at the start: two hands and pockets, about 8 slots with a weight limit.
+- No backpack at the start: two hands and pockets, 10 slots with a weight limit (raised from 8 on 2026-11-28; a harder setting may lower it).
 - A crafted bark basket or pack adds capacity. Camp storage is unlimited but exposed unless cached.
 - Nothing gathered or made is lost to full hands: what doesn't fit is set down at the survivor's feet, and the log says so.

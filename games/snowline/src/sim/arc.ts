@@ -4,7 +4,7 @@
 // beacon in the tail wreckage once the storm's rockslide opens a way up, or a late aircraft crossing
 // the range after day 40.
 
-import { ARC_TEXT, BEACON_DAYS, FLIGHT_MINUTES, LATE_FROM, LATE_GAP, SEARCH_DAYS, SEARCH_FLIGHTS, WRECK_ITEMS } from '../content/arc.ts';
+import { ARC_TEXT, BEACON_DAYS, FLIGHT_MINUTES, LAST_FLIGHT_DAYS, LATE_FROM, LATE_GAP, SEARCH_DAYS, SEARCH_FLIGHTS, WRECK_ITEMS } from '../content/arc.ts';
 import { DAY, MIN, START_MINUTE } from '../content/balance.ts';
 import { itemDef } from '../content/items.ts';
 import { who } from '../content/messages.ts';
@@ -53,9 +53,13 @@ export function planArc(s: GameState): Arc {
     if (!days.includes(d)) days.push(d);
   }
   for (const d of days.sort((a, b) => a - b)) flights.push({ t: tickAt(d, nextRange(r, 9 * 60, 17 * 60)), late: false });
+  let lastDay = 0;
   for (let d = LATE_FROM + nextRange(r, 0, 4); d < 72; d += nextRange(r, LATE_GAP[0], LATE_GAP[1])) {
     flights.push({ t: tickAt(d, nextRange(r, 10 * 60, 16 * 60)), late: true });
+    lastDay = d;
   }
+  // And one in the last week, if none has come yet: a last chance before the winter.
+  if (lastDay < LAST_FLIGHT_DAYS[0]) flights.push({ t: tickAt(nextRange(r, LAST_FLIGHT_DAYS[0], LAST_FLIGHT_DAYS[1]), nextRange(r, 10 * 60, 16 * 60)), late: true });
   return { flights, stormHit: false, slide: false, searched: false, rescueAt: -1, rescueBy: '', felled: {} };
 }
 
@@ -100,18 +104,20 @@ export function arcMinute(s: GameState, w: World, ev: SimEvent[]): void {
   for (const f of s.arc.flights) {
     if (s.tick === f.t - 20 * MIN && awake) say(s, ARC_TEXT.droneFar(), ev);
     if (s.tick === f.t) {
-      if (awake) say(s, ARC_TEXT.overhead(), ev);
+      // The early search is far off, looking along the flight plan: heard, seen at the edge of the sky, gone.
+      if (awake) say(s, f.late ? ARC_TEXT.overhead() : ARC_TEXT.farOff(), ev);
       ev.push({ type: 'aircraft' });
     }
     if (s.tick === f.t + FLIGHT_MINUTES * MIN) {
-      const p = signalChance(s, w) * (f.late ? 0.7 : 1);
+      // Only a late flight, coming over the valley itself, can see anyone in it.
+      const p = f.late ? signalChance(s, w) * 0.7 : 0;
       if (p > 0 && s.arc.rescueAt < 0 && chance(s.rng.events, p)) {
         say(s, ARC_TEXT.seen(wh), ev);
         s.arc.rescueAt = s.tick + 150 * MIN;
-        s.arc.rescueBy = f.late ? 'late aircraft' : 'search aircraft';
+        s.arc.rescueBy = 'late aircraft';
         s.vitals.morale = 100;
       } else if (s.arc.rescueAt < 0 && !f.late) {
-        say(s, awake ? ARC_TEXT.missed(wh) : ARC_TEXT.missedAsleep(), ev);
+        say(s, awake ? ARC_TEXT.missedFar(wh) : ARC_TEXT.missedAsleep(), ev);
         s.vitals.morale = Math.max(0, s.vitals.morale - 18);
       }
     }
@@ -156,6 +162,12 @@ function storm(s: GameState, w: World, ev: SimEvent[]): void {
       f.banked = false;
     }
   }
+  // A fire put out leaves its ring of stones, to be laid again (as one that burns out does: sim/fire.ts).
+  for (const f of s.fires) {
+    if (f.coals > 0 || f.signal || s.builds.some((b) => b.kind === 'fire-lay' && b.x === f.x && b.y === f.y)) continue;
+    s.builds.push({ kind: 'fire-lay', x: f.x, y: f.y, items: [] });
+  }
+  s.builds.sort((a, c) => a.y - c.y || a.x - c.x || (a.kind < c.kind ? -1 : 1));
   s.fires = s.fires.filter((f) => f.coals > 0);
   // Things left lying out are flung about.
   const old = s.stashes;
@@ -185,7 +197,9 @@ function storm(s: GameState, w: World, ev: SimEvent[]): void {
   if (old.length) say(s, ARC_TEXT.stormScatter(), ev);
   say(s, ARC_TEXT.stormTrees(), ev);
   const sh = shelterAt(s, w, s.player.x, s.player.y);
-  s.player.wet = 100;
+  // Soaked as far as the rain gets in (2026-11-28: it soaked the kid through even under rock): nearly dry in
+  // a brush hut, a little damp under the overhang, half under a lean-to, through in the open.
+  s.player.wet = Math.max(s.player.wet, Math.round(100 * (1 - sh.rain)));
   s.vitals.morale = Math.max(0, s.vitals.morale - 15);
   if (sh.rain < 0.5) {
     s.vitals.warmth = Math.max(0, s.vitals.warmth - 20);
@@ -229,8 +243,9 @@ export const ARC_ACTIONS: ActionDef[] = [
       const wh = who(s.protagonist);
       if (s.arc.searched) return say(s, ARC_TEXT.tailEmpty(), ev);
       s.arc.searched = true;
-      say(s, ARC_TEXT.searchTail(wh), ev);
-      for (const it of WRECK_ITEMS) {
+      say(s, s.options?.noBeacon ? ARC_TEXT.searchTailNoBeacon(wh) : ARC_TEXT.searchTail(wh), ev);
+      // (With no beacon in this run, its bracket is empty: 2026-11-28.)
+      for (const it of WRECK_ITEMS.filter((x) => x.k !== 'beacon' || !s.options?.noBeacon)) {
         const got = give(s, it.k, it.n, undefined, itemDef(it.k).food ? s.tick : undefined);
         if (got < it.n) drop(s, s.player.x, s.player.y, { k: it.k, n: it.n - got });
       }

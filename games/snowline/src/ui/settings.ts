@@ -30,7 +30,8 @@ const ACTION_NAMES: [string, string][] = [
   ['rest', 'Rest or sleep'],
   ['map', 'Map'],
   ['listen', 'Listen'],
-  ['pause', 'Pause'],
+  ['pause', 'Pause, or stop what you\'re doing'],
+  ['togglePause', 'Pause and unpause; close what\'s open'],
 ];
 
 /** The layers of the mix, as the settings name them. */

@@ -16,7 +16,7 @@ export interface Shelter {
   bed: boolean;
 }
 
-/** The shelter at a tile: the overhang's floor, or a lean-to, plus a wall and a bed if built. */
+/** The shelter at a tile: the overhang's floor, or a lean-to or a brush hut, plus a wall and a bed if built. */
 export function shelterAt(s: GameState, w: World, x: number, y: number): Shelter {
   const sh: Shelter = { rain: 0, wind: 0, insulation: 0, security: 0, bed: false };
   if (w.terrain[idx(x, y)] === T.shelter) {
@@ -30,6 +30,12 @@ export function shelterAt(s: GameState, w: World, x: number, y: number): Shelter
       sh.rain = Math.max(sh.rain, 0.6);
       sh.wind = Math.max(sh.wind, 0.3);
       sh.security = Math.max(sh.security, 0.1);
+    } else if (b.kind === 'hut') {
+      // Closed in and roofed thick: nearly all the rain and most of the wind kept out, and the warmth kept in.
+      sh.rain = Math.max(sh.rain, 0.95);
+      sh.wind = Math.max(sh.wind, 0.8);
+      sh.insulation = Math.min(1, sh.insulation + 0.5);
+      sh.security = Math.max(sh.security, 0.6);
     } else if (b.kind === 'wall') {
       sh.wind = Math.min(1, sh.wind + 0.5);
       sh.security = Math.min(1, sh.security + 0.55);

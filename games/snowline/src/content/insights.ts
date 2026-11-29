@@ -36,6 +36,7 @@ export const TECHNIQUES: readonly TechniqueDef[] = [
   { id: 'woodpile', name: 'A covered woodpile', text: 'Wood stacked under bark stays dry enough to burn.', learned: 'Wet wood only hissed and smoked. Stacked under bark, it would keep dry.' },
   { id: 'walls', name: 'Woven walls', text: 'Saplings woven between stakes keep out wind and animals.', learned: 'Woven saplings could make a wall.' },
   { id: 'signal', name: 'A signal fire', text: 'Green boughs on a fire make smoke that can be seen from the air.', learned: 'Green boughs on a fire made thick white smoke. Anyone flying over would see it.' },
+  { id: 'hut', name: 'A brush hut', text: 'Close a lean-to in and pile boughs and litter on it thick: a hut that holds the warmth.', learned: 'If the lean-to were closed in all round and the roof piled thick with boughs and needles, it would hold the warmth like a house.' },
   { id: 'warm-layers', name: 'Warm layers', text: 'A hide stuffed with dry grass keeps out the cold.', learned: 'A hide, stuffed with dry grass and tied on, would keep the cold out.' },
   { id: 'splint', name: 'A splint', text: 'Straight sticks bound to a hurt ankle let it heal.', learned: 'Bound between straight sticks, the ankle could take weight.' },
 ];

@@ -13,7 +13,7 @@ import { itemName } from '../sim/food.ts';
 import { candidate, type Protagonist } from '../sim/protagonist.ts';
 import { DEFAULT_SEED } from '../sim/newGame.ts';
 import { decodeRun } from '../sim/runCode.ts';
-import type { GameState, SimEvent } from '../sim/state.ts';
+import type { GameState, SimEvent, RunOptions } from '../sim/state.ts';
 import { clock } from '../sim/time.ts';
 import { runTo, stateHash, valley } from '../tools/runner.ts';
 import { restOptions } from '../ui/actionsUi.ts';
@@ -33,7 +33,7 @@ import { canEnter } from '../sim/step.ts';
 import { DX4, DY4 } from '../sim/worldgen/grid.ts';
 import { interestingPlaces } from '../tools/places.ts';
 import { DebugPanel } from '../ui/debug.ts';
-import { h } from '../ui/dom.ts';
+import { h, settings } from '../ui/dom.ts';
 import { Hud } from '../ui/hud.ts';
 import { journal, type JournalTab } from '../ui/journal.ts';
 import { MapScreen } from '../ui/mapScreen.ts';
@@ -314,7 +314,8 @@ export class App {
     this.setModal('loading', h('div', { class: 'screen loading' }, h('p', {}, 'Finding the valley…')));
     setTimeout(() => {
       const { rules, world } = valley(seed);
-      const s = new Session(seed, who, world, rules);
+      // A new run takes the options chosen on the title screen (a saved one keeps its own, restored below).
+      const s = new Session(seed, who, world, rules, settings.get<RunOptions>('runOptions', {}));
       if (saved) s.state = restore(saved, rules);
       this.session = s;
       // In debug, the running session for scripts that drive the game (renders/kidmap).
@@ -472,11 +473,15 @@ export class App {
 
   // ---- Keys ----
 
-  private onAction(a: Action): void {
-    if (a === 'debug') {
+  private onAction(key: Action): void {
+    if (key === 'debug') {
       if (this.debug) this.debug.el.hidden = !this.debug.el.hidden;
       return;
     }
+    // Space: in play, the pause menu at once (what's in hand waits, unlike Esc, which first stops it); with
+    // anything open, the same as Esc: close it, and so unpause.
+    if (key === 'togglePause' && this.modal === null && this.session && !this.session.state.over && !this.placing) return this.openPause();
+    const a: Action = key === 'togglePause' ? 'pause' : key;
     if (this.modal === 'note') {
       if (a === 'act' || a === 'confirm' || a === 'pause') this.closeNote();
       return;

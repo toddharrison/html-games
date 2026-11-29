@@ -16,7 +16,9 @@ import {
   type ActionDef,
   type ActionOption,
   type ItemActionDef,
+  beginTask,
   canSee,
+  carriedOn,
   deplete,
   frontTile,
   gather,
@@ -256,7 +258,10 @@ export function availableActions(s: GameState, w: World): ActionOption[] {
       const label = a.offer(s, w, t, t === front);
       if (!label) continue;
       if (out.some((o) => o.action === a.id && o.label === label)) continue;
-      const o: ActionOption = { action: a.id, tile: t, label, minutes: minutesFor(s, w, a, t) };
+      // Broken off partway before: it says so, and takes only what's left.
+      const total = minutesFor(s, w, a, t);
+      const done = Math.floor(carriedOn(s, a.id, t) / MIN);
+      const o: ActionOption = { action: a.id, tile: t, label: done > 0 ? `${label} (carry on)` : label, minutes: Math.max(1, total - done) };
       const spent = a.spent?.(s, w, t);
       if (spent) o.spent = spent;
       out.push(o);
@@ -290,8 +295,7 @@ export function startAction(s: GameState, w: World, action: string, tile: number
     say(s, MSG.tooDark(), events);
     return;
   }
-  const ticks = minutesFor(s, w, a, tile) * MIN;
-  s.task = { action, tile, slot: -1, left: ticks, total: ticks };
+  beginTask(s, action, tile, -1, minutesFor(s, w, a, tile) * MIN);
   events.push({ type: 'task-start', action });
 }
 
@@ -299,8 +303,7 @@ export function startUse(s: GameState, w: World, action: string, slot: number, e
   if (s.over || s.sleep || s.task) return;
   const a = ITEM_ACTIONS.find((x) => x.id === action);
   if (!a || !a.offer(s, w, slot)) return;
-  const ticks = Math.max(1, Math.round(a.minutes * clumsyFactor(s))) * MIN;
-  s.task = { action: `item:${action}`, tile: -1, slot, left: ticks, total: ticks };
+  beginTask(s, `item:${action}`, -1, slot, Math.max(1, Math.round(a.minutes * clumsyFactor(s))) * MIN);
   events.push({ type: 'task-start', action });
 }
 

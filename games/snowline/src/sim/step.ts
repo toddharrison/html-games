@@ -6,6 +6,7 @@ import { ITEMS, itemDef } from '../content/items.ts';
 import { MSG, who } from '../content/messages.ts';
 import { F, FLAG, T, TERRAIN } from '../content/terrain.ts';
 import { startAction, startUse, workTask } from './actions.ts';
+import { interrupt } from './actionKit.ts';
 import { bodyMinute, slowFactor } from './body.ts';
 import { resolvePending, spoil } from './food.ts';
 import { carryLimit, give, load } from './inventory.ts';
@@ -79,7 +80,7 @@ function minute(s: GameState, w: World, events: SimEvent[]): void {
       wake(s, w, MSG.wakeCold(wh), events);
     }
   } else if (s.vitals.rest <= 0) {
-    s.task = null;
+    interrupt(s);
     s.sleep = { until: s.tick + 240 * TICKS_PER_MINUTE, awake: false, from: s.tick };
     say(s, MSG.collapse(wh), events);
     events.push({ type: 'sleep' });
@@ -111,6 +112,7 @@ export function wake(s: GameState, w: World, text: string, events: SimEvent[]): 
   if (slept >= 180 * TICKS_PER_MINUTE) {
     const sh = shelterAt(s, w, s.player.x, s.player.y);
     if (sh.rain > 0.5) remember(s, 'slept-sheltered');
+    if (s.builds.some((b) => b.kind === 'lean-to' && b.x === s.player.x && b.y === s.player.y)) remember(s, 'slept-lean-to');
     if (!sh.bed) remember(s, 'slept-on-ground');
     reflect(s, events);
   }
@@ -122,7 +124,7 @@ function apply(state: GameState, world: World, cmd: Command, events: SimEvent[])
     case 'move':
       if (state.sleep && !state.sleep.awake) break;
       if (state.sleep) state.sleep = null;
-      if (state.task) state.task = null;
+      interrupt(state);
       p.route = null;
       p.intent = cmd.dir;
       p.queued = cmd.dir;
@@ -142,7 +144,7 @@ function apply(state: GameState, world: World, cmd: Command, events: SimEvent[])
       const dy = Math.sign(cmd.dy);
       if (dx || dy) {
         if (state.sleep) state.sleep = null;
-        if (state.task) state.task = null;
+        interrupt(state);
         p.route = null;
       }
       if (state.walk !== 'free') {
@@ -186,7 +188,7 @@ function apply(state: GameState, world: World, cmd: Command, events: SimEvent[])
       startCraft(state, world, cmd.recipe, events);
       break;
     case 'cancel':
-      state.task = null;
+      interrupt(state);
       p.route = null;
       break;
     case 'goto':
@@ -602,7 +604,7 @@ function startRoute(state: GameState, world: World, cmd: Goto, events: SimEvent[
   const p = state.player;
   if (state.over || (state.sleep && !state.sleep.awake) || !inBounds(cmd.x, cmd.y)) return;
   if (state.sleep) state.sleep = null;
-  state.task = null;
+  interrupt(state);
   p.intent = -1;
   p.queued = -1;
   // Already there, or doing it where they stand.

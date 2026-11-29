@@ -8,7 +8,7 @@ import { CRAFT_MSG } from '../content/fireText.ts';
 import { itemDef } from '../content/items.ts';
 import { who } from '../content/messages.ts';
 import { F, T, TERRAIN } from '../content/terrain.ts';
-import { type ActionDef, frontTile, receive } from './actionKit.ts';
+import { type ActionDef, beginTask, frontTile, receive } from './actionKit.ts';
 import { clumsyFactor } from './body.ts';
 import { fireAt, fireParts, layAt, steelTool } from './fire.ts';
 import { count, giveOrDrop, take, takeFromSlot } from './inventory.ts';
@@ -78,8 +78,7 @@ export function startCraft(s: GameState, w: World, recipe: string, events: SimEv
   if (s.task || s.sleep || s.over) return;
   const o = craftOptions(s, w).find((x) => x.recipe === recipe);
   if (!o || o.missing) return;
-  const ticks = o.minutes * MIN;
-  s.task = { action: `craft:${recipe}`, tile: -1, slot: -1, left: ticks, total: ticks };
+  beginTask(s, `craft:${recipe}`, -1, -1, o.minutes * MIN);
   events.push({ type: 'task-start', action: recipe });
 }
 
@@ -216,7 +215,8 @@ export function buildSiteProblem(s: GameState, w: World, b: BuildDef, tile: numb
   if (fireAt(s, tile) || layAt(s, tile)) return "there's a fire there";
   if (b.at === 'open') return here.length ? "there's something there" : null;
   // A camp spot: a lean-to, bed, wall, and woodpile can share it, under the overhang or not.
-  if (b.id === 'lean-to' && t === T.shelter) return 'the overhang is shelter already';
+  if ((b.id === 'lean-to' || b.id === 'hut') && t === T.shelter) return 'the overhang is shelter already';
+  if (b.id === 'lean-to' && here.some((x) => x.kind === 'hut')) return 'the hut is shelter already';
   if (here.some((x) => x.kind === 'snare' || x.kind === 'signal')) return "there's something there";
   return null;
 }
@@ -266,6 +266,8 @@ function work(s: GameState, site: Build, def: BuildDef, ev: SimEvent[]): void {
     return;
   }
   site.kind = def.id;
+  // The lean-to it was built over is part of it now.
+  if (def.id === 'hut') s.builds = s.builds.filter((b) => !(b.kind === 'lean-to' && b.x === site.x && b.y === site.y));
   // A cache and a weir hold things (food, fish); the rest hold nothing once built.
   if (def.id === 'cache' || def.id === 'weir') site.items = [];
   else delete site.items;
@@ -292,9 +294,11 @@ function placeAction(def: BuildDef): ActionDef {
       if (buildSiteProblem(s, w, def, t)) return;
       const { x, y } = xy(t);
       const site: Build = { kind: `${SITE}${def.id}`, x, y, items: [] };
+      // A hut over a lean-to takes the lean-to's sticks and boughs into it: only the rest is wanted.
+      if (def.id === 'hut' && at(s, t).some((b) => b.kind === 'lean-to')) site.items = [{ k: 'stick', n: 8 }, { k: 'boughs', n: 4 }];
       s.builds.push(site);
       s.builds.sort((a, c) => a.y - c.y || a.x - c.x || (a.kind < c.kind ? -1 : 1));
-      if (!missingInputs(s, def.inputs)) return work(s, site, def, ev);
+      if (!missingInputs(s, def.inputs, site.items)) return work(s, site, def, ev);
       say(s, CRAFT_MSG.begun(who(s.protagonist), thingOf(def)), ev);
       work(s, site, def, ev);
     },

@@ -5,7 +5,7 @@
 // (`clue`) comes at once. Reads the state; writes only `memory` (`thought:<id>` counts and `thought-at`),
 // the log, and a `thought` event for the screen.
 
-import { BEAR_TRAIL_THOUGHT, CLUES, OUTLET_THOUGHT, RIM_THOUGHT, TREE_FIRE_THOUGHT, COLD_THOUGHTS, FIRE_THOUGHTS, FIRST_THOUGHTS, FULL_THOUGHT, NOTICING, type ThoughtText } from '../content/thoughtText.ts';
+import { BEAR_TRAIL_THOUGHT, CLUES, OUTLET_THOUGHT, RIM_THOUGHT, SEARCH_OVER_THOUGHT, TREE_FIRE_THOUGHT, COLD_THOUGHTS, FIRE_THOUGHTS, FIRST_THOUGHTS, FULL_THOUGHT, NOTICING, type ThoughtText } from '../content/thoughtText.ts';
 import { L } from '../content/loose.ts';
 import { T, TRAIL_BY, WATER } from '../content/terrain.ts';
 import { count, has } from './inventory.ts';
@@ -60,7 +60,7 @@ const thought = (s: GameState, id: string) => recall(s, `thought:${id}`) > 0;
 const firesLit = (s: GameState) => recall(s, 'fires-lit') > 0;
 const slept = (s: GameState) => recall(s, 'thought:slept') > 0;
 const sheltered = (s: GameState, w: World) =>
-  w.terrain[idx(s.player.x, s.player.y)] === T.shelter || s.builds.some((b) => b.kind === 'lean-to' && Math.abs(b.x - s.player.x) + Math.abs(b.y - s.player.y) <= 1);
+  w.terrain[idx(s.player.x, s.player.y)] === T.shelter || s.builds.some((b) => (b.kind === 'lean-to' || b.kind === 'hut') && Math.abs(b.x - s.player.x) + Math.abs(b.y - s.player.y) <= 1);
 const evening = (s: GameState) => day(s) > 1 || hour(s) >= 17;
 
 /** The survivor knows a spark-stone; and carries a piece of one. */
@@ -220,6 +220,14 @@ export function thinkMinute(s: GameState, w: World, events: SimEvent[]): void {
     }
   }
   if (since < THOUGHT_GAP) return;
+
+  // The early search has gone by without seeing them (it never could: sim/arc.ts), and three days on, the
+  // kid knows it: by day, once.
+  const early = s.arc.flights.filter((f) => !f.late);
+  const lastEarly = early[early.length - 1];
+  if (lastEarly && !thought(s, 'search-over') && s.arc.rescueAt < 0 && s.tick >= lastEarly.t + 3 * 24 * HOUR && daylight(s.tick) >= 30) {
+    return think(s, 'search-over', SEARCH_OVER_THOUGHT, events);
+  }
 
   // What's pressing now comes before the next idea.
   for (const r of NOTICE) {

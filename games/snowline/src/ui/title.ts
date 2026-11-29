@@ -41,12 +41,19 @@ export function titleScreen(actions: TitleActions): HTMLElement {
     file.value = '';
   });
   const fromDisk = location.protocol === 'file:';
+  // A harder run (2026-11-28): no beacon in the tail, so only an aircraft can bring rescue. Kept for next time.
+  const opts = settings.get<{ noBeacon?: boolean }>('runOptions', {});
+  const box = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  box.checked = !!opts.noBeacon;
+  box.addEventListener('change', () => settings.set('runOptions', box.checked ? { noBeacon: true } : {}));
+  const noBeacon = h('label', { class: 'option', title: 'The tail wreckage holds no emergency beacon: only an aircraft can find you.' }, box, ' Harder: no beacon in the tail');
   const menu = h(
     'div',
     { class: 'menu' },
     h('button', { onclick: () => go(DEFAULT_SEED), autofocus: true }, 'First valley'),
     h('button', { onclick: () => go(randomSeed()) }, 'A new valley'),
     h('div', { class: 'seed' }, seedBox, h('button', { onclick: () => go(seedBox.value) }, 'Go')),
+    noBeacon,
   );
   const screen = h(
     'div',

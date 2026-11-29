@@ -102,10 +102,14 @@ export const ITEMS: Record<string, ItemDef> = {
   'flight-bag': { name: 'flight bag', weight: 0.6, stack: 1 },
 };
 
-/** Inventory slots in pockets and hands, and what a basket or pack adds (SPEC 7.8). */
-export const POCKET_SLOTS = 8;
+/**
+ * Inventory slots in pockets and hands, and what a basket or pack adds (SPEC 7.8). Raised 2026-11-28 (the
+ * user: the kid should carry more; a harder setting can lower it again): 8 slots and 12 weight were
+ * crowded out by a fire's ring of stones and a night's wood.
+ */
+export const POCKET_SLOTS = 10;
 export const BASKET_SLOTS = 4;
-export const CARRY_LIMIT = 12;
+export const CARRY_LIMIT = 18;
 export const BASKET_CARRY = 8;
 
 export function itemDef(k: string): ItemDef {

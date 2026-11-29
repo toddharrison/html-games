@@ -98,6 +98,9 @@ export interface BuildDef {
 
 export const BUILDS: readonly BuildDef[] = [
   { id: 'lean-to', need: 'shelter', label: 'Build a lean-to', inputs: [{ k: 'stick', n: 8 }, { k: 'boughs', n: 4 }], minutes: 90, at: 'here', ask: 'Where should it go? Somewhere flat, out of the wind.' },
+  // A lean-to closed in, roofed thick with boughs and forest litter (2026-11-28): the camp to winter in. Built over
+  // a lean-to, it takes the lean-to's sticks and boughs into it (sim/craft.ts).
+  { id: 'hut', need: 'shelter', label: 'Build a brush hut', technique: 'hut', inputs: [{ k: 'stick', n: 12 }, { k: 'boughs', n: 8 }, { k: 'cord', n: 2 }], minutes: 240, at: 'here', ask: 'Where should it go? Over the lean-to, or somewhere flat and out of the wind.' },
   { id: 'bed', need: 'shelter', label: 'Lay a bough bed', technique: 'bough-bed', inputs: [{ k: 'boughs', n: 4 }], minutes: 30, at: 'here', ask: "Where will I sleep? Under the lean-to, or the overhang." },
   { id: 'wall', need: 'shelter', label: 'Weave a wall and door', technique: 'walls', inputs: [{ k: 'stick', n: 6 }, { k: 'cord', n: 1 }], minutes: 120, at: 'here', ask: 'Round where I sleep.' },
   { id: 'reflector', need: 'warm', label: 'Ring the fire with reflector stones', technique: 'reflector', inputs: [{ k: 'stone', n: 3 }], minutes: 30, at: 'fire', ask: 'Which fire?' },

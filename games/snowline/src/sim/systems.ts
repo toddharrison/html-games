@@ -8,6 +8,7 @@ import { fireMinute, strikeSnag } from './fire.ts';
 import { rainOn, weatherMinute, weatherNow } from './weather.ts';
 import { animalAt, animalsTick, blocks } from './animals.ts';
 import { hazardsMinute } from './hazards.ts';
+import { obviousMinute } from './insight.ts';
 import { trapsHour } from './hunting.ts';
 import { sightOf } from './sight.ts';
 import { arcMinute, arcOpens } from './arc.ts';
@@ -42,6 +43,7 @@ export function minuteHooks(s: GameState, w: World, events: SimEvent[]): void {
   );
   wildMinute(s, w, events);
   hazardsMinute(s, w, events);
+  obviousMinute(s, events);
   arcMinute(s, w, events);
   if (s.tick % HOUR === 0) trapsHour(s, w, events);
   fishMinute(s, w);

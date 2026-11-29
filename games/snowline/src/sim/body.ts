@@ -137,9 +137,10 @@ export function bodyMinute(s: GameState, w: World, ctx: MinuteContext, events: S
   // Hypothermia and frostbite (sim/cold.ts).
   const coldHarm = coldMinute(s, w, { feel, fire, wind: weather.wind, shelterWind: shelter.wind, asleep }, events);
 
-  // Drying out: by a fire, in the sun, or slowly anywhere out of the rain.
+  // Drying out: by a fire, in the sun, or slowly anywhere out of the rain (under cover too while it rains,
+  // 2026-11-28: it had stayed soaked all through a storm under the overhang beside a fire).
   const inWater = (w.terrain[here] === T.shallows || w.terrain[here] === T.stream) && !(w.flags[here]! & FLAG.bridge);
-  if (!inWater && !weather.wetting) {
+  if (!inWater && (!weather.wetting || shelter.rain >= 0.5)) {
     const dry = fire > 0 ? DRYING.fire : clock(s.tick).hour >= 8 && clock(s.tick).hour < 19 ? DRYING.day : DRYING.night;
     p.wet = Math.max(0, p.wet - dry);
   } else if (weather.wetting && shelter.rain < 0.5) {

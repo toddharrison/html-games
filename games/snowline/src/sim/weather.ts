@@ -225,7 +225,7 @@ export function rainOn(s: GameState, w: World, f: Fire): boolean {
       const x = f.x + dx;
       const y = f.y + dy;
       if (w.terrain[idx(x, y)] === T.shelter && Math.abs(dx) + Math.abs(dy) <= 1) return false;
-      if (s.builds.some((b) => b.kind === 'lean-to' && b.x === x && b.y === y)) return false;
+      if (s.builds.some((b) => (b.kind === 'lean-to' || b.kind === 'hut') && b.x === x && b.y === y)) return false;
     }
   }
   return true;

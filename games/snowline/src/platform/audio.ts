@@ -136,7 +136,9 @@ export class Sound {
     this.softGain!.gain.setTargetAtTime((1 - 0.35 * soft) * (asleep ? 0.5 : 1), ctx.currentTime, 0.8);
     // An aircraft comes from far off, passes over, and goes: 0.2 at each end of its pass, 1 overhead.
     const flight = s && !quiet ? flightNow(s) : null;
-    const over = TUNE.plane || (flight ? 1 - Math.abs((s!.tick - flight.t) / (FLIGHT_MINUTES * MIN) - 0.5) * 1.6 : 0);
+    // (An early search flight never comes over: it's only ever a far drone past the ridges.)
+    const pass = flight ? 1 - Math.abs((s!.tick - flight.t) / (FLIGHT_MINUTES * MIN) - 0.5) * 1.6 : 0;
+    const over = TUNE.plane || (flight && !flight.late ? Math.min(0.3, pass * 0.3) : pass);
     if (this.drone) {
       this.drone.set(over * (this.recordedPlane ? 0.5 * over : 0.06), 1.5);
       if (this.recordedPlane) this.drone.tune(0, 350 + 3500 * over * over, 1.5);

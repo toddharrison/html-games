@@ -494,7 +494,8 @@ export function fireMinute(s: GameState, w: World, ev: SimEvent[], wind: number,
   // A fire that's gone out leaves its ring of stones, to be laid again (2026-11-28, the user: "a burnt out fire
   // should be able to be resetup"): an empty laid fire. Not a signal fire's pile on the heights.
   for (const f of out) {
-    if (f.signal || s.builds.some((b) => b.x === f.x && b.y === f.y)) continue;
+    // (Reflector stones round it stay too: they ring the ring.)
+    if (f.signal || s.builds.some((b) => b.kind === LAY && b.x === f.x && b.y === f.y)) continue;
     s.builds.push({ kind: LAY, x: f.x, y: f.y, items: [] });
     s.builds.sort((a, c) => a.y - c.y || a.x - c.x || (a.kind < c.kind ? -1 : 1));
   }

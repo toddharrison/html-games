@@ -224,10 +224,20 @@ export interface TreeFire {
   until: number;
 }
 
+/** A run's options (`GameState.options`). */
+export interface RunOptions {
+  noBeacon?: boolean;
+}
+
 export interface GameState {
   /** The save format's version (SPEC 11.6). */
   schema: number;
   seed: string;
+  /**
+   * How this run was set up, fixed at its start (2026-11-28): `noBeacon`, the tail holds no beacon, so only an
+   * aircraft can bring rescue. Absent: as usual (old saves too).
+   */
+  options?: RunOptions;
   protagonist: Protagonist;
   tick: number;
   /** The play-time random streams. (The world and deal streams are used up at generation.) */
@@ -268,6 +278,12 @@ export interface GameState {
    */
   known: { facts: Fact[]; techniques: string[]; seen: string[] };
   task: Task | null;
+  /**
+   * Tasks broken off partway (2026-11-28, the user: "tasks should allow partial completion and then continuation
+   * if they get interrupted"): what each was (`key`, `taskKey`), how many ticks of it were done, and when it was
+   * left. Started again, a task carries on from there. The last few only. Absent in old saves.
+   */
+  progress?: { key: string; done: number; at: number }[];
   /** Asleep (or resting awake) until a tick. */
   sleep: { until: number; awake: boolean; from: number } | null;
   stashes: Stash[];

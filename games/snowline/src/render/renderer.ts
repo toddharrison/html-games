@@ -1223,7 +1223,8 @@ export class Renderer {
     const ox = (((-cam.x * 0.98 + drift) % size) + size) % size;
     const oy = (((-cam.y * 0.98 + drift * 0.35) % size) + size) % size;
     const g = this.g;
-    g.globalAlpha = def.gloom > 0.1 ? 0.15 : 0.2;
+    // A bit darker (2026-11-28, the user; was 0.15 and 0.2).
+    g.globalAlpha = def.gloom > 0.1 ? 0.22 : 0.3;
     g.imageSmoothingEnabled = true;
     g.globalCompositeOperation = 'multiply';
     for (let y = oy - size; y < SCREEN_H; y += size) for (let x = ox - size; x < SCREEN_W; x += size) g.drawImage(this.clouds, x, y, size, size);
@@ -1433,8 +1434,17 @@ export class Renderer {
     const f = flightNow(state);
     if (!f) return;
     const t = (state.tick - f.t) / (FLIGHT_MINUTES * MIN);
+    const plane = this.atlas.sprite('plane');
+    if (!f.late) {
+      // The early search, far off past the ridges: small and faint along the top of the sky, out and back.
+      this.g.globalAlpha = daylight(state.tick) > 20 ? 0.45 : 0.2;
+      const x = Math.round(SCREEN_W * 0.7 + Math.sin(t * Math.PI) * SCREEN_W * 0.25);
+      this.g.drawImage(plane, x, 4, Math.ceil(plane.width / 3), Math.ceil(plane.height / 3));
+      this.g.globalAlpha = 1;
+      return;
+    }
     this.g.globalAlpha = daylight(state.tick) > 20 ? 0.9 : 0.4;
-    this.g.drawImage(this.atlas.sprite('plane'), Math.round(-20 + t * (SCREEN_W + 40)), 18 + Math.round(t * 30));
+    this.g.drawImage(plane, Math.round(-20 + t * (SCREEN_W + 40)), 18 + Math.round(t * 30));
     this.g.globalAlpha = 1;
   }
 

@@ -8,6 +8,9 @@ import { buildDef, buildSiteProblem, craftOptions, makeBook } from '../src/sim/c
 import { fireSiteProblem, layAt, layParts, layReady, RING_STONES, ringStones, strikeSnag } from '../src/sim/fire.ts';
 import { DAY, MIN, SUPPLY } from '../src/content/balance.ts';
 import { count, give } from '../src/sim/inventory.ts';
+import { shelterAt } from '../src/sim/surroundings.ts';
+import { ripe } from '../src/sim/insight.ts';
+import { POCKET_SLOTS } from '../src/content/items.ts';
 import { fact, knowsTechnique } from '../src/sim/knowledge.ts';
 import { newGame } from '../src/sim/newGame.ts';
 import { candidate, type Protagonist } from '../src/sim/protagonist.ts';
@@ -368,6 +371,24 @@ describe('a fire burning', () => {
   });
 });
 
+describe('a task broken off carries on (2026-11-28)', () => {
+  it('cutting wood interrupted by a step picks up where it was left, and says so', () => {
+    const { state, world } = setup({ edit: (w) => (w.feature[FRONT] = F.conifer) });
+    const cut = () => availableActions(state, world).find((a) => a.action === 'cut-wood')!;
+    const full = cut().minutes;
+    step(state, world, [{ t: state.tick, c: 'act', action: 'cut-wood', tile: FRONT }]);
+    for (let k = 0; k < (full * MIN) / 2; k++) step(state, world, []);
+    step(state, world, [{ t: state.tick, c: 'cancel' }]);
+    expect(state.task).toBeNull();
+    expect(cut().label).toMatch(/\(carry on\)$/);
+    expect(cut().minutes).toBeLessThanOrEqual(Math.ceil(full / 2) + 1);
+    const before = count(state, 'firewood');
+    act(state, world, 'cut-wood', FRONT);
+    expect(count(state, 'firewood')).toBeGreaterThan(before);
+    expect(cut()?.label ?? '').not.toMatch(/carry on/);
+  });
+});
+
 describe('the tool chain (SPEC 8.2)', () => {
   it('fibre, cord, a sharp stick, a spear, and a fire-hardened spear', () => {
     const { state, world } = setup({ edit: (w) => ((w.terrain[FRONT] = T.reeds), (w.loose[FRONT] = L.stalks)) });
@@ -411,7 +432,7 @@ describe('the tool chain (SPEC 8.2)', () => {
 
   it('bark that does not fit lands at the feet', () => {
     const { state, world } = setup({ edit: (w) => (w.feature[FRONT] = F.aspen) });
-    while (state.inventory.length < 8) give(state, 'stone', 1, state.inventory.length);
+    while (state.inventory.length < POCKET_SLOTS) give(state, 'stone', 1, state.inventory.length);
     const ev = act(state, world, 'bark', FRONT);
     expect(count(state, 'bark')).toBe(0);
     expect(state.stashes).toEqual([{ x: 128, y: 128, items: [{ k: 'bark', n: 2 }] }]);
@@ -490,6 +511,34 @@ describe('camp (SPEC 7.6)', () => {
     act(state, world, 'site-work', FRONT);
     expect(state.builds).toEqual([{ kind: 'lean-to', x: 128, y: 129 }]);
     expect(count(state, 'stick') + count(state, 'boughs')).toBe(0);
+  });
+
+  it('a brush hut over a lean-to takes the lean-to in, needs only the rest, and shelters far better (2026-11-28)', () => {
+    const { state, world } = setup();
+    state.known.techniques.push('hut');
+    give(state, 'stick', 8);
+    give(state, 'boughs', 4);
+    act(state, world, 'place:lean-to', FRONT);
+    const lean = shelterAt(state, world, 128, 129);
+    give(state, 'stick', 4);
+    give(state, 'boughs', 4);
+    give(state, 'cord', 2);
+    act(state, world, 'place:hut', FRONT);
+    expect(state.builds).toEqual([{ kind: 'hut', x: 128, y: 129 }]);
+    expect(count(state, 'stick') + count(state, 'boughs') + count(state, 'cord')).toBe(0);
+    const hut = shelterAt(state, world, 128, 129);
+    expect(hut.rain).toBeGreaterThan(lean.rain);
+    expect(hut.wind).toBeGreaterThan(lean.wind);
+    expect(hut.insulation).toBeGreaterThan(lean.insulation);
+  });
+
+  it('two nights in a lean-to, and the kid thinks of closing it in', () => {
+    const { state, world } = setup();
+    state.memory['slept-lean-to'] = 2;
+    expect(ripe(state)).toContain('hut');
+    state.known.techniques.push('hut');
+    expect(ripe(state)).not.toContain('hut');
+    void world;
   });
 
   it('a site taken apart gives back what went in', () => {

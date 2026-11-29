@@ -162,6 +162,12 @@ export const OUTLET_THOUGHT: ThoughtText = {
   hint: 'The only way home is to be found. Search planes look for smoke, so keep a signal fire ready.',
 };
 
+/** Once, three days after the last of the early search flights, unseen (sim/thoughts.ts, 2026-11-28). */
+export const SEARCH_OVER_THOUGHT: ThoughtText = {
+  text: "It's been days since I heard a plane. They were looking in the wrong place, and now maybe they've stopped. Maybe they think nobody lived. If anyone finds me now, it'll be because I made them.",
+  hint: 'A plane may still come over, now and then, later in the season: keep green boughs by a fire to make smoke. And there may be more of the plane out there somewhere.',
+};
+
 /** Once, the first time the survivor stands at the foot of the rim by day (sim/thoughts.ts). */
 export const RIM_THOUGHT: ThoughtText = {
   text: "It just goes straight up. Bare rock, wet and crumbling, higher than I can see the top of. Nobody could climb that without ropes, and I'd fall before I got halfway. This is the edge of my world now.",

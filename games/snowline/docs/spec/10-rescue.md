@@ -4,10 +4,12 @@ The aircraft broke up on the mountain. The forward section came down near the la
 
 Three ways a run can end in rescue:
 
-1. **Search aircraft.** Two or three flyovers happen at seeded times in the first 10 days. If a signal fire is burning with green boughs for smoke when the aircraft passes within range, the survivor is rescued. Higher, more open sites are seen from further away. This is hard to achieve so early and is the expert ending. A missed aircraft is a heavy morale blow.
+1. **The early search (no rescue).** Two or three search flights in the first 10 days, but searching along the flight plan, and the plane came down off it (2026-11-28: rescue on days 3–9 was too short for a survival game). They're heard far off past the ridges and seen small at the edge of the sky, and they never see the survivor, whatever the signal: "They're looking. Just not here." Each is a heavy morale blow. Three days after the last, the kid knows the search has gone elsewhere, and that being found now is up to them. They still teach what a signal fire and a mirror are for.
 2. **Beacon.** After the severe storm, the rockslide gives a way through the cliff band. The climb is a small expedition: carried food and water, warm layers, a way to make fire or carry embers, and probably a night out at altitude with snow on the way. The wreckage holds the beacon along with a pot, matches, fishing line, a first-aid kit, and packaged food. Activating the beacon brings rescue within 1–3 days, which still have to be survived.
-3. **Late signal.** After day 40, rare aircraft cross the range. A signal fire gives a chance of being seen.
+3. **Late signal.** After day 40, aircraft cross the valley itself every five to nine days, and one always comes in the last week (days 66–71), a last chance before the winter. A signal fire gives a chance of being seen (70% of what the same signal would have been worth to the early search).
 
 If none of these happens before winter sets in, the run ends in death.
 
 A fourth route, walking out over a high pass before the snow closes it, would suit the mountain setting but needs either a second map or an abstracted journey. It is not part of v1 and will be reconsidered once v1 is playable.
+
+**A harder run: no beacon** (2026-11-28). A title-screen option takes the beacon out of the tail (an empty bracket where it was): rescue can then only come from a late flight. The option is fixed for the run when it starts.

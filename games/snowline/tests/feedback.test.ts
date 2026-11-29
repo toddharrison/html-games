@@ -336,3 +336,14 @@ describe('insects are heard before they bite', () => {
     expect(insectsOut(s, w)).toBe(true);
   });
 });
+
+describe('drying under cover in the rain (2026-11-28)', () => {
+  it('under the overhang, by a fire, wet clothes dry even while it rains', () => {
+    const { s, w } = setup((g) => (g.terrain[idx(128, 128)] = T.shelter));
+    s.dev = { safe: false, sky: { rain: 1 } };
+    s.fires.push({ x: 128, y: 129, fuel: 600, coals: 0, banked: false, smoke: 0, signal: false });
+    s.player.wet = 100;
+    run(s, w, 60 * TICKS_PER_MINUTE);
+    expect(s.player.wet).toBeLessThan(50);
+  });
+});

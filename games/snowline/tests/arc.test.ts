@@ -11,6 +11,7 @@ import { dealRules } from '../src/sim/rules.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { canEnter, step } from '../src/sim/step.ts';
 import { ALL } from '../src/sim/weather.ts';
+import { clock } from '../src/sim/time.ts';
 import { idx, type World } from '../src/sim/world.ts';
 import { playBot } from '../src/tools/bot.ts';
 import { runTo } from '../src/tools/runner.ts';
@@ -55,22 +56,37 @@ describe('flights (SPEC 10)', () => {
     expect(signalChance(state, world)).toBeGreaterThan(0.8);
   });
 
-  it('a seen signal brings rescue; a missed flight is a blow', () => {
+  it('a late flight sees a good signal and brings rescue', () => {
     const seen = setup((w) => ((w.knoll = { x: 128, y: 120 }), w.band.fill(2)));
-    seen.state.arc.flights = [{ t: 200, late: false }];
+    seen.state.arc.flights = [{ t: 200, late: true }];
     seen.state.fires.push({ x: 128, y: 120, fuel: 600, coals: 0, banked: false, smoke: 600, signal: true });
     seen.state.rng.events = { s: [1, 2, 3, 4], n: 0 };
     runTo(seen.state, seen.world, [], 200 + 13 * MIN);
     expect(seen.state.arc.rescueAt).toBeGreaterThan(0);
     fresh(seen.state);
     runTo(seen.state, seen.world, [], seen.state.arc.rescueAt + MIN);
-    expect(seen.state.over).toMatchObject({ kind: 'rescue', cause: 'search aircraft' });
-    const missed = setup();
+    expect(seen.state.over).toMatchObject({ kind: 'rescue', cause: 'late aircraft' });
+  });
+
+  it('the early search never sees anyone, whatever the signal (2026-11-28): only heard far off, and a blow', () => {
+    const missed = setup((w) => ((w.knoll = { x: 128, y: 120 }), w.band.fill(2)));
     missed.state.arc.flights = [{ t: 200, late: false }];
+    missed.state.fires.push({ x: 128, y: 120, fuel: 600, coals: 0, banked: false, smoke: 600, signal: true });
     missed.state.vitals.morale = 60;
     runTo(missed.state, missed.world, [], 200 + 13 * MIN);
+    expect(missed.state.arc.rescueAt).toBe(-1);
     expect(missed.state.vitals.morale).toBeLessThan(45);
+    expect(missed.state.log.some((l) => l.text.includes('Just not here'))).toBe(true);
     expect(missed.state.over).toBeNull();
+  });
+
+  it('a late flight comes in the last week, every run', () => {
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {
+      const state = newGame(seed, candidate(seed, 0), flatWorld(), dealRules(seed));
+      const last = state.arc.flights.filter((f) => f.late).at(-1)!;
+      expect(clock(last.t).day).toBeGreaterThanOrEqual(60);
+      expect(clock(last.t).day).toBeLessThan(72);
+    }
   });
 
   it('the mirror can be flashed while an aircraft is overhead', () => {
@@ -96,6 +112,17 @@ describe('the severe storm and the rockslide (SPEC 6.5, 10)', () => {
     return t;
   }
 
+  it('a brush hut stands through the storm, though the lean-to and bed beside it go (2026-11-28)', () => {
+    const { state, world } = stormy();
+    state.builds.push({ kind: 'hut', x: 128, y: 128 }, { kind: 'bed', x: 128, y: 128 }, { kind: 'lean-to', x: 130, y: 130 });
+    state.player.wet = 0;
+    runTo(state, world, [], 7 * 3 * 60 * MIN);
+    expect(state.arc.stormHit).toBe(true);
+    expect(state.builds.map((b) => b.kind)).toEqual(['hut']);
+    // Inside it (the kid stands on it), the storm barely wets them (it soaked them through under any shelter).
+    expect(state.player.wet).toBeLessThan(10);
+  });
+
   it('wrecks the camp, puts out fires, flings things, fells trees, then opens the slide', () => {
     const { state, world } = stormy();
     state.builds.push({ kind: 'lean-to', x: 128, y: 128 }, { kind: 'bed', x: 128, y: 128 }, { kind: 'reflector', x: 130, y: 130 });
@@ -105,7 +132,8 @@ describe('the severe storm and the rockslide (SPEC 6.5, 10)', () => {
     runTo(state, world, [], 40 * HOUR);
     fresh(state);
     expect(state.arc.stormHit).toBe(true);
-    expect(state.builds.map((b) => b.kind)).toEqual(['reflector']);
+    // The fire's ring of stones and the reflector stones round it stay (2026-11-28).
+    expect(state.builds.map((b) => b.kind)).toEqual(['fire-lay', 'reflector']);
     expect(state.fires).toHaveLength(0);
     expect(state.stashes.reduce((n, st) => n + st.items.reduce((m, i) => m + i.n, 0), 0)).toBe(3);
     runTo(state, world, [], state.tick + 9 * HOUR);
@@ -115,6 +143,16 @@ describe('the severe storm and the rockslide (SPEC 6.5, 10)', () => {
 });
 
 describe('the wreckage and the beacon (SPEC 10)', () => {
+  it('with no beacon (the harder run), the tail holds only the supplies, and an empty bracket', () => {
+    const { state, world } = setup((w) => (w.feature[idx(128, 129)] = 12));
+    state.options = { noBeacon: true };
+    step(state, world, [{ t: 0, c: 'act', action: 'search-tail', tile: idx(128, 129) }]);
+    runTo(state, world, [], 25 * MIN);
+    expect(count(state, 'beacon')).toBe(0);
+    for (const k of ['pot', 'matches', 'first-aid']) expect(count(state, k), k).toBeGreaterThan(0);
+    expect(state.log.some((l) => l.text.includes('empty'))).toBe(true);
+  });
+
   it('the tail holds the beacon and supplies; switching it on brings rescue in 1–3 days', () => {
     const { state, world } = setup((w) => (w.feature[idx(128, 129)] = 12));
     step(state, world, [{ t: 0, c: 'act', action: 'search-tail', tile: idx(128, 129) }]);

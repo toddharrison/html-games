@@ -19,7 +19,7 @@ import { count, has, hasRoom } from '../sim/inventory.ts';
 import { ROWS, fact, knowsTechnique } from '../sim/knowledge.ts';
 import { describeTemper } from '../sim/newGame.ts';
 import type { Protagonist } from '../sim/protagonist.ts';
-import type { Command, Dir, GameState } from '../sim/state.ts';
+import type { Command, Dir, GameState, RunOptions } from '../sim/state.ts';
 import { canEnter, step } from '../sim/step.ts';
 import { burning } from '../sim/surroundings.ts';
 import { clock } from '../sim/time.ts';
@@ -28,9 +28,13 @@ import { weatherAt } from '../sim/weather.ts';
 import { idx, type World } from '../sim/world.ts';
 import { L } from '../content/loose.ts';
 import { looseAt } from '../sim/loose.ts';
-import { woodLeft } from '../sim/materials.ts';
+import { woodLeft, woodOf } from '../sim/materials.ts';
+import { WOOD_SOURCE } from '../content/recipes.ts';
 import { startScenario } from './runner.ts';
-import { DAY } from '../content/balance.ts';
+import { DAY, MIN } from '../content/balance.ts';
+import { CRASH_FINDS, FLIGHT_MINUTES } from '../content/arc.ts';
+import { flightNow } from '../sim/arc.ts';
+import { recall } from '../sim/memory.ts';
 
 const DX = [0, 1, 0, -1] as const;
 const DY = [-1, 0, 1, 0] as const;
@@ -109,6 +113,8 @@ export class Bot {
   private goalName = '';
   private stuck = 0;
   private firstFire = -1;
+  /** The tile a hare was last seen on, or -1. */
+  private hareSpot = -1;
   private readonly s: GameState;
   private readonly w: World;
 
@@ -128,8 +134,18 @@ export class Bot {
     if (s.over) return [];
     // Resting awake, a player who sees an animal warning gets up to deal with it.
     if (s.sleep?.awake && warning(s)) return [{ c: 'wake' }];
+    // An aircraft heard: drop what it's doing (resting, cutting wood) to make smoke, unless that's what it's doing.
+    if (this.aircraftHeard() && (has(s, 'boughs') || s.fires.some(burning))) {
+      if (s.sleep?.awake) return [{ c: 'wake' }];
+      const busy = s.task?.action ?? '';
+      if (s.task && !/^(fire-|lay-fire|place:fire|feed-|flash-mirror)/.test(busy)) return [{ c: 'cancel' }];
+    }
     if (s.sleep || s.task || s.player.stepLeft > 0) return [];
     if (this.firstFire < 0 && s.memory['fires-lit']) this.firstFire = clock(s.tick).day;
+    // Where a hare was last seen grazing (as a player would see one; not one running off, which may be far from
+    // where it lives): where to set snares.
+    const hare = s.animals.find((a) => a.kind === 'hare' && a.mode === 'wander' && Math.abs(a.x - s.player.x) <= 8 && Math.abs(a.y - s.player.y) <= 6);
+    if (hare) this.hareSpot = idx(hare.x, hare.y);
     const v = s.vitals;
     const c = clock(s.tick);
     const here = idx(s.player.x, s.player.y);
@@ -153,17 +169,34 @@ export class Bot {
     if (v.rest < 10) return [{ c: 'sleep', minutes: 240, awake: false }];
 
     // Put down what's known to be useless, to keep room.
+    const ringAtCamp = this.ringAtCamp();
     const junk = s.inventory.findIndex((it) => {
       if (['bandana', 'paperclip', 'pencil', 'gum'].includes(it.k)) return true;
+      // A mirror flashes better than the scrap of aluminium: one is enough.
+      if (it.k === 'metal-scrap' && has(s, 'mirror')) return true;
+      // Food beyond two stacks crowds out what it's making (it had carried five, and dropped its hides).
+      if (itemDef(it.k).food && it.k !== 'game' && s.inventory.filter((x) => itemDef(x.k).food && x.k !== 'game').indexOf(it) >= 2) return true;
+      // Fibre is for cord: with three in hand (the snares' and the layers'), it's only taking a slot.
+      if (it.k === 'fibre' && count(s, 'cord') >= 3 && knowsTechnique(s, 'cord')) return true;
       if (it.k === 'plant' && it.d !== undefined) return ['sickening', 'deadly', 'unsafe'].includes(fact(s, 'plant', it.d)?.value ?? '');
-      if (it.k === 'tinder' && it.d !== undefined) return fact(s, 'tinder', it.d)?.value === 'fails';
-      if (it.k === 'stone' && it.d !== undefined) return !!fact(s, 'stone', it.d) && fact(s, 'stone', it.d)!.value !== 'sparks';
+      // Tinder that won't catch is only weight; but dry grass (tinder 0) is the warm layers' stuffing, so it's kept
+      // while they're to be made.
+      if (it.k === 'tinder' && it.d !== undefined) return fact(s, 'tinder', it.d)?.value === 'fails' && !(it.d === 0 && !has(s, 'warm-layers') && count(s, 'hide') >= 2);
+      // A stone that isn't for sparks is only weight, past the four a fire's ring takes, and all of them once
+      // a ring stands at camp (pieces of different rock each take a slot: they had crowded out the firewood).
+      if (it.k === 'stone') {
+        if (it.d !== undefined && fact(s, 'stone', it.d)?.value === 'sparks') return false;
+        if (it.d !== undefined && !fact(s, 'stone', it.d)) return false;
+        return ringAtCamp || ringStones(s) > RING_STONES;
+      }
       return false;
     });
     if (junk >= 0) return [{ c: 'use', action: 'drop', slot: junk }];
 
-    // The wreckage, once the slide has opened it.
-    if (s.arc.slide && !s.arc.searched) {
+    // The wreckage, once the slide has opened it: a long climb, so only warm, rested, and with the day ahead (it
+    // had set off hypothermic the morning after the storm, and died on the way).
+    const fitToClimb = v.warmth >= 60 && v.rest >= 50 && !s.conditions.some((x) => x.id === 'hypothermia') && clock(s.tick).hour < 12;
+    if (s.arc.slide && !s.arc.searched && fitToClimb) {
       const tail = idx(w.wreck.x, w.wreck.y);
       const go = this.goAdjacent('wreck', tail, 65536);
       if (go) return go;
@@ -171,6 +204,25 @@ export class Bot {
     }
     const beacon = s.inventory.findIndex((it) => it.k === 'beacon');
     if (beacon >= 0 && s.arc.rescueAt < 0) return [{ c: 'use', action: 'beacon-on', slot: beacon }];
+
+    // A search aircraft heard (the drone comes 20 minutes before it's overhead, as the log says): to the
+    // camp fire, light it if it's only laid, green boughs on it for smoke, and the aluminium flashed at it.
+    const signal = this.answerAircraft(camp);
+    if (signal) return signal;
+
+    // The forward wreck, gone through early, by daylight: the flight bag (room to carry), cord, and a scrap
+    // of bright aluminium to flash at an aircraft.
+    if (recall(s, 'crash-searched') < CRASH_FINDS.length && canSee(s) && c.hour < 17 && v.hydration >= 30) {
+      const isCrash = (i: number) => w.feature[i] === F.crash;
+      const front = frontTile(s);
+      if (front >= 0 && isCrash(front)) {
+        const r = this.act('search-crash', front);
+        if (r) return r;
+      } else {
+        const go = this.goAdjacentTo('crash', isCrash, 65536);
+        if (go) return go;
+      }
+    }
 
     // Water.
     if (v.hydration < 45) {
@@ -180,24 +232,48 @@ export class Bot {
         const src = w.water[i] === 1 ? 0 : w.water[i] === 2 ? 1 : w.water[i] === 3 ? 2 : -1;
         return src < 0 || fact(s, 'water', src)?.value !== 'foul';
       };
+      // From the bank, facing the water, not standing in it: wading soaks the clothes for the night.
+      const front = frontTile(s);
+      if (front >= 0 && drink(front)) {
+        const d = this.act('drink', front);
+        if (d) return d;
+      }
       if (drink(here)) {
         const d = this.act('drink', here);
         if (d) return d;
       }
+      const bank = this.goAdjacentTo('water', drink, 65536);
+      if (bank) return bank;
       const go = this.go('water', drink, 65536);
       if (go) return go;
     }
 
-    // Night, or a downpour: camp, a fire, sleep.
+    // Wet through or cold (after a storm above all): back to camp, the fire relit, and dried out by it before
+    // anything else (2026-11-28: the storm's night was what killed it).
+    // (Only with something to burn: in a day of rain it had gone back and forth all day lighting sticks.)
+    // (And the means to light it: wood with no tinder had it pacing between camp and the tinder all day.)
+    const canBurn = !!this.fireBeside(camp) || (has(s, 'tinder') && count(s, 'stick') >= 2);
+    if (canBurn && ((s.player.wet > 60 && v.warmth < 60) || v.warmth < 45)) {
+      if (here !== camp) {
+        const back = this.go('camp', (i) => i === camp, 65536);
+        if (back) return back;
+      }
+      const fire = this.tendFire();
+      if (fire) return fire;
+      if (this.fireBeside(here)) return [{ c: 'sleep', minutes: 30, awake: true }];
+    }
+
+    // Night, a downpour, or a storm foretold: camp, a fire, sleep.
     const night = c.hour >= 21 || c.hour < 5;
-    const pouring = WEATHER[weatherAt(s)].wet && v.warmth < 50;
+    // A storm foretold brings it home from mid-afternoon (all day, it lost too many days to signs).
+    const pouring = (WEATHER[weatherAt(s)].wet && v.warmth < 50) || (c.hour >= 15 && this.stormForetold());
     // From six, home to camp wherever it is (it used to go only from 20+ tiles out, and then forage
     // its way back out past 20 and turn round again, all evening).
     if (night || pouring || c.hour >= 18 || (c.hour >= 16 && dist2t(here, camp) > 60)) {
       // No fire going at camp and still light: what's missing for one comes first (more tinder after a
       // kind that wouldn't catch), while there's light to find it.
-      const campFire = s.fires.some((f) => burning(f) && dist2t(idx(f.x, f.y), camp) <= 1);
-      if (!night && !campFire && canSee(s)) {
+      const campFire = !!this.fireBeside(camp);
+      if (!night && !campFire && canSee(s) && dist2t(here, camp) <= 40) {
         const more = this.fireSupplies();
         if (more) return more;
       }
@@ -208,7 +284,13 @@ export class Bot {
       const fire = this.tendFire();
       if (fire) return fire;
       if (!night) return [{ c: 'sleep', minutes: 60, awake: true }];
-      return [{ c: 'sleep', minutes: (((5 * 60 + 45 - c.minute + 1440) % 1440) || 60), awake: false }];
+      // Sleep until first light, or only until the fire burns low if there's wood to put on it then: it
+      // goes on all night (it used to sleep through, and the fire was out by four).
+      const toMorning = (5 * 60 + 45 - c.minute + 1440) % 1440 || 60;
+      const lit = this.fireBeside(here);
+      const wood = has(s, 'firewood') || has(s, 'stick');
+      const lasts = lit && wood ? Math.floor(lit.fuel / 1.8) - 20 : toMorning;
+      return [{ c: 'sleep', minutes: Math.max(60, Math.min(toMorning, lasts)), awake: false }];
     }
 
     // Food.
@@ -237,6 +319,11 @@ export class Bot {
 
     // Food stock.
     const foodCount = s.inventory.filter((it) => itemDef(it.k).food && this.edible(it.k, it.d)).reduce((n, it) => n + it.n, 0);
+    // Warm layers (snares, hides, the layers) before topping up food, when not hungry: topping up never ends.
+    if (v.nutrition >= 50) {
+      const layers = this.warmLayers();
+      if (layers) return layers;
+    }
     if (foodCount < 5 || v.nutrition < 75) {
       const f = this.forage();
       if (f) return f;
@@ -247,6 +334,11 @@ export class Bot {
     if (build) return build;
 
     if (here !== camp) return this.go('camp', (i) => i === camp, 65536) ?? [];
+    // Idle at camp and cold (late in the season, or waiting on the beacon): a fire by day too.
+    if (v.warmth < 70) {
+      const warm = this.tendFire();
+      if (warm) return warm;
+    }
     return [{ c: 'sleep', minutes: 60, awake: true }];
   }
 
@@ -380,7 +472,9 @@ export class Bot {
       if (go && (goodTinder < 4 || !has(s, 'stick'))) return go;
     }
     // Stones for the fire's ring, unless there's a ring near to lay again.
-    if (!s.builds.some((b) => b.kind === 'fire-lay' && Math.abs(b.x - s.player.x) + Math.abs(b.y - s.player.y) <= 30) && ringStones(s) < RING_STONES) {
+    // (The same question the junk rule asks: a ring at camp. Asked of where the bot stood, the two had it
+    // picking up and dropping the same stones all day, far from camp.)
+    if (!this.ringAtCamp() && ringStones(s) < RING_STONES) {
       const stones = (i: number) => looseAt(s, w, i) === L.stones && hasRoom(s, 'stone');
       const near = this.gatherNear(stones);
       if (near) return near;
@@ -398,16 +492,84 @@ export class Bot {
       const go = this.goAdjacentTo('sticks', twigs, 6000);
       if (go) return go;
     }
-    if (count(s, 'firewood') < 5) {
+    // Green boughs for smoke, while the search aircraft may come (days 2-10).
+    if (clock(s.tick).day <= 10 && count(s, 'boughs') < 2 && hasRoom(s, 'boughs')) {
+      const cut = this.act('boughs', frontTile(s));
+      if (cut) return cut;
+      const go = this.goAdjacentTo('boughs', (i) => w.feature[i] === F.conifer, 4000);
+      if (go) return go;
+    }
+    // A stack of six: with long-burning wood, a night; more crowded out the hides.
+    // (Only while there's room for it: with every slot taken it had stood by a tree for hours.)
+    const woodRoom = s.inventory.some((it) => it.k === 'firewood' && hasRoom(s, 'firewood', it.d)) || hasRoom(s, 'firewood', -1);
+    // (Twelve when a storm is coming: a storm's night burns twice what a calm one does.)
+    if (count(s, 'firewood') < (this.stormSigned() ? 12 : 6) && woodRoom) {
+      // Wood that burns long first, then any not known to burn quick: a quick wood is gone in half an hour,
+      // and the night's fire wants hours. (Each source gives its own dealt wood: `woodOf`.)
+      const burns = (d: number) => fact(s, 'wood', d)?.value;
       const drift = (i: number) => looseAt(s, w, i) === L.driftwood || looseAt(s, w, i) === L.driftlog || looseAt(s, w, i) === L.branch;
-      const near = this.gatherNear(drift);
-      if (near) return near;
-      const opts = availableActions(s, w).filter((o) => (o.action === 'deadfall-wood' || o.action === 'cut-wood') && !o.spent);
-      if (opts.length) return this.act(opts[0]!.action, opts[0]!.tile);
-      const wood = this.goAdjacentTo('wood', (i) => ((w.feature[i] === F.log || w.feature[i] === F.conifer || w.feature[i] === F.aspen) && woodLeft(s, w, i)) || drift(i), 8000);
-      if (wood) return wood;
+      const tree = (i: number) => (w.feature[i] === F.log || w.feature[i] === F.conifer || w.feature[i] === F.aspen) && woodLeft(s, w, i);
+      const fromTree = (i: number) => (tree(i) ? woodOf(w, i) : looseAt(s, w, i) === L.driftwood || looseAt(s, w, i) === L.driftlog ? WOOD_SOURCE.driftwood : -1);
+      for (const want of [(d: number) => burns(d) === 'long-burning', (d: number) => burns(d) !== 'quick', () => true]) {
+        const ok = (i: number) => (tree(i) || drift(i)) && want(fromTree(i)) && hasRoom(s, 'firewood', fromTree(i));
+        const near = this.gatherNear((i) => drift(i) && want(fromTree(i)));
+        if (near) return near;
+        const opts = availableActions(s, w).filter((o) => (o.action === 'deadfall-wood' || o.action === 'cut-wood') && !o.spent && want(woodOf(w, o.tile)) && hasRoom(s, 'firewood', woodOf(w, o.tile)));
+        if (opts.length) return this.act(opts[0]!.action, opts[0]!.tile);
+        const wood = this.goAdjacentTo('wood', ok, 8000);
+        if (wood) return wood;
+      }
     }
     return null;
+  }
+
+  /**
+   * An aircraft heard or overhead, and no rescue yet: make smoke at the camp fire (lighting it from the laid
+   * ring if it's out), and flash the aluminium while it's overhead in clear sky. Null when there's none.
+   */
+  private answerAircraft(camp: number): Body[] | null {
+    const s = this.s;
+    if (!this.aircraftHeard()) return null;
+    const here = idx(s.player.x, s.player.y);
+    if (flightNow(s) && (s.memory['mirror-at'] ?? -1e9) < s.tick - FLIGHT_MINUTES * MIN) {
+      const flash = this.act('flash-mirror', here);
+      if (flash) return flash;
+    }
+    if (here !== camp) {
+      const back = this.go('camp', (i) => i === camp, 65536);
+      if (back) return back;
+    }
+    const lit = this.fireBeside(here);
+    if (!lit) return this.tendFire();
+    if (lit.smoke <= 0 && has(s, 'boughs')) {
+      const d = dirTo(s.player.x, s.player.y, lit.x, lit.y);
+      if (s.player.facing !== d) return [{ c: 'face', dir: d }];
+      const smoke = this.act('feed-boughs', idx(lit.x, lit.y));
+      if (smoke) return smoke;
+    }
+    // Smoke going: wait for it, awake.
+    return [];
+  }
+
+  /**
+   * A storm on its way, as a player who has learned the signs would know: a sign known to foretell one seen in the
+   * last half day (a sign's pending judgement runs SIGN_LEAD + 3 hours), or the storm already here.
+   */
+  private stormForetold(): boolean {
+    const now = weatherAt(this.s);
+    return now === 'severe' || now === 'thunderstorm' || this.stormSigned();
+  }
+
+  /** A sign known to foretell a storm, seen in the last half day: time to lay in wood (not once it's here). */
+  private stormSigned(): boolean {
+    const s = this.s;
+    return s.pending.some((p) => p.kind === 'sign' && p.t > s.tick && p.d !== undefined && fact(s, 'sign', p.d)?.value === 'foretells');
+  }
+
+  /** A search aircraft can be heard or is overhead (the drone comes 20 minutes before), and no rescue yet. */
+  private aircraftHeard(): boolean {
+    const s = this.s;
+    return s.arc.rescueAt < 0 && s.arc.flights.some((f) => s.tick >= f.t - 20 * MIN && s.tick < f.t + FLIGHT_MINUTES * MIN);
   }
 
   /** At camp in the evening: light a fire beside the shelter, keep it fed. */
@@ -451,7 +613,8 @@ export class Bot {
     const s = this.s;
     const w = this.w;
     const hasBed = s.builds.some((b) => b.kind === 'bed' && idx(b.x, b.y) === camp);
-    if (hasBed || !knowsTechnique(s, 'bough-bed')) return null;
+    if (hasBed) return this.campWall(camp);
+    if (!knowsTechnique(s, 'bough-bed')) return null;
     if (count(s, 'boughs') < 4) {
       if (!(has(s, 'hatchet') || has(s, 'knife') || has(s, 'multitool'))) return null;
       const cut = this.act('boughs', frontTile(s));
@@ -463,6 +626,112 @@ export class Bot {
     if (go) return go;
     if (frontTile(s) !== camp) return null;
     return [{ c: 'act', action: siteAt(s, camp) ? 'site-work' : 'place:bed', tile: camp }];
+  }
+
+  /**
+   * A woven wall round the camp, once the bed is down and the kid knows how (walls: wind and insulation where
+   * it sleeps). Six sticks and a cord, kept back from the warm layers' two.
+   */
+  private campWall(camp: number): Body[] | null {
+    const s = this.s;
+    if (!knowsTechnique(s, 'walls') || s.builds.some((b) => b.kind === 'wall' && idx(b.x, b.y) === camp)) return null;
+    const site = siteAt(s, camp);
+    if (!site && (count(s, 'stick') < 6 || count(s, 'cord') < (has(s, 'warm-layers') ? 1 : 3))) return null;
+    const go = this.goAdjacentTo('camp-side', (i) => i === camp, 65536);
+    if (go) return go;
+    if (frontTile(s) !== camp) return null;
+    return this.act(site ? 'site-work' : 'place:wall', camp);
+  }
+
+  /**
+   * Warm layers (2026-11-28, the user: teach the bot them): cord from fibre (which teaches cord, and with a hare
+   * seen, snares); two snares set where a hare was last seen, looked at each morning; a catch dressed for its
+   * hide; then two hides, four dry grass, and two cords made into layers, once the kid has thought of it.
+   */
+  private warmLayers(): Body[] | null {
+    const s = this.s;
+    const w = this.w;
+    if (has(s, 'warm-layers') || !canSee(s) || clock(s.tick).day < 2) return null;
+    const hides = count(s, 'hide');
+    // Made, once all's in hand.
+    if (hides >= 2 && count(s, 'tinder', 0) >= 4 && count(s, 'cord') >= 2 && knowsTechnique(s, 'warm-layers')) return [{ c: 'craft', recipe: 'warm-layers' }];
+    // A hide or a catch put down for want of room: picked up again.
+    for (const t of [idx(s.player.x, s.player.y), frontTile(s)]) {
+      const st = t >= 0 ? s.stashes.find((x) => idx(x.x, x.y) === t) : null;
+      if (st?.items.some((i) => (i.k === 'hide' || i.k === 'game') && hasRoom(s, i.k, i.d))) {
+        const up = this.act('pick-up', t);
+        if (up) return up;
+      }
+    }
+    // A catch: dressed for its hide (and meat).
+    const game = s.inventory.findIndex((it) => it.k === 'game');
+    if (game >= 0 && itemActions(s, w, game).some((o) => o.action === 'dress')) return [{ c: 'use', action: 'dress', slot: game }];
+    // Snares with something in them: go and take it.
+    const full = s.builds.find((b) => b.kind === 'snare' && b.items?.length);
+    if (full) {
+      const t = idx(full.x, full.y);
+      const go = this.goAdjacent('snare', t, 20000);
+      if (go) return go;
+      const take = this.act('snare-take', t);
+      if (take) return take;
+    }
+    if (hides >= 2) {
+      // Dry grass for the stuffing: four, and two more the evening's fire may take.
+      if (count(s, 'tinder', 0) < 6) {
+        const grass = (i: number) => looseAt(s, w, i) === L.grass && hasRoom(s, 'tinder', 0);
+        return this.gatherNear(grass) ?? this.goAdjacentTo('grass', grass, 6000);
+      }
+      return null;
+    }
+    // Snares out: two, near where a hare was seen.
+    const set = s.builds.filter((b) => b.kind === 'snare').length;
+    if (set >= 2) return null;
+    const snare = s.inventory.findIndex((it) => it.k === 'snare');
+    if (snare >= 0 && this.hareSpot >= 0) {
+      const hx = this.hareSpot % 256;
+      const hy = (this.hareSpot - hx) / 256;
+      const near = (i: number) => Math.max(Math.abs((i % 256) - hx), Math.abs(Math.floor(i / 256) - hy)) <= 3;
+      const here = idx(s.player.x, s.player.y);
+      if (near(here) && itemActions(s, w, snare).some((o) => o.action === 'set-snare')) return [{ c: 'use', action: 'set-snare', slot: snare }];
+      // Open, dry, bare ground with no snare on it already: where one can go.
+      const open = (i: number) => TERRAIN[w.terrain[i]!]!.passable && !TERRAIN[w.terrain[i]!]!.water && w.feature[i] === F.none && !s.builds.some((b) => idx(b.x, b.y) === i);
+      if (near(here)) {
+        for (let d = 0; d < 4; d++) {
+          if (s.player.facing !== d && open(idx(s.player.x + DX[d]!, s.player.y + DY[d]!))) return [{ c: 'face', dir: d as Dir }];
+        }
+      }
+      // Somewhere near it with open ground beside.
+      const spot = (i: number) => near(i) && i !== here && [0, 1, 2, 3].some((d) => open(idx((i % 256) + DX[d]!, Math.floor(i / 256) + DY[d]!)));
+      return this.go('hare ground', spot, 20000);
+    }
+    if (snare < 0 && knowsTechnique(s, 'snare') && count(s, 'cord') >= 1 && hasRoom(s, 'snare')) {
+      if (count(s, 'stick') >= 1) return [{ c: 'craft', recipe: 'snare' }];
+      // A stick for them (the fire takes them all).
+      const twigs = (i: number) => (looseAt(s, w, i) === L.twigs || looseAt(s, w, i) === L.branch) && hasRoom(s, 'stick');
+      const t = this.gatherNear(twigs) ?? this.goAdjacentTo('sticks', twigs, 6000);
+      if (t) return t;
+    }
+    // Cord (and the knowing of it) from fibre, when the crash's cord is short or the kid doesn't know cord yet.
+    if (!knowsTechnique(s, 'cord') || count(s, 'cord') < 3) {
+      if (knowsTechnique(s, 'cord') && count(s, 'fibre') >= 3) return [{ c: 'craft', recipe: 'cord' }];
+      if (count(s, 'fibre') < 3) {
+        const stalks = (i: number) => looseAt(s, w, i) === L.stalks && hasRoom(s, 'fibre');
+        return this.gatherNear(stalks) ?? this.goAdjacentTo('fibre', stalks, 6000);
+      }
+    }
+    return null;
+  }
+
+  /** A fire burning beside a tile (a fire can't be on the tile the kid stands on: it blocks the way). */
+  private fireBeside(tile: number) {
+    return this.s.fires.find((f) => burning(f) && dist2t(idx(f.x, f.y), tile) <= 1);
+  }
+
+  /** A fire's ring at camp (laid, empty, or burning). */
+  private ringAtCamp(): boolean {
+    const s = this.s;
+    const camp = idx(this.w.overhang.shelter.x, this.w.overhang.shelter.y);
+    return s.builds.some((b) => b.kind === 'fire-lay' && dist2t(idx(b.x, b.y), camp) <= 2) || s.fires.some((f) => dist2t(idx(f.x, f.y), camp) <= 2);
   }
 
   /** Pick up a loose thing meeting `test` on the faced tile or this one, if there is one. */
@@ -561,8 +830,9 @@ function dirTo(fx: number, fy: number, tx: number, ty: number): Dir {
 }
 
 /** Play one run to its end (or `maxDays`). */
-export function playBot(seed: string, protagonist: Protagonist | number, knowsDeal: boolean, maxDays = 75): BotResult {
+export function playBot(seed: string, protagonist: Protagonist | number, knowsDeal: boolean, maxDays = 75, options?: RunOptions): BotResult {
   const { state, world } = startScenario({ seed, protagonist, commands: [], ticks: 0 });
+  if (options?.noBeacon) state.options = { noBeacon: true };
   // The bot steps tile by tile (it was written for it), so it plays on the grid even while free walking is tried (SPEC 5.2).
   if (state.walk === 'free') {
     delete state.walk;

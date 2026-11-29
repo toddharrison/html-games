@@ -68,6 +68,7 @@ const WATCHING = new Set(['watch-fish', 'look-tracks', 'look-sign', 'look-den', 
 
 const BUILD_NAMES: Record<string, string> = {
   'lean-to': 'the lean-to',
+  hut: 'the brush hut',
   bed: 'the bough bed',
   wall: 'the wall',
   reflector: 'the reflector stones',

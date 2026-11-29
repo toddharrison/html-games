@@ -71,12 +71,12 @@ Music: earlier drafts had none during play. The reference's mood owes a lot to i
 |---|---|
 | WASD or arrows | Move (Alt and a direction: turn on the spot) |
 | Shift (held) | Walk slowly and quietly: half speed, and animals notice you at half their usual distance (2026-11-28) |
-| E or Space | Interact with the faced tile |
+| E | Interact with the faced tile |
 | 1–8 | Use or equip inventory slot |
 | I, C, J, M | What I've got (a notebook page: what I'm carrying, what I've found), Make (a notebook page, 8.2), journal, map |
 | R | Rest or sleep (choose duration) |
 | L | Listen: stand still two minutes and note what's heard, and which way (12-sound.md) |
-| Esc | Pause and settings |
+| Esc or Space | Pause and unpause (the pause menu and settings); closes whatever's open: a notebook page, a note, the map (Space, 2026-11-28) |
 | Mouse over | Names what is under the cursor; the cursor shows a hand (something to do) or an eye (something to watch) |
 | Click | Walk there, and nothing else: onto the tile, or up to it and facing it if it can't be stood on (5.2). Ground not seen yet (in the dark, beyond sight) can be clicked too: the kid heads that way. Held down, the walk follows the mouse (2026-11-28) |
 | Right-click | Do what there is to do there: walk to it and do the obvious thing (gather it, watch it, drink). Where there's a choice with no obvious one, a small menu at the cursor; with Alt held, the menu of everything that can be done there |

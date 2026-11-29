@@ -287,6 +287,28 @@ export const SPRITES: Record<string, SpriteDef> = {
       '................',
     ],
   },
+  // A brush hut (2026-11-28): a low dome of boughs over a lean-to's frame, litter thatched in, a dark doorway.
+  hut: {
+    legend: { d: P.pine, g: P.pineLight, b: P.bark, k: P.ink, l: '#7a6440' },
+    rows: [
+      '................',
+      '.......bb.......',
+      '......bggb......',
+      '.....bgddgb.....',
+      '....bgdlldgb....',
+      '...bgdllldgdb...',
+      '...bdlldglldb...',
+      '..bgdlldlldlgb..',
+      '..bdlldkklldbb..',
+      '.bgdldkkkkldgdb.',
+      '.bdlldkkkkkldlb.',
+      '.bglldkkkkkdllb.',
+      'bbbbbbkkkkkbbbbb',
+      '................',
+      '................',
+      '................',
+    ],
+  },
   woodpile: {
     legend: { w: P.wood, b: P.bark, r: P.cream, s: '#5a4634' },
     rows: [

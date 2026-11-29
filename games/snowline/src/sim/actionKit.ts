@@ -131,3 +131,47 @@ export function gather(s: GameState, k: string, n: number, events: SimEvent[], d
   events.push({ type: 'pickup' });
   return n - receive(s, k, n, events, d);
 }
+
+// ---- Tasks broken off, and carried on ----
+
+/** How many broken-off tasks are remembered. */
+const PROGRESS_KEPT = 8;
+
+/** What a task is, to know it again: the action and its tile, the thing in hand for an item's, the recipe. */
+export function taskKey(s: GameState, action: string, tile: number, slot: number): string {
+  if (action.startsWith('item:')) {
+    const it = s.inventory[slot];
+    return `${action}:${it?.k ?? ''}:${it?.d ?? ''}`;
+  }
+  return action.startsWith('craft:') ? action : `${action}@${tile}`;
+}
+
+/** Break off the task in hand, remembering how far it got, so starting it again carries on. */
+export function interrupt(s: GameState): void {
+  const t = s.task;
+  if (!t) return;
+  s.task = null;
+  const done = t.total - t.left;
+  if (done <= 0) return;
+  const key = taskKey(s, t.action, t.tile, t.slot);
+  const list = (s.progress ?? []).filter((p) => p.key !== key);
+  list.push({ key, done, at: s.tick });
+  // The oldest go first (the list is kept in the order they were left).
+  s.progress = list.slice(-PROGRESS_KEPT);
+}
+
+/** Start a task of `ticks`, carrying on from where it was broken off before, if it was. */
+export function beginTask(s: GameState, action: string, tile: number, slot: number, ticks: number): void {
+  const key = taskKey(s, action, tile, slot);
+  const was = s.progress?.find((p) => p.key === key);
+  if (was) s.progress = s.progress!.filter((p) => p !== was);
+  const done = was ? Math.min(ticks - 1, was.done) : 0;
+  s.task = { action, tile, slot, left: ticks - done, total: ticks };
+}
+
+/** How many ticks of a task were done before it was broken off (0 if it wasn't). */
+export function carriedOn(s: GameState, action: string, tile: number, slot = -1): number {
+  const key = taskKey(s, action, tile, slot);
+  const was = s.progress?.find((p) => p.key === key);
+  return was ? was.done : 0;
+}

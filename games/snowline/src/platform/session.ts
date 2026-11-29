@@ -4,7 +4,7 @@
 import { TICKS_PER_SECOND } from '../content/balance.ts';
 import type { Protagonist } from '../sim/protagonist.ts';
 import type { Rules } from '../sim/rules.ts';
-import type { Command, GameState, SimEvent } from '../sim/state.ts';
+import type { Command, GameState, SimEvent, RunOptions } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import type { World } from '../sim/world.ts';
 import { newGame } from '../sim/newGame.ts';
@@ -24,12 +24,12 @@ export class Session {
   readonly world: World;
   readonly rules: Rules;
 
-  constructor(seed: string, protagonist: Protagonist, world: World, rules: Rules) {
+  constructor(seed: string, protagonist: Protagonist, world: World, rules: Rules, options?: RunOptions) {
     this.seed = seed;
     this.protagonist = protagonist;
     this.world = world;
     this.rules = rules;
-    this.state = newGame(seed, protagonist, world, structuredClone(rules));
+    this.state = newGame(seed, protagonist, world, structuredClone(rules), undefined, options);
   }
 
   queue(cmd: CommandBody): void {

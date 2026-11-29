@@ -11,7 +11,7 @@ import { makeStreams, nextInt } from './rng.ts';
 import { dealRules, type Rules } from './rules.ts';
 import type { Protagonist } from './protagonist.ts';
 import { startingSkills } from './skills.ts';
-import type { GameState } from './state.ts';
+import type { GameState, RunOptions } from './state.ts';
 import { reveal } from './step.ts';
 import type { World } from './world.ts';
 import { generateWorld } from './worldgen/index.ts';
@@ -30,7 +30,7 @@ export function buildValley(seed: string): { rules: Rules; world: World } {
 }
 
 /** A fresh run on a generated valley, at the start of day 1. */
-export function newGame(seed: string, protagonist: Protagonist, world: World, rules: Rules, walk: 'grid' | 'free' = FREE_WALK ? 'free' : 'grid'): GameState {
+export function newGame(seed: string, protagonist: Protagonist, world: World, rules: Rules, walk: 'grid' | 'free' = FREE_WALK ? 'free' : 'grid', options?: RunOptions): GameState {
   const { x, y } = world.start;
   const bg = BACKGROUNDS.find((b) => b.id === protagonist.background);
   const state: GameState = {
@@ -93,6 +93,7 @@ export function newGame(seed: string, protagonist: Protagonist, world: World, ru
   startSystems(state, world);
   state.stats.discoveries = 0;
   reveal(state);
+  if (options?.noBeacon) state.options = { noBeacon: true };
   return state;
 }
 

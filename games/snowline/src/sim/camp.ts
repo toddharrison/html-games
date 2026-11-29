@@ -16,6 +16,7 @@ import { idx, type World } from './world.ts';
 /** What the survivor would be sleeping in or on, standing on `tile`: a lean-to, a bed, the overhang; or null. */
 function bedPlace(s: GameState, w: World, tile: number): string | null {
   if (tile !== idx(s.player.x, s.player.y)) return null;
+  if (buildAt(s, tile, 'hut')) return 'in the brush hut';
   if (buildAt(s, tile, 'lean-to')) return 'in the lean-to';
   if (buildAt(s, tile, 'bed')) return 'on the bough bed';
   if (w.terrain[tile] === T.shelter) return 'under the overhang';

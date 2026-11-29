@@ -28,6 +28,8 @@ const RIPE: [string, (s: GameState) => boolean][] = [
   ['carry-embers', (s) => recall(s, 'fires-lit') >= 2],
   ['hot-stones', (s) => knowsTechnique(s, 'bark-vessel') && recall(s, 'fires-lit') >= 1],
   ['walls', (s) => recall(s, 'slept-sheltered') >= 2],
+  // A couple of nights in a lean-to, and the kid sees how it could be closed in (2026-11-28).
+  ['hut', (s) => recall(s, 'slept-lean-to') >= 2],
   ['woodpile', (s) => recall(s, 'fires-lit') >= 2 && clock(s.tick).day >= 3],
   ['fire-harden', (s) => (has(s, 'spear') || has(s, 'sharp-stick')) && recall(s, 'fires-lit') >= 1],
   ['basket', (s) => has(s, 'bark') && knowsTechnique(s, 'cord') && recall(s, 'full') >= 1],
@@ -37,13 +39,22 @@ const RIPE: [string, (s: GameState) => boolean][] = [
   ['snare', (s) => knowsTechnique(s, 'cord') && recall(s, 'seen-hare') >= 1],
   ['bow', (s) => knowsTechnique(s, 'cord') && (has(s, 'spear') || has(s, 'hard-spear')) && clock(s.tick).day >= 6],
   ['weir', (s) => recall(s, 'watched-fish') >= 1],
-  ['warm-layers', (s) => has(s, 'hide') && s.vitals.warmth < 50],
   ['splint', (s) => s.conditions.some((c) => c.id === 'sprain')],
 ];
 
 /** The techniques ripe for reflection now, in priority order. */
 export function ripe(s: GameState): string[] {
   return RIPE.filter(([id, ok]) => !knowsTechnique(s, id) && ok(s)).map(([id]) => id);
+}
+
+/**
+ * Warm layers come at once, not on reflection (2026-11-28, the user: "hides are obvious, if they were cold and
+ * have a hide, that should be enough for the idea"): a hide in hand, and cold now or chilled before (woken by
+ * the cold, or the "chilled" thought). Each minute.
+ */
+export function obviousMinute(s: GameState, events: SimEvent[]): void {
+  if (knowsTechnique(s, 'warm-layers') || !has(s, 'hide')) return;
+  if (s.vitals.warmth < 50 || s.memory['woke-cold'] !== undefined || recall(s, 'thought:chilled') > 0) learnTechnique(s, 'warm-layers', technique('warm-layers').learned, events);
 }
 
 /** After a real night's sleep: perhaps one insight (SPEC 8.1). Readers reflect more often. */

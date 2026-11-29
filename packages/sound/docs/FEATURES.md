@@ -223,7 +223,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** the inserts' LFOs never stop on their own; `destroy()` stops them.
 
 ## 21. Music: the player and its bar clock
-`step 5` · `612567c` (the tempo: `uncommitted`) · `tests/music/player.test.ts` (13)
+`step 5` · `612567c` (the tempo: `73441e4`) · `tests/music/player.test.ts` (13)
 
 `src/music/player.ts`: `MusicPlayer(ctx, out, band, piece, input, { at, ahead })` makes the engine (with the piece's voices) and a director, and on each `tick(now)` plans every bar whose downbeat is within `ahead` (0.3 s) of now: it asks `input()` for the state, plans the bar, and schedules its notes on the audio clock.
 - **One bar clock for play and for renders.** `tick` doesn't care what calls it: `run(everyMs)` ticks it from a timer in a live game; a render ticks it from its own steps. Before, Behemoth's live player kept one clock and its renders and benchmark planned bars by hand in three places.

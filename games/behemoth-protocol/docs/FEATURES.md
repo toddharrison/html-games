@@ -1642,7 +1642,7 @@ Every battle plays its biome's piece (see "Music for each biome"), driven by the
 
 
 ### Music tempo follows the Behemoth's speed
-`M5` · `uncommitted` · `playtest: pending` · SPEC §11.4 "Music", §15 "Music tempo", §16 Q45
+`M5` · `73441e4` · `playtest: pending` · SPEC §11.4 "Music", §15 "Music tempo", §16 Q45
 The battle music plays at its written tempo at cruise, up to 6% quicker at the chassis's rated top speed, and down to 8% slower at its rated minimum (the user's idea, 2026-11-29, built at the numbers I proposed; **the user approved the range from the renders the same day: "i like the current range"**; in a battle it is still unheard). Worn treads slow it too, because the speed is measured against the rated speeds, not the worn ones.
 - `src/audio/music/pace.ts` (pure, `tests/audio/pace.test.ts`): `PACE` (`slow` 0.92, `fast` 1.06, `smooth` 3 s, `step` 0.025, `lastStand` 1), `paceFor(speed, rated)` (straight lines from the minimum through cruise to the top, no further at either end), and `PaceGauge`: `observe(speed, time)` every frame smooths the speed; `read(rated, lastStand)` once a bar moves the tempo one step toward what the speed asks for. The first bar, and the bar the last stand begins on, take theirs outright.
 - `battleAudio.ts`: `handle()` feeds the gauge `b.vx`; the player asks it once a bar (`pace` in the sound package's `MusicPlayer`: its FEATURES §21). The debug overlay's music line shows `TEMPO <n>%`.

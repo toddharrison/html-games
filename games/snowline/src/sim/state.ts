@@ -177,6 +177,9 @@ export interface Task {
 }
 
 /** Items lying on the ground at a tile. */
+/** Where things can be kept (sim/stores.ts): a pile on the ground, the woodpile, the hanging cache. */
+export type StoreKind = 'ground' | 'woodpile' | 'cache';
+
 export interface Stash {
   x: number;
   y: number;
@@ -317,6 +320,9 @@ export type Command =
   | { t: number; c: 'act'; action: string; tile: number }
   | { t: number; c: 'use'; action: string; slot: number }
   | { t: number; c: 'craft'; recipe: string }
+  /** Going through a store (sim/stores.ts): take up to `n` of a kind from it, or put up to `n` from a slot into it. */
+  | { t: number; c: 'fetch'; store: StoreKind; tile: number; k: string; d?: number; n: number }
+  | { t: number; c: 'stow'; store: StoreKind; tile: number; slot: number; n: number }
   | { t: number; c: 'sleep'; minutes: number; awake: boolean }
   | { t: number; c: 'wake' }
   | { t: number; c: 'cancel' }
@@ -356,6 +362,8 @@ export type SimEvent =
   | { type: 'eat' }
   | { type: 'drink' }
   | { type: 'pickup' }
+  /** The survivor is at a store and going through it: the page opens (ui/sort.ts). */
+  | { type: 'sort'; store: StoreKind; tile: number }
   | { type: 'sick' }
   | { type: 'discovery'; key: string }
   | { type: 'sleep' }

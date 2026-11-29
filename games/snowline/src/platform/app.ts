@@ -13,12 +13,14 @@ import { itemName } from '../sim/food.ts';
 import { candidate, type Protagonist } from '../sim/protagonist.ts';
 import { DEFAULT_SEED } from '../sim/newGame.ts';
 import { decodeRun } from '../sim/runCode.ts';
-import type { GameState, SimEvent, RunOptions } from '../sim/state.ts';
+import type { GameState, SimEvent, RunOptions, StoreKind } from '../sim/state.ts';
 import { clock } from '../sim/time.ts';
 import { runTo, stateHash, valley } from '../tools/runner.ts';
 import { restOptions } from '../ui/actionsUi.ts';
 import { makePage } from '../ui/make.ts';
 import { packPage, type PackTab } from '../ui/pack.ts';
+import { sortPage, type SortMove } from '../ui/sort.ts';
+import { canReachStore } from '../sim/stores.ts';
 import { insightText } from '../ui/insight.ts';
 import { notePage, type Note } from '../ui/note.ts';
 import { wakingPage } from '../ui/waking.ts';
@@ -53,7 +55,7 @@ import { download, parseReplay, toReplay } from './replay.ts';
 import { deleteRun, loadRun, migrate, parseSave, restore, saveRun, toRecord, type SaveRecord } from './saves.ts';
 import { Loop, Session } from './session.ts';
 
-type Modal = 'title' | 'loading' | 'select' | 'map' | 'pause' | 'menu' | 'journal' | 'make' | 'pack' | 'summary' | 'settings' | 'note' | 'waking' | null;
+type Modal = 'title' | 'loading' | 'select' | 'map' | 'pause' | 'menu' | 'journal' | 'make' | 'pack' | 'summary' | 'settings' | 'note' | 'waking' | 'sort' | null;
 
 /** A note can't be closed this soon after it shows (ms), so a key or click already on its way doesn't skip it unread. */
 const NOTE_GUARD = 400;
@@ -89,6 +91,8 @@ export class App {
   private menu: ListMenu | null = null;
   private journalTab: JournalTab = 'notes';
   private packTab: PackTab = 'carrying';
+  /** The store being gone through (a pile, the woodpile, the cache), its page up or waiting behind a note. */
+  private sorting: { store: StoreKind; tile: number } | null = null;
   private speed = 1;
   /** Something happened during the current task, so it runs at normal speed until it ends. */
   private steadied = false;
@@ -396,6 +400,8 @@ export class App {
         if (card) this.notes.push({ kind: 'insight', ...card });
       } else if (e.type === 'sleep') {
         this.autosave();
+      } else if (e.type === 'sort') {
+        this.sorting = { store: e.store, tile: e.tile };
       } else if (e.type === 'lightning') {
         this.renderer.lightning(performance.now());
       } else if (e.type === 'over') {
@@ -403,6 +409,7 @@ export class App {
       }
     }
     if (this.notes.length && this.modal === null) this.showNote();
+    else if (this.sorting && this.modal === null) this.openSort();
   }
 
   /** A new run opens on the kid lying by the wreck: what happened, read a page at a time, then they get up. */
@@ -437,7 +444,7 @@ export class App {
   /** Pause on the next thought or insight, on a notebook slip. */
   private showNote(): void {
     const n = this.notes.shift();
-    if (!n) return this.setModal(null);
+    if (!n) return this.sorting ? this.openSort() : this.setModal(null);
     this.noteAt = performance.now();
     this.setModal('note', notePage(n, this.notes.length));
   }
@@ -502,6 +509,10 @@ export class App {
         this.packTab = this.packTab === 'carrying' ? 'found' : 'carrying';
         this.openInventory();
       } else if (a.startsWith('slot') && this.packTab === 'carrying') this.openItem(Number(a.slice(4)) - 1);
+      return;
+    }
+    if (this.modal === 'sort') {
+      if (a === 'pause' || a === 'act' || a === 'confirm' || a === 'inventory') this.closeSort();
       return;
     }
     if (this.modal === 'make') {
@@ -769,6 +780,37 @@ export class App {
         },
       ),
     );
+  }
+
+  /** The page for the store being gone through, drawn from the state now; closed if it can't be reached any more. */
+  private openSort(): void {
+    const s = this.session;
+    const at = this.sorting;
+    if (!s || !at || !canReachStore(s.state, s.world, at.store, at.tile)) return this.closeSort();
+    const focused = (document.activeElement as HTMLElement | null)?.dataset?.key;
+    const el = sortPage(s.state, at.store, at.tile, (moves) => this.sortMove(moves));
+    this.setModal('sort', el);
+    const again = focused ? el.querySelector<HTMLElement>(`[data-key="${focused}"]:not([disabled])`) : null;
+    (again ?? el.querySelector<HTMLElement>('button:not([disabled])'))?.focus();
+  }
+
+  /** Moves on the page: sent to the sim and run at once (one tick, the game paused round it), then the page again. */
+  private sortMove(moves: SortMove[]): void {
+    const s = this.session;
+    const at = this.sorting;
+    if (!s || !at) return;
+    for (const m of moves) {
+      if (m.take) s.queue({ c: 'fetch', store: at.store, tile: at.tile, k: m.k, ...(m.d !== undefined ? { d: m.d } : {}), n: m.n });
+      else s.queue({ c: 'stow', store: at.store, tile: at.tile, slot: m.slot, n: m.n });
+    }
+    this.onTick();
+    if (this.modal === 'sort') this.openSort();
+  }
+
+  private closeSort(): void {
+    this.sorting = null;
+    if (this.notes.length) this.showNote();
+    else this.setModal(null);
   }
 
   private openMake(): void {

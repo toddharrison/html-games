@@ -312,6 +312,64 @@ describe('inventory', () => {
     expect(state.stashes).toHaveLength(0);
   });
 
+  it('a pile is gone through a kind at a time, as many as asked, and some of a stack put down (2026-11-28)', () => {
+    const { state, world } = setup();
+    const HERE = idx(128, 128);
+    give(state, 'stick', 5);
+    give(state, 'pine-nuts', 4);
+    // "Put some down…" opens the page for the ground underfoot; it moves nothing itself.
+    const sticks = state.inventory.findIndex((i) => i.k === 'stick');
+    const opened = use(state, world, 'put-some', sticks);
+    expect(opened).toContainEqual({ type: 'sort', store: 'ground', tile: HERE });
+    expect(count(state, 'stick')).toBe(5);
+    // Two of the sticks down, then all the nuts.
+    step(state, world, [{ t: state.tick, c: 'stow', store: 'ground', tile: HERE, slot: sticks, n: 2 }]);
+    expect(count(state, 'stick')).toBe(3);
+    step(state, world, [{ t: state.tick, c: 'stow', store: 'ground', tile: HERE, slot: state.inventory.findIndex((i) => i.k === 'pine-nuts'), n: 4 }]);
+    expect(state.stashes[0]!.items).toEqual([
+      { k: 'stick', n: 2 },
+      { k: 'pine-nuts', n: 4 },
+    ]);
+    // A right-click on the pile goes through it rather than taking it all.
+    expect(availableActions(state, world).find((a) => a.action === 'sort-pile' && a.tile === HERE)).toBeTruthy();
+    expect(act(state, world, 'sort-pile', HERE)).toContainEqual({ type: 'sort', store: 'ground', tile: HERE });
+    expect(count(state, 'pine-nuts')).toBe(0);
+    // One nut back, then the rest; the pile keeps the sticks.
+    step(state, world, [{ t: state.tick, c: 'fetch', store: 'ground', tile: HERE, k: 'pine-nuts', n: 1 }]);
+    expect(count(state, 'pine-nuts')).toBe(1);
+    step(state, world, [{ t: state.tick, c: 'fetch', store: 'ground', tile: HERE, k: 'pine-nuts', n: 99 }]);
+    expect(count(state, 'pine-nuts')).toBe(4);
+    expect(state.stashes[0]!.items).toEqual([{ k: 'stick', n: 2 }]);
+    // Not from a pile out of reach.
+    state.stashes.push({ x: 140, y: 140, items: [{ k: 'stone', n: 1, d: 0 }] });
+    step(state, world, [{ t: state.tick, c: 'fetch', store: 'ground', tile: idx(140, 140), k: 'stone', d: 0, n: 1 }]);
+    expect(count(state, 'stone')).toBe(0);
+  });
+
+  it('the woodpile takes only firewood, up to what it holds; the cache only food (2026-11-28)', () => {
+    const { state, world } = setup();
+    state.builds.push({ kind: 'woodpile', x: 128, y: 129, items: [{ k: 'firewood', n: 20, d: 1 }] });
+    give(state, 'firewood', 6, 1);
+    give(state, 'stick', 2);
+    const wood = state.inventory.findIndex((i) => i.k === 'firewood');
+    step(state, world, [{ t: state.tick, c: 'stow', store: 'woodpile', tile: FRONT, slot: state.inventory.findIndex((i) => i.k === 'stick'), n: 2 }]);
+    expect(count(state, 'stick')).toBe(2);
+    step(state, world, [{ t: state.tick, c: 'stow', store: 'woodpile', tile: FRONT, slot: wood, n: 6 }]);
+    expect(count(state, 'firewood')).toBe(2);
+    expect(state.builds[0]!.items).toEqual([{ k: 'firewood', n: 24, d: 1 }]);
+    step(state, world, [{ t: state.tick, c: 'fetch', store: 'woodpile', tile: FRONT, k: 'firewood', d: 1, n: 3 }]);
+    expect(count(state, 'firewood')).toBe(5);
+    expect(state.builds[0]!.items).toEqual([{ k: 'firewood', n: 21, d: 1 }]);
+    // No woodpile there: nothing.
+    state.builds = [{ kind: 'cache', x: 128, y: 129, items: [] }];
+    step(state, world, [{ t: state.tick, c: 'stow', store: 'woodpile', tile: FRONT, slot: 0, n: 1 }]);
+    give(state, 'pine-nuts', 3);
+    step(state, world, [{ t: state.tick, c: 'stow', store: 'cache', tile: FRONT, slot: state.inventory.findIndex((i) => i.k === 'firewood'), n: 1 }]);
+    step(state, world, [{ t: state.tick, c: 'stow', store: 'cache', tile: FRONT, slot: state.inventory.findIndex((i) => i.k === 'pine-nuts'), n: 2 }]);
+    expect(state.builds[0]!.items).toEqual([{ k: 'pine-nuts', n: 2 }]);
+    expect(count(state, 'firewood')).toBe(5);
+  });
+
   it('offers eating and tasting for the right things', () => {
     const { state, world } = setup();
     give(state, 'plant', 1, 2, 0);

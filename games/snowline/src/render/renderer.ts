@@ -35,6 +35,7 @@ import { looseAt, looseData } from '../sim/loose.ts';
 import { barkStripped } from '../sim/materials.ts';
 import { hashString } from '../sim/rng.ts';
 import { perlin } from '../sim/worldgen/noise.ts';
+import { cloudAlpha } from './clouds.ts';
 
 /** Each dealt stone's look in an outcrop: body and mark (content/decks.ts STONES order). */
 const STONE_LOOK: [string, string][] = [
@@ -137,7 +138,7 @@ export class Renderer {
   private fallDir = new Map<number, [number, number]>();
   /** Per tile, 1 beside falling water or near a falls' foot: the cliff there is left to the falls' own rock. */
   private byFalls = new Uint8Array(0);
-  private clouds: HTMLCanvasElement | null = null;
+  private clouds: CanvasPattern | null = null;
   private mistBlob: HTMLCanvasElement | null = null;
 
   /**
@@ -1197,38 +1198,34 @@ export class Renderer {
   private cloudShadows(state: GameState, cam: Camera): void {
     const def = skyNow(state);
     if (def.fog > 0 || def.gloom > 0.4 || daylight(state.tick) < 35) return;
+    const n = 144;
+    const scale = 6;
     if (!this.clouds) {
+      // A texture that tiles with no seam or fold (render/clouds.ts), drawn as one repeating pattern, so no
+      // edge between copies is ever filtered on its own.
       const c = document.createElement('canvas');
-      c.width = 96;
-      c.height = 96;
+      c.width = n;
+      c.height = n;
       const cg = c.getContext('2d')!;
-      const img = cg.createImageData(96, 96);
-      for (let y = 0; y < 96; y++) {
-        for (let x = 0; x < 96; x++) {
-          // Wrapped noise, so the texture tiles without a seam.
-          const a = Math.sin((x / 96) * Math.PI * 2);
-          const b = Math.cos((x / 96) * Math.PI * 2);
-          const cc = Math.sin((y / 96) * Math.PI * 2);
-          const d = Math.cos((y / 96) * Math.PI * 2);
-          const v = perlin(901, a * 1.6 + 5, cc * 1.6 + 5) + perlin(902, b * 1.6 + 9, d * 1.6 + 9) * 0.8 + perlin(903, a * 3.2 + cc * 2, b * 3.2 + d * 2) * 0.35;
-          const o = (y * 96 + x) * 4;
-          img.data[o + 3] = Math.max(0, Math.min(255, (v - 0.18) * 900));
-        }
-      }
+      const img = cg.createImageData(n, n);
+      const a = cloudAlpha(n);
+      for (let i = 0; i < n * n; i++) img.data[i * 4 + 3] = a[i]!;
       cg.putImageData(img, 0, 0);
-      this.clouds = c;
+      this.clouds = this.g.createPattern(c, 'repeat');
+      if (!this.clouds) return;
     }
-    const scale = 9;
-    const size = 96 * scale;
+    const size = n * scale;
     const drift = this.cloudDrift;
     const ox = (((-cam.x * 0.98 + drift) % size) + size) % size;
     const oy = (((-cam.y * 0.98 + drift * 0.35) % size) + size) % size;
+    this.clouds.setTransform(new DOMMatrix([scale, 0, 0, scale, ox, oy]));
     const g = this.g;
     // A bit darker (2026-11-28, the user; was 0.15 and 0.2).
     g.globalAlpha = def.gloom > 0.1 ? 0.22 : 0.3;
     g.imageSmoothingEnabled = true;
     g.globalCompositeOperation = 'multiply';
-    for (let y = oy - size; y < SCREEN_H; y += size) for (let x = ox - size; x < SCREEN_W; x += size) g.drawImage(this.clouds, x, y, size, size);
+    g.fillStyle = this.clouds;
+    g.fillRect(0, 0, SCREEN_W, SCREEN_H);
     g.globalCompositeOperation = 'source-over';
     g.imageSmoothingEnabled = false;
     g.globalAlpha = 1;

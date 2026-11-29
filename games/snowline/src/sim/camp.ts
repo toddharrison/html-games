@@ -73,6 +73,29 @@ export const CAMP_ACTIONS: ActionDef[] = [
       lieDown(s, 60, true, ev, `${who(s.protagonist).name} sat ${place} and rested.`);
     },
   },
+  // Going through the woodpile or the cache, a kind at a time, as many as wanted (sim/stores.ts, ui/sort.ts).
+  {
+    id: 'sort-woodpile',
+    offer: (s, _w, t) => {
+      const b = buildAt(s, t, 'woodpile');
+      return b && (pileCount(b) > 0 || has(s, 'firewood')) ? 'Go through the woodpile' : null;
+    },
+    minutes: 1,
+    done: (s, _w, t, ev) => {
+      if (buildAt(s, t, 'woodpile')) ev.push({ type: 'sort', store: 'woodpile', tile: t });
+    },
+  },
+  {
+    id: 'sort-cache',
+    offer: (s, _w, t) => {
+      const c = buildAt(s, t, 'cache');
+      return c && (c.items?.length || s.inventory.some((i) => itemDef(i.k).food)) ? 'Go through the hanging cache' : null;
+    },
+    minutes: 1,
+    done: (s, _w, t, ev) => {
+      if (buildAt(s, t, 'cache')) ev.push({ type: 'sort', store: 'cache', tile: t });
+    },
+  },
   {
     id: 'cache-store',
     offer: (s, _w, t) => (buildAt(s, t, 'cache') && s.inventory.some((i) => itemDef(i.k).food) ? 'Hang the food in the cache' : null),

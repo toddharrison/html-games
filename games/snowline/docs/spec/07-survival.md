@@ -89,3 +89,4 @@ The treatments in the table work in every valley. Each valley also has a few pla
 - No backpack at the start: two hands and pockets, 10 slots with a weight limit (raised from 8 on 2026-11-28; a harder setting may lower it).
 - A crafted bark basket or pack adds capacity. Camp storage is unlimited but exposed unless cached.
 - Nothing gathered or made is lost to full hands: what doesn't fit is set down at the survivor's feet, and the log says so.
+- A pile on the ground is a cache like any other: the survivor goes through it, the woodpile, or the hanging cache on one page, taking or setting down one of a thing or all of a kind (2026-11-28). Nothing has to be picked up or put down all at once.

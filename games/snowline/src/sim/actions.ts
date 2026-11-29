@@ -54,6 +54,16 @@ export const ACTIONS: ActionDef[] = [
     done: (s, w, t, ev) => drinkAt(s, w, t, ev),
   },
   {
+    // A pile on the ground: kneel by it and go through it, taking what's wanted and leaving the rest
+    // (sim/stores.ts; the page is ui/sort.ts). Picking it all up is still on the list (Alt and a right-click).
+    id: 'sort-pile',
+    offer: (s, _w, t) => (stashAt(s, t % 256, Math.floor(t / 256))?.items.length ? 'Go through the pile' : null),
+    minutes: 1,
+    done: (s, _w, t, ev) => {
+      if (stashAt(s, t % 256, Math.floor(t / 256))) ev.push({ type: 'sort', store: 'ground', tile: t });
+    },
+  },
+  {
     id: 'pick-up',
     offer: (s, w, t) => {
       void w;
@@ -225,10 +235,19 @@ export const ITEM_ACTIONS: ItemActionDef[] = [
   },
   ...SYSTEM_ITEM_ACTIONS,
   {
+    // Some of a stack, not all of it: the page of what's carried and what's on the ground here.
+    id: 'put-some',
+    offer: (s, _w, slot) => ((s.inventory[slot]?.n ?? 0) > 1 ? 'Put some down…' : null),
+    minutes: 1,
+    done: (s, _w, _slot, ev) => {
+      ev.push({ type: 'sort', store: 'ground', tile: idx(s.player.x, s.player.y) });
+    },
+  },
+  {
     id: 'drop',
     offer: (s, _w, slot) => {
       const it = s.inventory[slot];
-      return it ? `Put down ${itemName(s, it)}` : null;
+      return it ? (it.n > 1 ? `Put all ${it.n} down` : `Put down ${itemName(s, it)}`) : null;
     },
     minutes: 1,
     done: (s, _w, slot, ev) => {

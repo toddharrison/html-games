@@ -30,7 +30,8 @@ export const ANIMALS: Record<AnimalKind, AnimalDef> = {
   grouse: { name: 'grouse', count: 10, walk: 48, run: 6, active: [[5, 20]], sense: 2, game: 1, range: 10 },
   hare: { name: 'hare', count: 12, walk: 24, run: 6, active: [[4, 9], [18, 23]], sense: 4, game: 0, range: 10 },
   marmot: { name: 'marmot', count: 8, walk: 36, run: 8, active: [[7, 19]], sense: 6, game: 2, range: 6 },
-  jay: { name: 'jay', count: 6, walk: 16, run: 4, active: [[5, 20]], sense: 3, range: 18, flies: true },
+  // A fleeing jay flits a short way, slower than the kid walks (2026-11-28, the user: "the jays still move too fast, when they are fleeing"; was 4).
+  jay: { name: 'jay', count: 6, walk: 16, run: 10, active: [[5, 20]], sense: 3, range: 18, flies: true },
   packrat: { name: 'pack rat', count: 3, walk: 24, run: 8, active: [[21, 24], [0, 5]], sense: 2, range: 26 },
   porcupine: { name: 'porcupine', count: 2, walk: 60, run: 24, active: [[20, 24], [0, 6]], sense: 1, range: 12 },
   bear: { name: 'black bear', count: 1, walk: 32, run: 8, active: [[6, 21]], sense: 9, danger: 0, range: 22 },

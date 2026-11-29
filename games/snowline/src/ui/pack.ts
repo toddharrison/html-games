@@ -63,6 +63,11 @@ function sketchOf(row: Row, i: number): SketchOf {
 
 const art = (of: SketchOf) => sketchCopy(of, 'sketch');
 
+/** A carried (or stored) thing's pencil sketch. */
+export function itemArt(it: Item): HTMLCanvasElement {
+  return art({ k: it.k, ...(it.k === 'plant' && it.d !== undefined ? { plant: { kind: PLANTS[it.d]!.kind, tint: PLANTS[it.d]!.tint } } : {}) });
+}
+
 /** The kid's note on a carried thing: what it is to them, and what they've learned of it. */
 export function noteOn(s: GameState, it: Item): string {
   const row = rowOf(it.k);
@@ -98,7 +103,7 @@ function carrying(s: GameState, use: (slot: number) => void): HTMLElement[] {
         'button',
         { class: 'thing', onclick: () => use(i), ...(i === 0 ? { autofocus: true } : {}) },
         h('span', { class: 'num' }, i < 9 ? String(i + 1) : ''),
-        art({ k: it.k, ...(it.k === 'plant' && it.d !== undefined ? { plant: { kind: PLANTS[it.d]!.kind, tint: PLANTS[it.d]!.tint } } : {}) }),
+        itemArt(it),
         h(
           'span',
           { class: 'what' },

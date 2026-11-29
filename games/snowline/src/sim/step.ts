@@ -15,6 +15,7 @@ import type { Command, Dir, GameState, SimEvent, SkySet } from './state.ts';
 import { blockedBySystems, commandHooks, minuteHooks, tickHooks } from './systems.ts';
 import { lightsOf, shelterAt } from './surroundings.ts';
 import { startCraft } from './craft.ts';
+import { fetchFrom, stowInto } from './stores.ts';
 import { reflect } from './insight.ts';
 import { remember } from './memory.ts';
 import { clock } from './time.ts';
@@ -186,6 +187,12 @@ function apply(state: GameState, world: World, cmd: Command, events: SimEvent[])
       break;
     case 'craft':
       startCraft(state, world, cmd.recipe, events);
+      break;
+    case 'fetch':
+      fetchFrom(state, world, cmd.store, cmd.tile, cmd.k, cmd.d, cmd.n, events);
+      break;
+    case 'stow':
+      stowInto(state, world, cmd.store, cmd.tile, cmd.slot, cmd.n, events);
       break;
     case 'cancel':
       interrupt(state);

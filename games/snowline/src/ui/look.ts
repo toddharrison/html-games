@@ -32,7 +32,8 @@ export interface Look {
 /** The obvious thing to do, when a tile offers several (SPEC 12.4: a right-click does the obvious thing). */
 const OBVIOUS = [
   'gather-loose',
-  'pick-up',
+  // A pile, the woodpile, the cache: go through it, a kind at a time (2026-11-28, the user).
+  'sort-pile',
   'spear-fish',
   'look-tracks',
   'look-sign',
@@ -49,7 +50,8 @@ const OBVIOUS = [
   'drink',
   'weir-take',
   'snare-take',
-  'cache-take',
+  'sort-woodpile',
+  'sort-cache',
   // A build begun: bring what it needs, and build it once that's everything.
   'site-work',
   // A laid fire: finish laying it, then light it the best way to hand.

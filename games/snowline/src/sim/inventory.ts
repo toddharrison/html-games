@@ -122,11 +122,16 @@ export function drop(s: GameState, x: number, y: number, item: Item): void {
     s.stashes.push(st);
     s.stashes.sort((a, b) => a.y - b.y || a.x - b.x);
   }
-  const same = st.items.find((it) => it.k === item.k && it.d === item.d);
+  addTo(st.items, item);
+}
+
+/** Add items to a pile or store's list, merging with the same kind and data (keeping the oldest gathered time). */
+export function addTo(items: Item[], item: Item): void {
+  const same = items.find((it) => it.k === item.k && it.d === item.d);
   if (same) {
     same.n += item.n;
     if (item.t !== undefined) same.t = same.t === undefined ? item.t : Math.min(same.t, item.t);
-  } else st.items.push({ ...item });
+  } else items.push({ ...item });
 }
 
 export function stashAt(s: GameState, x: number, y: number) {

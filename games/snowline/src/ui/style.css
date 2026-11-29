@@ -1327,6 +1327,62 @@ canvas.sketch {
   color: var(--faint);
 }
 
+/* Going through a pile, the woodpile, or the cache (ui/sort.ts): two columns on one page. */
+.sort .sort-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 2em;
+}
+
+.sort .side {
+  min-width: 0;
+}
+
+.sort .sort-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3em;
+}
+
+.sort .sort-row .thing {
+  flex: 1;
+  min-width: 0;
+}
+
+.sort .sort-row.off {
+  opacity: 0.55;
+}
+
+.sort .sort-row.off .thing {
+  cursor: default;
+}
+
+.sort button.all,
+.sort button.bulk {
+  min-width: 0;
+  font: inherit;
+  font-size: 0.85em;
+  color: var(--pencil);
+  background: none;
+  border: 1px solid rgba(63, 57, 47, 0.45);
+  border-radius: 0.3em;
+  padding: 0 0.5em;
+  margin-top: calc(var(--rule) * 0.5);
+  cursor: pointer;
+}
+
+.sort button.bulk {
+  margin-top: var(--rule);
+}
+
+.sort button.all:hover,
+.sort button.all:focus-visible,
+.sort button.bulk:hover,
+.sort button.bulk:focus-visible {
+  background: rgba(233, 213, 143, 0.45);
+  outline: none;
+}
+
 /* The Make page's pictures are sketches too. */
 .make canvas.sketch {
   width: calc(var(--rule) * 2);

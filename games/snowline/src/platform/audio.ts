@@ -67,7 +67,14 @@ export class Sound {
       this.soft = filter(ctx, 'lowpass', 18000, 0.5);
       this.softGain = ctx.createGain();
       // The top end taken down a little all the time: the user found everything too harsh.
-      this.soft.connect(filter(ctx, 'highshelf', 4500, 0.7, -3.5)).connect(this.softGain).connect(this.master);
+      const shelf = filter(ctx, 'highshelf', 4500, 0.7, -3.5);
+      // Both held at two channels, so they are never started afresh when everything feeding them has
+      // gone quiet and something sounds again (a browser resets a filter whose channel count changes).
+      for (const f of [this.soft, shelf]) {
+        f.channelCount = 2;
+        f.channelCountMode = 'explicit';
+      }
+      this.soft.connect(shelf).connect(this.softGain).connect(this.master);
       const verb = makeVerb(ctx, this.soft);
       const sources = { ctx, ...noiseBuffers(ctx), ...textures(ctx) };
       // A layer of the mix: what's sent straight out and what's sent into the echo both follow its volume.
@@ -160,14 +167,15 @@ export class Sound {
 
   /**
    * Play a moment offline (npm run listen): `seconds` of what the kid hears at `s`, held still, into a
-   * stereo buffer. The hearing is worked out by the caller (it doesn't change while the state is held).
+   * stereo buffer. The hearing is worked out by the caller (it doesn't change while the state is held), or
+   * is a function of the render's time, for a scene that changes.
    * The render pauses `step` seconds apart to do what the app does each frame. `timing` is filled in with
    * what it took (`npm run bench:sound`).
    *
    * It renders the same samples every time: the render's own code (building the sound, each step) rolls
    * a seeded run of numbers, and the game playing in the same page goes on rolling Math.random.
    */
-  static async render(s: GameState, heard: Hearing, seconds: number, events: { at: number; e: SimEvent }[] = [], o: { step?: number; timing?: BenchRun } = {}): Promise<AudioBuffer> {
+  static async render(s: GameState, heard: Hearing | ((t: number) => Hearing), seconds: number, events: { at: number; e: SimEvent }[] = [], o: { step?: number; timing?: BenchRun } = {}): Promise<AudioBuffer> {
     const rate = 44100;
     const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
     const began = performance.now();
@@ -185,7 +193,7 @@ export class Sound {
       o.step ?? 1 / 30,
       (at, dt) =>
         random.during(rolls, () => {
-          sound.update(s, 1, heard);
+          sound.update(s, 1, typeof heard === 'function' ? heard(at) : heard);
           for (const x of events) if (x.at >= at && x.at < at + dt) sound.event(x.e, s);
         }),
       { from: 0, watch },

@@ -1,6 +1,6 @@
 # @html-games/sound
 
-The sound engine the games share. It is being built in steps out of what Behemoth Protocol's and Snowline's sound systems each do best (the plan and where it stands: [docs/TODO.md](docs/TODO.md)). **So far it holds the tooling** (rendering a game's sound offline, measuring it, comparing two renders, benchmarking what it costs) **and the core both games' sound stands on** (noise, the reverb tail, placement, the master chain and the mix's layers, the interval scheduler, a live context's life). Held sounds, one-shots, and music are still each game's own.
+The sound engine the games share. It is being built in steps out of what Behemoth Protocol's and Snowline's sound systems each do best (the plan and where it stands: [docs/TODO.md](docs/TODO.md)). **So far it holds the tooling** (rendering a game's sound offline, measuring it, comparing two renders, benchmarking what it costs) **and the core both games' sound stands on** (noise, the reverb tail, placement, the master chain and the mix's layers, the interval scheduler, a live context's life, and held sounds that rest when they can't be heard). One-shots and music are still each game's own.
 
 This is a workspace in the html-games monorepo, beside the games. The repo-wide rules are in the root [CLAUDE.md](../../CLAUDE.md). **Paths here are relative to `packages/sound/`.**
 
@@ -39,6 +39,7 @@ Each was learned the hard way in one of the games. A new piece of the engine has
 | A part turned down in the mix went dull with it | Tone follows how hard a sound is played, level follows the mix |
 | Ducking under rapid small sounds pumps | Only big sounds duck the music |
 | Sudden changes sound wrong ("rain much too sudden") | Every parameter move is smoothed |
+| A loop left running at zero gain is still worked out sample by sample: a valley of them cost a tenth of a core in silence | A held sound rests when it has faded to nothing (`Layer`), and wakes where it would have been |
 | A delay or filter whose only input goes away drops to one channel, and a browser resets it when its channel count changes: a lone shot's echo was cut | Anything with a tail that many voices feed (delays, their filters) is held at two channels (`channelCountMode: 'explicit'`) |
 | "It rings on in the shared delay lines regardless" was reasoned, not measured, and was wrong | A claim that something is inaudible or unchanged is checked by rendering it both ways (Behemoth's `letGoCheck`) |
 

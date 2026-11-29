@@ -16,6 +16,7 @@ What's built in `@html-games/sound`, by part. See [../CLAUDE.md](../CLAUDE.md) f
 11. [The master chain and the mix's layers](#11-the-master-chain-and-the-mixs-layers)
 12. [Scheduling](#12-scheduling)
 13. [A live context's life](#13-a-live-contexts-life)
+14. [Held sounds, and resting](#14-held-sounds-and-resting)
 
 ## 1. The package
 `step 1` · `b6ede6c` · n/a
@@ -129,3 +130,30 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 `src/life.ts`: `quietWhenHidden(ctx)` suspends a live context while the page is hidden and resumes it when it's seen again (only if it was the one that stopped it). Snowline's `Sound.start` uses it; Phaser already does the same for Behemoth.
 - Why: a running context costs what its graph costs whether or not anyone is listening (about 13% of a core for Snowline), and a hidden page's game has stopped. Before, the last moment's sound played on in a background tab.
 - Checked in headless Chromium (2026-11-29): running, then suspended with its clock stopped while hidden, then running again; no page errors.
+
+## 14. Held sounds, and resting
+`step 3` · `uncommitted` · `tests/held.test.ts` (14) · `playtest: pending` (Snowline)
+
+`src/held.ts`: what goes on for as long as something is so, its level and tone moved from moment to moment.
+- `Drift(random, lo, hi, every, ease)` (a wandering value) and `Gusts(random)` (a swell, flurries on it, buffeting): from Snowline, exact (the tests hold the originals as fixtures).
+- `Loop(ctx, buffer, random, rate)`: a looping buffer that can be stopped and started again. It first starts at a rolled place; each later `start()` picks up where the loop would have been by then, to the frame. `tune(rate, tc, live)` moves its rate.
+- `Layer(ctx, out, make, { filters, pan, sends, rests })`: a source through filters into a level and a pan. `make` makes and starts the source and returns `{ node, stop() }` (plus anything the owner wants to reach, e.g. its oscillators): it is `layer.live` while it sounds. `set(level, tc)`, `panTo`, `tune(n, freq)`.
+- **A layer rests.** Once it has been asked for nothing for ten time constants of its fade (87 dB down), its source is stopped; `set` above nothing makes a new one. It is "born resting": `make` is called once in the constructor, so whatever it rolls is rolled where it always was, and stopped at once.
+- **In Snowline:** every held sound (`Layer` in `platform/synth.ts` is this one bound to a layer of the mix; `looped` returns a `Loop`; the insects' oscillator groups and the aspens' two loops are `make` functions in `ambience.ts`). `TUNE.rest` (true) turns resting off to compare.
+- **Measured (2026-11-29, `npm run bench:sound` in Snowline, alone):**
+
+  | Scene | Before | Resting |
+  |---|---|---|
+  | Nothing to hear | 12.7% | 0.9% |
+  | A still meadow | 13.2% | 4.7% |
+  | Forest in rain | 13.6% | 6.1% |
+  | Dusk by the water | 15.1% | 9.8% |
+  | Thunderstorm by the falls | 13.9% | 8.0% |
+
+  In play, of 78 sources made when the sound starts, 72 are stopped at once.
+- **It changes nothing heard, checked three ways.** With resting off, sixteen solo clips render the same as before the port. With it on, the same sixteen are still the same (in each, what is silent stays silent, so nothing wakes). And `npm run bench:sound` ends with a scene that changes (rain, nothing, dusk insects, nothing, rain again) rendered resting and never resting: the same samples until something has rested and woken, and after that every octave band as loud in both within 0.06 dB (it fails over 0.5).
+- **Gotcha: after a wake the two renders are not the same samples, and can't be.** Three causes, each found by taking it away: an oscillator starts at phase 0 (the swarm's twelve beat differently); a loop played off its natural speed picks up within a frame of where it would have been, not on it (a browser starts a buffer on a whole frame); a filter's eased frequency starts from where it was when its node stopped being worked out. At a rate of 1 a loop's restart is exact.
+- **Gotcha:** anything with a tail that held sounds and one-shots feed must be held at two channels, or it is emptied when the last of them rests: Snowline's reverb pre-delay and the two filters on its way out are (`channelCountMode: 'explicit'`). Before resting, the always-running layers kept them fed by accident.
+- **Gotcha:** a source's own knobs (an oscillator's frequency, a loop's rate) are reached through `layer.live`, which is null while it rests. Work out the value first (it may step a `Drift`, and those rolls must happen whether or not the layer is awake), then set it if there is something to set.
+- **Gotcha:** two renders compared for a knob must be made one after the other. The rest check first started both at once, both read the knob the same way, and it reported a perfect match.
+- Still Snowline's own: `Held` (a recording in copies, each coming and going) in `ambience.ts`, built on `Layer`. Behemoth's `Hold` and its loops are not on `Layer` yet (step 4).

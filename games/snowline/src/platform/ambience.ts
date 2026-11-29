@@ -13,11 +13,11 @@
 // own sounds.
 // The weather and water play into the background layer of the mix (`bed`), the living things into `life`.
 
-import { Every } from '@html-games/sound';
+import { Drift, Every, Gusts, type LiveSource, type Loop } from '@html-games/sound';
 import type { Beds, Heard, Hearing, SourceKind } from '../sim/hearing.ts';
 import * as call from './calls.ts';
 import type { Samples } from './samples.ts';
-import { blip, burst, clamp, Drift, filter, Gusts, Layer, looped, panOf, rand, random, type Kit } from './synth.ts';
+import { blip, burst, clamp, filter, Layer, looped, panOf, rand, random, type Kit } from './synth.ts';
 import { TUNE } from './tune.ts';
 
 /** Mix levels: how loud each kind plays at loudness 1. */
@@ -44,8 +44,8 @@ class Held {
     this.spread = o.spread;
     this.parts = Array.from({ length: o.copies }, () => ({
       layer: new Layer(kit, looped(kit, buf, o.rates ? rand(o.rates[0], o.rates[1]) : (o.rate ?? 1) * rand(0.95, 1.07)), [filter(kit.ctx, 'lowpass', 12000)], 0, o.verb ?? 0),
-      near: new Drift(o.near[0], o.near[1], o.every, o.ease),
-      pan: new Drift(-1, 1, [0.6, 2.5], 0.8),
+      near: new Drift(random, o.near[0], o.near[1], o.every, o.ease),
+      pan: new Drift(random, -1, 1, [0.6, 2.5], 0.8),
     }));
   }
 
@@ -73,7 +73,7 @@ class FallsVoice implements WaterVoice {
   private readonly roar: Layer;
   private readonly water: Layer;
   /** A fall is steadier than wind, but each part of it still comes and goes a little. */
-  private readonly heave = [new Drift(0.8, 1.08, [1.5, 5], 1.5), new Drift(0.8, 1.08, [1, 4], 1.2), new Drift(0.7, 1.1, [0.8, 3], 0.9)];
+  private readonly heave = [new Drift(random, 0.8, 1.08, [1.5, 5], 1.5), new Drift(random, 0.8, 1.08, [1, 4], 1.2), new Drift(random, 0.7, 1.1, [0.8, 3], 0.9)];
 
   constructor(kit: Kit, samples: Samples) {
     const c = kit.ctx;
@@ -107,9 +107,9 @@ class StreamVoice implements WaterVoice {
   private readonly high: Layer | null = null;
   private readonly trickle: Layer | null = null;
   private readonly riffle: Layer | null = null;
-  private readonly swell = new Drift(0.75, 1.15, [3, 9], 2.5);
+  private readonly swell = new Drift(random, 0.75, 1.15, [3, 9], 2.5);
   /** Moving water shifts all the time: its low and high parts come and go apart, several times a second. */
-  private readonly shift = [new Drift(0.5, 1.2, [0.2, 0.9], 0.25), new Drift(0.45, 1.25, [0.12, 0.6], 0.15)];
+  private readonly shift = [new Drift(random, 0.5, 1.2, [0.2, 0.9], 0.25), new Drift(random, 0.45, 1.25, [0.12, 0.6], 0.15)];
 
   constructor(kit: Kit, samples: Samples) {
     const c = kit.ctx;
@@ -159,7 +159,7 @@ class LakeVoice implements WaterVoice {
   private readonly rec: Held | null;
   private readonly laps = new Every(random);
   /** Waves come in sets: a few close together, then a wait. */
-  private readonly sets = new Drift(0.2, 1, [4, 12], 2);
+  private readonly sets = new Drift(random, 0.2, 1, [4, 12], 2);
 
   constructor(kit: Kit, samples: Samples) {
     this.kit = kit;
@@ -218,6 +218,18 @@ class Voices<V extends WaterVoice> {
 
 // ---- Wind ----
 
+/** Loops that sound together as one source: each into its own node, all of them heard at `out`. */
+function both(out: AudioNode, ...parts: [Loop, AudioNode][]): () => LiveSource {
+  return () => {
+    const live = parts.map(([loop, into]) => {
+      const src = loop.start();
+      src.node.connect(into);
+      return src;
+    });
+    return { node: out, stop: () => live.forEach((src) => src.stop()) };
+  };
+}
+
 class Wind {
   private readonly kit: Kit;
   private readonly body: Layer;
@@ -225,11 +237,11 @@ class Wind {
   private readonly whistles: Layer[];
   private readonly sough: Layer[];
   private readonly leaves: Layer[];
-  private readonly gust = new Gusts();
+  private readonly gust = new Gusts(random);
   /** The trees on each side answer the same gust, one side more than the other as it passes. */
-  private readonly sides = [new Gusts(), new Gusts()];
-  private readonly sway = new Drift(-0.5, 0.5, [3, 8], 3);
-  private readonly whistleAt = [new Drift(700, 1500, [2, 6], 2), new Drift(1100, 1900, [2, 6], 2)];
+  private readonly sides = [new Gusts(random), new Gusts(random)];
+  private readonly sway = new Drift(random, -0.5, 0.5, [3, 8], 3);
+  private readonly whistleAt = [new Drift(random, 700, 1500, [2, 6], 2), new Drift(random, 1100, 1900, [2, 6], 2)];
   private readonly knocks = new Every(random);
   private readonly creaks = new Every(random);
 
@@ -247,11 +259,14 @@ class Wind {
       const sum = c.createGain();
       const rustle = c.createGain();
       rustle.gain.value = 0.55;
-      looped(kit, kit.pink).connect(filter(c, 'bandpass', 1500, 0.5)).connect(rustle).connect(sum);
+      const hiss = looped(kit, kit.pink);
+      const band = filter(c, 'bandpass', 1500, 0.5);
+      band.connect(rustle).connect(sum);
       const patter = c.createGain();
       patter.gain.value = 0.3;
-      looped(kit, kit.drops, rand(0.4, 0.5)).connect(patter).connect(sum);
-      return new Layer(kit, sum, [filter(c, 'lowpass', 3200, 0.5)], p);
+      const taps = looped(kit, kit.drops, rand(0.4, 0.5));
+      patter.connect(sum);
+      return new Layer(kit, both(sum, [hiss, band], [taps, patter]), [filter(c, 'lowpass', 3200, 0.5)], p);
     });
   }
 
@@ -329,21 +344,21 @@ class Rain {
   private readonly wash: Layer;
   private readonly drops: Layer;
   private readonly plops: Layer;
-  private readonly dropsSrc: AudioBufferSourceNode;
-  private readonly plopsSrc: AudioBufferSourceNode;
+  private readonly dropsLoop: Loop;
+  private readonly plopsLoop: Loop;
   /** Rain comes in sheets: heavier and lighter over many seconds, with a shiver in it. */
-  private readonly sheets = new Drift(0.7, 1.15, [3, 10], 3);
-  private readonly shiver = new Drift(0.8, 1.1, [0.3, 1.2], 0.3);
+  private readonly sheets = new Drift(random, 0.7, 1.15, [3, 10], 3);
+  private readonly shiver = new Drift(random, 0.8, 1.1, [0.3, 1.2], 0.3);
   /**
    * The hiss of heavy rain out in the open: the downpour recording was made from indoors and has almost
    * nothing above 4 kHz (8 kHz band 6 dB under the steady rain's), so heavy rain sounded like being inside
    * (the user, 2026-11-28). A bright, matted wash over it puts the top back.
    */
   private readonly top: Layer;
-  private readonly topShiver = new Drift(0.75, 1.15, [0.2, 0.9], 0.25);
+  private readonly topShiver = new Drift(random, 0.75, 1.15, [0.2, 0.9], 0.25);
   /** Drops falling off the leaves and needles, and the overhang's lip, one by one. */
   private readonly drips = new Every(random);
-  private readonly dripBursts = new Drift(0.3, 1.4, [1, 5], 1.5);
+  private readonly dripBursts = new Drift(random, 0.3, 1.4, [1, 5], 1.5);
   private readonly kit: Kit;
 
   constructor(kit: Kit, samples: Samples) {
@@ -358,10 +373,10 @@ class Rain {
     }
     // Most of rain is the rain all round, where no one drop can be told from the next: a soft, matted wash.
     this.wash = new Layer(kit, looped(kit, kit.pink), [filter(c, 'bandpass', 800, 0.35), filter(c, 'lowpass', 3200)]);
-    this.dropsSrc = looped(kit, kit.drops);
-    this.drops = new Layer(kit, this.dropsSrc, [filter(c, 'lowpass', 4500)]);
-    this.plopsSrc = looped(kit, kit.plops);
-    this.plops = new Layer(kit, this.plopsSrc, [filter(c, 'lowpass', 2500)]);
+    this.dropsLoop = looped(kit, kit.drops);
+    this.drops = new Layer(kit, this.dropsLoop, [filter(c, 'lowpass', 4500)]);
+    this.plopsLoop = looped(kit, kit.plops);
+    this.plops = new Layer(kit, this.plopsLoop, [filter(c, 'lowpass', 2500)]);
   }
 
   update(h: Hearing | null, now: number, dt: number): void {
@@ -379,9 +394,9 @@ class Rain {
     this.wash.tune(1, m.cut, 0.8);
     this.drops.set(sep * m.drops * 0.7, 0.8);
     this.drops.tune(0, m.cut * 1.4, 0.8);
-    this.dropsSrc.playbackRate.setTargetAtTime(m.pitch, now, 0.5);
+    this.dropsLoop.tune(m.pitch, 0.5, this.drops.live);
     this.plops.set(sep * m.plops * 0.5, 0.8);
-    this.plopsSrc.playbackRate.setTargetAtTime(m.low, now, 0.5);
+    this.plopsLoop.tune(m.low, 0.5, this.plops.live);
   }
 
   /**
@@ -432,15 +447,41 @@ class Rain {
 
 // ---- Insects ----
 
+/** Oscillators sounding together as one source (made afresh each time their layer wakes). */
+type Tones = LiveSource & { oscs: OscillatorNode[] };
+
+/** Sawtooths at these pitches, each into its own node (or straight out, when there is one and no `into`), all heard at `out`. */
+function tones(ctx: BaseAudioContext, parts: { base: number; into?: AudioNode }[], out?: AudioNode): () => Tones {
+  return () => {
+    const oscs = parts.map(({ base, into }) => {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = base;
+      if (into) o.connect(into);
+      o.start();
+      return o;
+    });
+    return {
+      node: out ?? oscs[0]!,
+      oscs,
+      stop: () =>
+        oscs.forEach((o) => {
+          o.stop();
+          o.disconnect();
+        }),
+    };
+  };
+}
+
 class Insects {
   private readonly kit: Kit;
   /** Mosquitoes at the ear: each comes and goes, and wavers in pitch as it flies about. */
-  private readonly whines: { osc: OscillatorNode; layer: Layer; near: Drift; pan: Drift; pitch: Drift; base: number }[];
-  private readonly swarm: Layer;
-  private readonly cloud: { osc: OscillatorNode; base: number; d: Drift }[];
-  private readonly mill = new Drift(0.45, 1.2, [0.8, 4], 1);
-  private readonly flies: { osc: OscillatorNode; base: number; d: Drift; g: GainNode; near: Drift }[];
-  private readonly fly: Layer;
+  private readonly whines: { layer: Layer<Tones>; near: Drift; pan: Drift; pitch: Drift; base: number }[];
+  private readonly swarm: Layer<Tones>;
+  private readonly cloud: { base: number; d: Drift }[];
+  private readonly mill = new Drift(random, 0.45, 1.2, [0.8, 4], 1);
+  private readonly flies: { base: number; d: Drift; g: GainNode; near: Drift }[];
+  private readonly fly: Layer<Tones>;
   /** Crickets: each keeps its own time, sings a while, and stops a while. */
   private readonly chirps: { every: Every; pan: number; freq: number; pace: number; far: number; until: number; singing: boolean }[];
   private readonly samples: Samples;
@@ -466,40 +507,26 @@ class Insects {
     const swarmBuf = samples.loop('swarm') ?? samples.loop('flies');
     this.swarmRec = swarmBuf ? new Held(kit, swarmBuf, { copies: 7, near: [0.25, 1], every: [0.25, 1.4], ease: 0.3, spread: 0.6, verb: 0.15, rates: [1.9, 3.4] }) : null;
     this.fliesRec = rec('flies', { copies: 2, near: [-0.4, 1], every: [0.4, 2.2], ease: 0.45, spread: 0.3 });
-    const osc = (type: OscillatorType, f: number) => {
-      const o = c.createOscillator();
-      o.type = type;
-      o.frequency.value = f;
-      o.start();
-      return o;
-    };
     this.whines = [0, 1, 2].map(() => {
       const base = rand(520, 700);
-      const o = osc('sawtooth', base);
-      return { osc: o, base, layer: new Layer(kit, o, [filter(c, 'bandpass', 1400, 0.8), filter(c, 'lowpass', 5000)]), near: new Drift(-0.9, 1, [0.7, 3], 0.7), pan: new Drift(-1, 1, [0.4, 1.5], 0.5), pitch: new Drift(-1, 1, [0.1, 0.4], 0.15) };
+      return { base, layer: new Layer(kit, tones(c, [{ base }]), [filter(c, 'bandpass', 1400, 0.8), filter(c, 'lowpass', 5000)]), near: new Drift(random, -0.9, 1, [0.7, 3], 0.7), pan: new Drift(random, -1, 1, [0.4, 1.5], 0.5), pitch: new Drift(random, -1, 1, [0.1, 0.4], 0.15) };
     });
     // Under it, the hum of the cloud: a dozen thin whines, each wandering in pitch on its own, beating
     // against each other.
     const sum = c.createGain();
     sum.gain.value = 0.3;
-    this.cloud = Array.from({ length: 12 }, () => {
-      const base = rand(430, 780);
-      const o = osc('sawtooth', base);
-      o.connect(sum);
-      return { osc: o, base, d: new Drift(-1, 1, [0.15, 0.9], 0.2) };
-    });
-    this.swarm = new Layer(kit, sum, [filter(c, 'bandpass', 1100, 0.9), filter(c, 'lowpass', 3000)], 0, 0.15);
+    this.cloud = Array.from({ length: 12 }, () => ({ base: rand(430, 780), d: new Drift(random, -1, 1, [0.15, 0.9], 0.2) }));
+    this.swarm = new Layer(kit, tones(c, this.cloud.map(({ base }) => ({ base, into: sum })), sum), [filter(c, 'bandpass', 1100, 0.9), filter(c, 'lowpass', 3000)], 0, 0.15);
     const fsum = c.createGain();
     this.flies = [0, 1, 2, 3].map(() => {
       const base = rand(160, 240);
-      const o = osc('sawtooth', base);
       const g = c.createGain();
       g.gain.value = 0;
-      o.connect(g).connect(fsum);
+      g.connect(fsum);
       // Each fly circles: near and loud, then off again.
-      return { osc: o, base, d: new Drift(-1, 1, [0.08, 0.5], 0.1), g, near: new Drift(0, 1, [0.3, 1.8], 0.35) };
+      return { base, d: new Drift(random, -1, 1, [0.08, 0.5], 0.1), g, near: new Drift(random, 0, 1, [0.3, 1.8], 0.35) };
     });
-    this.fly = new Layer(kit, fsum, [filter(c, 'lowpass', 1600), filter(c, 'highpass', 140)], 0, 0.05);
+    this.fly = new Layer(kit, tones(c, this.flies.map(({ base, g }) => ({ base, into: g })), fsum), [filter(c, 'lowpass', 1600), filter(c, 'highpass', 140)], 0, 0.05);
     this.chirps = [-0.7, 0.2, 0.75, -0.25, 0.5].map((pan) => ({ every: new Every(random), pan, freq: rand(3900, 4800), pace: rand(0.9, 1.1), far: rand(0.25, 1), until: 0, singing: random() < 0.6 }));
   }
 
@@ -510,7 +537,8 @@ class Insects {
       const near = Math.max(0, m.near.step(now, dt));
       m.layer.set(this.whineRec ? 0 : whine * 0.02 * near * near, 0.2);
       m.layer.panTo(m.pan.step(now, dt), 0.2);
-      m.osc.frequency.setTargetAtTime(m.base * (1 + 0.04 * m.pitch.step(now, dt) + 0.03 * near), now, 0.05);
+      const pitch = m.base * (1 + 0.04 * m.pitch.step(now, dt) + 0.03 * near);
+      m.layer.live?.oscs[0]!.frequency.setTargetAtTime(pitch, now, 0.05);
     }
     const sw = h?.sources.find((s) => s.kind === 'swarm') ?? null;
     // Seven copies at about a third each are about as loud as the old three.
@@ -519,18 +547,22 @@ class Insects {
     if (sw) {
       this.swarm.panTo(panOf(sw.dir, sw.dist));
       this.swarm.tune(1, cutoff(sw));
-      for (const v of this.cloud) v.osc.frequency.setTargetAtTime(v.base * (1 + 0.05 * v.d.step(now, dt)), now, 0.08);
+      this.cloud.forEach((v, k) => {
+        const pitch = v.base * (1 + 0.05 * v.d.step(now, dt));
+        this.swarm.live?.oscs[k]!.frequency.setTargetAtTime(pitch, now, 0.08);
+      });
     }
     const fl = h?.sources.find((s) => s.kind === 'flies') ?? null;
     this.fliesRec?.set(fl ? fl.level * fl.level * MIX.flies * 9 : 0, now, dt, fl ? panOf(fl.dir, fl.dist) : 0, fl ? cutoff(fl) : undefined);
     this.fly.set(fl && !this.fliesRec ? fl.level * fl.level * MIX.flies : 0, 0.3);
     if (fl) {
       this.fly.panTo(panOf(fl.dir, fl.dist));
-      for (const f of this.flies) {
-        f.osc.frequency.setTargetAtTime(f.base * (1 + 0.12 * f.d.step(now, dt)), now, 0.05);
+      this.flies.forEach((f, k) => {
+        const pitch = f.base * (1 + 0.12 * f.d.step(now, dt));
+        this.fly.live?.oscs[k]!.frequency.setTargetAtTime(pitch, now, 0.05);
         const near = f.near.step(now, dt);
         f.g.gain.setTargetAtTime(near * near, now, 0.1);
-      }
+      });
     }
     // Crickets: the warmer, the faster (about 7 chirps a minute a degree, plus 30).
     const cr = h?.beds.crickets ?? 0;
@@ -580,7 +612,7 @@ export class Ambience {
   private readonly fireRec: Held | null;
   private readonly crackleRec: Held | null;
   private readonly chorusRec: Held | null;
-  private readonly flames = new Drift(0.4, 1.2, [0.3, 1.4], 0.4);
+  private readonly flames = new Drift(random, 0.4, 1.2, [0.3, 1.4], 0.4);
   private readonly birds = new Every(random);
   private readonly thunders = new Every(random);
   private rumbling = false;

@@ -11,6 +11,7 @@
 //   node scripts/listen.mjs --solo [--only name,name]            -> renders/listen/solo/: each sound on its own
 //                                                                  (scripts/solo.mjs), and index.html to play them
 //   --out dir   writes there instead of renders/listen (to compare with what's there, and leave it be)
+//   --tune a=b,c=d   sets knobs in src/platform/tune.ts for every render (e.g. rest=false: no held sound rests)
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -28,6 +29,7 @@ const flag = (name, fallback) => {
 };
 const only = flag('only', '').split(',').filter(Boolean);
 const seconds = Number(flag('seconds', '16'));
+const tune = Object.fromEntries(flag('tune', '').split(',').filter(Boolean).map((kv) => kv.split('=')).map(([k, v]) => [k, v === 'true' ? true : v === 'false' ? false : Number(v)]));
 const out = resolve(process.env.INIT_CWD ?? process.cwd(), flag('out', resolve(root, 'renders/listen')));
 mkdirSync(out, { recursive: true });
 
@@ -108,7 +110,7 @@ try {
       const file = `${n}-${sc.name}.wav`;
       rows.push({ ...sc, n, file });
       if (only.length && !only.includes(sc.name)) continue;
-      const r = await b.evaluate(`window.__snowlineListen(${sc.seconds ?? seconds}, ${JSON.stringify(sc.events ?? [])}, ${JSON.stringify(sc.h)}, ${JSON.stringify(sc.tune ?? {})})`);
+      const r = await b.evaluate(`window.__snowlineListen(${sc.seconds ?? seconds}, ${JSON.stringify(sc.events ?? [])}, ${JSON.stringify(sc.h)}, ${JSON.stringify({ ...tune, ...sc.tune })})`);
       const buf = Buffer.from(r.wav, 'base64');
       writeFileSync(resolve(dir, file), buf);
       spectrogram(resolve(dir, file));
@@ -160,7 +162,7 @@ try {
       ${sc.fire ? 's.fires.push({ x: p.x + 1, y: p.y, fuel: 300, coals: 0, banked: false, smoke: 0, signal: false });' : ''}
     })()`);
     // Hold time still for the render: the loop keeps running, but the hearing is taken once.
-    const r = await b.evaluate(`window.__snowlineListen(${seconds}, ${JSON.stringify(sc.events ?? [])})`);
+    const r = await b.evaluate(`window.__snowlineListen(${seconds}, ${JSON.stringify(sc.events ?? [])}, undefined, ${JSON.stringify(tune)})`);
     const file = resolve(out, `${sc.name}.wav`);
     const buf = Buffer.from(r.wav, 'base64');
     writeFileSync(file, buf);

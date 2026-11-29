@@ -53,6 +53,12 @@ export function fakeContext(sampleRate = 44100) {
     createBiquadFilter: () => node('biquad', { type: 'lowpass', frequency: param(350), Q: param(1), gain: param(0) }),
     createStereoPanner: () => node('panner', { pan: param(0) }),
     createDynamicsCompressor: () => node('compressor', { threshold: param(-24), knee: param(30), ratio: param(12), attack: param(0.003), release: param(0.25) }),
+    createBufferSource: () => {
+      const n = node('source', { buffer: null, loop: false, playbackRate: param(1), started: [] as number[][], stopped: 0 });
+      n.start = (when = 0, offset = 0) => void (n.started as number[][]).push([when, offset]);
+      n.stop = () => void (n.stopped = (n.stopped as number) + 1);
+      return n;
+    },
     createBuffer: (channels: number, length: number, rate: number) => {
       const data = Array.from({ length: channels }, () => new Float32Array(length));
       return { numberOfChannels: channels, length, sampleRate: rate, duration: length / rate, getChannelData: (c: number) => data[c]! };

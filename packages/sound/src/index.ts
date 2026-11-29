@@ -3,6 +3,7 @@
 // and the mix's layers, scheduling, a live context's life).
 
 export { bench, benchLines, median, pauseCost, summarize, type BenchResult, type BenchRun } from './bench.ts';
+export { Drift, Gusts, Layer, Loop, type LiveSource } from './held.ts';
 export { bandedTail, type BandedTail } from './impulse.ts';
 export { quietWhenHidden } from './life.ts';
 export { bus, master, type Bus, type LimiterSpec, type Master } from './mix.ts';

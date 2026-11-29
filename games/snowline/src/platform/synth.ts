@@ -6,7 +6,8 @@
 // code goes through `random`, which is Math.random in play and seeded in an offline render (audio.ts), so
 // the same render comes out the same twice.
 
-import { channel, dice, noiseBuffer } from '@html-games/sound';
+import { channel, dice, Layer as HeldLayer, Loop, noiseBuffer, type LiveSource } from '@html-games/sound';
+import { TUNE } from './tune.ts';
 
 export const random = dice();
 
@@ -165,6 +166,11 @@ export function makeVerb(ctx: BaseAudioContext, out: AudioNode): AudioNode {
   conv.buffer = ir;
   const pre = ctx.createDelay(1);
   pre.delayTime.value = 0.09;
+  // Held at two channels: when nothing is feeding it (every held sound resting, the last call over) it
+  // would drop to one, and a browser empties a delay line whose channel count changes, cutting what
+  // was still on its way to the echo.
+  pre.channelCount = 2;
+  pre.channelCountMode = 'explicit';
   const g = ctx.createGain();
   g.gain.value = 0.5;
   pre.connect(conv).connect(g).connect(out);
@@ -180,14 +186,12 @@ export function filter(ctx: BaseAudioContext, type: BiquadFilterType, freq: numb
   return f;
 }
 
-/** A looping noise or texture, started at a random place. `rate` plays it faster and higher, or slower and lower. */
-export function looped(kit: Kit, buf: AudioBuffer, rate = 1): AudioBufferSourceNode {
-  const src = kit.ctx.createBufferSource();
-  src.buffer = buf;
-  src.loop = true;
-  src.playbackRate.value = rate;
-  src.start(kit.ctx.currentTime, random() * (buf.duration - 0.5));
-  return src;
+/**
+ * A looping noise or texture, begun at a random place. `rate` plays it faster and higher, or slower and
+ * lower. It can be stopped and started again where it would have been (a `Layer` does, when it rests).
+ */
+export function looped(kit: Kit, buf: AudioBuffer, rate = 1): Loop {
+  return new Loop(kit.ctx, buf, random, rate);
 }
 
 /** Where a short sound goes: panned, with some of it into the echo (more for far things). */
@@ -259,35 +263,14 @@ export function bubble(kit: Kit, o: Placed & { freq: number; gain: number }): vo
   blip(kit, { ...o, to: o.freq * rand(1.4, 2.2), dur: dur * 2.5, attack: 0.001 });
 }
 
-/** A held tone or noise whose level is set by hand: a loop through filters into a gain and a panner. */
-export class Layer {
-  readonly gain: GainNode;
-  readonly pan: StereoPannerNode;
-  readonly filters: BiquadFilterNode[];
-  private readonly kit: Kit;
-
-  constructor(kit: Kit, src: AudioNode, filters: BiquadFilterNode[], pan = 0, verb = 0) {
-    this.kit = kit;
-    this.filters = filters;
-    const placed = channel(kit.ctx, kit.out, { level: 0, pan, sends: verb > 0 ? [{ to: kit.verb, level: verb }] : [] });
-    this.gain = placed.level!;
-    this.pan = placed.pan;
-    let node: AudioNode = src;
-    for (const f of filters) node = node.connect(f);
-    node.connect(this.gain);
-  }
-
-  set(v: number, tc = 0.5): void {
-    this.gain.gain.setTargetAtTime(Math.max(0, v), this.kit.ctx.currentTime, tc);
-  }
-
-  panTo(p: number, tc = 0.6): void {
-    this.pan.pan.setTargetAtTime(clamp(p, -1, 1), this.kit.ctx.currentTime, tc);
-  }
-
-  /** Move the n-th filter's frequency. */
-  tune(n: number, freq: number, tc = 0.4, at?: number): void {
-    this.filters[n]?.frequency.setTargetAtTime(freq, at ?? this.kit.ctx.currentTime, tc);
+/**
+ * A held tone or noise whose level is set by hand: a source through filters into a gain and a panner, in
+ * a layer of the mix. The source is a loop, or a function that makes and starts whatever it is (called
+ * again each time the layer wakes: it rests, its source stopped, while it can't be heard; `TUNE.rest`).
+ */
+export class Layer<S extends LiveSource = LiveSource> extends HeldLayer<S> {
+  constructor(kit: Kit, source: Loop | (() => S), filters: BiquadFilterNode[], pan = 0, verb = 0) {
+    super(kit.ctx, kit.out, (source instanceof Loop ? () => source.start() : source) as () => S, { filters, pan, sends: verb > 0 ? [{ to: kit.verb, level: verb }] : [], rests: TUNE.rest });
   }
 }
 
@@ -296,50 +279,4 @@ const EAST = [0, 0.7, 1, 0.7, 0, -0.7, -1, -0.7] as const;
 export function panOf(dir: number, dist: number): number {
   if (dir < 0) return 0;
   return EAST[dir]! * 0.85 * clamp(dist / 3, 0.35, 1);
-}
-
-/**
- * A slowly wandering value in 0–1 (gusts, swells): heads for a new random target every so often, eased.
- * `step` it with the time passed.
- */
-export class Drift {
-  v: number;
-  private target: number;
-  private next = 0;
-  private readonly lo: number;
-  private readonly hi: number;
-  private readonly every: [number, number];
-  private readonly ease: number;
-
-  constructor(lo: number, hi: number, every: [number, number], ease: number) {
-    this.lo = lo;
-    this.hi = hi;
-    this.every = every;
-    this.ease = ease;
-    this.v = rand(lo, hi);
-    this.target = this.v;
-  }
-
-  step(now: number, dt: number): number {
-    if (now >= this.next) {
-      this.target = rand(this.lo, this.hi);
-      this.next = now + rand(this.every[0], this.every[1]);
-    }
-    this.v += (this.target - this.v) * clamp(dt / this.ease, 0, 1);
-    return this.v;
-  }
-}
-
-/**
- * Wind never holds still: a slow swell (the air rising and dying over many seconds), quicker flurries on
- * it, and the buffeting within those. 0 in a lull, 1 at the top of a gust.
- */
-export class Gusts {
-  private readonly swell = new Drift(0.03, 1, [3, 10], 2.2);
-  private readonly flurry = new Drift(0, 1, [0.5, 2.2], 0.5);
-  private readonly buffet = new Drift(0.6, 1, [0.08, 0.4], 0.1);
-
-  step(now: number, dt: number): number {
-    return this.swell.step(now, dt) * (0.35 + 0.65 * this.flurry.step(now, dt)) * this.buffet.step(now, dt);
-  }
 }

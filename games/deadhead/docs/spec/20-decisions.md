@@ -2,6 +2,20 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-11-30: made while building the playtest kit (provisional — confirm with user)
+
+| Decision | SPEC |
+|---|---|
+| Scenes are played on the preset form from the URL's seed, `tour-1` if none (the tour's sector), and replace the save; the URL's query is cleared once played, so a reload resumes the run and the panel's links jump again. *Provisional — confirm with user* | 17.6 |
+| `market` and `hall` are ashore at the start port (the first visit a player makes), not the first job's port; `docked` is ashore at the first job's port with the cargo handed over. An extra scene, `arrived` (docked there, still aboard), starts the tour's hand-over section. Scenes under way (`underway`, `crew`, `customs`, `month3` if flying) end paused. Scenes cast off as a player would: take the helm, plot, cast off, "fill it for me", lapse; events get the first sure choice. *Provisional — confirm with user* | 17.6 |
+| `customs` is reached honestly: deliver the first job (for the cash), find a back room there or at the nearest port in reach (a full tank first), buy up to 8 t of a good banned there and at the nearest port where it is banned too (keeping the fuel money), sail, and stop in the docking stage, before customs at the berth. Whether customs looks is the seed's own roll. It can't be reached on every seed (e.g. `c7`, `scene-2`); the page says why and offers `tour-1`. *Provisional — confirm with user* | 13.4, 17.6 |
+| `payday` is the last day of the month (day 30, 09:00) after two hands are signed on at the start and the first job is delivered: wages and the bill fall due at the next 1st. `month3` is bot v2 alone to day 60. *Provisional — confirm with user* | 17.6, 17.7 |
+| Dev speeds: action 16× and 32× (160 and 320 steps a second), lapse 6 h a second (360); they live in the page, not `GameState`, so they change nothing the sim sees. *Skip to arrival* and *Pass 1 / 7 days* step the sim with recorded commands (lapse under way, the dock office's wait in port) and stop at an event, an incident, or the customs paper; they are not cheats. All three are in the dev panel, not the top bar (the tour's pictures stay as they were). *Provisional — confirm with user* | 4.3, 17.6 |
+| Cheats (+5,000 marks, a drive fault, add a hand, fire an event; the tour's customs shortcut) write state. They are kept out of `GameState` (its hash and save schema 7 unchanged): a list in `deadhead/dev` with each cheat's tick and the number of commands recorded before it, so a replay applies it in the same place and matches. Any cheat marks the run DEV-TOUCHED in the panel and the replay. A hand added under way is drawn at the port she is bound for. *Provisional — confirm with user* | 17.4, 17.6 |
+| The replay file is `{ setup, recorded, cheats, devTouched, ticks, hash, scene }`; `npm run replay` fails (exit 1) when the hash differs. The dev panel's words live in `platform/dev.ts`, not the text table, so they don't ship. *Provisional — confirm with user* | 17.6, 18.4 |
+| The tour is in sections (`form deck port slip fault handover event customs crew win builder`); with none named it is played through from the form as before; named, each starts from its scene. Shots are named `<section>-<n>-<name>.png`. Its waits on walking, repairs, and lapses run at the dev speeds (32×, 6 h/s). `--changed` keeps the last set in `renders/tour-prev` and lists shots differing by more than 0.5% of pixels (a channel off by more than 24): two played-through runs differ by up to about 0.5% from lapse timing. *Provisional — confirm with user* | 17.6 |
+| The bot and the sweep run on `node:worker_threads`, the cores up to 8, one seed (bot) or 25 sectors (sweep) at a time; `--check` proves the bot's runs identical. The two slowest property tests moved to their own files so they run beside the rest. `npm run test:quick` leaves out the property files. *Provisional — confirm with user* | 17.6, 17.7 |
+
 ## 2026-11-30: made while building the first job (provisional — confirm with user)
 
 | Decision | SPEC |

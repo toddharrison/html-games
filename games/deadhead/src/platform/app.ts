@@ -23,17 +23,12 @@ import { createCourseSlip } from '../ui/course.ts';
 import { openEnding } from '../ui/ending.ts';
 import { createEventSlip } from '../ui/event.ts';
 import { createNoticePaper } from '../ui/law.ts';
-import { GOODS } from '../content/goods.ts';
-import { authorityHere, customs } from '../sim/law.ts';
-import { lawAt } from '../sim/market.ts';
 import { createPlanner } from '../ui/planner.ts';
 import { createPortPanel, type PortTab } from '../ui/port.ts';
 import { createSlip } from '../ui/slip.ts';
 import { hintFor, itemHinted, type Hint } from '../ui/hints.ts';
 import { stepDone } from '../sim/firstJob.ts';
 import { ashore } from '../sim/commands.ts';
-import { eventById, fire } from '../sim/events.ts';
-import { stationSpot } from '../sim/tasks.ts';
 import { createMapPanel } from '../ui/mapPanel.ts';
 import { openSetupForm } from '../ui/setup.ts';
 import { targetAt } from '../ui/targets.ts';
@@ -58,10 +53,19 @@ export interface Session {
 
 /** Start the page: resume the saved run if there is one that can be carried on, else the application form. */
 export function startApp(root: HTMLElement): void {
+  // Dev server only: a jump-to scene (`?scene=<name>&seed=<seed>`, platform/dev.ts) replaces the saved run.
+  if (import.meta.env.DEV) {
+    const q = new URLSearchParams(location.search);
+    const scene = q.get('scene');
+    if (scene) {
+      void import('./dev.ts').then((dev) => dev.openScene(root, scene, q.get('seed'), (session, notice, ui, name) => runScreen(root, session, notice, false, { fresh: true, scene: name, ui })));
+      return;
+    }
+  }
   const store = pageStore();
   const saved = loadRun(store);
   if (saved?.ok) {
-    runScreen(root, { state: saved.state, recorded: saved.recorded }, say('save.resumed'), false);
+    runScreen(root, { state: saved.state, recorded: saved.recorded }, say('save.resumed'), false, { fresh: false, scene: null, ui: null });
     return;
   }
   applicationForm(root, saved ? say('save.refused', { reason: say(saved.reason, saved.slots) }) : null);
@@ -77,14 +81,30 @@ function applicationForm(root: HTMLElement, notice: string | null): void {
     sign: (setup) => {
       saveLastSetup(store, setup);
       form.close();
-      openGeneration(root, setup, (sector) => runScreen(root, { state: newGame(setup, sector), recorded: [] }, notice, notice !== null));
+      openGeneration(root, setup, (sector) => runScreen(root, { state: newGame(setup, sector), recorded: [] }, notice, notice !== null, { fresh: true, scene: null, ui: null }));
     },
   });
 }
 
-function runScreen(root: HTMLElement, session: Session, notice: string | null, warn: boolean): void {
+/** How the run screen was come to, for the dev panel (platform/dev.ts): a new run or a resumed one, from a scene or not. */
+interface Opening {
+  fresh: boolean;
+  scene: string | null;
+  ui: { port: PortTab } | null;
+}
+
+function runScreen(root: HTMLElement, session: Session, notice: string | null, warn: boolean, opening: Opening): void {
   const store = pageStore();
   const queue: Command[] = [];
+  /** Apply the queued commands at a step boundary, recording the ones the sim takes (SPEC 17.4). */
+  const flush = () => {
+    for (const cmd of queue.splice(0)) {
+      if (applyCommand(session.state, cmd)) session.recorded.push({ at: session.state.tick, cmd });
+    }
+  };
+  /** The dev panel's extra speeds (dev server only): steps a second, or null for the clock's own. */
+  let devRate: () => number | null = () => null;
+  let stopDev = () => {};
   const plan = getPlan(session.state.ship.plan);
   let marks = session.state.saveMarks;
   let stopLoop = () => {};
@@ -189,6 +209,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const startAgain = () => {
     deleteRun(store);
     stopLoop();
+    stopDev();
     input.dispose();
     cam.dispose();
     document.removeEventListener('visibilitychange', onHidden);
@@ -298,54 +319,18 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     },
   });
 
-  // For scripts (npm run tour): read the run, and find a tile's centre on the canvas to click. `fireEvent`,
-  // `customs`, and `state()` writes are the tour's own shortcuts to an event, an arrest, and an ending; play
-  // never uses them.
-  // Dev server only (the tour runs there), so a built page can't change its run outside the commands.
-  if (import.meta.env.DEV) (window as unknown as { deadhead: unknown }).deadhead = {
-    state: () => session.state,
-    spot: (id: string) => stationSpot(plan, id),
-    course: (place: number) => {
-      map.open(session.state.sector.places[place]!.system);
-      course.open(session.state, place);
-    },
-    fireEvent: (id: string) => {
-      const e = eventById(id);
-      if (e) fire(session.state, e);
-    },
-    // A customs check that comes, with a load of something banned here put in the hold first, for the picture.
-    customs: (tons = 6) => {
-      const s = session.state;
-      if (s.ship.docked === null || !authorityHere(s)) return false;
-      const good = GOODS.find((g) => lawAt(s, s.ship.docked!, g) === 'banned');
-      if (!good) return false;
-      s.ship.cargo.push({ good, tons, job: -1, cost: 0 });
-      customs(s, true);
-      return s.law.notice !== null;
-    },
-    recorded: () => session.recorded,
-    camera: () => camera,
-    tile: (deck: number, x: number, y: number) => {
-      const o = layout.origins[deck]!;
-      const r = canvas.getBoundingClientRect();
-      return { x: r.left + o.x + (x + 0.5) * layout.scale, y: r.top + o.y + (y + 0.5) * layout.scale };
-    },
+  const stepOnce = () => {
+    step(session.state);
+    if (session.state.saveMarks !== marks) {
+      marks = session.state.saveMarks;
+      save();
+    }
   };
-
   stopLoop = startLoop({
     state: () => session.state,
-    commands: () => {
-      for (const cmd of queue.splice(0)) {
-        if (applyCommand(session.state, cmd)) session.recorded.push({ at: session.state.tick, cmd });
-      }
-    },
-    step: () => {
-      step(session.state);
-      if (session.state.saveMarks !== marks) {
-        marks = session.state.saveMarks;
-        save();
-      }
-    },
+    commands: flush,
+    step: stepOnce,
+    rate: () => devRate(),
     draw: (alpha) => {
       const s = session.state;
       const key = deckKey(s, layout);
@@ -417,4 +402,23 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       }
     },
   });
+  // The playtest kit (SPEC 17.6): the dev panel, scenes' openings, and `window.deadhead` for the tour. Dev
+  // server only, so a built page can't change its run outside the commands.
+  if (import.meta.env.DEV) {
+    void import('./dev.ts').then((dev) => {
+      stopDev = dev.attachDev({
+        session, plan, version: VERSION, fresh: opening.fresh, scene: opening.scene, ui: opening.ui, host: hud.root,
+        flush, step: stepOnce, save, canvas,
+        notice: (text, w = false) => hud.notice(text, w),
+        openPort: (tab) => port.open(session.state, tab),
+        course: (place) => {
+          map.open(session.state.sector.places[place]!.system);
+          course.open(session.state, place);
+        },
+        camera: () => camera,
+        layout: () => layout,
+        rate: (f) => (devRate = f),
+      });
+    });
+  }
 }

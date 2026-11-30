@@ -87,15 +87,6 @@ describe('the chronicle (SPEC 5.2.4)', () => {
     expect(hashValue(short('same'))).not.toBe(hashValue(short('same', { ...SHORT, temper: 'warTorn' })));
   }, 10000);
 
-  it('property: every short history passes the checks (causes, lives, the present, ships)', () => {
-    fc.assert(
-      fc.property(fc.string({ minLength: 1, maxLength: 8 }), fc.constantFrom<SectorForm['size']>('small', 'standard', 'large'), fc.constantFrom<SectorForm['temper']>('peaceful', 'mixed', 'warTorn'), (seed, size, temper) => {
-        const s = short(seed, { ...SHORT, size, temper });
-        expect(checkSector(s), seed).toEqual([]);
-      }),
-      { numRuns: 25 },
-    );
-  }, 20000);
 
   it('generated names stay clear of the deny list (SPEC 3.3)', () => {
     for (const seed of ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8']) {

@@ -30,6 +30,7 @@ import { CAPTAIN, newGame } from '../sim/newGame.ts';
 import { fillPlan, fillWatchBill } from '../sim/planner.ts';
 import { timeToRun } from '../sim/flight.ts';
 import { supplyOffer } from '../sim/port.ts';
+import type { Setup } from '../sim/setup.ts';
 import type { Command, GameState, Job, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { ownTons, sellRefused } from '../sim/trade.ts';
@@ -71,8 +72,10 @@ const WORTH_A_DAY = 60;
 const TANK_SPARE = 5;
 const STOPOVER_DAYS = 0.3;
 
-export function playBot(seed: string, o: BotOptions = {}): BotRun {
-  const s = newGame(seed);
+/** `from`: a seed (on the preset form) or a whole form. */
+export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
+  const s = newGame(from);
+  const seed = s.seed;
   const recorded: Recorded[] = [];
   const maxDays = o.maxDays ?? 1800;
   const reserve = o.reserve ?? 8000;

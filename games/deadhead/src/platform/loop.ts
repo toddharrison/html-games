@@ -22,6 +22,8 @@ export interface LoopHooks {
   step(): void;
   /** Draw; `alpha` is how far the sim is into its next step, 0-1. */
   draw(alpha: number): void;
+  /** Steps a second to run at instead of the clock's (the dev panel's extra speeds), or null. */
+  rate?(): number | null;
 }
 
 /** Start the loop; returns a function that stops it. */
@@ -37,7 +39,9 @@ export function startLoop(h: LoopHooks): () => void {
     if (s.clock.paused) {
       carry = 0;
     } else {
-      const plan = frameSteps(carry, elapsed, stepsPerSecond(s.clock));
+      // A dev speed may need more steps a frame than the cap allows (it still drops a backlog).
+      const boost = h.rate?.() ?? null;
+      const plan = boost ? frameSteps(carry, elapsed, boost, Math.max(MAX_STEPS_PER_FRAME, Math.ceil(boost / 15))) : frameSteps(carry, elapsed, stepsPerSecond(s.clock));
       carry = plan.carry;
       for (let i = 0; i < plan.steps; i++) {
         const pace = s.clock.pace;

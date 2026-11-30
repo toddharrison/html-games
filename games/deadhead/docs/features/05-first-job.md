@@ -3,7 +3,7 @@
 Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
 
 ## 37. The first job and the shipper's slip
-`first job · uncommitted · playtest: pending · SPEC 4.5.1, 7.1, 9.5, 18.6`
+`first job · 7fb460f · playtest: pending · SPEC 4.5.1, 7.1, 9.5, 18.6`
 - Data `content/tutorial.ts` (`FIRST_JOB`: 20 t, fee 1,500, 3 days' slack, 10 fuel left, board size 2, 2 days near; `SLIP_STEPS` nine; `SLIP_HINTS` where each points); words `content/text/tutorial.ts`.
 - `sim/firstJob.ts`: `chooseFirstPort` (rules `work`, `far`, `reach`, `nearest`, first that finds one; SPEC 4.5.1), `cargoFor` (20 t legal at both ends, the destination's shortest; no good: a sealed packet), `signFirstJob` at `newGame` (before the board; the cargo from the port's stock; `log.firstJob`), `firstJobStep` each step (the hand-over at the airlock of its port: `jobs.ts` `settle`; the ticks), `readBoard`, `putSlip`, `nextStep`, `stepDone`. `GameState.first: { job, rule, handed, slip: { done[9], away } | null }`; schema 7. Commands `readBoard`, `slip`.
 - `jobs.ts` `deliver` skips the first contract until it is signed for; `settle` hands over one job. The first board's old short haul is gone.

@@ -1,24 +1,39 @@
 // A tour (SPEC 17.6): drives the real page in headless Chromium through the lender's application, the
 // generation screen, the chart, the gazetteer, the logbook, and the first job by the shipper's slip (the helm,
 // the course, casting off, the watch bill, the fault seen from a zoomed view, the repair, docking, the slip put
-// away and taken out, the cargo signed for, the job board, a hand signed on), the back room and a customs
-// check with the sheet in the dock office, then the ship builder on each
-// ship, and saves a screenshot of each step to renders/tour/. Exits non-zero if the page threw. A smoke test
-// as much as a picture book.
+// away and taken out, the cargo signed for, the job board, a hand signed on), an event, a customs check with
+// the sheet in the dock office, crew, the win, then the ship builder on each ship, and saves a screenshot of
+// each step to renders/tour/. Exits non-zero if the page threw. A smoke test as much as a picture book.
 //
-//   npm run tour [-- --out dir]      (TOUR_W and TOUR_H set the window, 1366x768 by default; TOUR_SEED the sector)
+// It is in sections. With none named it plays them all in one run from the form, as a player would. Named,
+// each starts from its jump-to scene (src/tools/scenes.ts, the dev server's `?scene=`), so one part of the
+// game can be looked at in seconds. Lapses run at the dev panel's 6 h a second.
+//
+//   npm run tour [-- <section...>] [--changed [--threshold P]] [--out dir]
+//     sections: form deck port slip fault handover event customs crew win builder
+//     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
+//       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
+//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-1).
 
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
 import { openBrowser, sleep } from '@html-games/sound/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
-const outAt = args.indexOf('--out');
-const outDir = resolve(root, outAt >= 0 ? args[outAt + 1] : 'renders/tour');
-rmSync(outDir, { recursive: true, force: true });
-mkdirSync(outDir, { recursive: true });
+const valueOf = (name) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const outDir = resolve(root, valueOf('--out') ?? 'renders/tour');
+const changed = args.includes('--changed');
+const threshold = Number(valueOf('--threshold') ?? 0.5);
+const named = args.filter((a, i) => !a.startsWith('--') && !['--out', '--threshold'].includes(args[i - 1]));
+
+const seed = process.env.TOUR_SEED ?? 'tour-1';
+const SHIPS = ['dray', 'whippet', 'bullock'];
+const t0 = Date.now();
 
 const server = await createServer({ root, logLevel: 'error', server: { port: 0 } });
 await server.listen();
@@ -26,10 +41,14 @@ const base = server.resolvedUrls.local[0];
 const width = Number(process.env.TOUR_W ?? 1366);
 const height = Number(process.env.TOUR_H ?? 768);
 const b = await openBrowser({ width, height, name: 'deadhead' });
+
+/** The section being played, and its shot count: files are `<section>-<shot>-<name>.png`, so a section's are the same named or not. */
+let sectionAt = 0;
 let n = 0;
+const pad = (x) => String(x).padStart(2, '0');
 const shot = async (name) => {
   await sleep(250);
-  const file = join(outDir, `${String(++n).padStart(2, '0')}-${name}.png`);
+  const file = join(outDir, `${pad(sectionAt)}-${pad(++n)}-${name}.png`);
   writeFileSync(file, await b.screenshot());
   console.log(file);
 };
@@ -55,341 +74,514 @@ const wheel = async (deck, x, y, notches) => {
   })()`);
 };
 const key = (k) => b.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true }))`);
-const seed = process.env.TOUR_SEED ?? 'tour-1';
-const SHIPS = ['dray', 'whippet', 'bullock'];
+const tab = (i) => b.evaluate(`[...document.querySelectorAll('.port-panel .tab')][${i}].click()`);
+const papersShut = () => b.evaluate("document.querySelector('.overlay.port-panel')?.hidden !== false");
+/** The port's papers: the Ashore button walks her to the airlock, or opens them if she is there. */
+const papers = async () => {
+  if (await papersShut()) await button('port');
+  await waitFast("!document.querySelector('.overlay.port-panel').hidden", 30000);
+};
+const closePapers = async () => {
+  if (!(await papersShut())) await b.evaluate("document.querySelector('.port-panel button.close').click()");
+};
+const slipNext = () => b.evaluate("document.querySelector('.slip-steps li.next .line')?.textContent ?? '(done)'");
+/** The dev panel's extra speed for lapses (6 h a second): the sim is the same, only sooner. */
+const fastLapse = (on) => b.evaluate(`window.deadhead.boost(0, ${on})`);
+/** Wait for something the sim has to walk or work its way to, at the dev panel's 32x action and 6 h/s lapse. */
+const waitFast = async (expr, ms = 60000) => {
+  await b.evaluate('window.deadhead.boost(32, true)');
+  try {
+    await b.waitFor(expr, ms);
+  } finally {
+    await b.evaluate('window.deadhead.boost(0, false)');
+  }
+};
+const lockSpot = () => b.evaluate("window.deadhead.spot('lock')");
 
+/** Open the page on a jump-to scene, with the deck view fitted. */
+const scene = async (name) => {
+  await b.evaluate("localStorage.removeItem('deadhead/view')").catch(() => {});
+  await b.goto(`${base}?scene=${name}&seed=${encodeURIComponent(seed)}`);
+  await b.waitFor('window.deadhead && document.querySelector(".centre canvas") && !document.querySelector(".dev-scene-note")', 30000);
+  await sleep(300);
+};
+
+const SECTIONS = [
+  {
+    // The lender's application (SPEC 4.5) and the clerk (SPEC 5.2.8), on a fixed reference.
+    name: 'form',
+    scene: null,
+    run: async () => {
+      await b.goto(base);
+      await b.waitFor('document.querySelector(".application") || window.deadhead');
+      await b.evaluate("localStorage.removeItem('deadhead/run'); localStorage.removeItem('deadhead/settings'); localStorage.removeItem('deadhead/view'); localStorage.removeItem('deadhead/dev')");
+      await b.goto(base);
+      await b.waitFor('document.querySelector(".application")');
+      await b.evaluate(`(() => { const i = document.querySelector('input.seed'); i.value = ${JSON.stringify(seed)}; i.dispatchEvent(new Event('input')); })()`);
+      await shot('application');
+      await b.evaluate("document.querySelectorAll('.application fieldset')[2]?.scrollIntoView()");
+      await shot('application-help');
+      await b.evaluate("document.querySelector('.sign-here button.sign').click()");
+      // The clerk looks it up: part way, then skipped to the present.
+      await b.waitFor('document.querySelector(".generating")');
+      await sleep(3000);
+      await shot('generating');
+      await b.evaluate("[...document.querySelectorAll('.generating button')].find((x) => x.textContent.startsWith('Skip'))?.click()");
+      await b.waitFor("!document.querySelector('.generating button.sign').hidden", 30000);
+      await shot('present');
+      await b.evaluate("document.querySelector('.generating button.sign').click()");
+      await b.waitFor('window.deadhead && document.querySelector(".centre canvas")');
+      await shot('start');
+    },
+  },
+  {
+    // The camera (SPEC 18.2), the chart, a system, the gazetteer, and the logbook at the desk (SPEC 5.8, 8.11).
+    name: 'deck',
+    scene: 'start',
+    run: async () => {
+      await wheel(0, 12, 17, -6);
+      await shot('zoomed-gallery');
+      await wheel(1, 15, 22, -4);
+      await shot('zoomed-engine');
+      await key('Home');
+      await button('map');
+      await shot('map');
+      await b.evaluate(`(() => {
+        const s = window.deadhead.state().sector;
+        const c = document.querySelector('.map-panel canvas');
+        const r = c.getBoundingClientRect();
+        const sc = Math.min(r.width / 1000, r.height / 700);
+        const y = s.systems[s.places[s.start.port].system];
+        const x = r.left + (r.width - 1000 * sc) / 2 + y.x * sc, yy = r.top + (r.height - 700 * sc) / 2 + y.y * sc;
+        c.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: yy, bubbles: true }));
+        c.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: yy, bubbles: true }));
+      })()`);
+      await shot('map-system');
+      await b.evaluate("document.querySelector('.map-panel button.close').click()");
+      await button('almanac');
+      await shot('gazetteer');
+      await b.evaluate("[...document.querySelectorAll('.almanac .tab')][1].click()");
+      await b.evaluate("document.querySelector('.almanac .index a')?.click()");
+      await b.evaluate("document.querySelector('.almanac button.why')?.click()");
+      await shot('government');
+      await b.evaluate("document.querySelector('.almanac button.close').click()");
+      await at(0, 9, 6);
+      await menu('Read the logbook');
+      await waitFast("!document.querySelector('.overlay.logbook').hidden", 30000);
+      await shot('logbook');
+      await b.evaluate("document.querySelector('.overlay.logbook button.close').click()");
+    },
+  },
+  {
+    // Ashore through the airlock (SPEC 4.2, 18.6): the dock office, the market board, the back room, the job
+    // board, the lender.
+    name: 'port',
+    scene: 'start',
+    run: async () => {
+      const lock = await lockSpot();
+      await at(lock.deck, lock.x, lock.y);
+      await shot('lock-menu');
+      await menu('Go ashore');
+      await waitFast("!document.querySelector('.overlay.port-panel').hidden", 30000);
+      await shot('port-dock');
+      await tab(1);
+      await shot('port-market');
+      // The back room (SPEC 6, 13; 18.6): a pencilled note in the market board's margin, where a good is banned.
+      const margin = await b.evaluate("(() => { const x = document.querySelector('.port-panel .margin-note button'); x?.click(); return !!x; })()");
+      if (margin) {
+        await b.waitFor('window.deadhead.state().law.rooms.length > 0', 10000);
+        await sleep(300);
+        await shot('port-backroom');
+      } else console.log('no back room at the start port');
+      await tab(2);
+      await shot('port-jobs');
+      // A job going the first job's way is taken too (anything else would be left undone).
+      const along = await b.evaluate(`(() => {
+        const s = window.deadhead.state();
+        const i = s.board.findIndex((j) => j.to === s.first.job.to);
+        const x = i >= 0 ? [...document.querySelectorAll('.port-panel .slip button')][i] : null;
+        if (x && !x.disabled) x.click();
+        return !!(x && !x.disabled);
+      })()`);
+      if (along) {
+        await sleep(300);
+        await shot('port-job-taken');
+      } else console.log("nothing on the board goes the first job's way");
+      await tab(3);
+      await shot('port-lender');
+      await closePapers();
+    },
+  },
+  {
+    // The first job by the shipper's slip (SPEC 4.5, 18.6), to casting off: 1, the helm, ringed in pencil, its
+    // menu marking Take the helm; 2, the course from the slip's own line; 3, Cast off; 4, the watch bill.
+    name: 'slip',
+    scene: 'start',
+    run: async () => {
+      await at(0, 11, 3, false);
+      await shot('slip-start');
+      await at(0, 11, 3);
+      await shot('slip-helm-menu');
+      await menu('Take the helm');
+      await waitFast('window.deadhead.state().first.slip.done[0]', 30000);
+      await sleep(300);
+      console.log(`slip: next is "${await slipNext()}"`);
+      await b.evaluate("document.querySelector('.shipper-slip .slip-link').click()");
+      await sleep(300);
+      await shot('course');
+      await b.evaluate("document.querySelector('.course-slip button.sign').click()");
+      await sleep(200);
+      await b.evaluate("document.querySelector('.map-panel button.close').click()");
+      await b.waitFor('window.deadhead.state().first.slip.done[1]', 10000);
+      // The captain stands at the helm's use spot now: the console itself is the tile above.
+      await at(0, 11, 2, false);
+      await shot('hover-helm');
+      await at(0, 11, 2);
+      await shot('helm-menu');
+      await menu('Cast off');
+      await b.evaluate("document.querySelectorAll('.top button.speed')[2].click()");
+      await waitFast('window.deadhead.state().flight !== null', 30000);
+      // The watch bill comes up as she casts off (SPEC 10.3); the slip marks Fill it for me, then Go.
+      await b.waitFor("!document.querySelector('.overlay.planner').hidden", 10000);
+      await shot('planner');
+      await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Fill')).click()");
+      await shot('planner-filled');
+      await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Go to')).click()");
+      await b.evaluate("document.querySelectorAll('.top button.speed')[2].click()");
+      await sleep(600);
+      await shot('cast-off');
+      console.log(`slip: next is "${await slipNext()}"`);
+    },
+  },
+  {
+    // The drive's fault (SPEC 9.5): seen zoomed in on the bridge (marked at the edge), centred by clicking the
+    // alert, repaired; the broken watch bill comes back (SPEC 10.4); lapse to the dock.
+    name: 'fault',
+    scene: 'fault',
+    run: async () => {
+      await waitFast('window.deadhead.state().alerts.length > 0', 120000);
+      await shot('fault');
+      await wheel(0, 11, 3, -8);
+      await shot('fault-offscreen');
+      await b.evaluate("document.querySelector('.alerts .alert').click()");
+      await shot('fault-centred');
+      await key('Home');
+      await at(1, 15, 24, false);
+      await shot('hover-drive');
+      await at(1, 15, 24);
+      await shot('drive-menu');
+      await menu('Repair');
+      await button('pause');
+      await waitFast("window.deadhead.state().people[0].task?.kind === 'repair' && window.deadhead.state().people[0].task.doing", 60000);
+      await shot('repairing');
+      await waitFast('window.deadhead.state().alerts.length === 0', 120000);
+      await b.waitFor("!document.querySelector('.overlay.planner').hidden", 10000);
+      await shot('replan');
+      await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Go to')).click()");
+      await waitFast('window.deadhead.state().flight === null', 180000);
+      await sleep(400);
+      await shot('docked');
+      console.log(`slip: next is "${await slipNext()}"`);
+    },
+  },
+  {
+    // The slip put away (a corner shows) and taken out at the desk; 7, ashore through the ringed airlock, the
+    // cargo signed for; 8, the job board; 9, the hiring hall, a hand signed on. Then a reload resumes the run.
+    name: 'handover',
+    scene: 'arrived',
+    run: async () => {
+      await b.evaluate("document.querySelector('.shipper-slip .slip-away').click()");
+      await b.waitFor('window.deadhead.state().first.slip.away', 10000);
+      await sleep(200);
+      await shot('slip-pocket');
+      await at(0, 9, 6);
+      await shot('desk-menu-slip');
+      await menu('Take out the shipper');
+      await waitFast('!window.deadhead.state().first.slip.away', 30000);
+      await sleep(300);
+      await shot('slip-out-again');
+      const lock = await lockSpot();
+      await at(lock.deck, lock.x, lock.y);
+      await shot('slip-lock-menu');
+      await menu('Go ashore');
+      await waitFast("!document.querySelector('.overlay.port-panel').hidden", 30000);
+      await b.waitFor('window.deadhead.state().first.handed', 10000);
+      await tab(0);
+      await sleep(300);
+      await shot('slip-handed');
+      await tab(2);
+      await b.waitFor('window.deadhead.state().first.slip.done[7]', 10000);
+      await sleep(300);
+      await shot('slip-board');
+      await tab(4);
+      await sleep(200);
+      await shot('slip-hall');
+      await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Sign for a wage') && !x.disabled)?.click()");
+      await b.waitFor('window.deadhead.state().first.slip.done.every((d) => d)', 10000);
+      await closePapers();
+      await sleep(1200);
+      await shot('slip-done');
+      console.log(`slip: ${await state('s.first.slip.done.filter((d) => d).length')} of 9 ticked; handed ${await state('s.first.handed')}; crew ${await state("s.people.filter((p) => p.role === 'crew').length")}`);
+      // Docking autosaved: a reload resumes the run where it was.
+      await b.goto(base);
+      await b.waitFor('window.deadhead');
+      await shot('resumed');
+    },
+  },
+  {
+    // An event (SPEC 14.1), called up for the picture (the dev panel's cheat), and a choice.
+    name: 'event',
+    scene: 'docked',
+    run: async () => {
+      await closePapers();
+      await b.evaluate("window.deadhead.fireEvent('harbourFee')");
+      await b.waitFor("!document.querySelector('.event-overlay').hidden", 10000);
+      await shot('event');
+      await b.evaluate("document.querySelectorAll('.event-slip .event-choice')[1].click()");
+      await sleep(300);
+      await shot('event-chosen');
+    },
+  },
+  {
+    // Customs on arrival (SPEC 13.4's stand-in, 13.6): the cheat puts a load of something banned here in the
+    // hold and calls a check that comes; the paper, then the sheet in the dock office, and the fine paid.
+    name: 'customs',
+    scene: 'docked',
+    run: async () => {
+      await closePapers();
+      const arrested = await b.evaluate('window.deadhead.customs(6)');
+      if (arrested) {
+        await b.waitFor("!document.querySelector('.notice-overlay').hidden", 10000);
+        await shot('customs-notice');
+        await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+        await b.evaluate("window.deadhead.cheat({ k: 'money', amount: 5000 })");
+        await papers();
+        await tab(0);
+        await b.evaluate("document.querySelector('.port-panel .sheet-slip')?.scrollIntoView()");
+        await shot('port-sheet');
+        await b.evaluate("[...document.querySelectorAll('.port-panel .sheet-slip button')].find((x) => !x.disabled)?.click()");
+        await sleep(400);
+        await shot('port-sheet-paid');
+        console.log(`customs: held ${await state('s.law.held')}, fines paid ${await state('s.tally.spent.fines')}`);
+      } else console.log('no government authority with a ban at this port: no customs picture');
+    },
+  },
+  {
+    // Crew (SPEC 12): the hiring hall's service books, two hands aboard, the articles and a book, a talk, a crew
+    // event, the pay packets on the mess table, and the watch bill with crew rows; then a trip with them aboard.
+    name: 'crew',
+    scene: 'docked',
+    run: async () => {
+      await papers();
+      await tab(4);
+      await shot('hall-book');
+      await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Haggle'))?.click()");
+      await sleep(300);
+      const sign = "[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Sign for a wage') && !x.disabled)?.click()";
+      // Played through, one hand is aboard from the slip's last step; from the scene, none. Two sign on in all.
+      await b.evaluate(sign);
+      await sleep(400);
+      if ((await state('s.hall.length')) > 0) await shot('hall-book-next');
+      if ((await state("s.people.filter((p) => p.role === 'crew').length")) < 2) {
+        await b.evaluate(sign);
+        await sleep(400);
+      }
+      console.log(`crew: ${await state("s.people.filter((p) => p.role === 'crew').length")} signed on`);
+      await closePapers();
+      await sleep(1500);
+      await shot('crew-aboard');
+      await button('crew');
+      await shot('articles');
+      await b.evaluate("[...document.querySelectorAll('.articles .article-card button')].find((x) => x.textContent === 'Their book')?.click()");
+      await sleep(300);
+      await shot('articles-book');
+      await b.evaluate("[...document.querySelectorAll('.articles .article-card button')].find((x) => x.textContent.startsWith('Talk'))?.click()");
+      await waitFast("window.deadhead.state().event?.id === 'talk'", 60000);
+      await b.waitFor("!document.querySelector('.event-overlay').hidden", 10000);
+      await shot('talk');
+      await b.evaluate("document.querySelectorAll('.event-slip .event-choice')[0].click()");
+      await sleep(300);
+      // A crew event: the two at odds (the tour's shortcut sets the bond), and the argument called up.
+      await b.evaluate('(() => { const s = window.deadhead.state(); if (s.bonds[0]) s.bonds[0].n = -60; })()');
+      await b.evaluate("window.deadhead.fireEvent('argument')");
+      await b.waitFor("!document.querySelector('.event-overlay').hidden", 10000);
+      await shot('crew-event');
+      await b.evaluate("document.querySelectorAll('.event-slip .event-choice')[0].click()");
+      await sleep(300);
+      // The pay packets: wages due (the tour's shortcut stands in for the 1st), made up at the mess table.
+      await b.evaluate('(() => { const s = window.deadhead.state(); for (const p of s.people) if (p.crew) p.crew.owed = p.crew.wage; })()');
+      const table = await b.evaluate("window.deadhead.spot('table')");
+      await at(table.deck, table.x + 2, table.y);
+      await menu('Make up the pay packets');
+      await waitFast("!document.querySelector('.overlay.packets').hidden", 30000);
+      await shot('packets');
+      await b.evaluate("document.querySelector('.packets-sheet button.sign')?.click()");
+      await sleep(400);
+      await shot('packets-paid');
+      await b.evaluate("document.querySelector('.packets-sheet button.close')?.click()");
+      // Cast off with crew: the watch bill has their rows, chalked up from the rota.
+      await b.evaluate("(() => { const s = window.deadhead.state(); const h = s.ship.docked; const d = s.sector.distances.filter((x) => x.a === h || x.b === h).sort((x, y) => x.hours - y.hours)[0]; window.deadhead.course(d.a === h ? d.b : d.a); })()");
+      await b.evaluate("document.querySelector('.course-slip button.sign')?.click()");
+      await sleep(200);
+      await b.evaluate("document.querySelector('.map-panel button.close')?.click()");
+      await at(0, 11, 3);
+      await menu('Cast off');
+      await waitFast('window.deadhead.state().flight !== null', 60000);
+      await b.waitFor("!document.querySelector('.overlay.planner').hidden", 10000);
+      await shot('bill-crew');
+      await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Fill')).click()");
+      await shot('bill-crew-filled');
+      await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Go to')).click()");
+      await b.evaluate("document.querySelectorAll('.top button.speed')[0].click()");
+      await sleep(2500);
+      await shot('crew-lapse');
+      await wheel(0, 12, 14, -5);
+      await sleep(800);
+      await shot('crew-lapse-zoomed');
+      await key('Home');
+      await b.evaluate("document.querySelectorAll('.top button.speed')[2].click()");
+      // Under way, answer whatever comes (an event: the first choice; an alert: lapse again), until she docks.
+      await fastLapse(true);
+      for (let i = 0; i < 1200 && (await state('s.flight !== null')); i++) {
+        await b.evaluate(`(() => {
+          const s = window.deadhead.state();
+          if (s.event) document.querySelectorAll('.event-slip .event-choice:not(:disabled)')[0]?.click();
+          else if (!document.querySelector('.overlay.planner').hidden) [...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Go to'))?.click();
+          else if (s.clock.paused) document.querySelector('.top button.pause').click();
+          else if (s.clock.pace === 'action' && s.alerts.length === 0 && s.flight) document.querySelector('.top button.pace').click();
+        })()`);
+        await sleep(200);
+      }
+      await fastLapse(false);
+      await shot('crew-docked');
+      console.log(`crew docked at ${await state('s.ship.docked')}; ${await state('s.people.length')} aboard; said ${await state('s.said.length')}`);
+    },
+  },
+  {
+    // The win (SPEC 4.4, 4.6): the tour's shortcut leaves a small sum owing, and it is paid at the desk.
+    name: 'win',
+    scene: 'docked',
+    run: async () => {
+      await b.evaluate('(() => { const s = window.deadhead.state(); s.debt.principal = 500; s.debt.due = 500; s.money += 1000; })()');
+      await papers();
+      await tab(3);
+      await shot('port-lender-docked');
+      const paid = await b.evaluate("(() => { const x = [...document.querySelectorAll('.port-panel button')].find((x) => x.textContent.startsWith('Pay it all') && !x.disabled); x?.click(); return !!x; })()");
+      if (!paid) {
+        // No desk or wire office at this port: the shortcut closes the file itself, for the picture.
+        console.log('no desk or wire office here: the ending is written in');
+        await closePapers();
+        await b.evaluate('(() => { const s = window.deadhead.state(); s.debt.paid += s.debt.principal; s.debt.principal = 0; s.debt.due = 0; s.ending = { kind: "free", t: s.time, flyOn: false }; })()');
+      }
+      await b.waitFor("document.querySelector('.overlay.ending')", 10000);
+      await shot('paid-in-full');
+      console.log(`docked at ${await state('s.ship.docked')}; ${await state('s.log.length')} log lines; save: ${await b.evaluate("localStorage.getItem('deadhead/run')?.length ?? 0")} chars`);
+    },
+  },
+  {
+    // The ship builder (SPEC 8.12), dev server only: each ship, with its checks.
+    name: 'builder',
+    scene: null,
+    run: async () => {
+      for (const ship of SHIPS) {
+        await b.goto(`${base}builder.html?ship=${ship}`);
+        await b.waitFor(`window.builder && window.builder.data().id === ${JSON.stringify(ship)}`, 30000);
+        await shot(`builder-${ship}`);
+        console.log(`builder ${ship}: ${await b.evaluate('window.builder.problems().length')} problems`);
+      }
+      await b.evaluate("[...document.querySelectorAll('.tools-row button')].find((x) => x.dataset.tool === 'fixtures').click()");
+      await shot('builder-fixtures');
+    },
+  },
+];
+
+const unknown = named.filter((x) => !SECTIONS.some((s) => s.name === x));
+if (unknown.length) {
+  console.error(`no tour section ${unknown.join(', ')}: ${SECTIONS.map((s) => s.name).join(' ')}`);
+  await b.close();
+  await server.close();
+  process.exit(2);
+}
+const playing = named.length ? SECTIONS.filter((s) => named.includes(s.name)) : SECTIONS;
+const prefixes = playing.map((s) => `${pad(SECTIONS.indexOf(s) + 1)}-`);
+
+// The last run's shots kept aside to compare with, then this run's sections cleared (all of them, played whole).
+const prevDir = `${outDir}-prev`;
+if (changed && existsSync(outDir)) {
+  rmSync(prevDir, { recursive: true, force: true });
+  cpSync(outDir, prevDir, { recursive: true });
+}
+if (!named.length) rmSync(outDir, { recursive: true, force: true });
+mkdirSync(outDir, { recursive: true });
+for (const f of readdirSync(outDir)) if (prefixes.some((p) => f.startsWith(p))) rmSync(join(outDir, f));
+
+const timings = [];
+let report = [];
 try {
-  await b.goto(base);
-  await b.waitFor('document.querySelector(".application") || window.deadhead');
-  await b.evaluate("localStorage.removeItem('deadhead/run'); localStorage.removeItem('deadhead/settings')");
-  await b.goto(base);
-  // The lender's application (SPEC 4.5): a fixed reference so the tour sees the same sector each time.
-  await b.waitFor('document.querySelector(".application")');
-  await b.evaluate(`(() => { const i = document.querySelector('input.seed'); i.value = ${JSON.stringify(seed)}; i.dispatchEvent(new Event('input')); })()`);
-  await shot('application');
-  await b.evaluate("document.querySelectorAll('.application fieldset')[2]?.scrollIntoView()");
-  await shot('application-help');
-  await b.evaluate("document.querySelector('.sign-here button.sign').click()");
-  // The clerk looks it up (SPEC 5.2.8): part way, then skipped to the present.
-  await b.waitFor('document.querySelector(".generating")');
-  await sleep(3000);
-  await shot('generating');
-  await b.evaluate("[...document.querySelectorAll('.generating button')].find((x) => x.textContent.startsWith('Skip'))?.click()");
-  await b.waitFor("!document.querySelector('.generating button.sign').hidden", 30000);
-  await shot('present');
-  await b.evaluate("document.querySelector('.generating button.sign').click()");
-  await b.waitFor('window.deadhead && document.querySelector(".centre canvas")');
-  await shot('start');
-  // The camera (SPEC 18.2): in on the hold gallery, then Home fits every deck again.
-  await wheel(0, 12, 17, -6);
-  await shot('zoomed-gallery');
-  await wheel(1, 15, 22, -4);
-  await shot('zoomed-engine');
-  await key('Home');
-  // The chart, a system, the gazetteer, and the logbook at the desk (SPEC 5.8, 8.11).
-  await button('map');
-  await shot('map');
-  await b.evaluate(`(() => {
-    const s = window.deadhead.state().sector;
-    const c = document.querySelector('.map-panel canvas');
-    const r = c.getBoundingClientRect();
-    const sc = Math.min(r.width / 1000, r.height / 700);
-    const y = s.systems[s.places[s.start.port].system];
-    const x = r.left + (r.width - 1000 * sc) / 2 + y.x * sc, yy = r.top + (r.height - 700 * sc) / 2 + y.y * sc;
-    c.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: yy, bubbles: true }));
-    c.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: yy, bubbles: true }));
-  })()`);
-  await shot('map-system');
-  await b.evaluate("document.querySelector('.map-panel button.close').click()");
-  await button('almanac');
-  await shot('gazetteer');
-  await b.evaluate("[...document.querySelectorAll('.almanac .tab')][1].click()");
-  await b.evaluate("document.querySelector('.almanac .index a')?.click()");
-  await b.evaluate("document.querySelector('.almanac button.why')?.click()");
-  await shot('government');
-  await b.evaluate("document.querySelector('.almanac button.close').click()");
-  await at(0, 9, 6);
-  await menu('Read the logbook');
-  await b.waitFor("!document.querySelector('.overlay.logbook').hidden", 30000);
-  await shot('logbook');
-  await b.evaluate("document.querySelector('.overlay.logbook button.close').click()");
-  // Ashore through the airlock (SPEC 4.2, 18.6): the dock office, the market board, the job board, the lender.
-  const lock = await b.evaluate("window.deadhead.spot('lock')");
-  await at(lock.deck, lock.x, lock.y);
-  await shot('lock-menu');
-  await menu('Go ashore');
-  await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
-  await shot('port-dock');
-  const tab = (i) => b.evaluate(`[...document.querySelectorAll('.port-panel .tab')][${i}].click()`);
-  await tab(1);
-  await shot('port-market');
-  // The back room (SPEC 6, 13; 18.6): a pencilled note in the market board's margin, where a good is banned.
-  const margin = await b.evaluate("(() => { const x = document.querySelector('.port-panel .margin-note button'); x?.click(); return !!x; })()");
-  if (margin) {
-    await b.waitFor("window.deadhead.state().law.rooms.length > 0", 10000);
-    await sleep(300);
-    await shot('port-backroom');
-  } else console.log('no back room at the start port');
-  await tab(2);
-  await shot('port-jobs');
-  // A job going the first job's way is taken too (anything else would be left undone).
-  const along = await b.evaluate(`(() => {
-    const s = window.deadhead.state();
-    const i = s.board.findIndex((j) => j.to === s.first.job.to);
-    const x = i >= 0 ? [...document.querySelectorAll('.port-panel .slip button')][i] : null;
-    if (x && !x.disabled) x.click();
-    return !!(x && !x.disabled);
-  })()`);
-  if (along) {
-    await sleep(300);
-    await shot('port-job-taken');
-  } else console.log('nothing on the board goes the first job\'s way');
-  await tab(3);
-  await shot('port-lender');
-  await b.evaluate("document.querySelector('.port-panel button.close').click()");
-  // The first job by the shipper's slip (SPEC 4.5, 18.6). 1: walk up to the helm, ringed in pencil; its menu marks
-  // Take the helm.
-  const slipNext = () => b.evaluate("document.querySelector('.slip-steps li.next .line')?.textContent ?? '(done)'");
-  await at(0, 11, 3, false);
-  await shot('slip-start');
-  await at(0, 11, 3);
-  await shot('slip-helm-menu');
-  await menu('Take the helm');
-  await b.waitFor("window.deadhead.state().first.slip.done[0]", 30000);
-  await sleep(300);
-  console.log(`slip: next is "${await slipNext()}"`);
-  // 2: the course, from the slip's own line to the chart; the course slip marks Plot this course.
-  await b.evaluate("document.querySelector('.shipper-slip .slip-link').click()");
-  await sleep(300);
-  await shot('course');
-  await b.evaluate("document.querySelector('.course-slip button.sign').click()");
-  await sleep(200);
-  await b.evaluate("document.querySelector('.map-panel button.close').click()");
-  await b.waitFor("window.deadhead.state().first.slip.done[1]", 10000);
-  // The captain stands at the helm's use spot now: the console itself is the tile above.
-  await at(0, 11, 2, false);
-  await shot('hover-helm');
-  // 3: cast off from the helm: the menu marks the plotted course.
-  await at(0, 11, 2);
-  await shot('helm-menu');
-  await menu('Cast off');
-  await b.evaluate("document.querySelectorAll('.top button.speed')[2].click()");
-  await b.waitFor('window.deadhead.state().flight !== null', 30000);
-  // 4: the watch bill comes up as she casts off (SPEC 10.3); the slip marks Fill it for me, then Go.
-  await b.waitFor("!document.querySelector('.overlay.planner').hidden", 10000);
-  await shot('planner');
-  await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Fill')).click()");
-  await shot('planner-filled');
-  await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Go to')).click()");
-  await b.evaluate("document.querySelectorAll('.top button.speed')[2].click()");
-  await sleep(600);
-  await shot('cast-off');
-  console.log(`slip: next is "${await slipNext()}"`);
-  await b.waitFor('window.deadhead.state().alerts.length > 0', 120000);
-  await shot('fault');
-  // Zoomed in on the bridge, the trouble is off screen: marked at the edge; clicking the alert centres it.
-  await wheel(0, 11, 3, -8);
-  await shot('fault-offscreen');
-  await b.evaluate("document.querySelector('.alerts .alert').click()");
-  await shot('fault-centred');
-  await key('Home');
-  await at(1, 15, 24, false);
-  await shot('hover-drive');
-  await at(1, 15, 24);
-  await shot('drive-menu');
-  await menu('Repair');
-  await button('pause');
-  await b.waitFor("window.deadhead.state().people[0].task?.kind === 'repair' && window.deadhead.state().people[0].task.doing", 60000);
-  await shot('repairing');
-  await b.waitFor('window.deadhead.state().alerts.length === 0', 120000);
-  // The plan broke: the watch bill comes back with what is left of it (SPEC 10.4).
-  await b.waitFor("!document.querySelector('.overlay.planner').hidden", 10000);
-  await shot('replan');
-  await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Go to')).click()");
-  await b.waitFor('window.deadhead.state().flight === null', 180000);
-  await sleep(400);
-  await shot('docked');
-  console.log(`slip: next is "${await slipNext()}"`);
-  // The slip put away: a corner of it shows; it comes out again at the captain's desk.
-  await b.evaluate("document.querySelector('.shipper-slip .slip-away').click()");
-  await b.waitFor("window.deadhead.state().first.slip.away", 10000);
-  await sleep(200);
-  await shot('slip-pocket');
-  await at(0, 9, 6);
-  await shot('desk-menu-slip');
-  await menu('Take out the shipper');
-  await b.waitFor("!window.deadhead.state().first.slip.away", 30000);
-  await sleep(300);
-  // 7: ashore through the airlock, ringed; the cargo is signed for at the dock office.
-  await shot('slip-out-again');
-  await at(lock.deck, lock.x, lock.y);
-  await shot('slip-lock-menu');
-  await menu('Go ashore');
-  await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
-  await b.waitFor("window.deadhead.state().first.handed", 10000);
-  await tab(0);
-  await sleep(300);
-  await shot('slip-handed');
-  // 8: the job board (its tab marked), 9: the hiring hall (marked next), a hand signed on.
-  await tab(2);
-  await b.waitFor("window.deadhead.state().first.slip.done[7]", 10000);
-  await sleep(300);
-  await shot('slip-board');
-  await tab(4);
-  await sleep(200);
-  await shot('slip-hall');
-  await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Sign for a wage') && !x.disabled)?.click()");
-  await b.waitFor("window.deadhead.state().first.slip.done.every((d) => d)", 10000);
-  await b.evaluate("document.querySelector('.port-panel button.close').click()");
-  await sleep(1200);
-  await shot('slip-done');
-  console.log(`slip: ${await state('s.first.slip.done.filter((d) => d).length')} of 9 ticked; handed ${await state('s.first.handed')}; crew ${await state("s.people.filter((p) => p.role === 'crew').length")}`);
-  // Docking autosaved: a reload resumes the run where it was.
-  await b.goto(base);
-  await b.waitFor('window.deadhead');
-  await shot('resumed');
-  // An event (SPEC 14.1), called up for the picture, and a choice.
-  await b.evaluate("window.deadhead.fireEvent('harbourFee')");
-  await b.waitFor("!document.querySelector('.event-overlay').hidden", 10000);
-  await shot('event');
-  await b.evaluate("document.querySelectorAll('.event-slip .event-choice')[1].click()");
-  await sleep(300);
-  await shot('event-chosen');
-  // Customs on arrival (SPEC 13.4's stand-in, 13.6): the tour's shortcut puts a load of something banned here
-  // in the hold and calls a check that comes; the paper, then the sheet in the dock office, and the fine paid.
-  const arrested = await b.evaluate('window.deadhead.customs(6)');
-  if (arrested) {
-    await b.waitFor("!document.querySelector('.notice-overlay').hidden", 10000);
-    await shot('customs-notice');
-    await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
-    await b.evaluate('window.deadhead.state().money += 5000');
-    // The Ashore button walks her to the airlock, or opens the papers if she is there.
-    await button('port');
-    await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
-    await tab(0);
-    await b.evaluate("document.querySelector('.port-panel .sheet-slip')?.scrollIntoView()");
-    await shot('port-sheet');
-    await b.evaluate("[...document.querySelectorAll('.port-panel .sheet-slip button')].find((x) => !x.disabled)?.click()");
-    await sleep(400);
-    await shot('port-sheet-paid');
-    console.log(`customs: held ${await state('s.law.held')}, fines paid ${await state('s.tally.spent.fines')}`);
-  } else console.log('no government authority with a ban at this port: no customs picture');
-  // Crew (SPEC 12): the hiring hall's service books, two hands signed on, the articles and a book, a talk, a crew
-  // event, the pay packets on the mess table, and the watch bill with crew rows; then a trip with them aboard.
-  if (await b.evaluate("document.querySelector('.overlay.port-panel').hidden")) {
-    // The Ashore button walks her to the airlock, or opens the papers if she is there.
-    await button('port');
-    await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
+  for (const s of playing) {
+    sectionAt = SECTIONS.indexOf(s) + 1;
+    n = 0;
+    const ts = Date.now();
+    if (named.length && s.scene) await scene(s.scene);
+    await s.run();
+    timings.push(`${s.name} ${((Date.now() - ts) / 1000).toFixed(1)} s`);
   }
-  await tab(4);
-  await shot('hall-book');
-  await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Haggle'))?.click()");
-  await sleep(300);
-  // One hand is aboard from the slip's last step; a second signs on.
-  await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Sign for a wage') && !x.disabled)?.click()");
-  await sleep(400);
-  if (await state('s.hall.length') > 0) await shot('hall-book-next');
-  console.log(`crew: ${await state("s.people.filter((p) => p.role === 'crew').length")} signed on`);
-  await b.evaluate("document.querySelector('.port-panel button.close').click()");
-  await sleep(1500);
-  await shot('crew-aboard');
-  await button('crew');
-  await shot('articles');
-  await b.evaluate("[...document.querySelectorAll('.articles .article-card button')].find((x) => x.textContent === 'Their book')?.click()");
-  await sleep(300);
-  await shot('articles-book');
-  await b.evaluate("[...document.querySelectorAll('.articles .article-card button')].find((x) => x.textContent.startsWith('Talk'))?.click()");
-  await b.waitFor("window.deadhead.state().event?.id === 'talk'", 60000);
-  await b.waitFor("!document.querySelector('.event-overlay').hidden", 10000);
-  await shot('talk');
-  await b.evaluate("document.querySelectorAll('.event-slip .event-choice')[0].click()");
-  await sleep(300);
-  // A crew event: the two at odds (the tour's shortcut sets the bond), and the argument called up.
-  await b.evaluate("(() => { const s = window.deadhead.state(); if (s.bonds[0]) s.bonds[0].n = -60; })()");
-  await b.evaluate("window.deadhead.fireEvent('argument')");
-  await b.waitFor("!document.querySelector('.event-overlay').hidden", 10000);
-  await shot('crew-event');
-  await b.evaluate("document.querySelectorAll('.event-slip .event-choice')[0].click()");
-  await sleep(300);
-  // The pay packets: wages due (the tour's shortcut stands in for the 1st), made up at the mess table.
-  await b.evaluate("(() => { const s = window.deadhead.state(); for (const p of s.people) if (p.crew) p.crew.owed = p.crew.wage; })()");
-  const table = await b.evaluate("window.deadhead.spot('table')");
-  await at(table.deck, table.x + 2, table.y);
-  await menu('Make up the pay packets');
-  await b.waitFor("!document.querySelector('.overlay.packets').hidden", 30000);
-  await shot('packets');
-  await b.evaluate("document.querySelector('.packets-sheet button.sign')?.click()");
-  await sleep(400);
-  await shot('packets-paid');
-  await b.evaluate("document.querySelector('.packets-sheet button.close')?.click()");
-  // Cast off with crew: the watch bill has their rows, chalked up from the rota.
-  await b.evaluate("(() => { const s = window.deadhead.state(); const h = s.ship.docked; const d = s.sector.distances.filter((x) => x.a === h || x.b === h).sort((x, y) => x.hours - y.hours)[0]; window.deadhead.course(d.a === h ? d.b : d.a); })()");
-  await b.evaluate("document.querySelector('.course-slip button.sign')?.click()");
-  await sleep(200);
-  await b.evaluate("document.querySelector('.map-panel button.close')?.click()");
-  await at(0, 11, 3);
-  await menu('Cast off');
-  await b.waitFor('window.deadhead.state().flight !== null', 60000);
-  await b.waitFor("!document.querySelector('.overlay.planner').hidden", 10000);
-  await shot('bill-crew');
-  await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Fill')).click()");
-  await shot('bill-crew-filled');
-  await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Go to')).click()");
-  await b.evaluate("document.querySelectorAll('.top button.speed')[0].click()");
-  await sleep(2500);
-  await shot('crew-lapse');
-  await wheel(0, 12, 14, -5);
-  await sleep(800);
-  await shot('crew-lapse-zoomed');
-  await key('Home');
-  await b.evaluate("document.querySelectorAll('.top button.speed')[2].click()");
-  // Under way, answer whatever comes (an event: the first choice; an alert: lapse again), until she docks.
-  for (let i = 0; i < 600 && (await state('s.flight !== null')); i++) {
-    await b.evaluate(`(() => {
-      const s = window.deadhead.state();
-      if (s.event) document.querySelectorAll('.event-slip .event-choice:not(:disabled)')[0]?.click();
-      else if (!document.querySelector('.overlay.planner').hidden) [...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Go to'))?.click();
-      else if (s.clock.paused) document.querySelector('.top button.pause').click();
-      else if (s.clock.pace === 'action' && s.alerts.length === 0 && s.flight) document.querySelector('.top button.pace').click();
-    })()`);
-    await sleep(400);
-  }
-  await shot('crew-docked');
-  console.log(`crew docked at ${await state('s.ship.docked')}; ${await state("s.people.length")} aboard; said ${await state('s.said.length')}`);
-  // The win (SPEC 4.4, 4.6): the tour's shortcut leaves a small sum owing, and it is paid at the desk.
-  await b.evaluate('(() => { const s = window.deadhead.state(); s.debt.principal = 500; s.debt.due = 500; s.money += 1000; })()');
-  if (await b.evaluate("document.querySelector('.overlay.port-panel').hidden")) {
-    // The Ashore button walks her to the airlock, or opens the papers if she is there.
-    await button('port');
-  }
-  await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
-  await tab(3);
-  await shot('port-lender-docked');
-  const paid = await b.evaluate("(() => { const x = [...document.querySelectorAll('.port-panel button')].find((x) => x.textContent.startsWith('Pay it all') && !x.disabled); x?.click(); return !!x; })()");
-  if (!paid) {
-    // No desk or wire office at this port: the shortcut closes the file itself, for the picture.
-    console.log('no desk or wire office here: the ending is written in');
-    await b.evaluate("document.querySelector('.port-panel button.close').click()");
-    await b.evaluate('(() => { const s = window.deadhead.state(); s.debt.paid += s.debt.principal; s.debt.principal = 0; s.debt.due = 0; s.ending = { kind: "free", t: s.time, flyOn: false }; })()');
-  }
-  await b.waitFor("document.querySelector('.overlay.ending')", 10000);
-  await shot('paid-in-full');
-  const where = await state('s.ship.docked');
-  console.log(`docked at ${where}; ${await state('s.log.length')} log lines; save: ${(await b.evaluate("localStorage.getItem('deadhead/run')?.length ?? 0"))} chars`);
-  // The ship builder (SPEC 8.12), dev server only: each ship, with its checks.
-  for (const ship of SHIPS) {
-    await b.goto(`${base}builder.html?ship=${ship}`);
-    await b.waitFor(`window.builder && window.builder.data().id === ${JSON.stringify(ship)}`, 30000);
-    await shot(`builder-${ship}`);
-    console.log(`builder ${ship}: ${await b.evaluate('window.builder.problems().length')} problems`);
-  }
-  await b.evaluate("[...document.querySelectorAll('.tools-row button')].find((x) => x.dataset.tool === 'fixtures').click()");
-  await shot('builder-fixtures');
+  if (changed) report = await compare();
 } finally {
   await b.close();
   await server.close();
 }
+console.log(`\ntour: ${playing.length === SECTIONS.length && !named.length ? 'all of it, played through' : `${playing.map((s) => s.name).join(', ')}, each from its scene`}, in ${((Date.now() - t0) / 1000).toFixed(1)} s (${timings.join(', ')})`);
+if (changed) {
+  console.log(report.join('\n'));
+  writeFileSync(join(outDir, 'changed.txt'), `${report.join('\n')}\n`);
+}
 if (b.errors.length > 0) {
   console.error('page errors:\n' + b.errors.join('\n'));
   process.exit(1);
+}
+
+/**
+ * Each of this run's shots against the last run's of the same name: the same bytes are the same; otherwise both
+ * are decoded in the browser and the pixels that differ by more than a little in any channel are counted.
+ */
+async function compare() {
+  const mine = readdirSync(outDir).filter((f) => f.endsWith('.png') && prefixes.some((p) => f.startsWith(p))).sort();
+  const before = existsSync(prevDir) ? readdirSync(prevDir).filter((f) => f.endsWith('.png') && prefixes.some((p) => f.startsWith(p))) : [];
+  await b.goto('about:blank');
+  const out = [];
+  let same = 0;
+  for (const f of mine) {
+    if (!before.includes(f)) {
+      out.push(`  new      ${f}`);
+      continue;
+    }
+    const a = readFileSync(join(outDir, f));
+    const p = readFileSync(join(prevDir, f));
+    if (a.equals(p)) {
+      same++;
+      continue;
+    }
+    const share = await b.evaluate(`(async () => {
+      const load = async (s) => createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob());
+      const [x, y] = await Promise.all([load(${JSON.stringify(a.toString('base64'))}), load(${JSON.stringify(p.toString('base64'))})]);
+      if (x.width !== y.width || x.height !== y.height) return 100;
+      const c = new OffscreenCanvas(x.width, x.height);
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(x, 0, 0);
+      const da = g.getImageData(0, 0, x.width, x.height).data;
+      g.clearRect(0, 0, x.width, x.height);
+      g.drawImage(y, 0, 0);
+      const db = g.getImageData(0, 0, x.width, x.height).data;
+      let n = 0;
+      for (let i = 0; i < da.length; i += 4) {
+        if (Math.abs(da[i] - db[i]) > 24 || Math.abs(da[i + 1] - db[i + 1]) > 24 || Math.abs(da[i + 2] - db[i + 2]) > 24) n++;
+      }
+      return (100 * n) / (x.width * x.height);
+    })()`);
+    if (share > threshold) out.push(`  changed  ${f}  ${share.toFixed(2)}% of pixels`);
+    else same++;
+  }
+  for (const f of before) if (!mine.includes(f)) out.push(`  gone     ${f}`);
+  return [`--changed: ${out.length} of ${mine.length} shots differ from the last run by more than ${threshold}% of pixels (${same} the same or within it; the last run's in ${prevDir})`, ...out];
 }

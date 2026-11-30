@@ -16,3 +16,6 @@ What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files b
 
 ## [The first job](features/05-first-job.md)
 §37. The first job and the shipper's slip
+
+## [The playtest kit](features/06-playtest-kit.md)
+§38. Jump-to scenes, dev time controls, the dev panel and its cheats, Copy replay and `npm run replay`, the tour by section and `--changed`, the bot and sweep in parallel, fast test loops

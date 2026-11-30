@@ -11,8 +11,10 @@ import { DAY, DAYS_PER_MONTH } from '../src/content/tuning.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { courseRefused } from '../src/sim/course.ts';
 import {
-  addCharge, authorityHere, backRoomHere, customs, customsChance, fencePrice, fineFor, informerChance, lawDay, smugglerPercent, standing, standingWord,
+  addCharge, authorityHere, backRoomHere, fencePrice, fineAt, informerChance, lawDay, smugglerPercent, standingAt, standingWord,
 } from '../src/sim/law.ts';
+import { customsChance, inspectAtBerth } from '../src/sim/inspection.ts';
+import { step } from '../src/sim/step.ts';
 import { GOOD_INDEX, lawAt, market, priceFactor, sellPrice } from '../src/sim/market.ts';
 import { newGame, SCHEMA } from '../src/sim/newGame.ts';
 import { arrive, portOf } from '../src/sim/port.ts';
@@ -46,6 +48,20 @@ function ashoreAt(seed: string, status: 'banned' | 'licensed' = 'banned'): { s: 
 
 function gov(s: GameState) {
   return authorityHere(s)!;
+}
+
+/** The port's own sheet's key (SPEC 13.1). */
+const portKey = (s: GameState) => `p${s.ship.docked}`;
+const here = (s: GameState) => standingAt(s, s.ship.docked!).sum;
+
+/** A check that comes (the tour's shortcut): everything aboard declared, let aboard, and the inspectors waited out. */
+function customs(s: GameState, sure = false): void {
+  inspectAtBerth(s, sure);
+  if (s.law.inspection) {
+    expect(applyCommand(s, { c: 'declare', goods: GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g)), answer: 'comply' })).toBe(true);
+    for (let n = 0; n < 20000 && s.law.inspection; n++) step(s);
+    expect(s.law.inspection).toBeNull();
+  }
 }
 
 describe('the back room', () => {
@@ -124,14 +140,15 @@ describe('the back room', () => {
     g.strictness.value = 5;
     g.corruption.value = 0;
     s.money = 10000000;
-    for (let n = 0; n < 300 && standing(s, g.polity) === 0; n++) {
+    for (let n = 0; n < 300 && here(s) === 0; n++) {
       applyCommand(s, { c: 'fence', side: 'buy', good, tons: 1 });
       applyCommand(s, { c: 'fence', side: 'sell', good, tons: 1 });
     }
     const c = s.sheets[0]!.charges[0]!;
     expect(c).toMatchObject({ offence: 'banned', severity: 2, cleared: '' });
     expect(s.log.some((l) => l.key === 'log.informer')).toBe(true);
-    expect(standingWord(standing(s, g.polity))).toBe('flagged');
+    expect(standingWord(here(s))).toBe('flagged');
+    expect(s.law.tips).toContain(g.polity);
   }, 20000);
 });
 
@@ -141,15 +158,14 @@ describe('customs on arrival', () => {
     const g = gov(s);
     g.strictness.value = 2;
     expect(customsChance(s, g)).toBe(LAW.customs.base + 2 * LAW.customs.perStrict);
-    addCharge(s, g.polity, 'banned', s.ship.docked!);
+    addCharge(s, portKey(s), 'banned', s.ship.docked!);
     expect(customsChance(s, g)).toBe(LAW.customs.base + 2 * LAW.customs.perStrict + 2 * LAW.customs.perPoint);
-    addCharge(s, g.polity, 'banned', s.ship.docked!);
+    addCharge(s, portKey(s), 'banned', s.ship.docked!);
     expect(customsChance(s, g)).toBe(100);
   });
 
   it('finds banned goods in the hold: a charge, seizure, the fine, and she is held until it is paid', () => {
     const { s, good } = ashoreAt('law-3');
-    const g = gov(s);
     s.ship.cargo.push({ good, tons: 3, job: -1, cost: 100 });
     customs(s, true);
     expect(s.ship.cargo.some((l) => l.good === good)).toBe(false);
@@ -158,7 +174,7 @@ describe('customs on arrival', () => {
     expect(n.sum).toBe(2);
     expect(n.fine).toBe(200 * 2 * 2);
     expect(n.days).toBe(0);
-    expect(s.law.held).toBe(g.polity);
+    expect(s.law.held).toBe(s.ship.docked);
     // The paper is read before anything else.
     expect(applyCommand(s, { c: 'payFines' })).toBe(false);
     expect(applyCommand(s, { c: 'noted' })).toBe(true);
@@ -170,7 +186,7 @@ describe('customs on arrival', () => {
     expect(applyCommand(s, { c: 'payFines' })).toBe(true);
     expect(s.money).toBe(5000 - 800);
     expect(s.law.held).toBe(-1);
-    expect(standing(s, g.polity)).toBe(0);
+    expect(here(s)).toBe(0);
     expect(s.sheets[0]!.charges[0]!.cleared).toBe('paid');
     expect(courseRefused(s, there, 'cruise')).not.toBe('why.held');
   });
@@ -196,21 +212,23 @@ describe('customs on arrival', () => {
     s.ship.cargo.push({ good, tons: 6, job: 900, cost: 0 });
     s.ship.docked = null;
     // Arrival runs customs first; force it by making her wanted there.
-    addCharge(s, s.sector.places[place]!.owner, 'bannedLoad', place);
-    addCharge(s, s.sector.places[place]!.owner, 'banned', place);
+    addCharge(s, `p${place}`, 'bannedLoad', place);
+    addCharge(s, `p${place}`, 'banned', place);
     const money = s.money;
     arrive(s, place);
     expect(s.law.notice).not.toBeNull();
     expect(s.ship.cargo.length).toBe(0);
+    // Delivery waits for the paper to be read.
+    expect(s.tally.failed).toBe(0);
+    applyCommand(s, { c: 'noted' });
     expect(s.tally.failed).toBe(1);
     expect(money - s.money).toBe(500);
   });
 
   it('wanted, she is arrested on contact with nothing in the hold', () => {
     const { s } = ashoreAt('law-3');
-    const g = gov(s);
-    addCharge(s, g.polity, 'bannedLoad', s.ship.docked!);
-    addCharge(s, g.polity, 'duty', s.ship.docked!);
+    addCharge(s, portKey(s), 'bannedLoad', s.ship.docked!);
+    addCharge(s, portKey(s), 'duty', s.ship.docked!);
     customs(s);
     expect(s.law.notice).toMatchObject({ found: [], sum: 4, fine: 200 * 9 + 200 });
   });
@@ -219,8 +237,7 @@ describe('customs on arrival', () => {
 describe('the penalties (SPEC 13.6)', () => {
   it('6-11: the fine and 10 days in a cell a point, the calendar and payday running', () => {
     const { s, good } = ashoreAt('law-4');
-    const g = gov(s);
-    addCharge(s, g.polity, 'bannedLoad', s.ship.docked!);
+    addCharge(s, portKey(s), 'bannedLoad', s.ship.docked!);
     s.ship.cargo.push({ good, tons: 8, job: -1, cost: 100 });
     customs(s, true);
     const n = s.law.notice!;
@@ -234,14 +251,13 @@ describe('the penalties (SPEC 13.6)', () => {
     expect(s.debt.billed).toBeGreaterThan(billed);
     expect(s.log.some((l) => l.key === 'log.released')).toBe(true);
     // Still held until the fine is paid.
-    expect(s.law.held).toBe(g.polity);
+    expect(s.law.held).toBe(s.ship.docked);
     expect(Math.floor(s.time / (DAY * DAYS_PER_MONTH))).toBeGreaterThanOrEqual(2);
   });
 
   it('12 or more: a long sentence, and the run ends', () => {
     const { s, good } = ashoreAt('law-4');
-    const g = gov(s);
-    for (let k = 0; k < 3; k++) addCharge(s, g.polity, 'bannedLoad', s.ship.docked!);
+    for (let k = 0; k < 3; k++) addCharge(s, portKey(s), 'bannedLoad', s.ship.docked!);
     s.ship.cargo.push({ good, tons: 8, job: -1, cost: 100 });
     customs(s, true);
     expect(s.ending).toMatchObject({ kind: 'sentenced', flyOn: false });
@@ -252,26 +268,26 @@ describe('the penalties (SPEC 13.6)', () => {
   it('charges of severity 1-2 lapse after 180 days below wanted; a load doesn\'t', () => {
     const { s } = ashoreAt('law-5');
     const g = gov(s);
-    addCharge(s, g.polity, 'banned', s.ship.docked!);
-    addCharge(s, g.polity, 'duty', s.ship.docked!);
+    addCharge(s, `g${g.polity}`, 'banned', s.ship.docked!);
+    addCharge(s, `g${g.polity}`, 'duty', s.ship.docked!);
     s.time += 179 * DAY;
     lawDay(s);
-    expect(standing(s, g.polity)).toBe(3);
+    expect(here(s)).toBe(3);
     s.time += DAY;
     lawDay(s);
-    expect(standing(s, g.polity)).toBe(0);
+    expect(here(s)).toBe(0);
     expect(s.sheets[0]!.charges.map((c) => c.cleared)).toEqual(['lapsed', 'lapsed']);
-    // Wanted: nothing lapses.
-    addCharge(s, g.polity, 'bannedLoad', s.ship.docked!);
-    addCharge(s, g.polity, 'banned', s.ship.docked!);
+    // Wanted: nothing lapses (a load travels to the system, so the port's own sheet is the one counted).
+    addCharge(s, `g${g.polity}`, 'bannedLoad', s.ship.docked!);
+    addCharge(s, `g${g.polity}`, 'banned', s.ship.docked!);
     s.time += 200 * DAY;
     lawDay(s);
-    expect(standing(s, g.polity)).toBe(5);
-    expect(fineFor(s, g.polity)).toBe(1800 + 800);
+    expect(here(s)).toBe(5);
+    expect(fineAt(s, s.ship.docked!)).toBe(1800 + 800);
   });
 
-  it('the save schema is 9', () => {
-    expect(SCHEMA).toBe(9);
-    expect(newGame('law-1').law).toEqual({ held: -1, notice: null, rooms: [] });
+  it('the save schema is 10', () => {
+    expect(SCHEMA).toBe(10);
+    expect(newGame('law-1').law).toEqual({ held: -1, impounded: -1, notice: null, rooms: [], permits: [], registry: 0, tips: [], inspection: null, collector: null });
   });
 });

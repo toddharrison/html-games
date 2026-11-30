@@ -10,6 +10,10 @@ export const DENY: readonly string[] = [
   "'verse", 'the black', 'gorram', 'blue sun', 'companion', 'companions', 'Reynolds', 'Washburne', 'Kaylee',
   'Jayne', 'Cobb', 'Inara', 'Serra', 'Tam', 'Shepherd Book', 'Badger', 'Niska', 'Miranda', 'Persephone',
   'Whitefall', 'Ariel', 'Sihnon', 'Londinium',
+  // Cowboy Bebop.
+  'bebop', 'cowboy bebop', 'space cowboy', 'space cowboys', 'Spike Spiegel', 'Spiegel', 'Jet Black',
+  'Faye Valentine', 'Faye', 'Radical Edward', 'Tivrusky', 'Mad Pierrot', 'Swordfish', 'Red Tail',
+  'Hammerhead', 'Red Dragon', 'ISSP', 'Red Eye', 'Bloody Eye', 'Astral Gate', 'Gate Accident', 'Big Shot',
   // Star Wars.
   'jedi', 'sith', 'the force', 'wookiee', 'hutt', 'tatooine', 'corellia', 'millennium falcon', 'kessel',
   'hyperdrive', 'lightsaber', 'blaster', 'blasters', 'droid', 'droids', 'the empire', 'the rebellion',

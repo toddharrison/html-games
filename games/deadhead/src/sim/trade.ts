@@ -1,6 +1,7 @@
 // Speculative trade (SPEC 7.1, 6.3): the captain buys at one market and sells at another on their own money.
 // The price moves ton by ton as the captain's own trade moves the stock.
 
+import { handled } from './papers.ts';
 import { STOCK_PER_TON } from '../content/economy.ts';
 import type { Good } from '../content/goods.ts';
 import { cargoTons, shipClass } from './course.ts';
@@ -35,12 +36,13 @@ export function buyGoods(s: GameState, good: Good, tons: number): boolean {
   m.stock[i]! -= tons * STOCK_PER_TON;
   spend(s, 'goods', cost);
   goodsCrossLines(s, good);
-  const lot = s.ship.cargo.find((l) => l.job < 0 && l.good === good);
+  const lot = s.ship.cargo.find((l) => l.job < 0 && l.good === good && l.hidden === undefined && !l.dark);
   if (lot) {
     lot.cost = Math.floor((lot.cost * lot.tons + cost) / (lot.tons + tons));
     lot.tons += tons;
   } else s.ship.cargo.push({ good, tons, job: -1, cost: Math.floor(cost / tons) });
   addLog(s, 'log.bought', { tons, good: `@good.${good}`, cost });
+  handled(s, tons);
   remember(s);
   return true;
 }
@@ -71,6 +73,7 @@ export function sellGoods(s: GameState, good: Good, tons: number): boolean {
   }
   s.ship.cargo = s.ship.cargo.filter((l) => l.tons > 0);
   addLog(s, 'log.sold', { tons, good: `@good.${good}`, got });
+  handled(s, tons);
   remember(s);
   return true;
 }

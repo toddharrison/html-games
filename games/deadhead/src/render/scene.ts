@@ -6,7 +6,7 @@ import { fixture, fixtureBox, index, nodeAt, spots, type Plan } from '../sim/dec
 import { alertNode, AIR_POINT } from '../sim/hazards.ts';
 import { part } from '../sim/ship.ts';
 import { moveCost } from '../sim/path.ts';
-import type { GameState, Node, Person } from '../sim/state.ts';
+import type { GameState, Node, Person, Walker } from '../sim/state.ts';
 import { stationSpot, taskPlace } from '../sim/tasks.ts';
 import { edgeMarker } from './camera.ts';
 import { tileOrigin, type DeckLayout } from './layout.ts';
@@ -30,7 +30,7 @@ export interface View {
 }
 
 /** Where a person is, in tile units on their deck, between `at` and the next tile. */
-export function personPoint(p: Person, alpha: number, pace: GameState['clock']['pace']): { deck: number; x: number; y: number } {
+export function personPoint(p: Walker, alpha: number, pace: GameState['clock']['pace']): { deck: number; x: number; y: number } {
   const next = p.path[0];
   if (!next) return { deck: p.at.deck, x: p.at.x + 0.5, y: p.at.y + 0.5 };
   const seg = moveCost(p.at, next);
@@ -154,6 +154,8 @@ export function drawScene(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState
     if (p.id === (view.selected ?? 1) || p.role === 'captain') drawPath(ctx, plan, layout, s, p);
     drawPerson(ctx, plan, layout, s, p, view.alpha, p.id === (view.selected ?? 1));
   }
+  // Inspectors aboard (SPEC 13.4): two figures in the harbour's grey, each with a clipboard.
+  for (const w of s.law.inspection?.party ?? []) drawInspector(ctx, layout, s, w, view.alpha);
   for (const b of view.bubbles ?? []) {
     const p = s.people.find((q) => q.id === b.who);
     if (p) drawBubble(ctx, layout, s, p, b.text, view.alpha);
@@ -380,6 +382,39 @@ function drawBubble(ctx: Ctx, layout: DeckLayout, s: GameState, p: Person, text:
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(short, x + 5, y + h / 2 + 1);
+}
+
+function drawInspector(ctx: Ctx, layout: DeckLayout, s: GameState, w: Walker, alpha: number): void {
+  const S = layout.scale;
+  const pt = personPoint(w, alpha, s.clock.pace);
+  const o = layout.origins[pt.deck]!;
+  const cx = o.x + pt.x * S;
+  const cy = o.y + pt.y * S;
+  const next = w.path[0];
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (next && next.deck === w.at.deck) ctx.rotate(Math.atan2(next.y - w.at.y, next.x - w.at.x) + Math.PI / 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(S * 0.05, S * 0.07, S * 0.32, S * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = P.INSPECTOR_COAT;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, S * 0.3, S * 0.17, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = P.SKIN;
+  ctx.beginPath();
+  ctx.arc(0, 0, S * 0.13, 0, Math.PI * 2);
+  ctx.fill();
+  // A flat cap, and the clipboard held out in front.
+  ctx.fillStyle = P.INSPECTOR_CAP;
+  ctx.fillRect(-S * 0.14, -S * 0.06, S * 0.28, S * 0.1);
+  ctx.fillStyle = P.CLIPBOARD;
+  ctx.fillRect(S * 0.08, -S * 0.34, S * 0.2, S * 0.14);
+  ctx.restore();
 }
 
 function drawPerson(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, p: Person, alpha: number, selected: boolean): void {

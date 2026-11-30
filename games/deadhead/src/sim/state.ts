@@ -46,7 +46,11 @@ export type Task =
   /** SPEC 8.8: an extinguisher on the fire round `at`. */
   | { kind: 'douse'; at: Node; doing: boolean; ordered?: boolean }
   /** SPEC 8.8: open or close a room's vent, at the engine board or a breaker panel. */
-  | { kind: 'vent'; station: string; room: number; open: boolean; doing: boolean; ordered?: boolean };
+  | { kind: 'vent'; station: string; room: number; open: boolean; doing: boolean; ordered?: boolean }
+  /** SPEC 13.4 (M4): `tons` of `good` moved into compartment `into` (-1: out to the open hold) at the hold's tie-downs; `left` ds of work. */
+  | { kind: 'stow'; station: string; good: Good; tons: number; into: number; left: number; doing: boolean; ordered?: boolean }
+  /** SPEC 11.5 (M4): treating person `who` beside them (`at`), `left` ds to go. */
+  | { kind: 'treat'; who: number; at: Node; left: number; doing: boolean; ordered?: boolean };
 
 /** A face for the service book's portrait (SPEC 12.5), as indices into content/crew.ts LOOK. */
 export interface Look {
@@ -189,8 +193,12 @@ export interface Person {
   dozing: boolean;
   /** In a suit (SPEC 8.6). */
   suit: boolean;
-  /** Harm, 0-100 in HARM_POINT units (SPEC 8.8): down at 100. */
+  /** Harm, 0-100 (SPEC 8.8): grazed, wounded, grave at 100 (SPEC 11.5, content/upkeep.ts WOUNDS). */
   hurt: number;
+  /** Grave: the game time they die unless treated, or -1 (SPEC 11.5). */
+  dying: number;
+  /** The wound has been treated: it heals faster (SPEC 11.5). */
+  treated: boolean;
   /** The person of note in the sector this is (SPEC 5.2.6). */
   note: number;
   /** The crew member's file; null for the captain. */
@@ -277,6 +285,9 @@ export interface Lot {
   tons: number;
   job: number;
   cost: number;
+  /** SPEC 13.7 (M4): in a hidden compartment (its index), absent in the open hold; bought without the duty (the back room). */
+  hidden?: number;
+  dark?: boolean;
 }
 
 /** A port's market (SPEC 6.2): stock and target per good, in GOODS order, hundredths of a ton. */
@@ -438,7 +449,7 @@ export interface Loan extends LoanOffer {
   refusedJobs: number;
   /** '' while open; paid. */
   closed: '' | 'paid';
-  /** In default (three behind): collectors come for it (M4; the seam is `sim/credit.ts` `collectorsFor`). */
+  /** In default (three behind): its collectors come to the berth (sim/collectors.ts). */
   collect: boolean;
 }
 
@@ -469,9 +480,15 @@ export interface EventNow {
   cast: Record<string, number>;
 }
 
-/** A charge on a sheet (SPEC 13.3): an offence (a key of content/law.ts OFFENCES), when and where, how bad, and whether it is cleared. */
+/**
+ * A charge on a sheet (SPEC 13.3): an offence (a key of content/law.ts OFFENCES), when and where, how bad, and
+ * whether it is cleared. A charge that travels (SPEC 13.3) is copied to the next sheet: the copy keeps its `root`
+ * (the first charge's id), and `sent` marks one that has gone on.
+ */
 export interface Charge {
   id: number;
+  root: number;
+  sent: boolean;
   offence: string;
   severity: number;
   t: number;
@@ -480,17 +497,96 @@ export interface Charge {
   cleared: '' | 'paid' | 'lapsed';
 }
 
-/** A government's sheet on the captain and ship (SPEC 13.1-13.3). Only the government tier until M4. */
+/** An authority's sheet on the captain and ship (SPEC 13.1-13.3): `auth` is `p<place>`, `s<system>`, or `g<polity>`. */
 export interface Sheet {
-  polity: number;
+  auth: string;
   charges: Charge[];
+}
+
+/** A permit (SPEC 13.7): a licensed good under a government, until a game time; a forgery has a quality 1-3 (0 for a real one). */
+export interface Permit {
+  polity: number;
+  good: Good;
+  until: number;
+  quality: number;
+}
+
+/** An inspector's figure on the deck (SPEC 13.4): a walker like a person, and what it is doing there. */
+export interface Walker {
+  at: Node;
+  path: Node[];
+  along: number;
+}
+
+/**
+ * An inspection at a berth (SPEC 13.4, 13.5). `declare`: the customs declaration waits to be signed with an
+ * answer. `search`: the inspectors are aboard, walking `stops` (tiles; -1 for the open hold) in turn, each looked
+ * at for `look` ds; then `leave`. What they find is gathered, and the notice laid when they go.
+ */
+export interface Inspection {
+  t: number;
+  place: number;
+  polity: number;
+  stage: 'declare' | 'search' | 'leave';
+  /** What the declaration lists (the open hold, and anything she ticks besides), by good. */
+  declared: Good[];
+  /** Thoroughness 0-5 (SPEC 13.4), the bribe asked, and the chances of a bluff and a bribe, percent. */
+  thorough: number;
+  bribe: number;
+  bluffOdds: number;
+  bribeOdds: number;
+  /** The answer given, and whether it came off. */
+  answer: '' | 'comply' | 'bluff' | 'bribe';
+  passed: boolean;
+  party: Walker[];
+  /** The places to look (a compartment's index, -1 the open hold), and the one being looked at, and ds there. */
+  stops: number[];
+  stop: number;
+  look: number;
+  /** Compartments found, goods seized, something left off the declaration found, the charges laid so far (ids), and people taken off (notes). */
+  opened: number[];
+  found: { good: Good; tons: number }[];
+  lied: boolean;
+  charges: number[];
+  taken: number[];
+}
+
+/** A creditor's collectors at the berth (SPEC 7.3.1, 10.7): the loan, and what they want. */
+export interface Collector {
+  loan: number;
+  place: number;
+  due: number;
+  fee: number;
+  t: number;
+}
+
+/** A death (SPEC 11.5, 14.4): who, when, where, and how. */
+export interface Death {
+  note: number;
+  role: 'captain' | 'crew';
+  t: number;
+  place: number;
+  cause: string;
+  /** A hand's file, for the epitaph. */
+  crew: CrewFile | null;
 }
 
 /** The customs paper after an arrest (SPEC 13.6): what was found and seized, the charges, and the penalty. */
 export interface Notice {
+  /** An arrest, or the ship impounded for a lien (SPEC 7.3, 13.6). */
+  kind: 'arrest' | 'impound';
   t: number;
   place: number;
+  /** The arresting authority (`p`/`s`/`g` + id), and the government over it (-1 for none). */
+  auth: string;
   polity: number;
+  /** A lien's creditor (a reference) and what she must pay to be let go; '' and 0 for an arrest. */
+  creditor: string;
+  due: number;
+  /** A false declaration was found out; compartments opened; hands taken off (notes). */
+  lied: boolean;
+  opened: number;
+  taken: number[];
   /** Banned goods found in the hold, and seized. */
   found: { good: Good; tons: number }[];
   /** The charges laid at this arrest (ids on the sheet). */
@@ -503,15 +599,17 @@ export interface Notice {
 
 /** How the run ended (SPEC 4.6), or null. Free and Clear may fly on after its win. */
 export interface Ending {
-  kind: 'free' | 'repossessed' | 'sentenced';
+  kind: 'free' | 'repossessed' | 'sentenced' | 'dead';
   t: number;
   flyOn: boolean;
+  /** Who: the court that sentenced her (a reference), or how she died (a text key's tail). Absent for the others. */
+  by?: string;
 }
 
 /** What the run has done, for the file and the bot (SPEC 14.4, 17.7). */
 export interface Tally {
   earned: Record<'haul' | 'courier' | 'fare' | 'trade' | 'event', number>;
-  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep' | 'credit', number>;
+  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep' | 'credit' | 'bribes' | 'papers' | 'medical', number>;
   trips: number;
   /** New debt (SPEC 7.3): loans signed, and the marks borrowed. */
   loans: number;
@@ -526,6 +624,15 @@ export interface Tally {
   tows: number;
   fires: number;
   deadheads: number;
+  /** M4: inspections, bribes taken, bluffs believed, arrests, impounds, collectors met, deaths aboard, the best single payout. */
+  inspections: number;
+  bribes: number;
+  bluffs: number;
+  arrests: number;
+  impounds: number;
+  collectors: number;
+  deaths: number;
+  best: number;
   jobs: number;
   late: number;
   failed: number;
@@ -535,8 +642,10 @@ export interface Tally {
 /** An incident that needs action pace (SPEC 9.5): a fault on a component; fire or vacuum in a room; adrift. */
 export interface Alert {
   id: number;
-  kind: 'fault' | 'fire' | 'vacuum' | 'adrift';
+  kind: 'fault' | 'fire' | 'vacuum' | 'adrift' | 'dying';
   component: ComponentId | null;
+  /** Someone dying (SPEC 11.5): their person ID. */
+  who?: number;
   /** The room (an index into the plan's rooms) for fire and vacuum, else -1. */
   room: number;
 }
@@ -579,6 +688,8 @@ export interface GameState {
     fuel: number;
     rations: number;
     cargo: Lot[];
+    /** Hidden compartments (SPEC 13.7): tons each holds, and a grade 1-3. */
+    compartments: { tons: number; grade: number }[];
     components: ComponentState[];
   };
   flight: Flight | null;
@@ -623,7 +734,20 @@ export interface GameState {
    * The law and her (SPEC 13.6): the government whose fine holds her in port (-1 for none), the customs paper
    * waiting to be read, and the back rooms she has found (places, in order).
    */
-  law: { held: number; notice: Notice | null; rooms: number[] };
+  law: {
+    /** The place she is held at for fines (-1 none); impounded at for a lien (-1 none). */
+    held: number;
+    impounded: number;
+    notice: Notice | null;
+    rooms: number[];
+    /** SPEC 13.7: permits and forged permits; a forged registry's quality (0 none) and whether it has been seen through somewhere. */
+    permits: Permit[];
+    registry: number;
+    /** An informer's tip-off: governments that will search her harder at her next inspection there (SPEC 13.4). */
+    tips: number[];
+    inspection: Inspection | null;
+    collector: Collector | null;
+  };
   tally: Tally;
   /** The captain's background, as the chronicle has it (SPEC 11.4): a past, and the first contact (a person of note, -1 for none). */
   captain: { past: Past | null; contact: number; contactKind: string };
@@ -634,7 +758,7 @@ export interface GameState {
   hall: Hand[];
   hallAt: number;
   /** Hands who left her, still in the sector (SPEC 12.5): where they went ashore, and whether they bear a grudge. */
-  former: { hand: Hand; place: number; t: number; grudge: boolean }[];
+  former: { hand: Hand; place: number; t: number; grudge: boolean; how?: 'fired' | 'quit' | 'content' | 'arrested'; saved?: number; want?: Want }[];
   /** The captain's name as an employer (SPEC 7.5), -100 to 100. */
   employer: number;
   /** What the crew said lately (SPEC 12.6): the speaker, a text key and slots, the tick. Never read by the sim. */
@@ -656,6 +780,10 @@ export interface GameState {
   /** Yard work (SPEC 8.10): she can't cast off before this game time; -1 none. */
   yardUntil: number;
   log: LogLine[];
+  /** The run's notable moments (SPEC 14.4): kept for the epitaph, unlike the log's last lines. */
+  moments: LogLine[];
+  /** Who died aboard (SPEC 11.5). */
+  deaths: Death[];
   /** Counts the sim's autosave points (SPEC 4.7); the platform saves when it changes. */
   saveMarks: number;
   nextId: number;
@@ -690,6 +818,14 @@ export type Command =
   | { c: 'backRoom' }
   | { c: 'fence'; side: 'buy' | 'sell'; good: Good; tons: number }
   | { c: 'payFines' }
+  | { c: 'declare'; goods: Good[]; answer: 'comply' | 'bluff' | 'bribe' }
+  | { c: 'permit'; good: Good }
+  | { c: 'forge'; what: 'permit' | 'registry'; good?: Good }
+  | { c: 'compartment'; grade: number }
+  | { c: 'stow'; who: number; good: Good; tons: number; into: number }
+  | { c: 'collector'; answer: 'pay' | 'cargo' | 'refuse' }
+  | { c: 'treat'; who: number; patient: number }
+  | { c: 'doctor'; patient: number }
   | { c: 'noted' }
   | { c: 'choose'; choice: number }
   | { c: 'flyOn' }

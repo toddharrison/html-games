@@ -10,7 +10,8 @@ import { hire, makeHand } from '../sim/crew.ts';
 import { applyCommand } from '../sim/commands.ts';
 import { eventById, fire } from '../sim/events.ts';
 import { hashValue } from '../sim/hash.ts';
-import { authorityHere, customs } from '../sim/law.ts';
+import { authorityHere } from '../sim/law.ts';
+import { inspectAtBerth } from '../sim/inspection.ts';
 import { addLog } from '../sim/log.ts';
 import { lawAt } from '../sim/market.ts';
 import { newGame, SCHEMA } from '../sim/newGame.ts';
@@ -89,8 +90,8 @@ export function applyCheat(s: GameState, c: Cheat): boolean {
       const good = GOODS.find((g) => lawAt(s, s.ship.docked!, g) === 'banned');
       if (!good) return false;
       s.ship.cargo.push({ good, tons: c.tons, job: -1, cost: 0 });
-      customs(s, true);
-      return s.law.notice !== null;
+      inspectAtBerth(s, true);
+      return s.law.inspection !== null || s.law.notice !== null;
     }
   }
 }

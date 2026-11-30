@@ -17,7 +17,7 @@ import { buyPassingFuel, canCall } from './adrift.ts';
 import { cargoTons, routeBetween, shipClass } from './course.ts';
 import { payingHere, postLetter, wireFee } from './debt.ts';
 import { berthsFree, daysOf, deadlineFor } from './jobs.ts';
-import { standing } from './law.ts';
+import { govKey, liftImpound, standing } from './law.ts';
 import { addLog } from './log.ts';
 import { clamp } from './math.ts';
 import { GOOD_INDEX, lawAt, market, sellPrice } from './market.ts';
@@ -118,7 +118,7 @@ function wontLend(s: GameState, c: Creditor, sum: number, place: number): string
   if (k.minds === 'missed' && (s.debt.missed > 0 || s.credit.loans.some((l) => !l.closed && l.missed > 0))) return 'credit.why.missed';
   if (k.minds !== 'nothing' && s.debt.lien) return 'credit.why.lien';
   const owner = s.sector.places[place]?.owner ?? -1;
-  if (k.minds !== 'nothing' && owner >= 0 && standing(s, owner) >= LAW.wantedAt) return 'credit.why.wanted';
+  if (k.minds !== 'nothing' && owner >= 0 && standing(s, govKey(owner)) >= LAW.wantedAt) return 'credit.why.wanted';
   if (owedOnLoans(s) + sum > CREDIT.mostOwed) return 'credit.why.mostOwed';
   if (mostOf(c) < sum) return 'credit.why.most';
   return null;
@@ -250,8 +250,8 @@ function missedPayment(s: GameState, l: Loan): void {
   creditName(s, CREDIT.name.missed);
   if (l.missed >= CREDIT.demandAt) l.demandDue = true;
   if (l.missed >= CREDIT.defaultAt && !l.collect) {
-    // In default. M4's seam: collectors (and the creditor's people coming aboard, SPEC 7.3, 13) come for a loan
-    // with `collect` set. Until then it is letters, the rate, the jobs demanded, and her name.
+    // In default: collectors wait at the berth in the creditor's home system (sim/collectors.ts), and a second
+    // claim impounds her under its government (sim/law.ts `impound`).
     l.collect = true;
     s.credit.burned.push(l.creditor);
     creditName(s, CREDIT.name.defaulted);
@@ -286,8 +286,8 @@ export function loanPayRefused(s: GameState, id: number, amount: number): string
   return null;
 }
 
-/** Credit `amount` against a loan (a payment, a share of a job, cargo taken, a job's pay); closed when nothing is owed. */
-function credit(s: GameState, l: Loan, amount: number): void {
+/** Credit `amount` against a loan (a payment, a share of a job, cargo taken, a job's pay, the collectors' take); closed when nothing is owed. */
+export function credit(s: GameState, l: Loan, amount: number): void {
   l.owed -= amount;
   l.paid += amount;
   l.due = Math.max(0, l.due - amount);
@@ -310,6 +310,7 @@ export function payLoan(s: GameState, id: number, amount: number): boolean {
   spend(s, 'credit', amount);
   credit(s, l, amount);
   addLog(s, 'log.credit.paid', { creditor: l.creditor, amount, owed: l.owed });
+  liftImpound(s);
   s.saveMarks++;
   return true;
 }

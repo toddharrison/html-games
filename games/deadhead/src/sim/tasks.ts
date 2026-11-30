@@ -5,8 +5,10 @@
 // spare of a grade, jury-rig, maintain (a lapse task), and the yard's overhaul (sim/yard.ts).
 
 import { STATION_KINDS, type ComponentId } from '../content/ships/format.ts';
-import { CONDITION_POINT, HOUR, RATE_TENTHS_AT_ZERO, RATE_TENTHS_PER_SKILL } from '../content/tuning.ts';
-import { EVA, GRADE, GRADES, JURY, MAINTAIN, MAKE, TELL, type Grade } from '../content/upkeep.ts';
+import { CONDITION_POINT, HOUR, MINUTE, RATE_TENTHS_AT_ZERO, RATE_TENTHS_PER_SKILL } from '../content/tuning.ts';
+import { finishStow, stowRefused } from './papers.ts';
+import { finishTreat } from './wounds.ts';
+import { EVA, GRADE, GRADES, JURY, MAINTAIN, MAKE, TELL, WOUNDS, type Grade } from '../content/upkeep.ts';
 import { fixture, isOutside, outsideSpots, spots, type Plan } from './deck.ts';
 import { startFlight } from './flight.ts';
 import { courseRefused } from './course.ts';
@@ -70,8 +72,8 @@ export function assign(s: GameState, plan: Plan, p: Person, task: Task): boolean
 
 /** The tile a task is done on. */
 export function taskPlace(plan: Plan, t: Task): Node | null {
-  if (t.kind === 'repair' || t.kind === 'maintain' || t.kind === 'door' || t.kind === 'douse') return t.at;
-  if (t.kind === 'suit' || t.kind === 'make' || t.kind === 'vent') return stationSpot(plan, t.station);
+  if (t.kind === 'repair' || t.kind === 'maintain' || t.kind === 'door' || t.kind === 'douse' || t.kind === 'treat') return t.at;
+  if (t.kind === 'suit' || t.kind === 'make' || t.kind === 'vent' || t.kind === 'stow') return stationSpot(plan, t.station);
   return stationSpot(plan, t.station, t.kind === 'man' ? t.spot : undefined);
 }
 
@@ -301,6 +303,27 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
       // A point an hour at an ordinary pace (SPEC 8.6): rate tenths x ds x units a point / (10 x an hour).
       c.condition = Math.min(c.ceiling, c.condition + Math.floor((ds * workRate(s, plan, p, skillOf(p, 'mechanics')) * MAINTAIN.pointsPerHour * CONDITION_POINT) / (10 * HOUR)));
       if (Math.floor((s.time + ds) / HOUR) !== Math.floor(s.time / HOUR) && chance(s.rng.faults, MAINTAIN.findPerHour, 100)) findAt(s, plan, t.fixture, p);
+      return;
+    }
+    if (t.kind === 'stow') {
+      // SPEC 13.4: cargo moved at the tie-downs, minutes a ton (sim/papers.ts).
+      t.left -= ds;
+      if (t.left > 0) return;
+      p.task = null;
+      if (!stowRefused(s, plan, t.good, t.tons, t.into)) finishStow(s, t.good, t.tons, t.into);
+      return;
+    }
+    if (t.kind === 'treat') {
+      // SPEC 11.5: beside the patient (still there), the work, then the Medicine check; a failure starts again.
+      const patient = s.people.find((q) => q.id === t.who);
+      if (!patient || (patient.id !== p.id && (patient.at.deck !== p.at.deck || Math.abs(patient.at.x - p.at.x) > 1 || Math.abs(patient.at.y - p.at.y) > 1))) {
+        p.task = null;
+        return;
+      }
+      t.left -= ds;
+      if (t.left > 0) return;
+      if (finishTreat(s, p, t.who)) p.task = null;
+      else t.left = WOUNDS.treatMinutes * MINUTE;
       return;
     }
     if (t.kind === 'make') {

@@ -20,7 +20,7 @@ import { assign, fixable, giveTask, partChoices, partSpot, stationSpot, suitLock
 import { COMPONENTS } from '../content/ships/components.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import { EVA, GRADES, MAKE } from '../content/upkeep.ts';
-import { HOUR } from '../content/tuning.ts';
+import { HOUR, MINUTE } from '../content/tuning.ts';
 import { index, inside, isOutside, tileAt, type Plan } from './deck.ts';
 import { douseSpot, fireAt } from './hazards.ts';
 import { workFixture } from './upkeep.ts';
@@ -31,7 +31,7 @@ import { WALK_MM_PER_DS } from '../content/tuning.ts';
 import { buyGoods, sellGoods } from './trade.ts';
 import { halt, sendTo } from './walk.ts';
 import { FATIGUE, PAY } from '../content/crew.ts';
-import { HARM } from '../content/upkeep.ts';
+import { HARM, WOUNDS } from '../content/upkeep.ts';
 import { banter } from './banter.ts';
 import { fatigueOf, learnFromCheck, skillOf } from './body.ts';
 import { discharge, haggle, hire } from './crew.ts';
@@ -42,6 +42,10 @@ import { startTalk } from './talk.ts';
 import { payCrew } from './wages.ts';
 import { clamp } from './math.ts';
 import { askAtDesk, borrow, declineLoan, payLoan } from './credit.ts';
+import { declare } from './inspection.ts';
+import { buyPermit, fitCompartment, forge, stowHours, stowRefused, stowWork, tieDowns } from './papers.ts';
+import { answerCollector } from './collectors.ts';
+import { callDoctor, treatRefused, treatSpot } from './wounds.ts';
 
 /** SPEC 12.5: the chance a haggle comes off, a Talking check by the captain. */
 export function haggleChance(s: GameState): number {
@@ -119,8 +123,13 @@ function apply(s: GameState, cmd: Command): boolean {
   if (s.event && cmd.c !== 'choose' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   // The application for an advance waits to be signed or put away (SPEC 7.3, 18.6).
   if (s.credit.form && cmd.c !== 'borrow' && cmd.c !== 'declineLoan' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
-  // The customs paper waits to be read before anything else (SPEC 13.6).
-  if (s.law.notice && cmd.c !== 'noted' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
+  // The customs paper waits to be read before anything else (SPEC 13.6); the declaration to be signed, and the
+  // inspectors aboard to be done (SPEC 13.4); the collectors to be answered (SPEC 7.3.1).
+  // An event at the berth is answered first (it came with the arrival).
+  const answering = !!s.event && cmd.c === 'choose';
+  if (s.law.notice && !answering && cmd.c !== 'noted' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
+  if (s.law.inspection && !answering && cmd.c !== 'declare' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
+  if (s.law.collector && !s.law.notice && !answering && cmd.c !== 'collector' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   // A run that has ended takes no more orders, unless the win's "fly on" (SPEC 4.4).
   if (s.ending && !s.ending.flyOn && cmd.c !== 'flyOn' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   switch (cmd.c) {
@@ -236,6 +245,39 @@ function apply(s: GameState, cmd: Command): boolean {
       return inPort(s) && payFines(s);
     case 'noted':
       return noted(s);
+    case 'declare':
+      return Array.isArray(cmd.goods) && declare(s, cmd.goods, cmd.answer);
+    case 'permit':
+      return inPort(s) && isGood(cmd.good) && buyPermit(s, cmd.good);
+    case 'forge':
+      return inPort(s) && (cmd.what === 'permit' || cmd.what === 'registry') && (cmd.good === undefined || isGood(cmd.good)) && forge(s, cmd.what, cmd.good);
+    case 'compartment':
+      return inPort(s) && Number.isInteger(cmd.grade) && fitCompartment(s, cmd.grade);
+    case 'stow': {
+      // SPEC 13.4: cargo into a compartment or out, at the tie-downs; in port its time is charged.
+      if (!isGood(cmd.good) || stowRefused(s, plan, cmd.good, cmd.tons, cmd.into)) return false;
+      const port = s.flight === null;
+      if (port && waitRefused(s, stowHours(s, cmd.tons))) return false;
+      if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
+      const p = person(s, cmd.who);
+      if (!p || !giveTask(plan, p, { kind: 'stow', station: tieDowns(plan)!, good: cmd.good, tons: cmd.tons, into: cmd.into, left: stowWork(s, cmd.tons), doing: false })) return false;
+      if (port) startWait(s, stowHours(s, cmd.tons));
+      return ordered(p, true);
+    }
+    case 'collector':
+      return answerCollector(s, cmd.answer);
+    case 'treat': {
+      // SPEC 11.5: beside the patient (their own wound at the cot), a Medicine check when the work is done.
+      if (!Number.isInteger(cmd.patient) || treatRefused(s, plan, cmd.who, cmd.patient)) return false;
+      if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
+      const p = person(s, cmd.who);
+      const patient = s.people.find((q) => q.id === cmd.patient);
+      const spot = p && patient ? treatSpot(s, plan, p, patient) : null;
+      if (!p || !spot) return false;
+      return ordered(p, giveTask(plan, p, { kind: 'treat', who: cmd.patient, at: spot, left: WOUNDS.treatMinutes * MINUTE, doing: false }));
+    }
+    case 'doctor':
+      return Number.isInteger(cmd.patient) && callDoctor(s, cmd.patient);
     case 'choose':
       return choose(s, cmd.choice);
     case 'flyOn':

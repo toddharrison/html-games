@@ -8,7 +8,9 @@ import { shipClass } from './course.ts';
 import { collectPost } from './debt.ts';
 import { rollArrival } from './events.ts';
 import { deliver, makeBoard } from './jobs.ts';
-import { customs } from './law.ts';
+import { impound } from './law.ts';
+import { inspectAtBerth, lawWaiting } from './inspection.ts';
+import { collectorsAtBerth } from './collectors.ts';
 import { addLog } from './log.ts';
 import { buyPrice, GOOD_INDEX, market, remember } from './market.ts';
 import { spend } from './money.ts';
@@ -34,9 +36,9 @@ export function arrive(s: GameState, place: number): void {
   addLog(s, 'log.arrive', { place: `#l${place}` });
   // A tow is paid for (SPEC 8.7).
   settleTow(s);
-  // Customs at the berth, before anything is handed over (SPEC 13.4's stand-in until M4).
-  customs(s);
-  deliver(s);
+  // The inspection at the berth, before anything is handed over (SPEC 13.4); delivery waits for it.
+  inspectAtBerth(s);
+  if (!lawWaiting(s)) berthBusiness(s);
   remember(s);
   makeBoard(s);
   // A creditor's pledge called, a job they demand, their favour pinned up (SPEC 7.3).
@@ -52,6 +54,17 @@ export function arrive(s: GameState, place: number): void {
   const me = s.people.find((p) => p.role === 'captain');
   if (me?.dozing && !s.event) startWait(s, Math.max(1, Math.ceil((Math.floor(me.fatigue / HOUR) - 55) / 8)));
   s.saveMarks++;
+}
+
+/**
+ * What waits at a berth for the law to be done with her (SPEC 13.4, 7.3): the cargo handed over, a lien's
+ * impound, a defaulted creditor's collectors.
+ */
+export function berthBusiness(s: GameState): void {
+  if (s.ship.docked === null || (s.ending && !s.ending.flyOn)) return;
+  deliver(s);
+  impound(s);
+  collectorsAtBerth(s);
 }
 
 /** The dock fee owed: per started day since she docked (SPEC 6.6). */

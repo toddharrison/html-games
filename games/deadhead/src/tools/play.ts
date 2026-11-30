@@ -11,7 +11,8 @@ import { fillWatchBill } from '../sim/planner.ts';
 import { supplyOffer } from '../sim/port.ts';
 import type { Command, GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
-import { answerForm, troubleshoot } from './trouble.ts';
+import { answerForm, answerLaw, troubleshoot } from './trouble.ts';
+import { lawWaiting } from '../sim/inspection.ts';
 
 export interface Player {
   s: GameState;
@@ -64,13 +65,16 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
         if (s.ending && !s.ending.flyOn) throw new Error(`the run ended (${s.ending.kind}) at tick ${s.tick}`);
         if (s.event) answer();
         else if (s.credit.form) answerForm(p);
-        else if (s.law.notice) p.must({ c: 'noted' });
+        else if (lawWaiting(s)) {
+          if (!answerLaw({ s, issue: p.issue, tick: () => step(s) })) step(s);
+        }
         else if (s.alerts.length > 0) fix();
         else step(s);
       }
     },
     goAshore() {
       if (ashore(s)) return;
+      p.carryOn(() => !lawWaiting(s) && !s.event);
       p.must({ c: 'man', who: CAPTAIN, station: 'lock' });
       p.carryOn(() => ashore(s), 50000);
     },
@@ -96,7 +100,8 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
     waitUntil(t) {
       p.carryOn(() => {
         if (s.time >= t) return true;
-        if (s.wait === null && !s.event && !s.law.notice && !s.credit.form && s.alerts.length === 0) {
+        // A wait an event broke into is taken up again (the event left the clock at action pace).
+        if ((s.wait === null || s.clock.pace === 'action') && !s.event && !lawWaiting(s) && !s.credit.form && s.alerts.length === 0) {
           p.must({ c: 'wait', hours: Math.min(24 * 7, Math.max(1, Math.ceil((t - s.time) / HOUR))) });
         }
         return false;

@@ -6,6 +6,7 @@
 // - `window.deadhead`, the tour's handle on the page.
 // Its words are here, not in the text table: the table ships with the game, and none of this does.
 
+import { lawWaiting } from '../sim/inspection.ts';
 import { encodeWav, toBase64 } from '@html-games/sound';
 import { hear } from '../sim/hearing.ts';
 import { renderShip } from './sound.ts';
@@ -283,7 +284,7 @@ export function attachDev(h: DevHooks): () => void {
     return 'it went on too long';
   };
   const trouble = (x: GameState): string | null =>
-    x.event ? 'an event' : x.law.notice ? 'the customs paper' : x.alerts.length ? 'an incident' : x.ending && !x.ending.flyOn ? 'the run is over' : null;
+    x.event ? 'an event' : lawWaiting(x) ? 'the customs paper' : x.alerts.length ? 'an incident' : x.ending && !x.ending.flyOn ? 'the run is over' : null;
   /** Lapse on to the next docking, incident, or event, whichever comes first: real steps, recorded commands. */
   const skip = (): string => {
     const x = state();

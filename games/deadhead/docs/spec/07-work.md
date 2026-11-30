@@ -62,6 +62,7 @@ Every number is *(tuning)*, in `src/content/credit.ts`.
 - **Their jobs** go through the job system, their pay against the loan: a favour each month pinned on her next port's board (left there, the rate goes up half a step), or a job demanded when behind. A failed job's penalty is added to the loan.
 - Her name: +10 for a loan paid off, −5 for a missed mortgage payment, −10 for a tow she couldn't pay.
 - The file closed (SPEC 14.4) counts what she borrowed, repaid, and still owes.
+- **Collectors (M4a, provisional; Q32):** a loan in default has its creditor's people at any berth in the creditor's home system while anything is due: pay it and 10% for their trouble, hand over her own cargo at the port's price, or turn them away (they take what cargo and cash they find, and she takes 35 harm and −10 with lenders). A second claim in default impounds her under the creditor's government until what is due is paid (SPEC 13a). Collectors in transit are M4b.
 
 ## 7.4 Passengers
 - **Phase 1:** a fare takes a berth and rations, pays on arrival, and comes with a one-line description that events can read (a nervous clerk, a preacher with a heavy trunk).

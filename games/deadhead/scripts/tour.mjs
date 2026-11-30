@@ -10,7 +10,7 @@
 // game can be looked at in seconds. Lapses run at the dev panel's 6 h a second.
 //
 //   npm run tour [-- <section...>] [--changed [--threshold P]] [--out dir]
-//     sections: form deck port slip fault handover event customs crew win builder upkeep debt
+//     sections: form deck port slip fault handover event customs crew win builder upkeep debt law
 //     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
 //       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
 //   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-1).
@@ -97,6 +97,20 @@ const waitFast = async (expr, ms = 60000) => {
   }
 };
 const lockSpot = () => b.evaluate("window.deadhead.spot('lock')");
+
+/** Customs at a berth (SPEC 13.4): the declaration signed with everything ticked and the inspectors waited out; a notice read. */
+const clearLaw = async () => {
+  for (let k = 0; k < 4; k++) {
+    if (!(await b.evaluate('!!window.deadhead?.state'))) return;
+    if (await state("s.law.inspection?.stage === 'declare'")) {
+      await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+      await waitFast('!window.deadhead.state().law.inspection', 60000);
+    } else if (await state('!!s.law.notice')) {
+      await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+      await sleep(200);
+    } else return;
+  }
+};
 
 /** Open the page on a jump-to scene, with the deck view fitted. */
 const scene = async (name) => {
@@ -352,6 +366,13 @@ const SECTIONS = [
       const arrested = await b.evaluate('window.deadhead.customs(6)');
       if (arrested) {
         await b.waitFor("!document.querySelector('.notice-overlay').hidden", 10000);
+        // The declaration (SPEC 13.4): everything ticked, signed, the inspectors let aboard and waited out.
+        if (await state('!!s.law.inspection')) {
+          await shot('customs-declaration');
+          await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+          await waitFast('window.deadhead.state().law.notice !== null', 60000);
+          await b.waitFor("!document.querySelector('.notice-overlay').hidden", 10000);
+        }
         await shot('customs-notice');
         await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
         await b.evaluate("window.deadhead.cheat({ k: 'money', amount: 5000 })");
@@ -566,6 +587,38 @@ const SECTIONS = [
       await shot('dock-short');
     },
   },
+  {
+    // The law (M4a, SPEC 13.4-13.7, 7.3, 11.5, 14.4): the declaration at a berth, the inspectors aboard, an
+    // envelope, a compartment stowed, the impound's notice, the sheets in the dock office, and a death's epitaph.
+    name: 'law',
+    scene: null,
+    run: async () => {
+      await scene('inspection');
+      await shot('declaration');
+      console.log(`inspection: thoroughness ${await state('s.law.inspection.thorough')}, bluff ${await state('s.law.inspection.bluffOdds')}%, bribe ${await state('s.law.inspection.bribe')} at ${await state('s.law.inspection.bribeOdds')}%`);
+      await scene('search');
+      await shot('inspectors-aboard');
+      await scene('bribe');
+      await shot('bribe');
+      console.log(`bribe: ${await state("s.tally.bribes ? 'taken' : 'refused'")}`);
+      await scene('compartment');
+      await shot('compartment-stowed');
+      console.log(`compartment: ${await state('JSON.stringify(s.ship.compartments)')}, hidden ${await state("s.ship.cargo.filter((l) => l.hidden !== undefined).map((l) => l.tons + ' t ' + l.good).join(', ')")}`);
+      await scene('impound');
+      await shot('impound-notice');
+      await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+      await papers();
+      await tab(0);
+      await b.evaluate("document.querySelector('.port-panel .sheet-slip')?.scrollIntoView()");
+      await shot('dock-sheets');
+      await scene('death');
+      await b.waitFor("document.querySelector('.ending')", 10000);
+      await shot('epitaph');
+      await b.evaluate("document.querySelector('.file-closed').scrollTop = 10000");
+      await shot('epitaph-end');
+      console.log(`death: ${await state('JSON.stringify(s.ending)')}`);
+    },
+  },
 ];
 
 const unknown = named.filter((x) => !SECTIONS.some((s) => s.name === x));
@@ -596,6 +649,8 @@ try {
     n = 0;
     const ts = Date.now();
     if (named.length && s.scene) await scene(s.scene);
+    // Played through, a berth may have customs waiting (SPEC 13.4): signed as the careful captain would.
+    if (!named.length) await clearLaw();
     await s.run();
     timings.push(`${s.name} ${((Date.now() - ts) / 1000).toFixed(1)} s`);
   }

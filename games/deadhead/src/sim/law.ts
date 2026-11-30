@@ -1,40 +1,83 @@
-// The law, as far as the M1b follow-up builds it (SPEC 13, 20: 2026-11-30 "after M1b"): a sheet per
-// government with its charges and the standing they make; the back room, where banned goods go at a
-// smuggler's price and licensed goods without the duty, any deal of which may be an informer's; a customs
-// check on arrival that finds banned goods in the hold; and SPEC 13.6's penalties: a fine and seizure (held
-// in port until it is paid), days in a cell with the calendar and payday running, and the long sentence that
-// ends the run. Compartments, the declaration, bluffs, bribes, deck inspections, patrols, and the port and
-// system tiers are M4.
+// The law (SPEC 13): the authorities (port, system, government) and their sheets; charges that travel up the
+// tiers and between allies; standing; the back room, where banned goods go at a smuggler's price and licensed
+// goods without the duty, any deal of which may be an informer's; the arrest and SPEC 13.6's penalties: a fine
+// and seizure (held at the berth until it is paid), days in a cell with the calendar and payday running, and the
+// long sentence that ends the run; and the impound for a lien (SPEC 7.3). The inspection at a berth is
+// sim/inspection.ts; collectors are sim/collectors.ts.
 
 import { goodsCrossLines } from './crew.ts';
 import { shareOut } from './wages.ts';
 import { BASE_PRICE, SPREAD_PERCENT, STOCK_PER_TON } from '../content/economy.ts';
 import { GOODS, type Good } from '../content/goods.ts';
-import { LAW, OFFENCES, type Offence } from '../content/law.ts';
+import { AUTHORITY, LAW, OFFENCES, type Offence } from '../content/law.ts';
+import { moment } from './moments.ts';
 import { DAY } from '../content/tuning.ts';
 import { cargoTons, shipClass } from './course.ts';
 import { addLog } from './log.ts';
 import { clamp } from './math.ts';
 import { GOOD_INDEX, lawAt, market, priceFactor } from './market.ts';
 import { earn, spend } from './money.ts';
-import { portOf } from './port.ts';
+import { berthBusiness, portOf } from './port.ts';
+import { collectorsAtBerth } from './collectors.ts';
 import { nextInt } from './rng.ts';
 import type { Government } from './sector/types.ts';
-import type { Charge, GameState, Market, Sheet } from './state.ts';
+import type { Charge, GameState, Market, Notice, Sheet } from './state.ts';
 import { turnCalendar } from './step.ts';
 import { ownTons } from './trade.ts';
 
-// ---- Sheets and standing (SPEC 13.3) ----
+// ---- Authorities, sheets, and standing (SPEC 13.1-13.3) ----
 
-export function sheetOf(s: GameState, polity: number): Sheet | null {
-  return s.sheets.find((x) => x.polity === polity) ?? null;
+/** An authority's key: `p<place>` a port's, `s<system>:<polity>` a system's under a government, `g<polity>` a government's. */
+export const govKey = (polity: number) => `g${polity}`;
+
+/** What a key names: its tier, and the place, system, and government (-1 where none). */
+export function authOf(key: string): { tier: 'port' | 'system' | 'government'; id: number; polity: number } {
+  const k = key[0];
+  if (k === 'p') return { tier: 'port', id: Number(key.slice(1)), polity: -1 };
+  if (k === 's') {
+    const [sys, pol] = key.slice(1).split(':');
+    return { tier: 'system', id: Number(sys), polity: Number(pol) };
+  }
+  return { tier: 'government', id: Number(key.slice(1)), polity: Number(key.slice(1)) };
+}
+
+/** An authority as a slot's reference (the port, the system, the government): how the text names it. */
+export function authRef(key: string): string {
+  const a = authOf(key);
+  return a.tier === 'port' ? `#l${a.id}` : a.tier === 'system' ? `#y${a.id}` : `#g${a.id}`;
+}
+
+/**
+ * The authorities over a port, lowest tier first (SPEC 13.1): its own (none at a haven), and under a government
+ * its system's and the government's.
+ */
+export function authoritiesAt(s: GameState, place: number): string[] {
+  const port = portOf(s, place);
+  if (!port || port.authority === 'none') return [];
+  const pl = s.sector.places[place]!;
+  if (pl.owner < 0 || port.authority !== 'government') return [`p${place}`];
+  return [`p${place}`, `s${pl.system}:${pl.owner}`, govKey(pl.owner)];
+}
+
+export function sheetOf(s: GameState, auth: string): Sheet | null {
+  return s.sheets.find((x) => x.auth === auth) ?? null;
 }
 
 const isOpen = (c: Charge) => c.cleared === '';
 
-/** The sum of open charges on a government's sheet. */
-export function standing(s: GameState, polity: number): number {
-  return (sheetOf(s, polity)?.charges ?? []).filter(isOpen).reduce((n, c) => n + c.severity, 0);
+/** The sum of open charges on an authority's sheet. */
+export function standing(s: GameState, auth: string): number {
+  return (sheetOf(s, auth)?.charges ?? []).filter(isOpen).reduce((n, c) => n + c.severity, 0);
+}
+
+/** Her standing at a port: the worst of the authorities over it, and whose it is (the lowest tier on a tie). */
+export function standingAt(s: GameState, place: number): { sum: number; auth: string } {
+  let best = { sum: 0, auth: '' };
+  for (const a of authoritiesAt(s, place)) {
+    const n = standing(s, a);
+    if (n > best.sum || !best.auth) best = { sum: n, auth: a };
+  }
+  return best;
 }
 
 /** The standing as a word (SPEC 13.3): clean, flagged, wanted, hunted. */
@@ -42,32 +85,85 @@ export function standingWord(sum: number): 'clean' | 'flagged' | 'wanted' | 'hun
   return sum >= LAW.huntedAt ? 'hunted' : sum >= LAW.wantedAt ? 'wanted' : sum >= LAW.flaggedAt ? 'flagged' : 'clean';
 }
 
-/** SPEC 13.6: 200 x severity squared for each open charge. */
-export function fineFor(s: GameState, polity: number): number {
-  return (sheetOf(s, polity)?.charges ?? []).filter(isOpen).reduce((n, c) => n + LAW.finePerSeveritySquared * c.severity * c.severity, 0);
+/** The standing's step for thoroughness (SPEC 13.4): clean 0, flagged 1, wanted 2, hunted 3. */
+export function standingStep(sum: number): number {
+  return ['clean', 'flagged', 'wanted', 'hunted'].indexOf(standingWord(sum));
 }
 
-/** Lay a charge on a government's sheet (opening the sheet if it is the first). */
-export function addCharge(s: GameState, polity: number, offence: Offence, place: number): Charge {
-  let sheet = sheetOf(s, polity);
+/** Open charges on the sheets of a port's authorities, each charge once (copies share a root). */
+function openHere(s: GameState, place: number): Charge[] {
+  const out: Charge[] = [];
+  for (const a of authoritiesAt(s, place)) for (const c of sheetOf(s, a)?.charges ?? []) if (isOpen(c) && !out.some((x) => x.root === c.root)) out.push(c);
+  return out;
+}
+
+/** SPEC 13.6: 200 x severity squared for each open charge before the authorities over a port. */
+export function fineAt(s: GameState, place: number): number {
+  return openHere(s, place).reduce((n, c) => n + LAW.finePerSeveritySquared * c.severity * c.severity, 0);
+}
+
+function openSheet(s: GameState, auth: string): Sheet {
+  let sheet = sheetOf(s, auth);
   if (!sheet) {
-    sheet = { polity, charges: [] };
+    sheet = { auth, charges: [] };
     s.sheets.push(sheet);
-    s.sheets.sort((a, b) => a.polity - b.polity);
+    s.sheets.sort((a, b) => (a.auth < b.auth ? -1 : a.auth > b.auth ? 1 : 0));
   }
-  const c: Charge = { id: s.nextId++, offence, severity: OFFENCES[offence], t: s.time, place, cleared: '' };
-  sheet.charges.push(c);
+  return sheet;
+}
+
+/** Lay a charge on an authority's sheet (opening the sheet if it is the first). Every charge is a notable moment (SPEC 14.4). */
+export function addCharge(s: GameState, auth: string, offence: Offence, place: number): Charge {
+  const id = s.nextId++;
+  const c: Charge = { id, root: id, sent: false, offence, severity: OFFENCES[offence], t: s.time, place, cleared: '' };
+  openSheet(s, auth).charges.push(c);
+  moment(s, 'moment.charge', { charge: `@charge.${offence}`, auth: authRef(auth), place: `#l${place}` });
   return c;
 }
 
-/** Each day: a charge of severity 1-2 lapses after 180 days while the standing is below wanted (SPEC 13.3). */
+/** A charge laid at a port, on the port's own sheet (SPEC 13.3: it travels from there). */
+export function chargeHere(s: GameState, offence: Offence): Charge | null {
+  const place = s.ship.docked;
+  const auth = place === null ? undefined : authoritiesAt(s, place)[0];
+  return auth ? addCharge(s, auth, offence, place!) : null;
+}
+
+/** A charge's copy on the next sheet up (SPEC 13.3). */
+function sendOn(s: GameState, c: Charge, auth: string, last: boolean): void {
+  c.sent = true;
+  const sheet = openSheet(s, auth);
+  if (sheet.charges.some((x) => x.root === c.root)) return;
+  sheet.charges.push({ ...c, id: s.nextId++, sent: last, t: s.time });
+  addLog(s, 'log.chargeTravels', { charge: `@charge.${c.offence}`, auth: authRef(auth) });
+}
+
+/**
+ * Each day (SPEC 13.3): charges travel, after the government's reach in days a tier: a port's of severity 3+ to
+ * its system, a system's of 4+ to the government, a government's of 4+ to its allies. Nothing travels from an
+ * unaligned port. Then a charge of severity 1-2 lapses after 180 days while that sheet is below wanted.
+ */
 export function lawDay(s: GameState): void {
+  for (const sheet of [...s.sheets]) {
+    const a = authOf(sheet.auth);
+    for (const c of [...sheet.charges]) {
+      if (!isOpen(c) || c.sent) continue;
+      const owner = a.tier === 'port' ? s.sector.places[c.place]!.owner : a.polity;
+      const g = s.sector.governments.find((x) => x.polity === owner);
+      if (!g || s.time - c.t < Math.max(AUTHORITY.leastDays, g.reach.days) * DAY) continue;
+      if (a.tier === 'port' && c.severity >= AUTHORITY.toSystem && portOf(s, c.place)?.authority === 'government') sendOn(s, c, `s${s.sector.places[c.place]!.system}:${owner}`, false);
+      else if (a.tier === 'system' && c.severity >= AUTHORITY.toGovernment) sendOn(s, c, govKey(owner), false);
+      else if (a.tier === 'government' && c.severity >= AUTHORITY.toAllies) {
+        c.sent = true;
+        for (const r of g.relations) if (r.word === 'allied' && s.sector.governments.some((x) => x.polity === r.other)) sendOn(s, c, govKey(r.other), true);
+      }
+    }
+  }
   for (const sheet of s.sheets) {
-    if (standing(s, sheet.polity) >= LAW.wantedAt) continue;
+    if (standing(s, sheet.auth) >= LAW.wantedAt) continue;
     for (const c of sheet.charges) {
       if (isOpen(c) && c.severity <= LAW.lapseMost && s.time - c.t >= LAW.lapseDays * DAY) {
         c.cleared = 'lapsed';
-        addLog(s, 'log.lapsed', { charge: `@charge.${c.offence}`, gov: `#g${sheet.polity}` });
+        addLog(s, 'log.lapsed', { charge: `@charge.${c.offence}`, auth: authRef(sheet.auth) });
       }
     }
   }
@@ -83,8 +179,24 @@ export function authorityHere(s: GameState): Government | null {
 }
 
 /** Corruption where she is: the government's, and the port's own far from the capital (SPEC 5.3, 5.4). */
-function corruptionHere(s: GameState, g: Government): number {
+export function corruptionHere(s: GameState, g: Government): number {
   return g.corruption.value + (portOf(s, s.ship.docked!)?.farFromCapital ?? 0);
+}
+
+/**
+ * On notices (SPEC 13.3, 18.6): wanted or hunted by an authority with a port in this place's system, the worst
+ * such standing; 0 if none. Her notice is on the dock office's board.
+ */
+export function noticeHere(s: GameState, place: number): number {
+  const sys = s.sector.places[place]!.system;
+  let worst = 0;
+  for (const sheet of s.sheets) {
+    const a = authOf(sheet.auth);
+    const inSys = a.tier === 'port' ? s.sector.places[a.id]!.system === sys : a.tier === 'system' ? a.id === sys : s.sector.places.some((pl) => pl.system === sys && pl.owner === a.polity);
+    const n = standing(s, sheet.auth);
+    if (inSys && n >= LAW.wantedAt) worst = Math.max(worst, n);
+  }
+  return worst;
 }
 
 // ---- The back room (SPEC 6, 13; 18.6) ----
@@ -184,11 +296,13 @@ export function fence(s: GameState, side: 'buy' | 'sell', good: Good, tons: numb
   if (side === 'buy') {
     m.stock[i]! -= tons * STOCK_PER_TON;
     spend(s, 'goods', sum);
-    const lot = s.ship.cargo.find((l) => l.job < 0 && l.good === good);
+    // Bought here, a licensed good has paid no duty: it wants a permit wherever it is looked at (SPEC 13.7).
+    const lot = s.ship.cargo.find((l) => l.job < 0 && l.good === good && l.hidden === undefined);
     if (lot) {
+      lot.dark = true;
       lot.cost = Math.floor((lot.cost * lot.tons + sum) / (lot.tons + tons));
       lot.tons += tons;
-    } else s.ship.cargo.push({ good, tons, job: -1, cost: Math.floor(sum / tons) });
+    } else s.ship.cargo.push({ good, tons, job: -1, cost: Math.floor(sum / tons), dark: true });
   } else {
     m.stock[i]! += tons * STOCK_PER_TON;
     earn(s, 'trade', sum);
@@ -208,74 +322,65 @@ export function fence(s: GameState, side: 'buy' | 'sell', good: Good, tons: numb
   if (nextInt(s.rng.law, 100) < informerChance(s, g)) {
     const banned = lawAt(s, m.place, good) === 'banned';
     const offence: Offence = !banned ? 'duty' : tons >= LAW.loadTons ? 'bannedLoad' : 'banned';
-    const c = addCharge(s, g.polity, offence, m.place);
+    const c = chargeHere(s, offence)!;
+    // The harbour office is tipped off: her next inspection under this government is a harder one (SPEC 13.4).
+    if (!s.law.tips.includes(g.polity)) s.law.tips = [...s.law.tips, g.polity].sort((x, y) => x - y);
     addLog(s, 'log.informer', { gov: `#g${g.polity}`, charge: `@charge.${offence}` });
     // Wanted now, in their own port: arrested on the spot (SPEC 13.3).
-    if (standing(s, g.polity) >= LAW.wantedAt) arrest(s, g, [c.id]);
+    if (standingAt(s, m.place).sum >= LAW.wantedAt) arrest(s, [c.id]);
   }
   return true;
 }
 
-// ---- Customs on arrival, and arrest (SPEC 13.4 stand-in, 13.6) ----
+// ---- Arrest, fines, and the impound (SPEC 13.6, 7.3) ----
 
-/** The chance (percent) of a customs check on arrival here: strictness and her standing. Wanted: certain. */
-export function customsChance(s: GameState, g: Government): number {
-  const c = LAW.customs;
-  const sum = standing(s, g.polity);
-  if (sum >= LAW.wantedAt) return 100;
-  return clamp(c.base + c.perStrict * g.strictness.value + c.perPoint * sum, c.least, c.most);
-}
-
-/** Banned goods in the hold under the law here, by good, in GOODS order (hers and shippers' alike). */
-function bannedAboard(s: GameState): { good: Good; tons: number }[] {
+/** Banned goods aboard under the law here, by good, in GOODS order (hers and shippers' alike); `open` only those in the open hold. */
+export function bannedAboard(s: GameState, open: boolean): { good: Good; tons: number }[] {
   const place = s.ship.docked!;
   return GOODS.filter((g) => lawAt(s, place, g) === 'banned')
-    .map((good) => ({ good, tons: s.ship.cargo.filter((l) => l.good === good).reduce((n, l) => n + l.tons, 0) }))
+    .map((good) => ({ good, tons: s.ship.cargo.filter((l) => l.good === good && (!open || l.hidden === undefined)).reduce((n, l) => n + l.tons, 0) }))
     .filter((x) => x.tons > 0);
 }
 
 /**
- * On arrival at a port under a government (sim/port.ts `arrive`): rolled on the `law` stream every time, so
- * the roll is no tell. A check finds banned goods in the hold: a charge for each, and an arrest. Wanted or
- * worse she is arrested on contact, hold or no hold. `sure` is for the tour's shortcut only (a check that comes).
+ * The arrest (SPEC 13.6), decided from the worst sheet over the port (the arresting authority's): up to 5, the
+ * fine and seizure of what was found, and she is held at the berth until it is paid; 6-11, the same and 10 days
+ * in a cell a point (served when the paper is read); 12 or more, a long sentence, and the run ends. `found` is
+ * what the search turned up (seized); by default every banned ton in the open hold.
  */
-export function customs(s: GameState, sure = false): void {
-  const g = authorityHere(s);
-  if (!g) return;
-  const roll = nextInt(s.rng.law, 100);
-  if (!sure && roll >= customsChance(s, g)) return;
-  const found = bannedAboard(s);
-  const charges = found.map((f) => addCharge(s, g.polity, f.tons >= LAW.loadTons ? 'bannedLoad' : 'banned', s.ship.docked!).id);
-  if (!found.length && standing(s, g.polity) < LAW.wantedAt) {
-    addLog(s, 'log.customsClean', { gov: `#g${g.polity}` });
-    return;
-  }
-  arrest(s, g, charges);
-}
-
-/**
- * The arrest (SPEC 13.6), decided from the sum of open charges on that government's sheet: up to 5, the fine
- * and seizure, and she is held in port until it is paid; 6-11, the same and 10 days in a cell a point (served
- * when the paper is read); 12 or more, a long sentence, and the run ends.
- */
-export function arrest(s: GameState, g: Government, charges: number[]): void {
+export function arrest(s: GameState, charges: number[], found = bannedAboard(s, true), extra: Partial<Notice> = {}, seize = true): void {
   const place = s.ship.docked!;
-  const found = bannedAboard(s);
-  // Seizure: every banned ton aboard, hers or a shipper's (a shipper's job then fails on delivery).
-  const banned = found.map((f) => f.good);
-  s.ship.cargo = s.ship.cargo.filter((l) => !banned.includes(l.good));
-  const sum = standing(s, g.polity);
-  addLog(s, 'log.arrested', { gov: `#g${g.polity}`, sum });
+  const { sum, auth } = standingAt(s, place);
+  const polity = s.sector.places[place]!.owner;
+  // Seizure: what was found, hers or a shipper's (a shipper's job then fails on delivery).
+  for (const f of seize ? found : []) {
+    let left = f.tons;
+    for (const l of s.ship.cargo) {
+      if (left <= 0 || l.good !== f.good) continue;
+      const take = Math.min(left, l.tons);
+      l.tons -= take;
+      left -= take;
+    }
+  }
+  s.ship.cargo = s.ship.cargo.filter((l) => l.tons > 0);
+  s.tally.arrests++;
+  addLog(s, 'log.arrested', { auth: authRef(auth), sum });
+  moment(s, 'moment.arrested', { auth: authRef(auth), place: `#l${place}` });
   if (sum >= LAW.sentenceFrom) {
-    s.ending = { kind: 'sentenced', t: s.time, flyOn: false };
+    s.ending = { kind: 'sentenced', t: s.time, flyOn: false, by: authRef(auth) };
     s.law.notice = null;
-    addLog(s, 'log.sentenced', { gov: `#g${g.polity}` });
+    addLog(s, 'log.sentenced', { auth: authRef(auth) });
     s.saveMarks++;
     return;
   }
   const days = sum >= LAW.cellFrom ? sum * LAW.cellDaysPerPoint : 0;
-  s.law.held = g.polity;
-  s.law.notice = { t: s.time, place, polity: g.polity, found, charges, sum, fine: fineFor(s, g.polity), days };
+  s.law.held = place;
+  s.law.notice = { kind: 'arrest', t: s.time, place, auth, polity, creditor: '', due: 0, lied: false, opened: 0, taken: [], found, charges, sum, fine: fineAt(s, place), days, ...extra };
+  stopForPaper(s);
+}
+
+/** A paper that must be read stops the clock (SPEC 4.3): action pace, paused, the plan broken. */
+export function stopForPaper(s: GameState): void {
   s.wait = null;
   s.clock.pace = 'action';
   s.clock.paused = true;
@@ -303,26 +408,74 @@ export function noted(s: GameState): boolean {
     addLog(s, 'log.released', { days: n.days });
     s.saveMarks++;
   }
+  // Delivery (and the rest of the berth's business) waited for the inspection (sim/inspection.ts).
+  if (n.kind === 'arrest') berthBusiness(s);
+  else collectorsAtBerth(s);
   return true;
 }
 
-/** Why the fines can't be paid here, or null. At an office of that government's, the fines of its sheet. */
+/** Why the fines can't be paid here, or null: at the port's office, every open charge before its authorities. */
 export function finesRefused(s: GameState): string | null {
-  const g = authorityHere(s);
-  if (!g || standing(s, g.polity) === 0) return 'why.noFines';
-  if (fineFor(s, g.polity) > s.money) return 'why.short';
+  const place = s.ship.docked;
+  if (place === null || openHere(s, place).length === 0) return 'why.noFines';
+  if (fineAt(s, place) > s.money) return 'why.short';
   return null;
 }
 
-/** Pay the fines on this government's sheet: every open charge is cleared, and a hold on her lifted. */
+/** Pay the fines here: every open charge before the port's authorities is cleared, every copy of it too, and a hold lifted. */
 export function payFines(s: GameState): boolean {
   if (finesRefused(s)) return false;
-  const g = authorityHere(s)!;
-  const fine = fineFor(s, g.polity);
+  const place = s.ship.docked!;
+  const fine = fineAt(s, place);
+  const roots = openHere(s, place).map((c) => c.root);
   spend(s, 'fines', fine);
-  for (const c of sheetOf(s, g.polity)!.charges) if (isOpen(c)) c.cleared = 'paid';
-  if (s.law.held === g.polity) s.law.held = -1;
-  addLog(s, 'log.finesPaid', { fine, gov: `#g${g.polity}` });
+  for (const sh of s.sheets) for (const c of sh.charges) if (isOpen(c) && roots.includes(c.root)) c.cleared = 'paid';
+  if (s.law.held === place) s.law.held = -1;
+  addLog(s, 'log.finesPaid', { fine, auth: authRef(authoritiesAt(s, place).at(-1)!) });
   s.saveMarks++;
   return true;
+}
+
+/**
+ * A lien on her (SPEC 7.3): the mortgage's at two missed, or a second claim's on a loan in default. At a berth
+ * under the creditor's government she is impounded until what is due is paid. Returns the creditor's reference
+ * and the sum, or null. A forged registry hides the lien until it is seen through (SPEC 13.7).
+ */
+function lienHere(s: GameState, place: number): { creditor: string; due: number } | null {
+  if (s.law.registry > 0) return null;
+  const owner = s.sector.places[place]!.owner;
+  if (owner < 0 || portOf(s, place)?.authority !== 'government') return null;
+  const lender = s.sector.orgs[s.debt.lender];
+  if (s.debt.lien && s.debt.due > 0 && lender && orgPolity(s, s.debt.lender) === owner) return { creditor: `#o${s.debt.lender}`, due: s.debt.due };
+  for (const l of s.credit.loans) {
+    if (l.closed || !l.collect || l.pledge !== 'ship' || l.due <= 0) continue;
+    if (s.sector.places[l.base]?.owner === owner) return { creditor: l.creditor, due: l.due };
+  }
+  return null;
+}
+
+/** The government a concern answers to: the owner of its base. */
+function orgPolity(s: GameState, org: number): number {
+  const o = s.sector.orgs[org]!;
+  return s.sector.places[o.base]?.owner ?? -1;
+}
+
+/** At a berth (port.ts `arrive`): a lien impounds her, with its notice. */
+export function impound(s: GameState): void {
+  const place = s.ship.docked!;
+  const lien = lienHere(s, place);
+  if (!lien) return;
+  s.law.impounded = place;
+  s.tally.impounds++;
+  addLog(s, 'log.impounded', { creditor: lien.creditor, due: lien.due });
+  moment(s, 'moment.impounded', { creditor: lien.creditor, place: `#l${place}` });
+  if (!s.law.notice) s.law.notice = { kind: 'impound', t: s.time, place, auth: authoritiesAt(s, place).at(-1)!, polity: s.sector.places[place]!.owner, creditor: lien.creditor, due: lien.due, lied: false, opened: 0, taken: [], found: [], charges: [], sum: 0, fine: 0, days: 0 };
+  stopForPaper(s);
+}
+
+/** The impound is lifted once nothing is due on the lien (paid at a desk or by wire). Called after each payment. */
+export function liftImpound(s: GameState): void {
+  if (s.law.impounded < 0 || lienHere(s, s.law.impounded)) return;
+  s.law.impounded = -1;
+  addLog(s, 'log.impoundLifted');
 }

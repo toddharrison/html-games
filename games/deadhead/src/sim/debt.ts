@@ -8,6 +8,7 @@
 import { MORTGAGE } from '../content/terms.ts';
 import { CREDIT } from '../content/credit.ts';
 import { creditName } from './credit.ts';
+import { liftImpound } from './law.ts';
 import { DAY, DAYS_PER_MONTH } from '../content/tuning.ts';
 import { addLog } from './log.ts';
 import { spend } from './money.ts';
@@ -101,6 +102,7 @@ export function payDebt(s: GameState, amount: number): boolean {
     post(s, 'letter.caughtUp');
   }
   addLog(s, 'log.paid', { amount, principal: d.principal });
+  liftImpound(s);
   if (d.principal <= 0) {
     d.principal = 0;
     d.due = 0;

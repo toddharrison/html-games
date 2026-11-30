@@ -4,13 +4,14 @@
 // one at `/?scene=<name>&seed=<seed>` (platform/dev.ts); `npm run tour -- <section>` starts its sections
 // from them. A scene that can't be reached on a seed throws, saying why.
 
+import { lawWaiting } from '../sim/inspection.ts';
 import { DAY, HOUR } from '../content/tuning.ts';
 import { GOODS, type Good } from '../content/goods.ts';
 import { FUEL_UNIT, STOCK_PER_TON } from '../content/economy.ts';
 import { ashore } from '../sim/commands.ts';
 import { estimate, shipClass } from '../sim/course.ts';
 import { fencePrice, fenceRefused } from '../sim/law.ts';
-import { lawAt, market } from '../sim/market.ts';
+import { buyPrice, lawAt, market } from '../sim/market.ts';
 import { newGame } from '../sim/newGame.ts';
 import { portOf, supplyOffer } from '../sim/port.ts';
 import { presetSetup, type Setup } from '../sim/setup.ts';
@@ -20,7 +21,7 @@ import { destinations } from '../sim/tasks.ts';
 import { playBot } from './bot.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
 import { getPlan } from '../sim/plans.ts';
-import { isOutside } from '../sim/deck.ts';
+import { canStand, isOutside } from '../sim/deck.ts';
 import { nextDayOfMonth, player, type Player } from './play.ts';
 import { answerForm } from './trouble.ts';
 
@@ -330,7 +331,7 @@ const UPKEEP_SCENES: Scene[] = [
       const s = p.s;
       const caught = () => s.ship.components.some((c) => c.tell?.seen);
       for (let k = 0; k < 8 && !caught(); k++) {
-        p.carryOn(() => !s.event && !s.law.notice && s.wait === null);
+        p.carryOn(() => !s.event && !lawWaiting(s) && s.wait === null);
         p.goAshore();
         p.bunker(800);
         const to = reachable(s).sort((a, b) => (estimate(s, s.ship.docked!, b, 'cruise')?.totalDs ?? 0) - (estimate(s, s.ship.docked!, a, 'cruise')?.totalDs ?? 0))[0];
@@ -486,6 +487,141 @@ SCENES.push(
   },
 );
 
+/** A few tons of the cheapest legal good the market here sells, so the declaration has something on it. */
+function buySome(p: Player): void {
+  const s = p.s;
+  const m = market(s, s.ship.docked!);
+  if (!m) return;
+  const cheap = GOODS.filter((g, i) => g !== 'fuel' && g !== 'rations' && lawAt(s, s.ship.docked!, g) === 'legal' && buyPrice(s, m, i) > 0)
+    .sort((a, b) => buyPrice(s, m, GOODS.indexOf(a)) - buyPrice(s, m, GOODS.indexOf(b)))[0];
+  if (cheap && buyPrice(s, m, GOODS.indexOf(cheap)) * 3 < s.money - 1500) p.issue({ c: 'buy', good: cheap, tons: 3 });
+}
+
+/** Ports in reach under a government (where customs look), nearest first. */
+function lawPorts(s: GameState): number[] {
+  return reachable(s).filter((x) => portOf(s, x)?.authority === 'government' && s.sector.places[x]!.owner >= 0);
+}
+
+/**
+ * The first job handed over, then trips to the nearest port under a government and back, a few tons of a legal
+ * good aboard, until a check comes at a berth (the seed's own roll): the declaration on the counter.
+ */
+function toInspection(p: Player): void {
+  const s = p.s;
+  toHandedOver(p);
+  for (let k = 0; k < 12 && !s.law.inspection; k++) {
+    p.carryOn(() => !s.event && !lawWaiting(s) && s.wait === null);
+    p.goAshore();
+    p.bunker(1200);
+    buySome(p);
+    const to = lawPorts(s)[0];
+    if (to === undefined) throw new Error('no port under a government in reach');
+    p.castOff(to);
+    p.carryOn(() => !!s.law.inspection || (s.flight === null && s.ship.docked === to && s.wait === null));
+  }
+  if (!s.law.inspection) throw new Error('no check at a berth in twelve trips');
+  // An arrival event at the same berth is answered first.
+  p.carryOn(() => !s.event);
+}
+
+/** Every good aboard, for a declaration ticked in full. */
+function aboard(s: GameState): Good[] {
+  return GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g));
+}
+
+/** The law's scenes (M4a: SPEC 13.4-13.7, 7.3, 11.5, 14.4), each reached by real commands from the seed. */
+SCENES.push(
+  {
+    name: 'inspection',
+    about: 'Trips from the first job\'s port to the nearest port under a government with a few tons of a legal good, until a check comes at a berth: the customs declaration on the counter.',
+    ui: null,
+    play: toInspection,
+  },
+  {
+    name: 'search',
+    about: 'The inspection scene, everything declared, the inspectors let aboard: two figures in grey walking to the hold. Paused.',
+    ui: null,
+    play: (p) => {
+      toInspection(p);
+      p.must({ c: 'declare', goods: aboard(p.s), answer: 'comply' });
+      const i = p.s.law.inspection!;
+      p.until(() => !p.s.law.inspection || i.stage !== 'search' || i.look > 0, 20000);
+      pauseThere(p);
+    },
+  },
+  {
+    name: 'bribe',
+    about: 'The inspection scene, signed with an envelope: taken (waved through, the log says so) or refused (a charge, and the inspectors aboard). Paused.',
+    ui: null,
+    play: (p) => {
+      toInspection(p);
+      p.must({ c: 'declare', goods: aboard(p.s), answer: 'bribe' });
+      if (p.s.law.inspection) p.until(() => !p.s.law.inspection || p.s.law.inspection.look > 0, 20000);
+      pauseThere(p);
+    },
+  },
+  {
+    name: 'compartment',
+    about: 'At the nearest yard: a grade 2 hidden compartment fitted (its hours passed), a few tons of a legal good bought, and stowed behind the panel at the tie-downs.',
+    ui: null,
+    play: (p) => {
+      const s = p.s;
+      toYard(p);
+      p.must({ c: 'compartment', grade: 2 });
+      p.carryOn(() => s.wait === null);
+      p.goAshore();
+      buySome(p);
+      const lot = s.ship.cargo.find((l) => l.job < 0 && l.hidden === undefined);
+      if (!lot) throw new Error('nothing bought to stow');
+      p.must({ c: 'stow', who: CAPTAIN, good: lot.good, tons: Math.min(lot.tons, 6), into: 0 });
+      p.carryOn(() => s.wait === null && s.people[0]!.task?.kind !== 'stow');
+    },
+  },
+  {
+    name: 'impound',
+    about: 'Nothing paid on the mortgage: past two 1sts in port (a lien), then cast off for the nearest port of the lender\'s government: impounded at the berth, the notice on the counter.',
+    ui: null,
+    play: (p) => {
+      const s = p.s;
+      p.issue({ c: 'speed', speed: 2 });
+      p.goAshore();
+      p.waitUntil(nextDayOfMonth(s, 1, 9) + 3 * 30 * DAY);
+      if (!s.debt.lien) throw new Error('no lien');
+      const owner = s.sector.places[s.sector.orgs[s.debt.lender]!.base]!.owner;
+      const to = reachable(s).find((x) => s.sector.places[x]!.owner === owner && portOf(s, x)?.authority === 'government');
+      if (to === undefined) throw new Error('no port of the lender\'s government in reach');
+      p.castOff(to);
+      p.carryOn(() => s.law.notice?.kind === 'impound' || (s.flight === null && s.ship.docked === to && s.wait === null && !lawWaiting(s)));
+      if (s.law.notice?.kind !== 'impound') throw new Error('not impounded');
+    },
+  },
+  {
+    name: 'death',
+    about: 'The vacuum scene, then the captain walked into the vented engine room and left there: down, dying, dead. The file closed, with the epitaph.',
+    ui: null,
+    play: (p) => {
+      const s = p.s;
+      toFault(p);
+      p.issue({ c: 'pause', on: false });
+      p.until(() => s.fires.length > 0, 20000);
+      if (s.event?.id === 'adrift') p.must({ c: 'choose', choice: 1 });
+      const plan = getPlan(s.ship.plan);
+      const room = plan.rooms.findIndex((r) => r.kind === 'engine');
+      p.must({ c: 'man', who: CAPTAIN, station: 'breakers' });
+      p.until(() => s.people[0]!.task?.kind === 'man' && s.people[0]!.task.doing, 20000);
+      p.must({ c: 'vent', who: CAPTAIN, room, open: true });
+      p.issue({ c: 'pause', on: false });
+      p.until(() => s.alerts.some((a) => a.kind === 'vacuum'), 20000);
+      const r = plan.rooms[room]!;
+      let to: { deck: number; x: number; y: number } | null = null;
+      for (let y = r.y; y < r.y + r.h && !to; y++) for (let x = r.x; x < r.x + r.w && !to; x++) if (canStand(plan, { deck: r.deck, x, y })) to = { deck: r.deck, x, y };
+      if (!to) throw new Error('nowhere to stand in the engine room');
+      p.must({ c: 'walk', who: CAPTAIN, to });
+      p.until(() => !!s.ending, 600000);
+    },
+  },
+);
+
 function sceneByName(name: string): Scene | undefined {
   return SCENES.find((x) => x.name === name);
 }
@@ -552,6 +688,18 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
       return ok(!!s.adrift && s.credit.form?.by === 'comms' && s.credit.form.reason === 'tow', 'no application by comms, adrift');
     case 'letter':
       return ok(ashore(s) && s.post.some((l) => l.read && l.key === 'letter.credit.late'), 'no creditor\'s letter about a missed payment');
+    case 'inspection':
+      return ok(s.law.inspection?.stage === 'declare', 'no declaration on the counter');
+    case 'search':
+      return ok(s.law.inspection?.stage === 'search' && s.law.inspection.party.length > 0, 'no inspectors aboard');
+    case 'bribe':
+      return ok(s.tally.bribes > 0 || s.law.inspection?.answer === 'bribe' || s.log.some((l) => l.key === 'log.bribeRefused'), 'no envelope offered');
+    case 'compartment':
+      return ok(s.ship.compartments.length > 0 && s.ship.cargo.some((l) => l.hidden === 0), 'nothing stowed in a compartment');
+    case 'impound':
+      return ok(s.law.impounded === s.ship.docked && s.law.notice?.kind === 'impound', 'not impounded');
+    case 'death':
+      return ok(s.ending?.kind === 'dead', 'the captain is not dead');
     case 'whippet':
     case 'bullock':
       return ok(s.ship.plan === name && !!s.flight, `not under way in a ${name}`);

@@ -25,3 +25,6 @@ What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files b
 
 ## [New debt](features/08-debt.md)
 §51. State, creditors, terms, §52. The application for an advance, §53. Bills, falling behind, paying by hand, §54. The creditor's jobs, §55. The form's Terms, the file, M3's fixes, §56. The bots, scenes, the tour
+
+## [Law and trouble (M4a)](features/09-law-and-trouble.md)
+§57. State and tables, §58. Authorities and charges that travel, §59. Papers, compartments, stowing, the cargo gear, §60. The inspection at a berth, §61. Impound and collectors, §62. Wounds and death, §63. Moments and the epitaph, §64. The bots, scenes, the tour

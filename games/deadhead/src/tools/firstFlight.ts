@@ -3,6 +3,7 @@
 // take the helm again, lapse to the dock, and walk to the airlock, where the cargo is signed for. It records
 // what it issued, so its run can be replayed from the seed. The golden replays' command lists came from here.
 
+import { answerLaw } from './trouble.ts';
 import { applyCommand } from '../sim/commands.ts';
 import { CAPTAIN, newGame } from '../sim/newGame.ts';
 import type { Command, GameState, Recorded } from '../sim/state.ts';
@@ -63,6 +64,10 @@ export function playFirstFlight(seed: string, o: FlightOptions): FlightPlay {
   issue({ c: 'pace', pace: 'lapse' });
   until(() => s.flight === null);
   if (o.ashore === false) return { state: s, recorded };
+  // Customs at the berth (SPEC 13.4): everything aboard declared, let aboard, waited out, any paper read.
+  answerLaw({ s, issue: (cmd) => (issue(cmd), true), tick: () => step(s) });
+  until(() => !s.law.inspection);
+  if (s.law.notice) issue({ c: 'noted' });
   issue({ c: 'man', who: CAPTAIN, station: 'lock' });
   until(() => s.first === null || s.first.handed);
   return { state: s, recorded };

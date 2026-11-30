@@ -182,6 +182,8 @@ export function courseRefused(s: GameState, to: number, burn: Burn): string | nu
   if (s.ending && !s.ending.flyOn) return 'why.ended';
   // Held in port until the fine is paid (SPEC 13.6).
   if (s.law.held >= 0) return 'why.held';
+  // Impounded for a lien until what is due is paid (SPEC 7.3).
+  if (s.law.impounded >= 0) return 'why.impounded';
   // Yard work under way (SPEC 8.10); someone outside; a part she can't come in without (SPEC 8.3).
   if (s.yardUntil > s.time) return 'why.inYard';
   const plan = getPlan(s.ship.plan);

@@ -14,6 +14,7 @@ import { part, wear } from './ship.ts';
 import type { Alert, GameState, Node, Person } from './state.ts';
 import { CONDITION_POINT } from '../content/tuning.ts';
 import { faultKind, pastShutdown, perf, tellNode } from './upkeep.ts';
+import { healPercent } from './wounds.ts';
 
 /** Air is held in units of 1/10000 of a percent, so a slow fall is a whole number a second. */
 export const AIR_POINT = 10000;
@@ -84,7 +85,7 @@ export function setDoor(s: GameState, i: number, shut: boolean): void {
 }
 
 /** The air where a person stands, percent: their room's, full on floor in no room or in port, none outside in flight. */
-function airAt(s: GameState, plan: Plan, n: Node): number {
+export function airAt(s: GameState, plan: Plan, n: Node): number {
   if (!inside(plan, n)) return 100;
   if (isOutside(plan, n)) return s.flight ? 0 : 100;
   const r = plan.roomOf[index(plan, n)]!;
@@ -141,7 +142,7 @@ export function breachSpot(plan: Plan, at: number): Node | null {
   return null;
 }
 
-function harm(s: GameState, p: Person, n: number): void {
+export function harm(s: GameState, p: Person, n: number): void {
   if (n <= 0) return;
   const was = p.hurt;
   p.hurt = Math.min(HARM.down, p.hurt + n);
@@ -200,9 +201,9 @@ export function hazardStep(s: GameState, plan: Plan, dt: number): void {
     for (const p of s.people) {
       // Hungry two days and more, the harm starts (SPEC 8.7).
       if (s.hungry >= 0 && s.time - s.hungry >= HARM.hungerDays * 24 * HOUR) harm(s, p, HARM.hunger * hours);
-      else if (p.hurt > 0 && !inHazard(s, plan, p)) {
+      else if (p.hurt > 0 && p.dying < 0 && !inHazard(s, plan, p)) {
         const onCot = p.task?.kind === 'man' && p.task.doing && plan.fixtures.find((f) => f.id === (p.task as { station: string }).station)?.kind === 'cot';
-        p.hurt = Math.max(0, p.hurt - (onCot ? HARM.cot : HARM.heal) * hours);
+        p.hurt = Math.max(0, p.hurt - Math.floor(((onCot ? HARM.cot : HARM.heal) * hours * healPercent(p)) / 100));
       }
       if (s.hungry >= 0) p.fatigue += HUNGER.fatigue * hours * HOUR;
     }
@@ -355,6 +356,10 @@ export function alertNode(s: GameState, plan: Plan, a: Alert): Node | null {
     if (n) return n;
   }
   if (a.kind === 'fire' && s.fires.length) return nodeAt(plan, s.fires[0]!.i);
+  if (a.kind === 'dying') {
+    const p = s.people.find((q) => q.id === a.who);
+    if (p) return p.at;
+  }
   if (a.room >= 0) {
     const r = plan.rooms[a.room]!;
     return { deck: r.deck, x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor(r.h / 2) };

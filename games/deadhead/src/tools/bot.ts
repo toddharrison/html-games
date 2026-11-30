@@ -46,7 +46,8 @@ import type { Setup } from '../sim/setup.ts';
 import type { Command, GameState, Job, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { ownTons, sellRefused } from '../sim/trade.ts';
-import { answerForm, troubleshoot } from './trouble.ts';
+import { answerForm, answerLaw, troubleshoot } from './trouble.ts';
+import { lawWaiting } from '../sim/inspection.ts';
 import { getPlan } from '../sim/plans.ts';
 import { partChoices, partSpot, sparesAboard } from '../sim/tasks.ts';
 import { sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
@@ -73,7 +74,7 @@ export interface BotRun {
   cash: number[];
   /** Principal at the start of each month. */
   owed: number[];
-  ended: 'free' | 'repossessed' | 'timeUp' | 'stuck';
+  ended: 'free' | 'repossessed' | 'sentenced' | 'dead' | 'timeUp' | 'stuck';
   days: number;
   /** Days spent in port waiting for work, and days with nowhere to go. */
   idle: number;
@@ -143,7 +144,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       if (s.tick > end) return false;
       if (s.event) answer();
       else if (s.credit.form) answerForm({ s, issue });
-      else if (s.law.notice) issue({ c: 'noted' });
+      else if (lawWaiting(s)) answerLaw({ s, issue, tick });
       else if (s.alerts.length > 0) fix();
       else if (keepShip && s.flight && s.tick % 60 === 0 && seeToTells()) tick();
       else tick();
@@ -542,9 +543,9 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       answerForm({ s, issue });
       continue;
     }
-    // Arrested (an honest hauler can be, if a crackdown bans a shipper's goods under way): read the paper.
-    if (s.law.notice) {
-      issue({ c: 'noted' });
+    // The law at the berth (SPEC 13.4): declare, let them aboard, read the notice, answer the collectors.
+    if (lawWaiting(s)) {
+      if (!answerLaw({ s, issue, tick })) tick();
       continue;
     }
     if (s.alerts.length > 0) {
@@ -589,6 +590,12 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       continue;
     }
     payMortgage(0);
+    // Impounded for the lien (SPEC 7.3): what is due, if the cash runs to it (else the next 1st decides).
+    if (s.law.impounded >= 0 && s.debt.due > 0) {
+      const how = payingHere(s);
+      const amount = Math.min(s.debt.due, s.debt.principal);
+      if (how && amount + (how === 'wire' ? wireFee(amount) : 0) <= s.money) issue({ c: 'pay', amount });
+    }
     // Stopped on the way: carry on to where the jobs aboard go (and take what else goes there).
     const trip = goal >= 0 ? tripTo(goal) : bestTrip();
     if (goal < 0 && (!trip || trip.score < WORTH_A_DAY) && waited < 1) {
@@ -643,7 +650,8 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     issue({ c: 'plot', to, burn });
     if (!issue({ c: 'depart', who: CAPTAIN, to, burn })) {
       // A course refused for her state (a part she can't land without, the yard still at her): wait a day and see to it.
-      if (courseRefused(s, to, burn) && refusedTries++ < 30) {
+      // Impounded for a lien, the lender decides at the next 1st: wait (it isn't being stuck).
+      if (courseRefused(s, to, burn) && (courseRefused(s, to, burn) === 'why.impounded' || refusedTries++ < 30)) {
         idle++;
         issue({ c: 'wait', hours: 24 });
         until(() => s.wait === null);
@@ -663,7 +671,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     } else issue({ c: 'plan', blocks: withUpkeep(fillPlan(Math.max(1, hours)), true) });
     issue({ c: 'pace', pace: 'lapse' });
   }
-  const ended = s.ending?.kind === 'free' ? 'free' : s.ending?.kind === 'repossessed' ? 'repossessed' : stuck ? 'stuck' : 'timeUp';
+  const ended = s.ending ? s.ending.kind : stuck ? 'stuck' : 'timeUp';
   return { seed, state: s, recorded, cash, owed, ended, days: day(), idle };
 }
 
@@ -685,7 +693,7 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   out.push(crew ? `Deadhead bot ${v}: careful hauler with ${crew} hand(s) on ${o.terms ?? 'wage'} terms, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`
     : `Deadhead bot ${o.upkeep ? v : 'v2'}: careful hauler alone, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`);
   const by = (k: BotRun['ended']) => runs.filter((r) => r.ended === k);
-  out.push(`Endings: free and clear ${by('free').length}, repossessed ${by('repossessed').length}, still paying at the end ${by('timeUp').length}, stuck ${by('stuck').length}.`);
+  out.push(`Endings: free and clear ${by('free').length}, repossessed ${by('repossessed').length}, sentenced ${by('sentenced').length}, dead ${by('dead').length}, still paying at the end ${by('timeUp').length}, stuck ${by('stuck').length}.`);
   const free = by('free').map((r) => r.days);
   const repo = by('repossessed').map((r) => r.days);
   if (free.length) out.push(`Days to free and clear: median ${median(free)} (${Math.min(...free)}-${Math.max(...free)}), about ${(median(free) / 30).toFixed(1)} months.`);
@@ -699,6 +707,22 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   const owing = runs.filter((r) => r.state.tally.loans > 0);
   const end = (k: BotRun['ended']) => owing.filter((r) => r.ended === k).length;
   out.push(`New debt: runs that borrowed ${owing.length} of ${runs.length} (loans ${owing.reduce((n, r) => n + r.state.tally.loans, 0)}, ${money(owing.reduce((n, r) => n + r.state.tally.borrowed, 0))} marks); of them free and clear ${end('free')}, repossessed ${end('repossessed')}, stuck ${end('stuck')}, still paying ${end('timeUp')}; defaulted on ${owing.filter((r) => r.state.credit.loans.some((l) => l.collect)).length}.`);
+  // The law and trouble (M4): runs that met each, and how those ended.
+  const met = (name: string, f: (r: BotRun) => number) => {
+    const rs = runs.filter((r) => f(r) > 0);
+    const ends = (['free', 'repossessed', 'sentenced', 'dead', 'stuck', 'timeUp'] as const).map((k) => `${k} ${rs.filter((r) => r.ended === k).length}`).join(', ');
+    return `  ${name}: ${rs.length} of ${runs.length} runs (${rs.reduce((n, r) => n + f(r), 0)} in all); of them ${ends}`;
+  };
+  out.push('Law and trouble:');
+  out.push(met('inspected at a berth', (r) => r.state.tally.inspections));
+  out.push(met('arrested', (r) => r.state.tally.arrests));
+  out.push(met('impounded for a lien', (r) => r.state.tally.impounds));
+  out.push(met('met collectors', (r) => r.state.tally.collectors));
+  out.push(met('a death aboard', (r) => r.state.tally.deaths));
+  out.push(met('fined', (r) => (r.state.tally.spent.fines > 0 ? 1 : 0)));
+  const causes: Record<string, number> = {};
+  for (const r of runs) for (const d of r.state.deaths) causes[`${d.role} of ${d.cause}`] = (causes[`${d.role} of ${d.cause}`] ?? 0) + 1;
+  out.push(`  deaths by cause: ${Object.keys(causes).sort().map((k) => `${k} ${causes[k]}`).join(', ') || 'none'}`);
   const sum = (f: (r: BotRun) => number) => runs.reduce((n, r) => n + f(r), 0);
   const per = (f: (r: BotRun) => number) => money(sum(f) / Math.max(1, runs.length));
   out.push('');

@@ -3,6 +3,7 @@
 // exhausted two and nodding off on watch, and at 100 a person drops where they stand. Experience comes from
 // the hours at a station or a task in its skill, and from checks; each level costs more than the last.
 
+import { woundPenalty } from './wounds.ts';
 import { FATIGUE, LEARN } from '../content/crew.ts';
 import { SKILLS } from '../content/start.ts';
 import { HOUR } from '../content/tuning.ts';
@@ -30,7 +31,7 @@ function tiredBy(p: Person): number {
 
 /** The skill a person brings now: their level less what fatigue takes. */
 export function skillOf(p: Person, k: Skill): number {
-  return Math.max(0, p.skills[k] - tiredBy(p));
+  return Math.max(0, p.skills[k] - tiredBy(p) - woundPenalty(p, k));
 }
 
 /** The skill a station is worked with (SPEC 9.3), by fixture kind. */

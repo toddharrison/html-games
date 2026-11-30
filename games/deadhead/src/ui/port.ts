@@ -16,7 +16,9 @@ import { cargoTons, routeBetween, shipClass } from '../sim/course.ts';
 import { payingHere, payRefused, wireFee } from '../sim/debt.ts';
 import { takeRefused } from '../sim/jobs.ts';
 import { buyPrice, lawAt, market, sellPrice } from '../sim/market.ts';
-import { authorityHere, backRoomFound, backRoomHere, fencePrice, fenceRefused, fineFor, finesRefused, sheetOf, standing, standingWord } from '../sim/law.ts';
+import { authOf, authoritiesAt, authorityHere, authRef, backRoomFound, backRoomHere, fencePrice, fenceRefused, fineAt, finesRefused, noticeHere, sheetOf, standing, standingWord } from '../sim/law.ts';
+import { COMPARTMENT, PAPERS } from '../content/law.ts';
+import { compartmentPrice, compartmentRefused, forgeryOffer, forgeRefused, hiddenTons, permitFor, permitRefused } from '../sim/papers.ts';
 import { dockFee, newsHere, portOf, supplyOffer } from '../sim/port.ts';
 import { tell } from '../sim/sector/tell.ts';
 import type { Command, GameState, Job } from '../sim/state.ts';
@@ -151,6 +153,11 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
           button(row, short && s.setup.terms.credit ? say('yard.onCredit', { label }) : label, { c: 'yard', job, component: c.id }, short && !s.setup.terms.credit ? 'why.noCash' : null);
         }
       }
+      // Hidden compartments (SPEC 13.7, 8.10): fitted behind the hold's tie-downs, asked about quietly.
+      el('div', 'what', slip, say('compartment.head', { tons: COMPARTMENT.tons, hours: COMPARTMENT.hours }));
+      s.ship.compartments.forEach((c, i) => el('p', 'note', slip, say('compartment.row', { n: i + 1, tons: c.tons, grade: c.grade, aboard: hiddenTons(s, i) })));
+      const row = el('div', 'supply-row', slip);
+      for (const grade of [1, 2, 3]) button(row, say('compartment.fit', { grade, cost: marks(compartmentPrice(grade)) }), { c: 'compartment', grade }, compartmentRefused(s, grade));
     }
     el('h2', '', page, say('yard.spares'));
     el('p', 'note', page, say('yard.racks', { n: GRADES.reduce((n, g) => n + s.ship.spares[g], 0), of: RACKS[s.setup.applicant.shipClass] }) + ' ' + say('supply.sparesGrades', { ...s.ship.spares }));
@@ -163,33 +170,51 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     }
   };
 
-  /** The harbour office's sheet on her (SPEC 13.3), pinned in the dock office: the charges, the standing, the fines. */
+  /**
+   * The sheets on her (SPEC 13.3), pinned in the dock office: each authority over this port (the harbour's, the
+   * system's, the government's) with its standing, the charges, the fines; her notice if she is on the board
+   * (SPEC 18.6); and the permits the office sells for its licensed goods (SPEC 13.7).
+   */
   const sheetSlip = (s: GameState) => {
-    const g = authorityHere(s);
+    const here = s.ship.docked!;
+    const auths = authoritiesAt(s, here);
     const slip = el('div', 'slip sheet-slip', page);
     el('div', 'what', slip, say('sheet.head'));
-    if (!g) el('p', 'note', slip, say('sheet.none'));
+    if (!auths.length) el('p', 'note', slip, say('sheet.none'));
     else {
-      const sum = standing(s, g.polity);
-      el('p', '', slip, sayIn(s, 'sheet.whose', { gov: `#g${g.polity}`, standing: `@standing.${standingWord(sum)}` }));
-      const charges = sheetOf(s, g.polity)?.charges ?? [];
+      for (const a of auths) el('p', '', slip, sayIn(s, `sheet.whose.${authOf(a).tier}`, { auth: authRef(a), standing: `@standing.${standingWord(standing(s, a))}` }));
+      const charges = auths.flatMap((a) => sheetOf(s, a)?.charges ?? []).filter((c, i, all) => all.findIndex((x) => x.root === c.root) === i).sort((x, y) => x.t - y.t || x.id - y.id);
       if (!charges.length) el('p', 'note', slip, say('sheet.empty'));
       const ul = el('ul', 'charges', slip);
       for (const c of charges.slice(-8).reverse()) {
         const li = el('li', c.cleared ? 'cleared' : 'open', ul, sayIn(s, 'sheet.row', { date: dateText(s, c.t), place: `#l${c.place}`, charge: `@charge.${c.offence}`, severity: c.severity }));
         if (c.cleared) el('span', 'stamp-mark small', li, say(`sheet.${c.cleared}`));
       }
-      const fine = fineFor(s, g.polity);
+      const fine = fineAt(s, here);
       if (fine > 0) {
         el('p', '', slip, say('sheet.fine', { fine: marks(fine) }));
-        if (s.law.held === g.polity) el('p', 'warn', slip, say('sheet.held'));
+        if (s.law.held === here) el('p', 'warn', slip, say('sheet.held'));
         button(slip, say('sheet.pay', { fine: marks(fine) }), { c: 'payFines' }, finesRefused(s));
       }
     }
-    const others = s.sheets.filter((x) => x.polity !== g?.polity && standing(s, x.polity) > 0);
+    if (s.law.impounded === here) el('p', 'warn', slip, say('sheet.impounded'));
+    const others = s.sheets.filter((x) => !auths.includes(x.auth) && standing(s, x.auth) > 0);
     if (others.length) {
-      const lines = others.map((x) => sayIn(s, 'sheet.elsewhereRow', { gov: `#g${x.polity}`, standing: `@standing.${standingWord(standing(s, x.polity))}` }));
+      const lines = others.map((x) => sayIn(s, 'sheet.elsewhereRow', { auth: authRef(x.auth), standing: `@standing.${standingWord(standing(s, x.auth))}` }));
       el('p', 'note', slip, say('sheet.elsewhere', { lines: lines.join('; ') }));
+    }
+    const wanted = noticeHere(s, here);
+    if (wanted) el('p', 'warn wanted-bill', slip, sayIn(s, 'sheet.wantedBill', { captain: `#p${s.people[0]!.note}`, standing: `@standing.${standingWord(wanted)}` }));
+    const g = authorityHere(s);
+    const licensed = g ? GOODS.filter((good) => lawAt(s, here, good) === 'licensed') : [];
+    if (g && licensed.length) {
+      el('div', 'what', slip, say('permit.head', { cost: marks(PAPERS.permit) }));
+      for (const good of licensed) {
+        const row = el('div', 'supply-row', slip);
+        const p = permitFor(s, g.polity, good);
+        el('span', '', row, p ? sayIn(s, p.quality ? 'permit.forged' : 'permit.held', { good: `@good.${good}`, date: dateText(s, p.until) }) : say('permit.none', { good: `@good.${good}` }));
+        if (!p || p.quality) button(row, say('permit.buy'), { c: 'permit', good }, permitRefused(s, good));
+      }
     }
   };
 
@@ -230,6 +255,20 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     });
     if (!any) el('p', 'note', page, say('back.nothing'));
     el('p', 'note', page, say('supply.hold', { n: cargoTons(s), of: shipClass(s).hold }));
+    // Forgeries (SPEC 13.7): a permit for a licensed good here, or a registry that hides a lien and her sheets.
+    const reg = forgeryOffer(s, 'registry');
+    if (reg) {
+      el('div', 'what', page, say('forge.head', { quality: reg.quality }));
+      const row = el('div', 'supply-row', page);
+      el('span', '', row, say(s.law.registry ? 'forge.registryHeld' : 'forge.registry', { price: marks(reg.price), quality: s.law.registry }));
+      button(row, say('forge.buy'), { c: 'forge', what: 'registry' }, forgeRefused(s, 'registry'));
+      const permit = forgeryOffer(s, 'permit')!;
+      for (const good of GOODS.filter((g) => lawAt(s, here, g) === 'licensed')) {
+        const r = el('div', 'supply-row', page);
+        el('span', '', r, say('forge.permit', { good: `@good.${good}`, price: marks(permit.price) }));
+        button(r, say('forge.buy'), { c: 'forge', what: 'permit', good }, forgeRefused(s, 'permit', good));
+      }
+    }
   };
 
   const marketTab = (s: GameState) => {

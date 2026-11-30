@@ -3,6 +3,9 @@
 // book of ships and captains the chronicle knows, and a past tied to a real entry (the war, the wreck, the
 // creditor). Rolls only the `crew` stream. Text is in content/text/crew.ts.
 
+import { noticeHere } from './law.ts';
+import { NOTICES } from '../content/law.ts';
+import { moment } from './moments.ts';
 import {
   HALL, LINES, LINE_IDS, LOOK, MOOD, PASTS, PAST_IDS, PAY, SEE_SYSTEMS, TRADES, TRAITS, TRAIT_IDS, WANTS, WANT_IDS, LEARN_TO,
   type LineId, type PastId, type TraitId,
@@ -282,7 +285,9 @@ export function bestTwo(skills: Record<Skill, number>): number {
 export function askFor(s: GameState, skills: Record<Skill, number>, traits: readonly TraitId[]): { wage: number; share: number } {
   const sum = bestTwo(skills);
   const name = s.employer < 0 ? Math.floor((-s.employer * PAY.namePerTen) / 10) : -Math.floor((s.employer * PAY.namePerTen) / 10);
-  const pct = 100 + traitPoints(traits, 'ask') + name;
+  // Her notice on the board here (SPEC 13.3, 18.6): hands who have seen it ask more.
+  const wanted = s.ship.docked !== null && noticeHere(s, s.ship.docked) > 0 ? NOTICES.askPercent : 0;
+  const pct = 100 + traitPoints(traits, 'ask') + name + wanted;
   const wage = Math.floor(((PAY.wageBase + PAY.wagePerSkill * sum) * pct) / 1000) * 10;
   const share = Math.max(PAY.shareLeast, Math.min(PAY.shareMost, Math.floor(((sum + PAY.shareFrom) * pct) / 100)));
   return { wage, share };
@@ -442,12 +447,13 @@ export function hire(s: GameState, id: number, terms: 'wage' | 'share'): boolean
   const lock = stationSpot(plan, 'lock') ?? captain.at;
   const xp = {} as Record<Skill, number>;
   for (const k of SKILLS) xp[k] = 0;
-  const p: Person = { id: s.nextId++, role: 'crew', at: { ...lock }, path: [], along: 0, task: null, skills: { ...h.skills }, xp, fatigue: 0, dozing: false, suit: false, hurt: 0, note, crew: file };
+  const p: Person = { id: s.nextId++, role: 'crew', at: { ...lock }, path: [], along: 0, task: null, skills: { ...h.skills }, xp, fatigue: 0, dozing: false, suit: false, hurt: 0, dying: -1, treated: false, note, crew: file };
   for (const q of crewOf(s)) s.bonds.push({ a: q.id, b: p.id, n: 0 });
   s.people.push(p);
   s.hall = s.hall.filter((x) => x.id !== id);
   s.former = s.former.filter((f) => f.hand.note !== note);
   s.tally.hired++;
+  if (s.tally.hired === 1) moment(s, 'moment.firstHire', { person: `#p${note}`, place: `#l${s.ship.docked}` });
   addLog(s, 'log.hired', { person: `#p${note}`, terms: `@terms.${terms}`, wage: t.wage, share: t.share });
   s.saveMarks++;
   return true;
@@ -541,7 +547,7 @@ function leaveShip(s: GameState, p: Person, how: 'fired' | 'quit' | 'content', l
   const sp = s.sector.people[p.note];
   if (sp) sp.home = here;
   s.former = s.former.filter((f) => f.hand.note !== p.note);
-  s.former.push({ hand: handOf(s, p), place: here, t: s.time, grudge: !clean || letter === 'damning' });
+  s.former.push({ hand: handOf(s, p), place: here, t: s.time, grudge: !clean || letter === 'damning', how, saved: c.saved, want: c.want });
   if (s.former.length > 40) s.former.splice(0, s.former.length - 40);
   s.people = s.people.filter((q) => q.id !== p.id);
   s.bonds = s.bonds.filter((b) => b.a !== p.id && b.b !== p.id);
@@ -552,6 +558,23 @@ function leaveShip(s: GameState, p: Person, how: 'fired' | 'quit' | 'content', l
   addLog(s, how === 'fired' ? (clean ? 'log.signedOff' : 'log.signedOffBadly') : how === 'content' ? 'log.leftContent' : 'log.quit', {
     person: `#p${p.note}`, why: c.leaving ? `@${c.leaving}` : '', owed: paidUp ? 0 : c.owed,
   });
+  s.saveMarks++;
+}
+
+/**
+ * A hand taken off the ship without going ashore of their own will (SPEC 13.4, 11.5): arrested (they stay in the
+ * sector, in a cell, with a grudge if she gave them up) or dead. Off the roster, the bonds, the watch bill.
+ */
+export function takeOff(s: GameState, p: Person, how: 'arrested' | 'dead'): void {
+  if (how === 'arrested' && s.ship.docked !== null) {
+    s.former = s.former.filter((f) => f.hand.note !== p.note);
+    s.former.push({ hand: handOf(s, p), place: s.ship.docked, t: s.time, grudge: true, how: 'arrested', saved: p.crew!.saved, want: p.crew!.want });
+    if (s.former.length > 40) s.former.splice(0, s.former.length - 40);
+  }
+  s.people = s.people.filter((q) => q.id !== p.id);
+  s.bonds = s.bonds.filter((b) => b.a !== p.id && b.b !== p.id);
+  if (s.plan) s.plan.rows = s.plan.rows.filter((r) => r.who !== p.id);
+  if (s.talking?.who === p.id) s.talking = null;
   s.saveMarks++;
 }
 

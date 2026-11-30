@@ -16,6 +16,10 @@ import { isOutside } from '../sim/deck.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import { STATION_KINDS } from '../content/ships/format.ts';
 import { talkRefused } from '../sim/talk.ts';
+import { GOODS } from '../content/goods.ts';
+import { WOUNDS } from '../content/upkeep.ts';
+import { hiddenTons, stowRefused } from '../sim/papers.ts';
+import { doctorRefused, treatChance, treatRefused } from '../sim/wounds.ts';
 
 export type Target =
   | { kind: 'person'; id: number; at: Node }
@@ -57,6 +61,8 @@ export function taskText(s: GameState, plan: Plan, p: Person): string {
   if (t.kind === 'douse') return say('task.douse');
   if (t.kind === 'vent') return say('task.vent');
   if (t.kind === 'make') return say('task.make');
+  if (t.kind === 'stow') return say('task.stow');
+  if (t.kind === 'treat') return sayIn(s, 'task.treat', { person: `#p${s.people.find((q) => q.id === t.who)?.note ?? -1}` });
   if (t.kind === 'depart') return sayIn(s, 'task.depart', { place: `#l${t.to}` });
   const name = lower(say(`fixture.${fixture(plan, t.station)?.kind}`));
   return say(t.doing ? 'task.man' : 'task.going', { station: name });
@@ -188,6 +194,43 @@ function floorItems(s: GameState, plan: Plan, n: Node, p: Person): MenuItem[] {
   return out;
 }
 
+/** Treating a wound (SPEC 11.5): the captain beside them (her own at the cot), or a doctor in port. */
+function woundItems(s: GameState, plan: Plan, patient: Person): MenuItem[] {
+  if (patient.hurt < WOUNDS.wounded || patient.treated) return [];
+  const out: MenuItem[] = [];
+  const me = s.people.find((q) => q.id === CAPTAIN)!;
+  const why = treatRefused(s, plan, CAPTAIN, patient.id);
+  const label = patient.id === CAPTAIN ? say('menu.treatSelf', { chance: treatChance(me, me) }) : sayIn(s, 'menu.treat', { person: `#p${patient.note}`, chance: treatChance(me, patient) });
+  out.push(why ? { label, cmd: null, why } : { label, cmd: { c: 'treat', who: CAPTAIN, patient: patient.id } });
+  if (s.ship.docked !== null) {
+    const d = doctorRefused(s, patient.id);
+    const dl = say('menu.doctor', { fee: WOUNDS.doctor });
+    out.push(d ? { label: dl, cmd: null, why: d } : { label: dl, cmd: { c: 'doctor', patient: patient.id } });
+  }
+  return out;
+}
+
+/** The hold's tie-downs (SPEC 13.4): her cargo stowed out of sight behind the panels, or brought out. */
+function stowItems(s: GameState, plan: Plan, who: number): MenuItem[] {
+  const out: MenuItem[] = [];
+  const open = s.ship.cargo.filter((l) => l.hidden === undefined).reduce((n, l) => n + l.tons, 0);
+  const hid = s.ship.cargo.filter((l) => l.hidden !== undefined).reduce((n, l) => n + l.tons, 0);
+  out.push({ label: say('menu.hold', { open, hidden: hid }), cmd: null, ok: true });
+  const room = s.ship.compartments.findIndex((c, i) => hiddenTons(s, i) < c.tons);
+  for (const good of GOODS) {
+    const inOpen = s.ship.cargo.filter((l) => l.good === good && l.hidden === undefined).reduce((n, l) => n + l.tons, 0);
+    if (inOpen && room >= 0) {
+      const tons = Math.min(inOpen, s.ship.compartments[room]!.tons - hiddenTons(s, room));
+      const cmd: Command = { c: 'stow', who, good, tons, into: room };
+      const why = stowRefused(s, plan, good, tons, room);
+      out.push(why ? { label: say('menu.stowIn', { tons, good: `@good.${good}` }), cmd: null, why } : { label: say('menu.stowIn', { tons, good: `@good.${good}` }), cmd });
+    }
+    const inHid = s.ship.cargo.filter((l) => l.good === good && l.hidden !== undefined).reduce((n, l) => n + l.tons, 0);
+    if (inHid) out.push({ label: say('menu.stowOut', { tons: inHid, good: `@good.${good}` }), cmd: { c: 'stow', who, good, tons: inHid, into: -1 } });
+  }
+  return out;
+}
+
 /** Venting (SPEC 8.8): the rooms on fire or thin of air to vent, the vented ones to shut. */
 function ventItems(s: GameState, plan: Plan, who: number): MenuItem[] {
   const out: MenuItem[] = [];
@@ -236,9 +279,11 @@ export function clickFor(s: GameState, plan: Plan, t: Target, selected: number =
       if (p.role === 'captain') {
         if (selected !== CAPTAIN) items.push({ label: say('roster.select'), cmd: null, ok: true, select: CAPTAIN });
         if (p.task) items.push({ label: say('menu.standDown'), cmd: { c: 'standDown', who } });
+        items.push(...woundItems(s, plan, p));
         return items.length > 0 ? { menu: items } : null;
       }
       const name = `#p${p.note}`;
+      items.push(...woundItems(s, plan, p));
       items.push({ label: sayIn(s, 'roster.give', { name }), cmd: null, ok: true, select: p.id });
       const why = talkRefused(s, p.id);
       items.push(why ? { label: sayIn(s, 'menu.talk', { name }), cmd: null, why } : { label: sayIn(s, 'menu.talk', { name }), cmd: { c: 'talk', who: p.id } });
@@ -292,6 +337,7 @@ export function clickFor(s: GameState, plan: Plan, t: Target, selected: number =
         items.push({ label: say(me.suit ? 'menu.suitOff' : 'menu.suitOn'), cmd: { c: 'suit', who, on: !me.suit } });
       }
       if ((f.kind === 'board' || f.kind === 'breakers') && s.flight) items.push(...ventItems(s, plan, who));
+      if (f.kind === 'tiedown' && s.ship.compartments.length) items.push(...stowItems(s, plan, who));
       const spot = stationSpot(plan, t.id);
       if (spot && canStand(plan, spot)) items.push({ label: say('menu.walk'), cmd: { c: 'walk', who, to: spot } });
       return items.length > 0 ? { menu: items } : null;

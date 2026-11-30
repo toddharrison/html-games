@@ -3,6 +3,8 @@
 // The board is a port's (size 2+), made at docking and each new day in port, on the `jobs` stream. The run's
 // first contract is set, not drawn from a board (sim/firstJob.ts).
 
+import { handled } from './papers.ts';
+import { moment } from './moments.ts';
 import { EDGES } from '../content/start.ts';
 import { STOCK_PER_TON } from '../content/economy.ts';
 import { FARE_PEOPLE } from '../content/fares.ts';
@@ -132,6 +134,7 @@ export function takeJob(s: GameState, id: number): boolean {
   if (j.kind === 'haul') {
     if (j.loan === undefined) market(s, j.from)!.stock[GOOD_INDEX[j.good!]]! -= j.tons * STOCK_PER_TON;
     s.ship.cargo.push({ good: j.good!, tons: j.tons, job: j.id, cost: 0 });
+    handled(s, j.tons);
   }
   s.tally.jobs++;
   if (j.good) goodsCrossLines(s, j.good);
@@ -166,11 +169,17 @@ export function settle(s: GameState, j: Job): void {
     wordBroken(s);
   }
   else if (r.late) s.tally.late++;
-  const lot = s.ship.cargo.find((l) => l.job === j.id);
-  if (lot) {
+  // Its lots (some may be stowed in a compartment, SPEC 13.7) go ashore, by the cargo gear.
+  for (const lot of s.ship.cargo.filter((l) => l.job === j.id)) {
     const m = here === null ? null : market(s, here);
     if (m) m.stock[GOOD_INDEX[lot.good]]! += lot.tons * STOCK_PER_TON;
-    s.ship.cargo = s.ship.cargo.filter((l) => l !== lot);
+    handled(s, lot.tons);
+  }
+  s.ship.cargo = s.ship.cargo.filter((l) => l.job !== j.id);
+  // The biggest payout is a notable moment (SPEC 14.4).
+  if (r.pay > s.tally.best) {
+    s.tally.best = r.pay;
+    moment(s, 'moment.best', { pay: r.pay, kind: `@job.${j.kind}`, place: here === null ? '' : `#l${here}` });
   }
   s.contracts = s.contracts.filter((x) => x.id !== j.id);
   addLog(s, r.penalty ? 'log.deliverFailed' : r.late ? 'log.deliverLate' : 'log.deliver', { kind: `@job.${j.kind}`, pay: r.pay, penalty: r.penalty });

@@ -2,6 +2,7 @@
 // alone, in the Dray the lender held, her parts as her past left them (SPEC 8.11). Everything after follows
 // from the setup and the commands, so the same form always starts the same run.
 
+import { COMPARTMENT } from '../content/law.ts';
 import { SKILLS, START, BACKGROUNDS } from '../content/start.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import { CONDITION_POINT, HOUR } from '../content/tuning.ts';
@@ -27,7 +28,7 @@ import { giveQuirks, leaveFinds } from './character.ts';
 import { startFor } from './sector/present.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 9;
+export const SCHEMA = 10;
 
 export const CAPTAIN = 1;
 
@@ -82,7 +83,7 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     rng,
     ship: {
       plan: plan.id, name: nameOf(ship), note: ship.id, docked: start.port, dockedAt: START.hour * HOUR, spares: { new: 0, used: START.spares, salvaged: 0 },
-      finds: [], fuel: Math.floor(data.tank / 2) * FUEL_UNIT, rations: START_RATIONS * RATION_UNIT, cargo: [], components,
+      finds: [], compartments: setup.applicant.background === 'exSmuggler' ? [{ tons: COMPARTMENT.tons, grade: COMPARTMENT.edgeGrade }] : [], fuel: Math.floor(data.tank / 2) * FUEL_UNIT, rations: START_RATIONS * RATION_UNIT, cargo: [], components,
     },
     flight: null,
     flights: 0,
@@ -110,10 +111,10 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     nextEvent: 0,
     ending: null,
     sheets: [],
-    law: { held: -1, notice: null, rooms: [] },
+    law: { held: -1, impounded: -1, notice: null, rooms: [], permits: [], registry: 0, tips: [], inspection: null, collector: null },
     tally: emptyTally(),
     captain: { past: null, contact: -1, contactKind: '' },
-    people: [{ id: CAPTAIN, role: 'captain', at: { ...plan.start }, path: [], along: 0, task: null, skills, xp: freshXp(), fatigue: 0, dozing: false, suit: false, hurt: 0, note, crew: null }],
+    people: [{ id: CAPTAIN, role: 'captain', at: { ...plan.start }, path: [], along: 0, task: null, skills, xp: freshXp(), fatigue: 0, dozing: false, suit: false, hurt: 0, dying: -1, treated: false, note, crew: null }],
     bonds: [],
     hall: [],
     hallAt: -1,
@@ -134,6 +135,8 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
       ...(asked !== cls ? [{ t: START.hour * HOUR, key: 'log.noClass', slots: { cls: `@class.${asked}` } }] : []),
       { t: START.hour * HOUR, key: 'log.start', slots: { ship: `#s${ship.id}`, place: `#l${start.port}` } },
     ],
+    moments: [],
+    deaths: [],
     saveMarks: 0,
     nextId: 1,
   };

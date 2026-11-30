@@ -33,6 +33,8 @@ import { hazardStep } from './hazards.ts';
 import { adriftStep } from './adrift.ts';
 import { lookStep } from './upkeep.ts';
 import { crewPayday } from './wages.ts';
+import { inspectionStep } from './inspection.ts';
+import { woundStep } from './wounds.ts';
 
 /**
  * Advance the run one step. The pace is read once, at the start: a change inside the step takes effect next
@@ -51,6 +53,10 @@ export function step(s: GameState): void {
   lookStep(s, plan);
   talkStep(s, plan);
   firstJobStep(s, plan);
+  inspectionStep(s, plan, dt);
+  // Someone gravely hurt starts dying at once, in port too (SPEC 11.5); the hours run only as the clock does.
+  woundStep(s, plan);
+  if (s.ending && !s.ending.flyOn) return;
   if (still) return;
   bodyStep(s, plan, dt);
   // A cook at the stove: hot meals today (SPEC 9.3, 12.3).

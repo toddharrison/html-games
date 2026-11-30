@@ -5,6 +5,7 @@
 // by comms (SPEC 7.3; none with dead comms). Put away, or never come, the tow's fallback is the towing crew
 // taking what cash and cargo there is, and putting her name about among lenders.
 
+import { moment } from './moments.ts';
 import { BASE_PRICE, DOCKING_DS, FUEL_UNIT, FUEL_UNITS_PER_TON } from '../content/economy.ts';
 import { DAY, HOUR } from '../content/tuning.ts';
 import { ADRIFT } from '../content/upkeep.ts';
@@ -65,6 +66,7 @@ export function adriftStep(s: GameState, dt: number): void {
     if (driveThrust(s) > 0) return;
     s.adrift = { since: s.time, tow: -1, fee: towFee(s), to: nearerPort(s), asked: false, offered: false };
     s.tally.adrift++;
+    moment(s, 'moment.adrift', { from: `#l${f.from}`, to: `#l${f.to}` });
     s.alerts.push({ id: s.nextId++, kind: 'adrift', component: null, room: -1 });
     s.clock.pace = 'action';
     s.clock.paused = true;

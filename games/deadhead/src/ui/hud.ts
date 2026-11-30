@@ -52,6 +52,11 @@ function alertText(s: GameState, plan: Plan, a: Alert): string {
     const clock = left > 0 ? say('alert.clockShutdown', { mm: Math.floor(secs / 60), ss: pad2(secs % 60) }) : say('alert.clockStopped');
     return say('alert.fault', { component: `@component.${a.component}`, fault: c.fault ? `@fault.${c.fault.kind}` : '', room: room ? `@room.${room.kind}` : '', clock });
   }
+  if (a.kind === 'dying') {
+    const p = s.people.find((q) => q.id === a.who);
+    const left = Math.max(0, Math.ceil(((p?.dying ?? s.time) - s.time) / 600));
+    return sayIn(s, 'alert.dying', { person: `#p${p?.note ?? -1}`, clock: say('alert.dyingClock', { hh: Math.floor(left / 60), mm: pad2(left % 60) }) });
+  }
   if (a.kind === 'fire') return say('alert.fire', { room: room ? `@room.${room.kind}` : '', clock: say('alert.burning', { n: s.fires.length }) });
   if (a.kind === 'vacuum') return say('alert.vacuum', { room: room ? `@room.${room.kind}` : '', clock: say('alert.air', { air: Math.floor((s.air[a.room] ?? 0) / AIR_POINT) }) });
   return say('alert.adrift', { clock: say(s.adrift?.tow !== undefined && s.adrift.tow >= 0 ? 'alert.towComing' : 'alert.waiting') });

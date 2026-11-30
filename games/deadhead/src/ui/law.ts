@@ -1,7 +1,9 @@
-// The customs paper (SPEC 13.6, 18.6): after an arrest, a notice of seizure: what was found in the hold,
-// the charges on the sheet, the fine, and any days in the cells. The game waits until it is read; reading
-// it serves the days (the `noted` command).
+// The law's papers (SPEC 13.4-13.6, 7.3, 18.6), over the deck while they wait: the customs declaration (tick
+// what is aboard, then sign with an answer: comply, bluff, or an envelope); the notice after an arrest (what
+// was found and seized, the charges, the fine, any days in the cells) or of an impound for a lien; and the
+// creditor's collectors at the berth. The game waits on each; every button is a command.
 
+import { GOODS, type Good } from '../content/goods.ts';
 import { say } from '../content/text/text.ts';
 import type { Command, GameState } from '../sim/state.ts';
 import { sayIn } from './words.ts';
@@ -18,38 +20,107 @@ const marks = (n: number) => Math.round(n).toLocaleString('en-GB');
 
 export interface NoticePaper {
   root: HTMLElement;
-  /** Show the state's customs notice, or hide when there is none. */
+  /** Show the paper the law has waiting, or hide when there is none. */
   update(s: GameState): void;
+}
+
+/** Which paper is up, as a key that changes when it does. */
+function paperKey(s: GameState): string {
+  const n = s.law.notice;
+  if (n) return `n${n.t}${n.kind}`;
+  const i = s.law.inspection;
+  if (i) return `i${i.t}${i.stage}`;
+  const c = s.law.collector;
+  return c ? `c${c.t}` : '';
 }
 
 export function createNoticePaper(host: HTMLElement, command: (cmd: Command) => void): NoticePaper {
   const root = el('div', 'overlay event-overlay notice-overlay', host);
   root.hidden = true;
   const paper = el('div', 'sheet customs-notice', root);
-  let shown = -1;
+  let shown = '';
+  const notice = (s: GameState) => {
+    const n = s.law.notice!;
+    if (n.kind === 'impound') {
+      el('div', 'stamp-mark big seized', paper, say('notice.impound'));
+      el('p', '', paper, sayIn(s, 'notice.impoundText', { place: `#l${n.place}`, creditor: n.creditor, due: marks(n.due) }));
+      el('button', 'sign', paper, say('notice.ok')).addEventListener('click', () => command({ c: 'noted' }));
+      return;
+    }
+    el('div', 'stamp-mark big seized', paper, say('notice.title'));
+    el('p', '', paper, sayIn(s, 'notice.place', { place: `#l${n.place}`, gov: n.polity >= 0 ? `#g${n.polity}` : `#l${n.place}` }));
+    if (n.found.length) {
+      const lines = n.found.map((f) => sayIn(s, 'notice.foundRow', { tons: f.tons, good: `@good.${f.good}` })).join(', ');
+      el('p', '', paper, say('notice.found', { lines }));
+    } else el('p', '', paper, say('notice.nothing'));
+    if (n.opened) el('p', '', paper, say('notice.opened', { n: n.opened }));
+    if (n.lied) el('p', '', paper, say('notice.lied'));
+    if (n.taken.length) el('p', '', paper, sayIn(s, 'notice.taken', { lines: n.taken.map((x) => sayIn(s, 'notice.takenName', { person: `#p${x}` })).join(', ') }));
+    el('p', '', paper, say('notice.charges', { sum: n.sum }));
+    el('p', '', paper, say('notice.fine', { fine: marks(n.fine) }));
+    if (n.days > 0) el('p', 'warn', paper, say('notice.cell', { days: n.days }));
+    el('button', 'sign', paper, n.days > 0 ? say('notice.serve', { days: n.days }) : say('notice.ok')).addEventListener('click', () => command({ c: 'noted' }));
+  };
+  const declaration = (s: GameState) => {
+    const i = s.law.inspection!;
+    el('div', 'stamp-mark big declaration', paper, say('declare.title'));
+    el('p', '', paper, sayIn(s, 'declare.place', { place: `#l${i.place}`, gov: `#g${i.polity}` }));
+    if (i.stage !== 'declare') {
+      el('p', 'note', paper, say('declare.aboard'));
+      return;
+    }
+    const ticked = new Set<Good>(i.declared);
+    const list = el('div', 'declare-list', paper);
+    const aboard = GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g));
+    if (!aboard.length) el('p', 'note', list, say('declare.empty'));
+    for (const g of aboard) {
+      const open = s.ship.cargo.filter((l) => l.good === g && l.hidden === undefined).reduce((n, l) => n + l.tons, 0);
+      const row = el('label', 'declare-row', list);
+      const box = el('input', '', row);
+      box.type = 'checkbox';
+      box.checked = ticked.has(g);
+      box.addEventListener('change', () => (box.checked ? ticked.add(g) : ticked.delete(g)));
+      el('span', '', row, ` ${say(`good.${g}`)}`);
+      el('span', 'note', row, ` (${say(open ? 'declare.open' : 'declare.hidden')})`);
+    }
+    el('p', 'note', paper, say('declare.warn'));
+    const row = el('div', 'button-row', paper);
+    const sign = (answer: 'comply' | 'bluff' | 'bribe') => command({ c: 'declare', goods: GOODS.filter((g) => ticked.has(g)), answer });
+    el('button', 'sign', row, say('declare.comply')).addEventListener('click', () => sign('comply'));
+    el('button', 'small', row, say('declare.bluff', { odds: i.bluffOdds })).addEventListener('click', () => sign('bluff'));
+    const b = el('button', 'small', row, say('declare.bribe', { sum: marks(i.bribe), odds: i.bribeOdds }));
+    b.disabled = i.bribe > s.money;
+    b.addEventListener('click', () => sign('bribe'));
+  };
+  const collectors = (s: GameState) => {
+    const c = s.law.collector!;
+    const l = s.credit.loans.find((x) => x.id === c.loan);
+    el('div', 'stamp-mark big seized', paper, say('collector.title'));
+    el('p', '', paper, sayIn(s, 'collector.text', { creditor: l?.creditor ?? '', due: marks(c.due), fee: marks(c.fee) }));
+    const row = el('div', 'button-row', paper);
+    const pay = el('button', 'sign', row, say('collector.pay', { sum: marks(c.due + c.fee) }));
+    pay.disabled = c.due + c.fee > s.money;
+    pay.addEventListener('click', () => command({ c: 'collector', answer: 'pay' }));
+    el('button', 'small', row, say('collector.cargo')).addEventListener('click', () => command({ c: 'collector', answer: 'cargo' }));
+    el('button', 'small', row, say('collector.refuse')).addEventListener('click', () => command({ c: 'collector', answer: 'refuse' }));
+    el('p', 'note', paper, say('collector.refuseNote'));
+  };
   return {
     root,
     update(s) {
-      const n = s.law.notice;
-      if (!n) {
+      const key = paperKey(s);
+      // The inspectors at work aboard: the paper steps aside so they can be watched.
+      if (!key || (s.law.inspection && s.law.inspection.stage !== 'declare' && !s.law.notice)) {
         root.hidden = true;
-        shown = -1;
+        shown = '';
         return;
       }
-      if (shown === n.t) return;
-      shown = n.t;
+      if (shown === key) return;
+      shown = key;
       paper.replaceChildren();
-      el('div', 'stamp-mark big seized', paper, say('notice.title'));
-      el('p', '', paper, sayIn(s, 'notice.place', { place: `#l${n.place}`, gov: `#g${n.polity}` }));
-      if (n.found.length) {
-        const lines = n.found.map((f) => sayIn(s, 'notice.foundRow', { tons: f.tons, good: `@good.${f.good}` })).join(', ');
-        el('p', '', paper, say('notice.found', { lines }));
-      } else el('p', '', paper, say('notice.nothing'));
-      el('p', '', paper, say('notice.charges', { sum: n.sum }));
-      el('p', '', paper, say('notice.fine', { fine: marks(n.fine) }));
-      if (n.days > 0) el('p', 'warn', paper, say('notice.cell', { days: n.days }));
-      const b = el('button', 'sign', paper, n.days > 0 ? say('notice.serve', { days: n.days }) : say('notice.ok'));
-      b.addEventListener('click', () => command({ c: 'noted' }));
+      if (s.law.notice) notice(s);
+      else if (s.law.inspection) declaration(s);
+      else collectors(s);
       root.hidden = false;
     },
   };

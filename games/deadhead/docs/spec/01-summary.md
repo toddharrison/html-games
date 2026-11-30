@@ -26,4 +26,4 @@ A *deadhead* is a run with an empty hold, and, among haulers, the captain who ma
 
 ## 1.2 Inspirations
 
-Space westerns and tramp-freighter stories: a broke captain, a ship held together with borrowed parts, a frontier that the law reaches unevenly. The game is an homage to the genre and an original work: its sector, governments, ships, people, and slang are its own (SPEC 3).
+Space westerns and tramp-freighter stories: a broke captain, a ship held together with borrowed parts, a frontier that the law reaches unevenly. The game is an homage to the genre and an original work: its sector, governments, ships, people, and slang are its own (SPEC 3). The works it is closest to are named in SPEC 3; from *Cowboy Bebop* it takes a mood, not a thing: a crew living job to job, bounties, deadpan comedy with melancholy under it.

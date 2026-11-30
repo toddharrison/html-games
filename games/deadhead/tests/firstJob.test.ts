@@ -23,7 +23,7 @@ describe('the first contract (SPEC 4.5, 7.1)', () => {
   it('is signed with the papers: aboard at the start, its cargo in the hold, the slip out', () => {
     const s = newGame('first-1');
     const f = s.first!;
-    expect(SCHEMA).toBe(9);
+    expect(SCHEMA).toBe(10);
     expect(s.contracts).toEqual([f.job]);
     expect(f.job.from).toBe(s.ship.docked);
     expect(f.handed).toBe(false);

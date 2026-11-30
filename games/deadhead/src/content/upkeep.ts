@@ -152,6 +152,22 @@ export const AIR = { breach: 2, vent: 12, share: 10, plantTenths: 2, deadHours: 
 export const HARM = { down: 100, heal: 2, cot: 6, wake: 80, hungerDays: 2, hunger: 1 };
 
 /**
+ * Wounds (SPEC 11.5, M4) from harm: grazed from `grazed` (−1 to physical skills), wounded from `wounded` (walks
+ * at `walkPercent`% of the time a tile, works at half), grave at 100 (down, dying in `dyingHours` unless
+ * treated). Treating is `treatMinutes` beside them, a Medicine check of difficulty `wounded`/`grave` (`self` on
+ * one's own wound at the cot); treated, a wound heals at `treatedPercent`%, and a grave one is `stable` (down, not dying). A doctor ashore (a port of size
+ * `doctorSize`+) treats for `doctor` marks. A death: bonded crew (`bondedAt`+) lose `bondedMood` mood, the rest
+ * `allMood`. *(tuning)*
+ */
+export const WOUNDS = {
+  grazed: 1, wounded: 30, walkPercent: 160, dyingHours: 6, treatMinutes: 10,
+  difficulty: { wounded: 1, grave: 3, self: 2 }, treatedPercent: 200, stable: 95, doctor: 300, doctorSize: 2,
+  bondedAt: 30, bondedMood: -25, allMood: -10,
+};
+/** The skills a wound costs a level of (SPEC 11.5: physical). */
+export const PHYSICAL = ['fighting', 'gunnery', 'piloting', 'mechanics'] as const;
+
+/**
  * Adrift (SPEC 8.7): a tow comes in `hours` plus half the hours to the nearer port, and costs `base` plus `perHour`
  * for every hour of that trip; a passing ship comes each hour adrift at `passing`%, and sells fuel at `fuelPercent`
  * of the base price, enough to reach a port and `fuelSpare` more.

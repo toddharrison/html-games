@@ -75,7 +75,7 @@ export const TRAITS: Record<TraitId, TraitData> = {
 export const LINE_IDS = ['noPeopleCargo', 'noFiringOnLaw', 'noNarcotics', 'noAbandon', 'noGovernment', 'noRobbingPoor', 'keepsWord', 'noLivestock'] as const;
 export type LineId = (typeof LINE_IDS)[number];
 export const LINES: Record<LineId, { goods?: readonly Good[] }> = {
-  // No system carries people as cargo or fires on anyone until M4; the line is held and waits.
+  // No system carries people as cargo (M5) or fires on anyone (M4b) yet; the line is held and waits.
   noPeopleCargo: {},
   noFiringOnLaw: {},
   noNarcotics: { goods: ['narcotics'] },

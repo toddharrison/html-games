@@ -3,10 +3,10 @@
 The hand-off between sessions and the checklist. Rules: SPEC 19.3. Update the hand-off notes after every task.
 
 ## Hand-off notes
-- **Done:** M1b, every item below (2026-11-30, uncommitted). FEATURES §19-28 (and §4, §9, §10, §14 updated). deadhead: 443 tests, typecheck, build, tour (41 shots in `renders/tour/`, no page errors). Goldens `4d167150` (helm, 1,903 ticks) / `8546bdf4` (autopilot, 1,790) (M1s: `f686d65d` / `4fbe23e3`). Save schema 4. Version 0.1.0.
+- **Done:** M1b, every item below (2026-11-30, `413a414`). FEATURES §19-28 (and §4, §9, §10, §14 updated). deadhead: 443 tests, typecheck, build, tour (41 shots in `renders/tour/`, no page errors). Goldens `4d167150` (helm, 1,903 ticks) / `8546bdf4` (autopilot, 1,790) (M1s: `f686d65d` / `4fbe23e3`). Save schema 4. Version 0.1.0.
 - **Bot v1:** 20 seeds, every run repossessed, median day 150 (120-600); the best paid the principal down to about 50,000 (`renders/bot/report.txt`, FEATURES §28). Not retuned (Q21).
-- **New questions:** Q21 (the economy loses money), Q22 (fuel can run out at a port), Q23 (the full yearly history in play). Provisional decisions: SPEC 20's newest block (13 rows).
-- **Next:** the user's M1b playtest (queue below) and Q21-Q23; then M2 (crew): write its checklist first (SPEC 19.1's M2 row).
+- **User, 2026-11-30:** the M1b rows confirmed; Q21-Q23 answered; a black market for banned goods, with its law consequences, brought forward from M4 (SPEC 20's newest block). Keep building; take reasonable decisions and record them as provisional.
+- **Next:** the M1b follow-up (the money and the black market): write its checklist below first, then build it. Then M2 (crew).
 
 ## Follow-ups
 - Repairs roll no Mechanics check (SPEC 11.2), and there is no jury-rig, maintenance, or ceiling loss (M2/M3).

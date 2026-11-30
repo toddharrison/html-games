@@ -10,6 +10,19 @@ export const BACKGROUNDS = {
   purser: { talking: 3, medicine: 1, piloting: 1 },
 } as const;
 
+/**
+ * SPEC 11.4: each background's past (drawn from the chronicle like a crew member's, the second if the sector
+ * lacks the first), first contact (a person of note), and edge. M2 builds the purser's edge (better prices and
+ * freight rates); the soldier's (nerve in a fight, M4), the smuggler's (a hidden compartment, M4), and the
+ * mechanic's (jury-rigs, M3) wait for their systems. Numbers *(tuning)*.
+ */
+export const EDGES = {
+  mechanic: { past: ['wreck', 'exCaptain'], contact: 'shipwright', spread: 0, freight: 0 },
+  exSoldier: { past: ['veteran', 'deserter'], contact: 'quartermaster', spread: 0, freight: 0 },
+  exSmuggler: { past: ['wanted', 'owes'], contact: 'fence', spread: 0, freight: 0 },
+  purser: { past: ['owes', 'exLaw'], contact: 'broker', spread: 2, freight: 10 },
+} as const;
+
 export const SKILLS = ['fighting', 'gunnery', 'piloting', 'talking', 'mechanics', 'cooking', 'medicine'] as const;
 
 export const START = {

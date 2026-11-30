@@ -1199,3 +1199,284 @@ input.line.code {
   top: 14px;
   font-size: 22px;
 }
+
+/* Crew (SPEC 12, 18.6): the roster, the service book on the bar table, the articles, the pay packets. */
+.roster .row.person {
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  padding-left: 6px;
+}
+
+.roster .row.person:hover {
+  background: rgba(230, 214, 160, 0.06);
+}
+
+.roster .row.person.chosen {
+  border-left-color: var(--amber);
+  background: rgba(240, 164, 58, 0.08);
+}
+
+.roster .how {
+  color: var(--dim);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.book-covers {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 6px 0 10px;
+}
+
+.sheet button.book-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 118px;
+  min-height: 54px;
+  padding: 6px 8px;
+  background: linear-gradient(160deg, #5a2a22, #3c1c18);
+  color: #e8d9b0;
+  border: 1px solid #22100c;
+  border-radius: 3px 6px 6px 3px;
+  box-shadow: inset 4px 0 0 rgba(0, 0, 0, 0.3), 2px 3px 6px rgba(0, 0, 0, 0.35);
+  text-align: left;
+}
+
+.sheet button.book-cover.on {
+  outline: 2px solid #d8a840;
+  background: linear-gradient(160deg, #6a3328, #4a2219);
+}
+
+.sheet button.book-cover:hover:not(:disabled) {
+  background: linear-gradient(160deg, #6e362a, #4a2219);
+  color: #fff0c8;
+}
+
+.book-cover .cover-title {
+  font: 9px var(--stencil);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.book-cover .cover-name {
+  font: 13px var(--typewriter);
+  margin-top: 4px;
+}
+
+.service-book {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  background: #f3ead2;
+  border: 1px solid #8a7a58;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  margin: 4px 0 12px;
+  position: relative;
+}
+
+.book-page {
+  padding: 12px 16px;
+}
+
+.left-page {
+  border-right: 2px solid rgba(90, 70, 40, 0.35);
+  box-shadow: inset -12px 0 18px -14px rgba(60, 40, 10, 0.5);
+}
+
+.book-cover-title {
+  font: 13px var(--stencil);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #5a2a22;
+}
+
+.book-no {
+  font-size: 11px;
+  color: #7a6a48;
+  margin-bottom: 6px;
+}
+
+canvas.portrait {
+  float: right;
+  width: 96px;
+  height: 120px;
+  margin: 0 0 6px 10px;
+  transform: rotate(1.5deg);
+  box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+.book-name {
+  font: bold 17px var(--typewriter);
+}
+
+.book-born,
+.book-look {
+  font-size: 12px;
+  margin: 2px 0;
+}
+
+.book-former {
+  color: #5a2a22;
+  font-style: italic;
+  font-size: 12px;
+}
+
+.book-skills {
+  margin: 2px 0 4px 16px;
+  padding: 0;
+  font-style: italic;
+}
+
+.book-seems {
+  font-size: 12px;
+  color: #4a3a1c;
+}
+
+.book-terms {
+  font-size: 13px;
+}
+
+.book-terms.prefers {
+  font-weight: bold;
+}
+
+.book-service {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+}
+
+.book-service td {
+  border-bottom: 1px solid rgba(90, 70, 40, 0.25);
+  padding: 3px 4px;
+  vertical-align: top;
+}
+
+.book-service tr.struck td {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  color: #6c5f45;
+}
+
+.ref-letter {
+  background: #fbf6e6;
+  border: 1px solid #b8a880;
+  padding: 6px 10px;
+  margin: 6px 0;
+  font: italic 13px/1.35 'Snell Roundhand', 'Bradley Hand', 'Segoe Script', cursive;
+  transform: rotate(-0.6deg);
+  box-shadow: 1px 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.ref-letter:nth-child(odd) {
+  transform: rotate(0.5deg);
+}
+
+.ref-letter p {
+  margin: 0 0 4px;
+}
+
+.ref-from {
+  font: 11px var(--typewriter);
+  color: #6c5f45;
+  text-align: right;
+}
+
+.book-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 16px 12px;
+  border-top: 1px dashed #8a7a58;
+}
+
+.sign-line {
+  font-style: italic;
+  color: #6c5f45;
+  border-bottom: 1px solid #3a2f1a;
+  min-width: 160px;
+  margin-right: 8px;
+}
+
+.articles-sheet,
+.packets-sheet {
+  overflow: auto;
+}
+
+.article-card {
+  border-top: 1px dashed #8a7a58;
+  padding: 6px 0;
+}
+
+.article-card h2 {
+  margin-top: 4px;
+}
+
+.article-card p {
+  margin: 2px 0;
+}
+
+.overlay.packets > .sheet {
+  width: min(640px, 100%);
+}
+
+.envelopes {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 10px 0 14px;
+}
+
+.envelope {
+  width: 130px;
+  min-height: 92px;
+  padding: 8px;
+  background: linear-gradient(160deg, #d8c48c, #c8b070);
+  border: 1px solid #7a6a48;
+  box-shadow: 2px 3px 5px rgba(0, 0, 0, 0.3);
+  position: relative;
+}
+
+.envelope::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 26px;
+  background: linear-gradient(170deg, transparent 49%, rgba(90, 70, 40, 0.25) 50%, transparent 52%),
+    linear-gradient(190deg, transparent 49%, rgba(90, 70, 40, 0.25) 50%, transparent 52%);
+  pointer-events: none;
+}
+
+.envelope.empty {
+  opacity: 0.75;
+}
+
+.env-name {
+  font-weight: bold;
+  margin-top: 18px;
+}
+
+.env-sum {
+  font-size: 18px;
+}
+
+.sheet .warn,
+.warn {
+  color: #a03020;
+}
+
+.bill-row.editing .bill-name {
+  text-decoration: underline;
+  color: #fff6c8;
+}
+
+.chalkboard .bill-name {
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}

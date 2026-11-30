@@ -3,6 +3,7 @@
 // background traffic carries goods from the cheaper end of each route to the dearer, cut by embargo and war.
 // A price is the base price times a factor read off the stock-to-target curve. Integer maths only.
 
+import { EDGES } from '../content/start.ts';
 import {
   BASE_PRICE, HARD_GROUND_USE, MAKE_PER_SIZE, PEOPLE_USE, PRICE_CURVE, SPREAD_PERCENT, STOCK_CAP_TIMES, STOCK_PER_TON,
   OUTPUT_MARGIN, OUTPUT_SCALE, SHORT_USE, STALLED_SHARE, TARGET_DAYS, TARGET_FLOOR, TARIFF_PERCENT, TRAFFIC, USE_PER_SIZE, WARM_UP_DAYS,
@@ -104,12 +105,17 @@ export function midPrice(m: Market, i: number): number {
   return Math.max(1, Math.floor((BASE_PRICE[GOODS[i]!] * priceFactor(m.stock[i]!, m.target[i]!)) / 100));
 }
 
+/** The spread the captain pays (SPEC 6.3): a purser gets better prices (SPEC 11.4's edge). */
+function spreadFor(s: GameState): number {
+  return SPREAD_PERCENT - EDGES[s.setup.applicant.background].spread;
+}
+
 /** What the captain pays a ton here (8% over, and the tariff on a licensed good), or 0 if it can't be bought. */
 export function buyPrice(s: GameState, m: Market, i: number): number {
   const law = lawAt(s, m.place, GOODS[i]!);
   const mid = midPrice(m, i);
   if (!mid || law === 'banned' || m.stock[i]! < STOCK_PER_TON) return 0;
-  return Math.ceil((mid * (100 + SPREAD_PERCENT + (law === 'licensed' ? TARIFF_PERCENT : 0))) / 100);
+  return Math.ceil((mid * (100 + spreadFor(s) + (law === 'licensed' ? TARIFF_PERCENT : 0))) / 100);
 }
 
 /** What the captain is paid a ton here (8% under, less the tariff on a licensed good), or 0 if nobody buys it. */
@@ -117,7 +123,7 @@ export function sellPrice(s: GameState, m: Market, i: number): number {
   const law = lawAt(s, m.place, GOODS[i]!);
   const mid = midPrice(m, i);
   if (!mid || law === 'banned') return 0;
-  return Math.max(1, Math.floor((mid * (100 - SPREAD_PERCENT - (law === 'licensed' ? TARIFF_PERCENT : 0))) / 100));
+  return Math.max(1, Math.floor((mid * (100 - spreadFor(s) - (law === 'licensed' ? TARIFF_PERCENT : 0))) / 100));
 }
 
 /** The cost of buying `tons` here, ton by ton, as the price rises with each one taken (SPEC 6.3). 0 if it can't. */

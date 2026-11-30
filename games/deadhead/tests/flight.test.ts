@@ -21,7 +21,8 @@ describe('the first flight', () => {
     const s = helm.state;
     expect(s.flight).toBeNull();
     expect(s.ship.docked).toBe(to);
-    expect(s.log.map((l) => l.key)).toEqual(['log.start', 'log.departDeadhead', 'log.fault', 'log.repaired', 'log.approach', 'log.arrive']);
+    // A captain who never sleeps drops where they stand after a day awake (SPEC 10.6): that line may come too.
+    expect(s.log.map((l) => l.key).filter((k) => k !== 'log.dropped' && k !== 'log.noddedOff')).toEqual(['log.start', 'log.departDeadhead', 'log.fault', 'log.repaired', 'log.approach', 'log.arrive']);
     expect(s.ship.spares).toBe(1);
     expect(s.alerts).toEqual([]);
     expect(s.saveMarks).toBe(3);
@@ -46,13 +47,13 @@ describe('the first flight', () => {
     expect(hashValue(again)).toBe(hashValue(helm.state));
   });
 
-  it('rolls the fault on the faults stream; only the job board and customs at the far end roll besides', () => {
+  it('rolls the fault and the repair\'s check on the faults stream; only the job board, the hall, and customs at the far end roll besides', () => {
     const fresh = newGame('flight');
     for (const name of STREAMS) {
-      if (name === 'jobs') continue;
+      if (name === 'jobs' || name === 'crew') continue;
       // Customs roll once on arrival where a government's authority is (sim/law.ts), else not at all.
       const law = helm.state.sector.places[helm.state.ship.docked!]!.owner >= 0 ? 1 : 0;
-      expect(helm.state.rng[name].n, name).toBe(name === 'faults' ? 1 : name === 'law' ? fresh.rng.law.n + law : fresh.rng[name].n);
+      expect(helm.state.rng[name].n, name).toBe(name === 'faults' ? 2 : name === 'law' ? fresh.rng.law.n + law : fresh.rng[name].n);
     }
   });
 

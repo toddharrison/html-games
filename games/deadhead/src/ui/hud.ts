@@ -16,6 +16,8 @@ import { exactKnown, taskText } from './targets.ts';
 import { logLine, sayIn } from './words.ts';
 import { CLASSES } from '../content/ships/classes.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
+import { moodWord } from '../sim/mood.ts';
+import { fatigueWord } from './crew.ts';
 
 export interface Hud {
   root: HTMLElement;
@@ -51,7 +53,10 @@ function setter() {
 export interface HudActions {
   command(cmd: Command): void;
   newRun(): void;
-  panel(what: 'map' | 'almanac' | 'logbook' | 'port' | 'plan'): void;
+  panel(what: 'map' | 'almanac' | 'logbook' | 'port' | 'plan' | 'crew'): void;
+  /** Who takes orders from deck clicks (SPEC 9.4): the roster selects. */
+  selected(): number;
+  select(who: number): void;
   /** An alert was clicked: centre the view on it (SPEC 18.2). */
   focus(alert: number): void;
 }
@@ -79,7 +84,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   notice.title = say('game.notice');
   const flash = el('div', 'flash', top);
   flash.hidden = true;
-  for (const p of ['port', 'plan', 'map', 'almanac', 'logbook'] as const) {
+  for (const p of ['port', 'plan', 'crew', 'map', 'almanac', 'logbook'] as const) {
     const b = el('button', `panel-button ${p}`, top);
     b.textContent = say(`button.${p}`);
     b.addEventListener('click', () => on.panel(p));
@@ -93,6 +98,10 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const left = el('aside', 'left panel', root);
   el('h2', '', left).textContent = say('panel.roster');
   const roster = el('div', 'roster', left);
+  roster.addEventListener('click', (e) => {
+    const r = (e.target as HTMLElement).closest<HTMLElement>('[data-who]');
+    if (r) on.select(Number(r.dataset.who));
+  });
 
   const centre = el('main', 'centre', root);
 
@@ -167,10 +176,17 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
         : sayIn(s, s.wait !== null ? 'top.waiting' : 'top.docked', { place: `#l${s.ship.docked}` });
       set(voyage, `<span class="pace-word">${esc(say(s.clock.paused ? 'pace.paused' : `pace.${s.clock.pace}`))}</span> ${esc(where)}`);
 
+      // Everyone aboard, the one taking orders marked (SPEC 9.4, 18.2): their task, and how they are, in words.
+      const chosen = on.selected();
       set(
         roster,
         s.people
-          .map((p) => `<div class="row"><div class="name">${esc(say('roster.captain'))}</div><div class="task">${esc(taskText(s, plan, p))}</div></div>`)
+          .map((p) => {
+            const name = p.role === 'captain' ? say('roster.captain') : sayIn(s, 'roster.crew', { name: `#p${p.note}` });
+            const how = p.crew ? `${say(`fatigue.${fatigueWord(p)}`)}, ${say(`mood.${moodWord(p.crew.mood)}`)}${p.crew.leaving ? ' ✕' : ''}` : say(`fatigue.${fatigueWord(p)}`);
+            const title = p.id === chosen ? say('roster.selected') : sayIn(s, 'roster.give', { name: p.role === 'captain' ? '@plan.who' : `#p${p.note}` });
+            return `<div class="row person${p.id === chosen ? ' chosen' : ''}" data-who="${p.id}" title="${esc(title)}"><div class="name">${esc(name)}</div><div class="task">${esc(taskText(s, plan, p))}</div><div class="how">${esc(how)}</div></div>`;
+          })
           .join(''),
       );
 

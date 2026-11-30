@@ -4,7 +4,8 @@
 // pauses the game until a choice is made; a chain waits for its place.
 
 import { EVENT_ROLL, EVENTS } from '../content/events/index.ts';
-import type { Check, Cond, EventData, Where, Effect } from '../content/events/types.ts';
+import type { Check, Cond, CrewFilter, EventData, Where, Effect } from '../content/events/types.ts';
+import { MOOD, PAY } from '../content/crew.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 import { CONDITION_POINT, DAY, FAULT, HOUR } from '../content/tuning.ts';
 import { AUTOPILOT_EXTRA_PERCENT } from '../content/tuning.ts';
@@ -13,17 +14,30 @@ import { addLog } from './log.ts';
 import { clamp } from './math.ts';
 import { earn, spend } from './money.ts';
 import { portOf } from './port.ts';
-import { chance, nextInt, type RngState } from './rng.ts';
+import { chance, nextInt, pick, type RngState } from './rng.ts';
 import { part, points } from './ship.ts';
 import { alive } from './sector/world.ts';
-import type { GameState } from './state.ts';
+import type { GameState, Person } from './state.ts';
+import { learnFromCheck, learn, skillOf } from './body.ts';
+import { bondOf, crewOf, crossLine, personById } from './crew.ts';
+import { CAPTAIN } from './newGame.ts';
+import { nextHidden, reveal, toldOf } from './talk.ts';
 
 export function eventById(id: string): EventData | undefined {
   return EVENTS.find((e) => e.id === id);
 }
 
-export function holds(s: GameState, c: Cond): boolean {
+export function holds(s: GameState, c: Cond, cast: Record<string, number> = {}): boolean {
+  const role = (r: string) => personById(s, cast[r] ?? -1);
   switch (c.k) {
+    case 'crew':
+      return crewOf(s).length >= c.min;
+    case 'owed':
+      return (role(c.role)?.crew?.owed ?? 0) > 0;
+    case 'terms':
+      return role(c.role)?.crew?.terms === c.terms;
+    case 'docked':
+      return s.ship.docked !== null;
     case 'money':
       return s.money >= (c.min ?? -Infinity) && s.money <= (c.max ?? Infinity);
     case 'cargoTons': {
@@ -38,6 +52,8 @@ export function holds(s: GameState, c: Cond): boolean {
       return s.ship.fuel >= c.units * FUEL_UNIT;
     case 'rationsBelow':
       return s.ship.rations < c.days * RATION_UNIT;
+    case 'rationsAbove':
+      return s.ship.rations >= c.days * RATION_UNIT;
     case 'conditionBelow':
       return points(part(s, c.part).condition) < c.points;
     case 'spares':
@@ -61,17 +77,61 @@ export function holds(s: GameState, c: Cond): boolean {
   }
 }
 
-/** Can this event come now (its conditions, its cooldown, `once`)? */
+/** Does a crew member fit a role's filter, given the roles already cast? */
+function fits(s: GameState, p: Person, f: CrewFilter, cast: Record<string, number>): boolean {
+  const c = p.crew;
+  if (!c || Object.values(cast).includes(p.id)) return false;
+  if (f.trait && !c.traits.includes(f.trait)) return false;
+  if (f.skill && p.skills[f.skill] < 2) return false;
+  if (f.past && !f.past.includes(c.past.id)) return false;
+  if (f.line && !c.lines.some((l) => l.id === f.line)) return false;
+  if (f.moodBelow !== undefined && c.mood >= f.moodBelow) return false;
+  if (f.moodAbove !== undefined && c.mood <= f.moodAbove) return false;
+  if (f.loyaltyBelow !== undefined && c.loyalty >= f.loyaltyBelow) return false;
+  if (f.loyaltyAbove !== undefined && c.loyalty <= f.loyaltyAbove) return false;
+  if (f.friction && !(cast[f.friction] !== undefined && bondOf(s, p.id, cast[f.friction]!) <= -30)) return false;
+  if (f.friend && !(cast[f.friend] !== undefined && bondOf(s, p.id, cast[f.friend]!) >= 30)) return false;
+  if (f.owed && c.owed <= 0) return false;
+  return true;
+}
+
+/**
+ * Cast the crew roles (SPEC 14.1), in order: each from those who fit, rolled on `r`, or the first who fits when
+ * there is no stream (checking eligibility rolls nothing). Null if a role can't be filled.
+ */
+function castCrew(s: GameState, e: EventData, r: RngState | null, given: Record<string, number> = {}): Record<string, number> | null {
+  const cast: Record<string, number> = { ...given };
+  for (const c of e.cast) {
+    if (cast[c.role] !== undefined) continue;
+    if (c.from === 'talk') return null;
+    if (c.from !== 'crew') continue;
+    const ok = crewOf(s).filter((p) => fits(s, p, c.filter ?? {}, cast));
+    if (!ok.length) return null;
+    cast[c.role] = r ? pick(r, ok).id : ok[0]!.id;
+  }
+  return cast;
+}
+
+/** Can this event come now (its conditions, its cooldown, `once`, a cast for its crew roles)? */
 export function eligible(s: GameState, e: EventData): boolean {
   const last = s.seen.filter((x) => x.id === e.id).pop();
   if (last && (e.once || s.time - last.t < e.cooldown * DAY)) return false;
-  return e.when.every((c) => holds(s, c));
+  const cast = castCrew(s, e, null);
+  return cast !== null && e.when.every((c) => holds(s, c, cast));
 }
 
-/** SPEC 11.2: chance = 50% + 20% x (skill - difficulty), kept between 5% and 95%. */
-export function checkChance(s: GameState, c: Check): number {
-  const skill = c.who === 'best' ? Math.max(...s.people.map((p) => p.skills[c.skill])) : s.people[0]!.skills[c.skill];
-  return clamp(50 + 20 * (skill - c.difficulty), 5, 95);
+/** Who rolls a check: the captain, the best aboard (by the skill they have now), or a cast role. */
+function roller(s: GameState, c: Check, cast: Record<string, number>): Person {
+  if (c.who === 'best') return [...s.people].sort((a, b) => skillOf(b, c.skill) - skillOf(a, c.skill) || a.id - b.id)[0]!;
+  return personById(s, c.who === 'captain' ? CAPTAIN : cast[c.who] ?? CAPTAIN) ?? personById(s, CAPTAIN)!;
+}
+
+/** SPEC 11.2: chance = 50% + 20% x (skill - difficulty), kept between 5% and 95%; fatigue counts, and a role's loyalty colours it (SPEC 12.4). */
+export function checkChance(s: GameState, c: Check, cast: Record<string, number> = {}): number {
+  const skill = skillOf(roller(s, c, cast), c.skill);
+  const loyal = c.loyalty ? personById(s, cast[c.loyalty] ?? -1)?.crew?.loyalty : undefined;
+  const mod = loyal === undefined ? 0 : Math.floor(((loyal - 50) * 2) / 10);
+  return clamp(50 + 20 * (skill - c.difficulty) + mod, 5, 95);
 }
 
 function streamFor(s: GameState, where: Where): RngState {
@@ -79,16 +139,26 @@ function streamFor(s: GameState, where: Where): RngState {
 }
 
 /** Fill an event's slots: its cast, where she is, what she carries. */
-function slotsFor(s: GameState, e: EventData): Record<string, string | number> {
+function slotsFor(s: GameState, e: EventData, cast: Record<string, number>): Record<string, string | number> {
   const sec = s.sector;
   const at = s.ship.docked ?? s.flight?.to ?? -1;
   const slots: Record<string, string | number> = { place: at >= 0 ? `#l${at}` : '' };
   const lot = s.ship.cargo[0];
   if (lot) slots.good = `@good.${lot.good}`;
   for (const c of e.cast) {
-    if (c.from === 'captain') slots[c.role] = `#p${s.people[0]!.note}`;
+    if (c.from === 'captain') slots[c.role] = `#p${personById(s, CAPTAIN)!.note}`;
     else if (c.from === 'lender') slots[c.role] = `#o${s.debt.lender}`;
     else if (c.from === 'fare') slots[c.role] = `@${s.contracts.find((j) => j.kind === 'fare')?.who ?? 'cast.stranger'}`;
+    else if (c.from === 'crew' || c.from === 'talk') {
+      const p = personById(s, cast[c.role] ?? -1);
+      slots[c.role] = p ? `#p${p.note}` : '@cast.stranger';
+      if (p?.crew) {
+        // What they might tell: the next hidden part, its slots alongside (SPEC 12.3); and their pay.
+        const told = toldOf(s, p, nextHidden(p));
+        Object.assign(slots, told.slots, { [`${c.role}Told`]: `@${told.key}`, [`${c.role}Owed`]: p.crew.owed, [`${c.role}Wage`]: p.crew.wage, [`${c.role}Share`]: p.crew.share });
+        if (c.filter?.past) Object.assign(slots, p.crew.past.slots);
+      }
+    }
     else {
       // An official of the port: its governor if it has one, else a clerk with no name.
       const g = at >= 0 ? sec.places[at]!.governor : -1;
@@ -98,9 +168,10 @@ function slotsFor(s: GameState, e: EventData): Record<string, string | number> {
   return slots;
 }
 
-/** Show an event: the game pauses until a choice is made. */
-export function fire(s: GameState, e: EventData): void {
-  s.event = { id: e.id, slots: slotsFor(s, e), odds: e.choices.map((c) => (c.check ? checkChance(s, c.check) : -1)) };
+/** Show an event: the game pauses until a choice is made. `given` fills crew roles already chosen (the talk's). */
+export function fire(s: GameState, e: EventData, given: Record<string, number> = {}): void {
+  const cast = castCrew(s, e, streamFor(s, e.where === 'transit' ? 'transit' : 'port'), given) ?? given;
+  s.event = { id: e.id, slots: slotsFor(s, e, cast), odds: e.choices.map((c) => (c.check ? checkChance(s, c.check, cast) : -1)), cast };
   s.seen.push({ id: e.id, t: s.time });
   if (s.seen.length > 80) s.seen.splice(0, s.seen.length - 80);
   s.clock.pace = 'action';
@@ -116,7 +187,8 @@ function draw(s: GameState, where: 'transit' | 'arrival' | 'port', odds: number)
   if (q >= 0) {
     const e = eventById(s.queued[q]!.id);
     s.queued.splice(q, 1);
-    if (e && e.when.every((c) => holds(s, c))) {
+    const cast = e ? castCrew(s, e, null) : null;
+    if (e && cast && e.when.every((c) => holds(s, c, cast))) {
       fire(s, e);
       return;
     }
@@ -158,12 +230,76 @@ export function choiceRefused(s: GameState, i: number): string | null {
   const e = now ? eventById(now.id) : undefined;
   const c = e?.choices[i];
   if (!c) return 'why.noChoice';
-  if (c.needs && !c.needs.every((x) => holds(s, x))) return 'why.cantChoose';
+  if (c.needs && !c.needs.every((x) => holds(s, x, now!.cast))) return 'why.cantChoose';
   return null;
 }
 
-function apply(s: GameState, fx: Effect, slots: Record<string, string | number>): void {
+function apply(s: GameState, fx: Effect, slots: Record<string, string | number>, cast: Record<string, number>): void {
+  const role = (r: string) => {
+    const p = personById(s, cast[r] ?? -1);
+    return p?.crew ? p : null;
+  };
+  const bump = (v: number, n: number) => clamp(v + n, 0, 100);
   switch (fx.k) {
+    case 'mood': {
+      const p = role(fx.role);
+      if (p) p.crew!.mood = bump(p.crew!.mood, fx.n);
+      return;
+    }
+    case 'loyalty': {
+      const p = role(fx.role);
+      if (p) p.crew!.loyalty = bump(p.crew!.loyalty, fx.n);
+      return;
+    }
+    case 'bond': {
+      const a = cast[fx.a];
+      const b = cast[fx.b];
+      if (a === undefined || b === undefined) return;
+      const bd = s.bonds.find((x) => x.a === Math.min(a, b) && x.b === Math.max(a, b));
+      if (bd) bd.n = clamp(bd.n + fx.n, -100, 100);
+      return;
+    }
+    case 'crewMood':
+      for (const p of crewOf(s)) p.crew!.mood = bump(p.crew!.mood, fx.n);
+      return;
+    case 'reveal': {
+      const p = role(fx.role);
+      if (p) reveal(p);
+      return;
+    }
+    case 'leave': {
+      const p = role(fx.role);
+      if (p && !p.crew!.leaving) p.crew!.leaving = fx.why;
+      return;
+    }
+    case 'learn': {
+      const p = role(fx.role);
+      if (p) learn(s, p, fx.skill, fx.hours * HOUR);
+      return;
+    }
+    case 'defer': {
+      // They'll wait for what's owed: the next missed payday isn't held against the captain (SPEC 12.4).
+      const p = role(fx.role);
+      if (p) p.crew!.missed = -1;
+      return;
+    }
+    case 'switch': {
+      const p = role(fx.role);
+      if (p) p.crew!.terms = p.crew!.terms === 'wage' ? 'share' : 'wage';
+      return;
+    }
+    case 'raise': {
+      const p = role(fx.role);
+      if (!p) return;
+      const c = p.crew!;
+      if (c.terms === 'wage') c.wage = Math.floor((c.wage * (100 + PAY.raise)) / 1000) * 10;
+      else c.share = Math.min(PAY.shareMost + 3, c.share + 1);
+      c.loyalty = bump(c.loyalty, MOOD.raise);
+      return;
+    }
+    case 'employer':
+      s.employer = clamp(s.employer + fx.n, -100, 100);
+      return;
     case 'money':
       if (fx.n >= 0) earn(s, 'event', fx.n);
       else spend(s, 'event', -fx.n);
@@ -247,10 +383,12 @@ export function choose(s: GameState, i: number): boolean {
   s.clock.paused = false;
   let fx = c.pass;
   if (c.check) {
-    const pass = nextInt(streamFor(s, e.where === 'transit' ? 'transit' : 'port'), 100) < checkChance(s, c.check);
+    const pass = nextInt(streamFor(s, e.where === 'transit' ? 'transit' : 'port'), 100) < checkChance(s, c.check, now.cast);
     addLog(s, pass ? 'log.checkPass' : 'log.checkFail', { chance: now.odds[i]!, skill: `@skill.${c.check.skill}` });
+    learnFromCheck(s, roller(s, c.check, now.cast), c.check.skill, c.check.difficulty, pass);
     if (!pass) fx = c.fail ?? [];
   }
-  for (const f of fx) apply(s, f, now.slots);
+  if (c.crosses) for (const p of crewOf(s)) if (p.crew!.lines.some((l) => l.id === c.crosses)) crossLine(s, p, c.crosses!);
+  for (const f of fx) apply(s, f, now.slots, now.cast);
   return true;
 }

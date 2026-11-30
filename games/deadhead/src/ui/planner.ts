@@ -1,13 +1,17 @@
-// The watch bill (SPEC 10.3, 10.4, 18.6): a chalkboard in the galley. Your name down the side, the trip's
-// hours across, each choice chalked in as a block. "Fill it for me" uses the bot's own routine. It opens
-// when she casts off, and again when an incident breaks the plan, with what is left of it chalked up.
+// The watch bill (SPEC 10.3, 10.4, 18.6): a chalkboard in the galley. Names down the side, the trip's hours
+// across, each choice chalked in as a block. The crew's rows come chalked up from the rota; click a name to
+// change that row. "Fill it for me" uses the bot's own routine. It opens when she casts off, and again when an
+// incident breaks the plan, with what is left of it chalked up.
 
-import { PLAN_ACTS } from '../content/plan.ts';
+import { CAPTAIN_ONLY, PLAN_ACTS } from '../content/plan.ts';
+import { SKILLS } from '../content/start.ts';
 import { say } from '../content/text/text.ts';
 import { HOUR } from '../content/tuning.ts';
-import { fillPlan, planHours, planLeft, shortOfSleep } from '../sim/planner.ts';
-import type { Command, GameState, PlanAct, PlanBlock } from '../sim/state.ts';
+import { CAPTAIN } from '../sim/newGame.ts';
+import { bridgeEmpty, fillWatchBill, planHours, rowsLeft, shortOfSleep } from '../sim/planner.ts';
+import type { Command, GameState, PlanAct, PlanBlock, Skill } from '../sim/state.ts';
 import { timeToRun } from '../sim/flight.ts';
+import { sayIn } from './words.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -18,7 +22,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
 }
 
 const PLAN_COLOUR: Record<PlanAct, string> = {
-  helm: '#f2e7b8', engine: '#e8b48a', sensors: '#a9d3c9', sleep: '#8fa6d8', rest: '#c9c2a8', accounts: '#d9a3c7', charts: '#b8d39a',
+  helm: '#f2e7b8', engine: '#e8b48a', sensors: '#a9d3c9', sleep: '#8fa6d8', rest: '#c9c2a8', cook: '#e6c27a', train: '#c6a8e0', talk: '#f0a0a0', accounts: '#d9a3c7', charts: '#b8d39a',
 };
 
 export interface Planner {
@@ -34,48 +38,77 @@ function tripHours(s: GameState): number {
   return Math.max(1, Math.ceil((left ?? 0) / HOUR));
 }
 
+interface Row {
+  who: number;
+  blocks: PlanBlock[];
+}
+
 export function createPlanner(host: HTMLElement, command: (cmd: Command) => void): Planner {
   const root = el('div', 'overlay planner', host);
   root.hidden = true;
   const board = el('div', 'chalkboard', root);
-  let blocks: PlanBlock[] = [];
+  let rows: Row[] = [];
+  let editing = CAPTAIN;
   let total = 1;
   let hours = 4;
+  let skill: Skill = 'mechanics';
   let note = '';
+  let state: GameState | null = null;
+
+  const row = () => rows.find((r) => r.who === editing) ?? rows[0]!;
+  const nameOf = (s: GameState, who: number) => {
+    const p = s.people.find((q) => q.id === who);
+    return p?.role === 'crew' ? sayIn(s, 'roster.crew', { name: `#p${p.note}` }) : say('plan.who');
+  };
+  const add = (b: PlanBlock) => {
+    const r = row();
+    const last = r.blocks[r.blocks.length - 1];
+    if (last && last.act === b.act && last.with === b.with && last.skill === b.skill) last.hours += b.hours;
+    else r.blocks.push(b);
+    draw();
+  };
 
   const draw = () => {
+    const s = state!;
     board.replaceChildren();
     const head = el('div', 'book-head', board);
     el('h1', '', head, say('plan.title'));
-    el('span', 'chalk-note', head, say('plan.hours', { left: Math.min(total, planHours(blocks)), total }));
+    el('span', 'chalk-note', head, say('plan.hours', { left: Math.min(total, planHours(row().blocks)), total }));
     const later = el('button', 'small close', head, say('plan.later'));
     later.addEventListener('click', () => (root.hidden = true));
     if (note) el('p', 'chalk-note', board, note);
-    // Names down the side, hours across.
-    const row = el('div', 'bill-row', board);
-    el('div', 'bill-name', row, say('plan.who'));
-    const line = el('div', 'bill-line', row);
-    let used = 0;
-    for (const b of blocks) {
-      const w = Math.max(0, Math.min(b.hours, total - used));
-      used += b.hours;
-      if (w <= 0) continue;
-      const cell = el('div', 'bill-block', line, b.hours >= 3 ? say(`plan.short.${b.act}`) : '');
-      cell.style.flexGrow = String(w);
-      cell.style.borderColor = PLAN_COLOUR[b.act];
-      cell.style.color = PLAN_COLOUR[b.act];
-      cell.title = `${say(`plan.act.${b.act}`)}: ${b.hours} h`;
+    // Names down the side, hours across; the row being chalked is underlined.
+    for (const r of rows) {
+      const line = el('div', `bill-row${r.who === editing ? ' editing' : ''}`, board);
+      const name = el('button', 'bill-name', line, nameOf(s, r.who));
+      name.title = say('plan.editRow');
+      name.addEventListener('click', () => {
+        editing = r.who;
+        draw();
+      });
+      const bar = el('div', 'bill-line', line);
+      let used = 0;
+      for (const b of r.blocks) {
+        const w = Math.max(0, Math.min(b.hours, total - used));
+        used += b.hours;
+        if (w <= 0) continue;
+        const cell = el('div', 'bill-block', bar, b.hours >= 3 && rows.length < 4 ? say(`plan.short.${b.act}`) : b.hours >= 4 ? say(`plan.short.${b.act}`) : '');
+        cell.style.flexGrow = String(w);
+        cell.style.borderColor = PLAN_COLOUR[b.act];
+        cell.style.color = PLAN_COLOUR[b.act];
+        cell.title = `${say(`plan.act.${b.act}`)}: ${b.hours} h`;
+      }
+      if (used < total) el('div', 'bill-empty', bar).style.flexGrow = String(total - used);
     }
-    if (used < total) el('div', 'bill-empty', line).style.flexGrow = String(total - used);
     const scale = el('div', 'bill-scale', board);
     for (let d = 0; d * 24 < total; d++) el('span', '', scale, `${d * 24}h`);
     // Warnings (SPEC 10.3): too little sleep, hours with nobody on the bridge.
     const warn = el('div', 'chalk-warn', board);
-    for (const d of shortOfSleep(blocks).slice(0, 3)) el('div', '', warn, say('plan.warnSleep', { days: d }));
-    const off = blocks.filter((b) => b.act !== 'helm').reduce((n, b) => n + b.hours, 0) + Math.max(0, total - planHours(blocks));
-    if (off > 0) el('div', '', warn, say('plan.warnBridge', { hours: Math.min(off, total) }));
-    // The menu: during this transit I want to...
-    el('h2', '', board, say('plan.add'));
+    for (const r of rows) for (const d of shortOfSleep(r.blocks).slice(0, 2)) el('div', '', warn, `${nameOf(s, r.who)}: ${say('plan.warnSleep', { days: d })}`);
+    const off = bridgeEmpty(rows, total);
+    if (off > 0) el('div', '', warn, say('plan.warnBridge', { hours: off }));
+    // The menu for the row being chalked: during this transit I want to...
+    el('h2', '', board, editing === CAPTAIN ? say('plan.add') : sayIn(s, 'plan.addFor', { name: nameOf(s, editing) }));
     const hrs = el('div', 'button-row', board);
     for (const h of [1, 2, 4, 8, 16]) {
       const b = el('button', `small${h === hours ? ' on' : ''}`, hrs, `${h} h`);
@@ -85,39 +118,56 @@ export function createPlanner(host: HTMLElement, command: (cmd: Command) => void
       });
     }
     const menu = el('div', 'plan-menu', board);
+    const crew = s.people.filter((p) => p.role === 'crew');
     for (const act of PLAN_ACTS) {
+      if (editing !== CAPTAIN && (CAPTAIN_ONLY as readonly string[]).includes(act)) continue;
+      if (act === 'talk') {
+        for (const p of crew) {
+          const b = el('button', 'plan-choice', menu);
+          el('span', 'swatch', b).style.background = PLAN_COLOUR.talk;
+          b.append(sayIn(s, 'plan.talkWith', { name: `#p${p.note}` }));
+          b.addEventListener('click', () => add({ act: 'talk', hours, with: p.id }));
+        }
+        continue;
+      }
       const b = el('button', 'plan-choice', menu);
       el('span', 'swatch', b).style.background = PLAN_COLOUR[act];
-      b.append(say(`plan.act.${act}`));
+      b.append(act === 'train' ? say('plan.trainIn', { skill: `@skill.${skill}` }) : say(`plan.act.${act}`));
       el('span', 'note', b, say(`plan.note.${act}`));
+      b.addEventListener('click', () => add(act === 'train' ? { act, hours, skill } : { act, hours }));
+    }
+    const skills = el('div', 'button-row', board);
+    el('span', 'chalk-note', skills, say('plan.trainWhat'));
+    for (const k of SKILLS) {
+      const b = el('button', `small${k === skill ? ' on' : ''}`, skills, say(`skill.${k}`));
       b.addEventListener('click', () => {
-        const last = blocks[blocks.length - 1];
-        if (last && last.act === act) last.hours += hours;
-        else blocks.push({ act, hours });
+        skill = k;
         draw();
       });
     }
     const foot = el('div', 'button-row', board);
     const fill = el('button', 'small', foot, say('plan.fill'));
     fill.addEventListener('click', () => {
-      blocks = fillPlan(total);
+      rows = fillWatchBill(s, total).map((r) => ({ who: r.who, blocks: r.blocks }));
       draw();
     });
     const undo = el('button', 'small', foot, say('plan.undo'));
-    undo.disabled = blocks.length === 0;
+    undo.disabled = row().blocks.length === 0;
     undo.addEventListener('click', () => {
-      blocks.pop();
+      row().blocks.pop();
       draw();
     });
     const wipe = el('button', 'small', foot, say('plan.clear'));
     wipe.addEventListener('click', () => {
-      blocks = [];
+      row().blocks = [];
       draw();
     });
     const go = el('button', 'sign', foot, say('plan.go'));
-    go.disabled = blocks.length === 0;
+    const mine = rows.find((r) => r.who === CAPTAIN)!;
+    go.disabled = mine.blocks.length === 0;
     go.addEventListener('click', () => {
-      command({ c: 'plan', blocks });
+      const crewRows = rows.filter((r) => r.who !== CAPTAIN && r.blocks.length > 0).map((r) => ({ who: r.who, blocks: r.blocks }));
+      command(crewRows.length ? { c: 'plan', blocks: mine.blocks, rows: crewRows } : { c: 'plan', blocks: mine.blocks });
       command({ c: 'pace', pace: 'lapse' });
       root.hidden = true;
     });
@@ -126,10 +176,18 @@ export function createPlanner(host: HTMLElement, command: (cmd: Command) => void
   return {
     root,
     open(s) {
+      state = s;
       total = tripHours(s);
-      const left = s.plan?.broken ? planLeft(s) : [];
+      editing = CAPTAIN;
+      const left = s.plan?.broken ? rowsLeft(s) : [];
       note = left.length ? say('plan.replan') : '';
-      blocks = left.length ? left : [];
+      // The crew's rows come chalked up from the rota; the captain's is the player's to fill (or carried over).
+      const auto = fillWatchBill(s, total);
+      rows = s.people.map((p) => {
+        const carried = left.find((r) => r.who === p.id);
+        if (carried && carried.blocks.length) return { who: p.id, blocks: carried.blocks };
+        return { who: p.id, blocks: p.id === CAPTAIN ? [] : auto.find((r) => r.who === p.id)?.blocks ?? [] };
+      });
       root.hidden = false;
       draw();
     },

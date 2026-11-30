@@ -11,6 +11,8 @@ import { arrive, castOff } from './port.ts';
 import { nextRange } from './rng.ts';
 import { driveThrust, part, wear } from './ship.ts';
 import type { GameState } from './state.ts';
+import { banter } from './banter.ts';
+import { getPlan } from './plans.ts';
 
 /** A trip's hours at cruise (SPEC 5.1, 10.1), or null if there is no way there. */
 export function route(s: GameState, from: number, to: number): { from: number; to: number; hours: number } | null {
@@ -20,7 +22,7 @@ export function route(s: GameState, from: number, to: number): { from: number; t
 
 /** Is someone standing at this station and manning it? */
 export function manned(s: GameState, station: string): boolean {
-  return s.people.some((p) => p.task?.kind === 'man' && p.task.station === station && p.task.doing);
+  return s.people.some((p) => p.task?.kind === 'man' && p.task.station === station && p.task.doing && !p.dozing);
 }
 
 /** The pilot's part: the helm manned is the autopilot's speed plus its 10%. */
@@ -50,6 +52,8 @@ export function startFlight(s: GameState, to: number, burn: Burn = 'cruise'): bo
   s.tally.trips++;
   if (deadhead) s.tally.deadheads++;
   addLog(s, deadhead ? 'log.departDeadhead' : 'log.depart', { from: `#l${from}`, to: `#l${to}` });
+  const lot = s.ship.cargo[0];
+  banter(s, getPlan(s.ship.plan), deadhead ? 'deadhead' : lot ? 'cargo' : 'depart', lot ? { good: `@good.${lot.good}`, place: `#l${from}` } : { place: `#l${from}` });
   s.saveMarks++;
   return true;
 }
@@ -103,6 +107,7 @@ export function flightStep(s: GameState, dt: number): void {
     s.clock.paused = true;
     if (s.plan) s.plan.broken = true;
     addLog(s, 'log.fault', { part: '@part.drive', fault: '@fault.coolantLine' });
+    banter(s, getPlan(s.ship.plan), 'fault', { part: '@part.drive' });
   }
   if (f.done >= f.need) {
     f.stage = 'dock';

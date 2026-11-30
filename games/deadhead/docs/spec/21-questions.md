@@ -1,6 +1,6 @@
 # 21. Open questions
 
-Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q25**. Answered and removed: Q4, Q16, Q17, Q19, Q21, Q22, Q23.
+Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q26**. Answered and removed: Q4, Q16, Q17, Q19, Q21, Q22, Q23.
 
 | Q | Question | Taken for now |
 |---|---|---|
@@ -21,3 +21,4 @@ Each has the option taken for now, so work isn't blocked. Answer one by moving i
 | Q18 | The sweep's scale against SPEC 5.2.7: polities over a history run 3-10 (median 6) against 8-15; chronicle entries 1,100-2,000 (median 1,520) against 1,500-4,000; people, ships, and governments are in range. Raise the churn of polities and the depth of entries? | Built as is, not retuned (FEATURES §13). User 2026-11-30: keep for now; discuss at playtest |
 | Q20 | In-system trips are 0.5-6 days (SPEC 5.1), so the first flight can run a day or more (13 h on golden-1, up to 6 days) where M0's was 6 h. Keep, or start next to a port a few hours off? | Keep the real distances; the lapse makes it about a minute at 1 h/s. User 2026-11-30: keep for now, travel time is skipped in general; discuss at playtest |
 | Q24 | Some starts are poor at any freight rate: bot v2 is repossessed by day 120-240 on a few seeds (`bot-4`, `bot-12`, `bot-16` at 24 a ton-day) where the hauls within reach are few or fuel is dear near the lender's port. Should the start be chosen where there is work, or stay luck of the draw? | Luck of the draw; judged again at M2 with crew wages (SPEC 20, the Q21 retune) |
+| Q25 | Pillar 2.3 wants honest work to about cover costs *after wages*. Bot v3 (20 seeds, 1,800 days, paid off / repossessed): alone 14 / 6 (paid off in a median 361 days); one hand on a wage 10 / 10 (463); two on wages 9 / 11 (326); two on shares 9 / 11 (455); three on wages 8 / 12 (417). Two hands on wages cost about 19.8k a run. A crew's help (the helm round the clock, the engine board watched, repairs and checks) doesn't yet pay for itself on honest hauls at 24 a ton-day. Raise freight again, cheapen wages (SPEC 12.4's 300 + 150 × skills), make crew worth more (faster turnarounds, better checks, events they solve), or leave crew a cost that only risk repays? | Built as written, not retuned (SPEC 20, 2026-11-30 M2); judge at playtest |

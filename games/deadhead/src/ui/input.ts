@@ -21,7 +21,10 @@ export interface InputDeps {
   marker(px: number, py: number): boolean;
   command(cmd: Command): void;
   /** A menu item asked for a panel once its command is done (or at once, for the chart). */
-  open(what: 'logbook' | 'port' | 'map'): void;
+  open(what: 'logbook' | 'port' | 'map' | 'packets'): void;
+  /** Who takes orders from deck clicks (SPEC 9.4), and choosing them. */
+  selected(): number;
+  select(who: number): void;
   /** Keys for the panels: M the map, A the gazetteer. */
   key(k: 'map' | 'almanac' | 'escape'): boolean;
 }
@@ -73,6 +76,7 @@ export function bindInput(d: InputDeps): Input {
         e.stopPropagation();
         if (item.cmd) d.command(item.cmd);
         if (item.open) d.open(item.open);
+        if (item.select !== undefined) d.select(item.select);
         closeMenu();
       });
       menu.appendChild(b);
@@ -130,7 +134,7 @@ export function bindInput(d: InputDeps): Input {
     const n = tileAtPoint(d.layout(), at.x, at.y);
     const t = n ? targetAt(d.state(), d.plan, n) : null;
     if (!t) return;
-    const what = clickFor(d.state(), d.plan, t);
+    const what = clickFor(d.state(), d.plan, t, d.selected());
     if (!what) return;
     if ('cmd' in what) d.command(what.cmd);
     else openMenu(what.menu, at);

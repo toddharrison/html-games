@@ -36,6 +36,10 @@ import { openSetupForm } from '../ui/setup.ts';
 import { targetAt } from '../ui/targets.ts';
 import { say } from '../content/text/text.ts';
 import { startLoop } from './loop.ts';
+import { createArticles, createPackets } from '../ui/crew.ts';
+import { atMessTable } from '../sim/wages.ts';
+import { BANTER } from '../content/crew.ts';
+import { sayIn } from '../ui/words.ts';
 import { deleteRun, loadLastSetup, loadRun, loadView, pageStore, saveLastSetup, saveRun, saveView } from './storage.ts';
 import { VERSION } from './version.ts';
 
@@ -82,6 +86,12 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   let marks = session.state.saveMarks;
   let stopLoop = () => {};
   let pendingLog = false;
+  let pendingPackets = false;
+  /** Who deck clicks give orders to (SPEC 9.4): the UI's choice, not the sim's state. */
+  let selected = 1;
+  const select = (who: number) => {
+    selected = session.state.people.some((p) => p.id === who) ? who : 1;
+  };
 
   /** Save now; a failure is shown, never swallowed (SPEC 17.5). */
   const save = () => {
@@ -111,8 +121,11 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
         else if (what === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
         else if (what === 'port') portAtLock();
         else if (what === 'plan') planner.isOpen() ? planner.close() : planner.open(session.state);
+        else if (what === 'crew') articles.isOpen() ? articles.close() : articles.open(session.state);
         else logbookAtDesk();
       },
+      selected: () => selected,
+      select,
     },
     VERSION,
   );
@@ -132,6 +145,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const planner = createPlanner(hud.root, (cmd) => queue.push(cmd));
   const events = createEventSlip(hud.root, (cmd) => queue.push(cmd));
   const customsPaper = createNoticePaper(hud.root, (cmd) => queue.push(cmd));
+  const articles = createArticles(hud.root, (cmd) => queue.push(cmd), select);
+  const packets = createPackets(hud.root, (cmd) => queue.push(cmd));
   let pendingPort = false;
   /** The port's papers are read at the airlock: walk there, then they open (SPEC 4.2, 2.1). */
   const portAtLock = () => {
@@ -233,16 +248,19 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       return true;
     },
     command: (cmd) => queue.push(cmd),
+    selected: () => selected,
+    select,
     open: (what) => {
       if (what === 'logbook') pendingLog = true;
       else if (what === 'port') pendingPort = true;
+      else if (what === 'packets') pendingPackets = true;
       else map.open(session.state.sector.places[session.state.ship.docked ?? session.state.flight?.to ?? 0]!.system);
     },
     key: (k) => {
       if (k === 'map') map.isOpen() ? map.close() : map.open();
       else if (k === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
       else {
-        for (const p of [course, planner, port, logbook, almanac, map]) if (p.isOpen()) {
+        for (const p of [course, planner, port, logbook, almanac, map, articles, packets]) if (p.isOpen()) {
           p.close();
           return true;
         }
@@ -311,7 +329,9 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(still, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawScene(ctx, plan, layout, s, { hover: input.hover(), alpha, now: performance.now() });
+      if (!s.people.some((p) => p.id === selected)) selected = 1;
+      const bubbles = s.said.filter((x) => s.tick - x.tick < BANTER.bubbleTicks).map((x) => ({ who: x.who, text: sayIn(s, x.key, x.slots) }));
+      drawScene(ctx, plan, layout, s, { hover: input.hover(), alpha, now: performance.now(), selected, bubbles });
       hud.update(s, plan);
       input.refresh();
       if (viewDirty && performance.now() - viewSaved > 500) saveViewNow();
@@ -330,6 +350,14 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       } else if (pendingPort && (!t || t.kind !== 'man' || t.station !== 'lock') && queue.length === 0) pendingPort = false;
       if (port.isOpen() && !ashore(s)) port.close();
       port.refresh(s);
+      // The pay packets are made up at the mess table, and put away when the captain gets up (SPEC 18.6).
+      if (pendingPackets && atMessTable(s)) {
+        pendingPackets = false;
+        packets.open(s);
+      } else if (pendingPackets && (!t || t.kind !== 'man') && queue.length === 0) pendingPackets = false;
+      if (packets.isOpen() && !atMessTable(s)) packets.close();
+      packets.refresh(s);
+      articles.refresh(s);
       events.update(s);
       customsPaper.update(s);
       // The watch bill comes up as she casts off, and again when an incident has broken the plan (SPEC 10.3, 10.4).

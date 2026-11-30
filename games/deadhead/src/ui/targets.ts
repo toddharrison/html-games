@@ -10,7 +10,9 @@ import { manned, route } from '../sim/flight.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
 import { band, part, points } from '../sim/ship.ts';
 import type { Command, GameState, Node, Person } from '../sim/state.ts';
-import { componentChoices, stationChoices, stationSpot } from '../sim/tasks.ts';
+import { componentChoices, repairChance, stationChoices, stationSpot } from '../sim/tasks.ts';
+import { STATION_KINDS } from '../content/ships/format.ts';
+import { talkRefused } from '../sim/talk.ts';
 
 export type Target =
   | { kind: 'person'; id: number; at: Node }
@@ -40,6 +42,9 @@ export function targetAt(s: GameState, plan: Plan, n: Node): Target | null {
 /** What a person is doing, in words. */
 export function taskText(s: GameState, plan: Plan, p: Person): string {
   const t = p.task;
+  if (p.dozing) return say('task.dozing');
+  if (s.talking && (s.talking.who === p.id || p.id === CAPTAIN) && t?.kind === 'man' && t.doing) return say('task.talking');
+  if (t?.kind === 'man' && t.doing && ['bed', 'bunk'].includes(fixture(plan, t.station)?.kind ?? '')) return say('task.sleeping');
   if (!t) return say(p.path.length > 0 ? 'task.walking' : 'task.none');
   if (t.kind === 'repair') return say(t.doing ? 'task.repair' : 'task.repairGoing', { part: `@part.${t.component}` });
   if (t.kind === 'depart') return sayIn(s, 'task.depart', { place: `#l${t.to}` });
@@ -58,8 +63,10 @@ export function exactKnown(s: GameState): boolean {
 
 export function hoverText(s: GameState, plan: Plan, t: Target): string {
   switch (t.kind) {
-    case 'person':
-      return say('hover.captain', { task: taskText(s, plan, s.people.find((p) => p.id === t.id)!) });
+    case 'person': {
+      const p = s.people.find((q) => q.id === t.id)!;
+      return p.role === 'captain' ? say('hover.captain', { task: taskText(s, plan, p) }) : sayIn(s, 'hover.crew', { name: `#p${p.note}`, task: taskText(s, plan, p) });
+    }
     case 'fixture': {
       const f = fixture(plan, t.id)!;
       const name = `@fixture.${f.kind}`;
@@ -99,13 +106,40 @@ export interface MenuItem {
   why?: string;
   /** Enabled although it issues no command (it only opens something). */
   ok?: boolean;
-  /** A panel to open once the command is done (the logbook at the desk, the port's papers at the lock), or now (the chart). */
-  open?: 'logbook' | 'port' | 'map';
+  /** A panel to open once the command is done (the logbook at the desk, the port's papers at the lock, the pay packets at the table), or now (the chart). */
+  open?: 'logbook' | 'port' | 'map' | 'packets';
+  /** Give orders to this person (the selection is the UI's, not the sim's). */
+  select?: number;
 }
 
-/** What a click on a target does: a command straight away, or a menu to pick from. */
-export function clickFor(s: GameState, plan: Plan, t: Target): { cmd: Command } | { menu: MenuItem[] } | null {
+/** Orders for a crew member (SPEC 9.4): stand at a station, repair a fault there, walk there. */
+function crewOrders(s: GameState, plan: Plan, t: Target & { kind: 'fixture' }, p: Person): MenuItem[] {
+  const f = fixture(plan, t.id)!;
+  const name = `#p${p.note}`;
+  const items: MenuItem[] = [];
+  if (stationChoices(s, plan, t.id).length && STATION_KINDS.includes(f.kind)) {
+    items.push({ label: sayIn(s, 'menu.orderMan', { name, station: lower(say(`fixture.${f.kind}`)) }), cmd: { c: 'man', who: p.id, station: t.id } });
+  }
+  if (f.component && part(s, f.component).fault && !f.external) {
+    for (const ch of componentChoices(s, plan, f.component)) {
+      const label = sayIn(s, 'menu.orderRepair', { name, chance: repairChance(s, p, f.component) });
+      items.push(ch.ok ? { label, cmd: { c: 'repair', who: p.id, component: f.component } } : { label, cmd: null, why: ch.why ?? '' });
+    }
+  }
+  const spot = stationSpot(plan, t.id);
+  if (spot && canStand(plan, spot)) items.push({ label: sayIn(s, 'menu.order', { name }), cmd: { c: 'walk', who: p.id, to: spot } });
+  return items;
+}
+
+/** What a click on a target does: a command straight away, or a menu to pick from. `who` is the person taking orders. */
+export function clickFor(s: GameState, plan: Plan, t: Target, selected: number = CAPTAIN): { cmd: Command } | { menu: MenuItem[] } | null {
   const who = CAPTAIN;
+  const giving = s.people.find((p) => p.id === selected && p.role === 'crew');
+  if (giving && t.kind === 'floor') return { cmd: { c: 'walk', who: giving.id, to: t.at } };
+  if (giving && t.kind === 'fixture') {
+    const items = crewOrders(s, plan, t, giving);
+    return items.length ? { menu: items } : null;
+  }
   switch (t.kind) {
     case 'floor':
       return { cmd: { c: 'walk', who, to: t.at } };
@@ -117,8 +151,17 @@ export function clickFor(s: GameState, plan: Plan, t: Target): { cmd: Command } 
     case 'person': {
       const p = s.people.find((q) => q.id === t.id)!;
       const items: MenuItem[] = [];
-      if (p.task) items.push({ label: say('menu.standDown'), cmd: { c: 'standDown', who } });
-      return items.length > 0 ? { menu: items } : null;
+      if (p.role === 'captain') {
+        if (selected !== CAPTAIN) items.push({ label: say('roster.select'), cmd: null, ok: true, select: CAPTAIN });
+        if (p.task) items.push({ label: say('menu.standDown'), cmd: { c: 'standDown', who } });
+        return items.length > 0 ? { menu: items } : null;
+      }
+      const name = `#p${p.note}`;
+      items.push({ label: sayIn(s, 'roster.give', { name }), cmd: null, ok: true, select: p.id });
+      const why = talkRefused(s, p.id);
+      items.push(why ? { label: sayIn(s, 'menu.talk', { name }), cmd: null, why } : { label: sayIn(s, 'menu.talk', { name }), cmd: { c: 'talk', who: p.id } });
+      if (p.task) items.push({ label: sayIn(s, 'menu.standDownCrew', { name }), cmd: { c: 'standDown', who: p.id } });
+      return { menu: items };
     }
     case 'fixture': {
       const f = fixture(plan, t.id)!;
@@ -152,9 +195,11 @@ export function clickFor(s: GameState, plan: Plan, t: Target): { cmd: Command } 
           items.push(ch.ok ? { label: say('menu.ashore'), cmd: { c: 'man', who, station: t.id }, open: 'port' } : { label: say('menu.ashore'), cmd: null, why: ch.why ?? '' });
         }
       }
-      // Repair is offered when there is something to repair (the hover line gives the band otherwise).
+      // The pay packets are made up at the mess table (SPEC 12.4, 18.6).
+      if (f.kind === 'table' && s.people.some((p) => p.role === 'crew')) items.push({ label: say('menu.packets'), cmd: { c: 'man', who, station: t.id }, open: 'packets' });
+      // Repair is offered when there is something to repair (the hover line gives the band otherwise), with the check's chance (SPEC 11.2).
       if (f.component && part(s, f.component).fault) {
-        const label = say('menu.repair', { minutes: Math.ceil(FAULT.repairDs / MINUTE) });
+        const label = say('menu.repairChance', { minutes: Math.ceil(FAULT.repairDs / MINUTE), chance: repairChance(s, s.people.find((p) => p.id === CAPTAIN)!, f.component) });
         if (f.external) items.push({ label, cmd: null, why: 'why.outside' });
         else
           for (const ch of componentChoices(s, plan, f.component)) {

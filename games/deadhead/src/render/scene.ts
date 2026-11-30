@@ -9,11 +9,16 @@ import { stationSpot, taskPlace } from '../sim/tasks.ts';
 import { edgeMarker } from './camera.ts';
 import { tileOrigin, type DeckLayout } from './layout.ts';
 import * as P from './palette.ts';
+import { deckColours } from './portrait.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
 export interface View {
   hover: Node | null;
+  /** The person taking orders (SPEC 9.4): a ring underfoot. */
+  selected?: number;
+  /** What people are saying, to draw as bubbles over them (SPEC 12.6). */
+  bubbles?: { who: number; text: string }[];
   /** How far into the next step the sim is, 0-1, so walking looks smooth between steps. */
   alpha: number;
   /** Real milliseconds, for blinking. */
@@ -107,8 +112,12 @@ export function drawScene(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState
   }
 
   for (const p of s.people) {
-    drawPath(ctx, plan, layout, s, p);
-    drawPerson(ctx, plan, layout, s, p, view.alpha);
+    if (p.id === (view.selected ?? 1) || p.role === 'captain') drawPath(ctx, plan, layout, s, p);
+    drawPerson(ctx, plan, layout, s, p, view.alpha, p.id === (view.selected ?? 1));
+  }
+  for (const b of view.bubbles ?? []) {
+    const p = s.people.find((q) => q.id === b.who);
+    if (p) drawBubble(ctx, layout, s, p, b.text, view.alpha);
   }
 
   for (const m of alertMarkers(plan, layout, s)) drawMarker(ctx, m, blink);
@@ -215,20 +224,53 @@ function drawPath(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, p: Per
   void s;
 }
 
-function drawPerson(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, p: Person, alpha: number): void {
+/** A speech bubble over someone (SPEC 12.6): a slip of paper with what they said, cut short if long. */
+function drawBubble(ctx: Ctx, layout: DeckLayout, s: GameState, p: Person, text: string, alpha: number): void {
+  const S = layout.scale;
+  const pt = personPoint(p, alpha, s.clock.pace);
+  const o = layout.origins[pt.deck]!;
+  const cx = o.x + pt.x * S;
+  const cy = o.y + pt.y * S - S * 0.6;
+  const size = Math.max(10, Math.min(13, Math.round(S * 0.55)));
+  ctx.font = `${size}px ${P.TYPEWRITER}`;
+  const short = text.length > 46 ? `${text.slice(0, 44)}…` : text;
+  const w = ctx.measureText(short).width + 10;
+  const h = size + 8;
+  const x = Math.max(4, Math.min(layout.width - w - 4, cx - w / 2));
+  const y = Math.max(4, cy - h - 6);
+  ctx.fillStyle = 'rgba(244, 236, 214, 0.94)';
+  ctx.strokeStyle = 'rgba(40, 30, 20, 0.6)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.moveTo(cx - 4, y + h);
+  ctx.lineTo(cx, y + h + 6);
+  ctx.lineTo(cx + 4, y + h);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#2a2018';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(short, x + 5, y + h / 2 + 1);
+}
+
+function drawPerson(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, p: Person, alpha: number, selected: boolean): void {
   const S = layout.scale;
   const pt = personPoint(p, alpha, s.clock.pace);
   const o = layout.origins[pt.deck]!;
   const cx = o.x + pt.x * S;
   const cy = o.y + pt.y * S;
-  // The captain is always the one selected in M0: a ring underfoot.
-  ctx.strokeStyle = P.SELECT;
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([S * 0.2, S * 0.12]);
-  ctx.beginPath();
-  ctx.arc(cx, cy, S * 0.46, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  // The one taking orders: a ring underfoot.
+  if (selected) {
+    ctx.strokeStyle = P.SELECT;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([S * 0.2, S * 0.12]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, S * 0.46, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  const look = p.crew ? deckColours(p.crew.look) : null;
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(facingOf(plan, p));
@@ -236,18 +278,43 @@ function drawPerson(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, p: P
   ctx.beginPath();
   ctx.ellipse(S * 0.05, S * 0.07, S * 0.32, S * 0.2, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Shoulders in a long coat, a head, and a cap with its peak to the front.
-  ctx.fillStyle = P.CAPTAIN_COAT;
+  // Shoulders in a long coat (a crew member's own clothes), a head, and the captain's cap with its peak to the front.
+  ctx.fillStyle = look ? look.coat : P.CAPTAIN_COAT;
   ctx.beginPath();
   ctx.ellipse(0, 0, S * 0.3, S * 0.17, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = 'rgba(0,0,0,0.5)';
   ctx.lineWidth = 1;
   ctx.stroke();
-  ctx.fillStyle = P.SKIN;
+  ctx.fillStyle = look ? look.skin : P.SKIN;
   ctx.beginPath();
   ctx.arc(0, 0, S * 0.13, 0, Math.PI * 2);
   ctx.fill();
+  if (look) {
+    ctx.fillStyle = look.hair;
+    ctx.beginPath();
+    ctx.arc(0, S * 0.03, S * 0.13, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.fill();
+    // Asleep or dozing: a Z, so it reads without colour (SPEC 18.1).
+    if (p.dozing || (p.task?.kind === 'man' && p.task.doing && ['bed', 'bunk'].includes(fixture(plan, p.task.station)?.kind ?? ''))) {
+      ctx.restore();
+      ctx.fillStyle = 'rgba(230, 230, 255, 0.85)';
+      ctx.font = `bold ${Math.round(S * 0.45)}px ${P.TYPEWRITER}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('z', cx + S * 0.32, cy - S * 0.3);
+      return;
+    }
+    ctx.restore();
+    return;
+  }
+  if (p.dozing) {
+    ctx.restore();
+    ctx.fillStyle = 'rgba(230, 230, 255, 0.85)';
+    ctx.font = `bold ${Math.round(S * 0.45)}px ${P.TYPEWRITER}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('z', cx + S * 0.32, cy - S * 0.3);
+    return;
+  }
   ctx.fillStyle = P.CAPTAIN_CAP;
   ctx.beginPath();
   ctx.arc(0, S * 0.01, S * 0.13, Math.PI, 0);

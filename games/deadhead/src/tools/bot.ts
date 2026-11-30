@@ -1,3 +1,8 @@
+// Bot v3 (SPEC 17.7, M2): v2 with a small crew. It signs on `crew` hands at a hiring hall (the best value in
+// piloting and mechanics for what they ask, on wage or share terms), pays their packets at the mess table
+// when wages fall due, sets the watch bill from the rota, and signs on again when someone leaves. With `crew`
+// 0 it is v2, a careful hauler alone.
+//
 // Bot v2 (SPEC 17.7, Q21): plays Free and Clear headless through commands, as a careful hauler alone. In port
 // it goes ashore, pays what is due (a wire from any dock office), sells its own load, and picks the trip that
 // pays best a day: the jobs to one port, plus a load of legal goods of its own where a remembered spread pays,
@@ -19,7 +24,8 @@ import { payingHere, wireFee } from '../sim/debt.ts';
 import { choiceRefused, eventById } from '../sim/events.ts';
 import { berthsFree } from '../sim/jobs.ts';
 import { CAPTAIN, newGame } from '../sim/newGame.ts';
-import { fillPlan } from '../sim/planner.ts';
+import { fillPlan, fillWatchBill } from '../sim/planner.ts';
+import { timeToRun } from '../sim/flight.ts';
 import { supplyOffer } from '../sim/port.ts';
 import type { Command, GameState, Job, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
@@ -44,6 +50,9 @@ export interface BotOptions {
   maxDays?: number;
   /** Keep this much cash back when paying down the principal. */
   reserve?: number;
+  /** Bot v3: hands to keep signed on (0 is v2, alone), and on what terms. */
+  crew?: number;
+  terms?: 'wage' | 'share';
 }
 
 const BURNS: Burn[] = ['cruise', 'economy'];
@@ -64,6 +73,11 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
   const recorded: Recorded[] = [];
   const maxDays = o.maxDays ?? 1800;
   const reserve = o.reserve ?? 8000;
+  const want = o.crew ?? 0;
+  const terms = o.terms ?? 'wage';
+  const hands = () => s.people.filter((p) => p.role === 'crew');
+  const wages = () => hands().reduce((n, p) => n + (p.crew!.terms === 'wage' ? p.crew!.wage : 0), 0);
+  const owedNow = () => hands().reduce((n, p) => n + p.crew!.owed, 0);
   const cash: number[] = [];
   const owed: number[] = [];
   let idle = 0;
@@ -192,7 +206,28 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
   /** Cash she must keep: the bill if it falls due before she is back in port, fuel to leave the next port, a floor. */
   const keep = (days: number) => {
     const billSoon = s.debt.due > 0 || (daysToPayday(s.time) || DAYS_PER_MONTH) <= days + 1 ? Math.max(s.debt.due, MORTGAGE.minimum) : 0;
-    return billSoon + LEAVE_MARGIN * BUNKER_UNIT_PRICE + 500;
+    return billSoon + LEAVE_MARGIN * BUNKER_UNIT_PRICE + 500 + owedNow() + (daysToPayday(s.time) <= days + 1 ? wages() : 0);
+  };
+  /**
+   * Bot v3: sign on hands at the hall while short, the best value first: piloting and mechanics (the watch bill's
+   * helm and engine board) for what they ask. Then pay any packets due, at the mess table.
+   */
+  const signOn = () => {
+    while (hands().length < want && s.hall.length) {
+      const have = hands();
+      const needPilot = !have.some((p) => p.skills.piloting >= 2);
+      const value = (h: (typeof s.hall)[number]) =>
+        ((needPilot ? h.skills.piloting : h.skills.mechanics) * 3 + h.skills.piloting + h.skills.mechanics) * 1000 / Math.max(1, terms === 'wage' ? h.wage : h.share * 100);
+      const h = [...s.hall].sort((a, b) => value(b) - value(a) || a.id - b.id)[0]!;
+      if (terms === 'wage' && h.wage * 2 > s.money) break;
+      if (!issue({ c: 'hire', hand: h.id, terms })) break;
+    }
+  };
+  const payPackets = () => {
+    if (owedNow() <= 0 || owedNow() > s.money - 200) return;
+    if (!issue({ c: 'man', who: CAPTAIN, station: 'table' })) return;
+    until(() => s.people[0]!.task?.kind === 'man' && s.people[0]!.task.doing === true, 20000);
+    issue({ c: 'payCrew', who: -1 });
   };
   /**
    * Speculation (SPEC 7.1): legal goods bought here and sold where she is going, on the prices she remembers
@@ -363,6 +398,14 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
       break;
     }
     if (s.ship.docked === goal) goal = -1;
+    if (want > 0) {
+      payPackets();
+      if (!goAshore()) {
+        stuck = true;
+        break;
+      }
+      signOn();
+    }
     sellOwn();
     // Held for a fine: pay it, or wait for the cash (there is none coming in, so this is the end of her).
     if (s.law.held >= 0 && !issue({ c: 'payFines' })) {
@@ -417,8 +460,12 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
     }
     until(() => s.flight !== null, 50000);
     const f = s.flight as GameState['flight'];
-    const hours = f ? Math.ceil((f.stageLeft + (f.need - f.done) / 1000000 + 2 * HOUR) / HOUR) : 0;
-    issue({ c: 'plan', blocks: fillPlan(Math.max(1, hours)) });
+    // The trip on the autopilot, with a margin: a plan that runs out leaves the captain awake at the helm.
+    const hours = f ? Math.ceil(((timeToRun(s) ?? DAY) * 115) / 100 / HOUR) + 6 : 0;
+    if (hands().length) {
+      const rows = fillWatchBill(s, Math.max(1, hours));
+      issue({ c: 'plan', blocks: rows[0]!.blocks, rows: rows.slice(1).map((r) => ({ who: r.who, blocks: r.blocks })) });
+    } else issue({ c: 'plan', blocks: fillPlan(Math.max(1, hours)) });
     issue({ c: 'pace', pace: 'lapse' });
   }
   const ended = s.ending?.kind === 'free' ? 'free' : s.ending?.kind === 'repossessed' ? 'repossessed' : stuck ? 'stuck' : 'timeUp';
@@ -438,7 +485,9 @@ function median(xs: number[]): number {
 /** The report (SPEC 17.7): how runs ended, days to clear or to repossession, cash over time, trips, earnings. */
 export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   const out: string[] = [];
-  out.push(`Deadhead bot v2: careful hauler alone, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`);
+  const crew = o.crew ?? 0;
+  out.push(crew ? `Deadhead bot v3: careful hauler with ${crew} hand(s) on ${o.terms ?? 'wage'} terms, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`
+    : `Deadhead bot v2: careful hauler alone, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`);
   const by = (k: BotRun['ended']) => runs.filter((r) => r.ended === k);
   out.push(`Endings: free and clear ${by('free').length}, repossessed ${by('repossessed').length}, still paying at the end ${by('timeUp').length}, stuck ${by('stuck').length}.`);
   const free = by('free').map((r) => r.days);
@@ -449,6 +498,7 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   const per = (f: (r: BotRun) => number) => money(sum(f) / Math.max(1, runs.length));
   out.push('');
   out.push('Per run, on average:');
+  out.push(`  crew: signed on ${per((r) => r.state.tally.hired)}, signed off ${per((r) => r.state.tally.fired)}, quit ${per((r) => r.state.tally.quit)}; aboard at the end ${per((r) => r.state.people.length - 1)}`);
   out.push(`  trips ${per((r) => r.state.tally.trips)}, of them deadhead ${per((r) => r.state.tally.deadheads)}; jobs ${per((r) => r.state.tally.jobs)} (late ${per((r) => r.state.tally.late)}, failed ${per((r) => r.state.tally.failed)}); events ${per((r) => r.state.tally.events)}; days idle in port ${per((r) => r.idle)}`);
   const e = runs[0]?.state.tally.earned ?? {};
   out.push(`  earned: ${Object.keys(e).map((k) => `${k} ${per((r) => r.state.tally.earned[k as keyof typeof e])}`).join(', ')}`);

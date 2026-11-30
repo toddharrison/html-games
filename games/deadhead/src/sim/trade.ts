@@ -8,6 +8,8 @@ import { addLog } from './log.ts';
 import { costToBuy, GOOD_INDEX, market, remember, worthSelling } from './market.ts';
 import { earn, spend } from './money.ts';
 import type { GameState } from './state.ts';
+import { goodsCrossLines } from './crew.ts';
+import { shareOut } from './wages.ts';
 
 export function ownTons(s: GameState, good: Good): number {
   return s.ship.cargo.filter((l) => l.job < 0 && l.good === good).reduce((n, l) => n + l.tons, 0);
@@ -32,6 +34,7 @@ export function buyGoods(s: GameState, good: Good, tons: number): boolean {
   const cost = costToBuy(s, m, i, tons);
   m.stock[i]! -= tons * STOCK_PER_TON;
   spend(s, 'goods', cost);
+  goodsCrossLines(s, good);
   const lot = s.ship.cargo.find((l) => l.job < 0 && l.good === good);
   if (lot) {
     lot.cost = Math.floor((lot.cost * lot.tons + cost) / (lot.tons + tons));
@@ -57,6 +60,8 @@ export function sellGoods(s: GameState, good: Good, tons: number): boolean {
   const got = worthSelling(s, m, i, tons);
   m.stock[i]! += tons * STOCK_PER_TON;
   earn(s, 'trade', got);
+  // A share of the profit (SPEC 12.4): what it fetched over what it cost.
+  shareOut(s, got - (s.ship.cargo.find((l) => l.job < 0 && l.good === good)?.cost ?? 0) * tons);
   let left = tons;
   for (const l of s.ship.cargo) {
     if (left <= 0 || l.job >= 0 || l.good !== good) continue;

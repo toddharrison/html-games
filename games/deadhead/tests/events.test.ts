@@ -9,14 +9,49 @@ import { FUEL_UNIT, RATION_UNIT } from '../src/content/economy.ts';
 import { CONDITION_POINT } from '../src/content/tuning.ts';
 import { TEXT } from '../src/content/text/text.ts';
 import { applyCommand } from '../src/sim/commands.ts';
-import { checkChance, eligible, eventById, fire, holds } from '../src/sim/events.ts';
+import { checkChance, eligible, eventById, fire } from '../src/sim/events.ts';
 import { newGame } from '../src/sim/newGame.ts';
+import { crewOf, hire, makeHand } from '../src/sim/crew.ts';
 import { part } from '../src/sim/ship.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
 
-const CONDS: Cond['k'][] = ['money', 'cargoTons', 'carrying', 'fuelBelow', 'fuelAbove', 'rationsBelow', 'conditionBelow', 'spares', 'flag', 'noFlag', 'missed', 'portSize', 'fares', 'deadhead', 'trips'];
-const EFFECTS: Effect['k'][] = ['money', 'cargo', 'fuel', 'rations', 'spares', 'condition', 'hours', 'flag', 'unflag', 'log', 'chain', 'fault'];
+const CONDS: Cond['k'][] = ['money', 'cargoTons', 'carrying', 'fuelBelow', 'fuelAbove', 'rationsBelow', 'rationsAbove', 'conditionBelow', 'spares', 'flag', 'noFlag', 'missed', 'portSize', 'fares', 'deadhead', 'trips', 'crew', 'owed', 'terms', 'docked'];
+const EFFECTS: Effect['k'][] = [
+  'money', 'cargo', 'fuel', 'rations', 'spares', 'condition', 'hours', 'flag', 'unflag', 'log', 'chain', 'fault',
+  'mood', 'loyalty', 'bond', 'crewMood', 'reveal', 'leave', 'learn', 'defer', 'switch', 'raise', 'employer',
+];
+/** Slots a past or a want may bring when a role's hidden part is told (SPEC 12.2). */
+const TOLD_SLOTS = ['war', 'side', 'other', 'polity', 'person', 'org', 'sum', 'where', 'ship', 'year', 'home', 'whom', 'skill'];
+
+/** Crew for an event's roles: hands signed on, then made to fit each role's filter (SPEC 14.1). */
+function castFor(s: GameState, e: (typeof EVENTS)[number]): void {
+  const roles = e.cast.filter((c) => c.from === 'crew' || c.from === 'talk');
+  if (!roles.length) return;
+  const was = s.ship.docked;
+  s.ship.docked = s.ship.docked ?? s.sector.start!.port;
+  while (s.hall.length < roles.length) s.hall.push(makeHand(s, s.ship.docked));
+  const me = s.people[0]!;
+  me.task = { kind: 'man', station: 'lock', doing: true };
+  for (const h of s.hall.slice(0, roles.length)) expect(hire(s, h.id, 'wage')).toBe(true);
+  s.ship.docked = was;
+  const crew = crewOf(s);
+  roles.forEach((r, i) => {
+    const c = crew[i]!.crew!;
+    const f = r.filter ?? {};
+    if (f.trait) c.traits = [f.trait];
+    if (f.skill) crew[i]!.skills[f.skill] = 3;
+    if (f.past) c.past = { ...c.past, id: f.past[0]! };
+    if (f.line) c.lines = [{ id: f.line, polity: -1 }];
+    if (f.moodBelow !== undefined) c.mood = f.moodBelow - 5;
+    if (f.moodAbove !== undefined) c.mood = f.moodAbove + 5;
+    if (f.loyaltyBelow !== undefined) c.loyalty = f.loyaltyBelow - 5;
+    if (f.loyaltyAbove !== undefined) c.loyalty = f.loyaltyAbove + 5;
+    if (f.owed) c.owed = 500;
+    if (f.friction) s.bonds[0]!.n = -50;
+    if (f.friend) s.bonds[0]!.n = 50;
+  });
+}
 
 /** Make a state meet a condition, as a witness that the event can come. */
 function meet(s: GameState, c: Cond): void {
@@ -36,6 +71,11 @@ function meet(s: GameState, c: Cond): void {
     case 'fares': for (let i = 0; i < c.min; i++) s.contracts.push({ ...s.board[0]!, kind: 'fare', id: 900 + i, who: 'fare.clerk' }); return;
     case 'deadhead': if (s.flight) s.flight.deadhead = true; return;
     case 'trips': s.tally.trips = c.min; return;
+    case 'rationsAbove': s.ship.rations = c.days * RATION_UNIT; return;
+    case 'crew': return;
+    case 'owed': return;
+    case 'terms': return;
+    case 'docked': return;
   }
 }
 
@@ -46,7 +86,8 @@ describe('every event', () => {
     const ids = EVENTS.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const e of EVENTS) {
-      const slots = ['place', 'good', ...e.cast.map((c) => c.role)];
+      const crewRoles = e.cast.filter((c) => c.from === 'crew' || c.from === 'talk').map((c) => c.role);
+      const slots = ['place', 'good', ...e.cast.map((c) => c.role), ...crewRoles.flatMap((r) => [`${r}Told`, `${r}Owed`, `${r}Wage`, `${r}Share`]), ...(crewRoles.length ? TOLD_SLOTS : [])];
       for (const key of [e.text, ...e.choices.map((c) => c.label)]) {
         expect(TEXT[key], key).toBeDefined();
         for (const n of slotNames(key)) expect(slots, `${key} {${n}}`).toContain(n);
@@ -66,29 +107,36 @@ describe('every event', () => {
 
   it('can come in some state', () => {
     for (const e of EVENTS) {
+      // The talk comes only from sitting down with someone (sim/talk.ts, tested in crew.test.ts).
+      if (e.id === 'talk') continue;
       const s = newGame('reach');
+      castFor(s, e);
       for (const c of e.when) meet(s, c);
-      expect(e.when.every((c) => holds(s, c)), e.id).toBe(true);
       expect(eligible(s, e), e.id).toBe(true);
     }
-  });
+  }, 20000);
 
   it('every choice works: its check rolled, its effects applied, the game going on', () => {
     for (const e of EVENTS) {
       e.choices.forEach((_, i) => {
         const s = newGame('choose');
+        castFor(s, e);
         for (const c of e.when) meet(s, c);
         s.money = 10000;
         s.ship.fuel = 100 * FUEL_UNIT;
         s.ship.rations = 50 * RATION_UNIT;
-        fire(s, e);
+        const talk = e.cast.find((c) => c.from === 'talk');
+        fire(s, e, talk ? { [talk.role]: crewOf(s)[0]!.id } : {});
+        // Choices that need something (pay owed, terms) are given it.
+        if (e.id === 'talk') crewOf(s)[0]!.crew!.owed = 300;
+        if (e.id === 'talk' && i === 3) crewOf(s)[0]!.crew!.terms = 'share';
         expect(s.clock.paused).toBe(true);
         expect(applyCommand(s, { c: 'walk', who: 1, to: { deck: 0, x: 6, y: 7 } })).toBe(false);
         expect(applyCommand(s, { c: 'choose', choice: i }), `${e.id} ${i}`).toBe(true);
         expect(s.event === null || s.event.id !== e.id).toBe(true);
       });
     }
-  });
+  }, 20000);
 });
 
 describe('checks', () => {

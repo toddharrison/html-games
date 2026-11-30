@@ -11,6 +11,8 @@ import { openDebt } from './debt.ts';
 import { openMarkets, remember } from './market.ts';
 import { emptyTally } from './money.ts';
 import { makeBoard } from './jobs.ts';
+import { freshXp } from './body.ts';
+import { captainBackground, makeHall } from './crew.ts';
 import { getPlan } from './plans.ts';
 import { makeStreams } from './rng.ts';
 import { arrive } from './sector/arrival.ts';
@@ -21,7 +23,7 @@ import { presetSetup, setupCode, type Setup } from './setup.ts';
 import type { ComponentState, GameState, Skill } from './state.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 5;
+export const SCHEMA = 6;
 
 export const CAPTAIN = 1;
 
@@ -94,7 +96,16 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     sheets: [],
     law: { held: -1, notice: null, rooms: [] },
     tally: emptyTally(),
-    people: [{ id: CAPTAIN, role: 'captain', at: { ...plan.start }, path: [], along: 0, task: null, skills, note }],
+    captain: { past: null, contact: -1, contactKind: '' },
+    people: [{ id: CAPTAIN, role: 'captain', at: { ...plan.start }, path: [], along: 0, task: null, skills, xp: freshXp(), fatigue: 0, dozing: false, note, crew: null }],
+    bonds: [],
+    hall: [],
+    hallAt: -1,
+    former: [],
+    employer: 0,
+    said: [],
+    talking: null,
+    stove: -1,
     alerts: [],
     log: [{ t: START.hour * HOUR, key: 'log.start', slots: { ship: `#s${ship.id}`, place: `#l${start.port}` } }],
     saveMarks: 0,
@@ -104,5 +115,7 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
   openMarkets(s);
   remember(s);
   makeBoard(s);
+  captainBackground(s);
+  makeHall(s, true);
   return s;
 }

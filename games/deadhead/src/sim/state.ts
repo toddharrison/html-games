@@ -1,6 +1,7 @@
 // GameState and commands (SPEC 17.3, 17.4). GameState is plain JSON: no classes, functions, or cycles.
 // People are kept in ID order; nothing depends on object key order.
 
+import type { LineId, PastId, TraitId, WantId } from '../content/crew.ts';
 import type { Burn } from '../content/economy.ts';
 import type { Good } from '../content/goods.ts';
 import type { ComponentId } from '../content/ships/format.ts';
@@ -28,13 +29,135 @@ export interface Node {
  * - repair: clear the fault on a component.
  */
 export type Task =
-  | { kind: 'man'; station: string; spot?: number; doing: boolean }
-  | { kind: 'depart'; station: string; to: number; burn: Burn; doing: boolean }
-  | { kind: 'repair'; component: ComponentId; doing: boolean };
+  | { kind: 'man'; station: string; spot?: number; doing: boolean; ordered?: boolean; skill?: Skill }
+  | { kind: 'depart'; station: string; to: number; burn: Burn; doing: boolean; ordered?: boolean }
+  | { kind: 'repair'; component: ComponentId; doing: boolean; ordered?: boolean };
+
+/** A face for the service book's portrait (SPEC 12.5), as indices into content/crew.ts LOOK. */
+export interface Look {
+  build: number;
+  skin: number;
+  hair: number;
+  hairTone: number;
+  mark: number;
+  wear: number;
+}
+
+/** A line of a service book (SPEC 12.5): a ship served on, her captain, the years, the berth. */
+export interface BookLine {
+  /** A ship of note, or -1 for one the chronicle never named (then `name`). */
+  ship: number;
+  name: string;
+  /** Her captain then, a person of note, or -1. */
+  captain: number;
+  from: number;
+  /** -1 while still aboard. */
+  to: number;
+  /** A text key's tail: what they were aboard. */
+  berth: string;
+  /** Struck out (a past they don't talk about). */
+  struck: boolean;
+}
+
+/** A letter clipped into the book (SPEC 12.5): honest, generous, or written to be rid of them; or the captain's own. */
+export interface Reference {
+  kind: 'honest' | 'generous' | 'rid' | 'damning';
+  /** The captain who wrote it (a person of note, or -1) and the ship. */
+  from: number;
+  ship: number;
+  name: string;
+  year: number;
+  /** What the hand was really like: how an honest letter reads. */
+  tone: 'good' | 'fair' | 'poor';
+}
+
+export interface Book {
+  lines: BookLine[];
+  refs: Reference[];
+}
+
+/** A past (SPEC 12.2): a template and what fills it from the chronicle, and the entry behind it. */
+export interface Past {
+  id: PastId;
+  slots: Record<string, string | number>;
+  entry: number;
+}
+
+/** A want (SPEC 12.2): what they are saving or staying for. */
+export interface Want {
+  id: WantId;
+  sum: number;
+  place: number;
+  person: number;
+  skill: Skill | '';
+}
+
+/** A hand looking for a berth (SPEC 12.1, 12.5): what their book says and what they ask. */
+export interface Hand {
+  id: number;
+  /** Already a person of note (a former hand), or -1. */
+  note: number;
+  given: string;
+  family: string;
+  culture: number;
+  age: number;
+  home: number;
+  trade: string;
+  look: Look;
+  skills: Record<Skill, number>;
+  traits: TraitId[];
+  lines: { id: LineId; polity: number }[];
+  past: Past;
+  want: Want;
+  book: Book;
+  wage: number;
+  share: number;
+  prefers: 'wage' | 'share';
+  haggled: boolean;
+}
+
+/** A crew member's file (SPEC 12): who they are, what the captain knows, and how they stand. */
+export interface CrewFile {
+  hired: number;
+  trade: string;
+  look: Look;
+  traits: TraitId[];
+  lines: { id: LineId; polity: number }[];
+  past: Past;
+  want: Want;
+  /** What the captain has learned: 'trait1', 'trait2', 'lines', 'want', 'past' (the first trait shows at hiring). */
+  known: string[];
+  /** 0-100 (SPEC 12.3). */
+  mood: number;
+  loyalty: number;
+  terms: 'wage' | 'share';
+  wage: number;
+  share: number;
+  /** Wages owed now, and paydays missed in a row (SPEC 12.4). */
+  owed: number;
+  missed: number;
+  /** Paid to them aboard, toward their want. */
+  saved: number;
+  /** Their usual station (SPEC 9.4), and their berth. */
+  post: string;
+  berth: { station: string; spot: number };
+  book: Book;
+  /** Leaving at the next port, and why (a text key), or ''. */
+  leaving: string;
+  /** When the captain last talked with them, -1 never. */
+  talked: number;
+  /** The game time they will act on an alert in their trade (SPEC 9.4), or -1. */
+  initiative: number;
+  /** Systems they have seen, for a want to see the sector. */
+  seen: number[];
+  /** Days of the week just gone: hot meals, days ashore (for the mood step). */
+  hotMeals: number;
+  ashore: number;
+}
 
 export interface Person {
   id: number;
-  role: 'captain';
+  role: 'captain' | 'crew';
   /** The tile they were last on. */
   at: Node;
   /** Tiles still to walk, the next first. */
@@ -43,8 +166,16 @@ export interface Person {
   along: number;
   task: Task | null;
   skills: Record<Skill, number>;
+  /** Experience toward the next level of each skill, ds of work (SPEC 11.3). */
+  xp: Record<Skill, number>;
+  /** 0-100 in FATIGUE_POINT units (SPEC 10.6). */
+  fatigue: number;
+  /** Nodded off or dropped where they stand (SPEC 10.6). */
+  dozing: boolean;
   /** The person of note in the sector this is (SPEC 5.2.6). */
   note: number;
+  /** The crew member's file; null for the captain. */
+  crew: CrewFile | null;
 }
 
 /** SPEC 8.5: a specific thing wrong with a component. Work done on its repair stays done. */
@@ -130,16 +261,24 @@ export interface Job {
 }
 
 /** The plan (SPEC 10.3): the captain's hours, in blocks, from `start`. */
-export type PlanAct = 'helm' | 'engine' | 'sensors' | 'sleep' | 'rest' | 'accounts' | 'charts';
+export type PlanAct = 'helm' | 'engine' | 'sensors' | 'sleep' | 'rest' | 'accounts' | 'charts' | 'cook' | 'train' | 'talk';
 export interface PlanBlock {
   act: PlanAct;
   hours: number;
+  /** A talk's other person; a training block's skill. */
+  with?: number;
+  skill?: Skill;
+}
+/** One person's line of the watch bill (SPEC 10.3): their blocks, and the one being played (-1 before the first). */
+export interface PlanRow {
+  who: number;
+  blocks: PlanBlock[];
+  at: number;
 }
 export interface Plan {
   start: number;
-  blocks: PlanBlock[];
-  /** The block being played, or -1 before the first. */
-  at: number;
+  /** The captain's row first, then the crew in ID order. */
+  rows: PlanRow[];
   /** An incident broke it (SPEC 10.4): the player re-plans once nothing urgent remains. */
   broken: boolean;
 }
@@ -179,6 +318,8 @@ export interface EventNow {
   slots: Record<string, string | number>;
   /** Chances of each choice's check, percent, or -1 for none. */
   odds: number[];
+  /** Who plays each crew role (SPEC 14.1): person IDs. */
+  cast: Record<string, number>;
 }
 
 /** A charge on a sheet (SPEC 13.3): an offence (a key of content/law.ts OFFENCES), when and where, how bad, and whether it is cleared. */
@@ -223,8 +364,12 @@ export interface Ending {
 /** What the run has done, for the file and the bot (SPEC 14.4, 17.7). */
 export interface Tally {
   earned: Record<'haul' | 'courier' | 'fare' | 'trade' | 'event', number>;
-  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines', number>;
+  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares', number>;
   trips: number;
+  /** Crew turnover (SPEC 17.7): signed on, signed off by the captain, quit. */
+  hired: number;
+  fired: number;
+  quit: number;
   deadheads: number;
   jobs: number;
   late: number;
@@ -317,7 +462,24 @@ export interface GameState {
    */
   law: { held: number; notice: Notice | null; rooms: number[] };
   tally: Tally;
+  /** The captain's background, as the chronicle has it (SPEC 11.4): a past, and the first contact (a person of note, -1 for none). */
+  captain: { past: Past | null; contact: number; contactKind: string };
   people: Person[];
+  /** Bonds between crew (SPEC 12.3): pairs a < b in ID order, -100 to 100. */
+  bonds: { a: number; b: number; n: number }[];
+  /** The hiring hall's board where she is docked (SPEC 12.5), and when it was last turned over. */
+  hall: Hand[];
+  hallAt: number;
+  /** Hands who left her, still in the sector (SPEC 12.5): where they went ashore, and whether they bear a grudge. */
+  former: { hand: Hand; place: number; t: number; grudge: boolean }[];
+  /** The captain's name as an employer (SPEC 7.5), -100 to 100. */
+  employer: number;
+  /** What the crew said lately (SPEC 12.6): the speaker, a text key and slots, the tick. Never read by the sim. */
+  said: { who: number; key: string; slots: Record<string, string | number>; tick: number }[];
+  /** A talk being had at the mess table (SPEC 12.3): with whom, and ds sat together so far (-1 not yet sat). */
+  talking: { who: number; since: number; quiet: boolean } | null;
+  /** The last game time a cook was at the stove (SPEC 9.3), -1 never. */
+  stove: number;
   alerts: Alert[];
   log: LogLine[];
   /** Counts the sim's autosave points (SPEC 4.7); the platform saves when it changes. */
@@ -333,7 +495,12 @@ export type Command =
   | { c: 'plot'; to: number; burn: Burn }
   | { c: 'unplot' }
   | { c: 'burn'; burn: Burn }
-  | { c: 'plan'; blocks: PlanBlock[] }
+  | { c: 'plan'; blocks: PlanBlock[]; rows?: { who: number; blocks: PlanBlock[] }[] }
+  | { c: 'haggle'; hand: number }
+  | { c: 'hire'; hand: number; terms: 'wage' | 'share' }
+  | { c: 'discharge'; who: number; letter: 'honest' | 'generous' | 'damning' }
+  | { c: 'payCrew'; who: number }
+  | { c: 'talk'; who: number }
   | { c: 'wait'; hours: number }
   | { c: 'buy'; good: Good; tons: number }
   | { c: 'sell'; good: Good; tons: number }

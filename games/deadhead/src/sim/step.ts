@@ -1,7 +1,7 @@
 // The fixed step (SPEC 4.3, 17.3): every system advances by the same step length, in a fixed order.
 // `run` replays a seed and a command list, which is all a run is (SPEC 17.4).
 
-import { DAY, DAYS_PER_MONTH } from '../content/tuning.ts';
+import { DAY, DAYS_PER_MONTH, HOUR } from '../content/tuning.ts';
 import { applyCommand } from './commands.ts';
 import { clockStill, stepLength } from './clock.ts';
 import { payday } from './debt.ts';
@@ -19,6 +19,14 @@ import type { Setup } from './setup.ts';
 import type { GameState, Recorded } from './state.ts';
 import { tasksStep } from './tasks.ts';
 import { walkStep } from './walk.ts';
+import { banter, banterStep } from './banter.ts';
+import { bodyStep } from './body.ts';
+import { makeHall } from './crew.ts';
+import { fixture } from './deck.ts';
+import { crewDay } from './mood.ts';
+import { crewStep } from './orders.ts';
+import { talkStep } from './talk.ts';
+import { crewPayday } from './wages.ts';
 
 /**
  * Advance the run one step. The pace is read once, at the start: a change inside the step takes effect next
@@ -31,9 +39,18 @@ export function step(s: GameState): void {
   const dt = stepLength(s);
   const still = clockStill(s);
   planStep(s, plan);
+  crewStep(s, plan);
   const free = walkStep(s, dt);
   tasksStep(s, plan, free);
+  talkStep(s, plan);
   if (still) return;
+  bodyStep(s, plan, dt);
+  // A cook at the stove: hot meals today (SPEC 9.3, 12.3).
+  if (s.people.some((p) => p.task?.kind === 'man' && p.task.doing && !p.dozing && fixture(plan, p.task.station)?.kind === 'stove')) {
+    if (s.stove < 0 || s.time - s.stove > 12 * HOUR) banter(s, plan, 'meal');
+    s.stove = s.time;
+  }
+  banterStep(s, plan, dt);
   shipStep(s, dt);
   flightStep(s, dt);
   const aboard = s.people.length + s.contracts.filter((j) => j.kind === 'fare').length;
@@ -47,6 +64,7 @@ export function step(s: GameState): void {
   eventStep(s);
   if (s.wait !== null && s.time >= s.wait) {
     s.wait = null;
+    for (const p of s.people) if (p.dozing && p.fatigue < 60 * HOUR) p.dozing = false;
     s.clock.pace = 'action';
     addLog(s, 'log.waited');
   }
@@ -60,11 +78,17 @@ export function step(s: GameState): void {
 export function turnCalendar(s: GameState, was: number): void {
   if (Math.floor(s.time / DAY) !== Math.floor(was / DAY)) {
     marketDay(s);
-    if (s.ship.docked !== null) makeBoard(s);
+    if (s.ship.docked !== null) {
+      makeBoard(s);
+      makeHall(s, false);
+    }
     lawDay(s);
+    crewDay(s);
   }
   if (Math.floor(s.time / (DAY * DAYS_PER_MONTH)) !== Math.floor(was / (DAY * DAYS_PER_MONTH))) {
     payday(s);
+    crewPayday(s);
+    if (s.people.some((p) => (p.crew?.missed ?? 0) > 0)) banter(s, getPlan(s.ship.plan), 'unpaid');
     monthStep(s);
     s.saveMarks++;
   }

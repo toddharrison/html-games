@@ -212,6 +212,89 @@ try {
     await shot('port-sheet-paid');
     console.log(`customs: held ${await state('s.law.held')}, fines paid ${await state('s.tally.spent.fines')}`);
   } else console.log('no government authority with a ban at this port: no customs picture');
+  // Crew (SPEC 12): the hiring hall's service books, two hands signed on, the articles and a book, a talk, a crew
+  // event, the pay packets on the mess table, and the watch bill with crew rows; then a trip with them aboard.
+  if (await b.evaluate("document.querySelector('.overlay.port-panel').hidden")) {
+    await at(lock.deck, lock.x, lock.y);
+    await menu('Go ashore');
+    await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
+  }
+  await tab(4);
+  await shot('hall-book');
+  await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Haggle'))?.click()");
+  await sleep(300);
+  for (let i = 0; i < 2; i++) {
+    await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Sign for a wage') && !x.disabled)?.click()");
+    await sleep(400);
+  }
+  if (await state('s.hall.length') > 0) await shot('hall-book-next');
+  console.log(`crew: ${await state("s.people.filter((p) => p.role === 'crew').length")} signed on`);
+  await b.evaluate("document.querySelector('.port-panel button.close').click()");
+  await sleep(1500);
+  await shot('crew-aboard');
+  await button('crew');
+  await shot('articles');
+  await b.evaluate("[...document.querySelectorAll('.articles .article-card button')].find((x) => x.textContent === 'Their book')?.click()");
+  await sleep(300);
+  await shot('articles-book');
+  await b.evaluate("[...document.querySelectorAll('.articles .article-card button')].find((x) => x.textContent.startsWith('Talk'))?.click()");
+  await b.waitFor("window.deadhead.state().event?.id === 'talk'", 60000);
+  await b.waitFor("!document.querySelector('.event-overlay').hidden", 10000);
+  await shot('talk');
+  await b.evaluate("document.querySelectorAll('.event-slip .event-choice')[0].click()");
+  await sleep(300);
+  // A crew event: the two at odds (the tour's shortcut sets the bond), and the argument called up.
+  await b.evaluate("(() => { const s = window.deadhead.state(); if (s.bonds[0]) s.bonds[0].n = -60; })()");
+  await b.evaluate("window.deadhead.fireEvent('argument')");
+  await b.waitFor("!document.querySelector('.event-overlay').hidden", 10000);
+  await shot('crew-event');
+  await b.evaluate("document.querySelectorAll('.event-slip .event-choice')[0].click()");
+  await sleep(300);
+  // The pay packets: wages due (the tour's shortcut stands in for the 1st), made up at the mess table.
+  await b.evaluate("(() => { const s = window.deadhead.state(); for (const p of s.people) if (p.crew) p.crew.owed = p.crew.wage; })()");
+  const table = await b.evaluate("window.deadhead.spot('table')");
+  await at(table.deck, table.x + 2, table.y);
+  await menu('Make up the pay packets');
+  await b.waitFor("!document.querySelector('.overlay.packets').hidden", 30000);
+  await shot('packets');
+  await b.evaluate("document.querySelector('.packets-sheet button.sign')?.click()");
+  await sleep(400);
+  await shot('packets-paid');
+  await b.evaluate("document.querySelector('.packets-sheet button.close')?.click()");
+  // Cast off with crew: the watch bill has their rows, chalked up from the rota.
+  await b.evaluate("(() => { const s = window.deadhead.state(); const h = s.ship.docked; const d = s.sector.distances.filter((x) => x.a === h || x.b === h).sort((x, y) => x.hours - y.hours)[0]; window.deadhead.course(d.a === h ? d.b : d.a); })()");
+  await b.evaluate("document.querySelector('.course-slip button.sign')?.click()");
+  await sleep(200);
+  await b.evaluate("document.querySelector('.map-panel button.close')?.click()");
+  await at(0, 11, 3);
+  await menu('Cast off');
+  await b.waitFor('window.deadhead.state().flight !== null', 60000);
+  await b.waitFor("!document.querySelector('.overlay.planner').hidden", 10000);
+  await shot('bill-crew');
+  await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Fill')).click()");
+  await shot('bill-crew-filled');
+  await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Go to')).click()");
+  await b.evaluate("document.querySelectorAll('.top button.speed')[0].click()");
+  await sleep(2500);
+  await shot('crew-lapse');
+  await wheel(0, 12, 14, -5);
+  await sleep(800);
+  await shot('crew-lapse-zoomed');
+  await key('Home');
+  await b.evaluate("document.querySelectorAll('.top button.speed')[2].click()");
+  // Under way, answer whatever comes (an event: the first choice; an alert: lapse again), until she docks.
+  for (let i = 0; i < 600 && (await state('s.flight !== null')); i++) {
+    await b.evaluate(`(() => {
+      const s = window.deadhead.state();
+      if (s.event) document.querySelectorAll('.event-slip .event-choice:not(:disabled)')[0]?.click();
+      else if (!document.querySelector('.overlay.planner').hidden) [...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Go to'))?.click();
+      else if (s.clock.paused) document.querySelector('.top button.pause').click();
+      else if (s.clock.pace === 'action' && s.alerts.length === 0 && s.flight) document.querySelector('.top button.pace').click();
+    })()`);
+    await sleep(400);
+  }
+  await shot('crew-docked');
+  console.log(`crew docked at ${await state('s.ship.docked')}; ${await state("s.people.length")} aboard; said ${await state('s.said.length')}`);
   // The win (SPEC 4.4, 4.6): the tour's shortcut leaves a small sum owing, and it is paid at the desk.
   await b.evaluate('(() => { const s = window.deadhead.state(); s.debt.principal = 500; s.debt.due = 500; s.money += 1000; })()');
   if (await b.evaluate("document.querySelector('.overlay.port-panel').hidden")) {

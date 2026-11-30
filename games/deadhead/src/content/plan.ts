@@ -3,11 +3,18 @@
 
 import type { FixtureKind } from './ships/format.ts';
 
-export const PLAN_ACTS = ['helm', 'engine', 'sensors', 'sleep', 'rest', 'accounts', 'charts'] as const;
+export const PLAN_ACTS = ['helm', 'engine', 'sensors', 'sleep', 'rest', 'cook', 'train', 'talk', 'accounts', 'charts'] as const;
 
+/** The station each is done at, by kind. Sleep is in the person's own berth; rest and a talk at the mess table. */
 export const PLAN_STATION: Record<(typeof PLAN_ACTS)[number], FixtureKind> = {
-  helm: 'helm', engine: 'board', sensors: 'console', sleep: 'bed', rest: 'table', accounts: 'desk', charts: 'desk',
+  helm: 'helm', engine: 'board', sensors: 'console', sleep: 'bed', rest: 'table', cook: 'stove', train: 'bench', talk: 'table', accounts: 'desk', charts: 'desk',
 };
+
+/** Choices only the captain makes (SPEC 10.3): the accounts, the charts, a talk. */
+export const CAPTAIN_ONLY = ['accounts', 'charts', 'talk'] as const;
+
+/** M2's watch bill with crew: mealtimes (hours into each day of the plan), a cook's hour before each, sleep 8 h. */
+export const ROTA = { meals: [7, 19] as const, sleep: 8 };
 
 /** SPEC 10.3: the planner warns when less than this much sleep is planned in a day. */
 export const SLEEP_HOURS = 8;

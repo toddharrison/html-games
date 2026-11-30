@@ -19,6 +19,9 @@ import { tell } from '../sim/sector/tell.ts';
 import type { Command, GameState, Job } from '../sim/state.ts';
 import { buyRefused, ownTons, sellRefused } from '../sim/trade.ts';
 import { sayIn } from './words.ts';
+import { renderBook } from './book.ts';
+import { berthsLeft, hireRefused, termsFor } from '../sim/crew.ts';
+import { haggleChance } from '../sim/commands.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -35,7 +38,7 @@ export function dateText(s: GameState, t: number): string {
   return say('top.date', { ...c });
 }
 
-export type PortTab = 'dock' | 'market' | 'jobs' | 'lender' | 'back';
+export type PortTab = 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'back';
 
 export interface PortPanel {
   root: HTMLElement;
@@ -59,7 +62,8 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
   const page = el('div', 'page', sheet);
   let tab: PortTab = 'dock';
   let key = '';
-  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'lender', 'back'];
+  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'lender', 'hall', 'back'];
+  let bookAt = 0;
   const tabButtons = TABS.map((t) => {
     const b = el('button', 'tab', tabs, say(`port.tab.${t}`));
     b.addEventListener('click', () => {
@@ -295,6 +299,53 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     shoebox(s, page);
   };
 
+  /** The hiring hall (SPEC 12.5, 18.6): service books on the bar table, one open; signing off below. */
+  const hall = (s: GameState) => {
+    el('h2', '', page, say('hall.head'));
+    el('p', 'note', page, say('hall.note', { berths: berthsLeft(s) }));
+    if (!s.hall.length) el('p', 'note', page, say('hall.none'));
+    else {
+      bookAt = Math.min(bookAt, s.hall.length - 1);
+      const covers = el('div', 'book-covers', page);
+      s.hall.forEach((h, i) => {
+        const c = el('button', `book-cover${i === bookAt ? ' on' : ''}`, covers);
+        el('span', 'cover-title', c, say('book.title'));
+        el('span', 'cover-name', c, `${h.given} ${h.family}`);
+        c.addEventListener('click', () => {
+          bookAt = i;
+          key = '';
+          draw(s);
+        });
+      });
+      const h = s.hall[bookAt]!;
+      const year = calendar(s.time, s.year).year;
+      const foot = renderBook(s, page, {
+        id: h.id, given: h.given, family: h.family, born: year - h.age, age: h.age, home: h.home, look: h.look, skills: h.skills,
+        shown: h.traits.slice(0, 1), book: h.book, wage: h.wage, share: h.share, prefers: h.prefers, former: h.note >= 0,
+      });
+      el('div', 'sign-line', foot, say('book.signHere'));
+      const why = hireRefused(s, h.id);
+      button(foot, h.haggled ? say('hall.haggled') : say('hall.haggle', { chance: haggleChance(s) }), h.haggled ? null : { c: 'haggle', hand: h.id });
+      const w = termsFor(h, 'wage');
+      const sh = termsFor(h, 'share');
+      button(foot, say('hall.hireWage', { wage: w.wage.toLocaleString('en-GB') }), { c: 'hire', hand: h.id, terms: 'wage' }, why);
+      button(foot, say('hall.hireShare', { share: sh.share }), { c: 'hire', hand: h.id, terms: 'share' }, why);
+    }
+    // Signing a hand off (SPEC 12.5): the captain's letter goes in their book.
+    const crew = s.people.filter((p) => p.role === 'crew');
+    if (!crew.length) return;
+    el('h2', '', page, say('hall.aboard'));
+    el('p', 'note', page, say('hall.aboardNote'));
+    for (const p of crew) {
+      const row = el('div', 'supply-row', page);
+      el('span', '', row, sayIn(s, 'hall.aboardRow', { name: `#p${p.note}`, trade: `@trade.${p.crew!.trade}`, owed: marks(p.crew!.owed) }));
+      for (const letter of ['honest', 'generous', 'damning'] as const) {
+        button(row, say(`hall.letter${letter[0]!.toUpperCase()}${letter.slice(1)}`), { c: 'discharge', who: p.id, letter });
+      }
+      if (p.crew!.leaving) el('div', 'warn', page, sayIn(s, 'hall.leaving', { name: `#p${p.note}`, why: `@${p.crew!.leaving}` }));
+    }
+  };
+
   const draw = (s: GameState) => {
     last = s;
     const here = s.ship.docked;
@@ -313,12 +364,13 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     else if (tab === 'market') marketTab(s);
     else if (tab === 'jobs') jobs(s);
     else if (tab === 'back') backTab(s);
+    else if (tab === 'hall') hall(s);
     else lender(s);
   };
 
   /** What the page shows depends on: the place, the time, the money, the hold, the board, the debt. */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}`;
+    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}`;
 
   return {
     root,

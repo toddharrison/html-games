@@ -10,6 +10,8 @@ import { SHIP } from './ship.ts';
 import { TRADE } from './trade.ts';
 import { EVENT_TEXT } from './events.ts';
 import { LAW_TEXT } from './law.ts';
+import { CREW_TEXT } from './crew.ts';
+import { BANTER_TEXT } from './banter.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
@@ -20,10 +22,12 @@ export const TEXT: Record<string, string> = {
   ...TRADE,
   ...EVENT_TEXT,
   ...LAW_TEXT,
+  ...CREW_TEXT,
+  ...BANTER_TEXT,
 
   // The game.
   'game.title': "Don't Be a Deadhead",
-  'game.notice': 'In development. One ship, a sector to trade in, and a mortgage. No crew yet.',
+  'game.notice': 'In development. One ship, a sector to trade in, a crew to hire, and a mortgage.',
   'game.noticeShort': 'In development',
 
 
@@ -129,12 +133,13 @@ export const TEXT: Record<string, string> = {
  * A line from the table with its slots filled. An unknown key comes back as itself, so a gap is visible.
  * A slot's value that starts with '#' is a reference to something in the sector, named by `names`.
  */
-export function say(key: string, slots: Record<string, string | number> = {}, names?: (ref: string) => string): string {
+export function say(key: string, slots: Record<string, string | number> = {}, names?: (ref: string) => string, depth = 0): string {
   const line = TEXT[key] ?? key;
   return line.replace(/\{(\w+)\}/g, (_, name: string) => {
     const v = slots[name];
     if (v === undefined) return `{${name}}`;
-    if (typeof v === 'string' && v.startsWith('@')) return TEXT[v.slice(1)] ?? v;
+    // A key's line is filled from the same slots (a past told with its war and side), a level or two deep.
+    if (typeof v === 'string' && v.startsWith('@')) return TEXT[v.slice(1)] !== undefined && depth < 2 ? say(v.slice(1), slots, names, depth + 1) : TEXT[v.slice(1)] ?? v;
     if (typeof v === 'string' && v.startsWith('#') && names) return names(v);
     return String(v);
   });

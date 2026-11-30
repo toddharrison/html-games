@@ -11,6 +11,11 @@ import { sendTo } from './walk.ts';
 import { addLog } from './log.ts';
 import { part } from './ship.ts';
 import type { GameState, Node, Person, Task } from './state.ts';
+import { REPAIR } from '../content/crew.ts';
+import { banter } from './banter.ts';
+import { learnFromCheck, skillOf } from './body.ts';
+import { clamp } from './math.ts';
+import { nextInt } from './rng.ts';
 
 /** SPEC 9.2: work rate in tenths, 6 at skill 0 to 16 at skill 5. */
 export function rateTenths(skill: number): number {
@@ -42,14 +47,43 @@ export function stationSpot(plan: Plan, id: string, spot?: number): Node | null 
   return s ? { deck: s.deck, x: s.x, y: s.y } : null;
 }
 
-function finishRepair(s: GameState, p: Person, id: ComponentId): void {
+/** A fault's difficulty (SPEC 11.2, M2's starting values). */
+function repairDifficulty(kind: string): number {
+  return REPAIR.difficulty[kind] ?? 2;
+}
+
+/** Someone else at work on the same repair: a second pair of hands (SPEC 11.2). */
+function helped(s: GameState, p: Person, id: ComponentId): boolean {
+  return s.people.some((q) => q.id !== p.id && q.task?.kind === 'repair' && q.task.component === id && q.task.doing);
+}
+
+/** The chance a repair holds when its work is done (SPEC 11.2): Mechanics, as tired as they are, against the fault, with help. */
+export function repairChance(s: GameState, p: Person, id: ComponentId): number {
+  const f = part(s, id).fault;
+  const d = repairDifficulty(f?.kind ?? '');
+  return clamp(50 + 20 * (skillOf(p, 'mechanics') - d) + (helped(s, p, id) ? REPAIR.help : 0), 5, 95);
+}
+
+function finishRepair(s: GameState, plan: Plan, p: Person, id: ComponentId): void {
   const c = part(s, id);
+  const fault = c.fault!;
+  // The Mechanics check (SPEC 11.2): a failure doesn't take, and half the work is to do again.
+  const chance = repairChance(s, p, id);
+  const pass = nextInt(s.rng.faults, 100) < chance;
+  learnFromCheck(s, p, 'mechanics', repairDifficulty(fault.kind), pass);
+  if (!pass) {
+    fault.done = Math.floor(fault.need / 2);
+    addLog(s, 'log.repairSlipped', { person: `#p${p.note}`, part: `@part.${id}`, chance });
+    return;
+  }
   c.fault = null;
   c.patches++;
   s.ship.spares--;
   s.alerts = s.alerts.filter((a) => a.component !== id);
   p.task = null;
-  addLog(s, 'log.repaired', { part: `@part.${id}`, spares: s.ship.spares });
+  addLog(s, p.role === 'captain' ? 'log.repaired' : 'log.repairedBy', { part: `@part.${id}`, spares: s.ship.spares, person: `#p${p.note}`, chance });
+  for (const q of s.people) if (q.task?.kind === 'repair' && q.task.component === id) q.task = null;
+  banter(s, plan, 'repaired', { part: `@part.${id}` });
   s.saveMarks++;
 }
 
@@ -78,8 +112,8 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
         p.task = null;
         return;
       }
-      f.done = Math.min(f.need, f.done + free[i]! * rateTenths(p.skills.mechanics));
-      if (f.done >= f.need) finishRepair(s, p, t.component);
+      f.done = Math.min(f.need, f.done + free[i]! * rateTenths(skillOf(p, 'mechanics')));
+      if (f.done >= f.need) finishRepair(s, plan, p, t.component);
     }
   });
 }

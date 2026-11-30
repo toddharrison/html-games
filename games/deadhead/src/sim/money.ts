@@ -27,7 +27,7 @@ export function spend(s: GameState, kind: keyof Tally['spent'], amount: number):
 export function emptyTally(): Tally {
   return {
     earned: { haul: 0, courier: 0, fare: 0, trade: 0, event: 0 },
-    spent: { fuel: 0, rations: 0, dock: 0, goods: 0, mortgage: 0, fees: 0, penalty: 0, event: 0, fines: 0 },
-    trips: 0, deadheads: 0, jobs: 0, late: 0, failed: 0, events: 0,
+    spent: { fuel: 0, rations: 0, dock: 0, goods: 0, mortgage: 0, fees: 0, penalty: 0, event: 0, fines: 0, wages: 0, shares: 0 },
+    trips: 0, deadheads: 0, jobs: 0, late: 0, failed: 0, events: 0, hired: 0, fired: 0, quit: 0,
   };
 }

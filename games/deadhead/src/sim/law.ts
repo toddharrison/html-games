@@ -6,6 +6,8 @@
 // ends the run. Compartments, the declaration, bluffs, bribes, deck inspections, patrols, and the port and
 // system tiers are M4.
 
+import { goodsCrossLines } from './crew.ts';
+import { shareOut } from './wages.ts';
 import { BASE_PRICE, SPREAD_PERCENT, STOCK_PER_TON } from '../content/economy.ts';
 import { GOODS, type Good } from '../content/goods.ts';
 import { LAW, OFFENCES, type Offence } from '../content/law.ts';
@@ -178,6 +180,7 @@ export function fence(s: GameState, side: 'buy' | 'sell', good: Good, tons: numb
   const m = market(s, s.ship.docked!)!;
   const i = GOOD_INDEX[good];
   const sum = fenceDeal(s, m, i, side, tons);
+  goodsCrossLines(s, good);
   if (side === 'buy') {
     m.stock[i]! -= tons * STOCK_PER_TON;
     spend(s, 'goods', sum);
@@ -189,6 +192,8 @@ export function fence(s: GameState, side: 'buy' | 'sell', good: Good, tons: numb
   } else {
     m.stock[i]! += tons * STOCK_PER_TON;
     earn(s, 'trade', sum);
+    const cost = (s.ship.cargo.find((l) => l.job < 0 && l.good === good)?.cost ?? 0) * tons;
+    shareOut(s, sum - cost);
     let left = tons;
     for (const l of s.ship.cargo) {
       if (left <= 0 || l.job >= 0 || l.good !== good) continue;

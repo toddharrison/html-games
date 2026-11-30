@@ -2,6 +2,7 @@
 // more of a good than it wants and another is short of it; couriers and fares go where people need them.
 // The board is a port's (size 2+), made at docking and each new day in port, on the `jobs` stream.
 
+import { EDGES } from '../content/start.ts';
 import { STOCK_PER_TON } from '../content/economy.ts';
 import { FARE_PEOPLE } from '../content/fares.ts';
 import { GOODS } from '../content/goods.ts';
@@ -15,6 +16,13 @@ import { earn, spend } from './money.ts';
 import { portOf } from './port.ts';
 import { nextInt, nextRange, pick } from './rng.ts';
 import type { GameState, Job } from './state.ts';
+import { goodsCrossLines, polityCrossLines, wordBroken } from './crew.ts';
+import { shareOut } from './wages.ts';
+
+/** A purser's better freight rates (SPEC 11.4's edge). */
+function withEdge(s: GameState, pay: number): number {
+  return Math.floor((pay * (100 + EDGES[s.setup.applicant.background].freight)) / 100);
+}
 
 /** Days at cruise for a route's hours, at least one. */
 function daysOf(hours: number): number {
@@ -56,7 +64,7 @@ function newJob(s: GameState): Job | null {
     const spare = Math.floor((m.stock[c.g]! - m.target[c.g]!) / STOCK_PER_TON);
     const tons = Math.min(spare, nextRange(s.rng.jobs, JOBS.haulTons[0], JOBS.haulTons[1]));
     if (tons < JOBS.haulTons[0]) return null;
-    const pay = FREIGHT_PER_TON_DAY * tons * daysOf(c.hours);
+    const pay = withEdge(s, FREIGHT_PER_TON_DAY * tons * daysOf(c.hours));
     return {
       id: s.nextId++, kind: 'haul', giver: giverAt(s, here), from: here, to: c.to, good: GOODS[c.g]!, tons, pay,
       penalty: Math.floor((pay * JOBS.penaltyPercent) / 100), deadline: deadlineFor(s, c.hours, JOBS.haulTime, JOBS.haulSlackDays), expires: lasts, who: '',
@@ -67,13 +75,13 @@ function newJob(s: GameState): Job | null {
   if (!r || daysOf(r.hours) > JOBS.maxDays) return null;
   const days = daysOf(r.hours);
   if (roll < 80) {
-    const pay = JOBS.courierFee + JOBS.courierPerDay * days;
+    const pay = withEdge(s, JOBS.courierFee + JOBS.courierPerDay * days);
     return {
       id: s.nextId++, kind: 'courier', giver: giverAt(s, here), from: here, to: o.place, good: null, tons: 0, pay,
       penalty: Math.floor((pay * JOBS.penaltyPercent) / 100), deadline: deadlineFor(s, r.hours, JOBS.courierTime, JOBS.courierSlackDays), expires: lasts, who: '',
     };
   }
-  const pay = JOBS.fareFee + JOBS.farePerDay * days;
+  const pay = withEdge(s, JOBS.fareFee + JOBS.farePerDay * days);
   return {
     id: s.nextId++, kind: 'fare', giver: `#l${here}`, from: here, to: o.place, good: null, tons: 0, pay,
     penalty: 0, deadline: deadlineFor(s, r.hours, JOBS.fareTime, JOBS.fareSlackDays), expires: lasts, who: pick(s.rng.jobs, FARE_PEOPLE),
@@ -99,7 +107,7 @@ function firstHaul(s: GameState): Job | null {
   }
   if (best < 0) return null;
   const tons = JOBS.haulTons[1] / 2;
-  const pay = FREIGHT_PER_TON_DAY * tons * daysOf(near.hours);
+  const pay = withEdge(s, FREIGHT_PER_TON_DAY * tons * daysOf(near.hours));
   return {
     id: s.nextId++, kind: 'haul', giver: giverAt(s, here), from: here, to, good: GOODS[best]!, tons, pay,
     penalty: Math.floor((pay * JOBS.penaltyPercent) / 100), deadline: deadlineFor(s, near.hours, JOBS.haulTime, JOBS.haulSlackDays),
@@ -154,6 +162,8 @@ export function takeJob(s: GameState, id: number): boolean {
     s.ship.cargo.push({ good: j.good!, tons: j.tons, job: j.id, cost: 0 });
   }
   s.tally.jobs++;
+  if (j.good) goodsCrossLines(s, j.good);
+  polityCrossLines(s, [j.from, j.to]);
   addLog(s, `log.take.${j.kind}`, { place: `#l${j.to}`, tons: j.tons, good: j.good ? `@good.${j.good}` : '', pay: j.pay });
   return true;
 }
@@ -173,8 +183,12 @@ export function deliver(s: GameState): void {
     const gone = j.kind === 'haul' && !s.ship.cargo.some((l) => l.job === j.id);
     const r = gone ? { pay: 0, penalty: j.penalty, late: true } : payNow(s, j);
     earn(s, j.kind, r.pay);
+    shareOut(s, r.pay);
     spend(s, 'penalty', r.penalty);
-    if (r.penalty) s.tally.failed++;
+    if (r.penalty) {
+      s.tally.failed++;
+      wordBroken(s);
+    }
     else if (r.late) s.tally.late++;
     const lot = s.ship.cargo.find((l) => l.job === j.id);
     if (lot) {

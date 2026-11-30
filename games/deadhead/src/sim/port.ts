@@ -14,6 +14,9 @@ import { buyPrice, GOOD_INDEX, market, remember } from './market.ts';
 import { spend } from './money.ts';
 import { routeDays } from './sector/world.ts';
 import type { GameState } from './state.ts';
+import { banter } from './banter.ts';
+import { leaveAtPort, makeHall } from './crew.ts';
+import { getPlan } from './plans.ts';
 
 export function portOf(s: GameState, place: number) {
   return s.sector.ports.find((p) => p.place === place) ?? null;
@@ -31,9 +34,16 @@ export function arrive(s: GameState, place: number): void {
   deliver(s);
   remember(s);
   makeBoard(s);
+  // Anyone who decided to go goes now, saying why; the hall's board is read (SPEC 12.5).
+  leaveAtPort(s);
+  makeHall(s, true);
+  banter(s, getPlan(s.ship.plan), 'arrive', { place: `#l${place}` });
   collectPost(s);
   hearNews(s);
   rollArrival(s);
+  // A captain who dropped asleep under way sleeps through the docking: the hours pass until they are any use (SPEC 10.6).
+  const me = s.people.find((p) => p.role === 'captain');
+  if (me?.dozing && !s.event) startWait(s, Math.max(1, Math.ceil((Math.floor(me.fatigue / HOUR) - 55) / 8)));
   s.saveMarks++;
 }
 
@@ -49,6 +59,7 @@ export function dockFee(s: GameState): number {
 export function castOff(s: GameState): void {
   spend(s, 'dock', dockFee(s));
   s.board = [];
+  s.hall = [];
   s.ship.docked = null;
   s.wait = null;
 }

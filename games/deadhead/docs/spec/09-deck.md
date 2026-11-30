@@ -49,3 +49,8 @@ The alert names the incident, where it is, and how long there is. When no incide
 
 ## 9.6 What the player sees
 The player sees the whole ship, as a plan. What the captain *knows* about it depends on who is where: exact conditions and tells need the engine console manned, contacts are seen sooner with the sensors manned, and a fire in a room nobody is in is found by the alarm, later. Crew say what they notice, in their own voice (SPEC 12.6).
+
+## 9.7 As built at M2 (provisional, SPEC 20 2026-11-30)
+- The roster selects who deck clicks give orders to (a UI choice, not state). A crew member's walk, station, or repair is an **order**: it holds over the watch bill until done or stood down; with none, they follow the bill in lapse, else go back to their **post**.
+- **Initiative** on a fault: a hand with Mechanics 2+ goes to it after 20 s × their `initiative` (dutiful 30%, steady 70%, cautious 120%, lazy 400%), 30 s more if asleep (the alarm); they leave it to someone else at their `skips` chance (lazy 50%) plus 20% if mood and loyalty together are under 80. A second pair of hands on a repair adds 10% to its check (SPEC 11.2).
+- **Refusal:** an order is refused when mood + loyalty is under 50 + their traits' `refuse` (proud +15, vain and hot-tempered +10, dutiful −20, steady −10). The refusal is said and logged; the command stands, refused in the world. Lines are crossed by jobs and deals, not by deck orders, until M4.

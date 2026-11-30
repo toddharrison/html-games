@@ -217,6 +217,25 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* Seventeen components in four groups (SPEC 8.3): tight rows under small group heads. */
+.status .row {
+  font-size: 12px;
+  padding: 0;
+  line-height: 1.25;
+}
+
+.status .group {
+  margin: 4px 0 0;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.status .group:first-child {
+  margin-top: 0;
+}
+
 .fault,
 .alert {
   color: var(--amber);
@@ -225,6 +244,7 @@ button:disabled {
 
 .alert {
   padding: 4px 0;
+  cursor: pointer;
 }
 
 .quiet {

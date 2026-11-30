@@ -1,13 +1,14 @@
-// Deck plans compiled for use (SPEC 8.1-8.3): the tile grid as flat arrays, what can be walked, and what
-// stands where. Plans are content; a compiled plan is derived from it and never saved.
+// Deck plans compiled for use (SPEC 8.1, 8.2): every deck laid into one frame as flat arrays, what can be
+// walked, the derived roof surface, and which fixture stands where. Plans are content; a compiled plan is
+// derived from it and never saved. Compiling never throws: what is malformed is listed in `problems`,
+// and the checks (plan.ts) add the rest. The registry of playable plans is plans.ts.
 
-import { DRAY } from '../content/ships/dray.ts';
-import type { ComponentData, ComponentId, DeckPlanData, RoomData, StationData } from '../content/ships/format.ts';
+import type { ComponentId, DeckPlanData, FixtureData, RoomData, UseSpot } from '../content/ships/format.ts';
 import type { Node } from './state.ts';
 
-export type TileKind = 'void' | 'wall' | 'floor' | 'door' | 'hatch' | 'ladder' | 'lift';
+export type TileKind = 'void' | 'wall' | 'floor' | 'door' | 'hatch' | 'ladder' | 'lift' | 'catwalk' | 'open' | 'super';
 
-const LEGEND: Record<string, TileKind> = {
+export const LEGEND: Record<string, TileKind> = {
   ' ': 'void',
   '#': 'wall',
   '.': 'floor',
@@ -15,7 +16,24 @@ const LEGEND: Record<string, TileKind> = {
   O: 'hatch',
   H: 'ladder',
   L: 'lift',
+  '=': 'catwalk',
+  '~': 'open',
+  '%': 'super',
 };
+
+/** A thing wrong with a plan: a rule, where, and slots for its line in the text table (`check.<rule>`). */
+export interface Problem {
+  rule: string;
+  deck: number;
+  x: number;
+  y: number;
+  slots?: Record<string, string | number>;
+}
+
+/** A use spot placed in the frame. */
+export interface Spot extends Node {
+  facing: UseSpot['facing'];
+}
 
 export interface Plan {
   id: string;
@@ -25,26 +43,30 @@ export interface Plan {
   deckIds: string[];
   /** Tile kinds, indexed by `index(plan, node)`. */
   tiles: TileKind[];
-  /** True where a person may stand: floor, door, ladder, or lift, with no component on it. */
+  /** True where a person may walk: floor, catwalk, door, ladder, or lift, not blocked by a fixture. */
   walkable: boolean[];
+  /** True where this deck shows the roof of the deck below (SPEC 8.1): nothing here, the next deck's hull under it. */
+  roof: boolean[];
+  /** True where something of the deck is drawn: a tile, the roof, or a fixture. */
+  shown: boolean[];
   /** The room each tile is in, as an index into `rooms`, or -1. */
   roomOf: number[];
-  /** The component standing on each tile, or null. */
-  componentOn: (ComponentId | null)[];
+  /** The fixture on each tile, as an index into `fixtures`, or -1. */
+  fixtureOn: number[];
+  /** True on a use spot inside a fixture's blocked squares: it can be walked to, never through. */
+  useOnly: boolean[];
   rooms: RoomData[];
-  stations: StationData[];
-  components: ComponentData[];
+  fixtures: FixtureData[];
   start: Node;
+  /** What compiling found malformed. */
+  problems: Problem[];
 }
 
-const PLANS: Record<string, DeckPlanData> = { dray: DRAY };
-const compiled: Record<string, Plan> = {};
-
-export function index(plan: Plan, n: Node): number {
+export function index(plan: Pick<Plan, 'w' | 'h'>, n: Node): number {
   return (n.deck * plan.h + n.y) * plan.w + n.x;
 }
 
-export function nodeAt(plan: Plan, i: number): Node {
+export function nodeAt(plan: Pick<Plan, 'w' | 'h'>, i: number): Node {
   const per = plan.w * plan.h;
   const deck = Math.floor(i / per);
   const r = i - deck * per;
@@ -52,7 +74,7 @@ export function nodeAt(plan: Plan, i: number): Node {
   return { deck, x: r - y * plan.w, y };
 }
 
-export function inside(plan: Plan, n: Node): boolean {
+export function inside(plan: Pick<Plan, 'w' | 'h' | 'decks'>, n: Node): boolean {
   return n.deck >= 0 && n.deck < plan.decks && n.x >= 0 && n.x < plan.w && n.y >= 0 && n.y < plan.h;
 }
 
@@ -64,89 +86,169 @@ export function canStand(plan: Plan, n: Node): boolean {
   return inside(plan, n) && plan.walkable[index(plan, n)]!;
 }
 
-/** Compile plan data. Throws on a malformed plan, naming what is wrong. */
+/** The hull of a deck: anything inside or of the outer skin. */
+export function isHull(t: TileKind): boolean {
+  return t !== 'void' && t !== 'super';
+}
+
+/** Can a fixture inside the hull stand on this tile? */
+export function isFloor(t: TileKind): boolean {
+  return t === 'floor' || t === 'catwalk';
+}
+
+/** Each square of a fixture's shape, in the frame, with whether it blocks. */
+export function fixtureCells(f: FixtureData): { x: number; y: number; blocks: boolean }[] {
+  const out: { x: number; y: number; blocks: boolean }[] = [];
+  f.shape.forEach((row, dy) => {
+    for (let dx = 0; dx < row.length; dx++) {
+      const ch = row[dx];
+      if (ch === 'X' || ch === 'o') out.push({ x: f.x + dx, y: f.y + dy, blocks: ch === 'X' });
+    }
+  });
+  return out;
+}
+
+/** A fixture's use spots in the frame. */
+export function spots(f: FixtureData): Spot[] {
+  return f.use.map((u) => ({ deck: f.deck, x: f.x + u.x, y: f.y + u.y, facing: u.facing }));
+}
+
+/** The frame's size: every deck placed in it. */
+function frameOf(data: DeckPlanData): { w: number; h: number } {
+  let w = 1;
+  let h = 1;
+  for (const d of data.decks) {
+    const width = Math.max(0, ...d.rows.map((r) => r.length));
+    w = Math.max(w, d.x + width);
+    h = Math.max(h, d.y + d.rows.length);
+  }
+  for (const f of data.fixtures) {
+    w = Math.max(w, f.x + Math.max(0, ...f.shape.map((r) => r.length)));
+    h = Math.max(h, f.y + f.shape.length);
+  }
+  return { w, h };
+}
+
+/** Compile plan data. Never throws; what is malformed is in `problems`. */
 export function compilePlan(data: DeckPlanData): Plan {
-  const h = data.decks[0]!.rows.length;
-  const w = data.decks[0]!.rows[0]!.length;
-  const tiles: TileKind[] = [];
-  for (const deck of data.decks) {
-    if (deck.rows.length !== h) throw new Error(`${data.id}: deck ${deck.id} has ${deck.rows.length} rows, not ${h}`);
-    deck.rows.forEach((row, y) => {
-      if (row.length !== w) throw new Error(`${data.id}: deck ${deck.id} row ${y} is ${row.length} wide, not ${w}`);
-      for (const ch of row) {
-        const kind = LEGEND[ch];
-        if (!kind) throw new Error(`${data.id}: deck ${deck.id} row ${y} has an unknown tile '${ch}'`);
-        tiles.push(kind);
+  const problems: Problem[] = [];
+  const { w, h } = frameOf(data);
+  const n = Math.max(1, data.decks.length);
+  const tiles: TileKind[] = new Array<TileKind>(n * w * h).fill('void');
+  const at = (deck: number, x: number, y: number) => (deck * h + y) * w + x;
+  data.decks.forEach((deck, d) => {
+    if (deck.x < 0 || deck.y < 0) {
+      problems.push({ rule: 'deckOff', deck: d, x: 0, y: 0, slots: { deck: deck.id } });
+      return;
+    }
+    deck.rows.forEach((row, r) => {
+      for (let c = 0; c < row.length; c++) {
+        const kind = LEGEND[row[c]!];
+        if (!kind) {
+          problems.push({ rule: 'tile', deck: d, x: deck.x + c, y: deck.y + r, slots: { tile: row[c]! } });
+          continue;
+        }
+        tiles[at(d, deck.x + c, deck.y + r)] = kind;
       }
     });
-  }
+  });
+  const walkable = tiles.map((t) => t === 'floor' || t === 'catwalk' || t === 'door' || t === 'ladder' || t === 'lift');
+  const roof = tiles.map((t, i) => {
+    const d = Math.floor(i / (w * h));
+    return t === 'void' && d + 1 < n && isHull(tiles[i + w * h]!);
+  });
   const plan: Plan = {
     id: data.id,
     w,
     h,
-    decks: data.decks.length,
+    decks: n,
     deckIds: data.decks.map((d) => d.id),
     tiles,
-    walkable: tiles.map((t) => t === 'floor' || t === 'door' || t === 'ladder' || t === 'lift'),
+    walkable,
+    roof,
+    shown: tiles.map((t, i) => t !== 'void' || roof[i]!),
     roomOf: tiles.map(() => -1),
-    componentOn: tiles.map(() => null),
+    fixtureOn: tiles.map(() => -1),
+    useOnly: tiles.map(() => false),
     rooms: data.rooms,
-    stations: data.stations,
-    components: data.components,
+    fixtures: data.fixtures,
     start: { ...data.start },
+    problems,
   };
   data.rooms.forEach((room, ri) => {
     for (let y = room.y; y < room.y + room.h; y++) {
       for (let x = room.x; x < room.x + room.w; x++) {
-        const i = index(plan, { deck: room.deck, x, y });
-        const t = tiles[i];
-        if (t !== 'floor' && t !== 'ladder' && t !== 'lift') continue;
-        if (plan.roomOf[i] !== -1) throw new Error(`${data.id}: rooms ${plan.rooms[plan.roomOf[i]!]!.id} and ${room.id} overlap`);
+        if (!inside(plan, { deck: room.deck, x, y })) continue;
+        const i = at(room.deck, x, y);
+        if (!isHull(tiles[i]!) || tiles[i] === 'wall' || tiles[i] === 'hatch' || tiles[i] === 'door') continue;
+        if (plan.roomOf[i] !== -1) {
+          problems.push({ rule: 'roomOverlap', deck: room.deck, x, y, slots: { a: plan.rooms[plan.roomOf[i]!]!.id, b: room.id } });
+          continue;
+        }
         plan.roomOf[i] = ri;
       }
     }
   });
-  for (const c of data.components) {
-    if (!c.at) continue;
-    for (let y = c.at.y; y < c.at.y + c.at.h; y++) {
-      for (let x = c.at.x; x < c.at.x + c.at.w; x++) {
-        const i = index(plan, { deck: c.at.deck, x, y });
-        if (tiles[i] !== 'floor') throw new Error(`${data.id}: component ${c.id} stands on ${tiles[i]} at ${x},${y}`);
-        plan.componentOn[i] = c.id;
-        plan.walkable[i] = false;
+  data.fixtures.forEach((f, fi) => {
+    for (const c of fixtureCells(f)) {
+      if (!inside(plan, { deck: f.deck, x: c.x, y: c.y })) {
+        problems.push({ rule: 'fixtureOff', deck: f.deck, x: c.x, y: c.y, slots: { fixture: f.id } });
+        continue;
       }
+      const i = at(f.deck, c.x, c.y);
+      if (plan.fixtureOn[i] !== -1) {
+        problems.push({ rule: 'overlap', deck: f.deck, x: c.x, y: c.y, slots: { a: data.fixtures[plan.fixtureOn[i]!]!.id, b: f.id } });
+        continue;
+      }
+      plan.fixtureOn[i] = fi;
+      plan.shown[i] = true;
+      if (c.blocks) plan.walkable[i] = false;
+    }
+  });
+  for (const f of data.fixtures) {
+    if (f.external) continue;
+    for (const s of spots(f)) {
+      if (!inside(plan, s)) continue;
+      const i = index(plan, s);
+      if (!walkable[i] && data.fixtures[plan.fixtureOn[i]!] === f && isFloor(tiles[i]!)) plan.useOnly[i] = true;
     }
   }
   return plan;
 }
 
-export function getPlan(id: string): Plan {
-  const hit = compiled[id];
-  if (hit) return hit;
-  const data = PLANS[id];
-  if (!data) throw new Error(`no deck plan "${id}"`);
-  return (compiled[id] = compilePlan(data));
+export function fixture(plan: Plan, id: string): FixtureData | null {
+  return plan.fixtures.find((f) => f.id === id) ?? null;
 }
 
-export function station(plan: Plan, id: string): StationData | null {
-  return plan.stations.find((s) => s.id === id) ?? null;
+/** The fixture on a tile, if any. */
+export function fixtureAt(plan: Plan, n: Node): FixtureData | null {
+  if (!inside(plan, n)) return null;
+  const i = plan.fixtureOn[index(plan, n)]!;
+  return i < 0 ? null : plan.fixtures[i]!;
 }
 
-export function component(plan: Plan, id: ComponentId): ComponentData | null {
-  return plan.components.find((c) => c.id === id) ?? null;
+/** A component's fixtures, in plan order. */
+export function fixturesOf(plan: Plan, id: ComponentId): FixtureData[] {
+  return plan.fixtures.filter((f) => f.component === id);
 }
 
-/** The station on a tile, if any. */
-export function stationAt(plan: Plan, n: Node): StationData | null {
-  return plan.stations.find((s) => s.deck === n.deck && s.x === n.x && s.y === n.y) ?? null;
+/** Where work on a component is done from inside: the first use spot of its first interior fixture that has one. */
+export function workSpot(plan: Plan, id: ComponentId): Spot | null {
+  for (const f of fixturesOf(plan, id)) {
+    if (f.external) continue;
+    const s = spots(f)[0];
+    if (s) return s;
+  }
+  return null;
+}
+
+/** The squares a fixture covers, as a box in the frame. */
+export function fixtureBox(f: FixtureData): { x: number; y: number; w: number; h: number } {
+  return { x: f.x, y: f.y, w: Math.max(1, ...f.shape.map((r) => r.length)), h: Math.max(1, f.shape.length) };
 }
 
 export function roomAt(plan: Plan, n: Node): RoomData | null {
   if (!inside(plan, n)) return null;
   const r = plan.roomOf[index(plan, n)]!;
   return r < 0 ? null : plan.rooms[r]!;
-}
-
-export function componentAt(plan: Plan, n: Node): ComponentId | null {
-  return inside(plan, n) ? plan.componentOn[index(plan, n)]! : null;
 }

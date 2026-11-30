@@ -1,9 +1,11 @@
 // Pathfinding across decks (SPEC 9.1): the shortest way through open doors and up and down ladders, in
 // eight directions, never cutting a corner. Dijkstra over the plan's tiles with integer costs; ties go to
-// the lower tile index, so the same question always gets the same path.
+// the lower tile index, so the same question always gets the same path. Interior paths only: the roof,
+// superstructure, and open tiles are never walked (EVA is M3). A use spot inside a fixture (a berth in a
+// bunk) can be walked to, never through.
 
 import { DIAGONAL_MM, LADDER_DS, LIFT_DS, STEP_MM, WALK_MM_PER_DS } from '../content/tuning.ts';
-import { canStand, index, nodeAt, tileAt, type Plan } from './deck.ts';
+import { canStand, index, inside, nodeAt, tileAt, type Plan } from './deck.ts';
 import type { Node } from './state.ts';
 
 /** Climbing costs its time at walking pace, so a path's cost is its walking time in mm. */
@@ -27,12 +29,12 @@ export function moveCost(a: Node, b: Node): number {
   return a.x !== b.x && a.y !== b.y ? DIAGONAL_MM : STEP_MM;
 }
 
-/** Each node one move from `n`, with its cost, in a fixed order. */
-export function neighbours(plan: Plan, n: Node): [Node, number][] {
+/** Each node one move from `n`, with its cost, in a fixed order. `goal` (a tile index) may be entered though it can't be walked. */
+export function neighbours(plan: Plan, n: Node, goal = -1): [Node, number][] {
   const out: [Node, number][] = [];
   for (const [dx, dy, cost] of DIRS) {
     const m = { deck: n.deck, x: n.x + dx, y: n.y + dy };
-    if (!canStand(plan, m)) continue;
+    if (!canStand(plan, m) && !(goal >= 0 && inside(plan, m) && index(plan, m) === goal)) continue;
     if (dx !== 0 && dy !== 0) {
       if (!canStand(plan, { deck: n.deck, x: n.x + dx, y: n.y })) continue;
       if (!canStand(plan, { deck: n.deck, x: n.x, y: n.y + dy })) continue;
@@ -100,7 +102,9 @@ function search(plan: Plan, from: Node, to: Node | null): { cost: number[]; prev
     if (done[i]) continue;
     done[i] = true;
     if (i === goal) break;
-    for (const [m, step] of neighbours(plan, nodeAt(plan, i))) {
+    // Nothing is walked on from a tile that can only be walked to (except where the walk began).
+    if (i !== start && !plan.walkable[i]) continue;
+    for (const [m, step] of neighbours(plan, nodeAt(plan, i), goal)) {
       const j = index(plan, m);
       const nc = c + step;
       if (done[j]) continue;
@@ -114,12 +118,18 @@ function search(plan: Plan, from: Node, to: Node | null): { cost: number[]; prev
   return { cost, prev };
 }
 
+/** Can a walk end here: a walkable tile, or a use spot inside a fixture. */
+export function canReach(plan: Plan, n: Node): boolean {
+  return canStand(plan, n) || (inside(plan, n) && plan.useOnly[index(plan, n)]!);
+}
+
 /**
  * The tiles to walk from `from` to `to`, not counting `from`: [] if already there, null if there is no way.
- * `from` need not be standable (a person can be caught on a tile a component was put on); `to` must be.
+ * `from` need not be standable (a person in a bunk, or caught where a fixture was put); `to` must be
+ * walkable or a use spot.
  */
 export function findPath(plan: Plan, from: Node, to: Node): Node[] | null {
-  if (!canStand(plan, to)) return null;
+  if (!canReach(plan, to)) return null;
   const start = index(plan, from);
   const goal = index(plan, to);
   if (start === goal) return [];

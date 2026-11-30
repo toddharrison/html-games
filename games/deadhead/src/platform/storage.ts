@@ -1,6 +1,8 @@
-// The one save slot (SPEC 4.7, 17.5): `deadhead/run` in localStorage. A save that fails is reported, never
+// The one save slot (SPEC 4.7, 17.5): `deadhead/run` in localStorage; beside it the last form
+// (`deadhead/settings`) and the deck view's camera (`deadhead/view`). A save that fails is reported, never
 // swallowed. The store is passed in, so tests can use a stand-in.
 
+import type { Camera } from '../render/camera.ts';
 import { decodeSave, encodeSave, type Loaded } from '../sim/save.ts';
 import type { Setup } from '../sim/setup.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
@@ -69,5 +71,29 @@ export function saveLastSetup(store: Store | null, setup: Setup): void {
     store?.setItem(SETTINGS_KEY, JSON.stringify({ lastSetup: setup }));
   } catch {
     // Settings are a convenience: a failure to keep them costs only the form's defaults next time.
+  }
+}
+
+export const VIEW_KEY = 'deadhead/view';
+
+/** The deck view's camera for this run (SPEC 18.2): UI state, kept apart from the save. Null if none or another run's. */
+export function loadView(store: Store | null, run: string): Camera | null {
+  try {
+    const text = store?.getItem(VIEW_KEY);
+    if (!text) return null;
+    const r = JSON.parse(text) as { run?: string; camera?: Camera };
+    const c = r.camera;
+    if (r.run !== run || !c || typeof c.fit !== 'boolean' || ![c.z, c.cx, c.cy].every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+    return { fit: c.fit, z: c.z, cx: c.cx, cy: c.cy };
+  } catch {
+    return null;
+  }
+}
+
+export function saveView(store: Store | null, run: string, camera: Camera): void {
+  try {
+    store?.setItem(VIEW_KEY, JSON.stringify({ run, camera }));
+  } catch {
+    // The view is a convenience: losing it costs only a zoom.
   }
 }

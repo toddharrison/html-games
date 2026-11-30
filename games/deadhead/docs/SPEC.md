@@ -20,7 +20,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 5.2 | [spec/05-history.md](spec/05-history.md) | **The history simulation:** what is simulated, the year, causes, what it leaves, scale and time, checking it | Any work on generation or the chronicle |
 | 6 | [spec/06-economy.md](spec/06-economy.md) | Goods, production, prices, background traffic, what the captain knows, port services | Markets, prices, ports |
 | 7 | [spec/07-work.md](spec/07-work.md) | Jobs, contacts, debt, passengers, reputation | Jobs, contacts, the mortgage |
-| 8 | [spec/08-ship.md](spec/08-ship.md) | Deck plans, rooms and stations, components, **wear and faults (8.4–8.6)**, supplies, hazards, ship classes, yards, **the ship's own history (8.11)**, the ship builder (8.12) | Anything about the ship |
+| 8 | [spec/08-ship.md](spec/08-ship.md) | Deck plans (tiles, roof, superstructure), rooms and fixtures, the 17 components, outside work, **wear and faults (8.4–8.6)**, supplies, hazards, ship classes, yards, **the ship's own history (8.11)**, the ship builder (8.12) | Anything about the ship |
 | 9 | [spec/09-deck.md](spec/09-deck.md) | Play on the deck: movement, tasks, orders, crew initiative, what each station gives | Deck play, crew behaviour on deck |
 | 10 | [spec/10-transit.md](spec/10-transit.md) | Plotting a course, **the planner (10.3)**, the time-lapse, watches, fatigue, contacts and chases | Travel, the planner, chases |
 | 11 | [spec/11-people.md](spec/11-people.md) | Skills, **the check (11.2)**, improvement, the captain and backgrounds, wounds, gear | Any skill check, the captain |
@@ -47,5 +47,6 @@ Every number in the spec marked *(tuning)* is a starting value. Build it as writ
 
 ## Draft history
 
+- **The ship design pass (2026-11-29; into the spec 2026-11-30):** cramped squat ships with superstructure and external systems; fixtures; 17 components; the roof surface; EVA; the zoomable view (2.2, 8.1-8.3, 8.6, 8.9, 18.2); drawings in [ships.md](ships.md).
 - **Draft 2 (2026-11-29):** the history simulation deepened and given its own file (5.2); the ship's own history (8.11); open hostility (5.9); the setup form (4.5); the interface as things in the world (18.6); M1 split in two.
 - **Draft 1 (2026-11-29):** the whole design, from the first brainstorm.

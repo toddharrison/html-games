@@ -3,7 +3,8 @@
 
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { canStand, getPlan, tileAt } from '../src/sim/deck.ts';
+import { canStand, tileAt } from '../src/sim/deck.ts';
+import { getPlan } from '../src/sim/plans.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
 import { findPath, pathCost } from '../src/sim/path.ts';
 import type { Node } from '../src/sim/state.ts';
@@ -22,12 +23,13 @@ for (let i = 0; i < plan.tiles.length; i++) {
 
 describe('pathfinding', () => {
   it('goes straight along a corridor', () => {
-    const p = findPath(plan, { deck: 0, x: 7, y: 10 }, { deck: 0, x: 7, y: 13 })!;
-    expect(p).toEqual([11, 12, 13].map((y) => ({ deck: 0, x: 7, y })));
+    // Down the hold, clear of everything.
+    const p = findPath(plan, { deck: 1, x: 10, y: 11 }, { deck: 1, x: 10, y: 14 })!;
+    expect(p).toEqual([12, 13, 14].map((y) => ({ deck: 1, x: 10, y })));
   });
 
   it('climbs a ladder to reach the other deck', () => {
-    const p = findPath(plan, plan.start, { deck: 1, x: 7, y: 32 })!;
+    const p = findPath(plan, plan.start, { deck: 1, x: 15, y: 22 })!;
     const climbs = p.filter((n, i) => n.deck !== (i === 0 ? plan.start : p[i - 1]!).deck);
     expect(climbs).toHaveLength(1);
     expect(tileAt(plan, climbs[0]!)).toBe('ladder');
@@ -35,7 +37,7 @@ describe('pathfinding', () => {
 
   it('is [] to where you stand, and null to a wall', () => {
     expect(findPath(plan, plan.start, plan.start)).toEqual([]);
-    expect(findPath(plan, plan.start, { deck: 0, x: 1, y: 12 })).toBeNull();
+    expect(findPath(plan, plan.start, { deck: 0, x: 5, y: 7 })).toBeNull();
   });
 
   it('only ever steps to a neighbouring tile someone can stand on, never through a corner', () => {
@@ -73,12 +75,12 @@ describe('pathfinding', () => {
 });
 
 describe('the captain walks', () => {
-  it('at 1.5 m/s: eight tiles of corridor in 5.4 s', () => {
-    const to = { deck: 0, x: 7, y: 18 };
+  it('at 1.5 m/s: eight tiles of the hold in 5.4 s', () => {
+    const to = { deck: 1, x: 10, y: 18 };
     const cmds = [{ at: 0, cmd: { c: 'walk' as const, who: CAPTAIN, to } }];
     const from = (ticks: number) => {
       const s = newGame('walk');
-      s.people[0]!.at = { deck: 0, x: 7, y: 10 };
+      s.people[0]!.at = { deck: 1, x: 10, y: 10 };
       return run(s, cmds, ticks);
     };
     // 8 m at 150 mm a step is 53.3 steps.
@@ -87,14 +89,14 @@ describe('the captain walks', () => {
   });
 
   it('takes 3 s on a ladder', () => {
-    const p = findPath(plan, { deck: 0, x: 7, y: 18 }, { deck: 1, x: 7, y: 18 })!;
-    expect(p).toEqual([{ deck: 1, x: 7, y: 18 }]);
-    expect(pathCost({ deck: 0, x: 7, y: 18 }, p) / 150).toBe(30);
+    const p = findPath(plan, { deck: 0, x: 11, y: 8 }, { deck: 1, x: 11, y: 8 })!;
+    expect(p).toEqual([{ deck: 1, x: 11, y: 8 }]);
+    expect(pathCost({ deck: 0, x: 11, y: 8 }, p) / 150).toBe(30);
   });
 
   it('goes where the player clicks, across decks', () => {
     const s = newGame('click');
-    const to = { deck: 1, x: 7, y: 24 };
+    const to = { deck: 1, x: 12, y: 15 };
     const t = targetAt(s, plan, to)!;
     const what = clickFor(s, plan, t);
     expect(what).toEqual({ cmd: { c: 'walk', who: CAPTAIN, to } });
@@ -105,12 +107,12 @@ describe('the captain walks', () => {
 
   it('finishes the step it is in when sent somewhere new', () => {
     const cmds = [
-      { at: 0, cmd: { c: 'walk' as const, who: CAPTAIN, to: { deck: 0, x: 4, y: 10 } } },
-      { at: 3, cmd: { c: 'walk' as const, who: CAPTAIN, to: { deck: 0, x: 4, y: 13 } } },
+      { at: 0, cmd: { c: 'walk' as const, who: CAPTAIN, to: { deck: 0, x: 8, y: 6 } } },
+      { at: 3, cmd: { c: 'walk' as const, who: CAPTAIN, to: { deck: 0, x: 8, y: 8 } } },
     ];
     const s = replay('turn', cmds, 3);
     const next = s.people[0]!.path[0]!;
     expect(s.people[0]!.along).toBeGreaterThan(0);
-    expect(next).toEqual({ deck: 0, x: 4, y: 11 });
+    expect(next).toEqual({ deck: 0, x: 8, y: 6 });
   });
 });

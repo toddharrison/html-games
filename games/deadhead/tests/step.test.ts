@@ -64,13 +64,13 @@ describe('commands', () => {
 
   it('refuse a walk to somewhere nobody can stand', () => {
     const s = newGame('walls');
-    expect(applyCommand(s, { c: 'walk', who: CAPTAIN, to: { deck: 0, x: 1, y: 12 } })).toBe(false);
-    expect(applyCommand(s, { c: 'walk', who: 99, to: { deck: 0, x: 4, y: 11 } })).toBe(false);
+    expect(applyCommand(s, { c: 'walk', who: CAPTAIN, to: { deck: 0, x: 5, y: 7 } })).toBe(false);
+    expect(applyCommand(s, { c: 'walk', who: 99, to: { deck: 0, x: 6, y: 7 } })).toBe(false);
     expect(s.people[0]!.path).toEqual([]);
   });
 
   it('apply at the step boundary they were recorded at', () => {
-    const cmds: Recorded[] = [{ at: 5, cmd: { c: 'walk', who: CAPTAIN, to: { deck: 0, x: 4, y: 10 } } }];
+    const cmds: Recorded[] = [{ at: 5, cmd: { c: 'walk', who: CAPTAIN, to: { deck: 0, x: 6, y: 7 } } }];
     const s = replay('boundary', cmds, 5);
     expect(s.people[0]!.path.length).toBeGreaterThan(0);
     expect(s.people[0]!.along).toBe(0);
@@ -80,7 +80,7 @@ describe('commands', () => {
 
   it('give the same run from the same seed and commands', () => {
     const cmds: Recorded[] = [
-      { at: 0, cmd: { c: 'walk', who: CAPTAIN, to: { deck: 1, x: 7, y: 25 } } },
+      { at: 0, cmd: { c: 'walk', who: CAPTAIN, to: { deck: 1, x: 12, y: 15 } } },
       { at: 40, cmd: { c: 'pause', on: true } },
       { at: 40, cmd: { c: 'speed', speed: 1 } },
       { at: 41, cmd: { c: 'man', who: CAPTAIN, station: 'helm' } },

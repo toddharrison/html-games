@@ -1,39 +1,60 @@
 # 8. The ship
 
 ## 8.1 Deck plans
-- A ship is 1–3 **decks**, each a grid of 1-metre tiles: floor, bulkhead, door, ladder, lift. Ladders and lifts join the same tile on adjacent decks. Climbing one deck by ladder takes 3 s; a lift takes 6 s and carries cargo *(tuning)*.
-- **All decks are drawn at once**, side by side (SPEC 18.2). There is no deck switching.
-- A plan is data in `src/content/`: tiles, rooms, stations, and where each component sits. Multi-deck plans are supported from M0. Derelicts and stations (phase 2) use the same format.
+- A ship is 1–3 **decks** of 1-metre tiles, bow up. Each deck has its own size and shape, placed in one coordinate frame shared by all the ship's decks, so a ladder or lift at (x, y) meets (x, y) on the next deck. Climbing one deck by ladder takes 3 s; a lift takes 6 s and carries cargo *(tuning)*.
+- **Tiles:** outside, bulkhead, floor, door, hull hatch, ladder, lift; **catwalk** (floor in a tall space); **open** (a hole in this deck over a tall space below, which shows the deck beneath and can't be walked); **superstructure** (struts, sponsons, booms outside the hull; walked only on EVA).
+- **The roof surface** is derived, never drawn by hand: wherever a deck has nothing over the hull of a deck below, its plan shows that deck's roof as outside plating, with any external fixtures on it. Roof and superstructure are walked only on EVA (M3); interior paths never use them, nor open tiles.
+- **Ships are cramped and squat** (decided by the user): living spaces as small as their job allows; the hold and the drive take most of the room; machinery rooms are machines with walkways. Lopsided and lived-in, never a symmetric grid of identical rooms. The hold may be two decks high, under a gallery of catwalks and open tiles. The footprint suits the screen: roughly square, not long. The mood is the tramp-freighter genre's; no design of any specific ship (SPEC 3.2).
+- **All decks are drawn at once** (SPEC 18.2). There is no deck switching.
+- A plan is data in `src/content/ships/`: decks, rooms, fixtures, and the start tile. The approved drawings are in [ships.md](../ships.md); the ship builder (8.12) edits the files. Derelicts and stations (phase 2) use the same format.
 - Doors can be shut and, from M3, sealed against fire and vacuum.
 
-## 8.2 Rooms and stations
-A **station** is a tile where a job is done (SPEC 9.3). Every ship has these; larger ships have more berths and more hold.
+## 8.2 Rooms and fixtures
+Everything on the plan that isn't floor or bulkhead is a **fixture**: a console, a bunk, a stove, the drive, a radiator.
+- **Shape:** any set of squares, not only rectangles. Each square either blocks walking or is part of the fixture but can be stood on (a seat, a locker, a bench).
+- **Use spots:** where a person stands, sits, or lies to use it, each with a facing. A spot is beside the fixture or inside it (a berth in a bunk). Doing a job at a fixture (SPEC 9.3) means being on one of its spots.
+- **Component:** a fixture may belong to a component (8.3). Work on the component is done at its fixtures. From M3 a fault names one fixture.
+- **External:** an external fixture sits outside the hull, on superstructure, or on the roof. It is reached on EVA in flight or from the ground or a gantry in port (8.6).
 
-| Room | Stations |
+Every ship has these; larger ships have more berths and more hold.
+
+| Room | Fixtures |
 |---|---|
-| Bridge | Helm; sensors and comms console |
-| Engine room | Engine console; the drive and reactor to work on |
-| Hold | Cargo tie-downs, the hatch, hidden compartments (SPEC 13.7) |
-| Galley | The stove |
-| Quarters | One berth per person; the captain's cabin has a desk (accounts, charts) |
-| Medbay | The cot |
-| Workshop | The bench (from M3: make a used part out of salvaged ones) |
-| Airlock | The lock controls |
+| Bridge | Helm; sensors and comms console; breakers |
+| Engine room | The engine board (gauges, main breakers), the reactor, the drive |
+| Plant room | Scrubbers, water tanks, the air plant (life support) |
+| Hold | Tie-downs, the cargo doors' controls, landing gear wells, hidden compartments (SPEC 13.7); under the gallery, crane controls |
+| Mess | Stove, counter, cold store, the table |
+| Quarters | One berth per person in beds and bunks, lockers; the captain's cabin has a desk (accounts, charts, the logbook) |
+| Medbay | The cot, a cabinet |
+| Workshop | The bench (from M3: make a used part out of salvaged ones), spares racks, tool chest |
+| Suit room, airlock | Suit lockers; the lock controls; the docking collar outside |
 
 ## 8.3 Components
-Each has a place on the plan, a **condition** 0–100, and an effect when it weakens.
+Each has its fixtures on the plan (8.2), a **condition** 0–100, and an effect when it weakens. Seventeen, in four groups, plus hardpoints in phase 2. Before M3 only the drive's fault and the helm do anything; the rest exist, wear nothing, and show in the ship panel.
 
-| Component | As it weakens |
-|---|---|
-| Drive | Slower, thirstier; faults strand the ship |
-| Reactor | Brownouts: consoles and lights drop out, everything slows |
-| Life support | Air goes stale (fatigue, mood); dead, a clock starts |
-| Helm and autopilot | The autopilot wanders and adds time; the helm answers slowly |
-| Sensors | Contacts are seen later |
-| Comms | Hails garble; market reports and wires fail |
-| Hull | Leaks; breaches under stress |
-| Cargo gear | Loading slows; cargo shifts and spoils |
-| Hardpoints and guns | Phase 2 (SPEC 15.2) |
+| Group | Component | Fixtures | As it weakens |
+|---|---|---|---|
+| Drive and power | Drive | Drive (inside), drive bells | Slower, thirstier; faults strand the ship |
+| | Reactor | Reactor | Brownouts: consoles and lights drop out, everything slows |
+| | Power | Breakers, the engine board | Circuits trip; a room goes dark |
+| | Cooling | Radiators | The reactor runs hot and must be throttled |
+| | Fuel system | Tanks and their lines | Leaks; the tank holds less |
+| Flight | Helm and autopilot | Helm | The autopilot wanders and adds time; the helm answers slowly |
+| | Thrusters | Thruster blocks | Docking and landing take longer; manoeuvring is clumsy |
+| | Lift engines | Lift engines | Landings are hard; a dead one keeps her off the ground |
+| | Airframe | Wings, elevons | Rough entries; more wear on landing |
+| | Heat shield | Nose cap, belly plating | Wears with each entry; failing, entry is refused or burns |
+| | Landing gear | Gear wells | A hard landing damages it; dead, she can't land |
+| Ship's systems | Life support | Scrubbers, water tanks, air plant | Air goes stale (fatigue, mood); dead, a clock starts |
+| | Sensors | Sensor racks, masts and dishes | Contacts are seen later |
+| | Comms | Console, mast, beacon | Hails garble; market reports and wires fail |
+| | Docking collar | The collar on the airlock | Docking takes longer; a bad seal leaks |
+| Hull and cargo | Hull | The whole ship | Leaks; breaches under stress |
+| | Cargo gear | Derrick, crane controls, cargo hatches | Loading slows; cargo shifts and spoils |
+| | Hardpoints and guns | | Phase 2 (SPEC 15.2) |
+
+**Landing** (SPEC 5.4, M3): a port's approach decides what is used. A world with air: entry and landing (heat shield, airframe, lift engines, gear). Airless ground: a powered landing (lift engines, gear, thrusters). A station: docking (collar, thrusters).
 
 ## 8.4 Condition and wear
 | Band | Condition | |
@@ -63,6 +84,12 @@ All are tasks done at the component by one person (SPEC 9.2).
 
 **Spares** are generic units in three grades: new, used, salvaged. Better parts restore more and fault less. Cheaper parts are what a broke captain can afford.
 
+**Outside work** (decided by the user). An external fixture is worked on from outside:
+- **In flight, on EVA:** a suit from the suit lockers, out through the airlock, along the hull, superstructure, and roof to the fixture. Slower and riskier than in port.
+- **In port:** from a dock's gantry, or from the ground once landed.
+- **The belly** (heat shield plating, gear, lift engines) is reached only landed or docked, never in flight.
+- Risk, tethers, and times are M3 tuning.
+
 ## 8.7 Supplies
 Three, each with a capacity by class: **fuel** (units), **rations** (person-days), **spares** (units by grade).
 - **Out of fuel:** the ship is adrift. The captain can call for help (a tow at a steep fee, or whoever else is listening) or wait for a passing ship. It is an event chain, not an ending.
@@ -78,7 +105,7 @@ Three in phase 1. Names are proposals (Q12); all numbers *(tuning)*.
 
 | | Whippet (courier) | Dray (hauler) | Bullock (bulk freighter) |
 |---|---|---|---|
-| Decks / length | 1 / 22 m | 2 / 38 m | 3 / 60 m |
+| Decks / footprint (with superstructure) | 1 / 21 × 23 m | 2 / 25 × 27 m | 3 / 27 × 29 m |
 | Berths | 3 | 6 | 9 |
 | Hold | 20 t | 60 t | 160 t |
 | Cruise speed | 1.4 | 1.0 | 0.7 |
@@ -130,11 +157,12 @@ One editor with two uses. The editor's model and its checks are pure code in `si
   - **Rules:** the same checks decide what is allowed, plus a refit's own rules: berths at least the crew, life support and the drive reachable.
   - **History:** a refit is recorded in the ship's history (SPEC 8.11) and can leave marks.
 
-The live checks:
-- the hull is sealed;
+The live checks (`sim/plan.ts`):
+- the hull is sealed (nothing walkable or open touches the outside);
 - ladders and lifts meet between decks;
-- no fixture sits on a wall, door, or ladder;
-- no two fixtures overlap;
-- every use spot can be reached;
-- external fixtures sit on the hull or on superstructure;
+- no fixture sits on a wall, door, or ladder; inside fixtures stand on floor or catwalk, outside ones off the hull;
+- no two fixtures overlap, and no two share an id;
+- the start can be stood on, and every walkable tile and every inside use spot can be reached from it;
+- external fixtures sit on or touch the hull, superstructure, or the roof, or another external fixture that does (a thruster on a wingtip);
+- superstructure is joined to the hull or the roof;
 - every component has its fixtures.

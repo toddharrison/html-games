@@ -19,6 +19,8 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 14. [The run starts in the sector](#14-the-run-starts-in-the-sector)
 15. [The application and the clerk](#15-the-application-and-the-clerk)
 16. [The chart, the gazetteer, the logbook](#16-the-chart-the-gazetteer-the-logbook)
+17. [The camera](#17-the-camera)
+18. [The ship builder](#18-the-ship-builder)
 
 ## 1. Workspace
 `M0 · f6c711d · playtest: n/a · SPEC 17.1, 17.2`
@@ -49,20 +51,26 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - Keys: Space pause, 1-3 speed, L lapse/action (M0 stand-in until the planner, SPEC 10.3). Buttons for all of them.
 
 ## 5. Deck plans and the Dray
-`M0 · f6c711d · playtest: pending · SPEC 8.1-8.3, 8.9`
-- Format (`content/ships/format.ts`): one ASCII grid per deck (` ` outside, `#` bulkhead, `.` floor, `+` door, `O` hull hatch, `H` ladder, `L` lift), all decks one size so ladders meet at the same x,y; rooms and component footprints as rectangles; stations as floor tiles with a facing; components with a work tile.
-- `content/ships/dray.ts`: 15 x 38 grid, two decks drawn bow up. Upper: bridge, cabin, medbay, two quarters (6 berths), galley, plant room (life support). Lower: workshop, airlock, stores, hold, engine room (drive, reactor, engine console). Ladders forward (7,18) and aft (3,30).
-- `sim/deck.ts`: `compilePlan` (throws on ragged rows, unknown tiles, overlapping rooms, components off the floor), `getPlan` (cached), lookups.
-- Tests (`tests/deck.test.ts`): every floor tile in one room, stations face something solid, ladders meet, the hull is sealed, every station, component, and walkable tile reachable from the start; 3 decks and lifts work.
-- Door shutting (SPEC 8.1) is not built: doors are always open until M3.
+`M0 · f6c711d; format and the Dray M1s · uncommitted · playtest: pending · SPEC 8.1, 8.2, 8.9, 8.12`
+- Format (`content/ships/format.ts`, M1s): decks of their own size, each placed at `x, y` in one frame shared by the ship (deck 0 the top), so a ladder at frame (x, y) meets (x, y); short rows padded. Tiles ` # . + O H L` plus `=` catwalk, `~` open (shows the deck below; never walked), `%` superstructure (EVA only, M3). Rooms are rectangles. **Fixtures** `{id, kind, deck, x, y, shape, use, component?, external?}`: shape rows `X` blocks, `o` part of it but standable, `.` not part; use spots relative to (x, y) with a facing, beside or inside (a berth in a bunk). 31 inside kinds, 13 outside (`INTERIOR_KINDS`, `EXTERNAL_KINDS`).
+- `sim/deck.ts` `compilePlan` (never throws; malformed things go in `problems`): flat arrays over the frame, `walkable`, derived `roof` (nothing here, the next deck down's hull below), `shown`, `roomOf`, `fixtureOn`, `useOnly` (a use spot inside blocked squares). Lookups `fixture`, `fixtureAt`, `fixturesOf`, `workSpot` (a component's first inside use spot), `spots`, `fixtureCells`, `fixtureBox`.
+- `sim/plan.ts` `checkPlan(plan, components)`: SPEC 8.12's checks plus start, every walkable tile reachable, superstructure joined (to hull, roof, or over the next deck's hull), inside fixtures on floor or catwalk, outside ones off the hull and touching it, unique ids. Problems are `{rule, deck, x, y, slots}`, worded in `content/text/ship.ts` (`check.<rule>`).
+- `sim/plans.ts` `getPlan`: compiles and checks; a plan with problems throws. `CARRIED`: the components every class must have fixtures for (all but the hull). `PLANS`: the Dray, the Whippet, the Bullock.
+- **The Whippet** (`content/ships/whippet.ts`, ships.md v1): one deck, 21 × 23, three berths, a 9 × 5 hold with a belly hatch, long swept wings with tanks and wing-root lift engines, radiators aft, the collar at a one-square airlock. **The Bullock** (`content/ships/bullock.ts`): three decks in a 27 × 29 frame, nine berths, the hold two decks high (19 × 12) under a ring gallery with crane controls both sides, twin derricks, six lift engines, stub fins, two reactors, a 4 × 4 drive with four bells, radiators over the middle deck's roof. Both pass every check; seen in the builder (`/builder.html?ship=whippet`); not played until M3. Their fixes to the sketches are listed in SPEC 20 (2026-11-30).
+- `sim/path.ts`: a walk may end on a use spot inside a fixture but never pass through one (`canReach`).
+- Stations are fixtures: `man` takes a fixture id and an optional `spot`; the engine console is the fixture `engine` (kind `board`). Hover and click work on fixtures (`ui/targets.ts`: `fixture`, `roof`, `super` targets; an open tile is a click on the deck below). Repair is offered only when there is a fault; outside fixtures say so.
+- M0's Dray was migrated to fixtures first with the goldens unchanged (`9e648655` / `2d67f086`), then redrawn.
+- **The Dray** (`content/ships/dray.ts`, v5 of [ships.md](ships.md), M1s): 25 × 27 frame. Upper deck (x 2-22, y 1-25): bridge (helm, console, breakers), captain's cabin (bed, desk, locker), quarters (two bunks of two), medbay, head, a little cabin, the mess (counter, stove, cold store, table for six) open onto the gallery (catwalks, open tiles over the hold, crane controls); outside: beacon on a strut, comms and sensor masts, thrusters on wing stubs, the derrick folded along the port flank, three radiators on the roof over the engine section. Lower deck (x 0-24, y 0-26): sensor bay (racks, nose gear), workshop, suits, airlock, the hold (13 × 10, two cargo doors, gear wells, tie-downs, door controls), plant room (scrubbers, water tanks, air plant), engine room (reactor, engine board, the 3 × 3 drive through the aft bulkhead); outside: heat shield, nose and aft thrusters, saddle tanks, the docking collar, four lift engines in corner sponsons, swept stub wings with elevons and wingtip thrusters, twin drive bells. 69 fixtures; ladders at (11, 8) and (18, 16); start in the cabin at (8, 7). Generated from the sketch by a script, written by the builder's `planSource`; five fixes to the sketch are in SPEC 20 (2026-11-30).
+- Tests (`tests/deck.test.ts`): every ship passes every check; the frame, padding, roof, never walking roof/open/superstructure, use spots inside; each check catches its case.
 
 ## 6. Drawing the deck and the screen
-`M0 · f6c711d · playtest: pending · SPEC 18.1, 18.2`
-- `render/layout.ts`: trims the grid to used rows/columns (13 x 36 for the Dray), picks side by side or stacked by which gives the bigger whole-pixel tile, `tileAtPoint` for clicks. About 16 px tiles at 1366 x 768.
-- `render/deck.ts`: the still layer, redrawn when `deckKey` changes (size, bands, patches): hull plating, plates with seams, scuffs, oil (more in engine room, hold, workshop), mismatched panels, lamp light per room, bulkhead bevels and rivets, bridge windows, hazard stripes (doors, ladders, round the drive), painted room names, furniture per station kind, components with wear by band (scratches, rust, a crack) and one riveted patch per repair. Looks seeded from the ship's name (`render/noise.ts`).
-- `render/scene.ts`: each frame: manned station glow, fault outline and warning triangle (blinking), hover tile, the captain's path, the captain (coat, head, cap), interpolated between steps in action pace.
-- `ui/hud.ts` + `ui/style.css`: top bar (date, time, payday, pause/speeds/lapse, pace word, where bound and hours to run, title, in-development notice, Start over), left roster, right ship status (band word + shape, exact number with the engine console manned), supplies, alerts with their clock, the builder's plate (version), bottom log on paper. System fonts only.
-- `scripts/tour.mjs` (`npm run tour`): headless Chromium through the first flight, screenshots to `renders/tour/`, fails on page errors. `window.deadhead` (platform) exposes the state and tile centres for it.
+`M0 · f6c711d; M1s · uncommitted · playtest: pending · SPEC 18.1, 18.2`
+- `render/layout.ts` and `render/camera.ts`: see §17. About 20 px tiles fitted at 1366 × 768.
+- `render/deck.ts`: the still layer, redrawn when `deckKey` changes (size, camera, bands, patches), from a `ShipLook` (name and wear; `shipLook(s)` in play, no wear in the builder). Order: the roof of the deck below (dim plating, staggered seams, rivets, scorch by the hull's band, a shadow under the deck above), superstructure (girders joined to neighbours, trussed), outside fixtures, hull plating, floors (by room, seams, scuffs, oil), catwalks (grating, a rail on each edge facing an open tile), open tiles (the deck below's floor in deep shadow, long shadows from the edges), lamp light per room, hazard stripes on the floor round the drive, bulkheads/hatches/doors/ladders, room names (painted on the longest clear run of floor in the room, capped at 24 px), inside fixtures. Looks seeded from the ship's name (`render/noise.ts`).
+- `render/fixtures.ts` `drawFixture`: one drawing per kind (44), in its own squares; inside ones turn to face their first use spot (`frontOf`), outside ones away from the hull (`outwardOf`). Consoles with chairs on their `o` squares, beds and bunks with blankets and pillows, a table with plates and stools at its spots, suits with helmets, racks of crates, the reactor as a squat bolted vessel (no glow, per ships.md), the drive with ribs and a drum, swept wings with a leading-edge stripe, lift-engine fans, fuel tanks with straps, radiator fins with heat stain, masts, the derrick's lattice, the collar's bolted ring, flared bells. Wear by band (scratches, rust, a crack) and a riveted patch per repair.
+- `render/scene.ts`: manned station glow at its use spot, the fault outline round the component's first inside fixture, the hover tile, the path, the captain, edge markers (§17).
+- `ui/hud.ts` + `ui/style.css`: as M0; the ship panel lists the 17 components in their four groups (small heads, 12 px rows) so it fits at 768 px high.
+- `scripts/tour.mjs` (`npm run tour`): through the form, the clerk, a zoom on the gallery and the engine room, the panels, the first flight with the fault seen from a zoomed view (edge marker, then centred by clicking the alert), and the builder on each ship. `window.deadhead` exposes the state, the camera, and tile centres.
 - **Gotcha:** an element with a CSS `display` ignores `hidden`; `style.css` forces `[hidden] { display: none !important }`.
 
 ## 7. Walking
@@ -74,8 +82,8 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 
 ## 8. Tasks and stations
 `M0 · f6c711d · playtest: pending · SPEC 9.2, 9.3, 18.3`
-- `sim/state.ts` `Task`: `man` (a station, no end), `depart` (walk to the helm, cast off, become `man`), `repair` (a component's fault). `doing` is false while walking there. One per person; a new command replaces it.
-- `sim/tasks.ts`: `tasksStep` (arrival, then work with the ds left after walking), `rateTenths` (6 + 2 x skill: 0.6x to 1.6x), `stationChoices`, `componentChoices`, `destinations`. Work done stays on the `Fault` (`done`/`need`) when the task is dropped.
+- `sim/state.ts` `Task`: `man` (a station: a fixture and an optional use `spot`, no end), `depart` (walk to the helm, cast off, become `man`), `repair` (a component's fault, worked at `workSpot`: its first inside fixture's first use spot). `doing` is false while walking there. One per person; a new command replaces it.
+- `sim/tasks.ts`: `tasksStep` (arrival, then work with the ds left after walking), `rateTenths` (6 + 2 x skill: 0.6x to 1.6x), `stationSpot`, `stationChoices` (station kinds only, `STATION_KINDS`), `componentChoices`, `destinations`. Work done stays on the `Fault` (`done`/`need`) when the task is dropped.
 - Effects in M0: the helm manned gives full speed (`flight.ts` `manned`); the engine console manned shows exact condition (`ui/targets.ts` `exactKnown`, hover and status panel). Other stations can be stood at; their menu says "Nothing to do here yet."
 - `ui/targets.ts`: `targetAt`, `hoverText`, `clickFor` (a floor click walks; a station or component opens its menu: its tasks, then "Walk here"; the captain's own menu has "Step away"). `ui/input.ts` draws the menu (paper slip, Esc or "Never mind" closes) and the hover tip.
 - Captain: Mechanics 2, Piloting 2 (`content/start.ts`).
@@ -103,7 +111,7 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 `M0 · f6c711d · playtest: n/a · SPEC 17.4`
 - `tools/firstFlight.ts` `playFirstFlight(seed, { helm, repair })`: plays the first flight by commands, as a player would, and records them. Used by the flight and save tests, and to record the goldens.
 - `tools/goldens.ts` `GOLDENS`, `runGolden`; `tests/golden.test.ts` checks each state hash, that it ends docked with the repair done, and that moving one command a tick changes the hash.
-- Two goldens on seed `golden-1`: at the helm (2087 ticks, `3e8cb510`, 6.03 game hours door to door) and on the autopilot (1802 ticks, `2a143ed5`, 6.62 h, 1.10x). Drive 62 to 60 over the trip.
+- Two goldens on seed `golden-1` (current numbers in §14).
 - **Gotcha:** a refused command is not recorded (the platform records only accepted ones), so a replay never needs to know why one was refused.
 
 ## 12. The sector's history
@@ -131,7 +139,8 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - Skills by background (`content/start.ts` `BACKGROUNDS`, SPEC 11.4; preset Mechanic: Mechanics 3, Piloting 1, Cooking 1).
 - The helm offers every other port in her system, nearest first, at `sector.distances` hours (`sim/flight.ts` `route`, `sim/tasks.ts` `destinations`). The first flight's fault is unchanged.
 - Log slots and menu lines carry `#l12` refs; `say(key, slots, names)` names them (`ui/words.ts` `sayIn`). The builder's plate names her yard and year.
-- Goldens on seed `golden-1`, preset form: at the helm 2,307 ticks `9e648655` (was `3e8cb510`, 6.03 h), on the autopilot 2,065 ticks `2d67f086` (was `2a143ed5`): the start moved to the sector (a 13.0 h trip at the helm, 14.3 h on the autopilot, to the nearest port, place 4).
+- Goldens on seed `golden-1`, preset form: at the helm 2,162 ticks `f686d65d` (M1a: 2,307 `9e648655`), on the autopilot 2,050 ticks `4fbe23e3` (M1a: 2,065 `2d67f086`); 13.02 h and 14.33 h to place 4, drive 71 and 70 at the end. M1s moved them: the Dray v5's walks (helm 47 ticks from the cabin, not 80; the drive's work spot), and 17 components in `GameState` (save schema 3).
+- Her components (M1s): all 17 start from her past (`present.ts` `findStart`, `PART_AGEING` in `content/sector.ts`; the new nine: power 4, cooling 4, fuel 5, thrusters 5, lift engines 5, airframe 4, heat shield 6, landing gear 5, docking collar 4, tuning); marks in the history touch only the old eight.
 - **Gotcha:** the save is about 0.5 MB (the sector); fine for localStorage, but a 300-year large sector may be several times that (SPEC 17.5 says to move to IndexedDB if it outgrows it).
 
 ## 15. The application and the clerk
@@ -146,3 +155,22 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - `ui/almanac.ts` (A or *Gazetteer*): tabs Ports, Governments, People, Ships, Concerns; each page has what it is and the well-known entries (fame 2+), names are links, *why?* opens the causes (fame 1+; the rest marked "Nothing much is said of it"). A government's page has its kind, capital, leader, holdings, published laws each with the entry behind it, and its neighbours. Ports show the description (`describe`) with the approach.
 - `ui/logbook.ts`: *Read the logbook* at the captain's desk (or the *Logbook* button) walks there and opens it: the bill of sale, how she came to the lender, names, owners, a survey of her parts by band, and her entries (fame 1+).
 - `npm run tour` now goes through the form, the clerk, the chart and a system, the gazetteer, and the logbook before the first flight (`TOUR_SEED`, default `tour-1`).
+
+## 17. The camera
+`M1s · uncommitted · playtest: pending · SPEC 2.2, 18.2, 18.3`
+- `render/layout.ts`: `arrange` places the decks in tile units (side by side sharing rows, or stacked when that gives 5% bigger tiles), each trimmed to its own bounds (`deckBounds`); `fitScale`, `layoutAt`, `layoutDecks` (the fit); `tileAtPoint` checks the deck's own bounds.
+- `render/camera.ts`: `Camera {fit, z, cx, cy}` (z the wanted tile size, a float so small wheel steps add up; drawn at whole pixels), `FIT`, `clampCamera` (zoomed out to the fit it becomes the fit; centred on an axis the ship fits, else held to its edges with a 2-tile margin), `zoomAt` (keeps the point under the cursor), `panBy`, `centreOn` (zooms to 32 from the fit), `edgeMarker`. `MAX_SCALE` 48.
+- `ui/camera.ts` `bindCamera`: wheel at the cursor (ctrl-wheel is a trackpad pinch), two-finger pinch, + - at the centre; middle or right drag, left drag from empty space (no target under it), arrows; Home and double-click on empty space fit. A left drag swallows its click.
+- Alerts: `render/scene.ts` `alertMarkers` (a disc with a warning triangle and an arrow, at the edge, for an alert off screen); clicking one, or the alert in the right panel, centres it (`hud` `focus`).
+- `platform/app.ts` keeps the camera; `deadhead/view` holds `{run, camera}` for the current run (`platform/storage.ts` `loadView`/`saveView`), saved at most every 0.5 s and on `pagehide`. A switch between side and stacked on resize resets to the fit.
+- Tests: `tests/layout.test.ts` (fit, zoom limits, cursor kept, pan held, centring, edge markers, tiles found through the camera).
+
+## 18. The ship builder
+`M1s · uncommitted · playtest: pending · SPEC 8.12, 17.6`
+- `npm run dev -w deadhead`, then `/builder.html` (`?ship=<id>` picks a ship). Dev server only: `builder.html` is not a build input. Entry `platform/builder.ts`; screen `ui/builder/builder.ts` (+ `overlay.ts`, `builder.css`); words `content/text/builder.ts`.
+- Tools: **Tiles** (click or drag to paint; painting past a deck grows it, left or above the frame shifts everything), **Rooms** (drag a rectangle of the chosen kind; click one to rename, rekind, delete), **Fixtures** (Place puts down the chosen kind with its usual component, `o` for standable kinds; choose one to set id, kind, component, outside; modes Shape (cycle `.`→`X`→`o`), Use spots (add, turn n→e→s→w, remove), Move; arrows nudge; Delete), **Start**, **Decks** (id, x/y in the frame, w×h, trim, remove, add on top or below). Undo/redo (buttons, Ctrl/Cmd+Z, Shift+Z or Y), Ctrl/Cmd+S saves. The camera as in play (wheel, right/middle drag, Home); the left button is the tool's.
+- Live checks: `checkPlan(plan, NEEDS_FIXTURES)` listed on the right (click to centre) and crossed in red on the plan. The derived roof is drawn, as in play (`render/deck.ts`, `ShipLook` with no wear).
+- `sim/builder.ts`: `History` (`apply`/`undo`/`redo`, snapshots, 200 deep, a no-op edit is no step), edits (`setTile`, `trimDeck`, `resizeDeck`, `moveDeck`, `addDeck`, `removeDeck`, `addRoom`/`updateRoom`/`removeRoom`, `addFixture`/`updateFixture`/`removeFixture`/`moveFixture`, `cycleCell`, `cycleUse`, `setStart`, `shiftFrame`), `planSource` (the ship file: a glyph drawing as a comment, `FIXTURE_GLYPH`, then the data with frame-y row numbers), `constName`, `blankPlan`.
+- Endpoint (`vite.config.ts` `shipEndpoint`, `apply: 'serve'`): `GET /__ships`, `GET /__ships/<id>` (the data via `ssrLoadModule`), `POST /__ships/<id>` (writes the file, keeping its leading comment). The builder's page imports no ship file, so a save doesn't reload it.
+- A new ship is saved as its file but isn't played until it is added to `PLANS` in `sim/plans.ts`.
+- Tests: `tests/builder.test.ts` (every ship's file reads back the same; edits; undo/redo).

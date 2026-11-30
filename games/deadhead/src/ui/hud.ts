@@ -2,11 +2,12 @@
 // bound), the roster on the left, the ship's status, supplies, and alerts on the right, the log below.
 // Every control is a click; keys are shortcuts (SPEC 18.3).
 
+import { COMPONENT_GROUPS } from '../content/ships/components.ts';
 import { say } from '../content/text/text.ts';
 import { FAULT, HOUR } from '../content/tuning.ts';
 import { calendar, daysToPayday } from '../sim/clock.ts';
 import { lapseRefused } from '../sim/commands.ts';
-import { component, roomAt, type Plan } from '../sim/deck.ts';
+import { roomAt, workSpot, type Plan } from '../sim/deck.ts';
 import { timeToRun } from '../sim/flight.ts';
 import { band, part, points } from '../sim/ship.ts';
 import type { Command, GameState, Speed } from '../sim/state.ts';
@@ -45,7 +46,15 @@ function setter() {
   };
 }
 
-export function createHud(host: HTMLElement, on: { command(cmd: Command): void; newRun(): void; panel(what: 'map' | 'almanac' | 'logbook'): void }, version: string): Hud {
+export interface HudActions {
+  command(cmd: Command): void;
+  newRun(): void;
+  panel(what: 'map' | 'almanac' | 'logbook'): void;
+  /** An alert was clicked: centre the view on it (SPEC 18.2). */
+  focus(alert: number): void;
+}
+
+export function createHud(host: HTMLElement, on: HudActions, version: string): Hud {
   const set = setter();
   const root = el('div', 'screen', host);
 
@@ -90,6 +99,10 @@ export function createHud(host: HTMLElement, on: { command(cmd: Command): void; 
   const supplies = el('div', 'supplies', right);
   el('h2', '', right).textContent = say('panel.alerts');
   const alerts = el('div', 'alerts', right);
+  alerts.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-alert]');
+    if (a) on.focus(Number(a.dataset.alert));
+  });
   const plate = el('div', 'plate', right);
 
   const bottom = el('footer', 'bottom', root);
@@ -152,17 +165,22 @@ export function createHud(host: HTMLElement, on: { command(cmd: Command): void; 
       const hull = s.sector.ships[s.ship.note]!;
       set(plate, esc(sayIn(s, 'plate.line', { yard: hull.yard >= 0 ? `#l${hull.yard}` : '@plate.beyond', year: hull.built, version })));
       const exact = exactKnown(s);
+      // The ship's components in their groups (SPEC 8.3), a band word and shape for each.
       set(
         status,
-        s.ship.components
-          .map((c) => {
-            const b = band(c.condition);
-            const st = BAND_STYLE[b];
-            const word = exact ? say('status.exact', { band: `@band.${b}`, condition: points(c.condition) }) : say(`band.${b}`);
-            const fault = c.fault ? ` <span class="fault">▲ ${esc(say('status.fault'))}</span>` : '';
-            return `<div class="row"><span class="name">${esc(say(`component.${c.id}`))}</span><span class="band" style="color:${st.colour}">${st.mark} ${esc(word)}</span>${fault}</div>`;
-          })
-          .join(''),
+        COMPONENT_GROUPS.map((g) => {
+          const rows = g.components
+            .map((id) => s.ship.components.find((c) => c.id === id))
+            .filter((c) => c !== undefined)
+            .map((c) => {
+              const b = band(c.condition);
+              const st = BAND_STYLE[b];
+              const word = exact ? say('status.exact', { band: `@band.${b}`, condition: points(c.condition) }) : say(`band.${b}`);
+              const fault = c.fault ? ` <span class="fault">▲ ${esc(say('status.fault'))}</span>` : '';
+              return `<div class="row"><span class="name">${esc(say(`component.${c.id}`))}</span><span class="band" style="color:${st.colour}">${st.mark} ${esc(word)}</span>${fault}</div>`;
+            });
+          return rows.length ? `<div class="group">${esc(say(`group.${g.id}`))}</div>${rows.join('')}` : '';
+        }).join(''),
       );
       set(supplies, `<div class="row num">${esc(say('supply.spares', { n: s.ship.spares }))}</div>`);
       set(
@@ -172,7 +190,7 @@ export function createHud(host: HTMLElement, on: { command(cmd: Command): void; 
           : s.alerts
               .map((a) => {
                 const c = part(s, a.component);
-                const work = component(plan, a.component)?.work;
+                const work = workSpot(plan, a.component);
                 const room = work ? roomAt(plan, work) : null;
                 const left = c.fault ? FAULT.shutdownDs - c.fault.age : 0;
                 const secs = Math.max(0, Math.ceil(left / 10));
@@ -184,7 +202,7 @@ export function createHud(host: HTMLElement, on: { command(cmd: Command): void; 
                   room: room ? `@room.${room.kind}` : '',
                   clock: clockText,
                 });
-                return `<div class="alert">▲ ${esc(text)}</div>`;
+                return `<div class="alert" data-alert="${a.id}" title="${esc(say('alert.focus'))}">▲ ${esc(text)}</div>`;
               })
               .join(''),
       );

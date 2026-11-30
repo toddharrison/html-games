@@ -11,7 +11,7 @@ This game is one workspace in the html-games monorepo. The repo-wide rules (layo
 4. Then the code.
 
 ## Status
-**M0 (the deck) is built** (2026-11-29, `f6c711d`): the workspace, the guards, RNG streams, the fixed step and commands, the Dray's deck plan drawn, walking, stations, one scripted flight with a drive fault and a repair, saves, and two golden replays. **M1a (the sector) is built** (uncommitted): a sector's history simulated from a seed (`src/sim/sector/`), `npm run sector`, `npm run sweep`, the application form, the generation screen, the chart, the gazetteer, the logbook. The user reads chronicles before M1b; state in [docs/TODO.md](docs/TODO.md). What exists is in [docs/FEATURES.md](docs/FEATURES.md). Commands: `npm run dev|test|typecheck|build|tour|sector|sweep -w deadhead`. Stack: TypeScript 7, Vite 8, Vitest 5, fast-check 4, no game framework, no runtime dependencies; `@html-games/sound` is the one import from outside this folder. Snowline ([games/snowline/](../snowline/)) is the model for project setup, layers, and tooling.
+**M0 (the deck) is built** (2026-11-29, `f6c711d`): the workspace, the guards, RNG streams, the fixed step and commands, the Dray's deck plan drawn, walking, stations, one scripted flight with a drive fault and a repair, saves, and two golden replays. **M1a (the sector) is built** (uncommitted): a sector's history simulated from a seed (`src/sim/sector/`), `npm run sector`, `npm run sweep`, the application form, the generation screen, the chart, the gazetteer, the logbook. **M1s (the ships) is built** (uncommitted): fixtures and decks of their own size, the Dray redrawn and the Whippet and Bullock as plans (`src/content/ships/`), 17 components, the zoomable deck view, the ship builder (`/builder.html`, dev server only). The user reads chronicles before M1b; state in [docs/TODO.md](docs/TODO.md). What exists is in [docs/FEATURES.md](docs/FEATURES.md). Commands: `npm run dev|test|typecheck|build|tour|sector|sweep -w deadhead`. Stack: TypeScript 7, Vite 8, Vitest 5, fast-check 4, no game framework, no runtime dependencies; `@html-games/sound` is the one import from outside this folder. Snowline ([games/snowline/](../snowline/)) is the model for project setup, layers, and tooling.
 
 ## Source of truth
 - **The spec** is the design. A README is a short public summary; if they disagree, the spec wins.
@@ -25,7 +25,8 @@ This game is one workspace in the html-games monorepo. The repo-wide rules (layo
 - **The UI issues commands; only the sim changes state (SPEC 17.4).**
 - **The sector's history is worth its time (SPEC 5.2).** Depth and causes before speed: nothing in the present is dealt from a table without a cause in the chronicle. Tests use short histories.
 - **One body, one job (SPEC 2.1).** Nothing on the ship happens without a person standing where it happens.
-- **All decks on screen at once (SPEC 2.2).** No deck switching.
+- **All decks on screen at once (SPEC 2.2).** No deck switching; the view zooms and scrolls, fitting every deck by default.
+- **Ship plans are checked (SPEC 8.12).** `sim/plan.ts` runs in the tests and the builder; `getPlan` refuses a plan that fails. Edit ships in the builder or by hand; a new ship joins `PLANS` in `sim/plans.ts`.
 - **A new screen is a thing in the world first (SPEC 18.6):** a form, a letter, a chalkboard, before it is a menu.
 - **Events, traits, banter, and text are data** in `src/content/` (SPEC 14.1, 18.4). No strings in sim or UI code.
 - **Tuning:** build numbers marked *(tuning)* as written, report the bot's numbers, and change them only when the user asks (SPEC 17.7).

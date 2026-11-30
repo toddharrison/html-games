@@ -4,14 +4,15 @@
 import { describe, expect, it } from 'vitest';
 import { FAULT } from '../src/content/tuning.ts';
 import { applyCommand } from '../src/sim/commands.ts';
-import { getPlan } from '../src/sim/deck.ts';
+import { fixture, workSpot } from '../src/sim/deck.ts';
+import { getPlan } from '../src/sim/plans.ts';
 import { manned, route } from '../src/sim/flight.ts';
 import { nameAt } from '../src/sim/sector/tell.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
 import { band, part, points } from '../src/sim/ship.ts';
 import type { GameState, Node } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
-import { destinations, rateTenths } from '../src/sim/tasks.ts';
+import { destinations, rateTenths, stationSpot } from '../src/sim/tasks.ts';
 import { clickFor, hoverText, targetAt } from '../src/ui/targets.ts';
 
 const plan = getPlan('dray');
@@ -41,7 +42,7 @@ describe('tasks', () => {
     expect(manned(s, 'helm')).toBe(false);
     steps(s, 400);
     expect(manned(s, 'helm')).toBe(true);
-    expect(s.people[0]!.at).toEqual({ deck: 0, x: 7, y: 3 });
+    expect(s.people[0]!.at).toEqual(stationSpot(plan, 'helm'));
     steps(s, 4000);
     expect(manned(s, 'helm')).toBe(true);
   });
@@ -66,7 +67,7 @@ describe('tasks', () => {
     expect(f.done).toBeGreaterThan(0);
     expect(f.done).toBeLessThan(f.need);
     const done = f.done;
-    applyCommand(s, { c: 'walk', who: CAPTAIN, to: { deck: 1, x: 7, y: 24 } });
+    applyCommand(s, { c: 'walk', who: CAPTAIN, to: { deck: 1, x: 12, y: 15 } });
     steps(s, 100);
     expect(part(s, 'drive').fault!.done).toBe(done);
     applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' });
@@ -77,7 +78,8 @@ describe('tasks', () => {
   it('a repair takes its work at the captain rate (skill 2: 1.0x), uses a spare, and leaves a patch', () => {
     const s = withFault('rate');
     s.people[0]!.skills.mechanics = 2;
-    const w = { deck: 1, x: 7, y: 32 };
+    const ws = workSpot(plan, 'drive')!;
+    const w = { deck: ws.deck, x: ws.x, y: ws.y };
     s.people[0]!.at = w;
     applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' });
     steps(s, FAULT.repairDs - 1);
@@ -103,8 +105,8 @@ describe('the station menu and hover text (SPEC 18.3)', () => {
   const s = newGame('menu');
 
   it('the helm offers the helm, casting off, and walking there', () => {
-    const t = targetAt(s, plan, { deck: 0, x: 7, y: 3 })!;
-    expect(t.kind).toBe('station');
+    const t = targetAt(s, plan, stationSpot(plan, 'helm')!)!;
+    expect(t.kind).toBe('fixture');
     const what = clickFor(s, plan, t) as { menu: { label: string; cmd: unknown }[] };
     const ports = destinations(s).map((to) => `Cast off for ${nameAt(s.sector, `#l${to}`)}, ${route(s, s.ship.docked!, to)!.hours} hours out`);
     expect(ports.length).toBeGreaterThan(0);
@@ -115,7 +117,7 @@ describe('the station menu and hover text (SPEC 18.3)', () => {
     const f = newGame('underway');
     f.ship.docked = null;
     f.flight = { from: 0, to: 1, done: 0, need: 100, faultAt: -1 };
-    const what = clickFor(f, plan, targetAt(f, plan, { deck: 0, x: 7, y: 3 })!) as { menu: { cmd: unknown; why?: string }[] };
+    const what = clickFor(f, plan, targetAt(f, plan, stationSpot(plan, 'helm')!)!) as { menu: { cmd: unknown; why?: string }[] };
     expect(what.menu.find((m) => m.cmd === null)?.why).toBe('why.notDocked');
   });
 
@@ -129,7 +131,7 @@ describe('the station menu and hover text (SPEC 18.3)', () => {
       if (!t) continue;
       lines.push(hoverText(s, plan, t));
       const what = clickFor(s, plan, t);
-      if (t.kind === 'station' || t.kind === 'component') expect(what && 'menu' in what, `${t.kind} ${n.x},${n.y}`).toBe(true);
+      if (t.kind === 'fixture' && fixture(plan, t.id)!.use.length > 0 && !fixture(plan, t.id)!.external) expect(what && 'menu' in what, `${t.kind} ${n.x},${n.y}`).toBe(true);
       if (what && 'menu' in what) for (const m of what.menu) lines.push(m.label);
     }
     for (const l of lines) {
@@ -139,11 +141,12 @@ describe('the station menu and hover text (SPEC 18.3)', () => {
 
   it('shows exact condition only with the engine console manned', () => {
     const t = newGame('exact');
-    const drive = { kind: 'component' as const, id: 'drive' as const, at: { deck: 1, x: 6, y: 34 } };
+    const f = fixture(plan, 'drive')!;
+    const drive = { kind: 'fixture' as const, id: 'drive', at: { deck: f.deck, x: f.x, y: f.y } };
     const d = part(t, 'drive');
-    expect(hoverText(t, plan, drive)).toBe(`Drive: ${band(d.condition)}. Click to work on it.`);
+    expect(hoverText(t, plan, drive)).toBe(`The drive. Drive: ${band(d.condition)}. Click for what you can do here.`);
     applyCommand(t, { c: 'man', who: CAPTAIN, station: 'engine' });
-    steps(t, 600);
-    expect(hoverText(t, plan, drive)).toBe(`Drive: ${band(d.condition)}, ${points(d.condition)} of ${points(d.ceiling)}. Click to work on it.`);
+    steps(t, 900);
+    expect(hoverText(t, plan, drive)).toBe(`The drive. Drive: ${band(d.condition)}, ${points(d.condition)} of ${points(d.ceiling)}. Click for what you can do here.`);
   });
 });

@@ -3,9 +3,20 @@
 The hand-off between sessions and the checklist. Rules: SPEC 19.3. Update the hand-off notes after every task.
 
 ## Hand-off notes
-- **Done:** M1a, every item below (2026-11-30, `aae101b`). FEATURES §12-16. deadhead: 269 tests, typecheck, build, tour (20 shots in `renders/tour/`), sweep (1,000 default sectors and 243 of every form) all pass. Goldens `9e648655` / `2d67f086`. The user's "ships land" decision is in (SPEC 5.4).
-- **Waiting on the user:** reading chronicles from several seeds (playtest queue) before M1b; Q18-Q20; the provisional M1a rows at the top of `spec/20-decisions.md`.
-- **Next:** M1s (the ships), which doesn't wait on the chronicles: write its checklist first (SPEC 19.1 M1s, [ships.md](ships.md)). M1b only once the user has read the chronicles. Collapse M1a to one line when the user accepts it.
+- **Done:** M1s, every item below (2026-11-30, uncommitted). FEATURES §5-6, §8, §14 (goldens), §17 camera, §18 builder. deadhead: 328 tests, typecheck, build, tour (28 shots in `renders/tour/`, no page errors; the builder shows 0 problems on all three ships). Root test, typecheck, build pass; `builder.html` is not in `dist/`. Goldens `f686d65d` / `4fbe23e3` (M1a: `9e648655` / `2d67f086`). Save schema 3. Version 0.1.0.
+- **Waiting on the user:** playtest M1s (queue below): the Dray's look, the zoom, the builder; the provisional M1s rows at the top of `spec/20-decisions.md` (the fixes to the three sketches among them). Still: reading chronicles before M1b; Q18 and Q20 kept for now (discuss at playtest); the provisional M1a rows.
+- **Next:** M1b only once the user has read the chronicles and seen M1s. Collapse M1a and M1s to one line each when the user accepts them.
+
+## M1s: the ships
+Read for all of it: [ships.md](ships.md) (the approved sketches and the user's directions, which are requirements), SPEC 20's block "2026-11-29: the ship design pass", SPEC 8.1-8.3, 8.12, 18.1-18.2. Per item, the sections named. Version stays 0.1.0.
+
+- [x] 1. **Spec.** The design pass written into the sections it changes, rules not narrative, pointing to ships.md for drawings: 2.2 (zoomable view, fit-all default), 8.1 (decks of any size and shape in one frame; tiles `~` open, `=` catwalk, `%` superstructure; the roof surface derived; fixtures), 8.2 (stations are fixtures with use spots), 8.3 (17 components in groups, each with its fixtures; which are live before M3), 8.6 (EVA in flight; the belly only landed or docked), 8.9 (footprint, not length), 18.2 (the camera). (SPEC 2.2, 8, 18.2)
+- [x] 2. **Camera.** Zoom from fit-all to 48 px a tile (wheel at the cursor, +/-, pinch, trackpad pinch); pan (middle or right drag, arrows, drag on empty space), clamped; Home and double-click on empty space go back to fit-all; edge markers for alerts off screen; a click on an alert centres it; screen to tile through the camera; kept per run in `deadhead/view`. Render and UI only; tests for the maths. (SPEC 2.2, 18.2, 18.3)
+- [x] 3. **Fixture format.** Fixtures (`id kind deck x y shape use component? external?`; shape `X` blocks, `o` is part of it but can be stood on, `.` is not part; use spots relative to the fixture, may sit inside it) replace stations and footprints; tiles `~ = %`; decks of their own size placed in one frame; the roof surface derived; `sim/plan.ts` checks (SPEC 8.12's list plus: start stands, every walkable tile reachable, superstructure joined to the hull, interior fixtures inside, external outside). Interior paths never use roof, superstructure, or open tiles. The M0 Dray migrated first with goldens identical. (SPEC 8.1, 8.2, 8.12, 9.1)
+- [x] 4. **The ship builder.** `builder.html`, dev server only; entry `platform/builder.ts`, screen `ui/builder/`, model and edits `sim/builder.ts`, serialiser to a ship file; a Vite plugin (serve only) to list, load, and save `src/content/ships/<id>.ts`. Tiles, decks (add, remove, resize, offset), rooms, fixtures (kind, shape, use spots, component, external), the start; the derived roof shown; live checks on the plan; undo and redo. Drawn with `render/`. (SPEC 8.12, 17.6)
+- [x] 5. **Components and the Dray redrawn** (one item: the new components need the new plan's fixtures, and the plan needs them). The 17 components in `content/ships/components.ts` (groups), in `GameState` (schema 3), their start condition from her past (the old eight as M1a; the new ones age at their own rates); the ship panel in groups; only the drive fault and the helm are live. The Dray from ships.md v5: every fixture kind drawn in the worn look, the roof, superstructure, external fixtures, the open hold under the gallery; the first flight still works (helm, drive fault, repair at the drive's new spot); goldens regenerated deliberately (old to new reported); tests and tour updated. (SPEC 8.3, 8.9, 8.11, 18.1, 17.4)
+- [x] 6. **The Whippet and the Bullock** as plan data from ships.md; all three pass the checks (a test); seen in the builder (`?ship=`). Not playable until M3. (SPEC 8.9)
+- [x] 7. **Docs and checks.** FEATURES entries, README if needed, the playtest queue; root test, typecheck, build; tour screenshots looked at. (SPEC 19.3)
 
 ## M1a: the sector
 Read for all of it: SPEC 5 (`05-sector.md`, `05-history.md`), 17.3, 17.6. Per item, the sections named. The rule: depth and causes before speed; nothing in the present is dealt from a table without a cause in the chronicle. Tests use short histories (`years` about 40).
@@ -40,9 +51,15 @@ Read for all of it: SPEC 5 (`05-sector.md`, `05-history.md`), 17.3, 17.6. Per it
 - Found in M1a: the system map's labels overlap where ports crowd one body or a lane marker sits close (e.g. `tour-1`, the Valona system: Marano 20d, Vala Tanks, The Valona Gate).
 - The top bar overflows at 1366 px wide: the resume note ("You pick up where you…") is cut off at the right edge.
 
+- Found in M1s: EVA pathing over the roof and superstructure, and docked or landed access to the belly, are M3 (SPEC 8.6); external fixtures have no use spots yet.
+- Found in M1s: the Bullock side by side fits at about 12 px a tile at 1366 × 768 (the camera answers it; revisit when she is played, M3).
+- Found in M1s: a fault names a component, not a fixture (SPEC 8.2 says from M3 it names one fixture); the repair goes to the component's first inside use spot.
+- Found in M1s: the builder can't add a new ship to `PLANS` (`sim/plans.ts`); do it by hand. Its edits to a ship file drop hand-written comments below the file's header.
+- Found in M1s: no cargo yet, so the hold is bare (M1b); hidden compartments are M4.
+- Found in M1s: the builder's fit-all view uses only about half the canvas height (lots of empty margin); some room labels still sit over fixtures at the fitted view (e.g. the Dray's captain's cabin).
+
 ## Later (one line each until current)
 - **M0** The deck (2026-11-29, `f6c711d`).
-- **M1s** The ships (SPEC 19.1): the 2026-11-29 ship design pass. Write its checklist first; build the ship builder before redrawing the three plans. The approved sketches and the pass's notes are in [ships.md](ships.md).
 - **M1b** The trade
 - **M2** Crew
 - **M3** Upkeep
@@ -51,6 +68,7 @@ Read for all of it: SPEC 5 (`05-sector.md`, `05-history.md`), 17.3, 17.6. Per it
 - **Phase 2** M6–M10, each after a design pass (SPEC 19.2)
 
 ## Playtest queue
+- **M1s, the ships.** `npm run dev -w deadhead`, start a run. Judge the Dray at the fitted view (squat? cramped? full of equipment? an interesting silhouette? readable at about 20 px?), then zoom (wheel, pinch, + -), pan (right or middle drag, drag on empty space, arrows), Home; the open hold under the gallery; the roof and radiators; the ship panel's 17 rows. Fly the first flight and, when the fault comes, zoom in on the bridge: the edge marker, then click the alert. The builder: `http://localhost:5173/builder.html` (`?ship=whippet`, `?ship=bullock`): paint, rooms, fixtures (Place, Shape, Use spots), decks, undo, save (it writes `src/content/ships/<id>.ts`). Judge the Whippet and the Bullock as drawn, and the fixes made to the sketches (SPEC 20, 2026-11-30).
 - **M1a, chronicles (before M1b).** `npm run sector -w deadhead -- <seed>` prints a sector (add `--brief` for no chronicle, `--fame 2` for the well-known entries only); `--why "<name>"` the chain behind a person, place, polity, concern, or ship; `--life "<name>"` one life. Try seeds `first-landing`, `s3`, `c7`, `tour-1`, and the form's options (`--temper warTorn --start war`, `--size large --years 300`). Judge: do two seeds tell different stories? Do the causes make sense? Names?
 - **M1a, the page.** `npm run dev -w deadhead`: the application (sign, or fill in Part B), the clerk's screen (watch or skip), then M for the chart (click a system, then a port), A for the gazetteer (Governments, a government, *why?*), and the desk's *Read the logbook*. Judge: the form's feel and length, the watch's pace (Q19), what the gazetteer should hold back.
 - **M0, the deck and the first flight.** `npm run dev -w deadhead`, open the page. Click around the deck (both decks; climb by clicking a tile on the other deck); hover things. Click the helm (bridge, top of the upper deck), "Cast off for Pell's Rest"; once under way press Lapse (or L). The drive's fault pauses the game: click the drive (engine room, bottom of the lower deck), "Repair it", press Go on (Space). Back at the helm, Lapse to the dock. Reload the page to see it resume. Judge: the look (worn enough? tiles big enough?), walking pace, the repair's length in real time (Q16), and whether lapse as a toggle is enough for now.

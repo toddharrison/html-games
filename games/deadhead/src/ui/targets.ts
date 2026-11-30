@@ -1,34 +1,36 @@
 // What is under the mouse, what hovering it says, and what clicking it offers (SPEC 18.3). Pure over state,
 // so tests can check every hover line and menu without a browser.
 
-import type { ComponentId } from '../content/ships/format.ts';
 import { say } from '../content/text/text.ts';
 import { sayIn } from './words.ts';
 import { FAULT, MINUTE } from '../content/tuning.ts';
-import { componentAt, component, roomAt, stationAt, station, tileAt, type Plan } from '../sim/deck.ts';
+import { canStand, fixture, fixtureAt, index, inside, roomAt, tileAt, type Plan } from '../sim/deck.ts';
 import { manned, route } from '../sim/flight.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
 import { band, part, points } from '../sim/ship.ts';
 import type { Command, GameState, Node, Person } from '../sim/state.ts';
-import { componentChoices, stationChoices } from '../sim/tasks.ts';
+import { componentChoices, stationChoices, stationSpot } from '../sim/tasks.ts';
 
 export type Target =
   | { kind: 'person'; id: number; at: Node }
-  | { kind: 'station'; id: string; at: Node }
-  | { kind: 'component'; id: ComponentId; at: Node }
+  | { kind: 'fixture'; id: string; at: Node }
   | { kind: 'floor'; at: Node }
   | { kind: 'wall'; at: Node }
-  | { kind: 'hatch'; at: Node };
+  | { kind: 'hatch'; at: Node }
+  | { kind: 'roof'; at: Node }
+  | { kind: 'super'; at: Node };
 
 export function targetAt(s: GameState, plan: Plan, n: Node): Target | null {
+  if (!inside(plan, n)) return null;
   const t = tileAt(plan, n);
-  if (t === 'void') return null;
+  // An open tile looks down into the deck below: a click there is a click on what is below.
+  if (t === 'open') return n.deck + 1 < plan.decks ? targetAt(s, plan, { ...n, deck: n.deck + 1 }) : null;
   const p = s.people.find((q) => q.at.deck === n.deck && q.at.x === n.x && q.at.y === n.y && q.path.length === 0);
   if (p) return { kind: 'person', id: p.id, at: n };
-  const st = stationAt(plan, n);
-  if (st) return { kind: 'station', id: st.id, at: n };
-  const c = componentAt(plan, n);
-  if (c) return { kind: 'component', id: c, at: n };
+  const f = fixtureAt(plan, n);
+  if (f) return { kind: 'fixture', id: f.id, at: n };
+  if (t === 'void') return plan.roof[index(plan, n)] ? { kind: 'roof', at: n } : null;
+  if (t === 'super') return { kind: 'super', at: n };
   if (t === 'wall') return { kind: 'wall', at: n };
   if (t === 'hatch') return { kind: 'hatch', at: n };
   return { kind: 'floor', at: n };
@@ -40,7 +42,7 @@ export function taskText(s: GameState, plan: Plan, p: Person): string {
   if (!t) return say(p.path.length > 0 ? 'task.walking' : 'task.none');
   if (t.kind === 'repair') return say(t.doing ? 'task.repair' : 'task.repairGoing', { part: `@part.${t.component}` });
   if (t.kind === 'depart') return sayIn(s, 'task.depart', { place: `#l${t.to}` });
-  const name = lower(say(`station.${station(plan, t.station)?.kind}`));
+  const name = lower(say(`fixture.${fixture(plan, t.station)?.kind}`));
   return say(t.doing ? 'task.man' : 'task.going', { station: name });
 }
 
@@ -48,7 +50,7 @@ function lower(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
-/** The exact condition shows only with someone on the engine console (SPEC 8.4, 9.3). */
+/** The exact condition shows only with someone on the engine board (SPEC 8.4, 9.3). */
 export function exactKnown(s: GameState): boolean {
   return manned(s, 'engine');
 }
@@ -57,25 +59,34 @@ export function hoverText(s: GameState, plan: Plan, t: Target): string {
   switch (t.kind) {
     case 'person':
       return say('hover.captain', { task: taskText(s, plan, s.people.find((p) => p.id === t.id)!) });
-    case 'station':
-      return say('hover.station', { station: `@station.${station(plan, t.id)!.kind}` });
-    case 'component': {
-      const c = part(s, t.id);
-      const slots = { component: `@component.${t.id}`, band: `@band.${band(c.condition)}` };
-      if (c.fault) return say('hover.componentFault', { ...slots, fault: `@fault.${c.fault.kind}` });
-      if (exactKnown(s)) return say('hover.componentExact', { ...slots, condition: points(c.condition), ceiling: points(c.ceiling) });
-      return say('hover.component', slots);
+    case 'fixture': {
+      const f = fixture(plan, t.id)!;
+      const name = `@fixture.${f.kind}`;
+      if (!f.component) return say(f.external ? 'hover.fixtureOutside' : 'hover.fixture', { fixture: name });
+      const c = part(s, f.component);
+      const slots = { fixture: name, component: `@component.${f.component}`, band: `@band.${band(c.condition)}` };
+      if (c.fault) return say('hover.partFault', { ...slots, fault: `@fault.${c.fault.kind}` });
+      if (exactKnown(s)) return say('hover.partExact', { ...slots, condition: points(c.condition), ceiling: points(c.ceiling) });
+      return say('hover.part', slots);
     }
     case 'wall':
       return say('hover.wall');
     case 'hatch':
       return say('hover.hatch');
+    case 'roof':
+      return say('hover.roof', { deck: lower(say(`deck.${plan.deckIds[t.at.deck + 1]}`)) });
+    case 'super':
+      return say('hover.super');
     case 'floor': {
       const tile = tileAt(plan, t.at);
-      if (tile === 'ladder') return say('hover.ladder', { deck: lower(say(`deck.${plan.deckIds[t.at.deck === 0 ? 1 : 0]}`)) });
+      if (tile === 'ladder') {
+        const other = [t.at.deck - 1, t.at.deck + 1].find((d) => tileAt(plan, { ...t.at, deck: d }) === 'ladder') ?? t.at.deck;
+        return say('hover.ladder', { deck: lower(say(`deck.${plan.deckIds[other]}`)) });
+      }
       if (tile === 'door') return say('hover.door');
       const room = roomAt(plan, t.at);
-      return room ? say('hover.floor', { room: `@room.${room.kind}` }) : say('hover.floorNoRoom');
+      if (!room) return say('hover.floorNoRoom');
+      return say(tile === 'catwalk' ? 'hover.catwalk' : 'hover.floor', { room: `@room.${room.kind}` });
     }
   }
 }
@@ -97,6 +108,8 @@ export function clickFor(s: GameState, plan: Plan, t: Target): { cmd: Command } 
       return { cmd: { c: 'walk', who, to: t.at } };
     case 'wall':
     case 'hatch':
+    case 'roof':
+    case 'super':
       return null;
     case 'person': {
       const p = s.people.find((q) => q.id === t.id)!;
@@ -104,13 +117,13 @@ export function clickFor(s: GameState, plan: Plan, t: Target): { cmd: Command } 
       if (p.task) items.push({ label: say('menu.standDown'), cmd: { c: 'standDown', who } });
       return items.length > 0 ? { menu: items } : null;
     }
-    case 'station': {
-      const st = station(plan, t.id)!;
+    case 'fixture': {
+      const f = fixture(plan, t.id)!;
       const items: MenuItem[] = [];
       for (const ch of stationChoices(s, plan, t.id)) {
         if (ch.act === 'man') {
           const label =
-            st.kind === 'helm' ? say('menu.manHelm') : st.kind === 'engine' ? say('menu.manEngine') : say('menu.man', { station: lower(say(`station.${st.kind}`)) });
+            f.kind === 'helm' ? say('menu.manHelm') : f.kind === 'board' ? say('menu.manEngine') : say('menu.man', { station: lower(say(`fixture.${f.kind}`)) });
           items.push({ label, cmd: { c: 'man', who, station: t.id }, ...(ch.why ? { why: ch.why } : {}) });
         } else if (ch.act === 'read') {
           items.push({ label: say('menu.logbook'), cmd: { c: 'man', who, station: t.id }, open: 'logbook' });
@@ -123,18 +136,18 @@ export function clickFor(s: GameState, plan: Plan, t: Target): { cmd: Command } 
           }
         }
       }
-      items.push({ label: say('menu.walk'), cmd: { c: 'walk', who, to: t.at } });
-      return { menu: items };
-    }
-    case 'component': {
-      const items: MenuItem[] = [];
-      for (const ch of componentChoices(s, plan, t.id)) {
+      // Repair is offered when there is something to repair (the hover line gives the band otherwise).
+      if (f.component && part(s, f.component).fault) {
         const label = say('menu.repair', { minutes: Math.ceil(FAULT.repairDs / MINUTE) });
-        items.push(ch.ok ? { label, cmd: { c: 'repair', who, component: t.id } } : { label, cmd: null, why: ch.why ?? '' });
+        if (f.external) items.push({ label, cmd: null, why: 'why.outside' });
+        else
+          for (const ch of componentChoices(s, plan, f.component)) {
+            items.push(ch.ok ? { label, cmd: { c: 'repair', who, component: f.component } } : { label, cmd: null, why: ch.why ?? '' });
+          }
       }
-      const w = component(plan, t.id)?.work;
-      if (w) items.push({ label: say('menu.walk'), cmd: { c: 'walk', who, to: { deck: w.deck, x: w.x, y: w.y } } });
-      return { menu: items };
+      const spot = stationSpot(plan, t.id);
+      if (spot && canStand(plan, spot)) items.push({ label: say('menu.walk'), cmd: { c: 'walk', who, to: spot } });
+      return items.length > 0 ? { menu: items } : null;
     }
   }
 }

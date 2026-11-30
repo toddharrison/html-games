@@ -5,7 +5,7 @@
 import { SKILLS, START, BACKGROUNDS } from '../content/start.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import { CONDITION_POINT, HOUR } from '../content/tuning.ts';
-import { getPlan } from './deck.ts';
+import { getPlan } from './plans.ts';
 import { makeStreams } from './rng.ts';
 import { arrive } from './sector/arrival.ts';
 import { generateSector } from './sector/generate.ts';
@@ -15,7 +15,7 @@ import { presetSetup, setupCode, type Setup } from './setup.ts';
 import type { ComponentState, GameState, Skill } from './state.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 
 export const CAPTAIN = 1;
 

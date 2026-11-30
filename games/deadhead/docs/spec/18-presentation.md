@@ -12,12 +12,14 @@
 ## 18.2 The screen
 | Area | Shows |
 |---|---|
-| Centre | The deck plans, all decks side by side (stacked when the window is narrow), scaled to fit. In port, the port's tabs can cover it. |
+| Centre | The deck plans, all decks side by side (stacked when the window is narrow). In port, the port's tabs can cover it. |
 | Left | The roster: each person's task, fatigue, wounds, and mood as far as the captain can tell |
 | Right | Ship status (each component's band), supplies, alerts, and the scope when there are contacts |
 | Top | Date and time, pace and speed, marks, days to payday, the destination and hours to run |
 | Bottom | The log and banter |
 | Over it | The map, the planner, events, and the almanac open as panels |
+
+**The camera** (decided by the user). Fitting every deck is the default and the zoom-out limit. Zoom in to about 48 px a tile; pan, held to the ship. Home, or a double-click on empty space, goes back to fitting every deck. Trouble off screen is marked at the edge of the view, and clicking an alert, in the panel or at the edge, centres it. The camera is UI state, kept per run in `deadhead/view`, not in `GameState`. A deck's roof surface (SPEC 8.1) is drawn on the plan of the deck above, dimmer, with its seams, wear, and external fixtures; open tiles show the deck below.
 
 ## 18.3 Controls
 Mouse first; every action has a click. Keys are shortcuts.
@@ -28,6 +30,9 @@ Mouse first; every action has a click. Keys are shortcuts.
 | Use a station, work on a component | Click it, then pick from its short menu |
 | Select a crew member | Click them, or their roster row, or Tab |
 | Order the selected crew member | Click a tile, station, or component |
+| Zoom | Wheel (at the cursor), pinch, + and − |
+| Pan | Drag with the middle or right button, or with the left on empty space; arrow keys |
+| See the whole ship | Home, or double-click empty space |
 | Pause | Space |
 | Speed | 1, 2, 3 |
 | Map, planner, almanac, notebook | M, P, A, N, or their buttons |

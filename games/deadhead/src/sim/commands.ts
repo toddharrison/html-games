@@ -1,11 +1,12 @@
 // Commands (SPEC 17.4): the only way the UI changes anything. Each is checked and applied at a step
 // boundary; one that can't be carried out is refused (false) and changes nothing.
 
-import { canStand, component, getPlan, station } from './deck.ts';
+import { canStand, workSpot } from './deck.ts';
+import { getPlan } from './plans.ts';
 import { route } from './flight.ts';
 import { part } from './ship.ts';
 import type { Command, GameState, Person, Task } from './state.ts';
-import { taskPlace } from './tasks.ts';
+import { stationSpot, taskPlace } from './tasks.ts';
 import { halt, sendTo } from './walk.ts';
 
 function person(s: GameState, id: number): Person | null {
@@ -50,8 +51,8 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
     }
     case 'man': {
       const p = person(s, cmd.who);
-      if (!p || !station(plan, cmd.station)) return false;
-      return assign(s, p, { kind: 'man', station: cmd.station, doing: false });
+      if (!p || !stationSpot(plan, cmd.station, cmd.spot)) return false;
+      return assign(s, p, cmd.spot === undefined ? { kind: 'man', station: cmd.station, doing: false } : { kind: 'man', station: cmd.station, spot: cmd.spot, doing: false });
     }
     case 'depart': {
       const p = person(s, cmd.who);
@@ -60,7 +61,7 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
     }
     case 'repair': {
       const p = person(s, cmd.who);
-      if (!p || !component(plan, cmd.component)?.work) return false;
+      if (!p || !workSpot(plan, cmd.component)) return false;
       if (!part(s, cmd.component).fault || s.ship.spares <= 0) return false;
       return assign(s, p, { kind: 'repair', component: cmd.component, doing: false });
     }

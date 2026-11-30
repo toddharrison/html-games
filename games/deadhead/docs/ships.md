@@ -121,4 +121,4 @@ BULLOCK          DECK 1 (top)                 DECK 2 (middle)              DECK 
 28                                                                            dddd         
 
 ## Notes: ship builder (user 2026-11-29: both, dev tool first; in-game = refit within a hull)
-Written into the spec already: SPEC 8.12, 19.1 row M1s ("The ships", between M1a and M1b, holds all of this plan), M9 gets yard refits, 17.6 note, SPEC.md index. STILL TO DO once the M1a agent is done (it is editing these files): TODO.md "Later" list gets the M1s line; 20-decisions.md rows for: cramped squat ships, superstructure/external systems, component list, ships land (agent may add), EVA in flight, roof surface, zoom/scroll camera (SPEC 2.2 change), ship builder. Then write M1s's checklist (spec edits for 2.2, 8.1-8.3, 8.9, 18.2 still to write).
+Written into the spec: SPEC 2.2, 8.1-8.3, 8.6, 8.9, 8.12, 18.2-18.3, 19.1 (M1s), the decision rows in 20; the M1s checklist is in [TODO.md](TODO.md) (2026-11-30).

@@ -14,13 +14,13 @@ Everything anyone does is a **task**: a place, a kind, and an amount of work.
 - Tasks that can fail roll a check when they finish (SPEC 11.2).
 
 ## 9.3 Stations
-What a person at each station does. Unmanned, the station does the least it can.
+A station is a fixture where a job is done, used from one of its use spots (SPEC 8.2). What a person at each does; unmanned, it does the least it can.
 
 | Station | Skill | Manned | Unmanned |
 |---|---|---|---|
 | Helm | Piloting | Full speed; can manoeuvre in a chase (SPEC 10.7); hears the bridge alarms | Autopilot: holds course, adds 10% to the trip, can't manoeuvre |
 | Sensors and comms | Piloting to see, Talking to speak | Double detection range; hails, bluffs, wires | Alarms only, at short range; nobody answers a hail |
-| Engine console | Mechanics | Exact conditions, tells caught early, less fuel burned, can overburn | Bands only; tells missed |
+| Engine board (the engine console) | Mechanics | Exact conditions, tells caught early, less fuel burned, can overburn | Bands only; tells missed |
 | Hold | none | Load, shift, hide, or dump cargo (minutes per ton) | Nothing |
 | Stove | Cooking | Meals that lift mood (SPEC 12.3) | Cold rations |
 | Cot | Medicine | Treats the patient (SPEC 11.5) | The patient rests |

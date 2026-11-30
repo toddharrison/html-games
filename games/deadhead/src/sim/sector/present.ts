@@ -4,12 +4,14 @@
 
 import { GOODS, HARD_GROUND_USES, INDUSTRIES, POPULATION_USES } from '../../content/goods.ts';
 import { OWNER_WEAR, PART_AGEING, POLITY_KINDS, SHIP_PRICE } from '../../content/sector.ts';
+import { COMPONENTS } from '../../content/ships/components.ts';
 import { clamp } from '../math.ts';
 import { distances } from './places.ts';
-import type { ComponentPast, Government, Port, Sector, Start } from './types.ts';
+import type { Government, Port, Sector, Start } from './types.ts';
 import { hasTrait, holdings, hops, livingPlaces, livingPolities, ref, routeDays, sizeOf, type World } from './world.ts';
 
-const PARTS: ComponentPast[] = ['cargoGear', 'comms', 'drive', 'helm', 'hull', 'lifeSupport', 'reactor', 'sensors'];
+/** Every component (SPEC 8.3), in id order. The history marks only its eight; the rest age at their own rates. */
+const PARTS = [...COMPONENTS].sort();
 
 export function governments(w: World): Government[] {
   const s = w.s;

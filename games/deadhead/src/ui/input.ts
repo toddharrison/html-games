@@ -1,11 +1,13 @@
-// Mouse and keys on the deck (SPEC 18.3): click a floor tile to walk, click a station or a component for its
-// short menu, hover anything to hear what it is and what a click does. Space pauses, 1-3 set the speed,
-// L toggles lapse (an M0 stand-in until the planner, SPEC 10.3), Esc closes the menu. Only commands leave here.
+// Mouse and keys on the deck (SPEC 18.3): click a floor tile to walk, click a fixture for its short menu,
+// hover anything to hear what it is and what a click does. Space pauses, 1-3 set the speed, L toggles lapse
+// (an M0 stand-in until the planner, SPEC 10.3), Esc closes the menu. Zoom and pan are the camera's
+// (camera.ts), which sees keys first. Only commands leave here.
 
 import { say } from '../content/text/text.ts';
 import type { Plan } from '../sim/deck.ts';
 import type { Command, GameState, Node } from '../sim/state.ts';
 import { tileAtPoint, type DeckLayout } from '../render/layout.ts';
+import type { CameraControl } from './camera.ts';
 import { clickFor, hoverText, targetAt, type MenuItem } from './targets.ts';
 
 export interface InputDeps {
@@ -14,6 +16,9 @@ export interface InputDeps {
   plan: Plan;
   state(): GameState;
   layout(): DeckLayout;
+  camera: CameraControl;
+  /** A click on an edge marker (SPEC 18.2): true if there was one under the point, and it was handled. */
+  marker(px: number, py: number): boolean;
   command(cmd: Command): void;
   /** A menu item asked for a panel once its command is done. */
   open(what: 'logbook'): void;
@@ -106,7 +111,7 @@ export function bindInput(d: InputDeps): Input {
 
   d.canvas.addEventListener('mousemove', (e) => {
     mouse = local(e);
-    hover = tileAtPoint(d.layout(), d.plan, mouse.x, mouse.y);
+    hover = tileAtPoint(d.layout(), mouse.x, mouse.y);
     showTip();
   });
   d.canvas.addEventListener('mouseleave', () => {
@@ -116,11 +121,13 @@ export function bindInput(d: InputDeps): Input {
   });
   d.canvas.addEventListener('click', (e) => {
     const at = local(e);
+    if (d.camera.swallowClick()) return;
     if (!menu.hidden) {
       closeMenu();
       return;
     }
-    const n = tileAtPoint(d.layout(), d.plan, at.x, at.y);
+    if (d.marker(at.x, at.y)) return;
+    const n = tileAtPoint(d.layout(), at.x, at.y);
     const t = n ? targetAt(d.state(), d.plan, n) : null;
     if (!t) return;
     const what = clickFor(d.state(), d.plan, t);
@@ -132,6 +139,10 @@ export function bindInput(d: InputDeps): Input {
   const onKey = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
     const s = d.state();
+    if (d.camera.key(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.code === 'Space') {
       e.preventDefault();
       d.command({ c: 'pause', on: !s.clock.paused });
@@ -152,7 +163,11 @@ export function bindInput(d: InputDeps): Input {
 
   return {
     hover: () => hover,
-    refresh: showTip,
+    refresh: () => {
+      // The camera may have moved the deck under a still mouse.
+      hover = mouse ? tileAtPoint(d.layout(), mouse.x, mouse.y) : null;
+      showTip();
+    },
     dispose: () => window.removeEventListener('keydown', onKey),
   };
 }

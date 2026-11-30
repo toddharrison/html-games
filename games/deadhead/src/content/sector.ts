@@ -162,7 +162,26 @@ export const SHIPS = {
 };
 
 /** Points of condition a year of age takes off each part of a ship (tenths), for her starting state (SPEC 8.11). */
-export const PART_AGEING: Record<string, number> = { drive: 6, hull: 5, cargoGear: 5, reactor: 4, lifeSupport: 4, helm: 3, sensors: 3, comms: 3 };
+export const PART_AGEING: Record<string, number> = {
+  drive: 6,
+  hull: 5,
+  cargoGear: 5,
+  reactor: 4,
+  lifeSupport: 4,
+  helm: 3,
+  sensors: 3,
+  comms: 3,
+  // M1s: the components the ship design pass added (SPEC 8.3).
+  power: 4,
+  cooling: 4,
+  fuel: 5,
+  thrusters: 5,
+  liftEngines: 5,
+  airframe: 4,
+  heatShield: 6,
+  landingGear: 5,
+  dockingCollar: 4,
+};
 /** Each owner who had her without a refit took this much off every part. */
 export const OWNER_WEAR = 2;
 

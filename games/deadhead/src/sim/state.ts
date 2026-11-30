@@ -21,12 +21,12 @@ export interface Node {
 
 /**
  * What a person is doing (SPEC 9.2). One at a time. `doing` is false while they walk to its place.
- * - man: stand at a station; its effect lasts while they are there.
+ * - man: stand at a station (a fixture, at its use spot `spot`, else its first); its effect lasts while they are there.
  * - depart: walk to the helm, cast off for `to`, then man the helm.
  * - repair: clear the fault on a component.
  */
 export type Task =
-  | { kind: 'man'; station: string; doing: boolean }
+  | { kind: 'man'; station: string; spot?: number; doing: boolean }
   | { kind: 'depart'; station: string; to: number; doing: boolean }
   | { kind: 'repair'; component: ComponentId; doing: boolean };
 
@@ -128,7 +128,7 @@ export interface GameState {
 /** What the UI may ask for (SPEC 17.4). Applied at a step boundary. */
 export type Command =
   | { c: 'walk'; who: number; to: Node }
-  | { c: 'man'; who: number; station: string }
+  | { c: 'man'; who: number; station: string; spot?: number }
   | { c: 'depart'; who: number; to: number }
   | { c: 'repair'; who: number; component: ComponentId }
   | { c: 'standDown'; who: number }

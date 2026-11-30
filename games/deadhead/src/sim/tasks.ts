@@ -1,9 +1,10 @@
 // Tasks (SPEC 9.2, 9.3): a place, a kind, and an amount of work. One at a time per person; starting another
-// drops the first, but work done on a repair stays on the fault. Manning a station has no end.
+// drops the first, but work done on a repair stays on the fault. Manning a station has no end. A station
+// is a fixture used from one of its use spots (SPEC 8.2); a component is worked on from its work spot.
 
-import type { ComponentId } from '../content/ships/format.ts';
+import { STATION_KINDS, type ComponentId } from '../content/ships/format.ts';
 import { RATE_TENTHS_AT_ZERO, RATE_TENTHS_PER_SKILL } from '../content/tuning.ts';
-import { component, station, type Plan } from './deck.ts';
+import { fixture, spots, workSpot, type Plan } from './deck.ts';
 import { route, startFlight } from './flight.ts';
 import { addLog } from './log.ts';
 import { part } from './ship.ts';
@@ -17,11 +18,18 @@ export function rateTenths(skill: number): number {
 /** The tile a task is done on. */
 export function taskPlace(plan: Plan, t: Task): Node | null {
   if (t.kind === 'repair') {
-    const w = component(plan, t.component)?.work;
+    const w = workSpot(plan, t.component);
     return w ? { deck: w.deck, x: w.x, y: w.y } : null;
   }
-  const st = station(plan, t.station);
-  return st ? { deck: st.deck, x: st.x, y: st.y } : null;
+  return stationSpot(plan, t.station, t.kind === 'man' ? t.spot : undefined);
+}
+
+/** The use spot a person mans a fixture from: the one asked for, else its first. Null if it has none inside. */
+export function stationSpot(plan: Plan, id: string, spot?: number): Node | null {
+  const f = fixture(plan, id);
+  if (!f || f.external) return null;
+  const s = spots(f)[spot ?? 0];
+  return s ? { deck: s.deck, x: s.x, y: s.y } : null;
 }
 
 function finishRepair(s: GameState, p: Person, id: ComponentId): void {
@@ -74,16 +82,17 @@ export interface Choice {
   why?: string;
 }
 
+/** What can be done at a fixture (as a station). Nothing for one with no use spot inside. */
 export function stationChoices(s: GameState, plan: Plan, id: string): Choice[] {
-  const st = station(plan, id);
-  if (!st) return [];
+  const st = fixture(plan, id);
+  if (!st || !STATION_KINDS.includes(st.kind) || !stationSpot(plan, id)) return [];
   if (st.kind === 'helm') {
     const out: Choice[] = [{ act: 'man', ok: true }];
     for (const to of destinations(s)) out.push({ act: 'depart', to, ok: true });
     if (s.ship.docked === null) out.push({ act: 'depart', ok: false, why: 'why.notDocked' });
     return out;
   }
-  if (st.kind === 'engine' || st.kind === 'console') return [{ act: 'man', ok: true }];
+  if (st.kind === 'board' || st.kind === 'console') return [{ act: 'man', ok: true }];
   // The logbook is kept at the captain's desk (SPEC 8.11): reading it means sitting there.
   if (st.kind === 'desk') return [{ act: 'read', ok: true }];
   return [{ act: 'man', ok: true, why: 'why.nothingYet' }];
@@ -91,7 +100,7 @@ export function stationChoices(s: GameState, plan: Plan, id: string): Choice[] {
 
 export function componentChoices(s: GameState, plan: Plan, id: ComponentId): Choice[] {
   const c = part(s, id);
-  if (!component(plan, id)?.work) return [{ act: 'repair', ok: false, why: 'why.noPlace' }];
+  if (!workSpot(plan, id)) return [{ act: 'repair', ok: false, why: 'why.noPlace' }];
   if (!c.fault) return [{ act: 'repair', ok: false, why: 'why.noFault' }];
   if (s.ship.spares <= 0) return [{ act: 'repair', ok: false, why: 'why.noSpares' }];
   return [{ act: 'repair', ok: true }];

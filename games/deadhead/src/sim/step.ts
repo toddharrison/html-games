@@ -4,7 +4,7 @@
 import { DAY, DAYS_PER_MONTH } from '../content/tuning.ts';
 import { applyCommand } from './commands.ts';
 import { stepLength } from './clock.ts';
-import { getPlan } from './deck.ts';
+import { getPlan } from './plans.ts';
 import { flightStep, shipStep } from './flight.ts';
 import { newGame } from './newGame.ts';
 import type { Setup } from './setup.ts';

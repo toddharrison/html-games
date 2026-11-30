@@ -1,29 +1,50 @@
 // The decks, drawn from the plan and the ship's state (SPEC 18.1): heavy bulkheads, scuffed plates, oil,
-// faded hazard stripes, hand-painted labels, mismatched panels, warm lamps inside and cold dark outside.
-// Wear is drawn from state: a rough part looks rough, a repair leaves a patch. This is the still layer,
-// redrawn only when its key changes; people and alerts are drawn over it each frame (scene.ts).
+// faded hazard stripes, hand-painted labels, mismatched panels, warm lamps inside and cold dark outside;
+// outside, the roof of a lower deck as dimmer plating, superstructure, and the external fixtures; open
+// tiles show the deck below. Wear is drawn from state: a rough part looks rough, a repair leaves a patch.
+// This is the still layer, redrawn only when its key changes; people and alerts are drawn over it each
+// frame (scene.ts). The ship builder draws with it too, from a plan alone.
 
-import type { ComponentData, Facing, StationData, StationKind } from '../content/ships/format.ts';
+import type { ComponentId, Facing, FixtureData } from '../content/ships/format.ts';
 import { say } from '../content/text/text.ts';
-import { index, tileAt, type Plan, type TileKind } from '../sim/deck.ts';
-import { band, part } from '../sim/ship.ts';
-import type { ComponentState, GameState } from '../sim/state.ts';
+import type { Band } from '../content/tuning.ts';
+import { fixtureBox, fixtureCells, index, inside, isHull, tileAt, type Plan, type TileKind } from '../sim/deck.ts';
+import { band } from '../sim/ship.ts';
+import type { GameState } from '../sim/state.ts';
+import { drawFixture, frontOf, outwardOf, stripes } from './fixtures.ts';
 import type { DeckLayout } from './layout.ts';
 import { rand3, seedOf } from './noise.ts';
 import * as P from './palette.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
+/** What the look of a ship depends on besides its plan: its name (the seed of its stains) and its parts' wear. */
+export interface ShipLook {
+  name: string;
+  wear(id: ComponentId): { band: Band; patches: number } | null;
+}
+
+export function shipLook(s: GameState): ShipLook {
+  return {
+    name: s.ship.name,
+    wear: (id) => {
+      const c = s.ship.components.find((x) => x.id === id);
+      return c ? { band: band(c.condition), patches: c.patches } : null;
+    },
+  };
+}
+
 /** What the still layer depends on: when this changes, redraw it. */
 export function deckKey(s: GameState, layout: DeckLayout): string {
   const parts = s.ship.components.map((c) => `${c.id}:${band(c.condition)}:${c.patches}`).join(',');
-  return `${layout.width}x${layout.height}@${layout.scale}/${layout.arrangement}/${s.ship.name}/${parts}`;
+  const o = layout.origins[0]!;
+  return `${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}`;
 }
 
-export function drawDecks(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState): void {
-  const seed = seedOf(s.ship.name);
+export function drawDecks(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook): void {
+  const seed = seedOf(look.name);
   drawSpace(ctx, layout, seed);
-  for (let d = 0; d < plan.decks; d++) drawDeck(ctx, plan, layout, s, d, seed);
+  for (let d = 0; d < plan.decks; d++) drawDeck(ctx, plan, layout, look, d, seed);
 }
 
 function drawSpace(ctx: Ctx, layout: DeckLayout, seed: number): void {
@@ -61,77 +82,46 @@ function roomKindNear(plan: Plan, d: number, x: number, y: number) {
   return 'corridor' as const;
 }
 
-function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, d: number, seed: number): void {
+function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: number, seed: number): void {
   const S = layout.scale;
   const o = layout.origins[d]!;
   const X = (x: number) => o.x + x * S;
   const Y = (y: number) => o.y + y * S;
   const salt = d * 1000;
+  const b = layout.bounds[d]!;
+  const each = (fn: (x: number, y: number) => void) => {
+    for (let y = Math.max(0, b.y0); y < Math.min(plan.h, b.y0 + b.h); y++) for (let x = Math.max(0, b.x0); x < Math.min(plan.w, b.x0 + b.w); x++) fn(x, y);
+  };
+
+  // Outside: the roof of the deck below (SPEC 8.1), then struts and sponsons.
+  const hullWear = look.wear('hull');
+  each((x, y) => {
+    if (plan.roof[index(plan, { deck: d, x, y })]) drawRoof(ctx, plan, d, x, y, X(x), Y(y), S, seed, hullWear?.band ?? 'worn');
+  });
+  each((x, y) => {
+    if (kind(plan, d, x, y) === 'super') drawSuper(ctx, plan, d, x, y, X(x), Y(y), S, seed);
+  });
+
+  // External fixtures, under the hull's edge.
+  for (const f of plan.fixtures) {
+    if (f.deck !== d || !f.external) continue;
+    fixture(ctx, f, X(f.x), Y(f.y), S, seed, look, outwardOf(plan, f));
+  }
 
   // The hull: plating a little proud of the outer bulkheads.
   ctx.fillStyle = P.HULL;
-  for (let y = 0; y < plan.h; y++) {
-    for (let x = 0; x < plan.w; x++) {
-      if (kind(plan, d, x, y) === 'void') continue;
-      ctx.fillRect(X(x) - S * 0.22, Y(y) - S * 0.22, S * 1.44, S * 1.44);
-    }
-  }
+  each((x, y) => {
+    if (!isHull(kind(plan, d, x, y))) return;
+    ctx.fillRect(X(x) - S * 0.22, Y(y) - S * 0.22, S * 1.44, S * 1.44);
+  });
 
-  // Floor plates.
-  for (let y = 0; y < plan.h; y++) {
-    for (let x = 0; x < plan.w; x++) {
-      const t = kind(plan, d, x, y);
-      if (t !== 'floor' && t !== 'door' && t !== 'ladder' && t !== 'lift') continue;
-      const rk = roomKindNear(plan, d, x, y);
-      const [base, alt] = P.FLOOR[rk];
-      const odd = rand3(seed, x, y, salt + 1) < 0.1;
-      const shade = (rand3(seed, x, y, salt + 2) - 0.5) * 14;
-      ctx.fillStyle = P.rgb(odd ? alt! : base!, shade);
-      ctx.fillRect(X(x), Y(y), S, S);
-      ctx.strokeStyle = P.SEAM;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(X(x) + 0.5, Y(y) + 0.5, S - 1, S - 1);
-      if (rk === 'hold' || rk === 'engine') {
-        ctx.strokeStyle = 'rgba(0,0,0,0.12)';
-        for (let i = 1; i < 4; i++) {
-          ctx.beginPath();
-          ctx.moveTo(X(x) + (i * S) / 4, Y(y) + 2);
-          ctx.lineTo(X(x) + (i * S) / 4, Y(y) + S - 2);
-          ctx.stroke();
-        }
-      }
-      if (S >= 12) {
-        ctx.fillStyle = 'rgba(0,0,0,0.3)';
-        for (const [cx, cy] of [[0.12, 0.12], [0.88, 0.12], [0.12, 0.88], [0.88, 0.88]] as const) {
-          ctx.fillRect(X(x + cx) - 0.75, Y(y + cy) - 0.75, 1.5, 1.5);
-        }
-      }
-      if (rand3(seed, x, y, salt + 3) < 0.35) {
-        ctx.strokeStyle = P.SCUFF;
-        ctx.beginPath();
-        const sx = X(x) + rand3(seed, x, y, salt + 4) * S;
-        const sy = Y(y) + rand3(seed, x, y, salt + 5) * S;
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + (rand3(seed, x, y, salt + 6) - 0.5) * S * 0.8, sy + (rand3(seed, x, y, salt + 7) - 0.5) * S * 0.4);
-        ctx.stroke();
-      }
-      const oily = rk === 'engine' || rk === 'hold' || rk === 'workshop';
-      if (rand3(seed, x, y, salt + 8) < (oily ? 0.22 : 0.04)) {
-        ctx.fillStyle = P.OIL;
-        ctx.beginPath();
-        ctx.ellipse(
-          X(x) + rand3(seed, x, y, salt + 9) * S,
-          Y(y) + rand3(seed, x, y, salt + 10) * S,
-          S * (0.15 + rand3(seed, x, y, salt + 11) * 0.35),
-          S * (0.1 + rand3(seed, x, y, salt + 12) * 0.2),
-          rand3(seed, x, y, salt + 13) * 3,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-    }
-  }
+  // Floor plates and catwalks; open tiles show the deck below, darker.
+  each((x, y) => {
+    const t = kind(plan, d, x, y);
+    if (t === 'floor' || t === 'door' || t === 'ladder' || t === 'lift') drawFloor(ctx, plan, d, x, y, X(x), Y(y), S, seed, salt);
+    else if (t === 'catwalk') drawCatwalk(ctx, plan, d, x, y, X(x), Y(y), S, seed, salt);
+    else if (t === 'open') drawOpen(ctx, plan, d, x, y, X(x), Y(y), S, seed);
+  });
 
   // Lamp light, room by room.
   for (const room of plan.rooms) {
@@ -147,63 +137,264 @@ function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, d: num
     ctx.fillRect(X(room.x), Y(room.y), room.w * S, room.h * S);
   }
 
-  // Hazard stripes round the drive and the ladders, faded.
-  ctx.globalAlpha = 0.55;
-  for (const c of plan.components) {
-    if (c.id !== 'drive' || !c.at || c.at.deck !== d) continue;
-    const m = S * 0.18;
-    stripes(ctx, X(c.at.x) - m, Y(c.at.y) - m, c.at.w * S + 2 * m, m, S);
+  // Hazard stripes on the floor round the drive, faded.
+  ctx.globalAlpha = 0.5;
+  for (const f of plan.fixtures) {
+    if (f.deck !== d || f.kind !== 'drive' || f.external) continue;
+    for (const c of fixtureCells(f)) {
+      for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
+        const n = { deck: d, x: c.x + dx, y: c.y + dy };
+        if (tileAt(plan, n) !== 'floor' || !plan.walkable[index(plan, n)]) continue;
+        const m = S * 0.2;
+        const px = X(c.x + dx) + (dx === -1 ? S - m : 0);
+        const py = Y(c.y + dy) + (dy === -1 ? S - m : 0);
+        stripes(ctx, px, py, dx === 0 ? S : m, dy === 0 ? S : m, S);
+      }
+    }
   }
   ctx.globalAlpha = 1;
 
   // Bulkheads, hatches, doors, ladders.
-  for (let y = 0; y < plan.h; y++) {
-    for (let x = 0; x < plan.w; x++) {
-      const t = kind(plan, d, x, y);
-      if (t === 'wall' || t === 'hatch') drawWall(ctx, plan, d, x, y, X(x), Y(y), S, seed, t === 'hatch');
-      else if (t === 'door') drawDoor(ctx, plan, d, x, y, X(x), Y(y), S);
-      else if (t === 'ladder' || t === 'lift') drawLadder(ctx, X(x), Y(y), S);
-    }
-  }
+  each((x, y) => {
+    const t = kind(plan, d, x, y);
+    if (t === 'wall' || t === 'hatch') drawWall(ctx, plan, d, x, y, X(x), Y(y), S, seed, t === 'hatch');
+    else if (t === 'door') drawDoor(ctx, plan, d, x, y, X(x), Y(y), S);
+    else if (t === 'ladder' || t === 'lift') drawLadder(ctx, X(x), Y(y), S);
+  });
 
-  // Painted room names.
+  // Painted room names, on the room's own floor where nothing stands on it.
   for (const room of plan.rooms) {
     if (room.deck !== d || room.kind === 'corridor') continue;
-    paintLabel(ctx, say(`room.${room.kind}`), X(room.x + room.w / 2), Y(room.y + room.h - 0.75), room.w * S * 0.86, S, rand3(seed, room.x, room.y, salt + 20));
+    const spot = labelSpot(plan, room);
+    if (!spot) continue;
+    paintLabel(ctx, say(`room.${room.kind}`), X(spot.x), Y(spot.y), spot.w * S * 0.92, S, rand3(seed, room.x, room.y, salt + 20));
   }
 
-  // Stations and components.
-  for (const st of plan.stations) if (st.deck === d) drawStation(ctx, st, X(st.x), Y(st.y), S, seed);
-  for (const c of plan.components) {
-    if (!c.at || c.at.deck !== d) continue;
-    drawComponent(ctx, c, part(s, c.id), X(c.at.x), Y(c.at.y), c.at.w * S, c.at.h * S, S, seed);
+  // Fixtures inside the hull.
+  for (const f of plan.fixtures) {
+    if (f.deck !== d || f.external) continue;
+    fixture(ctx, f, X(f.x), Y(f.y), S, seed, look, frontOf(f));
   }
 
-  // The deck's name above it.
+  // The deck's name above it: side by side, all on one line.
+  const top = layout.arrangement === 'side' ? Math.min(...layout.bounds.map((x) => x.y0)) : b.y0;
   ctx.fillStyle = P.PAINT;
-  ctx.font = `${Math.max(10, Math.round(S * 0.8))}px ${P.STENCIL}`;
+  ctx.font = `${Math.max(10, Math.min(22, Math.round(S * 0.8)))}px ${P.STENCIL}`;
   ctx.textBaseline = 'bottom';
   ctx.textAlign = 'center';
-  ctx.fillText(say(`deck.${plan.deckIds[d]}`).toUpperCase(), X(plan.w / 2), Y(layout.top) - S * 0.45);
+  ctx.fillText(say(`deck.${plan.deckIds[d]}`).toUpperCase(), X(b.x0 + b.w / 2), Y(top) - S * 0.45);
 }
 
-function stripes(ctx: Ctx, x: number, y: number, w: number, h: number, S: number): void {
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
-  ctx.fillStyle = P.HAZARD_A;
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = P.HAZARD_B;
-  ctx.lineWidth = S * 0.12;
-  const step = S * 0.32;
-  for (let i = -h; i < w + h; i += step) {
+/** Where a room's name is painted: the middle of its longest clear run of floor, lower rows first on a tie. */
+function labelSpot(plan: Plan, room: Plan['rooms'][number]): { x: number; y: number; w: number } | null {
+  let best: { x: number; y: number; w: number } | null = null;
+  for (let y = room.y + room.h - 1; y >= room.y; y--) {
+    let run = 0;
+    for (let x = room.x; x <= room.x + room.w; x++) {
+      const n = { deck: room.deck, x, y };
+      const clear = x < room.x + room.w && inside(plan, n) && plan.walkable[index(plan, n)]! && plan.fixtureOn[index(plan, n)] === -1 && tileAt(plan, n) !== 'ladder';
+      if (clear) run++;
+      else {
+        if (run > (best?.w ?? 1)) best = { x: x - run / 2, y: y + 0.5, w: run };
+        run = 0;
+      }
+    }
+  }
+  return best;
+}
+
+function fixture(ctx: Ctx, f: FixtureData, x: number, y: number, S: number, seed: number, look: ShipLook, front: Facing): void {
+  const box = fixtureBox(f);
+  const wear = f.component ? look.wear(f.component) : null;
+  drawFixture({
+    ctx,
+    f,
+    x,
+    y,
+    S,
+    w: box.w,
+    h: box.h,
+    cells: fixtureCells(f).map((c) => ({ x: c.x - f.x, y: c.y - f.y, blocks: c.blocks })),
+    front,
+    seed,
+    r: rand3(seed, f.x, f.y, f.deck + 40),
+    band: wear?.band ?? null,
+    patches: wear?.patches ?? 0,
+  });
+}
+
+function drawFloor(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: number, py: number, S: number, seed: number, salt: number): void {
+  const rk = roomKindNear(plan, d, x, y);
+  const [base, alt] = P.FLOOR[rk];
+  const odd = rand3(seed, x, y, salt + 1) < 0.1;
+  const shade = (rand3(seed, x, y, salt + 2) - 0.5) * 14;
+  ctx.fillStyle = P.rgb(odd ? alt! : base!, shade);
+  ctx.fillRect(px, py, S, S);
+  ctx.strokeStyle = P.SEAM;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
+  if (rk === 'hold' || rk === 'engine') {
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+    for (let i = 1; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(px + (i * S) / 4, py + 2);
+      ctx.lineTo(px + (i * S) / 4, py + S - 2);
+      ctx.stroke();
+    }
+  }
+  if (S >= 12) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    for (const [cx, cy] of [[0.12, 0.12], [0.88, 0.12], [0.12, 0.88], [0.88, 0.88]] as const) ctx.fillRect(px + cx * S - 0.75, py + cy * S - 0.75, 1.5, 1.5);
+  }
+  if (rand3(seed, x, y, salt + 3) < 0.35) {
+    ctx.strokeStyle = P.SCUFF;
     ctx.beginPath();
-    ctx.moveTo(x + i, y + h);
-    ctx.lineTo(x + i + h, y);
+    const sx = px + rand3(seed, x, y, salt + 4) * S;
+    const sy = py + rand3(seed, x, y, salt + 5) * S;
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + (rand3(seed, x, y, salt + 6) - 0.5) * S * 0.8, sy + (rand3(seed, x, y, salt + 7) - 0.5) * S * 0.4);
     ctx.stroke();
   }
-  ctx.restore();
+  const oily = rk === 'engine' || rk === 'hold' || rk === 'workshop' || rk === 'plant';
+  if (rand3(seed, x, y, salt + 8) < (oily ? 0.22 : 0.04)) {
+    ctx.fillStyle = P.OIL;
+    ctx.beginPath();
+    ctx.ellipse(
+      px + rand3(seed, x, y, salt + 9) * S,
+      py + rand3(seed, x, y, salt + 10) * S,
+      S * (0.15 + rand3(seed, x, y, salt + 11) * 0.35),
+      S * (0.1 + rand3(seed, x, y, salt + 12) * 0.2),
+      rand3(seed, x, y, salt + 13) * 3,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  }
+}
+
+/** A catwalk: steel grating over the drop, a rail on each edge that faces open tiles. */
+function drawCatwalk(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: number, py: number, S: number, seed: number, salt: number): void {
+  ctx.fillStyle = P.rgb([60, 62, 60], (rand3(seed, x, y, salt + 2) - 0.5) * 10);
+  ctx.fillRect(px, py, S, S);
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.lineWidth = 1;
+  const n = Math.max(3, Math.round(S / 5));
+  ctx.beginPath();
+  for (let i = 1; i < n; i++) {
+    ctx.moveTo(px + (i * S) / n, py);
+    ctx.lineTo(px + (i * S) / n, py + S);
+    ctx.moveTo(px, py + (i * S) / n);
+    ctx.lineTo(px + S, py + (i * S) / n);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(160, 160, 150, 0.18)';
+  ctx.strokeRect(px + 0.5, py + 0.5, S - 1, S - 1);
+  railings(ctx, plan, d, x, y, px, py, S);
+}
+
+/** A hole over the tall space below: the lower deck's floor, deep in shadow. */
+function drawOpen(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: number, py: number, S: number, seed: number): void {
+  const below = d + 1 < plan.decks ? kind(plan, d + 1, x, y) : 'void';
+  if (below === 'floor' || below === 'door' || below === 'ladder') drawFloor(ctx, plan, d + 1, x, y, px, py, S, seed, (d + 1) * 1000);
+  else {
+    ctx.fillStyle = '#0d0e0f';
+    ctx.fillRect(px, py, S, S);
+  }
+  ctx.fillStyle = P.DEPTH;
+  ctx.fillRect(px, py, S, S);
+  // The deck's own edge throws a long shadow onto the floor below, so the drop reads as a drop.
+  const g = (dx: number, dy: number) => kind(plan, d, x + dx, y + dy) !== 'open';
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  if (g(0, -1)) ctx.fillRect(px, py, S, S * 0.5);
+  if (g(-1, 0)) ctx.fillRect(px, py, S * 0.5, S);
+  if (g(1, 0)) ctx.fillRect(px + S * 0.75, py, S * 0.25, S);
+  if (g(0, 1)) ctx.fillRect(px, py + S * 0.8, S, S * 0.2);
+}
+
+function railings(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: number, py: number, S: number): void {
+  ctx.strokeStyle = P.RAIL;
+  ctx.lineWidth = Math.max(1.5, S * 0.08);
+  ctx.beginPath();
+  const k = S * 0.06;
+  if (kind(plan, d, x, y - 1) === 'open') {
+    ctx.moveTo(px, py + k);
+    ctx.lineTo(px + S, py + k);
+  }
+  if (kind(plan, d, x, y + 1) === 'open') {
+    ctx.moveTo(px, py + S - k);
+    ctx.lineTo(px + S, py + S - k);
+  }
+  if (kind(plan, d, x - 1, y) === 'open') {
+    ctx.moveTo(px + k, py);
+    ctx.lineTo(px + k, py + S);
+  }
+  if (kind(plan, d, x + 1, y) === 'open') {
+    ctx.moveTo(px + S - k, py);
+    ctx.lineTo(px + S - k, py + S);
+  }
+  ctx.stroke();
+}
+
+/** The roof of the deck below: outside plating, dimmer than inside, with seams, rivets, and wear by the hull's band. */
+function drawRoof(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: number, py: number, S: number, seed: number, b: Band): void {
+  const shade = (rand3(seed, x, y, d * 1000 + 80) - 0.5) * 10;
+  ctx.fillStyle = P.rgb(P.ROOF, shade);
+  ctx.fillRect(px, py, S, S);
+  ctx.strokeStyle = P.ROOF_SEAM;
+  ctx.lineWidth = 1;
+  // Plates are two tiles wide, staggered row by row.
+  ctx.beginPath();
+  ctx.moveTo(px, py + 0.5);
+  ctx.lineTo(px + S, py + 0.5);
+  if ((x + (y % 2)) % 2 === 0) {
+    ctx.moveTo(px + 0.5, py);
+    ctx.lineTo(px + 0.5, py + S);
+  }
+  ctx.stroke();
+  if (S >= 12) {
+    ctx.fillStyle = 'rgba(120, 125, 130, 0.35)';
+    for (let i = 0; i < 3; i++) ctx.fillRect(px + S * (0.2 + i * 0.3) - 0.75, py + S * 0.12 - 0.75, 1.5, 1.5);
+  }
+  const worn = { good: 0.04, worn: 0.12, rough: 0.25, failing: 0.4, dead: 0.4 }[b];
+  if (rand3(seed, x, y, d * 1000 + 81) < worn) {
+    ctx.fillStyle = rand3(seed, x, y, d * 1000 + 82) < 0.5 ? 'rgba(20, 14, 10, 0.35)' : P.RUST;
+    ctx.beginPath();
+    ctx.ellipse(px + S * rand3(seed, x, y, 83), py + S * rand3(seed, x, y, 84), S * 0.3, S * 0.16, rand3(seed, x, y, 85) * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Where the roof meets the deck above's hull, a shadow.
+  if (isHull(kind(plan, d, x, y - 1))) {
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(px, py, S, S * 0.3);
+  }
+}
+
+/** Superstructure: a girder joined to its neighbours, with a truss across it. */
+function drawSuper(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: number, py: number, S: number, seed: number): void {
+  const joins = (dx: number, dy: number) => {
+    const n = { deck: d, x: x + dx, y: y + dy };
+    const t = kind(plan, d, n.x, n.y);
+    return t === 'super' || isHull(t) || (inside(plan, n) && plan.fixtureOn[index(plan, n)] !== -1);
+  };
+  const k = S * 0.28;
+  ctx.fillStyle = P.SUPER;
+  ctx.fillRect(px + k, py + k, S - 2 * k, S - 2 * k);
+  if (joins(-1, 0)) ctx.fillRect(px, py + k, k, S - 2 * k);
+  if (joins(1, 0)) ctx.fillRect(px + S - k, py + k, k, S - 2 * k);
+  if (joins(0, -1)) ctx.fillRect(px + k, py, S - 2 * k, k);
+  if (joins(0, 1)) ctx.fillRect(px + k, py + S - k, S - 2 * k, k);
+  ctx.strokeStyle = P.SUPER_DARK;
+  ctx.lineWidth = Math.max(1, S * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(px + k, py + k);
+  ctx.lineTo(px + S - k, py + S - k);
+  ctx.moveTo(px + S - k, py + k);
+  ctx.lineTo(px + k, py + S - k);
+  ctx.stroke();
+  if (rand3(seed, x, y, d * 1000 + 86) < 0.3) {
+    ctx.fillStyle = P.RUST;
+    ctx.fillRect(px + S * 0.4, py + S * 0.4, S * 0.2, S * 0.14);
+  }
 }
 
 function drawWall(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: number, py: number, S: number, seed: number, hatch: boolean): void {
@@ -295,7 +486,7 @@ function drawLadder(ctx: Ctx, px: number, py: number, S: number): void {
 }
 
 function paintLabel(ctx: Ctx, text: string, cx: number, cy: number, maxW: number, S: number, wobble: number): void {
-  let size = Math.round(S * 0.62);
+  let size = Math.min(24, Math.round(S * 0.62));
   ctx.font = `${size}px ${P.STENCIL}`;
   const label = text.toUpperCase();
   while (size > 7 && ctx.measureText(label).width > maxW) {
@@ -311,250 +502,4 @@ function paintLabel(ctx: Ctx, text: string, cx: number, cy: number, maxW: number
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 0, 0);
   ctx.restore();
-}
-
-const TURN: Record<Facing, number> = { n: 0, e: Math.PI / 2, s: Math.PI, w: -Math.PI / 2 };
-
-/** A station's furniture, drawn against its facing side: in local units, the tile is -0.5..0.5 and "up" is the facing. */
-function drawStation(ctx: Ctx, st: StationData, px: number, py: number, S: number, seed: number): void {
-  ctx.save();
-  ctx.translate(px + S / 2, py + S / 2);
-  ctx.rotate(TURN[st.facing]);
-  ctx.scale(S, S);
-  ctx.lineWidth = 1 / S;
-  FURNITURE[st.kind](ctx, rand3(seed, st.x, st.y, st.deck + 40));
-  ctx.restore();
-}
-
-function box(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, fill: string, edge = 'rgba(0,0,0,0.5)'): void {
-  ctx.fillStyle = fill;
-  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-  ctx.strokeStyle = edge;
-  ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-}
-
-function dot(ctx: Ctx, x: number, y: number, r: number, fill: string): void {
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-const BLANKETS = ['#5b6b4e', '#6b4f45', '#46586b', '#7a6a45', '#5a4a66'];
-
-const FURNITURE: Record<StationKind, (ctx: Ctx, r: number) => void> = {
-  helm: (ctx) => {
-    box(ctx, -0.46, -0.5, 0.46, -0.2, '#2a2e31');
-    box(ctx, -0.36, -0.46, 0.36, -0.3, P.SCREEN_DIM);
-    dot(ctx, 0, 0.12, 0.22, '#5a3b2a');
-    dot(ctx, 0, 0.12, 0.14, '#6e4a35');
-  },
-  console: (ctx) => {
-    box(ctx, -0.46, -0.5, 0.46, -0.24, '#2b2f30');
-    box(ctx, -0.38, -0.46, -0.04, -0.3, P.SCREEN_DIM);
-    box(ctx, 0.04, -0.46, 0.38, -0.3, '#4b3a26');
-    dot(ctx, 0, 0.14, 0.17, '#4f3a2c');
-  },
-  engine: (ctx) => {
-    box(ctx, -0.46, -0.5, 0.46, -0.22, '#30332f');
-    for (const x of [-0.27, 0, 0.27]) {
-      dot(ctx, x, -0.36, 0.1, '#d8d0b8');
-      ctx.strokeStyle = '#222';
-      ctx.beginPath();
-      ctx.moveTo(x, -0.36);
-      ctx.lineTo(x + 0.06, -0.42);
-      ctx.stroke();
-    }
-  },
-  tiedown: (ctx) => {
-    for (const x of [-0.3, 0.3]) {
-      ctx.strokeStyle = '#a9a89a';
-      ctx.lineWidth = 0.05;
-      ctx.beginPath();
-      ctx.arc(x, -0.42, 0.07, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(200, 150, 60, 0.7)';
-    ctx.lineWidth = 0.06;
-    ctx.beginPath();
-    ctx.moveTo(-0.3, -0.36);
-    ctx.lineTo(-0.1, 0.45);
-    ctx.moveTo(0.3, -0.36);
-    ctx.lineTo(0.1, 0.45);
-    ctx.stroke();
-  },
-  hatch: (ctx) => {
-    box(ctx, -0.2, -0.5, 0.2, -0.3, '#3a3d40');
-    box(ctx, -0.04, -0.45, 0.04, -0.18, P.RED);
-  },
-  stove: (ctx) => {
-    box(ctx, -0.44, -0.5, 0.44, -0.12, '#6f706a');
-    ctx.strokeStyle = '#222';
-    ctx.lineWidth = 0.04;
-    for (const [x, y] of [[-0.2, -0.38], [0.2, -0.38], [-0.2, -0.22], [0.2, -0.22]] as const) {
-      ctx.beginPath();
-      ctx.arc(x, y, 0.07, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  },
-  berth: (ctx, r) => {
-    box(ctx, -0.5, -0.5, 0.5, 0.06, '#3b3530');
-    box(ctx, -0.46, -0.46, 0.46, 0.02, BLANKETS[Math.floor(r * BLANKETS.length)]!);
-    box(ctx, -0.42, -0.44, -0.12, -0.3, '#cfc6b0');
-  },
-  desk: (ctx) => {
-    box(ctx, -0.46, -0.5, 0.46, -0.1, '#5e4630');
-    ctx.save();
-    ctx.rotate(0.12);
-    box(ctx, -0.3, -0.44, -0.02, -0.2, '#ddd5bf', 'rgba(0,0,0,0.2)');
-    ctx.restore();
-    box(ctx, 0.08, -0.4, 0.3, -0.24, '#c9c0a8', 'rgba(0,0,0,0.2)');
-    dot(ctx, 0, 0.16, 0.17, '#4f3a2c');
-  },
-  cot: (ctx) => {
-    box(ctx, -0.42, -0.5, 0.42, 0.3, '#8d9290');
-    box(ctx, -0.38, -0.46, 0.38, 0.26, '#d9dcd6');
-    box(ctx, -0.38, 0.02, 0.38, 0.26, '#6f8a99');
-  },
-  bench: (ctx) => {
-    box(ctx, -0.48, -0.5, 0.48, -0.1, '#6a5a40');
-    box(ctx, -0.36, -0.46, -0.16, -0.3, '#555');
-    box(ctx, 0.04, -0.42, 0.36, -0.36, '#999');
-    box(ctx, 0.12, -0.3, 0.3, -0.24, '#a33');
-  },
-  lock: (ctx) => {
-    box(ctx, -0.22, -0.5, 0.22, -0.26, '#2c2f33');
-    dot(ctx, -0.1, -0.38, 0.05, P.RED);
-    dot(ctx, 0.1, -0.38, 0.05, '#4c9a52');
-  },
-};
-
-function drawComponent(ctx: Ctx, c: ComponentData, st: ComponentState, x: number, y: number, w: number, h: number, S: number, seed: number): void {
-  const b = band(st.condition);
-  ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  ctx.fillRect(x + S * 0.08, y + S * 0.1, w, h);
-  switch (c.id) {
-    case 'drive': {
-      box(ctx, x + 1, y + 1, x + w - 1, y + h - 1, P.MACHINE_DARK);
-      ctx.strokeStyle = P.MACHINE_LIGHT;
-      ctx.lineWidth = Math.max(1, S * 0.05);
-      for (let fx = x + S * 0.3; fx < x + w - S * 0.2; fx += S * 0.25) {
-        ctx.beginPath();
-        ctx.moveTo(fx, y + S * 0.2);
-        ctx.lineTo(fx, y + h - S * 0.2);
-        ctx.stroke();
-      }
-      dot(ctx, x + w / 2, y + h / 2, Math.min(w, h) * 0.34, P.MACHINE);
-      dot(ctx, x + w / 2, y + h / 2, Math.min(w, h) * 0.2, '#262826');
-      ctx.strokeStyle = '#8a7a5a';
-      ctx.lineWidth = S * 0.14;
-      ctx.beginPath();
-      ctx.moveTo(x + w * 0.25, y);
-      ctx.lineTo(x + w * 0.25, y + h * 0.3);
-      ctx.moveTo(x + w * 0.75, y);
-      ctx.lineTo(x + w * 0.75, y + h * 0.3);
-      ctx.stroke();
-      break;
-    }
-    case 'reactor': {
-      box(ctx, x + 1, y + 1, x + w - 1, y + h - 1, P.MACHINE);
-      const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 1, x + w / 2, y + h / 2, h * 0.45);
-      g.addColorStop(0, 'rgba(255, 190, 90, 0.75)');
-      g.addColorStop(1, 'rgba(80, 60, 30, 0.9)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x + w / 2, y + h / 2, h * 0.38, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#222';
-      for (const [bx, by] of [[0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) ctx.fillRect(x + w * bx - 1, y + h * by - 1, 2, 2);
-      break;
-    }
-    case 'lifeSupport': {
-      box(ctx, x + 1, y + 1, x + w - 1, y + h - 1, '#4f5652');
-      for (const fy of [0.3, 0.72]) {
-        dot(ctx, x + w * 0.38, y + h * fy, S * 0.42, '#2d3230');
-        ctx.strokeStyle = '#7d847f';
-        ctx.lineWidth = Math.max(1, S * 0.06);
-        for (let k = 0; k < 4; k++) {
-          const a = (k * Math.PI) / 4;
-          ctx.beginPath();
-          ctx.moveTo(x + w * 0.38 - Math.cos(a) * S * 0.38, y + h * fy - Math.sin(a) * S * 0.38);
-          ctx.lineTo(x + w * 0.38 + Math.cos(a) * S * 0.38, y + h * fy + Math.sin(a) * S * 0.38);
-          ctx.stroke();
-        }
-      }
-      box(ctx, x + w * 0.74, y + S * 0.2, x + w - S * 0.15, y + h - S * 0.2, '#3a3f3c');
-      break;
-    }
-    case 'cargoGear': {
-      box(ctx, x + 1, y + 1, x + w - 1, y + h - 1, '#5a5444');
-      box(ctx, x + w * 0.15, y + h * 0.3, x + w * 0.85, y + h * 0.7, '#8a7a50');
-      ctx.strokeStyle = '#2a2a26';
-      for (let k = 1; k < 6; k++) {
-        ctx.beginPath();
-        ctx.moveTo(x + w * (0.15 + k * 0.117), y + h * 0.3);
-        ctx.lineTo(x + w * (0.15 + k * 0.117), y + h * 0.7);
-        ctx.stroke();
-      }
-      break;
-    }
-    case 'helm':
-    case 'sensors':
-    case 'comms': {
-      box(ctx, x + 1, y + 1, x + w - 1, y + h - 1, '#25292c');
-      const lights = c.id === 'helm' ? 6 : 4;
-      for (let k = 0; k < lights; k++) {
-        const lx = x + S * (0.2 + (k % 3) * 0.3);
-        const ly = y + S * (0.3 + Math.floor(k / 3) * 0.35);
-        dot(ctx, lx, ly, S * 0.06, rand3(seed, k, c.id.length, 50) < 0.7 ? P.SCREEN : P.AMBER);
-      }
-      break;
-    }
-    case 'hull':
-      break;
-  }
-  drawWear(ctx, b, st.patches, x, y, w, h, S, seed + c.id.length * 7);
-  ctx.restore();
-}
-
-/** Wear from state: scratches from worn down, rust from rough down, a crack when failing; one plate per repair. */
-function drawWear(ctx: Ctx, b: string, patches: number, x: number, y: number, w: number, h: number, S: number, seed: number): void {
-  const n = { good: 0, worn: 3, rough: 7, failing: 12, dead: 12 }[b] ?? 0;
-  ctx.strokeStyle = 'rgba(220, 210, 180, 0.35)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i < n; i++) {
-    const sx = x + rand3(seed, i, 1, 60) * w;
-    const sy = y + rand3(seed, i, 2, 60) * h;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(sx + (rand3(seed, i, 3, 60) - 0.5) * S * 0.7, sy + (rand3(seed, i, 4, 60) - 0.5) * S * 0.7);
-    ctx.stroke();
-  }
-  if (b === 'rough' || b === 'failing' || b === 'dead') {
-    ctx.fillStyle = P.RUST;
-    for (let i = 0; i < n / 2; i++) {
-      ctx.beginPath();
-      ctx.ellipse(x + rand3(seed, i, 5, 61) * w, y + rand3(seed, i, 6, 61) * h, S * 0.18, S * 0.1, rand3(seed, i, 7, 61) * 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  if (b === 'failing' || b === 'dead') {
-    ctx.strokeStyle = '#111';
-    ctx.lineWidth = Math.max(1, S * 0.06);
-    ctx.beginPath();
-    ctx.moveTo(x + w * 0.2, y + h * 0.2);
-    ctx.lineTo(x + w * 0.45, y + h * 0.5);
-    ctx.lineTo(x + w * 0.4, y + h * 0.8);
-    ctx.stroke();
-  }
-  for (let i = 0; i < patches; i++) {
-    const pw = Math.min(w * 0.5, S * 0.8);
-    const ph = Math.min(h * 0.5, S * 0.55);
-    const px = x + rand3(seed, i, 8, 62) * (w - pw);
-    const py = y + rand3(seed, i, 9, 62) * (h - ph);
-    box(ctx, px, py, px + pw, py + ph, P.PATCH, '#30353a');
-    ctx.fillStyle = '#d0d4d0';
-    for (const [rx, ry] of [[0.15, 0.2], [0.85, 0.2], [0.15, 0.8], [0.85, 0.8]] as const) ctx.fillRect(px + pw * rx - 0.75, py + ph * ry - 0.75, 1.5, 1.5);
-  }
 }

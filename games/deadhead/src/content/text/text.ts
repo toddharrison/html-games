@@ -5,68 +5,21 @@
 
 import { CHRONICLE, GOOD_WORDS } from './chronicle.ts';
 import { SCREENS } from './screens.ts';
+import { BUILDER } from './builder.ts';
+import { SHIP } from './ship.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
   ...GOOD_WORDS,
   ...SCREENS,
+  ...SHIP,
+  ...BUILDER,
 
   // The game.
   'game.title': "Don't Be a Deadhead",
   'game.notice': 'In development. One ship, one short trip, and not much else yet.',
   'game.noticeShort': 'In development',
 
-
-  // Decks.
-  'deck.upper': 'Upper deck',
-  'deck.lower': 'Lower deck',
-
-  // Rooms, as painted on the floor.
-  'room.bridge': 'Bridge',
-  'room.engine': 'Engine room',
-  'room.hold': 'Hold',
-  'room.galley': 'Galley',
-  'room.quarters': 'Quarters',
-  'room.cabin': "Captain's cabin",
-  'room.medbay': 'Medbay',
-  'room.workshop': 'Workshop',
-  'room.airlock': 'Airlock',
-  'room.corridor': 'Corridor',
-  'room.plant': 'Plant room',
-  'room.stores': 'Stores',
-
-  // Stations.
-  'station.helm': 'The helm',
-  'station.console': 'Sensors and comms',
-  'station.engine': 'The engine console',
-  'station.tiedown': 'Cargo tie-downs',
-  'station.hatch': 'The cargo hatch',
-  'station.stove': 'The stove',
-  'station.berth': 'A berth',
-  'station.desk': "The captain's desk",
-  'station.cot': 'The cot',
-  'station.bench': 'The bench',
-  'station.lock': 'The lock controls',
-
-  // Components.
-  'component.drive': 'Drive',
-  'component.reactor': 'Reactor',
-  'component.lifeSupport': 'Life support',
-  'component.helm': 'Helm and autopilot',
-  'component.sensors': 'Sensors',
-  'component.comms': 'Comms',
-  'component.hull': 'Hull',
-  'component.cargoGear': 'Cargo gear',
-
-  // Components in the middle of a sentence.
-  'part.drive': 'the drive',
-  'part.reactor': 'the reactor',
-  'part.lifeSupport': 'life support',
-  'part.helm': 'the helm and autopilot',
-  'part.sensors': 'the sensors',
-  'part.comms': 'comms',
-  'part.hull': 'the hull',
-  'part.cargoGear': 'the cargo gear',
 
   // Bands (SPEC 8.4). Each has a word, and the UI gives each a shape too (SPEC 18.1).
   'band.good': 'good',
@@ -78,17 +31,6 @@ export const TEXT: Record<string, string> = {
   // Faults.
   'fault.coolantLine': 'a weeping coolant line',
 
-  // Hover text: what it is, and what clicking does.
-  'hover.floor': '{room}. Click to walk here.',
-  'hover.floorNoRoom': 'Click to walk here.',
-  'hover.ladder': 'A ladder to the {deck}. Click to walk here; climb by walking to the other deck.',
-  'hover.door': 'A door. Open. Click to walk here.',
-  'hover.hatch': 'A hatch in the hull. Shut, and staying that way.',
-  'hover.wall': 'Bulkhead.',
-  'hover.station': '{station}. Click for what you can do here.',
-  'hover.component': '{component}: {band}. Click to work on it.',
-  'hover.componentExact': '{component}: {band}, {condition} of {ceiling}. Click to work on it.',
-  'hover.componentFault': '{component}: {band}, with {fault}. Click to work on it.',
   'hover.captain': 'You. {task}',
 
   // What a person is doing.
@@ -154,6 +96,7 @@ export const TEXT: Record<string, string> = {
   'alert.fault': '{component}: {fault}. {room}. {clock}',
   'alert.clockShutdown': 'Shuts down in {mm}:{ss}.',
   'alert.clockStopped': 'Shut down.',
+  'alert.focus': 'Click to look.',
   'plate.line': 'Builder: {yard}, year {year}. Hull {version}',
   'plate.beyond': 'a yard beyond the sector',
 

@@ -7,8 +7,8 @@ Every job on the ship happens at a place, and a person there can do nothing else
 **Rules out:** jobs done from a menu with nobody standing there; a captain who acts in two rooms at once; crew as passive stat bonuses.
 
 ## 2.2 The ship is the board
-The deck plan is where the game is played. Every deck is on screen at once, so one look says who is where and what is wrong. Distance costs time, so a ship's layout is part of what the ship is.
-**Rules out:** hidden decks or deck-switching; ship classes that differ only in numbers; a separate flight game.
+The deck plan is where the game is played. Every deck is on screen at once, so one look says who is where and what is wrong. The view zooms and scrolls, but fitting every deck is the default and the furthest it zooms out, one key away; trouble off screen is marked at the edge. Distance costs time, so a ship's layout is part of what the ship is.
+**Rules out:** hidden decks or deck-switching; a view that can lose a deck for good; ship classes that differ only in numbers; a separate flight game.
 
 ## 2.3 Money is the clock
 Fuel, wages, parts, fees, and the payment all come due whether or not there is cargo aboard. Honest work about covers costs; getting ahead takes risk. Nothing else in the game hurries the player.

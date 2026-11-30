@@ -43,7 +43,7 @@ export function playFirstFlight(seed: string, o: FlightOptions): FlightPlay {
   // The nearest port in her system: the first job's short haul (SPEC 4.5).
   issue({ c: 'depart', who: CAPTAIN, to: destinations(s)[0]! });
   until(() => s.flight !== null);
-  if (!o.helm) issue({ c: 'walk', who: CAPTAIN, to: { deck: 0, x: 7, y: 22 } });
+  if (!o.helm) issue({ c: 'walk', who: CAPTAIN, to: { deck: 0, x: 10, y: 14 } });
   issue({ c: 'pace', pace: 'lapse' });
   until(() => s.alerts.length > 0 || s.flight === null);
   if (s.flight === null) return { state: s, recorded };

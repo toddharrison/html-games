@@ -5,6 +5,7 @@
 // A reference to an entity in a chronicle slot is a string: '#' then a letter for its kind and its ID
 // ('#p12' a person). See `ref` in world.ts.
 
+import type { ComponentId } from '../../content/ships/format.ts';
 import type { IndustryKind } from '../../content/goods.ts';
 
 export type Fame = 0 | 1 | 2 | 3;
@@ -335,6 +336,7 @@ export interface PersonOfNote {
 }
 
 export type ShipClass = 'dray' | 'whippet' | 'bullock' | 'colony' | 'cutter';
+/** The parts the history knows about (accidents, refits, salvage): M1a's eight, kept so chronicles don't change. */
 export type ComponentPast = 'drive' | 'reactor' | 'lifeSupport' | 'helm' | 'sensors' | 'comms' | 'hull' | 'cargoGear';
 
 export interface ShipOfNote {
@@ -404,7 +406,8 @@ export interface Start {
   howEntry: number;
   how: 'repossessed' | 'auctioned' | 'inherited' | 'surrendered';
   /** Her components' starting condition and ceiling, 0-100, and the entries behind them. */
-  parts: { id: ComponentPast; condition: number; ceiling: number; causes: number[] }[];
+  /** Every component's condition at the start (SPEC 8.3, 8.11). */
+  parts: { id: ComponentId; condition: number; ceiling: number; causes: number[] }[];
   /** The price on the bill of sale, in marks. */
   price: number;
 }

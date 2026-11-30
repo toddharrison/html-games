@@ -2,6 +2,19 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-11-30: made while building M1s (provisional — confirm with user)
+
+| Decision | SPEC |
+|---|---|
+| The Dray v5 sketch built with five small fixes so it passes its checks: the beacon's strut reaches the hull; the little cabin's door moves one square to port and its berth one to starboard (the door opened onto the bed, and onto the cold store); the head's door moves down a square (it opened onto the toilet); the plant room's scrubbers are one row (3×1) with a walkway under them, so the water tanks and air plant can be reached; the reactor's shape has a notch for the walkway round it. *Provisional — confirm with user* | 8.9, ships.md |
+| The Whippet and Bullock v1 sketches built with fixes so they pass their checks. Whippet: the head's door moves down a square; the port radiator struts reach the hull; the scrubber is three squares tall (filling a corner nobody could reach); the nose thrusters move out a square so the bridge's corners are hull; the port gear well moves a square to starboard (the airlock door opened onto it); the airlock's suits are stood at (`o`), the lock being one square wide; galley counter and stove are one fixture. Bullock: the head stands in the mess's corner (its door was a door into nothing); the mess table is one row against the aft bulkhead, so the mess has an aisle; the drive is 4 × 4, a row shorter, with a walkway across its front (as drawn it cut the engine room in two and its starboard half had no door); the bottom deck's corridor meets the ladder; the sensor bay's door is over the corridor; three hull corners filled. *Provisional — confirm with user* | 8.9, ships.md |
+| A fixture's squares are `X` (blocks), `o` (part of it, stood on: the sketch's lower-case things such as seats, lockers, desks, benches), or `.`. Use spots are relative to the fixture. A use spot inside blocked squares is walked to, never through. *Provisional — confirm with user* | 8.2 |
+| Deck 0 is the top deck; a deck shows the roof of the next deck down only. Outside fixtures may hang off other outside fixtures (a wingtip thruster on a wing). *Provisional — confirm with user* | 8.1, 8.12 |
+| The engine console is the engine board in the engine room (gauges and main breakers, part of Power). Only station kinds offer "Stand at" (helm, console, board, desk, stove, cot, bench, lock, hatch, tie-downs, crane, berths, table); "Repair" appears only when there's a fault. A click on an open tile is a click on the deck below. *Provisional — confirm with user* | 8.2, 9.3, 18.3 |
+| The nine new components start at a condition from her age at their own rates (heat shield and drive fastest); the history's accidents and refits still name only the old eight, so chronicles don't change. *Provisional — confirm with user* | 8.3, 8.11 |
+| The camera draws whole-pixel tiles (wheel steps add up); left drag pans only from empty space, so a click on the deck still walks; clicking an alert from the fitted view zooms to 32 px. The ship panel lists all seventeen in their groups. *Provisional — confirm with user* | 18.2, 18.3 |
+| The builder writes a ship file with a glyph drawing of each deck as a comment above the data; a new ship is played only once added to `PLANS` in `sim/plans.ts`. *Provisional — confirm with user* | 8.12 |
+
 ## 2026-11-29: the ship design pass (built in M1s)
 
 | Decision | SPEC |
@@ -19,6 +32,7 @@ Newest block first. Each row: what was decided, and where it lives.
 
 | Decision | SPEC |
 |---|---|
+| The generation screen is a paced watch of about 9 s with a skip, though generation itself takes about 20 ms (was Q19). Decided by user | 5.2.8 |
 | Ships land: ports are entry / powered / dock by their body (an atmosphere, airless ground, or a station). Decided by user. Wear and the landing itself wait for M3 | 5.4 |
 | The one landing carried two or three peoples: the founders' culture, and the others, who make homes in early colonies; daughter cultures drift by vowel shifts. *Provisional — confirm with user* | 5.2.2, 5.6 |
 | History causes: crowding (room grows a year at a time) sends colonies; finds open works; tax follows debt, moods follow tax, risings follow moods, arms laws follow risings; claims are on places a polity's own people founded; a company that settles an empty system governs it by charter; an outlawed congregation leaves and founds its own polity; raided free ports form a league. Ships are bought on credit (interest 8%; three years' missed interest and the lender takes her). *Provisional — confirm with user* | 5.2 |
@@ -33,8 +47,8 @@ Newest block first. Each row: what was decided, and where it lives.
 
 | Decision | SPEC |
 |---|---|
-| Deck plan format: one ASCII grid per deck, all decks one size so a ladder meets the same x,y; rooms and component footprints as rectangles; a station is a walkable floor tile with a facing, its furniture drawn on that side; a component's footprint can't be walked and it has one work tile. *Provisional — confirm with user* | 8.1 |
-| Decks are drawn bow up; side by side or stacked is chosen by which gives the larger tile, so stacking happens only in a narrow window. *Provisional — confirm with user* | 18.2 |
+| ~~Deck plan format: one ASCII grid per deck, all decks one size; rooms and component footprints as rectangles; stations as single tiles.~~ Replaced by the ship design pass (fixtures, decks of their own size in one frame), built in M1s. | 8.1 |
+| Decks are drawn bow up; side by side or stacked is chosen by which gives the larger tile, so stacking happens only in a narrow window. Each deck is trimmed to its own bounds (M1s). *Provisional — confirm with user* | 18.2 |
 | Pause, speed, and pace live in `GameState.clock` and change by command, so the sim can drop to action pace and pause on an incident and a replay sees the same pace changes. *Provisional — confirm with user* | 4.3, 17.4 |
 | A save holds the run's command record beside its state, so any saved run can be replayed from its seed for a bug report. *Provisional — confirm with user* | 17.4, 17.5 |
 | Until the planner (M1b), lapse is a toggle (button and L), allowed only under way with no alert. *Provisional — confirm with user* | 4.3, 10.3 |

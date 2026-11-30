@@ -4,24 +4,27 @@
 // setup plus its command list (SPEC 17.4).
 
 import { applyCommand } from '../sim/commands.ts';
-import { getPlan } from '../sim/deck.ts';
+import { getPlan } from '../sim/plans.ts';
 import { newGame } from '../sim/newGame.ts';
 import { presetSetup, type Setup } from '../sim/setup.ts';
 import type { Command, GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
-import { deckKey, drawDecks } from '../render/deck.ts';
-import { layoutDecks, type DeckLayout } from '../render/layout.ts';
-import { drawScene } from '../render/scene.ts';
+import { deckKey, drawDecks, shipLook } from '../render/deck.ts';
+import { cameraLayout, clampCamera, FIT, type Camera, type Viewport } from '../render/camera.ts';
+import { arrange, tileAtPoint, type DeckLayout } from '../render/layout.ts';
+import { alertMarkers, alertTarget, drawScene, MARKER_RADIUS } from '../render/scene.ts';
 import { createAlmanac } from '../ui/almanac.ts';
 import { openGeneration } from '../ui/generating.ts';
 import { createHud } from '../ui/hud.ts';
+import { bindCamera } from '../ui/camera.ts';
 import { bindInput } from '../ui/input.ts';
 import { createLogbook } from '../ui/logbook.ts';
 import { createMapPanel } from '../ui/mapPanel.ts';
 import { openSetupForm } from '../ui/setup.ts';
+import { targetAt } from '../ui/targets.ts';
 import { say } from '../content/text/text.ts';
 import { startLoop } from './loop.ts';
-import { deleteRun, loadLastSetup, loadRun, pageStore, saveLastSetup, saveRun } from './storage.ts';
+import { deleteRun, loadLastSetup, loadRun, loadView, pageStore, saveLastSetup, saveRun, saveView } from './storage.ts';
 import { VERSION } from './version.ts';
 
 /** A fresh seed for a new sector: Math.random may be used here, outside the sim. */
@@ -86,10 +89,15 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
         deleteRun(store);
         stopLoop();
         input.dispose();
+        cam.dispose();
         document.removeEventListener('visibilitychange', onHidden);
         window.removeEventListener('pagehide', save);
         hud.root.remove();
         applicationForm(root, null);
+      },
+      focus: (alert) => {
+        const n = alertTarget(plan, session.state, alert);
+        if (n) cam.centre(n.deck, n.x, n.y);
       },
       panel: (what) => {
         if (what === 'map') map.isOpen() ? map.close() : map.open();
@@ -122,8 +130,26 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const still = document.createElement('canvas');
   const stillCtx = still.getContext('2d')!;
   let stillKey = '';
-  let layout: DeckLayout = layoutDecks(plan, 1, 1);
   let dpr = 1;
+
+  // The camera (SPEC 18.2): fitted by default, kept per run in deadhead/view.
+  const viewRun = session.state.seed;
+  let camera: Camera = loadView(store, viewRun) ?? FIT;
+  let viewport: Viewport = { a: arrange(plan, 1, 1), width: 1, height: 1 };
+  let layout: DeckLayout = cameraLayout(viewport, camera);
+  let viewSaved = 0;
+  let viewDirty = false;
+  const setCamera = (c: Camera) => {
+    camera = clampCamera(viewport, c);
+    layout = cameraLayout(viewport, camera);
+    viewDirty = true;
+  };
+  const saveViewNow = () => {
+    if (!viewDirty) return;
+    viewDirty = false;
+    viewSaved = performance.now();
+    saveView(store, viewRun, camera);
+  };
 
   const resize = () => {
     const w = hud.canvasHost.clientWidth;
@@ -133,11 +159,28 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     canvas.height = Math.round(h * dpr);
     still.width = canvas.width;
     still.height = canvas.height;
-    layout = layoutDecks(plan, w, h);
+    const a = arrange(plan, w, h);
+    // Side by side and stacked are different worlds: a camera from one means nothing in the other.
+    if (a.arrangement !== viewport.a.arrangement && viewport.width > 1) camera = FIT;
+    viewport = { a, width: w, height: h };
+    camera = clampCamera(viewport, camera);
+    layout = cameraLayout(viewport, camera);
     stillKey = '';
   };
   new ResizeObserver(resize).observe(hud.canvasHost);
   resize();
+  window.addEventListener('pagehide', saveViewNow);
+
+  const cam = bindCamera({
+    canvas,
+    viewport: () => viewport,
+    camera: () => camera,
+    set: setCamera,
+    empty: (px, py) => {
+      const n = tileAtPoint(layout, px, py);
+      return !n || targetAt(session.state, plan, n) === null;
+    },
+  });
 
   const input = bindInput({
     canvas,
@@ -145,6 +188,13 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     plan,
     state: () => session.state,
     layout: () => layout,
+    camera: cam,
+    marker: (px, py) => {
+      const m = alertMarkers(plan, layout, session.state).find((k) => Math.hypot(k.x - px, k.y - py) <= MARKER_RADIUS + 6);
+      if (!m) return false;
+      cam.centre(m.target.deck, m.target.x, m.target.y);
+      return true;
+    },
     command: (cmd) => queue.push(cmd),
     open: () => {
       pendingLog = true;
@@ -167,6 +217,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   (window as unknown as { deadhead: unknown }).deadhead = {
     state: () => session.state,
     recorded: () => session.recorded,
+    camera: () => camera,
     tile: (deck: number, x: number, y: number) => {
       const o = layout.origins[deck]!;
       const r = canvas.getBoundingClientRect();
@@ -194,7 +245,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       if (key !== stillKey) {
         stillKey = key;
         stillCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawDecks(stillCtx, plan, layout, s);
+        drawDecks(stillCtx, plan, layout, shipLook(s));
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(still, 0, 0);
@@ -202,6 +253,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       drawScene(ctx, plan, layout, s, { hover: input.hover(), alpha, now: performance.now() });
       hud.update(s, plan);
       input.refresh();
+      if (viewDirty && performance.now() - viewSaved > 500) saveViewNow();
       // The captain has sat down at the desk: the logbook opens.
       const t = s.people[0]?.task;
       if (pendingLog && t?.kind === 'man' && t.station === 'desk' && t.doing) {

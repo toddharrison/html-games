@@ -2,10 +2,11 @@
 // mouse, manned stations lit, and faults marked with a shape as well as a colour (SPEC 18.1).
 
 import { STEP_DS, WALK_MM_PER_DS } from '../content/tuning.ts';
-import { component, station, type Plan } from '../sim/deck.ts';
+import { fixture, fixtureBox, fixturesOf, spots, workSpot, type Plan } from '../sim/deck.ts';
 import { moveCost } from '../sim/path.ts';
 import type { GameState, Node, Person } from '../sim/state.ts';
-import { taskPlace } from '../sim/tasks.ts';
+import { stationSpot, taskPlace } from '../sim/tasks.ts';
+import { edgeMarker } from './camera.ts';
 import { tileOrigin, type DeckLayout } from './layout.ts';
 import * as P from './palette.ts';
 
@@ -37,11 +38,16 @@ function facingOf(plan: Plan, p: Person): number {
   const next = p.path[0];
   if (next && next.deck === p.at.deck) return Math.atan2(next.y - p.at.y, next.x - p.at.x) + Math.PI / 2;
   if (p.task && p.task.doing) {
-    const f =
-      p.task.kind === 'repair' ? component(plan, p.task.component)?.work?.facing : station(plan, p.task.station)?.facing;
+    const t = p.task;
+    const f = t.kind === 'repair' ? workSpot(plan, t.component)?.facing : spotFacing(plan, t.station, t.kind === 'man' ? t.spot : undefined);
     return { n: 0, e: Math.PI / 2, s: Math.PI, w: -Math.PI / 2 }[f ?? 's'];
   }
   return Math.PI;
+}
+
+function spotFacing(plan: Plan, id: string, spot?: number) {
+  const f = fixture(plan, id);
+  return f ? spots(f)[spot ?? 0]?.facing : undefined;
 }
 
 export function drawScene(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, view: View): void {
@@ -51,7 +57,7 @@ export function drawScene(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState
   // Manned stations: their screens lit.
   for (const p of s.people) {
     if (p.task?.kind !== 'man' || !p.task.doing) continue;
-    const st = station(plan, p.task.station);
+    const st = stationSpot(plan, p.task.station, p.task.spot);
     if (!st) continue;
     const o = tileOrigin(layout, st);
     const g = ctx.createRadialGradient(o.x + S / 2, o.y + S / 2, 1, o.x + S / 2, o.y + S / 2, S * 1.3);
@@ -64,8 +70,9 @@ export function drawScene(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState
   // Faults: a blinking amber outline and a warning triangle, so it reads without colour.
   for (const c of s.ship.components) {
     if (!c.fault) continue;
-    const at = component(plan, c.id)?.at;
-    if (!at) continue;
+    const f = fixturesOf(plan, c.id).find((x) => !x.external);
+    if (!f) continue;
+    const at = { deck: f.deck, ...fixtureBox(f) };
     const o = tileOrigin(layout, at);
     const w = at.w * S;
     const h = at.h * S;
@@ -103,6 +110,80 @@ export function drawScene(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState
     drawPath(ctx, plan, layout, s, p);
     drawPerson(ctx, plan, layout, s, p, view.alpha);
   }
+
+  for (const m of alertMarkers(plan, layout, s)) drawMarker(ctx, m, blink);
+}
+
+/** An alert's place off screen, marked at the edge of the view (SPEC 18.2). */
+export interface Marker {
+  alert: number;
+  x: number;
+  y: number;
+  angle: number;
+  /** The tile the alert is about, to centre the view on. */
+  target: Node;
+}
+
+/** Inset of an edge marker from the canvas edge, and its radius, CSS pixels. */
+export const MARKER_INSET = 22;
+export const MARKER_RADIUS = 14;
+
+/** The tile an alert is about: the middle of its component's first fixture inside the hull. */
+export function alertTarget(plan: Plan, s: GameState, alert: number): Node | null {
+  const a = s.alerts.find((x) => x.id === alert);
+  const f = a ? fixturesOf(plan, a.component).find((x) => !x.external) : null;
+  if (!f) return null;
+  const b = fixtureBox(f);
+  return { deck: f.deck, x: b.x + Math.floor(b.w / 2), y: b.y + Math.floor(b.h / 2) };
+}
+
+export function alertMarkers(plan: Plan, layout: DeckLayout, s: GameState): Marker[] {
+  const out: Marker[] = [];
+  for (const a of s.alerts) {
+    const target = alertTarget(plan, s, a.id);
+    if (!target) continue;
+    const o = tileOrigin(layout, target);
+    const m = edgeMarker(layout.width, layout.height, o.x + layout.scale / 2, o.y + layout.scale / 2, MARKER_INSET);
+    if (m) out.push({ alert: a.id, ...m, target });
+  }
+  return out;
+}
+
+function drawMarker(ctx: Ctx, m: Marker, blink: boolean): void {
+  const r = MARKER_RADIUS;
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  // An arrow toward the trouble, then a warning triangle on a dark disc, so it reads without colour.
+  ctx.save();
+  ctx.rotate(m.angle);
+  ctx.fillStyle = blink ? P.AMBER : '#8a5a20';
+  ctx.beginPath();
+  ctx.moveTo(r + 9, 0);
+  ctx.lineTo(r - 1, -7);
+  ctx.lineTo(r - 1, 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(10, 10, 12, 0.85)';
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = blink ? P.AMBER : '#8a5a20';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = blink ? P.AMBER : '#c08030';
+  ctx.beginPath();
+  ctx.moveTo(0, -8);
+  ctx.lineTo(8, 6);
+  ctx.lineTo(-8, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#1a1208';
+  ctx.font = `bold 11px ${P.TYPEWRITER}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', 0, 1.5);
+  ctx.restore();
 }
 
 function drawPath(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, p: Person): void {

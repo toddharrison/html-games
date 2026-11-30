@@ -49,7 +49,21 @@ export const FLOOR: Record<RoomKind, [number, number, number][]> = {
   corridor: [[80, 80, 78], [92, 86, 72]],
   plant: [[72, 80, 76], [86, 84, 74]],
   stores: [[84, 80, 72], [74, 76, 78]],
+  mess: [[98, 84, 66], [86, 86, 80]],
+  gallery: [[74, 76, 72], [86, 80, 66]],
+  head: [[88, 96, 96], [80, 86, 88]],
+  sensorBay: [[72, 78, 84], [86, 86, 80]],
+  suitRoom: [[80, 80, 76], [92, 84, 66]],
 };
+
+/** Outside plating: the roof of a lower deck (SPEC 8.1), dimmer than inside, and the struts. */
+export const ROOF = [46, 50, 54] as [number, number, number];
+export const ROOF_SEAM = 'rgba(0, 0, 0, 0.45)';
+export const SUPER = '#3a3e42';
+export const SUPER_DARK = '#24272a';
+/** The dark below an open tile. */
+export const DEPTH = 'rgba(4, 6, 10, 0.62)';
+export const RAIL = '#b59a4a';
 
 /** A band's colour and its mark: the shape drawn beside the word. */
 export const BAND_STYLE: Record<Band, { colour: string; mark: string }> = {

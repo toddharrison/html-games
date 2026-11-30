@@ -46,11 +46,13 @@ describe('the first flight', () => {
     expect(hashValue(again)).toBe(hashValue(helm.state));
   });
 
-  it('rolls the fault on the faults stream; only the job board rolls besides', () => {
+  it('rolls the fault on the faults stream; only the job board and customs at the far end roll besides', () => {
     const fresh = newGame('flight');
     for (const name of STREAMS) {
       if (name === 'jobs') continue;
-      expect(helm.state.rng[name].n, name).toBe(name === 'faults' ? 1 : fresh.rng[name].n);
+      // Customs roll once on arrival where a government's authority is (sim/law.ts), else not at all.
+      const law = helm.state.sector.places[helm.state.ship.docked!]!.owner >= 0 ? 1 : 0;
+      expect(helm.state.rng[name].n, name).toBe(name === 'faults' ? 1 : name === 'law' ? fresh.rng.law.n + law : fresh.rng[name].n);
     }
   });
 

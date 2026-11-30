@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { STOCK_PER_TON } from '../src/content/economy.ts';
-import { JOBS } from '../src/content/terms.ts';
+import { FREIGHT_PER_TON_DAY, JOBS } from '../src/content/terms.ts';
 import { DAY } from '../src/content/tuning.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { berthsFree, deliver, makeBoard, payNow } from '../src/sim/jobs.ts';
@@ -34,7 +34,7 @@ describe('the job board', () => {
         const i = GOOD_INDEX[j.good!];
         expect(here.stock[i]! * 100).toBeGreaterThanOrEqual(here.target[i]! * JOBS.surplusAbove);
         expect(there.stock[i]! * 100).toBeLessThanOrEqual(there.target[i]! * JOBS.shortBelow);
-        expect(j.pay).toBe(12 * j.tons * Math.max(1, Math.ceil(routeBetween(s.sector, j.from, j.to)!.hours / 24)));
+        expect(j.pay).toBe(FREIGHT_PER_TON_DAY * j.tons * Math.max(1, Math.ceil(routeBetween(s.sector, j.from, j.to)!.hours / 24)));
       }
       s.time += DAY;
     }

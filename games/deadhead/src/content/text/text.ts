@@ -9,6 +9,7 @@ import { BUILDER } from './builder.ts';
 import { SHIP } from './ship.ts';
 import { TRADE } from './trade.ts';
 import { EVENT_TEXT } from './events.ts';
+import { LAW_TEXT } from './law.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
@@ -18,6 +19,7 @@ export const TEXT: Record<string, string> = {
   ...BUILDER,
   ...TRADE,
   ...EVENT_TEXT,
+  ...LAW_TEXT,
 
   // The game.
   'game.title': "Don't Be a Deadhead",

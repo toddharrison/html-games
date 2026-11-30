@@ -1,7 +1,8 @@
 // The mortgage (SPEC 7.3, 4.4, 4.6): Free and Clear's terms. On the 1st of each month (from the second, so
 // the run doesn't start on payday) interest is added and the minimum falls due; what is still owing at the
 // next 1st is a missed payment: a late fee and a notice, a lien at the second, repossession at the third.
-// Catching up clears the count. Payments go in at any lender's desk, or by wire from a size 3+ port for a fee.
+// Catching up clears the count. Payments go in at any lender's desk, or by wire from any port's dock office
+// for a fee (Q21).
 // Paying off the principal is the win. The lender writes, in a tone that follows the record (SPEC 18.6).
 
 import { MORTGAGE } from '../content/terms.ts';
@@ -49,14 +50,13 @@ export function payday(s: GameState): void {
   addLog(s, d.missed ? 'log.billLate' : 'log.bill', { due: d.due });
 }
 
-/** How a payment can be made where she is: at a lender's desk, by wire, or not at all. */
+/** How a payment can be made where she is: at a lender's desk, by wire from any dock office (Q21), or not at all (in flight). */
 export function payingHere(s: GameState): 'desk' | 'wire' | null {
   const place = s.ship.docked;
   if (place === null) return null;
   const port = portOf(s, place);
   if (!port) return null;
-  if (port.lender >= 0) return 'desk';
-  return port.size >= MORTGAGE.wireSize ? 'wire' : null;
+  return port.lender >= 0 ? 'desk' : 'wire';
 }
 
 export function wireFee(amount: number): number {

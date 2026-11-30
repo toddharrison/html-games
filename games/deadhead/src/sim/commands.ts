@@ -9,6 +9,7 @@ import { payDebt } from './debt.ts';
 import { choose } from './events.ts';
 import { manned } from './flight.ts';
 import { takeJob } from './jobs.ts';
+import { fence, findBackRoom, noted, payFines } from './law.ts';
 import { setPlan } from './planner.ts';
 import { getPlan } from './plans.ts';
 import { buySupply, startWait, waitRefused } from './port.ts';
@@ -47,6 +48,8 @@ const isGood = (g: unknown): g is (typeof GOODS)[number] => GOODS.includes(g as 
 export function applyCommand(s: GameState, cmd: Command): boolean {
   const plan = getPlan(s.ship.plan);
   if (s.event && cmd.c !== 'choose' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
+  // The customs paper waits to be read before anything else (SPEC 13.6).
+  if (s.law.notice && cmd.c !== 'noted' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   // A run that has ended takes no more orders, unless the win's "fly on" (SPEC 4.4).
   if (s.ending && !s.ending.flyOn && cmd.c !== 'flyOn' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   switch (cmd.c) {
@@ -112,6 +115,14 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
       return inPort(s) && takeJob(s, cmd.job);
     case 'pay':
       return inPort(s) && Number.isInteger(cmd.amount) && payDebt(s, cmd.amount);
+    case 'backRoom':
+      return inPort(s) && findBackRoom(s);
+    case 'fence':
+      return inPort(s) && (cmd.side === 'buy' || cmd.side === 'sell') && isGood(cmd.good) && fence(s, cmd.side, cmd.good, cmd.tons);
+    case 'payFines':
+      return inPort(s) && payFines(s);
+    case 'noted':
+      return noted(s);
     case 'choose':
       return choose(s, cmd.choice);
     case 'flyOn':

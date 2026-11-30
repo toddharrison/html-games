@@ -169,7 +169,9 @@ export function payNow(s: GameState, j: Job): { pay: number; penalty: number; la
 export function deliver(s: GameState): void {
   const here = s.ship.docked;
   for (const j of s.contracts.filter((x) => x.to === here)) {
-    const r = payNow(s, j);
+    // A haul whose cargo was seized (SPEC 13.6) can't be handed over: it fails.
+    const gone = j.kind === 'haul' && !s.ship.cargo.some((l) => l.job === j.id);
+    const r = gone ? { pay: 0, penalty: j.penalty, late: true } : payNow(s, j);
     earn(s, j.kind, r.pay);
     spend(s, 'penalty', r.penalty);
     if (r.penalty) s.tally.failed++;

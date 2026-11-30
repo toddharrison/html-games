@@ -22,6 +22,10 @@ import { createLogbook } from '../ui/logbook.ts';
 import { createCourseSlip } from '../ui/course.ts';
 import { openEnding } from '../ui/ending.ts';
 import { createEventSlip } from '../ui/event.ts';
+import { createNoticePaper } from '../ui/law.ts';
+import { GOODS } from '../content/goods.ts';
+import { authorityHere, customs } from '../sim/law.ts';
+import { lawAt } from '../sim/market.ts';
 import { createPlanner } from '../ui/planner.ts';
 import { createPortPanel } from '../ui/port.ts';
 import { ashore } from '../sim/commands.ts';
@@ -81,8 +85,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
 
   /** Save now; a failure is shown, never swallowed (SPEC 17.5). */
   const save = () => {
-    // A run that has ended in repossession is over: nothing to carry on (SPEC 4.7).
-    if (session.state.ending?.kind === 'repossessed') return;
+    // A run that has ended in repossession or a sentence is over: nothing to carry on (SPEC 4.7).
+    if (session.state.ending && session.state.ending.kind !== 'free') return;
     const why = saveRun(store, session.state, session.recorded, VERSION);
     if (why) hud.notice(say('save.failed', { reason: say(why) }), true);
   };
@@ -127,6 +131,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const port = createPortPanel(hud.root, (cmd) => queue.push(cmd));
   const planner = createPlanner(hud.root, (cmd) => queue.push(cmd));
   const events = createEventSlip(hud.root, (cmd) => queue.push(cmd));
+  const customsPaper = createNoticePaper(hud.root, (cmd) => queue.push(cmd));
   let pendingPort = false;
   /** The port's papers are read at the airlock: walk there, then they open (SPEC 4.2, 2.1). */
   const portAtLock = () => {
@@ -247,8 +252,9 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     },
   });
 
-  // For scripts (npm run tour): read the run, and find a tile's centre on the canvas to click. `fireEvent`
-  // and `state()` writes are the tour's own shortcuts to an event and an ending; play never uses them.
+  // For scripts (npm run tour): read the run, and find a tile's centre on the canvas to click. `fireEvent`,
+  // `customs`, and `state()` writes are the tour's own shortcuts to an event, an arrest, and an ending; play
+  // never uses them.
   // Dev server only (the tour runs there), so a built page can't change its run outside the commands.
   if (import.meta.env.DEV) (window as unknown as { deadhead: unknown }).deadhead = {
     state: () => session.state,
@@ -260,6 +266,16 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     fireEvent: (id: string) => {
       const e = eventById(id);
       if (e) fire(session.state, e);
+    },
+    // A customs check that comes, with a load of something banned here put in the hold first, for the picture.
+    customs: (tons = 6) => {
+      const s = session.state;
+      if (s.ship.docked === null || !authorityHere(s)) return false;
+      const good = GOODS.find((g) => lawAt(s, s.ship.docked!, g) === 'banned');
+      if (!good) return false;
+      s.ship.cargo.push({ good, tons, job: -1, cost: 0 });
+      customs(s, true);
+      return s.law.notice !== null;
     },
     recorded: () => session.recorded,
     camera: () => camera,
@@ -315,6 +331,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       if (port.isOpen() && !ashore(s)) port.close();
       port.refresh(s);
       events.update(s);
+      customsPaper.update(s);
       // The watch bill comes up as she casts off, and again when an incident has broken the plan (SPEC 10.3, 10.4).
       const flying = s.flight !== null;
       if (flying && !wasFlying && !s.plan) planner.open(s);
@@ -323,9 +340,9 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       if (broken && !replanShown && !planner.isOpen()) planner.open(s);
       replanShown = broken;
       if (planner.isOpen() && !flying) planner.close();
-      // The run's end: the file, closed (SPEC 4.6). Repossession ends the run, and its save goes.
+      // The run's end: the file, closed (SPEC 4.6). Repossession or a sentence ends the run, and its save goes.
       if (s.ending && !s.ending.flyOn && !ended) {
-        if (s.ending.kind === 'repossessed') deleteRun(store);
+        if (s.ending.kind !== 'free') deleteRun(store);
         else save();
         ended = openEnding(hud.root, s, {
           flyOn: () => {

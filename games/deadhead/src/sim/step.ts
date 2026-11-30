@@ -9,6 +9,7 @@ import { eventStep } from './events.ts';
 import { getPlan } from './plans.ts';
 import { flightStep, shipStep } from './flight.ts';
 import { makeBoard } from './jobs.ts';
+import { lawDay } from './law.ts';
 import { addLog } from './log.ts';
 import { marketDay } from './market.ts';
 import { newGame } from './newGame.ts';
@@ -40,24 +41,32 @@ export function step(s: GameState): void {
     s.ship.rations = Math.max(0, s.ship.rations - aboard * dt);
     if (s.ship.rations === 0) addLog(s, 'log.noRations');
   }
-  const day = Math.floor(s.time / DAY);
-  const month = Math.floor(s.time / (DAY * DAYS_PER_MONTH));
+  const was = s.time;
   s.time += dt;
-  if (Math.floor(s.time / DAY) !== day) {
-    marketDay(s);
-    if (s.ship.docked !== null) makeBoard(s);
-  }
-  // Payday, the 1st of the month: the bill, the month's history, and an autosave point (SPEC 4.7, 5.5, 7.3).
-  if (Math.floor(s.time / (DAY * DAYS_PER_MONTH)) !== month) {
-    payday(s);
-    monthStep(s);
-    s.saveMarks++;
-  }
+  turnCalendar(s, was);
   eventStep(s);
   if (s.wait !== null && s.time >= s.wait) {
     s.wait = null;
     s.clock.pace = 'action';
     addLog(s, 'log.waited');
+  }
+}
+
+/**
+ * What the calendar does as time passes from `was` to now: each new day the markets, the board, and the law's
+ * clock (SPEC 6.2, 7.1, 13.3); each 1st, payday, the month's history, and an autosave point (SPEC 4.7, 5.5, 7.3).
+ * Also used when time is passed in one go (days in a cell, sim/law.ts).
+ */
+export function turnCalendar(s: GameState, was: number): void {
+  if (Math.floor(s.time / DAY) !== Math.floor(was / DAY)) {
+    marketDay(s);
+    if (s.ship.docked !== null) makeBoard(s);
+    lawDay(s);
+  }
+  if (Math.floor(s.time / (DAY * DAYS_PER_MONTH)) !== Math.floor(was / (DAY * DAYS_PER_MONTH))) {
+    payday(s);
+    monthStep(s);
+    s.saveMarks++;
   }
 }
 

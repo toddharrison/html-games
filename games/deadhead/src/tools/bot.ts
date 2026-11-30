@@ -1,12 +1,20 @@
-// Bot v1 (SPEC 17.7): plays Free and Clear headless through commands, as a careful hauler alone: in port it
-// goes ashore, pays the mortgage when it can, takes the best-paying jobs to one destination, fills the tank
-// and the stores, and casts off with the planner's own "fill it for me"; under way it fixes faults and makes
-// the safest choice an event offers. It records its commands, so any run can be replayed from its seed.
+// Bot v2 (SPEC 17.7, Q21): plays Free and Clear headless through commands, as a careful hauler alone. In port
+// it goes ashore, pays what is due (a wire from any dock office), sells its own load, and picks the trip that
+// pays best a day: the jobs to one port, plus a load of legal goods of its own where a remembered spread pays,
+// less the fuel. It refuels for the trip and to leave the next port (the bunkering reserve, Q22, means there
+// is always fuel at a price), and casts off with the planner's "fill it for me". Under way it fixes faults and
+// makes the safest choice an event offers, never parting with fuel under way. It stays honest: no back room,
+// legal goods only; if customs hold her anyway it reads the paper and pays the fine. It records its commands,
+// so any run can be replayed from its seed.
 
-import { FUEL_UNIT, RATION_UNIT, type Burn } from '../content/economy.ts';
+import { BASE_PRICE, BUNKER_PRICE_PERCENT, FUEL_UNIT, FUEL_UNITS_PER_TON, RATION_UNIT, STOCK_PER_TON, type Burn } from '../content/economy.ts';
+import { GOODS, type Good } from '../content/goods.ts';
+import { MORTGAGE } from '../content/terms.ts';
+import { daysToPayday } from '../sim/clock.ts';
+import { buyPrice, GOOD_INDEX, lawAt, market, worthSelling } from '../sim/market.ts';
 import { HOUR, DAY, DAYS_PER_MONTH } from '../content/tuning.ts';
 import { applyCommand, ashore } from '../sim/commands.ts';
-import { cargoTons, estimate, shipClass } from '../sim/course.ts';
+import { cargoTons, estimate, shipClass, type Estimate } from '../sim/course.ts';
 import { payingHere, wireFee } from '../sim/debt.ts';
 import { choiceRefused, eventById } from '../sim/events.ts';
 import { berthsFree } from '../sim/jobs.ts';
@@ -39,6 +47,17 @@ export interface BotOptions {
 }
 
 const BURNS: Burn[] = ['cruise', 'economy'];
+/** Fuel units kept for leaving the next port, and what they might cost there (the reserve's price). */
+const LEAVE_MARGIN = 40;
+const BUNKER_UNIT_PRICE = Math.ceil((BASE_PRICE.fuel * BUNKER_PRICE_PERCENT) / (100 * FUEL_UNITS_PER_TON)) + 1;
+/** A load of its own is bought where the remembered sale is this many times the buy (the spread, the fall). */
+const TRADE_MARGIN = 1.15;
+const TRADE_MOST = 15;
+/** A trip under this many marks a day: wait a day for a better board. */
+const WORTH_A_DAY = 60;
+/** Fuel units left unplanned in a full tank, and the time a stop to bunker on the way costs, days. */
+const TANK_SPARE = 5;
+const STOPOVER_DAYS = 0.3;
 
 export function playBot(seed: string, o: BotOptions = {}): BotRun {
   const s = newGame(seed);
@@ -71,6 +90,7 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
     while (!done() && !over()) {
       if (s.tick > end) return false;
       if (s.event) answer();
+      else if (s.law.notice) issue({ c: 'noted' });
       else if (s.alerts.length > 0) fix();
       else tick();
     }
@@ -78,7 +98,9 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
   };
   const answer = () => {
     const e = eventById(s.event!.id)!;
-    const ok = e.choices.map((_, i) => !choiceRefused(s, i));
+    // Careful: never part with fuel under way (the tank was filled for the trip).
+    const ok = e.choices.map((c, i) => !choiceRefused(s, i) && !(s.flight && c.pass.some((f) => f.k === 'fuel' && f.units < 0)));
+    if (!ok.includes(true)) ok.forEach((_, i) => (ok[i] = !choiceRefused(s, i)));
     // Careful: a sure thing if there is one, else the best odds.
     let pick = e.choices.findIndex((c, i) => ok[i] && !c.check);
     let best = -1;
@@ -107,60 +129,170 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
     if (!issue({ c: 'man', who: CAPTAIN, station: 'lock' })) return false;
     return until(() => ashore(s), 20000);
   };
+  /** Estimates, remembered for the run: the chart doesn't change under her (the bot's own cache, not the sim's). */
+  const memo: Record<string, Estimate | null> = {};
+  const est = (from: number, to: number, burn: Burn, tons = cargoTons(s)): Estimate | null => {
+    const k = `${from}|${to}|${burn}|${tons}|${s.contracts.filter((j) => j.kind === 'fare').length}`;
+    if (!(k in memo)) memo[k] = estimate(s, from, to, burn, tons);
+    return memo[k]!;
+  };
   const tripDays = (to: number, burn: Burn) => {
-    const e = estimate(s, s.ship.docked!, to, burn);
+    const e = est(s.ship.docked!, to, burn);
     return e ? e.totalDs / DAY : Infinity;
   };
+  const fuelFor = (to: number, burn: Burn) => (est(s.ship.docked!, to, burn)?.fuel ?? Infinity) <= Math.floor(s.ship.fuel / FUEL_UNIT);
   /** The burn to go on: cruise if the fuel will do, else economy, else none. */
   const burnFor = (to: number): Burn | null => {
     for (const b of BURNS) {
-      const e = estimate(s, s.ship.docked!, to, b);
+      const e = est(s.ship.docked!, to, b);
       if (e && e.fuel <= Math.floor(s.ship.fuel / FUEL_UNIT)) return b;
     }
     return null;
   };
-  /** Can she get there on what she'll have aboard, and not be stranded: fuel to spare, or fuel sold there? */
-  const canReach = (to: number) => {
-    const e = estimate(s, s.ship.docked!, to, 'economy');
-    if (!e) return false;
-    const offer = supplyOffer(s, 'fuel');
-    const aboard = Math.floor(s.ship.fuel / FUEL_UNIT) + Math.min(offer?.room ?? 0, offer?.stock ?? 0);
-    if (e.fuel > aboard) return false;
-    const known = s.known.find((k) => k.place === to);
-    const fuelThere = known ? known.buy[5]! > 0 : (s.sector.ports.find((p) => p.place === to)?.size ?? 0) >= 3;
-    return fuelThere || aboard - e.fuel >= 40;
-  };
-  /** Choose jobs: the best pay a day of trip, and everything else on the board going the same way. */
-  const takeJobs = (): number | null => {
-    const fits = (j: Job) => (j.kind !== 'haul' || cargoTons(s) + j.tons <= shipClass(s).hold) && (j.kind !== 'fare' || berthsFree(s) > 0);
-    const worth = (j: Job) => j.pay / Math.max(0.5, tripDays(j.to, 'cruise'));
-    // Owing, or the bill near, with no way to pay here: only jobs to a port where it can be paid.
-    const soon = DAYS_PER_MONTH - ((day() % DAYS_PER_MONTH) + 1) < 12;
-    const mustPay = (s.debt.due > 0 || soon) && payingHere(s) === null;
-    const payable = (to: number) => {
-      const p = s.sector.ports.find((x) => x.place === to);
-      return !!p && (p.lender >= 0 || p.size >= 3);
-    };
-    const cands = s.board.filter((j) => fits(j) && canReach(j.to) && tripDays(j.to, 'economy') * DAY + s.time <= j.deadline && (!mustPay || payable(j.to)));
-    if (!cands.length) return null;
-    cands.sort((a, b) => worth(b) - worth(a) || a.id - b.id);
-    const to = cands[0]!.to;
-    for (const j of [...s.board].sort((a, b) => b.pay - a.pay || a.id - b.id)) {
-      if (j.to === to && fits(j) && tripDays(j.to, 'economy') * DAY + s.time <= j.deadline) issue({ c: 'take', job: j.id });
+  /** The fuel price here a unit (the market's, or the bunkering reserve's, Q22). */
+  const fuelPrice = () => supplyOffer(s, 'fuel')?.price ?? BUNKER_UNIT_PRICE;
+  const tankUse = () => shipClass(s).tank - TANK_SPARE;
+  /**
+   * How to get there with `tons` aboard on a burn (Q21: refuel on the way): straight there if a tank will do,
+   * else (only when `via`) by a stop to bunker at the port on the way that makes it quickest. Null if neither.
+   */
+  const legs = (to: number, tons: number, via: boolean, burn: Burn): { next: number; days: number; fuel: number } | null => {
+    const here = s.ship.docked!;
+    const e = est(here, to, burn, tons);
+    if (!e) return null;
+    if (e.fuel <= tankUse()) return { next: to, days: e.totalDs / DAY, fuel: e.fuel };
+    if (!via) return null;
+    let best: { next: number; days: number; fuel: number } | null = null;
+    for (const p of s.sector.ports) {
+      if (p.place === here || p.place === to) continue;
+      const a = est(here, p.place, burn, tons);
+      const b2 = a && a.fuel <= tankUse() ? est(p.place, to, burn, tons) : null;
+      if (!a || !b2 || b2.fuel > tankUse()) continue;
+      const days = (a.totalDs + b2.totalDs) / DAY + STOPOVER_DAYS;
+      if (!best || days < best.days) best = { next: p.place, days, fuel: a.fuel + b2.fuel };
     }
-    return to;
+    return best;
   };
-  const payMortgage = () => {
+  const fits = (j: Job, tons: number, berths: number) => (j.kind !== 'haul' || tons + j.tons <= shipClass(s).hold) && (j.kind !== 'fare' || berths > 0);
+  /** The jobs on the board to one port that fit together, best pay first, and make the deadline on this burn. */
+  const jobsTo = (to: number, burn: Burn): { jobs: Job[]; tons: number } => {
+    let tons = cargoTons(s);
+    let berths = berthsFree(s);
+    const jobs: Job[] = [];
+    for (const j of [...s.board].sort((a, b) => b.pay - a.pay || a.id - b.id)) {
+      if (j.to !== to || !fits(j, tons, berths)) continue;
+      const l = legs(to, tons + (j.kind === 'haul' ? j.tons : 0), true, burn);
+      if (!l || l.days * DAY + s.time > j.deadline) continue;
+      jobs.push(j);
+      if (j.kind === 'haul') tons += j.tons;
+      if (j.kind === 'fare') berths--;
+    }
+    return { jobs, tons };
+  };
+  /** Cash she must keep: the bill if it falls due before she is back in port, fuel to leave the next port, a floor. */
+  const keep = (days: number) => {
+    const billSoon = s.debt.due > 0 || (daysToPayday(s.time) || DAYS_PER_MONTH) <= days + 1 ? Math.max(s.debt.due, MORTGAGE.minimum) : 0;
+    return billSoon + LEAVE_MARGIN * BUNKER_UNIT_PRICE + 500;
+  };
+  /**
+   * Speculation (SPEC 7.1): legal goods bought here and sold where she is going, on the prices she remembers
+   * from there. Ton by ton while the buy here (rising) is under the sale there (assumed to fall 3% a ton),
+   * by a margin. Returns the tons per good and the gain expected. A careful hauler: legal at both ends only.
+   */
+  const tradeFor = (to: number, room: number, cash: number): { buys: { good: Good; tons: number }[]; gain: number } => {
+    const here = s.ship.docked!;
+    const m = market(s, here);
+    const k = s.known.find((x) => x.place === to);
+    const buys: { good: Good; tons: number }[] = [];
+    let gain = 0;
+    if (!m || !k || room <= 0) return { buys, gain };
+    const offers: { g: number; per: number }[] = [];
+    GOODS.forEach((g, i) => {
+      if (g === 'fuel' || g === 'rations' || lawAt(s, here, g) !== 'legal' || lawAt(s, to, g) !== 'legal') return;
+      const buy = buyPrice(s, m, i);
+      const sell = k.sell[i]!;
+      if (buy && sell > buy * TRADE_MARGIN) offers.push({ g: i, per: sell - buy });
+    });
+    offers.sort((a, b) => b.per - a.per || a.g - b.g);
+    for (const o of offers) {
+      const was = m.stock[o.g]!;
+      let tons = 0;
+      let sell = k.sell[o.g]!;
+      while (room > 0 && tons < TRADE_MOST) {
+        const buy = buyPrice(s, m, o.g);
+        if (!buy || sell <= buy * TRADE_MARGIN || buy > cash) break;
+        gain += sell - buy;
+        cash -= buy;
+        tons++;
+        room--;
+        m.stock[o.g]! -= STOCK_PER_TON;
+        sell = Math.floor((sell * 97) / 100);
+      }
+      m.stock[o.g] = was;
+      if (tons > 0) buys.push({ good: GOODS[o.g]!, tons });
+    }
+    return { buys, gain };
+  };
+  interface Trip {
+    to: number;
+    next: number;
+    burn: Burn;
+    jobs: Job[];
+    buys: { good: Good; tons: number }[];
+    score: number;
+  }
+  /**
+   * A trip to one port: the jobs there, a load of her own if she knows the prices there, less the fuel, a day.
+   * On whichever burn pays better: economy when fuel is dear and the deadlines allow.
+   */
+  const tripTo = (to: number): Trip | null => {
+    let best: Trip | null = null;
+    for (const burn of BURNS) {
+      const { jobs, tons } = jobsTo(to, burn);
+      const pay = jobs.reduce((n, j) => n + j.pay, 0);
+      // Only jobs justify a stopover; her own load goes where one tank reaches.
+      const l = legs(to, tons, pay > 0 || to === goal, burn);
+      if (!l) continue;
+      const trade = l.next === to ? tradeFor(to, shipClass(s).hold - tons, s.money - keep(l.days)) : { buys: [], gain: 0 };
+      // Only a trip she can fuel: what the first leg needs beyond what is aboard, out of the cash.
+      const first = l.next === to ? l.fuel : est(s.ship.docked!, l.next, burn, tons)!.fuel;
+      const short = Math.max(0, first - Math.floor(s.ship.fuel / FUEL_UNIT));
+      if (short * fuelPrice() > s.money - 100) continue;
+      const score = (pay + trade.gain - l.fuel * fuelPrice()) / Math.max(0.5, l.days);
+      if (!best || score > best.score) best = { to, next: l.next, burn, jobs, buys: trade.buys, score };
+    }
+    return best;
+  };
+  /** The best trip from here that pays: jobs and a load of her own, less fuel, over the days it takes. */
+  const bestTrip = (): Trip | null => {
+    let best: Trip | null = null;
+    for (const p of s.sector.ports) {
+      if (p.place === s.ship.docked) continue;
+      const t2 = tripTo(p.place);
+      if (t2 && t2.score > 0 && (t2.jobs.length || t2.buys.length) && (!best || t2.score > best.score)) best = t2;
+    }
+    return best;
+  };
+  /**
+   * Pay what is due, but not the cash she needs to work, unless the 1st would come before she is back in port.
+   * Then principal above the reserve: at a desk, or by wire once well ahead (a wire costs a fee).
+   */
+  const payMortgage = (nextTripDays: number) => {
     const how = payingHere(s);
     if (!how || s.debt.principal <= 0) return;
     const fee = (n: number) => (how === 'wire' ? wireFee(n) : 0);
-    let amount = Math.min(s.debt.principal, Math.max(s.debt.due, s.money - reserve));
+    const working = LEAVE_MARGIN * BUNKER_UNIT_PRICE + 500;
+    // On the 1st itself the bill has just come: a month to pay it.
+    const toFirst = daysToPayday(s.time) || DAYS_PER_MONTH;
+    const lastChance = toFirst <= nextTripDays + 2 || s.debt.missed >= MORTGAGE.repossessAt - 1;
+    let amount = Math.max(0, s.money - reserve);
+    if (how === 'wire') amount = Math.max(0, s.money - 2 * reserve);
+    // Never pay what would strand her (a missed payment costs a fee; no fuel costs the run), unless a third
+    // miss would be repossession.
+    const leaves = s.money - s.debt.due - fee(s.debt.due);
+    if (s.debt.due > 0 && (leaves >= working || (lastChance && (leaves >= 0 && s.debt.missed >= MORTGAGE.repossessAt - 1)))) amount = Math.max(amount, s.debt.due);
+    amount = Math.min(amount, s.debt.principal);
     while (amount > 0 && amount + fee(amount) > s.money) amount -= 50;
-    // A wire costs a fee: only wire what is due.
-    if (how === 'wire') {
-      if (s.debt.due === 0) return;
-      amount = Math.min(amount, s.debt.due);
-    }
     if (amount > 0) issue({ c: 'pay', amount });
   };
   const stock = (what: 'fuel' | 'rations', want: number) => {
@@ -169,24 +301,40 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
     const units = Math.min(want, o2.room, o2.stock, Math.floor((s.money - 200) / Math.max(1, o2.price)));
     if (units > 0) issue({ c: 'supply', what, units });
   };
+  /** Sell her own goods: here if it was bought for here, or if it sells at a profit. */
   const sellOwn = () => {
+    const m = market(s, s.ship.docked!);
     for (const l of [...s.ship.cargo]) {
-      if (l.job >= 0) continue;
+      if (l.job >= 0 || !m) continue;
       const tons = ownTons(s, l.good);
-      if (tons > 0 && !sellRefused(s, l.good, tons)) issue({ c: 'sell', good: l.good, tons });
+      if (tons <= 0 || sellRefused(s, l.good, tons)) continue;
+      const got = worthSelling(s, m, GOOD_INDEX[l.good], tons);
+      if (s.ship.docked === bound || got >= l.cost * tons) issue({ c: 'sell', good: l.good, tons });
     }
   };
-  /** With nothing to carry: the nearest bigger port (somewhere a wire can be sent, and more on the board). */
-  const somewhere = (): number | null => {
+  /**
+   * With nothing worth carrying: the nearest port with a board (bigger counts for more), not the one she just
+   * left; by a stop to bunker if it is beyond a tank. Where to steer first, and on what burn.
+   */
+  const somewhere = (): { next: number; to: number; burn: Burn } | null => {
     const here = s.ship.docked!;
-    const sec = s.sector;
-    const owing = s.debt.due > 0 && payingHere(s) === null;
-    const cands = sec.ports
-      .filter((p) => p.place !== here && canReach(p.place) && p.size >= (owing ? 3 : 2))
-      .map((p) => ({ p: p.place, d: tripDays(p.place, 'cruise') - p.size * 0.5 }))
-      .sort((a, b) => a.d - b.d || a.p - b.p);
-    return cands[0]?.p ?? null;
+    let best: { next: number; to: number; burn: Burn; d: number } | null = null;
+    for (const p of s.sector.ports) {
+      if (p.place === here || p.place === came || p.size < 2) continue;
+      for (const burn of BURNS) {
+        const l = legs(p.place, cargoTons(s), true, burn);
+        if (!l) continue;
+        const d = l.days - p.size * 0.5;
+        if (!best || d < best.d) best = { next: l.next, to: p.place, burn, d };
+      }
+    }
+    return best;
   };
+  /** Where her own load was bought for, and where the jobs aboard go when she has stopped on the way. */
+  let bound = -1;
+  let goal = -1;
+  /** The port she last left, so a deadhead in search of work doesn't go straight back. */
+  let came = -1;
 
   issue({ c: 'speed', speed: 2 });
   let waited = 0;
@@ -194,6 +342,11 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
   while (!over()) {
     if (s.event) {
       answer();
+      continue;
+    }
+    // Arrested (an honest hauler can be, if a crackdown bans a shipper's goods under way): read the paper.
+    if (s.law.notice) {
+      issue({ c: 'noted' });
       continue;
     }
     if (s.alerts.length > 0) {
@@ -209,27 +362,46 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
       stuck = true;
       break;
     }
-    payMortgage();
+    if (s.ship.docked === goal) goal = -1;
     sellOwn();
-    let to = takeJobs();
-    if (to === null && waited < 2) {
+    // Held for a fine: pay it, or wait for the cash (there is none coming in, so this is the end of her).
+    if (s.law.held >= 0 && !issue({ c: 'payFines' })) {
+      idle++;
+      issue({ c: 'wait', hours: 24 });
+      until(() => s.wait === null);
+      continue;
+    }
+    payMortgage(0);
+    // Stopped on the way: carry on to where the jobs aboard go (and take what else goes there).
+    const trip = goal >= 0 ? tripTo(goal) : bestTrip();
+    if (goal < 0 && (!trip || trip.score < WORTH_A_DAY) && waited < 1) {
       waited++;
       idle++;
       issue({ c: 'wait', hours: 24 });
       until(() => s.wait === null);
       continue;
     }
-    if (to === null) to = somewhere();
-    // Fuel for the trip and a margin; a full tank only when there is cash to spare.
-    const trip = to === null ? null : estimate(s, s.ship.docked!, to, 'cruise');
+    const away = trip ? null : somewhere();
+    let to = trip ? trip.next : away ? away.next : null;
+    if (trip) {
+      for (const j of trip.jobs) issue({ c: 'take', job: j.id });
+      for (const b2 of trip.buys) issue({ c: 'buy', good: b2.good, tons: b2.tons });
+      if (trip.buys.length) bound = trip.to;
+      goal = trip.next !== trip.to ? trip.to : -1;
+    } else if (away) goal = away.next !== away.to ? away.to : -1;
+    const plannedBurn = trip?.burn ?? away?.burn ?? 'cruise';
+    if (to !== null) payMortgage(tripDays(to, 'cruise'));
+    // Refuel on the way (Q21): enough for this leg and to leave the next port; a full tank when cash allows.
+    const e = to === null ? null : est(s.ship.docked!, to, plannedBurn);
     const aboard = Math.floor(s.ship.fuel / FUEL_UNIT);
-    stock('fuel', s.money > 8000 ? 999 : Math.max(0, (trip?.fuel ?? 0) + 40 - aboard));
+    const spare = to === null ? 0 : s.money - keep(tripDays(to, 'cruise'));
+    stock('fuel', spare > 4000 ? 999 : Math.max(0, (e?.fuel ?? 0) + LEAVE_MARGIN - aboard));
     const need = to === null ? 10 : Math.ceil(tripDays(to, 'economy') * (1 + s.contracts.filter((j) => j.kind === 'fare').length)) + 5;
     if (Math.floor(s.ship.rations / RATION_UNIT) < need) stock('rations', need - Math.floor(s.ship.rations / RATION_UNIT));
-    const burn = to === null ? null : burnFor(to);
+    const burn = to === null ? null : fuelFor(to, plannedBurn) ? plannedBurn : burnFor(to);
     if (to === null || burn === null) {
-      // Nowhere to go on what is aboard: wait for fuel to come in, or for the board to change.
-      // Broke or dry: wait it out (the lender may not).
+      // Nowhere to go on what is aboard, and no cash for more: wait (the lender may not).
+      to = null;
       idle++;
       waited++;
       issue({ c: 'wait', hours: 24 });
@@ -237,6 +409,7 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
       continue;
     }
     waited = 0;
+    came = s.ship.docked!;
     issue({ c: 'plot', to, burn });
     if (!issue({ c: 'depart', who: CAPTAIN, to, burn })) {
       stuck = true;
@@ -244,8 +417,8 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
     }
     until(() => s.flight !== null, 50000);
     const f = s.flight as GameState['flight'];
-    const e = f ? Math.ceil((f.stageLeft + (f.need - f.done) / 1000000 + 2 * HOUR) / HOUR) : 0;
-    issue({ c: 'plan', blocks: fillPlan(Math.max(1, e)) });
+    const hours = f ? Math.ceil((f.stageLeft + (f.need - f.done) / 1000000 + 2 * HOUR) / HOUR) : 0;
+    issue({ c: 'plan', blocks: fillPlan(Math.max(1, hours)) });
     issue({ c: 'pace', pace: 'lapse' });
   }
   const ended = s.ending?.kind === 'free' ? 'free' : s.ending?.kind === 'repossessed' ? 'repossessed' : stuck ? 'stuck' : 'timeUp';
@@ -265,7 +438,7 @@ function median(xs: number[]): number {
 /** The report (SPEC 17.7): how runs ended, days to clear or to repossession, cash over time, trips, earnings. */
 export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   const out: string[] = [];
-  out.push(`Deadhead bot v1: careful hauler alone, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`);
+  out.push(`Deadhead bot v2: careful hauler alone, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`);
   const by = (k: BotRun['ended']) => runs.filter((r) => r.ended === k);
   out.push(`Endings: free and clear ${by('free').length}, repossessed ${by('repossessed').length}, still paying at the end ${by('timeUp').length}, stuck ${by('stuck').length}.`);
   const free = by('free').map((r) => r.days);

@@ -2,11 +2,12 @@
 // dock fee per started day; fuel and rations from the market; port business only ashore, at the airlock.
 
 import { describe, expect, it } from 'vitest';
-import { DOCK_FEE, FUEL_UNIT } from '../src/content/economy.ts';
+import { BASE_PRICE, BUNKER_PRICE_PERCENT, DOCK_FEE, FUEL_UNIT, FUEL_UNITS_PER_TON } from '../src/content/economy.ts';
 import { DAY, HOUR } from '../src/content/tuning.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { goAshore } from './helpers.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
+import { GOOD_INDEX, market } from '../src/sim/market.ts';
 import { dockFee, portOf, supplyOffer } from '../src/sim/port.ts';
 import { step } from '../src/sim/step.ts';
 
@@ -54,5 +55,24 @@ describe('the dock office', () => {
     expect(s.ship.fuel - fuel).toBe(n * FUEL_UNIT);
     expect(money - s.money).toBe(n * o.price);
     expect(applyCommand(s, { c: 'supply', what: 'fuel', units: 1000 })).toBe(false);
+  });
+
+  it('sells fuel from its bunkering reserve when the stock is dry, at about 3x the usual price (Q22)', () => {
+    const s = newGame('bunker');
+    goAshore(s);
+    const m = market(s, s.ship.docked!)!;
+    m.stock[GOOD_INDEX.fuel] = 40;
+    const o = supplyOffer(s, 'fuel')!;
+    expect(o.reserve).toBe(true);
+    expect(o.stock).toBe(o.room);
+    const usual = BASE_PRICE.fuel / FUEL_UNITS_PER_TON;
+    expect(o.price).toBeGreaterThanOrEqual((usual * BUNKER_PRICE_PERCENT) / 100);
+    expect(o.price).toBeLessThanOrEqual((usual * BUNKER_PRICE_PERCENT * 1.1) / 100 + 1);
+    s.money = 100000;
+    expect(applyCommand(s, { c: 'supply', what: 'fuel', units: o.room })).toBe(true);
+    expect(m.stock[GOOD_INDEX.fuel]).toBe(40);
+    // Rations have no reserve.
+    m.stock[GOOD_INDEX.rations] = 0;
+    expect(supplyOffer(s, 'rations')).toBeNull();
   });
 });

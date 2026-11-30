@@ -1,5 +1,7 @@
 # 13. Law
 
+> **Built early, in M1b's follow-up (2026-11-30, SPEC 20):** sheets per government (the government tier only: no port or system sheets, so charges don't travel, and allies don't share them); charges of severity 1–3 from the back room and customs (SPEC 6.8); standing by the sum; lapsing (13.3); a **customs check on arrival**, the stand-in for 13.4 below: at a port under a government, a chance of 5% + 10% a point of strictness + 10% a point of standing, kept to 5–95%, certain once she is wanted, *(tuning)*, that finds every banned ton in the hold (hers or a shipper's) with no search roll; and the penalties of 13.6 (an unpaid fine **holds her at the berth**; the cell's days pass at once when its notice is read, the calendar and payday turning as they go; the sentence ends the run with its own closed file). A banned good under 5 t is "small" (severity 2), 5 t or more "a load" (3); a licensed good dealt without the duty is severity 1. The sheet is a slip in the dock office, where the fines are paid. **M4 keeps the rest:** compartments, the declaration, papers and permits, bluffs, bribes, deck inspections, patrols, notices, the port and system tiers, crew charges.
+
 ## 13.1 Authorities
 Three tiers, each keeping its own **sheet** on the captain and ship:
 

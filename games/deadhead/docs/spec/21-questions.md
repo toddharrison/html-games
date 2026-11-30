@@ -1,6 +1,6 @@
 # 21. Open questions
 
-Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q24**. Answered and removed: Q4, Q16, Q17, Q19, Q21, Q22, Q23.
+Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q25**. Answered and removed: Q4, Q16, Q17, Q19, Q21, Q22, Q23.
 
 | Q | Question | Taken for now |
 |---|---|---|
@@ -20,4 +20,4 @@ Each has the option taken for now, so work isn't blocked. Answer one by moving i
 | Q15 | How long should a Free and Clear run take? | Aim for 3–5 hours; set the mortgage from the bot's report and a playtest (SPEC 7.3) |
 | Q18 | The sweep's scale against SPEC 5.2.7: polities over a history run 3-10 (median 6) against 8-15; chronicle entries 1,100-2,000 (median 1,520) against 1,500-4,000; people, ships, and governments are in range. Raise the churn of polities and the depth of entries? | Built as is, not retuned (FEATURES §13). User 2026-11-30: keep for now; discuss at playtest |
 | Q20 | In-system trips are 0.5-6 days (SPEC 5.1), so the first flight can run a day or more (13 h on golden-1, up to 6 days) where M0's was 6 h. Keep, or start next to a port a few hours off? | Keep the real distances; the lapse makes it about a minute at 1 h/s. User 2026-11-30: keep for now, travel time is skipped in general; discuss at playtest |
-
+| Q24 | Some starts are poor at any freight rate: bot v2 is repossessed by day 120-240 on a few seeds (`bot-4`, `bot-12`, `bot-16` at 24 a ton-day) where the hauls within reach are few or fuel is dear near the lender's port. Should the start be chosen where there is work, or stay luck of the draw? | Luck of the draw; judged again at M2 with crew wages (SPEC 20, the Q21 retune) |

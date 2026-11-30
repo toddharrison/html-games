@@ -23,7 +23,9 @@ export function openEnding(host: HTMLElement, s: GameState, on: { flyOn(): void;
   el('div', `stamp-mark big ${kind}`, file, say(`end.${kind}`));
   el('h1', '', file, sayIn(s, 'end.title', { captain: `#p${s.people[0]!.note}` }));
   el('p', '', file, sayIn(s, 'end.ship', { ship: `#s${s.ship.note}`, lender: `#o${s.debt.lender}`, price: marks(s.sector.start!.price) }));
-  el('p', '', file, sayIn(s, `end.${kind}.text`, { date: dateText(s, s.ending!.t), lender: `#o${s.debt.lender}` }));
+  // A sentence names the government whose court gave it: the one whose sheet ran past 12 (SPEC 13.6).
+  const court = [...s.sheets].sort((a, b) => b.charges.length - a.charges.length || a.polity - b.polity)[0];
+  el('p', '', file, sayIn(s, `end.${kind}.text`, { date: dateText(s, s.ending!.t), lender: `#o${s.debt.lender}`, gov: court ? `#g${court.polity}` : '' }));
   const t = s.tally;
   el('p', '', file, say('end.tally', { trips: t.trips, deadheads: t.deadheads, jobs: t.jobs, late: t.late, failed: t.failed, paid: marks(s.debt.paid) }));
   const lines = (Object.keys(t.earned) as (keyof typeof t.earned)[]).filter((k) => t.earned[k] > 0).map((k) => `${say(`receipt.${k}`)} ${marks(t.earned[k])}`);

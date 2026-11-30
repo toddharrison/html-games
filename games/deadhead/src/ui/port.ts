@@ -13,6 +13,7 @@ import { cargoTons, routeBetween, shipClass } from '../sim/course.ts';
 import { payingHere, payRefused, wireFee } from '../sim/debt.ts';
 import { takeRefused } from '../sim/jobs.ts';
 import { buyPrice, lawAt, market, sellPrice } from '../sim/market.ts';
+import { authorityHere, backRoomFound, backRoomHere, fencePrice, fenceRefused, fineFor, finesRefused, sheetOf, standing, standingWord } from '../sim/law.ts';
 import { dockFee, newsHere, portOf, supplyOffer } from '../sim/port.ts';
 import { tell } from '../sim/sector/tell.ts';
 import type { Command, GameState, Job } from '../sim/state.ts';
@@ -34,7 +35,7 @@ export function dateText(s: GameState, t: number): string {
   return say('top.date', { ...c });
 }
 
-export type PortTab = 'dock' | 'market' | 'jobs' | 'lender';
+export type PortTab = 'dock' | 'market' | 'jobs' | 'lender' | 'back';
 
 export interface PortPanel {
   root: HTMLElement;
@@ -58,7 +59,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
   const page = el('div', 'page', sheet);
   let tab: PortTab = 'dock';
   let key = '';
-  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'lender'];
+  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'lender', 'back'];
   const tabButtons = TABS.map((t) => {
     const b = el('button', 'tab', tabs, say(`port.tab.${t}`));
     b.addEventListener('click', () => {
@@ -89,12 +90,13 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
         el('span', '', row, say(what === 'fuel' ? 'dock.noFuel' : 'dock.noRations'));
         continue;
       }
-      el('span', '', row, say(`dock.${what}`, { price: o.price, stock: o.stock, room: o.room }));
+      el('span', '', row, say(o.reserve ? 'dock.fuelReserve' : `dock.${what}`, { price: o.price, stock: o.stock, room: o.room }));
       const fill = Math.min(o.room, o.stock, Math.floor(s.money / Math.max(1, o.price)));
       button(row, say('dock.fill'), fill > 0 ? { c: 'supply', what, units: fill } : null);
       const ten = Math.min(10, o.room, o.stock);
       button(row, say('dock.buy10'), ten > 0 && ten * o.price <= s.money ? { c: 'supply', what, units: ten } : null);
     }
+    sheetSlip(s);
     el('h2', '', page, say('dock.wait'));
     el('p', 'note', page, say('dock.waitNote'));
     const waits = el('div', 'button-row', page);
@@ -106,6 +108,75 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       const e = s.sector.chronicle[id]!;
       el('div', 'entry', page, say('dock.newsLine', { date: `${e.month}/${e.year}`, text: tell(s.sector, e) }));
     }
+  };
+
+  /** The harbour office's sheet on her (SPEC 13.3), pinned in the dock office: the charges, the standing, the fines. */
+  const sheetSlip = (s: GameState) => {
+    const g = authorityHere(s);
+    const slip = el('div', 'slip sheet-slip', page);
+    el('div', 'what', slip, say('sheet.head'));
+    if (!g) el('p', 'note', slip, say('sheet.none'));
+    else {
+      const sum = standing(s, g.polity);
+      el('p', '', slip, sayIn(s, 'sheet.whose', { gov: `#g${g.polity}`, standing: `@standing.${standingWord(sum)}` }));
+      const charges = sheetOf(s, g.polity)?.charges ?? [];
+      if (!charges.length) el('p', 'note', slip, say('sheet.empty'));
+      const ul = el('ul', 'charges', slip);
+      for (const c of charges.slice(-8).reverse()) {
+        const li = el('li', c.cleared ? 'cleared' : 'open', ul, sayIn(s, 'sheet.row', { date: dateText(s, c.t), place: `#l${c.place}`, charge: `@charge.${c.offence}`, severity: c.severity }));
+        if (c.cleared) el('span', 'stamp-mark small', li, say(`sheet.${c.cleared}`));
+      }
+      const fine = fineFor(s, g.polity);
+      if (fine > 0) {
+        el('p', '', slip, say('sheet.fine', { fine: marks(fine) }));
+        if (s.law.held === g.polity) el('p', 'warn', slip, say('sheet.held'));
+        button(slip, say('sheet.pay', { fine: marks(fine) }), { c: 'payFines' }, finesRefused(s));
+      }
+    }
+    const others = s.sheets.filter((x) => x.polity !== g?.polity && standing(s, x.polity) > 0);
+    if (others.length) {
+      const lines = others.map((x) => sayIn(s, 'sheet.elsewhereRow', { gov: `#g${x.polity}`, standing: `@standing.${standingWord(standing(s, x.polity))}` }));
+      el('p', 'note', slip, say('sheet.elsewhere', { lines: lines.join('; ') }));
+    }
+  };
+
+  /** The back room (SPEC 6, 13; 18.6): a fence over a chandler's, found from the market board's margin. */
+  const backTab = (s: GameState) => {
+    const here = s.ship.docked!;
+    const m = market(s, here);
+    if (!m || !backRoomFound(s)) {
+      el('p', 'note', page, say('why.noBackRoom'));
+      return;
+    }
+    el('p', 'note', page, say('back.head'));
+    el('p', 'note', page, say('back.risk'));
+    const table = el('table', 'board-table back', page);
+    const hr = el('tr', '', table);
+    for (const k of ['back.good', 'back.law', 'back.buy', 'back.sell', 'market.aboard']) el('th', '', hr, say(k));
+    el('th', '', hr);
+    let any = false;
+    GOODS.forEach((g, i) => {
+      const b = fencePrice(s, m, i, 'buy');
+      const sp = fencePrice(s, m, i, 'sell');
+      const own = ownTons(s, g);
+      if (!b && !sp) return;
+      any = true;
+      const tr = el('tr', '', table);
+      el('td', '', tr, say(`good.${g}`));
+      el('td', '', tr, say(lawAt(s, here, g) === 'banned' ? 'back.banned' : 'back.licensed'));
+      el('td', 'num', tr, b ? String(b) : '-');
+      el('td', 'num', tr, sp ? String(sp) : '-');
+      el('td', 'num', tr, own ? String(own) : '');
+      const acts = el('td', 'acts', tr);
+      button(acts, say('back.buy1'), { c: 'fence', side: 'buy', good: g, tons: 1 }, fenceRefused(s, 'buy', g, 1));
+      button(acts, say('back.buy5'), { c: 'fence', side: 'buy', good: g, tons: 5 }, fenceRefused(s, 'buy', g, 5));
+      if (own) {
+        button(acts, say('back.sell1'), { c: 'fence', side: 'sell', good: g, tons: 1 }, fenceRefused(s, 'sell', g, 1));
+        button(acts, say('back.sellAll'), { c: 'fence', side: 'sell', good: g, tons: own }, fenceRefused(s, 'sell', g, own));
+      }
+    });
+    if (!any) el('p', 'note', page, say('back.nothing'));
+    el('p', 'note', page, say('supply.hold', { n: cargoTons(s), of: shipClass(s).hold }));
   };
 
   const marketTab = (s: GameState) => {
@@ -141,6 +212,17 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
         button(acts, say('market.sellAll'), { c: 'sell', good: g, tons: own }, sellRefused(s, g, own));
       }
     });
+    // The margin (SPEC 18.6): where a good is banned, a pencilled note leads to the back room.
+    if (backRoomHere(s)) {
+      const margin = el('div', 'margin-note', page);
+      if (backRoomFound(s)) el('span', '', margin, say('market.marginKnown'));
+      else {
+        el('span', '', margin, say('market.margin'));
+        const b = button(margin, say('market.marginFollow'), { c: 'backRoom' });
+        // The page turns to the back room once the command has found it (the key sees the room).
+        b.addEventListener('click', () => (tab = 'back'));
+      }
+    }
     // Prices remembered from elsewhere (SPEC 6.5): smudged in proportion to their age.
     const others = s.known.filter((k) => k.place !== here);
     if (!others.length) return;
@@ -221,17 +303,22 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     title.textContent = sayIn(s, 'port.title', { place: `#l${here}` });
     const owner = s.sector.places[here]!.owner;
     sub.textContent = sayIn(s, 'port.sub', { size: port.size, owner: owner >= 0 ? `#g${owner}` : '@port.free', approach: `@approachShort.${port.approach}` });
-    tabButtons.forEach((b, i) => b.classList.toggle('on', TABS[i] === tab));
+    if (tab === 'back' && !backRoomFound(s)) tab = 'market';
+    tabButtons.forEach((b, i) => {
+      b.classList.toggle('on', TABS[i] === tab);
+      b.hidden = TABS[i] === 'back' && !backRoomFound(s);
+    });
     page.replaceChildren();
     if (tab === 'dock') dock(s);
     else if (tab === 'market') marketTab(s);
     else if (tab === 'jobs') jobs(s);
+    else if (tab === 'back') backTab(s);
     else lender(s);
   };
 
   /** What the page shows depends on: the place, the time, the money, the hold, the board, the debt. */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}`;
+    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}`;
 
   return {
     root,

@@ -21,7 +21,7 @@ import { presetSetup, setupCode, type Setup } from './setup.ts';
 import type { ComponentState, GameState, Skill } from './state.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 
 export const CAPTAIN = 1;
 
@@ -91,6 +91,8 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     flags: [],
     nextEvent: 0,
     ending: null,
+    sheets: [],
+    law: { held: -1, notice: null, rooms: [] },
     tally: emptyTally(),
     people: [{ id: CAPTAIN, role: 'captain', at: { ...plan.start }, path: [], along: 0, task: null, skills, note }],
     alerts: [],

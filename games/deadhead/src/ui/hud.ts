@@ -207,6 +207,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       ];
       if (s.debt.missed) rows.push(`<div class="row warn">${esc(say('supply.missed', { n: s.debt.missed }))}</div>`);
       if (s.debt.lien) rows.push(`<div class="row warn">${esc(say('supply.lien'))}</div>`);
+      if (s.law.held >= 0) rows.push(`<div class="row warn">${esc(say('supply.held'))}</div>`);
       set(supplies, rows.join(''));
       set(
         alerts,

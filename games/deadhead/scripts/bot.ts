@@ -1,4 +1,4 @@
-// Bot v1 (SPEC 17.7): plays Free and Clear on many seeds and writes renders/bot/report.txt.
+// Bot v2 (SPEC 17.7): plays Free and Clear on many seeds and writes renders/bot/report.txt.
 //
 //   npm run bot -- [--seeds N] [--days D] [--from prefix]
 
@@ -11,7 +11,7 @@ const flag = (name: string, d: string): string => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] ?? d : d;
 };
-const seeds = Number(flag('seeds', '12'));
+const seeds = Number(flag('seeds', '20'));
 const days = Number(flag('days', '1800'));
 const prefix = flag('from', 'bot');
 const runs: BotRun[] = [];

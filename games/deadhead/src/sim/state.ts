@@ -181,9 +181,41 @@ export interface EventNow {
   odds: number[];
 }
 
+/** A charge on a sheet (SPEC 13.3): an offence (a key of content/law.ts OFFENCES), when and where, how bad, and whether it is cleared. */
+export interface Charge {
+  id: number;
+  offence: string;
+  severity: number;
+  t: number;
+  place: number;
+  /** '' while open; paid (the fine), or lapsed (time, SPEC 13.3). */
+  cleared: '' | 'paid' | 'lapsed';
+}
+
+/** A government's sheet on the captain and ship (SPEC 13.1-13.3). Only the government tier until M4. */
+export interface Sheet {
+  polity: number;
+  charges: Charge[];
+}
+
+/** The customs paper after an arrest (SPEC 13.6): what was found and seized, the charges, and the penalty. */
+export interface Notice {
+  t: number;
+  place: number;
+  polity: number;
+  /** Banned goods found in the hold, and seized. */
+  found: { good: Good; tons: number }[];
+  /** The charges laid at this arrest (ids on the sheet). */
+  charges: number[];
+  /** The sum of open charges the penalty was decided from, the fine, and days in a cell (0 for none). */
+  sum: number;
+  fine: number;
+  days: number;
+}
+
 /** How the run ended (SPEC 4.6), or null. Free and Clear may fly on after its win. */
 export interface Ending {
-  kind: 'free' | 'repossessed';
+  kind: 'free' | 'repossessed' | 'sentenced';
   t: number;
   flyOn: boolean;
 }
@@ -191,7 +223,7 @@ export interface Ending {
 /** What the run has done, for the file and the bot (SPEC 14.4, 17.7). */
 export interface Tally {
   earned: Record<'haul' | 'courier' | 'fare' | 'trade' | 'event', number>;
-  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event', number>;
+  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines', number>;
   trips: number;
   deadheads: number;
   jobs: number;
@@ -277,6 +309,13 @@ export interface GameState {
   /** The next game time an event is rolled for in transit or in port. */
   nextEvent: number;
   ending: Ending | null;
+  /** The sheets per government (SPEC 13.3), in polity order. */
+  sheets: Sheet[];
+  /**
+   * The law and her (SPEC 13.6): the government whose fine holds her in port (-1 for none), the customs paper
+   * waiting to be read, and the back rooms she has found (places, in order).
+   */
+  law: { held: number; notice: Notice | null; rooms: number[] };
   tally: Tally;
   people: Person[];
   alerts: Alert[];
@@ -301,6 +340,10 @@ export type Command =
   | { c: 'supply'; what: 'fuel' | 'rations'; units: number }
   | { c: 'take'; job: number }
   | { c: 'pay'; amount: number }
+  | { c: 'backRoom' }
+  | { c: 'fence'; side: 'buy' | 'sell'; good: Good; tons: number }
+  | { c: 'payFines' }
+  | { c: 'noted' }
   | { c: 'choose'; choice: number }
   | { c: 'flyOn' }
   | { c: 'repair'; who: number; component: ComponentId }

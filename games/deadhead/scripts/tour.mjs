@@ -1,6 +1,7 @@
 // A tour (SPEC 17.6): drives the real page in headless Chromium through the lender's application, the
 // generation screen, the chart, the gazetteer, the logbook, and the first flight (walk, the helm's menu,
-// casting off, lapse, the fault seen from a zoomed view, the repair, docking), then the ship builder on each
+// casting off, lapse, the fault seen from a zoomed view, the repair, docking), the back room and a customs
+// check with the sheet in the dock office, then the ship builder on each
 // ship, and saves a screenshot of each step to renders/tour/. Exits non-zero if the page threw. A smoke test
 // as much as a picture book.
 //
@@ -119,6 +120,13 @@ try {
   const tab = (i) => b.evaluate(`[...document.querySelectorAll('.port-panel .tab')][${i}].click()`);
   await tab(1);
   await shot('port-market');
+  // The back room (SPEC 6, 13; 18.6): a pencilled note in the market board's margin, where a good is banned.
+  const margin = await b.evaluate("(() => { const x = document.querySelector('.port-panel .margin-note button'); x?.click(); return !!x; })()");
+  if (margin) {
+    await b.waitFor("window.deadhead.state().law.rooms.length > 0", 10000);
+    await sleep(300);
+    await shot('port-backroom');
+  } else console.log('no back room at the start port');
   await tab(2);
   await shot('port-jobs');
   await b.evaluate("[...document.querySelectorAll('.port-panel .slip button')].find((x) => !x.disabled)?.click()");
@@ -185,10 +193,31 @@ try {
   await b.evaluate("document.querySelectorAll('.event-slip .event-choice')[1].click()");
   await sleep(300);
   await shot('event-chosen');
+  // Customs on arrival (SPEC 13.4's stand-in, 13.6): the tour's shortcut puts a load of something banned here
+  // in the hold and calls a check that comes; the paper, then the sheet in the dock office, and the fine paid.
+  const arrested = await b.evaluate('window.deadhead.customs(6)');
+  if (arrested) {
+    await b.waitFor("!document.querySelector('.notice-overlay').hidden", 10000);
+    await shot('customs-notice');
+    await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+    await b.evaluate('window.deadhead.state().money += 5000');
+    await at(lock.deck, lock.x, lock.y);
+    await menu('Go ashore');
+    await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
+    await tab(0);
+    await b.evaluate("document.querySelector('.port-panel .sheet-slip')?.scrollIntoView()");
+    await shot('port-sheet');
+    await b.evaluate("[...document.querySelectorAll('.port-panel .sheet-slip button')].find((x) => !x.disabled)?.click()");
+    await sleep(400);
+    await shot('port-sheet-paid');
+    console.log(`customs: held ${await state('s.law.held')}, fines paid ${await state('s.tally.spent.fines')}`);
+  } else console.log('no government authority with a ban at this port: no customs picture');
   // The win (SPEC 4.4, 4.6): the tour's shortcut leaves a small sum owing, and it is paid at the desk.
   await b.evaluate('(() => { const s = window.deadhead.state(); s.debt.principal = 500; s.debt.due = 500; s.money += 1000; })()');
-  await at(lock.deck, lock.x, lock.y);
-  await menu('Go ashore');
+  if (await b.evaluate("document.querySelector('.overlay.port-panel').hidden")) {
+    await at(lock.deck, lock.x, lock.y);
+    await menu('Go ashore');
+  }
   await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
   await tab(3);
   await shot('port-lender-docked');

@@ -8,18 +8,20 @@ export const MORTGAGE = {
   minimum: 3000,
   /** M1b: the late fee on a missed payment. */
   lateFee: 250,
-  /** M1b: wiring a payment from a port with no lender of yours: a share (per thousand) and a least fee. */
+  /** M1b: wiring a payment from a port with no lender's desk: a share (per thousand) and a least fee. Any dock office wires (Q21). */
   wirePerThousand: 20,
   wireLeast: 50,
-  /** Wires go from ports this size and up (SPEC 7.3). */
-  wireSize: 3,
   /** Missed payments: a lien at the second, repossession at the third (SPEC 7.3). */
   lienAt: 2,
   repossessAt: 3,
 };
 
-/** SPEC 6.7 (tuning): a contract's freight rate, marks per ton per day of distance at cruise. */
-export const FREIGHT_PER_TON_DAY = 12;
+/**
+ * SPEC 6.7 (tuning): a contract's freight rate, marks per ton per day of distance at cruise. M1b's 12 was
+ * doubled by the Q21 retune (2026-11-30, the user's one authorised change), couriers and fares with it:
+ * bot v2's median run of 20 seeds now pays its way and pays the principal down (FEATURES §28).
+ */
+export const FREIGHT_PER_TON_DAY = 24;
 
 /** M1b: the job board. */
 export const JOBS = {
@@ -38,14 +40,14 @@ export const JOBS = {
   /** SPEC 7.1: late up to 3 days pays half; later costs the penalty (a share of the pay, percent). */
   lateDays: 3,
   penaltyPercent: 50,
-  /** A courier: a packet (no tons), pay a day of distance plus a fee, tight deadline. */
-  courierPerDay: 70,
-  courierFee: 250,
+  /** A courier: a packet (no tons), pay a day of distance plus a fee, tight deadline. Q21: doubled with freight. */
+  courierPerDay: 140,
+  courierFee: 500,
   courierTime: 120,
   courierSlackDays: 1,
-  /** A fare (SPEC 7.4, phase 1): a berth and rations, paid on arrival. */
-  farePerDay: 45,
-  fareFee: 120,
+  /** A fare (SPEC 7.4, phase 1): a berth and rations, paid on arrival. Q21: doubled with freight. */
+  farePerDay: 90,
+  fareFee: 240,
   fareTime: 160,
   fareSlackDays: 3,
   /** Jobs go no further than this many days at cruise: about what a Dray's tank reaches on an economy burn. */

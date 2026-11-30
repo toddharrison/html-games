@@ -65,6 +65,13 @@ export const STOCK_CAP_TIMES = 4;
  */
 export const TRAFFIC = { system: 150, lane: 80, minGapPercent: 12, cutPercent: 15, fuelTimes: 3 };
 
+/**
+ * Q22 (tuning): every port keeps a bunkering reserve. When its fuel stock is dry (under a ton) it still sells
+ * fuel, out of the reserve, at this share (percent) of the base price, plus the spread: about 3x the usual,
+ * which is what the price curve asks at an empty stock. The reserve has no bottom and doesn't move the market.
+ */
+export const BUNKER_PRICE_PERCENT = 300;
+
 /** M1b: markets are run this many days before the run starts, so they open as trade has left them. */
 export const WARM_UP_DAYS = 120;
 

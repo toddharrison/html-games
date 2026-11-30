@@ -177,6 +177,8 @@ export function estimate(s: GameState, from: number, to: number, burn: Burn, ton
 export function courseRefused(s: GameState, to: number, burn: Burn): string | null {
   if (s.ship.docked === null) return 'why.notDocked';
   if (s.ending && !s.ending.flyOn) return 'why.ended';
+  // Held in port until the fine is paid (SPEC 13.6).
+  if (s.law.held >= 0) return 'why.held';
   const e = estimate(s, s.ship.docked, to, burn);
   if (!e) return 'why.noRoute';
   if (e.fuel > e.fuelAboard) return 'why.fuelShort';

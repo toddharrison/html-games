@@ -71,22 +71,20 @@ describe('the mortgage', () => {
     expect(s.ending!.flyOn).toBe(true);
   });
 
-  it('is paid at the desk ashore; a wire from a busy port costs a fee; elsewhere it can\'t be paid', () => {
+  it('is paid at the desk ashore; a wire from any other port costs a fee (Q21); in flight it can\'t be paid', () => {
     const s = newGame('wire');
     toMonth(s, 1);
     expect(applyCommand(s, { c: 'pay', amount: 1000 })).toBe(false);
     goAshore(s);
     expect(applyCommand(s, { c: 'pay', amount: 1000 })).toBe(true);
-    const wire = s.sector.ports.find((p) => p.lender < 0 && p.size >= 3);
-    if (wire) {
-      s.ship.docked = wire.place;
-      expect(payingHere(s)).toBe('wire');
-      const money = s.money;
-      expect(payDebt(s, 1000)).toBe(true);
-      expect(money - s.money).toBe(1000 + wireFee(1000));
-    }
-    const none = s.sector.ports.find((p) => p.lender < 0 && p.size < 3)!;
-    s.ship.docked = none.place;
+    // The smallest port with no desk wires it too.
+    const wire = s.sector.ports.filter((p) => p.lender < 0).sort((a, b) => a.size - b.size || a.place - b.place)[0]!;
+    s.ship.docked = wire.place;
+    expect(payingHere(s)).toBe('wire');
+    const money = s.money;
+    expect(payDebt(s, 1000)).toBe(true);
+    expect(money - s.money).toBe(1000 + wireFee(1000));
+    s.ship.docked = null;
     expect(payRefused(s, 100)).toBe('why.noLender');
   });
 });

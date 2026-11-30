@@ -34,7 +34,7 @@ The ship is mortgaged to a lender at the starting port.
 | Interest a month | 1% | 0.5% |
 | Minimum payment on the 1st | 3,000 | 1,000 |
 
-- Payments can be made at any lender's office, or wired from any size 3+ port for a fee. Extra goes to the principal.
+- Payments can be made at any lender's office, or wired from any port's dock office for a fee (Q21; 2%, at least 50). Extra goes to the principal.
 - **Missed payments** (Free and Clear): the first adds a late fee and a notice. The second puts a lien on the ship: ports in the lender's government impound it on sight until the arrears are paid, and collectors look for it elsewhere (events, and chases from M4). The third is repossession (SPEC 4.6). Catching up clears the count.
 - **Open Sky:** the lien and the collectors, never repossession.
 - **The lender writes.** Letters wait for the captain at ports, and their tone follows the payment record (SPEC 18.6).

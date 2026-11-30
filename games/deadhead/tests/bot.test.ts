@@ -1,4 +1,4 @@
-// Bot v1 (SPEC 17.7): plays through commands only, so its run replays from its seed to the same state.
+// Bot v2 (SPEC 17.7): plays through commands only, so its run replays from its seed to the same state.
 
 import { describe, expect, it } from 'vitest';
 import { hashValue } from '../src/sim/hash.ts';

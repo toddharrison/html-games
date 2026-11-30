@@ -2,12 +2,13 @@
 // and rations from the market, and the news board. The calendar stands still while the captain walks the
 // deck in port; it moves only for docking, undocking, passing time, and an incident.
 
-import { DOCK_FEE, FUEL_UNIT, FUEL_UNITS_PER_TON, RATION_UNIT, RATIONS_PER_TON, STOCK_PER_TON } from '../content/economy.ts';
+import { BASE_PRICE, BUNKER_PRICE_PERCENT, DOCK_FEE, FUEL_UNIT, FUEL_UNITS_PER_TON, RATION_UNIT, RATIONS_PER_TON, SPREAD_PERCENT, STOCK_PER_TON } from '../content/economy.ts';
 import { DAY, HOUR } from '../content/tuning.ts';
 import { shipClass } from './course.ts';
 import { collectPost } from './debt.ts';
 import { rollArrival } from './events.ts';
 import { deliver, makeBoard } from './jobs.ts';
+import { customs } from './law.ts';
 import { addLog } from './log.ts';
 import { buyPrice, GOOD_INDEX, market, remember } from './market.ts';
 import { spend } from './money.ts';
@@ -18,13 +19,15 @@ export function portOf(s: GameState, place: number) {
   return s.sector.ports.find((p) => p.place === place) ?? null;
 }
 
-/** She is in: prices noted, cargo delivered, the post and the news picked up, the board read (SPEC 4.1). */
+/** She is in: customs, prices noted, cargo delivered, the post and the news picked up, the board read (SPEC 4.1). */
 export function arrive(s: GameState, place: number): void {
   s.ship.docked = place;
   s.ship.dockedAt = s.time;
   s.clock.pace = 'action';
   s.plan = null;
   addLog(s, 'log.arrive', { place: `#l${place}` });
+  // Customs at the berth, before anything is handed over (SPEC 13.4's stand-in until M4).
+  customs(s);
   deliver(s);
   remember(s);
   makeBoard(s);
@@ -65,18 +68,25 @@ export function startWait(s: GameState, hours: number): void {
   addLog(s, 'log.wait', { hours });
 }
 
-/** A supply bought here: its price a unit, the units the market can spare, and the room aboard. */
-export function supplyOffer(s: GameState, what: 'fuel' | 'rations'): { price: number; stock: number; room: number } | null {
+/**
+ * A supply bought here: its price a unit, the units the market can spare, and the room aboard. Fuel from a
+ * dry market comes out of the bunkering reserve (Q22): `reserve`, at the scarcity price, as much as she holds.
+ */
+export function supplyOffer(s: GameState, what: 'fuel' | 'rations'): { price: number; stock: number; room: number; reserve: boolean } | null {
   const place = s.ship.docked;
   const m = place === null ? null : market(s, place);
   if (!m) return null;
   const i = GOOD_INDEX[what];
   const perTon = what === 'fuel' ? FUEL_UNITS_PER_TON : RATIONS_PER_TON;
-  const ton = buyPrice(s, m, i);
-  if (!ton) return null;
   const c = shipClass(s);
-  const room = what === 'fuel' ? c.tank - Math.ceil(s.ship.fuel / FUEL_UNIT) : c.stores - Math.ceil(s.ship.rations / RATION_UNIT);
-  return { price: Math.ceil(ton / perTon), stock: Math.floor((m.stock[i]! * perTon) / STOCK_PER_TON), room: Math.max(0, room) };
+  const room = Math.max(0, what === 'fuel' ? c.tank - Math.ceil(s.ship.fuel / FUEL_UNIT) : c.stores - Math.ceil(s.ship.rations / RATION_UNIT));
+  const ton = buyPrice(s, m, i);
+  if (!ton) {
+    if (what !== 'fuel') return null;
+    const dry = Math.ceil((BASE_PRICE.fuel * BUNKER_PRICE_PERCENT * (100 + SPREAD_PERCENT)) / 10000);
+    return { price: Math.ceil(dry / perTon), stock: room, room, reserve: true };
+  }
+  return { price: Math.ceil(ton / perTon), stock: Math.floor((m.stock[i]! * perTon) / STOCK_PER_TON), room, reserve: false };
 }
 
 /** Buy fuel or rations: false if the market can't spare them, she can't hold them, or the cash won't run to it. */
@@ -85,7 +95,7 @@ export function buySupply(s: GameState, what: 'fuel' | 'rations', units: number)
   if (!o || units <= 0 || units > o.room || units > o.stock || units * o.price > s.money) return false;
   const m = market(s, s.ship.docked!)!;
   const perTon = what === 'fuel' ? FUEL_UNITS_PER_TON : RATIONS_PER_TON;
-  m.stock[GOOD_INDEX[what]]! -= Math.ceil((units * STOCK_PER_TON) / perTon);
+  if (!o.reserve) m.stock[GOOD_INDEX[what]]! = Math.max(0, m.stock[GOOD_INDEX[what]]! - Math.ceil((units * STOCK_PER_TON) / perTon));
   spend(s, what, units * o.price);
   if (what === 'fuel') s.ship.fuel += units * FUEL_UNIT;
   else s.ship.rations += units * RATION_UNIT;

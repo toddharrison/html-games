@@ -31,6 +31,8 @@ export interface Draw {
   r: number;
   band: Band | null;
   patches: number;
+  /** Scorch marks where her past did damage (SPEC 8.11). */
+  scars?: number;
 }
 
 const OPPOSITE: Record<Facing, Facing> = { n: 's', s: 'n', e: 'w', w: 'e' };
@@ -962,6 +964,15 @@ function drawWear(d: Draw): void {
     ctx.lineTo(p.x, p.y);
     ctx.lineTo(p.x - S * 0.05, p.y + S * 0.3);
     ctx.stroke();
+  }
+  // Her past's scars: a scorch where it burned or was struck, drawn as a ragged dark smudge.
+  for (let i = 0; i < (d.scars ?? 0); i++) {
+    const p = at(i, 23);
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, S * 0.45);
+    g.addColorStop(0, 'rgba(20, 16, 12, 0.55)');
+    g.addColorStop(1, 'rgba(20, 16, 12, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(p.x - S * 0.5, p.y - S * 0.5, S, S);
   }
   for (let i = 0; i < d.patches; i++) {
     const p = at(i, 11);

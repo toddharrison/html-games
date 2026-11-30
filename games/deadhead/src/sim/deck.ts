@@ -55,6 +55,13 @@ export interface Plan {
   fixtureOn: number[];
   /** True on a use spot inside a fixture's blocked squares: it can be walked to, never through. */
   useOnly: boolean[];
+  /**
+   * The outside surface (SPEC 8.1, 8.6), walked only by someone outside: the roof, superstructure, and the ring of
+   * space along the hull and round external fixtures, less the squares those fixtures block (a collar is walked through).
+   */
+  outside: boolean[];
+  /** Hull hatches into an airlock: the way out (SPEC 8.6). */
+  lockHatch: boolean[];
   rooms: RoomData[];
   fixtures: FixtureData[];
   start: Node;
@@ -170,6 +177,8 @@ export function compilePlan(data: DeckPlanData): Plan {
     roomOf: tiles.map(() => -1),
     fixtureOn: tiles.map(() => -1),
     useOnly: tiles.map(() => false),
+    outside: tiles.map(() => false),
+    lockHatch: tiles.map(() => false),
     rooms: data.rooms,
     fixtures: data.fixtures,
     start: { ...data.start },
@@ -205,6 +214,7 @@ export function compilePlan(data: DeckPlanData): Plan {
       if (c.blocks) plan.walkable[i] = false;
     }
   });
+  markOutside(plan, w, h, n);
   for (const f of data.fixtures) {
     if (f.external) continue;
     for (const s of spots(f)) {
@@ -214,6 +224,77 @@ export function compilePlan(data: DeckPlanData): Plan {
     }
   }
   return plan;
+}
+
+/** External fixtures a suited person can walk over (SPEC 8.6): the collar, wings, elevons, tanks, the heat shield. */
+const WALKED_ON: string[] = ['collar', 'wing', 'elevon', 'fuelTank', 'heatShield'];
+
+/** The outside surface and the airlock's hatches (SPEC 8.6). */
+function markOutside(plan: Plan, w: number, h: number, n: number): void {
+  const at = (d: number, x: number, y: number) => (d * h + y) * w + x;
+  const ext = (i: number) => plan.fixtureOn[i]! >= 0 && !!plan.fixtures[plan.fixtureOn[i]!]!.external;
+  for (let d = 0; d < n; d++) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = at(d, x, y);
+        const t = plan.tiles[i]!;
+        let out = t === 'super' || plan.roof[i]!;
+        if (!out && t === 'void') {
+          for (let dy = -1; dy <= 1 && !out; dy++) {
+            for (let dx = -1; dx <= 1 && !out; dx++) {
+              const nx = x + dx;
+              const ny = y + dy;
+              if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+              const j = at(d, nx, ny);
+              out = isHull(plan.tiles[j]!) || plan.roof[j]! || plan.tiles[j] === 'super' || ext(j);
+            }
+          }
+        }
+        if (!out) continue;
+        const f = plan.fixtureOn[i]!;
+        const blocks = f >= 0 && fixtureCells(plan.fixtures[f]!).some((c) => c.x === x && c.y === y && c.blocks);
+        plan.outside[i] = !blocks || WALKED_ON.includes(plan.fixtures[f]!.kind);
+      }
+    }
+  }
+  plan.tiles.forEach((t, i) => {
+    if (t !== 'hatch') return;
+    const { deck, x, y } = nodeAt(plan, i);
+    plan.lockHatch[i] = [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => {
+      const m = { deck, x: x + dx!, y: y + dy! };
+      return inside(plan, m) && plan.roomOf[index(plan, m)]! >= 0 && plan.rooms[plan.roomOf[index(plan, m)]!]!.kind === 'airlock';
+    });
+  });
+}
+
+/** Can someone outside (or going out) stand here: inside, on the outside surface, or in the lock's hatch? */
+export function canStandOut(plan: Plan, n: Node): boolean {
+  if (!inside(plan, n)) return false;
+  const i = index(plan, n);
+  return plan.walkable[i]! || plan.outside[i]! || plan.lockHatch[i]!;
+}
+
+/** Is this tile outside the hull? */
+export function isOutside(plan: Plan, n: Node): boolean {
+  return inside(plan, n) && plan.outside[index(plan, n)]!;
+}
+
+/**
+ * Where an external fixture is worked from (SPEC 8.2, 8.6): the outside tiles beside its squares, in tile order.
+ * An inside fixture's are its use spots.
+ */
+export function outsideSpots(plan: Plan, f: FixtureData): Node[] {
+  const seen: number[] = [];
+  for (const c of fixtureCells(f)) {
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
+      const m = { deck: f.deck, x: c.x + dx, y: c.y + dy };
+      if (!inside(plan, m)) continue;
+      const i = index(plan, m);
+      if (!plan.outside[i] || seen.includes(i) || (plan.fixtureOn[i]! >= 0 && plan.fixtures[plan.fixtureOn[i]!] === f)) continue;
+      seen.push(i);
+    }
+  }
+  return seen.sort((a, b) => a - b).map((i) => nodeAt(plan, i));
 }
 
 export function fixture(plan: Plan, id: string): FixtureData | null {

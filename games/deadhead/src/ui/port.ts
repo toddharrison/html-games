@@ -3,6 +3,9 @@
 // those remembered from elsewhere, smudged with age), the job board (slips pinned up), and the lender
 // (the desk or the wire office, the post, the shoebox and the ledger). Every button is a command.
 
+import { rackRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
+import { GRADES, RACKS } from '../content/upkeep.ts';
+import { band, points } from '../sim/ship.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 import { GOODS } from '../content/goods.ts';
 import { MORTGAGE } from '../content/terms.ts';
@@ -38,7 +41,7 @@ export function dateText(s: GameState, t: number): string {
   return say('top.date', { ...c });
 }
 
-export type PortTab = 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'back';
+export type PortTab = 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'back' | 'yard';
 
 export interface PortPanel {
   root: HTMLElement;
@@ -66,7 +69,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
   const page = el('div', 'page', sheet);
   let tab: PortTab = 'dock';
   let key = '';
-  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'lender', 'hall', 'back'];
+  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'lender', 'hall', 'yard', 'back'];
   let bookAt = 0;
   const tabButtons = TABS.map((t) => {
     const b = el('button', 'tab', tabs, say(`port.tab.${t}`));
@@ -115,6 +118,38 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     for (const id of news) {
       const e = s.sector.chronicle[id]!;
       el('div', 'entry', page, say('dock.newsLine', { date: `${e.month}/${e.year}`, text: tell(s.sector, e) }));
+    }
+  };
+
+  /**
+   * The yard's work sheet (SPEC 8.10, 18.6): each part's state and what the yard will do for what and how long;
+   * the spares racks, every grade at a yard, used and salvaged from the chandler anywhere.
+   */
+  const yardTab = (s: GameState) => {
+    const has = yardHere(s);
+    const slip = el('div', 'slip yard-sheet', page);
+    el('div', 'what', slip, say(has ? 'yard.title' : 'yard.chandler'));
+    if (!has) el('p', 'note', slip, say('yard.none'));
+    if (s.yardUntil > s.time) el('p', 'warn', slip, say('yard.busy', { when: dateText(s, s.yardUntil) }));
+    if (has) {
+      el('p', 'note', slip, say('yard.head'));
+      for (const c of s.ship.components) {
+        const row = el('div', 'supply-row', slip);
+        el('span', '', row, say('yard.row', { component: `@component.${c.id}`, band: `@band.${band(c.condition)}`, condition: points(c.condition), ceiling: points(c.ceiling) }));
+        for (const job of ['repair', 'bringUp', 'overhaul'] as const) {
+          const q = yardQuote(s, job, c.id);
+          if (q) button(row, say(`yard.${job}`, { cost: marks(q.cost), hours: q.hours }), { c: 'yard', job, component: c.id }, q.cost > s.money ? 'why.noCash' : null);
+        }
+      }
+    }
+    el('h2', '', page, say('yard.spares'));
+    el('p', 'note', page, say('yard.racks', { n: GRADES.reduce((n, g) => n + s.ship.spares[g], 0), of: RACKS[s.setup.applicant.shipClass] }) + ' ' + say('supply.sparesGrades', { ...s.ship.spares }));
+    for (const g of GRADES) {
+      const price = sparePrice(s, g);
+      if (!price) continue;
+      const row = el('div', 'supply-row', page);
+      el('span', '', row, say('yard.spare', { grade: `@grade.${g}`, price: marks(price) }));
+      button(row, say('yard.buy'), rackRoom(s) > 0 && price <= s.money ? { c: 'spares', grade: g, n: 1 } : null);
     }
   };
 
@@ -371,13 +406,14 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     else if (tab === 'jobs') jobs(s);
     else if (tab === 'back') backTab(s);
     else if (tab === 'hall') hall(s);
+    else if (tab === 'yard') yardTab(s);
     else lender(s);
     shown(tab);
   };
 
   /** What the page shows depends on: the place, the time, the money, the hold, the board, the debt. */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}`;
+    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}`;
 
   return {
     root,

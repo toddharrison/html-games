@@ -19,3 +19,6 @@ What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files b
 
 ## [The playtest kit](features/06-playtest-kit.md)
 §38. Jump-to scenes, dev time controls, the dev panel and its cheats, Copy replay and `npm run replay`, the tour by section and `--changed`, the bot and sweep in parallel, fast test loops
+
+## [Upkeep (M3)](features/07-upkeep.md)
+§39. State, tables, text, §40. Wear, ceilings, what a weak part does, §41. Faults and tells, §42. The four kinds of fixing, §43. Outside: EVA, the gantry, the belly, §44. Fire, vacuum, doors, harm, §45. Supplies running out; adrift (and `shortOfCash`), §46. Yards and spares, §47. The Whippet and the Bullock, §48. Her character, §49. Sound, §50. Bot v4, the trouble routine, scenes, the tour

@@ -3,11 +3,13 @@
 
 import type { FixtureKind } from './ships/format.ts';
 
-export const PLAN_ACTS = ['helm', 'engine', 'sensors', 'sleep', 'rest', 'cook', 'train', 'talk', 'accounts', 'charts'] as const;
+export const PLAN_ACTS = ['helm', 'engine', 'sensors', 'sleep', 'rest', 'cook', 'train', 'maintain', 'make', 'talk', 'accounts', 'charts'] as const;
 
 /** The station each is done at, by kind. Sleep is in the person's own berth; rest and a talk at the mess table. */
 export const PLAN_STATION: Record<(typeof PLAN_ACTS)[number], FixtureKind> = {
   helm: 'helm', engine: 'board', sensors: 'console', sleep: 'bed', rest: 'table', cook: 'stove', train: 'bench', talk: 'table', accounts: 'desk', charts: 'desk',
+  // Maintenance is done at the part's own fixture (SPEC 8.6): the tool chest only says where the tools are.
+  maintain: 'toolChest', make: 'bench',
 };
 
 /** Choices only the captain makes (SPEC 10.3): the accounts, the charts, a talk. */

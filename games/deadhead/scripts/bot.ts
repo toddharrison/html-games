@@ -3,7 +3,8 @@
 // (scripts/botPool.ts; the cores, at most 8); `--threads 1` runs them one after another in this process, and
 // `--check` does both and fails unless every run's state hash, and the report, are the same.
 //
-//   npm run bot -- [--seeds N] [--days D] [--from prefix] [--crew N] [--terms wage|share] [--threads N] [--check]
+//   npm run bot -- [--seeds N] [--days D] [--from prefix] [--crew N] [--terms wage|share] [--upkeep] [--threads N] [--check]
+//   --upkeep is bot v4 (SPEC 17.7, M3): it keeps the ship; its report is report-v4-crew<N>-<terms>.txt.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -23,7 +24,8 @@ const crew = Number(flag('crew', '0'));
 const terms = flag('terms', 'wage') === 'share' ? 'share' : 'wage';
 const threads = Number(flag('threads', String(defaultThreads())));
 const check = args.includes('--check');
-const o: BotOptions = { maxDays: days, crew, terms };
+const upkeep = args.includes('--upkeep');
+const o: BotOptions = { maxDays: days, crew, terms, upkeep };
 const names = Array.from({ length: seeds }, (_, i) => `${prefix}-${i + 1}`);
 const line = (r: BotRun) => `${r.seed}: ${r.ended} on day ${r.days}, ${r.state.tally.trips} trips, owed ${r.state.debt.principal}`;
 
@@ -52,7 +54,7 @@ const took = (performance.now() - t0) / 1000;
 const report = botReport(runs, o) + `\nTook ${took.toFixed(1)} s on ${threads <= 1 && !check ? 1 : Math.min(threads, seeds)} thread(s).\n`;
 const dir = resolve(import.meta.dirname, '../renders/bot');
 mkdirSync(dir, { recursive: true });
-writeFileSync(resolve(dir, crew ? `report-crew${crew}-${terms}.txt` : 'report.txt'), report);
+writeFileSync(resolve(dir, upkeep ? `report-v4-crew${crew}-${terms}.txt` : crew ? `report-crew${crew}-${terms}.txt` : 'report.txt'), report);
 console.log('\n' + report);
 
 if (check) {

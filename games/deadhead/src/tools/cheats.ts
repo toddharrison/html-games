@@ -4,7 +4,6 @@
 // dev-touched. Both go into "Copy replay", so a cheated run still replays exactly (`npm run replay`), and says
 // it was cheated. Dev server only; nothing here is in the built game.
 
-import { FAULT } from '../content/tuning.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import { GOODS } from '../content/goods.ts';
 import { hire, makeHand } from '../sim/crew.ts';
@@ -17,6 +16,9 @@ import { lawAt } from '../sim/market.ts';
 import { newGame, SCHEMA } from '../sim/newGame.ts';
 import type { Setup } from '../sim/setup.ts';
 import { part } from '../sim/ship.ts';
+import { getPlan } from '../sim/plans.ts';
+import { fixturesOf } from '../sim/deck.ts';
+import { hullSkin, raiseFault } from '../sim/upkeep.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 
@@ -25,6 +27,8 @@ export type Cheat =
   | { k: 'event'; id: string }
   | { k: 'fault'; part: ComponentId }
   | { k: 'hand' }
+  /** The adrift scene's shortcut (SPEC 8.7): the tank run dry under way. */
+  | { k: 'dryTank' }
   /** The tour's customs shortcut: a load of something banned here put in the hold, and a check that comes. */
   | { k: 'customs'; tons: number };
 
@@ -42,6 +46,11 @@ export function applyCheat(s: GameState, c: Cheat): boolean {
       if (!Number.isInteger(c.amount)) return false;
       s.money += c.amount;
       return true;
+    case 'dryTank':
+      if (!s.flight) return false;
+      s.ship.fuel = 0;
+      addLog(s, 'log.noFuel');
+      return true;
     case 'event': {
       const e = eventById(c.id);
       if (!e || s.event) return false;
@@ -52,12 +61,15 @@ export function applyCheat(s: GameState, c: Cheat): boolean {
       // As the first trip's scripted fault comes (sim/flight.ts), on any part.
       const p = part(s, c.part);
       if (p.fault) return false;
-      p.fault = { kind: 'coolantLine', age: 0, done: 0, need: FAULT.repairDs * 10 };
-      s.alerts.push({ id: s.nextId++, kind: 'fault', component: c.part });
-      s.clock.pace = 'action';
-      s.clock.paused = true;
-      if (s.plan) s.plan.broken = true;
-      addLog(s, 'log.fault', { part: `@part.${c.part}`, fault: '@fault.coolantLine' });
+      const plan = getPlan(s.ship.plan);
+      const fx = fixturesOf(plan, c.part).find((f) => !f.external && f.use.length > 0) ?? fixturesOf(plan, c.part)[0];
+      raiseFault(s, plan, p, c.part === 'drive' ? 'coolantLine' : 'event', fx?.id ?? '', c.part === 'hull' ? (hullSkin(plan)[0] ?? -1) : -1);
+      // In port too the cheat raises the alarm, as the dev panel always has.
+      if (!s.alerts.some((a) => a.component === c.part)) {
+        s.alerts.push({ id: s.nextId++, kind: 'fault', component: c.part, room: -1 });
+        s.clock.pace = 'action';
+        s.clock.paused = true;
+      }
       return true;
     }
     case 'hand': {

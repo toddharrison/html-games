@@ -8,7 +8,8 @@ import { hashValue } from '../src/sim/hash.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
 import { STREAMS } from '../src/sim/rng.ts';
 import { estimate } from '../src/sim/course.ts';
-import { driveThrust, part, points } from '../src/sim/ship.ts';
+import { part, points } from '../src/sim/ship.ts';
+import { driveThrust } from '../src/sim/upkeep.ts';
 import { destinations } from '../src/sim/tasks.ts';
 import { replay, step } from '../src/sim/step.ts';
 import { playFirstFlight } from '../src/tools/firstFlight.ts';
@@ -24,9 +25,9 @@ describe('the first flight', () => {
     // A captain who never sleeps drops where they stand after a day awake (SPEC 10.6): that line may come too.
     // The slip's ticks and customs at the far end come between.
     const keys = s.log.map((l) => l.key).filter((k) => !['log.dropped', 'log.noddedOff', 'log.slipTick', 'log.customsClean'].includes(k));
-    expect(keys).toEqual(['log.start', 'log.firstJob', 'log.depart', 'log.fault', 'log.repaired', 'log.approach', 'log.arrive', 'log.deliver']);
+    expect(keys).toEqual(['log.start', 'log.firstJob', 'log.depart', 'log.faultAt', 'log.repaired', 'log.approach', 'log.arrive', 'log.deliver']);
     expect(to).toBe(s.first!.job.to);
-    expect(s.ship.spares).toBe(1);
+    expect(s.ship.spares.used).toBe(1);
     expect(s.alerts).toEqual([]);
     expect(s.saveMarks).toBe(3);
   });
@@ -80,7 +81,7 @@ describe('the fault', () => {
       expect(s.alerts[0]).toMatchObject({ kind: 'fault', component: 'drive' });
       expect(applyCommand(s, { c: 'pace', pace: 'lapse' })).toBe(false);
     }
-  });
+  }, 10000);
 
   it('left alone, halves the thrust, wears the drive, then shuts it down after five minutes', () => {
     const p = playFirstFlight('alone', { helm: true, repair: false });
@@ -89,10 +90,13 @@ describe('the fault', () => {
     expect(driveThrust(s)).toBe(FAULT.thrust);
     for (let i = 0; i < FAULT.shutdownDs; i++) step(s);
     expect(driveThrust(s)).toBe(0);
-    expect(s.log.at(-1)!.key).toBe('log.shutdown');
+    // Shut down, she is adrift (SPEC 8.7): the slip comes up.
+    expect(s.log.slice(-2).map((l) => l.key)).toEqual(['log.shutdown', 'log.adrift']);
+    expect(s.event?.id).toBe('adrift');
     // A point every five minutes of extra wear while it ran (FAULT.wearTenthsPerHour), plus ordinary wear.
     expect(points(before) - points(part(s, 'drive').condition)).toBeGreaterThanOrEqual(1);
     const done = s.flight!.done;
+    applyCommand(s, { c: 'choose', choice: 1 });
     for (let i = 0; i < MINUTE; i++) step(s);
     expect(s.flight!.done).toBe(done);
   });

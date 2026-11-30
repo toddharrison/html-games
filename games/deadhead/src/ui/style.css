@@ -1652,3 +1652,19 @@ canvas.portrait {
     outline-color: rgba(60, 60, 75, 0.3);
   }
 }
+
+/* The yard's work sheet (SPEC 8.10): wide enough for a part's line and its jobs on one row. */
+.slip.yard-sheet {
+  width: auto;
+  max-width: 46rem;
+  transform: none;
+}
+.yard-sheet .supply-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 0.4rem;
+  align-items: center;
+}
+.yard-sheet .supply-row button {
+  white-space: nowrap;
+}

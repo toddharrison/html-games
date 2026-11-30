@@ -26,7 +26,6 @@ export const EDGES = {
 export const SKILLS = ['fighting', 'gunnery', 'piloting', 'talking', 'mechanics', 'cooking', 'medicine'] as const;
 
 export const START = {
-  plan: 'dray',
   /** The hour of day 1 the run begins. */
   hour: 8,
   /** Used spares aboard (SPEC 8.6). M0. */

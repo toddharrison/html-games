@@ -5,6 +5,7 @@ import type { LineId, PastId, TraitId, WantId } from '../content/crew.ts';
 import type { Burn } from '../content/economy.ts';
 import type { Good } from '../content/goods.ts';
 import type { ComponentId } from '../content/ships/format.ts';
+import type { Grade } from '../content/upkeep.ts';
 import type { SKILLS } from '../content/start.ts';
 
 export type Skill = (typeof SKILLS)[number];
@@ -31,7 +32,20 @@ export interface Node {
 export type Task =
   | { kind: 'man'; station: string; spot?: number; doing: boolean; ordered?: boolean; skill?: Skill }
   | { kind: 'depart'; station: string; to: number; burn: Burn; doing: boolean; ordered?: boolean }
-  | { kind: 'repair'; component: ComponentId; doing: boolean; ordered?: boolean };
+  /** SPEC 8.6: a repair with a spare of `grade`, or a jury-rig (no spare); at the fault's fixture, or a caught tell's. */
+  | { kind: 'repair'; component: ComponentId; at: Node; out: boolean; doing: boolean; ordered?: boolean; grade?: Grade; jury?: boolean }
+  /** SPEC 8.6: maintenance at a fixture of the component, until game time `until` (-1: until stood down or at the ceiling). */
+  | { kind: 'maintain'; component: ComponentId; fixture: string; at: Node; out: boolean; until: number; doing: boolean; ordered?: boolean }
+  /** SPEC 8.2: at the bench, two salvaged spares into one used; `done` ds of work at rate tenths. */
+  | { kind: 'make'; station: string; done: number; doing: boolean; ordered?: boolean }
+  /** SPEC 8.6: into a suit (on) or out of it at the suit lockers, `left` ds to go; then `then`. */
+  | { kind: 'suit'; station: string; on: boolean; left: number; doing: boolean; ordered?: boolean; then?: Task }
+  /** SPEC 8.1: shut or open the door at `at`, then step back to `back`. */
+  | { kind: 'door'; at: Node; shut: boolean; back: Node | null; doing: boolean; ordered?: boolean }
+  /** SPEC 8.8: an extinguisher on the fire round `at`. */
+  | { kind: 'douse'; at: Node; doing: boolean; ordered?: boolean }
+  /** SPEC 8.8: open or close a room's vent, at the engine board or a breaker panel. */
+  | { kind: 'vent'; station: string; room: number; open: boolean; doing: boolean; ordered?: boolean };
 
 /** A face for the service book's portrait (SPEC 12.5), as indices into content/crew.ts LOOK. */
 export interface Look {
@@ -170,8 +184,12 @@ export interface Person {
   xp: Record<Skill, number>;
   /** 0-100 in FATIGUE_POINT units (SPEC 10.6). */
   fatigue: number;
-  /** Nodded off or dropped where they stand (SPEC 10.6). */
+  /** Nodded off or dropped where they stand (SPEC 10.6), or down from harm (SPEC 8.8). */
   dozing: boolean;
+  /** In a suit (SPEC 8.6). */
+  suit: boolean;
+  /** Harm, 0-100 in HARM_POINT units (SPEC 8.8): down at 100. */
+  hurt: number;
   /** The person of note in the sector this is (SPEC 5.2.6). */
   note: number;
   /** The crew member's file; null for the captain. */
@@ -181,9 +199,28 @@ export interface Person {
 /** SPEC 8.5: a specific thing wrong with a component. Work done on its repair stays done. */
 export interface Fault {
   kind: string;
+  /** The fixture it names (SPEC 8.2); '' for the hull, which has none (then `at`, a tile of the room it opens). */
+  fixture: string;
+  at: number;
   /** How long it has gone unfixed, ds. */
   age: number;
   /** Repair work done, in ds x rate tenths; done when it reaches `need`. */
+  done: number;
+  need: number;
+  /** Shut down to limp (SPEC 9.5): no more worse, the part gives nothing. */
+  shut: boolean;
+  /** Back after a jury-rig gave out: worse than before (SPEC 8.6). */
+  back: boolean;
+}
+
+/** SPEC 8.4: a fault on its way, and its tell: when it arrives, and whether someone has caught it (a small job). */
+export interface Tell {
+  kind: string;
+  fixture: string;
+  at: number;
+  /** Game time the fault arrives. */
+  due: number;
+  seen: boolean;
   done: number;
   need: number;
 }
@@ -194,8 +231,24 @@ export interface ComponentState {
   condition: number;
   ceiling: number;
   fault: Fault | null;
+  tell: Tell | null;
   /** Repairs done this run; each is drawn as a patch on the part (SPEC 18.1). */
   patches: number;
+  /** The grade of the part last fitted (SPEC 8.6). */
+  grade: Grade;
+  /** Game time a jury-rig gives out and its fault comes back, or -1 (SPEC 8.6); the fault it holds. */
+  jury: number;
+  juryKind: string;
+  /** Her past's quirks for this part (SPEC 8.11): a QUIRKS id and the chronicle entry behind it. */
+  quirks: { id: string; entry: number }[];
+}
+
+/** Something left aboard (SPEC 8.11): found at a fixture during maintenance; `found` is when, or -1. */
+export interface Find {
+  kind: string;
+  fixture: string;
+  slots: Record<string, string | number>;
+  found: number;
 }
 
 export interface Flight {
@@ -275,13 +328,14 @@ export interface FirstJob {
 }
 
 /** The plan (SPEC 10.3): the captain's hours, in blocks, from `start`. */
-export type PlanAct = 'helm' | 'engine' | 'sensors' | 'sleep' | 'rest' | 'accounts' | 'charts' | 'cook' | 'train' | 'talk';
+export type PlanAct = 'helm' | 'engine' | 'sensors' | 'sleep' | 'rest' | 'accounts' | 'charts' | 'cook' | 'train' | 'talk' | 'maintain' | 'make';
 export interface PlanBlock {
   act: PlanAct;
   hours: number;
-  /** A talk's other person; a training block's skill. */
+  /** A talk's other person; a training block's skill; a maintenance block's part (else the neediest). */
   with?: number;
   skill?: Skill;
+  part?: ComponentId;
 }
 /** One person's line of the watch bill (SPEC 10.3): their blocks, and the one being played (-1 before the first). */
 export interface PlanRow {
@@ -378,12 +432,17 @@ export interface Ending {
 /** What the run has done, for the file and the bot (SPEC 14.4, 17.7). */
 export interface Tally {
   earned: Record<'haul' | 'courier' | 'fare' | 'trade' | 'event', number>;
-  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares', number>;
+  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep', number>;
   trips: number;
   /** Crew turnover (SPEC 17.7): signed on, signed off by the captain, quit. */
   hired: number;
   fired: number;
   quit: number;
+  /** Upkeep (SPEC 8.5-8.8): faults that arrived, times adrift, tows, fires. */
+  faults: number;
+  adrift: number;
+  tows: number;
+  fires: number;
   deadheads: number;
   jobs: number;
   late: number;
@@ -391,11 +450,13 @@ export interface Tally {
   events: number;
 }
 
-/** An incident that needs action pace (SPEC 9.5). */
+/** An incident that needs action pace (SPEC 9.5): a fault on a component; fire or vacuum in a room; adrift. */
 export interface Alert {
   id: number;
-  kind: 'fault';
-  component: ComponentId;
+  kind: 'fault' | 'fire' | 'vacuum' | 'adrift';
+  component: ComponentId | null;
+  /** The room (an index into the plan's rooms) for fire and vacuum, else -1. */
+  room: number;
 }
 
 /** A line of the log: a text key and its slots. A slot `@key` is filled with that key's text. */
@@ -429,7 +490,9 @@ export interface GameState {
     docked: number | null;
     /** Game time she docked. */
     dockedAt: number;
-    spares: number;
+    spares: Record<Grade, number>;
+    /** Things left aboard by her past (SPEC 8.11). */
+    finds: Find[];
     /** In FUEL_UNIT and RATION_UNIT (content/economy.ts). */
     fuel: number;
     rations: number;
@@ -497,6 +560,17 @@ export interface GameState {
   /** The last game time a cook was at the stove (SPEC 9.3), -1 never. */
   stove: number;
   alerts: Alert[];
+  /** SPEC 8.1, 8.8: shut doors (tile indices, sorted), fires (tile index and 0-100, sorted), air by room (AIR_POINT units), vented rooms (sorted). */
+  doors: number[];
+  fires: { i: number; n: number }[];
+  air: number[];
+  vents: number[];
+  /** Adrift (SPEC 8.7): since when, the tow on its way (game time it comes, -1 none), its fee, and the port it tows her to. */
+  adrift: { since: number; tow: number; fee: number; to: number; asked: boolean } | null;
+  /** When the rations ran out under way, or -1 (SPEC 8.7). */
+  hungry: number;
+  /** Yard work (SPEC 8.10): she can't cast off before this game time; -1 none. */
+  yardUntil: number;
   log: LogLine[];
   /** Counts the sim's autosave points (SPEC 4.7); the platform saves when it changes. */
   saveMarks: number;
@@ -531,7 +605,16 @@ export type Command =
   | { c: 'noted' }
   | { c: 'choose'; choice: number }
   | { c: 'flyOn' }
-  | { c: 'repair'; who: number; component: ComponentId }
+  | { c: 'repair'; who: number; component: ComponentId; grade?: Grade; jury?: boolean }
+  | { c: 'maintain'; who: number; component: ComponentId; fixture?: string; hours?: number }
+  | { c: 'limp'; component: ComponentId }
+  | { c: 'make'; who: number }
+  | { c: 'suit'; who: number; on: boolean }
+  | { c: 'door'; who: number; at: Node; shut: boolean }
+  | { c: 'douse'; who: number; at: Node }
+  | { c: 'vent'; who: number; room: number; open: boolean }
+  | { c: 'spares'; grade: Grade; n: number }
+  | { c: 'yard'; job: 'repair' | 'bringUp' | 'overhaul'; component: ComponentId }
   | { c: 'standDown'; who: number }
   | { c: 'pause'; on: boolean }
   | { c: 'speed'; speed: Speed }

@@ -13,6 +13,7 @@ import { LAW_TEXT } from './law.ts';
 import { CREW_TEXT } from './crew.ts';
 import { BANTER_TEXT } from './banter.ts';
 import { TUTORIAL_TEXT } from './tutorial.ts';
+import { UPKEEP_TEXT } from './upkeep.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
@@ -26,6 +27,7 @@ export const TEXT: Record<string, string> = {
   ...CREW_TEXT,
   ...BANTER_TEXT,
   ...TUTORIAL_TEXT,
+  ...UPKEEP_TEXT,
 
   // The game.
   'game.title': "Don't Be a Deadhead",
@@ -40,8 +42,6 @@ export const TEXT: Record<string, string> = {
   'band.failing': 'failing',
   'band.dead': 'dead',
 
-  // Faults.
-  'fault.coolantLine': 'a weeping coolant line',
 
   'hover.captain': 'You. {task}',
 
@@ -102,7 +102,7 @@ export const TEXT: Record<string, string> = {
   'panel.log': 'Log',
   'panel.noAlerts': 'Nothing wrong that you know of.',
   'roster.captain': 'You, captain',
-  'supply.spares': 'Spares (used): {n}',
+  'supply.spares': 'Spares: {n}',
   'status.exact': '{band} {condition}',
   'status.fault': 'fault',
   'alert.fault': '{component}: {fault}. {room}. {clock}',
@@ -118,7 +118,7 @@ export const TEXT: Record<string, string> = {
   'log.arrive': 'You dock at {place}.',
   'log.fault': 'Trouble with {part}: {fault}. Thrust falls off.',
   'log.shutdown': 'Left alone, {part} shuts itself down. You are drifting.',
-  'log.repaired': 'You fix {part}. One spare gone; {spares} left.',
+  'log.repaired': 'You fix {part} with a {grade} part. {spares} spares left.',
 
   // Saves (SPEC 4.7, 17.5).
   'save.resumed': 'You pick up where you left off.',

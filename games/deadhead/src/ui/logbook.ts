@@ -1,6 +1,8 @@
 // The logbook in the captain's cabin (SPEC 8.11, 18.6): what the captain knows of her past. It starts with
 // the bill of sale and the lender's summary; it fills in as things are found (M3 on).
 
+import { getPlan } from '../sim/plans.ts';
+import { sayIn } from './words.ts';
 import { say } from '../content/text/text.ts';
 import { band } from '../sim/ship.ts';
 import { life, nameAt, tell } from '../sim/sector/tell.ts';
@@ -56,6 +58,26 @@ export function createLogbook(host: HTMLElement): Logbook {
     el('h3', '', sum, say('lb.parts'));
     const parts = el('ul', 'parts', sum);
     for (const c of s.ship.components) el('li', '', parts, say('lb.part', { part: say(`component.${c.id}`), band: say(`band.${band(c.condition)}`) }));
+    // Her ways (SPEC 8.11): each quirk with the entry behind it; and what has been found aboard.
+    const quirks = s.ship.components.flatMap((c) => c.quirks.map((q) => ({ c, q })));
+    if (quirks.length) {
+      el('h3', '', sum, say('logbook.quirks'));
+      const qs = el('ul', '', sum);
+      for (const { c, q } of quirks) {
+        const e = sec.chronicle[q.entry];
+        el('li', '', qs, `${say(`component.${c.id}`)}: ${say(`quirk.${q.id}`)}${e ? ` (${e.year}: ${tell(sec, e)})` : ''}`);
+      }
+    }
+    const found = s.ship.finds.filter((f) => f.found >= 0);
+    if (found.length) {
+      el('h3', '', sum, say('logbook.finds'));
+      const fs = el('ul', '', sum);
+      const plan = getPlan(s.ship.plan);
+      for (const f of found) {
+        const fx = plan.fixtures.find((x) => x.id === f.fixture);
+        el('li', '', fs, sayIn(s, `log.find.${f.kind}`, { ...f.slots, finder: `#p${captain}`, fixture: fx ? `@fixture.${fx.kind}` : '', part: fx?.component ? `@part.${fx.component}` : '' }));
+      }
+    }
     el('h3', '', sum, say('lb.past'));
     for (const e of life(sec, `#s${ship.id}`)) {
       if (e.fame < 1) continue;

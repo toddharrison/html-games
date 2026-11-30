@@ -6,6 +6,9 @@
 // - `window.deadhead`, the tour's handle on the page.
 // Its words are here, not in the text table: the table ships with the game, and none of this does.
 
+import { encodeWav, toBase64 } from '@html-games/sound';
+import { hear } from '../sim/hearing.ts';
+import { renderShip } from './sound.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import { EVENTS } from '../content/events/index.ts';
 import { DAY, HOUR, STEPS_PER_SECOND } from '../content/tuning.ts';
@@ -70,6 +73,7 @@ const W = {
   fire: 'Fire',
   fault: 'Drive fault',
   hand: 'Add a hand',
+  dryTank: 'Dry tank',
   copy: 'Copy replay',
   copied: (n: number) => `Replay copied (${n.toLocaleString('en-GB')} chars). Paste it into a file: npm run replay -w deadhead -- <file.json>`,
   copyFailed: 'The clipboard said no: the replay is in the box below, selected.',
@@ -220,6 +224,7 @@ export function attachDev(h: DevHooks): () => void {
   el('button', '', cheatRow, W.money).addEventListener('click', () => status(cheat({ k: 'money', amount: 5000 }, 'money')));
   el('button', '', cheatRow, W.fault).addEventListener('click', () => status(cheat({ k: 'fault', part: 'drive' as ComponentId }, 'the drive is already at fault')));
   el('button', '', cheatRow, W.hand).addEventListener('click', () => status(cheat({ k: 'hand' }, 'no berth free')));
+  el('button', '', cheatRow, W.dryTank).addEventListener('click', () => status(cheat({ k: 'dryTank' }, 'only under way')));
   const eventRow = el('div', '', panel);
   const pick = el('select', '', eventRow);
   for (const e of EVENTS) {
@@ -363,6 +368,12 @@ export function attachDev(h: DevHooks): () => void {
     panel: (show: boolean) => {
       panel.hidden = !show;
       refresh();
+    },
+    /** A seeded offline render of what is heard now (SPEC 18.5): a WAV as base64, the same for the same seed. */
+    renderSound: async (seconds = 4, seed = 1) => {
+      const b = await renderShip(hear(state(), h.plan), seconds, seed);
+      const ch = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i));
+      return toBase64(encodeWav(ch, b.sampleRate));
     },
   };
 

@@ -5,7 +5,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
 ## 19. Money, supplies, the hold
 `M1b · 413a414 · playtest: pending · SPEC 4.5, 6.1, 8.7, 8.9`
 - `GameState.money` (3,000), `ship.fuel` (`FUEL_UNIT` = DAY x 100 per unit, so a step's burn is whole; half of 160), `ship.rations` (`RATION_UNIT` = DAY per person-day; 30), `ship.cargo` lots `{good, tons, job, cost}` (job -1 is the captain's own). Class numbers in `content/ships/classes.ts` (SPEC 8.9 as written; stores 240 is M1b's).
-- `sim/money.ts` `earn`/`spend`: every mark has a receipt (the shoebox, 300 kept) and a line in `tally`. Rations go whenever the clock moves, a person-day a day each (captain and fares). Running out of either only logs (M2/M3).
+- `sim/money.ts` `earn`/`spend`: every mark has a receipt (the shoebox, 300 kept) and a line in `tally`. Rations go whenever the clock moves, a person-day a day each (captain and fares). Running out of either has consequences since M3 (adrift, hunger: §45); can't-pays go through `shortOfCash`.
 - HUD supplies: cash, fuel, rations, hold, spares, owed, missed, lien.
 
 ## 20. Markets

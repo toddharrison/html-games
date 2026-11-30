@@ -22,9 +22,12 @@ import { nameOf } from './sector/world.ts';
 import { presetSetup, setupCode, withHelp, type Setup } from './setup.ts';
 import { signFirstJob } from './firstJob.ts';
 import type { ComponentState, GameState, Skill } from './state.ts';
+import { AIR_POINT } from './hazards.ts';
+import { giveQuirks, leaveFinds } from './character.ts';
+import { startFor } from './sector/present.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 7;
+export const SCHEMA = 8;
 
 export const CAPTAIN = 1;
 
@@ -44,19 +47,29 @@ export function sectorFor(setup: Setup): Sector {
 export function newGame(from: Setup | string, given?: Sector): GameState {
   const setup: Setup = typeof from === 'string' ? presetSetup(from) : withHelp(JSON.parse(JSON.stringify(from)) as Setup);
   const sector: Sector = given ? (JSON.parse(JSON.stringify(given)) as Sector) : sectorFor(setup);
-  const start = sector.start;
-  if (!start) throw new Error(`sector ${setup.seed} has no start`);
   const rng = makeStreams(setup.seed);
+  // Another class starts from the sector's hull of that class in a lender's hands (SPEC 8.9, 4.5).
+  // No hull of that class in a lender's hands: the lender offers the Dray (provisional).
+  const asked = setup.applicant.shipClass;
+  if (!startFor(sector, asked)) setup.applicant.shipClass = 'dray';
+  const cls = setup.applicant.shipClass;
+  const st = startFor(sector, cls);
+  if (!st) throw new Error(`sector ${setup.seed} has no start`);
+  sector.start = st;
   const note = arrive(sector, setup, rng.names, rng.history);
-  const plan = getPlan(START.plan);
-  const components: ComponentState[] = [...start.parts]
+  const start = st;
+  const plan = getPlan(cls);
+  const components: ComponentState[] = [...st.parts]
     .sort((a, b) => (a.id < b.id ? -1 : 1))
-    .map((p) => ({ id: p.id as ComponentId, condition: p.condition * CONDITION_POINT, ceiling: p.ceiling * CONDITION_POINT, fault: null, patches: 0 }));
+    .map((p) => ({
+      id: p.id as ComponentId, condition: p.condition * CONDITION_POINT, ceiling: p.ceiling * CONDITION_POINT, fault: null, tell: null, patches: 0,
+      grade: 'used', jury: -1, juryKind: '', quirks: [],
+    }));
   const skills = {} as Record<Skill, number>;
   const bg = BACKGROUNDS[setup.applicant.background] as Partial<Record<Skill, number>>;
   for (const k of SKILLS) skills[k] = bg[k] ?? 0;
   const ship = sector.ships[start.ship]!;
-  const cls = CLASSES[setup.applicant.shipClass];
+  const data = CLASSES[cls];
   const s: GameState = {
     schema: SCHEMA,
     seed: setup.seed,
@@ -68,8 +81,8 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     clock: { pace: 'action', speed: 0, paused: false },
     rng,
     ship: {
-      plan: plan.id, name: nameOf(ship), note: ship.id, docked: start.port, dockedAt: START.hour * HOUR, spares: START.spares,
-      fuel: Math.floor(cls.tank / 2) * FUEL_UNIT, rations: START_RATIONS * RATION_UNIT, cargo: [], components,
+      plan: plan.id, name: nameOf(ship), note: ship.id, docked: start.port, dockedAt: START.hour * HOUR, spares: { new: 0, used: START.spares, salvaged: 0 },
+      finds: [], fuel: Math.floor(data.tank / 2) * FUEL_UNIT, rations: START_RATIONS * RATION_UNIT, cargo: [], components,
     },
     flight: null,
     flights: 0,
@@ -99,7 +112,7 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     law: { held: -1, notice: null, rooms: [] },
     tally: emptyTally(),
     captain: { past: null, contact: -1, contactKind: '' },
-    people: [{ id: CAPTAIN, role: 'captain', at: { ...plan.start }, path: [], along: 0, task: null, skills, xp: freshXp(), fatigue: 0, dozing: false, note, crew: null }],
+    people: [{ id: CAPTAIN, role: 'captain', at: { ...plan.start }, path: [], along: 0, task: null, skills, xp: freshXp(), fatigue: 0, dozing: false, suit: false, hurt: 0, note, crew: null }],
     bonds: [],
     hall: [],
     hallAt: -1,
@@ -109,12 +122,24 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     talking: null,
     stove: -1,
     alerts: [],
-    log: [{ t: START.hour * HOUR, key: 'log.start', slots: { ship: `#s${ship.id}`, place: `#l${start.port}` } }],
+    doors: [],
+    fires: [],
+    air: plan.rooms.map(() => 100 * AIR_POINT),
+    vents: [],
+    adrift: null,
+    hungry: -1,
+    yardUntil: -1,
+    log: [
+      ...(asked !== cls ? [{ t: START.hour * HOUR, key: 'log.noClass', slots: { cls: `@class.${asked}` } }] : []),
+      { t: START.hour * HOUR, key: 'log.start', slots: { ship: `#s${ship.id}`, place: `#l${start.port}` } },
+    ],
     saveMarks: 0,
     nextId: 1,
   };
   // The markets open as trade has left them, the first contract is signed with the papers, and the first
   // board is up (SPEC 4.5, 6.2, 7.1).
+  giveQuirks(s);
+  leaveFinds(s, plan);
   openMarkets(s);
   signFirstJob(s);
   remember(s);

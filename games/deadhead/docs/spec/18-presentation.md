@@ -57,6 +57,7 @@ Built on `@html-games/sound`; read [its CLAUDE.md](../../../../packages/sound/CL
 - Also: footsteps on deck plate, doors, alarms, the paper sounds of the port screens, each port kind's ambience.
 - Everything heard that matters is also shown (a caption in the log), so the game plays with sound off.
 - Sound arrives at M3 with the tells. Music waits (Q3).
+- As built at M3 (provisional): `sim/hearing.ts` gives the hum (level, roughness by the drive's band, a fault or sound tell, pitch by thrust), the reactor's stutter, the fans (wheezing when stale), a knock for a sound tell elsewhere, fire's crackle, a breach's or vent's hiss, the alarm, the berth's quiet; `platform/sound.ts` plays it. A *Sound* button by the log mutes it (`deadhead/sound`). A sound tell starting is captioned without saying where (*somewhere aboard, a sound that wasn't there before*); a caught one says what and where. Footsteps, doors, and the papers' sounds are still to come.
 
 ## 18.6 The interface is things in the world
 Wherever a screen could be a menu, make it an object the captain would handle, written in the game's voice. Each must stay as quick to use as the menu it replaces, and several change what the player decides, not only how it looks.

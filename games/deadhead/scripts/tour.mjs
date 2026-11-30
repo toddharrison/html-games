@@ -10,7 +10,7 @@
 // game can be looked at in seconds. Lapses run at the dev panel's 6 h a second.
 //
 //   npm run tour [-- <section...>] [--changed [--threshold P]] [--out dir]
-//     sections: form deck port slip fault handover event customs crew win builder
+//     sections: form deck port slip fault handover event customs crew win builder upkeep
 //     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
 //       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
 //   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-1).
@@ -491,6 +491,47 @@ const SECTIONS = [
       }
       await b.evaluate("[...document.querySelectorAll('.tools-row button')].find((x) => x.dataset.tool === 'fixtures').click()");
       await shot('builder-fixtures');
+    },
+  },
+  {
+    // Upkeep (M3, SPEC 8.4-8.11, 18.5): a tell, fire, vacuum, EVA, a yard, adrift, the Whippet and the Bullock, each
+    // from its scene; and a seeded render of what is heard, twice, to show it repeats.
+    name: 'upkeep',
+    scene: null,
+    run: async () => {
+      await scene('tell');
+      const told = await state("(() => { const c = s.ship.components.find((x) => x.tell && x.tell.seen); return c ? c.tell.fixture : ''; })()");
+      await shot('tell');
+      console.log(`tell: caught at ${told || 'the hull'}`);
+      await scene('fire');
+      await wheel(1, 15, 22, -3);
+      await shot('fire');
+      console.log(`fire: ${await state('s.fires.length')} tiles burning`);
+      await scene('vacuum');
+      await wheel(1, 15, 22, -3);
+      await shot('vacuum');
+      await scene('eva');
+      await shot('eva');
+      const me = await state('s.people[0].at');
+      await wheel(me.deck, me.x, me.y, -4);
+      await shot('eva-zoomed');
+      await scene('yard');
+      await shot('yard');
+      await scene('adrift');
+      await shot('adrift');
+      // What is heard (SPEC 18.5): the same seed renders the same samples.
+      const one = await b.evaluate('window.deadhead.renderSound(3, 7)');
+      const two = await b.evaluate('window.deadhead.renderSound(3, 7)');
+      const dir = resolve(root, 'renders/sound');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'adrift.wav'), Buffer.from(one, 'base64'));
+      console.log(`sound: a seeded render of ${one.length} base64 chars, ${one === two ? 'the same twice' : 'DIFFERENT twice'}`);
+      for (const cls of ['whippet', 'bullock']) {
+        await scene(cls);
+        await shot(cls);
+        const scale = await b.evaluate('window.deadhead.tile(0, 1, 0).x - window.deadhead.tile(0, 0, 0).x');
+        console.log(`${cls}: under way; fitted at ${scale.toFixed(1)} px a tile`);
+      }
     },
   },
 ];

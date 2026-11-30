@@ -12,6 +12,8 @@ import { bondOf, crewOf, temperFit, traitPoints, wantMet } from './crew.ts';
 import { shipClass } from './course.ts';
 import { addLog } from './log.ts';
 import { getPlan } from './plans.ts';
+import { HUNGER } from '../content/upkeep.ts';
+import { staleAir } from './upkeep.ts';
 import type { GameState, Person } from './state.ts';
 
 /** Where a person's mood is being drawn to today, and why (the parts, for the articles' words). */
@@ -61,6 +63,9 @@ export function crewDay(s: GameState): void {
     const gap = moodTarget(s, p) - c.mood;
     const move = gap === 0 ? 0 : Math.sign(gap) * Math.max(1, Math.floor((Math.abs(gap) * MOOD.pull) / 100));
     c.mood = Math.max(0, Math.min(100, c.mood + move));
+    // Out of rations the mood falls fast; stale air wears on them (SPEC 8.7, 8.3).
+    if (s.hungry >= 0) c.mood = Math.max(0, c.mood - HUNGER.mood);
+    if (s.flight && staleAir(s)) c.mood = Math.max(0, c.mood - HUNGER.stale);
     const days = Math.floor((s.time - c.hired) / DAY);
     if (days > 0 && days % 30 === 0) c.loyalty = Math.max(0, Math.min(100, c.loyalty + MOOD.monthAboard + traitPoints(c.traits, 'loyalty')));
     if (s.ship.docked !== null) c.ashore++;

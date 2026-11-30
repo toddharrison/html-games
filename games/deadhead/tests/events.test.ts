@@ -16,10 +16,11 @@ import { part } from '../src/sim/ship.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
 
-const CONDS: Cond['k'][] = ['money', 'cargoTons', 'carrying', 'fuelBelow', 'fuelAbove', 'rationsBelow', 'rationsAbove', 'conditionBelow', 'spares', 'flag', 'noFlag', 'missed', 'portSize', 'fares', 'deadhead', 'trips', 'crew', 'owed', 'terms', 'docked'];
+const CONDS: Cond['k'][] = ['money', 'cargoTons', 'carrying', 'fuelBelow', 'fuelAbove', 'rationsBelow', 'rationsAbove', 'conditionBelow', 'spares', 'flag', 'noFlag', 'missed', 'portSize', 'fares', 'deadhead', 'trips', 'crew', 'owed', 'terms', 'docked', 'comms', 'adrift'];
 const EFFECTS: Effect['k'][] = [
   'money', 'cargo', 'fuel', 'rations', 'spares', 'condition', 'hours', 'flag', 'unflag', 'log', 'chain', 'fault',
   'mood', 'loyalty', 'bond', 'crewMood', 'reveal', 'leave', 'learn', 'defer', 'switch', 'raise', 'employer',
+  'tow', 'adriftWait', 'buyFuel',
 ];
 /** Slots a past or a want may bring when a role's hidden part is told (SPEC 12.2). */
 const TOLD_SLOTS = ['war', 'side', 'other', 'polity', 'person', 'org', 'sum', 'where', 'ship', 'year', 'home', 'whom', 'skill'];
@@ -63,7 +64,7 @@ function meet(s: GameState, c: Cond): void {
     case 'fuelAbove': s.ship.fuel = c.units * FUEL_UNIT; return;
     case 'rationsBelow': s.ship.rations = 0; return;
     case 'conditionBelow': part(s, c.part).condition = 0; return;
-    case 'spares': s.ship.spares = c.min; return;
+    case 'spares': s.ship.spares = { new: 0, used: c.min, salvaged: 0 }; return;
     case 'flag': s.flags.push(c.flag); return;
     case 'noFlag': s.flags = s.flags.filter((f) => f !== c.flag); return;
     case 'missed': s.debt.missed = c.min; return;
@@ -76,6 +77,15 @@ function meet(s: GameState, c: Cond): void {
     case 'owed': return;
     case 'terms': return;
     case 'docked': return;
+    case 'comms': return;
+    case 'adrift': {
+      // Under way between the start and the first job's port, the tank dry (SPEC 8.7).
+      const from = s.ship.docked ?? s.sector.start!.port;
+      s.ship.docked = null;
+      s.flight = { from, to: s.first?.job.to ?? from, done: 1000, need: 100000, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: false };
+      s.adrift = { since: s.time, tow: -1, fee: 1000, to: from, asked: false };
+      return;
+    }
   }
 }
 
@@ -87,7 +97,8 @@ describe('every event', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const e of EVENTS) {
       const crewRoles = e.cast.filter((c) => c.from === 'crew' || c.from === 'talk').map((c) => c.role);
-      const slots = ['place', 'good', ...e.cast.map((c) => c.role), ...crewRoles.flatMap((r) => [`${r}Told`, `${r}Owed`, `${r}Wage`, `${r}Share`]), ...(crewRoles.length ? TOLD_SLOTS : [])];
+      const adrift = e.when.some((c) => c.k === 'adrift') ? ['fee', 'passingFee', 'towTo', 'fuelUnits', 'fuelCost'] : [];
+      const slots = ['place', 'good', ...adrift, ...e.cast.map((c) => c.role), ...crewRoles.flatMap((r) => [`${r}Told`, `${r}Owed`, `${r}Wage`, `${r}Share`]), ...(crewRoles.length ? TOLD_SLOTS : [])];
       for (const key of [e.text, ...e.choices.map((c) => c.label)]) {
         expect(TEXT[key], key).toBeDefined();
         for (const n of slotNames(key)) expect(slots, `${key} {${n}}`).toContain(n);
@@ -125,6 +136,7 @@ describe('every event', () => {
         s.money = 10000;
         s.ship.fuel = 100 * FUEL_UNIT;
         s.ship.rations = 50 * RATION_UNIT;
+        for (const c of e.choices[i]!.needs ?? []) meet(s, c);
         const talk = e.cast.find((c) => c.from === 'talk');
         fire(s, e, talk ? { [talk.role]: crewOf(s)[0]!.id } : {});
         // Choices that need something (pay owed, terms) are given it.

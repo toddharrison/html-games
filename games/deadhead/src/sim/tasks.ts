@@ -1,41 +1,77 @@
-// Tasks (SPEC 9.2, 9.3): a place, a kind, and an amount of work. One at a time per person; starting another
-// drops the first, but work done on a repair stays on the fault. Manning a station has no end. A station
-// is a fixture used from one of its use spots (SPEC 8.2); a component is worked on from its work spot.
+// Tasks (SPEC 9.2, 9.3, 8.6): a place, a kind, and an amount of work. One at a time per person; starting another
+// drops the first, but work done on a repair stays on the fault. Manning a station has no end. A station is a
+// fixture used from one of its use spots (SPEC 8.2); a part is worked on at the fixture its fault or tell
+// names, an external one from outside it (suited in flight; SPEC 8.6). The four kinds of fixing: repair with a
+// spare of a grade, jury-rig, maintain (a lapse task), and the yard's overhaul (sim/yard.ts).
 
 import { STATION_KINDS, type ComponentId } from '../content/ships/format.ts';
-import { RATE_TENTHS_AT_ZERO, RATE_TENTHS_PER_SKILL } from '../content/tuning.ts';
-import { fixture, spots, workSpot, type Plan } from './deck.ts';
+import { CONDITION_POINT, HOUR, RATE_TENTHS_AT_ZERO, RATE_TENTHS_PER_SKILL } from '../content/tuning.ts';
+import { EVA, GRADE, GRADES, JURY, MAINTAIN, MAKE, TELL, type Grade } from '../content/upkeep.ts';
+import { fixture, isOutside, outsideSpots, spots, type Plan } from './deck.ts';
 import { startFlight } from './flight.ts';
 import { courseRefused } from './course.ts';
 import { sendTo } from './walk.ts';
 import { addLog } from './log.ts';
 import { part } from './ship.ts';
-import type { GameState, Node, Person, Task } from './state.ts';
+import type { ComponentState, GameState, Node, Person, Task } from './state.ts';
 import { REPAIR } from '../content/crew.ts';
 import { banter } from './banter.ts';
 import { learnFromCheck, skillOf } from './body.ts';
 import { clamp } from './math.ts';
-import { nextInt } from './rng.ts';
+import { chance, nextInt, nextRange } from './rng.ts';
+import { breachSpot, douseSpot, nearestFire, setDoor } from './hazards.ts';
+import { reachable } from './path.ts';
+import { brownout, faultKind, onBelly, workFixture } from './upkeep.ts';
+import { findAt } from './character.ts';
+import { CAPTAIN } from './newGame.ts';
 
 /** SPEC 9.2: work rate in tenths, 6 at skill 0 to 16 at skill 5. */
 export function rateTenths(skill: number): number {
   return RATE_TENTHS_AT_ZERO + RATE_TENTHS_PER_SKILL * skill;
 }
 
+/** A person's rate at a task now: their skill, the power (a brownout slows everything), their harm, EVA's clumsiness (SPEC 8.3, 8.6, 8.8). */
+function workRate(s: GameState, plan: Plan, p: Person, skill: number): number {
+  let r = rateTenths(skill) * brownout(s) * (200 - p.hurt);
+  if (s.flight && isOutside(plan, p.at)) r = Math.floor((r * EVA.workPercent) / 100);
+  return Math.floor(r / 20000);
+}
+
+/** Does this task take its person outside the hull? */
+function taskOut(t: Task): boolean {
+  return (t.kind === 'repair' || t.kind === 'maintain') && t.out;
+}
+
 /** Give a person a task and send them to its place. False if there is no way there. */
 export function giveTask(plan: Plan, p: Person, task: Task): boolean {
   const at = taskPlace(plan, task);
-  if (!at || !sendTo(plan, p, at)) return false;
+  if (!at || !sendTo(plan, p, at, taskOut(task))) return false;
   p.task = task;
   return true;
 }
 
+/** The suit lockers she has (the first with a use spot), or null. */
+export function suitLockers(plan: Plan): string | null {
+  return plan.fixtures.find((f) => f.kind === 'suits' && stationSpot(plan, f.id))?.id ?? null;
+}
+
+/**
+ * Give a task as an order would: outside in flight, a suit first (SPEC 8.6), then the work. False if it can't
+ * be got to (the belly in flight, no suits aboard, no way there).
+ */
+export function assign(s: GameState, plan: Plan, p: Person, task: Task): boolean {
+  if (s.flight && taskOut(task) && !p.suit) {
+    const lockers = suitLockers(plan);
+    if (!lockers) return false;
+    return giveTask(plan, p, { kind: 'suit', station: lockers, on: true, left: EVA.suit * 10, doing: false, then: task });
+  }
+  return giveTask(plan, p, task);
+}
+
 /** The tile a task is done on. */
 export function taskPlace(plan: Plan, t: Task): Node | null {
-  if (t.kind === 'repair') {
-    const w = workSpot(plan, t.component);
-    return w ? { deck: w.deck, x: w.x, y: w.y } : null;
-  }
+  if (t.kind === 'repair' || t.kind === 'maintain' || t.kind === 'door' || t.kind === 'douse') return t.at;
+  if (t.kind === 'suit' || t.kind === 'make' || t.kind === 'vent') return stationSpot(plan, t.station);
   return stationSpot(plan, t.station, t.kind === 'man' ? t.spot : undefined);
 }
 
@@ -47,9 +83,54 @@ export function stationSpot(plan: Plan, id: string, spot?: number): Node | null 
   return s ? { deck: s.deck, x: s.x, y: s.y } : null;
 }
 
-/** A fault's difficulty (SPEC 11.2, M2's starting values). */
-function repairDifficulty(kind: string): number {
-  return REPAIR.difficulty[kind] ?? 2;
+/** Tiles reachable from the start by the outside way, per plan. A lookup only. */
+const outReach: Record<string, boolean[]> = {};
+
+/**
+ * Where a part is worked on (SPEC 8.2, 8.6): a fixture's first use spot inside; for an external fixture, the
+ * first outside tile beside it that can be reached; the hull's breach from the floor beside it. With whether it
+ * is outside. Null if nowhere.
+ */
+export function partSpot(s: GameState, plan: Plan, id: ComponentId, fixtureId = workFixture(s, plan, id)): { at: Node; out: boolean } | null {
+  if (id === 'hull') {
+    const at = part(s, 'hull').fault?.at ?? part(s, 'hull').tell?.at ?? -1;
+    const n = at >= 0 ? breachSpot(plan, at) : null;
+    return n ? { at: n, out: false } : null;
+  }
+  const f = fixture(plan, fixtureId);
+  if (!f) return null;
+  if (!f.external) {
+    const sp = spots(f)[0];
+    return sp ? { at: { deck: sp.deck, x: sp.x, y: sp.y }, out: false } : null;
+  }
+  if (!outReach[plan.id]) outReach[plan.id] = reachable(plan, plan.start, true);
+  const n = outsideSpots(plan, f).find((m) => outReach[plan.id]![(m.deck * plan.h + m.y) * plan.w + m.x]);
+  return n ? { at: n, out: true } : null;
+}
+
+/** What there is to fix on a part: a fault, a caught tell, or a jury-rig to make good (SPEC 8.6). */
+export function fixable(c: ComponentState): 'fault' | 'tell' | 'jury' | null {
+  if (c.fault) return 'fault';
+  if (c.tell?.seen) return 'tell';
+  if (c.jury >= 0) return 'jury';
+  return null;
+}
+
+/** The best grade of spare aboard, or null (SPEC 8.6). */
+function bestSpare(s: GameState): Grade | null {
+  return GRADES.find((g) => s.ship.spares[g] > 0) ?? null;
+}
+
+export function sparesAboard(s: GameState): number {
+  return GRADES.reduce((n, g) => n + s.ship.spares[g], 0);
+}
+
+/** A fault's difficulty (SPEC 11.2): its kind's; a caught tell one easier. */
+function difficultyOf(c: ComponentState): number {
+  const what = fixable(c);
+  const kind = what === 'fault' ? c.fault!.kind : what === 'tell' ? c.tell!.kind : c.juryKind;
+  const d = REPAIR.difficulty[kind] ?? faultKind(kind, c.id).difficulty;
+  return what === 'tell' ? Math.max(0, d - 1) : d;
 }
 
 /** Someone else at work on the same repair: a second pair of hands (SPEC 11.2). */
@@ -57,41 +138,93 @@ function helped(s: GameState, p: Person, id: ComponentId): boolean {
   return s.people.some((q) => q.id !== p.id && q.task?.kind === 'repair' && q.task.component === id && q.task.doing);
 }
 
-/** The chance a repair holds when its work is done (SPEC 11.2): Mechanics, as tired as they are, against the fault, with help. */
+/** The chance a repair (or jury-rig) holds when its work is done (SPEC 11.2): Mechanics, as tired as they are, against the fault, with help. */
 export function repairChance(s: GameState, p: Person, id: ComponentId): number {
-  const f = part(s, id).fault;
-  const d = repairDifficulty(f?.kind ?? '');
+  const d = difficultyOf(part(s, id));
   return clamp(50 + 20 * (skillOf(p, 'mechanics') - d) + (helped(s, p, id) ? REPAIR.help : 0), 5, 95);
 }
 
-function finishRepair(s: GameState, plan: Plan, p: Person, id: ComponentId): void {
+/** The work a fix needs, ds x rate tenths: a fault's, a jury-rig's (short), a caught tell's (half), a jury-rig made good. */
+export function workNeed(c: ComponentState, jury: boolean): number {
+  const what = fixable(c);
+  if (what === 'fault') return jury ? JURY.work * 100 : c.fault!.need;
+  if (what === 'tell') return Math.floor((faultKind(c.tell!.kind, c.id).work * 100 * TELL.smallWork) / 100);
+  return faultKind(c.juryKind, c.id).work * 100;
+}
+
+/** Done so far on that fix. */
+function workDone(c: ComponentState): number {
+  return c.fault?.done ?? c.tell?.done ?? 0;
+}
+
+function setDone(c: ComponentState, n: number): void {
+  if (c.fault) c.fault.done = n;
+  else if (c.tell) c.tell.done = n;
+}
+
+/** The mechanic's edge (SPEC 11.4): a captain who was one makes jury-rigs that last longer. */
+function edge(s: GameState, p: Person): number {
+  return p.id === CAPTAIN && s.setup.applicant.background === 'mechanic' ? JURY.edgePercent : 100;
+}
+
+/** Back in through the lock and out of the suit, after work outside in flight. */
+function stow(_s: GameState, plan: Plan, p: Person): void {
+  const lockers = suitLockers(plan);
+  if (p.suit && lockers) giveTask(plan, p, { kind: 'suit', station: lockers, on: false, left: EVA.suit * 10, doing: false });
+}
+
+function finishRepair(s: GameState, plan: Plan, p: Person, t: Task & { kind: 'repair' }): void {
+  const id = t.component;
   const c = part(s, id);
-  const fault = c.fault!;
+  const what = fixable(c)!;
+  const jury = !!t.jury && what === 'fault';
   // The Mechanics check (SPEC 11.2): a failure doesn't take, and half the work is to do again.
   const chance = repairChance(s, p, id);
   const pass = nextInt(s.rng.faults, 100) < chance;
-  learnFromCheck(s, p, 'mechanics', repairDifficulty(fault.kind), pass);
+  learnFromCheck(s, p, 'mechanics', difficultyOf(c), pass);
   if (!pass) {
-    fault.done = Math.floor(fault.need / 2);
+    setDone(c, Math.floor(workNeed(c, jury) / 2));
     addLog(s, 'log.repairSlipped', { person: `#p${p.note}`, part: `@part.${id}`, chance });
     return;
   }
-  c.fault = null;
-  c.patches++;
-  s.ship.spares--;
+  const slots = { part: `@part.${id}`, person: `#p${p.note}`, chance };
+  if (jury) {
+    const hours = Math.floor((nextRange(s.rng.faults, JURY.holds[0], JURY.holds[1]) * edge(s, p)) / 100);
+    c.juryKind = c.fault!.kind;
+    c.fault = null;
+    c.jury = s.time + hours * HOUR;
+    c.ceiling = Math.max(0, c.ceiling - JURY.ceiling * CONDITION_POINT);
+    if (c.condition > c.ceiling) c.condition = c.ceiling;
+    addLog(s, 'log.juryRigged', { ...slots, hours });
+  } else if (what === 'tell') {
+    c.tell = null;
+    addLog(s, 'log.tellFixed', slots);
+  } else {
+    const grade = (t.grade && s.ship.spares[t.grade] > 0 ? t.grade : bestSpare(s))!;
+    s.ship.spares[grade]--;
+    const g = GRADE[grade];
+    const cap = Math.min(c.ceiling, g.cap * CONDITION_POINT);
+    c.condition = Math.max(c.condition, Math.min(cap, c.condition + g.restore * CONDITION_POINT));
+    c.grade = grade;
+    c.fault = null;
+    c.jury = -1;
+    c.juryKind = '';
+    c.patches++;
+    addLog(s, p.role === 'captain' ? 'log.repaired' : 'log.repairedBy', { ...slots, spares: sparesAboard(s), grade: `@grade.${grade}` });
+  }
   s.alerts = s.alerts.filter((a) => a.component !== id);
   p.task = null;
-  addLog(s, p.role === 'captain' ? 'log.repaired' : 'log.repairedBy', { part: `@part.${id}`, spares: s.ship.spares, person: `#p${p.note}`, chance });
   for (const q of s.people) if (q.task?.kind === 'repair' && q.task.component === id) q.task = null;
   banter(s, plan, 'repaired', { part: `@part.${id}` });
   s.saveMarks++;
+  if (s.flight && t.out) stow(s, plan, p);
 }
 
 /** Each person's task, in ID order. `free[i]` is the ds person i had left after walking this step. */
 export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
   s.people.forEach((p, i) => {
     const t = p.task;
-    if (!t) return;
+    if (!t || p.dozing) return;
     if (!t.doing) {
       if (p.path.length > 0) return;
       const at = taskPlace(plan, t);
@@ -105,22 +238,97 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
         if (!courseRefused(s, t.to, t.burn)) startFlight(s, t.to, t.burn);
         return;
       }
+      if (t.kind === 'door') {
+        setDoor(s, (t.at.deck * plan.h + t.at.y) * plan.w + t.at.x, t.shut);
+        addLog(s, t.shut ? 'log.doorShut' : 'log.doorOpen', { person: `#p${p.note}` });
+        p.task = null;
+        if (t.back) sendTo(plan, p, t.back);
+        return;
+      }
+      if (t.kind === 'vent') {
+        if (t.open && !s.vents.includes(t.room)) s.vents = [...s.vents, t.room].sort((a, b) => a - b);
+        if (!t.open) s.vents = s.vents.filter((r) => r !== t.room);
+        addLog(s, t.open ? 'log.vented' : 'log.ventShut', { room: `@room.${plan.rooms[t.room]!.kind}` });
+        p.task = { kind: 'man', station: t.station, doing: true };
+        return;
+      }
+    }
+    const ds = free[i]!;
+    if (t.kind === 'suit') {
+      t.left -= ds;
+      if (t.left > 0) return;
+      p.suit = t.on;
+      addLog(s, t.on ? 'log.suitOn' : 'log.suitOff', { person: `#p${p.note}` });
+      p.task = null;
+      if (t.then && !giveTask(plan, p, t.then)) addLog(s, 'log.noWayOut', { person: `#p${p.note}` });
+      return;
+    }
+    if (t.kind === 'douse') {
+      // Done when nothing burns within reach: on to the nearest fire still burning in sight, if any.
+      const near = s.fires.some((f) => {
+        const m = { deck: Math.floor(f.i / (plan.w * plan.h)), x: f.i % plan.w, y: Math.floor((f.i % (plan.w * plan.h)) / plan.w) };
+        return m.deck === p.at.deck && Math.abs(m.x - p.at.x) <= 1 && Math.abs(m.y - p.at.y) <= 1;
+      });
+      if (near) return;
+      const next = nearestFire(s, plan, p.at);
+      const spot = next >= 0 ? douseSpot(s, plan, next, p.at) : null;
+      p.task = null;
+      if (spot && (spot.deck !== p.at.deck || spot.x !== p.at.x || spot.y !== p.at.y)) giveTask(plan, p, { kind: 'douse', at: spot, doing: false, ...(t.ordered ? { ordered: true } : {}) });
+      return;
     }
     if (t.kind === 'repair') {
-      const f = part(s, t.component).fault;
-      if (!f || s.ship.spares <= 0) {
+      const c = part(s, t.component);
+      const what = fixable(c);
+      const spare = what === 'fault' && !t.jury ? true : what === 'jury';
+      if (!what || (spare && !bestSpare(s)) || (t.jury && what !== 'fault')) {
         p.task = null;
         return;
       }
-      f.done = Math.min(f.need, f.done + free[i]! * rateTenths(skillOf(p, 'mechanics')));
-      if (f.done >= f.need) finishRepair(s, plan, p, t.component);
+      const need = workNeed(c, !!t.jury);
+      const done = Math.min(need, workDone(c) + ds * workRate(s, plan, p, skillOf(p, 'mechanics')));
+      setDone(c, done);
+      if (done >= need) finishRepair(s, plan, p, t);
+      return;
+    }
+    if (t.kind === 'maintain') {
+      const c = part(s, t.component);
+      if (c.condition >= c.ceiling || (t.until >= 0 && s.time >= t.until)) {
+        addLog(s, 'log.maintained', { person: `#p${p.note}`, part: `@part.${t.component}`, band: `@band.${bandWord(c)}` });
+        p.task = null;
+        if (s.flight && t.out) stow(s, plan, p);
+        return;
+      }
+      // A point an hour at an ordinary pace (SPEC 8.6): rate tenths x ds x units a point / (10 x an hour).
+      c.condition = Math.min(c.ceiling, c.condition + Math.floor((ds * workRate(s, plan, p, skillOf(p, 'mechanics')) * MAINTAIN.pointsPerHour * CONDITION_POINT) / (10 * HOUR)));
+      if (Math.floor((s.time + ds) / HOUR) !== Math.floor(s.time / HOUR) && chance(s.rng.faults, MAINTAIN.findPerHour, 100)) findAt(s, plan, t.fixture, p);
+      return;
+    }
+    if (t.kind === 'make') {
+      if (s.ship.spares.salvaged < MAKE.takes) {
+        p.task = null;
+        return;
+      }
+      t.done += ds * workRate(s, plan, p, skillOf(p, 'mechanics'));
+      if (t.done >= MAKE.hours * HOUR * 10) {
+        s.ship.spares.salvaged -= MAKE.takes;
+        s.ship.spares.used++;
+        addLog(s, 'log.madePart', { person: `#p${p.note}` });
+        p.task = null;
+      }
     }
   });
+  // Someone outside with nothing to do comes back in (SPEC 8.6).
+  for (const p of s.people) if (!p.task && p.path.length === 0 && !p.dozing && isOutside(plan, p.at)) (p.suit ? stow(s, plan, p) : sendTo(plan, p, plan.start));
+}
+
+function bandWord(c: ComponentState): string {
+  const pts = Math.floor(c.condition / CONDITION_POINT);
+  return pts >= 75 ? 'good' : pts >= 50 ? 'worn' : pts >= 25 ? 'rough' : pts >= 1 ? 'failing' : 'dead';
 }
 
 /** What can be done at a station or a component, for the menu (SPEC 18.3). `why` is a text key. */
 export interface Choice {
-  act: 'man' | 'depart' | 'repair' | 'read' | 'plot' | 'burn' | 'ashore';
+  act: 'man' | 'depart' | 'read' | 'plot' | 'burn' | 'ashore' | 'make' | 'suit' | 'vent';
   to?: number;
   ok: boolean;
   why?: string;
@@ -144,20 +352,55 @@ export function stationChoices(s: GameState, plan: Plan, id: string): Choice[] {
     if (s.ship.docked === null) out.push({ act: 'depart', ok: false, why: 'why.notDocked' });
     return out;
   }
-  if (st.kind === 'board' || st.kind === 'console') return [{ act: 'man', ok: true }];
+  if (st.kind === 'board' || st.kind === 'breakers') return [{ act: 'man', ok: true }, { act: 'vent', ok: s.flight !== null, ...(s.flight ? {} : { why: 'why.notInFlight' }) }];
+  if (st.kind === 'console') return [{ act: 'man', ok: true }];
   // Ashore through the airlock (SPEC 4.2): the port's papers are read standing at the lock.
   if (st.kind === 'lock') return s.ship.docked !== null ? [{ act: 'ashore', ok: true }, { act: 'man', ok: true, why: 'why.nothingYet' }] : [{ act: 'ashore', ok: false, why: 'why.notDocked' }];
   // The logbook is kept at the captain's desk (SPEC 8.11): reading it means sitting there.
   if (st.kind === 'desk') return [{ act: 'read', ok: true }];
+  if (st.kind === 'bench') {
+    const ok = s.ship.spares.salvaged >= MAKE.takes;
+    return [{ act: 'make', ok, ...(ok ? {} : { why: 'why.noSalvaged' }) }, { act: 'man', ok: true }];
+  }
+  if (st.kind === 'suits') return [{ act: 'suit', ok: true }];
   return [{ act: 'man', ok: true, why: 'why.nothingYet' }];
 }
 
-export function componentChoices(s: GameState, plan: Plan, id: ComponentId): Choice[] {
+/** The work a part offers (SPEC 8.6, 9.5), for the menu and the bot: each kind of fixing, with why not. */
+export interface PartChoice {
+  act: 'repair' | 'jury' | 'fixTell' | 'makeGood' | 'maintain' | 'limp';
+  grade?: Grade;
+  ok: boolean;
+  why?: string;
+}
+
+export function partChoices(s: GameState, plan: Plan, id: ComponentId, fixtureId?: string): PartChoice[] {
   const c = part(s, id);
-  if (!workSpot(plan, id)) return [{ act: 'repair', ok: false, why: 'why.noPlace' }];
-  if (!c.fault) return [{ act: 'repair', ok: false, why: 'why.noFault' }];
-  if (s.ship.spares <= 0) return [{ act: 'repair', ok: false, why: 'why.noSpares' }];
-  return [{ act: 'repair', ok: true }];
+  const fx = fixtureId ?? workFixture(s, plan, id);
+  const what = fixable(c);
+  const here = what && what !== 'jury' ? workFixture(s, plan, id) : fx;
+  const spot = partSpot(s, plan, id, here);
+  const belly = s.flight !== null && onBelly(plan, id, here);
+  const blocked = !spot ? 'why.noPlace' : belly ? 'why.belly' : s.flight && spot.out && !suitLockers(plan) ? 'why.noSuits' : null;
+  const out: PartChoice[] = [];
+  const grades = (act: 'repair' | 'makeGood') => {
+    const have = GRADES.filter((g) => s.ship.spares[g] > 0);
+    if (!have.length) out.push({ act, ok: false, why: 'why.noSpares' });
+    for (const g of have) out.push(blocked ? { act, grade: g, ok: false, why: blocked } : { act, grade: g, ok: true });
+  };
+  if (what === 'fault') {
+    grades('repair');
+    out.push(blocked ? { act: 'jury', ok: false, why: blocked } : { act: 'jury', ok: true });
+    if (id !== 'hull' && !c.fault!.shut) out.push({ act: 'limp', ok: true });
+  } else if (what === 'tell') out.push(blocked ? { act: 'fixTell', ok: false, why: blocked } : { act: 'fixTell', ok: true });
+  else if (what === 'jury') grades('makeGood');
+  if (c.condition < c.ceiling && id !== 'hull') {
+    const mspot = partSpot(s, plan, id, fx);
+    const mbelly = s.flight !== null && onBelly(plan, id, fx);
+    const why = !mspot ? 'why.noPlace' : mbelly ? 'why.belly' : s.flight && mspot.out && !suitLockers(plan) ? 'why.noSuits' : null;
+    out.push(why ? { act: 'maintain', ok: false, why } : { act: 'maintain', ok: true });
+  }
+  return out;
 }
 
 /** Where she can sail from where she is docked: the other ports in her system, nearest first (M1a). */

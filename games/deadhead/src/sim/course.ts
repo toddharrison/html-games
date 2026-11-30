@@ -8,6 +8,9 @@ import { AUTOPILOT_EXTRA_PERCENT, DAY, HOUR } from '../content/tuning.ts';
 import { hoursBetween } from './sector/geography.ts';
 import type { Sector } from './sector/types.ts';
 import type { GameState } from './state.ts';
+import { approachRefused, fuelPercent } from './upkeep.ts';
+import { isOutside } from './deck.ts';
+import { getPlan } from './plans.ts';
 
 export interface Leg {
   /** A run across a system, or a lane crossing. */
@@ -154,7 +157,7 @@ export function estimate(s: GameState, from: number, to: number, burn: Burn, ton
   const helmDs = Math.ceil((route.hours * HOUR * 100 * 100) / rate);
   const autoDs = Math.ceil((helmDs * (100 + AUTOPILOT_EXTRA_PERCENT)) / 100);
   const c = shipClass(s);
-  const fuel = Math.ceil((autoDs * c.fuelPerDay * BURNS[burn].fuel) / (DAY * 100));
+  const fuel = Math.ceil((autoDs * c.fuelPerDay * BURNS[burn].fuel * fuelPercent(s)) / (DAY * 10000));
   const totalDs = autoDs + 2 * DOCKING_DS;
   const aboard = 1 + s.contracts.filter((j) => j.kind === 'fare').length;
   const rations = Math.ceil((totalDs * aboard) / DAY);
@@ -179,6 +182,12 @@ export function courseRefused(s: GameState, to: number, burn: Burn): string | nu
   if (s.ending && !s.ending.flyOn) return 'why.ended';
   // Held in port until the fine is paid (SPEC 13.6).
   if (s.law.held >= 0) return 'why.held';
+  // Yard work under way (SPEC 8.10); someone outside; a part she can't come in without (SPEC 8.3).
+  if (s.yardUntil > s.time) return 'why.inYard';
+  const plan = getPlan(s.ship.plan);
+  if (s.people.some((p) => isOutside(plan, p.at) || p.path.some((n) => isOutside(plan, n)))) return 'why.someoneOutside';
+  const land = approachRefused(s, to);
+  if (land) return land;
   const e = estimate(s, s.ship.docked, to, burn);
   if (!e) return 'why.noRoute';
   if (e.fuel > e.fuelAboard) return 'why.fuelShort';

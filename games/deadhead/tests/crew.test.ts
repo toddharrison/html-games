@@ -22,7 +22,7 @@ import type { GameState, Person } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
 import { destinations, repairChance } from '../src/sim/tasks.ts';
 import { crewPayday } from '../src/sim/wages.ts';
-import { crewed, goAshore } from './helpers.ts';
+import { crewed, goAshore, quietShip } from './helpers.ts';
 
 const hand = (s: GameState, i = 0): Person => crewOf(s)[i]!;
 const runUntil = (s: GameState, done: () => boolean, max = 200000) => {
@@ -207,7 +207,7 @@ describe('pay (SPEC 12.4)', () => {
   });
 
   it('shares come out of every job\'s pay as it comes in', () => {
-    const s = crewed('share-1', 1, 'share');
+    const s = quietShip(crewed('share-1', 1, 'share'));
     const c = hand(s).crew!;
     expect(c.terms).toBe('share');
     // The first contract, and whatever on the board goes the same way, signed for ashore at the far end.
@@ -272,14 +272,14 @@ describe('the body (SPEC 10.6, 11.3)', () => {
 describe('the repair check (SPEC 11.2)', () => {
   it('Mechanics against the fault, tiredness, and a second pair of hands', () => {
     const s = crewed('check-1', 1);
-    part(s, 'drive').fault = { kind: 'coolantLine', age: 0, done: 0, need: 6000 };
+    part(s, 'drive').fault = { kind: 'coolantLine', fixture: 'drive', at: -1, age: 0, done: 0, need: 6000, shut: false, back: false };
     const me = s.people[0]!;
     me.skills.mechanics = 3;
     expect(repairChance(s, me, 'drive')).toBe(90);
     me.fatigue = 75 * FATIGUE_POINT;
     expect(repairChance(s, me, 'drive')).toBe(70);
     const p = hand(s);
-    p.task = { kind: 'repair', component: 'drive', doing: true };
+    p.task = { kind: 'repair', component: 'drive', at: { ...p.at }, out: false, doing: true };
     expect(repairChance(s, me, 'drive')).toBe(80);
   });
 });
@@ -422,8 +422,8 @@ describe('banter (SPEC 12.6)', () => {
 });
 
 describe('saves with crew', () => {
-  it('schema 7; a crewed run round-trips', () => {
-    expect(SCHEMA).toBe(7);
+  it('schema 8; a crewed run round-trips', () => {
+    expect(SCHEMA).toBe(8);
     const s = crewed('save-crew', 2);
     const back = decodeSave(encodeSave(s, [], '0.1.0'));
     expect(back.ok && hashValue(back.state)).toBe(hashValue(s));

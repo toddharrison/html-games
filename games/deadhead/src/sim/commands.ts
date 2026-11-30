@@ -3,7 +3,7 @@
 
 import { BURN_ORDER } from '../content/economy.ts';
 import { GOODS } from '../content/goods.ts';
-import { canStand, fixture, workSpot } from './deck.ts';
+import { canStand, fixture } from './deck.ts';
 import { courseRefused, routeBetween } from './course.ts';
 import { payDebt } from './debt.ts';
 import { choose } from './events.ts';
@@ -15,11 +15,23 @@ import { setPlan } from './planner.ts';
 import { getPlan } from './plans.ts';
 import { buySupply, startWait, waitRefused } from './port.ts';
 import { part } from './ship.ts';
-import type { Command, GameState, Person } from './state.ts';
-import { giveTask, stationSpot } from './tasks.ts';
+import type { Command, GameState, Node, Person, Task } from './state.ts';
+import { assign, fixable, giveTask, partChoices, partSpot, stationSpot, suitLockers } from './tasks.ts';
+import { COMPONENTS } from '../content/ships/components.ts';
+import type { ComponentId } from '../content/ships/format.ts';
+import { EVA, GRADES, MAKE } from '../content/upkeep.ts';
+import { HOUR } from '../content/tuning.ts';
+import { index, inside, isOutside, tileAt, type Plan } from './deck.ts';
+import { douseSpot, fireAt } from './hazards.ts';
+import { workFixture } from './upkeep.ts';
+import { buySpares, yardWork } from './yard.ts';
+import { addLog } from './log.ts';
+import { findPath, pathCost } from './path.ts';
+import { WALK_MM_PER_DS } from '../content/tuning.ts';
 import { buyGoods, sellGoods } from './trade.ts';
 import { halt, sendTo } from './walk.ts';
 import { FATIGUE, PAY } from '../content/crew.ts';
+import { HARM } from '../content/upkeep.ts';
 import { banter } from './banter.ts';
 import { fatigueOf, learnFromCheck, skillOf } from './body.ts';
 import { discharge, haggle, hire } from './crew.ts';
@@ -44,7 +56,7 @@ function person(s: GameState, id: number): Person | null {
   const p = s.people.find((q) => q.id === id) ?? null;
   if (!p) return null;
   if (p.role === 'captain') {
-    if (p.dozing && fatigueOf(p) >= FATIGUE.outUntil) return null;
+    if (p.dozing && (fatigueOf(p) >= FATIGUE.outUntil || p.hurt >= HARM.wake)) return null;
     p.dozing = false;
     return p;
   }
@@ -84,6 +96,13 @@ function inPort(s: GameState): boolean {
 
 const isBurn = (b: unknown): b is (typeof BURN_ORDER)[number] => BURN_ORDER.includes(b as (typeof BURN_ORDER)[number]);
 const isGood = (g: unknown): g is (typeof GOODS)[number] => GOODS.includes(g as (typeof GOODS)[number]);
+const isPart = (c: unknown): c is ComponentId => COMPONENTS.includes(c as ComponentId);
+
+/** The walk to a long job in port is on top of its hours (they are the hours of work). */
+function walkAllowance(plan: Plan, p: Person, to: Node): number {
+  const path = findPath(plan, p.at, to, true);
+  return path ? Math.ceil(pathCost(p.at, path) / WALK_MM_PER_DS) : 0;
+}
 
 export function applyCommand(s: GameState, cmd: Command): boolean {
   const plan = getPlan(s.ship.plan);
@@ -114,7 +133,9 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
     case 'walk': {
       if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
       const p = person(s, cmd.who);
-      if (!p || !canStand(plan, cmd.to) || !sendTo(plan, p, cmd.to)) return false;
+      // Outside only in a suit under way, or from the gantry in port (SPEC 8.6).
+      const out = !!p && isOutside(plan, cmd.to) && (p.suit || s.flight === null);
+      if (!p || !(canStand(plan, cmd.to) || out) || !sendTo(plan, p, cmd.to, out)) return false;
       // Walked somewhere by order, a hand stays there (an order to stand by).
       p.task = null;
       if (p.role === 'crew') p.crew!.initiative = -2;
@@ -202,12 +223,103 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
       s.ending.flyOn = true;
       return true;
     case 'repair': {
-      if (!workSpot(plan, cmd.component) || !part(s, cmd.component).fault || s.ship.spares <= 0) return false;
+      // SPEC 8.6: a fault repaired with a spare (a grade, else the best aboard) or jury-rigged; a caught tell; a jury-rig made good.
+      if (!isPart(cmd.component) || (cmd.grade !== undefined && !GRADES.includes(cmd.grade))) return false;
+      const what = fixable(part(s, cmd.component));
+      if (!what || (cmd.jury && what !== 'fault')) return false;
+      const act = cmd.jury ? 'jury' : what === 'tell' ? 'fixTell' : what === 'jury' ? 'makeGood' : 'repair';
+      const ch = partChoices(s, plan, cmd.component).find((c) => c.act === act && (cmd.grade === undefined || c.grade === cmd.grade) && c.ok);
+      if (!ch) return false;
+      const spot = partSpot(s, plan, cmd.component, workFixture(s, plan, cmd.component));
+      if (!spot) return false;
       if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
       const p = person(s, cmd.who);
       if (!p) return false;
-      return ordered(p, giveTask(plan, p, { kind: 'repair', component: cmd.component, doing: false }));
+      const task: Task = { kind: 'repair', component: cmd.component, at: spot.at, out: spot.out, doing: false, ...(cmd.grade ? { grade: cmd.grade } : {}), ...(cmd.jury ? { jury: true } : {}) };
+      return ordered(p, assign(s, plan, p, task));
     }
+    case 'maintain': {
+      // SPEC 8.6: a long job. In port the hours are charged (time passes while it is done); under way it is an order that holds.
+      if (!isPart(cmd.component)) return false;
+      const fx = cmd.fixture ?? workFixture(s, plan, cmd.component);
+      if (fixture(plan, fx)?.component !== cmd.component) return false;
+      if (!partChoices(s, plan, cmd.component, fx).some((c) => c.act === 'maintain' && c.ok)) return false;
+      const port = s.flight === null;
+      if (port && (cmd.hours === undefined || !Number.isInteger(cmd.hours) || waitRefused(s, cmd.hours))) return false;
+      const spot = partSpot(s, plan, cmd.component, fx)!;
+      if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
+      const p = person(s, cmd.who);
+      if (!p) return false;
+      const until = port ? s.time + cmd.hours! * HOUR + walkAllowance(plan, p, spot.at) : -1;
+      if (!assign(s, plan, p, { kind: 'maintain', component: cmd.component, fixture: fx, at: spot.at, out: spot.out, until, doing: false })) return false;
+      if (port) startWait(s, cmd.hours!);
+      return ordered(p, true);
+    }
+    case 'limp': {
+      // SPEC 9.5: shut the part down and limp, from the helm, the engine board, or a breaker panel.
+      if (!isPart(cmd.component)) return false;
+      const c = part(s, cmd.component);
+      if (!c.fault || c.fault.shut || cmd.component === 'hull') return false;
+      if (!s.people.some((p) => p.task?.kind === 'man' && p.task.doing && !p.dozing && ['helm', 'board', 'breakers'].includes(fixture(plan, p.task.station)?.kind ?? ''))) return false;
+      c.fault.shut = true;
+      s.alerts = s.alerts.filter((a) => a.component !== cmd.component);
+      addLog(s, 'log.limp', { part: `@part.${cmd.component}` });
+      return true;
+    }
+    case 'make': {
+      const bench = plan.fixtures.find((f) => f.kind === 'bench' && stationSpot(plan, f.id));
+      if (!bench || s.ship.spares.salvaged < MAKE.takes) return false;
+      if (s.flight === null && waitRefused(s, MAKE.hours)) return false;
+      if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
+      const p = person(s, cmd.who);
+      if (!p || !giveTask(plan, p, { kind: 'make', station: bench.id, done: 0, doing: false })) return false;
+      if (s.flight === null) startWait(s, MAKE.hours + 1);
+      return ordered(p, true);
+    }
+    case 'suit': {
+      const lockers = suitLockers(plan);
+      if (!lockers || typeof cmd.on !== 'boolean') return false;
+      if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
+      const p = person(s, cmd.who);
+      if (!p || p.suit === cmd.on) return false;
+      return ordered(p, giveTask(plan, p, { kind: 'suit', station: lockers, on: cmd.on, left: EVA.suit * 10, doing: false }));
+    }
+    case 'door': {
+      if (tileAt(plan, cmd.at) !== 'door' || typeof cmd.shut !== 'boolean') return false;
+      const i = index(plan, cmd.at);
+      if (s.doors.includes(i) === cmd.shut) return false;
+      if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
+      const p = person(s, cmd.who);
+      if (!p || !sendTo(plan, p, cmd.at)) return false;
+      const back = p.path.length >= 2 ? p.path[p.path.length - 2]! : { ...p.at };
+      p.task = { kind: 'door', at: { ...cmd.at }, shut: cmd.shut, back, doing: false };
+      return ordered(p, true);
+    }
+    case 'douse': {
+      if (!inside(plan, cmd.at) || fireAt(s, index(plan, cmd.at)) <= 0) return false;
+      if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
+      const p = person(s, cmd.who);
+      const spot = p ? douseSpot(s, plan, index(plan, cmd.at), p.at) : null;
+      if (!p || !spot) return false;
+      return ordered(p, giveTask(plan, p, { kind: 'douse', at: spot, doing: false }));
+    }
+    case 'vent': {
+      // SPEC 8.8: a room opened to space (or shut again) from the engine board or a breaker panel, in flight.
+      if (!s.flight || !Number.isInteger(cmd.room) || cmd.room < 0 || cmd.room >= plan.rooms.length || typeof cmd.open !== 'boolean') return false;
+      if (s.vents.includes(cmd.room) === cmd.open) return false;
+      const station = plan.fixtures.find((f) => (f.kind === 'board' || f.kind === 'breakers') && stationSpot(plan, f.id));
+      if (!station) return false;
+      if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
+      const p = person(s, cmd.who);
+      if (!p) return false;
+      // Whoever is already at a vent control does it there.
+      const here = p.task?.kind === 'man' && p.task.doing && ['board', 'breakers'].includes(fixture(plan, p.task.station)?.kind ?? '') ? p.task.station : station.id;
+      return ordered(p, giveTask(plan, p, { kind: 'vent', station: here, room: cmd.room, open: cmd.open, doing: false }));
+    }
+    case 'spares':
+      return inPort(s) && GRADES.includes(cmd.grade) && Number.isInteger(cmd.n) && buySpares(s, cmd.grade, cmd.n);
+    case 'yard':
+      return inPort(s) && isPart(cmd.component) && (cmd.job === 'repair' || cmd.job === 'bringUp' || cmd.job === 'overhaul') && yardWork(s, cmd.job, cmd.component);
     case 'standDown': {
       // Standing a hand down ends their order: back to the watch bill, or their post (SPEC 9.4).
       const p = s.people.find((q) => q.id === cmd.who);

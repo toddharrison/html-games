@@ -43,5 +43,5 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
 
 ## 36. Captain backgrounds; bot v3's numbers
 `M2 · 2185792 · playtest: pending · SPEC 11.4, 17.7, 2.3`
-- `content/start.ts` `EDGES`; `sim/crew.ts` `captainBackground` at `newGame` (past by `pastOf`, contact by `newPerson`, entry `knewCaptain`); `GameState.captain`. The purser's edge: `market.ts` `spreadFor`, `jobs.ts` `withEdge`. Words `pastSelf.<id>`, `contact.<kind>`.
+- `content/start.ts` `EDGES`; `sim/crew.ts` `captainBackground` at `newGame` (past by `pastOf`, contact by `newPerson`, entry `knewCaptain`); `GameState.captain`. The purser's edge: `market.ts` `spreadFor`, `jobs.ts` `withEdge`. The mechanic's (M3): jury-rigs the captain makes hold 50% longer (`tasks.ts` `edge`). Words `pastSelf.<id>`, `contact.<kind>`.
 - Bot, 20 seeds, 1,800 days (paid off / repossessed; median days to clear): v2 alone 14 / 6 (361); v3 one hand on a wage 10 / 10 (463); two on wages 9 / 11 (326); two on shares 9 / 11 (455); three on wages 8 / 12 (417). Two on wages per run: wages 19.8k, haul 80.0k, mortgage paid 62k (alone: 72.6k haul, 82k mortgage). In 1,800 days nobody was signed off; 1-2 quit a run. Crew doesn't pay for itself on honest hauls yet (Q25); nothing retuned.

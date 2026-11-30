@@ -15,7 +15,7 @@ export interface Setup {
     background: Background;
     /** Blank: she keeps the name she has. */
     shipName: string;
-    shipClass: 'dray';
+    shipClass: 'dray' | 'whippet' | 'bullock';
   };
   sector: SectorForm;
   /** SPEC 4.5's Help part: the shipper's slip with the first job (SPEC 18.6), or skip it. Not part of the code. */
@@ -58,7 +58,7 @@ export function sectorFromCode(code: string): SectorForm | null {
 
 /** A form as saved before it had a Help part: the slip on (SPEC 4.5). */
 export function withHelp(s: Setup): Setup {
-  return { ...s, help: { slip: s.help?.slip !== false } };
+  return { ...s, help: { slip: s.help?.slip !== false }, applicant: { ...s.applicant, shipClass: s.applicant?.shipClass ?? 'dray' } };
 }
 
 /**

@@ -2,7 +2,9 @@
 // mouse, manned stations lit, and faults marked with a shape as well as a colour (SPEC 18.1).
 
 import { STEP_DS, WALK_MM_PER_DS } from '../content/tuning.ts';
-import { fixture, fixtureBox, fixturesOf, spots, workSpot, type Plan } from '../sim/deck.ts';
+import { fixture, fixtureBox, index, nodeAt, spots, type Plan } from '../sim/deck.ts';
+import { alertNode, AIR_POINT } from '../sim/hazards.ts';
+import { part } from '../sim/ship.ts';
 import { moveCost } from '../sim/path.ts';
 import type { GameState, Node, Person } from '../sim/state.ts';
 import { stationSpot, taskPlace } from '../sim/tasks.ts';
@@ -46,10 +48,20 @@ function facingOf(plan: Plan, p: Person): number {
   if (next && next.deck === p.at.deck) return Math.atan2(next.y - p.at.y, next.x - p.at.x) + Math.PI / 2;
   if (p.task && p.task.doing) {
     const t = p.task;
-    const f = t.kind === 'repair' ? workSpot(plan, t.component)?.facing : spotFacing(plan, t.station, t.kind === 'man' ? t.spot : undefined);
+    const f = 'station' in t ? spotFacing(plan, t.station, t.kind === 'man' ? t.spot : undefined) : 'at' in t ? facingTo(plan, t) : undefined;
     return { n: 0, e: Math.PI / 2, s: Math.PI, w: -Math.PI / 2 }[f ?? 's'];
   }
   return Math.PI;
+}
+
+/** Facing the fixture a part's work is at, or the fire. */
+function facingTo(plan: Plan, t: { at: Node; kind: string; component?: string; fixture?: string }): 'n' | 'e' | 's' | 'w' {
+  const f = t.fixture ? fixture(plan, t.fixture) : t.component ? plan.fixtures.find((x) => x.component === t.component) : null;
+  if (!f) return 's';
+  const b = fixtureBox(f);
+  const dx = b.x + (b.w - 1) / 2 - t.at.x;
+  const dy = b.y + (b.h - 1) / 2 - t.at.y;
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : dy > 0 ? 's' : 'n';
 }
 
 function spotFacing(plan: Plan, id: string, spot?: number) {
@@ -74,12 +86,32 @@ export function drawScene(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState
     ctx.fillRect(o.x - S, o.y - S, S * 3, S * 3);
   }
 
+  drawHazards(ctx, plan, layout, s, view.now);
+
+  // Tells caught: a pencilled query by the fixture (SPEC 8.4). Jury-rigs: a strip of tape.
+  for (const c of s.ship.components) {
+    const t = c.tell?.seen ? c.tell : null;
+    const fx = t ? (t.fixture ? fixture(plan, t.fixture) : null) : c.jury >= 0 ? plan.fixtures.find((x) => x.component === c.id) : null;
+    const n = fx ? { deck: fx.deck, x: fx.x, y: fx.y } : t && t.at >= 0 ? nodeAt(plan, t.at) : null;
+    if (!n || c.fault) continue;
+    const o = tileOrigin(layout, n);
+    ctx.save();
+    ctx.fillStyle = t ? 'rgba(226, 218, 190, 0.9)' : 'rgba(200, 190, 150, 0.85)';
+    ctx.font = `bold ${Math.round(S * 0.9)}px ${P.TYPEWRITER}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (t) ctx.fillText('?', o.x + S * 0.2, o.y + S * 0.1);
+    else ctx.fillRect(o.x + S * 0.05, o.y + S * 0.35, S * 0.9, S * 0.25);
+    ctx.restore();
+  }
+
   // Faults: a blinking amber outline and a warning triangle, so it reads without colour.
   for (const c of s.ship.components) {
     if (!c.fault) continue;
-    const f = fixturesOf(plan, c.id).find((x) => !x.external);
-    if (!f) continue;
-    const at = { deck: f.deck, ...fixtureBox(f) };
+    const f = c.fault.fixture ? fixture(plan, c.fault.fixture) : null;
+    const hullAt = !f && c.fault.at >= 0 ? nodeAt(plan, c.fault.at) : null;
+    if (!f && !hullAt) continue;
+    const at = f ? { deck: f.deck, ...fixtureBox(f) } : { deck: hullAt!.deck, x: hullAt!.x, y: hullAt!.y, w: 1, h: 1 };
     const o = tileOrigin(layout, at);
     const w = at.w * S;
     const h = at.h * S;
@@ -131,6 +163,59 @@ export function drawScene(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState
 }
 
 /**
+ * Fire, air, doors, and vents (SPEC 8.8, 8.1): flames flickering on burning tiles, a cold haze over a room losing
+ * its air, a bar across a shut door, hatching on a vented room. Shapes as well as colour (SPEC 18.1).
+ */
+function drawHazards(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, now: number): void {
+  const S = layout.scale;
+  plan.rooms.forEach((r, i) => {
+    const air = Math.floor((s.air[i] ?? 100 * AIR_POINT) / AIR_POINT);
+    const vented = s.vents.includes(i);
+    if (air >= 90 && !vented) return;
+    const o = tileOrigin(layout, { deck: r.deck, x: r.x, y: r.y });
+    ctx.fillStyle = `rgba(120, 150, 190, ${(((100 - air) / 100) * 0.45).toFixed(3)})`;
+    ctx.fillRect(o.x, o.y, r.w * S, r.h * S);
+    if (vented) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(170, 200, 230, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let k = -r.h; k < r.w; k++) {
+        ctx.moveTo(o.x + k * S, o.y + r.h * S);
+        ctx.lineTo(o.x + (k + r.h) * S, o.y);
+      }
+      ctx.rect(o.x, o.y, r.w * S, r.h * S);
+      ctx.clip();
+      ctx.stroke();
+      ctx.restore();
+    }
+  });
+  for (const d of s.doors) {
+    const n = nodeAt(plan, d);
+    const o = tileOrigin(layout, n);
+    const across = plan.walkable[index(plan, { ...n, x: n.x - 1 })] || plan.walkable[index(plan, { ...n, x: n.x + 1 })];
+    ctx.fillStyle = '#c8b27a';
+    if (across) ctx.fillRect(o.x + S * 0.4, o.y, S * 0.2, S);
+    else ctx.fillRect(o.x, o.y + S * 0.4, S, S * 0.2);
+  }
+  for (const f of s.fires) {
+    const n = nodeAt(plan, f.i);
+    const o = tileOrigin(layout, n);
+    const flick = 0.75 + 0.25 * Math.sin(now / 90 + f.i);
+    const a = (0.35 + (f.n / 100) * 0.55) * flick;
+    ctx.fillStyle = `rgba(240, 120, 40, ${a.toFixed(3)})`;
+    ctx.fillRect(o.x, o.y, S, S);
+    // A flame's shape, so it reads without colour.
+    ctx.fillStyle = `rgba(255, 210, 120, ${(a * 0.9).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(o.x + S * 0.5, o.y + S * (0.15 + 0.1 * flick));
+    ctx.quadraticCurveTo(o.x + S * 0.85, o.y + S * 0.6, o.x + S * 0.5, o.y + S * 0.9);
+    ctx.quadraticCurveTo(o.x + S * 0.15, o.y + S * 0.6, o.x + S * 0.5, o.y + S * (0.15 + 0.1 * flick));
+    ctx.fill();
+  }
+}
+
+/**
  * A pencil ring round a fixture (SPEC 18.6): two loose, slightly offset loops in a soft graphite, breathing
  * slowly, so it reads as a mark someone made on the plan rather than a light.
  */
@@ -179,10 +264,14 @@ export const MARKER_RADIUS = 14;
 /** The tile an alert is about: the middle of its component's first fixture inside the hull. */
 export function alertTarget(plan: Plan, s: GameState, alert: number): Node | null {
   const a = s.alerts.find((x) => x.id === alert);
-  const f = a ? fixturesOf(plan, a.component).find((x) => !x.external) : null;
-  if (!f) return null;
-  const b = fixtureBox(f);
-  return { deck: f.deck, x: b.x + Math.floor(b.w / 2), y: b.y + Math.floor(b.h / 2) };
+  if (!a) return null;
+  const f = a.component ? part(s, a.component).fault : null;
+  const fx = f?.fixture ? fixture(plan, f.fixture) : null;
+  if (fx) {
+    const b = fixtureBox(fx);
+    return { deck: fx.deck, x: b.x + Math.floor(b.w / 2), y: b.y + Math.floor(b.h / 2) };
+  }
+  return alertNode(s, plan, a);
 }
 
 export function alertMarkers(plan: Plan, layout: DeckLayout, s: GameState): Marker[] {
@@ -329,6 +418,14 @@ function drawPerson(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, p: P
   ctx.beginPath();
   ctx.arc(0, 0, S * 0.13, 0, Math.PI * 2);
   ctx.fill();
+  // In a suit: a helmet's ring round the head (SPEC 8.6).
+  if (p.suit) {
+    ctx.strokeStyle = 'rgba(235, 235, 225, 0.95)';
+    ctx.lineWidth = Math.max(1.5, S * 0.06);
+    ctx.beginPath();
+    ctx.arc(0, 0, S * 0.2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   if (look) {
     ctx.fillStyle = look.hair;
     ctx.beginPath();

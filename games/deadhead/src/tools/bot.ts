@@ -1,3 +1,10 @@
+// Bot v4 (SPEC 17.7, M3): v3 that keeps the ship. Under way its watch bill has maintenance blocks (the part most
+// below its ceiling, from inside); in port it buys spares (used, at a yard or the chandler) to keep a few in the
+// racks, sees to faults, caught tells, and jury-rigs before casting off, has a yard bring up a rough part or
+// overhaul one whose ceiling has fallen, and calls a tow when adrift. Every bot handles trouble as the tools'
+// careful captain does (tools/trouble.ts): repair, else jury-rig, else limp; fires and breaches; and each makes
+// her fit to fly before casting off (a fault seen to, a dead part brought back) so a refused course isn't the end.
+//
 // The first job (SPEC 4.5): both bots carry the contract signed with the papers to its port first, and sign it
 // over ashore there, before they look for work of their own.
 //
@@ -34,6 +41,24 @@ import type { Setup } from '../sim/setup.ts';
 import type { Command, GameState, Job, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { ownTons, sellRefused } from '../sim/trade.ts';
+import { troubleshoot } from './trouble.ts';
+import { getPlan } from '../sim/plans.ts';
+import { partChoices, partSpot, sparesAboard } from '../sim/tasks.ts';
+import { sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
+import { courseRefused } from '../sim/course.ts';
+import { CONDITION_POINT } from '../content/tuning.ts';
+import type { PlanBlock } from '../sim/state.ts';
+
+/** Bot v4 (tuning of the bot, not the game): spares kept in the racks; yard work under these points; cash kept over a yard bill. */
+const SPARES_KEPT = 4;
+const OVERHAUL_UNDER = 65;
+const BRING_UP_UNDER = 45;
+const YARD_SPARE = 3000;
+/** What she can't do without: making way, and coming in (SPEC 8.3). */
+const MAKES_WAY = ['drive', 'reactor', 'power', 'cooling', 'fuel', 'heatShield', 'landingGear', 'liftEngines', 'dockingCollar', 'lifeSupport'];
+/** Bot v4 in port: up to this many 4 h maintenance jobs on parts this many points below their ceiling. */
+const PORT_JOBS = 2;
+const MAINTAIN_GAP = 15;
 
 export interface BotRun {
   seed: string;
@@ -57,6 +82,8 @@ export interface BotOptions {
   /** Bot v3: hands to keep signed on (0 is v2, alone), and on what terms. */
   crew?: number;
   terms?: 'wage' | 'share';
+  /** Bot v4: keep the ship (maintenance, spares, yards). */
+  upkeep?: boolean;
 }
 
 const BURNS: Burn[] = ['cruise', 'economy'];
@@ -112,6 +139,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       if (s.event) answer();
       else if (s.law.notice) issue({ c: 'noted' });
       else if (s.alerts.length > 0) fix();
+      else if (keepShip && s.flight && s.tick % 60 === 0 && seeToTells()) tick();
       else tick();
     }
     return true;
@@ -133,16 +161,102 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     if (s.flight && !s.event && s.alerts.length === 0) issue({ c: 'pace', pace: 'lapse' });
   };
   const fix = () => {
-    const a = s.alerts[0]!;
-    if (!issue({ c: 'repair', who: CAPTAIN, component: a.component })) {
-      // No spares: nothing to be done but wait it out.
-      tick();
+    // Nothing to be done (asleep, nothing to fix it with): wait it out a step.
+    if (!troubleshoot({ s, issue, tick })) {
+      if (s.clock.paused) issue({ c: 'pause', on: false });
+      // Nothing to be done: let a minute pass (in lapse if the sim allows it, else a minute of action).
+      for (let i = 0; i < 600 && !s.event && s.alerts.length > 0; i++) tick();
       return;
     }
-    issue({ c: 'pause', on: false });
-    const t0 = s.tick;
-    while (s.alerts.length > 0 && s.tick - t0 < 200000) tick();
-    if (s.flight) issue({ c: 'pace', pace: 'lapse' });
+    if (s.flight && !s.event && s.alerts.length === 0) issue({ c: 'pace', pace: 'lapse' });
+  };
+  const keepShip = !!o.upkeep;
+  /** Bot v4 under way: a caught tell seen to before it goes (SPEC 8.4), by the best mechanic aboard, inside work only. */
+  const seeToTells = (): boolean => {
+    const plan = getPlan(s.ship.plan);
+    for (const c of s.ship.components) {
+      if (!c.tell?.seen || c.fault || s.people.some((q) => q.task?.kind === 'repair' && q.task.component === c.id)) continue;
+      const spot = partSpot(s, plan, c.id);
+      if (!spot || spot.out || !partChoices(s, plan, c.id).some((x) => x.act === 'fixTell' && x.ok)) continue;
+      const who = [...s.people].filter((q) => !q.dozing && q.task?.kind !== 'repair').sort((a, b) => b.skills.mechanics - a.skills.mechanics || a.id - b.id)[0];
+      if (who && issue({ c: 'repair', who: who.id, component: c.id })) return true;
+    }
+    return false;
+  };
+  /** What a part still needs in port: a fault, a caught tell, a jury-rig, or dead with nothing wrong. */
+  const needs = (c: GameState['ship']['components'][number]) => !!c.fault || !!c.tell?.seen || c.jury >= 0 || c.condition <= 0;
+  /**
+   * Fit to fly (every bot): each fault, caught tell, or jury-rig seen to with a spare (or jury-rigged), a dead part
+   * maintained back to life; v4 buys spares first and lets a yard do what she can't.
+   */
+  const fitOut = () => {
+    const plan = getPlan(s.ship.plan);
+    if (keepShip) {
+      const g = sparePrice(s, 'used') ? 'used' : 'salvaged';
+      const price = sparePrice(s, g);
+      while (price && sparesAboard(s) < SPARES_KEPT && s.money - price > keep(2) + 500 && issue({ c: 'spares', grade: g, n: 1 }));
+    }
+    for (const c of s.ship.components) {
+      if (!needs(c)) continue;
+      // v3 sees in port only to what would keep her from making way or landing; v4 to everything.
+      if (!keepShip && !MAKES_WAY.includes(c.id)) continue;
+      if (keepShip && yardHere(s)) {
+        const q = yardQuote(s, 'repair', c.id);
+        if (q && s.money - q.cost > keep(2) && issue({ c: 'yard', job: 'repair', component: c.id })) {
+          until(() => s.wait === null);
+          continue;
+        }
+      }
+      const chs = partChoices(s, plan, c.id);
+      const act = chs.find((x) => (x.act === 'repair' || x.act === 'fixTell' || x.act === 'makeGood') && x.ok) ?? chs.find((x) => x.act === 'jury' && x.ok);
+      if (act) {
+        const cmd: Command = { c: 'repair', who: CAPTAIN, component: c.id, ...(act.act === 'jury' ? { jury: true } : {}) };
+        if (issue(cmd)) {
+          until(() => !s.people[0]!.task || s.people[0]!.task.kind !== 'repair', 200000);
+          goAshore();
+        }
+      }
+      if (c.condition <= 0 && chs.some((x) => x.act === 'maintain' && x.ok) && issue({ c: 'maintain', who: CAPTAIN, component: c.id, hours: 8 })) {
+        until(() => s.wait === null);
+        goAshore();
+      }
+    }
+    if (!keepShip) return;
+    // In port, from the gantry or the ground: the parts worked from outside, which can't be maintained under way.
+    let jobs = 0;
+    for (const c of [...s.ship.components].sort((a, b) => b.ceiling - b.condition - (a.ceiling - a.condition))) {
+      if (jobs >= PORT_JOBS || c.ceiling - c.condition < MAINTAIN_GAP * CONDITION_POINT || c.id === 'hull') continue;
+      if (!partChoices(s, plan, c.id).some((x) => x.act === 'maintain' && x.ok)) continue;
+      if (issue({ c: 'maintain', who: CAPTAIN, component: c.id, hours: 4 })) {
+        jobs++;
+        until(() => s.wait === null);
+        goAshore();
+      }
+    }
+    if (!yardHere(s)) return;
+    // The yard: a rough part brought up; a part whose ceiling has fallen overhauled, when there's money to spare.
+    for (const c of s.ship.components) {
+      const pts = Math.floor(c.condition / CONDITION_POINT);
+      const ceil = Math.floor(c.ceiling / CONDITION_POINT);
+      const job = ceil < OVERHAUL_UNDER ? 'overhaul' : pts < BRING_UP_UNDER ? 'bringUp' : null;
+      const q = job ? yardQuote(s, job, c.id) : null;
+      if (job && q && s.money - q.cost > keep(3) + YARD_SPARE && issue({ c: 'yard', job, component: c.id })) {
+        until(() => s.wait === null);
+        goAshore();
+      }
+    }
+  };
+  /** Bot v4's watch bill: the sensors' hours (and, alone, a few of the helm's) given to maintenance. */
+  const withUpkeep = (blocks: PlanBlock[], alone: boolean): PlanBlock[] => {
+    if (!keepShip) return blocks;
+    const out: PlanBlock[] = [];
+    for (const b of blocks) {
+      if (b.act === 'sensors') out.push({ ...b, act: 'maintain' });
+      else if (alone && b.act === 'helm' && b.hours >= 6) {
+        out.push({ act: 'maintain', hours: 2 }, { ...b, hours: b.hours - 2 });
+      } else out.push(b);
+    }
+    return out;
   };
   const goAshore = () => {
     if (ashore(s)) return true;
@@ -379,6 +493,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   let came = -1;
 
   issue({ c: 'speed', speed: 2 });
+  let refusedTries = 0;
   let waited = 0;
   let stuck = false;
   while (!over()) {
@@ -399,8 +514,12 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       until(() => s.flight === null);
       continue;
     }
-    // In port.
+    // In port. A captain who is down (hurt, or asleep on their feet) rests up first (SPEC 8.8, 10.6).
     if (!goAshore()) {
+      if (s.people[0]!.dozing && s.ship.docked !== null && issue({ c: 'wait', hours: 24 })) {
+        until(() => s.wait === null);
+        continue;
+      }
       stuck = true;
       break;
     }
@@ -416,6 +535,11 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       signOn();
     }
     sellOwn();
+    fitOut();
+    if (!goAshore()) {
+      stuck = true;
+      break;
+    }
     // Held for a fine: pay it, or wait for the cash (there is none coming in, so this is the end of her).
     if (s.law.held >= 0 && !issue({ c: 'payFines' })) {
       idle++;
@@ -448,7 +572,8 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     const aboard = Math.floor(s.ship.fuel / FUEL_UNIT);
     const spare = to === null ? 0 : s.money - keep(tripDays(to, 'cruise'));
     stock('fuel', spare > 4000 ? 999 : Math.max(0, (e?.fuel ?? 0) + LEAVE_MARGIN - aboard));
-    const need = to === null ? 10 : Math.ceil(tripDays(to, 'economy') * (1 + s.contracts.filter((j) => j.kind === 'fare').length)) + 5;
+    // Rations for everyone aboard (out of them, hunger harms them since M3, SPEC 8.7).
+    const need = to === null ? 10 : Math.ceil(tripDays(to, 'economy') * (s.people.length + s.contracts.filter((j) => j.kind === 'fare').length)) + 5;
     if (Math.floor(s.ship.rations / RATION_UNIT) < need) stock('rations', need - Math.floor(s.ship.rations / RATION_UNIT));
     const burn = to === null ? null : fuelFor(to, plannedBurn) ? plannedBurn : burnFor(to);
     if (to === null || burn === null) {
@@ -464,17 +589,25 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     came = s.ship.docked!;
     issue({ c: 'plot', to, burn });
     if (!issue({ c: 'depart', who: CAPTAIN, to, burn })) {
+      // A course refused for her state (a part she can't land without, the yard still at her): wait a day and see to it.
+      if (courseRefused(s, to, burn) && refusedTries++ < 30) {
+        idle++;
+        issue({ c: 'wait', hours: 24 });
+        until(() => s.wait === null);
+        continue;
+      }
       stuck = true;
       break;
     }
+    refusedTries = 0;
     until(() => s.flight !== null, 50000);
     const f = s.flight as GameState['flight'];
     // The trip on the autopilot, with a margin: a plan that runs out leaves the captain awake at the helm.
     const hours = f ? Math.ceil(((timeToRun(s) ?? DAY) * 115) / 100 / HOUR) + 6 : 0;
     if (hands().length) {
       const rows = fillWatchBill(s, Math.max(1, hours));
-      issue({ c: 'plan', blocks: rows[0]!.blocks, rows: rows.slice(1).map((r) => ({ who: r.who, blocks: r.blocks })) });
-    } else issue({ c: 'plan', blocks: fillPlan(Math.max(1, hours)) });
+      issue({ c: 'plan', blocks: withUpkeep(rows[0]!.blocks, false), rows: rows.slice(1).map((r) => ({ who: r.who, blocks: withUpkeep(r.blocks, false) })) });
+    } else issue({ c: 'plan', blocks: withUpkeep(fillPlan(Math.max(1, hours)), true) });
     issue({ c: 'pace', pace: 'lapse' });
   }
   const ended = s.ending?.kind === 'free' ? 'free' : s.ending?.kind === 'repossessed' ? 'repossessed' : stuck ? 'stuck' : 'timeUp';
@@ -495,19 +628,26 @@ function median(xs: number[]): number {
 export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   const out: string[] = [];
   const crew = o.crew ?? 0;
-  out.push(crew ? `Deadhead bot v3: careful hauler with ${crew} hand(s) on ${o.terms ?? 'wage'} terms, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`
-    : `Deadhead bot v2: careful hauler alone, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`);
+  const v = o.upkeep ? 'v4 (keeps the ship)' : crew ? 'v3' : 'v2';
+  out.push(crew ? `Deadhead bot ${v}: careful hauler with ${crew} hand(s) on ${o.terms ?? 'wage'} terms, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`
+    : `Deadhead bot ${o.upkeep ? v : 'v2'}: careful hauler alone, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`);
   const by = (k: BotRun['ended']) => runs.filter((r) => r.ended === k);
   out.push(`Endings: free and clear ${by('free').length}, repossessed ${by('repossessed').length}, still paying at the end ${by('timeUp').length}, stuck ${by('stuck').length}.`);
   const free = by('free').map((r) => r.days);
   const repo = by('repossessed').map((r) => r.days);
   if (free.length) out.push(`Days to free and clear: median ${median(free)} (${Math.min(...free)}-${Math.max(...free)}), about ${(median(free) / 30).toFixed(1)} months.`);
   if (repo.length) out.push(`Days to repossession: median ${median(repo)} (${Math.min(...repo)}-${Math.max(...repo)}).`);
+  // Breakdowns (SPEC 8.5-8.7): runs that were ever adrift, and runs lost (repossessed or stuck) with a breakdown
+  // behind them (adrift at some time, a part dead at the end, or stuck in port unable to fly).
+  const dead = (r: BotRun) => r.state.ship.components.some((c) => c.condition <= 0);
+  const lost = runs.filter((r) => (r.ended === 'repossessed' || r.ended === 'stuck') && (r.state.tally.adrift > 0 || dead(r) || r.ended === 'stuck'));
+  out.push(`Breakdowns: runs ever adrift ${runs.filter((r) => r.state.tally.adrift > 0).length} of ${runs.length}; runs lost with a breakdown behind them ${lost.length} of ${runs.length} (${Math.round((lost.length * 100) / Math.max(1, runs.length))}%).`);
   const sum = (f: (r: BotRun) => number) => runs.reduce((n, r) => n + f(r), 0);
   const per = (f: (r: BotRun) => number) => money(sum(f) / Math.max(1, runs.length));
   out.push('');
   out.push('Per run, on average:');
   out.push(`  crew: signed on ${per((r) => r.state.tally.hired)}, signed off ${per((r) => r.state.tally.fired)}, quit ${per((r) => r.state.tally.quit)}; aboard at the end ${per((r) => r.state.people.length - 1)}`);
+  out.push(`  upkeep: faults ${per((r) => r.state.tally.faults)}, adrift ${per((r) => r.state.tally.adrift)}, tows ${per((r) => r.state.tally.tows)}, fires ${per((r) => r.state.tally.fires)}; spent on upkeep ${per((r) => r.state.tally.spent.upkeep)}; parts dead at the end ${per((r) => r.state.ship.components.filter((c) => c.condition <= 0).length)}`);
   out.push(`  trips ${per((r) => r.state.tally.trips)}, of them deadhead ${per((r) => r.state.tally.deadheads)}; jobs ${per((r) => r.state.tally.jobs)} (late ${per((r) => r.state.tally.late)}, failed ${per((r) => r.state.tally.failed)}); events ${per((r) => r.state.tally.events)}; days idle in port ${per((r) => r.idle)}`);
   const e = runs[0]?.state.tally.earned ?? {};
   out.push(`  earned: ${Object.keys(e).map((k) => `${k} ${per((r) => r.state.tally.earned[k as keyof typeof e])}`).join(', ')}`);

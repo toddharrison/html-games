@@ -80,6 +80,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
 - Numbers (all M0, tuning): trip 6 h; drive wear 2 tenths/h; fault thrust 50%, extra wear 120 tenths/h, shutdown 5 min, repair 2 min. Measured (`tests/flight.test.ts`): helm manned about 6.05 h door to door with the fault fixed promptly; autopilot about 1.1x that.
 - Not in M0: the Mechanics check on a repair (SPEC 11.2), jury-rigs, maintenance, ceilings falling, tells, docking/undocking time (2 h each, SPEC 4.3), fuel.
 - **Gotcha:** action pace is real time at 1x, so any work an incident asks for costs real minutes.
+- M3: the fault names the drive fixture (`raiseFault`); left alone it shuts the drive down (adrift, the slip), then burns; random faults and tells don't roll on the first trip.
 - M1b: the repair is 60 s (Q16, SPEC 4.3); drive wear is 0.1 point a day under way at cruise, by the hour, scaled by the burn (`DRIVE_WEAR_PER_HOUR` 1,500 units; M0's 0.2 point an hour would kill a drive on a lane crossing). The first trip has no events. Casting off and docking are 2 h stages of the flight (§21).
 
 ## 10. Saves
@@ -91,11 +92,12 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
 - M1b: schema 4 (money, supplies, cargo, markets, jobs, debt, post, plan, events, tally). A repossessed run deletes its save and saves no more.
 - M1b follow-up: schema 5 (`sheets`, `law`, `tally.spent.fines`). A sentenced run deletes its save too.
 - M2: schema 6 (`Person` xp, fatigue, dozing, crew file; `bonds`, `hall`, `hallAt`, `former`, `employer`, `said`, `talking`, `stove`, `captain`; `Plan.rows`; tally wages, shares, hired, fired, quit).
+- M3: schema 8 (upkeep, hazards, adrift, yard; §39). Sound on or off in `deadhead/sound`.
 - Not in M0: permadeath deletion (no endings yet), IndexedDB, `deadhead/settings`, `deadhead/legacy`.
 
 ## 11. Golden replays
 `M0 · f6c711d · playtest: n/a · SPEC 17.4`
 - `tools/firstFlight.ts` `playFirstFlight(seed, { helm, repair, ashore })`: plays the first flight (the first job since §37: plot, cast off, the fault, dock, ashore to sign it over) by commands, as a player would, and records them. Used by the flight and save tests, and to record the goldens.
 - `tools/goldens.ts` `GOLDENS`, `runGolden`; `tests/golden.test.ts` checks each state hash, that it ends docked with the repair done, and that moving one command a tick changes the hash.
-- Two goldens on seed `golden-1` (current numbers in §14).
+- Two goldens on seed `golden-1` (current numbers in §14). M3: `b670ab8b` (helm, 3,519 ticks) / `6db90d10` (autopilot, 3,684), were `a30f1d53` (3,458) / `aadb7e00` (3,459).
 - **Gotcha:** a refused command is not recorded (the platform records only accepted ones), so a replay never needs to know why one was refused.

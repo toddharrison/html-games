@@ -4,10 +4,13 @@
 
 import { COMPONENT_GROUPS } from '../content/ships/components.ts';
 import { say } from '../content/text/text.ts';
-import { FAULT, HOUR } from '../content/tuning.ts';
+import { HOUR } from '../content/tuning.ts';
 import { calendar, daysToPayday } from '../sim/clock.ts';
 import { lapseRefused } from '../sim/commands.ts';
-import { roomAt, workSpot, type Plan } from '../sim/deck.ts';
+import { roomAt, type Plan } from '../sim/deck.ts';
+import { alertNode, AIR_POINT } from '../sim/hazards.ts';
+import { faultKind } from '../sim/upkeep.ts';
+import type { Alert } from '../sim/state.ts';
 import { timeToRun } from '../sim/flight.ts';
 import { band, part, points } from '../sim/ship.ts';
 import type { Command, GameState, Speed } from '../sim/state.ts';
@@ -37,6 +40,22 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
   return e;
 }
 
+/** What an alert says (SPEC 9.5): the incident, where it is, and how long there is. */
+function alertText(s: GameState, plan: Plan, a: Alert): string {
+  const at = alertNode(s, plan, a);
+  const room = at ? roomAt(plan, at) : a.room >= 0 ? plan.rooms[a.room]! : null;
+  if (a.kind === 'fault' && a.component) {
+    const c = part(s, a.component);
+    const left = c.fault && !c.fault.shut ? faultKind(c.fault.kind, a.component).shutdown * 600 - c.fault.age : 0;
+    const secs = Math.max(0, Math.ceil(left / 10));
+    const clock = left > 0 ? say('alert.clockShutdown', { mm: Math.floor(secs / 60), ss: pad2(secs % 60) }) : say('alert.clockStopped');
+    return say('alert.fault', { component: `@component.${a.component}`, fault: c.fault ? `@fault.${c.fault.kind}` : '', room: room ? `@room.${room.kind}` : '', clock });
+  }
+  if (a.kind === 'fire') return say('alert.fire', { room: room ? `@room.${room.kind}` : '', clock: say('alert.burning', { n: s.fires.length }) });
+  if (a.kind === 'vacuum') return say('alert.vacuum', { room: room ? `@room.${room.kind}` : '', clock: say('alert.air', { air: Math.floor((s.air[a.room] ?? 0) / AIR_POINT) }) });
+  return say('alert.adrift', { clock: say(s.adrift?.tow !== undefined && s.adrift.tow >= 0 ? 'alert.towComing' : 'alert.waiting') });
+}
+
 function esc(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
@@ -62,6 +81,9 @@ export interface HudActions {
   select(who: number): void;
   /** An alert was clicked: centre the view on it (SPEC 18.2). */
   focus(alert: number): void;
+  /** Sound on or off (SPEC 18.5): returns whether it is now on. */
+  sound(): boolean;
+  soundOn(): boolean;
 }
 
 export function createHud(host: HTMLElement, on: HudActions, version: string): Hud {
@@ -123,7 +145,16 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const plate = el('div', 'plate', right);
 
   const bottom = el('footer', 'bottom', root);
-  el('h2', '', bottom).textContent = say('panel.log');
+  const logHead = el('h2', '', bottom);
+  logHead.textContent = say('panel.log');
+  // Sound on or off (SPEC 18.5): beside the log, where the captions of what is heard are.
+  const soundButton = el('button', 'small sound', logHead);
+  const soundLabel = () => (soundButton.textContent = say(on.soundOn() ? 'button.soundOn' : 'button.soundOff'));
+  soundLabel();
+  soundButton.addEventListener('click', () => {
+    on.sound();
+    soundLabel();
+  });
   const log = el('div', 'log', bottom);
 
   let state: GameState | null = null;
@@ -212,8 +243,16 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
               const b = band(c.condition);
               const st = BAND_STYLE[b];
               const word = exact ? say('status.exact', { band: `@band.${b}`, condition: points(c.condition) }) : say(`band.${b}`);
-              const fault = c.fault ? ` <span class="fault">▲ ${esc(say('status.fault'))}</span>` : '';
-              return `<div class="row"><span class="name">${esc(say(`component.${c.id}`))}</span><span class="band" style="color:${st.colour}">${st.mark} ${esc(word)}</span>${fault}</div>`;
+              // A fault, a caught tell (going), a jury-rig; the quirks and grade on hover (SPEC 8.4-8.6, 8.11).
+              const fault = c.fault
+                ? ` <span class="fault">▲ ${esc(say('status.fault'))}</span>`
+                : c.tell?.seen
+                  ? ` <span class="fault">? ${esc(say('status.tell'))}</span>`
+                  : c.jury >= 0
+                    ? ` <span class="fault">≈ ${esc(say('status.jury'))}</span>`
+                    : '';
+              const tip = [say('status.grade', { grade: `@grade.${c.grade}` }), ...(c.quirks.length ? [say('status.quirks', { list: c.quirks.map((q) => say(`quirk.${q.id}`)).join('; ') })] : [])].join('. ');
+              return `<div class="row" title="${esc(tip)}"><span class="name">${esc(say(`component.${c.id}`))}</span><span class="band" style="color:${st.colour}">${st.mark} ${esc(word)}</span>${fault}</div>`;
             });
           return rows.length ? `<div class="group">${esc(say(`group.${g.id}`))}</div>${rows.join('')}` : '';
         }).join(''),
@@ -225,7 +264,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
         `<div class="row num">${esc(say('supply.fuel', { n: Math.floor(s.ship.fuel / FUEL_UNIT), of: cls.tank }))}</div>`,
         `<div class="row num">${esc(say('supply.rations', { n: Math.floor(s.ship.rations / RATION_UNIT) }))}</div>`,
         `<div class="row num">${esc(say('supply.hold', { n: tons, of: cls.hold }))}</div>`,
-        `<div class="row num">${esc(say('supply.spares', { n: s.ship.spares }))}</div>`,
+        `<div class="row num">${esc(say('supply.sparesGrades', { ...s.ship.spares }))}</div>`,
         `<div class="row num">${esc(say('supply.owed', { n: s.debt.principal.toLocaleString('en-GB') }))}</div>`,
       ];
       if (s.debt.missed) rows.push(`<div class="row warn">${esc(say('supply.missed', { n: s.debt.missed }))}</div>`);
@@ -238,19 +277,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
           ? `<div class="quiet">${esc(say('panel.noAlerts'))}</div>`
           : s.alerts
               .map((a) => {
-                const c = part(s, a.component);
-                const work = workSpot(plan, a.component);
-                const room = work ? roomAt(plan, work) : null;
-                const left = c.fault ? FAULT.shutdownDs - c.fault.age : 0;
-                const secs = Math.max(0, Math.ceil(left / 10));
-                const clockText =
-                  left > 0 ? say('alert.clockShutdown', { mm: Math.floor(secs / 60), ss: pad2(secs % 60) }) : say('alert.clockStopped');
-                const text = say('alert.fault', {
-                  component: `@component.${a.component}`,
-                  fault: c.fault ? `@fault.${c.fault.kind}` : '',
-                  room: room ? `@room.${room.kind}` : '',
-                  clock: clockText,
-                });
+                const text = alertText(s, plan, a);
                 return `<div class="alert" data-alert="${a.id}" title="${esc(say('alert.focus'))}">▲ ${esc(text)}</div>`;
               })
               .join(''),

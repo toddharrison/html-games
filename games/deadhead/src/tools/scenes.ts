@@ -14,22 +14,28 @@ import { lawAt, market } from '../sim/market.ts';
 import { newGame } from '../sim/newGame.ts';
 import { portOf, supplyOffer } from '../sim/port.ts';
 import { presetSetup, type Setup } from '../sim/setup.ts';
-import type { GameState, Recorded } from '../sim/state.ts';
+import type { GameState, PlanBlock, Recorded } from '../sim/state.ts';
+import { timeToRun } from '../sim/flight.ts';
 import { destinations } from '../sim/tasks.ts';
 import { playBot } from './bot.ts';
+import { CAPTAIN } from '../sim/newGame.ts';
+import { getPlan } from '../sim/plans.ts';
+import { isOutside } from '../sim/deck.ts';
 import { nextDayOfMonth, player, type Player } from './play.ts';
 
 /** The seed a scene is played on when the URL names none: the tour's. */
 export const SCENE_SEED = 'tour-1';
 
 /** What the page opens over the deck once the scene is reached: one of the port's papers' tabs. */
-export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'back' } | null;
+export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'back' | 'yard' } | null;
 
 export interface Scene {
   name: string;
   /** For the dev panel and the docs. */
   about: string;
   ui: SceneUi;
+  /** A change to the preset form before the run starts (the ship class), or none. */
+  form?(setup: Setup): void;
   play(p: Player): void;
 }
 
@@ -290,6 +296,147 @@ export const SCENES: Scene[] = [
   },
 ];
 
+/** The nearest port with a yard: here, or in reach on a full tank. */
+function toYard(p: Player): void {
+  const s = p.s;
+  p.issue({ c: 'speed', speed: 2 });
+  if (!portOf(s, s.ship.docked!)?.yard) {
+    p.goAshore();
+    p.bunker(800);
+    const to = reachable(s).find((x) => portOf(s, x)?.yard);
+    if (to === undefined) throw new Error('no yard in reach');
+    p.sail(to);
+  }
+  p.goAshore();
+}
+
+/** Under way on the first job, the watch bill filled, a few hours out. */
+function outward(p: Player): void {
+  p.issue({ c: 'speed', speed: 2 });
+  p.castOff(firstPort(p.s));
+  const left = p.s.time;
+  p.until(() => p.s.alerts.length > 0 || (p.s.flight!.stage === 'way' && p.s.time - left >= 3 * HOUR));
+}
+
+/** M3's scenes (SPEC 8.4-8.11): each reached by real commands from the seed. */
+const UPKEEP_SCENES: Scene[] = [
+  {
+    name: 'tell',
+    about: 'Under way after the first job, the captain at the engine board until a tell is caught (seen, heard, or smelled at its fixture). Paused.',
+    ui: null,
+    play: (p) => {
+      toHandedOver(p);
+      const s = p.s;
+      const caught = () => s.ship.components.some((c) => c.tell?.seen);
+      for (let k = 0; k < 8 && !caught(); k++) {
+        p.carryOn(() => !s.event && !s.law.notice && s.wait === null);
+        p.goAshore();
+        p.bunker(800);
+        const to = reachable(s).sort((a, b) => (estimate(s, s.ship.docked!, b, 'cruise')?.totalDs ?? 0) - (estimate(s, s.ship.docked!, a, 'cruise')?.totalDs ?? 0))[0];
+        if (to === undefined) throw new Error('nowhere in reach');
+        p.castOff(to);
+        // The watch bill chalked for the engine board and sleep: a mechanic's watch catches tells (SPEC 9.3).
+        const hours = Math.max(8, Math.ceil((timeToRun(s) ?? HOUR) / HOUR));
+        const blocks: PlanBlock[] = [];
+        for (let h = 0; h < hours; h += 24) blocks.push({ act: 'engine', hours: 16 }, { act: 'sleep', hours: 8 });
+        p.must({ c: 'plan', blocks });
+        p.issue({ c: 'pace', pace: 'lapse' });
+        p.carryOn(() => caught() || s.flight === null);
+      }
+      if (!caught()) throw new Error('no tell caught in eight trips');
+      pauseThere(p);
+    },
+  },
+  {
+    name: 'fire',
+    about: 'The first trip\'s drive fault left alone: it shuts the drive down and the engine room catches fire. Paused.',
+    ui: null,
+    play: (p) => {
+      toFault(p);
+      p.issue({ c: 'pause', on: false });
+      p.until(() => p.s.fires.length > 0, 20000);
+      p.until(() => p.s.fires.length >= 3, 20000);
+      pauseThere(p);
+    },
+  },
+  {
+    name: 'vacuum',
+    about: 'The fire scene, then the engine room vented to space from the bridge\'s breakers: the air going. Paused.',
+    ui: null,
+    play: (p) => {
+      toFault(p);
+      p.issue({ c: 'pause', on: false });
+      p.until(() => p.s.fires.length > 0, 20000);
+      // Adrift with the drive down: the slip first (wait), then the vent.
+      if (p.s.event?.id === 'adrift') p.must({ c: 'choose', choice: 1 });
+      const room = getPlan(p.s.ship.plan).rooms.findIndex((r) => r.kind === 'engine');
+      p.must({ c: 'man', who: CAPTAIN, station: 'breakers' });
+      p.until(() => p.s.people[0]!.task?.kind === 'man' && p.s.people[0]!.task.doing, 20000);
+      p.must({ c: 'vent', who: CAPTAIN, room, open: true });
+      p.issue({ c: 'pause', on: false });
+      p.until(() => p.s.alerts.some((a) => a.kind === 'vacuum'), 20000);
+      pauseThere(p);
+    },
+  },
+  {
+    name: 'eva',
+    about: 'Under way on the first job, the captain ordered to maintain a radiator: suited, out through the lock, on the roof. Paused.',
+    ui: null,
+    play: (p) => {
+      outward(p);
+      const plan = getPlan(p.s.ship.plan);
+      const rad = plan.fixtures.find((f) => f.kind === 'radiator')!;
+      p.issue({ c: 'pace', pace: 'action' });
+      p.must({ c: 'maintain', who: CAPTAIN, component: 'cooling', fixture: rad.id });
+      p.issue({ c: 'pause', on: false });
+      p.until(() => isOutside(plan, p.s.people[0]!.at) && p.s.people[0]!.path.length === 0, 40000);
+      pauseThere(p);
+    },
+  },
+  {
+    name: 'yard',
+    about: 'Ashore at the nearest port with a yard (the start port, or the nearest in reach on a full tank): the yard\'s work sheet open.',
+    ui: { port: 'yard' },
+    play: toYard,
+  },
+  {
+    name: 'adrift',
+    about: 'The first trip\'s drive fault, shut down from the helm ("shut it down and limp"): no thrust, she is adrift, and the slip asks what to do.',
+    ui: null,
+    play: (p) => {
+      toFault(p);
+      p.must({ c: 'man', who: CAPTAIN, station: 'helm' });
+      p.issue({ c: 'pause', on: false });
+      p.until(() => p.s.people[0]!.task?.kind === 'man' && p.s.people[0]!.task.station === 'helm' && p.s.people[0]!.task.doing, 20000);
+      p.must({ c: 'limp', component: 'drive' });
+      p.until(() => p.s.event?.id === 'adrift', 20000);
+    },
+  },
+  {
+    name: 'whippet',
+    about: 'A Whippet (the form\'s Applicant line), under way on the first job a few hours out. Paused. On a seed with a Whippet in a lender\'s hands.',
+    ui: null,
+    form: (setup) => (setup.applicant.shipClass = 'whippet'),
+    play: (p) => {
+      if (p.s.ship.plan !== 'whippet') throw new Error('no Whippet in a lender\'s hands on this seed');
+      outward(p);
+      pauseThere(p);
+    },
+  },
+  {
+    name: 'bullock',
+    about: 'A Bullock (the form\'s Applicant line), under way on the first job a few hours out. Paused. On a seed with a Bullock in a lender\'s hands.',
+    ui: null,
+    form: (setup) => (setup.applicant.shipClass = 'bullock'),
+    play: (p) => {
+      if (p.s.ship.plan !== 'bullock') throw new Error('no Bullock in a lender\'s hands on this seed');
+      outward(p);
+      pauseThere(p);
+    },
+  },
+];
+SCENES.push(...UPKEEP_SCENES);
+
 function sceneByName(name: string): Scene | undefined {
   return SCENES.find((x) => x.name === name);
 }
@@ -298,7 +445,8 @@ function sceneByName(name: string): Scene | undefined {
 export function playScene(name: string, from: Setup | string = SCENE_SEED): SceneRun {
   const scene = sceneByName(name);
   if (!scene) throw new Error(`no scene "${name}" (${SCENES.map((x) => x.name).join(', ')})`);
-  const setup = typeof from === 'string' ? presetSetup(from) : from;
+  const setup = typeof from === 'string' ? presetSetup(from) : (JSON.parse(JSON.stringify(from)) as Setup);
+  scene.form?.(setup);
   const s = newGame(setup);
   const p = player(s);
   scene.play(p);
@@ -339,6 +487,21 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
     }
     case 'month3':
       return ok(Math.floor(s.time / DAY) === 60 && s.tally.trips > 0, 'not the start of month 3');
+    case 'tell':
+      return ok(!!s.flight && s.ship.components.some((c) => c.tell?.seen), 'no tell caught under way');
+    case 'fire':
+      return ok(s.fires.length > 0 && s.alerts.some((a) => a.kind === 'fire'), 'nothing burning');
+    case 'vacuum':
+      return ok(s.vents.length > 0 && s.alerts.some((a) => a.kind === 'vacuum'), 'no room losing its air');
+    case 'eva':
+      return ok(!!s.flight && s.people[0]!.suit && isOutside(getPlan(s.ship.plan), s.people[0]!.at), 'the captain not out on the hull');
+    case 'yard':
+      return ok(ashore(s) && !!portOf(s, s.ship.docked!)?.yard, 'not ashore at a yard');
+    case 'adrift':
+      return ok(!!s.adrift && s.event?.id === 'adrift', 'not adrift');
+    case 'whippet':
+    case 'bullock':
+      return ok(s.ship.plan === name && !!s.flight, `not under way in a ${name}`);
   }
   return `no check for "${name}"`;
 }

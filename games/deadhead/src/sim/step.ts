@@ -2,6 +2,7 @@
 // `run` replays a seed and a command list, which is all a run is (SPEC 17.4).
 
 import { DAY, DAYS_PER_MONTH, HOUR } from '../content/tuning.ts';
+import { HARM } from '../content/upkeep.ts';
 import { applyCommand } from './commands.ts';
 import { clockStill, stepLength } from './clock.ts';
 import { payday } from './debt.ts';
@@ -27,6 +28,9 @@ import { fixture } from './deck.ts';
 import { crewDay } from './mood.ts';
 import { crewStep } from './orders.ts';
 import { talkStep } from './talk.ts';
+import { hazardStep } from './hazards.ts';
+import { adriftStep } from './adrift.ts';
+import { lookStep } from './upkeep.ts';
 import { crewPayday } from './wages.ts';
 
 /**
@@ -41,8 +45,9 @@ export function step(s: GameState): void {
   const still = clockStill(s);
   planStep(s, plan);
   crewStep(s, plan);
-  const free = walkStep(s, dt);
+  const free = walkStep(s, dt, plan);
   tasksStep(s, plan, free);
+  lookStep(s, plan);
   talkStep(s, plan);
   firstJobStep(s, plan);
   if (still) return;
@@ -55,18 +60,23 @@ export function step(s: GameState): void {
   banterStep(s, plan, dt);
   shipStep(s, dt);
   flightStep(s, dt);
+  hazardStep(s, plan, dt);
+  adriftStep(s, dt);
   const aboard = s.people.length + s.contracts.filter((j) => j.kind === 'fare').length;
   if (s.ship.rations > 0) {
     s.ship.rations = Math.max(0, s.ship.rations - aboard * dt);
     if (s.ship.rations === 0) addLog(s, 'log.noRations');
   }
+  // Out of rations under way, hunger (SPEC 8.7); ashore they eat in port.
+  if (s.ship.rations === 0 && s.flight && s.hungry < 0) s.hungry = s.time;
+  else if ((s.ship.rations > 0 || !s.flight) && s.hungry >= 0) s.hungry = -1;
   const was = s.time;
   s.time += dt;
   turnCalendar(s, was);
   eventStep(s);
   if (s.wait !== null && s.time >= s.wait) {
     s.wait = null;
-    for (const p of s.people) if (p.dozing && p.fatigue < 60 * HOUR) p.dozing = false;
+    for (const p of s.people) if (p.dozing && p.fatigue < 60 * HOUR && p.hurt < HARM.wake) p.dozing = false;
     s.clock.pace = 'action';
     addLog(s, 'log.waited');
   }

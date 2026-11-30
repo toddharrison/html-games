@@ -3,7 +3,7 @@
 Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
 
 ## 38. The playtest kit
-`playtest kit · uncommitted · playtest: pending · SPEC 17.6, 17.7`
+`playtest kit · 138aaea · playtest: pending · SPEC 17.6, 17.7`
 - Dev server only: `platform/app.ts` loads `platform/dev.ts` behind `import.meta.env.DEV` (a dynamic import), so the build has none of it (checked: no scene, cheat, or panel string in `dist/`). Its words live in `dev.ts`, not the text table, which ships.
 - **Jump-to scenes** (`tools/scenes.ts` `SCENES`, `playScene`, `sceneCheck`): `http://localhost:5173/?scene=<name>&seed=<seed>` (seed `tour-1` if none) plays real commands from the preset form (`tools/play.ts` `player`: `castOff` with "fill it for me", `sail`, `carryOn` answering events, faults, and the customs paper, `waitUntil`, `bunker`), then opens the run, replacing the save; the URL is cleared so a reload resumes. Scenes: `start`, `underway`, `fault`, `arrived` (docked at the first job's port, aboard; for the tour), `docked` (cargo handed over), `market`, `hall` (at the start port), `crew`, `payday` (day 30, two hands), `backroom`, `customs`, `month3` (bot v2 to day 60). Under way they end paused. A scene that can't be reached says why on the page and offers seed `tour-1`. `tests/scenes.test.ts`: every scene on `tour-1` and `golden-1` reaches its state and replays to its hash. Each takes 10-80 ms.
 - **`customs`** is honest: the first job delivered (for the cash), a back room found there or at the nearest port in reach, up to 8 t of a good banned both there and at the nearest port where it is, bought leaving the fuel money, and stopped in the docking stage. Unreachable on some seeds (`c7`: too dear; `scene-2`: no back room in reach, so `backroom` fails there too).
@@ -17,3 +17,5 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
 - Timings (this laptop): tour played through 187 s → 64 s; one section from its scene 2-21 s (`event` 2.5 s, `fault` 12 s); bot 20 seeds 10.5 s → 3.4 s on 8 threads (identical runs); sweep of 200 6.9 s → 1.5 s (all 1,000 in 5.4 s, all pass); `npm test -w deadhead` 6.7 s → 6.0-6.8 s with 37 more tests.
 - **Gotcha:** the tour's other shortcuts (a bond, wages owed, the debt) still write `state()` directly and aren't recorded as cheats, so a replay copied after them won't match.
 - **Gotcha:** a scene throws when it can't be reached honestly; it never writes state to get there.
+
+- M3: scenes `tell`, `fire`, `vacuum`, `eva`, `yard`, `adrift`, `whippet`, `bullock` (§50); the tour's `upkeep` section; the *Dry tank* cheat.

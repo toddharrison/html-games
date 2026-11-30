@@ -29,7 +29,10 @@ export type Cond =
   /** A crew role is owed wages (SPEC 12.4); is on wage or share terms. */
   | { k: 'owed'; role: string }
   | { k: 'terms'; role: string; terms: 'wage' | 'share' }
-  | { k: 'docked' };
+  | { k: 'docked' }
+  /** Comms work (SPEC 8.3); she is adrift (SPEC 8.7). */
+  | { k: 'comms' }
+  | { k: 'adrift' };
 
 export type Effect =
   | { k: 'money'; n: number }
@@ -44,6 +47,10 @@ export type Effect =
   | { k: 'log'; key: string }
   | { k: 'chain'; id: string; at: 'now' | 'arrival' | 'transit' }
   | { k: 'fault'; part: ComponentId }
+  // Adrift (SPEC 8.7): call a tow at a percent of the fee, wait for a passing ship, buy its fuel.
+  | { k: 'tow'; percent: number }
+  | { k: 'adriftWait' }
+  | { k: 'buyFuel' }
   // Crew (SPEC 12.3, 14.1): a role's mood or loyalty, a bond between two roles, everyone's mood, a hidden
   // part told, leaving at the next port, experience, wages deferred, terms switched, a raise, the captain's name.
   | { k: 'mood'; role: string; n: number }

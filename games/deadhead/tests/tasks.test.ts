@@ -26,8 +26,8 @@ function withFault(seed: string): GameState {
   const s = newGame(seed);
   s.ship.docked = null;
   s.flight = { from: 0, to: 1, done: 0, need: 1e12, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true };
-  part(s, 'drive').fault = { kind: 'coolantLine', age: 0, done: 0, need: FAULT.repairDs * 10 };
-  s.alerts.push({ id: 1, kind: 'fault', component: 'drive' });
+  part(s, 'drive').fault = { kind: 'coolantLine', fixture: 'drive', at: -1, age: 0, done: 0, need: FAULT.repairDs * 10, shut: false, back: false };
+  s.alerts.push({ id: 1, kind: 'fault', component: 'drive', room: -1 });
   return s;
 }
 
@@ -86,7 +86,7 @@ describe('tasks', () => {
     expect(part(s, 'drive').fault).not.toBeNull();
     steps(s, 1);
     expect(part(s, 'drive').fault).toBeNull();
-    expect(s.ship.spares).toBe(1);
+    expect(s.ship.spares.used).toBe(1);
     expect(part(s, 'drive').patches).toBe(1);
     expect(s.alerts).toEqual([]);
   });
@@ -95,7 +95,7 @@ describe('tasks', () => {
     const s = newGame('refuse');
     expect(applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' })).toBe(false);
     const t = withFault('refuse2');
-    t.ship.spares = 0;
+    t.ship.spares = { new: 0, used: 0, salvaged: 0 };
     expect(applyCommand(t, { c: 'repair', who: CAPTAIN, component: 'drive' })).toBe(false);
     expect(applyCommand(t, { c: 'repair', who: CAPTAIN, component: 'hull' })).toBe(false);
   });
@@ -104,13 +104,13 @@ describe('tasks', () => {
 describe('the station menu and hover text (SPEC 18.3)', () => {
   const s = newGame('menu');
 
-  it('the helm offers the helm, casting off, plotting a course, and walking there', () => {
+  it('the helm offers the helm, casting off, plotting a course, maintaining it, and walking there', () => {
     const t = targetAt(s, plan, stationSpot(plan, 'helm')!)!;
     expect(t.kind).toBe('fixture');
     const what = clickFor(s, plan, t) as { menu: { label: string; cmd: unknown }[] };
     const ports = destinations(s).map((to) => `Cast off for ${nameAt(s.sector, `#l${to}`)}, ${route(s, s.ship.docked!, to)!.hours} hours out`);
     expect(ports.length).toBeGreaterThan(0);
-    expect(what.menu.map((m) => m.label)).toEqual(['Take the helm', ...ports, 'Plot a course on the chart', 'Walk here']);
+    expect(what.menu.map((m) => m.label)).toEqual(['Take the helm', ...ports, 'Plot a course on the chart', 'Maintain it for 4 hours', 'Walk here']);
   });
 
   it('casting off is refused under way, with the reason', () => {

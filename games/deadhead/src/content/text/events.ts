@@ -134,4 +134,12 @@ export const EVENT_TEXT: Record<string, string> = {
   'ev.log.leftAlone': 'They keep it to themselves.',
 
   'fault.event': 'trouble the gauges warned of',
+  // Adrift (SPEC 8.7).
+  'ev.adrift': 'No thrust, and nothing to be done about it from here. She drifts on the way she was going, slower than walking. The nearer port is {towTo}. A tow from there would cost {fee}.',
+  'ev.adrift.tow': 'Call for a tow ({fee})',
+  'ev.adrift.wait': 'Wait for a ship to come by',
+  'ev.passingShip': 'A light on the scope, closing. A freighter heaves to and hails: they can spare {fuelUnits} units of fuel for {fuelCost}, or take her in to {towTo} on a line for {passingFee}.',
+  'ev.passingShip.fuel': 'Buy the fuel ({fuelCost})',
+  'ev.passingShip.tow': 'Take the line ({passingFee})',
+  'ev.passingShip.pass': 'Thank them and wait',
 };

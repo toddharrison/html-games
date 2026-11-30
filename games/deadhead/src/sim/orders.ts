@@ -5,19 +5,23 @@
 // say why.
 
 import { FATIGUE, ORDERS } from '../content/crew.ts';
+import { HARM } from '../content/upkeep.ts';
 import { asleep, fatigueOf, skillOf } from './body.ts';
 import { crewOf, traitPercent, traitPoints } from './crew.ts';
-import { workSpot, type Plan } from './deck.ts';
+import type { Plan } from './deck.ts';
+import type { ComponentId } from '../content/ships/format.ts';
+import { douseSpot, nearestFire } from './hazards.ts';
 import { addLog } from './log.ts';
 import { say } from './banter.ts';
 import { chance } from './rng.ts';
 import { part } from './ship.ts';
 import type { GameState, Person } from './state.ts';
-import { giveTask, stationSpot } from './tasks.ts';
+import { giveTask, partChoices, partSpot, stationSpot } from './tasks.ts';
 
 /** Why a person won't take an order now (a text key), or null (SPEC 9.4, 10.6). */
 export function refusal(p: Person): string | null {
   if (p.dozing && fatigueOf(p) >= FATIGUE.outUntil) return 'refuse.asleep';
+  if (p.dozing && p.hurt >= HARM.wake) return 'refuse.down';
   const c = p.crew;
   if (!c) return null;
   if (c.mood + c.loyalty < ORDERS.refuseUnder + traitPoints(c.traits, 'refuse')) return 'refuse.fedUp';
@@ -48,22 +52,24 @@ function inTrade(p: Person): boolean {
 
 /** Each step, for each crew member: initiative on a fault, else back to their post if idle. */
 export function crewStep(s: GameState, plan: Plan): void {
-  const alert = s.alerts[0];
+  const alert = s.alerts.find((a) => a.kind === 'fault' || a.kind === 'fire');
   for (const p of crewOf(s)) {
     const c = p.crew!;
+    const fire = alert?.kind === 'fire';
+    const busy = p.task?.kind === 'repair' || p.task?.kind === 'douse' || p.task?.kind === 'suit';
     if (!alert) c.initiative = -1;
-    else if (inTrade(p) && p.task?.kind !== 'repair' && !p.task?.ordered && s.ship.spares > 0) {
+    else if ((fire || inTrade(p)) && !busy && !p.task?.ordered) {
       if (c.initiative === -1) {
         // How long until they're on it: temperament, and the alarm reaching a sleeper; or they leave it (-2).
         const skips = traitPoints(c.traits, 'skips') + (c.mood + c.loyalty < 80 ? 20 : 0);
         if (skips > 0 && chance(s.rng.crew, Math.min(90, skips), 100)) c.initiative = -2;
         else c.initiative = s.time + Math.floor((ORDERS.initiativeDs * traitPercent(c.traits, 'initiative')) / 100) + (asleep(plan, p) ? ORDERS.wakeDs : 0);
       }
-      if (c.initiative >= 0 && s.time >= c.initiative && part(s, alert.component).fault && workSpot(plan, alert.component)) {
-        if (fatigueOf(p) < FATIGUE.outUntil) p.dozing = false;
-        if (!p.dozing && giveTask(plan, p, { kind: 'repair', component: alert.component, doing: false })) {
-          addLog(s, 'log.initiative', { person: `#p${p.note}`, part: `@part.${alert.component}` });
-          say(s, p, 'say.onIt', { part: `@part.${alert.component}` });
+      if (c.initiative >= 0 && s.time >= c.initiative) {
+        if (fatigueOf(p) < FATIGUE.outUntil && p.hurt < HARM.wake) p.dozing = false;
+        if (!p.dozing && (fire ? fightFire(s, plan, p) : fixIt(s, plan, p, alert.component!))) {
+          addLog(s, fire ? 'log.initiativeFire' : 'log.initiative', { person: `#p${p.note}`, part: alert.component ? `@part.${alert.component}` : '' });
+          say(s, p, fire ? 'say.fire' : 'say.onIt', { part: alert.component ? `@part.${alert.component}` : '' });
         }
         c.initiative = -2;
       }
@@ -73,6 +79,23 @@ export function crewStep(s: GameState, plan: Plan): void {
       giveTask(plan, p, { kind: 'man', station: c.post, doing: false });
     }
   }
+}
+
+/** A hand on a fault in their trade, unasked: a repair with the best spare aboard, else a jury-rig; inside work only (nobody goes out on EVA unasked). */
+function fixIt(s: GameState, plan: Plan, p: Person, id: ComponentId): boolean {
+  if (!part(s, id).fault) return false;
+  const chs = partChoices(s, plan, id);
+  const ch = chs.find((x) => x.act === 'repair' && x.ok) ?? chs.find((x) => x.act === 'jury' && x.ok);
+  const spot = partSpot(s, plan, id);
+  if (!ch || !spot || spot.out) return false;
+  return giveTask(plan, p, { kind: 'repair', component: id, at: spot.at, out: false, doing: false, ...(ch.act === 'jury' ? { jury: true } : {}) });
+}
+
+/** Anyone aboard, on a fire (SPEC 8.8): an extinguisher at the nearest. */
+function fightFire(s: GameState, plan: Plan, p: Person): boolean {
+  const i = nearestFire(s, plan, p.at);
+  const spot = i >= 0 ? douseSpot(s, plan, i, p.at) : null;
+  return !!spot && giveTask(plan, p, { kind: 'douse', at: spot, doing: false });
 }
 
 /** Help on a repair (SPEC 11.2): someone else working the same component. */

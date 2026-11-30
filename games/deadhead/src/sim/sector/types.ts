@@ -438,4 +438,6 @@ export interface Sector {
   /** Travel hours between every pair of ports in a system (SPEC 5.1). */
   distances: { a: number; b: number; hours: number }[];
   start: Start | null;
+  /** The same for the other classes (SPEC 8.9, 4.5): a Whippet or a Bullock in a lender's hands, if the sector has one. */
+  others: { whippet: Start | null; bullock: Start | null };
 }

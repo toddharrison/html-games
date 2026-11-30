@@ -75,7 +75,7 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
   shipIn.maxLength = 32;
   shipIn.addEventListener('input', () => (form.applicant.shipName = shipIn.value));
   el('div', 'note', shipF, say('form.shipNameNote'));
-  radios(field(a, say('form.class')), 'class', ['dray'] as const, () => say('class.dray'), () => say('class.dray.note'), () => form.applicant.shipClass, () => {});
+  radios(field(a, say('form.class')), 'class', ['dray', 'whippet', 'bullock'] as const, (v) => say(`class.${v}`), (v) => say(`class.${v}.note`), () => form.applicant.shipClass, (v) => (form.applicant.shipClass = v));
 
   // Part B: the sector.
   const b = el('fieldset', 'part', sheet);

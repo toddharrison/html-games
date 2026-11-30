@@ -12,7 +12,12 @@ import { bondOf, captainBed } from './crew.ts';
 import { fixture, spots, type Plan as DeckPlan } from './deck.ts';
 import { CAPTAIN } from './newGame.ts';
 import type { GameState, Person, PlanAct, PlanBlock, PlanRow, Task } from './state.ts';
-import { giveTask, stationSpot } from './tasks.ts';
+import { giveTask, partSpot, stationSpot } from './tasks.ts';
+import { COMPONENTS } from '../content/ships/components.ts';
+import type { ComponentId } from '../content/ships/format.ts';
+import { MAKE } from '../content/upkeep.ts';
+import { part } from './ship.ts';
+import { workFixture } from './upkeep.ts';
 import { planTalk, quietTalk } from './talk.ts';
 
 /** The station a choice is done at: the first fixture of its kind that can be used from inside. */
@@ -28,6 +33,7 @@ function blocksValid(s: GameState, who: number, blocks: readonly PlanBlock[]): b
     if (who !== CAPTAIN && (CAPTAIN_ONLY as readonly string[]).includes(b.act)) return false;
     if (b.act === 'talk' && !s.people.some((p) => p.id === b.with && p.role === 'crew')) return false;
     if (b.act === 'train' && !(SKILLS as readonly string[]).includes(b.skill ?? '')) return false;
+    if (b.part !== undefined && !COMPONENTS.includes(b.part)) return false;
     total += b.hours;
   }
   return blocks.length > 0 && total <= PLAN_MOST_HOURS;
@@ -249,10 +255,38 @@ export function blockTask(s: GameState, plan: DeckPlan, p: Person, b: PlanBlock)
     const seat = seatFor(s, plan, p);
     return seat ? { kind: 'man', ...seat, doing: false } : null;
   }
+  // Maintenance (SPEC 8.6): the part named, else the neediest worked from inside; nothing if all are at their ceilings.
+  if (b.act === 'maintain') {
+    const id = b.part ?? neediest(s, plan);
+    const spot = id ? partSpot(s, plan, id, workFixture(s, plan, id)) : null;
+    if (!id || !spot || spot.out || part(s, id).condition >= part(s, id).ceiling) return null;
+    return { kind: 'maintain', component: id, fixture: workFixture(s, plan, id), at: spot.at, out: false, until: -1, doing: false };
+  }
+  if (b.act === 'make') {
+    const bench = planStation(plan, 'make');
+    return bench && s.ship.spares.salvaged >= MAKE.takes ? { kind: 'make', station: bench, done: 0, doing: false } : null;
+  }
   const station = planStation(plan, b.act);
   if (!station) return null;
   if (b.act === 'train' && b.skill) return { kind: 'man', station, doing: false, skill: b.skill };
   return { kind: 'man', station, doing: false };
+}
+
+/** The part most below its ceiling that can be maintained from inside (SPEC 8.6), or null. */
+export function neediest(s: GameState, plan: DeckPlan): ComponentId | null {
+  let best: ComponentId | null = null;
+  let gap = 0;
+  for (const c of s.ship.components) {
+    if (c.id === 'hull' || c.fault) continue;
+    const spot = partSpot(s, plan, c.id, workFixture(s, plan, c.id));
+    if (!spot || spot.out) continue;
+    const g = c.ceiling - c.condition;
+    if (g > gap) {
+      gap = g;
+      best = c.id;
+    }
+  }
+  return best;
 }
 
 /** Play the plan: in lapse, with nothing urgent, send each person to their block's station as it begins. */
@@ -275,7 +309,7 @@ export function planStep(s: GameState, plan: DeckPlan): void {
     }
     row.at = i;
     // An order holds until done or replaced, and a repair is finished (SPEC 9.4); someone being talked to stays.
-    if (who.task?.ordered || who.task?.kind === 'repair' || s.talking?.who === who.id) continue;
+    if (who.task?.ordered || who.task?.kind === 'repair' || who.task?.kind === 'suit' || who.task?.kind === 'douse' || s.talking?.who === who.id) continue;
     const b = row.blocks[i];
     if (!b) continue;
     const task = blockTask(s, plan, who, b);

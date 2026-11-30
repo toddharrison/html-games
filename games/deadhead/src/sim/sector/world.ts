@@ -39,6 +39,7 @@ export function parseRef(r: string): { kind: RefKind; id: number } | null {
 export function emptySector(seed: string, used: string, attempts: number, form: SectorForm): Sector {
   return {
     seed, used, attempts, form, year: 0,
+    others: { whippet: null, bullock: null },
     cultures: [], systems: [], lanes: [], bodies: [], places: [], polities: [], relations: [], wars: [], orgs: [],
     people: [], ships: [], chronicle: [], governments: [], ports: [], distances: [], start: null,
   };

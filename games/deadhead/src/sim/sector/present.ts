@@ -114,10 +114,10 @@ export function ports(w: World): Port[] {
  * job board (size 2+), so the first job has somewhere with work to go (SPEC 4.5, Q24), and a Dray in the
  * lender's hands. `relaxed` (short test histories) drops the start's own size, not the board.
  */
-export function findStart(w: World, relaxed: boolean): Start | null {
+export function findStart(w: World, relaxed: boolean, cls: 'dray' | 'whippet' | 'bullock' = 'dray'): Start | null {
   const s = w.s;
   const cands = s.ships.filter((sh) => {
-    if (sh.lost >= 0 || sh.cls !== 'dray' || !sh.owner.startsWith('#o')) return false;
+    if (sh.lost >= 0 || sh.cls !== cls || !sh.owner.startsWith('#o')) return false;
     const o = s.orgs[Number(sh.owner.slice(2))]!;
     if (o.kind !== 'lender' || o.ended >= 0 || sh.at !== o.base) return false;
     const port = s.places[sh.at]!;
@@ -177,6 +177,7 @@ export function makePresent(w: World, relaxed: boolean): void {
   s.ports = ports(w);
   s.distances = distances(w);
   s.start = findStart(w, relaxed);
+  s.others = { whippet: findStart(w, relaxed, 'whippet'), bullock: findStart(w, relaxed, 'bullock') };
 }
 
 /** SPEC 5.7's checks. A list of what's wrong, empty when the sector is good. */
@@ -223,4 +224,9 @@ export function validate(s: Sector, relaxed: boolean): string[] {
   if (missing.length) out.push(`not made: ${missing.join(', ')}`);
   if (unwanted.length) out.push(`not wanted: ${unwanted.join(', ')}`);
   return out;
+}
+
+/** The start for a ship class (SPEC 8.9, 4.5): the Dray's is the sector's own; another class's if the sector has one. */
+export function startFor(s: { start: Start | null; others?: { whippet: Start | null; bullock: Start | null } }, cls: 'dray' | 'whippet' | 'bullock'): Start | null {
+  return cls === 'dray' ? s.start : (s.others?.[cls] ?? null);
 }

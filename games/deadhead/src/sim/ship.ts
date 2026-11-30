@@ -1,7 +1,7 @@
-// Components, condition, and bands (SPEC 8.3, 8.4) in outline: enough for M0's one drive fault.
+// Components, condition, and bands (SPEC 8.3, 8.4). What a weakened part does is in sim/upkeep.ts.
 
 import type { ComponentId } from '../content/ships/format.ts';
-import { BANDS, CONDITION_POINT, FAULT, type Band } from '../content/tuning.ts';
+import { BANDS, CONDITION_POINT, type Band } from '../content/tuning.ts';
 import type { ComponentState, GameState } from './state.ts';
 
 export function part(s: GameState, id: ComponentId): ComponentState {
@@ -27,10 +27,3 @@ export function wear(c: ComponentState, units: number): void {
   c.condition = Math.max(0, c.condition - units);
 }
 
-/** The drive's thrust, percent: full, cut by an unfixed fault, nothing once it has shut down or died. */
-export function driveThrust(s: GameState): number {
-  const d = part(s, 'drive');
-  if (d.condition <= 0 || s.ship.fuel <= 0) return 0;
-  if (!d.fault) return 100;
-  return d.fault.age < FAULT.shutdownDs ? FAULT.thrust : 0;
-}

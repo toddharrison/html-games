@@ -3,14 +3,17 @@
 
 import { say } from '../content/text/text.ts';
 import { sayIn } from './words.ts';
-import { FAULT, MINUTE } from '../content/tuning.ts';
+import { MINUTE } from '../content/tuning.ts';
 import { BURN_ORDER } from '../content/economy.ts';
 import { canStand, fixture, fixtureAt, index, inside, roomAt, tileAt, type Plan } from '../sim/deck.ts';
 import { manned, route } from '../sim/flight.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
 import { band, part, points } from '../sim/ship.ts';
 import type { Command, GameState, Node, Person } from '../sim/state.ts';
-import { componentChoices, repairChance, stationChoices, stationSpot } from '../sim/tasks.ts';
+import { partChoices, repairChance, stationChoices, stationSpot, workNeed, type PartChoice } from '../sim/tasks.ts';
+import { fireAt } from '../sim/hazards.ts';
+import { isOutside } from '../sim/deck.ts';
+import type { ComponentId } from '../content/ships/format.ts';
 import { STATION_KINDS } from '../content/ships/format.ts';
 import { talkRefused } from '../sim/talk.ts';
 
@@ -32,7 +35,7 @@ export function targetAt(s: GameState, plan: Plan, n: Node): Target | null {
   if (p) return { kind: 'person', id: p.id, at: n };
   const f = fixtureAt(plan, n);
   if (f) return { kind: 'fixture', id: f.id, at: n };
-  if (t === 'void') return plan.roof[index(plan, n)] ? { kind: 'roof', at: n } : null;
+  if (t === 'void') return plan.roof[index(plan, n)] ? { kind: 'roof', at: n } : plan.outside[index(plan, n)] ? { kind: 'super', at: n } : null;
   if (t === 'super') return { kind: 'super', at: n };
   if (t === 'wall') return { kind: 'wall', at: n };
   if (t === 'hatch') return { kind: 'hatch', at: n };
@@ -46,7 +49,14 @@ export function taskText(s: GameState, plan: Plan, p: Person): string {
   if (s.talking && (s.talking.who === p.id || p.id === CAPTAIN) && t?.kind === 'man' && t.doing) return say('task.talking');
   if (t?.kind === 'man' && t.doing && ['bed', 'bunk'].includes(fixture(plan, t.station)?.kind ?? '')) return say('task.sleeping');
   if (!t) return say(p.path.length > 0 ? 'task.walking' : 'task.none');
-  if (t.kind === 'repair') return say(t.doing ? 'task.repair' : 'task.repairGoing', { part: `@part.${t.component}` });
+  if (p.hurt >= 80 && p.dozing) return say('task.down');
+  if (t.kind === 'repair') return say(t.jury && t.doing ? 'task.jury' : t.doing ? 'task.repair' : 'task.repairGoing', { part: `@part.${t.component}` });
+  if (t.kind === 'maintain') return say(t.doing ? 'task.maintain' : 'task.maintainGoing', { part: `@part.${t.component}` });
+  if (t.kind === 'suit') return say(t.on ? 'task.suit' : 'task.unsuit');
+  if (t.kind === 'door') return say('task.door');
+  if (t.kind === 'douse') return say('task.douse');
+  if (t.kind === 'vent') return say('task.vent');
+  if (t.kind === 'make') return say('task.make');
   if (t.kind === 'depart') return sayIn(s, 'task.depart', { place: `#l${t.to}` });
   const name = lower(say(`fixture.${fixture(plan, t.station)?.kind}`));
   return say(t.doing ? 'task.man' : 'task.going', { station: name });
@@ -73,7 +83,9 @@ export function hoverText(s: GameState, plan: Plan, t: Target): string {
       if (!f.component) return say(f.external ? 'hover.fixtureOutside' : 'hover.fixture', { fixture: name });
       const c = part(s, f.component);
       const slots = { fixture: name, component: `@component.${f.component}`, band: `@band.${band(c.condition)}` };
-      if (c.fault) return say('hover.partFault', { ...slots, fault: `@fault.${c.fault.kind}` });
+      if (c.fault && (c.fault.fixture === f.id || !c.fault.fixture)) return say('hover.partFault', { ...slots, fault: `@fault.${c.fault.kind}` });
+      if (c.tell?.seen && c.tell.fixture === f.id) return say('hover.tell', { ...slots, tell: `@tell.${c.tell.kind}` });
+      if (c.jury >= 0) return say('hover.jury', slots);
       if (exactKnown(s)) return say('hover.partExact', { ...slots, condition: points(c.condition), ceiling: points(c.ceiling) });
       return say('hover.part', slots);
     }
@@ -84,14 +96,15 @@ export function hoverText(s: GameState, plan: Plan, t: Target): string {
     case 'roof':
       return say('hover.roof', { deck: lower(say(`deck.${plan.deckIds[t.at.deck + 1]}`)) });
     case 'super':
-      return say('hover.super');
+      return say(tileAt(plan, t.at) === 'super' ? 'hover.super' : 'hover.outside');
     case 'floor': {
       const tile = tileAt(plan, t.at);
       if (tile === 'ladder') {
         const other = [t.at.deck - 1, t.at.deck + 1].find((d) => tileAt(plan, { ...t.at, deck: d }) === 'ladder') ?? t.at.deck;
         return say('hover.ladder', { deck: lower(say(`deck.${plan.deckIds[other]}`)) });
       }
-      if (tile === 'door') return say('hover.door');
+      if (fireAt(s, index(plan, t.at)) > 0) return say('hover.fire');
+      if (tile === 'door') return say(s.doors.includes(index(plan, t.at)) ? 'hover.doorShut' : 'hover.door');
       const room = roomAt(plan, t.at);
       if (!room) return say('hover.floorNoRoom');
       return say(tile === 'catwalk' ? 'hover.catwalk' : 'hover.floor', { room: `@room.${room.kind}` });
@@ -120,33 +133,102 @@ function crewOrders(s: GameState, plan: Plan, t: Target & { kind: 'fixture' }, p
   if (stationChoices(s, plan, t.id).length && STATION_KINDS.includes(f.kind)) {
     items.push({ label: sayIn(s, 'menu.orderMan', { name, station: lower(say(`fixture.${f.kind}`)) }), cmd: { c: 'man', who: p.id, station: t.id } });
   }
-  if (f.component && part(s, f.component).fault && !f.external) {
-    for (const ch of componentChoices(s, plan, f.component)) {
-      const label = sayIn(s, 'menu.orderRepair', { name, chance: repairChance(s, p, f.component) });
-      items.push(ch.ok ? { label, cmd: { c: 'repair', who: p.id, component: f.component } } : { label, cmd: null, why: ch.why ?? '' });
-    }
-  }
+  if (f.component) items.push(...partItems(s, plan, f.component, f.id, p, name));
   const spot = stationSpot(plan, t.id);
   if (spot && canStand(plan, spot)) items.push({ label: sayIn(s, 'menu.order', { name }), cmd: { c: 'walk', who: p.id, to: spot } });
   return items;
+}
+
+/** The work a part offers (SPEC 8.6) as menu items, for the captain (`name` null) or as orders to a hand. Only at the fixture the work is at. */
+function partItems(s: GameState, plan: Plan, id: ComponentId, fixtureId: string, p: Person, name: string | null): MenuItem[] {
+  const c = part(s, id);
+  const at = c.fault ? c.fault.fixture : c.tell?.seen ? c.tell.fixture : fixtureId;
+  const out: MenuItem[] = [];
+  const chance = repairChance(s, p, id);
+  for (const ch of partChoices(s, plan, id, fixtureId)) {
+    if (ch.act !== 'maintain' && at && at !== fixtureId) continue;
+    const label = partLabel(s, ch, id, chance, name);
+    const cmd: Command | null = !ch.ok ? null
+      : ch.act === 'maintain' ? (s.flight ? { c: 'maintain', who: p.id, component: id, fixture: fixtureId } : { c: 'maintain', who: p.id, component: id, fixture: fixtureId, hours: 4 })
+        : ch.act === 'limp' ? { c: 'limp', component: id }
+          : { c: 'repair', who: p.id, component: id, ...(ch.grade ? { grade: ch.grade } : {}), ...(ch.act === 'jury' ? { jury: true } : {}) };
+    if (name && ch.act === 'limp') continue;
+    out.push(cmd ? { label, cmd } : { label, cmd: null, why: ch.why ?? '' });
+  }
+  return out;
+}
+
+function partLabel(s: GameState, ch: PartChoice, id: ComponentId, chance: number, name: string | null): string {
+  const c = part(s, id);
+  const minutes = Math.max(1, Math.ceil(workNeed(c, ch.act === 'jury') / 10 / MINUTE));
+  if (name) {
+    if (ch.act === 'repair' || ch.act === 'makeGood') return sayIn(s, 'menu.orderRepair', { name, chance });
+    if (ch.act === 'jury') return sayIn(s, 'menu.orderJury', { name, chance });
+    if (ch.act === 'fixTell') return sayIn(s, 'menu.orderFix', { name, chance });
+    return sayIn(s, 'menu.orderMaintain', { name });
+  }
+  if (ch.act === 'repair') return say('menu.repairGrade', { grade: `@grade.${ch.grade ?? 'used'}`, minutes, chance });
+  if (ch.act === 'makeGood') return say('menu.makeGood', { grade: `@grade.${ch.grade ?? 'used'}`, chance });
+  if (ch.act === 'jury') return say('menu.jury', { minutes, chance });
+  if (ch.act === 'fixTell') return say('menu.fixTell', { minutes, chance });
+  if (ch.act === 'limp') return say('menu.limp');
+  return say(s.flight ? 'menu.maintainFlight' : 'menu.maintainPort', { hours: 4 });
+}
+
+/** A door to shut or open, a fire to fight (SPEC 8.1, 8.8), on a floor tile. */
+function floorItems(s: GameState, plan: Plan, n: Node, p: Person): MenuItem[] {
+  const out: MenuItem[] = [];
+  const i = index(plan, n);
+  const name = p.role === 'crew' ? `#p${p.note}` : null;
+  if (fireAt(s, i) > 0) out.push({ label: name ? sayIn(s, 'menu.orderDouse', { name }) : say('menu.douse'), cmd: { c: 'douse', who: p.id, at: n } });
+  if (tileAt(plan, n) === 'door') {
+    const shut = s.doors.includes(i);
+    out.push({ label: name && !shut ? sayIn(s, 'menu.orderDoor', { name }) : say(shut ? 'menu.open' : 'menu.shut'), cmd: { c: 'door', who: p.id, at: n, shut: !shut } });
+  }
+  return out;
+}
+
+/** Venting (SPEC 8.8): the rooms on fire or thin of air to vent, the vented ones to shut. */
+function ventItems(s: GameState, plan: Plan, who: number): MenuItem[] {
+  const out: MenuItem[] = [];
+  plan.rooms.forEach((r, i) => {
+    const burning = s.fires.some((f) => plan.roomOf[f.i] === i);
+    if (s.vents.includes(i)) out.push({ label: say('menu.ventShut', { room: `@room.${r.kind}` }), cmd: { c: 'vent', who, room: i, open: false } });
+    else if (burning) out.push({ label: say('menu.vent', { room: `@room.${r.kind}` }), cmd: { c: 'vent', who, room: i, open: true } });
+  });
+  return out;
+}
+
+/** A walk outside (SPEC 8.6): in a suit under way, or from the gantry in port. */
+function outsideWalk(s: GameState, plan: Plan, n: Node, who: number): { cmd: Command } | null {
+  const p = s.people.find((q) => q.id === who);
+  if (!p || !isOutside(plan, n) || (s.flight && !p.suit)) return null;
+  return { cmd: { c: 'walk', who, to: n } };
 }
 
 /** What a click on a target does: a command straight away, or a menu to pick from. `who` is the person taking orders. */
 export function clickFor(s: GameState, plan: Plan, t: Target, selected: number = CAPTAIN): { cmd: Command } | { menu: MenuItem[] } | null {
   const who = CAPTAIN;
   const giving = s.people.find((p) => p.id === selected && p.role === 'crew');
-  if (giving && t.kind === 'floor') return { cmd: { c: 'walk', who: giving.id, to: t.at } };
+  if (giving && t.kind === 'floor') {
+    const extra = floorItems(s, plan, t.at, giving);
+    return extra.length ? { menu: [...extra, { label: sayIn(s, 'menu.order', { name: `#p${giving.note}` }), cmd: { c: 'walk', who: giving.id, to: t.at } }] } : { cmd: { c: 'walk', who: giving.id, to: t.at } };
+  }
+  if (giving && t.kind === 'super') return outsideWalk(s, plan, t.at, giving.id);
   if (giving && t.kind === 'fixture') {
     const items = crewOrders(s, plan, t, giving);
     return items.length ? { menu: items } : null;
   }
   switch (t.kind) {
-    case 'floor':
-      return { cmd: { c: 'walk', who, to: t.at } };
-    case 'wall':
-    case 'hatch':
+    case 'floor': {
+      const extra = floorItems(s, plan, t.at, s.people.find((p) => p.id === CAPTAIN)!);
+      return extra.length ? { menu: [...extra, { label: say('menu.walk'), cmd: { c: 'walk', who, to: t.at } }] } : { cmd: { c: 'walk', who, to: t.at } };
+    }
     case 'roof':
     case 'super':
+      return outsideWalk(s, plan, t.at, who);
+    case 'wall':
+    case 'hatch':
       return null;
     case 'person': {
       const p = s.people.find((q) => q.id === t.id)!;
@@ -199,15 +281,17 @@ export function clickFor(s: GameState, plan: Plan, t: Target, selected: number =
       }
       // The pay packets are made up at the mess table (SPEC 12.4, 18.6).
       if (f.kind === 'table' && s.people.some((p) => p.role === 'crew')) items.push({ label: say('menu.packets'), cmd: { c: 'man', who, station: t.id }, open: 'packets' });
-      // Repair is offered when there is something to repair (the hover line gives the band otherwise), with the check's chance (SPEC 11.2).
-      if (f.component && part(s, f.component).fault) {
-        const label = say('menu.repairChance', { minutes: Math.ceil(FAULT.repairDs / MINUTE), chance: repairChance(s, s.people.find((p) => p.id === CAPTAIN)!, f.component) });
-        if (f.external) items.push({ label, cmd: null, why: 'why.outside' });
-        else
-          for (const ch of componentChoices(s, plan, f.component)) {
-            items.push(ch.ok ? { label, cmd: { c: 'repair', who, component: f.component } } : { label, cmd: null, why: ch.why ?? '' });
-          }
+      // The work a part offers (SPEC 8.6): each kind of fixing with its time and the check's chance (SPEC 11.2).
+      if (f.component) items.push(...partItems(s, plan, f.component, f.id, s.people.find((p) => p.id === CAPTAIN)!, null));
+      if (f.kind === 'bench') {
+        const ch = stationChoices(s, plan, t.id).find((c) => c.act === 'make')!;
+        items.unshift(ch.ok ? { label: say('menu.make'), cmd: { c: 'make', who } } : { label: say('menu.make'), cmd: null, why: ch.why ?? '' });
       }
+      if (f.kind === 'suits') {
+        const me = s.people.find((p) => p.id === CAPTAIN)!;
+        items.push({ label: say(me.suit ? 'menu.suitOff' : 'menu.suitOn'), cmd: { c: 'suit', who, on: !me.suit } });
+      }
+      if ((f.kind === 'board' || f.kind === 'breakers') && s.flight) items.push(...ventItems(s, plan, who));
       const spot = stationSpot(plan, t.id);
       if (spot && canStand(plan, spot)) items.push({ label: say('menu.walk'), cmd: { c: 'walk', who, to: spot } });
       return items.length > 0 ? { menu: items } : null;

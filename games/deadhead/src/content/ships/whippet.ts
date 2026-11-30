@@ -91,6 +91,7 @@ export const WHIPPET: DeckPlanData = {
     { id: 'gearStar', kind: 'gearWell', deck: 0, x: 13, y: 15, shape: ['XX', 'XX'], use: [{ x: -1, y: 0, facing: 'e' }], component: 'landingGear' },
     { id: 'suitsFwd', kind: 'suits', deck: 0, x: 6, y: 18, shape: ['o'], use: [{ x: 0, y: 0, facing: 'n' }] },
     { id: 'suitsAft', kind: 'suits', deck: 0, x: 6, y: 20, shape: ['o'], use: [{ x: 0, y: 0, facing: 's' }] },
+    { id: 'lock', kind: 'lock', deck: 0, x: 6, y: 19, shape: ['o'], use: [{ x: 0, y: 0, facing: 'w' }] },
     { id: 'reactor', kind: 'reactor', deck: 0, x: 8, y: 18, shape: ['XX', 'XX'], use: [{ x: 2, y: 0, facing: 'w' }, { x: 2, y: 1, facing: 'w' }], component: 'reactor' },
     { id: 'engine', kind: 'board', deck: 0, x: 8, y: 20, shape: ['XX'], use: [{ x: 2, y: 0, facing: 'w' }], component: 'power' },
     { id: 'drive', kind: 'drive', deck: 0, x: 11, y: 19, shape: ['XXX', 'XXX', 'XXX'], use: [{ x: 1, y: -1, facing: 's' }, { x: -1, y: 0, facing: 'e' }, { x: -1, y: 1, facing: 'e' }], component: 'drive' },

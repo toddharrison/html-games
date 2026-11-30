@@ -17,6 +17,8 @@ import type { GameState } from './state.ts';
 import { banter } from './banter.ts';
 import { leaveAtPort, makeHall } from './crew.ts';
 import { getPlan } from './plans.ts';
+import { settleTow } from './adrift.ts';
+import { shortOfCash } from './money.ts';
 
 export function portOf(s: GameState, place: number) {
   return s.sector.ports.find((p) => p.place === place) ?? null;
@@ -29,6 +31,8 @@ export function arrive(s: GameState, place: number): void {
   s.clock.pace = 'action';
   s.plan = null;
   addLog(s, 'log.arrive', { place: `#l${place}` });
+  // A tow is paid for (SPEC 8.7).
+  settleTow(s);
   // Customs at the berth, before anything is handed over (SPEC 13.4's stand-in until M4).
   customs(s);
   deliver(s);
@@ -103,7 +107,8 @@ export function supplyOffer(s: GameState, what: 'fuel' | 'rations'): { price: nu
 /** Buy fuel or rations: false if the market can't spare them, she can't hold them, or the cash won't run to it. */
 export function buySupply(s: GameState, what: 'fuel' | 'rations', units: number): boolean {
   const o = supplyOffer(s, what);
-  if (!o || units <= 0 || units > o.room || units > o.stock || units * o.price > s.money) return false;
+  if (!o || units <= 0 || units > o.room || units > o.stock) return false;
+  if (units * o.price > s.money && !shortOfCash(s, what, units * o.price - s.money)) return false;
   const m = market(s, s.ship.docked!)!;
   const perTon = what === 'fuel' ? FUEL_UNITS_PER_TON : RATIONS_PER_TON;
   if (!o.reserve) m.stock[GOOD_INDEX[what]]! = Math.max(0, m.stock[GOOD_INDEX[what]]! - Math.ceil((units * STOCK_PER_TON) / perTon));

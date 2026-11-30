@@ -10,6 +10,8 @@ import { traitPercent } from './crew.ts';
 import { fixture, type Plan } from './deck.ts';
 import { addLog } from './log.ts';
 import { chance } from './rng.ts';
+import { HARM } from '../content/upkeep.ts';
+import { staleAir } from './upkeep.ts';
 import type { GameState, Person, Skill } from './state.ts';
 
 /** Fatigue is held in units of a point an hour per ds, so +4 an hour is +4 a ds. */
@@ -91,7 +93,9 @@ export function bodyStep(s: GameState, plan: Plan, dt: number): void {
     else {
       const hard = p.task?.kind === 'repair' && p.task.doing ? FATIGUE.hardWork : FATIGUE.awake;
       const pct = p.crew ? traitPercent(p.crew.traits, 'tire') : 100;
-      p.fatigue = Math.min(MOST, p.fatigue + Math.floor((hard * dt * pct) / 100));
+      // Stale air tires everyone a point an hour more (SPEC 8.3).
+      const stale = s.flight && staleAir(s) ? 1 : 0;
+      p.fatigue = Math.min(MOST, p.fatigue + Math.floor(((hard + stale) * dt * pct) / 100));
     }
     const f = fatigueOf(p);
     const hour = Math.floor((s.time + dt) / HOUR) !== Math.floor(s.time / HOUR);
@@ -101,7 +105,7 @@ export function bodyStep(s: GameState, plan: Plan, dt: number): void {
     } else if (!p.dozing && f >= FATIGUE.exhausted && hour && onWatch(plan, p) && chance(s.rng.crew, FATIGUE.nod, 100)) {
       p.dozing = true;
       addLog(s, 'log.noddedOff', { person: `#p${p.note}` });
-    } else if (p.dozing && f < FATIGUE.wakeBelow) p.dozing = false;
+    } else if (p.dozing && f < FATIGUE.wakeBelow && p.hurt < HARM.wake) p.dozing = false;
     if (p.dozing || docked) continue;
     // Experience: the hours at a station in its skill, a repair, training at the bench.
     const t = p.task;

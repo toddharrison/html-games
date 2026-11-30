@@ -22,3 +22,15 @@ export function crewed(seed: string, n: number, terms: 'wage' | 'share' = 'wage'
   for (const h of s.hall.slice(0, n)) expect(applyCommand(s, { c: 'hire', hand: h.id, terms })).toBe(true);
   return s;
 }
+
+/**
+ * A ship that won't fault on its own (SPEC 8.5) for a test about something else: every part held as if by a
+ * jury-rig that won't give out in the test's time, which keeps the fault rolls off it. A test shortcut only.
+ */
+export function quietShip(s: GameState): GameState {
+  for (const c of s.ship.components) {
+    c.jury = s.time + 1e12;
+    c.juryKind = 'event';
+  }
+  return s;
+}

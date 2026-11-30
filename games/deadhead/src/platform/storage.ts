@@ -98,3 +98,20 @@ export function saveView(store: Store | null, run: string, camera: Camera): void
     // The view is a convenience: losing it costs only a zoom.
   }
 }
+
+/** Sound on or off (SPEC 18.5), the player's choice for the page: `deadhead/sound`, on unless set off. */
+export const SOUND_KEY = 'deadhead/sound';
+export function loadSound(store: Store | null): boolean {
+  try {
+    return store?.getItem(SOUND_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+export function setSound(store: Store | null, on: boolean): void {
+  try {
+    store?.setItem(SOUND_KEY, on ? 'on' : 'off');
+  } catch {
+    // Nowhere to keep it: it holds for the page.
+  }
+}

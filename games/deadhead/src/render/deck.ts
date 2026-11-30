@@ -21,7 +21,8 @@ type Ctx = CanvasRenderingContext2D;
 /** What the look of a ship depends on besides its plan: its name (the seed of its stains) and its parts' wear. */
 export interface ShipLook {
   name: string;
-  wear(id: ComponentId): { band: Band; patches: number } | null;
+  /** A part's band, the patches of this run's repairs, and the scars of her past's damage (SPEC 8.11, 18.1). */
+  wear(id: ComponentId): { band: Band; patches: number; scars: number } | null;
 }
 
 export function shipLook(s: GameState): ShipLook {
@@ -29,7 +30,8 @@ export function shipLook(s: GameState): ShipLook {
     name: s.ship.name,
     wear: (id) => {
       const c = s.ship.components.find((x) => x.id === id);
-      return c ? { band: band(c.condition), patches: c.patches } : null;
+      const scars = s.sector.ships[s.ship.note]?.marks.filter((m) => m.part === id && m.kind === 'damage').length ?? 0;
+      return c ? { band: band(c.condition), patches: c.patches, scars } : null;
     },
   };
 }
@@ -220,6 +222,7 @@ function fixture(ctx: Ctx, f: FixtureData, x: number, y: number, S: number, seed
     r: rand3(seed, f.x, f.y, f.deck + 40),
     band: wear?.band ?? null,
     patches: wear?.patches ?? 0,
+    scars: wear?.scars ?? 0,
   });
 }
 

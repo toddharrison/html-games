@@ -1,0 +1,149 @@
+// Adrift (SPEC 8.7): under way with no thrust (the tank dry, the drive dead or shut down) she makes no way. It
+// is an event chain, not an ending: the alert and the slip ("call for a tow" at a steep fee, or "wait for a
+// passing ship"), then, waiting, a ship may come by and sell fuel or offer a cheaper tow. A tow takes her to
+// the nearer port. Every can't-pay goes through `shortOfCash` (money.ts), the seam for new debt; M3's own
+// fallback for a tow is the towing crew taking what cash and cargo there is.
+
+import { BASE_PRICE, DOCKING_DS, FUEL_UNIT, FUEL_UNITS_PER_TON } from '../content/economy.ts';
+import { DAY, HOUR } from '../content/tuning.ts';
+import { ADRIFT } from '../content/upkeep.ts';
+import { routeBetween, shipClass, wayRate } from './course.ts';
+import { eventById, fire } from './events.ts';
+import { addLog } from './log.ts';
+import { shortOfCash, spend } from './money.ts';
+import { chance } from './rng.ts';
+import type { GameState } from './state.ts';
+import { driveThrust, perf } from './upkeep.ts';
+
+/** The port nearer by the way still to go: back where she came from, or on to where she was bound. */
+function nearerPort(s: GameState): number {
+  const f = s.flight!;
+  return f.done * 2 < f.need ? f.from : f.to;
+}
+
+/** Hours at cruise to the nearer port from where she drifts. */
+function hoursToNearer(s: GameState): number {
+  const f = s.flight!;
+  const r = routeBetween(s.sector, f.from, f.to);
+  const total = r?.hours ?? 24;
+  const share = f.done * 2 < f.need ? f.done : f.need - f.done;
+  return Math.max(1, Math.ceil((total * share) / Math.max(1, f.need)));
+}
+
+/** A tow's fee (SPEC 8.7, tuning): a call-out and the hours of the trip, at `percent` (a passing ship's is cheaper). */
+export function towFee(s: GameState, percent = 100): number {
+  return Math.floor(((ADRIFT.base + ADRIFT.perHour * hoursToNearer(s)) * percent) / 100);
+}
+
+/** Fuel a passing ship sells: enough to reach the nearer port and a little more, and its price a unit. */
+export function passingFuel(s: GameState): { units: number; price: number } {
+  const f = s.flight!;
+  const left = f.done * 2 < f.need ? f.done : f.need - f.done;
+  const ds = Math.ceil(left / Math.max(1, wayRate(s, f.burn) * 100));
+  const units = Math.ceil((ds * shipClass(s).fuelPerDay) / DAY) + ADRIFT.fuelSpare;
+  return { units, price: Math.ceil((BASE_PRICE.fuel * ADRIFT.fuelPercent) / 100 / FUEL_UNITS_PER_TON) };
+}
+
+/** Can she call anyone (SPEC 8.3: comms)? */
+export function canCall(s: GameState): boolean {
+  return perf(s, 'comms') > 0;
+}
+
+/** Each step time moves under way: adrift begins, ends, the tow comes, a ship passes. */
+export function adriftStep(s: GameState, dt: number): void {
+  const f = s.flight;
+  const a = s.adrift;
+  if (!f) {
+    if (a && a.tow !== -2) s.adrift = null;
+    return;
+  }
+  if (f.stage !== 'way') return;
+  if (!a) {
+    if (driveThrust(s) > 0) return;
+    s.adrift = { since: s.time, tow: -1, fee: towFee(s), to: nearerPort(s), asked: false };
+    s.tally.adrift++;
+    s.alerts.push({ id: s.nextId++, kind: 'adrift', component: null, room: -1 });
+    s.clock.pace = 'action';
+    s.clock.paused = true;
+    if (s.plan) s.plan.broken = true;
+    addLog(s, s.ship.fuel <= 0 ? 'log.adriftDry' : 'log.adrift');
+    const e = eventById('adrift');
+    if (e && !s.event) fire(s, e);
+    return;
+  }
+  if (a.tow >= 0 && s.time >= a.tow) {
+    // The tow is here: under tow to the nearer port, docking there.
+    a.tow = -2;
+    f.to = a.to;
+    f.done = f.need;
+    f.stage = 'dock';
+    f.stageLeft = DOCKING_DS;
+    s.alerts = s.alerts.filter((x) => x.kind !== 'adrift');
+    addLog(s, 'log.towed', { place: `#l${a.to}` });
+    return;
+  }
+  if (a.tow < 0 && driveThrust(s) > 0) {
+    s.adrift = null;
+    s.alerts = s.alerts.filter((x) => x.kind !== 'adrift');
+    addLog(s, 'log.makingWay');
+    return;
+  }
+  // Waiting, a ship may come by (SPEC 8.7), each hour.
+  const hours = Math.floor((s.time + dt) / HOUR) - Math.floor(s.time / HOUR);
+  if (hours > 0 && a.asked && a.tow < 0 && !s.event && chance(s.rng['events.transit'], ADRIFT.passing, 100)) {
+    const e = eventById('passingShip');
+    if (e) fire(s, e);
+  }
+}
+
+/** The slip's answers (SPEC 8.7). A tow called comes in a few hours and half the trip. */
+export function callTow(s: GameState, percent: number): void {
+  const a = s.adrift;
+  if (!a || !s.flight) return;
+  a.asked = true;
+  a.fee = towFee(s, percent);
+  a.to = nearerPort(s);
+  a.tow = s.time + (ADRIFT.hours + Math.ceil(hoursToNearer(s) / 2)) * HOUR;
+  s.tally.tows++;
+  s.alerts = s.alerts.filter((x) => x.kind !== 'adrift');
+  addLog(s, 'log.towCalled', { fee: a.fee, place: `#l${a.to}` });
+}
+
+export function waitAdrift(s: GameState): void {
+  if (!s.adrift) return;
+  s.adrift.asked = true;
+  s.alerts = s.alerts.filter((x) => x.kind !== 'adrift');
+  addLog(s, 'log.adriftWait');
+}
+
+/** Buy a passing ship's fuel: all she offers, or as much as the cash runs to. */
+export function buyPassingFuel(s: GameState): void {
+  if (!s.adrift || !s.flight) return;
+  const o = passingFuel(s);
+  let units = o.units;
+  if (units * o.price > s.money && !shortOfCash(s, 'fuel', units * o.price - s.money)) units = Math.max(0, Math.floor(s.money / o.price));
+  if (units <= 0) return;
+  spend(s, 'fuel', units * o.price);
+  s.ship.fuel += units * FUEL_UNIT;
+  addLog(s, 'log.fuelBought', { units, cost: units * o.price });
+}
+
+/**
+ * Docked after a tow: the fee. Short, it goes through `shortOfCash`; M3's fallback is the towing crew taking the
+ * cash there is and her own cargo for the rest (SPEC 8.7, provisional).
+ */
+export function settleTow(s: GameState): void {
+  const a = s.adrift;
+  if (!a || a.tow !== -2) return;
+  s.adrift = null;
+  if (s.money >= a.fee || shortOfCash(s, 'tow', a.fee - s.money)) {
+    spend(s, 'upkeep', a.fee);
+    addLog(s, 'log.towPaid', { fee: a.fee });
+    return;
+  }
+  const cash = Math.max(0, s.money);
+  if (cash > 0) spend(s, 'upkeep', cash);
+  const own = s.ship.cargo.filter((l) => l.job < 0);
+  s.ship.cargo = s.ship.cargo.filter((l) => l.job >= 0);
+  addLog(s, own.length ? 'log.towTookCargo' : 'log.towTookCash', { fee: a.fee, cash, tons: own.reduce((n, l) => n + l.tons, 0) });
+}

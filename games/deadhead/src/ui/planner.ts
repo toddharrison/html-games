@@ -22,7 +22,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
 }
 
 const PLAN_COLOUR: Record<PlanAct, string> = {
-  helm: '#f2e7b8', engine: '#e8b48a', sensors: '#a9d3c9', sleep: '#8fa6d8', rest: '#c9c2a8', cook: '#e6c27a', train: '#c6a8e0', talk: '#f0a0a0', accounts: '#d9a3c7', charts: '#b8d39a',
+  helm: '#f2e7b8', engine: '#e8b48a', sensors: '#a9d3c9', sleep: '#8fa6d8', rest: '#c9c2a8', cook: '#e6c27a', train: '#c6a8e0', maintain: '#a8b8a0', make: '#b0a090', talk: '#f0a0a0', accounts: '#d9a3c7', charts: '#b8d39a',
 };
 
 export interface Planner {

@@ -245,7 +245,7 @@ export const CREW_TEXT: Record<string, string> = {
   'log.lineCrossed': '{person}: "{line}"',
   'log.refused': '{person} won\'t: "{why}"',
   'log.initiative': '{person} goes to see to {part} without being told.',
-  'log.repairedBy': '{person} fixes {part}. One spare gone; {spares} left.',
+  'log.repairedBy': '{person} fixes {part} with a {grade} part. {spares} spares left.',
   'log.repairSlipped': 'The fix on {part} doesn\'t take ({chance}%). Half of it to do again.',
   'log.levelUp': '{person} is {level} at {skill} now.',
   'log.dropped': '{person} drops asleep where they stand.',

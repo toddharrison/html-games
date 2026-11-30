@@ -80,4 +80,34 @@ export const TRANSIT_EVENTS: EventData[] = [
       { label: 'ev.restlessFare.rations', pass: [{ k: 'rations', days: -2 }, { k: 'log', key: 'ev.log.fareFed' }] },
     ],
   },
+  // Adrift (SPEC 8.7): a chain, fired by the sim when she has no thrust, never drawn by chance.
+  {
+    id: 'adrift',
+    where: 'chain',
+    when: [{ k: 'adrift' }],
+    cast: [{ role: 'captain', from: 'captain' }],
+    weight: 0,
+    cooldown: 0,
+    once: false,
+    text: 'ev.adrift',
+    choices: [
+      { label: 'ev.adrift.tow', needs: [{ k: 'comms' }], pass: [{ k: 'tow', percent: 100 }] },
+      { label: 'ev.adrift.wait', pass: [{ k: 'adriftWait' }] },
+    ],
+  },
+  {
+    id: 'passingShip',
+    where: 'chain',
+    when: [{ k: 'adrift' }],
+    cast: [{ role: 'captain', from: 'captain' }],
+    weight: 0,
+    cooldown: 0,
+    once: false,
+    text: 'ev.passingShip',
+    choices: [
+      { label: 'ev.passingShip.fuel', needs: [{ k: 'fuelBelow', units: 1 }], pass: [{ k: 'buyFuel' }, { k: 'adriftWait' }] },
+      { label: 'ev.passingShip.tow', pass: [{ k: 'tow', percent: 60 }] },
+      { label: 'ev.passingShip.pass', pass: [{ k: 'adriftWait' }] },
+    ],
+  },
 ];

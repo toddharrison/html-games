@@ -11,6 +11,7 @@ import { fillWatchBill } from '../sim/planner.ts';
 import { supplyOffer } from '../sim/port.ts';
 import type { Command, GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
+import { troubleshoot } from './trouble.ts';
 
 export interface Player {
   s: GameState;
@@ -119,16 +120,13 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
   };
   /** A fault: the captain repairs it (or a hand already has it in hand), then back to the plan. */
   const fix = () => {
-    const a = s.alerts[0]!;
-    const busy = s.people.some((q) => q.task?.kind === 'repair' && q.task.component === a.component);
-    if (!busy && !p.issue({ c: 'repair', who: CAPTAIN, component: a.component })) {
-      // Nobody can (asleep, no spares): wait it out.
-      step(s);
+    // Nothing to be done (asleep, nothing to fix it with): wait it out a step.
+    if (!troubleshoot({ s, issue: p.issue, tick: () => step(s) })) {
+      if (s.clock.paused) p.issue({ c: 'pause', on: false });
+      for (let i = 0; i < 600 && !s.event && s.alerts.length > 0; i++) step(s);
       return;
     }
-    p.issue({ c: 'pause', on: false });
-    p.until(() => s.alerts.length === 0 || !!s.event, 500000);
-    if (s.flight && !s.event) p.issue({ c: 'pace', pace: 'lapse' });
+    if (s.flight && !s.event && s.alerts.length === 0) p.issue({ c: 'pace', pace: 'lapse' });
   };
   return p;
 }

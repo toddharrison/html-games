@@ -22,6 +22,11 @@ import { learnFromCheck, learn, skillOf } from './body.ts';
 import { bondOf, crewOf, crossLine, personById } from './crew.ts';
 import { CAPTAIN } from './newGame.ts';
 import { nextHidden, reveal, toldOf } from './talk.ts';
+import { getPlan } from './plans.ts';
+import { fixturesOf } from './deck.ts';
+import { hullSkin, raiseFault } from './upkeep.ts';
+import { buyPassingFuel, callTow, canCall, passingFuel, towFee, waitAdrift } from './adrift.ts';
+import { ADRIFT } from '../content/upkeep.ts';
 
 export function eventById(id: string): EventData | undefined {
   return EVENTS.find((e) => e.id === id);
@@ -56,8 +61,12 @@ export function holds(s: GameState, c: Cond, cast: Record<string, number> = {}):
       return s.ship.rations >= c.days * RATION_UNIT;
     case 'conditionBelow':
       return points(part(s, c.part).condition) < c.points;
+    case 'comms':
+      return canCall(s);
+    case 'adrift':
+      return s.adrift !== null && s.flight !== null;
     case 'spares':
-      return s.ship.spares >= c.min;
+      return s.ship.spares.new + s.ship.spares.used + s.ship.spares.salvaged >= c.min;
     case 'flag':
       return s.flags.includes(c.flag);
     case 'noFlag':
@@ -145,6 +154,11 @@ function slotsFor(s: GameState, e: EventData, cast: Record<string, number>): Rec
   const slots: Record<string, string | number> = { place: at >= 0 ? `#l${at}` : '' };
   const lot = s.ship.cargo[0];
   if (lot) slots.good = `@good.${lot.good}`;
+  // Adrift (SPEC 8.7): the tow's fee and port, a passing ship's fuel and its price.
+  if (s.adrift && s.flight) {
+    const o = passingFuel(s);
+    Object.assign(slots, { fee: towFee(s), passingFee: towFee(s, ADRIFT.passingTowPercent), towTo: `#l${s.adrift.to}`, fuelUnits: o.units, fuelCost: o.units * o.price });
+  }
   for (const c of e.cast) {
     if (c.from === 'captain') slots[c.role] = `#p${personById(s, CAPTAIN)!.note}`;
     else if (c.from === 'lender') slots[c.role] = `#o${s.debt.lender}`;
@@ -329,7 +343,7 @@ function apply(s: GameState, fx: Effect, slots: Record<string, string | number>,
       s.ship.rations = Math.max(0, s.ship.rations + fx.days * RATION_UNIT);
       return;
     case 'spares':
-      s.ship.spares = Math.max(0, s.ship.spares + fx.n);
+      s.ship.spares.used = Math.max(0, s.ship.spares.used + fx.n);
       return;
     case 'condition': {
       const c = part(s, fx.part);
@@ -359,15 +373,24 @@ function apply(s: GameState, fx: Effect, slots: Record<string, string | number>,
         if (e) fire(s, e);
       } else s.queued.push({ id: fx.id, where: fx.at });
       return;
+    case 'tow':
+      callTow(s, fx.percent);
+      return;
+    case 'adriftWait':
+      waitAdrift(s);
+      return;
+    case 'buyFuel':
+      buyPassingFuel(s);
+      return;
     case 'fault': {
       const c = part(s, fx.part);
       if (c.fault) return;
-      c.fault = { kind: 'event', age: 0, done: 0, need: FAULT.repairDs * 10 };
-      s.alerts.push({ id: s.nextId++, kind: 'fault', component: fx.part });
-      s.clock.pace = 'action';
-      s.clock.paused = true;
-      if (s.plan) s.plan.broken = true;
-      addLog(s, 'log.fault', { part: `@part.${fx.part}`, fault: '@fault.event' });
+      // An event's fault (SPEC 14.1) names a fixture of the part like any other (SPEC 8.2).
+      const plan = getPlan(s.ship.plan);
+      const fxs = fixturesOf(plan, fx.part);
+      const at = fxs.find((f) => !f.external && f.use.length > 0) ?? fxs[0];
+      raiseFault(s, plan, c, 'event', at?.id ?? '', fx.part === 'hull' ? (hullSkin(plan)[0] ?? -1) : -1);
+      c.fault!.need = FAULT.repairDs * 10;
       return;
     }
   }

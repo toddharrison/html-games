@@ -4,12 +4,15 @@
 // throws one fault, which forces action pace and pauses with an alert. Condition and faults in outline.
 
 import { BURNS, DOCKING_DS, ENGINE_WATCH_SAVES_PERCENT, type Burn } from '../content/economy.ts';
-import { AUTOPILOT_EXTRA_PERCENT, DRIVE_WEAR_PER_HOUR, FAULT, HOUR } from '../content/tuning.ts';
+import { AUTOPILOT_EXTRA_PERCENT, FAULT, HOUR, MINUTE } from '../content/tuning.ts';
+import { FIRE } from '../content/upkeep.ts';
 import { cargoTons, courseRefused, routeBetween, shipClass, wayRate } from './course.ts';
 import { addLog } from './log.ts';
 import { arrive, castOff } from './port.ts';
 import { nextRange } from './rng.ts';
-import { driveThrust, part, wear } from './ship.ts';
+import { part, wear } from './ship.ts';
+import { approachPercent, approachWear, driveThrust, dueStep, faultKind, fuelPercent, helmWander, landedFaults, perf, raiseFault, tellNode, wearHours } from './upkeep.ts';
+import { startFire } from './hazards.ts';
 import type { GameState } from './state.ts';
 import { banter } from './banter.ts';
 import { getPlan } from './plans.ts';
@@ -27,7 +30,14 @@ export function manned(s: GameState, station: string): boolean {
 
 /** The pilot's part: the helm manned is the autopilot's speed plus its 10%. */
 function pilotFactor(s: GameState): number {
-  return manned(s, 'helm') ? 100 + AUTOPILOT_EXTRA_PERCENT : 100;
+  // A weak helm answers slowly, and the autopilot wanders (SPEC 8.3).
+  if (manned(s, 'helm')) return 100 + Math.floor((AUTOPILOT_EXTRA_PERCENT * perf(s, 'helm')) / 100);
+  return Math.floor(10000 / (100 + helmWander(s)));
+}
+
+/** The port's approach (SPEC 5.4). */
+function approachOf(s: GameState, place: number): 'entry' | 'powered' | 'dock' {
+  return s.sector.ports.find((p) => p.place === place)?.approach ?? 'dock';
 }
 
 /** Progress a ds under way at present. */
@@ -47,7 +57,8 @@ export function startFlight(s: GameState, to: number, burn: Burn = 'cruise'): bo
   const faultAt = s.flights === 1 ? Math.floor(need / 100) * nextRange(s.rng.faults, FAULT.atPercent[0], FAULT.atPercent[1]) : -1;
   const deadhead = cargoTons(s) === 0 && s.contracts.length === 0;
   castOff(s);
-  s.flight = { from, to, done: 0, need, faultAt, burn, stage: 'undock', stageLeft: DOCKING_DS, left: s.time, deadhead };
+  const stageLeft = Math.floor((DOCKING_DS * approachPercent(s, approachOf(s, from))) / 100);
+  s.flight = { from, to, done: 0, need, faultAt, burn, stage: 'undock', stageLeft, left: s.time, deadhead };
   s.course = null;
   s.tally.trips++;
   if (deadhead) s.tally.deadheads++;
@@ -58,29 +69,47 @@ export function startFlight(s: GameState, to: number, burn: Burn = 'cruise'): bo
   return true;
 }
 
-/** Faults age and wear their part whether or not she is flying; the drive wears while it runs. */
+/**
+ * Faults age, wear their part, shut it down, and at the drive and reactor start a fire (SPEC 8.5, 8.8); the
+ * parts wear by the hour under way (sim/upkeep.ts); the drive burns fuel by the burn and its state.
+ */
 export function shipStep(s: GameState, dt: number): void {
-  const drive = part(s, 'drive');
+  const plan = getPlan(s.ship.plan);
   const f = s.flight;
   const running = f !== null && f.stage === 'way' && driveThrust(s) > 0;
+  const hours = Math.floor((s.time + dt) / HOUR) - Math.floor(s.time / HOUR);
   if (running) {
-    // Wear by the hour run, scaled by the burn (SPEC 8.4, 10.2).
-    const hours = Math.floor((s.time + dt) / HOUR) - Math.floor(s.time / HOUR);
-    if (hours > 0) wear(drive, Math.floor((hours * DRIVE_WEAR_PER_HOUR * BURNS[f.burn].wear) / 100));
     const save = manned(s, 'engine') ? ENGINE_WATCH_SAVES_PERCENT : 0;
-    const burnt = Math.floor((dt * shipClass(s).fuelPerDay * BURNS[f.burn].fuel * (100 - save)) / 100);
+    const burnt = Math.floor((dt * shipClass(s).fuelPerDay * BURNS[f.burn].fuel * (100 - save) * fuelPercent(s)) / 10000);
     const was = s.ship.fuel;
     s.ship.fuel = Math.max(0, s.ship.fuel - burnt);
     if (was > 0 && s.ship.fuel === 0) addLog(s, 'log.noFuel');
   }
+  if (hours > 0) wearHours(s, plan, hours);
+  // A fault worsens only while the part is in use: under way (in port the drive is cold).
   for (const c of s.ship.components) {
     const fault = c.fault;
-    if (!fault) continue;
-    const before = fault.age < FAULT.shutdownDs;
-    if (before && (c.id !== 'drive' || running)) wear(c, dt * FAULT.wearTenthsPerHour);
+    if (!fault || fault.shut || !f) continue;
+    const k = faultKind(fault.kind, c.id);
+    const shutAt = k.shutdown * MINUTE;
+    const before = fault.age < shutAt;
+    if (before && (c.id !== 'drive' || running)) wear(c, dt * k.wear);
     fault.age += dt;
-    if (before && fault.age >= FAULT.shutdownDs) addLog(s, 'log.shutdown', { part: `@part.${c.id}` });
+    if (before && fault.age >= shutAt) addLog(s, k.worse === 'breach' ? 'log.breach' : 'log.shutdown', { part: `@part.${c.id}` });
+    // Left burning past its shutdown, the drive or reactor catches fire (SPEC 8.5, 8.8); once, at the fixture.
+    if (k.worse === 'fire' && fault.at < 0 && fault.age >= shutAt + FIRE.after * MINUTE) {
+      const at = tellNode(plan, fault);
+      fault.at = at ? startFire(s, plan, nearFloor(plan, fault.fixture) ?? at) : 0;
+    }
   }
+  dueStep(s, plan);
+}
+
+/** A floor tile by a fixture: its first use spot. */
+function nearFloor(plan: ReturnType<typeof getPlan>, id: string): { deck: number; x: number; y: number } | null {
+  const fx = plan.fixtures.find((x) => x.id === id);
+  const u = fx?.use[0];
+  return fx && u ? { deck: fx.deck, x: fx.x + u.x, y: fx.y + u.y } : null;
 }
 
 export function flightStep(s: GameState, dt: number): void {
@@ -94,24 +123,24 @@ export function flightStep(s: GameState, dt: number): void {
       return;
     }
     s.flight = null;
+    // What was noticed at the last landing gives out at this one; then this landing's wear (SPEC 8.4).
+    landedFaults(s, getPlan(s.ship.plan));
+    approachWear(s, getPlan(s.ship.plan), f.to);
     arrive(s, f.to);
     return;
   }
   const drive = part(s, 'drive');
   f.done += dt * progressRate(s);
   if (f.faultAt >= 0 && f.done >= f.faultAt && !drive.fault) {
+    // The first trip's one scripted fault (SPEC 9.5): a coolant line at the drive.
     f.faultAt = -1;
-    drive.fault = { kind: 'coolantLine', age: 0, done: 0, need: FAULT.repairDs * 10 };
-    s.alerts.push({ id: s.nextId++, kind: 'fault', component: 'drive' });
-    s.clock.pace = 'action';
-    s.clock.paused = true;
-    if (s.plan) s.plan.broken = true;
-    addLog(s, 'log.fault', { part: '@part.drive', fault: '@fault.coolantLine' });
-    banter(s, getPlan(s.ship.plan), 'fault', { part: '@part.drive' });
+    drive.tell = null;
+    raiseFault(s, getPlan(s.ship.plan), drive, 'coolantLine', 'drive', -1);
+    drive.fault!.need = FAULT.repairDs * 10;
   }
   if (f.done >= f.need) {
     f.stage = 'dock';
-    f.stageLeft = DOCKING_DS;
+    f.stageLeft = Math.floor((DOCKING_DS * approachPercent(s, approachOf(s, f.to))) / 100);
     addLog(s, 'log.approach', { place: `#l${f.to}` });
   }
 }

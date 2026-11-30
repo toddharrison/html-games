@@ -7,7 +7,7 @@
 - **Ships are cramped and squat** (decided by the user): living spaces as small as their job allows; the hold and the drive take most of the room; machinery rooms are machines with walkways. Lopsided and lived-in, never a symmetric grid of identical rooms. The hold may be two decks high, under a gallery of catwalks and open tiles. The footprint suits the screen: roughly square, not long. The mood is the tramp-freighter genre's; no design of any specific ship (SPEC 3.2).
 - **All decks are drawn at once** (SPEC 18.2). There is no deck switching.
 - A plan is data in `src/content/ships/`: decks, rooms, fixtures, and the start tile. The approved drawings are in [ships.md](../ships.md); the ship builder (8.12) edits the files. Derelicts and stations (phase 2) use the same format.
-- Doors can be shut and, from M3, sealed against fire and vacuum.
+- Doors can be shut, by someone standing at them, and hold back fire and air (M3; 8.8a in [08-ship-upkeep.md](08-ship-upkeep.md)).
 
 ## 8.2 Rooms and fixtures
 Everything on the plan that isn't floor or bulkhead is a **fixture**: a console, a bunk, a stove, the drive, a radiator.
@@ -31,7 +31,7 @@ Every ship has these; larger ships have more berths and more hold.
 | Suit room, airlock | Suit lockers; the lock controls; the docking collar outside |
 
 ## 8.3 Components
-Each has its fixtures on the plan (8.2), a **condition** 0–100, and an effect when it weakens. Seventeen, in four groups, plus hardpoints in phase 2. Before M3 only the drive's fault and the helm do anything; the rest exist, wear nothing, and show in the ship panel.
+Each has its fixtures on the plan (8.2), a **condition** 0–100, and an effect when it weakens. Seventeen, in four groups, plus hardpoints in phase 2. Since M3 all of them wear and fault; what each does as it weakens, and every number, is in [08-ship-upkeep.md](08-ship-upkeep.md) (sensors and cargo gear do nothing yet: M4).
 
 | Group | Component | Fixtures | As it weakens |
 |---|---|---|---|
@@ -57,6 +57,7 @@ Each has its fixtures on the plan (8.2), a **condition** 0–100, and an effect 
 **Landing** (SPEC 5.4, M3): a port's approach decides what is used. A world with air: entry and landing (heat shield, airframe, lift engines, gear). Airless ground: a powered landing (lift engines, gear, thrusters). A station: docking (collar, thrusters).
 
 ## 8.4 Condition and wear
+As built at M3: [08-ship-upkeep.md](08-ship-upkeep.md) (8.4a-8.11a).
 | Band | Condition | |
 |---|---|---|
 | Good | 75–100 | Full performance |

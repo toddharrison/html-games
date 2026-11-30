@@ -3,6 +3,9 @@
 // commands; they are applied here at a step boundary and recorded against the tick, so the run is its
 // setup plus its command list (SPEC 17.4).
 
+import { hear } from '../sim/hearing.ts';
+import { liveSound } from './sound.ts';
+import { loadSound, setSound } from './storage.ts';
 import { applyCommand } from '../sim/commands.ts';
 import { getPlan } from '../sim/plans.ts';
 import { newGame } from '../sim/newGame.ts';
@@ -93,6 +96,19 @@ interface Opening {
   ui: { port: PortTab } | null;
 }
 
+/** The ship's sound (SPEC 18.5), one for the page; muted as the player last left it (`deadhead/sound`). */
+let liveShip: ReturnType<typeof liveSound> | null = null;
+function sounds(): ReturnType<typeof liveSound> {
+  if (!liveShip) {
+    liveShip = liveSound(document);
+    liveShip.setMuted(!soundIsOn());
+  }
+  return liveShip;
+}
+function soundIsOn(): boolean {
+  return loadSound(pageStore());
+}
+
 function runScreen(root: HTMLElement, session: Session, notice: string | null, warn: boolean, opening: Opening): void {
   const store = pageStore();
   const queue: Command[] = [];
@@ -135,6 +151,13 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
         if (!window.confirm(say('confirm.newRun'))) return;
         startAgain();
       },
+      sound: () => {
+        const on = !soundIsOn();
+        setSound(store, on);
+        sounds().setMuted(!on);
+        return on;
+      },
+      soundOn: () => soundIsOn(),
       focus: (alert) => {
         const n = alertTarget(plan, session.state, alert);
         if (n) cam.centre(n.deck, n.x, n.y);
@@ -345,6 +368,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       if (!s.people.some((p) => p.id === selected)) selected = 1;
       hint = hintFor(s, plan);
       const bubbles = s.said.filter((x) => s.tick - x.tick < BANTER.bubbleTicks).map((x) => ({ who: x.who, text: sayIn(s, x.key, x.slots) }));
+      sounds().update(hear(s, plan));
       drawScene(ctx, plan, layout, s, { hover: input.hover(), alpha, now: performance.now(), selected, bubbles, hint: hint?.fixtures ?? [] });
       hud.update(s, plan, hint?.control === 'fill' && s.flight && !planner.isOpen() ? 'bill' : hint?.control ?? null);
       slip.update(s);

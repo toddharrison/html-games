@@ -21,6 +21,13 @@ export const OFFENCES = {
   arms: 2,
   assault: 4,
   killing: 5,
+  /**
+   * M5a (SPEC 7.1, 13.3): stripping a wreck that is a living government's; running a blockade; getting into a
+   * counting house under false colours.
+   */
+  wrecking: 2,
+  blockade: 3,
+  trespass: 2,
 } as const;
 export type Offence = keyof typeof OFFENCES;
 
@@ -90,8 +97,8 @@ export const BLUFF = { base: 50, perPoint: 15, least: 5, most: 95, smuggler: 10 
  */
 export const BRIBE = { base: 150, perStrict: 100, chance: 10, perCorrupt: 15, perTalking: 10, perStrictLess: 10, least: 5, most: 95 };
 
-/** SPEC 13.7 (M4): papers. A permit (a licensed good, one government) costs `permit` and runs `permitDays`. A forgery is seen through at `seen` + `perPoint` a point of strictness over its quality, kept to `least`-`most`. The fence sells a forged permit at `forgedPermit` × quality, a forged registry at `forgedRegistry` × quality. */
-export const PAPERS = { permit: 300, permitDays: 180, seen: 10, perPoint: 15, least: 5, most: 90, forgedPermit: 150, forgedRegistry: 900 };
+/** SPEC 13.7 (M4): papers. A permit (a licensed good, one government) costs `permit` and runs `permitDays`. A forgery is seen through at `seen` + `perPoint` a point of strictness over its quality, kept to `least`-`most`. A forger (a contact since M5a, Q40) sells a forged permit at `forgedPermit` × quality, a forged registry at `forgedRegistry` × quality; a step better from one whose trust is `forgerBetter` or more. */
+export const PAPERS = { permit: 300, permitDays: 180, seen: 10, perPoint: 15, least: 5, most: 90, forgedPermit: 150, forgedRegistry: 900, forgerBetter: 80 };
 
 /** SPEC 13.7, 8.10 (M4): a hidden compartment fitted at a yard: `tons` in the hold, at `price` + `perGrade` a grade, `hours` of yard time; at most `most` aboard. */
 export const COMPARTMENT = { tons: 6, price: 400, perGrade: 500, hours: 12, most: 2, edgeGrade: 1 };

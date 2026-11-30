@@ -3,6 +3,12 @@
 
 /** SPEC 7.3 (tuning), Free and Clear. Interest in hundredths of a percent a month. */
 export const MORTGAGE = {
+  /**
+   * M5b (SPEC 4.4, 7.3): Open Sky's mortgage, a share of the price, its interest and minimum; and the form's
+   * crushing mortgage (unlocked, SPEC 16.2), a share more of the price and of the minimum.
+   */
+  openSky: { pricePercent: 50, interestBp: 50, minimum: 1000 },
+  crushingPercent: 150,
   principal: 100000,
   interestBp: 100,
   minimum: 3000,

@@ -23,6 +23,9 @@ export const STREAMS = [
   'inspect',
   'wounds',
   'contacts',
+  'trust',
+  'salvage',
+  'stories',
 ] as const;
 export type StreamName = (typeof STREAMS)[number];
 

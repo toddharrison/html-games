@@ -28,3 +28,6 @@ What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files b
 
 ## [Law and trouble (M4a, M4b)](features/09-law-and-trouble.md)
 §57. State and tables, §58. Authorities and charges that travel, §59. Papers, compartments, stowing, the cargo gear, §60. The inspection at a berth, §61. Impound and collectors, §62. Wounds and death, §63. Moments and the epitaph, §64. The bots, scenes, the tour, §65. M4b's state and tables, §66. Contacts and the scope, §67. The chase, running, alongside, §68. Text fights, §69. Gear, §70. Crew in hazards; sound, §71. M4a's flaws, fixed, §72. The bots, scenes, the tour (M4b)
+
+## [A living sector (M5a, M5b)](features/10-living-sector.md)
+§73. State and tables, §74. Contacts and trust, §75. Contacts' jobs, smuggling, bad ideas, §76. Salvage, §77. Rumours, §78. Stories, §79. Politics each month, §80. The almanac learns, §81. On screen, §82. The bots, scenes, the tour (M5a), §83. The full event set, §84. Open Sky, §85. The register of captains and its unlocks, §86. Starting again

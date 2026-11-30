@@ -19,6 +19,19 @@ export function openDebt(lender: number, principal: number): Debt {
   return { lender, principal, due: 0, missed: 0, lien: false, paid: 0, billed: 0 };
 }
 
+/** The mortgage's terms (SPEC 4.4, 7.3): Free and Clear's, or Open Sky's; a crushing mortgage's minimum (M5b). */
+export function mortgageTerms(s: GameState): { interestBp: number; minimum: number } {
+  if (s.setup.mode === 'openSky') return { interestBp: MORTGAGE.openSky.interestBp, minimum: MORTGAGE.openSky.minimum };
+  const crushing = s.setup.terms.mortgage === 'crushing';
+  return { interestBp: MORTGAGE.interestBp, minimum: crushing ? Math.floor((MORTGAGE.minimum * MORTGAGE.crushingPercent) / 100) : MORTGAGE.minimum };
+}
+
+/** What the lender lends against her (SPEC 4.4): her price; Open Sky half of it; a crushing mortgage half as much again. */
+export function principalFor(setup: { mode: string; terms: { mortgage: string } }, price: number): number {
+  if (setup.mode === 'openSky') return Math.floor((price * MORTGAGE.openSky.pricePercent) / 100);
+  return setup.terms.mortgage === 'crushing' ? Math.floor((price * MORTGAGE.crushingPercent) / 100) : price;
+}
+
 /**
  * A letter (SPEC 18.6): it waits for her at the next port she docks at, or, in port, is brought to her there.
  * A creditor's letters (sim/credit.ts) come the same way.
@@ -50,8 +63,16 @@ export function payday(s: GameState): void {
     d.due += MORTGAGE.lateFee;
     d.principal += MORTGAGE.lateFee;
   }
-  d.principal += Math.floor((d.principal * MORTGAGE.interestBp) / 10000);
-  d.due += Math.min(MORTGAGE.minimum, d.principal);
+  const terms = mortgageTerms(s);
+  d.principal += Math.floor((d.principal * terms.interestBp) / 10000);
+  d.due += Math.min(terms.minimum, d.principal);
+  // Open Sky (SPEC 4.4, 7.3): never repossessed; from the third, the lender's collectors at its berths (sim/collectors.ts).
+  if (d.missed >= MORTGAGE.repossessAt && s.setup.mode === 'openSky') {
+    d.lien = true;
+    post(s, 'letter.collectors', { due: d.due, principal: d.principal, missed: d.missed });
+    addLog(s, 'log.billLate', { due: d.due });
+    return;
+  }
   if (d.missed >= MORTGAGE.repossessAt) {
     post(s, 'letter.repossessed', { due: d.due });
     s.ending = { kind: 'repossessed', t: s.time, flyOn: false };
@@ -90,9 +111,15 @@ export function payRefused(s: GameState, amount: number): string | null {
 /** Pay `amount` off the mortgage: the arrears first, the rest off the principal. */
 export function payDebt(s: GameState, amount: number): boolean {
   if (payRefused(s, amount)) return false;
-  const d = s.debt;
   if (payingHere(s) === 'wire') spend(s, 'fees', wireFee(amount));
   spend(s, 'mortgage', amount);
+  creditMortgage(s, amount);
+  return true;
+}
+
+/** `amount` against the mortgage (a payment, or Open Sky's collectors' take): arrears first, the rest off the principal. */
+export function creditMortgage(s: GameState, amount: number): void {
+  const d = s.debt;
   d.principal -= amount;
   d.paid += amount;
   d.due = Math.max(0, d.due - amount);
@@ -106,12 +133,12 @@ export function payDebt(s: GameState, amount: number): boolean {
   if (d.principal <= 0) {
     d.principal = 0;
     d.due = 0;
-    s.ending = { kind: 'free', t: s.time, flyOn: false };
+    // Open Sky has no win (SPEC 4.4): she is clear of the lender, and flies on.
+    if (s.setup.mode !== 'openSky') s.ending = { kind: 'free', t: s.time, flyOn: false };
     post(s, 'letter.paidInFull');
     addLog(s, 'log.free', { lender: `#o${d.lender}` });
   }
   s.saveMarks++;
-  return true;
 }
 
 /** Letters waiting are picked up at whatever port she docks at (M1b: the post travels ahead of her). */

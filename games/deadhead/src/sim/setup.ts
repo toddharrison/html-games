@@ -18,13 +18,27 @@ export interface Setup {
     shipClass: 'dray' | 'whippet' | 'bullock';
   };
   sector: SectorForm;
+  /** SPEC 4.4 (M5b): the mode, an end condition: Free and Clear, or Open Sky (half the mortgage, never repossessed, no win). */
+  mode: 'free' | 'openSky';
   /**
-   * SPEC 4.5's Terms part, as far as it is built: further credit (new debt, SPEC 7.3) on or off, and the other
-   * creditors' rates (a multiplier, content/credit.ts CREDIT.rates).
+   * SPEC 4.5's Terms part, as far as it is built: further credit (new debt, SPEC 7.3) on or off, the other
+   * creditors' rates (a multiplier, content/credit.ts CREDIT.rates), and (M5b, unlocked) a crushing mortgage.
    */
-  terms: { credit: boolean; rates: 'kind' | 'usual' | 'hard' };
+  terms: { credit: boolean; rates: 'kind' | 'usual' | 'hard'; mortgage: 'usual' | 'crushing' };
+  /** SPEC 4.5's Trouble part, as far as it is built (M5b, unlocked): pirates as they come, or many. */
+  trouble: { pirates: 'some' | 'many' };
   /** SPEC 4.5's Help part: the shipper's slip with the first job (SPEC 18.6), or skip it. Not part of the code. */
   help: { slip: boolean };
+  /**
+   * SPEC 16.3 (M5b), after the first run: a fresh sector, or the last run's sector years later (rolled forward from
+   * the legacy record, `deadhead/legacy`). Not part of the code; the platform gives the sector.
+   */
+  again: 'fresh' | 'same';
+  /**
+   * SPEC 14.3, 16.3 (M5b): in a fresh sector, the tales of earlier captains the bars tell (from the register), as
+   * plain words. Not part of the code; kept on the form so a run replays from it.
+   */
+  tales?: { captain: string; ship: string; ending: string; years: number }[];
 }
 
 /** The Free and Clear preset (SPEC 4.4): every line as tested. */
@@ -33,9 +47,17 @@ export function presetSetup(seed: string): Setup {
     seed,
     applicant: { name: '', background: 'mechanic', shipName: '', shipClass: 'dray' },
     sector: { size: 'standard', settled: 'standard', years: 200, temper: 'mixed', start: 'asLeft' },
-    terms: { credit: true, rates: 'usual' },
+    mode: 'free',
+    terms: { credit: true, rates: 'usual', mortgage: 'usual' },
+    trouble: { pirates: 'some' },
     help: { slip: true },
+    again: 'fresh',
   };
+}
+
+/** The Open Sky preset (SPEC 4.4): the same form, on Open Sky's terms. */
+export function openSkySetup(seed: string): Setup {
+  return { ...presetSetup(seed), mode: 'openSky' };
 }
 
 /** Each sector option's choices, in the order the code numbers them. */
@@ -67,10 +89,13 @@ export const TERMS_OPTIONS = {
   rates: ['usual', 'kind', 'hard'],
 } as const;
 
-/** A form as saved before it had a Help or a Terms part: the slip on, the usual terms (SPEC 4.5). */
+/** A form as saved before it had a Help, Terms, mode, or Trouble part: the slip on, the usual terms, Free and Clear (SPEC 4.5). */
 export function withHelp(s: Setup): Setup {
-  const terms = { credit: s.terms?.credit !== false, rates: TERMS_OPTIONS.rates.includes(s.terms?.rates as 'usual') ? s.terms!.rates : 'usual' };
-  return { ...s, terms, help: { slip: s.help?.slip !== false }, applicant: { ...s.applicant, shipClass: s.applicant?.shipClass ?? 'dray' } };
+  const terms = { credit: s.terms?.credit !== false, rates: TERMS_OPTIONS.rates.includes(s.terms?.rates as 'usual') ? s.terms!.rates : 'usual', mortgage: s.terms?.mortgage === 'crushing' ? 'crushing' : 'usual' } as const;
+  return {
+    ...s, terms, mode: s.mode === 'openSky' ? 'openSky' : 'free', trouble: { pirates: s.trouble?.pirates === 'many' ? 'many' : 'some' }, again: s.again === 'same' ? 'same' : 'fresh',
+    help: { slip: s.help?.slip !== false }, applicant: { ...s.applicant, shipClass: s.applicant?.shipClass ?? 'dray' },
+  };
 }
 
 /**
@@ -78,7 +103,16 @@ export function withHelp(s: Setup): Setup {
  * Skipping the slip changes no number, so it doesn't make a run custom.
  */
 export function isPreset(s: Setup): boolean {
-  const p = presetSetup(s.seed);
-  const t = withHelp(s).terms;
-  return setupCode(s) === setupCode(p) && s.applicant.background === p.applicant.background && t.credit === p.terms.credit && t.rates === p.terms.rates;
+  const w = withHelp(s);
+  const p = w.mode === 'openSky' ? openSkySetup(s.seed) : presetSetup(s.seed);
+  const t = w.terms;
+  return setupCode(s) === setupCode(p) && s.applicant.background === p.applicant.background && t.credit === p.terms.credit && t.rates === p.terms.rates && t.mortgage === p.terms.mortgage && w.trouble.pirates === p.trouble.pirates;
+}
+
+/**
+ * Is a form no gentler than a preset (SPEC 4.5, 16.2)? Its numbers are the preset's or harder: kind rates are
+ * gentler; a crushing mortgage, no further credit, hard rates, many pirates are not. Unlocks are earned on these.
+ */
+export function noGentler(s: Setup): boolean {
+  return withHelp(s).terms.rates !== 'kind';
 }

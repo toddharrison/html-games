@@ -22,6 +22,8 @@ import type { GameState, Job } from './state.ts';
 import { goodsCrossLines, polityCrossLines, wordBroken } from './crew.ts';
 import { shareOut } from './wages.ts';
 import { loanJobSettled, shareToLoans } from './credit.ts';
+import { contactJobSettled } from './trust.ts';
+import { ideaHere } from './work.ts';
 
 /** A purser's better freight rates (SPEC 11.4's edge). */
 export function withEdge(s: GameState, pay: number): number {
@@ -100,7 +102,9 @@ export function makeBoard(s: GameState): void {
   const size = portOf(s, here)?.size ?? 1;
   if (size < 2) return;
   const want = Math.min(JOBS.most, JOBS.base + size);
-  for (let tries = 0; s.board.length < want && tries < want * 3; tries++) {
+  // A contact's slips (M5a) are on their table, not the board: they don't count against it.
+  const pinned = () => s.board.filter((j) => j.contact === undefined).length;
+  for (let tries = 0; pinned() < want && tries < want * 3; tries++) {
     const j = newJob(s);
     if (j) s.board.push(j);
   }
@@ -117,8 +121,8 @@ export function takeRefused(s: GameState, id: number): string | null {
   if (!j || s.ship.docked !== j.from) return 'why.noJob';
   if (j.kind === 'haul' && cargoTons(s) + j.tons > shipClass(s).hold) return 'why.holdFull';
   if (j.kind === 'fare' && berthsFree(s) <= 0) return 'why.noBerth';
-  // A creditor's haul is their own goods (SPEC 7.3), not the market's.
-  if (j.kind === 'haul' && j.loan === undefined) {
+  // A creditor's haul is their own goods (SPEC 7.3), not the market's; a contact's from their stores (M5a).
+  if (j.kind === 'haul' && j.loan === undefined && !j.stores) {
     const m = market(s, j.from)!;
     if (m.stock[GOOD_INDEX[j.good!]]! < j.tons * STOCK_PER_TON) return 'why.noJob';
   }
@@ -132,7 +136,7 @@ export function takeJob(s: GameState, id: number): boolean {
   s.board = s.board.filter((x) => x.id !== id);
   s.contracts.push(j);
   if (j.kind === 'haul') {
-    if (j.loan === undefined) market(s, j.from)!.stock[GOOD_INDEX[j.good!]]! -= j.tons * STOCK_PER_TON;
+    if (j.loan === undefined && !j.stores) market(s, j.from)!.stock[GOOD_INDEX[j.good!]]! -= j.tons * STOCK_PER_TON;
     s.ship.cargo.push({ good: j.good!, tons: j.tons, job: j.id, cost: 0 });
     handled(s, j.tons);
   }
@@ -140,6 +144,8 @@ export function takeJob(s: GameState, id: number): boolean {
   if (j.good) goodsCrossLines(s, j.good);
   polityCrossLines(s, [j.from, j.to]);
   addLog(s, `log.take.${j.kind}`, { place: `#l${j.to}`, tons: j.tons, good: j.good ? `@good.${j.good}` : '', pay: j.pay });
+  // A bad idea that starts here begins at once (SPEC 7.1).
+  if (j.idea) ideaHere(s);
   return true;
 }
 
@@ -150,11 +156,14 @@ export function payNow(s: GameState, j: Job): { pay: number; penalty: number; la
   return { pay: 0, penalty: j.penalty, late: true };
 }
 
-/** Hand a job over and settle it (SPEC 7.1): paid in full, half, or the penalty; the shipper's cargo goes ashore. */
-export function settle(s: GameState, j: Job): void {
+/**
+ * Hand a job over and settle it (SPEC 7.1): paid in full, half, or the penalty; the shipper's cargo goes ashore.
+ * `failed`: it can't be done (a bad idea gone wrong, M5a): the penalty.
+ */
+export function settle(s: GameState, j: Job, failed = false): void {
   const here = s.ship.docked;
   // A haul whose cargo was seized (SPEC 13.6) can't be handed over: it fails.
-  const gone = j.kind === 'haul' && !s.ship.cargo.some((l) => l.job === j.id);
+  const gone = failed || (j.kind === 'haul' && !s.ship.cargo.some((l) => l.job === j.id));
   const r = gone ? { pay: 0, penalty: j.penalty, late: true } : payNow(s, j);
   // A creditor's job is paid against the loan (SPEC 7.3); any other's in cash, a share-pledged loan taking its share.
   if (j.loan !== undefined) loanJobSettled(s, j, r.pay, r.penalty);
@@ -164,15 +173,18 @@ export function settle(s: GameState, j: Job): void {
     shareToLoans(s, r.pay);
     spend(s, 'penalty', r.penalty);
   }
-  if (r.penalty) {
+  if (r.penalty || gone) {
     s.tally.failed++;
     wordBroken(s);
   }
   else if (r.late) s.tally.late++;
+  // A contact's job (SPEC 7.2): their trust follows how it went.
+  contactJobSettled(s, j, r);
   // Its lots (some may be stowed in a compartment, SPEC 13.7) go ashore, by the cargo gear.
   for (const lot of s.ship.cargo.filter((l) => l.job === j.id)) {
     const m = here === null ? null : market(s, here);
-    if (m) m.stock[GOOD_INDEX[lot.good]]! += lot.tons * STOCK_PER_TON;
+    // A contact's own goods go to their people, not the market (M5a).
+    if (m && !j.stores) m.stock[GOOD_INDEX[lot.good]]! += lot.tons * STOCK_PER_TON;
     handled(s, lot.tons);
   }
   s.ship.cargo = s.ship.cargo.filter((l) => l.job !== j.id);
@@ -192,5 +204,6 @@ export function settle(s: GameState, j: Job): void {
 export function deliver(s: GameState): void {
   const here = s.ship.docked;
   const first = s.first && !s.first.handed ? s.first.job.id : -1;
-  for (const j of s.contracts.filter((x) => x.to === here && x.id !== first)) settle(s, j);
+  // A bad idea is settled by its last step's event (sim/work.ts), not on docking.
+  for (const j of s.contracts.filter((x) => x.to === here && x.id !== first && !x.idea)) settle(s, j);
 }

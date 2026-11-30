@@ -36,7 +36,17 @@ export interface Almanac {
   isOpen(): boolean;
 }
 
-export function createAlmanac(host: HTMLElement, sector: () => Sector): Almanac {
+/**
+ * What the run has learned beyond the gazetteer (SPEC 5.8, M5a): entries learned in play, her notes on each
+ * government, and whether the whole chronicle is open (the run has ended).
+ */
+interface Learned {
+  learned: readonly number[];
+  notes: readonly { polity: number; berths: number; checks: number; bribes: number }[];
+  all: boolean;
+}
+
+export function createAlmanac(host: HTMLElement, sector: () => Sector, learnedOf: () => Learned = () => ({ learned: [], notes: [], all: false })): Almanac {
   const root = el('div', 'overlay almanac', host);
   root.hidden = true;
   const book = el('div', 'sheet book', root);
@@ -64,10 +74,16 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector): Almanac 
   /** A told line with its names made into links, as HTML. */
   const html = (s: Sector, e: Entry) => esc(told(s, e)).replace(/\u0001([^\u0002]*)\u0002([^\u0003]*)\u0003/g, (_m, r: string, n: string) => link(r, n.replace(/&#\d+;/g, (x) => String.fromCharCode(Number(x.slice(2, -1))))));
 
+  /** Is an entry in the gazetteer: well known, learned in play, or the run over and all of it open. */
+  const isKnown = (e: Entry, at = KNOWN) => {
+    const k = learnedOf();
+    return k.all || e.fame >= at || k.learned.includes(e.id);
+  };
   /** An entry with its "why?" and, when asked, its causes, back as far as the gazetteer knows. */
   const entryRow = (s: Sector, e: Entry, parent: HTMLElement, depth = 0, seen: boolean[] = []) => {
-    const row = el('div', `entry depth${Math.min(depth, 6)}`, parent);
-    row.innerHTML = `<span class="num">${e.year}</span> ${html(s, e)}`;
+    const learned = e.fame < KNOWN && learnedOf().learned.includes(e.id);
+    const row = el('div', `entry depth${Math.min(depth, 6)}${learned ? ' learned' : ''}`, parent);
+    row.innerHTML = `<span class="num">${e.year}</span> ${html(s, e)}${learned ? ` <span class="pencil">${esc(say('alm.learned'))}</span>` : ''}`;
     if (e.causes.length === 0) return;
     const btn = el('button', 'why', row, say('alm.why'));
     const kids = el('div', 'causes', parent);
@@ -81,7 +97,7 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector): Almanac 
       let hidden = false;
       for (const c of e.causes) {
         const ce = s.chronicle[c]!;
-        if (ce.fame < TOLD) {
+        if (!isKnown(ce, TOLD)) {
           hidden = true;
           continue;
         }
@@ -96,7 +112,7 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector): Almanac 
 
   const known = (s: Sector, r: string, parent: HTMLElement) => {
     el('h2', '', parent, say('alm.known'));
-    const es = life(s, r).filter((e) => e.fame >= KNOWN);
+    const es = life(s, r).filter((e) => isKnown(e));
     if (!es.length) el('p', 'note', parent, say('alm.nothingKnown'));
     for (const e of es) entryRow(s, e, parent);
   };
@@ -114,6 +130,7 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector): Almanac 
     page.replaceChildren();
     page.scrollTop = 0;
     tabButtons.forEach((b, i) => b.classList.toggle('on', TABS[i] === what));
+    if (learnedOf().all) el('p', 'note', page, say('alm.allOpen'));
     if (history.length > 1) {
       const back = el('button', 'small back', page, say('alm.back'));
       back.addEventListener('click', () => {
@@ -130,7 +147,7 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector): Almanac 
       list(s.governments.map((g) => ({ r: `#g${g.polity}`, label: nameAt(s, `#g${g.polity}`), note: say(`kind.${s.polities[g.polity]!.kind}`) })));
       return;
     }
-    const knownIn = (r: string) => s.chronicle.some((e) => e.fame >= KNOWN && e.refs.includes(r));
+    const knownIn = (r: string) => s.chronicle.some((e) => isKnown(e) && e.refs.includes(r));
     if (what === 'people') {
       const ps = s.people.filter((p) => knownIn(`#p${p.id}`)).sort((a, b) => (a.died < 0 ? 0 : 1) - (b.died < 0 ? 0 : 1) || a.family.localeCompare(b.family) || a.id - b.id);
       list(ps.map((p) => ({ r: `#p${p.id}`, label: `${p.given} ${p.family}`, note: p.died < 0 ? say(`trade.${p.trade}`) : `${say(`trade.${p.trade}`)}, ${p.born}-${p.died}` })));
@@ -171,6 +188,9 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector): Almanac 
           entryRow(s, e, why);
         }
         el('p', 'note', facts, say('alm.allLegal'));
+        // Her own notes (SPEC 5.8): strictness and corruption are learned by experience, never printed.
+        const n = learnedOf().notes.find((x) => x.polity === g.id);
+        el('p', 'pencil', facts, n ? say('alm.notes', { berths: n.berths, checks: n.checks, bribes: n.bribes }) : say('alm.noNotes'));
         const gov = s.governments.find((x) => x.polity === g.id);
         if (gov && gov.relations.length) {
           el('h2', '', facts, say('alm.relations'));
@@ -178,7 +198,7 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector): Almanac 
             const row = el('div', 'law', facts);
             row.innerHTML = esc(say('alm.relation', { word: say(`rel.${rel.word}`), polity: '\u0004' })).replace('\u0004', link(`#g${rel.other}`, nameAt(s, `#g${rel.other}`)));
             const c = s.chronicle[rel.causes[0]!];
-            if (c && c.fame >= TOLD) entryRow(s, c, row);
+            if (c && isKnown(c, TOLD)) entryRow(s, c, row);
           }
         }
       }

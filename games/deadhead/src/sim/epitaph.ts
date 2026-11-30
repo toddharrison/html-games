@@ -24,13 +24,18 @@ function wantSlots(w: Want | undefined, saved: number): Record<string, string | 
   return { want: `@epitaph.want.${w.id}`, saved, sum: w.sum, met: met ? '@epitaph.met' : money ? '@epitaph.short' : '' };
 }
 
+/** The days of her command by game time `t`, counting the first (the file and the register say the same, M5b). */
+export function commandDays(t: number): number {
+  return Math.floor(t / DAY) + 1;
+}
+
 export function epitaph(s: GameState): LogLine[] {
   const e = s.ending!;
   const me = s.people.find((p) => p.role === 'captain') ?? null;
   const note = me?.note ?? s.deaths.find((d) => d.role === 'captain')?.note ?? -1;
   const out: LogLine[] = [];
   const line = (key: string, slots: Record<string, string | number> = {}) => out.push({ t: e.t, key, slots });
-  const days = Math.floor(e.t / DAY) + 1;
+  const days = commandDays(e.t);
   // Who they were and how long they kept her: the file's line above says how it ended, so this doesn't (M4b).
   line(`epitaph.obit.${e.kind}`, { captain: `#p${note}`, ship: `#s${s.ship.note}`, from: s.year, days, bg: `@epitaph.bg.${s.setup.applicant.background}` });
   const t = s.tally;

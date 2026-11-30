@@ -6,7 +6,7 @@ export const LAW_TEXT: Record<string, string> = {
   'log.customsClean': 'Customs for {gov} have had their look. They stamp your papers and go ashore.',
   'log.arrested': 'The authorities for {auth} find what they were looking for. Charges on the sheet: {sum}.',
   'log.sentenced': 'The court for {auth} gives you a long sentence. The ship goes to auction.',
-  'log.released': 'After {days} days they let you out. The ship is where they left her.',
+  'log.released': 'After {days|n:day:days} they let you out. The ship is where they left her.',
   'log.finesPaid': 'You pay {fine} marks in fines to {auth}. The sheets here are clear.',
   'log.informer': 'The man in the back room had a friend at the harbour office. {gov} has your name: {charge}.',
   'log.backRoom': 'You follow the note in the margin, through a chandler\'s and up a flight of stairs.',
@@ -83,7 +83,7 @@ export const LAW_TEXT: Record<string, string> = {
   'forge.registryHeld': 'You carry a registry already (quality {quality}).',
   'forge.permit': 'A permit for {good}: {price} marks.',
   'forge.buy': 'Buy it',
-  'compartment.head': 'Asked about quietly: a hidden compartment behind the tie-downs, {tons} t, {hours} hours\' work.',
+  'compartment.head': 'Asked about quietly: a hidden compartment behind the tie-downs, {tons} t, {hours|n:hour:hours}\' work.',
   'compartment.row': 'Compartment {n}: {tons} t, grade {grade}, {aboard} t in it.',
   'compartment.fit': 'Grade {grade}: {cost}',
   'log.compartment': 'The yard fits a hidden compartment behind the tie-downs: {tons} t, grade {grade}, {cost} marks. Nobody writes it down.',
@@ -143,7 +143,7 @@ export const LAW_TEXT: Record<string, string> = {
   'wound.grazed': 'grazed',
   'wound.wounded': 'wounded',
   'wound.grave': 'gravely hurt',
-  'log.dying': '{person} is gravely hurt: {hours} hours, without treatment.',
+  'log.dying': '{person} is gravely hurt: {hours|n:hour:hours}, without treatment.',
   'log.treated': '{person} treats {patient} ({chance}%). It will mend.',
   'log.treatFailed': '{person} can\'t stop it yet ({chance}%). Again.',
   'log.doctor': 'A doctor comes aboard for {patient}: {fee} marks.',
@@ -188,9 +188,9 @@ export const LAW_TEXT: Record<string, string> = {
   'notice.nothing': 'Nothing found in the hold. You were wanted, and that was enough.',
   'notice.charges': 'Open charges on the sheet, severity: {sum}.',
   'notice.fine': 'Fines: {fine} marks. The ship is held at the berth until they are paid, at the dock office.',
-  'notice.cell': 'And {days} days in the cells. The calendar runs on without you: payday, the dock fee, the post.',
+  'notice.cell': 'And {days|n:day:days} in the cells. The calendar runs on without you: payday, the dock fee, the post.',
   'notice.ok': 'Noted',
-  'notice.serve': 'Serve the {days} days',
+  'notice.serve': 'Serve the {days|n:day:days}',
 
   // The end (SPEC 4.6).
   'end.sentenced': 'SENTENCED',
@@ -213,10 +213,10 @@ export const LAW_TEXT: Record<string, string> = {
 
   // The epitaph (SPEC 14.4).
   // The obituary tells the life; the file's own line above it says how it ended (M4b: no repeat).
-  'epitaph.obit.free': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and had her paid off {days} days later. It can be done.',
-  'epitaph.obit.repossessed': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and kept her flying {days} days.',
-  'epitaph.obit.sentenced': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and kept her flying {days} days, not always on the right side of things.',
-  'epitaph.obit.dead': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and kept her flying {days} days. Not one more.',
+  'epitaph.obit.free': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and had her paid off {days|n:day:days} later. It can be done.',
+  'epitaph.obit.repossessed': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and kept her flying {days|n:day:days}.',
+  'epitaph.obit.sentenced': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and kept her flying {days|n:day:days}, not always on the right side of things.',
+  'epitaph.obit.dead': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and kept her flying {days|n:day:days}. Not one more.',
   'epitaph.bg.exSoldier': 'once a soldier',
   'epitaph.bg.exSmuggler': 'once a smuggler',
   'epitaph.bg.mechanic': 'a mechanic by trade',

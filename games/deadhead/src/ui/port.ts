@@ -16,12 +16,12 @@ import { say } from '../content/text/text.ts';
 import { DAY } from '../content/tuning.ts';
 import { calendar } from '../sim/clock.ts';
 import { cargoTons, routeBetween, shipClass } from '../sim/course.ts';
-import { payingHere, payRefused, wireFee } from '../sim/debt.ts';
+import { mortgageTerms, payingHere, payRefused, wireFee } from '../sim/debt.ts';
 import { takeRefused } from '../sim/jobs.ts';
 import { buyPrice, lawAt, market, sellPrice } from '../sim/market.ts';
 import { authOf, authoritiesAt, authorityHere, authRef, backRoomFound, backRoomHere, fencePrice, fenceRefused, fineAt, finesRefused, noticeHere, sheetOf, standing, standingWord } from '../sim/law.ts';
 import { COMPARTMENT, PAPERS } from '../content/law.ts';
-import { compartmentPrice, compartmentRefused, forgeryOffer, forgeRefused, hiddenTons, permitFor, permitRefused } from '../sim/papers.ts';
+import { compartmentPrice, compartmentRefused, hiddenTons, permitFor, permitRefused } from '../sim/papers.ts';
 import { dockFee, newsHere, portOf, supplyOffer } from '../sim/port.ts';
 import { tell } from '../sim/sector/tell.ts';
 import type { Command, GameState, Job } from '../sim/state.ts';
@@ -33,6 +33,8 @@ import { haggleChance } from '../sim/commands.ts';
 import { CREDIT } from '../content/credit.ts';
 import { askRefused, creditWord, loanPayRefused } from '../sim/credit.ts';
 import { ratePercent } from './loan.ts';
+import { barPage } from './bar.ts';
+import { outing, salvageRefused, wrecksKnown } from '../sim/salvage.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -49,7 +51,7 @@ export function dateText(s: GameState, t: number): string {
   return say('top.date', { ...c });
 }
 
-export type PortTab = 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'back' | 'yard' | 'outfitter';
+export type PortTab = 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'bar' | 'back' | 'yard' | 'outfitter';
 
 export interface PortPanel {
   root: HTMLElement;
@@ -77,7 +79,9 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
   const page = el('div', 'page', sheet);
   let tab: PortTab = 'dock';
   let key = '';
-  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'lender', 'hall', 'yard', 'outfitter', 'back'];
+  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'lender', 'hall', 'bar', 'yard', 'outfitter', 'back'];
+  /** The contact whose table is open at the bar (UI state), or -1. */
+  let barOpen = -1;
   let bookAt = 0;
   const tabButtons = TABS.map((t) => {
     const b = el('button', 'tab', tabs, say(`port.tab.${t}`));
@@ -120,6 +124,18 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       if (s.setup.terms.credit && all > fill) button(row, say('dock.fillCredit'), { c: 'supply', what, units: all });
     }
     sheetSlip(s);
+    // Wrecks she has word of in this system (SPEC 7.1, M5a): the harbour's chart table, and the way out to her.
+    const sys = s.sector.places[here]!.system;
+    const wrecks = wrecksKnown(s).filter((w) => w.system === sys);
+    if (wrecks.length) {
+      el('h2', '', page, say('dock.wrecks'));
+      for (const w of wrecks) {
+        const row = el('div', 'supply-row', page);
+        const o = outing(s, w.ship, w.system);
+        el('span', '', row, sayIn(s, 'dock.wreck', { ship: `#s${w.ship}`, how: `@dock.wreckHow.${w.how}` }));
+        button(row, say('dock.goOut', { hours: o.hours, fuel: o.fuel }), { c: 'salvage', ship: w.ship, system: w.system }, salvageRefused(s, w.ship, w.system));
+      }
+    }
     el('h2', '', page, say('dock.wait'));
     el('p', 'note', page, say('dock.waitNote'));
     const waits = el('div', 'button-row', page);
@@ -298,20 +314,8 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     });
     if (!any) el('p', 'note', page, say('back.nothing'));
     el('p', 'note', page, say('supply.hold', { n: cargoTons(s), of: shipClass(s).hold }));
-    // Forgeries (SPEC 13.7): a permit for a licensed good here, or a registry that hides a lien and her sheets.
-    const reg = forgeryOffer(s, 'registry');
-    if (reg) {
-      el('div', 'what', page, say('forge.head', { quality: reg.quality }));
-      const row = el('div', 'supply-row', page);
-      el('span', '', row, say(s.law.registry ? 'forge.registryHeld' : 'forge.registry', { price: marks(reg.price), quality: s.law.registry }));
-      button(row, say('forge.buy'), { c: 'forge', what: 'registry' }, forgeRefused(s, 'registry'));
-      const permit = forgeryOffer(s, 'permit')!;
-      for (const good of GOODS.filter((g) => lawAt(s, here, g) === 'licensed')) {
-        const r = el('div', 'supply-row', page);
-        el('span', '', r, say('forge.permit', { good: `@good.${good}`, price: marks(permit.price) }));
-        button(r, say('forge.buy'), { c: 'forge', what: 'permit', good }, forgeRefused(s, 'permit', good));
-      }
-    }
+    // Forgeries are a forger's, at the bar (SPEC 13.7, Q40, M5a).
+    el('p', 'note', page, say('back.forgers'));
   };
 
   const marketTab = (s: GameState) => {
@@ -384,22 +388,26 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
         ? sayIn(s, 'jobs.courier', { place: `#l${j.to}` })
         : sayIn(s, 'jobs.fare', { place: `#l${j.to}`, who: `@${j.who}` });
 
+  /** A job's slip: what, the terms, the penalty, who gives it. */
+  const jobSlip = (pins: HTMLElement, s: GameState, j: Job) => {
+    const slip = el('div', `slip ${j.kind}`, pins);
+    el('div', 'what', slip, jobLine(s, j));
+    const r = routeBetween(s.sector, j.from, j.to);
+    const trip = r ? say('jobs.trip', { days: (r.hours / 24).toFixed(1) }) : '';
+    el('div', '', slip, say('jobs.terms', { pay: marks(j.pay), deadline: dateText(s, j.deadline), days: Math.floor((j.deadline - s.time) / DAY), trip }));
+    if (j.penalty) el('div', 'note', slip, say('jobs.penalty', { penalty: marks(j.penalty) }));
+    el('div', 'note', slip, sayIn(s, 'jobs.giver', { giver: j.giver }));
+    return slip;
+  };
+
   const jobs = (s: GameState) => {
     const port = portOf(s, s.ship.docked!)!;
     if (port.size < 2) el('p', 'note', page, say('jobs.noBoard'));
     else if (!s.board.length) el('p', 'note', page, say('jobs.none'));
     else el('p', 'note', page, say('jobs.head'));
     const pins = el('div', 'slips', page);
-    for (const j of s.board) {
-      const slip = el('div', `slip ${j.kind}`, pins);
-      el('div', 'what', slip, jobLine(s, j));
-      const r = routeBetween(s.sector, j.from, j.to);
-      const trip = r ? say('jobs.trip', { days: (r.hours / 24).toFixed(1) }) : '';
-      el('div', '', slip, say('jobs.terms', { pay: marks(j.pay), deadline: dateText(s, j.deadline), days: Math.floor((j.deadline - s.time) / DAY), trip }));
-      if (j.penalty) el('div', 'note', slip, say('jobs.penalty', { penalty: marks(j.penalty) }));
-      el('div', 'note', slip, sayIn(s, 'jobs.giver', { giver: j.giver }));
-      button(slip, say('jobs.take'), { c: 'take', job: j.id }, takeRefused(s, j.id));
-    }
+    // A contact's slips are on their table at the bar (M5a), not pinned here.
+    for (const j of s.board.filter((x) => x.contact === undefined)) button(jobSlip(pins, s, j), say('jobs.take'), { c: 'take', job: j.id }, takeRefused(s, j.id));
     el('h2', '', page, say('jobs.aboard'));
     if (!s.contracts.length) el('p', 'note', page, say('jobs.aboardNone'));
     for (const j of s.contracts) el('div', 'entry', page, say('jobs.aboardRow', { what: jobLine(s, j), deadline: dateText(s, j.deadline) }));
@@ -412,7 +420,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     const how = payingHere(s);
     el('p', '', page, how === 'desk' ? say('lender.desk') : how === 'wire' ? say('lender.wire', { fee: marks(wireFee(Math.max(d.due, 1))) }) : say('lender.none'));
     el('p', '', page, say('lender.owed', { principal: marks(d.principal), due: marks(d.due), missed: d.missed }));
-    el('p', 'note', page, say('lender.terms', { minimum: marks(MORTGAGE.minimum), fee: marks(MORTGAGE.lateFee) }));
+    el('p', 'note', page, say(s.setup.mode === 'openSky' ? 'lender.termsOpenSky' : 'lender.terms', { minimum: marks(mortgageTerms(s).minimum), fee: marks(MORTGAGE.lateFee) }));
     if (how && d.principal > 0) {
       const row = el('div', 'button-row', page);
       if (d.due > 0) button(row, say('lender.payDue', { due: marks(d.due) }), { c: 'pay', amount: d.due }, payRefused(s, d.due));
@@ -530,13 +538,14 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     else if (tab === 'hall') hall(s);
     else if (tab === 'yard') yardTab(s);
     else if (tab === 'outfitter') outfitterTab(s);
+    else if (tab === 'bar') barPage(s, page, { button, slip: jobSlip, open: barOpen >= 0 ? barOpen : lastSat(s), setOpen: (n) => { barOpen = n; key = ''; draw(s); } });
     else lender(s);
     shown(tab);
   };
 
   /** What the page shows depends on: the place, the time, the money, the hold, the board, the debt. */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}`;
+    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}|${s.contacts.map((c) => `${c.note}:${c.trust}${c.burned ? 'b' : ''}`).join(',')}|${s.board.map((j) => j.id).join(',')}|${s.rumours.length}|${s.stories.length}|${barOpen}|${s.wait}|${s.salvage.stripped.length}`;
 
   return {
     root,
@@ -556,6 +565,17 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       draw(s);
     },
   };
+}
+
+/** The contact here she last sat with (the log says), whose table the bar opens at; -1 if none. */
+function lastSat(s: GameState): number {
+  for (let i = s.log.length - 1; i >= 0; i--) {
+    const l = s.log[i]!;
+    if (l.key !== 'log.contact.sat') continue;
+    const note = Number(String(l.slots?.person ?? '').slice(2));
+    return s.contacts.some((c) => c.note === note && c.place === s.ship.docked) ? note : -1;
+  }
+  return -1;
 }
 
 /** The shoebox and, once the accounts are done, the ledger (SPEC 18.6). */

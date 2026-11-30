@@ -5,6 +5,7 @@
 // advance (SPEC 7.3): signed with the cheapest offer, else put away.
 
 import { CAPTAIN } from '../sim/newGame.ts';
+import { refusal } from '../sim/orders.ts';
 import { getPlan } from '../sim/plans.ts';
 import type { Alert, Command, Contact, GameState } from '../sim/state.ts';
 import { GOODS } from '../content/goods.ts';
@@ -23,6 +24,8 @@ export interface Hands {
   s: GameState;
   issue(cmd: Command): boolean;
   tick(): void;
+  /** The smuggler (SPEC 17.7, M5a): the declaration lists only what is in the open hold. */
+  smuggler?: boolean;
 }
 
 /** The application for an advance (SPEC 7.3): sign with the lowest rate (the first, on a tie), or put it away if nobody lends. */
@@ -47,7 +50,7 @@ export function answerLaw(h: Hands): boolean {
   if (s.fight) return answerFight(h);
   if (s.boarding) return answerBoarding(h);
   const i = s.law.inspection;
-  if (i?.stage === 'declare') return h.issue({ c: 'declare', goods: GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g)), answer: 'comply' });
+  if (i?.stage === 'declare') return h.issue({ c: 'declare', goods: GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g && (!h.smuggler || l.hidden === undefined))), answer: 'comply' });
   if (i) {
     wait(h, () => !s.law.inspection, 200000);
     return true;
@@ -79,7 +82,8 @@ function treat(h: Hands, who: number): boolean {
   const s = h.s;
   const plan = getPlan(s.ship.plan);
   if (s.ship.docked !== null && !doctorRefused(s, who)) return h.issue({ c: 'doctor', patient: who });
-  const medics = s.people.filter((q) => q.id !== who && !treatRefused(s, plan, q.id, who)).sort((a, b) => b.skills.medicine - a.skills.medicine || a.id - b.id);
+  // A hand who would refuse the order (SPEC 9.4) isn't asked: the refusal is spent and nothing else moves (M5a: found as a loop).
+  const medics = s.people.filter((q) => q.id !== who && !treatRefused(s, plan, q.id, who) && !(q.role === 'crew' && refusal(q))).sort((a, b) => b.skills.medicine - a.skills.medicine || a.id - b.id);
   for (const m of medics) {
     if (!h.issue({ c: 'treat', who: m.id, patient: who })) continue;
     const dying = () => s.people.find((q) => q.id === who)?.dying ?? -1;

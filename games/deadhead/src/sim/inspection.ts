@@ -5,6 +5,8 @@
 // papers (permits, forgeries, the registry) and the people aboard are checked at the open hold. What was left
 // off the declaration and found is a false declaration (2 more). Delivery waits until they have gone.
 
+import { checkRumours } from './rumours.ts';
+import { liftFound } from './work.ts';
 import { gearBonus } from './gear.ts';
 import { BLUFF, BRIBE, INSPECTORS, LAW, PAPERS, SEARCH } from '../content/law.ts';
 import { GOODS, type Good } from '../content/goods.ts';
@@ -77,8 +79,13 @@ export function inspectAtBerth(s: GameState, sure = false): void {
   const g = authorityHere(s);
   if (!g) return;
   const roll = nextInt(s.rng.law, 100);
-  if (!sure && roll >= customsChance(s, g)) return;
+  // Her notes (SPEC 5.8, M5a): a berth under this government, and whether it searched her; what she heard of it settled.
   const place = s.ship.docked!;
+  const seen = lawSeenOf(s, g.polity);
+  seen.berths++;
+  checkRumours(s, { patrol: { polity: g.polity, system: s.sector.places[place]!.system } });
+  if (!sure && roll >= customsChance(s, g)) return;
+  seen.checks++;
   const { sum } = standingAt(s, place);
   if (sum >= LAW.wantedAt && s.law.registry <= 0) {
     // Arrested on contact: what is in plain sight in the hold is charged and seized too.
@@ -162,6 +169,7 @@ export function declare(s: GameState, goods: readonly Good[], answer: 'comply' |
     if (pass && answer === 'bribe') {
       spend(s, 'bribes', i.bribe);
       s.tally.bribes++;
+      lawSeenOf(s, i.polity).bribes++;
       addLog(s, 'log.bribed', { sum: i.bribe });
       moment(s, 'moment.bribed', { sum: i.bribe, place: `#l${i.place}` });
       finish(s);
@@ -303,6 +311,8 @@ function lookAt(s: GameState, stop: number, word: boolean): void {
     takeArms(s, g.polity);
     addLog(s, 'log.armsTaken', { gov: `#g${g.polity}` });
   }
+  // A bad idea's passenger (SPEC 7.1, M5a): the government that put them out finds them, and she harboured them.
+  if (liftFound(s, g.polity)) charge('harbouring');
   // The people (SPEC 13.4): a hand wanted by this government is taken off; harbouring, if she knew.
   for (const p of [...s.people]) {
     const past = p.crew?.past;
@@ -350,4 +360,15 @@ function finish(s: GameState): void {
 /** Is a paper of the law's waiting (the declaration, the notice, the collectors), or the inspectors aboard? M4b: or someone alongside, or a fight. */
 export function lawWaiting(s: GameState): boolean {
   return !!s.law.inspection || !!s.law.notice || !!s.law.collector || !!s.boarding || !!s.fight;
+}
+
+/** Her notes on a government (SPEC 5.8, M5a), made the first time she berths under it. */
+function lawSeenOf(s: GameState, polity: number): GameState['lawSeen'][number] {
+  let n = s.lawSeen.find((x) => x.polity === polity);
+  if (!n) {
+    n = { polity, berths: 0, checks: 0, bribes: 0 };
+    s.lawSeen.push(n);
+    s.lawSeen.sort((a, b) => a.polity - b.polity);
+  }
+  return n;
 }

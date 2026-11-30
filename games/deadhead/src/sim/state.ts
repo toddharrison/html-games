@@ -8,6 +8,7 @@ import type { ComponentId } from '../content/ships/format.ts';
 import type { Grade } from '../content/upkeep.ts';
 import type { CreditorKind, Favour, Pledge } from '../content/credit.ts';
 import type { SKILLS } from '../content/start.ts';
+import type { BadIdea, ContactKind } from '../content/living.ts';
 
 export type Skill = (typeof SKILLS)[number];
 import type { Streams } from './rng.ts';
@@ -429,6 +430,91 @@ export interface Job {
   /** A creditor's job (SPEC 7.3): the loan its pay goes against; demanded (signed in at the berth) or offered. Absent on others. */
   loan?: number;
   demanded?: boolean;
+  /**
+   * M5a (SPEC 7.1, 7.2): a contact's job: the person of note it is for; their own goods, not the market's (`stores`);
+   * a load banned where it goes (`smuggle`); the chronicle entry behind it; a bad idea's steps.
+   */
+  contact?: number;
+  stores?: boolean;
+  smuggle?: boolean;
+  why?: number;
+  idea?: IdeaJob;
+}
+
+/** A bad idea (SPEC 7.1, M5a): its kind, the step she is on, each step's port, what fills its slips, the government it crosses. */
+export interface IdeaJob {
+  id: BadIdea;
+  step: number;
+  places: number[];
+  slots: Record<string, string | number>;
+  polity: number;
+  /** The lift's passenger is aboard. */
+  aboard: boolean;
+}
+
+/** A contact (SPEC 7.2, M5a): a person of note she deals with, where, how she met them, and how far they trust her. */
+export interface Acquaintance {
+  note: number;
+  kind: ContactKind;
+  place: number;
+  /** 0-100. */
+  trust: number;
+  met: number;
+  how: 'background' | 'introduced' | 'bar';
+  /** Who introduced them (a person of note), or -1. */
+  by: number;
+  /** Burned (SPEC 7.2): they deal with her no more. */
+  burned: boolean;
+  done: number;
+  failed: number;
+  /** When their jobs were last turned over, an introduction last made, a quiet word last said, a wreck last told; -1 never. */
+  offered: number;
+  intro: number;
+  word: number;
+  wreck: number;
+}
+
+/** What a rumour says (SPEC 14.2): a price paid, a hard search, pirates working a system, a wreck, someone with work, trouble coming. */
+export type Claim =
+  | { k: 'price'; place: number; good: Good; price: number }
+  | { k: 'patrol'; polity: number; system: number }
+  | { k: 'pirates'; band: number; system: number }
+  | { k: 'wreck'; ship: number; system: number }
+  | { k: 'work'; person: number; place: number }
+  | { k: 'politics'; a: number; b: number; what: 'embargo' | 'war' };
+
+/** What is going round the sector (SPEC 14.2): made from the real state at `t`, at a place, citing its cause. */
+export interface Talk {
+  t: number;
+  origin: number;
+  claim: Claim;
+  entry: number;
+}
+
+/** A rumour she heard (SPEC 14.2): where, who told it, the claim as told, and how it turned out. The truth is never shown. */
+export interface Rumour {
+  id: number;
+  t: number;
+  place: number;
+  via: 'bar' | 'contact' | 'crew' | 'post' | 'story';
+  /** Who told it: a person of note, or '' (a stranger at the bar). */
+  source: string;
+  told: 'true' | 'exaggerated' | 'false';
+  claim: Claim;
+  /** When what it says was so (the talk's day). */
+  from: number;
+  entry: number;
+  checked: '' | 'right' | 'stale' | 'overblown' | 'wrong';
+}
+
+/** A story she heard (SPEC 14.3): the entry it tells, how far grown in the telling (0-3), who told it, and the wreck it points at. */
+export interface Heard {
+  t: number;
+  place: number;
+  entry: number;
+  teller: string;
+  step: number;
+  wreck: { ship: number; system: number } | null;
 }
 
 /**
@@ -581,6 +667,9 @@ export interface EventNow {
   odds: number[];
   /** Who plays each crew role (SPEC 14.1): person IDs. */
   cast: Record<string, number>;
+  /** M5a: the job it is a step of (a bad idea, SPEC 7.1), or the wreck it is the outing to (SPEC 7.1, salvage). */
+  job?: number;
+  wreck?: number;
 }
 
 /**
@@ -596,8 +685,8 @@ export interface Charge {
   severity: number;
   t: number;
   place: number;
-  /** '' while open; paid (the fine), or lapsed (time, SPEC 13.3). */
-  cleared: '' | 'paid' | 'lapsed';
+  /** '' while open; paid (the fine), lapsed (time, SPEC 13.3), or a contact's quiet word (SPEC 7.2, M5a). */
+  cleared: '' | 'paid' | 'lapsed' | 'word';
 }
 
 /** An authority's sheet on the captain and ship (SPEC 13.1-13.3): `auth` is `p<place>`, `s<system>`, or `g<polity>`. */
@@ -714,7 +803,7 @@ export interface Ending {
 /** What the run has done, for the file and the bot (SPEC 14.4, 17.7). */
 export interface Tally {
   earned: Record<'haul' | 'courier' | 'fare' | 'trade' | 'event', number>;
-  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep' | 'credit' | 'bribes' | 'papers' | 'medical' | 'gear' | 'pirates', number>;
+  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep' | 'credit' | 'bribes' | 'papers' | 'medical' | 'gear' | 'pirates' | 'favours', number>;
   trips: number;
   /** New debt (SPEC 7.3): loans signed, and the marks borrowed. */
   loans: number;
@@ -738,6 +827,13 @@ export interface Tally {
   collectors: number;
   deaths: number;
   best: number;
+  /** M5a: contacts met; their jobs done; smuggled loads delivered; bad ideas seen through; wrecks stripped; rumours heard. */
+  met: number;
+  contactJobs: number;
+  smuggled: number;
+  ideas: number;
+  salvaged: number;
+  heard: number;
   /** M4b: contacts on the scope (not traders), by kind; chases; escapes; boardings; fights, won and lost; taken in. */
   contacts: number;
   patrols: number;
@@ -910,6 +1006,18 @@ export interface GameState {
   /** Someone alongside with a demand (SPEC 10.7), and a text fight under way (SPEC 15.1). */
   boarding: Boarding | null;
   fight: Fight | null;
+  /** M5a (SPEC 7.2): her contacts, in the order she met them. */
+  contacts: Acquaintance[];
+  /** M5a (SPEC 14.2, 14.3): what is going round the sector, the rumours she has heard (the notebook), the stories. */
+  talk: Talk[];
+  rumours: Rumour[];
+  stories: Heard[];
+  /** Chronicle entries learned in play (SPEC 5.8), sorted: the almanac shows them beside the well known. */
+  learned: number[];
+  /** Salvage (SPEC 7.1): wrecks she has stripped (ships of note), and an outing under way. */
+  salvage: { stripped: number[]; out: { ship: number; system: number; until: number } | null };
+  /** Her notes on each government (SPEC 5.8): berths under it, checks, bribes taken. In polity order. */
+  lawSeen: { polity: number; berths: number; checks: number; bribes: number }[];
   /** Counts the sim's autosave points (SPEC 4.7); the platform saves when it changes. */
   saveMarks: number;
   nextId: number;
@@ -963,6 +1071,11 @@ export type Command =
   | { c: 'fightOver' }
   /** M4b (SPEC 11.6): gear bought at the outfitter's for someone aboard. */
   | { c: 'gear'; who: number; kind: string; quality: number }
+  /** M5a (SPEC 7.2, 14.2): a drink at the bar; sitting with a person of note; asking a contact for something; out to a wreck. */
+  | { c: 'drink' }
+  | { c: 'sit'; who: number }
+  | { c: 'ask'; who: number; what: 'report' | 'intro' | 'word' | 'wreck' | 'credit'; place?: number; sum?: number }
+  | { c: 'salvage'; ship: number; system: number }
   | { c: 'noted' }
   | { c: 'choose'; choice: number }
   | { c: 'flyOn' }

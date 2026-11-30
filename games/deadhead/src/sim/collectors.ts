@@ -17,6 +17,8 @@ import { spend } from './money.ts';
 import { moment } from './moments.ts';
 import { CAPTAIN } from './newGame.ts';
 import type { GameState, Loan } from './state.ts';
+import { MORTGAGE } from '../content/terms.ts';
+import { creditMortgage } from './debt.ts';
 
 /** What a defaulted loan's collectors want: what is due, and their fee. */
 function wanted(l: Loan): { due: number; fee: number } {
@@ -29,6 +31,17 @@ export function collectorsAtBerth(s: GameState): void {
   const here = s.ship.docked;
   if (here === null || s.law.collector || s.law.notice || s.ending) return;
   const sys = s.sector.places[here]!.system;
+  // Open Sky (SPEC 4.4, M5b): three behind on the mortgage, the lender's own people wait in its home system.
+  const d = s.debt;
+  const base = s.sector.orgs[d.lender]?.base ?? -1;
+  if (s.setup.mode === 'openSky' && d.missed >= MORTGAGE.repossessAt && d.due > 0 && base >= 0 && s.sector.places[base]!.system === sys) {
+    s.law.collector = { loan: -1, place: here, due: d.due, fee: Math.floor((d.due * COLLECTORS.feePercent) / 100), t: s.time };
+    s.tally.collectors++;
+    addLog(s, 'log.collectors', { creditor: `#o${d.lender}`, due: d.due });
+    moment(s, 'moment.collectors', { creditor: `#o${d.lender}`, place: `#l${here}` });
+    stopForPaper(s);
+    return;
+  }
   const l = s.credit.loans.find((x) => !x.closed && x.collect && x.due > 0 && s.sector.places[x.base]?.system === sys);
   if (!l) return;
   const w = wanted(l);
@@ -68,12 +81,14 @@ function collectorRefused(s: GameState, answer: string): string | null {
 export function answerCollector(s: GameState, answer: 'pay' | 'cargo' | 'refuse' | 'fight'): boolean {
   if (collectorRefused(s, answer)) return false;
   const c = s.law.collector!;
-  const l = s.credit.loans.find((x) => x.id === c.loan)!;
+  const mortgage = c.loan < 0;
+  const l = mortgage ? null : s.credit.loans.find((x) => x.id === c.loan)!;
+  const creditor = l ? l.creditor : `#o${s.debt.lender}`;
   const sum = c.due + c.fee;
   // M4b: a fight on the dock (SPEC 15.1): her and whoever is by the lock against their two.
   if (answer === 'fight') {
     s.law.collector = null;
-    fightAt(s, { foe: 'collector', who: l.creditor, n: BOARD.crew.collector, quality: BOARD.quality.collector, loan: l.id, polity: -1, sum });
+    fightAt(s, { foe: 'collector', who: creditor, n: BOARD.crew.collector, quality: BOARD.quality.collector, loan: c.loan, polity: -1, sum });
     return true;
   }
   let got = 0;
@@ -90,9 +105,10 @@ export function answerCollector(s: GameState, answer: 'pay' | 'cargo' | 'refuse'
       creditName(s, COLLECTORS.name);
     }
   }
-  // The fee is theirs; the rest goes against the loan.
-  credit(s, l, Math.max(0, Math.min(l.owed, got - c.fee)));
-  addLog(s, `log.collectors.${answer}`, { creditor: l.creditor, got });
+  // The fee is theirs; the rest goes against the loan (or the mortgage).
+  if (l) credit(s, l, Math.max(0, Math.min(l.owed, got - c.fee)));
+  else creditMortgage(s, Math.max(0, Math.min(s.debt.principal, got - c.fee)));
+  addLog(s, `log.collectors.${answer}`, { creditor, got });
   s.law.collector = null;
   s.clock.paused = false;
   s.saveMarks++;

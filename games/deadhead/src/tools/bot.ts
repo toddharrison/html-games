@@ -31,18 +31,18 @@ import { BASE_PRICE, BUNKER_PRICE_PERCENT, FUEL_UNIT, FUEL_UNITS_PER_TON, RATION
 import { GOODS, type Good } from '../content/goods.ts';
 import { MORTGAGE } from '../content/terms.ts';
 import { daysToPayday } from '../sim/clock.ts';
-import { buyPrice, GOOD_INDEX, lawAt, market, worthSelling } from '../sim/market.ts';
+import { buyPrice, GOOD_INDEX, lawAt, market, sellPrice, worthSelling } from '../sim/market.ts';
 import { HOUR, DAY, DAYS_PER_MONTH } from '../content/tuning.ts';
 import { applyCommand, ashore } from '../sim/commands.ts';
 import { cargoTons, estimate, shipClass, type Estimate } from '../sim/course.ts';
-import { payingHere, wireFee } from '../sim/debt.ts';
+import { mortgageTerms, payingHere, wireFee } from '../sim/debt.ts';
 import { choiceRefused, eventById } from '../sim/events.ts';
 import { berthsFree } from '../sim/jobs.ts';
 import { CAPTAIN, newGame } from '../sim/newGame.ts';
 import { fillPlan, fillWatchBill } from '../sim/planner.ts';
 import { timeToRun } from '../sim/flight.ts';
 import { supplyOffer } from '../sim/port.ts';
-import type { Setup } from '../sim/setup.ts';
+import { openSkySetup, presetSetup, type Setup } from '../sim/setup.ts';
 import type { Command, GameState, Job, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { ownTons, sellRefused } from '../sim/trade.ts';
@@ -54,6 +54,15 @@ import { sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
 import { courseRefused } from '../sim/course.ts';
 import { CONDITION_POINT } from '../content/tuning.ts';
 import type { PlanBlock } from '../sim/state.ts';
+import { TRUST } from '../content/living.ts';
+import { contactKindOf, contactOf, peopleHere } from '../sim/trust.ts';
+import { outing, wrecksKnown, yields } from '../sim/salvage.ts';
+import { SPARE_PRICE } from '../content/upkeep.ts';
+import { hiddenTons, stowRefused } from '../sim/papers.ts';
+import type { ContactKind } from '../content/living.ts';
+
+/** M5a: the kinds of contact a careful hauler sits down with: those with honest work. */
+const HONEST: readonly ContactKind[] = ['broker', 'clerk', 'captain', 'quartermaster', 'preacher', 'doctor', 'shipwright'];
 
 /** Bot v4 (tuning of the bot, not the game): spares kept in the racks; yard work under these points; cash kept over a yard bill. */
 const SPARES_KEPT = 4;
@@ -90,6 +99,10 @@ export interface BotOptions {
   terms?: 'wage' | 'share';
   /** Bot v4: keep the ship (maintenance, spares, yards). */
   upkeep?: boolean;
+  /** The smuggler (SPEC 17.7, M5a): runs a fence's loads, stowed in a compartment and left off the declaration. */
+  smuggle?: boolean;
+  /** Open Sky (SPEC 4.4, M5b): the mode's preset; no win, no repossession. */
+  openSky?: boolean;
 }
 
 const BURNS: Burn[] = ['cruise', 'economy'];
@@ -107,7 +120,9 @@ const STOPOVER_DAYS = 0.3;
 
 /** `from`: a seed (on the preset form) or a whole form. */
 export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
-  const s = newGame(from);
+  // The smuggler starts as an ex-smuggler (SPEC 11.4): a compartment, and a fence for a first contact.
+  const base = typeof from === 'string' ? (o.openSky ? openSkySetup(from) : presetSetup(from)) : from;
+  const s = newGame(o.smuggle ? { ...base, applicant: { ...base.applicant, background: 'exSmuggler' } } : base);
   const seed = s.seed;
   const recorded: Recorded[] = [];
   const maxDays = o.maxDays ?? 1800;
@@ -148,7 +163,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
         answerReport({ s, issue, tick });
         if (s.flight && !s.event && s.alerts.length === 0 && s.scope.slip < 0) issue({ c: 'pace', pace: 'lapse' });
       } else if (lawWaiting(s)) {
-        if (!answerLaw({ s, issue, tick })) tick();
+        if (!answerLaw({ s, issue, tick, smuggler: o.smuggle })) tick();
         else if (s.flight && !lawWaiting(s) && !s.event && s.alerts.length === 0) issue({ c: 'pace', pace: 'lapse' });
       }
       else if (s.alerts.length > 0) fix();
@@ -159,6 +174,11 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   };
   const answer = () => {
     const e = eventById(s.event!.id)!;
+    // Out at a wreck (M5a): strip her, carefully.
+    if (e.id === 'salvage.wreck') {
+      issue({ c: 'choose', choice: 0 });
+      return;
+    }
     // Careful: never part with fuel under way (the tank was filled for the trip).
     const ok = e.choices.map((c, i) => !choiceRefused(s, i) && !(s.flight && c.pass.some((f) => f.k === 'fuel' && f.units < 0)));
     if (!ok.includes(true)) ok.forEach((_, i) => (ok[i] = !choiceRefused(s, i)));
@@ -336,6 +356,8 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     const jobs: Job[] = [];
     for (const j of [...s.board].sort((a, b) => b.pay - a.pay || a.id - b.id)) {
       if (j.to !== to || !fits(j, tons, berths)) continue;
+      // M5a: a contact's work, if it is honest (the smuggler runs a fence's loads too); never a bad idea.
+      if (j.idea || (j.smuggle && !o.smuggle)) continue;
       const l = legs(to, tons + (j.kind === 'haul' ? j.tons : 0), true, burn);
       if (!l || l.days * DAY + s.time > j.deadline) continue;
       jobs.push(j);
@@ -346,7 +368,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   };
   /** Cash she must keep: the bill if it falls due before she is back in port, fuel to leave the next port, a floor. */
   const keep = (days: number) => {
-    const billSoon = s.debt.due > 0 || (daysToPayday(s.time) || DAYS_PER_MONTH) <= days + 1 ? Math.max(s.debt.due, MORTGAGE.minimum) : 0;
+    const billSoon = s.debt.due > 0 || (daysToPayday(s.time) || DAYS_PER_MONTH) <= days + 1 ? Math.max(s.debt.due, mortgageTerms(s).minimum) : 0;
     return billSoon + LEAVE_MARGIN * BUNKER_UNIT_PRICE + 500 + owedNow() + (daysToPayday(s.time) <= days + 1 ? wages() : 0);
   };
   /**
@@ -529,6 +551,58 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     }
     return best;
   };
+  /**
+   * M5a (SPEC 7.2): at the bar once a visit: sit with her contacts here whose tables are due (two at most), and
+   * meet one new face in a trade with honest work when she knows fewer than three here.
+   */
+  let satAt = -1;
+  const seeContacts = () => {
+    if (satAt === s.ship.dockedAt) return;
+    satAt = s.ship.dockedAt;
+    const here = s.ship.docked!;
+    const mine = s.contacts.filter((a) => a.place === here && !a.burned);
+    const due = mine.filter((a) => a.offered < 0 || s.time - a.offered >= TRUST.offerEveryDays * DAY).sort((a, b) => b.trust - a.trust || a.note - b.note).slice(0, 2).map((a) => a.note);
+    const kinds: readonly ContactKind[] = o.smuggle ? [...HONEST, 'fence'] : HONEST;
+    const fresh = mine.length < 3 ? peopleHere(s, here).find((n) => !contactOf(s, n) && kinds.includes(contactKindOf(s.sector.people[n]!.trade)!)) : undefined;
+    for (const n of fresh === undefined ? due : [...due, fresh]) {
+      if (issue({ c: 'sit', who: n })) until(() => s.wait === null);
+      if (s.event) answer();
+    }
+  };
+  /**
+   * v4 (SPEC 7.1): out to a wreck she has word of in this system, when what she might strip (half of it, a check
+   * may fail) is worth twice the fuel and the days, and the fuel will stand it.
+   */
+  const salvageHere = () => {
+    if (!o.upkeep) return;
+    const sys = s.sector.places[s.ship.docked!]!.system;
+    const m = market(s, s.ship.docked!);
+    for (const w of wrecksKnown(s).filter((x) => x.system === sys)) {
+      const out = outing(s, w.ship, w.system);
+      const y = yields(s, w.ship);
+      const worth = (y.spares * SPARE_PRICE.salvaged + (y.good && m ? y.tons * sellPrice(s, m, GOOD_INDEX[y.good]) : 0)) / 2;
+      if (worth < 2 * (out.fuel * fuelPrice() + (out.hours / 24) * WORTH_A_DAY)) continue;
+      if (Math.floor(s.ship.fuel / FUEL_UNIT) - out.fuel < LEAVE_MARGIN + 20) continue;
+      if (!issue({ c: 'salvage', ship: w.ship, system: w.system })) continue;
+      until(() => (s.wait === null && s.salvage.out === null) || s.event !== null);
+      while (s.event) answer();
+      return;
+    }
+  };
+  /** The smuggler: a fence's load stowed in the compartments before she casts off. */
+  const stowLoads = () => {
+    if (!o.smuggle) return;
+    const plan = getPlan(s.ship.plan);
+    for (const l of s.ship.cargo.filter((x) => x.hidden === undefined && s.contracts.some((j) => j.id === x.job && j.smuggle))) {
+      for (let i = 0; i < s.ship.compartments.length; i++) {
+        const room = s.ship.compartments[i]!.tons - hiddenTons(s, i);
+        const tons = Math.min(room, l.tons);
+        if (tons <= 0 || stowRefused(s, plan, l.good, tons, i)) continue;
+        if (issue({ c: 'stow', who: CAPTAIN, good: l.good, tons, into: i })) until(() => s.wait === null && s.people[0]!.task?.kind !== 'stow');
+        break;
+      }
+    }
+  };
   /** Where her own load was bought for, and where the jobs aboard go when she has stopped on the way. */
   let bound = -1;
   // The first job goes first (SPEC 4.5): its port is where she is bound from the start.
@@ -551,7 +625,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     }
     // The law at the berth (SPEC 13.4): declare, let them aboard, read the notice, answer the collectors.
     if (lawWaiting(s)) {
-      if (!answerLaw({ s, issue, tick })) tick();
+      if (!answerLaw({ s, issue, tick, smuggler: o.smuggle })) tick();
       continue;
     }
     if (s.alerts.length > 0) {
@@ -588,6 +662,12 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       stuck = true;
       break;
     }
+    seeContacts();
+    salvageHere();
+    if (!goAshore()) {
+      stuck = true;
+      break;
+    }
     // Held for a fine: pay it, or wait for the cash (there is none coming in, so this is the end of her).
     if (s.law.held >= 0 && !issue({ c: 'payFines' })) {
       idle++;
@@ -616,6 +696,11 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     if (trip) {
       for (const j of trip.jobs) issue({ c: 'take', job: j.id });
       for (const b2 of trip.buys) issue({ c: 'buy', good: b2.good, tons: b2.tons });
+      stowLoads();
+      if (!goAshore()) {
+        stuck = true;
+        break;
+      }
       if (trip.buys.length) bound = trip.to;
       goal = trip.next !== trip.to ? trip.to : -1;
     } else if (away) goal = away.next !== away.to ? away.to : -1;
@@ -696,8 +781,10 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   const out: string[] = [];
   const crew = o.crew ?? 0;
   const v = o.upkeep ? 'v4 (keeps the ship)' : crew ? 'v3' : 'v2';
-  out.push(crew ? `Deadhead bot ${v}: careful hauler with ${crew} hand(s) on ${o.terms ?? 'wage'} terms, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`
-    : `Deadhead bot ${o.upkeep ? v : 'v2'}: careful hauler alone, Free and Clear preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`);
+  if (o.smuggle) out.push('The smuggler (SPEC 17.7, M5a): the ex-smuggler\'s background, a fence\'s loads stowed and left off the declaration.');
+  if (o.openSky) out.push(`Open Sky (SPEC 4.4, M5b): half the mortgage at 0.5%, never repossessed, no win; mortgage cleared in ${runs.filter((r) => r.state.debt.principal <= 0).length} of ${runs.length} runs, collectors met in ${runs.filter((r) => r.state.tally.collectors > 0).length}.`);
+  out.push(crew ? `Deadhead bot ${v}: careful hauler with ${crew} hand(s) on ${o.terms ?? 'wage'} terms, ${o.openSky ? 'Open Sky' : 'Free and Clear'} preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`
+    : `Deadhead bot ${o.upkeep ? v : 'v2'}: careful hauler alone, ${o.openSky ? 'Open Sky' : 'Free and Clear'} preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`);
   const by = (k: BotRun['ended']) => runs.filter((r) => r.ended === k);
   out.push(`Endings: free and clear ${by('free').length}, repossessed ${by('repossessed').length}, sentenced ${by('sentenced').length}, dead ${by('dead').length}, still paying at the end ${by('timeUp').length}, stuck ${by('stuck').length}.`);
   const free = by('free').map((r) => r.days);
@@ -735,6 +822,15 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   out.push(met('boarded (pirates, collectors, hunters, the law)', (r) => r.state.tally.boarded));
   out.push(met('in a fight', (r) => r.state.tally.fights));
   out.push(met('taken in by the law', (r) => r.state.tally.escorted));
+  // M5a (SPEC 7.1, 7.2, 14.2): the sector's people and its talk, and what came of them.
+  out.push('A living sector:');
+  out.push(met('met contacts (beyond the first)', (r) => r.state.tally.met - 1));
+  out.push(met('did a contact\'s job', (r) => r.state.tally.contactJobs));
+  out.push(met('ran a smuggled load', (r) => r.state.tally.smuggled));
+  out.push(met('saw a bad idea through', (r) => r.state.tally.ideas));
+  out.push(met('stripped a wreck', (r) => r.state.tally.salvaged));
+  out.push(met('burned a contact', (r) => r.state.contacts.filter((c) => c.burned).length));
+  out.push(met('heard a rumour', (r) => r.state.tally.heard));
   const causes: Record<string, number> = {};
   for (const r of runs) for (const d of r.state.deaths) causes[`${d.role} of ${d.cause}`] = (causes[`${d.role} of ${d.cause}`] ?? 0) + 1;
   out.push(`  deaths by cause: ${Object.keys(causes).sort().map((k) => `${k} ${causes[k]}`).join(', ') || 'none'}`);

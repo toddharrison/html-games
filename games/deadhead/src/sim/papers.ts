@@ -3,12 +3,13 @@
 // fitted at a yard; and cargo stowed into them and out again by someone at the hold's tie-downs, minutes a ton by
 // the cargo gear (which wears by the tons it handles, SPEC 8.4).
 
+import { offers } from './trust.ts';
 import { COMPARTMENT, PAPERS, STOW } from '../content/law.ts';
 import { CHASE } from '../content/trouble.ts';
 import { BASE_PRICE } from '../content/economy.ts';
 import { GOODS, type Good } from '../content/goods.ts';
 import { CONDITION_POINT, HOUR, MINUTE } from '../content/tuning.ts';
-import { authorityHere, backRoomFound } from './law.ts';
+import { authorityHere } from './law.ts';
 import { lawAt } from './market.ts';
 import { addLog } from './log.ts';
 import { spend } from './money.ts';
@@ -17,7 +18,7 @@ import { part, wear } from './ship.ts';
 import { perf } from './upkeep.ts';
 import { yardHere } from './yard.ts';
 import type { Plan } from './deck.ts';
-import type { GameState, Lot, Permit } from './state.ts';
+import type { Acquaintance, GameState, Lot, Permit } from './state.ts';
 
 /** A permit she holds for a good under a government now (a real one first), or null. */
 export function permitFor(s: GameState, polity: number, good: Good): Permit | null {
@@ -45,20 +46,26 @@ export function buyPermit(s: GameState, good: Good): boolean {
   return true;
 }
 
+/** The contact here who forges (SPEC 7.2, 13.7; Q40, M5a: a fence or a fixer who trusts her enough), or null. */
+export function forgerHere(s: GameState): Acquaintance | null {
+  return s.contacts.find((c) => c.place === s.ship.docked && offers(s, c, 'forge')) ?? null;
+}
+
 /**
- * The fence's forgeries (SPEC 13.7, M4: the back room stands in for a contact until M5): their quality by the
- * port's corruption, 1-3, and the price. A permit for a licensed good here; a registry hides a lien and her sheets.
+ * A contact's forgeries (SPEC 13.7, Q40): their quality by the port's corruption, 1-3, a step better from one
+ * who trusts her closely, and the price. A permit for a licensed good here; a registry hides a lien and her sheets.
  */
 export function forgeryOffer(s: GameState, what: 'permit' | 'registry'): { quality: number; price: number } | null {
   const g = authorityHere(s);
-  if (!g || !backRoomFound(s)) return null;
-  const quality = Math.max(1, Math.min(3, 1 + Math.floor(g.corruption.value / 2)));
+  const by = forgerHere(s);
+  if (!g || !by) return null;
+  const quality = Math.max(1, Math.min(3, 1 + Math.floor(g.corruption.value / 2) + (by.trust >= PAPERS.forgerBetter ? 1 : 0)));
   return { quality, price: quality * (what === 'permit' ? PAPERS.forgedPermit : PAPERS.forgedRegistry) };
 }
 
 export function forgeRefused(s: GameState, what: 'permit' | 'registry', good?: Good): string | null {
   const o = forgeryOffer(s, what);
-  if (!o) return 'why.noBackRoom';
+  if (!o) return 'why.noForger';
   if (what === 'permit' && (!good || lawAt(s, s.ship.docked!, good) !== 'licensed')) return 'why.noPermit';
   if (what === 'registry' && s.law.registry >= o.quality) return 'why.havePermit';
   if (o.price > s.money) return 'why.short';

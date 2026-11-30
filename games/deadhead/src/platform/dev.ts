@@ -49,6 +49,8 @@ export interface DevHooks {
   save(): void;
   notice(text: string, warn?: boolean): void;
   openPort(tab: PortTab): void;
+  /** M5a: open the notebook or the gazetteer. */
+  panel(what: 'notebook' | 'almanac'): void;
   course(place: number): void;
   camera(): Camera;
   layout(): DeckLayout;
@@ -337,7 +339,8 @@ export function attachDev(h: DevHooks): () => void {
   window.addEventListener('keydown', toggle);
   refresh();
   if (h.scene) h.save();
-  if (h.ui?.port) h.openPort(h.ui.port);
+  if (h.ui && 'port' in h.ui) h.openPort(h.ui.port);
+  else if (h.ui && 'panel' in h.ui) h.panel(h.ui.panel);
 
   // For scripts (npm run tour): read the run, find a tile's centre on the canvas to click, and the kit's
   // controls. `fireEvent` and `customs` are cheats (recorded, the run marked); the tour's other shortcuts write

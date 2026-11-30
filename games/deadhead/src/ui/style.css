@@ -1843,3 +1843,129 @@ canvas.portrait {
   color: #9fb39a;
   font-size: 11px;
 }
+
+/* M5a: the bar, a contact's table, the notebook (SPEC 18.6): pencil on squared paper. */
+
+.pencil {
+  font-family: 'Comic Sans MS', 'Bradley Hand', cursive;
+  color: #55524a;
+  font-size: 12px;
+}
+
+.entry.learned {
+  color: #3b3524;
+}
+
+.entry .pencil {
+  margin-left: 4px;
+}
+
+.bar-tables {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bar-table {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 6px;
+  border-left: 3px solid transparent;
+}
+
+.bar-table.known {
+  border-left-color: #8a6d3b;
+}
+
+.bar-table.on {
+  background: rgba(138, 109, 59, 0.12);
+}
+
+.bar-table span {
+  flex: 1;
+}
+
+.slip.contact-table {
+  width: auto;
+  margin-top: 10px;
+  max-width: 760px;
+  font-size: 13px;
+}
+
+.contact-table .offers {
+  columns: 2;
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
+
+.contact-table .offers li.shut {
+  color: #8b8268;
+  text-decoration: line-through;
+}
+
+.notebook-page {
+  background:
+    linear-gradient(90deg, transparent 23px, rgba(80, 110, 160, 0.12) 24px, transparent 25px) 0 0 / 24px 24px,
+    linear-gradient(0deg, transparent 23px, rgba(80, 110, 160, 0.12) 24px, transparent 25px) 0 0 / 24px 24px,
+    var(--paper) !important;
+}
+
+.notebook-page .entry {
+  margin: 6px 0;
+}
+
+.entry.rumour.wrong,
+.entry.rumour.overblown {
+  color: #6c5f45;
+}
+
+.entry.contact.burned {
+  text-decoration: line-through;
+  color: #8b8268;
+}
+
+/* M5b: the register of captains (SPEC 16, 18.6). */
+
+.register-overlay {
+  z-index: 40;
+}
+
+.register-row {
+  position: relative;
+  border-bottom: 1px solid #c9b98f;
+  padding: 8px 0 8px 120px;
+  min-height: 48px;
+}
+
+.register-stamp {
+  position: absolute;
+  left: 0;
+  top: 10px;
+  width: 104px;
+  text-align: center;
+  font: bold 10px/1.2 var(--stencil);
+  letter-spacing: 1px;
+  color: #8a2d22;
+  border: 2px solid #8a2d22;
+  padding: 2px 4px;
+  transform: rotate(-4deg);
+  opacity: 0.85;
+}
+
+.register-stamp.free {
+  color: #2d5a2a;
+  border-color: #2d5a2a;
+}
+
+.register-name {
+  font-weight: bold;
+}
+
+.register-unlocks li.got {
+  font-weight: bold;
+}
+
+.register-link {
+  margin-left: 12px;
+}

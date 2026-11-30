@@ -8,7 +8,7 @@ import type { ComponentId } from '../content/ships/format.ts';
 import { CONDITION_POINT, HOUR } from '../content/tuning.ts';
 import { FUEL_UNIT, RATION_UNIT, START_MONEY, START_RATIONS } from '../content/economy.ts';
 import { CLASSES } from '../content/ships/classes.ts';
-import { openDebt } from './debt.ts';
+import { openDebt, principalFor } from './debt.ts';
 import { openMarkets, remember } from './market.ts';
 import { emptyTally } from './money.ts';
 import { makeBoard } from './jobs.ts';
@@ -26,9 +26,11 @@ import type { ComponentState, GameState, Skill } from './state.ts';
 import { AIR_POINT } from './hazards.ts';
 import { giveQuirks, leaveFinds } from './character.ts';
 import { startFor } from './sector/present.ts';
+import { rumourDay } from './rumours.ts';
+import { RUMOUR } from '../content/living.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 11;
+export const SCHEMA = 12;
 
 export const CAPTAIN = 1;
 
@@ -98,7 +100,7 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     board: [],
     contracts: [],
     first: null,
-    debt: openDebt(start.lender, start.price),
+    debt: openDebt(start.lender, principalFor(setup, start.price)),
     credit: { loans: [], form: null, name: 0, burned: [] },
     post: [],
     receipts: [],
@@ -140,6 +142,13 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     scope: { contacts: [], slip: -1, next: 0 },
     boarding: null,
     fight: null,
+    contacts: [],
+    talk: [],
+    rumours: [],
+    stories: [],
+    learned: [],
+    salvage: { stripped: [], out: null },
+    lawSeen: [],
     saveMarks: 0,
     nextId: 1,
   };
@@ -153,5 +162,7 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
   makeBoard(s);
   captainBackground(s);
   makeHall(s, true);
+  // What was going round before she came (SPEC 14.2, M5a): RUMOUR.startDays of talk, dated back.
+  for (let d = RUMOUR.startDays; d > 0; d--) rumourDay(s, d);
   return s;
 }

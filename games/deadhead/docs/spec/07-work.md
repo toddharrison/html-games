@@ -9,7 +9,7 @@ Jobs are generated from the state of the world: a contract to haul medicine exis
 | **Courier** | Something small, far, and urgent | Jobs board, contacts | 1 |
 | **Fare** | Carry a passenger: a berth, rations, and a destination (SPEC 7.4) | Bar, jobs board | 1 |
 | **Smuggle** | A haul the law objects to at one end or the other | Contacts | 1 (M5; from M4 the captain can run contraband as speculative trade) |
-| **Salvage** | Reach a wreck and strip it. Phase 1: an event with checks (SPEC 14.1), paying in parts and goods. Phase 2: a deck plan to board. | Rumours, the chronicle's battle sites | 1 (M5) |
+| **Salvage** | Reach a wreck and strip it. Phase 1: an event with checks (SPEC 14.1), paying in parts and goods (built M5a: [14a](14-living-built.md)). Phase 2: a deck plan to board. | Rumours, the chronicle's battle sites | 1 (M5) |
 | **Bad idea** | A multi-step job from a contact: a lift, a jailbreak, a delivery nobody else would take | Contacts with trust | 1 (M5) |
 | **Bounty** | Find someone and bring them in | Offices, contacts | 2 |
 | **Escort** | Keep another ship alive along a route | Jobs board | 2 |
@@ -25,6 +25,7 @@ Named people at ports, drawn from the living people of note the history left (SP
 - Trust opens what the contact offers: better-paying and less legal jobs, market reports, forged papers (SPEC 13.7), credit, an introduction to another contact, a quiet word that clears a charge.
 - A contact whose trust collapses is **burned**: they stop dealing, and some inform on the captain or send collectors.
 - The run starts with one contact, by the captain's background (SPEC 11.4).
+- **As built at M5a** (provisional): who they are, trust's numbers, what it opens, their jobs and bad ideas, salvage: [14-living-built.md](14-living-built.md).
 
 ## 7.3 Debt
 The ship is mortgaged to a lender at the starting port.
@@ -39,7 +40,7 @@ The ship is mortgaged to a lender at the starting port.
 - **Missed payments** (Free and Clear): the first adds a late fee and a notice. The second puts a lien on the ship: ports in the lender's government impound it on sight until the arrears are paid, and collectors look for it elsewhere (events, and chases from M4). The third is repossession (SPEC 4.6). Catching up clears the count.
 - **Open Sky:** the lien and the collectors, never repossession.
 - **The lender writes.** Letters wait for the captain at ports, and their tone follows the payment record (SPEC 18.6).
-- **Other credit:** a loan from a contact at steep interest, collected personally (M5); new debt from the sector's creditors (7.3.1).
+- **Other credit:** a loan from a contact at steep interest, collected personally (built M5a: [14a](14-living-built.md)); new debt from the sector's creditors (7.3.1).
 
 ### 7.3.1 New debt (SPEC 20, user 2026-11-30; details provisional)
 Every number is *(tuning)*, in `src/content/credit.ts`.

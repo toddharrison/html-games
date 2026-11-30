@@ -239,6 +239,4 @@ export const MONTHLY = {
   strikeDays: [10, 30] as const,
   /** Goods a tariff may be put on: not arms or narcotics, which are a matter of law, not duty. */
   tariffGoods: ['liquor', 'luxuries', 'livestock', 'electronics', 'textiles', 'machinery'] as const,
-  /** Chance in 100 a month a war two years old ends. */
-  peace: 4,
 };

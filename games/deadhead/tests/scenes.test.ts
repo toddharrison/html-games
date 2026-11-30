@@ -22,6 +22,11 @@ describe('jump-to scenes', () => {
           expect(() => playScene(scene.name, seed)).toThrow(/pirate waters/);
           return;
         }
+        // A wreck she has word of may lie beyond a tank's reach of the start (M5a): it says so.
+        if (scene.name === 'salvage' && seed === 'golden-1') {
+          expect(() => playScene(scene.name, seed)).toThrow(/wreck in reach/);
+          return;
+        }
         const r = playScene(scene.name, seed);
         expect(sceneCheck(scene.name, r)).toBeNull();
         expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));

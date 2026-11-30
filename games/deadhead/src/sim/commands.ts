@@ -1,6 +1,10 @@
 // Commands (SPEC 17.4): the only way the UI changes anything. Each is checked and applied at a step
 // boundary; one that can't be carried out is refused (false) and changes nothing.
 
+import { drink } from './rumours.ts';
+import { ask, sit } from './trust.ts';
+import { goOut } from './salvage.ts';
+import { contactLoan } from './credit.ts';
 import { gearBonus } from './gear.ts';
 import { BURN_ORDER } from '../content/economy.ts';
 import { GOODS } from '../content/goods.ts';
@@ -257,6 +261,17 @@ function apply(s: GameState, cmd: Command): boolean {
       return inPort(s) && payFines(s);
     case 'noted':
       return noted(s);
+    // M5a (SPEC 7.2, 14.2, 7.1): the bar, a contact's table, a wreck.
+    case 'drink':
+      return inPort(s) && !s.wait && drink(s);
+    case 'sit':
+      return inPort(s) && !s.wait && Number.isInteger(cmd.who) && sit(s, cmd.who);
+    case 'ask':
+      if (!inPort(s) || !Number.isInteger(cmd.who)) return false;
+      if (cmd.what === 'credit') return Number.isInteger(cmd.sum) && contactLoan(s, cmd.who, cmd.sum!);
+      return (cmd.what === 'report' || cmd.what === 'intro' || cmd.what === 'word' || cmd.what === 'wreck') && ask(s, cmd.who, cmd.what, cmd.place);
+    case 'salvage':
+      return inPort(s) && !s.wait && Number.isInteger(cmd.ship) && Number.isInteger(cmd.system) && goOut(s, cmd.ship, cmd.system);
     case 'declare':
       return Array.isArray(cmd.goods) && declare(s, cmd.goods, cmd.answer);
     case 'permit':

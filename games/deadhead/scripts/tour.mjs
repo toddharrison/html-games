@@ -10,7 +10,7 @@
 // game can be looked at in seconds. Lapses run at the dev panel's 6 h a second.
 //
 //   npm run tour [-- <section...>] [--changed [--threshold P]] [--out dir]
-//     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble
+//     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble sector legacy
 //     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
 //       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
 //   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-1).
@@ -657,6 +657,77 @@ const SECTIONS = [
       await wheel(1, 15, 22, -3);
       await shot('crew-flee');
       console.log(`flee: doors shut ${await state('JSON.stringify(s.doors)')}`);
+    },
+  },
+  {
+    // M5a (SPEC 7.1, 7.2, 14.2, 14.3, 5.8): the bar, a contact's table, the notebook, a rumour followed, a wreck,
+    // a smuggled load, the gazetteer's learned entries and notes.
+    name: 'sector',
+    scene: null,
+    run: async () => {
+      await scene('bar');
+      await shot('bar');
+      console.log(`bar: ${await state("JSON.stringify({ heard: s.rumours.length, contacts: s.contacts.length, stories: s.stories.length })")}`);
+      await b.evaluate("document.querySelector('.port-panel .close').click()");
+      await button('notebook');
+      await sleep(200);
+      await shot('notebook-people');
+      await b.evaluate("[...document.querySelectorAll('.notebook .tabs button')][1].click()");
+      await shot('notebook-heard');
+      await b.evaluate("[...document.querySelectorAll('.notebook .tabs button')][2].click()");
+      await shot('notebook-tales');
+      await b.evaluate("document.querySelector('.notebook .close').click()");
+      await scene('offer');
+      await shot('contact-table');
+      await b.evaluate("document.querySelector('.port-panel .page').scrollTop = 9999");
+      await shot('contact-table-papers');
+      console.log(`offer: ${await state("JSON.stringify(s.board.filter((j) => j.contact !== undefined).map((j) => [j.kind, j.smuggle ? 'smuggle' : '', j.pay]))")}`);
+      await scene('rumour');
+      await shot('rumour-followed');
+      console.log(`rumour: ${await state("JSON.stringify(s.rumours.filter((r) => r.checked).map((r) => [r.claim.k, r.checked]))")}`);
+      await scene('salvage');
+      await shot('wreck');
+      console.log(`salvage: ${await state('s.event?.id')}`);
+      await b.evaluate("[...document.querySelectorAll('.event-overlay button')].find((x) => x.textContent.startsWith('Strip'))?.click()");
+      await sleep(300);
+      await shot('wreck-stripped');
+      await scene('smuggle');
+      await shot('smuggled');
+      console.log(`smuggle: ${await state("JSON.stringify({ smuggled: s.tally.smuggled, declaring: s.law.inspection?.stage ?? '', trust: s.contacts[0].trust })")}`);
+      await scene('almanac');
+      await shot('gazetteer-notes');
+      await b.evaluate("[...document.querySelectorAll('.almanac .page a')][0]?.click()");
+      await sleep(200);
+      await shot('gazetteer-government');
+    },
+  },
+  {
+    // M5b (SPEC 4.4, 16): Open Sky's terms; a run's end into the register; the form after the first run; the
+    // register; the same sector, years later. The register is the page's own (localStorage), cleared first.
+    name: 'legacy',
+    scene: null,
+    run: async () => {
+      await scene('opensky');
+      await shot('opensky-lender');
+      await b.evaluate("localStorage.removeItem('deadhead/legacy')");
+      await scene('death');
+      await b.waitFor("document.querySelector('.file-closed')", 10000);
+      console.log(`legacy: ${await b.evaluate("JSON.stringify(JSON.parse(localStorage.getItem('deadhead/legacy') || '{}').runs?.map((r) => [r.captain, r.ending, r.fate]))")}`);
+      await b.evaluate("[...document.querySelectorAll('.file-closed button')].find((x) => x.classList.contains('sign') || x.textContent.length > 0)?.click()");
+      await b.waitFor("document.querySelector('.application')", 10000);
+      await b.evaluate("document.querySelector('.application .part:last-of-type')?.scrollIntoView()");
+      await shot('form-after');
+      await b.evaluate("document.querySelector('.register-link').click()");
+      await b.waitFor("document.querySelector('.register')", 10000);
+      await shot('register');
+      await b.evaluate("document.querySelector('.register .close').click()");
+      await b.evaluate("[...document.querySelectorAll('.application input[name=again]')].find((x) => x.parentElement.textContent.includes('years later'))?.click()");
+      await shot('form-same');
+      await b.evaluate("document.querySelector('.application .sheet-foot .sign').click()");
+      await b.waitFor('window.deadhead || document.querySelector(".centre canvas")', 60000);
+      await sleep(1500);
+      await shot('years-later');
+      console.log(`again: year ${await b.evaluate("document.querySelector('.top')?.textContent.slice(0, 40)")}`);
     },
   },
 ];

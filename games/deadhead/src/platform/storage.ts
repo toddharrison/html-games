@@ -7,6 +7,7 @@ import type { Camera } from '../render/camera.ts';
 import { decodeSave, encodeSave, type Loaded } from '../sim/save.ts';
 import { withHelp, type Setup } from '../sim/setup.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
+import { emptyLegacy, type Legacy } from '../sim/legacy.ts';
 
 export const RUN_KEY = 'deadhead/run';
 
@@ -113,5 +114,47 @@ export function setSound(store: Store | null, on: boolean): void {
     store?.setItem(SOUND_KEY, on ? 'on' : 'off');
   } catch {
     // Nowhere to keep it: it holds for the page.
+  }
+}
+
+/**
+ * The register of captains (SPEC 16.1, M5b): `deadhead/legacy`, a run's record kept when its save goes. A broken
+ * record is read as empty; a failure to keep it is reported (a text key), never swallowed.
+ */
+const LEGACY_KEY = 'deadhead/legacy';
+
+export function loadLegacy(store: Store | null): Legacy {
+  try {
+    const text = store?.getItem(LEGACY_KEY);
+    if (!text) return emptyLegacy();
+    const r = JSON.parse(text) as Partial<Legacy>;
+    return Array.isArray(r.runs) && Array.isArray(r.unlocks) ? { runs: r.runs, unlocks: r.unlocks, sector: r.sector ?? null, carry: r.carry ?? null } : emptyLegacy();
+  } catch {
+    return emptyLegacy();
+  }
+}
+
+export function saveLegacy(store: Store | null, l: Legacy): string | null {
+  if (!store) return 'save.storage';
+  try {
+    store.setItem(LEGACY_KEY, JSON.stringify(l));
+    return null;
+  } catch {
+    // Too big for the store with the sector in it: keep the register without the sector (the same sector can't be rolled on).
+    try {
+      store.setItem(LEGACY_KEY, JSON.stringify({ ...l, sector: null, carry: null }));
+      return 'legacy.noSector';
+    } catch {
+      return 'save.storage';
+    }
+  }
+}
+
+/** Clearing the register (SPEC 16.4): offered with a confirmation. */
+export function clearLegacy(store: Store | null): void {
+  try {
+    store?.removeItem(LEGACY_KEY);
+  } catch {
+    // Nothing kept, nothing to clear.
   }
 }

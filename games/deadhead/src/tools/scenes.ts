@@ -28,12 +28,14 @@ import { trouble } from '../sim/contacts.ts';
 import { manned } from '../sim/flight.ts';
 import { AIR_POINT, nearestFire } from '../sim/hazards.ts';
 import { outfitter } from '../sim/gear.ts';
+import { wrecksKnown } from '../sim/salvage.ts';
+import { peopleHere } from '../sim/trust.ts';
 
 /** The seed a scene is played on when the URL names none: the tour's. */
 export const SCENE_SEED = 'tour-1';
 
 /** What the page opens over the deck once the scene is reached: one of the port's papers' tabs. */
-export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'back' | 'yard' | 'outfitter' } | null;
+export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'bar' | 'back' | 'yard' | 'outfitter' } | { panel: 'notebook' | 'almanac' } | null;
 
 export interface Scene {
   name: string;
@@ -805,6 +807,161 @@ SCENES.push(
   },
 );
 
+/** M5a: stand drinks at the bar here until `done`, at most `most`; true if it came. */
+function drinkUntil(p: Player, done: () => boolean, most: number): boolean {
+  for (let i = 0; i < most && !done(); i++) {
+    p.goAshore();
+    p.must({ c: 'drink' });
+    p.carryOn(() => p.s.wait === null);
+  }
+  return done();
+}
+
+/** M5a: an hour at someone's table here. */
+function sitWith(p: Player, note: number): void {
+  p.goAshore();
+  p.must({ c: 'sit', who: note });
+  p.carryOn(() => p.s.wait === null);
+}
+
+/** M5a: ashore at a port, sailing there if it is elsewhere (again, if a breakdown has her towed in somewhere else). */
+function toPlace(p: Player, place: number): void {
+  const s = p.s;
+  for (let tries = 0; s.ship.docked !== place; tries++) {
+    if (tries > 3) throw new Error(`never got to ${place}`);
+    p.goAshore();
+    p.bunker(300);
+    const why = courseRefused(s, place, 'cruise');
+    if (why) throw new Error(`can't sail for ${place}: ${why}, ${s.money} marks`);
+    p.castOff(place);
+    p.carryOn(() => s.flight === null && s.wait === null && s.ship.docked !== null);
+  }
+  p.goAshore();
+}
+
+/** M5a: the fence's load on the table here, a tank's reach away, taken, stowed in the compartment, and run there until the declaration comes or it is delivered. */
+function runLoad(p: Player, fence: number): void {
+  const s = p.s;
+  p.issue({ c: 'speed', speed: 2 });
+  const j = s.board.find((x) => x.contact === fence && x.smuggle && (estimate(s, s.ship.docked!, x.to, 'cruise')?.fuel ?? 1e9) <= shipClass(s).tank - 5);
+  if (!j) throw new Error('no load a tank reaches on the fence\'s table');
+  p.must({ c: 'take', job: j.id });
+  const lot = s.ship.cargo.find((l) => l.job === j.id)!;
+  p.must({ c: 'stow', who: CAPTAIN, good: lot.good, tons: Math.min(lot.tons, s.ship.compartments[0]!.tons), into: 0 });
+  p.carryOn(() => s.wait === null && s.people[0]!.task?.kind !== 'stow');
+  p.goAshore();
+  p.bunker(300);
+  p.castOff(j.to);
+  p.carryOn(() => s.law.inspection?.stage === 'declare' || !s.contracts.some((x) => x.id === j.id) || (s.flight === null && s.ship.docked !== null && s.wait === null && !lawWaiting(s)));
+}
+
+/** M5a's scenes (SPEC 7.1, 7.2, 14.2, 14.3, 5.8), each reached by real commands from the seed. */
+SCENES.push(
+  {
+    name: 'bar',
+    about: 'Ashore at the start, a drink stood at the bar: the Bar tab, who sits here, the first contact in the notebook.',
+    ui: { port: 'bar' },
+    play: (p) => {
+      p.issue({ c: 'speed', speed: 2 });
+      drinkUntil(p, () => p.s.tally.spent.favours > 0, 1);
+    },
+  },
+  {
+    name: 'offer',
+    about: 'An ex-smuggler: to the port of the fence she knew from before, and an hour at their table: their offers by trust (40), a load that mustn\'t be looked at if one is to be had, papers made to order.',
+    ui: { port: 'bar' },
+    form: (setup) => {
+      setup.applicant.background = 'exSmuggler';
+    },
+    play: (p) => {
+      p.issue({ c: 'speed', speed: 2 });
+      const a = p.s.contacts[0]!;
+      toPlace(p, a.place);
+      sitWith(p, a.note);
+    },
+  },
+  {
+    name: 'rumour',
+    about: 'Drinks at the start\'s bar until someone says a port in reach is paying for something; there, ashore, the notebook says how it turned out.',
+    ui: { panel: 'notebook' },
+    play: (p) => {
+      const s = p.s;
+      p.issue({ c: 'speed', speed: 2 });
+      const said = () => s.rumours.find((r) => r.claim.k === 'price' && r.claim.place !== s.ship.docked && reachable(s).includes(r.claim.place));
+      p.goAshore();
+      p.bunker(1500);
+      if (!drinkUntil(p, () => !!said(), 20)) throw new Error('nobody spoke of prices in reach');
+      const r = said()!;
+      if (r.claim.k === 'price') toPlace(p, r.claim.place);
+    },
+  },
+  {
+    name: 'salvage',
+    about: 'Word of a wreck (the gazetteer, or drinks until someone speaks of one), in the start\'s system or one a tank reaches; ashore there, out to her from the dock office: the outing\'s end, the wreck on the slip.',
+    ui: null,
+    play: (p) => {
+      const s = p.s;
+      p.issue({ c: 'speed', speed: 2 });
+      p.goAshore();
+      p.bunker(1500);
+      // A port in her system, else one in reach, beside a wreck she has word of.
+      const near = () => {
+        const ports = [s.ship.docked!, ...reachable(s)];
+        for (const w of wrecksKnown(s)) {
+          const at = ports.find((x) => s.sector.places[x]!.system === w.system);
+          if (at !== undefined) return { w, at };
+        }
+        return null;
+      };
+      if (!drinkUntil(p, () => !!near(), 25)) throw new Error('no word of a wreck in reach');
+      const { w, at } = near()!;
+      toPlace(p, at);
+      p.bunker(300);
+      p.must({ c: 'salvage', ship: w.ship, system: w.system });
+      p.until(() => s.event !== null, 600000);
+    },
+  },
+  {
+    name: 'smuggle',
+    about: 'The offer scene, and the fence\'s load taken, stowed in the compartment at the tie-downs, and run to where it is banned: coming in, the declaration on the counter (the load left off it), or delivered.',
+    ui: null,
+    form: (setup) => {
+      setup.applicant.background = 'exSmuggler';
+    },
+    play: (p) => {
+      const a = p.s.contacts[0]!;
+      toPlace(p, a.place);
+      sitWith(p, a.note);
+      runLoad(p, a.note);
+    },
+  },
+  {
+    name: 'almanac',
+    about: 'The bar scene, and an hour with two of the people there: the gazetteer, learned entries marked in pencil, her notes on the government.',
+    ui: { panel: 'almanac' },
+    play: (p) => {
+      const s = p.s;
+      p.issue({ c: 'speed', speed: 2 });
+      drinkUntil(p, () => s.tally.spent.favours > 0, 1);
+      for (const n of peopleHere(s, s.ship.docked!).slice(0, 2)) sitWith(p, n);
+    },
+  },
+);
+
+/** M5b's scene (SPEC 4.4): Open Sky's terms at the lender's desk. */
+SCENES.push({
+  name: 'opensky',
+  about: 'An Open Sky start (half the price at 0.5%, never repossessed, no win): ashore at the start, the Lender tab.',
+  ui: { port: 'lender' },
+  form: (setup) => {
+    setup.mode = 'openSky';
+  },
+  play: (p) => {
+    p.issue({ c: 'speed', speed: 2 });
+    p.goAshore();
+  },
+});
+
 function sceneByName(name: string): Scene | undefined {
   return SCENES.find((x) => x.name === name);
 }
@@ -895,6 +1052,20 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
       return ok(ashore(s) && s.people[0]!.gear.some((g) => g.kind === 'vest'), 'no vest bought');
     case 'flee':
       return ok(s.log.some((l) => l.key === 'log.fleeAir' || l.key === 'log.fleeFire'), 'nobody got out of the fire');
+    case 'bar':
+      return ok(ashore(s) && s.tally.spent.favours > 0, 'no drink stood');
+    case 'offer':
+      return ok(ashore(s) && s.contacts[0]!.kind === 'fence' && s.contacts[0]!.offered >= 0, 'not at the fence\'s table');
+    case 'rumour':
+      return ok(ashore(s) && s.rumours.some((x) => x.claim.k === 'price' && x.checked !== ''), 'no rumour settled');
+    case 'salvage':
+      return ok(s.event?.id === 'salvage.wreck' || s.event?.id === 'salvage.nothing', 'not at a wreck');
+    case 'smuggle':
+      return ok(s.tally.smuggled > 0 || (s.law.inspection?.stage === 'declare' && s.contracts.some((j) => j.smuggle)), 'no smuggled load run');
+    case 'almanac':
+      return ok(ashore(s) && s.contacts.length >= 2, 'nobody met');
+    case 'opensky':
+      return ok(ashore(s) && s.setup.mode === 'openSky', 'not ashore on Open Sky');
     case 'whippet':
     case 'bullock':
       return ok(s.ship.plan === name && !!s.flight, `not under way in a ${name}`);

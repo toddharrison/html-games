@@ -9,6 +9,8 @@ import {
   OUTPUT_MARGIN, OUTPUT_SCALE, SHORT_USE, STALLED_SHARE, TARGET_DAYS, TARGET_FLOOR, TARIFF_PERCENT, TRAFFIC, USE_PER_SIZE, WARM_UP_DAYS,
 } from '../content/economy.ts';
 import { GOODS, INDUSTRIES, type Good } from '../content/goods.ts';
+import { LIVING_POLITICS } from '../content/living.ts';
+import { DAY } from '../content/tuning.ts';
 import { clamp } from './math.ts';
 import { nextRange } from './rng.ts';
 import type { Place, Sector } from './sector/types.ts';
@@ -159,8 +161,11 @@ export function worthSelling(s: GameState, m: Market, i: number, tons: number): 
 
 /** Note the prices where she is docked (SPEC 6.5): live while docked, remembered once she has gone. */
 export function remember(s: GameState): void {
-  const place = s.ship.docked;
-  if (place === null) return;
+  if (s.ship.docked !== null) rememberAt(s, s.ship.docked);
+}
+
+/** Note a port's prices as they are now (where she is, or a market report bought from a contact, SPEC 14.2). */
+export function rememberAt(s: GameState, place: number): void {
   const m = market(s, place);
   if (!m) return;
   const k: Known = { place, t: s.time, buy: GOODS.map((_, i) => buyPrice(s, m, i)), sell: GOODS.map((_, i) => sellPrice(s, m, i)) };
@@ -189,6 +194,7 @@ export function cut(s: GameState, a: number, b: number, lane: number): boolean {
 /** One day of every market: works, people, then traffic (SPEC 6.2, 6.4). Ports in ID order. */
 export function marketDay(s: GameState): void {
   const sec = s.sector;
+  const front = fronts(s);
   for (const m of s.markets) {
     const p = sec.places[m.place]!;
     const stopped = s.strikes.filter((x) => x.place === p.id && x.until > s.time).map((x) => x.kind);
@@ -214,7 +220,9 @@ export function marketDay(s: GameState): void {
       const per = (PEOPLE_USE[g] ?? 0) + (hard ? HARD_GROUND_USE[g] ?? 0 : 0);
       // People go short when it's dear: use falls with the stock, to SHORT_USE percent at none.
       const r = m.target[i] ? Math.min(100, Math.floor((m.stock[i]! * 100) / m.target[i]!)) : 100;
-      const want = Math.floor((p.pop * per * (SHORT_USE + Math.floor(((100 - SHORT_USE) * r) / 100))) / 100000);
+      let want = Math.floor((p.pop * per * (SHORT_USE + Math.floor(((100 - SHORT_USE) * r) / 100))) / 100000);
+      // A front (SPEC 5.9, M5a): a war wants arms, medicine, fuel, and food.
+      if (front.includes(p.system) && LIVING_POLITICS.frontGoods.includes(g)) want = Math.floor((want * (100 + LIVING_POLITICS.frontUse)) / 100);
       m.stock[i] = Math.max(0, m.stock[i]! - want);
     });
   }
@@ -240,6 +248,25 @@ export function marketDay(s: GameState): void {
       flow(from, to, i, k);
     }
   }
+}
+
+/**
+ * The systems at the front (SPEC 5.9, M5a): each live war's goal's and its blockade's, and where a battle's news
+ * is fresh (LIVING_POLITICS.frontDays).
+ */
+export function fronts(s: GameState): number[] {
+  const sec = s.sector;
+  const out: number[] = [];
+  const add = (x: number) => {
+    if (x >= 0 && !out.includes(x)) out.push(x);
+  };
+  for (const w of sec.wars) {
+    if (w.ended >= 0) continue;
+    add(sec.places[w.goal]!.system);
+    add(w.blockade);
+  }
+  for (const n of s.news) if (s.time - n.t < LIVING_POLITICS.frontDays * DAY && sec.chronicle[n.entry]!.kind.startsWith('battle')) add(n.system);
+  return out.sort((a, b) => a - b);
 }
 
 /** Stock over target, per thousand. */

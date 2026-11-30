@@ -1,19 +1,22 @@
 // History in play (SPEC 5.5, 5.2.6): on the 1st of each month the sector's own model takes a step. People of
 // note grow old and die, and their offices pass on; relations drift; and 0-2 notable events happen, each
 // with its causes in the present: an embargo or its lifting, a tariff, a crackdown or an amnesty, a strike,
-// a border incident, a peace. Their effects reach the markets (traffic cut, works stopped) and the law.
-// Rolls on the `politics` stream. Entries are dated in the run's own month, and the news of them travels.
+// a border incident. Then (M5a) the history's own conflict rules at a monthly grain: wars declared and fought,
+// places taken, blockades, peace, risings. Their effects reach the markets (traffic cut, works stopped, a war
+// economy at a front) and the law. Rolls on the `politics` stream. Entries are dated in the run's own month,
+// and the news of them travels.
 
 import { MONTHLY, PEOPLE } from '../../content/sector.ts';
 import { calendar } from '../clock.ts';
 import { DAY } from '../../content/tuning.ts';
-import { chance, nextInt, nextRange, pick } from '../rng.ts';
+import { nextInt, nextRange, pick } from '../rng.ts';
 import type { GameState } from '../state.ts';
-import { makePeace } from './conflict.ts';
+import { conflictYear } from './conflict.ts';
+import { LIVING_POLITICS } from '../../content/living.ts';
 import { kill } from './people.ts';
 import { neighbours, setLaw } from './polities.ts';
 import { governments } from './present.ts';
-import { ageOf, alive, cite, holdings, livingPlaces, livingPolities, record, ref, type World } from './world.ts';
+import { ageOf, alive, cite, holdings, hops, livingPlaces, livingPolities, record, ref, type World } from './world.ts';
 
 type Act = { weight: number; run: () => number };
 
@@ -127,10 +130,6 @@ export function monthStep(s: GameState): void {
       return e;
     } });
   }
-  for (const war of sec.wars) {
-    if (war.ended >= 0 || w.year - war.started < 2) continue;
-    acts.push({ weight: 1, run: () => (chance(w.h, MONTHLY.peace, 100) ? (makePeace(w, war.id), war.endEntry) : -1) });
-  }
 
   const n = nextRange(w.h, MONTHLY.events[0], MONTHLY.events[1]);
   for (let k = 0; k < n && acts.length; k++) {
@@ -141,6 +140,20 @@ export function monthStep(s: GameState): void {
     acts.splice(i, 1)[0]!.run();
   }
   s.strikes = s.strikes.filter((x) => x.until > s.time);
+
+  // M5a: the history's conflict at a monthly grain (SPEC 5.5, 5.9): wars begin and are fought, places change
+  // hands, blockades start and end, peace is made, places rise. Ports taken answer to their new owners.
+  w.per = LIVING_POLITICS.perYear;
+  w.since = first;
+  conflictYear(w);
+  for (const port of sec.ports) {
+    const p = sec.places[port.place]!;
+    if (p.abandoned >= 0) continue;
+    const g = p.owner >= 0 ? sec.polities[p.owner]! : null;
+    port.authority = g ? 'government' : p.role === 'haven' || p.pop < 400 ? 'none' : 'local';
+    port.authorityEntry = p.ownerEntry;
+    port.farFromCapital = g && hops(w, sec.places[g.capital]!.system, p.system) >= 2 ? 1 : 0;
+  }
 
   // Everything written this month is dated this month, and its news starts to travel.
   for (let id = first; id < sec.chronicle.length; id++) {

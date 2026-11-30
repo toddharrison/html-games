@@ -27,8 +27,8 @@ export interface InputDeps {
   /** Who takes orders from deck clicks (SPEC 9.4), and choosing them. */
   selected(): number;
   select(who: number): void;
-  /** Keys for the panels: M the map, A the gazetteer. */
-  key(k: 'map' | 'almanac' | 'escape'): boolean;
+  /** Keys for the panels: M the map, A the gazetteer, N the notebook. */
+  key(k: 'map' | 'almanac' | 'notebook' | 'escape'): boolean;
 }
 
 export interface Input {
@@ -161,6 +161,8 @@ export function bindInput(d: InputDeps): Input {
       d.key('map');
     } else if (e.key === 'a' || e.key === 'A') {
       d.key('almanac');
+    } else if (e.key === 'n' || e.key === 'N') {
+      d.key('notebook');
     } else if (e.key === 'Escape') {
       if (menu.hidden) d.key('escape');
       closeMenu();

@@ -18,6 +18,15 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
 
 const marks = (n: number) => Math.round(n).toLocaleString('en-GB');
 
+/** The epitaph's lines in words (the file, and the register of captains, SPEC 16.1): sums of money as marks, the rest as they are. */
+export function epitaphWords(s: GameState): string[] {
+  const money = ['principal', 'loans', 'earned', 'pay', 'sum', 'saved'];
+  return epitaph(s).map((l) => {
+    const slots = Object.fromEntries(Object.entries(l.slots ?? {}).map(([k, v]) => [k, typeof v === 'number' && money.includes(k) ? marks(v) : v]));
+    return sayIn(s, l.key, slots).replace(/\s+$/, '');
+  });
+}
+
 export function openEnding(host: HTMLElement, s: GameState, on: { flyOn(): void; again(): void }): HTMLElement {
   const root = el('div', 'overlay ending', host);
   const file = el('div', 'sheet file-closed', root);
@@ -37,12 +46,7 @@ export function openEnding(host: HTMLElement, s: GameState, on: { flyOn(): void;
   // The epitaph (SPEC 14.4): the obituary, the moments, the hands, the ship.
   el('h2', '', file, say('end.epitaph'));
   const ep = el('div', 'epitaph', file);
-  // Sums of money read as marks do (1,000s), the rest as they are.
-  const money = ['principal', 'loans', 'earned', 'pay', 'sum', 'saved'];
-  for (const l of epitaph(s)) {
-    const slots = Object.fromEntries(Object.entries(l.slots ?? {}).map(([k, v]) => [k, typeof v === 'number' && money.includes(k) ? marks(v) : v]));
-    el('p', '', ep, sayIn(s, l.key, slots).replace(/\s+$/, ''));
-  }
+  for (const line of epitaphWords(s)) el('p', '', ep, line);
   const row = el('div', 'button-row', file);
   if (kind === 'free') {
     const fly = el('button', 'sign', row, say('end.flyOn'));

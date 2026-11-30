@@ -9,6 +9,7 @@
 // of the hatch lightens her (and pirates may stop for it). She gets away by outlasting their patience, opening
 // the range past their sensors, or reaching a port's approach; caught (or hove to), they come alongside.
 
+import { checkRumours } from './rumours.ts';
 import { BOARD, CHASE, COMES, SEEN, SPEED } from '../content/trouble.ts';
 import { LAW } from '../content/law.ts';
 import { BASE_PRICE } from '../content/economy.ts';
@@ -150,7 +151,9 @@ function rollContacts(s: GameState): void {
     const haven = sec.places[o.base];
     if (!haven || haven.abandoned >= 0) continue;
     const near = haven.system === at.system ? COMES.pirates : sec.lanes.some((l) => l.charted >= 0 && ((l.a === haven.system && l.b === at.system) || (l.b === haven.system && l.a === at.system))) ? COMES.piratesNear : 0;
-    if (!near || !day((near * lane) / 100)) continue;
+    // The form's many pirates (SPEC 4.5, unlocked at M5b): twice as often.
+    const many = s.setup.trouble?.pirates === 'many' ? 2 : 1;
+    if (!near || !day((near * lane * many) / 100)) continue;
     found.push(() => {
       const head = o.head >= 0 && alive(sec.people[o.head]!) ? o.head : -1;
       const wants = s.ship.cargo.length === 0 && s.money < 500 ? 'pass' : 'cargo';
@@ -337,7 +340,12 @@ function seen(s: GameState, c: Contact): void {
   }
   s.tally.contacts++;
   if (c.kind === 'patrol') s.tally.patrols++;
-  if (c.kind === 'pirate') s.tally.pirates++;
+  if (c.kind === 'pirate') {
+    s.tally.pirates++;
+    // What she heard of a band working these parts is settled (SPEC 14.2, M5a).
+    const base = s.sector.orgs[Number(c.who.slice(2))]?.base ?? -1;
+    if (base >= 0) checkRumours(s, { pirates: s.sector.places[base]!.system });
+  }
   const h = hoursOut(s, c);
   addLog(s, 'log.contact.seen', { who: whoSlot(c), km: Math.floor(c.range / KM), hours: h < 0 ? '?' : h.toFixed(1) });
   if (h >= SPEED.lateHours) report(s, c);

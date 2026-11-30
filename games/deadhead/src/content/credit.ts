@@ -3,7 +3,7 @@
 // "made while building new debt"): build as written, report the bot's numbers, change only when asked.
 
 /** Who lends (SPEC 7.3): each is a real entity of the sector (an org of that kind, or a private person of note). */
-const CREDITOR_KINDS = ['lender', 'company', 'house', 'congregation', 'shark', 'band'] as const;
+const CREDITOR_KINDS = ['lender', 'company', 'house', 'congregation', 'contact', 'shark', 'band'] as const;
 export type CreditorKind = (typeof CREDITOR_KINDS)[number];
 
 /** What is put up (SPEC 7.3): nothing, a share of every job's pay, her own cargo, or a second claim on the ship. */
@@ -37,6 +37,8 @@ export const CREDITORS: Record<CreditorKind, CreditorTerms> = {
   company: { rateBp: 300, months: 4, most: 6000, pledge: 'share', favour: 'haul', minName: -15, minds: 'lien', worseBp: 150, reach: 0 },
   house: { rateBp: 250, months: 6, most: 10000, pledge: 'ship', favour: 'courier', minName: -25, minds: 'lien', worseBp: 150, reach: 0 },
   congregation: { rateBp: 100, months: 6, most: 3000, pledge: 'none', favour: 'fare', minName: -40, minds: 'nothing', worseBp: 50, reach: 0 },
+  /** M5a (SPEC 7.2, 7.3): a contact who trusts her, at steep interest, collected personally; nothing put up, their word against hers. */
+  contact: { rateBp: 400, months: 4, most: 3000, pledge: 'none', favour: 'none', minName: -100, minds: 'nothing', worseBp: 200, reach: 0 },
   shark: { rateBp: 600, months: 3, most: 4000, pledge: 'cargo', favour: 'courier', minName: -100, minds: 'nothing', worseBp: 200, reach: 0 },
   band: { rateBp: 800, months: 3, most: 6000, pledge: 'cargo', favour: 'backroom', minName: -100, minds: 'nothing', worseBp: 300, reach: 1 },
 };

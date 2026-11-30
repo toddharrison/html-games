@@ -8,7 +8,14 @@ export const BACKGROUNDS = {
   exSoldier: { fighting: 3, gunnery: 2, piloting: 1 },
   exSmuggler: { piloting: 3, talking: 2, mechanics: 1 },
   purser: { talking: 3, medicine: 1, piloting: 1 },
+  // M5b (SPEC 16.2): unlocked by what earlier runs did (content/legacy.ts UNLOCKS).
+  drifter: { piloting: 2, talking: 1, mechanics: 1, cooking: 1 },
+  lawyer: { talking: 3, medicine: 1, piloting: 1 },
+  salvor: { mechanics: 2, piloting: 2 },
 } as const;
+
+/** The backgrounds on the form from the first run (SPEC 16.2); the rest are unlocked. */
+export const OPEN_BACKGROUNDS = ['mechanic', 'exSoldier', 'exSmuggler', 'purser'] as const;
 
 /**
  * SPEC 11.4: each background's past (drawn from the chronicle like a crew member's, the second if the sector
@@ -18,10 +25,15 @@ export const BACKGROUNDS = {
  * Numbers *(tuning)*.
  */
 export const EDGES = {
-  mechanic: { past: ['wreck', 'exCaptain'], contact: 'shipwright', spread: 0, freight: 0, nerve: 100 },
-  exSoldier: { past: ['veteran', 'deserter'], contact: 'quartermaster', spread: 0, freight: 0, nerve: 50 },
-  exSmuggler: { past: ['wanted', 'owes'], contact: 'fence', spread: 0, freight: 0, nerve: 100 },
-  purser: { past: ['owes', 'exLaw'], contact: 'broker', spread: 2, freight: 10, nerve: 100 },
+  mechanic: { past: ['wreck', 'exCaptain'], contact: 'shipwright', spread: 0, freight: 0, nerve: 100, word: 0, salvage: 0 },
+  exSoldier: { past: ['veteran', 'deserter'], contact: 'quartermaster', spread: 0, freight: 0, nerve: 50, word: 0, salvage: 0 },
+  exSmuggler: { past: ['wanted', 'owes'], contact: 'fence', spread: 0, freight: 0, nerve: 100, word: 0, salvage: 0 },
+  purser: { past: ['owes', 'exLaw'], contact: 'broker', spread: 2, freight: 10, nerve: 100, word: 0, salvage: 0 },
+  // M5b: the drifter knows a captain; the lawyer a harbour clerk, and gets a quiet word 20 points of trust sooner
+  // (`word`); the salvor a prospector, and strips a quarter more from a wreck (`salvage`, percent).
+  drifter: { past: ['exCaptain', 'owes'], contact: 'captain', spread: 0, freight: 0, nerve: 100, word: 0, salvage: 0 },
+  lawyer: { past: ['exLaw', 'owes'], contact: 'clerk', spread: 0, freight: 0, nerve: 100, word: 20, salvage: 0 },
+  salvor: { past: ['wreck', 'exCaptain'], contact: 'prospector', spread: 0, freight: 0, nerve: 100, word: 0, salvage: 25 },
 } as const;
 
 export const SKILLS = ['fighting', 'gunnery', 'piloting', 'talking', 'mechanics', 'cooking', 'medicine'] as const;

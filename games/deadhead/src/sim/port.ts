@@ -23,6 +23,8 @@ import { getPlan } from './plans.ts';
 import { settleTow } from './adrift.ts';
 import { shortOfCash } from './money.ts';
 import { creditArrival, refuseFavours } from './credit.ts';
+import { checkRumours } from './rumours.ts';
+import { ideaHere } from './work.ts';
 
 export function portOf(s: GameState, place: number) {
   return s.sector.ports.find((p) => p.place === place) ?? null;
@@ -52,6 +54,9 @@ export function arrive(s: GameState, place: number): void {
   banter(s, getPlan(s.ship.plan), 'arrive', { place: `#l${place}` });
   collectPost(s);
   hearNews(s);
+  // M5a: what she sees for herself settles what she heard (SPEC 14.2); a bad idea's step here (SPEC 7.1).
+  checkRumours(s, { place, news: true });
+  ideaHere(s);
   rollArrival(s);
   // A captain who dropped asleep under way sleeps through the docking: the hours pass until they are any use (SPEC 10.6).
   const me = s.people.find((p) => p.role === 'captain');

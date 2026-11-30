@@ -29,6 +29,18 @@ import { fixturesOf } from './deck.ts';
 import { hullSkin, raiseFault } from './upkeep.ts';
 import { buyPassingFuel, callTow, canCall, passingFuel, towFee, waitAdrift } from './adrift.ts';
 import { ADRIFT } from '../content/upkeep.ts';
+import type { EventNow } from './state.ts';
+import { ideaMoves } from './work.ts';
+import { addCharge, chargeHere } from './law.ts';
+import { strip } from './salvage.ts';
+import { contactOf, meet, moveTrust, peopleHere } from './trust.ts';
+import { fronts } from './market.ts';
+import { standingAt } from './law.ts';
+import { LAW } from '../content/law.ts';
+import { calendar } from './clock.ts';
+import { wrecksKnown } from './salvage.ts';
+import { hear, keep, wreckLies } from './rumours.ts';
+import { tellStory } from './stories.ts';
 
 export function eventById(id: string): EventData | undefined {
   return EVENTS.find((e) => e.id === id);
@@ -85,7 +97,76 @@ export function holds(s: GameState, c: Cond, cast: Record<string, number> = {}):
       return s.flight?.deadhead === true;
     case 'trips':
       return s.tally.trips >= c.min;
+    case 'contactHere':
+      return contactNear(s, c.min) !== null;
+    case 'strangerHere':
+      return strangerNear(s) !== null;
+    case 'front': {
+      const at = placeNow(s);
+      return at >= 0 && fronts(s).includes(s.sector.places[at]!.system);
+    }
+    case 'war':
+      return s.sector.wars.some((w) => w.ended < 0);
+    case 'trouble': {
+      const at = placeNow(s);
+      if (at < 0) return false;
+      const p = s.sector.places[at]!;
+      if (c.what === 'strike') return s.strikes.some((x) => x.place === at && x.until > s.time);
+      if (c.what === 'plague') return p.plague >= 0 && s.sector.chronicle[p.plague]!.year >= s.sector.year - 1;
+      return p.hunger > 0;
+    }
+    case 'wanted':
+      return s.ship.docked !== null && standingAt(s, s.ship.docked).sum >= LAW.wantedAt;
+    case 'hidden':
+      return s.ship.cargo.some((l) => l.hidden !== undefined);
+    case 'formerHere':
+      return formerNear(s) !== null;
+    case 'wreckNear':
+      return wreckNear(s) !== null;
+    case 'founding': {
+      const at = placeNow(s);
+      const e = at >= 0 ? s.sector.chronicle[s.sector.places[at]!.entry] : undefined;
+      return !!e && e.month === calendar(s.time, s.year).month;
+    }
+    case 'heard':
+      return s.tally.heard >= c.min;
   }
+}
+
+// ---- M5b: who and what is near, for the conditions and the slots ----
+
+/** Where she is: docked, or the place she left under way; -1 if neither. */
+function placeNow(s: GameState): number {
+  return s.ship.docked ?? s.flight?.from ?? -1;
+}
+
+/** The contact here (docked; under way, anywhere: they call) who trusts her most, at least `min`; or null. */
+function contactNear(s: GameState, min: number): number | null {
+  const at = s.ship.docked;
+  const c = s.contacts.filter((a) => !a.burned && a.trust >= min && (at === null || a.place === at) && alive(s.sector.people[a.note]!)).sort((a, b) => b.trust - a.trust || a.note - b.note)[0];
+  return c ? c.note : null;
+}
+
+/** The first person of note at the bar here she hasn't met. */
+function strangerNear(s: GameState): number | null {
+  if (s.ship.docked === null) return null;
+  return peopleHere(s, s.ship.docked).find((n) => !contactOf(s, n)) ?? null;
+}
+
+/** A former hand ashore here who bears no grudge. */
+function formerNear(s: GameState): number | null {
+  const f = s.former.find((x) => x.place === s.ship.docked && !x.grudge && x.how !== 'arrested' && alive(s.sector.people[x.hand.note]!));
+  return f ? f.hand.note : null;
+}
+
+/** A wreck in the system she is in (or left) that she has no word of. */
+function wreckNear(s: GameState): number | null {
+  const at = placeNow(s);
+  if (at < 0) return null;
+  const sys = s.sector.places[at]!.system;
+  const known = wrecksKnown(s).map((w) => w.ship);
+  const sh = s.sector.ships.find((x) => x.wreck?.system === sys && wreckLies(s, x.id, sys) && !known.includes(x.id) && x.lostEntry >= 0);
+  return sh ? sh.id : null;
 }
 
 /** Does a crew member fit a role's filter, given the roles already cast? */
@@ -158,6 +239,17 @@ function slotsFor(s: GameState, e: EventData, cast: Record<string, number>): Rec
   const slots: Record<string, string | number> = { place: at >= 0 ? `#l${at}` : '' };
   const lot = s.ship.cargo[0];
   if (lot) slots.good = `@good.${lot.good}`;
+  // M5b: who and what is near, for the events that name them.
+  const contact = contactNear(s, 0);
+  if (contact !== null) slots.contact = `#p${contact}`;
+  const stranger = strangerNear(s);
+  if (stranger !== null) slots.stranger = `#p${stranger}`;
+  const former = formerNear(s);
+  if (former !== null) slots.former = `#p${former}`;
+  const wreck = wreckNear(s);
+  if (wreck !== null) slots.ship = `#s${wreck}`;
+  const here = placeNow(s);
+  if (here >= 0) slots.system = `#y${s.sector.places[here]!.system}`;
   // Adrift (SPEC 8.7): the tow's fee and port, a passing ship's fuel and its price.
   if (s.adrift && s.flight) {
     const o = passingFuel(s);
@@ -186,10 +278,16 @@ function slotsFor(s: GameState, e: EventData, cast: Record<string, number>): Rec
   return slots;
 }
 
-/** Show an event: the game pauses until a choice is made. `given` fills crew roles already chosen (the talk's). */
-export function fire(s: GameState, e: EventData, given: Record<string, number> = {}): void {
+/**
+ * Show an event: the game pauses until a choice is made. `given` fills crew roles already chosen (the talk's);
+ * `extra` adds slots (a bad idea's people and places, a wreck's), and `job` / `wreck` tie it to what it is a step of.
+ */
+export function fire(s: GameState, e: EventData, given: Record<string, number> = {}, extra: Record<string, string | number> = {}, job?: number, wreck?: number): void {
   const cast = castCrew(s, e, streamFor(s, e.where === 'transit' ? 'transit' : 'port'), given) ?? given;
-  s.event = { id: e.id, slots: slotsFor(s, e, cast), odds: e.choices.map((c) => (c.check ? checkChance(s, c.check, cast) : -1)), cast };
+  s.event = {
+    id: e.id, slots: { ...slotsFor(s, e, cast), ...extra }, odds: e.choices.map((c) => (c.check ? checkChance(s, c.check, cast) : -1)), cast,
+    ...(job !== undefined ? { job } : {}), ...(wreck !== undefined ? { wreck } : {}),
+  };
   s.seen.push({ id: e.id, t: s.time });
   if (s.seen.length > 80) s.seen.splice(0, s.seen.length - 80);
   s.clock.pace = 'action';
@@ -239,7 +337,8 @@ export function eventStep(s: GameState): void {
   s.nextEvent = s.time + EVENT_ROLL.everyHours * HOUR;
   if (firstTrip(s)) return;
   if (s.flight?.stage === 'way') draw(s, 'transit', EVENT_ROLL.transit);
-  else if (s.ship.docked !== null && s.wait !== null) draw(s, 'port', EVENT_ROLL.port);
+  // Out at a wreck (M5a), nothing happens in port.
+  else if (s.ship.docked !== null && s.wait !== null && !s.salvage.out) draw(s, 'port', EVENT_ROLL.port);
 }
 
 /** Why a choice can't be taken, or null. */
@@ -252,7 +351,7 @@ export function choiceRefused(s: GameState, i: number): string | null {
   return null;
 }
 
-function apply(s: GameState, fx: Effect, slots: Record<string, string | number>, cast: Record<string, number>): void {
+function apply(s: GameState, fx: Effect, slots: Record<string, string | number>, cast: Record<string, number>, now: EventNow): void {
   const role = (r: string) => {
     const p = personById(s, cast[r] ?? -1);
     return p?.crew ? p : null;
@@ -394,6 +493,63 @@ function apply(s: GameState, fx: Effect, slots: Record<string, string | number>,
     case 'buyFuel':
       buyPassingFuel(s);
       return;
+    // M5a (SPEC 7.1, 7.2): a bad idea moves on; a charge here; someone hurt; a wreck stripped; the job's contact's trust.
+    case 'idea':
+      if (now.job !== undefined) ideaMoves(s, now.job, fx.then);
+      return;
+    case 'charge': {
+      // On the government a bad idea crosses (a blockade's), or here.
+      const i = s.contracts.find((x) => x.id === now.job)?.idea;
+      if (fx.on === 'idea' && i && i.polity >= 0 && s.ship.docked !== null) addCharge(s, `g${i.polity}`, fx.offence, s.ship.docked);
+      else chargeHere(s, fx.offence);
+      return;
+    }
+    case 'hurt': {
+      const p = personById(s, fx.role ? cast[fx.role] ?? CAPTAIN : CAPTAIN) ?? personById(s, CAPTAIN)!;
+      p.hurt = Math.min(100, p.hurt + fx.n);
+      return;
+    }
+    case 'salvage':
+      if (now.wreck !== undefined) strip(s, now.wreck, fx.share, fx.goods);
+      return;
+    case 'trust': {
+      const j = s.contracts.find((x) => x.id === now.job);
+      const a = j?.contact === undefined ? null : contactOf(s, j.contact);
+      if (a) moveTrust(s, a, fx.n);
+      return;
+    }
+    case 'rumour': {
+      const at = placeNow(s);
+      if (at >= 0) hear(s, fx.via, fx.via === 'contact' ? String(slots.contact ?? '') : '', at, { subject: fx.subject, lanes: fx.via === 'bar' ? 0 : 1 });
+      return;
+    }
+    case 'story': {
+      const at = placeNow(s);
+      if (at >= 0) tellStory(s, '', at);
+      return;
+    }
+    case 'meet': {
+      const n = Number(String(slots.stranger ?? '').slice(2));
+      if (String(slots.stranger ?? '').startsWith('#p')) meet(s, n, 'bar');
+      return;
+    }
+    case 'trustHere': {
+      const a = String(slots.contact ?? '').startsWith('#p') ? contactOf(s, Number(String(slots.contact).slice(2))) : null;
+      if (a) moveTrust(s, a, fx.n, fx.n > 0);
+      return;
+    }
+    case 'wreckWord': {
+      const ref = String(slots.ship ?? '');
+      const sh = ref.startsWith('#s') ? s.sector.ships[Number(ref.slice(2))] : undefined;
+      if (sh?.wreck) keep(s, { id: s.nextId++, t: s.time, place: placeNow(s), via: 'crew', source: '', told: 'true', claim: { k: 'wreck', ship: sh.id, system: sh.wreck.system }, from: s.time, entry: sh.lostEntry, checked: '' });
+      return;
+    }
+    case 'tip': {
+      const at = placeNow(s);
+      const owner = at >= 0 ? s.sector.places[at]!.owner : -1;
+      if (owner >= 0 && !s.law.tips.includes(owner)) s.law.tips.push(owner);
+      return;
+    }
     case 'fault': {
       const c = part(s, fx.part);
       if (c.fault) return;
@@ -424,6 +580,6 @@ export function choose(s: GameState, i: number): boolean {
     if (!pass) fx = c.fail ?? [];
   }
   if (c.crosses) for (const p of crewOf(s)) if (p.crew!.lines.some((l) => l.id === c.crosses)) crossLine(s, p, c.crosses!);
-  for (const f of fx) apply(s, f, now.slots, now.cast);
+  for (const f of fx) apply(s, f, now.slots, now.cast, now);
   return true;
 }

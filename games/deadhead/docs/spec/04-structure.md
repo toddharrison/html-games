@@ -31,7 +31,7 @@ One sim; a mode is an end condition and a preset of the setup form (4.5).
 | Mode | Start | Ends when | Phase |
 |---|---|---|---|
 | **Free and Clear** | Full mortgage (SPEC 7.3) | The mortgage is paid (a win; the player may fly on), or the captain dies, is repossessed, or draws a long sentence | 1 |
-| **Open Sky** | Half the mortgage at a lower rate; missed payments bring collectors and impounds but never repossession | The captain dies or draws a long sentence | 1 (M5) |
+| **Open Sky** | Half the mortgage at a lower rate; missed payments bring collectors and impounds but never repossession | The captain dies or draws a long sentence | 1 (built M5b: half the bill of sale at 0.5%, 1,000 a month; the lien from the second miss, the lender's collectors at its home system's berths from the third; paying it off is no win) |
 | **Scenarios** | A set start with a twist | Per scenario | 2 |
 
 ## 4.5 Starting a run: the setup
@@ -46,7 +46,7 @@ Before a run the player fills in **the lender's application**: a detailed form, 
 | **Trouble** | Pirates (few, some, many); how fast the ship wears (gentle, standard, harsh); how often events come; how badly wounds go (forgiving, standard, harsh); fatigue on or off |
 | **Crew** | How many answer a hiring notice; how difficult people are (easy-going, as they come, difficult) |
 | **Help** | The shipper's instructions with the first job, or skip them (4.5.1; built); hints on or off; default lapse speed |
-| **After the first run** | The same sector years later, or a fresh one (SPEC 16.3) |
+| **After the first run** | The same sector years later, or a fresh one (SPEC 16.3; built M5b as Part F, with the mode as Part C's first line, the unlocked crushing mortgage, and Part E Trouble's unlocked many pirates: SPEC 16.5) |
 
 - **Permadeath is not on the form.** It is fixed in every mode.
 - Each option says in a line what it changes. Defaults are the tested ones: the bot's reports (SPEC 17.7) are run on the presets.

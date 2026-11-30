@@ -3,6 +3,10 @@
 // after a short sit, the talk slip comes (an event, SPEC 14.1): listen, or ask them to wait for their wages,
 // switch terms, or take a raise. Planned in the watch bill, it is had quietly in lapse and logged.
 
+import { crewRumour } from './rumours.ts';
+import { tellStory } from './stories.ts';
+import { chance } from './rng.ts';
+import { TALK_STORY } from '../content/living.ts';
 import { MOOD, TALK } from '../content/crew.ts';
 import { DAY } from '../content/tuning.ts';
 import { asleep } from './body.ts';
@@ -122,6 +126,9 @@ export function talkStep(s: GameState, plan: Plan): void {
   t.since = Math.max(0, t.since) + stepLength(s);
   if (t.quiet || t.since < TALK.ds) return;
   s.talking = null;
+  // What they have heard (SPEC 14.2, 14.3): a hand with a past that knows a subject tells a rumour of it, else maybe a tale.
+  const where = s.ship.docked ?? s.flight?.from ?? -1;
+  if (where >= 0 && !crewRumour(s, p.note, p.crew!.past.id, where) && chance(s.rng.stories, TALK_STORY, 100)) tellStory(s, `#p${p.note}`, where);
   const e = eventById('talk');
   p.crew!.talked = s.time;
   p.task = null;

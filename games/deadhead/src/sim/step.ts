@@ -36,6 +36,8 @@ import { crewPayday } from './wages.ts';
 import { inspectionStep } from './inspection.ts';
 import { woundStep } from './wounds.ts';
 import { contactStep } from './contacts.ts';
+import { postcards, rumourDay } from './rumours.ts';
+import { salvageStep } from './salvage.ts';
 
 /**
  * Advance the run one step. The pace is read once, at the start: a change inside the step takes effect next
@@ -89,6 +91,8 @@ export function step(s: GameState): void {
     s.clock.pace = 'action';
     addLog(s, 'log.waited');
   }
+  // Back from a wreck (SPEC 7.1, M5a): what she finds there.
+  salvageStep(s);
 }
 
 /**
@@ -105,6 +109,8 @@ export function turnCalendar(s: GameState, was: number): void {
     }
     lawDay(s);
     crewDay(s);
+    // What is going round the sector (SPEC 14.2, M5a).
+    rumourDay(s);
   }
   if (Math.floor(s.time / (DAY * DAYS_PER_MONTH)) !== Math.floor(was / (DAY * DAYS_PER_MONTH))) {
     payday(s);
@@ -112,6 +118,8 @@ export function turnCalendar(s: GameState, was: number): void {
     crewPayday(s);
     if (s.people.some((p) => (p.crew?.missed ?? 0) > 0)) banter(s, getPlan(s.ship.plan), 'unpaid');
     monthStep(s);
+    // Former hands write (SPEC 14.2, 18.6, M5a).
+    postcards(s);
     s.saveMarks++;
   }
 }

@@ -26,6 +26,8 @@ An event has:
 **The test** (`tests/events.test.ts`) checks every event: text keys exist, slots are filled by the cast, every condition and effect is of a known kind, every chain target exists, and each event is reachable in some state.
 
 ## 14.2 Rumours
+As built at M5a (provisional): [14-living-built.md](14-living-built.md), with stories (14.3).
+
 A rumour is a claim with a subject, a source, an age, and a truth the player can't see.
 
 | Subject | Example |

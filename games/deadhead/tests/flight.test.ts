@@ -25,7 +25,7 @@ describe('the first flight', () => {
     // A captain who never sleeps drops where they stand after a day awake (SPEC 10.6): that line may come too.
     // The slip's ticks and customs at the far end come between.
     const keys = s.log.map((l) => l.key).filter((k) => !['log.dropped', 'log.noddedOff', 'log.slipTick', 'log.customsClean'].includes(k));
-    expect(keys).toEqual(['log.start', 'log.firstJob', 'log.depart', 'log.faultAt', 'log.repaired', 'log.approach', 'log.arrive', 'log.deliver']);
+    expect(keys).toEqual(['log.start', 'log.firstJob', 'log.contact.met', 'log.depart', 'log.faultAt', 'log.repaired', 'log.approach', 'log.arrive', 'log.deliver']);
     expect(to).toBe(s.first!.job.to);
     expect(s.ship.spares.used).toBe(1);
     expect(s.alerts).toEqual([]);
@@ -51,10 +51,11 @@ describe('the first flight', () => {
     expect(hashValue(again)).toBe(hashValue(helm.state));
   });
 
-  it('rolls the fault and the repair\'s check on the faults stream; only the job board, the hall, and customs at the far end roll besides', () => {
+  it('rolls the fault and the repair\'s check on the faults stream; only the job board, the hall, customs at the far end, and the day\'s talk roll besides', () => {
     const fresh = newGame('flight');
     for (const name of STREAMS) {
-      if (name === 'jobs' || name === 'crew') continue;
+      // What is going round the sector rolls each day (SPEC 14.2, M5a).
+      if (name === 'jobs' || name === 'crew' || name === 'rumours') continue;
       // Customs roll once on arrival where a government's authority is (sim/law.ts), else not at all.
       const law = helm.state.sector.places[helm.state.ship.docked!]!.owner >= 0 ? 1 : 0;
       expect(helm.state.rng[name].n, name).toBe(name === 'faults' ? 2 : name === 'law' ? fresh.rng.law.n + law : fresh.rng[name].n);

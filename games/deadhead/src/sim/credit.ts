@@ -27,6 +27,8 @@ import { pick } from './rng.ts';
 import { alive } from './sector/world.ts';
 import type { GameState, Job, Loan, LoanForm, LoanOffer, LoanThen } from './state.ts';
 import { yardWork } from './yard.ts';
+import { contactOf, moveTrust, offers, unavailable } from './trust.ts';
+import { TRUST } from '../content/living.ts';
 
 /** A creditor in reach: who (a reference), what kind, where they work from, and the traits of whoever decides. */
 interface Creditor {
@@ -72,8 +74,13 @@ function creditorsNear(s: GameState, place: number): Creditor[] {
     const head = o.head >= 0 ? sec.people[o.head] : undefined;
     out.push({ ref: `#o${o.id}`, kind, base: o.base, traits: head && alive(head) ? head.traits : [], away: sys === at.system ? 0 : 1 });
   }
+  // A contact who trusts her enough to lend (SPEC 7.2), at home in her system.
+  for (const c of s.contacts) {
+    if (c.burned || unavailable(s, c.note) || !offers(s, c, 'credit') || sec.places[c.place]?.system !== at.system) continue;
+    out.push({ ref: `#p${c.note}`, kind: 'contact', base: c.place, traits: sec.people[c.note]!.traits, away: 0 });
+  }
   const heads = sec.orgs.filter((o) => o.ended < 0).map((o) => o.head);
-  const shark = sec.people.find((p) => alive(p) && (CREDIT.sharkTrades as readonly string[]).includes(p.trade) && p.org < 0 && !heads.includes(p.id) && sec.places[p.home]?.system === at.system);
+  const shark = sec.people.find((p) => alive(p) && (CREDIT.sharkTrades as readonly string[]).includes(p.trade) && p.org < 0 && !heads.includes(p.id) && sec.places[p.home]?.system === at.system && !out.some((c) => c.ref === `#p${p.id}`) && !unavailable(s, p.id));
   if (shark) out.push({ ref: `#p${shark.id}`, kind: 'shark', base: shark.home, traits: shark.traits, away: 0 });
   // The reputable first; of a kind, the nearest (the sort is stable: then in ID order).
   return out.sort((a, b) => CREDITOR_ORDER.indexOf(a.kind) - CREDITOR_ORDER.indexOf(b.kind) || a.away - b.away);
@@ -185,6 +192,28 @@ export function askAtDesk(s: GameState, sum: number): boolean {
   return true;
 }
 
+/**
+ * At a contact's table (SPEC 7.2, M5a): the application for an advance of `sum` with only their offer on it; or
+ * the refusal why not (a text key).
+ */
+export function contactLoanRefused(s: GameState, note: number, sum: number): string | null {
+  if (!s.setup.terms.credit) return 'credit.why.off';
+  if (s.credit.form) return 'credit.why.formOut';
+  if (!(CREDIT.asks as readonly number[]).includes(sum)) return 'why.badSum';
+  const c = contactOf(s, note);
+  if (!c || s.ship.docked !== c.place || !offers(s, c, 'credit')) return 'contact.why.trust';
+  const me = creditorsNear(s, c.place).find((x) => x.ref === `#p${note}`);
+  return me ? wontLend(s, me, sum, c.place) : 'contact.why.trust';
+}
+
+export function contactLoan(s: GameState, note: number, sum: number): boolean {
+  if (contactLoanRefused(s, note, sum)) return false;
+  const me = creditorsNear(s, s.ship.docked!).find((x) => x.ref === `#p${note}`)!;
+  s.credit.form = { reason: 'desk', short: 0, sum, t: s.time, by: 'desk', offers: [termsOf(s, me, sum)], refused: [], then: { k: 'none' } };
+  addLog(s, 'log.credit.desk', { sum });
+  return true;
+}
+
 /** The game month of a loan's first bill: the next 1st, unless it is too close (then the one after). */
 function firstBill(s: GameState): number {
   const m = monthOf(s.time) + 1;
@@ -249,6 +278,9 @@ function missedPayment(s: GameState, l: Loan): void {
   l.rateBp += l.worseBp;
   creditName(s, CREDIT.name.missed);
   if (l.missed >= CREDIT.demandAt) l.demandDue = true;
+  // A contact's own money (SPEC 7.2): a missed payment costs her their trust; in default, they are burned.
+  const who = l.kind === 'contact' ? contactOf(s, Number(l.creditor.slice(2))) : null;
+  if (who) moveTrust(s, who, l.missed >= CREDIT.defaultAt ? -100 : TRUST.loanMissed);
   if (l.missed >= CREDIT.defaultAt && !l.collect) {
     // In default: collectors wait at the berth in the creditor's home system (sim/collectors.ts), and a second
     // claim impounds her under its government (sim/law.ts `impound`).
@@ -297,6 +329,8 @@ export function credit(s: GameState, l: Loan, amount: number): void {
     l.due = 0;
     l.closed = 'paid';
     if (!l.collect) creditName(s, CREDIT.name.paidOff);
+    const who = l.kind === 'contact' ? contactOf(s, Number(l.creditor.slice(2))) : null;
+    if (who && !l.collect) moveTrust(s, who, TRUST.loanPaid);
     postLetter(s, 'letter.credit.paid', loanSlots(l));
     addLog(s, 'log.credit.paidOff', { creditor: l.creditor });
   }

@@ -22,8 +22,14 @@ import { createHud } from '../ui/hud.ts';
 import { bindCamera } from '../ui/camera.ts';
 import { bindInput } from '../ui/input.ts';
 import { createLogbook } from '../ui/logbook.ts';
+import { createNotebook } from '../ui/notebook.ts';
+import type { SceneUi } from '../tools/scenes.ts';
 import { createCourseSlip } from '../ui/course.ts';
-import { openEnding } from '../ui/ending.ts';
+import { epitaphWords, openEnding } from '../ui/ending.ts';
+import { openRegister } from '../ui/register.ts';
+import { legacyOf, rollForward, withRun } from '../sim/legacy.ts';
+import { startFor } from '../sim/sector/present.ts';
+import type { Sector } from '../sim/sector/types.ts';
 import { createEventSlip } from '../ui/event.ts';
 import { createNoticePaper } from '../ui/law.ts';
 import { createTroublePaper } from '../ui/trouble.ts';
@@ -43,7 +49,7 @@ import { createArticles, createPackets } from '../ui/crew.ts';
 import { atMessTable } from '../sim/wages.ts';
 import { BANTER } from '../content/crew.ts';
 import { sayIn } from '../ui/words.ts';
-import { deleteRun, loadLastSetup, loadRun, loadView, pageStore, saveLastSetup, saveRun, saveView } from './storage.ts';
+import { clearLegacy, deleteRun, loadLastSetup, loadLegacy, loadRun, loadView, pageStore, saveLastSetup, saveLegacy, saveRun, saveView } from './storage.ts';
 import { VERSION } from './version.ts';
 
 /** A fresh seed for a new sector: Math.random may be used here, outside the sim. */
@@ -81,12 +87,36 @@ function applicationForm(root: HTMLElement, notice: string | null): void {
   const store = pageStore();
   const last = loadLastSetup(store);
   const initial: Setup = last ? { ...last, seed: freshSeed() } : presetSetup(freshSeed());
+  const legacy = loadLegacy(store);
   const form = openSetupForm(root, initial, {
     freshSeed,
+    legacy: { unlocks: legacy.unlocks, runs: legacy.runs.length, same: legacy.sector !== null && legacy.carry !== null },
+    // The register of captains (SPEC 16): read from the form; cleared with a confirmation (SPEC 16.4).
+    register: () =>
+      openRegister(root, loadLegacy(store), {
+        close: () => {},
+        clear: () => {
+          clearLegacy(store);
+          form.close();
+          applicationForm(root, say('register.cleared'));
+        },
+      }),
     sign: (setup) => {
-      saveLastSetup(store, setup);
+      saveLastSetup(store, { ...setup, tales: undefined });
       form.close();
-      openGeneration(root, setup, (sector) => runScreen(root, { state: newGame(setup, sector), recorded: [] }, notice, notice !== null, { fresh: true, scene: null, ui: null }));
+      const start = (sector: Sector, said: string | null) => runScreen(root, { state: newGame(setup, sector), recorded: [] }, said, said !== null && said === notice, { fresh: true, scene: null, ui: null });
+      // The same sector, years later (SPEC 16.3): the register's, rolled on from the new seed.
+      if (setup.again === 'same' && legacy.sector && legacy.carry) {
+        const sector = rollForward(legacy.sector, legacy.carry, setup.seed);
+        if (startFor(sector, setup.applicant.shipClass) || sector.start) {
+          start(sector, say('legacy.yearsLater', { years: sector.year - legacy.sector.year }));
+          return;
+        }
+        setup.again = 'fresh';
+      }
+      // A fresh sector: only stories travel (SPEC 16.3), the register's captains told of in its bars.
+      if (legacy.runs.length) setup.tales = legacy.runs.slice(0, 5).map((r) => ({ captain: r.captain, ship: r.ship, ending: r.ending, years: Math.max(1, Math.round(r.days / 360)) }));
+      openGeneration(root, setup, (sector) => start(sector, notice));
     },
   });
 }
@@ -95,7 +125,7 @@ function applicationForm(root: HTMLElement, notice: string | null): void {
 interface Opening {
   fresh: boolean;
   scene: string | null;
-  ui: { port: PortTab } | null;
+  ui: SceneUi;
 }
 
 /** The ship's sound (SPEC 18.5), one for the page; muted as the player last left it (`deadhead/sound`). */
@@ -167,6 +197,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       panel: (what) => {
         if (what === 'map') map.isOpen() ? map.close() : map.open();
         else if (what === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
+        else if (what === 'notebook') notebook.isOpen() ? notebook.close() : notebook.open(session.state);
         else if (what === 'port') portAtLock();
         else if (what === 'plan') planner.isOpen() ? planner.close() : planner.open(session.state);
         else if (what === 'crew') articles.isOpen() ? articles.close() : articles.open(session.state);
@@ -187,10 +218,14 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
 
   // The shipper's slip and its hints (SPEC 18.6): what the next step points at, worked out each frame.
   let hint: Hint | null = null;
-  const almanac = createAlmanac(hud.root, () => session.state.sector);
+  const almanac = createAlmanac(hud.root, () => session.state.sector, () => {
+    const s = session.state;
+    return { learned: s.learned, notes: s.lawSeen, all: s.ending !== null && !s.ending.flyOn };
+  });
   const map = createMapPanel(hud.root, () => session.state.sector, () => session.state.ship.docked ?? session.state.flight?.to ?? -1, (place) => course.open(session.state, place));
   const course = createCourseSlip(map.root, (cmd) => queue.push(cmd), (place) => almanac.show(`#l${place}`), (to) => hint?.step === 'plot' && to === session.state.first?.job.to);
   const logbook = createLogbook(hud.root);
+  const notebook = createNotebook(hud.root);
   let boardAsked = false;
   const port = createPortPanel(
     hud.root,
@@ -235,6 +270,13 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   let wasFlying = session.state.flight !== null;
   let replanShown = false;
   let ended: HTMLElement | null = null;
+  /** The run into the register (SPEC 16.1): its line, the file's words, its unlocks, and its sector to roll on from. */
+  const keepRun = (s: GameState) => {
+    const { run, carry } = legacyOf(s);
+    run.epitaph = epitaphWords(s);
+    const why = saveLegacy(store, withRun(loadLegacy(store), run, carry, s.sector));
+    if (why) hud.notice(say(why), true);
+  };
   const startAgain = () => {
     deleteRun(store);
     stopLoop();
@@ -337,8 +379,9 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     key: (k) => {
       if (k === 'map') map.isOpen() ? map.close() : map.open();
       else if (k === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
+      else if (k === 'notebook') notebook.isOpen() ? notebook.close() : notebook.open(session.state);
       else {
-        for (const p of [course, planner, port, logbook, almanac, map, articles, packets]) if (p.isOpen()) {
+        for (const p of [course, planner, port, logbook, almanac, notebook, map, articles, packets]) if (p.isOpen()) {
           p.close();
           return true;
         }
@@ -422,6 +465,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       if (planner.isOpen() && !flying) planner.close();
       // The run's end: the file, closed (SPEC 4.6). Repossession or a sentence ends the run, and its save goes.
       if (s.ending && !s.ending.flyOn && !ended) {
+        // The register of captains keeps the run (SPEC 16.1), before its save goes.
+        keepRun(s);
         if (s.ending.kind !== 'free') deleteRun(store);
         else save();
         ended = openEnding(hud.root, s, {
@@ -443,6 +488,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
         flush, step: stepOnce, save, canvas,
         notice: (text, w = false) => hud.notice(text, w),
         openPort: (tab) => port.open(session.state, tab),
+        panel: (what) => (what === 'notebook' ? notebook.open(session.state, 'rumours') : almanac.show('governments')),
         course: (place) => {
           map.open(session.state.sector.places[place]!.system);
           course.open(session.state, place);

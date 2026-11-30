@@ -3,7 +3,8 @@
 //
 // A slot's value that starts with '@' is a key: say() fills it with that key's line. `{slot|low}` lowers the
 // filled value's first letter, for a name that leads its own line but sits mid-sentence here ("at the drive");
-// `{slot|cap}` raises it, for a name ("the Bone Tally") that leads this one.
+// `{slot|cap}` raises it, for a name ("the Bone Tally") that leads this one. `{slot|n:hour:hours}` is the number
+// with its noun, singular for 1.
 
 import { CHRONICLE, GOOD_WORDS } from './chronicle.ts';
 import { SCREENS } from './screens.ts';
@@ -18,6 +19,8 @@ import { TUTORIAL_TEXT } from './tutorial.ts';
 import { UPKEEP_TEXT } from './upkeep.ts';
 import { CREDIT_TEXT } from './credit.ts';
 import { TROUBLE_TEXT } from './trouble.ts';
+import { LIVING_TEXT } from './living.ts';
+import { SECTOR_EVENT_TEXT } from './sectorEvents.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
@@ -34,6 +37,8 @@ export const TEXT: Record<string, string> = {
   ...UPKEEP_TEXT,
   ...CREDIT_TEXT,
   ...TROUBLE_TEXT,
+  ...LIVING_TEXT,
+  ...SECTOR_EVENT_TEXT,
 
   // The game.
   'game.title': "Don't Be a Deadhead",
@@ -143,9 +148,14 @@ export const TEXT: Record<string, string> = {
  */
 export function say(key: string, slots: Record<string, string | number> = {}, names?: (ref: string) => string, depth = 0): string {
   const line = TEXT[key] ?? key;
-  return line.replace(/\{(\w+)(\|low|\|cap)?\}/g, (whole: string, name: string, how?: string) => {
+  return line.replace(/\{(\w+)(\|low|\|cap|\|n:[a-z ]+:[a-z ]+)?\}/g, (whole: string, name: string, how?: string) => {
     const v = slots[name];
     if (v === undefined) return whole;
+    // `{slot|n:day:days}`: the number and its noun, one or many ("1 day", "3 days").
+    if (how?.startsWith('|n:')) {
+      const [, one, many] = how.split(':');
+      return `${v} ${String(v) === '1' ? one : many}`;
+    }
     // `|low` lowers the first letter (a name mid-sentence); `|cap` raises it (a name that leads the line, "the ..." M4b).
     const lower = (x: string) => (how === '|low' ? x.charAt(0).toLowerCase() + x.slice(1) : how === '|cap' ? x.charAt(0).toUpperCase() + x.slice(1) : x);
     // A key's line is filled from the same slots (a past told with its war and side), a level or two deep.

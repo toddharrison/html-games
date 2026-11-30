@@ -1,0 +1,153 @@
+// M5a's events (SPEC 7.1, 14.1): the steps of a contact's bad ideas, fired at each step's port by sim/work.ts,
+// and the outing to a wreck, fired when it ends by sim/salvage.ts. Each is a chain: never drawn by the roll.
+
+import type { EventData } from './types.ts';
+
+const IDEA = ['contact'] as const;
+
+export const LIVING_EVENTS: EventData[] = [
+  {
+    id: 'idea.lift.board',
+    where: 'chain',
+    when: [],
+    cast: [],
+    weight: 0,
+    cooldown: 0,
+    once: false,
+    text: 'ev.idea.lift.board',
+    given: [...IDEA, 'exile', 'home', 'from', 'gov'],
+    choices: [
+      {
+        label: 'ev.idea.lift.board.walk',
+        check: { skill: 'talking', difficulty: 2, who: 'captain' },
+        pass: [{ k: 'idea', then: 'next' }, { k: 'log', key: 'ev.log.liftAboard' }],
+        fail: [{ k: 'idea', then: 'fail' }, { k: 'log', key: 'ev.log.liftTurned' }],
+      },
+      { label: 'ev.idea.lift.board.crate', pass: [{ k: 'hours', n: 2 }, { k: 'idea', then: 'next' }, { k: 'log', key: 'ev.log.liftCrate' }] },
+      { label: 'ev.idea.lift.board.off', pass: [{ k: 'idea', then: 'fail' }, { k: 'log', key: 'ev.log.liftOff' }] },
+    ],
+  },
+  {
+    id: 'idea.lift.ashore',
+    where: 'chain',
+    when: [],
+    cast: [],
+    weight: 0,
+    cooldown: 0,
+    once: false,
+    text: 'ev.idea.lift.ashore',
+    given: [...IDEA, 'exile', 'home', 'from', 'gov'],
+    choices: [
+      { label: 'ev.idea.lift.ashore.go', pass: [{ k: 'idea', then: 'done' }, { k: 'log', key: 'ev.log.liftHome' }] },
+      {
+        label: 'ev.idea.lift.ashore.ask',
+        check: { skill: 'talking', difficulty: 2, who: 'captain' },
+        pass: [{ k: 'money', n: 300 }, { k: 'idea', then: 'done' }, { k: 'log', key: 'ev.log.liftPaid' }],
+        fail: [{ k: 'trust', n: -10 }, { k: 'idea', then: 'done' }, { k: 'log', key: 'ev.log.liftSour' }],
+      },
+    ],
+  },
+  {
+    id: 'idea.blockade.run',
+    where: 'chain',
+    when: [],
+    cast: [],
+    weight: 0,
+    cooldown: 0,
+    once: false,
+    text: 'ev.idea.blockade.run',
+    given: [...IDEA, 'war', 'blockader', 'other'],
+    choices: [
+      {
+        label: 'ev.idea.blockade.run.dark',
+        check: { skill: 'piloting', difficulty: 3, who: 'captain' },
+        pass: [{ k: 'idea', then: 'done' }, { k: 'log', key: 'ev.log.blockadeRun' }],
+        fail: [{ k: 'charge', offence: 'blockade', on: 'idea' }, { k: 'idea', then: 'fail' }, { k: 'log', key: 'ev.log.blockadeCaught' }],
+      },
+      { label: 'ev.idea.blockade.run.pay', needs: [{ k: 'money', min: 400 }], pass: [{ k: 'money', n: -400 }, { k: 'idea', then: 'done' }, { k: 'log', key: 'ev.log.blockadePaid' }] },
+      { label: 'ev.idea.blockade.run.off', pass: [{ k: 'idea', then: 'fail' }, { k: 'log', key: 'ev.log.blockadeOff' }] },
+    ],
+  },
+  {
+    id: 'idea.grudge.ledger',
+    where: 'chain',
+    when: [],
+    cast: [],
+    weight: 0,
+    cooldown: 0,
+    once: false,
+    text: 'ev.idea.grudge.ledger',
+    given: [...IDEA, 'rival', 'back'],
+    choices: [
+      {
+        label: 'ev.idea.grudge.ledger.audit',
+        check: { skill: 'talking', difficulty: 3, who: 'captain' },
+        pass: [{ k: 'idea', then: 'next' }, { k: 'log', key: 'ev.log.ledgerGot' }],
+        fail: [{ k: 'charge', offence: 'trespass' }, { k: 'idea', then: 'fail' }, { k: 'log', key: 'ev.log.ledgerCaught' }],
+      },
+      { label: 'ev.idea.grudge.ledger.pay', needs: [{ k: 'money', min: 300 }], pass: [{ k: 'money', n: -300 }, { k: 'idea', then: 'next' }, { k: 'log', key: 'ev.log.ledgerBought' }] },
+      { label: 'ev.idea.grudge.ledger.leave', pass: [{ k: 'idea', then: 'fail' }, { k: 'log', key: 'ev.log.ledgerLeft' }] },
+    ],
+  },
+  {
+    id: 'idea.grudge.hand',
+    where: 'chain',
+    when: [],
+    cast: [],
+    weight: 0,
+    cooldown: 0,
+    once: false,
+    text: 'ev.idea.grudge.hand',
+    given: [...IDEA, 'rival', 'back'],
+    choices: [
+      { label: 'ev.idea.grudge.hand.give', pass: [{ k: 'idea', then: 'done' }, { k: 'log', key: 'ev.log.ledgerHanded' }] },
+      {
+        label: 'ev.idea.grudge.hand.more',
+        check: { skill: 'talking', difficulty: 2, who: 'captain' },
+        pass: [{ k: 'money', n: 400 }, { k: 'idea', then: 'done' }, { k: 'log', key: 'ev.log.ledgerMore' }],
+        fail: [{ k: 'trust', n: -15 }, { k: 'idea', then: 'done' }, { k: 'log', key: 'ev.log.ledgerSour' }],
+      },
+    ],
+  },
+  {
+    id: 'salvage.wreck',
+    where: 'chain',
+    when: [],
+    cast: [],
+    weight: 0,
+    cooldown: 0,
+    once: false,
+    text: 'ev.salvage.wreck',
+    given: ['ship', 'cls', 'years', 'system', 'spares', 'tons'],
+    choices: [
+      {
+        label: 'ev.salvage.wreck.strip',
+        check: { skill: 'mechanics', difficulty: 2, who: 'best' },
+        pass: [{ k: 'salvage', share: 100, goods: false }],
+        fail: [{ k: 'salvage', share: 50, goods: false }, { k: 'hurt', n: 25 }, { k: 'log', key: 'ev.log.stripHurt' }],
+      },
+      {
+        label: 'ev.salvage.wreck.hold',
+        check: { skill: 'piloting', difficulty: 3, who: 'captain' },
+        pass: [{ k: 'salvage', share: 100, goods: true }],
+        fail: [{ k: 'salvage', share: 50, goods: false }, { k: 'hurt', n: 35 }, { k: 'log', key: 'ev.log.holdHurt' }],
+      },
+      { label: 'ev.salvage.wreck.leave', pass: [{ k: 'log', key: 'ev.log.wreckLeft' }] },
+    ],
+  },
+  {
+    id: 'salvage.nothing',
+    where: 'chain',
+    when: [],
+    cast: [],
+    weight: 0,
+    cooldown: 0,
+    once: false,
+    text: 'ev.salvage.nothing',
+    given: ['ship', 'system'],
+    choices: [
+      { label: 'ev.salvage.nothing.look', pass: [{ k: 'hours', n: 2 }, { k: 'log', key: 'ev.log.nothingThere' }] },
+      { label: 'ev.salvage.nothing.back', pass: [{ k: 'log', key: 'ev.log.cameBack' }] },
+    ],
+  },
+];

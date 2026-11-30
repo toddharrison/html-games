@@ -5,6 +5,7 @@ import type { LineId, PastId, TraitId } from '../crew.ts';
 import type { Good } from '../goods.ts';
 import type { ComponentId } from '../ships/format.ts';
 import type { SKILLS } from '../start.ts';
+import type { Offence } from '../law.ts';
 
 export type Where = 'transit' | 'arrival' | 'port' | 'chain';
 
@@ -32,7 +33,22 @@ export type Cond =
   | { k: 'docked' }
   /** Comms work (SPEC 8.3); she is adrift (SPEC 8.7). */
   | { k: 'comms' }
-  | { k: 'adrift' };
+  | { k: 'adrift' }
+  // M5b (SPEC 14.1 on M5a's vocabulary): where she is (docked, or the system she left): a contact who trusts her
+  // this much (under way, anywhere: they call); someone of note she hasn't met; a front; a war anywhere; a strike,
+  // plague, or hunger here; wanted here; cargo in a compartment; a former hand ashore here; a wreck in this
+  // system she has no word of; the month the place was founded; rumours heard.
+  | { k: 'contactHere'; min: number }
+  | { k: 'strangerHere' }
+  | { k: 'front' }
+  | { k: 'war' }
+  | { k: 'trouble'; what: 'strike' | 'plague' | 'hunger' }
+  | { k: 'wanted' }
+  | { k: 'hidden' }
+  | { k: 'formerHere' }
+  | { k: 'wreckNear' }
+  | { k: 'founding' }
+  | { k: 'heard'; min: number };
 
 export type Effect =
   | { k: 'money'; n: number }
@@ -66,7 +82,22 @@ export type Effect =
   | { k: 'employer'; n: number }
   // M4b: gear found (SPEC 11.6), to the captain or a role; a fight (SPEC 15.1): an event turned violent.
   | { k: 'gear'; kind: string; quality: number; role?: string }
-  | { k: 'fight'; foe: 'thugs'; n: number; quality: number; sum: number };
+  | { k: 'fight'; foe: 'thugs'; n: number; quality: number; sum: number }
+  // M5a: a bad idea moves on (SPEC 7.1); a charge laid here (SPEC 13.3); the captain or a role hurt (SPEC 8.8); a
+  // wreck stripped, a share of what she yields and whether her hold's goods too (SPEC 7.1); the job's contact's trust (SPEC 7.2).
+  | { k: 'idea'; then: 'next' | 'done' | 'fail' }
+  | { k: 'charge'; offence: Offence; on?: 'here' | 'idea' }
+  | { k: 'hurt'; n: number; role?: string }
+  | { k: 'salvage'; share: number; goods: boolean }
+  | { k: 'trust'; n: number }
+  // M5b: she hears something (SPEC 14.2), is told a tale (SPEC 14.3), meets the stranger (SPEC 7.2), the contact's
+  // trust moves, she has word of the wreck near, or the law here has a tip-off (SPEC 13.4).
+  | { k: 'rumour'; via: 'bar' | 'crew' | 'contact'; subject?: 'price' | 'patrol' | 'pirates' | 'wreck' | 'work' | 'politics' }
+  | { k: 'story' }
+  | { k: 'meet' }
+  | { k: 'trustHere'; n: number }
+  | { k: 'wreckWord' }
+  | { k: 'tip' };
 
 /**
  * Who a role is (SPEC 14.1): the captain, a fare aboard, an official of the port, the lender, a crew member
@@ -124,5 +155,7 @@ export interface EventData {
   once: boolean;
   /** A key into the text table; its slots are the cast's roles and `place`, `good`, `tons`, and the effects' sums. */
   text: string;
+  /** M5a: slots whoever fires it fills (a bad idea's people and places, a wreck's), for an event only fired so. */
+  given?: readonly string[];
   choices: EventChoice[];
 }

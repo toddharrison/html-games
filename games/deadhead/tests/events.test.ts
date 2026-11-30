@@ -15,12 +15,23 @@ import { crewOf, hire, makeHand } from '../src/sim/crew.ts';
 import { part } from '../src/sim/ship.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
+import { contactKindOf, meet as meetContact } from '../src/sim/trust.ts';
+import { addCharge, authoritiesAt } from '../src/sim/law.ts';
+import { DAY } from '../src/content/tuning.ts';
 
-const CONDS: Cond['k'][] = ['money', 'cargoTons', 'carrying', 'fuelBelow', 'fuelAbove', 'rationsBelow', 'rationsAbove', 'conditionBelow', 'spares', 'flag', 'noFlag', 'missed', 'portSize', 'fares', 'deadhead', 'trips', 'crew', 'owed', 'terms', 'docked', 'comms', 'adrift'];
+/** Charges at a port enough to be wanted there (a test's witness). */
+function chargeAt(s: GameState, at: number): void {
+  addCharge(s, authoritiesAt(s, at)[2] ?? authoritiesAt(s, at)[0]!, 'bannedLoad', at);
+}
+
+
+const CONDS: Cond['k'][] = ['money', 'cargoTons', 'carrying', 'fuelBelow', 'fuelAbove', 'rationsBelow', 'rationsAbove', 'conditionBelow', 'spares', 'flag', 'noFlag', 'missed', 'portSize', 'fares', 'deadhead', 'trips', 'crew', 'owed', 'terms', 'docked', 'comms', 'adrift',
+  'contactHere', 'strangerHere', 'front', 'war', 'trouble', 'wanted', 'hidden', 'formerHere', 'wreckNear', 'founding', 'heard'];
 const EFFECTS: Effect['k'][] = [
   'money', 'cargo', 'fuel', 'rations', 'spares', 'condition', 'hours', 'flag', 'unflag', 'log', 'chain', 'fault',
   'mood', 'loyalty', 'bond', 'crewMood', 'reveal', 'leave', 'learn', 'defer', 'switch', 'raise', 'employer',
-  'tow', 'adriftWait', 'buyFuel', 'gear', 'fight',
+  'tow', 'adriftWait', 'buyFuel', 'gear', 'fight', 'idea', 'charge', 'hurt', 'salvage', 'trust',
+  'rumour', 'story', 'meet', 'trustHere', 'wreckWord', 'tip',
 ];
 /** Slots a past or a want may bring when a role's hidden part is told (SPEC 12.2). */
 const TOLD_SLOTS = ['war', 'side', 'other', 'polity', 'person', 'org', 'sum', 'where', 'ship', 'year', 'home', 'whom', 'skill'];
@@ -78,6 +89,67 @@ function meet(s: GameState, c: Cond): void {
     case 'terms': return;
     case 'docked': return;
     case 'comms': return;
+    // M5b: made so by hand, as a witness.
+    case 'contactHere': {
+      const at = s.ship.docked ?? s.sector.start!.port;
+      s.ship.docked = at;
+      const n = s.sector.people.find((p) => p.died < 0 && p.home === at && contactKindOf(p.trade) && s.people.every((q) => q.note !== p.id))!;
+      meetContact(s, n.id, 'bar')!.trust = c.min;
+      return;
+    }
+    case 'strangerHere':
+      s.ship.docked = s.ship.docked ?? s.sector.start!.port;
+      return;
+    case 'front': {
+      const sys = s.sector.places[s.ship.docked ?? s.sector.start!.port]!.system;
+      const goal = s.sector.places.find((p) => p.system === sys && p.owner >= 0)!;
+      s.sector.wars.push({ id: s.sector.wars.length, a: 0, b: 1, started: s.sector.year, entry: 0, goal: goal.id, ended: -1, endEntry: -1, score: 0, battles: [], navyA: 10, navyB: 10, blockade: -1 });
+      return;
+    }
+    case 'war':
+      if (!s.sector.wars.some((w) => w.ended < 0)) s.sector.wars.push({ id: s.sector.wars.length, a: 0, b: 1, started: s.sector.year, entry: 0, goal: s.sector.start!.port, ended: -1, endEntry: -1, score: 0, battles: [], navyA: 10, navyB: 10, blockade: -1 });
+      return;
+    case 'trouble': {
+      const at = s.ship.docked ?? s.sector.start!.port;
+      s.ship.docked = at;
+      if (c.what === 'strike') s.strikes.push({ place: at, kind: 'farm', until: s.time + 10 * DAY, entry: 0 });
+      else if (c.what === 'plague') s.sector.places[at]!.plague = s.sector.chronicle.length - 1;
+      else s.sector.places[at]!.hunger = 2;
+      return;
+    }
+    case 'wanted': {
+      const at = s.ship.docked ?? s.sector.start!.port;
+      s.ship.docked = at;
+      for (let i = 0; i < 3; i++) chargeAt(s, at);
+      return;
+    }
+    case 'hidden':
+      s.ship.cargo.push({ good: 'liquor', tons: 2, job: -1, cost: 0, hidden: 0 });
+      return;
+    case 'formerHere': {
+      const at = s.ship.docked ?? s.sector.start!.port;
+      s.ship.docked = at;
+      const h = makeHand(s, at);
+      h.note = s.sector.people.findIndex((p) => p.died < 0);
+      s.former.push({ hand: h, place: at, t: s.time, grudge: false, how: 'quit' });
+      return;
+    }
+    case 'wreckNear': {
+      const sh = s.sector.ships.find((x) => x.wreck && x.lostEntry >= 0)!;
+      const at = s.sector.ports.find((p) => s.sector.places[p.place]!.system === sh.wreck!.system)?.place ?? s.sector.start!.port;
+      sh.wreck = { ...sh.wreck!, system: s.sector.places[at]!.system };
+      s.ship.docked = at;
+      return;
+    }
+    case 'founding': {
+      const at = s.ship.docked ?? s.sector.start!.port;
+      s.ship.docked = at;
+      s.sector.chronicle[s.sector.places[at]!.entry]!.month = 1;
+      return;
+    }
+    case 'heard':
+      s.tally.heard = c.min;
+      return;
     case 'adrift': {
       // Under way between the start and the first job's port, the tank dry (SPEC 8.7).
       const from = s.ship.docked ?? s.sector.start!.port;
@@ -91,6 +163,15 @@ function meet(s: GameState, c: Cond): void {
 
 const slotNames = (key: string) => [...(TEXT[key] ?? '').matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
 
+describe('the set (SPEC 14.1, M5b)', () => {
+  it('is at least 30 in transit, 30 in port, with at least 5 chains', () => {
+    expect(EVENTS.filter((e) => e.where === 'transit').length).toBeGreaterThanOrEqual(30);
+    expect(EVENTS.filter((e) => e.where === 'port' || e.where === 'arrival').length).toBeGreaterThanOrEqual(30);
+    const chains = EVENTS.flatMap((e) => e.choices.flatMap((ch) => [...ch.pass, ...(ch.fail ?? [])]).filter((f) => f.k === 'chain'));
+    expect(new Set(chains.map((f) => (f.k === 'chain' ? f.id : ''))).size).toBeGreaterThanOrEqual(5);
+  });
+});
+
 describe('every event', () => {
   it('has a unique id, known kinds, text that exists, slots its cast fills, and chains that exist', () => {
     const ids = EVENTS.map((e) => e.id);
@@ -98,7 +179,7 @@ describe('every event', () => {
     for (const e of EVENTS) {
       const crewRoles = e.cast.filter((c) => c.from === 'crew' || c.from === 'talk').map((c) => c.role);
       const adrift = e.when.some((c) => c.k === 'adrift') ? ['fee', 'passingFee', 'towTo', 'fuelUnits', 'fuelCost'] : [];
-      const slots = ['place', 'good', ...adrift, ...e.cast.map((c) => c.role), ...crewRoles.flatMap((r) => [`${r}Told`, `${r}Owed`, `${r}Wage`, `${r}Share`]), ...(crewRoles.length ? TOLD_SLOTS : [])];
+      const slots = ['place', 'good', ...(e.given ?? []), ...adrift, ...e.cast.map((c) => c.role), ...crewRoles.flatMap((r) => [`${r}Told`, `${r}Owed`, `${r}Wage`, `${r}Share`]), ...(crewRoles.length ? TOLD_SLOTS : [])];
       for (const key of [e.text, ...e.choices.map((c) => c.label)]) {
         expect(TEXT[key], key).toBeDefined();
         for (const n of slotNames(key)) expect(slots, `${key} {${n}}`).toContain(n);

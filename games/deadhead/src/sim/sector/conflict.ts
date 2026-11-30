@@ -12,11 +12,19 @@ import { loseShip } from './ships.ts';
 import type { PolityKind, War } from './types.ts';
 import { cite, holdings, hops, livingPlaces, livingPolities, record, ref, type World } from './world.ts';
 
-/** SPEC 5.2.3 step 5. */
+/**
+ * SPEC 5.2.3 step 5. In play it is the month's (SPEC 5.5, 5.2.6): the same rules, quarrels to incidents to wars,
+ * battles, places taken, blockades, peace, risings, at a twelfth of their yearly odds (`w.per`).
+ */
 export function conflictYear(w: World): void {
   incidents(w);
   for (const war of w.s.wars) if (war.ended < 0) campaign(w, war.id);
   risings(w);
+}
+
+/** A yearly chance in 100, taken at the step's grain (SPEC 5.2.6): a twelfth of it a month in play. */
+function yearly(w: World, num: number): boolean {
+  return chance(w.h, num, 100 * (w.per ?? 1));
 }
 
 function incidents(w: World): void {
@@ -26,7 +34,7 @@ function incidents(w: World): void {
     const a = s.polities[r.a]!;
     const b = s.polities[r.b]!;
     if (a.fell >= 0 || b.fell >= 0 || atWar(w, a.id, b.id)) continue;
-    if (r.score < POLITICS.incidentBelow && chance(w.h, POLITICS.incidentChance, 100)) {
+    if (r.score < POLITICS.incidentBelow && yearly(w, POLITICS.incidentChance)) {
       const at = frontier(w, a.id, b.id);
       if (!at) continue;
       const kind = r.embargo >= 0 && chance(w.h, 1, 2) ? 'incident.seizure' : a.claims.some((c) => s.places[c.place]!.owner === b.id) || b.claims.some((c) => s.places[c.place]!.owner === a.id) ? 'incident.border' : 'incident.insult';
@@ -37,7 +45,7 @@ function incidents(w: World): void {
     }
     // War: a bad enough quarrel, a cause, and a leader willing.
     const lateBias = lateWarBias(w);
-    if (r.score < POLITICS.warBelow && r.incidents >= 2 && chance(w.h, temper + lateBias, 100)) {
+    if (r.score < POLITICS.warBelow && r.incidents >= 2 && yearly(w, temper + lateBias)) {
       const [agg, def] = leans(w, a.leader, ['warlike', 'proud', 'ambitious', 'reckless'], ['peaceable', 'cautious']) >= leans(w, b.leader, ['warlike', 'proud', 'ambitious', 'reckless'], ['peaceable', 'cautious']) ? [a, b] : [b, a];
       if (leans(w, agg.leader, ['warlike', 'proud', 'ambitious', 'reckless'], ['peaceable', 'cautious']) < 0 && lateBias <= 0) continue;
       if (agg.navy * 10 < def.navy * 6 && lateBias <= 0) continue;
@@ -48,6 +56,8 @@ function incidents(w: World): void {
 
 /** The setup's state at the start leans the last years of history (SPEC 4.5, 5.9). */
 function lateWarBias(w: World): number {
+  // In play (SPEC 5.5) the form's wish for the start is long met.
+  if ((w.per ?? 1) > 1) return 0;
   const left = w.s.form.years - w.year;
   if (left > 15 && w.year <= w.s.form.years) return 0;
   return w.s.form.start === 'war' ? 30 : w.s.form.start === 'peace' ? -100 : 0;
@@ -106,9 +116,12 @@ function campaign(w: World, id: number): void {
   const ga = s.polities[war.a]!;
   const gb = s.polities[war.b]!;
   if (ga.fell >= 0 || gb.fell >= 0) return;
-  if (war.started === w.year) return;
+  const per = w.per ?? 1;
+  // A war is fought from the step after it is declared: the next year in the history, the next month in play.
+  if (per === 1 ? war.started === w.year : war.entry >= (w.since ?? 0)) return;
   const goal = s.places[war.goal]!;
-  const battles = nextRange(w.h, POLITICS.battles[0], POLITICS.battles[1]);
+  // In play, a battle a month as often as the history's yearly count makes, on average.
+  const battles = per === 1 ? nextRange(w.h, POLITICS.battles[0], POLITICS.battles[1]) : chance(w.h, POLITICS.battles[0] + POLITICS.battles[1], 2 * per) ? 1 : 0;
   for (let k = 0; k < battles; k++) {
     for (const g of [ga, gb]) if (g.admiral < 0) appointAdmiral(w, g.id, war.entry);
     const atGoal = chance(w.h, 2, 3);
@@ -173,7 +186,7 @@ function campaign(w: World, id: number): void {
   const tiredB = gb.navy * 100 < war.navyB * 35 || gb.debt > 400;
   const newLeader = [ga, gb].some((g) => w.s.chronicle[g.leaderEntry]!.year === w.year && leans(w, g.leader, ['peaceable', 'cautious', 'shrewd']) > 0);
   const late = lateWarBias(w);
-  if (years >= POLITICS.warMin && (tiredA || tiredB || newLeader || Math.abs(war.score) >= 3 || late < 0) && chance(w.h, late < 0 ? 80 : POLITICS.peaceChance, 100) && !(late > 0 && w.year >= w.s.form.years - 2)) {
+  if (years >= POLITICS.warMin && (tiredA || tiredB || newLeader || Math.abs(war.score) >= 3 || late < 0) && yearly(w, late < 0 ? 80 : POLITICS.peaceChance) && !(late > 0 && w.year >= w.s.form.years - 2)) {
     makePeace(w, id);
   }
 }
@@ -186,7 +199,7 @@ function blockadeRunner(w: World, system: number, cause: number): void {
   record(w, 'ranBlockade', { ship: ref.ship(sh.id), person: ref.person(sh.captain), system: ref.system(system) }, [cause], 2, [sh.captain]);
 }
 
-export function makePeace(w: World, id: number): void {
+function makePeace(w: World, id: number): void {
   const s = w.s;
   const war = s.wars[id]!;
   const ga = s.polities[war.a]!;
@@ -230,7 +243,7 @@ function risings(w: World): void {
   const s = w.s;
   for (const p of livingPlaces(w)) {
     if (p.owner < 0 || p.mood > POLITICS.riseMood || p.pop < POLITICS.risePop || p.moodCauses.length === 0) continue;
-    if (!chance(w.h, POLITICS.riseChance, 100)) continue;
+    if (!yearly(w, POLITICS.riseChance)) continue;
     const g = s.polities[p.owner]!;
     if (g.capital === p.id) continue;
     const union = s.orgs.find((o) => o.ended < 0 && o.kind === 'union' && o.base === p.id);

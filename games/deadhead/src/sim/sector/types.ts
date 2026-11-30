@@ -440,4 +440,9 @@ export interface Sector {
   start: Start | null;
   /** The same for the other classes (SPEC 8.9, 4.5): a Whippet or a Bullock in a lender's hands, if the sector has one. */
   others: { whippet: Start | null; bullock: Start | null };
+  /**
+   * M5b (SPEC 16.3): rolled on from an earlier run, the ship she flew and the contacts who remember it (the warm
+   * and the burned). Absent in a sector made fresh.
+   */
+  remembered?: { ship: number; contacts: { note: number; trust: number; burned: boolean }[] };
 }

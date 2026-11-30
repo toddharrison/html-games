@@ -87,7 +87,7 @@ function setter() {
 export interface HudActions {
   command(cmd: Command): void;
   newRun(): void;
-  panel(what: 'map' | 'almanac' | 'logbook' | 'port' | 'plan' | 'crew'): void;
+  panel(what: 'map' | 'almanac' | 'notebook' | 'logbook' | 'port' | 'plan' | 'crew'): void;
   /** Who takes orders from deck clicks (SPEC 9.4): the roster selects. */
   selected(): number;
   select(who: number): void;
@@ -160,7 +160,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   el('div', 'row-break', top);
   const flash = el('div', 'flash', top);
   flash.hidden = true;
-  for (const p of ['port', 'plan', 'crew', 'map', 'almanac', 'logbook'] as const) {
+  for (const p of ['port', 'plan', 'crew', 'map', 'almanac', 'notebook', 'logbook'] as const) {
     const b = el('button', `panel-button ${p}`, top);
     b.textContent = say(`button.${p}`);
     b.addEventListener('click', () => on.panel(p));

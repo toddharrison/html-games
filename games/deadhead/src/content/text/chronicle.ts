@@ -179,6 +179,13 @@ export const CHRONICLE: Record<string, string> = {
   'chron.sold': '{person} bought the {ship} at {place}.',
   'chron.sold.loan': '{person} bought the {ship} at {place}, on credit from {org}.',
   'chron.renamed': 'The {was} was renamed the {name}.',
+  'chron.captain.free': '{person} paid off the {ship}, and owed {org} nothing.',
+  'chron.captain.repossessed': '{org} took the {ship} back from {person}, three payments behind.',
+  'chron.captain.sentenced': '{person} of the {ship} was put away for a long time, and the ship was held.',
+  'chron.captain.dead': '{person}, master of the {ship}, died in her command.',
+  'chron.died.aboard': '{person} died aboard the {ship}, of {cause}.',
+  'chron.lost.derelict': 'The {ship} was found drifting in {system} with nobody at the helm, and left there.',
+  'chron.debtSold': 'What {person} still owed {org} ({sum} marks) was sold on to whoever would buy it.',
   'chron.signed': '{person} signed for the {ship} at {place}, {price} marks on paper held by {org}.',
 
   // A port's description (SPEC 5.4), drawn from its history.

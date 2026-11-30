@@ -14,6 +14,12 @@ export interface World {
   year: number;
   /** Names already given, so the sector doesn't repeat itself. A lookup only: never iterated. */
   used: Record<string, 1>;
+  /**
+   * Steps a year (SPEC 5.2.6: one set of rules for a step of any length): absent or 1 for the history's year, 12 for
+   * the month in play, which takes a twelfth of each yearly chance. `since`: the first entry of this step.
+   */
+  per?: number;
+  since?: number;
 }
 
 /** References, as chronicle slots carry them. */

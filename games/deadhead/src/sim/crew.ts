@@ -3,6 +3,7 @@
 // book of ships and captains the chronicle knows, and a past tied to a real entry (the war, the wreck, the
 // creditor). Rolls only the `crew` stream. Text is in content/text/crew.ts.
 
+import { firstContact } from './trust.ts';
 import { noticeHere } from './law.ts';
 import { NOTICES } from '../content/law.ts';
 import { moment } from './moments.ts';
@@ -475,6 +476,8 @@ export function captainBackground(s: GameState): void {
   const e = record(w, 'knewCaptain', { person: ref.person(contact), captain: ref.person(personById(s, CAPTAIN)!.note), place: ref.place(at), kind: `@contact.${edge.contact}` }, [signedEntry(s), past?.entry ?? -1], 0, [contact]);
   dateNow(s, e);
   s.captain = { past, contact, contactKind: edge.contact };
+  // M5a (SPEC 7.2): the first contact is one, with trust to start on.
+  firstContact(s, contact);
 }
 
 /** Haggle (SPEC 12.5): a Talking check, once a hand; a pass takes something off what they ask. */

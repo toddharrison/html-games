@@ -2,6 +2,7 @@
 // bound), the roster on the left, the ship's status, supplies, and alerts on the right, the log below.
 // Every control is a click; keys are shortcuts (SPEC 18.3).
 
+import { owedOnLoans } from '../sim/credit.ts';
 import { COMPONENT_GROUPS } from '../content/ships/components.ts';
 import { say } from '../content/text/text.ts';
 import { HOUR } from '../content/tuning.ts';
@@ -107,6 +108,8 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const notice = el('div', 'notice', top);
   notice.textContent = say('game.noticeShort');
   notice.title = say('game.notice');
+  // The bar's first row ends with the notice (the voyage line gives way first); the panel buttons are the second.
+  el('div', 'row-break', top);
   const flash = el('div', 'flash', top);
   flash.hidden = true;
   for (const p of ['port', 'plan', 'crew', 'map', 'almanac', 'logbook'] as const) {
@@ -179,8 +182,10 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       state = s;
       const cal = calendar(s.time, s.year);
       const days = daysToPayday(s.time);
-      const due = s.debt.due.toLocaleString('en-GB');
-      const pay = s.debt.principal <= 0 ? '' : days === 0 ? say('top.paymentToday', { due }) : s.debt.due > 0 ? say('top.paymentDue', { due, days }) : say('top.paymentNone', { days });
+      // What falls due on the 1st: the mortgage's and new debts' (SPEC 7.3).
+      const dueAll = s.debt.due + s.credit.loans.reduce((n, l) => n + (l.closed ? 0 : l.due), 0);
+      const due = dueAll.toLocaleString('en-GB');
+      const pay = s.debt.principal <= 0 && dueAll <= 0 ? '' : days === 0 ? say('top.paymentToday', { due }) : dueAll > 0 ? say('top.paymentDue', { due, days }) : say('top.paymentNone', { days });
       set(
         clock,
         `<span class="date">${esc(say('top.date', { ...cal }))}</span> <span class="time num">${esc(say('top.time', { hh: pad2(cal.hour), mm: pad2(cal.minute) }))}</span>` +
@@ -213,6 +218,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
               : sayIn(s, 'top.flying', { place: `#l${f.to}`, hours: (Math.ceil((run * 10) / HOUR) / 10).toFixed(1) })
         : sayIn(s, s.wait !== null ? 'top.waiting' : 'top.docked', { place: `#l${s.ship.docked}` });
       set(voyage, `<span class="pace-word">${esc(say(s.clock.paused ? 'pace.paused' : `pace.${s.clock.pace}`))}</span> ${esc(where)}`);
+      voyage.title = where;
 
       // Everyone aboard, the one taking orders marked (SPEC 9.4, 18.2): their task, and how they are, in words.
       const chosen = on.selected();
@@ -267,6 +273,8 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
         `<div class="row num">${esc(say('supply.sparesGrades', { ...s.ship.spares }))}</div>`,
         `<div class="row num">${esc(say('supply.owed', { n: s.debt.principal.toLocaleString('en-GB') }))}</div>`,
       ];
+      const elsewhere = owedOnLoans(s);
+      if (elsewhere > 0) rows.push(`<div class="row num">${esc(say('supply.owedElsewhere', { n: elsewhere.toLocaleString('en-GB') }))}</div>`);
       if (s.debt.missed) rows.push(`<div class="row warn">${esc(say('supply.missed', { n: s.debt.missed }))}</div>`);
       if (s.debt.lien) rows.push(`<div class="row warn">${esc(say('supply.lien'))}</div>`);
       if (s.law.held >= 0) rows.push(`<div class="row warn">${esc(say('supply.held'))}</div>`);

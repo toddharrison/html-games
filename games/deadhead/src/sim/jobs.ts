@@ -19,6 +19,7 @@ import { nextInt, nextRange, pick } from './rng.ts';
 import type { GameState, Job } from './state.ts';
 import { goodsCrossLines, polityCrossLines, wordBroken } from './crew.ts';
 import { shareOut } from './wages.ts';
+import { loanJobSettled, shareToLoans } from './credit.ts';
 
 /** A purser's better freight rates (SPEC 11.4's edge). */
 export function withEdge(s: GameState, pay: number): number {
@@ -114,7 +115,8 @@ export function takeRefused(s: GameState, id: number): string | null {
   if (!j || s.ship.docked !== j.from) return 'why.noJob';
   if (j.kind === 'haul' && cargoTons(s) + j.tons > shipClass(s).hold) return 'why.holdFull';
   if (j.kind === 'fare' && berthsFree(s) <= 0) return 'why.noBerth';
-  if (j.kind === 'haul') {
+  // A creditor's haul is their own goods (SPEC 7.3), not the market's.
+  if (j.kind === 'haul' && j.loan === undefined) {
     const m = market(s, j.from)!;
     if (m.stock[GOOD_INDEX[j.good!]]! < j.tons * STOCK_PER_TON) return 'why.noJob';
   }
@@ -128,7 +130,7 @@ export function takeJob(s: GameState, id: number): boolean {
   s.board = s.board.filter((x) => x.id !== id);
   s.contracts.push(j);
   if (j.kind === 'haul') {
-    market(s, j.from)!.stock[GOOD_INDEX[j.good!]]! -= j.tons * STOCK_PER_TON;
+    if (j.loan === undefined) market(s, j.from)!.stock[GOOD_INDEX[j.good!]]! -= j.tons * STOCK_PER_TON;
     s.ship.cargo.push({ good: j.good!, tons: j.tons, job: j.id, cost: 0 });
   }
   s.tally.jobs++;
@@ -151,9 +153,14 @@ export function settle(s: GameState, j: Job): void {
   // A haul whose cargo was seized (SPEC 13.6) can't be handed over: it fails.
   const gone = j.kind === 'haul' && !s.ship.cargo.some((l) => l.job === j.id);
   const r = gone ? { pay: 0, penalty: j.penalty, late: true } : payNow(s, j);
-  earn(s, j.kind, r.pay);
-  shareOut(s, r.pay);
-  spend(s, 'penalty', r.penalty);
+  // A creditor's job is paid against the loan (SPEC 7.3); any other's in cash, a share-pledged loan taking its share.
+  if (j.loan !== undefined) loanJobSettled(s, j, r.pay, r.penalty);
+  else {
+    earn(s, j.kind, r.pay);
+    shareOut(s, r.pay);
+    shareToLoans(s, r.pay);
+    spend(s, 'penalty', r.penalty);
+  }
   if (r.penalty) {
     s.tally.failed++;
     wordBroken(s);

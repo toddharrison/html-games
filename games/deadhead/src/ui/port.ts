@@ -25,6 +25,9 @@ import { sayIn } from './words.ts';
 import { renderBook } from './book.ts';
 import { berthsLeft, hireRefused, termsFor } from '../sim/crew.ts';
 import { haggleChance } from '../sim/commands.ts';
+import { CREDIT } from '../content/credit.ts';
+import { askRefused, creditWord, loanPayRefused } from '../sim/credit.ts';
+import { ratePercent } from './loan.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -106,6 +109,9 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       button(row, say('dock.fill'), fill > 0 ? { c: 'supply', what, units: fill } : null);
       const ten = Math.min(10, o.room, o.stock);
       button(row, say('dock.buy10'), ten > 0 && ten * o.price <= s.money ? { c: 'supply', what, units: ten } : null);
+      // Short of the cash to fill her: the clerk has an application for an advance (SPEC 7.3).
+      const all = Math.min(o.room, o.stock);
+      if (s.setup.terms.credit && all > fill) button(row, say('dock.fillCredit'), { c: 'supply', what, units: all });
     }
     sheetSlip(s);
     el('h2', '', page, say('dock.wait'));
@@ -138,7 +144,11 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
         el('span', '', row, say('yard.row', { component: `@component.${c.id}`, band: `@band.${band(c.condition)}`, condition: points(c.condition), ceiling: points(c.ceiling) }));
         for (const job of ['repair', 'bringUp', 'overhaul'] as const) {
           const q = yardQuote(s, job, c.id);
-          if (q) button(row, say(`yard.${job}`, { cost: marks(q.cost), hours: q.hours }), { c: 'yard', job, component: c.id }, q.cost > s.money ? 'why.noCash' : null);
+          if (!q) continue;
+          const label = say(`yard.${job}`, { cost: marks(q.cost), hours: q.hours });
+          // Short, the yard's office has an application for an advance (SPEC 7.3), unless the form's Terms say no.
+          const short = q.cost > s.money;
+          button(row, short && s.setup.terms.credit ? say('yard.onCredit', { label }) : label, { c: 'yard', job, component: c.id }, short && !s.setup.terms.credit ? 'why.noCash' : null);
         }
       }
     }
@@ -327,15 +337,45 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       for (const n of [1000, 5000]) button(row, say('lender.pay', { amount: marks(n) }), { c: 'pay', amount: n }, payRefused(s, n));
       button(row, say('lender.payAll', { amount: marks(d.principal) }), { c: 'pay', amount: d.principal }, payRefused(s, d.principal));
     }
+    creditors(s, how);
     el('h2', '', page, say('lender.post'));
     const post = s.post.filter((l) => l.read).slice(-4).reverse();
     if (!post.length) el('p', 'note', page, say('lender.noPost'));
     for (const l of post) {
-      const letter = el('div', `letter ${l.key.replace('letter.', '')}`, page);
+      const letter = el('div', `letter ${l.key.replace('letter.', '').replace('.', '-')}`, page);
       el('div', 'note', letter, dateText(s, l.t));
-      el('p', '', letter, sayIn(s, l.key, { ...l.slots, due: marks(Number(l.slots.due ?? 0)), principal: marks(Number(l.slots.principal ?? 0)) }));
+      const sums = Object.fromEntries(['due', 'principal', 'owed', 'sum', 'installment'].map((k) => [k, marks(Number(l.slots[k] ?? 0))]));
+      el('p', '', letter, sayIn(s, l.key, { ...l.slots, ...sums }));
     }
     shoebox(s, page);
+  };
+
+  /**
+   * Other creditors (SPEC 7.3): each loan's ledger line and its payments (she chooses what to pay: at a desk, or
+   * by wire), her name with lenders, and at a lender's desk the application for an advance.
+   */
+  const creditors = (s: GameState, how: 'desk' | 'wire' | null) => {
+    el('h2', '', page, say('lender.creditors'));
+    el('p', 'note', page, say('lender.name', { word: `@creditName.${creditWord(s.credit.name)}` }));
+    const open = s.credit.loans.filter((l) => !l.closed);
+    if (!open.length) el('p', 'note', page, say('lender.noLoans'));
+    for (const l of open) {
+      const box = el('div', 'loan-line', page);
+      el('div', '', box, sayIn(s, 'lender.loanRow', { creditor: l.creditor, owed: marks(l.owed), due: marks(l.due), rate: ratePercent(l.rateBp), missed: l.missed }));
+      el('div', 'note', box, say('lender.loanPledge', { pledge: `@pledge.${l.pledge}` }));
+      if (l.collect) el('div', 'warn', box, say('lender.loanDefault'));
+      if (!how) continue;
+      const row = el('div', 'button-row', box);
+      if (l.due > 0) button(row, say('lender.loanPayDue', { due: marks(l.due) }), { c: 'payLoan', loan: l.id, amount: l.due }, loanPayRefused(s, l.id, l.due));
+      if (l.owed > 500) button(row, say('lender.loanPay', { amount: marks(500) }), { c: 'payLoan', loan: l.id, amount: 500 }, loanPayRefused(s, l.id, 500));
+      button(row, say('lender.loanPayAll', { owed: marks(l.owed) }), { c: 'payLoan', loan: l.id, amount: l.owed }, loanPayRefused(s, l.id, l.owed));
+    }
+    for (const l of s.credit.loans.filter((x) => x.closed).slice(-3)) el('p', 'note', page, sayIn(s, 'lender.paidOff', { creditor: l.creditor }));
+    if (how !== 'desk' || !s.setup.terms.credit) return;
+    el('h3', '', page, say('lender.ask'));
+    el('p', 'note', page, say('lender.askNote'));
+    const asks = el('div', 'button-row', page);
+    for (const sum of CREDIT.asks) button(asks, say('lender.askSum', { sum: marks(sum) }), { c: 'apply', sum }, askRefused(s, sum));
   };
 
   /** The hiring hall (SPEC 12.5, 18.6): service books on the bar table, one open; signing off below. */
@@ -413,7 +453,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
 
   /** What the page shows depends on: the place, the time, the money, the hold, the board, the debt. */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}`;
+    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}`;
 
   return {
     root,

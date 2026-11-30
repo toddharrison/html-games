@@ -22,3 +22,6 @@ What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files b
 
 ## [Upkeep (M3)](features/07-upkeep.md)
 §39. State, tables, text, §40. Wear, ceilings, what a weak part does, §41. Faults and tells, §42. The four kinds of fixing, §43. Outside: EVA, the gantry, the belly, §44. Fire, vacuum, doors, harm, §45. Supplies running out; adrift (and `shortOfCash`), §46. Yards and spares, §47. The Whippet and the Bullock, §48. Her character, §49. Sound, §50. Bot v4, the trouble routine, scenes, the tour
+
+## [New debt](features/08-debt.md)
+§51. State, creditors, terms, §52. The application for an advance, §53. Bills, falling behind, paying by hand, §54. The creditor's jobs, §55. The form's Terms, the file, M3's fixes, §56. The bots, scenes, the tour

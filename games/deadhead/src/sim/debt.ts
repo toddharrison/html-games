@@ -6,6 +6,8 @@
 // Paying off the principal is the win. The lender writes, in a tone that follows the record (SPEC 18.6).
 
 import { MORTGAGE } from '../content/terms.ts';
+import { CREDIT } from '../content/credit.ts';
+import { creditName } from './credit.ts';
 import { DAY, DAYS_PER_MONTH } from '../content/tuning.ts';
 import { addLog } from './log.ts';
 import { spend } from './money.ts';
@@ -16,8 +18,18 @@ export function openDebt(lender: number, principal: number): Debt {
   return { lender, principal, due: 0, missed: 0, lien: false, paid: 0, billed: 0 };
 }
 
+/**
+ * A letter (SPEC 18.6): it waits for her at the next port she docks at, or, in port, is brought to her there.
+ * A creditor's letters (sim/credit.ts) come the same way.
+ */
+export function postLetter(s: GameState, key: string, slots: Record<string, string | number>): void {
+  const here = s.ship.docked !== null;
+  s.post.push({ t: s.time, key, slots, read: here });
+  if (here) addLog(s, 'log.postHere', { from: slots.creditor ?? slots.lender ?? '' });
+}
+
 function post(s: GameState, key: string, slots: Record<string, string | number> = {}): void {
-  s.post.push({ t: s.time, key, slots: { lender: `#o${s.debt.lender}`, ...slots }, read: false });
+  postLetter(s, key, { lender: `#o${s.debt.lender}`, ...slots });
 }
 
 /** The month count since the run began (0 for the first). */
@@ -33,6 +45,7 @@ export function payday(s: GameState): void {
   d.billed = m;
   if (d.due > 0) {
     d.missed++;
+    creditName(s, CREDIT.name.mortgageMissed);
     d.due += MORTGAGE.lateFee;
     d.principal += MORTGAGE.lateFee;
   }

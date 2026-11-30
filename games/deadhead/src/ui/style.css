@@ -129,6 +129,16 @@ button:disabled {
 
 .voyage {
   font-family: var(--typewriter);
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top .row-break {
+  flex-basis: 100%;
+  height: 0;
 }
 
 .pace-word {
@@ -1667,4 +1677,68 @@ canvas.portrait {
 }
 .yard-sheet .supply-row button {
   white-space: nowrap;
+}
+
+/* New debt (SPEC 7.3, 18.6): the application for an advance over the deck, in the lender's application's style;
+   the lender's page's other creditors; their letters. */
+.loan-overlay {
+  align-items: flex-start;
+}
+
+.overlay > .sheet.loan-form {
+  width: min(760px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  display: block;
+  transform: rotate(0.3deg);
+}
+
+.loan-form .sheet-head .to {
+  margin-bottom: 4px;
+}
+
+.loan-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 8px;
+}
+
+.loan-offer {
+  border: 1px dashed #7a6a48;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.loan-offer .character {
+  font-style: italic;
+}
+
+.loan-offer .sign-with {
+  margin-top: 6px;
+}
+
+.loan-refused {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  color: #7d735e;
+}
+
+.loan-refused li {
+  text-decoration: line-through;
+}
+
+.loan-line {
+  border-left: 2px solid #a3916a;
+  padding: 2px 8px;
+  margin: 6px 0;
+}
+
+.letter.credit-demand,
+.letter.credit-default {
+  border: 2px solid #8a2a14;
+}
+
+.letter.credit-default p {
+  text-transform: uppercase;
+  font-weight: bold;
 }

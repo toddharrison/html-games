@@ -270,8 +270,8 @@ describe('the penalties (SPEC 13.6)', () => {
     expect(fineFor(s, g.polity)).toBe(1800 + 800);
   });
 
-  it('the save schema is 8', () => {
-    expect(SCHEMA).toBe(8);
+  it('the save schema is 9', () => {
+    expect(SCHEMA).toBe(9);
     expect(newGame('law-1').law).toEqual({ held: -1, notice: null, rooms: [] });
   });
 });

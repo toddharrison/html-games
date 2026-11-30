@@ -18,6 +18,11 @@ export interface Setup {
     shipClass: 'dray' | 'whippet' | 'bullock';
   };
   sector: SectorForm;
+  /**
+   * SPEC 4.5's Terms part, as far as it is built: further credit (new debt, SPEC 7.3) on or off, and the other
+   * creditors' rates (a multiplier, content/credit.ts CREDIT.rates).
+   */
+  terms: { credit: boolean; rates: 'kind' | 'usual' | 'hard' };
   /** SPEC 4.5's Help part: the shipper's slip with the first job (SPEC 18.6), or skip it. Not part of the code. */
   help: { slip: boolean };
 }
@@ -28,6 +33,7 @@ export function presetSetup(seed: string): Setup {
     seed,
     applicant: { name: '', background: 'mechanic', shipName: '', shipClass: 'dray' },
     sector: { size: 'standard', settled: 'standard', years: 200, temper: 'mixed', start: 'asLeft' },
+    terms: { credit: true, rates: 'usual' },
     help: { slip: true },
   };
 }
@@ -56,9 +62,15 @@ export function sectorFromCode(code: string): SectorForm | null {
   return { size: pick('size', 0), settled: pick('settled', 1), years: pick('years', 2), temper: pick('temper', 3), start: pick('start', 4) } as SectorForm;
 }
 
-/** A form as saved before it had a Help part: the slip on (SPEC 4.5). */
+/** The Terms part's choices with more than two (SPEC 4.5), the preset's first. Further credit is a switch. */
+export const TERMS_OPTIONS = {
+  rates: ['usual', 'kind', 'hard'],
+} as const;
+
+/** A form as saved before it had a Help or a Terms part: the slip on, the usual terms (SPEC 4.5). */
 export function withHelp(s: Setup): Setup {
-  return { ...s, help: { slip: s.help?.slip !== false }, applicant: { ...s.applicant, shipClass: s.applicant?.shipClass ?? 'dray' } };
+  const terms = { credit: s.terms?.credit !== false, rates: TERMS_OPTIONS.rates.includes(s.terms?.rates as 'usual') ? s.terms!.rates : 'usual' };
+  return { ...s, terms, help: { slip: s.help?.slip !== false }, applicant: { ...s.applicant, shipClass: s.applicant?.shipClass ?? 'dray' } };
 }
 
 /**
@@ -67,5 +79,6 @@ export function withHelp(s: Setup): Setup {
  */
 export function isPreset(s: Setup): boolean {
   const p = presetSetup(s.seed);
-  return setupCode(s) === setupCode(p) && s.applicant.background === p.applicant.background;
+  const t = withHelp(s).terms;
+  return setupCode(s) === setupCode(p) && s.applicant.background === p.applicant.background && t.credit === p.terms.credit && t.rates === p.terms.rates;
 }

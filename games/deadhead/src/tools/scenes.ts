@@ -22,6 +22,7 @@ import { CAPTAIN } from '../sim/newGame.ts';
 import { getPlan } from '../sim/plans.ts';
 import { isOutside } from '../sim/deck.ts';
 import { nextDayOfMonth, player, type Player } from './play.ts';
+import { answerForm } from './trouble.ts';
 
 /** The seed a scene is played on when the URL names none: the tour's. */
 export const SCENE_SEED = 'tour-1';
@@ -349,13 +350,15 @@ const UPKEEP_SCENES: Scene[] = [
   },
   {
     name: 'fire',
-    about: 'The first trip\'s drive fault left alone: it shuts the drive down and the engine room catches fire. Paused.',
+    about: 'The first trip\'s drive fault left alone: it shuts the drive down and the engine room catches fire; the adrift slip answered (wait), so the flames show. Paused.',
     ui: null,
     play: (p) => {
       toFault(p);
       p.issue({ c: 'pause', on: false });
       p.until(() => p.s.fires.length > 0, 20000);
-      p.until(() => p.s.fires.length >= 3, 20000);
+      // Adrift with the drive down: the slip answered (wait), so it doesn't cover the deck.
+      if (p.s.event?.id === 'adrift') p.must({ c: 'choose', choice: 1 });
+      p.until(() => p.s.fires.length >= 6, 40000);
       pauseThere(p);
     },
   },
@@ -437,6 +440,52 @@ const UPKEEP_SCENES: Scene[] = [
 ];
 SCENES.push(...UPKEEP_SCENES);
 
+/**
+ * Adrift with too little cash (SPEC 7.3): most of the cash paid off the mortgage at the start port's desk, the first
+ * job's fault shut down from the helm, and the tow called: its fee is more than she has, so the application for
+ * an advance comes by comms.
+ */
+function toLoanForm(p: Player): void {
+  const s = p.s;
+  p.issue({ c: 'speed', speed: 2 });
+  p.goAshore();
+  p.must({ c: 'pay', amount: s.money - 300 });
+  toFault(p);
+  p.must({ c: 'man', who: CAPTAIN, station: 'helm' });
+  p.issue({ c: 'pause', on: false });
+  p.until(() => s.people[0]!.task?.kind === 'man' && s.people[0]!.task.station === 'helm' && s.people[0]!.task.doing, 20000);
+  p.must({ c: 'limp', component: 'drive' });
+  p.until(() => s.event?.id === 'adrift', 20000);
+  p.must({ c: 'choose', choice: 0 });
+  if (!s.credit.form) throw new Error('no application came by comms');
+}
+
+/** New debt's scenes (SPEC 7.3): the application, and a creditor's letter after a missed payment. */
+SCENES.push(
+  {
+    name: 'loan',
+    about: 'Adrift with 300 marks (the rest paid off the mortgage at the start): the tow called, and the application for an advance read out over comms.',
+    ui: null,
+    play: toLoanForm,
+  },
+  {
+    name: 'letter',
+    about: 'The loan scene signed with the cheapest offer, towed in, then time passed in port past two 1sts without paying: the creditor\'s letter about the missed payment, on the lender\'s page.',
+    ui: { port: 'lender' },
+    play: (p) => {
+      const s = p.s;
+      toLoanForm(p);
+      answerForm(p);
+      if (!s.credit.loans.length) throw new Error('nobody lent');
+      p.issue({ c: 'pace', pace: 'lapse' });
+      p.carryOn(() => s.flight === null && s.ship.docked !== null && s.wait === null);
+      p.goAshore();
+      const l = s.credit.loans[0]!;
+      p.waitUntil((l.first + 1) * 30 * DAY + 9 * HOUR);
+    },
+  },
+);
+
 function sceneByName(name: string): Scene | undefined {
   return SCENES.find((x) => x.name === name);
 }
@@ -499,6 +548,10 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
       return ok(ashore(s) && !!portOf(s, s.ship.docked!)?.yard, 'not ashore at a yard');
     case 'adrift':
       return ok(!!s.adrift && s.event?.id === 'adrift', 'not adrift');
+    case 'loan':
+      return ok(!!s.adrift && s.credit.form?.by === 'comms' && s.credit.form.reason === 'tow', 'no application by comms, adrift');
+    case 'letter':
+      return ok(ashore(s) && s.post.some((l) => l.read && l.key === 'letter.credit.late'), 'no creditor\'s letter about a missed payment');
     case 'whippet':
     case 'bullock':
       return ok(s.ship.plan === name && !!s.flight, `not under way in a ${name}`);

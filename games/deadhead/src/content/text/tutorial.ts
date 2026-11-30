@@ -46,8 +46,8 @@ export const TUTORIAL_TEXT: Record<string, string> = {
   // The captain's desk.
   'menu.slip': 'Take out the shipper\'s slip',
 
-  // The application form (SPEC 4.5): Part C, help.
-  'form.partC': 'Part C. Help',
+  // The application form (SPEC 4.5): Part D, help.
+  'form.partC': 'Part D. Help',
   'form.slip': 'The shipper\'s instructions with the first job',
   'form.slipOn': 'Keep them',
   'form.slipOn.note': 'A slip of steps for the first trip, ticked as you go, with pencil marks on what each needs.',

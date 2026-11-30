@@ -39,7 +39,29 @@ The ship is mortgaged to a lender at the starting port.
 - **Missed payments** (Free and Clear): the first adds a late fee and a notice. The second puts a lien on the ship: ports in the lender's government impound it on sight until the arrears are paid, and collectors look for it elsewhere (events, and chases from M4). The third is repossession (SPEC 4.6). Catching up clears the count.
 - **Open Sky:** the lien and the collectors, never repossession.
 - **The lender writes.** Letters wait for the captain at ports, and their tone follows the payment record (SPEC 18.6).
-- **Other credit:** a loan from a contact at steep interest, collected personally.
+- **Other credit:** a loan from a contact at steep interest, collected personally (M5); new debt from the sector's creditors (7.3.1).
+
+### 7.3.1 New debt (SPEC 20, user 2026-11-30; details provisional)
+Every number is *(tuning)*, in `src/content/credit.ts`.
+- **The application for an advance** comes when she can't pay for a tow, fuel, rations, or yard work (`shortOfCash`): on the counter in port, by comms adrift (none with dead comms: the tow's fallback stands). It can be asked for at any lender's desk (1,000, 2,500, 5,000). Part A is the applicant as the papers have her (the mortgage, what else she owes, her name with lenders); Part B who in reach will lend the sum (what she is short, rounded up to 100, at least 500), each with its terms, and who won't, struck through. Signed, the money is in hand and what she was short of is bought; put away, she goes without (a passing ship's fuel: what the cash runs to).
+- **Creditors are the sector's own:** its living lenders, companies, ruling houses, congregations, and pirate bands based in her system (lenders and bands one lane further too), and a private lender (a merchant or banker of note at home there). Not the mortgage's lender. One offer of each kind, the reputable first, at most four.
+
+| Kind | Rate a month | Months | Most | Put up | Wants | Lends to a name of |
+|---|---|---|---|---|---|---|
+| Lender | 2% | 6 | 8,000 | a second claim on the ship | nothing | 0 or better, nothing behind |
+| Company | 3% | 4 | 6,000 | 15% of every job's pay | a haul of their goods | -15, no lien |
+| Ruling house | 2.5% | 6 | 10,000 | a second claim | a packet | -25, no lien |
+| Congregation | 1% | 6 | 3,000 | nothing | a passenger | -40 |
+| Private lender | 6% | 3 | 4,000 | her own cargo | a packet | anyone |
+| Pirate band | 8% | 3 | 6,000 | her own cargo | a load for the back room | anyone |
+
+- The head's character colours the terms (greedy +30% rate, generous −25%, pious −10%; shrewd −20% of the most, cautious −40%, reckless +30%; cruel doubles the late step, honest halves it). The form's **Terms** part: further credit allowed or none; other creditors' rates kind (×0.75), as they come, or hard (×1.5). Her **name with lenders** (−100 to 100, SPEC 7.5) adds 0.05% a month to every rate for each point under 0; none lend past 20,000 owed in all, or twice.
+- **Bills on the 1st** beside the mortgage's, from the first 1st at least 10 days off: interest, then the installment (the sum and its simple interest over the months, evenly), the rest with the last. Paid by hand at any lender's desk or by wire, as the mortgage.
+- **Falling behind:** what was due at the next 1st is missed: a late fee (10%, at least 50), the rate up a step (lender 1%, company and house 1.5%, congregation 0.5%, private 2%, band 3%), her name −8, a letter. From the second, a job they demand, signed into her contracts at her next berth. At the third, default: FINAL NOTICE, her name −20, and they never lend again. **Collectors (and a creditor's people coming aboard) are M4.** Only the mortgage's lender repossesses.
+- **Pledges:** a share of every job's pay goes to the loan as it comes in; her own cargo is held by the harbour office at the next berth against the arrears; a second claim is cheaper credit.
+- **Their jobs** go through the job system, their pay against the loan: a favour each month pinned on her next port's board (left there, the rate goes up half a step), or a job demanded when behind. A failed job's penalty is added to the loan.
+- Her name: +10 for a loan paid off, −5 for a missed mortgage payment, −10 for a tow she couldn't pay.
+- The file closed (SPEC 14.4) counts what she borrowed, repaid, and still owes.
 
 ## 7.4 Passengers
 - **Phase 1:** a fare takes a berth and rations, pays on arrival, and comes with a one-line description that events can read (a nervous clerk, a preacher with a heavy trunk).

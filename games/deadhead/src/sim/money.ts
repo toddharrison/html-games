@@ -1,6 +1,7 @@
 // Money (SPEC 6, 18.6): marks in and out, each with a receipt for the shoebox, and the run's tally.
 
-import type { GameState, Tally } from './state.ts';
+import { applyFor } from './credit.ts';
+import type { GameState, LoanThen, Tally } from './state.ts';
 
 /** Receipts kept in the shoebox. */
 const RECEIPTS_KEPT = 300;
@@ -27,20 +28,29 @@ export function spend(s: GameState, kind: keyof Tally['spent'], amount: number):
 export function emptyTally(): Tally {
   return {
     earned: { haul: 0, courier: 0, fare: 0, trade: 0, event: 0 },
-    spent: { fuel: 0, rations: 0, dock: 0, goods: 0, mortgage: 0, fees: 0, penalty: 0, event: 0, fines: 0, wages: 0, shares: 0, upkeep: 0 },
-    trips: 0, deadheads: 0, jobs: 0, late: 0, failed: 0, events: 0, hired: 0, fired: 0, quit: 0, faults: 0, adrift: 0, tows: 0, fires: 0,
+    spent: { fuel: 0, rations: 0, dock: 0, goods: 0, mortgage: 0, fees: 0, penalty: 0, event: 0, fines: 0, wages: 0, shares: 0, upkeep: 0, credit: 0 },
+    loans: 0, borrowed: 0, trips: 0, deadheads: 0, jobs: 0, late: 0, failed: 0, events: 0, hired: 0, fired: 0, quit: 0, faults: 0, adrift: 0, tows: 0, fires: 0,
   };
+}
+
+/** A loan's money in hand (SPEC 7.3): not earned, but a receipt in the shoebox all the same. */
+export function borrowed(s: GameState, amount: number): void {
+  s.money += amount;
+  s.tally.loans++;
+  s.tally.borrowed += amount;
+  receipt(s, 'loan', amount);
 }
 
 /** What she couldn't pay for (SPEC 8.7, 8.10): a tow, fuel, rations, or yard work. */
 export type ShortReason = 'tow' | 'fuel' | 'rations' | 'yard';
 
 /**
- * The one door every "can't pay" on the upkeep paths goes through (SPEC 20, "new debt"): the reason and the marks
- * short. In M3 it says no and changes nothing (a refused command changes nothing), and the caller does its own
- * fallback (a refusal, or the tow taking what there is). The new-debt step hooks in here to offer the
- * application for a loan, and returns true once the money is in hand.
+ * The one door every "can't pay" on the upkeep paths goes through (SPEC 20, "new debt"): the reason, the marks
+ * short, and what to do once the money is in hand. It brings the application for an advance (sim/credit.ts
+ * `applyFor`) and says no for now: the caller does its own fallback (a refusal, or the tow taking what there is),
+ * and signing the form buys what she was short of. A command refused only because the form came is taken
+ * (commands.ts), so the record replays.
  */
-export function shortOfCash(_s: GameState, _reason: ShortReason, amount: number): boolean {
-  return amount <= 0;
+export function shortOfCash(s: GameState, reason: ShortReason, amount: number, then: LoanThen = { k: 'none' }): boolean {
+  return applyFor(s, reason, amount, then);
 }

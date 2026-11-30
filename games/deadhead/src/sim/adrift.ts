@@ -1,8 +1,9 @@
 // Adrift (SPEC 8.7): under way with no thrust (the tank dry, the drive dead or shut down) she makes no way. It
 // is an event chain, not an ending: the alert and the slip ("call for a tow" at a steep fee, or "wait for a
 // passing ship"), then, waiting, a ship may come by and sell fuel or offer a cheaper tow. A tow takes her to
-// the nearer port. Every can't-pay goes through `shortOfCash` (money.ts), the seam for new debt; M3's own
-// fallback for a tow is the towing crew taking what cash and cargo there is.
+// the nearer port. Every can't-pay goes through `shortOfCash` (money.ts): the application for an advance comes
+// by comms (SPEC 7.3; none with dead comms). Put away, or never come, the tow's fallback is the towing crew
+// taking what cash and cargo there is, and putting her name about among lenders.
 
 import { BASE_PRICE, DOCKING_DS, FUEL_UNIT, FUEL_UNITS_PER_TON } from '../content/economy.ts';
 import { DAY, HOUR } from '../content/tuning.ts';
@@ -11,6 +12,8 @@ import { routeBetween, shipClass, wayRate } from './course.ts';
 import { eventById, fire } from './events.ts';
 import { addLog } from './log.ts';
 import { shortOfCash, spend } from './money.ts';
+import { creditName } from './credit.ts';
+import { CREDIT } from '../content/credit.ts';
 import { chance } from './rng.ts';
 import type { GameState } from './state.ts';
 import { driveThrust, perf } from './upkeep.ts';
@@ -60,7 +63,7 @@ export function adriftStep(s: GameState, dt: number): void {
   if (f.stage !== 'way') return;
   if (!a) {
     if (driveThrust(s) > 0) return;
-    s.adrift = { since: s.time, tow: -1, fee: towFee(s), to: nearerPort(s), asked: false };
+    s.adrift = { since: s.time, tow: -1, fee: towFee(s), to: nearerPort(s), asked: false, offered: false };
     s.tally.adrift++;
     s.alerts.push({ id: s.nextId++, kind: 'adrift', component: null, room: -1 });
     s.clock.pace = 'action';
@@ -96,7 +99,10 @@ export function adriftStep(s: GameState, dt: number): void {
   }
 }
 
-/** The slip's answers (SPEC 8.7). A tow called comes in a few hours and half the trip. */
+/**
+ * The slip's answers (SPEC 8.7). A tow called comes in a few hours and half the trip. Its fee is more than the
+ * cash: the application for an advance comes by comms, once a tow (SPEC 7.3).
+ */
 export function callTow(s: GameState, percent: number): void {
   const a = s.adrift;
   if (!a || !s.flight) return;
@@ -107,6 +113,10 @@ export function callTow(s: GameState, percent: number): void {
   s.tally.tows++;
   s.alerts = s.alerts.filter((x) => x.kind !== 'adrift');
   addLog(s, 'log.towCalled', { fee: a.fee, place: `#l${a.to}` });
+  if (a.fee > s.money && !a.offered) {
+    a.offered = true;
+    shortOfCash(s, 'tow', a.fee - s.money);
+  }
 }
 
 export function waitAdrift(s: GameState): void {
@@ -116,12 +126,18 @@ export function waitAdrift(s: GameState): void {
   addLog(s, 'log.adriftWait');
 }
 
-/** Buy a passing ship's fuel: all she offers, or as much as the cash runs to. */
-export function buyPassingFuel(s: GameState): void {
+/**
+ * Buy a passing ship's fuel: all she offers. Short, the application comes by comms while the ship stands by
+ * (`ask`), and the fuel is bought when it is signed; put away (or with no form), as much as the cash runs to.
+ */
+export function buyPassingFuel(s: GameState, ask = true): void {
   if (!s.adrift || !s.flight) return;
   const o = passingFuel(s);
   let units = o.units;
-  if (units * o.price > s.money && !shortOfCash(s, 'fuel', units * o.price - s.money)) units = Math.max(0, Math.floor(s.money / o.price));
+  if (units * o.price > s.money) {
+    if (ask && !shortOfCash(s, 'fuel', units * o.price - s.money, { k: 'passingFuel' }) && s.credit.form) return;
+    units = Math.min(units, Math.max(0, Math.floor(s.money / o.price)));
+  }
   if (units <= 0) return;
   spend(s, 'fuel', units * o.price);
   s.ship.fuel += units * FUEL_UNIT;
@@ -129,14 +145,15 @@ export function buyPassingFuel(s: GameState): void {
 }
 
 /**
- * Docked after a tow: the fee. Short, it goes through `shortOfCash`; M3's fallback is the towing crew taking the
- * cash there is and her own cargo for the rest (SPEC 8.7, provisional).
+ * Docked after a tow: the fee. Short (the application, which came by comms when the tow was called, put away or
+ * never come), the towing crew take the cash there is and her own cargo for the rest, and put her name about:
+ * her name with lenders falls (SPEC 8.7, 7.3, provisional).
  */
 export function settleTow(s: GameState): void {
   const a = s.adrift;
   if (!a || a.tow !== -2) return;
   s.adrift = null;
-  if (s.money >= a.fee || shortOfCash(s, 'tow', a.fee - s.money)) {
+  if (s.money >= a.fee) {
     spend(s, 'upkeep', a.fee);
     addLog(s, 'log.towPaid', { fee: a.fee });
     return;
@@ -145,5 +162,6 @@ export function settleTow(s: GameState): void {
   if (cash > 0) spend(s, 'upkeep', cash);
   const own = s.ship.cargo.filter((l) => l.job < 0);
   s.ship.cargo = s.ship.cargo.filter((l) => l.job >= 0);
+  creditName(s, CREDIT.name.tow);
   addLog(s, own.length ? 'log.towTookCargo' : 'log.towTookCash', { fee: a.fee, cash, tons: own.reduce((n, l) => n + l.tons, 0) });
 }

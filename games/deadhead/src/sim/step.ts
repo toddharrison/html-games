@@ -6,6 +6,7 @@ import { HARM } from '../content/upkeep.ts';
 import { applyCommand } from './commands.ts';
 import { clockStill, stepLength } from './clock.ts';
 import { payday } from './debt.ts';
+import { creditPayday } from './credit.ts';
 import { eventStep } from './events.ts';
 import { getPlan } from './plans.ts';
 import { flightStep, shipStep } from './flight.ts';
@@ -99,6 +100,7 @@ export function turnCalendar(s: GameState, was: number): void {
   }
   if (Math.floor(s.time / (DAY * DAYS_PER_MONTH)) !== Math.floor(was / (DAY * DAYS_PER_MONTH))) {
     payday(s);
+    creditPayday(s);
     crewPayday(s);
     if (s.people.some((p) => (p.crew?.missed ?? 0) > 0)) banter(s, getPlan(s.ship.plan), 'unpaid');
     monthStep(s);

@@ -1,3 +1,8 @@
+// New debt (SPEC 7.3, every bot): when the application for an advance comes it signs the lowest rate
+// (tools/trouble.ts `answerForm`); it asks for one only when stuck: fuel or rations it can't pay for to leave,
+// a part she can't make way or land without that only the yard can see to. It pays what new debts want on the
+// 1st before the mortgage's extra, and pays them down (dearest first) with cash above its reserve.
+//
 // Bot v4 (SPEC 17.7, M3): v3 that keeps the ship. Under way its watch bill has maintenance blocks (the part most
 // below its ceiling, from inside); in port it buys spares (used, at a yard or the chandler) to keep a few in the
 // racks, sees to faults, caught tells, and jury-rigs before casting off, has a yard bring up a rough part or
@@ -41,7 +46,7 @@ import type { Setup } from '../sim/setup.ts';
 import type { Command, GameState, Job, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { ownTons, sellRefused } from '../sim/trade.ts';
-import { troubleshoot } from './trouble.ts';
+import { answerForm, troubleshoot } from './trouble.ts';
 import { getPlan } from '../sim/plans.ts';
 import { partChoices, partSpot, sparesAboard } from '../sim/tasks.ts';
 import { sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
@@ -137,6 +142,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     while (!done() && !over()) {
       if (s.tick > end) return false;
       if (s.event) answer();
+      else if (s.credit.form) answerForm({ s, issue });
       else if (s.law.notice) issue({ c: 'noted' });
       else if (s.alerts.length > 0) fix();
       else if (keepShip && s.flight && s.tick % 60 === 0 && seeToTells()) tick();
@@ -209,6 +215,14 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       }
       const chs = partChoices(s, plan, c.id);
       const act = chs.find((x) => (x.act === 'repair' || x.act === 'fixTell' || x.act === 'makeGood') && x.ok) ?? chs.find((x) => x.act === 'jury' && x.ok);
+      // Stuck (SPEC 7.3): a part she can't make way or land without, nothing aboard to fix it, and a yard short of cash: an advance.
+      const bill = !act && MAKES_WAY.includes(c.id) && yardHere(s) ? yardQuote(s, 'repair', c.id) : null;
+      if (bill && bill.cost > s.money && s.setup.terms.credit && issue({ c: 'yard', job: 'repair', component: c.id })) {
+        if (s.credit.form) answerForm({ s, issue });
+        until(() => s.wait === null);
+        goAshore();
+        continue;
+      }
       if (act) {
         const cmd: Command = { c: 'repair', who: CAPTAIN, component: c.id, ...(act.act === 'jury' ? { jury: true } : {}) };
         if (issue(cmd)) {
@@ -432,7 +446,30 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
    * Pay what is due, but not the cash she needs to work, unless the 1st would come before she is back in port.
    * Then principal above the reserve: at a desk, or by wire once well ahead (a wire costs a fee).
    */
+  /**
+   * New debt (SPEC 7.3): what each loan wants is paid if it leaves her the cash to work (or a third miss would be
+   * default); then cash above the reserve goes to the dearest loan first, before the mortgage's principal.
+   */
+  const payLoans = () => {
+    const how = payingHere(s);
+    if (!how) return;
+    const fee = (n: number) => (how === 'wire' ? wireFee(n) : 0);
+    const working = LEAVE_MARGIN * BUNKER_UNIT_PRICE + 500;
+    const open = s.credit.loans.filter((l) => !l.closed).sort((a, b) => b.rateBp - a.rateBp || a.id - b.id);
+    for (const l of open) {
+      if (l.due <= 0) continue;
+      const left = s.money - l.due - fee(l.due);
+      if (left >= working || (left >= 0 && l.missed >= 2)) issue({ c: 'payLoan', loan: l.id, amount: l.due });
+    }
+    for (const l of open) {
+      if (l.closed) continue;
+      let amount = Math.min(l.owed, s.money - reserve);
+      while (amount > 0 && amount + fee(amount) > s.money - reserve) amount -= 50;
+      if (amount > 0) issue({ c: 'payLoan', loan: l.id, amount });
+    }
+  };
   const payMortgage = (nextTripDays: number) => {
+    payLoans();
     const how = payingHere(s);
     if (!how || s.debt.principal <= 0) return;
     const fee = (n: number) => (how === 'wire' ? wireFee(n) : 0);
@@ -499,6 +536,10 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   while (!over()) {
     if (s.event) {
       answer();
+      continue;
+    }
+    if (s.credit.form) {
+      answerForm({ s, issue });
       continue;
     }
     // Arrested (an honest hauler can be, if a crackdown bans a shipper's goods under way): read the paper.
@@ -575,7 +616,19 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     // Rations for everyone aboard (out of them, hunger harms them since M3, SPEC 8.7).
     const need = to === null ? 10 : Math.ceil(tripDays(to, 'economy') * (s.people.length + s.contracts.filter((j) => j.kind === 'fare').length)) + 5;
     if (Math.floor(s.ship.rations / RATION_UNIT) < need) stock('rations', need - Math.floor(s.ship.rations / RATION_UNIT));
-    const burn = to === null ? null : fuelFor(to, plannedBurn) ? plannedBurn : burnFor(to);
+    let burn = to === null ? null : fuelFor(to, plannedBurn) ? plannedBurn : burnFor(to);
+    // Stuck (SPEC 7.3): somewhere to go but not the fuel or the rations to get there, and no cash for them: an advance.
+    if (to !== null && (burn === null || Math.floor(s.ship.rations / RATION_UNIT) < need) && s.setup.terms.credit) {
+      // Only what the cash can't buy (what it can, `stock` has bought), so a run that never borrows plays as before.
+      const onCredit = (what: 'fuel' | 'rations', want: number) => {
+        const o2 = supplyOffer(s, what);
+        const units = o2 ? Math.min(want, o2.room, o2.stock) : 0;
+        if (o2 && units > 0 && units * o2.price > s.money && issue({ c: 'supply', what, units }) && s.credit.form) answerForm({ s, issue });
+      };
+      if (burn === null) onCredit('fuel', Math.max(0, (e?.fuel ?? 0) + LEAVE_MARGIN - Math.floor(s.ship.fuel / FUEL_UNIT)));
+      onCredit('rations', need - Math.floor(s.ship.rations / RATION_UNIT));
+      burn = fuelFor(to, plannedBurn) ? plannedBurn : burnFor(to);
+    }
     if (to === null || burn === null) {
       // Nowhere to go on what is aboard, and no cash for more: wait (the lender may not).
       to = null;
@@ -642,6 +695,10 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   const dead = (r: BotRun) => r.state.ship.components.some((c) => c.condition <= 0);
   const lost = runs.filter((r) => (r.ended === 'repossessed' || r.ended === 'stuck') && (r.state.tally.adrift > 0 || dead(r) || r.ended === 'stuck'));
   out.push(`Breakdowns: runs ever adrift ${runs.filter((r) => r.state.tally.adrift > 0).length} of ${runs.length}; runs lost with a breakdown behind them ${lost.length} of ${runs.length} (${Math.round((lost.length * 100) / Math.max(1, runs.length))}%).`);
+  // New debt (SPEC 7.3): runs that borrowed, and how they ended.
+  const owing = runs.filter((r) => r.state.tally.loans > 0);
+  const end = (k: BotRun['ended']) => owing.filter((r) => r.ended === k).length;
+  out.push(`New debt: runs that borrowed ${owing.length} of ${runs.length} (loans ${owing.reduce((n, r) => n + r.state.tally.loans, 0)}, ${money(owing.reduce((n, r) => n + r.state.tally.borrowed, 0))} marks); of them free and clear ${end('free')}, repossessed ${end('repossessed')}, stuck ${end('stuck')}, still paying ${end('timeUp')}; defaulted on ${owing.filter((r) => r.state.credit.loans.some((l) => l.collect)).length}.`);
   const sum = (f: (r: BotRun) => number) => runs.reduce((n, r) => n + f(r), 0);
   const per = (f: (r: BotRun) => number) => money(sum(f) / Math.max(1, runs.length));
   out.push('');
@@ -666,7 +723,7 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   for (const r of runs) {
     const t = r.state.tally;
     const earned = Object.values(t.earned).reduce((a, b) => a + b, 0);
-    out.push(`  ${r.seed.padEnd(10)} ${r.ended.padEnd(11)} day ${String(r.days).padStart(4)}  trips ${String(t.trips).padStart(3)} (deadhead ${t.deadheads})  earned ${money(earned).padStart(8)}  owed ${money(r.state.debt.principal).padStart(7)}  cash ${money(r.state.money).padStart(7)}  missed now ${r.state.debt.missed}`);
+    out.push(`  ${r.seed.padEnd(10)} ${r.ended.padEnd(11)} day ${String(r.days).padStart(4)}  trips ${String(t.trips).padStart(3)} (deadhead ${t.deadheads})  earned ${money(earned).padStart(8)}  owed ${money(r.state.debt.principal).padStart(7)}  cash ${money(r.state.money).padStart(7)}  missed now ${r.state.debt.missed}  loans ${t.loans}`);
   }
   return out.join('\n') + '\n';
 }

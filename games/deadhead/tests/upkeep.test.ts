@@ -320,7 +320,7 @@ describe('adrift and the tow (SPEC 8.7)', () => {
     expect(s.tally.tows).toBe(1);
   }, 30000);
 
-  it('short of cash, the seam says no in M3 and the tow takes what there is', () => {
+  it('short of cash, the seam says no until a form is signed (none comes on the preset at the start: nobody to ask)', () => {
     expect(shortOfCash(newGame('short'), 'tow', 500)).toBe(false);
     expect(shortOfCash(newGame('short'), 'tow', 0)).toBe(true);
   });

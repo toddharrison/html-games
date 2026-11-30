@@ -26,6 +26,7 @@ import { createCourseSlip } from '../ui/course.ts';
 import { openEnding } from '../ui/ending.ts';
 import { createEventSlip } from '../ui/event.ts';
 import { createNoticePaper } from '../ui/law.ts';
+import { createLoanForm } from '../ui/loan.ts';
 import { createPlanner } from '../ui/planner.ts';
 import { createPortPanel, type PortTab } from '../ui/port.ts';
 import { createSlip } from '../ui/slip.ts';
@@ -216,6 +217,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const customsPaper = createNoticePaper(hud.root, (cmd) => queue.push(cmd));
   const articles = createArticles(hud.root, (cmd) => queue.push(cmd), select);
   const packets = createPackets(hud.root, (cmd) => queue.push(cmd));
+  // The application for an advance (SPEC 7.3) lies over everything while it is out, the port's papers too.
+  const loanForm = createLoanForm(hud.root, (cmd) => queue.push(cmd));
   let pendingPort = false;
   /** The port's papers are read at the airlock: walk there, then they open (SPEC 4.2, 2.1). */
   const portAtLock = () => {
@@ -404,6 +407,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       articles.refresh(s);
       events.update(s);
       customsPaper.update(s);
+      loanForm.update(s);
       // The watch bill comes up as she casts off, and again when an incident has broken the plan (SPEC 10.3, 10.4).
       const flying = s.flight !== null;
       if (flying && !wasFlying && !s.plan) planner.open(s);

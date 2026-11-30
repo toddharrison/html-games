@@ -1,6 +1,6 @@
 # 21. Open questions
 
-Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q31**. Answered and removed: Q4, Q16, Q17, Q19, Q21, Q22, Q23.
+Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q36**. Answered and removed: Q4, Q16, Q17, Q19, Q21, Q22, Q23.
 
 | Q | Question | Taken for now |
 |---|---|---|
@@ -27,4 +27,8 @@ Each has the option taken for now, so work isn't blocked. Answer one by moving i
 | Q28 | The Bullock's fit-all view at 1366 × 768 is side by side at about 12 px a tile (three 27-wide decks); no other arrangement is bigger on a wide window. Accept, or show two decks and tuck the third (against SPEC 2.2's all decks at once)? | Left side by side; zoom and pan |
 | Q29 | Harm at 100 leaves a person down until it heals; nobody dies until M4's death and the epitaph. Is a captain down in a fire or vacuum (with the run going on) right for M3, or should the run end? | Down, not dead, until M4 |
 | Q30 | SPEC 8.9 says the other classes "arrive at M3, through yards", and 8.10 that a yard buys and sells ships (the old one traded in, the mortgage moved). M3 makes the class a line on the form instead; buying and selling ships waits. Build the yard's ship trade next, or leave it for M9's refits? | The form's line; no ship trade yet |
-
+| Q31 | Free and Clear's win is the mortgage paid off. Should new debts still owing stop it (or the file stamp it differently), so a captain can't borrow her way to the last payment? | The mortgage alone is the win; the file lists what is still owed (SPEC 20, new debt) |
+| Q32 | A creditor in default sets `collect` and stops lending; collectors are M4. What should they do then: collectors waiting at the creditor's ports, a chase, people coming aboard, the debt sold on? And should the cargo pledge (held now by the harbour office at her next berth) wait for collectors? | Letters, the rate, demanded jobs, and her name now; collectors at M4; the cargo pledge works now through the harbour office |
+| Q33 | Should the mortgage's own lender lend more (a further advance added to the mortgage, which it could repossess for)? | No: it isn't on the form; what it lends is the mortgage |
+| Q34 | New debt doesn't save a run upkeep ruins. Bot, 20 seeds (paid off / repossessed, before → after): v2 alone 0 / 18 (2 stuck) → the same, 16 runs borrowed (67 loans, 49,100 marks), none ended well; v3 two on wages 0 / 20 → the same, 17 borrowed (87 loans, 72,300), none ended well; v4 two on wages 5 / 15 → the same (median days to repossession 390 → 360), 11 borrowed (26 loans, 27,100), none ended well; v4 alone 15 / 5 → the same, 3 borrowed, none ended well. Every run that never borrowed plays exactly as before. The bots borrow only when stuck and repay almost nothing (36-362 marks a run on average): by then the money isn't there. Should credit come earlier and cheaper (a reputable lender to a captain a payment behind; longer terms), should the bot borrow sooner (to keep spares and a yard up, before she is stuck), or is new debt rightly a rope that only delays the end? | Built as written, not retuned (Q27 is open) |
+| Q35 | Crew on shares get nothing of a creditor's job's pay (it goes against the loan), and a share-pledged loan takes its 15% before nothing else. Should shares come out of a creditor's job too? | No share of a creditor's job |

@@ -61,7 +61,7 @@ export function yardWork(s: GameState, job: 'repair' | 'bringUp' | 'overhaul', i
   if (!yardHere(s) || s.alerts.length > 0 || s.event) return false;
   const q = yardQuote(s, job, id);
   if (!q) return false;
-  if (q.cost > s.money && !shortOfCash(s, 'yard', q.cost - s.money)) return false;
+  if (q.cost > s.money && !shortOfCash(s, 'yard', q.cost - s.money, { k: 'yard', job, component: id })) return false;
   const c = part(s, id);
   spend(s, 'upkeep', q.cost);
   if (job === 'repair') {

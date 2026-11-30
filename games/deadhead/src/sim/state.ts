@@ -6,6 +6,7 @@ import type { Burn } from '../content/economy.ts';
 import type { Good } from '../content/goods.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import type { Grade } from '../content/upkeep.ts';
+import type { CreditorKind, Favour, Pledge } from '../content/credit.ts';
 import type { SKILLS } from '../content/start.ts';
 
 export type Skill = (typeof SKILLS)[number];
@@ -311,6 +312,9 @@ export interface Job {
   expires: number;
   /** A fare's one line (a text key). */
   who: string;
+  /** A creditor's job (SPEC 7.3): the loan its pay goes against; demanded (signed in at the berth) or offered. Absent on others. */
+  loan?: number;
+  demanded?: boolean;
 }
 
 /**
@@ -373,6 +377,81 @@ export interface Debt {
   billed: number;
 }
 
+/** An offer on the loan form (SPEC 7.3): a creditor of the sector, and its terms for the sum asked. */
+export interface LoanOffer {
+  /** A reference: '#o3' a concern, '#p12' a private person of note. */
+  creditor: string;
+  kind: CreditorKind;
+  /** Where they work from (a place), for their jobs. */
+  base: number;
+  sum: number;
+  rateBp: number;
+  months: number;
+  installment: number;
+  pledge: Pledge;
+  favour: Favour;
+  worseBp: number;
+  /** The head's trait that coloured the terms (content/credit.ts CHARACTER), or ''. */
+  character: string;
+}
+
+/** What the money was for, done once the form is signed (SPEC 7.3): she gets what she was short of. */
+export type LoanThen =
+  | { k: 'none' }
+  | { k: 'supply'; what: 'fuel' | 'rations'; units: number }
+  | { k: 'yard'; job: 'repair' | 'bringUp' | 'overhaul'; component: ComponentId }
+  | { k: 'passingFuel' };
+
+/** The application for an advance (SPEC 7.3, 18.6), on the counter, come by comms, or asked for at a desk. */
+export interface LoanForm {
+  reason: 'tow' | 'fuel' | 'rations' | 'yard' | 'desk';
+  /** Marks short, and the sum asked. */
+  short: number;
+  sum: number;
+  t: number;
+  by: 'counter' | 'comms' | 'desk';
+  offers: LoanOffer[];
+  /** Creditors in reach who won't, and why (a text key). */
+  refused: { creditor: string; why: string }[];
+  then: LoanThen;
+}
+
+/** A loan besides the mortgage (SPEC 7.3): its creditor, its terms, and how she stands with it. */
+export interface Loan extends LoanOffer {
+  id: number;
+  /** Game time it was signed. */
+  t: number;
+  /** What is owed now, and what is due now (this month's and arrears). */
+  owed: number;
+  due: number;
+  /** The month (counted from 0) of its first bill, and of the last. */
+  first: number;
+  billed: number;
+  bills: number;
+  missed: number;
+  /** Repaid, all told (interest and fees in it). */
+  paid: number;
+  /** A favour of theirs to be pinned at her next port; a job they demand at her next berth (SPEC 7.3). */
+  favourDue: boolean;
+  demandDue: boolean;
+  /** Favours refused. */
+  refusedJobs: number;
+  /** '' while open; paid. */
+  closed: '' | 'paid';
+  /** In default (three behind): collectors come for it (M4; the seam is `sim/credit.ts` `collectorsFor`). */
+  collect: boolean;
+}
+
+/** New debt (SPEC 7.3): the loans, the form when one is out, her name with lenders, and creditors who won't again. */
+export interface Credit {
+  loans: Loan[];
+  form: LoanForm | null;
+  /** -100 to 100 (SPEC 7.5). */
+  name: number;
+  /** Creditors she defaulted with (references, in order). */
+  burned: string[];
+}
+
 /** A receipt in the shoebox (SPEC 18.6): money in or out, with what it was for. */
 export interface Receipt {
   t: number;
@@ -432,8 +511,11 @@ export interface Ending {
 /** What the run has done, for the file and the bot (SPEC 14.4, 17.7). */
 export interface Tally {
   earned: Record<'haul' | 'courier' | 'fare' | 'trade' | 'event', number>;
-  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep', number>;
+  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep' | 'credit', number>;
   trips: number;
+  /** New debt (SPEC 7.3): loans signed, and the marks borrowed. */
+  loans: number;
+  borrowed: number;
   /** Crew turnover (SPEC 17.7): signed on, signed off by the captain, quit. */
   hired: number;
   fired: number;
@@ -518,6 +600,8 @@ export interface GameState {
   /** The set first contract and its slip (SPEC 4.5, 18.6), or null if the sector offered nowhere to send it. */
   first: FirstJob | null;
   debt: Debt;
+  /** New debt besides the mortgage (SPEC 7.3). */
+  credit: Credit;
   post: Letter[];
   receipts: Receipt[];
   /** When the accounts were last done (SPEC 10.3): the ledger covers receipts to here. -1 never. */
@@ -566,7 +650,7 @@ export interface GameState {
   air: number[];
   vents: number[];
   /** Adrift (SPEC 8.7): since when, the tow on its way (game time it comes, -1 none), its fee, and the port it tows her to. */
-  adrift: { since: number; tow: number; fee: number; to: number; asked: boolean } | null;
+  adrift: { since: number; tow: number; fee: number; to: number; asked: boolean; offered: boolean } | null;
   /** When the rations ran out under way, or -1 (SPEC 8.7). */
   hungry: number;
   /** Yard work (SPEC 8.10): she can't cast off before this game time; -1 none. */
@@ -599,6 +683,10 @@ export type Command =
   | { c: 'readBoard' }
   | { c: 'slip'; away: boolean }
   | { c: 'pay'; amount: number }
+  | { c: 'apply'; sum: number }
+  | { c: 'borrow'; offer: number }
+  | { c: 'declineLoan' }
+  | { c: 'payLoan'; loan: number; amount: number }
   | { c: 'backRoom' }
   | { c: 'fence'; side: 'buy' | 'sell'; good: Good; tons: number }
   | { c: 'payFines' }

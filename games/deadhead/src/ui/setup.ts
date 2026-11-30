@@ -1,11 +1,12 @@
 // The lender's application (SPEC 4.5, 18.6): the run's setup as a loan form. Part A is the applicant,
-// Part B the sector, Part C help (the shipper's slip with the first job, or skip it). "Sign here" at the top takes the preset at once; the bottom submits the form as
+// Part B the sector, Part C the terms (further credit and its rates, SPEC 7.3), Part D help (the shipper's slip
+// with the first job, or skip it). "Sign here" at the top takes the preset at once; the bottom submits the form as
 // filled in. The sector's reference (the seed) and the form's code are shown together so a setup can be
 // passed on. The UI only builds a Setup; the platform remembers it and starts the run.
 
 import { say } from '../content/text/text.ts';
 import { BACKGROUNDS } from '../content/start.ts';
-import { SECTOR_OPTIONS, isPreset, presetSetup, sectorFromCode, setupCode, withHelp, type Background, type Setup } from '../sim/setup.ts';
+import { SECTOR_OPTIONS, TERMS_OPTIONS, isPreset, presetSetup, sectorFromCode, setupCode, withHelp, type Background, type Setup } from '../sim/setup.ts';
 
 export interface SetupForm {
   root: HTMLElement;
@@ -121,7 +122,13 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
   };
   rebuild();
 
-  // Part C: help. Skipping the slip keeps the first job; it changes no number, so the form stays the usual.
+  // Part C: the terms. Each choice is a switch or a multiplier on numbers marked tuning (SPEC 4.5); off the usual, the run is custom.
+  const tm = el('fieldset', 'part', sheet);
+  el('legend', '', tm, say('form.partTerms'));
+  radios(field(tm, say('form.credit')), 'credit', ['on', 'off'] as const, (v) => say(v === 'on' ? 'form.creditOn' : 'form.creditOff'), (v) => say(v === 'on' ? 'form.creditOn.note' : 'form.creditOff.note'), () => (form.terms.credit ? 'on' : 'off'), (v) => (form.terms = { ...form.terms, credit: v === 'on' }));
+  radios(field(tm, say('form.rates')), 'rates', TERMS_OPTIONS.rates, (v) => say(`option.rates.${v}`), () => '', () => form.terms.rates, (v) => (form.terms = { ...form.terms, rates: v }));
+
+  // Part D: help. Skipping the slip keeps the first job; it changes no number, so the form stays the usual.
   const c = el('fieldset', 'part', sheet);
   el('legend', '', c, say('form.partC'));
   radios(field(c, say('form.slip')), 'slip', ['on', 'off'] as const, (v) => say(v === 'on' ? 'form.slipOn' : 'form.slipOff'), (v) => say(v === 'on' ? 'form.slipOn.note' : 'form.slipOff.note'), () => (form.help.slip ? 'on' : 'off'), (v) => (form.help = { slip: v === 'on' }));

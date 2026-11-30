@@ -27,7 +27,7 @@ import { giveQuirks, leaveFinds } from './character.ts';
 import { startFor } from './sector/present.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 8;
+export const SCHEMA = 9;
 
 export const CAPTAIN = 1;
 
@@ -98,6 +98,7 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     contracts: [],
     first: null,
     debt: openDebt(start.lender, start.price),
+    credit: { loans: [], form: null, name: 0, burned: [] },
     post: [],
     receipts: [],
     ledgerAt: -1,

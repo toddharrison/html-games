@@ -41,6 +41,7 @@ import { nextInt } from './rng.ts';
 import { startTalk } from './talk.ts';
 import { payCrew } from './wages.ts';
 import { clamp } from './math.ts';
+import { askAtDesk, borrow, declineLoan, payLoan } from './credit.ts';
 
 /** SPEC 12.5: the chance a haggle comes off, a Talking check by the captain. */
 export function haggleChance(s: GameState): number {
@@ -104,9 +105,20 @@ function walkAllowance(plan: Plan, p: Person, to: Node): number {
   return path ? Math.ceil(pathCost(p.at, path) / WALK_MM_PER_DS) : 0;
 }
 
+/**
+ * Apply a command. One refused only because the application for an advance came (SPEC 7.3: she was short, and
+ * the form is on the counter or come by comms) is taken: it changed the state, so it is recorded.
+ */
 export function applyCommand(s: GameState, cmd: Command): boolean {
+  const form = s.credit.form;
+  return apply(s, cmd) || (s.credit.form !== null && s.credit.form !== form);
+}
+
+function apply(s: GameState, cmd: Command): boolean {
   const plan = getPlan(s.ship.plan);
   if (s.event && cmd.c !== 'choose' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
+  // The application for an advance waits to be signed or put away (SPEC 7.3, 18.6).
+  if (s.credit.form && cmd.c !== 'borrow' && cmd.c !== 'declineLoan' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   // The customs paper waits to be read before anything else (SPEC 13.6).
   if (s.law.notice && cmd.c !== 'noted' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   // A run that has ended takes no more orders, unless the win's "fly on" (SPEC 4.4).
@@ -208,6 +220,14 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
       return putSlip(s, cmd.away);
     case 'pay':
       return inPort(s) && Number.isInteger(cmd.amount) && payDebt(s, cmd.amount);
+    case 'apply':
+      return inPort(s) && askAtDesk(s, cmd.sum);
+    case 'borrow':
+      return borrow(s, cmd.offer);
+    case 'declineLoan':
+      return declineLoan(s);
+    case 'payLoan':
+      return inPort(s) && Number.isInteger(cmd.loan) && payLoan(s, cmd.loan, cmd.amount);
     case 'backRoom':
       return inPort(s) && findBackRoom(s);
     case 'fence':

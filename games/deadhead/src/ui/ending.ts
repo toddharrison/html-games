@@ -5,6 +5,7 @@ import { say } from '../content/text/text.ts';
 import type { GameState } from '../sim/state.ts';
 import { dateText } from './port.ts';
 import { sayIn } from './words.ts';
+import { owedOnLoans } from '../sim/credit.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -28,6 +29,8 @@ export function openEnding(host: HTMLElement, s: GameState, on: { flyOn(): void;
   el('p', '', file, sayIn(s, `end.${kind}.text`, { date: dateText(s, s.ending!.t), lender: `#o${s.debt.lender}`, gov: court ? `#g${court.polity}` : '' }));
   const t = s.tally;
   el('p', '', file, say('end.tally', { trips: t.trips, deadheads: t.deadheads, jobs: t.jobs, late: t.late, failed: t.failed, paid: marks(s.debt.paid) }));
+  // New debt (SPEC 7.3): what was borrowed besides, repaid, and still owed.
+  if (t.loans > 0) el('p', '', file, say('end.credit', { borrowed: marks(t.borrowed), loans: t.loans, repaid: marks(t.spent.credit), owing: marks(owedOnLoans(s)) }));
   const lines = (Object.keys(t.earned) as (keyof typeof t.earned)[]).filter((k) => t.earned[k] > 0).map((k) => `${say(`receipt.${k}`)} ${marks(t.earned[k])}`);
   if (lines.length) el('p', '', file, say('end.earned', { lines: lines.join(', ') }));
   const row = el('div', 'button-row', file);

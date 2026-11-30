@@ -22,7 +22,7 @@ Part of [08-ship.md](08-ship.md): what M3 settled for 8.3-8.11 (provisional, SPE
 
 ## 8.7a Running out
 - Adrift (no thrust: dry, the drive dead or shut down): an alert and a slip: call a tow (needs comms; 800 + 40 an hour of the way to the nearer port, there in 6 h + half that) or wait; waiting, a ship passes at 5% an hour, selling fuel at 3× (only to a dry tank) or a line at 60%. The tow's fee is paid at the berth.
-- Every can't-pay (a tow, fuel, rations, yard work) goes through one function, `shortOfCash` (the seam for new debt, SPEC 20). At M3 it says no: fuel, rations, and yard work are refused; a passing ship's fuel is bought as far as the cash goes; a tow takes the cash and her own cargo.
+- Every can't-pay (a tow, fuel, rations, yard work) goes through one function, `shortOfCash`: since new debt it brings the application for an advance (SPEC 7.3.1; by comms adrift, when the tow is called; none with dead comms). Unsigned (or none): fuel, rations, and yard work are refused; a passing ship's fuel is bought as far as the cash goes; a tow takes the cash and her own cargo, and her name with lenders falls.
 - Out of rations under way: mood −20 a day, fatigue +1 an hour, harm +1 an hour after two days.
 
 ## 8.8a Hazards

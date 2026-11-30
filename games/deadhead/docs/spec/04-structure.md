@@ -41,7 +41,7 @@ Before a run the player fills in **the lender's application**: a detailed form, 
 |---|---|
 | **Applicant** | Captain's name; background (SPEC 11.4); the ship's name; ship class, from those unlocked (SPEC 16.2) |
 | **Sector** | Seed (random, shown, typeable); size (small 4–5 systems, standard 5–8, large 8–10); how settled (sparse, standard, crowded); length of history (100, 200, or 300 years; longer takes longer to generate); temper of its history (peaceful, mixed, war-torn); state at the start (as history left it, at peace, at war: SPEC 5.9) |
-| **Terms** | Mortgage (none, half, full, crushing); interest; starting cash; repossession on or off; freight rates (lean, fair, generous) |
+| **Terms** | Mortgage (none, half, full, crushing); interest; starting cash; repossession on or off; freight rates (lean, fair, generous); further credit (allowed, none: built); other creditors' rates (kind, as they come, hard: built, SPEC 7.3.1) |
 | **Law** | How strict and how corrupt governments tend to be (each: lax, as generated, harsh); how fast charges travel |
 | **Trouble** | Pirates (few, some, many); how fast the ship wears (gentle, standard, harsh); how often events come; how badly wounds go (forgiving, standard, harsh); fatigue on or off |
 | **Crew** | How many answer a hiring notice; how difficult people are (easy-going, as they come, difficult) |
@@ -63,7 +63,7 @@ Signing leads to the generation screen (SPEC 5.2.8). The run then starts docked 
 - **The cargo:** 20 t of a good the port has to spare, legal at both ends, the one the destination is shortest of; none, and it is a sealed packet. **The pay:** a set fee of 1,500 plus the freight (24 a ton-day), so 1,980-3,900 against the first bill of 3,000 *(tuning)*. The deadline is a haul's plus 3 days; the penalty a haul's.
 - **It is signed for ashore:** the cargo is handed over when the captain stands at the airlock at its port, not at the berth (other jobs still deliver on docking).
 - **The shipper's slip** (SPEC 18.6) lists the trip's steps and ticks each as the sim sees it done, in any order: the helm manned; the course plotted (or cast off) for the port; cast off; a watch bill set under way; a fault repaired (the first trip's scripted fault, SPEC 9.5); docked there; handed over; the job board read ashore (after the hand-over); a hand signed on. The next step's hint is a pencil ring on the fixture or the control it needs. The slip can be put away (a corner shows; the captain's desk has it too); put away, the hints stop.
-- **Part C of the form, Help:** *keep the shipper's instructions*, or *skip them* (remembered in `deadhead/settings`; it changes no number, so the run is not custom). Skipped, the same contract is signed, with no slip and no hints.
+- **Part D of the form, Help** (Part C is the Terms since new debt): *keep the shipper's instructions*, or *skip them* (remembered in `deadhead/settings`; it changes no number, so the run is not custom). Skipped, the same contract is signed, with no slip and no hints.
 
 ## 4.6 Endings
 | Ending | Cause |

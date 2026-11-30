@@ -1,7 +1,8 @@
 // Dealing with trouble headless (SPEC 9.5, 17.6, 17.7): what the tools' careful captain does about an alert,
 // through commands as a player would. The scenes' player (play.ts) and the bot (bot.ts) both use it. A fault: a
 // repair with the best spare, else a jury-rig, else shut it down and limp. A fire: an extinguisher. Thin air: a
-// suit, then the breach, and any vent shut. Adrift is an event (answered by the caller).
+// suit, then the breach, and any vent shut. Adrift is an event (answered by the caller). The application for an
+// advance (SPEC 7.3): signed with the cheapest offer, else put away.
 
 import { CAPTAIN } from '../sim/newGame.ts';
 import { getPlan } from '../sim/plans.ts';
@@ -15,6 +16,17 @@ export interface Hands {
   s: GameState;
   issue(cmd: Command): boolean;
   tick(): void;
+}
+
+/** The application for an advance (SPEC 7.3): sign with the lowest rate (the first, on a tie), or put it away if nobody lends. */
+export function answerForm(h: Pick<Hands, 's' | 'issue'>): void {
+  const f = h.s.credit.form;
+  if (!f) return;
+  let best = -1;
+  f.offers.forEach((o, i) => {
+    if (best < 0 || o.rateBp < f.offers[best]!.rateBp) best = i;
+  });
+  if (best < 0 || !h.issue({ c: 'borrow', offer: best })) h.issue({ c: 'declineLoan' });
 }
 
 /** Step until `done` or `max` steps, unpaused. */

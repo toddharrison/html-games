@@ -10,7 +10,7 @@
 // game can be looked at in seconds. Lapses run at the dev panel's 6 h a second.
 //
 //   npm run tour [-- <section...>] [--changed [--threshold P]] [--out dir]
-//     sections: form deck port slip fault handover event customs crew win builder upkeep
+//     sections: form deck port slip fault handover event customs crew win builder upkeep debt
 //     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
 //       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
 //   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-1).
@@ -532,6 +532,38 @@ const SECTIONS = [
         const scale = await b.evaluate('window.deadhead.tile(0, 1, 0).x - window.deadhead.tile(0, 0, 0).x');
         console.log(`${cls}: under way; fitted at ${scale.toFixed(1)} px a tile`);
       }
+    },
+  },
+  {
+    // New debt (SPEC 7.3, 18.6): the application for an advance adrift (by comms), signed; a creditor's letter
+    // after a missed payment on the lender's page; the desk's application; the dock office short of cash.
+    name: 'debt',
+    scene: null,
+    run: async () => {
+      await scene('loan');
+      await shot('loan-form');
+      console.log(`loan: ${await state('s.credit.form.offers.length')} offers, ${await state('s.credit.form.refused.length')} declined, for ${await state('s.credit.form.sum')}`);
+      await b.evaluate("document.querySelector('.loan-form .sign-with').click()");
+      await b.waitFor("document.querySelector('.loan-overlay').hidden", 10000);
+      await shot('signed');
+      console.log(`signed: ${await state('s.credit.loans.length')} loan, cash ${await state('s.money')}`);
+      await scene('letter');
+      await shot('lender-creditors');
+      await b.evaluate("(() => { const p = document.querySelector('.port-panel .page'); const h = [...p.querySelectorAll('h2')].find((x) => x.textContent.startsWith('Other creditors')); p.scrollTop = h ? h.offsetTop - 8 : 0; })()");
+      await shot('letter');
+      console.log(`letter: ${await state("s.post.filter((l) => l.key.startsWith('letter.credit')).map((l) => l.key).join(', ')")}`);
+      // At the start port's desk: ask for an advance, then the dock office with too little cash to fill her.
+      await scene('market');
+      await papers();
+      await tab(3);
+      await b.evaluate("[...document.querySelectorAll('.port-panel button')].find((x) => x.textContent === '2,500 marks').click()");
+      await b.waitFor("!document.querySelector('.loan-overlay').hidden", 10000);
+      await shot('desk-form');
+      await b.evaluate("[...document.querySelectorAll('.loan-form button')].find((x) => x.textContent.startsWith('Put it away')).click()");
+      await b.waitFor("document.querySelector('.loan-overlay').hidden", 10000);
+      await b.evaluate("window.deadhead.state().money = 40");
+      await tab(0);
+      await shot('dock-short');
     },
   },
 ];

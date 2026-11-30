@@ -11,7 +11,7 @@ import { fillWatchBill } from '../sim/planner.ts';
 import { supplyOffer } from '../sim/port.ts';
 import type { Command, GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
-import { troubleshoot } from './trouble.ts';
+import { answerForm, troubleshoot } from './trouble.ts';
 
 export interface Player {
   s: GameState;
@@ -63,6 +63,7 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
         if (s.tick >= end) throw new Error(`gave up at tick ${s.tick}`);
         if (s.ending && !s.ending.flyOn) throw new Error(`the run ended (${s.ending.kind}) at tick ${s.tick}`);
         if (s.event) answer();
+        else if (s.credit.form) answerForm(p);
         else if (s.law.notice) p.must({ c: 'noted' });
         else if (s.alerts.length > 0) fix();
         else step(s);
@@ -95,7 +96,7 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
     waitUntil(t) {
       p.carryOn(() => {
         if (s.time >= t) return true;
-        if (s.wait === null && !s.event && !s.law.notice && s.alerts.length === 0) {
+        if (s.wait === null && !s.event && !s.law.notice && !s.credit.form && s.alerts.length === 0) {
           p.must({ c: 'wait', hours: Math.min(24 * 7, Math.max(1, Math.ceil((t - s.time) / HOUR))) });
         }
         return false;

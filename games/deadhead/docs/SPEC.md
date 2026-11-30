@@ -2,7 +2,7 @@
 
 The full title is **Don't Be a Deadhead**; the short name everywhere else is **Deadhead**, and the slug is `deadhead`.
 
-Status: **draft 2, 2026-11-29.** M0, M1a, M1s, M1b, M1b's follow-up, M2, the first job, the playtest kit, and M3 (upkeep) are built (see [FEATURES.md](FEATURES.md)); the newest decisions are at the top of [spec/20-decisions.md](spec/20-decisions.md). The design was settled in one brainstorm (recorded in [spec/20-decisions.md](spec/20-decisions.md)); the build order is in [spec/19-milestones.md](spec/19-milestones.md), and the current work is in [TODO.md](TODO.md).
+Status: **draft 2, 2026-11-29.** M0, M1a, M1s, M1b, M1b's follow-up, M2, the first job, the playtest kit, M3 (upkeep), and new debt are built (see [FEATURES.md](FEATURES.md)); the newest decisions are at the top of [spec/20-decisions.md](spec/20-decisions.md). The design was settled in one brainstorm (recorded in [spec/20-decisions.md](spec/20-decisions.md)); the build order is in [spec/19-milestones.md](spec/19-milestones.md), and the current work is in [TODO.md](TODO.md).
 
 The spec is split **one file per section** in [spec/](spec/), so a session reads only what its task needs. Section numbers (`SPEC 8.4`, `Q7`) are what code comments and the other docs cite. Paths in the spec are relative to `games/deadhead/`. The repo-wide rules are in the root [CLAUDE.md](../../../CLAUDE.md).
 
@@ -19,7 +19,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 5 | [spec/05-sector.md](spec/05-sector.md) | Geography, governments, ports, politics during play, names, validation, the almanac, **open hostility (5.9)** | Sector generation, politics, wars |
 | 5.2 | [spec/05-history.md](spec/05-history.md) | **The history simulation:** what is simulated, the year, causes, what it leaves, scale and time, checking it | Any work on generation or the chronicle |
 | 6 | [spec/06-economy.md](spec/06-economy.md) | Goods, production, prices, background traffic, what the captain knows, port services | Markets, prices, ports |
-| 7 | [spec/07-work.md](spec/07-work.md) | Jobs, contacts, debt, passengers, reputation | Jobs, contacts, the mortgage |
+| 7 | [spec/07-work.md](spec/07-work.md) | Jobs, contacts, debt (the mortgage; **new debt, 7.3.1**), passengers, reputation | Jobs, contacts, the mortgage, other creditors |
 | 8 | [spec/08-ship.md](spec/08-ship.md); [spec/08-ship-upkeep.md](spec/08-ship-upkeep.md) (as built at M3) | Deck plans (tiles, roof, superstructure), rooms and fixtures, the 17 components, outside work, **wear and faults (8.4–8.6)**, supplies, hazards, ship classes, yards, **the ship's own history (8.11)**, the ship builder (8.12) | Anything about the ship |
 | 9 | [spec/09-deck.md](spec/09-deck.md) | Play on the deck: movement, tasks, orders, crew initiative, what each station gives | Deck play, crew behaviour on deck |
 | 10 | [spec/10-transit.md](spec/10-transit.md) | Plotting a course, **the planner (10.3)**, the time-lapse, watches, fatigue, contacts and chases | Travel, the planner, chases |
@@ -33,7 +33,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 18 | [spec/18-presentation.md](spec/18-presentation.md) | The look, screen layout, controls, the text's voice, sound, **the interface as things in the world (18.6)** | Rendering, UI, text, sound, designing any screen |
 | 19 | [spec/19-milestones.md](spec/19-milestones.md) | M0–M10 (M1 is M1a and M1b) and what "done" means for each, **how work is tracked (19.3)** | Planning |
 | 20 | [spec/20-decisions.md](spec/20-decisions.md) | Every decision, dated, newest first | Checking why something is the way it is |
-| 21 | [spec/21-questions.md](spec/21-questions.md) | Open questions, each with the option taken for now | Raising a question (next number: Q31) or answering one |
+| 21 | [spec/21-questions.md](spec/21-questions.md) | Open questions, each with the option taken for now | Raising a question (next number: Q36) or answering one |
 
 ## Numbers
 

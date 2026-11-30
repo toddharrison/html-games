@@ -125,7 +125,7 @@ export const SHIP: Record<string, string> = {
   'hover.door': 'A door. Open. Click to walk here.',
   'hover.hatch': 'A hatch in the hull. Shut, and staying that way.',
   'hover.wall': 'Bulkhead.',
-  'hover.open': 'Open to the {room} below. Click to walk down there.',
+  'hover.open': 'Open to the {room|low} below. Click to walk down there.',
   'hover.roof': 'The roof of the {deck}: hull plating, outside.',
   'hover.super': 'Superstructure, outside the hull.',
   'hover.fixture': '{fixture}. Click for what you can do here.',

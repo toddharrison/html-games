@@ -83,7 +83,7 @@ function meet(s: GameState, c: Cond): void {
       const from = s.ship.docked ?? s.sector.start!.port;
       s.ship.docked = null;
       s.flight = { from, to: s.first?.job.to ?? from, done: 1000, need: 100000, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: false };
-      s.adrift = { since: s.time, tow: -1, fee: 1000, to: from, asked: false };
+      s.adrift = { since: s.time, tow: -1, fee: 1000, to: from, asked: false, offered: false };
       return;
     }
   }

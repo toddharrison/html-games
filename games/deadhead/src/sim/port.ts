@@ -19,6 +19,7 @@ import { leaveAtPort, makeHall } from './crew.ts';
 import { getPlan } from './plans.ts';
 import { settleTow } from './adrift.ts';
 import { shortOfCash } from './money.ts';
+import { creditArrival, refuseFavours } from './credit.ts';
 
 export function portOf(s: GameState, place: number) {
   return s.sector.ports.find((p) => p.place === place) ?? null;
@@ -38,6 +39,8 @@ export function arrive(s: GameState, place: number): void {
   deliver(s);
   remember(s);
   makeBoard(s);
+  // A creditor's pledge called, a job they demand, their favour pinned up (SPEC 7.3).
+  creditArrival(s);
   // Anyone who decided to go goes now, saying why; the hall's board is read (SPEC 12.5).
   leaveAtPort(s);
   makeHall(s, true);
@@ -62,6 +65,7 @@ export function dockFee(s: GameState): number {
 /** Casting off: the harbour takes its fee (on account if the cash won't cover it) and the board is left behind. */
 export function castOff(s: GameState): void {
   spend(s, 'dock', dockFee(s));
+  refuseFavours(s);
   s.board = [];
   s.hall = [];
   s.ship.docked = null;
@@ -108,7 +112,7 @@ export function supplyOffer(s: GameState, what: 'fuel' | 'rations'): { price: nu
 export function buySupply(s: GameState, what: 'fuel' | 'rations', units: number): boolean {
   const o = supplyOffer(s, what);
   if (!o || units <= 0 || units > o.room || units > o.stock) return false;
-  if (units * o.price > s.money && !shortOfCash(s, what, units * o.price - s.money)) return false;
+  if (units * o.price > s.money && !shortOfCash(s, what, units * o.price - s.money, { k: 'supply', what, units })) return false;
   const m = market(s, s.ship.docked!)!;
   const perTon = what === 'fuel' ? FUEL_UNITS_PER_TON : RATIONS_PER_TON;
   if (!o.reserve) m.stock[GOOD_INDEX[what]]! = Math.max(0, m.stock[GOOD_INDEX[what]]! - Math.ceil((units * STOCK_PER_TON) / perTon));

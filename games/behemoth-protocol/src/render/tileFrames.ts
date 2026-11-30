@@ -56,6 +56,8 @@ export const TILE_FRAMES = [
   'tank_pad',
   'rail',
   'rail_torn',
+  'rail_across',
+  'rail_across_torn',
   'track',
   'ballast',
   'tunnel_in',
@@ -213,6 +215,7 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
       if (t.state === 'damaged') return 'forest_floor_burnt';
       return `forest_${t.state}` as TileFrame;
     case 'building':
+    case 'fuelStation':
       if (standing && art?.kind === 'structure') return frameName.structure(art.id, art.style, art.dc, art.dr, damaged);
       return standing ? (`building_${t.state}${v1}` as TileFrame) : (`building_${t.state}` as TileFrame);
     case 'rock':
@@ -259,6 +262,8 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
     case 'fuelTank':
       return 'tank_pad';
     case 'rail':
+      // A line across the field (a city's, `TileArt` `rail`) has its rails the other way.
+      if (art?.kind === 'rail' && art.across) return t.state === 'flattened' ? 'rail_across_torn' : 'rail_across';
       return t.state === 'flattened' ? 'rail_torn' : 'rail';
     case 'track':
       return bendOf(t, around) ? 'clear' : 'track';

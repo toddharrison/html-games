@@ -65,9 +65,18 @@ describe('river crossings and the way forward', () => {
           seen++;
           const col = Math.floor(riverCenter(rv, FIELD / 2, FIELD));
           const lane = laneRow(t, Math.floor(riverCenter(rv, laneRow(t, col), FIELD)));
-          const ford = rv.fords.find(([a, b]) => lane >= a && lane <= b);
-          expect(ford, `${name(recipe)} seed ${seed}: no ford on the lane (row ${lane.toFixed(1)}, fords ${JSON.stringify(rv.fords)})`).toBeDefined();
-          expect(ford![1] - ford![0]).toBe(TERRAIN_GEN.crossing.laneFord);
+          if (recipe.approach === 'urban') {
+            // A city's boulevard crosses on a road bridge as wide as it is, and a ford is kept elsewhere.
+            const span = rv.bridge!.rows;
+            expect(rv.bridge!.mat).toBe('bridge');
+            expect(lane >= span[0] && lane <= span[1], `${name(recipe)} seed ${seed}: bridge rows ${span}, lane ${lane.toFixed(1)}`).toBe(true);
+            expect(span[1] - span[0]).toBeGreaterThanOrEqual(TERRAIN_GEN.city.boulevard[0]);
+            expect(span[1] - span[0]).toBeLessThanOrEqual(TERRAIN_GEN.city.boulevard[1]);
+          } else {
+            const ford = rv.fords.find(([a, b]) => lane >= a && lane <= b);
+            expect(ford, `${name(recipe)} seed ${seed}: no ford on the lane (row ${lane.toFixed(1)}, fords ${JSON.stringify(rv.fords)})`).toBeDefined();
+            expect(ford![1] - ford![0]).toBe(TERRAIN_GEN.crossing.laneFord);
+          }
           // No deep water anywhere along the lane's middle three rows as it crosses. (Open water
           // only: an arctic river's thin ice can't be told from a frozen lake's beside it.)
           if (rv.channel !== 'water') continue;

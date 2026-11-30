@@ -39,6 +39,7 @@ const BLAZE: Partial<Record<MaterialId, Blaze>> = {
   building: { seats: 4, rate: 70, r: [2.4, 4.6], heat: [180, 255], cover: 0.85 },
   car: { seats: 2, rate: 34, r: [1.4, 2.8], heat: [160, 250], cover: 0.5 },
   fuelTank: { seats: 2, rate: 70, r: [3.5, 6], heat: [230, 255], cover: 0.5 },
+  fuelStation: { seats: 3, rate: 70, r: [3, 5.5], heat: [230, 255], cover: 0.6 },
   derrick: { seats: 2, rate: 70, r: [3, 5.5], heat: [230, 255], cover: 0.4 },
 };
 /** Burning fuel on the ground: low, in a few patches; and a wreck, burning where it sits. */

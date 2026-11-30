@@ -39,7 +39,8 @@ describe('settlements (SPEC §4.6)', () => {
         for (const [tile, c, r] of tiles(t, 24)) {
           const a = tile.art;
           if (a?.kind !== 'structure') continue;
-          expect(tile.mat, name(recipe)).toBe('building');
+          // A building, or what its structure is made of (the explosive ones are `fuelStation`).
+          expect(tile.mat, name(recipe)).toBe(STRUCTURES[a.id].mat ?? 'building');
           expect([a.cols, a.rows]).toEqual(a.cols === 1 && a.rows === 1 ? [1, 1] : [STRUCTURES[a.id].cols, STRUCTURES[a.id].rows]);
           for (let i = 0; i < a.cols; i++) {
             for (let j = 0; j < a.rows; j++) {

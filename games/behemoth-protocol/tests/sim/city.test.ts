@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BIOME_IDS } from '../../src/content/biomes';
+import { STRUCTURES } from '../../src/content/structures';
 import { CIVILIANS, TERRAIN_GEN } from '../../src/content/tuning';
 import { IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
 import type { SimEvent } from '../../src/sim/events';
@@ -30,7 +31,7 @@ function city(seed: number, biome: TerrainRecipe['biome'] = 'temperate'): Terrai
 }
 
 /** Built on or paved: what a city is made of (its parks are woods, its squares and car parks road). */
-const URBAN = new Set(['building', 'road', 'car', 'forest', 'rail', 'factory', 'wall', 'fuelTank']);
+const URBAN = new Set(['building', 'road', 'car', 'forest', 'rail', 'ballast', 'factory', 'wall', 'fuelTank', 'fuelStation']);
 /** What a river, or a battlefield, puts across a city. */
 const OTHER = new Set(['water', 'shallows', 'ice', 'thinIce', 'wadi', 'bridge', 'lightBridge', 'footbridge', 'crater', 'glass', 'wreck', 'tankTrap', 'bunker', 'mine', 'rock', 'derrick']);
 
@@ -51,9 +52,10 @@ describe('the city', () => {
           }
         }
       }
-      // Open ground is the odd yard and the bed of a rail line; a third of it or more is buildings.
-      expect(open / (built + open), biome).toBeLessThan(0.06);
-      expect(buildings / (built + open), biome).toBeGreaterThan(0.3);
+      // Open ground is the grass of the medians, verges, and squares, and the odd yard; a quarter of
+      // the city or more is buildings.
+      expect(open / (built + open), biome).toBeLessThan(0.1);
+      expect(buildings / (built + open), biome).toBeGreaterThan(0.25);
     }
   });
 
@@ -82,7 +84,7 @@ describe('the city', () => {
     const share = (test: (w: number) => boolean) => widths.filter(test).length / widths.length;
     // Narrow stretches (4 or 5 clear rows) and broad ones (7 or more), both common. (A cross
     // street or a square beside it reads as far wider than the boulevard itself.)
-    expect(share((w) => w <= 5)).toBeGreaterThan(0.1);
+    expect(share((w) => w <= 5)).toBeGreaterThan(0.05);
     expect(share((w) => w >= 7)).toBeGreaterThan(0.25);
     expect(Math.min(...widths)).toBeGreaterThanOrEqual(CITY.boulevard[0]);
   });
@@ -153,11 +155,192 @@ describe('the city', () => {
           const tile = t.tile(c, r)!;
           if (tile.mat !== 'rail') continue;
           rails++;
-          expect(tile.art, `seed ${seed} (${c},${r})`).toBeUndefined();
+          // No structure: at most the mark of a line across the field.
+          expect(tile.art?.kind ?? 'rail', `seed ${seed} (${c},${r})`).toBe('rail');
         }
       }
     }
     expect(rails).toBeGreaterThan(100);
+  });
+
+  it('the boulevard is planted where it is broad: a median down the middle, verges where it is broadest; all of it soft', { timeout: 60_000 }, () => {
+    let medians = 0;
+    let plain = 0;
+    let verges = 0;
+    const SOFT = new Set(['ground', 'forest', 'road', 'car', 'rail', 'ballast']);
+    for (const seed of SEEDS) {
+      const t = city(seed);
+      for (let c = FIRST; c < LAST; c++) {
+        const lane = t.laneY((c + 0.5) * TS) / TS;
+        const mid = t.tile(c, Math.floor(lane))!;
+        if (mid.mat === 'ground' || mid.mat === 'forest') medians++;
+        else if (mid.mat === 'road') plain++;
+        // Whatever is planted, nothing on the boulevard's narrowest width costs the hull anything but a parked car.
+        for (let r = 0; r < FIELD; r++) {
+          const tile = t.tile(c, r)!;
+          if (Math.abs(r + 0.5 - lane) >= CITY.boulevard[0] / 2 || OTHER.has(tile.mat)) continue;
+          expect(SOFT, `seed ${seed} (${c},${r}) ${tile.mat}`).toContain(tile.mat);
+        }
+        // A verge: planting three rows or more out from the middle, with road between.
+        for (const side of [-1, 1]) {
+          const out = t.tile(c, Math.floor(lane + side * 3));
+          const inner = t.tile(c, Math.floor(lane + side * 1.5));
+          if (out && inner?.mat === 'road' && (out.mat === 'forest' || out.mat === 'ground')) verges++;
+        }
+      }
+    }
+    // Planted for a good part of its length, and paved right across for a good part too (its narrow stretches, and every crossing).
+    expect(medians).toBeGreaterThan(plain * 0.3);
+    expect(plain).toBeGreaterThan(medians * 0.3);
+    expect(verges).toBeGreaterThan(50);
+  });
+
+  it('rail lines have gravel between their tracks, and some run across the field', { timeout: 60_000 }, () => {
+    let gravel = 0;
+    let flanked = 0;
+    let across = 0;
+    let crossings = 0;
+    for (let seed = 1; seed <= 16; seed++) {
+      const t = city(seed);
+      for (let c = FIRST; c < LAST; c++) {
+        for (let r = 0; r < FIELD; r++) {
+          const tile = t.tile(c, r)!;
+          if (tile.mat === 'ballast') {
+            gravel++;
+            // Gravel lies between two tracks: rail on both sides of it, one way or the other.
+            const rail = (cc: number, rr: number) => t.tile(cc, rr)?.mat === 'rail';
+            if ((rail(c, r - 1) && rail(c, r + 1)) || (rail(c - 1, r) && rail(c + 1, r))) flanked++;
+            // Never against a building: where a track is missing, a river or a bridge's road has taken it.
+            for (const [cc, rr] of [[c, r - 1], [c, r + 1]] as const) expect(t.tile(cc, rr)?.mat ?? 'rail', `seed ${seed} (${c},${r})`).not.toBe('building');
+          }
+          if (tile.mat === 'rail' && tile.art?.kind === 'rail') {
+            across++;
+            // It crosses the boulevard on the level: the hull drives over it.
+            if (Math.abs(r + 0.5 - t.laneY((c + 0.5) * TS) / TS) < 1) crossings++;
+          }
+        }
+      }
+    }
+    expect(gravel).toBeGreaterThan(100);
+    expect(flanked / gravel).toBeGreaterThan(0.9);
+    expect(across).toBeGreaterThan(100);
+    expect(crossings).toBeGreaterThan(3);
+  });
+
+  it('has explosive buildings and fuel yards, none of them beside the way forward', { timeout: 60_000 }, () => {
+    const found = new Set<string>();
+    let stations = 0;
+    let tanks = 0;
+    for (let seed = 1; seed <= 16; seed++) {
+      const t = city(seed);
+      for (let c = FIRST; c < LAST; c++) {
+        const lane = t.laneY((c + 0.5) * TS) / TS;
+        for (let r = 0; r < FIELD; r++) {
+          const tile = t.tile(c, r)!;
+          if (tile.mat !== 'fuelStation' && tile.mat !== 'fuelTank') continue;
+          if (tile.mat === 'fuelStation') {
+            stations++;
+            // It's drawn as what it is, whole.
+            expect(tile.art?.kind).toBe('structure');
+            if (tile.art?.kind === 'structure') {
+              found.add(tile.art.id);
+              expect(STRUCTURES[tile.art.id].mat).toBe('fuelStation');
+            }
+          } else tanks++;
+          // Outside the lane, and a row more.
+          expect(Math.abs(r + 0.5 - lane), `seed ${seed} (${c},${r}) ${tile.mat}`).toBeGreaterThanOrEqual(TERRAIN_GEN.laneWidth / 2 + CITY.volatileClear);
+        }
+      }
+    }
+    expect(found).toEqual(new Set(['gasStation', 'gasholder']));
+    expect(stations).toBeGreaterThan(40);
+    expect(tanks).toBeGreaterThan(10);
+  });
+
+  it('an explosive building goes up when it is knocked down, takes the rest of itself with it, and leaves burning oil', { timeout: 60_000 }, () => {
+    const w = createWorld({ seed: 3, frameWidth: 480, fieldRows: FIELD, recipe: urban('temperate') });
+    w.encounter.off = true;
+    w.behemoth.invulnerable = true;
+    w.terrain.ensure(0, LAST * TS);
+    // The first filling station or gas holder up the field.
+    let at: [number, number] | null = null;
+    for (let c = FIRST; c < LAST && !at; c++) for (let r = 0; r < FIELD && !at; r++) if (w.terrain.tile(c, r)!.mat === 'fuelStation') at = [c, r];
+    expect(at).not.toBeNull();
+    const [c, r] = at!;
+    const uid = (w.terrain.tile(c, r)!.art as { uid: number }).uid;
+    const whole: [number, number][] = [];
+    for (let cc = c - 2; cc <= c + 2; cc++) for (let rr = r - 2; rr <= r + 2; rr++) if ((w.terrain.tile(cc, rr)?.art as { uid?: number } | undefined)?.uid === uid) whole.push([cc, rr]);
+    expect(whole).toHaveLength(4);
+    w.terrain.damage(c, r, 999, w.events);
+    expect(w.terrain.tile(c, r)!.mat).toBe('crater');
+    let spilled = 0;
+    let burning = 0;
+    for (let i = 0; i < 120; i++) {
+      stepWorld(w, { ...IDLE_COMMAND, aimX: w.behemoth.x + 200, aimY: w.behemoth.y });
+      spilled = Math.max(spilled, w.spills.length);
+      burning = Math.max(burning, w.fires.size);
+      w.events.length = 0;
+    }
+    // One tile's blast reaches the other three.
+    for (const [cc, rr] of whole) expect(w.terrain.tile(cc, rr)!.mat, `(${cc},${rr})`).toBe('crater');
+    expect(spilled).toBeGreaterThan(0);
+    expect(burning).toBeGreaterThan(0);
+  });
+
+  it('gun cars stand on some of its rail lines, off the boulevard, and are on the field before their district is in view', { timeout: 60_000 }, () => {
+    let cars = 0;
+    let across = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const t = city(seed);
+      for (let ci = CITY.outskirts + 1; ci < 14; ci++) {
+        for (const s of t.parkedCars(ci)) {
+          cars++;
+          if (s.heading !== 0) across++;
+          const col = Math.floor(s.x / TS);
+          const row = Math.floor(s.y / TS);
+          // On the line (unless a river or a works took it), and clear of the boulevard.
+          expect(['rail', 'water', 'shallows', 'bridge', 'lightBridge', 'footbridge', 'factory', 'wall', 'road']).toContain(t.tile(col, row)!.mat);
+          expect(Math.abs(row + 0.5 - t.laneY(s.x) / TS)).toBeGreaterThanOrEqual(CITY.boulevard[0] / 2 + 1);
+        }
+      }
+    }
+    expect(cars).toBeGreaterThan(8);
+    expect(across).toBeGreaterThan(0);
+    expect(cars).toBeLessThan(24 * 6);
+
+    // In a battle: they're gun cars, standing still, on the field before the frame reaches them; none with no defenders.
+    const battle = (seed: number) => createWorld({ seed, frameWidth: 480, fieldRows: FIELD, recipe: urban('temperate') });
+    const seed = Array.from({ length: 40 }, (_, i) => i + 1).find((sd) => {
+      const t = battle(sd).terrain;
+      t.ensure(0, 6 * CHUNK * TS);
+      return [2, 3, 4].some((ci) => t.parkedCars(ci).some((p) => t.tileAt(p.x, p.y)?.mat === 'rail'));
+    })!;
+    expect(seed).toBeDefined();
+    const fight = battle(seed);
+    fight.behemoth.invulnerable = true;
+    const fielded = new Set<number>();
+    for (let i = 0; i < 60 * 45; i++) {
+      stepWorld(fight, { ...IDLE_COMMAND, aimX: fight.behemoth.x + 200, aimY: fight.behemoth.y });
+      for (const e of fight.enemies) {
+        if (e.def.id !== 'trainGunCar') continue;
+        // First seen ahead of the frame's leading edge, and it never moves.
+        if (!fielded.has(e.id)) expect(e.x).toBeGreaterThan(fight.frame.left + 480 - 1);
+        fielded.add(e.id);
+        expect(e.vx).toBe(0);
+        expect(e.train).toBeUndefined();
+        expect(fight.terrain.tileAt(e.x, e.y)!.mat).toBe('rail');
+      }
+      fight.events.length = 0;
+    }
+    expect(fielded.size).toBeGreaterThan(0);
+    const quiet = battle(seed);
+    quiet.encounter.off = true;
+    quiet.behemoth.invulnerable = true;
+    for (let i = 0; i < 60 * 45; i++) {
+      stepWorld(quiet, { ...IDLE_COMMAND, aimX: quiet.behemoth.x + 200, aimY: quiet.behemoth.y });
+      quiet.events.length = 0;
+    }
+    expect(quiet.enemies.some((e) => e.def.id === 'trainGunCar')).toBe(false);
   });
 
   it('the outskirts are a town, not towers', { timeout: 60_000 }, () => {

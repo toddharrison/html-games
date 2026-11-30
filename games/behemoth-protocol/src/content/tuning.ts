@@ -368,13 +368,29 @@ export const TRAIN = {
     slick: [9, 15] as const,
   },
   /**
-   * Attack trains (SPEC §7.3): short trains with a pace of their own, `pace` of the Behemoth's
-   * present top speed, so they come up from behind, pass, and run on ahead. One starts with its
-   * nose `behind` units behind the frame, on a track that's clear for `clear` units back from the
-   * frame's edge, and is gone once its tail is `leave` units ahead of the frame. When each comes
-   * is the mode's (`ModeDef.train.raids`).
+   * Attack trains (SPEC §7.3): short trains that come up from behind at `pace` of the Behemoth's
+   * present top speed, twice what it can do (the user, Nov 2026: "should move faster than the tank
+   * at full speed ... probably double"; it was 1.12, which a surging hull all but kept up with),
+   * and then **stay with it** (the user: "they should not speed off, but zoom up to range to attack
+   * the behemoth"): each brakes as it comes level and runs abreast of the hull at whatever speed
+   * the hull is making, until it's destroyed or the battle is over.
+   * - `abreast`: where its middle rides, units ahead (+) or behind (−) of the hull's, by track, so
+   *   two on the two rails don't sit exactly side by side.
+   * - Mostly one at a time, on either of the mode's tracks ("they should use both rails"): the
+   *   next starts only when none is running, and no sooner than `respite` s after the last is
+   *   gone. Now and then (`pair` of the time) a second comes up the other rail `pairGap` s behind
+   *   the first, and the two ride side by side (the user: "two trains side by side only
+   *   occasionally"; one to a rail all the time immobilized the autopilot's stock hull in ten
+   *   Gauntlets of ten).
+   * - `brake`, `accel`: how hard one slows and speeds up (units/s²). It brakes in time to arrive
+   *   at the hull's speed, and never runs into the tail of a train ahead on its track (it follows
+   *   `gap` units behind). Beside a hull that can't move, or once the battle is won, it runs on.
+   * - One starts with its nose `behind` units behind the frame (190 since the pace doubled, was
+   *   40), on a track that's clear for `clear` units back from the frame's edge and unbroken that
+   *   far, and one that does run on is gone once its tail is `leave` units ahead of the frame.
+   *   When each comes is the mode's (`ModeDef.train.raids`).
    */
-  raid: { pace: 1.12, behind: 40, clear: 60, leave: 260 },
+  raid: { pace: 2, abreast: [16, -16] as const, respite: 4, pair: 0.2, pairGap: 3, brake: 70, accel: 30, gap: 12, behind: 190, clear: 60, leave: 260 },
   /** Line tiles within this many columns of a vehicle take no damage: fire at the train never cuts the track. */
   shield: 1,
   /** Once the train is stopped, or has got away off the far end, the extraction line is pulled in to this far ahead of the Behemoth. */
@@ -747,7 +763,19 @@ export const TERRAIN_GEN = {
    *   a district's first is two tiles wide.
    * - Streets along the field keep their rows the whole way (a block is `blockRows` across).
    * - `outskirts`: districts at the start that are a town's (houses, low blocks), not a city's.
-   * - Whole blocks given over to a park, a paved square, or a car park, by chance each.
+   * - Whole blocks given over to a park, a paved square (planted inside its paving), or a car park,
+   *   by chance each; `fuelYard`: to a yard of fuel tanks, where the block is clear of the lane.
+   * - Planting (user's call, Nov 2026: "trees and shrubs and grass can line the roads, and be down
+   *   the medians"): a boulevard at least `median` tiles wide has a planted strip down its middle,
+   *   and one at least `verge` wide a planted row along each curb too (so its carriageways read as
+   *   two lanes each); a main cross road has a median. A planted tile is a tree (`trees`), a
+   *   shrub (`shrubs`), or grass. All of it is soft: the hull drives over it at no cost, so the
+   *   whole boulevard is still the way through.
+   * - Rail: a line along the field has gravel between its two tracks; `crossRail` is the chance a
+   *   district has a line across the field in place of one of its cross streets, `twinRail` that
+   *   it's two tracks with gravel between. `siding`: chance a district's line has gun cars standing
+   *   on it (one or two, off the boulevard; sim/sidings.ts).
+   * - `volatileClear`: rows past the lane's edge that explosive buildings and fuel yards keep off.
    */
   city: {
     boulevard: [4, 7] as const,
@@ -761,6 +789,15 @@ export const TERRAIN_GEN = {
     park: 0.07,
     square: 0.05,
     carPark: 0.05,
+    fuelYard: 0.03,
+    median: 4.75,
+    verge: 6.5,
+    trees: 0.35,
+    shrubs: 0.2,
+    crossRail: 0.25,
+    twinRail: 0.5,
+    siding: 0.35,
+    volatileClear: 1,
   },
   /** Share of rock features that are ridges rather than round outcrops. */
   ridgeChance: 0.45,

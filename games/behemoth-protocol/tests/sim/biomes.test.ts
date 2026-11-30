@@ -90,7 +90,7 @@ describe('biome × approach recipes', () => {
             const m = t.tile(c, r)!.mat;
             const off = Math.abs(r + 0.5 - center);
             // Rock, factory compounds, and tank farms keep out of the lane; urban avenues out of towns.
-            if (off < TERRAIN_GEN.laneWidth / 2) expect(['rock', 'factory', 'fuelTank', 'derrick'], `${name(recipe)} seed ${seed} (${c},${r})`).not.toContain(m);
+            if (off < TERRAIN_GEN.laneWidth / 2) expect(['rock', 'factory', 'fuelTank', 'fuelStation', 'derrick'], `${name(recipe)} seed ${seed} (${c},${r})`).not.toContain(m);
             // A city's boulevard is never narrower than its narrowest (the stretch before the first district has no city yet).
             if (recipe.approach === 'urban' && off < TERRAIN_GEN.city.boulevard[0] / 2) expect(m, `${name(recipe)} seed ${seed} (${c},${r})`).not.toBe('building');
           }

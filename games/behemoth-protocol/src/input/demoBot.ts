@@ -14,8 +14,8 @@ import type { World } from '../sim/world';
  *
  * - Driving: it scores lines across the field by what the hull would hit over the next stretch
  *   (tread and armor cost of each obstacle, ford wear, swept mines, fuel tanks, thin ice, artillery
- *   zones), plus a pull toward the guaranteed lane and against swerving, and steers for the
- *   cheapest. It brakes into what it can't avoid and surges over open ground with nothing in sight.
+ *   zones, a flamethrower's reach), plus a pull toward the guaranteed lane and against swerving,
+ *   and steers for the cheapest. It brakes into what it can't avoid and surges over open ground with nothing in sight.
  * - Fighting: a battle mode's targets first, then whatever is most dangerous and nearest, with a
  *   clear line of fire preferred. Leads moving targets. Missiles for the big ones.
  */
@@ -49,6 +49,14 @@ export const BOT = {
   /** Over a tile that can't bear the hull (thin ice, a light bridge under a heavy load). */
   weakGround: 12,
   artilleryZone: 30,
+  /**
+   * A flamethrower in reach of the hull's line (a train engine's, SPEC §7.3): what a line inside
+   * its reach costs, fading to nothing `flameRoom` units outside it. The user's call (Nov 2026):
+   * "have the bot stay out of range of the fire"; an attack train rides abreast of the hull, and
+   * the bot was holding the lane under its engine's flames the whole time.
+   */
+  flame: 30,
+  flameRoom: 16,
   /** Fuel tanks and derricks within this of the hull's line, and what each costs. */
   blastRoom: 32,
   nearBlast: 8,
@@ -214,12 +222,18 @@ function planLine(w: World): Plan {
   const lane = w.terrain.laneY(b.x + BOT.lookAhead);
   const mass = loadMass(b);
   const cost = (col: number, row: number) => tileCost(w, col, row, mass);
+  // Flamethrowers the player can see (in the frame, not hidden), and how far each reaches.
+  const flamers = w.enemies.flatMap((e) => {
+    if (!e.alive || e.hidden || e.x < w.frame.left || e.x > frameRight(w.frame)) return [];
+    const reach = Math.max(0, ...[e.weapon, ...e.guns.map((g) => g.weapon)].map((wp) => (wp && wp.projectile.kind === 'flame' ? wp.projectile.range : 0)));
+    return reach > 0 ? [{ x: e.x, y: e.y, reach }] : [];
+  });
 
   let best: Plan | null = null;
   const score = (y: number) => {
     const { near, total, clear } = lineCost(w, y, half, cost);
     const rails = w.train ? BOT.onRails * Math.max(0, 1 - Math.abs(y - w.terrain.lineY(b.x + BOT.lookAhead / 2)) / BOT.trainRoom) : 0;
-    return { near, total, clear, s: total + rails + (w.train ? BOT.roadPull : BOT.lanePull) * Math.abs(y - lane) + BOT.swerve * Math.abs(y - b.y) };
+    return { near, total, clear, s: total + rails + flameCost(b, flamers, y) + (w.train ? BOT.roadPull : BOT.lanePull) * Math.abs(y - lane) + BOT.swerve * Math.abs(y - b.y) };
   };
   let bestS = Infinity;
   for (let y = margin; y <= w.terrain.height - margin; y += BOT.lineStep) {
@@ -237,6 +251,22 @@ function planLine(w: World): Plan {
   const plan = best ?? { y: lane, at: w.time, near: 0, total: 0, clear: null };
   plans.set(w, plan);
   return plan;
+}
+
+/**
+ * What line `y` costs for the flamethrowers in sight: full while any part of the hull, where it is
+ * along the field now, would be within one's reach on that line, fading to nothing
+ * `BOT.flameRoom` beyond it. (A train's engine keeps pace with the hull, so where the hull is now
+ * is where it will be.)
+ */
+function flameCost(b: BehemothState, flamers: readonly { x: number; y: number; reach: number }[], y: number): number {
+  let c = 0;
+  for (const f of flamers) {
+    const along = Math.max(0, Math.abs(f.x - b.x) - b.chassis.length / 2);
+    const across = Math.max(0, Math.abs(f.y - y) - b.chassis.width / 2);
+    c += BOT.flame * Math.max(0, Math.min(1, 1 - (Math.hypot(along, across) - f.reach) / BOT.flameRoom));
+  }
+  return c;
 }
 
 /**

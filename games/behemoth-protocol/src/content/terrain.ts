@@ -32,6 +32,8 @@ export type MaterialId =
   // Industrial
   | 'factory'
   | 'fuelTank'
+  // The city's explosive buildings (a filling station, a gas holder)
+  | 'fuelStation'
   | 'rail'
   // An Intercept battle's line (SPEC §4.4)
   | 'track'
@@ -66,7 +68,7 @@ export function walkerSpeed(mat: MaterialId, state: TileState, climb: number): n
   if (mat === 'water') return 0;
   if (mat === 'shallows') return MATERIALS[mat].speed.tracked[state];
   const standing = state === 'intact' || state === 'damaged';
-  const structure = mat === 'building' || mat === 'factory' || mat === 'wall' || mat === 'bunker' || mat === 'fuelTank' || mat === 'derrick';
+  const structure = mat === 'building' || mat === 'factory' || mat === 'wall' || mat === 'bunker' || mat === 'fuelTank' || mat === 'fuelStation' || mat === 'derrick';
   return standing && structure ? climb : 1;
 }
 
@@ -136,7 +138,8 @@ export interface MaterialDef {
    */
   breaksTo?: MaterialId | 'under';
   /** Goes up when destroyed or crushed (SPEC §4.6 fuel tanks, minefields): a blast that can chain. */
-  explodes?: { radius: number; damage: number; fuse: number; fire?: boolean };
+  /** `oil`: it also spills a slick of oil this wide (a radius), which the fire of its own blast sets alight (sim/spills.ts). */
+  explodes?: { radius: number; damage: number; fuse: number; fire?: boolean; oil?: number };
   /** Invisible until the Behemoth's sensors sweep it (minefields): it looks like open ground. */
   hidden?: boolean;
   /** An EMP pulse kills it (a mine's fuze, SPEC §6 EMP emitter): it turns into this without going off. */
@@ -564,6 +567,27 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     debris: 'metal',
     salvage: 2,
     // It burns a few seconds, then goes up.
+    burns: { dps: 8, spread: 0 },
+  },
+  fuelStation: {
+    // A city's explosive buildings (user's call, Nov 2026: "the cities need some explosive buildings
+    // too ... oil and other things that we've added elsewhere"): a filling station, a gas holder.
+    // Each tile of one goes up like a small fuel tank and sets off the rest, and leaves a slick of
+    // burning oil. What it looks like is its structure art (content/structures.ts).
+    id: 'fuelStation',
+    maxHp: 35,
+    damagedAt: 0.5,
+    obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'none', flattened: 'none' },
+    blocksShots: standing(true, false),
+    speed: { tracked: standing(0, 1), foot: standing(0, 1) },
+    cover: NO_COVER,
+    conceals: NO_COVER,
+    protection: NO_PROTECTION,
+    // Four tiles to a building, each reaching the others: about what two fuel tanks do, spread wider.
+    explodes: { radius: 40, damage: 30, fuse: 0.2, fire: true, oil: 18 },
+    breaksTo: 'crater',
+    debris: 'metal',
+    salvage: 2,
     burns: { dps: 8, spread: 0 },
   },
   track: {

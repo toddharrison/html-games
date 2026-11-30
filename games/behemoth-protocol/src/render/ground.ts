@@ -45,6 +45,7 @@ const FRINGE_OF: Partial<Record<MaterialId, FringeKey>> = {
   wall: 'apron',
   bunker: 'apron',
   fuelTank: 'apron',
+  fuelStation: 'apron',
   derrick: 'apron',
   rock: 'scree',
   snowdrift: 'snow',

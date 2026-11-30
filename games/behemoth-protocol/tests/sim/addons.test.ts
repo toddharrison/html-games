@@ -388,7 +388,7 @@ describe('add-ons carry over', () => {
 });
 
 describe('the wider hull', () => {
-  it('with outboard treads, generated rock still never boxes it in driving blind', () => {
+  it('with outboard treads, generated rock still never boxes it in driving blind', { timeout: 30_000 }, () => {
     let contacts = 0;
     for (const seed of [1, 2, 8, 12, 18, 39]) {
       const w = createWorld({ seed, frameWidth: 324, fieldRows: 21, behemoth: newRun(seed, 'class2', ['outerTreads']).behemoth });

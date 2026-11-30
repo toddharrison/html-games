@@ -154,6 +154,8 @@ export interface RaidState {
   doctrine: DoctrineId;
   /** What each one carries and when it comes: its own stream. */
   rng: Rng;
+  /** The one running now is to have a second beside it, on the other rail (`TRAIN.raid.pair`), and that one hasn't started yet. */
+  pair?: boolean;
 }
 
 export interface TrainState {
@@ -345,8 +347,7 @@ function setPace(w: World, tr: TrainState, dt: number): void {
 function movePiece(w: World, tr: TrainState, p: TrainPiece, dt: number): void {
   switch (p.state) {
     case 'running':
-      // An attack train holds its own pace; a struck one eases back up to it.
-      p.speed = p.raid ? approach(p.speed, TRAIN.raid.pace * tr.top, TRAIN.ease * dt) : tr.speed;
+      p.speed = p.raid ? raidSpeed(w, tr, p, dt) : tr.speed;
       p.x += p.speed * dt;
       // Nothing pulls it any more: once it has rolled to a stop, its crews leave it.
       if (!p.raid && tr.outcome === 'stopped' && p.speed <= 0) abandon(w, tr, p);
@@ -361,6 +362,29 @@ function movePiece(w: World, tr: TrainState, p: TrainPiece, dt: number): void {
       if (p.fuse <= 0) scuttleNext(w, tr, p);
       return;
   }
+}
+
+/**
+ * An attack train's speed this step (`TRAIN.raid`): twice what the hull can do until it's in
+ * place, then the hull's own, its middle riding abreast of it (it brakes in time to arrive at the
+ * hull's speed, and drops back if it gets ahead); never into the tail of a train running ahead of
+ * it on its track. It stays until it's destroyed; beside a hull that can't move, or once the
+ * battle is won, it runs on at its pace. A struck one comes back up the same way.
+ */
+function raidSpeed(w: World, tr: TrainState, p: TrainPiece, dt: number): number {
+  const R = TRAIN.raid;
+  const b = w.behemoth;
+  const pace = R.pace * tr.top;
+  // The speed that closes a gap ahead (or opens one behind) and arrives at `speed`, braking at `R.brake`.
+  const closing = (gap: number, speed: number) => Math.max(0, speed + Math.sign(gap) * Math.sqrt(2 * R.brake * Math.abs(gap)));
+  const nose = noseOf(tr, p);
+  let want = pace;
+  if (!b.destroyed && mobile(b) && w.extractedAt === null) want = Math.min(pace, closing(b.x + R.abreast[p.track] - (nose + tailOf(tr, p)) / 2, b.vx));
+  for (const q of tr.pieces) {
+    if (q === p || q.track !== p.track || q.state !== 'running' || noseOf(tr, q) <= nose) continue;
+    want = Math.min(want, closing(tailOf(tr, q) - nose - R.gap, q.speed));
+  }
+  return approach(p.speed, want, (want < p.speed ? R.brake : R.accel) * dt);
 }
 
 /** World x of a piece's nose (its front vehicle's leading end). */
@@ -879,17 +903,29 @@ function stepRaids(w: World, tr: TrainState): void {
     if (live) w.exitX = Math.min(w.exitX, Math.max(b.x, w.frame.left) + TRAIN.extractAhead);
     w.events.push({ type: 'raidsOver', x: b.x, y: b.y });
   }
-  if (!live || r.left <= 0 || w.time < r.next || (tr.main && tr.outcome !== 'running')) return;
-  const tracks = [...def.tracks];
-  if (tracks.length > 1 && r.rng.chance(0.5)) tracks.reverse();
-  const track = tracks.find((t) => clearBehind(w, tr, t));
+  if (!live || r.left <= 0 || (tr.main && tr.outcome !== 'running')) return;
+  // They stay with the hull, so mostly one at a time: the next waits until none is running, and
+  // comes a short while after. Now and then a second comes up the other rail to ride beside the first.
+  const busy = (t: 0 | 1) => tr.pieces.some((q) => q.raid && q.state === 'running' && q.track === t);
+  const open = def.tracks.filter((t) => !busy(t));
+  const running = def.tracks.length - open.length;
+  if (running > 0 && !(r.pair && open.length > 0)) {
+    r.pair = false;
+    r.next = Math.max(r.next, w.time + TRAIN.raid.respite);
+    return;
+  }
+  if (w.time < r.next) return;
+  if (open.length > 1 && r.rng.chance(0.5)) open.reverse();
+  const track = open.find((t) => clearBehind(w, tr, t));
   // Something's standing on the line just behind the frame: it waits for the hull to draw off.
   if (track === undefined) {
     r.next = w.time + TRAIN.raidRetry;
     return;
   }
   r.left--;
-  r.next = w.time + r.rng.range(def.every[0], def.every[1]);
+  // The first of a pair is followed up the other rail; the second, or one on its own, by the mode's gap.
+  r.pair = running === 0 && def.tracks.length > 1 && r.left > 0 && r.rng.chance(TRAIN.raid.pair);
+  r.next = w.time + (r.pair ? TRAIN.raid.pairGap : r.rng.range(def.every[0], def.every[1]));
   const vehicles = consist(buildRaider(r.doctrine, r.rng.chance(def.caboose), r.rng), tr.trains++);
   const first = tr.vehicles.length;
   tr.vehicles.push(...vehicles);
@@ -899,13 +935,19 @@ function stepRaids(w: World, tr: TrainState): void {
   w.events.push({ type: 'trainRaid', x: front, y: w.terrain.trackY(front, track), track, cars: vehicles.length });
 }
 
-/** Nothing of a train stands on a track where an attack train would start: on the rails or wrecked across them, behind the frame's edge. */
+/**
+ * Nothing of a train stands on a track where an attack train would start (on the rails or wrecked
+ * across them, behind the frame's edge), and the track isn't cut between where it would start and
+ * the frame: it starts well back now, and would leave the rails out of sight at a break a wreck left.
+ */
 function clearBehind(w: World, tr: TrainState, track: 0 | 1): boolean {
   const from = w.frame.left - TRAIN.dropBehind;
   const to = w.frame.left + TRAIN.raid.clear;
   for (const p of tr.pieces) {
     if (p.track === track && tailOf(tr, p) < to && noseOf(tr, p) > from) return false;
   }
+  const ts = w.terrain.tileSize;
+  for (let c = Math.floor((w.frame.left - TRAIN.raid.behind) / ts); c <= Math.floor(to / ts); c++) if (w.terrain.lineCut(c, track)) return false;
   return true;
 }
 

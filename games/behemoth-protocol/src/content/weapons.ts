@@ -987,8 +987,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 0.8,
     muzzle: 11,
     traverseDegPerSec: 200,
-    power: 6,
-    projectile: { kind: 'rail', damage: 22, tileDamage: 15, range: 340, spread: 0.006, falloff: 0.6, wallLoss: 0.3, penetration: 0.6, vs: { infantry: 0.6, heavy: 1.1 } },
+    // 12 a shot and a reach of 289 since Nov 2026 (the user's cut: 6 and 340 before).
+    power: 12,
+    projectile: { kind: 'rail', damage: 22, tileDamage: 15, range: 289, spread: 0.006, falloff: 0.6, wallLoss: 0.3, penetration: 0.6, vs: { infantry: 0.6, heavy: 1.1 } },
   },
   // The arc projector's small, automatic cousin: short leaps through troops close to the hull.
   teslaCoil: {

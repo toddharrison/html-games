@@ -1,4 +1,5 @@
 import type { BiomeId } from '../content/biomes';
+import { PAL } from './palette';
 import type { RoadStyle, StructureId, TreeId } from '../content/structures';
 import type { Rng } from '../sim/rng';
 import type { Pal } from './looks';
@@ -355,6 +356,45 @@ export function drawStructure(p: Painter, id: StructureId, style: number, w: num
         p.rect(x, y, 2, 2, pal.marbleHi);
       }
       if (snow) p.speckle(rng, 6, 6, 52, 52, 120, pal.snowHi);
+      return;
+    }
+    case 'gasStation': {
+      // A filling station (32 × 32): the forecourt, a canopy over two pump islands, and the kiosk.
+      p.rect(0, 0, w, h, pal.asphalt);
+      p.speckle(rng, 0, 0, w, h, 20, pal.asphaltHi);
+      flatRoof(p, 2, 2, 12, 9, roofC(pal), 2);
+      p.rect(4, 4, 3, 2, pal.hole);
+      slab(p, 4, 15, 24, 13, concrete(pal), 3);
+      p.rect(5, 16, 22, 2, PAL.warn);
+      p.rect(5, 25, 22, 2, PAL.warn);
+      for (const x of [9, 20]) {
+        p.rect(x, 19, 3, 5, pal.outline);
+        p.rect(x + 1, 20, 1, 3, PAL.amberHot);
+      }
+      // The price sign on its pole, and the filler caps of the tanks under the forecourt.
+      p.rect(22, 3, 6, 4, pal.outline);
+      p.rect(23, 4, 4, 2, PAL.warn);
+      for (const x of [17, 20]) p.rect(x, 10, 2, 2, pal.concreteDark);
+      if (snow) p.speckle(rng, 4, 15, 24, 13, 20, pal.snowHi);
+      return;
+    }
+    case 'gasholder': {
+      // A gas holder (32 × 32): the lifting bell inside its ring of guide columns, on a paved apron.
+      apron(p, rng, pal, w, h);
+      p.disc(17, 17, 14, SHADOW);
+      p.disc(15, 15, 14, pal.concreteDark, pal.concrete, pal.outline);
+      p.disc(15, 15, 12, pal.concrete, pal.concreteHi, pal.concreteDark);
+      p.disc(15, 15, 6, pal.concreteHi, pal.marbleHi, pal.concrete);
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        p.rect(Math.round(15 + Math.cos(a) * 13) - 1, Math.round(15 + Math.sin(a) * 13) - 1, 2, 2, pal.outline);
+      }
+      // A hazard band round the crown.
+      for (let k = 0; k < 16; k++) {
+        const a = (k * Math.PI) / 8;
+        p.px(Math.round(15 + Math.cos(a) * 9), Math.round(15 + Math.sin(a) * 9), k % 2 === 0 ? PAL.warn : pal.outline);
+      }
+      if (snow) p.speckle(rng, 6, 6, 18, 18, 30, pal.snowHi);
       return;
     }
     case 'church': {

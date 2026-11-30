@@ -38,6 +38,7 @@ import { DEFAULT_RECIPE, Terrain, type RailLineSpec, type TerrainBlast, type Ter
 import { stepMines, stepTrailer } from './trailer';
 import { stepWeapons } from './weapons';
 import { stepShields } from './shield';
+import { stepSidings } from './sidings';
 import { stepTrain, type TrainState } from './train';
 import { paySalvage } from './salvage';
 
@@ -90,6 +91,8 @@ export interface World {
   /** Civilian cars under way (sim/civilians.ts), and the tiles of cars that have already had their turn. */
   civilians: Civilian[];
   civilianSpent: Set<number>;
+  /** The last chunk whose parked gun cars are on the field (sim/sidings.ts). */
+  sidingsTo: number;
   /** Repair drones out of their bays. */
   drones: Drone[];
   /** Plasma burning on the ground (SPEC §6). */
@@ -201,6 +204,7 @@ export function createWorld(opts: WorldOptions): World {
     mines: [],
     civilians: [],
     civilianSpent: new Set(),
+    sidingsTo: 0,
     drones: [],
     pools: [],
     spills: [],
@@ -296,6 +300,7 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   if (!w.dev.frozen) stepTrain(w, dt);
   if (!w.dev.frozen) stepShields(w, dt);
   if (!b.destroyed && !w.lastStand && w.extractedAt === null) stepEncounter(w, dt);
+  if (!w.dev.frozen) stepSidings(w);
   if (!b.destroyed && w.extractedAt === null) stepObjective(w, dt);
   if (!w.dev.frozen) stepEnemies(w, dt);
   stepProjectiles(w, dt);

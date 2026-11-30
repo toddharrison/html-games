@@ -4,7 +4,10 @@ import { MODE_IDS } from '../../src/content/modes';
 import { BOT, demoCommand } from '../../src/input/demoBot';
 import type { MaterialId } from '../../src/content/terrain';
 import { CONDITION, TERRAIN_GEN } from '../../src/content/tuning';
+import { hullBox } from '../../src/sim/behemoth';
 import { spawnEnemy } from '../../src/sim/enemies';
+import { distanceToBox } from '../../src/sim/math';
+import { WEAPONS } from '../../src/content/weapons';
 import { frameRight } from '../../src/sim/frame';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { DEMO, demoClip, demoLoadout, demoRun } from '../../src/scenes/demo';
@@ -139,6 +142,39 @@ describe('autopilot', () => {
     const b = w.behemoth;
     w.barrages.push({ x: b.x + 120, y: b.y, radius: 30, from: 0, lands: 2, until: 4 });
     expect(demoCommand(w).steer).not.toBe(0);
+  });
+
+  it('keeps out of reach of a flamethrower riding beside it (user request, Nov 2026), and comes back to its line once it is gone', { timeout: 30_000 }, () => {
+    const w = w0();
+    clearAhead(w);
+    const b = w.behemoth;
+    b.invulnerable = true;
+    const reach = (WEAPONS.trainFlamer.projectile as { range: number }).range;
+    // A train engine abreast of the hull, well inside its flamethrowers' reach, keeping pace with it.
+    const engine = spawnEnemy(w, 'trainEngine', b.x + 40, b.y - 70);
+    const start = b.y;
+    let nearest = Infinity;
+    for (let i = 0; i < 60 * 12; i++) {
+      clearAhead(w);
+      engine.x = b.x + 40;
+      engine.hp = engine.def.hp;
+      const cmd = demoCommand(w);
+      stepWorld(w, cmd);
+      w.events.length = 0;
+      if (i > 60 * 4) nearest = Math.min(nearest, distanceToBox(hullBox(b), engine.x, engine.y));
+    }
+    // It moved off, away from the engine, until no part of the hull was in reach.
+    expect(b.y).toBeGreaterThan(start + 20);
+    expect(nearest).toBeGreaterThan(reach);
+    // The engine gone, it has no reason to stay out there: a line costs nothing for flames.
+    engine.alive = false;
+    const away = b.y;
+    for (let i = 0; i < 60 * 6; i++) {
+      clearAhead(w);
+      stepWorld(w, demoCommand(w));
+      w.events.length = 0;
+    }
+    expect(Math.abs(b.y - w.terrain.laneY(b.x))).toBeLessThan(Math.abs(away - w.terrain.laneY(b.x)) + 1);
   });
 
   it('surges over open ground with nothing in sight', () => {

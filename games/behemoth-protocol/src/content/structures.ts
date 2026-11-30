@@ -22,6 +22,8 @@ export type StructureId =
   | 'garage'
   | 'shops'
   | 'stadium'
+  | 'gasStation'
+  | 'gasholder'
   // Farmsteads (temperate)
   | 'farmhouse'
   | 'barn'
@@ -49,9 +51,11 @@ export interface StructureDef {
   styles: number;
   /** The single-tile structure its pieces turn into when something cuts the footprint (a river). */
   fallback: StructureId;
+  /** What it's made of, if not `building`: the explosive ones are `fuelStation` (content/terrain.ts). */
+  mat?: 'fuelStation';
 }
 
-const def = (id: StructureId, cols: number, rows: number, styles: number, fallback: StructureId): StructureDef => ({ id, cols, rows, styles, fallback });
+const def = (id: StructureId, cols: number, rows: number, styles: number, fallback: StructureId, mat?: 'fuelStation'): StructureDef => ({ id, cols, rows, styles, fallback, ...(mat ? { mat } : {}) });
 
 export const STRUCTURES: Record<StructureId, StructureDef> = {
   house: def('house', 1, 1, 4, 'house'),
@@ -67,6 +71,9 @@ export const STRUCTURES: Record<StructureId, StructureDef> = {
   garage: def('garage', 2, 2, 1, 'flat'),
   shops: def('shops', 1, 2, 2, 'flat'),
   stadium: def('stadium', 4, 4, 1, 'flat'),
+  // Explosive (`fuelStation`): a filling station under its canopy, and a gas holder.
+  gasStation: def('gasStation', 2, 2, 1, 'flat', 'fuelStation'),
+  gasholder: def('gasholder', 2, 2, 1, 'flat', 'fuelStation'),
   farmhouse: def('farmhouse', 1, 1, 2, 'farmhouse'),
   barn: def('barn', 1, 2, 2, 'farmhouse'),
   silo: def('silo', 1, 1, 1, 'silo'),
@@ -114,7 +121,9 @@ export type TileArt =
     }
   | { kind: 'hall'; style: number; cols: number; rows: number; dc: number; dr: number }
   | { kind: 'tree'; species: TreeId }
-  | { kind: 'road'; style: RoadStyle };
+  | { kind: 'road'; style: RoadStyle }
+  /** A rail line across the field (a city's): its rails run across the travel. */
+  | { kind: 'rail'; across: true };
 
 /** Factory hall roofs (the industrial biome's `factory` feature): sawtooth, barrel vault, flat. */
 export const HALL_STYLES = 3;
@@ -142,27 +151,27 @@ export const SETTLEMENTS: Record<BiomeId, Record<Setting, SettlementDef>> = {
   temperate: {
     village: { lots: { house: 6, farmhouse: 1, terrace: 1, barn: 0.6, yard: 3, garden: 2, park: 0.8 }, landmarks: { church: 0.3 } },
     town: { lots: { house: 6, flat: 1, terrace: 2, block: 1.5, yard: 1, plaza: 0.5, garden: 0.5, park: 0.6 }, landmarks: { church: 0.5 } },
-    city: { lots: { tower: 4, midrise: 3, office: 2.5, block: 3, garage: 0.8, shops: 1.2, flat: 0.6, terrace: 1, plaza: 0.4, park: 0.4, lot: 0.4 }, landmarks: { capitol: 0.2, stadium: 0.15 } },
+    city: { lots: { tower: 4, midrise: 3, office: 2.5, block: 3, gasStation: 0.5, gasholder: 0.3, garage: 0.8, shops: 1.2, flat: 0.6, terrace: 1, plaza: 0.4, park: 0.4, lot: 0.4 }, landmarks: { capitol: 0.2, stadium: 0.15 } },
   },
   arctic: {
     village: { lots: { cabin: 6, quonset: 2, house: 1, yard: 3, park: 0.6 } },
     town: { lots: { cabin: 3, quonset: 3, flat: 2, block: 1, yard: 1.5, lot: 0.5 }, landmarks: { radome: 0.4 } },
-    city: { lots: { block: 3, midrise: 2, office: 1.5, garage: 0.6, shops: 0.8, flat: 0.6, quonset: 1, tower: 2, plaza: 0.3, lot: 0.4 }, landmarks: { radome: 0.5, capitol: 0.15, stadium: 0.1 } },
+    city: { lots: { block: 3, midrise: 2, office: 1.5, gasStation: 0.5, gasholder: 0.3, garage: 0.6, shops: 0.8, flat: 0.6, quonset: 1, tower: 2, plaza: 0.3, lot: 0.4 }, landmarks: { radome: 0.5, capitol: 0.15, stadium: 0.1 } },
   },
   industrial: {
     village: { lots: { house: 3, terrace: 3, flat: 2, warehouse: 1, yard: 1.5, park: 0.4 } },
     town: { lots: { terrace: 3, flat: 3, block: 2, warehouse: 2, smokestack: 0.4, lot: 1, yard: 0.5 }, landmarks: { coolingTower: 0.3 } },
-    city: { lots: { tower: 3, midrise: 3, office: 2, block: 3, warehouse: 2, garage: 1, shops: 0.8, flat: 0.5, smokestack: 0.3, plaza: 0.3, lot: 0.5 }, landmarks: { coolingTower: 0.4, capitol: 0.15, stadium: 0.12 } },
+    city: { lots: { tower: 3, midrise: 3, office: 2, block: 3, warehouse: 2, gasStation: 0.5, gasholder: 0.8, garage: 1, shops: 0.8, flat: 0.5, smokestack: 0.3, plaza: 0.3, lot: 0.5 }, landmarks: { coolingTower: 0.4, capitol: 0.15, stadium: 0.12 } },
   },
   desert: {
     village: { lots: { adobe: 6, courtyard: 2, waterTower: 0.6, yard: 3, park: 0.6 }, landmarks: { domed: 0.25 } },
     town: { lots: { adobe: 4, courtyard: 3, flat: 2, waterTower: 0.6, plaza: 1, yard: 1 }, landmarks: { domed: 0.5 } },
-    city: { lots: { courtyard: 2, midrise: 2, office: 1.5, tower: 2, block: 2, garage: 0.5, shops: 1.2, flat: 0.5, plaza: 0.5, park: 0.3, lot: 0.3 }, landmarks: { domed: 0.4, capitol: 0.15, stadium: 0.12 } },
+    city: { lots: { courtyard: 2, midrise: 2, office: 1.5, tower: 2, block: 2, gasStation: 0.5, gasholder: 0.3, garage: 0.5, shops: 1.2, flat: 0.5, plaza: 0.5, park: 0.3, lot: 0.3 }, landmarks: { domed: 0.4, capitol: 0.15, stadium: 0.12 } },
   },
   wasteland: {
     village: { lots: { house: 4, flat: 3, terrace: 2, yard: 3, park: 0.4 } },
     town: { lots: { flat: 3, terrace: 3, block: 3, house: 2, yard: 1.5, plaza: 0.5, lot: 0.5 }, landmarks: { church: 0.25 } },
-    city: { lots: { tower: 4, midrise: 3, office: 2, block: 3, garage: 0.8, shops: 0.8, flat: 0.6, plaza: 0.3, lot: 0.4, park: 0.2 }, landmarks: { capitol: 0.15, stadium: 0.12 } },
+    city: { lots: { tower: 4, midrise: 3, office: 2, block: 3, gasStation: 0.5, gasholder: 0.3, garage: 0.8, shops: 0.8, flat: 0.6, plaza: 0.3, lot: 0.4, park: 0.2 }, landmarks: { capitol: 0.15, stadium: 0.12 } },
   },
 };
 

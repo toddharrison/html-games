@@ -98,6 +98,8 @@ export interface TerrainBlast {
   bomb?: boolean;
   /** Fuel going up (SPEC §6 "Fire"): it throws fire over part of its blast. */
   fire?: boolean;
+  /** It spills a slick of oil this wide (a radius) as it goes (`MaterialDef.explodes.oil`). */
+  oil?: number;
 }
 
 const TS = TERRAIN_GEN.tileSize;
@@ -164,6 +166,8 @@ interface Town {
   setting: Setting;
   /** A district of a city that covers the whole field (`ApproachDef.district`): a chunk long, edge to edge. */
   district?: boolean;
+  /** Gun cars standing on a district's rail lines (tile of the car's middle; `across`: on a line across the field). */
+  sidings?: { col: number; row: number; across: boolean }[];
   /** Every cell's lot, column by column (`dc * rows + dr`); null leaves the cell as it was. */
   lots: (Lot | null)[];
 }
@@ -584,25 +588,86 @@ function layoutTown(seed: number, ci: number, f: Town, fieldRows: number, rc: Re
   // by a side road) and more inside it, and the city's own rows for the streets along the field.
   const cross = f.district ? new Set([0, ...[...streetLines(rng, f.cols - 1, city.blockCols)].map((dc) => dc + 1)]) : streetLines(rng, f.cols, kind.blockCols);
   const along = f.district ? cityStreets(seed, f.rows) : streetLines(rng, f.rows, kind.blockRows);
-  // Its first cross street is sometimes a main road, two tiles wide.
-  const main = f.district && !cross.has(1) && !cross.has(2) && rng.chance(city.mainCross);
-  if (main) cross.add(1);
+  // Its first cross street is sometimes a main road: two tiles of road with a planted median between.
+  const main = f.district && !cross.has(1) && !cross.has(2) && !cross.has(3) && rng.chance(city.mainCross);
+  if (main) cross.add(1).add(2);
   const rails = f.district ? railRows(seed, ci, fieldRows, rc) : [];
+  // A line along the field with two tracks has gravel between them.
+  const between = rails.length === 2 ? rails[0]! + 1 : -1;
+  // A line across the field takes the place of a cross street: one track, or two with gravel between.
+  const railCols = new Map<number, 'rail' | 'ballast'>();
+  if (f.district && f.setting === 'city' && rng.chance(city.crossRail)) {
+    const spots = [...cross].filter((dc) => dc >= 4 && dc + 2 < f.cols);
+    if (spots.length > 0) {
+      const c = rng.pick(spots);
+      railCols.set(c, 'rail');
+      if (rng.chance(city.twinRail)) {
+        railCols.set(c + 1, 'ballast').set(c + 2, 'rail');
+        cross.add(c + 1).add(c + 2);
+      }
+    }
+  }
   const lots: (Lot | null | undefined)[] = new Array(f.cols * f.rows).fill(undefined);
   const at = (dc: number, dr: number) => dc * f.rows + dr;
+  const tree = (species?: TreeId): Lot => ({ mat: 'forest', art: { kind: 'tree', species: species ?? (rc.biome.id === 'desert' ? 'palm' : treeOf(rc, rng.next())) } });
+  /** A planted tile: a tree, a shrub, or grass (the biome's open ground). */
+  const planted = (): Lot => {
+    const u = rng.next();
+    return u < city.trees ? tree() : u < city.trees + city.shrubs ? tree('scrub') : { mat: 'ground' };
+  };
+  const lanes: number[] = [];
+  const avenues: number[] = [];
   for (let dc = 0; dc < f.cols; dc++) {
     const col = f.col0 + dc;
-    const lane = laneAt(seed, col + 0.5, fieldRows, rc);
-    const avenue = avenueWidth(seed, col, rc);
+    const lane = (lanes[dc] = laneAt(seed, col + 0.5, fieldRows, rc));
+    const avenue = (avenues[dc] = avenueWidth(seed, col, rc));
+    const line = railCols.get(dc);
     for (let dr = 0; dr < f.rows; dr++) {
-      const off = Math.abs(f.row0 + dr + 0.5 - lane);
-      // A rail line through the city keeps its bed: nothing is built on it.
-      if (rails.includes(f.row0 + dr)) lots[at(dc, dr)] = null;
+      const row = f.row0 + dr;
+      const off = Math.abs(row + 0.5 - lane);
+      // A rail line along the field keeps its bed: nothing is built on it (`paintColumn` lays it).
+      if (rails.includes(row)) lots[at(dc, dr)] = null;
+      else if (line === 'rail') lots[at(dc, dr)] = { mat: 'rail', art: { kind: 'rail', across: true } };
+      else if (row === between && !cross.has(dc)) lots[at(dc, dr)] = { mat: 'ballast' };
       else if (avenue && off < avenue / 2) {
-        // The boulevard is clear down the middle: cars are parked along its curbs.
-        lots[at(dc, dr)] = street('avenue', off > avenue / 2 - 1 && rng.chance(city.edgeCars));
-      } else if (cross.has(dc) || along.has(dr)) lots[at(dc, dr)] = street(main && dc <= 1 ? 'avenue' : 'street', !(cross.has(dc) && along.has(dr)) && rng.chance(kind.cars));
+        // The boulevard: a planted median down the middle where it's broad, a planted verge along
+        // each curb where it's broader still, and cars parked at the curbs otherwise. Both break
+        // at every cross street.
+        const curb = off > avenue / 2 - 1;
+        const green = f.district && !cross.has(dc) && ((avenue >= city.median && off < 0.5) || (avenue >= city.verge && curb));
+        lots[at(dc, dr)] = green ? planted() : street('avenue', curb && rng.chance(city.edgeCars));
+      } else if (line === 'ballast') lots[at(dc, dr)] = { mat: 'ballast' };
+      else if (main && dc === 1 && !along.has(dr)) lots[at(dc, dr)] = planted();
+      else if (cross.has(dc) || along.has(dr)) lots[at(dc, dr)] = street(main && dc <= 2 ? 'avenue' : 'street', !(cross.has(dc) && along.has(dr)) && rng.chance(kind.cars));
     }
+  }
+  /** Whether a run of cells keeps `city.volatileClear` rows clear of the lane's edge: where explosives may stand. */
+  const offLane = (dc0: number, dc1: number, dr0: number, dr1: number) => {
+    const clear = TERRAIN_GEN.laneWidth / 2 + city.volatileClear;
+    for (let dc = dc0; dc < dc1; dc++) for (const dr of [dr0, dr1 - 1]) if (Math.abs(f.row0 + dr + 0.5 - lanes[dc]!) < clear) return false;
+    return true;
+  };
+  // Gun cars standing on the district's lines, off the boulevard.
+  if (f.district && f.setting === 'city') {
+    const sidings: NonNullable<Town['sidings']> = [];
+    const clearOf = (dc: number, dr: number) => Math.abs(f.row0 + dr + 0.5 - lanes[dc]!) >= avenues[dc]! / 2 + 1;
+    if (rails.length > 0 && rng.chance(city.siding)) {
+      const dr = rng.pick(rails) - f.row0;
+      const dc0 = rng.int(3, f.cols - 7);
+      const n = rng.int(1, 2);
+      for (let k = 0; k < n; k++) {
+        const dc = dc0 + k * 3;
+        if ([dc, dc + 1, dc + 2].every((c) => clearOf(c, dr) && !railCols.has(c))) sidings.push({ col: f.col0 + dc + 1, row: f.row0 + dr, across: false });
+      }
+    }
+    const lines = [...railCols].filter(([, kind]) => kind === 'rail').map(([dc]) => dc);
+    if (lines.length > 0 && rng.chance(city.siding)) {
+      const dc = rng.pick(lines);
+      const spots: number[] = [];
+      for (let dr = 1; dr + 2 < f.rows; dr++) if ([dr, dr + 1, dr + 2].every((r) => clearOf(dc, r) && !rails.includes(f.row0 + r))) spots.push(dr);
+      if (spots.length > 0) sidings.push({ col: f.col0 + dc, row: f.row0 + rng.pick(spots) + 1, across: true });
+    }
+    f.sidings = sidings;
   }
   const fits = (dc: number, dr: number, cols: number, rows: number, b: [number, number, number, number]) => {
     if (dc + cols > b[1] || dr + rows > b[3]) return false;
@@ -616,7 +681,7 @@ function layoutTown(seed: number, ci: number, f: Town, fieldRows: number, rc: Re
     const uid = hashSeed(seed, ci, f.id, placed++);
     for (let i = 0; i < d.cols; i++) {
       for (let j = 0; j < d.rows; j++) {
-        lots[at(dc + i, dr + j)] = { mat: 'building', art: { kind: 'structure', id, style, cols: d.cols, rows: d.rows, dc: i, dr: j, uid } };
+        lots[at(dc + i, dr + j)] = { mat: d.mat ?? 'building', art: { kind: 'structure', id, style, cols: d.cols, rows: d.rows, dc: i, dr: j, uid } };
       }
     }
   };
@@ -627,9 +692,19 @@ function layoutTown(seed: number, ci: number, f: Town, fieldRows: number, rc: Re
   if (f.district && f.setting === 'city') {
     for (const b of blocks) {
       const u = rng.next();
-      const open: OpenLot | null = u < city.park ? 'park' : u < city.park + city.square ? 'plaza' : u < city.park + city.square + city.carPark ? 'lot' : null;
-      if (!open) continue;
-      for (let dc = b[0]; dc < b[1]; dc++) for (let dr = b[2]; dr < b[3]; dr++) if (lots[at(dc, dr)] === undefined) lots[at(dc, dr)] = openLot(open, rc, rng);
+      const open: OpenLot | 'fuel' | null =
+        u < city.park ? 'park' : u < city.park + city.square ? 'plaza' : u < city.park + city.square + city.carPark ? 'lot' : u < city.park + city.square + city.carPark + city.fuelYard ? 'fuel' : null;
+      if (!open || (open === 'fuel' && !offLane(b[0], b[1], b[2], b[3]))) continue;
+      for (let dc = b[0]; dc < b[1]; dc++) {
+        for (let dr = b[2]; dr < b[3]; dr++) {
+          if (lots[at(dc, dr)] !== undefined) continue;
+          const inner = dc > b[0] && dc < b[1] - 1 && dr > b[2] && dr < b[3] - 1;
+          // A fuel yard: tanks two apart on paving, so one going up takes the rest (as in a tank farm).
+          if (open === 'fuel') lots[at(dc, dr)] = (dc - b[0]) % 2 === 0 && (dr - b[2]) % 2 === 0 ? { mat: 'fuelTank' } : street('lot', false);
+          // A square is planted inside its paving.
+          else lots[at(dc, dr)] = open === 'plaza' && inner ? planted() : openLot(open, rc, rng);
+        }
+      }
     }
   }
   const bySize = [...blocks].sort((a, b) => (b[1] - b[0]) * (b[3] - b[2]) - (a[1] - a[0]) * (a[3] - a[2]));
@@ -657,7 +732,8 @@ function layoutTown(seed: number, ci: number, f: Town, fieldRows: number, rc: Re
           const d = k in STRUCTURES ? STRUCTURES[k as StructureId] : null;
           // Weights are shares of the built-up area: a big structure wins wherever it fits.
           if (!d) options[k] = w;
-          else if (fits(dc, dr, d.cols, d.rows, b)) options[k] = w * d.cols * d.rows;
+          // An explosive one only where it stands clear of the lane.
+          else if (fits(dc, dr, d.cols, d.rows, b) && (!d.mat || offLane(dc, dc + d.cols, dr, dr + d.rows))) options[k] = w * d.cols * d.rows;
         }
         const pick = weighted(options, rng.next());
         if (pick in STRUCTURES) {
@@ -1006,7 +1082,7 @@ const SOFT: ReadonlySet<MaterialId> = new Set(['ground', 'farmland']);
  * it paints over, so rock keeps the shape it would have on open ground (holes cut by rails or
  * defenses would leave notches a hull gets wedged in).
  */
-const ROCK_SPARES: ReadonlySet<MaterialId> = new Set(['building', 'road', 'car', 'factory', 'fuelTank']);
+const ROCK_SPARES: ReadonlySet<MaterialId> = new Set(['building', 'road', 'car', 'factory', 'fuelTank', 'fuelStation']);
 /** What a country road runs over (it goes round everything else; rock, rivers, and towns paint over it). */
 const ROAD_CLAIMS: ReadonlySet<MaterialId> = new Set(['ground', 'farmland', 'forest', 'hedgerow']);
 const LAKE_CLAIMS: ReadonlySet<MaterialId> = new Set(['ground', 'forest', 'farmland', 'crater', 'snowdrift']);
@@ -1331,8 +1407,7 @@ function joinsLane(seed: number, rv: River, mid: number, rows: number, rc: Resol
  * the nearest rows where it's clear of the rest and its approach joins the lane (or goes, if there
  * are none).
  */
-function laneFord(seed: number, rv: River, rows: number, rc: Resolved): void {
-  const w = TERRAIN_GEN.crossing.laneFord;
+function laneFord(seed: number, rv: River, rows: number, rc: Resolved, w: number = TERRAIN_GEN.crossing.laneFord): [number, number] {
   // Where the lane meets the river: the river slants and meanders, so look once more at the row found.
   let lane = laneAt(seed, rv.col, rows, rc);
   lane = laneAt(seed, riverCenter(rv, lane, rows), rows, rc);
@@ -1352,7 +1427,24 @@ function laneFord(seed: number, rv: River, rows: number, rc: Resolved): void {
       break;
     }
   }
+  const own = placed[0]!;
   rv.fords = placed.sort((p, q) => p[0] - q[0]);
+  return own;
+}
+
+/**
+ * A city's river (user's call, Nov 2026: "should have bridges in the city"): the boulevard crosses
+ * on a road bridge as wide as it is there, in place of the lane's ford. One ford is kept somewhere
+ * else, so tracked units still have a way over if the bridge comes down.
+ */
+function boulevardBridge(seed: number, rv: River, rows: number, rc: Resolved): void {
+  const [lo, hi] = TERRAIN_GEN.city.boulevard;
+  const width = Math.max(lo, Math.min(hi, Math.round(avenueWidth(seed, Math.floor(rv.col), rc))));
+  // A river the seed gave one ford gets a second to keep (drawn at an edge; it moves in to where it joins the lane).
+  if (rv.fords.length < 2) rv.fords.push([0, TERRAIN_GEN.fordWidth[0]]);
+  const span = laneFord(seed, rv, rows, rc, width);
+  rv.fords = rv.fords.filter((f) => f !== span);
+  rv.bridge = { rows: span, mat: 'bridge' };
 }
 
 function riverOf(seed: number, ci: number, rows: number, rc: Resolved): River | null {
@@ -1362,6 +1454,7 @@ function riverOf(seed: number, ci: number, rows: number, rc: Resolved): River | 
   // The bridge, on a stream of its own, clear of the fords by a row.
   const brng = new Rng(hashSeed(seed, ci, 0xb81d));
   if (rc.line) lineBridge(seed, rv, rows, rc);
+  else if (rc.approach?.district) boulevardBridge(seed, rv, rows, rc);
   else {
     laneFord(seed, rv, rows, rc);
     if (brng.chance(Math.min(1, mixOf(rc, 'bridges')))) {
@@ -1738,7 +1831,11 @@ export function generateChunk(seed: number, ci: number, rows: number, recipe: Te
       if (under) t.under = under;
       // Dead-end filling may have turned the cell to rock since it was drawn.
       const art = artFits(p.art[row], mat);
-      if (art) t.art = art.kind === 'structure' && !footprintWhole(art, col, row, painted, whole) ? fallbackArt(seed, art, col, row) : art;
+      if (art?.kind === 'structure' && !footprintWhole(art, col, row, painted, whole)) {
+        t.art = fallbackArt(seed, art, col, row);
+        // What's left of an explosive building something cut through is an ordinary one.
+        if (mat !== 'building') Object.assign(t, { mat: 'building', hp: MATERIALS.building.maxHp });
+      } else if (art) t.art = art;
       const links = rc.line && isLine(mat) ? lineLinks(seed, col, row, rows, rc, mat) : linksOf(mat, col, row, rows, matAt, art);
       if (links !== null) t.links = links;
       const ruins = rc.biome.ruins;
@@ -1755,7 +1852,8 @@ export function generateChunk(seed: number, ci: number, rows: number, recipe: Te
 /** A cell's art if it still suits its material (rock may have filled the cell since). */
 function artFits(art: TileArt | undefined, mat: MaterialId): TileArt | undefined {
   if (!art) return undefined;
-  const ok = art.kind === 'structure' ? mat === 'building' : art.kind === 'hall' ? mat === 'factory' : art.kind === 'tree' ? mat === 'forest' : mat === 'road' || mat === 'car';
+  const ok =
+    art.kind === 'structure' ? mat === 'building' || mat === STRUCTURES[art.id].mat : art.kind === 'hall' ? mat === 'factory' : art.kind === 'tree' ? mat === 'forest' : art.kind === 'rail' ? mat === 'rail' : mat === 'road' || mat === 'car';
   return ok ? art : undefined;
 }
 
@@ -1777,7 +1875,7 @@ function footprintWhole(art: Extract<TileArt, { kind: 'structure' }>, col: numbe
     const p = painted.get(c0 + i);
     for (let j = 0; j < art.rows && ok; j++) {
       const a = p?.art[r0 + j];
-      ok = !!p && a?.kind === 'structure' && a.uid === art.uid && a.dc === i && a.dr === j && p.mats[r0 + j] === 'building';
+      ok = !!p && a?.kind === 'structure' && a.uid === art.uid && a.dc === i && a.dr === j && p.mats[r0 + j] === (STRUCTURES[art.id].mat ?? 'building');
     }
   }
   memo.set(art.uid, ok);
@@ -1869,6 +1967,16 @@ export class Terrain {
   /** Whether anyone lives here (SPEC §4.6): not in a land long since ruined. Its parked cars may have drivers (sim/civilians.ts). */
   get inhabited(): boolean {
     return !this.rc.biome.ruins;
+  }
+
+  /** Gun cars standing on the rail lines of chunk `ci` (a city's sidings; sim/sidings.ts): where each one's middle is, and which way it lies. */
+  parkedCars(ci: number): { x: number; y: number; heading: number }[] {
+    const out: { x: number; y: number; heading: number }[] = [];
+    for (const f of neighborOf(this.seed, ci, this.rows, this.rc).features) {
+      if (f.kind !== 'town') continue;
+      for (const s of f.sidings ?? []) out.push({ x: (s.col + 0.5) * TS, y: (s.row + 0.5) * TS, heading: s.across ? Math.PI / 2 : 0 });
+    }
+    return out;
   }
 
   /** A parked car drives off: its tile is the road it stood on again. False if there's no whole car there. */

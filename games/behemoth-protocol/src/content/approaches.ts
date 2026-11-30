@@ -63,7 +63,7 @@ export const APPROACHES: Record<ApproachId, ApproachDef> = {
     // demolition off the boulevard, garrisoned infantry in every block; ram plating pays.
     id: 'urban',
     name: 'Urban district',
-    scale: { factories: 1.2, forests: 0.4, farms: 0, hedgerows: 0, craterFields: 1.6, lakes: 0.3, snowdrifts: 0.5, dunes: 0.4, oilfields: 0.5, wrecks: 1.3, blastSites: 1.3, rock: 0.5 },
+    scale: { factories: 1.2, forests: 0.4, farms: 0, hedgerows: 0, craterFields: 1.6, lakes: 0.3, snowdrifts: 0.5, dunes: 0.4, oilfields: 0.5, wrecks: 1.3, blastSites: 1.3, rock: 0 },
     add: { rails: 0.5 },
     factorySize: 1.4,
     district: true,

@@ -831,20 +831,25 @@ function drawTile(p: Painter, name: TileFrame, rng: Rng, pal: Pal): void {
       break;
     }
     case 'rail':
-    case 'rail_torn': {
-      // Two rails running with the travel (screen-vertical) on wooden sleepers over ballast.
+    case 'rail_torn':
+    case 'rail_across':
+    case 'rail_across_torn': {
+      // Two rails on wooden sleepers over ballast: running with the travel (screen-vertical), or
+      // across the field (`_across`: the same tile, turned a quarter).
+      const across = name === 'rail_across' || name === 'rail_across_torn';
+      const bar = (a: number, b: number, la: number, lb: number, color: string) => (across ? p.rect(b, a, lb, la, color) : p.rect(a, b, la, lb, color));
       p.rect(0, 0, TILE, TILE, pal.gravel);
       p.speckle(rng, 0, 0, TILE, TILE, 14, pal.stoneDark);
-      for (let y = 1; y < TILE; y += 4) p.rect(2, y, 12, 2, PAL.sleeper);
-      if (name === 'rail') {
-        p.rect(4, 0, 1, TILE, PAL.railSteel);
-        p.rect(11, 0, 1, TILE, PAL.railSteel);
+      for (let y = 1; y < TILE; y += 4) bar(2, y, 12, 2, PAL.sleeper);
+      if (name === 'rail' || name === 'rail_across') {
+        bar(4, 0, 1, TILE, PAL.railSteel);
+        bar(11, 0, 1, TILE, PAL.railSteel);
       } else {
         // Torn up: bent rail ends and scattered sleepers.
-        p.rect(4, 0, 1, 6, PAL.railSteel);
-        p.rect(5, 6, 1, 3, PAL.railSteel);
-        p.rect(11, 9, 1, 7, PAL.railSteel);
-        p.rect(10, 6, 1, 3, PAL.railSteel);
+        bar(4, 0, 1, 6, PAL.railSteel);
+        bar(5, 6, 1, 3, PAL.railSteel);
+        bar(11, 9, 1, 7, PAL.railSteel);
+        bar(10, 6, 1, 3, PAL.railSteel);
         p.speckle(rng, 0, 0, TILE, TILE, 8, pal.dirtDark);
       }
       break;

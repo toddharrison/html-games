@@ -89,7 +89,7 @@ describe('attack trains on the second track (SPEC §7.3)', () => {
     }
   });
 
-  it('come up from behind the frame about once a minute, faster than the hull can go, pass it, and run on ahead', () => {
+  it('come up from behind the frame faster than the hull can go, draw level, and stay with it until destroyed', { timeout: 30_000 }, () => {
     const w = battle('intercept');
     const tr = train(w);
     const main = tr.vehicles.length;
@@ -109,21 +109,23 @@ describe('attack trains on the second track (SPEC §7.3)', () => {
     expect(p.speed).toBeGreaterThan(speedLimits(w.behemoth).top);
     for (let i = p.first; i <= p.last; i++) expect(unitOf(w, i)!.objective).toBe(false);
     expect(w.objective.total).toBe(tr.engines);
-    // It comes past the hull...
+    // It comes level with the hull at a full surge within a few seconds, and stays with it...
     const b = w.behemoth;
-    let passed = false;
-    for (let t = 0; t < 40 && !passed; t += 0.5) {
+    const mid = () => (tr.vehicles[p.first]!.x + tr.vehicles[p.last]!.x) / 2;
+    let level = -1;
+    for (let t = 0; t < 12 && level < 0; t += 0.5) {
       run(w, 0.5, { throttle: 1 });
-      passed = tr.vehicles[p.last]!.x > b.x;
+      if (Math.abs(mid() - b.x) < 30) level = t;
     }
-    expect(passed).toBe(true);
-    // ...and is gone once it's well ahead of the frame, with nothing lost by it.
-    for (let t = 0; t < 60 && raids(w).includes(p); t += 0.5) run(w, 0.5);
-    expect(raids(w)).not.toContain(p);
-    for (let i = p.first; i <= p.last; i++) expect(tr.vehicles[i]!.state).toBe('gone');
+    expect(level).toBeGreaterThanOrEqual(0);
+    // ...for as long as it lives: no next one comes up its track meanwhile.
+    run(w, INTERCEPT.every[1] + 10, { throttle: 1 });
+    expect(raids(w).filter((q) => q.state === 'running')).toEqual([p]);
+    expect(Math.abs(mid() - b.x)).toBeLessThan(30);
     expect(w.objective.lost).toBe(0);
-    // The next is a minute or so behind it.
-    const next = awaitRaid(w);
+    // Its engine destroyed, the next is on its way.
+    destroyEnemy(w, unitOf(w, p.first)!, 'shot');
+    const next = awaitRaid(w, [], 60);
     expect(next.first).toBeGreaterThan(p.last);
   });
 
@@ -209,6 +211,182 @@ describe('attack trains on the second track (SPEC §7.3)', () => {
   });
 });
 
+describe('attack trains: twice the hull\'s top speed, then staying with it (user requests, Nov 2026)', () => {
+  const mid = (w: World, p: TrainPiece) => (train(w).vehicles[p.first]!.x + train(w).vehicles[p.last]!.x) / 2;
+  /** How far its middle is from where it rides beside the hull. */
+  const off = (w: World, p: TrainPiece) => mid(w, p) - (w.behemoth.x + TRAIN.raid.abreast[p.track]);
+
+  it('zoom up at twice what the hull can do, and are beside a hull at full throttle within seconds', () => {
+    expect(TRAIN.raid.pace).toBe(2);
+    const w = battle('gauntlet');
+    const p = awaitRaid(w);
+    const top = speedLimits(w.behemoth).top;
+    expect(p.speed).toBeCloseTo(2 * top);
+    // Still at its pace a second on (nothing in its way, the hull well ahead)...
+    run(w, 1, { throttle: 1 });
+    expect(p.speed).toBeGreaterThan(1.9 * top);
+    // ...and braked into place beside it soon after.
+    let there = -1;
+    for (let t = 1; t < 12 && there < 0; t += 0.1) {
+      run(w, 0.1, { throttle: 1 });
+      if (Math.abs(off(w, p)) < 12 && Math.abs(p.speed - w.behemoth.vx) < 10) there = t;
+    }
+    expect(there).toBeGreaterThanOrEqual(0);
+    expect(there).toBeLessThan(9);
+  });
+
+  it('stay beside the hull at whatever speed it makes, and never speed off', { timeout: 30_000 }, () => {
+    const w = battle('gauntlet');
+    const p = awaitRaid(w);
+    const b = w.behemoth;
+    const pace = TRAIN.raid.pace * speedLimits(b).top;
+    run(w, 10);
+    let beside = 0;
+    let steps = 0;
+    // Half a minute of cruising, surging, and braking.
+    for (let t = 0; t < 30; t += 0.1) {
+      run(w, 0.1, { throttle: t < 8 ? 0 : t < 18 ? 1 : t < 24 ? -1 : 0 });
+      steps++;
+      if (Math.abs(off(w, p)) < 24) beside++;
+      expect(p.state).toBe('running');
+      expect(p.speed).toBeLessThan(pace * 0.8);
+    }
+    expect(beside / steps).toBeGreaterThan(0.9);
+    expect(Math.abs(p.speed - b.vx)).toBeLessThan(10);
+    expect(w.objective.lost).toBe(0);
+  });
+
+  it('mostly one at a time: the next waits until the one beside the hull is destroyed, then comes after a short respite', { timeout: 30_000 }, () => {
+    const was = TRAIN.raid.pair;
+    TRAIN.raid.pair = 0;
+    try {
+      const w = battle('gauntlet');
+      const events: SimEvent[] = [];
+      const a = awaitRaid(w, events);
+      run(w, 3 * GAUNTLET.every[1], {}, events);
+      expect(events.filter((e) => e.type === 'trainRaid')).toHaveLength(1);
+      expect(raids(w).filter((q) => q.state === 'running')).toEqual([a]);
+      const t0 = w.time;
+      destroyEnemy(w, unitOf(w, a.first)!, 'shot');
+      // (Counted by its whistle: a wrecked train's parting leaves new pieces of its own.)
+      for (let t = 0; t < 60 && events.filter((e) => e.type === 'trainRaid').length < 2; t += 0.1) run(w, 0.1, {}, events);
+      expect(events.filter((e) => e.type === 'trainRaid')).toHaveLength(2);
+      expect(w.time - t0).toBeGreaterThanOrEqual(TRAIN.raid.respite - 0.2);
+    } finally {
+      TRAIN.raid.pair = was;
+    }
+  });
+
+  it('now and then a pair: the second comes up the other rail a few seconds behind, they ride side by side, and no third joins them', { timeout: 30_000 }, () => {
+    expect(TRAIN.raid.pair).toBeGreaterThan(0);
+    expect(TRAIN.raid.pair).toBeLessThanOrEqual(0.3);
+    const was = TRAIN.raid.pair;
+    TRAIN.raid.pair = 1;
+    try {
+      const w = battle('gauntlet');
+      const events: SimEvent[] = [];
+      const a = awaitRaid(w, events);
+      const t0 = w.time;
+      const b2 = awaitRaid(w, events);
+      expect(w.time - t0).toBeLessThan(TRAIN.raid.pairGap + 3);
+      expect(new Set([a.track, b2.track]).size).toBe(2);
+      run(w, 3 * GAUNTLET.every[1], {}, events);
+      expect(events.filter((e) => e.type === 'trainRaid')).toHaveLength(2);
+      expect(raids(w).filter((q) => q.state === 'running')).toHaveLength(2);
+      // Both beside the hull, not exactly abreast of each other.
+      expect(Math.abs(off(w, a))).toBeLessThan(24);
+      expect(Math.abs(off(w, b2))).toBeLessThan(24);
+      expect(Math.abs(mid(w, a) - mid(w, b2))).toBeGreaterThan(10);
+      // In an Intercept they have one track, so there's never a pair.
+      const i = battle('intercept');
+      awaitRaid(i);
+      run(i, 2 * INTERCEPT.every[1]);
+      expect(raids(i).filter((q) => q.state === 'running')).toHaveLength(1);
+    } finally {
+      TRAIN.raid.pair = was;
+    }
+  });
+
+  it('pairs are the exception over a run of Gauntlets', { timeout: 30_000 }, () => {
+    let trains = 0;
+    let paired = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const w = battle('gauntlet', undefined, { seed });
+      const starts: number[] = [];
+      for (let t = 0; t < 400 && w.train!.raid!.left > 0; t += 0.5) {
+        for (const e of run(w, 0.5)) if (e.type === 'trainRaid') starts.push(w.time);
+        // Each one destroyed a little after it arrives.
+        for (const q of raids(w)) if (q.state === 'running' && w.time - (starts.at(-1) ?? 0) > 6) destroyEnemy(w, unitOf(w, q.first) ?? w.enemies.find((e) => e.alive && e.train)!, 'shot');
+      }
+      trains += starts.length;
+      for (let k = 1; k < starts.length; k++) if (starts[k]! - starts[k - 1]! < TRAIN.raid.pairGap + 3) paired++;
+    }
+    expect(trains).toBeGreaterThan(50);
+    expect(paired).toBeGreaterThan(0);
+    expect(paired / trains).toBeLessThan(0.3);
+  });
+
+  it('run on at their pace beside a hull that can\'t move, and once the battle is won', () => {
+    for (const how of ['immobilized', 'extracted'] as const) {
+      const w = battle('gauntlet');
+      const p = awaitRaid(w);
+      run(w, 8);
+      expect(Math.abs(off(w, p))).toBeLessThan(24);
+      if (how === 'immobilized') w.behemoth.immobilized = true;
+      else w.extractedAt = w.time;
+      const pace = TRAIN.raid.pace * train(w).top;
+      run(w, 5);
+      expect(p.speed, how).toBeGreaterThan(pace - 1);
+      expect(mid(w, p), how).toBeGreaterThan(w.behemoth.x + 100);
+    }
+  });
+
+  it('never runs into the tail of a train ahead of it on its track', () => {
+    const w = battle('gauntlet');
+    const events: SimEvent[] = [];
+    const first = awaitRaid(w, events);
+    // Once the first is beside the hull, a second, as for a pair, but put on the same track: it
+    // comes up behind the first at full pace.
+    run(w, 8, {}, events);
+    w.train!.raid!.pair = true;
+    w.train!.raid!.next = w.time;
+    const next = awaitRaid(w, events, 20);
+    next.track = first.track;
+    const tr = train(w);
+    const nose = (q: TrainPiece) => tr.vehicles[q.first]!.x + tr.vehicles[q.first]!.car.length / 2;
+    const tail = (q: TrainPiece) => tr.vehicles[q.last]!.x - tr.vehicles[q.last]!.car.length / 2;
+    let closest = Infinity;
+    for (let t = 0; t < 15; t += 0.1) {
+      run(w, 0.1, {}, events);
+      closest = Math.min(closest, tail(first) - nose(next));
+    }
+    // It closed right up behind and stayed off it.
+    expect(closest).toBeLessThan(TRAIN.raid.gap + 30);
+    expect(closest).toBeGreaterThan(0);
+    expect(next.speed).toBeLessThan(TRAIN.raid.pace * tr.top * 0.8);
+    expect(events.filter((e) => e.type === 'trainDerail')).toHaveLength(0);
+  });
+
+  it('doesn\'t start on a track that\'s cut between where it would start and the frame', () => {
+    const w = battle('gauntlet');
+    const events: SimEvent[] = [];
+    // Both tracks broken just behind the frame, out of sight.
+    const cutAt = () => Math.floor((w.frame.left - TRAIN.raid.behind / 2) / TS);
+    const real = w.terrain.lineCut.bind(w.terrain);
+    let cutCol = cutAt();
+    w.terrain.lineCut = (col: number, track: 0 | 1 = 0) => col === cutCol || real(col, track);
+    for (let t = 0; t < GAUNTLET.first + 20; t += 0.1) {
+      cutCol = cutAt();
+      run(w, 0.1, {}, events);
+    }
+    expect(events.some((e) => e.type === 'trainRaid')).toBe(false);
+    // The break left behind, they come.
+    cutCol = -999;
+    expect(awaitRaid(w, events, 30)).toBeDefined();
+    expect(events.filter((e) => e.type === 'trainDerail')).toHaveLength(0);
+  });
+});
+
 describe('what a wreck leaks (SPEC §7.3)', () => {
   const was = { ...TRAIN.leak };
   afterEach(() => Object.assign(TRAIN.leak, was));
@@ -264,7 +442,17 @@ describe('what a wreck leaks (SPEC §7.3)', () => {
 });
 
 describe('Gauntlet (SPEC §4.4): attack trains, and no armored train', () => {
+  let afterGauntlet = () => {};
+  afterEach(() => {
+    afterGauntlet();
+    afterGauntlet = () => {};
+  });
+
   it('sends a fixed number up either track, their engines the targets', () => {
+    // (No pairs here: this one is about the gap between trains that come singly.)
+    const pair = TRAIN.raid.pair;
+    TRAIN.raid.pair = 0;
+    afterGauntlet = () => (TRAIN.raid.pair = pair);
     const w = battle('gauntlet');
     const tr = train(w);
     expect(tr.main).toBe(false);
@@ -285,6 +473,8 @@ describe('Gauntlet (SPEC §4.4): attack trains, and no armored train', () => {
       expect(engine.objective).toBe(true);
       for (let i = p.first + 1; i <= p.last; i++) expect(unitOf(w, i)!.objective).toBe(false);
       if (tr.vehicles[p.last]!.car.id === 'caboose') cabooses++;
+      // They stay until destroyed, one to a rail: its engine goes, so the next can come.
+      destroyEnemy(w, engine, 'shot');
     }
     expect(tracks.size).toBe(2);
     expect(cabooses).toBeGreaterThan(0);
@@ -294,21 +484,28 @@ describe('Gauntlet (SPEC §4.4): attack trains, and no armored train', () => {
     expect(events.filter((e) => e.type === 'trainRaid')).toHaveLength(GAUNTLET.count!.normal);
   });
 
-  it('counts each engine destroyed or got away, and brings the extraction line in after the last', () => {
+  it('counts each engine destroyed, and brings the extraction line in after the last; while one lives, it isn\'t over', () => {
     const w = battle('gauntlet');
     const total = GAUNTLET.count!.normal;
     const exit = w.exitX;
     const events: SimEvent[] = [];
-    // Destroy the engine of every other one as it starts; let the rest go by.
-    for (let n = 0; n < total; n++) {
-      const p = awaitRaid(w, events);
-      if (n % 2 === 0) destroyEnemy(w, unitOf(w, p.first)!, 'shot');
+    // All but the last destroyed as they start.
+    let p = awaitRaid(w, events);
+    for (let n = 1; n < total; n++) {
+      destroyEnemy(w, unitOf(w, p.first)!, 'shot');
+      p = awaitRaid(w, events);
     }
-    for (let t = 0; t < 90 && !events.some((e) => e.type === 'raidsOver'); t += 0.5) run(w, 0.5, {}, events);
-    const killed = Math.ceil(total / 2);
-    expect(w.objective.destroyed).toBe(killed);
-    expect(w.objective.lost).toBe(total - killed);
-    expect(objectiveComplete(w.objective)).toBe(false);
+    // The last one rides beside the hull: nothing has got away, and the Gauntlet goes on.
+    run(w, 40, {}, events);
+    expect(w.objective.destroyed).toBe(total - 1);
+    expect(w.objective.lost).toBe(0);
+    expect(events.some((e) => e.type === 'raidsOver')).toBe(false);
+    expect(w.exitX).toBe(exit);
+    // Its engine destroyed: every raider accounted for, and the line comes in.
+    destroyEnemy(w, unitOf(w, p.first)!, 'shot');
+    for (let t = 0; t < 30 && !events.some((e) => e.type === 'raidsOver'); t += 0.5) run(w, 0.5, {}, events);
+    expect(w.objective.destroyed).toBe(total);
+    expect(objectiveComplete(w.objective)).toBe(true);
     expect(events.filter((e) => e.type === 'raidsOver')).toHaveLength(1);
     expect(w.exitX).toBeLessThan(exit);
     expect(w.exitX).toBeLessThanOrEqual(Math.max(w.behemoth.x, w.frame.left) + TRAIN.extractAhead);

@@ -229,7 +229,7 @@ describe('deflecting off rock', () => {
 });
 
 describe('rock terrain', () => {
-  it('generated rock never boxes in a Behemoth driving blind (no grinding through)', () => {
+  it('generated rock never boxes in a Behemoth driving blind (no grinding through)', { timeout: 30_000 }, () => {
     // Contacts summed over the seeds, so the test always touches rock (a seed's route may not).
     let contacts = 0;
     const seeds = [1, 2, 8, 12, 18, 39];

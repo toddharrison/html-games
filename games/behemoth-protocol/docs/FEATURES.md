@@ -348,7 +348,7 @@ User requests (Nov 23, 2026): a big blast's crater was dozens of small ones; bri
 - **Limits:** big craters sit on fixed grids, so they can line up; round craters leave corners of plain-looking ground that still play as crater; a bridge's ends have no abutment art of their own, and its edge throws no shadow on the water; a snowdrift's patch is still blocky at tile scale under its fringe.
 
 ### The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it
-`M4` · `uncommitted` · `playtest: pending` · SPEC §4.2 "The way forward", §15 "Playtest notes (Nov 29)", §16 Q48
+`M4` · `7c7bb67` · `playtest: pending` · SPEC §4.2 "The way forward", §15 "Playtest notes (Nov 29)", §16 Q48
 User's playtest note (Nov 29, 2026): "we need to review the rules that guarantee a path for the behemoth to travel, sometimes it's too tight, sometimes there are rocks right at the exit to a river crossing".
 - **What was measured** (30 seeds × 5 biomes of every approach, 20 chunks each): fords were drawn at random rows with no tie to the lane, so the lane met a ford or bridge at 37% of rivers and crossed deep water at 29%; rock stood within 4 tiles of a crossing's bank at 8% of them (45% in a pass: fords under the cliffs).
 - **Wider:** `TERRAIN_GEN.laneWidth` 5 → 7, `rockMinGap` 4 → 5. Gaps of exactly 4 tiles between rock went from 730 to 3 in the sample; rock still covers 3.0% of tiles (30% in a pass).
@@ -362,7 +362,7 @@ User's playtest note (Nov 29, 2026): "we need to review the rules that guarantee
 - **Limits:** every seed's terrain changed (wider lane, moved fords). An arctic river's thin ice can't be told from a lake's in the tests, so the "no deep water on the lane" check runs on open water only. Buildings, walls, and traps can still stand in the lane or at a ford's exit (they're plowed). The known gap in TODO ("fillDeadEnds isn't slope-aware") is still open.
 
 ### The city: one district to a chunk, a boulevard down the lane, new buildings, rail lines
-`M4` · `uncommitted` · `playtest: pending` · SPEC §4.6 "The city", §15 "Playtest notes (Nov 29)", §16 Q49
+`M4` · `7c7bb67` · `playtest: pending` · SPEC §4.6 "The city", §15 "Playtest notes (Nov 29)", §16 Q49
 User's playtest note (Nov 29, 2026): "city maps should be all city, with a broad central road and side roads where enemies can come from, but i should have enough room to drive the behemoth. somtimes narrowing to just big enough for me. more city tiles and the like as well, include civilian vehicals running away, etc. You can have rail lines, etc through the city." The urban approach's scattered city-towns (§3 "Settlements, roads, cars, and footbridges") are replaced; every other approach keeps its towns.
 - Content: `ApproachDef.district` and `add` (added to the biome's mix after scaling: `rails` 0.5) on `urban`, which also drops farms and hedgerows, halves rock, and bends the lane less (`laneAmplitude` 3). The fields only the old city-towns used are gone (`ApproachDef.avenue`, `city`, `townSize`, `townWidth`, `settlement.avenueCars`). `TERRAIN_GEN.city` (boulevard [4, 7], `boulevardKnot` 10, `narrow` 0.3, `edgeCars`, `blockCols`/`blockRows` [4, 6], `mainCross` 0.5, `outskirts` 1, `park`/`square`/`carPark`). Structures `office` (3×2, two styles), `garage` (2×2), `shops` (1×2, two styles), `stadium` (4×4, a landmark) in content/structures.ts, in every biome's `city` lots; drawn in render/structureArt.ts.
 - Generator (sim/terrain.ts): `chunkFeatures` pushes one `Town` with `district: true` per chunk (ci ≥ 1; `setting` `town` for the outskirts, then `city`) instead of drawing towns. `layoutTown` for a district: a cross street at `dc` 0 and more from `streetLines` (a second column beside the first for a main road, style `avenue`); `cityStreets(seed, rows)` for the streets along the field (the same rows everywhere); `railRows` kept as null lots; the boulevard from `avenueWidth(seed, col, rc)` (knots: `narrow` of them at the minimum, the rest spread up to the maximum; 0 outside a city), cars only on its outer rows; whole blocks turned into `openLot('park' | 'plaza' | 'lot')`. `paintColumn`'s avenue override uses `avenueWidth` too.
@@ -374,7 +374,7 @@ User's playtest note (Nov 29, 2026): "city maps should be all city, with a broad
 - **Limits:** placeholder art for the four new structures; factory compounds, fortified lines, trap belts, and blast sites still paint over the city where they fall (a trap belt across a street reads as a barricade; a works can cut a structure down to its fallback tiles); no station on the rail line; the enemy isn't placed differently in a city (posts and waves as anywhere).
 
 ### Civilian traffic
-`M4` · `uncommitted` · `playtest: pending` · SPEC §4.6 "Civilian traffic", §15 "Playtest notes (Nov 29)", §16 Q49
+`M4` · `7c7bb67` · `playtest: pending` · SPEC §4.6 "Civilian traffic", §15 "Playtest notes (Nov 29)", §16 Q49
 From the same note ("include civilian vehicals running away"). Parked cars with a driver pull out and flee as the hull nears.
 - `sim/civilians.ts`: `Civilian` (position, heading, speed, the `LINK` direction it's driving and the tile it's driving to, the car's look); `stepCivilians(w, dt)` (in `stepWorld` after `stepMines`, not while the dev console has the battle frozen). Every 6 ticks it looks over the columns `CIVILIANS.alarm` ahead for whole `car` tiles whose hash (seed, col, row) is under `CIVILIANS.share` (0.5) and whose own alarm distance (110–230) the hull is inside; each is `Terrain.unpark`ed (the tile is road again) and becomes a `Civilian`. `nextDir`: away from the hull's side of the field first (off the field's edge is the way out), then up the field, never back down it, straight on when that's as good; a turn costs speed (`cornering`). Nowhere to go: `Terrain.park` puts a car back on that tile. Under the hull's or the trailer's box (`radius` 5): `applyObstacle(b, 'light')`, as for a parked car, and it's gone. `World.civilians`, `World.civilianSpent` (tiles that have had their turn, pruned behind the frame). Event `civilian` {what: `flees` | `crushed`}.
 - `Terrain.inhabited` (false where `BiomeDef.ruins`: the wasteland), `unpark`, `park`.
@@ -430,7 +430,7 @@ User request (Nov 24, 2026): "spotted mines should pulse a warning ring (same co
 Trivial and light obstacles are crushed. Medium and heavy ones are plowed through, with a speed dip plus front armor/tread damage reduced by ram gear (`RAM` in tuning.ts).
 
 ### Trees and hedges cost nothing; rubble is easier on the treads
-`M4` · `uncommitted` · `playtest: pending` · SPEC §4.5, §15 "Playtest notes (Nov 29)", §16 Q51
+`M4` · `7c7bb67` · `playtest: pending` · SPEC §4.5, §15 "Playtest notes (Nov 29)", §16 Q51
 User's playtest notes (Nov 29, 2026): "hitting trees should not flash my treads, they do no damage"; "hitting rubble should do less damage to my treads".
 - `forest` and `hedgerow` are obstacle class `soft` (were `trivial`: 0.05 tread wear a tile at cruise, which raised `componentDamaged` and flashed the HUD's tread boxes). Hedgerows are my call.
 - New class `rubble` (content/obstacles.ts): a light obstacle's speed dip (4%), armor wear (0.8), and shake, a third of its tread wear (0.2, was 0.6; my number). Every structure's `destroyed` state uses it (building, wall, bunker, factory, wreck, and crumbled rock); a parked car stays `light`. `RAM_SIZE` in audio/cues.ts has it at a light obstacle's size.
@@ -1340,7 +1340,7 @@ Map nodes that are a short text choice instead of a battle: about 22% of battles
 - **Limits:** none is biome-specific; no event starts a fight, offers a weapon or add-on, or touches the trailer (§16 Q28); the munitions row counts only hardpoint racks, not the ammo bunker.
 
 ### Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on
-`M4` · `uncommitted` · `playtest: pending` · SPEC §3.1, §8.3, §15 "Playtest notes (Nov 29)", §16 Q50
+`M4` · `7c7bb67` · `playtest: pending` · SPEC §3.1, §8.3, §15 "Playtest notes (Nov 29)", §16 Q50
 User's playtest notes (Nov 29, 2026): "sector events should always be after a battle, not after a depot. if i choose nothing at the event, i should get bonus salvage"; "events should be more interesting, some should provide upgrades past the normal limit, etc. None should be useless, like offering armor or tread repair when both are full or not really in need of repair". This replaces what the entry above says about placement, the option list, and the six events.
 - **Placement** (`placeEvents` in sim/sectorMap.ts): a battle becomes an event only if every node leading into it is a battle (not a depot, not an event; nodes are in layer order, so the ones before it already have their final kind). `SECTOR_MAP.eventChance` 0.22 → **0.63**: two in three events used to follow a depot, so 0.22 of what's left would have been 0.64 events on a route; 0.63 keeps it at 1.78 (500 maps: 4.56 a map, was 4.74; none after a depot or an event, was 1,597 and 153 of 2,370).
 - **Options on offer** (sim/mapEvents.ts): `EventOption.needs` (`EventNeed`: `worn` for a part or `hull`, `lowAmmo`, `fog`, each with `not`); `optionOpen(run, opt)` (its needs hold, and every `mod` it can give has room); `eventOptions(run)` (indexes into the event's own list: the first `EVENTS.maxOptions` 3 that are open, then driving on, always last); `canChoose` and `chooseEventOption` refuse an option that isn't on offer. `partShare(s, part)`, `munitionsShare(s)` (null with no munitions), `fogAhead`. Tuning: `EVENTS` in tuning.ts (`passSalvage` 30, `overLimit` 1, `worn` {treads 0.85, armor 0.8, sensors 0.85}, `lowAmmo` 0.7, `maxOptions` 3).
@@ -1385,7 +1385,7 @@ Actions (repair, rearm, install/remove from a seeded stock of 4–5) cost salvag
 - `render/cutaway.ts` draws the cutaway (per-chassis `LAYOUTS`, `onHull` → armor). `DepotScene`: priced buttons with reasons, undo (Z), Enter twice to leave with actions unused, saves after every action.
 
 ### Trading actions in
-`M4` · `uncommitted` · `playtest: pending` · SPEC §8.2, §15 "Playtest notes (Nov 29)", §16 Q50
+`M4` · `7c7bb67` · `playtest: pending` · SPEC §8.2, §15 "Playtest notes (Nov 29)", §16 Q50
 User's playtest note (Nov 29, 2026): "in the depot i should be able to turn in an action for some salvage, this should happen automatically when i exit the depot with remaining actions".
 - `DepotAction` `{ kind: 'trade' }`: one action for `DEPOT.actionSalvage` (20; my number), refused with none left; it goes through `quote`/`applyAction`, so Undo takes it back.
 - `leaveDepot(run)` (sim/run.ts) pays `unusedActionsWorth(run)` for every action left, supply caches' extra ones included. Not scaled by the difficulty and not counted in `earned` (a depot transaction, like resale).
@@ -1514,7 +1514,7 @@ A frame (armor, mass) with 2 module bays; modules install like weapons. It's a p
 - **Limits:** salvage motes home on the hull's center, so with a trailer they fly over it.
 
 ### A looser tow: the bar pivots under the hull
-`M4` · `uncommitted` · `playtest: pending` · SPEC §5.5, §15 "Playtest notes (Nov 29)", §16 Q51
+`M4` · `7c7bb67` · `playtest: pending` · SPEC §5.5, §15 "Playtest notes (Nov 29)", §16 Q51
 User's playtest note (Nov 29, 2026): "when i turn back and forth the trailer thrashes back and forth. it's connection should be looser and prevent or reduce this visual".
 - Why it thrashed: the hull turns about its center, so the hitch on its rear swings 21 units out the other way on every turn, and the trailer's center was only 23 behind it. Measured with the steering hard over each way every 0.35 s: the trailer turned at up to 447° a second and hit its 50° limit both ways.
 - `towPoint(b)` and `towReach(b, t)` (sim/behemoth.ts): the bar pivots `TRAILER.pivot` (1) of the way from the hitch to the hull's center, and the trailer's center is that much further back, so straight behind it sits where it always did. `placeTrailer` and `stepTrailer` use them. Same test after: 25° a second at most (super-heavy trailer: 255 → 22).

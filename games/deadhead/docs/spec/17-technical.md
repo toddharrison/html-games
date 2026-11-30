@@ -1,0 +1,53 @@
+# 17. Technical
+
+## 17.1 Stack
+The same as Snowline: TypeScript 7, Vite 8 (`base: './'`), Vitest 5, fast-check 4, no game framework, no runtime dependencies. `@html-games/sound` is a dev dependency bundled by Vite ([packages/sound](../../../../packages/sound/CLAUDE.md)). The deck and the map are Canvas 2D; menus, port screens, and the planner are DOM. Imports carry the `.ts` extension and only erasable TypeScript is used (no enums, namespaces, or constructor parameter properties), so Node runs any module directly. Copy Snowline's `tsconfig`, Vite, and Vitest setup as the starting point.
+
+## 17.2 Layers
+| Folder | Holds | May import |
+|---|---|---|
+| `src/sim/` | The whole game as pure functions over `GameState`: the step, every system, generation | `content/` |
+| `src/content/` | Data: deck plans, goods, traits, events, text, tables | nothing |
+| `src/render/` | Canvas drawing of the deck and map, from state | `sim/`, `content/` |
+| `src/ui/` | DOM screens and input; turns clicks into commands | `sim/`, `content/`, `render/` |
+| `src/platform/` | Storage, the audio context, the frame loop, the wall clock | anything |
+| `src/tools/` | The bot, golden replays, inspectors | `sim/`, `content/` |
+
+`sim/` and `content/` use no browser API and never import upward. The whole game runs in Node.
+
+## 17.3 Determinism
+In `sim/` and `content/`:
+- No `Math.random`, `Date`, or `performance`. No `Math.sin/cos/tan/pow/exp/log/sqrt`-family calls or `**`, whose results can differ between engines; use integer arithmetic, lookup tables, and piecewise-linear curves, with any shared helpers in `sim/math.ts`.
+- Randomness comes from **named streams** in `sim/rng.ts`, each seeded from the run's seed and its name, each with its state in `GameState`: `geography`, `history`, `names`, `economy`, `politics`, `crew`, `faults`, `events.transit`, `events.port`, `law`, `fights`, `rumours`, `banter`, and others as needed. A system rolls only on its own stream, so adding a roll in one never changes another.
+- Process entities in ID order. Never let logic depend on `Set`, `Map`, or object key order.
+- `GameState` is plain JSON data: no classes, functions, or cycles.
+- The step length is fixed (SPEC 4.3); the frame rate never reaches the sim.
+- `tests/determinism-guard.test.ts` scans `sim/` and `content/` for the banned calls and gates the deploy.
+
+## 17.4 Commands and replays
+The UI never changes state. It issues **commands** (plain data: walk here, order this, plan that, buy, choose) that the sim applies at step boundaries. A run is its seed plus its command list, which gives:
+- **golden replays** (`src/tools/goldens.ts`, `tests/golden.test.ts`): recorded command lists whose final state hash must not change unless a change is meant;
+- reproducible bug reports;
+- the bot, which plays by issuing the same commands.
+
+## 17.5 Saves
+| Key | Holds |
+|---|---|
+| `deadhead/run` | The current run's `GameState`, with a save version |
+| `deadhead/legacy` | SPEC 16.1 |
+| `deadhead/settings` | Options, hints seen |
+
+If a run outgrows `localStorage`, move it to an IndexedDB database named `deadhead`. A failed save is reported to the player, never swallowed.
+
+## 17.6 Testing
+- `npm test` runs in CI and gates every game's deploy: deterministic and under 30 s. **The CI runner is about 2.5× slower than a laptop: any test over about a second gets an explicit timeout.**
+- Sector generation is slow by design (SPEC 5.2.7): tests build small sectors with short histories, and one full-length generation runs with an explicit timeout (SPEC 5.2.9).
+- Unit tests per system; property tests (fast-check) for generation (SPEC 5.7's rules over many seeds) and for invariants (money and cargo are conserved, nobody is in two places, prices stay positive).
+- The determinism guard (17.3), golden replays (17.4), the originality test (SPEC 3.4), the event walk (SPEC 14.1).
+- By hand, as scripts: `npm run sweep` (generate 1,000 sectors, report failures and spread), `npm run sector -- <seed>` (print a sector: chronicle, governments, laws, ports, prices; `--why` and `--life`, SPEC 5.2.9), `npm run bot`, `npm run tour` (headless screenshots of every screen, failing on page errors; follow Snowline's scripts). Output goes to a git-ignored `renders/`.
+
+## 17.7 The bot
+`src/tools/bot.ts` plays whole runs through commands, on the setup presets (SPEC 4.5), with policies (careful hauler, smuggler, reckless) and the planner's own "fill it for me". `npm run bot` plays many seeds and writes `renders/bot/report.txt`: months survived, cash over time, how runs ended, months to pay off, crew turnover, time spent adrift. **Balance is judged from this report and from the user's playtests. Numbers marked *(tuning)* are built as written, reported, and changed only when the user asks.**
+
+## 17.8 Performance
+60 frames a second on a mid-range laptop. Sector generation may take up to about 20 s (SPEC 5.2.7); it runs in slices, as a pure function called repeatedly, so the page stays responsive and Node can run it straight through. A lapse at 1 h per second is 60 sim steps a second and must leave the frame untouched; the daily economy and monthly politics steps must not hitch.

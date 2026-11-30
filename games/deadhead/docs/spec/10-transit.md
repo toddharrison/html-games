@@ -1,0 +1,63 @@
+# 10. Transit
+
+## 10.1 Plotting a course
+On the map the player picks a destination and a burn. The course screen shows: days and hours, fuel needed against fuel aboard, rations needed, the authorities whose space the course crosses, what is known about patrols and pirates on it, deadlines of jobs aboard, and whether the run is a deadhead (SPEC 7.1). A course between systems goes beacon to beacon along a lane (SPEC 5.1).
+
+## 10.2 Burns
+Trip time = distance ÷ (class speed × burn speed), longer on autopilot (SPEC 9.3) or with a weak drive, and up to 15% longer with a full hold.
+
+| Burn | Speed | Fuel a day | Wear |
+|---|---|---|---|
+| Economy | 0.75× | 0.55× | 0.7× |
+| Cruise | 1× | 1× | 1× |
+| Hard | 1.35× | 2× | 2× |
+
+All *(tuning)*. The burn can be changed mid-trip.
+
+## 10.3 The planner
+Before a trip starts, and again whenever a plan is broken, the player plans the hours ahead.
+- The screen says how many hours the trip has and lists the **captain's** choices as a menu: *during this transit I want to…* Each choice shows its hours, and the hours left are counted down as choices are added.
+
+| Choice | Notes |
+|---|---|
+| Stand a watch | Helm, sensors, or engine console, for chosen hours |
+| Repair or maintain a component | Hours estimated from the work and the captain's skill |
+| Sleep | The planner warns when less than 8 h in 24 is planned |
+| Train a skill | Faster with a crew member who is better at it (SPEC 11.3) |
+| Cook | |
+| Talk with a crew member | Raises loyalty, reveals something about them (SPEC 12.3) |
+| Do the accounts | Turns the shoebox of receipts into a ledger: where the money goes and how many days it will last (SPEC 18.6). It goes stale again as receipts pile up |
+| Read the charts and the gazetteer | A place for rumours to be checked |
+| Rest | Recovers a little fatigue, lifts nothing else |
+
+- **Crew** are planned automatically: watches at their posts in a fair rota, sleep, meals, and maintenance in their trade. The player can override any crew member's plan with the same menu.
+- **Fill it for me** makes a sensible whole plan. The bot uses the same routine (SPEC 17.7).
+- The planner flags hours with nobody on the bridge and work nobody is assigned to.
+
+## 10.4 The lapse
+The plan plays out in lapse pace: the clock runs, people move from task to task on the deck, the log and the crew's talk scroll by. An incident (SPEC 9.5) drops the game to action pace and pauses. Afterwards the player re-plans the hours that remain; unfinished tasks are carried over.
+
+## 10.5 Watches
+A trip wants someone on the bridge. The engine console and the sensors are worth manning when there is anyone to spare. With one or two aboard, something is always unwatched, and the plan is a choice of what.
+
+## 10.6 Fatigue
+Each person has fatigue 0–100. It rises 4 an hour awake (faster under hard work or stale air) and falls 8 an hour asleep in a berth *(tuning)*.
+
+| Fatigue | Effect |
+|---|---|
+| 70+ | Tired: −1 to every skill |
+| 90+ | Exhausted: −2, and may nod off on watch |
+| 100 | Asleep where they stand |
+
+A captain alone must sleep with the ship on autopilot. Alarms wake a sleeper after a delay.
+
+## 10.7 Contacts and chases (M4)
+- **Detection.** Other ships are seen at a range set by the sensors, who is manning them, and how far off this class is seen. A contact is a patrol, a pirate, a collector, a trader, or unknown until closer.
+- **Early warning is planning time.** A contact seen hours out pauses the lapse with a choice: change burn, change course, or prepare (hide cargo, wake the crew, brief them). Those hours are planned like any others. A contact seen late arrives as an incident.
+- **The scope** is a panel showing range and closing speed to each contact.
+- **The chase** is the last minutes, in action pace. Range changes by the two ships' speeds. The captain's side gains by: a pilot manoeuvring (repeated Piloting checks), an **overburn** from the engine console (speed for heavy wear and fault risk), and **dumping cargo** from the hold (a lighter ship, and pirates may stop for it). The chase ends in escape (range held beyond the pursuer's sensors, or reaching a port's approach) or in being caught.
+- **Caught:** a patrol inspects (SPEC 13.4). Pirates board: pay, hand over cargo, bluff, or fight (SPEC 15.1). Collectors seize the ship or take a payment.
+- **Talking** over comms is open throughout. In phase 2 the same scope carries ship combat (SPEC 15.2).
+
+## 10.8 Layovers
+A stay in port uses the same planner: the hours of the layover, the same menu, plus shore leave for crew (mood, SPEC 12.3) and yard work running alongside. Dock fees are charged per started day.

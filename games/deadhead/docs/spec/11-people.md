@@ -1,0 +1,73 @@
+# 11. People
+
+What the captain and crew share. Crew-only matters are in SPEC 12.
+
+## 11.1 Skills
+Seven skills, each a level 0–5.
+
+| Skill | Used for |
+|---|---|
+| Piloting | Helm, manoeuvres, reading the sensors |
+| Mechanics | Repair, maintenance, the engine console |
+| Medicine | Treating wounds and sickness |
+| Fighting | Personal combat (SPEC 15.1, 15.3) |
+| Gunnery | Ship's guns (phase 2) |
+| Talking | Haggling, bluffing, bribing, calming people down |
+| Cooking | Meals; making rations last |
+
+Level 0 is untrained, 2 is a working hand, 4 is the best in most ports, 5 is rare.
+
+## 11.2 The check
+One rule for every uncertain action:
+
+**chance = 50% + 20% × (skill − difficulty) + modifiers, kept between 5% and 95%.**
+
+- Difficulty is 0–5. Modifiers are named and shown: gear (SPEC 11.6), fatigue (SPEC 10.6), wounds, help from a second person (+10%), bad conditions.
+- Every check is rolled on the stream of the system that asked (SPEC 17.3).
+- The player sees the chance before choosing, as a number.
+- Events say who rolls: the captain, the best aboard, or someone the player picks (SPEC 14.1).
+
+## 11.3 Improvement
+- Each skill has experience, gained by using it: per hour of work at a station or task, and a lump per check, larger for a hard check and for a failure.
+- Each level costs more than the last *(tuning: a working hand reaches 3 in a skill they use daily in about six months)*.
+- **Training** in the planner (SPEC 10.3) earns experience without the work, faster when taught by someone at least a level better.
+
+## 11.4 The captain
+The player's character: a name, a background, skills, a past, and a body. The captain has fatigue and wounds but no mood or loyalty.
+
+Backgrounds available from the first run:
+
+| Background | Starts with | Edge | First contact |
+|---|---|---|---|
+| Ex-soldier | Fighting 3, Gunnery 2, Piloting 1 | Crew hold their nerve longer in a fight | A quartermaster |
+| Ex-smuggler | Piloting 3, Talking 2, Mechanics 1 | Starts with a grade 1 hidden compartment | A fence |
+| Mechanic | Mechanics 3, Piloting 1, Cooking 1 | Jury-rigs last longer | A shipwright |
+| Purser | Talking 3, Medicine 1, Piloting 1 | Better prices and freight rates | A broker |
+
+- The background also gives the captain a **past**, drawn from the chronicle like a crew member's (SPEC 12.2): which war, which side, who remembers.
+- More backgrounds are unlocked through the legacy (SPEC 16) and added in phase 2.
+
+## 11.5 Wounds and death
+| State | Effect | Mends |
+|---|---|---|
+| Grazed | −1 to physical skills | In days, by itself |
+| Wounded | Can't work; walks slowly | In the medbay or at a doctor's, over days; a Medicine check sets how long |
+| Grave | Down; dies within hours | Only with treatment, soon; a hard Medicine check |
+| Dead | Permanent | |
+
+- Sickness uses the same states.
+- Crew death is permanent and is felt by those bonded to them (SPEC 12.3).
+- **The captain's death ends the run** in every mode.
+
+## 11.6 Gear
+Phase 1 gear is a simple bonus, worn or carried by one person.
+
+| Kind | Examples | Bonus |
+|---|---|---|
+| Sidearm, long gun, blade | | + to Fighting checks; long guns are forbidden where arms must be concealed (SPEC 13.2) |
+| Vest | | A wound taken is one step lighter |
+| Tool roll | | + to Mechanics checks |
+| Medical kit | | + to Medicine checks away from the cot |
+| Good clothes, forged credentials | | + to Talking checks in the right company |
+
+Bonuses are +10% or +20% by quality *(tuning)*. Gear is bought at markets and found through events. Richer gear rules wait for phase 2.

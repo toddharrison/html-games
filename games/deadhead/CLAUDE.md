@@ -1,0 +1,44 @@
+# Deadhead
+
+**Don't Be a Deadhead** ("Deadhead" for short): a browser roguelike about the captain of a worn freighter in a generated sector. Haul cargo, take jobs, hire and fire a crew, keep the ship running, stay ahead of the payment and the law. The ship is a deck plan the captain walks: one person, one job at a time. An original game in the space-western genre.
+
+This game is one workspace in the html-games monorepo. The repo-wide rules (layout, commands, deploy, commit workflow, versions) are in the root [CLAUDE.md](../../CLAUDE.md). **Paths in this file and in this game's docs are relative to `games/deadhead/`.**
+
+## Starting a session (read little, in this order)
+1. **[docs/TODO.md](docs/TODO.md)**: the hand-off notes at the top, then the checklist. They say what is in progress and the exact next step.
+2. **Only the spec sections the next item names.** [docs/SPEC.md](docs/SPEC.md) is a one-screen index; the spec is one file per section in [docs/spec/](docs/spec/). Don't read the whole spec.
+3. **Only the docs/FEATURES.md entries for the systems you touch** (once it exists).
+4. Then the code.
+
+## Status
+**Nothing is built.** The spec is draft 2 (2026-11-29). The next step is M0 (SPEC 19.1). Stack: TypeScript 7, Vite 8, Vitest 5, fast-check 4, no game framework, no runtime dependencies; `@html-games/sound` is the one import from outside this folder. Snowline ([games/snowline/](../snowline/)) is the model for project setup, layers, and tooling.
+
+## Source of truth
+- **The spec** is the design. A README is a short public summary; if they disagree, the spec wins.
+- A design decision made in conversation goes into the section file it changes and a dated row in `docs/spec/20-decisions.md`. Open questions are in `docs/spec/21-questions.md` (next: Q16).
+- Sections marked *phase 2* are frames: do a design pass with the user before building them.
+
+## Rules that are easy to break
+- **Originality (SPEC 3).** No names, coined terms, signature devices, or looks from *Firefly*, *Serenity*, *Star Wars*, *Traveller*, *FTL*, or *Elite*, in the game, its data, or `package.json`. `tests/originality.test.ts` enforces a banned list; add to it.
+- **Layers (SPEC 17.2).** `src/sim/` and `src/content/` never import from `render/`, `ui/`, `platform/`, or `tools/`, and use no browser API. The whole game runs in Node.
+- **Determinism (SPEC 17.3).** In `sim/` and `content/`: no `Math.random`, `Date`, `performance`, transcendental `Math` calls, or `**`. Randomness comes from a named stream in `sim/rng.ts`, one per system. Entities in ID order; nothing depends on `Set`/`Map`/key order. `GameState` is plain JSON. `tests/determinism-guard.test.ts` enforces this.
+- **The UI issues commands; only the sim changes state (SPEC 17.4).**
+- **The sector's history is worth its time (SPEC 5.2).** Depth and causes before speed: nothing in the present is dealt from a table without a cause in the chronicle. Tests use short histories.
+- **One body, one job (SPEC 2.1).** Nothing on the ship happens without a person standing where it happens.
+- **All decks on screen at once (SPEC 2.2).** No deck switching.
+- **A new screen is a thing in the world first (SPEC 18.6):** a form, a letter, a chalkboard, before it is a menu.
+- **Events, traits, banter, and text are data** in `src/content/` (SPEC 14.1, 18.4). No strings in sim or UI code.
+- **Tuning:** build numbers marked *(tuning)* as written, report the bot's numbers, and change them only when the user asks (SPEC 17.7).
+- **Imports carry the `.ts` extension; erasable TypeScript only** (no enums, namespaces, or constructor parameter properties).
+- **Sound rolls `dice()`, never `Math.random`,** and the sim decides what is heard (SPEC 18.5). Read [packages/sound/CLAUDE.md](../../packages/sound/CLAUDE.md) before any sound work.
+- **Storage keys start with `deadhead/`.**
+- **Tests over about a second need an explicit timeout:** CI is about 2.5× slower than a laptop, and a timeout there fails every game's deploy.
+
+## Task tracking (SPEC 19.3)
+The user clears context often. **docs/TODO.md is the hand-off and the checklist; docs/FEATURES.md is what's built.**
+- Write a milestone's checklist before its code. Each item fits one session and names its SPEC sections.
+- Tick an item when it works and is tested, write its FEATURES.md entry in the same session, and **update the hand-off notes after every task.**
+- Keep every doc small: notes, not narrative.
+
+## Workflow
+Follow the root [CLAUDE.md](../../CLAUDE.md): leave changes uncommitted and commit only when asked. Pushing to `main` deploys the public site.

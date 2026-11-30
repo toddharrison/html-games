@@ -1,0 +1,51 @@
+# 9. Play on the deck
+
+How the deck is played in action pace (SPEC 4.3). Controls are in SPEC 18.3.
+
+## 9.1 Moving
+- People walk the grid at 1.5 m/s *(tuning)*, four directions and diagonals, by the shortest path through open doors and up and down ladders. Two people can pass in a corridor.
+- The captain goes where the player clicks. Crew go where their task or order sends them.
+
+## 9.2 Tasks
+Everything anyone does is a **task**: a place, a kind, and an amount of work.
+- A person has one task at a time. Starting another drops the first; work already done on a repair stays done.
+- Work is measured in minutes at an ordinary pace. A person's rate is 0.6× at skill 0 rising evenly to 1.6× at skill 5 (SPEC 11.1), less when tired (SPEC 10.6) or hurt.
+- **Manning a station** is a task with no end: its effect lasts while the person stands there.
+- Tasks that can fail roll a check when they finish (SPEC 11.2).
+
+## 9.3 Stations
+What a person at each station does. Unmanned, the station does the least it can.
+
+| Station | Skill | Manned | Unmanned |
+|---|---|---|---|
+| Helm | Piloting | Full speed; can manoeuvre in a chase (SPEC 10.7); hears the bridge alarms | Autopilot: holds course, adds 10% to the trip, can't manoeuvre |
+| Sensors and comms | Piloting to see, Talking to speak | Double detection range; hails, bluffs, wires | Alarms only, at short range; nobody answers a hail |
+| Engine console | Mechanics | Exact conditions, tells caught early, less fuel burned, can overburn | Bands only; tells missed |
+| Hold | none | Load, shift, hide, or dump cargo (minutes per ton) | Nothing |
+| Stove | Cooking | Meals that lift mood (SPEC 12.3) | Cold rations |
+| Cot | Medicine | Treats the patient (SPEC 11.5) | The patient rests |
+| Captain's desk | none | Accounts, charts, a talk with a crew member | Nothing |
+
+## 9.4 Orders and initiative
+- The player gives a crew member an **order**: go here, do this task, man this station, stand down. An order holds until it's done or replaced.
+- Each crew member has a **post**, their usual station, and returns to it when they have no order.
+- **Initiative:** crew deal with trouble in their own trade without being told, at a delay and with a reliability set by their temperament (SPEC 12.2). A dutiful mechanic is on a fault in moments; a lazy one finishes their coffee.
+- **Refusal:** a crew member may refuse an order that crosses one of their lines (SPEC 12.2) or when their mood and loyalty are low. They say why.
+
+## 9.5 Incidents
+An incident is anything that needs action pace. Each has a cause, a clock, and more than one answer.
+
+| Incident | From | Typical answers |
+|---|---|---|
+| Fault | SPEC 8.5 | Repair, jury-rig, shut the part down and limp |
+| Fire, vacuum | SPEC 8.8 | Fight it, seal it, vent it |
+| Contact | SPEC 10.7 | Run, hide the cargo, talk, heave to |
+| Inspection | SPEC 13.4 | Comply, bluff, bribe, stall |
+| Someone hurt or sick | Events, hazards | Carry them to the cot, treat them |
+| Trouble among the crew | SPEC 12.3 | Go and talk, give an order, let it play out |
+| An event that needs the deck | SPEC 14.1 | Per event |
+
+The alert names the incident, where it is, and how long there is. When no incident remains, the player returns to the plan (SPEC 10.4).
+
+## 9.6 What the player sees
+The player sees the whole ship, as a plan. What the captain *knows* about it depends on who is where: exact conditions and tells need the engine console manned, contacts are seen sooner with the sensors manned, and a fire in a room nobody is in is found by the alarm, later. Crew say what they notice, in their own voice (SPEC 12.6).

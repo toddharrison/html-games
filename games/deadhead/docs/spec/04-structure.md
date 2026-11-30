@@ -1,0 +1,73 @@
+# 4. Structure
+
+## 4.1 The loop
+In port: sell, take jobs, buy cargo, refuel, hire, repair, hear rumours. Plot a course. In transit: carry out a plan of work and rest, and deal with what interrupts it. Arrive, face customs, get paid. Once a month the wages and the payment come due.
+
+## 4.2 Three layers
+| Layer | What it is | Drawn with |
+|---|---|---|
+| **Deck** | The ship's deck plans, always on screen in transit and available in port. Where incidents are played. | Canvas |
+| **Map** | The sector (systems and lanes) and the system (ports and routes). Where a course is plotted. | Canvas |
+| **Port** | Tabs of text and menus styled as paperwork: dock, market, jobs, bar, yard, office, lender, contacts. | DOM |
+
+## 4.3 Time
+- **Calendar:** 24-hour days, 30-day months, 12-month years. The 1st of each month is **payday**: wages and the mortgage payment are due (SPEC 7.3, 12.4).
+- **Two paces**, one clock:
+
+| Pace | Step | Used for | Speeds |
+|---|---|---|---|
+| **Action** | 0.1 game second | Incidents: faults, fire, contacts closing, inspections, anything urgent. People walk tile by tile. | Paused, 1×, 2×, 4× |
+| **Lapse** | 1 game minute | The quiet hours of a trip or a layover, carried out from a plan (SPEC 10.3). People move between tasks; walking time is charged to the task. | 15 min, 30 min, or 1 h of game time per real second |
+
+- The sim drops from lapse to action by itself when an incident starts, and pauses with an alert. The player returns to lapse when nothing urgent remains.
+- **Pause** is free and unlimited in action pace; orders can be given while paused.
+- **In port** the clock moves only when the player spends time: docking and undocking (2 h each), yard work, a layover plan (SPEC 10.8), or "pass time". Reading the port's tabs is free.
+- Systems are written against a step length in game seconds, so the same code runs at both paces. Things that need fine motion (walking, fire spreading, a chase) exist only in action pace; a hazard appearing is itself what forces action pace.
+
+## 4.4 Modes
+One sim; a mode is an end condition and a preset of the setup form (4.5).
+
+| Mode | Start | Ends when | Phase |
+|---|---|---|---|
+| **Free and Clear** | Full mortgage (SPEC 7.3) | The mortgage is paid (a win; the player may fly on), or the captain dies, is repossessed, or draws a long sentence | 1 |
+| **Open Sky** | Half the mortgage at a lower rate; missed payments bring collectors and impounds but never repossession | The captain dies or draws a long sentence | 1 (M5) |
+| **Scenarios** | A set start with a twist | Per scenario | 2 |
+
+## 4.5 Starting a run: the setup
+Before a run the player fills in **the lender's application**: a detailed form, in the game's paperwork style (SPEC 18.1), that tunes the whole experience. A mode (4.4) is a preset that fills the form in; every line can then be changed. *Sign here* at the top starts at once with the preset.
+
+| Part of the form | Options (preset value first where it matters) |
+|---|---|
+| **Applicant** | Captain's name; background (SPEC 11.4); the ship's name; ship class, from those unlocked (SPEC 16.2) |
+| **Sector** | Seed (random, shown, typeable); size (small 4–5 systems, standard 5–8, large 8–10); how settled (sparse, standard, crowded); length of history (100, 200, or 300 years; longer takes longer to generate); temper of its history (peaceful, mixed, war-torn); state at the start (as history left it, at peace, at war: SPEC 5.9) |
+| **Terms** | Mortgage (none, half, full, crushing); interest; starting cash; repossession on or off; freight rates (lean, fair, generous) |
+| **Law** | How strict and how corrupt governments tend to be (each: lax, as generated, harsh); how fast charges travel |
+| **Trouble** | Pirates (few, some, many); how fast the ship wears (gentle, standard, harsh); how often events come; how badly wounds go (forgiving, standard, harsh); fatigue on or off |
+| **Crew** | How many answer a hiring notice; how difficult people are (easy-going, as they come, difficult) |
+| **Help** | Hints on or off; default lapse speed |
+| **After the first run** | The same sector years later, or a fresh one (SPEC 16.3) |
+
+- **Permadeath is not on the form.** It is fixed in every mode.
+- Each option says in a line what it changes. Defaults are the tested ones: the bot's reports (SPEC 17.7) are run on the presets.
+- **Sector options are inputs to generation:** the same seed and the same form give the same sector. The form's choices are saved in `GameState` and shown as a short code beside the seed, so a setup can be shared.
+- **How options work:** each is a multiplier or a switch on numbers the spec marks *(tuning)*, or a bias in generation. An option never adds a rule that exists nowhere else.
+- A run whose form was changed from its preset is **custom**: the epitaph and the legacy say so, and unlocks (SPEC 16.2) are earned only on forms no gentler than a preset.
+- The last form used is remembered (`deadhead/settings`).
+- The form grows with the game: each milestone adds the options for the systems it builds (SPEC 19.1).
+
+Signing leads to the generation screen (SPEC 5.2.8). The run then starts docked at the lender's port, alone, in a ship with a past of her own (SPEC 8.11), with half a tank, the starting cash (3,000 marks by preset, *tuning*), and one contact (SPEC 7.2). The first job on the board is a short haul to a nearby port, and hints teach the deck, the planner, and the port on the way: notes the last captain left taped around the ship (SPEC 18.6).
+
+## 4.6 Endings
+| Ending | Cause |
+|---|---|
+| Free and clear | The last payment is made (Free and Clear only) |
+| Dead | The captain dies (SPEC 11.5) |
+| Repossessed | Three missed payments (Free and Clear only, SPEC 7.3) |
+| Put away | A long sentence (SPEC 13.6) |
+
+Every ending shows the **epitaph** (SPEC 14.4) and writes the legacy record (SPEC 16).
+
+## 4.7 Saving
+- One run at a time, one slot, autosaved: on docking and undocking, when an incident ends, monthly on payday, and when the page is hidden.
+- Permadeath: when a run ends, the legacy record is written and the save is deleted.
+- Saves carry a version; an older save is migrated or, before 1.0, refused with a plain message (SPEC 17.5).

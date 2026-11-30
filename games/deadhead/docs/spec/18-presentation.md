@@ -1,0 +1,77 @@
+# 18. Presentation
+
+## 18.1 The look
+**Worn technology:** a future that has been used hard and fixed cheaply. The mood of the genre's lived-in ships, and none of their designs (SPEC 3.2).
+- Deck plans are top-down with heavy bulkheads, scuffed floor plates, faded hazard stripes, oil stains, hand-painted labels, and mismatched panels where something was replaced. Warm lamp light inside; cold dark outside.
+- **Wear is drawn from state.** A rough component looks rough; a repair leaves a visible patch; a jury-rig is tape and wire. Each ship's stains and patches come from its own seed, so a ship looks like itself.
+- People are simple top-down figures, told apart by colour, build, and one thing they wear. Speech bubbles for banter.
+- Everything is drawn in code (Canvas 2D shapes and generated texture). No art assets in phase 1 (Q14).
+- Port screens are **paperwork**: manifests, bills of lading, receipts, wanted notices, a lender's letter, each a styled DOM panel. Headings in a condensed stencil face, numbers in a typewriter face.
+- Colour is never the only signal: bands and alerts also have a shape or a word.
+
+## 18.2 The screen
+| Area | Shows |
+|---|---|
+| Centre | The deck plans, all decks side by side (stacked when the window is narrow), scaled to fit. In port, the port's tabs can cover it. |
+| Left | The roster: each person's task, fatigue, wounds, and mood as far as the captain can tell |
+| Right | Ship status (each component's band), supplies, alerts, and the scope when there are contacts |
+| Top | Date and time, pace and speed, marks, days to payday, the destination and hours to run |
+| Bottom | The log and banter |
+| Over it | The map, the planner, events, and the almanac open as panels |
+
+## 18.3 Controls
+Mouse first; every action has a click. Keys are shortcuts.
+
+| Do | How |
+|---|---|
+| Walk | Click a floor tile |
+| Use a station, work on a component | Click it, then pick from its short menu |
+| Select a crew member | Click them, or their roster row, or Tab |
+| Order the selected crew member | Click a tile, station, or component |
+| Pause | Space |
+| Speed | 1, 2, 3 |
+| Map, planner, almanac, notebook | M, P, A, N, or their buttons |
+| Close a panel | Esc |
+
+Hovering anything says what it is and what clicking will do. Desktop only in phase 1, but nothing may depend on hover or the keyboard alone (Q5).
+
+## 18.4 The voice
+Second person, present tense, short. Dry, fond, and exact about money.
+- Say what happened and what it cost. No exclamation marks, no genre in-jokes, no narrator addressing the player about the game.
+- Comedy comes from people and circumstance (pillar 2.7): what the cook thinks of the geese, the wording of a customs form, a tall tale getting taller.
+- Deaths and losses are told plainly.
+- All text lives in one table in `src/content/text/`, with slots; no strings in the sim or the UI code. SPEC 3 applies to every line.
+
+Examples of register: *"The coupling holds. Odile says it won't hold twice."* · *"Customs would like a word. Customs would like several."* · *"Forty crates of geese, live. The manifest says 'quiet'."*
+
+## 18.5 Sound
+Built on `@html-games/sound`; read [its CLAUDE.md](../../../../packages/sound/CLAUDE.md) first.
+- **The sim decides what is heard** (`sim/hearing.ts`, pure): the platform only plays it. Offline renders are seeded and repeat.
+- **Every roll in sound code goes through one `dice()`** from the package, never `Math.random`.
+- **Sound carries information.** The drive's hum roughens as its condition falls, and a tell (SPEC 8.4) is audible before it is visible; so are a reactor's stutter and stale air's slow fans. Held sounds rest when silent.
+- Also: footsteps on deck plate, doors, alarms, the paper sounds of the port screens, each port kind's ambience.
+- Everything heard that matters is also shown (a caption in the log), so the game plays with sound off.
+- Sound arrives at M3 with the tells. Music waits (Q3).
+
+## 18.6 The interface is things in the world
+Wherever a screen could be a menu, make it an object the captain would handle, written in the game's voice. Each must stay as quick to use as the menu it replaces, and several change what the player decides, not only how it looks.
+
+| The thing | Stands in for | What it adds |
+|---|---|---|
+| **The lender's application** | Run setup (SPEC 4.5) | Tuning the game is filling in a loan form |
+| **The last captain's notes** | Hints | Taped up at stations in someone else's handwriting, signed, opinionated, and the first pieces of the ship's past (SPEC 8.11). Peel one off to dismiss it |
+| **The watch bill** | The planner (SPEC 10.3) | A chalkboard in the galley: names down the side, hours across |
+| **Pay packets on the mess table** | Payday (SPEC 12.4) | One envelope per person. When money is short the player chooses who waits, and the crew watch |
+| **Where people sit at meals** | Crew bonds and friction (SPEC 12.3) | Who sits together and who eats alone, drawn on the deck |
+| **The customs declaration** | The decision to smuggle (SPEC 13.4) | The player ticks what is aboard. What is left off is the lie |
+| **The lender's letters, and the post** | Debt status, offers, news of people | Mail waits at ports and travels at ship speed. The lender's tone runs from "Dear Valued Customer" to "FINAL NOTICE"; former crew send postcards |
+| **The shoebox and the ledger** | Finances | Receipts pile up in a shoebox showing only cash in hand. Time spent on the accounts (SPEC 10.3) turns them into a ledger: where the money goes, and how many days until it is gone |
+| **Chalked prices** | The market, and prices remembered from elsewhere (SPEC 6.5) | Old numbers are smudged in proportion to their age |
+| **The captain's notebook** | Rumours (SPEC 14.2) | Struck through when proven false, with the captain's margin notes on who said it |
+| **The wanted notice** | Standing (SPEC 13.3) | A sketch that gets more accurate as standing worsens, the sum offered, and the crimes as the authority tells them |
+| **References** | Hiring and firing (SPEC 12.5) | Candidates carry letters from past captains, honest or not. The captain writes one for anyone who leaves |
+| **The gazetteer** | The almanac (SPEC 5.8) | A thumbed copy with a previous owner's annotations |
+| **The fuse panel** | Settings | Switches with painted labels: sound, hints, text size |
+| **The builder's plate** | Version and credits | Riveted to a bulkhead: the yard, the year, and a hull number that is the game's version |
+| **Stamps in the captain's papers** | Unlocks (SPEC 16.2) | Each endorsement is something a past captain earned |
+| **The file, closed** | The ending (SPEC 14.4) | The lender's file on the captain, stamped PAID IN FULL, REPOSSESSED, DECEASED, or WRITTEN OFF, with the obituary clipped inside |

@@ -120,6 +120,8 @@ export type SimEvent =
   | { type: 'salvage'; x: number; y: number; amount: number; source: SalvageSource }
   /** `mat` is what the tile was: a bridge that fell has already turned into the river under it. */
   | { type: 'tileChanged'; col: number; row: number; state: TileState; mat: MaterialId }
+  /** A civilian car (sim/civilians.ts) pulls out to flee, or is run down. */
+  | { type: 'civilian'; what: 'flees' | 'crushed'; x: number; y: number }
   /** A whole bridge span came down (shot out, or overloaded). */
   | { type: 'bridgeCollapse'; x: number; y: number; tiles: number; mat: MaterialId }
   /** The machine drove into something; `trailer` when it was the trailer in tow that met it. */

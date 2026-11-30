@@ -12,7 +12,7 @@ import type { EnemyId } from '../content/enemies';
 import type { EventReport } from './mapEvents';
 import { battleForces, type Forces } from './encounter';
 import { moduleLoads, type ModuleId } from '../content/trailer';
-import { DIRECTIVE, RUN, SECTOR_MAP } from '../content/tuning';
+import { DEPOT, DIRECTIVE, RUN, SECTOR_MAP } from '../content/tuning';
 import { NO_UPGRADES, type Grades, type Mods, type Upgrades } from '../content/upgrades';
 import { WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import {
@@ -513,8 +513,17 @@ export function completeBattle(run: RunState, w: World): RunState {
   };
 }
 
+/**
+ * Rolls out of the depot. Every action left unused is handed back for salvage on the way out
+ * (`DEPOT.actionSalvage` each; user's call, Nov 2026).
+ */
 export function leaveDepot(run: RunState): RunState {
-  return { ...run, next: 'map', depot: null };
+  return { ...run, next: 'map', depot: null, salvage: run.salvage + unusedActionsWorth(run) };
+}
+
+/** What the depot's unused actions pay when the run rolls out. */
+export function unusedActionsWorth(run: RunState): number {
+  return Math.max(0, run.depot?.actions ?? 0) * DEPOT.actionSalvage;
 }
 
 /** Where a saved run picks up, for the title screen. */

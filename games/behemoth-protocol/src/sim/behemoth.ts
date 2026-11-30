@@ -2,7 +2,7 @@ import { ADDONS, trailerOf, type AddonDef, type AddonId, type TrailerAddon } fro
 import { ARMOR_ARCS, type ArmorArc, type ChassisDef, type CoreComponent, type HardpointSlotDef, type TurretDef } from '../content/chassis';
 import { moduleLoads, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { NO_UPGRADES, type Upgrades } from '../content/upgrades';
-import { DEGRADE, DETONATION, FIRE_CONTROL, MAGAZINE, MASS, MOVEMENT, RAM, WADING } from '../content/tuning';
+import { DEGRADE, DETONATION, FIRE_CONTROL, MAGAZINE, MASS, MOVEMENT, RAM, TRAILER, WADING } from '../content/tuning';
 import { defaultBinding, shellsOf, WEAPONS, withShell, type Binding, type ShellType, type StrikeFocus, type WeaponDef } from '../content/weapons';
 import type { SimEvent } from './events';
 import { approach, boxBounds, clamp, easeToward, orientedBox, rotateToward, wrapAngle, type Box, type Rect } from './math';
@@ -399,18 +399,39 @@ export function hitchPoint(b: BehemothState): { x: number; y: number } {
 }
 
 /**
- * Puts the trailer behind the hitch along `heading`, swung no further than its limit off the
- * hull's line.
+ * Where the tow bar pivots (SPEC §5.5): on the hull's centerline, `TRAILER.pivot` of the way from
+ * the hitch on its rear to its center. The hull turns about its center, so its rear swings out
+ * the other way on every turn; a bar pinned back there whipped the trailer from lock to lock
+ * whenever the hull weaved (user's call, Nov 2026: "its connection should be looser"). Pinned
+ * under the middle of the hull, the trailer follows the track the hull's center drives.
+ */
+export function towPoint(b: BehemothState): { x: number; y: number } {
+  const h = (b.trailer && b.chassis.addonMounts[b.trailer.def.id]?.hitch) ?? { x: -b.chassis.length / 2, y: 0 };
+  const k = 1 - TRAILER.pivot;
+  const c = Math.cos(b.heading);
+  const s = Math.sin(b.heading);
+  return { x: b.x + k * (h.x * c - h.y * s), y: b.y + k * (h.x * s + h.y * c) };
+}
+
+/** From the tow bar's pivot back to the trailer's center: straight behind, it sits `towBar` off the hull's rear as it always did. */
+export function towReach(b: BehemothState, t: TrailerState): number {
+  const h = b.chassis.addonMounts[t.def.id]?.hitch ?? { x: -b.chassis.length / 2, y: 0 };
+  return Math.hypot(h.x, h.y) * TRAILER.pivot + t.def.towBar + t.def.length / 2;
+}
+
+/**
+ * Puts the trailer behind the tow bar's pivot along `heading`, swung no further than its limit off
+ * the hull's line.
  */
 export function placeTrailer(b: BehemothState, heading: number): void {
   const t = b.trailer;
   if (!t) return;
   const max = (t.def.maxSwing * Math.PI) / 180;
   t.heading = wrapAngle(b.heading + clamp(wrapAngle(heading - b.heading), -max, max));
-  const h = hitchPoint(b);
-  const reach = t.def.towBar + t.def.length / 2;
-  t.x = h.x - Math.cos(t.heading) * reach;
-  t.y = h.y - Math.sin(t.heading) * reach;
+  const p = towPoint(b);
+  const reach = towReach(b, t);
+  t.x = p.x - Math.cos(t.heading) * reach;
+  t.y = p.y - Math.sin(t.heading) * reach;
 }
 
 /** A trailer-space point (x forward from its center, y to the right) in world coordinates. */

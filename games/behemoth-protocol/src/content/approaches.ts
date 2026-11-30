@@ -13,14 +13,8 @@ export interface ApproachDef {
   name: string;
   /** Multipliers on the biome's mix (missing = 1). Chances are capped at 1. */
   scale: Partial<Record<MixKey, number>>;
-  /** Multiplier on town sizes along the field (default 1). */
-  townSize?: number;
-  /** Multiplier on town sizes across the field (default `townSize`). */
-  townWidth?: number;
-  /** Multiplier on factory sizes (default `townSize`). */
+  /** Multiplier on factory sizes (default 1). */
   factorySize?: number;
-  /** Its towns are cities (SPEC §4.6 "Settlements": towers, a capitol, avenues, car parks). */
-  city?: boolean;
   /** Multiplier on forest blob radius (default 1). */
   forestSize?: number;
   /**
@@ -30,8 +24,15 @@ export interface ApproachDef {
   cliffs?: readonly [number, number];
   /** Rows the rock-free lane may wander from mid-field (default `TERRAIN_GEN.laneAmplitude`). */
   laneAmplitude?: number;
-  /** A main avenue this many tiles wide runs through towns along the lane (no buildings on it). */
-  avenue?: number;
+  /**
+   * The whole field is one city (user's call, Nov 2026: "city maps should be all city"): every chunk
+   * is a district of blocks and streets from edge to edge, a boulevard of varying width runs down
+   * the lane, and cross streets run the field's full width (`TERRAIN_GEN.city`). Its settlements
+   * replace the biome's own towns.
+   */
+  district?: boolean;
+  /** Added to the biome's mix after scaling (a city has rail lines whatever the biome). */
+  add?: Partial<Record<MixKey, number>>;
   /**
    * Multipliers on the defenders' doctrine mix (missing = 1): who fights well on this ground
    * (SPEC §7). Only shades the odds, so the map's doctrine intel stays true.
@@ -56,17 +57,18 @@ export const APPROACHES: Record<ApproachId, ApproachDef> = {
     forces: { infantry: 1.6, weaponsTeam: 1.4, missileLauncher: 0.7 },
   },
   urban: {
-    // Dense blocks: constant demolition, garrisoned infantry, ram plating pays. A main avenue runs
-    // through each town along the way forward: the quick road (watched from every window) or the
-    // blocks either side of it.
+    // All city (user's call, Nov 2026): blocks from edge to edge, a broad boulevard down the way
+    // forward that narrows now and then to little more than the hull, cross streets the defenders
+    // come down, rail lines through it, and traffic fleeing ahead of the machine. Constant
+    // demolition off the boulevard, garrisoned infantry in every block; ram plating pays.
     id: 'urban',
     name: 'Urban district',
-    scale: { towns: 2.2, factories: 1.5, crossRoads: 2, forests: 0.4, farms: 0.2, hedgerows: 0.3, craterFields: 1.6, lakes: 0.3, snowdrifts: 0.5, dunes: 0.4, oilfields: 0.5, wrecks: 1.3, blastSites: 1.3 },
-    townSize: 2,
-    townWidth: 2.8,
+    scale: { factories: 1.2, forests: 0.4, farms: 0, hedgerows: 0, craterFields: 1.6, lakes: 0.3, snowdrifts: 0.5, dunes: 0.4, oilfields: 0.5, wrecks: 1.3, blastSites: 1.3, rock: 0.5 },
+    add: { rails: 0.5 },
     factorySize: 1.4,
-    city: true,
-    avenue: 3,
+    district: true,
+    // A boulevard bends gently.
+    laneAmplitude: 3,
     forces: { infantry: 1.6, weaponsTeam: 1.4, lightTank: 0.8 },
   },
   river: {

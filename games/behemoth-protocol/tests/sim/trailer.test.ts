@@ -12,6 +12,8 @@ import {
   createBehemoth,
   damageComponent,
   hitchPoint,
+  towPoint,
+  towReach,
   IDLE_COMMAND,
   igniteReactor,
   loadMass,
@@ -106,23 +108,47 @@ describe('the trailer on the Behemoth', () => {
     expect(capacitorSize(b)).toBe(c.reactor.capacitor);
   });
 
-  it('follows the hitch round a turn without ever swinging past its limit', () => {
+  it("follows the tow bar's pivot round a turn without ever swinging past its limit", () => {
     const w = world();
     const b = w.behemoth;
-    const reach = T.towBar + T.length / 2;
+    const reach = towReach(b, trailer(b));
     let swing = 0;
     for (let i = 0; i < 600; i++) {
       steps(w, 1, { steer: i < 300 ? 1 : -1 });
       const t = trailer(b);
-      const h = hitchPoint(b);
-      expect(Math.hypot(h.x - t.x, h.y - t.y)).toBeCloseTo(reach);
+      const p = towPoint(b);
+      expect(Math.hypot(p.x - t.x, p.y - t.y)).toBeCloseTo(reach);
       swing = Math.max(swing, Math.abs(t.heading - b.heading));
     }
     expect(swing).toBeGreaterThan(0.05);
     expect(swing).toBeLessThanOrEqual((T.maxSwing * Math.PI) / 180 + 1e-9);
-    // Straight on again, it lines up behind.
-    steps(w, 300);
+    // Straight on again, it lines up behind (on a longer bar now, so it takes a few seconds more).
+    steps(w, 720);
     expect(trailer(b).heading).toBeCloseTo(b.heading, 2);
+  });
+
+  it('straight behind, it sits a tow bar off the hitch, as it always did', () => {
+    const b = make();
+    const h = hitchPoint(b);
+    expect(h.x - trailer(b).x).toBeCloseTo(T.towBar + T.length / 2);
+    expect(trailer(b).y).toBeCloseTo(h.y);
+  });
+
+  it('a hull weaving from lock to lock no longer whips the trailer from side to side', () => {
+    const w = world();
+    const b = w.behemoth;
+    b.invulnerable = true;
+    steps(w, 30);
+    let fastest = 0;
+    let before = trailer(b).heading;
+    // Hard over one way, then the other, three times a second.
+    for (let i = 0; i < 360; i++) {
+      steps(w, 1, { steer: Math.floor(i / 20) % 2 === 0 ? 1 : -1 });
+      fastest = Math.max(fastest, Math.abs(trailer(b).heading - before) * 60);
+      before = trailer(b).heading;
+    }
+    // Pinned at the hitch it turned at over 400 degrees a second; now it follows the hull's track.
+    expect(fastest).toBeLessThan((60 * Math.PI) / 180);
   });
 });
 

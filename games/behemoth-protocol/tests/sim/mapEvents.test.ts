@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { ARMOR_ARCS, CHASSIS } from '../../src/content/chassis';
-import { MAP_EVENTS, MAP_EVENT_IDS, type MapEventId } from '../../src/content/mapEvents';
-import { SECTOR_MAP } from '../../src/content/tuning';
+import { DRIVE_ON, MAP_EVENTS, MAP_EVENT_IDS, type MapEventId } from '../../src/content/mapEvents';
+import { NO_UPGRADES, TRACKS, type Upgrades } from '../../src/content/upgrades';
+import { DEPOT, EVENTS, SECTOR_MAP } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
-import { canChoose, changePart, chooseEventOption, drawOutcome, effectLines, lastEventOutcome, nextBattles, rearmAll, shiftThreat } from '../../src/sim/mapEvents';
+import { canChoose, changePart, chooseEventOption, drawOutcome, effectLines, eventOptions, lastEventOutcome, munitionsShare, nextBattles, optionOpen, partShare, rearmAll, shiftThreat } from '../../src/sim/mapEvents';
 import { hashSeed } from '../../src/sim/rng';
-import { enterMapNode, newRun, runWhere, type RunState } from '../../src/sim/run';
+import { enterMapNode, newRun, restoreBehemoth, runWhere, salvageGain, type RunState } from '../../src/sim/run';
+import { modRoom, openDepot, quote, tracksOf } from '../../src/sim/depot';
 import { generateMap, hiddenEvent, hiddenIntel, nodeAt, onRouteFrom, reachable, revealSector, type MapPos } from '../../src/sim/sectorMap';
 import { parseRun, serializeRun } from '../../src/save/runSave';
 
 const SEEDS = Array.from({ length: 80 }, (_, i) => i + 1);
 
 /** A run standing at an event node of sector 1 (the first node past the opening battle, made the event asked for). */
-function atEvent(id: MapEventId, seed = 3, salvage = 200): RunState {
-  let run: RunState = { ...newRun(seed), salvage };
+function atEvent(id: MapEventId, seed = 3, salvage = 200, upgrades: Upgrades = NO_UPGRADES): RunState {
+  let run: RunState = { ...newRun(seed, 'class2', [], {}, [], upgrades), salvage };
   const start = reachable(run.map, null)[0]!;
   run = { ...run, at: start, path: [start] };
   const pos = reachable(run.map, start)[0]!;
@@ -35,7 +37,7 @@ function seedFor(id: MapEventId, option: number, outcome: number): number {
 }
 
 describe('event content', () => {
-  it('every event has options with outcomes; the last option does nothing', () => {
+  it('every event has options with outcomes; the last is driving on, which only pays a little salvage', () => {
     for (const id of MAP_EVENT_IDS) {
       const def = MAP_EVENTS[id];
       expect(def.options.length).toBeGreaterThanOrEqual(2);
@@ -43,9 +45,39 @@ describe('event content', () => {
         expect(opt.outcomes.length).toBeGreaterThan(0);
         for (const o of opt.outcomes) expect(o.weight).toBeGreaterThan(0);
       }
-      const last = def.options.at(-1)!;
-      expect(last.cost ?? 0).toBe(0);
-      expect(last.outcomes.every((o) => o.effects.length === 0)).toBe(true);
+      expect(def.options.at(-1)).toBe(DRIVE_ON);
+      expect(def.options.slice(0, -1)).not.toContain(DRIVE_ON);
+    }
+    expect(DRIVE_ON.cost ?? 0).toBe(0);
+    expect(DRIVE_ON.needs).toBeUndefined();
+    expect(DRIVE_ON.outcomes).toEqual([{ weight: 1, text: DRIVE_ON.outcomes[0]!.text, effects: [{ kind: 'salvage', amount: EVENTS.passSalvage }] }]);
+    expect(EVENTS.passSalvage).toBeGreaterThan(0);
+  });
+
+  it('an option that mends or rearms says what it needs, and every event has one that always applies', () => {
+    for (const def of Object.values(MAP_EVENTS)) {
+      for (const opt of def.options) {
+        const effects = opt.outcomes.flatMap((o) => o.effects);
+        const needs = opt.needs ?? [];
+        for (const e of effects) {
+          if (e.kind === 'repair') expect(needs.some((n) => n.kind === 'worn' && !n.not && (n.part === e.part || (n.part === 'hull' && e.part !== 'sensors'))), `${def.id}: ${opt.label}`).toBe(true);
+          if (e.kind === 'rearm') expect(needs.some((n) => n.kind === 'lowAmmo' && !n.not), `${def.id}: ${opt.label}`).toBe(true);
+        }
+      }
+      // Besides driving on: something with no need and no upgrade that could run out of room.
+      const always = def.options.slice(0, -1).filter((o) => !o.needs && o.outcomes.every((x) => x.effects.every((e) => e.kind !== 'mod')));
+      expect(always.length, def.id).toBeGreaterThan(0);
+    }
+  });
+
+  it("an upgrade goes on a part the stock Behemoth has, on a track the depot's cap applies to", () => {
+    const s = newRun(1).behemoth;
+    for (const def of Object.values(MAP_EVENTS)) {
+      for (const e of def.options.flatMap((o) => o.outcomes.flatMap((x) => x.effects))) {
+        if (e.kind !== 'mod') continue;
+        expect(tracksOf(s, e.part), `${def.id}: ${e.part}`).toContain(e.track);
+        expect(TRACKS[e.track].max, e.track).toBeUndefined();
+      }
     }
   });
 
@@ -130,26 +162,33 @@ describe('choosing', () => {
   });
 
   it('refuses an option it cannot pay for, and does nothing away from an event', () => {
+    // Spares for the depot: always on offer, at a price.
+    const spares = MAP_EVENTS.scavengers.options.findIndex((o) => o.label === 'Buy spares for the depot');
     const poor = atEvent('scavengers', 3, 10);
-    expect(canChoose(poor, 0)).toBe(false);
-    expect(chooseEventOption(poor, 0)).toBe(poor);
+    expect(canChoose(poor, spares)).toBe(false);
+    expect(chooseEventOption(poor, spares)).toBe(poor);
     const rich = atEvent('scavengers', 3, 100);
-    const after = chooseEventOption(rich, 0);
-    expect(after.salvage).toBe(100 - MAP_EVENTS.scavengers.options[0]!.cost!);
+    const after = chooseEventOption(rich, spares);
+    expect(after.salvage).toBe(100 - MAP_EVENTS.scavengers.options[spares]!.cost!);
     expect(after.next).toBe('map');
     const map = { ...rich, next: 'map' as const };
-    expect(chooseEventOption(map, 0)).toBe(map);
+    expect(chooseEventOption(map, spares)).toBe(map);
   });
 
-  it('driving on changes nothing but the step', () => {
+  it('driving on pays a little salvage and changes nothing else (user request, Nov 2026)', () => {
     const run = atEvent('dump');
     const last = MAP_EVENTS.dump.options.length - 1;
     const after = chooseEventOption(run, last);
     expect(after.behemoth).toEqual(run.behemoth);
-    expect(after.salvage).toBe(run.salvage);
+    expect(after.map).toEqual(run.map);
+    // A find, so it takes the difficulty's bonus (a bare `newRun` is on Hard: none).
+    expect(after.salvage).toBe(run.salvage + EVENTS.passSalvage);
+    expect(after.earned).toBe(run.earned + EVENTS.passSalvage);
     expect(after.cache).toBe(run.cache);
+    const easy = chooseEventOption({ ...run, difficulty: 'easy' }, last);
+    expect(easy.salvage).toBe(run.salvage + salvageGain({ ...run, difficulty: 'easy' }, EVENTS.passSalvage));
+    expect(easy.salvage).toBeGreaterThan(after.salvage);
   });
-
   it('a mined convoy hurts the treads; a clean one only pays', () => {
     const mined = atEvent('convoy', seedFor('convoy', 0, 1));
     const after = chooseEventOption(mined, 0);
@@ -164,6 +203,167 @@ describe('choosing', () => {
     expect(out.title).toBe('Stray supply drop');
     expect(out.lines).toContain('+1 action at the next depot');
     expect(lastEventOutcome(newRun(1))).toBeNull();
+  });
+});
+
+describe('nothing useless is offered (user request, Nov 2026)', () => {
+  const labels = (run: RunState) => eventOptions(run).map((i) => MAP_EVENTS[nodeAt(run.map, run.at!)!.event!.id].options[i]!.label);
+  /** The run with its Behemoth changed in place. */
+  const withHull = (run: RunState, change: (s: RunState['behemoth']) => void): RunState => {
+    const behemoth = structuredClone(run.behemoth);
+    change(behemoth);
+    return { ...run, behemoth };
+  };
+
+  it('a whole hull is offered no repairs: the derelict has upgrades for it instead', () => {
+    const whole = atEvent('hulk');
+    expect(partShare(whole.behemoth, 'treads')).toBe(1);
+    expect(partShare(whole.behemoth, 'armor')).toBe(1);
+    expect(labels(whole)).toEqual(['Fit its glacis', 'Take its running gear', 'Break it up for scrap', 'Drive on']);
+    // An option not on offer can't be taken.
+    expect(canChoose(whole, 0)).toBe(false);
+    expect(chooseEventOption(whole, 0)).toBe(whole);
+  });
+
+  it('worn treads bring the tread repair; worn armor the plating; only the first three that apply are shown', () => {
+    const treads = withHull(atEvent('hulk'), (s) => (s.treads *= EVENTS.worn.treads));
+    expect(labels(treads)).toEqual(['Cannibalize its treads', 'Fit its glacis', 'Take its running gear', 'Drive on']);
+    const barely = withHull(atEvent('hulk'), (s) => (s.treads *= EVENTS.worn.treads + 0.05));
+    expect(labels(barely)).not.toContain('Cannibalize its treads');
+    const both = withHull(treads, (s) => (s.armor.frontLeft = 0));
+    expect(partShare(both.behemoth, 'armor')).toBeLessThanOrEqual(EVENTS.worn.armor);
+    expect(labels(both)).toEqual(['Cannibalize its treads', 'Strip its plating', 'Fit its glacis', 'Drive on']);
+    expect(EVENTS.maxOptions).toBe(3);
+  });
+
+  it('the scavengers sell a field repair only to a hull that needs one', () => {
+    expect(labels(atEvent('scavengers'))).not.toContain('Buy a field repair');
+    expect(labels(withHull(atEvent('scavengers'), (s) => (s.treads *= 0.5)))).toContain('Buy a field repair');
+    expect(labels(withHull(atEvent('scavengers'), (s) => (s.armor.rear = 0, s.armor.left = 0)))).toContain('Buy a field repair');
+  });
+
+  it('the dump offers to rearm only when the racks are low; full, it still has two things to do', () => {
+    const full = atEvent('dump');
+    expect(munitionsShare(full.behemoth)).toBe(1);
+    expect(labels(full)).toEqual(['Haul off what sells', 'Blow it up', 'Drive on']);
+    const low = withHull(full, (s) => s.hardpoints.forEach((h) => h.ammo !== null && (h.ammo = 0)));
+    expect(munitionsShare(low.behemoth)).toBe(0);
+    expect(labels(low)[0]).toBe('Load up');
+    // A Behemoth with no munitions at all has nothing to rearm.
+    const none = withHull(full, (s) => s.hardpoints.forEach((h) => (h.ammo = null)));
+    expect(munitionsShare(none.behemoth)).toBeNull();
+    expect(labels(none)).not.toContain('Load up');
+  });
+
+  it('the orders are decoded while the sector has fog, and plotted once it has none', () => {
+    const run = atEvent('orders');
+    const fogged = structuredClone(run);
+    const ahead = fogged.map.sectors[0]!.nodes.find((n) => n.battle && onRouteFrom(fogged.map, fogged.at, { sector: 0, node: n.id }))!;
+    ahead.battle!.fog = ['doctrine'];
+    expect(labels(fogged)).toEqual(['Decode the traffic', 'Send false orders', 'Drive on']);
+    const clear = structuredClone(run);
+    revealSector(clear.map, 0);
+    expect(labels(clear)).toEqual(['Plot their reliefs', 'Send false orders', 'Drive on']);
+    // Gen 3 sensors already see through all of it.
+    expect(labels(withHull(fogged, (s) => (s.grades.sensors = 3)))[0]).toBe('Plot their reliefs');
+  });
+
+  it('every event offers something besides driving on, whatever state the Behemoth is in', () => {
+    for (const id of MAP_EVENT_IDS) {
+      const whole = atEvent(id);
+      const wrecked = withHull(whole, (s) => {
+        s.treads *= 0.2;
+        for (const arc of Object.keys(s.armor) as (keyof typeof s.armor)[]) s.armor[arc] = 0;
+        s.hardpoints.forEach((h) => h.ammo !== null && (h.ammo = 0));
+      });
+      // Every upgrade an event could give already taken as far as it goes (and the hull whole).
+      const top = DEPOT.maxModLevel + EVENTS.overLimit;
+      const maxed = atEvent(id, 3, 200, { grades: {}, mods: { 'armor.front': { plate: top }, treads: { harden: top, load: top }, turret: { traverse: top }, magazine: { harden: top }, reactor: { capacitor: top } } });
+      expect(partShare(maxed.behemoth, 'armor')).toBe(1);
+      for (const opt of MAP_EVENTS[id].options) {
+        if (opt.outcomes.some((o) => o.effects.some((e) => e.kind === 'mod'))) expect(optionOpen(maxed, opt), opt.label).toBe(false);
+      }
+      for (const run of [whole, wrecked, maxed]) {
+        const offered = eventOptions(run);
+        expect(offered.length, id).toBeGreaterThanOrEqual(2);
+        expect(offered.length, id).toBeLessThanOrEqual(EVENTS.maxOptions + 1);
+        expect(offered.at(-1), id).toBe(MAP_EVENTS[id].options.length - 1);
+      }
+    }
+  });
+});
+
+describe('upgrades past the limit (user request, Nov 2026)', () => {
+  const glacis = MAP_EVENTS.hulk.options.findIndex((o) => o.label === 'Fit its glacis');
+
+  it('an event gives a level of a mod track for nothing, and the armor it adds arrives whole', () => {
+    const run = atEvent('hulk');
+    const before = run.behemoth.armor.frontLeft;
+    const after = chooseEventOption(run, glacis);
+    expect(after.behemoth.mods['armor.front']).toEqual({ plate: 1 });
+    expect(after.behemoth.armor.frontLeft).toBeCloseTo(before * (1 + TRACKS.plate.per));
+    expect(after.salvage).toBe(run.salvage);
+    expect(lastEventOutcome(after)!.lines[0]).toBe(`Front armor: Plate 1/${DEPOT.maxModLevel} (+20% armor, +${TRACKS.plate.mass} t)`);
+  });
+
+  it("it goes one level past the depot's cap, where the depot itself sells no more, and the save keeps it", () => {
+    const capped = atEvent('hulk');
+    capped.behemoth.mods['armor.front'] = { plate: DEPOT.maxModLevel };
+    expect(modRoom(capped.behemoth, 'armor.front', 'plate')).toBe(0);
+    expect(modRoom(capped.behemoth, 'armor.front', 'plate', EVENTS.overLimit)).toBe(1);
+    const after = chooseEventOption(capped, glacis);
+    expect(after.behemoth.mods['armor.front']).toEqual({ plate: DEPOT.maxModLevel + 1 });
+    expect(lastEventOutcome(after)!.lines[0]).toContain(`Plate ${DEPOT.maxModLevel + 1}/${DEPOT.maxModLevel}`);
+    expect(parseRun(serializeRun(after))).toEqual(after);
+    // The depot won't add to it, and it's in the hull's numbers in battle.
+    const depot = { ...after, next: 'depot' as const, depot: openDepot(after, after.behemoth) };
+    expect(quote(depot, { kind: 'mod', part: 'armor.front', track: 'plate' })).toEqual({ ok: false, reason: 'Maxed' });
+    const b = restoreBehemoth(after.behemoth, 0, 0);
+    expect(b.armor.frontLeft.max).toBe(Math.round(restoreBehemoth(newRun(3).behemoth, 0, 0).armor.frontLeft.max * (1 + (DEPOT.maxModLevel + 1) * TRACKS.plate.per)));
+    // Two past the cap is not a save this game wrote.
+    const bad = structuredClone(after);
+    bad.behemoth.mods['armor.front'] = { plate: DEPOT.maxModLevel + 2 };
+    expect(parseRun(serializeRun(bad))).toBeNull();
+  });
+
+  it('once a track is a level past the cap, the option is no longer offered', () => {
+    const full = atEvent('hulk');
+    full.behemoth.mods['armor.front'] = { plate: DEPOT.maxModLevel + EVENTS.overLimit };
+    expect(eventOptions(full)).not.toContain(glacis);
+    expect(chooseEventOption(full, glacis)).toBe(full);
+  });
+
+  it('every upgrade an event gives can be taken on a stock Behemoth', () => {
+    for (const id of MAP_EVENT_IDS) {
+      MAP_EVENTS[id].options.forEach((opt, i) => {
+        const mods = opt.outcomes.flatMap((o) => o.effects).filter((e) => e.kind === 'mod');
+        if (mods.length === 0) return;
+        const run = atEvent(id, 3, 500);
+        expect(canChoose(run, i), `${id}: ${opt.label}`).toBe(true);
+        const after = chooseEventOption(run, i);
+        for (const e of mods) if (e.kind === 'mod') expect(after.behemoth.mods[e.part]?.[e.track], `${id}: ${opt.label}`).toBe(1);
+      });
+    }
+  });
+});
+
+describe('events follow battles (user request, Nov 2026)', () => {
+  it('every node leading into an event is a battle: never a depot, never another event', () => {
+    let events = 0;
+    for (const seed of SEEDS) {
+      for (const sectors of [1, 3, 5]) {
+        for (const sector of generateMap(seed, null, sectors).sectors) {
+          for (const n of sector.nodes) {
+            if (n.kind !== 'event') continue;
+            events++;
+            const before = sector.nodes.filter((p) => p.next.includes(n.id));
+            expect(before.length).toBeGreaterThan(0);
+            for (const p of before) expect(p.kind, `seed ${seed}`).toBe('battle');
+          }
+        }
+      }
+    }
+    expect(events).toBeGreaterThan(SEEDS.length);
   });
 });
 

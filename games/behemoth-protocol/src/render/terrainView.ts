@@ -43,6 +43,11 @@ export class TerrainView {
   private readonly tiles: string;
   private readonly clumps: string;
 
+  /** The battle's sheet of raised overlays (trees, cars, …), for what else draws from it (civilian cars under way). */
+  get overlaySheet(): string {
+    return this.clumps;
+  }
+
   /** @param wanted a look id to use instead of the seed's (the `?look=` playtest shortcut). */
   constructor(
     private readonly scene: Phaser.Scene,

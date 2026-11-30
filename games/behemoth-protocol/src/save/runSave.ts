@@ -9,8 +9,8 @@ import { CONDITIONS } from '../content/conditions';
 import { DOCTRINES } from '../content/doctrines';
 import { ENEMIES } from '../content/enemies';
 import { MAP_EVENTS, type MapEventId } from '../content/mapEvents';
-import { DEPOT } from '../content/tuning';
-import { GRADES, trackMax, TRACKS, type TrackId } from '../content/upgrades';
+import { DEPOT, EVENTS } from '../content/tuning';
+import { GRADES, trackLimit, TRACKS, type TrackId } from '../content/upgrades';
 import { TRAILER_MODULES } from '../content/trailer';
 import { BINDINGS, SHELL_TYPES, WEAPONS } from '../content/weapons';
 import { callsignFor, RUN_NEXT, type RunState } from '../sim/run';
@@ -33,9 +33,10 @@ export const RUN_SAVE_KEY = 'behemoth-protocol/run';
  * 12: conditions on battle nodes, event nodes (and `next: 'event'`), and the last event's result.
  * 13: one Plate mod for both front armor halves (`armor.front`), and the treads' Load mod (no
  * migration needed for that: an older save has none). 14: the unit kinds seen so far in the run.
- * 15: the run's difficulty. Older saves are migrated on load.
+ * 15: the run's difficulty. 16: the events' options renumbered (the last event decided is dropped
+ * from an older save), and a mod level past the depot's cap allowed. Older saves are migrated on load.
  */
-export const RUN_SAVE_VERSION = 15;
+export const RUN_SAVE_VERSION = 16;
 
 /** The slice of the Storage API the save needs, so tests can pass a plain map. */
 export interface StorageLike {
@@ -64,7 +65,7 @@ export function parseRun(text: string): RunState | null {
   }
   if (!isObject(file)) return null;
   const v = file['version'];
-  const migrations = [fromV1, fromV2, fromV3, fromV4, fromV5, fromV6, fromV7, fromV8, fromV9, fromV10, fromV11, fromV12, fromV13, fromV14];
+  const migrations = [fromV1, fromV2, fromV3, fromV4, fromV5, fromV6, fromV7, fromV8, fromV9, fromV10, fromV11, fromV12, fromV13, fromV14, fromV15];
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > RUN_SAVE_VERSION) return null;
   const run = migrations.slice(v - 1).reduce((r, migrate) => migrate(r), file['run']);
   return isRun(run) ? run : null;
@@ -245,6 +246,16 @@ export function fromV14(run: unknown): unknown {
   return { ...run, difficulty: 'hard' };
 }
 
+/**
+ * Version 15 predates the events' rework (Nov 2026): their options were renumbered, so the last
+ * event decided is forgotten (it only fed the map's panel). The map, and any event the run is
+ * standing at, stay as they were drawn.
+ */
+export function fromV15(run: unknown): unknown {
+  if (!isObject(run)) return run;
+  return { ...run, lastEvent: null };
+}
+
 export function loadRun(storage: StorageLike | null = browserStorage()): RunState | null {
   const text = safe(() => storage?.getItem(RUN_SAVE_KEY) ?? null, null);
   return text === null ? null : parseRun(text);
@@ -422,7 +433,7 @@ function isUpgrades(grades: unknown, mods: unknown): boolean {
     (tracks) =>
       isObject(tracks) &&
       Object.entries(tracks).every(
-        ([t, level]) => t in TRACKS && Number.isInteger(level) && (level as number) >= 0 && (level as number) <= trackMax(t as TrackId, DEPOT.maxModLevel),
+        ([t, level]) => t in TRACKS && Number.isInteger(level) && (level as number) >= 0 && (level as number) <= trackLimit(t as TrackId, DEPOT.maxModLevel, EVENTS.overLimit),
       ),
   );
 }

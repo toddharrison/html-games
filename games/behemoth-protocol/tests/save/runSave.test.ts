@@ -70,6 +70,15 @@ describe('run save', () => {
     expect(loadRun(store)).toBeNull();
   });
 
+  it('migrates a version 15 save: the last event decided is forgotten (its options were renumbered)', () => {
+    const run = { ...newRun(4), lastEvent: { id: 'dump' as const, option: 1, outcome: 0 } };
+    const loaded = parseRun(JSON.stringify({ version: 15, run }))!;
+    expect(loaded.lastEvent).toBeNull();
+    expect(loaded.map).toEqual(run.map);
+    // This version's own saves keep theirs.
+    expect(parseRun(serializeRun(run))!.lastEvent).toEqual(run.lastEvent);
+  });
+
   it('rejects other versions, garbage, and malformed runs', () => {
     expect(parseRun('not json')).toBeNull();
     expect(parseRun(JSON.stringify({ version: 999, run: newRun(1) }))).toBeNull();

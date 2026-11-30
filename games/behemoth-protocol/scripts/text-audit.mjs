@@ -170,33 +170,39 @@ const MAP_STAGE = `
   const event = nodes.find((n) => n.kind === 'event');
   if (event) {
     const { MAP_EVENTS } = await load('/src/content/mapEvents.ts');
-    const { chooseEventOption, currentEvent } = await load('/src/sim/mapEvents.ts');
-    const { enterMapNode } = await load('/src/sim/run.ts');
+    // Every outcome of every option, as the map's panel reports it (set straight into the run: an
+    // option is only offered to a Behemoth it's of use to, and this one is whole).
     for (const id of Object.keys(MAP_EVENTS)) {
-      MAP_EVENTS[id].options.forEach((_, i) => state('after event ' + id + ' option ' + (i + 1), async () => {
+      MAP_EVENTS[id].options.forEach((opt, i) => opt.outcomes.forEach((_, k) => state('after event ' + id + ' option ' + (i + 1) + ' outcome ' + (k + 1), async () => {
         const map = structuredClone(run.map);
         map.sectors[m.sector].nodes[event.id].event = { ...event.event, id };
         const here = { sector: m.sector, node: event.id };
-        let r = { ...run, map, at: here, path: [here], next: 'event', salvage: 500 };
-        if (!currentEvent(r)) return;
-        r = chooseEventOption(r, i);
-        await restart('map', { ...m.ctx, run: r });
-      }));
+        await restart('map', { ...m.ctx, run: { ...run, map, at: here, path: [here], next: 'map', salvage: 500, lastEvent: { id, option: i, outcome: k } } });
+      })));
     }
   }
 `;
 
-/** An event: each option selected, with and without the salvage for it, then each option's outcome. */
+/**
+ * An event: each option on offer selected, with and without the salvage for it, then its outcome;
+ * for the Behemoth as it is, and again worn down with empty racks (the repairs and rearming are
+ * only offered to a hull that needs them).
+ */
 const EVENT_STAGE = `
   const e = scene('event');
   const ctx = e.ctx;
-  const { MAP_EVENTS } = await load('/src/content/mapEvents.ts');
-  const { currentEvent } = await load('/src/sim/mapEvents.ts');
-  const count = MAP_EVENTS[currentEvent(ctx.run).id].options.length;
-  for (let i = 0; i < count; i++) {
-    state('option ' + (i + 1), async () => { await restart('event', ctx); scene('event').pick(i); });
-    state('option ' + (i + 1) + ', no salvage', async () => { await restart('event', { ...ctx, run: { ...ctx.run, salvage: 0 } }); scene('event').pick(i); });
-    state('outcome ' + (i + 1), async () => { await restart('event', { ...ctx, run: { ...ctx.run, salvage: 9999 } }); scene('event').pick(i); scene('event').confirm(); });
+  const worn = structuredClone(ctx.run);
+  worn.behemoth.treads *= 0.3;
+  for (const arc of Object.keys(worn.behemoth.armor)) worn.behemoth.armor[arc] = 0;
+  for (const h of worn.behemoth.hardpoints) if (h.ammo !== null) h.ammo = 0;
+  for (const [label, run] of [['', ctx.run], [', worn hull', worn]]) {
+    await restart('event', { ...ctx, run });
+    const count = scene('event').offered.length;
+    for (let i = 0; i < count; i++) {
+      state('option ' + (i + 1) + label, async () => { await restart('event', { ...ctx, run }); scene('event').pick(i); });
+      state('option ' + (i + 1) + label + ', no salvage', async () => { await restart('event', { ...ctx, run: { ...run, salvage: 0 } }); scene('event').pick(i); });
+      state('outcome ' + (i + 1) + label, async () => { await restart('event', { ...ctx, run: { ...run, salvage: 9999 } }); scene('event').pick(i); scene('event').confirm(); });
+    }
   }
 `;
 
@@ -250,7 +256,7 @@ const BATTLE_STAGE = `
 const visits = [
   { name: 'title', path: '/', before: TITLE_SAVES, stage: TITLE_STAGE },
   ...[3, 11].flatMap((seed) => [1, 2, 3].map((n) => ({ name: `map sector ${n} seed ${seed}`, path: `/?seed=${seed}&map=${n}&sectors=5`, stage: MAP_STAGE }))),
-  ...['convoy', 'orders', 'hulk', 'dump', 'drop', 'scavengers'].map((id) => ({ name: `event ${id}`, path: `/?seed=3&event=${id}`, stage: EVENT_STAGE })),
+  ...['convoy', 'orders', 'hulk', 'dump', 'drop', 'scavengers', 'workshop', 'relay', 'deserters', 'vault'].map((id) => ({ name: `event ${id}`, path: `/?seed=3&event=${id}`, stage: EVENT_STAGE })),
   { name: 'depot stock hull', path: '/?seed=3&depot=3', stage: DEPOT_STAGE },
   { name: 'depot full hull', path: `/?seed=5&depot=6&${FULL}&grades=reactor:2,fireControl:2&mods=turret.traverse:2,reactor.capacitor:1`, stage: DEPOT_STAGE },
   ...['won', 'failed', 'destroyed'].map((o) => ({ name: `summary ${o}`, path: `/?seed=3&summary=${o}&sectors=5`, stage: SUMMARY_STAGE })),

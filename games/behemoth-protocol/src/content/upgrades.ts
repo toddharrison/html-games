@@ -111,6 +111,15 @@ export function trackMax(track: TrackId, fallback: number): number {
   return TRACKS[track].max ?? fallback;
 }
 
+/**
+ * The most levels a track can ever hold: `over` past the depot's cap for a track on the general
+ * cap (an event's find, `EVENTS.overLimit`), and never past a cap of its own (the Auto link and
+ * the Breaker are one level, and that's all there is of them).
+ */
+export function trackLimit(track: TrackId, fallback: number, over: number): number {
+  return trackMax(track, fallback) + (TRACKS[track].max === undefined ? over : 0);
+}
+
 /** Grades fitted per core component (missing = Gen 1). */
 export type Grades = Partial<Record<CoreComponent, UpgradeGen>>;
 /** Mod levels by part id (a core component, a hardpoint slot, or `armorPart(arc)`), then track. */

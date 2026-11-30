@@ -12,6 +12,7 @@ import {
   type PlayerCommand,
 } from './behemoth';
 import { resolveBehemothCollisions, resolveTrailerCollisions } from './collision';
+import { stepCivilians, type Civilian } from './civilians';
 import { stepConcealment } from './concealment';
 import { createCondition, stepCondition, type ConditionState } from './conditions';
 import type { ConditionId } from '../content/conditions';
@@ -86,6 +87,9 @@ export interface World {
   projectiles: Projectile[];
   /** Jettisoned trailers lying in the track (SPEC §5.5). */
   mines: Mine[];
+  /** Civilian cars under way (sim/civilians.ts), and the tiles of cars that have already had their turn. */
+  civilians: Civilian[];
+  civilianSpent: Set<number>;
   /** Repair drones out of their bays. */
   drones: Drone[];
   /** Plasma burning on the ground (SPEC §6). */
@@ -195,6 +199,8 @@ export function createWorld(opts: WorldOptions): World {
     enemies: [],
     projectiles: [],
     mines: [],
+    civilians: [],
+    civilianSpent: new Set(),
     drones: [],
     pools: [],
     spills: [],
@@ -299,6 +305,7 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   stepLightning(w);
   stepHazards(w, dt);
   stepMines(w, dt);
+  if (!w.dev.frozen) stepCivilians(w, dt);
   stepConcealment(w, dt);
   // Buildings knocked down this step pay out (SPEC §8.1).
   for (const d of w.terrain.takeSalvageDrops()) paySalvage(w, d.x, d.y, d.amount, 'tile');

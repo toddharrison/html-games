@@ -5,7 +5,7 @@ import { DEPOT_WEAPONS } from '../../src/content/depot';
 import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { applyAction, loadOf, onBoard, openDepot, quote, type DepotAction } from '../../src/sim/depot';
 import { loadMass, speedLimits } from '../../src/sim/behemoth';
-import { newRun, leaveDepot, restoreBehemoth, type RunState } from '../../src/sim/run';
+import { newRun, leaveDepot, restoreBehemoth, unusedActionsWorth, type RunState } from '../../src/sim/run';
 import { parseRun, serializeRun } from '../../src/save/runSave';
 
 const c = CHASSIS.class2;
@@ -228,6 +228,45 @@ describe('depot actions', () => {
     run = applyAction(run, { kind: 'install', slot: 'flankR', stock: 1 });
     expect(parseRun(serializeRun(run))).toEqual(run);
     expect(leaveDepot(run).depot).toBeNull();
+  });
+});
+
+describe('trading actions in (user request, Nov 2026)', () => {
+  it('an action can be handed back for salvage, one at a time, until none are left', () => {
+    let run = atDepot(100);
+    expect(quote(run, { kind: 'trade' })).toEqual({ ok: true, salvage: -DEPOT.actionSalvage, actions: 1 });
+    run = applyAction(run, { kind: 'trade' });
+    expect(run.salvage).toBe(100 + DEPOT.actionSalvage);
+    expect(run.depot!.actions).toBe(DEPOT.actions - 1);
+    // Nothing on the Behemoth changes.
+    expect(run.behemoth).toEqual(atDepot(100).behemoth);
+    for (let i = 1; i < DEPOT.actions; i++) run = applyAction(run, { kind: 'trade' });
+    expect(run.depot!.actions).toBe(0);
+    expect(run.salvage).toBe(100 + DEPOT.actions * DEPOT.actionSalvage);
+    expect(quote(run, { kind: 'trade' })).toEqual({ ok: false, reason: 'No actions left' });
+    expect(applyAction(run, { kind: 'trade' })).toBe(run);
+  });
+
+  it('rolling out trades in every action still unused, supply caches included', () => {
+    const run = atDepot(100);
+    expect(unusedActionsWorth(run)).toBe(DEPOT.actions * DEPOT.actionSalvage);
+    expect(leaveDepot(run)).toMatchObject({ next: 'map', depot: null, salvage: 100 + DEPOT.actions * DEPOT.actionSalvage });
+    // Two used, and a cache's extra one: four left.
+    let used: RunState = { ...run, depot: { ...run.depot!, actions: DEPOT.actions + 1, total: DEPOT.actions + 1 } };
+    used.behemoth.treads = 40;
+    used = applyAction(used, { kind: 'repair', component: 'treads' });
+    used = applyAction(used, { kind: 'trade' });
+    expect(leaveDepot(used).salvage).toBe(used.salvage + (DEPOT.actions - 1) * DEPOT.actionSalvage);
+    // With none left there's nothing to trade, and away from a depot nothing at all.
+    const spent = { ...run, depot: { ...run.depot!, actions: 0 } };
+    expect(leaveDepot(spent).salvage).toBe(100);
+    expect(unusedActionsWorth({ ...run, depot: null })).toBe(0);
+  });
+
+  it('trading by hand and letting the depot do it come to the same salvage', () => {
+    let byHand = atDepot(0);
+    for (let i = 0; i < DEPOT.actions; i++) byHand = applyAction(byHand, { kind: 'trade' });
+    expect(leaveDepot(byHand).salvage).toBe(leaveDepot(atDepot(0)).salvage);
   });
 });
 

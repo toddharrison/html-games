@@ -53,6 +53,46 @@ describe('ramming', () => {
     expect(worn(b).left).toBeGreaterThan(0);
   });
 
+  it('trees and hedges cost the hull nothing, and never flash the treads (user request, Nov 2026)', () => {
+    for (const mat of ['forest', 'hedgerow'] as const) {
+      const w = world();
+      const b = w.behemoth;
+      const before = { treads: b.treads.hp, vx: b.vx };
+      const c = aheadCol(w, 1);
+      for (let r = 0; r < ROWS; r++) for (let k = 0; k < 6; k++) setTile(w, c + k, r, mat);
+      const events: SimEvent[] = [];
+      for (let i = 0; i < 240; i++) {
+        steps(w, 1);
+        events.push(...w.events);
+        w.events.length = 0;
+      }
+      expect(w.terrain.tile(c + 2, Math.floor(b.y / TS))!.state, mat).toBe('flattened');
+      expect(b.treads.hp, mat).toBe(before.treads);
+      expect(events.some((e) => e.type === 'componentDamaged' || e.type === 'collision'), mat).toBe(false);
+      expect(b.vx, mat).toBeCloseTo(before.vx);
+    }
+  });
+
+  it('rubble is as hard on the plate as a light obstacle, and a third as hard on the treads (user request, Nov 2026)', () => {
+    const hit = (cls: 'rubble' | 'light') => {
+      const b = world().behemoth;
+      const armor = b.armor.frontLeft.hp + b.armor.frontRight.hp;
+      const vx = b.vx;
+      applyObstacle(b, cls, [], b.x + 30, b.y);
+      return { treads: b.treads.max - b.treads.hp, armor: armor - b.armor.frontLeft.hp - b.armor.frontRight.hp, dip: vx - b.vx };
+    };
+    const rubble = hit('rubble');
+    const light = hit('light');
+    expect(rubble.treads).toBeGreaterThan(0);
+    expect(rubble.treads).toBeCloseTo(light.treads / 3);
+    expect(rubble.armor).toBeCloseTo(light.armor);
+    expect(rubble.dip).toBeCloseTo(light.dip);
+    // A building shot down is rubble; so are the stumps of a wall, a bunker, a factory, a wreck, and broken rock.
+    for (const mat of ['building', 'wall', 'bunker', 'factory', 'wreck', 'rock'] as const) expect(MATERIALS[mat].obstacle.destroyed, mat).toBe('rubble');
+    // A parked car is still a car.
+    expect(MATERIALS.car.obstacle.destroyed).toBe('light');
+  });
+
   it('splits a dead-center ram evenly over both halves', () => {
     const b = world().behemoth;
     applyObstacle(b, 'heavy', [], b.x + 30, b.y);

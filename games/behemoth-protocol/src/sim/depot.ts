@@ -3,7 +3,7 @@ import { ARMOR_ARCS, CHASSIS, HARDPOINT_SIZES, type ChassisDef, type CoreCompone
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_TRACKS, DEPOT_WEAPONS } from '../content/depot';
 import { moduleLoads, TRAILER_MODULES, type ModuleId } from '../content/trailer';
 import { DEPOT } from '../content/tuning';
-import { armorArcsOf, trackMax, TRACKS, type Gen, type PartKind, type TrackId, type UpgradeGen } from '../content/upgrades';
+import { armorArcsOf, trackLimit, trackMax, TRACKS, type Gen, type PartKind, type TrackId, type UpgradeGen } from '../content/upgrades';
 import { shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import {
   allowedBindings,
@@ -95,7 +95,9 @@ export type DepotAction =
   /** Replace a core component with a higher grade from the stock; the old one sells back (SPEC §5.6). */
   | { kind: 'installGrade'; stock: number }
   /** Buy the next level of a mod track on a part (a core component, hardpoint slot, or `armorPart(arc)`). */
-  | { kind: 'mod'; part: string; track: TrackId };
+  | { kind: 'mod'; part: string; track: TrackId }
+  /** Hand an action back for salvage (`DEPOT.actionSalvage`); leaving does it for every action left. */
+  | { kind: 'trade' };
 
 /**
  * `salvage` is the net cost: negative when the action pays out (taking parts off). `partial` is
@@ -439,6 +441,8 @@ export function quote(run: RunState, action: DepotAction): Quote {
   let partialRate: number | null = null;
 
   switch (action.kind) {
+    case 'trade':
+      return depot.actions < 1 ? no('No actions left') : { ok: true, salvage: -DEPOT.actionSalvage, actions: 1 };
     case 'bind': {
       const h = hardpoint(s, action.slot);
       const def = slotDef(s, action.slot);
@@ -580,6 +584,8 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
   const c = fittedChassis(s);
 
   switch (action.kind) {
+    case 'trade':
+      break;
     case 'bind': {
       const h = hardpoint(s, action.slot)!;
       h.binding = action.binding === defaultBindingFor(WEAPONS[h.weapon!], slotDef(s, action.slot)!) ? null : action.binding;
@@ -713,16 +719,32 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       }
       break;
     }
-    case 'mod': {
-      const before = partMax(s, c, action.part);
-      s.mods[action.part] = { ...s.mods[action.part], [action.track]: (s.mods[action.part]?.[action.track] ?? 0) + 1 };
-      // The part keeps the share of integrity it had: a wreck stays a wreck.
-      const after = partMax(s, fittedChassis(s), action.part);
-      if (before && after && after !== before) scaleHp(s, action.part, after / before);
+    case 'mod':
+      raiseMod(s, action.part, action.track);
       break;
-    }
   }
   return { ...run, salvage: run.salvage - q.salvage, behemoth: s, depot };
+}
+
+/**
+ * One more level of a mod track on a part of `s` (in place), whatever its cap: the depot checks
+ * the cap before it sells one (`quote`), and an event may go a level past it (`modRoom`). The part
+ * keeps the share of integrity it had: a wreck stays a wreck.
+ */
+export function raiseMod(s: BehemothSnapshot, part: string, track: TrackId): void {
+  const before = partMax(s, fittedChassis(s), part);
+  s.mods[part] = { ...s.mods[part], [track]: (s.mods[part]?.[track] ?? 0) + 1 };
+  const after = partMax(s, fittedChassis(s), part);
+  if (before && after && after !== before) scaleHp(s, part, after / before);
+}
+
+/**
+ * Levels a mod track on a part can still take, counting `over` levels past the depot's cap (an
+ * event's find, `EVENTS.overLimit`); 0 when the track doesn't go on the part at all.
+ */
+export function modRoom(s: BehemothSnapshot, part: string, track: TrackId, over = 0): number {
+  if (!tracksOf(s, part).includes(track)) return 0;
+  return Math.max(0, trackLimit(track, DEPOT.maxModLevel, over) - (s.mods[part]?.[track] ?? 0));
 }
 
 /**

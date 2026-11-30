@@ -2,13 +2,14 @@ import Phaser from 'phaser';
 import { RESOLUTION } from '../config';
 import { ARMOR_ARCS } from '../content/chassis';
 import { MAP_EVENTS } from '../content/mapEvents';
+import { EVENTS } from '../content/tuning';
 import { integrityColor } from '../render/cutaway';
 import { MAP_ICON, mapIconSheet } from '../render/mapArt';
 import { below, uiRow, uiText, type TextStyle } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
-import { canChoose, chooseEventOption, currentEvent, lastEventOutcome } from '../sim/mapEvents';
+import { canChoose, chooseEventOption, currentEvent, eventOptions, lastEventOutcome } from '../sim/mapEvents';
 import { treadIntegrity } from '../sim/behemoth';
-import { restoreBehemoth } from '../sim/run';
+import { restoreBehemoth, salvageGain } from '../sim/run';
 import { checkpoint, enterNode, type RunContext } from './flow';
 import { fitCamera } from './screen';
 import { usingPad } from '../input/gamepad';
@@ -23,6 +24,8 @@ import { padMenu } from '../input/padMenu';
 export class EventScene extends Phaser.Scene {
   private ctx!: RunContext;
   private ui: Phaser.GameObjects.GameObject[] = [];
+  /** The options on offer, as indexes into the event's own list (`eventOptions`); `selected` is a row of it. */
+  private offered: number[] = [];
   private selected = 0;
   private decided = false;
 
@@ -44,7 +47,9 @@ export class EventScene extends Phaser.Scene {
       return;
     }
     const kb = this.input.keyboard!;
-    const count = MAP_EVENTS[ev.id].options.length;
+    // What's on offer: the options of use to the Behemoth as it stands, then driving on.
+    this.offered = eventOptions(this.ctx.run);
+    const count = this.offered.length;
     const keys = ['ONE', 'TWO', 'THREE', 'FOUR'];
     for (let i = 0; i < count && i < keys.length; i++) kb.on(`keydown-${keys[i]}`, () => this.pick(i));
     kb.on('keydown-UP', () => this.pick((this.selected + count - 1) % count));
@@ -82,8 +87,9 @@ export class EventScene extends Phaser.Scene {
       enterNode(this, this.ctx);
       return;
     }
-    if (!canChoose(this.ctx.run, this.selected)) return;
-    this.ctx = { ...this.ctx, run: chooseEventOption(this.ctx.run, this.selected) };
+    const option = this.offered[this.selected];
+    if (option === undefined || !canChoose(this.ctx.run, option)) return;
+    this.ctx = { ...this.ctx, run: chooseEventOption(this.ctx.run, option) };
     this.decided = true;
     checkpoint(this.ctx);
     this.draw();
@@ -132,13 +138,17 @@ export class EventScene extends Phaser.Scene {
     }
 
     // The options: numbered rows, the selected one framed. A row is as tall as its text.
-    def.options.forEach((opt, i) => {
-      const ok = canChoose(run, i);
+    const pass = def.options.length - 1;
+    this.offered.forEach((option, i) => {
+      const opt = def.options[option]!;
+      const ok = canChoose(run, option);
       const sel = i === this.selected;
       const top = y - 3;
       const cost = opt.cost ? `  (${opt.cost} salvage)` : '';
       const label = this.text(x, y, `${i + 1}  ${opt.label}${cost}`, !ok ? PAL.hudDim : sel ? PAL.glow : PAL.hudText, { width: w });
-      const hint = this.text(x + 12, below(label), ok ? opt.hint : `Not enough salvage. ${opt.hint}`, PAL.hudDim, { width: w - 12 });
+      // Driving on says what it pays (with the difficulty's bonus, as the result will).
+      const says = option === pass ? `${opt.hint} +${salvageGain(run, EVENTS.passSalvage)} salvage.` : opt.hint;
+      const hint = this.text(x + 12, below(label), ok ? says : `Not enough salvage. ${says}`, PAL.hudDim, { width: w - 12 });
       y = below(hint, 6);
       const frame = this.add.rectangle(x - 4, top, width - x - 12, y - top - 5).setOrigin(0, 0).setStrokeStyle(1, hex(sel ? PAL.glow : PAL.hudLine), sel ? 1 : 0.6);
       frame.setInteractive({ useHandCursor: true });
@@ -149,7 +159,7 @@ export class EventScene extends Phaser.Scene {
     this.text(
       x,
       height - 16,
-      usingPad() ? 'D-pad to choose, A to decide    B - title' : `1-${def.options.length} or click to choose, Enter to decide    Esc - title`,
+      usingPad() ? 'D-pad to choose, A to decide    B - title' : `1-${this.offered.length} or click to choose, Enter to decide    Esc - title`,
       PAL.hudDim,
       { width: w, lines: 1 },
     );

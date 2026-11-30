@@ -33,7 +33,7 @@ import {
   trailerDef,
   type DepotAction,
 } from '../sim/depot';
-import { currentBiome, leaveDepot, type BehemothSnapshot, type RunState } from '../sim/run';
+import { currentBiome, leaveDepot, unusedActionsWorth, type BehemothSnapshot, type RunState } from '../sim/run';
 import { checkpoint, enterNode, type RunContext } from './flow';
 import { fitCamera } from './screen';
 import { keyLabel, usingPad } from '../input/gamepad';
@@ -511,7 +511,7 @@ export class DepotScene extends Phaser.Scene {
       this.para(
         x,
         y,
-        `Each repair, rearm, install, add-on, or upgrade uses one of the ${DEPOT.actions} depot actions. A repair restores the part fully; treads and armor can be patched partway with what salvage is left. Parts sell for up to ${Math.round(DEPOT.resale * 100)}%. Every part can be upgraded up to ${DEPOT.maxModLevel} times; better core parts turn up for sale.`,
+        `Each repair, rearm, install, add-on, or upgrade uses one of the ${DEPOT.actions} depot actions. A repair restores the part fully; treads and armor can be patched partway with what salvage is left. Parts sell for up to ${Math.round(DEPOT.resale * 100)}%. Every part can be upgraded up to ${DEPOT.maxModLevel} times; better core parts turn up for sale. An action you don't use is traded in for ${DEPOT.actionSalvage} salvage, here or when you roll out.`,
       );
       return;
     }
@@ -892,11 +892,20 @@ export class DepotScene extends Phaser.Scene {
     const y = RESOLUTION.height - 30;
     const left = this.run.depot?.actions ?? 0;
     // Over the buttons, growing upward if it has to wrap.
-    if (this.confirmLeave) this.text(x, y - 5, `${left} ${left === 1 ? 'action' : 'actions'} unused. ${keyLabel('Enter', 'Start')} again to roll out.`, PAL.warn, { width: w, valign: 'bottom' });
-    this.button(x, y, Math.floor(w / 2) - 2, `Undo (${keyLabel('Z', 'Y')})`, '', this.history.length > 0, () => this.undo());
-    // The key is named when the button has room for it.
-    const half = Math.ceil(w / 2) - 2;
-    this.button(x + Math.floor(w / 2) + 2, y, half, firstFit([`Roll out (${keyLabel('Enter', 'Start')})`, 'Roll out'], charsIn(half - 6)), '', true, () => this.leave());
+    if (this.confirmLeave) {
+      const worth = unusedActionsWorth(this.run);
+      this.text(x, y - 5, `${left} ${left === 1 ? 'action' : 'actions'} unused: traded in for ${worth} salvage. ${keyLabel('Enter', 'Start')} again to roll out.`, PAL.warn, { width: w, valign: 'bottom' });
+    }
+    // Undo, trade an action in, roll out. The keys are named when the buttons have room for them.
+    const gap = 3;
+    const undoW = Math.floor((w - 2 * gap) * 0.28);
+    const tradeW = Math.floor((w - 2 * gap - undoW) / 2);
+    const outW = w - 2 * gap - undoW - tradeW;
+    this.button(x, y, undoW, firstFit([`Undo (${keyLabel('Z', 'Y')})`, 'Undo'], charsIn(undoW - 6)), '', this.history.length > 0, () => this.undo());
+    // An action handed back for salvage; rolling out does it for every action still left.
+    const trade = quote(this.run, { kind: 'trade' });
+    this.button(x + undoW + gap, y, tradeW, firstFit(['Trade action', 'Trade'], charsIn(tradeW - 6) - 4), `+${DEPOT.actionSalvage}`, trade.ok, () => this.act({ kind: 'trade' }));
+    this.button(x + undoW + gap + tradeW + gap, y, outW, firstFit([`Roll out (${keyLabel('Enter', 'Start')})`, 'Roll out'], charsIn(outW - 6)), '', true, () => this.leave());
   }
 }
 

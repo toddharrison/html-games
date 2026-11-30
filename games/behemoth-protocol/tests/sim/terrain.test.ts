@@ -67,7 +67,7 @@ describe('destructible tiles', () => {
     t.damage(c, r, 70, events);
     expect(t.tile(c, r)!.state).toBe('destroyed');
     expect(t.blocksShotAt(x, y)).toBe(false);
-    expect(t.obstacleAt(c, r)).toBe('light'); // rubble
+    expect(t.obstacleAt(c, r)).toBe('rubble');
     expect(events.map((e) => e.type)).toEqual(['tileChanged', 'tileChanged']);
   });
 
@@ -76,7 +76,8 @@ describe('destructible tiles', () => {
     t.ensure(0, 16 * 400);
     const [c, r] = findTile(t, 'forest');
     const events: SimEvent[] = [];
-    expect(t.crush(c, r, events)).toBe('trivial');
+    // Trees cost the hull nothing (they're `soft`, like crops).
+    expect(t.crush(c, r, events)).toBe('soft');
     expect(t.tile(c, r)!.state).toBe('flattened');
     expect(t.crush(c, r, events)).toBe('none');
     expect(events).toHaveLength(1);

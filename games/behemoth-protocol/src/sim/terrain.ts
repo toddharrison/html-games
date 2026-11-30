@@ -133,7 +133,7 @@ function scaleOf(rc: Resolved, key: MixKey): number {
 
 /** A single-number mix entry scaled by the approach. */
 function mixOf(rc: Resolved, key: Exclude<MixKey, 'forests' | 'rock'>): number {
-  return rc.biome.mix[key] * scaleOf(rc, key);
+  return rc.biome.mix[key] * scaleOf(rc, key) + (rc.approach?.add?.[key] ?? 0);
 }
 
 /** A whole count with `e` expected: its fraction is the chance of one more. */
@@ -162,6 +162,8 @@ interface Town {
   cols: number;
   rows: number;
   setting: Setting;
+  /** A district of a city that covers the whole field (`ApproachDef.district`): a chunk long, edge to edge. */
+  district?: boolean;
   /** Every cell's lot, column by column (`dc * rows + dr`); null leaves the cell as it was. */
   lots: (Lot | null)[];
 }
@@ -290,7 +292,7 @@ const SALT = {
 } as const;
 
 /** Streams for cosmetic layout (SPEC §4.6 "Settlements"), apart from the ones that place features. */
-const ART_SALT = { town: 0x70a1, yard: 0xfa7d, road: 0x40ad, footbridge: 0xf0b1, trees: 0x7ee5, hall: 0x4a1e, fallback: 0x5f1b } as const;
+const ART_SALT = { town: 0x70a1, yard: 0xfa7d, road: 0x40ad, footbridge: 0xf0b1, trees: 0x7ee5, hall: 0x4a1e, fallback: 0x5f1b, cityRows: 0xc17e, boulevard: 0xb1d0 } as const;
 
 /** `n` gates spread over [a, b), each in its own stretch, so two never merge. */
 function gates(rng: Rng, n: number, width: readonly [number, number], a: number, b: number): [number, number][] {
@@ -315,7 +317,6 @@ function chunkFeatures(seed: number, ci: number, rows: number, rc: Resolved): Fe
   const out: Feature[] = [];
   const baseCol = ci * CHUNK;
   const forestSize = rc.approach?.forestSize ?? 1;
-  const townSize = rc.approach?.townSize ?? 1;
 
   // Forests, towns, then rock, on the original stream in the original order (the temperate
   // baseline keeps the layouts it had before biomes).
@@ -329,10 +330,17 @@ function chunkFeatures(seed: number, ci: number, rows: number, rc: Resolved): Fe
       r: rng.range(g.forestBlobRadius[0], g.forestBlobRadius[1]) * forestSize,
     });
   }
-  const towns = expected(rng, mixOf(rc, 'towns'));
+  // A city is one district to a chunk, edge to edge, in place of the biome's scattered towns: a
+  // town's low houses on the outskirts, the city proper after.
+  if (rc.approach?.district && ci > 0) {
+    const district: Town = { kind: 'town', id: 100, col0: baseCol, row0: 0, cols: CHUNK, rows, setting: ci <= g.city.outskirts ? 'town' : 'city', district: true, lots: [] };
+    district.lots = layoutTown(seed, ci, district, rows, rc);
+    out.push(district);
+  }
+  const towns = rc.approach?.district ? 0 : expected(rng, mixOf(rc, 'towns'));
   for (let i = 0; i < towns; i++) {
-    const cols = Math.round(rng.int(g.townCols[0], g.townCols[1]) * townSize);
-    const trows = Math.min(rows, Math.round(rng.int(g.townRows[0], g.townRows[1]) * (rc.approach?.townWidth ?? townSize)));
+    const cols = rng.int(g.townCols[0], g.townCols[1]);
+    const trows = Math.min(rows, rng.int(g.townRows[0], g.townRows[1]));
     const town: Town = {
       kind: 'town',
       id: 100 + i,
@@ -340,7 +348,7 @@ function chunkFeatures(seed: number, ci: number, rows: number, rc: Resolved): Fe
       row0: rng.int(0, Math.max(0, rows - trows)),
       cols,
       rows: trows,
-      setting: rc.approach?.city ? 'city' : cols * trows < g.settlement.townArea ? 'village' : 'town',
+      setting: cols * trows < g.settlement.townArea ? 'village' : 'town',
       lots: [],
     };
     town.lots = layoutTown(seed, ci, town, rows, rc);
@@ -390,7 +398,7 @@ function chunkFeatures(seed: number, ci: number, rows: number, rc: Resolved): Fe
   // compound of halls (or a farm of tanks waiting to go up) in the only way forward would leave
   // nothing to do but grind through it.
   each('factory', mixOf(rc, 'factories'), (r, id) => {
-    const size = rc.approach?.factorySize ?? townSize;
+    const size = rc.approach?.factorySize ?? 1;
     const cols = Math.round(r.int(g.factory.cols[0], g.factory.cols[1]) * size);
     const frows = Math.min(rows - 4, Math.round(r.int(g.factory.rows[0], g.factory.rows[1]) * size));
     const col0 = baseCol + r.int(0, CHUNK - 1);
@@ -571,16 +579,29 @@ function layoutTown(seed: number, ci: number, f: Town, fieldRows: number, rc: Re
   const g = TERRAIN_GEN.settlement;
   const kind = g[f.setting];
   const plan = SETTLEMENTS[rc.biome.id][f.setting];
-  const cross = streetLines(rng, f.cols, kind.blockCols);
-  const along = streetLines(rng, f.rows, kind.blockRows);
+  const city = TERRAIN_GEN.city;
+  // A district's streets: a cross street at its head (so every district is cut off from the last
+  // by a side road) and more inside it, and the city's own rows for the streets along the field.
+  const cross = f.district ? new Set([0, ...[...streetLines(rng, f.cols - 1, city.blockCols)].map((dc) => dc + 1)]) : streetLines(rng, f.cols, kind.blockCols);
+  const along = f.district ? cityStreets(seed, f.rows) : streetLines(rng, f.rows, kind.blockRows);
+  // Its first cross street is sometimes a main road, two tiles wide.
+  const main = f.district && !cross.has(1) && !cross.has(2) && rng.chance(city.mainCross);
+  if (main) cross.add(1);
+  const rails = f.district ? railRows(seed, ci, fieldRows, rc) : [];
   const lots: (Lot | null | undefined)[] = new Array(f.cols * f.rows).fill(undefined);
   const at = (dc: number, dr: number) => dc * f.rows + dr;
-  const avenue = rc.approach?.avenue;
   for (let dc = 0; dc < f.cols; dc++) {
+    const col = f.col0 + dc;
+    const lane = laneAt(seed, col + 0.5, fieldRows, rc);
+    const avenue = avenueWidth(seed, col, rc);
     for (let dr = 0; dr < f.rows; dr++) {
-      const lane = laneAt(seed, f.col0 + dc + 0.5, fieldRows, rc);
-      if (avenue && Math.abs(f.row0 + dr + 0.5 - lane) < avenue / 2) lots[at(dc, dr)] = street('avenue', rng.chance(g.avenueCars));
-      else if (cross.has(dc) || along.has(dr)) lots[at(dc, dr)] = street('street', !(cross.has(dc) && along.has(dr)) && rng.chance(kind.cars));
+      const off = Math.abs(f.row0 + dr + 0.5 - lane);
+      // A rail line through the city keeps its bed: nothing is built on it.
+      if (rails.includes(f.row0 + dr)) lots[at(dc, dr)] = null;
+      else if (avenue && off < avenue / 2) {
+        // The boulevard is clear down the middle: cars are parked along its curbs.
+        lots[at(dc, dr)] = street('avenue', off > avenue / 2 - 1 && rng.chance(city.edgeCars));
+      } else if (cross.has(dc) || along.has(dr)) lots[at(dc, dr)] = street(main && dc <= 1 ? 'avenue' : 'street', !(cross.has(dc) && along.has(dr)) && rng.chance(kind.cars));
     }
   }
   const fits = (dc: number, dr: number, cols: number, rows: number, b: [number, number, number, number]) => {
@@ -602,6 +623,15 @@ function layoutTown(seed: number, ci: number, f: Town, fieldRows: number, rc: Re
   // Blocks: [c0, c1, r0, r1), biggest first for landmarks.
   const blocks: [number, number, number, number][] = [];
   for (const [c0, c1] of blockRuns(f.cols, cross)) for (const [r0, r1] of blockRuns(f.rows, along)) blocks.push([c0, c1, r0, r1]);
+  // A city gives some whole blocks over to a park, a paved square, or a car park.
+  if (f.district && f.setting === 'city') {
+    for (const b of blocks) {
+      const u = rng.next();
+      const open: OpenLot | null = u < city.park ? 'park' : u < city.park + city.square ? 'plaza' : u < city.park + city.square + city.carPark ? 'lot' : null;
+      if (!open) continue;
+      for (let dc = b[0]; dc < b[1]; dc++) for (let dr = b[2]; dr < b[3]; dr++) if (lots[at(dc, dr)] === undefined) lots[at(dc, dr)] = openLot(open, rc, rng);
+    }
+  }
   const bySize = [...blocks].sort((a, b) => (b[1] - b[0]) * (b[3] - b[2]) - (a[1] - a[0]) * (a[3] - a[2]));
   for (const [id, chance] of Object.entries(plan.landmarks ?? {}) as [StructureId, number][]) {
     if (!rng.chance(chance)) continue;
@@ -634,15 +664,40 @@ function layoutTown(seed: number, ci: number, f: Town, fieldRows: number, rc: Re
           place(pick as StructureId, dc, dr);
           continue;
         }
-        const open = pick as OpenLot;
-        if (open === 'park') lots[at(dc, dr)] = { mat: 'forest', art: { kind: 'tree', species: rc.biome.id === 'desert' ? 'palm' : treeOf(rc, rng.next()) } };
-        else if (open === 'lot') lots[at(dc, dr)] = street('lot', rng.chance(g.lotCars));
-        else if (open === 'plaza') lots[at(dc, dr)] = street('plaza', false);
-        else lots[at(dc, dr)] = open === 'garden' ? { mat: 'farmland' } : null;
+        lots[at(dc, dr)] = openLot(pick as OpenLot, rc, rng);
       }
     }
   }
   return lots.map((l) => l ?? null);
+}
+
+/** An unbuilt lot: a park's tree, a car park's bay (maybe with a car in it), a square's paving, a garden, or nothing. */
+function openLot(open: OpenLot, rc: Resolved, rng: Rng): Lot | null {
+  if (open === 'park') return { mat: 'forest', art: { kind: 'tree', species: rc.biome.id === 'desert' ? 'palm' : treeOf(rc, rng.next()) } };
+  if (open === 'lot') return street('lot', rng.chance(TERRAIN_GEN.settlement.lotCars));
+  if (open === 'plaza') return street('plaza', false);
+  return open === 'garden' ? { mat: 'farmland' } : null;
+}
+
+/** The rows of a city's streets along the field: the same the whole way, so they run on from district to district. */
+function cityStreets(seed: number, rows: number): Set<number> {
+  return streetLines(new Rng(hashSeed(seed, rows, ART_SALT.cityRows)), rows, TERRAIN_GEN.city.blockRows);
+}
+
+/**
+ * How wide the road down the lane is at a column (tiles; 0 outside a city): a city's boulevard,
+ * which wanders between broad and narrow from knot to knot (`TERRAIN_GEN.city`).
+ */
+function avenueWidth(seed: number, col: number, rc: Resolved): number {
+  if (!rc.approach?.district) return 0;
+  const c = TERRAIN_GEN.city;
+  const k = Math.floor(col / c.boulevardKnot);
+  const t = col / c.boulevardKnot - k;
+  const knot = (i: number) => {
+    const u = cellNoise(seed, i, 0, ART_SALT.boulevard);
+    return u < c.narrow ? c.boulevard[0] : c.boulevard[0] + ((u - c.narrow) / (1 - c.narrow)) * (c.boulevard[1] - c.boulevard[0]);
+  };
+  return knot(k) + (knot(k + 1) - knot(k)) * t;
 }
 
 /**
@@ -1225,6 +1280,81 @@ function lineBridge(seed: number, rv: River, rows: number, rc: Resolved): void {
   rv.fords.push([a, a + width]);
 }
 
+/** A river's crossings the Behemoth can use: its fords, and its bridge. */
+function crossingsOf(rv: River): [number, number][] {
+  return rv.bridge ? [...rv.fords, rv.bridge.rows] : rv.fords;
+}
+
+/**
+ * The center row of a crossing's approach at a column (SPEC §4.2): the crossing's own middle row at
+ * the bank, moving over to the lane's at up to `crossing.slope` rows a column. Null more than
+ * `crossing.run` columns past the bank's margin (and inside the margin it's just the crossing's rows).
+ */
+function approachCenter(seed: number, rv: River, mid: number, col: number, rows: number, rc: Resolved): number | null {
+  const g = TERRAIN_GEN.crossing;
+  const d = Math.abs(col - riverCenter(rv, mid, rows)) - rv.half - TERRAIN_GEN.riverMargin;
+  if (d > g.run) return null;
+  const reach = g.slope * Math.max(0, d);
+  return mid + Math.max(-reach, Math.min(reach, laneAt(seed, col, rows, rc) - mid));
+}
+
+/**
+ * Whether a cell is on the approach to one of these rivers' crossings: ground rock never covers
+ * (features, cliffs, and dead-end filling alike), so every ford and bridge leads to the lane.
+ */
+function inApproach(seed: number, rivers: River[], col: number, row: number, rows: number, rc: Resolved): boolean {
+  const g = TERRAIN_GEN.crossing;
+  for (const rv of rivers) {
+    for (const [a, b] of crossingsOf(rv)) {
+      const center = approachCenter(seed, rv, (a + b) / 2, col + 0.5, rows, rc);
+      if (center !== null && Math.abs(row + 0.5 - center) < Math.max(b - a, g.width) / 2) return true;
+    }
+  }
+  return false;
+}
+
+/** Whether a crossing with its middle at row `mid` joins the lane on both banks: its approach lies inside the lane within its run. */
+function joinsLane(seed: number, rv: River, mid: number, rows: number, rc: Resolved): boolean {
+  const g = TERRAIN_GEN.crossing;
+  const slack = Math.max(0, (TERRAIN_GEN.laneWidth - g.width) / 2);
+  const edge = rv.half + TERRAIN_GEN.riverMargin;
+  const c0 = riverCenter(rv, mid, rows);
+  return [-1, 1].every((side) => {
+    for (let d = 0; d <= g.run; d++) if (Math.abs(laneAt(seed, c0 + side * (edge + d), rows, rc) - mid) <= g.slope * d + slack) return true;
+    return false;
+  });
+}
+
+/**
+ * The lane's own ford (SPEC §4.2): every river is shallow all the way across where the way forward
+ * meets it. It stands in for whichever of the seed's fords was nearest; each of the others moves to
+ * the nearest rows where it's clear of the rest and its approach joins the lane (or goes, if there
+ * are none).
+ */
+function laneFord(seed: number, rv: River, rows: number, rc: Resolved): void {
+  const w = TERRAIN_GEN.crossing.laneFord;
+  // Where the lane meets the river: the river slants and meanders, so look once more at the row found.
+  let lane = laneAt(seed, rv.col, rows, rc);
+  lane = laneAt(seed, riverCenter(rv, lane, rows), rows, rc);
+  const a = Math.max(0, Math.min(rows - w, Math.round(lane - w / 2)));
+  const placed: [number, number][] = [[a, a + w]];
+  const off = ([x, y]: [number, number]) => Math.abs((x + y) / 2 - lane);
+  const others = rv.fords.slice().sort((p, q) => off(p) - off(q)).slice(1);
+  for (const [x, y] of others) {
+    const fits = (r0: number) =>
+      r0 >= 0 && r0 + (y - x) <= rows && placed.every(([p, q]) => r0 >= q + 1 || r0 + (y - x) <= p - 1) && joinsLane(seed, rv, r0 + (y - x) / 2, rows, rc);
+    // Outward from where the seed drew it, a row at a time, toward the lane first.
+    const toward = Math.sign(lane - (x + y) / 2) || 1;
+    for (let d = 0; d < rows; d++) {
+      const r0 = [x + toward * d, x - toward * d].find(fits);
+      if (r0 === undefined) continue;
+      placed.push([r0, r0 + (y - x)]);
+      break;
+    }
+  }
+  rv.fords = placed.sort((p, q) => p[0] - q[0]);
+}
+
 function riverOf(seed: number, ci: number, rows: number, rc: Resolved): River | null {
   const rv = riverShape(seed, ci, rows, rc);
   if (!rv) return null;
@@ -1232,12 +1362,19 @@ function riverOf(seed: number, ci: number, rows: number, rc: Resolved): River | 
   // The bridge, on a stream of its own, clear of the fords by a row.
   const brng = new Rng(hashSeed(seed, ci, 0xb81d));
   if (rc.line) lineBridge(seed, rv, rows, rc);
-  else if (brng.chance(Math.min(1, mixOf(rc, 'bridges')))) {
-    const w = g.bridgeWidth;
-    for (let attempt = 0; attempt < 10 && !rv.bridge; attempt++) {
-      const r0 = brng.int(1, rows - w - 1);
-      if (rv.fords.some(([a, b]) => r0 < b + 1 && r0 + w > a - 1)) continue;
-      rv.bridge = { rows: [r0, r0 + w], mat: brng.chance(g.lightBridgeShare) ? 'lightBridge' : 'bridge' };
+  else {
+    laneFord(seed, rv, rows, rc);
+    if (brng.chance(Math.min(1, mixOf(rc, 'bridges')))) {
+      const w = g.bridgeWidth;
+      // Anywhere clear of the fords by a row, where its road leads back to the way forward.
+      const spots: number[] = [];
+      for (let r0 = 1; r0 <= rows - w - 1; r0++) {
+        if (!rv.fords.some(([a, b]) => r0 < b + 1 && r0 + w > a - 1) && joinsLane(seed, rv, r0 + w / 2, rows, rc)) spots.push(r0);
+      }
+      if (spots.length > 0) {
+        const r0 = brng.pick(spots);
+        rv.bridge = { rows: [r0, r0 + w], mat: brng.chance(g.lightBridgeShare) ? 'lightBridge' : 'bridge' };
+      }
     }
   }
   // Footbridges over open water, on a stream of their own, clear of the fords, the bridge, and each
@@ -1433,7 +1570,7 @@ interface Painted {
 }
 
 /** Raw material of every cell in a column, before dead ends are filled. */
-function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbor[], rc: Resolved): Painted {
+function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbor[], rc: Resolved, crossers: River[]): Painted {
   const out: Painted = { mats: [], under: [], art: [] };
   const rails = col >= TERRAIN_GEN.clearStartCols ? railRows(seed, Math.floor(col / CHUNK), rows, rc) : [];
   const cliffs = rc.approach?.cliffs;
@@ -1467,12 +1604,16 @@ function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbo
       // Rails run under everything but a command post's pad (Decapitation).
       if (rails.includes(row) && !(reach.get('fort') ?? []).some(({ f }) => f.kind === 'fort' && inKeep(f, col, row))) mat = 'rail';
       // A main avenue runs through town along the lane (urban districts).
-      const avenue = rc.approach?.avenue;
+      const avenue = avenueWidth(seed, col, rc);
       if (avenue && mat === 'building' && Math.abs(row + 0.5 - laneAt(seed, col + 0.5, rows, rc)) < avenue / 2) mat = 'road';
       // Rivers paint over everything; rock only claims open ground, and never the guaranteed lane
       // or a river and its banks.
       // (Over a tunnel the land is the land's: rock and all, up to its portals.)
-      let rockOk = !inLane(seed, col, row, rows, rc) && !(line && (!tunnel || portal) && row >= span![0] - TERRAIN_GEN.railLine.rockClear && row <= span![1] + TERRAIN_GEN.railLine.rockClear);
+      let rockOk =
+        !inLane(seed, col, row, rows, rc) &&
+        !(line && (!tunnel || portal) && row >= span![0] - TERRAIN_GEN.railLine.rockClear && row <= span![1] + TERRAIN_GEN.railLine.rockClear) &&
+        // Nor the approach to a ford or a bridge: every crossing leads to the lane.
+        !inApproach(seed, crossers, col, row, rows, rc);
       for (const n of rivers) {
         const rv = n.river;
         const paint = rv && riverPaint(seed, rv, col, row, rows);
@@ -1564,21 +1705,24 @@ function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbo
 export function generateChunk(seed: number, ci: number, rows: number, recipe: TerrainRecipe = DEFAULT_RECIPE): Tile[][] {
   const rc = resolve(recipe);
   const neighbors = [ci - 1, ci, ci + 1, ci + 2].map((c) => neighborOf(seed, c, rows, rc));
+  // Rivers whose crossings' approaches can reach the columns painted here: a chunk further each
+  // way than their water does. (An armored train's battle has its service road instead.)
+  const crossers = rc.line ? [] : [ci - 2, ci - 1, ci, ci + 1, ci + 2, ci + 3].flatMap((c) => neighborOf(seed, c, rows, rc).river ?? []);
   const first = ci * CHUNK;
   const k = TERRAIN_GEN.rockLookahead;
   // Filled columns after the one being processed, nearest first.
   const ahead: MaterialId[][] = [];
-  for (let col = first + 2 * CHUNK + k - 1; col >= first + 2 * CHUNK; col--) ahead.unshift(paintColumn(seed, col, rows, neighbors, rc).mats);
+  for (let col = first + 2 * CHUNK + k - 1; col >= first + 2 * CHUNK; col--) ahead.unshift(paintColumn(seed, col, rows, neighbors, rc, crossers).mats);
   const cols: Painted[] = [];
   // Every column painted, for checking structures' footprints and linking roads across the chunk's
   // edges: a few behind it (raw: dead ends aren't filled there) and the ones ahead.
   const painted = new Map<number, Painted>();
-  for (let col = first - MAX_FOOTPRINT; col < first; col++) painted.set(col, paintColumn(seed, col, rows, neighbors, rc));
+  for (let col = first - MAX_FOOTPRINT; col < first; col++) painted.set(col, paintColumn(seed, col, rows, neighbors, rc, crossers));
   for (let col = first + 2 * CHUNK - 1; col >= first; col--) {
-    const p = paintColumn(seed, col, rows, neighbors, rc);
+    const p = paintColumn(seed, col, rows, neighbors, rc, crossers);
     const span = rc.line ? lineSpan(seed, col, lineRowOf(seed, col, rows, rc), rc) : null;
     const railbed = (row: number) => span !== null && row >= span[0] - TERRAIN_GEN.railLine.rockClear && row <= span[1] + TERRAIN_GEN.railLine.rockClear;
-    fillDeadEnds(p.mats, ahead, (row) => inLane(seed, col, row, rows, rc) || nearRiver(seed, neighbors, col, row, rows) || railbed(row));
+    fillDeadEnds(p.mats, ahead, (row) => inLane(seed, col, row, rows, rc) || nearRiver(seed, neighbors, col, row, rows) || railbed(row) || inApproach(seed, crossers, col, row, rows, rc));
     if (col < first + CHUNK) cols[col - first] = p;
     painted.set(col, p);
     ahead.unshift(p.mats);
@@ -1720,6 +1864,29 @@ export class Terrain {
   ) {
     this.height = rows * TS;
     this.rc = resolve(recipe);
+  }
+
+  /** Whether anyone lives here (SPEC §4.6): not in a land long since ruined. Its parked cars may have drivers (sim/civilians.ts). */
+  get inhabited(): boolean {
+    return !this.rc.biome.ruins;
+  }
+
+  /** A parked car drives off: its tile is the road it stood on again. False if there's no whole car there. */
+  unpark(col: number, row: number): boolean {
+    const t = this.tile(col, row);
+    if (!t || t.mat !== 'car' || t.state !== 'intact') return false;
+    t.mat = 'road';
+    t.hp = MATERIALS.road.maxHp;
+    return true;
+  }
+
+  /** A car stops on a road tile and stays: the reverse of `unpark`. False if it isn't open road. */
+  park(col: number, row: number): boolean {
+    const t = this.tile(col, row);
+    if (!t || t.mat !== 'road' || t.state !== 'intact') return false;
+    t.mat = 'car';
+    t.hp = MATERIALS.car.maxHp;
+    return true;
   }
 
   /** Make sure every column overlapping world x in [x0, x1] exists. */

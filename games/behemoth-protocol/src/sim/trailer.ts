@@ -4,7 +4,7 @@ import {
   damageComponent,
   hitArc,
   hitched,
-  hitchPoint,
+  towPoint,
   hullBox,
   placeTrailer,
   type BayState,
@@ -33,9 +33,9 @@ export function stepTrailer(w: World, cmd: PlayerCommand, dt: number): void {
   const b = w.behemoth;
   const t = hitched(b);
   if (!t || b.destroyed) return;
-  // The trailer swings in behind the hitch: it heads toward where the hitch is now.
-  const h = hitchPoint(b);
-  placeTrailer(b, Math.atan2(h.y - t.y, h.x - t.x));
+  // The trailer swings in behind the tow bar's pivot: it heads toward where that is now.
+  const p = towPoint(b);
+  placeTrailer(b, Math.atan2(p.y - t.y, p.x - t.x));
   if (t.frame.hp <= 0) {
     wreckTrailer(w);
     return;

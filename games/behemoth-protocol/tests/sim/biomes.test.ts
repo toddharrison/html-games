@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPROACH_IDS, type ApproachId } from '../../src/content/approaches';
+import { APPROACHES, APPROACH_IDS, type ApproachId } from '../../src/content/approaches';
 import { BIOME_IDS, type BiomeId } from '../../src/content/biomes';
 import { MATERIALS, type MaterialId } from '../../src/content/terrain';
 import { TERRAIN_GEN } from '../../src/content/tuning';
@@ -83,7 +83,7 @@ describe('biome × approach recipes', () => {
         const chunks = 22;
         t.ensure(0, chunks * CHUNK * TS);
         for (let c = 0; c < TERRAIN_GEN.clearStartCols; c++) for (let r = 0; r < FIELD; r++) expect(t.tile(c, r)!.mat).toBe('ground');
-        const amp = recipe.approach === 'pass' ? 2 : TERRAIN_GEN.laneAmplitude;
+        const amp = (recipe.approach && APPROACHES[recipe.approach].laneAmplitude) ?? TERRAIN_GEN.laneAmplitude;
         for (let c = 0; c < chunks * CHUNK; c++) {
           const center = laneCenter(t.seed, c + 0.5, FIELD, amp);
           for (let r = 0; r < FIELD; r++) {
@@ -91,7 +91,8 @@ describe('biome × approach recipes', () => {
             const off = Math.abs(r + 0.5 - center);
             // Rock, factory compounds, and tank farms keep out of the lane; urban avenues out of towns.
             if (off < TERRAIN_GEN.laneWidth / 2) expect(['rock', 'factory', 'fuelTank', 'derrick'], `${name(recipe)} seed ${seed} (${c},${r})`).not.toContain(m);
-            if (recipe.approach === 'urban' && off < 1.5) expect(m, `${name(recipe)} seed ${seed} (${c},${r})`).not.toBe('building');
+            // A city's boulevard is never narrower than its narrowest (the stretch before the first district has no city yet).
+            if (recipe.approach === 'urban' && off < TERRAIN_GEN.city.boulevard[0] / 2) expect(m, `${name(recipe)} seed ${seed} (${c},${r})`).not.toBe('building');
           }
         }
         // Fortified lines and trap belts have gates; rivers have fords or bridges (or are frozen).

@@ -725,16 +725,42 @@ export const TERRAIN_GEN = {
    * Settlement layouts (SPEC §4.6 "Settlements"): a town is cut into blocks by streets (a block is
    * `blockCols` × `blockRows` tiles, a street one tile), and each block is packed with structures
    * and open lots (content/structures.ts `SETTLEMENTS`). A town smaller than `townArea` tiles is a
-   * village; the urban approach's are cities. `cars` is the share of street tiles with a parked car
-   * (`avenueCars` on a city's avenue), `lotCars` of a car park's.
+   * village; a city's districts (`city` below) are cities. `cars` is the share of street tiles with
+   * a parked car, `lotCars` of a car park's.
    */
   settlement: {
     townArea: 18,
     village: { blockCols: [2, 3] as const, blockRows: [2, 3] as const, cars: 0.03 },
     town: { blockCols: [2, 4] as const, blockRows: [2, 4] as const, cars: 0.07 },
     city: { blockCols: [3, 5] as const, blockRows: [3, 5] as const, cars: 0.1 },
-    avenueCars: 0.04,
     lotCars: 0.5,
+  },
+  /**
+   * The city (the urban approach, `ApproachDef.district`; user's call, Nov 2026): the whole field is
+   * built up, a district to a chunk.
+   * - `boulevard`: the road down the lane, in tiles: its width wanders between these two between
+   *   knots `boulevardKnot` columns apart, `narrow` of the knots at its narrowest (64 units for a
+   *   hull 40 wide, 56 with outboard treads: "just big enough for me"). `edgeCars`: share of its
+   *   outer rows with a car parked on them (its middle is clear).
+   * - Cross streets run the field's full width, one at the head of every district and more inside
+   *   it (a block is `blockCols` long): the side roads the defenders come down. `mainCross`: chance
+   *   a district's first is two tiles wide.
+   * - Streets along the field keep their rows the whole way (a block is `blockRows` across).
+   * - `outskirts`: districts at the start that are a town's (houses, low blocks), not a city's.
+   * - Whole blocks given over to a park, a paved square, or a car park, by chance each.
+   */
+  city: {
+    boulevard: [4, 7] as const,
+    boulevardKnot: 10,
+    narrow: 0.3,
+    edgeCars: 0.05,
+    blockCols: [4, 6] as const,
+    blockRows: [4, 6] as const,
+    mainCross: 0.5,
+    outskirts: 1,
+    park: 0.07,
+    square: 0.05,
+    carPark: 0.05,
   },
   /** Share of rock features that are ridges rather than round outcrops. */
   ridgeChance: 0.45,
@@ -747,13 +773,16 @@ export const TERRAIN_GEN = {
   /**
    * The way forward (SPEC §4.2): a lane this many tiles wide that rock never covers. Its center
    * wanders between knots spaced `laneKnotCols` apart, within `laneAmplitude` rows of mid-field.
+   * 7 since Nov 2026 (was 5; the user: "sometimes it's too tight"): 112 units for a hull 40 wide,
+   * 56 with outboard treads.
    */
-  laneWidth: 5,
+  laneWidth: 7,
   /**
    * Gaps between rock (or rock and the field edge) narrower than this many tiles are filled in, so
-   * outcrops never form notches a hull gets wedged in. Must stay below `laneWidth`.
+   * outcrops never form notches a hull gets wedged in. Must stay below `laneWidth`. 5 since Nov
+   * 2026 (was 4): any gap in the rock is at least two hulls wide.
    */
-  rockMinGap: 4,
+  rockMinGap: 5,
   /** Columns ahead whose rock is merged when checking for a gap (about a hull length). */
   rockLookahead: 3,
   laneKnotCols: 24,
@@ -786,6 +815,17 @@ export const TERRAIN_GEN = {
    * along a ford, of buildings too, so tracked units can drive into it.
    */
   riverMargin: 2,
+  /**
+   * Crossings and the way forward (SPEC §4.2; user's call, Nov 2026: "sometimes there are rocks
+   * right at the exit to a river crossing"). Every river has a ford on the lane, `laneFord` rows
+   * wide, and every other ford and bridge is joined to the lane on both banks by an approach:
+   * ground `width` rows wide (wider under a wider crossing) that rock never covers, running from
+   * the crossing's rows at the bank over to the lane at up to `slope` rows a column, for `run`
+   * columns past the bank's margin. A ford or a bridge is only built where its approach reaches the
+   * lane in that run (within about 9 rows of it). An armored train's battle has its service road
+   * instead.
+   */
+  crossing: { laneFord: 5, width: 5, slope: 0.5, run: 16 },
   /** Rows a bridge spans (a road across the river), and the share that are light road bridges. */
   bridgeWidth: 3,
   lightBridgeShare: 0.5,
@@ -938,6 +978,34 @@ export const TERRAIN_BLAST = {
 
 // ── Trailer ─────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Civilian traffic (SPEC §4.6; sim/civilians.ts): parked cars with someone at the wheel pull out
+ * and flee as the Behemoth nears.
+ * - `share`: of the parked cars that do. `alarm`: how far ahead of the hull (units) a driver takes
+ *   fright, each somewhere between the two.
+ * - `speed`, `accel`: faster than a cruise (36), slower than a surge (64). `cornering`: share of
+ *   its speed a car keeps through a turn. `radius`: its size against the hull that runs it down.
+ */
+export const CIVILIANS = {
+  share: 0.5,
+  alarm: [110, 230] as const,
+  speed: 52,
+  accel: 70,
+  cornering: 0.45,
+  radius: 5,
+};
+
+/** The tow (SPEC §5.5). */
+export const TRAILER = {
+  /**
+   * Where the tow bar pivots on the hull's centerline: 0 = at the hitch on its rear (as it was
+   * until Nov 2026: the hull's tail swings out on every turn, and a bar pinned there whipped the
+   * trailer to its limit each way when the hull weaved), 1 = under the hull's center, so the
+   * trailer follows the track the hull drives and the tail swings ahead of it on a loose bar.
+   */
+  pivot: 1,
+};
+
 /** Jettison and the trailer's cook-off (SPEC §5.5). */
 export const TRAILER_MINE = {
   /** Seconds the jettison key must be held. */
@@ -1052,12 +1120,34 @@ export const SECTOR_MAP = {
    */
   fog: { far: { approach: 0.25, doctrine: 0.6, strength: 0.4, reward: 0.5 }, deep: 0.12 },
   /**
-   * Events (SPEC §8.3): chance a battle node that isn't an entry or an objective is an event
-   * instead (about 2.5 a run), and chance an event's kind is fogged two or more steps away. Events
-   * don't repeat in a run until every kind has come up.
+   * Events (SPEC §8.3): chance a battle node that isn't an entry or an objective, and that only
+   * battles lead into, is an event instead; and chance an event's kind is fogged two or more steps
+   * away. Events don't repeat in a run until every kind has come up. The chance was 0.22 of every
+   * such battle until events had to follow a battle (user's call, Nov 2026): two in three of them
+   * followed a depot, so 0.22 would have left one event on a route in a run where there were
+   * about two. 0.63 of the nodes still open to them keeps it at about 1.8 a route (4.6 a map).
    */
-  eventChance: 0.22,
+  eventChance: 0.63,
   eventFog: 0.5,
+};
+
+/**
+ * Events (SPEC §8.3; the events themselves are in content/mapEvents.ts).
+ * - `passSalvage`: what driving on pays (user's call, Nov 2026: "if I choose nothing at the event,
+ *   I should get bonus salvage"), with the difficulty's bonus like any find.
+ * - `overLimit`: levels past the depot's cap an event's upgrade can take a mod track.
+ * - `worn`: an option that mends a part is only offered when the part is at or below this share
+ *   of its integrity (armor: of all its zones together), and one that rearms only with the
+ *   munitions at or below `lowAmmo` of a full load (user's call: none should be useless, "like
+ *   offering armor or tread repair when both are full").
+ * - `maxOptions`: options shown beside driving on (the first that apply, in the event's order).
+ */
+export const EVENTS = {
+  passSalvage: 30,
+  overLimit: 1,
+  worn: { treads: 0.85, armor: 0.8, sensors: 0.85 },
+  lowAmmo: 0.7,
+  maxOptions: 3,
 };
 
 /**
@@ -1095,7 +1185,13 @@ export const DEPOT = {
     [0.7, 1, 0.9],
     [0.5, 1, 1.2],
   ] as const,
-  /** Levels a mod track goes up to. */
+  /**
+   * Salvage for an action handed back unused (user's call, Nov 2026: "turn in an action for some
+   * salvage"), by a button at the depot or, for every action still left, on rolling out. A depot's
+   * five unused are 100: a third of what a battle pays. Not scaled by the difficulty.
+   */
+  actionSalvage: 20,
+  /** Levels a mod track goes up to (an event's find can go `EVENTS.overLimit` past it). */
   maxModLevel: 3,
   /** Repair price: a flat fee, plus salvage per integrity point restored. */
   repairBase: 10,

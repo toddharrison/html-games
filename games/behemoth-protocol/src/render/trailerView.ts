@@ -89,6 +89,7 @@ export class TrailerView {
     const jolt = this.shake > 0 ? (Math.random() < 0.5 ? -1 : 1) : 0;
     this.root.setPosition(viewX(at.x, at.y) + jolt, viewY(at.x)).setRotation(viewAngle(at.heading));
     this.lastHeading = at.heading;
+    if (!mine) this.reachBar(b, t, at, ip);
 
     // Tread links roll with the ground covered.
     if (this.last) this.treadDist += Math.hypot(at.x - this.last.x, at.y - this.last.y);
@@ -115,6 +116,31 @@ export class TrailerView {
       const rate = mine.fuse !== null ? 16 : mine.arm > 0 ? 2 : 5;
       this.light.setVisible(Math.floor(time * rate) % 2 === 0);
     }
+  }
+
+  /**
+   * The tow bar runs from the front of the bed to the hitch on the hull's rear. The bar pivots
+   * under the hull (`TRAILER.pivot`), so the hull's tail swings from side to side ahead of the
+   * trailer: the bar follows it, and is drawn as long as the gap is.
+   */
+  private reachBar(b: BehemothState, t: TrailerState, at: Pose, ip: Interp): void {
+    const hull = pose(ip, b);
+    const h = b.chassis.addonMounts[t.def.id]?.hitch ?? { x: -b.chassis.length / 2, y: 0 };
+    const hc = Math.cos(hull.heading);
+    const hs = Math.sin(hull.heading);
+    // The hitch, in the trailer's own space (x forward from its center).
+    const dx = hull.x + h.x * hc - h.y * hs - at.x;
+    const dy = hull.y + h.x * hs + h.y * hc - at.y;
+    const c = Math.cos(at.heading);
+    const s = Math.sin(at.heading);
+    const root = t.def.length / 2 - 1;
+    const lx = dx * c + dy * s - root;
+    const ly = dy * c - dx * s;
+    const reach = Math.max(2, Math.hypot(lx, ly));
+    this.bar
+      .setPosition(root + lx / 2, ly / 2)
+      .setRotation(Math.atan2(ly, lx))
+      .setScale(reach / TR.bar.w, 1);
   }
 
   /** The heading it was last drawn at (sim radians), for the wreck decal. */

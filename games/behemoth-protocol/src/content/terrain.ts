@@ -205,8 +205,9 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     id: 'forest',
     maxHp: 30,
     damagedAt: 0.5,
-    // Destroyed forest = burnt clearing; flattened = crushed under the treads.
-    obstacle: { intact: 'trivial', damaged: 'trivial', destroyed: 'none', flattened: 'none' },
+    // Destroyed forest = burnt clearing; flattened = crushed under the treads. Trees cost the
+    // Behemoth nothing (user's call, Nov 2026: they flashed the treads for no real damage).
+    obstacle: { intact: 'soft', damaged: 'soft', destroyed: 'none', flattened: 'none' },
     blocksShots: NO_COVER,
     speed: {
       tracked: { intact: 0.55, damaged: 0.7, destroyed: 1, flattened: 1 },
@@ -226,7 +227,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     maxHp: 120,
     damagedAt: 0.5,
     // Destroyed building = rubble (light obstacle); flattened = rubble ground into the dirt.
-    obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'light', flattened: 'none' },
+    obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'rubble', flattened: 'none' },
     blocksShots: standing(true, false),
     // Troops garrison buildings (SPEC §4.5): they move in (slowly) and fire out of them.
     speed: {
@@ -249,7 +250,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     id: 'rock',
     maxHp: 0,
     damagedAt: 0,
-    obstacle: { intact: 'immovable', damaged: 'immovable', destroyed: 'light', flattened: 'none' },
+    obstacle: { intact: 'immovable', damaged: 'immovable', destroyed: 'rubble', flattened: 'none' },
     blocksShots: standing(true, false),
     speed: {
       tracked: { intact: 0, damaged: 0, destroyed: 0.6, flattened: 1 },
@@ -325,7 +326,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     id: 'wall',
     maxHp: 200,
     damagedAt: 0.5,
-    obstacle: { intact: 'heavy', damaged: 'medium', destroyed: 'light', flattened: 'none' },
+    obstacle: { intact: 'heavy', damaged: 'medium', destroyed: 'rubble', flattened: 'none' },
     blocksShots: standing(true, false),
     speed: {
       tracked: { intact: 0, damaged: 0, destroyed: 0.6, flattened: 1 },
@@ -343,7 +344,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     id: 'bunker',
     maxHp: 360,
     damagedAt: 0.5,
-    obstacle: { intact: 'heavy', damaged: 'heavy', destroyed: 'light', flattened: 'none' },
+    obstacle: { intact: 'heavy', damaged: 'heavy', destroyed: 'rubble', flattened: 'none' },
     blocksShots: standing(true, false),
     speed: {
       tracked: { intact: 0, damaged: 0, destroyed: 0.6, flattened: 1 },
@@ -449,7 +450,8 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     id: 'hedgerow',
     maxHp: 25,
     damagedAt: 0.5,
-    obstacle: { intact: 'trivial', damaged: 'trivial', destroyed: 'none', flattened: 'none' },
+    // Free to the Behemoth, like trees.
+    obstacle: { intact: 'soft', damaged: 'soft', destroyed: 'none', flattened: 'none' },
     blocksShots: NO_COVER,
     speed: {
       tracked: { intact: 0.35, damaged: 0.6, destroyed: 1, flattened: 1 },
@@ -532,7 +534,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     id: 'factory',
     maxHp: 260,
     damagedAt: 0.5,
-    obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'light', flattened: 'none' },
+    obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'rubble', flattened: 'none' },
     blocksShots: standing(true, false),
     speed: {
       tracked: { intact: 0, damaged: 0, destroyed: 0.6, flattened: 1 },
@@ -690,7 +692,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     id: 'wreck',
     maxHp: 150,
     damagedAt: 0.5,
-    obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'light', flattened: 'none' },
+    obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'rubble', flattened: 'none' },
     blocksShots: standing(true, false),
     speed: {
       tracked: { intact: 0, damaged: 0, destroyed: 0.6, flattened: 1 },

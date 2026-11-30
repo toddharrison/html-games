@@ -14,6 +14,7 @@ import { LaserView } from '../render/laserView';
 import { FireView } from '../render/fireView';
 import { FlameLayer } from '../render/flameLayer';
 import { ENEMY_ART, TILE, TRAIN_ART } from '../render/placeholder';
+import { CivilianViews } from '../render/civilianView';
 import { TerrainView } from '../render/terrainView';
 import { ThreatIndicators } from '../render/threatIndicators';
 import { TrailerView } from '../render/trailerView';
@@ -118,6 +119,7 @@ export class TopDownBattleScene extends Phaser.Scene {
   /** Heavy weapons teams' lock-ons: the designator, the team's ring, the brackets on the hull. */
   private locks!: LockViews;
   private barrages!: BarrageViews;
+  private civilians!: CivilianViews;
   private mineRings!: MineRings;
   /** The condition's veil and weather (SPEC §4.6); null for a clear battle. */
   private weather: WeatherView | null = null;
@@ -235,6 +237,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.salvage = new SalvageMotes(this, this.world.terrain.height);
     this.locks = new LockViews(this);
     this.barrages = new BarrageViews(this);
+    this.civilians = new CivilianViews(this, this.terrainView.overlaySheet);
     this.mineRings = new MineRings(this);
     this.weather = WeatherView.create(this, this.layout, this.world);
     this.flames = new FlameLayer(this, this.layout);
@@ -693,6 +696,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     for (const h of w.behemoth.hardpoints) this.interp.capture(h, [h.angle]);
     if (w.behemoth.trailer) capturePose(this.interp, w.behemoth.trailer);
     for (const m of w.mines) capturePose(this.interp, m);
+    for (const c of w.civilians) capturePose(this.interp, c);
     for (const d of w.drones) capturePose(this.interp, d);
     for (const e of w.enemies) capturePose(this.interp, e, e.turret);
     for (const p of w.projectiles) capturePose(this.interp, p);
@@ -743,6 +747,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     );
     this.flames.update(dt, this.cameras.main);
     this.barrages.update(w.barrages, w.time);
+    this.civilians.update(w.civilians, this.interp);
     this.mineRings.update(w.terrain, w.frame.left, this.layout.height, w.time);
     this.locks.update(w.enemies, b, this.interp, w.time);
     // Salvage flies to the hull (a gone hull: it scatters and fades).
@@ -1064,6 +1069,10 @@ export class TopDownBattleScene extends Phaser.Scene {
           if (!slight) this.shake(220, 3);
           break;
         }
+        case 'civilian':
+          // A car run down leaves its mark on the road.
+          if (ev.what === 'crushed') this.units.addDecal('scorch', ev.x, ev.y, Math.random() * Math.PI * 2, 0.8);
+          break;
         case 'collision': {
           const shake = OBSTACLE_CLASSES[ev.obstacle].shake;
           this.fx.plow(ev.x, ev.y, ev.obstacle === 'heavy' || ev.obstacle === 'medium' || ev.obstacle === 'rock');

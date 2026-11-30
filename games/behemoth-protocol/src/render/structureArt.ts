@@ -279,6 +279,84 @@ export function drawStructure(p: Painter, id: StructureId, style: number, w: num
       dome(p, 32, 31, 10, [pal.dome, pal.domeHi, pal.domeDark]);
       return;
     }
+    case 'office': {
+      // A glass slab (32 across, 48 along) on a paved apron, a concrete core and plant on the roof.
+      apron(p, rng, pal, w, h);
+      if (style === 0) {
+        glassBlock(p, pal, 2, 2, 27, 43, 4);
+        slab(p, 9, 16, 12, 14, concrete(pal), 2);
+        p.rect(12, 20, 4, 3, pal.hole);
+        ac(p, pal, 11, 6);
+        ac(p, pal, 17, 6);
+        vent(p, pal, 12, 36);
+      } else {
+        // Two wings of concrete floors round a glass atrium.
+        flatRoof(p, 2, 2, 27, 14, concrete(pal), 3);
+        flatRoof(p, 2, 31, 27, 14, concrete(pal), 3);
+        glassBlock(p, pal, 7, 15, 17, 17, 2);
+        ac(p, pal, 5, 5);
+        ac(p, pal, 21, 5);
+        tankTop(p, pal, 15, 38, 3);
+      }
+      if (snow) p.speckle(rng, 3, 3, 24, 40, 50, pal.snowHi);
+      return;
+    }
+    case 'garage': {
+      // A parking deck: the top floor open to the sky, bays painted either side of the aisle, a ramp down.
+      slab(p, 1, 1, 28, 28, concrete(pal), 3);
+      p.rect(3, 13, 24, 5, pal.asphalt);
+      for (let k = 0; k < 6; k++) {
+        p.rect(4 + k * 4, 4, 1, 8, pal.concreteHi);
+        p.rect(4 + k * 4, 19, 1, 8, pal.concreteHi);
+      }
+      // A few cars left on it.
+      for (const [x, y, c] of [[6, 5, pal.carA], [14, 5, pal.carC], [10, 21, pal.carB], [22, 21, pal.carA]] as const) {
+        p.rect(x, y, 3, 6, pal.outline);
+        p.rect(x, y + 1, 3, 4, c);
+      }
+      p.rect(24, 11, 4, 9, pal.concreteDark);
+      p.rect(25, 12, 2, 7, pal.hole);
+      if (snow) p.speckle(rng, 3, 3, 24, 24, 30, pal.snowHi);
+      return;
+    }
+    case 'shops': {
+      // A row of shopfronts (32 across, 16 along): flat roofs, and striped awnings over the pavement.
+      flatRoof(p, 1, 1, 30, 10, style === 0 ? roofA(pal) : roofC(pal), 2);
+      for (let k = 0; k < 4; k++) {
+        const x = 2 + k * 7;
+        p.rect(x, 11, 6, 3, k % 2 === 0 ? pal.carD : pal.carA);
+        p.rect(x + 2, 11, 1, 3, pal.marbleHi);
+        p.rect(x + 5, 11, 1, 3, pal.marbleHi);
+        p.rect(x, 14, 6, 1, SHADOW);
+      }
+      ac(p, pal, 5, 4);
+      vent(p, pal, 21, 4);
+      if (snow) p.speckle(rng, 2, 2, 28, 8, 16, pal.snowHi);
+      return;
+    }
+    case 'stadium': {
+      // A bowl of stands round a pitch (64 × 64), floodlight masts at the corners.
+      apron(p, rng, pal, w, h);
+      p.disc(32, 32, 29, pal.concrete, pal.concreteHi, pal.concreteDark);
+      p.disc(32, 32, 24, pal.concreteDark, pal.concrete, pal.outline);
+      // Tiers.
+      p.disc(32, 32, 21, pal.roofB, pal.roofBHi, pal.roofBDark);
+      p.disc(32, 32, 17, pal.concrete, pal.concreteHi, pal.concreteDark);
+      // The pitch, mown in stripes, with its center line and circle.
+      p.rect(20, 23, 24, 18, pal.lawn);
+      for (let k = 0; k < 24; k += 6) p.rect(20 + k, 23, 3, 18, pal.canopyLight);
+      p.rect(31, 23, 1, 18, pal.marbleHi);
+      p.rect(20, 23, 24, 1, pal.marbleHi);
+      p.rect(20, 40, 24, 1, pal.marbleHi);
+      p.rect(20, 23, 1, 18, pal.marbleHi);
+      p.rect(43, 23, 1, 18, pal.marbleHi);
+      for (const [x, y] of [[6, 6], [56, 6], [6, 56], [56, 56]] as const) {
+        p.rect(x - 1, y - 1, 4, 4, pal.outline);
+        p.rect(x, y, 2, 2, pal.marbleHi);
+      }
+      if (snow) p.speckle(rng, 6, 6, 52, 52, 120, pal.snowHi);
+      return;
+    }
     case 'church': {
       // A nave under a steep roof, transepts, and a square tower at the front with its spire.
       pitched(p, 2, 10, 11, 21, roofB(pal), false);

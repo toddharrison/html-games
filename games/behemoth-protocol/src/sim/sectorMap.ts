@@ -108,15 +108,20 @@ export function generateMap(seed: number, directive: DirectiveId | null = null, 
 
 /**
  * Turns some battles into events (SPEC §8.3), on a stream of its own so every other node keeps the
- * intel it was drawn with. Never an entry or an objective. Kinds are dealt from a shuffled bag, so
- * none repeats until all have come up.
+ * intel it was drawn with. Never an entry or an objective, and only straight after a battle
+ * (user's call, Nov 2026): every node leading into an event is a battle, never a depot (the hull
+ * has just been put right there, so half of what an event offers would be no use) or another
+ * event. Kinds are dealt from a shuffled bag, so none repeats until all have come up.
  */
 function placeEvents(map: SectorMap, seed: number): void {
   const rng = new Rng(hashSeed(seed, 0xe7e7));
   let bag: MapEventId[] = [];
   map.sectors.forEach((sector, s) => {
     for (const n of sector.nodes) {
-      if (n.kind !== 'battle' || n.layer === 0 || n.layer === sector.layers - 1 || !rng.chance(SECTOR_MAP.eventChance)) continue;
+      if (n.kind !== 'battle' || n.layer === 0 || n.layer === sector.layers - 1) continue;
+      // Nodes are in layer order, so every node leading here already has its final kind.
+      if (sector.nodes.some((p) => p.next.includes(n.id) && p.kind !== 'battle')) continue;
+      if (!rng.chance(SECTOR_MAP.eventChance)) continue;
       if (bag.length === 0) bag = shuffle(rng, [...MAP_EVENT_IDS]);
       // Never the same event as a sibling (a fresh bag could deal one again straight away).
       const siblings = sector.nodes.filter((m) => m.layer === n.layer && m.event).map((m) => m.event!.id);

@@ -754,10 +754,11 @@ export const TERRAIN_GEN = {
   /**
    * The city (the urban approach, `ApproachDef.district`; user's call, Nov 2026): the whole field is
    * built up, a district to a chunk.
-   * - `boulevard`: the road down the lane, in tiles: its width wanders between these two between
-   *   knots `boulevardKnot` columns apart, `narrow` of the knots at its narrowest (64 units for a
-   *   hull 40 wide, 56 with outboard treads: "just big enough for me"). `edgeCars`: share of its
-   *   outer rows with a car parked on them (its middle is clear).
+   * - `boulevard`: the road down the lane, in whole tiles: one width to a district, between these
+   *   two, `narrow` of the districts at its narrowest (64 units for a hull 40 wide, 56 with outboard
+   *   treads: "just big enough for me"). At 5 tiles it has a planted median, at 6 a median two
+   *   tiles wide, at 7 a planted verge along each curb as well (`boulevardPlan` in sim/terrain.ts).
+   *   `edgeCars`: share of its curb tiles with a car parked on them, where there's no verge.
    * - Cross streets run the field's full width, one at the head of every district and more inside
    *   it (a block is `blockCols` long): the side roads the defenders come down. `mainCross`: chance
    *   a district's first is two tiles wide.
@@ -765,21 +766,22 @@ export const TERRAIN_GEN = {
    * - `outskirts`: districts at the start that are a town's (houses, low blocks), not a city's.
    * - Whole blocks given over to a park, a paved square (planted inside its paving), or a car park,
    *   by chance each; `fuelYard`: to a yard of fuel tanks, where the block is clear of the lane.
-   * - Planting (user's call, Nov 2026: "trees and shrubs and grass can line the roads, and be down
-   *   the medians"): a boulevard at least `median` tiles wide has a planted strip down its middle,
-   *   and one at least `verge` wide a planted row along each curb too (so its carriageways read as
-   *   two lanes each); a main cross road has a median. A planted tile is a tree (`trees`), a
-   *   shrub (`shrubs`), or grass. All of it is soft: the hull drives over it at no cost, so the
-   *   whole boulevard is still the way through.
+   * - Planting (user's calls, Nov 2026: "trees and shrubs and grass can line the roads, and be down
+   *   the medians"; then, on seeing it, "the medians don't look very good"): mown grass with a tree
+   *   on every other tile, in the boulevard's median and verges, a main cross road's median, and
+   *   inside a square's paving. A median runs at least two tiles between cross streets. All of it is
+   *   soft: the hull drives over it at no cost, so the whole boulevard is still the way through.
    * - Rail: a line along the field has gravel between its two tracks; `crossRail` is the chance a
    *   district has a line across the field in place of one of its cross streets, `twinRail` that
    *   it's two tracks with gravel between. `siding`: chance a district's line has gun cars standing
    *   on it (one or two, off the boulevard; sim/sidings.ts).
    * - `volatileClear`: rows past the lane's edge that explosive buildings and fuel yards keep off.
+   * - `bridgeFlat`, `bridgeSlope`: the lane holds its row for this many columns either side of a
+   *   river's middle, so the boulevard runs straight onto its bridge, and eases back to its own
+   *   course no faster than this many rows a column.
    */
   city: {
     boulevard: [4, 7] as const,
-    boulevardKnot: 10,
     narrow: 0.3,
     edgeCars: 0.05,
     blockCols: [4, 6] as const,
@@ -790,10 +792,8 @@ export const TERRAIN_GEN = {
     square: 0.05,
     carPark: 0.05,
     fuelYard: 0.03,
-    median: 4.75,
-    verge: 6.5,
-    trees: 0.35,
-    shrubs: 0.2,
+    bridgeFlat: 12,
+    bridgeSlope: 0.25,
     crossRail: 0.25,
     twinRail: 0.5,
     siding: 0.35,

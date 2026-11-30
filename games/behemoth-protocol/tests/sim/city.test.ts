@@ -4,7 +4,8 @@ import { STRUCTURES } from '../../src/content/structures';
 import { CIVILIANS, TERRAIN_GEN } from '../../src/content/tuning';
 import { IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
 import type { SimEvent } from '../../src/sim/events';
-import { Terrain, type TerrainRecipe } from '../../src/sim/terrain';
+import { tileFrame } from '../../src/render/tileFrames';
+import { chunkRiver, LINK, riverCenter, Terrain, type TerrainRecipe } from '../../src/sim/terrain';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
 /**
@@ -52,10 +53,10 @@ describe('the city', () => {
           }
         }
       }
-      // Open ground is the grass of the medians, verges, and squares, and the odd yard; a quarter of
-      // the city or more is buildings.
+      // Open ground is the grass of the medians, verges, and squares, and the odd yard; a
+      // fifth of the city or more is buildings (the rest is streets, pavement, planting, car parks, and rail).
       expect(open / (built + open), biome).toBeLessThan(0.1);
-      expect(buildings / (built + open), biome).toBeGreaterThan(0.25);
+      expect(buildings / (built + open), biome).toBeGreaterThan(0.2);
     }
   });
 
@@ -193,6 +194,180 @@ describe('the city', () => {
     expect(medians).toBeGreaterThan(plain * 0.3);
     expect(plain).toBeGreaterThan(medians * 0.3);
     expect(verges).toBeGreaterThan(50);
+  });
+
+  /** The boulevard's rows at a column: the run of avenue paving and planting round the lane (null where a river or a line across the field takes the column). */
+  function band(t: Terrain, c: number): [number, number] | null {
+    const part = (r: number) => {
+      const tile = t.tile(c, r);
+      if (!tile) return false;
+      const a = tile.art;
+      return (a?.kind === 'road' && a.style === 'avenue') || a?.kind === 'lawn' || (a?.kind === 'tree' && a.lawn === true) || (tile.mat === 'rail' && !a) || tile.mat === 'ballast';
+    };
+    const lane = Math.floor(t.laneY((c + 0.5) * TS) / TS);
+    if (!part(lane)) return null;
+    let a = lane;
+    let b = lane;
+    while (part(a - 1)) a--;
+    while (part(b + 1)) b++;
+    return [a, b];
+  }
+
+  it('the boulevard keeps one width through a district, on whole rows; its median is mown grass with a tree on every other tile', { timeout: 60_000 }, () => {
+    const widths = new Map<number, number>();
+    let lawn = 0;
+    let trees = 0;
+    let pairs = 0;
+    for (const seed of SEEDS) {
+      const t = city(seed);
+      for (let ci = CITY.outskirts + 1; ci < 14; ci++) {
+        const seen = new Map<number, number>();
+        for (let c = ci * CHUNK + 3; c < (ci + 1) * CHUNK; c++) {
+          const rows = band(t, c);
+          // Away from cross streets (their paving joins the band's) and anything a river or a works put there.
+          if (!rows || t.tile(c, rows[0] - 1)?.mat === 'road' || t.tile(c, rows[1] + 1)?.mat === 'road') continue;
+          if ([rows[0] - 1, rows[1] + 1].some((r) => OTHER.has(t.tile(c, r)?.mat ?? ''))) continue;
+          const w = rows[1] - rows[0] + 1;
+          seen.set(w, (seen.get(w) ?? 0) + 1);
+          for (let r = rows[0]; r <= rows[1]; r++) {
+            const tile = t.tile(c, r)!;
+            if (tile.art?.kind === 'lawn') {
+              lawn++;
+              expect(tile.mat).toBe('ground');
+              expect(tileFrame(tile, 0)).toBe('lawn');
+            }
+            if (tile.art?.kind === 'tree') {
+              trees++;
+              expect(tile.mat).toBe('forest');
+              expect(tileFrame(tile, 0)).toBe('lawn');
+              // Never two trees in a row along the road.
+              const next = t.tile(c + 1, r);
+              if (next?.art?.kind === 'tree' && band(t, c + 1)?.[0] === rows[0]) pairs++;
+            }
+          }
+        }
+        // One width, the district's (a stray column where a block's own paving meets the band aside).
+        const main = [...seen].sort((p, q) => q[1] - p[1])[0];
+        if (!main) continue;
+        const total = [...seen.values()].reduce((x, y) => x + y, 0);
+        if (total < 6) continue;
+        expect(main[1] / total, `seed ${seed} district ${ci}: ${JSON.stringify([...seen])}`).toBeGreaterThan(0.7);
+        widths.set(main[0], (widths.get(main[0]) ?? 0) + 1);
+      }
+    }
+    for (const w of widths.keys()) {
+      expect(w).toBeGreaterThanOrEqual(CITY.boulevard[0]);
+      expect(w).toBeLessThanOrEqual(CITY.boulevard[1] + 3);
+    }
+    // Narrow districts and broad ones.
+    expect(widths.get(CITY.boulevard[0]) ?? 0).toBeGreaterThan(5);
+    expect([...widths].filter(([w]) => w >= 5).reduce((n, [, k]) => n + k, 0)).toBeGreaterThan(5);
+    expect(lawn).toBeGreaterThan(40);
+    expect(trees).toBeGreaterThan(30);
+    expect(pairs).toBe(0);
+  });
+
+  it('a main road across the field is two lanes either side of a planted median, its markings the right way round', { timeout: 60_000 }, () => {
+    let roads = 0;
+    let planted = 0;
+    for (const seed of SEEDS) {
+      const t = city(seed);
+      for (let ci = CITY.outskirts + 1; ci < 14; ci++) {
+        const head = ci * CHUNK;
+        for (let r = 0; r < FIELD; r++) {
+          const a = t.tile(head, r)!.art;
+          if (a?.kind !== 'road' || a.style !== 'cross') continue;
+          roads++;
+          // The far lane is the same road, and between them it's planting, a street's crossing, or the boulevard's.
+          const mid = t.tile(head + 1, r)!;
+          const far = t.tile(head + 2, r)!;
+          if (far.art?.kind === 'road' && far.art.style === 'cross' && (mid.art?.kind === 'lawn' || mid.art?.kind === 'tree')) planted++;
+          expect(tileFrame(t.tile(head, r)!, 0)).toMatch(/^r\.cross\./);
+        }
+      }
+    }
+    expect(roads).toBeGreaterThan(100);
+    expect(planted / roads).toBeGreaterThan(0.5);
+  });
+
+  it('roads run on across a rail line and off the field\'s edge: no curb is drawn there', { timeout: 60_000 }, () => {
+    let crossings = 0;
+    let edges = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const t = city(seed);
+      for (let c = FIRST; c < LAST; c++) {
+        for (let r = 0; r < FIELD; r++) {
+          const tile = t.tile(c, r)!;
+          if (tile.mat !== 'road' || tile.links === undefined) continue;
+          // A street at the field's edge joins what's beyond it.
+          if (r === 0) {
+            edges++;
+            expect(tile.links & LINK.left).toBe(LINK.left);
+          }
+          // Road, then a line across the field, then road again: joined over the rails.
+          const ahead = t.tile(c + 1, r)!;
+          if (ahead.mat !== 'rail' || ahead.art?.kind !== 'rail') continue;
+          let k = 1;
+          while (k < 4 && ['rail', 'ballast'].includes(t.tile(c + k, r)?.mat ?? '')) k++;
+          if (t.tile(c + k, r)?.mat !== 'road') continue;
+          crossings++;
+          expect(tile.links & LINK.fwd, `seed ${seed} (${c},${r})`).toBe(LINK.fwd);
+          expect(t.tile(c + k, r)!.links! & LINK.back).toBe(LINK.back);
+        }
+      }
+    }
+    expect(crossings).toBeGreaterThan(20);
+    expect(edges).toBeGreaterThan(20);
+  });
+
+  it('the boulevard runs straight onto its bridge and off it', { timeout: 60_000 }, () => {
+    let checked = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const t = city(seed);
+      for (let ci = CITY.outskirts + 1; ci < 13; ci++) {
+        const rv = chunkRiver(seed, ci, FIELD, urban('temperate'));
+        if (!rv?.bridge) continue;
+        const [a, b] = rv.bridge.rows;
+        const mid = (a + b) / 2;
+        const c0 = riverCenter(rv, mid, FIELD);
+        // Four columns out from each bank, the boulevard is on the bridge's own rows.
+        for (const side of [-1, 1]) {
+          const rows = band(t, Math.floor(c0 + side * (rv.half + TERRAIN_GEN.riverMargin + 4)));
+          // (Not a column that's a cross road's own median.)
+          if (!rows || rows[1] - rows[0] + 1 > CITY.boulevard[1]) continue;
+          checked++;
+          // (The district on that bank may be narrower or wider than the bridge: then one is inside the other, on its middle.)
+          const where = `seed ${seed} river at ${rv.col.toFixed(0)}: bridge ${a}-${b - 1}, boulevard ${rows}`;
+          expect(Math.abs((rows[0] + rows[1]) / 2 - (a + b - 1) / 2), where).toBeLessThanOrEqual(1.5);
+          // The narrower of the two lies within the wider (a row's grace for the rounding).
+          const within = (p: [number, number], q: [number, number]) => p[0] >= q[0] - 1 && p[1] <= q[1] + 1;
+          expect(within(rows, [a, b - 1]) || within([a, b - 1], rows), where).toBe(true);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(6);
+  });
+
+  it('no street along the field runs right beside the boulevard, and no row of one-tile lots is squeezed against it', { timeout: 60_000 }, () => {
+    let beside = 0;
+    let columns = 0;
+    for (const seed of SEEDS) {
+      const t = city(seed);
+      for (let c = FIRST; c < LAST; c++) {
+        const rows = band(t, c);
+        if (!rows) continue;
+        columns++;
+        for (const r of [rows[0] - 1, rows[1] + 1]) {
+          const tile = t.tile(c, r);
+          const a = tile?.art;
+          // A street's own asphalt beside the band, with the street running along it (the same on the next column).
+          const along = (cc: number) => t.tile(cc, r)?.art?.kind === 'road' && (t.tile(cc, r)!.art as { style: string }).style === 'street';
+          if (a?.kind === 'road' && a.style === 'street' && along(c + 1) && along(c - 1) && along(c + 2)) beside++;
+        }
+      }
+    }
+    expect(columns).toBeGreaterThan(500);
+    expect(beside / columns).toBeLessThan(0.04);
   });
 
   it('rail lines have gravel between their tracks, and some run across the field', { timeout: 60_000 }, () => {

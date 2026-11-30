@@ -42,6 +42,7 @@ export const TILE_FRAMES = [
   'bunker_damaged',
   'mine',
   'hedge_floor',
+  'lawn',
   'farm0',
   'farm1',
   'farm_flattened',
@@ -200,7 +201,8 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
   const art = t.art;
   switch (t.mat) {
     case 'ground':
-      return 'clear';
+      // Mown grass (a city's planting); any other open ground is the painted ground under the tiles.
+      return art?.kind === 'lawn' ? 'lawn' : 'clear';
     case 'road':
       if (bendOf(t, around)) return 'clear';
       return roadFrame(t);
@@ -210,6 +212,8 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
       return frameName.footbridge(t.under === 'shallows', damaged);
     case 'forest':
       // Thin species (palms, scrub, snags) stand on the open ground.
+      // A street tree stands in mown grass.
+      if (standing && art?.kind === 'tree' && art.lawn) return 'lawn';
       if (standing && art?.kind === 'tree' && SPARSE_TREES.has(art.species)) return 'clear';
       if (t.state === 'intact') return 'forest_floor';
       if (t.state === 'damaged') return 'forest_floor_burnt';

@@ -672,6 +672,13 @@ function drawTile(p: Painter, name: TileFrame, rng: Rng, pal: Pal): void {
       p.speckle(rng, 0, 0, TILE, TILE, 24, pal.canopyShadow);
       p.speckle(rng, 0, 0, TILE, TILE, 6, pal.dirt);
       break;
+    case 'lawn':
+      // Mown grass: the biome's lawn, in faint mowing stripes.
+      p.rect(0, 0, TILE, TILE, pal.lawn);
+      for (let x = 0; x < TILE; x += 8) p.rect(x, 0, 4, TILE, pal.lawnHi);
+      p.speckle(rng, 0, 0, TILE, TILE, 10, pal.lawnDark);
+      p.speckle(rng, 0, 0, TILE, TILE, 6, pal.lawn);
+      break;
     case 'farm0':
     case 'farm1': {
       // Plowed rows of crops (screen-horizontal furrows), wheat or greens.

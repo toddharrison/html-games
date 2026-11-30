@@ -99,11 +99,12 @@ export const SPARSE_TREES: ReadonlySet<TreeId> = new Set(['palm', 'scrub', 'dead
 
 /**
  * How a road tile is drawn: `street` (town paving with curbs), `avenue` (a city's main road, lane
- * markings), `plaza` (a paved square), `lot` (a car park), and the country roads, `track` (a dirt
+ * markings along the field), `cross` (the same road running across the field: its markings turned
+ * a quarter), `plaza` (a paved square), `lot` (a car park), and the country roads, `track` (a dirt
  * lane) and `paved` (an asphalt road), which run between fields.
  */
-export type RoadStyle = 'street' | 'avenue' | 'plaza' | 'lot' | 'track' | 'paved';
-export const ROAD_STYLES: readonly RoadStyle[] = ['street', 'avenue', 'plaza', 'lot', 'track', 'paved'];
+export type RoadStyle = 'street' | 'avenue' | 'cross' | 'plaza' | 'lot' | 'track' | 'paved';
+export const ROAD_STYLES: readonly RoadStyle[] = ['street', 'avenue', 'cross', 'plaza', 'lot', 'track', 'paved'];
 
 /** A tile's look (cosmetic). Structures and halls know where in their footprint the tile sits. */
 export type TileArt =
@@ -120,7 +121,10 @@ export type TileArt =
       uid: number;
     }
   | { kind: 'hall'; style: number; cols: number; rows: number; dc: number; dr: number }
-  | { kind: 'tree'; species: TreeId }
+  /** `lawn`: a street tree, standing in mown grass (a city's medians, verges, and squares), not on a wood's floor. */
+  | { kind: 'tree'; species: TreeId; lawn?: true }
+  /** Mown grass on open ground (the same planting, between its trees). */
+  | { kind: 'lawn' }
   | { kind: 'road'; style: RoadStyle }
   /** A rail line across the field (a city's): its rails run across the travel. */
   | { kind: 'rail'; across: true };

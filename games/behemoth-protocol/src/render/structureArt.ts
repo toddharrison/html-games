@@ -696,8 +696,13 @@ export function drawRoad(p: Painter, style: RoadStyle, links: number, v: number,
       p.rect(x, T - 5, 1, 5, pal.paintDim);
     }
   } else if (style === 'avenue') {
+    // Lanes along the field (up the screen): a seam at the tile's edge, dashes down its middle.
     p.rect(0, 0, 1, T, pal.asphaltHi);
     for (let y = 2; y < T; y += 8) p.rect(8, y, 1, 4, pal.paint);
+  } else if (style === 'cross') {
+    // The same, for a main road across the field.
+    p.rect(0, 0, T, 1, pal.asphaltHi);
+    for (let x = 2; x < T; x += 8) p.rect(x, 8, 4, 1, pal.paint);
   } else {
     if (links === (UP | DOWN)) for (let y = 2; y < T; y += 8) p.rect(7, y, 1, 3, pal.paintDim);
     if (links === (LEFT | RIGHT)) for (let x = 2; x < T; x += 8) p.rect(x, 7, 3, 1, pal.paintDim);

@@ -21,7 +21,8 @@ In port: sell, take jobs, buy cargo, refuel, hire, repair, hear rumours. Plot a 
 
 - The sim drops from lapse to action by itself when an incident starts, and pauses with an alert. The player returns to lapse when nothing urgent remains.
 - **Pause** is free and unlimited in action pace; orders can be given while paused.
-- **In port** the clock moves only when the player spends time: docking and undocking (2 h each), yard work, a layover plan (SPEC 10.8), or "pass time". Reading the port's tabs is free.
+- **In port** the clock moves only when the player spends time: docking and undocking (2 h each), yard work, a layover plan (SPEC 10.8), or "pass time". Reading the port's tabs is free. Walking the deck in port runs at action pace with the calendar stopped, so it costs no time; an incident in port runs the clock as in flight.
+- **Incident work is short** because action pace is real time: a field fix takes 30-90 s of work at 1× *(tuning)*. Long jobs (maintenance, overhauls, yard work) are lapse tasks with their time charged, never action-pace work.
 - Systems are written against a step length in game seconds, so the same code runs at both paces. Things that need fine motion (walking, fire spreading, a chase) exist only in action pace; a hazard appearing is itself what forces action pace.
 
 ## 4.4 Modes

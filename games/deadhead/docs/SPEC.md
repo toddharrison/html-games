@@ -2,7 +2,7 @@
 
 The full title is **Don't Be a Deadhead**; the short name everywhere else is **Deadhead**, and the slug is `deadhead`.
 
-Status: **draft 2, 2026-11-29.** M0 and M1a are built (see [FEATURES.md](FEATURES.md)); provisional decisions are at the top of [spec/20-decisions.md](spec/20-decisions.md). The design was settled in one brainstorm (recorded in [spec/20-decisions.md](spec/20-decisions.md)); the build order is in [spec/19-milestones.md](spec/19-milestones.md), and the current work is in [TODO.md](TODO.md).
+Status: **draft 2, 2026-11-29.** M0, M1a, and M1s are built (see [FEATURES.md](FEATURES.md)); the newest decisions are at the top of [spec/20-decisions.md](spec/20-decisions.md). The design was settled in one brainstorm (recorded in [spec/20-decisions.md](spec/20-decisions.md)); the build order is in [spec/19-milestones.md](spec/19-milestones.md), and the current work is in [TODO.md](TODO.md).
 
 The spec is split **one file per section** in [spec/](spec/), so a session reads only what its task needs. Section numbers (`SPEC 8.4`, `Q7`) are what code comments and the other docs cite. Paths in the spec are relative to `games/deadhead/`. The repo-wide rules are in the root [CLAUDE.md](../../../CLAUDE.md).
 

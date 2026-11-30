@@ -51,7 +51,7 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - Keys: Space pause, 1-3 speed, L lapse/action (M0 stand-in until the planner, SPEC 10.3). Buttons for all of them.
 
 ## 5. Deck plans and the Dray
-`M0 · f6c711d; format and the Dray M1s · uncommitted · playtest: pending · SPEC 8.1, 8.2, 8.9, 8.12`
+`M0 · f6c711d; format and the Dray M1s · e80dd16 · playtest: pending · SPEC 8.1, 8.2, 8.9, 8.12`
 - Format (`content/ships/format.ts`, M1s): decks of their own size, each placed at `x, y` in one frame shared by the ship (deck 0 the top), so a ladder at frame (x, y) meets (x, y); short rows padded. Tiles ` # . + O H L` plus `=` catwalk, `~` open (shows the deck below; never walked), `%` superstructure (EVA only, M3). Rooms are rectangles. **Fixtures** `{id, kind, deck, x, y, shape, use, component?, external?}`: shape rows `X` blocks, `o` part of it but standable, `.` not part; use spots relative to (x, y) with a facing, beside or inside (a berth in a bunk). 31 inside kinds, 13 outside (`INTERIOR_KINDS`, `EXTERNAL_KINDS`).
 - `sim/deck.ts` `compilePlan` (never throws; malformed things go in `problems`): flat arrays over the frame, `walkable`, derived `roof` (nothing here, the next deck down's hull below), `shown`, `roomOf`, `fixtureOn`, `useOnly` (a use spot inside blocked squares). Lookups `fixture`, `fixtureAt`, `fixturesOf`, `workSpot` (a component's first inside use spot), `spots`, `fixtureCells`, `fixtureBox`.
 - `sim/plan.ts` `checkPlan(plan, components)`: SPEC 8.12's checks plus start, every walkable tile reachable, superstructure joined (to hull, roof, or over the next deck's hull), inside fixtures on floor or catwalk, outside ones off the hull and touching it, unique ids. Problems are `{rule, deck, x, y, slots}`, worded in `content/text/ship.ts` (`check.<rule>`).
@@ -64,7 +64,7 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - Tests (`tests/deck.test.ts`): every ship passes every check; the frame, padding, roof, never walking roof/open/superstructure, use spots inside; each check catches its case.
 
 ## 6. Drawing the deck and the screen
-`M0 · f6c711d; M1s · uncommitted · playtest: pending · SPEC 18.1, 18.2`
+`M0 · f6c711d; M1s · e80dd16 · playtest: pending · SPEC 18.1, 18.2`
 - `render/layout.ts` and `render/camera.ts`: see §17. About 20 px tiles fitted at 1366 × 768.
 - `render/deck.ts`: the still layer, redrawn when `deckKey` changes (size, camera, bands, patches), from a `ShipLook` (name and wear; `shipLook(s)` in play, no wear in the builder). Order: the roof of the deck below (dim plating, staggered seams, rivets, scorch by the hull's band, a shadow under the deck above), superstructure (girders joined to neighbours, trussed), outside fixtures, hull plating, floors (by room, seams, scuffs, oil), catwalks (grating, a rail on each edge facing an open tile), open tiles (the deck below's floor in deep shadow, long shadows from the edges), lamp light per room, hazard stripes on the floor round the drive, bulkheads/hatches/doors/ladders, room names (painted on the longest clear run of floor in the room, capped at 24 px), inside fixtures. Looks seeded from the ship's name (`render/noise.ts`).
 - `render/fixtures.ts` `drawFixture`: one drawing per kind (44), in its own squares; inside ones turn to face their first use spot (`frontOf`), outside ones away from the hull (`outwardOf`). Consoles with chairs on their `o` squares, beds and bunks with blankets and pillows, a table with plates and stools at its spots, suits with helmets, racks of crates, the reactor as a squat bolted vessel (no glow, per ships.md), the drive with ribs and a drum, swept wings with a leading-edge stripe, lift-engine fans, fuel tanks with straps, radiator fins with heat stain, masts, the derrick's lattice, the collar's bolted ring, flared bells. Wear by band (scratches, rust, a crack) and a riveted patch per repair.
@@ -157,7 +157,7 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - `npm run tour` now goes through the form, the clerk, the chart and a system, the gazetteer, and the logbook before the first flight (`TOUR_SEED`, default `tour-1`).
 
 ## 17. The camera
-`M1s · uncommitted · playtest: pending · SPEC 2.2, 18.2, 18.3`
+`M1s · e80dd16 · playtest: pending · SPEC 2.2, 18.2, 18.3`
 - `render/layout.ts`: `arrange` places the decks in tile units (side by side sharing rows, or stacked when that gives 5% bigger tiles), each trimmed to its own bounds (`deckBounds`); `fitScale`, `layoutAt`, `layoutDecks` (the fit); `tileAtPoint` checks the deck's own bounds.
 - `render/camera.ts`: `Camera {fit, z, cx, cy}` (z the wanted tile size, a float so small wheel steps add up; drawn at whole pixels), `FIT`, `clampCamera` (zoomed out to the fit it becomes the fit; centred on an axis the ship fits, else held to its edges with a 2-tile margin), `zoomAt` (keeps the point under the cursor), `panBy`, `centreOn` (zooms to 32 from the fit), `edgeMarker`. `MAX_SCALE` 48.
 - `ui/camera.ts` `bindCamera`: wheel at the cursor (ctrl-wheel is a trackpad pinch), two-finger pinch, + - at the centre; middle or right drag, left drag from empty space (no target under it), arrows; Home and double-click on empty space fit. A left drag swallows its click.
@@ -166,7 +166,7 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - Tests: `tests/layout.test.ts` (fit, zoom limits, cursor kept, pan held, centring, edge markers, tiles found through the camera).
 
 ## 18. The ship builder
-`M1s · uncommitted · playtest: pending · SPEC 8.12, 17.6`
+`M1s · e80dd16 · playtest: pending · SPEC 8.12, 17.6`
 - `npm run dev -w deadhead`, then `/builder.html` (`?ship=<id>` picks a ship). Dev server only: `builder.html` is not a build input. Entry `platform/builder.ts`; screen `ui/builder/builder.ts` (+ `overlay.ts`, `builder.css`); words `content/text/builder.ts`.
 - Tools: **Tiles** (click or drag to paint; painting past a deck grows it, left or above the frame shifts everything), **Rooms** (drag a rectangle of the chosen kind; click one to rename, rekind, delete), **Fixtures** (Place puts down the chosen kind with its usual component, `o` for standable kinds; choose one to set id, kind, component, outside; modes Shape (cycle `.`→`X`→`o`), Use spots (add, turn n→e→s→w, remove), Move; arrows nudge; Delete), **Start**, **Decks** (id, x/y in the frame, w×h, trim, remove, add on top or below). Undo/redo (buttons, Ctrl/Cmd+Z, Shift+Z or Y), Ctrl/Cmd+S saves. The camera as in play (wheel, right/middle drag, Home); the left button is the tool's.
 - Live checks: `checkPlan(plan, NEEDS_FIXTURES)` listed on the right (click to centre) and crossed in red on the plan. The derived roof is drawn, as in play (`render/deck.ts`, `ShipLook` with no wear).

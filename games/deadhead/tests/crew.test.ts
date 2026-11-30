@@ -161,6 +161,8 @@ describe('signing on and off (SPEC 12.5)', () => {
     crewDay(s);
     expect(a.crew!.leaving).toBe('quit.mood');
     s.flights = 5;
+    // Nothing on the scope (M4b): this is about the crew.
+    s.scope.next = 1e15;
     applyCommand(s, { c: 'depart', who: CAPTAIN, to: destinations(s)[0]! });
     runUntil(s, () => s.flight !== null);
     applyCommand(s, { c: 'pace', pace: 'lapse' });
@@ -231,7 +233,7 @@ describe('the body (SPEC 10.6, 11.3)', () => {
     const s = crewed('tired-1', 1);
     const plan = getPlan('dray');
     s.ship.docked = null;
-    s.flight = { from: 0, to: 0, done: 0, need: 1e12, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true };
+    s.flight = { from: 0, to: 0, done: 0, need: 1e12, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true, hove: false, overburn: false };
     const p = hand(s);
     p.task = null;
     bodyStep(s, plan, HOUR);
@@ -253,7 +255,7 @@ describe('the body (SPEC 10.6, 11.3)', () => {
     const s = newGame('learn-1');
     const plan = getPlan('dray');
     s.ship.docked = null;
-    s.flight = { from: 0, to: 0, done: 0, need: 1e12, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true };
+    s.flight = { from: 0, to: 0, done: 0, need: 1e12, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true, hove: false, overburn: false };
     const me = s.people[0]!;
     me.task = { kind: 'man', station: 'helm', doing: true };
     const lvl = me.skills.piloting;
@@ -422,8 +424,8 @@ describe('banter (SPEC 12.6)', () => {
 });
 
 describe('saves with crew', () => {
-  it('schema 10; a crewed run round-trips', () => {
-    expect(SCHEMA).toBe(10);
+  it('schema 11; a crewed run round-trips', () => {
+    expect(SCHEMA).toBe(11);
     const s = crewed('save-crew', 2);
     const back = decodeSave(encodeSave(s, [], '0.1.0'));
     expect(back.ok && hashValue(back.state)).toBe(hashValue(s));

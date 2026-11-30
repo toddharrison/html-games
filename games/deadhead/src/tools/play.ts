@@ -11,7 +11,7 @@ import { fillWatchBill } from '../sim/planner.ts';
 import { supplyOffer } from '../sim/port.ts';
 import type { Command, GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
-import { answerForm, answerLaw, troubleshoot } from './trouble.ts';
+import { answerForm, answerLaw, answerReport, troubleshoot } from './trouble.ts';
 import { lawWaiting } from '../sim/inspection.ts';
 
 export interface Player {
@@ -65,8 +65,13 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
         if (s.ending && !s.ending.flyOn) throw new Error(`the run ended (${s.ending.kind}) at tick ${s.tick}`);
         if (s.event) answer();
         else if (s.credit.form) answerForm(p);
+        else if (s.scope.slip >= 0) {
+          answerReport({ s, issue: p.issue, tick: () => step(s) });
+          if (s.flight && !s.event && s.alerts.length === 0 && s.scope.slip < 0) p.issue({ c: 'pace', pace: 'lapse' });
+        }
         else if (lawWaiting(s)) {
           if (!answerLaw({ s, issue: p.issue, tick: () => step(s) })) step(s);
+          else if (s.flight && !lawWaiting(s) && !s.event && s.alerts.length === 0 && s.scope.slip < 0) p.issue({ c: 'pace', pace: 'lapse' });
         }
         else if (s.alerts.length > 0) fix();
         else step(s);

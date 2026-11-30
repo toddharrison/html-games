@@ -3,6 +3,27 @@
 import type { EventData } from './types.ts';
 
 export const PORT_EVENTS: EventData[] = [
+  // M4b (SPEC 15.1): an event turned violent, ashore.
+  {
+    id: 'rampThugs',
+    where: 'port',
+    when: [{ k: 'portSize', min: 2 }, { k: 'money', min: 600 }, { k: 'trips', min: 2 }],
+    cast: [{ role: 'captain', from: 'captain' }],
+    weight: 3,
+    cooldown: 90,
+    once: false,
+    text: 'ev.rampThugs',
+    choices: [
+      { label: 'ev.rampThugs.pay', needs: [{ k: 'money', min: 200 }], pass: [{ k: 'money', n: -200 }, { k: 'log', key: 'ev.log.thugsPaid' }] },
+      {
+        label: 'ev.rampThugs.talk',
+        check: { skill: 'talking', difficulty: 2, who: 'captain' },
+        pass: [{ k: 'log', key: 'ev.log.thugsTalked' }],
+        fail: [{ k: 'fight', foe: 'thugs', n: 3, quality: 1, sum: 400 }],
+      },
+      { label: 'ev.rampThugs.fight', pass: [{ k: 'fight', foe: 'thugs', n: 3, quality: 1, sum: 400 }] },
+    ],
+  },
   {
     id: 'harbourFee',
     where: 'arrival',

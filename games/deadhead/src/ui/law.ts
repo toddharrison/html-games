@@ -103,6 +103,8 @@ export function createNoticePaper(host: HTMLElement, command: (cmd: Command) => 
     pay.addEventListener('click', () => command({ c: 'collector', answer: 'pay' }));
     el('button', 'small', row, say('collector.cargo')).addEventListener('click', () => command({ c: 'collector', answer: 'cargo' }));
     el('button', 'small', row, say('collector.refuse')).addEventListener('click', () => command({ c: 'collector', answer: 'refuse' }));
+    // M4b (SPEC 15.1): or have it out with them on the dock.
+    el('button', 'small', row, say('collector.fight')).addEventListener('click', () => command({ c: 'collector', answer: 'fight' }));
     el('p', 'note', paper, say('collector.refuseNote'));
   };
   return {

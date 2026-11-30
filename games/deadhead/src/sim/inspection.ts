@@ -5,12 +5,17 @@
 // papers (permits, forgeries, the registry) and the people aboard are checked at the open hold. What was left
 // off the declaration and found is a false declaration (2 more). Delivery waits until they have gone.
 
+import { gearBonus } from './gear.ts';
 import { BLUFF, BRIBE, INSPECTORS, LAW, PAPERS, SEARCH } from '../content/law.ts';
 import { GOODS, type Good } from '../content/goods.ts';
 import { learnFromCheck, skillOf } from './body.ts';
 import { crossLine, takeOff } from './crew.ts';
 import { type Plan } from './deck.ts';
-import { arrest, authorityHere, bannedAboard, chargeHere, corruptionHere, standingAt, standingStep, stopForPaper } from './law.ts';
+import { addCharge, arrest, authorityHere, bannedAboard, chargeHere, corruptionHere, standingAt, standingStep, stopForPaper } from './law.ts';
+import { armsAgainst, takeArms } from './gear.ts';
+import { goneFrom, lawPort, trouble, whereNow } from './contacts.ts';
+import { takeIn } from './boarding.ts';
+import type { Offence } from '../content/law.ts';
 import { berthBusiness } from './port.ts';
 import { addLog } from './log.ts';
 import { lawAt } from './market.ts';
@@ -22,14 +27,14 @@ import { permitFor, tieDowns } from './papers.ts';
 import { getPlan } from './plans.ts';
 import { nextInt } from './rng.ts';
 import type { Government } from './sector/types.ts';
-import type { GameState, Inspection, Node, Walker } from './state.ts';
+import type { Charge, Contact, GameState, Inspection, Node, Walker } from './state.ts';
 import { stationSpot } from './tasks.ts';
 import { sendTo, walk } from './walk.ts';
 
-/** The chance (percent) of a check at a berth here: strictness and her standing (hidden by a forged registry). Wanted: certain. */
-export function customsChance(s: GameState, g: Government): number {
+/** The chance (percent) of a check at a berth (or by a patrol, M4b) of `place`: strictness and her standing (hidden by a forged registry). Wanted: certain. */
+export function customsChance(s: GameState, g: Government, place = s.ship.docked!): number {
   const c = LAW.customs;
-  const sum = s.law.registry > 0 ? 0 : standingAt(s, s.ship.docked!).sum;
+  const sum = s.law.registry > 0 ? 0 : standingAt(s, place).sum;
   if (sum >= LAW.wantedAt) return 100;
   return clamp(c.base + c.perStrict * g.strictness.value + c.perPoint * sum, c.least, c.most);
 }
@@ -42,14 +47,14 @@ function smuggler(s: GameState): boolean {
 /** SPEC 13.5: the chance a bluff is believed. */
 function bluffChance(s: GameState, g: Government): number {
   const me = s.people.find((p) => p.id === CAPTAIN)!;
-  return clamp(BLUFF.base + BLUFF.perPoint * (skillOf(me, 'talking') - g.strictness.value) + (smuggler(s) ? BLUFF.smuggler : 0), BLUFF.least, BLUFF.most);
+  return clamp(BLUFF.base + BLUFF.perPoint * (skillOf(me, 'talking') - g.strictness.value) + (smuggler(s) ? BLUFF.smuggler : 0) + gearBonus(me, 'talking'), BLUFF.least, BLUFF.most);
 }
 
 /** SPEC 13.5: the bribe asked, and the chance it is taken. */
-function bribeOf(s: GameState, g: Government): { sum: number; chance: number } {
+function bribeOf(s: GameState, g: Government, place: number): { sum: number; chance: number } {
   const me = s.people.find((p) => p.id === CAPTAIN)!;
   const sum = BRIBE.base + BRIBE.perStrict * g.strictness.value;
-  const chance = clamp(BRIBE.chance + BRIBE.perCorrupt * corruptionHere(s, g) + BRIBE.perTalking * skillOf(me, 'talking') - BRIBE.perStrictLess * g.strictness.value, BRIBE.least, BRIBE.most);
+  const chance = clamp(BRIBE.chance + BRIBE.perCorrupt * corruptionHere(s, g, place) + BRIBE.perTalking * skillOf(me, 'talking') - BRIBE.perStrictLess * g.strictness.value + gearBonus(me, 'talking'), BRIBE.least, BRIBE.most);
   return { sum, chance };
 }
 
@@ -82,17 +87,48 @@ export function inspectAtBerth(s: GameState, sure = false): void {
     arrest(s, charges, found);
     return;
   }
+  openInspection(s, g, place, '');
+}
+
+/** The declaration on the counter (or brought aboard by a patrol, `auth` its system's sheet): thoroughness, the bribe, the odds. */
+function openInspection(s: GameState, g: Government, place: number, auth: string): void {
+  const sum = standingAt(s, place).sum;
   const tipped = s.law.tips.includes(g.polity);
   s.law.tips = s.law.tips.filter((x) => x !== g.polity);
-  const b = bribeOf(s, g);
+  const b = bribeOf(s, g, place);
   const thorough = clamp(g.strictness.value + standingStep(s.law.registry > 0 ? 0 : sum) + (tipped ? SEARCH.tip : 0), 0, 5);
   s.law.inspection = {
     t: s.time, place, polity: g.polity, stage: 'declare', declared: openGoods(s), thorough, bribe: b.sum, bluffOdds: bluffChance(s, g), bribeOdds: b.chance,
-    answer: '', passed: false, party: [], stops: [], stop: 0, look: 0, opened: [], found: [], lied: false, charges: [], taken: [],
+    answer: '', passed: false, party: [], stops: [], stop: 0, look: 0, opened: [], found: [], lied: false, charges: [], taken: [], ...(auth ? { auth } : {}),
   };
   s.tally.inspections++;
-  addLog(s, 'log.inspection', { gov: `#g${g.polity}` });
+  addLog(s, auth ? 'log.inspectionTransit' : 'log.inspection', { gov: `#g${g.polity}` });
   stopForPaper(s);
+}
+
+/**
+ * A patrol alongside (SPEC 10.7, 13.4, M4b): the same declaration and the inspectors through the lock, under the
+ * government's law as its port in this system reads it; charges go on the system's sheet (the squadron's).
+ */
+export function inspectInTransit(s: GameState, c: Contact): void {
+  const g = s.sector.governments.find((x) => x.polity === c.polity);
+  const at = whereNow(s);
+  const place = at ? lawPort(s, at.system, c.polity) : -1;
+  if (!g || !at || place < 0) {
+    goneFrom(s, c, 'done');
+    return;
+  }
+  openInspection(s, g, place, `s${at.system}:${c.polity}`);
+}
+
+/** The government an inspection is held for. */
+function govOf(s: GameState, i: Inspection): Government {
+  return s.sector.governments.find((g) => g.polity === i.polity)!;
+}
+
+/** A charge laid by the inspection: at the port's office at a berth, on the system's sheet under way. */
+function chargeFor(s: GameState, i: Inspection, o: Offence): Charge | null {
+  return i.auth ? addCharge(s, i.auth, o, i.place) : chargeHere(s, o);
 }
 
 /** Why the declaration can't be signed so (a text key), or null. */
@@ -141,7 +177,7 @@ export function declare(s: GameState, goods: readonly Good[], answer: 'comply' |
     }
     i.thorough = clamp(i.thorough + SEARCH.failed, 0, 5);
     if (answer === 'bribe') {
-      const c = chargeHere(s, 'bribe');
+      const c = chargeFor(s, i, 'bribe');
       if (c) i.charges.push(c.id);
     }
     addLog(s, answer === 'bribe' ? 'log.bribeRefused' : 'log.bluffFailed');
@@ -216,9 +252,9 @@ function seenThrough(s: GameState, g: Government, quality: number): boolean {
  */
 function lookAt(s: GameState, stop: number, word: boolean): void {
   const i = s.law.inspection!;
-  const g = authorityHere(s)!;
-  const charge = (o: 'banned' | 'bannedLoad' | 'duty' | 'forgery' | 'harbouring') => {
-    const c = chargeHere(s, o);
+  const g = govOf(s, i);
+  const charge = (o: Offence) => {
+    const c = chargeFor(s, i, o);
     if (c) i.charges.push(c.id);
   };
   if (stop >= 0) {
@@ -261,6 +297,12 @@ function lookAt(s: GameState, stop: number, word: boolean): void {
     charge('forgery');
     addLog(s, 'log.registrySeen');
   }
+  // Arms carried against the carry rule (SPEC 13.2, 11.6, M4b): a charge, and they are taken.
+  if (armsAgainst(s, g.polity).length) {
+    charge('arms');
+    takeArms(s, g.polity);
+    addLog(s, 'log.armsTaken', { gov: `#g${g.polity}` });
+  }
   // The people (SPEC 13.4): a hand wanted by this government is taken off; harbouring, if she knew.
   for (const p of [...s.people]) {
     const past = p.crew?.past;
@@ -281,8 +323,20 @@ function finish(s: GameState): void {
   const i = s.law.inspection!;
   s.law.inspection = null;
   if (i.lied) {
-    const c = chargeHere(s, 'falseDeclaration');
+    const c = chargeFor(s, i, 'falseDeclaration');
     if (c) i.charges.push(c.id);
+  }
+  // Under way (M4b): charges laid, the patrol takes her in to its port; none, they cast off and she goes on.
+  if (i.auth) {
+    const c = trouble(s);
+    if (i.charges.length) takeIn(s, i.polity, i.auth, i.charges, i.found, true);
+    else {
+      addLog(s, i.taken.length ? 'log.inspectedTaken' : 'log.patrolClean', { gov: `#g${i.polity}` });
+      if (c) goneFrom(s, c, 'done');
+      if (s.flight) s.flight.hove = false;
+    }
+    s.saveMarks++;
+    return;
   }
   if (i.charges.length) {
     arrest(s, i.charges, i.found, { lied: i.lied, opened: i.opened.length, taken: i.taken }, false);
@@ -293,7 +347,7 @@ function finish(s: GameState): void {
   s.saveMarks++;
 }
 
-/** Is a paper of the law's waiting (the declaration, the notice, the collectors), or the inspectors aboard? */
+/** Is a paper of the law's waiting (the declaration, the notice, the collectors), or the inspectors aboard? M4b: or someone alongside, or a fight. */
 export function lawWaiting(s: GameState): boolean {
-  return !!s.law.inspection || !!s.law.notice || !!s.law.collector;
+  return !!s.law.inspection || !!s.law.notice || !!s.law.collector || !!s.boarding || !!s.fight;
 }

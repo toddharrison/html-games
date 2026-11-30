@@ -60,7 +60,7 @@ describe('commands', () => {
   it('refuse lapse pace in port, and with trouble aboard', () => {
     const s = newGame('lapse');
     expect(applyCommand(s, { c: 'pace', pace: 'lapse' })).toBe(false);
-    s.flight = { from: 0, to: 1, done: 0, need: 100, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true };
+    s.flight = { from: 0, to: 1, done: 0, need: 100, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true, hove: false, overburn: false };
     s.ship.docked = null;
     expect(applyCommand(s, { c: 'pace', pace: 'lapse' })).toBe(true);
     s.alerts.push({ id: 1, kind: 'fault', component: 'drive', room: -1 });

@@ -49,5 +49,7 @@ export function quietShip(s: GameState): GameState {
     c.jury = s.time + 1e12;
     c.juryKind = 'event';
   }
+  // Nothing on the scope either (M4b): no contacts come.
+  s.scope.next = 1e15;
   return s;
 }

@@ -31,7 +31,7 @@ function underWay(seed: string): GameState {
   const from = s.ship.docked!;
   s.ship.docked = null;
   s.flights = 5;
-  s.flight = { from, to: s.first!.job.to, done: 1000, need: 1e15, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: false };
+  s.flight = { from, to: s.first!.job.to, done: 1000, need: 1e15, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: false, hove: false, overburn: false };
   s.clock = { pace: 'action', speed: 0, paused: false };
   return s;
 }
@@ -161,7 +161,7 @@ describe('the four kinds of fixing (SPEC 8.6)', () => {
       const from = s.ship.docked!;
       s.ship.docked = null;
       s.flights = 5;
-      s.flight = { from, to: s.first!.job.to, done: 1000, need: 1e15, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: false };
+      s.flight = { from, to: s.first!.job.to, done: 1000, need: 1e15, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: false, hove: false, overburn: false };
       const c = part(s, 'reactor');
       c.jury = -1;
       s.ship.spares = { new: 0, used: 0, salvaged: 0 };

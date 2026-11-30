@@ -20,7 +20,7 @@ const CONDS: Cond['k'][] = ['money', 'cargoTons', 'carrying', 'fuelBelow', 'fuel
 const EFFECTS: Effect['k'][] = [
   'money', 'cargo', 'fuel', 'rations', 'spares', 'condition', 'hours', 'flag', 'unflag', 'log', 'chain', 'fault',
   'mood', 'loyalty', 'bond', 'crewMood', 'reveal', 'leave', 'learn', 'defer', 'switch', 'raise', 'employer',
-  'tow', 'adriftWait', 'buyFuel',
+  'tow', 'adriftWait', 'buyFuel', 'gear', 'fight',
 ];
 /** Slots a past or a want may bring when a role's hidden part is told (SPEC 12.2). */
 const TOLD_SLOTS = ['war', 'side', 'other', 'polity', 'person', 'org', 'sum', 'where', 'ship', 'year', 'home', 'whom', 'skill'];
@@ -82,7 +82,7 @@ function meet(s: GameState, c: Cond): void {
       // Under way between the start and the first job's port, the tank dry (SPEC 8.7).
       const from = s.ship.docked ?? s.sector.start!.port;
       s.ship.docked = null;
-      s.flight = { from, to: s.first?.job.to ?? from, done: 1000, need: 100000, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: false };
+      s.flight = { from, to: s.first?.job.to ?? from, done: 1000, need: 100000, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: false, hove: false, overburn: false };
       s.adrift = { since: s.time, tow: -1, fee: 1000, to: from, asked: false, offered: false };
       return;
     }
@@ -170,7 +170,7 @@ describe('checks', () => {
     s.tally.trips = 3;
     s.ship.cargo.push({ good: 'machinery', tons: 4, job: -1, cost: 0 });
     // Docking rolls arrival events: the waiting chain comes first.
-    s.flight = { from: s.ship.docked!, to: s.ship.docked!, done: 1, need: 1, faultAt: -1, burn: 'cruise', stage: 'dock', stageLeft: 1, left: 0, deadhead: false };
+    s.flight = { from: s.ship.docked!, to: s.ship.docked!, done: 1, need: 1, faultAt: -1, burn: 'cruise', stage: 'dock', stageLeft: 1, left: 0, deadhead: false, hove: false, overburn: false };
     s.ship.docked = null;
     s.clock.pace = 'action';
     step(s);

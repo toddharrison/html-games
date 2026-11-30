@@ -13,14 +13,15 @@ export const BACKGROUNDS = {
 /**
  * SPEC 11.4: each background's past (drawn from the chronicle like a crew member's, the second if the sector
  * lacks the first), first contact (a person of note), and edge. M2 builds the purser's edge (better prices and
- * freight rates); the soldier's (nerve in a fight, M4), the smuggler's (a hidden compartment, M4), and the
- * mechanic's (jury-rigs, M3) wait for their systems. Numbers *(tuning)*.
+ * freight rates); M3 the mechanic's (jury-rigs), M4a the smuggler's (a hidden compartment), M4b the soldier's:
+ * `nerve`, the percent of the chance her crew break in a text fight (SPEC 15.1: they hold their nerve longer).
+ * Numbers *(tuning)*.
  */
 export const EDGES = {
-  mechanic: { past: ['wreck', 'exCaptain'], contact: 'shipwright', spread: 0, freight: 0 },
-  exSoldier: { past: ['veteran', 'deserter'], contact: 'quartermaster', spread: 0, freight: 0 },
-  exSmuggler: { past: ['wanted', 'owes'], contact: 'fence', spread: 0, freight: 0 },
-  purser: { past: ['owes', 'exLaw'], contact: 'broker', spread: 2, freight: 10 },
+  mechanic: { past: ['wreck', 'exCaptain'], contact: 'shipwright', spread: 0, freight: 0, nerve: 100 },
+  exSoldier: { past: ['veteran', 'deserter'], contact: 'quartermaster', spread: 0, freight: 0, nerve: 50 },
+  exSmuggler: { past: ['wanted', 'owes'], contact: 'fence', spread: 0, freight: 0, nerve: 100 },
+  purser: { past: ['owes', 'exLaw'], contact: 'broker', spread: 2, freight: 10, nerve: 100 },
 } as const;
 
 export const SKILLS = ['fighting', 'gunnery', 'piloting', 'talking', 'mechanics', 'cooking', 'medicine'] as const;

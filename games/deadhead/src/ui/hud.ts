@@ -8,10 +8,12 @@ import { say } from '../content/text/text.ts';
 import { HOUR } from '../content/tuning.ts';
 import { calendar, daysToPayday } from '../sim/clock.ts';
 import { lapseRefused } from '../sim/commands.ts';
-import { roomAt, type Plan } from '../sim/deck.ts';
+import { fixture, roomAt, type Plan } from '../sim/deck.ts';
+import { SPEED } from '../content/trouble.ts';
+import { closingText } from './trouble.ts';
 import { alertNode, AIR_POINT } from '../sim/hazards.ts';
 import { faultKind } from '../sim/upkeep.ts';
-import type { Alert } from '../sim/state.ts';
+import type { Alert, Contact } from '../sim/state.ts';
 import { timeToRun } from '../sim/flight.ts';
 import { band, part, points } from '../sim/ship.ts';
 import type { Command, GameState, Speed } from '../sim/state.ts';
@@ -57,6 +59,10 @@ function alertText(s: GameState, plan: Plan, a: Alert): string {
     const left = Math.max(0, Math.ceil(((p?.dying ?? s.time) - s.time) / 600));
     return sayIn(s, 'alert.dying', { person: `#p${p?.note ?? -1}`, clock: say('alert.dyingClock', { hh: Math.floor(left / 60), mm: pad2(left % 60) }) });
   }
+  if (a.kind === 'contact') {
+    const c = s.scope.contacts.find((x) => x.id === a.who);
+    return c ? sayIn(s, 'alert.contact', { who: c.known ? `@contact.kind.${c.kind}` : '@contact.unknown', km: (c.range / 1000).toFixed(1), closing: closingText(s, c) }) : say('alert.contactGone');
+  }
   if (a.kind === 'fire') return say('alert.fire', { room: room ? `@room.${room.kind}` : '', clock: say('alert.burning', { n: s.fires.length }) });
   if (a.kind === 'vacuum') return say('alert.vacuum', { room: room ? `@room.${room.kind}` : '', clock: say('alert.air', { air: Math.floor((s.air[a.room] ?? 0) / AIR_POINT) }) });
   return say('alert.adrift', { clock: say(s.adrift?.tow !== undefined && s.adrift.tow >= 0 ? 'alert.towComing' : 'alert.waiting') });
@@ -90,6 +96,43 @@ export interface HudActions {
   /** Sound on or off (SPEC 18.5): returns whether it is now on. */
   sound(): boolean;
   soundOn(): boolean;
+}
+
+/** The scope's face (SPEC 10.7): range rings to the eye's limit, each contact a blip at its range, bearing by its id. */
+function drawScope(c: HTMLCanvasElement, live: Contact[]): void {
+  const g = c.getContext('2d');
+  if (!g) return;
+  const w = c.width;
+  const r = w / 2 - 4;
+  g.fillStyle = '#0d1a14';
+  g.fillRect(0, 0, w, w);
+  g.strokeStyle = 'rgba(120, 200, 150, 0.35)';
+  g.lineWidth = 1;
+  for (const k of [1, 2, 3]) {
+    g.beginPath();
+    g.arc(w / 2, w / 2, (r * k) / 3, 0, Math.PI * 2);
+    g.stroke();
+  }
+  g.fillStyle = '#c8e6c0';
+  g.fillRect(w / 2 - 2, w / 2 - 2, 4, 4);
+  for (const x of live) {
+    const d = Math.min(1, x.range / (SPEED.eye * 1000));
+    const a = ((x.id * 137) % 360) * (Math.PI / 180);
+    const px = w / 2 + Math.cos(a) * d * r;
+    const py = w / 2 + Math.sin(a) * d * r;
+    g.fillStyle = x.kind === 'trader' || !x.known ? '#9fd8a8' : x.kind === 'patrol' ? '#8fb8ff' : '#ff9a6a';
+    g.beginPath();
+    g.arc(px, py, x.stage === 'chase' || x.stage === 'alongside' ? 4 : 3, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
+/** Under the scope: who is on the sensors, and whether they are weak (SPEC 9.3, 8.3). */
+function scopeNote(s: GameState, plan: Plan): string {
+  const watch = s.people.find((p) => p.task?.kind === 'man' && p.task.doing && !p.dozing && fixture(plan, p.task.station)?.kind === 'console');
+  const b = band(part(s, 'sensors').condition);
+  const weak = b === 'rough' || b === 'failing' || b === 'dead' ? ` ${say('scope.weak', { band: `@band.${b}` })}` : '';
+  return (watch ? sayIn(s, 'scope.watch', { person: watch.role === 'captain' ? '@roster.captain' : `#p${watch.note}` }) : say('scope.noWatch')) + weak;
 }
 
 export function createHud(host: HTMLElement, on: HudActions, version: string): Hud {
@@ -140,16 +183,25 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const centre = el('main', 'centre', root);
 
   const right = el('aside', 'right panel', root);
-  const shipHead = el('h2', '', right);
-  const status = el('div', 'status', right);
-  el('h2', '', right).textContent = say('panel.supplies');
-  const supplies = el('div', 'supplies', right);
+  // The scope (SPEC 10.7, 18.2): range and closing to each contact, at the top while there are contacts.
+  const scopeHead = el('h2', 'scope-head', right);
+  scopeHead.textContent = say('panel.scope');
+  const scope = el('div', 'scope', right);
+  const scopeCanvas = el('canvas', 'scope-face', scope);
+  scopeCanvas.width = 120;
+  scopeCanvas.height = 120;
+  const scopeRows = el('div', 'scope-rows', scope);
+  // Trouble (SPEC 9.5): the alerts, high in the panel so a 1366 x 768 window shows them.
   el('h2', '', right).textContent = say('panel.alerts');
   const alerts = el('div', 'alerts', right);
   alerts.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-alert]');
     if (a) on.focus(Number(a.dataset.alert));
   });
+  const shipHead = el('h2', '', right);
+  const status = el('div', 'status', right);
+  el('h2', '', right).textContent = say('panel.supplies');
+  const supplies = el('div', 'supplies', right);
   const plate = el('div', 'plate', right);
 
   const bottom = el('footer', 'bottom', root);
@@ -284,6 +336,20 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       if (s.debt.lien) rows.push(`<div class="row warn">${esc(say('supply.lien'))}</div>`);
       if (s.law.held >= 0) rows.push(`<div class="row warn">${esc(say('supply.held'))}</div>`);
       set(supplies, rows.join(''));
+      const live = s.scope.contacts.filter((c) => c.seen && c.stage !== 'gone');
+      scopeHead.hidden = scope.hidden = live.length === 0;
+      if (live.length) {
+        drawScope(scopeCanvas, live);
+        set(
+          scopeRows,
+          live
+            .map((c) => {
+              const who = c.known ? sayIn(s, `contact.kind.${c.kind}`) : say('contact.unknown');
+              return `<div class="row num">${esc(say('scope.row', { who, km: Math.floor(c.range / 1000), closing: closingText(s, c) }))}</div>`;
+            })
+            .join('') + `<div class="row note">${esc(scopeNote(s, plan))}</div>`,
+        );
+      }
       set(
         alerts,
         s.alerts.length === 0

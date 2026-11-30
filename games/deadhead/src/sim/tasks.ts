@@ -4,9 +4,11 @@
 // names, an external one from outside it (suited in flight; SPEC 8.6). The four kinds of fixing: repair with a
 // spare of a grade, jury-rig, maintain (a lapse task), and the yard's overhaul (sim/yard.ts).
 
+import { gearBonus } from './gear.ts';
 import { STATION_KINDS, type ComponentId } from '../content/ships/format.ts';
 import { CONDITION_POINT, HOUR, MINUTE, RATE_TENTHS_AT_ZERO, RATE_TENTHS_PER_SKILL } from '../content/tuning.ts';
-import { finishStow, stowRefused } from './papers.ts';
+import { dumpRefused, finishDump, finishStow, stowRefused } from './papers.ts';
+import { dumped } from './contacts.ts';
 import { finishTreat } from './wounds.ts';
 import { EVA, GRADE, GRADES, JURY, MAINTAIN, MAKE, TELL, WOUNDS, type Grade } from '../content/upkeep.ts';
 import { fixture, isOutside, outsideSpots, spots, type Plan } from './deck.ts';
@@ -73,7 +75,7 @@ export function assign(s: GameState, plan: Plan, p: Person, task: Task): boolean
 /** The tile a task is done on. */
 export function taskPlace(plan: Plan, t: Task): Node | null {
   if (t.kind === 'repair' || t.kind === 'maintain' || t.kind === 'door' || t.kind === 'douse' || t.kind === 'treat') return t.at;
-  if (t.kind === 'suit' || t.kind === 'make' || t.kind === 'vent' || t.kind === 'stow') return stationSpot(plan, t.station);
+  if (t.kind === 'suit' || t.kind === 'make' || t.kind === 'vent' || t.kind === 'stow' || t.kind === 'dump') return stationSpot(plan, t.station);
   return stationSpot(plan, t.station, t.kind === 'man' ? t.spot : undefined);
 }
 
@@ -143,7 +145,7 @@ function helped(s: GameState, p: Person, id: ComponentId): boolean {
 /** The chance a repair (or jury-rig) holds when its work is done (SPEC 11.2): Mechanics, as tired as they are, against the fault, with help. */
 export function repairChance(s: GameState, p: Person, id: ComponentId): number {
   const d = difficultyOf(part(s, id));
-  return clamp(50 + 20 * (skillOf(p, 'mechanics') - d) + (helped(s, p, id) ? REPAIR.help : 0), 5, 95);
+  return clamp(50 + 20 * (skillOf(p, 'mechanics') - d) + (helped(s, p, id) ? REPAIR.help : 0) + gearBonus(p, 'mechanics'), 5, 95);
 }
 
 /** The work a fix needs, ds x rate tenths: a fault's, a jury-rig's (short), a caught tell's (half), a jury-rig made good. */
@@ -242,7 +244,7 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
       }
       if (t.kind === 'door') {
         setDoor(s, (t.at.deck * plan.h + t.at.y) * plan.w + t.at.x, t.shut);
-        addLog(s, t.shut ? 'log.doorShut' : 'log.doorOpen', { person: `#p${p.note}` });
+        if (!t.quiet) addLog(s, t.shut ? 'log.doorShut' : 'log.doorOpen', { person: `#p${p.note}` });
         p.task = null;
         if (t.back) sendTo(plan, p, t.back);
         return;
@@ -311,6 +313,14 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
       if (t.left > 0) return;
       p.task = null;
       if (!stowRefused(s, plan, t.good, t.tons, t.into)) finishStow(s, t.good, t.tons, t.into);
+      return;
+    }
+    if (t.kind === 'dump') {
+      // SPEC 10.7: cargo put out of the hatch under way, minutes a ton; pirates may stop for it.
+      t.left -= ds;
+      if (t.left > 0) return;
+      p.task = null;
+      if (!dumpRefused(s, t.good, t.tons)) dumped(s, finishDump(s, t.good, t.tons));
       return;
     }
     if (t.kind === 'treat') {

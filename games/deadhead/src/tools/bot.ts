@@ -46,7 +46,7 @@ import type { Setup } from '../sim/setup.ts';
 import type { Command, GameState, Job, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { ownTons, sellRefused } from '../sim/trade.ts';
-import { answerForm, answerLaw, troubleshoot } from './trouble.ts';
+import { answerForm, answerLaw, answerReport, troubleshoot } from './trouble.ts';
 import { lawWaiting } from '../sim/inspection.ts';
 import { getPlan } from '../sim/plans.ts';
 import { partChoices, partSpot, sparesAboard } from '../sim/tasks.ts';
@@ -144,7 +144,13 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       if (s.tick > end) return false;
       if (s.event) answer();
       else if (s.credit.form) answerForm({ s, issue });
-      else if (lawWaiting(s)) answerLaw({ s, issue, tick });
+      else if (s.scope.slip >= 0) {
+        answerReport({ s, issue, tick });
+        if (s.flight && !s.event && s.alerts.length === 0 && s.scope.slip < 0) issue({ c: 'pace', pace: 'lapse' });
+      } else if (lawWaiting(s)) {
+        if (!answerLaw({ s, issue, tick })) tick();
+        else if (s.flight && !lawWaiting(s) && !s.event && s.alerts.length === 0) issue({ c: 'pace', pace: 'lapse' });
+      }
       else if (s.alerts.length > 0) fix();
       else if (keepShip && s.flight && s.tick % 60 === 0 && seeToTells()) tick();
       else tick();
@@ -720,6 +726,15 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   out.push(met('met collectors', (r) => r.state.tally.collectors));
   out.push(met('a death aboard', (r) => r.state.tally.deaths));
   out.push(met('fined', (r) => (r.state.tally.spent.fines > 0 ? 1 : 0)));
+  // M4b (SPEC 10.7, 15.1): other ships on the scope, and what came of them.
+  out.push(met('contacts on the scope (not ships passing)', (r) => r.state.tally.contacts));
+  out.push(met('met a patrol', (r) => r.state.tally.patrols));
+  out.push(met('met pirates', (r) => r.state.tally.pirates));
+  out.push(met('in a chase', (r) => r.state.tally.chases));
+  out.push(met('got away', (r) => r.state.tally.escapes));
+  out.push(met('boarded (pirates, collectors, hunters, the law)', (r) => r.state.tally.boarded));
+  out.push(met('in a fight', (r) => r.state.tally.fights));
+  out.push(met('taken in by the law', (r) => r.state.tally.escorted));
   const causes: Record<string, number> = {};
   for (const r of runs) for (const d of r.state.deaths) causes[`${d.role} of ${d.cause}`] = (causes[`${d.role} of ${d.cause}`] ?? 0) + 1;
   out.push(`  deaths by cause: ${Object.keys(causes).sort().map((k) => `${k} ${causes[k]}`).join(', ') || 'none'}`);
@@ -728,6 +743,7 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   out.push('');
   out.push('Per run, on average:');
   out.push(`  crew: signed on ${per((r) => r.state.tally.hired)}, signed off ${per((r) => r.state.tally.fired)}, quit ${per((r) => r.state.tally.quit)}; aboard at the end ${per((r) => r.state.people.length - 1)}`);
+  out.push(`  trouble: contacts ${per((r) => r.state.tally.contacts)} (patrols ${per((r) => r.state.tally.patrols)}, pirates ${per((r) => r.state.tally.pirates)}), chases ${per((r) => r.state.tally.chases)}, boarded ${per((r) => r.state.tally.boarded)}, fights ${per((r) => r.state.tally.fights)} (won ${per((r) => r.state.tally.won)}, lost ${per((r) => r.state.tally.lost)}); paid to pirates ${per((r) => r.state.tally.spent.pirates)}`);
   out.push(`  upkeep: faults ${per((r) => r.state.tally.faults)}, adrift ${per((r) => r.state.tally.adrift)}, tows ${per((r) => r.state.tally.tows)}, fires ${per((r) => r.state.tally.fires)}; spent on upkeep ${per((r) => r.state.tally.spent.upkeep)}; parts dead at the end ${per((r) => r.state.ship.components.filter((c) => c.condition <= 0).length)}`);
   out.push(`  trips ${per((r) => r.state.tally.trips)}, of them deadhead ${per((r) => r.state.tally.deadheads)}; jobs ${per((r) => r.state.tally.jobs)} (late ${per((r) => r.state.tally.late)}, failed ${per((r) => r.state.tally.failed)}); events ${per((r) => r.state.tally.events)}; days idle in port ${per((r) => r.idle)}`);
   const e = runs[0]?.state.tally.earned ?? {};

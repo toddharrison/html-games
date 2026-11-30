@@ -1,6 +1,7 @@
 // Commands (SPEC 17.4): the only way the UI changes anything. Each is checked and applied at a step
 // boundary; one that can't be carried out is refused (false) and changes nothing.
 
+import { gearBonus } from './gear.ts';
 import { BURN_ORDER } from '../content/economy.ts';
 import { GOODS } from '../content/goods.ts';
 import { canStand, fixture } from './deck.ts';
@@ -46,11 +47,16 @@ import { declare } from './inspection.ts';
 import { buyPermit, fitCompartment, forge, stowHours, stowRefused, stowWork, tieDowns } from './papers.ts';
 import { answerCollector } from './collectors.ts';
 import { callDoctor, treatRefused, treatSpot } from './wounds.ts';
+import { answerContact, setOverburn } from './contacts.ts';
+import { answerBoarding } from './boarding.ts';
+import { chooseSides, fightOver, fightRound } from './fights.ts';
+import { buyGear } from './gear.ts';
+import { cargoHatch, dumpRefused, dumpWork } from './papers.ts';
 
 /** SPEC 12.5: the chance a haggle comes off, a Talking check by the captain. */
 export function haggleChance(s: GameState): number {
   const me = s.people.find((p) => p.id === CAPTAIN)!;
-  return clamp(50 + 20 * (skillOf(me, 'talking') - PAY.haggleDifficulty), 5, 95);
+  return clamp(50 + 20 * (skillOf(me, 'talking') - PAY.haggleDifficulty) + gearBonus(me, 'talking'), 5, 95);
 }
 
 /**
@@ -84,6 +90,9 @@ function refusedBy(s: GameState, id: number): boolean {
 export function lapseRefused(s: GameState): string | null {
   if (!s.flight) return 'why.lapseDocked';
   if (s.alerts.length > 0 || s.event) return 'why.lapseAlert';
+  // A contact report waits to be answered (SPEC 10.7); someone alongside, a fight (SPEC 15.1).
+  if (s.scope.slip >= 0) return 'why.contactSlip';
+  if (s.boarding || s.fight || s.law.inspection) return 'why.lapseAlert';
   return null;
 }
 
@@ -130,6 +139,9 @@ function apply(s: GameState, cmd: Command): boolean {
   if (s.law.notice && !answering && cmd.c !== 'noted' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   if (s.law.inspection && !answering && cmd.c !== 'declare' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   if (s.law.collector && !s.law.notice && !answering && cmd.c !== 'collector' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
+  // Someone alongside waits for an answer (SPEC 10.7); a fight for its sides, its rounds, and its end read (SPEC 15.1).
+  if (s.fight && !answering && cmd.c !== 'fight' && cmd.c !== 'round' && cmd.c !== 'fightOver' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
+  if (s.boarding && !s.fight && !answering && cmd.c !== 'board' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   // A run that has ended takes no more orders, unless the win's "fly on" (SPEC 4.4).
   if (s.ending && !s.ending.flyOn && cmd.c !== 'flyOn' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   switch (cmd.c) {
@@ -266,6 +278,29 @@ function apply(s: GameState, cmd: Command): boolean {
     }
     case 'collector':
       return answerCollector(s, cmd.answer);
+    case 'contact':
+      return answerContact(s, cmd.answer);
+    case 'overburn':
+      return typeof cmd.on === 'boolean' && setOverburn(s, cmd.on);
+    case 'dump': {
+      // SPEC 10.7, 13.4: cargo put out of the cargo hatch under way, minutes a ton, by someone standing there.
+      const hatch = cargoHatch(plan);
+      if (!isGood(cmd.good) || !hatch || dumpRefused(s, cmd.good, cmd.tons)) return false;
+      if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
+      const p = person(s, cmd.who);
+      if (!p) return false;
+      return ordered(p, giveTask(plan, p, { kind: 'dump', station: hatch, good: cmd.good, tons: cmd.tons, left: dumpWork(s, cmd.tons), doing: false }));
+    }
+    case 'board':
+      return answerBoarding(s, cmd.answer);
+    case 'fight':
+      return chooseSides(s, cmd.side);
+    case 'round':
+      return fightRound(s, cmd.choice);
+    case 'fightOver':
+      return fightOver(s);
+    case 'gear':
+      return inPort(s) && Number.isInteger(cmd.who) && Number.isInteger(cmd.quality) && buyGear(s, cmd.who, cmd.kind, cmd.quality);
     case 'treat': {
       // SPEC 11.5: beside the patient (their own wound at the cot), a Medicine check when the work is done.
       if (!Number.isInteger(cmd.patient) || treatRefused(s, plan, cmd.who, cmd.patient)) return false;

@@ -18,7 +18,8 @@ import { STATION_KINDS } from '../content/ships/format.ts';
 import { talkRefused } from '../sim/talk.ts';
 import { GOODS } from '../content/goods.ts';
 import { WOUNDS } from '../content/upkeep.ts';
-import { hiddenTons, stowRefused } from '../sim/papers.ts';
+import { dumpRefused, hiddenTons, stowRefused } from '../sim/papers.ts';
+import { overburnRefused } from '../sim/contacts.ts';
 import { doctorRefused, treatChance, treatRefused } from '../sim/wounds.ts';
 
 export type Target =
@@ -62,6 +63,7 @@ export function taskText(s: GameState, plan: Plan, p: Person): string {
   if (t.kind === 'vent') return say('task.vent');
   if (t.kind === 'make') return say('task.make');
   if (t.kind === 'stow') return say('task.stow');
+  if (t.kind === 'dump') return say('task.dump');
   if (t.kind === 'treat') return sayIn(s, 'task.treat', { person: `#p${s.people.find((q) => q.id === t.who)?.note ?? -1}` });
   if (t.kind === 'depart') return sayIn(s, 'task.depart', { place: `#l${t.to}` });
   const name = lower(say(`fixture.${fixture(plan, t.station)?.kind}`));
@@ -140,6 +142,7 @@ function crewOrders(s: GameState, plan: Plan, t: Target & { kind: 'fixture' }, p
     items.push({ label: sayIn(s, 'menu.orderMan', { name, station: lower(say(`fixture.${f.kind}`)) }), cmd: { c: 'man', who: p.id, station: t.id } });
   }
   if (f.component) items.push(...partItems(s, plan, f.component, f.id, p, name));
+  if (f.kind === 'hatch' && !f.external && s.flight) items.push(...dumpItems(s, p.id));
   const spot = stationSpot(plan, t.id);
   if (spot && canStand(plan, spot)) items.push({ label: sayIn(s, 'menu.order', { name }), cmd: { c: 'walk', who: p.id, to: spot } });
   return items;
@@ -229,6 +232,29 @@ function stowItems(s: GameState, plan: Plan, who: number): MenuItem[] {
     if (inHid) out.push({ label: say('menu.stowOut', { tons: inHid, good: `@good.${good}` }), cmd: { c: 'stow', who, good, tons: inHid, into: -1 } });
   }
   return out;
+}
+
+/** The cargo hatch under way (SPEC 10.7): put the open hold's cargo out, a good at a time. */
+function dumpItems(s: GameState, who: number): MenuItem[] {
+  const out: MenuItem[] = [];
+  for (const good of GOODS) {
+    const tons = s.ship.cargo.filter((l) => l.good === good && l.hidden === undefined).reduce((n, l) => n + l.tons, 0);
+    if (!tons) continue;
+    const label = say('menu.dump', { tons, good: `@good.${good}` });
+    const why = dumpRefused(s, good, tons);
+    out.push(why ? { label, cmd: null, why } : { label, cmd: { c: 'dump', who, good, tons } });
+  }
+  return out;
+}
+
+/** The engine board's overburn (SPEC 10.7, 9.3): set there, by whoever is standing at it. */
+function overburnItems(s: GameState): MenuItem[] {
+  const f = s.flight;
+  if (!f || f.stage !== 'way') return [];
+  const on = !f.overburn;
+  const label = say(on ? 'menu.overburn' : 'menu.overburnOff');
+  const why = overburnRefused(s, on);
+  return [why ? { label, cmd: null, why } : { label, cmd: { c: 'overburn', on } }];
 }
 
 /** Venting (SPEC 8.8): the rooms on fire or thin of air to vent, the vented ones to shut. */
@@ -337,6 +363,8 @@ export function clickFor(s: GameState, plan: Plan, t: Target, selected: number =
         items.push({ label: say(me.suit ? 'menu.suitOff' : 'menu.suitOn'), cmd: { c: 'suit', who, on: !me.suit } });
       }
       if ((f.kind === 'board' || f.kind === 'breakers') && s.flight) items.push(...ventItems(s, plan, who));
+      if (f.kind === 'board' && s.flight) items.push(...overburnItems(s));
+      if (f.kind === 'hatch' && !f.external && s.flight) items.push(...dumpItems(s, who));
       if (f.kind === 'tiedown' && s.ship.compartments.length) items.push(...stowItems(s, plan, who));
       const spot = stationSpot(plan, t.id);
       if (spot && canStand(plan, spot)) items.push({ label: say('menu.walk'), cmd: { c: 'walk', who, to: spot } });

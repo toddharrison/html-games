@@ -35,6 +35,7 @@ import { lookStep } from './upkeep.ts';
 import { crewPayday } from './wages.ts';
 import { inspectionStep } from './inspection.ts';
 import { woundStep } from './wounds.ts';
+import { contactStep } from './contacts.ts';
 
 /**
  * Advance the run one step. The pace is read once, at the start: a change inside the step takes effect next
@@ -67,6 +68,7 @@ export function step(s: GameState): void {
   banterStep(s, plan, dt);
   shipStep(s, dt);
   flightStep(s, dt);
+  contactStep(s, plan, dt);
   hazardStep(s, plan, dt);
   adriftStep(s, dt);
   const aboard = s.people.length + s.contracts.filter((j) => j.kind === 'fare').length;

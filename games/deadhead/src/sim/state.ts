@@ -42,7 +42,7 @@ export type Task =
   /** SPEC 8.6: into a suit (on) or out of it at the suit lockers, `left` ds to go; then `then`. */
   | { kind: 'suit'; station: string; on: boolean; left: number; doing: boolean; ordered?: boolean; then?: Task }
   /** SPEC 8.1: shut or open the door at `at`, then step back to `back`. */
-  | { kind: 'door'; at: Node; shut: boolean; back: Node | null; doing: boolean; ordered?: boolean }
+  | { kind: 'door'; at: Node; shut: boolean; back: Node | null; doing: boolean; ordered?: boolean; quiet?: boolean }
   /** SPEC 8.8: an extinguisher on the fire round `at`. */
   | { kind: 'douse'; at: Node; doing: boolean; ordered?: boolean }
   /** SPEC 8.8: open or close a room's vent, at the engine board or a breaker panel. */
@@ -50,7 +50,15 @@ export type Task =
   /** SPEC 13.4 (M4): `tons` of `good` moved into compartment `into` (-1: out to the open hold) at the hold's tie-downs; `left` ds of work. */
   | { kind: 'stow'; station: string; good: Good; tons: number; into: number; left: number; doing: boolean; ordered?: boolean }
   /** SPEC 11.5 (M4): treating person `who` beside them (`at`), `left` ds to go. */
-  | { kind: 'treat'; who: number; at: Node; left: number; doing: boolean; ordered?: boolean };
+  | { kind: 'treat'; who: number; at: Node; left: number; doing: boolean; ordered?: boolean }
+  /** SPEC 10.7 (M4b): `tons` of `good` put out of the cargo hatch under way, `left` ds of work. */
+  | { kind: 'dump'; station: string; good: Good; tons: number; left: number; doing: boolean; ordered?: boolean };
+
+/** Gear (SPEC 11.6, M4b): carried or worn by one person, a quality 1-2 (+10% or +20%). Kinds in content/trouble.ts GEAR. */
+export interface GearItem {
+  kind: string;
+  quality: number;
+}
 
 /** A face for the service book's portrait (SPEC 12.5), as indices into content/crew.ts LOOK. */
 export interface Look {
@@ -172,6 +180,8 @@ export interface CrewFile {
   /** Days of the week just gone: hot meals, days ashore (for the mood step). */
   hotMeals: number;
   ashore: number;
+  /** M4b (SPEC 9.4, 8.8): fled a room on fire or losing its air, and the door they came out by (-1 none), to shut behind them. */
+  fled?: { room: number; door: number };
 }
 
 export interface Person {
@@ -203,6 +213,8 @@ export interface Person {
   note: number;
   /** The crew member's file; null for the captain. */
   crew: CrewFile | null;
+  /** What they carry and wear (SPEC 11.6). */
+  gear: GearItem[];
 }
 
 /** SPEC 8.5: a specific thing wrong with a component. Work done on its repair stays done. */
@@ -277,6 +289,97 @@ export interface Flight {
   left: number;
   /** She left with nothing in the hold (SPEC 7.1). */
   deadhead: boolean;
+  /** SPEC 10.7 (M4b): hove to for a contact (no way made); overburning from the engine board. */
+  hove: boolean;
+  overburn: boolean;
+}
+
+/**
+ * Another ship on the scope (SPEC 10.7, M4b): who she is, her class (how far off she is seen) and speed, what
+ * she wants of us, and how far off she is. `seen` once the sensors have her; `known` once she is made out (until
+ * then the scope says "unknown"). Range in metres, speed in km an hour; she closes at her speed less ours.
+ */
+export interface Contact {
+  id: number;
+  kind: 'patrol' | 'pirate' | 'collector' | 'hunter' | 'trader';
+  /** Whose: a government (`#g`), a band (`#o`), a creditor's reference, or '' for a trader. */
+  who: string;
+  /** The person of note who speaks for them, or -1; the chronicle entry behind them (a band's founding), or -1. */
+  head: number;
+  reason: number;
+  /** The government whose law a patrol (or a hunter's warrant) carries, -1 for none; a collector's loan, -1. */
+  polity: number;
+  loan: number;
+  cls: 'cutter' | 'whippet' | 'dray' | 'bullock';
+  range: number;
+  speed: number;
+  /** 'pass': not after her (a trader, a patrol that waves her on); else what they want when they are alongside. */
+  wants: 'pass' | 'inspect' | 'arrest' | 'cargo' | 'collect';
+  seen: boolean;
+  known: boolean;
+  /** closing; chase (the last minutes, action pace); alongside (caught, or hove to); gone. */
+  stage: 'closing' | 'chase' | 'alongside' | 'gone';
+  /** Game time she came on, and when she gives up. */
+  t: number;
+  until: number;
+  /** They have hailed her to heave to (at the chase's range), and when; she ran from the law (the charge laid). */
+  hailed: number;
+  ran: boolean;
+  /** Fighters aboard her and their Fighting (SPEC 15.1). */
+  crew: number;
+  quality: number;
+}
+
+/**
+ * Who is alongside (SPEC 10.7, 15.1, M4b): pirates' demand, a creditor's people, hunters, or the law come to
+ * arrest her. Answered with pay, cargo, a bluff, surrender, or a fight.
+ */
+export interface Boarding {
+  contact: number;
+  kind: 'pirate' | 'collector' | 'hunter' | 'arrest';
+  who: string;
+  head: number;
+  reason: number;
+  polity: number;
+  loan: number;
+  /** What they want in marks (pirates and hunters: the price of going; collectors: due and fee). */
+  sum: number;
+  /** The chance a bluff comes off, percent. */
+  bluffOdds: number;
+  t: number;
+}
+
+/** A text fight (SPEC 15.1, M4b): who stands with the captain, who they face, and how it goes, round by round. */
+export interface Fight {
+  t: number;
+  foe: 'pirate' | 'collector' | 'hunter' | 'law' | 'thugs';
+  who: string;
+  /** What they are after (SPEC 15.1). */
+  goal: 'cargo' | 'person' | 'money' | 'away';
+  where: 'ship' | 'shore';
+  stage: 'sides' | 'rounds' | 'over';
+  /** Person IDs standing with the captain (the captain first); who would not, and why (a text key). */
+  side: number[];
+  refused: { who: number; why: string }[];
+  /** Hands who broke and ran from it. */
+  fled: number[];
+  /** Their fighters: harm 0-100 each (down at FIGHT.downAt), and their Fighting. */
+  foes: number[];
+  quality: number;
+  /** How near they are to their goal, 0-3 (3: they have it), and their nerve, 0-100. */
+  ground: number;
+  nerve: number;
+  round: number;
+  /** What happened, newest last: text keys and slots. */
+  lines: LogLine[];
+  result: '' | 'won' | 'lost' | 'terms' | 'ran';
+  /** Theirs killed (an officer killed is severity 5, SPEC 13.3). */
+  killed: number;
+  /** The contact or boarding it came from (-1 none), and the loan of a collector. */
+  contact: number;
+  loan: number;
+  polity: number;
+  sum: number;
 }
 
 /** A load in the hold: the captain's own goods (job -1, bought at `cost` a ton) or a shipper's. */
@@ -549,6 +652,8 @@ export interface Inspection {
   lied: boolean;
   charges: number[];
   taken: number[];
+  /** M4b: held by a patrol under way: the system's sheet the charges go on (absent at a berth). */
+  auth?: string;
 }
 
 /** A creditor's collectors at the berth (SPEC 7.3.1, 10.7): the loan, and what they want. */
@@ -609,7 +714,7 @@ export interface Ending {
 /** What the run has done, for the file and the bot (SPEC 14.4, 17.7). */
 export interface Tally {
   earned: Record<'haul' | 'courier' | 'fare' | 'trade' | 'event', number>;
-  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep' | 'credit' | 'bribes' | 'papers' | 'medical', number>;
+  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep' | 'credit' | 'bribes' | 'papers' | 'medical' | 'gear' | 'pirates', number>;
   trips: number;
   /** New debt (SPEC 7.3): loans signed, and the marks borrowed. */
   loans: number;
@@ -633,6 +738,17 @@ export interface Tally {
   collectors: number;
   deaths: number;
   best: number;
+  /** M4b: contacts on the scope (not traders), by kind; chases; escapes; boardings; fights, won and lost; taken in. */
+  contacts: number;
+  patrols: number;
+  pirates: number;
+  chases: number;
+  escapes: number;
+  boarded: number;
+  fights: number;
+  won: number;
+  lost: number;
+  escorted: number;
   jobs: number;
   late: number;
   failed: number;
@@ -642,9 +758,9 @@ export interface Tally {
 /** An incident that needs action pace (SPEC 9.5): a fault on a component; fire or vacuum in a room; adrift. */
 export interface Alert {
   id: number;
-  kind: 'fault' | 'fire' | 'vacuum' | 'adrift' | 'dying';
+  kind: 'fault' | 'fire' | 'vacuum' | 'adrift' | 'dying' | 'contact';
   component: ComponentId | null;
-  /** Someone dying (SPEC 11.5): their person ID. */
+  /** Someone dying (SPEC 11.5): their person ID; a contact in a chase (SPEC 10.7): its id. */
   who?: number;
   /** The room (an index into the plan's rooms) for fire and vacuum, else -1. */
   room: number;
@@ -747,6 +863,8 @@ export interface GameState {
     tips: number[];
     inspection: Inspection | null;
     collector: Collector | null;
+    /** Taken in by the law under way (SPEC 10.7, M4b): the charges and what was found, decided at the port she is brought to. */
+    escort: { polity: number; auth: string; charges: number[]; found: { good: Good; tons: number }[] } | null;
   };
   tally: Tally;
   /** The captain's background, as the chronicle has it (SPEC 11.4): a past, and the first contact (a person of note, -1 for none). */
@@ -784,6 +902,14 @@ export interface GameState {
   moments: LogLine[];
   /** Who died aboard (SPEC 11.5). */
   deaths: Death[];
+  /**
+   * Other ships (SPEC 10.7, M4b): the contacts on the scope, the one whose report is out (a contact seen hours
+   * out: the paper waits to be answered), and the next game time one is rolled for.
+   */
+  scope: { contacts: Contact[]; slip: number; next: number };
+  /** Someone alongside with a demand (SPEC 10.7), and a text fight under way (SPEC 15.1). */
+  boarding: Boarding | null;
+  fight: Fight | null;
   /** Counts the sim's autosave points (SPEC 4.7); the platform saves when it changes. */
   saveMarks: number;
   nextId: number;
@@ -823,9 +949,20 @@ export type Command =
   | { c: 'forge'; what: 'permit' | 'registry'; good?: Good }
   | { c: 'compartment'; grade: number }
   | { c: 'stow'; who: number; good: Good; tons: number; into: number }
-  | { c: 'collector'; answer: 'pay' | 'cargo' | 'refuse' }
+  | { c: 'collector'; answer: 'pay' | 'cargo' | 'refuse' | 'fight' }
   | { c: 'treat'; who: number; patient: number }
   | { c: 'doctor'; patient: number }
+  /** M4b (SPEC 10.7): the contact report answered; overburn from the engine board; cargo put out of the hatch. */
+  | { c: 'contact'; answer: 'carryOn' | 'run' | 'turnBack' | 'heaveTo' }
+  | { c: 'overburn'; on: boolean }
+  | { c: 'dump'; who: number; good: Good; tons: number }
+  /** M4b: someone alongside answered (SPEC 10.7); a text fight's sides, its rounds, and its end read (SPEC 15.1). */
+  | { c: 'board'; answer: 'pay' | 'cargo' | 'bluff' | 'surrender' | 'fight' }
+  | { c: 'fight'; side: number[] }
+  | { c: 'round'; choice: 'press' | 'hold' | 'fallBack' | 'talk' | 'run' }
+  | { c: 'fightOver' }
+  /** M4b (SPEC 11.6): gear bought at the outfitter's for someone aboard. */
+  | { c: 'gear'; who: number; kind: string; quality: number }
   | { c: 'noted' }
   | { c: 'choose'; choice: number }
   | { c: 'flyOn' }

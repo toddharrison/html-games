@@ -11,6 +11,7 @@ import { deliver, makeBoard } from './jobs.ts';
 import { impound } from './law.ts';
 import { inspectAtBerth, lawWaiting } from './inspection.ts';
 import { collectorsAtBerth } from './collectors.ts';
+import { arriveTakenIn } from './boarding.ts';
 import { addLog } from './log.ts';
 import { buyPrice, GOOD_INDEX, market, remember } from './market.ts';
 import { spend } from './money.ts';
@@ -36,8 +37,10 @@ export function arrive(s: GameState, place: number): void {
   addLog(s, 'log.arrive', { place: `#l${place}` });
   // A tow is paid for (SPEC 8.7).
   settleTow(s);
-  // The inspection at the berth, before anything is handed over (SPEC 13.4); delivery waits for it.
-  inspectAtBerth(s);
+  // Taken in by the law under way (M4b): the arrest here; else the inspection at the berth, before anything is
+  // handed over (SPEC 13.4); delivery waits for it.
+  if (s.law.escort) arriveTakenIn(s);
+  else inspectAtBerth(s);
   if (!lawWaiting(s)) berthBusiness(s);
   remember(s);
   makeBoard(s);

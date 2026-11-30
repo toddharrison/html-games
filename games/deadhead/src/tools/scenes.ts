@@ -9,7 +9,7 @@ import { DAY, HOUR } from '../content/tuning.ts';
 import { GOODS, type Good } from '../content/goods.ts';
 import { FUEL_UNIT, STOCK_PER_TON } from '../content/economy.ts';
 import { ashore } from '../sim/commands.ts';
-import { estimate, shipClass } from '../sim/course.ts';
+import { courseRefused, estimate, shipClass } from '../sim/course.ts';
 import { fencePrice, fenceRefused } from '../sim/law.ts';
 import { buyPrice, lawAt, market } from '../sim/market.ts';
 import { newGame } from '../sim/newGame.ts';
@@ -21,15 +21,19 @@ import { destinations } from '../sim/tasks.ts';
 import { playBot } from './bot.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
 import { getPlan } from '../sim/plans.ts';
-import { canStand, isOutside } from '../sim/deck.ts';
+import { canStand, isOutside, nodeAt } from '../sim/deck.ts';
 import { nextDayOfMonth, player, type Player } from './play.ts';
 import { answerForm } from './trouble.ts';
+import { trouble } from '../sim/contacts.ts';
+import { manned } from '../sim/flight.ts';
+import { AIR_POINT, nearestFire } from '../sim/hazards.ts';
+import { outfitter } from '../sim/gear.ts';
 
 /** The seed a scene is played on when the URL names none: the tour's. */
 export const SCENE_SEED = 'tour-1';
 
 /** What the page opens over the deck once the scene is reached: one of the port's papers' tabs. */
-export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'back' | 'yard' } | null;
+export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'back' | 'yard' | 'outfitter' } | null;
 
 export interface Scene {
   name: string;
@@ -622,6 +626,185 @@ SCENES.push(
   },
 );
 
+/** Rations for a trip of `days` for everyone aboard, if the cash runs to it. */
+function victual(p: Player, days: number): void {
+  const s = p.s;
+  const o = supplyOffer(s, 'rations');
+  const want = days * s.people.length - Math.floor(s.ship.rations / DAY);
+  if (o && want > 0) p.issue({ c: 'supply', what: 'rations', units: Math.min(want, o.room, o.stock, Math.max(0, Math.floor((s.money - 600) / Math.max(1, o.price)))) });
+}
+
+/** Systems with a living pirate band's haven, and those a lane off (sim/contacts.ts: where pirates come). */
+function pirateWaters(s: GameState): number[] {
+  const out: number[] = [];
+  for (const o of s.sector.orgs) {
+    if (o.kind !== 'band' || o.ended >= 0) continue;
+    const sys = s.sector.places[o.base]?.system;
+    if (sys === undefined) continue;
+    if (!out.includes(sys)) out.push(sys);
+    for (const l of s.sector.lanes) if (l.charted >= 0 && (l.a === sys || l.b === sys)) for (const x of [l.a, l.b]) if (!out.includes(x)) out.push(x);
+  }
+  return out;
+}
+
+/**
+ * After the first job, trip after trip to ports in reach (in `toward`'s systems first, never straight back),
+ * carrying a few tons of something, until `found` holds as the sim steps; throws after `trips`.
+ */
+function sailUntil(p: Player, found: () => boolean, toward: number[] = [], trips = 16): void {
+  const s = p.s;
+  toHandedOver(p);
+  let came = -1;
+  for (let k = 0; k < trips; k++) {
+    p.carryOn(() => !s.event && !lawWaiting(s) && s.wait === null);
+    p.goAshore();
+    p.bunker(900);
+    victual(p, 12);
+    if (!s.ship.cargo.length) buySome(p);
+    if (s.law.held >= 0) p.issue({ c: 'payFines' });
+    const here = s.ship.docked!;
+    const options = reachable(s).filter((x) => x !== here && x !== came && !courseRefused(s, x, 'cruise'));
+    const to = options.find((x) => toward.includes(s.sector.places[x]!.system)) ?? options[k % Math.max(1, options.length)];
+    if (to === undefined) throw new Error('nowhere in reach');
+    came = here;
+    p.castOff(to);
+    p.carryOn(() => found() || (s.flight === null && s.wait === null && !s.event && !lawWaiting(s)));
+    if (found()) return;
+  }
+  throw new Error(`not met in ${trips} trips`);
+}
+
+/** A contact report out for trouble of a kind (or any). */
+const reportFor = (s: GameState, kind?: string) => {
+  const c = s.scope.contacts.find((x) => x.id === s.scope.slip);
+  return !!c && c.kind !== 'trader' && (!kind || c.kind === kind);
+};
+
+/** Pirates on the scope, answered with carry on, then hove to when they hail: their demand at the lock. */
+function toPirates(p: Player): void {
+  const s = p.s;
+  p.issue({ c: 'speed', speed: 2 });
+  const waters = pirateWaters(s);
+  // Bands keep their havens out of the way (SPEC 5.2.2): most starts are far from any; the scene needs one near.
+  if (!waters.includes(s.sector.places[s.ship.docked!]!.system)) throw new Error('no pirate waters within a lane of the start (try seed pirate-1)');
+  sailUntil(p, () => reportFor(s, 'pirate') || trouble(s)?.kind === 'pirate', waters, 24);
+  if (s.scope.slip >= 0) p.must({ c: 'contact', answer: 'carryOn' });
+  p.issue({ c: 'pace', pace: 'lapse' });
+  p.until(() => s.alerts.some((a) => a.kind === 'contact') || !!s.boarding || !trouble(s), 400000);
+  if (!s.boarding && trouble(s)) {
+    // To the helm to heave to; a captain asleep on their feet can't, and they catch her as she is.
+    if (!manned(s, 'helm') && p.issue({ c: 'man', who: CAPTAIN, station: 'helm' })) p.until(() => manned(s, 'helm') || !!s.boarding, 20000);
+    if (!s.boarding && manned(s, 'helm')) p.issue({ c: 'contact', answer: 'heaveTo' });
+    p.until(() => !!s.boarding || !trouble(s), 400000);
+  }
+  if (s.boarding?.kind !== 'pirate') throw new Error('the pirates never came alongside');
+}
+
+/** M4b's scenes (SPEC 10.7, 15.1, 11.6, 9.4), each reached by real commands from the seed. */
+SCENES.push(
+  {
+    name: 'contact',
+    about: 'After the first job, trips to ports in reach until something that isn\'t a ship passing by shows on the scope hours out: the contact report on the counter, the scope in the right-hand panel. Paused.',
+    ui: null,
+    play: (p) => {
+      p.issue({ c: 'speed', speed: 2 });
+      sailUntil(p, () => reportFor(p.s));
+      pauseThere(p);
+    },
+  },
+  {
+    name: 'chase',
+    about: 'The contact scene, answered with carry on, run on until they come within the chase\'s range and hail: the last minutes, in action pace. Paused.',
+    ui: null,
+    play: (p) => {
+      const s = p.s;
+      p.issue({ c: 'speed', speed: 2 });
+      sailUntil(p, () => (reportFor(s) && trouble(s)!.wants !== 'pass') || trouble(s)?.stage === 'chase', [], 24);
+      if (s.scope.slip >= 0) p.must({ c: 'contact', answer: 'carryOn' });
+      p.issue({ c: 'pace', pace: 'lapse' });
+      p.until(() => trouble(s)?.stage === 'chase' || !trouble(s), 400000);
+      if (trouble(s)?.stage !== 'chase') throw new Error('no chase');
+      pauseThere(p);
+    },
+  },
+  {
+    name: 'pirates',
+    about: 'Trips into pirate waters (a band\'s haven system or a lane off) until pirates show on the scope; carried on, hove to when they hail: their demand at the lock, and why they took to it.',
+    ui: null,
+    play: toPirates,
+  },
+  {
+    name: 'fight',
+    about: 'The pirates scene with an ex-soldier for captain (Fighting 3), answered with a fight, the captain standing: the fight\'s paper at its first round, the odds of each choice on its button.',
+    ui: null,
+    form: (setup) => {
+      setup.applicant.background = 'exSoldier';
+    },
+    play: (p) => {
+      const s = p.s;
+      toPirates(p);
+      p.must({ c: 'board', answer: 'fight' });
+      p.must({ c: 'fight', side: s.fight!.side });
+    },
+  },
+  {
+    name: 'gear',
+    about: 'Ashore at the first job\'s port (or the nearest port with an outfitter): a padded vest bought for the captain at the outfitter\'s.',
+    ui: { port: 'outfitter' },
+    play: (p) => {
+      const s = p.s;
+      p.issue({ c: 'speed', speed: 2 });
+      toHandedOver(p);
+      if (!outfitter(s).length) {
+        p.bunker(800);
+        const to = reachable(s).find((x) => (portOf(s, x)?.size ?? 0) >= 2);
+        if (to === undefined) throw new Error('no outfitter in reach');
+        p.sail(to);
+        p.goAshore();
+      }
+      p.must({ c: 'gear', who: CAPTAIN, kind: 'vest', quality: 1 });
+    },
+  },
+  {
+    name: 'flee',
+    about: 'Two hands who are no mechanics signed on, the first trip\'s drive fault left alone until the engine room burns: the hands go to it with extinguishers, the captain vents the engine room from the breakers, and the hands get out of the thin air, the last out shutting the door. Paused.',
+    ui: null,
+    play: (p) => {
+      const s = p.s;
+      p.issue({ c: 'speed', speed: 2 });
+      // No mechanics among them, or they would see to the fault before it burns (SPEC 9.4's initiative).
+      for (let days = 0; s.people.length < 3; days++) {
+        if (days > 40) throw new Error('no hands but mechanics at the hall');
+        p.goAshore();
+        for (const h of [...s.hall].sort((a, b) => a.id - b.id)) if (s.people.length < 3 && h.skills.mechanics < 2 && h.wage * 2 < s.money) p.issue({ c: 'hire', hand: h.id, terms: 'wage' });
+        if (s.people.length < 3) p.waitUntil(s.time + DAY);
+      }
+      toFault(p);
+      p.issue({ c: 'pause', on: false });
+      p.until(() => s.fires.length > 0, 60000);
+      if (s.event?.id === 'adrift') p.must({ c: 'choose', choice: 1 });
+      // The hands told to keep to the mess while it takes hold and eats the engine room's air, then sent in with
+      // extinguishers: they get out of the smoke and thin air, the last one out shutting the door on it.
+      const plan = getPlan(s.ship.plan);
+      const mess = plan.rooms.find((r) => r.kind === 'mess')!;
+      const room = plan.rooms.findIndex((r) => r.kind === 'engine');
+      const spots: { deck: number; x: number; y: number }[] = [];
+      for (let y = mess.y; y < mess.y + mess.h; y++) for (let x = mess.x; x < mess.x + mess.w; x++) if (canStand(plan, { deck: mess.deck, x, y })) spots.push({ deck: mess.deck, x, y });
+      const hands = s.people.filter((q) => q.role === 'crew');
+      hands.forEach((h, i) => p.must({ c: 'walk', who: h.id, to: spots[i]! }));
+      p.issue({ c: 'pause', on: false });
+      p.until(() => s.air[room]! < 30 * AIR_POINT || s.fires.length === 0, 60000);
+      if (!s.fires.length) throw new Error('the fire went out by itself');
+      for (const h of hands) p.issue({ c: 'douse', who: h.id, at: nodeAt(plan, nearestFire(s, plan, h.at)) });
+      p.until(() => s.log.some((l) => l.key === 'log.fleeFire' || l.key === 'log.fleeAir'), 200000);
+      // The last one out shuts the door if nobody is left inside: a little while for it.
+      let k = 0;
+      p.until(() => k++ >= 6000 || (s.log.some((l) => l.key === 'log.shutBehind') && s.doors.length > 0), 7000);
+      pauseThere(p);
+    },
+  },
+);
+
 function sceneByName(name: string): Scene | undefined {
   return SCENES.find((x) => x.name === name);
 }
@@ -700,6 +883,18 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
       return ok(s.law.impounded === s.ship.docked && s.law.notice?.kind === 'impound', 'not impounded');
     case 'death':
       return ok(s.ending?.kind === 'dead', 'the captain is not dead');
+    case 'contact':
+      return ok(s.scope.slip >= 0 && !!s.flight, 'no contact report out');
+    case 'chase':
+      return ok(trouble(s)?.stage === 'chase' && s.alerts.some((a) => a.kind === 'contact'), 'no chase');
+    case 'pirates':
+      return ok(s.boarding?.kind === 'pirate', 'no pirates alongside');
+    case 'fight':
+      return ok(s.fight?.stage === 'rounds', 'no fight under way');
+    case 'gear':
+      return ok(ashore(s) && s.people[0]!.gear.some((g) => g.kind === 'vest'), 'no vest bought');
+    case 'flee':
+      return ok(s.log.some((l) => l.key === 'log.fleeAir' || l.key === 'log.fleeFire'), 'nobody got out of the fire');
     case 'whippet':
     case 'bullock':
       return ok(s.ship.plan === name && !!s.flight, `not under way in a ${name}`);

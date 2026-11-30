@@ -3,6 +3,8 @@
 // for every few hours on `events.transit` or `events.port`; arrival events are rolled on docking. An event
 // pauses the game until a choice is made; a chain waits for its place.
 
+import { gearBonus, give } from './gear.ts';
+import { fightAt } from './fights.ts';
 import { EVENT_ROLL, EVENTS } from '../content/events/index.ts';
 import type { Check, Cond, CrewFilter, EventData, Where, Effect } from '../content/events/types.ts';
 import { MOOD, PAY } from '../content/crew.ts';
@@ -137,10 +139,12 @@ function roller(s: GameState, c: Check, cast: Record<string, number>): Person {
 
 /** SPEC 11.2: chance = 50% + 20% x (skill - difficulty), kept between 5% and 95%; fatigue counts, and a role's loyalty colours it (SPEC 12.4). */
 export function checkChance(s: GameState, c: Check, cast: Record<string, number> = {}): number {
-  const skill = skillOf(roller(s, c, cast), c.skill);
+  const who = roller(s, c, cast);
+  const skill = skillOf(who, c.skill);
   const loyal = c.loyalty ? personById(s, cast[c.loyalty] ?? -1)?.crew?.loyalty : undefined;
   const mod = loyal === undefined ? 0 : Math.floor(((loyal - 50) * 2) / 10);
-  return clamp(50 + 20 * (skill - c.difficulty) + mod, 5, 95);
+  // Gear (SPEC 11.6): the roller's best for the skill.
+  return clamp(50 + 20 * (skill - c.difficulty) + mod + gearBonus(who, c.skill), 5, 95);
 }
 
 function streamFor(s: GameState, where: Where): RngState {
@@ -313,6 +317,14 @@ function apply(s: GameState, fx: Effect, slots: Record<string, string | number>,
     }
     case 'employer':
       s.employer = clamp(s.employer + fx.n, -100, 100);
+      return;
+    case 'gear': {
+      const p = personById(s, fx.role ? cast[fx.role] ?? CAPTAIN : CAPTAIN) ?? personById(s, CAPTAIN)!;
+      give(p, fx.kind, fx.quality);
+      return;
+    }
+    case 'fight':
+      fightAt(s, { foe: fx.foe, who: '', n: fx.n, quality: fx.quality, loan: -1, polity: -1, sum: Math.min(s.money, fx.sum), where: s.ship.docked !== null ? 'shore' : 'ship' });
       return;
     case 'money':
       if (fx.n >= 0) earn(s, 'event', fx.n);

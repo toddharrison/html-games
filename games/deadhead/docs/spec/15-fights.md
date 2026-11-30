@@ -3,6 +3,8 @@
 Phase 1 fights are text. Phase 2 adds ship combat and fights on deck plans. All of them use the same people, skills, gear, and wounds (SPEC 11), so a phase 1 run and a phase 2 run are the same game with more of it drawn.
 
 ## 15.1 Text fights (phase 1, M4)
+> **Built at M4b (2026-11-30):** sides, strength, the five choices and their odds, wounds, nerve, the soldier's edge, the ends and what they cost: as built in [15-trouble-built.md](15-trouble-built.md).
+
 Used when pirates or collectors board, an arrest is resisted, or an event turns violent, on the ship or off it.
 - **Sides.** The captain chooses who stands with them from those present; crew may refuse (SPEC 9.4). The other side has a number, a quality, and a goal (cargo, a person, the ship, getting away).
 - **Rounds.** Each round the captain picks one:

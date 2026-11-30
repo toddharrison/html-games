@@ -2,7 +2,8 @@
 // Second person, present tense, short; dry, fond, and exact about money. SPEC 3 applies to every line.
 //
 // A slot's value that starts with '@' is a key: say() fills it with that key's line. `{slot|low}` lowers the
-// filled value's first letter, for a name that leads its own line but sits mid-sentence here ("at the drive").
+// filled value's first letter, for a name that leads its own line but sits mid-sentence here ("at the drive");
+// `{slot|cap}` raises it, for a name ("the Bone Tally") that leads this one.
 
 import { CHRONICLE, GOOD_WORDS } from './chronicle.ts';
 import { SCREENS } from './screens.ts';
@@ -16,6 +17,7 @@ import { BANTER_TEXT } from './banter.ts';
 import { TUTORIAL_TEXT } from './tutorial.ts';
 import { UPKEEP_TEXT } from './upkeep.ts';
 import { CREDIT_TEXT } from './credit.ts';
+import { TROUBLE_TEXT } from './trouble.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
@@ -31,6 +33,7 @@ export const TEXT: Record<string, string> = {
   ...TUTORIAL_TEXT,
   ...UPKEEP_TEXT,
   ...CREDIT_TEXT,
+  ...TROUBLE_TEXT,
 
   // The game.
   'game.title': "Don't Be a Deadhead",
@@ -140,13 +143,14 @@ export const TEXT: Record<string, string> = {
  */
 export function say(key: string, slots: Record<string, string | number> = {}, names?: (ref: string) => string, depth = 0): string {
   const line = TEXT[key] ?? key;
-  return line.replace(/\{(\w+)(\|low)?\}/g, (whole: string, name: string, low?: string) => {
+  return line.replace(/\{(\w+)(\|low|\|cap)?\}/g, (whole: string, name: string, how?: string) => {
     const v = slots[name];
     if (v === undefined) return whole;
-    const lower = (x: string) => (low ? x.charAt(0).toLowerCase() + x.slice(1) : x);
+    // `|low` lowers the first letter (a name mid-sentence); `|cap` raises it (a name that leads the line, "the ..." M4b).
+    const lower = (x: string) => (how === '|low' ? x.charAt(0).toLowerCase() + x.slice(1) : how === '|cap' ? x.charAt(0).toUpperCase() + x.slice(1) : x);
     // A key's line is filled from the same slots (a past told with its war and side), a level or two deep.
     if (typeof v === 'string' && v.startsWith('@')) return lower(TEXT[v.slice(1)] !== undefined && depth < 2 ? say(v.slice(1), slots, names, depth + 1) : TEXT[v.slice(1)] ?? v);
-    if (typeof v === 'string' && v.startsWith('#') && names) return names(v);
+    if (typeof v === 'string' && v.startsWith('#') && names) return how === '|cap' ? lower(names(v)) : names(v);
     return lower(String(v));
   });
 }

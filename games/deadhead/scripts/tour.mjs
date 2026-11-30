@@ -10,7 +10,7 @@
 // game can be looked at in seconds. Lapses run at the dev panel's 6 h a second.
 //
 //   npm run tour [-- <section...>] [--changed [--threshold P]] [--out dir]
-//     sections: form deck port slip fault handover event customs crew win builder upkeep debt law
+//     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble
 //     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
 //       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
 //   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-1).
@@ -113,9 +113,9 @@ const clearLaw = async () => {
 };
 
 /** Open the page on a jump-to scene, with the deck view fitted. */
-const scene = async (name) => {
+const scene = async (name, on = seed) => {
   await b.evaluate("localStorage.removeItem('deadhead/view')").catch(() => {});
-  await b.goto(`${base}?scene=${name}&seed=${encodeURIComponent(seed)}`);
+  await b.goto(`${base}?scene=${name}&seed=${encodeURIComponent(on)}`);
   await b.waitFor('window.deadhead && document.querySelector(".centre canvas") && !document.querySelector(".dev-scene-note")', 30000);
   await sleep(300);
 };
@@ -617,6 +617,46 @@ const SECTIONS = [
       await b.evaluate("document.querySelector('.file-closed').scrollTop = 10000");
       await shot('epitaph-end');
       console.log(`death: ${await state('JSON.stringify(s.ending)')}`);
+    },
+  },
+  {
+    // Trouble in transit (M4b, SPEC 10.7, 15.1, 11.6, 9.4): a contact report and the scope, the chase, pirates
+    // alongside with their reasons, a text fight's sides and rounds, the outfitter's, and crew getting out of a
+    // fire. The pirates' scenes are played on a seed that starts in pirate waters (PIRATE_SEED, pirate-1).
+    name: 'trouble',
+    scene: null,
+    run: async () => {
+      const pirates = process.env.PIRATE_SEED ?? 'pirate-1';
+      await scene('contact');
+      await shot('contact-report');
+      console.log(`contact: ${await state("JSON.stringify(s.scope.contacts.map((c) => [c.kind, Math.round(c.range / 1000) + ' km', c.known]))")}`);
+      await b.evaluate("[...document.querySelectorAll('.trouble-paper button')].find((x) => x.textContent.startsWith('Carry on')).click()");
+      await b.waitFor("document.querySelector('.trouble-overlay').hidden", 10000);
+      // The plan broke (SPEC 10.4): the watch bill comes up to be chalked again; put it aside for the scope.
+      await sleep(300);
+      await b.evaluate("[...document.querySelectorAll('button')].find((x) => x.textContent === 'Not now' && x.offsetParent)?.click()");
+      await shot('scope');
+      await scene('chase');
+      await shot('chase');
+      console.log(`chase: ${await state("JSON.stringify(s.scope.contacts.filter((c) => c.stage === 'chase').map((c) => [c.kind, c.range, c.speed]))")}`);
+      await scene('pirates', pirates);
+      await shot('pirates-demand');
+      console.log(`pirates: ${await state('JSON.stringify(s.boarding)')}`);
+      await b.evaluate("[...document.querySelectorAll('.trouble-paper button')].find((x) => x.textContent === 'Fight').click()");
+      await b.waitFor("document.querySelector('.trouble-paper')?.textContent.includes('Who stands')", 10000);
+      await shot('fight-sides');
+      await scene('fight', pirates);
+      await shot('fight-odds');
+      await b.evaluate("[...document.querySelectorAll('.trouble-paper button')].find((x) => x.textContent.startsWith('Hold')).click()");
+      await b.waitFor('window.deadhead.state().fight?.round >= 1', 10000);
+      await shot('fight-round');
+      console.log(`fight: round ${await state('s.fight.round')}, ${await state('s.fight.stage')} ${await state('s.fight.result')}`);
+      await scene('gear');
+      await shot('outfitter');
+      await scene('flee');
+      await wheel(1, 15, 22, -3);
+      await shot('crew-flee');
+      console.log(`flee: doors shut ${await state('JSON.stringify(s.doors)')}`);
     },
   },
 ];

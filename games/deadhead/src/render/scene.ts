@@ -391,29 +391,41 @@ function drawInspector(ctx: Ctx, layout: DeckLayout, s: GameState, w: Walker, al
   const cx = o.x + pt.x * S;
   const cy = o.y + pt.y * S;
   const next = w.path[0];
+  // A bright ring underfoot, so a stranger aboard reads at the fitted view (about 20 px a tile).
+  ctx.strokeStyle = P.INSPECTOR_RING;
+  ctx.lineWidth = Math.max(2, S * 0.1);
+  ctx.beginPath();
+  ctx.arc(cx, cy, S * 0.5, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.save();
   ctx.translate(cx, cy);
   if (next && next.deck === w.at.deck) ctx.rotate(Math.atan2(next.y - w.at.y, next.x - w.at.x) + Math.PI / 2);
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath();
-  ctx.ellipse(S * 0.05, S * 0.07, S * 0.32, S * 0.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(S * 0.05, S * 0.07, S * 0.36, S * 0.22, 0, 0, Math.PI * 2);
   ctx.fill();
+  // A harbour-blue uniform coat, a white peaked cap, and the clipboard held out in front.
   ctx.fillStyle = P.INSPECTOR_COAT;
   ctx.beginPath();
-  ctx.ellipse(0, 0, S * 0.3, S * 0.17, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, S * 0.36, S * 0.21, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = Math.max(1, S * 0.05);
   ctx.stroke();
   ctx.fillStyle = P.SKIN;
   ctx.beginPath();
-  ctx.arc(0, 0, S * 0.13, 0, Math.PI * 2);
+  ctx.arc(0, 0, S * 0.14, 0, Math.PI * 2);
   ctx.fill();
-  // A flat cap, and the clipboard held out in front.
   ctx.fillStyle = P.INSPECTOR_CAP;
-  ctx.fillRect(-S * 0.14, -S * 0.06, S * 0.28, S * 0.1);
+  ctx.beginPath();
+  ctx.arc(0, S * 0.01, S * 0.14, Math.PI, 0);
+  ctx.fill();
+  ctx.fillRect(-S * 0.1, -S * 0.22, S * 0.2, S * 0.08);
   ctx.fillStyle = P.CLIPBOARD;
-  ctx.fillRect(S * 0.08, -S * 0.34, S * 0.2, S * 0.14);
+  ctx.strokeStyle = '#2a2018';
+  ctx.lineWidth = 1;
+  ctx.fillRect(S * 0.1, -S * 0.46, S * 0.26, S * 0.2);
+  ctx.strokeRect(S * 0.1, -S * 0.46, S * 0.26, S * 0.2);
   ctx.restore();
 }
 

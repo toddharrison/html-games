@@ -26,6 +26,7 @@ import { createCourseSlip } from '../ui/course.ts';
 import { openEnding } from '../ui/ending.ts';
 import { createEventSlip } from '../ui/event.ts';
 import { createNoticePaper } from '../ui/law.ts';
+import { createTroublePaper } from '../ui/trouble.ts';
 import { createLoanForm } from '../ui/loan.ts';
 import { createPlanner } from '../ui/planner.ts';
 import { createPortPanel, type PortTab } from '../ui/port.ts';
@@ -215,6 +216,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   let pendingSlip = false;
   const events = createEventSlip(hud.root, (cmd) => queue.push(cmd));
   const customsPaper = createNoticePaper(hud.root, (cmd) => queue.push(cmd));
+  // Trouble (SPEC 10.7, 15.1): the contact report, whoever is alongside, a fight.
+  const troublePaper = createTroublePaper(hud.root, (cmd) => queue.push(cmd));
   const articles = createArticles(hud.root, (cmd) => queue.push(cmd), select);
   const packets = createPackets(hud.root, (cmd) => queue.push(cmd));
   // The application for an advance (SPEC 7.3) lies over everything while it is out, the port's papers too.
@@ -407,12 +410,13 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       articles.refresh(s);
       events.update(s);
       customsPaper.update(s);
+      troublePaper.update(s);
       loanForm.update(s);
       // The watch bill comes up as she casts off, and again when an incident has broken the plan (SPEC 10.3, 10.4).
       const flying = s.flight !== null;
       if (flying && !wasFlying && !s.plan) planner.open(s);
       wasFlying = flying;
-      const broken = s.plan?.broken === true && s.alerts.length === 0 && !s.event;
+      const broken = s.plan?.broken === true && s.alerts.length === 0 && !s.event && s.scope.slip < 0 && !s.boarding && !s.fight && !s.law.inspection;
       if (broken && !replanShown && !planner.isOpen()) planner.open(s);
       replanShown = broken;
       if (planner.isOpen() && !flying) planner.close();

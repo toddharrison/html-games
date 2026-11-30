@@ -6,13 +6,18 @@
 
 import { CAPTAIN } from '../sim/newGame.ts';
 import { getPlan } from '../sim/plans.ts';
-import type { Alert, Command, GameState } from '../sim/state.ts';
+import type { Alert, Command, Contact, GameState } from '../sim/state.ts';
 import { GOODS } from '../content/goods.ts';
 import { doctorRefused, treatRefused } from '../sim/wounds.ts';
 import { nearestFire } from '../sim/hazards.ts';
 import { nodeAt } from '../sim/deck.ts';
 import { partChoices } from '../sim/tasks.ts';
 import { part } from '../sim/ship.ts';
+import { cargoValue, ourSpeed, trouble } from '../sim/contacts.ts';
+import { boardRefused } from '../sim/boarding.ts';
+import { fightOdds } from '../sim/fights.ts';
+import { manned } from '../sim/flight.ts';
+import { FUEL_UNIT } from '../content/economy.ts';
 
 export interface Hands {
   s: GameState;
@@ -39,6 +44,8 @@ export function answerForm(h: Pick<Hands, 's' | 'issue'>): void {
 export function answerLaw(h: Hands): boolean {
   const s = h.s;
   if (s.law.notice) return h.issue({ c: 'noted' });
+  if (s.fight) return answerFight(h);
+  if (s.boarding) return answerBoarding(h);
   const i = s.law.inspection;
   if (i?.stage === 'declare') return h.issue({ c: 'declare', goods: GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g)), answer: 'comply' });
   if (i) {
@@ -85,6 +92,7 @@ function treat(h: Hands, who: number): boolean {
 function troubleOne(h: Hands, a: Alert): boolean {
   const s = h.s;
   if (a.kind === 'dying') return a.who !== undefined && treat(h, a.who);
+  if (a.kind === 'contact') return chase(h);
   const plan = getPlan(s.ship.plan);
   if (a.kind === 'fire') {
     const i = nearestFire(s, plan, s.people[0]!.at);
@@ -136,4 +144,84 @@ function fix(h: Hands, id: Parameters<typeof part>[1]): boolean {
     return true;
   }
   return false;
+}
+
+/** Can she outrun them burning hard (SPEC 10.7): her speed at a hard burn against theirs, fuel enough to try. */
+function outruns(s: GameState, c: Contact): boolean {
+  const f = s.flight;
+  if (!f) return false;
+  const was = f.burn;
+  f.burn = 'hard';
+  const hard = ourSpeed(s);
+  f.burn = was;
+  return hard > c.speed && s.ship.fuel > 40 * FUEL_UNIT;
+}
+
+/** The captain to the helm (SPEC 9.3), if they can get there. */
+function toHelm(h: Hands): boolean {
+  const s = h.s;
+  if (manned(s, 'helm')) return true;
+  if (!h.issue({ c: 'man', who: CAPTAIN, station: 'helm' })) return false;
+  wait(h, () => manned(s, 'helm') || !trouble(s) || !!s.boarding || !!s.law.inspection, 20000);
+  return manned(s, 'helm');
+}
+
+/**
+ * The contact report (SPEC 10.7), as the careful captain answers it: from pirates, collectors, or hunters she
+ * can outrun at a hard burn, she runs; else, and from a patrol, she carries on (an honest hold heaves to when hailed).
+ */
+export function answerReport(h: Hands): boolean {
+  const s = h.s;
+  const c = trouble(s) ?? s.scope.contacts.find((x) => x.id === s.scope.slip);
+  if (!c) return false;
+  if (c.kind !== 'patrol' && c.wants !== 'pass' && outruns(s, c) && toHelm(h) && h.issue({ c: 'contact', answer: 'run' })) return true;
+  return h.issue({ c: 'contact', answer: 'carryOn' }) || (s.scope.slip < 0);
+}
+
+/** The chase (SPEC 10.7): a patrol, collectors, hunters: heave to; pirates: run if she can outrun them, else heave to and deal. */
+function chase(h: Hands): boolean {
+  const s = h.s;
+  const c = trouble(s);
+  if (!c) return false;
+  if (c.kind === 'pirate' && outruns(s, c)) {
+    if (toHelm(h) && (s.flight!.burn === 'hard' || h.issue({ c: 'contact', answer: 'run' }))) {
+      wait(h, () => !s.alerts.some((a) => a.kind === 'contact'), 60000);
+      return true;
+    }
+  }
+  if (toHelm(h) && h.issue({ c: 'contact', answer: 'heaveTo' })) {
+    wait(h, () => !trouble(s) || trouble(s)!.stage === 'alongside' || !!s.boarding || !!s.law.inspection, 60000);
+    return true;
+  }
+  // Nobody can get to the helm: they catch her as she is.
+  wait(h, () => !s.alerts.some((a) => a.kind === 'contact'), 6000);
+  return true;
+}
+
+/**
+ * Someone alongside (SPEC 10.7): pirates are paid if the cash runs to it and the hold is worth more, else handed
+ * cargo; collectors paid, else cargo, else talked to; hunters and the law, she goes quietly. Fights only when the
+ * odds are hers.
+ */
+function answerBoarding(h: Hands): boolean {
+  const s = h.s;
+  const b = s.boarding!;
+  const ok = (a: 'pay' | 'cargo' | 'bluff' | 'surrender' | 'fight') => !boardRefused(s, a);
+  if (b.kind === 'hunter' || b.kind === 'arrest') return h.issue({ c: 'board', answer: 'surrender' });
+  if (b.kind === 'pirate' && ok('pay') && (cargoValue(s) >= b.sum || !ok('cargo'))) return h.issue({ c: 'board', answer: 'pay' });
+  if (b.kind === 'collector' && ok('pay')) return h.issue({ c: 'board', answer: 'pay' });
+  if (ok('cargo')) return h.issue({ c: 'board', answer: 'cargo' });
+  if (b.bluffOdds >= 50) return h.issue({ c: 'board', answer: 'bluff' });
+  return h.issue({ c: 'board', answer: ok('pay') ? 'pay' : 'fight' });
+}
+
+/** A text fight (SPEC 15.1): everyone willing stands; each round, talk when it is likely, press when the odds are ours, else hold. */
+function answerFight(h: Hands): boolean {
+  const s = h.s;
+  const f = s.fight!;
+  if (f.stage === 'sides') return h.issue({ c: 'fight', side: f.side });
+  if (f.stage === 'over') return h.issue({ c: 'fightOver' });
+  const o = fightOdds(s, f);
+  const choice = o.talk >= 60 ? 'talk' : o.hit > o.hurt ? 'press' : o.run >= 50 ? 'run' : o.talk >= o.hit ? 'talk' : 'hold';
+  return h.issue({ c: 'round', choice });
 }

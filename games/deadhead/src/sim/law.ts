@@ -178,9 +178,9 @@ export function authorityHere(s: GameState): Government | null {
   return s.sector.governments.find((g) => g.polity === owner) ?? null;
 }
 
-/** Corruption where she is: the government's, and the port's own far from the capital (SPEC 5.3, 5.4). */
-export function corruptionHere(s: GameState, g: Government): number {
-  return g.corruption.value + (portOf(s, s.ship.docked!)?.farFromCapital ?? 0);
+/** Corruption where she is (or at `place`): the government's, and the port's own far from the capital (SPEC 5.3, 5.4). */
+export function corruptionHere(s: GameState, g: Government, place = s.ship.docked!): number {
+  return g.corruption.value + (portOf(s, place)?.farFromCapital ?? 0);
 }
 
 /**

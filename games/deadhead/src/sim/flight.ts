@@ -6,6 +6,7 @@
 import { BURNS, DOCKING_DS, ENGINE_WATCH_SAVES_PERCENT, type Burn } from '../content/economy.ts';
 import { AUTOPILOT_EXTRA_PERCENT, FAULT, HOUR, MINUTE } from '../content/tuning.ts';
 import { FIRE } from '../content/upkeep.ts';
+import { SPEED } from '../content/trouble.ts';
 import { cargoTons, courseRefused, routeBetween, shipClass, wayRate } from './course.ts';
 import { addLog } from './log.ts';
 import { arrive, castOff } from './port.ts';
@@ -40,11 +41,12 @@ function approachOf(s: GameState, place: number): 'entry' | 'powered' | 'dock' {
   return s.sector.ports.find((p) => p.place === place)?.approach ?? 'dock';
 }
 
-/** Progress a ds under way at present. */
-function progressRate(s: GameState): number {
+/** Progress a ds under way at present: nothing hove to; an overburn adds its share (SPEC 10.7). */
+export function progressRate(s: GameState): number {
   const f = s.flight;
-  if (!f) return 0;
-  return Math.floor((pilotFactor(s) * wayRate(s, f.burn) * driveThrust(s)) / 100);
+  if (!f || f.hove) return 0;
+  const rate = Math.floor((pilotFactor(s) * wayRate(s, f.burn) * driveThrust(s)) / 100);
+  return f.overburn ? Math.floor((rate * (100 + SPEED.overburn)) / 100) : rate;
 }
 
 /** Cast off for `to` on `burn`. Someone must be at the helm (the caller sees to that). False if she can't go. */
@@ -58,7 +60,7 @@ export function startFlight(s: GameState, to: number, burn: Burn = 'cruise'): bo
   const deadhead = cargoTons(s) === 0 && s.contracts.length === 0;
   castOff(s);
   const stageLeft = Math.floor((DOCKING_DS * approachPercent(s, approachOf(s, from))) / 100);
-  s.flight = { from, to, done: 0, need, faultAt, burn, stage: 'undock', stageLeft, left: s.time, deadhead };
+  s.flight = { from, to, done: 0, need, faultAt, burn, stage: 'undock', stageLeft, left: s.time, deadhead, hove: false, overburn: false };
   s.course = null;
   s.tally.trips++;
   if (deadhead) s.tally.deadheads++;
@@ -76,7 +78,7 @@ export function startFlight(s: GameState, to: number, burn: Burn = 'cruise'): bo
 export function shipStep(s: GameState, dt: number): void {
   const plan = getPlan(s.ship.plan);
   const f = s.flight;
-  const running = f !== null && f.stage === 'way' && driveThrust(s) > 0;
+  const running = f !== null && f.stage === 'way' && !f.hove && driveThrust(s) > 0;
   const hours = Math.floor((s.time + dt) / HOUR) - Math.floor(s.time / HOUR);
   if (running) {
     const save = manned(s, 'engine') ? ENGINE_WATCH_SAVES_PERCENT : 0;

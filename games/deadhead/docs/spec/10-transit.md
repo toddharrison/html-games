@@ -52,6 +52,8 @@ Each person has fatigue 0–100. It rises 4 an hour awake (faster under hard wor
 A captain alone must sleep with the ship on autopilot. Alarms wake a sleeper after a delay.
 
 ## 10.7 Contacts and chases (M4)
+> **Built at M4b (2026-11-30):** who comes and how often, the sensors' ranges, the contact report, the scope, the chase (Piloting, the overburn, dumping cargo), running from the law, who comes alongside and being taken in: as built in [15-trouble-built.md](15-trouble-built.md).
+
 - **Detection.** Other ships are seen at a range set by the sensors, who is manning them, and how far off this class is seen. A contact is a patrol, a pirate, a collector, a trader, or unknown until closer.
 - **Early warning is planning time.** A contact seen hours out pauses the lapse with a choice: change burn, change course, or prepare (hide cargo, wake the crew, brief them). Those hours are planned like any others. A contact seen late arrives as an incident.
 - **The scope** is a panel showing range and closing speed to each contact.

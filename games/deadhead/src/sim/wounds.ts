@@ -3,6 +3,7 @@
 // treats them (a Medicine check, beside them; a doctor ashore). A treated wound heals faster. A crew member's
 // death is felt by those bonded to them; the captain's ends the run (Q29, SPEC 20's M4 block).
 
+import { gearBonus } from './gear.ts';
 import { HOUR } from '../content/tuning.ts';
 import { HARM, PHYSICAL, WOUNDS } from '../content/upkeep.ts';
 import { learnFromCheck, skillOf } from './body.ts';
@@ -47,7 +48,9 @@ function difficulty(medic: Person, patient: Person): number {
 
 /** The chance a treatment takes (SPEC 11.2): Medicine against the wound. */
 export function treatChance(medic: Person, patient: Person): number {
-  return clamp(50 + 20 * (skillOf(medic, 'medicine') - difficulty(medic, patient)), 5, 95);
+  // A medical kit (SPEC 11.6) helps away from the cot: anywhere but one's own wound, which is treated on it.
+  const kit = medic.id === patient.id ? 0 : gearBonus(medic, 'medicine');
+  return clamp(50 + 20 * (skillOf(medic, 'medicine') - difficulty(medic, patient)) + kit, 5, 95);
 }
 
 /** A walkable tile beside a person (or theirs, for treating oneself at the cot), nearest the medic first. */

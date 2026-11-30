@@ -103,6 +103,8 @@ describe('the fault', () => {
 
   it('comes only on the first flight', () => {
     const s = playFirstFlight('twice', { helm: true, repair: true }).state;
+    // Nothing on the scope (M4b's contacts come from the second trip): this is about faults.
+    s.scope.next = 1e15;
     const home = s.sector.start!.port;
     expect(applyCommand(s, { c: 'depart', who: CAPTAIN, to: home })).toBe(true);
     while (!s.flight) step(s);

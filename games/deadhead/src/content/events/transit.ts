@@ -3,6 +3,21 @@
 import type { EventData } from './types.ts';
 
 export const TRANSIT_EVENTS: EventData[] = [
+  // M4b (SPEC 11.6): gear found aboard, left by someone before your time.
+  {
+    id: 'oilclothBundle',
+    where: 'transit',
+    when: [{ k: 'trips', min: 2 }],
+    cast: [{ role: 'captain', from: 'captain' }],
+    weight: 2,
+    cooldown: 400,
+    once: true,
+    text: 'ev.oilclothBundle',
+    choices: [
+      { label: 'ev.oilclothBundle.leave', pass: [{ k: 'log', key: 'ev.log.bundleLeft' }] },
+      { label: 'ev.oilclothBundle.keep', pass: [{ k: 'gear', kind: 'sidearm', quality: 1 }, { k: 'gear', kind: 'vest', quality: 1 }, { k: 'log', key: 'ev.log.bundleKept' }] },
+    ],
+  },
   {
     id: 'driftingCan',
     where: 'transit',

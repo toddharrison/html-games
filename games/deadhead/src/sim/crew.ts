@@ -447,7 +447,7 @@ export function hire(s: GameState, id: number, terms: 'wage' | 'share'): boolean
   const lock = stationSpot(plan, 'lock') ?? captain.at;
   const xp = {} as Record<Skill, number>;
   for (const k of SKILLS) xp[k] = 0;
-  const p: Person = { id: s.nextId++, role: 'crew', at: { ...lock }, path: [], along: 0, task: null, skills: { ...h.skills }, xp, fatigue: 0, dozing: false, suit: false, hurt: 0, dying: -1, treated: false, note, crew: file };
+  const p: Person = { id: s.nextId++, role: 'crew', at: { ...lock }, path: [], along: 0, task: null, skills: { ...h.skills }, xp, fatigue: 0, dozing: false, suit: false, hurt: 0, dying: -1, treated: false, note, crew: file, gear: [] };
   for (const q of crewOf(s)) s.bonds.push({ a: q.id, b: p.id, n: 0 });
   s.people.push(p);
   s.hall = s.hall.filter((x) => x.id !== id);

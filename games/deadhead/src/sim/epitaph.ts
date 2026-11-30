@@ -31,7 +31,8 @@ export function epitaph(s: GameState): LogLine[] {
   const out: LogLine[] = [];
   const line = (key: string, slots: Record<string, string | number> = {}) => out.push({ t: e.t, key, slots });
   const days = Math.floor(e.t / DAY) + 1;
-  line(`epitaph.obit.${e.kind}`, { captain: `#p${note}`, ship: `#s${s.ship.note}`, year: yearOf(s, e.t), days, cause: e.kind === 'dead' && e.by ? `@cause.${e.by}` : '', court: e.kind === 'sentenced' ? e.by ?? '' : '', lender: `#o${s.debt.lender}` });
+  // Who they were and how long they kept her: the file's line above says how it ended, so this doesn't (M4b).
+  line(`epitaph.obit.${e.kind}`, { captain: `#p${note}`, ship: `#s${s.ship.note}`, from: s.year, days, bg: `@epitaph.bg.${s.setup.applicant.background}` });
   const t = s.tally;
   const earned = Object.values(t.earned).reduce((a, b) => a + b, 0);
   line('epitaph.hauled', { trips: t.trips, deadheads: t.deadheads, jobs: t.jobs, earned });

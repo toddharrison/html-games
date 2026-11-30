@@ -2,13 +2,14 @@
 // Levels and roughness are 0-1000. The drive's hum is there while it runs and roughens as its condition falls
 // and with a fault or a sound tell at it; the reactor stutters when weak or with a relay going; the plant's fans
 // run, slower and wheezing when the air is stale; a sound tell elsewhere is a knock somewhere aboard; fire
-// crackles, a breach or vent hisses, an alert sounds the alarm. Everything that matters is also in the log.
+// crackles, a breach or vent hisses, an alert sounds the alarm; a contact pings on the scope, and a fight is heard (M4b). Everything that matters is also in the log.
 
 import { BAND_PERF } from '../content/upkeep.ts';
 import { band, part } from './ship.ts';
 import type { GameState } from './state.ts';
 import { breaches } from './hazards.ts';
 import type { Plan } from './deck.ts';
+import { SPEED } from '../content/trouble.ts';
 import { driveThrust, faultKind, perf } from './upkeep.ts';
 
 export interface Hearing {
@@ -23,6 +24,9 @@ export interface Hearing {
   fire: number;
   hiss: number;
   alarm: boolean;
+  /** M4b: the scope's ping, a contact seen (louder and quicker the nearer, 0-1000); a fight aboard or at the berth. */
+  ping: number;
+  shots: number;
   /** In port: the berth's quiet, the hull ticking. */
   docked: boolean;
 }
@@ -56,6 +60,15 @@ export function hear(s: GameState, plan: Plan): Hearing {
     fire,
     hiss,
     alarm: s.alerts.length > 0,
+    ping: pingOf(s),
+    shots: s.fight && s.fight.stage === 'rounds' ? 800 : 0,
     docked: s.ship.docked !== null,
   };
+}
+
+/** The nearest contact on the scope, as a ping (SPEC 10.7, 18.5): nothing past the eye's range, full alongside. */
+function pingOf(s: GameState): number {
+  const near = s.scope.contacts.filter((c) => c.seen && c.stage !== 'gone').reduce((m, c) => Math.min(m, c.range), Infinity);
+  if (near === Infinity) return 0;
+  return Math.max(150, Math.min(1000, Math.floor(1000 - (near * 1000) / (SPEED.eye * 1000))));
 }

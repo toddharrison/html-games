@@ -5,6 +5,8 @@
 // The mortgage's lender doesn't send collectors: its lien impounds her (sim/law.ts `impound`).
 
 import { COLLECTORS } from '../content/law.ts';
+import { BOARD } from '../content/trouble.ts';
+import { fightAt } from './fights.ts';
 import { STOCK_PER_TON } from '../content/economy.ts';
 import { creditName, credit } from './credit.ts';
 import { harm } from './hazards.ts';
@@ -59,15 +61,21 @@ function collectorRefused(s: GameState, answer: string): string | null {
   const c = s.law.collector;
   if (!c) return 'why.noCollector';
   if (answer === 'pay') return c.due + c.fee > s.money ? 'why.short' : null;
-  return answer === 'cargo' || answer === 'refuse' ? null : 'why.badSum';
+  return answer === 'cargo' || answer === 'refuse' || answer === 'fight' ? null : 'why.badSum';
 }
 
 /** The answer (SPEC 10.7: collectors take a payment, or seize what they can). */
-export function answerCollector(s: GameState, answer: 'pay' | 'cargo' | 'refuse'): boolean {
+export function answerCollector(s: GameState, answer: 'pay' | 'cargo' | 'refuse' | 'fight'): boolean {
   if (collectorRefused(s, answer)) return false;
   const c = s.law.collector!;
   const l = s.credit.loans.find((x) => x.id === c.loan)!;
   const sum = c.due + c.fee;
+  // M4b: a fight on the dock (SPEC 15.1): her and whoever is by the lock against their two.
+  if (answer === 'fight') {
+    s.law.collector = null;
+    fightAt(s, { foe: 'collector', who: l.creditor, n: BOARD.crew.collector, quality: BOARD.quality.collector, loan: l.id, polity: -1, sum });
+    return true;
+  }
   let got = 0;
   if (answer === 'pay') {
     spend(s, 'credit', sum);

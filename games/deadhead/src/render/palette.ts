@@ -27,9 +27,11 @@ export const CAPTAIN_COAT = '#a8743a';
 export const CAPTAIN_CAP = '#3d4a5c';
 export const SKIN = '#d8b48a';
 /** Inspectors aboard (SPEC 13.4): the harbour's grey coat and cap, a pale clipboard. */
-export const INSPECTOR_COAT = '#41577a';
-export const INSPECTOR_CAP = '#161c26';
-export const CLIPBOARD = '#e8e0c8';
+export const INSPECTOR_COAT = '#4f86d8';
+export const INSPECTOR_CAP = '#f2efe4';
+export const CLIPBOARD = '#fffaf0';
+/** The ring under an inspector's feet (M4b): they read at the fitted view. */
+export const INSPECTOR_RING = '#f4d35e';
 export const SELECT = 'rgba(240, 200, 120, 0.85)';
 export const HOVER = 'rgba(255, 240, 200, 0.55)';
 export const PATH = 'rgba(255, 230, 170, 0.45)';

@@ -60,6 +60,8 @@ Backgrounds available from the first run:
 - **The captain's death ends the run** in every mode.
 
 ## 11.6 Gear
+> **Built at M4b (2026-11-30):** seven kinds at two qualities, the outfitter's, arms under the carry rule, a find in an event: as built in [15-trouble-built.md](15-trouble-built.md).
+
 Phase 1 gear is a simple bonus, worn or carried by one person.
 
 | Kind | Examples | Bonus |
@@ -81,5 +83,5 @@ Bonuses are +10% or +20% by quality *(tuning)*. Gear is bought at markets and fo
 - **Wounds from harm** (0-100, SPEC 8.8): grazed from 1 (a level off Fighting, Gunnery, Piloting, Mechanics), wounded from 30 (a tile takes 160% of the time; work at its harm-slowed rate), grave at 100: down, and **dying** in 6 h unless treated (an alert: action pace, paused). Thin air, fire, hunger, and a slip all harm; nothing else does yet (fights are M4b).
 - **Treating**: someone stands beside the patient for 10 minutes and rolls Medicine (difficulty 1 wounded, 3 grave; their own wound at the cot, 2); a failure starts the ten minutes again. Treated: a grave wound is stabilised at 95 (down, not dying, up under 80), and every wound heals at twice the rate (2 an hour, 6 on the cot). **A doctor ashore** (a port of size 2+) treats anyone aboard for 300 marks.
 - **Death** (Q29): a hand's is permanent: off the roster, their file kept for the epitaph; everyone aboard loses 10 mood, those bonded 30+ another 25. **The captain's ends the run** (the file stamped DECEASED). The cause is what was round them: thin air, fire, hunger, else wounds.
-- The ex-smuggler's edge is built: a grade 1 compartment at the start, +1 concealment for her compartments, +10% on a bluff. The ex-soldier's waits for text fights (M4b).
+- The ex-smuggler's edge is built: a grade 1 compartment at the start, +1 concealment for her compartments, +10% on a bluff. The ex-soldier's came with text fights (M4b): her crew's chance to break in a fight is halved (`EDGES.nerve`, SPEC 15a).
 

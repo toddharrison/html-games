@@ -194,9 +194,9 @@ export const LAW_TEXT: Record<string, string> = {
 
   // The end (SPEC 4.6).
   'end.sentenced': 'SENTENCED',
-  'end.sentenced.text': 'On {date} the court for {gov} gave you a long sentence. {lender} had her back from the auction.',
+  'end.sentenced.text': 'On {date|low} the court for {gov} gave you a long sentence. {lender} had her back from the auction.',
   'end.dead': 'DECEASED',
-  'end.dead.text': 'On {date} you died aboard, of {cause}. {lender} had her back from the estate.',
+  'end.dead.text': 'On {date|low} you died aboard, of {cause}. {lender} had her back from the estate.',
   'end.epitaph': 'From the log',
 
   // The run's notable moments (SPEC 14.4), as the epitaph tells them.
@@ -212,10 +212,15 @@ export const LAW_TEXT: Record<string, string> = {
   'moment.adrift': 'Adrift without thrust between {from} and {to}.',
 
   // The epitaph (SPEC 14.4).
-  'epitaph.obit.free': '{captain}, master of the {ship}, paid her off in the year {year}, on day {days} of the command. It can be done.',
-  'epitaph.obit.repossessed': '{captain}, master of the {ship} until {lender} took her back in the year {year}, on day {days} of the command.',
-  'epitaph.obit.sentenced': '{captain}, master of the {ship} until a court of {court} sent them down in the year {year}, on day {days} of the command.',
-  'epitaph.obit.dead': '{captain}, master of the {ship}, died aboard, of {cause}, in the year {year}, on day {days} of the command.',
+  // The obituary tells the life; the file's own line above it says how it ended (M4b: no repeat).
+  'epitaph.obit.free': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and had her paid off {days} days later. It can be done.',
+  'epitaph.obit.repossessed': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and kept her flying {days} days.',
+  'epitaph.obit.sentenced': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and kept her flying {days} days, not always on the right side of things.',
+  'epitaph.obit.dead': '{captain}, {bg}, who took on the {ship} and a mortgage in the year {from}, and kept her flying {days} days. Not one more.',
+  'epitaph.bg.exSoldier': 'once a soldier',
+  'epitaph.bg.exSmuggler': 'once a smuggler',
+  'epitaph.bg.mechanic': 'a mechanic by trade',
+  'epitaph.bg.purser': 'a purser by trade',
   'epitaph.hauled': 'Trips under way: {trips}; with an empty hold: {deadheads}. Jobs run: {jobs}. Taken in: {earned} marks.',
   'epitaph.owed': 'Owed to {lender} at the end: {principal} marks.',
   'epitaph.owedLoans': 'Owed to {lender} at the end: {principal} marks, and {loans} to other creditors.',

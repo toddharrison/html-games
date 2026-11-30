@@ -25,7 +25,7 @@ function steps(s: GameState, n: number): GameState {
 function withFault(seed: string): GameState {
   const s = newGame(seed);
   s.ship.docked = null;
-  s.flight = { from: 0, to: 1, done: 0, need: 1e12, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true };
+  s.flight = { from: 0, to: 1, done: 0, need: 1e12, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true, hove: false, overburn: false };
   part(s, 'drive').fault = { kind: 'coolantLine', fixture: 'drive', at: -1, age: 0, done: 0, need: FAULT.repairDs * 10, shut: false, back: false };
   s.alerts.push({ id: 1, kind: 'fault', component: 'drive', room: -1 });
   return s;
@@ -116,7 +116,7 @@ describe('the station menu and hover text (SPEC 18.3)', () => {
   it('casting off is refused under way, with the reason', () => {
     const f = newGame('underway');
     f.ship.docked = null;
-    f.flight = { from: 0, to: 1, done: 0, need: 100, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true };
+    f.flight = { from: 0, to: 1, done: 0, need: 100, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true, hove: false, overburn: false };
     const what = clickFor(f, plan, targetAt(f, plan, stationSpot(plan, 'helm')!)!) as { menu: { cmd: unknown; why?: string }[] };
     expect(what.menu.find((m) => m.cmd === null && m.why === 'why.notDocked')).toBeDefined();
     // Under way the burn can be changed, but only by whoever has the helm (SPEC 10.2).

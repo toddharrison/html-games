@@ -17,11 +17,25 @@ describe('jump-to scenes', () => {
           expect(() => playScene(scene.name, seed)).toThrow(/lender/);
           return;
         }
+        // Pirates keep to their own waters: a start a long way from any band says so, and is played on a seed that has them.
+        if (scene.name === 'pirates' || scene.name === 'fight') {
+          expect(() => playScene(scene.name, seed)).toThrow(/pirate waters/);
+          return;
+        }
         const r = playScene(scene.name, seed);
         expect(sceneCheck(scene.name, r)).toBeNull();
         expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
       }, 10000);
     }
+  }
+
+  // Played where a band's haven is within a lane of the start (the tour's PIRATE_SEED).
+  for (const name of ['pirates', 'fight']) {
+    it(`${name} on pirate-1`, () => {
+      const r = playScene(name, 'pirate-1');
+      expect(sceneCheck(name, r)).toBeNull();
+      expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
+    }, 10000);
   }
 
   it('refuses a scene it doesn\'t know', () => {

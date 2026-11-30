@@ -53,6 +53,11 @@ function shipSound(ctx: BaseAudioContext, out: AudioNode): ShipSound {
   const hiss = new Layer(ctx, m.input, loop(white, 1.3), { filters: [filter(ctx, 'highpass', 3500)] });
   const alarm = new Layer(ctx, m.input, () => tone(ctx, 'square', 660), { filters: [filter(ctx, 'lowpass', 1800)] });
   const port = new Layer(ctx, m.input, loop(pink, 0.5), { filters: [filter(ctx, 'lowpass', 500)] });
+  // The scope's ping (M4b): a pure tone, a short blip; quicker as the contact comes on.
+  const ping = new Layer(ctx, m.input, () => tone(ctx, 'sine', 1320), { filters: [filter(ctx, 'bandpass', 1320, 4)], pan: 0.25 });
+  // A fight: cracks of noise, irregular (a wandering gate), off to one side.
+  const shots = new Layer(ctx, m.input, loop(white, 1.1), { filters: [filter(ctx, 'bandpass', 1800, 1.2)], pan: -0.3 });
+  const volley = new Drift(roll, 0, 1, [0.04, 0.25], 0.02);
   const wobble = new Drift(roll, 0.85, 1.15, [0.3, 1.2], 0.25);
   const crackle = new Drift(roll, 0.2, 1, [0.05, 0.3], 0.04);
   const wheeze = new Drift(roll, 0.6, 1, [1.5, 4], 1.2);
@@ -76,6 +81,10 @@ function shipSound(ctx: BaseAudioContext, out: AudioNode): ShipSound {
       // The alarm: two tones a second, while there is trouble (SPEC 9.5).
       alarm.set(h.alarm ? ((now % 1) < 0.25 ? 0.03 : 0) : 0, 0.01);
       port.set(h.docked ? 0.02 : 0, 1);
+      // A blip every 1.2-3 s by how near the contact is.
+      const every = 3 - 1.8 * k(h.ping);
+      ping.set(h.ping ? ((now % every) < 0.07 ? 0.02 * (0.5 + k(h.ping) / 2) : 0) : 0, 0.005);
+      shots.set(h.shots ? (volley.step(now, dt) > 0.8 ? 0.07 * k(h.shots) : 0) : 0, 0.004);
     },
   };
 }

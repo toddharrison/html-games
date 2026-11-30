@@ -4,6 +4,8 @@
 // the cargo gear (which wears by the tons it handles, SPEC 8.4).
 
 import { COMPARTMENT, PAPERS, STOW } from '../content/law.ts';
+import { CHASE } from '../content/trouble.ts';
+import { BASE_PRICE } from '../content/economy.ts';
 import { GOODS, type Good } from '../content/goods.ts';
 import { CONDITION_POINT, HOUR, MINUTE } from '../content/tuning.ts';
 import { authorityHere, backRoomFound } from './law.ts';
@@ -114,6 +116,39 @@ function movable(s: GameState, good: Good, into: number): number {
 }
 
 /** The hold's tie-downs (SPEC 8.2): where cargo is worked. */
+/** The cargo hatch inside the hold, where cargo goes out under way (SPEC 10.7): the first with a use spot. */
+export function cargoHatch(plan: Plan): string | null {
+  return plan.fixtures.find((f) => f.kind === 'hatch' && !f.external && f.use.length > 0)?.id ?? null;
+}
+
+/** Why `tons` of a good can't go out of the hatch (a text key), or null: under way, from the open hold. */
+export function dumpRefused(s: GameState, good: Good, tons: number): string | null {
+  if (!s.flight || s.flight.stage !== 'way') return 'why.notUnderWay';
+  if (!Number.isInteger(tons) || tons < 1) return 'why.badSum';
+  const open = s.ship.cargo.filter((l) => l.good === good && l.hidden === undefined).reduce((n, l) => n + l.tons, 0);
+  return tons > open ? 'why.badSum' : null;
+}
+
+/** The ds of work dumping takes: minutes a ton at the hatch, by the cargo gear (a quarter speed at worst). */
+export function dumpWork(s: GameState, tons: number): number {
+  return Math.ceil((tons * CHASE.dumpMinutes * MINUTE * 100) / Math.max(25, perf(s, 'cargoGear')));
+}
+
+/** The cargo goes out: the open hold's lots of the good, a shipper's last (its job then fails); what it was worth. */
+export function finishDump(s: GameState, good: Good, tons: number): number {
+  let left = tons;
+  for (const l of [...s.ship.cargo].filter((x) => x.good === good && x.hidden === undefined).sort((a, b) => a.job - b.job)) {
+    if (left <= 0) break;
+    const take = Math.min(left, l.tons);
+    l.tons -= take;
+    left -= take;
+  }
+  s.ship.cargo = s.ship.cargo.filter((l) => l.tons > 0);
+  handled(s, tons - left);
+  addLog(s, 'log.dumped', { tons: tons - left, good: `@good.${good}` });
+  return (tons - left) * BASE_PRICE[good];
+}
+
 export function tieDowns(plan: Plan): string | null {
   return plan.fixtures.find((f) => f.kind === 'tiedown' && !f.external)?.id ?? null;
 }

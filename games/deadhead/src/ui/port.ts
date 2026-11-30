@@ -4,6 +4,9 @@
 // (the desk or the wire office, the post, the shoebox and the ledger). Every button is a command.
 
 import { rackRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
+import { carryLaw, gearRefused, outfitter } from '../sim/gear.ts';
+import { CAPTAIN } from '../sim/newGame.ts';
+import { OUTFITTER } from '../content/trouble.ts';
 import { GRADES, RACKS } from '../content/upkeep.ts';
 import { band, points } from '../sim/ship.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
@@ -46,7 +49,7 @@ export function dateText(s: GameState, t: number): string {
   return say('top.date', { ...c });
 }
 
-export type PortTab = 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'back' | 'yard';
+export type PortTab = 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'back' | 'yard' | 'outfitter';
 
 export interface PortPanel {
   root: HTMLElement;
@@ -74,7 +77,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
   const page = el('div', 'page', sheet);
   let tab: PortTab = 'dock';
   let key = '';
-  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'lender', 'hall', 'yard', 'back'];
+  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'lender', 'hall', 'yard', 'outfitter', 'back'];
   let bookAt = 0;
   const tabButtons = TABS.map((t) => {
     const b = el('button', 'tab', tabs, say(`port.tab.${t}`));
@@ -106,7 +109,8 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
         el('span', '', row, say(what === 'fuel' ? 'dock.noFuel' : 'dock.noRations'));
         continue;
       }
-      el('span', '', row, say(o.reserve ? 'dock.fuelReserve' : `dock.${what}`, { price: o.price, stock: o.stock, room: o.room }));
+      // A big depot's stock is more than anyone could carry: say so, not a long number (the harbour keeps a month of its works').
+      el('span', '', row, say(o.reserve ? 'dock.fuelReserve' : `dock.${what}`, { price: o.price, stock: o.stock >= 1000 ? '@dock.plenty' : marks(o.stock), room: o.room }));
       const fill = Math.min(o.room, o.stock, Math.floor(s.money / Math.max(1, o.price)));
       button(row, say('dock.fill'), fill > 0 ? { c: 'supply', what, units: fill } : null);
       const ten = Math.min(10, o.room, o.stock);
@@ -126,6 +130,45 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     for (const id of news) {
       const e = s.sector.chronicle[id]!;
       el('div', 'entry', page, say('dock.newsLine', { date: `${e.month}/${e.year}`, text: tell(s.sector, e) }));
+    }
+  };
+
+  /**
+   * The outfitter's (SPEC 11.6, 18.6): gear hung on pegs and laid out on a blanket, arms as the law here allows;
+   * bought for whoever is picked, and what each person aboard carries.
+   */
+  let gearFor = CAPTAIN;
+  const outfitterTab = (s: GameState) => {
+    const slip = el('div', 'outfitter', page);
+    el('div', 'what', slip, say('outfitter.title'));
+    const offers = outfitter(s);
+    if (!offers.length) {
+      el('p', 'note', slip, say('outfitter.none'));
+      return;
+    }
+    el('p', 'note', slip, say('outfitter.note', { carry: `@carry.${carryLaw(s, s.ship.docked!)}` }));
+    if (!s.people.some((p) => p.id === gearFor)) gearFor = CAPTAIN;
+    const who = el('div', 'button-row', slip);
+    el('span', 'note', who, say('outfitter.for'));
+    for (const p of s.people) {
+      const b = el('button', `small${p.id === gearFor ? ' on' : ''}`, who, p.role === 'captain' ? say('roster.captain') : sayIn(s, 'roster.crew', { name: `#p${p.note}` }));
+      b.addEventListener('click', () => {
+        gearFor = p.id;
+        key = '';
+        draw(s);
+      });
+    }
+    const table = el('table', 'board-table outfitter-table', page);
+    for (const o of offers) {
+      const tr = el('tr', '', table);
+      el('td', '', tr, say(`gear.${o.kind}.${o.quality}`));
+      el('td', 'note', tr, say(`gear.does.${o.kind}`, { n: OUTFITTER.bonus[o.quality] ?? 0 }));
+      const why = gearRefused(s, gearFor, o.kind, o.quality);
+      button(el('td', '', tr), say('outfitter.buy', { price: marks(o.price) }), why ? null : { c: 'gear', who: gearFor, kind: o.kind, quality: o.quality }, why);
+    }
+    for (const p of s.people) {
+      const name = p.role === 'captain' ? '@roster.captain' : `#p${p.note}`;
+      el('p', 'note', page, p.gear.length ? sayIn(s, 'outfitter.carries', { person: name, list: p.gear.map((g) => say(`gear.${g.kind}.${g.quality}`)).join(', ') }) : sayIn(s, 'outfitter.nothing', { person: name }));
     }
   };
 
@@ -486,13 +529,14 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     else if (tab === 'back') backTab(s);
     else if (tab === 'hall') hall(s);
     else if (tab === 'yard') yardTab(s);
+    else if (tab === 'outfitter') outfitterTab(s);
     else lender(s);
     shown(tab);
   };
 
   /** What the page shows depends on: the place, the time, the money, the hold, the board, the debt. */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}`;
+    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}`;
 
   return {
     root,

@@ -1,6 +1,6 @@
 # 13a. The law, as built at M4a (provisional, SPEC 20 2026-11-30 "made while building M4a")
 
-Part of [13-law.md](13-law.md). Every number is *(tuning)*, in `src/content/law.ts`; the rest of SPEC 13 stands as the design. M4b (patrols, chases, the inspection in transit, running and fighting) is still to build.
+Part of [13-law.md](13-law.md). Every number is *(tuning)*, in `src/content/law.ts`; the rest of SPEC 13 stands as the design. M4b (patrols, chases, the inspection in transit, running and fighting) is built: [15-trouble-built.md](15-trouble-built.md).
 
 ## Authorities and sheets (13.1, 13.3)
 - A sheet per authority: `p<place>` a port's own (a harbour office; a local port has only this one, a haven none), `s<system>:<polity>` a system's under a government (the marshal's office), `g<polity>` a government's (its courts).
@@ -32,4 +32,4 @@ Part of [13-law.md](13-law.md). Every number is *(tuning)*, in `src/content/law.
 
 ## Impound and collectors (7.3, 7.3.1, 13.6)
 - **A lien** (the mortgage at two missed, or a loan pledged on a second claim and in default) **impounds** her at a berth under the creditor's government (the one over the creditor's base): the notice of impound; she can't cast off until what is due is paid (at a desk or by wire); the dock fee runs.
-- **Collectors**: a loan in default whose creditor is based in this system has two of its people at the berth (after customs): they want what is due and 10% for coming. Pay; hand over her own cargo at the port's price (what it doesn't cover waits for the next berth); or turn them away: they take cargo, then cash, and the captain takes 35 harm, her name with lenders −10. They come while anything is due. In transit (a collector's ship on the scope) is M4b.
+- **Collectors**: a loan in default whose creditor is based in this system has two of its people at the berth (after customs): they want what is due and 10% for coming. Pay; hand over her own cargo at the port's price (what it doesn't cover waits for the next berth); or turn them away: they take cargo, then cash, and the captain takes 35 harm, her name with lenders −10. They come while anything is due. In transit (a collector's ship on the scope) came at M4b ([15-trouble-built.md](15-trouble-built.md)); at the berth they can now be fought (SPEC 15.1).

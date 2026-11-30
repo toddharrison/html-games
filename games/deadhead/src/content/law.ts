@@ -16,6 +16,11 @@ export const OFFENCES = {
   /** SPEC 13.3: forged papers seen through; harbouring a wanted person (a hand she knew was wanted). */
   forgery: 3,
   harbouring: 3,
+  /** SPEC 13.3, 13.5, M4b: running from an inspection (either way); unlicensed arms; assault on an officer; killing one. */
+  ran: 3,
+  arms: 2,
+  assault: 4,
+  killing: 5,
 } as const;
 export type Offence = keyof typeof OFFENCES;
 

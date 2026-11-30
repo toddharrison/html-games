@@ -28,7 +28,7 @@ import { giveQuirks, leaveFinds } from './character.ts';
 import { startFor } from './sector/present.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 10;
+export const SCHEMA = 11;
 
 export const CAPTAIN = 1;
 
@@ -111,10 +111,10 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     nextEvent: 0,
     ending: null,
     sheets: [],
-    law: { held: -1, impounded: -1, notice: null, rooms: [], permits: [], registry: 0, tips: [], inspection: null, collector: null },
+    law: { held: -1, impounded: -1, notice: null, rooms: [], permits: [], registry: 0, tips: [], inspection: null, collector: null, escort: null },
     tally: emptyTally(),
     captain: { past: null, contact: -1, contactKind: '' },
-    people: [{ id: CAPTAIN, role: 'captain', at: { ...plan.start }, path: [], along: 0, task: null, skills, xp: freshXp(), fatigue: 0, dozing: false, suit: false, hurt: 0, dying: -1, treated: false, note, crew: null }],
+    people: [{ id: CAPTAIN, role: 'captain', at: { ...plan.start }, path: [], along: 0, task: null, skills, xp: freshXp(), fatigue: 0, dozing: false, suit: false, hurt: 0, dying: -1, treated: false, note, crew: null, gear: [] }],
     bonds: [],
     hall: [],
     hallAt: -1,
@@ -137,6 +137,9 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     ],
     moments: [],
     deaths: [],
+    scope: { contacts: [], slip: -1, next: 0 },
+    boarding: null,
+    fight: null,
     saveMarks: 0,
     nextId: 1,
   };

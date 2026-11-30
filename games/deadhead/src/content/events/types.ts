@@ -63,7 +63,10 @@ export type Effect =
   | { k: 'defer'; role: string }
   | { k: 'switch'; role: string }
   | { k: 'raise'; role: string }
-  | { k: 'employer'; n: number };
+  | { k: 'employer'; n: number }
+  // M4b: gear found (SPEC 11.6), to the captain or a role; a fight (SPEC 15.1): an event turned violent.
+  | { k: 'gear'; kind: string; quality: number; role?: string }
+  | { k: 'fight'; foe: 'thugs'; n: number; quality: number; sum: number };
 
 /**
  * Who a role is (SPEC 14.1): the captain, a fare aboard, an official of the port, the lender, a crew member

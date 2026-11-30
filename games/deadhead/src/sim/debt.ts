@@ -1,0 +1,108 @@
+// The mortgage (SPEC 7.3, 4.4, 4.6): Free and Clear's terms. On the 1st of each month (from the second, so
+// the run doesn't start on payday) interest is added and the minimum falls due; what is still owing at the
+// next 1st is a missed payment: a late fee and a notice, a lien at the second, repossession at the third.
+// Catching up clears the count. Payments go in at any lender's desk, or by wire from a size 3+ port for a fee.
+// Paying off the principal is the win. The lender writes, in a tone that follows the record (SPEC 18.6).
+
+import { MORTGAGE } from '../content/terms.ts';
+import { DAY, DAYS_PER_MONTH } from '../content/tuning.ts';
+import { addLog } from './log.ts';
+import { spend } from './money.ts';
+import { portOf } from './port.ts';
+import type { Debt, GameState } from './state.ts';
+
+export function openDebt(lender: number, principal: number): Debt {
+  return { lender, principal, due: 0, missed: 0, lien: false, paid: 0, billed: 0 };
+}
+
+function post(s: GameState, key: string, slots: Record<string, string | number> = {}): void {
+  s.post.push({ t: s.time, key, slots: { lender: `#o${s.debt.lender}`, ...slots }, read: false });
+}
+
+/** The month count since the run began (0 for the first). */
+function monthOf(time: number): number {
+  return Math.floor(time / (DAY * DAYS_PER_MONTH));
+}
+
+/** The 1st of the month (SPEC 4.3): the bill. Called once a month by the step. */
+export function payday(s: GameState): void {
+  const d = s.debt;
+  const m = monthOf(s.time);
+  if (m < 1 || m <= d.billed || d.principal <= 0) return;
+  d.billed = m;
+  if (d.due > 0) {
+    d.missed++;
+    d.due += MORTGAGE.lateFee;
+    d.principal += MORTGAGE.lateFee;
+  }
+  d.principal += Math.floor((d.principal * MORTGAGE.interestBp) / 10000);
+  d.due += Math.min(MORTGAGE.minimum, d.principal);
+  if (d.missed >= MORTGAGE.repossessAt) {
+    post(s, 'letter.repossessed', { due: d.due });
+    s.ending = { kind: 'repossessed', t: s.time, flyOn: false };
+    addLog(s, 'log.repossessed', { lender: `#o${d.lender}` });
+    return;
+  }
+  if (d.missed >= MORTGAGE.lienAt) d.lien = true;
+  const tone = d.missed === 0 ? 'letter.bill' : d.missed < MORTGAGE.lienAt ? 'letter.late' : 'letter.lien';
+  post(s, tone, { due: d.due, principal: d.principal, missed: d.missed, fee: MORTGAGE.lateFee });
+  addLog(s, d.missed ? 'log.billLate' : 'log.bill', { due: d.due });
+}
+
+/** How a payment can be made where she is: at a lender's desk, by wire, or not at all. */
+export function payingHere(s: GameState): 'desk' | 'wire' | null {
+  const place = s.ship.docked;
+  if (place === null) return null;
+  const port = portOf(s, place);
+  if (!port) return null;
+  if (port.lender >= 0) return 'desk';
+  return port.size >= MORTGAGE.wireSize ? 'wire' : null;
+}
+
+export function wireFee(amount: number): number {
+  return Math.max(MORTGAGE.wireLeast, Math.floor((amount * MORTGAGE.wirePerThousand) / 1000));
+}
+
+/** Why a payment can't be made, as a text key, or null. */
+export function payRefused(s: GameState, amount: number): string | null {
+  const how = payingHere(s);
+  if (!how) return 'why.noLender';
+  if (amount <= 0 || amount > s.debt.principal) return 'why.badSum';
+  const fee = how === 'wire' ? wireFee(amount) : 0;
+  if (amount + fee > s.money) return 'why.short';
+  return null;
+}
+
+/** Pay `amount` off the mortgage: the arrears first, the rest off the principal. */
+export function payDebt(s: GameState, amount: number): boolean {
+  if (payRefused(s, amount)) return false;
+  const d = s.debt;
+  if (payingHere(s) === 'wire') spend(s, 'fees', wireFee(amount));
+  spend(s, 'mortgage', amount);
+  d.principal -= amount;
+  d.paid += amount;
+  d.due = Math.max(0, d.due - amount);
+  if (d.due === 0 && (d.missed > 0 || d.lien)) {
+    d.missed = 0;
+    d.lien = false;
+    post(s, 'letter.caughtUp');
+  }
+  addLog(s, 'log.paid', { amount, principal: d.principal });
+  if (d.principal <= 0) {
+    d.principal = 0;
+    d.due = 0;
+    s.ending = { kind: 'free', t: s.time, flyOn: false };
+    post(s, 'letter.paidInFull');
+    addLog(s, 'log.free', { lender: `#o${d.lender}` });
+  }
+  s.saveMarks++;
+  return true;
+}
+
+/** Letters waiting are picked up at whatever port she docks at (M1b: the post travels ahead of her). */
+export function collectPost(s: GameState): void {
+  const waiting = s.post.filter((l) => !l.read);
+  if (!waiting.length) return;
+  for (const l of waiting) l.read = true;
+  addLog(s, 'log.post', { n: waiting.length, lender: `#o${s.debt.lender}` });
+}

@@ -85,6 +85,7 @@ describe('saves', () => {
     expect(play.state.saveMarks).toBe(3);
     const s = newGame('payday');
     s.time = 30 * DAY - 1;
+    s.wait = 30 * DAY + 10;
     step(s);
     expect(s.saveMarks).toBe(1);
   });

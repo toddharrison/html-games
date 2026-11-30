@@ -5,6 +5,12 @@
 import { SKILLS, START, BACKGROUNDS } from '../content/start.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import { CONDITION_POINT, HOUR } from '../content/tuning.ts';
+import { FUEL_UNIT, RATION_UNIT, START_MONEY, START_RATIONS } from '../content/economy.ts';
+import { CLASSES } from '../content/ships/classes.ts';
+import { openDebt } from './debt.ts';
+import { openMarkets, remember } from './market.ts';
+import { emptyTally } from './money.ts';
+import { makeBoard } from './jobs.ts';
 import { getPlan } from './plans.ts';
 import { makeStreams } from './rng.ts';
 import { arrive } from './sector/arrival.ts';
@@ -15,7 +21,7 @@ import { presetSetup, setupCode, type Setup } from './setup.ts';
 import type { ComponentState, GameState, Skill } from './state.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 3;
+export const SCHEMA = 4;
 
 export const CAPTAIN = 1;
 
@@ -47,7 +53,8 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
   const bg = BACKGROUNDS[setup.applicant.background] as Partial<Record<Skill, number>>;
   for (const k of SKILLS) skills[k] = bg[k] ?? 0;
   const ship = sector.ships[start.ship]!;
-  return {
+  const cls = CLASSES[setup.applicant.shipClass];
+  const s: GameState = {
     schema: SCHEMA,
     seed: setup.seed,
     setup,
@@ -57,13 +64,43 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     time: START.hour * HOUR,
     clock: { pace: 'action', speed: 0, paused: false },
     rng,
-    ship: { plan: plan.id, name: nameOf(ship), note: ship.id, docked: start.port, spares: START.spares, components },
+    ship: {
+      plan: plan.id, name: nameOf(ship), note: ship.id, docked: start.port, dockedAt: START.hour * HOUR, spares: START.spares,
+      fuel: Math.floor(cls.tank / 2) * FUEL_UNIT, rations: START_RATIONS * RATION_UNIT, cargo: [], components,
+    },
     flight: null,
     flights: 0,
+    money: START_MONEY,
+    course: null,
+    plan: null,
+    wait: null,
+    markets: [],
+    output: [],
+    strikes: [],
+    known: [],
+    board: [],
+    contracts: [],
+    debt: openDebt(start.lender, start.price),
+    post: [],
+    receipts: [],
+    ledgerAt: -1,
+    news: [],
+    event: null,
+    seen: [],
+    queued: [],
+    flags: [],
+    nextEvent: 0,
+    ending: null,
+    tally: emptyTally(),
     people: [{ id: CAPTAIN, role: 'captain', at: { ...plan.start }, path: [], along: 0, task: null, skills, note }],
     alerts: [],
     log: [{ t: START.hour * HOUR, key: 'log.start', slots: { ship: `#s${ship.id}`, place: `#l${start.port}` } }],
     saveMarks: 0,
     nextId: 1,
   };
+  // The markets open as trade has left them, and the first board is up (SPEC 4.5, 6.2).
+  openMarkets(s);
+  remember(s);
+  makeBoard(s);
+  return s;
 }

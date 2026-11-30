@@ -227,3 +227,18 @@ export const TRAITS = [
 export const OPPOSED: [string, string][] = [
   ['cautious', 'reckless'], ['cruel', 'generous'], ['greedy', 'generous'], ['warlike', 'peaceable'], ['honest', 'greedy'], ['brave', 'cautious'],
 ];
+
+/** SPEC 5.5 (tuning): the monthly step in play. 0-2 notable events a month; the rest M1b's starting values. */
+export const MONTHLY = {
+  events: [0, 2] as const,
+  /** Relations drift a point either way a month, and harder between hostile neighbours. */
+  hostileDrift: 1,
+  /** Chance in 10,000 a month, per year past PEOPLE.deathFrom, that a person of note dies of age (about the history's yearly rate). */
+  deathPerYearPast: 6,
+  /** A strike stops a works for this many days. */
+  strikeDays: [10, 30] as const,
+  /** Goods a tariff may be put on: not arms or narcotics, which are a matter of law, not duty. */
+  tariffGoods: ['liquor', 'luxuries', 'livestock', 'electronics', 'textiles', 'machinery'] as const,
+  /** Chance in 100 a month a war two years old ends. */
+  peace: 4,
+};

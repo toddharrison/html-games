@@ -17,6 +17,7 @@ export const STREAMS = [
   'fights',
   'rumours',
   'banter',
+  'jobs',
 ] as const;
 export type StreamName = (typeof STREAMS)[number];
 

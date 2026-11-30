@@ -19,6 +19,14 @@ import { createHud } from '../ui/hud.ts';
 import { bindCamera } from '../ui/camera.ts';
 import { bindInput } from '../ui/input.ts';
 import { createLogbook } from '../ui/logbook.ts';
+import { createCourseSlip } from '../ui/course.ts';
+import { openEnding } from '../ui/ending.ts';
+import { createEventSlip } from '../ui/event.ts';
+import { createPlanner } from '../ui/planner.ts';
+import { createPortPanel } from '../ui/port.ts';
+import { ashore } from '../sim/commands.ts';
+import { eventById, fire } from '../sim/events.ts';
+import { stationSpot } from '../sim/tasks.ts';
 import { createMapPanel } from '../ui/mapPanel.ts';
 import { openSetupForm } from '../ui/setup.ts';
 import { targetAt } from '../ui/targets.ts';
@@ -73,6 +81,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
 
   /** Save now; a failure is shown, never swallowed (SPEC 17.5). */
   const save = () => {
+    // A run that has ended in repossession is over: nothing to carry on (SPEC 4.7).
+    if (session.state.ending?.kind === 'repossessed') return;
     const why = saveRun(store, session.state, session.recorded, VERSION);
     if (why) hud.notice(say('save.failed', { reason: say(why) }), true);
   };
@@ -86,14 +96,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       command: (cmd) => queue.push(cmd),
       newRun: () => {
         if (!window.confirm(say('confirm.newRun'))) return;
-        deleteRun(store);
-        stopLoop();
-        input.dispose();
-        cam.dispose();
-        document.removeEventListener('visibilitychange', onHidden);
-        window.removeEventListener('pagehide', save);
-        hud.root.remove();
-        applicationForm(root, null);
+        startAgain();
       },
       focus: (alert) => {
         const n = alertTarget(plan, session.state, alert);
@@ -102,6 +105,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       panel: (what) => {
         if (what === 'map') map.isOpen() ? map.close() : map.open();
         else if (what === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
+        else if (what === 'port') portAtLock();
+        else if (what === 'plan') planner.isOpen() ? planner.close() : planner.open(session.state);
         else logbookAtDesk();
       },
     },
@@ -116,8 +121,35 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   if (session.recorded.length === 0 && session.state.tick === 0) save();
 
   const almanac = createAlmanac(hud.root, () => session.state.sector);
-  const map = createMapPanel(hud.root, () => session.state.sector, () => session.state.ship.docked ?? session.state.flight?.to ?? -1, (place) => almanac.show(`#l${place}`));
+  const map = createMapPanel(hud.root, () => session.state.sector, () => session.state.ship.docked ?? session.state.flight?.to ?? -1, (place) => course.open(session.state, place));
+  const course = createCourseSlip(map.root, (cmd) => queue.push(cmd), (place) => almanac.show(`#l${place}`));
   const logbook = createLogbook(hud.root);
+  const port = createPortPanel(hud.root, (cmd) => queue.push(cmd));
+  const planner = createPlanner(hud.root, (cmd) => queue.push(cmd));
+  const events = createEventSlip(hud.root, (cmd) => queue.push(cmd));
+  let pendingPort = false;
+  /** The port's papers are read at the airlock: walk there, then they open (SPEC 4.2, 2.1). */
+  const portAtLock = () => {
+    if (session.state.ship.docked === null) return;
+    if (ashore(session.state)) port.open(session.state);
+    else {
+      queue.push({ c: 'man', who: 1, station: 'lock' });
+      pendingPort = true;
+    }
+  };
+  let wasFlying = session.state.flight !== null;
+  let replanShown = false;
+  let ended: HTMLElement | null = null;
+  const startAgain = () => {
+    deleteRun(store);
+    stopLoop();
+    input.dispose();
+    cam.dispose();
+    document.removeEventListener('visibilitychange', onHidden);
+    window.removeEventListener('pagehide', save);
+    hud.root.remove();
+    applicationForm(root, null);
+  };
   /** The logbook is read at the captain's desk: walk there, then it opens (SPEC 8.11, 2.1). */
   const logbookAtDesk = () => {
     queue.push({ c: 'man', who: 1, station: 'desk' });
@@ -196,14 +228,16 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       return true;
     },
     command: (cmd) => queue.push(cmd),
-    open: () => {
-      pendingLog = true;
+    open: (what) => {
+      if (what === 'logbook') pendingLog = true;
+      else if (what === 'port') pendingPort = true;
+      else map.open(session.state.sector.places[session.state.ship.docked ?? session.state.flight?.to ?? 0]!.system);
     },
     key: (k) => {
       if (k === 'map') map.isOpen() ? map.close() : map.open();
       else if (k === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
       else {
-        for (const p of [logbook, almanac, map]) if (p.isOpen()) {
+        for (const p of [course, planner, port, logbook, almanac, map]) if (p.isOpen()) {
           p.close();
           return true;
         }
@@ -213,9 +247,20 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     },
   });
 
-  // For scripts (npm run tour): read the run, and find a tile's centre on the canvas to click.
-  (window as unknown as { deadhead: unknown }).deadhead = {
+  // For scripts (npm run tour): read the run, and find a tile's centre on the canvas to click. `fireEvent`
+  // and `state()` writes are the tour's own shortcuts to an event and an ending; play never uses them.
+  // Dev server only (the tour runs there), so a built page can't change its run outside the commands.
+  if (import.meta.env.DEV) (window as unknown as { deadhead: unknown }).deadhead = {
     state: () => session.state,
+    spot: (id: string) => stationSpot(plan, id),
+    course: (place: number) => {
+      map.open(session.state.sector.places[place]!.system);
+      course.open(session.state, place);
+    },
+    fireEvent: (id: string) => {
+      const e = eventById(id);
+      if (e) fire(session.state, e);
+    },
     recorded: () => session.recorded,
     camera: () => camera,
     tile: (deck: number, x: number, y: number) => {
@@ -261,6 +306,34 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
         logbook.open(s);
       } else if (pendingLog && (!t || t.kind !== 'man' || t.station !== 'desk')) {
         pendingLog = queue.length > 0;
+      }
+      // Ashore: the port's papers open at the lock, and close when the captain walks away or she leaves.
+      if (pendingPort && ashore(s)) {
+        pendingPort = false;
+        port.open(s);
+      } else if (pendingPort && (!t || t.kind !== 'man' || t.station !== 'lock') && queue.length === 0) pendingPort = false;
+      if (port.isOpen() && !ashore(s)) port.close();
+      port.refresh(s);
+      events.update(s);
+      // The watch bill comes up as she casts off, and again when an incident has broken the plan (SPEC 10.3, 10.4).
+      const flying = s.flight !== null;
+      if (flying && !wasFlying && !s.plan) planner.open(s);
+      wasFlying = flying;
+      const broken = s.plan?.broken === true && s.alerts.length === 0 && !s.event;
+      if (broken && !replanShown && !planner.isOpen()) planner.open(s);
+      replanShown = broken;
+      if (planner.isOpen() && !flying) planner.close();
+      // The run's end: the file, closed (SPEC 4.6). Repossession ends the run, and its save goes.
+      if (s.ending && !s.ending.flyOn && !ended) {
+        if (s.ending.kind === 'repossessed') deleteRun(store);
+        else save();
+        ended = openEnding(hud.root, s, {
+          flyOn: () => {
+            queue.push({ c: 'flyOn' });
+            ended = null;
+          },
+          again: startAgain,
+        });
       }
     },
   });

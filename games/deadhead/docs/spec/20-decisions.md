@@ -2,6 +2,24 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-11-30: made while building M1b (provisional — confirm with user)
+
+| Decision | SPEC |
+|---|---|
+| The run starts on the 1st but the first bill is the 1st of month 2. A bill is owed from its 1st; whatever is still owing at the next 1st is a missed payment. *Provisional — confirm with user* | 4.3, 7.3 |
+| Casting off and docking are 2 h stages of the flight (the calendar runs; no fuel burned). The dock fee is taken at casting off, per started day; if the cash won't cover it the harbour puts it on account and cash goes negative (nothing can be bought until it is back above 0). *Provisional — confirm with user* | 4.3, 6.6 |
+| Port business (market, fuel and rations, jobs, payments) is done ashore: the captain stands at the airlock, whose menu says Go ashore, and the port's papers open there (dock office, market board, job board, lender). Passing time needs no walk. *Provisional — confirm with user* | 2.1, 4.2, 18.6 |
+| Market units and numbers (M1b starting values, *tuning*): stock in hundredths of a ton; output and use per good in `content/economy.ts`; each sector's output scaled so it makes 115% of what it uses; a works short of inputs still runs at 35%; people use 40-100% of their want by stock; traffic 15% a day of the gap in a system and 8% over a lane (best-stocked to worst), cut to 15% by an embargo, war, or blockade; fuel moves 3x and is never cut; markets run 120 days before the start. A port trades what it makes or uses; hubs trade everything. *Provisional — confirm with user* | 6.2, 6.4 |
+| Banned goods aren't traded at all in M1b (no contraband until M4); a licensed good pays a 12% duty each way. *Provisional — confirm with user* | 6.3, 13.2 |
+| Jobs (M1b starting values, *tuning*): a board at size 2+, 2 + size slips (at most 7) lasting 3-7 days; 60% hauls (a surplus over 110% of target to a port under 70%, 6-40 t, 12 marks a ton a day, deadline 150% of the trip + 2 days), 20% couriers (250 + 70 a day, 120% + 1 day), 20% fares (120 + 45 a day, 160% + 3 days); at most 20 days out (about a Dray's reach on economy); penalty 50% of the pay; delivered automatically at docking. *Provisional — confirm with user* | 7.1, 7.4 |
+| The mortgage's late fee is 250; a wire costs 2% (at least 50); a payment may go in at any lender's desk, not only the ship's lender's; letters are picked up at the next port she docks at. *Provisional — confirm with user* | 7.3, 18.6 |
+| Drive wear under way is 0.1 point a day at cruise, scaled by the burn (M0's 0.2 point an hour would kill a drive in one lane crossing; maintenance is M3). *Provisional — confirm with user* | 8.4 |
+| The planner's blocks are whole hours; the plan drives the captain only in lapse, at each block's start; going back to lapse after an incident carries the old plan on, and the watch bill offers what is left. Sleep and rest have no effect until fatigue (M2). Changing the burn needs someone at the helm. *Provisional — confirm with user* | 10.2, 10.3, 10.4 |
+| A course whose fuel (at the autopilot's time) exceeds what is aboard is refused, so she can't run dry in M1b except by an event; running out of fuel or rations only logs until M3 and M2. *Provisional — confirm with user* | 8.7, 10.1 |
+| The monthly history step is a curated set of the history's acts (deaths of age with succession, drift, embargo and lifting, border incident, tariff, crackdown, amnesty, walkout, peace), 0-2 notable a month; it founds and loses nothing (no new places, polities, or ships in play). Entries are dated in the run's month. *Provisional — confirm with user* | 5.5 |
+| Events are rolled every 6 h of time that moves: 10% under way, 8% while passing time in port, 30% on docking; a waiting chain comes first; an event seen in the last 30 days has half its weight. The first trip has none (it has the scripted fault). *Provisional — confirm with user* | 14.1 |
+| The tour reaches an event and the win through two shortcuts on `window.deadhead` (`fireEvent`, and writing the debt), which play never uses. *Provisional — confirm with user* | 17.6 |
+
 ## 2026-11-30: after M1s (user: "pick reasonable values to start")
 
 | Decision | SPEC |

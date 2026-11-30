@@ -1,0 +1,24 @@
+// The ship classes' numbers (SPEC 8.9), all *(tuning)*. The plans are in their own files; this is what a
+// class carries, how fast it goes, and what it burns.
+
+export interface ClassData {
+  berths: number;
+  /** Tons. */
+  hold: number;
+  /** Cruise speed, percent of a Dray's. */
+  speed: number;
+  /** Fuel units a day at cruise, and the tank. */
+  fuelPerDay: number;
+  tank: number;
+  /** Rations the stores hold, person-days. M1b. */
+  stores: number;
+  /** Wear, percent. */
+  upkeep: number;
+  price: number;
+}
+
+export const CLASSES: Record<'whippet' | 'dray' | 'bullock', ClassData> = {
+  whippet: { berths: 3, hold: 20, speed: 140, fuelPerDay: 6, tank: 90, stores: 120, upkeep: 80, price: 70000 },
+  dray: { berths: 6, hold: 60, speed: 100, fuelPerDay: 10, tank: 160, stores: 240, upkeep: 100, price: 120000 },
+  bullock: { berths: 9, hold: 160, speed: 70, fuelPerDay: 18, tank: 260, stores: 360, upkeep: 140, price: 210000 },
+};

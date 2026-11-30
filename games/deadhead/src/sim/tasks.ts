@@ -5,7 +5,9 @@
 import { STATION_KINDS, type ComponentId } from '../content/ships/format.ts';
 import { RATE_TENTHS_AT_ZERO, RATE_TENTHS_PER_SKILL } from '../content/tuning.ts';
 import { fixture, spots, workSpot, type Plan } from './deck.ts';
-import { route, startFlight } from './flight.ts';
+import { startFlight } from './flight.ts';
+import { courseRefused } from './course.ts';
+import { sendTo } from './walk.ts';
 import { addLog } from './log.ts';
 import { part } from './ship.ts';
 import type { GameState, Node, Person, Task } from './state.ts';
@@ -13,6 +15,14 @@ import type { GameState, Node, Person, Task } from './state.ts';
 /** SPEC 9.2: work rate in tenths, 6 at skill 0 to 16 at skill 5. */
 export function rateTenths(skill: number): number {
   return RATE_TENTHS_AT_ZERO + RATE_TENTHS_PER_SKILL * skill;
+}
+
+/** Give a person a task and send them to its place. False if there is no way there. */
+export function giveTask(plan: Plan, p: Person, task: Task): boolean {
+  const at = taskPlace(plan, task);
+  if (!at || !sendTo(plan, p, at)) return false;
+  p.task = task;
+  return true;
 }
 
 /** The tile a task is done on. */
@@ -58,7 +68,7 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
       t.doing = true;
       if (t.kind === 'depart') {
         p.task = { kind: 'man', station: t.station, doing: true };
-        if (s.ship.docked !== null && route(s, s.ship.docked, t.to)) startFlight(s, t.to);
+        if (!courseRefused(s, t.to, t.burn)) startFlight(s, t.to, t.burn);
         return;
       }
     }
@@ -76,10 +86,12 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
 
 /** What can be done at a station or a component, for the menu (SPEC 18.3). `why` is a text key. */
 export interface Choice {
-  act: 'man' | 'depart' | 'repair' | 'read';
+  act: 'man' | 'depart' | 'repair' | 'read' | 'plot' | 'burn' | 'ashore';
   to?: number;
   ok: boolean;
   why?: string;
+  /** The course plotted on the chart. */
+  plotted?: boolean;
 }
 
 /** What can be done at a fixture (as a station). Nothing for one with no use spot inside. */
@@ -88,11 +100,19 @@ export function stationChoices(s: GameState, plan: Plan, id: string): Choice[] {
   if (!st || !STATION_KINDS.includes(st.kind) || !stationSpot(plan, id)) return [];
   if (st.kind === 'helm') {
     const out: Choice[] = [{ act: 'man', ok: true }];
-    for (const to of destinations(s)) out.push({ act: 'depart', to, ok: true });
+    if (s.course && s.ship.docked !== null) {
+      const why = courseRefused(s, s.course.to, s.course.burn);
+      out.push({ act: 'depart', to: s.course.to, ok: !why, ...(why ? { why } : {}), plotted: true });
+    }
+    for (const to of destinations(s)) if (to !== s.course?.to) out.push({ act: 'depart', to, ok: !courseRefused(s, to, 'cruise'), ...(courseRefused(s, to, 'cruise') ? { why: courseRefused(s, to, 'cruise')! } : {}) });
+    if (s.ship.docked !== null) out.push({ act: 'plot', ok: true });
+    if (s.flight) out.push({ act: 'burn', ok: true });
     if (s.ship.docked === null) out.push({ act: 'depart', ok: false, why: 'why.notDocked' });
     return out;
   }
   if (st.kind === 'board' || st.kind === 'console') return [{ act: 'man', ok: true }];
+  // Ashore through the airlock (SPEC 4.2): the port's papers are read standing at the lock.
+  if (st.kind === 'lock') return s.ship.docked !== null ? [{ act: 'ashore', ok: true }, { act: 'man', ok: true, why: 'why.nothingYet' }] : [{ act: 'ashore', ok: false, why: 'why.notDocked' }];
   // The logbook is kept at the captain's desk (SPEC 8.11): reading it means sitting there.
   if (st.kind === 'desk') return [{ act: 'read', ok: true }];
   return [{ act: 'man', ok: true, why: 'why.nothingYet' }];

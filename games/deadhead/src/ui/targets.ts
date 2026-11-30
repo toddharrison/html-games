@@ -4,6 +4,7 @@
 import { say } from '../content/text/text.ts';
 import { sayIn } from './words.ts';
 import { FAULT, MINUTE } from '../content/tuning.ts';
+import { BURN_ORDER } from '../content/economy.ts';
 import { canStand, fixture, fixtureAt, index, inside, roomAt, tileAt, type Plan } from '../sim/deck.ts';
 import { manned, route } from '../sim/flight.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
@@ -96,8 +97,10 @@ export interface MenuItem {
   cmd: Command | null;
   /** Why it can't be done, when cmd is null. */
   why?: string;
-  /** A panel to open once the command is done (the logbook, once the captain is at the desk). */
-  open?: 'logbook';
+  /** Enabled although it issues no command (it only opens something). */
+  ok?: boolean;
+  /** A panel to open once the command is done (the logbook at the desk, the port's papers at the lock), or now (the chart). */
+  open?: 'logbook' | 'port' | 'map';
 }
 
 /** What a click on a target does: a command straight away, or a menu to pick from. */
@@ -128,12 +131,25 @@ export function clickFor(s: GameState, plan: Plan, t: Target): { cmd: Command } 
         } else if (ch.act === 'read') {
           items.push({ label: say('menu.logbook'), cmd: { c: 'man', who, station: t.id }, open: 'logbook' });
         } else if (ch.act === 'depart') {
-          if (ch.ok && ch.to !== undefined) {
-            const hours = route(s, s.ship.docked!, ch.to)!.hours;
-            items.push({ label: sayIn(s, 'menu.depart', { place: `#l${ch.to}`, hours }), cmd: { c: 'depart', who, to: ch.to } });
+          if (ch.to !== undefined && s.ship.docked !== null) {
+            const label = ch.plotted
+              ? sayIn(s, 'menu.departPlotted', { place: `#l${ch.to}`, burn: `@burn.${s.course!.burn}` })
+              : sayIn(s, 'menu.depart', { place: `#l${ch.to}`, hours: route(s, s.ship.docked, ch.to)!.hours });
+            items.push(ch.ok ? { label, cmd: { c: 'depart', who, to: ch.to } } : { label, cmd: null, why: ch.why ?? '' });
           } else {
             items.push({ label: say('menu.castOff'), cmd: null, why: ch.why ?? '' });
           }
+        } else if (ch.act === 'plot') {
+          items.push({ label: say('menu.plot'), cmd: null, open: 'map', ok: true });
+        } else if (ch.act === 'burn' && s.flight) {
+          const atHelm = manned(s, 'helm');
+          for (const b of BURN_ORDER) {
+            if (b === s.flight.burn) continue;
+            const label = say('menu.burn', { burn: `@burn.${b}` });
+            items.push(atHelm ? { label, cmd: { c: 'burn', burn: b } } : { label, cmd: null, why: 'why.notAtHelm' });
+          }
+        } else if (ch.act === 'ashore') {
+          items.push(ch.ok ? { label: say('menu.ashore'), cmd: { c: 'man', who, station: t.id }, open: 'port' } : { label: say('menu.ashore'), cmd: null, why: ch.why ?? '' });
         }
       }
       // Repair is offered when there is something to repair (the hover line gives the band otherwise).

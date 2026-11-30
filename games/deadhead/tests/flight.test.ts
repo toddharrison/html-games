@@ -21,7 +21,7 @@ describe('the first flight', () => {
     const s = helm.state;
     expect(s.flight).toBeNull();
     expect(s.ship.docked).toBe(to);
-    expect(s.log.map((l) => l.key)).toEqual(['log.start', 'log.depart', 'log.fault', 'log.repaired', 'log.arrive']);
+    expect(s.log.map((l) => l.key)).toEqual(['log.start', 'log.departDeadhead', 'log.fault', 'log.repaired', 'log.approach', 'log.arrive']);
     expect(s.ship.spares).toBe(1);
     expect(s.alerts).toEqual([]);
     expect(s.saveMarks).toBe(3);
@@ -33,7 +33,8 @@ describe('the first flight', () => {
     const start = fresh.time;
     const manned = hours(helm.state, start);
     const auto = hours(playFirstFlight('flight', { helm: false, repair: true }).state, start);
-    const planned = route(fresh, fresh.ship.docked!, to)!.hours;
+    // Undocking and docking take 2 h each (SPEC 4.3).
+    const planned = route(fresh, fresh.ship.docked!, to)!.hours + 4;
     expect(manned).toBeGreaterThan(planned);
     expect(manned).toBeLessThan(planned * 1.04);
     expect(auto / manned).toBeGreaterThan(1.07);
@@ -45,9 +46,10 @@ describe('the first flight', () => {
     expect(hashValue(again)).toBe(hashValue(helm.state));
   });
 
-  it('rolls the fault on the faults stream and no other', () => {
+  it('rolls the fault on the faults stream; only the job board rolls besides', () => {
     const fresh = newGame('flight');
     for (const name of STREAMS) {
+      if (name === 'jobs') continue;
       expect(helm.state.rng[name].n, name).toBe(name === 'faults' ? 1 : fresh.rng[name].n);
     }
   });

@@ -11,13 +11,17 @@ import type { Recorded } from '../src/sim/state.ts';
 import { replay, run, step } from '../src/sim/step.ts';
 
 describe('the step', () => {
-  it('is 0.1 s in action pace and a minute in lapse', () => {
+  it('stands still in port, and is 0.1 s in action pace and a minute in lapse when time moves', () => {
     const s = newGame('step');
     const t0 = s.time;
     expect(stepLength(s)).toBe(1);
     step(s);
-    expect(s.time - t0).toBe(1);
+    expect(s.time).toBe(t0);
     expect(s.tick).toBe(1);
+    s.wait = s.time + 36000;
+    step(s);
+    expect(s.time - t0).toBe(1);
+    expect(s.tick).toBe(2);
     s.clock.pace = 'lapse';
     step(s);
     expect(s.time - t0).toBe(601);
@@ -35,7 +39,9 @@ describe('the step', () => {
     expect(calendar(29 * day + 5 * 36000 + 600 * 7, 211)).toEqual({ year: 211, month: 1, day: 30, hour: 5, minute: 7 });
     expect(calendar(30 * day, 211).month).toBe(2);
     expect(calendar(360 * day, 211).year).toBe(212);
-    expect(daysToPayday(0)).toBe(0);
+    // The run starts on the 1st, but the first bill is the 1st of month 2.
+    expect(daysToPayday(0)).toBe(30);
+    expect(daysToPayday(30 * day)).toBe(0);
     expect(daysToPayday(day)).toBe(29);
     expect(daysToPayday(29 * day)).toBe(1);
   });
@@ -54,7 +60,7 @@ describe('commands', () => {
   it('refuse lapse pace in port, and with trouble aboard', () => {
     const s = newGame('lapse');
     expect(applyCommand(s, { c: 'pace', pace: 'lapse' })).toBe(false);
-    s.flight = { from: 0, to: 1, done: 0, need: 100, faultAt: -1 };
+    s.flight = { from: 0, to: 1, done: 0, need: 100, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true };
     s.ship.docked = null;
     expect(applyCommand(s, { c: 'pace', pace: 'lapse' })).toBe(true);
     s.alerts.push({ id: 1, kind: 'fault', component: 'drive' });

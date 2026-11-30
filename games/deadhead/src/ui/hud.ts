@@ -13,7 +13,9 @@ import { band, part, points } from '../sim/ship.ts';
 import type { Command, GameState, Speed } from '../sim/state.ts';
 import { BAND_STYLE } from '../render/palette.ts';
 import { exactKnown, taskText } from './targets.ts';
-import { sayIn } from './words.ts';
+import { logLine, sayIn } from './words.ts';
+import { CLASSES } from '../content/ships/classes.ts';
+import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 
 export interface Hud {
   root: HTMLElement;
@@ -49,7 +51,7 @@ function setter() {
 export interface HudActions {
   command(cmd: Command): void;
   newRun(): void;
-  panel(what: 'map' | 'almanac' | 'logbook'): void;
+  panel(what: 'map' | 'almanac' | 'logbook' | 'port' | 'plan'): void;
   /** An alert was clicked: centre the view on it (SPEC 18.2). */
   focus(alert: number): void;
 }
@@ -77,11 +79,13 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   notice.title = say('game.notice');
   const flash = el('div', 'flash', top);
   flash.hidden = true;
-  for (const p of ['map', 'almanac', 'logbook'] as const) {
+  for (const p of ['port', 'plan', 'map', 'almanac', 'logbook'] as const) {
     const b = el('button', `panel-button ${p}`, top);
     b.textContent = say(`button.${p}`);
     b.addEventListener('click', () => on.panel(p));
   }
+  const portButton = top.querySelector<HTMLButtonElement>('.panel-button.port')!;
+  const planButton = top.querySelector<HTMLButtonElement>('.panel-button.plan')!;
   const newRun = el('button', 'newrun', top);
   newRun.textContent = say('button.newRun');
   newRun.addEventListener('click', () => on.newRun());
@@ -130,11 +134,15 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       state = s;
       const cal = calendar(s.time, s.year);
       const days = daysToPayday(s.time);
+      const due = s.debt.due.toLocaleString('en-GB');
+      const pay = s.debt.principal <= 0 ? '' : days === 0 ? say('top.paymentToday', { due }) : s.debt.due > 0 ? say('top.paymentDue', { due, days }) : say('top.paymentNone', { days });
       set(
         clock,
         `<span class="date">${esc(say('top.date', { ...cal }))}</span> <span class="time num">${esc(say('top.time', { hh: pad2(cal.hour), mm: pad2(cal.minute) }))}</span>` +
-          `<span class="payday">${esc(days === 0 ? say('top.paydayToday') : say('top.payday', { days }))}</span>`,
+          `<span class="payday${s.debt.missed ? ' late' : ''}">${esc(pay)}</span>`,
       );
+      portButton.disabled = s.ship.docked === null;
+      planButton.disabled = s.flight === null;
       set(pause, esc(say(s.clock.paused ? 'button.resume' : 'button.pause')));
       pause.classList.toggle('on', s.clock.paused);
       speeds.forEach((b, i) => {
@@ -147,11 +155,16 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       pace.title = refused ? say(refused) : '';
       pace.classList.toggle('on', s.clock.pace === 'lapse');
       const run = timeToRun(s);
-      const where = s.flight
-        ? run === null
-          ? sayIn(s, 'top.flyingStopped', { place: `#l${s.flight.to}` })
-          : sayIn(s, 'top.flying', { place: `#l${s.flight.to}`, hours: (Math.ceil((run * 10) / HOUR) / 10).toFixed(1) })
-        : sayIn(s, 'top.docked', { place: `#l${s.ship.docked}` });
+      const f = s.flight;
+      const where = f
+        ? f.stage === 'undock'
+          ? sayIn(s, 'top.leaving', { place: `#l${f.from}` })
+          : f.stage === 'dock'
+            ? sayIn(s, 'top.coming', { place: `#l${f.to}` })
+            : run === null
+              ? sayIn(s, 'top.flyingStopped', { place: `#l${f.to}` })
+              : sayIn(s, 'top.flying', { place: `#l${f.to}`, hours: (Math.ceil((run * 10) / HOUR) / 10).toFixed(1) })
+        : sayIn(s, s.wait !== null ? 'top.waiting' : 'top.docked', { place: `#l${s.ship.docked}` });
       set(voyage, `<span class="pace-word">${esc(say(s.clock.paused ? 'pace.paused' : `pace.${s.clock.pace}`))}</span> ${esc(where)}`);
 
       set(
@@ -182,7 +195,19 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
           return rows.length ? `<div class="group">${esc(say(`group.${g.id}`))}</div>${rows.join('')}` : '';
         }).join(''),
       );
-      set(supplies, `<div class="row num">${esc(say('supply.spares', { n: s.ship.spares }))}</div>`);
+      const cls = CLASSES[s.setup.applicant.shipClass];
+      const tons = s.ship.cargo.reduce((n, l) => n + l.tons, 0);
+      const rows = [
+        `<div class="row num${s.money < 0 ? ' warn' : ''}">${esc(say('supply.money', { n: s.money.toLocaleString('en-GB') }))}</div>`,
+        `<div class="row num">${esc(say('supply.fuel', { n: Math.floor(s.ship.fuel / FUEL_UNIT), of: cls.tank }))}</div>`,
+        `<div class="row num">${esc(say('supply.rations', { n: Math.floor(s.ship.rations / RATION_UNIT) }))}</div>`,
+        `<div class="row num">${esc(say('supply.hold', { n: tons, of: cls.hold }))}</div>`,
+        `<div class="row num">${esc(say('supply.spares', { n: s.ship.spares }))}</div>`,
+        `<div class="row num">${esc(say('supply.owed', { n: s.debt.principal.toLocaleString('en-GB') }))}</div>`,
+      ];
+      if (s.debt.missed) rows.push(`<div class="row warn">${esc(say('supply.missed', { n: s.debt.missed }))}</div>`);
+      if (s.debt.lien) rows.push(`<div class="row warn">${esc(say('supply.lien'))}</div>`);
+      set(supplies, rows.join(''));
       set(
         alerts,
         s.alerts.length === 0
@@ -212,7 +237,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
           .slice(-4)
           .map((l) => {
             const c = calendar(l.t, s.year);
-            return `<div class="line"><span class="num">${pad2(c.hour)}:${pad2(c.minute)}</span> ${esc(sayIn(s, l.key, l.slots))}</div>`;
+            return `<div class="line"><span class="num">${pad2(c.hour)}:${pad2(c.minute)}</span> ${esc(logLine(s, l))}</div>`;
           })
           .join(''),
       );

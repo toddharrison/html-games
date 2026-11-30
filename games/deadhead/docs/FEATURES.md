@@ -21,6 +21,16 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 16. [The chart, the gazetteer, the logbook](#16-the-chart-the-gazetteer-the-logbook)
 17. [The camera](#17-the-camera)
 18. [The ship builder](#18-the-ship-builder)
+19. [Money, supplies, the hold](#19-money-supplies-the-hold)
+20. [Markets](#20-markets)
+21. [Courses and burns](#21-courses-and-burns)
+22. [The planner and the lapse](#22-the-planner-and-the-lapse)
+23. [In port](#23-in-port)
+24. [Jobs](#24-jobs)
+25. [The mortgage](#25-the-mortgage)
+26. [History in play](#26-history-in-play)
+27. [Events](#27-events)
+28. [The bot](#28-the-bot)
 
 ## 1. Workspace
 `M0 · f6c711d · playtest: n/a · SPEC 17.1, 17.2`
@@ -48,7 +58,8 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - `sim/commands.ts`: `applyCommand` checks and applies; refused commands change nothing. Lapse is refused in port and with an alert (`lapseRefused`). `sim/clock.ts`: calendar (30-day months, 12-month years, year 211 for now), `daysToPayday`.
 - `platform/loop.ts`: `frameSteps` (pure) turns real ms into whole steps, max 8 a frame; a step that pauses or changes pace ends the frame's stepping. `platform/app.ts` queues UI commands, applies them at the frame's boundary (even paused) and records accepted ones against the tick.
 - Pause and speed are in `GameState.clock` (set by commands, and by the sim on an incident); the platform reads them.
-- Keys: Space pause, 1-3 speed, L lapse/action (M0 stand-in until the planner, SPEC 10.3). Buttons for all of them.
+- Keys: Space pause, 1-3 speed, L lapse/action. Buttons for all of them.
+- M1b: in port with no incident, event, or time being passed the calendar stands still (`clock.ts` `clockStill`): people walk, `time` doesn't move. `step` order now: plan, walk, tasks, then (if time moves) ship, flight, rations, the day (markets, the board), the month (payday, history), events, the end of a wait. A run that has ended (and not flown on) only ticks. Payday is never day 1: `daysToPayday` counts to month 2's 1st in the first month.
 
 ## 5. Deck plans and the Dray
 `M0 · f6c711d; format and the Dray M1s · e80dd16 · playtest: pending · SPEC 8.1, 8.2, 8.9, 8.12`
@@ -70,7 +81,7 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - `render/fixtures.ts` `drawFixture`: one drawing per kind (44), in its own squares; inside ones turn to face their first use spot (`frontOf`), outside ones away from the hull (`outwardOf`). Consoles with chairs on their `o` squares, beds and bunks with blankets and pillows, a table with plates and stools at its spots, suits with helmets, racks of crates, the reactor as a squat bolted vessel (no glow, per ships.md), the drive with ribs and a drum, swept wings with a leading-edge stripe, lift-engine fans, fuel tanks with straps, radiator fins with heat stain, masts, the derrick's lattice, the collar's bolted ring, flared bells. Wear by band (scratches, rust, a crack) and a riveted patch per repair.
 - `render/scene.ts`: manned station glow at its use spot, the fault outline round the component's first inside fixture, the hover tile, the path, the captain, edge markers (§17).
 - `ui/hud.ts` + `ui/style.css`: as M0; the ship panel lists the 17 components in their four groups (small heads, 12 px rows) so it fits at 768 px high.
-- `scripts/tour.mjs` (`npm run tour`): through the form, the clerk, a zoom on the gallery and the engine room, the panels, the first flight with the fault seen from a zoomed view (edge marker, then centred by clicking the alert), and the builder on each ship. `window.deadhead` exposes the state, the camera, and tile centres.
+- `scripts/tour.mjs` (`npm run tour`): through the form, the clerk, a zoom on the gallery and the engine room, the panels, the first flight with the fault seen from a zoomed view (edge marker, then centred by clicking the alert), and the builder on each ship. `window.deadhead` (dev server only) exposes the state, the camera, tile centres, and `fireEvent`, the tour's shortcut to an event.
 - **Gotcha:** an element with a CSS `display` ignores `hidden`; `style.css` forces `[hidden] { display: none !important }`.
 
 ## 7. Walking
@@ -97,7 +108,8 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - Bands (SPEC 8.4) in `sim/ship.ts` `band`; condition held in units of 1/360000 point (`CONDITION_POINT`) so wear rates in tenths a point an hour are whole numbers per ds.
 - Numbers (all M0, tuning): trip 6 h; drive wear 2 tenths/h; fault thrust 50%, extra wear 120 tenths/h, shutdown 5 min, repair 2 min. Measured (`tests/flight.test.ts`): helm manned about 6.05 h door to door with the fault fixed promptly; autopilot about 1.1x that.
 - Not in M0: the Mechanics check on a repair (SPEC 11.2), jury-rigs, maintenance, ceilings falling, tells, docking/undocking time (2 h each, SPEC 4.3), fuel.
-- **Gotcha:** action pace is real time at 1x, so any work an incident asks for costs real minutes; M0's repair is 2 game minutes for that reason (Q16).
+- **Gotcha:** action pace is real time at 1x, so any work an incident asks for costs real minutes.
+- M1b: the repair is 60 s (Q16, SPEC 4.3); drive wear is 0.1 point a day under way at cruise, by the hour, scaled by the burn (`DRIVE_WEAR_PER_HOUR` 1,500 units; M0's 0.2 point an hour would kill a drive on a lane crossing). The first trip has no events. Casting off and docking are 2 h stages of the flight (§21).
 
 ## 10. Saves
 `M0 · f6c711d · playtest: pending · SPEC 4.7, 17.5`
@@ -105,6 +117,7 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - `platform/storage.ts`: one slot, `deadhead/run` in localStorage (`saveRun`, `loadRun`, `deleteRun`); the store is passed in so tests use a stand-in. A failed save returns a reason and the HUD shows it in red (`hud.notice`).
 - Autosave: the sim bumps `GameState.saveMarks` at undocking, an incident's end (repair), docking, and payday (month rollover); the platform saves when it changes, and on `visibilitychange` to hidden and `pagehide`. The page resumes the saved run on load ("You pick up where you left off."); a refused save is reported and a new run starts. "Start over" asks, deletes the save, and starts a new seed.
 - Tests: `tests/save.test.ts` (key and fields, a resumed run steps to the same hash as one never stopped, refusals in words, failed save reported, marks).
+- M1b: schema 4 (money, supplies, cargo, markets, jobs, debt, post, plan, events, tally). A repossessed run deletes its save and saves no more.
 - Not in M0: permadeath deletion (no endings yet), IndexedDB, `deadhead/settings`, `deadhead/legacy`.
 
 ## 11. Golden replays
@@ -139,7 +152,7 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - Skills by background (`content/start.ts` `BACKGROUNDS`, SPEC 11.4; preset Mechanic: Mechanics 3, Piloting 1, Cooking 1).
 - The helm offers every other port in her system, nearest first, at `sector.distances` hours (`sim/flight.ts` `route`, `sim/tasks.ts` `destinations`). The first flight's fault is unchanged.
 - Log slots and menu lines carry `#l12` refs; `say(key, slots, names)` names them (`ui/words.ts` `sayIn`). The builder's plate names her yard and year.
-- Goldens on seed `golden-1`, preset form: at the helm 2,162 ticks `f686d65d` (M1a: 2,307 `9e648655`), on the autopilot 2,050 ticks `4fbe23e3` (M1a: 2,065 `2d67f086`); 13.02 h and 14.33 h to place 4, drive 71 and 70 at the end. M1s moved them: the Dray v5's walks (helm 47 ticks from the cabin, not 80; the drive's work spot), and 17 components in `GameState` (save schema 3).
+- Goldens on seed `golden-1`, preset form: at the helm 1,903 ticks `4d167150` (M1s: 2,162 `f686d65d`), on the autopilot 1,790 ticks `8546bdf4` (M1s: 2,050 `4fbe23e3`); 17.02 h and 18.32 h door to door to place 4 (2 h casting off and 2 h docking each), drive 73 at the end. M1b moved them: the 60 s repair, docking stages, drive wear by the day, markets and the board in `GameState` (schema 4). Both fly a deadhead (the tool takes no job).
 - Her components (M1s): all 17 start from her past (`present.ts` `findStart`, `PART_AGEING` in `content/sector.ts`; the new nine: power 4, cooling 4, fuel 5, thrusters 5, lift engines 5, airframe 4, heat shield 6, landing gear 5, docking collar 4, tuning); marks in the history touch only the old eight.
 - **Gotcha:** the save is about 0.5 MB (the sector); fine for localStorage, but a 300-year large sector may be several times that (SPEC 17.5 says to move to IndexedDB if it outgrows it).
 
@@ -174,3 +187,69 @@ What is built, by system. Rules: SPEC 19.3. Each entry: tag line, what it does, 
 - Endpoint (`vite.config.ts` `shipEndpoint`, `apply: 'serve'`): `GET /__ships`, `GET /__ships/<id>` (the data via `ssrLoadModule`), `POST /__ships/<id>` (writes the file, keeping its leading comment). The builder's page imports no ship file, so a save doesn't reload it.
 - A new ship is saved as its file but isn't played until it is added to `PLANS` in `sim/plans.ts`.
 - Tests: `tests/builder.test.ts` (every ship's file reads back the same; edits; undo/redo).
+
+## 19. Money, supplies, the hold
+`M1b · uncommitted · playtest: pending · SPEC 4.5, 6.1, 8.7, 8.9`
+- `GameState.money` (3,000), `ship.fuel` (`FUEL_UNIT` = DAY x 100 per unit, so a step's burn is whole; half of 160), `ship.rations` (`RATION_UNIT` = DAY per person-day; 30), `ship.cargo` lots `{good, tons, job, cost}` (job -1 is the captain's own). Class numbers in `content/ships/classes.ts` (SPEC 8.9 as written; stores 240 is M1b's).
+- `sim/money.ts` `earn`/`spend`: every mark has a receipt (the shoebox, 300 kept) and a line in `tally`. Rations go whenever the clock moves, a person-day a day each (captain and fares). Running out of either only logs (M2/M3).
+- HUD supplies: cash, fuel, rations, hold, spares, owed, missed, lien.
+
+## 20. Markets
+`M1b · uncommitted · playtest: pending · SPEC 6.2-6.5`
+- `sim/market.ts`: a `Market` per port (place order) with `stock` and `target` per good in hundredths of a ton (`STOCK_PER_TON`). `rates` from industries (`MAKE_PER_SIZE` per good, `USE_PER_SIZE` 1 t per input) and people (`PEOPLE_USE` per 1,000, `HARD_GROUND_USE`). A port trades what it makes or uses; hubs trade all. Target 30 days, at least 8 t.
+- `outputScale`: each sector's works make 115% of what it uses per good (bounded 25-1500%), so a seed with one ice works still feeds its hard ground. Stored as `GameState.output`.
+- `marketDay` (each new day, ports in ID order): works take inputs and make outputs by the share they got, never under 35% (`STALLED_SHARE`), cut back at 4x target; people use 40-100% of their want by stock (`SHORT_USE`); traffic moves 15%/day of the evening-out gap between every pair of ports in a system, 8% over each lane from the best-stocked port at one end to the worst at the other; an embargo, war, or blockade (`cut`) cuts it to 15%; fuel moves 3x and is never cut (ships bunker). `openMarkets` starts near target and runs 120 days.
+- Prices: `priceFactor` (SPEC 6.3's curve, integer), `buyPrice` +8% (+12% duty on licensed), `sellPrice` -8% (-12%), banned not traded (contraband is M4). `costToBuy`/`worthSelling` go ton by ton. `remember` keeps `known` prices per port as of the last visit (shown smudged by age).
+- `sim/trade.ts` `buyGoods`/`sellGoods` (own cargo; average cost kept).
+- Measured (`tests/market.test.ts`, one seed): after 180 days under 25% of (port, good) pairs are under 5% of target. Over 8 seeds, ports with under 10 t of fuel after 180 days: 0-5 of 23-41.
+- **Gotcha:** without the output scale and the soft stall, input cycles (mine needs machinery needs metals needs ore) collapse to zero within a year.
+
+## 21. Courses and burns
+`M1b · uncommitted · playtest: pending · SPEC 5.1, 10.1, 10.2, 4.3, 7.1`
+- `sim/course.ts` `routeBetween`: Dijkstra over ports and charted lanes' beacons (port to port in a system; port to beacon, beacon to beacon across a system, a lane at days x 24 h). `Route {hours, legs, systems}` at a Dray's cruise.
+- `wayRate` (class speed x burn speed, a full hold up to 15% slower), `estimate` (helm and autopilot ds, total with 2 h each end, fuel at the autopilot's time, rations, authorities crossed, deadhead), `courseRefused` (no route, or not enough fuel).
+- `sim/flight.ts`: `Flight {burn, stage: undock|way|dock, stageLeft, left, deadhead}`; progress = pilot (110/100) x wayRate x thrust; fuel by the burn (`BURNS`), 10% less with the engine board manned; no fuel, no thrust. Commands `plot`, `unplot`, `depart {to, burn?}` (the plotted burn if it's the plotted port), `burn` (someone must have the helm).
+- The course slip (`ui/course.ts`) on the chart: click a port in a system; burns, the way, times, fuel, rations, whose space, deadlines aboard, the deadhead line; Plot this course. The helm's menu: the plotted course first, then the ports in her system, then "Plot a course on the chart"; under way, the two other burns.
+
+## 22. The planner and the lapse
+`M1b · uncommitted · playtest: pending · SPEC 10.3, 10.4, 18.6`
+- `sim/planner.ts`: `Plan {start, blocks [{act, hours}], at, broken}`; acts `helm engine sensors sleep rest accounts charts` at stations by fixture kind (`content/plan.ts`). `planStep` (lapse only, nothing urgent): as each block begins the captain is sent to its station (`tasks.ts` `giveTask`). An alert or event sets `broken`; `pace lapse` carries the old plan on; `planLeft` is what remains. Leaving an accounts block at the desk sets `ledgerAt`.
+- `fillPlan` (the bot's too): helm 7, rest 1, helm 8, sleep 8 a day; the first day has an hour of accounts. `shortOfSleep` warns of a day under 8 h.
+- The watch bill (`ui/planner.ts`): a chalkboard, your name and the trip's hours as blocks, the menu with each choice's effect, hours 1-16, Fill it for me, Rub out, Wipe, Go to lapse. Opens as she casts off and again when an incident has broken the plan; the Watch bill button.
+- No fatigue yet (M2): sleep and rest change nothing but where the captain is.
+
+## 23. In port
+`M1b · uncommitted · playtest: pending · SPEC 4.2, 4.3, 6.5, 6.6, 5.8, 18.6`
+- `sim/port.ts`: `arrive` (log, deliver, prices noted, the board, the post, the news, arrival events, autosave), `castOff` (the dock fee per started day, `DOCK_FEE` 20-120 by size, on account if short), `startWait` (pass time 1-168 h in lapse), `supplyOffer`/`buySupply` (fuel and rations at the market's price a unit, from its stock, to the room aboard), `newsHere` (the run's news reaches a port after as many days as the lanes between).
+- Port business (buy, sell, supply, take, pay) is done ashore: the captain at the airlock (`commands.ts` `ashore`). The lock's menu: Go ashore; the Ashore button walks there.
+- The port's papers (`ui/port.ts`): Dock office (fee, fuel, rations, pass time, the news board), Market board (chalked prices, buy 1/5, sell 1/all, remembered prices from elsewhere, faded and blurred by age), Job board (§24), Lender (§25). Closes when the captain walks away.
+
+## 24. Jobs
+`M1b · uncommitted · playtest: pending · SPEC 7.1, 7.4, 6.7, 4.5`
+- `sim/jobs.ts` on the `jobs` stream (new): `makeBoard` at docking and each new day in port, size 2+ ports, 2 + size slips (at most 7), lasting 3-7 days. Hauls (60%): a good this port holds over 110% of target going to a port under 70%, neither banning it, 6-40 t, `FREIGHT_PER_TON_DAY` 12 x tons x days, deadline 150% of the trip + 2 days. Couriers (20%): 250 + 70 a day, 120% + 1 day. Fares (20%): 120 + 45 a day, a berth, a one-line passenger (`content/fares.ts`). At most 20 days out. Penalty 50% of the pay. The run's first board leads with a 20 t haul to the nearest port in her system.
+- `takeJob` loads the shipper's cargo from the port's stock; `deliver` at docking pays in full, half up to 3 days late, else the penalty; the cargo goes into the port's stock. `berthsFree`: a Dray has 5 for fares.
+- The job board: pinned slips (what, pay, by when, trip, penalty, giver), Take it; what's taken; the hold.
+
+## 25. The mortgage
+`M1b · uncommitted · playtest: pending · SPEC 7.3, 4.4, 4.6, 18.6`
+- `sim/debt.ts`: `Debt {lender, principal, due, missed, lien, paid, billed}`. `payday` on each 1st from month 2: owing from last month is a miss (late fee 250); 1% interest; the minimum (3,000) added to `due`. Second miss: a lien (impound is M4); third: `ending` repossessed. `payDebt` at any lender's desk, or wired from a size 3+ port (2%, at least 50); the arrears first; catching up clears the count; principal 0 is `ending` free (`flyOn` command flies on).
+- Letters (`post`): bill, late, lien, final notice, caught up, paid in full, picked up at the next docking; shown on the Lender page in their tone. The shoebox and, after the accounts, the ledger (sums by kind, days the money lasts).
+- The file, closed (`ui/ending.ts`): PAID IN FULL or REPOSSESSED, the ship, the date, the tally; Fly on / Start again.
+
+## 26. History in play
+`M1b · uncommitted · playtest: pending · SPEC 5.5, 5.8, 5.2.6`
+- `sim/sector/month.ts` `monthStep` on each 1st, on the `politics` stream: people of note die of age at about the history's rate (offices pass on by the history's rules); relations drift a point (hostile neighbours a point more); then 0-2 of: an embargo (score under -35) or its lifting (over -20), a border incident, a tariff (licensed, from debt or troubles), a crackdown (licensed to banned, from smuggling), an amnesty (banned to licensed, under a new leader), a walkout at a sour place (its works stop 10-30 days, `GameState.strikes`), a peace after two years of war. Each cites its causes; entries are dated in the run's month; fame 1+ go into `news`. Governments are recomputed. No places, polities, or ships are founded or lost in play.
+- Tests (`tests/month.test.ts`): two years of months pass `checkSector`, same hash twice; news reaches far ports later.
+
+## 27. Events
+`M1b · uncommitted · playtest: pending · SPEC 14.1, 11.2`
+- Data: `content/events/` (`types.ts` vocabulary: 16 condition kinds, 12 effect kinds; `transit.ts`, `port.ts`, `index.ts` with `EVENT_ROLL`); text in `content/text/events.ts`. Eight events: a drifting cargo can (Piloting, chains to its owner on arrival), a hot reading (Mechanics; ignoring it may be a fault incident), a thirsty hail (sell or give fuel), a restless fare (Talking), a harbour fee (arrival, Talking), the lender's clerk (arrival when behind), a rigger (in port), the can's owner (chain).
+- `sim/events.ts`: `holds`, `eligible` (cooldown, once), `checkChance` (SPEC 11.2), `fire` (pauses, breaks the plan), `choose` (rolls on `events.transit` or `events.port`), effects. Rolled every 6 h of time that moves: under way 10%, passing time in port 8%; on docking 30%; a waiting chain for the place first; seen in the last 30 days at half weight. None on the first trip.
+- The event slip (`ui/event.ts`): the text, the choices, each check's chance and skill.
+- `tests/events.test.ts`: SPEC 14.1's checks (keys, slots, kinds, chains, reachable), every choice of every event chosen, the check formula, a chain on arrival.
+
+## 28. The bot
+`M1b · uncommitted · playtest: n/a · SPEC 17.7`
+- `src/tools/bot.ts` `playBot(seed, {maxDays, reserve})`: a careful hauler alone, through commands only (recorded; `tests/bot.test.ts` replays one). In port: ashore, pay what is due (and down to an 8,000 reserve), sell own cargo, take the best pay-per-day job and everything else to that port (only to a port where it can pay when the bill is near), fuel for the trip plus 40, rations; nothing: wait a day twice, then the nearest bigger port. Under way: `fillPlan`, lapse, repair faults, the safest choice in an event (a sure thing, or a check at 70%+).
+- `npm run bot -w deadhead [-- --seeds N --days D]` writes `renders/bot/report.txt`: endings, days to clear or repossession, per-run averages (trips, deadheads, jobs, late, failed, events, idle days, earned and spent by kind), cash and principal by month, each run.
+- First report (20 seeds, 1,800 days): every run repossessed, median day 150 (120-600). See TODO and SPEC 21 (Q21).

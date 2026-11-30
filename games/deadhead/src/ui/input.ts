@@ -20,8 +20,8 @@ export interface InputDeps {
   /** A click on an edge marker (SPEC 18.2): true if there was one under the point, and it was handled. */
   marker(px: number, py: number): boolean;
   command(cmd: Command): void;
-  /** A menu item asked for a panel once its command is done. */
-  open(what: 'logbook'): void;
+  /** A menu item asked for a panel once its command is done (or at once, for the chart). */
+  open(what: 'logbook' | 'port' | 'map'): void;
   /** Keys for the panels: M the map, A the gazetteer. */
   key(k: 'map' | 'almanac' | 'escape'): boolean;
 }
@@ -68,7 +68,7 @@ export function bindInput(d: InputDeps): Input {
         why.textContent = say(item.why);
         b.appendChild(why);
       }
-      b.disabled = item.cmd === null;
+      b.disabled = item.cmd === null && !item.ok;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         if (item.cmd) d.command(item.cmd);

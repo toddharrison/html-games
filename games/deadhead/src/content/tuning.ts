@@ -52,8 +52,12 @@ export type Band = (typeof BANDS)[number]['band'];
 /** SPEC 9.3: unmanned, the autopilot adds 10% to the trip. */
 export const AUTOPILOT_EXTRA_PERCENT = 10;
 
-/** M0: wear on the drive while it runs, in tenths of a point an hour (SPEC 8.4 sets the shape, not the number). */
-export const DRIVE_WEAR_TENTHS_PER_HOUR = 2;
+/**
+ * M1b: wear on the drive while it runs at cruise, in units of condition an hour (1,500 is 0.1 point a day).
+ * M0's 0.2 point an hour suited a 6 h flight; lane crossings of weeks would kill a drive with it, and
+ * maintenance waits for M3. SPEC 8.4 sets the shape, not the number.
+ */
+export const DRIVE_WEAR_PER_HOUR = 1500;
 
 /** M0: the drive fault of the first flight (SPEC 8.5, 9.5). */
 export const FAULT = {
@@ -65,8 +69,8 @@ export const FAULT = {
   wearTenthsPerHour: 120,
   /** Unfixed this long, the drive shuts down. */
   shutdownDs: 5 * MINUTE,
-  /** The repair, in work at an ordinary pace (rate 1.0). */
-  repairDs: 2 * MINUTE,
+  /** The repair, in work at an ordinary pace (rate 1.0). SPEC 4.3 (tuning): a field fix is 30-90 s; this is 60 s. */
+  repairDs: 60 * DS_PER_SECOND,
 } as const;
 
 /** M0: the log keeps this many lines in GameState. */

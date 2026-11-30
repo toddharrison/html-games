@@ -1,0 +1,116 @@
+// In port (SPEC 4.3, 6.6, 5.8): docking and casting off, the dock fee per started day, passing time, fuel
+// and rations from the market, and the news board. The calendar stands still while the captain walks the
+// deck in port; it moves only for docking, undocking, passing time, and an incident.
+
+import { DOCK_FEE, FUEL_UNIT, FUEL_UNITS_PER_TON, RATION_UNIT, RATIONS_PER_TON, STOCK_PER_TON } from '../content/economy.ts';
+import { DAY, HOUR } from '../content/tuning.ts';
+import { shipClass } from './course.ts';
+import { collectPost } from './debt.ts';
+import { rollArrival } from './events.ts';
+import { deliver, makeBoard } from './jobs.ts';
+import { addLog } from './log.ts';
+import { buyPrice, GOOD_INDEX, market, remember } from './market.ts';
+import { spend } from './money.ts';
+import { routeDays } from './sector/world.ts';
+import type { GameState } from './state.ts';
+
+export function portOf(s: GameState, place: number) {
+  return s.sector.ports.find((p) => p.place === place) ?? null;
+}
+
+/** She is in: prices noted, cargo delivered, the post and the news picked up, the board read (SPEC 4.1). */
+export function arrive(s: GameState, place: number): void {
+  s.ship.docked = place;
+  s.ship.dockedAt = s.time;
+  s.clock.pace = 'action';
+  s.plan = null;
+  addLog(s, 'log.arrive', { place: `#l${place}` });
+  deliver(s);
+  remember(s);
+  makeBoard(s);
+  collectPost(s);
+  hearNews(s);
+  rollArrival(s);
+  s.saveMarks++;
+}
+
+/** The dock fee owed: per started day since she docked (SPEC 6.6). */
+export function dockFee(s: GameState): number {
+  const place = s.ship.docked;
+  if (place === null) return 0;
+  const days = Math.max(1, Math.ceil((s.time - s.ship.dockedAt) / DAY));
+  return days * DOCK_FEE[portOf(s, place)?.size ?? 1]!;
+}
+
+/** Casting off: the harbour takes its fee (on account if the cash won't cover it) and the board is left behind. */
+export function castOff(s: GameState): void {
+  spend(s, 'dock', dockFee(s));
+  s.board = [];
+  s.ship.docked = null;
+  s.wait = null;
+}
+
+/** Can time be passed here (SPEC 4.3)? A text key if not. */
+export function waitRefused(s: GameState, hours: number): string | null {
+  if (s.ship.docked === null) return 'why.notDocked';
+  if (s.alerts.length > 0 || s.event) return 'why.lapseAlert';
+  if (hours < 1 || hours > 24 * 7) return 'why.badHours';
+  return null;
+}
+
+export function startWait(s: GameState, hours: number): void {
+  s.wait = s.time + hours * HOUR;
+  s.clock.pace = 'lapse';
+  s.clock.paused = false;
+  addLog(s, 'log.wait', { hours });
+}
+
+/** A supply bought here: its price a unit, the units the market can spare, and the room aboard. */
+export function supplyOffer(s: GameState, what: 'fuel' | 'rations'): { price: number; stock: number; room: number } | null {
+  const place = s.ship.docked;
+  const m = place === null ? null : market(s, place);
+  if (!m) return null;
+  const i = GOOD_INDEX[what];
+  const perTon = what === 'fuel' ? FUEL_UNITS_PER_TON : RATIONS_PER_TON;
+  const ton = buyPrice(s, m, i);
+  if (!ton) return null;
+  const c = shipClass(s);
+  const room = what === 'fuel' ? c.tank - Math.ceil(s.ship.fuel / FUEL_UNIT) : c.stores - Math.ceil(s.ship.rations / RATION_UNIT);
+  return { price: Math.ceil(ton / perTon), stock: Math.floor((m.stock[i]! * perTon) / STOCK_PER_TON), room: Math.max(0, room) };
+}
+
+/** Buy fuel or rations: false if the market can't spare them, she can't hold them, or the cash won't run to it. */
+export function buySupply(s: GameState, what: 'fuel' | 'rations', units: number): boolean {
+  const o = supplyOffer(s, what);
+  if (!o || units <= 0 || units > o.room || units > o.stock || units * o.price > s.money) return false;
+  const m = market(s, s.ship.docked!)!;
+  const perTon = what === 'fuel' ? FUEL_UNITS_PER_TON : RATIONS_PER_TON;
+  m.stock[GOOD_INDEX[what]]! -= Math.ceil((units * STOCK_PER_TON) / perTon);
+  spend(s, what, units * o.price);
+  if (what === 'fuel') s.ship.fuel += units * FUEL_UNIT;
+  else s.ship.rations += units * RATION_UNIT;
+  remember(s);
+  return true;
+}
+
+/** News of the run's months that has reached this port: as many days as the lanes from where it happened. */
+export function newsHere(s: GameState, place: number): number[] {
+  const sec = s.sector;
+  const here = sec.places[place]!.system;
+  const w = { s: sec, geo: s.rng.politics, h: s.rng.politics, n: s.rng.names, year: sec.year, used: {} };
+  return s.news
+    .filter((n) => {
+      const d = n.system === here ? 0 : routeDays(w, n.system, here);
+      return d >= 0 && s.time - n.t >= d * DAY;
+    })
+    .map((n) => n.entry);
+}
+
+function hearNews(s: GameState): void {
+  const fresh = newsHere(s, s.ship.docked!).filter((e) => s.sector.chronicle[e]!.fame >= 2);
+  const last = fresh[fresh.length - 1];
+  if (last !== undefined && !s.flags.includes(`news:${last}`)) {
+    s.flags.push(`news:${last}`);
+    addLog(s, 'log.news', { entry: last });
+  }
+}

@@ -30,7 +30,7 @@ export function wear(c: ComponentState, units: number): void {
 /** The drive's thrust, percent: full, cut by an unfixed fault, nothing once it has shut down or died. */
 export function driveThrust(s: GameState): number {
   const d = part(s, 'drive');
-  if (d.condition <= 0) return 0;
+  if (d.condition <= 0 || s.ship.fuel <= 0) return 0;
   if (!d.fault) return 100;
   return d.fault.age < FAULT.shutdownDs ? FAULT.thrust : 0;
 }

@@ -25,7 +25,7 @@ function steps(s: GameState, n: number): GameState {
 function withFault(seed: string): GameState {
   const s = newGame(seed);
   s.ship.docked = null;
-  s.flight = { from: 0, to: 1, done: 0, need: 1e12, faultAt: -1 };
+  s.flight = { from: 0, to: 1, done: 0, need: 1e12, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true };
   part(s, 'drive').fault = { kind: 'coolantLine', age: 0, done: 0, need: FAULT.repairDs * 10 };
   s.alerts.push({ id: 1, kind: 'fault', component: 'drive' });
   return s;
@@ -62,7 +62,7 @@ describe('tasks', () => {
   it('repair work done stays on the fault when the task is dropped', () => {
     const s = withFault('keep');
     applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' });
-    steps(s, 700);
+    steps(s, 350);
     const f = part(s, 'drive').fault!;
     expect(f.done).toBeGreaterThan(0);
     expect(f.done).toBeLessThan(f.need);
@@ -104,21 +104,23 @@ describe('tasks', () => {
 describe('the station menu and hover text (SPEC 18.3)', () => {
   const s = newGame('menu');
 
-  it('the helm offers the helm, casting off, and walking there', () => {
+  it('the helm offers the helm, casting off, plotting a course, and walking there', () => {
     const t = targetAt(s, plan, stationSpot(plan, 'helm')!)!;
     expect(t.kind).toBe('fixture');
     const what = clickFor(s, plan, t) as { menu: { label: string; cmd: unknown }[] };
     const ports = destinations(s).map((to) => `Cast off for ${nameAt(s.sector, `#l${to}`)}, ${route(s, s.ship.docked!, to)!.hours} hours out`);
     expect(ports.length).toBeGreaterThan(0);
-    expect(what.menu.map((m) => m.label)).toEqual(['Take the helm', ...ports, 'Walk here']);
+    expect(what.menu.map((m) => m.label)).toEqual(['Take the helm', ...ports, 'Plot a course on the chart', 'Walk here']);
   });
 
   it('casting off is refused under way, with the reason', () => {
     const f = newGame('underway');
     f.ship.docked = null;
-    f.flight = { from: 0, to: 1, done: 0, need: 100, faultAt: -1 };
+    f.flight = { from: 0, to: 1, done: 0, need: 100, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: true };
     const what = clickFor(f, plan, targetAt(f, plan, stationSpot(plan, 'helm')!)!) as { menu: { cmd: unknown; why?: string }[] };
-    expect(what.menu.find((m) => m.cmd === null)?.why).toBe('why.notDocked');
+    expect(what.menu.find((m) => m.cmd === null && m.why === 'why.notDocked')).toBeDefined();
+    // Under way the burn can be changed, but only by whoever has the helm (SPEC 10.2).
+    expect(what.menu.filter((m) => m.why === 'why.notAtHelm').length).toBe(2);
   });
 
   it('every station and component has a menu, and every tile a hover line with its slots filled', () => {

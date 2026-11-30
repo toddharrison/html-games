@@ -186,7 +186,7 @@ function blockadeRunner(w: World, system: number, cause: number): void {
   record(w, 'ranBlockade', { ship: ref.ship(sh.id), person: ref.person(sh.captain), system: ref.system(system) }, [cause], 2, [sh.captain]);
 }
 
-function makePeace(w: World, id: number): void {
+export function makePeace(w: World, id: number): void {
   const s = w.s;
   const war = s.wars[id]!;
   const ga = s.polities[war.a]!;

@@ -7,6 +7,8 @@ import { CHRONICLE, GOOD_WORDS } from './chronicle.ts';
 import { SCREENS } from './screens.ts';
 import { BUILDER } from './builder.ts';
 import { SHIP } from './ship.ts';
+import { TRADE } from './trade.ts';
+import { EVENT_TEXT } from './events.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
@@ -14,10 +16,12 @@ export const TEXT: Record<string, string> = {
   ...SCREENS,
   ...SHIP,
   ...BUILDER,
+  ...TRADE,
+  ...EVENT_TEXT,
 
   // The game.
   'game.title': "Don't Be a Deadhead",
-  'game.notice': 'In development. One ship, one short trip, and not much else yet.',
+  'game.notice': 'In development. One ship, a sector to trade in, and a mortgage. No crew yet.',
   'game.noticeShort': 'In development',
 
 

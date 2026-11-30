@@ -119,7 +119,7 @@ function near(w: World, polity: number, system: number): boolean {
   return holdings(w, polity).some((p) => p.system === system || hops(w, p.system, system) === 1);
 }
 
-function neighbours(w: World, a: number, b: number): boolean {
+export function neighbours(w: World, a: number, b: number): boolean {
   const ha = holdings(w, a);
   return ha.some((p) => near(w, b, p.system));
 }
@@ -286,7 +286,7 @@ function law(g: Polity, subject: string): Law {
   return g.laws.find((l) => l.subject === subject)!;
 }
 
-function setLaw(w: World, polity: number, subject: string, status: string, why: string, causes: number[]): number {
+export function setLaw(w: World, polity: number, subject: string, status: string, why: string, causes: number[]): number {
   const g = w.s.polities[polity]!;
   const l = law(g, subject);
   const e = record(w, `law.${why}`, { polity: ref.polity(polity), subject: subject === 'carry' || subject === 'guns' ? `@lawSubject.${subject}` : `@good.${subject}`, status: `@status.${subject === 'carry' || subject === 'guns' ? subject + '.' : ''}${status}`, person: g.leader >= 0 ? ref.person(g.leader) : '' }, causes, 2, g.leader >= 0 ? [g.leader] : []);

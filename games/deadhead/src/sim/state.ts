@@ -1,6 +1,8 @@
 // GameState and commands (SPEC 17.3, 17.4). GameState is plain JSON: no classes, functions, or cycles.
 // People are kept in ID order; nothing depends on object key order.
 
+import type { Burn } from '../content/economy.ts';
+import type { Good } from '../content/goods.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import type { SKILLS } from '../content/start.ts';
 
@@ -27,7 +29,7 @@ export interface Node {
  */
 export type Task =
   | { kind: 'man'; station: string; spot?: number; doing: boolean }
-  | { kind: 'depart'; station: string; to: number; doing: boolean }
+  | { kind: 'depart'; station: string; to: number; burn: Burn; doing: boolean }
   | { kind: 'repair'; component: ComponentId; doing: boolean };
 
 export interface Person {
@@ -69,11 +71,133 @@ export interface Flight {
   /** Places in the sector. */
   from: number;
   to: number;
-  /** Progress, in ds x pilot factor x thrust percent. The trip is over at `need`. */
+  /** Progress, in ds x pilot factor x thrust percent x burn percent. The trip is over at `need`. */
   done: number;
   need: number;
   /** The progress at which this flight's scripted fault comes, or -1. */
   faultAt: number;
+  burn: Burn;
+  /** Casting off, under way, or coming in (SPEC 4.3: 2 h each end), and ds left in the stage. */
+  stage: 'undock' | 'way' | 'dock';
+  stageLeft: number;
+  /** Game time she cast off. */
+  left: number;
+  /** She left with nothing in the hold (SPEC 7.1). */
+  deadhead: boolean;
+}
+
+/** A load in the hold: the captain's own goods (job -1, bought at `cost` a ton) or a shipper's. */
+export interface Lot {
+  good: Good;
+  tons: number;
+  job: number;
+  cost: number;
+}
+
+/** A port's market (SPEC 6.2): stock and target per good, in GOODS order, hundredths of a ton. */
+export interface Market {
+  place: number;
+  stock: number[];
+  target: number[];
+}
+
+/** What the captain saw of a market, and when (SPEC 6.5): prices a ton, in GOODS order, 0 if not traded. */
+export interface Known {
+  place: number;
+  t: number;
+  buy: number[];
+  sell: number[];
+}
+
+/** A job (SPEC 7.1): on a board, or taken. */
+export interface Job {
+  id: number;
+  kind: 'haul' | 'courier' | 'fare';
+  /** Who gives it: a reference into the sector. */
+  giver: string;
+  from: number;
+  to: number;
+  good: Good | null;
+  tons: number;
+  pay: number;
+  penalty: number;
+  /** Game time it must be delivered by. */
+  deadline: number;
+  /** Game time the slip comes down from the board. */
+  expires: number;
+  /** A fare's one line (a text key). */
+  who: string;
+}
+
+/** The plan (SPEC 10.3): the captain's hours, in blocks, from `start`. */
+export type PlanAct = 'helm' | 'engine' | 'sensors' | 'sleep' | 'rest' | 'accounts' | 'charts';
+export interface PlanBlock {
+  act: PlanAct;
+  hours: number;
+}
+export interface Plan {
+  start: number;
+  blocks: PlanBlock[];
+  /** The block being played, or -1 before the first. */
+  at: number;
+  /** An incident broke it (SPEC 10.4): the player re-plans once nothing urgent remains. */
+  broken: boolean;
+}
+
+/** A letter (SPEC 18.6): it waits for the captain at the next port. */
+export interface Letter {
+  t: number;
+  key: string;
+  slots: Record<string, string | number>;
+  /** Waiting to be picked up, or picked up. */
+  read: boolean;
+}
+
+/** The mortgage (SPEC 7.3). */
+export interface Debt {
+  lender: number;
+  principal: number;
+  /** What the lender wants paid now: this month's and any arrears. */
+  due: number;
+  missed: number;
+  lien: boolean;
+  paid: number;
+  /** The month (counted from 0) of the last bill. */
+  billed: number;
+}
+
+/** A receipt in the shoebox (SPEC 18.6): money in or out, with what it was for. */
+export interface Receipt {
+  t: number;
+  kind: string;
+  amount: number;
+}
+
+/** An event being shown (SPEC 14.1): its id and what fills its slots. */
+export interface EventNow {
+  id: string;
+  slots: Record<string, string | number>;
+  /** Chances of each choice's check, percent, or -1 for none. */
+  odds: number[];
+}
+
+/** How the run ended (SPEC 4.6), or null. Free and Clear may fly on after its win. */
+export interface Ending {
+  kind: 'free' | 'repossessed';
+  t: number;
+  flyOn: boolean;
+}
+
+/** What the run has done, for the file and the bot (SPEC 14.4, 17.7). */
+export interface Tally {
+  earned: Record<'haul' | 'courier' | 'fare' | 'trade' | 'event', number>;
+  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event', number>;
+  trips: number;
+  deadheads: number;
+  jobs: number;
+  late: number;
+  failed: number;
+  events: number;
 }
 
 /** An incident that needs action pace (SPEC 9.5). */
@@ -112,11 +236,48 @@ export interface GameState {
     note: number;
     /** The place she is docked at, or null in flight. */
     docked: number | null;
+    /** Game time she docked. */
+    dockedAt: number;
     spares: number;
+    /** In FUEL_UNIT and RATION_UNIT (content/economy.ts). */
+    fuel: number;
+    rations: number;
+    cargo: Lot[];
     components: ComponentState[];
   };
   flight: Flight | null;
   flights: number;
+  money: number;
+  /** The course plotted on the chart (SPEC 10.1), or null. */
+  course: { to: number; burn: Burn } | null;
+  plan: Plan | null;
+  /** Passing time in port until this game time (SPEC 4.3), or null. */
+  wait: number | null;
+  markets: Market[];
+  /** Each good's output across the sector, percent of the table (sim/market.ts `outputScale`). */
+  output: number[];
+  /** Works stopped by a strike (SPEC 5.5): the place, the industry, until when, and the entry. */
+  strikes: { place: number; kind: string; until: number; entry: number }[];
+  known: Known[];
+  board: Job[];
+  contracts: Job[];
+  debt: Debt;
+  post: Letter[];
+  receipts: Receipt[];
+  /** When the accounts were last done (SPEC 10.3): the ledger covers receipts to here. -1 never. */
+  ledgerAt: number;
+  /** News of the run's own months: chronicle entries and where they happened (SPEC 5.8). */
+  news: { entry: number; system: number; t: number }[];
+  event: EventNow | null;
+  /** Events seen: id and when, for cooldowns and `once`. */
+  seen: { id: string; t: number }[];
+  /** Chains waiting for their place: an event id and where it fires. */
+  queued: { id: string; where: 'arrival' | 'transit' | 'port' }[];
+  flags: string[];
+  /** The next game time an event is rolled for in transit or in port. */
+  nextEvent: number;
+  ending: Ending | null;
+  tally: Tally;
   people: Person[];
   alerts: Alert[];
   log: LogLine[];
@@ -129,7 +290,19 @@ export interface GameState {
 export type Command =
   | { c: 'walk'; who: number; to: Node }
   | { c: 'man'; who: number; station: string; spot?: number }
-  | { c: 'depart'; who: number; to: number }
+  | { c: 'depart'; who: number; to: number; burn?: Burn }
+  | { c: 'plot'; to: number; burn: Burn }
+  | { c: 'unplot' }
+  | { c: 'burn'; burn: Burn }
+  | { c: 'plan'; blocks: PlanBlock[] }
+  | { c: 'wait'; hours: number }
+  | { c: 'buy'; good: Good; tons: number }
+  | { c: 'sell'; good: Good; tons: number }
+  | { c: 'supply'; what: 'fuel' | 'rations'; units: number }
+  | { c: 'take'; job: number }
+  | { c: 'pay'; amount: number }
+  | { c: 'choose'; choice: number }
+  | { c: 'flyOn' }
   | { c: 'repair'; who: number; component: ComponentId }
   | { c: 'standDown'; who: number }
   | { c: 'pause'; on: boolean }

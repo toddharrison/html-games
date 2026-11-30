@@ -26,8 +26,10 @@ const shot = async (name) => {
   await sleep(300);
   await browser.evaluate("(() => { const b = document.querySelector('.map-switch'); if (b && !b.hidden && b.textContent.includes('kid')) b.click(); })()");
   await sleep(300);
+  // The whole drawing (the page scrolls, so a screenshot shows only part of it).
+  const url = await browser.evaluate("document.querySelector('.journal canvas.kid-map').toDataURL('image/png')");
   const out = resolve(root, `renders/kidmap/${name}.png`);
-  writeFileSync(out, await browser.screenshot());
+  writeFileSync(out, Buffer.from(String(url).split(',')[1], 'base64'));
   console.log(out);
   await browser.evaluate("dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))");
   await sleep(200);

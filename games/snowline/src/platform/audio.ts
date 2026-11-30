@@ -9,7 +9,6 @@
 import { bus as mixBus, everyStep, master, quietWhenHidden, seeded, stopwatch, type BenchRun, type Bus, type Random } from '@html-games/sound';
 import { FLIGHT_MINUTES } from '../content/arc.ts';
 import { MIN } from '../content/balance.ts';
-import { flightNow } from '../sim/arc.ts';
 import type { Hearing } from '../sim/hearing.ts';
 import type { GameState, SimEvent } from '../sim/state.ts';
 import { settings } from '../ui/dom.ts';
@@ -22,6 +21,34 @@ import { TUNE } from './tune.ts';
 
 /** Above this game speed (asleep, hours passing in seconds) the valley goes quiet. */
 const QUIET_ABOVE = 20;
+
+/** Game minutes an aircraft is heard before its pass (when the log says "a drone, far off") and after it. */
+const PLANE_BEFORE = 20;
+const PLANE_AFTER = 25;
+/**
+ * How loud an early search flight gets, far off past the ridges, against 1 for one overhead (2026-11-29, the
+ * user: "the initial aircraft fly by was too quiet, and too short"; was 0.3, and heard only during the pass).
+ */
+const FAR_PLANE = 0.7;
+
+/**
+ * How near an aircraft sounds now, 0 to 1: rising from nothing as it's first heard, to half by its pass,
+ * loudest in the middle of the pass, then fading away after. An early flight peaks at `FAR_PLANE`.
+ */
+export function planeLevel(s: GameState): number {
+  for (const f of s.arc.flights) {
+    const m = (s.tick - f.t) / MIN;
+    if (m < -PLANE_BEFORE || m >= FLIGHT_MINUTES + PLANE_AFTER) continue;
+    const u =
+      m < 0
+        ? 0.5 * (1 + m / PLANE_BEFORE)
+        : m < FLIGHT_MINUTES
+          ? 1 - Math.abs(m / FLIGHT_MINUTES - 0.5)
+          : 0.5 * (1 - (m - FLIGHT_MINUTES) / PLANE_AFTER);
+    return u * (f.late ? 1 : FAR_PLANE);
+  }
+  return 0;
+}
 
 /** The layers of the mix, each with its own volume (0–1) in the settings. */
 /** The music is off for now (2026-11-28, the user: "disable all music for now"); true plays the pieces again. */
@@ -141,11 +168,7 @@ export class Sound {
     const soft = h?.beds.softened ?? 0;
     this.soft!.frequency.setTargetAtTime(18000 - 15000 * soft - (asleep ? 12000 : 0), ctx.currentTime, 0.8);
     this.softGain!.gain.setTargetAtTime((1 - 0.35 * soft) * (asleep ? 0.5 : 1), ctx.currentTime, 0.8);
-    // An aircraft comes from far off, passes over, and goes: 0.2 at each end of its pass, 1 overhead.
-    const flight = s && !quiet ? flightNow(s) : null;
-    // (An early search flight never comes over: it's only ever a far drone past the ridges.)
-    const pass = flight ? 1 - Math.abs((s!.tick - flight.t) / (FLIGHT_MINUTES * MIN) - 0.5) * 1.6 : 0;
-    const over = TUNE.plane || (flight && !flight.late ? Math.min(0.3, pass * 0.3) : pass);
+    const over = TUNE.plane || (s && !quiet ? planeLevel(s) : 0);
     if (this.drone) {
       this.drone.set(over * (this.recordedPlane ? 0.5 * over : 0.06), 1.5);
       if (this.recordedPlane) this.drone.tune(0, 350 + 3500 * over * over, 1.5);

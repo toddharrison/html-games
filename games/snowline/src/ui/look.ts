@@ -101,9 +101,11 @@ export function lookAt(s: GameState, w: World, x: number, y: number): Look | nul
   if (!inBounds(x, y) || !isExplored(s, idx(x, y))) return null;
   const options = actionsAt(s, w, x, y);
   const live = options.filter((o) => !o.spent);
-  // One thing to do, and nothing else that could be: done at a click. Any more, and the click asks (2026-11-29).
-  const only = options.length === 1 && live.length === 1 && !live[0]!.careful ? live[0]! : null;
   const here = x === s.player.x && y === s.player.y;
+  // One thing to do, and nothing else that could be: done at a click. Any more, and the click asks (2026-11-29).
+  // The kid's own tile always asks (2026-11-29, the user: "don't make the default action of clicking on self
+  // to listen, unless we show them a popup to select that option").
+  const only = !here && options.length === 1 && live.length === 1 && !live[0]!.careful ? live[0]! : null;
   const walk = !here && canEnter(s, w, x, y) && w.terrain[idx(x, y)] !== T.deep;
   const cursor: Cursor = only ? (WATCHING.has(only.action) ? 'eye' : 'hand') : live.length ? 'hand' : walk ? 'walk' : 'none';
   return { x, y, name: nameAt(s, w, x, y), cursor, only, walk, options };

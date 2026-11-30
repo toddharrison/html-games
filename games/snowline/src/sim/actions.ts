@@ -11,7 +11,7 @@ import { MSG, who } from '../content/messages.ts';
 import { F, T } from '../content/terrain.ts';
 import { clumsyFactor } from './body.ts';
 import { drinkAt, eat, itemName, taste } from './food.ts';
-import { drop, give, hasRoom, stashAt, tidyStashes } from './inventory.ts';
+import { canLetGo, drop, give, hasRoom, stashAt, takeFromSlot, tidyStashes } from './inventory.ts';
 import {
   type ActionDef,
   type ActionOption,
@@ -235,27 +235,23 @@ export const ITEM_ACTIONS: ItemActionDef[] = [
   },
   ...SYSTEM_ITEM_ACTIONS,
   {
-    // Some of a stack, not all of it: the page of what's carried and what's on the ground here.
-    id: 'put-some',
-    offer: (s, _w, slot) => ((s.inventory[slot]?.n ?? 0) > 1 ? 'Put some down…' : null),
-    minutes: 1,
-    done: (s, _w, _slot, ev) => {
-      ev.push({ type: 'sort', store: 'ground', tile: idx(s.player.x, s.player.y) });
-    },
-  },
-  {
+    // All of it (some of a stack is moved on the notebook's page of what's carried: ui/pack.ts). Never the
+    // kid's own tool (`canLetGo`).
     id: 'drop',
     offer: (s, _w, slot) => {
       const it = s.inventory[slot];
-      return it ? (it.n > 1 ? `Put all ${it.n} down` : `Put down ${itemName(s, it)}`) : null;
+      const n = canLetGo(s, slot);
+      if (!it || n <= 0) return null;
+      return n > 1 ? `Put ${n === it.n ? 'all ' : ''}${n} down` : `Put down ${itemName(s, it)}`;
     },
     minutes: 1,
     done: (s, _w, slot, ev) => {
       const it = s.inventory[slot];
-      if (!it) return;
-      s.inventory.splice(slot, 1);
-      drop(s, s.player.x, s.player.y, it);
-      say(s, MSG.dropped(who(s.protagonist), itemName(s, it)), ev);
+      const n = canLetGo(s, slot);
+      if (!it || n <= 0) return;
+      const moved = takeFromSlot(s, slot, n)!;
+      drop(s, s.player.x, s.player.y, moved);
+      say(s, MSG.dropped(who(s.protagonist), itemName(s, moved)), ev);
     },
   },
 ];

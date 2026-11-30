@@ -531,6 +531,154 @@ const SKETCHES: Record<string, (p: Pen) => void> = {
     p.line(20, 20, 30, 16, SOFT);
     p.line(18, 26, 34, 20, SOFT);
   },
+  // ---- The finds page's other things (2026-11-29): water, animals seen, signs of the weather ----
+  'water:lake': (p) => {
+    p.colour(24, 26, 15, 'rgba(90,150,205,0.6)');
+    p.path([[6, 26], [12, 16], [26, 13], [40, 18], [43, 28], [34, 37], [16, 37]], true, 'rgba(63,111,154,0.9)');
+    for (const [x, y] of [[16, 24], [28, 22], [22, 31]] as Pt[]) p.path([[x - 4, y], [x - 2, y - 2], [x, y], [x + 2, y - 2], [x + 4, y]], false, 'rgba(63,111,154,0.7)');
+  },
+  'water:stream': (p) => {
+    for (const dx of [-5, 5]) p.path([[14 + dx, 4], [20 + dx, 14], [16 + dx, 26], [26 + dx, 36], [24 + dx, 44]], false, 'rgba(63,111,154,0.9)');
+    for (const y of [12, 24, 36]) p.line(17, y, 23, y + 1, 'rgba(63,111,154,0.5)');
+    p.circle(36, 18, 3);
+    p.circle(38, 30, 2.4);
+  },
+  'animal:grouse': (p) => {
+    p.colour(24, 28, 9, TINT.brown!);
+    p.path([[12, 30], [16, 22], [26, 19], [34, 24], [36, 32], [28, 37], [18, 37]], true);
+    p.circle(33, 17, 4);
+    p.path([[37, 17], [41, 18], [37, 19]]);
+    p.path([[12, 30], [6, 24], [8, 34]], true);
+    p.line(22, 37, 21, 42);
+    p.line(28, 37, 29, 42);
+    p.hatch(18, 26, 12, 8);
+  },
+  'animal:hare': (p) => {
+    p.ellipse(22, 31, 13, 8);
+    p.circle(35, 24, 5);
+    p.ellipse(33, 12, 2.4, 8, -0.2);
+    p.ellipse(38, 13, 2.4, 8, 0.25);
+    p.circle(37, 23, 0.8);
+    p.circle(10, 30, 2.6);
+    p.path([[16, 38], [12, 41], [22, 41]]);
+  },
+  'animal:marmot': (p) => {
+    p.colour(24, 28, 9, TINT.brown!);
+    p.path([[16, 42], [14, 30], [17, 18], [24, 14], [31, 18], [34, 30], [32, 42]], true);
+    p.circle(20, 12, 1.6);
+    p.circle(28, 12, 1.6);
+    p.circle(22, 19, 0.8);
+    p.circle(27, 19, 0.8);
+    p.path([[20, 26], [24, 28], [28, 26]], false, SOFT);
+    p.path([[6, 42], [42, 42]], false, SOFT);
+  },
+  'animal:jay': (p) => {
+    p.colour(26, 26, 8, TINT.blue!);
+    p.path([[12, 30], [20, 22], [30, 20], [36, 24], [32, 30], [20, 33]], true);
+    p.circle(33, 18, 4);
+    p.path([[30, 15], [32, 9], [35, 14]]);
+    p.path([[37, 18], [42, 19], [37, 20]]);
+    p.path([[12, 30], [4, 36], [8, 30]], true);
+    p.line(24, 33, 23, 40);
+    p.line(28, 32, 29, 40);
+  },
+  'animal:packrat': (p) => {
+    p.ellipse(22, 30, 10, 7);
+    p.path([[30, 27], [38, 30], [30, 34]], true);
+    p.circle(29, 22, 4);
+    p.circle(23, 22, 3);
+    p.path([[12, 31], [6, 26], [4, 36], [10, 42]], false);
+    p.circle(35, 29, 0.8);
+  },
+  'animal:porcupine': (p) => {
+    p.ellipse(24, 32, 15, 9, 0, Math.PI, Math.PI * 2);
+    p.line(9, 32, 39, 32);
+    for (let k = 0; k < 9; k++) {
+      const a = Math.PI * (1.1 + k * 0.1);
+      p.line(24 + Math.cos(a) * 12, 32 + Math.sin(a) * 7, 24 + Math.cos(a) * 19, 32 + Math.sin(a) * 13, SOFT);
+    }
+    p.circle(40, 30, 2.6);
+    p.line(14, 32, 14, 36);
+    p.line(32, 32, 32, 36);
+  },
+  'animal:bear': (p) => {
+    p.colour(23, 26, 13, 'rgba(40,36,34,0.6)');
+    p.path([[6, 36], [8, 22], [18, 14], [30, 16], [38, 22], [42, 28], [40, 36]], true);
+    p.circle(39, 20, 2.2);
+    p.circle(43, 30, 0.8);
+    for (const x of [10, 16, 30, 36]) p.line(x, 36, x, 42);
+    p.hatch(14, 20, 18, 12);
+  },
+  'animal:elk': (p) => {
+    p.colour(22, 26, 9, TINT.brown!);
+    p.path([[8, 28], [12, 22], [30, 21], [34, 26], [32, 32], [10, 32]], true);
+    p.path([[30, 22], [36, 14], [40, 16], [36, 24]], true);
+    for (const x of [11, 15, 27, 31]) p.line(x, 32, x, 44);
+    p.path([[37, 14], [34, 6], [30, 4]]);
+    p.path([[38, 14], [42, 6], [46, 4]]);
+    p.line(35, 9, 38, 7);
+    p.line(41, 9, 38, 6);
+  },
+  'animal:cougar': (p) => {
+    p.colour(22, 28, 9, TINT.pale!);
+    p.path([[10, 30], [14, 24], [30, 22], [36, 26], [34, 32], [12, 33]], true);
+    p.circle(39, 23, 4.4);
+    p.path([[37, 19], [38, 16], [40, 19]]);
+    for (const x of [13, 17, 29, 33]) p.line(x, 32, x, 41);
+    p.path([[10, 30], [4, 34], [3, 40], [7, 42]]);
+  },
+  'animal:goat': (p) => {
+    p.path([[8, 26], [12, 20], [30, 20], [34, 24], [32, 32], [10, 32]], true);
+    p.path([[30, 21], [36, 15], [40, 18], [36, 26]], true);
+    p.path([[37, 15], [36, 8]]);
+    p.path([[39, 16], [40, 9]]);
+    p.path([[38, 22], [37, 28]], false, SOFT);
+    for (const x of [11, 15, 27, 31]) p.line(x, 32, x, 42);
+    p.path([[4, 44], [18, 40], [30, 42], [44, 38]], false, SOFT);
+  },
+  'sign:lake-wind': (p) => {
+    for (const y of [10, 18, 26]) p.path([[40, y], [26, y + 1], [14, y - 1], [10, y + 3], [14, y + 6]], false);
+    p.colour(24, 40, 7, 'rgba(90,150,205,0.6)');
+    p.path([[6, 38], [16, 36], [26, 39], [36, 36], [44, 38]], false, 'rgba(63,111,154,0.9)');
+  },
+  'sign:moon-ring': (p) => {
+    p.colour(24, 24, 6, TINT.pale!);
+    p.circle(24, 24, 6);
+    p.circle(24, 24, 16, SOFT);
+    p.circle(24, 24, 18, SOFT);
+  },
+  'sign:marmots-early': (p) => {
+    p.path([[4, 40], [14, 32], [34, 32], [44, 40]], false);
+    p.ellipse(24, 36, 6, 3);
+    p.path([[19, 36], [20, 28], [24, 25], [28, 28], [29, 36]]);
+    p.path([[30, 20], [34, 16], [32, 12]], false, SOFT);
+    p.line(34, 22, 40, 16);
+    p.line(40, 16, 36, 16);
+    p.line(40, 16, 40, 20);
+  },
+  'sign:red-dawn': (p) => {
+    p.colour(24, 20, 16, TINT.red!);
+    p.ellipse(24, 32, 9, 9, 0, Math.PI, Math.PI * 2);
+    p.line(4, 32, 44, 32);
+    for (const a of [-2.6, -2, -1.57, -1.1, -0.5]) p.line(24 + Math.cos(a) * 12, 32 + Math.sin(a) * 12, 24 + Math.cos(a) * 17, 32 + Math.sin(a) * 17);
+  },
+  'sign:mares-tails': (p) => {
+    for (let k = 0; k < 4; k++) p.path([[6 + k * 9, 36 - k * 5], [16 + k * 9, 20 - k * 4], [30 + k * 4, 12 - k * 2], [38 + k * 2, 13 - k * 2]], false, k % 2 ? SOFT : LEAD);
+  },
+  'sign:low-smoke': (p) => {
+    p.colour(14, 38, 4, TINT.orange!);
+    p.path([[8, 42], [14, 34], [20, 42]], false);
+    p.path([[14, 32], [16, 28], [22, 26], [32, 27], [44, 26]], false, SOFT);
+    p.path([[16, 30], [24, 30], [34, 31], [44, 30]], false, SOFT);
+  },
+  'sign:biting-insects': (p) => {
+    for (const [x, y] of [[14, 14], [30, 12], [22, 26], [36, 28], [12, 34]] as Pt[]) {
+      p.line(x - 3, y, x + 3, y);
+      p.line(x - 2, y - 3, x, y);
+      p.line(x + 2, y - 3, x, y);
+    }
+    p.path([[30, 40], [36, 36], [42, 40]], false, SOFT);
+  },
 };
 
 function plant(p: Pen, kind: string, tint: string): void {

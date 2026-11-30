@@ -108,8 +108,8 @@ try {
   await shot('after-taste');
   // Each page by its tab (J opens the notebook where it was last read: after waking, the Diary).
   await key('KeyJ');
-  await tab('Valley notes');
-  await shot('journal-notes');
+  await tab('Finds');
+  await shot('journal-finds');
   await tab('Diary');
   await shot('journal-log');
   await tab('How I feel');

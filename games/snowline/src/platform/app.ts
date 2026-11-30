@@ -19,7 +19,7 @@ import { runTo, stateHash, valley } from '../tools/runner.ts';
 import { restOptions } from '../ui/actionsUi.ts';
 import type { Beside, SortMove } from '../ui/pack.ts';
 import { canReachStore } from '../sim/stores.ts';
-import { count, stashAt } from '../sim/inventory.ts';
+import { canLetGo, count, stashAt } from '../sim/inventory.ts';
 import { shelterAt } from '../sim/surroundings.ts';
 import { skyNow } from '../sim/weather.ts';
 import { insightText } from '../ui/insight.ts';
@@ -99,9 +99,9 @@ export class App {
   private modal: Modal = null;
   private menu: ListMenu | null = null;
   /** The notebook's page showing (or last shown). */
-  private journalTab: JournalTab = 'notes';
+  private journalTab: JournalTab = 'log';
   /** The last page read that no key of its own opens: where J opens the notebook. */
-  private readTab: JournalTab = 'notes';
+  private readTab: JournalTab = 'log';
   /** The store being gone through (a pile, the woodpile, the cache), its page up or waiting behind a note. */
   private sorting: { store: StoreKind; tile: number } | null = null;
   /** The kid has settled in a shelter or on a bed (`rest` event): the rest menu, up or waiting behind a note. */
@@ -790,20 +790,18 @@ export class App {
     const it = s.state.inventory[slot];
     if (!it) return;
     const opts = itemActions(s.state, s.world, slot);
-    this.openList(
-      `${itemName(s.state, it)}${it.n > 1 ? ` ×${it.n}` : ''}`,
-      opts.map((o) => ({
-        label: o.label,
-        hint: o.minutes > 2 ? `${o.minutes} min` : '',
-        run: () => {
-          this.taskLabel = o.label;
-          s.queue({ c: 'use', action: o.action, slot });
-        },
-      })),
-      undefined,
-      undefined,
-      back,
-    );
+    const rows = opts.map((o) => ({
+      label: o.label,
+      hint: o.minutes > 2 ? `${o.minutes} min` : '',
+      run: () => {
+        this.taskLabel = o.label;
+        s.queue({ c: 'use', action: o.action, slot });
+      },
+    }));
+    // Some of a stack: the notebook's page of what's carried, at once (from the notebook, its "drop" is right
+    // there). It used to kneel a minute first and then open the page, popping up after the menu had gone.
+    if (!back && canLetGo(s.state, slot) > 1) rows.push({ label: 'Put some down…', hint: '', run: () => this.openJournal('pack') });
+    this.openList(`${itemName(s.state, it)}${it.n > 1 ? ` ×${it.n}` : ''}`, rows, undefined, undefined, back);
   }
 
   /**

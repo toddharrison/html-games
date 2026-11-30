@@ -73,10 +73,10 @@ export function firstEntry(background: string): string[] {
     'I survived a plane crash.',
     "I'm going to write everything down in this notebook, so I don't forget anything, and so I can work out how to stay alive until somebody finds me.",
     TAUGHT[background] ?? TAUGHT.city!,
-    "What I've got: what's in my pockets, and what's lying where I stand. Make is for things I can make, Finds for everything I come across.",
-    'Valley notes: what I find out about this place. Which plants are safe to eat, which rocks make sparks, which water is bad. A ? means I don\'t know yet.',
+    "What I've got: what's in my pockets, and what's lying where I stand.",
+    "Make: the things I know how to make, how good I'm getting at things, and what I work out.",
+    "Finds: everything I come across, and what I find out about this place. Which plants are safe to eat, which rocks make sparks, which water is bad.",
     'Diary: what happens, every day. This is the first page.',
-    'What I can do: the things I know how to do, and the things I work out.',
     "How I feel: hungry, thirsty, cold, tired, and anything that's wrong with me.",
     "I'm drawing a map, too, on its own page. I'll add to it as I go.",
   ];

@@ -312,16 +312,27 @@ describe('inventory', () => {
     expect(state.stashes).toHaveLength(0);
   });
 
+  it("the kid's own tool is never set down (2026-11-29)", () => {
+    const { state, world } = setup();
+    const HERE = idx(128, 128);
+    const tool = state.protagonist.tool;
+    const slot = state.inventory.findIndex((i) => i.k === tool);
+    expect(slot).toBeGreaterThanOrEqual(0);
+    expect(itemActions(state, world, slot).some((a) => a.action === 'drop')).toBe(false);
+    step(state, world, [{ t: state.tick, c: 'stow', store: 'ground', tile: HERE, slot, n: 1 }]);
+    expect(count(state, tool)).toBe(1);
+    // A second one found can go.
+    give(state, tool, 1);
+    use(state, world, 'drop', state.inventory.findIndex((i) => i.k === tool));
+    expect(count(state, tool)).toBe(1);
+  });
+
   it('a pile is gone through a kind at a time, as many as asked, and some of a stack put down (2026-11-28)', () => {
     const { state, world } = setup();
     const HERE = idx(128, 128);
     give(state, 'stick', 5);
     give(state, 'pine-nuts', 4);
-    // "Put some down…" opens the page for the ground underfoot; it moves nothing itself.
     const sticks = state.inventory.findIndex((i) => i.k === 'stick');
-    const opened = use(state, world, 'put-some', sticks);
-    expect(opened).toContainEqual({ type: 'sort', store: 'ground', tile: HERE });
-    expect(count(state, 'stick')).toBe(5);
     // Two of the sticks down, then all the nuts.
     step(state, world, [{ t: state.tick, c: 'stow', store: 'ground', tile: HERE, slot: sticks, n: 2 }]);
     expect(count(state, 'stick')).toBe(3);

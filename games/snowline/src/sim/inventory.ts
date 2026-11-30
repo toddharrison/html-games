@@ -37,6 +37,16 @@ export function has(s: GameState, k: string, d?: number): boolean {
   return count(s, k, d) > 0;
 }
 
+/**
+ * How many of a carried slot the kid would set down: all of it, bar their own tool, of which they always keep
+ * one (2026-11-29, the user: "don't let the player drop their primary tool").
+ */
+export function canLetGo(s: GameState, slot: number): number {
+  const it = s.inventory[slot];
+  if (!it) return 0;
+  return it.k === s.protagonist.tool ? Math.max(0, Math.min(it.n, count(s, it.k) - 1)) : it.n;
+}
+
 /** The slot holding a kind (and data), or -1. */
 export function slotOf(s: GameState, k: string, d?: number): number {
   return s.inventory.findIndex((it) => it.k === k && (d === undefined || it.d === d));

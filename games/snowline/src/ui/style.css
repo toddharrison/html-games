@@ -294,11 +294,20 @@ button:focus-visible,
   background-image: none;
 }
 
+/* The mouse over something on the map: what it is, by the cursor (2026-11-29). */
+.notebook .map-sheet {
+  position: relative;
+}
+
+.notebook .map-tip {
+  z-index: 2;
+  font-size: 0.9em;
+}
+
 .notebook .page.map-page canvas.kid-map {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 1;
   image-rendering: auto;
 }
 
@@ -306,7 +315,7 @@ button:focus-visible,
 .map canvas.kid {
   image-rendering: auto;
   height: calc(var(--k) * 206px);
-  width: calc(var(--k) * 206px);
+  width: auto;
   transform: rotate(-0.6deg);
 }
 
@@ -617,25 +626,6 @@ button:focus-visible,
 .notebook td {
   padding: 0 1em 0 0;
   vertical-align: top;
-}
-
-.notebook tr.unknown .status {
-  color: var(--faint);
-}
-
-.notebook tr.suspected .status {
-  color: var(--pencil);
-}
-
-.notebook tr.good .status {
-  color: var(--green-pen);
-  text-decoration: underline;
-}
-
-.notebook tr.bad .status {
-  color: var(--red-pen);
-  font-weight: bold;
-  text-decoration: underline wavy;
 }
 
 .notebook .how {
@@ -1351,6 +1341,16 @@ canvas.sketch {
   color: var(--faint);
 }
 
+/* Finds: what's known written in green, what turned out badly in red, as in the valley notes. */
+.pack .found.good .note {
+  color: var(--green-pen);
+}
+
+.pack .found.bad .note {
+  color: var(--red-pen);
+  font-weight: bold;
+}
+
 /* What I've got (ui/pack.ts): what's carried on the left; on the right the ground here, or the pile, woodpile, or cache being gone through. */
 .sort .sort-cols {
   display: grid;
@@ -1510,4 +1510,24 @@ canvas.sketch {
   top: 2.4em;
   transform: none;
   opacity: 0.75;
+}
+
+/* Make: what the kid can do along the top, what they've worked out at the foot (ui/make.ts, 2026-11-29). */
+.make .skills-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.1em;
+  font-size: 0.85em;
+}
+
+.make .skills-line .dots {
+  letter-spacing: 0.05em;
+}
+
+.make .worked-out {
+  margin-top: var(--rule);
+}
+
+.make .worked-out li {
+  font-size: 0.9em;
 }

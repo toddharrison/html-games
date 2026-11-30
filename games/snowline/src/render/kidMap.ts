@@ -111,32 +111,143 @@ function pencil(g: CanvasRenderingContext2D, pts: Pt[], col: string, width: numb
   g.stroke();
 }
 
-/** Text in the kid's hand, tilted a little, with a box for keeping labels apart. */
-function write(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, col: string, salt: number, placed: number[][]): boolean {
-  g.font = `${size}px ${HAND}`;
-  const w = g.measureText(text).width;
-  const box = [x - 4, y - size - 2, x + w + 4, y + 5];
+/** The box a line of text written at (x, y) takes up. */
+function textBox(x: number, y: number, w: number, size: number): number[] {
+  return [x - 4, y - size - 2, x + w + 4, y + 5];
+}
+
+/** Is the box on the map's part of the page and clear of everything kept clear so far? */
+function free(box: number[], placed: number[][]): boolean {
   if (placed.some((b) => !(box[2]! < b[0]! || box[0]! > b[2]! || box[3]! < b[1]! || box[1]! > b[3]!))) return false;
-  if (box[0]! < 8 || box[2]! > KID_MAP_SIZE - 8 || box[1]! < 8 || box[3]! > KID_MAP_SIZE - 8) return false;
+  return !(box[0]! < 8 || box[2]! > KID_MAP_SIZE - 8 || box[1]! < 8 || box[3]! > KID_MAP_SIZE - 8);
+}
+
+/**
+ * Text in the kid's hand, tilted a little, with a box for keeping labels apart. `halo`: the pencil rubbed
+ * out round the letters first, so a label over a creek or the trees still reads.
+ */
+function write(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, col: string, salt: number, placed: number[][], halo = false): boolean {
+  g.font = `${size}px ${HAND}`;
+  const box = textBox(x, y, g.measureText(text).width, size);
+  if (!free(box, placed)) return false;
   placed.push(box);
-  g.save();
-  g.translate(x, y);
-  g.rotate((rh(salt, 3, 503) - 0.5) * 0.12);
-  g.fillStyle = col;
-  g.fillText(text, 0, 0);
-  g.restore();
+  hand(g, text, x, y, size, col, salt, halo);
   return true;
 }
 
-/** A label beside a point: to the right, left, above, or below, whichever is free. */
-function label(g: CanvasRenderingContext2D, text: string, p: Pt, size: number, col: string, salt: number, placed: number[][]): void {
+/** Text in the kid's hand, wherever it's put. */
+function hand(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, col: string, salt: number, halo = false): void {
+  g.font = `${size}px ${HAND}`;
+  g.save();
+  g.translate(x, y);
+  g.rotate((rh(salt, 3, 503) - 0.5) * 0.12);
+  if (halo) {
+    g.strokeStyle = 'rgba(239,230,204,0.9)';
+    g.lineWidth = 5;
+    g.lineJoin = 'round';
+    g.strokeText(text, 0, 0);
+  }
+  g.fillStyle = col;
+  g.fillText(text, 0, 0);
+  g.restore();
+}
+
+/** Pencil already on the page: every pixel darker than the paper and its ruled lines (water's light wash doesn't count). */
+function inkOf(g: CanvasRenderingContext2D): Uint8Array {
+  const S = KID_MAP_SIZE;
+  const d = g.getImageData(0, 0, S, S).data;
+  const ink = new Uint8Array(S * S);
+  for (let i = 0; i < S * S; i++) ink[i] = 673 - d[i * 4]! - d[i * 4 + 1]! - d[i * 4 + 2]! > 110 ? 1 : 0;
+  return ink;
+}
+
+/** How much is drawn under a box (every other pixel counted). */
+function inkIn(ink: Uint8Array, box: number[]): number {
+  const S = KID_MAP_SIZE;
+  let n = 0;
+  for (let y = Math.max(0, Math.floor(box[1]!)); y < Math.min(S, box[3]!); y += 2) {
+    for (let x = Math.max(0, Math.floor(box[0]!)); x < Math.min(S, box[2]!); x += 2) n += ink[y * S + x]!;
+  }
+  return n;
+}
+
+/**
+ * A label beside a point: of the places round it that are clear of other labels and marks (right, left,
+ * above, below, and the corners, from just beside it out to 40 px), the one that's nearest for what's drawn
+ * under it: each pixel farther out costs as much as a few of pencil under the words (2026-11-29, the user:
+ * "the labels on the map are too far from the items they mark"; it was the least pencil, however far).
+ * Written with a halo, and one pushed out a way gets a pencil line back to its mark.
+ */
+function label(g: CanvasRenderingContext2D, text: string, p: Pt, size: number, col: string, salt: number, placed: number[][], ink: Uint8Array | null): void {
   g.font = `${size}px ${HAND}`;
   const w = g.measureText(text).width;
-  const tries: Pt[] = [];
-  for (const d of [12, 20, 30]) {
-    tries.push([p[0] + d, p[1] + 5], [p[0] - d - w, p[1] + 5], [p[0] - w / 2, p[1] - d + 2], [p[0] - w / 2, p[1] + d + 10], [p[0] + d, p[1] + 5 + d], [p[0] - d - w, p[1] - d + 5]);
+  let best: { x: number; y: number; cost: number } | null = null;
+  for (const d of [10, 15, 22, 30, 40]) {
+    const c = d * 0.7;
+    const tries: Pt[] = [
+      [p[0] + d, p[1] + 5],
+      [p[0] - d - w, p[1] + 5],
+      [p[0] - w / 2, p[1] - d + 3],
+      [p[0] - w / 2, p[1] + d + 12],
+      [p[0] + c, p[1] - c + 3],
+      [p[0] - c - w, p[1] - c + 3],
+      [p[0] + c, p[1] + c + 10],
+      [p[0] - c - w, p[1] + c + 10],
+    ];
+    for (const [x, y] of tries) {
+      const box = textBox(x, y, w, size);
+      if (!free(box, placed)) continue;
+      const cost = (ink ? inkIn(ink, box) : 0) + LABEL_REACH * d;
+      if (!best || cost < best.cost) best = { x, y, cost };
+    }
   }
-  for (const [x, y] of tries) if (write(g, text, x, y, size, col, salt, placed)) return;
+  if (!best || !write(g, text, best.x, best.y, size, col, salt, placed, true)) return;
+  // How far the words ended up from the mark: past a little way, a line back to it.
+  const box = textBox(best.x, best.y, w, size);
+  const nx = Math.max(box[0]! + 4, Math.min(box[2]! - 4, p[0]));
+  const ny = Math.max(box[1]! + 3, Math.min(box[3]! - 3, p[1]));
+  const gap = Math.hypot(nx - p[0], ny - p[1]);
+  if (gap > 18) {
+    const k = (gap - 8) / gap;
+    pencil(g, [[nx, ny], [nx + (p[0] - nx) * k, ny + (p[1] - ny) * k]], 'rgba(74,68,56,0.55)', 1, salt);
+  }
+}
+
+/** What a pixel farther from its mark costs a label, in pixels of pencil under its words. */
+const LABEL_REACH = 6;
+
+/** A line of the key under the map: the mark as it's drawn on the map, and what it means. */
+interface KeyEntry {
+  icon: string;
+  tint?: string;
+  text: string;
+  col: string;
+}
+
+/**
+ * Something drawn on the map that the mouse can be over (2026-11-29, the user: "allow mouseover on the map to
+ * tell you what the thing is"): where it is on the page, how near counts, and what it is. Of those the mouse
+ * is near, the lowest `rank` wins (me, then the places, then creeks, then mountains and forest, then water
+ * and ice), then the nearest.
+ */
+export interface MapSpot {
+  x: number;
+  y: number;
+  r: number;
+  text: string;
+  rank: number;
+}
+
+/** What's under a point of the page, or null. */
+export function spotAt(spots: readonly MapSpot[], x: number, y: number): MapSpot | null {
+  let best: MapSpot | null = null;
+  let bestD = Infinity;
+  for (const sp of spots) {
+    const d = Math.hypot(sp.x - x, sp.y - y);
+    if (d > sp.r) continue;
+    if (!best || sp.rank < best.rank || (sp.rank === best.rank && d < bestD)) [best, bestD] = [sp, d];
+  }
+  return best;
 }
 
 // ---- Little drawings ----
@@ -230,9 +341,21 @@ function icon(g: CanvasRenderingContext2D, kind: string, x: number, y: number, s
       ln([[x - 11, y + 3], [x - 6, y - 7], [x + 6, y - 7], [x + 11, y + 3]], ROCK_INK, 1.4);
       break;
     case 'berries':
-      dot(-3, 0, 2.6, tint);
-      dot(3, 0, 2.6, tint);
-      dot(0, -4, 2.6, tint);
+      // Crayoned, and gone round in pencil so pale ones show on the paper.
+      for (const [dx, dy] of [[-3, 0], [3, 0], [0, -4]] as const) {
+        dot(dx, dy, 2.6, tint);
+        g.strokeStyle = 'rgba(74,68,56,0.6)';
+        g.lineWidth = 0.8;
+        g.beginPath();
+        g.arc(x + dx, y + dy, 2.7, 0, Math.PI * 2);
+        g.stroke();
+      }
+      break;
+    case 'bad-food':
+      // The berries, crossed out in red.
+      icon(g, 'berries', x, y, salt, tint);
+      ln([[x - 7, y - 8], [x + 7, y + 5]], RED, 2.2);
+      ln([[x + 7, y - 8], [x - 7, y + 5]], RED, 2.2);
       break;
     case 'falls':
       ln([[x - 4, y - 7], [x - 4, y + 6]], WATER_INK, 1.4);
@@ -305,6 +428,41 @@ function icon(g: CanvasRenderingContext2D, kind: string, x: number, y: number, s
       dot(0, 2, 5, '#8a8274');
       ln([[x + 5, y - 9], [x + 7, y - 4]], '#d9952a', 1.4);
       ln([[x + 9, y - 7], [x + 6, y - 5]], '#d9952a', 1.4);
+      break;
+    case 'holes':
+      // Burrows: little dark holes among stones.
+      for (const [dx, dy] of [[-6, 2], [1, -3], [6, 4]] as const) {
+        g.fillStyle = '#3a342c';
+        g.beginPath();
+        g.ellipse(x + dx, y + dy, 2.6, 1.8, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      break;
+    // The key's marks for what's drawn all over the map.
+    case 'ice':
+      g.fillStyle = 'rgba(235,242,247,0.95)';
+      g.beginPath();
+      g.ellipse(x, y, 11, 7, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = ICE_INK;
+      g.lineWidth = 1.4;
+      g.stroke();
+      break;
+    case 'creek':
+      ln([[x - 12, y + 3], [x - 6, y - 3], [x, y + 2], [x + 6, y - 2], [x + 12, y + 2]], 'rgba(110,165,215,0.5)', 5);
+      ln([[x - 12, y + 3], [x - 6, y - 3], [x, y + 2], [x + 6, y - 2], [x + 12, y + 2]], WATER_INK, 2.2);
+      break;
+    case 'trail':
+      g.setLineDash([2, 5]);
+      ln([[x - 12, y + 3], [x - 4, y - 1], [x + 4, y + 2], [x + 12, y - 2]], '#8a6a44', 1.3);
+      g.setLineDash([]);
+      break;
+    case 'mountain':
+      mountain(g, x, y + 7, 0.9, true, salt);
+      break;
+    case 'tree':
+      tree(g, x - 5, y + 7, 1.1, salt);
+      tree(g, x + 5, y + 6, 1, salt + 3);
       break;
     case 'me':
       g.strokeStyle = RED;
@@ -403,24 +561,16 @@ function crayon(g: CanvasRenderingContext2D, inside: (x: number, y: number) => b
   return mask;
 }
 
-/** The survivor's map of the valley, drawn into `g` (KID_MAP_SIZE square). */
-export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world: World): void {
+/** The page: notebook paper, ruled, a red margin, a little grain; `h` tall. */
+function paper(g: CanvasRenderingContext2D, h: number): void {
   const S = KID_MAP_SIZE;
-  const seed = hashString(`${world.genSeed}/kid-map`)[0];
-  const seen = (x: number, y: number) => x >= 0 && y >= 0 && x < world.size && y < world.size && isExplored(state, idx(x, y));
-
-  // The page: notebook paper, ruled, a red margin, a little grain.
   g.fillStyle = PAPER;
-  g.fillRect(0, 0, S, S);
-  for (let y = 0; y < S * S; y += 997) {
-    const px = y % S;
-    const py = Math.floor(y / S) * 13 % S;
-    g.fillStyle = 'rgba(120,100,70,0.08)';
-    g.fillRect(px, py, 2, 2);
-  }
+  g.fillRect(0, 0, S, h);
+  g.fillStyle = 'rgba(120,100,70,0.08)';
+  for (let y = 0; y < S * h; y += 997) g.fillRect(y % S, (Math.floor(y / S) * 13) % h, 2, 2);
   g.strokeStyle = RULE;
   g.lineWidth = 1;
-  for (let y = 70; y < S; y += 26) {
+  for (let y = 70; y < h; y += 26) {
     g.beginPath();
     g.moveTo(0, y + 0.5);
     g.lineTo(S, y + 0.5);
@@ -429,8 +579,30 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
   g.strokeStyle = MARGIN;
   g.beginPath();
   g.moveTo(54.5, 0);
-  g.lineTo(54.5, S);
+  g.lineTo(54.5, h);
   g.stroke();
+}
+
+/** Each line of the key, in pixels. */
+const KEY_LINE = 30;
+
+/**
+ * The survivor's map of the valley, drawn on `out`'s canvas, which it sizes: KID_MAP_SIZE wide, and as
+ * tall again as the key under the map needs (2026-11-29, the user: "on the kid map have a legend, use that
+ * to keep text off the page, for key landmarks that are singular, keep those on the page"). Only the places
+ * there's one of are named on the map itself; everything else is a mark, and the key says what it means.
+ */
+export function drawKidMap(out: CanvasRenderingContext2D, state: GameState, world: World): MapSpot[] {
+  const S = KID_MAP_SIZE;
+  const seed = hashString(`${world.genSeed}/kid-map`)[0];
+  const seen = (x: number, y: number) => x >= 0 && y >= 0 && x < world.size && y < world.size && isExplored(state, idx(x, y));
+  // The map is drawn on a square sheet of its own, then set on a page tall enough for its key.
+  const sheet = document.createElement('canvas');
+  sheet.width = sheet.height = S;
+  const g = sheet.getContext('2d', { willReadFrequently: true })!;
+  paper(g, S);
+  const key: KeyEntry[] = [];
+  const spots: MapSpot[] = [];
 
   // Home: the camp, or the plane until there's a camp.
   const camp = state.builds[0] ?? state.fires[0];
@@ -486,6 +658,8 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
     if (pts.length) {
       const field = blobField(pts);
       crayon(g, (x, y) => field(x, y) > 0.5, 'rgba(235,242,247,0.95)', ICE_INK, 3);
+      key.push({ icon: 'ice', text: 'snow and ice', col: PENCIL });
+      for (const q of pts) spots.push({ x: q.x, y: q.y, r: q.r, text: 'snow and ice', rank: 4 });
     }
   }
 
@@ -518,6 +692,7 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
       if (!n || water * 2 < n) continue;
       const [x, y] = page.at(cx * WC + WC / 2, cy * WC + WC / 2);
       wet.push({ x, y, r: page.scale(cx * WC, cy * WC) * WC * 0.8 });
+      spots.push({ x, y, r: page.scale(cx * WC, cy * WC) * WC * 0.8, text: lake ? 'the lake' : 'a little lake', rank: 4 });
       if (lake) {
         lakeX += x;
         lakeY += y;
@@ -528,11 +703,9 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
   // Where the lake and tarns are drawn: the creeks stop at their shores (2026-11-28, the user: a river ran on
   // into the lake, forks and all).
   let waterMask: HTMLCanvasElement | null = null;
-  let inWater = (_x: number, _y: number) => false;
   if (wet.length) {
     const field = blobField(wet);
-    inWater = (x, y) => field(x, y) > 0.5;
-    waterMask = crayon(g, inWater, 'rgba(120,172,215,0.38)', WATER_INK, 2, true);
+    waterMask = crayon(g, (x, y) => field(x, y) > 0.5, 'rgba(120,172,215,0.38)', WATER_INK, 2, true);
     // Waves: little squiggles here and there, well inside the water.
     for (let y = 40; y < S; y += 34) {
       for (let x = 40 + ((y / 34) % 2) * 17; x < S; x += 44) {
@@ -632,11 +805,12 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
     cg.drawImage(waterMask, 0, 0);
   }
   g.drawImage(creeks, 0, 0);
-  // The longest gets a name.
-  const longest = runs.reduce<Pt[] | null>((b, r) => (r.length > (b?.length ?? 5) ? r : b), null);
+  if (runs.length) key.push({ icon: 'creek', text: 'creek', col: WATER_INK });
+  for (const run of runs) for (const [x, y] of run) spots.push({ x, y, r: 8, text: 'a creek', rank: 2 });
 
   // Trails the survivor has seen: dotted, along each trail's line.
   g.setLineDash([2, 5]);
+  let trailed = false;
   for (const line of world.trailLines ?? []) {
     const pts: Pt[] = [];
     for (const i of line) {
@@ -644,14 +818,17 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
       const y = Math.floor(i / world.size);
       if (!seen(x, y)) {
         if (pts.length > 1) pencil(g, pts, '#8a6a44', 1.3, i);
+        trailed ||= pts.length > 1;
         pts.length = 0;
         continue;
       }
       pts.push(page.at(x + 0.5, y + 0.5));
     }
     if (pts.length > 1) pencil(g, pts, '#8a6a44', 1.3, line[0] ?? 0);
+    trailed ||= pts.length > 1;
   }
   g.setLineDash([]);
+  if (trailed) key.push({ icon: 'trail', text: 'animal trail', col: PENCIL });
 
   // Mountains along the high, rocky ground and trees through the forest, spaced out on the page the
   // way a kid fills them in, back to front so the near ones overlap the far.
@@ -682,20 +859,24 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
     }
   }
   peaks.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
-  for (const [x, y, s2, snowy, c] of peaks) {
-    mountain(g, x, y, s2, snowy, c);
-    // Labels keep off a peak's top half.
-    placed.push([x - 7 * s2, y - 17 * s2, x + 7 * s2, y - 6 * s2]);
-  }
+  // (A label over a peak is only more pencil under it: `label` weighs that against going farther off.)
+  for (const [x, y, s2, snowy, c] of peaks) mountain(g, x, y, s2, snowy, c);
   trees.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
   for (const [x, y, s2, c] of trees) tree(g, x, y, s2, c);
+  for (const [x, y, s2, snowy] of peaks) spots.push({ x, y: y - 8 * s2, r: 12 * s2, text: snowy ? 'big snowy mountains' : 'mountains', rank: 3 });
+  for (const [x, y] of trees) spots.push({ x, y: y - 5, r: 7, text: 'forest', rank: 3 });
+  if (peaks.length) key.push({ icon: 'mountain', text: 'mountains', col: ROCK_INK });
+  if (trees.length) key.push({ icon: 'tree', text: 'forest', col: TREE_INK });
   // The places, with what's known of them.
   const places: { x: number; y: number; first: boolean; draw: () => void; write: () => void }[] = [];
   const written = new Set<string>();
-  // Each drawn first (keeping its room clear of labels); then labels, each written once (the first, the
-  // most important or nearest home, gets it).
-  const put = (kindName: string, x: number, y: number, text: string, col = PENCIL, size = 16, tint?: string) => {
+  // Each drawn first (keeping its room clear of labels); then the labels of the places there's only one of,
+  // each written once (the first, the most important, gets the best room). A place there can be more than
+  // one of (`keyed`) is only its mark, and its words go in the key, once.
+  const put = (kindName: string, x: number, y: number, text: string, col = PENCIL, size = 16, tint?: string, keyed = false) => {
     const p = page.at(x + 0.5, y + 0.5);
+    if (keyed && text && !key.some((e) => e.text === text)) key.push({ icon: kindName, text, col, ...(tint ? { tint } : {}) });
+    if (text) spots.push({ x: p[0], y: p[1], r: 11, text: HOVER[text] ?? text, rank: 1 });
     places.push({
       x,
       y,
@@ -706,12 +887,13 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
         placed.push([p[0] - 5, p[1] - 6, p[0] + 5, p[1] + 5]);
       },
       write: () => {
-        if (!text || written.has(text)) return;
+        if (keyed || !text || written.has(text)) return;
         written.add(text);
-        label(g, text, p, size, col, x * 7 + y, placed);
+        label(g, text, p, size, col, x * 7 + y, placed, ink);
       },
     });
   };
+  let ink: Uint8Array | null = null;
   put('plane', world.crash.x, world.crash.y, 'PLANE', PENCIL, 18);
   if (camp) put('camp', camp.x, camp.y, 'camp', PENCIL, 18);
   const { shelter } = world.overhang;
@@ -719,13 +901,13 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
   if (seen(world.wreck.x, world.wreck.y)) put('tail', world.wreck.x, world.wreck.y, 'TAIL of the plane!', PENCIL, 17);
   if (seen(world.knoll.x, world.knoll.y)) put('knoll', world.knoll.x, world.knoll.y, 'high open spot');
   world.viewpoints.forEach((v, i) => {
-    if (state.viewpoints[i]) put('lookout', v.x, v.y, 'lookout');
+    if (state.viewpoints[i]) put('lookout', v.x, v.y, 'lookout (can see a long way)', PENCIL, 16, undefined, true);
   });
   // Fallen trees across the streams, seen: a way over without getting wet.
   for (const b of world.bridges ?? []) {
     const mx = b.x + (b.dx * (b.len - 1)) / 2;
     const my = b.y + (b.dy * (b.len - 1)) / 2;
-    if (seen(Math.round(mx), Math.round(my))) put('log', Math.round(mx), Math.round(my), 'log bridge (stay dry!)', '#6b5236', 14);
+    if (seen(Math.round(mx), Math.round(my))) put('log', Math.round(mx), Math.round(my), 'log bridge (stay dry!)', '#6b5236', 14, undefined, true);
   }
   // Gravel shallows across the streams, seen: one mark for each crossing (not the lake's fans).
   const fords: [number, number][] = [];
@@ -735,7 +917,7 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
     const y = Math.floor(i / world.size);
     if (!seen(x, y) || fords.some(([fx, fy]) => Math.abs(fx - x) + Math.abs(fy - y) <= 6)) continue;
     fords.push([x, y]);
-    put('ford', x, y, 'shallow crossing', '#5b84a8', 14);
+    put('ford', x, y, 'shallow crossing', '#5b84a8', 14, undefined, true);
   }
   // Rocks that spark, once a stone from them has.
   const sx = world.sparkOutcrop.x;
@@ -756,7 +938,7 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
   world.landmarks.forEach((lm, k) => {
     if (!state.memory[`noticed-${k}`]) return;
     const [ic, text] = LANDMARK_LABEL[lm.kind] ?? ['x', lm.kind];
-    put(ic, lm.x, lm.y, text);
+    put(ic, lm.x, lm.y, text, ic === 'carcass' ? RED : PENCIL, 16, undefined, true);
   });
   // Dens: once looked into, what lives there.
   for (let i = 0; i < world.size * world.size; i++) {
@@ -769,7 +951,7 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
     const looked = !!state.memory[`den-${animal}`];
     if (animal === 'bear') put('cave', x, y, looked ? 'BEAR!! stay away' : 'big hole under a rock', looked ? RED : PENCIL, looked ? 18 : 15);
     else if (animal === 'cougar') put('cave', x, y, looked ? 'something hunts from here' : 'rock shelf', looked ? RED : PENCIL);
-    else put('cave', x, y, 'little holes (whistlers)');
+    else put('holes', x, y, 'little holes (whistlers)', PENCIL, 16, undefined, true);
   }
   // Berries and plants: where seen, drawn; labelled by look once something is known of them (what
   // tasting taught), and berries not yet tried just "berries?". Nearest home first.
@@ -784,37 +966,32 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
     const def = row === 'plant' ? PLANTS[p.thing] : REMEDIES[p.thing];
     const name = lookName(row, p.thing);
     const f = fact(state, row, p.thing);
-    let text = '';
+    // Every patch in the key by its look: what tasting taught, or that it hasn't been tried.
+    let text = `${name} - not tried`;
     let col = PENCIL;
+    // Known to be bad food: crossed out in red (2026-11-29, the user: "mark known bad food with a red X").
+    let mark = 'berries';
     if (f && row === 'plant') {
       const good = f.value === 'safe' || f.value === 'nourishing' || f.value === 'poor';
-      text = good ? `${name} - ok to eat${f.level === 'suspected' ? '?' : ''}` : `${name} - BAD!`;
+      text = good ? `${name} - ok to eat${f.level === 'suspected' ? '?' : ''}` : `${name} - BAD!${f.level === 'suspected' ? '?' : ''}`;
       col = good ? '#3f6f2e' : RED;
+      if (!good && f.level === 'known') mark = 'bad-food';
     } else if (f) text = `${name} - ${f.value}`;
-    else if ((def as { kind?: string } | undefined)?.kind === 'berry') text = 'berries?';
-    put('berries', p.center.x, p.center.y, text, col, 14, TINT[(def as { tint?: string } | undefined)?.tint ?? ''] ?? '#6b8a3a');
+    put(mark, p.center.x, p.center.y, text, col, 14, TINT[(def as { tint?: string } | undefined)?.tint ?? ''] ?? '#6b8a3a', true);
   }
   // Water the survivor has found to be foul.
   world.waterCauseSites.forEach((site, i) => {
     const f = fact(state, 'water', i);
-    if (f?.value === 'foul' && seen(site.x, site.y)) put('x', site.x, site.y, f.level === 'known' ? 'BAD WATER' : 'bad water?', RED, 16);
+    if (f?.value === 'foul' && seen(site.x, site.y)) put('x', site.x, site.y, f.level === 'known' ? 'BAD WATER' : 'bad water?', RED, 16, undefined, true);
   });
-  // The most important first, so their labels get the best places.
+  // The marks first; then the names, the most important first so they get the best places, each where the
+  // least is drawn under it.
   for (const p of places) p.draw();
+  ink = inkOf(g);
   for (const p of places) if (p.first) p.write();
   for (const p of places) if (!p.first) p.write();
-  // Names for the big things, after the places', if there's room.
-  if (lakeN > 12) write(g, 'the lake', lakeX / lakeN - 30, lakeY / lakeN + 6, 20, WATER_INK, 12, placed);
-  if (longest) {
-    // Named at the middle of what's drawn of it, never out on the lake.
-    const dry = longest.filter(([x, y]) => !inWater(x, y));
-    if (dry.length) label(g, 'creek', dry[Math.floor(dry.length / 2)]!, 14, WATER_INK, 13, placed);
-  }
-  if (peaks.length >= 4) {
-    const far = peaks.reduce((b, p) => (p[2] > b[2] ? p : b));
-    label(g, 'big mountains', [far[0], far[1] - 26 * far[2]], 14, ROCK_INK, 14, placed);
-  }
-
+  // The lake, named on it, if there's room.
+  if (lakeN > 12) write(g, 'the lake', lakeX / lakeN - 30, lakeY / lakeN + 6, 20, WATER_INK, 12, placed, true);
 
   // Me: only near somewhere drawn on the map.
   const pl = state.player;
@@ -827,6 +1004,7 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
   if (near) {
     const p = page.at(pl.x + 0.5, pl.y + 0.5);
     icon(g, 'me', p[0], p[1], 7);
+    spots.push({ x: p[0], y: p[1] - 2, r: 10, text: 'me (about here)', rank: 0 });
     write(g, 'me', p[0] + 7, p[1] + 14, 15, RED, 9, placed);
   } else write(g, "(not sure where I am now)", 70, S - 22, 15, RED, 11, placed);
 
@@ -854,4 +1032,32 @@ export function drawKidMap(g: CanvasRenderingContext2D, state: GameState, world:
     g.stroke();
   }
   write(g, 'days', S - 150, 100, 14, PENCIL, 6, placed);
+
+  // The page: the map, and under it the key, in two columns, what's drawn first down the left.
+  const rows = Math.ceil(key.length / 2);
+  const tall = key.length ? S + 50 + rows * KEY_LINE + 10 : S;
+  out.canvas.width = S;
+  out.canvas.height = tall;
+  paper(out, tall);
+  out.drawImage(sheet, 0, 0);
+  if (!key.length) return spots;
+  hand(out, 'What the marks mean:', 70, S + 28, 18, PENCIL, 21);
+  key.forEach((e, k) => {
+    const x = 70 + (k < rows ? 0 : 320);
+    const y = S + 50 + (k % rows) * KEY_LINE + KEY_LINE / 2;
+    icon(out, e.icon, x + 14, y, 40 + k, e.tint);
+    // A long line is written smaller to fit its column.
+    let size = 14;
+    out.font = `${size}px ${HAND}`;
+    while (size > 10 && out.measureText(e.text).width > 270) out.font = `${--size}px ${HAND}`;
+    hand(out, e.text, x + 34, y + 5, size, e.col, 30 + k);
+  });
+  return spots;
 }
+
+/** What the mouse over a place says, where the words on the map are the kid's shorthand. */
+const HOVER: Record<string, string> = {
+  PLANE: 'the plane',
+  'TAIL of the plane!': 'the tail of the plane',
+  camp: 'my camp',
+};

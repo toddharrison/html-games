@@ -8,7 +8,7 @@ import { itemDef } from '../content/items.ts';
 import { TERRAIN } from '../content/terrain.ts';
 import { frontTile } from './actionKit.ts';
 import { buildAt, pileCount } from './camp.ts';
-import { addTo, drop, give, stashAt, takeFromSlot, tidyStashes } from './inventory.ts';
+import { addTo, canLetGo, drop, give, stashAt, takeFromSlot, tidyStashes } from './inventory.ts';
 import type { GameState, Item, SimEvent, StoreKind } from './state.ts';
 import { idx, type World } from './world.ts';
 
@@ -71,7 +71,7 @@ export function stowInto(s: GameState, w: World, store: StoreKind, tile: number,
   if (n <= 0 || !canReachStore(s, w, store, tile)) return 0;
   const it = s.inventory[slot];
   if (!it) return 0;
-  const put = Math.min(n, it.n, storeRoom(s, store, tile, it.k));
+  const put = Math.min(n, canLetGo(s, slot), storeRoom(s, store, tile, it.k));
   if (put <= 0) return 0;
   const moved = takeFromSlot(s, slot, put)!;
   if (store === 'ground') {

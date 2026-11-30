@@ -109,6 +109,14 @@ describe('free walking (SPEC 5.2, prototype)', () => {
     expect([x + [0, 1, 0, -1][facing]!, y + [-1, 0, 1, 0][facing]!]).toEqual([134, 133]);
   });
 
+  it('a clicked walk ends in the middle of the tile clicked, not at its edge (2026-11-29)', () => {
+    const { state, world } = setup(undefined, 'free');
+    run(state, world, [{ t: 0, c: 'goto', x: 133, y: 131, onto: true, action: null, at: 'front' }], 120);
+    expect(state.player.route).toBeNull();
+    expect([state.player.x, state.player.y]).toEqual([133, 131]);
+    expect(feet(state)).toEqual([133 * SUB + SUB / 2, 131 * SUB + SUB / 2]);
+  });
+
   it('a move command walks one way until halted (as the bot and old replays send)', () => {
     const { state, world } = setup(undefined, 'free');
     run(state, world, [{ t: 0, c: 'move', dir: 2 }, { t: BASE_STEP_TICKS * 3, c: 'halt' }], 30);

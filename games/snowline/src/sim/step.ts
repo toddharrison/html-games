@@ -421,6 +421,11 @@ function steer(state: GameState, world: World, events: SimEvent[], strict: boole
   const p = state.player;
   const r = p.route!;
   if (r.path.length === 0) {
+    // On the last tile: on into the middle of it, then there (2026-11-29, the user: "make my character move
+    // completely into the target walk cell location click"). `moveFree` doesn't let the feet pass it.
+    const dx = p.x * SUB + SUB / 2 - p.fx!;
+    const dy = p.y * SUB + SUB / 2 - p.fy!;
+    if (dx || dy) return [Math.sign(dx), Math.sign(dy)];
     arrive(state, world, events);
     return null;
   }
@@ -526,6 +531,18 @@ function moveFree(state: GameState, world: World, events: SimEvent[]): boolean {
   // change of ground (meadow into trees) slows or quickens the walk over a few ticks instead of a jolt.
   if (was > 0) speed = easePace(was, speed);
   const [bx, by] = [p.fx, p.fy];
+  if (routed && p.route && p.route.path.length === 0) {
+    // Settling into the middle of the last tile: each way no farther than the middle.
+    if (vx) slide(state, world, vx, 0, Math.min(speed, Math.abs(p.x * SUB + SUB / 2 - p.fx)));
+    if (vy) slide(state, world, 0, vy, Math.min(speed, Math.abs(p.y * SUB + SUB / 2 - p.fy!)));
+    // Something in the way of the middle: as near as it goes is there.
+    if (p.fx === bx && p.fy === by) {
+      arrive(state, world, events);
+      return false;
+    }
+    p.pace = speed;
+    return true;
+  }
   slide(state, world, vx, vy, speed);
   if (routed && p.fx === bx && p.fy === by) {
     // Cutting the corner caught on something: head for the next tile's centre instead.

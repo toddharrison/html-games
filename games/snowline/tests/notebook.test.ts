@@ -125,7 +125,7 @@ describe("the notebook's first page (2026-11-28)", () => {
     for (const b of BACKGROUNDS) {
       const page = firstEntry(b.id).join(' ');
       expect(page).toMatch(/^I survived a plane crash\./);
-      for (const part of ['Valley notes:', 'Diary:', 'What I can do:', 'How I feel:', 'map']) expect(page, b.id).toContain(part);
+      for (const part of ["What I've got:", 'Make:', 'Finds:', 'Diary:', 'How I feel:', 'map']) expect(page, b.id).toContain(part);
     }
     expect(new Set(BACKGROUNDS.map((b) => firstEntry(b.id)[2])).size, 'each background its own line').toBe(BACKGROUNDS.length);
   });

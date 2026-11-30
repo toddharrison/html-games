@@ -3,9 +3,9 @@
 The hand-off between sessions and the checklist. Rules: SPEC 19.3. Update the hand-off notes after every task.
 
 ## Hand-off notes
-- **Done:** M1a, every item below (2026-11-30, uncommitted). FEATURES §12-16. deadhead: 269 tests, typecheck, build, tour (20 shots in `renders/tour/`), sweep (1,000 default sectors and 243 of every form) all pass. Goldens `9e648655` / `2d67f086`. The user's "ships land" decision is in (SPEC 5.4).
+- **Done:** M1a, every item below (2026-11-30, `aae101b`). FEATURES §12-16. deadhead: 269 tests, typecheck, build, tour (20 shots in `renders/tour/`), sweep (1,000 default sectors and 243 of every form) all pass. Goldens `9e648655` / `2d67f086`. The user's "ships land" decision is in (SPEC 5.4).
 - **Waiting on the user:** reading chronicles from several seeds (playtest queue) before M1b; Q18-Q20; the provisional M1a rows at the top of `spec/20-decisions.md`.
-- **Next:** M1b, only once the user has read the chronicles. Collapse M1a to one line when the user accepts it.
+- **Next:** M1s (the ships), which doesn't wait on the chronicles: write its checklist first (SPEC 19.1 M1s, [ships.md](ships.md)). M1b only once the user has read the chronicles. Collapse M1a to one line when the user accepts it.
 
 ## M1a: the sector
 Read for all of it: SPEC 5 (`05-sector.md`, `05-history.md`), 17.3, 17.6. Per item, the sections named. The rule: depth and causes before speed; nothing in the present is dealt from a table without a cause in the chronicle. Tests use short histories (`years` about 40).
@@ -42,6 +42,7 @@ Read for all of it: SPEC 5 (`05-sector.md`, `05-history.md`), 17.3, 17.6. Per it
 
 ## Later (one line each until current)
 - **M0** The deck (2026-11-29, `f6c711d`).
+- **M1s** The ships (SPEC 19.1): the 2026-11-29 ship design pass. Write its checklist first; build the ship builder before redrawing the three plans. The approved sketches and the pass's notes are in [ships.md](ships.md).
 - **M1b** The trade
 - **M2** Crew
 - **M3** Upkeep

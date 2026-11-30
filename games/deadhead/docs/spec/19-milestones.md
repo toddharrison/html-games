@@ -8,6 +8,7 @@ Each milestone ends playable, tested, and deployable. "Done" means: its list wor
 |---|---|---|---|
 | **M0** | **The deck** | The workspace exists and meets the repo's rules (scripts, `title`, `description`, `base: './'`, an in-development notice). Layers, the RNG streams, the fixed step, commands, and saves are in place. One Dray, both decks on screen; the captain walks by click, climbs ladders, uses stations; pause and speeds. One scripted flight with the helm, the autopilot, and one fault to fix. Determinism guard, one golden replay, originality test. Root CLAUDE.md and README list the game. | 4.3, 8.1–8.3, 9.1–9.3, 17, 18.1–18.3 |
 | **M1a** | **The sector** | A sector generates from a seed by simulating its history: places, polities, organisations, people, and ships of note, with a chronicle of causes. Governments, laws, and ports come out of it. The setup form's first parts; the generation screen; the map; the almanac with its chains of causes; the captain's ship and its logbook. `npm run sector` with `--why` and `--life`; property tests; a sweep. **Take the time this needs: the user reads chronicles from several seeds before M1b starts.** | 5, 8.11, 17.6 |
+| **M1s** | **The ships** | Between M1a and M1b. The ship design pass of 2026-11-29 built: the spec's ship changes (cramped, squat hulls; superstructure and external systems; the wider component list; landing; EVA; roof surface); the zoomable, scrollable deck view; fixtures with any shape and use spots; the ship builder as a dev tool; the Dray redrawn, with the Whippet's and the Bullock's plans as data. | 2.2, 8.1–8.3, 8.9, 8.12, 18.2 |
 | **M1b** | **The trade** | The economy runs. Course plotting, burns, the planner and the lapse for a captain alone. Port screens: dock, market, jobs (hauls, couriers, fares), lender. Cargo, money, the mortgage, payday, Free and Clear's win and repossession. The monthly history step. The event engine with a first handful. Bot v1 and its report. | 5.5, 6, 7.1, 7.3, 10.1–10.4, 14.1, 17.7 |
 | **M2** | **Crew** | Crew generate with full personalities; hiring, firing, and quitting; wage and share; posts, orders, initiative, refusal; watches and fatigue; skills improve; mood, loyalty, bonds; talks; banter; crew events; captain backgrounds. | 9.4, 10.3–10.6, 11, 12 |
 | **M3** | **Upkeep** | Wear, ceilings, tells, faults, the four kinds of fixing, spares grades; supplies running out and being adrift; fire and vacuum; sound, with the drive's hum following its condition; the Whippet and the Bullock; yards; the ship's quirks, marks, and things left aboard. | 8.4–8.11, 18.5 |
@@ -24,7 +25,7 @@ Each starts with a design pass with the user (Q9–Q11).
 | **M6** | Ship combat | Guns, hardpoints, gunners, damage, pirates and patrols as fighting ships | 15.2 |
 | **M7** | Fights on deck | Real-time fights on deck plans; boarding both ways; derelicts; stations as plans | 15.3 |
 | **M8** | Passengers | Passengers as people on the deck | 7.4 |
-| **M9** | More | Ship classes, backgrounds, scenarios, bounty and escort jobs | 4.4, 7.1, 8.9 |
+| **M9** | More | Ship classes, refits at a yard with the ship builder, backgrounds, scenarios, bounty and escort jobs | 4.4, 7.1, 8.9, 8.12 |
 | **M10** | Site maps | Off-ship fights on small maps | 15.4 |
 
 ## 19.3 Working through a milestone

@@ -1,0 +1,124 @@
+# Ships: the approved sketches (M1s)
+
+The ship design pass of 2026-11-29 (decisions in `spec/20-decisions.md`; milestone M1s in `spec/19-milestones.md`). Working notes from the pass, kept as written; the spec sections are the rules, these are the drawings. One tile is 1 m; bow up; decks share one coordinate frame, so ladders line up.
+
+## The Dray (v5)
+
+
+User direction, in order given: current Dray too big / Traveller-scale; wants a *Firefly feel* (mood only; SPEC 3.2 forbids its designs); full of equipment, tight spaces; large hold; tall rooms with catwalks; equipment larger than 1x1; decks may differ in size; an interesting hull shape, not a cylinder; external systems shown on the hull, maintained at stations (docked); fixtures list their blocked squares (any shape, not rectangles); ship SQUAT, not long, so it fits the window as the game's play area and looks better; cargo hold not long and narrow; external superstructures. "We'll continue to enhance."
+
+Feel: lopsided and crammed; mess is the heart, opening straight onto the hold gallery; hold is the front door and commons; engine room a den. Steer clear: stern ramp, ladder-down-hatch cabins, small craft on the hold's upper level, bird hull, glowing core.
+Size: each deck within 21x27 (with superstructure); side by side ~44x27 tiles -> ~21 px tiles at 1366x768 (M0: 16 px). Hold 13x10 floor, aft 4 rows two decks high under the gallery.
+
+Plan of work (separate commits):
+1. Spec: SPEC 8.1/8.9 (small living spaces, hold and drive dominate, machinery rooms are machines with walkways, squat hull sized to the screen, superstructure) + dated decision row; external systems (SPEC 8.4-8.6, M3). DECIDED by user 2026-11-29: EVA in flight is allowed (suit from the suit lockers, out through the airlock, walk the hull/superstructure to the external fixture; slower and riskier than docked, where a dock gantry reaches it). Record as a decision row, not a question; details (risk, tether, time) are M3 tuning.
+2. Format: fixtures {id, kind, deck, x, y, shape: string[] ('X' blocked, '.' not part; any shape), component?, external?, use:[{x,y,facing}] (may sit inside shape)} replace stations + footprints. Tiles: `~` open (unwalkable; draws the deck below), `=` catwalk, `%` superstructure (struts, sponsons, booms; unwalkable, outside the hull). Decks of different sizes. Tests: no blocked tile on wall/door/ladder, no overlaps, every use spot reachable, external fixtures sit on/next to superstructure or hull.
+3. Redraw the Dray; regenerate goldens; update tour.
+
+Interior (uppercase blocks walking): P pilot console 3x1, o seat, E breakers, B bed 2x1, d desk, l locker, W head 2x1, N bunk 2x1 (2 berths), M med cot 2x1, m med cabinet, C counter, S stove, T table 3x2, F cold store, = catwalk, ~ open to hold, g crane controls, H ladder, + door, O outer/cargo door, I sensor racks, w bench, R spares racks, k tool chest, U suit lockers, Y scrubbers, V water tanks, A air plant, X reactor 3x2, Q power board, D drive.
+External: % superstructure; s sensor dish (chin) / sensor mast (dorsal, gallery), a comms mast, t thrusters on wing stubs and hold sponsons, c cargo derrick (boom folded along the port flank, swings out over the cargo doors), r radiator fins on booms, d drive bell.
+
+v5 adds (user: "no external wings, engines, atmo entry things, landing gear... a ton of missing systems"):
+External/structural systems proposed as components (each a group of fixtures; a fault names one fixture):
+ Drive (internal + twin bells d) | Reactor (internal) | Cooling (roof radiator array r, over the engine section on the UPPER deck's plan) | Fuel system (saddle tanks f on struts, lines) | Thrusters/RCS (t: nose, outriggers, wingtips, aft) | Lift engines (L, four, in corner sponsons: landing, hover) | Airframe (stub wings v, elevons e) | Heat shield (nose cap h, belly plating; wears per atmospheric entry) | Landing gear (G wells inside: nose well in sensor bay, two main wells in the hold's aft corners) | Docking collar (j, on the airlock) | Life support | Power (breakers, board) | Helm & autopilot | Sensors (racks, dorsal mast s) | Comms (console, mast a, beacon/transponder b) | Hull | Cargo gear (derrick c, crane g) | hardpoints phase 2.
+Approach by port kind (CONFIRMED by user 2026-11-29: ships land; sent to the M1a agent to tag ports entry/powered/dock): world with air -> entry + landing (heat shield, airframe, lift, gear); airless body -> powered landing (lift, gear, RCS); station -> dock (collar, RCS).
+Both decks drawn on one 25-wide coordinate frame (ladders align); renderer trims empty margins. Format needs per-deck origin or a shared frame.
+
+     UPPER DECK                    LOWER DECK
+ 0                                         hhhhh          
+ 1            #####                        #####          
+ 2           ##PPP##                       #IGI#          
+ 3      b%   #.o.o.#%a                  t%##...##%t   ff  
+ 4           #E....#                  ######+########%ff  
+ 5       ######+########           ff #wwRR#.#UUU#..# ff  
+ 6    t%%#BB.d#.#NN..NN#%%t        ff%#....+.+...+..Ojj   
+ 7    t%%#....+.+......#%%t        ff #k..R#.#...#..#     
+ 8       #l...#H#l....l#              ######H########     
+ 9       ######.########           LL%######+########%LL  
+10       #MM.m+.+WW#...#           LL #.............# LL  
+11       #....#.#..#BB.#              O.............O     
+12     c%######+#####+##              O.............O     
+13     c #CCSS.......FF#            vv#.............#vv   
+14     c #......TTT....#           vvv#.............#vvv  
+15     c #......TTT....#          vvvv#.............#vvvv 
+16     c #============H#         tvvvv#............H#vvvvt
+17     c #~~~~~~~~~~~~=#%s        eeee#.............#eeee 
+18       #~~~~~~~~~~~~=#              #GG.........GG#     
+19       #~~~~~~~~~~~~g#           LL #GG.........GG# LL  
+20       ###############           LL%####+#####+####%LL  
+21         rrr%rrr%rrr                #YYY.#XXX..QQ.#     
+22         rrr%rrr%rrr              t%#YYY.#XXX.....#%t   
+23         rrr%rrr%rrr                #VVAA#...DDD..#     
+24         rrr%rrr%rrr                ######...DDD..#     
+25             %%%                         ####DDD###     
+26                                            dd dd       
+
+## Camera (user 2026-11-29: "make the ship view scrollable, zoomable")
+- SPEC 2.2 / 18.2 change: fit-all-decks is the default and the zoom-out limit; Home / double-click empty space returns to it; no deck switching. Zoom fit..~48 px/tile (wheel at cursor, +/-, pinch); pan (middle/right drag, arrows, drag empty space), clamped to the ship. Off-screen events get an edge marker; clicking an alert centres it. Render/UI only; screen->tile through the camera; camera kept in `deadhead/view` (not GameState). Replaces the Bullock column-packing idea.
+- Roof surface (user 2026-11-29): a deck's plan shows the roof of the deck below wherever this deck has nothing over that deck's hull: derived from the plans, not authored. Drawn as outside hull plating (dimmer, seams, wear) with external fixtures on it (e.g. the Dray's roof radiators). Walkable only in EVA (plus `%` struts); never in an interior path. The top deck's own roof is shown faintly only while someone is out on it. The belly (heat shield, gear, lift engines) is reached only landed (from the ground) or docked (gantry), never in flight. Derivation goes in the fixture-format commit; EVA pathing in M3.
+- Order of commits after M1a: spec (ships, components, landing/EVA, camera) -> camera -> fixture format -> Dray redraw + Whippet/Bullock data -> goldens/tour.
+
+
+# Whippet and Bullock sketches v1 (2026-11-29; user: "update the other two ships too in the same way"). Built with the Dray redraw or at M3.
+# Whippet: belly cargo hatch z (walkable; side doors blocked by wings/lift engines), long swept wings, wing tanks, wing-root lift engines, radiator booms aft, collar j at the airlock.
+# Bullock: decks share one frame; ladders (8,13) all three, (20,20) and (24,13) mid-bottom. Hold two decks high under a ring gallery with crane controls g both sides; twin derricks c; six lift engines; stub fins e; four bells; two reactors; roof radiators on the top deck plan.
+# Screen fit: Bullock side by side is ~71 tiles wide (~13 px). Proposal: layout packs short decks into columns (top over middle, beside bottom) -> ~16 px; SPEC 18.2 change.
+
+WHIPPET (one deck)
+ 0           hhh         
+ 1          #####        
+ 2       b%##PPP##       
+ 3        t#.o.o.#t      
+ 4      s%#E......#%a    
+ 5       #####+#####     
+ 6       #BBd#.#NN.#     
+ 7       #l..+.+..l#     
+ 8       #####.#####     
+ 9      v#CS.+.+WW.#v    
+10   ffvv#T..#.#...#vvff 
+11    vvv#####+#####vvv  
+12   vvLL#.........#LLvv 
+13  vvvLL#...zz....#LLvvv
+14  tvvvv#...zz....#vvvvt
+15   eeee#GG.....GG#eeee 
+16    eee#GG.....GG#eee  
+17       #+####+####     
+18   rr% #U#XX....Y#%rr  
+19      jO.#XX.DDDY#%rr  
+20   rr% #U#QQ.DDD.#%rr  
+21       ######DDD##     
+22            ddddd      
+
+BULLOCK          DECK 1 (top)                 DECK 2 (middle)              DECK 3 (bottom)
+ 0                                                                         hhhhh           
+ 1            #######                                                     #######          
+ 2           ##PPPPP##                                                    #IIGII#          
+ 3           #.o.o.o.#                                                 t%##.....##%t       
+ 4         b%#E.....E#%a                                                #####+#####        
+ 5         ######+######               #################          ff #UUU..#.#RRRRRR# ff   
+ 6      t%%#BBd.#.#NN..#%%t            #NN..NN#.#MM.m..#          ff%#.....+.+......#%ff   
+ 7      t%%#....+.+...l#%%t            #......+.+......#          ff ##+####.#RR..RR# ff   
+ 8         #l...#H#NN..#               #l....l#H########            jO..#####H########     
+ 9         ######+######               #wwwRR.#.#RRRRRR#           ##########+##########   
+10         #CCSS....FF.#               #k.....+.+......#        LL%#...................#%LL
+11         #...TTTT....#               ########+########        LL%#...................#%LL
+12         #WW+TTTT....#             c%#===============#%c         #...................#   
+13         #############             c #=~~~~~~~~~~~~~=# c         O...................O   
+14                                   c #=~~~~~~~~~~~~~=# c         O...................O   
+15                                   c #g~~~~~~~~~~~~~g# c         #...................#   
+16         rrr%rrr%rrr%r             c #=~~~~~~~~~~~~~=# c      LL%#...................#%LL
+17         rrr%rrr%rrr%r             c #=~~~~~~~~~~~~~=# c      LL%#...................#%LL
+18         rrr%rrr%rrr%r             c #=~~~~~~~~~~~~~=# c        e#GG...............GG#e  
+19         rrr%rrr%rrr%r               #=~~~~~~~~~~~~~=#         ee#GG...............GG#ee 
+20         rrr%rrr%rrr%r               #=~~~~~~~~~~~~~H#        tee#GG..............H..#eet
+21         rrr%rrr%rrr%r               #===============#           #GG.................#   
+22         rrr%rrr%rrr%r               ########+########           ##########+##########   
+23         rrr%rrr%rrr%r               #YYY.VVV...AAA.Y#           #XXX..QQ...DDDD..XXX#   
+24                                     #YYY.VVVH..AAA.Y#        LL%#XXX......HDDDD..XXX#%LL
+25              %s%                    ##.............##        LL%#..........DDDD.....#%LL
+26                                      ###############             ##........DDDD...##    
+27                                                                    ########DDDD#####    
+28                                                                            dddd         
+
+## Notes: ship builder (user 2026-11-29: both, dev tool first; in-game = refit within a hull)
+Written into the spec already: SPEC 8.12, 19.1 row M1s ("The ships", between M1a and M1b, holds all of this plan), M9 gets yard refits, 17.6 note, SPEC.md index. STILL TO DO once the M1a agent is done (it is editing these files): TODO.md "Later" list gets the M1s line; 20-decisions.md rows for: cramped squat ships, superstructure/external systems, component list, ships land (agent may add), EVA in flight, roof surface, zoom/scroll camera (SPEC 2.2 change), ship builder. Then write M1s's checklist (spec edits for 2.2, 8.1-8.3, 8.9, 18.2 still to write).

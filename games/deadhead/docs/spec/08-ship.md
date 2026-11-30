@@ -110,3 +110,31 @@ The captain's ship had a life before the captain. It is one of the ships the his
 - The captain's background says how the two met (SPEC 11.4): the purser kept her books once; the mechanic has fixed that drive before.
 - Her history continues: the run's own log is added to it, and a later captain in the same sector may find her (SPEC 16.3).
 - Phase: the history and the logbook arrive with the sector (M1a); quirks, marks, and finds with upkeep (M3); her reputation with law (M4).
+
+## 8.12 The ship builder
+One editor with two uses. The editor's model and its checks are pure code in `sim/` and tested in Node. Its screen is in `ui/builder/` and draws the plan with the game's own `render/` code, so a plan looks the same in the editor as in play.
+
+- **Dev tool (M1s).** `builder.html`, served by the dev server only and left out of the production build. It works on a deck plan (SPEC 8.1):
+  - **Decks:** add, remove, resize, and offset them.
+  - **Tiles:** paint them.
+  - **Rooms:** draw them.
+  - **Fixtures:** place them. That means picking a kind, marking the squares it blocks (any shape), setting its use spots, tying it to a component, and marking it external.
+  - **The start tile:** set it.
+
+  The roof surface over lower decks is derived and shown. The same checks the tests run are shown live on the plan, as listed after this list. It loads and saves `src/content/ships/<id>.ts` through a dev-server endpoint, and has undo and redo. The data file is the source of truth: hand edits stay possible, and the editor reads them back.
+- **In-game refit (M9, after a design pass).** The same editor at a yard, limited to the ship's hull.
+  - **Fixed by the class:** the outline, the decks, the superstructure, and the external mounts.
+  - **What the player changes:** interior walls and doors, rooms, and fixtures. They can also swap parts and add hidden compartments (SPEC 13.7).
+  - **Cost:** every change has a price and yard time.
+  - **Commands:** a refit is a command, so saves and replays carry it.
+  - **Rules:** the same checks decide what is allowed, plus a refit's own rules: berths at least the crew, life support and the drive reachable.
+  - **History:** a refit is recorded in the ship's history (SPEC 8.11) and can leave marks.
+
+The live checks:
+- the hull is sealed;
+- ladders and lifts meet between decks;
+- no fixture sits on a wall, door, or ladder;
+- no two fixtures overlap;
+- every use spot can be reached;
+- external fixtures sit on the hull or on superstructure;
+- every component has its fixtures.

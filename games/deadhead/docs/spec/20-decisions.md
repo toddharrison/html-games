@@ -2,6 +2,19 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-11-29: the ship design pass (built in M1s)
+
+| Decision | SPEC |
+|---|---|
+| Ships are cramped and squat: living spaces as small as their job allows, the hold and drive take most of the room, machinery rooms are machines with walkways; lopsided and lived-in, never a symmetric grid of identical rooms. A ship's footprint suits the screen (roughly square, not long). The mood is the tramp-freighter genre's; no design of any specific ship (SPEC 3.2) | 8.1, 8.9 |
+| Decks may differ in size and shape; tall spaces (the hold) span two decks with catwalks and open tiles looking down | 8.1 |
+| Equipment is **fixtures**: any shape of blocked squares, use spots (beside it or inside it, like a berth in a bed), optionally a component's, optionally external. They replace single-tile stations and rectangular footprints | 8.1, 8.2 |
+| Ships have **superstructure and external systems**: wings and control surfaces, lift engines, thrusters, landing gear, heat shield, fuel tanks, radiators, masts, dishes, derricks, docking collar, drive bells. The component list grows to match (about 17) | 8.3 |
+| A higher deck's plan shows the roof of the deck below as hull surface, derived from the plans; walkable only on EVA, as is superstructure. The belly is reached only landed or docked | 8.1, 8.6 |
+| EVA in flight is allowed: a suit, the airlock, a walk on the hull; slower and riskier than working on the outside while docked. Details are M3 tuning | 8.6 |
+| The deck view zooms and scrolls. Fitting every deck is the default and the zoom-out limit, with one key back to it; off-screen events are marked at the edge. No deck switching | 2.2, 18.2 |
+| A ship builder: a dev tool first (M1s), then refits within a hull at a yard (M9) | 8.12 |
+
 ## 2026-11-29: during M1a
 
 | Decision | SPEC |

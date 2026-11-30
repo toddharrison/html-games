@@ -20,7 +20,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 5.2 | [spec/05-history.md](spec/05-history.md) | **The history simulation:** what is simulated, the year, causes, what it leaves, scale and time, checking it | Any work on generation or the chronicle |
 | 6 | [spec/06-economy.md](spec/06-economy.md) | Goods, production, prices, background traffic, what the captain knows, port services | Markets, prices, ports |
 | 7 | [spec/07-work.md](spec/07-work.md) | Jobs, contacts, debt, passengers, reputation | Jobs, contacts, the mortgage |
-| 8 | [spec/08-ship.md](spec/08-ship.md) | Deck plans, rooms and stations, components, **wear and faults (8.4–8.6)**, supplies, hazards, ship classes, yards, **the ship's own history (8.11)** | Anything about the ship |
+| 8 | [spec/08-ship.md](spec/08-ship.md) | Deck plans, rooms and stations, components, **wear and faults (8.4–8.6)**, supplies, hazards, ship classes, yards, **the ship's own history (8.11)**, the ship builder (8.12) | Anything about the ship |
 | 9 | [spec/09-deck.md](spec/09-deck.md) | Play on the deck: movement, tasks, orders, crew initiative, what each station gives | Deck play, crew behaviour on deck |
 | 10 | [spec/10-transit.md](spec/10-transit.md) | Plotting a course, **the planner (10.3)**, the time-lapse, watches, fatigue, contacts and chases | Travel, the planner, chases |
 | 11 | [spec/11-people.md](spec/11-people.md) | Skills, **the check (11.2)**, improvement, the captain and backgrounds, wounds, gear | Any skill check, the captain |

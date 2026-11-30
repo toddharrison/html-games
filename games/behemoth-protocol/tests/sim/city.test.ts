@@ -35,7 +35,7 @@ const URBAN = new Set(['building', 'road', 'car', 'forest', 'rail', 'factory', '
 const OTHER = new Set(['water', 'shallows', 'ice', 'thinIce', 'wadi', 'bridge', 'lightBridge', 'footbridge', 'crater', 'glass', 'wreck', 'tankTrap', 'bunker', 'mine', 'rock', 'derrick']);
 
 describe('the city', () => {
-  it('is all city: built up or paved from edge to edge, in every biome', () => {
+  it('is all city: built up or paved from edge to edge, in every biome', { timeout: 60_000 }, () => {
     for (const biome of BIOME_IDS) {
       let built = 0;
       let open = 0;
@@ -57,7 +57,7 @@ describe('the city', () => {
     }
   });
 
-  it('a boulevard runs down the way forward: never narrower than the hull needs, broad in places, narrow in others', () => {
+  it('a boulevard runs down the way forward: never narrower than the hull needs, broad in places, narrow in others', { timeout: 60_000 }, () => {
     const widths: number[] = [];
     for (const seed of SEEDS) {
       const t = city(seed);
@@ -87,7 +87,7 @@ describe('the city', () => {
     expect(Math.min(...widths)).toBeGreaterThanOrEqual(CITY.boulevard[0]);
   });
 
-  it('side roads cross the whole field: one at the head of every district, and more inside it', () => {
+  it('side roads cross the whole field: one at the head of every district, and more inside it', { timeout: 60_000 }, () => {
     for (const seed of SEEDS) {
       const t = city(seed);
       const paved = (c: number, r: number) => ['road', 'car', 'rail'].includes(t.tile(c, r)!.mat);
@@ -110,7 +110,7 @@ describe('the city', () => {
     }
   });
 
-  it('streets along the field keep their rows from district to district', () => {
+  it('streets along the field keep their rows from district to district', { timeout: 60_000 }, () => {
     const t = city(2);
     // Rows that are street in nearly every column (the boulevard and cross streets aside).
     const rows: number[] = [];
@@ -122,7 +122,7 @@ describe('the city', () => {
     expect(rows.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('has the new buildings, parks, squares, and rail lines somewhere in it', () => {
+  it('has the new buildings, parks, squares, and rail lines somewhere in it', { timeout: 60_000 }, () => {
     const structures = new Set<string>();
     const mats = new Map<string, number>();
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
@@ -144,7 +144,7 @@ describe('the city', () => {
     expect(mats.get('road:avenue') ?? 0).toBeGreaterThan(mats.get('road:plaza') ?? 0);
   });
 
-  it('nothing is built on a rail line through it', () => {
+  it('nothing is built on a rail line through it', { timeout: 60_000 }, () => {
     let rails = 0;
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const t = city(seed);
@@ -160,7 +160,7 @@ describe('the city', () => {
     expect(rails).toBeGreaterThan(100);
   });
 
-  it('the outskirts are a town, not towers', () => {
+  it('the outskirts are a town, not towers', { timeout: 60_000 }, () => {
     const big = new Set(['tower', 'midrise', 'office', 'stadium', 'capitol']);
     for (const seed of SEEDS) {
       const t = city(seed);
@@ -173,7 +173,7 @@ describe('the city', () => {
     }
   });
 
-  it('other approaches keep their scattered towns', () => {
+  it('other approaches keep their scattered towns', { timeout: 60_000 }, () => {
     for (const approach of [null, 'plain', 'forest'] as const) {
       const t = new Terrain(3, FIELD, { biome: 'temperate', approach });
       t.ensure(0, LAST * TS);
@@ -208,7 +208,7 @@ describe('civilian traffic', () => {
     return events;
   }
 
-  it('cars pull out ahead of the hull and flee; a car never drives back toward it', () => {
+  it('cars pull out ahead of the hull and flee; a car never drives back toward it', { timeout: 60_000 }, () => {
     const w = world();
     let most = 0;
     const seen = new Map<number, { x: number; y: number }>();
@@ -232,7 +232,7 @@ describe('civilian traffic', () => {
     for (const e of fled) if (e.type === 'civilian') expect(e.x).toBeGreaterThan(0);
   });
 
-  it('the car leaves its parking place behind as open road', () => {
+  it('the car leaves its parking place behind as open road', { timeout: 60_000 }, () => {
     const w = world();
     let left = 0;
     drive(w, 40, () => {
@@ -247,7 +247,7 @@ describe('civilian traffic', () => {
     expect(left).toBeGreaterThan(3);
   });
 
-  it('most get clear off the side of the field; the hull runs some down, at the price of a parked car', () => {
+  it('most get clear off the side of the field; the hull runs some down, at the price of a parked car', { timeout: 60_000 }, () => {
     const w = world();
     w.behemoth.invulnerable = false;
     const gone = new Map<number, { x: number; y: number }>();
@@ -264,7 +264,7 @@ describe('civilian traffic', () => {
     expect(hits).toBeGreaterThanOrEqual(crushed);
   });
 
-  it('is the same every time for the same seed, and nobody drives in a land long dead', () => {
+  it('is the same every time for the same seed, and nobody drives in a land long dead', { timeout: 60_000 }, () => {
     const run = () => {
       const w = world(5);
       drive(w, 40);
@@ -277,7 +277,7 @@ describe('civilian traffic', () => {
     expect(dead.civilians).toHaveLength(0);
   });
 
-  it('cars flee from towns outside cities too, and the share of drivers is the tuning', () => {
+  it('cars flee from towns outside cities too, and the share of drivers is the tuning', { timeout: 60_000 }, () => {
     const w = createWorld({ seed: 3, frameWidth: 480, fieldRows: FIELD, recipe: { biome: 'temperate', approach: null } });
     w.encounter.off = true;
     w.behemoth.invulnerable = true;

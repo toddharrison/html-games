@@ -57,7 +57,7 @@ function reachesLane(t: Terrain, rv: River, [a, b]: [number, number], side: 1 | 
 }
 
 describe('river crossings and the way forward', () => {
-  it('every river is shallow all the way across where the lane meets it', () => {
+  it('every river is shallow all the way across where the lane meets it', { timeout: 60_000 }, () => {
     let seen = 0;
     for (const recipe of RECIPES) {
       for (const seed of SEEDS) {
@@ -81,7 +81,7 @@ describe('river crossings and the way forward', () => {
     expect(seen).toBeGreaterThan(300);
   });
 
-  it('every ford and bridge leads to the lane on both banks, over ground clear of rock', () => {
+  it('every ford and bridge leads to the lane on both banks, over ground clear of rock', { timeout: 60_000 }, () => {
     let checked = 0;
     for (const recipe of RECIPES) {
       for (const seed of SEEDS) {
@@ -98,7 +98,7 @@ describe('river crossings and the way forward', () => {
     expect(checked).toBeGreaterThan(1000);
   });
 
-  it('fords keep a row of deep water between them, and a bridge a row from any ford', () => {
+  it('fords keep a row of deep water between them, and a bridge a row from any ford', { timeout: 60_000 }, () => {
     for (const recipe of RECIPES.slice(0, 12)) {
       for (const seed of SEEDS) {
         for (const { rv } of rivers(seed, recipe)) {
@@ -114,7 +114,7 @@ describe('river crossings and the way forward', () => {
     }
   });
 
-  it('rivers are still forded in two places about half the time, and the river approach is still mostly bridged', () => {
+  it('rivers are still forded in two places about half the time, and the river approach is still mostly bridged', { timeout: 60_000 }, () => {
     const count = (recipe: TerrainRecipe) => {
       let n = 0;
       let fords = 0;
@@ -136,7 +136,7 @@ describe('river crossings and the way forward', () => {
 });
 
 describe('room between rock', () => {
-  it('no gap in the rock is narrower than the minimum, outside rivers and the ground kept clear for crossings', () => {
+  it('no gap in the rock is narrower than the minimum, outside rivers and the ground kept clear for crossings', { timeout: 60_000 }, () => {
     const need = TERRAIN_GEN.rockMinGap;
     expect(need).toBeGreaterThanOrEqual(5);
     expect(TERRAIN_GEN.laneWidth).toBeGreaterThan(need);

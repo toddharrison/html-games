@@ -15,6 +15,10 @@ export interface InputDeps {
   state(): GameState;
   layout(): DeckLayout;
   command(cmd: Command): void;
+  /** A menu item asked for a panel once its command is done. */
+  open(what: 'logbook'): void;
+  /** Keys for the panels: M the map, A the gazetteer. */
+  key(k: 'map' | 'almanac' | 'escape'): boolean;
 }
 
 export interface Input {
@@ -22,6 +26,8 @@ export interface Input {
   hover(): Node | null;
   /** Refresh the hover text (the state under the mouse may have changed). */
   refresh(): void;
+  /** Stop listening for keys (the run is over). */
+  dispose(): void;
 }
 
 export function bindInput(d: InputDeps): Input {
@@ -61,6 +67,7 @@ export function bindInput(d: InputDeps): Input {
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         if (item.cmd) d.command(item.cmd);
+        if (item.open) d.open(item.open);
         closeMenu();
       });
       menu.appendChild(b);
@@ -122,7 +129,7 @@ export function bindInput(d: InputDeps): Input {
     else openMenu(what.menu, at);
   });
 
-  window.addEventListener('keydown', (e) => {
+  const onKey = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
     const s = d.state();
     if (e.code === 'Space') {
@@ -132,13 +139,20 @@ export function bindInput(d: InputDeps): Input {
       d.command({ c: 'speed', speed: (Number(e.key) - 1) as 0 | 1 | 2 });
     } else if (e.key === 'l' || e.key === 'L') {
       d.command({ c: 'pace', pace: s.clock.pace === 'lapse' ? 'action' : 'lapse' });
+    } else if (e.key === 'm' || e.key === 'M') {
+      d.key('map');
+    } else if (e.key === 'a' || e.key === 'A') {
+      d.key('almanac');
     } else if (e.key === 'Escape') {
+      if (menu.hidden) d.key('escape');
       closeMenu();
     }
-  });
+  };
+  window.addEventListener('keydown', onKey);
 
   return {
     hover: () => hover,
     refresh: showTip,
+    dispose: () => window.removeEventListener('keydown', onKey),
   };
 }

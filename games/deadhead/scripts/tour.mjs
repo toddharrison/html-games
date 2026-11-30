@@ -1,8 +1,9 @@
-// A tour of M0 (SPEC 17.6): drives the real page in headless Chromium through the first flight (walk,
-// the helm's menu, casting off, lapse, the fault, the repair, docking) and saves a screenshot of each step
-// to renders/tour/. Exits non-zero if the page threw. A smoke test as much as a picture book.
+// A tour (SPEC 17.6): drives the real page in headless Chromium through the lender's application, the
+// generation screen, the chart, the gazetteer, the logbook, and the first flight (walk, the helm's menu,
+// casting off, lapse, the fault, the repair, docking), and saves a screenshot of each step to
+// renders/tour/. Exits non-zero if the page threw. A smoke test as much as a picture book.
 //
-//   npm run tour [-- --out dir]      (TOUR_W and TOUR_H set the window, 1366x768 by default)
+//   npm run tour [-- --out dir]      (TOUR_W and TOUR_H set the window, 1366x768 by default; TOUR_SEED the sector)
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -42,14 +43,55 @@ const at = async (deck, x, y, click = true) => {
 const menu = (text) =>
   b.evaluate(`[...document.querySelectorAll('.menu button')].find((x) => x.textContent.startsWith(${JSON.stringify(text)})).click()`);
 const button = (cls) => b.evaluate(`document.querySelector('.top button.${cls}').click()`);
+const seed = process.env.TOUR_SEED ?? 'tour-1';
 
 try {
   await b.goto(base);
-  await b.waitFor('window.deadhead && document.querySelector(".centre canvas")');
-  await b.evaluate("localStorage.removeItem('deadhead/run')");
+  await b.waitFor('document.querySelector(".application") || window.deadhead');
+  await b.evaluate("localStorage.removeItem('deadhead/run'); localStorage.removeItem('deadhead/settings')");
   await b.goto(base);
-  await b.waitFor('window.deadhead');
+  // The lender's application (SPEC 4.5): a fixed reference so the tour sees the same sector each time.
+  await b.waitFor('document.querySelector(".application")');
+  await b.evaluate(`(() => { const i = document.querySelector('input.seed'); i.value = ${JSON.stringify(seed)}; i.dispatchEvent(new Event('input')); })()`);
+  await shot('application');
+  await b.evaluate("document.querySelector('.sign-here button.sign').click()");
+  // The clerk looks it up (SPEC 5.2.8): part way, then skipped to the present.
+  await b.waitFor('document.querySelector(".generating")');
+  await sleep(3000);
+  await shot('generating');
+  await b.evaluate("[...document.querySelectorAll('.generating button')].find((x) => x.textContent.startsWith('Skip'))?.click()");
+  await b.waitFor("!document.querySelector('.generating button.sign').hidden", 30000);
+  await shot('present');
+  await b.evaluate("document.querySelector('.generating button.sign').click()");
+  await b.waitFor('window.deadhead && document.querySelector(".centre canvas")');
   await shot('start');
+  // The chart, a system, the gazetteer, and the logbook at the desk (SPEC 5.8, 8.11).
+  await button('map');
+  await shot('map');
+  await b.evaluate(`(() => {
+    const s = window.deadhead.state().sector;
+    const c = document.querySelector('.map-panel canvas');
+    const r = c.getBoundingClientRect();
+    const sc = Math.min(r.width / 1000, r.height / 700);
+    const y = s.systems[s.places[s.start.port].system];
+    const x = r.left + (r.width - 1000 * sc) / 2 + y.x * sc, yy = r.top + (r.height - 700 * sc) / 2 + y.y * sc;
+    c.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: yy, bubbles: true }));
+    c.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: yy, bubbles: true }));
+  })()`);
+  await shot('map-system');
+  await b.evaluate("document.querySelector('.map-panel button.close').click()");
+  await button('almanac');
+  await shot('gazetteer');
+  await b.evaluate("[...document.querySelectorAll('.almanac .tab')][1].click()");
+  await b.evaluate("document.querySelector('.almanac .index a')?.click()");
+  await b.evaluate("document.querySelector('.almanac button.why')?.click()");
+  await shot('government');
+  await b.evaluate("document.querySelector('.almanac button.close').click()");
+  await at(0, 2, 11);
+  await menu('Read the logbook');
+  await b.waitFor("!document.querySelector('.overlay.logbook').hidden", 30000);
+  await shot('logbook');
+  await b.evaluate("document.querySelector('.overlay.logbook button.close').click()");
   await at(0, 7, 3, false);
   await shot('hover-helm');
   await at(0, 7, 3);
@@ -62,7 +104,7 @@ try {
   await shot('cast-off');
   await button('pace');
   await b.evaluate("document.querySelectorAll('.top button.speed')[2].click()");
-  await b.waitFor('window.deadhead.state().alerts.length > 0', 30000);
+  await b.waitFor('window.deadhead.state().alerts.length > 0', 120000);
   await shot('fault');
   await at(1, 6, 34, false);
   await shot('hover-drive');
@@ -78,7 +120,7 @@ try {
   await menu('Take the helm');
   await b.waitFor("window.deadhead.state().people[0].task?.kind === 'man' && window.deadhead.state().people[0].task.doing", 60000);
   await button('pace');
-  await b.waitFor('window.deadhead.state().flight === null', 60000);
+  await b.waitFor('window.deadhead.state().flight === null', 120000);
   await shot('docked');
   // Docking autosaved: a reload resumes the run where it was.
   await b.goto(base);

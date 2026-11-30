@@ -2,7 +2,12 @@
 // People are kept in ID order; nothing depends on object key order.
 
 import type { ComponentId } from '../content/ships/format.ts';
+import type { SKILLS } from '../content/start.ts';
+
+export type Skill = (typeof SKILLS)[number];
 import type { Streams } from './rng.ts';
+import type { Sector } from './sector/types.ts';
+import type { Setup } from './setup.ts';
 
 export type Pace = 'action' | 'lapse';
 export type Speed = 0 | 1 | 2;
@@ -22,7 +27,7 @@ export interface Node {
  */
 export type Task =
   | { kind: 'man'; station: string; doing: boolean }
-  | { kind: 'depart'; station: string; to: string; doing: boolean }
+  | { kind: 'depart'; station: string; to: number; doing: boolean }
   | { kind: 'repair'; component: ComponentId; doing: boolean };
 
 export interface Person {
@@ -35,7 +40,9 @@ export interface Person {
   /** Millimetres walked from `at` toward `path[0]`. */
   along: number;
   task: Task | null;
-  skills: { mechanics: number; piloting: number };
+  skills: Record<Skill, number>;
+  /** The person of note in the sector this is (SPEC 5.2.6). */
+  note: number;
 }
 
 /** SPEC 8.5: a specific thing wrong with a component. Work done on its repair stays done. */
@@ -59,8 +66,9 @@ export interface ComponentState {
 }
 
 export interface Flight {
-  from: string;
-  to: string;
+  /** Places in the sector. */
+  from: number;
+  to: number;
   /** Progress, in ds x pilot factor x thrust percent. The trip is over at `need`. */
   done: number;
   need: number;
@@ -85,6 +93,12 @@ export interface LogLine {
 export interface GameState {
   schema: number;
   seed: string;
+  /** The lender's application this run was signed on (SPEC 4.5). */
+  setup: Setup;
+  /** The sector, as history left it and as the run goes on changing it (SPEC 5.2.5, 5.2.6). */
+  sector: Sector;
+  /** The year the run began: day 1, month 1 of it. */
+  year: number;
   /** Steps taken. Commands are recorded against it. */
   tick: number;
   /** Game time, ds, counted from midnight of the run's first day. */
@@ -94,8 +108,10 @@ export interface GameState {
   ship: {
     plan: string;
     name: string;
-    /** Where she is docked, or null in flight. */
-    docked: string | null;
+    /** Her place in the sector's list of ships (SPEC 8.11). */
+    note: number;
+    /** The place she is docked at, or null in flight. */
+    docked: number | null;
     spares: number;
     components: ComponentState[];
   };
@@ -113,7 +129,7 @@ export interface GameState {
 export type Command =
   | { c: 'walk'; who: number; to: Node }
   | { c: 'man'; who: number; station: string }
-  | { c: 'depart'; who: number; to: string }
+  | { c: 'depart'; who: number; to: number }
   | { c: 'repair'; who: number; component: ComponentId }
   | { c: 'standDown'; who: number }
   | { c: 'pause'; on: boolean }

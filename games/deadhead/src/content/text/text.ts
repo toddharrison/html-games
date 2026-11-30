@@ -3,15 +3,19 @@
 //
 // A slot's value that starts with '@' is a key: say() fills it with that key's line.
 
+import { CHRONICLE, GOOD_WORDS } from './chronicle.ts';
+import { SCREENS } from './screens.ts';
+
 export const TEXT: Record<string, string> = {
+  ...CHRONICLE,
+  ...GOOD_WORDS,
+  ...SCREENS,
+
   // The game.
   'game.title': "Don't Be a Deadhead",
   'game.notice': 'In development. One ship, one short trip, and not much else yet.',
   'game.noticeShort': 'In development',
 
-  // Places (M0's two points; the sector names them from M1a).
-  'place.haddon': 'Haddon Quay',
-  'place.pells': "Pell's Rest",
 
   // Decks.
   'deck.upper': 'Upper deck',
@@ -150,7 +154,8 @@ export const TEXT: Record<string, string> = {
   'alert.fault': '{component}: {fault}. {room}. {clock}',
   'alert.clockShutdown': 'Shuts down in {mm}:{ss}.',
   'alert.clockStopped': 'Shut down.',
-  'plate.line': 'Builder: Halloran Yards, hull {version}',
+  'plate.line': 'Builder: {yard}, year {year}. Hull {version}',
+  'plate.beyond': 'a yard beyond the sector',
 
   // The log.
   'log.start': 'The {ship}, docked at {place}. She is yours, and so is the payment.',
@@ -171,13 +176,17 @@ export const TEXT: Record<string, string> = {
   'save.storage': 'the browser would not store it.',
 };
 
-/** A line from the table with its slots filled. An unknown key comes back as itself, so a gap is visible. */
-export function say(key: string, slots: Record<string, string | number> = {}): string {
+/**
+ * A line from the table with its slots filled. An unknown key comes back as itself, so a gap is visible.
+ * A slot's value that starts with '#' is a reference to something in the sector, named by `names`.
+ */
+export function say(key: string, slots: Record<string, string | number> = {}, names?: (ref: string) => string): string {
   const line = TEXT[key] ?? key;
   return line.replace(/\{(\w+)\}/g, (_, name: string) => {
     const v = slots[name];
     if (v === undefined) return `{${name}}`;
     if (typeof v === 'string' && v.startsWith('@')) return TEXT[v.slice(1)] ?? v;
+    if (typeof v === 'string' && v.startsWith('#') && names) return names(v);
     return String(v);
   });
 }

@@ -1,23 +1,30 @@
-// The page: the screen's areas, the deck canvas, the frame loop, the command queue, and the run's record.
-// The UI only queues commands; they are applied here at a step boundary and recorded against the tick, so
-// the run is its seed plus its command list (SPEC 17.4).
+// The page: the lender's application, the clerk looking up the sector, then the run itself: the screen's
+// areas, the deck canvas, the frame loop, the command queue, and the run's record. The UI only queues
+// commands; they are applied here at a step boundary and recorded against the tick, so the run is its
+// setup plus its command list (SPEC 17.4).
 
 import { applyCommand } from '../sim/commands.ts';
 import { getPlan } from '../sim/deck.ts';
 import { newGame } from '../sim/newGame.ts';
+import { presetSetup, type Setup } from '../sim/setup.ts';
 import type { Command, GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { deckKey, drawDecks } from '../render/deck.ts';
 import { layoutDecks, type DeckLayout } from '../render/layout.ts';
 import { drawScene } from '../render/scene.ts';
+import { createAlmanac } from '../ui/almanac.ts';
+import { openGeneration } from '../ui/generating.ts';
 import { createHud } from '../ui/hud.ts';
 import { bindInput } from '../ui/input.ts';
+import { createLogbook } from '../ui/logbook.ts';
+import { createMapPanel } from '../ui/mapPanel.ts';
+import { openSetupForm } from '../ui/setup.ts';
 import { say } from '../content/text/text.ts';
 import { startLoop } from './loop.ts';
-import { deleteRun, loadRun, pageStore, saveRun } from './storage.ts';
+import { deleteRun, loadLastSetup, loadRun, pageStore, saveLastSetup, saveRun } from './storage.ts';
 import { VERSION } from './version.ts';
 
-/** A fresh seed for a new run: the wall clock and Math.random may be used here, outside the sim. */
+/** A fresh seed for a new sector: Math.random may be used here, outside the sim. */
 export function freshSeed(): string {
   return Math.floor(Math.random() * 36 ** 6).toString(36).padStart(6, '0');
 }
@@ -27,19 +34,47 @@ export interface Session {
   recorded: Recorded[];
 }
 
-/** Start the page: resume the saved run if there is one that can be carried on, else a new run. */
+/** Start the page: resume the saved run if there is one that can be carried on, else the application form. */
 export function startApp(root: HTMLElement): void {
   const store = pageStore();
   const saved = loadRun(store);
-  const session: Session = saved?.ok ? { state: saved.state, recorded: saved.recorded } : { state: newGame(freshSeed()), recorded: [] };
+  if (saved?.ok) {
+    runScreen(root, { state: saved.state, recorded: saved.recorded }, say('save.resumed'), false);
+    return;
+  }
+  applicationForm(root, saved ? say('save.refused', { reason: say(saved.reason, saved.slots) }) : null);
+}
+
+/** The lender's application (SPEC 4.5), remembered from last time, then the generation screen. */
+function applicationForm(root: HTMLElement, notice: string | null): void {
+  const store = pageStore();
+  const last = loadLastSetup(store);
+  const initial: Setup = last ? { ...last, seed: freshSeed() } : presetSetup(freshSeed());
+  const form = openSetupForm(root, initial, {
+    freshSeed,
+    sign: (setup) => {
+      saveLastSetup(store, setup);
+      form.close();
+      openGeneration(root, setup, (sector) => runScreen(root, { state: newGame(setup, sector), recorded: [] }, notice, notice !== null));
+    },
+  });
+}
+
+function runScreen(root: HTMLElement, session: Session, notice: string | null, warn: boolean): void {
+  const store = pageStore();
   const queue: Command[] = [];
-  let plan = getPlan(session.state.ship.plan);
+  const plan = getPlan(session.state.ship.plan);
   let marks = session.state.saveMarks;
+  let stopLoop = () => {};
+  let pendingLog = false;
 
   /** Save now; a failure is shown, never swallowed (SPEC 17.5). */
   const save = () => {
     const why = saveRun(store, session.state, session.recorded, VERSION);
     if (why) hud.notice(say('save.failed', { reason: say(why) }), true);
+  };
+  const onHidden = () => {
+    if (document.visibilityState === 'hidden') save();
   };
 
   const hud = createHud(
@@ -49,26 +84,37 @@ export function startApp(root: HTMLElement): void {
       newRun: () => {
         if (!window.confirm(say('confirm.newRun'))) return;
         deleteRun(store);
-        session.state = newGame(freshSeed());
-        marks = session.state.saveMarks;
-        hud.notice(null);
-        session.recorded = [];
-        queue.length = 0;
-        plan = getPlan(session.state.ship.plan);
+        stopLoop();
+        input.dispose();
+        document.removeEventListener('visibilitychange', onHidden);
+        window.removeEventListener('pagehide', save);
+        hud.root.remove();
+        applicationForm(root, null);
+      },
+      panel: (what) => {
+        if (what === 'map') map.isOpen() ? map.close() : map.open();
+        else if (what === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
+        else logbookAtDesk();
       },
     },
     VERSION,
   );
-
-  if (saved?.ok) hud.notice(say('save.resumed'));
-  else if (saved) hud.notice(say('save.refused', { reason: say(saved.reason, saved.slots) }), true);
+  if (notice) hud.notice(notice, warn);
 
   // Autosave (SPEC 4.7): when the sim marks a moment (docking, undocking, an incident's end, payday), and
-  // whenever the page is hidden.
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') save();
-  });
+  // whenever the page is hidden. The first save is the run itself, as signed.
+  document.addEventListener('visibilitychange', onHidden);
   window.addEventListener('pagehide', save);
+  if (session.recorded.length === 0 && session.state.tick === 0) save();
+
+  const almanac = createAlmanac(hud.root, () => session.state.sector);
+  const map = createMapPanel(hud.root, () => session.state.sector, () => session.state.ship.docked ?? session.state.flight?.to ?? -1, (place) => almanac.show(`#l${place}`));
+  const logbook = createLogbook(hud.root);
+  /** The logbook is read at the captain's desk: walk there, then it opens (SPEC 8.11, 2.1). */
+  const logbookAtDesk = () => {
+    queue.push({ c: 'man', who: 1, station: 'desk' });
+    pendingLog = true;
+  };
 
   const canvas = document.createElement('canvas');
   hud.canvasHost.appendChild(canvas);
@@ -100,6 +146,21 @@ export function startApp(root: HTMLElement): void {
     state: () => session.state,
     layout: () => layout,
     command: (cmd) => queue.push(cmd),
+    open: () => {
+      pendingLog = true;
+    },
+    key: (k) => {
+      if (k === 'map') map.isOpen() ? map.close() : map.open();
+      else if (k === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
+      else {
+        for (const p of [logbook, almanac, map]) if (p.isOpen()) {
+          p.close();
+          return true;
+        }
+        return false;
+      }
+      return true;
+    },
   });
 
   // For scripts (npm run tour): read the run, and find a tile's centre on the canvas to click.
@@ -113,7 +174,7 @@ export function startApp(root: HTMLElement): void {
     },
   };
 
-  startLoop({
+  stopLoop = startLoop({
     state: () => session.state,
     commands: () => {
       for (const cmd of queue.splice(0)) {
@@ -141,6 +202,14 @@ export function startApp(root: HTMLElement): void {
       drawScene(ctx, plan, layout, s, { hover: input.hover(), alpha, now: performance.now() });
       hud.update(s, plan);
       input.refresh();
+      // The captain has sat down at the desk: the logbook opens.
+      const t = s.people[0]?.task;
+      if (pendingLog && t?.kind === 'man' && t.station === 'desk' && t.doing) {
+        pendingLog = false;
+        logbook.open(s);
+      } else if (pendingLog && (!t || t.kind !== 'man' || t.station !== 'desk')) {
+        pendingLog = queue.length > 0;
+      }
     },
   });
 }

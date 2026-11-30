@@ -2,6 +2,7 @@
 // swallowed. The store is passed in, so tests can use a stand-in.
 
 import { decodeSave, encodeSave, type Loaded } from '../sim/save.ts';
+import type { Setup } from '../sim/setup.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
 
 export const RUN_KEY = 'deadhead/run';
@@ -45,5 +46,28 @@ export function deleteRun(store: Store | null): void {
     store?.removeItem(RUN_KEY);
   } catch {
     // Nothing to do: the slot is gone or never was.
+  }
+}
+
+export const SETTINGS_KEY = 'deadhead/settings';
+
+/** The last form used (SPEC 4.5), or null. A broken or foreign record is ignored. */
+export function loadLastSetup(store: Store | null): Setup | null {
+  try {
+    const text = store?.getItem(SETTINGS_KEY);
+    if (!text) return null;
+    const r = JSON.parse(text) as { lastSetup?: Setup };
+    const s = r.lastSetup;
+    return s && typeof s.seed === 'string' && s.applicant && s.sector ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastSetup(store: Store | null, setup: Setup): void {
+  try {
+    store?.setItem(SETTINGS_KEY, JSON.stringify({ lastSetup: setup }));
+  } catch {
+    // Settings are a convenience: a failure to keep them costs only the form's defaults next time.
   }
 }

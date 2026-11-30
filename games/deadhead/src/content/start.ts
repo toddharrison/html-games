@@ -1,41 +1,23 @@
-// How an M0 run starts, and the two points of the scripted first flight (SPEC 19.1, 9.5). From M1a the
-// sector's history supplies the places, the year, the ship's name and her components' condition (SPEC 4.5,
-// 8.11); until then they are set here.
+// How a run starts (SPEC 4.5): the sector's history supplies the port, the year, the ship, her name, and
+// her components' condition (SPEC 8.11); these are the rest.
 
-import type { ComponentId } from './ships/format.ts';
+/** SPEC 11.4: the backgrounds open from the first run, and the skills each starts with. Edges and first
+ * contacts come with crew (M2) and contacts (M5). */
+export const BACKGROUNDS = {
+  mechanic: { mechanics: 3, piloting: 1, cooking: 1 },
+  exSoldier: { fighting: 3, gunnery: 2, piloting: 1 },
+  exSmuggler: { piloting: 3, talking: 2, mechanics: 1 },
+  purser: { talking: 3, medicine: 1, piloting: 1 },
+} as const;
 
-export interface RouteData {
-  from: string;
-  to: string;
-  /** Game hours at full speed with the helm manned. M0. */
-  hours: number;
-}
-
-/** Places are named in the text table as `place.<id>`. */
-export const ROUTES: RouteData[] = [
-  { from: 'haddon', to: 'pells', hours: 6 },
-  { from: 'pells', to: 'haddon', hours: 6 },
-];
+export const SKILLS = ['fighting', 'gunnery', 'piloting', 'talking', 'mechanics', 'cooking', 'medicine'] as const;
 
 export const START = {
   plan: 'dray',
-  shipName: 'Second Wind',
-  place: 'haddon',
-  year: 211,
   /** The hour of day 1 the run begins. */
   hour: 8,
   /** Used spares aboard (SPEC 8.6). M0. */
   spares: 2,
-  captain: { mechanics: 2, piloting: 2 },
-  /** Condition and ceiling, 0-100. M0 (from M1a her past sets them, SPEC 8.11). */
-  components: {
-    drive: [62, 85],
-    reactor: [71, 88],
-    lifeSupport: [80, 90],
-    helm: [77, 92],
-    sensors: [68, 85],
-    comms: [55, 80],
-    hull: [70, 86],
-    cargoGear: [58, 84],
-  } satisfies Record<ComponentId, [number, number]>,
+  /** The captain's age on signing. M1a. */
+  captainAge: 34,
 };

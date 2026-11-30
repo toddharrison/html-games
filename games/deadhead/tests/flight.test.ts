@@ -7,30 +7,35 @@ import { applyCommand } from '../src/sim/commands.ts';
 import { hashValue } from '../src/sim/hash.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
 import { STREAMS } from '../src/sim/rng.ts';
-import { band, driveThrust, part, points } from '../src/sim/ship.ts';
+import { route } from '../src/sim/flight.ts';
+import { driveThrust, part, points } from '../src/sim/ship.ts';
+import { destinations } from '../src/sim/tasks.ts';
 import { replay, step } from '../src/sim/step.ts';
 import { playFirstFlight } from '../src/tools/firstFlight.ts';
 
 describe('the first flight', () => {
   const helm = playFirstFlight('flight', { helm: true, repair: true });
+  const to = (helm.recorded[1]!.cmd as { to: number }).to;
 
   it('casts off, has its fault, is repaired, and docks at the far end', () => {
     const s = helm.state;
     expect(s.flight).toBeNull();
-    expect(s.ship.docked).toBe('pells');
+    expect(s.ship.docked).toBe(to);
     expect(s.log.map((l) => l.key)).toEqual(['log.start', 'log.depart', 'log.fault', 'log.repaired', 'log.arrive']);
     expect(s.ship.spares).toBe(1);
     expect(s.alerts).toEqual([]);
     expect(s.saveMarks).toBe(3);
   });
 
-  it('takes about six hours at the helm, and 10% more on the autopilot', () => {
+  it('takes the route\'s hours at the helm (a little more for the repair), and 10% more on the autopilot', () => {
     const hours = (s: typeof helm.state, from: number) => (s.time - from) / HOUR;
-    const start = newGame('x').time;
+    const fresh = newGame('flight');
+    const start = fresh.time;
     const manned = hours(helm.state, start);
     const auto = hours(playFirstFlight('flight', { helm: false, repair: true }).state, start);
-    expect(manned).toBeGreaterThan(6);
-    expect(manned).toBeLessThan(6.2);
+    const planned = route(fresh, fresh.ship.docked!, to)!.hours;
+    expect(manned).toBeGreaterThan(planned);
+    expect(manned).toBeLessThan(planned * 1.04);
     expect(auto / manned).toBeGreaterThan(1.07);
     expect(auto / manned).toBeLessThan(1.12);
   });
@@ -49,7 +54,6 @@ describe('the first flight', () => {
 
   it('wears the drive as it runs', () => {
     expect(part(helm.state, 'drive').condition).toBeLessThan(part(newGame('flight'), 'drive').condition);
-    expect(band(part(helm.state, 'drive').condition)).toBe('worn');
   });
 });
 
@@ -57,7 +61,7 @@ describe('the fault', () => {
   it('comes 30-60% of the way, drops to action pace, and pauses with an alert', () => {
     for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
       const s = newGame(seed);
-      applyCommand(s, { c: 'depart', who: CAPTAIN, to: 'pells' });
+      expect(applyCommand(s, { c: 'depart', who: CAPTAIN, to: destinations(s)[0]! })).toBe(true);
       while (!s.flight) step(s);
       const f = s.flight;
       expect(f.faultAt / f.need).toBeGreaterThanOrEqual(0.3);
@@ -87,12 +91,13 @@ describe('the fault', () => {
 
   it('comes only on the first flight', () => {
     const s = playFirstFlight('twice', { helm: true, repair: true }).state;
-    applyCommand(s, { c: 'depart', who: CAPTAIN, to: 'haddon' });
+    const home = s.sector.start!.port;
+    expect(applyCommand(s, { c: 'depart', who: CAPTAIN, to: home })).toBe(true);
     while (!s.flight) step(s);
     expect(s.flight.faultAt).toBe(-1);
     applyCommand(s, { c: 'pace', pace: 'lapse' });
     while (s.flight) step(s);
-    expect(s.ship.docked).toBe('haddon');
+    expect(s.ship.docked).toBe(home);
     expect(s.alerts).toEqual([]);
   });
 });

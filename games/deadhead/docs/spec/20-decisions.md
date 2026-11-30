@@ -2,6 +2,20 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-11-29: during M1a
+
+| Decision | SPEC |
+|---|---|
+| Ships land: ports are entry / powered / dock by their body (an atmosphere, airless ground, or a station). Decided by user. Wear and the landing itself wait for M3 | 5.4 |
+| The one landing carried two or three peoples: the founders' culture, and the others, who make homes in early colonies; daughter cultures drift by vowel shifts. *Provisional — confirm with user* | 5.2.2, 5.6 |
+| History causes: crowding (room grows a year at a time) sends colonies; finds open works; tax follows debt, moods follow tax, risings follow moods, arms laws follow risings; claims are on places a polity's own people founded; a company that settles an empty system governs it by charter; an outlawed congregation leaves and founds its own polity; raided free ports form a league. Ships are bought on credit (interest 8%; three years' missed interest and the lender takes her). *Provisional — confirm with user* | 5.2 |
+| The start is guaranteed causally: history runs on (up to 40 years) until a lender at a size 3+ port holds a Dray and the sector stands as the form asked; failing that, the sector is remade from `seed/1`, `seed/2`... From the seventh attempt the lender's port may be any size (small 100-year sectors rarely grow a size 3 port); after 20 attempts a sector that has a start is taken even if it misses another SPEC 5.7 rule. *Provisional — confirm with user* | 4.5, 5.7 |
+| The form: a blank name lets the port name the captain; a blank ship name keeps hers (a renaming goes on record); backgrounds give their skills (edges and first contacts wait for M2/M5); the code beside the seed is `S` and one digit per sector option. *Provisional — confirm with user* | 4.5 |
+| Generation takes about 20 ms, not 20 s; the generation screen paces the history to about 9 s, with a skip. *Provisional — confirm with user* (Q19) | 5.2.7, 5.2.8 |
+| The gazetteer shows well-known entries (fame 2+); asked why, it tells causes of fame 1+ and marks the rest as not in the gazetteer. Strictness and corruption are not printed. *Provisional — confirm with user* | 5.8 |
+| Until lanes are flown (M1b), the helm offers every other port in her system at its real distance (12-144 h), so the first flight is a day or more, not M0's 6 h. The logbook is read at the captain's desk: the captain walks there first. *Provisional — confirm with user* (Q20) | 4.5, 8.11, 10 |
+| Law tables: the good "arms" (trade in weapons) is separate from carrying personal arms (`carry`) and ship guns. *Provisional — confirm with user* | 5.3, 13.2 |
+
 ## 2026-11-29: made while building M0 (provisional — confirm with user)
 
 | Decision | SPEC |

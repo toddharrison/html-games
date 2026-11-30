@@ -2,37 +2,23 @@
 // closest to appears in the game's source and data, its text table, package.json, or index.html. The
 // README may name the inspirations as inspirations. Add any term found later to the list below.
 //
-// Generated names join this test when the name generator exists (M1a, SPEC 5.6): a sample of seeds'
-// names is checked against the same list.
+// Generated names join it (SPEC 3.4, 5.6): a sample of seeds' names, every one a sector history gave, is
+// checked against the same list. The list lives in src/content/deny.ts, which the name generator uses too.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { DENY, denied, denyPattern } from '../src/content/deny.ts';
 import { TEXT } from '../src/content/text/text.ts';
+import { generateSector } from '../src/sim/sector/generate.ts';
 
 const root = resolve(import.meta.dirname, '..');
+/** The deny list itself is the one file allowed to spell the terms out. */
+const DENY_FILE = join(root, 'src/content/deny.ts');
 
-/** Whole words or phrases, case-insensitive. Phrases match across any run of whitespace. */
-const BANNED = [
-  // Firefly and Serenity.
-  'firefly', 'serenity', 'browncoat', 'browncoats', 'reaver', 'reavers', 'the alliance', 'independents',
-  "'verse", 'the black', 'gorram', 'blue sun', 'companion', 'companions', 'Reynolds', 'Washburne', 'Kaylee',
-  'Jayne', 'Cobb', 'Inara', 'Serra', 'Tam', 'Shepherd Book', 'Badger', 'Niska', 'Miranda', 'Persephone',
-  'Whitefall', 'Ariel', 'Sihnon', 'Londinium',
-  // Star Wars.
-  'jedi', 'sith', 'the force', 'wookiee', 'hutt', 'tatooine', 'corellia', 'millennium falcon', 'kessel',
-  'hyperdrive', 'lightsaber', 'blaster', 'blasters', 'droid', 'droids', 'the empire', 'the rebellion',
-  // Traveller, FTL, and Elite.
-  'free trader', 'beowulf', 'imperium', 'jump drive', 'zhodani', 'vargr', 'kestrel', 'mantis', 'zoltan',
-  'cobra mk', 'thargoid', 'thargoids',
-];
-
-/** A term as a whole-word pattern. A leading apostrophe counts as part of the word. */
-function pattern(term: string): RegExp {
-  const body = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
-  const start = term.startsWith("'") ? "(?<![\\w'])" : '\\b';
-  return new RegExp(`${start}${body}\\b`, 'i');
-}
+/** Whole words or phrases, case-insensitive (content/deny.ts). */
+const BANNED = DENY;
+const pattern = denyPattern;
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -42,7 +28,7 @@ function files(dir: string): string[] {
 }
 
 describe('originality (SPEC 3.4)', () => {
-  const targets = [...files(join(root, 'src')), join(root, 'package.json'), join(root, 'index.html')];
+  const targets = [...files(join(root, 'src')).filter((f) => f !== DENY_FILE), join(root, 'package.json'), join(root, 'index.html')];
 
   it('looks at the source, the data, package.json, and index.html', () => {
     expect(targets.length).toBeGreaterThan(3);
@@ -77,4 +63,19 @@ describe('originality (SPEC 3.4)', () => {
     expect(pattern("'verse").test("the whole 'verse")).toBe(true);
     expect(pattern("'verse").test('the universe')).toBe(false);
   });
+
+  it('every name a sample of sectors generates', () => {
+    for (const seed of ['orig-1', 'orig-2', 'orig-3', 'orig-4', 'orig-5']) {
+      const s = generateSector(seed);
+      const names = [
+        ...s.people.map((p) => `${p.given} ${p.family}`), ...s.places.flatMap((p) => p.names.map((n) => n.name)),
+        ...s.polities.flatMap((p) => p.names.map((n) => n.name)), ...s.orgs.flatMap((o) => o.names.map((n) => n.name)),
+        ...s.ships.flatMap((x) => x.names.map((n) => n.name)), ...s.systems.map((y) => y.name), ...s.bodies.map((b) => b.name),
+        ...s.cultures.map((c) => c.name),
+      ];
+      expect(names.length).toBeGreaterThan(200);
+      for (const n of names) expect(denied(n), `${seed}: ${n}`).toBe(false);
+      for (const p of s.polities) for (const n of p.names) expect(denied(n.name, true), `${seed}: ${n.name}`).toBe(false);
+    }
+  }, 10000);
 });

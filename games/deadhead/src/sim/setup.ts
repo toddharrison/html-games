@@ -1,0 +1,60 @@
+// The setup form (SPEC 4.5): the lender's application, as data. A mode is a preset that fills it in; the
+// sector part is an input to generation, so the same seed and form give the same sector. The form's
+// choices are saved in GameState and shown as a short code beside the seed.
+
+import { BACKGROUNDS } from '../content/start.ts';
+import type { SectorForm } from './sector/types.ts';
+
+export type Background = keyof typeof BACKGROUNDS;
+
+export interface Setup {
+  seed: string;
+  applicant: {
+    /** Blank: the sector names the captain, in the start port's tongue. */
+    name: string;
+    background: Background;
+    /** Blank: she keeps the name she has. */
+    shipName: string;
+    shipClass: 'dray';
+  };
+  sector: SectorForm;
+}
+
+/** The Free and Clear preset (SPEC 4.4): every line as tested. */
+export function presetSetup(seed: string): Setup {
+  return {
+    seed,
+    applicant: { name: '', background: 'mechanic', shipName: '', shipClass: 'dray' },
+    sector: { size: 'standard', settled: 'standard', years: 200, temper: 'mixed', start: 'asLeft' },
+  };
+}
+
+/** Each sector option's choices, in the order the code numbers them. */
+export const SECTOR_OPTIONS = {
+  size: ['small', 'standard', 'large'],
+  settled: ['sparse', 'standard', 'crowded'],
+  years: [100, 200, 300],
+  temper: ['peaceful', 'mixed', 'warTorn'],
+  start: ['asLeft', 'peace', 'war'],
+} as const;
+
+const ORDER = ['size', 'settled', 'years', 'temper', 'start'] as const;
+
+/** The short code for the sector part of the form ('S11100'): one digit an option. */
+export function setupCode(s: Setup): string {
+  return `S${ORDER.map((k) => String(Math.max(0, (SECTOR_OPTIONS[k] as readonly (string | number)[]).indexOf(s.sector[k])))).join('')}`;
+}
+
+/** Read a code back into the sector part of a form; null if it isn't one. */
+export function sectorFromCode(code: string): SectorForm | null {
+  const m = /^S([0-2])([0-2])([0-2])([0-2])([0-2])$/i.exec(code.trim());
+  if (!m) return null;
+  const pick = <K extends (typeof ORDER)[number]>(k: K, i: number) => SECTOR_OPTIONS[k][Number(m[i + 1])]!;
+  return { size: pick('size', 0), settled: pick('settled', 1), years: pick('years', 2), temper: pick('temper', 3), start: pick('start', 4) } as SectorForm;
+}
+
+/** Is this form the preset's (apart from the seed and the applicant's names)? A changed form is custom (SPEC 4.5). */
+export function isPreset(s: Setup): boolean {
+  const p = presetSetup(s.seed);
+  return setupCode(s) === setupCode(p) && s.applicant.background === p.applicant.background;
+}

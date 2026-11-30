@@ -1,6 +1,6 @@
 # 21. Open questions
 
-Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q18**. Answered and removed: Q4.
+Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q21**. Answered and removed: Q4.
 
 | Q | Question | Taken for now |
 |---|---|---|
@@ -20,3 +20,6 @@ Each has the option taken for now, so work isn't blocked. Answer one by moving i
 | Q15 | How long should a Free and Clear run take? | Aim for 3–5 hours; set the mortgage from the bot's report and a playtest (SPEC 7.3) |
 | Q16 | Action pace is real time at 1x (SPEC 4.3), so any work an incident asks for costs the player real minutes. How long should incident work be, or should work in action pace run faster than the clock? | M0's repair is 2 game minutes and an unfixed fault shuts the drive down after 5; playtest, then set them (FEATURES §9) |
 | Q17 | In port the clock moves only when time is spent (SPEC 4.3), but walking the deck in port needs action pace. Does action pace run in port, and is its time charged? | M0: action pace runs in port as in flight; lapse is refused in port. Settle with the port screens (M1b) |
+| Q18 | The sweep's scale against SPEC 5.2.7: polities over a history run 3-10 (median 6) against 8-15; chronicle entries 1,100-2,000 (median 1,520) against 1,500-4,000; people, ships, and governments are in range. Raise the churn of polities and the depth of entries? | Built as is, not retuned (FEATURES §13) |
+| Q19 | Generation takes about 20 ms, not up to 20 s. Is a paced 9-second watch with a skip right, or should the history be deeper until it takes its time? | Paced 9 s with a skip (FEATURES §15) |
+| Q20 | In-system trips are 0.5-6 days (SPEC 5.1), so the first flight can run a day or more (13 h on golden-1, up to 6 days) where M0's was 6 h. Keep, or start next to a port a few hours off? | Keep the real distances; the lapse makes it about a minute at 1 h/s |

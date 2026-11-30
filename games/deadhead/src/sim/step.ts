@@ -7,6 +7,7 @@ import { stepLength } from './clock.ts';
 import { getPlan } from './deck.ts';
 import { flightStep, shipStep } from './flight.ts';
 import { newGame } from './newGame.ts';
+import type { Setup } from './setup.ts';
 import type { GameState, Recorded } from './state.ts';
 import { tasksStep } from './tasks.ts';
 import { walkStep } from './walk.ts';
@@ -42,6 +43,6 @@ export function run(s: GameState, commands: readonly Recorded[], ticks: number):
 }
 
 /** A whole run from its seed. */
-export function replay(seed: string, commands: readonly Recorded[], ticks: number): GameState {
-  return run(newGame(seed), commands, ticks);
+export function replay(setup: Setup | string, commands: readonly Recorded[], ticks: number): GameState {
+  return run(newGame(setup), commands, ticks);
 }

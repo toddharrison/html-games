@@ -12,7 +12,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
-    "tour": "node scripts/tour.mjs"
+    "tour": "node scripts/tour.mjs",
+    "sector": "node scripts/sector.ts",
+    "sweep": "vitest run --config vitest.sweep.config.ts"
   },
   "devDependencies": {
     "@html-games/sound": "*",

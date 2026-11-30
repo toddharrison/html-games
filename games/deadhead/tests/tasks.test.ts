@@ -5,12 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { FAULT } from '../src/content/tuning.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { getPlan } from '../src/sim/deck.ts';
-import { manned } from '../src/sim/flight.ts';
+import { manned, route } from '../src/sim/flight.ts';
+import { nameAt } from '../src/sim/sector/tell.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
-import { part } from '../src/sim/ship.ts';
+import { band, part, points } from '../src/sim/ship.ts';
 import type { GameState, Node } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
-import { rateTenths } from '../src/sim/tasks.ts';
+import { destinations, rateTenths } from '../src/sim/tasks.ts';
 import { clickFor, hoverText, targetAt } from '../src/ui/targets.ts';
 
 const plan = getPlan('dray');
@@ -23,7 +24,7 @@ function steps(s: GameState, n: number): GameState {
 function withFault(seed: string): GameState {
   const s = newGame(seed);
   s.ship.docked = null;
-  s.flight = { from: 'haddon', to: 'pells', done: 0, need: 1e12, faultAt: -1 };
+  s.flight = { from: 0, to: 1, done: 0, need: 1e12, faultAt: -1 };
   part(s, 'drive').fault = { kind: 'coolantLine', age: 0, done: 0, need: FAULT.repairDs * 10 };
   s.alerts.push({ id: 1, kind: 'fault', component: 'drive' });
   return s;
@@ -75,6 +76,7 @@ describe('tasks', () => {
 
   it('a repair takes its work at the captain rate (skill 2: 1.0x), uses a spare, and leaves a patch', () => {
     const s = withFault('rate');
+    s.people[0]!.skills.mechanics = 2;
     const w = { deck: 1, x: 7, y: 32 };
     s.people[0]!.at = w;
     applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' });
@@ -104,13 +106,15 @@ describe('the station menu and hover text (SPEC 18.3)', () => {
     const t = targetAt(s, plan, { deck: 0, x: 7, y: 3 })!;
     expect(t.kind).toBe('station');
     const what = clickFor(s, plan, t) as { menu: { label: string; cmd: unknown }[] };
-    expect(what.menu.map((m) => m.label)).toEqual(['Take the helm', "Cast off for Pell's Rest, 6 hours out", 'Walk here']);
+    const ports = destinations(s).map((to) => `Cast off for ${nameAt(s.sector, `#l${to}`)}, ${route(s, s.ship.docked!, to)!.hours} hours out`);
+    expect(ports.length).toBeGreaterThan(0);
+    expect(what.menu.map((m) => m.label)).toEqual(['Take the helm', ...ports, 'Walk here']);
   });
 
   it('casting off is refused under way, with the reason', () => {
     const f = newGame('underway');
     f.ship.docked = null;
-    f.flight = { from: 'haddon', to: 'pells', done: 0, need: 100, faultAt: -1 };
+    f.flight = { from: 0, to: 1, done: 0, need: 100, faultAt: -1 };
     const what = clickFor(f, plan, targetAt(f, plan, { deck: 0, x: 7, y: 3 })!) as { menu: { cmd: unknown; why?: string }[] };
     expect(what.menu.find((m) => m.cmd === null)?.why).toBe('why.notDocked');
   });
@@ -136,9 +140,10 @@ describe('the station menu and hover text (SPEC 18.3)', () => {
   it('shows exact condition only with the engine console manned', () => {
     const t = newGame('exact');
     const drive = { kind: 'component' as const, id: 'drive' as const, at: { deck: 1, x: 6, y: 34 } };
-    expect(hoverText(t, plan, drive)).toBe('Drive: worn. Click to work on it.');
+    const d = part(t, 'drive');
+    expect(hoverText(t, plan, drive)).toBe(`Drive: ${band(d.condition)}. Click to work on it.`);
     applyCommand(t, { c: 'man', who: CAPTAIN, station: 'engine' });
     steps(t, 600);
-    expect(hoverText(t, plan, drive)).toBe('Drive: worn, 62 of 85. Click to work on it.');
+    expect(hoverText(t, plan, drive)).toBe(`Drive: ${band(d.condition)}, ${points(d.condition)} of ${points(d.ceiling)}. Click to work on it.`);
   });
 });

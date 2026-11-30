@@ -11,15 +11,15 @@ This game is one workspace in the html-games monorepo. The repo-wide rules (layo
 4. Then the code.
 
 ## Status
-**M0 (the deck) is built** (2026-11-29, uncommitted): the workspace, the guards, RNG streams, the fixed step and commands, the Dray's deck plan drawn, walking, stations, one scripted flight with a drive fault and a repair, saves, and two golden replays. What exists is in [docs/FEATURES.md](docs/FEATURES.md). The next step is M1a (SPEC 19.1): write its checklist first. Commands: `npm run dev|test|typecheck|build|tour -w deadhead`. Stack: TypeScript 7, Vite 8, Vitest 5, fast-check 4, no game framework, no runtime dependencies; `@html-games/sound` is the one import from outside this folder. Snowline ([games/snowline/](../snowline/)) is the model for project setup, layers, and tooling.
+**M0 (the deck) is built** (2026-11-29, `f6c711d`): the workspace, the guards, RNG streams, the fixed step and commands, the Dray's deck plan drawn, walking, stations, one scripted flight with a drive fault and a repair, saves, and two golden replays. **M1a (the sector) is built** (uncommitted): a sector's history simulated from a seed (`src/sim/sector/`), `npm run sector`, `npm run sweep`, the application form, the generation screen, the chart, the gazetteer, the logbook. The user reads chronicles before M1b; state in [docs/TODO.md](docs/TODO.md). What exists is in [docs/FEATURES.md](docs/FEATURES.md). Commands: `npm run dev|test|typecheck|build|tour|sector|sweep -w deadhead`. Stack: TypeScript 7, Vite 8, Vitest 5, fast-check 4, no game framework, no runtime dependencies; `@html-games/sound` is the one import from outside this folder. Snowline ([games/snowline/](../snowline/)) is the model for project setup, layers, and tooling.
 
 ## Source of truth
 - **The spec** is the design. A README is a short public summary; if they disagree, the spec wins.
-- A design decision made in conversation goes into the section file it changes and a dated row in `docs/spec/20-decisions.md`. Open questions are in `docs/spec/21-questions.md` (next: Q18).
+- A design decision made in conversation goes into the section file it changes and a dated row in `docs/spec/20-decisions.md`. Open questions are in `docs/spec/21-questions.md` (next: Q21).
 - Sections marked *phase 2* are frames: do a design pass with the user before building them.
 
 ## Rules that are easy to break
-- **Originality (SPEC 3).** No names, coined terms, signature devices, or looks from *Firefly*, *Serenity*, *Star Wars*, *Traveller*, *FTL*, or *Elite*, in the game, its data, or `package.json`. `tests/originality.test.ts` enforces a banned list; add to it.
+- **Originality (SPEC 3).** No names, coined terms, signature devices, or looks from *Firefly*, *Serenity*, *Star Wars*, *Traveller*, *FTL*, or *Elite*, in the game, its data, or `package.json`. `tests/originality.test.ts` enforces the deny list in `src/content/deny.ts` (the name generator uses it too); add to it there.
 - **Layers (SPEC 17.2).** `src/sim/` and `src/content/` never import from `render/`, `ui/`, `platform/`, or `tools/`, and use no browser API. The whole game runs in Node.
 - **Determinism (SPEC 17.3).** In `sim/` and `content/`: no `Math.random`, `Date`, `performance`, transcendental `Math` calls, or `**`. Randomness comes from a named stream in `sim/rng.ts`, one per system. Entities in ID order; nothing depends on `Set`/`Map`/key order. `GameState` is plain JSON. `tests/determinism-guard.test.ts` enforces this.
 - **The UI issues commands; only the sim changes state (SPEC 17.4).**

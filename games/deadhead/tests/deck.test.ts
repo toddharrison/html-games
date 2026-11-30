@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { DRAY } from '../src/content/ships/dray.ts';
 import type { DeckPlanData } from '../src/content/ships/format.ts';
-import { START } from '../src/content/start.ts';
+import { newGame } from '../src/sim/newGame.ts';
 import { canStand, compilePlan, getPlan, index, roomAt, stationAt, tileAt } from '../src/sim/deck.ts';
 import { reachable } from '../src/sim/path.ts';
 
@@ -53,7 +53,7 @@ describe('the Dray (SPEC 8.9)', () => {
       const [dx, dy] = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] }[w.facing];
       expect(plan.componentOn[index(plan, { deck: w.deck, x: w.x + dx!, y: w.y + dy! })], c.id).toBe(c.id);
     }
-    expect(plan.components.map((c) => c.id).sort()).toEqual(Object.keys(START.components).sort());
+    expect(plan.components.map((c) => c.id).sort()).toEqual(newGame('deck').ship.components.map((c) => c.id).sort());
   });
 
   it('joins its ladders tile to tile between the decks', () => {

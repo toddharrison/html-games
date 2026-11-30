@@ -2,7 +2,6 @@
 // drops the first, but work done on a repair stays on the fault. Manning a station has no end.
 
 import type { ComponentId } from '../content/ships/format.ts';
-import { ROUTES } from '../content/start.ts';
 import { RATE_TENTHS_AT_ZERO, RATE_TENTHS_PER_SKILL } from '../content/tuning.ts';
 import { component, station, type Plan } from './deck.ts';
 import { route, startFlight } from './flight.ts';
@@ -51,7 +50,7 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
       t.doing = true;
       if (t.kind === 'depart') {
         p.task = { kind: 'man', station: t.station, doing: true };
-        if (s.ship.docked && route(s.ship.docked, t.to)) startFlight(s, t.to);
+        if (s.ship.docked !== null && route(s, s.ship.docked, t.to)) startFlight(s, t.to);
         return;
       }
     }
@@ -69,8 +68,8 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
 
 /** What can be done at a station or a component, for the menu (SPEC 18.3). `why` is a text key. */
 export interface Choice {
-  act: 'man' | 'depart' | 'repair';
-  to?: string;
+  act: 'man' | 'depart' | 'repair' | 'read';
+  to?: number;
   ok: boolean;
   why?: string;
 }
@@ -81,10 +80,12 @@ export function stationChoices(s: GameState, plan: Plan, id: string): Choice[] {
   if (st.kind === 'helm') {
     const out: Choice[] = [{ act: 'man', ok: true }];
     for (const to of destinations(s)) out.push({ act: 'depart', to, ok: true });
-    if (!s.ship.docked) out.push({ act: 'depart', ok: false, why: 'why.notDocked' });
+    if (s.ship.docked === null) out.push({ act: 'depart', ok: false, why: 'why.notDocked' });
     return out;
   }
   if (st.kind === 'engine' || st.kind === 'console') return [{ act: 'man', ok: true }];
+  // The logbook is kept at the captain's desk (SPEC 8.11): reading it means sitting there.
+  if (st.kind === 'desk') return [{ act: 'read', ok: true }];
   return [{ act: 'man', ok: true, why: 'why.nothingYet' }];
 }
 
@@ -96,8 +97,12 @@ export function componentChoices(s: GameState, plan: Plan, id: ComponentId): Cho
   return [{ act: 'repair', ok: true }];
 }
 
-/** Where she can sail from where she is docked. */
-export function destinations(s: GameState): string[] {
+/** Where she can sail from where she is docked: the other ports in her system, nearest first (M1a). */
+export function destinations(s: GameState): number[] {
   const from = s.ship.docked;
-  return from ? ROUTES.filter((r) => r.from === from).map((r) => r.to) : [];
+  if (from === null) return [];
+  return s.sector.distances
+    .filter((d) => d.a === from || d.b === from)
+    .sort((a, b) => a.hours - b.hours || Math.min(a.a, a.b) - Math.min(b.a, b.b))
+    .map((d) => (d.a === from ? d.b : d.a));
 }

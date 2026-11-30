@@ -1,0 +1,313 @@
+// The map (SPEC 4.2, 5.1): the sector (systems, the lanes and their days, whose space is whose) and a
+// system (its star, bodies, ports, and the beacons where its lanes leave). Drawn from the sector as it
+// stands, so the generation screen can draw a history being made. A chart on worn paper-green glass.
+// Every owner's colour comes with its name in the key, and every port's approach has its own mark.
+
+import { say } from '../content/text/text.ts';
+import type { Approach, Sector } from '../sim/sector/types.ts';
+
+type Ctx = CanvasRenderingContext2D;
+
+const GLASS = '#0b1410';
+const GRID = 'rgba(120, 190, 140, 0.08)';
+const LANE = 'rgba(160, 210, 170, 0.55)';
+const LANE_DIM = 'rgba(160, 210, 170, 0.12)';
+const TEXT = '#c9e2c4';
+const TEXT_DIM = 'rgba(201, 226, 196, 0.55)';
+const FREE = '#b8b2a0';
+const HOVER = 'rgba(255, 240, 200, 0.9)';
+const HERE = '#f0a43a';
+
+/** A polity's colour: picked by ID from a fixed set, so it doesn't change between frames or runs. */
+export const POLITY_COLOURS = ['#d9734a', '#5aa6d6', '#d6c25a', '#9a7ad6', '#5ad69a', '#d65a8f', '#8fd65a', '#d6a35a', '#5ad6d0', '#c0c0c0'];
+export function polityColour(id: number): string {
+  return id < 0 ? FREE : POLITY_COLOURS[id % POLITY_COLOURS.length]!;
+}
+
+export interface SectorFrame {
+  /** Map units (0-1000 by 0-700) to pixels. */
+  scale: number;
+  ox: number;
+  oy: number;
+}
+
+export function sectorFrame(w: number, h: number): SectorFrame {
+  const scale = Math.min(w / 1000, h / 700);
+  return { scale, ox: (w - 1000 * scale) / 2, oy: (h - 700 * scale) / 2 };
+}
+
+/** The system under a point, or -1. Only charted systems can be found. */
+export function systemAt(s: Sector, f: SectorFrame, px: number, py: number): number {
+  let best = -1;
+  let bestD = 26 * 26;
+  for (const y of s.systems) {
+    if (y.charted < 0) continue;
+    const dx = f.ox + y.x * f.scale - px;
+    const dy = f.oy + y.y * f.scale - py;
+    if (dx * dx + dy * dy < bestD) {
+      best = y.id;
+      bestD = dx * dx + dy * dy;
+    }
+  }
+  return best;
+}
+
+/** Who holds most of a system's living places, or -1 if nobody does. */
+export function systemOwner(s: Sector, system: number): number {
+  const count: number[] = [];
+  let free = 0;
+  for (const p of s.places) {
+    if (p.system !== system || p.abandoned >= 0) continue;
+    if (p.owner < 0) free++;
+    else count[p.owner] = (count[p.owner] ?? 0) + 1;
+  }
+  let best = -1;
+  let n = free;
+  count.forEach((c, id) => {
+    if (c !== undefined && c > n) {
+      best = id;
+      n = c;
+    }
+  });
+  return best;
+}
+
+function glass(ctx: Ctx, w: number, h: number): void {
+  ctx.fillStyle = GLASS;
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = GRID;
+  ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 40) {
+    ctx.beginPath();
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, h);
+    ctx.stroke();
+  }
+  for (let y = 0; y < h; y += 40) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(w, y + 0.5);
+    ctx.stroke();
+  }
+}
+
+export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover?: number; here?: number; showUncharted?: boolean } = {}): SectorFrame {
+  const f = sectorFrame(w, h);
+  glass(ctx, w, h);
+  const at = (x: number, y: number) => [f.ox + x * f.scale, f.oy + y * f.scale] as const;
+  // Lanes, with their days at the middle.
+  ctx.font = `${Math.max(10, Math.round(11 * f.scale * 1.4))}px ui-monospace, monospace`;
+  for (const l of s.lanes) {
+    const a = s.systems[l.a]!;
+    const b = s.systems[l.b]!;
+    if (l.charted < 0 && !o.showUncharted) continue;
+    const [ax, ay] = at(a.x, a.y);
+    const [bx, by] = at(b.x, b.y);
+    ctx.strokeStyle = l.charted >= 0 ? LANE : LANE_DIM;
+    ctx.setLineDash(l.charted >= 0 ? [] : [4, 6]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (l.charted >= 0) {
+      ctx.fillStyle = TEXT_DIM;
+      ctx.textAlign = 'center';
+      ctx.fillText(say('map.days', { n: l.days }), (ax + bx) / 2, (ay + by) / 2 - 4);
+    }
+  }
+  // Systems: a ring in the holder's colour, a dot per living port, the name.
+  const r = Math.max(9, 14 * f.scale * 1.3);
+  for (const y of s.systems) {
+    if (y.charted < 0) continue;
+    const [x, yy] = at(y.x, y.y);
+    const owner = systemOwner(s, y.id);
+    const settled = s.places.some((p) => p.system === y.id && p.abandoned < 0);
+    ctx.fillStyle = settled ? polityColour(owner) : 'rgba(200,200,190,0.25)';
+    ctx.globalAlpha = 0.22;
+    ctx.beginPath();
+    ctx.arc(x, yy, r * 1.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = settled ? polityColour(owner) : TEXT_DIM;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, yy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#f3e7b8';
+    ctx.beginPath();
+    ctx.arc(x, yy, 3, 0, Math.PI * 2);
+    ctx.fill();
+    const ports = s.places.filter((p) => p.system === y.id && p.abandoned < 0);
+    ports.forEach((p, i) => {
+      const a = (i / Math.max(1, ports.length)) * Math.PI * 2;
+      ctx.fillStyle = polityColour(p.owner);
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * r * 1.45, yy + Math.sin(a) * r * 1.45, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    if (o.here !== undefined && s.places[o.here]?.system === y.id) {
+      ctx.strokeStyle = HERE;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, yy, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (o.hover === y.id) {
+      ctx.strokeStyle = HOVER;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x, yy, r + 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = TEXT;
+    ctx.textAlign = 'center';
+    ctx.font = `bold ${Math.max(11, Math.round(13 * f.scale * 1.3))}px ui-sans-serif, sans-serif`;
+    ctx.fillText(y.name, x, yy + r * 2.2 + 10);
+  }
+  return f;
+}
+
+/** A port's approach as a mark: a down-pointing triangle for entry, a square for a powered landing, a ring for a dock. */
+export function approachMark(ctx: Ctx, a: Approach, x: number, y: number, size: number, colour: string): void {
+  ctx.strokeStyle = colour;
+  ctx.fillStyle = colour;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (a === 'entry') {
+    ctx.moveTo(x - size, y - size * 0.7);
+    ctx.lineTo(x + size, y - size * 0.7);
+    ctx.lineTo(x, y + size);
+    ctx.closePath();
+    ctx.fill();
+  } else if (a === 'powered') {
+    ctx.rect(x - size * 0.8, y - size * 0.8, size * 1.6, size * 1.6);
+    ctx.fill();
+  } else {
+    ctx.arc(x, y, size, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+export interface SystemFrame {
+  scale: number;
+  cx: number;
+  cy: number;
+}
+
+export function systemFrame(w: number, h: number): SystemFrame {
+  return { scale: Math.min(w, h) / 2600, cx: w / 2, cy: h / 2 };
+}
+
+/** Where each port of a system is drawn: its mark's centre. Ports close together are stacked so none hides another. */
+export function portPositions(s: Sector, system: number, f: SystemFrame): { place: number; approach: Approach; x: number; y: number }[] {
+  const out: { place: number; approach: Approach; x: number; y: number }[] = [];
+  for (const port of s.ports) {
+    const p = s.places[port.place]!;
+    if (p.system !== system) continue;
+    const x = f.cx + p.x * f.scale + 12;
+    let y = f.cy + p.y * f.scale - 10;
+    while (out.some((q) => Math.abs(q.x - x) < 90 && Math.abs(q.y - y) < 15)) y += 15;
+    out.push({ place: p.id, approach: port.approach, x, y });
+  }
+  return out;
+}
+
+/** The port under a point in the system view, or -1. */
+export function portAt(s: Sector, system: number, f: SystemFrame, px: number, py: number): number {
+  let best = -1;
+  let bestD = 14 * 14;
+  for (const q of portPositions(s, system, f)) {
+    const dx = q.x - px;
+    const dy = q.y - py;
+    if (dx * dx + dy * dy < bestD) {
+      best = q.place;
+      bestD = dx * dx + dy * dy;
+    }
+  }
+  return best;
+}
+
+export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: number, o: { hover?: number; here?: number } = {}): SystemFrame {
+  const f = systemFrame(w, h);
+  glass(ctx, w, h);
+  const sys = s.systems[system]!;
+  const at = (x: number, y: number) => [f.cx + x * f.scale, f.cy + y * f.scale] as const;
+  ctx.fillStyle = '#f3e7b8';
+  ctx.beginPath();
+  ctx.arc(f.cx, f.cy, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.font = '11px ui-sans-serif, sans-serif';
+  for (const id of sys.bodies) {
+    const b = s.bodies[id]!;
+    const [x, y] = at(b.x, b.y);
+    if (b.kind !== 'moon') {
+      ctx.strokeStyle = 'rgba(160, 210, 170, 0.12)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(f.cx, f.cy, Math.hypot(x - f.cx, y - f.cy), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const size = b.kind === 'belt' ? 3 : b.kind === 'moon' ? 3.5 : b.gas > 0 ? 9 : 6;
+    ctx.fillStyle = b.kind === 'belt' ? '#8a8476' : b.quality === 'fair' ? '#6fae6a' : b.quality === 'marginal' ? '#b0a061' : b.gas > 0 ? '#c08a5a' : '#8d7f73';
+    if (b.kind === 'belt') {
+      for (let k = 0; k < 7; k++) {
+        ctx.beginPath();
+        ctx.arc(x + (k - 3) * 5, y + ((k * 7) % 5) - 2, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.arc(x, y, size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (b.atmosphere) {
+      ctx.strokeStyle = 'rgba(150, 200, 255, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, size + 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = TEXT_DIM;
+    ctx.textAlign = 'center';
+    ctx.fillText(b.name, x, y + size + 14);
+  }
+  // Beacons: where the lanes leave, named for where they go.
+  for (const bc of sys.beacons) {
+    const l = s.lanes[bc.lane]!;
+    if (l.charted < 0) continue;
+    const other = s.systems[l.a === system ? l.b : l.a]!;
+    const [x, y] = at(bc.x, bc.y);
+    ctx.strokeStyle = LANE;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y);
+    ctx.lineTo(x, y - 6);
+    ctx.lineTo(x + 6, y);
+    ctx.lineTo(x, y + 6);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = TEXT;
+    ctx.textAlign = x < f.cx ? 'left' : 'right';
+    ctx.fillText(`${other.name}, ${say('map.days', { n: l.days })}`, x + (x < f.cx ? 10 : -10), y + 4);
+  }
+  // Ports, with their approach marks and names.
+  for (const q of portPositions(s, system, f)) {
+    const p = s.places[q.place]!;
+    approachMark(ctx, q.approach, q.x, q.y, 5, polityColour(p.owner));
+    if (o.here === p.id || o.hover === p.id) {
+      ctx.strokeStyle = o.here === p.id ? HERE : HOVER;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = TEXT;
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 12px ui-sans-serif, sans-serif';
+    ctx.fillText(p.names[p.names.length - 1]!.name, q.x + 10, q.y + 4);
+    ctx.font = '11px ui-sans-serif, sans-serif';
+  }
+  return f;
+}

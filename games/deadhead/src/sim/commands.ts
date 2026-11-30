@@ -55,7 +55,7 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
     }
     case 'depart': {
       const p = person(s, cmd.who);
-      if (!p || !s.ship.docked || !route(s.ship.docked, cmd.to)) return false;
+      if (!p || s.ship.docked === null || !route(s, s.ship.docked, cmd.to)) return false;
       return assign(s, p, { kind: 'depart', station: 'helm', to: cmd.to, doing: false });
     }
     case 'repair': {

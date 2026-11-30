@@ -3,6 +3,7 @@
 
 import type { ComponentId } from '../content/ships/format.ts';
 import { say } from '../content/text/text.ts';
+import { sayIn } from './words.ts';
 import { FAULT, MINUTE } from '../content/tuning.ts';
 import { componentAt, component, roomAt, stationAt, station, tileAt, type Plan } from '../sim/deck.ts';
 import { manned, route } from '../sim/flight.ts';
@@ -34,11 +35,11 @@ export function targetAt(s: GameState, plan: Plan, n: Node): Target | null {
 }
 
 /** What a person is doing, in words. */
-export function taskText(plan: Plan, p: Person): string {
+export function taskText(s: GameState, plan: Plan, p: Person): string {
   const t = p.task;
   if (!t) return say(p.path.length > 0 ? 'task.walking' : 'task.none');
   if (t.kind === 'repair') return say(t.doing ? 'task.repair' : 'task.repairGoing', { part: `@part.${t.component}` });
-  if (t.kind === 'depart') return say('task.depart', { place: `@place.${t.to}` });
+  if (t.kind === 'depart') return sayIn(s, 'task.depart', { place: `#l${t.to}` });
   const name = lower(say(`station.${station(plan, t.station)?.kind}`));
   return say(t.doing ? 'task.man' : 'task.going', { station: name });
 }
@@ -55,7 +56,7 @@ export function exactKnown(s: GameState): boolean {
 export function hoverText(s: GameState, plan: Plan, t: Target): string {
   switch (t.kind) {
     case 'person':
-      return say('hover.captain', { task: taskText(plan, s.people.find((p) => p.id === t.id)!) });
+      return say('hover.captain', { task: taskText(s, plan, s.people.find((p) => p.id === t.id)!) });
     case 'station':
       return say('hover.station', { station: `@station.${station(plan, t.id)!.kind}` });
     case 'component': {
@@ -84,6 +85,8 @@ export interface MenuItem {
   cmd: Command | null;
   /** Why it can't be done, when cmd is null. */
   why?: string;
+  /** A panel to open once the command is done (the logbook, once the captain is at the desk). */
+  open?: 'logbook';
 }
 
 /** What a click on a target does: a command straight away, or a menu to pick from. */
@@ -109,10 +112,12 @@ export function clickFor(s: GameState, plan: Plan, t: Target): { cmd: Command } 
           const label =
             st.kind === 'helm' ? say('menu.manHelm') : st.kind === 'engine' ? say('menu.manEngine') : say('menu.man', { station: lower(say(`station.${st.kind}`)) });
           items.push({ label, cmd: { c: 'man', who, station: t.id }, ...(ch.why ? { why: ch.why } : {}) });
+        } else if (ch.act === 'read') {
+          items.push({ label: say('menu.logbook'), cmd: { c: 'man', who, station: t.id }, open: 'logbook' });
         } else if (ch.act === 'depart') {
-          if (ch.ok && ch.to) {
-            const hours = route(s.ship.docked!, ch.to)!.hours;
-            items.push({ label: say('menu.depart', { place: `@place.${ch.to}`, hours }), cmd: { c: 'depart', who, to: ch.to } });
+          if (ch.ok && ch.to !== undefined) {
+            const hours = route(s, s.ship.docked!, ch.to)!.hours;
+            items.push({ label: sayIn(s, 'menu.depart', { place: `#l${ch.to}`, hours }), cmd: { c: 'depart', who, to: ch.to } });
           } else {
             items.push({ label: say('menu.castOff'), cmd: null, why: ch.why ?? '' });
           }

@@ -6,6 +6,7 @@ import { applyCommand } from '../sim/commands.ts';
 import { CAPTAIN, newGame } from '../sim/newGame.ts';
 import type { Command, GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
+import { destinations } from '../sim/tasks.ts';
 
 export interface FlightPlay {
   state: GameState;
@@ -39,7 +40,8 @@ export function playFirstFlight(seed: string, o: FlightOptions): FlightPlay {
   const atHelm = () => captain().task?.kind === 'man' && captain().task?.doing === true;
 
   issue({ c: 'speed', speed: 2 });
-  issue({ c: 'depart', who: CAPTAIN, to: 'pells' });
+  // The nearest port in her system: the first job's short haul (SPEC 4.5).
+  issue({ c: 'depart', who: CAPTAIN, to: destinations(s)[0]! });
   until(() => s.flight !== null);
   if (!o.helm) issue({ c: 'walk', who: CAPTAIN, to: { deck: 0, x: 7, y: 22 } });
   issue({ c: 'pace', pace: 'lapse' });

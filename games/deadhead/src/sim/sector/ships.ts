@@ -1,0 +1,419 @@
+// Ships of note (SPEC 5.2.2, 8.11): built at named yards, bought on credit, captained, renamed, damaged
+// and refitted, captured, lost where it happened, and taken back by their lenders when the money runs out.
+// The captain's own ship is one of these (SPEC 8.11).
+
+import { ORGS, SHIPS } from '../../content/sector.ts';
+import { chance, nextInt, nextRange, pick } from '../rng.ts';
+import { shipName } from './names.ts';
+import { mayTurnPirate } from './orgs.ts';
+import { kill, newPerson, takeOffice, leaveOffice } from './people.ts';
+import type { ComponentPast, ShipClass, ShipOfNote } from './types.ts';
+import { alive, across, hops, lanesOf, livingPlaces, nameOf, placeName, record, ref, weighted, type World } from './world.ts';
+
+const PARTS: ComponentPast[] = ['drive', 'reactor', 'lifeSupport', 'helm', 'sensors', 'comms', 'hull', 'cargoGear'];
+
+export function newShip(w: World, o: { cls: ShipClass; yard: number; at: number; owner: string; built?: number; name?: string }): ShipOfNote {
+  const s = w.s;
+  const owner = o.owner.startsWith('#p') ? s.people[Number(o.owner.slice(2))] : null;
+  const at = o.at >= 0 ? placeName(w, o.at) : '';
+  const sh: ShipOfNote = {
+    id: s.ships.length,
+    names: [{ name: o.name ?? shipName(w, o.cls, { person: owner ? owner.given : '', place: at }), from: o.built ?? w.year }],
+    cls: o.cls, built: o.built ?? w.year, yard: o.yard, entry: -1, owner: o.owner, owners: [], captain: -1, captains: [],
+    at: o.at, lost: -1, lostEntry: -1, wreck: null, loan: null, marks: [], lastRefit: o.built ?? w.year, trouble: -1,
+  };
+  s.ships.push(sh);
+  return sh;
+}
+
+export function setCaptain(w: World, ship: number, who: number): void {
+  const sh = w.s.ships[ship]!;
+  if (sh.captain >= 0) leaveOffice(w, sh.captain, 'captain', ref.ship(ship));
+  sh.captain = who;
+  if (who >= 0) {
+    sh.captains.push({ who, from: w.year });
+    takeOffice(w, who, 'captain', ref.ship(ship));
+  }
+}
+
+/** A ship to carry settlers from a place: a colony ship or a big hauler there, if any. */
+export function findCarrier(w: World, place: number, _to: number): number {
+  const s = w.s;
+  const here = s.ships.filter((sh) => sh.lost < 0 && sh.at === place && (sh.cls === 'colony' || sh.cls === 'bullock'));
+  return here.length ? here.sort((a, b) => (a.cls === 'colony' ? 0 : 1) - (b.cls === 'colony' ? 0 : 1) || a.id - b.id)[0]!.id : -1;
+}
+
+/** The nearest yard to a place (a shipyard works in a place in its system or along charted lanes), or -1. */
+function nearestYard(w: World, place: number): number {
+  const s = w.s;
+  const sys = s.places[place]!.system;
+  let best = -1;
+  let bestD = 99;
+  for (const p of livingPlaces(w)) {
+    if (!p.industries.some((i) => i.kind === 'shipyard')) continue;
+    const d = p.system === sys ? 0 : hops(w, p.system, sys);
+    if (d < 0 || d >= bestD) continue;
+    best = p.id;
+    bestD = d;
+  }
+  return best;
+}
+
+function yardEntry(w: World, yard: number): number {
+  return w.s.places[yard]!.industries.find((i) => i.kind === 'shipyard')?.entry ?? w.s.places[yard]!.entry;
+}
+
+/** A lender at or near a place, for a loan. */
+function lenderNear(w: World, place: number): number {
+  const s = w.s;
+  const sys = s.places[place]!.system;
+  const ls = s.orgs.filter((o) => o.kind === 'lender' && o.ended < 0).map((o) => ({ o, d: s.places[o.base]!.system === sys ? 0 : hops(w, s.places[o.base]!.system, sys) })).filter((x) => x.d >= 0);
+  ls.sort((a, b) => a.d - b.d || a.o.id - b.o.id);
+  return ls.length ? ls[0]!.o.id : -1;
+}
+
+/** A merchant ship ordered from a yard: by a captain on credit, or by a company. */
+function buildMerchant(w: World, place: number): void {
+  const s = w.s;
+  const yard = nearestYard(w, place);
+  if (yard < 0) return;
+  const p = s.places[place]!;
+  const company = s.orgs.find((o) => o.ended < 0 && o.kind === 'company' && (o.trade === 'shipping' || o.trade === 'trading') && o.base === place);
+  const cls = weighted<ShipClass>(w.h, [['dray', 50], ['bullock', 22], ['whippet', 28]]);
+  const byCompany = company && chance(w.h, 1, 2);
+  const captain = newPerson(w, { home: place, trade: 'captain', lean: ['stubborn', 'brave', 'cautious', 'shrewd', 'reckless'] });
+  const owner = byCompany ? ref.org(company.id) : ref.person(captain);
+  const sh = newShip(w, { cls, yard, at: place, owner });
+  const lender = byCompany ? -1 : lenderNear(w, place);
+  const why = byCompany ? company.entry : p.boom >= 0 && p.boomUntil >= w.year ? p.boom : p.crowded >= 0 ? p.crowded : p.industries.length ? p.industries[p.industries.length - 1]!.entry : p.entry;
+  sh.entry = record(
+    w,
+    lender >= 0 ? 'built.loan' : 'built',
+    { ship: ref.ship(sh.id), cls: `@class.${cls}`, yard: ref.place(yard), owner, person: ref.person(captain), org: lender >= 0 ? ref.org(lender) : '' },
+    [yardEntry(w, yard), why],
+    1,
+    [captain],
+  );
+  sh.owners.push({ ref: owner, from: w.year, entry: sh.entry });
+  setCaptain(w, sh.id, captain);
+  if (lender >= 0) sh.loan = { lender, owed: ORGS.shipPrice[cls]!, entry: sh.entry, missed: 0 };
+}
+
+/** A navy cutter for a polity that needs one. */
+function buildCutter(w: World, polity: number, cause: number): void {
+  const s = w.s;
+  const g = s.polities[polity]!;
+  const yard = nearestYard(w, g.capital);
+  if (yard < 0) return;
+  const sh = newShip(w, { cls: 'cutter', yard, at: g.capital, owner: ref.polity(polity) });
+  sh.entry = record(w, 'built.cutter', { ship: ref.ship(sh.id), yard: ref.place(yard), polity: ref.polity(polity) }, [cause, yardEntry(w, yard)], 1);
+  sh.owners.push({ ref: sh.owner, from: w.year, entry: sh.entry });
+  setCaptain(w, sh.id, newPerson(w, { home: g.capital, trade: 'officer', lean: ['brave', 'loyal', 'proud'] }));
+}
+
+/** Lose a ship where she is: her captain and crew with her. */
+export function loseShip(w: World, ship: number, how: string, cause: number, where: { system: number; place: number; lane: number }, slots: Record<string, string | number> = {}): number {
+  const sh = w.s.ships[ship]!;
+  const e = record(
+    w,
+    `lost.${how}`,
+    { ship: ref.ship(ship), system: ref.system(where.system), place: where.place >= 0 ? ref.place(where.place) : '', person: sh.captain >= 0 ? ref.person(sh.captain) : '', ...slots },
+    [cause],
+    2,
+  );
+  sh.lost = w.year;
+  sh.lostEntry = e;
+  sh.wreck = where;
+  sh.at = -1;
+  if (sh.captain >= 0 && alive(w.s.people[sh.captain]!)) {
+    const c = sh.captain;
+    leaveOffice(w, c, 'captain', ref.ship(ship));
+    sh.captain = -1;
+    kill(w, c, 'withShip', e, 2, { ship: ref.ship(ship) });
+  }
+  return e;
+}
+
+/** Change hands: the owner's record, an optional new name, and where she now lies. */
+export function changeHands(w: World, ship: number, owner: string, entry: number, at: number, rename: boolean, renameCause = entry): void {
+  const sh = w.s.ships[ship]!;
+  sh.owner = owner;
+  sh.owners.push({ ref: owner, from: w.year, entry });
+  if (at >= 0) sh.at = at;
+  sh.loan = null;
+  sh.trouble = -1;
+  if (rename) {
+    const before = nameOf(sh);
+    const person = owner.startsWith('#p') ? w.s.people[Number(owner.slice(2))]! : null;
+    const name = shipName(w, sh.cls, { person: person ? person.given : '', place: sh.at >= 0 ? placeName(w, sh.at) : '' });
+    sh.names.push({ name, from: w.year });
+    record(w, 'renamed', { ship: ref.ship(ship), was: before, name }, [renameCause], 1);
+  }
+}
+
+/** Pirates take her: her captain may die, and she sails for the band under another name. */
+export function takeShip(w: World, ship: number, band: number, entry: number): void {
+  const sh = w.s.ships[ship]!;
+  const o = w.s.orgs[band]!;
+  if (sh.captain >= 0 && alive(w.s.people[sh.captain]!) && chance(w.h, 1, 2)) {
+    const c = sh.captain;
+    leaveOffice(w, c, 'captain', ref.ship(ship));
+    sh.captain = -1;
+    kill(w, c, 'pirates', entry, 2, { org: ref.org(band) });
+  } else if (sh.captain >= 0) {
+    leaveOffice(w, sh.captain, 'captain', ref.ship(ship));
+    sh.captain = -1;
+  }
+  changeHands(w, ship, ref.org(band), entry, o.base, chance(w.h, 2, 3));
+  setCaptain(w, ship, newPerson(w, { home: o.base, trade: 'pirate', lean: ['reckless', 'cruel', 'brave'], org: band }));
+}
+
+/** SPEC 5.2.3, for ships: new hulls, a year's work, accidents, refits, debts, sales, the end. */
+export function shipsYear(w: World): void {
+  const s = w.s;
+  // New merchant ships where places are big enough to keep them.
+  const merchants = s.ships.filter((sh) => sh.lost < 0 && sh.cls !== 'cutter' && sh.cls !== 'colony').length;
+  for (const p of livingPlaces(w)) {
+    if (merchants >= SHIPS.maxMerchants || p.pop < 3000) continue;
+    const here = s.ships.filter((sh) => sh.lost < 0 && sh.at === p.id && sh.cls !== 'cutter').length;
+    if (here * SHIPS.perPeople < p.pop && chance(w.h, 1, 6)) buildMerchant(w, p.id);
+  }
+  // Navies at war or under threat commission cutters of note.
+  for (const g of s.polities) {
+    if (g.fell >= 0) continue;
+    const war = s.wars.find((x) => x.ended < 0 && (x.a === g.id || x.b === g.id));
+    const cutters = s.ships.filter((sh) => sh.lost < 0 && sh.owner === ref.polity(g.id) && sh.cls === 'cutter').length;
+    if (cutters < 1 + Math.floor(g.navy / 40) && (war || cutters === 0) && chance(w.h, 1, 3)) buildCutter(w, g.id, war ? war.entry : g.entry);
+  }
+  const count = s.ships.length;
+  for (let i = 0; i < count; i++) {
+    const sh = s.ships[i]!;
+    if (sh.lost >= 0) continue;
+    shipYear(w, sh.id);
+  }
+}
+
+function shipYear(w: World, id: number): void {
+  const s = w.s;
+  const sh = s.ships[id]!;
+  const at = s.places[sh.at];
+  if (!at) return;
+  const age = w.year - sh.built;
+  // A captain gone: the owner finds another, or the ship passes on.
+  if (sh.captain < 0 || !alive(s.people[sh.captain]!)) {
+    if (sh.captain >= 0) sh.captain = -1;
+    captainLost(w, id);
+    if (sh.lost >= 0) return;
+  }
+  // The end of a long life.
+  if (age >= SHIPS.scrapAge && chance(w.h, SHIPS.scrap, 100) && sh.cls !== 'colony') {
+    const e = record(w, 'scrapped', { ship: ref.ship(id), place: ref.place(sh.at), age }, [sh.lastRefit > sh.built ? lastRefitEntry(w, id) : sh.entry], 1);
+    sh.lost = w.year;
+    sh.lostEntry = e;
+    sh.at = -1;
+    if (sh.captain >= 0) {
+      leaveOffice(w, sh.captain, 'captain', ref.ship(id));
+      sh.captain = -1;
+    }
+    return;
+  }
+  if (sh.cls === 'colony' && age > 90 && chance(w.h, 1, 8)) {
+    const e = record(w, 'hulked', { ship: ref.ship(id), place: ref.place(sh.at) }, [sh.entry], 2);
+    sh.lost = w.year;
+    sh.lostEntry = e;
+    sh.at = -1;
+    return;
+  }
+  // Accidents: more with age, fewer after a refit.
+  const odds = SHIPS.accident + Math.max(0, age - 20) * SHIPS.accidentAge - (w.year - sh.lastRefit < 5 ? 20 : 0);
+  if (nextInt(w.h, 1000) < odds) {
+    const part = pick(w.h, PARTS);
+    const lanes = lanesOf(w, at.system).filter((l) => l.charted >= 0);
+    const lane = lanes.length && chance(w.h, 1, 2) ? pick(w.h, lanes) : null;
+    const cause = sh.trouble >= 0 ? sh.trouble : w.year - sh.lastRefit > SHIPS.refitEvery ? (sh.lastRefit > sh.built ? lastRefitEntry(w, id) : sh.entry) : sh.entry;
+    if (chance(w.h, SHIPS.lostInAccident, 100)) {
+      const where = lane ? { system: across(lane, at.system), place: -1, lane: lane.id } : { system: at.system, place: -1, lane: -1 };
+      loseShip(w, id, 'accident', cause, where, { part: `@part.${part}` });
+      return;
+    }
+    const e = record(w, 'accident', { ship: ref.ship(id), part: `@part.${part}`, place: ref.place(sh.at), person: sh.captain >= 0 ? ref.person(sh.captain) : '' }, [cause], 1, sh.captain >= 0 ? [sh.captain] : []);
+    sh.marks.push({ part, kind: 'damage', entry: e });
+    sh.trouble = e;
+  }
+  // Money: an owner-captain's year, by the trade around her home port.
+  if (sh.owner.startsWith('#p')) {
+    const owner = s.people[Number(sh.owner.slice(2))]!;
+    const war = s.wars.find((x) => x.ended < 0 && (x.blockade === at.system || x.a === at.owner || x.b === at.owner));
+    const raid = s.chronicle.length > 0 ? s.chronicle.slice(-200).reverse().find((e) => e.kind.startsWith('raid') && e.year >= w.year - 1 && e.refs.includes(ref.place(sh.at))) : undefined;
+    let income = ORGS.shipIncome + (at.boomUntil >= w.year ? 15 : 0) - (war ? 25 : 0) - (raid ? 20 : 0) - (at.hunger > 0 ? 10 : 0) + nextRange(w.h, -20, 20);
+    if (sh.trouble >= 0 && s.chronicle[sh.trouble]!.year === w.year) income -= 30;
+    if (war && sh.trouble < 0) sh.trouble = war.blockade === at.system ? (s.chronicle.slice().reverse().find((e) => e.kind === 'blockade' && e.refs.includes(ref.system(at.system)))?.id ?? war.entry) : war.entry;
+    if (raid && sh.trouble < 0) sh.trouble = raid.id;
+    owner.purse += income;
+    if (sh.loan) {
+      // Interest, then what the owner can pay. Missing the interest three years running loses her.
+      const interest = Math.floor((sh.loan.owed * ORGS.loanInterest) / 100);
+      sh.loan.owed += interest;
+      const pay = Math.max(0, Math.min(sh.loan.owed, owner.purse, ORGS.loanPayment));
+      sh.loan.owed -= pay;
+      owner.purse -= pay;
+      sh.loan.missed = pay < interest ? sh.loan.missed + 1 : 0;
+      if (sh.loan.owed <= 0) {
+        record(w, 'paidOff', { ship: ref.ship(id), person: ref.person(owner.id), org: ref.org(sh.loan.lender) }, [sh.loan.entry], 0, [owner.id]);
+        sh.loan = null;
+      } else if (sh.loan.missed >= ORGS.missesToLose) {
+        repossess(w, id);
+        return;
+      }
+    }
+    if (owner.purse > 40) sh.trouble = -1;
+    // An old owner with a loan still open may give her up rather than leave it to the estate.
+    if (sh.loan && w.year - owner.born >= 64 && chance(w.h, 1, 4)) {
+      surrender(w, id);
+      return;
+    }
+  }
+  // Refits: after damage, or by age, when the owner has the money.
+  const money = sh.owner.startsWith('#p') ? s.people[Number(sh.owner.slice(2))]!.purse : sh.owner.startsWith('#o') ? s.orgs[Number(sh.owner.slice(2))]!.wealth : 200;
+  const damaged = sh.marks.length > 0 && sh.marks[sh.marks.length - 1]!.kind === 'damage';
+  if (money >= 80 && (damaged || w.year - sh.lastRefit >= SHIPS.refitEvery) && chance(w.h, 1, 2)) refit(w, id, damaged);
+  // Lenders sell what they hold, after a while.
+  if (sh.owner.startsWith('#o')) {
+    const o = s.orgs[Number(sh.owner.slice(2))]!;
+    const held = sh.owners[sh.owners.length - 1]!;
+    if (o.kind === 'lender' && w.year - held.from >= 4 && chance(w.h, 1, 8)) sellOn(w, id, held.entry);
+  }
+}
+
+function lastRefitEntry(w: World, id: number): number {
+  const sh = w.s.ships[id]!;
+  for (let i = sh.marks.length - 1; i >= 0; i--) if (sh.marks[i]!.kind !== 'damage') return sh.marks[i]!.entry;
+  return sh.entry;
+}
+
+/** A refit at the nearest yard: the damaged part made good, or the oldest parts overhauled; sometimes a part
+ * salvaged from a wreck of another class. */
+function refit(w: World, id: number, damaged: boolean): void {
+  const s = w.s;
+  const sh = s.ships[id]!;
+  const yard = nearestYard(w, sh.at);
+  if (yard < 0) return;
+  const part = damaged ? sh.marks[sh.marks.length - 1]!.part : pick(w.h, PARTS);
+  const cause = damaged ? sh.marks[sh.marks.length - 1]!.entry : sh.lastRefit > sh.built ? lastRefitEntry(w, id) : sh.entry;
+  const wreck = s.ships.filter((x) => x.lost >= 0 && x.wreck && x.cls !== sh.cls && x.lost >= w.year - 25 && x.wreck.place < 0 && x.lostEntry >= 0);
+  if (wreck.length && chance(w.h, 1, 6)) {
+    const from = pick(w.h, wreck);
+    const e = record(w, 'refit.salvage', { ship: ref.ship(id), part: `@part.${part}`, yard: ref.place(yard), other: ref.ship(from.id), cls: `@class.${from.cls}` }, [cause, from.lostEntry], 1);
+    sh.marks.push({ part, kind: 'salvage', entry: e });
+  } else {
+    const e = record(w, 'refit', { ship: ref.ship(id), part: `@part.${part}`, yard: ref.place(yard) }, [cause], 0);
+    sh.marks.push({ part, kind: 'refit', entry: e });
+  }
+  sh.lastRefit = w.year;
+  if (sh.owner.startsWith('#p')) s.people[Number(sh.owner.slice(2))]!.purse -= 60;
+  else if (sh.owner.startsWith('#o')) s.orgs[Number(sh.owner.slice(2))]!.wealth -= 60;
+}
+
+/** The lender takes her back (SPEC 8.11: repossessed). The ruined captain may turn to piracy. */
+function repossess(w: World, id: number): void {
+  const s = w.s;
+  const sh = s.ships[id]!;
+  const loan = sh.loan!;
+  const owner = Number(sh.owner.slice(2));
+  const lender = s.orgs[loan.lender]!;
+  if (lender.ended >= 0) {
+    sh.loan = null;
+    return;
+  }
+  const e = record(w, 'repossessed', { ship: ref.ship(id), person: ref.person(owner), org: ref.org(lender.id), place: ref.place(lender.base) }, [sh.trouble >= 0 ? sh.trouble : loan.entry, loan.entry], 1, [owner]);
+  if (sh.captain >= 0) {
+    leaveOffice(w, sh.captain, 'captain', ref.ship(id));
+    sh.captain = -1;
+  }
+  changeHands(w, id, ref.org(lender.id), e, lender.base, false);
+  mayTurnPirate(w, owner, e, 25);
+}
+
+/** An old captain hands her back to the lender to settle what is owed (SPEC 8.11: surrendered). */
+function surrender(w: World, id: number): void {
+  const s = w.s;
+  const sh = s.ships[id]!;
+  const loan = sh.loan!;
+  const owner = Number(sh.owner.slice(2));
+  const lender = s.orgs[loan.lender]!;
+  if (lender.ended >= 0) return;
+  const e = record(w, 'surrendered', { ship: ref.ship(id), person: ref.person(owner), org: ref.org(lender.id), place: ref.place(lender.base) }, [loan.entry, s.people[owner]!.first], 1, [owner]);
+  if (sh.captain >= 0) {
+    leaveOffice(w, sh.captain, 'captain', ref.ship(id));
+    sh.captain = -1;
+  }
+  changeHands(w, id, ref.org(lender.id), e, lender.base, false);
+}
+
+/** Her captain is gone: an owner-captain's estate passes her on; a company or navy appoints another. */
+function captainLost(w: World, id: number): void {
+  const s = w.s;
+  const sh = s.ships[id]!;
+  const owner = sh.owner;
+  if (owner.startsWith('#p')) {
+    const p = s.people[Number(owner.slice(2))]!;
+    if (alive(p)) {
+      // The owner lives but no longer sails her: they take her out again themselves.
+      setCaptain(w, id, p.id);
+      return;
+    }
+    const death = p.deathEntry >= 0 ? p.deathEntry : p.first;
+    if (sh.loan && s.orgs[sh.loan.lender]!.ended < 0) {
+      const lender = s.orgs[sh.loan.lender]!;
+      const e = record(w, 'auctioned', { ship: ref.ship(id), person: ref.person(p.id), org: ref.org(lender.id), place: ref.place(lender.base) }, [death, sh.loan.entry], 1);
+      changeHands(w, id, ref.org(lender.id), e, lender.base, false);
+      return;
+    }
+    const heir = p.children.map((c) => s.people[c]!).find((c) => alive(c) && w.year - c.born >= 18);
+    if (heir) {
+      const e = record(w, 'inherited', { ship: ref.ship(id), person: ref.person(heir.id), other: ref.person(p.id) }, [death], 1, [heir.id]);
+      changeHands(w, id, ref.person(heir.id), e, -1, false);
+      heir.trade = 'captain';
+      setCaptain(w, id, heir.id);
+      return;
+    }
+    sellOn(w, id, death);
+    return;
+  }
+  if (owner.startsWith('#o') && s.orgs[Number(owner.slice(2))]!.kind === 'lender') return;
+  if (owner.startsWith('#o') && s.orgs[Number(owner.slice(2))]!.ended >= 0) {
+    sellOn(w, id, s.orgs[Number(owner.slice(2))]!.endEntry);
+    return;
+  }
+  if (owner.startsWith('#g') && s.polities[Number(owner.slice(2))]!.fell >= 0) {
+    sellOn(w, id, s.polities[Number(owner.slice(2))]!.fellEntry);
+    return;
+  }
+  const trade = owner.startsWith('#g') ? 'officer' : 'captain';
+  const who = newPerson(w, { home: sh.at, trade, lean: ['brave', 'cautious', 'stubborn'] });
+  setCaptain(w, id, who);
+  record(w, 'command', { person: ref.person(who), ship: ref.ship(id) }, [sh.owners[sh.owners.length - 1]!.entry], 0, [who]);
+}
+
+/** Sold to a new owner-captain, often on credit, often renamed. */
+export function sellOn(w: World, id: number, cause: number): void {
+  const s = w.s;
+  const sh = s.ships[id]!;
+  if (sh.captain >= 0) {
+    leaveOffice(w, sh.captain, 'captain', ref.ship(id));
+    sh.captain = -1;
+  }
+  const buyer = newPerson(w, { home: sh.at, trade: 'captain', lean: ['stubborn', 'shrewd', 'reckless', 'brave'] });
+  const lender = lenderNear(w, sh.at);
+  const e = record(w, lender >= 0 ? 'sold.loan' : 'sold', { ship: ref.ship(id), person: ref.person(buyer), org: lender >= 0 ? ref.org(lender) : '', place: ref.place(sh.at) }, [cause], 1, [buyer]);
+  changeHands(w, id, ref.person(buyer), e, -1, chance(w.h, 2, 5));
+  setCaptain(w, id, buyer);
+  if (lender >= 0) sh.loan = { lender, owed: Math.floor((ORGS.shipPrice[sh.cls]! * 2) / 3), entry: e, missed: 0 };
+}
+
+/** The founding ship: built beyond the sector, years before the landing. */
+export function foundingShip(w: World, at: number): ShipOfNote {
+  const sh = newShip(w, { cls: 'colony', yard: -1, at, owner: '', built: w.year - nextRange(w.h, 6, 30) });
+  return sh;
+}
+

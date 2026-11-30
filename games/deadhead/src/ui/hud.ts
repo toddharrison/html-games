@@ -12,6 +12,7 @@ import { band, part, points } from '../sim/ship.ts';
 import type { Command, GameState, Speed } from '../sim/state.ts';
 import { BAND_STYLE } from '../render/palette.ts';
 import { exactKnown, taskText } from './targets.ts';
+import { sayIn } from './words.ts';
 
 export interface Hud {
   root: HTMLElement;
@@ -44,7 +45,7 @@ function setter() {
   };
 }
 
-export function createHud(host: HTMLElement, on: { command(cmd: Command): void; newRun(): void }, version: string): Hud {
+export function createHud(host: HTMLElement, on: { command(cmd: Command): void; newRun(): void; panel(what: 'map' | 'almanac' | 'logbook'): void }, version: string): Hud {
   const set = setter();
   const root = el('div', 'screen', host);
 
@@ -67,6 +68,11 @@ export function createHud(host: HTMLElement, on: { command(cmd: Command): void; 
   notice.title = say('game.notice');
   const flash = el('div', 'flash', top);
   flash.hidden = true;
+  for (const p of ['map', 'almanac', 'logbook'] as const) {
+    const b = el('button', `panel-button ${p}`, top);
+    b.textContent = say(`button.${p}`);
+    b.addEventListener('click', () => on.panel(p));
+  }
   const newRun = el('button', 'newrun', top);
   newRun.textContent = say('button.newRun');
   newRun.addEventListener('click', () => on.newRun());
@@ -85,7 +91,6 @@ export function createHud(host: HTMLElement, on: { command(cmd: Command): void; 
   el('h2', '', right).textContent = say('panel.alerts');
   const alerts = el('div', 'alerts', right);
   const plate = el('div', 'plate', right);
-  plate.textContent = say('plate.line', { version });
 
   const bottom = el('footer', 'bottom', root);
   el('h2', '', bottom).textContent = say('panel.log');
@@ -110,7 +115,7 @@ export function createHud(host: HTMLElement, on: { command(cmd: Command): void; 
     },
     update(s, plan) {
       state = s;
-      const cal = calendar(s.time);
+      const cal = calendar(s.time, s.year);
       const days = daysToPayday(s.time);
       set(
         clock,
@@ -131,19 +136,21 @@ export function createHud(host: HTMLElement, on: { command(cmd: Command): void; 
       const run = timeToRun(s);
       const where = s.flight
         ? run === null
-          ? say('top.flyingStopped', { place: `@place.${s.flight.to}` })
-          : say('top.flying', { place: `@place.${s.flight.to}`, hours: (Math.ceil((run * 10) / HOUR) / 10).toFixed(1) })
-        : say('top.docked', { place: `@place.${s.ship.docked}` });
+          ? sayIn(s, 'top.flyingStopped', { place: `#l${s.flight.to}` })
+          : sayIn(s, 'top.flying', { place: `#l${s.flight.to}`, hours: (Math.ceil((run * 10) / HOUR) / 10).toFixed(1) })
+        : sayIn(s, 'top.docked', { place: `#l${s.ship.docked}` });
       set(voyage, `<span class="pace-word">${esc(say(s.clock.paused ? 'pace.paused' : `pace.${s.clock.pace}`))}</span> ${esc(where)}`);
 
       set(
         roster,
         s.people
-          .map((p) => `<div class="row"><div class="name">${esc(say('roster.captain'))}</div><div class="task">${esc(taskText(plan, p))}</div></div>`)
+          .map((p) => `<div class="row"><div class="name">${esc(say('roster.captain'))}</div><div class="task">${esc(taskText(s, plan, p))}</div></div>`)
           .join(''),
       );
 
       set(shipHead, esc(`${say('panel.ship')}: ${s.ship.name}`));
+      const hull = s.sector.ships[s.ship.note]!;
+      set(plate, esc(sayIn(s, 'plate.line', { yard: hull.yard >= 0 ? `#l${hull.yard}` : '@plate.beyond', year: hull.built, version })));
       const exact = exactKnown(s);
       set(
         status,
@@ -186,8 +193,8 @@ export function createHud(host: HTMLElement, on: { command(cmd: Command): void; 
         s.log
           .slice(-4)
           .map((l) => {
-            const c = calendar(l.t);
-            return `<div class="line"><span class="num">${pad2(c.hour)}:${pad2(c.minute)}</span> ${esc(say(l.key, l.slots))}</div>`;
+            const c = calendar(l.t, s.year);
+            return `<div class="line"><span class="num">${pad2(c.hour)}:${pad2(c.minute)}</span> ${esc(sayIn(s, l.key, l.slots))}</div>`;
           })
           .join(''),
       );

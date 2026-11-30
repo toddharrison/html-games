@@ -10,7 +10,7 @@ describe('golden replays', () => {
       const r = runGolden(g);
       expect(r.stateHash, `new hash for "${g.name}"`).toBe(g.stateHash);
       // Each golden ends docked at the far end with the fault fixed: it covers the whole first flight.
-      expect(r.state.ship.docked).toBe('pells');
+      expect(r.state.ship.docked).toBe(g.to);
       expect(r.state.log.map((l) => l.key)).toContain('log.repaired');
     });
   }

@@ -10,42 +10,47 @@ export interface Golden {
   name: string;
   seed: string;
   ticks: number;
+  /** The port she should end docked at. */
+  to: number;
   commands: Recorded[];
   stateHash: string;
 }
 
 export const GOLDENS: Golden[] = [
   {
-    // Cast off at the helm, lapse, the drive's fault, walk down and repair it, back to the helm, lapse to the dock.
+    // Cast off at the helm for the nearest port, lapse, the drive's fault, walk down and repair it, back to
+    // the helm, lapse to the dock. The run is on the preset form, so its sector is the default 200 years.
     name: 'first flight at the helm',
     seed: 'golden-1',
-    ticks: 2087,
+    ticks: 2307,
+    to: 4,
     commands: [
       { at: 0, cmd: { c: 'speed', speed: 2 } },
-      { at: 0, cmd: { c: 'depart', who: 1, to: 'pells' } },
+      { at: 0, cmd: { c: 'depart', who: 1, to: 4 } },
       { at: 80, cmd: { c: 'pace', pace: 'lapse' } },
-      { at: 253, cmd: { c: 'pause', on: false } },
-      { at: 253, cmd: { c: 'repair', who: 1, component: 'drive' } },
-      { at: 1677, cmd: { c: 'man', who: 1, station: 'helm' } },
-      { at: 1901, cmd: { c: 'pace', pace: 'lapse' } },
+      { at: 455, cmd: { c: 'pause', on: false } },
+      { at: 455, cmd: { c: 'repair', who: 1, component: 'drive' } },
+      { at: 1679, cmd: { c: 'man', who: 1, station: 'helm' } },
+      { at: 1903, cmd: { c: 'pace', pace: 'lapse' } },
     ],
-    stateHash: '3e8cb510',
+    stateHash: '9e648655',
   },
   {
     // The same trip left to the autopilot: the captain walks to the galley once she is under way.
     name: 'first flight on the autopilot',
     seed: 'golden-1',
-    ticks: 1802,
+    ticks: 2065,
+    to: 4,
     commands: [
       { at: 0, cmd: { c: 'speed', speed: 2 } },
-      { at: 0, cmd: { c: 'depart', who: 1, to: 'pells' } },
+      { at: 0, cmd: { c: 'depart', who: 1, to: 4 } },
       { at: 80, cmd: { c: 'walk', who: 1, to: { deck: 0, x: 7, y: 22 } } },
       { at: 80, cmd: { c: 'pace', pace: 'lapse' } },
-      { at: 271, cmd: { c: 'pause', on: false } },
-      { at: 271, cmd: { c: 'repair', who: 1, component: 'drive' } },
-      { at: 1598, cmd: { c: 'pace', pace: 'lapse' } },
+      { at: 492, cmd: { c: 'pause', on: false } },
+      { at: 492, cmd: { c: 'repair', who: 1, component: 'drive' } },
+      { at: 1619, cmd: { c: 'pace', pace: 'lapse' } },
     ],
-    stateHash: '2a143ed5',
+    stateHash: '2d67f086',
   },
 ];
 

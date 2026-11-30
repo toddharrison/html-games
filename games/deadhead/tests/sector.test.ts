@@ -1,0 +1,161 @@
+// The sector (SPEC 5, 5.2): geography, names, the chronicle's rules, and property tests over many seeds
+// with short histories (SPEC 5.2.9). One full-length sector is checked against SPEC 5.7 with a timeout.
+
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { denied } from '../src/content/deny.ts';
+import { hashValue } from '../src/sim/hash.ts';
+import { isqrt, segmentsCross } from '../src/sim/math.ts';
+import { DEFAULT_FORM, beginGeneration, generateSector, stepGeneration } from '../src/sim/sector/generate.ts';
+import { validate } from '../src/sim/sector/present.ts';
+import { describe as describePort, findByName, keyEntries, life, tell, why } from '../src/sim/sector/tell.ts';
+import type { Sector, SectorForm } from '../src/sim/sector/types.ts';
+import { record, type World } from '../src/sim/sector/world.ts';
+import { checkSector } from './sectorChecks.ts';
+
+const SHORT: SectorForm = { ...DEFAULT_FORM, years: 40 };
+/** A short history, made once: the history may not reach a start, which property tests don't need. */
+function short(seed: string, form: SectorForm = SHORT): Sector {
+  const g = beginGeneration(seed, form, { relaxed: true, attempts: 1 });
+  while (!stepGeneration(g, 50));
+  return g.w.s;
+}
+
+describe('integer maths', () => {
+  it('isqrt is the floor of the square root', () => {
+    fc.assert(fc.property(fc.integer({ min: 0, max: 2_000_000_000 }), (n) => {
+      const r = isqrt(n);
+      return r * r <= n && (r + 1) * (r + 1) > n;
+    }));
+  });
+  it('segments cross only when they do', () => {
+    expect(segmentsCross(0, 0, 10, 10, 0, 10, 10, 0)).toBe(true);
+    expect(segmentsCross(0, 0, 10, 0, 0, 5, 10, 5)).toBe(false);
+    expect(segmentsCross(0, 0, 10, 10, 10, 10, 20, 0)).toBe(false);
+  });
+});
+
+describe('geography (SPEC 5.1)', () => {
+  const seeds = ['geo-1', 'geo-2', 'geo-3', 'geo-4', 'geo-5', 'geo-6'];
+  for (const size of ['small', 'standard', 'large'] as const) {
+    it(`${size}: systems, connected lanes of 1-3 a system, 8-20 days, 3-7 bodies`, () => {
+      const range = { small: [4, 5], standard: [5, 8], large: [8, 10] }[size];
+      for (const seed of seeds) {
+        const s = short(seed, { ...SHORT, size, years: 5 });
+        expect(s.systems.length).toBeGreaterThanOrEqual(range[0]!);
+        expect(s.systems.length).toBeLessThanOrEqual(range[1]!);
+        for (const y of s.systems) {
+          const n = s.lanes.filter((l) => l.a === y.id || l.b === y.id).length;
+          expect(n, `${seed} ${y.id} lanes`).toBeGreaterThanOrEqual(1);
+          expect(n, `${seed} ${y.id} lanes`).toBeLessThanOrEqual(3);
+          expect(y.bodies.length).toBeGreaterThanOrEqual(3);
+          expect(y.bodies.length).toBeLessThanOrEqual(7);
+        }
+        for (const l of s.lanes) {
+          expect(l.days).toBeGreaterThanOrEqual(8);
+          expect(l.days).toBeLessThanOrEqual(20);
+        }
+        expect(validate(s, true).filter((p) => p.startsWith('lanes'))).toEqual([]);
+      }
+    }, 10000);
+  }
+  it('has fair ground for the landing, and every body has a kind and its air', () => {
+    for (const seed of seeds) {
+      const s = short(seed, { ...SHORT, years: 5 });
+      expect(s.bodies.some((b) => b.kind === 'world' && b.quality === 'fair')).toBe(true);
+      for (const b of s.bodies) {
+        if (b.kind === 'belt') expect(b.atmosphere).toBe(false);
+        if (b.gas > 0) expect(b.atmosphere).toBe(true);
+      }
+    }
+  }, 10000);
+});
+
+describe('the chronicle (SPEC 5.2.4)', () => {
+  it('refuses an entry without a cause, and one that cites the future', () => {
+    const s = short('rec', { ...SHORT, years: 2 });
+    const w = { s, year: 3, h: { s: [1, 2, 3, 4], n: 0 }, n: { s: [1, 2, 3, 4], n: 0 }, geo: { s: [1, 2, 3, 4], n: 0 }, used: {} } as World;
+    expect(() => record(w, 'boom', {}, [], 1)).toThrow(/no cause/);
+    expect(() => record(w, 'boom', {}, [-1], 1)).toThrow(/no cause/);
+    expect(() => record(w, 'boom', {}, [s.chronicle.length], 1)).toThrow(/not earlier/);
+    expect(record(w, 'boom', {}, [0], 1)).toBe(s.chronicle.length - 1);
+  });
+
+  it('is the same from the same seed and form, and different from another', () => {
+    expect(hashValue(short('same'))).toBe(hashValue(short('same')));
+    expect(hashValue(short('same'))).not.toBe(hashValue(short('other')));
+    expect(hashValue(short('same'))).not.toBe(hashValue(short('same', { ...SHORT, temper: 'warTorn' })));
+  }, 10000);
+
+  it('property: every short history passes the checks (causes, lives, the present, ships)', () => {
+    fc.assert(
+      fc.property(fc.string({ minLength: 1, maxLength: 8 }), fc.constantFrom<SectorForm['size']>('small', 'standard', 'large'), fc.constantFrom<SectorForm['temper']>('peaceful', 'mixed', 'warTorn'), (seed, size, temper) => {
+        const s = short(seed, { ...SHORT, size, temper });
+        expect(checkSector(s), seed).toEqual([]);
+      }),
+      { numRuns: 25 },
+    );
+  }, 20000);
+
+  it('generated names stay clear of the deny list (SPEC 3.3)', () => {
+    for (const seed of ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8']) {
+      const s = short(seed, { ...SHORT, years: 60 });
+      const names = [
+        ...s.people.map((p) => `${p.given} ${p.family}`), ...s.places.flatMap((p) => p.names.map((n) => n.name)),
+        ...s.polities.flatMap((p) => p.names.map((n) => n.name)), ...s.orgs.flatMap((o) => o.names.map((n) => n.name)),
+        ...s.ships.flatMap((x) => x.names.map((n) => n.name)), ...s.systems.map((y) => y.name), ...s.cultures.map((c) => c.name),
+      ];
+      for (const n of names) expect(denied(n), n).toBe(false);
+      for (const p of s.polities) expect(denied(p.names[0]!.name, true), p.names[0]!.name).toBe(false);
+    }
+  });
+});
+
+describe('a full-length sector (SPEC 5.2.7, 5.7)', () => {
+  let s: Sector;
+  it('generates from a seed with its full history and passes SPEC 5.7', () => {
+    s = generateSector('full-length', DEFAULT_FORM);
+    expect(validate(s, false)).toEqual([]);
+    expect(checkSector(s)).toEqual([]);
+    expect(s.year).toBeGreaterThanOrEqual(200);
+    expect(s.start).not.toBeNull();
+  }, 20000);
+
+  it('tells why: chains of causes back to the landing, and lives', () => {
+    const st = s.start!;
+    const ship = s.ships[st.ship]!;
+    const chain = why(s, st.howEntry);
+    expect(chain[0]!.entry).toBe(st.howEntry);
+    expect(chain.some((l) => l.entry === 0)).toBe(true);
+    expect(life(s, `#s${ship.id}`).length).toBeGreaterThanOrEqual(2);
+    expect(findByName(s, ship.names[ship.names.length - 1]!.name)).toContain(`#s${ship.id}`);
+    expect(keyEntries(s, `#s${ship.id}`)).toContain(st.howEntry);
+    for (const e of s.chronicle) expect(tell(s, e)).not.toMatch(/[{}]/);
+  });
+
+  it('describes every port, and every port has an approach from its body', () => {
+    for (const port of s.ports) {
+      const p = s.places[port.place]!;
+      const text = describePort(s, port);
+      expect(text.length).toBeGreaterThan(40);
+      expect(text).not.toMatch(/[{}[\]]/);
+      if (p.kind === 'station') expect(port.approach).toBe('dock');
+      else expect(port.approach).toBe(s.bodies[p.body]!.atmosphere ? 'entry' : 'powered');
+    }
+  });
+
+  it('starts at a lender\'s port of size 3 or more, in a Dray the lender holds, with another port in her system', () => {
+    const st = s.start!;
+    const port = s.ports.find((p) => p.place === st.port)!;
+    expect(port.size).toBeGreaterThanOrEqual(3);
+    const ship = s.ships[st.ship]!;
+    expect(ship.cls).toBe('dray');
+    expect(ship.owner).toBe(`#o${st.lender}`);
+    expect(s.orgs[st.lender]!.kind).toBe('lender');
+    expect(s.ports.some((p) => p.place !== st.port && s.places[p.place]!.system === s.places[st.port]!.system)).toBe(true);
+    for (const part of st.parts) {
+      expect(part.condition).toBeLessThanOrEqual(part.ceiling);
+      expect(part.causes.length).toBeGreaterThan(0);
+    }
+  });
+});

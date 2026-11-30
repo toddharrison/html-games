@@ -2,15 +2,17 @@
 // speed; unmanned, the autopilot adds 10%. On the first trip the drive throws one fault, which forces
 // action pace and pauses with an alert (SPEC 4.3). Condition and faults in outline (SPEC 8.4-8.6).
 
-import { ROUTES } from '../content/start.ts';
 import { AUTOPILOT_EXTRA_PERCENT, DRIVE_WEAR_TENTHS_PER_HOUR, FAULT, HOUR } from '../content/tuning.ts';
 import { addLog } from './log.ts';
 import { nextRange } from './rng.ts';
 import { driveThrust, part, wear } from './ship.ts';
 import type { GameState } from './state.ts';
 
-export function route(from: string, to: string) {
-  return ROUTES.find((r) => r.from === from && r.to === to) ?? null;
+/** A trip between two ports in one system, with its hours at cruise (SPEC 5.1), or null. M1a: lanes wait for M1b. */
+export function route(s: GameState, from: number, to: number): { from: number; to: number; hours: number } | null {
+  if (from === to) return null;
+  const d = s.sector.distances.find((x) => (x.a === from && x.b === to) || (x.a === to && x.b === from));
+  return d ? { from, to, hours: d.hours } : null;
 }
 
 /** Is someone standing at this station and manning it? */
@@ -24,17 +26,17 @@ function pilotFactor(s: GameState): number {
 }
 
 /** Cast off for `to`. Someone must be at the helm (the caller sees to that). False if she can't go. */
-export function startFlight(s: GameState, to: string): boolean {
+export function startFlight(s: GameState, to: number): boolean {
   const from = s.ship.docked;
-  if (!from) return false;
-  const r = route(from, to);
+  if (from === null) return false;
+  const r = route(s, from, to);
   if (!r) return false;
   const need = r.hours * HOUR * (100 + AUTOPILOT_EXTRA_PERCENT) * 100;
   s.flights++;
   const faultAt = s.flights === 1 ? Math.floor(need / 100) * nextRange(s.rng.faults, FAULT.atPercent[0], FAULT.atPercent[1]) : -1;
   s.flight = { from, to, done: 0, need, faultAt };
   s.ship.docked = null;
-  addLog(s, 'log.depart', { from: `@place.${from}`, to: `@place.${to}` });
+  addLog(s, 'log.depart', { from: `#l${from}`, to: `#l${to}` });
   s.saveMarks++;
   return true;
 }
@@ -71,7 +73,7 @@ export function flightStep(s: GameState, dt: number): void {
     s.flight = null;
     s.ship.docked = f.to;
     s.clock.pace = 'action';
-    addLog(s, 'log.arrive', { place: `@place.${f.to}` });
+    addLog(s, 'log.arrive', { place: `#l${f.to}` });
     s.saveMarks++;
   }
 }

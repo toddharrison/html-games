@@ -30,11 +30,11 @@ describe('the step', () => {
   });
 
   it('keeps a 30-day month, payday on the 1st', () => {
-    expect(calendar(0)).toEqual({ year: 211, month: 1, day: 1, hour: 0, minute: 0 });
+    expect(calendar(0, 211)).toEqual({ year: 211, month: 1, day: 1, hour: 0, minute: 0 });
     const day = 24 * 36000;
-    expect(calendar(29 * day + 5 * 36000 + 600 * 7)).toEqual({ year: 211, month: 1, day: 30, hour: 5, minute: 7 });
-    expect(calendar(30 * day).month).toBe(2);
-    expect(calendar(360 * day).year).toBe(212);
+    expect(calendar(29 * day + 5 * 36000 + 600 * 7, 211)).toEqual({ year: 211, month: 1, day: 30, hour: 5, minute: 7 });
+    expect(calendar(30 * day, 211).month).toBe(2);
+    expect(calendar(360 * day, 211).year).toBe(212);
     expect(daysToPayday(0)).toBe(0);
     expect(daysToPayday(day)).toBe(29);
     expect(daysToPayday(29 * day)).toBe(1);
@@ -54,7 +54,7 @@ describe('commands', () => {
   it('refuse lapse pace in port, and with trouble aboard', () => {
     const s = newGame('lapse');
     expect(applyCommand(s, { c: 'pace', pace: 'lapse' })).toBe(false);
-    s.flight = { from: 'haddon', to: 'pells', done: 0, need: 100, faultAt: -1 };
+    s.flight = { from: 0, to: 1, done: 0, need: 100, faultAt: -1 };
     s.ship.docked = null;
     expect(applyCommand(s, { c: 'pace', pace: 'lapse' })).toBe(true);
     s.alerts.push({ id: 1, kind: 'fault', component: 'drive' });

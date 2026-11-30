@@ -1,0 +1,144 @@
+// Tasks and stations (SPEC 9.2, 9.3, 18.3): one task at a time, work rate by skill, manning a station,
+// work on a repair kept when dropped, the station menu, and hover text for everything.
+
+import { describe, expect, it } from 'vitest';
+import { FAULT } from '../src/content/tuning.ts';
+import { applyCommand } from '../src/sim/commands.ts';
+import { getPlan } from '../src/sim/deck.ts';
+import { manned } from '../src/sim/flight.ts';
+import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
+import { part } from '../src/sim/ship.ts';
+import type { GameState, Node } from '../src/sim/state.ts';
+import { step } from '../src/sim/step.ts';
+import { rateTenths } from '../src/sim/tasks.ts';
+import { clickFor, hoverText, targetAt } from '../src/ui/targets.ts';
+
+const plan = getPlan('dray');
+
+function steps(s: GameState, n: number): GameState {
+  for (let i = 0; i < n; i++) step(s);
+  return s;
+}
+
+function withFault(seed: string): GameState {
+  const s = newGame(seed);
+  s.ship.docked = null;
+  s.flight = { from: 'haddon', to: 'pells', done: 0, need: 1e12, faultAt: -1 };
+  part(s, 'drive').fault = { kind: 'coolantLine', age: 0, done: 0, need: FAULT.repairDs * 10 };
+  s.alerts.push({ id: 1, kind: 'fault', component: 'drive' });
+  return s;
+}
+
+describe('tasks', () => {
+  it('work at 0.6x at skill 0 up to 1.6x at skill 5', () => {
+    expect([0, 1, 2, 3, 4, 5].map(rateTenths)).toEqual([6, 8, 10, 12, 14, 16]);
+  });
+
+  it('manning a station: walk there, then stand at it with no end', () => {
+    const s = newGame('man');
+    expect(applyCommand(s, { c: 'man', who: CAPTAIN, station: 'helm' })).toBe(true);
+    expect(manned(s, 'helm')).toBe(false);
+    steps(s, 400);
+    expect(manned(s, 'helm')).toBe(true);
+    expect(s.people[0]!.at).toEqual({ deck: 0, x: 7, y: 3 });
+    steps(s, 4000);
+    expect(manned(s, 'helm')).toBe(true);
+  });
+
+  it('one at a time: a new task drops the old', () => {
+    const s = newGame('one');
+    applyCommand(s, { c: 'man', who: CAPTAIN, station: 'helm' });
+    steps(s, 400);
+    applyCommand(s, { c: 'man', who: CAPTAIN, station: 'engine' });
+    expect(manned(s, 'helm')).toBe(false);
+    steps(s, 800);
+    expect(manned(s, 'engine')).toBe(true);
+    applyCommand(s, { c: 'standDown', who: CAPTAIN });
+    expect(s.people[0]!.task).toBeNull();
+  });
+
+  it('repair work done stays on the fault when the task is dropped', () => {
+    const s = withFault('keep');
+    applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' });
+    steps(s, 700);
+    const f = part(s, 'drive').fault!;
+    expect(f.done).toBeGreaterThan(0);
+    expect(f.done).toBeLessThan(f.need);
+    const done = f.done;
+    applyCommand(s, { c: 'walk', who: CAPTAIN, to: { deck: 1, x: 7, y: 24 } });
+    steps(s, 100);
+    expect(part(s, 'drive').fault!.done).toBe(done);
+    applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' });
+    steps(s, 2000);
+    expect(part(s, 'drive').fault).toBeNull();
+  });
+
+  it('a repair takes its work at the captain rate (skill 2: 1.0x), uses a spare, and leaves a patch', () => {
+    const s = withFault('rate');
+    const w = { deck: 1, x: 7, y: 32 };
+    s.people[0]!.at = w;
+    applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' });
+    steps(s, FAULT.repairDs - 1);
+    expect(part(s, 'drive').fault).not.toBeNull();
+    steps(s, 1);
+    expect(part(s, 'drive').fault).toBeNull();
+    expect(s.ship.spares).toBe(1);
+    expect(part(s, 'drive').patches).toBe(1);
+    expect(s.alerts).toEqual([]);
+  });
+
+  it('refuses a repair with nothing to repair or no spares', () => {
+    const s = newGame('refuse');
+    expect(applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' })).toBe(false);
+    const t = withFault('refuse2');
+    t.ship.spares = 0;
+    expect(applyCommand(t, { c: 'repair', who: CAPTAIN, component: 'drive' })).toBe(false);
+    expect(applyCommand(t, { c: 'repair', who: CAPTAIN, component: 'hull' })).toBe(false);
+  });
+});
+
+describe('the station menu and hover text (SPEC 18.3)', () => {
+  const s = newGame('menu');
+
+  it('the helm offers the helm, casting off, and walking there', () => {
+    const t = targetAt(s, plan, { deck: 0, x: 7, y: 3 })!;
+    expect(t.kind).toBe('station');
+    const what = clickFor(s, plan, t) as { menu: { label: string; cmd: unknown }[] };
+    expect(what.menu.map((m) => m.label)).toEqual(['Take the helm', "Cast off for Pell's Rest, 6 hours out", 'Walk here']);
+  });
+
+  it('casting off is refused under way, with the reason', () => {
+    const f = newGame('underway');
+    f.ship.docked = null;
+    f.flight = { from: 'haddon', to: 'pells', done: 0, need: 100, faultAt: -1 };
+    const what = clickFor(f, plan, targetAt(f, plan, { deck: 0, x: 7, y: 3 })!) as { menu: { cmd: unknown; why?: string }[] };
+    expect(what.menu.find((m) => m.cmd === null)?.why).toBe('why.notDocked');
+  });
+
+  it('every station and component has a menu, and every tile a hover line with its slots filled', () => {
+    const lines: string[] = [];
+    for (let i = 0; i < plan.tiles.length; i++) {
+      const deck = Math.floor(i / (plan.w * plan.h));
+      const r = i - deck * plan.w * plan.h;
+      const n: Node = { deck, x: r % plan.w, y: Math.floor(r / plan.w) };
+      const t = targetAt(s, plan, n);
+      if (!t) continue;
+      lines.push(hoverText(s, plan, t));
+      const what = clickFor(s, plan, t);
+      if (t.kind === 'station' || t.kind === 'component') expect(what && 'menu' in what, `${t.kind} ${n.x},${n.y}`).toBe(true);
+      if (what && 'menu' in what) for (const m of what.menu) lines.push(m.label);
+    }
+    for (const l of lines) {
+      expect(l, l).not.toMatch(/[{}]|^\w+\.\w+$|@/);
+    }
+  });
+
+  it('shows exact condition only with the engine console manned', () => {
+    const t = newGame('exact');
+    const drive = { kind: 'component' as const, id: 'drive' as const, at: { deck: 1, x: 6, y: 34 } };
+    expect(hoverText(t, plan, drive)).toBe('Drive: worn. Click to work on it.');
+    applyCommand(t, { c: 'man', who: CAPTAIN, station: 'engine' });
+    steps(t, 600);
+    expect(hoverText(t, plan, drive)).toBe('Drive: worn, 62 of 85. Click to work on it.');
+  });
+});

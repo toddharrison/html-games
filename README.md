@@ -6,6 +6,7 @@ Browser games you can play in a web page. **Play them at https://toddharrison.gi
 | --- | --- | --- |
 | Behemoth Protocol | [Play](https://toddharrison.github.io/html-games/behemoth-protocol/) | A roguelike where you play the boss: drive a giant cybernetic war machine up a battlefield against a combined-arms force. [More](games/behemoth-protocol/README.md) |
 | Snowline | [Play](https://toddharrison.github.io/html-games/snowline/) | A top-down survival game about a teenager alone in a mountain valley whose rules change with every seed. [More](games/snowline/README.md) |
+| Don't Be a Deadhead | [Play](https://toddharrison.github.io/html-games/deadhead/) | In development: a roguelike about the captain of a worn, mortgaged freighter. Walk the deck, keep her flying, and make the payment. [More](games/deadhead/README.md) |
 
 ## Development
 Requires Node 22 or newer.

@@ -1,0 +1,25 @@
+{
+  "name": "deadhead",
+  "title": "Don't Be a Deadhead",
+  "description": "In development: a roguelike about the captain of a worn, mortgaged freighter. Walk the deck, keep her flying, and make the payment.",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "tour": "node scripts/tour.mjs"
+  },
+  "devDependencies": {
+    "@html-games/sound": "*",
+    "@types/node": "^26.6.6",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

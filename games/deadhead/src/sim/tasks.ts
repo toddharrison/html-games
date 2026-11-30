@@ -1,0 +1,103 @@
+// Tasks (SPEC 9.2, 9.3): a place, a kind, and an amount of work. One at a time per person; starting another
+// drops the first, but work done on a repair stays on the fault. Manning a station has no end.
+
+import type { ComponentId } from '../content/ships/format.ts';
+import { ROUTES } from '../content/start.ts';
+import { RATE_TENTHS_AT_ZERO, RATE_TENTHS_PER_SKILL } from '../content/tuning.ts';
+import { component, station, type Plan } from './deck.ts';
+import { route, startFlight } from './flight.ts';
+import { addLog } from './log.ts';
+import { part } from './ship.ts';
+import type { GameState, Node, Person, Task } from './state.ts';
+
+/** SPEC 9.2: work rate in tenths, 6 at skill 0 to 16 at skill 5. */
+export function rateTenths(skill: number): number {
+  return RATE_TENTHS_AT_ZERO + RATE_TENTHS_PER_SKILL * skill;
+}
+
+/** The tile a task is done on. */
+export function taskPlace(plan: Plan, t: Task): Node | null {
+  if (t.kind === 'repair') {
+    const w = component(plan, t.component)?.work;
+    return w ? { deck: w.deck, x: w.x, y: w.y } : null;
+  }
+  const st = station(plan, t.station);
+  return st ? { deck: st.deck, x: st.x, y: st.y } : null;
+}
+
+function finishRepair(s: GameState, p: Person, id: ComponentId): void {
+  const c = part(s, id);
+  c.fault = null;
+  c.patches++;
+  s.ship.spares--;
+  s.alerts = s.alerts.filter((a) => a.component !== id);
+  p.task = null;
+  addLog(s, 'log.repaired', { part: `@part.${id}`, spares: s.ship.spares });
+  s.saveMarks++;
+}
+
+/** Each person's task, in ID order. `free[i]` is the ds person i had left after walking this step. */
+export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
+  s.people.forEach((p, i) => {
+    const t = p.task;
+    if (!t) return;
+    if (!t.doing) {
+      if (p.path.length > 0) return;
+      const at = taskPlace(plan, t);
+      if (!at || at.deck !== p.at.deck || at.x !== p.at.x || at.y !== p.at.y) {
+        p.task = null;
+        return;
+      }
+      t.doing = true;
+      if (t.kind === 'depart') {
+        p.task = { kind: 'man', station: t.station, doing: true };
+        if (s.ship.docked && route(s.ship.docked, t.to)) startFlight(s, t.to);
+        return;
+      }
+    }
+    if (t.kind === 'repair') {
+      const f = part(s, t.component).fault;
+      if (!f || s.ship.spares <= 0) {
+        p.task = null;
+        return;
+      }
+      f.done = Math.min(f.need, f.done + free[i]! * rateTenths(p.skills.mechanics));
+      if (f.done >= f.need) finishRepair(s, p, t.component);
+    }
+  });
+}
+
+/** What can be done at a station or a component, for the menu (SPEC 18.3). `why` is a text key. */
+export interface Choice {
+  act: 'man' | 'depart' | 'repair';
+  to?: string;
+  ok: boolean;
+  why?: string;
+}
+
+export function stationChoices(s: GameState, plan: Plan, id: string): Choice[] {
+  const st = station(plan, id);
+  if (!st) return [];
+  if (st.kind === 'helm') {
+    const out: Choice[] = [{ act: 'man', ok: true }];
+    for (const to of destinations(s)) out.push({ act: 'depart', to, ok: true });
+    if (!s.ship.docked) out.push({ act: 'depart', ok: false, why: 'why.notDocked' });
+    return out;
+  }
+  if (st.kind === 'engine' || st.kind === 'console') return [{ act: 'man', ok: true }];
+  return [{ act: 'man', ok: true, why: 'why.nothingYet' }];
+}
+
+export function componentChoices(s: GameState, plan: Plan, id: ComponentId): Choice[] {
+  const c = part(s, id);
+  if (!component(plan, id)?.work) return [{ act: 'repair', ok: false, why: 'why.noPlace' }];
+  if (!c.fault) return [{ act: 'repair', ok: false, why: 'why.noFault' }];
+  if (s.ship.spares <= 0) return [{ act: 'repair', ok: false, why: 'why.noSpares' }];
+  return [{ act: 'repair', ok: true }];
+}
+
+/** Where she can sail from where she is docked. */
+export function destinations(s: GameState): string[] {
+  const from = s.ship.docked;
+  return from ? ROUTES.filter((r) => r.from === from).map((r) => r.to) : [];
+}

@@ -1,6 +1,6 @@
 # 21. Open questions
 
-Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q16**. Answered and removed: Q4.
+Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q18**. Answered and removed: Q4.
 
 | Q | Question | Taken for now |
 |---|---|---|
@@ -18,3 +18,5 @@ Each has the option taken for now, so work isn't blocked. Answer one by moving i
 | Q13 | When does the in-development notice come off? | At M5, when phase 1 is whole (SPEC 19.1) |
 | Q14 | Art: drawn in code only, or with drawn assets? | In code only in phase 1 (SPEC 18.1) |
 | Q15 | How long should a Free and Clear run take? | Aim for 3–5 hours; set the mortgage from the bot's report and a playtest (SPEC 7.3) |
+| Q16 | Action pace is real time at 1x (SPEC 4.3), so any work an incident asks for costs the player real minutes. How long should incident work be, or should work in action pace run faster than the clock? | M0's repair is 2 game minutes and an unfixed fault shuts the drive down after 5; playtest, then set them (FEATURES §9) |
+| Q17 | In port the clock moves only when time is spent (SPEC 4.3), but walking the deck in port needs action pace. Does action pace run in port, and is its time charged? | M0: action pace runs in port as in flight; lapse is refused in port. Settle with the port screens (M1b) |

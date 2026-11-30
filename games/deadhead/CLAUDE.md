@@ -11,11 +11,11 @@ This game is one workspace in the html-games monorepo. The repo-wide rules (layo
 4. Then the code.
 
 ## Status
-**Nothing is built.** The spec is draft 2 (2026-11-29). The next step is M0 (SPEC 19.1). Stack: TypeScript 7, Vite 8, Vitest 5, fast-check 4, no game framework, no runtime dependencies; `@html-games/sound` is the one import from outside this folder. Snowline ([games/snowline/](../snowline/)) is the model for project setup, layers, and tooling.
+**M0 (the deck) is built** (2026-11-29, uncommitted): the workspace, the guards, RNG streams, the fixed step and commands, the Dray's deck plan drawn, walking, stations, one scripted flight with a drive fault and a repair, saves, and two golden replays. What exists is in [docs/FEATURES.md](docs/FEATURES.md). The next step is M1a (SPEC 19.1): write its checklist first. Commands: `npm run dev|test|typecheck|build|tour -w deadhead`. Stack: TypeScript 7, Vite 8, Vitest 5, fast-check 4, no game framework, no runtime dependencies; `@html-games/sound` is the one import from outside this folder. Snowline ([games/snowline/](../snowline/)) is the model for project setup, layers, and tooling.
 
 ## Source of truth
 - **The spec** is the design. A README is a short public summary; if they disagree, the spec wins.
-- A design decision made in conversation goes into the section file it changes and a dated row in `docs/spec/20-decisions.md`. Open questions are in `docs/spec/21-questions.md` (next: Q16).
+- A design decision made in conversation goes into the section file it changes and a dated row in `docs/spec/20-decisions.md`. Open questions are in `docs/spec/21-questions.md` (next: Q18).
 - Sections marked *phase 2* are frames: do a design pass with the user before building them.
 
 ## Rules that are easy to break

@@ -1,0 +1,196 @@
+// The screen's areas (SPEC 18.2) around the deck: the top bar (date, pace and speed, payday, where she is
+// bound), the roster on the left, the ship's status, supplies, and alerts on the right, the log below.
+// Every control is a click; keys are shortcuts (SPEC 18.3).
+
+import { say } from '../content/text/text.ts';
+import { FAULT, HOUR } from '../content/tuning.ts';
+import { calendar, daysToPayday } from '../sim/clock.ts';
+import { lapseRefused } from '../sim/commands.ts';
+import { component, roomAt, type Plan } from '../sim/deck.ts';
+import { timeToRun } from '../sim/flight.ts';
+import { band, part, points } from '../sim/ship.ts';
+import type { Command, GameState, Speed } from '../sim/state.ts';
+import { BAND_STYLE } from '../render/palette.ts';
+import { exactKnown, taskText } from './targets.ts';
+
+export interface Hud {
+  root: HTMLElement;
+  canvasHost: HTMLElement;
+  update(s: GameState, plan: Plan): void;
+  /** A line across the top for something the player must know (a failed save); null clears it. */
+  notice(text: string | null, warn?: boolean): void;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  parent?.appendChild(e);
+  return e;
+}
+
+function esc(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** Set an element's HTML only when it changes, so the DOM is touched rarely. */
+function setter() {
+  const last = new WeakMap<HTMLElement, string>();
+  return (e: HTMLElement, html: string) => {
+    if (last.get(e) === html) return;
+    last.set(e, html);
+    e.innerHTML = html;
+  };
+}
+
+export function createHud(host: HTMLElement, on: { command(cmd: Command): void; newRun(): void }, version: string): Hud {
+  const set = setter();
+  const root = el('div', 'screen', host);
+
+  const top = el('header', 'top', root);
+  const clock = el('div', 'clock', top);
+  const controls = el('div', 'controls', top);
+  const pause = el('button', 'pause', controls);
+  const speeds = [0, 1, 2].map((i) => {
+    const b = el('button', 'speed', controls);
+    b.addEventListener('click', () => on.command({ c: 'speed', speed: i as Speed }));
+    return b;
+  });
+  const pace = el('button', 'pace', controls);
+  const voyage = el('div', 'voyage', top);
+  const stamp = el('div', 'stamp', top);
+  stamp.textContent = say('game.title');
+  stamp.title = say('game.notice');
+  const notice = el('div', 'notice', top);
+  notice.textContent = say('game.noticeShort');
+  notice.title = say('game.notice');
+  const flash = el('div', 'flash', top);
+  flash.hidden = true;
+  const newRun = el('button', 'newrun', top);
+  newRun.textContent = say('button.newRun');
+  newRun.addEventListener('click', () => on.newRun());
+
+  const left = el('aside', 'left panel', root);
+  el('h2', '', left).textContent = say('panel.roster');
+  const roster = el('div', 'roster', left);
+
+  const centre = el('main', 'centre', root);
+
+  const right = el('aside', 'right panel', root);
+  const shipHead = el('h2', '', right);
+  const status = el('div', 'status', right);
+  el('h2', '', right).textContent = say('panel.supplies');
+  const supplies = el('div', 'supplies', right);
+  el('h2', '', right).textContent = say('panel.alerts');
+  const alerts = el('div', 'alerts', right);
+  const plate = el('div', 'plate', right);
+  plate.textContent = say('plate.line', { version });
+
+  const bottom = el('footer', 'bottom', root);
+  el('h2', '', bottom).textContent = say('panel.log');
+  const log = el('div', 'log', bottom);
+
+  let state: GameState | null = null;
+  let flashTimer = 0;
+  pause.addEventListener('click', () => state && on.command({ c: 'pause', on: !state.clock.paused }));
+  pace.addEventListener('click', () => state && on.command({ c: 'pace', pace: state.clock.pace === 'lapse' ? 'action' : 'lapse' }));
+
+  return {
+    root,
+    canvasHost: centre,
+    notice(text, warn = false) {
+      flash.hidden = text === null;
+      flash.textContent = text ?? '';
+      flash.title = text ?? '';
+      flash.classList.toggle('warn', warn);
+      // A warning stays until cleared; anything else fades after a few seconds.
+      window.clearTimeout(flashTimer);
+      if (text !== null && !warn) flashTimer = window.setTimeout(() => (flash.hidden = true), 6000);
+    },
+    update(s, plan) {
+      state = s;
+      const cal = calendar(s.time);
+      const days = daysToPayday(s.time);
+      set(
+        clock,
+        `<span class="date">${esc(say('top.date', { ...cal }))}</span> <span class="time num">${esc(say('top.time', { hh: pad2(cal.hour), mm: pad2(cal.minute) }))}</span>` +
+          `<span class="payday">${esc(days === 0 ? say('top.paydayToday') : say('top.payday', { days }))}</span>`,
+      );
+      set(pause, esc(say(s.clock.paused ? 'button.resume' : 'button.pause')));
+      pause.classList.toggle('on', s.clock.paused);
+      speeds.forEach((b, i) => {
+        set(b, esc(say(`speed.${s.clock.pace}.${i}`)));
+        b.classList.toggle('on', s.clock.speed === i);
+      });
+      const refused = s.clock.pace === 'action' ? lapseRefused(s) : null;
+      set(pace, esc(say(s.clock.pace === 'lapse' ? 'button.action' : 'button.lapse')));
+      pace.disabled = refused !== null;
+      pace.title = refused ? say(refused) : '';
+      pace.classList.toggle('on', s.clock.pace === 'lapse');
+      const run = timeToRun(s);
+      const where = s.flight
+        ? run === null
+          ? say('top.flyingStopped', { place: `@place.${s.flight.to}` })
+          : say('top.flying', { place: `@place.${s.flight.to}`, hours: (Math.ceil((run * 10) / HOUR) / 10).toFixed(1) })
+        : say('top.docked', { place: `@place.${s.ship.docked}` });
+      set(voyage, `<span class="pace-word">${esc(say(s.clock.paused ? 'pace.paused' : `pace.${s.clock.pace}`))}</span> ${esc(where)}`);
+
+      set(
+        roster,
+        s.people
+          .map((p) => `<div class="row"><div class="name">${esc(say('roster.captain'))}</div><div class="task">${esc(taskText(plan, p))}</div></div>`)
+          .join(''),
+      );
+
+      set(shipHead, esc(`${say('panel.ship')}: ${s.ship.name}`));
+      const exact = exactKnown(s);
+      set(
+        status,
+        s.ship.components
+          .map((c) => {
+            const b = band(c.condition);
+            const st = BAND_STYLE[b];
+            const word = exact ? say('status.exact', { band: `@band.${b}`, condition: points(c.condition) }) : say(`band.${b}`);
+            const fault = c.fault ? ` <span class="fault">▲ ${esc(say('status.fault'))}</span>` : '';
+            return `<div class="row"><span class="name">${esc(say(`component.${c.id}`))}</span><span class="band" style="color:${st.colour}">${st.mark} ${esc(word)}</span>${fault}</div>`;
+          })
+          .join(''),
+      );
+      set(supplies, `<div class="row num">${esc(say('supply.spares', { n: s.ship.spares }))}</div>`);
+      set(
+        alerts,
+        s.alerts.length === 0
+          ? `<div class="quiet">${esc(say('panel.noAlerts'))}</div>`
+          : s.alerts
+              .map((a) => {
+                const c = part(s, a.component);
+                const work = component(plan, a.component)?.work;
+                const room = work ? roomAt(plan, work) : null;
+                const left = c.fault ? FAULT.shutdownDs - c.fault.age : 0;
+                const secs = Math.max(0, Math.ceil(left / 10));
+                const clockText =
+                  left > 0 ? say('alert.clockShutdown', { mm: Math.floor(secs / 60), ss: pad2(secs % 60) }) : say('alert.clockStopped');
+                const text = say('alert.fault', {
+                  component: `@component.${a.component}`,
+                  fault: c.fault ? `@fault.${c.fault.kind}` : '',
+                  room: room ? `@room.${room.kind}` : '',
+                  clock: clockText,
+                });
+                return `<div class="alert">▲ ${esc(text)}</div>`;
+              })
+              .join(''),
+      );
+      set(
+        log,
+        s.log
+          .slice(-4)
+          .map((l) => {
+            const c = calendar(l.t);
+            return `<div class="line"><span class="num">${pad2(c.hour)}:${pad2(c.minute)}</span> ${esc(say(l.key, l.slots))}</div>`;
+          })
+          .join(''),
+      );
+    },
+  };
+}

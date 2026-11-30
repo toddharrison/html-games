@@ -2,6 +2,17 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-11-29: made while building M0 (provisional — confirm with user)
+
+| Decision | SPEC |
+|---|---|
+| Deck plan format: one ASCII grid per deck, all decks one size so a ladder meets the same x,y; rooms and component footprints as rectangles; a station is a walkable floor tile with a facing, its furniture drawn on that side; a component's footprint can't be walked and it has one work tile. *Provisional — confirm with user* | 8.1 |
+| Decks are drawn bow up; side by side or stacked is chosen by which gives the larger tile, so stacking happens only in a narrow window. *Provisional — confirm with user* | 18.2 |
+| Pause, speed, and pace live in `GameState.clock` and change by command, so the sim can drop to action pace and pause on an incident and a replay sees the same pace changes. *Provisional — confirm with user* | 4.3, 17.4 |
+| A save holds the run's command record beside its state, so any saved run can be replayed from its seed for a bug report. *Provisional — confirm with user* | 17.4, 17.5 |
+| Until the planner (M1b), lapse is a toggle (button and L), allowed only under way with no alert. *Provisional — confirm with user* | 4.3, 10.3 |
+| M0's stand-in names until the sector names things (M1a): the ship *Second Wind*, Haddon Quay and Pell's Rest, year 211, Halloran Yards on the builder's plate. *Provisional — confirm with user* | 3, 4.5 |
+
 ## 2026-11-29: notes added after the first draft (draft 2)
 
 | Decision | SPEC |

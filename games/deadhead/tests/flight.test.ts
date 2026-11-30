@@ -1,0 +1,98 @@
+// The first flight (SPEC 9.5, 8.4-8.6 in outline, 4.3): helm or autopilot, one drive fault that forces
+// action pace and pauses, the fault's clock, a repair, and docking at the far end.
+
+import { describe, expect, it } from 'vitest';
+import { FAULT, HOUR, MINUTE } from '../src/content/tuning.ts';
+import { applyCommand } from '../src/sim/commands.ts';
+import { hashValue } from '../src/sim/hash.ts';
+import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
+import { STREAMS } from '../src/sim/rng.ts';
+import { band, driveThrust, part, points } from '../src/sim/ship.ts';
+import { replay, step } from '../src/sim/step.ts';
+import { playFirstFlight } from '../src/tools/firstFlight.ts';
+
+describe('the first flight', () => {
+  const helm = playFirstFlight('flight', { helm: true, repair: true });
+
+  it('casts off, has its fault, is repaired, and docks at the far end', () => {
+    const s = helm.state;
+    expect(s.flight).toBeNull();
+    expect(s.ship.docked).toBe('pells');
+    expect(s.log.map((l) => l.key)).toEqual(['log.start', 'log.depart', 'log.fault', 'log.repaired', 'log.arrive']);
+    expect(s.ship.spares).toBe(1);
+    expect(s.alerts).toEqual([]);
+    expect(s.saveMarks).toBe(3);
+  });
+
+  it('takes about six hours at the helm, and 10% more on the autopilot', () => {
+    const hours = (s: typeof helm.state, from: number) => (s.time - from) / HOUR;
+    const start = newGame('x').time;
+    const manned = hours(helm.state, start);
+    const auto = hours(playFirstFlight('flight', { helm: false, repair: true }).state, start);
+    expect(manned).toBeGreaterThan(6);
+    expect(manned).toBeLessThan(6.2);
+    expect(auto / manned).toBeGreaterThan(1.07);
+    expect(auto / manned).toBeLessThan(1.12);
+  });
+
+  it('replays from its seed and commands to the same state', () => {
+    const again = replay('flight', helm.recorded, helm.state.tick);
+    expect(hashValue(again)).toBe(hashValue(helm.state));
+  });
+
+  it('rolls the fault on the faults stream and no other', () => {
+    const fresh = newGame('flight');
+    for (const name of STREAMS) {
+      expect(helm.state.rng[name].n, name).toBe(name === 'faults' ? 1 : fresh.rng[name].n);
+    }
+  });
+
+  it('wears the drive as it runs', () => {
+    expect(part(helm.state, 'drive').condition).toBeLessThan(part(newGame('flight'), 'drive').condition);
+    expect(band(part(helm.state, 'drive').condition)).toBe('worn');
+  });
+});
+
+describe('the fault', () => {
+  it('comes 30-60% of the way, drops to action pace, and pauses with an alert', () => {
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+      const s = newGame(seed);
+      applyCommand(s, { c: 'depart', who: CAPTAIN, to: 'pells' });
+      while (!s.flight) step(s);
+      const f = s.flight;
+      expect(f.faultAt / f.need).toBeGreaterThanOrEqual(0.3);
+      expect(f.faultAt / f.need).toBeLessThanOrEqual(0.6);
+      applyCommand(s, { c: 'pace', pace: 'lapse' });
+      while (s.alerts.length === 0) step(s);
+      expect(s.clock).toMatchObject({ pace: 'action', paused: true });
+      expect(s.alerts[0]).toMatchObject({ kind: 'fault', component: 'drive' });
+      expect(applyCommand(s, { c: 'pace', pace: 'lapse' })).toBe(false);
+    }
+  });
+
+  it('left alone, halves the thrust, wears the drive, then shuts it down after five minutes', () => {
+    const p = playFirstFlight('alone', { helm: true, repair: false });
+    const s = p.state;
+    const before = part(s, 'drive').condition;
+    expect(driveThrust(s)).toBe(FAULT.thrust);
+    for (let i = 0; i < FAULT.shutdownDs; i++) step(s);
+    expect(driveThrust(s)).toBe(0);
+    expect(s.log.at(-1)!.key).toBe('log.shutdown');
+    // A point every five minutes of extra wear while it ran (FAULT.wearTenthsPerHour), plus ordinary wear.
+    expect(points(before) - points(part(s, 'drive').condition)).toBeGreaterThanOrEqual(1);
+    const done = s.flight!.done;
+    for (let i = 0; i < MINUTE; i++) step(s);
+    expect(s.flight!.done).toBe(done);
+  });
+
+  it('comes only on the first flight', () => {
+    const s = playFirstFlight('twice', { helm: true, repair: true }).state;
+    applyCommand(s, { c: 'depart', who: CAPTAIN, to: 'haddon' });
+    while (!s.flight) step(s);
+    expect(s.flight.faultAt).toBe(-1);
+    applyCommand(s, { c: 'pace', pace: 'lapse' });
+    while (s.flight) step(s);
+    expect(s.ship.docked).toBe('haddon');
+    expect(s.alerts).toEqual([]);
+  });
+});

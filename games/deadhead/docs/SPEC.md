@@ -2,7 +2,7 @@
 
 The full title is **Don't Be a Deadhead**; the short name everywhere else is **Deadhead**, and the slug is `deadhead`.
 
-Status: **draft 2, 2026-11-29.** Nothing is built. The design was settled in one brainstorm (recorded in [spec/20-decisions.md](spec/20-decisions.md)); the build order is in [spec/19-milestones.md](spec/19-milestones.md), and the first step is M0 (see [TODO.md](TODO.md)).
+Status: **draft 2, 2026-11-29.** M0 is built (see [FEATURES.md](FEATURES.md)); M0's provisional decisions are at the top of [spec/20-decisions.md](spec/20-decisions.md). The design was settled in one brainstorm (recorded in [spec/20-decisions.md](spec/20-decisions.md)); the build order is in [spec/19-milestones.md](spec/19-milestones.md), and the next step is M1a (see [TODO.md](TODO.md)).
 
 The spec is split **one file per section** in [spec/](spec/), so a session reads only what its task needs. Section numbers (`SPEC 8.4`, `Q7`) are what code comments and the other docs cite. Paths in the spec are relative to `games/deadhead/`. The repo-wide rules are in the root [CLAUDE.md](../../../CLAUDE.md).
 
@@ -33,7 +33,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 18 | [spec/18-presentation.md](spec/18-presentation.md) | The look, screen layout, controls, the text's voice, sound, **the interface as things in the world (18.6)** | Rendering, UI, text, sound, designing any screen |
 | 19 | [spec/19-milestones.md](spec/19-milestones.md) | M0–M10 (M1 is M1a and M1b) and what "done" means for each, **how work is tracked (19.3)** | Planning |
 | 20 | [spec/20-decisions.md](spec/20-decisions.md) | Every decision, dated, newest first | Checking why something is the way it is |
-| 21 | [spec/21-questions.md](spec/21-questions.md) | Open questions, each with the option taken for now | Raising a question (next number: Q16) or answering one |
+| 21 | [spec/21-questions.md](spec/21-questions.md) | Open questions, each with the option taken for now | Raising a question (next number: Q18) or answering one |
 
 ## Numbers
 

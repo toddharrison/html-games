@@ -1,4 +1,4 @@
-// Jobs (SPEC 7.1, 4.5): the first board's short haul, jobs from shortages and surpluses, taking one loads
+// Jobs (SPEC 7.1): jobs from shortages and surpluses (the set first contract is tests/firstJob.test.ts), taking one loads
 // the shipper's cargo, delivery pays in full, half up to 3 days late, else the penalty; fares take berths.
 
 import { describe, expect, it } from 'vitest';
@@ -13,15 +13,6 @@ import { goAshore } from './helpers.ts';
 import { routeBetween } from '../src/sim/course.ts';
 
 describe('the job board', () => {
-  it('starts with a short haul to the nearest port in her system (SPEC 4.5)', () => {
-    for (const seed of ['j1', 'j2', 'j3']) {
-      const s = newGame(seed);
-      const here = s.ship.docked!;
-      const near = s.sector.distances.filter((d) => d.a === here || d.b === here).sort((a, b) => a.hours - b.hours)[0]!;
-      expect(s.board[0]).toMatchObject({ kind: 'haul', to: near.a === here ? near.b : near.a });
-    }
-  });
-
   it('hauls are a surplus here going where the good is short', () => {
     const s = newGame('surplus');
     s.tally.trips = 1;
@@ -41,21 +32,24 @@ describe('the job board', () => {
   });
 
   it('taking a haul loads its cargo from the port; delivering pays', () => {
-    const s = newGame('take');
-    const j = s.board[0]!;
+    // A start whose first board has a haul on it.
+    const s = ['take', 'take-2', 'take-3', 'take-4', 'take-5'].map((seed) => newGame(seed)).find((x) => x.board.some((j) => j.kind === 'haul'))!;
+    const j = s.board.find((x) => x.kind === 'haul')!;
+    const first = [...s.ship.cargo];
     expect(applyCommand(s, { c: 'take', job: j.id })).toBe(false);
     goAshore(s);
     const m = market(s, j.from)!;
     const before = m.stock[GOOD_INDEX[j.good!]]!;
     expect(applyCommand(s, { c: 'take', job: j.id })).toBe(true);
     expect(before - m.stock[GOOD_INDEX[j.good!]]!).toBe(j.tons * STOCK_PER_TON);
-    expect(s.ship.cargo).toEqual([{ good: j.good, tons: j.tons, job: j.id, cost: 0 }]);
+    expect(s.ship.cargo).toEqual([...first, { good: j.good, tons: j.tons, job: j.id, cost: 0 }]);
     expect(s.board.find((x) => x.id === j.id)).toBeUndefined();
     s.ship.docked = j.to;
     const money = s.money;
     deliver(s);
     expect(s.money - money).toBe(j.pay);
-    expect(s.ship.cargo).toEqual([]);
+    // The first contract waits to be signed for ashore at its own port.
+    expect(s.ship.cargo).toEqual(first);
     expect(s.tally.earned.haul).toBe(j.pay);
   });
 

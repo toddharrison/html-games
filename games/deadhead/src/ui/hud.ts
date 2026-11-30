@@ -22,7 +22,10 @@ import { fatigueWord } from './crew.ts';
 export interface Hud {
   root: HTMLElement;
   canvasHost: HTMLElement;
-  update(s: GameState, plan: Plan): void;
+  /** Under the roster: where the shipper's slip is pinned (SPEC 18.6). */
+  slipHost: HTMLElement;
+  /** `hint`: the control the shipper's slip points at (SPEC 18.6), if it is one of the top bar's. */
+  update(s: GameState, plan: Plan, hint?: string | null): void;
   /** A line across the top for something the player must know (a failed save); null clears it. */
   notice(text: string | null, warn?: boolean): void;
 }
@@ -98,6 +101,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const left = el('aside', 'left panel', root);
   el('h2', '', left).textContent = say('panel.roster');
   const roster = el('div', 'roster', left);
+  const slipHost = el('div', 'slip-pin', left);
   roster.addEventListener('click', (e) => {
     const r = (e.target as HTMLElement).closest<HTMLElement>('[data-who]');
     if (r) on.select(Number(r.dataset.who));
@@ -130,6 +134,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   return {
     root,
     canvasHost: centre,
+    slipHost,
     notice(text, warn = false) {
       flash.hidden = text === null;
       flash.textContent = text ?? '';
@@ -139,7 +144,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       window.clearTimeout(flashTimer);
       if (text !== null && !warn) flashTimer = window.setTimeout(() => (flash.hidden = true), 6000);
     },
-    update(s, plan) {
+    update(s, plan, hint = null) {
       state = s;
       const cal = calendar(s.time, s.year);
       const days = daysToPayday(s.time);
@@ -163,6 +168,8 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       pace.disabled = refused !== null;
       pace.title = refused ? say(refused) : '';
       pace.classList.toggle('on', s.clock.pace === 'lapse');
+      pace.classList.toggle('hinted', hint === 'lapse' && refused === null);
+      planButton.classList.toggle('hinted', hint === 'bill');
       const run = timeToRun(s);
       const f = s.flight;
       const where = f

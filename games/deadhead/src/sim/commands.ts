@@ -9,6 +9,7 @@ import { payDebt } from './debt.ts';
 import { choose } from './events.ts';
 import { manned } from './flight.ts';
 import { takeJob } from './jobs.ts';
+import { putSlip, readBoard } from './firstJob.ts';
 import { fence, findBackRoom, noted, payFines } from './law.ts';
 import { setPlan } from './planner.ts';
 import { getPlan } from './plans.ts';
@@ -180,6 +181,10 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
       return inPort(s) && (cmd.what === 'fuel' || cmd.what === 'rations') && Number.isInteger(cmd.units) && buySupply(s, cmd.what, cmd.units);
     case 'take':
       return inPort(s) && takeJob(s, cmd.job);
+    case 'readBoard':
+      return inPort(s) && readBoard(s);
+    case 'slip':
+      return putSlip(s, cmd.away);
     case 'pay':
       return inPort(s) && Number.isInteger(cmd.amount) && payDebt(s, cmd.amount);
     case 'backRoom':

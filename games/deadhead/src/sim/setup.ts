@@ -18,6 +18,8 @@ export interface Setup {
     shipClass: 'dray';
   };
   sector: SectorForm;
+  /** SPEC 4.5's Help part: the shipper's slip with the first job (SPEC 18.6), or skip it. Not part of the code. */
+  help: { slip: boolean };
 }
 
 /** The Free and Clear preset (SPEC 4.4): every line as tested. */
@@ -26,6 +28,7 @@ export function presetSetup(seed: string): Setup {
     seed,
     applicant: { name: '', background: 'mechanic', shipName: '', shipClass: 'dray' },
     sector: { size: 'standard', settled: 'standard', years: 200, temper: 'mixed', start: 'asLeft' },
+    help: { slip: true },
   };
 }
 
@@ -53,7 +56,15 @@ export function sectorFromCode(code: string): SectorForm | null {
   return { size: pick('size', 0), settled: pick('settled', 1), years: pick('years', 2), temper: pick('temper', 3), start: pick('start', 4) } as SectorForm;
 }
 
-/** Is this form the preset's (apart from the seed and the applicant's names)? A changed form is custom (SPEC 4.5). */
+/** A form as saved before it had a Help part: the slip on (SPEC 4.5). */
+export function withHelp(s: Setup): Setup {
+  return { ...s, help: { slip: s.help?.slip !== false } };
+}
+
+/**
+ * Is this form the preset's (apart from the seed and the applicant's names)? A changed form is custom (SPEC 4.5).
+ * Skipping the slip changes no number, so it doesn't make a run custom.
+ */
 export function isPreset(s: Setup): boolean {
   const p = presetSetup(s.seed);
   return setupCode(s) === setupCode(p) && s.applicant.background === p.applicant.background;

@@ -17,6 +17,7 @@ Jobs are generated from the state of the world: a contract to haul medicine exis
 - **Speculative trade** is not a job: the captain buys at one market and sells at another on their own money.
 - A haul late by up to 3 days pays half; later, or lost, it pays nothing and costs the penalty and standing with the giver.
 - When the hold is empty at departure, the course screen says so: *this run is a deadhead.*
+- **The first job** is set, not drawn from a board: signed with the papers at the start, to a port chosen for its work, and signed for ashore there (SPEC 4.5.1).
 
 ## 7.2 Contacts
 Named people at ports, drawn from the living people of note the history left (SPEC 5.2.5), so each has a past, kin, and grudges of their own: fixers, brokers, quartermasters, harbour clerks, fences, forgers, doctors, shipwrights, preachers, rival captains.

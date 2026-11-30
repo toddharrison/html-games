@@ -47,6 +47,8 @@ An incident is anything that needs action pace. Each has a cause, a clock, and m
 
 The alert names the incident, where it is, and how long there is. When no incident remains, the player returns to the plan (SPEC 10.4).
 
+The first trip's drive fault (M0's scripted fault) stays, and is the shipper's slip's fifth step, *deal with whatever breaks* (SPEC 4.5.1): its hint rings the part at fault.
+
 ## 9.6 What the player sees
 The player sees the whole ship, as a plan. What the captain *knows* about it depends on who is where: exact conditions and tells need the engine console manned, contacts are seen sooner with the sensors manned, and a fire in a room nobody is in is found by the alarm, later. Crew say what they notice, in their own voice (SPEC 12.6).
 

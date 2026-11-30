@@ -260,6 +260,20 @@ export interface Job {
   who: string;
 }
 
+/**
+ * The first job (SPEC 4.5, 7.1, 18.6): the contract signed with the papers (a copy, kept after it is handed
+ * over), the rule that chose its port, whether it has been handed over ashore, and the shipper's slip: a tick
+ * per step in content/tutorial.ts SLIP_STEPS order, and whether it is put away. The slip is null when the form
+ * skipped it.
+ */
+export interface FirstJob {
+  job: Job;
+  /** How the destination was chosen: 'work' (every test passed), or the fallback that found it. */
+  rule: 'work' | 'far' | 'reach' | 'nearest';
+  handed: boolean;
+  slip: { done: boolean[]; away: boolean } | null;
+}
+
 /** The plan (SPEC 10.3): the captain's hours, in blocks, from `start`. */
 export type PlanAct = 'helm' | 'engine' | 'sensors' | 'sleep' | 'rest' | 'accounts' | 'charts' | 'cook' | 'train' | 'talk';
 export interface PlanBlock {
@@ -438,6 +452,8 @@ export interface GameState {
   known: Known[];
   board: Job[];
   contracts: Job[];
+  /** The set first contract and its slip (SPEC 4.5, 18.6), or null if the sector offered nowhere to send it. */
+  first: FirstJob | null;
   debt: Debt;
   post: Letter[];
   receipts: Receipt[];
@@ -506,6 +522,8 @@ export type Command =
   | { c: 'sell'; good: Good; tons: number }
   | { c: 'supply'; what: 'fuel' | 'rations'; units: number }
   | { c: 'take'; job: number }
+  | { c: 'readBoard' }
+  | { c: 'slip'; away: boolean }
   | { c: 'pay'; amount: number }
   | { c: 'backRoom' }
   | { c: 'fence'; side: 'buy' | 'sell'; good: Good; tons: number }

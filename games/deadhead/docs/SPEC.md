@@ -15,7 +15,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 1 | [spec/01-summary.md](spec/01-summary.md) | The pitch, the facts table | Once |
 | 2 | [spec/02-pillars.md](spec/02-pillars.md) | The eight design pillars and what each rules out | Settling a design argument |
 | 3 | [spec/03-originality.md](spec/03-originality.md) | What may not come from the inspirations; the banned-terms test | Writing any text, names, or content |
-| 4 | [spec/04-structure.md](spec/04-structure.md) | The loop, the three layers, **time and its two paces (4.3)**, modes, **the setup form (4.5)**, endings, saving | The game loop, the clock, saves, modes, run options |
+| 4 | [spec/04-structure.md](spec/04-structure.md) | The loop, the three layers, **time and its two paces (4.3)**, modes, **the setup form (4.5)**, **the first job and the shipper's slip (4.5.1)**, endings, saving | The game loop, the clock, saves, modes, run options, the tutorial |
 | 5 | [spec/05-sector.md](spec/05-sector.md) | Geography, governments, ports, politics during play, names, validation, the almanac, **open hostility (5.9)** | Sector generation, politics, wars |
 | 5.2 | [spec/05-history.md](spec/05-history.md) | **The history simulation:** what is simulated, the year, causes, what it leaves, scale and time, checking it | Any work on generation or the chronicle |
 | 6 | [spec/06-economy.md](spec/06-economy.md) | Goods, production, prices, background traffic, what the captain knows, port services | Markets, prices, ports |

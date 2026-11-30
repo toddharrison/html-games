@@ -31,7 +31,8 @@ export interface CourseSlip {
   isOpen(): boolean;
 }
 
-export function createCourseSlip(host: HTMLElement, command: (cmd: Command) => void, gazetteer: (place: number) => void): CourseSlip {
+/** `hinted`: does the shipper's slip point at plotting a course for this port (SPEC 18.6)? */
+export function createCourseSlip(host: HTMLElement, command: (cmd: Command) => void, gazetteer: (place: number) => void, hinted: (to: number) => boolean = () => false): CourseSlip {
   const root = el('div', 'course-slip sheet', host);
   root.hidden = true;
   let burn: Burn = 'cruise';
@@ -88,6 +89,7 @@ export function createCourseSlip(host: HTMLElement, command: (cmd: Command) => v
     const plotted = s.course?.to === to && s.course.burn === burn;
     const plot = el('button', 'sign small', row, plotted ? say('course.plotted') : say('course.plot'));
     plot.disabled = plotted;
+    plot.classList.toggle('hinted', !plotted && hinted(to));
     plot.addEventListener('click', () => {
       command({ c: 'plot', to, burn });
       window.setTimeout(draw, 50);

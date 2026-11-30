@@ -1,0 +1,18 @@
+# Features: the first job
+
+Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
+
+## 37. The first job and the shipper's slip
+`first job · uncommitted · playtest: pending · SPEC 4.5.1, 7.1, 9.5, 18.6`
+- Data `content/tutorial.ts` (`FIRST_JOB`: 20 t, fee 1,500, 3 days' slack, 10 fuel left, board size 2, 2 days near; `SLIP_STEPS` nine; `SLIP_HINTS` where each points); words `content/text/tutorial.ts`.
+- `sim/firstJob.ts`: `chooseFirstPort` (rules `work`, `far`, `reach`, `nearest`, first that finds one; SPEC 4.5.1), `cargoFor` (20 t legal at both ends, the destination's shortest; no good: a sealed packet), `signFirstJob` at `newGame` (before the board; the cargo from the port's stock; `log.firstJob`), `firstJobStep` each step (the hand-over at the airlock of its port: `jobs.ts` `settle`; the ticks), `readBoard`, `putSlip`, `nextStep`, `stepDone`. `GameState.first: { job, rule, handed, slip: { done[9], away } | null }`; schema 7. Commands `readBoard`, `slip`.
+- `jobs.ts` `deliver` skips the first contract until it is signed for; `settle` hands over one job. The first board's old short haul is gone.
+- The start (`sector/present.ts` `findStart`) now needs another port with a job board (size 2+) in the lender's system. Sweep, 1,000 default sectors: all pass; remade for no start 64 (was 60). `SWEEP_FORM=all` fails one sector (`sweep-879`: a ship afloat but not at a living port), at `2185792` too.
+- The setup's `help.slip` (`sim/setup.ts`, `withHelp` for forms saved without it); the form's Part C (`ui/setup.ts`); skipping isn't custom.
+- The slip (`ui/slip.ts`): a consignment note pinned under the roster (`hud.slipHost`): cargo, pay, deadline, the shipper, "{place} on the chart" until plotted, the nine steps ticked in pencil (done ones struck to one line), the next with its hint, *Put it in your pocket*; away, a corner (*Shipper's slip*) takes it out; the desk's menu has *Take out the shipper's slip* (the captain sits, then it comes out).
+- Hints (`ui/hints.ts` `hintFor`, `itemHinted`; only while the slip is out): a pencil ring round the fixture (`render/scene.ts` `drawPencilRing`: the helm, the part at fault, the airlock), a dashed pencil outline (`.hinted`) on the menu item (Take the helm, Plot a course, the plotted Cast off, Repair, Go ashore), the course slip's *Plot this course*, the watch bill's *Fill it for me* then *Go to lapse* (the top bar's *Watch bill* when it is shut), the top bar's *Lapse*, and the port's *Job board* and *Hiring hall* tabs. The port panel tells the app which tab is shown; the app sends `readBoard` once.
+- Numbers (tuning): pay 1,500 + freight = 1,980 (a day or less), 2,460 (two days), up to 3,900 (`far`, four or five days); on bot seeds median 2,460 against the first bill's 3,000 (66-130%). 20 golden seeds: 17 `work`, 3 `far`; 60 100-year seeds: 45 / 15; the property test (40 runs of 40-year histories, every size and temper) always `work` or `far`.
+- Bots: both carry the first job first (`goal` from `s.first`) and send `readBoard`. 20 seeds (paid off / repossessed; median days to clear): v2 14 / 6 (361) before, 14 / 6 (306) after; v3 two on wages 9 / 11 (326) before, 11 / 9 (270) after.
+- Goldens fly the first job (§14). The tour follows the slip from the start to a hand signed on.
+- **Gotcha:** the steps tick on what the sim sees, a step late at most (it runs before the flight in `step`), and in any order; a slip line done early (a hand hired before leaving) stays ticked.
+- **Gotcha:** the captain standing at the helm covers its use spot: a click there is the captain; the helm's own tile is above (the tour clicks `(0, 11, 2)`).

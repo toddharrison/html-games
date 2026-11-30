@@ -49,7 +49,11 @@ export interface PortPanel {
   refresh(s: GameState): void;
 }
 
-export function createPortPanel(host: HTMLElement, command: (cmd: Command) => void): PortPanel {
+/**
+ * `hint` names a tab the shipper's slip points at (SPEC 18.6), or null; `shown` hears which tab is on the page
+ * (the job board read is the slip's to tick).
+ */
+export function createPortPanel(host: HTMLElement, command: (cmd: Command) => void, hint: () => PortTab | null = () => null, shown: (tab: PortTab) => void = () => {}): PortPanel {
   const root = el('div', 'overlay port-panel', host);
   root.hidden = true;
   const sheet = el('div', 'sheet port', root);
@@ -355,8 +359,10 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     const owner = s.sector.places[here]!.owner;
     sub.textContent = sayIn(s, 'port.sub', { size: port.size, owner: owner >= 0 ? `#g${owner}` : '@port.free', approach: `@approachShort.${port.approach}` });
     if (tab === 'back' && !backRoomFound(s)) tab = 'market';
+    const hinted = hint();
     tabButtons.forEach((b, i) => {
       b.classList.toggle('on', TABS[i] === tab);
+      b.classList.toggle('hinted', TABS[i] === hinted && TABS[i] !== tab);
       b.hidden = TABS[i] === 'back' && !backRoomFound(s);
     });
     page.replaceChildren();
@@ -366,11 +372,12 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     else if (tab === 'back') backTab(s);
     else if (tab === 'hall') hall(s);
     else lender(s);
+    shown(tab);
   };
 
   /** What the page shows depends on: the place, the time, the money, the hold, the board, the debt. */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}`;
+    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}`;
 
   return {
     root,

@@ -1,5 +1,5 @@
-// The first flight (SPEC 9.5, 8.4-8.6 in outline, 4.3): helm or autopilot, one drive fault that forces
-// action pace and pauses, the fault's clock, a repair, and docking at the far end.
+// The first flight (SPEC 9.5, 8.4-8.6 in outline, 4.3), the first job's: helm or autopilot, one drive fault
+// that forces action pace and pauses, the fault's clock, a repair, docking at the far end, the cargo signed for.
 
 import { describe, expect, it } from 'vitest';
 import { FAULT, HOUR, MINUTE } from '../src/content/tuning.ts';
@@ -7,7 +7,7 @@ import { applyCommand } from '../src/sim/commands.ts';
 import { hashValue } from '../src/sim/hash.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
 import { STREAMS } from '../src/sim/rng.ts';
-import { route } from '../src/sim/flight.ts';
+import { estimate } from '../src/sim/course.ts';
 import { driveThrust, part, points } from '../src/sim/ship.ts';
 import { destinations } from '../src/sim/tasks.ts';
 import { replay, step } from '../src/sim/step.ts';
@@ -15,14 +15,17 @@ import { playFirstFlight } from '../src/tools/firstFlight.ts';
 
 describe('the first flight', () => {
   const helm = playFirstFlight('flight', { helm: true, repair: true });
-  const to = (helm.recorded[1]!.cmd as { to: number }).to;
+  const to = (helm.recorded[2]!.cmd as { to: number }).to;
 
   it('casts off, has its fault, is repaired, and docks at the far end', () => {
     const s = helm.state;
     expect(s.flight).toBeNull();
     expect(s.ship.docked).toBe(to);
     // A captain who never sleeps drops where they stand after a day awake (SPEC 10.6): that line may come too.
-    expect(s.log.map((l) => l.key).filter((k) => k !== 'log.dropped' && k !== 'log.noddedOff')).toEqual(['log.start', 'log.departDeadhead', 'log.fault', 'log.repaired', 'log.approach', 'log.arrive']);
+    // The slip's ticks and customs at the far end come between.
+    const keys = s.log.map((l) => l.key).filter((k) => !['log.dropped', 'log.noddedOff', 'log.slipTick', 'log.customsClean'].includes(k));
+    expect(keys).toEqual(['log.start', 'log.firstJob', 'log.depart', 'log.fault', 'log.repaired', 'log.approach', 'log.arrive', 'log.deliver']);
+    expect(to).toBe(s.first!.job.to);
     expect(s.ship.spares).toBe(1);
     expect(s.alerts).toEqual([]);
     expect(s.saveMarks).toBe(3);
@@ -34,8 +37,8 @@ describe('the first flight', () => {
     const start = fresh.time;
     const manned = hours(helm.state, start);
     const auto = hours(playFirstFlight('flight', { helm: false, repair: true }).state, start);
-    // Undocking and docking take 2 h each (SPEC 4.3).
-    const planned = route(fresh, fresh.ship.docked!, to)!.hours + 4;
+    // Undocking and docking take 2 h each (SPEC 4.3); the first job's cargo slows her a little (SPEC 10.2).
+    const planned = estimate(fresh, fresh.ship.docked!, to, 'cruise')!.helmDs / HOUR + 4;
     expect(manned).toBeGreaterThan(planned);
     expect(manned).toBeLessThan(planned * 1.04);
     expect(auto / manned).toBeGreaterThan(1.07);

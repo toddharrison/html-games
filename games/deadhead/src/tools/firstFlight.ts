@@ -1,6 +1,7 @@
-// Plays the first flight through commands, as a player would (SPEC 17.4, 17.7): cast off from the helm, go
-// to lapse, answer the drive's fault with a repair, take the helm again, lapse to the dock. It records what
-// it issued, so its run can be replayed from the seed. The golden replay's command list came from here.
+// Plays the first flight, the first job (SPEC 4.5, 17.4, 17.7), through commands as a player would: plot the
+// course for the contract's port, cast off from the helm, go to lapse, answer the drive's fault with a repair,
+// take the helm again, lapse to the dock, and walk to the airlock, where the cargo is signed for. It records
+// what it issued, so its run can be replayed from the seed. The golden replays' command lists came from here.
 
 import { applyCommand } from '../sim/commands.ts';
 import { CAPTAIN, newGame } from '../sim/newGame.ts';
@@ -18,6 +19,8 @@ export interface FlightOptions {
   helm: boolean;
   /** Repair the fault, or leave it until the drive shuts down. */
   repair: boolean;
+  /** Go ashore at the far end to hand the cargo over (the default), or stop once docked. */
+  ashore?: boolean;
   /** Give up after this many steps. */
   maxSteps?: number;
 }
@@ -40,8 +43,10 @@ export function playFirstFlight(seed: string, o: FlightOptions): FlightPlay {
   const atHelm = () => captain().task?.kind === 'man' && captain().task?.doing === true;
 
   issue({ c: 'speed', speed: 2 });
-  // The nearest port in her system: the first job's short haul (SPEC 4.5).
-  issue({ c: 'depart', who: CAPTAIN, to: destinations(s)[0]! });
+  // The first job's port (SPEC 4.5), plotted on the chart; the nearest port if there were none.
+  const to = s.first?.job.to ?? destinations(s)[0]!;
+  issue({ c: 'plot', to, burn: 'cruise' });
+  issue({ c: 'depart', who: CAPTAIN, to });
   until(() => s.flight !== null);
   if (!o.helm) issue({ c: 'walk', who: CAPTAIN, to: { deck: 0, x: 10, y: 14 } });
   issue({ c: 'pace', pace: 'lapse' });
@@ -57,5 +62,8 @@ export function playFirstFlight(seed: string, o: FlightOptions): FlightPlay {
   }
   issue({ c: 'pace', pace: 'lapse' });
   until(() => s.flight === null);
+  if (o.ashore === false) return { state: s, recorded };
+  issue({ c: 'man', who: CAPTAIN, station: 'lock' });
+  until(() => s.first === null || s.first.handed);
   return { state: s, recorded };
 }

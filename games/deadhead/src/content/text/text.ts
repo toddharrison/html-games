@@ -12,6 +12,7 @@ import { EVENT_TEXT } from './events.ts';
 import { LAW_TEXT } from './law.ts';
 import { CREW_TEXT } from './crew.ts';
 import { BANTER_TEXT } from './banter.ts';
+import { TUTORIAL_TEXT } from './tutorial.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
@@ -24,6 +25,7 @@ export const TEXT: Record<string, string> = {
   ...LAW_TEXT,
   ...CREW_TEXT,
   ...BANTER_TEXT,
+  ...TUTORIAL_TEXT,
 
   // The game.
   'game.title': "Don't Be a Deadhead",

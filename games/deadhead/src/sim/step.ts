@@ -8,6 +8,7 @@ import { payday } from './debt.ts';
 import { eventStep } from './events.ts';
 import { getPlan } from './plans.ts';
 import { flightStep, shipStep } from './flight.ts';
+import { firstJobStep } from './firstJob.ts';
 import { makeBoard } from './jobs.ts';
 import { lawDay } from './law.ts';
 import { addLog } from './log.ts';
@@ -43,6 +44,7 @@ export function step(s: GameState): void {
   const free = walkStep(s, dt);
   tasksStep(s, plan, free);
   talkStep(s, plan);
+  firstJobStep(s, plan);
   if (still) return;
   bodyStep(s, plan, dt);
   // A cook at the stove: hot meals today (SPEC 9.3, 12.3).

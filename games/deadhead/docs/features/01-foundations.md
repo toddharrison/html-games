@@ -95,7 +95,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
 
 ## 11. Golden replays
 `M0 · f6c711d · playtest: n/a · SPEC 17.4`
-- `tools/firstFlight.ts` `playFirstFlight(seed, { helm, repair })`: plays the first flight by commands, as a player would, and records them. Used by the flight and save tests, and to record the goldens.
+- `tools/firstFlight.ts` `playFirstFlight(seed, { helm, repair, ashore })`: plays the first flight (the first job since §37: plot, cast off, the fault, dock, ashore to sign it over) by commands, as a player would, and records them. Used by the flight and save tests, and to record the goldens.
 - `tools/goldens.ts` `GOLDENS`, `runGolden`; `tests/golden.test.ts` checks each state hash, that it ends docked with the repair done, and that moving one command a tick changes the hash.
 - Two goldens on seed `golden-1` (current numbers in §14).
 - **Gotcha:** a refused command is not recorded (the platform records only accepted ones), so a replay never needs to know why one was refused.

@@ -23,6 +23,8 @@ export interface View {
   alpha: number;
   /** Real milliseconds, for blinking. */
   now: number;
+  /** Fixtures the shipper's slip points at (SPEC 18.6): ringed in pencil. */
+  hint?: string[];
 }
 
 /** Where a person is, in tile units on their deck, between `at` and the next tile. */
@@ -103,6 +105,11 @@ export function drawScene(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState
     ctx.fillText('!', tx, ty + r * 0.12);
   }
 
+  for (const id of view.hint ?? []) {
+    const f = fixture(plan, id);
+    if (f) drawPencilRing(ctx, layout, f.deck, fixtureBox(f), view.now);
+  }
+
   // The tile under the mouse.
   if (view.hover) {
     const o = tileOrigin(layout, view.hover);
@@ -121,6 +128,38 @@ export function drawScene(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState
   }
 
   for (const m of alertMarkers(plan, layout, s)) drawMarker(ctx, m, blink);
+}
+
+/**
+ * A pencil ring round a fixture (SPEC 18.6): two loose, slightly offset loops in a soft graphite, breathing
+ * slowly, so it reads as a mark someone made on the plan rather than a light.
+ */
+function drawPencilRing(ctx: Ctx, layout: DeckLayout, deck: number, box: { x: number; y: number; w: number; h: number }, now: number): void {
+  const S = layout.scale;
+  const o = tileOrigin(layout, { deck, x: box.x, y: box.y });
+  const cx = o.x + (box.w * S) / 2;
+  const cy = o.y + (box.h * S) / 2;
+  const rx = (box.w * S) / 2 + S * 0.55;
+  const ry = (box.h * S) / 2 + S * 0.55;
+  const breath = 0.55 + 0.35 * Math.sin(now / 700);
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = `rgba(226, 218, 190, ${breath.toFixed(3)})`;
+  for (let k = 0; k < 2; k++) {
+    ctx.lineWidth = Math.max(1.2, S * (k ? 0.07 : 0.1));
+    ctx.beginPath();
+    // A loop drawn by hand: a wobble in the radius, and the end run past the start.
+    for (let i = 0; i <= 40; i++) {
+      const a = -0.6 + k * 0.4 + (i / 36) * Math.PI * 2;
+      const wob = 1 + 0.05 * Math.sin(a * 3 + k * 1.7);
+      const x = cx + Math.cos(a) * rx * wob + k * S * 0.08;
+      const y = cy + Math.sin(a) * ry * wob - k * S * 0.06;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** An alert's place off screen, marked at the edge of the view (SPEC 18.2). */

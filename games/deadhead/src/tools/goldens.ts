@@ -18,39 +18,45 @@ export interface Golden {
 
 export const GOLDENS: Golden[] = [
   {
-    // Cast off at the helm for the nearest port, lapse, the drive's fault, walk down and repair it, back to
-    // the helm, lapse to the dock. The run is on the preset form, so its sector is the default 200 years.
-    name: 'first flight at the helm',
+    // The first job (SPEC 4.5): plot the course for the contract's port, cast off at the helm, lapse, the drive's
+    // fault, walk down and repair it, back to the helm, lapse to the dock, and ashore through the airlock, where
+    // the cargo is signed for. The captain, never relieved at the helm, drops asleep on the way and sleeps
+    // through the docking. The run is on the preset form, so its sector is the default 200 years.
+    name: 'first job at the helm',
     seed: 'golden-1',
-    ticks: 1903,
-    to: 4,
+    ticks: 3458,
+    to: 5,
     commands: [
       { at: 0, cmd: { c: 'speed', speed: 2 } },
-      { at: 0, cmd: { c: 'depart', who: 1, to: 4 } },
+      { at: 0, cmd: { c: 'plot', to: 5, burn: 'cruise' } },
+      { at: 0, cmd: { c: 'depart', who: 1, to: 5 } },
       { at: 47, cmd: { c: 'pace', pace: 'lapse' } },
-      { at: 542, cmd: { c: 'pause', on: false } },
-      { at: 542, cmd: { c: 'repair', who: 1, component: 'drive' } },
-      { at: 1210, cmd: { c: 'man', who: 1, station: 'helm' } },
-      { at: 1378, cmd: { c: 'pace', pace: 'lapse' } },
+      { at: 1226, cmd: { c: 'pause', on: false } },
+      { at: 1226, cmd: { c: 'repair', who: 1, component: 'drive' } },
+      { at: 1994, cmd: { c: 'man', who: 1, station: 'helm' } },
+      { at: 2162, cmd: { c: 'pace', pace: 'lapse' } },
+      { at: 3457, cmd: { c: 'man', who: 1, station: 'lock' } },
     ],
-    stateHash: 'ac862d4f',
+    stateHash: 'a30f1d53',
   },
   {
     // The same trip left to the autopilot: the captain walks to the mess once she is under way.
-    name: 'first flight on the autopilot',
+    name: 'first job on the autopilot',
     seed: 'golden-1',
-    ticks: 1790,
-    to: 4,
+    ticks: 3459,
+    to: 5,
     commands: [
       { at: 0, cmd: { c: 'speed', speed: 2 } },
-      { at: 0, cmd: { c: 'depart', who: 1, to: 4 } },
+      { at: 0, cmd: { c: 'plot', to: 5, burn: 'cruise' } },
+      { at: 0, cmd: { c: 'depart', who: 1, to: 5 } },
       { at: 47, cmd: { c: 'walk', who: 1, to: { deck: 0, x: 10, y: 14 } } },
       { at: 47, cmd: { c: 'pace', pace: 'lapse' } },
-      { at: 579, cmd: { c: 'pause', on: false } },
-      { at: 579, cmd: { c: 'repair', who: 1, component: 'drive' } },
-      { at: 1224, cmd: { c: 'pace', pace: 'lapse' } },
+      { at: 1332, cmd: { c: 'pause', on: false } },
+      { at: 1332, cmd: { c: 'repair', who: 1, component: 'drive' } },
+      { at: 2077, cmd: { c: 'pace', pace: 'lapse' } },
+      { at: 3458, cmd: { c: 'man', who: 1, station: 'lock' } },
     ],
-    stateHash: '36ec9c25',
+    stateHash: 'aadb7e00',
   },
 ];
 

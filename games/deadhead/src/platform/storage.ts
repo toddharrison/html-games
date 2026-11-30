@@ -1,10 +1,11 @@
 // The one save slot (SPEC 4.7, 17.5): `deadhead/run` in localStorage; beside it the last form
-// (`deadhead/settings`) and the deck view's camera (`deadhead/view`). A save that fails is reported, never
+// (`deadhead/settings`, its Help line too: skip the shipper's slip) and the deck view's camera
+// (`deadhead/view`). A save that fails is reported, never
 // swallowed. The store is passed in, so tests can use a stand-in.
 
 import type { Camera } from '../render/camera.ts';
 import { decodeSave, encodeSave, type Loaded } from '../sim/save.ts';
-import type { Setup } from '../sim/setup.ts';
+import { withHelp, type Setup } from '../sim/setup.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
 
 export const RUN_KEY = 'deadhead/run';
@@ -60,7 +61,7 @@ export function loadLastSetup(store: Store | null): Setup | null {
     if (!text) return null;
     const r = JSON.parse(text) as { lastSetup?: Setup };
     const s = r.lastSetup;
-    return s && typeof s.seed === 'string' && s.applicant && s.sector ? s : null;
+    return s && typeof s.seed === 'string' && s.applicant && s.sector ? withHelp(s) : null;
   } catch {
     return null;
   }

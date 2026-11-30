@@ -13,3 +13,6 @@ What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files b
 
 ## [Crew](features/04-crew.md)
 §30. Hands from the sector, the hall, the book, §31. Crew on the deck, §32. Watches, fatigue, skills, the repair check, §33. Pay, §34. Mood, loyalty, bonds, talks, the articles, §35. Crew events and banter, §36. Captain backgrounds; bot v3's numbers
+
+## [The first job](features/05-first-job.md)
+§37. The first job and the shipper's slip

@@ -19,11 +19,12 @@ import { arrive } from './sector/arrival.ts';
 import { generateSector } from './sector/generate.ts';
 import type { Sector } from './sector/types.ts';
 import { nameOf } from './sector/world.ts';
-import { presetSetup, setupCode, type Setup } from './setup.ts';
+import { presetSetup, setupCode, withHelp, type Setup } from './setup.ts';
+import { signFirstJob } from './firstJob.ts';
 import type { ComponentState, GameState, Skill } from './state.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 6;
+export const SCHEMA = 7;
 
 export const CAPTAIN = 1;
 
@@ -41,7 +42,7 @@ export function sectorFor(setup: Setup): Sector {
 
 /** A run from a setup (or a seed, on the preset) and its sector (made if not given). */
 export function newGame(from: Setup | string, given?: Sector): GameState {
-  const setup: Setup = typeof from === 'string' ? presetSetup(from) : JSON.parse(JSON.stringify(from)) as Setup;
+  const setup: Setup = typeof from === 'string' ? presetSetup(from) : withHelp(JSON.parse(JSON.stringify(from)) as Setup);
   const sector: Sector = given ? (JSON.parse(JSON.stringify(given)) as Sector) : sectorFor(setup);
   const start = sector.start;
   if (!start) throw new Error(`sector ${setup.seed} has no start`);
@@ -82,6 +83,7 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     known: [],
     board: [],
     contracts: [],
+    first: null,
     debt: openDebt(start.lender, start.price),
     post: [],
     receipts: [],
@@ -111,8 +113,10 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     saveMarks: 0,
     nextId: 1,
   };
-  // The markets open as trade has left them, and the first board is up (SPEC 4.5, 6.2).
+  // The markets open as trade has left them, the first contract is signed with the papers, and the first
+  // board is up (SPEC 4.5, 6.2, 7.1).
   openMarkets(s);
+  signFirstJob(s);
   remember(s);
   makeBoard(s);
   captainBackground(s);

@@ -2,6 +2,22 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-11-30: made while building the first job (provisional — confirm with user)
+
+| Decision | SPEC |
+|---|---|
+| Where the first job goes (deterministic; first rule that finds a port): in reach on the first tank with its 20 t aboard, leaving 10 units; a job board (size 2+); within 2 days at cruise; the biggest board, then a lender's desk, then the shortest trip (`work`). Else the same at any distance (`far`), else any port in reach (`reach`), else the nearest (`nearest`). Every port already has a hiring hall and a dock office that wires, so those always hold. On 20 golden seeds 17 `work`, 3 `far`; first trips 12-103 h. *Provisional — confirm with user* | 4.5.1 |
+| The start needs another port with a job board (size 2+) in the lender's system (`findStart`), so a qualifying destination always exists; in short test histories (relaxed) too. Default sweep of 1,000: all pass, remade for no start 64 (was 60). Starts in full-length sectors are unchanged on the seeds checked. *Provisional — confirm with user* | 4.5.1, 5.7 |
+| The cargo: 20 t of a good the port can spare, legal at both ends, not fuel or rations, the one the destination is shortest of; with none, a sealed packet. The pay: a set fee of 1,500 plus the freight (24 a ton-day): 1,980 for a day's trip, 2,460 for two (the median on bot seeds), up to 3,900; the first bill is 3,000 (66-130% of it). Deadline a haul's plus 3 days; penalty a haul's. *(tuning)* *Provisional — confirm with user* | 4.5.1, 7.1 |
+| The first contract is signed for ashore: handed over and paid when the captain stands at the airlock at its port, so *hand over the cargo* is a step of its own. Other jobs still deliver on docking. *Provisional — confirm with user* | 4.5.1, 7.1 |
+| The slip's order puts *cast off* before *chalk up the watch bill*: the bill can only be set under way, and it comes up as she casts off. The nine steps tick on state, in any order, once each: the captain at the helm; a course plotted for (or a flight to) the port; a flight begun; a plan set under way; any repair finished; docked there; handed over; the board read (a `readBoard` command the job board tab sends once, after the hand-over); any hand aboard. A tick is a log line; the last says so. *Provisional — confirm with user* | 4.5.1, 18.6 |
+| The slip is pinned under the roster in the left panel, not over the deck (it covered the lower deck's engine room, where the fault is). Put away, a corner shows (*Shipper's slip*); the captain's desk takes it out too (she sits first). It doesn't come out from the log. While it is put away, the hints stop. *Provisional — confirm with user* | 18.6 |
+| Hints: a pencil ring breathing round the fixture (the helm, the part at fault, the airlock) and a dashed pencil outline round the control (the menu item, the course slip's *Plot this course*, *Fill it for me* then *Go to lapse*, the top bar's *Lapse* or *Watch bill*, the port's *Job board* and *Hiring hall* tabs). They never blink; amber stays for faults. *Provisional — confirm with user* | 18.6 |
+| The form's Part C, Help: *keep the shipper's instructions* / *skip them*, on every form (not only after a first run), kept with the last form in `deadhead/settings`; it changes no number, so the run stays *usual terms*. A form saved before it keeps the slip. *Provisional — confirm with user* | 4.5 |
+| The set contract replaces the first board's 20 t haul to the nearest port (SPEC 4.5's old line). The last captain's notes as hints (SPEC 18.6) stay unbuilt; the slip is the first job's hints. *Provisional — confirm with user* | 4.5, 18.6 |
+| Both bots carry the first job to its port first and send `readBoard` once there. 20 seeds (paid off / repossessed; median days to clear): v2 14 / 6 (361) before, 14 / 6 (306) after; v3 two hands on wages 9 / 11 (326) before, 11 / 9 (270) after. Nothing retuned. *Provisional — confirm with user* | 17.7 |
+| The goldens fly the first job (plot, cast off, the fault, dock, ashore to sign it over): at the helm 3,458 ticks `a30f1d53` (was 1,903 `ac862d4f`), on the autopilot 3,459 ticks `aadb7e00` (was 1,790 `36ec9c25`). Save schema 7 (`GameState.first`). *Provisional — confirm with user* | 17.4, 17.5 |
+
 ## 2026-11-30: made while building M2 (provisional — confirm with user)
 
 | Decision | SPEC |

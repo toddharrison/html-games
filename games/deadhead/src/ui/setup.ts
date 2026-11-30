@@ -1,11 +1,11 @@
 // The lender's application (SPEC 4.5, 18.6): the run's setup as a loan form. Part A is the applicant,
-// Part B the sector. "Sign here" at the top takes the preset at once; the bottom submits the form as
+// Part B the sector, Part C help (the shipper's slip with the first job, or skip it). "Sign here" at the top takes the preset at once; the bottom submits the form as
 // filled in. The sector's reference (the seed) and the form's code are shown together so a setup can be
 // passed on. The UI only builds a Setup; the platform remembers it and starts the run.
 
 import { say } from '../content/text/text.ts';
 import { BACKGROUNDS } from '../content/start.ts';
-import { SECTOR_OPTIONS, isPreset, presetSetup, sectorFromCode, setupCode, type Background, type Setup } from '../sim/setup.ts';
+import { SECTOR_OPTIONS, isPreset, presetSetup, sectorFromCode, setupCode, withHelp, type Background, type Setup } from '../sim/setup.ts';
 
 export interface SetupForm {
   root: HTMLElement;
@@ -21,7 +21,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
 }
 
 export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(): string; sign(setup: Setup): void }): SetupForm {
-  const form: Setup = JSON.parse(JSON.stringify(initial)) as Setup;
+  const form: Setup = withHelp(JSON.parse(JSON.stringify(initial)) as Setup);
   const root = el('div', 'paper-screen', host);
   const sheet = el('form', 'sheet application', root);
   sheet.addEventListener('submit', (e) => e.preventDefault());
@@ -121,6 +121,11 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
   };
   rebuild();
 
+  // Part C: help. Skipping the slip keeps the first job; it changes no number, so the form stays the usual.
+  const c = el('fieldset', 'part', sheet);
+  el('legend', '', c, say('form.partC'));
+  radios(field(c, say('form.slip')), 'slip', ['on', 'off'] as const, (v) => say(v === 'on' ? 'form.slipOn' : 'form.slipOff'), (v) => say(v === 'on' ? 'form.slipOn.note' : 'form.slipOff.note'), () => (form.help.slip ? 'on' : 'off'), (v) => (form.help = { slip: v === 'on' }));
+
   const foot = el('div', 'sheet-foot', sheet);
   const submit = el('button', 'sign', foot, say('form.submit'));
   submit.type = 'button';
@@ -138,6 +143,7 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
   signHere.addEventListener('click', () => {
     const p = presetSetup(form.seed);
     p.applicant.name = form.applicant.name;
+    p.help = { ...form.help };
     o.sign(p);
   });
   submit.addEventListener('click', () => o.sign(JSON.parse(JSON.stringify(form)) as Setup));

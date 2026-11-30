@@ -45,7 +45,7 @@ Before a run the player fills in **the lender's application**: a detailed form, 
 | **Law** | How strict and how corrupt governments tend to be (each: lax, as generated, harsh); how fast charges travel |
 | **Trouble** | Pirates (few, some, many); how fast the ship wears (gentle, standard, harsh); how often events come; how badly wounds go (forgiving, standard, harsh); fatigue on or off |
 | **Crew** | How many answer a hiring notice; how difficult people are (easy-going, as they come, difficult) |
-| **Help** | Hints on or off; default lapse speed |
+| **Help** | The shipper's instructions with the first job, or skip them (4.5.1; built); hints on or off; default lapse speed |
 | **After the first run** | The same sector years later, or a fresh one (SPEC 16.3) |
 
 - **Permadeath is not on the form.** It is fixed in every mode.
@@ -56,7 +56,14 @@ Before a run the player fills in **the lender's application**: a detailed form, 
 - The last form used is remembered (`deadhead/settings`).
 - The form grows with the game: each milestone adds the options for the systems it builds (SPEC 19.1).
 
-Signing leads to the generation screen (SPEC 5.2.8). The run then starts docked at the lender's port, alone, in a ship with a past of her own (SPEC 8.11), with half a tank, the starting cash (3,000 marks by preset, *tuning*), and one contact (SPEC 7.2). The first job on the board is a short haul to a nearby port, and hints teach the deck, the planner, and the port on the way: notes the last captain left taped around the ship (SPEC 18.6).
+Signing leads to the generation screen (SPEC 5.2.8). The run then starts docked at the lender's port, alone, in a ship with a past of her own (SPEC 8.11), with half a tank, the starting cash (3,000 marks by preset, *tuning*), and one contact (SPEC 7.2).
+
+### 4.5.1 The first job (SPEC 20, user 2026-11-30; details provisional)
+- **A set contract is signed with the papers:** a delivery from the lender's port, its cargo already in the hold, to a port **chosen for its work**, so the first trip ends somewhere with more of it. The rule (deterministic, first that finds one): in reach on the first tank with the cargo aboard (leaving 10 units), a job board (size 2+), within 2 days at cruise, the biggest board, then a lender's desk, then the shortest trip (`work`); else the same at any distance (`far`); else any port in reach (`reach`); else the nearest (`nearest`). Every port has a hiring hall and a dock office that wires, so those always hold. The start itself needs a port with a board in its system (SPEC 5.7), so `work` or `far` always finds one (property-tested).
+- **The cargo:** 20 t of a good the port has to spare, legal at both ends, the one the destination is shortest of; none, and it is a sealed packet. **The pay:** a set fee of 1,500 plus the freight (24 a ton-day), so 1,980-3,900 against the first bill of 3,000 *(tuning)*. The deadline is a haul's plus 3 days; the penalty a haul's.
+- **It is signed for ashore:** the cargo is handed over when the captain stands at the airlock at its port, not at the berth (other jobs still deliver on docking).
+- **The shipper's slip** (SPEC 18.6) lists the trip's steps and ticks each as the sim sees it done, in any order: the helm manned; the course plotted (or cast off) for the port; cast off; a watch bill set under way; a fault repaired (the first trip's scripted fault, SPEC 9.5); docked there; handed over; the job board read ashore (after the hand-over); a hand signed on. The next step's hint is a pencil ring on the fixture or the control it needs. The slip can be put away (a corner shows; the captain's desk has it too); put away, the hints stop.
+- **Part C of the form, Help:** *keep the shipper's instructions*, or *skip them* (remembered in `deadhead/settings`; it changes no number, so the run is not custom). Skipped, the same contract is signed, with no slip and no hints.
 
 ## 4.6 Endings
 | Ending | Cause |

@@ -1480,3 +1480,175 @@ canvas.portrait {
   text-align: left;
   cursor: pointer;
 }
+
+/* The shipper's slip (SPEC 4.5, 18.6): a consignment note pinned up under the roster, the steps in the clerk's
+   hand, ticked in pencil; put away, a corner of it shows out of a pocket. */
+.slip-pin {
+  margin-top: 14px;
+}
+
+.shipper-slip {
+  position: relative;
+  background: #f1e8cc linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(140, 110, 60, 0.12));
+  color: var(--paper-ink);
+  font: 11px/1.3 var(--typewriter);
+  padding: 12px 9px 8px;
+  box-shadow: 2px 4px 8px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(130, 100, 50, 0.25);
+  transform: rotate(-0.7deg);
+}
+
+/* A staple at the top. */
+.shipper-slip::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 14px;
+  width: 22px;
+  height: 3px;
+  background: linear-gradient(180deg, #b9bcbd, #6d7173);
+  border-radius: 1px;
+  transform: rotate(-4deg);
+}
+
+.slip-head {
+  font: 13px var(--stencil);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border-bottom: 1px solid #a3916a;
+  padding-bottom: 3px;
+  margin-bottom: 6px;
+}
+
+.shipper-slip p {
+  margin: 0 0 5px;
+}
+
+.slip-what {
+  font-weight: bold;
+}
+
+.slip-link {
+  display: block;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0 0 6px;
+  color: #2a4a7a;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+}
+
+.slip-from {
+  font-style: italic;
+  color: #5a4c32;
+}
+
+.slip-steps {
+  margin: 0 0 6px;
+  padding-left: 26px;
+}
+
+.slip-steps li {
+  position: relative;
+  margin: 2px 0;
+}
+
+.slip-steps li .tick {
+  position: absolute;
+  left: -27px;
+  width: 12px;
+  color: #4a4a52;
+  font: bold 15px/1 'Bradley Hand', 'Segoe Print', cursive;
+  transform: rotate(-8deg);
+}
+
+.slip-steps li.done .line {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slip-steps li.done .line {
+  color: #7d7462;
+  text-decoration: line-through;
+  text-decoration-color: rgba(70, 70, 80, 0.55);
+}
+
+.slip-steps li.next .line {
+  font-weight: bold;
+}
+
+.slip-hint {
+  font-size: 10.5px;
+  color: #4b4a58;
+  margin: 2px 0 4px;
+  padding-left: 6px;
+  border-left: 2px solid rgba(75, 74, 88, 0.45);
+}
+
+.slip-sign {
+  font: italic 13px 'Bradley Hand', 'Segoe Print', cursive;
+  color: #3b3a4a;
+}
+
+.shipper-slip .slip-away {
+  font-size: 11px;
+}
+
+.shipper-slip .slip-stamp {
+  position: static;
+  display: inline-block;
+  margin: 0 0 6px 4px;
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
+.slip-pocket {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: #e9e1c9;
+  color: var(--paper-ink);
+  font: 12px var(--typewriter);
+  border: none;
+  padding: 6px 12px 8px;
+  box-shadow: 1px 3px 6px rgba(0, 0, 0, 0.5);
+  transform: rotate(-2deg);
+  clip-path: polygon(0 0, 100% 0, 100% 70%, 92% 100%, 0 100%);
+  cursor: pointer;
+}
+
+/* A hint (SPEC 18.6): a pencil ring round the control the next step needs. Quiet: it breathes, never blinks. */
+.hinted {
+  outline: 2px dashed rgba(226, 218, 190, 0.85);
+  outline-offset: 2px;
+  border-radius: 6px;
+  animation: pencil 2.2s ease-in-out infinite;
+}
+
+.menu button.hinted,
+.port .tab.hinted,
+.course-slip .hinted {
+  outline-color: rgba(60, 60, 75, 0.8);
+}
+
+@keyframes pencil {
+  50% {
+    outline-color: rgba(226, 218, 190, 0.35);
+  }
+}
+
+.menu button.hinted,
+.port .tab.hinted,
+.course-slip .hinted {
+  animation-name: pencil-dark;
+}
+
+@keyframes pencil-dark {
+  50% {
+    outline-color: rgba(60, 60, 75, 0.3);
+  }
+}

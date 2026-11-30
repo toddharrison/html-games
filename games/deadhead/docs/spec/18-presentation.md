@@ -65,6 +65,7 @@ Wherever a screen could be a menu, make it an object the captain would handle, w
 |---|---|---|
 | **The lender's application** | Run setup (SPEC 4.5) | Tuning the game is filling in a loan form |
 | **The last captain's notes** | Hints | Taped up at stations in someone else's handwriting, signed, opinionated, and the first pieces of the ship's past (SPEC 8.11). Peel one off to dismiss it |
+| **The shipper's slip** | The tutorial (SPEC 4.5.1) | The first job's consignment note, pinned under the roster: the trip's steps in the clerk's hand, ticked in pencil as each is done, the next with a line on how and a pencil ring on the fixture or control it needs. Put in a pocket, a corner shows; the captain's desk has it too |
 | **The watch bill** | The planner (SPEC 10.3) | A chalkboard in the galley: names down the side, hours across |
 | **Pay packets on the mess table** | Payday (SPEC 12.4) | One envelope per person. When money is short the player chooses who waits, and the crew watch |
 | **Where people sit at meals** | Crew bonds and friction (SPEC 12.3) | Who sits together and who eats alone, drawn on the deck |

@@ -1,3 +1,6 @@
+// The first job (SPEC 4.5): both bots carry the contract signed with the papers to its port first, and sign it
+// over ashore there, before they look for work of their own.
+//
 // Bot v3 (SPEC 17.7, M2): v2 with a small crew. It signs on `crew` hands at a hiring hall (the best value in
 // piloting and mechanics for what they ask, on wage or share terms), pays their packets at the mess table
 // when wages fall due, sets the watch bill from the rota, and signs on again when someone leaves. With `crew`
@@ -367,7 +370,8 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
   };
   /** Where her own load was bought for, and where the jobs aboard go when she has stopped on the way. */
   let bound = -1;
-  let goal = -1;
+  // The first job goes first (SPEC 4.5): its port is where she is bound from the start.
+  let goal = s.first && !s.first.handed ? s.first.job.to : -1;
   /** The port she last left, so a deadhead in search of work doesn't go straight back. */
   let came = -1;
 
@@ -398,6 +402,8 @@ export function playBot(seed: string, o: BotOptions = {}): BotRun {
       break;
     }
     if (s.ship.docked === goal) goal = -1;
+    // The first job's slip asks for the board to be read once the cargo is signed for (a no-op otherwise).
+    issue({ c: 'readBoard' });
     if (want > 0) {
       payPackets();
       if (!goAshore()) {

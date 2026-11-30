@@ -189,6 +189,9 @@ describe('customs on arrival', () => {
   it('a shipper\'s banned cargo is seized too, and the haul fails on delivery', () => {
     const { s, good } = ashoreAt('law-3');
     const place = s.ship.docked!;
+    // Only this haul aboard (the first contract set aside).
+    s.contracts = [];
+    s.ship.cargo = [];
     s.contracts.push({ id: 900, kind: 'haul', giver: '', from: 0, to: place, good, tons: 6, pay: 1000, penalty: 500, deadline: s.time + DAY, expires: 0, who: '' });
     s.ship.cargo.push({ good, tons: 6, job: 900, cost: 0 });
     s.ship.docked = null;
@@ -267,8 +270,8 @@ describe('the penalties (SPEC 13.6)', () => {
     expect(fineFor(s, g.polity)).toBe(1800 + 800);
   });
 
-  it('the save schema is 6', () => {
-    expect(SCHEMA).toBe(6);
+  it('the save schema is 7', () => {
+    expect(SCHEMA).toBe(7);
     expect(newGame('law-1').law).toEqual({ held: -1, notice: null, rooms: [] });
   });
 });

@@ -43,7 +43,8 @@ interface Row {
   blocks: PlanBlock[];
 }
 
-export function createPlanner(host: HTMLElement, command: (cmd: Command) => void): Planner {
+/** `hinted`: does the shipper's slip point at the watch bill (SPEC 18.6)? Then Fill it for me, or Go, is marked. */
+export function createPlanner(host: HTMLElement, command: (cmd: Command) => void, hinted: () => boolean = () => false): Planner {
   const root = el('div', 'overlay planner', host);
   root.hidden = true;
   const board = el('div', 'chalkboard', root);
@@ -165,6 +166,7 @@ export function createPlanner(host: HTMLElement, command: (cmd: Command) => void
     const go = el('button', 'sign', foot, say('plan.go'));
     const mine = rows.find((r) => r.who === CAPTAIN)!;
     go.disabled = mine.blocks.length === 0;
+    if (hinted()) (mine.blocks.length ? go : fill).classList.add('hinted');
     go.addEventListener('click', () => {
       const crewRows = rows.filter((r) => r.who !== CAPTAIN && r.blocks.length > 0).map((r) => ({ who: r.who, blocks: r.blocks }));
       command(crewRows.length ? { c: 'plan', blocks: mine.blocks, rows: crewRows } : { c: 'plan', blocks: mine.blocks });

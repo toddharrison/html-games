@@ -5,6 +5,7 @@
 import { GOODS, HARD_GROUND_USES, INDUSTRIES, POPULATION_USES } from '../../content/goods.ts';
 import { OWNER_WEAR, PART_AGEING, POLITY_KINDS, SHIP_PRICE } from '../../content/sector.ts';
 import { COMPONENTS } from '../../content/ships/components.ts';
+import { FIRST_JOB } from '../../content/tutorial.ts';
 import { clamp } from '../math.ts';
 import { distances } from './places.ts';
 import type { Government, Port, Sector, Start } from './types.ts';
@@ -109,8 +110,9 @@ export function ports(w: World): Port[] {
 }
 
 /**
- * The start (SPEC 4.5, 8.11): a lender's port of size 3 or more with another port in its system, and a
- * Dray in the lender's hands. `relaxed` (short test histories) drops the size.
+ * The start (SPEC 4.5, 8.11): a lender's port of size 3 or more with another port in its system that keeps a
+ * job board (size 2+), so the first job has somewhere with work to go (SPEC 4.5, Q24), and a Dray in the
+ * lender's hands. `relaxed` (short test histories) drops the start's own size, not the board.
  */
 export function findStart(w: World, relaxed: boolean): Start | null {
   const s = w.s;
@@ -120,7 +122,7 @@ export function findStart(w: World, relaxed: boolean): Start | null {
     if (o.kind !== 'lender' || o.ended >= 0 || sh.at !== o.base) return false;
     const port = s.places[sh.at]!;
     if (port.abandoned >= 0 || (!relaxed && sizeOf(port.pop) < 3)) return false;
-    return s.places.some((q) => q.id !== port.id && q.abandoned < 0 && q.system === port.system);
+    return s.places.some((q) => q.id !== port.id && q.abandoned < 0 && q.system === port.system && sizeOf(q.pop) >= FIRST_JOB.boardSize);
   });
   if (!cands.length) return null;
   cands.sort((a, b) => b.owners[b.owners.length - 1]!.from - a.owners[a.owners.length - 1]!.from || a.id - b.id);

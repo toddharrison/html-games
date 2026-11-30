@@ -107,7 +107,7 @@ export interface MenuItem {
   /** Enabled although it issues no command (it only opens something). */
   ok?: boolean;
   /** A panel to open once the command is done (the logbook at the desk, the port's papers at the lock, the pay packets at the table), or now (the chart). */
-  open?: 'logbook' | 'port' | 'map' | 'packets';
+  open?: 'logbook' | 'port' | 'map' | 'packets' | 'slip';
   /** Give orders to this person (the selection is the UI's, not the sim's). */
   select?: number;
 }
@@ -173,6 +173,8 @@ export function clickFor(s: GameState, plan: Plan, t: Target, selected: number =
           items.push({ label, cmd: { c: 'man', who, station: t.id }, ...(ch.why ? { why: ch.why } : {}) });
         } else if (ch.act === 'read') {
           items.push({ label: say('menu.logbook'), cmd: { c: 'man', who, station: t.id }, open: 'logbook' });
+          // The shipper's slip, put away in the desk's drawer, comes out there too (SPEC 18.6).
+          if (s.first?.slip?.away) items.push({ label: say('menu.slip'), cmd: { c: 'man', who, station: t.id }, open: 'slip' });
         } else if (ch.act === 'depart') {
           if (ch.to !== undefined && s.ship.docked !== null) {
             const label = ch.plotted

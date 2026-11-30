@@ -1,6 +1,7 @@
 // A tour (SPEC 17.6): drives the real page in headless Chromium through the lender's application, the
-// generation screen, the chart, the gazetteer, the logbook, and the first flight (walk, the helm's menu,
-// casting off, lapse, the fault seen from a zoomed view, the repair, docking), the back room and a customs
+// generation screen, the chart, the gazetteer, the logbook, and the first job by the shipper's slip (the helm,
+// the course, casting off, the watch bill, the fault seen from a zoomed view, the repair, docking, the slip put
+// away and taken out, the cargo signed for, the job board, a hand signed on), the back room and a customs
 // check with the sheet in the dock office, then the ship builder on each
 // ship, and saves a screenshot of each step to renders/tour/. Exits non-zero if the page threw. A smoke test
 // as much as a picture book.
@@ -66,6 +67,8 @@ try {
   await b.waitFor('document.querySelector(".application")');
   await b.evaluate(`(() => { const i = document.querySelector('input.seed'); i.value = ${JSON.stringify(seed)}; i.dispatchEvent(new Event('input')); })()`);
   await shot('application');
+  await b.evaluate("document.querySelectorAll('.application fieldset')[2]?.scrollIntoView()");
+  await shot('application-help');
   await b.evaluate("document.querySelector('.sign-here button.sign').click()");
   // The clerk looks it up (SPEC 5.2.8): part way, then skipped to the present.
   await b.waitFor('document.querySelector(".generating")');
@@ -129,28 +132,50 @@ try {
   } else console.log('no back room at the start port');
   await tab(2);
   await shot('port-jobs');
-  await b.evaluate("[...document.querySelectorAll('.port-panel .slip button')].find((x) => !x.disabled)?.click()");
-  await sleep(300);
-  await shot('port-job-taken');
+  // A job going the first job's way is taken too (anything else would be left undone).
+  const along = await b.evaluate(`(() => {
+    const s = window.deadhead.state();
+    const i = s.board.findIndex((j) => j.to === s.first.job.to);
+    const x = i >= 0 ? [...document.querySelectorAll('.port-panel .slip button')][i] : null;
+    if (x && !x.disabled) x.click();
+    return !!(x && !x.disabled);
+  })()`);
+  if (along) {
+    await sleep(300);
+    await shot('port-job-taken');
+  } else console.log('nothing on the board goes the first job\'s way');
   await tab(3);
   await shot('port-lender');
   await b.evaluate("document.querySelector('.port-panel button.close').click()");
-  // The course slip on the chart (SPEC 10.1): to where the job goes, then plotted.
-  await b.evaluate('window.deadhead.course(window.deadhead.state().contracts[0]?.to ?? window.deadhead.state().board[0].to)');
+  // The first job by the shipper's slip (SPEC 4.5, 18.6). 1: walk up to the helm, ringed in pencil; its menu marks
+  // Take the helm.
+  const slipNext = () => b.evaluate("document.querySelector('.slip-steps li.next .line')?.textContent ?? '(done)'");
+  await at(0, 11, 3, false);
+  await shot('slip-start');
+  await at(0, 11, 3);
+  await shot('slip-helm-menu');
+  await menu('Take the helm');
+  await b.waitFor("window.deadhead.state().first.slip.done[0]", 30000);
+  await sleep(300);
+  console.log(`slip: next is "${await slipNext()}"`);
+  // 2: the course, from the slip's own line to the chart; the course slip marks Plot this course.
+  await b.evaluate("document.querySelector('.shipper-slip .slip-link').click()");
+  await sleep(300);
   await shot('course');
   await b.evaluate("document.querySelector('.course-slip button.sign').click()");
   await sleep(200);
   await b.evaluate("document.querySelector('.map-panel button.close').click()");
-  await at(0, 11, 3, false);
+  await b.waitFor("window.deadhead.state().first.slip.done[1]", 10000);
+  // The captain stands at the helm's use spot now: the console itself is the tile above.
+  await at(0, 11, 2, false);
   await shot('hover-helm');
-  await at(0, 11, 3);
+  // 3: cast off from the helm: the menu marks the plotted course.
+  await at(0, 11, 2);
   await shot('helm-menu');
   await menu('Cast off');
   await b.evaluate("document.querySelectorAll('.top button.speed')[2].click()");
-  await sleep(1200);
-  await shot('walking');
   await b.waitFor('window.deadhead.state().flight !== null', 30000);
-  // The watch bill comes up as she casts off (SPEC 10.3).
+  // 4: the watch bill comes up as she casts off (SPEC 10.3); the slip marks Fill it for me, then Go.
   await b.waitFor("!document.querySelector('.overlay.planner').hidden", 10000);
   await shot('planner');
   await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Fill')).click()");
@@ -159,6 +184,7 @@ try {
   await b.evaluate("document.querySelectorAll('.top button.speed')[2].click()");
   await sleep(600);
   await shot('cast-off');
+  console.log(`slip: next is "${await slipNext()}"`);
   await b.waitFor('window.deadhead.state().alerts.length > 0', 120000);
   await shot('fault');
   // Zoomed in on the bridge, the trouble is off screen: marked at the edge; clicking the alert centres it.
@@ -181,7 +207,43 @@ try {
   await shot('replan');
   await b.evaluate("[...document.querySelectorAll('.planner button')].find((x) => x.textContent.startsWith('Go to')).click()");
   await b.waitFor('window.deadhead.state().flight === null', 180000);
+  await sleep(400);
   await shot('docked');
+  console.log(`slip: next is "${await slipNext()}"`);
+  // The slip put away: a corner of it shows; it comes out again at the captain's desk.
+  await b.evaluate("document.querySelector('.shipper-slip .slip-away').click()");
+  await b.waitFor("window.deadhead.state().first.slip.away", 10000);
+  await sleep(200);
+  await shot('slip-pocket');
+  await at(0, 9, 6);
+  await shot('desk-menu-slip');
+  await menu('Take out the shipper');
+  await b.waitFor("!window.deadhead.state().first.slip.away", 30000);
+  await sleep(300);
+  // 7: ashore through the airlock, ringed; the cargo is signed for at the dock office.
+  await shot('slip-out-again');
+  await at(lock.deck, lock.x, lock.y);
+  await shot('slip-lock-menu');
+  await menu('Go ashore');
+  await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
+  await b.waitFor("window.deadhead.state().first.handed", 10000);
+  await tab(0);
+  await sleep(300);
+  await shot('slip-handed');
+  // 8: the job board (its tab marked), 9: the hiring hall (marked next), a hand signed on.
+  await tab(2);
+  await b.waitFor("window.deadhead.state().first.slip.done[7]", 10000);
+  await sleep(300);
+  await shot('slip-board');
+  await tab(4);
+  await sleep(200);
+  await shot('slip-hall');
+  await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Sign for a wage') && !x.disabled)?.click()");
+  await b.waitFor("window.deadhead.state().first.slip.done.every((d) => d)", 10000);
+  await b.evaluate("document.querySelector('.port-panel button.close').click()");
+  await sleep(1200);
+  await shot('slip-done');
+  console.log(`slip: ${await state('s.first.slip.done.filter((d) => d).length')} of 9 ticked; handed ${await state('s.first.handed')}; crew ${await state("s.people.filter((p) => p.role === 'crew').length")}`);
   // Docking autosaved: a reload resumes the run where it was.
   await b.goto(base);
   await b.waitFor('window.deadhead');
@@ -201,8 +263,8 @@ try {
     await shot('customs-notice');
     await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
     await b.evaluate('window.deadhead.state().money += 5000');
-    await at(lock.deck, lock.x, lock.y);
-    await menu('Go ashore');
+    // The Ashore button walks her to the airlock, or opens the papers if she is there.
+    await button('port');
     await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
     await tab(0);
     await b.evaluate("document.querySelector('.port-panel .sheet-slip')?.scrollIntoView()");
@@ -215,18 +277,17 @@ try {
   // Crew (SPEC 12): the hiring hall's service books, two hands signed on, the articles and a book, a talk, a crew
   // event, the pay packets on the mess table, and the watch bill with crew rows; then a trip with them aboard.
   if (await b.evaluate("document.querySelector('.overlay.port-panel').hidden")) {
-    await at(lock.deck, lock.x, lock.y);
-    await menu('Go ashore');
+    // The Ashore button walks her to the airlock, or opens the papers if she is there.
+    await button('port');
     await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
   }
   await tab(4);
   await shot('hall-book');
   await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Haggle'))?.click()");
   await sleep(300);
-  for (let i = 0; i < 2; i++) {
-    await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Sign for a wage') && !x.disabled)?.click()");
-    await sleep(400);
-  }
+  // One hand is aboard from the slip's last step; a second signs on.
+  await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Sign for a wage') && !x.disabled)?.click()");
+  await sleep(400);
   if (await state('s.hall.length') > 0) await shot('hall-book-next');
   console.log(`crew: ${await state("s.people.filter((p) => p.role === 'crew').length")} signed on`);
   await b.evaluate("document.querySelector('.port-panel button.close').click()");
@@ -298,8 +359,8 @@ try {
   // The win (SPEC 4.4, 4.6): the tour's shortcut leaves a small sum owing, and it is paid at the desk.
   await b.evaluate('(() => { const s = window.deadhead.state(); s.debt.principal = 500; s.debt.due = 500; s.money += 1000; })()');
   if (await b.evaluate("document.querySelector('.overlay.port-panel').hidden")) {
-    await at(lock.deck, lock.x, lock.y);
-    await menu('Go ashore');
+    // The Ashore button walks her to the airlock, or opens the papers if she is there.
+    await button('port');
   }
   await b.waitFor("!document.querySelector('.overlay.port-panel').hidden", 30000);
   await tab(3);

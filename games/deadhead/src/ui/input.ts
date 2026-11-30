@@ -21,7 +21,9 @@ export interface InputDeps {
   marker(px: number, py: number): boolean;
   command(cmd: Command): void;
   /** A menu item asked for a panel once its command is done (or at once, for the chart). */
-  open(what: 'logbook' | 'port' | 'map' | 'packets'): void;
+  open(what: 'logbook' | 'port' | 'map' | 'packets' | 'slip'): void;
+  /** Is this menu item the one the shipper's slip points at (SPEC 18.6)? It is marked in pencil. */
+  hinted?(item: MenuItem): boolean;
   /** Who takes orders from deck clicks (SPEC 9.4), and choosing them. */
   selected(): number;
   select(who: number): void;
@@ -72,6 +74,7 @@ export function bindInput(d: InputDeps): Input {
         b.appendChild(why);
       }
       b.disabled = item.cmd === null && !item.ok;
+      if (d.hinted?.(item)) b.classList.add('hinted');
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         if (item.cmd) d.command(item.cmd);

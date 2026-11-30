@@ -210,13 +210,17 @@ describe('pay (SPEC 12.4)', () => {
     const s = crewed('share-1', 1, 'share');
     const c = hand(s).crew!;
     expect(c.terms).toBe('share');
-    const j = s.board[0]!;
+    // The first contract, and whatever on the board goes the same way, signed for ashore at the far end.
+    const to = s.first!.job.to;
     s.flights = 5;
-    expect(applyCommand(s, { c: 'take', job: j.id })).toBe(true);
-    applyCommand(s, { c: 'depart', who: CAPTAIN, to: j.to });
+    for (const j of s.board.filter((x) => x.to === to)) applyCommand(s, { c: 'take', job: j.id });
+    expect(applyCommand(s, { c: 'depart', who: CAPTAIN, to })).toBe(true);
     runUntil(s, () => s.flight !== null);
     applyCommand(s, { c: 'pace', pace: 'lapse' });
-    runUntil(s, () => s.ship.docked === j.to && s.flight === null, 600000);
+    runUntil(s, () => s.ship.docked === to && s.flight === null, 600000);
+    goAshore(s);
+    step(s);
+    expect(s.first!.handed).toBe(true);
     expect(s.tally.spent.shares).toBe(Math.floor(((s.tally.earned.haul + s.tally.earned.courier + s.tally.earned.fare) * c.share) / 100));
     expect(c.saved).toBeGreaterThan(0);
   }, 20000);
@@ -418,8 +422,8 @@ describe('banter (SPEC 12.6)', () => {
 });
 
 describe('saves with crew', () => {
-  it('schema 6; a crewed run round-trips', () => {
-    expect(SCHEMA).toBe(6);
+  it('schema 7; a crewed run round-trips', () => {
+    expect(SCHEMA).toBe(7);
     const s = crewed('save-crew', 2);
     const back = decodeSave(encodeSave(s, [], '0.1.0'));
     expect(back.ok && hashValue(back.state)).toBe(hashValue(s));

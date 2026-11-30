@@ -27,7 +27,10 @@ import { GOODS } from '../content/goods.ts';
 import { authorityHere, customs } from '../sim/law.ts';
 import { lawAt } from '../sim/market.ts';
 import { createPlanner } from '../ui/planner.ts';
-import { createPortPanel } from '../ui/port.ts';
+import { createPortPanel, type PortTab } from '../ui/port.ts';
+import { createSlip } from '../ui/slip.ts';
+import { hintFor, itemHinted, type Hint } from '../ui/hints.ts';
+import { stepDone } from '../sim/firstJob.ts';
 import { ashore } from '../sim/commands.ts';
 import { eventById, fire } from '../sim/events.ts';
 import { stationSpot } from '../sim/tasks.ts';
@@ -137,12 +140,35 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   window.addEventListener('pagehide', save);
   if (session.recorded.length === 0 && session.state.tick === 0) save();
 
+  // The shipper's slip and its hints (SPEC 18.6): what the next step points at, worked out each frame.
+  let hint: Hint | null = null;
   const almanac = createAlmanac(hud.root, () => session.state.sector);
   const map = createMapPanel(hud.root, () => session.state.sector, () => session.state.ship.docked ?? session.state.flight?.to ?? -1, (place) => course.open(session.state, place));
-  const course = createCourseSlip(map.root, (cmd) => queue.push(cmd), (place) => almanac.show(`#l${place}`));
+  const course = createCourseSlip(map.root, (cmd) => queue.push(cmd), (place) => almanac.show(`#l${place}`), (to) => hint?.step === 'plot' && to === session.state.first?.job.to);
   const logbook = createLogbook(hud.root);
-  const port = createPortPanel(hud.root, (cmd) => queue.push(cmd));
-  const planner = createPlanner(hud.root, (cmd) => queue.push(cmd));
+  let boardAsked = false;
+  const port = createPortPanel(
+    hud.root,
+    (cmd) => queue.push(cmd),
+    () => (hint?.control === 'jobs' || hint?.control === 'hall' ? (hint.control as PortTab) : null),
+    (tab) => {
+      // The job board read ashore, once the cargo is signed for: the slip's to tick (a command, so the sim sees it).
+      const s = session.state;
+      if (tab === 'jobs' && !boardAsked && s.first?.slip && s.first.handed && !stepDone(s, 'board')) {
+        boardAsked = true;
+        queue.push({ c: 'readBoard' });
+      }
+    },
+  );
+  const planner = createPlanner(hud.root, (cmd) => queue.push(cmd), () => hint?.step === 'bill');
+  const slip = createSlip(hud.slipHost, {
+    command: (cmd) => queue.push(cmd),
+    chart: (place) => {
+      map.open(session.state.sector.places[place]!.system);
+      course.open(session.state, place);
+    },
+  });
+  let pendingSlip = false;
   const events = createEventSlip(hud.root, (cmd) => queue.push(cmd));
   const customsPaper = createNoticePaper(hud.root, (cmd) => queue.push(cmd));
   const articles = createArticles(hud.root, (cmd) => queue.push(cmd), select);
@@ -250,8 +276,10 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     command: (cmd) => queue.push(cmd),
     selected: () => selected,
     select,
+    hinted: (item) => itemHinted(session.state, plan, hint, item),
     open: (what) => {
       if (what === 'logbook') pendingLog = true;
+      else if (what === 'slip') pendingSlip = true;
       else if (what === 'port') pendingPort = true;
       else if (what === 'packets') pendingPackets = true;
       else map.open(session.state.sector.places[session.state.ship.docked ?? session.state.flight?.to ?? 0]!.system);
@@ -330,9 +358,11 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       ctx.drawImage(still, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!s.people.some((p) => p.id === selected)) selected = 1;
+      hint = hintFor(s, plan);
       const bubbles = s.said.filter((x) => s.tick - x.tick < BANTER.bubbleTicks).map((x) => ({ who: x.who, text: sayIn(s, x.key, x.slots) }));
-      drawScene(ctx, plan, layout, s, { hover: input.hover(), alpha, now: performance.now(), selected, bubbles });
-      hud.update(s, plan);
+      drawScene(ctx, plan, layout, s, { hover: input.hover(), alpha, now: performance.now(), selected, bubbles, hint: hint?.fixtures ?? [] });
+      hud.update(s, plan, hint?.control === 'fill' && s.flight && !planner.isOpen() ? 'bill' : hint?.control ?? null);
+      slip.update(s);
       input.refresh();
       if (viewDirty && performance.now() - viewSaved > 500) saveViewNow();
       // The captain has sat down at the desk: the logbook opens.
@@ -343,6 +373,11 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       } else if (pendingLog && (!t || t.kind !== 'man' || t.station !== 'desk')) {
         pendingLog = queue.length > 0;
       }
+      // The shipper's slip comes out of the desk's drawer once the captain is sat there (SPEC 18.6).
+      if (pendingSlip && t?.kind === 'man' && t.station === 'desk' && t.doing) {
+        pendingSlip = false;
+        queue.push({ c: 'slip', away: false });
+      } else if (pendingSlip && (!t || t.kind !== 'man' || t.station !== 'desk')) pendingSlip = queue.length > 0;
       // Ashore: the port's papers open at the lock, and close when the captain walks away or she leaves.
       if (pendingPort && ashore(s)) {
         pendingPort = false;

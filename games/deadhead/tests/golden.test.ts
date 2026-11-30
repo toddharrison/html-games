@@ -9,9 +9,13 @@ describe('golden replays', () => {
     it(g.name, () => {
       const r = runGolden(g);
       expect(r.stateHash, `new hash for "${g.name}"`).toBe(g.stateHash);
-      // Each golden ends docked at the far end with the fault fixed: it covers the whole first flight.
+      // Each golden ends docked at the first job's port with the fault fixed and the cargo signed for: it
+      // covers the whole first flight.
       expect(r.state.ship.docked).toBe(g.to);
+      expect(r.state.first?.job.to).toBe(g.to);
+      expect(r.state.first?.handed).toBe(true);
       expect(r.state.log.map((l) => l.key)).toContain('log.repaired');
+      expect(r.state.log.map((l) => l.key)).toContain('log.deliver');
     });
   }
 
@@ -22,7 +26,7 @@ describe('golden replays', () => {
 
   it('notices a change: one command moved by a tick gives another hash', () => {
     const g = GOLDENS[0]!;
-    const moved = { ...g, commands: g.commands.map((c, i) => (i === 2 ? { ...c, at: c.at + 1 } : c)) };
+    const moved = { ...g, commands: g.commands.map((c, i) => (i === 3 ? { ...c, at: c.at + 1 } : c)) };
     expect(runGolden(moved).stateHash).not.toBe(g.stateHash);
   });
 });

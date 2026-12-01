@@ -48,7 +48,10 @@ export type Cond =
   | { k: 'formerHere' }
   | { k: 'wreckNear' }
   | { k: 'founding' }
-  | { k: 'heard'; min: number };
+  | { k: 'heard'; min: number }
+  // M5+ (SPEC 7.6): sacks of mail aboard; goods put in one.
+  | { k: 'mail'; min: number }
+  | { k: 'mailHidden' };
 
 export type Effect =
   | { k: 'money'; n: number }
@@ -97,7 +100,10 @@ export type Effect =
   | { k: 'meet' }
   | { k: 'trustHere'; n: number }
   | { k: 'wreckWord' }
-  | { k: 'tip' };
+  | { k: 'tip' }
+  // M5+ (SPEC 7.6): sacks lost from the biggest bag (ruined, burned, gone over the side); her name with its post.
+  | { k: 'sacks'; n: number }
+  | { k: 'postName'; n: number };
 
 /**
  * Who a role is (SPEC 14.1): the captain, a fare aboard, an official of the port, the lender, a crew member

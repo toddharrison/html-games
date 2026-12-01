@@ -52,3 +52,9 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - Not done: a contact's smuggling job put in the sacks (its lots are the job's, and delivery checks them in the hold).
 - Tests: `tests/mail.test.ts` (the seal by kind and strictness; the fence and its refusals; opened where the seal isn't kept; never where it is; out again on delivery).
 
+## 94. Mail events
+`M5+ · uncommitted · playtest: pending · SPEC 7.6, 14.1`
+- Conditions `mail` (sacks aboard, at least) and `mailHidden`; effects `sacks` (lost from the biggest bag; one emptied is mail lost, settled so) and `postName` (her name with the biggest bag's post, else where she is). `mailSettled` now pays for the sacks that got there (`bag.n` of `j.sacks`).
+- `content/events/mail.ts` (`MAIL_EVENTS`, text in `content/text/mail.ts`): `mail.split` (transit, 4+ sacks: sew it, a Mechanics check, or tie it off), `mail.letter` (transit: a letter for a hand; give it, or post it on), `mail.unstamped` (in port with mail aboard: a parcel with money taped to it; take it, a tip to the law; refuse; or report it), `mail.read` (transit: a hand reading the mail; let them, crossing `keepsWord`, a rumour; or stop them), `mail.wrongWay` (transit: a love letter addressed home; put it right, or leave it), `mail.deadLetters` (in port at size 3+: a bundle for 40 with word of a wreck, or not), `mail.wanted` (on arrival, wanted here with mail aboard: her own notice in her sacks; burn the sack, or deliver it).
+- `tests/events.test.ts` knows the new kinds and meets the conditions; `tests/mail.test.ts` (a split sack left; pay for the sacks that got there; a bag emptied). Goldens unchanged.
+

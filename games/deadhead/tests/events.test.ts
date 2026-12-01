@@ -26,12 +26,12 @@ function chargeAt(s: GameState, at: number): void {
 
 
 const CONDS: Cond['k'][] = ['money', 'cargoTons', 'carrying', 'fuelBelow', 'fuelAbove', 'rationsBelow', 'rationsAbove', 'conditionBelow', 'spares', 'flag', 'noFlag', 'missed', 'portSize', 'fares', 'deadhead', 'trips', 'crew', 'owed', 'terms', 'docked', 'comms', 'adrift',
-  'contactHere', 'strangerHere', 'front', 'war', 'trouble', 'wanted', 'hidden', 'formerHere', 'wreckNear', 'founding', 'heard'];
+  'contactHere', 'strangerHere', 'front', 'war', 'trouble', 'wanted', 'hidden', 'formerHere', 'wreckNear', 'founding', 'heard', 'mail', 'mailHidden'];
 const EFFECTS: Effect['k'][] = [
   'money', 'cargo', 'fuel', 'rations', 'spares', 'condition', 'hours', 'flag', 'unflag', 'log', 'chain', 'fault',
   'mood', 'loyalty', 'bond', 'crewMood', 'reveal', 'leave', 'learn', 'defer', 'switch', 'raise', 'employer',
   'tow', 'adriftWait', 'buyFuel', 'gear', 'fight', 'idea', 'charge', 'hurt', 'salvage', 'trust',
-  'rumour', 'story', 'meet', 'trustHere', 'wreckWord', 'tip',
+  'rumour', 'story', 'meet', 'trustHere', 'wreckWord', 'tip', 'sacks', 'postName',
 ];
 /** Slots a past or a want may bring when a role's hidden part is told (SPEC 12.2). */
 const TOLD_SLOTS = ['war', 'side', 'other', 'polity', 'person', 'org', 'sum', 'where', 'ship', 'year', 'home', 'whom', 'skill'];
@@ -149,6 +149,13 @@ function meet(s: GameState, c: Cond): void {
     }
     case 'heard':
       s.tally.heard = c.min;
+      return;
+    case 'mail':
+      s.ship.mail.push({ job: 9999, from: s.sector.start!.port, to: s.sector.start!.port, n: Math.max(1, c.min), t: s.time, heard: [], loaded: s.time });
+      return;
+    case 'mailHidden':
+      if (!s.ship.mail.length) s.ship.mail.push({ job: 9998, from: s.sector.start!.port, to: s.sector.start!.port, n: 1, t: s.time, heard: [], loaded: s.time });
+      s.ship.mail[0]!.hidden = { good: 'ore', tons: 1, cost: 0 };
       return;
     case 'adrift': {
       // Under way between the start and the first job's port, the tank dry (SPEC 8.7).

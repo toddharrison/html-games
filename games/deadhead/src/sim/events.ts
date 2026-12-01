@@ -41,6 +41,7 @@ import { calendar } from './clock.ts';
 import { wrecksKnown } from './salvage.ts';
 import { hear, keep, wreckLies } from './rumours.ts';
 import { tellStory } from './stories.ts';
+import { moveName, postOf } from './mail.ts';
 
 export function eventById(id: string): EventData | undefined {
   return EVENTS.find((e) => e.id === id);
@@ -130,10 +131,19 @@ export function holds(s: GameState, c: Cond, cast: Record<string, number> = {}):
     }
     case 'heard':
       return s.tally.heard >= c.min;
+    case 'mail':
+      return s.ship.mail.reduce((n, b) => n + b.n, 0) >= c.min;
+    case 'mailHidden':
+      return s.ship.mail.some((b) => b.hidden);
   }
 }
 
 // ---- M5b: who and what is near, for the conditions and the slots ----
+
+/** The bag with the most sacks aboard (the first taken among equals), for the mail's effects (SPEC 7.6). */
+function biggestBag(s: GameState) {
+  return [...s.ship.mail].sort((a, b) => b.n - a.n || a.job - b.job)[0];
+}
 
 /** Where she is: docked, or the place she left under way; -1 if neither. */
 function placeNow(s: GameState): number {
@@ -542,6 +552,18 @@ function apply(s: GameState, fx: Effect, slots: Record<string, string | number>,
       const ref = String(slots.ship ?? '');
       const sh = ref.startsWith('#s') ? s.sector.ships[Number(ref.slice(2))] : undefined;
       if (sh?.wreck) keep(s, { id: s.nextId++, t: s.time, place: placeNow(s), via: 'crew', source: '', told: 'true', claim: { k: 'wreck', ship: sh.id, system: sh.wreck.system }, from: s.time, entry: sh.lostEntry, checked: '' });
+      return;
+    }
+    case 'sacks': {
+      // From the biggest bag; one emptied is mail lost, settled so on delivery (SPEC 7.6).
+      const bag = biggestBag(s);
+      if (bag) bag.n = Math.max(0, bag.n + fx.n);
+      s.ship.mail = s.ship.mail.filter((b) => b.n > 0);
+      return;
+    }
+    case 'postName': {
+      const at = biggestBag(s)?.from ?? placeNow(s);
+      if (at >= 0) moveName(s, postOf(s, at), fx.n);
       return;
     }
     case 'tip': {

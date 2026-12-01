@@ -237,7 +237,9 @@ export function mailSettled(s: GameState, j: Job): { pay: number; penalty: numbe
     if (c.from === j.from && c.to === j.to) c.out = true;
     if (c.from === j.to && c.to === j.from) c.back = true;
   }
-  return { pay: late ? Math.floor((j.pay * MAIL.latePercent) / 100) : j.pay, penalty: 0, late, lost: false };
+  // Paid for the sacks that got there (an event may have lost some on the way).
+  const got = j.sacks ? Math.floor((j.pay * Math.min(bag.n, j.sacks)) / j.sacks) : j.pay;
+  return { pay: late ? Math.floor((got * MAIL.latePercent) / 100) : got, penalty: 0, late, lost: false };
 }
 
 /** A contract between these two ports, either way round. */

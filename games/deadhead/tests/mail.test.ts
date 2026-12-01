@@ -1,7 +1,7 @@
 // The mail (SPEC 7.6, M5+). Item 1: the state, the posts, her name with each, and sacks in the hold's room.
 // Item 2: the mail posted by the sector's ties. Item 3: the post office's counter, carrying mail, and her name.
 // Item 4: mail contracts. Item 5: the mail carries the news. Item 6: her own letters as mail.
-// Item 7: smuggling in the sacks.
+// Item 7: smuggling in the sacks. Item 8: mail events.
 
 import { describe, expect, it } from 'vitest';
 import { MAIL } from '../src/content/mail.ts';
@@ -19,6 +19,7 @@ import { lawAt } from '../src/sim/market.ts';
 import { inspectAtBerth } from '../src/sim/inspection.ts';
 import { authorityHere } from '../src/sim/law.ts';
 import { step } from '../src/sim/step.ts';
+import { eventById, fire, choose } from '../src/sim/events.ts';
 import { hashValue } from '../src/sim/hash.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { newGame, SCHEMA } from '../src/sim/newGame.ts';
@@ -492,6 +493,35 @@ describe('smuggling in the sacks (SPEC 7.6)', () => {
     s.contracts.push({ id: 777, kind: 'mail', giver: '', from: s.ship.docked!, to: s.ship.docked!, good: null, tons: 0, pay: 10, penalty: 0, deadline: s.time + DAY, expires: s.time, who: '', sacks: 3 });
     settle(s, s.contracts[s.contracts.length - 1]!);
     expect(s.ship.cargo.find((l) => l.good === good)).toMatchObject({ tons: 1, job: -1, dark: true });
+  });
+});
+
+describe('mail events (SPEC 7.6, 14.1)', () => {
+  it('a split sack left lies loses a sack from the biggest bag, and her name with its post', () => {
+    const { s, row } = atCounter('tour-1');
+    const from = s.ship.docked!;
+    expect(takeMail(s, row.to, 5)).toBe(true);
+    fire(s, eventById('mail.split')!);
+    expect(choose(s, 1)).toBe(true);
+    expect(s.ship.mail[0]!.n).toBe(4);
+    expect(postName(s, postOf(s, from))).toBe(-2);
+  });
+
+  it('a job pays for the sacks that got there; all lost, it settles as lost', () => {
+    const { s, row } = atCounter('tour-1');
+    expect(takeMail(s, row.to, 4)).toBe(true);
+    const j = s.contracts[s.contracts.length - 1]!;
+    s.ship.mail[0]!.n = 2;
+    const money = s.money;
+    s.ship.docked = row.to;
+    settle(s, j);
+    expect(s.money - money).toBe(Math.floor(j.pay / 2));
+    const t2 = atCounter('tour-1');
+    expect(takeMail(t2.s, t2.row.to, 1)).toBe(true);
+    fire(t2.s, eventById('mail.split')!);
+    t2.s.ship.mail[0]!.n = 1;
+    expect(choose(t2.s, 1)).toBe(true);
+    expect(t2.s.ship.mail).toEqual([]);
   });
 });
 

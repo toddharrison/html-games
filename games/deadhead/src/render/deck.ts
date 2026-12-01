@@ -11,6 +11,7 @@ import { say } from '../content/text/text.ts';
 import type { Band } from '../content/tuning.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 import { GRADES, MEDICAL, RACKS } from '../content/upkeep.ts';
+import { MAIL } from '../content/mail.ts';
 import { fixtureBox, fixtureCells, index, inside, isHull, tileAt, type Plan, type TileKind } from '../sim/deck.ts';
 import { shipClass } from '../sim/course.ts';
 import { band } from '../sim/ship.ts';
@@ -32,6 +33,8 @@ export interface ShipLook {
   /** What is in the open hold, and the tons she holds (SPEC 8.2): it stands on the bays in proportion. */
   cargo: readonly { good: Good; tons: number }[];
   hold: number;
+  /** The mail aboard by its post's government (-1 a free port's), in tons (SPEC 7.6): sacks after the cargo. */
+  mail: readonly { post: number; tons: number }[];
   /** Fuel, rations, and spares, drawn where they are kept (SPEC 8.7). */
   supplies: Supplies;
 }
@@ -46,6 +49,7 @@ export function shipLook(s: GameState): ShipLook {
     },
     cargo: openHold(s),
     hold: shipClass(s).hold,
+    mail: mailAboard(s),
     supplies: supplies(s),
   };
 }
@@ -64,6 +68,18 @@ function supplies(s: GameState): Supplies {
   };
 }
 
+/** The mail aboard by its post's government, in the order it came aboard, tons by `MAIL.perTon`. */
+function mailAboard(s: GameState): { post: number; tons: number }[] {
+  const out: { post: number; tons: number }[] = [];
+  for (const b of s.ship.mail) {
+    const post = s.sector.places[b.from]?.owner ?? -1;
+    const x = out.find((m) => m.post === post);
+    if (x) x.tons += b.n / MAIL.perTon;
+    else out.push({ post, tons: b.n / MAIL.perTon });
+  }
+  return out;
+}
+
 /** The lots in the open hold: not those in a hidden compartment. */
 function openHold(s: GameState): { good: Good; tons: number }[] {
   return s.ship.cargo.filter((l) => l.hidden === undefined);
@@ -75,12 +91,13 @@ export function deckKey(s: GameState, layout: DeckLayout): string {
   const o = layout.origins[0]!;
   const hold = openHold(s).map((l) => `${l.good}:${l.tons}`).join(',');
   const u = supplies(s);
-  return `${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}/${hold}/${u.fuel},${u.rations},${u.spares.join('')},${u.medical}`;
+  const mail = mailAboard(s).map((m) => `${m.post}:${m.tons}`).join(',');
+  return `${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}/${hold}/${mail}/${u.fuel},${u.rations},${u.spares.join('')},${u.medical}`;
 }
 
 export function drawDecks(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook): void {
   const seed = seedOf(look.name);
-  const stowed = stowage(plan, look.cargo, look.hold);
+  const stowed = stowage(plan, look.cargo, look.hold, look.mail);
   const stock = stocking(plan, look.supplies);
   drawSpace(ctx, layout, seed);
   for (let d = 0; d < plan.decks; d++) drawDeck(ctx, plan, layout, look, d, seed, stowed, stock);

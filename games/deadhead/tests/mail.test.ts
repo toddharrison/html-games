@@ -1,7 +1,7 @@
 // The mail (SPEC 7.6, M5+). Item 1: the state, the posts, her name with each, and sacks in the hold's room.
 // Item 2: the mail posted by the sector's ties. Item 3: the post office's counter, carrying mail, and her name.
 // Item 4: mail contracts. Item 5: the mail carries the news. Item 6: her own letters as mail.
-// Item 7: smuggling in the sacks. Item 8: mail events.
+// Item 7: smuggling in the sacks. Item 8: mail events. Item 9: drawn.
 
 import { describe, expect, it } from 'vitest';
 import { MAIL } from '../src/content/mail.ts';
@@ -20,6 +20,10 @@ import { inspectAtBerth } from '../src/sim/inspection.ts';
 import { authorityHere } from '../src/sim/law.ts';
 import { step } from '../src/sim/step.ts';
 import { eventById, fire, choose } from '../src/sim/events.ts';
+import { stowage } from '../src/render/cargo.ts';
+import { deckKey, shipLook } from '../src/render/deck.ts';
+import { layoutDecks } from '../src/render/layout.ts';
+import { getPlan } from '../src/sim/plans.ts';
 import { hashValue } from '../src/sim/hash.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { newGame, SCHEMA } from '../src/sim/newGame.ts';
@@ -522,6 +526,29 @@ describe('mail events (SPEC 7.6, 14.1)', () => {
     t2.s.ship.mail[0]!.n = 1;
     expect(choose(t2.s, 1)).toBe(true);
     expect(t2.s.ship.mail).toEqual([]);
+  });
+});
+
+describe('the mail drawn (SPEC 7.6, 8.2)', () => {
+  it('the ship\'s look has the mail by its post\'s government, a quarter ton a sack', () => {
+    const { s, row } = atCounter('tour-1');
+    const owner = s.sector.places[s.ship.docked!]!.owner;
+    expect(shipLook(s).mail).toEqual([]);
+    expect(takeMail(s, row.to, 6)).toBe(true);
+    expect(shipLook(s).mail).toEqual([{ post: owner, tons: 6 / MAIL.perTon }]);
+  });
+
+  it('sacks stand on the bays after the cargo, banded by their post; the still layer redraws for them', () => {
+    const plan = getPlan('dray');
+    const m = stowage(plan, [{ good: 'ore', tons: 30 }], 60, [{ post: 2, tons: 3 }]);
+    const all = [...m.values()].flat();
+    expect(all.filter((q) => q === 'ore').length).toBeGreaterThan(0);
+    expect(all.filter((q) => q === 'mail:2').length).toBeGreaterThan(0);
+    const { s, row } = atCounter('tour-1');
+    const layout = layoutDecks(plan, 1200, 700);
+    const key = deckKey(s, layout);
+    expect(takeMail(s, row.to, 2)).toBe(true);
+    expect(deckKey(s, layout)).not.toBe(key);
   });
 });
 

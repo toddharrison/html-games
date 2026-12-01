@@ -8,11 +8,12 @@ import { index, inside, nodeAt, type Plan } from '../sim/deck.ts';
 import type { Node } from '../sim/state.ts';
 import { rand3 } from './noise.ts';
 import * as P from './palette.ts';
+import { polityColour } from './map.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
-/** A quarter of a tile: what stands there. */
-export type Quarter = Good | null;
+/** A quarter of a tile: what stands there; `mail:` and a government's id (or -1) is a mail sack of its post (SPEC 7.6). */
+export type Quarter = Good | `mail:${number}` | null;
 
 const orders = new WeakMap<Plan, Node[]>();
 
@@ -55,16 +56,24 @@ export function baySlots(plan: Plan): Node[] {
  * What stands on each bay tile, by tile index, four quarters a tile: each good its share of the bays by its tons
  * over the hold (at least a quarter), in the order it came aboard.
  */
-export function stowage(plan: Plan, cargo: readonly { good: Good; tons: number }[], hold: number): Map<number, Quarter[]> {
+export function stowage(plan: Plan, cargo: readonly { good: Good; tons: number }[], hold: number, mail: readonly { post: number; tons: number }[] = []): Map<number, Quarter[]> {
   const slots = baySlots(plan);
   const out = new Map<number, Quarter[]>();
   if (!slots.length || hold <= 0) return out;
-  const goods: { good: Good; tons: number }[] = [];
+  const goods: { good: Exclude<Quarter, null>; tons: number }[] = [];
   for (const lot of cargo) {
     if (lot.tons <= 0) continue;
     const g = goods.find((x) => x.good === lot.good);
     if (g) g.tons += lot.tons;
     else goods.push({ good: lot.good, tons: lot.tons });
+  }
+  // The mail last, nearest the doors: loaded last, out first (SPEC 7.6), a band of sacks for each post.
+  for (const m of mail) {
+    if (m.tons <= 0) continue;
+    const key = `mail:${m.post}` as const;
+    const g = goods.find((x) => x.good === key);
+    if (g) g.tons += m.tons;
+    else goods.push({ good: key, tons: m.tons });
   }
   const total = slots.length * 4;
   let q = 0;
@@ -111,10 +120,11 @@ export function drawStowed(ctx: Ctx, quarters: readonly Quarter[], px: number, p
     const box = { x: px + (q % 2) * h + m, y: py + (q >> 1) * h + m, w: h - 2 * m };
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.fillRect(box.x + h * 0.08, box.y + h * 0.1, box.w, box.w);
-    PACKING[good](ctx, box.x, box.y, box.w, r);
+    if (good.startsWith('mail:')) mailSack(ctx, box.x, box.y, box.w, r, polityColour(Number(good.slice(5))));
+    else PACKING[good as Good](ctx, box.x, box.y, box.w, r);
   });
   const full = quarters.every((g) => g !== null);
-  if (full && STRAPPED.includes(quarters[0]!) && S >= 10) {
+  if (full && STRAPPED.includes(quarters[0] as Good) && S >= 10) {
     ctx.strokeStyle = 'rgba(200, 170, 60, 0.7)';
     ctx.lineWidth = Math.max(1, S * 0.05);
     ctx.beginPath();
@@ -131,6 +141,23 @@ export function drawStowed(ctx: Ctx, quarters: readonly Quarter[], px: number, p
 }
 
 type Pack = (ctx: Ctx, x: number, y: number, w: number, r: number) => void;
+
+/** A mail sack (SPEC 7.6): pale canvas, tied at the neck, a band in its post's colour and a tag. */
+function mailSack(ctx: Ctx, x: number, y: number, w: number, r: number, band: string): void {
+  ctx.fillStyle = P.rgb([208, 196, 168], (r - 0.5) * 14);
+  ctx.beginPath();
+  ctx.ellipse(x + w / 2, y + w * 0.54, w * 0.46, w * 0.42, (r - 0.5) * 0.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = band;
+  ctx.fillRect(x + w * 0.12, y + w * 0.5, w * 0.76, w * 0.14);
+  ctx.fillStyle = 'rgba(60, 40, 20, 0.6)';
+  ctx.fillRect(x + w * 0.42, y + w * 0.06, w * 0.16, w * 0.14);
+  ctx.fillStyle = '#efe6c8';
+  ctx.fillRect(x + w * 0.62, y + w * 0.2, w * 0.18, w * 0.12);
+}
 
 /** A crate: planks, an edge, a brace across, and a stencil mark if it has one. */
 const crate = (fill: [number, number, number], mark?: string): Pack => (ctx, x, y, w, r) => {

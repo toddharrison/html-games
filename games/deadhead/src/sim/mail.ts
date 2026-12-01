@@ -401,3 +401,15 @@ export function sack(s: GameState, good: Good, tons: number): boolean {
   return true;
 }
 
+/** How a post's clerks know her (SPEC 7.6), as a word: never carried for it, stopped, poor, fair, or good. */
+export function nameWord(s: GameState, post: string): 'none' | 'bad' | 'poor' | 'fair' | 'good' {
+  if (!s.postNames.some((x) => x.post === post)) return 'none';
+  const n = postName(s, post);
+  return n < MAIL.name.noSacks ? 'bad' : n < MAIL.name.noContract ? 'poor' : n < MAIL.name.good ? 'fair' : 'good';
+}
+
+/** A post's name in words: the post of a government, or a free port's post office. */
+export function postRef(post: string): { key: string; slots: Record<string, string> } {
+  return post.startsWith('g') ? { key: 'post.government', slots: { polity: `#g${post.slice(1)}` } } : { key: 'post.free', slots: { place: `#l${post.slice(1)}` } };
+}
+

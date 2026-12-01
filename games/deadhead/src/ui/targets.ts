@@ -121,6 +121,12 @@ export function hoverText(s: GameState, plan: Plan, t: Target): string {
       if (tile === 'door') return say(s.doors.includes(index(plan, t.at)) ? 'hover.doorShut' : 'hover.door');
       const room = roomAt(plan, t.at);
       if (!room) return say('hover.floorNoRoom');
+      // The hold says what is in it (SPEC 8.2, 7.6): her cargo in the open hold and the mail.
+      if (room.kind === 'hold') {
+        const tons = s.ship.cargo.filter((l) => l.hidden === undefined).reduce((n, l) => n + l.tons, 0);
+        const sacks = s.ship.mail.reduce((n, b) => n + b.n, 0);
+        if (tons || sacks) return say('hover.holdStowed', { tons, mail: sacks ? say('hover.holdMail', { n: sacks }) : '' });
+      }
       return say(tile === 'catwalk' ? 'hover.catwalk' : 'hover.floor', { room: `@room.${room.kind}` });
     }
   }

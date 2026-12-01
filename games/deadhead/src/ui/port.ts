@@ -4,7 +4,7 @@
 // (the desk or the wire office, the post, the shoebox and the ledger). Every button is a command.
 
 import { cabinetRoom, rackRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
-import { contractOffers, counter, mailRefused, openTons, postName, postOf, postOfficeAt, sackFee, sackRefused, sackRoom } from '../sim/mail.ts';
+import { contractOffers, counter, mailRefused, nameWord, openTons, postName, postOf, postOfficeAt, postRef, sackFee, sackRefused, sackRoom } from '../sim/mail.ts';
 import { MAIL } from '../content/mail.ts';
 import { carryLaw, gearRefused, outfitter } from '../sim/gear.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
@@ -114,8 +114,9 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     }
     const post = postOf(s, here);
     const n = postName(s, post);
-    const postWord = sayIn(s, post.startsWith('g') ? 'post.government' : 'post.free', { polity: `#g${post.slice(1)}`, place: `#l${post.slice(1)}` });
-    const word = !s.postNames.some((x) => x.post === post) ? 'none' : n < MAIL.name.noSacks ? 'bad' : n < MAIL.name.noContract ? 'poor' : n < 20 ? 'fair' : 'good';
+    const ref = postRef(post);
+    const postWord = sayIn(s, ref.key, ref.slots);
+    const word = nameWord(s, post);
     const box = el('div', 'pigeonholes', page);
     el('p', 'note', box, say('post.intro'));
     el('p', 'note', box, say('post.name', { word: say(`post.word.${word}`, { post: postWord }) }));

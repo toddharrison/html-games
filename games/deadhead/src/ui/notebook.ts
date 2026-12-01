@@ -7,6 +7,7 @@ import { trustWord } from '../sim/trust.ts';
 import { storyText } from '../sim/stories.ts';
 import type { GameState, Rumour } from '../sim/state.ts';
 import { dateText } from './port.ts';
+import { nameWord, postRef } from '../sim/mail.ts';
 import { sayIn } from './words.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
@@ -49,7 +50,7 @@ export interface Notebook {
   isOpen(): boolean;
 }
 
-type Page = 'contacts' | 'rumours' | 'stories';
+type Page = 'contacts' | 'rumours' | 'stories' | 'post';
 
 export function createNotebook(host: HTMLElement): Notebook {
   const root = el('div', 'overlay notebook', host);
@@ -63,7 +64,7 @@ export function createNotebook(host: HTMLElement): Notebook {
   const body = el('div', 'page', book);
   let at: Page = 'contacts';
   let last: GameState | null = null;
-  const PAGES: Page[] = ['contacts', 'rumours', 'stories'];
+  const PAGES: Page[] = ['contacts', 'rumours', 'stories', 'post'];
   const buttons = PAGES.map((p) => {
     const b = el('button', 'tab', tabs, say(`notebook.${p}`));
     b.addEventListener('click', () => {
@@ -72,6 +73,31 @@ export function createNotebook(host: HTMLElement): Notebook {
     });
     return b;
   });
+
+  /** The post (SPEC 7.6): her runs, the sacks aboard, and how each post's clerks know her. */
+  const post = (s: GameState) => {
+    el('h2', '', body, say('notebook.runs'));
+    if (!s.mailContracts.length) el('p', 'note', body, say('notebook.noRuns'));
+    for (const c of s.mailContracts) {
+      const row = el('div', 'entry', body);
+      el('div', '', row, sayIn(s, 'notebook.run', { from: `#l${c.from}`, place: `#l${c.to}`, retainer: c.retainer }));
+      el('div', 'pencil', row, say('notebook.runNote', { out: say(c.out ? 'post.done' : 'post.notYet'), back: say(c.back ? 'post.done' : 'post.notYet'), missed: c.missed }));
+    }
+    el('h2', '', body, say('notebook.sacks'));
+    if (!s.ship.mail.length) el('p', 'note', body, say('notebook.noSacks'));
+    for (const b of s.ship.mail) {
+      const j = s.contracts.find((x) => x.id === b.job);
+      const row = el('div', 'entry', body);
+      el('div', '', row, sayIn(s, 'notebook.bag', { n: b.n, from: `#l${b.from}`, place: `#l${b.to}` }));
+      el('div', 'pencil', row, (j ? say('notebook.bagBy', { date: dateText(s, j.deadline) }) : '') + (b.hidden ? ` ${say('notebook.bagHidden', { tons: b.hidden.tons, good: say(`good.${b.hidden.good}`) })}` : ''));
+    }
+    el('h2', '', body, say('notebook.posts'));
+    if (!s.postNames.length) el('p', 'note', body, say('notebook.noPosts'));
+    for (const x of s.postNames) {
+      const ref = postRef(x.post);
+      el('div', 'entry', body, say(`post.word.${nameWord(s, x.post)}`, { post: sayIn(s, ref.key, ref.slots) }));
+    }
+  };
 
   const draw = (s: GameState) => {
     last = s;
@@ -93,6 +119,10 @@ export function createNotebook(host: HTMLElement): Notebook {
         el('div', '', row, rumourText(s, r));
         el('div', 'pencil', row, `${dateText(s, r.t)}, ${sourceText(s, r)}${r.checked ? ` · ${say(`rumour.checked.${r.checked}`)}` : ''}`);
       }
+      return;
+    }
+    if (at === 'post') {
+      post(s);
       return;
     }
     if (!s.stories.length) el('p', 'note', body, say('notebook.noStories'));

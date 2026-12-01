@@ -28,8 +28,8 @@ export const MAIL = {
   /** Late mail pays this percent. */
   latePercent: 50,
   /** Her name with a post, -100 to 100: what moves it, and the lines under which it offers less. */
-  /** `opened`: a sack opened with goods in it takes her name to the floor. */
-  name: { onTime: 2, late: -3, lost: -6, seized: -3, opened: -200, noContract: 0, noSacks: -50 },
+  /** `opened`: a sack opened with goods in it takes her name to the floor; `good`: the clerk saves the good sacks for her. */
+  name: { onTime: 2, late: -3, lost: -6, seized: -3, opened: -200, noContract: 0, noSacks: -50, good: 20 },
   /**
    * A mail contract: offered at this size and up, the retainer for a month carried both ways, at most this many,
    * ended after this many missed; the postmaster offers this many pairs, and a contract's first month is waived

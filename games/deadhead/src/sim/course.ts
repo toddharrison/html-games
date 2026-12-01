@@ -4,6 +4,7 @@
 
 import { BURNS, DOCKING_DS, FULL_HOLD_SLOWER_PERCENT, FUEL_UNIT, type Burn } from '../content/economy.ts';
 import { CLASSES, type ClassData } from '../content/ships/classes.ts';
+import { MAIL } from '../content/mail.ts';
 import { AUTOPILOT_EXTRA_PERCENT, DAY, HOUR } from '../content/tuning.ts';
 import { hoursBetween } from './sector/geography.ts';
 import type { Sector } from './sector/types.ts';
@@ -120,8 +121,14 @@ export function shipClass(s: GameState): ClassData {
 }
 
 /** Tons aboard. */
+/** Tons in the hold: the cargo's, and the mail's (SPEC 7.6: a part-ton of sacks takes the ton's room). */
 export function cargoTons(s: GameState): number {
-  return s.ship.cargo.reduce((n, l) => n + l.tons, 0);
+  return s.ship.cargo.reduce((n, l) => n + l.tons, 0) + mailTons(s.ship.mail.reduce((n, b) => n + b.n, 0));
+}
+
+/** The hold's tons a number of sacks takes. */
+export function mailTons(sacks: number): number {
+  return Math.ceil(sacks / MAIL.perTon);
 }
 
 /** The speed a ds under way, before the pilot and the drive: class, burn, and load (SPEC 10.2). */

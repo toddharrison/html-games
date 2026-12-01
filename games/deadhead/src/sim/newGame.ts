@@ -30,7 +30,7 @@ import { rumourDay } from './rumours.ts';
 import { RUMOUR } from '../content/living.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 13;
+export const SCHEMA = 14;
 
 export const CAPTAIN = 1;
 
@@ -84,7 +84,7 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     clock: { pace: 'action', speed: 0, paused: false },
     rng,
     ship: {
-      plan: plan.id, name: nameOf(ship), note: ship.id, docked: start.port, dockedAt: START.hour * HOUR, spares: { new: 0, used: START.spares, salvaged: 0 }, medical: START.medical,
+      plan: plan.id, name: nameOf(ship), note: ship.id, docked: start.port, dockedAt: START.hour * HOUR, spares: { new: 0, used: START.spares, salvaged: 0 }, mail: [], medical: START.medical,
       finds: [], compartments: setup.applicant.background === 'exSmuggler' ? [{ tons: COMPARTMENT.tons, grade: COMPARTMENT.edgeGrade }] : [], fuel: Math.floor(data.tank / 2) * FUEL_UNIT, rations: START_RATIONS * RATION_UNIT, cargo: [], components,
     },
     flight: null,
@@ -148,6 +148,9 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     stories: [],
     learned: [],
     salvage: { stripped: [], out: null },
+    mail: [],
+    mailContracts: [],
+    postNames: [],
     lawSeen: [],
     saveMarks: 0,
     nextId: 1,

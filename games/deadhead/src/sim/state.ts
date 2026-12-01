@@ -409,10 +409,51 @@ export interface Known {
   sell: number[];
 }
 
+/**
+ * The mail (SPEC 7.6, M5+): sacks waiting in a post office's pigeonhole, posted at `from` for `to`, `t` the oldest
+ * postmark among them.
+ */
+export interface Pigeonhole {
+  from: number;
+  to: number;
+  n: number;
+  t: number;
+}
+
+/**
+ * Sacks aboard (SPEC 7.6), for a mail job (`job`): from, to, how many, the oldest postmark; the news their post
+ * office had heard when they came aboard (chronicle entries); contraband put in them (SPEC 13).
+ */
+export interface MailBag {
+  job: number;
+  from: number;
+  to: number;
+  n: number;
+  t: number;
+  heard: number[];
+  hidden?: { good: Good; tons: number };
+}
+
+/**
+ * A mail contract (SPEC 7.6): a post's run between two ports, signed at `from`; the retainer on the 1st for a month
+ * with the pair's mail carried both ways (`out`: from to to, `back`), and the months missed in a row.
+ */
+export interface MailContract {
+  id: number;
+  post: string;
+  from: number;
+  to: number;
+  retainer: number;
+  since: number;
+  out: boolean;
+  back: boolean;
+  missed: number;
+}
+
 /** A job (SPEC 7.1): on a board, or taken. */
 export interface Job {
   id: number;
-  kind: 'haul' | 'courier' | 'fare';
+  kind: 'haul' | 'courier' | 'fare' | 'mail';
   /** Who gives it: a reference into the sector. */
   giver: string;
   from: number;
@@ -427,6 +468,9 @@ export interface Job {
   expires: number;
   /** A fare's one line (a text key). */
   who: string;
+  /** Mail (SPEC 7.6): the sacks, and the contract they are carried under. */
+  sacks?: number;
+  mailContract?: number;
   /** A creditor's job (SPEC 7.3): the loan its pay goes against; demanded (signed in at the berth) or offered. Absent on others. */
   loan?: number;
   demanded?: boolean;
@@ -802,7 +846,7 @@ export interface Ending {
 
 /** What the run has done, for the file and the bot (SPEC 14.4, 17.7). */
 export interface Tally {
-  earned: Record<'haul' | 'courier' | 'fare' | 'trade' | 'event', number>;
+  earned: Record<'haul' | 'courier' | 'fare' | 'mail' | 'trade' | 'event', number>;
   spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep' | 'credit' | 'bribes' | 'papers' | 'medical' | 'gear' | 'pirates' | 'favours', number>;
   trips: number;
   /** New debt (SPEC 7.3): loans signed, and the marks borrowed. */
@@ -894,6 +938,8 @@ export interface GameState {
     /** Game time she docked. */
     dockedAt: number;
     spares: Record<Grade, number>;
+    /** Mail sacks aboard (SPEC 7.6). */
+    mail: MailBag[];
     /** Packs of medical stores in the cabinet (SPEC 8.7, 11.5). */
     medical: number;
     /** Things left aboard by her past (SPEC 8.11). */
@@ -1018,6 +1064,13 @@ export interface GameState {
   learned: number[];
   /** Salvage (SPEC 7.1): wrecks she has stripped (ships of note), and an outing under way. */
   salvage: { stripped: number[]; out: { ship: number; system: number; until: number } | null };
+  /**
+   * The mail (SPEC 7.6, M5+): the post offices' pigeonholes (by from, then to), her mail contracts, and her name
+   * with each post (`g` + a government's id, or `p` + a free port's), -100 to 100.
+   */
+  mail: Pigeonhole[];
+  mailContracts: MailContract[];
+  postNames: { post: string; n: number }[];
   /** Her notes on each government (SPEC 5.8): berths under it, checks, bribes taken. In polity order. */
   lawSeen: { polity: number; berths: number; checks: number; bribes: number }[];
   /** Counts the sim's autosave points (SPEC 4.7); the platform saves when it changes. */

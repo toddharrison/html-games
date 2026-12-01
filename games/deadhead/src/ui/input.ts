@@ -10,6 +10,9 @@ import { tileAtPoint, type DeckLayout } from '../render/layout.ts';
 import type { CameraControl } from './camera.ts';
 import { clickFor, hoverText, targetAt, type MenuItem } from './targets.ts';
 
+/** `[` or `]` held this long (ms) pulls its drawer out; let go sooner, it is a press. */
+const HOLD = 300;
+
 export interface InputDeps {
   canvas: HTMLCanvasElement;
   host: HTMLElement;
@@ -28,7 +31,11 @@ export interface InputDeps {
   selected(): number;
   select(who: number): void;
   /** Keys for the panels: M the map, A the gazetteer, N the notebook. */
-  key(k: 'map' | 'almanac' | 'notebook' | 'escape' | 'foldLeft' | 'foldRight' | 'drawer' | 'crew'): boolean;
+  /**
+   * `drawerLeft` / `drawerRight`: `[` / `]` held, the panel's drawer pulled out (the panel opened if folded).
+   * `shutLeft` / `shutRight`: shut that drawer if it is out and showing; false if it wasn't.
+   */
+  key(k: 'map' | 'almanac' | 'notebook' | 'escape' | 'foldLeft' | 'foldRight' | 'drawerLeft' | 'drawerRight' | 'shutLeft' | 'shutRight' | 'crew'): boolean;
 }
 
 export interface Input {
@@ -143,6 +150,8 @@ export function bindInput(d: InputDeps): Input {
     else openMenu(what.menu, at);
   });
 
+  /** `[` and `]` down, by the key's code: its side, and the hold's timer (0 once it has pulled the drawer). */
+  const down = new Map<string, { left: boolean; timer: number }>();
   const onKey = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
     const s = d.state();
@@ -163,20 +172,39 @@ export function bindInput(d: InputDeps): Input {
       d.key('almanac');
     } else if (e.key === 'n' || e.key === 'N') {
       d.key('notebook');
-    } else if (e.key === '|' || e.key === '\\') {
-      d.key('drawer');
     } else if (e.key === 'c' || e.key === 'C') {
       d.key('crew');
-    } else if (e.key === '[') {
-      d.key('foldLeft');
-    } else if (e.key === ']') {
-      d.key('foldRight');
+    } else if (e.key === '[' || e.key === ']') {
+      // Held, the drawer comes out (the panel opened first if folded); a press is told apart when it is let go.
+      if (e.repeat || down.has(e.code)) return;
+      const k = { left: e.key === '[', timer: 0 };
+      k.timer = window.setTimeout(() => {
+        k.timer = 0;
+        d.key(k.left ? 'drawerLeft' : 'drawerRight');
+      }, HOLD);
+      down.set(e.code, k);
     } else if (e.key === 'Escape') {
       if (menu.hidden) d.key('escape');
       closeMenu();
     }
   };
+  const onKeyUp = (e: KeyboardEvent) => {
+    const k = down.get(e.code);
+    if (!k) return;
+    down.delete(e.code);
+    if (k.timer === 0) return;
+    // A press (SPEC 18.3): shuts the drawer if it is out, or else folds the panel (or opens it).
+    window.clearTimeout(k.timer);
+    if (!d.key(k.left ? 'shutLeft' : 'shutRight')) d.key(k.left ? 'foldLeft' : 'foldRight');
+  };
+  // Focus lost with a key down: no press, no hold.
+  const onBlur = () => {
+    for (const k of down.values()) window.clearTimeout(k.timer);
+    down.clear();
+  };
   window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onBlur);
 
   return {
     hover: () => hover,
@@ -185,6 +213,11 @@ export function bindInput(d: InputDeps): Input {
       hover = mouse ? tileAtPoint(d.layout(), mouse.x, mouse.y) : null;
       showTip();
     },
-    dispose: () => window.removeEventListener('keydown', onKey),
+    dispose: () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      onBlur();
+    },
   };
 }

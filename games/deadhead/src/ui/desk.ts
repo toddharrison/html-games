@@ -3,7 +3,7 @@
 // as a loose paper (ui/loose.ts) or puts it down. Below, the desk top, where notes lie wherever they were dropped,
 // one over another, a click bringing one to the top and picking it up. A note comes sealed in an envelope: a click
 // opens it, the note comes out, and the empty envelope is left lying for the bin. A bar on the desk's right edge is
-// the drawer: clicked (or `|`) it slides out over the deck, and anything dragged into it lies where it falls, a
+// the drawer: clicked (or `[` held) it slides out over the deck, and anything dragged into it lies where it falls, a
 // click bringing it to the top. On the floor below the desk, the bin: a note or an envelope dropped in is crumpled
 // and shows in it, a click on the crumple smoothing it back onto the desk; the bin goes ashore when she next docks,
 // and a note in it then is gone for good. Where things lie is the player's, kept with the screen's layout for this

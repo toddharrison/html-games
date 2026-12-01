@@ -2,6 +2,14 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-01: the drawers' keys, supplies in the crew's drawer (user asked, then reshaped)
+
+| Decision | SPEC |
+|---|---|
+| `\|` no longer opens the desk's drawer; `[` held opens it, `]` held the crew's drawer (`c` stays); a press shuts the drawer if it is out, and otherwise folds or opens the panel (user; a double tap was tried first and dropped). Held on a folded panel, it opens with the drawer out; the hold is 300 ms (*provisional — confirm with user*) | 18.2, 18.3 |
+| The supplies move from the ship's board into the crew's drawer, below the crew (user) | 18.2 |
+| Trouble (the alerts) moves to the foot of the ship's board, under the ship's status (user) | 18.2 |
+
 ## 2026-11-30: the desk, the note, and folding panels (user asked)
 
 | Decision | SPEC |

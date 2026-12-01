@@ -218,6 +218,21 @@ button:disabled {
   margin-top: 0;
 }
 
+/* Trouble sits at the board's foot (SPEC 18.2), held there on screen when the board scrolls. */
+.right .trouble {
+  position: sticky;
+  bottom: -18px;
+  margin: auto -12px -18px;
+  padding: 4px 12px 18px;
+  background: #202428;
+  border-top: 1px solid var(--steel-lo);
+  box-shadow: 0 -4px 8px rgba(0, 0, 0, 0.35);
+}
+
+.right .trouble h2 {
+  margin-top: 6px;
+}
+
 .row {
   display: flex;
   justify-content: space-between;
@@ -2076,6 +2091,10 @@ canvas.portrait {
 
 .centre.crew-out .crew-box {
   transform: none;
+}
+
+.crew-box .roster + h2 {
+  margin-top: 14px;
 }
 
 .centre.crew-out .crew-bar {

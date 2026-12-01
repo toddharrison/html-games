@@ -415,8 +415,19 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       else map.open(session.state.sector.places[session.state.ship.docked ?? session.state.flight?.to ?? 0]!.system);
     },
     key: (k) => {
-      if (k === 'drawer') desk.toggleDrawer();
-      else if (k === 'crew') hud.crew();
+      if (k === 'drawerLeft' || k === 'drawerRight' || k === 'shutLeft' || k === 'shutRight') {
+        // The desk's drawer, or the crew's off the ship's board (SPEC 18.3): it shows only while its panel is open.
+        const side = k === 'drawerLeft' || k === 'shutLeft' ? 'left' : 'right';
+        const out = side === 'left' ? screenLayout.desk.drawer : screenLayout.crew;
+        const pull = side === 'left' ? desk.toggleDrawer : hud.crew;
+        if (k === 'shutLeft' || k === 'shutRight') {
+          if (!out || screenLayout[side]) return false;
+          pull();
+          return true;
+        }
+        if (screenLayout[side]) hud.fold(side);
+        if (!out) pull();
+      } else if (k === 'crew') hud.crew();
       else if (k === 'foldLeft') hud.fold('left');
       else if (k === 'foldRight') hud.fold('right');
       else if (k === 'map') map.isOpen() ? map.close() : map.open();

@@ -1,6 +1,6 @@
 // The screen's areas (SPEC 18.2) around the deck: the top bar (date, pace and speed, payday, where she is
-// bound), the desk on the left, the ship's status, supplies, and alerts on the right with the crew's drawer off its
-// edge, the log below.
+// bound), the desk on the left, the ship's status and alerts on the right with the crew's drawer (and the supplies)
+// off its edge, the log below.
 // Every control is a click; keys are shortcuts (SPEC 18.3).
 
 import type { DeskItem, DeskLayout } from './desk.ts';
@@ -231,8 +231,9 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
 
   const centre = el('main', 'centre', root);
 
-  // The crew's drawer (SPEC 18.2): a bar down the ship board's edge, the desk drawer's twin; pulled (or `c`), it
-  // slides out over the deck with everyone aboard and what each is doing. A click on one gives them the orders.
+  // The crew's drawer (SPEC 18.2): a bar down the ship board's edge, the desk drawer's twin; pulled (`c`, or `]`
+  // held), it slides out over the deck with everyone aboard and what each is doing, and the supplies. A click on
+  // someone gives them the orders.
   const crewBox = el('div', 'crew-box', centre);
   el('h2', '', crewBox).textContent = say('panel.roster');
   const roster = el('div', 'roster', crewBox);
@@ -240,6 +241,8 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
     const r = (e.target as HTMLElement).closest<HTMLElement>('[data-who]');
     if (r) on.select(Number(r.dataset.who));
   });
+  el('h2', '', crewBox).textContent = say('panel.supplies');
+  const supplies = el('div', 'supplies', crewBox);
   const crewBar = el('button', 'crew-bar', centre);
   crewBar.title = say('panel.crewBar');
   el('span', 'drawer-handle', crewBar);
@@ -253,7 +256,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   crewBar.addEventListener('click', crew);
   crewOut();
 
-  // The ship's board: her builder's plate at the top, then the scope, trouble, the ship, and supplies.
+  // The ship's board: her builder's plate at the top, then the scope, the ship, and trouble at the foot.
   const right = el('aside', 'right panel', root);
   const rightSpine = spine(right, 'right', say('panel.ship'));
   folder(right, 'right');
@@ -266,17 +269,16 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   scopeCanvas.width = 120;
   scopeCanvas.height = 120;
   const scopeRows = el('div', 'scope-rows', scope);
-  // Trouble (SPEC 9.5): the alerts, high in the panel so a 1366 x 768 window shows them.
-  el('h2', '', right).textContent = say('panel.alerts');
-  const alerts = el('div', 'alerts', right);
+  const shipHead = el('h2', '', right);
+  const status = el('div', 'status', right);
+  // Trouble (SPEC 9.5): the alerts, held at the foot of the board while the ship's status scrolls under them.
+  const trouble = el('div', 'trouble', right);
+  el('h2', '', trouble).textContent = say('panel.alerts');
+  const alerts = el('div', 'alerts', trouble);
   alerts.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-alert]');
     if (a) on.focus(Number(a.dataset.alert));
   });
-  const shipHead = el('h2', '', right);
-  const status = el('div', 'status', right);
-  el('h2', '', right).textContent = say('panel.supplies');
-  const supplies = el('div', 'supplies', right);
 
   const bottom = el('footer', 'bottom', root);
   const logHead = el('h2', '', bottom);

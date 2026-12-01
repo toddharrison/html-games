@@ -1,11 +1,15 @@
 // The mail (SPEC 7.6, M5+). Item 1: the state, the posts, her name with each, and sacks in the hold's room.
-// Item 2: the mail posted by the sector's ties.
+// Item 2: the mail posted by the sector's ties. Item 3: the post office's counter, carrying mail, and her name.
 
 import { describe, expect, it } from 'vitest';
 import { MAIL } from '../src/content/mail.ts';
 import { cargoTons, mailTons } from '../src/sim/course.ts';
 import { DAY } from '../src/content/tuning.ts';
-import { mailDay, mailRate, moveName, postName, postOf, postOfficeAt, postReach, tieOf } from '../src/sim/mail.ts';
+import { counter, mailDay, mailRate, mailRefused, moveName, postName, postOf, postOfficeAt, postReach, sackRoom, takeMail, tieOf } from '../src/sim/mail.ts';
+import { applyCommand } from '../src/sim/commands.ts';
+import { settle } from '../src/sim/jobs.ts';
+import { shipClass } from '../src/sim/course.ts';
+import { goAshore } from './helpers.ts';
 import { hashValue } from '../src/sim/hash.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { newGame, SCHEMA } from '../src/sim/newGame.ts';
@@ -129,6 +133,77 @@ describe('the mail posted by the sector\'s ties (SPEC 7.6)', () => {
       mailDay(b);
     }
     expect(hashValue(a.mail)).toBe(hashValue(b.mail));
+  });
+});
+
+/** A run docked at a post office with a pigeonhole of at least `n` sacks; the pigeonhole's row. */
+function atCounter(seed: string, n = 6) {
+  const s = newGame(seed);
+  goAshore(s);
+  const row = counter(s).find((r) => r.n >= n) ?? counter(s)[0]!;
+  return { s, row };
+}
+
+describe('the post office and carrying mail (SPEC 7.6)', () => {
+  it('the counter shows this port\'s pigeonholes, each with its days and pay a sack', () => {
+    const { s, row } = atCounter('tour-1');
+    expect(counter(s).every((r) => s.mail.some((h) => h.from === s.ship.docked && h.to === r.to))).toBe(true);
+    expect(row.days).toBeGreaterThan(0);
+    expect(row.perSack).toBeGreaterThanOrEqual(row.days * MAIL.perSackDay);
+  });
+
+  it('taking sacks makes a mail job, puts them in the hold, and empties the pigeonhole by as many', () => {
+    const { s, row } = atCounter('tour-1');
+    const tons = cargoTons(s);
+    const jobs = s.contracts.length;
+    expect(applyCommand(s, { c: 'mail', to: row.to, n: 5 })).toBe(true);
+    const j = s.contracts[jobs]!;
+    expect(j.kind).toBe('mail');
+    expect(j.sacks).toBe(5);
+    expect(j.pay).toBe(5 * row.perSack);
+    expect(j.penalty).toBe(0);
+    expect(s.ship.mail).toEqual([{ job: j.id, from: s.ship.docked, to: row.to, n: 5, t: row.t, heard: [] }]);
+    expect(cargoTons(s)).toBe(tons + mailTons(5));
+    const left = s.mail.find((h) => h.from === s.ship.docked && h.to === row.to)?.n ?? 0;
+    expect(left).toBe(row.n - 5);
+  });
+
+  it('refuses more than the pigeonhole, more than the hold, nowhere, and when her name is too low', () => {
+    const { s, row } = atCounter('tour-1');
+    expect(mailRefused(s, row.to, row.n + 1)).toBe('why.noMail');
+    expect(mailRefused(s, row.to, 0)).toBe('why.noMail');
+    s.ship.cargo.push({ good: s.ship.cargo[0]?.good ?? 'metals', tons: shipClass(s).hold - cargoTons(s), job: -1, cost: 0 });
+    expect(sackRoom(s)).toBe(0);
+    expect(mailRefused(s, row.to, 1)).toBe('why.holdFull');
+    s.ship.cargo.pop();
+    moveName(s, postOf(s, s.ship.docked!), MAIL.name.noSacks - 1);
+    expect(mailRefused(s, row.to, 1)).toBe('why.postRefuses');
+    s.ship.docked = null;
+    expect(mailRefused(s, row.to, 1)).toBe('why.noPost');
+  });
+
+  it('delivered on time: full pay and her name up; late: part pay and down; lost: nothing and down more', () => {
+    const cases: { how: 'on' | 'late' | 'lost'; pay: (p: number) => number; name: number }[] = [
+      { how: 'on', pay: (p) => p, name: MAIL.name.onTime },
+      { how: 'late', pay: (p) => Math.floor((p * MAIL.latePercent) / 100), name: MAIL.name.late },
+      { how: 'lost', pay: () => 0, name: MAIL.name.lost },
+    ];
+    for (const c of cases) {
+      const { s, row } = atCounter('tour-1');
+      const from = s.ship.docked!;
+      expect(takeMail(s, row.to, 3)).toBe(true);
+      const j = s.contracts[s.contracts.length - 1]!;
+      const money = s.money;
+      if (c.how === 'late') s.time = j.deadline + DAY;
+      if (c.how === 'lost') s.ship.mail = [];
+      s.ship.docked = row.to;
+      settle(s, j);
+      expect(s.money - money, c.how).toBe(c.pay(j.pay));
+      expect(postName(s, postOf(s, from)), c.how).toBe(c.name);
+      expect(s.ship.mail).toEqual([]);
+      expect(s.contracts.some((x) => x.id === j.id)).toBe(false);
+      expect(s.tally.earned.mail).toBe(c.pay(j.pay));
+    }
   });
 });
 

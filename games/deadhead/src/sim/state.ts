@@ -1144,6 +1144,7 @@ export type Command =
   | { c: 'vent'; who: number; room: number; open: boolean }
   | { c: 'spares'; grade: Grade; n: number }
   | { c: 'medical'; n: number }
+  | { c: 'mail'; to: number; n: number }
   | { c: 'yard'; job: 'repair' | 'bringUp' | 'overhaul'; component: ComponentId }
   | { c: 'standDown'; who: number }
   | { c: 'pause'; on: boolean }

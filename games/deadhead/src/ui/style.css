@@ -2655,3 +2655,18 @@ canvas.portrait {
 .register-link {
   margin-left: 12px;
 }
+
+/* The post office's counter (SPEC 7.6): the pigeonholes behind a grille, a ruled card for each. */
+.pigeonholes {
+  margin: 4px 0 14px;
+  padding: 8px 12px;
+  border: 1px solid rgba(80, 60, 30, 0.35);
+  background:
+    repeating-linear-gradient(90deg, rgba(80, 60, 30, 0.08) 0 1px, transparent 1px 22px),
+    rgba(120, 90, 40, 0.06);
+}
+
+.pigeonholes .pigeonhole {
+  border-bottom: 1px dashed rgba(80, 60, 30, 0.25);
+  padding: 3px 0;
+}

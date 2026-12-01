@@ -4,6 +4,8 @@
 // (the desk or the wire office, the post, the shoebox and the ledger). Every button is a command.
 
 import { cabinetRoom, rackRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
+import { counter, mailRefused, postName, postOf, postOfficeAt, sackRoom } from '../sim/mail.ts';
+import { MAIL } from '../content/mail.ts';
 import { carryLaw, gearRefused, outfitter } from '../sim/gear.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
 import { OUTFITTER } from '../content/trouble.ts';
@@ -102,6 +104,36 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     return b;
   };
 
+  /** The post office's counter (SPEC 7.6, 18.6): pigeonholes behind a grille, a row each, the sacks taken from it. */
+  const postOffice = (s: GameState) => {
+    const here = s.ship.docked!;
+    el('h2', '', page, say('post.head'));
+    if (!postOfficeAt(s, here)) {
+      el('p', 'note', page, say('post.noOffice'));
+      return;
+    }
+    const post = postOf(s, here);
+    const n = postName(s, post);
+    const postWord = sayIn(s, post.startsWith('g') ? 'post.government' : 'post.free', { polity: `#g${post.slice(1)}`, place: `#l${post.slice(1)}` });
+    const word = !s.postNames.some((x) => x.post === post) ? 'none' : n < MAIL.name.noSacks ? 'bad' : n < MAIL.name.noContract ? 'poor' : n < 20 ? 'fair' : 'good';
+    const box = el('div', 'pigeonholes', page);
+    el('p', 'note', box, say('post.intro'));
+    el('p', 'note', box, say('post.name', { word: say(`post.word.${word}`, { post: postWord }) }));
+    const rows = counter(s);
+    if (!rows.length) el('p', 'note', box, say('post.none'));
+    const room = sackRoom(s);
+    for (const r of rows) {
+      const row = el('div', 'supply-row pigeonhole', box);
+      const age = Math.floor((s.time - r.t) / DAY);
+      el('span', '', row, sayIn(s, 'post.row', { place: `#l${r.to}`, n: r.n, age: age ? say('post.age', { n: age }) : '@post.ageToday', each: r.perSack, days: r.days }));
+      const all = Math.min(r.n, room);
+      button(row, say('post.takeAll', { n: all }), all > 0 ? { c: 'mail', to: r.to, n: all } : null, all > 0 ? mailRefused(s, r.to, all) : 'why.holdFull');
+      const ton = Math.min(MAIL.perTon, r.n, room);
+      if (ton < all) button(row, say('post.takeTon', { n: ton }), { c: 'mail', to: r.to, n: ton }, mailRefused(s, r.to, ton));
+    }
+    el('p', 'note', box, say('post.room', { n: room }));
+  };
+
   const dock = (s: GameState) => {
     const here = s.ship.docked!;
     const fee = dockFee(s);
@@ -131,6 +163,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     button(med, say('dock.fill'), fillMed > 0 ? { c: 'medical', n: fillMed } : null);
     button(med, say('dock.buy1'), room > 0 && MEDICAL.price <= s.money ? { c: 'medical', n: 1 } : null);
     sheetSlip(s);
+    postOffice(s);
     // Wrecks she has word of in this system (SPEC 7.1, M5a): the harbour's chart table, and the way out to her.
     const sys = s.sector.places[here]!.system;
     const wrecks = wrecksKnown(s).filter((w) => w.system === sys);
@@ -393,7 +426,9 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       ? sayIn(s, 'jobs.haul', { tons: j.tons, good: `@good.${j.good}`, place: `#l${j.to}` })
       : j.kind === 'courier'
         ? sayIn(s, 'jobs.courier', { place: `#l${j.to}` })
-        : sayIn(s, 'jobs.fare', { place: `#l${j.to}`, who: `@${j.who}` });
+        : j.kind === 'mail'
+          ? sayIn(s, 'jobs.mail', { n: j.sacks ?? 0, place: `#l${j.to}` })
+          : sayIn(s, 'jobs.fare', { place: `#l${j.to}`, who: `@${j.who}` });
 
   /** A job's slip: what, the terms, the penalty, who gives it. */
   const jobSlip = (pins: HTMLElement, s: GameState, j: Job) => {

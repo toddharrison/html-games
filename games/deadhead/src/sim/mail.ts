@@ -4,13 +4,16 @@
 
 import { MAIL } from '../content/mail.ts';
 import { DAY } from '../content/tuning.ts';
-import { routeBetween } from './course.ts';
+import { cargoTons, mailTons, routeBetween, shipClass } from './course.ts';
+import { polityCrossLines } from './crew.ts';
+import { deadlineFor, withEdge } from './jobs.ts';
+import { addLog } from './log.ts';
 import { fronts } from './market.ts';
 import { clamp } from './math.ts';
 import { portOf } from './port.ts';
 import { nextInt } from './rng.ts';
 import type { Sector } from './sector/types.ts';
-import type { GameState, Pigeonhole } from './state.ts';
+import type { GameState, Job, Pigeonhole } from './state.ts';
 
 /** The post a port's office belongs to (SPEC 7.6): its government's (`g` + id), or a free port's own (`p` + id). */
 export function postOf(s: GameState, place: number): string {
@@ -141,3 +144,81 @@ export function mailDay(s: GameState): void {
 export function openPost(s: GameState): void {
   for (let d = 0; d < MAIL.warmDays; d++) mailDay(s);
 }
+
+/** The route's days between two post offices, or 0 if out of reach. */
+function reachDays(s: GameState, from: number, to: number): number {
+  return postReach(s.sector).find((r) => r.from === from)?.list.find((r) => r.to === to)?.days ?? 0;
+}
+
+/** The post office's counter where she is docked (SPEC 7.6): each pigeonhole, its route's days, and the pay a sack. */
+export function counter(s: GameState): { to: number; n: number; t: number; days: number; perSack: number }[] {
+  const here = s.ship.docked;
+  if (here === null || !postOfficeAt(s, here)) return [];
+  return s.mail
+    .filter((h) => h.from === here)
+    .map((h) => {
+      const days = reachDays(s, here, h.to);
+      return { to: h.to, n: h.n, t: h.t, days, perSack: withEdge(s, days * MAIL.perSackDay) };
+    })
+    .filter((x) => x.days > 0);
+}
+
+/** Sacks she has room for in the hold. */
+export function sackRoom(s: GameState): number {
+  const sacks = s.ship.mail.reduce((n, b) => n + b.n, 0);
+  const free = shipClass(s).hold - (cargoTons(s) - mailTons(sacks));
+  return Math.max(0, free * MAIL.perTon - sacks);
+}
+
+/** Why she can't take `n` sacks for `to` here (a text key), or null. */
+export function mailRefused(s: GameState, to: number, n: number): string | null {
+  const here = s.ship.docked;
+  if (here === null || !postOfficeAt(s, here)) return 'why.noPost';
+  if (postName(s, postOf(s, here)) < MAIL.name.noSacks) return 'why.postRefuses';
+  const h = s.mail.find((x) => x.from === here && x.to === to);
+  if (!h || !Number.isInteger(n) || n < 1 || n > h.n || !reachDays(s, here, to)) return 'why.noMail';
+  if (n > sackRoom(s)) return 'why.holdFull';
+  return null;
+}
+
+/**
+ * Take `n` sacks from the pigeonhole for `to` (SPEC 7.6): a mail job, paid on delivery by the sack and the route's
+ * days; the sacks keep their oldest postmark.
+ */
+export function takeMail(s: GameState, to: number, n: number): boolean {
+  if (mailRefused(s, to, n)) return false;
+  const here = s.ship.docked!;
+  const h = s.mail.find((x) => x.from === here && x.to === to)!;
+  const days = reachDays(s, here, to);
+  const pay = withEdge(s, n * days * MAIL.perSackDay);
+  const j: Job = {
+    id: s.nextId++, kind: 'mail', giver: `#l${here}`, from: here, to, good: null, tons: 0, pay, penalty: 0,
+    deadline: deadlineFor(s, days * 24, MAIL.deadlinePercent, MAIL.slackDays), expires: s.time, who: '', sacks: n,
+  };
+  s.contracts.push(j);
+  s.ship.mail.push({ job: j.id, from: here, to, n, t: h.t, heard: [] });
+  h.n -= n;
+  if (!h.n) s.mail = s.mail.filter((x) => x !== h);
+  s.tally.jobs++;
+  polityCrossLines(s, [here, to]);
+  addLog(s, 'log.take.mail', { n, place: `#l${to}`, pay });
+  return true;
+}
+
+/**
+ * A mail job handed over (SPEC 7.6): in full on time, `latePercent` late, nothing if its sacks are gone; never a
+ * penalty in cash. Her name with the post it was taken from moves; the sacks leave the hold.
+ */
+export function mailSettled(s: GameState, j: Job): { pay: number; penalty: number; late: boolean; lost: boolean } {
+  const bag = s.ship.mail.find((b) => b.job === j.id);
+  s.ship.mail = s.ship.mail.filter((b) => b.job !== j.id);
+  const post = postOf(s, j.from);
+  if (!bag) {
+    moveName(s, post, MAIL.name.lost);
+    return { pay: 0, penalty: 0, late: true, lost: true };
+  }
+  const late = s.time > j.deadline;
+  moveName(s, post, late ? MAIL.name.late : MAIL.name.onTime);
+  return { pay: late ? Math.floor((j.pay * MAIL.latePercent) / 100) : j.pay, penalty: 0, late, lost: false };
+}
+

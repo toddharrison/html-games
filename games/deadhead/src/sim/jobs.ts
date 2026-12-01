@@ -24,6 +24,7 @@ import { shareOut } from './wages.ts';
 import { loanJobSettled, shareToLoans } from './credit.ts';
 import { contactJobSettled } from './trust.ts';
 import { ideaHere } from './work.ts';
+import { mailSettled } from './mail.ts';
 
 /** A purser's better freight rates (SPEC 11.4's edge). */
 export function withEdge(s: GameState, pay: number): number {
@@ -163,8 +164,10 @@ export function payNow(s: GameState, j: Job): { pay: number; penalty: number; la
 export function settle(s: GameState, j: Job, failed = false): void {
   const here = s.ship.docked;
   // A haul whose cargo was seized (SPEC 13.6) can't be handed over: it fails.
-  const gone = failed || (j.kind === 'haul' && !s.ship.cargo.some((l) => l.job === j.id));
-  const r = gone ? { pay: 0, penalty: j.penalty, late: true } : payNow(s, j);
+  // Mail (SPEC 7.6) is settled by the post's rules: late pays less, lost pays nothing, and neither costs cash.
+  const mail = j.kind === 'mail' ? mailSettled(s, j) : null;
+  const gone = failed || (j.kind === 'haul' && !s.ship.cargo.some((l) => l.job === j.id)) || !!mail?.lost;
+  const r = mail ?? (gone ? { pay: 0, penalty: j.penalty, late: true } : payNow(s, j));
   // A creditor's job is paid against the loan (SPEC 7.3); any other's in cash, a share-pledged loan taking its share.
   if (j.loan !== undefined) loanJobSettled(s, j, r.pay, r.penalty);
   else {

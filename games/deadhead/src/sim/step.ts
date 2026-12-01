@@ -15,7 +15,7 @@ import { makeBoard } from './jobs.ts';
 import { lawDay } from './law.ts';
 import { addLog } from './log.ts';
 import { marketDay } from './market.ts';
-import { mailDay } from './mail.ts';
+import { mailDay, mailMonth } from './mail.ts';
 import { newGame } from './newGame.ts';
 import { planStep } from './planner.ts';
 import { monthStep } from './sector/month.ts';
@@ -118,6 +118,7 @@ export function turnCalendar(s: GameState, was: number): void {
     payday(s);
     creditPayday(s);
     crewPayday(s);
+    mailMonth(s);
     if (s.people.some((p) => (p.crew?.missed ?? 0) > 0)) banter(s, getPlan(s.ship.plan), 'unpaid');
     monthStep(s);
     // Former hands write (SPEC 14.2, 18.6, M5a).

@@ -1,11 +1,12 @@
 // The mail (SPEC 7.6, M5+). Item 1: the state, the posts, her name with each, and sacks in the hold's room.
 // Item 2: the mail posted by the sector's ties. Item 3: the post office's counter, carrying mail, and her name.
+// Item 4: mail contracts.
 
 import { describe, expect, it } from 'vitest';
 import { MAIL } from '../src/content/mail.ts';
 import { cargoTons, mailTons } from '../src/sim/course.ts';
 import { DAY } from '../src/content/tuning.ts';
-import { counter, mailDay, mailRate, mailRefused, moveName, postName, postOf, postOfficeAt, postReach, sackRoom, takeMail, tieOf } from '../src/sim/mail.ts';
+import { contractOffers, counter, endContract, mailDay, mailMonth, mailRate, mailRefused, moveName, postName, postOf, postOfficeAt, postReach, sackRoom, signContract, takeMail, tieOf } from '../src/sim/mail.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { settle } from '../src/sim/jobs.ts';
 import { shipClass } from '../src/sim/course.ts';
@@ -204,6 +205,84 @@ describe('the post office and carrying mail (SPEC 7.6)', () => {
       expect(s.contracts.some((x) => x.id === j.id)).toBe(false);
       expect(s.tally.earned.mail).toBe(c.pay(j.pay));
     }
+  });
+});
+
+/** A run ashore at a size 3+ office with an offer; the offer's port. */
+function atPostmaster() {
+  for (const seed of ['tour-1', 'mail-c1', 'mail-c2', 'mail-c3']) {
+    const s = newGame(seed);
+    goAshore(s);
+    const o = contractOffers(s)[0];
+    if (o) return { s, to: o.to, from: s.ship.docked! };
+  }
+  throw new Error('no postmaster with an offer');
+}
+
+/** Deliver a mail job from `from` to `to` by hand: take a sack there, and settle it at the far end. */
+function carry(s: GameState, from: number, to: number) {
+  const h = s.mail.find((x) => x.from === from && x.to === to) ?? (s.mail.push({ from, to, n: 1, t: s.time }), s.mail[s.mail.length - 1]!);
+  if (!h.n) h.n = 1;
+  s.ship.docked = from;
+  expect(takeMail(s, to, 1)).toBe(true);
+  s.ship.docked = to;
+  settle(s, s.contracts[s.contracts.length - 1]!);
+}
+
+describe('mail contracts (SPEC 7.6)', () => {
+  it('a size 3+ postmaster offers the steadiest pairs, none to a poor name, at most two held', () => {
+    const { s, to, from } = atPostmaster();
+    expect((portOf(s, from)?.size ?? 0) >= MAIL.contract.size).toBe(true);
+    const offers = contractOffers(s);
+    expect(offers.length).toBeLessThanOrEqual(MAIL.contract.offers);
+    expect(offers.map((o) => o.rate)).toEqual([...offers.map((o) => o.rate)].sort((a, b) => b - a));
+    expect(applyCommand(s, { c: 'mailContract', to })).toBe(true);
+    expect(s.mailContracts).toHaveLength(1);
+    expect(contractOffers(s).some((o) => o.to === to)).toBe(false);
+    moveName(s, postOf(s, from), MAIL.name.noContract - 10);
+    expect(contractOffers(s)).toEqual([]);
+    moveName(s, postOf(s, from), 50);
+    s.mailContracts.push({ ...s.mailContracts[0]!, id: 9999, to: -1 });
+    expect(contractOffers(s)).toEqual([]);
+  });
+
+  it('carried both ways in a month pays the retainer on the 1st; the first short month is waived', () => {
+    const { s, to, from } = atPostmaster();
+    expect(signContract(s, to)).toBe(true);
+    const c = s.mailContracts[0]!;
+    mailMonth(s);
+    expect(c.missed).toBe(0);
+    s.time += MAIL.contract.firstDays * DAY;
+    carry(s, from, to);
+    carry(s, to, from);
+    expect(c.out && c.back).toBe(true);
+    const money = s.money;
+    mailMonth(s);
+    expect(s.money - money).toBe(MAIL.contract.retainer);
+    expect(c.out || c.back).toBe(false);
+  });
+
+  it('a month missed brings a letter; two end it and her name falls', () => {
+    const { s, to, from } = atPostmaster();
+    expect(signContract(s, to)).toBe(true);
+    s.time += MAIL.contract.firstDays * DAY;
+    const name = postName(s, postOf(s, from));
+    const letters = s.post.length;
+    mailMonth(s);
+    expect(s.mailContracts[0]!.missed).toBe(1);
+    expect(s.post.slice(letters).map((l) => l.key)).toEqual(['letter.contractMissed']);
+    mailMonth(s);
+    expect(s.mailContracts).toEqual([]);
+    expect(s.post[s.post.length - 1]!.key).toBe('letter.contractEnded');
+    expect(postName(s, postOf(s, from))).toBe(name + MAIL.name.lost);
+  });
+
+  it('she can give a run up, at a small cost to her name', () => {
+    const { s, to, from } = atPostmaster();
+    expect(signContract(s, to)).toBe(true);
+    expect(endContract(s, s.mailContracts[0]!.id)).toBe(true);
+    expect(s.mailContracts).toEqual([]);
+    expect(postName(s, postOf(s, from))).toBe(MAIL.name.late);
   });
 });
 

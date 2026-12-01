@@ -1145,6 +1145,8 @@ export type Command =
   | { c: 'spares'; grade: Grade; n: number }
   | { c: 'medical'; n: number }
   | { c: 'mail'; to: number; n: number }
+  | { c: 'mailContract'; to: number }
+  | { c: 'endMailContract'; id: number }
   | { c: 'yard'; job: 'repair' | 'bringUp' | 'overhaul'; component: ComponentId }
   | { c: 'standDown'; who: number }
   | { c: 'pause'; on: boolean }

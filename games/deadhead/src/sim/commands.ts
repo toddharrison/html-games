@@ -30,7 +30,7 @@ import { index, inside, isOutside, tileAt, type Plan } from './deck.ts';
 import { douseSpot, fireAt } from './hazards.ts';
 import { workFixture } from './upkeep.ts';
 import { buyMedical, buySpares, yardWork } from './yard.ts';
-import { takeMail } from './mail.ts';
+import { endContract, signContract, takeMail } from './mail.ts';
 import { addLog } from './log.ts';
 import { findPath, pathCost } from './path.ts';
 import { WALK_MM_PER_DS } from '../content/tuning.ts';
@@ -435,6 +435,10 @@ function apply(s: GameState, cmd: Command): boolean {
       return inPort(s) && Number.isInteger(cmd.n) && buyMedical(s, cmd.n);
     case 'mail':
       return inPort(s) && Number.isInteger(cmd.to) && takeMail(s, cmd.to, cmd.n);
+    case 'mailContract':
+      return inPort(s) && Number.isInteger(cmd.to) && signContract(s, cmd.to);
+    case 'endMailContract':
+      return inPort(s) && Number.isInteger(cmd.id) && endContract(s, cmd.id);
     case 'yard':
       return inPort(s) && isPart(cmd.component) && (cmd.job === 'repair' || cmd.job === 'bringUp' || cmd.job === 'overhaul') && yardWork(s, cmd.job, cmd.component);
     case 'standDown': {

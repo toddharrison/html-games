@@ -27,8 +27,12 @@ export const MAIL = {
   latePercent: 50,
   /** Her name with a post, -100 to 100: what moves it, and the lines under which it offers less. */
   name: { onTime: 2, late: -3, lost: -6, seized: -3, opened: -100, noContract: 0, noSacks: -50 },
-  /** A mail contract: offered at this size and up, the retainer for a month carried both ways, ended after this many missed. */
-  contract: { size: 3, retainer: 400, most: 2, endAfter: 2 },
+  /**
+   * A mail contract: offered at this size and up, the retainer for a month carried both ways, at most this many,
+   * ended after this many missed; the postmaster offers this many pairs, and a contract's first month is waived
+   * if it was signed fewer than `firstDays` before the 1st.
+   */
+  contract: { size: 3, retainer: 400, most: 2, endAfter: 2, offers: 2, firstDays: 20 },
   /** Contraband in the sacks (SPEC 7.6, 13): at most this many tons, the fence's fee off the price, and the charge's severity. */
   smuggle: { tons: 1, feePercent: 20, tampering: 4 },
 } as const;

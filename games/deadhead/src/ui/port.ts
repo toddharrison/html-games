@@ -4,7 +4,7 @@
 // (the desk or the wire office, the post, the shoebox and the ledger). Every button is a command.
 
 import { cabinetRoom, rackRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
-import { counter, mailRefused, postName, postOf, postOfficeAt, sackRoom } from '../sim/mail.ts';
+import { contractOffers, counter, mailRefused, postName, postOf, postOfficeAt, sackRoom } from '../sim/mail.ts';
 import { MAIL } from '../content/mail.ts';
 import { carryLaw, gearRefused, outfitter } from '../sim/gear.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
@@ -132,6 +132,28 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       if (ton < all) button(row, say('post.takeTon', { n: ton }), { c: 'mail', to: r.to, n: ton }, mailRefused(s, r.to, ton));
     }
     el('p', 'note', box, say('post.room', { n: room }));
+    // The postmaster's book (SPEC 7.6): her runs through here, and what is offered.
+    el('h3', '', box, say('post.master'));
+    for (const c of s.mailContracts.filter((x) => x.from === here || x.to === here)) {
+      const row = el('div', 'supply-row pigeonhole', box);
+      const mark = (done: boolean) => say(done ? 'post.done' : 'post.notYet');
+      el('span', '', row, sayIn(s, 'post.contract', {
+        from: `#l${c.from}`, place: `#l${c.to}`, retainer: c.retainer,
+        out: say('post.out', { mark: mark(c.out) }), back: say('post.back', { mark: mark(c.back) }), missed: c.missed ? say('post.missed') : '',
+      }));
+      button(row, say('post.end'), { c: 'endMailContract', id: c.id });
+    }
+    const offers = contractOffers(s);
+    for (const o of offers) {
+      const row = el('div', 'supply-row pigeonhole', box);
+      el('span', '', row, sayIn(s, 'post.offer', { place: `#l${o.to}`, n: Math.max(1, Math.round((o.rate * 7) / 200)), retainer: MAIL.contract.retainer }));
+      button(row, say('post.sign'), { c: 'mailContract', to: o.to });
+    }
+    if (!offers.length) {
+      const size = (portOf(s, here)?.size ?? 0) < MAIL.contract.size;
+      const why = size ? 'size' : n < MAIL.name.noContract ? 'name' : s.mailContracts.length >= MAIL.contract.most ? 'full' : '';
+      el('p', 'note', box, say(why ? `post.masterWhy.${why}` : 'post.masterNone'));
+    }
   };
 
   const dock = (s: GameState) => {
@@ -587,7 +609,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
 
   /** What the page shows depends on: the place, the time, the money, the hold, the board, the debt. */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}|${s.contacts.map((c) => `${c.note}:${c.trust}${c.burned ? 'b' : ''}`).join(',')}|${s.board.map((j) => j.id).join(',')}|${s.rumours.length}|${s.stories.length}|${barOpen}|${s.wait}|${s.salvage.stripped.length}`;
+    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}|${s.contacts.map((c) => `${c.note}:${c.trust}${c.burned ? 'b' : ''}`).join(',')}|${s.board.map((j) => j.id).join(',')}|${s.rumours.length}|${s.stories.length}|${barOpen}|${s.wait}|${s.salvage.stripped.length}|${s.mailContracts.map((c) => `${c.id}${c.out ? 'o' : ''}${c.back ? 'b' : ''}${c.missed}`).join(',')}|${s.postNames.map((x) => x.n).join(',')}|${s.mail.length}`;
 
   return {
     root,

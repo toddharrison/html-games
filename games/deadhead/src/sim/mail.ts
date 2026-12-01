@@ -7,7 +7,11 @@ import { DAY } from '../content/tuning.ts';
 import { cargoTons, mailTons, routeBetween, shipClass } from './course.ts';
 import { polityCrossLines } from './crew.ts';
 import { deadlineFor, withEdge } from './jobs.ts';
+import { postLetter } from './debt.ts';
 import { addLog } from './log.ts';
+import { earn } from './money.ts';
+import { shareOut } from './wages.ts';
+import { shareToLoans } from './credit.ts';
 import { fronts } from './market.ts';
 import { clamp } from './math.ts';
 import { portOf } from './port.ts';
@@ -219,6 +223,78 @@ export function mailSettled(s: GameState, j: Job): { pay: number; penalty: numbe
   }
   const late = s.time > j.deadline;
   moveName(s, post, late ? MAIL.name.late : MAIL.name.onTime);
+  // A contract's way carried this month (SPEC 7.6), late or not.
+  for (const c of s.mailContracts) {
+    if (c.from === j.from && c.to === j.to) c.out = true;
+    if (c.from === j.to && c.to === j.from) c.back = true;
+  }
   return { pay: late ? Math.floor((j.pay * MAIL.latePercent) / 100) : j.pay, penalty: 0, late, lost: false };
+}
+
+/** A contract between these two ports, either way round. */
+function contractFor(s: GameState, a: number, b: number) {
+  return s.mailContracts.find((c) => (c.from === a && c.to === b) || (c.from === b && c.to === a));
+}
+
+/**
+ * What the postmaster here offers (SPEC 7.6): at a size 3+ office, to a name of 0 or better with room for another
+ * contract, the pairs with this port with the steadiest mail both ways (sacks a day, hundredths), none she holds.
+ */
+export function contractOffers(s: GameState): { to: number; days: number; rate: number }[] {
+  const here = s.ship.docked;
+  if (here === null || (portOf(s, here)?.size ?? 0) < MAIL.contract.size) return [];
+  if (postName(s, postOf(s, here)) < MAIL.name.noContract || s.mailContracts.length >= MAIL.contract.most) return [];
+  const front = fronts(s);
+  const list = postReach(s.sector).find((r) => r.from === here)?.list ?? [];
+  return list
+    .filter((r) => !contractFor(s, here, r.to))
+    .map((r) => ({ to: r.to, days: r.days, rate: mailRate(s, here, r.to, r.days, front) + mailRate(s, r.to, here, r.days, front) }))
+    .filter((x) => x.rate > 0)
+    .sort((a, b) => b.rate - a.rate || a.to - b.to)
+    .slice(0, MAIL.contract.offers);
+}
+
+/** Sign the postmaster's contract for the run between here and `to` (SPEC 7.6). */
+export function signContract(s: GameState, to: number): boolean {
+  if (!contractOffers(s).some((o) => o.to === to)) return false;
+  const here = s.ship.docked!;
+  const post = postOf(s, here);
+  s.mailContracts.push({ id: s.nextId++, post, from: here, to, retainer: MAIL.contract.retainer, since: s.time, out: false, back: false, missed: 0 });
+  addLog(s, 'log.contractSigned', { place: `#l${to}`, retainer: MAIL.contract.retainer });
+  return true;
+}
+
+/** End a contract at her word (SPEC 7.6): the post takes it as a small broken promise. */
+export function endContract(s: GameState, id: number): boolean {
+  const c = s.mailContracts.find((x) => x.id === id);
+  if (!c) return false;
+  s.mailContracts = s.mailContracts.filter((x) => x !== c);
+  moveName(s, c.post, MAIL.name.late);
+  addLog(s, 'log.contractEnded', { place: `#l${c.to}`, from: `#l${c.from}` });
+  return true;
+}
+
+/**
+ * On the 1st (SPEC 7.6): each contract signed at least `firstDays` ago pays its retainer if the pair's mail went
+ * both ways in the month; else a letter, and after `endAfter` missed in a row it is ended and her name falls.
+ */
+export function mailMonth(s: GameState): void {
+  for (const c of [...s.mailContracts]) {
+    if (s.time - c.since < MAIL.contract.firstDays * DAY) continue;
+    const slots = { from: `#l${c.from}`, place: `#l${c.to}`, retainer: c.retainer };
+    if (c.out && c.back) {
+      c.missed = 0;
+      earn(s, 'mail', c.retainer);
+      shareOut(s, c.retainer);
+      shareToLoans(s, c.retainer);
+      addLog(s, 'log.retainer', slots);
+    } else if (++c.missed >= MAIL.contract.endAfter) {
+      s.mailContracts = s.mailContracts.filter((x) => x !== c);
+      moveName(s, c.post, MAIL.name.lost);
+      postLetter(s, 'letter.contractEnded', slots);
+    } else postLetter(s, 'letter.contractMissed', slots);
+    c.out = false;
+    c.back = false;
+  }
 }
 

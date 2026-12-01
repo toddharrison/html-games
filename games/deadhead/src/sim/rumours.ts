@@ -259,7 +259,7 @@ export function postcards(s: GameState): void {
   for (const f of s.former) {
     if (f.grudge || f.how === 'arrested' || !alive(s.sector.people[f.hand.note]!) || !chance(s.rng.rumours, RUMOUR.postcard, 100)) continue;
     const r = hear(s, 'post', `#p${f.hand.note}`, f.place);
-    if (r) postLetter(s, 'letter.postcard', { person: `#p${f.hand.note}`, place: `#l${f.place}`, rumour: r.id });
+    if (r) postLetter(s, 'letter.postcard', { person: `#p${f.hand.note}`, place: `#l${f.place}`, rumour: r.id }, f.place);
   }
 }
 

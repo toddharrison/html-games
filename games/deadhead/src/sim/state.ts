@@ -431,6 +431,8 @@ export interface MailBag {
   n: number;
   t: number;
   heard: number[];
+  /** When they came aboard: the letters posted before it ride with them. */
+  loaded: number;
   hidden?: { good: Good; tons: number };
 }
 
@@ -606,6 +608,12 @@ export interface Letter {
   slots: Record<string, string | number>;
   /** Waiting to be picked up, or picked up. */
   read: boolean;
+  /**
+   * Where it was posted (SPEC 7.6: her letters travel as mail), -1 for one handed to her; the ports her own sacks
+   * brought it to before traffic did.
+   */
+  from: number;
+  brought?: number[];
 }
 
 /** The mortgage (SPEC 7.3). */

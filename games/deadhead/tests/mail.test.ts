@@ -1,15 +1,16 @@
 // The mail (SPEC 7.6, M5+). Item 1: the state, the posts, her name with each, and sacks in the hold's room.
 // Item 2: the mail posted by the sector's ties. Item 3: the post office's counter, carrying mail, and her name.
-// Item 4: mail contracts. Item 5: the mail carries the news.
+// Item 4: mail contracts. Item 5: the mail carries the news. Item 6: her own letters as mail.
 
 import { describe, expect, it } from 'vitest';
 import { MAIL } from '../src/content/mail.ts';
 import { cargoTons, mailTons } from '../src/sim/course.ts';
 import { DAY } from '../src/content/tuning.ts';
-import { contractOffers, counter, endContract, mailDay, mailMonth, mailRate, mailRefused, moveName, postName, postOf, postOfficeAt, postReach, sackRoom, signContract, takeMail, tieOf } from '../src/sim/mail.ts';
+import { contractOffers, counter, endContract, letterHere, mailDay, mailMonth, mailRate, mailRefused, moveName, postName, postOf, postOfficeAt, postReach, sackRoom, signContract, takeMail, tieOf } from '../src/sim/mail.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { settle } from '../src/sim/jobs.ts';
-import { byTraffic, newsHere } from '../src/sim/port.ts';
+import { byTraffic, newsHere, systemDays } from '../src/sim/port.ts';
+import { collectPost, postLetter } from '../src/sim/debt.ts';
 import { shipClass } from '../src/sim/course.ts';
 import { goAshore } from './helpers.ts';
 import { hashValue } from '../src/sim/hash.ts';
@@ -19,9 +20,9 @@ import { portOf } from '../src/sim/port.ts';
 import { STREAMS } from '../src/sim/rng.ts';
 
 describe('the mail: state and posts', () => {
-  it('a new run has its own stream, schema 14, and nothing of hers in the mail yet', () => {
+  it('a new run has its own stream, schema 15, and nothing of hers in the mail yet', () => {
     const s = newGame('mail-1');
-    expect(SCHEMA).toBe(14);
+    expect(SCHEMA).toBe(15);
     expect(STREAMS).toContain('mail');
     expect(s.ship.mail).toEqual([]);
     expect(s.mailContracts).toEqual([]);
@@ -56,7 +57,7 @@ describe('the mail: state and posts', () => {
     expect(mailTons(1)).toBe(1);
     expect(mailTons(MAIL.perTon)).toBe(1);
     expect(mailTons(MAIL.perTon + 1)).toBe(2);
-    s.ship.mail.push({ job: 1, from: 0, to: 1, n: 5, t: s.time, heard: [] }, { job: 2, from: 0, to: 2, n: 2, t: s.time, heard: [] });
+    s.ship.mail.push({ job: 1, from: 0, to: 1, n: 5, t: s.time, heard: [], loaded: s.time }, { job: 2, from: 0, to: 2, n: 2, t: s.time, heard: [], loaded: s.time });
     expect(cargoTons(s)).toBe(before + mailTons(7));
   });
 });
@@ -164,7 +165,7 @@ describe('the post office and carrying mail (SPEC 7.6)', () => {
     expect(j.sacks).toBe(5);
     expect(j.pay).toBe(5 * row.perSack);
     expect(j.penalty).toBe(0);
-    expect(s.ship.mail).toEqual([{ job: j.id, from: s.ship.docked, to: row.to, n: 5, t: row.t, heard: [] }]);
+    expect(s.ship.mail).toEqual([{ job: j.id, from: s.ship.docked, to: row.to, n: 5, t: row.t, heard: s.ship.mail[0]!.heard, loaded: s.time }]);
     expect(cargoTons(s)).toBe(tons + mailTons(5));
     const left = s.mail.find((h) => h.from === s.ship.docked && h.to === row.to)?.n ?? 0;
     expect(left).toBe(row.n - 5);
@@ -334,6 +335,57 @@ describe('the mail carries the news (SPEC 7.6)', () => {
     settle(s, j);
     expect(s.news.find((x) => x.entry === entry)!.brought).toBeUndefined();
     expect(s.log.some((l) => l.key === 'log.newsBrought')).toBe(false);
+  });
+});
+
+describe('her own letters travel as mail (SPEC 7.6)', () => {
+  /** Ashore at the start, and a post office in another system in reach, with its traffic days. */
+  function setUp() {
+    const { s } = atCounter('tour-1');
+    const here = s.ship.docked!;
+    const sys = s.sector.places[here]!.system;
+    const far = postReach(s.sector).find((r) => r.from === here)!.list.find((r) => s.sector.places[r.to]!.system !== sys)!;
+    const days = systemDays(s, s.sector.places[far.to]!.system, sys);
+    return { s, here, far: far.to, days };
+  }
+
+  it('handed to her, or posted where she is, it is brought at once', () => {
+    const { s, here } = setUp();
+    postLetter(s, 'letter.postcard', {});
+    postLetter(s, 'letter.postcard', {}, here);
+    expect(s.post.slice(-2).every((l) => l.read)).toBe(true);
+  });
+
+  it('posted far off, it waits until traffic could have brought it, then she picks it up here', () => {
+    const { s, far, days } = setUp();
+    expect(days).toBeGreaterThan(0);
+    postLetter(s, 'letter.postcard', {}, far);
+    const l = s.post[s.post.length - 1]!;
+    expect(l.read).toBe(false);
+    collectPost(s);
+    expect(l.read).toBe(false);
+    s.time += days * DAY;
+    expect(letterHere(s, l, s.ship.docked!)).toBe(true);
+    collectPost(s);
+    expect(l.read).toBe(true);
+  });
+
+  it('a letter posted before her sacks came aboard rides with them, ahead of traffic', () => {
+    const { s, here, far } = setUp();
+    postLetter(s, 'letter.postcard', {}, here === far ? -1 : here);
+    s.ship.docked = far;
+    postLetter(s, 'letter.postcard', {}, here);
+    const l = s.post[s.post.length - 1]!;
+    expect(l.read).toBe(false);
+    s.ship.docked = here;
+    if (!s.mail.some((h) => h.from === here && h.to === far)) s.mail.push({ from: here, to: far, n: 2, t: s.time });
+    expect(takeMail(s, far, 1)).toBe(true);
+    const j = s.contracts[s.contracts.length - 1]!;
+    s.ship.docked = far;
+    settle(s, j);
+    expect(l.brought).toEqual([far]);
+    collectPost(s);
+    expect(l.read).toBe(true);
   });
 });
 

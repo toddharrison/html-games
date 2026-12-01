@@ -14,7 +14,7 @@ import { shareOut } from './wages.ts';
 import { shareToLoans } from './credit.ts';
 import { fronts } from './market.ts';
 import { clamp } from './math.ts';
-import { heardAt, newsHere, portOf } from './port.ts';
+import { heardAt, newsHere, portOf, systemDays } from './port.ts';
 import { nextInt } from './rng.ts';
 import type { Sector } from './sector/types.ts';
 import type { GameState, Job, Pigeonhole } from './state.ts';
@@ -202,7 +202,7 @@ export function takeMail(s: GameState, to: number, n: number): boolean {
   s.contracts.push(j);
   // The news the office here has heard that the far end hasn't yet: the sacks carry it (SPEC 7.6).
   const there = newsHere(s, to);
-  s.ship.mail.push({ job: j.id, from: here, to, n, t: h.t, heard: newsHere(s, here).filter((e) => !there.includes(e)) });
+  s.ship.mail.push({ job: j.id, from: here, to, n, t: h.t, heard: newsHere(s, here).filter((e) => !there.includes(e)), loaded: s.time });
   h.n -= n;
   if (!h.n) s.mail = s.mail.filter((x) => x !== h);
   s.tally.jobs++;
@@ -226,6 +226,7 @@ export function mailSettled(s: GameState, j: Job): { pay: number; penalty: numbe
   const late = s.time > j.deadline;
   moveName(s, post, late ? MAIL.name.late : MAIL.name.onTime);
   bringNews(s, bag.heard, j.to);
+  bringLetters(s, bag, j.to);
   // A contract's way carried this month (SPEC 7.6), late or not.
   for (const c of s.mailContracts) {
     if (c.from === j.from && c.to === j.to) c.out = true;
@@ -294,8 +295,8 @@ export function mailMonth(s: GameState): void {
     } else if (++c.missed >= MAIL.contract.endAfter) {
       s.mailContracts = s.mailContracts.filter((x) => x !== c);
       moveName(s, c.post, MAIL.name.lost);
-      postLetter(s, 'letter.contractEnded', slots);
-    } else postLetter(s, 'letter.contractMissed', slots);
+      postLetter(s, 'letter.contractEnded', slots, c.from);
+    } else postLetter(s, 'letter.contractMissed', slots, c.from);
     c.out = false;
     c.back = false;
   }
@@ -319,5 +320,23 @@ export function bringNews(s: GameState, heard: number[], place: number): void {
   const last = notable[notable.length - 1];
   if (last !== undefined) addLog(s, 'log.newsBrought', { entry: last, place: `#l${place}` });
   else addLog(s, 'log.newsBroughtSome', { n: fresh.length, place: `#l${place}` });
+}
+
+/**
+ * Has a letter reached a post office (SPEC 7.6)? Handed to her, or posted there; by traffic once the route's days
+ * from where it was posted have passed (a month if no route goes); or brought there in her own sacks.
+ */
+export function letterHere(s: GameState, l: GameState['post'][number], place: number): boolean {
+  if (l.from < 0 || l.from === place || l.brought?.includes(place)) return true;
+  const d = systemDays(s, s.sector.places[l.from]!.system, s.sector.places[place]!.system);
+  return s.time - l.t >= (d < 0 ? MAIL.lostRouteDays : d) * DAY;
+}
+
+/** The letters posted at the sacks' office before they came aboard ride with them to where they are going. */
+function bringLetters(s: GameState, bag: { from: number; loaded: number }, place: number): void {
+  for (const l of s.post) {
+    if (l.read || l.from !== bag.from || l.t > bag.loaded || letterHere(s, l, place)) continue;
+    l.brought = [...(l.brought ?? []), place].sort((a, b) => a - b);
+  }
 }
 

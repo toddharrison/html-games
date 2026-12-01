@@ -23,7 +23,7 @@ export const TRADE: Record<string, string> = {
   'log.paid': 'You pay {amount} marks on the ship. {principal} still owing.',
   'log.free': 'The last payment goes in. She is yours, free and clear.',
   'log.repossessed': '{lender} takes the ship back.',
-  'log.post': 'There is post for you: {n} from {lender}.',
+  'log.post': 'There is post for you: {n|n:letter:letters}.',
   'log.checkPass': 'A {chance}% chance on {skill}, and it comes off.',
   'log.checkFail': 'A {chance}% chance on {skill}, and it doesn\'t.',
 

@@ -303,7 +303,7 @@ export function creditPayday(s: GameState): void {
     l.due = Math.min(l.owed, l.due + (l.bills >= l.months ? l.owed : l.installment));
     if (l.favour !== 'none') l.favourDue = true;
     const key = l.missed === 0 ? 'letter.credit.bill' : l.missed < CREDIT.demandAt ? 'letter.credit.late' : l.missed < CREDIT.defaultAt ? 'letter.credit.demand' : 'letter.credit.default';
-    postLetter(s, key, loanSlots(l));
+    postLetter(s, key, loanSlots(l), l.base);
     addLog(s, 'log.credit.bill', { creditor: l.creditor, due: l.due });
   }
 }
@@ -331,7 +331,7 @@ export function credit(s: GameState, l: Loan, amount: number): void {
     if (!l.collect) creditName(s, CREDIT.name.paidOff);
     const who = l.kind === 'contact' ? contactOf(s, Number(l.creditor.slice(2))) : null;
     if (who && !l.collect) moveTrust(s, who, TRUST.loanPaid);
-    postLetter(s, 'letter.credit.paid', loanSlots(l));
+    postLetter(s, 'letter.credit.paid', loanSlots(l), l.base);
     addLog(s, 'log.credit.paidOff', { creditor: l.creditor });
   }
 }
@@ -491,7 +491,7 @@ export function refuseFavours(s: GameState): void {
     if (!l) continue;
     l.refusedJobs++;
     l.rateBp += Math.floor((l.worseBp * CREDIT.refusedPercent) / 100);
-    postLetter(s, 'letter.credit.refused', loanSlots(l));
+    postLetter(s, 'letter.credit.refused', loanSlots(l), l.base);
     addLog(s, 'log.credit.refused', { creditor: l.creditor });
   }
 }

@@ -156,11 +156,16 @@ export function heardAt(s: GameState, n: GameState['news'][number], place: numbe
 
 /** News reached a port by traffic: the route's days from where it happened have passed. */
 export function byTraffic(s: GameState, n: GameState['news'][number], place: number): boolean {
-  const sec = s.sector;
-  const here = sec.places[place]!.system;
-  const w = { s: sec, geo: s.rng.politics, h: s.rng.politics, n: s.rng.names, year: sec.year, used: {} };
-  const d = n.system === here ? 0 : routeDays(w, n.system, here);
+  const d = systemDays(s, n.system, s.sector.places[place]!.system);
   return d >= 0 && s.time - n.t >= d * DAY;
+}
+
+/** Traffic's days between two systems (SPEC 5.8): 0 within one, -1 if no route goes. */
+export function systemDays(s: GameState, a: number, b: number): number {
+  if (a === b) return 0;
+  const sec = s.sector;
+  const w = { s: sec, geo: s.rng.politics, h: s.rng.politics, n: s.rng.names, year: sec.year, used: {} };
+  return routeDays(w, a, b);
 }
 
 function hearNews(s: GameState): void {

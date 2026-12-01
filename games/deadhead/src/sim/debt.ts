@@ -5,6 +5,7 @@
 // for a fee (Q21).
 // Paying off the principal is the win. The lender writes, in a tone that follows the record (SPEC 18.6).
 
+import { letterHere } from './mail.ts';
 import { MORTGAGE } from '../content/terms.ts';
 import { CREDIT } from '../content/credit.ts';
 import { creditName } from './credit.ts';
@@ -33,17 +34,18 @@ export function principalFor(setup: { mode: string; terms: { mortgage: string } 
 }
 
 /**
- * A letter (SPEC 18.6): it waits for her at the next port she docks at, or, in port, is brought to her there.
- * A creditor's letters (sim/credit.ts) come the same way.
+ * A letter (SPEC 18.6, 7.6): posted where its writer is (`from`, a place; -1 handed to her in person), it travels as
+ * mail and waits at a post office once it has got there (sim/mail.ts `letterHere`); posted where she is docked, or
+ * handed to her, it is brought to her at the berth.
  */
-export function postLetter(s: GameState, key: string, slots: Record<string, string | number>): void {
-  const here = s.ship.docked !== null;
-  s.post.push({ t: s.time, key, slots, read: here });
+export function postLetter(s: GameState, key: string, slots: Record<string, string | number>, from = -1): void {
+  const here = s.ship.docked !== null && (from < 0 || from === s.ship.docked);
+  s.post.push({ t: s.time, key, slots, read: here, from });
   if (here) addLog(s, 'log.postHere', { from: slots.creditor ?? slots.lender ?? '' });
 }
 
 function post(s: GameState, key: string, slots: Record<string, string | number> = {}): void {
-  postLetter(s, key, { lender: `#o${s.debt.lender}`, ...slots });
+  postLetter(s, key, { lender: `#o${s.debt.lender}`, ...slots }, s.sector.orgs[s.debt.lender]?.base ?? -1);
 }
 
 /** The month count since the run began (0 for the first). */
@@ -143,8 +145,11 @@ export function creditMortgage(s: GameState, amount: number): void {
 
 /** Letters waiting are picked up at whatever port she docks at (M1b: the post travels ahead of her). */
 export function collectPost(s: GameState): void {
-  const waiting = s.post.filter((l) => !l.read);
+  const here = s.ship.docked;
+  if (here === null) return;
+  // Only what has reached this post office (SPEC 7.6); the rest is still on its way.
+  const waiting = s.post.filter((l) => !l.read && letterHere(s, l, here));
   if (!waiting.length) return;
   for (const l of waiting) l.read = true;
-  addLog(s, 'log.post', { n: waiting.length, lender: `#o${s.debt.lender}` });
+  addLog(s, 'log.post', { n: waiting.length });
 }

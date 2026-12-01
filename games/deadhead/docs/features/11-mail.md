@@ -35,3 +35,11 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - **Found and fixed:** `MAIL.reachDays` was 12, and every port in another system is 14 days or more off, so no mail crossed systems (and the news it carries matters most there). Now 20, the job board's reach (`JOBS.maxDays`): on `tour-1`, 372 pairs, a month in about 1,040 sacks in 208 pigeonholes, 86 of them across systems holding 225 (the biggest 12); a year of posting about 23 ms. She beats traffic's news across systems by burning harder than cruise, or by carrying news that happened after the traffic left.
 - Tests: `tests/mail.test.ts` (what the sacks keep; brought ahead of traffic, with the log and flag; not brought when the far end had it). Goldens `7334fff5` / `3eac438a` (were `b8785133` / `7c269750`: only `mail` and `rng.mail`, from the longer reach).
 
+## 92. Her own letters as mail
+`M5+ · uncommitted · playtest: pending · SPEC 7.6, 18.6, 7.3`
+- Save schema 15 (older refused): `Letter.from` (the place it was posted, -1 handed to her) and `brought`; `MailBag.loaded`.
+- `sim/debt.ts` `postLetter(s, key, slots, from = -1)`: brought at once if handed or posted where she is docked; else it waits. The lender writes from its org's base; a creditor from the loan's `base` (its terms letter is handed to her at signing); a former hand's postcard from where they live; a postmaster from the contract's office. `collectPost` picks up only what `mail.ts` `letterHere` says has arrived: handed, posted here, traffic's days (`port.ts` `systemDays`) since it was posted (`MAIL.lostRouteDays` with no route), or brought in her sacks. It runs at docking and at the end of each day's turn in port (after the 1st's bills, so a bill's letter written in her system comes the same day). `log.post` no longer names the lender (letters come from many hands).
+- `mail.ts` `bringLetters` (from `mailSettled`): letters posted at the sacks' office before they came aboard (`loaded`) reach their destination with them.
+- Tests: `tests/mail.test.ts` (handed and posted here at once; waiting for traffic; riding in her sacks). The `letter` scene still reaches its creditor's late letter (the creditor is in her system).
+- Goldens `4bdedb7a` / `53f19b7f` (were `7334fff5` / `3eac438a`: only the schema and the new fields).
+

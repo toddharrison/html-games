@@ -31,7 +31,7 @@ import { rumourDay } from './rumours.ts';
 import { RUMOUR } from '../content/living.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 14;
+export const SCHEMA = 15;
 
 export const CAPTAIN = 1;
 

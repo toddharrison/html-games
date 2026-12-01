@@ -37,7 +37,7 @@ export const GOLDENS: Golden[] = [
       { at: 2306, cmd: { c: 'pace', pace: 'lapse' } },
       { at: 3606, cmd: { c: 'man', who: 1, station: 'lock' } },
     ],
-    stateHash: '7334fff5',
+    stateHash: '4bdedb7a',
   },
   {
     // The same trip left to the autopilot: the captain walks to the mess once she is under way.
@@ -56,7 +56,7 @@ export const GOLDENS: Golden[] = [
       { at: 2146, cmd: { c: 'pace', pace: 'lapse' } },
       { at: 3527, cmd: { c: 'man', who: 1, station: 'lock' } },
     ],
-    stateHash: '3eac438a',
+    stateHash: '53f19b7f',
   },
 ];
 

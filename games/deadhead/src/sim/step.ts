@@ -5,7 +5,7 @@ import { DAY, DAYS_PER_MONTH, HOUR } from '../content/tuning.ts';
 import { HARM } from '../content/upkeep.ts';
 import { applyCommand } from './commands.ts';
 import { clockStill, stepLength } from './clock.ts';
-import { payday } from './debt.ts';
+import { collectPost, payday } from './debt.ts';
 import { creditPayday } from './credit.ts';
 import { eventStep } from './events.ts';
 import { getPlan } from './plans.ts';
@@ -125,6 +125,8 @@ export function turnCalendar(s: GameState, was: number): void {
     postcards(s);
     s.saveMarks++;
   }
+  // In port, her letters that have reached this post office since, the 1st's among them (SPEC 7.6).
+  if (s.ship.docked !== null && Math.floor(s.time / DAY) !== Math.floor(was / DAY)) collectPost(s);
 }
 
 /**

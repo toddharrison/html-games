@@ -2,6 +2,14 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-11-30: the cargo in the hold (user asked; the details provisional — confirm with user)
+
+| Decision | SPEC |
+|---|---|
+| The hold shows its cargo on the floor, in the packing of its good, filling the share of the floor its tons are of the hold (user) | 8.2 |
+| A hold is lanes and bays, derived when a plan is compiled: one-tile lanes join doorways, ladders, hull cargo doors, stations, and the start; the rest is bays, never walked, so nobody walks through cargo. Bays stay closed when the hold is empty. Paths through the hold are longer (the goldens re-recorded). *Provisional — confirm with user* | 8.2 |
+| Cargo fills the rows farthest from the cargo doors first, a good to a band, four to a tile; each good at least a quarter of a tile; drawn only, not simulated. *Provisional — confirm with user* | 8.2, 18.1 |
+
 ## 2026-11-30: made while building M5 (provisional — confirm with user)
 
 | Decision | SPEC |

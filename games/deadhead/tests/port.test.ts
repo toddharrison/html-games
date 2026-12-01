@@ -15,7 +15,7 @@ describe('the clock in port', () => {
   it('stands still while the captain walks the deck', () => {
     const s = newGame('still');
     const t0 = s.time;
-    applyCommand(s, { c: 'walk', who: CAPTAIN, to: { deck: 1, x: 12, y: 15 } });
+    applyCommand(s, { c: 'walk', who: CAPTAIN, to: { deck: 1, x: 8, y: 16 } });
     for (let i = 0; i < 300; i++) step(s);
     expect(s.time).toBe(t0);
     expect(s.people[0]!.at).not.toEqual(newGame('still').people[0]!.at);

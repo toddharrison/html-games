@@ -24,7 +24,7 @@ export const GOLDENS: Golden[] = [
     // through the docking. The run is on the preset form, so its sector is the default 200 years.
     name: 'first job at the helm',
     seed: 'golden-1',
-    ticks: 3519,
+    ticks: 3607,
     to: 5,
     commands: [
       { at: 0, cmd: { c: 'speed', speed: 2 } },
@@ -33,17 +33,17 @@ export const GOLDENS: Golden[] = [
       { at: 47, cmd: { c: 'pace', pace: 'lapse' } },
       { at: 1282, cmd: { c: 'pause', on: false } },
       { at: 1282, cmd: { c: 'repair', who: 1, component: 'drive' } },
-      { at: 2050, cmd: { c: 'man', who: 1, station: 'helm' } },
-      { at: 2218, cmd: { c: 'pace', pace: 'lapse' } },
-      { at: 3518, cmd: { c: 'man', who: 1, station: 'lock' } },
+      { at: 2094, cmd: { c: 'man', who: 1, station: 'helm' } },
+      { at: 2306, cmd: { c: 'pace', pace: 'lapse' } },
+      { at: 3606, cmd: { c: 'man', who: 1, station: 'lock' } },
     ],
-    stateHash: '221e476d',
+    stateHash: '55ccc865',
   },
   {
     // The same trip left to the autopilot: the captain walks to the mess once she is under way.
     name: 'first job on the autopilot',
     seed: 'golden-1',
-    ticks: 3684,
+    ticks: 3747,
     to: 5,
     commands: [
       { at: 0, cmd: { c: 'speed', speed: 2 } },
@@ -53,10 +53,10 @@ export const GOLDENS: Golden[] = [
       { at: 47, cmd: { c: 'pace', pace: 'lapse' } },
       { at: 1393, cmd: { c: 'pause', on: false } },
       { at: 1393, cmd: { c: 'repair', who: 1, component: 'drive' } },
-      { at: 2138, cmd: { c: 'pace', pace: 'lapse' } },
-      { at: 3519, cmd: { c: 'man', who: 1, station: 'lock' } },
+      { at: 2146, cmd: { c: 'pace', pace: 'lapse' } },
+      { at: 3527, cmd: { c: 'man', who: 1, station: 'lock' } },
     ],
-    stateHash: '996d542a',
+    stateHash: '2855f07b',
   },
 ];
 

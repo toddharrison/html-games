@@ -62,6 +62,8 @@ export interface Plan {
   outside: boolean[];
   /** Hull hatches into an airlock: the way out (SPEC 8.6). */
   lockHatch: boolean[];
+  /** A hold's cargo floor (SPEC 8.2): stowed on, never walked; the rest of the hold is its lanes. */
+  bay: boolean[];
   rooms: RoomData[];
   fixtures: FixtureData[];
   start: Node;
@@ -179,6 +181,7 @@ export function compilePlan(data: DeckPlanData): Plan {
     useOnly: tiles.map(() => false),
     outside: tiles.map(() => false),
     lockHatch: tiles.map(() => false),
+    bay: tiles.map(() => false),
     rooms: data.rooms,
     fixtures: data.fixtures,
     start: { ...data.start },
@@ -223,7 +226,100 @@ export function compilePlan(data: DeckPlanData): Plan {
       if (!walkable[i] && data.fixtures[plan.fixtureOn[i]!] === f && isFloor(tiles[i]!)) plan.useOnly[i] = true;
     }
   }
+  markBays(plan);
   return plan;
+}
+
+const STEPS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+/** A lane's cost per tile and per turn: lanes run straight where they can. */
+const LANE_STEP = 4;
+const LANE_TURN = 3;
+
+/**
+ * Each hold's bays (SPEC 8.2): lanes one tile wide join its doorways, ladders, hull hatches, stations, and the
+ * start, grown nearest first, straight where they can be; the floor left over is cargo floor, not walked.
+ */
+function markBays(plan: Plan): void {
+  const size = plan.tiles.length;
+  plan.rooms.forEach((room, r) => {
+    if (room.kind !== 'hold') return;
+    const inRoom = (n: Node) => inside(plan, n) && plan.roomOf[index(plan, n)] === r;
+    const graph: boolean[] = new Array<boolean>(size).fill(false);
+    const targets: number[] = [];
+    const target = (i: number) => {
+      graph[i] = true;
+      targets.push(i);
+    };
+    for (let y = room.y - 1; y <= room.y + room.h; y++) for (let x = room.x - 1; x <= room.x + room.w; x++) {
+      const n = { deck: room.deck, x, y };
+      if (!inside(plan, n)) continue;
+      const i = index(plan, n);
+      const t = plan.tiles[i]!;
+      if (inRoom(n) && plan.walkable[i]) graph[i] = true;
+      const edge = STEPS.some(([dx, dy]) => inRoom({ deck: n.deck, x: x + dx, y: y + dy }));
+      if ((t === 'door' || t === 'ladder' || t === 'lift' || t === 'hatch') && (inRoom(n) || edge)) target(i);
+    }
+    for (const f of plan.fixtures) {
+      if (f.external || f.deck !== room.deck || !fixtureCells(f).some((c) => inRoom({ deck: f.deck, x: c.x, y: c.y }))) continue;
+      for (const sp of spots(f)) if (inside(plan, sp)) target(index(plan, sp));
+    }
+    if (inRoom(plan.start)) target(index(plan, plan.start));
+    if (!targets.length) return;
+    const lane: boolean[] = new Array<boolean>(size).fill(false);
+    lane[targets[0]!] = true;
+    for (;;) {
+      const left = targets.filter((t) => !lane[t]);
+      if (!left.length) break;
+      const path = nearestLane(plan, graph, lane, left);
+      if (!path) break;
+      for (const i of path) lane[i] = true;
+    }
+    graph.forEach((g, i) => {
+      if (!g || lane[i] || plan.roomOf[i] !== r || plan.tiles[i] !== 'floor' || plan.fixtureOn[i] !== -1) return;
+      plan.bay[i] = true;
+      plan.walkable[i] = false;
+    });
+  });
+}
+
+/**
+ * The cheapest lane from the `from` tiles to any of `to` over `graph`, by steps and turns: its tiles. A tile that
+ * can't be walked (a hull hatch, a use spot in a fixture) is reached, never crossed.
+ */
+function nearestLane(plan: Plan, graph: boolean[], from: boolean[], to: number[]): number[] | null {
+  // States are tile * 5 + heading (4: none). A bucket queue: costs are small whole numbers.
+  const cost: number[] = new Array<number>(graph.length * 5).fill(-1);
+  const prev: number[] = new Array<number>(graph.length * 5).fill(-1);
+  const buckets: number[][] = [];
+  const push = (st: number, c: number, p: number) => {
+    if (cost[st] !== -1 && cost[st]! <= c) return;
+    cost[st] = c;
+    prev[st] = p;
+    (buckets[c] ??= []).push(st);
+  };
+  from.forEach((f, i) => {
+    if (f) push(i * 5 + 4, 0, -1);
+  });
+  for (let c = 0; c < buckets.length; c++) {
+    for (const st of buckets[c] ?? []) {
+      if (cost[st] !== c) continue;
+      const i = Math.floor(st / 5);
+      const head = st % 5;
+      if (to.includes(i)) {
+        const out: number[] = [];
+        for (let s = st; s !== -1; s = prev[s]!) out.push(Math.floor(s / 5));
+        return out;
+      }
+      if (!plan.walkable[i] && !from[i]) continue;
+      const n = nodeAt(plan, i);
+      STEPS.forEach(([dx, dy], k) => {
+        const m = { deck: n.deck, x: n.x + dx, y: n.y + dy };
+        if (!inside(plan, m) || !graph[index(plan, m)]) return;
+        push(index(plan, m) * 5 + k, c + LANE_STEP + (head !== 4 && head !== k ? LANE_TURN : 0), st);
+      });
+    }
+  }
+  return null;
 }
 
 /** External fixtures a suited person can walk over (SPEC 8.6): the collar, wings, elevons, tanks, the heat shield. */

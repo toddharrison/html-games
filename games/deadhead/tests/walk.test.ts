@@ -23,9 +23,9 @@ for (let i = 0; i < plan.tiles.length; i++) {
 
 describe('pathfinding', () => {
   it('goes straight along a corridor', () => {
-    // Down the hold, clear of everything.
-    const p = findPath(plan, { deck: 1, x: 10, y: 11 }, { deck: 1, x: 10, y: 14 })!;
-    expect(p).toEqual([12, 13, 14].map((y) => ({ deck: 1, x: 10, y })));
+    // Down the hold's port lane, between the bays.
+    const p = findPath(plan, { deck: 1, x: 8, y: 14 }, { deck: 1, x: 8, y: 17 })!;
+    expect(p).toEqual([15, 16, 17].map((y) => ({ deck: 1, x: 8, y })));
   });
 
   it('climbs a ladder to reach the other deck', () => {
@@ -76,11 +76,11 @@ describe('pathfinding', () => {
 
 describe('the captain walks', () => {
   it('at 1.5 m/s: eight tiles of the hold in 5.4 s', () => {
-    const to = { deck: 1, x: 10, y: 18 };
+    const to = { deck: 1, x: 16, y: 10 };
     const cmds = [{ at: 0, cmd: { c: 'walk' as const, who: CAPTAIN, to } }];
     const from = (ticks: number) => {
       const s = newGame('walk');
-      s.people[0]!.at = { deck: 1, x: 10, y: 10 };
+      s.people[0]!.at = { deck: 1, x: 8, y: 10 };
       return run(s, cmds, ticks);
     };
     // 8 m at 150 mm a step is 53.3 steps.
@@ -96,7 +96,7 @@ describe('the captain walks', () => {
 
   it('goes where the player clicks, across decks', () => {
     const s = newGame('click');
-    const to = { deck: 1, x: 12, y: 15 };
+    const to = { deck: 1, x: 8, y: 16 };
     const t = targetAt(s, plan, to)!;
     const what = clickFor(s, plan, t);
     expect(what).toEqual({ cmd: { c: 'walk', who: CAPTAIN, to } });

@@ -5,12 +5,15 @@
 // This is the still layer, redrawn only when its key changes; people and alerts are drawn over it each
 // frame (scene.ts). The ship builder draws with it too, from a plan alone.
 
+import type { Good } from '../content/goods.ts';
 import type { ComponentId, Facing, FixtureData } from '../content/ships/format.ts';
 import { say } from '../content/text/text.ts';
 import type { Band } from '../content/tuning.ts';
 import { fixtureBox, fixtureCells, index, inside, isHull, tileAt, type Plan, type TileKind } from '../sim/deck.ts';
+import { shipClass } from '../sim/course.ts';
 import { band } from '../sim/ship.ts';
 import type { GameState } from '../sim/state.ts';
+import { drawBay, drawStowed, stowage, type Quarter } from './cargo.ts';
 import { drawFixture, frontOf, outwardOf, stripes } from './fixtures.ts';
 import type { DeckLayout } from './layout.ts';
 import { rand3, seedOf } from './noise.ts';
@@ -23,6 +26,9 @@ export interface ShipLook {
   name: string;
   /** A part's band, the patches of this run's repairs, and the scars of her past's damage (SPEC 8.11, 18.1). */
   wear(id: ComponentId): { band: Band; patches: number; scars: number } | null;
+  /** What is in the open hold, and the tons she holds (SPEC 8.2): it stands on the bays in proportion. */
+  cargo: readonly { good: Good; tons: number }[];
+  hold: number;
 }
 
 export function shipLook(s: GameState): ShipLook {
@@ -33,20 +39,29 @@ export function shipLook(s: GameState): ShipLook {
       const scars = s.sector.ships[s.ship.note]?.marks.filter((m) => m.part === id && m.kind === 'damage').length ?? 0;
       return c ? { band: band(c.condition), patches: c.patches, scars } : null;
     },
+    cargo: openHold(s),
+    hold: shipClass(s).hold,
   };
+}
+
+/** The lots in the open hold: not those in a hidden compartment. */
+function openHold(s: GameState): { good: Good; tons: number }[] {
+  return s.ship.cargo.filter((l) => l.hidden === undefined);
 }
 
 /** What the still layer depends on: when this changes, redraw it. */
 export function deckKey(s: GameState, layout: DeckLayout): string {
   const parts = s.ship.components.map((c) => `${c.id}:${band(c.condition)}:${c.patches}`).join(',');
   const o = layout.origins[0]!;
-  return `${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}`;
+  const hold = openHold(s).map((l) => `${l.good}:${l.tons}`).join(',');
+  return `${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}/${hold}`;
 }
 
 export function drawDecks(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook): void {
   const seed = seedOf(look.name);
+  const stowed = stowage(plan, look.cargo, look.hold);
   drawSpace(ctx, layout, seed);
-  for (let d = 0; d < plan.decks; d++) drawDeck(ctx, plan, layout, look, d, seed);
+  for (let d = 0; d < plan.decks; d++) drawDeck(ctx, plan, layout, look, d, seed, stowed);
 }
 
 function drawSpace(ctx: Ctx, layout: DeckLayout, seed: number): void {
@@ -84,7 +99,7 @@ function roomKindNear(plan: Plan, d: number, x: number, y: number) {
   return 'corridor' as const;
 }
 
-function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: number, seed: number): void {
+function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: number, seed: number, stowed: Map<number, Quarter[]>): void {
   const S = layout.scale;
   const o = layout.origins[d]!;
   const X = (x: number) => o.x + x * S;
@@ -122,7 +137,7 @@ function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: n
     const t = kind(plan, d, x, y);
     if (t === 'floor' || t === 'door' || t === 'ladder' || t === 'lift') drawFloor(ctx, plan, d, x, y, X(x), Y(y), S, seed, salt);
     else if (t === 'catwalk') drawCatwalk(ctx, plan, d, x, y, X(x), Y(y), S, seed, salt);
-    else if (t === 'open') drawOpen(ctx, plan, d, x, y, X(x), Y(y), S, seed);
+    else if (t === 'open') drawOpen(ctx, plan, d, x, y, X(x), Y(y), S, seed, stowed.get(index(plan, { deck: d + 1, x, y })));
   });
 
   // Lamp light, room by room.
@@ -171,6 +186,15 @@ function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: n
     if (!spot) continue;
     paintLabel(ctx, say(`room.${room.kind}`), X(spot.x), Y(spot.y), spot.w * S * 0.92, S, rand3(seed, room.x, room.y, salt + 20));
   }
+
+  // The hold's bays, and the cargo on them.
+  each((x, y) => {
+    const i = index(plan, { deck: d, x, y });
+    if (!plan.bay[i]) return;
+    drawBay(ctx, plan, { deck: d, x, y }, X(x), Y(y), S);
+    const q = stowed.get(i);
+    if (q) drawStowed(ctx, q, X(x), Y(y), S, seed, x, y + d * 1000);
+  });
 
   // Fixtures inside the hull.
   for (const f of plan.fixtures) {
@@ -296,10 +320,12 @@ function drawCatwalk(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: 
 }
 
 /** A hole over the tall space below: the lower deck's floor, deep in shadow. */
-function drawOpen(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: number, py: number, S: number, seed: number): void {
+function drawOpen(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: number, py: number, S: number, seed: number, cargo?: Quarter[]): void {
   const below = d + 1 < plan.decks ? kind(plan, d + 1, x, y) : 'void';
-  if (below === 'floor' || below === 'door' || below === 'ladder') drawFloor(ctx, plan, d + 1, x, y, px, py, S, seed, (d + 1) * 1000);
-  else {
+  if (below === 'floor' || below === 'door' || below === 'ladder') {
+    drawFloor(ctx, plan, d + 1, x, y, px, py, S, seed, (d + 1) * 1000);
+    if (cargo) drawStowed(ctx, cargo, px, py, S, seed, x, y + (d + 1) * 1000);
+  } else {
     ctx.fillStyle = '#0d0e0f';
     ctx.fillRect(px, py, S, S);
   }

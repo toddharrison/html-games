@@ -40,6 +40,8 @@ export const MACHINE_DARK = '#2c2f2c';
 export const MACHINE_LIGHT = '#6c716a';
 export const RUST = 'rgba(140, 70, 30, 0.55)';
 export const PATCH = '#7d8a90';
+/** A cargo bay's painted edge (SPEC 8.2). */
+export const BAY_LINE = 'rgba(201, 162, 39, 0.38)';
 
 /** Floor plates by room: [base, alternate panel] as RGB. */
 export const FLOOR: Record<RoomKind, [number, number, number][]> = {

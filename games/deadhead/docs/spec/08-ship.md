@@ -30,6 +30,8 @@ Every ship has these; larger ships have more berths and more hold.
 | Workshop | The bench (from M3: make a used part out of salvaged ones), spares racks, tool chest |
 | Suit room, airlock | Suit lockers; the lock controls; the docking collar outside |
 
+**The hold's floor** (user, 2026-11-30: "the hold should show the cargo on the floor, in boxes or crates, and fill the space on the floor that is appropriate"). A hold is lanes and bays. The lanes, one tile wide, join its doorways, ladders, hull cargo doors, the use spots of what stands in it, and the start, grown from the first nearest-first and kept straight where they can be (`sim/deck.ts` `markBays`, when a plan is compiled). The rest of its floor is **bays**: cargo floor, never walked, so people keep to the lanes. What is in the open hold stands on the bays in the share its tons are of the class's hold: a full hold fills every bay, half fills half. It is packed as its good is (crates, cases, sacks, cartons, drums, barrels, ore bins, ingots, ice blocks, bales, pens), the rows farthest from the cargo doors filling first, a good to a band in the order it came aboard. It is drawn, not simulated: the sim knows tons, not where each crate stands. A hidden compartment's lots aren't seen. Under a gallery, it shows through the open tiles. *(Lane costs: a step 4, a turn 3.)*
+
 ## 8.3 Components
 Each has its fixtures on the plan (8.2), a **condition** 0–100, and an effect when it weakens. Seventeen, in four groups, plus hardpoints in phase 2. Since M3 all of them wear and fault; what each does as it weakens, and every number, is in [08-ship-upkeep.md](08-ship-upkeep.md) (sensors and cargo gear do nothing yet: M4).
 

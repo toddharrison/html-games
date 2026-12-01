@@ -67,7 +67,7 @@ describe('tasks', () => {
     expect(f.done).toBeGreaterThan(0);
     expect(f.done).toBeLessThan(f.need);
     const done = f.done;
-    applyCommand(s, { c: 'walk', who: CAPTAIN, to: { deck: 1, x: 12, y: 15 } });
+    applyCommand(s, { c: 'walk', who: CAPTAIN, to: { deck: 1, x: 8, y: 16 } });
     steps(s, 100);
     expect(part(s, 'drive').fault!.done).toBe(done);
     applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' });

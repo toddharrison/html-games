@@ -74,7 +74,7 @@ function numberInput(parent: HTMLElement, value: number, on: (v: number) => void
   return i;
 }
 
-const LOOK = (name: string): ShipLook => ({ name, wear: () => null });
+const LOOK = (name: string): ShipLook => ({ name, wear: () => null, cargo: [], hold: 0 });
 
 export async function openBuilder(root: HTMLElement, io: ShipIO, first: string): Promise<void> {
   const screen = el('div', 'builder', root);

@@ -61,6 +61,47 @@ describe('the ships (SPEC 8.9)', () => {
   });
 });
 
+describe("the hold's bays (SPEC 8.2)", () => {
+  for (const id of Object.keys(PLANS)) {
+    it(`${id}: lanes reach every doorway, hatch, and station in the hold; the rest is cargo floor, never walked`, () => {
+      const p = getPlan(id);
+      const holds = p.rooms.flatMap((r, i) => (r.kind === 'hold' ? [i] : []));
+      expect(holds.length).toBeGreaterThan(0);
+      for (const ri of holds) {
+        const room = p.rooms[ri]!;
+        let floor = 0;
+        let bays = 0;
+        for (let y = room.y - 1; y <= room.y + room.h; y++) for (let x = room.x - 1; x <= room.x + room.w; x++) {
+          const n = { deck: room.deck, x, y };
+          const i = index(p, n);
+          if (p.bay[i]) {
+            bays++;
+            expect(p.roomOf[i]).toBe(ri);
+            expect(tileAt(p, n)).toBe('floor');
+            expect(p.walkable[i]).toBe(false);
+          }
+          if (p.roomOf[i] === ri && tileAt(p, n) === 'floor') floor++;
+          if (tileAt(p, n) === 'door') expect(findPath(p, p.start, n), `${id} ${x},${y}`).not.toBeNull();
+        }
+        expect(bays).toBeGreaterThan(floor / 3);
+        for (const f of p.fixtures) {
+          if (f.external || roomAt(p, f)?.id !== room.id) continue;
+          for (const sp of spots(f)) expect(findPath(p, p.start, sp), `${id} ${f.id}`).not.toBeNull();
+        }
+      }
+    });
+  }
+
+  it('no room but a hold has bays', () => {
+    for (const id of Object.keys(PLANS)) {
+      const p = getPlan(id);
+      p.bay.forEach((b, i) => {
+        if (b) expect(p.rooms[p.roomOf[i]!]!.kind).toBe('hold');
+      });
+    }
+  });
+});
+
 /** A small plan for the format's own tests. */
 function tiny(decks: { rows: string[]; x?: number; y?: number }[], extra: Partial<DeckPlanData> = {}): DeckPlanData {
   return {

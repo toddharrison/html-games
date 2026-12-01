@@ -74,7 +74,14 @@ function numberInput(parent: HTMLElement, value: number, on: (v: number) => void
   return i;
 }
 
-const LOOK = (name: string): ShipLook => ({ name, wear: () => null, cargo: [], hold: 0 });
+/** The builder draws a ship stocked: full tanks and stores, the racks full of used spares. */
+const LOOK = (name: string): ShipLook => ({
+  name,
+  wear: () => null,
+  cargo: [],
+  hold: 0,
+  supplies: { fuel: 1, reserve: 0, rations: 1, spares: Array.from({ length: 14 }, () => 'used' as const), racks: 14 },
+});
 
 export async function openBuilder(root: HTMLElement, io: ShipIO, first: string): Promise<void> {
   const screen = el('div', 'builder', root);

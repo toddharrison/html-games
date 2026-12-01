@@ -9,11 +9,14 @@ import type { Good } from '../content/goods.ts';
 import type { ComponentId, Facing, FixtureData } from '../content/ships/format.ts';
 import { say } from '../content/text/text.ts';
 import type { Band } from '../content/tuning.ts';
+import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
+import { GRADES, RACKS } from '../content/upkeep.ts';
 import { fixtureBox, fixtureCells, index, inside, isHull, tileAt, type Plan, type TileKind } from '../sim/deck.ts';
 import { shipClass } from '../sim/course.ts';
 import { band } from '../sim/ship.ts';
 import type { GameState } from '../sim/state.ts';
 import { drawBay, drawStowed, stowage, type Quarter } from './cargo.ts';
+import { FUEL_STEPS, RATION_STEPS, stocking, type Stock, type Supplies } from './supplies.ts';
 import { drawFixture, frontOf, outwardOf, stripes } from './fixtures.ts';
 import type { DeckLayout } from './layout.ts';
 import { rand3, seedOf } from './noise.ts';
@@ -29,6 +32,8 @@ export interface ShipLook {
   /** What is in the open hold, and the tons she holds (SPEC 8.2): it stands on the bays in proportion. */
   cargo: readonly { good: Good; tons: number }[];
   hold: number;
+  /** Fuel, rations, and spares, drawn where they are kept (SPEC 8.7). */
+  supplies: Supplies;
 }
 
 export function shipLook(s: GameState): ShipLook {
@@ -41,6 +46,20 @@ export function shipLook(s: GameState): ShipLook {
     },
     cargo: openHold(s),
     hold: shipClass(s).hold,
+    supplies: supplies(s),
+  };
+}
+
+/** The supplies in the drawing's steps: a nearly empty tank or larder still shows a little. */
+function supplies(s: GameState): Supplies {
+  const c = shipClass(s);
+  const step = (v: number, steps: number) => Math.ceil(Math.max(0, Math.min(1, v)) * steps) / steps;
+  return {
+    fuel: step(s.ship.fuel / (c.tank * FUEL_UNIT), FUEL_STEPS),
+    reserve: c.fuelPerDay / c.tank,
+    rations: step(s.ship.rations / (c.stores * RATION_UNIT), RATION_STEPS),
+    spares: GRADES.flatMap((g) => Array.from({ length: s.ship.spares[g] }, () => g)),
+    racks: RACKS[s.setup.applicant.shipClass],
   };
 }
 
@@ -54,14 +73,16 @@ export function deckKey(s: GameState, layout: DeckLayout): string {
   const parts = s.ship.components.map((c) => `${c.id}:${band(c.condition)}:${c.patches}`).join(',');
   const o = layout.origins[0]!;
   const hold = openHold(s).map((l) => `${l.good}:${l.tons}`).join(',');
-  return `${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}/${hold}`;
+  const u = supplies(s);
+  return `${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}/${hold}/${u.fuel},${u.rations},${u.spares.join('')}`;
 }
 
 export function drawDecks(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook): void {
   const seed = seedOf(look.name);
   const stowed = stowage(plan, look.cargo, look.hold);
+  const stock = stocking(plan, look.supplies);
   drawSpace(ctx, layout, seed);
-  for (let d = 0; d < plan.decks; d++) drawDeck(ctx, plan, layout, look, d, seed, stowed);
+  for (let d = 0; d < plan.decks; d++) drawDeck(ctx, plan, layout, look, d, seed, stowed, stock);
 }
 
 function drawSpace(ctx: Ctx, layout: DeckLayout, seed: number): void {
@@ -99,7 +120,7 @@ function roomKindNear(plan: Plan, d: number, x: number, y: number) {
   return 'corridor' as const;
 }
 
-function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: number, seed: number, stowed: Map<number, Quarter[]>): void {
+function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: number, seed: number, stowed: Map<number, Quarter[]>, stock: Map<number, Stock>): void {
   const S = layout.scale;
   const o = layout.origins[d]!;
   const X = (x: number) => o.x + x * S;
@@ -122,7 +143,7 @@ function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: n
   // External fixtures, under the hull's edge.
   for (const f of plan.fixtures) {
     if (f.deck !== d || !f.external) continue;
-    fixture(ctx, f, X(f.x), Y(f.y), S, seed, look, outwardOf(plan, f));
+    fixture(ctx, f, X(f.x), Y(f.y), S, seed, look, outwardOf(plan, f), stock.get(plan.fixtures.indexOf(f)));
   }
 
   // The hull: plating a little proud of the outer bulkheads.
@@ -199,7 +220,7 @@ function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: n
   // Fixtures inside the hull.
   for (const f of plan.fixtures) {
     if (f.deck !== d || f.external) continue;
-    fixture(ctx, f, X(f.x), Y(f.y), S, seed, look, frontOf(f));
+    fixture(ctx, f, X(f.x), Y(f.y), S, seed, look, frontOf(f), stock.get(plan.fixtures.indexOf(f)));
   }
 
   // The deck's name above it: side by side, all on one line.
@@ -229,7 +250,7 @@ function labelSpot(plan: Plan, room: Plan['rooms'][number]): { x: number; y: num
   return best;
 }
 
-function fixture(ctx: Ctx, f: FixtureData, x: number, y: number, S: number, seed: number, look: ShipLook, front: Facing): void {
+function fixture(ctx: Ctx, f: FixtureData, x: number, y: number, S: number, seed: number, look: ShipLook, front: Facing, stock?: Stock): void {
   const box = fixtureBox(f);
   const wear = f.component ? look.wear(f.component) : null;
   drawFixture({
@@ -247,6 +268,7 @@ function fixture(ctx: Ctx, f: FixtureData, x: number, y: number, S: number, seed
     band: wear?.band ?? null,
     patches: wear?.patches ?? 0,
     scars: wear?.scars ?? 0,
+    stock,
   });
 }
 

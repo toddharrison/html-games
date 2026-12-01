@@ -47,4 +47,4 @@ export const KIND_COMPONENT: Partial<Record<FixtureKind, ComponentId>> = {
 };
 
 /** Kinds a person stands on rather than walks round (a seat, a locker, a bench): new ones are 'o'. */
-export const STANDABLE_KINDS: FixtureKind[] = ['desk', 'locker', 'medCabinet', 'crane', 'bench', 'toolChest', 'lock', 'hatch', 'tiedown', 'cargoHatch'];
+export const STANDABLE_KINDS: FixtureKind[] = ['desk', 'locker', 'shelf', 'medCabinet', 'crane', 'bench', 'toolChest', 'lock', 'hatch', 'tiedown', 'cargoHatch'];

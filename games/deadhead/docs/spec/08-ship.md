@@ -98,6 +98,12 @@ Three, each with a capacity by class: **fuel** (units), **rations** (person-days
 - **Out of fuel:** the ship is adrift. The captain can call for help (a tow at a steep fee, or whoever else is listening) or wait for a passing ship. It is an event chain, not an ending.
 - **Out of rations:** mood falls fast, then health.
 
+**Where they are kept** (the user, 2026-11-30: "likewise show the fuel on the map, and the rations"). Each supply is drawn where it is kept, as the hold's cargo is (8.2), so the deck shows how she stands:
+- **Fuel:** a sight glass along each tank, amber to the level of fuel over the tank, filling from the end nearest the hull (or aft), ticked in quarters, with a red mark at a day's cruise. Every tank shows the same level.
+- **Rations:** food on the galley's counter and shelf (tins, jars, sacks), in its cold store under a frosted lid (packets, greens), and on a stores room's racks (cartons, sacks, tins), in the share of the slots the rations are of the stores. The stores racks empty first, then the cold store, the galley's tins last. The Whippet's galley has a pantry shelf for it.
+- **Spares:** boxes on the other racks, best grade first: new (steel blue, a white tag), used (dented brown), salvaged (rust, patched). The Whippet keeps hers on a rack in the hold.
+- Drawn only: the sim counts units, not where each tin stands. What a fitting holds follows from its kind and its room (racks in a stores room hold rations). *Phase 2 (the user): supplies kept somewhere for real, so a galley fire burns the rations, a vented stores room spoils them, and the cook fetches from the stores.*
+
 ## 8.8 Hazards (M3)
 - **Fire** starts from a fault or damage, spreads tile to tile through open doors, harms people and components in it, and is fought with an extinguisher (a task) or by sealing the room and venting it.
 - **Vacuum:** a breached or vented room has no air; people in it are harmed by the second. Sealed doors hold it back.

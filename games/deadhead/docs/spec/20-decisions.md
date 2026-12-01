@@ -2,6 +2,15 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-11-30: the supplies where they are kept (user asked and agreed; the details provisional — confirm with user)
+
+| Decision | SPEC |
+|---|---|
+| Fuel shows in a sight glass on each tank with a fill mark; rations as food on the galley's shelves and cold store and the stores racks; spares on the workshop's racks by grade (user) | 8.7 |
+| Drawn only for now; supplies kept somewhere for real (a galley fire burns rations, the cook fetches from the stores) is noted for phase 2 (user) | 8.7, 19.2 |
+| The glass fills from the hull's end (aft on a tank along the ship), ticked in quarters, a red mark at a day's cruise, in 20 steps; rations in 32 steps, at least one item while any are left; the stores racks empty first, the galley's tins last; spares best grade first. *Provisional — confirm with user* | 8.7, 18.1 |
+| The Whippet gains a pantry shelf in her galley (a new fixture kind, `shelf`, stood at like a locker) and a spares rack in her hold's corner (her bays 22 → 17); the racks' name is now just "Racks". *Provisional — confirm with user* | 8.7, 8.9 |
+
 ## 2026-11-30: the cargo in the hold (user asked; the details provisional — confirm with user)
 
 | Decision | SPEC |

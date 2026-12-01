@@ -8,6 +8,7 @@ import type { Band } from '../content/tuning.ts';
 import { fixtureBox, fixtureCells, inside, isHull, tileAt, type Plan } from '../sim/deck.ts';
 import { rand3 } from './noise.ts';
 import * as P from './palette.ts';
+import type { Item, Stock } from './supplies.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -33,6 +34,8 @@ export interface Draw {
   patches: number;
   /** Scorch marks where her past did damage (SPEC 8.11). */
   scars?: number;
+  /** What it holds (render/supplies.ts): a tank's level, or a fitting's food or spares. */
+  stock?: Stock;
 }
 
 const OPPOSITE: Record<Facing, Facing> = { n: 's', s: 'n', e: 'w', w: 'e' };
@@ -181,7 +184,6 @@ function lights(d: Draw, x0: number, y0: number, x1: number, n: number, salt: nu
 }
 
 const BLANKETS = ['#5b6b4e', '#6b4f45', '#46586b', '#7a6a45', '#5a4a66', '#6a5a3a'];
-const CRATES = ['#6d5a3a', '#4f5a48', '#5a4a3a', '#6a6a5a', '#7a5030', '#3e4a52'];
 
 /** A chair seen from above: seat and back, the back away from what it faces. */
 function chair(ctx: Ctx, cx: number, cy: number, S: number, toward: Facing): void {
@@ -293,6 +295,15 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
       dot(ctx, w * 0.36, -h / 2 + S * 0.36, S * 0.06, '#7a4a2a');
       chair(ctx, 0, h * 0.2, S, 'n');
     }),
+  shelf: (d) =>
+    turned(d, d.front, (w, h) => {
+      const { ctx, S } = d;
+      box(ctx, -w * 0.44, -h / 2, w * 0.44, -h / 2 + S * 0.4, '#5a4a36');
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(-w * 0.4, -h / 2 + S * 0.04, w * 0.8, S * 0.3);
+      contents(d, w * 0.88, h, 1, 0.32);
+      line(ctx, -w * 0.44, -h / 2 + S * 0.38, w * 0.44, -h / 2 + S * 0.38, '#7a6a4e', S * 0.04);
+    }),
   locker: (d) =>
     turned(d, d.front, (w, h) => {
       const { ctx, S } = d;
@@ -358,6 +369,7 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
       dot(ctx, w * 0.15, -h * 0.05, S * 0.11, '#d0c8b4');
       dot(ctx, w * 0.15, -h * 0.05, S * 0.07, '#5a3a22');
       dot(ctx, w * 0.33, h * 0.05, S * 0.09, '#b8b0a0');
+      contents(d, w, h, 1, 0.36);
     }),
   stove: (d) =>
     turned(d, d.front, (w, h) => {
@@ -399,6 +411,11 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
     turned(d, d.front, (w, h) => {
       const { ctx, S } = d;
       box(ctx, -w / 2 + 1, -h / 2 + 1, w / 2 - 1, h / 2 - S * 0.06, '#b9c2c4');
+      ctx.fillStyle = '#2c3436';
+      ctx.fillRect(-w / 2 + S * 0.08, -h / 2 + S * 0.08, w - S * 0.16, S * 0.62);
+      contents(d, w, h, 2, 0.62);
+      ctx.fillStyle = 'rgba(200, 225, 240, 0.22)';
+      ctx.fillRect(-w / 2 + S * 0.08, -h / 2 + S * 0.08, w - S * 0.16, S * 0.62);
       line(ctx, 0, -h / 2 + 2, 0, h / 2 - S * 0.1, 'rgba(0,0,0,0.35)', 1);
       for (const sx of [-1, 1]) box(ctx, sx * S * 0.12 - S * 0.04, h / 2 - S * 0.34, sx * S * 0.12 + S * 0.04, h / 2 - S * 0.14, '#555', '#222');
       ctx.fillStyle = 'rgba(160, 200, 230, 0.25)';
@@ -427,19 +444,13 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
       ctx.fillRect(-w * 0.1, -h / 2 + S * 0.32, S * 0.3, S * 0.1);
     }),
   racks: (d) => {
-    const { ctx, S } = d;
     shadow(d);
     body(d, '#2e302e', 0.04);
-    for (const c of d.cells) {
-      if (!c.blocks) continue;
-      for (let k = 0; k < 3; k++) {
-        const v = rand3(d.seed, c.x * 5 + k, c.y, 73);
-        const bx = d.x + c.x * S + S * (0.12 + k * 0.26);
-        const by = d.y + c.y * S + S * (0.14 + (v * 0.2));
-        box(ctx, bx, by, bx + S * 0.22, by + S * (0.3 + v * 0.3), CRATES[Math.floor(v * CRATES.length)]!, 'rgba(0,0,0,0.5)');
-      }
-      line(ctx, d.x + c.x * S + 2, d.y + (c.y + 0.5) * S, d.x + (c.x + 1) * S - 2, d.y + (c.y + 0.5) * S, '#555a55', 1);
-    }
+    turned(d, d.front, (w, h) => {
+      const { ctx, S } = d;
+      for (const y of [-h / 2 + S * 0.08, 0, h / 2 - S * 0.12]) line(ctx, -w / 2 + 2, y, w / 2 - 2, y, '#555a55', 1);
+      contents(d, w, h, 2, 0.8);
+    });
   },
   toolChest: (d) =>
     turned(d, d.front, (w, h) => {
@@ -792,6 +803,7 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
     if (w > h) stripes(ctx, x0 + w * 0.45, y0, S * 0.2, h, S);
     else stripes(ctx, x0, y0 + h * 0.45, w, S * 0.2, S);
     ctx.globalAlpha = 1;
+    if (d.stock && 'fill' in d.stock) sightGlass(d, x0, y0, w, h, r, d.stock);
   },
   radiator: (d) => {
     const { ctx, S } = d;
@@ -983,6 +995,96 @@ function drawWear(d: Draw): void {
     for (const [rx, ry] of [[0.15, 0.2], [0.85, 0.2], [0.15, 0.8], [0.85, 0.8]] as const) ctx.fillRect(p.x - pw / 2 + pw * rx - 0.75, p.y - ph / 2 + ph * ry - 0.75, 1.5, 1.5);
   }
 }
+
+/**
+ * A tank's sight glass (SPEC 8.7): a slit along it, amber to the fuel's level from the end nearest the hull,
+ * ticked in quarters, and a red mark at a day's cruise.
+ */
+function sightGlass(d: Draw, x0: number, y0: number, w: number, h: number, r: number, g: { fill: number; mark: number; from: 'start' | 'end' }): void {
+  const { ctx, S } = d;
+  const long = w > h;
+  const len = (long ? w : h) - r * 1.2;
+  const k = Math.max(2, (long ? h : w) * 0.16);
+  // Along the slit from 0 (the end it fills from) to len; across, at the far side from the gleam.
+  const start = (long ? x0 : y0) + r * 0.6;
+  const from = g.from === 'start' ? start : start + len;
+  const dir = g.from === 'start' ? 1 : -1;
+  const across = (long ? y0 + h * 0.62 : x0 + w * 0.62);
+  const rect = (a: number, b: number, fill: string) => {
+    const lo = Math.min(from + dir * a, from + dir * b);
+    ctx.fillStyle = fill;
+    if (long) ctx.fillRect(lo, across, Math.abs(b - a), k);
+    else ctx.fillRect(across, lo, k, Math.abs(b - a));
+  };
+  rect(-1, len + 1, '#14110d');
+  rect(0, len, '#2a2318');
+  if (g.fill > 0) rect(0, len * g.fill, P.AMBER);
+  for (let q = 1; q < 4; q++) rect((len * q) / 4 - 0.5, (len * q) / 4 + 0.5, 'rgba(10, 8, 6, 0.7)');
+  if (g.mark > 0 && g.mark < 1) rect(len * g.mark - S * 0.04, len * g.mark + S * 0.04, P.RED);
+}
+
+/** What a fitting holds, in rows along its back (`depth` tiles deep), in its turned frame. */
+function contents(d: Draw, w: number, h: number, rows: number, depth: number): void {
+  if (!d.stock || !('items' in d.stock)) return;
+  const { ctx, S } = d;
+  const items = d.stock.items;
+  const cols = Math.ceil(items.length / rows);
+  const cw = (w - S * 0.16) / cols;
+  const ch = (S * depth) / rows;
+  const z = Math.min(cw, ch) * 0.82;
+  items.forEach((it, i) => {
+    if (!it) return;
+    const cx = -w / 2 + S * 0.08 + ((i % cols) + 0.5) * cw;
+    const cy = -h / 2 + S * 0.08 + (Math.floor(i / cols) + 0.5) * ch;
+    ITEM[it](ctx, cx, cy, z, rand3(d.seed, d.f.x * 8 + i, d.f.y, 75));
+  });
+}
+
+/** One thing on a shelf, centred at (x, y), `z` across. */
+const ITEM: Record<Item, (ctx: Ctx, x: number, y: number, z: number, r: number) => void> = {
+  tin: (ctx, x, y, z, r) => {
+    dot(ctx, x, y, z * 0.42, r < 0.5 ? '#a8aaa4' : '#9c8a6a');
+    ring(ctx, x, y, z * 0.3, 'rgba(0,0,0,0.35)', 1);
+  },
+  jar: (ctx, x, y, z, r) => {
+    dot(ctx, x, y, z * 0.4, ['#a04a2a', '#c09030', '#6a7a30'][Math.floor(r * 3)]!);
+    ring(ctx, x, y, z * 0.4, '#d8d0b8', Math.max(1, z * 0.1));
+  },
+  sack: (ctx, x, y, z, r) => {
+    ctx.fillStyle = P.rgb([168, 144, 96], (r - 0.5) * 20);
+    ctx.beginPath();
+    ctx.ellipse(x, y, z * 0.48, z * 0.4, r, 0, Math.PI * 2);
+    ctx.fill();
+    dot(ctx, x, y - z * 0.3, z * 0.1, 'rgba(0,0,0,0.4)');
+  },
+  packet: (ctx, x, y, z, r) => {
+    box(ctx, x - z * 0.45, y - z * 0.32, x + z * 0.45, y + z * 0.32, '#d8d2c2', 'rgba(0,0,0,0.3)');
+    ctx.fillStyle = r < 0.5 ? '#b0483a' : '#4a6a8a';
+    ctx.fillRect(x - z * 0.45, y - z * 0.06, z * 0.9, z * 0.12);
+  },
+  greens: (ctx, x, y, z, r) => {
+    for (let i = 0; i < 3; i++) dot(ctx, x + (i - 1) * z * 0.22, y + ((i + Math.floor(r * 3)) % 2) * z * 0.14 - z * 0.07, z * 0.24, i === 1 ? '#6f9a3e' : '#557a30');
+  },
+  carton: (ctx, x, y, z, r) => {
+    box(ctx, x - z * 0.46, y - z * 0.46, x + z * 0.46, y + z * 0.46, P.rgb([150, 118, 78], (r - 0.5) * 16), 'rgba(0,0,0,0.4)');
+    ctx.fillStyle = 'rgba(210, 190, 140, 0.55)';
+    ctx.fillRect(x - z * 0.06, y - z * 0.46, z * 0.12, z * 0.92);
+  },
+  new: (ctx, x, y, z) => {
+    box(ctx, x - z * 0.46, y - z * 0.4, x + z * 0.46, y + z * 0.4, '#5f7484', 'rgba(0,0,0,0.5)');
+    ctx.fillStyle = '#e8e4d8';
+    ctx.fillRect(x - z * 0.2, y - z * 0.12, z * 0.4, z * 0.24);
+  },
+  used: (ctx, x, y, z) => {
+    box(ctx, x - z * 0.46, y - z * 0.4, x + z * 0.46, y + z * 0.4, '#6e6450', 'rgba(0,0,0,0.5)');
+    line(ctx, x - z * 0.3, y + z * 0.2, x + z * 0.1, y - z * 0.1, 'rgba(0,0,0,0.4)', 1);
+  },
+  salvaged: (ctx, x, y, z) => {
+    box(ctx, x - z * 0.46, y - z * 0.4, x + z * 0.46, y + z * 0.4, '#7a4a30', 'rgba(0,0,0,0.5)');
+    ctx.fillStyle = '#5a6a6a';
+    ctx.fillRect(x, y - z * 0.4, z * 0.46, z * 0.4);
+  },
+};
 
 export function drawFixture(d: Draw): void {
   d.ctx.save();

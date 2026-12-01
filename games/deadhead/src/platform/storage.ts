@@ -4,6 +4,8 @@
 // swallowed. The store is passed in, so tests can use a stand-in.
 
 import type { Camera } from '../render/camera.ts';
+import { DESK_ITEMS, THINGS, WHERES } from '../ui/desk.ts';
+import type { Layout } from '../ui/hud.ts';
 import { decodeSave, encodeSave, type Loaded } from '../sim/save.ts';
 import { withHelp, type Setup } from '../sim/setup.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
@@ -97,6 +99,54 @@ export function saveView(store: Store | null, run: string, camera: Camera): void
     store?.setItem(VIEW_KEY, JSON.stringify({ run, camera }));
   } catch {
     // The view is a convenience: losing it costs only a zoom.
+  }
+}
+
+/**
+ * The run screen's layout (SPEC 18.2, 18.6), the player's: `deadhead/layout`. For the page: which panels are
+ * folded to a spine, whether the crew's drawer is out, and where each paper was left loose. For the run (`desk.run`; another run's desk is laid
+ * fresh): whether the shipper's slip is picked up, where each thing lies (the shelf, the desk top, the drawer,
+ * the bin), and whether the drawer is out.
+ */
+export const LAYOUT_KEY = 'deadhead/layout';
+
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** The layout kept, or the default: a narrow window starts with both panels folded; a new run, the desk laid fresh. */
+export function loadLayout(store: Store | null, narrow: boolean, run: string): Layout {
+  const l: Layout = { left: narrow, right: narrow, log: false, crew: false, slip: false, papers: {}, desk: { run, things: {}, drawer: false } };
+  try {
+    const text = store?.getItem(LAYOUT_KEY);
+    if (!text) return l;
+    const r = JSON.parse(text) as Partial<Layout>;
+    for (const k of ['left', 'right', 'log', 'crew'] as const) if (typeof r[k] === 'boolean') l[k] = r[k];
+    for (const item of DESK_ITEMS) {
+      const p = r.papers?.[item];
+      if (p && num(p.x) && num(p.y)) l.papers[item] = { x: p.x, y: p.y };
+    }
+    const d = r.desk;
+    if (d && d.run === run) {
+      if (typeof r.slip === 'boolean') l.slip = r.slip;
+      if (typeof d.drawer === 'boolean') l.desk.drawer = d.drawer;
+      for (const id of THINGS) {
+        const t = d.things?.[id];
+        if (!t || !WHERES.includes(t.where) || !num(t.x) || !num(t.y) || !num(t.z)) continue;
+        l.desk.things[id] = { where: t.where, x: t.x, y: t.y, z: t.z };
+        if (t.sealed === true) l.desk.things[id].sealed = true;
+        if (num(t.binned)) l.desk.things[id].binned = t.binned;
+      }
+    }
+  } catch {
+    // A broken layout is the default one.
+  }
+  return l;
+}
+
+export function saveLayout(store: Store | null, l: Layout): void {
+  try {
+    store?.setItem(LAYOUT_KEY, JSON.stringify(l));
+  } catch {
+    // The layout is a convenience: losing it costs only a fold.
   }
 }
 

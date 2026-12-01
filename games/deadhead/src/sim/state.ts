@@ -1043,7 +1043,7 @@ export type Command =
   | { c: 'supply'; what: 'fuel' | 'rations'; units: number }
   | { c: 'take'; job: number }
   | { c: 'readBoard' }
-  | { c: 'slip'; away: boolean }
+  | { c: 'slip'; away: boolean; gone?: boolean }
   | { c: 'pay'; amount: number }
   | { c: 'apply'; sum: number }
   | { c: 'borrow'; offer: number }

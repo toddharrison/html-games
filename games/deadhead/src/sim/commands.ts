@@ -242,7 +242,7 @@ function apply(s: GameState, cmd: Command): boolean {
     case 'readBoard':
       return inPort(s) && readBoard(s);
     case 'slip':
-      return putSlip(s, cmd.away);
+      return putSlip(s, cmd.away, cmd.gone === true);
     case 'pay':
       return inPort(s) && Number.isInteger(cmd.amount) && payDebt(s, cmd.amount);
     case 'apply':

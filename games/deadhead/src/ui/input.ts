@@ -28,7 +28,7 @@ export interface InputDeps {
   selected(): number;
   select(who: number): void;
   /** Keys for the panels: M the map, A the gazetteer, N the notebook. */
-  key(k: 'map' | 'almanac' | 'notebook' | 'escape'): boolean;
+  key(k: 'map' | 'almanac' | 'notebook' | 'escape' | 'foldLeft' | 'foldRight' | 'drawer' | 'crew'): boolean;
 }
 
 export interface Input {
@@ -163,6 +163,14 @@ export function bindInput(d: InputDeps): Input {
       d.key('almanac');
     } else if (e.key === 'n' || e.key === 'N') {
       d.key('notebook');
+    } else if (e.key === '|' || e.key === '\\') {
+      d.key('drawer');
+    } else if (e.key === 'c' || e.key === 'C') {
+      d.key('crew');
+    } else if (e.key === '[') {
+      d.key('foldLeft');
+    } else if (e.key === ']') {
+      d.key('foldRight');
     } else if (e.key === 'Escape') {
       if (menu.hidden) d.key('escape');
       closeMenu();

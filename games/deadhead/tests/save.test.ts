@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { say } from '../src/content/text/text.ts';
 import { DAY } from '../src/content/tuning.ts';
-import { RUN_KEY, deleteRun, loadRun, saveRun, type Store } from '../src/platform/storage.ts';
+import { LAYOUT_KEY, RUN_KEY, deleteRun, loadLayout, loadRun, saveLayout, saveRun, type Store } from '../src/platform/storage.ts';
 import { hashValue } from '../src/sim/hash.ts';
 import { SCHEMA, newGame } from '../src/sim/newGame.ts';
 import { decodeSave, encodeSave } from '../src/sim/save.ts';
@@ -88,5 +88,48 @@ describe('saves', () => {
     s.wait = 30 * DAY + 10;
     step(s);
     expect(s.saveMarks).toBe(1);
+  });
+});
+
+describe("the screen's layout (SPEC 18.2, 18.6)", () => {
+  it('starts with the desk laid fresh, the panels folded only in a narrow window, and keeps what is set', () => {
+    const store = memoryStore();
+    expect(loadLayout(store, false, 'r1')).toEqual({ left: false, right: false, log: false, crew: false, slip: false, papers: {}, desk: { run: 'r1', things: {}, drawer: false } });
+    expect(loadLayout(store, true, 'r1')).toMatchObject({ left: true, right: true });
+    const l = loadLayout(store, true, 'r1');
+    l.right = false;
+    l.crew = true;
+    l.slip = true;
+    l.papers.chart = { x: 300, y: 120 };
+    l.desk.things.slip = { where: 'bin', x: 4, y: 8, z: 3, binned: 5000 };
+    l.desk.things['envelope-slip'] = { where: 'drawer', x: 40, y: 60, z: 2 };
+    l.desk.things.logbook = { where: 'shelf', x: 0, y: 0, z: 0 };
+    l.desk.drawer = true;
+    saveLayout(store, l);
+    expect(loadLayout(store, true, 'r1')).toEqual(l);
+  });
+
+  it("lays another run's desk fresh, keeping the folds and where papers were left", () => {
+    const store = memoryStore();
+    const l = loadLayout(store, false, 'r1');
+    l.left = true;
+    l.crew = true;
+    l.slip = true;
+    l.papers.logbook = { x: 10, y: 20 };
+    l.desk.things.logbook = { where: 'drawer', x: 1, y: 2, z: 3 };
+    saveLayout(store, l);
+    expect(loadLayout(store, false, 'r2')).toMatchObject({ left: true, crew: true, slip: false, papers: { logbook: { x: 10, y: 20 } }, desk: { run: 'r2', things: {} } });
+  });
+
+  it('takes a broken layout as the default, field by field', () => {
+    const store = memoryStore();
+    store.setItem(
+      LAYOUT_KEY,
+      '{"left": true, "right": "no", "papers": {"chart": {"x": "far"}}, "desk": {"run": "r1", "things": {"slip": {"where": "floor", "x": 1, "y": 1, "z": 1}, "logbook": {"where": "drawer", "x": 5, "y": 6, "z": 7}}}}',
+    );
+    expect(loadLayout(store, false, 'r1')).toMatchObject({ left: true, right: false, papers: {}, desk: { things: { logbook: { where: 'drawer', x: 5, y: 6, z: 7 } } } });
+    expect(loadLayout(store, false, 'r1').desk.things.slip).toBeUndefined();
+    store.setItem(LAYOUT_KEY, 'not json');
+    expect(loadLayout(store, false, 'r1').left).toBe(false);
   });
 });

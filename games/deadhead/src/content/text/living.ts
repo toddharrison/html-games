@@ -189,7 +189,6 @@ export const LIVING_TEXT: Record<string, string> = {
 
   // On screen (SPEC 18.6): the bar, the notebook, the dock office's wrecks, the gazetteer's notes.
   'port.tab.bar': 'Bar',
-  'button.notebook': 'Notebook',
   'notebook.title': 'Your notebook',
   'notebook.contacts': 'People',
   'notebook.rumours': 'Heard',

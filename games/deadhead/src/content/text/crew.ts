@@ -171,7 +171,6 @@ export const CREW_TEXT: Record<string, string> = {
   'hall.next': 'Next book',
 
   // The articles: the crew's papers aboard.
-  'button.crew': 'Crew',
   'articles.title': 'Ship\'s articles',
   'articles.captain': 'Master: {name}, {background}',
   'articles.captainPast': 'Your own past: {past}',

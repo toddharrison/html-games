@@ -25,6 +25,15 @@ body {
   color: var(--ink);
   overflow: hidden;
   font: 14px/1.35 ui-sans-serif, 'Helvetica Neue', Arial, sans-serif;
+  /* A drag never selects text, on the deck or on paper; what is typed (and codes to copy) still can be. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 #app {
@@ -38,8 +47,12 @@ body {
 .screen {
   position: relative;
   display: grid;
-  grid-template-columns: 190px 1fr 250px;
-  grid-template-rows: auto 1fr 124px;
+  /* The panels' widths and the log's height; folded, each is a spine (SPEC 18.2). */
+  --left-w: 190px;
+  --right-w: 250px;
+  --log-h: 124px;
+  grid-template-columns: var(--left-w) 1fr var(--right-w);
+  grid-template-rows: auto 1fr var(--log-h);
   grid-template-areas:
     'top top top'
     'left centre right'
@@ -263,7 +276,8 @@ button:disabled {
 }
 
 .plate {
-  margin-top: auto;
+  flex: none;
+  margin-bottom: 2px;
   padding: 6px 8px;
   font: 10px var(--typewriter);
   color: #b9b4a2;
@@ -371,7 +385,8 @@ button:disabled {
 
 @media (max-width: 900px) {
   .screen {
-    grid-template-columns: 160px 1fr 200px;
+    --left-w: 160px;
+    --right-w: 200px;
   }
 }
 
@@ -389,16 +404,22 @@ button:disabled {
   box-sizing: border-box;
 }
 
+/* Paper. Ruled where it is written on: each line of text has its rule under it, drawn on the text itself, so the
+   two always line up whatever the headings, fields, and gaps between. */
 .sheet {
-  background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.04) 1px, transparent 1px) 0 0 / 22px 22px,
-    linear-gradient(180deg, #efe7cf, var(--paper));
+  background: linear-gradient(180deg, #efe7cf, var(--paper));
   color: var(--paper-ink);
   font: 14px/1.4 var(--typewriter);
   border-radius: 2px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6), inset 0 0 60px rgba(120, 90, 40, 0.18);
   padding: 22px 28px;
   box-sizing: border-box;
+}
+
+.sheet :where(p, li, .entry, .row, td) {
+  background: linear-gradient(180deg, transparent calc(100% - 1px), rgba(60, 45, 25, 0.13) calc(100% - 1px)) 0 0 / 100% 1lh;
+  background-origin: content-box;
+  background-clip: content-box;
 }
 
 .sheet h1 {
@@ -1491,10 +1512,649 @@ canvas.portrait {
   cursor: pointer;
 }
 
-/* The shipper's slip (SPEC 4.5, 18.6): a consignment note pinned up under the roster, the steps in the clerk's
-   hand, ticked in pencil; put away, a corner of it shows out of a pocket. */
-.slip-pin {
-  margin-top: 14px;
+/* Folding the panels (SPEC 18.2): each folds to a spine at the window's edge, its name up it; the log to its head.
+   The deck view takes the room. */
+.screen.fold-left {
+  --left-w: 26px;
+}
+
+.screen.fold-right {
+  --right-w: 26px;
+}
+
+.screen.fold-log {
+  --log-h: 44px;
+}
+
+.left,
+.right {
+  position: relative;
+}
+
+.fold {
+  position: absolute;
+  top: 2px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--dim);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fold:hover {
+  color: var(--paint);
+}
+
+.fold-btn-left {
+  right: 2px;
+}
+
+.fold-btn-left::before {
+  content: '\2039';
+}
+
+.fold-btn-right {
+  left: 2px;
+}
+
+.fold-btn-right::before {
+  content: '\203A';
+}
+
+.bottom h2 .fold-btn-log {
+  position: static;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.fold-btn-log::before {
+  content: '\25BE';
+}
+
+.screen.fold-log .fold-btn-log::before {
+  content: '\25B4';
+}
+
+.spine {
+  display: none;
+}
+
+.screen.fold-left .left,
+.screen.fold-right .right {
+  padding: 0;
+  overflow: hidden;
+}
+
+.screen.fold-left .left > :not(.spine),
+.screen.fold-right .right > :not(.spine),
+.screen.fold-log .bottom .log {
+  display: none;
+}
+
+.screen.fold-left .left > .spine,
+.screen.fold-right .right > .spine {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: 100%;
+  padding: 14px 0;
+  border: none;
+  background: none;
+  color: var(--paint);
+  font: 13px var(--stencil);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+  cursor: pointer;
+  opacity: 0.8;
+}
+
+.screen.fold-left .left > .spine:hover,
+.screen.fold-right .right > .spine:hover {
+  opacity: 1;
+  background: rgba(230, 214, 160, 0.05);
+}
+
+/* Trouble while the ship's board is folded: a red lamp on its spine. */
+.spine.alarm::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  background: #d0463a;
+  box-shadow: 0 0 8px #d0463a;
+  animation: lamp 1.2s ease-in-out infinite;
+}
+
+@keyframes lamp {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* The desk (SPEC 18.6): the left panel. A shelf of the ship's books along its top, the desk top below where notes
+   lie wherever they were dropped, and its front edge over the floor, where the bin stands. */
+.left.desk {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(91deg, transparent 0 22px, rgba(0, 0, 0, 0.1) 22px 23px, transparent 23px 47px, rgba(255, 220, 170, 0.03) 47px 49px),
+    radial-gradient(ellipse at 40% 30%, rgba(255, 210, 150, 0.06), transparent 70%),
+    linear-gradient(180deg, #3e2c1f, #2a1d14);
+}
+
+/* The shelf: the books stood in a row, a ledge under them. */
+.desk-shelf {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px 4px;
+  padding: 18px 10px 8px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.05));
+  border-bottom: 5px solid #24180f;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* The desk top: things lie where they were dropped. */
+.desk-spread {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The desk's front edge, and the floor below it. */
+.desk-floor {
+  position: relative;
+  height: 74px;
+  flex: none;
+  border-top: 9px solid #20150d;
+  box-shadow: inset 0 10px 12px -6px rgba(0, 0, 0, 0.85);
+  background:
+    radial-gradient(circle at 6px 6px, rgba(255, 255, 255, 0.08) 1.5px, transparent 2px) 0 0 / 22px 22px,
+    repeating-linear-gradient(45deg, transparent 0 6px, rgba(0, 0, 0, 0.12) 6px 7px),
+    linear-gradient(180deg, #1b1d1f, #2a2d30);
+}
+
+/* A thing: on the shelf, a face and its name; on the desk top or in the drawer, lying where it was put. */
+.desk-thing {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--paint);
+  cursor: pointer;
+  touch-action: none;
+  transition: opacity 0.12s;
+}
+
+.desk-spread > .desk-thing,
+.drawer-box > .desk-thing {
+  position: absolute;
+}
+
+.desk-shelf > .desk-thing:hover .thing-face {
+  transform: translateY(-2px);
+}
+
+.desk-thing .thing-face {
+  position: relative;
+  display: block;
+  width: 40px;
+  height: 34px;
+  box-shadow: 2px 3px 5px rgba(0, 0, 0, 0.55);
+  transition: transform 0.12s;
+}
+
+.desk-thing .thing-name {
+  font: 10px/1.1 var(--typewriter);
+  color: rgba(230, 214, 160, 0.75);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Picked up: only its outline left. Can't be picked up now (the watch bill in port): dim. Being dragged: faint. */
+.desk-thing.up .thing-face,
+.desk-thing.note.up .slip-face {
+  opacity: 0.3;
+  box-shadow: none;
+  outline: 1px dashed rgba(230, 214, 160, 0.35);
+}
+
+.desk-thing.idle {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.desk-thing.lifted {
+  opacity: 0.2;
+}
+
+.desk-thing.hinted .thing-face {
+  outline: 2px dashed rgba(226, 218, 190, 0.85);
+  outline-offset: 3px;
+}
+
+/* The faces. The logbook: green cloth, a red spine, a paper label. */
+.thing-logbook .thing-face {
+  width: 34px;
+  height: 40px;
+  background: linear-gradient(90deg, #6a2a22 0 6px, transparent 6px), linear-gradient(160deg, #3f5a3c, #2c4029);
+  border-radius: 1px 3px 3px 1px;
+}
+
+.thing-logbook .thing-face::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  width: 16px;
+  height: 9px;
+  background: #e8dfc4;
+}
+
+/* The chart: folded in panels, blue lines. */
+.thing-chart .thing-face {
+  width: 42px;
+  background:
+    linear-gradient(90deg, transparent 13px, rgba(0, 0, 0, 0.18) 14px, transparent 15px, transparent 27px, rgba(0, 0, 0, 0.18) 28px, transparent 29px),
+    repeating-linear-gradient(0deg, transparent 0 6px, rgba(60, 90, 140, 0.3) 6px 7px),
+    #dcdcc8;
+  transform: rotate(-4deg);
+}
+
+/* The gazetteer: a thick brown book, gilt bands on the spine. */
+.thing-gazetteer .thing-face {
+  width: 34px;
+  height: 42px;
+  background: linear-gradient(0deg, transparent 8px, #b89a4a 8px 10px, transparent 10px 32px, #b89a4a 32px 34px, transparent 34px), linear-gradient(160deg, #6a4a2c, #4a3220);
+  border-radius: 1px 3px 3px 1px;
+}
+
+/* The notebook: black, small, an elastic round it. */
+.thing-notebook .thing-face {
+  width: 28px;
+  height: 36px;
+  background: linear-gradient(90deg, transparent 20px, #8a2a22 20px 22px, transparent 22px), #1e1e20;
+  border-radius: 3px;
+  transform: rotate(5deg);
+}
+
+/* The articles: a sheet, ruled, signatures down it. */
+.thing-articles .thing-face {
+  width: 32px;
+  height: 40px;
+  background: repeating-linear-gradient(0deg, transparent 0 7px, rgba(50, 40, 30, 0.35) 7px 8px), #eee6cf;
+  background-position: 0 8px;
+  transform: rotate(-3deg);
+}
+
+/* The watch bill: a slate in a wooden frame, chalk lines on it. */
+.thing-bill .thing-face {
+  width: 44px;
+  height: 32px;
+  background: repeating-linear-gradient(0deg, transparent 0 7px, rgba(235, 240, 225, 0.45) 7px 8px) 6px 6px / 26px 20px no-repeat, #23302a;
+  border: 3px solid #5a3e22;
+  box-sizing: border-box;
+}
+
+/* A note lying out: the shipper's slip's face, the next step in pencil. */
+.desk-thing.note {
+  width: 150px;
+  align-items: stretch;
+}
+
+.slip-face {
+  background: #f1e8cc linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(140, 110, 60, 0.12));
+  color: var(--paper-ink);
+  font: 11px/1.3 var(--typewriter);
+  padding: 9px 10px 8px;
+  box-shadow: 2px 4px 8px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(130, 100, 50, 0.25);
+  transform: rotate(-2deg);
+}
+
+.slip-face .slip-head {
+  font-size: 11px;
+}
+
+.slip-face .slip-what {
+  margin-bottom: 4px;
+}
+
+.slip-progress {
+  color: #7d7462;
+}
+
+.slip-card-next {
+  margin-top: 4px;
+  font: 13px/1.2 'Bradley Hand', 'Segoe Print', cursive;
+  color: #3b3a4a;
+}
+
+/* An envelope: manila, its flap folded down and a red seal while sealed, open and empty after. */
+.desk-thing.thing-envelope {
+  width: 124px;
+  height: 72px;
+  background: linear-gradient(170deg, #d8c08c, #c4a86e);
+  box-shadow: 2px 4px 7px rgba(0, 0, 0, 0.55), inset 0 0 14px rgba(110, 80, 30, 0.3);
+  transform: rotate(3deg);
+}
+
+.envelope-flap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 46px;
+  background: linear-gradient(180deg, #cfb47c, #bca065);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.3));
+}
+
+.thing-envelope:not(.sealed) .envelope-flap {
+  top: -40px;
+  clip-path: polygon(0 100%, 100% 100%, 50% 0);
+}
+
+.envelope-seal {
+  position: absolute;
+  left: calc(50% - 10px);
+  top: 34px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #c2463a, #7e1e16 70%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.thing-envelope.sealed:hover {
+  transform: rotate(1deg) translateY(-2px);
+}
+
+/* The bin, on the floor: a wire basket seen a little from above, crumpled paper in it. */
+.bin {
+  position: absolute;
+  left: 14px;
+  bottom: 6px;
+  width: 46px;
+  height: 52px;
+  cursor: default;
+}
+
+.bin::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0 0;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 5px, rgba(160, 160, 150, 0.6) 5px 6px),
+    linear-gradient(180deg, rgba(25, 25, 25, 0.85), rgba(10, 10, 10, 0.9));
+  clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%);
+}
+
+/* Its rim, an ellipse, over the crumples' bottoms. */
+.bin-front {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: 3px;
+  height: 11px;
+  border: 2px solid #8c8c84;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.crumples {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: -10px;
+  height: 24px;
+}
+
+/* A crumpled ball of paper: click it to smooth it back onto the desk. */
+.crumple {
+  position: absolute;
+  bottom: 0;
+  width: 22px;
+  height: 18px;
+  border-radius: 46% 54% 40% 60% / 55% 45% 55% 45%;
+  background:
+    linear-gradient(120deg, transparent 40%, rgba(0, 0, 0, 0.16) 42%, transparent 46%),
+    linear-gradient(40deg, transparent 50%, rgba(0, 0, 0, 0.14) 52%, transparent 56%),
+    radial-gradient(circle at 35% 30%, #fbf4de, #d9cba3 75%);
+  box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.crumple[data-thing^='envelope'] {
+  background:
+    linear-gradient(120deg, transparent 40%, rgba(0, 0, 0, 0.16) 42%, transparent 46%),
+    radial-gradient(circle at 35% 30%, #e2cd98, #b89a5e 75%);
+}
+
+.crumple:nth-child(1) {
+  left: 2px;
+  transform: rotate(-12deg);
+}
+
+.crumple:nth-child(2) {
+  left: 15px;
+  bottom: 4px;
+  transform: rotate(20deg);
+}
+
+.crumple:nth-child(3) {
+  left: 8px;
+  bottom: 9px;
+}
+
+.crumple:hover {
+  filter: brightness(1.12);
+}
+
+/* The drawer: a bar down the desk's right edge, the desk's spine's twin; pulled, it slides out over the deck with
+   what's in it lying anywhere, and the bar rides on as its front. */
+.drawer-bar {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  padding: 0;
+  border: none;
+  border-right: 2px solid #15100b;
+  background: linear-gradient(90deg, #4a3423, #33241a);
+  box-shadow: 3px 0 6px rgba(0, 0, 0, 0.5);
+  color: var(--paint);
+  cursor: pointer;
+  transition: left 0.18s ease-out;
+}
+
+.drawer-handle {
+  position: absolute;
+  left: 8px;
+  top: calc(50% - 16px);
+  width: 6px;
+  height: 32px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #b8a070, #6e5a36);
+}
+
+.drawer-name {
+  position: absolute;
+  left: 3px;
+  top: 14px;
+  writing-mode: vertical-rl;
+  font: 11px var(--stencil);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.drawer-box {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 280px;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(91deg, transparent 0 30px, rgba(0, 0, 0, 0.12) 30px 31px),
+    linear-gradient(180deg, #2c2016, #1f160f);
+  box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.85);
+  transform: translateX(-100%);
+  transition: transform 0.18s ease-out;
+}
+
+.centre.drawer-out .drawer-box {
+  transform: none;
+}
+
+.centre.drawer-out .drawer-bar {
+  left: 280px;
+}
+
+.screen.fold-left .drawer-bar,
+.screen.fold-left .drawer-box {
+  display: none;
+}
+
+/* The crew's drawer: the same off the ship's board's left edge, in its steel; pulled, it slides out over the deck
+   with everyone aboard and what each is doing. */
+.crew-bar {
+  position: absolute;
+  z-index: 6;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  padding: 0;
+  border: none;
+  border-left: 2px solid var(--steel-lo);
+  background: linear-gradient(270deg, var(--steel), #202428);
+  box-shadow: -3px 0 6px rgba(0, 0, 0, 0.5), inset -1px 0 0 var(--steel-hi);
+  color: var(--paint);
+  cursor: pointer;
+  transition: right 0.18s ease-out;
+}
+
+.crew-bar .drawer-handle {
+  left: 9px;
+  background: linear-gradient(90deg, #c9cdd0, #6d7478);
+}
+
+.crew-bar:hover,
+.drawer-bar:hover {
+  filter: brightness(1.15);
+}
+
+.crew-box {
+  position: absolute;
+  z-index: 6;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 250px;
+  box-sizing: border-box;
+  padding: 14px 12px;
+  overflow: auto;
+  background: linear-gradient(180deg, #2a2f33, #1b1e21);
+  box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.85);
+  transform: translateX(100%);
+  transition: transform 0.18s ease-out;
+}
+
+.centre.crew-out .crew-box {
+  transform: none;
+}
+
+.centre.crew-out .crew-bar {
+  right: 250px;
+}
+
+.screen.fold-right .crew-bar,
+.screen.fold-right .crew-box {
+  display: none;
+}
+
+/* Somewhere a dragged thing or paper can be put: lit as it comes over. */
+.drop-over {
+  outline: 2px solid rgba(240, 200, 120, 0.7);
+  outline-offset: -2px;
+}
+
+.desk-ghost {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  transform: rotate(-4deg) scale(1.05);
+  opacity: 0.9;
+}
+
+/* Loose papers (SPEC 18.2): over the whole screen, the overlay itself letting clicks through to the deck. */
+.overlay.loose-overlay {
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.loose-overlay > * {
+  pointer-events: auto;
+}
+
+.loose-paper {
+  position: absolute;
+  max-height: calc(100% - 16px);
+  cursor: grab;
+}
+
+.overlay.loose-overlay > .sheet.loose-paper {
+  width: min(1000px, calc(100% - 60px));
+  height: calc(100% - 100px);
+}
+
+.overlay.loose-overlay > .chalkboard.loose-paper {
+  width: min(920px, calc(100% - 60px));
+  overflow: auto;
+}
+
+.loose-paper.held {
+  cursor: grabbing;
+  box-shadow: 6px 14px 30px rgba(0, 0, 0, 0.7);
+}
+
+.loose-paper button,
+.loose-paper a,
+.loose-paper input,
+.loose-paper canvas {
+  cursor: pointer;
+}
+
+.slip-overlay > .shipper-slip {
+  width: 340px;
+  overflow: auto;
+  box-sizing: border-box;
+  font-size: 13px;
+  padding: 18px 16px 12px;
+  box-shadow: 4px 10px 24px rgba(0, 0, 0, 0.6), inset 0 0 24px rgba(130, 100, 50, 0.25);
+}
+
+.slip-overlay .slip-head {
+  font-size: 15px;
+}
+
+.slip-overlay .slip-hint {
+  font-size: 12px;
 }
 
 .shipper-slip {
@@ -1604,8 +2264,8 @@ canvas.portrait {
   color: #3b3a4a;
 }
 
-.shipper-slip .slip-away {
-  font-size: 11px;
+.shipper-slip .slip-down {
+  font-size: 12px;
 }
 
 .shipper-slip .slip-stamp {
@@ -1614,21 +2274,6 @@ canvas.portrait {
   margin: 0 0 6px 4px;
   font-size: 11px;
   padding: 2px 6px;
-}
-
-.slip-pocket {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: #e9e1c9;
-  color: var(--paper-ink);
-  font: 12px var(--typewriter);
-  border: none;
-  padding: 6px 12px 8px;
-  box-shadow: 1px 3px 6px rgba(0, 0, 0, 0.5);
-  transform: rotate(-2deg);
-  clip-path: polygon(0 0, 100% 0, 100% 70%, 92% 100%, 0 100%);
-  cursor: pointer;
 }
 
 /* A hint (SPEC 18.6): a pencil ring round the control the next step needs. Quiet: it breathes, never blinks. */

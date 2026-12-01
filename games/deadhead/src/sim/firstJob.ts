@@ -165,10 +165,18 @@ export function readBoard(s: GameState): boolean {
   return true;
 }
 
-/** Put the slip away in a pocket, or take it out again (SPEC 18.6). */
-export function putSlip(s: GameState, away: boolean): boolean {
+/**
+ * Put the slip away (in the desk's drawer, or the bin), or take it out again (SPEC 18.6). `gone`: the bin was
+ * emptied with it in, and it is gone for good: no slip, no hints, nothing more to tick.
+ */
+export function putSlip(s: GameState, away: boolean, gone = false): boolean {
   const slip = s.first?.slip;
-  if (!slip || typeof away !== 'boolean' || slip.away === away) return false;
+  if (!slip || typeof away !== 'boolean') return false;
+  if (gone === true) {
+    s.first!.slip = null;
+    return true;
+  }
+  if (slip.away === away) return false;
   slip.away = away;
   return true;
 }

@@ -2,6 +2,22 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-11-30: the desk, the note, and folding panels (user asked)
+
+| Decision | SPEC |
+|---|---|
+| The left panel is the desk; the shipper's slip lies on it, and a click opens the whole note at a readable size (user). This replaces "pinned under the roster, not over the deck" (2026-11-30, M1b's slip row): the open note lies over the deck, where the player puts it | 18.2, 18.6 |
+| The logbook, chart, gazetteer, notebook, articles, and watch bill are things on the desk that work like the note; the top bar's buttons for them are gone (Ashore stays); every paper is loose and draggable, no pinning (user; a pin was built and taken out) | 18.6 |
+| A drawer in the desk to put papers in, and a bin for notes only that keeps them a while so they can be taken out (user). It's emptied when she next docks after something went in: a slip emptied is gone for good (`slip` command's `gone`), which ends the tutorial. *Provisional — confirm with user* | 18.6 |
+| The books and papers on a shelf at the desk's top; the roster off the desk (user) | 18.2, 18.6 |
+| The roster (crew and what they're doing) is a drawer off the ship's board, like the desk's drawer (user): a steel bar down the board's edge, `c`, sliding out over the deck; whether it's out is kept for the page. It starts shut. *Provisional — confirm with user: the key and that it starts shut* | 18.2, 18.3 |
+| The builder's plate goes at the top of the ship's board, not its foot (user) | 18.2 |
+| The drawer is a bar on the desk's right edge, shown while the desk is out, like the folded desk's spine; things dragged into it lie where they fall, a mess, a click bringing one to the top; notes lie freeform on the desk top too (user) | 18.6 |
+| Notes arrive in envelopes: a click opens one, and the empty envelope is the player's to bin; the bin stands on the floor below the desk; binned things are crumpled and show in it, a click smoothing one back onto the desk (user). The slip's hints wait while it is sealed. *Provisional — confirm with user* | 18.6 |
+| On paper, each line of text has its rule under it, drawn on the text, instead of one ruling across the sheet: text and lines always line up (user: they didn't) | 18.6 |
+| The side panels fold to a spine and the log to its head (`[`, `]`, the fold marks); the deck view takes the room; kept in `deadhead/layout` (user agreed). No drag-to-resize. A narrow window (under 1,100 px) starts folded; a red lamp on the folded ship's board when there's trouble. *Provisional — confirm with user* | 18.2 |
+| On the desk the note shows its head, what it is for, "n of 9 done", and the next step in pencil; the desk is dark worn wood. *Provisional — confirm with user* | 18.6 |
+
 ## 2026-11-30: the supplies where they are kept (user asked and agreed; the details provisional — confirm with user)
 
 | Decision | SPEC |

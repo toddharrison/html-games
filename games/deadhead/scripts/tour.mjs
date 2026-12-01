@@ -65,6 +65,8 @@ const at = async (deck, x, y, click = true) => {
 const menu = (text) =>
   b.evaluate(`[...document.querySelectorAll('.menu button')].find((x) => x.textContent.startsWith(${JSON.stringify(text)})).click()`);
 const button = (cls) => b.evaluate(`document.querySelector('.top button.${cls}').click()`);
+/** Pick a thing up off the desk (SPEC 18.6): the chart, the gazetteer, the notebook, the articles, the watch bill. */
+const onDesk = (item) => b.evaluate(`document.querySelector('.desk-thing.thing-${item}').click()`);
 /** Zoom the deck view at a tile by wheel notches (negative zooms in). */
 const wheel = async (deck, x, y, notches) => {
   await b.evaluate(`(() => {
@@ -84,7 +86,23 @@ const papers = async () => {
 const closePapers = async () => {
   if (!(await papersShut())) await b.evaluate("document.querySelector('.port-panel button.close').click()");
 };
-const slipNext = () => b.evaluate("document.querySelector('.slip-steps li.next .line')?.textContent ?? '(done)'");
+const slipNext = () => b.evaluate("document.querySelector('.slip-card-next')?.textContent ?? '(done)'");
+/** Pick the shipper's slip up off the desk if it is lying there, then click something on it. */
+const onSlip = (sel) => b.evaluate(`(() => {
+  if (document.querySelector('.slip-overlay').hidden) document.querySelector('[data-thing="slip"]').click();
+  document.querySelector('.slip-overlay ${sel}').click();
+})()`);
+/** Drag a thing on the desk onto the drawer's bar or the bin (SPEC 18.6), with the pointer. */
+const deskDrag = (from, to) => b.evaluate(`(() => {
+  const a = document.querySelector('${from}').getBoundingClientRect();
+  const t = document.querySelector('${to}').getBoundingClientRect();
+  const o = { bubbles: true, pointerId: 7, button: 0, isPrimary: true };
+  const at = (r) => ({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+  document.querySelector('${from}').dispatchEvent(new PointerEvent('pointerdown', { ...o, ...at(a) }));
+  window.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: at(a).clientX + 10, clientY: at(a).clientY + 10 }));
+  window.dispatchEvent(new PointerEvent('pointermove', { ...o, ...at(t) }));
+  window.dispatchEvent(new PointerEvent('pointerup', { ...o, ...at(t) }));
+})()`);
 /** The dev panel's extra speed for lapses (6 h a second): the sim is the same, only sooner. */
 const fastLapse = (on) => b.evaluate(`window.deadhead.boost(0, ${on})`);
 /** Wait for something the sim has to walk or work its way to, at the dev panel's 32x action and 6 h/s lapse. */
@@ -158,7 +176,7 @@ const SECTIONS = [
       await wheel(1, 15, 22, -4);
       await shot('zoomed-engine');
       await key('Home');
-      await button('map');
+      await onDesk('chart');
       await shot('map');
       await b.evaluate(`(() => {
         const s = window.deadhead.state().sector;
@@ -172,7 +190,7 @@ const SECTIONS = [
       })()`);
       await shot('map-system');
       await b.evaluate("document.querySelector('.map-panel button.close').click()");
-      await button('almanac');
+      await onDesk('gazetteer');
       await shot('gazetteer');
       await b.evaluate("[...document.querySelectorAll('.almanac .tab')][1].click()");
       await b.evaluate("document.querySelector('.almanac .index a')?.click()");
@@ -240,7 +258,7 @@ const SECTIONS = [
       await waitFast('window.deadhead.state().first.slip.done[0]', 30000);
       await sleep(300);
       console.log(`slip: next is "${await slipNext()}"`);
-      await b.evaluate("document.querySelector('.shipper-slip .slip-link').click()");
+      await onSlip('.slip-link');
       await sleep(300);
       await shot('course');
       await b.evaluate("document.querySelector('.course-slip button.sign').click()");
@@ -299,15 +317,15 @@ const SECTIONS = [
     },
   },
   {
-    // The slip put away (a corner shows) and taken out at the desk; 7, ashore through the ringed airlock, the
+    // The slip dragged into the desk's drawer and taken out at the desk on the deck; 7, ashore through the ringed airlock, the
     // cargo signed for; 8, the job board; 9, the hiring hall, a hand signed on. Then a reload resumes the run.
     name: 'handover',
     scene: 'arrived',
     run: async () => {
-      await b.evaluate("document.querySelector('.shipper-slip .slip-away').click()");
+      await deskDrag('[data-thing="slip"]', '.drawer-bar');
       await b.waitFor('window.deadhead.state().first.slip.away', 10000);
       await sleep(200);
-      await shot('slip-pocket');
+      await shot('slip-drawer');
       await at(0, 9, 6);
       await shot('desk-menu-slip');
       await menu('Take out the shipper');
@@ -411,7 +429,7 @@ const SECTIONS = [
       await closePapers();
       await sleep(1500);
       await shot('crew-aboard');
-      await button('crew');
+      await onDesk('articles');
       await shot('articles');
       await b.evaluate("[...document.querySelectorAll('.articles .article-card button')].find((x) => x.textContent === 'Their book')?.click()");
       await sleep(300);
@@ -669,7 +687,7 @@ const SECTIONS = [
       await shot('bar');
       console.log(`bar: ${await state("JSON.stringify({ heard: s.rumours.length, contacts: s.contacts.length, stories: s.stories.length })")}`);
       await b.evaluate("document.querySelector('.port-panel .close').click()");
-      await button('notebook');
+      await onDesk('notebook');
       await sleep(200);
       await shot('notebook-people');
       await b.evaluate("[...document.querySelectorAll('.notebook .tabs button')][1].click()");

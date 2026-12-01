@@ -1,7 +1,10 @@
 // The screen's areas (SPEC 18.2) around the deck: the top bar (date, pace and speed, payday, where she is
-// bound), the roster on the left, the ship's status, supplies, and alerts on the right, the log below.
+// bound), the desk on the left, the ship's status, supplies, and alerts on the right with the crew's drawer off its
+// edge, the log below.
 // Every control is a click; keys are shortcuts (SPEC 18.3).
 
+import type { DeskItem, DeskLayout } from './desk.ts';
+import type { PaperPlace } from './loose.ts';
 import { owedOnLoans } from '../sim/credit.ts';
 import { COMPONENT_GROUPS } from '../content/ships/components.ts';
 import { say } from '../content/text/text.ts';
@@ -28,8 +31,14 @@ import { fatigueWord } from './crew.ts';
 export interface Hud {
   root: HTMLElement;
   canvasHost: HTMLElement;
-  /** Under the roster: where the shipper's slip is pinned (SPEC 18.6). */
-  slipHost: HTMLElement;
+  /** The desk (the left panel): the things on it are laid by ui/desk.ts. The deck view's area, where its drawer slides out. */
+  deskHost: HTMLElement;
+  /** The deck view's box in the screen, for the note to lie over. */
+  deckBox(): { x: number; y: number; w: number; h: number };
+  /** Fold a panel to its spine, or open it again (SPEC 18.2). */
+  fold(side: Fold): void;
+  /** Pull the crew's drawer out from the ship's board, or push it back (SPEC 18.2). */
+  crew(): void;
   /** `hint`: the control the shipper's slip points at (SPEC 18.6), if it is one of the top bar's. */
   update(s: GameState, plan: Plan, hint?: string | null): void;
   /** A line across the top for something the player must know (a failed save); null clears it. */
@@ -87,7 +96,8 @@ function setter() {
 export interface HudActions {
   command(cmd: Command): void;
   newRun(): void;
-  panel(what: 'map' | 'almanac' | 'notebook' | 'logbook' | 'port' | 'plan' | 'crew'): void;
+  /** Ashore (SPEC 11): the one paper-less way in left on the top bar; the rest are on the desk. */
+  ashore(): void;
   /** Who takes orders from deck clicks (SPEC 9.4): the roster selects. */
   selected(): number;
   select(who: number): void;
@@ -96,7 +106,27 @@ export interface HudActions {
   /** Sound on or off (SPEC 18.5): returns whether it is now on. */
   sound(): boolean;
   soundOn(): boolean;
+  /** The screen's layout (SPEC 18.2), changed in place; `keepLayout` when it changes. */
+  layout: Layout;
+  keepLayout(): void;
 }
+
+/**
+ * The screen's layout, the player's: which panels are folded to a spine, whether the shipper's slip is picked up,
+ * where each paper was left loose (for the page), and what lies where on the desk (for the run).
+ */
+export interface Layout {
+  left: boolean;
+  right: boolean;
+  log: boolean;
+  /** The crew's drawer is out from the ship's board. */
+  crew: boolean;
+  slip: boolean;
+  papers: Partial<Record<DeskItem, PaperPlace>>;
+  desk: DeskLayout;
+}
+
+export type Fold = 'left' | 'right' | 'log';
 
 /** The scope's face (SPEC 10.7): range rings to the eye's limit, each contact a blip at its range, bearing by its id. */
 function drawScope(c: HTMLCanvasElement, live: Contact[]): void {
@@ -156,33 +186,78 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const notice = el('div', 'notice', top);
   notice.textContent = say('game.noticeShort');
   notice.title = say('game.notice');
-  // The bar's first row ends with the notice (the voyage line gives way first); the panel buttons are the second.
+  // The bar's first row ends with the notice (the voyage line gives way first); Ashore and Start over are the second.
   el('div', 'row-break', top);
   const flash = el('div', 'flash', top);
   flash.hidden = true;
-  for (const p of ['port', 'plan', 'crew', 'map', 'almanac', 'notebook', 'logbook'] as const) {
-    const b = el('button', `panel-button ${p}`, top);
-    b.textContent = say(`button.${p}`);
-    b.addEventListener('click', () => on.panel(p));
-  }
-  const portButton = top.querySelector<HTMLButtonElement>('.panel-button.port')!;
-  const planButton = top.querySelector<HTMLButtonElement>('.panel-button.plan')!;
+  // The papers are on the desk (SPEC 18.6); going ashore is the bar's.
+  const portButton = el('button', 'panel-button port', top);
+  portButton.textContent = say('button.port');
+  portButton.addEventListener('click', () => on.ashore());
   const newRun = el('button', 'newrun', top);
   newRun.textContent = say('button.newRun');
   newRun.addEventListener('click', () => on.newRun());
 
-  const left = el('aside', 'left panel', root);
-  el('h2', '', left).textContent = say('panel.roster');
-  const roster = el('div', 'roster', left);
-  const slipHost = el('div', 'slip-pin', left);
+  // The panels fold to a spine at the window's edge (SPEC 18.2), and the deck view takes the room.
+  const folds: Record<Fold, HTMLElement> = {} as Record<Fold, HTMLElement>;
+  const fold = (side: Fold) => {
+    on.layout[side] = !on.layout[side];
+    on.keepLayout();
+    folded();
+  };
+  const folded = () => {
+    for (const side of ['left', 'right', 'log'] as const) {
+      root.classList.toggle(`fold-${side}`, on.layout[side]);
+      folds[side].title = say(on.layout[side] ? `unfold.${side}` : `fold.${side}`);
+    }
+  };
+  const spine = (panel: HTMLElement, side: 'left' | 'right', label: string) => {
+    const b = el('button', 'spine', panel);
+    b.textContent = label;
+    b.title = say(`unfold.${side}`);
+    b.addEventListener('click', () => fold(side));
+    return b;
+  };
+  const folder = (parent: HTMLElement, side: Fold) => {
+    const b = el('button', `fold fold-btn-${side}`, parent);
+    b.addEventListener('click', () => fold(side));
+    folds[side] = b;
+  };
+
+  // The desk (SPEC 18.6): what she keeps, laid by ui/desk.ts.
+  const left = el('aside', 'left panel desk', root);
+  spine(left, 'left', say('panel.desk'));
+  folder(left, 'left');
+
+  const centre = el('main', 'centre', root);
+
+  // The crew's drawer (SPEC 18.2): a bar down the ship board's edge, the desk drawer's twin; pulled (or `c`), it
+  // slides out over the deck with everyone aboard and what each is doing. A click on one gives them the orders.
+  const crewBox = el('div', 'crew-box', centre);
+  el('h2', '', crewBox).textContent = say('panel.roster');
+  const roster = el('div', 'roster', crewBox);
   roster.addEventListener('click', (e) => {
     const r = (e.target as HTMLElement).closest<HTMLElement>('[data-who]');
     if (r) on.select(Number(r.dataset.who));
   });
+  const crewBar = el('button', 'crew-bar', centre);
+  crewBar.title = say('panel.crewBar');
+  el('span', 'drawer-handle', crewBar);
+  el('span', 'drawer-name', crewBar).textContent = say('panel.roster');
+  const crewOut = () => centre.classList.toggle('crew-out', on.layout.crew);
+  const crew = () => {
+    on.layout.crew = !on.layout.crew;
+    on.keepLayout();
+    crewOut();
+  };
+  crewBar.addEventListener('click', crew);
+  crewOut();
 
-  const centre = el('main', 'centre', root);
-
+  // The ship's board: her builder's plate at the top, then the scope, trouble, the ship, and supplies.
   const right = el('aside', 'right panel', root);
+  const rightSpine = spine(right, 'right', say('panel.ship'));
+  folder(right, 'right');
+  const plate = el('div', 'plate', right);
   // The scope (SPEC 10.7, 18.2): range and closing to each contact, at the top while there are contacts.
   const scopeHead = el('h2', 'scope-head', right);
   scopeHead.textContent = say('panel.scope');
@@ -202,7 +277,6 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const status = el('div', 'status', right);
   el('h2', '', right).textContent = say('panel.supplies');
   const supplies = el('div', 'supplies', right);
-  const plate = el('div', 'plate', right);
 
   const bottom = el('footer', 'bottom', root);
   const logHead = el('h2', '', bottom);
@@ -215,7 +289,9 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
     on.sound();
     soundLabel();
   });
+  folder(logHead, 'log');
   const log = el('div', 'log', bottom);
+  folded();
 
   let state: GameState | null = null;
   let flashTimer = 0;
@@ -225,7 +301,14 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   return {
     root,
     canvasHost: centre,
-    slipHost,
+    deskHost: left,
+    deckBox() {
+      const r = root.getBoundingClientRect();
+      const c = centre.getBoundingClientRect();
+      return { x: c.left - r.left, y: c.top - r.top, w: c.width, h: c.height };
+    },
+    fold,
+    crew,
     notice(text, warn = false) {
       flash.hidden = text === null;
       flash.textContent = text ?? '';
@@ -249,7 +332,6 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
           `<span class="payday${s.debt.missed ? ' late' : ''}">${esc(pay)}</span>`,
       );
       portButton.disabled = s.ship.docked === null;
-      planButton.disabled = s.flight === null;
       set(pause, esc(say(s.clock.paused ? 'button.resume' : 'button.pause')));
       pause.classList.toggle('on', s.clock.paused);
       speeds.forEach((b, i) => {
@@ -262,7 +344,6 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       pace.title = refused ? say(refused) : '';
       pace.classList.toggle('on', s.clock.pace === 'lapse');
       pace.classList.toggle('hinted', hint === 'lapse' && refused === null);
-      planButton.classList.toggle('hinted', hint === 'bill');
       const run = timeToRun(s);
       const f = s.flight;
       const where = f
@@ -350,6 +431,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
             .join('') + `<div class="row note">${esc(scopeNote(s, plan))}</div>`,
         );
       }
+      rightSpine.classList.toggle('alarm', s.alerts.length > 0);
       set(
         alerts,
         s.alerts.length === 0

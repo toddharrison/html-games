@@ -5,7 +5,7 @@
 
 import { hear } from '../sim/hearing.ts';
 import { liveSound } from './sound.ts';
-import { loadSound, setSound } from './storage.ts';
+import { loadLayout, loadSound, saveLayout, setSound } from './storage.ts';
 import { applyCommand } from '../sim/commands.ts';
 import { getPlan } from '../sim/plans.ts';
 import { newGame } from '../sim/newGame.ts';
@@ -37,6 +37,8 @@ import { createLoanForm } from '../ui/loan.ts';
 import { createPlanner } from '../ui/planner.ts';
 import { createPortPanel, type PortTab } from '../ui/port.ts';
 import { createSlip } from '../ui/slip.ts';
+import { createDesk, DESK_ITEMS, type DeskItem } from '../ui/desk.ts';
+import { makeLoose } from '../ui/loose.ts';
 import { hintFor, itemHinted, type Hint } from '../ui/hints.ts';
 import { stepDone } from '../sim/firstJob.ts';
 import { ashore } from '../sim/commands.ts';
@@ -175,6 +177,9 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     if (document.visibilityState === 'hidden') save();
   };
 
+  // The screen's layout (SPEC 18.2): the player's, for the page; a narrow window starts with the panels folded.
+  const screenLayout = loadLayout(store, window.innerWidth < 1100, session.state.seed);
+  const keepLayout = () => saveLayout(store, screenLayout);
   const hud = createHud(
     root,
     {
@@ -190,19 +195,13 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
         return on;
       },
       soundOn: () => soundIsOn(),
+      layout: screenLayout,
+      keepLayout,
       focus: (alert) => {
         const n = alertTarget(plan, session.state, alert);
         if (n) cam.centre(n.deck, n.x, n.y);
       },
-      panel: (what) => {
-        if (what === 'map') map.isOpen() ? map.close() : map.open();
-        else if (what === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
-        else if (what === 'notebook') notebook.isOpen() ? notebook.close() : notebook.open(session.state);
-        else if (what === 'port') portAtLock();
-        else if (what === 'plan') planner.isOpen() ? planner.close() : planner.open(session.state);
-        else if (what === 'crew') articles.isOpen() ? articles.close() : articles.open(session.state);
-        else logbookAtDesk();
-      },
+      ashore: () => portAtLock(),
       selected: () => selected,
       select,
     },
@@ -241,8 +240,33 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     },
   );
   const planner = createPlanner(hud.root, (cmd) => queue.push(cmd), () => hint?.step === 'bill');
-  const slip = createSlip(hud.slipHost, {
+  // The desk (SPEC 18.6): the papers she keeps lie on it, picked up as loose papers over the screen.
+  const desk = createDesk({
+    panel: hud.deskHost,
+    beside: hud.canvasHost,
+    layout: screenLayout.desk,
+    keep: keepLayout,
+    open: (item) => {
+      const s = session.state;
+      if (item === 'chart') map.open();
+      else if (item === 'gazetteer') almanac.show('places');
+      else if (item === 'notebook') notebook.open(s);
+      else if (item === 'logbook') logbookAtDesk();
+      else if (item === 'articles') articles.open(s);
+      else if (item === 'bill') planner.open(s);
+      else slip.open();
+    },
+    canOpen: (item, s) => item !== 'bill' || s.flight !== null,
+    isOpen: (item) => paperOf(item).isOpen(),
+    close: (item) => paperOf(item).close(),
     command: (cmd) => queue.push(cmd),
+  });
+  const slip = createSlip(desk.slipFace, hud.root, {
+    picked: (open) => {
+      screenLayout.slip = open;
+      keepLayout();
+    },
+    isPicked: () => screenLayout.slip,
     chart: (place) => {
       map.open(session.state.sector.places[place]!.system);
       course.open(session.state, place);
@@ -255,6 +279,20 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const troublePaper = createTroublePaper(hud.root, (cmd) => queue.push(cmd));
   const articles = createArticles(hud.root, (cmd) => queue.push(cmd), select);
   const packets = createPackets(hud.root, (cmd) => queue.push(cmd));
+  const paperOf = (item: DeskItem): { isOpen(): boolean; close(): void } =>
+    ({ chart: map, gazetteer: almanac, notebook, logbook, articles, bill: planner, slip })[item];
+  const overlayOf = (item: DeskItem): HTMLElement =>
+    item === 'slip' ? slip.root : hud.root.querySelector<HTMLElement>(`.overlay.${{ chart: 'map-panel', gazetteer: 'almanac', notebook: 'notebook', logbook: 'logbook', articles: 'articles', bill: 'planner' }[item]}`)!;
+  for (const item of DESK_ITEMS) {
+    const root = overlayOf(item);
+    makeLoose(root, root.firstElementChild as HTMLElement, {
+      screen: hud.root,
+      deck: () => hud.deckBox(),
+      place: (screenLayout.papers[item] ??= { x: -1, y: -1 }),
+      keep: keepLayout,
+      dropOn: (where) => desk.put(item, where),
+    });
+  }
   // The application for an advance (SPEC 7.3) lies over everything while it is out, the port's papers too.
   const loanForm = createLoanForm(hud.root, (cmd) => queue.push(cmd));
   let pendingPort = false;
@@ -377,11 +415,15 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       else map.open(session.state.sector.places[session.state.ship.docked ?? session.state.flight?.to ?? 0]!.system);
     },
     key: (k) => {
-      if (k === 'map') map.isOpen() ? map.close() : map.open();
+      if (k === 'drawer') desk.toggleDrawer();
+      else if (k === 'crew') hud.crew();
+      else if (k === 'foldLeft') hud.fold('left');
+      else if (k === 'foldRight') hud.fold('right');
+      else if (k === 'map') map.isOpen() ? map.close() : map.open();
       else if (k === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
       else if (k === 'notebook') notebook.isOpen() ? notebook.close() : notebook.open(session.state);
       else {
-        for (const p of [course, planner, port, logbook, almanac, notebook, map, articles, packets]) if (p.isOpen()) {
+        for (const p of [course, planner, port, logbook, almanac, notebook, map, articles, packets, slip]) if (p.isOpen()) {
           p.close();
           return true;
         }
@@ -415,12 +457,15 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       ctx.drawImage(still, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!s.people.some((p) => p.id === selected)) selected = 1;
-      hint = hintFor(s, plan);
+      // A slip still sealed in its envelope points at nothing yet.
+      hint = desk.sealed() ? null : hintFor(s, plan);
       const bubbles = s.said.filter((x) => s.tick - x.tick < BANTER.bubbleTicks).map((x) => ({ who: x.who, text: sayIn(s, x.key, x.slots) }));
       sounds().update(hear(s, plan));
       drawScene(ctx, plan, layout, s, { hover: input.hover(), alpha, now: performance.now(), selected, bubbles, hint: hint?.fixtures ?? [] });
-      hud.update(s, plan, hint?.control === 'fill' && s.flight && !planner.isOpen() ? 'bill' : hint?.control ?? null);
+      const control = hint?.control === 'fill' && s.flight && !planner.isOpen() ? 'bill' : hint?.control ?? null;
+      hud.update(s, plan, control);
       slip.update(s);
+      desk.update(s, control);
       input.refresh();
       if (viewDirty && performance.now() - viewSaved > 500) saveViewNow();
       // The captain has sat down at the desk: the logbook opens.

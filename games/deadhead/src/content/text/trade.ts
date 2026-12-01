@@ -97,7 +97,6 @@ export const TRADE: Record<string, string> = {
   'supply.missed': 'Missed payments: {n}',
   'supply.lien': 'There is a lien on her.',
   'button.port': 'Ashore',
-  'button.plan': 'Watch bill',
 
   // The port's papers (SPEC 18.6).
   'port.title': '{place}',

@@ -9,7 +9,8 @@ export const TUTORIAL_TEXT: Record<string, string> = {
   'log.slipDone': 'Every line on the shipper\'s slip is ticked. You know her well enough now.',
   'log.firstGone': 'There is nothing left to sign over: the first consignment never made it.',
 
-  // The slip (SPEC 18.6): the shipper's instructions, pinned up under the roster.
+  // The slip (SPEC 18.6): the shipper's instructions, lying on the desk under the roster; picked up, it is a loose
+  // paper over the screen.
   'slip.head': 'Consignment note',
   'slip.from': 'From {giver}, to the master of the {ship}. You\'re new to her, so here is the way of it:',
   'slip.cargo': '{tons} t of {good} for {place}.',
@@ -18,9 +19,9 @@ export const TUTORIAL_TEXT: Record<string, string> = {
   'slip.chart': '{place} on the chart',
   'slip.sign': 'Signed for the shipper, in a hurry.',
   'slip.done': 'That\'s all of it. Keep this for your accounts.',
-  'slip.away': 'Put it in your pocket',
-  'slip.out': 'Shipper\'s slip',
-  'slip.outNote': 'Take the shipper\'s slip out of your pocket',
+  'slip.down': 'Put it down',
+  'slip.read': 'Pick up the note and read it',
+  'slip.progress': '{done} of {all} done.',
   'slip.handed': 'Signed for.',
 
   // The steps, as the slip lists them, and the hint under the one to do next.

@@ -125,6 +125,14 @@ describe('the shipper\'s slip (SPEC 18.6)', () => {
     expect(s.first!.slip!.away).toBe(false);
   });
 
+  it('is gone for good once the bin is emptied with it in: no slip, nothing to tick', () => {
+    const s = newGame('slip-6');
+    expect(applyCommand(s, { c: 'slip', away: true, gone: true })).toBe(true);
+    expect(s.first!.slip).toBeNull();
+    expect(nextStep(s)).toBeNull();
+    expect(applyCommand(s, { c: 'slip', away: false })).toBe(false);
+  });
+
   it('the board isn\'t read before the cargo is handed over', () => {
     const s = newGame('slip-4');
     goAshore(s);

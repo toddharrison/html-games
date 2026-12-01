@@ -146,7 +146,4 @@ export const SCREENS: Record<string, string> = {
   'lb.part': '{part}: {band}.',
   'lb.past': 'What the records say of her',
   'lb.close': 'Close the book',
-  'button.map': 'Map',
-  'button.almanac': 'Gazetteer',
-  'button.logbook': 'Logbook',
 };

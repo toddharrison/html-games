@@ -43,3 +43,12 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - Tests: `tests/mail.test.ts` (handed and posted here at once; waiting for traffic; riding in her sacks). The `letter` scene still reaches its creditor's late letter (the creditor is in her system).
 - Goldens `4bdedb7a` / `53f19b7f` (were `7334fff5` / `3eac438a`: only the schema and the new fields).
 
+## 93. Smuggling in the sacks
+`M5+ · uncommitted · playtest: pending · SPEC 7.6, 13, 13a, 6.8`
+- `MailBag.hidden` (good, tons, cost) and `opened`; offence `tampering` (4, `charge.tampering`). `MAIL.smuggle` (a ton at most, the fee 20% of its cost and at least 50, never livestock), `MAIL.seal` (Q57: federation, league, commune, congregation at strictness 3 or less pass the seal; elsewhere a sack with something in it is opened at 15% + 10% a point of thoroughness, 5-75%).
+- `sim/mail.ts`: `openTons` (her own, in the open hold), `sackFee`, `sackRefused` (`why.noBackRoom`, `why.noSacks`, `why.wontSack`, `why.badSum`, `why.short`), `sack` (the `sack` command: the fee spent as `bribes`, the tons into the first empty bag), `sealRespected` (a free port has no seal to keep), `sackOpenChance`. `mailSettled` puts what was hidden back into the open hold (dark) before the sacks are handed over, and an opened bag earns no name.
+- `sim/inspection.ts` `lookAt` at the open hold (not a believed bluff): where the seal isn't kept, each bag with something in it is opened at a roll on `inspect`: `tampering`, the good's own charge and seizure if banned there (else back in the hold), her name with the bag's post to −100, `log.sackOpened`, a lie if undeclared. `goodsAboard` counts the sacks' goods (the `keepsWord` objection).
+- On screen: the back room's *In the mail* (what is in the sacks and for where; *Put a ton of … in the sacks (fee)* for each of her goods banned or licensed here or where a sack is going).
+- Not done: a contact's smuggling job put in the sacks (its lots are the job's, and delivery checks them in the hold).
+- Tests: `tests/mail.test.ts` (the seal by kind and strictness; the fence and its refusals; opened where the seal isn't kept; never where it is; out again on delivery).
+

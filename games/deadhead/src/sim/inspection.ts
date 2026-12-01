@@ -5,6 +5,8 @@
 // papers (permits, forgeries, the registry) and the people aboard are checked at the open hold. What was left
 // off the declaration and found is a false declaration (2 more). Delivery waits until they have gone.
 
+import { MAIL } from '../content/mail.ts';
+import { moveName, postOf, sackOpenChance, sealRespected } from './mail.ts';
 import { checkRumours } from './rumours.ts';
 import { liftFound } from './work.ts';
 import { gearBonus } from './gear.ts';
@@ -65,9 +67,9 @@ function openGoods(s: GameState): Good[] {
   return GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g && l.hidden === undefined));
 }
 
-/** Every good aboard, in GOODS order. */
+/** Every good aboard, in GOODS order: the hold, the compartments, and what a fence put in the sacks. */
 function goodsAboard(s: GameState): Good[] {
-  return GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g));
+  return GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g) || s.ship.mail.some((b) => b.hidden?.good === g));
 }
 
 /**
@@ -299,6 +301,26 @@ function lookAt(s: GameState, stop: number, word: boolean): void {
     else i.found.push(f);
   }
   if (stop >= 0 || word) return;
+  // The mail (SPEC 7.6): under a government that doesn't pass the seal, a sack opened at a roll; goods in it are
+  // tampering, besides their own charge here, and her name with that post is gone.
+  if (!sealRespected(s, i.place)) {
+    for (const b of s.ship.mail) {
+      if (!b.hidden || nextInt(s.rng.inspect, 100) >= sackOpenChance(i.thorough)) continue;
+      const { good, tons, cost } = b.hidden;
+      b.hidden = undefined;
+      b.opened = true;
+      charge('tampering');
+      moveName(s, postOf(s, b.from), MAIL.name.opened);
+      addLog(s, 'log.sackOpened', { good: `@good.${good}` });
+      if (lawAt(s, i.place, good) === 'banned') {
+        charge(tons >= LAW.loadTons ? 'bannedLoad' : 'banned');
+        const x = i.found.find((y) => y.good === good);
+        if (x) x.tons += tons;
+        else i.found.push({ good, tons });
+      } else s.ship.cargo.push({ good, tons, job: -1, cost, dark: true });
+      if (!i.declared.includes(good)) i.lied = true;
+    }
+  }
   // The papers: a forged registry (SPEC 13.7).
   if (s.law.registry > 0 && seenThrough(s, g, s.law.registry)) {
     s.law.registry = 0;

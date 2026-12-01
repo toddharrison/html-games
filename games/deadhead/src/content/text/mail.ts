@@ -50,6 +50,17 @@ export const MAIL_TEXT: Record<string, string> = {
   'log.newsBrought': 'The sacks are opened at {place}, and the news in them with them: {news}',
   'log.newsBroughtSome': 'The sacks are opened at {place}. {n|n:piece:pieces} of news in them nobody here had heard.',
   'dock.newsBrought': '{date}: {text} (in your sacks)',
+  // Contraband in the sacks (SPEC 7.6).
+  'charge.tampering': 'tampering with the mail',
+  'why.noSacks': 'No sacks aboard with room in them.',
+  'why.wontSack': 'It won\'t go in a mail sack, not alive.',
+  'log.sacked': 'The fence opens a sack, packs {tons} t of {good} under the letters, and sews it shut again. {fee} marks for the trouble.',
+  'log.sackOpened': 'An inspector cuts a mail sack open. Under the letters: {good}.',
+  'back.sacks': 'In the mail',
+  'back.sacksNote': 'With mail aboard, the fence will put a ton of your own under the letters and sew the sack shut. Some governments won\'t open sealed mail; the rest might, and the post never forgets.',
+  'back.sacksNone': 'No sacks aboard to put anything in.',
+  'back.sackIt': 'Put a ton of {good} in the sacks ({fee})',
+  'back.inSacks': 'In the sacks: {tons} t of {good}, for {place}.',
   'jobs.mail': '{n|n:sack:sacks} of mail for {place}',
   'log.take.mail': 'You sign for {n|n:sack:sacks} of mail for {place}, {pay} marks when it gets there.',
 };

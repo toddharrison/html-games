@@ -433,7 +433,9 @@ export interface MailBag {
   heard: number[];
   /** When they came aboard: the letters posted before it ride with them. */
   loaded: number;
-  hidden?: { good: Good; tons: number };
+  /** Goods put in them by a fence (SPEC 7.6); `opened`: a sack opened by an inspection. */
+  hidden?: { good: Good; tons: number; cost: number };
+  opened?: boolean;
 }
 
 /**
@@ -1156,6 +1158,7 @@ export type Command =
   | { c: 'mail'; to: number; n: number }
   | { c: 'mailContract'; to: number }
   | { c: 'endMailContract'; id: number }
+  | { c: 'sack'; good: Good; tons: number }
   | { c: 'yard'; job: 'repair' | 'bringUp' | 'overhaul'; component: ComponentId }
   | { c: 'standDown'; who: number }
   | { c: 'pause'; on: boolean }

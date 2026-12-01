@@ -4,7 +4,7 @@
 // (the desk or the wire office, the post, the shoebox and the ledger). Every button is a command.
 
 import { cabinetRoom, rackRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
-import { contractOffers, counter, mailRefused, postName, postOf, postOfficeAt, sackRoom } from '../sim/mail.ts';
+import { contractOffers, counter, mailRefused, openTons, postName, postOf, postOfficeAt, sackFee, sackRefused, sackRoom } from '../sim/mail.ts';
 import { MAIL } from '../content/mail.ts';
 import { carryLaw, gearRefused, outfitter } from '../sim/gear.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
@@ -379,6 +379,18 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     });
     if (!any) el('p', 'note', page, say('back.nothing'));
     el('p', 'note', page, say('supply.hold', { n: cargoTons(s), of: shipClass(s).hold }));
+    // The mail (SPEC 7.6): a ton of her own under the letters, sewn shut.
+    el('h2', '', page, say('back.sacks'));
+    el('p', 'note', page, say('back.sacksNote'));
+    for (const b of s.ship.mail.filter((x) => x.hidden)) el('p', '', page, sayIn(s, 'back.inSacks', { tons: b.hidden!.tons, good: `@good.${b.hidden!.good}`, place: `#l${b.to}` }));
+    if (!s.ship.mail.length) el('p', 'note', page, say('back.sacksNone'));
+    else {
+      const row = el('div', 'button-row', page);
+      for (const g of GOODS) {
+        if (!openTons(s, g) || (MAIL.smuggle.never as readonly string[]).includes(g) || (lawAt(s, here, g) === 'legal' && s.ship.mail.every((b) => lawAt(s, b.to, g) === 'legal'))) continue;
+        button(row, say('back.sackIt', { good: say(`good.${g}`), fee: sackFee(s, g, 1) }), { c: 'sack', good: g, tons: 1 }, sackRefused(s, g, 1));
+      }
+    }
     // Forgeries are a forger's, at the bar (SPEC 13.7, Q40, M5a).
     el('p', 'note', page, say('back.forgers'));
   };

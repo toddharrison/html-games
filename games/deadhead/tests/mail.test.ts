@@ -1,18 +1,24 @@
 // The mail (SPEC 7.6, M5+). Item 1: the state, the posts, her name with each, and sacks in the hold's room.
 // Item 2: the mail posted by the sector's ties. Item 3: the post office's counter, carrying mail, and her name.
 // Item 4: mail contracts. Item 5: the mail carries the news. Item 6: her own letters as mail.
+// Item 7: smuggling in the sacks.
 
 import { describe, expect, it } from 'vitest';
 import { MAIL } from '../src/content/mail.ts';
 import { cargoTons, mailTons } from '../src/sim/course.ts';
 import { DAY } from '../src/content/tuning.ts';
-import { contractOffers, counter, endContract, letterHere, mailDay, mailMonth, mailRate, mailRefused, moveName, postName, postOf, postOfficeAt, postReach, sackRoom, signContract, takeMail, tieOf } from '../src/sim/mail.ts';
+import { contractOffers, counter, endContract, letterHere, mailDay, sackRefused, sealRespected, mailMonth, mailRate, mailRefused, moveName, postName, postOf, postOfficeAt, postReach, sackRoom, signContract, takeMail, tieOf } from '../src/sim/mail.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { settle } from '../src/sim/jobs.ts';
 import { byTraffic, newsHere, systemDays } from '../src/sim/port.ts';
 import { collectPost, postLetter } from '../src/sim/debt.ts';
 import { shipClass } from '../src/sim/course.ts';
 import { goAshore } from './helpers.ts';
+import { GOODS, type Good } from '../src/content/goods.ts';
+import { lawAt } from '../src/sim/market.ts';
+import { inspectAtBerth } from '../src/sim/inspection.ts';
+import { authorityHere } from '../src/sim/law.ts';
+import { step } from '../src/sim/step.ts';
 import { hashValue } from '../src/sim/hash.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { newGame, SCHEMA } from '../src/sim/newGame.ts';
@@ -386,6 +392,106 @@ describe('her own letters travel as mail (SPEC 7.6)', () => {
     expect(l.brought).toEqual([far]);
     collectPost(s);
     expect(l.read).toBe(true);
+  });
+});
+
+describe('smuggling in the sacks (SPEC 7.6)', () => {
+  /** Ashore at a government's port that bans a good, its back room found, a ton of that good and a sack aboard. */
+  function atFence(seed: string) {
+    const s = newGame(seed);
+    goAshore(s);
+    for (const p of s.sector.ports) {
+      if (s.sector.places[p.place]!.owner < 0 || p.authority !== 'government') continue;
+      const good = GOODS.find((g) => lawAt(s, p.place, g) === 'banned');
+      if (!good) continue;
+      s.ship.docked = p.place;
+      s.ship.dockedAt = s.time;
+      s.law.rooms.push(p.place);
+      s.ship.cargo.push({ good, tons: 2, job: -1, cost: 500, dark: true });
+      s.ship.mail.push({ job: 777, from: p.place, to: p.place, n: 3, t: s.time, heard: [], loaded: s.time });
+      s.money = 10_000;
+      return { s, place: p.place, good: good as Good };
+    }
+    throw new Error('no port that bans anything');
+  }
+
+  it('a government of a seal-keeping kind, strict enough at most, passes sealed mail; others and free ports don\'t', () => {
+    const { s, place } = atFence('sack-1');
+    const owner = s.sector.places[place]!.owner;
+    const g = s.sector.governments.find((x) => x.polity === owner)!;
+    s.sector.polities[owner]!.kind = 'federation';
+    g.strictness.value = MAIL.seal.strictness;
+    expect(sealRespected(s, place)).toBe(true);
+    g.strictness.value = MAIL.seal.strictness + 1;
+    expect(sealRespected(s, place)).toBe(false);
+    g.strictness.value = 0;
+    s.sector.polities[owner]!.kind = 'junta';
+    expect(sealRespected(s, place)).toBe(false);
+    s.sector.places[place]!.owner = -1;
+    expect(sealRespected(s, place)).toBe(false);
+  });
+
+  it('the fence puts a ton of her own in a sack for a fee; not two, not without sacks or a back room', () => {
+    const { s, good } = atFence('sack-2');
+    expect(sackRefused(s, good, 2)).toBe('why.badSum');
+    s.ship.cargo.push({ good: 'livestock', tons: 1, job: -1, cost: 80 });
+    expect(sackRefused(s, 'livestock', 1)).toBe('why.wontSack');
+    s.ship.cargo.pop();
+    const money = s.money;
+    expect(applyCommand(s, { c: 'sack', good, tons: 1 })).toBe(true);
+    expect(s.money).toBe(money - Math.max(MAIL.smuggle.feeLeast, Math.ceil((500 * MAIL.smuggle.feePercent) / 100)));
+    expect(s.ship.mail[0]!.hidden).toEqual({ good, tons: 1, cost: 500 });
+    expect(s.ship.cargo.find((l) => l.good === good)!.tons).toBe(1);
+    expect(sackRefused(s, good, 1)).toBe('why.noSacks');
+    s.law.rooms = [];
+    expect(sackRefused(s, good, 1)).toBe('why.noBackRoom');
+  });
+
+  /** Inspect at the berth (complying, declaring nothing) until the inspectors leave. */
+  function inspect(s: GameState) {
+    inspectAtBerth(s, true);
+    expect(applyCommand(s, { c: 'declare', goods: [], answer: 'comply' })).toBe(true);
+    for (let n = 0; n < 30000 && s.law.inspection; n++) step(s);
+  }
+
+  it('where the seal isn\'t kept, a sack may be opened: tampering, the good seized, her name with the post gone', () => {
+    let opened = 0;
+    for (let k = 0; k < 12 && !opened; k++) {
+      const { s, place, good } = atFence(`sack-open-${k}`);
+      s.sector.polities[s.sector.places[place]!.owner]!.kind = 'junta';
+      authorityHere(s)!.strictness.value = 5;
+      s.ship.cargo = s.ship.cargo.filter((l) => l.good !== good);
+      s.ship.mail[0]!.hidden = { good, tons: 1, cost: 500 };
+      inspect(s);
+      if (!s.ship.mail[0]!.opened) continue;
+      opened++;
+      expect(s.ship.mail[0]!.hidden).toBeUndefined();
+      expect(postName(s, postOf(s, place))).toBe(-100);
+      expect(s.law.notice!.found.some((f) => f.good === good)).toBe(true);
+      expect(s.sheets.some((sh) => sh.charges.some((c) => c.offence === 'tampering'))).toBe(true);
+    }
+    expect(opened).toBeGreaterThan(0);
+  });
+
+  it('where the seal is kept, sealed mail is never opened', () => {
+    for (let k = 0; k < 6; k++) {
+      const { s, place, good } = atFence(`sack-seal-${k}`);
+      s.sector.polities[s.sector.places[place]!.owner]!.kind = 'federation';
+      authorityHere(s)!.strictness.value = 0;
+      s.ship.cargo = s.ship.cargo.filter((l) => l.good !== good);
+      s.ship.mail[0]!.hidden = { good, tons: 1, cost: 500 };
+      inspect(s);
+      expect(s.ship.mail[0]!.hidden).toEqual({ good, tons: 1, cost: 500 });
+    }
+  });
+
+  it('delivered, the sacks give up what the fence put in them', () => {
+    const { s, good } = atFence('sack-3');
+    s.ship.cargo = s.ship.cargo.filter((l) => l.good !== good);
+    s.ship.mail[0]!.hidden = { good, tons: 1, cost: 500 };
+    s.contracts.push({ id: 777, kind: 'mail', giver: '', from: s.ship.docked!, to: s.ship.docked!, good: null, tons: 0, pay: 10, penalty: 0, deadline: s.time + DAY, expires: s.time, who: '', sacks: 3 });
+    settle(s, s.contracts[s.contracts.length - 1]!);
+    expect(s.ship.cargo.find((l) => l.good === good)).toMatchObject({ tons: 1, job: -1, dark: true });
   });
 });
 

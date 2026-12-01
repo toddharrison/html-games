@@ -9,7 +9,7 @@ import { polityCrossLines } from './crew.ts';
 import { deadlineFor, withEdge } from './jobs.ts';
 import { postLetter } from './debt.ts';
 import { addLog } from './log.ts';
-import { earn } from './money.ts';
+import { earn, spend } from './money.ts';
 import { shareOut } from './wages.ts';
 import { shareToLoans } from './credit.ts';
 import { fronts } from './market.ts';
@@ -18,6 +18,8 @@ import { heardAt, newsHere, portOf, systemDays } from './port.ts';
 import { nextInt } from './rng.ts';
 import type { Sector } from './sector/types.ts';
 import type { GameState, Job, Pigeonhole } from './state.ts';
+import type { Good } from '../content/goods.ts';
+import { backRoomFound, backRoomHere } from './law.ts';
 
 /** The post a port's office belongs to (SPEC 7.6): its government's (`g` + id), or a free port's own (`p` + id). */
 export function postOf(s: GameState, place: number): string {
@@ -224,7 +226,10 @@ export function mailSettled(s: GameState, j: Job): { pay: number; penalty: numbe
     return { pay: 0, penalty: 0, late: true, lost: true };
   }
   const late = s.time > j.deadline;
-  moveName(s, post, late ? MAIL.name.late : MAIL.name.onTime);
+  // An opened sack has already cost her name everything it will (SPEC 7.6).
+  if (!bag.opened) moveName(s, post, late ? MAIL.name.late : MAIL.name.onTime);
+  // What a fence put in the sacks comes out before they are handed over.
+  if (bag.hidden) s.ship.cargo.push({ good: bag.hidden.good, tons: bag.hidden.tons, job: -1, cost: bag.hidden.cost, dark: true });
   bringNews(s, bag.heard, j.to);
   bringLetters(s, bag, j.to);
   // A contract's way carried this month (SPEC 7.6), late or not.
@@ -338,5 +343,59 @@ function bringLetters(s: GameState, bag: { from: number; loaded: number }, place
     if (l.read || l.from !== bag.from || l.t > bag.loaded || letterHere(s, l, place)) continue;
     l.brought = [...(l.brought ?? []), place].sort((a, b) => a - b);
   }
+}
+
+/** Does the government over a place pass sealed mail at an inspection (SPEC 7.6, Q57)? A free port's has none to pass. */
+export function sealRespected(s: GameState, place: number): boolean {
+  const owner = s.sector.places[place]!.owner;
+  const g = s.sector.governments.find((x) => x.polity === owner);
+  const kind = s.sector.polities[owner]?.kind;
+  return !!g && !!kind && (MAIL.seal.kinds as readonly string[]).includes(kind) && g.strictness.value <= MAIL.seal.strictness;
+}
+
+/** The chance an inspection opens a sack with something in it (SPEC 7.6): its thoroughness, against the seal. */
+export function sackOpenChance(thorough: number): number {
+  return clamp(MAIL.seal.openBase + MAIL.seal.openPerPoint * thorough, MAIL.seal.openLeast, MAIL.seal.openMost);
+}
+
+/** Her own tons of a good in the open hold (not a compartment's): what a fence can put in the sacks. */
+export function openTons(s: GameState, good: Good): number {
+  return s.ship.cargo.filter((l) => l.job < 0 && l.good === good && l.hidden === undefined).reduce((n, l) => n + l.tons, 0);
+}
+
+/** The fence's fee to put `tons` of her own `good` in the sacks. */
+export function sackFee(s: GameState, good: Good, tons: number): number {
+  const lot = s.ship.cargo.find((l) => l.job < 0 && l.good === good && l.hidden === undefined);
+  return Math.max(MAIL.smuggle.feeLeast, Math.ceil(((lot?.cost ?? 0) * tons * MAIL.smuggle.feePercent) / 100));
+}
+
+/** Why the fence here won't put `tons` of `good` in the sacks (a text key), or null. */
+export function sackRefused(s: GameState, good: Good, tons: number): string | null {
+  if (!backRoomFound(s) || !backRoomHere(s)) return 'why.noBackRoom';
+  if (!s.ship.mail.some((b) => !b.hidden)) return 'why.noSacks';
+  if ((MAIL.smuggle.never as readonly string[]).includes(good)) return 'why.wontSack';
+  if (!Number.isInteger(tons) || tons < 1 || tons > MAIL.smuggle.tons || tons > openTons(s, good)) return 'why.badSum';
+  if (sackFee(s, good, tons) > s.money) return 'why.short';
+  return null;
+}
+
+/** The fence puts her goods in a sack (SPEC 7.6): out of the open hold, into the first sacks with nothing in them. */
+export function sack(s: GameState, good: Good, tons: number): boolean {
+  if (sackRefused(s, good, tons)) return false;
+  const fee = sackFee(s, good, tons);
+  spend(s, 'bribes', fee);
+  let left = tons;
+  let cost = 0;
+  for (const l of s.ship.cargo) {
+    if (l.job >= 0 || l.good !== good || l.hidden !== undefined || !left) continue;
+    const take = Math.min(l.tons, left);
+    l.tons -= take;
+    left -= take;
+    cost = l.cost;
+  }
+  s.ship.cargo = s.ship.cargo.filter((l) => l.tons > 0);
+  s.ship.mail.find((b) => !b.hidden)!.hidden = { good, tons, cost };
+  addLog(s, 'log.sacked', { tons, good: `@good.${good}`, fee });
+  return true;
 }
 

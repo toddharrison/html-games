@@ -4,6 +4,7 @@
 // one at `/?scene=<name>&seed=<seed>` (platform/dev.ts); `npm run tour -- <section>` starts its sections
 // from them. A scene that can't be reached on a seed throws, saying why.
 
+import { contractOffers, counter, sackRoom } from '../sim/mail.ts';
 import { lawWaiting } from '../sim/inspection.ts';
 import { DAY, HOUR } from '../content/tuning.ts';
 import { GOODS, type Good } from '../content/goods.ts';
@@ -213,6 +214,37 @@ export const SCENES: Scene[] = [
     play: (p) => {
       p.issue({ c: 'speed', speed: 2 });
       p.goAshore();
+    },
+  },
+  {
+    name: 'post',
+    about: 'Ashore at the start port, the dock office open at the post office: a pigeonhole\'s sacks taken and the postmaster\'s first run signed (SPEC 7.6).',
+    ui: { port: 'dock' },
+    play: (p) => {
+      p.issue({ c: 'speed', speed: 2 });
+      p.goAshore();
+      const s = p.s;
+      const offer = contractOffers(s)[0];
+      if (offer) p.issue({ c: 'mailContract', to: offer.to });
+      const row = counter(s).sort((a, b) => b.n - a.n || a.to - b.to)[0];
+      if (row) p.issue({ c: 'mail', to: row.to, n: Math.min(row.n, sackRoom(s)) });
+    },
+  },
+  {
+    name: 'mailbag',
+    about: 'The first job under way with the mail for its port aboard, part way there: the sacks on the hold\'s bays (SPEC 7.6). Paused.',
+    ui: null,
+    play: (p) => {
+      const s = p.s;
+      p.issue({ c: 'speed', speed: 2 });
+      p.goAshore();
+      const to = firstPort(s);
+      const row = counter(s).find((r) => r.to === to);
+      if (row) p.issue({ c: 'mail', to, n: Math.min(row.n, sackRoom(s)) });
+      p.castOff(to);
+      const f = () => p.s.flight!;
+      p.until(() => f().stage === 'way' && f().done >= Math.min(Math.floor(f().need / 3), f().faultAt >= 0 ? f().faultAt - Math.floor(f().need / 20) : f().need));
+      pauseThere(p);
     },
   },
   {
@@ -1026,6 +1058,10 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
       return ok(!!s.adrift && s.event?.id === 'adrift', 'not adrift');
     case 'loan':
       return ok(!!s.adrift && s.credit.form?.by === 'comms' && s.credit.form.reason === 'tow', 'no application by comms, adrift');
+    case 'post':
+      return ok(ashore(s) && s.mailContracts.length > 0 && s.ship.mail.length > 0, 'no run signed or no sacks taken');
+    case 'mailbag':
+      return ok(!!s.flight && s.ship.mail.length > 0, 'not under way with mail aboard');
     case 'letter':
       return ok(ashore(s) && s.post.some((l) => l.read && l.key === 'letter.credit.late'), 'no creditor\'s letter about a missed payment');
     case 'inspection':

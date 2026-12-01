@@ -11,6 +11,7 @@ Newest block first. Each row: what was decided, and where it lives.
 | The mail carries the news, her own letters travel as mail, contraband can ride in the sacks, and the mail has its own events (the user chose all four) | 7.6, 5.8, 18.6, 13, 14.1 |
 | Name with the post per government; no cash penalty for late mail; tampering with the mail is severity 4 | 7.5, 7.6, 13 |
 | Built as M5+ (after M5; M6 is ship combat), in its own checklist in TODO.md | 19.1 |
+| Made while building (provisional): mail reaches 20 days by route, the job board's (at 12 none crossed systems); offices open with ten days' mail; a free port's tie is cordial; the post's name is *the post of {government}*; the first month of a contract signed under 20 days before the 1st is waived; letters with no route take a month; letters are collected each day in port; livestock won't go in a sack; the contracts and sacks are a notebook page, not a desk paper of their own; scenes `post` and `mailbag`, the tour's `mail` section | 7.6, 18.6 |
 
 ## 2026-12-01: the drawers' keys, supplies in the crew's drawer (user asked, then reshaped)
 

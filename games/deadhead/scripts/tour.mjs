@@ -748,6 +748,27 @@ const SECTIONS = [
       console.log(`again: year ${await b.evaluate("document.querySelector('.top')?.textContent.slice(0, 40)")}`);
     },
   },
+  {
+    // M5+ (SPEC 7.6): the post office's counter and the postmaster, the notebook's Post page, the sacks in the hold
+    // under way, and the back room's offer to put a ton in them.
+    name: 'mail',
+    scene: null,
+    run: async () => {
+      await scene('post');
+      await b.evaluate("[...document.querySelectorAll('.port-panel h2')].find((h) => /post office/i.test(h.textContent))?.scrollIntoView({ block: 'start' })");
+      await shot('post-office');
+      await b.evaluate("[...document.querySelectorAll('.port-panel h3')].find((h) => /postmaster/i.test(h.textContent))?.scrollIntoView({ block: 'center' })");
+      await shot('postmaster');
+      console.log(`post: ${await state("JSON.stringify({ sacks: s.ship.mail.map((b) => [b.to, b.n]), runs: s.mailContracts.map((c) => [c.from, c.to, c.retainer]), pigeonholes: s.mail.length })")}`);
+      await key('n');
+      await b.evaluate("[...document.querySelectorAll('.notebook .tab')].find((t) => /Post/.test(t.textContent))?.click()");
+      await shot('notebook-post');
+      await scene('mailbag');
+      await wheel(1, 12, 14, -5);
+      await shot('sacks-in-hold');
+      console.log(`mailbag: ${await state("JSON.stringify(s.ship.mail.map((b) => [b.from, b.to, b.n, b.heard.length]))")}`);
+    },
+  },
 ];
 
 const unknown = named.filter((x) => !SECTIONS.some((s) => s.name === x));

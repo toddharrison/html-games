@@ -128,6 +128,12 @@ export const MAKE = { hours: 1, takes: 2 };
 export const RACKS = { whippet: 4, dray: 8, bullock: 14 } as const;
 
 /**
+ * Medical stores (SPEC 8.7, 11.5; tuning): packs the medicine cabinet holds by class, a pack's price at any dock
+ * office, and what a treatment's chance loses with none aboard. A treatment uses one pack, taken or not.
+ */
+export const MEDICAL = { room: { whippet: 6, dray: 10, bullock: 16 }, price: 40, without: 30 } as const;
+
+/**
  * Outside (SPEC 8.6): suiting up and stowing take `suit` s at the lockers; the lock cycles in `lock` s; on EVA
  * walking costs 3x and work goes at 60%; each minute out in flight, a `slip`% chance of a slip (harm, a log).
  */

@@ -894,6 +894,8 @@ export interface GameState {
     /** Game time she docked. */
     dockedAt: number;
     spares: Record<Grade, number>;
+    /** Packs of medical stores in the cabinet (SPEC 8.7, 11.5). */
+    medical: number;
     /** Things left aboard by her past (SPEC 8.11). */
     finds: Find[];
     /** In FUEL_UNIT and RATION_UNIT (content/economy.ts). */
@@ -1088,6 +1090,7 @@ export type Command =
   | { c: 'douse'; who: number; at: Node }
   | { c: 'vent'; who: number; room: number; open: boolean }
   | { c: 'spares'; grade: Grade; n: number }
+  | { c: 'medical'; n: number }
   | { c: 'yard'; job: 'repair' | 'bringUp' | 'overhaul'; component: ComponentId }
   | { c: 'standDown'; who: number }
   | { c: 'pause'; on: boolean }

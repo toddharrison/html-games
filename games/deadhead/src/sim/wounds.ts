@@ -5,7 +5,7 @@
 
 import { gearBonus } from './gear.ts';
 import { HOUR } from '../content/tuning.ts';
-import { HARM, PHYSICAL, WOUNDS } from '../content/upkeep.ts';
+import { HARM, MEDICAL, PHYSICAL, WOUNDS } from '../content/upkeep.ts';
 import { learnFromCheck, skillOf } from './body.ts';
 import { bondOf, crewOf, takeOff } from './crew.ts';
 import { index, inside, type Plan } from './deck.ts';
@@ -46,11 +46,12 @@ function difficulty(medic: Person, patient: Person): number {
   return medic.id === patient.id ? WOUNDS.difficulty.self : woundOf(patient) === 'grave' ? WOUNDS.difficulty.grave : WOUNDS.difficulty.wounded;
 }
 
-/** The chance a treatment takes (SPEC 11.2): Medicine against the wound. */
-export function treatChance(medic: Person, patient: Person): number {
+/** The chance a treatment takes (SPEC 11.2): Medicine against the wound, worse with no medical stores aboard. */
+export function treatChance(s: GameState, medic: Person, patient: Person): number {
   // A medical kit (SPEC 11.6) helps away from the cot: anywhere but one's own wound, which is treated on it.
   const kit = medic.id === patient.id ? 0 : gearBonus(medic, 'medicine');
-  return clamp(50 + 20 * (skillOf(medic, 'medicine') - difficulty(medic, patient)) + kit, 5, 95);
+  const stores = s.ship.medical > 0 ? 0 : MEDICAL.without;
+  return clamp(50 + 20 * (skillOf(medic, 'medicine') - difficulty(medic, patient)) + kit - stores, 5, 95);
 }
 
 /** A walkable tile beside a person (or theirs, for treating oneself at the cot), nearest the medic first. */
@@ -93,7 +94,9 @@ export function treatSpot(_s: GameState, plan: Plan, medic: Person, patient: Per
 export function finishTreat(s: GameState, medic: Person, patientId: number): boolean {
   const patient = s.people.find((p) => p.id === patientId);
   if (!patient) return true;
-  const chance = treatChance(medic, patient);
+  const chance = treatChance(s, medic, patient);
+  // A pack of the stores goes into it, whether it takes or not (SPEC 8.7).
+  if (s.ship.medical > 0) s.ship.medical--;
   const pass = nextInt(s.rng.wounds, 100) < chance;
   learnFromCheck(s, medic, 'medicine', difficulty(medic, patient), pass);
   if (!pass) {

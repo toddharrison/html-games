@@ -25,6 +25,7 @@ import { exactKnown, taskText } from './targets.ts';
 import { logLine, sayIn } from './words.ts';
 import { CLASSES } from '../content/ships/classes.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
+import { MEDICAL } from '../content/upkeep.ts';
 import { moodWord } from '../sim/mood.ts';
 import { fatigueWord } from './crew.ts';
 
@@ -416,6 +417,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
         `<div class="row num">${esc(say('supply.rations', { n: Math.floor(s.ship.rations / RATION_UNIT) }))}</div>`,
         `<div class="row num">${esc(say('supply.hold', { n: tons, of: cls.hold }))}</div>`,
         `<div class="row num">${esc(say('supply.sparesGrades', { ...s.ship.spares }))}</div>`,
+        `<div class="row num${s.ship.medical === 0 ? ' warn' : ''}">${esc(say('supply.medical', { n: s.ship.medical, of: MEDICAL.room[s.setup.applicant.shipClass] }))}</div>`,
       ];
       if (s.law.held >= 0) rows.push(`<div class="row warn">${esc(say('supply.held'))}</div>`);
       set(supplies, rows.join(''));

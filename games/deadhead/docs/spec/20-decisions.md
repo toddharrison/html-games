@@ -2,6 +2,16 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-01: the mail (user asked; the design provisional — confirm with user)
+
+| Decision | SPEC |
+|---|---|
+| Mail is a haul (the user: it fits the look): sacks on the post office's counter at every size 2+ port, paid by sack and route-day on delivery, plus mail contracts for a port pair with a monthly retainer (the user chose both over either alone) | 7.1, 7.6 |
+| Mail flows from the sector's ties (people, government, relations, war, lanes, distance), not a table; what traffic would carry goes without her | 7.6, 5.2 |
+| The mail carries the news, her own letters travel as mail, contraband can ride in the sacks, and the mail has its own events (the user chose all four) | 7.6, 5.8, 18.6, 13, 14.1 |
+| Name with the post per government; no cash penalty for late mail; tampering with the mail is severity 4 | 7.5, 7.6, 13 |
+| Built as M5+ (after M5; M6 is ship combat), in its own checklist in TODO.md | 19.1 |
+
 ## 2026-12-01: the drawers' keys, supplies in the crew's drawer (user asked, then reshaped)
 
 | Decision | SPEC |
@@ -9,6 +19,8 @@ Newest block first. Each row: what was decided, and where it lives.
 | `\|` no longer opens the desk's drawer; `[` held opens it, `]` held the crew's drawer (`c` stays); a press shuts the drawer if it is out, and otherwise folds or opens the panel (user; a double tap was tried first and dropped). Held on a folded panel, it opens with the drawer out; the hold is 300 ms (*provisional — confirm with user*) | 18.2, 18.3 |
 | The supplies move from the ship's board into the crew's drawer, above the crew (user) | 18.2 |
 | Trouble (the alerts) moves to the foot of the ship's board, under the ship's status (user) | 18.2 |
+| Medical stores are a fourth supply (user chose it over drawing the medKits): packs in the medicine cabinet (Whippet 6, Dray 10, Bullock 16), 4 at the start, 40 a pack at every dock office, one used by each treatment taken or not, 30 off the chance with none; drawn in the cabinet, a line in the supplies, the cabinet's hover; the Whippet gains a cabinet in her head; every bot keeps 4. Save schema 13. *The numbers provisional — confirm with user* | 8.7, 11.5, 6.6 |
+| The supplies drawn bigger and brighter (the user couldn't see them: the Dray starts with 29 of 240 days, an eighth, so two small grey tins showed), the counter's food two rows deep; the drawing stays a true share of the stores, and hovering a larder or a spares rack says what is aboard (*provisional — confirm with user*) | 8.7, 18.3 |
 | The captain's name under the builder's plate, the name only, as *Master: {name}* (user asked; the word *Master*, a merchant ship's captain, *provisional — confirm with user*) | 18.2 |
 | The crew's drawer keeps the name *Aboard* on its bar (user; *Crew and supplies* and *Supplies and crew* were tried), with *Supplies* then *Crew* heads inside | 18.2 |
 | Cash and debt leave the supplies for the top bar's second row, at the right under the notice, debt as one total (user). The wording ("2,910 marks in hand · 100,000 owed"), the breakdown on hover, and red for short cash, a missed payment, or a lien *provisional — confirm with user* | 18.2 |

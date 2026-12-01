@@ -50,14 +50,14 @@ import { answerForm, answerLaw, answerReport, troubleshoot } from './trouble.ts'
 import { lawWaiting } from '../sim/inspection.ts';
 import { getPlan } from '../sim/plans.ts';
 import { partChoices, partSpot, sparesAboard } from '../sim/tasks.ts';
-import { sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
+import { cabinetRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
 import { courseRefused } from '../sim/course.ts';
 import { CONDITION_POINT } from '../content/tuning.ts';
 import type { PlanBlock } from '../sim/state.ts';
 import { TRUST } from '../content/living.ts';
 import { contactKindOf, contactOf, peopleHere } from '../sim/trust.ts';
 import { outing, wrecksKnown, yields } from '../sim/salvage.ts';
-import { SPARE_PRICE } from '../content/upkeep.ts';
+import { MEDICAL, SPARE_PRICE } from '../content/upkeep.ts';
 import { hiddenTons, stowRefused } from '../sim/papers.ts';
 import type { ContactKind } from '../content/living.ts';
 
@@ -66,6 +66,8 @@ const HONEST: readonly ContactKind[] = ['broker', 'clerk', 'captain', 'quarterma
 
 /** Bot v4 (tuning of the bot, not the game): spares kept in the racks; yard work under these points; cash kept over a yard bill. */
 const SPARES_KEPT = 4;
+/** Packs of medical stores every bot keeps in the cabinet when the money allows (SPEC 8.7, 11.5). */
+const MEDICAL_KEPT = 4;
 const OVERHAUL_UNDER = 65;
 const BRING_UP_UNDER = 45;
 const YARD_SPARE = 3000;
@@ -229,6 +231,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       const price = sparePrice(s, g);
       while (price && sparesAboard(s) < SPARES_KEPT && s.money - price > keep(2) + 500 && issue({ c: 'spares', grade: g, n: 1 }));
     }
+    while (s.ship.medical < MEDICAL_KEPT && cabinetRoom(s) > 0 && s.money - MEDICAL.price > keep(2) + 500 && issue({ c: 'medical', n: 1 }));
     for (const c of s.ship.components) {
       if (!needs(c)) continue;
       // v3 sees in port only to what would keep her from making way or landing; v4 to everything.

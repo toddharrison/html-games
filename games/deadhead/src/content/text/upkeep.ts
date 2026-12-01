@@ -183,6 +183,8 @@ export const UPKEEP_TEXT: Record<string, string> = {
   // Spares and the yard (SPEC 8.10).
   'supply.sparesGrades': 'Spares: {new} new, {used} used, {salvaged} salvaged',
   'log.sparesBought': 'You buy {n} {grade} spares for {cost}.',
+  'log.medicalBought': 'You buy {n|n:pack:packs} of medical stores for {cost}.',
+  'supply.medical': 'Medical: {n} of {of} packs',
   'log.yard.repair': 'The yard repairs {part} for {cost}: {hours} hours.',
   'log.yard.bringUp': 'The yard brings {part} up to what it can be for {cost}: {hours} hours.',
   'log.yard.overhaul': 'The yard overhauls {part} for {cost}: {hours} hours.',

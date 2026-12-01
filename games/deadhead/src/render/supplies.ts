@@ -1,13 +1,13 @@
 // The ship's supplies, drawn where they are kept (SPEC 8.7, 18.1): fuel as the level in each tank's sight glass,
 // with a mark at a day's cruise; rations as food on the galley's counter, shelf, and cold store and on a stores
-// room's racks; spares as boxes by grade on the other racks. Only drawing: the sim counts units, not where each
+// room's racks; spares as boxes by grade on the other racks; medical stores in the medicine cabinet. Only drawing: the sim counts units, not where each
 // tin stands. What a fitting holds comes from its kind and its room: racks in a stores room hold rations.
 
 import type { FixtureKind } from '../content/ships/format.ts';
 import type { Grade } from '../content/upkeep.ts';
 import { fixtureBox, fixtureCells, index, type Plan } from '../sim/deck.ts';
 
-export type Item = 'tin' | 'jar' | 'sack' | 'packet' | 'greens' | 'carton' | Grade;
+export type Item = 'tin' | 'jar' | 'sack' | 'packet' | 'greens' | 'carton' | 'bottle' | 'roll' | 'kit' | Grade;
 
 /**
  * What a fixture is drawn holding: a tank's level, its mark, and the end of the glass it fills from (the end
@@ -25,11 +25,16 @@ export interface Supplies {
   /** The spares aboard, best first, and the racks' room for them. */
   spares: Grade[];
   racks: number;
+  /** Medical stores over the cabinet's room. */
+  medical: number;
 }
 
 /** Steps a full tank or full stores is drawn in. */
 export const FUEL_STEPS = 20;
 export const RATION_STEPS = 32;
+/** Slots a medicine cabinet is drawn with: a share of its room, as the food is. */
+export const MEDICAL_SLOTS = 6;
+const MEDICAL_LOOKS: Item[] = ['bottle', 'roll', 'kit', 'bottle', 'kit', 'roll'];
 
 /** Rations a fitting holds per square, and the order they go: the stores racks first, the galley's tins last. */
 const RATIONS: Partial<Record<FixtureKind, { slots: number; rank: number; looks: Item[] }>> = {
@@ -42,7 +47,7 @@ const RATIONS: Partial<Record<FixtureKind, { slots: number; rank: number; looks:
 interface Fitting {
   /** The fixture's index in the plan. */
   f: number;
-  holds: 'rations' | 'spares';
+  holds: 'rations' | 'spares' | 'medical';
   /** Squares it has. */
   cells: number;
 }
@@ -60,7 +65,8 @@ export function fittings(plan: Plan): Fitting[] {
     const room = plan.rooms[plan.roomOf[index(plan, { deck: f.deck, x: cells[0]!.x, y: cells[0]!.y })]!];
     const kitchen = room?.kind === 'galley' || room?.kind === 'mess';
     const n = Math.max(1, cells.filter((c) => c.blocks).length);
-    if (f.kind === 'counter' || f.kind === 'coldStore') out.push({ f: i, holds: 'rations', cells: n });
+    if (f.kind === 'medCabinet') out.push({ f: i, holds: 'medical', cells: n });
+    else if (f.kind === 'counter' || f.kind === 'coldStore') out.push({ f: i, holds: 'rations', cells: n });
     else if (f.kind === 'shelf') out.push({ f: i, holds: kitchen ? 'rations' : 'spares', cells: n });
     else if (f.kind === 'racks') out.push({ f: i, holds: room?.kind === 'stores' ? 'rations' : 'spares', cells: n });
   });
@@ -93,5 +99,8 @@ export function stocking(plan: Plan, s: Supplies): Map<number, Stock> {
   const per = cells ? Math.ceil(s.racks / cells) : 0;
   let k = 0;
   for (const x of racks) out.set(x.f, { items: Array.from({ length: x.cells * per }, () => s.spares[k++] ?? null) });
+  const cabinets = all.filter((x) => x.holds === 'medical');
+  let packs = s.medical > 0 ? Math.max(1, Math.round(s.medical * MEDICAL_SLOTS * cabinets.length)) : 0;
+  for (const x of cabinets) out.set(x.f, { items: MEDICAL_LOOKS.map((it) => (packs-- > 0 ? it : null)) });
   return out;
 }

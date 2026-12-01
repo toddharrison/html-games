@@ -354,10 +354,14 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
   medCabinet: (d) =>
     turned(d, d.front, (w, h) => {
       const { ctx, S } = d;
-      box(ctx, -w * 0.4, -h / 2, w * 0.4, -h / 2 + S * 0.34, '#d6d8d2');
+      box(ctx, -w * 0.44, -h / 2, w * 0.44, -h / 2 + S * 0.46, '#d6d8d2');
+      // Its open shelf: the stores in it (SPEC 8.7), and the red cross on the lid's edge.
+      ctx.fillStyle = '#5a605e';
+      ctx.fillRect(-w * 0.4, -h / 2 + S * 0.04, w * 0.8, S * 0.3);
+      contents(d, w * 0.84, h, 2, 0.3);
       ctx.fillStyle = '#b8443a';
-      ctx.fillRect(-S * 0.1, -h / 2 + S * 0.14, S * 0.2, S * 0.06);
-      ctx.fillRect(-S * 0.03, -h / 2 + S * 0.07, S * 0.06, S * 0.2);
+      ctx.fillRect(-S * 0.08, -h / 2 + S * 0.37, S * 0.16, S * 0.05);
+      ctx.fillRect(-S * 0.025, -h / 2 + S * 0.34, S * 0.05, S * 0.11);
     }),
   counter: (d) =>
     turned(d, d.front, (w, h) => {
@@ -369,7 +373,7 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
       dot(ctx, w * 0.15, -h * 0.05, S * 0.11, '#d0c8b4');
       dot(ctx, w * 0.15, -h * 0.05, S * 0.07, '#5a3a22');
       dot(ctx, w * 0.33, h * 0.05, S * 0.09, '#b8b0a0');
-      contents(d, w, h, 1, 0.36);
+      contents(d, w, h, 2, 0.66);
     }),
   stove: (d) =>
     turned(d, d.front, (w, h) => {
@@ -1031,11 +1035,12 @@ function contents(d: Draw, w: number, h: number, rows: number, depth: number): v
   const cols = Math.ceil(items.length / rows);
   const cw = (w - S * 0.16) / cols;
   const ch = (S * depth) / rows;
-  const z = Math.min(cw, ch) * 0.82;
+  const z = Math.min(cw, ch) * 0.94;
   items.forEach((it, i) => {
     if (!it) return;
     const cx = -w / 2 + S * 0.08 + ((i % cols) + 0.5) * cw;
     const cy = -h / 2 + S * 0.08 + (Math.floor(i / cols) + 0.5) * ch;
+    dot(ctx, cx + z * 0.06, cy + z * 0.08, z * 0.52, 'rgba(0,0,0,0.45)');
     ITEM[it](ctx, cx, cy, z, rand3(d.seed, d.f.x * 8 + i, d.f.y, 75));
   });
 }
@@ -1043,45 +1048,63 @@ function contents(d: Draw, w: number, h: number, rows: number, depth: number): v
 /** One thing on a shelf, centred at (x, y), `z` across. */
 const ITEM: Record<Item, (ctx: Ctx, x: number, y: number, z: number, r: number) => void> = {
   tin: (ctx, x, y, z, r) => {
-    dot(ctx, x, y, z * 0.42, r < 0.5 ? '#a8aaa4' : '#9c8a6a');
-    ring(ctx, x, y, z * 0.3, 'rgba(0,0,0,0.35)', 1);
+    dot(ctx, x, y, z * 0.44, r < 0.5 ? '#d4d6cc' : '#cdb07a');
+    ring(ctx, x, y, z * 0.44, r < 0.5 ? '#b0483a' : '#3f6a8e', Math.max(1, z * 0.12));
+    ring(ctx, x, y, z * 0.24, 'rgba(0,0,0,0.3)', 1);
   },
   jar: (ctx, x, y, z, r) => {
-    dot(ctx, x, y, z * 0.4, ['#a04a2a', '#c09030', '#6a7a30'][Math.floor(r * 3)]!);
-    ring(ctx, x, y, z * 0.4, '#d8d0b8', Math.max(1, z * 0.1));
+    dot(ctx, x, y, z * 0.42, ['#c0582e', '#e0a838', '#88a03c'][Math.floor(r * 3)]!);
+    ring(ctx, x, y, z * 0.42, '#efe8d2', Math.max(1, z * 0.12));
   },
   sack: (ctx, x, y, z, r) => {
-    ctx.fillStyle = P.rgb([168, 144, 96], (r - 0.5) * 20);
+    ctx.fillStyle = P.rgb([204, 178, 120], (r - 0.5) * 20);
     ctx.beginPath();
     ctx.ellipse(x, y, z * 0.48, z * 0.4, r, 0, Math.PI * 2);
     ctx.fill();
     dot(ctx, x, y - z * 0.3, z * 0.1, 'rgba(0,0,0,0.4)');
   },
   packet: (ctx, x, y, z, r) => {
-    box(ctx, x - z * 0.45, y - z * 0.32, x + z * 0.45, y + z * 0.32, '#d8d2c2', 'rgba(0,0,0,0.3)');
-    ctx.fillStyle = r < 0.5 ? '#b0483a' : '#4a6a8a';
+    box(ctx, x - z * 0.46, y - z * 0.34, x + z * 0.46, y + z * 0.34, '#ece6d4', 'rgba(0,0,0,0.5)');
+    ctx.fillStyle = r < 0.5 ? '#c4503e' : '#4a7aa4';
     ctx.fillRect(x - z * 0.45, y - z * 0.06, z * 0.9, z * 0.12);
   },
   greens: (ctx, x, y, z, r) => {
-    for (let i = 0; i < 3; i++) dot(ctx, x + (i - 1) * z * 0.22, y + ((i + Math.floor(r * 3)) % 2) * z * 0.14 - z * 0.07, z * 0.24, i === 1 ? '#6f9a3e' : '#557a30');
+    for (let i = 0; i < 3; i++) dot(ctx, x + (i - 1) * z * 0.22, y + ((i + Math.floor(r * 3)) % 2) * z * 0.14 - z * 0.07, z * 0.24, i === 1 ? '#94c850' : '#6e9e3c');
   },
   carton: (ctx, x, y, z, r) => {
-    box(ctx, x - z * 0.46, y - z * 0.46, x + z * 0.46, y + z * 0.46, P.rgb([150, 118, 78], (r - 0.5) * 16), 'rgba(0,0,0,0.4)');
-    ctx.fillStyle = 'rgba(210, 190, 140, 0.55)';
+    box(ctx, x - z * 0.46, y - z * 0.46, x + z * 0.46, y + z * 0.46, P.rgb([186, 146, 94], (r - 0.5) * 16), 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = 'rgba(236, 220, 170, 0.7)';
     ctx.fillRect(x - z * 0.06, y - z * 0.46, z * 0.12, z * 0.92);
   },
   new: (ctx, x, y, z) => {
-    box(ctx, x - z * 0.46, y - z * 0.4, x + z * 0.46, y + z * 0.4, '#5f7484', 'rgba(0,0,0,0.5)');
-    ctx.fillStyle = '#e8e4d8';
+    box(ctx, x - z * 0.46, y - z * 0.4, x + z * 0.46, y + z * 0.4, '#86a6bc', '#1a1f24');
+    ctx.fillStyle = '#f4f0e4';
     ctx.fillRect(x - z * 0.2, y - z * 0.12, z * 0.4, z * 0.24);
   },
   used: (ctx, x, y, z) => {
-    box(ctx, x - z * 0.46, y - z * 0.4, x + z * 0.46, y + z * 0.4, '#6e6450', 'rgba(0,0,0,0.5)');
-    line(ctx, x - z * 0.3, y + z * 0.2, x + z * 0.1, y - z * 0.1, 'rgba(0,0,0,0.4)', 1);
+    box(ctx, x - z * 0.46, y - z * 0.4, x + z * 0.46, y + z * 0.4, '#b09a66', '#1f1a12');
+    ctx.fillStyle = 'rgba(240, 230, 200, 0.75)';
+    ctx.fillRect(x - z * 0.2, y - z * 0.12, z * 0.4, z * 0.24);
+    line(ctx, x - z * 0.3, y + z * 0.26, x + z * 0.1, y + z * 0.02, 'rgba(0,0,0,0.5)', 1);
+  },
+  bottle: (ctx, x, y, z, r) => {
+    dot(ctx, x, y, z * 0.38, r < 0.5 ? '#c87a2a' : '#e8e4d8');
+    dot(ctx, x, y, z * 0.18, '#f4f0e4');
+    ring(ctx, x, y, z * 0.38, 'rgba(0,0,0,0.5)', 1);
+  },
+  roll: (ctx, x, y, z) => {
+    dot(ctx, x, y, z * 0.42, '#f2efe4');
+    ring(ctx, x, y, z * 0.16, '#b8b2a0', Math.max(1, z * 0.1));
+  },
+  kit: (ctx, x, y, z) => {
+    box(ctx, x - z * 0.44, y - z * 0.36, x + z * 0.44, y + z * 0.36, '#e8e6de', '#2a2a28');
+    ctx.fillStyle = '#c4443a';
+    ctx.fillRect(x - z * 0.22, y - z * 0.07, z * 0.44, z * 0.14);
+    ctx.fillRect(x - z * 0.07, y - z * 0.22, z * 0.14, z * 0.44);
   },
   salvaged: (ctx, x, y, z) => {
-    box(ctx, x - z * 0.46, y - z * 0.4, x + z * 0.46, y + z * 0.4, '#7a4a30', 'rgba(0,0,0,0.5)');
-    ctx.fillStyle = '#5a6a6a';
+    box(ctx, x - z * 0.46, y - z * 0.4, x + z * 0.46, y + z * 0.4, '#b0663c', '#1f120c');
+    ctx.fillStyle = '#8a9a98';
     ctx.fillRect(x, y - z * 0.4, z * 0.46, z * 0.4);
   },
 };

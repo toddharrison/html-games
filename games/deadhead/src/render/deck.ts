@@ -10,13 +10,13 @@ import type { ComponentId, Facing, FixtureData } from '../content/ships/format.t
 import { say } from '../content/text/text.ts';
 import type { Band } from '../content/tuning.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
-import { GRADES, RACKS } from '../content/upkeep.ts';
+import { GRADES, MEDICAL, RACKS } from '../content/upkeep.ts';
 import { fixtureBox, fixtureCells, index, inside, isHull, tileAt, type Plan, type TileKind } from '../sim/deck.ts';
 import { shipClass } from '../sim/course.ts';
 import { band } from '../sim/ship.ts';
 import type { GameState } from '../sim/state.ts';
 import { drawBay, drawStowed, stowage, type Quarter } from './cargo.ts';
-import { FUEL_STEPS, RATION_STEPS, stocking, type Stock, type Supplies } from './supplies.ts';
+import { FUEL_STEPS, MEDICAL_SLOTS, RATION_STEPS, stocking, type Stock, type Supplies } from './supplies.ts';
 import { drawFixture, frontOf, outwardOf, stripes } from './fixtures.ts';
 import type { DeckLayout } from './layout.ts';
 import { rand3, seedOf } from './noise.ts';
@@ -60,6 +60,7 @@ function supplies(s: GameState): Supplies {
     rations: step(s.ship.rations / (c.stores * RATION_UNIT), RATION_STEPS),
     spares: GRADES.flatMap((g) => Array.from({ length: s.ship.spares[g] }, () => g)),
     racks: RACKS[s.setup.applicant.shipClass],
+    medical: step(s.ship.medical / MEDICAL.room[s.setup.applicant.shipClass], MEDICAL_SLOTS),
   };
 }
 
@@ -74,7 +75,7 @@ export function deckKey(s: GameState, layout: DeckLayout): string {
   const o = layout.origins[0]!;
   const hold = openHold(s).map((l) => `${l.good}:${l.tons}`).join(',');
   const u = supplies(s);
-  return `${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}/${hold}/${u.fuel},${u.rations},${u.spares.join('')}`;
+  return `${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}/${hold}/${u.fuel},${u.rations},${u.spares.join('')},${u.medical}`;
 }
 
 export function drawDecks(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook): void {

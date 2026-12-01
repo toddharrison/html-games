@@ -1,6 +1,6 @@
 # 21. Open questions
 
-Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q56**. Answered and removed: Q4, Q16, Q17, Q19, Q21, Q22, Q23.
+Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q59**. Answered and removed: Q4, Q16, Q17, Q19, Q21, Q22, Q23.
 
 | Q | Question | Taken for now |
 |---|---|---|
@@ -51,3 +51,6 @@ Each has the option taken for now, so work isn't blocked. Answer one by moving i
 | Q53 | Unlocks: the Bullock is now locked until a ship is paid off (it was open on the form since M3); the Whippet stays open. Lock the Whippet too, open the Bullock again, or other unlocks? | Bullock locked, Whippet open (SPEC 16.5) |
 | Q54 | A run in the same sector years later can't be replayed from its form (the sector came from the register), so its Copy replay won't reproduce it. Put the sector (or the register's record) in the replay file, or accept? | Accepted for now (SPEC 16.5) |
 | Q55 | Open Sky has no win: paying the mortgage off is a letter and flying on. Should it count for something (an unlock, a stamp on the file)? | Nothing (SPEC 4.4) |
+| Q56 | Mail's numbers (7.6): a sack a quarter ton; pay by sack and route-day well under freight a ton; how much a port posts; the retainer. Set to feel like steady small money beside hauls? | Small and steady |
+| Q57 | Which governments respect the mail's seal (7.6): by kind (a republic, a guild, a congregation) and strictness under some mark, or every government but a junta? | By kind and strictness |
+| Q58 | Does the post forgive a lost sack if it was seized by the law or taken by pirates, or is lost lost (7.6)? | Lost is lost, half the hit |

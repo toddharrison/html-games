@@ -286,8 +286,8 @@ describe('the penalties (SPEC 13.6)', () => {
     expect(fineAt(s, s.ship.docked!)).toBe(1800 + 800);
   });
 
-  it('the save schema is 12', () => {
-    expect(SCHEMA).toBe(12);
+  it('the save schema is 13', () => {
+    expect(SCHEMA).toBe(13);
     expect(newGame('law-1').law).toEqual({ held: -1, impounded: -1, notice: null, rooms: [], permits: [], registry: 0, tips: [], inspection: null, collector: null, escort: null });
   });
 });

@@ -7,6 +7,7 @@ Jobs are generated from the state of the world: a contract to haul medicine exis
 |---|---|---|---|
 | **Haul** | Carry the shipper's cargo to a port by a date. Needs no capital. Part-loads can be stacked. | Jobs board | 1 |
 | **Courier** | Something small, far, and urgent | Jobs board, contacts | 1 |
+| **Mail** | The sector's letters, in sacks, to a port; or a mail contract's regular run (7.6) | The post office, the postmaster | 1 (M5+) |
 | **Fare** | Carry a passenger: a berth, rations, and a destination (SPEC 7.4) | Bar, jobs board | 1 |
 | **Smuggle** | A haul the law objects to at one end or the other | Contacts | 1 (M5; from M4 the captain can run contraband as speculative trade) |
 | **Salvage** | Reach a wreck and strip it. Phase 1: an event with checks (SPEC 14.1), paying in parts and goods (built M5a: [14a](14-living-built.md)). Phase 2: a deck plan to board. | Rumours, the chronicle's battle sites | 1 (M5) |
@@ -70,7 +71,20 @@ Every number is *(tuning)*, in `src/content/credit.ts`.
 - **Phase 2 (M8):** passengers are people on the deck with needs, moods, secrets, and opinions of the crew, built on the crew model (SPEC 12). A design pass comes first.
 
 ## 7.5 Reputation
-Three separate things, never one number:
+Separate things, never one number:
 - **Legal standing** with each authority (SPEC 13.3).
 - **Trust** with each contact (SPEC 7.2).
+- **Name with the post** (M5+): one per government, from the mail she carries (7.6).
 - **Name as an employer:** what crew say about the captain after they leave. It changes who answers a hiring notice and what they ask (SPEC 12.5).
+
+## 7.6 The mail (the user, 2026-12-01: "one of the things we should also be able to haul is mail"; M5+, details provisional)
+Letters go by whatever ship is going their way, and the hauler is how the sector talks. The user chose board jobs and contracts, and all four ties: the news, her own letters, smuggling in sacks, and mail events. Every number is *(tuning)*, in `src/content/mail.ts`.
+- **Mail is posted by the sector's own ties.** Each day every living port of size 2+ posts sacks for other ports in reach (a sack a quarter ton). How much goes from A to B follows its causes: both places' people, the government between them (the same government ×3; allied ×2, cordial ×1, cold ×½, hostile ×¼; at war none crosses, but a port on a front posts its soldiers' mail home to its own capital ×2), a charted lane between their systems ×1.5, and the route's days against it. Mail waits in the post office's pigeonholes; what other ships would have carried (older than the route's days at traffic's pace, and a share each day) goes without her.
+- **The post office** is a counter in the dock office: pigeonholes by destination, each with its sacks and its oldest postmark. She takes a pigeonhole's sacks (some or all, to her hold's room) and is paid on delivery by the sack and the route's days (less a ton than freight, but nearly every port has some). The postmark sets a deadline (the route's days and slack): late mail pays half and costs her name with the post; mail lost or seized pays nothing and costs more. No cash penalty: the post is patient and long-memoried.
+- **Mail contracts:** a size 3+ post office's postmaster offers a run between this port and one other with steady mail: a retainer on the 1st for each month she carried that pair's mail both ways, besides the sacks' pay. A month missed brings a letter; two, the contract is ended and her name with that post falls. At most two contracts at once.
+- **Her name with the post**, one per government (*the {polity} Post*), −100 to 100: up with mail on time, down with late, lost, seized, or opened mail. Under 0 the postmaster offers no contract; under −50 the counter gives her no sacks.
+- **The mail carries the news.** A port hears a political event when traffic would bring it (5.8's delay, as built) or when she docks with mail posted where it was already heard, whichever is first. She can arrive ahead of the news: the dock office's news board has it, and the log says she brought it.
+- **Her own letters travel as mail** (SPEC 18.6): the lender's, a creditor's, a former hand's postcard are posted where the writer is, reach a post office when traffic could have brought them (or the day she brings that port's mail), and wait there until she docks; picked up at the dock office, as before.
+- **Smuggling in the sacks.** With mail aboard, the back room (and a contact with a smuggling job) will slip a ton or less of a banned good into the sacks, for a fee off the price. A government that respects the seal (its kind and strictness) passes sealed mail at an inspection; any other opens a sack at a roll. Found: tampering with the mail (severity 4) besides the good's own charge, and her name with that post goes to −100.
+- **Mail events:** a sack splits in the hold; a letter for someone aboard; a parcel without a stamp; a hand who wants to read the mail (a `keepsWord` hand objects); a love letter going the wrong way; the dead-letter office's bundle; a wanted notice that came by her own sacks.
+- **Drawn:** canvas sacks banded in their post's colour on the hold's bays (with the cargo, 8.2); the mail slip on the board; the post office's pigeonholes. The hold's room counts the sacks.

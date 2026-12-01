@@ -55,6 +55,7 @@ Backgrounds available from the first run:
 | Grave | Down; dies within hours | Only with treatment, soon; a hard Medicine check |
 | Dead | Permanent | |
 
+- **Treating** takes a pack of medical stores from the cabinet (SPEC 8.7), taken or not; with none aboard, the chance is lower.
 - Sickness uses the same states.
 - Crew death is permanent and is felt by those bonded to them (SPEC 12.3).
 - **The captain's death ends the run** in every mode.

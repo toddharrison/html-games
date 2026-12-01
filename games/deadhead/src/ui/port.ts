@@ -3,11 +3,11 @@
 // those remembered from elsewhere, smudged with age), the job board (slips pinned up), and the lender
 // (the desk or the wire office, the post, the shoebox and the ledger). Every button is a command.
 
-import { rackRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
+import { cabinetRoom, rackRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
 import { carryLaw, gearRefused, outfitter } from '../sim/gear.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
 import { OUTFITTER } from '../content/trouble.ts';
-import { GRADES, RACKS } from '../content/upkeep.ts';
+import { GRADES, MEDICAL, RACKS } from '../content/upkeep.ts';
 import { band, points } from '../sim/ship.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 import { GOODS } from '../content/goods.ts';
@@ -123,6 +123,13 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       const all = Math.min(o.room, o.stock);
       if (s.setup.terms.credit && all > fill) button(row, say('dock.fillCredit'), { c: 'supply', what, units: all });
     }
+    // Medical stores for the cabinet (SPEC 8.7, 11.5): every dock office keeps them.
+    const med = el('div', 'supply-row', page);
+    const room = cabinetRoom(s);
+    el('span', '', med, say('dock.medical', { price: MEDICAL.price, n: s.ship.medical, room }));
+    const fillMed = Math.min(room, Math.floor(s.money / MEDICAL.price));
+    button(med, say('dock.fill'), fillMed > 0 ? { c: 'medical', n: fillMed } : null);
+    button(med, say('dock.buy1'), room > 0 && MEDICAL.price <= s.money ? { c: 'medical', n: 1 } : null);
     sheetSlip(s);
     // Wrecks she has word of in this system (SPEC 7.1, M5a): the harbour's chart table, and the way out to her.
     const sys = s.sector.places[here]!.system;

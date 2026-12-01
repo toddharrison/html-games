@@ -80,7 +80,7 @@ const LOOK = (name: string): ShipLook => ({
   wear: () => null,
   cargo: [],
   hold: 0,
-  supplies: { fuel: 1, reserve: 0, rations: 1, spares: Array.from({ length: 14 }, () => 'used' as const), racks: 14 },
+  supplies: { fuel: 1, reserve: 0, rations: 1, spares: Array.from({ length: 14 }, () => 'used' as const), racks: 14, medical: 1 },
 });
 
 export async function openBuilder(root: HTMLElement, io: ShipIO, first: string): Promise<void> {

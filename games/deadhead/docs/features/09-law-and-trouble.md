@@ -28,7 +28,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 
 ## 62. Wounds and death
 `M4a · ce23b29 · playtest: pending · SPEC 11.5, 11.8, 12.3, Q29`
-- `sim/wounds.ts`: `woundOf`, `woundPenalty` (in `body.ts` `skillOf`), `woundedPercent` (in `walk.ts`), `healPercent` (in `hazards.ts`), `treatRefused` / `treatSpot` / `finishTreat` (the `treat` task), `callDoctor` (`doctor` command), `woundStep` (before the still check: grave → dying with an alert; past the hours → `die`). The person's menu offers treating and the doctor (`ui/targets.ts`).
+- `sim/wounds.ts`: `woundOf`, `woundPenalty` (in `body.ts` `skillOf`), `woundedPercent` (in `walk.ts`), `healPercent` (in `hazards.ts`), `treatRefused` / `treatSpot` / `finishTreat` (the `treat` task; since 2026-12-01 it uses a pack of medical stores, and `treatChance` is lower with none: FEATURES 01's supplies entry), `callDoctor` (`doctor` command), `woundStep` (before the still check: grave → dying with an alert; past the hours → `die`). The person's menu offers treating and the doctor (`ui/targets.ts`).
 - **Gotcha:** `walk` returns the whole step to a person who isn't walking; a wounded walker's slowness is in millimetres, not ds (a 1 ds step rounded to nothing and froze them).
 
 ## 63. Moments and the epitaph

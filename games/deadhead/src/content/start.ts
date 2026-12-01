@@ -43,6 +43,8 @@ export const START = {
   hour: 8,
   /** Used spares aboard (SPEC 8.6). M0. */
   spares: 2,
+  /** Packs of medical stores in the cabinet (SPEC 8.7, 11.5; tuning). */
+  medical: 4,
   /** The captain's age on signing. M1a. */
   captainAge: 34,
 };

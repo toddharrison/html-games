@@ -29,7 +29,7 @@ import { HOUR, MINUTE } from '../content/tuning.ts';
 import { index, inside, isOutside, tileAt, type Plan } from './deck.ts';
 import { douseSpot, fireAt } from './hazards.ts';
 import { workFixture } from './upkeep.ts';
-import { buySpares, yardWork } from './yard.ts';
+import { buyMedical, buySpares, yardWork } from './yard.ts';
 import { addLog } from './log.ts';
 import { findPath, pathCost } from './path.ts';
 import { WALK_MM_PER_DS } from '../content/tuning.ts';
@@ -430,6 +430,8 @@ function apply(s: GameState, cmd: Command): boolean {
     }
     case 'spares':
       return inPort(s) && GRADES.includes(cmd.grade) && Number.isInteger(cmd.n) && buySpares(s, cmd.grade, cmd.n);
+    case 'medical':
+      return inPort(s) && Number.isInteger(cmd.n) && buyMedical(s, cmd.n);
     case 'yard':
       return inPort(s) && isPart(cmd.component) && (cmd.job === 'repair' || cmd.job === 'bringUp' || cmd.job === 'overhaul') && yardWork(s, cmd.job, cmd.component);
     case 'standDown': {

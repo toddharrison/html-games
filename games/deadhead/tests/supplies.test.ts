@@ -10,8 +10,9 @@ import { layoutDecks } from '../src/render/layout.ts';
 import { fittings, stocking, type Stock, type Supplies } from '../src/render/supplies.ts';
 import { newGame } from '../src/sim/newGame.ts';
 import { getPlan, PLANS } from '../src/sim/plans.ts';
+import { hoverText } from '../src/ui/targets.ts';
 
-const full: Supplies = { fuel: 1, reserve: 0.1, rations: 1, spares: [], racks: 8 };
+const full: Supplies = { fuel: 1, reserve: 0.1, rations: 1, spares: [], racks: 8, medical: 1 };
 const items = (m: Map<number, Stock>, f: number) => (m.get(f) as { items: (string | null)[] }).items;
 const count = (m: Map<number, Stock>, holds: 'rations' | 'spares', plan = getPlan('dray')) =>
   fittings(plan)
@@ -83,5 +84,18 @@ describe('the supplies, where they are kept', () => {
     expect(deckKey(s, layout)).not.toBe(key);
     s.ship.rations = RATION_UNIT;
     expect(shipLook(s).supplies.rations).toBeGreaterThan(0);
+  });
+
+  it('a fitting that holds them says what is aboard on hover', () => {
+    const s = newGame('supplies-hover');
+    const plan = getPlan('dray');
+    const at = (holds: 'rations' | 'spares') => {
+      const f = plan.fixtures[fittings(plan).find((x) => x.holds === holds)!.f]!;
+      return { kind: 'fixture' as const, id: f.id, at: { deck: f.deck, x: f.x, y: f.y } };
+    };
+    s.ship.rations = 29 * RATION_UNIT;
+    s.ship.spares = { new: 1, used: 2, salvaged: 0 };
+    expect(hoverText(s, plan, at('rations'))).toContain('Rations aboard: 29 days');
+    expect(hoverText(s, plan, at('spares'))).toContain('Spares aboard: 1 new, 2 used, 0 salvaged');
   });
 });

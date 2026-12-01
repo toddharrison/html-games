@@ -94,14 +94,17 @@ All are tasks done at the component by one person (SPEC 9.2).
 - Risk, tethers, and times are M3 tuning.
 
 ## 8.7 Supplies
-Three, each with a capacity by class: **fuel** (units), **rations** (person-days), **spares** (units by grade).
+Four, each with a capacity by class: **fuel** (units), **rations** (person-days), **spares** (units by grade), and **medical stores** (packs: the medicine cabinet holds 6 on the Whippet, 10 on the Dray, 16 on the Bullock *(tuning)*; the user, 2026-12-01).
+- **Medical stores:** she starts with 4 packs *(tuning)*; every dock office sells them at 40 a pack *(tuning)*. Each treatment (SPEC 11.5) uses a pack, whether it takes or not; with none aboard a treatment's chance is 30 lower *(tuning)*, a dressing and a hope.
 - **Out of fuel:** the ship is adrift. The captain can call for help (a tow at a steep fee, or whoever else is listening) or wait for a passing ship. It is an event chain, not an ending.
 - **Out of rations:** mood falls fast, then health.
 
 **Where they are kept** (the user, 2026-11-30: "likewise show the fuel on the map, and the rations"). Each supply is drawn where it is kept, as the hold's cargo is (8.2), so the deck shows how she stands:
 - **Fuel:** a sight glass along each tank, amber to the level of fuel over the tank, filling from the end nearest the hull (or aft), ticked in quarters, with a red mark at a day's cruise. Every tank shows the same level.
 - **Rations:** food on the galley's counter and shelf (tins, jars, sacks), in its cold store under a frosted lid (packets, greens), and on a stores room's racks (cartons, sacks, tins), in the share of the slots the rations are of the stores. The stores racks empty first, then the cold store, the galley's tins last. The Whippet's galley has a pantry shelf for it.
-- **Spares:** boxes on the other racks, best grade first: new (steel blue, a white tag), used (dented brown), salvaged (rust, patched). The Whippet keeps hers on a rack in the hold.
+- **Spares:** boxes on the other racks, best grade first: new (steel blue, a white tag), used (dented khaki, a pale tag), salvaged (rust, patched). The Whippet keeps hers on a rack in the hold.
+- **Medical stores:** bottles, rolls, and red-crossed kits on the medicine cabinet's open shelf, six places drawn as the share of the cabinet's room. The Whippet's cabinet is on the wall of her head.
+- **Read at a glance** (the user, 2026-12-01: "I don't see food in the galley or spares in the workshop"). Each thing is drawn large for its slot, in bright colours on a dark ground, and the counter holds two rows. The share stays true (the Dray starts with an eighth of her stores, so a few tins), and hovering a fitting that holds rations or spares says what is aboard.
 - Drawn only: the sim counts units, not where each tin stands. What a fitting holds follows from its kind and its room (racks in a stores room hold rations). *Phase 2 (the user): supplies kept somewhere for real, so a galley fire burns the rations, a vented stores room spoils them, and the cook fetches from the stores.*
 
 ## 8.8 Hazards (M3)

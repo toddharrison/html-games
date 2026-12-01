@@ -87,6 +87,7 @@ export const WHIPPET: DeckPlanData = {
     { id: 'table', kind: 'table', deck: 0, x: 6, y: 10, shape: ['X'], use: [{ x: 1, y: 0, facing: 'w' }] },
     { id: 'pantry', kind: 'shelf', deck: 0, x: 8, y: 10, shape: ['o'], use: [{ x: 0, y: 0, facing: 's' }] },
     { id: 'head', kind: 'head', deck: 0, x: 12, y: 9, shape: ['XX'], use: [{ x: 0, y: 1, facing: 'n' }] },
+    { id: 'medCabinet', kind: 'medCabinet', deck: 0, x: 14, y: 9, shape: ['o'], use: [{ x: 0, y: 0, facing: 'e' }] },
     { id: 'racks', kind: 'racks', deck: 0, x: 14, y: 12, shape: ['X'], use: [{ x: -1, y: 0, facing: 'e' }] },
     { id: 'bellyHatch', kind: 'cargoHatch', deck: 0, x: 9, y: 13, shape: ['oo', 'oo'], use: [{ x: 0, y: 0, facing: 'n' }], component: 'cargoGear' },
     { id: 'gearPort', kind: 'gearWell', deck: 0, x: 7, y: 15, shape: ['XX', 'XX'], use: [{ x: 2, y: 0, facing: 'w' }], component: 'landingGear' },

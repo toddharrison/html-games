@@ -4,7 +4,7 @@
 // Refits within a hull are M9. A yard bill she can't pay goes through `shortOfCash` (the seam for new debt).
 
 import { CONDITION_POINT, HOUR } from '../content/tuning.ts';
-import { CEILING, CHANDLER_PERCENT, GRADES, RACKS, SPARE_PRICE, YARD, type Grade } from '../content/upkeep.ts';
+import { CEILING, CHANDLER_PERCENT, GRADES, MEDICAL, RACKS, SPARE_PRICE, YARD, type Grade } from '../content/upkeep.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import { addLog } from './log.ts';
 import { shortOfCash, spend } from './money.ts';
@@ -35,6 +35,20 @@ export function buySpares(s: GameState, g: Grade, n: number): boolean {
   spend(s, 'upkeep', n * price);
   s.ship.spares[g] += n;
   addLog(s, 'log.sparesBought', { n, grade: `@grade.${g}`, cost: n * price });
+  return true;
+}
+
+/** Room left in the medicine cabinet, in packs (SPEC 8.7). */
+export function cabinetRoom(s: GameState): number {
+  return MEDICAL.room[s.setup.applicant.shipClass] - s.ship.medical;
+}
+
+/** Medical stores from the dock office (SPEC 6.6, 8.7): any port, a pack at a time. */
+export function buyMedical(s: GameState, n: number): boolean {
+  if (s.ship.docked === null || n < 1 || n > cabinetRoom(s) || n * MEDICAL.price > s.money) return false;
+  spend(s, 'medical', n * MEDICAL.price);
+  s.ship.medical += n;
+  addLog(s, 'log.medicalBought', { n, cost: n * MEDICAL.price });
   return true;
 }
 

@@ -115,6 +115,8 @@ export const TRADE: Record<string, string> = {
   'dock.noRations': 'No rations to be had here.',
   'dock.fill': 'Fill up',
   'dock.buy10': '10 more',
+  'dock.medical': 'Medical stores: {price} a pack. {n|n:pack:packs} in the cabinet; room for {room}.',
+  'dock.buy1': 'One more',
   'dock.wait': 'Pass time',
   'dock.waitHours': '{hours} h',
   'dock.waitNote': 'The calendar stands still while you walk the deck in port. Passing time moves it: the board changes by the day, and so do prices.',

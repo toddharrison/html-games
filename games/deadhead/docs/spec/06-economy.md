@@ -42,6 +42,7 @@ What a port offers follows its size and kind:
 | Service | Where | Notes |
 |---|---|---|
 | Dock | Everywhere | Fee per started day by size, 20–120 marks *(tuning)* |
+| Medical stores | Every dock office | 40 a pack *(tuning)*, to the cabinet's room (SPEC 8.7) |
 | Fuel, rations | Everywhere fuel or food is in stock | At the market price; a starved port may refuse rations, but fuel comes from the bunkering reserve (6.4) |
 | Market | Size 2+ | SPEC 6.3 |
 | Jobs board | Size 2+ | SPEC 7.1 |

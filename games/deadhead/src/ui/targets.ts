@@ -4,7 +4,8 @@
 import { say } from '../content/text/text.ts';
 import { sayIn } from './words.ts';
 import { MINUTE } from '../content/tuning.ts';
-import { BURN_ORDER } from '../content/economy.ts';
+import { BURN_ORDER, RATION_UNIT } from '../content/economy.ts';
+import { fittings } from '../render/supplies.ts';
 import { canStand, fixture, fixtureAt, index, inside, roomAt, tileAt, type Plan } from '../sim/deck.ts';
 import { manned, route } from '../sim/flight.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
@@ -88,6 +89,11 @@ export function hoverText(s: GameState, plan: Plan, t: Target): string {
     case 'fixture': {
       const f = fixture(plan, t.id)!;
       const name = `@fixture.${f.kind}`;
+      // A fitting that holds rations or spares says what is aboard (SPEC 8.7): the drawing is only a share of it.
+      const holds = fittings(plan).find((x) => plan.fixtures[x.f] === f)?.holds;
+      if (holds === 'rations') return say('hover.larder', { fixture: name, n: Math.floor(s.ship.rations / RATION_UNIT) });
+      if (holds === 'spares') return say('hover.sparesRack', { fixture: name, ...s.ship.spares });
+      if (holds === 'medical') return say('hover.medical', { fixture: name, n: s.ship.medical, none: s.ship.medical ? '' : '@hover.medicalNone' });
       if (!f.component) return say(f.external ? 'hover.fixtureOutside' : 'hover.fixture', { fixture: name });
       const c = part(s, f.component);
       const slots = { fixture: name, component: `@component.${f.component}`, band: `@band.${band(c.condition)}` };
@@ -203,7 +209,7 @@ function woundItems(s: GameState, plan: Plan, patient: Person): MenuItem[] {
   const out: MenuItem[] = [];
   const me = s.people.find((q) => q.id === CAPTAIN)!;
   const why = treatRefused(s, plan, CAPTAIN, patient.id);
-  const label = patient.id === CAPTAIN ? say('menu.treatSelf', { chance: treatChance(me, me) }) : sayIn(s, 'menu.treat', { person: `#p${patient.note}`, chance: treatChance(me, patient) });
+  const label = patient.id === CAPTAIN ? say('menu.treatSelf', { chance: treatChance(s, me, me) }) : sayIn(s, 'menu.treat', { person: `#p${patient.note}`, chance: treatChance(s, me, patient) });
   out.push(why ? { label, cmd: null, why } : { label, cmd: { c: 'treat', who: CAPTAIN, patient: patient.id } });
   if (s.ship.docked !== null) {
     const d = doctorRefused(s, patient.id);

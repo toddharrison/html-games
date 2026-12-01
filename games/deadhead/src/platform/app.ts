@@ -92,6 +92,7 @@ function applicationForm(root: HTMLElement, notice: string | null): void {
   const legacy = loadLegacy(store);
   const form = openSetupForm(root, initial, {
     freshSeed,
+    version: VERSION,
     legacy: { unlocks: legacy.unlocks, runs: legacy.runs.length, same: legacy.sector !== null && legacy.carry !== null },
     // The register of captains (SPEC 16): read from the form; cleared with a confirmation (SPEC 16.4).
     register: () =>

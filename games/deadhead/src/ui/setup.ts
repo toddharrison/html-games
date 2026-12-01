@@ -28,7 +28,7 @@ interface FormLegacy {
   same: boolean;
 }
 
-export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(): string; sign(setup: Setup): void; legacy?: FormLegacy; register?(): void }): SetupForm {
+export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(): string; sign(setup: Setup): void; legacy?: FormLegacy; register?(): void; version?: string }): SetupForm {
   const form: Setup = withHelp(JSON.parse(JSON.stringify(initial)) as Setup);
   const legacy: FormLegacy = o.legacy ?? { unlocks: [], runs: 0, same: false };
   const has = (u: string) => legacy.unlocks.includes(u);
@@ -43,6 +43,8 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
   sheet.addEventListener('submit', (e) => e.preventDefault());
 
   const head = el('div', 'sheet-head', sheet);
+  // The form's edition in small print at its corner, as printed forms carry it: the game's version (SPEC 4.5, 18.6).
+  if (o.version) el('div', 'form-edition', head, say('form.edition', { version: o.version }));
   el('h1', '', head, say('form.title'));
   el('p', 'to', head, say('form.to'));
   const quick = el('div', 'sign-here', head);

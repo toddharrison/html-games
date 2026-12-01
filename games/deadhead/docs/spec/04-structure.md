@@ -35,7 +35,7 @@ One sim; a mode is an end condition and a preset of the setup form (4.5).
 | **Scenarios** | A set start with a twist | Per scenario | 2 |
 
 ## 4.5 Starting a run: the setup
-Before a run the player fills in **the lender's application**: a detailed form, in the game's paperwork style (SPEC 18.1), that tunes the whole experience. A mode (4.4) is a preset that fills the form in; every line can then be changed. *Sign here* at the top starts at once with the preset.
+Before a run the player fills in **the lender's application**: a detailed form, in the game's paperwork style (SPEC 18.1), that tunes the whole experience. A mode (4.4) is a preset that fills the form in; every line can then be changed. *Sign here* at the top starts at once with the preset. The form's corner carries its edition in small print, the game's version (*Form 7-M. This printing: v0.1.0 abc1234*; the user, 2026-12-01).
 
 | Part of the form | Options (preset value first where it matters) |
 |---|---|

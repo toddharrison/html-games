@@ -520,6 +520,14 @@ button:disabled {
   font-style: italic;
 }
 
+/* The form's edition (the game's version), in small print at the top corner. */
+.form-edition {
+  font: 10px var(--typewriter);
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+  margin-bottom: 4px;
+}
+
 .sign-here {
   display: flex;
   align-items: center;

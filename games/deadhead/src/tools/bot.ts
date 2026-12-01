@@ -34,7 +34,7 @@ import { daysToPayday } from '../sim/clock.ts';
 import { buyPrice, GOOD_INDEX, lawAt, market, sellPrice, worthSelling } from '../sim/market.ts';
 import { HOUR, DAY, DAYS_PER_MONTH } from '../content/tuning.ts';
 import { applyCommand, ashore } from '../sim/commands.ts';
-import { cargoTons, estimate, shipClass, type Estimate } from '../sim/course.ts';
+import { cargoTons, estimate, mailTons, shipClass, type Estimate } from '../sim/course.ts';
 import { mortgageTerms, payingHere, wireFee } from '../sim/debt.ts';
 import { choiceRefused, eventById } from '../sim/events.ts';
 import { berthsFree } from '../sim/jobs.ts';
@@ -51,6 +51,8 @@ import { lawWaiting } from '../sim/inspection.ts';
 import { getPlan } from '../sim/plans.ts';
 import { partChoices, partSpot, sparesAboard } from '../sim/tasks.ts';
 import { cabinetRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
+import { contractOffers, counter, sackRoom } from '../sim/mail.ts';
+import { MAIL } from '../content/mail.ts';
 import { courseRefused } from '../sim/course.ts';
 import { CONDITION_POINT } from '../content/tuning.ts';
 import type { PlanBlock } from '../sim/state.ts';
@@ -89,6 +91,9 @@ export interface BotRun {
   days: number;
   /** Days spent in port waiting for work, and days with nowhere to go. */
   idle: number;
+  /** M5+ (SPEC 7.6): sacks of mail taken, and mail contracts signed. */
+  sacks: number;
+  signed: number;
 }
 
 export interface BotOptions {
@@ -137,6 +142,8 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   const cash: number[] = [];
   const owed: number[] = [];
   let idle = 0;
+  let sacks = 0;
+  let signed = 0;
   let month = -1;
   const issue = (cmd: Command): boolean => {
     const ok = applyCommand(s, cmd);
@@ -434,10 +441,29 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     }
     return { buys, gain };
   };
+  /**
+   * The mail for a port (SPEC 7.6, M5+): the post office here's sacks for it, as many as the hold's room past
+   * `tons` takes, if they would get there by their deadline on `days`; and what they pay.
+   */
+  const mailTo = (to: number, tons: number, days: number): { n: number; pay: number } => {
+    const r = counter(s).find((x) => x.to === to);
+    if (!r || days * 24 > r.days * 24 * (MAIL.deadlinePercent / 100) + MAIL.slackDays * 24) return { n: 0, pay: 0 };
+    const n = Math.min(r.n, Math.max(0, (shipClass(s).hold - tons) * MAIL.perTon), sackRoom(s));
+    return { n, pay: n * r.perSack };
+  };
+  /** v4 (M5+): a mail contract's retainer, shared over the runs a month takes, for a way between here and `to` not yet carried. */
+  const contractBonus = (to: number): number => {
+    if (!keepShip) return 0;
+    const here = s.ship.docked!;
+    const c = s.mailContracts.find((x) => (x.from === here && x.to === to && !x.out) || (x.to === here && x.from === to && !x.back));
+    return c ? Math.floor(c.retainer / 2) : 0;
+  };
   interface Trip {
     to: number;
     next: number;
     burn: Burn;
+    /** Sacks of mail for `to` (SPEC 7.6). */
+    mail: number;
     jobs: Job[];
     buys: { good: Good; tons: number }[];
     score: number;
@@ -449,18 +475,23 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   const tripTo = (to: number): Trip | null => {
     let best: Trip | null = null;
     for (const burn of BURNS) {
-      const { jobs, tons } = jobsTo(to, burn);
-      const pay = jobs.reduce((n, j) => n + j.pay, 0);
+      const { jobs, tons: jobTons } = jobsTo(to, burn);
+      const jobPay = jobs.reduce((n, j) => n + j.pay, 0);
       // Only jobs justify a stopover; her own load goes where one tank reaches.
-      const l = legs(to, tons, pay > 0 || to === goal, burn);
-      if (!l) continue;
+      const first = legs(to, jobTons, jobPay > 0 || to === goal, burn);
+      if (!first) continue;
+      // The mail for there goes with her (SPEC 7.6, M5+), in the room the jobs leave.
+      const m = mailTo(to, jobTons, first.days);
+      const tons = jobTons + mailTons(m.n);
+      const pay = jobPay + m.pay + contractBonus(to);
+      const l = m.n ? legs(to, tons, true, burn) ?? first : first;
       const trade = l.next === to ? tradeFor(to, shipClass(s).hold - tons, s.money - keep(l.days)) : { buys: [], gain: 0 };
       // Only a trip she can fuel: what the first leg needs beyond what is aboard, out of the cash.
-      const first = l.next === to ? l.fuel : est(s.ship.docked!, l.next, burn, tons)!.fuel;
-      const short = Math.max(0, first - Math.floor(s.ship.fuel / FUEL_UNIT));
+      const leg = l.next === to ? l.fuel : est(s.ship.docked!, l.next, burn, tons)!.fuel;
+      const short = Math.max(0, leg - Math.floor(s.ship.fuel / FUEL_UNIT));
       if (short * fuelPrice() > s.money - 100) continue;
       const score = (pay + trade.gain - l.fuel * fuelPrice()) / Math.max(0.5, l.days);
-      if (!best || score > best.score) best = { to, next: l.next, burn, jobs, buys: trade.buys, score };
+      if (!best || score > best.score) best = { to, next: l.next, burn, mail: m.n, jobs, buys: trade.buys, score };
     }
     return best;
   };
@@ -470,7 +501,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     for (const p of s.sector.ports) {
       if (p.place === s.ship.docked) continue;
       const t2 = tripTo(p.place);
-      if (t2 && t2.score > 0 && (t2.jobs.length || t2.buys.length) && (!best || t2.score > best.score)) best = t2;
+      if (t2 && t2.score > 0 && (t2.jobs.length || t2.buys.length || t2.mail) && (!best || t2.score > best.score)) best = t2;
     }
     return best;
   };
@@ -698,6 +729,9 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     let to = trip ? trip.next : away ? away.next : null;
     if (trip) {
       for (const j of trip.jobs) issue({ c: 'take', job: j.id });
+      // The mail for there (SPEC 7.6); v4 signs the postmaster's run when it is where she is going.
+      if (trip.mail && issue({ c: 'mail', to: trip.to, n: Math.min(trip.mail, sackRoom(s)) })) sacks += s.ship.mail[s.ship.mail.length - 1]!.n;
+      if (keepShip && !s.mailContracts.length && contractOffers(s).some((x) => x.to === trip.to) && issue({ c: 'mailContract', to: trip.to })) signed++;
       for (const b2 of trip.buys) issue({ c: 'buy', good: b2.good, tons: b2.tons });
       stowLoads();
       if (!goAshore()) {
@@ -766,7 +800,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     issue({ c: 'pace', pace: 'lapse' });
   }
   const ended = s.ending ? s.ending.kind : stuck ? 'stuck' : 'timeUp';
-  return { seed, state: s, recorded, cash, owed, ended, days: day(), idle };
+  return { seed, state: s, recorded, cash, owed, ended, days: day(), idle, sacks, signed };
 }
 
 function money(n: number): string {
@@ -845,6 +879,8 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   out.push(`  trouble: contacts ${per((r) => r.state.tally.contacts)} (patrols ${per((r) => r.state.tally.patrols)}, pirates ${per((r) => r.state.tally.pirates)}), chases ${per((r) => r.state.tally.chases)}, boarded ${per((r) => r.state.tally.boarded)}, fights ${per((r) => r.state.tally.fights)} (won ${per((r) => r.state.tally.won)}, lost ${per((r) => r.state.tally.lost)}); paid to pirates ${per((r) => r.state.tally.spent.pirates)}`);
   out.push(`  upkeep: faults ${per((r) => r.state.tally.faults)}, adrift ${per((r) => r.state.tally.adrift)}, tows ${per((r) => r.state.tally.tows)}, fires ${per((r) => r.state.tally.fires)}; spent on upkeep ${per((r) => r.state.tally.spent.upkeep)}; parts dead at the end ${per((r) => r.state.ship.components.filter((c) => c.condition <= 0).length)}`);
   out.push(`  trips ${per((r) => r.state.tally.trips)}, of them deadhead ${per((r) => r.state.tally.deadheads)}; jobs ${per((r) => r.state.tally.jobs)} (late ${per((r) => r.state.tally.late)}, failed ${per((r) => r.state.tally.failed)}); events ${per((r) => r.state.tally.events)}; days idle in port ${per((r) => r.idle)}`);
+  // M5+ (SPEC 7.6): the mail.
+  out.push(`  mail: carried in ${runs.filter((r) => r.sacks > 0).length} of ${runs.length} runs; sacks ${per((r) => r.sacks)}, earned ${per((r) => r.state.tally.earned.mail)}; runs signed ${per((r) => r.signed)}, ended for want of carrying ${per((r) => r.state.post.filter((l) => l.key === 'letter.contractEnded').length)}; sacks opened ${per((r) => r.state.ship.mail.filter((b) => b.opened).length)}`);
   const e = runs[0]?.state.tally.earned ?? {};
   out.push(`  earned: ${Object.keys(e).map((k) => `${k} ${per((r) => r.state.tally.earned[k as keyof typeof e])}`).join(', ')}`);
   const sp = runs[0]?.state.tally.spent ?? {};

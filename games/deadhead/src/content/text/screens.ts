@@ -4,6 +4,7 @@
 export const SCREENS: Record<string, string> = {
   // The lender's application (SPEC 4.5).
   'form.title': 'Application for a Ship Mortgage',
+  'form.edition': 'Form 7-M. This printing: {version}',
   'form.to': 'To the lender, in the matter of one used freighter, as is, where is.',
   'form.signHere': 'Sign here',
   'form.signHereNote': 'and take the usual terms, as printed.',

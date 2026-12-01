@@ -33,4 +33,4 @@ What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files b
 §73. State and tables, §74. Contacts and trust, §75. Contacts' jobs, smuggling, bad ideas, §76. Salvage, §77. Rumours, §78. Stories, §79. Politics each month, §80. The almanac learns, §81. On screen, §82. The bots, scenes, the tour (M5a), §83. The full event set, §84. Open Sky, §85. The register of captains and its unlocks, §86. Starting again
 
 ## [The mail (M5+)](features/11-mail.md)
-§87. State and tables
+§87. State and tables, §88. Mail posted by the sector's ties

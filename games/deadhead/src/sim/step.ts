@@ -15,6 +15,7 @@ import { makeBoard } from './jobs.ts';
 import { lawDay } from './law.ts';
 import { addLog } from './log.ts';
 import { marketDay } from './market.ts';
+import { mailDay } from './mail.ts';
 import { newGame } from './newGame.ts';
 import { planStep } from './planner.ts';
 import { monthStep } from './sector/month.ts';
@@ -103,6 +104,7 @@ export function step(s: GameState): void {
 export function turnCalendar(s: GameState, was: number): void {
   if (Math.floor(s.time / DAY) !== Math.floor(was / DAY)) {
     marketDay(s);
+    mailDay(s);
     if (s.ship.docked !== null) {
       makeBoard(s);
       makeHall(s, false);

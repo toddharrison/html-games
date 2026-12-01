@@ -8,3 +8,11 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - `sim/mail.ts`: `postOf` (`g` + the owner's id, or `p` + a free port's), `postOfficeAt` (size 2+), `postName`, `moveName` (held to −100..100). `course.ts` `cargoTons` counts sacks by `mailTons` (a part-ton takes the ton).
 - Numbers in `content/mail.ts` (`MAIL`), text in `content/text/mail.ts`. Tests: `tests/mail.test.ts`.
 - Goldens `5c478e80` / `e2fee39c` (were `19d6bf63` / `d58e2269`: only the new fields and the `mail` stream differ).
+
+## 88. Mail posted by the sector's ties
+`M5+ · uncommitted · playtest: pending · SPEC 7.6, 5.2, 5.9`
+- `sim/mail.ts` `postReach` (each office's ports with an office within `reachDays`, by route; worked out once a sector in a one-entry cache, never saved), `tieOf` (same, war, allied by treaty, cordial/cold/hostile by score; a free port is cordial), `mailRate` (hundredths of sacks a day: the smaller place's people × `perThousand` × the tie × a front's soldiers writing to their own capital × a charted lane, over the route's days), `mailDay` (other ships carry `trafficPercent` of each pigeonhole and the postmark moves up to `staleTimes` × the route's days; then every office posts; whole sacks from hundredths by a roll on `mail`), `openPost` (`warmDays` of posting at the start). Called from `step.ts` `turnCalendar` each day after `marketDay`, and from `newGame` after `openMarkets`.
+- On `tour-1`: 27 offices, 158 pairs in reach; a month in, about 840 sacks in 122 pigeonholes, the biggest 40 (10 t, the start port's to a big port of its own government three days off). A year of posting is about 13 ms.
+- Gotchas: the determinism guard bans `Map`, `Set`, and `WeakMap` in the sim, even for a cache or a day's index (a plain object keyed by `from * 100000 + to`, looked up only). `tests/flight.test.ts` lists the streams that roll daily: `mail` is one.
+- Tests: `tests/mail.test.ts` (war, one government, the front, traffic and stale, determinism), `tests/mail.property.test.ts` (over short histories of every temper). Goldens `b8785133` / `7c269750` (were `5c478e80` / `e2fee39c`: only `mail` and `rng.mail` differ).
+

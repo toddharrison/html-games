@@ -2,6 +2,7 @@
 // alone, in the Dray the lender held, her parts as her past left them (SPEC 8.11). Everything after follows
 // from the setup and the commands, so the same form always starts the same run.
 
+import { openPost } from './mail.ts';
 import { COMPARTMENT } from '../content/law.ts';
 import { SKILLS, START, BACKGROUNDS } from '../content/start.ts';
 import type { ComponentId } from '../content/ships/format.ts';
@@ -160,6 +161,7 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
   giveQuirks(s);
   leaveFinds(s, plan);
   openMarkets(s);
+  openPost(s);
   signFirstJob(s);
   remember(s);
   makeBoard(s);

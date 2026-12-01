@@ -17,6 +17,8 @@ export const MAIL = {
   /** What other ships carry: a share of each pigeonhole a day, percent, and anything older than its route's days times this. */
   trafficPercent: 15,
   staleTimes: 3,
+  /** Days of posting before the run begins, so the post offices aren't empty on day 1. */
+  warmDays: 10,
   /** Pay on delivery: a sack a route-day; the deadline is the route's days by this percent, and slack. */
   perSackDay: 4,
   deadlinePercent: 150,

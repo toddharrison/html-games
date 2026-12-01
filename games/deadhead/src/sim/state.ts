@@ -978,7 +978,8 @@ export interface GameState {
   /** When the accounts were last done (SPEC 10.3): the ledger covers receipts to here. -1 never. */
   ledgerAt: number;
   /** News of the run's own months: chronicle entries and where they happened (SPEC 5.8). */
-  news: { entry: number; system: number; t: number }[];
+  /** News of the month's history (SPEC 5.8); `brought`: ports she carried it to in the mail before traffic did (SPEC 7.6). */
+  news: { entry: number; system: number; t: number; brought?: number[] }[];
   event: EventNow | null;
   /** Events seen: id and when, for cooldowns and `once`. */
   seen: { id: string; t: number }[];

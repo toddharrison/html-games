@@ -1,6 +1,6 @@
 // The mail (SPEC 7.6, M5+). Item 1: the state, the posts, her name with each, and sacks in the hold's room.
 // Item 2: the mail posted by the sector's ties. Item 3: the post office's counter, carrying mail, and her name.
-// Item 4: mail contracts.
+// Item 4: mail contracts. Item 5: the mail carries the news.
 
 import { describe, expect, it } from 'vitest';
 import { MAIL } from '../src/content/mail.ts';
@@ -9,6 +9,7 @@ import { DAY } from '../src/content/tuning.ts';
 import { contractOffers, counter, endContract, mailDay, mailMonth, mailRate, mailRefused, moveName, postName, postOf, postOfficeAt, postReach, sackRoom, signContract, takeMail, tieOf } from '../src/sim/mail.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { settle } from '../src/sim/jobs.ts';
+import { byTraffic, newsHere } from '../src/sim/port.ts';
 import { shipClass } from '../src/sim/course.ts';
 import { goAshore } from './helpers.ts';
 import { hashValue } from '../src/sim/hash.ts';
@@ -283,6 +284,56 @@ describe('mail contracts (SPEC 7.6)', () => {
     expect(endContract(s, s.mailContracts[0]!.id)).toBe(true);
     expect(s.mailContracts).toEqual([]);
     expect(postName(s, postOf(s, from))).toBe(MAIL.name.late);
+  });
+});
+
+describe('the mail carries the news (SPEC 7.6)', () => {
+  /** Docked and ashore with a pigeonhole to a port more than a day off; fresh news of note where she is. */
+  function setUp() {
+    const { s } = atCounter('tour-1');
+    const here = s.ship.docked!;
+    const sys = s.sector.places[here]!.system;
+    const far = postReach(s.sector).find((r) => r.from === here)!.list.find((r) => s.sector.places[r.to]!.system !== sys)!;
+    if (!s.mail.some((h) => h.from === here && h.to === far.to)) s.mail.push({ from: here, to: far.to, n: 4, t: s.time });
+    const row = { to: far.to };
+    const entry = s.sector.chronicle.findIndex((e, i) => e.fame >= 2 && !s.news.some((n) => n.entry === i));
+    s.news.push({ entry, system: s.sector.places[here]!.system, t: s.time });
+    return { s, here, to: row.to, entry };
+  }
+
+  it('sacks keep what their office had heard that the far end hadn\'t', () => {
+    const { s, here, to, entry } = setUp();
+    expect(newsHere(s, here)).toContain(entry);
+    expect(newsHere(s, to)).not.toContain(entry);
+    expect(takeMail(s, to, 1)).toBe(true);
+    expect(s.ship.mail[0]!.heard).toContain(entry);
+    expect(s.ship.mail[0]!.heard.every((e) => !newsHere(s, to).includes(e))).toBe(true);
+  });
+
+  it('delivered ahead of traffic, the port hears it from her; the log and the board say so', () => {
+    const { s, to, entry } = setUp();
+    expect(takeMail(s, to, 1)).toBe(true);
+    const j = s.contracts[s.contracts.length - 1]!;
+    s.time += DAY / 2;
+    s.ship.docked = to;
+    settle(s, j);
+    const n = s.news.find((x) => x.entry === entry)!;
+    expect(newsHere(s, to)).toContain(entry);
+    expect(n.brought).toEqual([to]);
+    expect(byTraffic(s, n, to)).toBe(false);
+    expect(s.log.some((l) => l.key === 'log.newsBrought')).toBe(true);
+    expect(s.flags).toContain(`news:${entry}`);
+  });
+
+  it('news the far end already had by traffic isn\'t brought', () => {
+    const { s, to, entry } = setUp();
+    expect(takeMail(s, to, 1)).toBe(true);
+    const j = s.contracts[s.contracts.length - 1]!;
+    s.time += 60 * DAY;
+    s.ship.docked = to;
+    settle(s, j);
+    expect(s.news.find((x) => x.entry === entry)!.brought).toBeUndefined();
+    expect(s.log.some((l) => l.key === 'log.newsBrought')).toBe(false);
   });
 });
 

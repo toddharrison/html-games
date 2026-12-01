@@ -24,7 +24,7 @@ import { buyPrice, lawAt, market, sellPrice } from '../sim/market.ts';
 import { authOf, authoritiesAt, authorityHere, authRef, backRoomFound, backRoomHere, fencePrice, fenceRefused, fineAt, finesRefused, noticeHere, sheetOf, standing, standingWord } from '../sim/law.ts';
 import { COMPARTMENT, PAPERS } from '../content/law.ts';
 import { compartmentPrice, compartmentRefused, hiddenTons, permitFor, permitRefused } from '../sim/papers.ts';
-import { dockFee, newsHere, portOf, supplyOffer } from '../sim/port.ts';
+import { byTraffic, dockFee, newsHere, portOf, supplyOffer } from '../sim/port.ts';
 import { tell } from '../sim/sector/tell.ts';
 import type { Command, GameState, Job } from '../sim/state.ts';
 import { buyRefused, ownTons, sellRefused } from '../sim/trade.ts';
@@ -207,7 +207,10 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     if (!news.length) el('p', 'note', page, say('dock.noNews'));
     for (const id of news) {
       const e = s.sector.chronicle[id]!;
-      el('div', 'entry', page, say('dock.newsLine', { date: `${e.month}/${e.year}`, text: tell(s.sector, e) }));
+      // What her own sacks brought before traffic did (SPEC 7.6) says so.
+      const n = s.news.find((x) => x.entry === id)!;
+      const brought = !!n.brought?.includes(here) && !byTraffic(s, n, here);
+      el('div', 'entry', page, say(brought ? 'dock.newsBrought' : 'dock.newsLine', { date: `${e.month}/${e.year}`, text: tell(s.sector, e) }));
     }
   };
 

@@ -14,7 +14,7 @@ import { shareOut } from './wages.ts';
 import { shareToLoans } from './credit.ts';
 import { fronts } from './market.ts';
 import { clamp } from './math.ts';
-import { portOf } from './port.ts';
+import { heardAt, newsHere, portOf } from './port.ts';
 import { nextInt } from './rng.ts';
 import type { Sector } from './sector/types.ts';
 import type { GameState, Job, Pigeonhole } from './state.ts';
@@ -200,7 +200,9 @@ export function takeMail(s: GameState, to: number, n: number): boolean {
     deadline: deadlineFor(s, days * 24, MAIL.deadlinePercent, MAIL.slackDays), expires: s.time, who: '', sacks: n,
   };
   s.contracts.push(j);
-  s.ship.mail.push({ job: j.id, from: here, to, n, t: h.t, heard: [] });
+  // The news the office here has heard that the far end hasn't yet: the sacks carry it (SPEC 7.6).
+  const there = newsHere(s, to);
+  s.ship.mail.push({ job: j.id, from: here, to, n, t: h.t, heard: newsHere(s, here).filter((e) => !there.includes(e)) });
   h.n -= n;
   if (!h.n) s.mail = s.mail.filter((x) => x !== h);
   s.tally.jobs++;
@@ -223,6 +225,7 @@ export function mailSettled(s: GameState, j: Job): { pay: number; penalty: numbe
   }
   const late = s.time > j.deadline;
   moveName(s, post, late ? MAIL.name.late : MAIL.name.onTime);
+  bringNews(s, bag.heard, j.to);
   // A contract's way carried this month (SPEC 7.6), late or not.
   for (const c of s.mailContracts) {
     if (c.from === j.from && c.to === j.to) c.out = true;
@@ -296,5 +299,25 @@ export function mailMonth(s: GameState): void {
     c.out = false;
     c.back = false;
   }
+}
+
+/**
+ * The news in her sacks reaches the port they are for (SPEC 7.6, 5.8): what it hadn't heard by traffic is heard now,
+ * marked as brought by her; the log says what she brought (the latest of note), and the board's own line won't.
+ */
+export function bringNews(s: GameState, heard: number[], place: number): void {
+  const fresh: number[] = [];
+  for (const entry of heard) {
+    const n = s.news.find((x) => x.entry === entry);
+    if (!n || heardAt(s, n, place)) continue;
+    n.brought = [...(n.brought ?? []), place].sort((a, b) => a - b);
+    fresh.push(entry);
+    s.flags.push(`news:${entry}`);
+  }
+  if (!fresh.length) return;
+  const notable = fresh.filter((e) => s.sector.chronicle[e]!.fame >= 2);
+  const last = notable[notable.length - 1];
+  if (last !== undefined) addLog(s, 'log.newsBrought', { entry: last, place: `#l${place}` });
+  else addLog(s, 'log.newsBroughtSome', { n: fresh.length, place: `#l${place}` });
 }
 

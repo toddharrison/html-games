@@ -46,6 +46,10 @@ export const MAIL_TEXT: Record<string, string> = {
   'log.retainer': 'The post\'s retainer for the run between {from} and {place}: {retainer} marks.',
   'letter.contractMissed': 'From the postmaster at {from}. The run to {place} was not kept both ways last month, and no retainer is due. Another month like it and we will find another carrier.',
   'letter.contractEnded': 'From the postmaster at {from}. The run to {place} has gone two months unkept. We have found another carrier. Your name is noted.',
+  // The mail carries the news (SPEC 7.6).
+  'log.newsBrought': 'The sacks are opened at {place}, and the news in them with them: {news}',
+  'log.newsBroughtSome': 'The sacks are opened at {place}. {n|n:piece:pieces} of news in them nobody here had heard.',
+  'dock.newsBrought': '{date}: {text} (in your sacks)',
   'jobs.mail': '{n|n:sack:sacks} of mail for {place}',
   'log.take.mail': 'You sign for {n|n:sack:sacks} of mail for {place}, {pay} marks when it gets there.',
 };

@@ -4,9 +4,9 @@
 export const MAIL = {
   /** Sacks to a ton of the hold: a part-ton of sacks takes the ton's room. */
   perTon: 4,
-  /** A post office at ports of this size and up; mail is posted to ports within `reachDays` by route. */
+  /** A post office at ports of this size and up; mail is posted to ports within `reachDays` by route (the job board's reach: other systems are 14 days and more). */
   postSize: 2,
-  reachDays: 12,
+  reachDays: 20,
   /** Sacks posted a day to one port, in hundredths, per thousand people of the smaller of the two places. */
   perThousand: 30,
   /** The government between them, percent: the same, then the relation's word. At war none crosses. */

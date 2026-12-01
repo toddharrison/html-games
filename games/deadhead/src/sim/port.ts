@@ -146,15 +146,21 @@ export function buySupply(s: GameState, what: 'fuel' | 'rations', units: number)
 
 /** News of the run's months that has reached this port: as many days as the lanes from where it happened. */
 export function newsHere(s: GameState, place: number): number[] {
+  return s.news.filter((n) => heardAt(s, n, place)).map((n) => n.entry);
+}
+
+/** Has news reached a port (SPEC 5.8, 7.6): by traffic after the route's days, or in her mail before that. */
+export function heardAt(s: GameState, n: GameState['news'][number], place: number): boolean {
+  return byTraffic(s, n, place) || !!n.brought?.includes(place);
+}
+
+/** News reached a port by traffic: the route's days from where it happened have passed. */
+export function byTraffic(s: GameState, n: GameState['news'][number], place: number): boolean {
   const sec = s.sector;
   const here = sec.places[place]!.system;
   const w = { s: sec, geo: s.rng.politics, h: s.rng.politics, n: s.rng.names, year: sec.year, used: {} };
-  return s.news
-    .filter((n) => {
-      const d = n.system === here ? 0 : routeDays(w, n.system, here);
-      return d >= 0 && s.time - n.t >= d * DAY;
-    })
-    .map((n) => n.entry);
+  const d = n.system === here ? 0 : routeDays(w, n.system, here);
+  return d >= 0 && s.time - n.t >= d * DAY;
 }
 
 function hearNews(s: GameState): void {

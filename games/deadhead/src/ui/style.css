@@ -196,6 +196,19 @@ button:disabled {
   opacity: 0.7;
 }
 
+/* Cash and what she owes, at the bar's right under the notice. */
+.purse {
+  margin-left: auto;
+  font: 13px var(--typewriter);
+  color: var(--paint);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.purse.warn {
+  color: #ff8a6a;
+}
+
 .left {
   grid-area: left;
   padding: 18px 12px;
@@ -300,6 +313,15 @@ button:disabled {
   border: 1px solid #222;
   border-radius: 3px;
   box-shadow: inset 0 1px 0 #6c6e70;
+  text-align: center;
+}
+
+/* Her master's name, under the builder's plate. */
+.master {
+  flex: none;
+  margin: 4px 0 2px;
+  font: 13px var(--typewriter);
+  color: var(--paint);
   text-align: center;
 }
 
@@ -2093,7 +2115,7 @@ canvas.portrait {
   transform: none;
 }
 
-.crew-box .roster + h2 {
+.crew-box .supplies + h2 {
   margin-top: 14px;
 }
 

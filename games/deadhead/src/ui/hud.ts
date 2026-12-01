@@ -1,6 +1,6 @@
 // The screen's areas (SPEC 18.2) around the deck: the top bar (date, pace and speed, payday, where she is
-// bound), the desk on the left, the ship's status and alerts on the right with the crew's drawer (and the supplies)
-// off its edge, the log below.
+// bound, her cash and what she owes), the desk on the left, the ship's status and alerts on the right with the
+// crew's drawer (and the supplies) off its edge, the log below.
 // Every control is a click; keys are shortcuts (SPEC 18.3).
 
 import type { DeskItem, DeskLayout } from './desk.ts';
@@ -197,6 +197,8 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const newRun = el('button', 'newrun', top);
   newRun.textContent = say('button.newRun');
   newRun.addEventListener('click', () => on.newRun());
+  // Her cash and all she owes (SPEC 18.2), at the second row's end under the notice; what is owed where on hover.
+  const purse = el('div', 'purse num', top);
 
   // The panels fold to a spine at the window's edge (SPEC 18.2), and the deck view takes the room.
   const folds: Record<Fold, HTMLElement> = {} as Record<Fold, HTMLElement>;
@@ -232,17 +234,17 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const centre = el('main', 'centre', root);
 
   // The crew's drawer (SPEC 18.2): a bar down the ship board's edge, the desk drawer's twin; pulled (`c`, or `]`
-  // held), it slides out over the deck with everyone aboard and what each is doing, and the supplies. A click on
+  // held), it slides out over the deck with the supplies, then everyone aboard and what each is doing. A click on
   // someone gives them the orders.
   const crewBox = el('div', 'crew-box', centre);
-  el('h2', '', crewBox).textContent = say('panel.roster');
+  el('h2', '', crewBox).textContent = say('panel.supplies');
+  const supplies = el('div', 'supplies', crewBox);
+  el('h2', '', crewBox).textContent = say('panel.crew');
   const roster = el('div', 'roster', crewBox);
   roster.addEventListener('click', (e) => {
     const r = (e.target as HTMLElement).closest<HTMLElement>('[data-who]');
     if (r) on.select(Number(r.dataset.who));
   });
-  el('h2', '', crewBox).textContent = say('panel.supplies');
-  const supplies = el('div', 'supplies', crewBox);
   const crewBar = el('button', 'crew-bar', centre);
   crewBar.title = say('panel.crewBar');
   el('span', 'drawer-handle', crewBar);
@@ -261,6 +263,8 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const rightSpine = spine(right, 'right', say('panel.ship'));
   folder(right, 'right');
   const plate = el('div', 'plate', right);
+  // Under the plate, her master's name: only the name (SPEC 18.2).
+  const master = el('div', 'master', right);
   // The scope (SPEC 10.7, 18.2): range and closing to each contact, at the top while there are contacts.
   const scopeHead = el('h2', 'scope-head', right);
   scopeHead.textContent = say('panel.scope');
@@ -377,6 +381,8 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       set(shipHead, esc(`${say('panel.ship')}: ${s.ship.name}`));
       const hull = s.sector.ships[s.ship.note]!;
       set(plate, esc(sayIn(s, 'plate.line', { yard: hull.yard >= 0 ? `#l${hull.yard}` : '@plate.beyond', year: hull.built, version })));
+      const captain = s.people.find((p) => p.role === 'captain');
+      set(master, captain ? esc(sayIn(s, 'plate.master', { name: `#p${captain.note}` })) : '');
       const exact = exactKnown(s);
       // The ship's components in their groups (SPEC 8.3), a band word and shape for each.
       set(
@@ -406,19 +412,22 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       const cls = CLASSES[s.setup.applicant.shipClass];
       const tons = s.ship.cargo.reduce((n, l) => n + l.tons, 0);
       const rows = [
-        `<div class="row num${s.money < 0 ? ' warn' : ''}">${esc(say('supply.money', { n: s.money.toLocaleString('en-GB') }))}</div>`,
         `<div class="row num">${esc(say('supply.fuel', { n: Math.floor(s.ship.fuel / FUEL_UNIT), of: cls.tank }))}</div>`,
         `<div class="row num">${esc(say('supply.rations', { n: Math.floor(s.ship.rations / RATION_UNIT) }))}</div>`,
         `<div class="row num">${esc(say('supply.hold', { n: tons, of: cls.hold }))}</div>`,
         `<div class="row num">${esc(say('supply.sparesGrades', { ...s.ship.spares }))}</div>`,
-        `<div class="row num">${esc(say('supply.owed', { n: s.debt.principal.toLocaleString('en-GB') }))}</div>`,
       ];
-      const elsewhere = owedOnLoans(s);
-      if (elsewhere > 0) rows.push(`<div class="row num">${esc(say('supply.owedElsewhere', { n: elsewhere.toLocaleString('en-GB') }))}</div>`);
-      if (s.debt.missed) rows.push(`<div class="row warn">${esc(say('supply.missed', { n: s.debt.missed }))}</div>`);
-      if (s.debt.lien) rows.push(`<div class="row warn">${esc(say('supply.lien'))}</div>`);
       if (s.law.held >= 0) rows.push(`<div class="row warn">${esc(say('supply.held'))}</div>`);
       set(supplies, rows.join(''));
+      const elsewhere = owedOnLoans(s);
+      set(purse, esc(say('top.purse', { cash: s.money.toLocaleString('en-GB'), owed: (s.debt.principal + elsewhere).toLocaleString('en-GB') })));
+      purse.title = [
+        say('supply.owed', { n: s.debt.principal.toLocaleString('en-GB') }),
+        ...(elsewhere > 0 ? [say('supply.owedElsewhere', { n: elsewhere.toLocaleString('en-GB') })] : []),
+        ...(s.debt.missed ? [say('supply.missed', { n: s.debt.missed })] : []),
+        ...(s.debt.lien ? [say('supply.lien')] : []),
+      ].join('\n');
+      purse.classList.toggle('warn', s.money < 0 || s.debt.missed > 0 || s.debt.lien);
       const live = s.scope.contacts.filter((c) => c.seen && c.stage !== 'gone');
       scopeHead.hidden = scope.hidden = live.length === 0;
       if (live.length) {

@@ -89,7 +89,7 @@ export const TRADE: Record<string, string> = {
   'top.coming': 'Coming in to {place}',
   'top.leaving': 'Casting off from {place}',
   'top.waiting': 'In port at {place}, passing time',
-  'supply.money': 'Cash: {n} marks',
+  'top.purse': '{cash} marks in hand · {owed} owed',
   'supply.fuel': 'Fuel: {n} of {of}',
   'supply.rations': 'Rations: {n|n:day:days}',
   'supply.hold': 'Hold: {n} of {of} t',

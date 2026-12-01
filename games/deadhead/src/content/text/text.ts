@@ -107,8 +107,9 @@ export const TEXT: Record<string, string> = {
   'why.lapseDocked': 'In port the clock moves only when you spend time.',
   'why.lapseAlert': 'Not with trouble aboard.',
   'panel.roster': 'Aboard',
+  'panel.crew': 'Crew',
   'panel.ship': 'Ship',
-  'panel.crewBar': 'Who is aboard, what each is doing, and the supplies  c, or hold ]',
+  'panel.crewBar': 'The supplies, and who is aboard and what each is doing  c, or hold ]',
   'panel.supplies': 'Supplies',
   'panel.alerts': 'Trouble',
   'panel.log': 'Log',
@@ -144,6 +145,7 @@ export const TEXT: Record<string, string> = {
   'alert.focus': 'Click to look.',
   'plate.line': 'Builder: {yard}, year {year}. Hull {version}',
   'plate.beyond': 'a yard beyond the sector',
+  'plate.master': 'Master: {name}',
 
   // The log.
   'log.start': 'The {ship}, docked at {place}. She is yours, and so is the payment.',

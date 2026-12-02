@@ -37,7 +37,7 @@ Mouse first; every action has a click. Keys are shortcuts.
 | Zoom | Wheel (at the cursor), pinch, + and − |
 | Pan | Drag with the middle or right button, or with the left on empty space; arrow keys |
 | Fold the desk or the ship's board | The mark at its corner, or its spine when folded; `[` and `]` (a press; with its drawer out, a press shuts the drawer) |
-| Pick up a paper, put it down | Click it on the desk; drag it by its paper; M the chart, A the gazetteer, N the notebook |
+| Pick up a paper, put it down | Click it on the desk; drag it by its paper; double-click the paper to put it down; M the chart, A the gazetteer, N the notebook |
 | Put a thing away | Drag it into the drawer (its bar, or `[` held, slides it out) or, a note or envelope, the bin; click a crumple to take it out |
 | See the whole ship | Home, or double-click empty space |
 | Pause | Space |

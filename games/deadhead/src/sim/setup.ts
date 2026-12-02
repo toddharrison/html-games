@@ -10,8 +10,9 @@ export type Background = keyof typeof BACKGROUNDS;
 export interface Setup {
   seed: string;
   applicant: {
-    /** Blank: the sector names the captain, in the start port's tongue. */
-    name: string;
+    /** The captain's first and last names; either left blank, the sector names it in the start port's tongue. */
+    given: string;
+    family: string;
     background: Background;
     /** Blank: she keeps the name she has. */
     shipName: string;
@@ -45,7 +46,7 @@ export interface Setup {
 export function presetSetup(seed: string): Setup {
   return {
     seed,
-    applicant: { name: '', background: 'mechanic', shipName: '', shipClass: 'dray' },
+    applicant: { given: '', family: '', background: 'mechanic', shipName: '', shipClass: 'dray' },
     sector: { size: 'standard', settled: 'standard', years: 200, temper: 'mixed', start: 'asLeft' },
     mode: 'free',
     terms: { credit: true, rates: 'usual', mortgage: 'usual' },
@@ -89,12 +90,17 @@ export const TERMS_OPTIONS = {
   rates: ['usual', 'kind', 'hard'],
 } as const;
 
-/** A form as saved before it had a Help, Terms, mode, or Trouble part: the slip on, the usual terms, Free and Clear (SPEC 4.5). */
+/**
+ * A form as saved before it had a Help, Terms, mode, or Trouble part: the slip on, the usual terms, Free and Clear
+ * (SPEC 4.5); before the name was in two (2026-12-01), the old one name dropped. The applicant's lines in a fixed order.
+ */
 export function withHelp(s: Setup): Setup {
+  const a: Partial<Setup['applicant']> = s.applicant ?? {};
   const terms = { credit: s.terms?.credit !== false, rates: TERMS_OPTIONS.rates.includes(s.terms?.rates as 'usual') ? s.terms!.rates : 'usual', mortgage: s.terms?.mortgage === 'crushing' ? 'crushing' : 'usual' } as const;
   return {
     ...s, terms, mode: s.mode === 'openSky' ? 'openSky' : 'free', trouble: { pirates: s.trouble?.pirates === 'many' ? 'many' : 'some' }, again: s.again === 'same' ? 'same' : 'fresh',
-    help: { slip: s.help?.slip !== false }, applicant: { ...s.applicant, shipClass: s.applicant?.shipClass ?? 'dray' },
+    help: { slip: s.help?.slip !== false },
+    applicant: { given: a.given ?? '', family: a.family ?? '', background: a.background ?? 'mechanic', shipName: a.shipName ?? '', shipClass: a.shipClass ?? 'dray' },
   };
 }
 
@@ -102,6 +108,17 @@ export function withHelp(s: Setup): Setup {
  * Is this form the preset's (apart from the seed and the applicant's names)? A changed form is custom (SPEC 4.5).
  * Skipping the slip changes no number, so it doesn't make a run custom.
  */
+/**
+ * The form exactly as printed (SPEC 4.5): nothing filled in, every line the Free and Clear preset's. The sector
+ * reference is the form's serial and doesn't count. Only such a form can be signed from the top (the quick start).
+ */
+export function asPrinted(s: Setup): boolean {
+  const p = presetSetup(s.seed);
+  const w = withHelp(s);
+  const lines = (x: Setup) => JSON.stringify([x.applicant, x.sector, x.mode, x.terms, x.trouble, x.help, x.again, x.tales ?? []]);
+  return lines(w) === lines(p);
+}
+
 export function isPreset(s: Setup): boolean {
   const w = withHelp(s);
   const p = w.mode === 'openSky' ? openSkySetup(s.seed) : presetSetup(s.seed);

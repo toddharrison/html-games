@@ -31,9 +31,9 @@ import { portOf } from '../src/sim/port.ts';
 import { STREAMS } from '../src/sim/rng.ts';
 
 describe('the mail: state and posts', () => {
-  it('a new run has its own stream, schema 15, and nothing of hers in the mail yet', () => {
+  it('a new run has its own stream, schema 16, and nothing of hers in the mail yet', () => {
     const s = newGame('mail-1');
-    expect(SCHEMA).toBe(15);
+    expect(SCHEMA).toBe(16);
     expect(STREAMS).toContain('mail');
     expect(s.ship.mail).toEqual([]);
     expect(s.mailContracts).toEqual([]);

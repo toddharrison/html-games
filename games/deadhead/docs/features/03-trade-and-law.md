@@ -37,7 +37,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
 - `sim/port.ts`: `arrive` (log, deliver, prices noted, the board, the post, the news, arrival events, autosave), `castOff` (the dock fee per started day, `DOCK_FEE` 20-120 by size, on account if short), `startWait` (pass time 1-168 h in lapse), `supplyOffer`/`buySupply` (fuel and rations at the market's price a unit, from its stock, to the room aboard), `newsHere` (the run's news reaches a port after as many days as the lanes between).
 - Port business (buy, sell, supply, take, pay) is done ashore: the captain at the airlock (`commands.ts` `ashore`). The lock's menu: Go ashore; the Ashore button walks there.
 - The bunkering reserve (Q22, M1b follow-up · 559b1f8): `supplyOffer` returns `reserve` when the market's fuel is under a ton: `BUNKER_PRICE_PERCENT` 300 of the base price plus the spread (about 33 a unit), as much as she holds, not taken from the stock. Rations have none. `tests/port.test.ts`.
-- The port's papers (`ui/port.ts`): Dock office (fee, fuel, rations, the sheet slip (§29), pass time, the news board), Market board (chalked prices, buy 1/5, sell 1/all, remembered prices from elsewhere, faded and blurred by age), Job board (§24), Lender (§25), and once found, Back room (§29). Closes when the captain walks away.
+- The port's papers (`ui/port.ts`): Dock office (fee, fuel, rations, the sheet slip (§29), pass time, the news board), Market board (chalked prices, buy 1/5, sell 1/all, remembered prices from elsewhere, faded and blurred by age), Job board (§24), Post office (§89, since M5+; its own tab since 2026-12-01), Lender (§25), and once found, Back room (§29). Closes when the captain walks away.
 
 ## 24. Jobs
 `M1b · 413a414 · playtest: pending · SPEC 7.1, 7.4, 6.7, 4.5`

@@ -1,12 +1,13 @@
-// The lender's application (SPEC 4.5, 18.6): the run's setup as a loan form. Part A is the applicant,
-// Part B the sector, Part C the terms (further credit and its rates, SPEC 7.3), Part D help (the shipper's slip
-// with the first job, or skip it). "Sign here" at the top takes the preset at once; the bottom submits the form as
+// The lender's application (SPEC 4.5, 18.6): the run's setup as a loan form. Part A is the applicant, Part B the
+// ship, Part C the sector, Part D the terms (the mode, further credit and its rates, SPEC 7.3), Part E help (the
+// shipper's slip with the first job, or skip it), F trouble and G after the last captain once unlocked. "Sign as
+// printed" at the top is the quick start, for a form nobody has touched; "Sign form" at the foot signs it as
 // filled in. The sector's reference (the seed) and the form's code are shown together so a setup can be
 // passed on. The UI only builds a Setup; the platform remembers it and starts the run.
 
 import { say } from '../content/text/text.ts';
 import { BACKGROUNDS, OPEN_BACKGROUNDS } from '../content/start.ts';
-import { SECTOR_OPTIONS, TERMS_OPTIONS, isPreset, openSkySetup, presetSetup, sectorFromCode, setupCode, withHelp, type Background, type Setup } from '../sim/setup.ts';
+import { SECTOR_OPTIONS, TERMS_OPTIONS, asPrinted, isPreset, presetSetup, sectorFromCode, setupCode, withHelp, type Background, type Setup } from '../sim/setup.ts';
 
 export interface SetupForm {
   root: HTMLElement;
@@ -47,10 +48,13 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
   if (o.version) el('div', 'form-edition', head, say('form.edition', { version: o.version }));
   el('h1', '', head, say('form.title'));
   el('p', 'to', head, say('form.to'));
+  // The quick start (SPEC 4.5): signed from the top only while nothing on the form is filled in or changed.
+  // The button sits on its signature line, as at the foot, and gives way to the scrawl written there.
   const quick = el('div', 'sign-here', head);
-  const signHere = el('button', 'sign', quick, say('form.signHere'));
+  const quickLine = el('div', 'sig-line', quick);
+  const signHere = el('button', 'sign on-line', quickLine, say('form.signHere'));
   signHere.type = 'button';
-  el('span', 'note', quick, say('form.signHereNote'));
+  const quickNote = el('span', 'note', quick, say('form.signHereNote'));
   const stamp = el('div', 'stamp-mark', head);
   if (o.register) {
     const reg = el('button', 'small register-link', head, say('form.register', { n: legacy.runs }));
@@ -84,23 +88,37 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
   // Part A: the applicant.
   const a = el('fieldset', 'part', sheet);
   el('legend', '', a, say('form.partA'));
-  const nameIn = el('input', 'line', field(a, say('form.name')));
-  nameIn.placeholder = say('form.namePh');
-  nameIn.value = form.applicant.name;
-  nameIn.maxLength = 40;
-  nameIn.addEventListener('input', () => (form.applicant.name = nameIn.value));
+  // The captain's names, first and last (the game keeps them apart); either left blank, the port names it.
+  const names = el('div', 'field-row', a);
+  for (const part of ['given', 'family'] as const) {
+    const input = el('input', 'line', field(names, say(`form.${part}`)));
+    input.placeholder = say('form.namePh');
+    input.value = form.applicant[part];
+    input.maxLength = 24;
+    input.addEventListener('input', () => {
+      form.applicant[part] = input.value;
+      refresh();
+    });
+  }
   const bgs = (Object.keys(BACKGROUNDS) as Background[]).filter((b) => (OPEN_BACKGROUNDS as readonly string[]).includes(b) || has(`bg.${b}`));
   radios(field(a, say('form.background')), 'background', bgs, (v) => say(`background.${v}`), (v) => say(`background.${v}.note`), () => form.applicant.background, (v) => (form.applicant.background = v));
-  const shipF = field(a, say('form.shipName'));
+
+  // Part B: the ship (SPEC 4.5): her name and her class, apart from the one who'll command her.
+  const sp = el('fieldset', 'part', sheet);
+  el('legend', '', sp, say('form.partShip'));
+  const shipF = field(sp, say('form.shipName'));
   const shipIn = el('input', 'line', shipF);
   shipIn.placeholder = say('form.shipNamePh');
   shipIn.value = form.applicant.shipName;
   shipIn.maxLength = 32;
-  shipIn.addEventListener('input', () => (form.applicant.shipName = shipIn.value));
+  shipIn.addEventListener('input', () => {
+    form.applicant.shipName = shipIn.value;
+    refresh();
+  });
   el('div', 'note', shipF, say('form.shipNameNote'));
-  radios(field(a, say('form.class')), 'class', (has('class.bullock') ? ['dray', 'whippet', 'bullock'] : ['dray', 'whippet']) as ('dray' | 'whippet' | 'bullock')[], (v) => say(`class.${v}`), (v) => say(`class.${v}.note`), () => form.applicant.shipClass, (v) => (form.applicant.shipClass = v));
+  radios(field(sp, say('form.class')), 'class', (has('class.bullock') ? ['dray', 'whippet', 'bullock'] : ['dray', 'whippet']) as ('dray' | 'whippet' | 'bullock')[], (v) => say(`class.${v}`), (v) => say(`class.${v}.note`), () => form.applicant.shipClass, (v) => (form.applicant.shipClass = v));
 
-  // Part B: the sector.
+  // Part C: the sector.
   const b = el('fieldset', 'part', sheet);
   el('legend', '', b, say('form.partB'));
   const seedF = field(b, say('form.seed'));
@@ -136,11 +154,11 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
   const sectorBox = el('div', 'sector-options', b);
   const rebuild = () => {
     sectorBox.replaceChildren();
-    radios(field(sectorBox, say('form.size')), 'size', SECTOR_OPTIONS.size, (v) => say(`option.size.${v}`), () => '', () => form.sector.size, (v) => (form.sector.size = v));
-    radios(field(sectorBox, say('form.settled')), 'settled', SECTOR_OPTIONS.settled, (v) => say(`option.settled.${v}`), () => '', () => form.sector.settled, (v) => (form.sector.settled = v));
-    radios(field(sectorBox, say('form.years')), 'years', SECTOR_OPTIONS.years, (v) => say(`option.years.${v}`), () => '', () => form.sector.years as 100 | 200 | 300, (v) => (form.sector.years = v));
-    radios(field(sectorBox, say('form.temper')), 'temper', SECTOR_OPTIONS.temper, (v) => say(`option.temper.${v}`), () => '', () => form.sector.temper, (v) => (form.sector.temper = v));
-    radios(field(sectorBox, say('form.start')), 'start', SECTOR_OPTIONS.start, (v) => say(`option.start.${v}`), () => '', () => form.sector.start, (v) => (form.sector.start = v));
+    radios(field(sectorBox, say('form.size')), 'size', SECTOR_OPTIONS.size, (v) => say(`option.size.${v}`), (v) => say(`option.size.${v}.note`), () => form.sector.size, (v) => (form.sector.size = v));
+    radios(field(sectorBox, say('form.settled')), 'settled', SECTOR_OPTIONS.settled, (v) => say(`option.settled.${v}`), (v) => say(`option.settled.${v}.note`), () => form.sector.settled, (v) => (form.sector.settled = v));
+    radios(field(sectorBox, say('form.years')), 'years', SECTOR_OPTIONS.years, (v) => say(`option.years.${v}`), (v) => say(`option.years.${v}.note`), () => form.sector.years as 100 | 200 | 300, (v) => (form.sector.years = v));
+    radios(field(sectorBox, say('form.temper')), 'temper', SECTOR_OPTIONS.temper, (v) => say(`option.temper.${v}`), (v) => say(`option.temper.${v}.note`), () => form.sector.temper, (v) => (form.sector.temper = v));
+    radios(field(sectorBox, say('form.start')), 'start', SECTOR_OPTIONS.start, (v) => say(`option.start.${v}`), (v) => say(`option.start.${v}.note`), () => form.sector.start, (v) => (form.sector.start = v));
   };
   rebuild();
 
@@ -151,7 +169,7 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
   radios(field(tm, say('form.mode')), 'mode', ['free', 'openSky'] as const, (v) => say(`mode.${v}`), (v) => say(`mode.${v}.note`), () => form.mode, (v) => (form.mode = v));
   if (has('terms.crushing')) radios(field(tm, say('form.mortgage')), 'mortgage', ['usual', 'crushing'] as const, (v) => say(`option.mortgage.${v}`), (v) => say(`option.mortgage.${v}.note`), () => form.terms.mortgage, (v) => (form.terms = { ...form.terms, mortgage: v }));
   radios(field(tm, say('form.credit')), 'credit', ['on', 'off'] as const, (v) => say(v === 'on' ? 'form.creditOn' : 'form.creditOff'), (v) => say(v === 'on' ? 'form.creditOn.note' : 'form.creditOff.note'), () => (form.terms.credit ? 'on' : 'off'), (v) => (form.terms = { ...form.terms, credit: v === 'on' }));
-  radios(field(tm, say('form.rates')), 'rates', TERMS_OPTIONS.rates, (v) => say(`option.rates.${v}`), () => '', () => form.terms.rates, (v) => (form.terms = { ...form.terms, rates: v }));
+  radios(field(tm, say('form.rates')), 'rates', TERMS_OPTIONS.rates, (v) => say(`option.rates.${v}`), (v) => say(`option.rates.${v}.note`), () => form.terms.rates, (v) => (form.terms = { ...form.terms, rates: v }));
 
   // Part D: help. Skipping the slip keeps the first job; it changes no number, so the form stays the usual.
   const c = el('fieldset', 'part', sheet);
@@ -171,9 +189,14 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
     radios(field(ag, say('form.again')), 'again', (legacy.same ? ['fresh', 'same'] : ['fresh']) as ('fresh' | 'same')[], (v) => say(`option.again.${v}`), (v) => say(`option.again.${v}.note`), () => form.again, (v) => (form.again = v));
   }
 
+  // The foot: the applicant's signature, written in as the form is signed (SPEC 4.5, 18.6).
   const foot = el('div', 'sheet-foot', sheet);
-  const submit = el('button', 'sign', foot, say('form.submit'));
+  const sigBox = el('div', 'signature-box', foot);
+  const footLine = el('div', 'sig-line', sigBox);
+  // The button sits on the line where the signature goes; signing, it gives way to the name written there.
+  const submit = el('button', 'sign on-line', footLine, say('form.submit'));
   submit.type = 'button';
+  el('div', 'sig-label', sigBox, say('form.signature'));
   el('p', 'note', foot, say('form.footer'));
 
   const refresh = () => {
@@ -182,17 +205,63 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
     stamp.textContent = say(preset ? 'form.usual' : 'form.custom');
     stamp.title = preset ? '' : say('form.customNote');
     stamp.classList.toggle('custom', !preset);
+    // Filled in or changed at all: the top gives way to a pointer to the foot.
+    const printed = asPrinted(form);
+    signHere.hidden = !printed;
+    quickLine.hidden = !printed;
+    quickNote.textContent = say(printed ? 'form.signHereNote' : 'form.filledIn');
   };
   refresh();
 
-  signHere.addEventListener('click', () => {
-    const p = form.mode === 'openSky' ? openSkySetup(form.seed) : presetSetup(form.seed);
-    p.applicant.name = form.applicant.name;
-    p.help = { ...form.help };
-    p.again = form.again;
-    o.sign(p);
-  });
-  submit.addEventListener('click', () => o.sign(JSON.parse(JSON.stringify(form)) as Setup));
+  /** Write the signature on a line (the captain's name, or a hurried scrawl if blank), then sign. */
+  let signing = false;
+  const signOn = (line: HTMLElement, setup: Setup) => {
+    if (signing) return;
+    signing = true;
+    signHere.disabled = true;
+    submit.disabled = true;
+    line.replaceChildren(signature(`${setup.applicant.given.trim()} ${setup.applicant.family.trim()}`.trim()));
+    const quickly = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.setTimeout(() => o.sign(setup), quickly ? 200 : SIGNING_MS);
+  };
+  signHere.addEventListener('click', () => signOn(quickLine, presetSetup(form.seed)));
+  submit.addEventListener('click', () => signOn(footLine, JSON.parse(JSON.stringify(form)) as Setup));
 
   return { root, close: () => root.remove() };
 }
+
+/** How long the pen takes over a signature before the form goes in, ms. */
+const SIGNING_MS = 1400;
+
+/**
+ * A signature, drawn as it is written (SPEC 4.5): the name in a hand, uncovered left to right; or, with no name
+ * (the port names the captain after signing), a scrawl of loops and a tail, traced as a pen would.
+ */
+function signature(name: string): HTMLElement {
+  if (name) {
+    const sig = document.createElement('span');
+    sig.className = 'signature';
+    sig.textContent = name;
+    return sig;
+  }
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 220 44');
+  svg.setAttribute('class', 'signature scrawl');
+  // A few loops of uneven height, then a tail: a hand in a hurry. UI randomness: it is only ink.
+  let d = 'M 6 30';
+  let x = 6;
+  for (let i = 0; i < 6; i++) {
+    const h = 10 + Math.random() * 16;
+    const w = 14 + Math.random() * 12;
+    d += ` C ${x + w * 0.2} ${30 - h}, ${x + w * 0.9} ${30 - h}, ${x + w * 0.5} 32 S ${x + w * 0.6} ${36 + Math.random() * 4}, ${x + w} 28`;
+    x += w;
+  }
+  d += ` Q ${x + 18} 18, ${Math.min(214, x + 30)} 34`;
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('pathLength', '100');
+  svg.appendChild(path);
+  return svg as unknown as HTMLElement;
+}
+

@@ -84,10 +84,6 @@ export function createSlip(face: HTMLElement, host: HTMLElement, on: { chart(pla
       if (step === next) el('div', 'slip-hint', li, say(`slip.hint.${step}`));
     });
     el('p', 'slip-sign', paper, next ? say('slip.sign') : say('slip.done'));
-    el('button', 'small slip-down', paper, say('slip.down')).addEventListener('click', () => {
-      on.picked(false);
-      redraw();
-    });
   };
 
   return {

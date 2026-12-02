@@ -11,6 +11,7 @@ import { FIRST_JOB, SLIP_STEPS, type SlipStep } from '../content/tutorial.ts';
 import { estimate, routeBetween } from './course.ts';
 import { fixture, type Plan as DeckPlan } from './deck.ts';
 import { daysOf, deadlineFor, giverAt, settle, withEdge } from './jobs.ts';
+import { lawWaiting } from './inspection.ts';
 import { addLog } from './log.ts';
 import { GOOD_INDEX, lawAt, market } from './market.ts';
 import type { FirstJob, GameState, Job } from './state.ts';
@@ -141,7 +142,8 @@ export function firstJobStep(s: GameState, plan: DeckPlan): void {
   const f = s.first;
   if (!f) return;
   const job = f.job;
-  if (!f.handed && s.ship.docked === job.to && captainAt(s, plan, 'lock')) {
+  // Customs first (SPEC 13.4): nothing is handed over while the declaration or the inspectors are about.
+  if (!f.handed && s.ship.docked === job.to && !lawWaiting(s) && captainAt(s, plan, 'lock')) {
     f.handed = true;
     const j = s.contracts.find((x) => x.id === job.id);
     if (j) settle(s, j);
@@ -154,8 +156,29 @@ export function firstJobStep(s: GameState, plan: DeckPlan): void {
   tick(s, 'bill', s.flight !== null && s.plan !== null);
   tick(s, 'fault', s.ship.components.some((c) => c.patches > 0));
   tick(s, 'dock', s.ship.docked === job.to && s.flights > 0);
+  tick(s, 'customs', s.ship.docked === job.to && s.flights > 0 && !lawWaiting(s));
   tick(s, 'handOver', f.handed);
   tick(s, 'hire', s.people.some((p) => p.role === 'crew'));
+}
+
+/** Docked at the first cargo's port (sim/port.ts `arrive`): ticked at once, before customs stop the clock. */
+export function firstJobDocked(s: GameState): void {
+  const f = s.first;
+  if (f && s.ship.docked === f.job.to && s.flights > 0) tick(s, 'dock', true);
+}
+
+/** Customs' first look is the lesson (SPEC 18.6): the declaration at the first cargo's port while the slip is out. */
+export function customsLesson(s: GameState, place: number): boolean {
+  return firstCargoChecked(s, place) && !s.first!.slip!.away;
+}
+
+/**
+ * Customs look at a new master's first cargo (SPEC 13.4, 18.6): docking with it at its port while the slip is out
+ * to be learned from, the check comes for sure, so the slip's step shows the declaration and the inspectors once.
+ */
+export function firstCargoChecked(s: GameState, place: number): boolean {
+  const f = s.first;
+  return !!f?.slip && !f.handed && f.job.to === place && !stepDone(s, 'customs');
 }
 
 /** The job board read ashore, once the cargo is handed over (a command, so the sim sees it). False if nothing to tick. */

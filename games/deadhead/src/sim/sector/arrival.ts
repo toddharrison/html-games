@@ -17,12 +17,11 @@ export function arrive(s: Sector, setup: Setup, names: RngState, history: RngSta
   for (const sh of s.ships) for (const n of sh.names) w.used[n.name.toLowerCase()] = 1;
   const id = newPerson(w, { home: st.port, trade: 'captain', age: START.captainAge, lean: ['stubborn', 'brave'] });
   const p = s.people[id]!;
-  const typed = setup.applicant.name.trim();
-  if (typed) {
-    const at = typed.lastIndexOf(' ');
-    p.given = at > 0 ? typed.slice(0, at) : typed;
-    p.family = at > 0 ? typed.slice(at + 1) : '';
-  }
+  // Her names as the form has them; either left blank is the sector's, in the start port's tongue.
+  const given = setup.applicant.given.trim();
+  const family = setup.applicant.family.trim();
+  if (given) p.given = given;
+  if (family) p.family = family;
   const ship = s.ships[st.ship]!;
   const e = record(
     w,

@@ -88,7 +88,9 @@ export function startApp(root: HTMLElement): void {
 function applicationForm(root: HTMLElement, notice: string | null): void {
   const store = pageStore();
   const last = loadLastSetup(store);
-  const initial: Setup = last ? { ...last, seed: freshSeed() } : presetSetup(freshSeed());
+  // Every new form is the form as printed, with a new reference (SPEC 4.5): only the shipper's instructions, kept
+  // or skipped, are remembered (4.5.1).
+  const initial: Setup = { ...presetSetup(freshSeed()), help: { ...(last?.help ?? presetSetup('').help) } };
   const legacy = loadLegacy(store);
   const form = openSetupForm(root, initial, {
     freshSeed,
@@ -292,6 +294,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       place: (screenLayout.papers[item] ??= { x: -1, y: -1 }),
       keep: keepLayout,
       dropOn: (where) => desk.put(item, where),
+      putDown: () => paperOf(item).close(),
     });
   }
   // The application for an advance (SPEC 7.3) lies over everything while it is out, the port's papers too.

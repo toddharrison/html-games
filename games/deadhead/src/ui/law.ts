@@ -5,6 +5,7 @@
 
 import { GOODS, type Good } from '../content/goods.ts';
 import { say } from '../content/text/text.ts';
+import { customsLesson } from '../sim/firstJob.ts';
 import type { Command, GameState } from '../sim/state.ts';
 import { sayIn } from './words.ts';
 
@@ -63,8 +64,27 @@ export function createNoticePaper(host: HTMLElement, command: (cmd: Command) => 
   };
   const declaration = (s: GameState) => {
     const i = s.law.inspection!;
+    // The shipper's slip teaches it on the first delivery (SPEC 18.6): a pencilled line, and the button it needs ringed.
+    const lesson = customsLesson(s, i.place);
     el('div', 'stamp-mark big declaration', paper, say('declare.title'));
-    el('p', '', paper, sayIn(s, 'declare.place', { place: `#l${i.place}`, gov: `#g${i.polity}` }));
+    el('p', '', paper, sayIn(s, i.stage === 'declare' ? 'declare.place' : 'declare.placeSigned', { place: `#l${i.place}`, gov: `#g${i.polity}` }));
+    if (i.stage === 'called') {
+      // Signed, and they mean to look: what she put her name to, and how she lets them.
+      const listed = i.declared.map((g) => say(`good.${g}`)).join(', ');
+      el('p', '', paper, listed ? say('declare.signed', { goods: listed }) : say('declare.signedNothing'));
+      el('p', '', paper, say('declare.called'));
+      if (lesson) el('p', 'slip-hint declare-lesson', paper, say('declare.lesson.called'));
+      const row = el('div', 'button-row', paper);
+      const answer = (a: 'comply' | 'bluff' | 'bribe') => command({ c: 'declare', goods: i.declared, answer: a });
+      const comply = el('button', 'sign', row, say('declare.let'));
+      comply.classList.toggle('hinted', lesson);
+      comply.addEventListener('click', () => answer('comply'));
+      el('button', 'small', row, say('declare.talk', { odds: i.bluffOdds })).addEventListener('click', () => answer('bluff'));
+      const b = el('button', 'small', row, say('declare.envelope', { sum: marks(i.bribe), odds: i.bribeOdds }));
+      b.disabled = i.bribe > s.money;
+      b.addEventListener('click', () => answer('bribe'));
+      return;
+    }
     if (i.stage !== 'declare') {
       el('p', 'note', paper, say('declare.aboard'));
       return;
@@ -84,13 +104,10 @@ export function createNoticePaper(host: HTMLElement, command: (cmd: Command) => 
       el('span', 'note', row, ` (${say(open ? 'declare.open' : 'declare.hidden')})`);
     }
     el('p', 'note', paper, say('declare.warn'));
-    const row = el('div', 'button-row', paper);
-    const sign = (answer: 'comply' | 'bluff' | 'bribe') => command({ c: 'declare', goods: GOODS.filter((g) => ticked.has(g)), answer });
-    el('button', 'sign', row, say('declare.comply')).addEventListener('click', () => sign('comply'));
-    el('button', 'small', row, say('declare.bluff', { odds: i.bluffOdds })).addEventListener('click', () => sign('bluff'));
-    const b = el('button', 'small', row, say('declare.bribe', { sum: marks(i.bribe), odds: i.bribeOdds }));
-    b.disabled = i.bribe > s.money;
-    b.addEventListener('click', () => sign('bribe'));
+    if (lesson) el('p', 'slip-hint declare-lesson', paper, say('declare.lesson.sign'));
+    const sign = el('button', 'sign', paper, say('declare.sign'));
+    sign.classList.toggle('hinted', lesson);
+    sign.addEventListener('click', () => command({ c: 'declare', goods: GOODS.filter((g) => ticked.has(g)), answer: 'sign' }));
   };
   const collectors = (s: GameState) => {
     const c = s.law.collector!;
@@ -112,7 +129,7 @@ export function createNoticePaper(host: HTMLElement, command: (cmd: Command) => 
     update(s) {
       const key = paperKey(s);
       // The inspectors at work aboard: the paper steps aside so they can be watched.
-      if (!key || (s.law.inspection && s.law.inspection.stage !== 'declare' && !s.law.notice)) {
+      if (!key || (s.law.inspection && s.law.inspection.stage !== 'declare' && s.law.inspection.stage !== 'called' && !s.law.notice)) {
         root.hidden = true;
         shown = '';
         return;

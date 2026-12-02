@@ -10,8 +10,9 @@ Part of [13-law.md](13-law.md). Every number is *(tuning)*, in `src/content/law.
 - **Notices** (18.6): wanted or hunted by an authority with a port in this system, her bill is on the dock office's sheet slip; hands in that system ask 25% more (wage and share).
 
 ## The inspection at a berth (13.4, 13.5)
-- At a port under a government only: the M1b+ chance (5% + 10% a point of strictness + 10% a point of standing, 5-95%; wanted: certain). Wanted (and no forged registry): **arrested on contact**, what is in plain sight charged and seized.
-- Else **the declaration**: a paper listing the goods aboard, the open hold's ticked; the captain ticks what she declares and signs with an answer:
+- At a port under a government only, **at every berth** (user, 2026-12-02): **the declaration**, a paper listing the goods aboard, the open hold's ticked; the captain ticks what she declares and signs it. A free port asks for none.
+- **The check**, rolled as the paper is handed over and shown only once it is signed: the M1b+ chance (5% + 10% a point of strictness + 10% a point of standing, 5-95%; wanted: certain; a new master's first cargo with the shipper's slip out: certain, SPEC 4.5.1). Not checked: stamped and waved through on her word, lie and all. Wanted (and no forged registry): **arrested on contact**, what is in plain sight charged and seized.
+- Checked, they read it over and **mean to come aboard**, and she answers (the goods as signed):
   - **Comply**: the inspectors come aboard.
   - **Bluff**: Talking, 50% + 15% a level of Talking over strictness (+10% the smuggler), 5-95%. Believed: they read the declaration only (declared banned goods are charged and seized; nothing else is looked at). Not: thoroughness +1, aboard.
   - **Bribe**: an envelope of 150 + 100 a point of strictness; taken at 10% + 15% a point of corruption (the port's far-from-capital too) + 10% a level of Talking − 10% a point of strictness, 5-95%: waved through, nothing looked at. Refused: a charge (*offering a bribe*, 2), thoroughness +1, aboard. The money goes only if it is taken.

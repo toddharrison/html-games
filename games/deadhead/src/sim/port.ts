@@ -9,6 +9,7 @@ import { collectPost } from './debt.ts';
 import { rollArrival } from './events.ts';
 import { deliver, makeBoard } from './jobs.ts';
 import { impound } from './law.ts';
+import { firstCargoChecked, firstJobDocked } from './firstJob.ts';
 import { inspectAtBerth, lawWaiting } from './inspection.ts';
 import { collectorsAtBerth } from './collectors.ts';
 import { arriveTakenIn } from './boarding.ts';
@@ -37,12 +38,13 @@ export function arrive(s: GameState, place: number): void {
   s.clock.pace = 'action';
   s.plan = null;
   addLog(s, 'log.arrive', { place: `#l${place}` });
+  firstJobDocked(s);
   // A tow is paid for (SPEC 8.7).
   settleTow(s);
   // Taken in by the law under way (M4b): the arrest here; else the inspection at the berth, before anything is
   // handed over (SPEC 13.4); delivery waits for it.
   if (s.law.escort) arriveTakenIn(s);
-  else inspectAtBerth(s);
+  else inspectAtBerth(s, firstCargoChecked(s, place));
   if (!lawWaiting(s)) berthBusiness(s);
   remember(s);
   makeBoard(s);

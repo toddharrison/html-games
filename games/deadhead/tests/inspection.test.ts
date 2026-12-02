@@ -8,6 +8,7 @@ import { COMPARTMENT, LAW, PAPERS, SEARCH } from '../src/content/law.ts';
 import { DAY } from '../src/content/tuning.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { courseRefused } from '../src/sim/course.ts';
+import { firstCargoChecked } from '../src/sim/firstJob.ts';
 import { findChance, inspectAtBerth } from '../src/sim/inspection.ts';
 import { addCharge, authoritiesAt, authorityHere, fineAt, lawDay, noticeHere, standing, standingAt } from '../src/sim/law.ts';
 import { GOOD_INDEX, lawAt, market } from '../src/sim/market.ts';
@@ -106,6 +107,49 @@ describe('the inspection at a berth (SPEC 13.4, 13.5)', () => {
     expect(s.law.notice!.lied).toBe(true);
     expect(s.law.notice!.sum).toBe(2 + 2);
     expect(s.ship.cargo.some((l) => l.good === good)).toBe(false);
+  });
+
+  it('every berth under a government brings the declaration; customs not looking, it is taken on her word, lie and all', () => {
+    const { s, good } = ashoreAt('insp-3');
+    s.ship.cargo.push({ good, tons: 2, job: -1, cost: 10 });
+    inspectAtBerth(s);
+    const i = s.law.inspection!;
+    expect(i.stage).toBe('declare');
+    // Whether they look is rolled when it is handed over; here they don't.
+    i.check = false;
+    const before = s.tally.inspections;
+    expect(applyCommand(s, { c: 'declare', goods: [], answer: 'sign' })).toBe(true);
+    expect(s.law.inspection).toBeNull();
+    expect(s.law.notice).toBeNull();
+    expect(s.ship.cargo.some((l) => l.good === good)).toBe(true);
+    expect(s.tally.inspections).toBe(before);
+    expect(s.log.at(-1)!.key).toBe('log.wavedThrough');
+  });
+
+  it('checked, the signature brings them to the lock, and the answer is given then on what she signed', () => {
+    const { s, good } = ashoreAt('insp-1');
+    s.ship.cargo.push({ good, tons: 2, job: -1, cost: 10 });
+    inspectAtBerth(s, true);
+    expect(applyCommand(s, { c: 'declare', goods: [good], answer: 'sign' })).toBe(true);
+    expect(s.law.inspection).toMatchObject({ stage: 'called', declared: [good], party: [] });
+    expect(s.log.at(-1)!.key).toBe('log.inspection');
+    // Signed once; the goods can't be changed now.
+    expect(applyCommand(s, { c: 'declare', goods: [good], answer: 'sign' })).toBe(false);
+    expect(applyCommand(s, { c: 'wait', hours: 1 })).toBe(false);
+    expect(applyCommand(s, { c: 'declare', goods: [], answer: 'comply' })).toBe(true);
+    expect(s.law.inspection!.declared).toEqual([good]);
+    expect(s.law.inspection!.party.length).toBe(2);
+    done(s);
+    expect(s.law.notice).toMatchObject({ lied: false, sum: 2 });
+  });
+
+  it('a new master\'s first cargo is looked at, while the shipper\'s slip is out', () => {
+    const s = newGame('insp-4');
+    const to = s.first!.job.to;
+    expect(firstCargoChecked(s, to)).toBe(true);
+    expect(firstCargoChecked(s, s.first!.job.from)).toBe(false);
+    s.first!.slip = null;
+    expect(firstCargoChecked(s, to)).toBe(false);
   });
 
   it('declared honestly, banned goods are charged but not lied about', () => {

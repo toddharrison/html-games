@@ -50,7 +50,7 @@ export function answerLaw(h: Hands): boolean {
   if (s.fight) return answerFight(h);
   if (s.boarding) return answerBoarding(h);
   const i = s.law.inspection;
-  if (i?.stage === 'declare') return h.issue({ c: 'declare', goods: GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g && (!h.smuggler || l.hidden === undefined))), answer: 'comply' });
+  if (i?.stage === 'declare' || i?.stage === 'called') return h.issue({ c: 'declare', goods: GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g && (!h.smuggler || l.hidden === undefined))), answer: 'comply' });
   if (i) {
     wait(h, () => !s.law.inspection, 200000);
     return true;

@@ -76,7 +76,8 @@ const wheel = async (deck, x, y, notches) => {
   })()`);
 };
 const key = (k) => b.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true }))`);
-const tab = (i) => b.evaluate(`[...document.querySelectorAll('.port-panel .tab')][${i}].click()`);
+/** A tab of the port's papers, by name: dock, market, jobs, post, lender, hall, bar, yard, outfitter, back. */
+const tab = (name) => b.evaluate(`document.querySelector('.port-panel .tab[data-tab="${name}"]').click()`);
 const papersShut = () => b.evaluate("document.querySelector('.overlay.port-panel')?.hidden !== false");
 /** The port's papers: the Ashore button walks her to the airlock, or opens them if she is there. */
 const papers = async () => {
@@ -116,12 +117,14 @@ const waitFast = async (expr, ms = 60000) => {
 };
 const lockSpot = () => b.evaluate("window.deadhead.spot('lock')");
 
-/** Customs at a berth (SPEC 13.4): the declaration signed with everything ticked and the inspectors waited out; a notice read. */
+/** Customs at a berth (SPEC 13.4): the declaration signed with everything ticked, the inspectors let aboard and waited out; a notice read. */
 const clearLaw = async () => {
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < 6; k++) {
     if (!(await b.evaluate('!!window.deadhead?.state'))) return;
-    if (await state("s.law.inspection?.stage === 'declare'")) {
+    if (await state("s.law.inspection?.stage === 'declare' || s.law.inspection?.stage === 'called'")) {
       await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+      await waitFast("window.deadhead.state().law.inspection?.stage !== 'declare'", 60000);
+      if (await state("s.law.inspection?.stage === 'called'")) continue;
       await waitFast('!window.deadhead.state().law.inspection', 60000);
     } else if (await state('!!s.law.notice')) {
       await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
@@ -151,7 +154,7 @@ const SECTIONS = [
       await b.waitFor('document.querySelector(".application")');
       await b.evaluate(`(() => { const i = document.querySelector('input.seed'); i.value = ${JSON.stringify(seed)}; i.dispatchEvent(new Event('input')); })()`);
       await shot('application');
-      await b.evaluate("document.querySelectorAll('.application fieldset')[2]?.scrollIntoView()");
+      await b.evaluate("document.querySelectorAll('.application fieldset')[3]?.scrollIntoView()");
       await shot('application-help');
       await b.evaluate("document.querySelector('.sign-here button.sign').click()");
       // The clerk looks it up: part way, then skipped to the present.
@@ -216,7 +219,7 @@ const SECTIONS = [
       await menu('Go ashore');
       await waitFast("!document.querySelector('.overlay.port-panel').hidden", 30000);
       await shot('port-dock');
-      await tab(1);
+      await tab('market');
       await shot('port-market');
       // The back room (SPEC 6, 13; 18.6): a pencilled note in the market board's margin, where a good is banned.
       const margin = await b.evaluate("(() => { const x = document.querySelector('.port-panel .margin-note button'); x?.click(); return !!x; })()");
@@ -225,7 +228,7 @@ const SECTIONS = [
         await sleep(300);
         await shot('port-backroom');
       } else console.log('no back room at the start port');
-      await tab(2);
+      await tab('jobs');
       await shot('port-jobs');
       // A job going the first job's way is taken too (anything else would be left undone).
       const along = await b.evaluate(`(() => {
@@ -239,7 +242,7 @@ const SECTIONS = [
         await sleep(300);
         await shot('port-job-taken');
       } else console.log("nothing on the board goes the first job's way");
-      await tab(3);
+      await tab('lender');
       await shot('port-lender');
       await closePapers();
     },
@@ -314,6 +317,17 @@ const SECTIONS = [
       await sleep(400);
       await shot('docked');
       console.log(`slip: next is "${await slipNext()}"`);
+      // Customs at the first cargo's port (SPEC 13.4, 18.6): the declaration with the shipper's pencil, signed; they look.
+      await b.waitFor("window.deadhead.state().law.inspection?.stage === 'declare'", 10000);
+      await shot('declaration');
+      await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+      await b.waitFor("window.deadhead.state().law.inspection?.stage === 'called'", 10000);
+      await shot('customs-called');
+      await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+      await waitFast("window.deadhead.state().law.inspection?.stage === 'search' && window.deadhead.state().law.inspection.look > 0", 60000);
+      await shot('inspectors-aboard');
+      await waitFast('!window.deadhead.state().law.inspection', 120000);
+      console.log(`customs: ${await state("JSON.stringify(s.log.slice(-4).map((l) => l.key))")}; next is "${await slipNext()}"`);
     },
   },
   {
@@ -338,14 +352,14 @@ const SECTIONS = [
       await menu('Go ashore');
       await waitFast("!document.querySelector('.overlay.port-panel').hidden", 30000);
       await b.waitFor('window.deadhead.state().first.handed', 10000);
-      await tab(0);
+      await tab('dock');
       await sleep(300);
       await shot('slip-handed');
-      await tab(2);
-      await b.waitFor('window.deadhead.state().first.slip.done[7]', 10000);
+      await tab('jobs');
+      await b.waitFor('window.deadhead.state().first.slip.done[8]', 10000);
       await sleep(300);
       await shot('slip-board');
-      await tab(4);
+      await tab('hall');
       await sleep(200);
       await shot('slip-hall');
       await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Sign for a wage') && !x.disabled)?.click()");
@@ -353,7 +367,7 @@ const SECTIONS = [
       await closePapers();
       await sleep(1200);
       await shot('slip-done');
-      console.log(`slip: ${await state('s.first.slip.done.filter((d) => d).length')} of 9 ticked; handed ${await state('s.first.handed')}; crew ${await state("s.people.filter((p) => p.role === 'crew').length")}`);
+      console.log(`slip: ${await state('s.first.slip.done.filter((d) => d).length')} of 10 ticked; handed ${await state('s.first.handed')}; crew ${await state("s.people.filter((p) => p.role === 'crew').length")}`);
       // Docking autosaved: a reload resumes the run where it was.
       await b.goto(base);
       await b.waitFor('window.deadhead');
@@ -395,7 +409,7 @@ const SECTIONS = [
         await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
         await b.evaluate("window.deadhead.cheat({ k: 'money', amount: 5000 })");
         await papers();
-        await tab(0);
+        await tab('dock');
         await b.evaluate("document.querySelector('.port-panel .sheet-slip')?.scrollIntoView()");
         await shot('port-sheet');
         await b.evaluate("[...document.querySelectorAll('.port-panel .sheet-slip button')].find((x) => !x.disabled)?.click()");
@@ -412,7 +426,7 @@ const SECTIONS = [
     scene: 'docked',
     run: async () => {
       await papers();
-      await tab(4);
+      await tab('hall');
       await shot('hall-book');
       await b.evaluate("[...document.querySelectorAll('.port-panel .book-foot button')].find((x) => x.textContent.startsWith('Haggle'))?.click()");
       await sleep(300);
@@ -503,7 +517,7 @@ const SECTIONS = [
     run: async () => {
       await b.evaluate('(() => { const s = window.deadhead.state(); s.debt.principal = 500; s.debt.due = 500; s.money += 1000; })()');
       await papers();
-      await tab(3);
+      await tab('lender');
       await shot('port-lender-docked');
       const paid = await b.evaluate("(() => { const x = [...document.querySelectorAll('.port-panel button')].find((x) => x.textContent.startsWith('Pay it all') && !x.disabled); x?.click(); return !!x; })()");
       if (!paid) {
@@ -594,14 +608,14 @@ const SECTIONS = [
       // At the start port's desk: ask for an advance, then the dock office with too little cash to fill her.
       await scene('market');
       await papers();
-      await tab(3);
+      await tab('lender');
       await b.evaluate("[...document.querySelectorAll('.port-panel button')].find((x) => x.textContent === '2,500 marks').click()");
       await b.waitFor("!document.querySelector('.loan-overlay').hidden", 10000);
       await shot('desk-form');
       await b.evaluate("[...document.querySelectorAll('.loan-form button')].find((x) => x.textContent.startsWith('Put it away')).click()");
       await b.waitFor("document.querySelector('.loan-overlay').hidden", 10000);
       await b.evaluate("window.deadhead.state().money = 40");
-      await tab(0);
+      await tab('dock');
       await shot('dock-short');
     },
   },
@@ -626,7 +640,7 @@ const SECTIONS = [
       await shot('impound-notice');
       await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
       await papers();
-      await tab(0);
+      await tab('dock');
       await b.evaluate("document.querySelector('.port-panel .sheet-slip')?.scrollIntoView()");
       await shot('dock-sheets');
       await scene('death');
@@ -755,7 +769,6 @@ const SECTIONS = [
     scene: null,
     run: async () => {
       await scene('post');
-      await b.evaluate("[...document.querySelectorAll('.port-panel h2')].find((h) => /post office/i.test(h.textContent))?.scrollIntoView({ block: 'start' })");
       await shot('post-office');
       await b.evaluate("[...document.querySelectorAll('.port-panel h3')].find((h) => /postmaster/i.test(h.textContent))?.scrollIntoView({ block: 'center' })");
       await shot('postmaster');

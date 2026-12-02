@@ -16,7 +16,7 @@ export const FIRST_JOB = {
 };
 
 /** The slip's steps (SPEC 18.6), in the order the slip lists them. */
-export const SLIP_STEPS = ['helm', 'plot', 'castOff', 'bill', 'fault', 'dock', 'handOver', 'board', 'hire'] as const;
+export const SLIP_STEPS = ['helm', 'plot', 'castOff', 'bill', 'fault', 'dock', 'customs', 'handOver', 'board', 'hire'] as const;
 export type SlipStep = (typeof SLIP_STEPS)[number];
 
 /**
@@ -30,6 +30,7 @@ export const SLIP_HINTS: Record<SlipStep, { fixture?: string; fault?: boolean; c
   bill: { control: 'fill' },
   fault: { fault: true, control: 'repair' },
   dock: { control: 'lapse' },
+  customs: { control: 'declare' },
   handOver: { fixture: 'lock', control: 'ashore' },
   board: { fixture: 'lock', control: 'jobs' },
   hire: { fixture: 'lock', control: 'hall' },

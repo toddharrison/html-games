@@ -19,7 +19,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 ## 89. The post office and carrying mail
 `M5+ · uncommitted · playtest: pending · SPEC 7.6, 7.1, 6.6, 18.6`
 - `sim/mail.ts`: `counter` (this port's pigeonholes with their route's days and pay a sack, the purser's edge in), `sackRoom` (the hold's free tons × `perTon`, less the part-ton of sacks already in), `mailRefused` (`why.noPost`, `why.postRefuses` under `name.noSacks`, `why.noMail`, `why.holdFull`), `takeMail` (the `mail` command, ashore: a `Job` of kind `mail` with `sacks`, pay `n` × the route's days × `perSackDay`, no penalty, the deadline the route's days × `deadlinePercent` and `slackDays`; a `MailBag` keeping the pigeonhole's oldest postmark), `mailSettled` (from `jobs.ts` `settle`: full on time, `latePercent` late, nothing if the bag is gone; her name with the post it was taken from by `name.onTime` / `late` / `lost`; never cash). Earned as `mail`.
-- On screen: *The post office* in the dock office after the sheets (`ui/port.ts` `postOffice`): a ruled box of pigeonholes, the clerk's word for her name with the post (a stranger, stopped, counts them twice, an ordinary carrier, saves the good sacks), a row per destination (sacks, the oldest's age, pay a sack, days out), *Take them* and *Take a ton*, and the hold's room in sacks. Taken mail shows on the Job board's *Taken* list and the course slip's deadlines.
+- On screen: the *Post office* tab in the port's papers, after the job board (`ui/port.ts` `postOffice`; it was in the dock office after the sheets until 2026-12-01): a ruled box of pigeonholes, the clerk's word for her name with the post (a stranger, stopped, counts them twice, an ordinary carrier, saves the good sacks), a row per destination (sacks, the oldest's age, pay a sack, days out), *Take them* and *Take a ton*, and the hold's room in sacks. Taken mail shows on the Job board's *Taken* list and the course slip's deadlines.
 - Tests: `tests/mail.test.ts` (the counter, taking, refusals, delivery on time, late, and lost).
 
 ## 90. Mail contracts
@@ -72,7 +72,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 
 ## 97. Scenes, the tour, close out
 `M5+ · uncommitted · playtest: pending · SPEC 17.6, 19.3`
-- Scenes (`tools/scenes.ts`): `post` (ashore at the start port, the dock office open: the biggest pigeonhole's sacks taken and the postmaster's first run signed), `mailbag` (the first job under way with its port's mail aboard, a third of the way: the sacks on the bays). Both reached on `tour-1` and `golden-1` (`tests/scenes.test.ts`).
+- Scenes (`tools/scenes.ts`): `post` (ashore at the start port, the post office's tab open: the biggest pigeonhole's sacks taken and the postmaster's first run signed), `mailbag` (the first job under way with its port's mail aboard, a third of the way: the sacks on the bays). Both reached on `tour-1` and `golden-1` (`tests/scenes.test.ts`).
 - The tour's `mail` section (`scripts/tour.mjs`, section 18): the post office, the postmaster, the notebook's Post page, the sacks in the hold.
 - Goldens `4bdedb7a` / `53f19b7f` (from item 6; the bots' and later items' changes didn't move them). Spec 7.6 as built, 19.1's M5+ row, SPEC 20's mail block, Q56-Q58 updated; README; both CLAUDE.md status lines; the playtest queue.
 

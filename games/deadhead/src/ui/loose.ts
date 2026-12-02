@@ -2,7 +2,8 @@
 // bill, the shipper's slip) lies over the screen as a loose paper. It opens in the middle of the deck view the
 // first time and where it was left after; it drags by any part that isn't a control (a press that moves a few
 // pixels; a press that doesn't is a click); the one touched last lies on top; dropped on the desk's drawer or bin,
-// it is put away there. The game goes on while papers are out.
+// it is put away there; double-clicked, or clicked again on the desk, it is put back down. The game goes on while
+// papers are out.
 
 /** Where a paper was left, in the screen's pixels (x below 0: not yet, so the middle of the deck view). */
 export interface PaperPlace {
@@ -19,6 +20,8 @@ export interface LooseDeps {
   keep(): void;
   /** Dropped on the drawer or the bin: true if it went in (the paper is then put down by the caller). */
   dropOn(where: 'drawer' | 'bin'): boolean;
+  /** Double-clicked: put back down where it was picked up from (the desk or the shelf). */
+  putDown(): void;
 }
 
 /** Pixels of a paper that stay in the window however far it is dragged, and how far a press moves to be a drag. */
@@ -104,6 +107,12 @@ export function makeLoose(root: HTMLElement, paper: HTMLElement, d: LooseDeps): 
   };
   paper.addEventListener('pointerup', end);
   paper.addEventListener('pointercancel', end);
+  // A double-click on the paper (not on a control) puts it back down; the word it selected is let go.
+  paper.addEventListener('dblclick', (e) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest(CONTROLS)) return;
+    window.getSelection()?.removeAllRanges();
+    d.putDown();
+  });
 }
 
 /** Somewhere a thing can be put under the pointer (`data-drop`: the shelf, the desk top, the drawer, the bin), if any. */

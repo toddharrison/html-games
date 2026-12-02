@@ -7,7 +7,7 @@ export const MAIL_TEXT: Record<string, string> = {
   'post.government': 'the post of {polity}',
   'post.free': 'the {place} post office',
   // The counter (SPEC 7.6): pigeonholes by destination, behind a grille.
-  'post.head': 'The post office',
+  'port.tab.post': 'Post office',
   'post.intro': 'Pigeonholes behind the grille, a sack or a pile in each, tagged for where it goes. Paid when it gets there.',
   'post.none': 'Nothing waiting to go. The clerk sorts what came in.',
   'post.noOffice': 'Too small a port for a post office.',

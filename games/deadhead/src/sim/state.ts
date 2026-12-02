@@ -765,15 +765,19 @@ export interface Walker {
 }
 
 /**
- * An inspection at a berth (SPEC 13.4, 13.5). `declare`: the customs declaration waits to be signed with an
- * answer. `search`: the inspectors are aboard, walking `stops` (tiles; -1 for the open hold) in turn, each looked
- * at for `look` ds; then `leave`. What they find is gathered, and the notice laid when they go.
+ * The declaration at a berth and the inspection it may bring (SPEC 13.4, 13.5). `declare`: the customs declaration
+ * waits to be signed (at every berth under a government's customs). Signed, customs waves her through unless
+ * `check`; checked, `called`: they mean to come aboard, and wait for an answer. `search`: the inspectors are aboard,
+ * walking `stops` (tiles; -1 for the open hold) in turn, each looked at for `look` ds; then `leave`. What they find
+ * is gathered, and the notice laid when they go.
  */
 export interface Inspection {
   t: number;
   place: number;
   polity: number;
-  stage: 'declare' | 'search' | 'leave';
+  stage: 'declare' | 'called' | 'search' | 'leave';
+  /** Customs means to look (rolled when the declaration is handed over, never shown until it is signed). */
+  check: boolean;
   /** What the declaration lists (the open hold, and anything she ticks besides), by good. */
   declared: Good[];
   /** Thoroughness 0-5 (SPEC 13.4), the bribe asked, and the chances of a bluff and a bribe, percent. */
@@ -1118,7 +1122,7 @@ export type Command =
   | { c: 'backRoom' }
   | { c: 'fence'; side: 'buy' | 'sell'; good: Good; tons: number }
   | { c: 'payFines' }
-  | { c: 'declare'; goods: Good[]; answer: 'comply' | 'bluff' | 'bribe' }
+  | { c: 'declare'; goods: Good[]; answer: 'sign' | 'comply' | 'bluff' | 'bribe' }
   | { c: 'permit'; good: Good }
   | { c: 'forge'; what: 'permit' | 'registry'; good?: Good }
   | { c: 'compartment'; grade: number }

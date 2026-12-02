@@ -74,8 +74,9 @@ function goodsAboard(s: GameState): Good[] {
 
 /**
  * On arrival at a port under a government (sim/port.ts `arrive`): rolled on the `law` stream every time, so the
- * roll is no tell. Wanted or worse (and no forged registry to hide it) she is arrested on contact; else a check
- * brings the declaration. `sure` is for the tour's shortcut only (a check that comes).
+ * roll is no tell. Wanted or worse (and no forged registry to hide it) she is arrested on contact; else the
+ * declaration is handed over to be signed, and the roll decides whether customs then comes aboard to look.
+ * `sure`: a check that comes (the tour's shortcut and the tests).
  */
 export function inspectAtBerth(s: GameState, sure = false): void {
   const g = authorityHere(s);
@@ -86,32 +87,35 @@ export function inspectAtBerth(s: GameState, sure = false): void {
   const seen = lawSeenOf(s, g.polity);
   seen.berths++;
   checkRumours(s, { patrol: { polity: g.polity, system: s.sector.places[place]!.system } });
-  if (!sure && roll >= customsChance(s, g)) return;
-  seen.checks++;
+  const check = sure || roll < customsChance(s, g);
+  if (check) seen.checks++;
   const { sum } = standingAt(s, place);
-  if (sum >= LAW.wantedAt && s.law.registry <= 0) {
+  if (check && sum >= LAW.wantedAt && s.law.registry <= 0) {
     // Arrested on contact: what is in plain sight in the hold is charged and seized too.
     const found = bannedAboard(s, true);
     const charges = found.map((f) => chargeHere(s, f.tons >= LAW.loadTons ? 'bannedLoad' : 'banned')!.id);
     arrest(s, charges, found);
     return;
   }
-  openInspection(s, g, place, '');
+  openInspection(s, g, place, '', check);
 }
 
-/** The declaration on the counter (or brought aboard by a patrol, `auth` its system's sheet): thoroughness, the bribe, the odds. */
-function openInspection(s: GameState, g: Government, place: number, auth: string): void {
+/**
+ * The declaration on the counter (or brought aboard by a patrol, `auth` its system's sheet): thoroughness, the
+ * bribe, the odds, and whether they will look (a patrol always does).
+ */
+function openInspection(s: GameState, g: Government, place: number, auth: string, check = true): void {
   const sum = standingAt(s, place).sum;
   const tipped = s.law.tips.includes(g.polity);
   s.law.tips = s.law.tips.filter((x) => x !== g.polity);
   const b = bribeOf(s, g, place);
   const thorough = clamp(g.strictness.value + standingStep(s.law.registry > 0 ? 0 : sum) + (tipped ? SEARCH.tip : 0), 0, 5);
   s.law.inspection = {
-    t: s.time, place, polity: g.polity, stage: 'declare', declared: openGoods(s), thorough, bribe: b.sum, bluffOdds: bluffChance(s, g), bribeOdds: b.chance,
+    t: s.time, place, polity: g.polity, stage: 'declare', check, declared: openGoods(s), thorough, bribe: b.sum, bluffOdds: bluffChance(s, g), bribeOdds: b.chance,
     answer: '', passed: false, party: [], stops: [], stop: 0, look: 0, opened: [], found: [], lied: false, charges: [], taken: [], ...(auth ? { auth } : {}),
   };
-  s.tally.inspections++;
-  addLog(s, auth ? 'log.inspectionTransit' : 'log.inspection', { gov: `#g${g.polity}` });
+  if (check) s.tally.inspections++;
+  addLog(s, auth ? 'log.inspectionTransit' : 'log.declaration', { gov: `#g${g.polity}` });
   stopForPaper(s);
 }
 
@@ -140,29 +144,50 @@ function chargeFor(s: GameState, i: Inspection, o: Offence): Charge | null {
   return i.auth ? addCharge(s, i.auth, o, i.place) : chargeHere(s, o);
 }
 
-/** Why the declaration can't be signed so (a text key), or null. */
+/**
+ * Why the declaration can't be signed or answered so (a text key), or null. Signed at `declare` (`sign` alone, or
+ * an answer given ahead in case they look); answered at `called` (the goods as signed).
+ */
 function declareRefused(s: GameState, goods: readonly Good[], answer: string): string | null {
   const i = s.law.inspection;
-  if (!i || i.stage !== 'declare') return 'why.noInspection';
+  if (!i || (i.stage !== 'declare' && i.stage !== 'called')) return 'why.noInspection';
   if (!Array.isArray(goods) || goods.some((g) => !GOODS.includes(g))) return 'why.badSum';
-  if (!['comply', 'bluff', 'bribe'].includes(answer)) return 'why.badSum';
+  if (!['sign', 'comply', 'bluff', 'bribe'].includes(answer) || (answer === 'sign' && i.stage !== 'declare')) return 'why.badSum';
   if (answer === 'bribe' && i.bribe > s.money) return 'why.short';
   return null;
 }
 
-/** The declaration signed, with an answer (SPEC 13.4, 13.5). */
-export function declare(s: GameState, goods: readonly Good[], answer: 'comply' | 'bluff' | 'bribe'): boolean {
+/**
+ * The declaration signed (SPEC 13.4): not checked, customs waves her through on her word, true or not; checked,
+ * they mean to come aboard, and the answer (SPEC 13.5) is given then, or with the signature if given ahead.
+ */
+export function declare(s: GameState, goods: readonly Good[], answer: 'sign' | 'comply' | 'bluff' | 'bribe'): boolean {
   if (declareRefused(s, goods, answer)) return false;
   const i = s.law.inspection!;
   const plan = getPlan(s.ship.plan);
   const me = s.people.find((p) => p.id === CAPTAIN)!;
-  i.declared = GOODS.filter((g) => goods.includes(g));
+  if (i.stage === 'declare') {
+    i.declared = GOODS.filter((g) => goods.includes(g));
+    // Anyone aboard who keeps their word takes a false declaration badly (SPEC 12.2).
+    if (goodsAboard(s).some((g) => !i.declared.includes(g))) {
+      for (const p of s.people) if (p.crew?.lines.some((l) => l.id === 'keepsWord')) crossLine(s, p, 'keepsWord');
+    }
+    if (!i.check) {
+      s.clock.paused = false;
+      addLog(s, 'log.wavedThrough', { gov: `#g${i.polity}` });
+      finish(s, true);
+      return true;
+    }
+    if (answer === 'sign') {
+      i.stage = 'called';
+      if (!i.auth) addLog(s, 'log.inspection', { gov: `#g${i.polity}` });
+      s.saveMarks++;
+      return true;
+    }
+  }
+  if (answer === 'sign') return false;
   i.answer = answer;
   s.clock.paused = false;
-  // Anyone aboard who keeps their word takes a false declaration badly (SPEC 12.2).
-  if (goodsAboard(s).some((g) => !i.declared.includes(g))) {
-    for (const p of s.people) if (p.crew?.lines.some((l) => l.id === 'keepsWord')) crossLine(s, p, 'keepsWord');
-  }
   if (answer !== 'comply') {
     const odds = answer === 'bluff' ? i.bluffOdds : i.bribeOdds;
     const pass = nextInt(s.rng.inspect, 100) < odds;
@@ -223,7 +248,7 @@ const still = (w: Walker) => w.path.length === 0;
 /** Each step (before the calendar's still check: they walk as people do): the party walks, looks, and goes. */
 export function inspectionStep(s: GameState, plan: Plan, dt: number): void {
   const i = s.law.inspection;
-  if (!i || i.stage === 'declare') return;
+  if (!i || i.stage === 'declare' || i.stage === 'called') return;
   for (const w of i.party) walk(w, dt, plan);
   if (!i.party.every(still)) return;
   if (i.stage === 'leave') {
@@ -351,7 +376,7 @@ function lookAt(s: GameState, stop: number, word: boolean): void {
  * They go (SPEC 13.4): a false declaration found out adds its charge; with charges laid, the arrest and its
  * notice; else a clean slip. Delivery and any impound wait for the notice to be read.
  */
-function finish(s: GameState): void {
+function finish(s: GameState, waved = false): void {
   const i = s.law.inspection!;
   s.law.inspection = null;
   if (i.lied) {
@@ -374,7 +399,7 @@ function finish(s: GameState): void {
     arrest(s, i.charges, i.found, { lied: i.lied, opened: i.opened.length, taken: i.taken }, false);
     return;
   }
-  addLog(s, i.taken.length ? 'log.inspectedTaken' : 'log.customsClean', { gov: `#g${i.polity}` });
+  if (!waved) addLog(s, i.taken.length ? 'log.inspectedTaken' : 'log.customsClean', { gov: `#g${i.polity}` });
   berthBusiness(s);
   s.saveMarks++;
 }

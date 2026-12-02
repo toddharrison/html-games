@@ -71,10 +71,12 @@ export function openGeneration(host: HTMLElement, setup: Setup, done: (sector: S
     for (; shown < s.chronicle.length; shown++) {
       const e = s.chronicle[shown]!;
       if (e.fame < 3 && !(e.fame === 2 && (e.kind === 'charted' || e.kind.startsWith('lost') || e.kind === 'battle'))) continue;
+      // Every headline is kept, to scroll back through; the list follows the newest unless she has scrolled up.
+      const follow = heads.scrollHeight - heads.scrollTop - heads.clientHeight < 24;
       const li = el('li', `fame${e.fame}`, heads);
       el('span', 'num', li, String(e.year));
       li.append(` ${tell(s, e)}`);
-      while (heads.children.length > 14) heads.firstElementChild!.remove();
+      if (follow) heads.scrollTop = heads.scrollHeight;
     }
     year.textContent = say('gen.year', { year: g.w.year });
   };
@@ -84,7 +86,9 @@ export function openGeneration(host: HTMLElement, setup: Setup, done: (sector: S
     const s = g.w.s;
     skip.hidden = true;
     const st = s.start!;
-    present.textContent = say('gen.present', { year: s.year, ship: nameAt(s, `#s${st.ship}`), place: nameAt(s, `#l${st.port}`), org: nameAt(s, `#o${st.lender}`) });
+    // The name she will carry, if the form gave her one (sim/sector/arrival.ts renames her as she is signed for).
+    const ship = setup.applicant.shipName.trim() || nameAt(s, `#s${st.ship}`);
+    present.textContent = say('gen.present', { year: s.year, ship, place: nameAt(s, `#l${st.port}`), org: nameAt(s, `#o${st.lender}`) });
     aboard.hidden = false;
     aboard.focus();
     draw();

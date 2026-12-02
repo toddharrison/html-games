@@ -12,7 +12,7 @@ import { CAPTAIN, SCHEMA, newGame } from '../src/sim/newGame.ts';
 import { presetSetup } from '../src/sim/setup.ts';
 import { step } from '../src/sim/step.ts';
 import { playFirstFlight } from '../src/tools/firstFlight.ts';
-import { goAshore } from './helpers.ts';
+import { goAshore, settleBerth } from './helpers.ts';
 import { fixture } from '../src/sim/deck.ts';
 import { getPlan } from '../src/sim/plans.ts';
 import { stationSpot } from '../src/sim/tasks.ts';
@@ -23,7 +23,7 @@ describe('the first contract (SPEC 4.5, 7.1)', () => {
   it('is signed with the papers: aboard at the start, its cargo in the hold, the slip out', () => {
     const s = newGame('first-1');
     const f = s.first!;
-    expect(SCHEMA).toBe(15);
+    expect(SCHEMA).toBe(16);
     expect(s.contracts).toEqual([f.job]);
     expect(f.job.from).toBe(s.ship.docked);
     expect(f.handed).toBe(false);
@@ -85,7 +85,7 @@ describe('the shipper\'s slip (SPEC 18.6)', () => {
     const slip = s.first!.slip!;
     const done = (k: (typeof SLIP_STEPS)[number]) => slip.done[SLIP_STEPS.indexOf(k)];
     // The golden-style flight sets no watch bill: that line waits.
-    for (const k of ['helm', 'plot', 'castOff', 'fault', 'dock', 'handOver'] as const) expect(done(k), k).toBe(true);
+    for (const k of ['helm', 'plot', 'castOff', 'fault', 'dock', 'customs', 'handOver'] as const) expect(done(k), k).toBe(true);
     expect(done('bill')).toBe(false);
     expect(nextStep(s)).toBe('bill');
     // Reading the board is a command, after the cargo is handed over.
@@ -96,7 +96,7 @@ describe('the shipper\'s slip (SPEC 18.6)', () => {
     expect(applyCommand(s, { c: 'hire', hand: h.id, terms: 'wage' })).toBe(true);
     step(s);
     expect(done('hire')).toBe(true);
-    expect(s.log.filter((l) => l.key === 'log.slipTick').length).toBe(8);
+    expect(s.log.filter((l) => l.key === 'log.slipTick').length).toBe(9);
   });
 
   it('ticks the watch bill once a plan is set under way', () => {
@@ -180,6 +180,11 @@ describe('the slip\'s hints (SPEC 18.6)', () => {
     expect(h.fixtures.map((id) => fixture(plan, id)!.component)).toEqual(['drive']);
     const q = playFirstFlight('hint-3', { helm: true, repair: true, ashore: false }).state;
     q.first!.slip!.done[SLIP_STEPS.indexOf('bill')] = true;
+    step(q);
+    // Customs first (SPEC 13.4): a new master's first cargo is looked at, and the slip waits on it.
+    expect(q.law.inspection).toMatchObject({ stage: 'declare', check: true });
+    expect(hintFor(q, plan)).toMatchObject({ step: 'customs', control: 'declare' });
+    settleBerth(q);
     step(q);
     expect(hintFor(q, plan)).toMatchObject({ step: 'handOver', control: 'ashore' });
     expect(hintFor(q, plan)!.fixtures.map((id) => fixture(plan, id)!.kind)).toEqual(['lock']);

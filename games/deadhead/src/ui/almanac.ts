@@ -79,8 +79,11 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector, learnedOf
     const k = learnedOf();
     return k.all || e.fame >= at || k.learned.includes(e.id);
   };
-  /** An entry with its "why?" and, when asked, its causes, back as far as the gazetteer knows. */
-  const entryRow = (s: Sector, e: Entry, parent: HTMLElement, depth = 0, seen: boolean[] = []) => {
+  /**
+   * An entry with its "why?" and, when asked, its causes, back as far as the gazetteer knows. The causes are written
+   * the first time and shown or hidden after; `above` is the chain of entries this one was asked from, never repeated.
+   */
+  const entryRow = (s: Sector, e: Entry, parent: HTMLElement, depth = 0, above: readonly number[] = []) => {
     const learned = e.fame < KNOWN && learnedOf().learned.includes(e.id);
     const row = el('div', `entry depth${Math.min(depth, 6)}${learned ? ' learned' : ''}`, parent);
     row.innerHTML = `<span class="num">${e.year}</span> ${html(s, e)}${learned ? ` <span class="pencil">${esc(say('alm.learned'))}</span>` : ''}`;
@@ -88,24 +91,26 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector, learnedOf
     const btn = el('button', 'why', row, say('alm.why'));
     const kids = el('div', 'causes', parent);
     kids.hidden = true;
+    let written = false;
     btn.addEventListener('click', () => {
       if (!kids.hidden) {
         kids.hidden = true;
         return;
       }
-      kids.replaceChildren();
-      let hidden = false;
-      for (const c of e.causes) {
-        const ce = s.chronicle[c]!;
-        if (!isKnown(ce, TOLD)) {
-          hidden = true;
-          continue;
+      if (!written) {
+        written = true;
+        const chain = [...above, e.id];
+        let hidden = false;
+        for (const c of e.causes) {
+          const ce = s.chronicle[c]!;
+          if (!isKnown(ce, TOLD)) {
+            hidden = true;
+            continue;
+          }
+          if (!chain.includes(c)) entryRow(s, ce, kids, depth + 1, chain);
         }
-        if (seen[c]) continue;
-        seen[c] = true;
-        entryRow(s, ce, kids, depth + 1, seen);
+        if (hidden) el('div', `entry depth${Math.min(depth + 1, 6)} obscure`, kids, say('alm.nothingKnown'));
       }
-      if (hidden) el('div', `entry depth${Math.min(depth + 1, 6)} obscure`, kids, say('alm.nothingKnown'));
       kids.hidden = false;
     });
   };

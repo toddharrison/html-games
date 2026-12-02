@@ -128,8 +128,8 @@ export const CREDIT_TEXT: Record<string, string> = {
   'dock.fillCredit': 'Fill it on an advance',
   'yard.onCredit': '{label}, on an advance',
 
-  // The application form (SPEC 4.5): Part C, the terms (as far as new debt needs them).
-  'form.partTerms': 'Part C. Terms',
+  // The application form (SPEC 4.5): Part D, the terms (as far as new debt needs them).
+  'form.partTerms': 'Part D. Terms',
   'form.credit': 'Further credit',
   'form.creditOn': 'Allowed',
   'form.creditOn.note': 'Short for a tow, fuel, rations, or the yard, an application for an advance comes: the district\'s lenders, and worse.',
@@ -137,8 +137,11 @@ export const CREDIT_TEXT: Record<string, string> = {
   'form.creditOff.note': 'Nobody else lends to you. What you can\'t pay for, you go without.',
   'form.rates': 'Other creditors\' rates',
   'option.rates.usual': 'As they come',
-  'option.rates.kind': 'Kind (three quarters)',
-  'option.rates.hard': 'Hard (half as much again)',
+  'option.rates.usual.note': '',
+  'option.rates.kind': 'Kind',
+  'option.rates.kind.note': 'Three quarters of what they ask.',
+  'option.rates.hard': 'Hard',
+  'option.rates.hard.note': 'Half as much again.',
 
   // The file, closed (SPEC 14.4).
   'end.credit': 'Borrowed besides: {borrowed} marks in {loans} loans; repaid {repaid}; still owing {owing}.',

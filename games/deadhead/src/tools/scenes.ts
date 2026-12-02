@@ -36,7 +36,7 @@ import { peopleHere } from '../sim/trust.ts';
 export const SCENE_SEED = 'tour-1';
 
 /** What the page opens over the deck once the scene is reached: one of the port's papers' tabs. */
-export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'bar' | 'back' | 'yard' | 'outfitter' } | { panel: 'notebook' | 'almanac' } | null;
+export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'post' | 'lender' | 'hall' | 'bar' | 'back' | 'yard' | 'outfitter' } | { panel: 'notebook' | 'almanac' } | null;
 
 export interface Scene {
   name: string;
@@ -76,7 +76,8 @@ function toFault(p: Player): void {
 function toArrival(p: Player): void {
   toFault(p);
   const to = p.s.flight!.to;
-  p.carryOn(() => p.s.flight === null && p.s.wait === null && p.s.ship.docked === to);
+  // Customs seen through (SPEC 13.4): the first cargo's declaration signed and the inspectors let aboard.
+  p.carryOn(() => p.s.flight === null && p.s.wait === null && p.s.ship.docked === to && !lawWaiting(p.s) && !p.s.event);
 }
 
 /** Ashore at the first job's port with the cargo signed for (SPEC 4.5.1). */
@@ -197,7 +198,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'arrived',
-    about: 'Docked at the first job\'s port after the fault and the repair, still aboard: the cargo not yet handed over.',
+    about: 'Docked at the first job\'s port after the fault and the repair, customs seen through, still aboard: the cargo not yet handed over.',
     ui: null,
     play: toArrival,
   },
@@ -218,8 +219,8 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'post',
-    about: 'Ashore at the start port, the dock office open at the post office: a pigeonhole\'s sacks taken and the postmaster\'s first run signed (SPEC 7.6).',
-    ui: { port: 'dock' },
+    about: 'Ashore at the start port, the port\'s papers open at the post office: a pigeonhole\'s sacks taken and the postmaster\'s first run signed (SPEC 7.6).',
+    ui: { port: 'post' },
     play: (p) => {
       p.issue({ c: 'speed', speed: 2 });
       p.goAshore();
@@ -542,12 +543,13 @@ function lawPorts(s: GameState): number[] {
 
 /**
  * The first job handed over, then trips to the nearest port under a government and back, a few tons of a legal
- * good aboard, until a check comes at a berth (the seed's own roll): the declaration on the counter.
+ * good aboard, until a check comes at a berth (the seed's own roll): the declaration on the counter, and customs
+ * meaning to look once it is signed. Declarations they'd wave through are signed on the way.
  */
 function toInspection(p: Player): void {
   const s = p.s;
   toHandedOver(p);
-  for (let k = 0; k < 12 && !s.law.inspection; k++) {
+  for (let k = 0; k < 12 && !s.law.inspection?.check; k++) {
     p.carryOn(() => !s.event && !lawWaiting(s) && s.wait === null);
     p.goAshore();
     p.bunker(1200);
@@ -557,7 +559,7 @@ function toInspection(p: Player): void {
     p.castOff(to);
     p.carryOn(() => !!s.law.inspection || (s.flight === null && s.ship.docked === to && s.wait === null));
   }
-  if (!s.law.inspection) throw new Error('no check at a berth in twelve trips');
+  if (!s.law.inspection?.check) throw new Error('no check at a berth in twelve trips');
   // An arrival event at the same berth is answered first.
   p.carryOn(() => !s.event);
 }
@@ -571,7 +573,7 @@ function aboard(s: GameState): Good[] {
 SCENES.push(
   {
     name: 'inspection',
-    about: 'Trips from the first job\'s port to the nearest port under a government with a few tons of a legal good, until a check comes at a berth: the customs declaration on the counter.',
+    about: 'Trips from the first job\'s port to the nearest port under a government with a few tons of a legal good, until a check comes at a berth: the customs declaration on the counter (signed, they will look).',
     ui: null,
     play: toInspection,
   },
@@ -1065,7 +1067,7 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
     case 'letter':
       return ok(ashore(s) && s.post.some((l) => l.read && l.key === 'letter.credit.late'), 'no creditor\'s letter about a missed payment');
     case 'inspection':
-      return ok(s.law.inspection?.stage === 'declare', 'no declaration on the counter');
+      return ok(s.law.inspection?.stage === 'declare' && s.law.inspection.check, 'no declaration on the counter that customs will look behind');
     case 'search':
       return ok(s.law.inspection?.stage === 'search' && s.law.inspection.party.length > 0, 'no inspectors aboard');
     case 'bribe':

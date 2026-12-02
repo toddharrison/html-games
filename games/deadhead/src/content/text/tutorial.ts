@@ -19,7 +19,6 @@ export const TUTORIAL_TEXT: Record<string, string> = {
   'slip.chart': '{place} on the chart',
   'slip.sign': 'Signed for the shipper, in a hurry.',
   'slip.done': 'That\'s all of it. Keep this for your accounts.',
-  'slip.down': 'Put it down',
   'slip.read': 'Pick up the note and read it',
   'slip.progress': '{done} of {all} done.',
   'slip.handed': 'Signed for.',
@@ -31,6 +30,7 @@ export const TUTORIAL_TEXT: Record<string, string> = {
   'slip.step.bill': 'Chalk up the watch bill.',
   'slip.step.fault': 'Deal with whatever breaks.',
   'slip.step.dock': 'Lapse the rest of the way and dock.',
+  'slip.step.customs': 'Sign the customs declaration, and see them through.',
   'slip.step.handOver': 'Go ashore and hand the cargo over.',
   'slip.step.board': 'Read the job board while you are there.',
   'slip.step.hire': 'Sign on a hand at the hiring hall.',
@@ -40,6 +40,7 @@ export const TUTORIAL_TEXT: Record<string, string> = {
   'slip.hint.bill': 'The galley chalkboard comes up as she leaves. Fill it for me will do; then Go to lapse.',
   'slip.hint.fault': 'She is old and something will give. The alert says where: walk to it, click it, Repair. Then lapse again.',
   'slip.hint.dock': 'Lapse (L) runs the quiet hours. She docks by herself at the far end.',
+  'slip.hint.customs': 'As she docks, customs hand over a declaration. Tick what is aboard and sign; what you leave off is what you smuggle. On a new master\'s first cargo they come aboard to look.',
   'slip.hint.handOver': 'Click the airlock on the lower deck and Go ashore. They sign for it at the dock office.',
   'slip.hint.board': 'Ashore, the Job board tab. Every slip pinned there is work that goes somewhere.',
   'slip.hint.hire': 'Ashore, the Hiring hall tab. Read the books, then Sign for a wage or a share. Wages fall due on the 1st.',
@@ -47,8 +48,8 @@ export const TUTORIAL_TEXT: Record<string, string> = {
   // The captain's desk.
   'menu.slip': 'Take out the shipper\'s slip',
 
-  // The application form (SPEC 4.5): Part D, help.
-  'form.partC': 'Part D. Help',
+  // The application form (SPEC 4.5): Part E, help.
+  'form.partC': 'Part E. Help',
   'form.slip': 'The shipper\'s instructions with the first job',
   'form.slipOn': 'Keep them',
   'form.slipOn.note': 'A slip of steps for the first trip, ticked as you go, with pencil marks on what each needs.',

@@ -53,7 +53,7 @@ export function dateText(s: GameState, t: number): string {
   return say('top.date', { ...c });
 }
 
-export type PortTab = 'dock' | 'market' | 'jobs' | 'lender' | 'hall' | 'bar' | 'back' | 'yard' | 'outfitter';
+export type PortTab = 'dock' | 'market' | 'jobs' | 'post' | 'lender' | 'hall' | 'bar' | 'back' | 'yard' | 'outfitter';
 
 export interface PortPanel {
   root: HTMLElement;
@@ -81,12 +81,13 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
   const page = el('div', 'page', sheet);
   let tab: PortTab = 'dock';
   let key = '';
-  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'lender', 'hall', 'bar', 'yard', 'outfitter', 'back'];
+  const TABS: PortTab[] = ['dock', 'market', 'jobs', 'post', 'lender', 'hall', 'bar', 'yard', 'outfitter', 'back'];
   /** The contact whose table is open at the bar (UI state), or -1. */
   let barOpen = -1;
   let bookAt = 0;
   const tabButtons = TABS.map((t) => {
     const b = el('button', 'tab', tabs, say(`port.tab.${t}`));
+    b.dataset.tab = t;
     b.addEventListener('click', () => {
       tab = t;
       key = '';
@@ -104,10 +105,9 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     return b;
   };
 
-  /** The post office's counter (SPEC 7.6, 18.6): pigeonholes behind a grille, a row each, the sacks taken from it. */
+  /** The post office's counter, a tab of its own (SPEC 7.6, 18.6): pigeonholes behind a grille, a row each, the sacks taken from it. */
   const postOffice = (s: GameState) => {
     const here = s.ship.docked!;
-    el('h2', '', page, say('post.head'));
     if (!postOfficeAt(s, here)) {
       el('p', 'note', page, say('post.noOffice'));
       return;
@@ -186,7 +186,6 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     button(med, say('dock.fill'), fillMed > 0 ? { c: 'medical', n: fillMed } : null);
     button(med, say('dock.buy1'), room > 0 && MEDICAL.price <= s.money ? { c: 'medical', n: 1 } : null);
     sheetSlip(s);
-    postOffice(s);
     // Wrecks she has word of in this system (SPEC 7.1, M5a): the harbour's chart table, and the way out to her.
     const sys = s.sector.places[here]!.system;
     const wrecks = wrecksKnown(s).filter((w) => w.system === sys);
@@ -614,6 +613,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     if (tab === 'dock') dock(s);
     else if (tab === 'market') marketTab(s);
     else if (tab === 'jobs') jobs(s);
+    else if (tab === 'post') postOffice(s);
     else if (tab === 'back') backTab(s);
     else if (tab === 'hall') hall(s);
     else if (tab === 'yard') yardTab(s);

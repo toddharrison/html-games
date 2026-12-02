@@ -21,7 +21,7 @@ export const GOLDENS: Golden[] = [
     // The first job (SPEC 4.5): plot the course for the contract's port, cast off at the helm, lapse, the drive's
     // fault, walk down and repair it, back to the helm, lapse to the dock, customs (the declaration signed
     // with everything ticked, and the inspectors who look at a new master's first cargo), and ashore through the
-    // airlock, where the cargo is signed for. The captain, never relieved at the helm, drops asleep on the way and sleeps
+    // airlock, where the cargo is signed for and its receipt signed into the shoebox. The captain, never relieved at the helm, drops asleep on the way and sleeps
     // through the docking. The run is on the preset form, so its sector is the default 200 years.
     name: 'first job at the helm',
     seed: 'golden-1',
@@ -38,8 +38,9 @@ export const GOLDENS: Golden[] = [
       { at: 2306, cmd: { c: 'pace', pace: 'lapse' } },
       { at: 3606, cmd: { c: 'declare', goods: ['metals'], answer: 'comply' } },
       { at: 3608, cmd: { c: 'man', who: 1, station: 'lock' } },
+      { at: 3609, cmd: { c: 'signDelivery' } },
     ],
-    stateHash: '464eb2d1',
+    stateHash: '8b776b2c',
   },
   {
     // The same trip left to the autopilot: the captain walks to the mess once she is under way.
@@ -58,8 +59,9 @@ export const GOLDENS: Golden[] = [
       { at: 2146, cmd: { c: 'pace', pace: 'lapse' } },
       { at: 3527, cmd: { c: 'declare', goods: ['metals'], answer: 'comply' } },
       { at: 3994, cmd: { c: 'man', who: 1, station: 'lock' } },
+      { at: 4214, cmd: { c: 'signDelivery' } },
     ],
-    stateHash: '98291038',
+    stateHash: 'b038d5ce',
   },
 ];
 

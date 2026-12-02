@@ -404,9 +404,12 @@ function finish(s: GameState, waved = false): void {
   s.saveMarks++;
 }
 
-/** Is a paper of the law's waiting (the declaration, the notice, the collectors), or the inspectors aboard? M4b: or someone alongside, or a fight. */
+/**
+ * Is a paper waiting at the berth (the declaration, the notice, the collectors, a delivery receipt), or the
+ * inspectors aboard? M4b: or someone alongside, or a fight.
+ */
 export function lawWaiting(s: GameState): boolean {
-  return !!s.law.inspection || !!s.law.notice || !!s.law.collector || !!s.boarding || !!s.fight;
+  return !!s.law.inspection || !!s.law.notice || !!s.law.collector || s.deliveries.length > 0 || !!s.boarding || !!s.fight;
 }
 
 /** Her notes on a government (SPEC 5.8, M5a), made the first time she berths under it. */

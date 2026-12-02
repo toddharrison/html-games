@@ -713,6 +713,36 @@ export interface Receipt {
   amount: number;
 }
 
+/**
+ * A line of a delivery receipt (SPEC 7.1, 18.6): a job handed over (or not), what it paid, any penalty, whether
+ * it was late or never delivered, and whether its pay went against a loan (SPEC 7.3) instead of into her hand.
+ */
+export interface DeliveryLine {
+  kind: Job['kind'];
+  giver: string;
+  from: number;
+  good: Good | null;
+  tons: number;
+  sacks?: number;
+  pay: number;
+  penalty: number;
+  late: boolean;
+  gone: boolean;
+  loan: boolean;
+}
+
+/**
+ * The consignee's receipt (SPEC 7.1, 18.6): what was handed over where, to be signed; signed, it goes in the
+ * shoebox. `dark`: work the law objects to (a smuggled load, a bad idea): a scrap in pencil, never signed, pocketed.
+ */
+export interface Delivery {
+  t: number;
+  /** Where (a place), or -1 under way (a bad idea gone wrong). */
+  place: number;
+  dark: boolean;
+  lines: DeliveryLine[];
+}
+
 /** An event being shown (SPEC 14.1): its id and what fills its slots. */
 export interface EventNow {
   id: string;
@@ -989,6 +1019,10 @@ export interface GameState {
   credit: Credit;
   post: Letter[];
   receipts: Receipt[];
+  /** Delivery receipts waiting on the counter (SPEC 7.1, 18.6), the first shown: the receipt, then any scrap. */
+  deliveries: Delivery[];
+  /** Signed delivery receipts in the shoebox (SPEC 18.6), oldest first; the ledger sorts those up to `ledgerAt`. */
+  shoebox: Delivery[];
   /** When the accounts were last done (SPEC 10.3): the ledger covers receipts to here. -1 never. */
   ledgerAt: number;
   /** News of the run's own months: chronicle entries and where they happened (SPEC 5.8). */
@@ -1123,6 +1157,7 @@ export type Command =
   | { c: 'fence'; side: 'buy' | 'sell'; good: Good; tons: number }
   | { c: 'payFines' }
   | { c: 'declare'; goods: Good[]; answer: 'sign' | 'comply' | 'bluff' | 'bribe' }
+  | { c: 'signDelivery' }
   | { c: 'permit'; good: Good }
   | { c: 'forge'; what: 'permit' | 'registry'; good?: Good }
   | { c: 'compartment'; grade: number }

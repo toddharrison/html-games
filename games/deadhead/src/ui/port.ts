@@ -662,8 +662,24 @@ function lastSat(s: GameState): number {
 export function shoebox(s: GameState, page: HTMLElement): void {
   el('h2', '', page, say('lender.shoebox'));
   el('p', 'note', page, say('lender.shoeboxNote', { money: marks(s.money) }));
+  // The signed delivery receipts in it (SPEC 7.1, 18.6), until the accounts sort them into the ledger.
+  const loose = s.shoebox.filter((d) => d.t > s.ledgerAt);
+  if (loose.length) {
+    el('p', '', page, say('lender.papers', { n: loose.length }));
+    const box = el('ul', 'shoebox-papers', page);
+    for (const d of [...loose].reverse()) {
+      const pay = d.lines.filter((l) => !l.loan).reduce((n, l) => n + l.pay, 0);
+      if (d.dark) {
+        el('li', 'scrap-row', box, say('lender.scrapRow', { date: dateText(s, d.t), pay: marks(pay) }));
+        continue;
+      }
+      el('li', '', box, sayIn(s, 'lender.paperRow', { date: dateText(s, d.t), place: d.place >= 0 ? `#l${d.place}` : '@delivery.underWay', lines: say('lender.paperLines', { n: d.lines.length }), pay: marks(pay) }));
+    }
+  }
   if (s.ledgerAt < 0) return;
   el('h3', '', page, say('lender.ledger', { date: dateText(s, s.ledgerAt) }));
+  const sorted = s.shoebox.filter((d) => d.t <= s.ledgerAt).length;
+  if (sorted) el('p', 'note', page, say('lender.ledgerPapers', { n: sorted }));
   const sums: Record<string, number> = {};
   const kinds: string[] = [];
   const kept = s.receipts.filter((r) => r.t <= s.ledgerAt);

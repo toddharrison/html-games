@@ -80,7 +80,8 @@ Wherever a screen could be a menu, make it an object the captain would handle, w
 | **Where people sit at meals** | Crew bonds and friction (SPEC 12.3) | Who sits together and who eats alone, drawn on the deck |
 | **The customs declaration** | The decision to smuggle (SPEC 13.4) | The player ticks what is aboard. What is left off is the lie |
 | **The lender's letters, and the post** | Debt status, offers, news of people | Mail waits at ports and travels at ship speed. The lender's tone runs from "Dear Valued Customer" to "FINAL NOTICE"; former crew send postcards |
-| **The shoebox and the ledger** | Finances | Receipts pile up in a shoebox showing only cash in hand. Time spent on the accounts (SPEC 10.3) turns them into a ledger: where the money goes, and how many days until it is gone |
+| **The delivery receipt** | A delivery completed (SPEC 7.1) | The consignee's receipt on the counter, *Received* stamped on it: a line a job and what it paid; signed, it goes into the shoebox. Illegal work: a scrap in pencil, unsigned, pocketed |
+| **The shoebox and the ledger** | Finances | Receipts pile up in a shoebox showing only cash in hand, the signed delivery receipts listed until the accounts sort them. Time spent on the accounts (SPEC 10.3) turns them into a ledger: where the money goes, and how many days until it is gone |
 | **Chalked prices** | The market, and prices remembered from elsewhere (SPEC 6.5) | Old numbers are smudged in proportion to their age |
 | **The captain's notebook** | Rumours (SPEC 14.2) | Struck through when proven false, with the captain's margin notes on who said it |
 | **The wanted notice** | Standing (SPEC 13.3) | A sketch that gets more accurate as standing worsens, the sum offered, and the crimes as the authority tells them |

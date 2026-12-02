@@ -25,6 +25,7 @@ import { loanJobSettled, shareToLoans } from './credit.ts';
 import { contactJobSettled } from './trust.ts';
 import { ideaHere } from './work.ts';
 import { mailSettled } from './mail.ts';
+import { receiptLine } from './delivery.ts';
 
 /** A purser's better freight rates (SPEC 11.4's edge). */
 export function withEdge(s: GameState, pay: number): number {
@@ -197,6 +198,8 @@ export function settle(s: GameState, j: Job, failed = false): void {
     moment(s, 'moment.best', { pay: r.pay, kind: `@job.${j.kind}`, place: here === null ? '' : `#l${here}` });
   }
   s.contracts = s.contracts.filter((x) => x.id !== j.id);
+  // The consignee's receipt, to be signed (SPEC 7.1, 18.6).
+  receiptLine(s, j, r, gone);
   addLog(s, r.penalty ? 'log.deliverFailed' : r.late ? 'log.deliverLate' : 'log.deliver', { kind: `@job.${j.kind}`, pay: r.pay, penalty: r.penalty });
 }
 

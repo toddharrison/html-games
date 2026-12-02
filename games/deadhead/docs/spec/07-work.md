@@ -18,6 +18,7 @@ Jobs are generated from the state of the world: a contract to haul medicine exis
 - **Speculative trade** is not a job: the captain buys at one market and sells at another on their own money.
 - A haul late by up to 3 days pays half; later, or lost, it pays nothing and costs the penalty and standing with the giver.
 - When the hold is empty at departure, the course screen says so: *this run is a deadhead.*
+- **The delivery receipt** (user, 2026-12-02): every job settled (handed over, late, or never delivered, the mail too) is a line on the consignee's receipt, one paper a berth: what was handed over, from where, for whom, what it paid (or paid against a loan), any penalty, and the totals. It stops the clock and waits to be signed; signed, it goes into the shoebox (SPEC 18.6) for the accounts. Work the law objects to (a smuggled load, a bad idea) is a scrap in pencil instead (user): no heading, no names, nothing to sign, a line a job (*5 t liquor, as agreed. 1,080, counted.*); she pockets it, and it goes into the shoebox with the rest. The money changes hands as each job is settled; the paper is how she sees it.
 - **The first job** is set, not drawn from a board: signed with the papers at the start, to a port chosen for its work, and signed for ashore there (SPEC 4.5.1).
 
 ## 7.2 Contacts

@@ -70,5 +70,7 @@ export function playFirstFlight(seed: string, o: FlightOptions): FlightPlay {
   if (s.law.notice) issue({ c: 'noted' });
   issue({ c: 'man', who: CAPTAIN, station: 'lock' });
   until(() => s.first === null || s.first.handed);
+  // The consignee's receipt, signed into the shoebox (SPEC 7.1, 18.6).
+  while (s.deliveries.length) issue({ c: 'signDelivery' });
   return { state: s, recorded };
 }

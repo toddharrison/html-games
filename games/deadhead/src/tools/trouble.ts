@@ -55,6 +55,8 @@ export function answerLaw(h: Hands): boolean {
     wait(h, () => !s.law.inspection, 200000);
     return true;
   }
+  // A delivery receipt (SPEC 7.1, 18.6): signed.
+  if (s.deliveries.length) return h.issue({ c: 'signDelivery' });
   const c = s.law.collector;
   if (!c) return false;
   if (c.due + c.fee <= s.money) return h.issue({ c: 'collector', answer: 'pay' });

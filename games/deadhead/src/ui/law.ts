@@ -31,6 +31,8 @@ function paperKey(s: GameState): string {
   if (n) return `n${n.t}${n.kind}`;
   const i = s.law.inspection;
   if (i) return `i${i.t}${i.stage}`;
+  const d = s.deliveries[0];
+  if (d) return `d${d.t}:${d.dark}:${d.lines.length}:${s.deliveries.length}`;
   const c = s.law.collector;
   return c ? `c${c.t}` : '';
 }
@@ -109,6 +111,36 @@ export function createNoticePaper(host: HTMLElement, command: (cmd: Command) => 
     sign.classList.toggle('hinted', lesson);
     sign.addEventListener('click', () => command({ c: 'declare', goods: GOODS.filter((g) => ticked.has(g)), answer: 'sign' }));
   };
+  /** The consignee's receipt (SPEC 7.1, 18.6): a line a job and what it paid, signed into the shoebox. */
+  const delivery = (s: GameState) => {
+    const d = s.deliveries[0]!;
+    if (d.dark) return scrap(s);
+    el('div', 'stamp-mark big received', paper, say('delivery.title'));
+    el('p', '', paper, sayIn(s, d.place >= 0 ? 'delivery.place' : 'delivery.under', { place: `#l${d.place}`, ship: s.ship.name }));
+    const list = el('div', 'receipt-lines', paper);
+    for (const l of d.lines) {
+      const row = el('div', 'receipt-row', list);
+      el('span', '', row, sayIn(s, `delivery.${l.kind}`, { tons: l.tons, good: l.good ? `@good.${l.good}` : '', from: `#l${l.from}`, giver: l.giver, n: l.sacks ?? 0 }));
+      const paid = l.gone ? say('delivery.gone') : say(l.loan ? 'delivery.loan' : l.late ? 'delivery.paidLate' : 'delivery.paid', { pay: marks(l.pay) });
+      el('span', 'num', row, l.penalty ? `${paid} ${say('delivery.penalty', { penalty: marks(l.penalty) })}` : paid);
+    }
+    const inHand = d.lines.filter((l) => !l.loan).reduce((n, l) => n + l.pay, 0);
+    const charged = d.lines.reduce((n, l) => n + l.penalty, 0);
+    if (inHand) el('p', 'receipt-total', paper, say('delivery.total', { pay: marks(inHand) }));
+    if (charged) el('p', 'receipt-total warn', paper, say('delivery.charged', { penalty: marks(charged) }));
+    el('button', 'sign', paper, say('delivery.sign')).addEventListener('click', () => command({ c: 'signDelivery' }));
+  };
+  /** Work the law objects to (SPEC 7.1, 13): a scrap in pencil, no heading, no names, nothing to sign; pocketed. */
+  const scrap = (s: GameState) => {
+    const d = s.deliveries[0]!;
+    paper.classList.add('scrap');
+    for (const l of d.lines) {
+      const what = sayIn(s, `scrap.${l.kind}`, { tons: l.tons, good: l.good ? `@good.${l.good}` : '' });
+      const paid = l.gone ? say('scrap.gone', { penalty: marks(l.penalty) }) : say(l.loan ? 'scrap.loan' : l.late ? 'scrap.late' : 'scrap.paid', { pay: marks(l.pay) });
+      el('p', 'scrap-line', paper, !l.gone && l.penalty ? `${what} ${paid} ${say('scrap.penalty', { penalty: marks(l.penalty) })}` : `${what} ${paid}`);
+    }
+    el('button', 'small', paper, say('scrap.pocket')).addEventListener('click', () => command({ c: 'signDelivery' }));
+  };
   const collectors = (s: GameState) => {
     const c = s.law.collector!;
     const l = s.credit.loans.find((x) => x.id === c.loan);
@@ -137,8 +169,10 @@ export function createNoticePaper(host: HTMLElement, command: (cmd: Command) => 
       if (shown === key) return;
       shown = key;
       paper.replaceChildren();
+      paper.classList.remove('scrap');
       if (s.law.notice) notice(s);
       else if (s.law.inspection) declaration(s);
+      else if (s.deliveries.length) delivery(s);
       else collectors(s);
       root.hidden = false;
     },

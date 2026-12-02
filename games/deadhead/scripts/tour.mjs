@@ -126,7 +126,7 @@ const clearLaw = async () => {
       await waitFast("window.deadhead.state().law.inspection?.stage !== 'declare'", 60000);
       if (await state("s.law.inspection?.stage === 'called'")) continue;
       await waitFast('!window.deadhead.state().law.inspection', 60000);
-    } else if (await state('!!s.law.notice')) {
+    } else if (await state('!!s.law.notice || s.deliveries.length > 0')) {
       await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
       await sleep(200);
     } else return;
@@ -352,6 +352,15 @@ const SECTIONS = [
       await menu('Go ashore');
       await waitFast("!document.querySelector('.overlay.port-panel').hidden", 30000);
       await b.waitFor('window.deadhead.state().first.handed', 10000);
+      // The consignee's receipt (SPEC 7.1, 18.6): signed, into the shoebox.
+      await b.waitFor('window.deadhead.state().deliveries.length > 0', 10000);
+      await sleep(300);
+      await shot('receipt');
+      await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+      await b.waitFor('window.deadhead.state().deliveries.length === 0', 10000);
+      await tab('lender');
+      await b.evaluate("[...document.querySelectorAll('.port-panel h2')].find((h) => /shoebox/i.test(h.textContent))?.scrollIntoView({ block: 'start' })");
+      await shot('shoebox');
       await tab('dock');
       await sleep(300);
       await shot('slip-handed');
@@ -726,6 +735,28 @@ const SECTIONS = [
       await scene('smuggle');
       await shot('smuggled');
       console.log(`smuggle: ${await state("JSON.stringify({ smuggled: s.tally.smuggled, declaring: s.law.inspection?.stage ?? '', trust: s.contacts[0].trust })")}`);
+      // The declaration signed with the load left off; if they look, let aboard. Delivered, the fence's scrap in pencil.
+      for (let k = 0; k < 6 && (await state("s.law.inspection?.stage === 'declare' || s.law.inspection?.stage === 'called'")); k++) {
+        // An arrival event at the berth is answered first.
+        if (await state('!!s.event')) {
+          await b.evaluate("document.querySelectorAll('.event-slip .event-choice:not(:disabled)')[0]?.click()");
+          await sleep(300);
+          continue;
+        }
+        await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+        await waitFast("!['declare', 'called'].includes(window.deadhead.state().law.inspection?.stage) || window.deadhead.state().law.inspection?.stage === 'called'", 60000);
+        if (await state("s.law.inspection?.stage === 'called'")) continue;
+        await waitFast('!window.deadhead.state().law.inspection', 60000);
+      }
+      // The papers on the counter: a receipt signed, the fence's scrap in pencil pocketed.
+      for (let k = 0; k < 4 && (await state('s.deliveries.length > 0')); k++) {
+        const dark = await state('s.deliveries[0].dark');
+        await sleep(300);
+        if (dark) await shot('scrap');
+        await b.evaluate("document.querySelector('.customs-notice button').click()");
+        await waitFast(`window.deadhead.state().deliveries.length === ${await state('s.deliveries.length')} - 1`, 10000);
+      }
+      console.log(`smuggled: ${await state("JSON.stringify({ smuggled: s.tally.smuggled, notice: s.law.notice?.kind ?? '', shoebox: s.shoebox.map((d) => d.dark), waiting: s.deliveries.length })")}`);
       await scene('almanac');
       await shot('gazetteer-notes');
       await b.evaluate("[...document.querySelectorAll('.almanac .page a')][0]?.click()");

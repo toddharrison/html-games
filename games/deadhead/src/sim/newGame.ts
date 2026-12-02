@@ -31,7 +31,7 @@ import { rumourDay } from './rumours.ts';
 import { RUMOUR } from '../content/living.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 16;
+export const SCHEMA = 17;
 
 export const CAPTAIN = 1;
 
@@ -105,6 +105,8 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     credit: { loans: [], form: null, name: 0, burned: [] },
     post: [],
     receipts: [],
+    deliveries: [],
+    shoebox: [],
     ledgerAt: -1,
     news: [],
     event: null,

@@ -143,7 +143,8 @@ export function firstJobStep(s: GameState, plan: DeckPlan): void {
   if (!f) return;
   const job = f.job;
   // Customs first (SPEC 13.4): nothing is handed over while the declaration or the inspectors are about.
-  if (!f.handed && s.ship.docked === job.to && !lawWaiting(s) && captainAt(s, plan, 'lock')) {
+  const clear = s.ship.docked === job.to && s.flights > 0 && !lawWaiting(s);
+  if (!f.handed && clear && captainAt(s, plan, 'lock')) {
     f.handed = true;
     const j = s.contracts.find((x) => x.id === job.id);
     if (j) settle(s, j);
@@ -156,7 +157,7 @@ export function firstJobStep(s: GameState, plan: DeckPlan): void {
   tick(s, 'bill', s.flight !== null && s.plan !== null);
   tick(s, 'fault', s.ship.components.some((c) => c.patches > 0));
   tick(s, 'dock', s.ship.docked === job.to && s.flights > 0);
-  tick(s, 'customs', s.ship.docked === job.to && s.flights > 0 && !lawWaiting(s));
+  tick(s, 'customs', clear);
   tick(s, 'handOver', f.handed);
   tick(s, 'hire', s.people.some((p) => p.role === 'crew'));
 }

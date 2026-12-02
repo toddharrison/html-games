@@ -81,8 +81,8 @@ describe('saves', () => {
     expect(saveRun(null, play.state, play.recorded, 'v')).toBe('save.storage');
   });
 
-  it('are marked at undocking, an incident ending, docking, payday, and customs at the berth (its paper and its end)', () => {
-    expect(play.state.saveMarks).toBe(3 + 2 * play.state.tally.inspections);
+  it('are marked at undocking, an incident ending, docking, payday, customs at the berth (its paper and its end), and a receipt (put out, signed)', () => {
+    expect(play.state.saveMarks).toBe(3 + 2 * play.state.tally.inspections + 2 * play.state.shoebox.length);
     const s = newGame('payday');
     s.time = 30 * DAY - 1;
     s.wait = 30 * DAY + 10;

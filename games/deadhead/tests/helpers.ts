@@ -17,6 +17,8 @@ export function goAshore(s: GameState): void {
   expect(applyCommand(s, { c: 'man', who: CAPTAIN, station: 'lock' })).toBe(true);
   for (let i = 0; i < 5000 && !ashore(s); i++) step(s);
   expect(ashore(s)).toBe(true);
+  // A delivery made ashore (the first job, SPEC 4.5.1): its receipt signed.
+  while (s.deliveries.length) expect(applyCommand(s, { c: 'signDelivery' })).toBe(true);
 }
 
 /** At a berth: events answered (the first choice the sim takes), customs and collectors answered as the careful captain would, until nothing waits. */

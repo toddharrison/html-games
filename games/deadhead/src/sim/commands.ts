@@ -16,6 +16,7 @@ import { manned } from './flight.ts';
 import { takeJob } from './jobs.ts';
 import { putSlip, readBoard } from './firstJob.ts';
 import { fence, findBackRoom, noted, payFines } from './law.ts';
+import { signDelivery } from './delivery.ts';
 import { setPlan } from './planner.ts';
 import { getPlan } from './plans.ts';
 import { buySupply, startWait, waitRefused } from './port.ts';
@@ -143,7 +144,9 @@ function apply(s: GameState, cmd: Command): boolean {
   const answering = !!s.event && cmd.c === 'choose';
   if (s.law.notice && !answering && cmd.c !== 'noted' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   if (s.law.inspection && !answering && cmd.c !== 'declare' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
-  if (s.law.collector && !s.law.notice && !answering && cmd.c !== 'collector' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
+  // A delivery receipt on the counter waits to be signed (SPEC 7.1, 18.6), after the law's papers.
+  if (s.deliveries.length && !s.law.notice && !s.law.inspection && !answering && cmd.c !== 'signDelivery' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
+  if (s.law.collector && !s.law.notice && !s.deliveries.length && !answering && cmd.c !== 'collector' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   // Someone alongside waits for an answer (SPEC 10.7); a fight for its sides, its rounds, and its end read (SPEC 15.1).
   if (s.fight && !answering && cmd.c !== 'fight' && cmd.c !== 'round' && cmd.c !== 'fightOver' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   if (s.boarding && !s.fight && !answering && cmd.c !== 'board' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
@@ -262,6 +265,8 @@ function apply(s: GameState, cmd: Command): boolean {
       return inPort(s) && payFines(s);
     case 'noted':
       return noted(s);
+    case 'signDelivery':
+      return signDelivery(s);
     // M5a (SPEC 7.2, 14.2, 7.1): the bar, a contact's table, a wreck.
     case 'drink':
       return inPort(s) && !s.wait && drink(s);

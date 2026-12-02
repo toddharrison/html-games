@@ -310,9 +310,10 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     return out;
   };
   const goAshore = () => {
-    if (ashore(s)) return true;
-    if (!issue({ c: 'man', who: CAPTAIN, station: 'lock' })) return false;
-    return until(() => ashore(s), 20000);
+    if (!ashore(s) && (!issue({ c: 'man', who: CAPTAIN, station: 'lock' }) || !until(() => ashore(s), 20000))) return false;
+    // A delivery made ashore (the first job, SPEC 4.5.1): its receipt signed into the shoebox.
+    while (s.deliveries.length && issue({ c: 'signDelivery' }));
+    return true;
   };
   /** Estimates, remembered for the run: the chart doesn't change under her (the bot's own cache, not the sim's). */
   const memo: Record<string, Estimate | null> = {};

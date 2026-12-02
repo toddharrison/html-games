@@ -82,6 +82,8 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
       p.carryOn(() => !lawWaiting(s) && !s.event);
       p.must({ c: 'man', who: CAPTAIN, station: 'lock' });
       p.carryOn(() => ashore(s), 50000);
+      // A delivery made ashore (the first job, SPEC 4.5.1): its receipt signed.
+      p.carryOn(() => !lawWaiting(s) && !s.event);
     },
     castOff(to) {
       const atHelm = () => s.people[0]!.task?.kind === 'man' && s.people[0]!.task.station === 'helm' && s.people[0]!.task.doing;

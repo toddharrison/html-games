@@ -2,15 +2,16 @@
 // deck and the control to mark (a menu item, a button, a tab). Pure over state, so tests can check it; shown
 // only while the slip is out. Where each step points is data (content/tutorial.ts SLIP_HINTS).
 
-import { SLIP_HINTS, type SlipStep } from '../content/tutorial.ts';
+import { POST_HINTS, SLIP_HINTS, type PostStep, type SlipStep } from '../content/tutorial.ts';
 import { ashore } from '../sim/commands.ts';
 import { fixture, fixturesOf, type Plan } from '../sim/deck.ts';
-import { nextStep } from '../sim/firstJob.ts';
+import { nextPostStep, nextStep } from '../sim/firstJob.ts';
+import { postOfficeAt } from '../sim/mail.ts';
 import type { GameState } from '../sim/state.ts';
 import type { MenuItem } from './targets.ts';
 
 export interface Hint {
-  step: SlipStep;
+  step: SlipStep | PostStep;
   /** Fixture ids to ring on the deck. */
   fixtures: string[];
   /** The control to mark, by name, or null for none just now. */
@@ -41,6 +42,27 @@ export function hintFor(s: GameState, plan: Plan): Hint | null {
   return { step, fixtures, control };
 }
 
+/**
+ * The postmaster's note's hint (SPEC 18.6, 7.6), for while it is in hand: the mail is hers to take or leave, so its
+ * pencil marks never crowd the slip's unless she is reading it. The pigeonholes at a port with a post office (the
+ * airlock, then the tab ashore); under way, Lapse.
+ */
+export function postHintFor(s: GameState, plan: Plan): Hint | null {
+  const step = nextPostStep(s);
+  if (!step || s.first?.post?.away || (s.ending && !s.ending.flyOn)) return null;
+  const h = POST_HINTS[step];
+  let fixtures = h.fixture ? plan.fixtures.filter((f) => f.kind === h.fixture && !f.external).map((f) => f.id) : [];
+  let control: string | null = h.control ?? null;
+  if (step !== 'deliver' && (s.ship.docked === null || !postOfficeAt(s, s.ship.docked))) {
+    fixtures = [];
+    control = null;
+  }
+  if (ashore(s)) fixtures = [];
+  if (control === 'lapse' && (!s.flight || s.clock.pace !== 'action' || s.alerts.length > 0)) control = null;
+  // Nothing to point at just now: the slip's hint shows instead.
+  return fixtures.length || control ? { step, fixtures, control } : null;
+}
+
 /** Does this menu item do what the hint asks? */
 export function itemHinted(s: GameState, plan: Plan, hint: Hint | null, item: MenuItem): boolean {
   if (!hint?.control || (item.cmd === null && !item.ok)) return false;
@@ -57,6 +79,7 @@ export function itemHinted(s: GameState, plan: Plan, hint: Hint | null, item: Me
     case 'ashore':
     case 'jobs':
     case 'hall':
+    case 'post':
       return item.open === 'port';
     default:
       return false;

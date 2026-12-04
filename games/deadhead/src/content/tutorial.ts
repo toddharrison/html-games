@@ -35,3 +35,22 @@ export const SLIP_HINTS: Record<SlipStep, { fixture?: string; fault?: boolean; c
   board: { fixture: 'lock', control: 'jobs' },
   hire: { fixture: 'lock', control: 'hall' },
 };
+
+/**
+ * The postmaster's note (SPEC 18.6, 7.6; the user, 2026-12-04): a second note with the first job, teaching the mail
+ * on the same trip. Sacks set aside at the start for the first job's port *(tuning)*.
+ */
+export const FIRST_MAIL = {
+  sacks: 4,
+};
+
+/** The note's steps, in the order it lists them. */
+export const POST_STEPS = ['counter', 'take', 'deliver'] as const;
+export type PostStep = (typeof POST_STEPS)[number];
+
+/** Where each of the note's steps points (as SLIP_HINTS): the airlock and the post office's tab. */
+export const POST_HINTS: Record<PostStep, { fixture?: string; control?: string }> = {
+  counter: { fixture: 'lock', control: 'post' },
+  take: { fixture: 'lock', control: 'post' },
+  deliver: { control: 'lapse' },
+};

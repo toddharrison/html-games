@@ -577,6 +577,11 @@ export interface FirstJob {
   rule: 'work' | 'far' | 'reach' | 'nearest';
   handed: boolean;
   slip: { done: boolean[]; away: boolean } | null;
+  /**
+   * The postmaster's note (SPEC 18.6, 7.6): a tick per step in POST_STEPS order, whether it is put away, and the
+   * first mail job taken (its id and port; -1 until then). Absent when the slip is off or there is no mail to teach.
+   */
+  post?: { done: boolean[]; away: boolean; job: number; to: number } | null;
 }
 
 /** The plan (SPEC 10.3): the captain's hours, in blocks, from `start`. */
@@ -1148,6 +1153,8 @@ export type Command =
   | { c: 'take'; job: number }
   | { c: 'readBoard' }
   | { c: 'slip'; away: boolean; gone?: boolean }
+  | { c: 'readPost' }
+  | { c: 'postNote'; away: boolean; gone?: boolean }
   | { c: 'pay'; amount: number }
   | { c: 'apply'; sum: number }
   | { c: 'borrow'; offer: number }

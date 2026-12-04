@@ -14,7 +14,7 @@ import { payDebt } from './debt.ts';
 import { choose } from './events.ts';
 import { manned } from './flight.ts';
 import { takeJob } from './jobs.ts';
-import { putSlip, readBoard } from './firstJob.ts';
+import { putPostNote, putSlip, readBoard, readPost } from './firstJob.ts';
 import { fence, findBackRoom, noted, payFines } from './law.ts';
 import { signDelivery } from './delivery.ts';
 import { setPlan } from './planner.ts';
@@ -247,6 +247,10 @@ function apply(s: GameState, cmd: Command): boolean {
       return inPort(s) && readBoard(s);
     case 'slip':
       return putSlip(s, cmd.away, cmd.gone === true);
+    case 'readPost':
+      return inPort(s) && readPost(s);
+    case 'postNote':
+      return putPostNote(s, cmd.away, cmd.gone === true);
     case 'pay':
       return inPort(s) && Number.isInteger(cmd.amount) && payDebt(s, cmd.amount);
     case 'apply':

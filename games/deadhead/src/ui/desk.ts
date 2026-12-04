@@ -15,13 +15,35 @@ import type { Command, GameState } from '../sim/state.ts';
 import { dropAt, SLOP } from './loose.ts';
 
 /** The papers a thing on the desk opens. */
-export const DESK_ITEMS = ['slip', 'logbook', 'chart', 'gazetteer', 'notebook', 'articles', 'bill'] as const;
+export const DESK_ITEMS = ['slip', 'postnote', 'logbook', 'chart', 'gazetteer', 'notebook', 'articles', 'bill'] as const;
 export type DeskItem = (typeof DESK_ITEMS)[number];
 /** The ship's books and papers: they stand on the shelf, go in the drawer, never in the bin. */
 export const BOOKS: DeskItem[] = ['logbook', 'chart', 'gazetteer', 'notebook', 'articles', 'bill'];
 /** Everything that lies about: the papers, and the envelopes notes came in. */
 export const THINGS = [...DESK_ITEMS, 'envelope-slip'] as const;
 export type ThingId = (typeof THINGS)[number];
+
+/**
+ * The notes that came with the first job (SPEC 18.6): the shipper's slip and the postmaster's note, both in the
+ * shipper's envelope; opened, they come out side by side. Each one's place in the sim (put away, gone) is told by its
+ * command.
+ */
+type Note = 'slip' | 'postnote';
+const NOTES: Record<Note, { x: number; y: number; there(s: GameState): boolean; away(s: GameState): boolean | null; command(away: boolean, gone?: boolean): Command }> = {
+  slip: {
+    x: 12, y: 14,
+    there: (s) => !!s.first?.slip,
+    away: (s) => (s.first?.slip ? s.first.slip.away : null),
+    command: (away, gone) => ({ c: 'slip', away, ...(gone ? { gone } : {}) }),
+  },
+  postnote: {
+    x: 36, y: 189,
+    there: (s) => !!s.first?.post,
+    away: (s) => (s.first?.post ? s.first.post.away : null),
+    command: (away, gone) => ({ c: 'postNote', away, ...(gone ? { gone } : {}) }),
+  },
+};
+const isNote = (id: ThingId): id is Note => id === 'slip' || id === 'postnote';
 export type Where = 'shelf' | 'desk' | 'drawer' | 'bin';
 export const WHERES: readonly Where[] = ['shelf', 'desk', 'drawer', 'bin'];
 
@@ -62,6 +84,8 @@ export interface DeskDeps {
 export interface Desk {
   /** Where the shipper's slip's face is drawn (ui/slip.ts) while it lies out of its envelope. */
   slipFace: HTMLElement;
+  /** Where the postmaster's note's face is drawn (ui/postNote.ts). */
+  postFace: HTMLElement;
   update(s: GameState, hint: string | null): void;
   /** Put a paper in the drawer or the bin (an open paper dropped there): false if it can't go. */
   put(item: DeskItem, where: 'drawer' | 'bin'): boolean;
@@ -101,18 +125,25 @@ export function createDesk(d: DeskDeps): Desk {
   el('span', 'drawer-handle', bar);
   el('span', 'drawer-name', bar, say('desk.drawerName'));
   const slipFace = el('div', 'slip-face');
+  const postFace = el('div', 'slip-face post-face');
+  const faces: Record<Note, HTMLElement> = { slip: slipFace, postnote: postFace };
   let last: GameState | null = null;
-  let lastAway: boolean | null = null;
+  const lastAway: Record<Note, boolean | null> = { slip: null, postnote: null };
   let hinted: string | null = null;
   let key = '';
 
   const topZ = () => Math.max(0, ...THINGS.map((t) => L.things[t]?.z ?? 0)) + 1;
-  const present = (id: ThingId, s: GameState) => (id === 'slip' ? !!s.first?.slip : id === 'envelope-slip' ? !!L.things[id] : true);
+  /** The slip still in the shipper's envelope: the postmaster's note is in there with it. */
+  const inEnvelope = (s: GameState) => NOTES.slip.there(s) && L.things.slip?.sealed === true;
+  const present = (id: ThingId, s: GameState) =>
+    id === 'postnote' ? NOTES.postnote.there(s) && !inEnvelope(s) : isNote(id) ? NOTES[id].there(s) : id === 'envelope-slip' ? !!L.things[id] : true;
   /** A thing's state, laid fresh if it has none: the books on the shelf, a new note sealed on the desk. */
   const thing = (id: ThingId): Thing => {
     let t = L.things[id];
     if (!t) {
-      t = isBook(id) ? { where: 'shelf', x: 0, y: 0, z: 0 } : { where: 'desk', x: 12, y: 14, z: topZ(), sealed: id === 'slip' && !last?.first?.slip?.done.some(Boolean) };
+      const n = isNote(id) ? NOTES[id] : null;
+      // Only the slip is sealed: the postmaster's note comes out of its envelope with it.
+      t = isBook(id) ? { where: 'shelf', x: 0, y: 0, z: 0 } : { where: 'desk', x: n?.x ?? 12, y: n?.y ?? 14, z: topZ(), sealed: id === 'slip' && !last?.first?.slip?.done.some(Boolean) };
       L.things[id] = t;
     }
     return t;
@@ -144,9 +175,9 @@ export function createDesk(d: DeskDeps): Desk {
     if (where === 'bin') t.binned = last?.time ?? 0;
     else delete t.binned;
     if (isPaper(id) && where !== 'shelf' && where !== 'desk' && d.isOpen(id)) d.close(id);
-    if (id === 'slip' && (was === 'desk') !== (where === 'desk')) {
-      lastAway = where !== 'desk';
-      d.command({ c: 'slip', away: lastAway });
+    if (isNote(id) && (was === 'desk') !== (where === 'desk')) {
+      lastAway[id] = where !== 'desk';
+      d.command(NOTES[id].command(where !== 'desk'));
     }
     d.keep();
     redraw();
@@ -163,11 +194,11 @@ export function createDesk(d: DeskDeps): Desk {
       b.title = say('desk.crumple');
       return;
     }
-    if (id === 'slip' && !t.sealed) {
-      b.classList.add('note');
-      b.appendChild(slipFace);
+    if (isNote(id) && !t.sealed) {
+      b.classList.add('note', `note-${id}`);
+      b.appendChild(faces[id]);
       b.title = say('slip.read');
-    } else if (id === 'slip' || id === 'envelope-slip') {
+    } else if (isNote(id) || id === 'envelope-slip') {
       b.classList.add('thing-envelope');
       b.classList.toggle('sealed', !!t.sealed);
       el('span', 'envelope-flap', b);
@@ -269,10 +300,12 @@ export function createDesk(d: DeskDeps): Desk {
       return;
     }
     t.z = topZ();
-    if (t.sealed) {
-      // Opened: the note comes out a little below, the empty envelope left where it lay.
+    if (t.sealed && id === 'slip') {
+      // Opened: the slip comes out a little below, the postmaster's note (if any) under it to one side, and the
+      // empty envelope is left where it lay.
       t.sealed = false;
       L.things['envelope-slip'] = { where: 'desk', x: t.x, y: t.y, z: t.z };
+      if (NOTES.postnote.there(last)) L.things.postnote = { where: 'desk', x: Math.min(t.x + 24, 60), y: t.y + 175, z: topZ() };
       t.x = Math.min(t.x + 8, 40);
       t.y += 30;
       t.z = topZ();
@@ -296,17 +329,19 @@ export function createDesk(d: DeskDeps): Desk {
 
   return {
     slipFace,
+    postFace,
     toggleDrawer,
     sealed: () => !!last?.first?.slip && thing('slip').sealed === true,
     put: (item, where) => move(item, where),
     update(s, hint) {
       last = s;
       hinted = hint;
-      // The slip follows the sim: taken out at the desk on the deck, it is back on the desk top; put away some
+      // A note follows the sim: taken out at the desk on the deck, it is back on the desk top; put away some
       // other way (an old save's pocket), it is in the drawer.
-      const away = s.first?.slip ? s.first.slip.away : null;
-      if (away !== null && away !== lastAway) {
-        const t = thing('slip');
+      for (const id of ['slip', 'postnote'] as const) {
+        const away = NOTES[id].away(s);
+        if (away === null || away === lastAway[id]) continue;
+        const t = thing(id);
         if (!away && t.where !== 'desk') {
           t.where = 'desk';
           t.z = topZ();
@@ -316,7 +351,7 @@ export function createDesk(d: DeskDeps): Desk {
           t.where = 'drawer';
           t.z = topZ();
         }
-        lastAway = away;
+        lastAway[id] = away;
         d.keep();
       }
       // The bin goes ashore when she next docks after something went in: gone for good.
@@ -324,7 +359,7 @@ export function createDesk(d: DeskDeps): Desk {
         const t = L.things[id];
         if (!t || t.where !== 'bin' || t.binned === undefined || s.ship.docked === null || s.ship.dockedAt <= t.binned) continue;
         delete L.things[id];
-        if (id === 'slip' && s.first?.slip) d.command({ c: 'slip', away: true, gone: true });
+        if (isNote(id) && NOTES[id].there(s)) d.command(NOTES[id].command(true, true));
         d.keep();
       }
       const k = [

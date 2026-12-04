@@ -2,6 +2,23 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-04: the postmaster's note; the post office without its grille (user asked)
+
+| Decision | SPEC |
+|---|---|
+| A second note with the first job teaches the mail on the first run (user): the postmaster's note, three steps (read the pigeonholes, take the sacks for the first job's port, dock there), ticked by the sim | 4.5.1, 18.6, 7.6 |
+| Taking the mail is optional, and it is not in the hold already (user): the post sets sacks aside in the pigeonhole (4, *tuning*), and the note says take them or leave them; nothing is lost by leaving them | 4.5.1, 7.6 |
+| The note is a second slip inside the shipper's envelope, not an envelope of its own (user); it comes out beside the consignment note | 18.6 |
+| *Provisional:* the note only where both ends have a post office in reach, the post runs between them, and the post would give her sacks (every one of 40 seeds tried); its hints show only while it is picked up, so the slip leads otherwise; no *Take out* item at the captain's desk (it is taken out of the drawer on the desk panel); no schema change (`first.post` is optional) | 4.5.1, 18.6 |
+| The post office's pigeonholes lose the grille of vertical lines drawn over them (user: horizontal and vertical lines on the modals read as graph paper); the paper's own rules stay | 7.6, 18.6 |
+
+## 2026-12-03: the manifest in the Aboard drawer (user asked)
+
+| Decision | SPEC |
+|---|---|
+| The cargo is a section of its own in the Aboard drawer, below *Crew* (user): the hold's line moves out of *Supplies* to its head | 18.2 |
+| It is a manifest of what is in the hold and what is hidden (user): the open hold lot by lot (a shipper's: the good, where for, days left or *late*; her own: what she paid a ton, *from a back room* if bought there; lots of one good, owner, and place run together), the mail sacks by destination, then *Behind the panels*: each compartment with what is in it (or *nothing in it*), and goods a fence put in the sacks. *Wording and layout provisional* | 18.2 |
+
 ## 2026-12-01: the mail (user asked; the design provisional — confirm with user)
 
 | Decision | SPEC |

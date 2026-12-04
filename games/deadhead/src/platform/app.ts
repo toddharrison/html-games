@@ -37,10 +37,11 @@ import { createLoanForm } from '../ui/loan.ts';
 import { createPlanner } from '../ui/planner.ts';
 import { createPortPanel, type PortTab } from '../ui/port.ts';
 import { createSlip } from '../ui/slip.ts';
+import { createPostNote } from '../ui/postNote.ts';
 import { createDesk, DESK_ITEMS, type DeskItem } from '../ui/desk.ts';
 import { makeLoose } from '../ui/loose.ts';
-import { hintFor, itemHinted, type Hint } from '../ui/hints.ts';
-import { stepDone } from '../sim/firstJob.ts';
+import { hintFor, itemHinted, postHintFor, type Hint } from '../ui/hints.ts';
+import { postStepDone, stepDone } from '../sim/firstJob.ts';
 import { ashore } from '../sim/commands.ts';
 import { createMapPanel } from '../ui/mapPanel.ts';
 import { openSetupForm } from '../ui/setup.ts';
@@ -229,16 +230,22 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const logbook = createLogbook(hud.root);
   const notebook = createNotebook(hud.root);
   let boardAsked = false;
+  let postAsked = false;
   const port = createPortPanel(
     hud.root,
     (cmd) => queue.push(cmd),
-    () => (hint?.control === 'jobs' || hint?.control === 'hall' ? (hint.control as PortTab) : null),
+    () => (hint?.control === 'jobs' || hint?.control === 'hall' || hint?.control === 'post' ? (hint.control as PortTab) : null),
     (tab) => {
       // The job board read ashore, once the cargo is signed for: the slip's to tick (a command, so the sim sees it).
       const s = session.state;
       if (tab === 'jobs' && !boardAsked && s.first?.slip && s.first.handed && !stepDone(s, 'board')) {
         boardAsked = true;
         queue.push({ c: 'readBoard' });
+      }
+      // The pigeonholes read: the postmaster's note's to tick.
+      if (tab === 'post' && !postAsked && s.first?.post && !postStepDone(s, 'counter')) {
+        postAsked = true;
+        queue.push({ c: 'readPost' });
       }
     },
   );
@@ -257,6 +264,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       else if (item === 'logbook') logbookAtDesk();
       else if (item === 'articles') articles.open(s);
       else if (item === 'bill') planner.open(s);
+      else if (item === 'postnote') postNote.open();
       else slip.open();
     },
     canOpen: (item, s) => item !== 'bill' || s.flight !== null,
@@ -275,6 +283,14 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       course.open(session.state, place);
     },
   });
+  // The postmaster's note (SPEC 18.6, 7.6): the mail on the first trip, hers to take or leave.
+  const postNote = createPostNote(desk.postFace, hud.root, {
+    picked: (open) => {
+      screenLayout.postNote = open;
+      keepLayout();
+    },
+    isPicked: () => screenLayout.postNote,
+  });
   let pendingSlip = false;
   const events = createEventSlip(hud.root, (cmd) => queue.push(cmd));
   const customsPaper = createNoticePaper(hud.root, (cmd) => queue.push(cmd));
@@ -283,9 +299,9 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const articles = createArticles(hud.root, (cmd) => queue.push(cmd), select);
   const packets = createPackets(hud.root, (cmd) => queue.push(cmd));
   const paperOf = (item: DeskItem): { isOpen(): boolean; close(): void } =>
-    ({ chart: map, gazetteer: almanac, notebook, logbook, articles, bill: planner, slip })[item];
+    ({ chart: map, gazetteer: almanac, notebook, logbook, articles, bill: planner, slip, postnote: postNote })[item];
   const overlayOf = (item: DeskItem): HTMLElement =>
-    item === 'slip' ? slip.root : hud.root.querySelector<HTMLElement>(`.overlay.${{ chart: 'map-panel', gazetteer: 'almanac', notebook: 'notebook', logbook: 'logbook', articles: 'articles', bill: 'planner' }[item]}`)!;
+    item === 'slip' ? slip.root : item === 'postnote' ? postNote.root : hud.root.querySelector<HTMLElement>(`.overlay.${{ chart: 'map-panel', gazetteer: 'almanac', notebook: 'notebook', logbook: 'logbook', articles: 'articles', bill: 'planner' }[item]}`)!;
   for (const item of DESK_ITEMS) {
     const root = overlayOf(item);
     makeLoose(root, root.firstElementChild as HTMLElement, {
@@ -438,7 +454,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       else if (k === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
       else if (k === 'notebook') notebook.isOpen() ? notebook.close() : notebook.open(session.state);
       else {
-        for (const p of [course, planner, port, logbook, almanac, notebook, map, articles, packets, slip]) if (p.isOpen()) {
+        for (const p of [course, planner, port, logbook, almanac, notebook, map, articles, packets, slip, postNote]) if (p.isOpen()) {
           p.close();
           return true;
         }
@@ -472,14 +488,16 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       ctx.drawImage(still, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!s.people.some((p) => p.id === selected)) selected = 1;
-      // A slip still sealed in its envelope points at nothing yet.
-      hint = desk.sealed() ? null : hintFor(s, plan);
+      // A slip still sealed in its envelope points at nothing yet. The postmaster's note points only while it is
+      // in hand: the mail is optional, and the slip leads otherwise.
+      hint = (postNote.isOpen() ? postHintFor(s, plan) : null) ?? (desk.sealed() ? null : hintFor(s, plan));
       const bubbles = s.said.filter((x) => s.tick - x.tick < BANTER.bubbleTicks).map((x) => ({ who: x.who, text: sayIn(s, x.key, x.slots) }));
       sounds().update(hear(s, plan));
       drawScene(ctx, plan, layout, s, { hover: input.hover(), alpha, now: performance.now(), selected, bubbles, hint: hint?.fixtures ?? [] });
       const control = hint?.control === 'fill' && s.flight && !planner.isOpen() ? 'bill' : hint?.control ?? null;
       hud.update(s, plan, control);
       slip.update(s);
+      postNote.update(s);
       desk.update(s, control);
       input.refresh();
       if (viewDirty && performance.now() - viewSaved > 500) saveViewNow();

@@ -152,7 +152,7 @@ export function openPost(s: GameState): void {
 }
 
 /** The route's days between two post offices, or 0 if out of reach. */
-function reachDays(s: GameState, from: number, to: number): number {
+export function reachDays(s: GameState, from: number, to: number): number {
   return postReach(s.sector).find((r) => r.from === from)?.list.find((r) => r.to === to)?.days ?? 0;
 }
 

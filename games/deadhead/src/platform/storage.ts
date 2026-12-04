@@ -105,7 +105,7 @@ export function saveView(store: Store | null, run: string, camera: Camera): void
 /**
  * The run screen's layout (SPEC 18.2, 18.6), the player's: `deadhead/layout`. For the page: which panels are
  * folded to a spine, whether the crew's drawer is out, and where each paper was left loose. For the run (`desk.run`; another run's desk is laid
- * fresh): whether the shipper's slip is picked up, where each thing lies (the shelf, the desk top, the drawer,
+ * fresh): whether the shipper's slip and the postmaster's note are picked up, where each thing lies (the shelf, the desk top, the drawer,
  * the bin), and whether the drawer is out.
  */
 export const LAYOUT_KEY = 'deadhead/layout';
@@ -114,7 +114,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 
 /** The layout kept, or the default: a narrow window starts with both panels folded; a new run, the desk laid fresh. */
 export function loadLayout(store: Store | null, narrow: boolean, run: string): Layout {
-  const l: Layout = { left: narrow, right: narrow, log: false, crew: false, slip: false, papers: {}, desk: { run, things: {}, drawer: false } };
+  const l: Layout = { left: narrow, right: narrow, log: false, crew: false, slip: false, postNote: false, papers: {}, desk: { run, things: {}, drawer: false } };
   try {
     const text = store?.getItem(LAYOUT_KEY);
     if (!text) return l;
@@ -127,6 +127,7 @@ export function loadLayout(store: Store | null, narrow: boolean, run: string): L
     const d = r.desk;
     if (d && d.run === run) {
       if (typeof r.slip === 'boolean') l.slip = r.slip;
+      if (typeof r.postNote === 'boolean') l.postNote = r.postNote;
       if (typeof d.drawer === 'boolean') l.desk.drawer = d.drawer;
       for (const id of THINGS) {
         const t = d.things?.[id];

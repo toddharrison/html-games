@@ -28,6 +28,7 @@ import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 import { MEDICAL } from '../content/upkeep.ts';
 import { moodWord } from '../sim/mood.ts';
 import { fatigueWord } from './crew.ts';
+import { manifest } from './manifest.ts';
 
 export interface Hud {
   root: HTMLElement;
@@ -113,7 +114,7 @@ export interface HudActions {
 }
 
 /**
- * The screen's layout, the player's: which panels are folded to a spine, whether the shipper's slip is picked up,
+ * The screen's layout, the player's: which panels are folded to a spine, whether the slip or the postmaster's note is picked up,
  * where each paper was left loose (for the page), and what lies where on the desk (for the run).
  */
 export interface Layout {
@@ -123,6 +124,8 @@ export interface Layout {
   /** The crew's drawer is out from the ship's board. */
   crew: boolean;
   slip: boolean;
+  /** The postmaster's note is picked up. */
+  postNote: boolean;
   papers: Partial<Record<DeskItem, PaperPlace>>;
   desk: DeskLayout;
 }
@@ -235,8 +238,8 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const centre = el('main', 'centre', root);
 
   // The crew's drawer (SPEC 18.2): a bar down the ship board's edge, the desk drawer's twin; pulled (`c`, or `]`
-  // held), it slides out over the deck with the supplies, then everyone aboard and what each is doing. A click on
-  // someone gives them the orders.
+  // held), it slides out over the deck with the supplies, then everyone aboard and what each is doing, then the
+  // cargo's manifest. A click on someone gives them the orders.
   const crewBox = el('div', 'crew-box', centre);
   el('h2', '', crewBox).textContent = say('panel.supplies');
   const supplies = el('div', 'supplies', crewBox);
@@ -246,6 +249,8 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
     const r = (e.target as HTMLElement).closest<HTMLElement>('[data-who]');
     if (r) on.select(Number(r.dataset.who));
   });
+  el('h2', '', crewBox).textContent = say('panel.cargo');
+  const cargo = el('div', 'manifest', crewBox);
   const crewBar = el('button', 'crew-bar', centre);
   crewBar.title = say('panel.crewBar');
   el('span', 'drawer-handle', crewBar);
@@ -411,16 +416,15 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
         }).join(''),
       );
       const cls = CLASSES[s.setup.applicant.shipClass];
-      const tons = s.ship.cargo.reduce((n, l) => n + l.tons, 0);
       const rows = [
         `<div class="row num">${esc(say('supply.fuel', { n: Math.floor(s.ship.fuel / FUEL_UNIT), of: cls.tank }))}</div>`,
         `<div class="row num">${esc(say('supply.rations', { n: Math.floor(s.ship.rations / RATION_UNIT) }))}</div>`,
-        `<div class="row num">${esc(say('supply.hold', { n: tons, of: cls.hold }))}</div>`,
         `<div class="row num">${esc(say('supply.sparesGrades', { ...s.ship.spares }))}</div>`,
         `<div class="row num${s.ship.medical === 0 ? ' warn' : ''}">${esc(say('supply.medical', { n: s.ship.medical, of: MEDICAL.room[s.setup.applicant.shipClass] }))}</div>`,
       ];
       if (s.law.held >= 0) rows.push(`<div class="row warn">${esc(say('supply.held'))}</div>`);
       set(supplies, rows.join(''));
+      set(cargo, manifest(s).map((r) => `<div class="row ${r.kind}${r.hidden ? ' hid' : ''}">${esc(r.text)}</div>`).join(''));
       const elsewhere = owedOnLoans(s);
       set(purse, esc(say('top.purse', { cash: s.money.toLocaleString('en-GB'), owed: (s.debt.principal + elsewhere).toLocaleString('en-GB') })));
       purse.title = [

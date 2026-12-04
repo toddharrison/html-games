@@ -3,11 +3,11 @@
 // what the sim sees; put away and taken out; skipped by the form, keeping the contract.
 
 import { describe, expect, it } from 'vitest';
-import { FIRST_JOB, SLIP_STEPS } from '../src/content/tutorial.ts';
+import { FIRST_JOB, FIRST_MAIL, POST_STEPS, SLIP_STEPS } from '../src/content/tutorial.ts';
 import { FREIGHT_PER_TON_DAY, MORTGAGE } from '../src/content/terms.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { estimate, routeBetween } from '../src/sim/course.ts';
-import { chooseFirstPort, nextStep } from '../src/sim/firstJob.ts';
+import { chooseFirstPort, nextPostStep, nextStep, postStepDone } from '../src/sim/firstJob.ts';
 import { CAPTAIN, SCHEMA, newGame } from '../src/sim/newGame.ts';
 import { presetSetup } from '../src/sim/setup.ts';
 import { step } from '../src/sim/step.ts';
@@ -16,7 +16,7 @@ import { goAshore, settleBerth } from './helpers.ts';
 import { fixture } from '../src/sim/deck.ts';
 import { getPlan } from '../src/sim/plans.ts';
 import { stationSpot } from '../src/sim/tasks.ts';
-import { hintFor, itemHinted } from '../src/ui/hints.ts';
+import { hintFor, itemHinted, postHintFor } from '../src/ui/hints.ts';
 import { clickFor } from '../src/ui/targets.ts';
 
 describe('the first contract (SPEC 4.5, 7.1)', () => {
@@ -201,5 +201,85 @@ describe('the slip\'s hints (SPEC 18.6)', () => {
     expect(labels()).not.toContain('slip');
     applyCommand(s, { c: 'slip', away: true });
     expect(labels()).toContain('slip');
+  });
+});
+
+describe('the postmaster\'s note (SPEC 18.6, 7.6)', () => {
+  const plan = getPlan('dray');
+  /** A start whose first job runs between two post offices in reach. */
+  const withNote = () => {
+    for (let i = 1; i < 40; i++) {
+      const s = newGame(`post-note-${i}`);
+      if (s.first?.post) return s;
+    }
+    throw new Error('no seed with a postmaster\'s note');
+  };
+
+  it('comes with the slip where both ends have a post office: sacks set aside in the pigeonhole, none in the hold', () => {
+    const s = withNote();
+    const f = s.first!;
+    expect(f.post).toEqual({ done: POST_STEPS.map(() => false), away: false, job: -1, to: -1 });
+    expect(s.ship.mail).toEqual([]);
+    expect(s.mail.find((h) => h.from === f.job.from && h.to === f.job.to)!.n).toBeGreaterThanOrEqual(FIRST_MAIL.sacks);
+    // Skipped on the form: no note, and nothing set aside on its account.
+    const setup = presetSetup(s.setup.seed);
+    setup.help.slip = false;
+    expect(newGame(setup).first!.post).toBeNull();
+  });
+
+  it('is optional: casting off without the mail costs nothing, and the slip is ticked as before', () => {
+    const p = playFirstFlight(withNote().setup.seed, { helm: true, repair: true });
+    const s = p.state;
+    if (!s.first!.post) return;
+    expect(nextPostStep(s)).toBe('counter');
+    expect(s.first!.handed).toBe(true);
+    expect(s.tally.failed).toBe(0);
+  });
+
+  it('ticks the pigeonholes read, the sacks taken, and the sacks handed over at the first job\'s port', () => {
+    const s = withNote();
+    const f = s.first!;
+    expect(applyCommand(s, { c: 'readPost' })).toBe(false);
+    goAshore(s);
+    expect(applyCommand(s, { c: 'readPost' })).toBe(true);
+    expect(applyCommand(s, { c: 'readPost' })).toBe(false);
+    expect(nextPostStep(s)).toBe('take');
+    const n = s.mail.find((h) => h.from === f.job.from && h.to === f.job.to)!.n;
+    expect(applyCommand(s, { c: 'mail', to: f.job.to, n })).toBe(true);
+    step(s);
+    expect(postStepDone(s, 'take')).toBe(true);
+    expect(s.first!.post!.to).toBe(f.job.to);
+    expect(nextPostStep(s)).toBe('deliver');
+    // Flown there and docked: the sacks go ashore with the cargo.
+    const mailJob = s.first!.post!.job;
+    s.contracts = s.contracts.filter((j) => j.id !== mailJob);
+    s.ship.mail = [];
+    s.ship.docked = f.job.to;
+    step(s);
+    expect(postStepDone(s, 'deliver')).toBe(true);
+    expect(nextPostStep(s)).toBeNull();
+    expect(s.log.map((l) => l.key)).toContain('log.postDone');
+  });
+
+  it('can be put away, and binned for good', () => {
+    const s = withNote();
+    expect(applyCommand(s, { c: 'postNote', away: true })).toBe(true);
+    expect(applyCommand(s, { c: 'postNote', away: true })).toBe(false);
+    expect(applyCommand(s, { c: 'postNote', away: false })).toBe(true);
+    expect(applyCommand(s, { c: 'postNote', away: true, gone: true })).toBe(true);
+    expect(s.first!.post).toBeNull();
+    expect(nextPostStep(s)).toBeNull();
+  });
+
+  it('points at the airlock and the post office tab while docked at a post office, Lapse under way, nothing elsewhere', () => {
+    const s = withNote();
+    const h = postHintFor(s, plan)!;
+    expect(h.step).toBe('counter');
+    expect(h.control).toBe('post');
+    expect(h.fixtures.map((id) => fixture(plan, id)!.kind)).toEqual(['lock']);
+    goAshore(s);
+    expect(postHintFor(s, plan)!.fixtures).toEqual([]);
+    applyCommand(s, { c: 'postNote', away: true });
+    expect(postHintFor(s, plan)).toBeNull();
   });
 });

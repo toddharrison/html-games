@@ -7,11 +7,13 @@
 import { STOCK_PER_TON } from '../content/economy.ts';
 import { GOODS } from '../content/goods.ts';
 import { FREIGHT_PER_TON_DAY, JOBS } from '../content/terms.ts';
-import { FIRST_JOB, SLIP_STEPS, type SlipStep } from '../content/tutorial.ts';
+import { FIRST_JOB, FIRST_MAIL, POST_STEPS, SLIP_STEPS, type PostStep, type SlipStep } from '../content/tutorial.ts';
+import { MAIL } from '../content/mail.ts';
 import { estimate, routeBetween } from './course.ts';
 import { fixture, type Plan as DeckPlan } from './deck.ts';
 import { daysOf, deadlineFor, giverAt, settle, withEdge } from './jobs.ts';
 import { lawWaiting } from './inspection.ts';
+import { postName, postOf, postOfficeAt, reachDays, tieOf } from './mail.ts';
 import { addLog } from './log.ts';
 import { GOOD_INDEX, lawAt, market } from './market.ts';
 import type { FirstJob, GameState, Job } from './state.ts';
@@ -101,8 +103,86 @@ export function signFirstJob(s: GameState): void {
     rule: pick.rule,
     handed: false,
     slip: s.setup.help.slip ? { done: SLIP_STEPS.map(() => false), away: false } : null,
+    post: s.setup.help.slip ? setAsideMail(s, from, pick.to) : null,
   };
   addLog(s, g >= 0 ? 'log.firstJob' : 'log.firstPacket', { tons, good: g >= 0 ? `@good.${GOODS[g]}` : '', place: `#l${pick.to}`, pay });
+}
+
+/**
+ * The postmaster's note (SPEC 18.6, 7.6): where both ends of the first job have a post office in each other's reach,
+ * the post runs between them, and the post here will give her sacks, a few are set aside for the first job's port, so there is mail to take.
+ */
+function setAsideMail(s: GameState, from: number, to: number): NonNullable<FirstJob['post']> | null {
+  if (!postOfficeAt(s, from) || !postOfficeAt(s, to) || !reachDays(s, from, to)) return null;
+  // No post between them (a war between their governments): no mail to set aside.
+  if (!MAIL.ties[tieOf(s, from, to)]) return null;
+  if (postName(s, postOf(s, from)) < MAIL.name.noSacks) return null;
+  const h = s.mail.find((x) => x.from === from && x.to === to);
+  if (!h) {
+    s.mail.push({ from, to, n: FIRST_MAIL.sacks, t: s.time });
+    s.mail.sort((a, b) => a.from - b.from || a.to - b.to);
+  } else if (h.n < FIRST_MAIL.sacks) h.n = FIRST_MAIL.sacks;
+  return { done: POST_STEPS.map(() => false), away: false, job: -1, to: -1 };
+}
+
+/** The next step on the postmaster's note not yet done, or null (no note, or every step done). */
+export function nextPostStep(s: GameState): PostStep | null {
+  const post = s.first?.post;
+  if (!post) return null;
+  const i = post.done.indexOf(false);
+  return i < 0 ? null : POST_STEPS[i]!;
+}
+
+/** Is this step on the postmaster's note ticked? */
+export function postStepDone(s: GameState, step: PostStep): boolean {
+  return s.first?.post?.done[POST_STEPS.indexOf(step)] === true;
+}
+
+function tickPost(s: GameState, step: PostStep, now: boolean): void {
+  const post = s.first?.post;
+  const i = POST_STEPS.indexOf(step);
+  if (!post || !now || post.done[i]) return;
+  post.done[i] = true;
+  addLog(s, 'log.postTick', { step: `@postNote.step.${step}`, place: `#l${s.first!.job.to}` });
+  if (post.done.every((d) => d)) addLog(s, 'log.postDone');
+}
+
+/**
+ * The note's steps: the pigeonholes read (a command), sacks taken anywhere (the first ones are remembered), and
+ * those handed over at their port.
+ */
+function postStep(s: GameState): void {
+  const post = s.first?.post;
+  if (!post) return;
+  if (post.job < 0 && s.ship.mail.length) {
+    const bag = s.ship.mail[0]!;
+    post.job = bag.job;
+    post.to = bag.to;
+  }
+  // Sacks can't be taken without the counter: reading it ticks too.
+  tickPost(s, 'counter', post.job >= 0);
+  tickPost(s, 'take', post.job >= 0);
+  tickPost(s, 'deliver', post.job >= 0 && s.ship.docked === post.to && !s.contracts.some((j) => j.id === post.job));
+}
+
+/** The post office's pigeonholes read ashore: the note's to tick (a command, so the sim sees it). */
+export function readPost(s: GameState): boolean {
+  if (!s.first?.post || postStepDone(s, 'counter') || s.ship.docked === null || !postOfficeAt(s, s.ship.docked)) return false;
+  tickPost(s, 'counter', true);
+  return true;
+}
+
+/** Put the postmaster's note away or take it out again; `gone`: binned and emptied, for good (as `putSlip`). */
+export function putPostNote(s: GameState, away: boolean, gone = false): boolean {
+  const post = s.first?.post;
+  if (!post || typeof away !== 'boolean') return false;
+  if (gone === true) {
+    s.first!.post = null;
+    return true;
+  }
+  if (post.away === away) return false;
+  post.away = away;
+  return true;
 }
 
 /** Is the captain standing at a fixture of this kind, at it? */
@@ -141,6 +221,7 @@ function tick(s: GameState, step: SlipStep, now: boolean): void {
 export function firstJobStep(s: GameState, plan: DeckPlan): void {
   const f = s.first;
   if (!f) return;
+  postStep(s);
   const job = f.job;
   // Customs first (SPEC 13.4): nothing is handed over while the declaration or the inspectors are about.
   const clear = s.ship.docked === job.to && s.flights > 0 && !lawWaiting(s);

@@ -3,7 +3,7 @@
 Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are in `src/content/fleet.ts` (`FLEET`); the design is [SPEC 6.9](../spec/06-fleet.md) and [5.11](../spec/05-motion.md); the decisions are SPEC 20's 2026-12-04 block; open questions Q64, Q69, Q70.
 
 ## 107. The fleet
-`M5L item 1 · uncommitted · playtest: pending · SPEC 6.9.1-6.9.4, 6.4, 8.9`
+`M5L item 1 · 77eb7aa · playtest: pending · SPEC 6.9.1-6.9.4, 6.4, 8.9`
 - State: `GameState.fleet: Hull[]` (ID order), `shipping: Movement[]` (the harbours' boards, the last 400), `nextHull`. Stream `fleet`. **Save schema 18** (saves from 17 are refused; no migration before 1.0).
 - `sim/fleet.ts`:
   - `openTrade(s)` (called by `newGame` in place of `openMarkets`): the markets, then `openFleet` (the chronicle's freighters afloat, not hers nor the form's other hulls), then `WARM_UP_DAYS` (120) of `marketDay` + `fleetDay`, with `fitOuts` every 5 days and `fleetMonth` every 30.
@@ -19,7 +19,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - Tests: `tests/fleet.test.ts` (16: the stream, ships of note and tramps, sameness and a save, reach, loads, bans, nothing made or lost, where a hull is, embargo and runners, lay-ups, fit-outs, lanes carrying nothing without hulls, a lost ship). `market.test.ts`'s half year steps the fleet; `inspection.test.ts` stows a good the first job isn't carrying; the `month3` scene says so where the bot's captain doesn't live to it.
 
 ## 108. Seeing the fleet
-`M5L item 2 · uncommitted · playtest: pending · SPEC 6.9.5, 18.6`
+`M5L item 2 · 77eb7aa · playtest: pending · SPEC 6.9.5, 18.6`
 - The chart: `render/map.ts` `sectorHulls`, `systemHulls`, `hullAt`, `hullDart`; `drawSector` and `drawSystem` take `hulls` and `hoverHull`; `ui/mapPanel.ts` takes `hulls: () => HullMark[]` (`app.ts` passes `fleetMarks`), shows the pointer's hull in the tip, and has a key entry. `.chart-wrap` clips, so the chart never lies over its key.
 - The harbour's board: `ui/port.ts` `harbour(s)` in the dock office, above *Pass time*: a chalk table (`.board-table.chalk.harbour`) of *In port*, *Expected*, *Sailed*, *Laid up*. The port panel's key includes the last movement's time.
 - The scope: `sim/contacts.ts` `rollContacts`: a trader is one of `hullsNear` (the same draw from `contacts` as before, the chance times the hulls there, up to three); `Contact.hull`; the log names her (`log.contact.hull`, `log.contact.hullLight`).
@@ -28,7 +28,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - **Not built:** masters in the bar; the chart drawing only what a port has word of.
 
 ## 109. The mail and the news by hull
-`M5L item 3 · uncommitted · playtest: pending · SPEC 6.9.6, 7.6, 5.8`
+`M5L item 3 · 77eb7aa · playtest: pending · SPEC 6.9.6, 7.6, 5.8`
 - `Hull.sacks` (`{to, n, t}`); `sim/mail.ts` `loadMail(s, h)` (in `fleet.ts` `sail`, ballast legs too) and `landMail(s, h, place)` (in `arrive`); `mailDay` only posts and holds the stale cap (`MAIL.trafficPercent` is gone).
 - `news[].heard` (`{system, t}[]`, by system); `sim/port.ts` `carryNews(s, from, left, to, now)` (in `arrive`); `byTraffic` reads it. `systemDays` stays for her letters.
 - Goldens `a9d12ed1` / `b137300e`.
@@ -36,7 +36,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - Test speed: `events.test.ts` and `trouble.test.ts` copy one new game per case (`JSON.parse` of its JSON) instead of making hundreds; `bot.test.ts` has 60 s.
 
 ## 110. Raiders and cutters
-`M5L item 4 · uncommitted · playtest: pending · SPEC 6.9.7`
+`M5L item 4 · 77eb7aa · playtest: pending · SPEC 6.9.7`
 - `sim/raids.ts`: `bands(s)` (living, with a living haven), `raidDay(s, now)` (in `turnCalendar` after `fleetDay`; not in the warm-up), `dangerMoney(raids)`. A strike: outrun (class, cover on her stretch), a cutter (the strictest government with a port there), robbed (dearest 20 t to the haven's market), or taken (`raid.ship` + `takeShip` for a ship of note, `raid.hull` for a tramp; news; out of the fleet).
 - `GameState.raids` (`Raid`: when, band, hull's name, master and class, lane or system, what, polity, tons, good, from, to, due); `Movement.robbed`; `Job.danger`. Schema 19.
 - `sim/fleet.ts`: `water(lane, system)`, `raided(s)` (robberies and takings in 30 days, by water), `raidsOnWay(s, from, to)`; `bestLoad` and the ballast legs in `choose` refuse shunned water unless she is a runner; `arrive` marks the movement robbed; `harbourBoard` has `overdue` and expects a taken hull until her day (`due` rows are plain fields now, not hulls).
@@ -50,7 +50,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - **Not built:** raiders and cutters as hulls; ransom; wrecks; bounties; bands ending by their losses.
 
 ## 111. War on the lanes
-`M5L item 5 · uncommitted · playtest: pending · SPEC 6.9.8, 5.9`
+`M5L item 5 · 77eb7aa · playtest: pending · SPEC 6.9.8, 5.9`
 - `sim/war.ts`: `blockades(s)` (`{war, system, by, other}`: the blockaded side holds more living places there), `warDay(s, now)` (in `turnCalendar` after `raidDay`), `warMonth(s, now)` (after `fleetMonth`).
 - A blockade's work is kept in `GameState.raids` with `band` -1 and `polity` the blockader: `what` `ran`, `turned`, or `prize`. Turned back: `at` and `to` swapped and the clock mirrored, freight zeroed. A prize: `prize.ship` (+ `changeHands` to the polity) or `prize.hull`, news from the blockaded system; she lies `WAR.prizeCourtDays` at the blockader's capital, then works from there (a tramp under a `newMaster`). `RAIDS.keeps` is 240 (a blockade writes a line a voyage).
 - `sim/fleet.ts`: `convoyed(s, h)` (raids skip her; `harbourBoard.due[].convoy`), `requisitioned(s, h, now)` (`Hull.req`: `fleetDay` and `fleetMonth` pass her by; released at her day or at peace); `arrive` marks `Movement.blockade` (`ran`, `turned`).
@@ -60,7 +60,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - **Not built:** cutters and convoys as hulls.
 
 ## 112. Boom and bust
-`M5L item 6 · uncommitted · playtest: pending · SPEC 6.9.9, 5.2.3, 5.5`
+`M5L item 6 · 77eb7aa · playtest: pending · SPEC 6.9.9, 5.2.3, 5.5`
 - `sim/years.ts` `yearStep(s)`: in `turnCalendar` on the 1st after `monthStep`; the month's set from `content/living.ts` `YEARLY` (2 economy, 4 places, 6 polities, 8 orgs, 10 ships, 12 chance), each the history's own function at full yearly odds, on the `politics` and `names` streams.
 - Guards while a set runs: her ship and the lender's hulls for the form are marked lost and put back; her hands' homes are -1 and put back.
 - `settle`: `governments`, `distances` (a ghost's rows kept), ports merged from `ports(w)` (new ones added; a ghost's set to nothing), a market for each new port (`RUSH.opens`% of target), every `target` from `targets()` (now exported; a ghost's all 0), `fleetOfNote` (`sim/fleet.ts`: new freighters of note join, a band's leave).
@@ -73,7 +73,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - **Not built:** a rush drawing hands; a ghost's look; winding a place up; her lender failing.
 
 ## 113. Orbits
-`M5L item 7 · uncommitted · playtest: pending · SPEC 5.11.1`
+`M5L item 7 · 77eb7aa · playtest: pending · SPEC 5.11.1`
 - `sim/orbits.ts`: `sin10`, `cos10`, `angleOf` (tenths of a degree, from a 91-entry table), `yearOf(r, moon)`, `setOrbits(s)` (in `newGame`, before the trade opens), `bodyAt`, `placeAt`, `orbitDay(s)` (first in `turnCalendar`'s day), `portDistances(sec)` (ghosts too; `years.ts` uses it), `nearest(s, a, b)`.
 - `GameState.orbits`: `{ day0, bodies: {r, a0, period, ex, ey}[], places: ({dx, dy} | null)[] }`. `ex`/`ey` hold what the table rounds away, so day 0 is exactly the sector as made. Places founded in play get their offset on the next day.
 - `orbitDay` writes `Body.x/y` and `Place.x/y`; `Sector.distances` is a new list every `MOTION.every` (5) days. `fleet.ts`'s route lookup is thrown away when that list changes (and when a lane's days do); the bot's estimate cache is keyed by the same 5 days.
@@ -84,7 +84,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - **Not built:** the course bending to a moving port; lighters by distance.
 
 ## 114. Weather
-`M5L item 8 · uncommitted · playtest: pending · SPEC 5.11.2`
+`M5L item 8 · 77eb7aa · playtest: pending · SPEC 5.11.2`
 - `sim/weather.ts` (reads only the state: the fleet and the course import it): `weatherDay(s, now)` (second in `turnCalendar`'s day, after `orbitDay`), `flareIn`, `stormAt`, `liesOver`, `weatherAt(s, place)`.
 - `GameState.weather` (`Weather`: kind `flare` | `storm` | `front`, system, place, lane, from, until, more); the `weather` stream.
 - A front adds `more` to its lane's `days` and `slow` and takes them off when it ends (`course.ts` and the chart's label follow; `fleet.ts`'s route key has the lanes' days in it).
@@ -95,7 +95,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - **Not built:** comets, a dark beacon, the almanac's forecast, a rough entry in a storm she was already bound for.
 
 ## 115. The living lanes, measured
-`M5L item 9 · uncommitted · SPEC 6.9.4, 17.7`
+`M5L item 9 · 77eb7aa · SPEC 6.9.4, 17.7`
 - The bots on 20 seeds, before (`775860b`) and after (free / repossessed / dead / stuck; median days to clear): v2 alone 0/12/8/0 → 0/8/12/0; v3 two on wages 0/12/6/2 → 0/10/9/1; v4 alone 9/9/2/0 (480 d) → 11/6/3/0 (300 d); v4 two on wages 4/15/1/0 (571 d) → 10/9/1/0 (379 d); the smuggler (`--upkeep --smuggle`) 4/15/1/0 (659 d) → 7/11/2/0 (350 d). The table and the why are in SPEC 6.9.4; the mail's rise is Q71. Nothing retuned.
 - `npm run bot -- --check`: the six runs and the report the same on one thread and on eight.
 - The bot's fix on the way: `goAshore` answers a pending event or form first (a port event had ended a wait with the captain outside, and the run stood still).
@@ -103,7 +103,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - **A v3 run "stuck"** is a captain with no money, no rations, and every creditor declining: the same as before the fleet, not a dead end in the new code (looked at: `bot-2` with two hands, day 172).
 
 ## §116. The clerk by her name
-`M5L item 11 · uncommitted · SPEC 7.6 · the user, 2026-12-04 (Q71)`
+`M5L item 11 · 77eb7aa · SPEC 7.6 · the user, 2026-12-04 (Q71)`
 - `sim/mail.ts` `handed(s, here, to)`: how many of a pigeonhole's sacks the clerk will hand her now. `MAIL.hand` *(tuning)*: 20% of the pile to a name of 0, 4% more a point, so the whole pile at `name.good` (20); at least 4 sacks if they are there; what she has aboard from that pigeonhole counts against it. `runBetween(s, a, b)`: a signed run gets every sack. Under `name.noSacks` none, as before.
 - `counter(s)` rows carry `hand`; `mailRefused` answers `why.postName` past it. The post office's rows say *The clerk will hand you N of M* (or none) and the buttons take up to that (`ui/port.ts`).
 - The bot's `mailTo` and the scenes take `hand`; the first job's postmaster's sacks are what is handed.
@@ -111,7 +111,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - Measured with §117 (SPEC 6.9.4): bot v4 alone carries 3,566 sacks a run for 26,135 marks, where it carried 6,308 for 47,816 (3,606 for 25,212 after §119's routes).
 
 ## §117. Way stations for the captain
-`M5L item 10 · uncommitted · SPEC 10.10 · the user, 2026-12-04 (Q63)`
+`M5L item 10 · 77eb7aa · SPEC 10.10 · the user, 2026-12-04 (Q63)`
 - `sim/way.ts`: `wayLanes`, `stretchHours`, `stopsOn` (where on the course each call falls), `wayPrice` (18 a unit: `FLEET.wayFuelPercent` 180), `comeAlongside` / `alongsideStep` (`Flight.along`: the lane, the hours left, the chit unsigned), `wayOffer`, `wayFuel` (the `wayFuel` command; cash only; none is an answer), `laneSlots`, and `hullsAtWay` in `sim/fleet.ts` (the fleet's hulls at the same pumps).
 - `sim/course.ts`: `estimate(..., calling)` gives `stops` and `stretches` (fuel by stretch; the hours add `FLEET.bunkerStop` 3 a call); `courseRefused(..., calling)`: `why.fuelShort` by the first stretch, `why.tankShort` if any stretch is past the tank; `fuelToRun` (the rest of the trip, and to the next station).
 - `plot` and `depart` carry `stops`; `Flight.stops` is the calls left. `flightStep` brings her alongside at each; progress and wear stop while she is; `timeToRun` counts the calls to come and is unknown while the chit waits.

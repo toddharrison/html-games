@@ -3,7 +3,7 @@
 Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are in `src/content/sky.ts` (`CLASSES`, `SKY`, `ORBITS`) and `src/content/sector.ts` (`GEOGRAPHY`); the design is [SPEC 5.10](../spec/05-sky.md); the decisions are SPEC 20's sky block; open questions Q59-Q61.
 
 ## 98. The stars
-`M5s · uncommitted · playtest: pending · SPEC 5.10.1-5.10.2, 17.3`
+`M5s · 775860b · playtest: pending · SPEC 5.10.1-5.10.2, 17.3`
 - `sim/sector/sky.ts`: `makeSky(r)` lays 1-3 molecular clouds (`Cloud`: an ellipse) and 24-40 deep-sky stars (`DeepStar`: not systems, no lanes; 60 in 100 near a cloud clump into its cluster at a point on its edge, young). `starSystems(r, sky, systems)` gives each placed system its `star`. `stageOf(cls, mass, born)` gives the stage now and how long ago it died; `lifeOf` the class's life, shorter toward the heavy end of the class; `beyondCloud` how far a point lies past a cloud's edge.
 - A star (`Star`): class (O-M, brown), mass (hundredths of the sun's), birth (kyr ago: old disc 0.5-8 billion years; young under 40 million, 20 in 100 near a cloud, 3 far), stage (protostar, main, subgiant, giant, supergiant, white dwarf, neutron star, black hole), `died`, `neutron` (pulsar or magnetar), `pulsing` (giants, half), `flare` 0-3 (young M and K dwarfs), and one in three a `second` star no heavier than the first.
 - Its own stream: `makeGeography(w, sky = makeRng(w.s.used, 'sky'))`, not in `STREAMS`; `World` is unchanged. `StarSystem.star`, `Sector.sky`, `Body.why` are optional, so saves stay schema 17 and an older save keeps its own sector (no star).
@@ -11,7 +11,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - Tests: `tests/sky.test.ts` (stages by mass and birth, lifetimes, the stream, clusters at a cloud, a 300-sector spread holding every stage, recent supernovae, magnetars, second stars, flares).
 
 ## 99. Bodies by their star
-`M5s · uncommitted · playtest: pending · SPEC 5.10.3, 5.1, 5.7`
+`M5s · 775860b · playtest: pending · SPEC 5.10.3, 5.1, 5.7`
 - `geography.ts` `zoneOf(star)` (the zone's radius by the fourth root of the class's light times the stage's, `ORBITS.zoneAt` round a G star) and `warmthAt(star, radius)` (100 in the zone's middle). `climate()` sets a body's quality and `why` (scorched, thawed, locked, irradiated, molten, young, dead, frozen, cold): fair only in the zone of a settled (over a billion years) F, G, or K main-sequence star; marginal round M dwarfs, A stars, young stars; thawed moons round giants.
 - New kinds `disc` (a protostar's dust and ice, a dead star's debris: ore ×1.5, or a forming one's ice ×1.5; always the first orbit of a dead star), `cluster` (a giant's trojans, on its orbit three directions ahead; a belt where no giant came before it), `comets` (the outermost orbit, 25 in 100). The kind pool is by the star (`ORBITS.kinds`: forming, living, dead, brown). Gas giants only outside the frost line. Scorched bodies hold no ice.
 - `fairGround(w)`: where nothing came fair, the system with a settled F, G, or K star (or the first, made a G star of 4.6 billion years) gets a fair world at the orbit nearest the zone's middle.
@@ -21,7 +21,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - Seeds moved (SPEC 20; fitted again after items 4-5, which change the history and a trip): scenes and the tour on `tour-76`, the tests' second scene seed `tour-121`, pirates on `pirate-47`; flight tests on `flight-24` and `alone-0`, a trip's on `course-1`, the receipt's on `receipt-2`, crew's share on `share-3`, the lift on `live-21` (lifts now about 1 in 60 start ports), the living and mail tests on `tour-64` (was `tour-1`), the Whippet and Bullock start on `tour-64`, and no Bullock on `bot-27`. Goldens re-recorded (§11).
 
 ## 100. Between the systems
-`M5s · uncommitted · playtest: pending · SPEC 5.10.4-5.10.5`
+`M5s · 775860b · playtest: pending · SPEC 5.10.4-5.10.5`
 - `sky.ts` `skyRegions(r, sky, systems)` (after the systems' stars, on the `sky` stream) fills `Sky.regions` (`Region`: kind, blobs (`Oval`s), `ring` (a shell's hollow, percent), density 0-100, `cause` cloud, star, system, or none and its index `of`, `charted`): each cloud's dark; its cluster (3+ young stars born in its clump) and one nebula they light together (emission with an O or B star among them, reflection with an A star); emission round a lone young O or B star near a cloud, reflection round an A star; a supernova's shell under 5,000 kyr old (a ring growing from 20 to 160 and thinning with age); a planetary nebula round a white dwarf dead under 1,000 kyr; a field round a neutron star (a magnetar's 45, a pulsar's 25); 0-2 dust lanes off each cloud (chains of blobs, stopped at the map's edge, swept away inside a shell); 0-3 rogue planets (landmarks). `inRegion(reg, x, y)`. Numbers in `content/sky.ts` `REGIONS`.
 - `crossLanes(sky, systems, lanes)` (after `joinLanes`): each lane looked at in 50 steps gives its `stretches` (region, from and to as percent of the way from its `a` end), `slow` (days: each dark or dust stretch's share times its density times its kind's slowness, dark 50, dust 40), and `bend` (2 days for passing within 60 of a black hole, not one it ends at). `Lane.days` is the sum, so everything that reads the days (routes, the bot, the chart) has the sky in it. The fields are optional: a lane from before the sky has none.
 - `npm run sector` prints the regions and, after each lane's days, what it crosses (`dark 76-100%; slow +1d`).
@@ -30,7 +30,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - Tests: `tests/sky.test.ts` (each region from its cause; every neutron star's field and recent supernova's shell; stretches inside their regions; slow only with dark or dust; a ring hollow; a bend round a black hole passed, not one ended at); `tests/sector.test.ts` holds the days less the slow going and the bend to 8-20. Goldens' hashes moved (§11).
 
 ## 101. The history reads the sky
-`M5s · uncommitted · playtest: pending · SPEC 5.10.4, 5.2`
+`M5s · 775860b · playtest: pending · SPEC 5.10.4, 5.2`
 - `chartLane` names each region a newly charted lane crosses that has no name yet (`names.ts` `regionName`, `content/names.ts` `REGION_PATTERNS` by kind, on the `n` stream), with an entry `charted<Kind>` (fame 1, citing the lane's charting; text in `content/text/chronicle.ts`). `Region.name`, `Region.charted`.
 - `sky.ts` `coverAt(sky, x, y)`: the most cover any region at a point gives (`REGIONS.cover` by kind: dark 80, emission 50, field 40, reflection, cluster, planetary 25; times the density). `foundBand` scores a system's cover as up to two holdings off, and picks its haven's body from rocks to hide among first (comets, a giant's trojans, a disc, a belt, then a moon).
 - Platforms may stand on any body but a fair or marginal world (discs, clusters, comets too).
@@ -38,7 +38,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - Tests: `tests/sky.test.ts` (every region a charted lane crosses is named, by its kind's entry; unnamed ones have no name; havens in more cover than the systems at large; havens on rocks; platforms on the new kinds).
 
 ## 102. In transit
-`M5s · uncommitted · playtest: pending · SPEC 5.10.5, 10.7, 8.4, 7.3`
+`M5s · 775860b · playtest: pending · SPEC 5.10.5, 10.7, 8.4, 7.3`
 - `sim/terrain.ts`: `legNow` (the leg she is on and the hours into it; `contacts.ts` `whereNow` now uses it), `mapPoint` (her point on the sector's map: a system's place, or partway along a lane), `coverNow`, `inField`, and `skyHours` (from `flight.ts` `shipStep` each hour under way, after `wearHours`). `Flight.sky` (optional) keeps the regions she is in, looked at each hour.
 - `skyHours`: the log on entering (`log.sky.enter` or `enterNamed`, with the kind and what it does) and leaving; wear a day at density 100 (`TRANSIT.wear`, tenths of a point: a shell's 20 on the sensors and comms, dust's 10 on the hull and sensors, a nebula's or a field's 5 on the sensors; the parts' own are 1-3); harm to anyone outside in a shell (24 a day at density 100). In a system: the star's flares (its level, a pulsing giant's 1, times 20 in 100 a day; each 3 points off the sensors and comms, 20 harm outside, `log.flare`); rocks (a belt, disc, or cluster in the system) off the hull with nobody at the helm (30 in 100 a day, 2 points, `log.scrape`). Flares and scrapes roll on the `hazards` stream (no new stream, so saves keep their schema).
 - Cover (`coverNow`: the most of `REGIONS.cover` by density in the regions she is in) cuts `sightRange` (never below the eye), cuts how often a patrol comes (both ways: they see her less too), and a contact first seen in cover logs `log.contact.cover`. In a field `canCall` is false: no tow, no application by comms.
@@ -47,26 +47,26 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - Tests: `tests/terrain.test.ts` (her point on a lane; the log in and out, dust wearing the hull; a named region named; cover cutting sight; a field killing the comms; a shell harming anyone outside; flares and scrapes; nothing in port or before the sky). `tests/flight.test.ts` lets the hazards stream roll on the first flight.
 
 ## 103. The chart and the system map
-`M5s · uncommitted · playtest: pending · SPEC 5.10.6`
+`M5s · 775860b · playtest: pending · SPEC 5.10.6`
 - `render/sky.ts`: `drawSkyChart` (under the lanes: darks first, then dust, reflection, emission, planetary, shells, fields, clusters, rogue planets; then the deep sky's stars) draws each region as a tint on the chart's glass: a dark cloud near-black with a dotted edge, nebulae as soft glows (emission rose, reflection blue, planetary teal), dust lanes as chains of brown blobs, a shell as a ring as thick as its hollow leaves, a field as dashed violet ovals, a cluster as a crowd of points in a faint glow, a rogue planet as a small hollow circle. `drawStar` (a glow and a core in the class's or stage's colour, sized by `starSize`; a neutron star's beam; a black hole's ring of hot gas), `drawZone`, `drawRocks` (a belt scattered along its whole orbit, a disc a broad soft ring, rust round a protostar and grey round a dead star, comets a faint wide ring with tails pointing away from the star; a clump where the body is). Scatter is a whole-number hash of the ids, so the same every frame.
 - `map.ts`: the chart's systems show their star; a charted lane's dark and dust stretches are hatched brown along it and its label says the slow days (`map.daysSlow`, `12d (2 slow)`); the system map has the star at the middle, its second beside it, the zone as a faint green band (`zoneOf`), and the new kinds drawn as what they are.
 - Seen in the tour (`02-03-map`, `02-04-map-system`, `01-04-present`).
 
 ## 104. The course slip and the gazetteer
-`M5s · uncommitted · playtest: pending · SPEC 5.10.5-5.10.6, 5.8`
+`M5s · 775860b · playtest: pending · SPEC 5.10.5-5.10.6, 5.8`
 - `ui/sky.ts`: `legSky` (what a leg of a course crosses and does: a lane's regions by name or kind, its slow days, a black hole's bend; a system's flaring star, its rocks needing someone at the helm), `starWords` (a star in words: its class or stage, a pulsar or a magnetar, flares, pulsing, a second star), `ageWords` (how old, or how long dead).
 - The course slip's legs carry `legSky` in brackets: `Across Barrowstead: 35 h (rocks: keep someone at the helm)`, `To Thornfield: 14 days (crosses The Kaltvik Dark, a dust lane; 2 of the days slow going)`.
 - The gazetteer has a **Sky** tab: each charted system's star in words and its age, then the regions named between the systems that she knows of (the naming entry well known or learned), each with its kind, what it does, and the entry with its "why?". Crossing a named region in transit learns its naming entry (`terrain.ts`, `learned.ts` `learn`), so the tab fills as she flies. Text in `content/text/sky.ts`.
 - The tour shoots it (`02-07-gazetteer-sky`); the course slip is `04-03-course`.
 
 ## 105. Behind the ship
-`M5s · uncommitted · playtest: pending · SPEC 5.10.6, 18.1`
+`M5s · 775860b · playtest: pending · SPEC 5.10.6, 18.1`
 - `render/sky.ts` `skyLook(s)`: from the regions she is in (`Flight.sky`) the strongest glow's tint and strength (emission rose, reflection blue, planetary teal, a shell's pale green, dust brown), a dark cloud's dimming, and the near star's colour and light (a system leg full, a lane faint; none from a black hole). Where she is (`whereNow`) is looked up once a tenth of the trip, keyed by the sector, not each frame.
 - `motion.ts` `createStarfield` takes the look: the near star's light from off the bow, the nebula's glow across the field, a third of the near stars in the nebula's colour, and a dark cloud thinning and dimming the stars (to a fifth at full density). Only while she makes way, as the starfield is.
 - Seen in the tour's `sky` section (`19-02-in-region-moving`, an emission nebula on `sky-20`: the field goes rose).
 
 ## 106. Scenes, the tour, close out
-`M5s · uncommitted · playtest: pending · SPEC 19.3, 17.6`
+`M5s · 775860b · playtest: pending · SPEC 19.3, 17.6`
 - Scene `sky`: after the first job, trips on the economy burn to anywhere in the sector in reach (`play.ts` `castOff` takes a burn), choosing a port whose way crosses a region (a glow first, a system lying in one counts) or else the one fewest lanes from one, until she is in a region; paused there. On `SKY_SEED` (`sky-20`, an emission nebula); elsewhere a region may lie beyond a tank's reach of the start (a Dray's 160 units do not cross most lanes with the in-system legs at both ends, even on economy) and it says so (`try seed sky-20`), as the pirates' scenes do. `tests/scenes.test.ts` expects that on the scene seeds and plays it on `sky-20`.
 - The tour's `sky` section (`SKY_SEED`): in the region paused and going on (the log, the stars behind her), the chart, the gazetteer's sky. The deck section shoots the gazetteer's sky too (`02-07`).
 - Docs: SPEC 5.10 (`spec/05-sky.md`), SPEC 19.1's M5s row, SPEC 20's sky block, Q59-Q61; FEATURES §98-106; CLAUDE.md's scenes and status; the README.

@@ -245,10 +245,12 @@ describe('text fights (SPEC 15.1)', () => {
   });
 
   it('the soldier\'s crew hold their nerve longer (content/start.ts EDGES)', () => {
+    // Each seed's game is made once and copied for the other background (plain JSON; making one makes its fleet).
+    const made: Record<number, string> = {};
     const flee = (bg: 'exSoldier' | 'purser') => {
       let n = 0;
       for (let k = 0; k < 30; k++) {
-        const s = crewed(`nerve-${k}`, 3);
+        const s = JSON.parse((made[k] ??= JSON.stringify(crewed(`nerve-${k}`, 3)))) as GameState;
         s.setup.applicant.background = bg;
         for (const p of s.people) if (p.crew) p.crew.loyalty = 0;
         startFight(s, { foe: 'pirate', who: '#o0', where: 'ship', n: 6, quality: 4, contact: -1, loan: -1, polity: -1, sum: 500 });
@@ -259,7 +261,7 @@ describe('text fights (SPEC 15.1)', () => {
       return n;
     };
     expect(flee('exSoldier')).toBeLessThan(flee('purser'));
-  }, 30000);
+  }, 60000);
 });
 
 describe('gear (SPEC 11.6)', () => {

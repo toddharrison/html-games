@@ -9,6 +9,11 @@
 // and a note in it then is gone for good. Where things lie is the player's, kept with the screen's layout for this
 // run. The slip's place follows the sim's: in the drawer or the bin it is put away (no hints), and taken out at the
 // captain's desk on the deck it is back on the desk top.
+//
+// Her post lies here too (SPEC 18.6): every letter picked up at a port (the lender's bills, a creditor's, a
+// postmaster's, a postcard) is its own envelope on the desk top, sealed, with who sent it written on it. A click
+// opens it and the letter is picked up to read (ui/letter.ts); after that it lies as a letter, to be kept in the
+// drawer or dropped in the bin like any note. A letter is `letter-<n>`, its number in the run's post.
 
 import { say } from '../content/text/text.ts';
 import { accountsDue, unsorted } from '../sim/delivery.ts';
@@ -24,6 +29,13 @@ export const BOOKS: DeskItem[] = ['logbook', 'chart', 'gazetteer', 'notebook', '
 /** Everything that lies about: the papers, and the envelopes notes came in. */
 export const THINGS = [...DESK_ITEMS, 'envelope-slip'] as const;
 export type ThingId = (typeof THINGS)[number];
+/** A letter of her post: its number in `GameState.post`, which only ever grows. */
+export type LetterId = `letter-${number}`;
+type AnyId = ThingId | LetterId;
+const isLetter = (id: string): id is LetterId => id.startsWith('letter-');
+const letterNo = (id: LetterId): number => Number(id.slice(7));
+/** A desk laid fresh on a run already going (an older layout, a scene): only the newest few letters still lie on it. */
+export const LETTERS_KEPT = 3;
 
 /**
  * The notes that came with the first job (SPEC 18.6): the shipper's slip and the postmaster's note, both in the
@@ -45,7 +57,7 @@ const NOTES: Record<Note, { x: number; y: number; there(s: GameState): boolean; 
     command: (away, gone) => ({ c: 'postNote', away, ...(gone ? { gone } : {}) }),
   },
 };
-const isNote = (id: ThingId): id is Note => id === 'slip' || id === 'postnote';
+const isNote = (id: string): id is Note => id === 'slip' || id === 'postnote';
 /** The contracts in their clip (ui/contracts.ts): on the desk while any are held; never binned (they are owed). */
 const CONTRACTS = { x: 24, y: 370 };
 export type Where = 'shelf' | 'desk' | 'drawer' | 'bin';
@@ -68,6 +80,8 @@ export interface DeskLayout {
   /** The run it is for: another run's desk is laid fresh. */
   run: string;
   things: Partial<Record<ThingId, Thing>>;
+  /** Her post, by a letter's number: where it lies, or `gone` (binned, and the bin emptied). Not yet laid: undefined. */
+  letters?: Record<string, Thing | 'gone'>;
   drawer: boolean;
 }
 
@@ -83,6 +97,12 @@ export interface DeskDeps {
   isOpen(item: DeskItem): boolean;
   close(item: DeskItem): void;
   command(cmd: Command): void;
+  /** Her post (ui/letter.ts): pick a letter up by its number, put down the one that is up, and which is up (-1 none). */
+  openLetter(n: number): void;
+  closeLetter(): void;
+  letterUp(): number;
+  /** What a letter's envelope and face show: who it is from, its date, what it says, and whether it is a notice. */
+  letterFace(s: GameState, n: number): { from: string; date: string; text: string; notice: boolean };
 }
 
 export interface Desk {
@@ -95,6 +115,8 @@ export interface Desk {
   update(s: GameState, hint: string | null): void;
   /** Put a paper in the drawer or the bin (an open paper dropped there): false if it can't go. */
   put(item: DeskItem, where: 'drawer' | 'bin'): boolean;
+  /** The same for the letter that is up. */
+  putLetter(where: 'drawer' | 'bin'): boolean;
   toggleDrawer(): void;
   /** The slip still sealed in its envelope: its hints wait until it is opened. */
   sealed(): boolean;
@@ -108,8 +130,36 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
   return e;
 }
 
-const isBook = (id: ThingId) => (BOOKS as string[]).includes(id);
-const isPaper = (id: ThingId): id is DeskItem => (DESK_ITEMS as readonly string[]).includes(id);
+const isBook = (id: string) => (BOOKS as string[]).includes(id);
+const isPaper = (id: string): id is DeskItem => (DESK_ITEMS as readonly string[]).includes(id);
+
+/**
+ * The numbers of the letters that lie about (on the desk, in the drawer, in the bin): every one of her post she
+ * has picked up that hasn't gone out with the bin. The first time a desk sees a run (`letters` not yet laid), all
+ * but the newest few she already had are gone.
+ */
+export function lettersOut(post: readonly { read: boolean }[], L: DeskLayout): number[] {
+  const got: number[] = [];
+  post.forEach((l, n) => {
+    if (l.read) got.push(n);
+  });
+  if (!L.letters) {
+    L.letters = {};
+    for (const n of got.slice(0, Math.max(0, got.length - LETTERS_KEPT))) L.letters[n] = 'gone';
+  }
+  return got.filter((n) => L.letters![n] !== 'gone');
+}
+
+/** The bin goes ashore when she docks (`dockedAt`, or null under way): a letter binned before that is gone. True if any went. */
+export function emptyLetters(L: DeskLayout, dockedAt: number | null): boolean {
+  let any = false;
+  for (const [n, t] of Object.entries(L.letters ?? {})) {
+    if (t === 'gone' || t.where !== 'bin' || t.binned === undefined || dockedAt === null || dockedAt <= t.binned) continue;
+    L.letters![n] = 'gone';
+    any = true;
+  }
+  return any;
+}
 
 export function createDesk(d: DeskDeps): Desk {
   const L = d.layout;
@@ -149,11 +199,24 @@ export function createDesk(d: DeskDeps): Desk {
   let hinted: string | null = null;
   let key = '';
 
-  const topZ = () => Math.max(0, ...THINGS.map((t) => L.things[t]?.z ?? 0)) + 1;
+  const topZ = () => Math.max(0, ...THINGS.map((t) => L.things[t]?.z ?? 0), ...Object.values(L.letters ?? {}).map((t) => (t === 'gone' ? 0 : t.z))) + 1;
+  /**
+   * The letters lying about: every one she has picked up that hasn't gone out with the bin. The first time a
+   * desk sees a run, all but the newest few she already had are gone.
+   */
+  const letters = (s: GameState): LetterId[] => {
+    const laid = !!L.letters;
+    const out = lettersOut(s.post, L);
+    if (!laid) d.keep();
+    return out.map((n): LetterId => `letter-${n}`);
+  };
+  const all = (s: GameState): AnyId[] => [...THINGS, ...letters(s)];
   /** The slip still in the shipper's envelope: the postmaster's note is in there with it. */
   const inEnvelope = (s: GameState) => NOTES.slip.there(s) && L.things.slip?.sealed === true;
-  const present = (id: ThingId, s: GameState) =>
-    id === 'postnote'
+  const present = (id: AnyId, s: GameState) =>
+    isLetter(id)
+      ? true
+      : id === 'postnote'
       ? NOTES.postnote.there(s) && !inEnvelope(s)
       : isNote(id)
         ? NOTES[id].there(s)
@@ -163,7 +226,16 @@ export function createDesk(d: DeskDeps): Desk {
             ? !!L.things[id]
             : true;
   /** A thing's state, laid fresh if it has none: the books on the shelf, a new note sealed on the desk. */
-  const thing = (id: ThingId): Thing => {
+  const thing = (id: AnyId): Thing => {
+    if (isLetter(id)) {
+      const n = letterNo(id);
+      const had = (L.letters ??= {})[n];
+      if (had && had !== 'gone') return had;
+      // A new letter: sealed, on top, somewhere in the middle of the desk, no two quite in the same place.
+      const fresh: Thing = { where: 'desk', x: 10 + ((n * 37) % 50), y: 150 + ((n * 53) % 160), z: topZ(), sealed: true };
+      L.letters[n] = fresh;
+      return fresh;
+    }
     let t = L.things[id];
     if (!t) {
       const n = isNote(id) ? NOTES[id] : null;
@@ -180,7 +252,7 @@ export function createDesk(d: DeskDeps): Desk {
   };
 
   /** Move a thing: false if it can't go there (a book in the bin). */
-  const move = (id: ThingId, to: Where, x?: number, y?: number): boolean => {
+  const move = (id: AnyId, to: Where, x?: number, y?: number): boolean => {
     if (to === 'bin' && (isBook(id) || id === 'contracts')) return false;
     // A book dropped on the desk top goes back on the shelf; a note on the shelf lies on the desk top.
     let where = to;
@@ -201,6 +273,7 @@ export function createDesk(d: DeskDeps): Desk {
     if (where === 'bin') t.binned = last?.time ?? 0;
     else delete t.binned;
     if (isPaper(id) && where !== 'shelf' && where !== 'desk' && d.isOpen(id)) d.close(id);
+    if (isLetter(id) && where !== 'desk' && d.letterUp() === letterNo(id)) d.closeLetter();
     if (isNote(id) && (was === 'desk') !== (where === 'desk')) {
       lastAway[id] = where !== 'desk';
       d.command(NOTES[id].command(where !== 'desk'));
@@ -211,7 +284,7 @@ export function createDesk(d: DeskDeps): Desk {
   };
 
   /** A thing's look: a book's face and name, a note's face, an envelope (sealed or not), or a crumple. */
-  const face = (id: ThingId, parent: HTMLElement, s: GameState) => {
+  const face = (id: AnyId, parent: HTMLElement, s: GameState) => {
     const t = thing(id);
     const b = el('div', 'desk-thing', parent);
     b.dataset.thing = id;
@@ -220,7 +293,26 @@ export function createDesk(d: DeskDeps): Desk {
       b.title = say('desk.crumple');
       return;
     }
-    if (isNote(id) && !t.sealed) {
+    if (isLetter(id)) {
+      const f = d.letterFace(s, letterNo(id));
+      b.classList.toggle('notice', f.notice);
+      if (t.sealed) {
+        // The back of an envelope: the flap, the seal, and the sender's name along the bottom.
+        b.classList.add('thing-envelope', 'sealed', 'thing-letter');
+        el('span', 'envelope-flap', b);
+        el('span', 'envelope-seal', b);
+        el('span', 'envelope-from', b, f.from);
+        b.title = say('desk.letterSealed', { from: f.from });
+      } else {
+        b.classList.add('note', 'note-letter');
+        b.classList.toggle('up', d.letterUp() === letterNo(id));
+        const page = el('div', 'slip-face letter-face', b);
+        el('div', 'slip-head', page, f.from);
+        el('div', 'slip-progress', page, f.date);
+        el('div', 'letter-start', page, f.text);
+        b.title = say('desk.letter', { from: f.from });
+      }
+    } else if (isNote(id) && !t.sealed) {
       b.classList.add('note', `note-${id}`);
       b.appendChild(faces[id]);
       b.title = say('slip.read');
@@ -253,7 +345,7 @@ export function createDesk(d: DeskDeps): Desk {
     top.replaceChildren();
     drawer.replaceChildren();
     crumples.replaceChildren();
-    for (const id of THINGS) {
+    for (const id of all(s)) {
       if (!present(id, s)) continue;
       const w = thing(id).where;
       face(id, w === 'shelf' ? shelf : w === 'desk' ? top : w === 'drawer' ? drawer : crumples, s);
@@ -263,13 +355,13 @@ export function createDesk(d: DeskDeps): Desk {
   };
 
   // Presses on things: a click opens, brings to the top, or smooths a crumple back; a drag moves it anywhere.
-  let press: { id: ThingId; pid: number; x: number; y: number; dx: number; dy: number; ghost: HTMLElement | null; from: HTMLElement } | null = null;
+  let press: { id: AnyId; pid: number; x: number; y: number; dx: number; dy: number; ghost: HTMLElement | null; from: HTMLElement } | null = null;
   let swallow = false;
   const onDown = (e: PointerEvent) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-thing]');
     if (!t || e.button !== 0) return;
     const r = t.getBoundingClientRect();
-    press = { id: t.dataset.thing as ThingId, pid: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, ghost: null, from: t };
+    press = { id: t.dataset.thing as AnyId, pid: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, ghost: null, from: t };
   };
   d.panel.addEventListener('pointerdown', onDown);
   d.beside.addEventListener('pointerdown', onDown);
@@ -323,14 +415,25 @@ export function createDesk(d: DeskDeps): Desk {
     }
     if (!at || !last) return;
     e.stopPropagation();
-    const id = at.dataset.thing as ThingId;
+    const id = at.dataset.thing as AnyId;
     const t = thing(id);
     if (t.where === 'bin') {
       move(id, 'desk');
       return;
     }
     t.z = topZ();
-    if (t.sealed && id === 'slip') {
+    if (isLetter(id)) {
+      // On the desk top a click opens the envelope and picks the letter up, or puts it down; in the drawer it
+      // only comes to the top, as any paper there does.
+      const n = letterNo(id);
+      if (t.where === 'desk') {
+        if (t.sealed) {
+          delete t.sealed;
+          d.openLetter(n);
+        } else if (d.letterUp() === n) d.closeLetter();
+        else d.openLetter(n);
+      }
+    } else if (t.sealed && id === 'slip') {
       // Opened: the slip comes out a little below, the postmaster's note (if any) under it to one side, and the
       // empty envelope is left where it lay.
       t.sealed = false;
@@ -364,6 +467,10 @@ export function createDesk(d: DeskDeps): Desk {
     toggleDrawer,
     sealed: () => !!last?.first?.slip && thing('slip').sealed === true,
     put: (item, where) => move(item, where),
+    putLetter: (where) => {
+      const n = d.letterUp();
+      return n >= 0 && L.letters?.[n] !== 'gone' && move(`letter-${n}`, where);
+    },
     update(s, hint) {
       last = s;
       hinted = hint;
@@ -405,11 +512,19 @@ export function createDesk(d: DeskDeps): Desk {
         if (isNote(id) && NOTES[id].there(s)) d.command(NOTES[id].command(true, true));
         d.keep();
       }
+      if (emptyLetters(L, s.ship.docked === null ? null : s.ship.dockedAt)) d.keep();
+      // A letter picked up since the desk was last looked at: laid on top, and kept.
+      for (const id of letters(s)) {
+        if (L.letters![letterNo(id)]) continue;
+        thing(id);
+        d.keep();
+      }
+      const up = d.letterUp();
       const k = [
-        THINGS.map((id) => {
+        all(s).map((id) => {
           if (!present(id, s)) return '-';
           const t = thing(id);
-          const open = isPaper(id) ? `${d.isOpen(id) ? '^' : ''}${d.canOpen(id, s) ? '' : '!'}` : '';
+          const open = isPaper(id) ? `${d.isOpen(id) ? '^' : ''}${d.canOpen(id, s) ? '' : '!'}` : isLetter(id) ? `${id}${up === letterNo(id) ? '^' : ''}` : '';
           return `${t.where}${t.x},${t.y},${t.z}${t.sealed ? 's' : ''}${open}`;
         }).join(';'),
         L.drawer,

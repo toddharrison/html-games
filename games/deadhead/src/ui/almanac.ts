@@ -200,7 +200,7 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector, learnedOf
         const laws = g.laws.filter((l) => !['legal', 'open', 'free'].includes(l.status));
         for (const l of laws) {
           const e = s.chronicle[l.entry]!;
-          const sub = l.subject === 'carry' || l.subject === 'guns' ? say(`lawSubject.${l.subject}`) : say(`good.${l.subject}`);
+          const sub = l.subject === 'carry' || l.subject === 'guns' || l.subject === 'gaming' ? say(`lawSubject.${l.subject}`) : say(`good.${l.subject}`);
           const st = l.subject === 'carry' || l.subject === 'guns' ? say(`status.${l.subject}.${l.status}`) : say(`status.${l.status}`);
           const row = el('div', 'law', facts, say('alm.law', { subject: sub.charAt(0).toUpperCase() + sub.slice(1), status: st }));
           const why = el('div', '', row);

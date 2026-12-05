@@ -69,6 +69,7 @@ export const TROUBLE_TEXT: Record<string, string> = {
   'log.contact.gone.patience': '{who|cap} gives it up and falls away.',
   'log.contact.gone.range': '{who|cap} drops off the scope.',
   'log.contact.gone.approach': '{who|cap} won\'t follow you into the approach.',
+  'log.contact.gone.station': '{who|cap} sheers off. Nobody starts trouble under a way station\'s lamps.',
   'log.contact.gone.cargo': '{who|cap} stops for what you put out of the hatch.',
   'log.contact.pickedUp': '{who|cap} slows for the cargo drifting behind you.',
   'log.contact.carryOn': 'You hold your course and keep an eye on {who}.',

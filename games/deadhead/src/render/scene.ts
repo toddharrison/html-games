@@ -222,21 +222,94 @@ function drawHazards(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, now
     if (across) ctx.fillRect(o.x + S * 0.4, o.y, S * 0.2, S);
     else ctx.fillRect(o.x, o.y + S * 0.4, S, S * 0.2);
   }
-  for (const f of s.fires) {
-    const n = nodeAt(plan, f.i);
-    const o = tileOrigin(layout, n);
-    const flick = 0.75 + 0.25 * Math.sin(now / 90 + f.i);
-    const a = (0.35 + (f.n / 100) * 0.55) * flick;
-    ctx.fillStyle = `rgba(240, 120, 40, ${a.toFixed(3)})`;
-    ctx.fillRect(o.x, o.y, S, S);
-    // A flame's shape, so it reads without colour.
-    ctx.fillStyle = `rgba(255, 210, 120, ${(a * 0.9).toFixed(3)})`;
+  drawFire(ctx, plan, layout, s, now);
+}
+
+/**
+ * Fire (SPEC 8.8), seen from above: one roiling body over the burning tiles, white at its heart and red at its
+ * edge, its light thrown across the room and beating; a flame's own shape at each tile's heart, so it reads
+ * without colour; embers thrown off; smoke lying over it and drifting aft. Held still at `now` 0.
+ */
+function drawFire(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, now: number): void {
+  if (!s.fires.length) return;
+  const S = layout.scale;
+  const t = now / 1000;
+  const fires = s.fires.map((f) => {
+    const o = tileOrigin(layout, nodeAt(plan, f.i));
+    return { i: f.i, heat: Math.min(1, f.n / 100), cx: o.x + S / 2, cy: o.y + S / 2 };
+  });
+  const beat = (i: number) => 0.8 + 0.2 * Math.sin(t * 9.1 + i * 1.3) * Math.sin(t * 5.7 + i * 0.7);
+  const blob = (x: number, y: number, r: number, stops: [number, string][]) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    for (const [at, c] of stops) g.addColorStop(at, c);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  ctx.save();
+  // Scorch under it.
+  for (const f of fires) blob(f.cx, f.cy, S * 0.95, [[0, 'rgba(10, 6, 4, 0.75)'], [0.6, 'rgba(10, 6, 4, 0.45)'], [1, 'rgba(10, 6, 4, 0)']]);
+  ctx.globalCompositeOperation = 'lighter';
+  // Its light on the room.
+  for (const f of fires) {
+    const a = (0.16 + f.heat * 0.16) * beat(f.i);
+    blob(f.cx, f.cy, S * (2.6 + f.heat * 2.4), [[0, `rgba(255, 140, 50, ${a})`], [0.35, `rgba(240, 96, 36, ${a * 0.45})`], [1, 'rgba(240, 96, 36, 0)']]);
+  }
+  // The body: lobes turning about each tile, running into their neighbours'.
+  for (const f of fires) {
+    const lobes = 5;
+    for (let k = 0; k < lobes; k++) {
+      const turn = t * (0.9 + k * 0.37) * (k % 2 ? 1 : -1) + f.i * 0.9 + (k * Math.PI * 2) / lobes;
+      const out = S * (0.16 + 0.2 * (0.5 + 0.5 * Math.sin(t * (2.3 + k * 0.6) + f.i + k)));
+      const r = S * (0.34 + f.heat * 0.3) * (0.8 + 0.25 * Math.sin(t * (3.1 + k * 0.9) + f.i * 2 + k * 1.7));
+      blob(f.cx + Math.cos(turn) * out, f.cy + Math.sin(turn) * out, r, [
+        [0, 'rgba(255, 226, 150, 0.5)'],
+        [0.3, 'rgba(255, 150, 50, 0.42)'],
+        [0.65, 'rgba(214, 62, 20, 0.22)'],
+        [1, 'rgba(160, 30, 10, 0)'],
+      ]);
+    }
+  }
+  // The heart of each: a flame's shape, white-hot, leaning as it burns.
+  for (const f of fires) {
+    const lean = Math.sin(t * 6.3 + f.i * 1.9) * S * 0.09;
+    const tall = S * (0.42 + f.heat * 0.26) * (0.86 + 0.14 * Math.sin(t * 11.7 + f.i));
+    const half = S * (0.15 + f.heat * 0.06);
+    const by = f.cy + S * 0.3;
+    ctx.fillStyle = `rgba(255, 244, 214, ${0.85 * beat(f.i + 3)})`;
     ctx.beginPath();
-    ctx.moveTo(o.x + S * 0.5, o.y + S * (0.15 + 0.1 * flick));
-    ctx.quadraticCurveTo(o.x + S * 0.85, o.y + S * 0.6, o.x + S * 0.5, o.y + S * 0.9);
-    ctx.quadraticCurveTo(o.x + S * 0.15, o.y + S * 0.6, o.x + S * 0.5, o.y + S * (0.15 + 0.1 * flick));
+    ctx.moveTo(f.cx - half, by - half * 0.4);
+    ctx.quadraticCurveTo(f.cx - half * 1.25, by - tall * 0.55, f.cx + lean, by - tall);
+    ctx.quadraticCurveTo(f.cx + half * 1.25, by - tall * 0.55, f.cx + half, by - half * 0.4);
+    ctx.quadraticCurveTo(f.cx, by + half * 0.5, f.cx - half, by - half * 0.4);
     ctx.fill();
   }
+  // Embers thrown off, dying as they go.
+  if (now > 0) {
+    for (const f of fires) {
+      for (let k = 0; k < 4; k++) {
+        const life = (t * (0.5 + k * 0.17) + ((f.i * 0.37 + k * 0.29) % 1)) % 1;
+        const a = f.i * 2.4 + k * 1.57 + Math.floor(t * (0.5 + k * 0.17) + ((f.i * 0.37 + k * 0.29) % 1)) * 2.1;
+        const d = S * (0.3 + life * (1.2 + f.heat));
+        const px = Math.max(1, S * 0.06);
+        ctx.fillStyle = `rgba(255, 200, 110, ${(1 - life) * 0.9})`;
+        ctx.fillRect(f.cx + Math.cos(a) * d, f.cy + Math.sin(a) * d - life * S * 0.3, px, px);
+      }
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  // Smoke: soft dark rolls swelling off the fire and drifting aft, thinning as they go.
+  for (const f of fires) {
+    for (let k = 0; k < 3; k++) {
+      const life = now > 0 ? (t * (0.16 + k * 0.05) + ((f.i * 0.61 + k * 0.33) % 1)) % 1 : (k + 1) / 4;
+      const drift = S * life * (1.4 + f.heat * 1.4);
+      const x = f.cx + Math.sin(f.i * 1.3 + k * 2.2) * S * 0.5 + Math.sin(t * 0.7 + k + f.i) * S * 0.15 * life;
+      const y = f.cy - S * 0.2 + drift;
+      const r = S * (0.4 + life * (0.9 + f.heat * 0.5));
+      const a = 0.34 * (1 - life) * (0.5 + f.heat * 0.5);
+      blob(x, y, r, [[0, `rgba(26, 23, 22, ${a})`], [0.6, `rgba(26, 23, 22, ${a * 0.6})`], [1, 'rgba(26, 23, 22, 0)']]);
+    }
+  }
+  ctx.restore();
 }
 
 /**

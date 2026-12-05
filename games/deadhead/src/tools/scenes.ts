@@ -4,6 +4,9 @@
 // one at `/?scene=<name>&seed=<seed>` (platform/dev.ts); `npm run tour -- <section>` starts its sections
 // from them. A scene that can't be reached on a seed throws, saying why.
 
+import { CARDS } from '../content/cards.ts';
+import { informerHere, tablesHere } from '../sim/cards.ts';
+import { wayOffer } from '../sim/way.ts';
 import { contractOffers, counter, sackRoom } from '../sim/mail.ts';
 import { lawWaiting } from '../sim/inspection.ts';
 import { DAY, HOUR } from '../content/tuning.ts';
@@ -12,7 +15,7 @@ import { FUEL_UNIT, STOCK_PER_TON } from '../content/economy.ts';
 import { ashore } from '../sim/commands.ts';
 import { courseRefused, estimate, routeBetween, shipClass } from '../sim/course.ts';
 import { inRegion } from '../sim/sector/sky.ts';
-import { fencePrice, fenceRefused } from '../sim/law.ts';
+import { fencePrice, fenceRefused, gamingBanned } from '../sim/law.ts';
 import { buyPrice, lawAt, market } from '../sim/market.ts';
 import { newGame } from '../sim/newGame.ts';
 import { portOf, supplyOffer } from '../sim/port.ts';
@@ -24,6 +27,9 @@ import { playBot } from './bot.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
 import { getPlan } from '../sim/plans.ts';
 import { canStand, isOutside, nodeAt } from '../sim/deck.ts';
+import { RAIDS } from '../content/fleet.ts';
+import { raided } from '../sim/fleet.ts';
+import { bands } from '../sim/raids.ts';
 import { nextDayOfMonth, player, type Player } from './play.ts';
 import { answerForm } from './trouble.ts';
 import { trouble } from '../sim/contacts.ts';
@@ -37,6 +43,9 @@ import { peopleHere } from '../sim/trust.ts';
 export const SCENE_SEED = 'tour-76';
 /** A seed whose start is a cheap trip from a region (SPEC 5.10): the sky scene's, as the pirates have theirs. */
 export const SKY_SEED = 'sky-20';
+/** A seed where a band has worked a lane hard by the scene's day (SPEC 6.9.7): the raids scene's. */
+export const RAID_SEED = 'pirate-116';
+const RAID_WEEKS = 40;
 
 /** What the page opens over the deck once the scene is reached: one of the port's papers' tabs. */
 export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'post' | 'lender' | 'hall' | 'bar' | 'back' | 'yard' | 'outfitter' } | { panel: 'notebook' | 'almanac' } | null;
@@ -106,10 +115,10 @@ function signOn(p: Player, n: number): void {
   }
 }
 
-/** Is there a back room at this place: a port under a government that bans something it has a market for (sim/law.ts `backRoomHere`)? */
+/** Is there a back room at this place: a port with a market under a government that bans something, a good or the card table (sim/law.ts `backRoomHere`)? */
 function backRoomAt(s: GameState, place: number): boolean {
   const owner = s.sector.places[place]!.owner;
-  return owner >= 0 && portOf(s, place)?.authority === 'government' && !!market(s, place) && GOODS.some((g) => lawAt(s, place, g) === 'banned');
+  return owner >= 0 && portOf(s, place)?.authority === 'government' && !!market(s, place) && (gamingBanned(s, place) || GOODS.some((g) => lawAt(s, place, g) === 'banned'));
 }
 
 /** The ports she can reach on the fuel aboard, nearest first. */
@@ -230,8 +239,8 @@ export const SCENES: Scene[] = [
       const s = p.s;
       const offer = contractOffers(s)[0];
       if (offer) p.issue({ c: 'mailContract', to: offer.to });
-      const row = counter(s).sort((a, b) => b.n - a.n || a.to - b.to)[0];
-      if (row) p.issue({ c: 'mail', to: row.to, n: Math.min(row.n, sackRoom(s)) });
+      const row = counter(s).sort((a, b) => b.hand - a.hand || a.to - b.to)[0];
+      if (row) p.issue({ c: 'mail', to: row.to, n: Math.min(row.hand, sackRoom(s)) });
     },
   },
   {
@@ -244,7 +253,7 @@ export const SCENES: Scene[] = [
       p.goAshore();
       const to = firstPort(s);
       const row = counter(s).find((r) => r.to === to);
-      if (row) p.issue({ c: 'mail', to, n: Math.min(row.n, sackRoom(s)) });
+      if (row) p.issue({ c: 'mail', to, n: Math.min(row.hand, sackRoom(s)) });
       p.castOff(to);
       const f = () => p.s.flight!;
       p.until(() => f().stage === 'way' && f().done >= Math.min(Math.floor(f().need / 3), f().faultAt >= 0 ? f().faultAt - Math.floor(f().need / 20) : f().need));
@@ -332,6 +341,8 @@ export const SCENES: Scene[] = [
     ui: null,
     play: (p) => {
       const r = playBot(p.s.setup, { maxDays: 60 });
+      // The careful hauler keeps no spares: on some seeds she doesn't live to see it.
+      if (r.state.ending) throw new Error('her run ended before month 3; try another seed');
       // The bot plays its own copy of the run: take it over, record and all.
       Object.assign(p.s, r.state);
       p.recorded.push(...r.recorded);
@@ -513,7 +524,7 @@ SCENES.push(
   },
   {
     name: 'letter',
-    about: 'The loan scene signed with the cheapest offer, towed in, then time passed in port past two 1sts without paying: the creditor\'s letter about the missed payment, on the lender\'s page.',
+    about: 'The loan scene signed with the cheapest offer, towed in, then time passed in port past two 1sts without paying: the creditor\'s letter about the missed payment in its envelope on the desk, and the creditors on the lender\'s page.',
     ui: { port: 'lender' },
     play: (p) => {
       const s = p.s;
@@ -904,6 +915,62 @@ SCENES.push(
     },
   },
   {
+    name: 'cards',
+    about: 'Sat in at the bar\'s card table with a hand dealt (the back room\'s, where gaming is against the law): Short Haul against whoever is in port and the house\'s dealer. Throw cards in, answer the bet, look them in the eye.',
+    ui: { port: 'bar' },
+    play: (p) => {
+      p.issue({ c: 'speed', speed: 2 });
+      p.goAshore();
+      // A start port whose government doesn't allow gaming: the game is in its back room.
+      if (gamingBanned(p.s)) p.must({ c: 'backRoom' });
+      const stake = tablesHere(p.s)[0]?.stake;
+      if (stake === undefined) throw new Error('no card table at the start port');
+      p.must({ c: 'table', stake });
+      p.must({ c: 'deal' });
+    },
+  },
+  {
+    name: 'backgame',
+    about: 'Ashore in the back room of a port whose government doesn\'t allow gaming (the start port\'s, or the nearest in reach): the game is here, not in the bar, and the watch may come through the door.',
+    ui: { port: 'back' },
+    play: (p) => {
+      try {
+        toBackRoom(p, (place) => gamingBanned(p.s, place));
+      } catch {
+        throw new Error('no port in reach where gaming is against the law (try seed tour-121)');
+      }
+      if (!tablesHere(p.s).length) throw new Error('no game in the back room');
+    },
+  },
+  {
+    name: 'raid',
+    about: 'The back room of a port that bans gaming on a day one of the chairs is the harbour office\'s, sat in and played until the watch comes through the door: go quietly, or a word with the sergeant. Paused with the answer hers.',
+    ui: { port: 'back' },
+    play: (p) => {
+      const s = p.s;
+      try {
+        toBackRoom(p, (place) => gamingBanned(s, place));
+      } catch {
+        throw new Error('no port in reach where gaming is against the law (try seed tour-121)');
+      }
+      // A day with an informer at the table, waited for in port.
+      for (let day = 0; day < 40 && !informerHere(s); day++) p.waitUntil((Math.floor(s.time / DAY) + 1) * DAY + 9 * HOUR);
+      if (!informerHere(s)) throw new Error('no informer at this port\'s game in forty days');
+      p.goAshore();
+      const stake = tablesHere(s)[0]?.stake;
+      if (stake === undefined) throw new Error('no game in the back room');
+      p.must({ c: 'table', stake });
+      // Hands played the cheapest way until the watch comes.
+      for (let hands = 0; hands < CARDS.evening + 1 && s.table?.stage !== 'raid'; hands++) {
+        p.must({ c: 'deal' });
+        if (s.table?.stage !== 'draw') break;
+        p.must({ c: 'throwIn', cards: [] });
+        p.must({ c: 'play', answer: s.table.toCall > 0 ? 'fold' : 'stay' });
+      }
+      if (s.table?.stage !== 'raid') throw new Error('the watch never came');
+    },
+  },
+  {
     name: 'offer',
     about: 'An ex-smuggler: to the port of the fence she knew from before, and an hour at their table: their offers by trust (40), a load that mustn\'t be looked at if one is to be had, papers made to order.',
     ui: { port: 'bar' },
@@ -1060,6 +1127,57 @@ SCENES.push({
   },
 });
 
+/** The way station's scene (SPEC 10.10): alongside one, half way over a lane, the keeper's chit unsigned. */
+SCENES.push({
+  name: 'waystation',
+  about: 'After the first job, a full tank and a course over a lane, plotted to call at its way station. Paused alongside: the bunkering chit to sign.',
+  ui: null,
+  play: (p) => {
+    const s = p.s;
+    toHandedOver(p);
+    p.carryOn(() => !s.event && !lawWaiting(s) && s.wait === null);
+    p.goAshore();
+    p.bunker(300);
+    victual(p, 40);
+    if (s.law.held >= 0) p.issue({ c: 'payFines' });
+    const here = s.ship.docked!;
+    const sys = s.sector.places[here]!.system;
+    // The nearest port in another system she can reach calling at the way stations, at cruise then on economy.
+    for (const burn of ['cruise', 'economy'] as const) {
+      const over = s.sector.ports
+        .map((x) => x.place)
+        .filter((x) => s.sector.places[x]!.system !== sys && !courseRefused(s, x, burn, true))
+        // One she couldn't cross to without the call first: the chit matters there.
+        .sort((a, b) => (courseRefused(s, a, burn) ? 0 : 1) - (courseRefused(s, b, burn) ? 0 : 1) || estimate(s, here, a, burn)!.totalDs - estimate(s, here, b, burn)!.totalDs || a - b)[0];
+      if (over === undefined) continue;
+      p.castOff(over, burn, true);
+      p.carryOn(() => !!s.flight?.along?.chit || s.flight === null);
+      if (!s.flight?.along?.chit) throw new Error('she came in without calling at a way station');
+      return;
+    }
+    throw new Error('no port over a lane in reach, even by the way stations');
+  },
+});
+
+/** M5L's scene (SPEC 6.9.7): a sector whose band has been at the lanes, some weeks in. */
+SCENES.push({
+  name: 'raids',
+  about: 'An Open Sky start in a sector with a band, time passed in port until its raiders have made masters shun some water: red on the chart, hulls robbed and overdue on the harbours\' boards.',
+  ui: null,
+  form: (setup) => {
+    setup.mode = 'openSky';
+  },
+  play: (p) => {
+    const s = p.s;
+    if (!bands(s).length) throw new Error(`no band in this sector (try seed ${RAID_SEED})`);
+    p.issue({ c: 'speed', speed: 2 });
+    p.goAshore();
+    const shunned = () => Object.values(raided(s)).some((n) => n >= RAIDS.shunAt);
+    for (let week = 0; week < RAID_WEEKS && !shunned(); week++) p.waitUntil(s.time + 7 * DAY);
+    if (!shunned()) throw new Error(`no water shunned in ${RAID_WEEKS} weeks (try seed ${RAID_SEED})`);
+  },
+});
+
 function sceneByName(name: string): Scene | undefined {
   return SCENES.find((x) => x.name === name);
 }
@@ -1084,6 +1202,10 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
   switch (name) {
     case 'start':
       return ok(s.tick === 0 && s.ship.docked !== null && r.recorded.length === 0, 'not a fresh run');
+    case 'raids':
+      return ok(Object.values(raided(s)).some((n) => n >= RAIDS.shunAt) && ashore(s), 'no shunned water, or not ashore');
+    case 'waystation':
+      return ok(!!wayOffer(s) && s.clock.paused && s.log.some((l) => l.key === 'log.way.alongside'), 'not alongside a way station with the chit unsigned');
     case 'sky':
       return ok(!!s.flight && (s.flight.sky?.length ?? 0) > 0 && s.log.some((l) => l.key.startsWith('log.sky.enter')) && s.clock.paused, 'not under way in a region');
     case 'underway':
@@ -1158,6 +1280,12 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
       return ok(s.log.some((l) => l.key === 'log.fleeAir' || l.key === 'log.fleeFire'), 'nobody got out of the fire');
     case 'bar':
       return ok(ashore(s) && s.tally.spent.favours > 0, 'no drink stood');
+    case 'backgame':
+      return ok(ashore(s) && gamingBanned(s) && s.law.rooms.includes(s.ship.docked!) && tablesHere(s).length > 0, 'no game in a back room here');
+    case 'raid':
+      return ok(ashore(s) && s.table?.stage === 'raid' && !!s.table.raid, 'the watch is not in the door');
+    case 'cards':
+      return ok(ashore(s) && s.table?.stage === 'draw' && s.table.hand.length === 3, 'no hand dealt');
     case 'offer':
       return ok(ashore(s) && s.contacts[0]!.kind === 'fence' && s.contacts[0]!.offered >= 0, 'not at the fence\'s table');
     case 'rumour':

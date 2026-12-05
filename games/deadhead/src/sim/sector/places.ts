@@ -398,7 +398,7 @@ export function placesYear(w: World): void {
   // A customs post at a polity's border beacon, after it licensed a good.
   for (const g of s.polities) {
     if (g.fell >= 0) continue;
-    const lic = g.laws.filter((l) => l.status !== 'legal' && l.entry !== g.entry).sort((a, b) => b.entry - a.entry)[0];
+    const lic = g.laws.filter((l) => l.status !== 'legal' && l.subject !== 'gaming' && l.entry !== g.entry).sort((a, b) => b.entry - a.entry)[0];
     if (!lic || w.year - lic.since > 3 || !chance(w.h, 1, 3)) continue;
     const border = s.places.filter((p) => p.abandoned < 0 && p.owner === g.id).flatMap((p) =>
       lanesOf(w, p.system).filter((l) => l.charted >= 0 && s.places.some((q) => q.abandoned < 0 && q.system === across(l, p.system) && q.owner !== g.id && q.owner >= 0)).map((l) => ({ sys: p.system, lane: l.id, p })),

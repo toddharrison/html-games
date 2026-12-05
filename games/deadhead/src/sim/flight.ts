@@ -18,6 +18,8 @@ import type { GameState } from './state.ts';
 import { banter } from './banter.ts';
 import { getPlan } from './plans.ts';
 import { skyHours } from './terrain.ts';
+import { alongsideStep, comeAlongside, stopsOn } from './way.ts';
+import { FLEET } from '../content/fleet.ts';
 
 /** A trip's hours at cruise (SPEC 5.1, 10.1), or null if there is no way there. */
 export function route(s: GameState, from: number, to: number): { from: number; to: number; hours: number } | null {
@@ -45,15 +47,15 @@ function approachOf(s: GameState, place: number): 'entry' | 'powered' | 'dock' {
 /** Progress a ds under way at present: nothing hove to; an overburn adds its share (SPEC 10.7). */
 export function progressRate(s: GameState): number {
   const f = s.flight;
-  if (!f || f.hove) return 0;
+  if (!f || f.hove || f.along) return 0;
   const rate = Math.floor((pilotFactor(s) * wayRate(s, f.burn) * driveThrust(s)) / 100);
   return f.overburn ? Math.floor((rate * (100 + SPEED.overburn)) / 100) : rate;
 }
 
 /** Cast off for `to` on `burn`. Someone must be at the helm (the caller sees to that). False if she can't go. */
-export function startFlight(s: GameState, to: number, burn: Burn = 'cruise'): boolean {
+export function startFlight(s: GameState, to: number, burn: Burn = 'cruise', calling = false): boolean {
   const from = s.ship.docked;
-  if (from === null || courseRefused(s, to, burn)) return false;
+  if (from === null || courseRefused(s, to, burn, calling)) return false;
   const r = route(s, from, to)!;
   const need = r.hours * HOUR * (100 + AUTOPILOT_EXTRA_PERCENT) * 10000;
   s.flights++;
@@ -62,6 +64,9 @@ export function startFlight(s: GameState, to: number, burn: Burn = 'cruise'): bo
   castOff(s);
   const stageLeft = Math.floor((DOCKING_DS * approachPercent(s, approachOf(s, from))) / 100);
   s.flight = { from, to, done: 0, need, faultAt, burn, stage: 'undock', stageLeft, left: s.time, deadhead, hove: false, overburn: false };
+  // The way stations she means to call at (SPEC 10.10).
+  const stops = calling ? stopsOn(routeBetween(s.sector, from, to)!, need) : [];
+  if (stops.length) s.flight.stops = stops;
   s.course = null;
   s.tally.trips++;
   if (deadhead) s.tally.deadheads++;
@@ -79,7 +84,7 @@ export function startFlight(s: GameState, to: number, burn: Burn = 'cruise'): bo
 export function shipStep(s: GameState, dt: number): void {
   const plan = getPlan(s.ship.plan);
   const f = s.flight;
-  const running = f !== null && f.stage === 'way' && !f.hove && driveThrust(s) > 0;
+  const running = f !== null && f.stage === 'way' && !f.hove && !f.along && driveThrust(s) > 0;
   const hours = Math.floor((s.time + dt) / HOUR) - Math.floor(s.time / HOUR);
   if (running) {
     const save = manned(s, 'engine') ? ENGINE_WATCH_SAVES_PERCENT : 0;
@@ -133,8 +138,21 @@ export function flightStep(s: GameState, dt: number): void {
     arrive(s, f.to);
     return;
   }
+  // Alongside a way station (SPEC 10.10): no way on her until the chit is signed and the hours are up.
+  if (f.along) {
+    alongsideStep(s, dt);
+    return;
+  }
   const drive = part(s, 'drive');
   f.done += dt * progressRate(s);
+  const stop = f.stops?.[0];
+  if (stop && f.done >= stop.at) {
+    f.done = stop.at;
+    f.stops!.shift();
+    if (!f.stops!.length) delete f.stops;
+    comeAlongside(s, stop.lane);
+    return;
+  }
   if (f.faultAt >= 0 && f.done >= f.faultAt && !drive.fault) {
     // The first trip's one scripted fault (SPEC 9.5): a coolant line at the drive.
     f.faultAt = -1;
@@ -154,7 +172,10 @@ export function timeToRun(s: GameState): number | null {
   const f = s.flight;
   if (!f) return null;
   if (f.stage === 'dock') return f.stageLeft;
-  const rate = progressRate(s);
+  // Alongside, the chit unsigned, she is going nowhere; signed, the hours left there and the rest at the plotted burn.
+  if (f.along?.chit) return null;
+  const calls = (f.stops?.length ?? 0) * FLEET.bunkerStop * HOUR + (f.along?.left ?? 0);
+  const rate = f.along ? Math.floor((pilotFactor(s) * wayRate(s, f.burn) * driveThrust(s)) / 100) : progressRate(s);
   if (rate <= 0) return null;
-  return Math.ceil((f.need - f.done) / rate) + DOCKING_DS + (f.stage === 'undock' ? f.stageLeft : 0);
+  return Math.ceil((f.need - f.done) / rate) + DOCKING_DS + (f.stage === 'undock' ? f.stageLeft : 0) + calls;
 }

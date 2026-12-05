@@ -3,6 +3,7 @@
 // what the sim sees; put away and taken out; skipped by the form, keeping the contract.
 
 import { describe, expect, it } from 'vitest';
+import { handed } from '../src/sim/mail.ts';
 import { FIRST_JOB, FIRST_MAIL, POST_STEPS, SLIP_STEPS } from '../src/content/tutorial.ts';
 import { FREIGHT_PER_TON_DAY, MORTGAGE } from '../src/content/terms.ts';
 import { applyCommand } from '../src/sim/commands.ts';
@@ -23,7 +24,7 @@ describe('the first contract (SPEC 4.5, 7.1)', () => {
   it('is signed with the papers: aboard at the start, its cargo in the hold, the slip out', () => {
     const s = newGame('first-1');
     const f = s.first!;
-    expect(SCHEMA).toBe(17);
+    expect(SCHEMA).toBe(24);
     expect(s.contracts).toEqual([f.job]);
     expect(f.job.from).toBe(s.ship.docked);
     expect(f.handed).toBe(false);
@@ -244,7 +245,9 @@ describe('the postmaster\'s note (SPEC 18.6, 7.6)', () => {
     expect(applyCommand(s, { c: 'readPost' })).toBe(true);
     expect(applyCommand(s, { c: 'readPost' })).toBe(false);
     expect(nextPostStep(s)).toBe('take');
-    const n = s.mail.find((h) => h.from === f.job.from && h.to === f.job.to)!.n;
+    // What the clerk hands a stranger (SPEC 7.6): a share of the pile.
+    const n = handed(s, f.job.from, f.job.to);
+    expect(n).toBeGreaterThan(0);
     expect(applyCommand(s, { c: 'mail', to: f.job.to, n })).toBe(true);
     step(s);
     expect(postStepDone(s, 'take')).toBe(true);

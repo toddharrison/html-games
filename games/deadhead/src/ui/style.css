@@ -1,5 +1,6 @@
-/* The screen around the deck (SPEC 18.1, 18.2): painted steel panels with rivets, paperwork for the log,
-   headings in a condensed stencil face and numbers in a typewriter face. System faces only (no assets). */
+/* The screen around the deck (SPEC 18.1, 18.2): oiled steel panels with brass screws, paperwork for the log,
+   headings in a wood-type slab (the face of handbills and wanted notices), plates engraved, numbers in a
+   typewriter face. System faces only (no assets). The frontier's own dress is at the end of this file. */
 
 :root {
   --space: #07090c;
@@ -12,8 +13,18 @@
   --amber: #f0a43a;
   --paper: #e9e1c9;
   --paper-ink: #2c2618;
-  --stencil: 'Stencil Std', Stencil, 'Big Caslon', Impact, 'Arial Narrow', sans-serif;
+  --brass: #b8914a;
+  --brass-hi: #e2c078;
+  --brass-lo: #6a4f22;
+  /* Headings: wood type. (The name is from before the face changed; it is used all through this file.) */
+  --stencil: Superclarendon, 'Clarendon BT', 'Clarendon LT Std', Clarendon, Rockwell, 'Roboto Slab', 'Bookman Old Style', 'Big Caslon', Georgia, serif;
+  /* Plates and signs: engraved capitals. */
+  --engraved: Copperplate, 'Copperplate Gothic Light', 'Copperplate Gothic Bold', 'Big Caslon', Georgia, serif;
   --typewriter: 'American Typewriter', 'Courier Prime', 'Courier New', ui-monospace, monospace;
+  /* Grain: paper's flecks and fibres, steel's tooth. Generated, tiled. */
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .36  0 0 0 0 .25  0 0 0 0 .1  0 0 0 .55 -.16'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  --fibre: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.012 .55' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .4  0 0 0 0 .28  0 0 0 0 .12  0 0 0 .4 -.17'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  --tooth: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9 .35' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .5 -.14'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
   color-scheme: dark;
 }
 
@@ -1116,24 +1127,6 @@ input.line.code {
 .slip .what {
   font-weight: bold;
   margin: 6px 0 4px;
-}
-
-.letter {
-  border: 1px solid #a3916a;
-  background: #f6f0dc;
-  padding: 6px 12px;
-  margin: 6px 0;
-}
-
-.letter.lien,
-.letter.repossessed {
-  border: 2px solid #8a2a14;
-}
-
-.letter.lien p,
-.letter.repossessed p {
-  text-transform: uppercase;
-  font-weight: bold;
 }
 
 .overlay > .course-slip,
@@ -2623,16 +2616,6 @@ canvas.portrait {
   margin: 6px 0;
 }
 
-.letter.credit-demand,
-.letter.credit-default {
-  border: 2px solid #8a2a14;
-}
-
-.letter.credit-default p {
-  text-transform: uppercase;
-  font-weight: bold;
-}
-
 /* M4a (SPEC 13.4, 14.4, 18.6): the declaration's ticks, the wanted bill, the epitaph. */
 .stamp-mark.dead {
   color: #2a2a2a;
@@ -3021,4 +3004,795 @@ canvas.portrait {
   font: 13px/1.1 'Bradley Hand', 'Segoe Print', cursive;
   color: #8a2a1c;
   box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.5);
+}
+
+/* The frontier's dress (SPEC 18.1; the user, 2026-12-04: "fancy this up", "the western space feel"). Nothing here
+   moves a control or changes what it does: the frame's steel is oiled and screwed down in brass, plates are
+   engraved, paper has grain and a foxed edge, the port's tabs hang as signboards along a rail, a paper lands on
+   the desk when it is opened, and lamps on the board glow in their band's colour (the mark and the word stay). */
+
+.panel,
+.top,
+.bottom {
+  background:
+    radial-gradient(circle at 8px 8px, var(--brass-hi) 0.8px, var(--brass) 1.4px, var(--brass-lo) 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 8px) 8px, var(--brass-hi) 0.8px, var(--brass) 1.4px, var(--brass-lo) 2.2px, transparent 2.8px),
+    radial-gradient(circle at 8px calc(100% - 8px), var(--brass-hi) 0.8px, var(--brass) 1.4px, var(--brass-lo) 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 8px) calc(100% - 8px), var(--brass-hi) 0.8px, var(--brass) 1.4px, var(--brass-lo) 2.2px, transparent 2.8px),
+    var(--tooth),
+    linear-gradient(180deg, #2b2d2e 0%, #212325 60%, #1c1d1f 100%);
+  border: 2px solid #101112;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+}
+
+.top {
+  border-bottom-color: var(--brass-lo);
+}
+
+/* The clock: a brass-rimmed glass set in the bar. */
+.clock .time {
+  display: inline-block;
+  padding: 1px 9px 0;
+  margin: 0 12px 0 8px;
+  font-size: 19px;
+  color: #ffe9b8;
+  background: radial-gradient(ellipse at 50% 0%, #2a2a22, #111210 80%);
+  border: 1px solid var(--brass-lo);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px var(--brass),
+    0 0 0 2px #1a1408,
+    inset 0 1px 3px rgba(0, 0, 0, 0.9),
+    inset 0 0 12px rgba(255, 190, 90, 0.12);
+  text-shadow: 0 0 8px rgba(255, 200, 110, 0.45);
+}
+
+/* Her name over the door: an enamelled sign, cream on oxblood, screwed on. */
+.stamp {
+  padding: 3px 14px 2px;
+  font: 14px var(--stencil);
+  letter-spacing: 0.14em;
+  color: #f1e3b8;
+  background: linear-gradient(180deg, #6a2318, #4c1710);
+  border: 1px solid #1c0906;
+  border-radius: 2px;
+  box-shadow:
+    inset 0 0 0 1px rgba(241, 227, 184, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 1px 2px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
+.pace-word {
+  font: 13px var(--stencil);
+  letter-spacing: 0.14em;
+}
+
+.purse {
+  font-size: 14px;
+  color: #f1dfa6;
+}
+
+button {
+  background: linear-gradient(180deg, #3d3f40, #26282a);
+  border: 1px solid #0c0c0c;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.1);
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s,
+    transform 0.05s;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--brass);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 210, 0.16),
+    0 0 0 1px rgba(184, 145, 74, 0.25);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button.on {
+  background: linear-gradient(180deg, #7a6026, #513e18);
+  border-color: #2a1f0a;
+  color: #fff0c8;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 230, 160, 0.35),
+    0 0 10px rgba(240, 180, 80, 0.22);
+  text-shadow: 0 0 6px rgba(255, 210, 120, 0.5);
+}
+
+h2 {
+  letter-spacing: 0.16em;
+  opacity: 0.92;
+}
+
+/* The builder's plate: brass, engraved, a screw at each end. */
+.plate {
+  padding: 7px 16px;
+  font: 10px/1.25 var(--engraved);
+  letter-spacing: 0.02em;
+  color: #2a1e08;
+  background:
+    radial-gradient(circle at 7px 50%, #3a2a0e 1.4px, var(--brass-hi) 1.8px, var(--brass-lo) 2.8px, transparent 3.2px),
+    radial-gradient(circle at calc(100% - 7px) 50%, #3a2a0e 1.4px, var(--brass-hi) 1.8px, var(--brass-lo) 2.8px, transparent 3.2px),
+    linear-gradient(100deg, #b9934c 0%, #d8b66e 28%, #b58b42 52%, #cfab62 76%, #9c7836 100%);
+  border: 1px solid #3c2c10;
+  border-radius: 2px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 200, 0.6),
+    inset 0 -1px 0 rgba(60, 40, 10, 0.5),
+    0 1px 3px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 1px 0 rgba(255, 236, 180, 0.45);
+}
+
+.master {
+  font: italic 13px var(--typewriter);
+  color: #e9d7a2;
+}
+
+/* The board's lamps: each band's mark lit in its colour. */
+.status .band {
+  text-shadow: 0 0 7px currentColor;
+}
+
+.status .group {
+  font-family: var(--engraved);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #a39a80;
+  border-bottom: 1px solid rgba(184, 145, 74, 0.22);
+  padding-bottom: 1px;
+  margin-bottom: 1px;
+}
+
+.status .row {
+  border-bottom-color: rgba(230, 214, 160, 0.07);
+}
+
+.status .row:hover {
+  background: rgba(255, 220, 150, 0.05);
+}
+
+/* Trouble: a warning tag, its edge the lamp's colour. */
+.alert {
+  margin: 4px 0;
+  padding: 5px 8px;
+  background: linear-gradient(90deg, rgba(240, 164, 58, 0.16), rgba(240, 164, 58, 0.03));
+  border-left: 3px solid var(--amber);
+  text-shadow: 0 0 8px rgba(240, 164, 58, 0.35);
+}
+
+.alert:hover {
+  background: linear-gradient(90deg, rgba(240, 164, 58, 0.26), rgba(240, 164, 58, 0.06));
+}
+
+/* The log: a ledger's page, a red rule down its margin and a rule under every line. */
+.log {
+  background:
+    linear-gradient(90deg, transparent 51px, rgba(160, 50, 40, 0.4) 51px, rgba(160, 50, 40, 0.4) 52px, transparent 52px, transparent 54px, rgba(160, 50, 40, 0.25) 54px, rgba(160, 50, 40, 0.25) 55px, transparent 55px),
+    var(--grain),
+    linear-gradient(180deg, #efe6cb, var(--paper));
+  box-shadow:
+    inset 0 0 22px rgba(120, 90, 40, 0.4),
+    inset 0 2px 4px rgba(0, 0, 0, 0.35);
+  border: 1px solid #14100a;
+}
+
+.log .line {
+  border-bottom: 1px solid rgba(70, 90, 130, 0.14);
+}
+
+.log .num {
+  display: inline-block;
+  width: 40px;
+  margin-right: 12px;
+}
+
+/* Paper: flecks and fibre, a browned edge. */
+.sheet {
+  background:
+    var(--grain),
+    var(--fibre),
+    radial-gradient(ellipse at 50% 40%, rgba(255, 250, 230, 0.5), transparent 70%),
+    linear-gradient(180deg, #efe6cc, #e6dcc0);
+  box-shadow:
+    0 14px 44px rgba(0, 0, 0, 0.65),
+    0 2px 6px rgba(0, 0, 0, 0.5),
+    inset 0 0 70px rgba(120, 84, 36, 0.22),
+    inset 0 0 6px rgba(90, 60, 20, 0.35);
+}
+
+.sheet h1 {
+  letter-spacing: 0.06em;
+  color: #2e2412;
+  text-shadow: 0 1px 0 rgba(255, 250, 230, 0.6);
+}
+
+.sheet h2 {
+  letter-spacing: 0.14em;
+  font-size: 14px;
+}
+
+.tip,
+.menu {
+  background:
+    var(--grain),
+    linear-gradient(180deg, #efe6cc, #e6dcc0);
+}
+
+/* A paper opened lands on the desk: down a little, settling square. */
+@keyframes sheet-lands {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) rotate(-0.7deg) scale(1.012);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.overlay > .sheet {
+  animation: sheet-lands 0.16s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay > .sheet {
+    animation: none;
+  }
+}
+
+/* Paperwork on its own (the application, the clerk): a dusk behind it, the last light low. */
+.paper-screen {
+  background:
+    radial-gradient(ellipse 120% 60% at 50% 118%, rgba(214, 110, 50, 0.34), rgba(120, 50, 40, 0.14) 45%, transparent 70%),
+    radial-gradient(ellipse at 20% 0%, rgba(60, 70, 110, 0.25), transparent 60%),
+    #07080c;
+}
+
+/* The port: its name set like a handbill's head, and its doors along a rail as hanging signboards. */
+.port-panel .book-head {
+  padding-bottom: 7px;
+  border-bottom: 3px double #6a5430;
+}
+
+.port-panel .book-head h1 {
+  font-size: 29px;
+  letter-spacing: 0.1em;
+}
+
+.port-panel .tabs {
+  position: relative;
+  gap: 5px;
+  flex-wrap: wrap;
+  row-gap: 14px;
+  margin: 0 0 10px;
+  padding: 11px 4px 9px;
+  border-bottom: 1px solid #a3916a;
+  /* The rail the signs hang from. */
+  background: linear-gradient(180deg, #2b2016 0, #2b2016 3px, rgba(0, 0, 0, 0.25) 3px, transparent 5px);
+}
+
+.port-panel .tab {
+  position: relative;
+  padding: 4px 8px 3px;
+  font: 11px var(--stencil);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #f0e2b8;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 23px),
+    linear-gradient(180deg, #6a4729, #4a2f1a);
+  border: 1px solid #23140a;
+  border-radius: 1px;
+  box-shadow:
+    inset 0 0 0 2px rgba(240, 226, 184, 0.22),
+    0 2px 3px rgba(40, 24, 8, 0.55);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+/* The two chains. */
+.port-panel .tab::before,
+.port-panel .tab::after {
+  content: '';
+  position: absolute;
+  top: -9px;
+  width: 2px;
+  height: 8px;
+  background: repeating-linear-gradient(180deg, #2b2016 0 2px, #8a7a5a 2px 3px);
+}
+
+.port-panel .tab::before {
+  left: 18%;
+}
+
+.port-panel .tab::after {
+  right: 18%;
+}
+
+.port-panel .tab:hover:not(:disabled) {
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 23px),
+    linear-gradient(180deg, #7a5330, #553720);
+  border-color: #23140a;
+  transform: rotate(-0.6deg);
+  transform-origin: 50% -9px;
+}
+
+/* The door she is at: the sign freshly painted, a lamp on it. */
+.port-panel .tab.on {
+  color: #2a1a0a;
+  background:
+    repeating-linear-gradient(90deg, rgba(90, 60, 20, 0.12) 0 1px, transparent 1px 23px),
+    linear-gradient(180deg, #f3e3b4, #dcc68c);
+  box-shadow:
+    inset 0 0 0 2px rgba(74, 47, 26, 0.5),
+    0 2px 3px rgba(40, 24, 8, 0.55),
+    0 0 14px rgba(255, 196, 96, 0.55);
+  text-shadow: none;
+}
+
+/* A chalked board: slate with dust on it, in a wooden frame. */
+.board-table.chalk {
+  background:
+    var(--tooth),
+    radial-gradient(ellipse at 30% 20%, rgba(255, 255, 255, 0.05), transparent 60%),
+    #26342c;
+  border: 5px solid #4a2f1a;
+  box-shadow:
+    inset 0 0 0 1px #1a0f06,
+    inset 0 0 24px rgba(0, 0, 0, 0.45),
+    0 2px 5px rgba(40, 24, 8, 0.5);
+}
+
+.board-table.chalk th {
+  font: 12px var(--stencil);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #f1ecd6;
+  border-bottom: 1px solid rgba(233, 238, 223, 0.35);
+}
+
+/* The harbour's board (SPEC 6.9.5): ships' names in the sign-painter's hand, a ruled line over each part. */
+.board-table.harbour {
+  width: 100%;
+}
+
+.board-table.harbour td {
+  font-size: 12px;
+  padding: 2px 8px;
+  color: #dfe6d2;
+}
+
+.board-table.harbour td.ship {
+  font: 13px var(--stencil);
+  letter-spacing: 0.03em;
+  color: #f4efd9;
+  white-space: nowrap;
+}
+
+.board-table.harbour tr.sec td {
+  font: 11px var(--stencil);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #e3c98a;
+  padding-top: 8px;
+  border-bottom: 1px dashed rgba(233, 238, 223, 0.3);
+}
+
+.board-table.harbour tr.more td {
+  font-style: italic;
+  color: rgba(223, 230, 210, 0.6);
+}
+
+/* The chart never lies over its key. */
+.chart-wrap {
+  overflow: hidden;
+}
+
+/* The bunkering chit (SPEC 10.10): a keeper's chit, narrow, stamped in lamp-oil amber. */
+.way-chit {
+  width: min(600px, 100%);
+  position: relative;
+  padding-top: 64px;
+}
+.way-chit .stamp-mark.big {
+  left: 24px;
+  right: auto;
+  top: 14px;
+  font-size: 22px;
+}
+.stamp-mark.big.way {
+  color: #8a5a12;
+  border-color: #8a5a12;
+}
+/* The course slip's tick for calling at a way station. */
+.course-slip label.way-call {
+  display: block;
+  margin: 6px 0 2px;
+  cursor: pointer;
+}
+.course-slip label.way-call input {
+  accent-color: #8a5a12;
+  vertical-align: -1px;
+}
+
+/* The card table (SPEC 7.7): green baize in a wooden rail, under a lamp, lying over the port's papers. */
+.card-overlay {
+  z-index: 45;
+  align-items: center;
+  background: rgba(4, 5, 6, 0.62);
+  inset: 0;
+}
+.felt {
+  width: min(880px, calc(100% - 40px));
+  max-height: calc(100% - 60px);
+  overflow: auto;
+  padding: 18px 26px 16px;
+  color: #efe6c8;
+  background:
+    radial-gradient(ellipse at 50% 34%, rgba(255, 226, 150, 0.2), rgba(0, 0, 0, 0) 62%),
+    var(--tooth),
+    #1f4a36;
+  border: 12px solid #4a2c16;
+  border-radius: 26px;
+  box-shadow:
+    inset 0 0 0 2px var(--brass-lo),
+    inset 0 0 46px rgba(0, 0, 0, 0.55),
+    0 0 0 2px #24140a,
+    0 18px 50px rgba(0, 0, 0, 0.7);
+}
+.felt-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.felt-head h1 {
+  margin: 0;
+  font: 26px/1 var(--stencil);
+  letter-spacing: 0.04em;
+  color: var(--brass-hi);
+  text-shadow: 0 1px 0 #000;
+}
+.felt-head .plate {
+  font: 12px/1.2 var(--engraved);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(239, 230, 200, 0.75);
+}
+.felt .rules {
+  margin: 6px 0 12px;
+  font-size: 12px;
+  font-style: italic;
+  color: rgba(239, 230, 200, 0.62);
+}
+.felt .seats {
+  display: flex;
+  justify-content: space-around;
+  gap: 12px;
+}
+.felt .seat {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 8px 6px;
+  text-align: center;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(226, 192, 120, 0.18);
+}
+.felt .seat.won {
+  border-color: var(--brass-hi);
+  box-shadow: 0 0 14px rgba(240, 164, 58, 0.35);
+}
+.felt .seat.folded .cards,
+.felt .seat.out {
+  opacity: 0.4;
+}
+.felt .seat .who {
+  font: 14px/1.2 var(--stencil);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.felt .seat .purse {
+  font: 12px/1.3 var(--typewriter);
+  color: var(--brass-hi);
+}
+.felt .seat .did {
+  min-height: 18px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-style: italic;
+  color: rgba(239, 230, 200, 0.8);
+}
+.felt .seat .did.bet {
+  color: var(--amber);
+  font-style: normal;
+  font-weight: 600;
+}
+.felt .cards {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  min-height: 60px;
+  margin-top: 6px;
+}
+.felt .card {
+  position: relative;
+  width: 78px;
+  height: 110px;
+  border-radius: 7px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55);
+  transition: transform 0.12s ease;
+}
+.felt .card.small {
+  width: 42px;
+  height: 60px;
+  border-radius: 5px;
+}
+.felt .card.face {
+  background: var(--fibre), #efe7cf;
+  border: 1px solid #b9ad8c;
+  color: #2c2618;
+}
+.felt .card.face.suit-0,
+.felt .card.face.suit-2 {
+  color: #8c2f1f;
+}
+.felt .card.back {
+  border: 3px solid #e6dcbc;
+  background:
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.22) 0 3px, rgba(0, 0, 0, 0) 3px 7px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.22) 0 3px, rgba(0, 0, 0, 0) 3px 7px),
+    #7a2a1c;
+}
+.felt .card .corner {
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+.felt .card .rank {
+  font: 22px/1 var(--stencil);
+}
+.felt .card.small .rank {
+  font-size: 15px;
+}
+.felt .card.small .corner {
+  left: 4px;
+  top: 3px;
+}
+.felt .card .mark {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  line-height: 0;
+}
+.felt .card.small .mark {
+  display: none;
+}
+.felt .card.small .pip svg {
+  width: 11px;
+  height: 11px;
+}
+.felt .card.mine {
+  cursor: pointer;
+}
+.felt .card.mine:hover {
+  transform: translateY(-4px);
+}
+.felt .card.picked {
+  transform: translateY(-14px) rotate(-3deg);
+  filter: brightness(0.72);
+  outline: 2px dashed var(--amber);
+  outline-offset: 2px;
+}
+.felt .middle {
+  min-height: 74px;
+  margin: 12px 0 6px;
+  text-align: center;
+}
+.felt .pot {
+  display: inline-block;
+  padding: 3px 14px;
+  font: 15px/1.4 var(--typewriter);
+  color: #1c1608;
+  background: linear-gradient(#e2c078, #b8914a);
+  border-radius: 14px;
+  box-shadow: 0 1px 0 #000, inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.felt .said {
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+.felt .said.read {
+  font-style: italic;
+  color: var(--brass-hi);
+}
+.felt .said.result.won {
+  color: #f6dc8e;
+  font-weight: 600;
+}
+.felt .said.result.lost {
+  color: #e9b9a6;
+}
+.felt .mine {
+  text-align: center;
+}
+.felt .mine .yours {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  color: rgba(239, 230, 200, 0.85);
+}
+.felt .mine .button-row {
+  justify-content: center;
+  margin-top: 8px;
+}
+.felt .note {
+  color: rgba(239, 230, 200, 0.7);
+}
+.felt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(226, 192, 120, 0.25);
+}
+.card-tables .bar-table .note {
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .felt .card {
+    transition: none;
+  }
+}
+
+/* Her post on the desk (SPEC 18.6): a letter's envelope, paler and smaller than the shipper's, the sender's name
+   typed along the bottom; opened, the letter lies as a small sheet; picked up, it is a loose paper. A notice
+   (a lien, a final demand) has a red edge. */
+.desk-thing.thing-envelope.thing-letter {
+  width: 112px;
+  height: 64px;
+  background: linear-gradient(170deg, #e6dcc0, #d2c49e);
+  transform: rotate(-2deg);
+}
+
+.thing-letter .envelope-flap {
+  height: 40px;
+  background: linear-gradient(180deg, #ddd1b0, #c9ba92);
+}
+
+.thing-letter .envelope-seal {
+  top: 29px;
+  width: 16px;
+  height: 16px;
+  left: calc(50% - 8px);
+  background: radial-gradient(circle at 40% 35%, #5d6f86, #2c3848 70%);
+}
+
+.thing-letter.notice .envelope-seal {
+  background: radial-gradient(circle at 40% 35%, #c2463a, #7e1e16 70%);
+}
+
+.thing-letter.notice {
+  box-shadow: 2px 4px 7px rgba(0, 0, 0, 0.55), inset 0 0 14px rgba(110, 80, 30, 0.3), inset 0 -3px 0 #8a2a14;
+}
+
+.thing-letter.sealed:hover {
+  transform: rotate(-1deg) translateY(-2px);
+}
+
+.envelope-from {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 4px;
+  font: 9px/1.1 var(--typewriter);
+  color: #4a3a1c;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.desk-thing.note.note-letter {
+  width: 128px;
+}
+
+.note-letter .letter-face {
+  background: #f6f0dc linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(140, 110, 60, 0.1));
+  transform: rotate(1.5deg);
+  padding: 7px 8px 6px;
+}
+
+.note-letter .slip-head {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-letter .letter-start {
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 1.25;
+  max-height: 3.75em;
+  overflow: hidden;
+  color: #4b4436;
+}
+
+.note-letter.notice .letter-face {
+  border-left: 3px solid #8a2a14;
+}
+
+.slip-overlay > .shipper-slip.letter-paper {
+  width: 330px;
+  background: #f6f0dc linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(140, 110, 60, 0.1));
+}
+
+/* A letter has a letterhead, not a staple. */
+.shipper-slip.letter-paper::before {
+  display: none;
+}
+
+.letter-paper .slip-head {
+  font-size: 14px;
+}
+
+.letter-paper .letter-posted {
+  color: #7d7462;
+  font-size: 11px;
+}
+
+.letter-paper .letter-body {
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 10px 0 12px;
+}
+
+.letter-paper.notice {
+  border-top: 5px solid #8a2a14;
+}
+
+.letter-paper.lien .letter-body,
+.letter-paper.repossessed .letter-body,
+.letter-paper.credit-default .letter-body {
+  text-transform: uppercase;
+  font-weight: bold;
+}
+
+.letter-paper .letter-foot {
+  font: 12px/1.2 'Bradley Hand', 'Segoe Print', cursive;
+  color: #6a6a7a;
+  margin: 0;
+}
+
+/* A game against the law (SPEC 7.7): the chair she has made out as the harbour office's, and what she made of the table. */
+.felt .seat.informer {
+  border-color: #b5503c;
+  box-shadow: inset 0 0 0 1px rgba(181, 80, 60, 0.5);
+}
+
+.felt .seat .tell {
+  font: 11px/1.2 'Bradley Hand', 'Segoe Print', cursive;
+  color: #f0b9a4;
+}
+
+.felt .said.look.informer {
+  color: #f0b9a4;
+}
+
+.felt .said.look.clean {
+  color: #cfe3c0;
 }

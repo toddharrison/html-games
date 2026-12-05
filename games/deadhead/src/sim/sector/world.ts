@@ -64,6 +64,8 @@ export function record(
   fame: Fame,
   who: readonly number[] = [],
   extra: readonly string[] = [],
+  /** The month, given: nothing is rolled for it (an entry that must not disturb the rolls after it). */
+  given = 0,
 ): number {
   const id = w.s.chronicle.length;
   const cs: number[] = [];
@@ -81,7 +83,7 @@ export function record(
   for (const r of extra) if (!refs.includes(r)) refs.push(r);
   for (const p of who) if (!refs.includes(ref.person(p))) refs.push(ref.person(p));
   // An entry never comes earlier in the year than a cause from the same year.
-  let month = nextRange(w.h, 1, 12);
+  let month = given > 0 ? given : nextRange(w.h, 1, 12);
   for (const c of cs) {
     const ce = w.s.chronicle[c]!;
     if (ce.year === w.year && ce.month > month) month = ce.month;

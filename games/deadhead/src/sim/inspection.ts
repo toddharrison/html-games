@@ -54,8 +54,8 @@ function bluffChance(s: GameState, g: Government): number {
   return clamp(BLUFF.base + BLUFF.perPoint * (skillOf(me, 'talking') - g.strictness.value) + (smuggler(s) ? BLUFF.smuggler : 0) + gearBonus(me, 'talking'), BLUFF.least, BLUFF.most);
 }
 
-/** SPEC 13.5: the bribe asked, and the chance it is taken. */
-function bribeOf(s: GameState, g: Government, place: number): { sum: number; chance: number } {
+/** SPEC 13.5: the bribe asked, and the chance it is taken. The chance is the same for a sergeant at a raided card table (SPEC 7.7). */
+export function bribeOf(s: GameState, g: Government, place: number): { sum: number; chance: number } {
   const me = s.people.find((p) => p.id === CAPTAIN)!;
   const sum = BRIBE.base + BRIBE.perStrict * g.strictness.value;
   const chance = clamp(BRIBE.chance + BRIBE.perCorrupt * corruptionHere(s, g, place) + BRIBE.perTalking * skillOf(me, 'talking') - BRIBE.perStrictLess * g.strictness.value + gearBonus(me, 'talking'), BRIBE.least, BRIBE.most);
@@ -413,7 +413,7 @@ export function lawWaiting(s: GameState): boolean {
 }
 
 /** Her notes on a government (SPEC 5.8, M5a), made the first time she berths under it. */
-function lawSeenOf(s: GameState, polity: number): GameState['lawSeen'][number] {
+export function lawSeenOf(s: GameState, polity: number): GameState['lawSeen'][number] {
   let n = s.lawSeen.find((x) => x.polity === polity);
   if (!n) {
     n = { polity, berths: 0, checks: 0, bribes: 0 };

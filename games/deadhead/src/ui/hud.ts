@@ -58,7 +58,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
 /** What an alert says (SPEC 9.5): the incident, where it is, and how long there is. */
 function alertText(s: GameState, plan: Plan, a: Alert): string {
   const at = alertNode(s, plan, a);
-  const room = at ? roomAt(plan, at) : a.room >= 0 ? plan.rooms[a.room]! : null;
+  // The alert's tile may be a doorway, in no room: then the room it was raised for.
+  const room = (at ? roomAt(plan, at) : null) ?? (a.room >= 0 ? plan.rooms[a.room]! : null);
   if (a.kind === 'fault' && a.component) {
     const c = part(s, a.component);
     const left = c.fault && !c.fault.shut ? faultKind(c.fault.kind, a.component).shutdown * 600 - c.fault.age : 0;
@@ -129,7 +130,9 @@ export interface Layout {
   postNote: boolean;
   /** The clip of contracts picked up (ui/contracts.ts). */
   contracts: boolean;
-  papers: Partial<Record<DeskItem, PaperPlace>>;
+  /** The letter of her post picked up (ui/letter.ts): its number, or -1. */
+  letter: number;
+  papers: Partial<Record<DeskItem | 'letter', PaperPlace>>;
   desk: DeskLayout;
 }
 
@@ -372,8 +375,10 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
           ? sayIn(s, 'top.leaving', { place: `#l${f.from}` })
           : f.stage === 'dock'
             ? sayIn(s, 'top.coming', { place: `#l${f.to}` })
-            : run === null
-              ? sayIn(s, 'top.flyingStopped', { place: `#l${f.to}` })
+            : f.along
+              ? sayIn(s, 'top.alongside', { place: `#l${f.to}` })
+              : run === null
+                ? sayIn(s, 'top.flyingStopped', { place: `#l${f.to}` })
               : sayIn(s, 'top.flying', { place: `#l${f.to}`, hours: (Math.ceil((run * 10) / HOUR) / 10).toFixed(1) })
         : sayIn(s, s.wait !== null ? 'top.waiting' : 'top.docked', { place: `#l${s.ship.docked}` });
       set(voyage, `<span class="pace-word">${esc(say(s.clock.paused ? 'pace.paused' : `pace.${s.clock.pace}`))}</span> ${esc(where)}`);

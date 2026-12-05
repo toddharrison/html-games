@@ -10,10 +10,10 @@
 // game can be looked at in seconds. Lapses run at the dev panel's 6 h a second.
 //
 //   npm run tour [-- <section...>] [--changed [--threshold P]] [--out dir]
-//     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble sector legacy mail sky
+//     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble sector legacy mail sky fleet
 //     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
 //       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
-//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-76); PIRATE_SEED and SKY_SEED the pirates' and the sky's (pirate-47, sky-20).
+//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-76); PIRATE_SEED, SKY_SEED, and RAID_SEED the pirates', the sky's, and the raids' (pirate-89, sky-20, pirate-116).
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -124,9 +124,11 @@ const lockSpot = () => b.evaluate("window.deadhead.spot('lock')");
 const clearLaw = async () => {
   for (let k = 0; k < 6; k++) {
     if (!(await b.evaluate('!!window.deadhead?.state'))) return;
-    if (await state("s.law.inspection?.stage === 'declare' || s.law.inspection?.stage === 'called'")) {
+    const stage = await state("s.law.inspection?.stage ?? ''");
+    if (stage === 'declare' || stage === 'called') {
+      // The click is a command, taken at the sim's next step: wait for this page of it to be done before going round.
       await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
-      await waitFast("window.deadhead.state().law.inspection?.stage !== 'declare'", 60000);
+      await waitFast(`window.deadhead.state().law.inspection?.stage !== '${stage}'`, 60000);
       if (await state("s.law.inspection?.stage === 'called'")) continue;
       await waitFast('!window.deadhead.state().law.inspection', 60000);
     } else if (await state('!!s.law.notice || s.deliveries.length > 0')) {
@@ -418,6 +420,12 @@ const SECTIONS = [
         if (await state('!!s.law.inspection')) {
           await shot('customs-declaration');
           await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+          // Signed, and they mean to look (the second page): let them aboard.
+          await sleep(300);
+          if (await state("s.law.inspection?.stage === 'called'")) {
+            await shot('customs-called');
+            await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
+          }
           await waitFast('window.deadhead.state().law.notice !== null', 60000);
           await b.waitFor("!document.querySelector('.notice-overlay').hidden", 10000);
         }
@@ -605,7 +613,7 @@ const SECTIONS = [
   },
   {
     // New debt (SPEC 7.3, 18.6): the application for an advance adrift (by comms), signed; a creditor's letter
-    // after a missed payment on the lender's page; the desk's application; the dock office short of cash.
+    // after a missed payment, in its envelope on the desk; the desk's application; the dock office short of cash.
     name: 'debt',
     scene: null,
     run: async () => {
@@ -621,6 +629,16 @@ const SECTIONS = [
       await b.evaluate("(() => { const p = document.querySelector('.port-panel .page'); const h = [...p.querySelectorAll('h2')].find((x) => x.textContent.startsWith('Other creditors')); p.scrollTop = h ? h.offsetTop - 8 : 0; })()");
       await shot('letter');
       console.log(`letter: ${await state("s.post.filter((l) => l.key.startsWith('letter.credit')).map((l) => l.key).join(', ')")}`);
+      // Her post on the desk (SPEC 18.6): the letters lie there in their envelopes; one opened is a loose paper.
+      await b.evaluate("document.querySelector('.port-panel .close').click()");
+      await sleep(300);
+      if (!(await b.evaluate("document.querySelectorAll('.desk-spread .thing-letter.sealed').length > 0"))) throw new Error('no letter in its envelope on the desk');
+      await shot('desk-letters');
+      await b.evaluate("document.querySelector('.desk-spread .thing-letter.sealed').click()");
+      await sleep(300);
+      if (await b.evaluate("document.querySelector('.letter-overlay').hidden")) throw new Error('the letter did not open');
+      await shot('letter-open');
+      console.log(`desk: ${await b.evaluate("document.querySelectorAll('[data-thing^=letter]').length")} letters lying about; open: ${await b.evaluate("document.querySelector('.letter-paper .slip-head').textContent")}`);
       // At the start port's desk: ask for an advance, then the dock office with too little cash to fill her.
       await scene('market');
       await papers();
@@ -670,11 +688,11 @@ const SECTIONS = [
   {
     // Trouble in transit (M4b, SPEC 10.7, 15.1, 11.6, 9.4): a contact report and the scope, the chase, pirates
     // alongside with their reasons, a text fight's sides and rounds, the outfitter's, and crew getting out of a
-    // fire. The pirates' scenes are played on a seed that starts in pirate waters (PIRATE_SEED, pirate-47).
+    // fire. The pirates' scenes are played on a seed that starts in pirate waters (PIRATE_SEED, pirate-89).
     name: 'trouble',
     scene: null,
     run: async () => {
-      const pirates = process.env.PIRATE_SEED ?? 'pirate-47';
+      const pirates = process.env.PIRATE_SEED ?? 'pirate-89';
       await scene('contact');
       await shot('contact-report');
       console.log(`contact: ${await state("JSON.stringify(s.scope.contacts.map((c) => [c.kind, Math.round(c.range / 1000) + ' km', c.known]))")}`);
@@ -713,6 +731,35 @@ const SECTIONS = [
     name: 'sector',
     scene: null,
     run: async () => {
+      // The card table (SPEC 7.7): a hand dealt and a card under her finger, then the betting and the showdown.
+      await scene('cards');
+      if (!(await b.evaluate("document.querySelectorAll('.felt .card.mine').length === 3"))) throw new Error('no hand on the card table');
+      await b.evaluate("document.querySelectorAll('.felt .card.mine')[0].click()");
+      await shot('cards-draw');
+      await b.evaluate("[...document.querySelectorAll('.felt button')].find((x) => x.textContent.startsWith('Throw')).click()");
+      await sleep(300);
+      await shot('cards-bet');
+      await b.evaluate("[...document.querySelectorAll('.felt button')].find((x) => x.textContent.startsWith('Stay') || x.textContent.startsWith('Show')).click()");
+      await sleep(300);
+      await shot('cards-shown');
+      console.log(`cards: ${await state("JSON.stringify({ stage: s.table?.stage, hands: s.table?.hands, net: s.table?.net, seats: s.table?.seats.length })")}`);
+      // Where gaming is against the law (SPEC 7.7): the game is on the back room's page, and the bar says why it has none.
+      await scene('backgame', 'tour-121');
+      if (!(await b.evaluate("document.querySelectorAll('.port-panel .card-tables .bar-table').length > 0"))) throw new Error('no game in the back room');
+      await shot('backgame');
+      await b.evaluate("[...document.querySelectorAll('.port-panel button')].find((x) => x.textContent === 'Bar').click()");
+      await sleep(300);
+      if (await b.evaluate("document.querySelectorAll('.port-panel .card-tables').length > 0")) throw new Error('a card table in a bar where gaming is against the law');
+      await shot('bar-no-table');
+      // The watch at the door (SPEC 7.7): the informer's chair, the two answers, and how going quietly ends.
+      await scene('raid', 'tour-121');
+      if ((await state("s.table?.stage")) !== 'raid') throw new Error('the raid scene is not at a raid');
+      await shot('raid');
+      await b.evaluate("[...document.querySelectorAll('.felt button')].find((x) => x.textContent === 'Go quietly').click()");
+      await sleep(300);
+      console.log(`raid: ${await state("JSON.stringify({ stage: s.table?.stage, answer: s.table?.raid?.answer, taken: s.table?.raid?.taken, charged: s.table?.raid?.charged })")}`);
+      if ((await state("s.table?.stage")) !== 'raided') throw new Error('going quietly did not end the raid');
+      await shot('raid-quiet');
       await scene('bar');
       await shot('bar');
       console.log(`bar: ${await state("JSON.stringify({ heard: s.rumours.length, contacts: s.contacts.length, stories: s.stories.length })")}`);
@@ -844,6 +891,59 @@ const SECTIONS = [
       await shot('gazetteer-sky');
     },
   },
+  {
+    // The living lanes (M5L, SPEC 6.9.5): the harbour's board in the dock office, the hulls under way on the
+    // sector's chart and crossing a system, and a hull under the pointer.
+    name: 'fleet',
+    scene: null,
+    run: async () => {
+      await scene('market');
+      await papers();
+      await tab('dock');
+      await b.evaluate("(() => { const p = document.querySelector('.port-panel .page'); const h = [...p.querySelectorAll('h2')].find((x) => x.textContent.startsWith('The harbour')); p.scrollTop = h.offsetTop - p.offsetTop - 8; })()");
+      await shot('harbour-board');
+      console.log(`fleet: ${await state("JSON.stringify({ hulls: s.fleet.length, underWay: s.fleet.filter((h) => h.to >= 0).length, laidUp: s.fleet.filter((h) => h.laid > 0).length, tramps: s.fleet.filter((h) => h.note < 0).length, movements: s.shipping.length })")}`);
+      await closePapers();
+      await onDesk('chart');
+      await shot('chart-hulls');
+      // The pointer on a hull: swept along the chart until one answers.
+      const tip = await b.evaluate(`(() => {
+        const cv = document.querySelector('.map-panel canvas');
+        const tip = document.querySelector('.map-panel .tip');
+        const r = cv.getBoundingClientRect();
+        for (let x = r.left + 20; x < r.right - 20; x += 4) for (let y = r.top + 20; y < r.bottom - 20; y += 4) {
+          cv.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
+          if (!tip.hidden && tip.textContent.startsWith('The ')) return tip.textContent;
+        }
+        return '';
+      })()`);
+      console.log(`hull under the pointer: ${tip}`);
+      if (!tip) throw new Error('no hull answered the pointer on the chart');
+      await shot('chart-hull-hover');
+      // The start port's own system.
+      await b.evaluate(`(() => {
+        const cv = document.querySelector('.map-panel canvas');
+        const tip = document.querySelector('.map-panel .tip');
+        const r = cv.getBoundingClientRect();
+        const here = window.deadhead.state().sector.systems[window.deadhead.state().sector.places[window.deadhead.state().ship.docked].system].name;
+        for (let x = r.left + 20; x < r.right - 20; x += 6) for (let y = r.top + 20; y < r.bottom - 20; y += 6) {
+          cv.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
+          if (!tip.hidden && tip.textContent.startsWith(here)) return cv.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: true }));
+        }
+      })()`);
+      await shot('system-hulls');
+      // A way station (SPEC 10.10): alongside at a lane's middle with the bunkering chit waiting.
+      await scene('waystation');
+      if (!(await b.evaluate("!!document.querySelector('.way-chit')"))) throw new Error('no bunkering chit at the way station');
+      await shot('waystation-chit');
+      // Raiders (SPEC 6.9.7): some weeks into a sector whose band has been at the lanes (RAID_SEED, pirate-116):
+      // the raided water on the chart.
+      await scene('raids', process.env.RAID_SEED ?? 'pirate-116');
+      console.log(`raids: ${await state("JSON.stringify({ raids: s.raids.reduce((t, r) => ({ ...t, [r.what]: (t[r.what] ?? 0) + 1 }), {}), heard: s.log.filter((l) => l.key.startsWith('log.raid')).length })")}`);
+      await onDesk('chart');
+      await shot('chart-raided');
+    },
+  },
 ];
 
 const unknown = named.filter((x) => !SECTIONS.some((s) => s.name === x));
@@ -875,8 +975,16 @@ try {
     const ts = Date.now();
     if (named.length && s.scene) await scene(s.scene);
     // Played through, a berth may have customs waiting (SPEC 13.4): signed as the careful captain would.
-    if (!named.length) await clearLaw();
-    await s.run();
+    try {
+      if (!named.length) await clearLaw();
+      await s.run();
+    } catch (e) {
+      // What she was looking at when it stopped, and where the sim stood.
+      await shot('failed').catch(() => {});
+      console.log(`failed in ${s.name}: ${await state("JSON.stringify({ time: s.time, people: s.people.map((p) => p.id + ':' + p.role + ':' + JSON.stringify(p.task)), open: [...document.querySelectorAll('.overlay')].filter((o) => !o.hidden).map((o) => o.className), docked: s.ship.docked, paused: s.clock.paused, pace: s.clock.pace, event: s.event?.id ?? null, inspection: s.law.inspection?.stage ?? null, notice: s.law.notice?.kind ?? null, alerts: s.alerts.map((a) => a.kind ?? a.key), form: s.credit?.form ? 'credit' : null, deliveries: s.deliveries.length })").catch(() => 'no state')}`);
+      if (b.errors.length > 0) console.log('page errors:\n' + [...new Set(b.errors)].slice(0, 5).join('\n'));
+      throw e;
+    }
     timings.push(`${s.name} ${((Date.now() - ts) / 1000).toFixed(1)} s`);
   }
   if (changed) report = await compare();

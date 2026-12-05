@@ -175,6 +175,20 @@ export const STORY = {
   kept: 30,
 } as const;
 
+/**
+ * SPEC 6.9.9: the history's yearly rules in play, a set in its own month (the others: the month's own step,
+ * SPEC 5.5). And a rush: where a strike is made, a boom starts, or a place is founded, people come for `days`
+ * and use `use`% more of `goods`.
+ */
+export const YEARLY: Readonly<Record<number, 'economy' | 'places' | 'polities' | 'orgs' | 'ships' | 'chance'>> = { 2: 'economy', 4: 'places', 6: 'polities', 8: 'orgs', 10: 'ships', 12: 'chance' };
+export const RUSH = {
+  days: 120,
+  goods: ['rations', 'liquor', 'machinery', 'textiles', 'medicine', 'fuel'] as readonly Good[],
+  use: 100,
+  /** A new place's market opens with this share of its targets in stock, percent. */
+  opens: 40,
+} as const;
+
 /** SPEC 5.5, 5.9: the month's politics, and a war economy at a front. */
 export const LIVING_POLITICS = {
   /** The history's yearly odds, a twelfth a month (SPEC 5.2.6: one set of rules for a step of any length). */

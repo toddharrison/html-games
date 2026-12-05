@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { say } from '../src/content/text/text.ts';
+import { LETTERS_KEPT, emptyLetters, lettersOut, type DeskLayout } from '../src/ui/desk.ts';
 import { DAY } from '../src/content/tuning.ts';
 import { LAYOUT_KEY, RUN_KEY, deleteRun, loadLayout, loadRun, saveLayout, saveRun, type Store } from '../src/platform/storage.ts';
 import { hashValue } from '../src/sim/hash.ts';
@@ -94,7 +95,7 @@ describe('saves', () => {
 describe("the screen's layout (SPEC 18.2, 18.6)", () => {
   it('starts with the desk laid fresh, the panels folded only in a narrow window, and keeps what is set', () => {
     const store = memoryStore();
-    expect(loadLayout(store, false, 'r1')).toEqual({ left: false, right: false, log: false, crew: false, slip: false, postNote: false, contracts: false, papers: {}, desk: { run: 'r1', things: {}, drawer: false } });
+    expect(loadLayout(store, false, 'r1')).toEqual({ left: false, right: false, log: false, crew: false, slip: false, postNote: false, contracts: false, letter: -1, papers: {}, desk: { run: 'r1', things: {}, drawer: false } });
     expect(loadLayout(store, true, 'r1')).toMatchObject({ left: true, right: true });
     const l = loadLayout(store, true, 'r1');
     l.right = false;
@@ -107,6 +108,68 @@ describe("the screen's layout (SPEC 18.2, 18.6)", () => {
     l.desk.drawer = true;
     saveLayout(store, l);
     expect(loadLayout(store, true, 'r1')).toEqual(l);
+  });
+
+  it('keeps her post: where each letter lies, which have gone out with the bin, and the one picked up', () => {
+    const store = memoryStore();
+    const l = loadLayout(store, false, 'r1');
+    // Not yet laid: the desk lays it the first time it sees the run.
+    expect(l.desk.letters).toBeUndefined();
+    l.letter = 4;
+    l.papers.letter = { x: 200, y: 90 };
+    l.desk.letters = { 0: 'gone', 3: { where: 'drawer', x: 9, y: 12, z: 6 }, 4: { where: 'desk', x: 20, y: 110, z: 8 }, 5: { where: 'desk', x: 30, y: 150, z: 9, sealed: true }, 6: { where: 'bin', x: 1, y: 2, z: 10, binned: 7200 } };
+    saveLayout(store, l);
+    expect(loadLayout(store, false, 'r1')).toEqual(l);
+    // Another run's desk has none of it, but the paper opens where it was left.
+    const other = loadLayout(store, false, 'r2');
+    expect(other.desk.letters).toBeUndefined();
+    expect(other.letter).toBe(-1);
+    expect(other.papers.letter).toEqual({ x: 200, y: 90 });
+    // A broken letter is left out; the rest stand.
+    store.setItem(LAYOUT_KEY, '{"letter": "two", "desk": {"run": "r1", "things": {}, "letters": {"1": {"where": "floor", "x": 1, "y": 1, "z": 1}, "x": "gone", "2": "gone", "3": {"where": "desk", "x": 5, "y": 6, "z": 7}}}}');
+    const mended = loadLayout(store, false, 'r1');
+    expect(mended.letter).toBe(-1);
+    expect(mended.desk.letters).toEqual({ 2: 'gone', 3: { where: 'desk', x: 5, y: 6, z: 7 } });
+  });
+});
+
+describe('her post on the desk (SPEC 18.6)', () => {
+  const post = (...read: boolean[]) => read.map((r) => ({ read: r }));
+
+  it('every letter she has picked up lies about; one still waiting at a port does not', () => {
+    const L: DeskLayout = { run: 'r1', things: {}, letters: {}, drawer: false };
+    expect(lettersOut(post(true, false, true), L)).toEqual([0, 2]);
+    expect(lettersOut(post(true, true, true), L)).toEqual([0, 1, 2]);
+  });
+
+  it('a desk laid on a run already going keeps only the newest few; the rest have gone', () => {
+    const L: DeskLayout = { run: 'r1', things: {}, drawer: false };
+    const many = post(true, true, false, true, true, true, true);
+    const out = lettersOut(many, L);
+    expect(out).toHaveLength(LETTERS_KEPT);
+    expect(out).toEqual([4, 5, 6]);
+    expect(L.letters).toEqual({ 0: 'gone', 1: 'gone', 3: 'gone' });
+    // Laid once: the one that was waiting, picked up later, lies on the desk with the rest.
+    many[2]!.read = true;
+    many.push({ read: true });
+    expect(lettersOut(many, L)).toEqual([2, 4, 5, 6, 7]);
+    // A new run's desk with nothing picked up yet has nothing gone.
+    const fresh: DeskLayout = { run: 'r2', things: {}, drawer: false };
+    expect(lettersOut(post(false), fresh)).toEqual([]);
+    expect(fresh.letters).toEqual({});
+  });
+
+  it('a letter in the bin goes ashore when she next docks, and is gone for good', () => {
+    const L: DeskLayout = { run: 'r1', things: {}, drawer: false, letters: { 0: { where: 'bin', x: 0, y: 0, z: 1, binned: 5000 }, 1: { where: 'desk', x: 0, y: 0, z: 2 }, 2: { where: 'drawer', x: 0, y: 0, z: 3 } } };
+    // Under way, and at the berth she binned it at: still in the bin.
+    expect(emptyLetters(L, null)).toBe(false);
+    expect(emptyLetters(L, 4000)).toBe(false);
+    expect(lettersOut(post(true, true, true), L)).toEqual([0, 1, 2]);
+    // The next berth.
+    expect(emptyLetters(L, 9000)).toBe(true);
+    expect(L.letters![0]).toBe('gone');
+    expect(lettersOut(post(true, true, true), L)).toEqual([1, 2]);
+    expect(emptyLetters(L, 9000)).toBe(false);
   });
 
   it("lays another run's desk fresh, keeping the folds and where papers were left", () => {

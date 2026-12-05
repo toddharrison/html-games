@@ -7,10 +7,14 @@ import { thinPercent } from './beasts.ts';
 import { EDGES } from '../content/start.ts';
 import {
   BASE_PRICE, HARD_GROUND_USE, MAKE_PER_SIZE, PEOPLE_USE, PRICE_CURVE, SPREAD_PERCENT, STOCK_CAP_TIMES, STOCK_PER_TON,
-  OUTPUT_MARGIN, OUTPUT_SCALE, SHORT_USE, STALLED_SHARE, TARGET_DAYS, TARGET_FLOOR, TARIFF_PERCENT, TRAFFIC, USE_PER_SIZE, WARM_UP_DAYS,
+  OUTPUT_MARGIN, OUTPUT_SCALE, SHORT_USE, STALLED_SHARE, TARGET_DAYS, TARGET_FLOOR, TARIFF_PERCENT, TRAFFIC, USE_PER_SIZE,
 } from '../content/economy.ts';
+import { FLEET } from '../content/fleet.ts';
 import { GOODS, INDUSTRIES, type Good } from '../content/goods.ts';
-import { LIVING_POLITICS } from '../content/living.ts';
+import { LIVING_POLITICS, RUSH } from '../content/living.ts';
+
+/** A rush's people use at least this of each of its goods a day, stock units: a camp of a few hundred is still a crowd. */
+const RUSH_LEAST = 40;
 import { DAY } from '../content/tuning.ts';
 import { clamp } from './math.ts';
 import { nextRange } from './rng.ts';
@@ -59,7 +63,7 @@ export function outputScale(sec: Sector, places: readonly number[]): number[] {
 }
 
 /** The targets a place's market keeps: about 30 days of use or output, 0 for a good it doesn't trade. */
-function targets(sec: Sector, p: Place, scale: readonly number[]): number[] {
+export function targets(sec: Sector, p: Place, scale: readonly number[]): number[] {
   const r = rates(sec, p, [], scale);
   const hub = p.role === 'hub';
   return GOODS.map((_, i) => (r.make[i]! > 0 || r.use[i]! > 0 || hub ? Math.max(TARGET_FLOOR, TARGET_DAYS * (r.make[i]! + r.use[i]!)) : 0));
@@ -76,7 +80,6 @@ export function openMarkets(s: GameState): void {
       const stock = target.map((t) => (t > 0 ? Math.floor((t * nextRange(s.rng.economy, 60, 140)) / 100) : 0));
       return { place, stock, target };
     });
-  for (let d = 0; d < WARM_UP_DAYS; d++) marketDay(s);
 }
 
 export function market(s: GameState, place: number): Market | null {
@@ -202,6 +205,7 @@ export function marketDay(s: GameState): void {
   for (const m of s.markets) {
     const p = sec.places[m.place]!;
     const stopped = s.strikes.filter((x) => x.place === p.id && x.until > s.time).map((x) => x.kind);
+    const rush = s.rushes.some((x) => x.place === p.id && x.until > s.time);
     // Works: each takes its inputs and makes its outputs in proportion to what it could get.
     for (const ind of p.industries) {
       if (stopped.includes(ind.kind)) continue;
@@ -227,30 +231,20 @@ export function marketDay(s: GameState): void {
       let want = Math.floor((p.pop * per * (SHORT_USE + Math.floor(((100 - SHORT_USE) * r) / 100))) / 100000);
       // A front (SPEC 5.9, M5a): a war wants arms, medicine, fuel, and food.
       if (front.includes(p.system) && LIVING_POLITICS.frontGoods.includes(g)) want = Math.floor((want * (100 + LIVING_POLITICS.frontUse)) / 100);
+      // A rush (SPEC 6.9.9): the people who came for it eat, drink, and dig.
+      if (rush && RUSH.goods.includes(g)) want = Math.floor((Math.max(want, RUSH_LEAST) * (100 + RUSH.use)) / 100);
       m.stock[i] = Math.max(0, m.stock[i]! - want);
     });
   }
-  // In a system: every pair of ports. Over a lane: for each good, from the best-stocked port at one end that
-  // trades it to the worst-stocked at the other.
+  // In a system, lighters: a share of the old flow between every pair of ports (SPEC 6.9.2). Over a lane nothing
+  // moves but the fleet's hulls (sim/fleet.ts).
   for (const d of sec.distances) {
     const ma = market(s, d.a);
     const mb = market(s, d.b);
     if (!ma || !mb) continue;
-    const k = cut(s, d.a, d.b, -1) ? Math.floor((TRAFFIC.system * TRAFFIC.cutPercent) / 100) : TRAFFIC.system;
-    for (let i = 0; i < GOODS.length; i++) flow(ma, mb, i, i === FUEL ? TRAFFIC.system * TRAFFIC.fuelTimes : k);
-  }
-  for (const l of sec.lanes) {
-    if (l.charted < 0) continue;
-    const ends = [l.a, l.b].map((sys) => s.markets.filter((m) => sec.places[m.place]!.system === sys));
-    for (let i = 0; i < GOODS.length; i++) {
-      const [ta, tb] = ends.map((ms) => ms.filter((m) => m.target[i]! > 0).sort((x, y) => ratio(y, i) - ratio(x, i) || x.place - y.place));
-      if (!ta!.length || !tb!.length) continue;
-      const aHigh = ratio(ta![0]!, i) - ratio(tb![tb!.length - 1]!, i) >= ratio(tb![0]!, i) - ratio(ta![ta!.length - 1]!, i);
-      const from = aHigh ? ta![0]! : tb![0]!;
-      const to = aHigh ? tb![tb!.length - 1]! : ta![ta!.length - 1]!;
-      const k = i === FUEL ? TRAFFIC.lane * TRAFFIC.fuelTimes : cut(s, from.place, to.place, l.id) ? Math.floor((TRAFFIC.lane * TRAFFIC.cutPercent) / 100) : TRAFFIC.lane;
-      flow(from, to, i, k);
-    }
+    const local = Math.floor((TRAFFIC.system * FLEET.local) / 100);
+    const k = cut(s, d.a, d.b, -1) ? Math.floor((local * TRAFFIC.cutPercent) / 100) : local;
+    for (let i = 0; i < GOODS.length; i++) flow(ma, mb, i, i === FUEL ? local * TRAFFIC.fuelTimes : k);
   }
 }
 

@@ -3,6 +3,10 @@
 // commands; they are applied here at a step boundary and recorded against the tick, so the run is its
 // setup plus its command list (SPEC 17.4).
 
+import { fleetMarks, raided } from '../sim/fleet.ts';
+import { RAIDS } from '../content/fleet.ts';
+import { blockades } from '../sim/war.ts';
+import { rushes } from '../sim/years.ts';
 import { hear } from '../sim/hearing.ts';
 import { liveSound } from './sound.ts';
 import { loadLayout, loadSound, saveLayout, setSound } from './storage.ts';
@@ -12,6 +16,7 @@ import { newGame } from '../sim/newGame.ts';
 import { presetSetup, type Setup } from '../sim/setup.ts';
 import type { Command, GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
+import { drawDust, drawFrame, limbOf } from '../render/atmosphere.ts';
 import { deckKey, drawDecks, shipLook } from '../render/deck.ts';
 import { cameraLayout, clampCamera, FIT, type Camera, type Viewport } from '../render/camera.ts';
 import { arrange, tileAtPoint, type DeckLayout } from '../render/layout.ts';
@@ -36,12 +41,15 @@ import { startFor } from '../sim/sector/present.ts';
 import type { Sector } from '../sim/sector/types.ts';
 import { createEventSlip } from '../ui/event.ts';
 import { createNoticePaper } from '../ui/law.ts';
+import { createWayChit } from '../ui/wayChit.ts';
+import { createCardTable } from '../ui/cards.ts';
 import { createTroublePaper } from '../ui/trouble.ts';
 import { createLoanForm } from '../ui/loan.ts';
 import { createPlanner } from '../ui/planner.ts';
-import { createPortPanel, type PortTab } from '../ui/port.ts';
+import { createPortPanel, type PortTab, dateText } from '../ui/port.ts';
 import { createSlip } from '../ui/slip.ts';
 import { createPostNote } from '../ui/postNote.ts';
+import { createLetterPaper, isNotice, letterFrom, letterText } from '../ui/letter.ts';
 import { createContracts } from '../ui/contracts.ts';
 import { createDesk, DESK_ITEMS, type DeskItem } from '../ui/desk.ts';
 import { makeLoose } from '../ui/loose.ts';
@@ -236,6 +244,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     () => session.state.ship.docked ?? session.state.flight?.to ?? -1,
     (place) => course.open(session.state, place),
     () => chartedCourse(session.state),
+    () => fleetMarks(session.state),
+    () => ({ counts: raided(session.state), shunAt: RAIDS.shunAt, blockaded: blockades(session.state).map((b) => b.system), rush: rushes(session.state).map((x) => session.state.sector.places[x.place]!.system) }),
   );
   const course = createCourseSlip(map.root, (cmd) => queue.push(cmd), (place) => almanac.show(`#l${place}`), (to) => hint?.step === 'plot' && to === session.state.first?.job.to);
   const logbook = createLogbook(hud.root);
@@ -283,6 +293,30 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     isOpen: (item) => paperOf(item).isOpen(),
     close: (item) => paperOf(item).close(),
     command: (cmd) => queue.push(cmd),
+    openLetter: (n) => letter.open(n),
+    closeLetter: () => letter.close(),
+    letterUp: () => (letter.isOpen() ? screenLayout.letter : -1),
+    letterFace: (s, n) => {
+      const l = s.post[n]!;
+      return { from: letterFrom(s, l), date: dateText(s, l.t), text: letterText(s, l), notice: isNotice(l) };
+    },
+  });
+  // Her post (SPEC 18.6): a letter off the desk, read as a loose paper; one at a time.
+  const letter = createLetterPaper(hud.root, {
+    picked: (n) => {
+      screenLayout.letter = n;
+      keepLayout();
+    },
+    which: () => screenLayout.letter,
+    date: dateText,
+  });
+  makeLoose(letter.root, letter.paper, {
+    screen: hud.root,
+    deck: () => hud.deckBox(),
+    place: (screenLayout.papers.letter ??= { x: -1, y: -1 }),
+    keep: keepLayout,
+    dropOn: (where) => desk.putLetter(where),
+    putDown: () => letter.close(),
   });
   const slip = createSlip(desk.slipFace, hud.root, {
     picked: (open) => {
@@ -316,6 +350,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const customsPaper = createNoticePaper(hud.root, (cmd) => queue.push(cmd));
   // Trouble (SPEC 10.7, 15.1): the contact report, whoever is alongside, a fight.
   const troublePaper = createTroublePaper(hud.root, (cmd) => queue.push(cmd));
+  const wayChit = createWayChit(hud.root, (cmd) => queue.push(cmd));
+  const cardTable = createCardTable(hud.root, (cmd) => queue.push(cmd));
   const articles = createArticles(hud.root, (cmd) => queue.push(cmd), select);
   const packets = createPackets(hud.root, (cmd) => queue.push(cmd));
   const paperOf = (item: DeskItem): { isOpen(): boolean; close(): void } =>
@@ -476,7 +512,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       else if (k === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
       else if (k === 'notebook') notebook.isOpen() ? notebook.close() : notebook.open(session.state);
       else {
-        for (const p of [course, planner, port, logbook, almanac, notebook, map, articles, packets, slip, postNote, contracts]) if (p.isOpen()) {
+        for (const p of [course, planner, port, logbook, almanac, notebook, map, articles, packets, slip, postNote, contracts, letter]) if (p.isOpen()) {
           p.close();
           return true;
         }
@@ -516,12 +552,12 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       // Making way, the stars go by under a still layer drawn without its space.
       const now = motionNow();
       const burn = motionOf(s).burn;
-      const backdrop = landed(s) ? 'ground' : burn > 0 ? 'clear' : 'space';
+      const backdrop = landed(s) ? (s.sector.ports.find((p) => p.place === s.ship.docked)?.approach === 'entry' ? 'field' : 'ground') : burn > 0 ? 'clear' : 'space';
       const key = deckKey(s, layout, backdrop);
       if (key !== stillKey) {
         stillKey = key;
         stillCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawDecks(stillCtx, plan, layout, shipLook(s), backdrop);
+        drawDecks(stillCtx, plan, layout, shipLook(s), backdrop, backdrop === 'space' ? limbOf(s) : null);
       }
       if (backdrop === 'clear') {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -530,6 +566,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(still, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (backdrop === 'field') drawDust(ctx, layout, seedOf(s.ship.name), now / 1000);
       drawMotion(ctx, plan, layout, s, now);
       const pt = input.mouse();
       drawBerth(ctx, plan, layout, s, now, pt ? berthAt(s, plan, layout, pt.x, pt.y) : null);
@@ -540,10 +577,12 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       const bubbles = s.said.filter((x) => s.tick - x.tick < BANTER.bubbleTicks).map((x) => ({ who: x.who, text: sayIn(s, x.key, x.slots) }));
       sounds().update(hear(s, plan));
       drawScene(ctx, plan, layout, s, { hover: input.hover(), alpha, now: performance.now(), selected, bubbles, hint: hint?.fixtures ?? [] });
+      drawFrame(ctx, layout);
       const control = hint?.control === 'fill' && s.flight && !planner.isOpen() ? 'bill' : hint?.control ?? null;
       hud.update(s, plan, control);
       slip.update(s);
       postNote.update(s);
+      letter.update(s);
       contracts.update(s);
       desk.update(s, control);
       input.refresh();
@@ -579,12 +618,14 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       events.update(s);
       customsPaper.update(s);
       troublePaper.update(s);
+      wayChit.update(s);
+      cardTable.update(s);
       loanForm.update(s);
       // The watch bill comes up as she casts off, and again when an incident has broken the plan (SPEC 10.3, 10.4).
       const flying = s.flight !== null;
       if (flying && !wasFlying && !s.plan) planner.open(s);
       wasFlying = flying;
-      const broken = s.plan?.broken === true && s.alerts.length === 0 && !s.event && s.scope.slip < 0 && !s.boarding && !s.fight && !s.law.inspection;
+      const broken = s.plan?.broken === true && s.alerts.length === 0 && !s.event && s.scope.slip < 0 && !s.boarding && !s.fight && !s.law.inspection && !s.flight?.along?.chit;
       if (broken && !replanShown && !planner.isOpen()) planner.open(s);
       replanShown = broken;
       if (planner.isOpen() && !flying) planner.close();

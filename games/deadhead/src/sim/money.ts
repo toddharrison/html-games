@@ -25,10 +25,18 @@ export function spend(s: GameState, kind: keyof Tally['spent'], amount: number):
   receipt(s, kind, -amount);
 }
 
+/**
+ * A sitting at cards (SPEC 7.7): the marks crossed the table hand by hand (sim/cards.ts, which keeps the tally);
+ * nobody writes a receipt for a bet, so the shoebox gets one slip for the sitting, up or down.
+ */
+export function sittingReceipt(s: GameState, net: number): void {
+  if (net) receipt(s, 'cards', net);
+}
+
 export function emptyTally(): Tally {
   return {
-    earned: { haul: 0, courier: 0, fare: 0, mail: 0, trade: 0, event: 0 },
-    spent: { fuel: 0, rations: 0, dock: 0, goods: 0, mortgage: 0, fees: 0, penalty: 0, event: 0, fines: 0, wages: 0, shares: 0, upkeep: 0, credit: 0, bribes: 0, papers: 0, medical: 0, gear: 0, pirates: 0, favours: 0 },
+    earned: { haul: 0, courier: 0, fare: 0, mail: 0, trade: 0, event: 0, cards: 0 },
+    spent: { fuel: 0, rations: 0, dock: 0, goods: 0, mortgage: 0, fees: 0, penalty: 0, event: 0, fines: 0, wages: 0, shares: 0, upkeep: 0, credit: 0, bribes: 0, papers: 0, medical: 0, gear: 0, pirates: 0, favours: 0, cards: 0 },
     loans: 0, borrowed: 0, trips: 0, deadheads: 0, jobs: 0, late: 0, failed: 0, events: 0, hired: 0, fired: 0, quit: 0, faults: 0, adrift: 0, tows: 0, fires: 0,
     inspections: 0, bribes: 0, bluffs: 0, arrests: 0, impounds: 0, collectors: 0, deaths: 0, best: 0,
     met: 0, contactJobs: 0, smuggled: 0, ideas: 0, salvaged: 0, heard: 0,

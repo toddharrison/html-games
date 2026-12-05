@@ -48,6 +48,7 @@ export function formPolity(w: World, o: FormPolity): number {
   for (const good of GOODS) g.laws.push({ subject: good, status: k.goods[good] ?? 'legal', since: w.year, entry: e });
   g.laws.push({ subject: 'carry', status: k.arms, since: w.year, entry: e });
   g.laws.push({ subject: 'guns', status: k.guns, since: w.year, entry: e });
+  g.laws.push({ subject: 'gaming', status: k.gaming, since: w.year, entry: e });
   takeOffice(w, o.leader, 'leader', ref.polity(id));
   for (const pl of o.places) {
     const p = s.places[pl]!;
@@ -286,14 +287,23 @@ function law(g: Polity, subject: string): Law {
   return g.laws.find((l) => l.subject === subject)!;
 }
 
-export function setLaw(w: World, polity: number, subject: string, status: string, why: string, causes: number[]): number {
+/** A law's subject that isn't a good: named by `lawSubject.<subject>`. `carry` and `guns` have statuses of their own. */
+const NAMED = ['carry', 'guns', 'gaming'];
+
+/**
+ * A law changed, and the entry that says so. `month`: given, nothing is rolled for the entry (the card tables'
+ * law in the history, which follows its causes and leaves every other roll where it was).
+ */
+export function setLaw(w: World, polity: number, subject: string, status: string, why: string, causes: number[], month = 0): number {
   const g = w.s.polities[polity]!;
   const l = law(g, subject);
-  const e = record(w, `law.${why}`, { polity: ref.polity(polity), subject: subject === 'carry' || subject === 'guns' ? `@lawSubject.${subject}` : `@good.${subject}`, status: `@status.${subject === 'carry' || subject === 'guns' ? subject + '.' : ''}${status}`, person: g.leader >= 0 ? ref.person(g.leader) : '' }, causes, 2, g.leader >= 0 ? [g.leader] : []);
+  const own = subject === 'carry' || subject === 'guns';
+  const e = record(w, `law.${why}`, { polity: ref.polity(polity), subject: NAMED.includes(subject) ? `@lawSubject.${subject}` : `@good.${subject}`, status: `@status.${own ? subject + '.' : ''}${status}`, person: g.leader >= 0 ? ref.person(g.leader) : '' }, causes, 2, g.leader >= 0 ? [g.leader] : [], [], month);
   l.status = status;
   l.since = w.year;
   l.entry = e;
-  g.lastLaw = w.year;
+  // The tables' law keeps its own time (`POLITICS.gaming.years`): it doesn't hold up the laws on goods.
+  if (subject !== 'gaming') g.lastLaw = w.year;
   return e;
 }
 
@@ -325,6 +335,7 @@ export function politiesYear(w: World): void {
     money(w, g.id);
     if (POLITY_KINDS[g.kind]!.succession === 'election' && w.year - s.chronicle[g.leaderEntry]!.year >= PEOPLE.term && g.leader >= 0) election(w, g.id, g.leader, g.leaderEntry);
     legislate(w, g.id);
+    gamingLaw(w, g.id);
     claims(w, g.id);
     annex(w, g.id);
     coup(w, g.id);
@@ -441,7 +452,7 @@ function legislate(w: World, polity: number): void {
   }
   // Smuggling through its space: a banned good is licensed instead, or a licensed one banned outright.
   if (g.smuggling.length >= 2) {
-    const banned = g.laws.find((l) => l.status === 'banned' && l.subject !== 'carry' && l.subject !== 'guns' && l.subject !== 'arms' && l.subject !== 'narcotics');
+    const banned = g.laws.find((l) => l.status === 'banned' && l.subject !== 'carry' && l.subject !== 'guns' && l.subject !== 'gaming' && l.subject !== 'arms' && l.subject !== 'narcotics');
     if (banned && leans(w, leader, ['shrewd', 'greedy'], ['pious', 'stubborn']) > 0) {
       setLaw(w, polity, banned.subject, 'licensed', 'smuggling', [g.smuggling[0]!, banned.entry]);
       g.smuggling = [];
@@ -467,6 +478,47 @@ function legislate(w: World, polity: number): void {
   // A pious leader bans what the congregation preaches against.
   if (hasTrait(s.people[leader], 'pious') && law(g, 'liquor').status === 'legal') {
     setLaw(w, polity, 'liquor', 'licensed', 'piety', [g.leaderEntry]);
+  }
+}
+
+/**
+ * The card tables (SPEC 5.3, 7.7): shut by a congregation that has already shut the bars, by a pious leader, or
+ * after a rising put down (no rooms where people gather at night); opened again by a leader who wants the
+ * house's share for a treasury in debt, or by one who came in since and has no quarrel with them. Nothing is
+ * rolled, here or for the entry's month: each change follows its cause, and every other roll in the history
+ * falls where it would have without this law.
+ */
+function gamingLaw(w: World, polity: number): void {
+  const s = w.s;
+  const g = s.polities[polity]!;
+  const l = law(g, 'gaming');
+  const n = POLITICS.gaming;
+  if (!l || g.leader < 0 || w.year - l.since < n.years) return;
+  const leader = s.people[g.leader];
+  const month = 1 + ((polity * 5 + w.year * 7) % 12);
+  if (l.status !== 'banned') {
+    const liquor = law(g, 'liquor');
+    const held = holdings(w, polity);
+    const cong = s.orgs.find((o) => o.kind === 'congregation' && o.ended < 0 && o.outlawed < 0 && held.some((p) => p.id === o.base) && o.strength >= n.congregation);
+    if (cong && liquor.status === 'banned' && w.year - liquor.since >= n.afterLiquor && leans(w, g.leader, ['pious', 'stubborn', 'honest'], ['greedy', 'reckless']) > 0) {
+      setLaw(w, polity, 'gaming', 'banned', 'gaming.temperance', [liquor.entry, cong.entry], month);
+      return;
+    }
+    if (hasTrait(leader, 'pious') && !hasTrait(leader, 'greedy')) {
+      setLaw(w, polity, 'gaming', 'banned', 'gaming.piety', [g.leaderEntry], month);
+      return;
+    }
+    const rising = recent(w, polity, ['crushed'], n.afterRising);
+    if (rising >= 0) setLaw(w, polity, 'gaming', 'banned', 'gaming.afterRising', [rising], month);
+    return;
+  }
+  if (g.debt > 0 && leans(w, g.leader, ['greedy', 'shrewd', 'ambitious'], ['pious']) > 0) {
+    setLaw(w, polity, 'gaming', 'legal', 'gaming.revenue', [g.debtCauses[0] ?? g.leaderEntry, l.entry], month);
+    return;
+  }
+  // A leader who came in since the tables were shut, and isn't one to keep them so.
+  if (g.leaderEntry > l.entry && leans(w, g.leader, ['generous', 'reckless', 'greedy', 'vain'], ['pious', 'stubborn', 'cautious']) > 0) {
+    setLaw(w, polity, 'gaming', 'legal', 'gaming.repeal', [g.leaderEntry, l.entry], month);
   }
 }
 

@@ -37,3 +37,9 @@ What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files b
 
 ## [The sky (M5s)](features/12-sky.md)
 §98. The stars, §99. Bodies by their star, §100. Between the systems, §101. The history reads the sky, §102. In transit, §103. The chart and the system map, §104. The course slip and the gazetteer, §105. Behind the ship, §106. Scenes, the tour, close out
+
+## [The living lanes (M5L)](features/13-living-lanes.md)
+§107. The fleet, §108. Seeing the fleet, §109. The mail and the news by hull, §110. Raiders and cutters, §111. War on the lanes, §112. Boom and bust, §113. Orbits, §114. Weather, §115. Measured, §116. The clerk by her name, §117. Way stations for the captain
+
+## [The card table, the tests' speed, and her post on the desk](features/14-cards.md)
+§118. The card table, §119. The tests' speed, and a route that depended on the day, §120. Gaming against the law, §121. Her post on the desk

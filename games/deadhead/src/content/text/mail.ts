@@ -26,6 +26,9 @@ export const MAIL_TEXT: Record<string, string> = {
   'why.noPost': 'No post office here.',
   'why.postRefuses': 'The clerk won\'t give you sacks.',
   'why.noMail': 'Nothing in that pigeonhole.',
+  'why.postName': 'The clerk hands a ship no more than her name with the post is good for.',
+  'post.hand': 'The clerk will hand you {n}.',
+  'post.handNone': 'You have had your share of these.',
   // The postmaster (SPEC 7.6): a regular run between two ports, a retainer for a month carried both ways.
   'post.master': 'The postmaster',
   'post.masterNone': 'The postmaster has no run to offer you.',

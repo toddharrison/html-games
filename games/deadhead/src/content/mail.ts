@@ -14,13 +14,18 @@ export const MAIL = {
   /** A front's soldiers' mail home to their own capital, and a charted lane between the systems, percent. */
   front: 200,
   lane: 150,
-  /** What other ships carry: a share of each pigeonhole a day, percent, and anything older than its route's days times this. */
-  trafficPercent: 15,
+  /** A pigeonhole's oldest postmark is never older than its route's days times this (the sacks wait for a hull: SPEC 6.9.6). */
   staleTimes: 3,
   /** A letter with no route to where she is takes this many days by traffic (SPEC 7.6). */
   lostRouteDays: 30,
   /** Days of posting before the run begins, so the post offices aren't empty on day 1. */
   warmDays: 10,
+  /**
+   * What the clerk hands a ship from a pigeonhole (SPEC 7.6, Q71): this percent of the pile to a stranger, more a
+   * point of her name with the post (the whole pile at `name.good`), never fewer than `least` sacks if they are
+   * there; a signed run between the two ports gets every sack.
+   */
+  hand: { stranger: 20, perPoint: 4, least: 4 },
   /** Pay on delivery: a sack a route-day; the deadline is the route's days by this percent, and slack. */
   perSackDay: 4,
   deadlinePercent: 150,

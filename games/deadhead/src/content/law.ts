@@ -30,6 +30,8 @@ export const OFFENCES = {
   trespass: 2,
   /** M5+ (SPEC 7.6): goods found in the mail's sacks. */
   tampering: 4,
+  /** SPEC 7.7: taken at a card table where gaming is against the law. */
+  gaming: 1,
 } as const;
 export type Offence = keyof typeof OFFENCES;
 

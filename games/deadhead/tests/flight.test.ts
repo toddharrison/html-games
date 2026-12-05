@@ -59,7 +59,9 @@ describe('the first flight', () => {
       // What is going round the sector rolls each day (SPEC 14.2, M5a).
       // And the sector's mail is posted each day (SPEC 7.6, M5+).
       // And the sky's flares and rocks off the hull roll on the hazards stream each hour in a system that has them (SPEC 5.10.5).
-      if (name === 'jobs' || name === 'crew' || name === 'rumours' || name === 'mail' || name === 'hazards') continue;
+      // And the weather rolls each day (SPEC 5.11.2).
+      // And a band's raiders roll each day on the fleet stream where there is prey in its waters (SPEC 6.9.7).
+      if (name === 'jobs' || name === 'crew' || name === 'rumours' || name === 'mail' || name === 'hazards' || name === 'fleet' || name === 'weather') continue;
       // Customs roll once on arrival where a government's authority is (sim/law.ts), else not at all.
       const law = helm.state.sector.places[helm.state.ship.docked!]!.owner >= 0 ? 1 : 0;
       expect(helm.state.rng[name].n, name).toBe(name === 'faults' ? 2 : name === 'law' ? fresh.rng.law.n + law : fresh.rng[name].n);

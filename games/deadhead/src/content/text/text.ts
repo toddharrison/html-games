@@ -23,6 +23,8 @@ import { LIVING_TEXT } from './living.ts';
 import { SECTOR_EVENT_TEXT } from './sectorEvents.ts';
 import { MAIL_TEXT } from './mail.ts';
 import { SKY_TEXT } from './sky.ts';
+import { FLEET_TEXT } from './fleet.ts';
+import { CARDS_TEXT } from './cards.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
@@ -43,6 +45,8 @@ export const TEXT: Record<string, string> = {
   ...SECTOR_EVENT_TEXT,
   ...MAIL_TEXT,
   ...SKY_TEXT,
+  ...FLEET_TEXT,
+  ...CARDS_TEXT,
 
   // The game.
   'game.title': "Don't Be a Deadhead",
@@ -94,6 +98,7 @@ export const TEXT: Record<string, string> = {
   'top.docked': 'Docked at {place}',
   'top.flying': 'For {place}, {hours} h to run',
   'top.flyingStopped': 'For {place}, drifting',
+  'top.alongside': 'Alongside the way station, for {place}',
   'pace.action': 'Action',
   'pace.lapse': 'Lapse',
   'pace.paused': 'Paused',
@@ -130,6 +135,8 @@ export const TEXT: Record<string, string> = {
   'desk.thing.bill': 'Watch bill',
   'desk.sealed': 'A sealed envelope: open it',
   'desk.envelope': 'An empty envelope',
+  'desk.letterSealed': 'A letter from {from}. Click to open it.',
+  'desk.letter': 'A letter from {from}. Click to read it; drag it to the drawer or the bin.',
   'desk.drawer': 'The drawer  hold [',
   'desk.drawerName': 'Drawer',
   'desk.bin': 'The bin: it goes ashore when she next docks',

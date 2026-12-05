@@ -19,6 +19,8 @@ import { boardRefused } from '../sim/boarding.ts';
 import { fightOdds } from '../sim/fights.ts';
 import { manned } from '../sim/flight.ts';
 import { FUEL_UNIT } from '../content/economy.ts';
+import { fuelToRun } from '../sim/course.ts';
+import { wayOffer } from '../sim/way.ts';
 
 export interface Hands {
   s: GameState;
@@ -230,4 +232,19 @@ function answerFight(h: Hands): boolean {
   const o = fightOdds(s, f);
   const choice = o.talk >= 60 ? 'talk' : o.hit > o.hurt ? 'press' : o.run >= 50 ? 'run' : o.talk >= o.hit ? 'talk' : 'hold';
   return h.issue({ c: 'round', choice });
+}
+
+/** Units over the reckoning the careful captain takes at a way station: the reckoning is the autopilot's, on a sound drive. */
+const WAY_MARGIN = 8;
+
+/**
+ * The keeper's chit at a way station (SPEC 10.10), as the careful captain signs it: what the rest of the trip
+ * needs over what is aboard and a margin, as far as the tank and the cash go.
+ */
+export function answerChit(h: Pick<Hands, 's' | 'issue'>): boolean {
+  const o = wayOffer(h.s);
+  const need = fuelToRun(h.s);
+  if (!o || !need) return false;
+  const want = Math.max(0, Math.min(need.rest + WAY_MARGIN, o.tank) - o.aboard);
+  return h.issue({ c: 'wayFuel', units: Math.min(want, o.afford) });
 }

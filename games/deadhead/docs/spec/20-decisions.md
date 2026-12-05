@@ -2,6 +2,63 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-05: a law on gaming with a history, the informer, the sergeant (the user: "give gaming a law of its own. raids are bribable, and there might be warning of an informant when carefully examining the other players. drop the lender tab letters.")
+
+| Decision | SPEC |
+|---|---|
+| **Gaming has a law of its own** (the user; answers Q73): every government's law on the card tables, legal or banned, made at its founding by its kind and changed after by causes (temperance, a pious leader, a rising put down; a treasury in debt, a new leader), in the history and in play, each change an entry in the chronicle. Replaces the rule by kind built the day before | 5.3, 7.7 |
+| *Provisional:* the law's rule in the history **rolls nothing** (no chance, and its entries take a month worked out from the polity and the year), so every sector made is the same as before but for this law and its entries: the pinned seeds, the scenes, and the sector's numbers stand. A rule with rolls, like the laws on goods, would have moved every sector | 5.3 |
+| **A raid comes of an informer, and she may see it coming** (the user): some days one of the chairs is the harbour office's and the watch comes at a set hand; a careful look at the table once a day, by her Talking, makes out the chair or a clean table. Replaces a chance each hand | 7.7 |
+| **The sergeant can be paid** (the user): six antes of the table, taken or not as a bribe at customs is; refused, a second charge | 7.7, 13.5 |
+| *Provisional:* the informer's odds (15% and 6 a point), the hand the watch comes at (fifth to twentieth), the look's odds (10% and 10 a point of Talking, once a day, a quarter of an hour), the sergeant's price; the informer is by the port and the day, not rolled, so a sitting begun again is the same sitting | 7.7 |
+| **The lender's counter no longer lists her letters** (the user): they are on the desk | 18.6 |
+| Schema 24 (a card table's `looks`, a raid's answer; a sector's law on gaming): saves from 0.2.0 don't load | 17 |
+
+## 2026-12-04: gaming against the law, and her post on the desk (the user: "some governments should ban gambling. maybe you play in a backroom. the lender letters should appear on the desktop like other mail.")
+
+| Decision | SPEC |
+|---|---|
+| **Some governments ban gaming, and there the game is in the back room** (the user). The bar keeps no table and says why; the back room's page has every table the port's size runs to, for anyone who has found the room; a port that bans gaming has a back room for that alone | 7.7, 6.8 |
+| *Superseded 2026-12-05 (above):* **which governments** is by their kind: congregations and juntas (a quarter of ports over twelve sectors, none in some sectors and most in others), shown in the gazetteer with the government's other laws, its founding the reason. Not taken: every port that bans liquor (four ports in ten: temperance movements are common), and a gaming law of its own made and repealed in the history (it would change every sector made, so every pinned seed). Q73 | 7.7 |
+| *Superseded 2026-12-05 (above):* **a raid** is the risk of a game against the law: a chance each hand asked for by strictness over corruption (as a fence's informer is); the watch takes what she is up at the table, lays a severity 1 charge (*gaming*), and ends the cards there for the day. No bribe, no running, nobody arrested: the charge does its work through her standing | 7.7, 13.3 |
+| **Her post lies on the desk like other mail** (the user): each letter picked up is its own sealed envelope on the desk top with the sender's name on it; opened, it is a loose paper; kept in the drawer or binned like any note. All her post, not the lender's alone: a creditor's, a postmaster's, a postcard come the same way | 18.6, 7.3 |
+| *Provisional:* where a letter lies is the screen's (kept with the desk's layout for the run), not the sim's: nothing in play depends on whether a bill has been read. (The lender's counter kept its list of the last four letters until 2026-12-05.) A desk laid on a run already going keeps the newest three letters and takes the rest as gone | 18.6 |
+
+## 2026-12-04: the card table, the tests' speed, and a route that depended on the day (the user: "we need to add gambling to the game, also, is there a way to speed up the tests?")
+
+| Decision | SPEC |
+|---|---|
+| **Gambling is a card table in the bar** (the user: "we need to add gambling to the game"): Short Haul, an original three-card game with one draw, a bet and a raise; played against the people of note and the masters in port, locals in the empty chairs, and the house's dealer, each by their own character; reads off her Talking; three stakes by the port's size, the highest behind the back room; a table plays 24 hands a day | 7.7 |
+| **A house game: the house always wins in the end, and the player's skill is knowing when to stop** (the user, 2026-12-04: "when played with a house, the house should always win eventually"; "the key for the player should be knowing when to stop, there are big potential payouts but the house always eventually wins (just like real life)"). Answers Q72 | 7.7 |
+| **More games later** (the user: "will want options, like liars dice too. we will expand on gambling later"); **the stakes stand** (the user: "good to start": 10 / 50 / 250 a hand) | 7.7 |
+| *Provisional, to that rule:* a bet is four antes and a raise twelve; the pot is the winner's whole; every chair pays the house an ante a hand for the chair, the house's dealer pays nothing and takes a dead heat; purses 25-60 antes, the house's bank 150; always three chairs across, a local in any nobody of note fills. Measured: the best play found loses 0.10-0.46 of an ante a hand by the table, a night ends ahead about 30% of the time, the best night in twenty is +28 antes and a single hand can pay 37, and nobody is ahead after fifty nights. The first build (small bets, a tenth of the pot) let careful play win a little on flat nights; a bigger cut made it flatter; bigger bets alone let skill beat the cut | 7.7 |
+| A sitting is one slip in the shoebox, and each hand's winnings or losses go in the tally as *Cards*; a read teaches an hour of Talking, not a check's worth (there is one a hand) | 7.7, 11.3 |
+| **A new game is made once a form in a session and copied after** (`sim/newGame.ts` `gameCache`): most of a new game is its fleet's months of warm-up, and the tests made the same few games hundreds of times. `DEADHEAD_CHECK_GAMES=1 npm test` makes each again and compares. The three longest test files are split so they run side by side. `npm test` 50 s → 27 s on the same machine | 17.6 |
+| **A route is reckoned from the hours as last reckoned, not from where the worlds are today** (`Sector.approaches`, with `distances`, every 5 days). Routes were remembered for a sector between reckonings but worked out from the day's positions, so a route's length depended on the day it was first asked for: a game loaded from a save went another way from one played straight through (found by the copied games above). The post offices' reach had the same fault, kept from a run's first day. A test holds a made game and its copy to the same hash | 17.3, 5.11.1 |
+
+## 2026-12-04: the living lanes and the frontier's dress (the user: "fancy this up", "a real living system", "the western space feel")
+
+| Decision | SPEC |
+|---|---|
+| Every ton between ports is in a hull that exists: the chronicle's ships work as themselves, tramps are fitted out where the trade pays and laid up where it doesn't; the lane flow of 6.4 goes, a quarter of the in-system flow stays | 6.9 |
+| The fleet's hulls obey the player's own reach on a tank, but for way stations (below); the mail, the news, raiders, cutters, blockades, and the history's yearly rules in play follow as items | 6.9, 19.1 |
+| The sky moves: orbits and the day's distances, weather with causes. Answers Q59 | 5.11 |
+| The look leans to the frontier: lamp light by room over a dusk, a deep sky in a desert dusk's colours, the world she is docked over behind her, a dirt field on worlds with air, fire as one body; wood-type headings, brass and oiled steel, engraved plates, paper with grain, the port's tabs as signboards on a rail | 18.1 |
+| **The Bullock's tank is 520 units, not 260** (the user, 2026-12-04: "the larger cargo vessel should have a longer range"; "yes, do that"). Reach ran backwards with size: a Whippet crossed 19 days at cruise, a Dray 14.5, a Bullock 9. Now a Bullock crosses about 18. The Dray and the Whippet stand | 8.9 |
+| Masters carry for freight, as the captain does on the board, and don't own the cargo: 12 marks a ton a day (half the board's), more to a port where the good is dear. Buying and selling at the port's prices was built first and measured: no hull could live on it and a third of the markets went short | 6.9.2 |
+| *Provisional:* the fleet's hulls bunker at a way station half way over each lane (Q63's recommendation; hers too since the user's yes, below); their bunkers are paid for but don't drain a port's fuel (Q70); 120 days' warm-up with fit-outs every 5 days | 6.9.2, 6.9.3 |
+| *Provisional:* every number in 6.9 and 5.11; a runner is one hull in six; the frame's faces from the system (Q67) | 6.9, 5.11, 18.1 |
+| Raids fall on real hulls in a band's own waters; a robbery lands the cargo at the haven; masters shun water raided three times in a month, and the board pays danger money over it. Raiders and cutters aren't hulls on the chart yet (provisional, 2026-12-04) | 6.9.7 |
+| A blockade meets each hull crossing once a voyage: through, turned back, or a prize; hulls for a front sail in convoy; a navy takes up its own ports' hulls for a season (provisional, 2026-12-04) | 6.9.8 |
+| The history's yearly rules run in play, a set every second month; a place emptied in play stays as a ghost port; a crackdown never bans a necessity; a strike, a boom, or a founding starts a rush (provisional, 2026-12-04) | 6.9.9 |
+| A prize isn't lost to the sector: she is condemned and sold at the blockader's capital and works from there (a long blockade was taking half a sector's hulls) | 6.9.8 |
+| The sky moves: every body goes round its star by its distance, and the hours between ports are the day's; space has weather with causes (flare seasons, storms over worlds with air, fronts on lanes). Answers Q59 (provisional, 2026-12-04) | 5.11 |
+| **The post office's clerk hands sacks by her name with that post** (the user, 2026-12-04: "do the clerk by name for mail"; answers Q71): a stranger a fifth of a pigeonhole, the whole of it at a name of 20, a signed run every sack. *Provisional:* the share's numbers (20%, 4% a point, at least 4 sacks) | 7.6 |
+| **Way stations are hers too** (the user, 2026-12-04: "yes to way stations"; answers Q63): a call plotted with the course, reckoned by the stretch, a bunkering chit at the lane's middle, fuel at 180%, cash only, 3 hours alongside. *Provisional:* raiders and hunters sheer off while she is alongside; no unplanned calls, no credit, nothing to go ashore to | 10.10 |
+| **Fire stays as built** (the user, 2026-12-04: "fire is fine i'll playtest it"; Q68 waits on that playtest) | 8.8 |
+| The bot waits in port when her drive can make no way, instead of casting off to drift and pay a tow (it had done that 75 times in one run with a reactor it couldn't mend) | 17.7 |
+| *Not changed:* lane lengths, the mix of law and outlaws (Q64), the chase (Q65), the trip's ceremony (Q66) | 21 |
+
 ## 2026-12-04: the sky (the user asked for space terrain)
 
 | Decision | SPEC |

@@ -13,6 +13,7 @@ import { fixtureBox, fixtureCells, type Plan } from '../sim/deck.ts';
 import { band, part } from '../sim/ship.ts';
 import type { GameState } from '../sim/state.ts';
 import { driveThrust, perf } from '../sim/upkeep.ts';
+import { drawDeepSky, flicker } from './atmosphere.ts';
 import { frontOf, outwardOf } from './fixtures.ts';
 import type { DeckLayout } from './layout.ts';
 import { rand3, seedOf } from './noise.ts';
@@ -129,6 +130,7 @@ export function drawMotion(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameStat
     DRAW[m.f.kind]!({ ctx, m, x: o.x + m.f.x * S, y: o.y + m.f.y * S, S, t, seed, mo });
   }
   ctx.restore();
+  flicker(ctx, plan, layout, t, seed, mo.power);
 }
 
 // Helpers.
@@ -291,6 +293,8 @@ function plume(at: At): void {
       }
     }
     glow(ctx, 0, y0, w * 0.55, outer, 0.35 * Math.min(1, p + 0.3));
+    // Their light on her stern and on whatever is near: a wide, faint wash.
+    glow(ctx, 0, y0 + len * 0.25, S * (2.2 + 2.6 * p), outer, (0.1 + 0.12 * Math.min(1, p)) * (miss ? 0.4 : flicker));
     ctx.globalCompositeOperation = 'source-over';
   });
 }
@@ -499,15 +503,32 @@ export function createStarfield(): (ctx: Ctx, layout: DeckLayout, seed: number, 
   let last = -1;
   let gone = 0;
   let pace = 0;
+  let far: HTMLCanvasElement | null = null;
+  let farKey = '';
   return (ctx, layout, seed, now, speed, look) => {
     const dt = last < 0 || now === 0 ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
     pace += (speed - pace) * Math.min(1, dt * 1.5);
     gone += dt * pace;
-    ctx.fillStyle = P.SPACE;
-    ctx.fillRect(0, 0, layout.width, layout.height);
     const W = layout.width;
     const H = layout.height;
+    // The far sky stands still behind the stars going by: painted once a window and a ship.
+    const k = ctx.getTransform().a;
+    const key = `${W}x${H}@${k}/${seed}`;
+    if (key !== farKey && typeof document !== 'undefined') {
+      farKey = key;
+      far ??= document.createElement('canvas');
+      far.width = Math.round(W * k);
+      far.height = Math.round(H * k);
+      const fc = far.getContext('2d')!;
+      fc.setTransform(k, 0, 0, k, 0, 0);
+      drawDeepSky(fc, W, H, seed);
+    }
+    if (far) ctx.drawImage(far, 0, 0, W, H);
+    else {
+      ctx.fillStyle = P.SPACE;
+      ctx.fillRect(0, 0, W, H);
+    }
     // The sky she is in (SPEC 5.10.6): the near star's light from off the bow, a nebula's glow, a dark cloud's dimming.
     if (look?.star) {
       const g = ctx.createRadialGradient(W * 0.1, -H * 0.1, 0, W * 0.1, -H * 0.1, Math.max(W, H) * 0.9);

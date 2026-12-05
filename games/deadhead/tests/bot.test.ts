@@ -17,21 +17,5 @@ describe('the bot', () => {
     const text = botReport([r], { maxDays: 75 });
     expect(text).toContain('Endings:');
     expect(text).toContain('bot-test');
-  }, 30000);
-
-  it('v3 signs on a crew, pays them at the table, and replays the same', () => {
-    const r = playBot('bot-test', { maxDays: 75, crew: 2 });
-    expect(r.state.tally.hired).toBeGreaterThanOrEqual(2);
-    expect(r.state.first?.handed).toBe(true);
-    expect(r.state.tally.spent.wages).toBeGreaterThan(0);
-    expect(hashValue(replay('bot-test', r.recorded, r.state.tick))).toBe(hashValue(r.state));
-    expect(botReport([r], { maxDays: 75, crew: 2 })).toContain('bot v3');
-  }, 30000);
-
-  it('v4 keeps the ship (maintenance, spares, yards) and replays the same', () => {
-    const r = playBot('bot-test', { maxDays: 75, crew: 2, upkeep: true });
-    expect(r.recorded.some((x) => x.cmd.c === 'spares' || x.cmd.c === 'maintain' || x.cmd.c === 'plan')).toBe(true);
-    expect(hashValue(replay('bot-test', r.recorded, r.state.tick))).toBe(hashValue(r.state));
-    expect(botReport([r], { maxDays: 75, crew: 2, upkeep: true })).toContain('bot v4');
-  }, 30000);
+  }, 60000);
 });

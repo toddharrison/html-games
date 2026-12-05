@@ -14,7 +14,9 @@ import { FREIGHT_PER_TON_DAY, JOBS } from '../content/terms.ts';
 import { DAY, HOUR } from '../content/tuning.ts';
 import { DOCKING_DS } from '../content/economy.ts';
 import { cargoTons, routeBetween, shipClass } from './course.ts';
+import { raidsOnWay } from './fleet.ts';
 import { addLog } from './log.ts';
+import { dangerMoney } from './raids.ts';
 import { lawAt, market, GOOD_INDEX } from './market.ts';
 import { earn, spend } from './money.ts';
 import { portOf } from './port.ts';
@@ -73,11 +75,15 @@ function newJob(s: GameState): Job | null {
     const spare = Math.floor((m.stock[c.g]! - m.target[c.g]!) / STOCK_PER_TON);
     const tons = Math.min(spare, nextRange(s.rng.jobs, JOBS.haulTons[0], JOBS.haulTons[1]));
     if (tons < JOBS.haulTons[0]) return null;
-    const pay = withEdge(s, FREIGHT_PER_TON_DAY * tons * daysOf(c.hours));
-    return {
+    // Over water the bands have been working, the shipper pays danger money (SPEC 6.9.7).
+    const danger = dangerMoney(raidsOnWay(s, here, c.to));
+    const pay = Math.floor((withEdge(s, FREIGHT_PER_TON_DAY * tons * daysOf(c.hours)) * (100 + danger)) / 100);
+    const job: Job = {
       id: s.nextId++, kind: 'haul', giver: giverAt(s, here), from: here, to: c.to, good: GOODS[c.g]!, tons, pay,
       penalty: Math.floor((pay * JOBS.penaltyPercent) / 100), deadline: deadlineFor(s, c.hours, JOBS.haulTime, JOBS.haulSlackDays), expires: lasts, who: '',
     };
+    if (danger) job.danger = danger;
+    return job;
   }
   const o = pick(s.rng.jobs, others);
   const r = routeBetween(s.sector, here, o.place);

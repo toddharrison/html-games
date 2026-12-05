@@ -519,6 +519,12 @@ export interface Sector {
   ports: Port[];
   /** Travel hours between every pair of ports in a system (SPEC 5.1). */
   distances: { a: number; b: number; hours: number }[];
+  /**
+   * The hours from each port to each beacon of its system, reckoned with `distances` (SPEC 5.11.1): a route is
+   * reckoned from these and not from where the bodies are today, so a route is the same whenever it is asked
+   * for between two reckonings. Absent in a sector not yet in play (nothing has moved).
+   */
+  approaches?: { place: number; lane: number; hours: number }[];
   start: Start | null;
   /** The same for the other classes (SPEC 8.9, 4.5): a Whippet or a Bullock in a lender's hands, if the sector has one. */
   others: { whippet: Start | null; bullock: Start | null };

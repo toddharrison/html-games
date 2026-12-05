@@ -156,10 +156,22 @@ export function heardAt(s: GameState, n: GameState['news'][number], place: numbe
   return byTraffic(s, n, place) || !!n.brought?.includes(place);
 }
 
-/** News reached a port by traffic: the route's days from where it happened have passed. */
+/** News reached a port by traffic (SPEC 6.9.6): it happened in this system, or a hull has come in from a system that had it. */
 export function byTraffic(s: GameState, n: GameState['news'][number], place: number): boolean {
-  const d = systemDays(s, n.system, s.sector.places[place]!.system);
-  return d >= 0 && s.time - n.t >= d * DAY;
+  const sys = s.sector.places[place]!.system;
+  return sys === n.system || !!n.heard?.some((x) => x.system === sys);
+}
+
+/** A hull in from another system brings the news that system had when she left it (SPEC 6.9.6). */
+export function carryNews(s: GameState, from: number, left: number, to: number, now: number): void {
+  const a = s.sector.places[from]!.system;
+  const b = s.sector.places[to]!.system;
+  if (a === b) return;
+  for (const n of s.news) {
+    if (n.system === b || n.heard?.some((x) => x.system === b)) continue;
+    const had = n.system === a ? n.t <= left : !!n.heard?.some((x) => x.system === a && x.t <= left);
+    if (had) n.heard = [...(n.heard ?? []), { system: b, t: now }].sort((x, y) => x.system - y.system);
+  }
 }
 
 /** Traffic's days between two systems (SPEC 5.8): 0 within one, -1 if no route goes. */

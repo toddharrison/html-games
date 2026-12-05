@@ -205,10 +205,12 @@ describe('every event', () => {
   });
 
   it('can come in some state', () => {
+    // A fresh copy of one new game for each event: the state is plain JSON, and making a game makes its fleet (SPEC 6.9.3).
+    const made = JSON.stringify(newGame('reach'));
     for (const e of EVENTS) {
       // The talk comes only from sitting down with someone (sim/talk.ts, tested in crew.test.ts).
       if (e.id === 'talk') continue;
-      const s = newGame('reach');
+      const s = JSON.parse(made) as GameState;
       castFor(s, e);
       for (const c of e.when) meet(s, c);
       expect(eligible(s, e), e.id).toBe(true);
@@ -216,9 +218,10 @@ describe('every event', () => {
   }, 20000);
 
   it('every choice works: its check rolled, its effects applied, the game going on', () => {
+    const made = JSON.stringify(newGame('choose'));
     for (const e of EVENTS) {
       e.choices.forEach((_, i) => {
-        const s = newGame('choose');
+        const s = JSON.parse(made) as GameState;
         castFor(s, e);
         for (const c of e.when) meet(s, c);
         s.money = 10000;

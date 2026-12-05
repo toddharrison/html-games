@@ -15,6 +15,7 @@ import { drinkRefused } from '../sim/rumours.ts';
 import { tell } from '../sim/sector/tell.ts';
 import { askRefused, contactOf, offersOf, peopleHere, reportPlaces, sitRefused, trustWord, wordCharges } from '../sim/trust.ts';
 import type { Command, GameState, Job } from '../sim/state.ts';
+import { cardsSection } from './cards.ts';
 import { sayIn } from './words.ts';
 import { rumourText } from './notebook.ts';
 import { storyText } from '../sim/stories.ts';
@@ -69,8 +70,9 @@ export function barPage(s: GameState, page: HTMLElement, ui: BarUi): void {
     }
   }
   const a = ui.open >= 0 ? contactOf(s, ui.open) : null;
-  if (!a || a.place !== here) return;
-  table(s, page, ui, a.note);
+  if (a && a.place === here) table(s, page, ui, a.note);
+  // The card table in the corner (SPEC 7.7).
+  cardsSection(s, page, ui);
 }
 
 /** A contact's table: who they are to her, what their trust opens, and the slips they have put down. */

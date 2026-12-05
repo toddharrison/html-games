@@ -20,5 +20,5 @@ export interface ClassData {
 export const CLASSES: Record<'whippet' | 'dray' | 'bullock', ClassData> = {
   whippet: { berths: 3, hold: 20, speed: 140, fuelPerDay: 6, tank: 90, stores: 120, upkeep: 80, price: 70000 },
   dray: { berths: 6, hold: 60, speed: 100, fuelPerDay: 10, tank: 160, stores: 240, upkeep: 100, price: 120000 },
-  bullock: { berths: 9, hold: 160, speed: 70, fuelPerDay: 18, tank: 260, stores: 360, upkeep: 140, price: 210000 },
+  bullock: { berths: 9, hold: 160, speed: 70, fuelPerDay: 18, tank: 520, stores: 360, upkeep: 140, price: 210000 },
 };

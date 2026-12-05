@@ -201,10 +201,21 @@ export function noticeHere(s: GameState, place: number): number {
 
 // ---- The back room (SPEC 6, 13; 18.6) ----
 
-/** Is there a back room here: a port under a government that bans something? */
+/**
+ * SPEC 7.7: is gaming against the law at a place (where she is docked, by default): its port under the authority
+ * of a government whose law on the card tables, as it stands, bans them (SPEC 5.3: a law with a history).
+ */
+export function gamingBanned(s: GameState, place: number | null = s.ship.docked): boolean {
+  if (place === null) return false;
+  const owner = s.sector.places[place]!.owner;
+  if (owner < 0 || portOf(s, place)?.authority !== 'government') return false;
+  return s.sector.polities[owner]!.laws.find((l) => l.subject === 'gaming')?.status === 'banned';
+}
+
+/** Is there a back room here: a port under a government that bans something, a good or the card table? */
 export function backRoomHere(s: GameState): boolean {
   const g = authorityHere(s);
-  return !!g && !!market(s, s.ship.docked!) && GOODS.some((good) => lawAt(s, s.ship.docked!, good) === 'banned');
+  return !!g && !!market(s, s.ship.docked!) && (gamingBanned(s) || GOODS.some((good) => lawAt(s, s.ship.docked!, good) === 'banned'));
 }
 
 export function backRoomFound(s: GameState): boolean {

@@ -20,6 +20,8 @@ import { calendar } from '../sim/clock.ts';
 import { cargoTons, shipClass } from '../sim/course.ts';
 import { mortgageTerms, payingHere, payRefused, wireFee } from '../sim/debt.ts';
 import { takeRefused } from '../sim/jobs.ts';
+import { harbourBoard, hullMaster, hullName } from '../sim/fleet.ts';
+import { weatherAt } from '../sim/weather.ts';
 import { buyPrice, lawAt, market, sellPrice } from '../sim/market.ts';
 import { authOf, authoritiesAt, authorityHere, authRef, backRoomFound, backRoomHere, fencePrice, fenceRefused, fineAt, finesRefused, noticeHere, sheetOf, standing, standingWord } from '../sim/law.ts';
 import { COMPARTMENT, PAPERS } from '../content/law.ts';
@@ -37,6 +39,7 @@ import { CREDIT } from '../content/credit.ts';
 import { askRefused, creditWord, loanPayRefused } from '../sim/credit.ts';
 import { ratePercent } from './loan.ts';
 import { barPage } from './bar.ts';
+import { cardsSection } from './cards.ts';
 import { outing, salvageRefused, wrecksKnown } from '../sim/salvage.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
@@ -128,9 +131,11 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       const row = el('div', 'supply-row pigeonhole', box);
       const age = Math.floor((s.time - r.t) / DAY);
       el('span', '', row, sayIn(s, 'post.row', { place: `#l${r.to}`, n: r.n, age: age ? say('post.age', { n: age }) : '@post.ageToday', each: r.perSack, days: r.days }));
-      const all = Math.min(r.n, room);
-      button(row, say('post.takeAll', { n: all }), all > 0 ? { c: 'mail', to: r.to, n: all } : null, all > 0 ? mailRefused(s, r.to, all) : 'why.holdFull');
-      const ton = Math.min(MAIL.perTon, r.n, room);
+      // The clerk hands her a share of the pile by her name with the post (SPEC 7.6): the row says how many.
+      if (r.hand < r.n) el('span', 'note clerk-hand', row, say(r.hand ? 'post.hand' : 'post.handNone', { n: r.hand }));
+      const all = Math.min(r.hand, room);
+      button(row, say('post.takeAll', { n: all }), all > 0 ? { c: 'mail', to: r.to, n: all } : null, all > 0 ? mailRefused(s, r.to, all) : r.hand ? 'why.holdFull' : 'why.postName');
+      const ton = Math.min(MAIL.perTon, r.hand, room);
       if (ton < all) button(row, say('post.takeTon', { n: ton }), { c: 'mail', to: r.to, n: ton }, mailRefused(s, r.to, ton));
     }
     el('p', 'note', box, say('post.room', { n: room }));
@@ -156,6 +161,72 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       const why = size ? 'size' : n < MAIL.name.noContract ? 'name' : s.mailContracts.length >= MAIL.contract.most ? 'full' : '';
       el('p', 'note', box, say(why ? `post.masterWhy.${why}` : 'post.masterNone'));
     }
+  };
+
+  /** The harbour's board (SPEC 6.9.5): the hulls that lie here, are expected, and have sailed, chalked up. */
+  const harbour = (s: GameState) => {
+    const here = s.ship.docked!;
+    const b = harbourBoard(s, here);
+    el('h2', '', page, say('harbour.title'));
+    // The weather the harbour master knows of (SPEC 5.11.2).
+    for (const w of weatherAt(s, here)) {
+      const days = Math.max(1, Math.ceil((w.until - s.time) / DAY));
+      if (w.kind === 'flare') el('p', 'note', page, say('weather.flare', { days }));
+      else if (w.kind === 'storm') el('p', 'note', page, sayIn(s, w.place === here ? 'weather.stormHere' : 'weather.storm', { place: `#l${w.place}`, days }));
+      else {
+        const l = s.sector.lanes[w.lane]!;
+        el('p', 'note', page, sayIn(s, 'weather.front', { system: `#y${l.a === s.sector.places[here]!.system ? l.b : l.a}`, more: w.more, days }));
+      }
+    }
+    // A rush on here, or a place the people have left (SPEC 6.9.9).
+    if (s.sector.places[here]!.abandoned >= 0) el('p', 'note', page, say('harbour.ghost', { year: s.sector.places[here]!.abandoned }));
+    else if (s.rushes.some((x) => x.place === here && x.until > s.time)) el('p', 'note', page, say('harbour.rush'));
+    if (!b.inPort.length && !b.due.length && !b.overdue.length && !b.sailed.length && !b.laidUp.length) {
+      el('p', 'note', page, say('harbour.none'));
+      return;
+    }
+    el('p', 'note', page, say('harbour.note'));
+    const table = el('table', 'board-table chalk harbour', page);
+    const hr = el('tr', '', table);
+    for (const k of ['harbour.col.ship', 'harbour.col.class', 'harbour.col.master']) el('th', '', hr, say(k));
+    el('th', '', hr);
+    const section = (name: string, rows: [string, string, string, string][], keep: number) => {
+      if (!rows.length) return;
+      const head = el('tr', 'sec', table);
+      el('td', '', head, say(name)).colSpan = 4;
+      for (const r of rows.slice(0, keep)) {
+        const tr = el('tr', '', table);
+        r.forEach((text, i) => el('td', i === 0 ? 'ship' : '', tr, text));
+      }
+      if (rows.length > keep) {
+        const more = el('tr', 'more', table);
+        el('td', '', more, say('harbour.more', { n: rows.length - keep })).colSpan = 4;
+      }
+    };
+    const cls = (c: string) => say(`class.${c}`);
+    const ago = (t: number) => {
+      const n = Math.floor((s.time - t) / DAY);
+      return n > 0 ? say('harbour.ago', { n }) : say('harbour.today');
+    };
+    // A hull that was robbed on the way in says so (SPEC 6.9.7).
+    // Or that she ran a blockade, or was turned back by one; or that a navy has her (SPEC 6.9.8).
+    const inLine = (r: (typeof b.inPort)[number]) => {
+      if (r.hull.req) return sayIn(s, 'harbour.req', { polity: `#g${r.hull.req.polity}` });
+      const last = b.landed.find((m) => m.hull === r.hull.id && m.t === r.hull.left);
+      if (last?.blockade === 'turned') return sayIn(s, r.days > 1 ? 'harbour.turned' : 'harbour.turnedToday', { from: `#y${s.sector.places[r.from]!.system}`, days: r.days - 1 });
+      let line = r.from < 0 ? say('harbour.inNew') : sayIn(s, r.days > 1 ? 'harbour.in' : 'harbour.inToday', { from: `#l${r.from}`, days: r.days - 1 });
+      if (last?.blockade === 'ran') line = say('harbour.ran', { line });
+      return last?.robbed ? say('harbour.robbed', { line, tons: last.robbed }) : line;
+    };
+    const dueLine = (r: (typeof b.due)[number]) => {
+      const line = sayIn(s, r.days > 0 ? 'harbour.due' : 'harbour.dueToday', { from: `#l${r.from}`, days: r.days });
+      return r.convoy ? say('harbour.convoy', { line }) : line;
+    };
+    section('harbour.sec.inPort', b.inPort.map((r) => [hullName(s, r.hull), cls(r.hull.cls), hullMaster(s, r.hull), inLine(r)]), 8);
+    section('harbour.sec.due', b.due.map((r) => [r.name, cls(r.cls), r.master, dueLine(r)]), 6);
+    section('harbour.sec.overdue', b.overdue.map((r) => [r.name, cls(r.cls), r.master, sayIn(s, r.missing ? 'harbour.missing' : r.days > 0 ? 'harbour.overdue' : 'harbour.overdueToday', { from: `#l${r.from}`, days: r.days })]), 4);
+    section('harbour.sec.sailed', b.sailed.map((m) => [m.name, cls(m.cls), '', sayIn(s, m.tons ? 'harbour.sailed' : 'harbour.sailedLight', { to: `#l${m.other}`, tons: m.tons, good: m.good ? `@good.${m.good}` : '', ago: ago(m.t) })]), 6);
+    section('harbour.sec.laid', b.laidUp.map((h) => [hullName(s, h), cls(h.cls), hullMaster(s, h), say('harbour.laid')]), 4);
   };
 
   const dock = (s: GameState) => {
@@ -199,6 +270,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
         button(row, say('dock.goOut', { hours: o.hours, fuel: o.fuel }), { c: 'salvage', ship: w.ship, system: w.system }, salvageRefused(s, w.ship, w.system));
       }
     }
+    harbour(s);
     el('h2', '', page, say('dock.wait'));
     el('p', 'note', page, say('dock.waitNote'));
     const waits = el('div', 'button-row', page);
@@ -380,6 +452,8 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     });
     if (!any) el('p', 'note', page, say('back.nothing'));
     el('p', 'note', page, say('supply.hold', { n: cargoTons(s), of: shipClass(s).hold }));
+    // The game (SPEC 7.7): where gaming is against the law, this is where it is played.
+    cardsSection(s, page, { button }, 'back');
     // The mail (SPEC 7.6): a ton of her own under the letters, sewn shut.
     el('h2', '', page, say('back.sacks'));
     el('p', 'note', page, say('back.sacksNote'));
@@ -487,15 +561,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       button(row, say('lender.payAll', { amount: marks(d.principal) }), { c: 'pay', amount: d.principal }, payRefused(s, d.principal));
     }
     creditors(s, how);
-    el('h2', '', page, say('lender.post'));
-    const post = s.post.filter((l) => l.read).slice(-4).reverse();
-    if (!post.length) el('p', 'note', page, say('lender.noPost'));
-    for (const l of post) {
-      const letter = el('div', `letter ${l.key.replace('letter.', '').replace('.', '-')}`, page);
-      el('div', 'note', letter, dateText(s, l.t));
-      const sums = Object.fromEntries(['due', 'principal', 'owed', 'sum', 'installment'].map((k) => [k, marks(Number(l.slots[k] ?? 0))]));
-      el('p', '', letter, sayIn(s, l.key, { ...l.slots, ...sums }));
-    }
+    // Her letters aren't kept here: each lies on her desk in its envelope (SPEC 18.6, ui/letter.ts).
     shoebox(s, page);
   };
 
@@ -605,7 +671,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
 
   /** What the page shows depends on: the place, the time, the money, the hold, the board, the debt. */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}|${s.contacts.map((c) => `${c.note}:${c.trust}${c.burned ? 'b' : ''}`).join(',')}|${s.board.map((j) => j.id).join(',')}|${s.rumours.length}|${s.stories.length}|${barOpen}|${s.wait}|${s.salvage.stripped.length}|${s.mailContracts.map((c) => `${c.id}${c.out ? 'o' : ''}${c.back ? 'b' : ''}${c.missed}`).join(',')}|${s.postNames.map((x) => x.n).join(',')}|${s.mail.length}`;
+    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}|${s.contacts.map((c) => `${c.note}:${c.trust}${c.burned ? 'b' : ''}`).join(',')}|${s.board.map((j) => j.id).join(',')}|${s.rumours.length}|${s.stories.length}|${barOpen}|${s.wait}|${s.salvage.stripped.length}|${s.mailContracts.map((c) => `${c.id}${c.out ? 'o' : ''}${c.back ? 'b' : ''}${c.missed}`).join(',')}|${s.postNames.map((x) => x.n).join(',')}|${s.mail.length}|${s.shipping.length ? s.shipping[s.shipping.length - 1]!.t : 0}`;
 
   return {
     root,

@@ -1,6 +1,7 @@
 // The fixed step (SPEC 4.3, 17.3): every system advances by the same step length, in a fixed order.
 // `run` replays a seed and a command list, which is all a run is (SPEC 17.4).
 
+import { cardsStep } from './cards.ts';
 import { beastStep } from './beasts.ts';
 import { DAY, DAYS_PER_MONTH, HOUR } from '../content/tuning.ts';
 import { HARM } from '../content/upkeep.ts';
@@ -12,6 +13,9 @@ import { eventStep } from './events.ts';
 import { getPlan } from './plans.ts';
 import { flightStep, shipStep } from './flight.ts';
 import { firstJobStep } from './firstJob.ts';
+import { fleetDay, fleetMonth } from './fleet.ts';
+import { raidDay } from './raids.ts';
+import { warDay, warMonth } from './war.ts';
 import { makeBoard } from './jobs.ts';
 import { lawDay } from './law.ts';
 import { addLog } from './log.ts';
@@ -20,6 +24,9 @@ import { mailDay, mailMonth } from './mail.ts';
 import { newGame } from './newGame.ts';
 import { planStep } from './planner.ts';
 import { monthStep } from './sector/month.ts';
+import { yearStep } from './years.ts';
+import { orbitDay } from './orbits.ts';
+import { weatherDay } from './weather.ts';
 import type { Setup } from './setup.ts';
 import type { GameState, Recorded } from './state.ts';
 import { tasksStep } from './tasks.ts';
@@ -96,6 +103,7 @@ export function step(s: GameState): void {
   }
   // Back from a wreck (SPEC 7.1, M5a): what she finds there.
   salvageStep(s);
+  cardsStep(s);
 }
 
 /**
@@ -105,7 +113,17 @@ export function step(s: GameState): void {
  */
 export function turnCalendar(s: GameState, was: number): void {
   if (Math.floor(s.time / DAY) !== Math.floor(was / DAY)) {
+    // The sky goes round (SPEC 5.11.1): today's places, before anything reckons a distance.
+    orbitDay(s);
+    // And has its weather (SPEC 5.11.2).
+    weatherDay(s);
     marketDay(s);
+    // The hulls that carry it (SPEC 6.9).
+    fleetDay(s);
+    // And the bands that live off them (SPEC 6.9.7).
+    raidDay(s);
+    // And the wars that stop them (SPEC 6.9.8).
+    warDay(s);
     mailDay(s);
     if (s.ship.docked !== null) {
       makeBoard(s);
@@ -121,8 +139,12 @@ export function turnCalendar(s: GameState, was: number): void {
     creditPayday(s);
     crewPayday(s);
     mailMonth(s);
+    fleetMonth(s);
+    warMonth(s);
     if (s.people.some((p) => (p.crew?.missed ?? 0) > 0)) banter(s, getPlan(s.ship.plan), 'unpaid');
     monthStep(s);
+    // And the year's slower rules, a set in its month (SPEC 6.9.9).
+    yearStep(s);
     // Former hands write (SPEC 14.2, 18.6, M5a).
     postcards(s);
     s.saveMarks++;

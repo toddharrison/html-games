@@ -33,7 +33,7 @@ export interface Node {
  */
 export type Task =
   | { kind: 'man'; station: string; spot?: number; doing: boolean; ordered?: boolean; skill?: Skill }
-  | { kind: 'depart'; station: string; to: number; burn: Burn; doing: boolean; ordered?: boolean }
+  | { kind: 'depart'; station: string; to: number; burn: Burn; doing: boolean; ordered?: boolean; stops?: boolean }
   /** SPEC 8.6: a repair with a spare of `grade`, or a jury-rig (no spare); at the fault's fixture, or a caught tell's. */
   | { kind: 'repair'; component: ComponentId; at: Node; out: boolean; doing: boolean; ordered?: boolean; grade?: Grade; jury?: boolean }
   /** SPEC 8.6: maintenance at a fixture of the component, until game time `until` (-1: until stood down or at the ceiling). */
@@ -303,6 +303,10 @@ export interface Flight {
   overburn: boolean;
   /** SPEC 5.10.5 (M5s): the regions she is in, as looked at each hour; absent before the sky. */
   sky?: number[];
+  /** SPEC 10.10: the way stations she means to call at, still ahead, by progress; absent if none. */
+  stops?: { at: number; lane: number }[];
+  /** Alongside a way station: its lane, the ds left alongside, and whether the keeper's chit still waits. */
+  along?: { lane: number; left: number; chit: boolean };
 }
 
 /**
@@ -322,6 +326,8 @@ export interface Contact {
   polity: number;
   loan: number;
   cls: 'cutter' | 'whippet' | 'dray' | 'bullock';
+  /** A trader that is one of the fleet's hulls (SPEC 6.9.5): her number. */
+  hull?: number;
   range: number;
   speed: number;
   /** 'pass': not after her (a trader, a patrol that waves her on); else what they want when they are alongside. */
@@ -413,6 +419,90 @@ export interface Market {
   target: number[];
 }
 
+/**
+ * A working ship (SPEC 6.9.1): one of the chronicle's (`note`, her name and master read from the sector) or a tramp
+ * (her own `name` and `master`). At a berth (`to` -1, casting off at `due`) or under way from `at` to `to`, due at
+ * `due`. `month`: what she has cleared this month; `months`: the months before it. `laid`: months she has been laid up, 0 while she works.
+ */
+export interface Hull {
+  id: number;
+  note: number;
+  name: string;
+  master: string;
+  cls: 'whippet' | 'dray' | 'bullock';
+  home: number;
+  at: number;
+  /** The port she came in from, or -1. */
+  from: number;
+  to: number;
+  left: number;
+  due: number;
+  /** What she carries, and the freight owed on each lot when it is landed. */
+  lots: { good: Good; tons: number; freight: number }[];
+  /** The mail aboard (SPEC 6.9.6): sacks for a port, their oldest postmark. */
+  sacks: { to: number; n: number; t: number }[];
+  month: number;
+  months: number[];
+  idle: number;
+  laid: number;
+  /** Taken up by a navy at war (SPEC 6.9.8): whose, and until when. Absent otherwise. */
+  req?: { polity: number; until: number };
+}
+
+/** A line on the harbours' boards (SPEC 6.9.5): a hull in, out, laid up, or fitted out at `place`; `other` where from or for. */
+export interface Movement {
+  t: number;
+  hull: number;
+  /** Her name and class then: the board still reads once she is gone. */
+  name: string;
+  cls: Hull['cls'];
+  kind: 'in' | 'out' | 'laid' | 'fitted';
+  place: number;
+  other: number;
+  tons: number;
+  good: Good | null;
+  /** In, and robbed on the way of this many tons (SPEC 6.9.7). */
+  robbed?: number;
+  /** In through a blockade, or back where she sailed from, turned by one (SPEC 6.9.8). */
+  blockade?: 'ran' | 'turned';
+}
+
+/**
+ * A band's raiders on a hull (SPEC 6.9.7): where (a lane, or a system with `lane` -1), and how it went. She
+ * outran them, a cutter drove them off (`polity`), she was robbed of `tons` (mostly `good`), or taken whole.
+ * A hull taken is still expected where she was bound until she is overdue: `from`, `to`, `due`.
+ * A blockade's work is kept here too (SPEC 6.9.8; `band` -1, `polity` the blockader): she ran it, was turned
+ * back, or was made a prize.
+ */
+export interface Raid {
+  t: number;
+  band: number;
+  hull: number;
+  name: string;
+  master: string;
+  cls: Hull['cls'];
+  lane: number;
+  system: number;
+  what: 'outran' | 'drivenOff' | 'robbed' | 'taken' | 'ran' | 'turned' | 'prize';
+  polity: number;
+  tons: number;
+  good: Good | null;
+  from: number;
+  to: number;
+  due: number;
+}
+
+/** A piece of weather (SPEC 5.11.2): a flare season in a system, a storm over a port, a front on a lane (`more` days longer while it lasts). */
+export interface Weather {
+  kind: 'flare' | 'storm' | 'front';
+  system: number;
+  place: number;
+  lane: number;
+  from: number;
+  until: number;
+  more: number;
+}
+
 /** What the captain saw of a market, and when (SPEC 6.5): prices a ton, in GOODS order, 0 if not traded. */
 export interface Known {
   place: number;
@@ -497,6 +587,8 @@ export interface Job {
   contact?: number;
   stores?: boolean;
   smuggle?: boolean;
+  /** Danger money in the pay (SPEC 6.9.7): percent over the rate, for raiders on the way. Absent if none. */
+  danger?: number;
   why?: number;
   idea?: IdeaJob;
 }
@@ -906,9 +998,75 @@ export interface Ending {
 }
 
 /** What the run has done, for the file and the bot (SPEC 14.4, 17.7). */
+/** Someone at a card table (SPEC 7.7): a person of note, the master of a hull lying in port, a local, or the house's dealer. */
+export interface CardSeat {
+  kind: 'person' | 'master' | 'local' | 'dealer';
+  /** The person of note (a master of a ship of note is one), or -1. */
+  note: number;
+  /** A tramp's master's name (a local's is a text key), and a master's ship; '' otherwise. */
+  name: string;
+  ship: string;
+  /** Marks on the table in front of them, and what they sat down with. */
+  purse: number;
+  came: number;
+  /** How they play (CARDS.traits): looser, readier to bluff, harder to read. */
+  loose: number;
+  bluff: number;
+  guard: number;
+  /** This hand: their cards, whether they are still in, what they have put in, how many they drew, what they last did. */
+  cards: number[];
+  in: boolean;
+  paid: number;
+  drew: number;
+  did: '' | 'drew' | 'bet' | 'stayed' | 'folded';
+  /** They opened on nothing. */
+  bluffing: boolean;
+  /** Cleaned out: they have got up. */
+  out: boolean;
+}
+
+export interface CardTable {
+  place: number;
+  /** The ante, marks. */
+  stake: number;
+  seats: CardSeat[];
+  deck: number[];
+  /** Her three cards. */
+  hand: number[];
+  /**
+   * Sat down with nothing dealt; cards dealt and hers to throw in; the betting hers to answer; the hand shown; the
+   * watch in the door and hers to answer (`raid`); the raid over, and only getting up left (`raided`).
+   */
+  stage: 'sit' | 'draw' | 'bet' | 'shown' | 'raid' | 'raided';
+  /**
+   * A raid on a game against the law (SPEC 7.7): the sergeant's price and the chance he takes it, the chair that
+   * told (-1 if none is known), her answer ('' not yet; `bought` a bribe taken, `refused` one that wasn't), what
+   * of hers the watch took off the table, and whether a charge for gaming was laid.
+   */
+  raid?: { sum: number; odds: number; informer: number; answer: '' | 'quiet' | 'bought' | 'refused'; taken: number; charged: boolean };
+  pot: number;
+  /** What she has put in this hand; the bet standing against her, marks; who made it (a seat), or -1. */
+  paid: number;
+  toCall: number;
+  opener: number;
+  /** This sitting: hands played, the times she looked the table over, her marks up or down, and what the house has taken. */
+  hands: number;
+  looks: number;
+  net: number;
+  raked: number;
+  /** Her read of the one who bet, this hand: '' not tried. */
+  read: '' | 'strong' | 'bluff' | 'none';
+  /** How the last hand went: the winners (-1 is her), the pot, the house's cut, each winner's share, hers of it. */
+  last: { winners: number[]; pot: number; rake: number; share: number; net: number; shown: boolean; folded: boolean } | null;
+}
+
 export interface Tally {
-  earned: Record<'haul' | 'courier' | 'fare' | 'mail' | 'trade' | 'event', number>;
-  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep' | 'credit' | 'bribes' | 'papers' | 'medical' | 'gear' | 'pirates' | 'favours', number>;
+  earned: Record<'haul' | 'courier' | 'fare' | 'mail' | 'trade' | 'event' | 'cards', number>;
+  spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep' | 'credit' | 'bribes' | 'papers' | 'medical' | 'gear' | 'pirates' | 'favours' | 'cards', number>;
+  /** Way stations called at (SPEC 10.10); absent before them. */
+  wayStops?: number;
+  /** Hands of cards played (SPEC 7.7): `earned.cards` and `spent.cards` are each hand's winnings or losses. */
+  cardHands?: number;
   trips: number;
   /** New debt (SPEC 7.3): loans signed, and the marks borrowed. */
   loans: number;
@@ -1019,16 +1177,41 @@ export interface GameState {
   flights: number;
   money: number;
   /** The course plotted on the chart (SPEC 10.1), or null. */
-  course: { to: number; burn: Burn } | null;
+  /** The course plotted (SPEC 10.1); `stops`: calling at the way stations on it (SPEC 10.10). */
+  course: { to: number; burn: Burn; stops?: boolean } | null;
   plan: Plan | null;
   /** Passing time in port until this game time (SPEC 4.3), or null. */
   wait: number | null;
+  /** The card table she is sat at (SPEC 7.7, sim/cards.ts), or null. */
+  table: CardTable | null;
+  /** The hands of cards she has played at a port in a day (a table breaks up after an evening's worth), or null. */
+  cardsDay: {
+    place: number;
+    day: number;
+    hands: number;
+    /** The watch has been through (SPEC 7.7). */
+    raided?: boolean;
+    /** She has looked the table over today: the informer's chair, a clean table, or nothing made of it. */
+    looked?: { result: 'informer' | 'clean' | 'none'; seat: number };
+  } | null;
   markets: Market[];
   /** Each good's output across the sector, percent of the table (sim/market.ts `outputScale`). */
   output: number[];
   /** Works stopped by a strike (SPEC 5.5): the place, the industry, until when, and the entry. */
   strikes: { place: number; kind: string; until: number; entry: number }[];
   known: Known[];
+  /** The fleet (SPEC 6.9): every working hull, in ID order; the harbours' boards; the next hull's number. */
+  fleet: Hull[];
+  shipping: Movement[];
+  /** The sky's motion (SPEC 5.11.1, sim/orbits.ts): each body's orbit as the run opened, and each place's offset from its body (null: it holds still). */
+  orbits: { day0: number; bodies: { r: number; a0: number; period: number; ex: number; ey: number }[]; places: ({ dx: number; dy: number } | null)[] };
+  /** The weather now (SPEC 5.11.2), in the order it began. */
+  weather: Weather[];
+  /** Rushes (SPEC 6.9.9): a place people have come to for a strike, a boom, or a founding, until when, and the entry behind it. */
+  rushes: { place: number; until: number; entry: number }[];
+  /** The raids of late (SPEC 6.9.7), oldest first. */
+  raids: Raid[];
+  nextHull: number;
   board: Job[];
   contracts: Job[];
   /** The set first contract and its slip (SPEC 4.5, 18.6), or null if the sector offered nowhere to send it. */
@@ -1046,7 +1229,8 @@ export interface GameState {
   ledgerAt: number;
   /** News of the run's own months: chronicle entries and where they happened (SPEC 5.8). */
   /** News of the month's history (SPEC 5.8); `brought`: ports she carried it to in the mail before traffic did (SPEC 7.6). */
-  news: { entry: number; system: number; t: number; brought?: number[] }[];
+  /** `heard`: the systems a hull has carried it to, and when (SPEC 6.9.6); its own system has it at once. */
+  news: { entry: number; system: number; t: number; brought?: number[]; heard?: { system: number; t: number }[] }[];
   event: EventNow | null;
   /** Events seen: id and when, for cooldowns and `once`. */
   seen: { id: string; t: number }[];
@@ -1150,8 +1334,9 @@ export interface GameState {
 export type Command =
   | { c: 'walk'; who: number; to: Node }
   | { c: 'man'; who: number; station: string; spot?: number }
-  | { c: 'depart'; who: number; to: number; burn?: Burn }
-  | { c: 'plot'; to: number; burn: Burn }
+  | { c: 'depart'; who: number; to: number; burn?: Burn; stops?: boolean }
+  | { c: 'plot'; to: number; burn: Burn; stops?: boolean }
+  | { c: 'wayFuel'; units: number }
   | { c: 'unplot' }
   | { c: 'burn'; burn: Burn }
   | { c: 'plan'; blocks: PlanBlock[]; rows?: { who: number; blocks: PlanBlock[] }[] }
@@ -1200,6 +1385,16 @@ export type Command =
   /** M5a (SPEC 7.2, 14.2): a drink at the bar; sitting with a person of note; asking a contact for something; out to a wreck. */
   | { c: 'drink' }
   | { c: 'sit'; who: number }
+  /** The card table (SPEC 7.7): sit in at a stake, deal, throw cards in (their places in her hand), read the one who bet, answer, get up. */
+  | { c: 'table'; stake: number }
+  | { c: 'deal' }
+  | { c: 'throwIn'; cards: number[] }
+  | { c: 'read' }
+  | { c: 'play'; answer: 'fold' | 'stay' | 'bet' }
+  | { c: 'getUp' }
+  /** SPEC 7.7, a game against the law: look the table over for an informer; answer the watch when it comes. */
+  | { c: 'lookOver' }
+  | { c: 'raid'; answer: 'quiet' | 'bribe' }
   | { c: 'ask'; who: number; what: 'report' | 'intro' | 'word' | 'wreck' | 'credit'; place?: number; sum?: number }
   | { c: 'salvage'; ship: number; system: number }
   | { c: 'noted' }

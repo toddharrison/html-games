@@ -125,7 +125,7 @@ Three in phase 1. Names are proposals (Q12); all numbers *(tuning)*.
 | Berths | 3 | 6 | 9 |
 | Hold | 20 t | 60 t | 160 t |
 | Cruise speed | 1.4 | 1.0 | 0.7 |
-| Fuel a day at cruise / tank | 6 / 90 | 10 / 160 | 18 / 260 |
+| Fuel a day at cruise / tank | 6 / 90 | 10 / 160 | 18 / 520 (doubled 2026-12-04, the user: the big hauler reaches furthest) |
 | Upkeep factor (wear) | 0.8 | 1.0 | 1.4 |
 | Seen from | Close | Middling | Far off |
 | Hidden space, at most | 2 t | 6 t | 10 t |

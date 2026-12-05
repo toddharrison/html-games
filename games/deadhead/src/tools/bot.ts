@@ -27,12 +27,14 @@
 // legal goods only; if customs hold her anyway it reads the paper and pays the fine. It records its commands,
 // so any run can be replayed from its seed.
 
+import { driveThrust } from '../sim/upkeep.ts';
 import { BASE_PRICE, BUNKER_PRICE_PERCENT, FUEL_UNIT, FUEL_UNITS_PER_TON, RATION_UNIT, STOCK_PER_TON, type Burn } from '../content/economy.ts';
 import { GOODS, type Good } from '../content/goods.ts';
 import { MORTGAGE } from '../content/terms.ts';
 import { daysToPayday } from '../sim/clock.ts';
 import { buyPrice, GOOD_INDEX, lawAt, market, sellPrice, worthSelling } from '../sim/market.ts';
 import { HOUR, DAY, DAYS_PER_MONTH } from '../content/tuning.ts';
+import { MOTION } from '../content/sky.ts';
 import { applyCommand, ashore } from '../sim/commands.ts';
 import { cargoTons, estimate, mailTons, shipClass, type Estimate } from '../sim/course.ts';
 import { mortgageTerms, payingHere, wireFee } from '../sim/debt.ts';
@@ -46,7 +48,8 @@ import { openSkySetup, presetSetup, type Setup } from '../sim/setup.ts';
 import type { Command, GameState, Job, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { ownTons, sellRefused } from '../sim/trade.ts';
-import { answerForm, answerLaw, answerReport, troubleshoot } from './trouble.ts';
+import { answerChit, answerForm, answerLaw, answerReport, troubleshoot } from './trouble.ts';
+import { wayPrice } from '../sim/way.ts';
 import { lawWaiting } from '../sim/inspection.ts';
 import { getPlan } from '../sim/plans.ts';
 import { partChoices, partSpot, repairOf, sparesAboard } from '../sim/tasks.ts';
@@ -174,6 +177,11 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       } else if (lawWaiting(s)) {
         if (!answerLaw({ s, issue, tick, smuggler: o.smuggle })) tick();
         else if (s.flight && !lawWaiting(s) && !s.event && s.alerts.length === 0) issue({ c: 'pace', pace: 'lapse' });
+      }
+      else if (s.flight?.along?.chit) {
+        // Alongside a way station (SPEC 10.10): fuel for the rest of the trip, then on with the plan.
+        answerChit({ s, issue });
+        if (!s.event && s.alerts.length === 0) issue({ c: 'pace', pace: 'lapse' });
       }
       else if (s.alerts.length > 0) fix();
       else if (keepShip && s.flight && s.tick % 60 === 0 && seeToTells()) tick();
@@ -310,29 +318,43 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     return out;
   };
   const goAshore = () => {
+    // An event at the berth (it ends a wait, with her still at a job outside) wants its answer before she can move.
+    if (s.event || s.credit.form) until(() => !s.event && !s.credit.form, 20000);
     if (!ashore(s) && (!issue({ c: 'man', who: CAPTAIN, station: 'lock' }) || !until(() => ashore(s), 20000))) return false;
     // A delivery made ashore (the first job, SPEC 4.5.1): its receipt signed into the shoebox.
     while (s.deliveries.length && issue({ c: 'signDelivery' }));
     return true;
   };
-  /** Estimates, remembered for the run: the chart doesn't change under her (the bot's own cache, not the sim's). */
+  /** Estimates, remembered while the chart stands (the bot's own cache, not the sim's). */
   const memo: Record<string, Estimate | null> = {};
   const est = (from: number, to: number, burn: Burn, tons = cargoTons(s)): Estimate | null => {
-    const k = `${from}|${to}|${burn}|${tons}|${s.contracts.filter((j) => j.kind === 'fare').length}`;
+    // (The hours between ports change as the sky goes round, SPEC 5.11.1: an estimate is good for the days they stand.)
+    const k = `${from}|${to}|${burn}|${tons}|${s.contracts.filter((j) => j.kind === 'fare').length}|${Math.floor(s.time / (DAY * MOTION.every))}`;
     if (!(k in memo)) memo[k] = estimate(s, from, to, burn, tons);
     return memo[k]!;
+  };
+  /** The same, calling at the way stations (SPEC 10.10): null if the way has none. */
+  const wayEst = (from: number, to: number, burn: Burn, tons = cargoTons(s)): Estimate | null => {
+    const k = `w|${from}|${to}|${burn}|${tons}|${s.contracts.filter((j) => j.kind === 'fare').length}|${Math.floor(s.time / (DAY * MOTION.every))}`;
+    if (!(k in memo)) memo[k] = estimate(s, from, to, burn, tons, true);
+    return memo[k]!.stops > 0 ? memo[k]! : null;
+  };
+  /** How she can go there on a burn with what is aboard: straight, calling at the way stations, or not at all. */
+  const goes = (to: number, burn: Burn): 'straight' | 'calling' | null => {
+    const aboard = Math.floor(s.ship.fuel / FUEL_UNIT);
+    const e = est(s.ship.docked!, to, burn);
+    if (e && e.fuel <= aboard) return 'straight';
+    const w = wayEst(s.ship.docked!, to, burn);
+    return w && w.stretches[0]! <= aboard && Math.max(...w.stretches) <= shipClass(s).tank ? 'calling' : null;
   };
   const tripDays = (to: number, burn: Burn) => {
     const e = est(s.ship.docked!, to, burn);
     return e ? e.totalDs / DAY : Infinity;
   };
-  const fuelFor = (to: number, burn: Burn) => (est(s.ship.docked!, to, burn)?.fuel ?? Infinity) <= Math.floor(s.ship.fuel / FUEL_UNIT);
+  const fuelFor = (to: number, burn: Burn) => goes(to, burn) !== null;
   /** The burn to go on: cruise if the fuel will do, else economy, else none. */
   const burnFor = (to: number): Burn | null => {
-    for (const b of BURNS) {
-      const e = est(s.ship.docked!, to, b);
-      if (e && e.fuel <= Math.floor(s.ship.fuel / FUEL_UNIT)) return b;
-    }
+    for (const b of BURNS) if (goes(to, b)) return b;
     return null;
   };
   /** The fuel price here a unit (the market's, or the bunkering reserve's, Q22). */
@@ -342,11 +364,14 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
    * How to get there with `tons` aboard on a burn (Q21: refuel on the way): straight there if a tank will do,
    * else (only when `via`) by a stop to bunker at the port on the way that makes it quickest. Null if neither.
    */
-  const legs = (to: number, tons: number, via: boolean, burn: Burn): { next: number; days: number; fuel: number } | null => {
+  const legs = (to: number, tons: number, via: boolean, burn: Burn): { next: number; days: number; fuel: number; first?: number } | null => {
     const here = s.ship.docked!;
     const e = est(here, to, burn, tons);
     if (!e) return null;
     if (e.fuel <= tankUse()) return { next: to, days: e.totalDs / DAY, fuel: e.fuel };
+    // By the way stations (SPEC 10.10): three hours each and dear fuel, but no port out of her way.
+    const w = wayEst(here, to, burn, tons);
+    if (w && Math.max(...w.stretches) <= tankUse()) return { next: to, days: w.totalDs / DAY, fuel: w.fuel, first: w.stretches[0]! };
     if (!via) return null;
     let best: { next: number; days: number; fuel: number } | null = null;
     for (const p of s.sector.ports) {
@@ -449,7 +474,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   const mailTo = (to: number, tons: number, days: number): { n: number; pay: number } => {
     const r = counter(s).find((x) => x.to === to);
     if (!r || days * 24 > r.days * 24 * (MAIL.deadlinePercent / 100) + MAIL.slackDays * 24) return { n: 0, pay: 0 };
-    const n = Math.min(r.n, Math.max(0, (shipClass(s).hold - tons) * MAIL.perTon), sackRoom(s));
+    const n = Math.min(r.hand, Math.max(0, (shipClass(s).hold - tons) * MAIL.perTon), sackRoom(s));
     return { n, pay: n * r.perSack };
   };
   /** v4 (M5+): a mail contract's retainer, shared over the runs a month takes, for a way between here and `to` not yet carried. */
@@ -488,10 +513,12 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       const l = m.n ? legs(to, tons, true, burn) ?? first : first;
       const trade = l.next === to ? tradeFor(to, shipClass(s).hold - tons, s.money - keep(l.days)) : { buys: [], gain: 0 };
       // Only a trip she can fuel: what the first leg needs beyond what is aboard, out of the cash.
-      const leg = l.next === to ? l.fuel : est(s.ship.docked!, l.next, burn, tons)!.fuel;
+      // (Calling at way stations, a tank from here and the rest at their price, in cash.)
+      const leg = l.first !== undefined ? Math.min(l.fuel, tankUse()) : l.next === to ? l.fuel : est(s.ship.docked!, l.next, burn, tons)!.fuel;
       const short = Math.max(0, leg - Math.floor(s.ship.fuel / FUEL_UNIT));
-      if (short * fuelPrice() > s.money - 100) continue;
-      const score = (pay + trade.gain - l.fuel * fuelPrice()) / Math.max(0.5, l.days);
+      const onWay = l.first !== undefined ? (l.fuel - leg) * wayPrice() : 0;
+      if (short * fuelPrice() + onWay > s.money - 100) continue;
+      const score = (pay + trade.gain - leg * fuelPrice() - onWay - (l.first !== undefined ? 0 : (l.fuel - leg) * fuelPrice())) / Math.max(0.5, l.days);
       if (!best || score > best.score) best = { to, next: l.next, burn, mail: m.n, jobs, buys: trade.buys, score };
     }
     return best;
@@ -745,7 +772,8 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     const plannedBurn = trip?.burn ?? away?.burn ?? 'cruise';
     if (to !== null) payMortgage(tripDays(to, 'cruise'));
     // Refuel on the way (Q21): enough for this leg and to leave the next port; a full tank when cash allows.
-    const e = to === null ? null : est(s.ship.docked!, to, plannedBurn);
+    // (A way that needs the way stations: all the tank holds from here, where it is cheaper.)
+    const e = to === null ? null : (est(s.ship.docked!, to, plannedBurn)?.fuel ?? Infinity) > tankUse() ? wayEst(s.ship.docked!, to, plannedBurn) ?? est(s.ship.docked!, to, plannedBurn) : est(s.ship.docked!, to, plannedBurn);
     const aboard = Math.floor(s.ship.fuel / FUEL_UNIT);
     const spare = to === null ? 0 : s.money - keep(tripDays(to, 'cruise'));
     stock('fuel', spare > 4000 ? 999 : Math.max(0, (e?.fuel ?? 0) + LEAVE_MARGIN - aboard));
@@ -776,12 +804,24 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     }
     waited = 0;
     came = s.ship.docked!;
-    issue({ c: 'plot', to, burn });
-    if (!issue({ c: 'depart', who: CAPTAIN, to, burn })) {
+    // She makes no way as she is (a drive, reactor, or power fault she couldn't see to): casting off is a tow back.
+    // Wait a day for the cash or the yard (the lender may not wait as long).
+    if (driveThrust(s) <= 0) {
+      idle++;
+      until(() => !s.event && !s.credit.form && !lawWaiting(s) && s.scope.slip < 0, 20000);
+      issue({ c: 'wait', hours: 24 });
+      until(() => s.wait === null);
+      continue;
+    }
+    const calling = goes(to, burn) === 'calling';
+    issue(calling ? { c: 'plot', to, burn, stops: true } : { c: 'plot', to, burn });
+    if (!issue({ c: 'depart', who: CAPTAIN, to, burn, stops: calling })) {
       // A course refused for her state (a part she can't land without, the yard still at her): wait a day and see to it.
       // Impounded for a lien, the lender decides at the next 1st: wait (it isn't being stuck).
-      if (courseRefused(s, to, burn) && (courseRefused(s, to, burn) === 'why.impounded' || refusedTries++ < 30)) {
+      if (courseRefused(s, to, burn, calling) && (courseRefused(s, to, burn, calling) === 'why.impounded' || refusedTries++ < 30)) {
         idle++;
+        // Something at the berth wants her answer first (an event, a form, the law): a wait is refused until it has it.
+        until(() => !s.event && !s.credit.form && !lawWaiting(s) && s.scope.slip < 0, 20000);
         issue({ c: 'wait', hours: 24 });
         until(() => s.wait === null);
         continue;
@@ -881,6 +921,7 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   out.push(`  upkeep: faults ${per((r) => r.state.tally.faults)}, adrift ${per((r) => r.state.tally.adrift)}, tows ${per((r) => r.state.tally.tows)}, fires ${per((r) => r.state.tally.fires)}; spent on upkeep ${per((r) => r.state.tally.spent.upkeep)}; parts dead at the end ${per((r) => r.state.ship.components.filter((c) => c.condition <= 0).length)}`);
   out.push(`  trips ${per((r) => r.state.tally.trips)}, of them deadhead ${per((r) => r.state.tally.deadheads)}; jobs ${per((r) => r.state.tally.jobs)} (late ${per((r) => r.state.tally.late)}, failed ${per((r) => r.state.tally.failed)}); events ${per((r) => r.state.tally.events)}; days idle in port ${per((r) => r.idle)}`);
   // M5+ (SPEC 7.6): the mail.
+  out.push(`  way stations: called at in ${runs.filter((r) => (r.state.tally.wayStops ?? 0) > 0).length} of ${runs.length} runs; calls ${per((r) => r.state.tally.wayStops ?? 0)}`);
   out.push(`  mail: carried in ${runs.filter((r) => r.sacks > 0).length} of ${runs.length} runs; sacks ${per((r) => r.sacks)}, earned ${per((r) => r.state.tally.earned.mail)}; runs signed ${per((r) => r.signed)}, ended for want of carrying ${per((r) => r.state.post.filter((l) => l.key === 'letter.contractEnded').length)}; sacks opened ${per((r) => r.state.ship.mail.filter((b) => b.opened).length)}`);
   const e = runs[0]?.state.tally.earned ?? {};
   out.push(`  earned: ${Object.keys(e).map((k) => `${k} ${per((r) => r.state.tally.earned[k as keyof typeof e])}`).join(', ')}`);

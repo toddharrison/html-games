@@ -26,6 +26,7 @@ export const LAW_TEXT: Record<string, string> = {
   'charge.banned': 'banned goods',
   'charge.bannedLoad': 'a load of banned goods',
   'charge.bribe': 'offering a bribe',
+  'charge.gaming': 'gaming where it is against the law',
   'charge.falseDeclaration': 'a false declaration',
   'charge.forgery': 'forged papers',
   'charge.harbouring': 'harbouring a wanted person',

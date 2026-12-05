@@ -8,6 +8,9 @@ import { MAIL } from '../content/mail.ts';
 import { AUTOPILOT_EXTRA_PERCENT, DAY, HOUR } from '../content/tuning.ts';
 import { hoursBetween } from './sector/geography.ts';
 import type { Sector } from './sector/types.ts';
+import { stormAt } from './weather.ts';
+import { stretchHours } from './way.ts';
+import { FLEET } from '../content/fleet.ts';
 import type { GameState } from './state.ts';
 import { approachRefused, fuelPercent } from './upkeep.ts';
 import { isOutside } from './deck.ts';
@@ -61,6 +64,9 @@ export function routeBetween(sec: Sector, from: number, to: number): Route | nul
   const end = nodes.findIndex((n) => n.place === to);
   if (start < 0 || end < 0) return null;
   const inSystem = sec.distances.find((d) => (d.a === from && d.b === to) || (d.a === to && d.b === from));
+  // A port to a beacon: the hours as last reckoned (SPEC 5.11.1), so the route doesn't depend on the day it is asked.
+  const out: Record<number, number> = {};
+  for (const a of sec.approaches ?? []) out[a.place * 10000 + a.lane] = a.hours;
   const n = nodes.length;
   const best: number[] = new Array<number>(n).fill(-1);
   const prev: number[] = new Array<number>(n).fill(-1);
@@ -77,7 +83,9 @@ export function routeBetween(sec: Sector, from: number, to: number): Route | nul
         const d = sec.distances.find((x) => (x.a === a.place && x.b === b.place) || (x.a === b.place && x.b === a.place));
         return d ? d.hours : -1;
       }
-      return hoursBetween(a.x, a.y, b.x, b.y);
+      const port = a.place >= 0 ? a : b.place >= 0 ? b : null;
+      const reckoned = port ? out[port.place * 10000 + (port === a ? b : a).lane] : undefined;
+      return reckoned ?? hoursBetween(a.x, a.y, b.x, b.y);
     }
     if (a.place < 0 && b.place < 0 && a.lane === b.lane) return sec.lanes[a.lane]!.days * 24;
     return -1;
@@ -155,17 +163,28 @@ export interface Estimate {
   /** Governments whose space it crosses. */
   authorities: number[];
   deadhead: boolean;
+  /**
+   * SPEC 10.10: the way stations called at (0 if she isn't calling), and the fuel each stretch between bunkers
+   * takes (one stretch, the whole way, if none). `totalDs` and `rations` have the hours alongside in them.
+   */
+  stops: number;
+  stretches: number[];
 }
 
-export function estimate(s: GameState, from: number, to: number, burn: Burn, tons = cargoTons(s)): Estimate | null {
+export function estimate(s: GameState, from: number, to: number, burn: Burn, tons = cargoTons(s), calling = false): Estimate | null {
   const route = routeBetween(s.sector, from, to);
   if (!route) return null;
   const rate = wayRate(s, burn, tons);
   const helmDs = Math.ceil((route.hours * HOUR * 100 * 100) / rate);
   const autoDs = Math.ceil((helmDs * (100 + AUTOPILOT_EXTRA_PERCENT)) / 100);
   const c = shipClass(s);
-  const fuel = Math.ceil((autoDs * c.fuelPerDay * BURNS[burn].fuel * fuelPercent(s)) / (DAY * 10000));
-  const totalDs = autoDs + 2 * DOCKING_DS;
+  const burnt = (auto: number) => Math.ceil((auto * c.fuelPerDay * BURNS[burn].fuel * fuelPercent(s)) / (DAY * 10000));
+  // Calling at the way stations (SPEC 10.10), the fuel is reckoned stretch by stretch, and the hours alongside added.
+  const hours = calling ? stretchHours(route) : [route.hours];
+  const stops = hours.length - 1;
+  const stretches = stops ? hours.map((h) => burnt(Math.ceil((Math.ceil((h * HOUR * 100 * 100) / rate) * (100 + AUTOPILOT_EXTRA_PERCENT)) / 100))) : [burnt(autoDs)];
+  const fuel = stretches.reduce((a, b) => a + b, 0);
+  const totalDs = autoDs + 2 * DOCKING_DS + stops * FLEET.bunkerStop * HOUR;
   const aboard = 1 + s.contracts.filter((j) => j.kind === 'fare').length;
   const rations = Math.ceil((totalDs * aboard) / DAY);
   const authorities: number[] = [];
@@ -180,11 +199,28 @@ export function estimate(s: GameState, from: number, to: number, burn: Burn, ton
   return {
     route, burn, helmDs, autoDs, totalDs, fuel, fuelAboard: Math.floor(s.ship.fuel / FUEL_UNIT), rations,
     rationsAboard: Math.floor(s.ship.rations / DAY), authorities, deadhead: tons === 0 && s.contracts.length === 0,
+    stops, stretches,
   };
 }
 
-/** Why she can't go on this course, as a text key, or null. */
-export function courseRefused(s: GameState, to: number, burn: Burn): string | null {
+/**
+ * Under way: the fuel the rest of the trip takes at her burn on the autopilot, and the fuel as far as the next
+ * way station she means to call at (the same, if none is ahead). SPEC 10.10: what the keeper's chit is read against.
+ */
+export function fuelToRun(s: GameState): { rest: number; next: number } | null {
+  const f = s.flight;
+  if (!f) return null;
+  const c = shipClass(s);
+  const rate = wayRate(s, f.burn);
+  const burnt = (progress: number) => Math.ceil((Math.ceil(Math.max(0, progress) / (100 * rate)) * c.fuelPerDay * BURNS[f.burn].fuel * fuelPercent(s)) / (DAY * 10000));
+  return { rest: burnt(f.need - f.done), next: burnt((f.stops?.[0]?.at ?? f.need) - f.done) };
+}
+
+/**
+ * Why she can't go on this course, as a text key, or null. `calling` at the way stations (SPEC 10.10), the fuel
+ * aboard must reach the first, and the tank hold the longest stretch.
+ */
+export function courseRefused(s: GameState, to: number, burn: Burn, calling = false): string | null {
   if (s.ship.docked === null) return 'why.notDocked';
   if (s.ending && !s.ending.flyOn) return 'why.ended';
   // Held in port until the fine is paid (SPEC 13.6).
@@ -195,10 +231,13 @@ export function courseRefused(s: GameState, to: number, burn: Burn): string | nu
   if (s.yardUntil > s.time) return 'why.inYard';
   const plan = getPlan(s.ship.plan);
   if (s.people.some((p) => isOutside(plan, p.at) || p.path.some((n) => isOutside(plan, n)))) return 'why.someoneOutside';
+  // A storm over the port (SPEC 5.11.2): no entry until it blows out.
+  if (stormAt(s, to)) return 'why.storm';
   const land = approachRefused(s, to);
   if (land) return land;
-  const e = estimate(s, s.ship.docked, to, burn);
+  const e = estimate(s, s.ship.docked, to, burn, undefined, calling);
   if (!e) return 'why.noRoute';
-  if (e.fuel > e.fuelAboard) return 'why.fuelShort';
+  if (e.stretches[0]! > e.fuelAboard) return 'why.fuelShort';
+  if (e.stretches.some((f) => f > shipClass(s).tank)) return 'why.tankShort';
   return null;
 }

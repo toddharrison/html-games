@@ -21,7 +21,7 @@ import { ageOf, alive, cite, holdings, hops, livingPlaces, livingPolities, recor
 type Act = { weight: number; run: () => number };
 
 /** The system an entry happened in: its place's, else its first polity's capital's, else -1. */
-function systemOf(s: GameState, entry: number): number {
+export function systemOf(s: GameState, entry: number): number {
   const sec = s.sector;
   const e = sec.chronicle[entry]!;
   for (const r of e.refs) {
@@ -105,19 +105,32 @@ export function monthStep(s: GameState): void {
         return setLaw(w, g.id, good, 'licensed', 'tariff', [trouble, g.leaderEntry]);
       } });
     }
-    const licensed = g.laws.filter((l) => l.status === 'licensed' && l.subject !== 'carry' && l.subject !== 'guns');
+    const licensed = g.laws.filter((l) => l.status === 'licensed' && l.subject !== 'carry' && l.subject !== 'guns' && !MONTHLY.necessities.includes(l.subject));
     if (licensed.length && g.smuggling.length) {
       acts.push({ weight: 1, run: () => {
         const l = pick(w.h, licensed);
         return setLaw(w, g.id, l.subject, 'banned', 'crackdown', [g.smuggling[0]!, l.entry]);
       } });
     }
-    const banned = g.laws.filter((l) => l.status === 'banned' && l.subject !== 'carry' && l.subject !== 'guns');
+    const banned = g.laws.filter((l) => l.status === 'banned' && l.subject !== 'carry' && l.subject !== 'guns' && l.subject !== 'gaming');
     if (banned.length && g.leaderEntry >= 0 && sec.chronicle[g.leaderEntry]!.year >= w.year - 2) {
       acts.push({ weight: 1, run: () => {
         const l = pick(w.h, banned);
         return setLaw(w, g.id, l.subject, 'licensed', 'amnesty', [g.leaderEntry, l.entry]);
       } });
+    }
+  }
+  // The card tables (SPEC 5.3, 7.7): opened for the house's share by a government in trouble, shut by a pious
+  // leader new to the chair. The yearly rule (polities.ts `gamingLaw`) holds in play too.
+  for (const g of live) {
+    const tables = g.laws.find((l) => l.subject === 'gaming');
+    if (!tables || !holdings(w, g.id).length || w.year - tables.since < MONTHLY.gamingYears) continue;
+    const trouble = g.debt > 0 ? g.debtCauses[0] : g.troubles[0];
+    const leader = g.leader >= 0 ? sec.people[g.leader] : undefined;
+    if (tables.status === 'banned' && trouble !== undefined && g.kind !== 'congregation') {
+      acts.push({ weight: 1, run: () => setLaw(w, g.id, 'gaming', 'legal', 'gaming.revenue', [trouble, tables.entry]) });
+    } else if (tables.status !== 'banned' && leader && leader.traits.includes('pious') && !leader.traits.includes('greedy') && g.leaderEntry >= 0 && sec.chronicle[g.leaderEntry]!.year >= w.year - 2) {
+      acts.push({ weight: 1, run: () => setLaw(w, g.id, 'gaming', 'banned', 'gaming.piety', [g.leaderEntry]) });
     }
   }
   for (const p of livingPlaces(w)) {

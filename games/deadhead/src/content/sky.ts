@@ -138,6 +138,34 @@ export const REGIONS = {
  * are rocks (belts, discs, clusters) with nobody at the helm, this many in 100 a day, the hull worn by `wear`.
  * Every number (tuning).
  */
+/**
+ * SPEC 5.11.1: the sky in motion. A body's year in days is its distance times the root of its distance over `k`
+ * (an inner world at 150 goes round in about 100 days, an outer one at 1,100 in about 2,000), at least `least`;
+ * a moon's the same round its world over `moonK`, at least `moonLeast`. The hours between ports are reckoned
+ * again every `every` days; the course slip looks `lookAhead` days on for when two ports are next nearest.
+ */
+export const MOTION = {
+  k: 18,
+  least: 30,
+  moonK: 4,
+  moonLeast: 8,
+  every: 5,
+  lookAhead: 360,
+};
+
+/**
+ * SPEC 5.11.2: weather. A flare season: `perDay` in a thousand a day for each of a star's flare points, for
+ * `days`; while it lasts the flares off her hull (TRANSIT.flare) come `times` as often and the comms are dead
+ * in that system. A storm over a port on a world with air: `perDay` in a thousand, for `days`; landing in one
+ * wears `wear` (tenths of a point). A front on a lane that crosses a region: `perDay` in a thousand, for
+ * `days`, the lane `more` days longer.
+ */
+export const WEATHER = {
+  flare: { perDay: 8, days: [1, 3] as const, times: 6 },
+  storm: { perDay: 4, days: [2, 6] as const, wear: { heatShield: 40, landingGear: 20 } as Record<string, number> },
+  front: { perDay: 3, days: [15, 40] as const, more: [1, 3] as const },
+};
+
 export const TRANSIT = {
   wear: {
     shell: { sensors: 20, comms: 20 },

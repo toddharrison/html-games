@@ -1,6 +1,8 @@
 // Commands (SPEC 17.4): the only way the UI changes anything. Each is checked and applied at a step
 // boundary; one that can't be carried out is refused (false) and changes nothing.
 
+import { answerRaid, deal, getUp, lookOver, play, readSeat, sitDown, throwIn } from './cards.ts';
+import { wayFuel } from './way.ts';
 import { tendRefused, tendStation, tendWork } from './beasts.ts';
 import { drink } from './rumours.ts';
 import { ask, sit } from './trust.ts';
@@ -206,16 +208,20 @@ function apply(s: GameState, cmd: Command): boolean {
       if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
       const p = person(s, cmd.who);
       const burn = cmd.burn ?? (s.course?.to === cmd.to ? s.course.burn : 'cruise');
-      if (!p || !isBurn(burn) || courseRefused(s, cmd.to, burn)) return false;
-      return ordered(p, giveTask(plan, p, { kind: 'depart', station: 'helm', to: cmd.to, burn, doing: false }));
+      // Calling at the way stations (SPEC 10.10): as asked, else as plotted.
+      const stops = cmd.stops ?? (s.course?.to === cmd.to && !!s.course.stops);
+      if (!p || !isBurn(burn) || courseRefused(s, cmd.to, burn, stops)) return false;
+      return ordered(p, giveTask(plan, p, { kind: 'depart', station: 'helm', to: cmd.to, burn, doing: false, ...(stops ? { stops: true } : {}) }));
     }
     case 'plot':
       if (s.ship.docked === null || !isBurn(cmd.burn) || !routeBetween(s.sector, s.ship.docked, cmd.to)) return false;
-      s.course = { to: cmd.to, burn: cmd.burn };
+      s.course = cmd.stops ? { to: cmd.to, burn: cmd.burn, stops: true } : { to: cmd.to, burn: cmd.burn };
       return true;
     case 'unplot':
       s.course = null;
       return true;
+    case 'wayFuel':
+      return wayFuel(s, cmd.units);
     case 'burn':
       if (!s.flight || !isBurn(cmd.burn) || !manned(s, 'helm')) return false;
       s.flight.burn = cmd.burn;
@@ -290,6 +296,23 @@ function apply(s: GameState, cmd: Command): boolean {
       return inPort(s) && !s.wait && drink(s);
     case 'sit':
       return inPort(s) && !s.wait && Number.isInteger(cmd.who) && sit(s, cmd.who);
+    // The card table (SPEC 7.7).
+    case 'table':
+      return inPort(s) && !s.wait && Number.isInteger(cmd.stake) && sitDown(s, cmd.stake);
+    case 'deal':
+      return inPort(s) && deal(s);
+    case 'throwIn':
+      return inPort(s) && Array.isArray(cmd.cards) && throwIn(s, cmd.cards);
+    case 'read':
+      return inPort(s) && readSeat(s);
+    case 'play':
+      return inPort(s) && (cmd.answer === 'fold' || cmd.answer === 'stay' || cmd.answer === 'bet') && play(s, cmd.answer);
+    case 'getUp':
+      return getUp(s);
+    case 'lookOver':
+      return inPort(s) && lookOver(s);
+    case 'raid':
+      return inPort(s) && (cmd.answer === 'quiet' || cmd.answer === 'bribe') && answerRaid(s, cmd.answer);
     case 'ask':
       if (!inPort(s) || !Number.isInteger(cmd.who)) return false;
       if (cmd.what === 'credit') return Number.isInteger(cmd.sum) && contactLoan(s, cmd.who, cmd.sum!);

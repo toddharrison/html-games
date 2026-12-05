@@ -10,7 +10,9 @@ import { CONDITION_POINT, HOUR } from '../content/tuning.ts';
 import { FUEL_UNIT, RATION_UNIT, START_MONEY, START_RATIONS } from '../content/economy.ts';
 import { CLASSES } from '../content/ships/classes.ts';
 import { openDebt, principalFor } from './debt.ts';
-import { openMarkets, remember } from './market.ts';
+import { openTrade } from './fleet.ts';
+import { setOrbits } from './orbits.ts';
+import { remember } from './market.ts';
 import { emptyTally } from './money.ts';
 import { makeBoard } from './jobs.ts';
 import { freshXp } from './body.ts';
@@ -31,7 +33,7 @@ import { rumourDay } from './rumours.ts';
 import { RUMOUR } from '../content/living.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 17;
+export const SCHEMA = 24;
 
 export const CAPTAIN = 1;
 
@@ -47,9 +49,40 @@ export function sectorFor(setup: Setup): Sector {
   return JSON.parse(made[key]) as Sector;
 }
 
+/**
+ * Runs already made this session, by their whole form: the newest few, as text. A new game is a pure function
+ * of its form (most of its cost is the fleet's months of warm-up, SPEC 6.9.3), so a run started again from one
+ * form (a replay, a scene, a test) is a copy. A lookup only. `check` makes each again and compares (the tests'
+ * own check on this: `DEADHEAD_CHECK_GAMES=1 npm test`); a test that changes a table of numbers and then makes
+ * a game calls `forgetGames()` first.
+ */
+const games: { key: string; text: string }[] = [];
+const GAMES_KEPT = 8;
+export const gameCache = { on: true, check: false };
+export function forgetGames(): void {
+  games.length = 0;
+}
+
 /** A run from a setup (or a seed, on the preset) and its sector (made if not given). */
 export function newGame(from: Setup | string, given?: Sector): GameState {
   const setup: Setup = typeof from === 'string' ? presetSetup(from) : withHelp(JSON.parse(JSON.stringify(from)) as Setup);
+  if (given || !gameCache.on) return makeGame(setup, given);
+  const key = JSON.stringify(setup);
+  const i = games.findIndex((g) => g.key === key);
+  if (i >= 0) {
+    const hit = games[i]!;
+    if (gameCache.check && JSON.stringify(makeGame(setup)) !== hit.text) throw new Error(`a game made again from the form of ${setup.seed} differs: call forgetGames() after changing a table`);
+    games.splice(i, 1);
+    games.push(hit);
+    return JSON.parse(hit.text) as GameState;
+  }
+  const s = makeGame(setup);
+  games.push({ key, text: JSON.stringify(s) });
+  if (games.length > GAMES_KEPT) games.shift();
+  return s;
+}
+
+function makeGame(setup: Setup, given?: Sector): GameState {
   const sector: Sector = given ? (JSON.parse(JSON.stringify(given)) as Sector) : sectorFor(setup);
   const rng = makeStreams(setup.seed);
   // Another class starts from the sector's hull of that class in a lender's hands (SPEC 8.9, 4.5).
@@ -94,7 +127,12 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
     course: null,
     plan: null,
     wait: null,
+    table: null,
+    cardsDay: null,
     markets: [],
+    fleet: [],
+    shipping: [], raids: [], rushes: [], weather: [], orbits: { day0: 0, bodies: [], places: [] },
+    nextHull: 1,
     output: [],
     strikes: [],
     known: [],
@@ -162,7 +200,9 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
   // board is up (SPEC 4.5, 6.2, 7.1).
   giveQuirks(s);
   leaveFinds(s, plan);
-  openMarkets(s);
+  // The sky's motion starts from where everything lies today (SPEC 5.11.1).
+  setOrbits(s);
+  openTrade(s);
   openPost(s);
   signFirstJob(s);
   remember(s);

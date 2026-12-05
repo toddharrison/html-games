@@ -21,7 +21,7 @@ A sheet is a list of **charges**: an offence, a date, a severity 1–5, and whet
 
 | Severity | Offences |
 |---|---|
-| 1 | Unpaid fees, paperwork wrong, a licensed good without the permit |
+| 1 | Unpaid fees, paperwork wrong, a licensed good without the permit, gaming where it is against the law (7.7) |
 | 2 | Banned goods (small), unlicensed arms, a failed bribe |
 | 3 | Banned goods (a load), forged papers, running from an inspection, harbouring a wanted person, trading with the enemy in wartime (SPEC 5.9) |
 | 4 | Assault on an officer, a jailbreak, smuggling people |

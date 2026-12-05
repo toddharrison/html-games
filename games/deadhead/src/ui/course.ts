@@ -5,7 +5,10 @@
 import { BURN_ORDER, type Burn } from '../content/economy.ts';
 import { say } from '../content/text/text.ts';
 import { HOUR } from '../content/tuning.ts';
-import { estimate } from '../sim/course.ts';
+import { courseRefused, estimate, shipClass } from '../sim/course.ts';
+import { wayLanes, wayPrice } from '../sim/way.ts';
+import { FLEET } from '../content/fleet.ts';
+import { nearest } from '../sim/orbits.ts';
 import { nameAt } from '../sim/sector/tell.ts';
 import type { Command, GameState } from '../sim/state.ts';
 import { dateText } from './port.ts';
@@ -37,6 +40,8 @@ export function createCourseSlip(host: HTMLElement, command: (cmd: Command) => v
   const root = el('div', 'course-slip sheet', host);
   root.hidden = true;
   let burn: Burn = 'cruise';
+  /** Calling at the way stations (SPEC 10.10): as she last set it for this port, else whenever she can't cross without. */
+  let calling: boolean | null = null;
   let to = -1;
   let state: GameState | null = null;
 
@@ -65,11 +70,15 @@ export function createCourseSlip(host: HTMLElement, command: (cmd: Command) => v
         draw();
       });
     }
-    const e = estimate(s, from, to, burn);
-    if (!e) {
+    const plain = estimate(s, from, to, burn);
+    if (!plain) {
       el('p', '', root, say('course.noWay'));
       return;
     }
+    // The way stations on it (SPEC 10.10): she calls if she ticked it, or if she can't cross without and can with.
+    const stations = wayLanes(plain.route).length;
+    const call = stations > 0 && (calling ?? (plain.fuel > plain.fuelAboard && courseRefused(s, to, burn, true) !== 'why.tankShort'));
+    const e = call ? estimate(s, from, to, burn, undefined, true)! : plain;
     el('h3', '', root, say('course.legs'));
     const ul = el('ul', '', root);
     for (const leg of e.route.legs) {
@@ -78,8 +87,34 @@ export function createCourseSlip(host: HTMLElement, command: (cmd: Command) => v
       el('li', '', ul, (leg.kind === 'lane' ? say('course.legLane', { system: sys.name, days: Math.round(leg.hours / 24) }) : say('course.legSystem', { system: sys.name, hours: leg.hours })) + (what ? ` (${what})` : ''));
     }
     el('p', '', root, say('course.time', { helm: hoursText(e.helmDs), auto: hoursText(e.autoDs) }));
-    el('p', e.fuel > e.fuelAboard ? 'warn' : '', root, say('course.fuel', { need: e.fuel, have: e.fuelAboard }));
-    if (e.fuel > e.fuelAboard) el('p', 'warn', root, say('course.fuelShort'));
+    // Two ports of one system go round their star (SPEC 5.11.1): when they are next nearest, if it is worth waiting for.
+    const near = nearest(s, from, to);
+    if (near && near.hours * 10 <= near.now * 9) el('p', 'note', root, say('course.nearest', { days: near.days, hours: near.hours, now: near.now }));
+    if (stations) {
+      const label = el('label', 'way-call', root);
+      const box = el('input', '', label);
+      box.type = 'checkbox';
+      box.checked = call;
+      box.addEventListener('change', () => {
+        calling = box.checked;
+        draw();
+      });
+      el('span', '', label, ' ' + say('course.way', { n: stations, price: wayPrice(), hours: FLEET.bunkerStop }));
+    }
+    if (call) {
+      const tank = shipClass(s).tank;
+      const most = Math.max(...e.stretches);
+      const short = e.stretches[0]! > e.fuelAboard;
+      el('p', short || most > tank ? 'warn' : '', root, say('course.wayFuel', { first: e.stretches[0]!, have: e.fuelAboard, most, tank, fuel: e.fuel }));
+      if (most > tank) el('p', 'warn', root, say('course.tankShort'));
+      else if (short) el('p', 'warn', root, say('course.fuelShort'));
+      const buy = Math.max(0, e.fuel - e.fuelAboard);
+      el('p', 'note', root, buy ? say('course.wayBuy', { n: buy, sum: (buy * wayPrice()).toLocaleString('en-GB') }) : say('course.wayBuyNone'));
+      if (buy * wayPrice() > s.money) el('p', 'warn', root, say('course.wayCash'));
+    } else {
+      el('p', e.fuel > e.fuelAboard ? 'warn' : '', root, say('course.fuel', { need: e.fuel, have: e.fuelAboard }));
+      if (e.fuel > e.fuelAboard) el('p', 'warn', root, say(stations ? 'course.fuelShortWay' : 'course.fuelShort'));
+    }
     el('p', e.rations > e.rationsAboard ? 'warn' : '', root, say('course.rations', { need: e.rations, have: e.rationsAboard }));
     el('p', '', root, e.authorities.length ? say('course.authorities', { names: e.authorities.map((g) => nameAt(s.sector, `#g${g}`)).join(', ') }) : say('course.noAuthorities'));
     el('p', 'note', root, say('course.patrols'));
@@ -88,12 +123,12 @@ export function createCourseSlip(host: HTMLElement, command: (cmd: Command) => v
     }
     if (e.deadhead) el('p', 'deadhead', root, say('course.deadhead'));
     const row = el('div', 'button-row', root);
-    const plotted = s.course?.to === to && s.course.burn === burn;
+    const plotted = s.course?.to === to && s.course.burn === burn && !!s.course.stops === call;
     const plot = el('button', 'sign small', row, plotted ? say('course.plotted') : say('course.plot'));
     plot.disabled = plotted;
     plot.classList.toggle('hinted', !plotted && hinted(to));
     plot.addEventListener('click', () => {
-      command({ c: 'plot', to, burn });
+      command(call ? { c: 'plot', to, burn, stops: true } : { c: 'plot', to, burn });
       window.setTimeout(draw, 50);
     });
     if (s.course) {
@@ -113,6 +148,7 @@ export function createCourseSlip(host: HTMLElement, command: (cmd: Command) => v
       state = s;
       to = place;
       burn = s.course?.to === place ? s.course.burn : 'cruise';
+      calling = s.course?.to === place ? !!s.course.stops : null;
       root.hidden = false;
       draw();
     },

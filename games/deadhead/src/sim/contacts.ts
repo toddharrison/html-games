@@ -18,6 +18,7 @@ import { CONDITION_POINT, HOUR, MINUTE } from '../content/tuning.ts';
 import { learnFromCheck, skillOf } from './body.ts';
 import { fixture, fixturesOf, type Plan } from './deck.ts';
 import { manned, progressRate } from './flight.ts';
+import { hullName, hullOf, hullsNear } from './fleet.ts';
 import { addCharge, standingAt } from './law.ts';
 import { addLog } from './log.ts';
 import { moment } from './moments.ts';
@@ -120,7 +121,8 @@ function rollContacts(s: GameState): void {
   const r = s.rng.contacts;
   const sec = s.sector;
   const day = (pct: number) => chance(r, Math.max(0, Math.floor(pct * 100)), 24 * 100 * 100);
-  const busy = !!trouble(s) || !!s.boarding || !!s.fight || !!s.law.inspection || f.stage !== 'way' || s.adrift !== null;
+  // Nobody new comes up while she lies at a way station's pumps (SPEC 10.10).
+  const busy = !!trouble(s) || !!s.boarding || !!s.fight || !!s.law.inspection || f.stage !== 'way' || s.adrift !== null || !!f.along;
   const lane = at.lane >= 0 ? COMES.onLane : 100;
   const found: (() => void)[] = [];
   // Patrols: each government with a living port in the system (SPEC 13.1: the system's authority).
@@ -169,12 +171,17 @@ function rollContacts(s: GameState): void {
     if (port < 0 || s.law.registry > 0 || standingAt(s, port).sum < LAW.huntedAt || !day(COMES.hunters)) continue;
     found.push(() => comeOn(s, 'hunter', { cls: 'whippet', who: `#g${pol}`, polity: pol, wants: 'arrest', crew: 3, quality: 3 }));
   }
-  const trader = day(COMES.traders);
+  // Traders are the fleet's own hulls under way where she is (SPEC 6.9.5): the more of them, the likelier one passes in sight.
+  const passing = hullsNear(s, at);
+  const trader = day(COMES.traders * Math.min(3, passing.length));
   if (busy) return;
   // One at a time: the first that came (patrols, then pirates, collectors, hunters).
   const first = found[0];
   if (first) first();
-  else if (trader && !s.scope.contacts.some((c) => c.stage !== 'gone')) comeOn(s, 'trader', { cls: (['dray', 'bullock', 'whippet'] as const)[nextInt(r, 3)]! });
+  else if (trader && !s.scope.contacts.some((c) => c.stage !== 'gone')) {
+    const h = passing[nextInt(r, passing.length)]!;
+    comeOn(s, 'trader', { cls: h.cls, hull: h.id });
+  }
 }
 
 /** The report of a contact seen hours out (SPEC 10.7): the lapse stops, the paper waits (SPEC 18.6). */
@@ -202,7 +209,7 @@ function clearAlert(s: GameState): void {
 }
 
 /** Gone: given up, outrun, or left behind at a port's approach. A chase she got out of is an escape (a notable moment). */
-export function goneFrom(s: GameState, c: Contact, why: 'patience' | 'range' | 'approach' | 'cargo' | 'done'): void {
+export function goneFrom(s: GameState, c: Contact, why: 'patience' | 'range' | 'approach' | 'station' | 'cargo' | 'done'): void {
   const chased = c.stage === 'chase' || c.hailed >= 0;
   // Got away from a patrol that hailed her: running, either way (SPEC 13.5).
   if (why !== 'done' && why !== 'cargo' && c.kind === 'patrol' && c.hailed >= 0 && c.wants !== 'pass') ran(s, c);
@@ -277,6 +284,11 @@ export function contactStep(s: GameState, plan: Plan, dt: number): void {
       goneFrom(s, c, 'approach');
       continue;
     }
+    // Raiders and hunters won't come at her under a way station's lamps (SPEC 10.10): the law and collectors will.
+    if (s.flight?.along && (c.kind === 'pirate' || c.kind === 'hunter')) {
+      goneFrom(s, c, 'station');
+      continue;
+    }
     const v = closing(s, c);
     // Metres this step, from the time she has been on the scope, so action pace's tenths of a second add up.
     const since = s.time - c.t;
@@ -331,7 +343,9 @@ export function contactStep(s: GameState, plan: Plan, dt: number): void {
 function seen(s: GameState, c: Contact): void {
   c.seen = true;
   if (c.kind === 'trader') {
-    addLog(s, 'log.contact.trader', { who: whoSlot(c) });
+    const h = c.hull === undefined ? null : hullOf(s, c.hull);
+    if (h && h.to >= 0) addLog(s, h.lots.length ? 'log.contact.hull' : 'log.contact.hullLight', { ship: hullName(s, h), cls: `@class.${h.cls}`, from: `#l${h.at}`, to: `#l${h.to}`, good: h.lots.length ? `@good.${[...h.lots].sort((a, b) => b.tons - a.tons)[0]!.good}` : '' });
+    else addLog(s, 'log.contact.trader', { who: whoSlot(c) });
     return;
   }
   s.tally.contacts++;

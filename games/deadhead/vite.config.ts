@@ -93,5 +93,6 @@ export default defineConfig({
     // CI runs about 2.5x slower than a laptop (SPEC 17.6). Nothing in M0 comes near this; a slow test
     // still gets its own explicit timeout.
     testTimeout: 20000,
+    setupFiles: ['tests/setup.ts'],
   },
 });

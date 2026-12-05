@@ -4,7 +4,7 @@
 // swallowed. The store is passed in, so tests can use a stand-in.
 
 import type { Camera } from '../render/camera.ts';
-import { DESK_ITEMS, THINGS, WHERES } from '../ui/desk.ts';
+import { DESK_ITEMS, THINGS, WHERES, type Thing } from '../ui/desk.ts';
 import type { Layout } from '../ui/hud.ts';
 import { decodeSave, encodeSave, type Loaded } from '../sim/save.ts';
 import { withHelp, type Setup } from '../sim/setup.ts';
@@ -114,13 +114,13 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 
 /** The layout kept, or the default: a narrow window starts with both panels folded; a new run, the desk laid fresh. */
 export function loadLayout(store: Store | null, narrow: boolean, run: string): Layout {
-  const l: Layout = { left: narrow, right: narrow, log: false, crew: false, slip: false, postNote: false, contracts: false, papers: {}, desk: { run, things: {}, drawer: false } };
+  const l: Layout = { left: narrow, right: narrow, log: false, crew: false, slip: false, postNote: false, contracts: false, letter: -1, papers: {}, desk: { run, things: {}, drawer: false } };
   try {
     const text = store?.getItem(LAYOUT_KEY);
     if (!text) return l;
     const r = JSON.parse(text) as Partial<Layout>;
     for (const k of ['left', 'right', 'log', 'crew'] as const) if (typeof r[k] === 'boolean') l[k] = r[k];
-    for (const item of DESK_ITEMS) {
+    for (const item of [...DESK_ITEMS, 'letter'] as const) {
       const p = r.papers?.[item];
       if (p && num(p.x) && num(p.y)) l.papers[item] = { x: p.x, y: p.y };
     }
@@ -136,6 +136,20 @@ export function loadLayout(store: Store | null, narrow: boolean, run: string): L
         l.desk.things[id] = { where: t.where, x: t.x, y: t.y, z: t.z };
         if (t.sealed === true) l.desk.things[id].sealed = true;
         if (num(t.binned)) l.desk.things[id].binned = t.binned;
+      }
+      // Her post (ui/desk.ts): where each letter lies by its number, or that it has gone out with the bin.
+      if (num(r.letter) && Number.isInteger(r.letter) && r.letter >= 0) l.letter = r.letter;
+      if (d.letters && typeof d.letters === 'object') {
+        l.desk.letters = {};
+        for (const [n, t] of Object.entries(d.letters)) {
+          if (!/^\d+$/.test(n)) continue;
+          if (t === 'gone') l.desk.letters[n] = 'gone';
+          if (!t || typeof t !== 'object' || !WHERES.includes(t.where) || !num(t.x) || !num(t.y) || !num(t.z)) continue;
+          const kept: Thing = { where: t.where, x: t.x, y: t.y, z: t.z };
+          if (t.sealed === true) kept.sealed = true;
+          if (num(t.binned)) kept.binned = t.binned;
+          l.desk.letters[n] = kept;
+        }
       }
     }
   } catch {

@@ -7,10 +7,10 @@ import { describe, expect, it } from 'vitest';
 import { MAIL } from '../src/content/mail.ts';
 import { cargoTons, mailTons } from '../src/sim/course.ts';
 import { DAY } from '../src/content/tuning.ts';
-import { contractOffers, counter, endContract, letterHere, mailDay, sackRefused, sealRespected, mailMonth, mailRate, mailRefused, moveName, postName, postOf, postOfficeAt, postReach, sackRoom, signContract, takeMail, tieOf } from '../src/sim/mail.ts';
+import { contractOffers, counter, endContract, handed, landMail, letterHere, loadMail, mailDay, sackRefused, sealRespected, mailMonth, mailRate, mailRefused, moveName, postName, postOf, postOfficeAt, postReach, sackRoom, signContract, takeMail, tieOf } from '../src/sim/mail.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { settle } from '../src/sim/jobs.ts';
-import { byTraffic, newsHere, systemDays } from '../src/sim/port.ts';
+import { byTraffic, carryNews, newsHere, systemDays } from '../src/sim/port.ts';
 import { collectPost, postLetter } from '../src/sim/debt.ts';
 import { shipClass } from '../src/sim/course.ts';
 import { goAshore } from './helpers.ts';
@@ -25,15 +25,15 @@ import { deckKey, shipLook } from '../src/render/deck.ts';
 import { layoutDecks } from '../src/render/layout.ts';
 import { getPlan } from '../src/sim/plans.ts';
 import { hashValue } from '../src/sim/hash.ts';
-import type { GameState } from '../src/sim/state.ts';
+import type { GameState, Hull } from '../src/sim/state.ts';
 import { newGame, SCHEMA } from '../src/sim/newGame.ts';
 import { portOf } from '../src/sim/port.ts';
 import { STREAMS } from '../src/sim/rng.ts';
 
 describe('the mail: state and posts', () => {
-  it('a new run has its own stream, schema 17, and nothing of hers in the mail yet', () => {
+  it('a new run has its own stream, schema 23, and nothing of hers in the mail yet', () => {
     const s = newGame('mail-1');
-    expect(SCHEMA).toBe(17);
+    expect(SCHEMA).toBe(24);
     expect(STREAMS).toContain('mail');
     expect(s.ship.mail).toEqual([]);
     expect(s.mailContracts).toEqual([]);
@@ -124,7 +124,7 @@ describe('the mail posted by the sector\'s ties (SPEC 7.6)', () => {
     expect(checked).toBeGreaterThan(0);
   });
 
-  it('other ships carry a share each day and nothing waits past stale', () => {
+  it('nothing waits past stale; a hull sailing takes the sacks going her way and lands them (SPEC 6.9.6)', () => {
     const s = newGame('mail-8');
     const h = s.mail.reduce((m, x) => (x.n > m.n ? x : m));
     const days = postReach(s.sector).find((r) => r.from === h.from)!.list.find((r) => r.to === h.to)!.days;
@@ -132,9 +132,20 @@ describe('the mail posted by the sector\'s ties (SPEC 7.6)', () => {
     h.t = s.time - 100 * DAY;
     mailDay(s);
     const after = s.mail.find((x) => x.from === h.from && x.to === h.to)!;
-    expect(after.n).toBeLessThan(1000);
-    expect(after.n).toBeGreaterThan(800);
+    // Nobody takes a share by the day: it waits for a hull.
+    expect(after.n).toBeGreaterThanOrEqual(1000);
     expect(after.t).toBe(s.time - days * MAIL.staleTimes * DAY);
+    const hull: Hull = { ...s.fleet[0]!, at: h.from, to: h.to, sacks: [] };
+    loadMail(s, hull);
+    expect(s.mail.some((x) => x.from === h.from && x.to === h.to)).toBe(false);
+    expect(hull.sacks.find((k) => k.to === h.to)!.n).toBe(after.n);
+    // Sacks for further on are posted on at the port she lands them.
+    const onward = hull.sacks.filter((k) => k.to !== h.to);
+    const before = onward.map((k) => s.mail.find((x) => x.from === h.to && x.to === k.to)?.n ?? 0);
+    landMail(s, hull, h.to);
+    expect(hull.sacks).toEqual([]);
+    onward.forEach((k, i) => expect(s.mail.find((x) => x.from === h.to && x.to === k.to)!.n).toBe(before[i]! + k.n));
+    expect(s.mail.some((x) => x.from === h.to && x.to === h.to)).toBe(false);
   });
 
   it('the same seed posts the same mail', () => {
@@ -194,6 +205,33 @@ describe('the post office and carrying mail (SPEC 7.6)', () => {
     expect(mailRefused(s, row.to, 1)).toBe('why.postRefuses');
     s.ship.docked = null;
     expect(mailRefused(s, row.to, 1)).toBe('why.noPost');
+  });
+
+  it('the clerk hands a stranger a share of the pile, a good name all of it, and a signed run every sack (Q71)', () => {
+    const { s, row } = atCounter('tour-64', 20);
+    const here = s.ship.docked!;
+    const post = postOf(s, here);
+    const share = (name: number) => Math.max(Math.min(row.n, MAIL.hand.least), Math.floor((row.n * Math.min(100, Math.max(0, MAIL.hand.stranger + MAIL.hand.perPoint * name))) / 100));
+    expect(row.n).toBeGreaterThanOrEqual(20);
+    expect(row.hand).toBe(share(0));
+    expect(row.hand).toBeLessThan(row.n);
+    expect(mailRefused(s, row.to, row.hand + 1)).toBe('why.postName');
+    // Her share is of the pile as she found it: taking some and asking again gets no more.
+    expect(applyCommand(s, { c: 'mail', to: row.to, n: 1 })).toBe(true);
+    expect(handed(s, here, row.to)).toBe(share(0) - 1);
+    expect(applyCommand(s, { c: 'mail', to: row.to, n: share(0) - 1 })).toBe(true);
+    expect(handed(s, here, row.to)).toBe(0);
+    expect(mailRefused(s, row.to, 1)).toBe('why.postName');
+    // A better name, more of it; a good one, the pile.
+    moveName(s, post, 10);
+    expect(handed(s, here, row.to)).toBe(share(10) - share(0));
+    moveName(s, post, MAIL.name.good - 10);
+    expect(handed(s, here, row.to)).toBe(row.n - share(0));
+    // A poor name gets a ton's worth and no more; a signed run, every sack whatever her name.
+    moveName(s, post, -MAIL.name.good - 10);
+    expect(handed(s, here, row.to)).toBe(Math.max(0, MAIL.hand.least - share(0)));
+    s.mailContracts.push({ id: s.nextId++, post, from: row.to, to: here, retainer: MAIL.contract.retainer, since: s.time, out: false, back: false, missed: 0 });
+    expect(handed(s, here, row.to)).toBe(row.n - share(0));
   });
 
   it('delivered on time: full pay and her name up; late: part pay and down; lost: nothing and down more', () => {
@@ -342,6 +380,8 @@ describe('the mail carries the news (SPEC 7.6)', () => {
     expect(takeMail(s, to, 1)).toBe(true);
     const j = s.contracts[s.contracts.length - 1]!;
     s.time += 60 * DAY;
+    // A hull that left after it happened got there first (SPEC 6.9.6).
+    carryNews(s, s.ship.docked!, s.time - 30 * DAY, to, s.time - 10 * DAY);
     s.ship.docked = to;
     settle(s, j);
     expect(s.news.find((x) => x.entry === entry)!.brought).toBeUndefined();

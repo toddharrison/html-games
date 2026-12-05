@@ -18,9 +18,10 @@ The same as Snowline: TypeScript 7, Vite 8 (`base: './'`), Vitest 5, fast-check 
 ## 17.3 Determinism
 In `sim/` and `content/`:
 - No `Math.random`, `Date`, or `performance`. No `Math.sin/cos/tan/pow/exp/log/sqrt`-family calls or `**`, whose results can differ between engines; use integer arithmetic, lookup tables, and piecewise-linear curves, with any shared helpers in `sim/math.ts`.
-- Randomness comes from **named streams** in `sim/rng.ts`, each seeded from the run's seed and its name, each with its state in `GameState`: `geography`, `history`, `names`, `economy`, `politics`, `crew`, `faults`, `events.transit`, `events.port`, `law`, `fights`, `rumours`, `banter`, and others as needed. A system rolls only on its own stream, so adding a roll in one never changes another.
+- Randomness comes from **named streams** in `sim/rng.ts`, each seeded from the run's seed and its name, each with its state in `GameState`: `geography`, `history`, `names`, `economy`, `politics`, `crew`, `faults`, `events.transit`, `events.port`, `law`, `fights`, `rumours`, `banter`, and others as needed (`cards` is the card table's, 7.7). A system rolls only on its own stream, so adding a roll in one never changes another.
 - Process entities in ID order. Never let logic depend on `Set`, `Map`, or object key order.
 - `GameState` is plain JSON data: no classes, functions, or cycles.
+- **What is remembered between steps outside `GameState` may only be what the state alone gives**, whenever it is asked for: a lookup kept in a module (routes, reaches, a plan's links) is keyed by everything it is worked out from. A game loaded from a save starts with nothing remembered and must go the same way as one played straight through (`tests/golden.test.ts`: a made game and its copy). Routes use the hours as last reckoned (`Sector.distances`, `Sector.approaches`), never the day's positions.
 - The step length is fixed (SPEC 4.3); the frame rate never reaches the sim.
 - `tests/determinism-guard.test.ts` scans `sim/` and `content/` for the banned calls and gates the deploy.
 
@@ -41,6 +42,7 @@ If a run outgrows `localStorage`, move it to an IndexedDB database named `deadhe
 
 ## 17.6 Testing
 - `npm test` runs in CI and gates every game's deploy: deterministic and under 30 s. **The CI runner is about 2.5× slower than a laptop: any test over about a second gets an explicit timeout.**
+- **A new game is slow too** (its fleet plays 120 days before she arrives, SPEC 6.9.3): `newGame` keeps the last eight games made, as text, by their whole form, and hands out copies (`gameCache`; `forgetGames()` for a test that changes a table of numbers and then makes a game). `DEADHEAD_CHECK_GAMES=1 npm test` makes every game again and fails where a copy differs. The longest suites are split into files that run side by side (`scenes.N.test.ts` from `tests/scenesSuite.ts`, the three bots, the years' decade). `npm test` is about 27 s on a laptop (it was 50 s).
 - Sector generation is slow by design (SPEC 5.2.7): tests build small sectors with short histories, and one full-length generation runs with an explicit timeout (SPEC 5.2.9).
 - Unit tests per system; property tests (fast-check) for generation (SPEC 5.7's rules over many seeds) and for invariants (money and cargo are conserved, nobody is in two places, prices stay positive).
 - The determinism guard (17.3), golden replays (17.4), the originality test (SPEC 3.4), the event walk (SPEC 14.1).

@@ -3,7 +3,7 @@
 // rock off the hull with nobody at the helm, cover (the scope's sight cut both ways), comms dead in a field.
 // Integer maths only (SPEC 17.3). The regions she is in are kept on the flight, looked at each hour.
 
-import { REGIONS, TRANSIT } from '../content/sky.ts';
+import { REGIONS, TRANSIT, WEATHER } from '../content/sky.ts';
 import { CONDITION_POINT } from '../content/tuning.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import { routeBetween, type Leg } from './course.ts';
@@ -17,6 +17,7 @@ import { inRegion } from './sector/sky.ts';
 import type { Region } from './sector/types.ts';
 import { part, wear } from './ship.ts';
 import type { GameState } from './state.ts';
+import { flareIn } from './weather.ts';
 import { UNITS_PER_TENTH_DAY } from './upkeep.ts';
 
 /** The leg of the course she is on and the hours run into it, or null if not under way. */
@@ -68,7 +69,10 @@ export function coverNow(s: GameState): number {
 
 /** Is she in a dead star's field (SPEC 5.10.5: the comms dead)? */
 export function inField(s: GameState): boolean {
-  return regionsNow(s).some((g) => g.kind === 'field');
+  if (regionsNow(s).some((g) => g.kind === 'field')) return true;
+  // A flare season kills the radio in its system as a field does (SPEC 5.11.2).
+  const at = s.weather.length ? mapPoint(s) : null;
+  return !!at && at.lane < 0 && flareIn(s, at.system);
 }
 
 const kindSlot = (g: Region) => `@sky.kind.${g.kind}`;
@@ -109,9 +113,11 @@ export function skyHours(s: GameState, plan: Plan, hours: number): void {
   const sys = s.sector.systems[p.system]!;
   const star = sys.star;
   const flare = star ? star.flare + (star.pulsing ? 1 : 0) : 0;
+  // In a flare season (SPEC 5.11.2) they come thick.
+  const season = flareIn(s, p.system) ? WEATHER.flare.times : 1;
   const rocks = sys.bodies.some((b) => TRANSIT.scrape.rocks.includes(s.sector.bodies[b]!.kind));
   for (let h = 0; h < hours; h++) {
-    if (flare > 0 && chance(s.rng.hazards, flare * TRANSIT.flare.perDay, 2400)) {
+    if (flare > 0 && chance(s.rng.hazards, flare * TRANSIT.flare.perDay * season, 2400)) {
       for (const [id, tenths] of Object.entries(TRANSIT.flare.wear)) wear(part(s, id as ComponentId), (tenths * CONDITION_POINT) / 10);
       for (const q of outside) harm(s, q, TRANSIT.flare.harm);
       addLog(s, 'log.flare');

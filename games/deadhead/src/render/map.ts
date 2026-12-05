@@ -3,7 +3,9 @@
 // stands, so the generation screen can draw a history being made. A chart on worn paper-green glass.
 // Every owner's colour comes with its name in the key, and every port's approach has its own mark.
 
+import { FLEET } from '../content/fleet.ts';
 import { say } from '../content/text/text.ts';
+import type { HullMark } from '../sim/fleet.ts';
 import type { Route } from '../sim/course.ts';
 import { zoneOf } from '../sim/sector/geography.ts';
 import type { Approach, Sector } from '../sim/sector/types.ts';
@@ -20,6 +22,19 @@ const TEXT_DIM = 'rgba(201, 226, 196, 0.55)';
 const FREE = '#b8b2a0';
 const HOVER = 'rgba(255, 240, 200, 0.9)';
 const HERE = '#f0a43a';
+/** Water the bands have been working (SPEC 6.9.7): dried-blood red, heavier where masters won't go. */
+const RAIDED = 'rgba(232, 58, 48, 0.95)';
+/** Robberies of late that make masters shun a stretch (content/fleet.ts RAIDS.shunAt, passed in by the panel). */
+export interface RaidMarks {
+  counts: Record<string, number>;
+  shunAt: number;
+  /** Systems under blockade (SPEC 6.9.8): ringed in chalk white. */
+  blockaded: readonly number[];
+  /** Systems with a rush on (SPEC 6.9.9): a gold spark over them. */
+  rush: readonly number[];
+}
+const RUSH_GOLD = '#f2c94c';
+const BLOCKADE = 'rgba(240, 236, 220, 0.9)';
 /** The laid-in course (SPEC 10.1): a pencil line in chinagraph amber. */
 const COURSE = 'rgba(244, 196, 96, 0.95)';
 const SLOW = 'rgba(170, 132, 84, 0.85)';
@@ -169,7 +184,121 @@ function glass(ctx: Ctx, w: number, h: number): void {
   }
 }
 
-export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover?: number; here?: number; showUncharted?: boolean; course?: Charted | null } = {}): SectorFrame {
+/** A hull's mark on a chart: where, which way she heads, and who. */
+export interface HullPoint {
+  mark: HullMark;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+}
+
+const HULL_SIZE = { whippet: 3.6, dray: 4.6, bullock: 6 } as const;
+const HULL_INK = '#f0e2c0';
+
+/** A small dart heading the way she goes: filled with cargo aboard, hollow in ballast; ringed when the pointer is on her. */
+function hullDart(ctx: Ctx, p: HullPoint, hover: boolean): void {
+  const r = HULL_SIZE[p.mark.cls];
+  const len = Math.hypot(p.dx, p.dy) || 1;
+  const ux = p.dx / len;
+  const uy = p.dy / len;
+  ctx.beginPath();
+  ctx.moveTo(p.x + ux * r * 1.5, p.y + uy * r * 1.5);
+  ctx.lineTo(p.x - ux * r - uy * r * 0.8, p.y - uy * r + ux * r * 0.8);
+  ctx.lineTo(p.x - ux * r * 0.4, p.y - uy * r * 0.4);
+  ctx.lineTo(p.x - ux * r + uy * r * 0.8, p.y - uy * r - ux * r * 0.8);
+  ctx.closePath();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = HULL_INK;
+  ctx.fillStyle = p.mark.tons > 0 ? HULL_INK : 'rgba(20, 24, 22, 0.85)';
+  ctx.globalAlpha = hover ? 1 : 0.82;
+  ctx.fill();
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  if (!hover) return;
+  ctx.strokeStyle = HOVER;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r * 2 + 3, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+/** Where the hulls on the lanes are drawn on the sector chart (SPEC 6.9.5): along their lane, keeping to the right of it. */
+/** A way station's mark (SPEC 10.10): a small brass lamp on the lane. The chart and its key draw it. */
+export function wayMark(ctx: Ctx, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.lineTo(x + r, y);
+  ctx.lineTo(x, y + r);
+  ctx.lineTo(x - r, y);
+  ctx.closePath();
+  ctx.fillStyle = '#e0a84a';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(20, 14, 8, 0.9)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+export function sectorHulls(s: Sector, f: SectorFrame, marks: readonly HullMark[]): HullPoint[] {
+  const out: HullPoint[] = [];
+  for (const mark of marks) {
+    const w = mark.where;
+    if (w.lane < 0 || s.lanes[w.lane]!.charted < 0) continue;
+    const a = s.systems[w.a]!;
+    const b = s.systems[w.b]!;
+    const ax = f.ox + a.x * f.scale;
+    const ay = f.oy + a.y * f.scale;
+    const dx = f.ox + b.x * f.scale - ax;
+    const dy = f.oy + b.y * f.scale - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    // Clear of the systems' rings at each end.
+    const t = 0.1 + (w.along / 1000) * 0.8;
+    out.push({ mark, x: ax + dx * t - (dy / len) * 6, y: ay + dy * t + (dx / len) * 6, dx, dy });
+  }
+  return out;
+}
+
+/** Where the hulls crossing a system are drawn on its chart: between the ports and beacons they run between. */
+export function systemHulls(s: Sector, system: number, f: SystemFrame, marks: readonly HullMark[]): HullPoint[] {
+  const ports = portPositions(s, system, f);
+  const point = (p: { place: number; lane: number }) => {
+    if (p.place >= 0) {
+      const q = ports.find((x) => x.place === p.place);
+      return q ? ([q.x - 12, q.y + 10] as const) : null;
+    }
+    const b = s.systems[system]!.beacons.find((x) => x.lane === p.lane);
+    return b ? ([f.cx + b.x * f.scale, f.cy + b.y * f.scale] as const) : null;
+  };
+  const out: HullPoint[] = [];
+  for (const mark of marks) {
+    const w = mark.where;
+    if (w.lane >= 0 || w.a !== system) continue;
+    const a = point(w.from);
+    const b = point(w.to);
+    if (!a || !b) continue;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    out.push({ mark, x: a[0] + (dx * w.along) / 1000 - (dy / len) * 5, y: a[1] + (dy * w.along) / 1000 + (dx / len) * 5, dx, dy });
+  }
+  return out;
+}
+
+/** The hull under a point on a chart, or null. */
+export function hullAt(points: readonly HullPoint[], px: number, py: number): HullPoint | null {
+  let best: HullPoint | null = null;
+  let bestD = 10 * 10;
+  for (const p of points) {
+    const d = (p.x - px) * (p.x - px) + (p.y - py) * (p.y - py);
+    if (d < bestD) {
+      best = p;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover?: number; here?: number; showUncharted?: boolean; course?: Charted | null; hulls?: readonly HullMark[]; hoverHull?: number; raids?: RaidMarks } = {}): SectorFrame {
   const f = sectorFrame(w, h);
   glass(ctx, w, h);
   const at = (x: number, y: number) => [f.ox + x * f.scale, f.oy + y * f.scale] as const;
@@ -191,6 +320,18 @@ export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover
     ctx.lineTo(bx, by);
     ctx.stroke();
     ctx.setLineDash([]);
+    const raids = l.charted >= 0 ? (o.raids?.counts[`l${l.id}`] ?? 0) : 0;
+    if (raids > 0) {
+      // Raided of late (SPEC 6.9.7): dashes of red along it, heavy where masters won't go.
+      ctx.strokeStyle = RAIDED;
+      ctx.lineWidth = raids >= o.raids!.shunAt ? 5 : 2.5;
+      ctx.setLineDash(raids >= o.raids!.shunAt ? [7, 7] : [2, 9]);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     if (l.charted >= 0) {
       // Its slow going (SPEC 5.10.5): the stretches through dark and dust, hatched brown.
       ctx.strokeStyle = SLOW;
@@ -209,6 +350,8 @@ export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover
       ctx.textAlign = 'center';
       const more = (l.slow ?? 0) + (l.bend ?? 0);
       ctx.fillText(more > 0 ? say('map.daysSlow', { n: l.days, more }) : say('map.days', { n: l.days }), (ax + bx) / 2, (ay + by) / 2 - 4);
+      // Its way station (SPEC 10.10): a lamp half way over.
+      if (FLEET.wayStations) wayMark(ctx, (ax + bx) / 2, (ay + by) / 2, 4);
     }
   }
   // The laid-in course, system to system, under the systems; its marks go over them.
@@ -232,6 +375,39 @@ export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover
     ctx.beginPath();
     ctx.arc(x, yy, r, 0, Math.PI * 2);
     ctx.stroke();
+    const raids = o.raids?.counts[`y${y.id}`] ?? 0;
+    if (raids > 0) {
+      ctx.strokeStyle = RAIDED;
+      ctx.lineWidth = raids >= o.raids!.shunAt ? 4 : 2;
+      ctx.setLineDash(raids >= o.raids!.shunAt ? [7, 7] : [2, 9]);
+      ctx.beginPath();
+      ctx.arc(x, yy, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (o.raids?.rush.includes(y.id)) {
+      // A rush: a four-pointed spark, up and to the right of the system.
+      const sx = x + r + 6;
+      const sy = yy - r - 6;
+      ctx.fillStyle = RUSH_GOLD;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const rad = k % 2 === 0 ? 7 : 2.2;
+        const a = (k * Math.PI) / 4 - Math.PI / 2;
+        ctx.lineTo(sx + Math.cos(a) * rad, sy + Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (o.raids?.blockaded.includes(y.id)) {
+      ctx.strokeStyle = BLOCKADE;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath();
+      ctx.arc(x, yy, r + 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     if (y.star) drawStar(ctx, y.star, x, yy, Math.max(2, starSize(y.star) * 1.6));
     else {
       ctx.fillStyle = '#f3e7b8';
@@ -266,6 +442,8 @@ export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover
     ctx.font = `bold ${Math.max(11, Math.round(13 * f.scale * 1.3))}px ui-sans-serif, sans-serif`;
     ctx.fillText(y.name, x, yy + r * 2.2 + 10);
   }
+  // The sector's shipping, where it is today (SPEC 6.9.5).
+  for (const p of sectorHulls(s, f, o.hulls ?? [])) hullDart(ctx, p, p.mark.hull === o.hoverHull);
   if (o.course) courseMarks(ctx, coursePts, o.course.along > 0 ? o.course.along : null, r * 1.9 + 4);
   return f;
 }
@@ -330,7 +508,7 @@ export function portAt(s: Sector, system: number, f: SystemFrame, px: number, py
   return best;
 }
 
-export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: number, o: { hover?: number; here?: number; course?: Charted | null } = {}): SystemFrame {
+export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: number, o: { hover?: number; here?: number; course?: Charted | null; hulls?: readonly HullMark[]; hoverHull?: number } = {}): SystemFrame {
   const f = systemFrame(w, h);
   glass(ctx, w, h);
   const sys = s.systems[system]!;
@@ -422,6 +600,8 @@ export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: nu
     ctx.fillText(p.names[p.names.length - 1]!.name, q.x + 10, q.y + 4);
     ctx.font = '11px ui-sans-serif, sans-serif';
   }
+  // The hulls crossing the system today (SPEC 6.9.5).
+  for (const p of systemHulls(s, system, f, o.hulls ?? [])) hullDart(ctx, p, p.mark.hull === o.hoverHull);
   return f;
 }
 

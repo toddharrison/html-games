@@ -40,6 +40,7 @@ export function contractSlip(parent: HTMLElement, s: GameState, j: Job): HTMLEle
   const trip = r ? say('jobs.trip', { days: (r.hours / 24).toFixed(1) }) : '';
   el('div', '', slip, say('jobs.terms', { pay: marks(j.pay), deadline: dateOf(s, j.deadline), days: Math.floor((j.deadline - s.time) / DAY), trip }));
   if (j.penalty) el('div', 'note', slip, say('jobs.penalty', { penalty: marks(j.penalty) }));
+  if (j.danger) el('div', 'note danger', slip, say('jobs.danger', { n: j.danger }));
   el('div', 'note', slip, sayIn(s, 'jobs.giver', { giver: j.giver }));
   return slip;
 }

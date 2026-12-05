@@ -273,11 +273,13 @@ describe('papers and hiding places (SPEC 13.7)', () => {
     expect(applyCommand(s, { c: 'compartment', grade: 2 })).toBe(true);
     expect(s.ship.compartments).toEqual([{ tons: COMPARTMENT.tons, grade: 2 }]);
     for (let n = 0; n < 2e6 && s.wait !== null; n++) step(s);
-    s.ship.cargo.push({ good: 'ore', tons: 4, job: -1, cost: 10 });
-    expect(applyCommand(s, { c: 'stow', who: 1, good: 'ore', tons: 7, into: 0 })).toBe(false);
-    expect(applyCommand(s, { c: 'stow', who: 1, good: 'ore', tons: 4, into: 0 })).toBe(true);
+    // A good the first job isn't carrying, so the lot stowed is hers.
+    const good = s.ship.cargo.some((l) => l.good === 'ore') ? 'grain' : 'ore';
+    s.ship.cargo.push({ good, tons: 4, job: -1, cost: 10 });
+    expect(applyCommand(s, { c: 'stow', who: 1, good, tons: 7, into: 0 })).toBe(false);
+    expect(applyCommand(s, { c: 'stow', who: 1, good, tons: 4, into: 0 })).toBe(true);
     for (let n = 0; n < 2e6 && (s.people[0]!.task?.kind === 'stow' || s.wait !== null); n++) step(s);
-    expect(s.ship.cargo.find((l) => l.good === 'ore')).toMatchObject({ tons: 4, hidden: 0 });
+    expect(s.ship.cargo.find((l) => l.good === good)).toMatchObject({ tons: 4, hidden: 0 });
     // The stow went through the plan's tie-downs.
     expect(getPlan(s.ship.plan).fixtures.some((f) => f.kind === 'tiedown')).toBe(true);
   }, 10000);

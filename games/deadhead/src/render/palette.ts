@@ -87,5 +87,6 @@ export function rgb([r, g, b]: [number, number, number], shade = 0): string {
   return `rgb(${f(r)}, ${f(g)}, ${f(b)})`;
 }
 
-export const STENCIL = '"Stencil Std", Stencil, "Big Caslon", Impact, "Arial Narrow", sans-serif';
+/** Painted and printed headings: wood type (ui/style.css `--stencil`). */
+export const STENCIL = 'Superclarendon, "Clarendon BT", "Clarendon LT Std", Clarendon, Rockwell, "Roboto Slab", "Bookman Old Style", "Big Caslon", Georgia, serif';
 export const TYPEWRITER = '"American Typewriter", "Courier Prime", "Courier New", ui-monospace, monospace';

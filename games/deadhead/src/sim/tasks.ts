@@ -319,7 +319,7 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
       t.doing = true;
       if (t.kind === 'depart') {
         p.task = { kind: 'man', station: t.station, doing: true };
-        if (!courseRefused(s, t.to, t.burn)) startFlight(s, t.to, t.burn);
+        if (!courseRefused(s, t.to, t.burn, !!t.stops)) startFlight(s, t.to, t.burn, !!t.stops);
         return;
       }
       if (t.kind === 'door') {
@@ -483,7 +483,7 @@ export function stationChoices(s: GameState, plan: Plan, id: string): Choice[] {
   if (st.kind === 'helm') {
     const out: Choice[] = [{ act: 'man', ok: true }];
     if (s.course && s.ship.docked !== null) {
-      const why = courseRefused(s, s.course.to, s.course.burn);
+      const why = courseRefused(s, s.course.to, s.course.burn, !!s.course.stops);
       out.push({ act: 'depart', to: s.course.to, ok: !why, ...(why ? { why } : {}), plotted: true });
     }
     for (const to of destinations(s)) if (to !== s.course?.to) out.push({ act: 'depart', to, ok: !courseRefused(s, to, 'cruise'), ...(courseRefused(s, to, 'cruise') ? { why: courseRefused(s, to, 'cruise')! } : {}) });

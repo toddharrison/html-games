@@ -12,7 +12,7 @@ import { fillWatchBill } from '../sim/planner.ts';
 import { supplyOffer } from '../sim/port.ts';
 import type { Command, GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
-import { answerForm, answerLaw, answerReport, troubleshoot } from './trouble.ts';
+import { answerChit, answerForm, answerLaw, answerReport, troubleshoot } from './trouble.ts';
 import { lawWaiting } from '../sim/inspection.ts';
 
 export interface Player {
@@ -28,8 +28,8 @@ export interface Player {
   carryOn(done: () => boolean, max?: number): void;
   /** Walk the captain to the airlock: ashore. */
   goAshore(): void;
-  /** At the helm, plot a course, cast off, chalk up the watch bill ("fill it for me"), and go to lapse. */
-  castOff(to: number, burn?: Burn): void;
+  /** At the helm, plot a course (`stops`: calling at the way stations), cast off, chalk up the watch bill ("fill it for me"), and go to lapse. */
+  castOff(to: number, burn?: Burn, stops?: boolean): void;
   /** Cast off for `to` and carry on until she is docked there, the captain awake. */
   sail(to: number): void;
   /** In port: pass time (the dock office) until game time `t`, answering what comes. */
@@ -74,6 +74,11 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
           if (!answerLaw({ s, issue: p.issue, tick: () => step(s) })) step(s);
           else if (s.flight && !lawWaiting(s) && !s.event && s.alerts.length === 0 && s.scope.slip < 0) p.issue({ c: 'pace', pace: 'lapse' });
         }
+        else if (s.flight?.along?.chit) {
+          // Alongside a way station (SPEC 10.10): the chit signed, then on with the plan.
+          answerChit(p);
+          if (!s.event && s.alerts.length === 0) p.issue({ c: 'pace', pace: 'lapse' });
+        }
         else if (s.alerts.length > 0) fix();
         else step(s);
       }
@@ -86,11 +91,11 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
       // A delivery made ashore (the first job, SPEC 4.5.1): its receipt signed.
       p.carryOn(() => !lawWaiting(s) && !s.event);
     },
-    castOff(to, burn = 'cruise') {
+    castOff(to, burn = 'cruise', stops = false) {
       const atHelm = () => s.people[0]!.task?.kind === 'man' && s.people[0]!.task.station === 'helm' && s.people[0]!.task.doing;
       p.must({ c: 'man', who: CAPTAIN, station: 'helm' });
       p.until(atHelm, 50000);
-      p.must({ c: 'plot', to, burn });
+      p.must(stops ? { c: 'plot', to, burn, stops } : { c: 'plot', to, burn });
       p.must({ c: 'depart', who: CAPTAIN, to });
       p.until(() => s.flight !== null, 50000);
       // The watch bill as the planner's "fill it for me" chalks it: the trip on the autopilot, a row each.

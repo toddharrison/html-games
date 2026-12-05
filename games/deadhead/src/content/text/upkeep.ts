@@ -123,6 +123,7 @@ export const UPKEEP_TEXT: Record<string, string> = {
   'why.noCollar': 'Her docking collar is dead: she can\'t seal to a station.',
   'why.inYard': 'The yard has her until the work is done.',
   'why.someoneOutside': 'Not with someone outside the hull.',
+  'why.storm': 'A storm over that port: no entry until it blows out.',
   'why.outsideFlight': 'Outside: a job for a suit under way, or from the gantry in port.',
   'task.maintain': 'Maintaining {part}.',
   'task.maintainGoing': 'On the way to maintain {part}.',

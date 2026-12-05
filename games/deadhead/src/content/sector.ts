@@ -101,6 +101,12 @@ export const POLITICS = {
   taxLow: 6,
   /** Chance in 100 a year a polity acts on a law. */
   legislate: 18,
+  /**
+   * The card tables (SPEC 5.3, 7.7): a law on gaming stands this many years before it can change again; a
+   * congregation this strong whose liquor ban has stood `afterLiquor` years has the tables shut too; a rising
+   * crushed within `afterRising` years shuts them. No roll: each change follows its cause.
+   */
+  gaming: { years: 8, congregation: 30, afterLiquor: 4, afterRising: 3 },
   /** Mood below this, with people enough, may rise. */
   riseMood: -50,
   risePop: 3000,
@@ -198,15 +204,17 @@ export const POLITY_KINDS: Record<string, {
   goods: Record<string, 'licensed' | 'banned'>;
   arms: 'open' | 'concealed' | 'none';
   guns: 'free' | 'permit' | 'forbidden';
+  /** SPEC 5.3, 7.7: the card tables at its founding. The history shuts and opens them after (`POLITICS.gaming`). */
+  gaming: 'legal' | 'banned';
 }> = {
-  federation: { strictness: 2, corruption: 2, tax: 12, succession: 'election', goods: { narcotics: 'banned', arms: 'licensed' }, arms: 'concealed', guns: 'permit' },
-  league: { strictness: 1, corruption: 2, tax: 8, succession: 'election', goods: { narcotics: 'licensed' }, arms: 'open', guns: 'free' },
-  charter: { strictness: 3, corruption: 2, tax: 15, succession: 'board', goods: { narcotics: 'banned', arms: 'licensed' }, arms: 'none', guns: 'permit' },
-  junta: { strictness: 4, corruption: 3, tax: 16, succession: 'officer', goods: { arms: 'banned', narcotics: 'banned', liquor: 'licensed' }, arms: 'none', guns: 'forbidden' },
-  congregation: { strictness: 4, corruption: 1, tax: 10, succession: 'elders', goods: { liquor: 'banned', narcotics: 'banned', luxuries: 'licensed' }, arms: 'concealed', guns: 'permit' },
-  house: { strictness: 3, corruption: 3, tax: 14, succession: 'heir', goods: { luxuries: 'licensed', arms: 'licensed', narcotics: 'banned' }, arms: 'concealed', guns: 'permit' },
-  commune: { strictness: 2, corruption: 1, tax: 18, succession: 'election', goods: { luxuries: 'licensed', arms: 'licensed' }, arms: 'open', guns: 'permit' },
-  protectorate: { strictness: 3, corruption: 3, tax: 12, succession: 'appointed', goods: { arms: 'banned', narcotics: 'banned', medicine: 'licensed' }, arms: 'none', guns: 'forbidden' },
+  federation: { strictness: 2, corruption: 2, tax: 12, succession: 'election', goods: { narcotics: 'banned', arms: 'licensed' }, arms: 'concealed', guns: 'permit', gaming: 'legal' },
+  league: { strictness: 1, corruption: 2, tax: 8, succession: 'election', goods: { narcotics: 'licensed' }, arms: 'open', guns: 'free', gaming: 'legal' },
+  charter: { strictness: 3, corruption: 2, tax: 15, succession: 'board', goods: { narcotics: 'banned', arms: 'licensed' }, arms: 'none', guns: 'permit', gaming: 'legal' },
+  junta: { strictness: 4, corruption: 3, tax: 16, succession: 'officer', goods: { arms: 'banned', narcotics: 'banned', liquor: 'licensed' }, arms: 'none', guns: 'forbidden', gaming: 'banned' },
+  congregation: { strictness: 4, corruption: 1, tax: 10, succession: 'elders', goods: { liquor: 'banned', narcotics: 'banned', luxuries: 'licensed' }, arms: 'concealed', guns: 'permit', gaming: 'banned' },
+  house: { strictness: 3, corruption: 3, tax: 14, succession: 'heir', goods: { luxuries: 'licensed', arms: 'licensed', narcotics: 'banned' }, arms: 'concealed', guns: 'permit', gaming: 'legal' },
+  commune: { strictness: 2, corruption: 1, tax: 18, succession: 'election', goods: { luxuries: 'licensed', arms: 'licensed' }, arms: 'open', guns: 'permit', gaming: 'legal' },
+  protectorate: { strictness: 3, corruption: 3, tax: 12, succession: 'appointed', goods: { arms: 'banned', narcotics: 'banned', medicine: 'licensed' }, arms: 'none', guns: 'forbidden', gaming: 'legal' },
 };
 
 /** What a landing's expedition was, and the polity it makes (SPEC 5.2.3: one founding landing). */
@@ -239,4 +247,8 @@ export const MONTHLY = {
   strikeDays: [10, 30] as const,
   /** Goods a tariff may be put on: not arms or narcotics, which are a matter of law, not duty. */
   tariffGoods: ['liquor', 'luxuries', 'livestock', 'electronics', 'textiles', 'machinery'] as const,
+  /** A crackdown never bans what a place can't do without, licensed or not (a duty on fuel is one thing; no fuel is another). */
+  necessities: ['fuel', 'medicine', 'machinery', 'rations', 'grain', 'ice', 'ship parts', 'metals', 'chemicals', 'ore'] as readonly string[],
+  /** The card tables' law (SPEC 5.3, 7.7) stands this many years before a month's politics may turn it over. */
+  gamingYears: 2,
 };

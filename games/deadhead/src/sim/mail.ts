@@ -17,7 +17,7 @@ import { clamp } from './math.ts';
 import { heardAt, newsHere, portOf, systemDays } from './port.ts';
 import { nextInt } from './rng.ts';
 import type { Sector } from './sector/types.ts';
-import type { GameState, Job, Pigeonhole } from './state.ts';
+import type { GameState, Hull, Job, Pigeonhole } from './state.ts';
 import type { Good } from '../content/goods.ts';
 import { backRoomFound, backRoomHere } from './law.ts';
 
@@ -54,13 +54,18 @@ interface Reach {
   days: number;
 }
 
-/** The last sector's reach: routes don't change in play, and a run keeps one sector (derived, never saved). */
-let reachOf: { sec: Sector; reach: { from: number; list: Reach[] }[] } | null = null;
+/**
+ * The sector's reach as it stands (derived, never saved): the offices, the charted lanes and their days, and the
+ * day's distances all change in play (SPEC 6.9.9, 5.11), so each is in what it is kept by. Kept for the sector
+ * as it was at a run's start, a game loaded from a save went another way from one played straight through.
+ */
+let reachOf: { sec: Sector; dist: Sector['distances']; key: string; reach: { from: number; list: Reach[] }[] } | null = null;
 
-/** Every post office's reach, by place, worked out once a sector. */
+/** Every post office's reach, by place, worked out when the sector's offices, lanes, or distances change. */
 export function postReach(sec: Sector): { from: number; list: Reach[] }[] {
-  if (reachOf?.sec === sec) return reachOf.reach;
   const offices = sec.ports.filter((p) => p.size >= MAIL.postSize).map((p) => p.place).sort((a, b) => a - b);
+  const key = `${offices.join(',')}/${sec.lanes.reduce((n, l) => n + (l.charted >= 0 ? 1 + l.days * 7 : 0), 0)}`;
+  if (reachOf && reachOf.sec === sec && reachOf.dist === sec.distances && reachOf.key === key) return reachOf.reach;
   const out: { from: number; list: Reach[] }[] = [];
   for (const a of offices) {
     const list: Reach[] = [];
@@ -73,7 +78,7 @@ export function postReach(sec: Sector): { from: number; list: Reach[] }[] {
     }
     out.push({ from: a, list });
   }
-  reachOf = { sec, reach: out };
+  reachOf = { sec, dist: sec.distances, key, reach: out };
   return out;
 }
 
@@ -115,8 +120,8 @@ function sacksOf(s: GameState, hundredths: number): number {
 }
 
 /**
- * A day of the sector's mail (SPEC 7.6): other ships carry a share of every pigeonhole and anything stale, then
- * every post office posts for the ports in its reach. Pigeonholes are kept by from, then to.
+ * A day of the sector's mail (SPEC 7.6): every post office posts for the ports in its reach. What is posted waits
+ * for a hull going its way (`loadMail`, SPEC 6.9.6). Pigeonholes are kept by from, then to.
  */
 export function mailDay(s: GameState): void {
   const reach = postReach(s.sector);
@@ -125,7 +130,6 @@ export function mailDay(s: GameState): void {
   for (const h of s.mail) {
     const days = reach.find((x) => x.from === h.from)?.list.find((r) => r.to === h.to)?.days ?? 0;
     if (!days) continue;
-    h.n -= sacksOf(s, h.n * MAIL.trafficPercent);
     const stale = s.time - days * MAIL.staleTimes * DAY;
     if (h.t < stale) h.t = stale;
     if (h.n > 0) keep.push(h);
@@ -146,6 +150,41 @@ export function mailDay(s: GameState): void {
   s.mail.sort((a, b) => a.from - b.from || a.to - b.to);
 }
 
+/**
+ * A hull casting off takes the mail she is going toward (SPEC 6.9.6): the sacks for her port, and those for any
+ * port nearer from there than from here, to be posted on.
+ */
+export function loadMail(s: GameState, h: Hull): void {
+  if (!s.mail.some((p) => p.from === h.at)) return;
+  const onward = postReach(s.sector).find((r) => r.from === h.to)?.list ?? [];
+  const here = postReach(s.sector).find((r) => r.from === h.at)?.list ?? [];
+  const keep: Pigeonhole[] = [];
+  for (const p of s.mail) {
+    const fromHere = here.find((r) => r.to === p.to)?.days ?? 0;
+    const fromThere = onward.find((r) => r.to === p.to)?.days ?? 0;
+    if (p.from === h.at && (p.to === h.to || (fromThere > 0 && fromThere < fromHere))) h.sacks.push({ to: p.to, n: p.n, t: p.t });
+    else keep.push(p);
+  }
+  s.mail = keep;
+}
+
+/** She lands her mail: delivered where it is for (or where there is no office to post it on), else into the pigeonhole here. */
+export function landMail(s: GameState, h: Hull, place: number): void {
+  if (!h.sacks.length) return;
+  if (postOfficeAt(s, place)) {
+    for (const k of h.sacks) {
+      if (k.to === place) continue;
+      const p = s.mail.find((x) => x.from === place && x.to === k.to);
+      if (p) {
+        p.n += k.n;
+        p.t = Math.min(p.t, k.t);
+      } else s.mail.push({ from: place, to: k.to, n: k.n, t: k.t });
+    }
+    s.mail.sort((a, b) => a.from - b.from || a.to - b.to);
+  }
+  h.sacks = [];
+}
+
 /** The post offices open with a few days' mail in them, as the markets open with weeks of trade behind them. */
 export function openPost(s: GameState): void {
   for (let d = 0; d < MAIL.warmDays; d++) mailDay(s);
@@ -157,16 +196,39 @@ export function reachDays(s: GameState, from: number, to: number): number {
 }
 
 /** The post office's counter where she is docked (SPEC 7.6): each pigeonhole, its route's days, and the pay a sack. */
-export function counter(s: GameState): { to: number; n: number; t: number; days: number; perSack: number }[] {
+export function counter(s: GameState): { to: number; n: number; hand: number; t: number; days: number; perSack: number }[] {
   const here = s.ship.docked;
   if (here === null || !postOfficeAt(s, here)) return [];
   return s.mail
     .filter((h) => h.from === here)
     .map((h) => {
       const days = reachDays(s, here, h.to);
-      return { to: h.to, n: h.n, t: h.t, days, perSack: withEdge(s, days * MAIL.perSackDay) };
+      return { to: h.to, n: h.n, hand: handed(s, here, h.to), t: h.t, days, perSack: withEdge(s, days * MAIL.perSackDay) };
     })
     .filter((x) => x.days > 0);
+}
+
+/** Has she a signed run between two ports (SPEC 7.6), either way? */
+export function runBetween(s: GameState, a: number, b: number): boolean {
+  return s.mailContracts.some((c) => (c.from === a && c.to === b) || (c.from === b && c.to === a));
+}
+
+/**
+ * The sacks the clerk here will still hand her for `to` (SPEC 7.6, Q71): a share of the pigeonhole by her name
+ * with this post, all of it on a signed run. The share is of the pile as it was when she came to the counter
+ * (what she has taken from it this call counts against it), so taking a few and asking again gets no more.
+ */
+export function handed(s: GameState, here: number, to: number): number {
+  const pile = s.mail.find((x) => x.from === here && x.to === to)?.n ?? 0;
+  if (!pile) return 0;
+  if (runBetween(s, here, to)) return pile;
+  const name = postName(s, postOf(s, here));
+  if (name < MAIL.name.noSacks) return 0;
+  const taken = s.ship.mail.reduce((n, b) => n + (b.from === here && b.to === to ? b.n : 0), 0);
+  const whole = pile + taken;
+  const percent = clamp(MAIL.hand.stranger + MAIL.hand.perPoint * name, 0, 100);
+  const share = Math.max(Math.min(whole, MAIL.hand.least), Math.floor((whole * percent) / 100));
+  return Math.max(0, Math.min(pile, share - taken));
 }
 
 /** Sacks she has room for in the hold. */
@@ -183,6 +245,7 @@ export function mailRefused(s: GameState, to: number, n: number): string | null 
   if (postName(s, postOf(s, here)) < MAIL.name.noSacks) return 'why.postRefuses';
   const h = s.mail.find((x) => x.from === here && x.to === to);
   if (!h || !Number.isInteger(n) || n < 1 || n > h.n || !reachDays(s, here, to)) return 'why.noMail';
+  if (n > handed(s, here, to)) return 'why.postName';
   if (n > sackRoom(s)) return 'why.holdFull';
   return null;
 }

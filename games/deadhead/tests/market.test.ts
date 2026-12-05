@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { STOCK_PER_TON, TARIFF_PERCENT, SPREAD_PERCENT } from '../src/content/economy.ts';
 import { GOODS } from '../src/content/goods.ts';
+import { DAY } from '../src/content/tuning.ts';
+import { fleetDay, fleetMonth } from '../src/sim/fleet.ts';
 import { buyPrice, costToBuy, GOOD_INDEX, market, marketDay, midPrice, priceFactor, remember, sellPrice, worthSelling } from '../src/sim/market.ts';
 import { newGame } from '../src/sim/newGame.ts';
 
@@ -76,7 +78,12 @@ describe('the economy', () => {
   it('holds up for half a year: most markets neither empty nor overflowing, the same every time', () => {
     const run = () => {
       const s = newGame('steady');
-      for (let d = 0; d < 180; d++) marketDay(s);
+      // The markets and the hulls that carry between them (SPEC 6.9): neither holds up alone.
+      for (let d = 1; d <= 180; d++) {
+        marketDay(s);
+        fleetDay(s, s.time + d * DAY);
+        if (d % 30 === 0) fleetMonth(s, s.time + d * DAY);
+      }
       return s;
     };
     const s = run();

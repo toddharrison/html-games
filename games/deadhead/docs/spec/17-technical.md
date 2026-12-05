@@ -41,7 +41,7 @@ The UI never changes state. It issues **commands** (plain data: walk here, order
 If a run outgrows `localStorage`, move it to an IndexedDB database named `deadhead`. A failed save is reported to the player, never swallowed.
 
 ## 17.6 Testing
-- `npm test` runs in CI and gates every game's deploy: deterministic and under 30 s. **The CI runner is about 2.5× slower than a laptop: any test over about a second gets an explicit timeout.**
+- `npm test` runs in CI and gates every game's deploy: deterministic and under 30 s. **The CI runner is 2.5× to 5× slower than a laptop (5× on the bots' tests, 2026-12-05, when the 0.3.0 deploy failed on one): any test over about a second gets an explicit timeout, of at least ten times what it takes on a laptop.**
 - **A new game is slow too** (its fleet plays 120 days before she arrives, SPEC 6.9.3): `newGame` keeps the last eight games made, as text, by their whole form, and hands out copies (`gameCache`; `forgetGames()` for a test that changes a table of numbers and then makes a game). `DEADHEAD_CHECK_GAMES=1 npm test` makes every game again and fails where a copy differs. The longest suites are split into files that run side by side (`scenes.N.test.ts` from `tests/scenesSuite.ts`, the three bots, the years' decade). `npm test` is about 27 s on a laptop (it was 50 s).
 - Sector generation is slow by design (SPEC 5.2.7): tests build small sectors with short histories, and one full-length generation runs with an explicit timeout (SPEC 5.2.9).
 - Unit tests per system; property tests (fast-check) for generation (SPEC 5.7's rules over many seeds) and for invariants (money and cargo are conserved, nobody is in two places, prices stay positive).

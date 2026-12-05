@@ -261,7 +261,7 @@ describe('text fights (SPEC 15.1)', () => {
       return n;
     };
     expect(flee('exSoldier')).toBeLessThan(flee('purser'));
-  }, 60000);
+  }, 120000);
 });
 
 describe('gear (SPEC 11.6)', () => {

@@ -88,7 +88,7 @@ describe('the fault', () => {
       expect(s.alerts[0]).toMatchObject({ kind: 'fault', component: 'drive' });
       expect(applyCommand(s, { c: 'pace', pace: 'lapse' })).toBe(false);
     }
-  }, 10000);
+  }, 30000);
 
   it('left alone, halves the thrust, wears the drive, then shuts it down after five minutes', () => {
     const p = playFirstFlight('alone-0', { helm: true, repair: false });

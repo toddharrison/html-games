@@ -40,7 +40,7 @@ This game is one workspace in the html-games monorepo. The repo-wide rules (layo
 - **Imports carry the `.ts` extension; erasable TypeScript only** (no enums, namespaces, or constructor parameter properties).
 - **Sound rolls `dice()`, never `Math.random`,** and the sim decides what is heard (SPEC 18.5). Read [packages/sound/CLAUDE.md](../../packages/sound/CLAUDE.md) before any sound work.
 - **Storage keys start with `deadhead/`.**
-- **Tests over about a second need an explicit timeout:** CI is about 2.5× slower than a laptop, and a timeout there fails every game's deploy.
+- **Tests over about a second need an explicit timeout:** CI is 2.5× to 5× slower than a laptop (5× on the bots' tests), and a timeout there fails every game's deploy. Give it at least ten times what the test takes here.
 
 ## Task tracking (SPEC 19.3)
 The user clears context often. **docs/TODO.md is the hand-off and the checklist; docs/FEATURES.md is what's built.**

@@ -69,7 +69,7 @@ export function sceneSuite(part: number, of: number): void {
           const r = playScene(scene.name, seed);
           expect(sceneCheck(scene.name, r)).toBeNull();
           expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
-        }, 10000);
+        }, 30000);
       }
     }
 
@@ -81,7 +81,7 @@ export function sceneSuite(part: number, of: number): void {
         const r = playScene(name, 'pirate-89');
         expect(sceneCheck(name, r)).toBeNull();
         expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
-      }, 10000);
+      }, 30000);
     }
 
     it('raids on pirate-116', () => {
@@ -94,7 +94,7 @@ export function sceneSuite(part: number, of: number): void {
       const r = playScene('sky', 'sky-20');
       expect(sceneCheck('sky', r)).toBeNull();
       expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
-    }, 10000);
+    }, 30000);
 
     it('refuses a scene it doesn\'t know', () => {
       expect(() => playScene('nowhere')).toThrow(/no scene/);

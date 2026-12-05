@@ -24,5 +24,5 @@ describe('the chronicle (SPEC 5.2.4)', () => {
       }),
       { numRuns: 25 },
     );
-  }, 20000);
+  }, 60000);
 });

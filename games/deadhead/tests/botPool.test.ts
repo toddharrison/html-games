@@ -15,5 +15,5 @@ describe('the bot in parallel', () => {
     expect(par.map((r) => hashValue(r.state))).toEqual(one.map((r) => hashValue(r.state)));
     expect(par.map((r) => r.recorded)).toEqual(one.map((r) => r.recorded));
     expect(botReport(par, o)).toBe(botReport(one, o));
-  }, 30000);
+  }, 120000);
 });

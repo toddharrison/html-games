@@ -90,8 +90,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
-    // CI runs about 2.5x slower than a laptop (SPEC 17.6). Nothing in M0 comes near this; a slow test
-    // still gets its own explicit timeout.
+    // CI runs 2.5x to 5x slower than a laptop (SPEC 17.6; the bots' tests were 5x on 2026-12-05). A test over
+    // about a second here gets its own explicit timeout, of at least ten times what it takes here.
     testTimeout: 20000,
     setupFiles: ['tests/setup.ts'],
   },

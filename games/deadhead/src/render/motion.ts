@@ -69,7 +69,6 @@ export function motionOf(s: GameState): Motion {
 
 const DIR: Record<Facing, [number, number]> = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
 const ANGLE: Record<Facing, number> = { s: 0, n: Math.PI, e: -Math.PI / 2, w: Math.PI / 2 };
-const MOVING = new Set(['helm', 'console', 'sensorRack', 'board', 'scrubber', 'airPlant', 'reactor', 'drive', 'thruster', 'liftEngine', 'radiator', 'commsMast', 'sensorMast', 'beacon', 'collar', 'bell']);
 
 /** A moving fixture's place on its deck, worked out once a plan. */
 interface Mover {
@@ -89,7 +88,7 @@ function moversOf(plan: Plan, name: string): Mover[] {
   const had = movers.get(plan);
   if (had && had.seed === seed) return had.list;
   const list = plan.fixtures
-    .filter((f) => MOVING.has(f.kind))
+    .filter((f) => f.kind in DRAW)
     .map((f) => {
       const b = fixtureBox(f);
       return {
@@ -126,7 +125,7 @@ export function drawMotion(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameStat
   ctx.save();
   for (const m of moversOf(plan, s.ship.name)) {
     const o = layout.origins[m.f.deck]!;
-    DRAW[m.f.kind]?.({ ctx, m, x: o.x + m.f.x * S, y: o.y + m.f.y * S, S, t, seed, mo });
+    DRAW[m.f.kind]!({ ctx, m, x: o.x + m.f.x * S, y: o.y + m.f.y * S, S, t, seed, mo });
   }
   ctx.restore();
 }

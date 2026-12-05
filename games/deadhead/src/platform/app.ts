@@ -209,7 +209,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
         const n = alertTarget(plan, session.state, alert);
         if (n) cam.centre(n.deck, n.x, n.y);
       },
-      ashore: () => portAtLock(),
+      ashore: () => portBy('lock'),
       selected: () => selected,
       select,
     },
@@ -345,7 +345,6 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       pendingPort = true;
     }
   };
-  const portAtLock = () => portBy('lock');
   let wasFlying = session.state.flight !== null;
   let replanShown = false;
   let ended: HTMLElement | null = null;

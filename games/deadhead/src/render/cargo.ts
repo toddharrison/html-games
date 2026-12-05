@@ -96,7 +96,7 @@ export function stowage(plan: Plan, cargo: readonly { good: Good; tons: number }
  * bins take a whole tile each; a beast's pen takes two tiles side by side. What doesn't make a whole unit is
  * drawn in quarters.
  */
-export const SIZE: Record<Good, 'quarter' | 'tile' | 'pair'> = {
+const SIZE: Record<Good, 'quarter' | 'tile' | 'pair'> = {
   grain: 'quarter', livestock: 'pair', rations: 'quarter', ice: 'quarter', ore: 'tile', fuel: 'quarter', chemicals: 'quarter',
   metals: 'quarter', machinery: 'tile', electronics: 'quarter', textiles: 'quarter', shipParts: 'tile', medicine: 'quarter',
   liquor: 'quarter', luxuries: 'quarter', arms: 'quarter', narcotics: 'quarter',
@@ -129,7 +129,7 @@ export function units(plan: Plan, stowed: Map<number, Quarter[]>, seed: number):
     }
     if (SIZE[g] === 'pair') {
       // Its partner: the next tile along the row, else the one beside it in the next row.
-      const next = [slots[k + 1], ...slots.slice(k + 1)].find((m) => m && m.deck === n.deck && Math.abs(m.x - n.x) + Math.abs(m.y - n.y) === 1 && !out.has(index(plan, m)) && one(index(plan, m)) === g);
+      const next = slots.slice(k + 1).find((m) => m.deck === n.deck && Math.abs(m.x - n.x) + Math.abs(m.y - n.y) === 1 && !out.has(index(plan, m)) && one(index(plan, m)) === g);
       if (next) {
         const dx = next.x - n.x;
         const dy = next.y - n.y;

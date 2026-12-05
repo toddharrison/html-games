@@ -17,7 +17,7 @@ type Ctx = CanvasRenderingContext2D;
 const DIR: Record<Facing, [number, number]> = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
 
 /** Something outside to click: the tube (ashore by the lock) or a ramp (ashore by the hold), as a box in pixels. */
-export interface BerthHit {
+interface BerthHit {
   way: 'lock' | 'hold';
   x: number;
   y: number;
@@ -54,7 +54,7 @@ function tubeBox(plan: Plan, layout: DeckLayout): BerthHit | null {
 }
 
 /** The hold's cargo doors in the hull (a hatch tile with space outside and a hold inside), each with its way out. */
-export function cargoDoors(plan: Plan): { at: Node; d: Facing }[] {
+function cargoDoors(plan: Plan): { at: Node; d: Facing }[] {
   const out: { at: Node; d: Facing }[] = [];
   for (let deck = 0; deck < plan.decks; deck++) {
     for (let y = 0; y < plan.h; y++) {
@@ -89,7 +89,7 @@ function rampBox(layout: DeckLayout, door: { at: Node; d: Facing }): BerthHit {
 }
 
 /** What can be clicked outside just now. */
-export function berthHits(s: GameState, plan: Plan, layout: DeckLayout): BerthHit[] {
+function berthHits(s: GameState, plan: Plan, layout: DeckLayout): BerthHit[] {
   if (s.ship.docked === null) return [];
   if (!landed(s)) {
     const t = tubeBox(plan, layout);

@@ -168,7 +168,7 @@ function drawGround(ctx: Ctx, layout: DeckLayout, seed: number): void {
   ctx.setLineDash([]);
 }
 
-export function drawSpace(ctx: Ctx, layout: DeckLayout, seed: number): void {
+function drawSpace(ctx: Ctx, layout: DeckLayout, seed: number): void {
   ctx.fillStyle = P.SPACE;
   ctx.fillRect(0, 0, layout.width, layout.height);
   ctx.fillStyle = P.SPACE_DUST;

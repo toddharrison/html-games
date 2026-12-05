@@ -401,7 +401,7 @@ export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: nu
 }
 
 /** The course's points across one system in the system view, or null if it doesn't pass through. */
-export function courseInSystem(s: Sector, system: number, f: SystemFrame, route: Route): (readonly [number, number])[] | null {
+function courseInSystem(s: Sector, system: number, f: SystemFrame, route: Route): (readonly [number, number])[] | null {
   const port = (place: number) => {
     const q = portPositions(s, system, f).find((x) => x.place === place);
     return q ? ([q.x - 12, q.y + 10] as const) : null;

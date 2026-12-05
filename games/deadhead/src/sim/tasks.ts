@@ -130,7 +130,7 @@ function bestSpare(s: GameState): Grade | null {
 }
 
 /** The racks that keep the spares (SPEC 8.7) with a spot to take one down from, nearest `from` first (a deck counts as a long way). */
-export function spareRacks(plan: Plan, from: Node): string[] {
+function spareRacks(plan: Plan, from: Node): string[] {
   const far = (id: string) => {
     const n = stationSpot(plan, id)!;
     return Math.abs(n.deck - from.deck) * 100 + Math.abs(n.x - from.x) + Math.abs(n.y - from.y);
@@ -161,11 +161,6 @@ export function repairOf(t: Task | null | undefined): (Task & { kind: 'repair' }
   if (t?.kind === 'repair') return t;
   if (t?.kind === 'fetch' || t?.kind === 'suit') return repairOf(t.then);
   return null;
-}
-
-/** Is a spare in hand still wanted: is she on a repair, or on the way to one? */
-function wantsSpare(t: Task | null): boolean {
-  return repairOf(t) !== null;
 }
 
 export function sparesAboard(s: GameState): number {
@@ -312,7 +307,7 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
   s.people.forEach((p, i) => {
     const t = p.task;
     // A spare in hand goes back on the racks when the repair it was for is dropped (SPEC 8.6).
-    if (p.carry !== undefined && !wantsSpare(t)) delete p.carry;
+    if (p.carry !== undefined && !repairOf(t)) delete p.carry;
     if (!t || p.dozing) return;
     if (!t.doing) {
       if (p.path.length > 0) return;

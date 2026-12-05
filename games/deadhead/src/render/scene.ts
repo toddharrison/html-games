@@ -398,7 +398,7 @@ function drawProgress(ctx: Ctx, layout: DeckLayout, s: GameState, p: Person, don
 }
 
 /** Break a line into rows no wider than `max` pixels, at spaces. */
-export function wrapText(text: string, max: number, width: (t: string) => number): string[] {
+function wrapText(text: string, max: number, width: (t: string) => number): string[] {
   const rows: string[] = [];
   let row = '';
   for (const word of text.split(' ')) {

@@ -26,7 +26,7 @@ import { COMPARTMENT, PAPERS } from '../content/law.ts';
 import { compartmentPrice, compartmentRefused, hiddenTons, permitFor, permitRefused } from '../sim/papers.ts';
 import { byTraffic, dockFee, newsHere, portOf, supplyOffer } from '../sim/port.ts';
 import { tell } from '../sim/sector/tell.ts';
-import type { Command, GameState, Job } from '../sim/state.ts';
+import type { Command, GameState } from '../sim/state.ts';
 import { buyRefused, ownTons, sellRefused } from '../sim/trade.ts';
 import { sayIn } from './words.ts';
 import { contractSlip, jobLine } from './contracts.ts';
@@ -459,8 +459,6 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     }
   };
 
-  const jobSlip = (pins: HTMLElement, s: GameState, j: Job) => contractSlip(pins, s, j);
-
   const jobs = (s: GameState) => {
     const port = portOf(s, s.ship.docked!)!;
     if (port.size < 2) el('p', 'note', page, say('jobs.noBoard'));
@@ -468,7 +466,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     else el('p', 'note', page, say('jobs.head'));
     const pins = el('div', 'slips', page);
     // A contact's slips are on their table at the bar (M5a), not pinned here.
-    for (const j of s.board.filter((x) => x.contact === undefined)) button(jobSlip(pins, s, j), say('jobs.take'), { c: 'take', job: j.id }, takeRefused(s, j.id));
+    for (const j of s.board.filter((x) => x.contact === undefined)) button(contractSlip(pins, s, j), say('jobs.take'), { c: 'take', job: j.id }, takeRefused(s, j.id));
     el('h2', '', page, say('jobs.aboard'));
     if (!s.contracts.length) el('p', 'note', page, say('jobs.aboardNone'));
     for (const j of s.contracts) el('div', 'entry', page, say('jobs.aboardRow', { what: jobLine(s, j), deadline: dateText(s, j.deadline) }));
@@ -600,7 +598,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     else if (tab === 'hall') hall(s);
     else if (tab === 'yard') yardTab(s);
     else if (tab === 'outfitter') outfitterTab(s);
-    else if (tab === 'bar') barPage(s, page, { button, slip: jobSlip, open: barOpen >= 0 ? barOpen : lastSat(s), setOpen: (n) => { barOpen = n; key = ''; draw(s); } });
+    else if (tab === 'bar') barPage(s, page, { button, slip: contractSlip, open: barOpen >= 0 ? barOpen : lastSat(s), setOpen: (n) => { barOpen = n; key = ''; draw(s); } });
     else lender(s);
     shown(tab);
   };

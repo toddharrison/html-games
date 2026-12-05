@@ -173,7 +173,7 @@ export function setSound(store: Store | null, on: boolean): void {
  * The deck held still (SPEC 18.1): `deadhead/still` set, the ship's motion is drawn at one moment. The tour sets
  * it so its shots compare; the system's reduced-motion setting does the same (platform/app.ts).
  */
-export const STILL_KEY = 'deadhead/still';
+const STILL_KEY = 'deadhead/still';
 export function loadStill(store: Store | null): boolean {
   try {
     return store?.getItem(STILL_KEY) === '1';

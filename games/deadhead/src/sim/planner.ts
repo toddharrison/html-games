@@ -168,7 +168,7 @@ export function hourly(blocks: readonly PlanBlock[]): PlanBlock[] {
 const same = (a: PlanBlock, b: PlanBlock) => a.act === b.act && a.with === b.with && a.skill === b.skill && a.part === b.part;
 
 /** Blocks with their like neighbours run together. */
-export function compress(blocks: readonly PlanBlock[]): PlanBlock[] {
+function compress(blocks: readonly PlanBlock[]): PlanBlock[] {
   const out: PlanBlock[] = [];
   for (const b of blocks) {
     const last = out[out.length - 1];
@@ -343,7 +343,7 @@ export function blockTask(s: GameState, plan: DeckPlan, p: Person, b: PlanBlock)
   }
   if (b.act === 'tend') {
     const station = tendStation(plan);
-    return station && beastTons(s) > 0 && !tendRefused(s, plan) && sinceFed(s) >= BEASTS.fedFor * HOUR ? { kind: 'tend', station, left: tendWork(s), doing: false } : null;
+    return station && !tendRefused(s, plan) && sinceFed(s) >= BEASTS.fedFor * HOUR ? { kind: 'tend', station, left: tendWork(s), doing: false } : null;
   }
   if (b.act === 'make') {
     const bench = planStation(plan, 'make');

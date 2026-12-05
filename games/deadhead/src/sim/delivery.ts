@@ -45,15 +45,17 @@ export function signDelivery(s: GameState): boolean {
   return true;
 }
 
-/** Papers waiting in the shoebox for the accounts (SPEC 10.3): receipts for money and delivery receipts since the ledger. */
-export function unsorted(s: GameState): number {
-  return s.shoebox.filter((d) => d.t > s.ledgerAt).length + s.receipts.filter((r) => r.t > s.ledgerAt).length;
+/** When each paper waiting in the shoebox for the accounts was put there (SPEC 10.3): receipts for money and delivery receipts since the ledger. */
+function waiting(s: GameState): number[] {
+  return [...s.shoebox, ...s.receipts].map((d) => d.t).filter((t) => t > s.ledgerAt);
 }
 
-/** The accounts are due (SPEC 10.3, 18.6): enough papers wait, or the oldest waiting has waited long enough. */
+export function unsorted(s: GameState): number {
+  return waiting(s).length;
+}
+
+/** The accounts are due (SPEC 10.3, 18.6): enough papers wait, or the oldest waiting has waited `staleDays`, however few. */
 export function accountsDue(s: GameState): boolean {
-  if (unsorted(s) >= ACCOUNTS.due) return true;
-  // The oldest paper waiting: once it is `staleDays` old they are due, however few.
-  const oldest = Math.min(...s.shoebox.filter((d) => d.t > s.ledgerAt).map((d) => d.t), ...s.receipts.filter((r) => r.t > s.ledgerAt).map((r) => r.t));
-  return oldest !== Infinity && s.time - oldest >= ACCOUNTS.staleDays * DAY;
+  const w = waiting(s);
+  return w.length >= ACCOUNTS.due || (w.length > 0 && s.time - Math.min(...w) >= ACCOUNTS.staleDays * DAY);
 }

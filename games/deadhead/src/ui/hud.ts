@@ -7,6 +7,7 @@ import type { DeskItem, DeskLayout } from './desk.ts';
 import type { PaperPlace } from './loose.ts';
 import { owedOnLoans } from '../sim/credit.ts';
 import { COMPONENT_GROUPS } from '../content/ships/components.ts';
+import { contactRefused, trouble as troubleContact } from '../sim/contacts.ts';
 import { say } from '../content/text/text.ts';
 import { HOUR } from '../content/tuning.ts';
 import { calendar, daysToPayday } from '../sim/clock.ts';
@@ -126,6 +127,8 @@ export interface Layout {
   slip: boolean;
   /** The postmaster's note is picked up. */
   postNote: boolean;
+  /** The clip of contracts picked up (ui/contracts.ts). */
+  contracts: boolean;
   papers: Partial<Record<DeskItem, PaperPlace>>;
   desk: DeskLayout;
 }
@@ -279,6 +282,12 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   scopeCanvas.width = 120;
   scopeCanvas.height = 120;
   const scopeRows = el('div', 'scope-rows', scope);
+  // Answering whoever is out there, any time (SPEC 10.7): heave to and wait, or make way again.
+  const scopeActs = el('div', 'scope-acts', scope);
+  scopeActs.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-answer]');
+    if (b && !b.disabled) on.command({ c: 'contact', answer: b.dataset.answer as 'heaveTo' | 'carryOn' });
+  });
   const shipHead = el('h2', '', right);
   const status = el('div', 'status', right);
   // Trouble (SPEC 9.5): the alerts, held at the foot of the board while the ship's status scrolls under them.
@@ -448,6 +457,18 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
             .join('') + `<div class="row note">${esc(scopeNote(s, plan))}</div>`,
         );
       }
+      // Heave to (or make way again) while trouble is on the scope and not yet alongside.
+      const t = troubleContact(s);
+      const hove = !!s.flight?.hove;
+      const answer = hove ? 'carryOn' : 'heaveTo';
+      const why = t && t.stage !== 'alongside' ? contactRefused(s, answer) : null;
+      set(
+        scopeActs,
+        t && t.stage !== 'alongside' && t.seen
+          ? `<button class="small" data-answer="${answer}"${why ? ` disabled title="${esc(say(why))}"` : ''}>${esc(say(hove ? 'scope.makeWay' : 'scope.heaveTo'))}</button>` +
+              (why ? `<div class="row note">${esc(say(why))}</div>` : hove ? `<div class="row note">${esc(say('scope.hove'))}</div>` : '')
+          : '',
+      );
       rightSpine.classList.toggle('alarm', s.alerts.length > 0);
       set(
         alerts,

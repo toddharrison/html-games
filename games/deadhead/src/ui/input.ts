@@ -41,6 +41,8 @@ export interface InputDeps {
 export interface Input {
   /** The tile under the mouse, for drawing. */
   hover(): Node | null;
+  /** The mouse over the canvas, in its pixels, or null. */
+  mouse(): { x: number; y: number } | null;
   /** Refresh the hover text (the state under the mouse may have changed). */
   refresh(): void;
   /** Stop listening for keys (the run is over). */
@@ -208,6 +210,7 @@ export function bindInput(d: InputDeps): Input {
 
   return {
     hover: () => hover,
+    mouse: () => mouse,
     refresh: () => {
       // The camera may have moved the deck under a still mouse.
       hover = mouse ? tileAtPoint(d.layout(), mouse.x, mouse.y) : null;

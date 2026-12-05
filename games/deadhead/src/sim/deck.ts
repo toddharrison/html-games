@@ -424,6 +424,23 @@ export function fixtureBox(f: FixtureData): { x: number; y: number; w: number; h
   return { x: f.x, y: f.y, w: Math.max(1, ...f.shape.map((r) => r.length)), h: Math.max(1, f.shape.length) };
 }
 
+/**
+ * What a fitting keeps (SPEC 8.7), by its kind and its room: the medicine cabinet medical stores; the galley's
+ * counter, cold store, and shelves, and a stores room's racks, rations; any other racks or shelf the spares. Null
+ * for a fixture that keeps nothing. The drawing puts the supplies here, and a repair fetches its spare from here.
+ */
+export function fittingHolds(plan: Plan, f: FixtureData): 'rations' | 'spares' | 'medical' | null {
+  if (f.external) return null;
+  const c = fixtureCells(f)[0]!;
+  const room = plan.rooms[plan.roomOf[index(plan, { deck: f.deck, x: c.x, y: c.y })]!];
+  const kitchen = room?.kind === 'galley' || room?.kind === 'mess';
+  if (f.kind === 'medCabinet') return 'medical';
+  if (f.kind === 'counter' || f.kind === 'coldStore') return 'rations';
+  if (f.kind === 'shelf') return kitchen ? 'rations' : 'spares';
+  if (f.kind === 'racks') return room?.kind === 'stores' ? 'rations' : 'spares';
+  return null;
+}
+
 export function roomAt(plan: Plan, n: Node): RoomData | null {
   if (!inside(plan, n)) return null;
   const r = plan.roomOf[index(plan, n)]!;

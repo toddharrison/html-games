@@ -1,6 +1,8 @@
 // What is under the mouse, what hovering it says, and what clicking it offers (SPEC 18.3). Pure over state,
 // so tests can check every hover line and menu without a browser.
 
+import { beastTons, tendRefused, tendStation, tendWork } from '../sim/beasts.ts';
+import { unsorted } from '../sim/delivery.ts';
 import { say } from '../content/text/text.ts';
 import { sayIn } from './words.ts';
 import { MINUTE } from '../content/tuning.ts';
@@ -11,7 +13,7 @@ import { manned, route } from '../sim/flight.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
 import { band, part, points } from '../sim/ship.ts';
 import type { Command, GameState, Node, Person } from '../sim/state.ts';
-import { partChoices, repairChance, stationChoices, stationSpot, workNeed, type PartChoice } from '../sim/tasks.ts';
+import { partChoices, repairChance, repairOf, stationChoices, stationSpot, workNeed, type PartChoice } from '../sim/tasks.ts';
 import { fireAt } from '../sim/hazards.ts';
 import { isOutside } from '../sim/deck.ts';
 import type { ComponentId } from '../content/ships/format.ts';
@@ -57,6 +59,8 @@ export function taskText(s: GameState, plan: Plan, p: Person): string {
   if (!t) return say(p.path.length > 0 ? 'task.walking' : 'task.none');
   if (p.hurt >= 80 && p.dozing) return say('task.down');
   if (t.kind === 'repair') return say(t.jury && t.doing ? 'task.jury' : t.doing ? 'task.repair' : 'task.repairGoing', { part: `@part.${t.component}` });
+  if (t.kind === 'tend') return say(t.doing ? 'task.tend' : 'task.tendGoing');
+  if (t.kind === 'fetch') return say('task.fetch', { grade: `@grade.${t.grade}`, part: `@part.${repairOf(t)?.component ?? 'drive'}` });
   if (t.kind === 'maintain') return say(t.doing ? 'task.maintain' : 'task.maintainGoing', { part: `@part.${t.component}` });
   if (t.kind === 'suit') return say(t.on ? 'task.suit' : 'task.unsuit');
   if (t.kind === 'door') return say('task.door');
@@ -155,6 +159,11 @@ function crewOrders(s: GameState, plan: Plan, t: Target & { kind: 'fixture' }, p
   }
   if (f.component) items.push(...partItems(s, plan, f.component, f.id, p, name));
   if (f.kind === 'hatch' && !f.external && s.flight) items.push(...dumpItems(s, p.id));
+  if (t.id === tendStation(plan) && beastTons(s) > 0) {
+    const why = tendRefused(s, plan);
+    const label = sayIn(s, 'menu.orderTend', { name });
+    items.push(why ? { label, cmd: null, why } : { label, cmd: { c: 'tend', who: p.id } });
+  }
   const spot = stationSpot(plan, t.id);
   if (spot && canStand(plan, spot)) items.push({ label: sayIn(s, 'menu.order', { name }), cmd: { c: 'walk', who: p.id, to: spot } });
   return items;
@@ -336,6 +345,11 @@ export function clickFor(s: GameState, plan: Plan, t: Target, selected: number =
           const label =
             f.kind === 'helm' ? say('menu.manHelm') : f.kind === 'board' ? say('menu.manEngine') : say('menu.man', { station: lower(say(`fixture.${f.kind}`)) });
           items.push({ label, cmd: { c: 'man', who, station: t.id }, ...(ch.why ? { why: ch.why } : {}) });
+        } else if (ch.act === 'accounts') {
+          items.push(ch.ok ? { label: say('menu.accounts', { n: unsorted(s) }), cmd: { c: 'accounts', who: CAPTAIN } } : { label: say('menu.accountsNone'), cmd: null, why: ch.why ?? '' });
+        } else if (ch.act === 'tend') {
+          const label = say('menu.tend', { minutes: Math.ceil(tendWork(s) / MINUTE) });
+          items.unshift(ch.ok ? { label, cmd: { c: 'tend', who } } : { label, cmd: null, why: ch.why ?? '' });
         } else if (ch.act === 'read') {
           items.push({ label: say('menu.logbook'), cmd: { c: 'man', who, station: t.id }, open: 'logbook' });
           // The shipper's slip, put away in the desk's drawer, comes out there too (SPEC 18.6).

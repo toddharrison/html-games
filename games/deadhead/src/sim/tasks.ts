@@ -7,11 +7,15 @@
 import { gearBonus } from './gear.ts';
 import { STATION_KINDS, type ComponentId } from '../content/ships/format.ts';
 import { CONDITION_POINT, HOUR, MINUTE, RATE_TENTHS_AT_ZERO, RATE_TENTHS_PER_SKILL } from '../content/tuning.ts';
-import { dumpRefused, finishDump, finishStow, stowRefused } from './papers.ts';
+import { dumpRefused, dumpWork, finishDump, finishStow, stowRefused, stowWork } from './papers.ts';
 import { dumped } from './contacts.ts';
 import { finishTreat } from './wounds.ts';
-import { EVA, GRADE, GRADES, JURY, MAINTAIN, MAKE, TELL, WOUNDS, type Grade } from '../content/upkeep.ts';
-import { fixture, isOutside, outsideSpots, spots, type Plan } from './deck.ts';
+import { ACCOUNTS, EVA, GRADE, GRADES, JURY, MAINTAIN, MAKE, SPARE, TELL, WOUNDS, type Grade } from '../content/upkeep.ts';
+import { unsorted } from './delivery.ts';
+import { beastTons, finishTend, tendRefused, tendStation, tendWork } from './beasts.ts';
+import { holdDoors, landed } from './commands.ts';
+import { waitRefused } from './port.ts';
+import { fittingHolds, fixture, isOutside, outsideSpots, spots, type Plan } from './deck.ts';
 import { startFlight } from './flight.ts';
 import { courseRefused } from './course.ts';
 import { sendTo } from './walk.ts';
@@ -75,7 +79,7 @@ export function assign(s: GameState, plan: Plan, p: Person, task: Task): boolean
 /** The tile a task is done on. */
 export function taskPlace(plan: Plan, t: Task): Node | null {
   if (t.kind === 'repair' || t.kind === 'maintain' || t.kind === 'door' || t.kind === 'douse' || t.kind === 'treat') return t.at;
-  if (t.kind === 'suit' || t.kind === 'make' || t.kind === 'vent' || t.kind === 'stow' || t.kind === 'dump') return stationSpot(plan, t.station);
+  if (t.kind === 'suit' || t.kind === 'make' || t.kind === 'vent' || t.kind === 'stow' || t.kind === 'dump' || t.kind === 'accounts' || t.kind === 'fetch' || t.kind === 'tend') return stationSpot(plan, t.station);
   return stationSpot(plan, t.station, t.kind === 'man' ? t.spot : undefined);
 }
 
@@ -125,6 +129,45 @@ function bestSpare(s: GameState): Grade | null {
   return GRADES.find((g) => s.ship.spares[g] > 0) ?? null;
 }
 
+/** The racks that keep the spares (SPEC 8.7) with a spot to take one down from, nearest `from` first (a deck counts as a long way). */
+export function spareRacks(plan: Plan, from: Node): string[] {
+  const far = (id: string) => {
+    const n = stationSpot(plan, id)!;
+    return Math.abs(n.deck - from.deck) * 100 + Math.abs(n.x - from.x) + Math.abs(n.y - from.y);
+  };
+  return plan.fixtures
+    .filter((f) => fittingHolds(plan, f) === 'spares' && stationSpot(plan, f.id))
+    .map((f) => f.id)
+    .sort((a, b) => far(a) - far(b) || (a < b ? -1 : 1));
+}
+
+/**
+ * A repair that fits a spare starts at the racks (SPEC 8.6): the spare is fetched and carried to the part, unless
+ * one of the grade is in hand. A jury-rig and a caught tell need none; a ship with no racks fits it from the stores.
+ */
+export function withSpare(s: GameState, plan: Plan, p: Person, t: Task & { kind: 'repair' }): Task {
+  const what = fixable(part(s, t.component));
+  if (!(what === 'fault' ? !t.jury : what === 'jury')) return t;
+  const grade = t.grade && s.ship.spares[t.grade] > 0 ? t.grade : bestSpare(s);
+  if (!grade) return t;
+  const task = { ...t, grade };
+  const rack = spareRacks(plan, p.at)[0];
+  if (p.carry === grade || !rack) return task;
+  return { kind: 'fetch', station: rack, grade, left: SPARE.seconds * 10, doing: false, then: task };
+}
+
+/** The repair a task is, or is on the way to (the spare fetched, the suit put on first); else null. */
+export function repairOf(t: Task | null | undefined): (Task & { kind: 'repair' }) | null {
+  if (t?.kind === 'repair') return t;
+  if (t?.kind === 'fetch' || t?.kind === 'suit') return repairOf(t.then);
+  return null;
+}
+
+/** Is a spare in hand still wanted: is she on a repair, or on the way to one? */
+function wantsSpare(t: Task | null): boolean {
+  return repairOf(t) !== null;
+}
+
 export function sparesAboard(s: GameState): number {
   return GRADES.reduce((n, g) => n + s.ship.spares[g], 0);
 }
@@ -159,6 +202,44 @@ export function workNeed(c: ComponentState, jury: boolean): number {
 /** Done so far on that fix. */
 function workDone(c: ComponentState): number {
   return c.fault?.done ?? c.tell?.done ?? 0;
+}
+
+/**
+ * How far along someone's timed work is, 0-1, for the mark over their head (SPEC 18.1); null when they are doing
+ * nothing that takes a while (walking, or manning a station). Maintenance counts up to the part's ceiling.
+ */
+export function taskProgress(s: GameState, p: Person): number | null {
+  const t = p.task;
+  if (!t || !t.doing) return null;
+  const of = (left: number, all: number) => clamp(1 - left / Math.max(1, all), 0, 1);
+  switch (t.kind) {
+    case 'repair': {
+      const c = part(s, t.component);
+      return fixable(c) ? clamp(workDone(c) / Math.max(1, workNeed(c, !!t.jury)), 0, 1) : null;
+    }
+    case 'maintain': {
+      const c = part(s, t.component);
+      return clamp(c.condition / Math.max(1, c.ceiling), 0, 1);
+    }
+    case 'make':
+      return clamp(t.done / (MAKE.hours * HOUR * 10), 0, 1);
+    case 'suit':
+      return of(t.left, EVA.suit * 10);
+    case 'stow':
+      return of(t.left, stowWork(s, t.tons));
+    case 'dump':
+      return of(t.left, dumpWork(s, t.tons));
+    case 'treat':
+      return of(t.left, WOUNDS.treatMinutes * MINUTE);
+    case 'accounts':
+      return of(t.left, ACCOUNTS.hours * HOUR);
+    case 'fetch':
+      return of(t.left, SPARE.seconds * 10);
+    case 'tend':
+      return of(t.left, tendWork(s));
+    default:
+      return null;
+  }
 }
 
 function setDone(c: ComponentState, n: number): void {
@@ -204,8 +285,10 @@ function finishRepair(s: GameState, plan: Plan, p: Person, t: Task & { kind: 're
     c.tell = null;
     addLog(s, 'log.tellFixed', slots);
   } else {
-    const grade = (t.grade && s.ship.spares[t.grade] > 0 ? t.grade : bestSpare(s))!;
+    const want = p.carry ?? t.grade;
+    const grade = (want && s.ship.spares[want] > 0 ? want : bestSpare(s))!;
     s.ship.spares[grade]--;
+    delete p.carry;
     const g = GRADE[grade];
     const cap = Math.min(c.ceiling, g.cap * CONDITION_POINT);
     c.condition = Math.max(c.condition, Math.min(cap, c.condition + g.restore * CONDITION_POINT));
@@ -228,6 +311,8 @@ function finishRepair(s: GameState, plan: Plan, p: Person, t: Task & { kind: 're
 export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
   s.people.forEach((p, i) => {
     const t = p.task;
+    // A spare in hand goes back on the racks when the repair it was for is dropped (SPEC 8.6).
+    if (p.carry !== undefined && !wantsSpare(t)) delete p.carry;
     if (!t || p.dozing) return;
     if (!t.doing) {
       if (p.path.length > 0) return;
@@ -265,6 +350,17 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
       addLog(s, t.on ? 'log.suitOn' : 'log.suitOff', { person: `#p${p.note}` });
       p.task = null;
       if (t.then && !giveTask(plan, p, t.then)) addLog(s, 'log.noWayOut', { person: `#p${p.note}` });
+      return;
+    }
+    if (t.kind === 'fetch') {
+      // SPEC 8.6: the spare down from the racks and in hand, then on to the part (by the suit lockers if it is outside).
+      t.left -= ds;
+      if (t.left > 0) return;
+      p.task = null;
+      if (s.ship.spares[t.grade] <= 0) return;
+      p.carry = t.grade;
+      addLog(s, 'log.fetchedSpare', { person: `#p${p.note}`, grade: `@grade.${t.grade}` });
+      if (!assign(s, plan, p, t.ordered ? { ...t.then, ordered: true } : t.then)) delete p.carry;
       return;
     }
     if (t.kind === 'douse') {
@@ -336,6 +432,22 @@ export function tasksStep(s: GameState, plan: Plan, free: number[]): void {
       else t.left = WOUNDS.treatMinutes * MINUTE;
       return;
     }
+    if (t.kind === 'tend') {
+      // SPEC 8.2: feed and water for the beasts, at the tie-downs.
+      t.left -= ds;
+      if (t.left > 0) return;
+      p.task = null;
+      finishTend(s, p);
+      return;
+    }
+    if (t.kind === 'accounts') {
+      t.left -= ds;
+      if (t.left > 0) return;
+      s.ledgerAt = s.time;
+      addLog(s, 'log.accounts', { person: `#p${p.note}` });
+      p.task = null;
+      return;
+    }
     if (t.kind === 'make') {
       if (s.ship.spares.salvaged < MAKE.takes) {
         p.task = null;
@@ -361,7 +473,7 @@ function bandWord(c: ComponentState): string {
 
 /** What can be done at a station or a component, for the menu (SPEC 18.3). `why` is a text key. */
 export interface Choice {
-  act: 'man' | 'depart' | 'read' | 'plot' | 'burn' | 'ashore' | 'make' | 'suit' | 'vent';
+  act: 'man' | 'depart' | 'read' | 'plot' | 'burn' | 'ashore' | 'make' | 'suit' | 'vent' | 'accounts' | 'tend';
   to?: number;
   ok: boolean;
   why?: string;
@@ -389,13 +501,23 @@ export function stationChoices(s: GameState, plan: Plan, id: string): Choice[] {
   if (st.kind === 'console') return [{ act: 'man', ok: true }];
   // Ashore through the airlock (SPEC 4.2): the port's papers are read standing at the lock.
   if (st.kind === 'lock') return s.ship.docked !== null ? [{ act: 'ashore', ok: true }, { act: 'man', ok: true, why: 'why.nothingYet' }] : [{ act: 'ashore', ok: false, why: 'why.notDocked' }];
+  // Landed, the cargo doors stand open: ashore down the ramp from their controls (SPEC 4.2, 8.2).
+  if (st.id === holdDoors(plan) && landed(s)) return [{ act: 'ashore', ok: true }, { act: 'man', ok: true, why: 'why.nothingYet' }];
   // The logbook is kept at the captain's desk (SPEC 8.11): reading it means sitting there.
-  if (st.kind === 'desk') return [{ act: 'read', ok: true }];
+  if (st.kind === 'desk') {
+    const why = unsorted(s) === 0 ? 'why.accountsDone' : s.ship.docked !== null ? waitRefused(s, ACCOUNTS.hours) : null;
+    return [{ act: 'accounts', ok: !why, ...(why ? { why } : {}) }, { act: 'read', ok: true }];
+  }
   if (st.kind === 'bench') {
     const ok = s.ship.spares.salvaged >= MAKE.takes;
     return [{ act: 'make', ok, ...(ok ? {} : { why: 'why.noSalvaged' }) }, { act: 'man', ok: true }];
   }
   if (st.kind === 'suits') return [{ act: 'suit', ok: true }];
+  // Beasts in the hold (SPEC 8.2) are fed from where they are tied down.
+  if (st.id === tendStation(plan) && beastTons(s) > 0) {
+    const why = tendRefused(s, plan);
+    return [{ act: 'tend', ok: !why, ...(why ? { why } : {}) }, { act: 'man', ok: true, why: 'why.nothingYet' }];
+  }
   return [{ act: 'man', ok: true, why: 'why.nothingYet' }];
 }
 

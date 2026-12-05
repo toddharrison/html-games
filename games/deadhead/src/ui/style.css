@@ -1213,6 +1213,17 @@ input.line.code {
   min-height: 16px;
 }
 
+.bill-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+}
+
+/* An hour is 14px at least (ui/planner.ts HOUR_PX): a long trip scrolls here, the rest of the board stays put. */
+.bill-grid {
+  width: max(100%, calc(80px + var(--bill-hours) * 14px));
+}
+
 .bill-row {
   display: flex;
   align-items: stretch;
@@ -1221,39 +1232,71 @@ input.line.code {
 }
 
 .bill-name {
-  width: 50px;
+  width: 72px;
+  flex: none;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
   font-weight: bold;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+
+.chalkboard .bill-row .bill-name {
+  background: #23302a;
 }
 
 .bill-line {
   flex: 1;
-  display: flex;
+  position: relative;
   height: 34px;
   border-bottom: 1px dashed rgba(233, 238, 223, 0.4);
+  cursor: pointer;
 }
 
 .bill-block {
-  flex-basis: 0;
+  position: absolute;
+  top: 0;
+  bottom: 2px;
+  box-sizing: border-box;
   border: 2px solid;
   border-radius: 3px;
-  margin-right: 2px;
+  box-shadow: inset -1px 0 0 #23302a, 1px 0 0 #23302a;
   font-size: 11px;
   overflow: hidden;
   white-space: nowrap;
   padding: 2px 4px;
-  min-width: 2px;
+  pointer-events: none;
 }
 
-.bill-empty {
-  flex-basis: 0;
+.bill-sel {
+  position: absolute;
+  top: -3px;
+  bottom: -1px;
+  box-sizing: border-box;
+  border: 2px dashed #fff6c8;
+  border-radius: 4px;
+  background: rgba(255, 246, 200, 0.12);
+  pointer-events: none;
 }
 
 .bill-scale {
-  display: flex;
-  justify-content: space-between;
-  margin-left: 58px;
+  position: relative;
+  height: 14px;
+  margin-left: 80px;
   font-size: 10px;
   color: #b7c3a8;
+}
+
+.bill-scale span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+.bill-fills {
+  align-items: center;
+  flex-wrap: wrap;
 }
 
 .plan-menu {
@@ -2888,4 +2931,94 @@ canvas.portrait {
 .customs-notice .declare-lesson {
   font-size: 12px;
   margin: 6px 0 10px;
+}
+
+/* The contracts held (ui/contracts.ts): slips in a bulldog clip on the desk; picked up, the slips under a head. */
+.desk-thing.note-contracts .slip-face {
+  transform: rotate(1.5deg);
+  box-shadow: 2px 4px 8px rgba(0, 0, 0, 0.55), 4px 6px 0 -1px #e6dcbc, 7px 9px 0 -2px #ddd2b0;
+}
+
+.desk-thing.note-contracts .clip {
+  position: absolute;
+  z-index: 1;
+  top: -6px;
+  left: 50%;
+  width: 34px;
+  height: 12px;
+  margin-left: -17px;
+  background: linear-gradient(180deg, #9aa0a4, #5d6266);
+  border-radius: 2px 2px 4px 4px;
+  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.5);
+}
+
+.slip-overlay > .shipper-slip.contracts {
+  width: 500px;
+  max-height: 80vh;
+}
+
+.contracts .contract-slips {
+  margin-top: 8px;
+}
+
+.contract-left {
+  margin-top: 4px;
+  font: 13px/1.2 'Bradley Hand', 'Segoe Print', cursive;
+  color: #3b3a4a;
+}
+
+.contract-left.late {
+  color: #a3281c;
+}
+
+/* The shoebox on the floor beside the bin (ui/desk.ts): a cardboard box, papers poking out, a count on its end;
+   a pencilled tag when the accounts are due. */
+.shoebox {
+  position: absolute;
+  left: 76px;
+  bottom: 8px;
+  width: 70px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #b88c55, #8f6a3c);
+  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.6), inset 0 6px 0 rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+
+.shoebox::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 10px;
+  top: -7px;
+  height: 9px;
+  background: repeating-linear-gradient(90deg, #efe6cc 0 9px, #e2d6b2 9px 12px, transparent 12px 15px);
+  transform: rotate(-3deg);
+}
+
+.shoebox.empty::before {
+  display: none;
+}
+
+.shoebox-count {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  font: bold 12px/1 var(--typewriter);
+  color: #2a1d10;
+}
+
+.shoebox-due {
+  position: absolute;
+  left: 50%;
+  top: -26px;
+  transform: translateX(-50%) rotate(-4deg);
+  white-space: nowrap;
+  padding: 1px 5px;
+  background: #f1e8cc;
+  font: 13px/1.1 'Bradley Hand', 'Segoe Print', cursive;
+  color: #8a2a1c;
+  box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.5);
 }

@@ -62,7 +62,9 @@ describe('tasks', () => {
   it('repair work done stays on the fault when the task is dropped', () => {
     const s = withFault('keep');
     applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' });
-    steps(s, 350);
+    // By the racks for the spare first (SPEC 8.6), then some of the work.
+    for (let i = 0; i < 5000 && part(s, 'drive').fault!.done === 0; i++) step(s);
+    steps(s, 100);
     const f = part(s, 'drive').fault!;
     expect(f.done).toBeGreaterThan(0);
     expect(f.done).toBeLessThan(f.need);
@@ -81,6 +83,8 @@ describe('tasks', () => {
     const ws = workSpot(plan, 'drive')!;
     const w = { deck: ws.deck, x: ws.x, y: ws.y };
     s.people[0]!.at = w;
+    // The spare already in hand, so the work starts where she stands (SPEC 8.6).
+    s.people[0]!.carry = 'used';
     applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'drive' });
     steps(s, FAULT.repairDs - 1);
     expect(part(s, 'drive').fault).not.toBeNull();

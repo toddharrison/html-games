@@ -21,6 +21,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 - `sim/inspection.ts`: `inspectAtBerth` (from `arrive`: the declaration at every berth under a government, `Inspection.check` rolled then; wanted → `arrest` on contact; `sure` for the tour, the tests, and the first cargo, `firstJob.ts` `firstCargoChecked`), `declare` (the `declare` command: goods ticked and `sign`, or an answer given ahead; not checked, `log.wavedThrough` and done; checked, stage `called`, `log.inspection`, then comply, bluff, bribe on the goods as signed; since 2026-12-02), `inspectionStep` (before the still check in `step`: two walkers from the lock to the tie-downs, 20 s a stop, back), `lookAt` (open hold, papers, people; a compartment by `findChance`), `finish` (false declaration, the arrest or a clean line, then `port.ts` `berthBusiness`: deliver, `impound`, `collectorsAtBerth`). `lawWaiting` for the tools.
 - While a law paper is up only its answer, pause, and speed are taken, but an event's `choose` comes first (an arrival event and a check at once used to deadlock).
 - `ui/law.ts`: one overlay for the declaration (ticks and *Sign the declaration*; then, if they look, *Let them aboard*, *Talk them out of looking*, *Pass an envelope* with odds; on the first cargo the shipper's pencilled line, `.declare-lesson`, and the button ringed, `firstJob.ts` `customsLesson`), the notice (arrest or impound), and the collectors; it steps aside while the inspectors walk. `render/scene.ts` `drawInspector`: grey-blue coats, caps, clipboards.
+- The mail on the declaration (2026-12-04): `ui/law.ts` lists the sacks by where they are for (`declare.*`); `aboard` includes goods hidden in the sacks.
 
 ## 61. Impound and collectors
 `M4a · ce23b29 · playtest: pending · SPEC 7.3, 7.3.1, 13.6`
@@ -56,6 +57,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 `M4b · 917f7e4 · playtest: pending · SPEC 10.7, 13.4, 13.5`
 - Within 5 km the hail and action pace; the helm's Piloting each minute, the overburn (`setOverburn`, the engine board's menu), dumping at the cargo hatch (`papers.ts` `dumpWork`/`finishDump`, the hatch's menu; pirates stop for half their want); escapes by patience, range, or a port's approach; running from a hailed patrol (`ran`).
 - Alongside: a patrol's inspection under way (`inspection.ts` `inspectInTransit`: the M4a declaration on the system's sheet), `boarding.ts` (pirates, collectors, hunters, the law: pay, cargo, bluff, surrender, fight; `takeIn` brings her to the government's port, `arriveTakenIn` arrests her there). Arms against the carry rule found at any inspection: charged and taken.
+- Heave to (2026-12-04): `ui/hud.ts` `.scope-acts` on the contact line, *Heave to* / *Make way* (`scope.heaveTo`, `scope.makeWay`, `scope.hove`). The patrol's cutter and its party at the lock are drawn by `render/berth.ts` and `scene.ts`. The scope's ping is scheduled on a steady beat (`platform/sound.ts`).
 
 ## 68. Text fights
 `M4b · 917f7e4 · playtest: pending · SPEC 15.1, 11.4, 12.2`

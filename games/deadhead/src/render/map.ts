@@ -4,6 +4,7 @@
 // Every owner's colour comes with its name in the key, and every port's approach has its own mark.
 
 import { say } from '../content/text/text.ts';
+import type { Route } from '../sim/course.ts';
 import type { Approach, Sector } from '../sim/sector/types.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -17,6 +18,80 @@ const TEXT_DIM = 'rgba(201, 226, 196, 0.55)';
 const FREE = '#b8b2a0';
 const HOVER = 'rgba(255, 240, 200, 0.9)';
 const HERE = '#f0a43a';
+/** The laid-in course (SPEC 10.1): a pencil line in chinagraph amber. */
+const COURSE = 'rgba(244, 196, 96, 0.95)';
+
+/** The course to draw: the route, and how far along it she is (0 in port, done over need under way). */
+export interface Charted {
+  route: Route;
+  along: number;
+}
+
+/** A pencilled course line through points, dashed. */
+function pencil(ctx: Ctx, pts: (readonly [number, number])[]): void {
+  if (pts.length < 2) return;
+  ctx.save();
+  ctx.strokeStyle = COURSE;
+  ctx.lineWidth = 3;
+  ctx.setLineDash([9, 6]);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(pts[0]![0], pts[0]![1]);
+  for (const p of pts.slice(1)) ctx.lineTo(p[0], p[1]);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Over the course: the end ringed (wider round a system), and her mark at a fraction along it (null: in port). */
+function courseMarks(ctx: Ctx, pts: (readonly [number, number])[], along: number | null, ring: number): void {
+  if (!pts.length) return;
+  ctx.save();
+  ctx.strokeStyle = COURSE;
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([6, 4]);
+  const [ex, ey] = pts[pts.length - 1]!;
+  ctx.beginPath();
+  ctx.arc(ex, ey, ring, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if (along !== null) {
+    const lengths = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i]![0], p[1] - pts[i]![1]));
+    const total = lengths.reduce((a, b) => a + b, 0);
+    let x = pts[0]![0];
+    let y = pts[0]![1];
+    let a = -Math.PI / 2;
+    if (total > 0) {
+      let left = Math.max(0, Math.min(1, along)) * total;
+      let k = 0;
+      while (k < lengths.length - 1 && left > lengths[k]!) left -= lengths[k++]!;
+      const [ax, ay] = pts[k]!;
+      const [bx, by] = pts[k + 1]!;
+      const f = lengths[k]! > 0 ? left / lengths[k]! : 0;
+      x = ax + (bx - ax) * f;
+      y = ay + (by - ay) * f;
+      a = Math.atan2(by - ay, bx - ax);
+    } else {
+      // A trip inside one system: her mark rides the ring.
+      x += Math.cos(-Math.PI / 2 + along * Math.PI * 2) * ring;
+      y += Math.sin(-Math.PI / 2 + along * Math.PI * 2) * ring;
+      a = along * Math.PI * 2;
+    }
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    ctx.fillStyle = HERE;
+    ctx.strokeStyle = '#1a1208';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(9, 0);
+    ctx.lineTo(-6, -6);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(-6, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
 /** A polity's colour: picked by ID from a fixed set, so it doesn't change between frames or runs. */
 export const POLITY_COLOURS = ['#d9734a', '#5aa6d6', '#d6c25a', '#9a7ad6', '#5ad69a', '#d65a8f', '#8fd65a', '#d6a35a', '#5ad6d0', '#c0c0c0'];
@@ -91,7 +166,7 @@ function glass(ctx: Ctx, w: number, h: number): void {
   }
 }
 
-export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover?: number; here?: number; showUncharted?: boolean } = {}): SectorFrame {
+export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover?: number; here?: number; showUncharted?: boolean; course?: Charted | null } = {}): SectorFrame {
   const f = sectorFrame(w, h);
   glass(ctx, w, h);
   const at = (x: number, y: number) => [f.ox + x * f.scale, f.oy + y * f.scale] as const;
@@ -117,6 +192,9 @@ export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover
       ctx.fillText(say('map.days', { n: l.days }), (ax + bx) / 2, (ay + by) / 2 - 4);
     }
   }
+  // The laid-in course, system to system, under the systems; its marks go over them.
+  const coursePts = o.course ? o.course.route.systems.map((id) => at(s.systems[id]!.x, s.systems[id]!.y)) : [];
+  pencil(ctx, coursePts);
   // Systems: a ring in the holder's colour, a dot per living port, the name.
   const r = Math.max(9, 14 * f.scale * 1.3);
   for (const y of s.systems) {
@@ -166,6 +244,7 @@ export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover
     ctx.font = `bold ${Math.max(11, Math.round(13 * f.scale * 1.3))}px ui-sans-serif, sans-serif`;
     ctx.fillText(y.name, x, yy + r * 2.2 + 10);
   }
+  if (o.course) courseMarks(ctx, coursePts, o.course.along > 0 ? o.course.along : null, r * 1.9 + 4);
   return f;
 }
 
@@ -229,7 +308,7 @@ export function portAt(s: Sector, system: number, f: SystemFrame, px: number, py
   return best;
 }
 
-export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: number, o: { hover?: number; here?: number } = {}): SystemFrame {
+export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: number, o: { hover?: number; here?: number; course?: Charted | null } = {}): SystemFrame {
   const f = systemFrame(w, h);
   glass(ctx, w, h);
   const sys = s.systems[system]!;
@@ -292,6 +371,15 @@ export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: nu
     ctx.textAlign = x < f.cx ? 'left' : 'right';
     ctx.fillText(`${other.name}, ${say('map.days', { n: l.days })}`, x + (x < f.cx ? 10 : -10), y + 4);
   }
+  // The laid-in course across this system: from the port or the beacon she comes in by, to the beacon she leaves by
+  // or the port she is bound for.
+  if (o.course) {
+    const pts = courseInSystem(s, system, f, o.course.route);
+    if (pts) {
+      pencil(ctx, pts);
+      courseMarks(ctx, pts, null, 9);
+    }
+  }
   // Ports, with their approach marks and names.
   for (const q of portPositions(s, system, f)) {
     const p = s.places[q.place]!;
@@ -310,4 +398,27 @@ export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: nu
     ctx.font = '11px ui-sans-serif, sans-serif';
   }
   return f;
+}
+
+/** The course's points across one system in the system view, or null if it doesn't pass through. */
+export function courseInSystem(s: Sector, system: number, f: SystemFrame, route: Route): (readonly [number, number])[] | null {
+  const port = (place: number) => {
+    const q = portPositions(s, system, f).find((x) => x.place === place);
+    return q ? ([q.x - 12, q.y + 10] as const) : null;
+  };
+  const beacon = (lane: number) => {
+    const b = s.systems[system]!.beacons.find((x) => x.lane === lane);
+    return b ? ([f.cx + b.x * f.scale, f.cy + b.y * f.scale] as const) : null;
+  };
+  const lanes = route.legs.filter((l) => l.kind === 'lane').map((l) => l.lane);
+  const touches = (lane: number) => {
+    const l = s.lanes[lane]!;
+    return l.a === system || l.b === system;
+  };
+  const pts: (readonly [number, number])[] = [];
+  if (s.places[route.from]?.system === system) pts.push(port(route.from)!);
+  for (const lane of lanes) if (touches(lane)) pts.push(beacon(lane)!);
+  if (s.places[route.to]?.system === system) pts.push(port(route.to)!);
+  const out = pts.filter((p) => p !== null);
+  return out.length >= 2 ? out : null;
 }

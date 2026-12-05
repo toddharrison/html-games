@@ -17,7 +17,7 @@ import { MORTGAGE } from '../content/terms.ts';
 import { say } from '../content/text/text.ts';
 import { DAY } from '../content/tuning.ts';
 import { calendar } from '../sim/clock.ts';
-import { cargoTons, routeBetween, shipClass } from '../sim/course.ts';
+import { cargoTons, shipClass } from '../sim/course.ts';
 import { mortgageTerms, payingHere, payRefused, wireFee } from '../sim/debt.ts';
 import { takeRefused } from '../sim/jobs.ts';
 import { buyPrice, lawAt, market, sellPrice } from '../sim/market.ts';
@@ -29,6 +29,7 @@ import { tell } from '../sim/sector/tell.ts';
 import type { Command, GameState, Job } from '../sim/state.ts';
 import { buyRefused, ownTons, sellRefused } from '../sim/trade.ts';
 import { sayIn } from './words.ts';
+import { contractSlip, jobLine } from './contracts.ts';
 import { renderBook } from './book.ts';
 import { berthsLeft, hireRefused, termsFor } from '../sim/crew.ts';
 import { haggleChance } from '../sim/commands.ts';
@@ -458,26 +459,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     }
   };
 
-  const jobLine = (s: GameState, j: Job) =>
-    j.kind === 'haul'
-      ? sayIn(s, 'jobs.haul', { tons: j.tons, good: `@good.${j.good}`, place: `#l${j.to}` })
-      : j.kind === 'courier'
-        ? sayIn(s, 'jobs.courier', { place: `#l${j.to}` })
-        : j.kind === 'mail'
-          ? sayIn(s, 'jobs.mail', { n: j.sacks ?? 0, place: `#l${j.to}` })
-          : sayIn(s, 'jobs.fare', { place: `#l${j.to}`, who: `@${j.who}` });
-
-  /** A job's slip: what, the terms, the penalty, who gives it. */
-  const jobSlip = (pins: HTMLElement, s: GameState, j: Job) => {
-    const slip = el('div', `slip ${j.kind}`, pins);
-    el('div', 'what', slip, jobLine(s, j));
-    const r = routeBetween(s.sector, j.from, j.to);
-    const trip = r ? say('jobs.trip', { days: (r.hours / 24).toFixed(1) }) : '';
-    el('div', '', slip, say('jobs.terms', { pay: marks(j.pay), deadline: dateText(s, j.deadline), days: Math.floor((j.deadline - s.time) / DAY), trip }));
-    if (j.penalty) el('div', 'note', slip, say('jobs.penalty', { penalty: marks(j.penalty) }));
-    el('div', 'note', slip, sayIn(s, 'jobs.giver', { giver: j.giver }));
-    return slip;
-  };
+  const jobSlip = (pins: HTMLElement, s: GameState, j: Job) => contractSlip(pins, s, j);
 
   const jobs = (s: GameState) => {
     const port = portOf(s, s.ship.docked!)!;

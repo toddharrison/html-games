@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { HOUR } from '../src/content/tuning.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
-import { fillPlan, planHours, planLeft, planStation, shortOfSleep } from '../src/sim/planner.ts';
+import { fillPlan, fillRow, hourly, planHours, planLeft, planStation, replaceHours, shortOfSleep } from '../src/sim/planner.ts';
 import { getPlan } from '../src/sim/plans.ts';
 import { step } from '../src/sim/step.ts';
 import { destinations } from '../src/sim/tasks.ts';
@@ -48,5 +48,32 @@ describe('the plan', () => {
     const left = planLeft(s);
     expect(left.length).toBeGreaterThan(0);
     expect(left[left.length - 1]!.act).toBe('helm');
+  });
+});
+
+describe('filling and changing the watch bill (SPEC 10.3)', () => {
+  it('chalks over hours picked on the board, running like blocks together, resting up to a far pick', () => {
+    const row = [{ act: 'helm' as const, hours: 10 }, { act: 'sleep' as const, hours: 8 }];
+    expect(replaceHours(row, 4, 2, { act: 'maintain' })).toEqual([{ act: 'helm', hours: 4 }, { act: 'maintain', hours: 2 }, { act: 'helm', hours: 4 }, { act: 'sleep', hours: 8 }]);
+    expect(replaceHours(row, 0, 10, { act: 'sleep' })).toEqual([{ act: 'sleep', hours: 18 }]);
+    expect(replaceHours(row, 20, 2, { act: 'train', skill: 'piloting' })).toEqual([...row, { act: 'rest', hours: 2 }, { act: 'train', hours: 2, skill: 'piloting' }]);
+  });
+
+  it('fills a row at one thing: its sleep, meals, and the accounts kept, every other hour at it', () => {
+    const s = newGame('fill-row');
+    const hours = 60;
+    const rota = hourly(fillRow(s, hours, CAPTAIN, 'rota'));
+    for (const fill of ['helm', 'maintain', 'train', 'rest'] as const) {
+      const row = fillRow(s, hours, CAPTAIN, fill, 'mechanics');
+      expect(planHours(row)).toBe(hours);
+      const h = hourly(row);
+      h.forEach((b, i) => {
+        if (rota[i]!.act === 'sleep' || rota[i]!.act === 'accounts') expect(b.act).toBe(rota[i]!.act);
+        else expect([fill, 'rest']).toContain(b.act);
+      });
+      expect(shortOfSleep(row)).toEqual(shortOfSleep(fillRow(s, hours, CAPTAIN, 'rota')));
+      if (fill === 'train') expect(row.find((b) => b.act === 'train')?.skill).toBe('mechanics');
+      if (fill !== 'rest') expect(h.filter((b) => b.act === fill).length).toBeGreaterThan(hours / 2);
+    }
   });
 });

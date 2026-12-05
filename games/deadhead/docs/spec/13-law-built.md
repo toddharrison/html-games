@@ -23,6 +23,7 @@ Part of [13-law.md](13-law.md). Every number is *(tuning)*, in `src/content/law.
 - **A false declaration**: anything charged that was left off the form adds 2, once.
 - Charges laid: **the arrest** (13.6) with the notice of seizure (what was found, compartments opened, a false declaration, hands taken off, the sum, the fine, the days). None: a clean log line.
 - **Delivery waits**: the cargo is handed over (and an impound and collectors come) only once the inspection is done or its notice read.
+- **The mail on the declaration** (2026-12-04, the user's playtest): the sacks aboard are listed in their own part, by where they are for; goods hidden in the sacks count as aboard for a false declaration.
 - A hand with the line *keeps their word* takes a false declaration (anything aboard left off) badly.
 
 ## Papers and hiding places (13.7)

@@ -25,7 +25,7 @@ describe('the first flight', () => {
     // A captain who never sleeps drops where they stand after a day awake (SPEC 10.6): that line may come too.
     // The slip's ticks and customs at the far end come between.
     const keys = s.log.map((l) => l.key).filter((k) => !['log.dropped', 'log.noddedOff', 'log.slipTick', 'log.customsClean'].includes(k));
-    expect(keys).toEqual(['log.start', 'log.firstJob', 'log.contact.met', 'log.depart', 'log.faultAt', 'log.repaired', 'log.approach', 'log.arrive', 'log.declaration', 'log.complied', 'log.deliver', 'log.deliverySigned']);
+    expect(keys).toEqual(['log.start', 'log.firstJob', 'log.contact.met', 'log.depart', 'log.faultAt', 'log.fetchedSpare', 'log.repaired', 'log.approach', 'log.arrive', 'log.declaration', 'log.complied', 'log.deliver', 'log.deliverySigned']);
     expect(to).toBe(s.first!.job.to);
     expect(s.ship.spares.used).toBe(1);
     expect(s.alerts).toEqual([]);

@@ -114,7 +114,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 
 /** The layout kept, or the default: a narrow window starts with both panels folded; a new run, the desk laid fresh. */
 export function loadLayout(store: Store | null, narrow: boolean, run: string): Layout {
-  const l: Layout = { left: narrow, right: narrow, log: false, crew: false, slip: false, postNote: false, papers: {}, desk: { run, things: {}, drawer: false } };
+  const l: Layout = { left: narrow, right: narrow, log: false, crew: false, slip: false, postNote: false, contracts: false, papers: {}, desk: { run, things: {}, drawer: false } };
   try {
     const text = store?.getItem(LAYOUT_KEY);
     if (!text) return l;
@@ -128,6 +128,7 @@ export function loadLayout(store: Store | null, narrow: boolean, run: string): L
     if (d && d.run === run) {
       if (typeof r.slip === 'boolean') l.slip = r.slip;
       if (typeof r.postNote === 'boolean') l.postNote = r.postNote;
+      if (typeof r.contracts === 'boolean') l.contracts = r.contracts;
       if (typeof d.drawer === 'boolean') l.desk.drawer = d.drawer;
       for (const id of THINGS) {
         const t = d.things?.[id];
@@ -165,6 +166,19 @@ export function setSound(store: Store | null, on: boolean): void {
     store?.setItem(SOUND_KEY, on ? 'on' : 'off');
   } catch {
     // Nowhere to keep it: it holds for the page.
+  }
+}
+
+/**
+ * The deck held still (SPEC 18.1): `deadhead/still` set, the ship's motion is drawn at one moment. The tour sets
+ * it so its shots compare; the system's reduced-motion setting does the same (platform/app.ts).
+ */
+export const STILL_KEY = 'deadhead/still';
+export function loadStill(store: Store | null): boolean {
+  try {
+    return store?.getItem(STILL_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 

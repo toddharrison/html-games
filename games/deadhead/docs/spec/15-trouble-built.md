@@ -25,7 +25,8 @@ Part of [10-transit.md](10-transit.md) (10.7), [15-fights.md](15-fights.md) (15.
 - **Running from the law** (SPEC 13.5): hailed by a patrol and still making way from the helm two minutes later, or answering the report with a burn or a turn after the hail, or getting away from one that hailed her: *running from an inspection* (3) on the system's sheet, either way, and the patrol comes to arrest her now.
 
 ## Alongside (10.7, 13.4, 13.5)
-- Caught, or hove to: she is held there (no way made, no fuel burned).
+- Caught, or hove to: she is held there (no way made, no fuel burned). **Heaving to is a button** (2026-12-04, the user's playtest): the scope's contact line has *Heave to* (and *Make way* once hove), so it needn't be found at the helm.
+- **Their cutter alongside** (2026-12-04): drawn sliding in off her lock; while the declaration is being signed (or they wait to be let aboard) the party stands at the lock, then walks the deck as at a berth.
 - **A patrol come to inspect**: the M4a declaration and the inspectors through the lock, under the government's law as its port in this system reads it; charges go on the system's sheet (`s<system>:<polity>`, the squadron). Clean, they cast off. Charges laid: she is **taken in**.
 - **Pirates**: they want a quarter of her cash (at least 300). *Pay*; *hand over cargo* (the dearest first, a shipper's too, to twice their price at base prices); *bluff* (Talking against 2, good clothes helping); *fight*. A bluff not believed: they take their price in cash and as much again in cargo. Their head speaks for them, and the paper says why they took to it: the chronicle's cause behind the band's founding (SPEC 3.2: pirates are people with reasons).
 - **Collectors in transit**: *pay* (due + 10%), *cargo* (her own, at base prices), *bluff* (against 1), *fight*. At the berth (M4a's paper) they can now be fought too.
@@ -50,4 +51,4 @@ Part of [10-transit.md](10-transit.md) (10.7), [15-fights.md](15-fights.md) (15.
 - A hand in air under 40% without a suit, or by a fire they aren't fighting (or are fighting hurt, 30+), gets out to the nearest room with 60% air and nothing burning, saying so; a sleeper in a bunk wakes to do it. Out, if nobody awake is left in the room they fled and it is still burning or losing its air, they go back and shut the door they came out by. Their post in a bad room waits.
 
 ## Sound (18.5)
-- The scope pings (a blip every 1.2-3 s, quicker and louder the nearer the contact); a fight under way is heard as irregular cracks.
+- The scope pings (a blip every 1.2-3 s, quicker and louder the nearer the contact; one steady beat a sweep by range, scheduled ahead, not by frame or step, since 2026-12-04); a fight under way is heard as irregular cracks.

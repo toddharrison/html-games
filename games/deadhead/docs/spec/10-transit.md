@@ -1,6 +1,7 @@
 # 10. Transit
 
 ## 10.1 Plotting a course
+**The laid-in course is drawn on the chart** (2026-12-04): a pencilled line along the route on the sector chart and the system map, her place along it under way, a ring round the system for a trip inside one (`render/map.ts` `courseMarks`, `ui/mapPanel.ts` `chartedCourse`).
 On the map the player picks a destination and a burn. The course screen shows: days and hours, fuel needed against fuel aboard, rations needed, the authorities whose space the course crosses, what is known about patrols and pirates on it, deadlines of jobs aboard, and whether the run is a deadhead (SPEC 7.1). A course between systems goes beacon to beacon along a lane (SPEC 5.1).
 
 ## 10.2 Burns
@@ -31,7 +32,8 @@ Before a trip starts, and again whenever a plan is broken, the player plans the 
 | Rest | Recovers a little fatigue, lifts nothing else |
 
 - **Crew** are planned automatically: watches at their posts in a fair rota, sleep, meals, and maintenance in their trade. The player can override any crew member's plan with the same menu.
-- **Fill it for me** makes a sensible whole plan. The bot uses the same routine (SPEC 17.7).
+- **Fill it for me** makes a sensible whole plan. The bot uses the same routine (SPEC 17.7). As built (2026-12-04, the user's playtest): *a fair rota* for everyone, or the row being chalked at one thing (*at the helm*, *keeping up the ship*, *training*, *resting*) with its sleep, meals, cooking, the accounts, and feeding the beasts kept where the rota has them (`sim/planner.ts` `fillRow`). Then any hours are changed by clicking them on the board and choosing (`replaceHours`); the hours buttons say how many. With beasts aboard the rota gives someone an hour each morning to feed them (*Feed and water the beasts*, from hour 9, from the sensors, a rest, the engine, else the helm).
+- **The board scrolls on its own** on a long trip (14 px an hour at least), the names held at its left; the menu and buttons stay put.
 - The planner flags hours with nobody on the bridge and work nobody is assigned to.
 
 ## 10.4 The lapse

@@ -11,11 +11,13 @@
 // captain's desk on the deck it is back on the desk top.
 
 import { say } from '../content/text/text.ts';
+import { accountsDue, unsorted } from '../sim/delivery.ts';
+import { CAPTAIN } from '../sim/newGame.ts';
 import type { Command, GameState } from '../sim/state.ts';
 import { dropAt, SLOP } from './loose.ts';
 
 /** The papers a thing on the desk opens. */
-export const DESK_ITEMS = ['slip', 'postnote', 'logbook', 'chart', 'gazetteer', 'notebook', 'articles', 'bill'] as const;
+export const DESK_ITEMS = ['slip', 'postnote', 'contracts', 'logbook', 'chart', 'gazetteer', 'notebook', 'articles', 'bill'] as const;
 export type DeskItem = (typeof DESK_ITEMS)[number];
 /** The ship's books and papers: they stand on the shelf, go in the drawer, never in the bin. */
 export const BOOKS: DeskItem[] = ['logbook', 'chart', 'gazetteer', 'notebook', 'articles', 'bill'];
@@ -44,6 +46,8 @@ const NOTES: Record<Note, { x: number; y: number; there(s: GameState): boolean; 
   },
 };
 const isNote = (id: ThingId): id is Note => id === 'slip' || id === 'postnote';
+/** The contracts in their clip (ui/contracts.ts): on the desk while any are held; never binned (they are owed). */
+const CONTRACTS = { x: 24, y: 370 };
 export type Where = 'shelf' | 'desk' | 'drawer' | 'bin';
 export const WHERES: readonly Where[] = ['shelf', 'desk', 'drawer', 'bin'];
 
@@ -86,6 +90,8 @@ export interface Desk {
   slipFace: HTMLElement;
   /** Where the postmaster's note's face is drawn (ui/postNote.ts). */
   postFace: HTMLElement;
+  /** Where the clip of contracts' face is drawn (ui/contracts.ts). */
+  contractsFace: HTMLElement;
   update(s: GameState, hint: string | null): void;
   /** Put a paper in the drawer or the bin (an open paper dropped there): false if it can't go. */
   put(item: DeskItem, where: 'drawer' | 'bin'): boolean;
@@ -117,6 +123,14 @@ export function createDesk(d: DeskDeps): Desk {
   bin.title = say('desk.bin');
   const crumples = el('div', 'crumples', bin);
   el('span', 'bin-front', bin);
+  // The shoebox beside the bin (SPEC 10.3, 18.6): the papers waiting for the accounts, a pencilled tag when they
+  // are due; a click sends the captain to her desk on the deck to do them.
+  const shoebox = el('button', 'shoebox', floor);
+  const shoeCount = el('span', 'shoebox-count', shoebox);
+  const shoeDue = el('span', 'shoebox-due', shoebox, say('desk.accountsDue'));
+  shoebox.addEventListener('click', () => {
+    if (last && unsorted(last) > 0) d.command({ c: 'accounts', who: CAPTAIN });
+  });
   const drawer = el('div', 'drawer-box', d.beside);
   drawer.dataset.drop = 'drawer';
   const bar = el('button', 'drawer-bar', d.beside);
@@ -126,6 +140,9 @@ export function createDesk(d: DeskDeps): Desk {
   el('span', 'drawer-name', bar, say('desk.drawerName'));
   const slipFace = el('div', 'slip-face');
   const postFace = el('div', 'slip-face post-face');
+  const contractsFace = el('div', 'slip-face contracts-face');
+  /** The contracts seen so far: a new one brings the clip to the top of the desk. */
+  let heldIds = '';
   const faces: Record<Note, HTMLElement> = { slip: slipFace, postnote: postFace };
   let last: GameState | null = null;
   const lastAway: Record<Note, boolean | null> = { slip: null, postnote: null };
@@ -136,14 +153,23 @@ export function createDesk(d: DeskDeps): Desk {
   /** The slip still in the shipper's envelope: the postmaster's note is in there with it. */
   const inEnvelope = (s: GameState) => NOTES.slip.there(s) && L.things.slip?.sealed === true;
   const present = (id: ThingId, s: GameState) =>
-    id === 'postnote' ? NOTES.postnote.there(s) && !inEnvelope(s) : isNote(id) ? NOTES[id].there(s) : id === 'envelope-slip' ? !!L.things[id] : true;
+    id === 'postnote'
+      ? NOTES.postnote.there(s) && !inEnvelope(s)
+      : isNote(id)
+        ? NOTES[id].there(s)
+        : id === 'contracts'
+          ? s.contracts.length > 0
+          : id === 'envelope-slip'
+            ? !!L.things[id]
+            : true;
   /** A thing's state, laid fresh if it has none: the books on the shelf, a new note sealed on the desk. */
   const thing = (id: ThingId): Thing => {
     let t = L.things[id];
     if (!t) {
       const n = isNote(id) ? NOTES[id] : null;
       // Only the slip is sealed: the postmaster's note comes out of its envelope with it.
-      t = isBook(id) ? { where: 'shelf', x: 0, y: 0, z: 0 } : { where: 'desk', x: n?.x ?? 12, y: n?.y ?? 14, z: topZ(), sealed: id === 'slip' && !last?.first?.slip?.done.some(Boolean) };
+      const at = id === 'contracts' ? CONTRACTS : { x: n?.x ?? 12, y: n?.y ?? 14 };
+      t = isBook(id) ? { where: 'shelf', x: 0, y: 0, z: 0 } : { where: 'desk', ...at, z: topZ(), sealed: id === 'slip' && !last?.first?.slip?.done.some(Boolean) };
       L.things[id] = t;
     }
     return t;
@@ -155,7 +181,7 @@ export function createDesk(d: DeskDeps): Desk {
 
   /** Move a thing: false if it can't go there (a book in the bin). */
   const move = (id: ThingId, to: Where, x?: number, y?: number): boolean => {
-    if (to === 'bin' && isBook(id)) return false;
+    if (to === 'bin' && (isBook(id) || id === 'contracts')) return false;
     // A book dropped on the desk top goes back on the shelf; a note on the shelf lies on the desk top.
     let where = to;
     if (where === 'desk' && isBook(id)) where = 'shelf';
@@ -198,6 +224,10 @@ export function createDesk(d: DeskDeps): Desk {
       b.classList.add('note', `note-${id}`);
       b.appendChild(faces[id]);
       b.title = say('slip.read');
+    } else if (id === 'contracts') {
+      b.classList.add('note', 'note-contracts');
+      el('span', 'clip', b);
+      b.appendChild(contractsFace);
     } else if (isNote(id) || id === 'envelope-slip') {
       b.classList.add('thing-envelope');
       b.classList.toggle('sealed', !!t.sealed);
@@ -330,6 +360,7 @@ export function createDesk(d: DeskDeps): Desk {
   return {
     slipFace,
     postFace,
+    contractsFace,
     toggleDrawer,
     sealed: () => !!last?.first?.slip && thing('slip').sealed === true,
     put: (item, where) => move(item, where),
@@ -354,6 +385,18 @@ export function createDesk(d: DeskDeps): Desk {
         lastAway[id] = away;
         d.keep();
       }
+      // A contract taken: the clip comes to the top of the desk, wherever it was.
+      const ids = s.contracts.map((j) => j.id).join(',');
+      if (ids !== heldIds) {
+        const fresh = s.contracts.some((j) => !heldIds.split(',').includes(String(j.id)));
+        if (fresh && heldIds !== '' && s.contracts.length) {
+          const t = thing('contracts');
+          t.where = 'desk';
+          t.z = topZ();
+          d.keep();
+        }
+        heldIds = ids || '-';
+      }
       // The bin goes ashore when she next docks after something went in: gone for good.
       for (const id of THINGS) {
         const t = L.things[id];
@@ -372,6 +415,13 @@ export function createDesk(d: DeskDeps): Desk {
         L.drawer,
         hint === 'bill',
       ].join('|');
+      const n = unsorted(s);
+      const due = accountsDue(s);
+      shoeCount.textContent = String(n);
+      shoebox.classList.toggle('due', due);
+      shoebox.classList.toggle('empty', n === 0);
+      shoeDue.hidden = !due;
+      shoebox.title = n ? say('desk.shoebox', { n }) : say('desk.shoeboxEmpty');
       if (k === key) return;
       key = k;
       draw(s);

@@ -16,6 +16,9 @@ import { deckKey, drawDecks, shipLook } from '../render/deck.ts';
 import { cameraLayout, clampCamera, FIT, type Camera, type Viewport } from '../render/camera.ts';
 import { arrange, tileAtPoint, type DeckLayout } from '../render/layout.ts';
 import { alertMarkers, alertTarget, drawScene, MARKER_RADIUS } from '../render/scene.ts';
+import { createStarfield, drawMotion, motionOf } from '../render/motion.ts';
+import { berthAt, drawBerth } from '../render/berth.ts';
+import { seedOf } from '../render/noise.ts';
 import { createAlmanac } from '../ui/almanac.ts';
 import { openGeneration } from '../ui/generating.ts';
 import { createHud } from '../ui/hud.ts';
@@ -38,12 +41,13 @@ import { createPlanner } from '../ui/planner.ts';
 import { createPortPanel, type PortTab } from '../ui/port.ts';
 import { createSlip } from '../ui/slip.ts';
 import { createPostNote } from '../ui/postNote.ts';
+import { createContracts } from '../ui/contracts.ts';
 import { createDesk, DESK_ITEMS, type DeskItem } from '../ui/desk.ts';
 import { makeLoose } from '../ui/loose.ts';
 import { hintFor, itemHinted, postHintFor, type Hint } from '../ui/hints.ts';
 import { postStepDone, stepDone } from '../sim/firstJob.ts';
-import { ashore } from '../sim/commands.ts';
-import { createMapPanel } from '../ui/mapPanel.ts';
+import { ashore, holdDoors, landed } from '../sim/commands.ts';
+import { chartedCourse, createMapPanel } from '../ui/mapPanel.ts';
 import { openSetupForm } from '../ui/setup.ts';
 import { targetAt } from '../ui/targets.ts';
 import { say } from '../content/text/text.ts';
@@ -52,7 +56,7 @@ import { createArticles, createPackets } from '../ui/crew.ts';
 import { atMessTable } from '../sim/wages.ts';
 import { BANTER } from '../content/crew.ts';
 import { sayIn } from '../ui/words.ts';
-import { clearLegacy, deleteRun, loadLastSetup, loadLegacy, loadRun, loadView, pageStore, saveLastSetup, saveLegacy, saveRun, saveView } from './storage.ts';
+import { clearLegacy, deleteRun, loadLastSetup, loadLegacy, loadRun, loadStill, loadView, pageStore, saveLastSetup, saveLegacy, saveRun, saveView } from './storage.ts';
 import { VERSION } from './version.ts';
 
 /** A fresh seed for a new sector: Math.random may be used here, outside the sim. */
@@ -225,7 +229,13 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     const s = session.state;
     return { learned: s.learned, notes: s.lawSeen, all: s.ending !== null && !s.ending.flyOn };
   });
-  const map = createMapPanel(hud.root, () => session.state.sector, () => session.state.ship.docked ?? session.state.flight?.to ?? -1, (place) => course.open(session.state, place));
+  const map = createMapPanel(
+    hud.root,
+    () => session.state.sector,
+    () => session.state.ship.docked ?? session.state.flight?.to ?? -1,
+    (place) => course.open(session.state, place),
+    () => chartedCourse(session.state),
+  );
   const course = createCourseSlip(map.root, (cmd) => queue.push(cmd), (place) => almanac.show(`#l${place}`), (to) => hint?.step === 'plot' && to === session.state.first?.job.to);
   const logbook = createLogbook(hud.root);
   const notebook = createNotebook(hud.root);
@@ -261,10 +271,11 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       if (item === 'chart') map.open();
       else if (item === 'gazetteer') almanac.show('places');
       else if (item === 'notebook') notebook.open(s);
-      else if (item === 'logbook') logbookAtDesk();
+      else if (item === 'logbook') logbook.open(s);
       else if (item === 'articles') articles.open(s);
       else if (item === 'bill') planner.open(s);
       else if (item === 'postnote') postNote.open();
+      else if (item === 'contracts') contracts.open();
       else slip.open();
     },
     canOpen: (item, s) => item !== 'bill' || s.flight !== null,
@@ -291,6 +302,14 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     },
     isPicked: () => screenLayout.postNote,
   });
+  // The contracts held (SPEC 7.1, 18.6): every job taken is its slip, in a clip on the desk.
+  const contracts = createContracts(desk.contractsFace, hud.root, {
+    picked: (open) => {
+      screenLayout.contracts = open;
+      keepLayout();
+    },
+    isPicked: () => screenLayout.contracts,
+  });
   let pendingSlip = false;
   const events = createEventSlip(hud.root, (cmd) => queue.push(cmd));
   const customsPaper = createNoticePaper(hud.root, (cmd) => queue.push(cmd));
@@ -299,9 +318,9 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const articles = createArticles(hud.root, (cmd) => queue.push(cmd), select);
   const packets = createPackets(hud.root, (cmd) => queue.push(cmd));
   const paperOf = (item: DeskItem): { isOpen(): boolean; close(): void } =>
-    ({ chart: map, gazetteer: almanac, notebook, logbook, articles, bill: planner, slip, postnote: postNote })[item];
+    ({ chart: map, gazetteer: almanac, notebook, logbook, articles, bill: planner, slip, postnote: postNote, contracts })[item];
   const overlayOf = (item: DeskItem): HTMLElement =>
-    item === 'slip' ? slip.root : item === 'postnote' ? postNote.root : hud.root.querySelector<HTMLElement>(`.overlay.${{ chart: 'map-panel', gazetteer: 'almanac', notebook: 'notebook', logbook: 'logbook', articles: 'articles', bill: 'planner' }[item]}`)!;
+    item === 'slip' ? slip.root : item === 'postnote' ? postNote.root : item === 'contracts' ? contracts.root : hud.root.querySelector<HTMLElement>(`.overlay.${{ chart: 'map-panel', gazetteer: 'almanac', notebook: 'notebook', logbook: 'logbook', articles: 'articles', bill: 'planner' }[item as 'chart']}`)!;
   for (const item of DESK_ITEMS) {
     const root = overlayOf(item);
     makeLoose(root, root.firstElementChild as HTMLElement, {
@@ -316,15 +335,17 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   // The application for an advance (SPEC 7.3) lies over everything while it is out, the port's papers too.
   const loanForm = createLoanForm(hud.root, (cmd) => queue.push(cmd));
   let pendingPort = false;
-  /** The port's papers are read at the airlock: walk there, then they open (SPEC 4.2, 2.1). */
-  const portAtLock = () => {
+  /** The port's papers are read at the airlock, or landed at the cargo doors: walk there, then they open (SPEC 4.2, 2.1). */
+  const portBy = (way: 'lock' | 'hold') => {
     if (session.state.ship.docked === null) return;
     if (ashore(session.state)) port.open(session.state);
     else {
-      queue.push({ c: 'man', who: 1, station: 'lock' });
+      const doors = way === 'hold' ? holdDoors(plan) : null;
+      queue.push({ c: 'man', who: 1, station: doors ?? 'lock' });
       pendingPort = true;
     }
   };
+  const portAtLock = () => portBy('lock');
   let wasFlying = session.state.flight !== null;
   let replanShown = false;
   let ended: HTMLElement | null = null;
@@ -345,11 +366,6 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     window.removeEventListener('pagehide', save);
     hud.root.remove();
     applicationForm(root, null);
-  };
-  /** The logbook is read at the captain's desk: walk there, then it opens (SPEC 8.11, 2.1). */
-  const logbookAtDesk = () => {
-    queue.push({ c: 'man', who: 1, station: 'desk' });
-    pendingLog = true;
   };
 
   const canvas = document.createElement('canvas');
@@ -418,6 +434,12 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     layout: () => layout,
     camera: cam,
     marker: (px, py) => {
+      // Outside at a berth: the boarding tube, or a ramp down from the hold (SPEC 4.2).
+      const way = berthAt(session.state, plan, layout, px, py);
+      if (way) {
+        portBy(way);
+        return true;
+      }
       const m = alertMarkers(plan, layout, session.state).find((k) => Math.hypot(k.x - px, k.y - py) <= MARKER_RADIUS + 6);
       if (!m) return false;
       cam.centre(m.target.deck, m.target.x, m.target.y);
@@ -454,7 +476,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       else if (k === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
       else if (k === 'notebook') notebook.isOpen() ? notebook.close() : notebook.open(session.state);
       else {
-        for (const p of [course, planner, port, logbook, almanac, notebook, map, articles, packets, slip, postNote]) if (p.isOpen()) {
+        for (const p of [course, planner, port, logbook, almanac, notebook, map, articles, packets, slip, postNote, contracts]) if (p.isOpen()) {
           p.close();
           return true;
         }
@@ -471,6 +493,19 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       save();
     }
   };
+  // The ship's motion runs on real time, held still at 0 for reduced motion or the tour (checked now and then).
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const stars = createStarfield();
+  let stillUntil = 0;
+  let held = false;
+  const motionNow = () => {
+    const now = performance.now();
+    if (now >= stillUntil) {
+      stillUntil = now + 200;
+      held = !!reduced?.matches || loadStill(pageStore());
+    }
+    return held ? 0 : now;
+  };
   stopLoop = startLoop({
     state: () => session.state,
     commands: flush,
@@ -478,15 +513,26 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     rate: () => devRate(),
     draw: (alpha) => {
       const s = session.state;
-      const key = deckKey(s, layout);
+      // Making way, the stars go by under a still layer drawn without its space.
+      const now = motionNow();
+      const burn = motionOf(s).burn;
+      const backdrop = landed(s) ? 'ground' : burn > 0 ? 'clear' : 'space';
+      const key = deckKey(s, layout, backdrop);
       if (key !== stillKey) {
         stillKey = key;
         stillCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawDecks(stillCtx, plan, layout, shipLook(s));
+        drawDecks(stillCtx, plan, layout, shipLook(s), backdrop);
+      }
+      if (backdrop === 'clear') {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        stars(ctx, layout, seedOf(s.ship.name), now, burn);
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(still, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawMotion(ctx, plan, layout, s, now);
+      const pt = input.mouse();
+      drawBerth(ctx, plan, layout, s, now, pt ? berthAt(s, plan, layout, pt.x, pt.y) : null);
       if (!s.people.some((p) => p.id === selected)) selected = 1;
       // A slip still sealed in its envelope points at nothing yet. The postmaster's note points only while it is
       // in hand: the mail is optional, and the slip leads otherwise.
@@ -498,6 +544,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       hud.update(s, plan, control);
       slip.update(s);
       postNote.update(s);
+      contracts.update(s);
       desk.update(s, control);
       input.refresh();
       if (viewDirty && performance.now() - viewSaved > 500) saveViewNow();
@@ -518,7 +565,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       if (pendingPort && ashore(s)) {
         pendingPort = false;
         port.open(s);
-      } else if (pendingPort && (!t || t.kind !== 'man' || t.station !== 'lock') && queue.length === 0) pendingPort = false;
+      } else if (pendingPort && (!t || t.kind !== 'man' || (t.station !== 'lock' && t.station !== holdDoors(plan))) && queue.length === 0) pendingPort = false;
       if (port.isOpen() && !ashore(s)) port.close();
       port.refresh(s);
       // The pay packets are made up at the mess table, and put away when the captain gets up (SPEC 18.6).

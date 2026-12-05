@@ -49,7 +49,7 @@ import { ownTons, sellRefused } from '../sim/trade.ts';
 import { answerForm, answerLaw, answerReport, troubleshoot } from './trouble.ts';
 import { lawWaiting } from '../sim/inspection.ts';
 import { getPlan } from '../sim/plans.ts';
-import { partChoices, partSpot, sparesAboard } from '../sim/tasks.ts';
+import { partChoices, partSpot, repairOf, sparesAboard } from '../sim/tasks.ts';
 import { cabinetRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
 import { contractOffers, counter, sackRoom } from '../sim/mail.ts';
 import { MAIL } from '../content/mail.ts';
@@ -217,10 +217,10 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   const seeToTells = (): boolean => {
     const plan = getPlan(s.ship.plan);
     for (const c of s.ship.components) {
-      if (!c.tell?.seen || c.fault || s.people.some((q) => q.task?.kind === 'repair' && q.task.component === c.id)) continue;
+      if (!c.tell?.seen || c.fault || s.people.some((q) => repairOf(q.task)?.component === c.id)) continue;
       const spot = partSpot(s, plan, c.id);
       if (!spot || spot.out || !partChoices(s, plan, c.id).some((x) => x.act === 'fixTell' && x.ok)) continue;
-      const who = [...s.people].filter((q) => !q.dozing && q.task?.kind !== 'repair').sort((a, b) => b.skills.mechanics - a.skills.mechanics || a.id - b.id)[0];
+      const who = [...s.people].filter((q) => !q.dozing && !repairOf(q.task)).sort((a, b) => b.skills.mechanics - a.skills.mechanics || a.id - b.id)[0];
       if (who && issue({ c: 'repair', who: who.id, component: c.id })) return true;
     }
     return false;

@@ -17,7 +17,7 @@ import { presetSetup } from '../src/sim/setup.ts';
 import { part, points } from '../src/sim/ship.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
-import { partChoices, partSpot } from '../src/sim/tasks.ts';
+import { partChoices, partSpot, repairOf } from '../src/sim/tasks.ts';
 import { oddsOf, perf, raiseFault, wearHours } from '../src/sim/upkeep.ts';
 import { yardQuote } from '../src/sim/yard.ts';
 import { goAshore, quietShip } from './helpers.ts';
@@ -151,6 +151,39 @@ describe('the four kinds of fixing (SPEC 8.6)', () => {
     expect(points(c.condition)).toBeLessThanOrEqual(GRADE.salvaged.cap);
   }, 20000);
 
+  it('a repair with a spare starts at the racks: the spare taken down, carried to the part, fitted; dropped, it goes back', () => {
+    const s = quietShip(underWay('fetch-1'));
+    const c = part(s, 'reactor');
+    c.jury = -1;
+    s.ship.spares = { new: 0, used: 2, salvaged: 0 };
+    raiseFault(s, plan, c, 'stickingRelay', 'reactor', -1);
+    s.people[0]!.skills.mechanics = 5;
+    const me = s.people.find((p) => p.id === CAPTAIN)!;
+    expect(applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'reactor' })).toBe(true);
+    expect(me.task?.kind).toBe('fetch');
+    const rack = me.task?.kind === 'fetch' ? me.task.station : '';
+    expect(fixture(plan, rack)?.kind).toBe('racks');
+    expect(repairOf(me.task)?.component).toBe('reactor');
+    for (let i = 0; i < 30000 && me.task?.kind === 'fetch'; i++) step(s);
+    expect(me.carry).toBe('used');
+    expect(me.task?.kind).toBe('repair');
+    expect(s.log.some((l) => l.key === 'log.fetchedSpare')).toBe(true);
+    for (let i = 0; i < 30000 && c.fault; i++) step(s);
+    expect(c.fault).toBeNull();
+    expect(me.carry).toBeUndefined();
+    expect(s.ship.spares.used).toBe(1);
+
+    // Fetched and then sent elsewhere: the spare goes back, nothing used.
+    raiseFault(s, plan, c, 'stickingRelay', 'reactor', -1);
+    expect(applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'reactor' })).toBe(true);
+    for (let i = 0; i < 30000 && me.task?.kind === 'fetch'; i++) step(s);
+    expect(me.carry).toBe('used');
+    expect(applyCommand(s, { c: 'man', who: CAPTAIN, station: 'helm' })).toBe(true);
+    step(s);
+    expect(me.carry).toBeUndefined();
+    expect(s.ship.spares.used).toBe(1);
+  }, 20000);
+
   it('a jury-rig needs no spare, costs ceiling, holds a while, then comes back worse; a mechanic captain\'s hold longer', () => {
     const hold: Record<string, number> = {};
     for (const bg of ['mechanic', 'purser'] as const) {
@@ -226,13 +259,17 @@ describe('outside (SPEC 8.6)', () => {
     expect(spot.out).toBe(true);
     s.people[0]!.skills.mechanics = 5;
     expect(applyCommand(s, { c: 'repair', who: CAPTAIN, component: 'cooling' })).toBe(true);
-    expect(s.people[0]!.task?.kind).toBe('suit');
+    // The spare from the racks, then the suit, then out.
+    expect(s.people[0]!.task?.kind).toBe('fetch');
+    let suited = false;
     s.clock.paused = false;
     let outside = false;
     for (let i = 0; i < 60000 && (c.fault || s.people[0]!.suit || s.people[0]!.task); i++) {
       step(s);
+      if (s.people[0]!.task?.kind === 'suit' && s.people[0]!.carry) suited = true;
       if (isOutside(plan, s.people[0]!.at)) outside = true;
     }
+    expect(suited).toBe(true);
     expect(outside).toBe(true);
     expect(c.fault).toBeNull();
     expect(s.people[0]!.suit).toBe(false);

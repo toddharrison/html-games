@@ -40,6 +40,12 @@ export type Task =
   | { kind: 'maintain'; component: ComponentId; fixture: string; at: Node; out: boolean; until: number; doing: boolean; ordered?: boolean }
   /** SPEC 8.2: at the bench, two salvaged spares into one used; `done` ds of work at rate tenths. */
   | { kind: 'make'; station: string; done: number; doing: boolean; ordered?: boolean }
+  /** SPEC 10.3, 18.6: the accounts at the desk, `left` ds to go; the shoebox sorted into the ledger at the end. */
+  | { kind: 'accounts'; station: string; left: number; doing: boolean; ordered?: boolean }
+  /** SPEC 8.2: the beasts in the hold fed and watered at `station`, `left` ds to go. */
+  | { kind: 'tend'; station: string; left: number; doing: boolean; ordered?: boolean }
+  /** SPEC 8.6: a spare of `grade` taken from the racks at `station`, `left` ds to go; then the repair it is for. */
+  | { kind: 'fetch'; station: string; grade: Grade; left: number; doing: boolean; ordered?: boolean; then: Task }
   /** SPEC 8.6: into a suit (on) or out of it at the suit lockers, `left` ds to go; then `then`. */
   | { kind: 'suit'; station: string; on: boolean; left: number; doing: boolean; ordered?: boolean; then?: Task }
   /** SPEC 8.1: shut or open the door at `at`, then step back to `back`. */
@@ -216,6 +222,8 @@ export interface Person {
   crew: CrewFile | null;
   /** What they carry and wear (SPEC 11.6). */
   gear: GearItem[];
+  /** A spare in hand, fetched from the racks for a repair (SPEC 8.6); it is fitted from the stores' count, and put back when the job is dropped. */
+  carry?: Grade;
 }
 
 /** SPEC 8.5: a specific thing wrong with a component. Work done on its repair stays done. */
@@ -392,6 +400,8 @@ export interface Lot {
   /** SPEC 13.7 (M4): in a hidden compartment (its index), absent in the open hold; bought without the duty (the back room). */
   hidden?: number;
   dark?: boolean;
+  /** Livestock (SPEC 8.2): days it went without feed and water. */
+  thin?: number;
 }
 
 /** A port's market (SPEC 6.2): stock and target per good, in GOODS order, hundredths of a ton. */
@@ -585,7 +595,7 @@ export interface FirstJob {
 }
 
 /** The plan (SPEC 10.3): the captain's hours, in blocks, from `start`. */
-export type PlanAct = 'helm' | 'engine' | 'sensors' | 'sleep' | 'rest' | 'accounts' | 'charts' | 'cook' | 'train' | 'talk' | 'maintain' | 'make';
+export type PlanAct = 'helm' | 'engine' | 'sensors' | 'sleep' | 'rest' | 'accounts' | 'charts' | 'cook' | 'train' | 'talk' | 'maintain' | 'make' | 'tend';
 export interface PlanBlock {
   act: PlanAct;
   hours: number;
@@ -987,6 +997,8 @@ export interface GameState {
     /** Game time she docked. */
     dockedAt: number;
     spares: Record<Grade, number>;
+    /** Livestock aboard (SPEC 8.2): when its day's feed was last given (absent with none aboard). */
+    fed?: number;
     /** Mail sacks aboard (SPEC 7.6). */
     mail: MailBag[];
     /** Packs of medical stores in the cabinet (SPEC 8.7, 11.5). */
@@ -1195,6 +1207,8 @@ export type Command =
   | { c: 'maintain'; who: number; component: ComponentId; fixture?: string; hours?: number }
   | { c: 'limp'; component: ComponentId }
   | { c: 'make'; who: number }
+  | { c: 'accounts'; who: number }
+  | { c: 'tend'; who: number }
   | { c: 'suit'; who: number; on: boolean }
   | { c: 'door'; who: number; at: Node; shut: boolean }
   | { c: 'douse'; who: number; at: Node }

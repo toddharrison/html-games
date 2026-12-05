@@ -10,6 +10,8 @@ In port: sell, take jobs, buy cargo, refuel, hire, repair, hear rumours. Plot a 
 | **Map** | The sector (systems and lanes) and the system (ports and routes). Where a course is plotted. | Canvas |
 | **Port** | Tabs of text and menus styled as paperwork: dock, market, jobs, bar, yard, office, lender, contacts. | DOM |
 
+**Ashore** (2026-12-04, the user's playtest): from the airlock, or at a station by the boarding tube drawn from her collar, or landed by the open cargo doors and their ramps; a click on the tube or a ramp walks her there and opens the papers.
+
 ## 4.3 Time
 - **Calendar:** 24-hour days, 30-day months, 12-month years. The 1st of each month is **payday**: wages and the mortgage payment are due (SPEC 7.3, 12.4).
 - **Two paces**, one clock:

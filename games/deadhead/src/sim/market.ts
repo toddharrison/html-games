@@ -3,6 +3,7 @@
 // background traffic carries goods from the cheaper end of each route to the dearer, cut by embargo and war.
 // A price is the base price times a factor read off the stock-to-target curve. Integer maths only.
 
+import { thinPercent } from './beasts.ts';
 import { EDGES } from '../content/start.ts';
 import {
   BASE_PRICE, HARD_GROUND_USE, MAKE_PER_SIZE, PEOPLE_USE, PRICE_CURVE, SPREAD_PERCENT, STOCK_CAP_TIMES, STOCK_PER_TON,
@@ -156,6 +157,8 @@ export function worthSelling(s: GameState, m: Market, i: number, tons: number): 
     m.stock[i]! += STOCK_PER_TON;
   }
   m.stock[i] = was;
+  // Her own beasts gone thin (SPEC 8.2) fetch less.
+  if (GOODS[i] === 'livestock') sum = Math.floor((sum * (100 - thinPercent(s.ship.cargo.filter((l) => l.job < 0)))) / 100);
   return sum;
 }
 

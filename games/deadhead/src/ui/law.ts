@@ -93,17 +93,29 @@ export function createNoticePaper(host: HTMLElement, command: (cmd: Command) => 
     }
     const ticked = new Set<Good>(i.declared);
     const list = el('div', 'declare-list', paper);
-    const aboard = GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g));
-    if (!aboard.length) el('p', 'note', list, say('declare.empty'));
+    // Every good aboard, as the sim counts a lie: the hold, the compartments, and what a fence put in the sacks.
+    const sacked = (g: Good) => s.ship.mail.some((b) => b.hidden?.good === g);
+    const aboard = GOODS.filter((g) => s.ship.cargo.some((l) => l.good === g) || sacked(g));
+    if (!aboard.length && !s.ship.mail.length) el('p', 'note', list, say('declare.empty'));
     for (const g of aboard) {
       const open = s.ship.cargo.filter((l) => l.good === g && l.hidden === undefined).reduce((n, l) => n + l.tons, 0);
+      const where = open ? 'declare.open' : s.ship.cargo.some((l) => l.good === g) ? 'declare.hidden' : 'declare.sacked';
       const row = el('label', 'declare-row', list);
       const box = el('input', '', row);
       box.type = 'checkbox';
       box.checked = ticked.has(g);
       box.addEventListener('change', () => (box.checked ? ticked.add(g) : ticked.delete(g)));
       el('span', '', row, ` ${say(`good.${g}`)}`);
-      el('span', 'note', row, ` (${say(open ? 'declare.open' : 'declare.hidden')})`);
+      el('span', 'note', row, ` (${say(where)})`);
+    }
+    // The mail, printed on the form by the sack and its destination (SPEC 7.6): declared under seal, not ticked.
+    if (s.ship.mail.length) {
+      const mail = el('div', 'declare-mail', paper);
+      el('h3', '', mail, say('declare.mailHead'));
+      const to = new Map<number, number>();
+      for (const b of s.ship.mail) to.set(b.to, (to.get(b.to) ?? 0) + b.n);
+      for (const [place, n] of [...to].sort((a, b) => a[0] - b[0])) el('p', 'declare-row', mail, sayIn(s, 'declare.mail', { n, place: `#l${place}` }));
+      el('p', 'note', mail, say('declare.mailNote'));
     }
     el('p', 'note', paper, say('declare.warn'));
     if (lesson) el('p', 'slip-hint declare-lesson', paper, say('declare.lesson.sign'));

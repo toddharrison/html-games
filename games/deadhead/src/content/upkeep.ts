@@ -123,6 +123,11 @@ export const MAINTAIN = { pointsPerHour: 1, findPerHour: 3 };
 
 /** The bench (SPEC 8.2): two salvaged spares into one used, an hour's work. */
 export const MAKE = { hours: 1, takes: 2 };
+/**
+ * SPEC 10.3, 18.6 (tuning): the accounts done at the desk take `hours`; they are due once `due` papers wait in the
+ * shoebox, or any wait and the ledger is `staleDays` old.
+ */
+export const ACCOUNTS = { hours: 1, due: 6, staleDays: 14 };
 
 /** Spares racks by class, units. */
 export const RACKS = { whippet: 4, dray: 8, bullock: 14 } as const;
@@ -137,6 +142,16 @@ export const MEDICAL = { room: { whippet: 6, dray: 10, bullock: 16 }, price: 40,
  * Outside (SPEC 8.6): suiting up and stowing take `suit` s at the lockers; the lock cycles in `lock` s; on EVA
  * walking costs 3x and work goes at 60%; each minute out in flight, a `slip`% chance of a slip (harm, a log).
  */
+/**
+ * Livestock (SPEC 8.2, 7.1): fed and watered every `everyHours`, `minutes` and `minutesPerTon` at the tie-downs;
+ * bawling for it after `dueHours`; a watch-bill block feeds them only `fedFor` hours or more since the last. Each day without, a lot is a day thinner, and `payPercent` a thin day is lost
+ * from its worth (at most `payMost`); after `dieAfter` thin days, `diePercent` of a lot dies each day. (tuning)
+ */
+export const BEASTS = { everyHours: 24, dueHours: 18, fedFor: 6, minutes: 15, minutesPerTon: 1, payPercent: 10, payMost: 60, dieAfter: 2, diePercent: 10 };
+
+/** SPEC 8.6: a spare is fetched from the racks before a repair that fits one, `seconds` to take it down. */
+export const SPARE = { seconds: 10 };
+
 export const EVA = { suit: 30, lock: 20, walkPercent: 300, workPercent: 60, slip: 1, slipHarm: 10 };
 
 /**

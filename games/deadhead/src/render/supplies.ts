@@ -5,7 +5,7 @@
 
 import type { FixtureKind } from '../content/ships/format.ts';
 import type { Grade } from '../content/upkeep.ts';
-import { fixtureBox, fixtureCells, index, type Plan } from '../sim/deck.ts';
+import { fittingHolds, fixtureBox, fixtureCells, type Plan } from '../sim/deck.ts';
 
 export type Item = 'tin' | 'jar' | 'sack' | 'packet' | 'greens' | 'carton' | 'bottle' | 'roll' | 'kit' | Grade;
 
@@ -60,15 +60,8 @@ export function fittings(plan: Plan): Fitting[] {
   if (hit) return hit;
   const out: Fitting[] = [];
   plan.fixtures.forEach((f, i) => {
-    if (f.external) return;
-    const cells = fixtureCells(f);
-    const room = plan.rooms[plan.roomOf[index(plan, { deck: f.deck, x: cells[0]!.x, y: cells[0]!.y })]!];
-    const kitchen = room?.kind === 'galley' || room?.kind === 'mess';
-    const n = Math.max(1, cells.filter((c) => c.blocks).length);
-    if (f.kind === 'medCabinet') out.push({ f: i, holds: 'medical', cells: n });
-    else if (f.kind === 'counter' || f.kind === 'coldStore') out.push({ f: i, holds: 'rations', cells: n });
-    else if (f.kind === 'shelf') out.push({ f: i, holds: kitchen ? 'rations' : 'spares', cells: n });
-    else if (f.kind === 'racks') out.push({ f: i, holds: room?.kind === 'stores' ? 'rations' : 'spares', cells: n });
+    const holds = fittingHolds(plan, f);
+    if (holds) out.push({ f: i, holds, cells: Math.max(1, fixtureCells(f).filter((c) => c.blocks).length) });
   });
   const rank = (x: Fitting) => (x.holds === 'rations' ? RATIONS[plan.fixtures[x.f]!.kind]!.rank : 9);
   out.sort((a, b) => rank(a) - rank(b) || a.f - b.f);

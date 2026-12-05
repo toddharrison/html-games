@@ -4,7 +4,23 @@
 import { say } from '../content/text/text.ts';
 import { nameAt } from '../sim/sector/tell.ts';
 import type { Sector } from '../sim/sector/types.ts';
-import { approachMark, drawSector, drawSystem, polityColour, portAt, sectorFrame, systemAt, systemFrame } from '../render/map.ts';
+import { routeBetween } from '../sim/course.ts';
+import type { GameState } from '../sim/state.ts';
+import { approachMark, drawSector, drawSystem, polityColour, portAt, sectorFrame, systemAt, systemFrame, type Charted } from '../render/map.ts';
+
+/** The course to pencil on the chart (SPEC 10.1): the one she is flying, with how far along, or the one plotted in port. */
+export function chartedCourse(s: GameState): Charted | null {
+  const f = s.flight;
+  if (f) {
+    const route = routeBetween(s.sector, f.from, f.to);
+    return route ? { route, along: f.need > 0 ? Math.max(0.001, f.done / f.need) : 0.001 } : null;
+  }
+  if (s.course && s.ship.docked !== null) {
+    const route = routeBetween(s.sector, s.ship.docked, s.course.to);
+    return route ? { route, along: 0 } : null;
+  }
+  return null;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -22,7 +38,8 @@ export interface MapPanel {
   draw(): void;
 }
 
-export function createMapPanel(host: HTMLElement, sector: () => Sector, here: () => number, openPort: (place: number) => void): MapPanel {
+/** `course` is the laid-in course to pencil on the chart (SPEC 10.1), or null. */
+export function createMapPanel(host: HTMLElement, sector: () => Sector, here: () => number, openPort: (place: number) => void, course: () => Charted | null = () => null): MapPanel {
   const root = el('div', 'overlay map-panel', host);
   root.hidden = true;
   const sheet = el('div', 'sheet chart', root);
@@ -76,8 +93,8 @@ export function createMapPanel(host: HTMLElement, sector: () => Sector, here: ()
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (system < 0) drawSector(ctx, s, w, h, { hover, here: here() });
-    else drawSystem(ctx, s, system, w, h, { hover, here: here() });
+    if (system < 0) drawSector(ctx, s, w, h, { hover, here: here(), course: course() });
+    else drawSystem(ctx, s, system, w, h, { hover, here: here(), course: course() });
     title.textContent = system < 0 ? say('map.title') : say('map.system', { system: s.systems[system]!.name });
     back.hidden = system < 0;
   };

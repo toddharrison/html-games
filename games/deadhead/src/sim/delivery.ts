@@ -4,6 +4,8 @@
 // pocketed. The money has changed hands as each job was settled (sim/jobs.ts `settle`); the paper is her seeing it.
 // Either kind goes into the shoebox, to be sorted into the ledger when the accounts are next done (SPEC 10.3).
 
+import { ACCOUNTS } from '../content/upkeep.ts';
+import { DAY } from '../content/tuning.ts';
 import { addLog } from './log.ts';
 import { stopForPaper } from './law.ts';
 import type { GameState, Job } from './state.ts';
@@ -41,4 +43,17 @@ export function signDelivery(s: GameState): boolean {
   addLog(s, d.dark ? 'log.scrapPocketed' : 'log.deliverySigned');
   s.saveMarks++;
   return true;
+}
+
+/** Papers waiting in the shoebox for the accounts (SPEC 10.3): receipts for money and delivery receipts since the ledger. */
+export function unsorted(s: GameState): number {
+  return s.shoebox.filter((d) => d.t > s.ledgerAt).length + s.receipts.filter((r) => r.t > s.ledgerAt).length;
+}
+
+/** The accounts are due (SPEC 10.3, 18.6): enough papers wait, or the oldest waiting has waited long enough. */
+export function accountsDue(s: GameState): boolean {
+  if (unsorted(s) >= ACCOUNTS.due) return true;
+  // The oldest paper waiting: once it is `staleDays` old they are due, however few.
+  const oldest = Math.min(...s.shoebox.filter((d) => d.t > s.ledgerAt).map((d) => d.t), ...s.receipts.filter((r) => r.t > s.ledgerAt).map((r) => r.t));
+  return oldest !== Infinity && s.time - oldest >= ACCOUNTS.staleDays * DAY;
 }

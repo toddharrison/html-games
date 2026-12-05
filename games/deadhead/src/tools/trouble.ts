@@ -12,7 +12,7 @@ import { GOODS } from '../content/goods.ts';
 import { doctorRefused, treatRefused } from '../sim/wounds.ts';
 import { nearestFire } from '../sim/hazards.ts';
 import { nodeAt } from '../sim/deck.ts';
-import { partChoices } from '../sim/tasks.ts';
+import { partChoices, repairOf } from '../sim/tasks.ts';
 import { part } from '../sim/ship.ts';
 import { cargoValue, ourSpeed, trouble } from '../sim/contacts.ts';
 import { boardRefused } from '../sim/boarding.ts';
@@ -131,7 +131,7 @@ function troubleOne(h: Hands, a: Alert): boolean {
 function fix(h: Hands, id: Parameters<typeof part>[1]): boolean {
   const s = h.s;
   const plan = getPlan(s.ship.plan);
-  const busy = s.people.some((q) => q.task?.kind === 'repair' && q.task.component === id);
+  const busy = s.people.some((q) => repairOf(q.task)?.component === id);
   const chs = partChoices(s, plan, id);
   const ok = (act: string) => chs.find((c) => c.act === act && c.ok);
   let started = busy;

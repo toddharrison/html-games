@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { CLASSES } from '../src/content/ships/classes.ts';
-import { baySlots, stowage } from '../src/render/cargo.ts';
+import { baySlots, stowage, units } from '../src/render/cargo.ts';
 import { shipLook } from '../src/render/deck.ts';
 import { index } from '../src/sim/deck.ts';
 import { newGame } from '../src/sim/newGame.ts';
@@ -34,6 +34,19 @@ describe('the cargo in the hold', () => {
   it('stows the first good deepest, on the first slot', () => {
     const m = stowage(plan, [{ good: 'liquor', tons: 5 }, { good: 'arms', tons: 5 }], hold);
     expect(m.get(index(plan, baySlots(plan)[0]!))![0]).toBe('liquor');
+  });
+
+  it('stows big freight by the tile: machinery a tile each, beasts two tiles to a pen, small goods in quarters or now and then a pallet', () => {
+    const m = stowage(plan, [{ good: 'machinery', tons: 20 }, { good: 'livestock', tons: 30 }, { good: 'grain', tons: 40 }], hold);
+    const u = units(plan, m, 7);
+    const kinds = (good: string) => [...m.entries()].filter(([, q]) => q.every((g) => g === good)).map(([i]) => u.get(i)!);
+    expect(kinds('machinery').length).toBeGreaterThan(0);
+    expect(kinds('machinery').every((x) => x.kind === 'whole')).toBe(true);
+    const pens = kinds('livestock').filter((x) => x.kind === 'pair');
+    expect(pens.length).toBeGreaterThan(0);
+    expect(pens.filter((x) => x.kind === 'pair' && x.first).length * 2).toBe(pens.length);
+    expect(kinds('grain').some((x) => x.kind === 'quarters')).toBe(true);
+    expect(units(plan, m, 7)).toEqual(u);
   });
 
   it("draws the open hold, not a hidden compartment's lots", () => {

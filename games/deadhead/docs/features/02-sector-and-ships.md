@@ -43,6 +43,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
 - `ui/almanac.ts` (A or *Gazetteer*): tabs Ports, Governments, People, Ships, Concerns; each page has what it is and the well-known entries (fame 2+), names are links, *why?* opens the causes (fame 1+; the rest marked "Nothing much is said of it"). A government's page has its kind, capital, leader, holdings, published laws each with the entry behind it, and its neighbours. Ports show the description (`describe`) with the approach.
 - `ui/logbook.ts`: *Read the logbook* at the captain's desk (or the *Logbook* button) walks there and opens it: the bill of sale, how she came to the lender, names, owners, a survey of her parts by band, and her entries (fame 1+).
 - `npm run tour` now goes through the form, the clerk, the chart and a system, the gazetteer, and the logbook before the first flight (`TOUR_SEED`, default `tour-1`).
+- The laid-in course (2026-12-04; SPEC 10.1): `ui/mapPanel.ts` `chartedCourse(s)` (`{route, along}` from the plot or the flight), `render/map.ts` `pencil`, `courseMarks` (a line, her mark along it, a ring for a trip inside one system), `courseInSystem`; `drawSector`/`drawSystem` take `o.course`. The logbook on the desk panel opens where she stands.
 
 ## 17. The camera
 `M1s · e80dd16 · playtest: pending · SPEC 2.2, 18.2, 18.3`

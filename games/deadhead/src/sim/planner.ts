@@ -4,18 +4,19 @@
 // nothing urgent remains the player re-plans what is left, and an unfinished block carries over. The accounts,
 // done at the desk, turn the shoebox into a ledger (SPEC 18.6). "Fill it for me" is a fair rota (SPEC 10.3).
 
-import { CAPTAIN_ONLY, FILL_DAY, FILL_FIRST_DAY, PLAN_ACTS, PLAN_MOST_HOURS, PLAN_STATION, ROTA, SLEEP_HOURS } from '../content/plan.ts';
+import { CAPTAIN_ONLY, FILL_DAY, FILL_FIRST_DAY, FILL_KEEPS, PLAN_ACTS, PLAN_FILLS, PLAN_MOST_HOURS, PLAN_STATION, ROTA, SLEEP_HOURS, TEND_FROM, TEND_FROM_ACTS } from '../content/plan.ts';
 import { SKILLS } from '../content/start.ts';
 import { HOUR } from '../content/tuning.ts';
 import { skillOf } from './body.ts';
 import { bondOf, captainBed } from './crew.ts';
 import { fixture, spots, type Plan as DeckPlan } from './deck.ts';
 import { CAPTAIN } from './newGame.ts';
-import type { GameState, Person, PlanAct, PlanBlock, PlanRow, Task } from './state.ts';
+import type { GameState, Person, PlanAct, PlanBlock, PlanRow, Skill, Task } from './state.ts';
 import { giveTask, partSpot, stationSpot } from './tasks.ts';
 import { COMPONENTS } from '../content/ships/components.ts';
 import type { ComponentId } from '../content/ships/format.ts';
-import { MAKE } from '../content/upkeep.ts';
+import { BEASTS, MAKE } from '../content/upkeep.ts';
+import { beastTons, sinceFed, tendRefused, tendStation, tendWork } from './beasts.ts';
 import { part } from './ship.ts';
 import { workFixture } from './upkeep.ts';
 import { planTalk, quietTalk } from './talk.ts';
@@ -71,6 +72,31 @@ export function fillPlan(hours: number): PlanBlock[] {
  * the rest rest. The captain does the accounts once, the first day. A captain alone gets `fillPlan`.
  */
 export function fillWatchBill(s: GameState, hours: number): PlanRow[] {
+  return withTending(s, rota(s, hours));
+}
+
+/**
+ * Beasts aboard (SPEC 8.2): an hour each day, from `TEND_FROM`, to feed them, taken from whoever is least needed
+ * then (the sensors, a rest, the engine board, else the helm).
+ */
+function withTending(s: GameState, rows: PlanRow[]): PlanRow[] {
+  if (!beastTons(s)) return rows;
+  const hrs = rows.map((r) => hourly(r.blocks));
+  const total = Math.max(0, ...hrs.map((h) => h.length));
+  for (let day = 0; day * 24 + TEND_FROM < total; day++) {
+    find: for (const act of TEND_FROM_ACTS) {
+      for (let h = day * 24 + TEND_FROM; h < Math.min(total, day * 24 + 24); h++) {
+        const i = hrs.findIndex((row) => row[h]?.act === act);
+        if (i < 0) continue;
+        hrs[i]![h] = { act: 'tend', hours: 1 };
+        break find;
+      }
+    }
+  }
+  return rows.map((r, i) => ({ ...r, blocks: compress(hrs[i]!) }));
+}
+
+function rota(s: GameState, hours: number): PlanRow[] {
   if (s.people.length === 1) return [{ who: CAPTAIN, blocks: fillPlan(hours), at: -1 }];
   // The most tired sleep first; among the fresh, the crew before the captain, in ID order.
   const tired = (p: (typeof s.people)[number]) => Math.floor(p.fatigue / (20 * HOUR));
@@ -132,6 +158,59 @@ export function fillWatchBill(s: GameState, hours: number): PlanRow[] {
       return { who: p.id, blocks, at: -1 };
     })
     .sort((a, b) => (a.who === CAPTAIN ? -1 : b.who === CAPTAIN ? 1 : a.who - b.who));
+}
+
+/** A row hour by hour: one block of an hour each. */
+export function hourly(blocks: readonly PlanBlock[]): PlanBlock[] {
+  return blocks.flatMap((b) => Array.from({ length: b.hours }, () => ({ ...b, hours: 1 })));
+}
+
+const same = (a: PlanBlock, b: PlanBlock) => a.act === b.act && a.with === b.with && a.skill === b.skill && a.part === b.part;
+
+/** Blocks with their like neighbours run together. */
+export function compress(blocks: readonly PlanBlock[]): PlanBlock[] {
+  const out: PlanBlock[] = [];
+  for (const b of blocks) {
+    const last = out[out.length - 1];
+    if (last && same(last, b)) last.hours += b.hours;
+    else out.push({ ...b });
+  }
+  return out;
+}
+
+/**
+ * Chalk `b` over `n` hours of a row from hour `from` (SPEC 10.3: a block clicked on the board and changed). A row
+ * that ends before `from` is rested up to it.
+ */
+export function replaceHours(blocks: readonly PlanBlock[], from: number, n: number, b: Omit<PlanBlock, 'hours'>): PlanBlock[] {
+  const h = hourly(blocks);
+  while (h.length < from) h.push({ act: 'rest', hours: 1 });
+  for (let i = from; i < from + n; i++) h[i] = { ...b, hours: 1 };
+  return compress(h);
+}
+
+export type PlanFill = (typeof PLAN_FILLS)[number];
+
+/**
+ * One row filled at one thing (SPEC 10.3): its hours as the fair rota has them for sleep, cooking, and the
+ * accounts, one meal in each mealtime they are awake for, and every other hour at `fill` (training in `skill`).
+ * 'rota' is the fair rota's own row.
+ */
+export function fillRow(s: GameState, hours: number, who: number, fill: PlanFill, skill: Skill = 'mechanics'): PlanBlock[] {
+  const rota = hourly(fillWatchBill(s, hours).find((r) => r.who === who)?.blocks ?? []);
+  if (fill === 'rota') return compress(rota);
+  const ate: number[] = [];
+  const out = rota.map((b, h) => {
+    if ((FILL_KEEPS as readonly string[]).includes(b.act)) return b;
+    const meal = (ROTA.meals as readonly number[]).find((m) => h % 24 >= m && h % 24 < m + 3);
+    const at = Math.floor(h / 24) * 24 + (meal ?? 0);
+    if (meal !== undefined && !ate.includes(at)) {
+      ate.push(at);
+      return { act: 'rest' as const, hours: 1 };
+    }
+    return fill === 'train' ? { act: fill, hours: 1, skill } : { act: fill, hours: 1 };
+  });
+  return compress(out);
 }
 
 /** Days of the plan with less than 8 h of sleep planned (SPEC 10.3), counted from 1, whole days only. */
@@ -262,6 +341,10 @@ export function blockTask(s: GameState, plan: DeckPlan, p: Person, b: PlanBlock)
     if (!id || !spot || spot.out || part(s, id).condition >= part(s, id).ceiling) return null;
     return { kind: 'maintain', component: id, fixture: workFixture(s, plan, id), at: spot.at, out: false, until: -1, doing: false };
   }
+  if (b.act === 'tend') {
+    const station = tendStation(plan);
+    return station && beastTons(s) > 0 && !tendRefused(s, plan) && sinceFed(s) >= BEASTS.fedFor * HOUR ? { kind: 'tend', station, left: tendWork(s), doing: false } : null;
+  }
   if (b.act === 'make') {
     const bench = planStation(plan, 'make');
     return bench && s.ship.spares.salvaged >= MAKE.takes ? { kind: 'make', station: bench, done: 0, doing: false } : null;
@@ -309,7 +392,7 @@ export function planStep(s: GameState, plan: DeckPlan): void {
     }
     row.at = i;
     // An order holds until done or replaced, and a repair is finished (SPEC 9.4); someone being talked to stays.
-    if (who.task?.ordered || who.task?.kind === 'repair' || who.task?.kind === 'suit' || who.task?.kind === 'douse' || s.talking?.who === who.id) continue;
+    if (who.task?.ordered || who.task?.kind === 'repair' || who.task?.kind === 'fetch' || who.task?.kind === 'suit' || who.task?.kind === 'douse' || s.talking?.who === who.id) continue;
     const b = row.blocks[i];
     if (!b) continue;
     const task = blockTask(s, plan, who, b);

@@ -2,6 +2,28 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-04: the playtest of 2026-12-04 (the user's list)
+
+| Decision | SPEC |
+|---|---|
+| The user's list, built as asked: the path from where she is; whole crew lines; stars while she makes way; the laid-in course on the chart; the mail on the declaration; a slip for every contract; the accounts said to be due; the logbook read from the desk panel, the desk (the fixture) for doing the accounts; work seen in progress; a suit off its rack; a steady ping; a way to heave to; boarders seen; ashore by the tube or the hold doors; freight by its size; spares fetched; the watch bill reworked; livestock cared for | 18.1, 18.6, 10.1, 13a, 7.1, 8.6, 15a, 4.2, 8.2, 10.3 |
+| *Provisional:* the accounts are due at 6 papers in the shoebox or the oldest 14 days old (the shoebox's tag and the desk's menu); doing them is the captain's at the desk, an hour, in port an hour's wait | 18.6, 10.3 |
+| *Provisional:* the progress mark is an amber bar over the worker; the starfield three layers by the burn's speed; the tube from the collar to the right at a station, ramps from the hold's hull doors landed; the cutter slides in over 1.8 s | 18.1 |
+| *Provisional:* the contracts' clip sits on the desk at (24, 370), never binned, the newest slip on top | 18.6, 7.1 |
+| *Provisional:* the heave-to button on the scope's contact line, not only the helm; the patrol's party waits at the lock while the declaration is signed | 15a |
+| *Provisional:* freight sizes: livestock a pen of two squares, machinery, ore, and ship's parts a square each, the rest quarters with a pallet now and then (30% of full squares by seed) | 8.2, 18.1 |
+| *Provisional:* a spare is fetched from the nearest spares rack (10 s), carried, and fitted from the stores' count; put back if the repair is dropped; jury-rigs and tells need none | 8.6 |
+| *Provisional:* the watch bill: 14 px an hour at least, the board alone scrolling; fills are a fair rota or one row at the helm, keeping up the ship, training, or resting, keeping sleep, meals, cooking, the accounts, and feeding; a click picks hours from there (the hours buttons say how many), a double-click a whole block | 10.3, 18.6 |
+| *Provisional:* livestock: fed once a day at the tie-downs, 15 min + 1 min a ton; bawling at 18 h; a day without is a thin day (10% off its worth each, at most 60%; docked on delivery and at market); from the third, a tenth of each lot dies a day; the stockyard feeds them in port; the rota feeds them from hour 9. No save change (`ship.fed`, `lot.thin`, `Person.carry` are optional) | 8.2, 10.3, 7.1 |
+
+## 2026-12-04: the ship drawn at work (user asked)
+
+| Decision | SPEC |
+|---|---|
+| The deck view is animated (user: flashing lights on controls, spinning fans, the engine, thrust from the nozzles when travelling): what moves is what is running, read from the state, drawn each frame over the still layer | 18.1 |
+| *Provisional:* which fixtures move and how (the bells' plume by thrust and burn, blue on an overburn; thrusters and lift engines only casting off and coming in, a thruster's puff under way now and then; fans by life support; lamps by power; gauges; beacon, masts, collar); motion runs on real time, also while paused; held still for reduced motion and the tour (`deadhead/still`) | 18.1 |
+| Nothing glows at a core (ships.md's steer-clear): the drive's drum turns and shudders, the reactor shows status lamps, not a glow | 18.1, 3 |
+
 ## 2026-12-04: the postmaster's note; the post office without its grille (user asked)
 
 | Decision | SPEC |

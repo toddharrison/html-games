@@ -36,6 +36,8 @@ export interface Draw {
   scars?: number;
   /** What it holds (render/supplies.ts): a tank's level, or a fitting's food or spares. */
   stock?: Stock;
+  /** A suit locker's hooks hanging empty, their suits being worn (SPEC 8.6). */
+  empty?: number;
 }
 
 const OPPOSITE: Record<Facing, Facing> = { n: 's', s: 'n', e: 'w', w: 'e' };
@@ -467,10 +469,21 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
     const { ctx, S } = d;
     shadow(d);
     body(d, '#3c4044', 0.04);
+    let empty = d.empty ?? 0;
     for (const c of d.cells) {
       if (!c.blocks) continue;
       const cx = d.x + (c.x + 0.5) * S;
       const cy = d.y + (c.y + 0.5) * S;
+      if (empty > 0) {
+        // Its suit is out: a bare hook and the outline worn into the paint where it hangs.
+        empty--;
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx - S * 0.26, cy - S * 0.1, S * 0.52, S * 0.46);
+        line(ctx, cx, cy - S * 0.36, cx, cy - S * 0.2, '#8a8e90', Math.max(1, S * 0.06));
+        line(ctx, c.x * S + d.x + 2, cy + S * 0.4, (c.x + 1) * S + d.x - 2, cy + S * 0.4, 'rgba(0,0,0,0.5)', 1);
+        continue;
+      }
       // A hanging suit: orange body, a helmet dome with a visor glint.
       box(ctx, cx - S * 0.26, cy - S * 0.1, cx + S * 0.26, cy + S * 0.36, rand3(d.seed, c.x, c.y, 74) < 0.7 ? '#b8662a' : '#a8a090', 'rgba(0,0,0,0.5)');
       dot(ctx, cx, cy - S * 0.16, S * 0.2, '#c8c4b8');
@@ -1046,7 +1059,8 @@ function contents(d: Draw, w: number, h: number, rows: number, depth: number): v
 }
 
 /** One thing on a shelf, centred at (x, y), `z` across. */
-const ITEM: Record<Item, (ctx: Ctx, x: number, y: number, z: number, r: number) => void> = {
+/** A supply's look, drawn `z` across round (x, y); also a spare carried in hand. */
+export const ITEM: Record<Item, (ctx: Ctx, x: number, y: number, z: number, r: number) => void> = {
   tin: (ctx, x, y, z, r) => {
     dot(ctx, x, y, z * 0.44, r < 0.5 ? '#d4d6cc' : '#cdb07a');
     ring(ctx, x, y, z * 0.44, r < 0.5 ? '#b0483a' : '#3f6a8e', Math.max(1, z * 0.12));

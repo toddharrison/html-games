@@ -57,6 +57,7 @@ Who prefers which follows their want and temperament. A share costs nothing in a
 - Crew **quit** in port, saying why. Former crew stay in the sector: hireable again, or a source of rumours about the captain, or worse.
 
 ## 12.6 Banter
+A bubble wraps to show the whole line, never cut short (2026-12-04).
 Crew talk on the deck in speech bubbles and in the log. A line is data: a situation (a quiet watch, a fault, a meal, arriving somewhere, a cargo of geese), who may say it (by trait, skill, mood, bond), and the text with slots. Lines are picked on the `banter` stream and never change the sim. Banter is where most of the comedy lives (pillar 2.7) and is also how the player learns what the crew notice (SPEC 9.6). Starter set: about 150 lines by M2, growing with each milestone.
 
 ## 12.7 As built at M2 (provisional, SPEC 20 2026-11-30)

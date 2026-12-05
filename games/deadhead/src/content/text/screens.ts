@@ -152,6 +152,10 @@ export const SCREENS: Record<string, string> = {
 
   // The logbook (SPEC 8.11).
   'menu.logbook': 'Read the logbook',
+  'menu.tend': 'Feed and water the beasts ({minutes} min)',
+  'menu.orderTend': '{name}: feed and water the beasts',
+  'menu.accounts': 'Do the accounts ({n|n:paper:papers} in the shoebox, an hour)',
+  'menu.accountsNone': 'Do the accounts',
   'lb.title': 'The Logbook',
   'lb.sale': 'Bill of sale',
   'lb.saleText': 'In year {year}, {org} sells to {person} the {ship}, a Dray, built in year {built} at {yard}, for {price} marks, the whole lent by the seller against her.',

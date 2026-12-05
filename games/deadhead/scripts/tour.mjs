@@ -46,7 +46,10 @@ const b = await openBrowser({ width, height, name: 'deadhead' });
 let sectionAt = 0;
 let n = 0;
 const pad = (x) => String(x).padStart(2, '0');
+// The deck's motion held still (`deadhead/still`, read by the page every 200 ms), so shots compare between runs.
+const still = () => b.evaluate("localStorage.setItem('deadhead/still', '1')").catch(() => {});
 const shot = async (name) => {
+  await still();
   await sleep(250);
   const file = join(outDir, `${pad(sectionAt)}-${pad(++n)}-${name}.png`);
   writeFileSync(file, await b.screenshot());
@@ -138,6 +141,7 @@ const scene = async (name, on = seed) => {
   await b.evaluate("localStorage.removeItem('deadhead/view')").catch(() => {});
   await b.goto(`${base}?scene=${name}&seed=${encodeURIComponent(on)}`);
   await b.waitFor('window.deadhead && document.querySelector(".centre canvas") && !document.querySelector(".dev-scene-note")', 30000);
+  await still();
   await sleep(300);
 };
 

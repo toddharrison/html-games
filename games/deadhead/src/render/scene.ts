@@ -7,11 +7,12 @@ import { alertNode, AIR_POINT } from '../sim/hazards.ts';
 import { part } from '../sim/ship.ts';
 import { moveCost } from '../sim/path.ts';
 import type { GameState, Node, Person, Walker } from '../sim/state.ts';
-import { stationSpot, taskPlace } from '../sim/tasks.ts';
+import { stationSpot, taskPlace, taskProgress } from '../sim/tasks.ts';
 import { edgeMarker } from './camera.ts';
 import { tileOrigin, type DeckLayout } from './layout.ts';
 import * as P from './palette.ts';
 import { deckColours } from './portrait.ts';
+import { ITEM } from './fixtures.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -151,11 +152,32 @@ export function drawScene(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState
   }
 
   for (const p of s.people) {
-    if (p.id === (view.selected ?? 1) || p.role === 'captain') drawPath(ctx, plan, layout, s, p);
+    if (p.id === (view.selected ?? 1) || p.role === 'captain') drawPath(ctx, plan, layout, s, p, view.alpha);
     drawPerson(ctx, plan, layout, s, p, view.alpha, p.id === (view.selected ?? 1));
+  }
+  // Work under way: a bar over whoever is at it, filling as it goes, with a spark at its end (SPEC 18.1).
+  for (const p of s.people) {
+    const done = taskProgress(s, p);
+    if (done !== null) drawProgress(ctx, layout, s, p, done, view.alpha, view.now);
   }
   // Inspectors aboard (SPEC 13.4): two figures in the harbour's grey, each with a clipboard.
   for (const w of s.law.inspection?.party ?? []) drawInspector(ctx, layout, s, w, view.alpha);
+  // A patrol's party come through the collar, waiting at the lock while she reads their declaration (SPEC 15a).
+  const i = s.law.inspection;
+  if (i?.auth && (i.stage === 'declare' || i.stage === 'called') && !i.party.length) {
+    const lock = plan.fixtures.find((f) => f.kind === 'lock');
+    const at = lock ? stationSpot(plan, lock.id) : null;
+    if (at) {
+      drawInspector(ctx, layout, s, { at, path: [], along: 0 }, view.alpha);
+      const beside = [
+        { ...at, x: at.x + 1 },
+        { ...at, x: at.x - 1 },
+        { ...at, y: at.y + 1 },
+        { ...at, y: at.y - 1 },
+      ].find((n) => plan.walkable[index(plan, n)]);
+      if (beside) drawInspector(ctx, layout, s, { at: beside, path: [], along: 0 }, view.alpha);
+    }
+  }
   for (const b of view.bubbles ?? []) {
     const p = s.people.find((q) => q.id === b.who);
     if (p) drawBubble(ctx, layout, s, p, b.text, view.alpha);
@@ -325,18 +347,20 @@ function drawMarker(ctx: Ctx, m: Marker, blink: boolean): void {
   ctx.restore();
 }
 
-function drawPath(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, p: Person): void {
+function drawPath(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, p: Person, alpha: number): void {
   if (p.path.length === 0) return;
   const S = layout.scale;
   ctx.strokeStyle = P.PATH;
   ctx.lineWidth = Math.max(1.5, S * 0.08);
   ctx.setLineDash([S * 0.15, S * 0.2]);
   ctx.beginPath();
-  let prev: Node = p.at;
-  let o = tileOrigin(layout, prev);
-  ctx.moveTo(o.x + S / 2, o.y + S / 2);
+  // From where the walker is now, part way along the first step: nothing is drawn behind her.
+  const pt = personPoint(p, alpha, s.clock.pace);
+  let prev: Node = { deck: pt.deck, x: p.at.x, y: p.at.y };
+  const here = layout.origins[pt.deck]!;
+  ctx.moveTo(here.x + pt.x * S, here.y + pt.y * S);
   for (const n of p.path) {
-    o = tileOrigin(layout, n);
+    const o = tileOrigin(layout, n);
     if (n.deck !== prev.deck) ctx.moveTo(o.x + S / 2, o.y + S / 2);
     else ctx.lineTo(o.x + S / 2, o.y + S / 2);
     prev = n;
@@ -351,10 +375,44 @@ function drawPath(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, p: Per
     ctx.arc(e.x + S / 2, e.y + S / 2, S * 0.3, 0, Math.PI * 2);
     ctx.stroke();
   }
-  void s;
 }
 
-/** A speech bubble over someone (SPEC 12.6): a slip of paper with what they said, cut short if long. */
+/** A small bar over someone's head: how far their work has gone, and a working spark that flickers along it. */
+function drawProgress(ctx: Ctx, layout: DeckLayout, s: GameState, p: Person, done: number, alpha: number, now: number): void {
+  const S = layout.scale;
+  const pt = personPoint(p, alpha, s.clock.pace);
+  const o = layout.origins[pt.deck]!;
+  const w = Math.max(18, S * 1.1);
+  const h = Math.max(4, S * 0.2);
+  const x = o.x + pt.x * S - w / 2;
+  const y = o.y + pt.y * S - S * 0.75 - h;
+  ctx.fillStyle = 'rgba(10, 10, 12, 0.8)';
+  ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+  ctx.fillStyle = P.AMBER;
+  ctx.fillRect(x, y, w * done, h);
+  // The spark: on and off, at the bar's leading edge.
+  if (Math.floor(now / 160) % 3 !== 0) {
+    ctx.fillStyle = '#fff4d0';
+    ctx.fillRect(x + w * done - 1, y - 1, 2, h + 2);
+  }
+}
+
+/** Break a line into rows no wider than `max` pixels, at spaces. */
+export function wrapText(text: string, max: number, width: (t: string) => number): string[] {
+  const rows: string[] = [];
+  let row = '';
+  for (const word of text.split(' ')) {
+    const next = row ? `${row} ${word}` : word;
+    if (row && width(next) > max) {
+      rows.push(row);
+      row = word;
+    } else row = next;
+  }
+  if (row) rows.push(row);
+  return rows;
+}
+
+/** A speech bubble over someone (SPEC 12.6): a slip of paper with what they said, in full, wrapped. */
 function drawBubble(ctx: Ctx, layout: DeckLayout, s: GameState, p: Person, text: string, alpha: number): void {
   const S = layout.scale;
   const pt = personPoint(p, alpha, s.clock.pace);
@@ -363,9 +421,10 @@ function drawBubble(ctx: Ctx, layout: DeckLayout, s: GameState, p: Person, text:
   const cy = o.y + pt.y * S - S * 0.6;
   const size = Math.max(10, Math.min(13, Math.round(S * 0.55)));
   ctx.font = `${size}px ${P.TYPEWRITER}`;
-  const short = text.length > 46 ? `${text.slice(0, 44)}…` : text;
-  const w = ctx.measureText(short).width + 10;
-  const h = size + 8;
+  const rows = wrapText(text, size * 22, (t) => ctx.measureText(t).width);
+  const line = size + 3;
+  const w = Math.max(...rows.map((r) => ctx.measureText(r).width)) + 10;
+  const h = rows.length * line + 6;
   const x = Math.max(4, Math.min(layout.width - w - 4, cx - w / 2));
   const y = Math.max(4, cy - h - 6);
   ctx.fillStyle = 'rgba(244, 236, 214, 0.94)';
@@ -381,7 +440,7 @@ function drawBubble(ctx: Ctx, layout: DeckLayout, s: GameState, p: Person, text:
   ctx.fillStyle = '#2a2018';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(short, x + 5, y + h / 2 + 1);
+  rows.forEach((r, i) => ctx.fillText(r, x + 5, y + 3 + line * (i + 0.5) + 1));
 }
 
 function drawInspector(ctx: Ctx, layout: DeckLayout, s: GameState, w: Walker, alpha: number): void {
@@ -465,6 +524,8 @@ function drawPerson(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState, p: P
   ctx.beginPath();
   ctx.arc(0, 0, S * 0.13, 0, Math.PI * 2);
   ctx.fill();
+  // A spare in hand (SPEC 8.6): its box held out in front, from the racks to the part.
+  if (p.carry) ITEM[p.carry](ctx, 0, -S * 0.3, S * 0.3, 0);
   // In a suit: a helmet's ring round the head (SPEC 8.6).
   if (p.suit) {
     ctx.strokeStyle = 'rgba(235, 235, 225, 0.95)';

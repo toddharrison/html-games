@@ -78,6 +78,8 @@ export function stowage(plan: Plan, cargo: readonly { good: Good; tons: number }
   const total = slots.length * 4;
   let q = 0;
   for (const g of goods) {
+    // Big freight starts on a fresh tile, so its whole units stand on whole tiles (the rest of the last tile stays bare).
+    if (g.good in SIZE && SIZE[g.good as Good] !== 'quarter' && q % 4 !== 0) q = Math.min(total, q + 4 - (q % 4));
     const n = Math.min(total - q, Math.max(1, Math.round((g.tons * total) / hold)));
     for (let k = 0; k < n; k++, q++) {
       const at = index(plan, slots[Math.floor(q / 4)]!);
@@ -85,6 +87,61 @@ export function stowage(plan: Plan, cargo: readonly { good: Good; tons: number }
       tile[q % 4] = g.good;
       out.set(at, tile);
     }
+  }
+  return out;
+}
+
+/**
+ * How big a good's units are (SPEC 8.2): most come in units a quarter of a tile; machinery, ship's parts, and ore
+ * bins take a whole tile each; a beast's pen takes two tiles side by side. What doesn't make a whole unit is
+ * drawn in quarters.
+ */
+export const SIZE: Record<Good, 'quarter' | 'tile' | 'pair'> = {
+  grain: 'quarter', livestock: 'pair', rations: 'quarter', ice: 'quarter', ore: 'tile', fuel: 'quarter', chemicals: 'quarter',
+  metals: 'quarter', machinery: 'tile', electronics: 'quarter', textiles: 'quarter', shipParts: 'tile', medicine: 'quarter',
+  liquor: 'quarter', luxuries: 'quarter', arms: 'quarter', narcotics: 'quarter',
+};
+
+/** How one bay tile's cargo is drawn: in quarters, as one unit on the whole tile, or half of a pair with the tile `to`. */
+export type Unit = { kind: 'quarters' } | { kind: 'whole'; good: Good } | { kind: 'pair'; good: Good; first: boolean; dx: number; dy: number };
+
+/**
+ * The units on each stowed tile: a tile all of one big good is a whole unit; a beast's pen pairs a full tile with
+ * the next one along its row when that is full of beasts too; a tile all of one small good is now and then one
+ * pallet (by the ship's seed), so the hold doesn't look stamped out.
+ */
+export function units(plan: Plan, stowed: Map<number, Quarter[]>, seed: number): Map<number, Unit> {
+  const out = new Map<number, Unit>();
+  const slots = baySlots(plan);
+  const one = (i: number): Good | null => {
+    const q = stowed.get(i);
+    if (!q || !q.every((g) => g !== null && g === q[0]) || String(q[0]).startsWith('mail:')) return null;
+    return q[0] as Good;
+  };
+  for (let k = 0; k < slots.length; k++) {
+    const n = slots[k]!;
+    const i = index(plan, n);
+    if (out.has(i) || !stowed.has(i)) continue;
+    const g = one(i);
+    if (!g) {
+      out.set(i, { kind: 'quarters' });
+      continue;
+    }
+    if (SIZE[g] === 'pair') {
+      // Its partner: the next tile along the row, else the one beside it in the next row.
+      const next = [slots[k + 1], ...slots.slice(k + 1)].find((m) => m && m.deck === n.deck && Math.abs(m.x - n.x) + Math.abs(m.y - n.y) === 1 && !out.has(index(plan, m)) && one(index(plan, m)) === g);
+      if (next) {
+        const dx = next.x - n.x;
+        const dy = next.y - n.y;
+        out.set(i, { kind: 'pair', good: g, first: true, dx, dy });
+        out.set(index(plan, next), { kind: 'pair', good: g, first: false, dx: -dx, dy: -dy });
+        continue;
+      }
+      out.set(i, { kind: 'whole', good: g });
+      continue;
+    }
+    if (SIZE[g] === 'tile' || rand3(seed, n.x, n.y + n.deck * 1000, 74) < 0.3) out.set(i, { kind: 'whole', good: g });
+    else out.set(i, { kind: 'quarters' });
   }
   return out;
 }
@@ -110,8 +167,31 @@ export function drawBay(ctx: Ctx, plan: Plan, n: Node, px: number, py: number, S
   }
 }
 
-/** The cargo on one bay tile: each quarter in its good's packing, strapped down when the tile is full. */
-export function drawStowed(ctx: Ctx, quarters: readonly Quarter[], px: number, py: number, S: number, seed: number, x: number, y: number): void {
+/** The cargo on one bay tile: each quarter in its good's packing, strapped down when the tile is full; or one unit on it. */
+export function drawStowed(ctx: Ctx, quarters: readonly Quarter[], px: number, py: number, S: number, seed: number, x: number, y: number, unit: Unit = { kind: 'quarters' }): void {
+  if (unit.kind === 'whole') {
+    const r = rand3(seed, x, y, 75);
+    const m = S * (0.05 + r * 0.04);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(px + m + S * 0.05, py + m + S * 0.06, S - 2 * m, S - 2 * m);
+    PACKING[unit.good](ctx, px + m, py + m, S - 2 * m, r);
+    if (STRAPPED.includes(unit.good) && S >= 10) strap(ctx, px, py, S, rand3(seed, x, y, 71) < 0.5);
+    return;
+  }
+  if (unit.kind === 'pair') {
+    // Drawn once, from the first of the two tiles, across both.
+    if (!unit.first) return;
+    const r = rand3(seed, x, y, 76);
+    const m = S * 0.05;
+    const w = (Math.abs(unit.dx) + 1) * S - 2 * m;
+    const h = (Math.abs(unit.dy) + 1) * S - 2 * m;
+    const ox = px + Math.min(0, unit.dx) * S + m;
+    const oy = py + Math.min(0, unit.dy) * S + m;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(ox + S * 0.05, oy + S * 0.06, w, h);
+    beastPen(ctx, ox, oy, w, h, r);
+    return;
+  }
   const h = S / 2;
   quarters.forEach((good, q) => {
     if (!good) return;
@@ -124,20 +204,78 @@ export function drawStowed(ctx: Ctx, quarters: readonly Quarter[], px: number, p
     else PACKING[good as Good](ctx, box.x, box.y, box.w, r);
   });
   const full = quarters.every((g) => g !== null);
-  if (full && STRAPPED.includes(quarters[0] as Good) && S >= 10) {
-    ctx.strokeStyle = 'rgba(200, 170, 60, 0.7)';
-    ctx.lineWidth = Math.max(1, S * 0.05);
+  if (full && STRAPPED.includes(quarters[0] as Good) && S >= 10) strap(ctx, px, py, S, rand3(seed, x, y, 71) < 0.5);
+}
+
+/** A strap across a full tile, one way or the other. */
+function strap(ctx: Ctx, px: number, py: number, S: number, across: boolean): void {
+  ctx.strokeStyle = 'rgba(200, 170, 60, 0.7)';
+  ctx.lineWidth = Math.max(1, S * 0.05);
+  ctx.beginPath();
+  if (across) {
+    ctx.moveTo(px + 1, py + S * 0.5);
+    ctx.lineTo(px + S - 1, py + S * 0.5);
+  } else {
+    ctx.moveTo(px + S * 0.5, py + 1);
+    ctx.lineTo(px + S * 0.5, py + S - 1);
+  }
+  ctx.stroke();
+}
+
+/** A beast in its pen across two tiles: straw, rails, a long body with its head and legs folded, a hide colour. */
+function beastPen(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
+  const long = w >= h;
+  ctx.fillStyle = '#8c7a46';
+  ctx.fillRect(x, y, w, h);
+  // Straw.
+  ctx.strokeStyle = 'rgba(200, 180, 110, 0.5)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 10; i++) {
+    const a = rand3(i, Math.floor(r * 1e6), 1, 77);
+    const b = rand3(i, Math.floor(r * 1e6), 2, 77);
     ctx.beginPath();
-    const across = rand3(seed, x, y, 71) < 0.5;
-    if (across) {
-      ctx.moveTo(px + 1, py + S * 0.5);
-      ctx.lineTo(px + S - 1, py + S * 0.5);
-    } else {
-      ctx.moveTo(px + S * 0.5, py + 1);
-      ctx.lineTo(px + S * 0.5, py + S - 1);
-    }
+    ctx.moveTo(x + a * w, y + b * h);
+    ctx.lineTo(x + a * w + 3, y + b * h + 1.5);
     ctx.stroke();
   }
+  const hides: [number, number, number][] = [[112, 84, 60], [60, 48, 40], [180, 160, 140], [140, 100, 64]];
+  const hide = P.rgb(hides[Math.floor(r * hides.length)]!, 0);
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const bl = (long ? w : h) * 0.3;
+  const bw = (long ? h : w) * 0.28;
+  const turn = long ? 0 : Math.PI / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(turn + (r - 0.5) * 0.3);
+  ctx.fillStyle = hide;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, bl, bw, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // A patch on the hide, the head, ears, and tail.
+  ctx.fillStyle = 'rgba(240, 235, 225, 0.5)';
+  ctx.beginPath();
+  ctx.ellipse(-bl * 0.3, -bw * 0.2, bl * 0.25, bw * 0.4, 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  const dir = r < 0.5 ? 1 : -1;
+  ctx.fillStyle = hide;
+  ctx.beginPath();
+  ctx.ellipse(dir * bl * 1.12, 0, bw * 0.55, bw * 0.42, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(30, 20, 14, 0.6)';
+  ctx.fillRect(dir * bl * 1.12 - bw * 0.1, -bw * 0.62, bw * 0.2, bw * 0.26);
+  ctx.fillRect(dir * bl * 1.12 - bw * 0.1, bw * 0.36, bw * 0.2, bw * 0.26);
+  ctx.strokeStyle = hide;
+  ctx.lineWidth = Math.max(1, bw * 0.15);
+  ctx.beginPath();
+  ctx.moveTo(-dir * bl, 0);
+  ctx.lineTo(-dir * bl * 1.25, bw * 0.3);
+  ctx.stroke();
+  ctx.restore();
+  // Rails round the pen, and a divider where the two tiles meet.
+  ctx.strokeStyle = '#5a5248';
+  ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.06);
+  ctx.strokeRect(x, y, w, h);
 }
 
 type Pack = (ctx: Ctx, x: number, y: number, w: number, r: number) => void;

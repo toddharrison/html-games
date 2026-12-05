@@ -19,13 +19,13 @@ export interface Golden {
 export const GOLDENS: Golden[] = [
   {
     // The first job (SPEC 4.5): plot the course for the contract's port, cast off at the helm, lapse, the drive's
-    // fault, walk down and repair it, back to the helm, lapse to the dock, customs (the declaration signed
+    // fault, walk down by the racks for a spare and repair it, back to the helm, lapse to the dock, customs (the declaration signed
     // with everything ticked, and the inspectors who look at a new master's first cargo), and ashore through the
     // airlock, where the cargo is signed for and its receipt signed into the shoebox. The captain, never relieved at the helm, drops asleep on the way and sleeps
     // through the docking. The run is on the preset form, so its sector is the default 200 years.
     name: 'first job at the helm',
     seed: 'golden-1',
-    ticks: 3610,
+    ticks: 3789,
     to: 5,
     commands: [
       { at: 0, cmd: { c: 'speed', speed: 2 } },
@@ -34,19 +34,19 @@ export const GOLDENS: Golden[] = [
       { at: 47, cmd: { c: 'pace', pace: 'lapse' } },
       { at: 1282, cmd: { c: 'pause', on: false } },
       { at: 1282, cmd: { c: 'repair', who: 1, component: 'drive' } },
-      { at: 2094, cmd: { c: 'man', who: 1, station: 'helm' } },
-      { at: 2306, cmd: { c: 'pace', pace: 'lapse' } },
-      { at: 3606, cmd: { c: 'declare', goods: ['metals'], answer: 'comply' } },
-      { at: 3608, cmd: { c: 'man', who: 1, station: 'lock' } },
-      { at: 3609, cmd: { c: 'signDelivery' } },
+      { at: 2273, cmd: { c: 'man', who: 1, station: 'helm' } },
+      { at: 2485, cmd: { c: 'pace', pace: 'lapse' } },
+      { at: 3785, cmd: { c: 'declare', goods: ['metals'], answer: 'comply' } },
+      { at: 3787, cmd: { c: 'man', who: 1, station: 'lock' } },
+      { at: 3788, cmd: { c: 'signDelivery' } },
     ],
-    stateHash: '917d9e1a',
+    stateHash: 'e8ab3791',
   },
   {
     // The same trip left to the autopilot: the captain walks to the mess once she is under way.
     name: 'first job on the autopilot',
     seed: 'golden-1',
-    ticks: 4215,
+    ticks: 4475,
     to: 5,
     commands: [
       { at: 0, cmd: { c: 'speed', speed: 2 } },
@@ -56,12 +56,12 @@ export const GOLDENS: Golden[] = [
       { at: 47, cmd: { c: 'pace', pace: 'lapse' } },
       { at: 1393, cmd: { c: 'pause', on: false } },
       { at: 1393, cmd: { c: 'repair', who: 1, component: 'drive' } },
-      { at: 2146, cmd: { c: 'pace', pace: 'lapse' } },
-      { at: 3527, cmd: { c: 'declare', goods: ['metals'], answer: 'comply' } },
-      { at: 3994, cmd: { c: 'man', who: 1, station: 'lock' } },
-      { at: 4214, cmd: { c: 'signDelivery' } },
+      { at: 2406, cmd: { c: 'pace', pace: 'lapse' } },
+      { at: 3787, cmd: { c: 'declare', goods: ['metals'], answer: 'comply' } },
+      { at: 4254, cmd: { c: 'man', who: 1, station: 'lock' } },
+      { at: 4474, cmd: { c: 'signDelivery' } },
     ],
-    stateHash: '6705e6e4',
+    stateHash: '90c7e51c',
   },
 ];
 

@@ -3,6 +3,7 @@
 // The board is a port's (size 2+), made at docking and each new day in port, on the `jobs` stream. The run's
 // first contract is set, not drawn from a board (sim/firstJob.ts).
 
+import { thinPercent } from './beasts.ts';
 import { handled } from './papers.ts';
 import { moment } from './moments.ts';
 import { EDGES } from '../content/start.ts';
@@ -169,6 +170,12 @@ export function settle(s: GameState, j: Job, failed = false): void {
   const mail = j.kind === 'mail' ? mailSettled(s, j) : null;
   const gone = failed || (j.kind === 'haul' && !s.ship.cargo.some((l) => l.job === j.id)) || !!mail?.lost;
   const r = mail ?? (gone ? { pay: 0, penalty: j.penalty, late: true } : payNow(s, j));
+  // Beasts gone thin for want of feed (SPEC 8.2): the consignee docks the pay.
+  const thin = j.kind === 'haul' && !gone ? thinPercent(s.ship.cargo.filter((l) => l.job === j.id)) : 0;
+  if (thin > 0 && r.pay > 0) {
+    r.pay = Math.floor((r.pay * (100 - thin)) / 100);
+    addLog(s, 'log.beastsDocked', { percent: thin });
+  }
   // A creditor's job is paid against the loan (SPEC 7.3); any other's in cash, a share-pledged loan taking its share.
   if (j.loan !== undefined) loanJobSettled(s, j, r.pay, r.penalty);
   else {

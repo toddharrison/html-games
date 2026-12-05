@@ -94,7 +94,7 @@ describe('saves', () => {
 describe("the screen's layout (SPEC 18.2, 18.6)", () => {
   it('starts with the desk laid fresh, the panels folded only in a narrow window, and keeps what is set', () => {
     const store = memoryStore();
-    expect(loadLayout(store, false, 'r1')).toEqual({ left: false, right: false, log: false, crew: false, slip: false, postNote: false, papers: {}, desk: { run: 'r1', things: {}, drawer: false } });
+    expect(loadLayout(store, false, 'r1')).toEqual({ left: false, right: false, log: false, crew: false, slip: false, postNote: false, contracts: false, papers: {}, desk: { run: 'r1', things: {}, drawer: false } });
     expect(loadLayout(store, true, 'r1')).toMatchObject({ left: true, right: true });
     const l = loadLayout(store, true, 'r1');
     l.right = false;

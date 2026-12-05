@@ -16,7 +16,7 @@ import { fixtureBox, fixtureCells, index, inside, isHull, tileAt, type Plan, typ
 import { shipClass } from '../sim/course.ts';
 import { band } from '../sim/ship.ts';
 import type { GameState } from '../sim/state.ts';
-import { drawBay, drawStowed, stowage, type Quarter } from './cargo.ts';
+import { drawBay, drawStowed, stowage, units, type Quarter, type Unit } from './cargo.ts';
 import { FUEL_STEPS, MEDICAL_SLOTS, RATION_STEPS, stocking, type Stock, type Supplies } from './supplies.ts';
 import { drawFixture, frontOf, outwardOf, stripes } from './fixtures.ts';
 import type { DeckLayout } from './layout.ts';
@@ -37,6 +37,8 @@ export interface ShipLook {
   mail: readonly { post: number; tons: number }[];
   /** Fuel, rations, and spares, drawn where they are kept (SPEC 8.7). */
   supplies: Supplies;
+  /** Suits being worn (SPEC 8.6): their hooks in the lockers hang empty. */
+  suitsOut?: number;
 }
 
 export function shipLook(s: GameState): ShipLook {
@@ -51,6 +53,7 @@ export function shipLook(s: GameState): ShipLook {
     hold: shipClass(s).hold,
     mail: mailAboard(s),
     supplies: supplies(s),
+    suitsOut: s.people.filter((p) => p.suit).length,
   };
 }
 
@@ -62,7 +65,8 @@ function supplies(s: GameState): Supplies {
     fuel: step(s.ship.fuel / (c.tank * FUEL_UNIT), FUEL_STEPS),
     reserve: c.fuelPerDay / c.tank,
     rations: step(s.ship.rations / (c.stores * RATION_UNIT), RATION_STEPS),
-    spares: GRADES.flatMap((g) => Array.from({ length: s.ship.spares[g] }, () => g)),
+    // A spare in someone's hands is off the racks (SPEC 8.6).
+    spares: GRADES.flatMap((g) => Array.from({ length: Math.max(0, s.ship.spares[g] - s.people.filter((p) => p.carry === g).length) }, () => g)),
     racks: RACKS[s.setup.applicant.shipClass],
     medical: step(s.ship.medical / MEDICAL.room[s.setup.applicant.shipClass], MEDICAL_SLOTS),
   };
@@ -86,24 +90,85 @@ function openHold(s: GameState): { good: Good; tons: number }[] {
 }
 
 /** What the still layer depends on: when this changes, redraw it. */
-export function deckKey(s: GameState, layout: DeckLayout): string {
+export function deckKey(s: GameState, layout: DeckLayout, backdrop: Backdrop = 'space'): string {
   const parts = s.ship.components.map((c) => `${c.id}:${band(c.condition)}:${c.patches}`).join(',');
   const o = layout.origins[0]!;
   const hold = openHold(s).map((l) => `${l.good}:${l.tons}`).join(',');
   const u = supplies(s);
   const mail = mailAboard(s).map((m) => `${m.post}:${m.tons}`).join(',');
-  return `${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}/${hold}/${mail}/${u.fuel},${u.rations},${u.spares.join('')},${u.medical}`;
+  const suits = s.people.filter((p) => p.suit).length;
+  return `${suits}/${backdrop}/${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}/${hold}/${mail}/${u.fuel},${u.rations},${u.spares.join('')},${u.medical}`;
 }
 
-export function drawDecks(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook): void {
+/**
+ * What lies behind the decks: space with its dust; clear, for the stars going by to be drawn under it while she makes
+ * way (render/motion.ts); or the ground of a landing pad, down on a world (SPEC 4.2).
+ */
+export type Backdrop = 'space' | 'clear' | 'ground';
+
+export function drawDecks(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, backdrop: Backdrop = 'space'): void {
   const seed = seedOf(look.name);
   const stowed = stowage(plan, look.cargo, look.hold, look.mail);
+  const unitOf = units(plan, stowed, seed);
   const stock = stocking(plan, look.supplies);
-  drawSpace(ctx, layout, seed);
-  for (let d = 0; d < plan.decks; d++) drawDeck(ctx, plan, layout, look, d, seed, stowed, stock);
+  if (backdrop === 'space') drawSpace(ctx, layout, seed);
+  else if (backdrop === 'ground') drawGround(ctx, layout, seed);
+  else ctx.clearRect(0, 0, layout.width, layout.height);
+  for (let d = 0; d < plan.decks; d++) drawDeck(ctx, plan, layout, look, d, seed, stowed, stock, unitOf);
 }
 
-function drawSpace(ctx: Ctx, layout: DeckLayout, seed: number): void {
+/** A landing pad (SPEC 4.2): poured slabs with seams, scorch under where bells fire, painted lines, grit. */
+function drawGround(ctx: Ctx, layout: DeckLayout, seed: number): void {
+  const S = layout.scale;
+  ctx.fillStyle = '#4a463f';
+  ctx.fillRect(0, 0, layout.width, layout.height);
+  const slab = S * 6;
+  for (let y = 0; y < layout.height; y += slab) {
+    for (let x = 0; x < layout.width; x += slab) {
+      const v = rand3(seed, Math.floor(x / slab), Math.floor(y / slab), 90);
+      ctx.fillStyle = `rgba(${v < 0.5 ? '0,0,0' : '255,240,220'}, ${0.03 + v * 0.05})`;
+      ctx.fillRect(x, y, slab, slab);
+    }
+  }
+  ctx.strokeStyle = 'rgba(20, 18, 14, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x <= layout.width; x += slab) {
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, layout.height);
+  }
+  for (let y = 0; y <= layout.height; y += slab) {
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(layout.width, y + 0.5);
+  }
+  ctx.stroke();
+  // Grit and stains.
+  const n = Math.floor((layout.width * layout.height) / 900);
+  for (let i = 0; i < n; i++) {
+    const x = rand3(seed, i, 2, 1) * layout.width;
+    const y = rand3(seed, i, 2, 2) * layout.height;
+    ctx.fillStyle = rand3(seed, i, 2, 3) < 0.5 ? 'rgba(0,0,0,0.25)' : 'rgba(200,190,170,0.18)';
+    ctx.fillRect(x, y, 1.2, 1.2);
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = rand3(seed, i, 3, 1) * layout.width;
+    const y = rand3(seed, i, 3, 2) * layout.height;
+    const r = S * (2 + rand3(seed, i, 3, 3) * 4);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(20, 14, 8, 0.35)');
+    g.addColorStop(1, 'rgba(20, 14, 8, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // The pad's painted edge lines, faded.
+  ctx.strokeStyle = 'rgba(201, 162, 39, 0.35)';
+  ctx.lineWidth = Math.max(2, S * 0.2);
+  ctx.setLineDash([S * 1.2, S * 0.8]);
+  ctx.strokeRect(S * 2, S * 2, layout.width - S * 4, layout.height - S * 4);
+  ctx.setLineDash([]);
+}
+
+export function drawSpace(ctx: Ctx, layout: DeckLayout, seed: number): void {
   ctx.fillStyle = P.SPACE;
   ctx.fillRect(0, 0, layout.width, layout.height);
   ctx.fillStyle = P.SPACE_DUST;
@@ -138,7 +203,7 @@ function roomKindNear(plan: Plan, d: number, x: number, y: number) {
   return 'corridor' as const;
 }
 
-function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: number, seed: number, stowed: Map<number, Quarter[]>, stock: Map<number, Stock>): void {
+function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: number, seed: number, stowed: Map<number, Quarter[]>, stock: Map<number, Stock>, unitOf: Map<number, Unit>): void {
   const S = layout.scale;
   const o = layout.origins[d]!;
   const X = (x: number) => o.x + x * S;
@@ -176,7 +241,7 @@ function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: n
     const t = kind(plan, d, x, y);
     if (t === 'floor' || t === 'door' || t === 'ladder' || t === 'lift') drawFloor(ctx, plan, d, x, y, X(x), Y(y), S, seed, salt);
     else if (t === 'catwalk') drawCatwalk(ctx, plan, d, x, y, X(x), Y(y), S, seed, salt);
-    else if (t === 'open') drawOpen(ctx, plan, d, x, y, X(x), Y(y), S, seed, stowed.get(index(plan, { deck: d + 1, x, y })));
+    else if (t === 'open') drawOpen(ctx, plan, d, x, y, X(x), Y(y), S, seed, stowed.get(index(plan, { deck: d + 1, x, y })), unitOf.get(index(plan, { deck: d + 1, x, y })));
   });
 
   // Lamp light, room by room.
@@ -231,14 +296,18 @@ function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: n
     const i = index(plan, { deck: d, x, y });
     if (!plan.bay[i]) return;
     drawBay(ctx, plan, { deck: d, x, y }, X(x), Y(y), S);
-    const q = stowed.get(i);
-    if (q) drawStowed(ctx, q, X(x), Y(y), S, seed, x, y + d * 1000);
+  });
+  // The cargo after every bay, so a pen drawn across two tiles lies over both floors.
+  each((x, y) => {
+    const i = index(plan, { deck: d, x, y });
+    const q = plan.bay[i] ? stowed.get(i) : undefined;
+    if (q) drawStowed(ctx, q, X(x), Y(y), S, seed, x, y + d * 1000, unitOf.get(i));
   });
 
   // Fixtures inside the hull.
   for (const f of plan.fixtures) {
     if (f.deck !== d || f.external) continue;
-    fixture(ctx, f, X(f.x), Y(f.y), S, seed, look, frontOf(f), stock.get(plan.fixtures.indexOf(f)));
+    fixture(ctx, f, X(f.x), Y(f.y), S, seed, look, frontOf(f), stock.get(plan.fixtures.indexOf(f)), emptyHooks(plan, f, look.suitsOut ?? 0));
   }
 
   // The deck's name above it: side by side, all on one line.
@@ -268,7 +337,20 @@ function labelSpot(plan: Plan, room: Plan['rooms'][number]): { x: number; y: num
   return best;
 }
 
-function fixture(ctx: Ctx, f: FixtureData, x: number, y: number, S: number, seed: number, look: ShipLook, front: Facing, stock?: Stock): void {
+/** How many of a suit locker's hooks hang empty: the suits worn, taken from the lockers in plan order. */
+function emptyHooks(plan: Plan, f: FixtureData, out: number): number {
+  if (f.kind !== 'suits') return 0;
+  let left = out;
+  for (const g of plan.fixtures) {
+    if (g.kind !== 'suits') continue;
+    const hooks = fixtureCells(g).filter((c) => c.blocks).length;
+    if (g === f) return Math.min(hooks, left);
+    left = Math.max(0, left - hooks);
+  }
+  return 0;
+}
+
+function fixture(ctx: Ctx, f: FixtureData, x: number, y: number, S: number, seed: number, look: ShipLook, front: Facing, stock?: Stock, empty = 0): void {
   const box = fixtureBox(f);
   const wear = f.component ? look.wear(f.component) : null;
   drawFixture({
@@ -287,6 +369,7 @@ function fixture(ctx: Ctx, f: FixtureData, x: number, y: number, S: number, seed
     patches: wear?.patches ?? 0,
     scars: wear?.scars ?? 0,
     stock,
+    empty,
   });
 }
 
@@ -360,11 +443,11 @@ function drawCatwalk(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: 
 }
 
 /** A hole over the tall space below: the lower deck's floor, deep in shadow. */
-function drawOpen(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: number, py: number, S: number, seed: number, cargo?: Quarter[]): void {
+function drawOpen(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: number, py: number, S: number, seed: number, cargo?: Quarter[], unit?: Unit): void {
   const below = d + 1 < plan.decks ? kind(plan, d + 1, x, y) : 'void';
   if (below === 'floor' || below === 'door' || below === 'ladder') {
     drawFloor(ctx, plan, d + 1, x, y, px, py, S, seed, (d + 1) * 1000);
-    if (cargo) drawStowed(ctx, cargo, px, py, S, seed, x, y + (d + 1) * 1000);
+    if (cargo) drawStowed(ctx, cargo, px, py, S, seed, x, y + (d + 1) * 1000, unit);
   } else {
     ctx.fillStyle = '#0d0e0f';
     ctx.fillRect(px, py, S, S);

@@ -1,6 +1,7 @@
 // Commands (SPEC 17.4): the only way the UI changes anything. Each is checked and applied at a step
 // boundary; one that can't be carried out is refused (false) and changes nothing.
 
+import { tendRefused, tendStation, tendWork } from './beasts.ts';
 import { drink } from './rumours.ts';
 import { ask, sit } from './trust.ts';
 import { goOut } from './salvage.ts';
@@ -16,16 +17,16 @@ import { manned } from './flight.ts';
 import { takeJob } from './jobs.ts';
 import { putPostNote, putSlip, readBoard, readPost } from './firstJob.ts';
 import { fence, findBackRoom, noted, payFines } from './law.ts';
-import { signDelivery } from './delivery.ts';
+import { signDelivery, unsorted } from './delivery.ts';
 import { setPlan } from './planner.ts';
 import { getPlan } from './plans.ts';
 import { buySupply, startWait, waitRefused } from './port.ts';
 import { part } from './ship.ts';
 import type { Command, GameState, Node, Person, Task } from './state.ts';
-import { assign, fixable, giveTask, partChoices, partSpot, stationSpot, suitLockers } from './tasks.ts';
+import { assign, fixable, giveTask, partChoices, partSpot, stationSpot, suitLockers, withSpare } from './tasks.ts';
 import { COMPONENTS } from '../content/ships/components.ts';
 import type { ComponentId } from '../content/ships/format.ts';
-import { EVA, GRADES, MAKE } from '../content/upkeep.ts';
+import { ACCOUNTS, EVA, GRADES, MAKE } from '../content/upkeep.ts';
 import { HOUR, MINUTE } from '../content/tuning.ts';
 import { index, inside, isOutside, tileAt, type Plan } from './deck.ts';
 import { douseSpot, fireAt } from './hazards.ts';
@@ -106,7 +107,20 @@ export function lapseRefused(s: GameState): string | null {
 export function ashore(s: GameState): boolean {
   if (s.ship.docked === null) return false;
   const plan = getPlan(s.ship.plan);
-  return s.people.some((p) => p.task?.kind === 'man' && p.task.doing && fixture(plan, p.task.station)?.kind === 'lock');
+  const doors = landed(s) ? holdDoors(plan) : null;
+  return s.people.some((p) => p.task?.kind === 'man' && p.task.doing && (fixture(plan, p.task.station)?.kind === 'lock' || p.task.station === doors));
+}
+
+/** She is down on a world's surface (SPEC 4.2): a port reached by entry or a powered landing, not a station's dock. */
+export function landed(s: GameState): boolean {
+  if (s.ship.docked === null) return false;
+  const port = s.sector.ports.find((p) => p.place === s.ship.docked);
+  return !!port && port.approach !== 'dock';
+}
+
+/** The station at the hold's cargo doors (their controls, SPEC 8.2): landed, the way ashore through the hold. */
+export function holdDoors(plan: Plan): string | null {
+  return plan.fixtures.find((f) => f.kind === 'tiedown' && !f.external)?.id ?? plan.fixtures.find((f) => f.kind === 'cargoHatch')?.id ?? null;
 }
 
 /** Port business needs the captain ashore and the run not over. */
@@ -357,8 +371,8 @@ function apply(s: GameState, cmd: Command): boolean {
       if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
       const p = person(s, cmd.who);
       if (!p) return false;
-      const task: Task = { kind: 'repair', component: cmd.component, at: spot.at, out: spot.out, doing: false, ...(cmd.grade ? { grade: cmd.grade } : {}), ...(cmd.jury ? { jury: true } : {}) };
-      return ordered(p, assign(s, plan, p, task));
+      const task: Task & { kind: 'repair' } = { kind: 'repair', component: cmd.component, at: spot.at, out: spot.out, doing: false, ...(cmd.grade ? { grade: cmd.grade } : {}), ...(cmd.jury ? { jury: true } : {}) };
+      return ordered(p, assign(s, plan, p, withSpare(s, plan, p, task)));
     }
     case 'maintain': {
       // SPEC 8.6: a long job. In port the hours are charged (time passes while it is done); under way it is an order that holds.
@@ -387,6 +401,23 @@ function apply(s: GameState, cmd: Command): boolean {
       s.alerts = s.alerts.filter((a) => a.component !== cmd.component);
       addLog(s, 'log.limp', { part: `@part.${cmd.component}` });
       return true;
+    }
+    case 'tend': {
+      // SPEC 8.2: the beasts fed and watered at the tie-downs.
+      if (tendRefused(s, plan)) return false;
+      if (refusedBy(s, cmd.who)) return person(s, cmd.who) === null;
+      const p = person(s, cmd.who);
+      return !!p && ordered(p, giveTask(plan, p, { kind: 'tend', station: tendStation(plan)!, left: tendWork(s), doing: false }));
+    }
+    case 'accounts': {
+      // SPEC 10.3, 18.6: the captain sits at her desk and sorts the shoebox into the ledger; in port the hour passes.
+      const desk = plan.fixtures.find((f) => f.kind === 'desk' && stationSpot(plan, f.id));
+      if (!desk || cmd.who !== CAPTAIN || unsorted(s) === 0) return false;
+      if (s.flight === null && waitRefused(s, ACCOUNTS.hours)) return false;
+      const p = person(s, cmd.who);
+      if (!p || !giveTask(plan, p, { kind: 'accounts', station: desk.id, left: ACCOUNTS.hours * HOUR, doing: false })) return false;
+      if (s.flight === null) startWait(s, ACCOUNTS.hours + 1);
+      return ordered(p, true);
     }
     case 'make': {
       const bench = plan.fixtures.find((f) => f.kind === 'bench' && stationSpot(plan, f.id));

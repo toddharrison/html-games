@@ -18,7 +18,7 @@ import { say } from './banter.ts';
 import { chance } from './rng.ts';
 import { part } from './ship.ts';
 import type { GameState, Node, Person } from './state.ts';
-import { giveTask, partChoices, partSpot, stationSpot } from './tasks.ts';
+import { giveTask, partChoices, partSpot, stationSpot, withSpare } from './tasks.ts';
 
 /** Why a person won't take an order now (a text key), or null (SPEC 9.4, 10.6). */
 export function refusal(p: Person): string | null {
@@ -59,7 +59,7 @@ export function crewStep(s: GameState, plan: Plan): void {
   for (const p of crewOf(s)) {
     const c = p.crew!;
     const fire = alert?.kind === 'fire';
-    const busy = p.task?.kind === 'repair' || p.task?.kind === 'douse' || p.task?.kind === 'suit';
+    const busy = p.task?.kind === 'repair' || p.task?.kind === 'fetch' || p.task?.kind === 'douse' || p.task?.kind === 'suit';
     if (!alert) c.initiative = -1;
     else if ((fire || inTrade(p)) && !busy && !p.task?.ordered) {
       if (c.initiative === -1) {
@@ -174,7 +174,7 @@ function fixIt(s: GameState, plan: Plan, p: Person, id: ComponentId): boolean {
   const ch = chs.find((x) => x.act === 'repair' && x.ok) ?? chs.find((x) => x.act === 'jury' && x.ok);
   const spot = partSpot(s, plan, id);
   if (!ch || !spot || spot.out) return false;
-  return giveTask(plan, p, { kind: 'repair', component: id, at: spot.at, out: false, doing: false, ...(ch.act === 'jury' ? { jury: true } : {}) });
+  return giveTask(plan, p, withSpare(s, plan, p, { kind: 'repair', component: id, at: spot.at, out: false, doing: false, ...(ch.act === 'jury' ? { jury: true } : {}) }));
 }
 
 /** Anyone aboard, on a fire (SPEC 8.8): an extinguisher at the nearest. */

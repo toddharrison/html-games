@@ -1,6 +1,7 @@
 // The fixed step (SPEC 4.3, 17.3): every system advances by the same step length, in a fixed order.
 // `run` replays a seed and a command list, which is all a run is (SPEC 17.4).
 
+import { beastStep } from './beasts.ts';
 import { DAY, DAYS_PER_MONTH, HOUR } from '../content/tuning.ts';
 import { HARM } from '../content/upkeep.ts';
 import { applyCommand } from './commands.ts';
@@ -74,6 +75,7 @@ export function step(s: GameState): void {
   contactStep(s, plan, dt);
   hazardStep(s, plan, dt);
   adriftStep(s, dt);
+  beastStep(s, dt);
   const aboard = s.people.length + s.contracts.filter((j) => j.kind === 'fare').length;
   if (s.ship.rations > 0) {
     s.ship.rations = Math.max(0, s.ship.rations - aboard * dt);

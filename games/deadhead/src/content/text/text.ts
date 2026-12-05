@@ -66,6 +66,7 @@ export const TEXT: Record<string, string> = {
   'task.depart': 'Going to cast off for {place}.',
   'task.repair': 'Repairing {part}.',
   'task.repairGoing': 'On the way to {part}.',
+  'task.fetch': 'Fetching a {grade} spare for {part}.',
 
   // The station menu.
   'menu.close': 'Never mind',
@@ -131,6 +132,9 @@ export const TEXT: Record<string, string> = {
   'desk.drawerName': 'Drawer',
   'desk.bin': 'The bin: it goes ashore when she next docks',
   'desk.crumple': 'Smooth it out and put it back on the desk',
+  'desk.shoebox': 'The shoebox: {n|n:paper:papers} to sort. Click to do the accounts at your desk (an hour)',
+  'desk.shoeboxEmpty': 'The shoebox: nothing to sort',
+  'desk.accountsDue': 'accounts due',
   'fold.left': 'Clear the desk away  [',
   'fold.right': 'Fold the ship\'s board away  ]',
   'fold.log': 'Fold the log away',
@@ -156,6 +160,14 @@ export const TEXT: Record<string, string> = {
   'log.arrive': 'You dock at {place}.',
   'log.fault': 'Trouble with {part}: {fault}. Thrust falls off.',
   'log.shutdown': 'Left alone, {part} shuts itself down. You are drifting.',
+  'log.tended': '{person} feeds and waters the beasts in the hold.',
+  'log.beastsDue': 'The beasts in the hold are bawling: they want feed and water.',
+  'log.beastsHungry': 'A day without feed or water: the beasts in the hold are thinner for it.',
+  'log.beastsDied': '{n} t of beasts dead in the hold, from want of feed and water.',
+  'log.beastsDocked': 'The consignee docks {percent}% for beasts gone thin.',
+  'task.tend': 'Feeding and watering the beasts.',
+  'task.tendGoing': 'On the way to feed the beasts.',
+  'log.fetchedSpare': '{person} takes a {grade} spare down from the racks.',
   'log.repaired': 'You fix {part} with a {grade} part. {spares} spares left.',
 
   // Saves (SPEC 4.7, 17.5).

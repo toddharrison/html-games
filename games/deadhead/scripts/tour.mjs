@@ -10,10 +10,10 @@
 // game can be looked at in seconds. Lapses run at the dev panel's 6 h a second.
 //
 //   npm run tour [-- <section...>] [--changed [--threshold P]] [--out dir]
-//     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble sector legacy
+//     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble sector legacy mail sky
 //     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
 //       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
-//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-1).
+//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-76); PIRATE_SEED and SKY_SEED the pirates' and the sky's (pirate-47, sky-20).
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -31,7 +31,7 @@ const changed = args.includes('--changed');
 const threshold = Number(valueOf('--threshold') ?? 0.5);
 const named = args.filter((a, i) => !a.startsWith('--') && !['--out', '--threshold'].includes(args[i - 1]));
 
-const seed = process.env.TOUR_SEED ?? 'tour-1';
+const seed = process.env.TOUR_SEED ?? 'tour-76';
 const SHIPS = ['dray', 'whippet', 'bullock'];
 const t0 = Date.now();
 
@@ -203,6 +203,9 @@ const SECTIONS = [
       await b.evaluate("document.querySelector('.almanac .index a')?.click()");
       await b.evaluate("document.querySelector('.almanac button.why')?.click()");
       await shot('government');
+      // The sky (SPEC 5.10.6): each charted system's star, the regions named between them that she knows of.
+      await b.evaluate("[...document.querySelectorAll('.almanac .tab')].at(-1).click()");
+      await shot('gazetteer-sky');
       await b.evaluate("document.querySelector('.almanac button.close').click()");
       await at(0, 9, 6);
       await menu('Read the logbook');
@@ -667,11 +670,11 @@ const SECTIONS = [
   {
     // Trouble in transit (M4b, SPEC 10.7, 15.1, 11.6, 9.4): a contact report and the scope, the chase, pirates
     // alongside with their reasons, a text fight's sides and rounds, the outfitter's, and crew getting out of a
-    // fire. The pirates' scenes are played on a seed that starts in pirate waters (PIRATE_SEED, pirate-1).
+    // fire. The pirates' scenes are played on a seed that starts in pirate waters (PIRATE_SEED, pirate-47).
     name: 'trouble',
     scene: null,
     run: async () => {
-      const pirates = process.env.PIRATE_SEED ?? 'pirate-1';
+      const pirates = process.env.PIRATE_SEED ?? 'pirate-47';
       await scene('contact');
       await shot('contact-report');
       console.log(`contact: ${await state("JSON.stringify(s.scope.contacts.map((c) => [c.kind, Math.round(c.range / 1000) + ' km', c.known]))")}`);
@@ -815,6 +818,30 @@ const SECTIONS = [
       await wheel(1, 12, 14, -5);
       await shot('sacks-in-hold');
       console.log(`mailbag: ${await state("JSON.stringify(s.ship.mail.map((b) => [b.from, b.to, b.n, b.heard.length]))")}`);
+    },
+  },
+  {
+    // M5s (SPEC 5.10): under way in a region (the log says so, the stars behind her tinted), the chart's sky with
+    // the course across it, a system's star and rocks, and the gazetteer's sky. Played on a seed whose start is a
+    // trip from a region in reach (SKY_SEED, sky-20).
+    name: 'sky',
+    scene: null,
+    run: async () => {
+      const sky = process.env.SKY_SEED ?? 'sky-20';
+      await scene('sky', sky);
+      await shot('in-region');
+      // Going on at 1x, the stars stream behind her, tinted and dimmed by the region (SPEC 5.10.6).
+      await b.evaluate("[...document.querySelectorAll('button')].find((x) => x.textContent === 'Go on')?.click()");
+      await sleep(1500);
+      await shot('in-region-moving');
+      await b.evaluate("[...document.querySelectorAll('button')].find((x) => x.textContent === 'Pause')?.click()");
+      console.log(`sky: ${await state("JSON.stringify({ in: s.flight?.sky?.map((id) => [s.sector.sky.regions[id].kind, s.sector.sky.regions[id].name]), log: s.log.filter((l) => l.key.startsWith('log.sky')).map((l) => l.key) })")}`);
+      await onDesk('chart');
+      await shot('chart');
+      await b.evaluate("document.querySelector('.map-panel button.close').click()");
+      await onDesk('gazetteer');
+      await b.evaluate("[...document.querySelectorAll('.almanac .tab')].at(-1).click()");
+      await shot('gazetteer-sky');
     },
   },
 ];

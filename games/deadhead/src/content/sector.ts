@@ -24,10 +24,10 @@ export const GEOGRAPHY = {
   quality: { fair: 22, marginal: 33, hostile: 45 },
   /** Reserves: arable is farms the ground holds; ore, ice, and gas are years of a size-1 works. */
   arable: { fair: [4, 8], marginal: [1, 3], hostile: [0, 0] } as Record<string, readonly [number, number]>,
-  ore: { world: [0, 220], moon: [40, 260], belt: [120, 420] } as Record<string, readonly [number, number]>,
-  ice: { world: [0, 60], moon: [60, 300], belt: [40, 200] } as Record<string, readonly [number, number]>,
+  ore: { world: [0, 220], moon: [40, 260], belt: [120, 420], disc: [100, 360], cluster: [120, 380], comets: [0, 40] } as Record<string, readonly [number, number]>,
+  ice: { world: [0, 60], moon: [60, 300], belt: [40, 200], disc: [80, 300], cluster: [20, 120], comets: [200, 500] } as Record<string, readonly [number, number]>,
   /** Chance in 100 that a body has air enough to fly in (SPEC 5.4: ships land). Gas giants always do. (M1a) */
-  atmosphere: { fair: 100, marginal: 85, hostile: 40, moon: 8, belt: 0 } as Record<string, number>,
+  atmosphere: { fair: 100, marginal: 85, hostile: 40, moon: 8, belt: 0, disc: 0, cluster: 0, comets: 0 } as Record<string, number>,
   /** Hostile worlds are gas giants more often than not; gas is fuel's source. */
   gasChance: 60,
   gas: [200, 600] as const,
@@ -38,7 +38,7 @@ export const HISTORY = {
   /** The landing. */
   settlers: [1800, 2600] as const,
   /** People a body holds, by kind (stations by role below). */
-  capacity: { fair: 70000, marginal: 16000, hostile: 4000, moon: 5000, belt: 3000 } as Record<string, number>,
+  capacity: { fair: 70000, marginal: 16000, hostile: 4000, moon: 5000, belt: 3000, disc: 3000, cluster: 3000, comets: 2000 } as Record<string, number>,
   stationCapacity: { hub: 12000, depot: 2500, customs: 1500, yard: 6000, platform: 3000, haven: 1500, town: 3000 } as Record<string, number>,
   /** A new place has room for this many, and builds room for more each year, up to what its ground holds. */
   roomStart: 1500,

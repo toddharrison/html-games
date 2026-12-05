@@ -209,7 +209,7 @@ describe('pay (SPEC 12.4)', () => {
   });
 
   it('shares come out of every job\'s pay as it comes in', () => {
-    const s = quietShip(crewed('share-1', 1, 'share'));
+    const s = quietShip(crewed('share-3', 1, 'share'));
     const c = hand(s).crew!;
     expect(c.terms).toBe('share');
     // The first contract, and whatever on the board goes the same way, signed for ashore at the far end.

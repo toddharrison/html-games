@@ -10,6 +10,7 @@ import { nameAt } from '../sim/sector/tell.ts';
 import type { Command, GameState } from '../sim/state.ts';
 import { dateText } from './port.ts';
 import { sayIn } from './words.ts';
+import { legSky } from './sky.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -73,7 +74,8 @@ export function createCourseSlip(host: HTMLElement, command: (cmd: Command) => v
     const ul = el('ul', '', root);
     for (const leg of e.route.legs) {
       const sys = s.sector.systems[leg.kind === 'lane' ? (s.sector.lanes[leg.lane]!.a === leg.system ? s.sector.lanes[leg.lane]!.b : s.sector.lanes[leg.lane]!.a) : leg.system]!;
-      el('li', '', ul, leg.kind === 'lane' ? say('course.legLane', { system: sys.name, days: Math.round(leg.hours / 24) }) : say('course.legSystem', { system: sys.name, hours: leg.hours }));
+      const what = legSky(s.sector, leg);
+      el('li', '', ul, (leg.kind === 'lane' ? say('course.legLane', { system: sys.name, days: Math.round(leg.hours / 24) }) : say('course.legSystem', { system: sys.name, hours: leg.hours })) + (what ? ` (${what})` : ''));
     }
     el('p', '', root, say('course.time', { helm: hoursText(e.helmDs), auto: hoursText(e.autoDs) }));
     el('p', e.fuel > e.fuelAboard ? 'warn' : '', root, say('course.fuel', { need: e.fuel, have: e.fuelAboard }));

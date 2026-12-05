@@ -5,6 +5,7 @@
 // A reference to an entity in a chronicle slot is a string: '#' then a letter for its kind and its ID
 // ('#p12' a person). See `ref` in world.ts.
 
+import type { RegionKind, StarClass } from '../../content/sky.ts';
 import type { ComponentId } from '../../content/ships/format.ts';
 import type { IndustryKind } from '../../content/goods.ts';
 
@@ -61,7 +62,10 @@ export interface Culture {
   entry: number;
 }
 
-export type BodyKind = 'world' | 'moon' | 'belt';
+/** SPEC 5.10.3: a disc (forming, debris, or accretion), a cluster (a giant's trojans), comets (an icy cloud at the edge). */
+export type BodyKind = 'world' | 'moon' | 'belt' | 'disc' | 'cluster' | 'comets';
+/** Why a body is as it is (SPEC 5.10.3). */
+export type BodyWhy = 'scorched' | 'thawed' | 'locked' | 'irradiated' | 'molten' | 'young' | 'dead' | 'frozen' | 'cold';
 export type Quality = 'fair' | 'marginal' | 'hostile';
 
 export interface Body {
@@ -85,12 +89,84 @@ export interface Body {
   /** Air enough to fly in: a port on it is reached by atmospheric entry (SPEC 5.4). */
   atmosphere: boolean;
   name: string;
+  /** Why it is as it is, by its star (SPEC 5.10.3); absent in a sector made before the sky. */
+  why?: BodyWhy;
 }
 
 export interface Beacon {
   lane: number;
   x: number;
   y: number;
+}
+
+/** SPEC 5.10.2: where a star is in its life. */
+export type StarStage = 'protostar' | 'main' | 'subgiant' | 'giant' | 'supergiant' | 'whiteDwarf' | 'neutron' | 'blackHole';
+
+/** SPEC 5.10.2: a star by its mass and birth; what it is now follows from them (sim/sector/sky.ts `stageOf`). */
+export interface Star {
+  cls: StarClass;
+  /** Hundredths of the sun's mass. */
+  mass: number;
+  /** Born this many thousand years ago. */
+  born: number;
+  stage: StarStage;
+  /** A dead star: died this many thousand years ago; else -1. */
+  died: number;
+  /** A neutron star's kind; a giant that pulses; a young dwarf's flares (0-3). */
+  neutron: 'pulsar' | 'magnetar' | null;
+  pulsing: boolean;
+  flare: number;
+  /** A second star in the system (it has none of its own). */
+  second: Star | null;
+}
+
+/** An ellipse on the map, map units. */
+export interface Oval {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
+
+/** SPEC 5.10.1: a giant molecular cloud. */
+export type Cloud = Oval;
+
+/**
+ * SPEC 5.10.4: a region between the systems: one oval, a ring (`ring` the inner edge, percent of the outer), or a
+ * chain of blobs; a density 0-100; what made it (`cause` and its index: a cloud, a deep star, a system's star).
+ */
+export interface Region {
+  id: number;
+  kind: RegionKind;
+  blobs: Oval[];
+  ring: number;
+  density: number;
+  cause: 'cloud' | 'star' | 'system' | 'none';
+  of: number;
+  /** The chronicle entry that named it (SPEC 5.10.4), or -1; its name then. */
+  charted: number;
+  name: string;
+}
+
+/** SPEC 5.10.4: where a lane crosses a region, percent of the way from its `a` end. */
+export interface Stretch {
+  region: number;
+  from: number;
+  to: number;
+}
+
+/** A star of the deep sky: on the map, no lanes to it (SPEC 5.10.4). `cluster`: the clump it was born in, or -1. */
+export interface DeepStar extends Star {
+  x: number;
+  y: number;
+  cluster: number;
+}
+
+/** The sky (SPEC 5.10): the clouds, the deep sky's stars, the regions between the systems. */
+export interface Sky {
+  clouds: Cloud[];
+  stars: DeepStar[];
+  regions: Region[];
 }
 
 export interface StarSystem {
@@ -104,15 +180,21 @@ export interface StarSystem {
   name: string;
   /** The entry that charted it, or -1. */
   charted: number;
+  /** Its star (SPEC 5.10.2); absent in a sector made before the sky. */
+  star?: Star;
 }
 
 export interface Lane {
   id: number;
   a: number;
   b: number;
-  /** Days at cruise (SPEC 5.1). */
+  /** Days at cruise (SPEC 5.1), with the slow going and the bend in them (SPEC 5.10.5). */
   days: number;
   charted: number;
+  /** SPEC 5.10.4-5.10.5: the regions it crosses; the days its dust and dark add; the days a black hole's bend adds. Absent before the sky. */
+  stretches?: Stretch[];
+  slow?: number;
+  bend?: number;
 }
 
 export type { IndustryKind };
@@ -445,4 +527,6 @@ export interface Sector {
    * and the burned). Absent in a sector made fresh.
    */
   remembered?: { ship: number; contacts: { note: number; trust: number; burned: boolean }[] };
+  /** The sky between the systems (SPEC 5.10); absent in a sector made before it. */
+  sky?: Sky;
 }

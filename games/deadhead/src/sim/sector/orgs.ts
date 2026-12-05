@@ -11,6 +11,9 @@ import { takeShip } from './ships.ts';
 import { exile, formPolity } from './polities.ts';
 import type { Org, OrgKind, Trait } from './types.ts';
 import { alive, cite, hasTrait, hops, livingPlaces, record, ref, type World } from './world.ts';
+import { coverAt } from './sky.ts';
+
+const HIDING: readonly string[] = ['comets', 'cluster', 'disc', 'belt', 'moon'];
 
 export function foundOrg(
   w: World,
@@ -289,11 +292,18 @@ export function foundBand(w: World, person: number, cause: number): number {
   if (!alive(p)) return -1;
   // Out of the way: a charted system no polity holds, or failing that the one with fewest holdings.
   const systems = s.systems.filter((y) => y.charted >= 0);
-  const score = (y: number) => s.places.filter((q) => q.abandoned < 0 && q.system === y && q.owner >= 0).length * 10 + (hops(w, y, s.places[p.home]!.system) < 0 ? 50 : hops(w, y, s.places[p.home]!.system));
+  // Where they can't be seen counts for something too (SPEC 5.10.4): cover is worth up to two holdings.
+  const score = (y: number) =>
+    s.places.filter((q) => q.abandoned < 0 && q.system === y && q.owner >= 0).length * 10 +
+    (hops(w, y, s.places[p.home]!.system) < 0 ? 50 : hops(w, y, s.places[p.home]!.system)) -
+    Math.floor(coverAt(s.sky, s.systems[y]!.x, s.systems[y]!.y) / 4);
   const sys = systems.sort((a, b) => score(a.id) - score(b.id) || a.id - b.id)[0];
   if (!sys) return -1;
   const id = foundOrg(w, 'band', { base: p.home, founder: person, causes: [cause], how: 'org.band', fame: 2 });
-  const body = s.bodies.find((b) => b.system === sys.id && (b.kind === 'belt' || b.kind === 'moon') && !s.places.some((q) => q.body === b.id && q.abandoned < 0));
+  // Rocks to hide among first: comets at the edge, a giant's trojans, a disc, a belt; a moon last.
+  const body = s.bodies
+    .filter((b) => b.system === sys.id && b.kind !== 'world' && !s.places.some((q) => q.body === b.id && q.abandoned < 0))
+    .sort((a, b) => HIDING.indexOf(a.kind) - HIDING.indexOf(b.kind) || a.id - b.id)[0];
   const haven = foundStation(w, 'haven', sys.id, body ? body.id : -1, person, [s.orgs[id]!.entry], id);
   if (haven >= 0) s.orgs[id]!.base = haven;
   p.trade = 'pirate';

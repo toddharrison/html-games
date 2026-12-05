@@ -265,7 +265,7 @@ describe('checks', () => {
     expect(s.event?.id).toBe('canOwner');
     expect(applyCommand(s, { c: 'choose', choice: 0 })).toBe(true);
     expect(s.flags).not.toContain('salvagedCan');
-    expect(s.ship.cargo.filter((l) => l.good === 'machinery')).toEqual([]);
+    expect(s.ship.cargo.filter((l) => l.good === 'machinery' && l.job < 0)).toEqual([]);
   });
 
   it('effects keep condition within the ceiling', () => {

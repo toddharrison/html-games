@@ -10,7 +10,8 @@ import { DAY, HOUR } from '../content/tuning.ts';
 import { GOODS, type Good } from '../content/goods.ts';
 import { FUEL_UNIT, STOCK_PER_TON } from '../content/economy.ts';
 import { ashore } from '../sim/commands.ts';
-import { courseRefused, estimate, shipClass } from '../sim/course.ts';
+import { courseRefused, estimate, routeBetween, shipClass } from '../sim/course.ts';
+import { inRegion } from '../sim/sector/sky.ts';
 import { fencePrice, fenceRefused } from '../sim/law.ts';
 import { buyPrice, lawAt, market } from '../sim/market.ts';
 import { newGame } from '../sim/newGame.ts';
@@ -33,7 +34,9 @@ import { wrecksKnown } from '../sim/salvage.ts';
 import { peopleHere } from '../sim/trust.ts';
 
 /** The seed a scene is played on when the URL names none: the tour's. */
-export const SCENE_SEED = 'tour-1';
+export const SCENE_SEED = 'tour-76';
+/** A seed whose start is a cheap trip from a region (SPEC 5.10): the sky scene's, as the pirates have theirs. */
+export const SKY_SEED = 'sky-20';
 
 /** What the page opens over the deck once the scene is reached: one of the port's papers' tabs. */
 export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'post' | 'lender' | 'hall' | 'bar' | 'back' | 'yard' | 'outfitter' } | { panel: 'notebook' | 'almanac' } | null;
@@ -722,7 +725,7 @@ function toPirates(p: Player): void {
   p.issue({ c: 'speed', speed: 2 });
   const waters = pirateWaters(s);
   // Bands keep their havens out of the way (SPEC 5.2.2): most starts are far from any; the scene needs one near.
-  if (!waters.includes(s.sector.places[s.ship.docked!]!.system)) throw new Error('no pirate waters within a lane of the start (try seed pirate-1)');
+  if (!waters.includes(s.sector.places[s.ship.docked!]!.system)) throw new Error('no pirate waters within a lane of the start (try seed pirate-47)');
   sailUntil(p, () => reportFor(s, 'pirate') || trouble(s)?.kind === 'pirate', waters, 24);
   if (s.scope.slip >= 0) p.must({ c: 'contact', answer: 'carryOn' });
   p.issue({ c: 'pace', pace: 'lapse' });
@@ -996,6 +999,67 @@ SCENES.push({
   },
 });
 
+/** M5s's scene (SPEC 5.10.5-5.10.6): under way inside a region between the systems, paused there. */
+SCENES.push({
+  name: 'sky',
+  about: 'After the first job, trips on the economy burn toward a lane that crosses a region (a glow first), until she is in one. Paused there: the log says so, the stars behind her are tinted.',
+  ui: null,
+  play: (p) => {
+    const s = p.s;
+    const sky = s.sector.sky;
+    if (!sky) throw new Error('no sky in this sector');
+    const found = () => (s.flight?.sky?.length ?? 0) > 0;
+    // A port whose way there crosses a region (a glow first), else the nearest by charted lanes to a lane that does.
+    const glow = (id: number) => (['emission', 'reflection', 'shell', 'planetary'].includes(sky.regions[id]!.kind) ? 0 : 1);
+    // The regions a system lies in (its in-system runs are in them too).
+    const within = (y: number) => sky.regions.filter((g) => g.kind !== 'rogue' && inRegion(g, s.sector.systems[y]!.x, s.sector.systems[y]!.y)).map((g) => g.id);
+    const crossing = (to: number) => {
+      const r = routeBetween(s.sector, s.ship.docked!, to);
+      const ids = (r?.legs ?? []).flatMap((l) => (l.kind === 'lane' ? (s.sector.lanes[l.lane]!.stretches ?? []).map((x) => x.region) : within(l.system)));
+      return ids.length ? Math.min(...ids.map(glow)) : 2;
+    };
+    const ends = [
+      ...s.sector.lanes.filter((l) => l.charted >= 0 && l.stretches?.length).flatMap((l) => [l.a, l.b]),
+      ...s.sector.systems.filter((y) => y.charted >= 0 && within(y.id).length).map((y) => y.id),
+    ];
+    if (!ends.length) throw new Error(`no charted way crosses a region (try seed ${SKY_SEED})`);
+    const hops: number[] = s.sector.systems.map((y) => (ends.includes(y.id) ? 0 : -1));
+    for (let d = 0, grew = true; grew; d++) {
+      grew = false;
+      for (const l of s.sector.lanes) {
+        if (l.charted < 0) continue;
+        for (const [x, y] of [[l.a, l.b], [l.b, l.a]] as const) {
+          if (hops[x] === d && hops[y] === -1) {
+            hops[y] = d + 1;
+            grew = true;
+          }
+        }
+      }
+    }
+    const far = (to: number) => (hops[s.sector.places[to]!.system]! < 0 ? 99 : hops[s.sector.places[to]!.system]!);
+    toHandedOver(p);
+    for (let k = 0; k < 10; k++) {
+      p.carryOn(() => !s.event && !lawWaiting(s) && s.wait === null);
+      p.goAshore();
+      p.bunker(300);
+      victual(p, 30);
+      if (s.law.held >= 0) p.issue({ c: 'payFines' });
+      const here = s.ship.docked!;
+      // Anywhere in the sector the economy burn reaches on what is aboard, not back the way she came.
+      const options = s.sector.ports.map((x) => x.place).filter((x) => x !== here && !courseRefused(s, x, 'economy'));
+      const to = [...options].sort((a, b) => crossing(a) - crossing(b) || far(a) - far(b) || a - b)[0];
+      if (to === undefined) throw new Error(`no region in reach (try seed ${SKY_SEED})`);
+      p.castOff(to, 'economy');
+      p.carryOn(() => found() || (s.flight === null && s.wait === null && !s.event && !lawWaiting(s)));
+      if (found()) {
+        pauseThere(p);
+        return;
+      }
+    }
+    throw new Error(`no region in reach in 10 trips (try seed ${SKY_SEED})`);
+  },
+});
+
 function sceneByName(name: string): Scene | undefined {
   return SCENES.find((x) => x.name === name);
 }
@@ -1020,6 +1084,8 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
   switch (name) {
     case 'start':
       return ok(s.tick === 0 && s.ship.docked !== null && r.recorded.length === 0, 'not a fresh run');
+    case 'sky':
+      return ok(!!s.flight && (s.flight.sky?.length ?? 0) > 0 && s.log.some((l) => l.key.startsWith('log.sky.enter')) && s.clock.paused, 'not under way in a region');
     case 'underway':
       return ok(!!s.flight && s.flight.stage === 'way' && s.alerts.length === 0 && s.clock.paused && !!s.plan && s.flight.to === s.first?.job.to, 'not under way on the first job');
     case 'fault':

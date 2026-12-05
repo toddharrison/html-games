@@ -37,7 +37,8 @@ export function rates(sec: Sector, p: Place, stopped: readonly string[] = [], sc
   const hard = !body || body.arable === 0;
   for (const g of GOODS) {
     const per = (PEOPLE_USE[g] ?? 0) + (hard ? HARD_GROUND_USE[g] ?? 0 : 0);
-    use[GOOD_INDEX[g]]! += Math.floor((p.pop * per) / 1000);
+    // However few, people eat: a handful at a haven still want some of what everyone uses.
+    use[GOOD_INDEX[g]]! += p.pop > 0 && per > 0 ? Math.max(1, Math.floor((p.pop * per) / 1000)) : 0;
   }
   return { make, use };
 }

@@ -6,7 +6,7 @@ import { INDUSTRIES, INDUSTRY_ORDER, type IndustryKind } from '../../content/goo
 import { HISTORY } from '../../content/sector.ts';
 import { chance, nextRange, pick } from '../rng.ts';
 import { hoursBetween } from './geography.ts';
-import { daughterCulture, placeName as namePlace, systemName } from './names.ts';
+import { daughterCulture, placeName as namePlace, regionName, systemName } from './names.ts';
 import { someone } from './people.ts';
 import { formPolity, relation } from './polities.ts';
 import { findCarrier } from './ships.ts';
@@ -39,6 +39,13 @@ export function chartLane(w: World, lane: number, by: number, from: number, caus
   const e = record(w, fresh ? 'charted' : 'chartedLane', { person: ref.person(by), from: ref.system(from), system: ref.system(far), days: l.days, ship: ship >= 0 ? ref.ship(ship) : '' }, causes, fresh ? 2 : 1, [by]);
   l.charted = e;
   if (fresh) sys.charted = e;
+  // SPEC 5.10.4: the regions the lane crosses, named by the first to chart a way across them.
+  for (const st of l.stretches ?? []) {
+    const g = s.sky!.regions[st.region]!;
+    if (g.charted >= 0) continue;
+    g.name = regionName(w, person.culture, g.kind, person.family);
+    g.charted = record(w, `charted${g.kind[0]!.toUpperCase()}${g.kind.slice(1)}`, { person: ref.person(by), system: ref.system(far), region: g.name }, [e], 1, [by]);
+  }
   return e;
 }
 
@@ -364,7 +371,7 @@ export function placesYear(w: World): void {
     const sys = b.system;
     const nearPlace = s.places.filter((p) => p.abandoned < 0 && (p.system === sys || hops(w, p.system, sys) === 1)).sort((a, c) => c.pop - a.pop || a.id - c.id)[0];
     if (!nearPlace || nearPlace.pop < 2000 || !chance(w.h, HISTORY.workFind * (b.gas > 0 ? 3 : 1), 100)) continue;
-    const role: StationRole | null = b.gas > 0 ? 'depot' : (b.kind === 'belt' || b.kind === 'moon' || b.quality === 'hostile') && (b.ore >= 150 || b.ice >= 150) ? 'platform' : null;
+    const role: StationRole | null = b.gas > 0 ? 'depot' : (b.kind !== 'world' || b.quality === 'hostile') && (b.ore >= 150 || b.ice >= 150) ? 'platform' : null;
     if (!role) continue;
     // A system keeps two works stations at most, and one depot.
     const works = s.places.filter((q) => q.abandoned < 0 && q.system === sys && (q.role === 'depot' || q.role === 'platform'));
@@ -414,7 +421,8 @@ function bestBody(w: World, p: Place): number {
     const d = b.system === p.system ? 0 : hops(w, p.system, b.system);
     if (d < 0 || d > 1) continue;
     if (s.places.some((q) => q.body === b.id && q.abandoned < 0 && q.kind === 'settlement')) continue;
-    if (b.gas > 0 || b.kind === 'belt') continue;
+    // No ground to settle: a giant, rocks, a disc, comets (stations only, SPEC 5.10.3).
+    if (b.gas > 0 || (b.kind !== 'world' && b.kind !== 'moon')) continue;
     let score = b.kind === 'world' ? (b.quality === 'fair' ? 100 : b.quality === 'marginal' ? 55 : 15) : 20;
     if (b.ore >= 150 && b.surveyed >= 0) score += 20;
     if (b.surveyed < 0) score -= 10;

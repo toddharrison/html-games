@@ -60,6 +60,15 @@ export const CHRONICLE: Record<string, string> = {
   // Places (SPEC 5.2.3 step 3).
   'chron.charted': '{person} charted the lane from {from} to {system}, {days} days[ in the {ship}], and named the system.',
   'chron.chartedLane': '{person} charted a lane from {from} to {system}, {days} days.',
+  // The sky (SPEC 5.10.4): a region named by whoever first charted a lane across it.
+  'chron.chartedDark': '{person} took the lane to {system} through the dark of a cloud and named it {region}.',
+  'chron.chartedEmission': '{person} crossed the glowing gas on the way to {system} and named it {region}.',
+  'chron.chartedReflection': '{person} saw dust lit by a bright star on the way to {system} and named it {region}.',
+  'chron.chartedCluster': '{person} passed a crowd of young stars on the way to {system} and named it {region}.',
+  'chron.chartedDust': '{person} was slowed by a lane of dust on the way to {system} and named it {region}.',
+  'chron.chartedShell': '{person} crossed the shell of a dead star on the way to {system} and named it {region}.',
+  'chron.chartedPlanetary': '{person} passed the shed skin of a dead star on the way to {system} and named it {region}.',
+  'chron.chartedField': '{person} lost the radio in a dead star\'s field on the way to {system} and named it {region}.',
   'chron.surveyed': '{person} surveyed {body} and found nothing worth the trip.',
   'chron.found': '{person} surveyed {body} and found {what}.',
   'chron.founded': '{person} led settlers from {parent} to {body}{reason} and founded {place}[ for {org}].',

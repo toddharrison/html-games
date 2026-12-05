@@ -8,6 +8,7 @@ import { say } from '../content/text/text.ts';
 import { describe, life, nameAt, tell } from '../sim/sector/tell.ts';
 import type { Entry, Sector } from '../sim/sector/types.ts';
 import { parseRef } from '../sim/sector/world.ts';
+import { ageWords, starWords } from './sky.ts';
 
 /** Entries at least this well known are in the gazetteer (SPEC 5.8). */
 export const KNOWN = 2;
@@ -26,7 +27,7 @@ function esc(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-type Tab = 'places' | 'governments' | 'people' | 'ships' | 'orgs';
+type Tab = 'places' | 'governments' | 'people' | 'ships' | 'orgs' | 'sky';
 
 export interface Almanac {
   root: HTMLElement;
@@ -59,7 +60,7 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector, learnedOf
   const page = el('div', 'page', book);
   const history: string[] = [];
 
-  const TABS: Tab[] = ['places', 'governments', 'people', 'ships', 'orgs'];
+  const TABS: Tab[] = ['places', 'governments', 'people', 'ships', 'orgs', 'sky'];
   const tabButtons = TABS.map((t) => {
     const b = el('button', 'tab', tabs, say(`alm.${t}`));
     b.addEventListener('click', () => go(t));
@@ -166,6 +167,19 @@ export function createAlmanac(host: HTMLElement, sector: () => Sector, learnedOf
     if (what === 'orgs') {
       const os = s.orgs.filter((o) => knownIn(`#o${o.id}`)).sort((a, b) => (a.ended < 0 ? 0 : 1) - (b.ended < 0 ? 0 : 1) || a.id - b.id);
       list(os.map((o) => ({ r: `#o${o.id}`, label: nameAt(s, `#o${o.id}`), note: `${o.founded}${o.ended >= 0 ? `-${o.ended}` : ''}` })));
+      return;
+    }
+    if (what === 'sky') {
+      // Each charted system's star; each region named between the systems that she knows of (SPEC 5.10.6).
+      el('h2', '', page, say('alm.stars'));
+      for (const y of s.systems) if (y.charted >= 0 && y.star) el('p', '', page, say('alm.star', { system: y.name, star: starWords(y.star), age: ageWords(y.star) }));
+      el('h2', '', page, say('alm.regions'));
+      const regions = (s.sky?.regions ?? []).filter((g) => g.charted >= 0 && isKnown(s.chronicle[g.charted]!));
+      if (!regions.length) el('p', 'note', page, say('alm.noRegions'));
+      for (const g of regions) {
+        el('p', '', page, say('alm.region', { name: g.name, kind: say(`sky.kind.${g.kind}`), effect: say(`sky.effect.${g.kind}`) }));
+        entryRow(s, s.chronicle[g.charted]!, page);
+      }
       return;
     }
     const r = parseRef(what);

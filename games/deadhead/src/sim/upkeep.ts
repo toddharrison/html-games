@@ -107,7 +107,7 @@ export function staleAir(s: GameState): boolean {
 const UNDER_WAY: ComponentId[] = ['drive', 'reactor', 'power', 'cooling', 'fuel', 'helm', 'thrusters', 'lifeSupport', 'sensors', 'comms', 'hull'];
 
 /** SPEC 8.4: tenths of a point a day as units of condition an hour. */
-const UNITS_PER_TENTH_DAY = CONDITION_POINT / 10 / 24;
+export const UNITS_PER_TENTH_DAY = CONDITION_POINT / 10 / 24;
 
 /** Keep a part under its ceiling. */
 function capped(c: ComponentState): void {

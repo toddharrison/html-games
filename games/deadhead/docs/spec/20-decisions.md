@@ -2,6 +2,17 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-04: the sky (the user asked for space terrain)
+
+| Decision | SPEC |
+|---|---|
+| The sky changes the sector and a trip, not the deck: the star shapes its system and the history settles round it; crossing terrain changes days, sight, wear, and comms (the user chose this over look-only and over deck events) | 5.10 |
+| Terrain lies both in systems (the star, its second star, discs, clusters, comets) and between them (regions lanes cross) | 5.10.2-5.10.4 |
+| Stars decide their worlds: the sky is simulated first on its own stream, and every seed makes a different sector than before; saves keep their own sector; goldens re-recorded | 5.10.1, 17.3 |
+| *Provisional:* a birth, a mass, a lifetime table by bands, a stage; fair worlds only round F, G, K stars over a billion years in the zone; slow going counted in a lane's days; every number in 5.10 | 5.10 |
+| *Provisional:* the zone by the fourth root of the light (so the map's orbits hold every zone); a fair world made round a settled F, G, or K star where none came by chance; a dead star's disc rich in ore, a forming one in ice | 5.10.3 |
+| The new sectors moved the seeds the tools and tests are pinned to: scenes and the tour on `tour-76` (`tour-121` the tests' second), the pirates' two on `pirate-47` (re-fitted once after items 1-5, as the history reads the sky); a lift at the start port is rarer (about 1 in 60, tested on `live-21`) | 17.6 |
+
 ## 2026-12-04: the playtest of 2026-12-04 (the user's list)
 
 | Decision | SPEC |

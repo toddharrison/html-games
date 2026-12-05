@@ -34,3 +34,6 @@ What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files b
 
 ## [The mail (M5+)](features/11-mail.md)
 §87. State and tables, §88. Mail posted by the sector's ties, §89. The post office and carrying mail, §90. Mail contracts, §91. The mail carries the news, §92. Her own letters as mail, §93. Smuggling in the sacks, §94. Mail events, §95. Drawn, §96. The bots carry mail, §97. Scenes, the tour, close out
+
+## [The sky (M5s)](features/12-sky.md)
+§98. The stars, §99. Bodies by their star, §100. Between the systems, §101. The history reads the sky, §102. In transit, §103. The chart and the system map, §104. The course slip and the gazetteer, §105. Behind the ship, §106. Scenes, the tour, close out

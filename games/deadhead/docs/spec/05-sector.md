@@ -5,6 +5,7 @@ A sector is generated from the seed in the order below. Each step reads only its
 ## 5.1 Geography
 - **Systems:** 5–8, placed on a 2D map. **Lanes** join neighbours into one connected graph (1–3 lanes per system). A lane crossing takes 8–20 days at cruise; a lane's two ends are **beacons** at the edge of each system, where customs posts and pirates both wait.
 - **Bodies:** each system has 3–7: worlds (fair, marginal, or hostile), moons, and belts, each with resources (arable land, ore, ice, fuel gases, nothing).
+- **The sky (5.10, [05-sky.md](05-sky.md)):** each system's star, made first, decides its bodies; nebulae, clouds, dust, remnants, and fields lie between the systems.
 - **Distances** inside a system are fixed travel times of 0.5–6 days at cruise (Q2). The map stores one distance per pair of places.
 
 **5.2 The history simulation** has its own file: [05-history.md](05-history.md). In short: the present is the end state of 150–300 simulated years of named places, polities, organisations, people, and ships, recorded in a **chronicle** whose every entry carries its causes.

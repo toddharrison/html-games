@@ -17,6 +17,7 @@ import { cameraLayout, clampCamera, FIT, type Camera, type Viewport } from '../r
 import { arrange, tileAtPoint, type DeckLayout } from '../render/layout.ts';
 import { alertMarkers, alertTarget, drawScene, MARKER_RADIUS } from '../render/scene.ts';
 import { createStarfield, drawMotion, motionOf } from '../render/motion.ts';
+import { skyLook } from '../render/sky.ts';
 import { berthAt, drawBerth } from '../render/berth.ts';
 import { seedOf } from '../render/noise.ts';
 import { createAlmanac } from '../ui/almanac.ts';
@@ -524,7 +525,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       }
       if (backdrop === 'clear') {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        stars(ctx, layout, seedOf(s.ship.name), now, burn);
+        stars(ctx, layout, seedOf(s.ship.name), now, burn, skyLook(s));
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(still, 0, 0);

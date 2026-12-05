@@ -15,7 +15,7 @@ import { replay, step } from '../src/sim/step.ts';
 import { playFirstFlight } from '../src/tools/firstFlight.ts';
 
 describe('the first flight', () => {
-  const helm = playFirstFlight('flight', { helm: true, repair: true });
+  const helm = playFirstFlight('flight-24', { helm: true, repair: true });
   const to = (helm.recorded[2]!.cmd as { to: number }).to;
 
   it('casts off, has its fault, is repaired, and docks at the far end', () => {
@@ -24,7 +24,7 @@ describe('the first flight', () => {
     expect(s.ship.docked).toBe(to);
     // A captain who never sleeps drops where they stand after a day awake (SPEC 10.6): that line may come too.
     // The slip's ticks and customs at the far end come between.
-    const keys = s.log.map((l) => l.key).filter((k) => !['log.dropped', 'log.noddedOff', 'log.slipTick', 'log.customsClean'].includes(k));
+    const keys = s.log.map((l) => l.key).filter((k) => !['log.dropped', 'log.noddedOff', 'log.slipTick', 'log.customsClean', 'log.wait', 'log.beastsDue', 'log.beastsHungry', 'log.beastsDocked'].includes(k));
     expect(keys).toEqual(['log.start', 'log.firstJob', 'log.contact.met', 'log.depart', 'log.faultAt', 'log.fetchedSpare', 'log.repaired', 'log.approach', 'log.arrive', 'log.declaration', 'log.complied', 'log.deliver', 'log.deliverySigned']);
     expect(to).toBe(s.first!.job.to);
     expect(s.ship.spares.used).toBe(1);
@@ -34,11 +34,12 @@ describe('the first flight', () => {
   });
 
   it('takes the route\'s hours at the helm (a little more for the repair), and 10% more on the autopilot', () => {
-    const hours = (s: typeof helm.state, from: number) => (s.time - from) / HOUR;
-    const fresh = newGame('flight');
+    // To the arrival: customs at the berth may keep her waiting after (SPEC 13a).
+    const hours = (s: typeof helm.state, from: number) => (s.log.find((l) => l.key === 'log.arrive')!.t - from) / HOUR;
+    const fresh = newGame('flight-24');
     const start = fresh.time;
     const manned = hours(helm.state, start);
-    const auto = hours(playFirstFlight('flight', { helm: false, repair: true }).state, start);
+    const auto = hours(playFirstFlight('flight-24', { helm: false, repair: true }).state, start);
     // Undocking and docking take 2 h each (SPEC 4.3); the first job's cargo slows her a little (SPEC 10.2).
     const planned = estimate(fresh, fresh.ship.docked!, to, 'cruise')!.helmDs / HOUR + 4;
     expect(manned).toBeGreaterThan(planned);
@@ -48,16 +49,17 @@ describe('the first flight', () => {
   });
 
   it('replays from its seed and commands to the same state', () => {
-    const again = replay('flight', helm.recorded, helm.state.tick);
+    const again = replay('flight-24', helm.recorded, helm.state.tick);
     expect(hashValue(again)).toBe(hashValue(helm.state));
   });
 
-  it('rolls the fault and the repair\'s check on the faults stream; only the job board, the hall, customs at the far end, and the day\'s talk roll besides', () => {
-    const fresh = newGame('flight');
+  it('rolls the fault and the repair\'s check on the faults stream; only the job board, the hall, customs at the far end, the day\'s talk, and the sky roll besides', () => {
+    const fresh = newGame('flight-24');
     for (const name of STREAMS) {
       // What is going round the sector rolls each day (SPEC 14.2, M5a).
       // And the sector's mail is posted each day (SPEC 7.6, M5+).
-      if (name === 'jobs' || name === 'crew' || name === 'rumours' || name === 'mail') continue;
+      // And the sky's flares and rocks off the hull roll on the hazards stream each hour in a system that has them (SPEC 5.10.5).
+      if (name === 'jobs' || name === 'crew' || name === 'rumours' || name === 'mail' || name === 'hazards') continue;
       // Customs roll once on arrival where a government's authority is (sim/law.ts), else not at all.
       const law = helm.state.sector.places[helm.state.ship.docked!]!.owner >= 0 ? 1 : 0;
       expect(helm.state.rng[name].n, name).toBe(name === 'faults' ? 2 : name === 'law' ? fresh.rng.law.n + law : fresh.rng[name].n);
@@ -65,7 +67,7 @@ describe('the first flight', () => {
   });
 
   it('wears the drive as it runs', () => {
-    expect(part(helm.state, 'drive').condition).toBeLessThan(part(newGame('flight'), 'drive').condition);
+    expect(part(helm.state, 'drive').condition).toBeLessThan(part(newGame('flight-24'), 'drive').condition);
   });
 });
 
@@ -87,7 +89,7 @@ describe('the fault', () => {
   }, 10000);
 
   it('left alone, halves the thrust, wears the drive, then shuts it down after five minutes', () => {
-    const p = playFirstFlight('alone', { helm: true, repair: false });
+    const p = playFirstFlight('alone-0', { helm: true, repair: false });
     const s = p.state;
     const before = part(s, 'drive').condition;
     expect(driveThrust(s)).toBe(FAULT.thrust);

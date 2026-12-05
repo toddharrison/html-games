@@ -301,6 +301,8 @@ export interface Flight {
   /** SPEC 10.7 (M4b): hove to for a contact (no way made); overburning from the engine board. */
   hove: boolean;
   overburn: boolean;
+  /** SPEC 5.10.5 (M5s): the regions she is in, as looked at each hour; absent before the sky. */
+  sky?: number[];
 }
 
 /**

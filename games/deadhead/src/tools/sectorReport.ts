@@ -3,7 +3,7 @@
 // behind one thing (`--why`), or one life (`--life`). A developer's tool: its labels are plain English.
 
 import { TEXT } from '../content/text/text.ts';
-import type { Entry, Sector } from '../sim/sector/types.ts';
+import type { Entry, Lane, Sector, Star } from '../sim/sector/types.ts';
 import { describe, findByName, keyEntries, life, nameAt, tell, why } from '../sim/sector/tell.ts';
 
 const word = (k: string) => TEXT[k] ?? k;
@@ -24,13 +24,20 @@ export function summary(s: Sector): string[] {
   out.push('');
   out.push('MAP');
   for (const y of s.systems) {
-    const lanes = s.lanes.filter((l) => l.a === y.id || l.b === y.id).map((l) => `${s.systems[l.a === y.id ? l.b : l.a]!.name} ${l.days}d`);
+    const lanes = s.lanes.filter((l) => l.a === y.id || l.b === y.id).map((l) => `${s.systems[l.a === y.id ? l.b : l.a]!.name} ${l.days}d${laneWhy(s, l)}`);
     out.push(`  ${y.name} (${y.x},${y.y}): lanes to ${lanes.join(', ')}`);
+    if (y.star) out.push(`    star: ${starLine(y.star)}`);
     for (const b of y.bodies.map((i) => s.bodies[i]!)) {
       const res = [b.arable ? `arable ${b.arable}` : '', b.ore ? `ore ${b.ore}` : '', b.ice ? `ice ${b.ice}` : '', b.gas ? `gas ${b.gas}` : ''].filter(Boolean).join(', ');
       const places = s.places.filter((p) => p.body === b.id).map((p) => `${nameAt(s, `#l${p.id}`)}${p.abandoned >= 0 ? ' (ruins)' : ''}`);
-      out.push(`    ${b.name}: ${b.kind}${b.kind === 'world' ? ` (${b.quality})` : ''}${b.atmosphere ? ', air' : ''}${res ? `; ${res}` : ''}${places.length ? ` - ${places.join(', ')}` : ''}`);
+      out.push(`    ${b.name}: ${b.kind}${b.kind === 'world' ? ` (${b.quality}${b.why ? `, ${b.why}` : ''})` : b.why ? ` (${b.why})` : ''}${b.atmosphere ? ', air' : ''}${res ? `; ${res}` : ''}${places.length ? ` - ${places.join(', ')}` : ''}`);
     }
+  }
+  if (s.sky) {
+    out.push('', 'SKY');
+    for (const c of s.sky.clouds) out.push(`  cloud at (${c.x},${c.y}), ${c.rx} by ${c.ry}`);
+    for (const d of s.sky.stars) out.push(`  (${d.x},${d.y})${d.cluster >= 0 ? ` cluster ${d.cluster}` : ''}: ${starLine(d)}`);
+    for (const g of s.sky.regions ?? []) out.push(`  region ${g.id} ${g.name ? `${g.name}, ` : ''}${g.kind}, density ${g.density}, from ${g.cause}${g.of >= 0 ? ` ${g.of}` : ''}: ${g.blobs.map((o) => `(${o.x},${o.y}) r${o.rx}`).join(' ')}${g.ring ? ` ring ${g.ring}%` : ''}`);
   }
   out.push('');
   out.push('GOVERNMENTS');
@@ -109,4 +116,18 @@ export function lifeReport(s: Sector, name: string): string[] {
     out.push('');
   }
   return out;
+}
+
+/** A star for the report: class, stage, mass, age, what it does, its second star. */
+function starLine(x: Star): string {
+  const age = x.born >= 1_000_000 ? `${(x.born / 1_000_000).toFixed(1)} Gyr` : x.born >= 1_000 ? `${(x.born / 1_000).toFixed(1)} Myr` : `${x.born} kyr`;
+  const marks = [x.died >= 0 ? `died ${x.died} kyr ago` : '', x.neutron ?? '', x.pulsing ? 'pulsing' : '', x.flare ? `flares ${x.flare}` : ''].filter(Boolean).join(', ');
+  return `${x.cls} ${x.stage}, ${(x.mass / 100).toFixed(2)} suns, ${age}${marks ? ` (${marks})` : ''}${x.second ? `; second ${starLine(x.second)}` : ''}`;
+}
+
+/** What a lane crosses and what it adds (SPEC 5.10.4-5.10.5): ` (dark 20-60%, dust 70-80%; slow +2d)`. */
+function laneWhy(s: Sector, l: Lane): string {
+  const parts = (l.stretches ?? []).map((st) => `${s.sky!.regions[st.region]!.kind} ${st.from}-${st.to}%`);
+  const adds = [l.slow ? `slow +${l.slow}d` : '', l.bend ? `bend +${l.bend}d` : ''].filter(Boolean);
+  return parts.length || adds.length ? ` (${[parts.join(', '), adds.join(', ')].filter(Boolean).join('; ')})` : '';
 }

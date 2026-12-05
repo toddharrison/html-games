@@ -17,6 +17,7 @@ import { frontOf, outwardOf } from './fixtures.ts';
 import type { DeckLayout } from './layout.ts';
 import { rand3, seedOf } from './noise.ts';
 import * as P from './palette.ts';
+import type { SkyLook } from './sky.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -494,11 +495,11 @@ const DRAW: Partial<Record<FixtureData['kind'], (at: At) => void>> = {
  * ship's bells point down), faster on a harder burn. The distance is integrated frame to frame, so a change of
  * burn speeds them up smoothly instead of jumping. In port, hove to, or adrift the still layer's dust stands in.
  */
-export function createStarfield(): (ctx: Ctx, layout: DeckLayout, seed: number, now: number, speed: number) => void {
+export function createStarfield(): (ctx: Ctx, layout: DeckLayout, seed: number, now: number, speed: number, look?: SkyLook) => void {
   let last = -1;
   let gone = 0;
   let pace = 0;
-  return (ctx, layout, seed, now, speed) => {
+  return (ctx, layout, seed, now, speed, look) => {
     const dt = last < 0 || now === 0 ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
     pace += (speed - pace) * Math.min(1, dt * 1.5);
@@ -507,7 +508,24 @@ export function createStarfield(): (ctx: Ctx, layout: DeckLayout, seed: number, 
     ctx.fillRect(0, 0, layout.width, layout.height);
     const W = layout.width;
     const H = layout.height;
-    const n = Math.floor((W * H) / 7000);
+    // The sky she is in (SPEC 5.10.6): the near star's light from off the bow, a nebula's glow, a dark cloud's dimming.
+    if (look?.star) {
+      const g = ctx.createRadialGradient(W * 0.1, -H * 0.1, 0, W * 0.1, -H * 0.1, Math.max(W, H) * 0.9);
+      g.addColorStop(0, `rgba(${look.star}, ${look.starlight})`);
+      g.addColorStop(1, `rgba(${look.star}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (look?.tint) {
+      const g = ctx.createRadialGradient(W * 0.75, H * 0.6, 0, W * 0.75, H * 0.6, Math.max(W, H) * 0.8);
+      g.addColorStop(0, `rgba(${look.tint}, ${0.4 * look.strength})`);
+      g.addColorStop(0.6, `rgba(${look.tint}, ${0.2 * look.strength})`);
+      g.addColorStop(1, `rgba(${look.tint}, ${0.08 * look.strength})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+    const seen = 1 - 0.8 * (look?.dim ?? 0);
+    const n = Math.floor(((W * H) / 7000) * seen);
     for (let i = 0; i < n; i++) {
       const depth = rand3(seed, i, 1, 5);
       const near = depth < 0.15 ? 3 : depth < 0.45 ? 2 : 1;
@@ -516,8 +534,8 @@ export function createStarfield(): (ctx: Ctx, layout: DeckLayout, seed: number, 
       const y = (((rand3(seed, i, 1, 2) * H + gone * v) % H) + H) % H;
       const r = near === 3 ? 1.3 : near === 2 ? 0.9 : 0.6;
       const streak = Math.min(18, pace * v * 0.04);
-      ctx.globalAlpha = 0.25 + near * 0.2;
-      ctx.fillStyle = near === 3 ? '#dfe6f2' : P.SPACE_DUST;
+      ctx.globalAlpha = (0.25 + near * 0.2) * seen;
+      ctx.fillStyle = near === 3 ? (look?.tint && i % 3 === 0 ? `rgb(${look.tint})` : '#dfe6f2') : P.SPACE_DUST;
       ctx.fillRect(x, y - streak, r, r + streak);
     }
     ctx.globalAlpha = 1;

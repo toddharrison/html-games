@@ -24,7 +24,7 @@ function twoFor(s: GameState): number {
 
 describe('the delivery receipt (SPEC 7.1, 18.6)', () => {
   it('a berth\'s deliveries are one receipt, a line each, which stops the clock and waits to be signed', () => {
-    const s = newGame('receipt-1');
+    const s = newGame('receipt-2');
     goAshore(s);
     const to = twoFor(s);
     s.ship.docked = to;

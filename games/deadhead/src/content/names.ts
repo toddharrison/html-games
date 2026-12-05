@@ -78,6 +78,18 @@ export const FAMILIES: NamingFamily[] = [
 /** Systems are named by whoever charts them: after a place-root, or after the charter. */
 export const SYSTEM_PATTERNS = ['{root}', '{root}', '{root}', "{family}'s Reach", "{family}'s Star", '{root} Drift'];
 
+/** SPEC 5.10.4: a region, named by whoever first charts a lane across it ('{family}' theirs). */
+export const REGION_PATTERNS: Record<string, readonly string[]> = {
+  dark: ['The {root} Dark', "{family}'s Shadow", 'The {root} Murk'],
+  emission: ['The {root} Glow', '{root} Nebula', "{family}'s Lantern"],
+  reflection: ['The {root} Veil', "{family}'s Mirror", 'The {root} Haze'],
+  cluster: ['The {root} Swarm', 'The {root} Cluster', "{family}'s Lights"],
+  dust: ['The {root} Drifts', '{root} Dustway', "{family}'s Scour"],
+  shell: ['The {root} Shell', "{family}'s Ring", 'The {root} Burst'],
+  planetary: ['The {root} Eye', "{family}'s Smoke"],
+  field: ['The {root} Hum', "{family}'s Static", 'The {root} Field'],
+};
+
 /** Places: settlements and stations (SPEC 5.4). '{founder}' is the founder's family name. */
 export const PLACE_PATTERNS = {
   settlement: ['{root}', '{root}', '{root} {word}', "{founder}'s {word}", 'New {parent}'],

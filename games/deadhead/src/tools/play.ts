@@ -2,6 +2,7 @@
 // and steps the sim until something is so. The jump-to scenes (tools/scenes.ts) are played with it, so what
 // a scene shows is a real run: its seed, its form, and this record replay to the same state.
 
+import type { Burn } from '../content/economy.ts';
 import { DAY, DAYS_PER_MONTH, HOUR } from '../content/tuning.ts';
 import { applyCommand, ashore } from '../sim/commands.ts';
 import { choiceRefused, eventById } from '../sim/events.ts';
@@ -28,7 +29,7 @@ export interface Player {
   /** Walk the captain to the airlock: ashore. */
   goAshore(): void;
   /** At the helm, plot a course, cast off, chalk up the watch bill ("fill it for me"), and go to lapse. */
-  castOff(to: number): void;
+  castOff(to: number, burn?: Burn): void;
   /** Cast off for `to` and carry on until she is docked there, the captain awake. */
   sail(to: number): void;
   /** In port: pass time (the dock office) until game time `t`, answering what comes. */
@@ -85,11 +86,11 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
       // A delivery made ashore (the first job, SPEC 4.5.1): its receipt signed.
       p.carryOn(() => !lawWaiting(s) && !s.event);
     },
-    castOff(to) {
+    castOff(to, burn = 'cruise') {
       const atHelm = () => s.people[0]!.task?.kind === 'man' && s.people[0]!.task.station === 'helm' && s.people[0]!.task.doing;
       p.must({ c: 'man', who: CAPTAIN, station: 'helm' });
       p.until(atHelm, 50000);
-      p.must({ c: 'plot', to, burn: 'cruise' });
+      p.must({ c: 'plot', to, burn });
       p.must({ c: 'depart', who: CAPTAIN, to });
       p.until(() => s.flight !== null, 50000);
       // The watch bill as the planner's "fill it for me" chalks it: the trip on the autopilot, a row each.

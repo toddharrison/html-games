@@ -50,7 +50,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Numbers *(tuning)* are 
 ## 82. The bots, scenes, the tour (M5a)
 `M5a · 0fb5859 · playtest: pending · SPEC 17.7, 17.6`
 - Every bot, once a visit, sits with up to two of her contacts here whose tables are due and meets one new face in an honest trade while she knows fewer than three here; takes their honest slips when they score best (never a bad idea; a smuggled load only for the smuggler). v4 goes out to a wreck in the system when half what she would strip is worth twice the fuel and the days. `--smuggle` (with `--upkeep`): an ex-smuggler who meets fences too, stows a fence's load in the compartment, and declares only the open hold (`tools/trouble.ts` `Hands.smuggler`). The report's *A living sector* lines.
-- Scenes `bar`, `offer` (ex-smuggler at the fence's table), `rumour` (a price followed; the notebook), `salvage` (says so where no wreck is in reach: golden-1), `smuggle`, `almanac`; `SceneUi` may open a panel. The tour's `sector` section (13 shots).
+- Scenes `bar`, `offer` (ex-smuggler at the fence's table), `rumour` (a price followed; the notebook), `salvage` (says so where no wreck is in reach), `smuggle`, `almanac`; `SceneUi` may open a panel. The tour's `sector` section (13 shots).
 - Numbers (20 seeds, M4b → M5a; M5's totals in TODO's hand-off): v2 0/6/14/0 → 0/5/15/0; v3 two on wages 0/10/9/1 → 0/7/13/0; v4 two 3/14/3/0 → 2/13/5/0; v4 alone 10/8/2/0 → 11/6/3/0; the smuggler 7/10/3/0 (paid off / repossessed / dead / stuck).
 - **Gotcha:** no `idea` scene: trust 60 takes several jobs for one contact and a cause for the idea; tried on 12 seeds through the fence's loads, the smuggler was caught first (held) or the fence had no idea to offer. Tests cover the steps.
 

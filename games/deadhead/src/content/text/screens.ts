@@ -93,6 +93,7 @@ export const SCREENS: Record<string, string> = {
   'map.close': 'Close',
   'map.hint': 'Click a system for its ports.',
   'map.days': '{n}d',
+  'map.daysSlow': '{n}d ({more} slow)',
   'map.free': 'Free ports',
   'map.here': 'You are here',
   'map.key.entry': 'Entry: a world with air',

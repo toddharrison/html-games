@@ -245,11 +245,17 @@ function rollBook(s: GameState, r: RngState, age: number, trade: string, past: P
   const struckAt = style === 'struck' ? nextInt(r, n) : -1;
   const war = past.id === 'veteran' || past.id === 'deserter' ? Number(String(past.slots.side).slice(2)) : -1;
   for (let i = 0; i < n && to - 1 > year - age + 16; i++) {
-    if (i === gapAt) to -= nextRange(r, 2, 4);
+    // A gap on the beach, if it leaves her years to have shipped before it.
+    if (i === gapAt) {
+      const gap = nextRange(r, 2, 4);
+      if (to - gap - 1 > year - age + 16) to -= gap;
+    }
     let from = Math.max(year - age + 16, to - nextRange(r, 1, 6));
     let ship = serviceShip(s, r, from, to, i === n - 1 && war >= 0 ? war : -1);
-    if (past.id === 'wreck' && i === 0) {
-      const sh = s.sector.ships[Number(String(past.slots.ship).slice(2))]!;
+    const wreck = past.id === 'wreck' && i === 0 ? s.sector.ships[Number(String(past.slots.ship).slice(2))]! : null;
+    // A wreck from before she could ship isn't in her book.
+    if (wreck && wreck.lost > year - age + 16) {
+      const sh = wreck;
       to = sh.lost;
       from = Math.max(year - age + 16, to - nextRange(r, 1, 4));
       const c = [...sh.captains].reverse().find((x) => x.from <= from);

@@ -4,7 +4,7 @@
 
 import { denied } from '../../content/deny.ts';
 import {
-  BAND_COLOURS, BAND_CREWS, FAMILIES, ORG_PATTERNS, PLACE_PATTERNS, POLITY_PATTERNS, SHIP_WORDS, SYSTEM_PATTERNS, VIRTUES,
+  BAND_COLOURS, BAND_CREWS, FAMILIES, ORG_PATTERNS, PLACE_PATTERNS, POLITY_PATTERNS, REGION_PATTERNS, SHIP_WORDS, SYSTEM_PATTERNS, VIRTUES,
 } from '../../content/names.ts';
 import { nextInt, pick } from '../rng.ts';
 import type { Culture, ShipClass } from './types.ts';
@@ -90,6 +90,11 @@ function fill(template: string, slots: Record<string, string>): string {
 
 export function systemName(w: World, cid: number, charter: string): string {
   return fresh(w, () => fill(pick(w.n, SYSTEM_PATTERNS), { root: root(w, cid), family: charter }), true);
+}
+
+/** SPEC 5.10.4: a region's name, from its kind and the family of whoever charted the lane across it. */
+export function regionName(w: World, cid: number, kind: string, charter: string): string {
+  return fresh(w, () => fill(pick(w.n, REGION_PATTERNS[kind]!), { root: root(w, cid), family: charter }), true);
 }
 
 /** A settlement or station's name, from its kind and who founded it. */

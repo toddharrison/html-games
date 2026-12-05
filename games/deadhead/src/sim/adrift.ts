@@ -18,6 +18,7 @@ import { CREDIT } from '../content/credit.ts';
 import { chance } from './rng.ts';
 import type { GameState } from './state.ts';
 import { driveThrust, perf } from './upkeep.ts';
+import { inField } from './terrain.ts';
 
 /** The port nearer by the way still to go: back where she came from, or on to where she was bound. */
 function nearerPort(s: GameState): number {
@@ -48,9 +49,9 @@ export function passingFuel(s: GameState): { units: number; price: number } {
   return { units, price: Math.ceil((BASE_PRICE.fuel * ADRIFT.fuelPercent) / 100 / FUEL_UNITS_PER_TON) };
 }
 
-/** Can she call anyone (SPEC 8.3: comms)? */
+/** Can she call anyone (SPEC 8.3: comms; 5.10.5: not from inside a dead star's field)? */
 export function canCall(s: GameState): boolean {
-  return perf(s, 'comms') > 0;
+  return perf(s, 'comms') > 0 && !inField(s);
 }
 
 /** Each step time moves under way: adrift begins, ends, the tow comes, a ship passes. */

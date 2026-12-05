@@ -5,7 +5,9 @@
 
 import { say } from '../content/text/text.ts';
 import type { Route } from '../sim/course.ts';
+import { zoneOf } from '../sim/sector/geography.ts';
 import type { Approach, Sector } from '../sim/sector/types.ts';
+import { drawRocks, drawSkyChart, drawStar, drawZone, starSize } from './sky.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -20,6 +22,7 @@ const HOVER = 'rgba(255, 240, 200, 0.9)';
 const HERE = '#f0a43a';
 /** The laid-in course (SPEC 10.1): a pencil line in chinagraph amber. */
 const COURSE = 'rgba(244, 196, 96, 0.95)';
+const SLOW = 'rgba(170, 132, 84, 0.85)';
 
 /** The course to draw: the route, and how far along it she is (0 in port, done over need under way). */
 export interface Charted {
@@ -170,6 +173,8 @@ export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover
   const f = sectorFrame(w, h);
   glass(ctx, w, h);
   const at = (x: number, y: number) => [f.ox + x * f.scale, f.oy + y * f.scale] as const;
+  // The sky behind everything (SPEC 5.10.6).
+  drawSkyChart(ctx, s, at, f.scale);
   // Lanes, with their days at the middle.
   ctx.font = `${Math.max(10, Math.round(11 * f.scale * 1.4))}px ui-monospace, monospace`;
   for (const l of s.lanes) {
@@ -187,9 +192,23 @@ export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover
     ctx.stroke();
     ctx.setLineDash([]);
     if (l.charted >= 0) {
+      // Its slow going (SPEC 5.10.5): the stretches through dark and dust, hatched brown.
+      ctx.strokeStyle = SLOW;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([2, 3]);
+      for (const st of l.stretches ?? []) {
+        const kind = s.sky?.regions[st.region]?.kind;
+        if (kind !== 'dark' && kind !== 'dust') continue;
+        ctx.beginPath();
+        ctx.moveTo(ax + ((bx - ax) * st.from) / 100, ay + ((by - ay) * st.from) / 100);
+        ctx.lineTo(ax + ((bx - ax) * Math.max(st.to, st.from + 2)) / 100, ay + ((by - ay) * Math.max(st.to, st.from + 2)) / 100);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
       ctx.fillStyle = TEXT_DIM;
       ctx.textAlign = 'center';
-      ctx.fillText(say('map.days', { n: l.days }), (ax + bx) / 2, (ay + by) / 2 - 4);
+      const more = (l.slow ?? 0) + (l.bend ?? 0);
+      ctx.fillText(more > 0 ? say('map.daysSlow', { n: l.days, more }) : say('map.days', { n: l.days }), (ax + bx) / 2, (ay + by) / 2 - 4);
     }
   }
   // The laid-in course, system to system, under the systems; its marks go over them.
@@ -213,10 +232,13 @@ export function drawSector(ctx: Ctx, s: Sector, w: number, h: number, o: { hover
     ctx.beginPath();
     ctx.arc(x, yy, r, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = '#f3e7b8';
-    ctx.beginPath();
-    ctx.arc(x, yy, 3, 0, Math.PI * 2);
-    ctx.fill();
+    if (y.star) drawStar(ctx, y.star, x, yy, Math.max(2, starSize(y.star) * 1.6));
+    else {
+      ctx.fillStyle = '#f3e7b8';
+      ctx.beginPath();
+      ctx.arc(x, yy, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
     const ports = s.places.filter((p) => p.system === y.id && p.abandoned < 0);
     ports.forEach((p, i) => {
       const a = (i / Math.max(1, ports.length)) * Math.PI * 2;
@@ -313,10 +335,17 @@ export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: nu
   glass(ctx, w, h);
   const sys = s.systems[system]!;
   const at = (x: number, y: number) => [f.cx + x * f.scale, f.cy + y * f.scale] as const;
-  ctx.fillStyle = '#f3e7b8';
-  ctx.beginPath();
-  ctx.arc(f.cx, f.cy, 8, 0, Math.PI * 2);
-  ctx.fill();
+  // The star at the middle in its colour, its second beside it, and its habitable zone faintly (SPEC 5.10.6).
+  if (sys.star) {
+    drawZone(ctx, f.cx, f.cy, zoneOf(sys.star) * f.scale, Math.max(6, zoneOf(sys.star) * f.scale * 0.5));
+    drawStar(ctx, sys.star, f.cx, f.cy, 3 + starSize(sys.star) * 2.2);
+    if (sys.star.second) drawStar(ctx, sys.star.second, f.cx + 26, f.cy - 16, 2 + starSize(sys.star.second) * 1.6);
+  } else {
+    ctx.fillStyle = '#f3e7b8';
+    ctx.beginPath();
+    ctx.arc(f.cx, f.cy, 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.font = '11px ui-sans-serif, sans-serif';
   for (const id of sys.bodies) {
     const b = s.bodies[id]!;
@@ -328,15 +357,11 @@ export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: nu
       ctx.arc(f.cx, f.cy, Math.hypot(x - f.cx, y - f.cy), 0, Math.PI * 2);
       ctx.stroke();
     }
-    const size = b.kind === 'belt' ? 3 : b.kind === 'moon' ? 3.5 : b.gas > 0 ? 9 : 6;
-    ctx.fillStyle = b.kind === 'belt' ? '#8a8476' : b.quality === 'fair' ? '#6fae6a' : b.quality === 'marginal' ? '#b0a061' : b.gas > 0 ? '#c08a5a' : '#8d7f73';
-    if (b.kind === 'belt') {
-      for (let k = 0; k < 7; k++) {
-        ctx.beginPath();
-        ctx.arc(x + (k - 3) * 5, y + ((k * 7) % 5) - 2, 1.6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else {
+    const rocks = b.kind !== 'world' && b.kind !== 'moon';
+    const size = b.kind === 'moon' ? 3.5 : b.gas > 0 ? 9 : 6;
+    ctx.fillStyle = rocks ? '#8a8476' : b.quality === 'fair' ? '#6fae6a' : b.quality === 'marginal' ? '#b0a061' : b.gas > 0 ? '#c08a5a' : '#8d7f73';
+    if (rocks) drawRocks(ctx, b.kind, b.id, f.cx, f.cy, x, y, sys.star?.stage === 'protostar');
+    else {
       ctx.beginPath();
       ctx.arc(x, y, size, 0, Math.PI * 2);
       ctx.fill();

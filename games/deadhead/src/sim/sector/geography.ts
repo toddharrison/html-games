@@ -3,24 +3,24 @@
 // the `geography` stream. Nothing here is named: a system takes its name when someone charts it.
 
 import { GEOGRAPHY as G } from '../../content/sector.ts';
+import { ORBITS } from '../../content/sky.ts';
 import { DIRECTIONS, clamp, dist, isqrt, lerp, segmentsCross } from '../math.ts';
-import { chance, nextInt, nextRange } from '../rng.ts';
-import type { Body, BodyKind, Quality } from './types.ts';
+import { chance, makeRng, nextInt, nextRange, type RngState } from '../rng.ts';
+import { classData, makeSky, crossLanes, skyRegions, starSystems } from './sky.ts';
+import type { Body, BodyKind, BodyWhy, Quality, Star, StarSystem } from './types.ts';
 import { lanesOf, weighted, type World } from './world.ts';
 
-export function makeGeography(w: World): void {
+/** The map: the sky first on its own stream (SPEC 5.10), then the systems, each given its star, the lanes, the bodies. */
+export function makeGeography(w: World, sky: RngState = makeRng(w.s.used, 'sky')): void {
+  w.s.sky = makeSky(sky);
   placeSystems(w);
+  starSystems(sky, w.s.sky, w.s.systems);
   joinLanes(w);
+  skyRegions(sky, w.s.sky, w.s.systems);
+  crossLanes(w.s.sky, w.s.systems, w.s.lanes);
   for (const sys of w.s.systems) makeBodies(w, sys.id);
   placeBeacons(w);
-  // The landing needs fair ground: if no system has a fair world, the likeliest becomes one.
-  if (!w.s.bodies.some((b) => b.kind === 'world' && b.quality === 'fair')) {
-    const b = w.s.bodies.find((x) => x.kind === 'world') ?? w.s.bodies[0]!;
-    b.kind = 'world';
-    b.quality = 'fair';
-    b.atmosphere = true;
-    b.arable = nextRange(w.geo, G.arable.fair![0], G.arable.fair![1]);
-  }
+  fairGround(w);
 }
 
 function placeSystems(w: World): void {
@@ -106,49 +106,126 @@ function joinLanes(w: World): void {
   w.s.lanes.forEach((l, i) => (l.id = i));
 }
 
+/** The middle of a star's habitable zone, in system units (SPEC 5.10.3): by the fourth root of its light now. */
+export function zoneOf(star: Star): number {
+  const light = Math.floor((classData(star.cls).light * (ORBITS.stageLight[star.stage] ?? 0)) / 100);
+  return light <= 0 ? 0 : Math.floor((isqrt(isqrt(light * 1_000_000)) * ORBITS.zoneAt) / 100);
+}
+
+/** An orbit's warmth: 100 at the zone's middle, by its radius. */
+export function warmthAt(star: Star, radius: number): number {
+  return Math.floor((zoneOf(star) * 100) / Math.max(1, radius));
+}
+
+const DEAD: readonly string[] = ['whiteDwarf', 'neutron', 'blackHole'];
+
+/** SPEC 5.10.3: a world's quality and why, by its star and its orbit's warmth. Rolls the geography stream. */
+function climate(w: World, star: Star, warmth: number): { quality: Quality; why?: BodyWhy } {
+  if (star.stage === 'protostar') return { quality: 'hostile', why: 'molten' };
+  if (DEAD.includes(star.stage)) return { quality: 'hostile', why: star.stage === 'whiteDwarf' ? 'dead' : 'irradiated' };
+  if (warmth > ORBITS.hot) return chance(w.geo, warmth < ORBITS.hot + 60 ? ORBITS.warm : 0, 100) ? { quality: 'marginal' } : { quality: 'hostile', why: 'scorched' };
+  if (warmth < ORBITS.frozen) return { quality: 'hostile', why: 'frozen' };
+  if (warmth < ORBITS.cold) return { quality: weighted<Quality>(w.geo, [['marginal', ORBITS.coldBand.marginal], ['hostile', ORBITS.coldBand.hostile]]), why: 'cold' };
+  // In the zone.
+  if (star.stage !== 'main') return chance(w.geo, ORBITS.thawed, 100) ? { quality: 'marginal', why: 'thawed' } : { quality: 'hostile', why: 'scorched' };
+  if (star.cls === 'O' || star.cls === 'B') return { quality: 'hostile', why: 'irradiated' };
+  const hard = (why: BodyWhy) => ({ quality: weighted<Quality>(w.geo, [['marginal', ORBITS.zoneHard.marginal], ['hostile', ORBITS.zoneHard.hostile]]), why });
+  if (star.cls === 'M') return hard('locked');
+  if (star.cls === 'A' || star.born < ORBITS.settled) return hard('young');
+  const z = ORBITS.zoneFair;
+  return { quality: weighted<Quality>(w.geo, [['fair', z.fair], ['marginal', z.marginal], ['hostile', z.hostile]]) };
+}
+
 function makeBodies(w: World, system: number): void {
   const count = nextRange(w.geo, G.bodies[0], G.bodies[1]);
   const sys = w.s.systems[system]!;
+  const star = sys.star!;
+  const pool = star.stage === 'protostar' ? 'forming' : DEAD.includes(star.stage) ? 'dead' : star.cls === 'brown' ? 'brown' : 'living';
   const start = nextInt(w.geo, DIRECTIONS.length);
   let lastWorld = -1;
+  let lastDir = 0;
   for (let i = 0; i < count; i++) {
-    let kind = weighted<BodyKind>(w.geo, [['world', G.kind.world], ['moon', G.kind.moon], ['belt', G.kind.belt]]);
+    let kind = weighted<BodyKind>(w.geo, Object.entries(ORBITS.kinds[pool]!).map(([k, v]) => [k as BodyKind, v] as const));
+    // A dead star keeps a disc nearest it: debris, or what falls into a black hole (SPEC 5.10.3).
+    if (i === 0 && pool === 'dead') kind = 'disc';
+    if (i === count - 1 && i > 0 && chance(w.geo, ORBITS.comets, 100)) kind = 'comets';
     if (kind === 'moon' && lastWorld < 0) kind = 'world';
-    const quality: Quality = kind === 'world' ? weighted<Quality>(w.geo, [['fair', G.quality.fair], ['marginal', G.quality.marginal], ['hostile', G.quality.hostile]]) : 'hostile';
-    // Orbits widen outward; a moon sits by its world.
+    // A cluster is a giant's trojans: without a giant before it, a belt.
+    if (kind === 'cluster' && (lastWorld < 0 || w.s.bodies[lastWorld]!.gas === 0)) kind = 'belt';
+    // Orbits widen outward; a moon sits by its world, a cluster ahead of its giant on its orbit.
     const radius = lerp(G.orbit[0], G.orbit[1], i, Math.max(1, count - 1));
-    const dir = DIRECTIONS[(start + i * 5 + nextInt(w.geo, 3)) % DIRECTIONS.length]!;
-    let x = Math.floor((dir[0] * radius) / 1000);
-    let y = Math.floor((dir[1] * radius) / 1000);
-    const parent = kind === 'moon' ? lastWorld : -1;
+    let d = (start + i * 5 + nextInt(w.geo, 3)) % DIRECTIONS.length;
+    const parent = kind === 'moon' || kind === 'cluster' ? lastWorld : -1;
+    let r = radius;
+    if (kind === 'cluster') {
+      d = (lastDir + 3) % DIRECTIONS.length;
+      const pw = w.s.bodies[lastWorld]!;
+      r = isqrt(pw.x * pw.x + pw.y * pw.y);
+    }
+    const dir = DIRECTIONS[d]!;
+    let x = Math.floor((dir[0] * r) / 1000);
+    let y = Math.floor((dir[1] * r) / 1000);
     if (kind === 'moon') {
       const pw = w.s.bodies[lastWorld]!;
       const off = DIRECTIONS[nextInt(w.geo, DIRECTIONS.length)]!;
       x = pw.x + Math.floor((off[0] * 70) / 1000);
       y = pw.y + Math.floor((off[1] * 70) / 1000);
     }
+    const warmth = warmthAt(star, kind === 'moon' ? isqrt(x * x + y * y) : r);
+    // Gas giants gather beyond the frost line (SPEC 5.10.3): a world out there is one this often, before its climate.
+    const giant = kind === 'world' && warmth < ORBITS.frost && pool !== 'forming' && chance(w.geo, G.gasChance, 100);
+    const c = kind === 'world' && !giant ? climate(w, star, warmth) : { quality: 'hostile' as Quality, why: warmth > ORBITS.hot ? ('scorched' as const) : undefined };
     const range = (t: Record<string, readonly [number, number]>, key: string) => {
-      const r = t[key];
-      return r ? nextRange(w.geo, r[0], r[1]) : 0;
+      const q = t[key];
+      return q ? nextRange(w.geo, q[0], q[1]) : 0;
     };
-    const gas = kind === 'world' && quality === 'hostile' && chance(w.geo, G.gasChance, 100) ? nextRange(w.geo, G.gas[0], G.gas[1]) : 0;
+    const gas = giant ? nextRange(w.geo, G.gas[0], G.gas[1]) : 0;
+    // A dead star's debris is rich in metals; a forming star's disc in ice; a scorched body keeps none.
+    let ore = gas > 0 ? 0 : range(G.ore, kind);
+    let ice = gas > 0 || c.why === 'scorched' ? 0 : range(G.ice, kind);
+    if (kind === 'disc' && pool === 'dead') ore = Math.floor((ore * 3) / 2);
+    if (kind === 'disc' && pool === 'forming') ice = Math.floor((ice * 3) / 2);
     const b: Body = {
-      id: w.s.bodies.length, system, kind, quality, parent, x, y,
-      arable: kind === 'world' ? range(G.arable, quality) : 0,
-      // A gas giant has no ground to mine.
-      ore: gas > 0 ? 0 : range(G.ore, kind),
-      ice: gas > 0 ? 0 : range(G.ice, kind),
+      id: w.s.bodies.length, system, kind, quality: c.quality, parent, x, y,
+      arable: kind === 'world' ? range(G.arable, c.quality) : 0,
+      ore,
+      ice,
       gas,
       surveyed: -1,
       atmosphere: false,
       name: '',
+      ...(c.why ? { why: c.why } : {}),
     };
-    const air = kind === 'world' ? G.atmosphere[quality]! : G.atmosphere[kind]!;
+    const air = kind === 'world' ? G.atmosphere[c.quality]! : G.atmosphere[kind]!;
     b.atmosphere = gas > 0 || chance(w.geo, air, 100);
     w.s.bodies.push(b);
     sys.bodies.push(b.id);
-    if (kind === 'world') lastWorld = b.id;
+    if (kind === 'world') {
+      lastWorld = b.id;
+      lastDir = d;
+    }
   }
+}
+
+/**
+ * The landing needs fair ground (SPEC 5.10.3): if no star holds a fair world, the settlers came because one was there:
+ * the system whose star is likeliest (a settled F, G, or K star, else the first) has its zone's nearest world fair.
+ */
+function fairGround(w: World): void {
+  if (w.s.bodies.some((b) => b.kind === 'world' && b.quality === 'fair')) return;
+  const ok = (y: StarSystem) => !!y.star && y.star.stage === 'main' && ['F', 'G', 'K'].includes(y.star.cls) && y.star.born >= ORBITS.settled;
+  const sys = w.s.systems.find(ok) ?? w.s.systems[0]!;
+  if (!ok(sys)) sys.star = { cls: 'G', mass: 100, born: 4_600_000, stage: 'main', died: -1, neutron: null, pulsing: false, flare: 0, second: null };
+  const star = sys.star!;
+  const off = (b: Body) => Math.abs(warmthAt(star, isqrt(b.x * b.x + b.y * b.y)) - 100);
+  const b = sys.bodies.map((i) => w.s.bodies[i]!).filter((x) => x.kind === 'world' || x.parent < 0).sort((a, c) => off(a) - off(c) || a.id - c.id)[0]!;
+  // Anything that orbited it as its world (a moon, a cluster) stays where it is.
+  b.kind = 'world';
+  b.quality = 'fair';
+  b.atmosphere = true;
+  b.gas = 0;
+  b.arable = nextRange(w.geo, G.arable.fair![0], G.arable.fair![1]);
+  delete b.why;
 }
 
 function placeBeacons(w: World): void {

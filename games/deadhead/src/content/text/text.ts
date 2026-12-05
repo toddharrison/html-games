@@ -22,6 +22,7 @@ import { TROUBLE_TEXT } from './trouble.ts';
 import { LIVING_TEXT } from './living.ts';
 import { SECTOR_EVENT_TEXT } from './sectorEvents.ts';
 import { MAIL_TEXT } from './mail.ts';
+import { SKY_TEXT } from './sky.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
@@ -41,6 +42,7 @@ export const TEXT: Record<string, string> = {
   ...LIVING_TEXT,
   ...SECTOR_EVENT_TEXT,
   ...MAIL_TEXT,
+  ...SKY_TEXT,
 
   // The game.
   'game.title': "Don't Be a Deadhead",

@@ -14,6 +14,9 @@ export function goAshore(s: GameState): void {
   answerLaw({ s, issue: (cmd) => applyCommand(s, cmd), tick: () => step(s) });
   for (let i = 0; i < 20000 && s.law.inspection; i++) step(s);
   if (s.law.notice) applyCommand(s, { c: 'noted' });
+  // Receipts for work settled at the berth are signed first (SPEC 7.1); a captain asleep at the helm wakes.
+  while (s.deliveries.length) expect(applyCommand(s, { c: 'signDelivery' })).toBe(true);
+  for (let i = 0; i < 200000 && s.people.find((p) => p.id === CAPTAIN)!.dozing; i++) step(s);
   expect(applyCommand(s, { c: 'man', who: CAPTAIN, station: 'lock' })).toBe(true);
   for (let i = 0; i < 5000 && !ashore(s); i++) step(s);
   expect(ashore(s)).toBe(true);

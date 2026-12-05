@@ -68,6 +68,8 @@ export function playFirstFlight(seed: string, o: FlightOptions): FlightPlay {
   answerLaw({ s, issue: (cmd) => (issue(cmd), true), tick: () => step(s) });
   until(() => !s.law.inspection);
   if (s.law.notice) issue({ c: 'noted' });
+  // A captain who dropped asleep at the helm is woken by nothing but sleep: wait for her.
+  until(() => !captain().dozing);
   issue({ c: 'man', who: CAPTAIN, station: 'lock' });
   until(() => s.first === null || s.first.handed);
   // The consignee's receipt, signed into the shoebox (SPEC 7.1, 18.6).

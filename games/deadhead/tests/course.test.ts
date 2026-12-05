@@ -8,7 +8,7 @@ import { courseRefused, estimate, routeBetween } from '../src/sim/course.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
 import { step } from '../src/sim/step.ts';
 
-const s0 = newGame('course');
+const s0 = newGame('course-1');
 const here = s0.ship.docked!;
 const sysOf = (p: number) => s0.sector.places[p]!.system;
 const near = s0.sector.distances.find((d) => d.a === here || d.b === here)!;
@@ -50,7 +50,7 @@ describe('burns and load', () => {
   });
 
   it('a course the fuel won\'t cover is refused', () => {
-    const s = newGame('course');
+    const s = newGame('course-1');
     s.ship.fuel = 0;
     expect(courseRefused(s, nearTo, 'cruise')).toBe('why.fuelShort');
     expect(applyCommand(s, { c: 'depart', who: CAPTAIN, to: nearTo })).toBe(false);
@@ -59,7 +59,7 @@ describe('burns and load', () => {
 
 describe('a trip', () => {
   it('casts off for 2 h, runs, comes in for 2 h, and burns fuel only under way', () => {
-    const s = newGame('course');
+    const s = newGame('course-1');
     expect(applyCommand(s, { c: 'plot', to: nearTo, burn: 'economy' })).toBe(true);
     expect(applyCommand(s, { c: 'depart', who: CAPTAIN, to: nearTo })).toBe(true);
     while (!s.flight) step(s);

@@ -16,7 +16,6 @@ import { BASE_PRICE } from '../content/economy.ts';
 import { FAULTS } from '../content/upkeep.ts';
 import { CONDITION_POINT, HOUR, MINUTE } from '../content/tuning.ts';
 import { learnFromCheck, skillOf } from './body.ts';
-import { routeBetween } from './course.ts';
 import { fixture, fixturesOf, type Plan } from './deck.ts';
 import { manned, progressRate } from './flight.ts';
 import { addCharge, standingAt } from './law.ts';
@@ -31,6 +30,7 @@ import type { Contact, GameState, Person } from './state.ts';
 import { perf, raiseFault } from './upkeep.ts';
 import { startBoarding } from './boarding.ts';
 import { inspectInTransit, customsChance } from './inspection.ts';
+import { coverNow, legNow } from './terrain.ts';
 
 const KM = 1000;
 
@@ -38,20 +38,13 @@ const KM = 1000;
 export function whereNow(s: GameState): { system: number; lane: number } | null {
   const f = s.flight;
   if (!f) return null;
-  const r = routeBetween(s.sector, f.from, f.to);
-  if (!r || !r.legs.length) return { system: s.sector.places[f.to]!.system, lane: -1 };
-  const total = r.legs.reduce((n, l) => n + l.hours, 0);
-  let at = Math.floor((Math.min(f.done, f.need) * total) / Math.max(1, f.need));
-  for (const l of r.legs) {
-    if (at < l.hours || l === r.legs[r.legs.length - 1]) {
-      if (l.kind === 'system') return { system: l.system, lane: -1 };
-      const lane = s.sector.lanes[l.lane]!;
-      const other = lane.a === l.system ? lane.b : lane.a;
-      return { system: at * 2 < l.hours ? l.system : other, lane: l.lane };
-    }
-    at -= l.hours;
-  }
-  return { system: s.sector.places[f.to]!.system, lane: -1 };
+  const now = legNow(s);
+  if (!now) return { system: s.sector.places[f.to]!.system, lane: -1 };
+  const { leg: l, at } = now;
+  if (l.kind === 'system') return { system: l.system, lane: -1 };
+  const lane = s.sector.lanes[l.lane]!;
+  const other = lane.a === l.system ? lane.b : lane.a;
+  return { system: at * 2 < l.hours ? l.system : other, lane: l.lane };
 }
 
 /** Her speed now, km an hour: a Dray at cruise with the helm manned makes 100; nothing hove to or while docking. */
@@ -74,6 +67,8 @@ export function sightRange(s: GameState, cls: Contact['cls']): number {
   let r = Math.floor((SEEN.at[cls] * KM * p) / 100);
   const w = sensorWatch(s, getPlan(s.ship.plan));
   if (w) r = Math.floor((r * 2 * (100 + SEEN.perPiloting * skillOf(w, 'piloting'))) / 100);
+  // Cover cuts the scope's sight (SPEC 5.10.5), though not below what the eye sees.
+  r = Math.floor((r * (100 - coverNow(s))) / 100);
   return Math.max(SEEN.visual * KM, r);
 }
 
@@ -136,7 +131,8 @@ function rollContacts(s: GameState): void {
     const g = sec.governments.find((x) => x.polity === pol);
     if (!g) continue;
     const port = lawPort(s, at.system, pol);
-    const comes = day(COMES.patrol + COMES.patrolPerStrict * g.strictness.value);
+    // Cover hides her from a patrol as it hides them from her (SPEC 5.10.5).
+    const comes = day(((COMES.patrol + COMES.patrolPerStrict * g.strictness.value) * (100 - coverNow(s))) / 100);
     const stops = nextInt(r, 100);
     if (!comes || port < 0) continue;
     found.push(() => {
@@ -339,6 +335,7 @@ function seen(s: GameState, c: Contact): void {
     return;
   }
   s.tally.contacts++;
+  if (coverNow(s) > 0) addLog(s, 'log.contact.cover');
   if (c.kind === 'patrol') s.tally.patrols++;
   if (c.kind === 'pirate') {
     s.tally.pirates++;

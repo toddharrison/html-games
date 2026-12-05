@@ -51,9 +51,11 @@ describe('geography (SPEC 5.1)', () => {
           expect(y.bodies.length).toBeGreaterThanOrEqual(3);
           expect(y.bodies.length).toBeLessThanOrEqual(7);
         }
+        // 8 to 20 days by length, then the sky's slow going and bend on top (SPEC 5.10.5).
         for (const l of s.lanes) {
-          expect(l.days).toBeGreaterThanOrEqual(8);
-          expect(l.days).toBeLessThanOrEqual(20);
+          const base = l.days - (l.slow ?? 0) - (l.bend ?? 0);
+          expect(base).toBeGreaterThanOrEqual(8);
+          expect(base).toBeLessThanOrEqual(20);
         }
         expect(validate(s, true).filter((p) => p.startsWith('lanes'))).toEqual([]);
       }

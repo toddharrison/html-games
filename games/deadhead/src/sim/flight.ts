@@ -17,6 +17,7 @@ import { startFire } from './hazards.ts';
 import type { GameState } from './state.ts';
 import { banter } from './banter.ts';
 import { getPlan } from './plans.ts';
+import { skyHours } from './terrain.ts';
 
 /** A trip's hours at cruise (SPEC 5.1, 10.1), or null if there is no way there. */
 export function route(s: GameState, from: number, to: number): { from: number; to: number; hours: number } | null {
@@ -88,6 +89,7 @@ export function shipStep(s: GameState, dt: number): void {
     if (was > 0 && s.ship.fuel === 0) addLog(s, 'log.noFuel');
   }
   if (hours > 0) wearHours(s, plan, hours);
+  if (hours > 0) skyHours(s, plan, hours);
   // A fault worsens only while the part is in use: under way (in port the drive is cold).
   for (const c of s.ship.components) {
     const fault = c.fault;

@@ -407,7 +407,7 @@ describe('yards and spares (SPEC 8.10)', () => {
 describe('the other classes (SPEC 8.9)', () => {
   it('a Whippet and a Bullock start where the sector has them in a lender\'s hands; otherwise the Dray', () => {
     for (const cls of ['whippet', 'bullock'] as const) {
-      const setup = presetSetup('tour-1');
+      const setup = presetSetup('tour-64');
       setup.applicant.shipClass = cls;
       const s = newGame(setup);
       expect(s.ship.plan).toBe(cls);
@@ -415,7 +415,7 @@ describe('the other classes (SPEC 8.9)', () => {
       goAshore(s);
       expect(ashore(s)).toBe(true);
     }
-    const setup = presetSetup('bot-20');
+    const setup = presetSetup('bot-27');
     setup.applicant.shipClass = 'bullock';
     const s = newGame(setup);
     expect(s.ship.plan).toBe('dray');

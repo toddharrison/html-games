@@ -18,6 +18,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 4 | [spec/04-structure.md](spec/04-structure.md) | The loop, the three layers, **time and its two paces (4.3)**, modes, **the setup form (4.5)**, **the first job and the shipper's slip (4.5.1)**, endings, saving | The game loop, the clock, saves, modes, run options, the tutorial |
 | 5 | [spec/05-sector.md](spec/05-sector.md) | Geography, governments, ports, politics during play, names, validation, the almanac, **open hostility (5.9)** | Sector generation, politics, wars |
 | 5.2 | [spec/05-history.md](spec/05-history.md) | **The history simulation:** what is simulated, the year, causes, what it leaves, scale and time, checking it | Any work on generation or the chronicle |
+| 5.10 | [spec/05-sky.md](spec/05-sky.md) | **The sky:** stars born, living, and dying by their mass; bodies by their star; nebulae, clouds, dust, remnants, fields between the systems; what they do to a trip; how they are shown | Sector generation, the chart, transit, sight |
 | 6 | [spec/06-economy.md](spec/06-economy.md) | Goods, production, prices, background traffic, what the captain knows, port services | Markets, prices, ports |
 | 7 | [spec/07-work.md](spec/07-work.md) | Jobs, contacts, debt (the mortgage; **new debt, 7.3.1**), passengers, reputation, **the mail (7.6)** | Jobs, contacts, the mortgage, other creditors |
 | 8 | [spec/08-ship.md](spec/08-ship.md); [spec/08-ship-upkeep.md](spec/08-ship-upkeep.md) (as built at M3) | Deck plans (tiles, roof, superstructure), rooms and fixtures, the 17 components, outside work, **wear and faults (8.4–8.6)**, supplies, hazards, ship classes, yards, **the ship's own history (8.11)**, the ship builder (8.12) | Anything about the ship |
@@ -33,7 +34,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 18 | [spec/18-presentation.md](spec/18-presentation.md) | The look, screen layout, controls, the text's voice, sound, **the interface as things in the world (18.6)** | Rendering, UI, text, sound, designing any screen |
 | 19 | [spec/19-milestones.md](spec/19-milestones.md) | M0–M10 (M1 is M1a and M1b) and what "done" means for each, **how work is tracked (19.3)** | Planning |
 | 20 | [spec/20-decisions.md](spec/20-decisions.md) | Every decision, dated, newest first | Checking why something is the way it is |
-| 21 | [spec/21-questions.md](spec/21-questions.md) | Open questions, each with the option taken for now | Raising a question (next number: Q56) or answering one |
+| 21 | [spec/21-questions.md](spec/21-questions.md) | Open questions, each with the option taken for now | Raising a question (next number: Q62) or answering one |
 
 ## Numbers
 

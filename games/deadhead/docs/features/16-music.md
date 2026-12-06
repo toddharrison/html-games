@@ -3,7 +3,7 @@
 Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Design: [SPEC 18.5](../spec/18-presentation.md). The numbers *(tuning)* are `MUSIC` in `src/content/music.ts` and the levels in `src/platform/music.ts`. Read [packages/sound/CLAUDE.md](../../../../packages/sound/CLAUDE.md) before changing any of it.
 
 ## §132. The band and its tunes
-`uncommitted · SPEC 18.5 · the user, 2026-12-05 ("create some simple background western style music")`
+`f95d15e · SPEC 18.5 · the user, 2026-12-05 ("create some simple background western style music")`
 - **The tunes**, `src/content/music.ts` (pure data, no imports): `TUNES` (`berth`, `lane`, `trail`), each `{ moods, tempo, beats, phrase, parts, form }`. A part is a voice, a gain, and `phrase` bars of notation (`shift` gives a line to a lower voice); a form entry is who plays in one pass, and optionally which bars (`from`, `to`). `MUSIC`: the gaps and fades.
 - **The sim's word**, `src/sim/hearing.ts`: `Hearing.music` `{ mood: 'berth' | 'lane', hush }`.
 - **The band**, `src/platform/music.ts`:

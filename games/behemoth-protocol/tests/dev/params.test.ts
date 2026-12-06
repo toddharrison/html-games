@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import { ADDONS } from '../../src/content/addons';
+import { APPROACHES } from '../../src/content/approaches';
+import { BIOME_IDS } from '../../src/content/biomes';
+import { CHASSIS } from '../../src/content/chassis';
+import { CONDITIONS } from '../../src/content/conditions';
+import { DIFFICULTY_IDS } from '../../src/content/difficulties';
+import { DIRECTIVES } from '../../src/content/directives';
+import { DOCTRINES } from '../../src/content/doctrines';
+import { ENEMIES } from '../../src/content/enemies';
+import { MAP_EVENT_IDS } from '../../src/content/mapEvents';
+import { MODE_IDS } from '../../src/content/modes';
+import { TRAILER_MODULES } from '../../src/content/trailer';
+import { parseTrain, TRAIN_CAR_IDS, TRAIN_CARS } from '../../src/content/trainCars';
+import { WEAPONS, type WeaponId } from '../../src/content/weapons';
+import { PIECES } from '../../src/audio/music/scores';
+import { LOOKS } from '../../src/render/looks';
+import { musicFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl } from '../../src/config';
+import { PARAM_DEFS, PRACTICE_KEYS, paramDef } from '../../src/params';
+import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, writeLoadout } from '../../src/dev/scenario';
+import { applyWear, practiceBehemoth, practiceRun } from '../../src/sim/practice';
+import configSource from '../../src/config.ts?raw';
+
+const options = (key: string) => {
+  const input = paramDef(key)!.input;
+  if (input.kind !== 'select') throw new Error(`?${key} isn't a select`);
+  return input.options().map(([v]) => v);
+};
+
+describe('the URL params (params.ts)', () => {
+  it('declares each key once', () => {
+    const keys = PARAM_DEFS.map((d) => d.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('every declared param is read by config.ts', () => {
+    // A param in the table that nothing parses would be a control in the builder that does nothing.
+    for (const { key } of PARAM_DEFS) expect(configSource, `?${key} isn't parsed in config.ts`).toMatch(new RegExp(`(get|has|FromUrl)\\('${key}'`));
+  });
+
+  it('keeps every older practice param a practice run', () => {
+    const before = ['seed', 'immobilize', 'addons', 'trailer', 'weapons', 'shells', 'cookoff', 'grades', 'mods', 'depot', 'biome', 'approach', 'map', 'mode', 'directive', 'difficulty', 'sectors', 'objective', 'summary', 'condition', 'event', 'doctrine', 'mix'];
+    for (const k of before) expect(PRACTICE_KEYS).toContain(k);
+    // Cosmetic and dev-only params never start a practice run by themselves.
+    for (const k of ['look', 'exit', 'music', 'heat', 'god', 'freeze', 'nospawns', 'debug', 'speed', 'res']) expect(PRACTICE_KEYS).not.toContain(k);
+  });
+});
+
+describe('the mission builder offers everything in the content tables', () => {
+  it('pickers list every mode, biome, approach, condition, doctrine, directive, difficulty, chassis, piece, and look', () => {
+    expect(options('mode')).toEqual(expect.arrayContaining([...MODE_IDS]));
+    expect(options('biome')).toEqual(expect.arrayContaining(BIOME_IDS));
+    expect(options('approach')).toEqual(expect.arrayContaining(Object.keys(APPROACHES)));
+    expect(options('condition')).toEqual(expect.arrayContaining(Object.keys(CONDITIONS)));
+    expect(options('doctrine')).toEqual(expect.arrayContaining(Object.keys(DOCTRINES)));
+    expect(options('directive')).toEqual(expect.arrayContaining(Object.keys(DIRECTIVES)));
+    expect(options('difficulty')).toEqual(expect.arrayContaining([...DIFFICULTY_IDS]));
+    expect(options('chassis')).toEqual(expect.arrayContaining(Object.keys(CHASSIS)));
+    expect(options('music')).toEqual(expect.arrayContaining(Object.keys(PIECES)));
+    expect(options('look')).toEqual(expect.arrayContaining(BIOME_IDS.flatMap((b) => LOOKS[b].map((l) => l.id))));
+  });
+
+  it('every add-on, trailer, module, unit, train car, and event can be picked', () => {
+    expect([...BOLT_ONS, ...TRAILERS.map((t) => t.id)].sort()).toEqual(Object.keys(ADDONS).sort());
+    expect(MODULE_IDS.sort()).toEqual(Object.keys(TRAILER_MODULES).sort());
+    expect([...ALL_UNITS].sort()).toEqual(Object.keys(ENEMIES).sort());
+    expect(MIX_UNITS.every((id) => ENEMIES[id].spawn !== 'objective')).toBe(true);
+    for (const id of TRAIN_CAR_IDS) expect(parseTrain(TRAIN_CARS[id].short)).toEqual([id]);
+    expect(paramDef('event')).toBeDefined();
+    expect(MAP_EVENT_IDS.length).toBeGreaterThan(0);
+  });
+
+  it('every player weapon fits some slot of a fully fitted Behemoth', () => {
+    const p = new URLSearchParams({ addons: BOLT_ONS.join(','), trailer: '-,-,-,-' });
+    const offered = new Set(slotRows(p).flatMap((r) => r.options));
+    const player = (Object.keys(WEAPONS) as WeaponId[]).filter((id) => WEAPONS[id].size && !Object.values(TRAILER_MODULES).some((m) => m.kind === 'pod' && m.weapon === id));
+    for (const id of player) expect(offered, `${id} can't be fitted anywhere`).toContain(id);
+  });
+
+  it('every part that takes a mod is listed, the plow and outboard treads too', () => {
+    const p = new URLSearchParams({ addons: BOLT_ONS.join(',') });
+    const parts = partRows(p).map((r) => r.id);
+    expect(parts).toEqual(expect.arrayContaining(['reactor', 'treads', 'fireControl', 'turret', 'ramPlow', 'outerTreads']));
+    expect(partRows(p).find((r) => r.id === 'ramPlow')!.tracks.map((t) => t.id)).toEqual(expect.arrayContaining(['harden', 'breaker']));
+  });
+});
+
+describe('the builder model (scenario.ts)', () => {
+  it('writes flags bare, in the table order, keeping dev', () => {
+    const p = new URLSearchParams('dev&god=&mode=chase&seed=5&weapons=turret:railgun,prow:-');
+    expect(toQuery(p)).toBe('?seed=5&mode=chase&weapons=turret:railgun,prow:-&god&dev');
+  });
+
+  it('writes only the weapons that differ from the stock ones, and reads them back', () => {
+    const p = new URLSearchParams();
+    const rows = slotRows(p);
+    const turret = rows.find((r) => r.id === 'turret')!;
+    const other = turret.options.find((id) => id !== turret.stock)!;
+    writeLoadout(p, { addons: ['sponsonL'], trailer: null, weapons: { turret: other, prow: '-', flankL: rows.find((r) => r.id === 'flankL')!.stock! }, shells: {} });
+    expect(p.get('addons')).toBe('sponsonL');
+    expect(weaponsFromUrl(p)).toEqual({ turret: other, prow: '-' });
+    const b = practiceBehemoth(loadoutOf(p));
+    expect(b.hardpoints.find((h) => h.slot === 'turret')!.weapon).toBe(other);
+    expect(b.hardpoints.find((h) => h.slot === 'prow')!.weapon).toBeNull();
+    // The sponson comes with its practice gun.
+    expect(b.hardpoints.find((h) => h.slot === 'sponsonL')!.weapon).toBe('autocannon');
+  });
+
+  it('picks the trailer by its bays and keeps the modules', () => {
+    const p = new URLSearchParams();
+    writeLoadout(p, { addons: [], trailer: { id: 'heavyTrailer', bays: ['missilePod', null, 'droneBay'] }, weapons: {}, shells: {} });
+    expect(p.get('trailer')).toBe('missilePod,-,droneBay');
+    expect(trailerOf(p)).toEqual({ id: 'heavyTrailer', bays: ['missilePod', null, 'droneBay'] });
+    expect(slotRows(p).some((r) => r.pod)).toBe(true);
+  });
+
+  it('the practice run and the builder build the same Behemoth', () => {
+    const p = new URLSearchParams({ addons: 'dorsalRing,ramPlow', grades: 'reactor:3', mods: 'turret.traverse:2', shells: 'turret:ap' });
+    expect(practiceRun(9, loadoutOf(p)).behemoth).toEqual(practiceBehemoth(loadoutOf(p)));
+  });
+});
+
+describe('the new params', () => {
+  it('wear: percent left, clamped; unknown parts dropped', () => {
+    const p = new URLSearchParams({ wear: 'treads:60,armor:150,ammo:-5,hull:3' });
+    expect(wearFromUrl(p)).toEqual({ treads: 60, armor: 100, ammo: 0 });
+    const b = practiceBehemoth(loadoutOf(new URLSearchParams()));
+    const full = b.treads;
+    applyWear(b, { treads: 50, ammo: 0 });
+    expect(b.treads).toBe(full / 2);
+    expect(b.hardpoints.every((h) => h.ammo === null || h.ammo === 0)).toBe(true);
+  });
+
+  it('spawn: known units with whole counts', () => {
+    expect(spawnFromUrl(new URLSearchParams({ spawn: 'lightTank:2,nobody:3,heavyTank:0' }))).toEqual({ lightTank: 2 });
+  });
+
+  it("music: a biome, a piece's id, or off", () => {
+    expect(musicFromUrl(new URLSearchParams({ music: 'arctic' }))).toBe('arctic');
+    expect(musicFromUrl(new URLSearchParams({ music: PIECES.desert.id }))).toBe('desert');
+    expect(musicFromUrl(new URLSearchParams({ music: 'off' }))).toBe('off');
+    expect(musicFromUrl(new URLSearchParams({ music: 'kazoo' }))).toBeUndefined();
+  });
+
+  it('threat and the dev switches', () => {
+    expect(threatFromUrl(new URLSearchParams({ threat: '12.5' }))).toBe(12.5);
+    expect(threatFromUrl(new URLSearchParams({ threat: '' }))).toBeUndefined();
+    expect(devSwitchesFromUrl(new URLSearchParams('god&speed=0.5'))).toEqual({ god: true, freeze: false, nospawns: false, debug: false, speed: 0.5 });
+  });
+});

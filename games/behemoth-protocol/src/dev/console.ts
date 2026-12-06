@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import * as TUNING from '../content/tuning';
 import { ADDONS } from '../content/addons';
 import { APPROACHES } from '../content/approaches';
-import { BIOME_IDS, BIOMES } from '../content/biomes';
+import { BIOMES } from '../content/biomes';
 import { ARMOR_ARCS, CHASSIS, type ArmorArc } from '../content/chassis';
 import { CONDITIONS, type ConditionId } from '../content/conditions';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_WEAPONS } from '../content/depot';
@@ -16,14 +16,16 @@ import { MATERIALS } from '../content/terrain';
 import { TRAILER_MODULES } from '../content/trailer';
 import { GRADES, TRACKS } from '../content/upgrades';
 import { WEAPONS } from '../content/weapons';
-import { lookFromUrl } from '../config';
-import { LOOKS, lookFor } from '../render/looks';
+import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl } from '../config';
+import { MissionBuilder } from './builder';
+import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, igniteReactor } from '../sim/behemoth';
 import { devExtract, devKillAll, devRearm, devRepair, devSpawn, devWave, setInvulnerable, type DevSide } from '../sim/dev';
 import { bankSalvage } from '../sim/salvage';
 import type { World } from '../sim/world';
 import type { BattleDev, TopDownBattleScene } from '../scenes/TopDownBattleScene';
 import { TweakStore, leaves, type TweakValue } from './tweaks';
+import { button, checkbox, h, num, row, section, select } from './dom';
 
 /**
  * The dev console: an HTML panel over the right of the page, opened with `\` (or the DEV tab).
@@ -36,7 +38,7 @@ import { TweakStore, leaves, type TweakValue } from './tweaks';
 
 /** The dev console is available: the dev server, or `?dev` in the URL. */
 export function devEnabled(): boolean {
-  return import.meta.env.DEV || new URLSearchParams(window.location.search).has('dev');
+  return DEV_ENABLED;
 }
 
 /** Persistent tables the Tweaks section edits (every object in tuning.ts, then the content tables). */
@@ -70,9 +72,6 @@ function tweakTables(): Record<string, object> {
 /** The live Behemoth's fitted chassis: edits last for this battle only. */
 const LIVE_CHASSIS = 'this battle: chassis';
 
-/** The URL params the New battle section knows, in the order it shows them. */
-const PARAMS = ['seed', 'biome', 'approach', 'look', 'condition', 'mode', 'doctrine', 'directive', 'mix', 'exit', 'addons', 'trailer', 'weapons', 'shells', 'grades', 'mods', 'immobilize', 'cookoff', 'objective', 'map', 'depot', 'event', 'summary', 'res'] as const;
-
 const CSS = `
 #dev-tab { position: fixed; top: 8px; right: 8px; z-index: 20; font: 11px/1 ui-monospace, Menlo, monospace; background: #2a2d24; color: #e8b04a; border: 1px solid #e8b04a; padding: 4px 7px; cursor: pointer; opacity: .75; }
 #dev-tab:hover { opacity: 1; }
@@ -104,50 +103,6 @@ body.dev-open { padding-right: 360px; box-sizing: border-box; justify-content: s
 #dev .checks { display: flex; flex-wrap: wrap; gap: 2px 10px; }
 `;
 
-type Attrs = Record<string, string | number | boolean | ((e: Event) => void)>;
-
-/** A DOM element: attributes (`on*` = listeners), then children. */
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (typeof v === 'function') el.addEventListener(k.slice(2), v);
-    else if (typeof v === 'boolean') (el as unknown as Record<string, boolean>)[k] = v;
-    else el.setAttribute(k, String(v));
-  }
-  for (const kid of kids) if (kid !== null) el.append(kid);
-  return el;
-}
-
-function select(options: readonly (string | [value: string, label: string])[], value = ''): HTMLSelectElement {
-  const s = h('select');
-  for (const o of options) {
-    const [v, label] = typeof o === 'string' ? [o, o] : o;
-    s.append(h('option', { value: v }, label));
-  }
-  // An unknown value (or none given) leaves the first option selected.
-  if (options.some((o) => (typeof o === 'string' ? o : o[0]) === value)) s.value = value;
-  return s;
-}
-
-function button(label: string, onclick: () => void, title = ''): HTMLButtonElement {
-  return h('button', { type: 'button', onclick, ...(title ? { title } : {}) }, label);
-}
-
-function checkbox(label: string, onchange: (on: boolean) => void): { box: HTMLInputElement; el: HTMLLabelElement } {
-  const box = h('input', { type: 'checkbox', onchange: () => onchange(box.checked) });
-  return { box, el: h('label', {}, box, label) };
-}
-
-function num(value: number, step = 1, min?: number): HTMLInputElement {
-  return h('input', { type: 'number', value, step, ...(min !== undefined ? { min } : {}) });
-}
-
-function section(title: string, open: boolean, ...kids: Node[]): HTMLDetailsElement {
-  return h('details', open ? { open: true } : {}, h('summary', {}, title), ...kids);
-}
-
-const row = (...kids: (Node | string)[]) => h('div', { class: 'row' }, ...kids);
-
 export class DevConsole {
   private readonly panel: HTMLDivElement;
   private readonly tab: HTMLDivElement;
@@ -155,9 +110,10 @@ export class DevConsole {
   private readonly battleOnly: HTMLFieldSetElement[] = [];
   private readonly tweaks: TweakStore;
   /** Sticky switches, put back on every new battle. */
-  private god = false;
-  private frozen = false;
-  private noSpawns = false;
+  private god = devSwitchesFromUrl().god;
+  private frozen = devSwitchesFromUrl().freeze;
+  private noSpawns = devSwitchesFromUrl().nospawns;
+  private builder: MissionBuilder | null = null;
   private world: World | null = null;
   private liveChassis: TweakStore | null = null;
   private refreshTweaks: () => void = () => {};
@@ -192,7 +148,10 @@ export class DevConsole {
       });
     }
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Backslash') this.toggle(this.panel.hidden !== false);
+      if (e.code !== 'Backslash') return;
+      // Shift+\ is the mission builder; \ alone, this panel.
+      if (e.shiftKey) this.openBuilder();
+      else this.toggle(this.panel.hidden !== false);
     });
     game.events.on('step', () => this.frames++);
   }
@@ -272,7 +231,7 @@ export class DevConsole {
       this.behemothSection(),
       this.enemySection(),
       this.weatherSection(),
-      this.newBattleSection(),
+      this.missionSection(),
       this.tweakSection(),
     );
   }
@@ -328,6 +287,7 @@ export class DevConsole {
 
   private behemothSection(): HTMLElement {
     const god = checkbox('God mode', (on) => ((this.god = on), this.tick()));
+    god.box.checked = this.god;
     const part = h('select');
     this.refreshParts = () => {
       const w = this.world;
@@ -391,11 +351,13 @@ export class DevConsole {
     const count = num(1, 1, 1);
     const side = select(['near', 'auto', 'ahead', 'behind', 'left', 'right'], 'near');
     const freeze = checkbox('Freeze enemies', (on) => ((this.frozen = on), this.tick()));
+    freeze.box.checked = this.frozen;
     const stop = checkbox('No spawns', (on) => {
       this.noSpawns = on;
       const w = this.battle()?.world;
       if (w) w.encounter.off = on;
     });
+    stop.box.checked = this.noSpawns;
     const threat = num(0, 1, 0);
     const pace = num(1, 0.25, 0);
     const result = h('span', { class: 'hint' });
@@ -448,70 +410,23 @@ export class DevConsole {
     );
   }
 
-  /** Relaunches with practice URL params (config.ts): any battle, map, depot, event, or summary. */
-  private newBattleSection(): HTMLElement {
-    const now = new URLSearchParams(window.location.search);
-    const get = (k: string) => now.get(k) ?? '';
-    const none: [string, string] = ['', '—'];
-    const ids = (o: object) => Object.keys(o);
-    const fields: Record<string, HTMLInputElement | HTMLSelectElement> = {
-      seed: h('input', { type: 'text', value: get('seed'), placeholder: 'random' }),
-      biome: select([none, ...ids(BIOMES)], get('biome')),
-      approach: select([none, ['none', 'none (biome mix)'], ...ids(APPROACHES)], get('approach')),
-      look: select([none, ...BIOME_IDS.flatMap((b) => LOOKS[b].map((l) => [l.id, `${l.name} (${b})`] as [string, string]))], get('look')),
-      condition: select([none, ['none', 'clear'], ...ids(CONDITIONS)], get('condition')),
-      mode: select([none, ...ids(MODES)], get('mode')),
-      doctrine: select([none, ...ids(DOCTRINES)], get('doctrine')),
-      directive: select([none, ...ids(DIRECTIVES)], get('directive')),
-      mix: h('input', { type: 'text', value: get('mix'), placeholder: 'siegeTank:1,lightTank:2' }),
-      exit: h('input', { type: 'text', value: get('exit'), placeholder: 'meters to extraction' }),
-      addons: h('input', { type: 'text', value: get('addons'), placeholder: `all or ${ids(ADDONS).slice(0, 2).join(',')}` }),
-      trailer: h('input', { type: 'text', value: get('trailer'), placeholder: `${ids(TRAILER_MODULES).slice(0, 2).join(',')} (- = empty)` }),
-      weapons: h('input', { type: 'text', value: get('weapons'), placeholder: 'turret:heavyLaser,prow:plasmaThrower' }),
-      shells: h('input', { type: 'text', value: get('shells'), placeholder: 'turret:ap' }),
-      grades: h('input', { type: 'text', value: get('grades'), placeholder: 'reactor:3,fireControl:2' }),
-      mods: h('input', { type: 'text', value: get('mods'), placeholder: 'turret.traverse:3' }),
-      immobilize: h('input', { type: 'text', value: get('immobilize'), placeholder: 'seconds in' }),
-      cookoff: h('input', { type: 'text', value: get('cookoff'), placeholder: 'seconds in' }),
-      objective: h('input', { type: 'text', value: get('objective'), placeholder: 'sector 1-3' }),
-      map: h('input', { type: 'text', value: get('map'), placeholder: 'sector: map instead of battle' }),
-      depot: h('input', { type: 'text', value: get('depot'), placeholder: 'battles won: open the depot' }),
-      event: select([none, ['random', 'random'], ...ids(MAP_EVENTS)], now.has('event') ? get('event') || 'random' : ''),
-      summary: select([none, 'won', 'failed', 'destroyed'], get('summary')),
-      res: select([none, '480', '576', '640'], get('res')),
-    };
-    const grid = h('div', { class: 'grid' });
-    for (const k of PARAMS) grid.append(h('span', {}, k), fields[k]!);
+  /** The mission builder (every URL param, `builder.ts`), made the first time it's opened. */
+  private openBuilder(): void {
+    this.builder ??= new MissionBuilder();
+    this.builder.toggle(true);
+  }
 
-    const mixUnits = (Object.keys(ENEMIES) as EnemyId[]).filter((id) => ENEMIES[id].spawn !== 'objective');
-    const mixPick = select(mixUnits, 'lightTank');
-    const addToMix = button('+ mix', () => {
-      const f = fields.mix as HTMLInputElement;
-      f.value = [f.value, `${mixPick.value}:1`].filter(Boolean).join(',');
-    });
-    const seedRandom = button('random seed', () => ((fields.seed as HTMLInputElement).value = String(Math.floor(Math.random() * 1e6))));
-
-    const launch = (keep: boolean) => {
-      const next = new URLSearchParams();
-      if (keep) {
-        for (const k of PARAMS) {
-          const v = fields[k]!.value.trim();
-          // `?event` alone opens a random event; the others need a value.
-          if (k === 'event' && v === 'random') next.set(k, '');
-          else if (v) next.set(k, v);
-        }
-      }
-      if (new URLSearchParams(window.location.search).has('dev')) next.set('dev', '');
-      const q = next.toString().replace(/=(?=&|$)/g, '');
-      window.location.search = q ? `?${q}` : '';
+  /** New battles: the mission builder, a relaunch, and the title. */
+  private missionSection(): HTMLElement {
+    const title = () => {
+      const keep = new URLSearchParams(window.location.search).has('dev') ? '?dev' : '';
+      window.location.href = `${window.location.pathname}${keep}`;
     };
     return section(
-      'New battle (reloads)',
-      false,
-      h('div', { class: 'hint' }, 'Any of these makes a practice run (no save touched). Map, depot, event, and summary open that screen instead.'),
-      grid,
-      row(mixPick, addToMix, seedRandom),
-      row(button('Launch', () => launch(true)), button('Title (clear all)', () => launch(false))),
+      'Mission',
+      true,
+      h('div', { class: 'hint' }, 'Set up any run, battle, loadout, weather, music, and dev switch, then launch it. Every URL param is in it.'),
+      row(button('Mission builder… (Shift+\\)', () => this.openBuilder()), button('Relaunch', () => window.location.reload(), 'Reload this page: the same scenario'), button('Title (clear all)', title)),
     );
   }
 

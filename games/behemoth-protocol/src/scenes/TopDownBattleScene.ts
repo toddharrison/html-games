@@ -3,7 +3,27 @@ import Phaser from 'phaser';
 import { TRAIN_CARS } from '../content/trainCars';
 import { BattleAudio } from '../audio/battleAudio';
 import { toggleMute } from '../audio/mute';
-import { battleLayout, battleLengthFromUrl, conditionFromUrl, doctrineFromUrl, lookFromUrl, mixFromUrl, cookOffAtFromUrl, immobilizeAtFromUrl, modeFromUrl, trainFromUrl, recipeFromUrl, RESOLUTION, type BattleLayout } from '../config';
+import {
+  battleLayout,
+  battleLengthFromUrl,
+  conditionFromUrl,
+  cookOffAtFromUrl,
+  DEV_ENABLED,
+  devSwitchesFromUrl,
+  doctrineFromUrl,
+  immobilizeAtFromUrl,
+  lookFromUrl,
+  mixFromUrl,
+  modeFromUrl,
+  paceFromUrl,
+  recipeFromUrl,
+  RESOLUTION,
+  spawnFromUrl,
+  strengthFromUrl,
+  threatFromUrl,
+  trainFromUrl,
+  type BattleLayout,
+} from '../config';
 import { Controls } from '../input/controls';
 import { keyLabel, usingPad } from '../input/gamepad';
 import { BehemothView, TrackMarks } from '../render/compositor';
@@ -72,7 +92,7 @@ import { demoCommand } from '../input/demoBot';
 import { APPROACHES } from '../content/approaches';
 import { BIOMES } from '../content/biomes';
 import type { ConditionId } from '../content/conditions';
-import { devCondition } from '../sim/dev';
+import { devCondition, devSpawn, setInvulnerable } from '../sim/dev';
 import { fitCamera } from './screen';
 
 /** The dev console's levers on the battle scene (`src/dev/console.ts`): the sim world itself, plus the scene's own state. */
@@ -204,6 +224,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     } else {
       const recipe = battleRecipe(run, recipeFromUrl());
       const urlMix = mixFromUrl();
+      const urlThreat = threatFromUrl();
+      const urlStrength = strengthFromUrl();
       this.world = createWorld({
         seed: battleSeed(run),
         recipe,
@@ -212,13 +234,15 @@ export class TopDownBattleScene extends Phaser.Scene {
         behemoth: run.behemoth,
         ...battleEnemy(run, recipe, doctrineFromUrl()),
         ...(urlMix ? { mix: urlMix } : {}),
+        ...(urlThreat !== undefined ? { threat: urlThreat } : {}),
         battleLength: battleLengthFromUrl() ?? battleLength(run),
-        alertPace: battleAlertPace(run),
-        objective: { ...battleObjective(run, modeFromUrl(), doctrineFromUrl()), ...(trainFromUrl() ? { train: trainFromUrl()! } : {}) },
+        alertPace: paceFromUrl() ?? battleAlertPace(run),
+        objective: { ...battleObjective(run, modeFromUrl(), doctrineFromUrl()), ...(urlStrength ? { strength: urlStrength } : {}), ...(trainFromUrl() ? { train: trainFromUrl()! } : {}) },
         condition: battleCondition(run, conditionFromUrl()),
         sighted: run.sighted,
         salvageScale: salvageScale(run),
       });
+      this.applyUrlSetup();
     }
     this.stepper = new FixedStepper();
     if (!demo) this.controls = new Controls(this);
@@ -477,6 +501,24 @@ export class TopDownBattleScene extends Phaser.Scene {
       this.cameras.main.fadeOut(DEMO.fade * 1000);
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.restart());
     }
+  }
+
+  /**
+   * The practice URL's setup that acts on the built world (`?spawn`), and the dev console's switches
+   * from the start (`?god&freeze&nospawns&debug&speed`, only with the console on). The console keeps
+   * them on from then (it starts from the same params).
+   */
+  private applyUrlSetup(): void {
+    const w = this.world;
+    for (const [id, n] of Object.entries(spawnFromUrl())) for (let i = 0; i < n; i++) devSpawn(w, id as EnemyId, 'near');
+    if (!DEV_ENABLED) return;
+    const dev = devSwitchesFromUrl();
+    // Only what's asked for: a readout or speed set from the console carries on into the next battle.
+    if (dev.god) setInvulnerable(w, true);
+    if (dev.freeze) w.dev.frozen = true;
+    if (dev.nospawns) w.encounter.off = true;
+    if (dev.debug) this.showDebug = true;
+    if (dev.speed !== 1) this.devTimeScale = dev.speed;
   }
 
   /** Slow-motion beat in the last moments before the reactor goes (SPEC §5.1). */

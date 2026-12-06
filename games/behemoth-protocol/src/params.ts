@@ -1,0 +1,127 @@
+import { APPROACHES } from './content/approaches';
+import { BIOME_IDS, BIOMES } from './content/biomes';
+import { CHASSIS } from './content/chassis';
+import { CONDITIONS } from './content/conditions';
+import { DIFFICULTIES } from './content/difficulties';
+import { DIRECTIVES } from './content/directives';
+import { DOCTRINES } from './content/doctrines';
+import { MODES } from './content/modes';
+import { PIECES } from './audio/music/scores';
+import { LOOKS } from './render/looks';
+
+/**
+ * Every URL parameter the game reads, declared once (FEATURES §1 "Practice URL parameters", "Mission
+ * builder"). `config.ts` parses them, and the dev console's mission builder (`dev/builder.ts`) draws a
+ * control for each from here, so a parameter added to this table is in both. **A new feature that
+ * can be set up for a test gets a parameter here**: a plain value (`select`, `number`, `text`,
+ * `flag`) gets its control for free; a compound one names a `widget`, and the builder's `WIDGETS`
+ * table must draw it (the typecheck fails until it does).
+ *
+ * Option lists come from the content tables, so a new biome, mode, doctrine, piece, or look shows
+ * up without touching this file (`tests/paramsCoverage.test.ts` checks).
+ */
+
+/** The builder's sections, in the order it shows them. */
+export const PARAM_GROUPS = {
+  start: 'Start',
+  run: 'Run',
+  battle: 'Battle',
+  ground: 'Ground and weather',
+  enemy: 'Enemy',
+  behemoth: 'Behemoth',
+  state: 'Condition at the start',
+  audio: 'Music',
+  dev: 'Dev switches',
+} as const;
+export type ParamGroup = keyof typeof PARAM_GROUPS;
+
+/** Compound controls the builder draws itself; each claims the params that name it. */
+export type WidgetId = 'start' | 'loadout' | 'mix' | 'spawn' | 'train' | 'wear';
+
+export type Option = readonly [value: string, label: string];
+
+export type ParamInput =
+  | { kind: 'select'; options: () => readonly Option[] }
+  | { kind: 'number'; min?: number; max?: number; step?: number; placeholder?: string }
+  | { kind: 'text'; placeholder?: string }
+  /** Present or not (`?god`); no value. */
+  | { kind: 'flag' }
+  | { kind: 'widget'; widget: WidgetId };
+
+export interface ParamDef {
+  key: string;
+  group: ParamGroup;
+  label: string;
+  /** One line for the builder (its tooltip and hint). */
+  help: string;
+  /** Makes a practice run: skips the title, never saves (`PRACTICE` in config.ts). */
+  practice: boolean;
+  input: ParamInput;
+}
+
+const ids = (table: object): Option[] => Object.keys(table).map((id) => [id, id]);
+const named = (table: Record<string, { name: string }>): Option[] => Object.entries(table).map(([id, d]) => [id, d.name]);
+
+/** In the builder's order within each group. */
+export const PARAM_DEFS: readonly ParamDef[] = [
+  // Start: where the practice run opens (one of these, or the opening battle).
+  { key: 'objective', group: 'start', label: 'Objective battle', help: "Straight into sector N's objective battle (the Directive's).", practice: true, input: { kind: 'widget', widget: 'start' } },
+  { key: 'map', group: 'start', label: 'Sector map', help: 'Opens the sector map at the start of sector N instead of a battle.', practice: true, input: { kind: 'widget', widget: 'start' } },
+  { key: 'depot', group: 'start', label: 'Depot', help: 'Opens the depot after N battles won (stock for sector ⌈N/2⌉), with salvage to spend.', practice: true, input: { kind: 'widget', widget: 'start' } },
+  { key: 'event', group: 'start', label: 'Event', help: 'Opens that event (blank: one drawn from the seed) with a worn Behemoth.', practice: true, input: { kind: 'widget', widget: 'start' } },
+  { key: 'summary', group: 'start', label: 'Run summary', help: 'Previews the run summary screen.', practice: true, input: { kind: 'widget', widget: 'start' } },
+
+  { key: 'seed', group: 'run', label: 'Seed', help: 'The run seed; its opening battle uses it. Blank: random.', practice: true, input: { kind: 'number', min: 0, step: 1, placeholder: 'random' } },
+  { key: 'difficulty', group: 'run', label: 'Difficulty', help: 'The run\'s difficulty (a practice run without it is Normal).', practice: true, input: { kind: 'select', options: () => named(DIFFICULTIES) } },
+  { key: 'sectors', group: 'run', label: 'Sectors', help: "The run's length in sectors.", practice: true, input: { kind: 'number', min: 1, max: BIOME_IDS.length, step: 1 } },
+  { key: 'directive', group: 'run', label: 'Directive', help: "The run's Directive (sets what its objective battles ask).", practice: true, input: { kind: 'select', options: () => named(DIRECTIVES) } },
+  { key: 'salvage', group: 'run', label: 'Salvage', help: 'Salvage the run starts with (the depot and events default to their own).', practice: true, input: { kind: 'number', min: 0, step: 50 } },
+
+  { key: 'mode', group: 'battle', label: 'Mode', help: 'Every battle in that mode.', practice: true, input: { kind: 'select', options: () => named(MODES) } },
+  { key: 'strength', group: 'battle', label: 'Strength', help: "The battle's strength (sets the objective's target count and a fortress's size).", practice: true, input: { kind: 'select', options: () => [['normal', 'normal'], ['strong', 'strong'], ['objective', 'objective']] } },
+  { key: 'threat', group: 'battle', label: 'Threat', help: "The battle's threat, after the difficulty (sizes posts, waves, and a train's guns). Default: the node's.", practice: true, input: { kind: 'number', min: 0, step: 0.5 } },
+  { key: 'pace', group: 'battle', label: 'Alert pace', help: 'How fast the alert clock runs (×). Default: 1, or the Directive\'s for an objective battle.', practice: true, input: { kind: 'number', min: 0.05, step: 0.25 } },
+  { key: 'exit', group: 'battle', label: 'Exit (m)', help: 'Extraction line this many meters out. Alone, keeps the title and the save.', practice: false, input: { kind: 'number', min: 1, step: 10 } },
+  { key: 'train', group: 'battle', label: 'Train', help: "An Intercept's train, front to back (mode Intercept). Blank: built from strength, threat, and doctrine.", practice: false, input: { kind: 'widget', widget: 'train' } },
+
+  { key: 'biome', group: 'ground', label: 'Biome', help: 'Every battle in that biome.', practice: true, input: { kind: 'select', options: () => named(BIOMES) } },
+  { key: 'approach', group: 'ground', label: 'Approach', help: "Every battle on that approach (none: the biome's own mix).", practice: true, input: { kind: 'select', options: () => [['none', 'none (biome mix)'], ...named(APPROACHES)] } },
+  { key: 'look', group: 'ground', label: 'Look', help: "Every battle's look (season); one the biome lacks is ignored. Cosmetic.", practice: false, input: { kind: 'select', options: () => BIOME_IDS.flatMap((b) => LOOKS[b].map((l): Option => [l.id, `${l.name} (${b})`])) } },
+  { key: 'condition', group: 'ground', label: 'Weather', help: 'Every battle in that condition.', practice: true, input: { kind: 'select', options: () => [['none', 'clear'], ...ids(CONDITIONS)] } },
+
+  { key: 'doctrine', group: 'enemy', label: 'Doctrine', help: "The defenders' doctrine (their mix, and how they split posts and waves).", practice: true, input: { kind: 'select', options: () => named(DOCTRINES) } },
+  { key: 'mix', group: 'enemy', label: 'Mix', help: "Every battle's enemy mix (relative odds), replacing the doctrine's.", practice: true, input: { kind: 'widget', widget: 'mix' } },
+  { key: 'spawn', group: 'enemy', label: 'Spawn at start', help: 'Units put on screen ahead when the battle starts, on top of its own.', practice: true, input: { kind: 'widget', widget: 'spawn' } },
+
+  { key: 'chassis', group: 'behemoth', label: 'Chassis', help: 'The Behemoth built.', practice: true, input: { kind: 'select', options: () => Object.values(CHASSIS).map((c): Option => [c.id, c.name]) } },
+  { key: 'addons', group: 'behemoth', label: 'Add-ons', help: 'Add-ons bolted on (mounts come with a gun).', practice: true, input: { kind: 'widget', widget: 'loadout' } },
+  { key: 'trailer', group: 'behemoth', label: 'Trailer', help: "The trailer's modules, front bay first.", practice: true, input: { kind: 'widget', widget: 'loadout' } },
+  { key: 'weapons', group: 'behemoth', label: 'Weapons', help: 'A weapon per slot (- empties it).', practice: true, input: { kind: 'widget', widget: 'loadout' } },
+  { key: 'shells', group: 'behemoth', label: 'Shells', help: 'Main guns loaded with that shell.', practice: true, input: { kind: 'widget', widget: 'loadout' } },
+  { key: 'grades', group: 'behemoth', label: 'Grades', help: 'Core components above Gen 1.', practice: true, input: { kind: 'widget', widget: 'loadout' } },
+  { key: 'mods', group: 'behemoth', label: 'Mods', help: 'Mod levels by part and track.', practice: true, input: { kind: 'widget', widget: 'loadout' } },
+
+  { key: 'wear', group: 'state', label: 'Wear', help: 'Integrity left at the start, in percent (ammo too).', practice: true, input: { kind: 'widget', widget: 'wear' } },
+  { key: 'immobilize', group: 'state', label: 'Immobilize at (s)', help: 'Treads destroyed this many seconds in: the last stand.', practice: true, input: { kind: 'number', min: 0, step: 1 } },
+  { key: 'cookoff', group: 'state', label: 'Cook-off at (s)', help: 'Magazine destroyed this many seconds in.', practice: true, input: { kind: 'number', min: 0, step: 1 } },
+
+  { key: 'music', group: 'audio', label: 'Piece', help: "The battle's music: a biome's piece, or off. Default: the biome's own.", practice: false, input: { kind: 'select', options: () => [['off', 'off'], ...Object.entries(PIECES).map(([biome, p]): Option => [biome, `${p.id} (${biome})`])] } },
+  { key: 'heat', group: 'audio', label: 'Heat', help: "Holds the music's heat (0 to 1) to hear each level; the last stand is still full.", practice: false, input: { kind: 'number', min: 0, max: 1, step: 0.1 } },
+
+  { key: 'god', group: 'dev', label: 'God mode', help: 'Hits land but take nothing off (dev console).', practice: false, input: { kind: 'flag' } },
+  { key: 'freeze', group: 'dev', label: 'Freeze enemies', help: 'Enemies hold still and hold fire (dev console).', practice: false, input: { kind: 'flag' } },
+  { key: 'nospawns', group: 'dev', label: 'No spawns', help: 'Nothing new arrives: no posts filled, no waves (dev console).', practice: false, input: { kind: 'flag' } },
+  { key: 'debug', group: 'dev', label: 'Debug readout', help: 'The debug overlay on from the start (backtick).', practice: false, input: { kind: 'flag' } },
+  { key: 'speed', group: 'dev', label: 'Sim speed', help: 'Sim speed multiplier from the start (dev console).', practice: false, input: { kind: 'select', options: () => ['0.1', '0.25', '0.5', '1', '2', '4'].map((k): Option => [k, `×${k}`]) } },
+  { key: 'res', group: 'dev', label: 'Resolution', help: 'Internal resolution (default 576×324).', practice: false, input: { kind: 'select', options: () => [['480', '480×270'], ['576', '576×324'], ['640', '640×360']] } },
+];
+
+/** The params that make a practice run. */
+export const PRACTICE_KEYS: readonly string[] = PARAM_DEFS.filter((p) => p.practice).map((p) => p.key);
+
+/** Params the builder never touches: kept as they are on launch. */
+export const PASSTHROUGH_KEYS: readonly string[] = ['dev', 'terrain', 'col', 'zoom'];
+
+export function paramDef(key: string): ParamDef | undefined {
+  return PARAM_DEFS.find((p) => p.key === key);
+}

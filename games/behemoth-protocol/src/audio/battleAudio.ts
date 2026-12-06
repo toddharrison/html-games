@@ -11,6 +11,7 @@ import { BAND } from './music/orchestra';
 import { PaceGauge } from './music/pace';
 import type { VoiceId } from './music/score';
 import { PIECES } from './music/scores';
+import { heatFromUrl, musicFromUrl } from '../config';
 import { random } from './random';
 import { Synth } from './synth';
 
@@ -63,16 +64,21 @@ export class BattleAudio {
 
   /** The music starts with the first frame, once the battle's biome is known. */
   private startMusic(w: World): void {
-    const piece = PIECES[w.terrain.recipe.biome];
+    // Practice: `?music` picks another biome's piece (or none), `?heat` holds the heat.
+    const chosen = musicFromUrl();
+    const piece = PIECES[chosen && chosen !== 'off' ? chosen : w.terrain.recipe.biome];
     const heat = new HeatGauge((id) => id in piece.themes);
     this.heat = heat;
+    if (chosen === 'off') return;
+    const held = heatFromUrl();
+    const read = held === undefined ? () => heat.read(w) : () => ({ ...heat.read(w), heat: w.lastStand ? 1 : held });
     // A timer ticks it, so its bars keep coming whatever the frame rate.
-    this.music = new MusicPlayer(this.synth.ctx, this.out, BAND, piece, () => heat.read(w), { pace: () => this.pace.read(w.behemoth.chassis.speed, !!w.lastStand) }).run();
+    this.music = new MusicPlayer(this.synth.ctx, this.out, BAND, piece, read, { pace: () => this.pace.read(w.behemoth.chassis.speed, !!w.lastStand) }).run();
     if (this.paused) this.music.setPaused(true);
   }
 
   handle(events: readonly SimEvent[], w: World, wet: (x: number, y: number) => boolean): void {
-    if (!this.music) this.startMusic(w);
+    if (!this.heat) this.startMusic(w);
     this.heat!.observe(events, w.time);
     const b = w.behemoth;
     this.pace.observe(b.vx, w.time);

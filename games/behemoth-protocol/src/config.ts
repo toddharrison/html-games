@@ -25,6 +25,10 @@
  * is the picker's, `DEFAULT_DIFFICULTY`).
  * `?sectors=N` (also a practice run) sets the run's length in sectors, 1 to the number of biomes.
  * `?dev` turns on the dev console (`src/dev/console.ts`) outside the dev server; it isn't a practice run.
+ *
+ * **Every param is declared in `params.ts`** (which says which make a practice run); the dev
+ * console's mission builder draws a control for each. Each parser takes the params to read, the
+ * page's by default, so the builder can read its own.
  */
 
 import { parseTrain, type TrainCarId } from './content/trainCars';
@@ -32,19 +36,24 @@ import { MODES, type BattleModeId } from './content/modes';
 import { ADDONS } from './content/addons';
 import { APPROACHES, type ApproachId } from './content/approaches';
 import { BIOMES, type BiomeId } from './content/biomes';
+import { PIECES } from './audio/music/scores';
 import { DIFFICULTIES, type DifficultyId } from './content/difficulties';
 import { DIRECTIVES, type DirectiveId } from './content/directives';
 import { CONDITIONS, type ConditionId } from './content/conditions';
 import { DOCTRINES, type DoctrineId } from './content/doctrines';
 import { ENEMIES, type EnemyId } from './content/enemies';
 import { MAP_EVENTS, type MapEventId } from './content/mapEvents';
+import { CHASSIS, type ChassisId } from './content/chassis';
+import type { Strength } from './sim/sectorMap';
+import { PRACTICE_KEYS } from './params';
 
 export interface Resolution {
   width: number;
   height: number;
 }
 
-const params = new URLSearchParams(window.location.search);
+// Read once at load; empty outside a browser (tests import the parsers and pass their own params).
+const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
 
 const RESOLUTIONS: Record<string, Resolution> = {
   '480': { width: 480, height: 270 },
@@ -54,61 +63,63 @@ const RESOLUTIONS: Record<string, Resolution> = {
 
 export const RESOLUTION: Resolution = RESOLUTIONS[params.get('res') ?? ''] ?? RESOLUTIONS['576']!;
 
-/** Playtest run from a URL parameter: straight into battle, nothing saved or deleted. */
 /** Dev tool: `?terrain` opens the terrain preview (scenes/TerrainPreviewScene.ts) instead of the game. */
 export const TERRAIN_PREVIEW = params.has('terrain');
 
-export const PRACTICE = ['seed', 'immobilize', 'addons', 'trailer', 'weapons', 'shells', 'cookoff', 'grades', 'mods', 'depot', 'biome', 'approach', 'map', 'mode', 'directive', 'difficulty', 'sectors', 'objective', 'summary', 'condition', 'event', 'doctrine', 'mix'].some((k) => params.has(k));
+export const PRACTICE = PRACTICE_KEYS.some((k) => params.has(k));
+
+/** The dev console is available: the dev server, or `?dev` in the URL. */
+export const DEV_ENABLED = import.meta.env.DEV || params.has('dev');
 
 /**
  * Playtest shortcut: the biome and approach every battle is fought over (`?biome=arctic`,
  * `?approach=pass`; `?approach=none` for the biome's own mix). Unknown ids are ignored.
  */
-export function recipeFromUrl(): { biome?: BiomeId; approach?: ApproachId | null } {
+export function recipeFromUrl(p: URLSearchParams = params): { biome?: BiomeId; approach?: ApproachId | null } {
   const out: { biome?: BiomeId; approach?: ApproachId | null } = {};
-  const biome = params.get('biome');
+  const biome = p.get('biome');
   if (biome && biome in BIOMES) out.biome = biome as BiomeId;
-  const approach = params.get('approach');
+  const approach = p.get('approach');
   if (approach === 'none') out.approach = null;
   else if (approach && approach in APPROACHES) out.approach = approach as ApproachId;
   return out;
 }
 
 /** Playtest shortcut: the run's Directive (`?directive=decapitation`, `interdiction`, `breakthrough`); unknown ids are ignored. */
-export function directiveFromUrl(): DirectiveId | undefined {
-  const d = params.get('directive');
+export function directiveFromUrl(p: URLSearchParams = params): DirectiveId | undefined {
+  const d = p.get('directive');
   return d && d in DIRECTIVES ? (d as DirectiveId) : undefined;
 }
 
 /** Playtest shortcut: the run's difficulty (`?difficulty=easy`, `normal`, `hard`); unknown ids are ignored. */
-export function difficultyFromUrl(): DifficultyId | undefined {
-  const d = params.get('difficulty');
+export function difficultyFromUrl(p: URLSearchParams = params): DifficultyId | undefined {
+  const d = p.get('difficulty');
   return d && d in DIFFICULTIES ? (d as DifficultyId) : undefined;
 }
 
 /** Playtest shortcut: the run's length in sectors (`?sectors=5`), 1 to the number of biomes; undefined when not given. */
-export function sectorsFromUrl(): number | undefined {
-  const n = Math.floor(Number(params.get('sectors') ?? NaN));
+export function sectorsFromUrl(p: URLSearchParams = params): number | undefined {
+  const n = Math.floor(Number(p.get('sectors') ?? NaN));
   return Number.isFinite(n) ? Math.min(Object.keys(BIOMES).length, Math.max(1, n)) : undefined;
 }
 
 /** Playtest shortcut: straight into sector N's objective battle (`?objective` = sector 1, `?objective=3` the last). */
-export function objectiveFromUrl(): number | null {
-  if (!params.has('objective')) return null;
-  const n = Math.floor(Number(params.get('objective') || 1));
+export function objectiveFromUrl(p: URLSearchParams = params): number | null {
+  if (!p.has('objective')) return null;
+  const n = Math.floor(Number(p.get('objective') || 1));
   return Number.isFinite(n) && n >= 1 ? n : 1;
 }
 
 /** Playtest shortcut: preview the run summary (`?summary=won`, `failed`, or `destroyed`). */
-export function summaryFromUrl(): 'won' | 'failed' | 'destroyed' | null {
-  const s = params.get('summary');
+export function summaryFromUrl(p: URLSearchParams = params): 'won' | 'failed' | 'destroyed' | null {
+  const s = p.get('summary');
   if (s === null) return null;
   return s === 'failed' || s === 'destroyed' ? s : 'won';
 }
 
 /** Playtest shortcut: every battle in this condition (`?condition=night`, `storm`, `thunderstorm`; `none` for clear); undefined = the node's own. */
-export function conditionFromUrl(): ConditionId | null | undefined {
-  const c = params.get('condition');
+export function conditionFromUrl(p: URLSearchParams = params): ConditionId | null | undefined {
+  const c = p.get('condition');
   if (c === 'none') return null;
   return c && c in CONDITIONS ? (c as ConditionId) : undefined;
 }
@@ -117,20 +128,20 @@ export function conditionFromUrl(): ConditionId | null | undefined {
  * Playtest shortcut: every battle's look (`?look=autumn`; render/looks.ts ids, for whichever biome
  * has it). Cosmetic, so it doesn't make a practice run; a look the biome doesn't have is ignored.
  */
-export function lookFromUrl(): string | undefined {
-  return params.get('look') ?? undefined;
+export function lookFromUrl(p: URLSearchParams = params): string | undefined {
+  return p.get('look') ?? undefined;
 }
 
 /** Playtest shortcut: open an event (`?event=convoy`; `?event` alone, a random one); null when not asked for. */
-export function eventFromUrl(): MapEventId | 'random' | null {
-  if (!params.has('event')) return null;
-  const e = params.get('event');
+export function eventFromUrl(p: URLSearchParams = params): MapEventId | 'random' | null {
+  if (!p.has('event')) return null;
+  const e = p.get('event');
   return e && e in MAP_EVENTS ? (e as MapEventId) : 'random';
 }
 
 /** Playtest shortcut: every battle's defenders fight this doctrine (`?doctrine=longGuns`, `entrenched`, …); unknown ids are ignored. */
-export function doctrineFromUrl(): DoctrineId | undefined {
-  const d = params.get('doctrine');
+export function doctrineFromUrl(p: URLSearchParams = params): DoctrineId | undefined {
+  const d = p.get('doctrine');
   return d && d in DOCTRINES ? (d as DoctrineId) : undefined;
 }
 
@@ -138,9 +149,9 @@ export function doctrineFromUrl(): DoctrineId | undefined {
  * Playtest shortcut: every battle's enemy mix, as `unit:weight` pairs (`?mix=siegeTank:1,lightTank:2`);
  * unknown units and bad weights are dropped. Undefined when not given (or nothing valid is left).
  */
-export function mixFromUrl(): Partial<Record<EnemyId, number>> | undefined {
+export function mixFromUrl(p: URLSearchParams = params): Partial<Record<EnemyId, number>> | undefined {
   const mix: Partial<Record<EnemyId, number>> = {};
-  for (const [id, weight] of Object.entries(pairsFromUrl('mix'))) {
+  for (const [id, weight] of Object.entries(pairsFromUrl('mix', p))) {
     const n = Number(weight);
     if (id in ENEMIES && ENEMIES[id as EnemyId].spawn !== 'objective' && n > 0) mix[id as EnemyId] = n;
   }
@@ -152,45 +163,45 @@ export function mixFromUrl(): Partial<Record<EnemyId, number>> | undefined {
  * by `TRAIN_CARS` id or short name (`engine railgun gun missile troop mines ammo box`); unknown cars
  * are skipped. Undefined when not given (the node's strength, threat, and doctrine set the train).
  */
-export function trainFromUrl(): TrainCarId[] | undefined {
-  const text = params.get('train');
+export function trainFromUrl(p: URLSearchParams = params): TrainCarId[] | undefined {
+  const text = p.get('train');
   const cars = text ? parseTrain(text) : [];
   return cars.length > 0 ? cars : undefined;
 }
 
 /** Playtest shortcut: every battle in this mode (`?mode=breach`, `chase`, `intercept`, `gauntlet`, `assault`). */
-export function modeFromUrl(): BattleModeId | undefined {
-  const m = params.get('mode');
+export function modeFromUrl(p: URLSearchParams = params): BattleModeId | undefined {
+  const m = p.get('mode');
   return m && m in MODES ? (m as BattleModeId) : undefined;
 }
 
 /** Playtest shortcut: add-on ids to start with ('all' = every one); unknown ids are dropped later. */
-export function addonsFromUrl(): string[] {
-  const s = params.get('addons');
+export function addonsFromUrl(p: URLSearchParams = params): string[] {
+  const s = p.get('addons');
   if (!s) return [];
   return s === 'all' ? Object.keys(ADDONS) : s.split(',').map((x) => x.trim());
 }
 
 /** Playtest shortcut: trailer modules by bay (null = empty; unknown ids too), or null for no trailer. */
-export function trailerFromUrl(): (string | null)[] | null {
-  const s = params.get('trailer');
+export function trailerFromUrl(p: URLSearchParams = params): (string | null)[] | null {
+  const s = p.get('trailer');
   if (s === null) return null;
   return s.split(',').map((x) => (x.trim() === '-' || x.trim() === '' ? null : x.trim()));
 }
 
 /** Playtest shortcut: weapon ids by slot id (`slot:weapon` pairs); unknown ids are dropped later. */
-export function weaponsFromUrl(): Record<string, string> {
-  return pairsFromUrl('weapons');
+export function weaponsFromUrl(p: URLSearchParams = params): Record<string, string> {
+  return pairsFromUrl('weapons', p);
 }
 
 /** Playtest shortcut: shell types by slot id (`slot:shell` pairs); ones a gun can't take are ignored later. */
-export function shellsFromUrl(): Record<string, string> {
-  return pairsFromUrl('shells');
+export function shellsFromUrl(p: URLSearchParams = params): Record<string, string> {
+  return pairsFromUrl('shells', p);
 }
 
 /** Playtest shortcut: open the depot after this many battles won (at least 1), or null. */
-export function depotFromUrl(): number | null {
-  const s = params.get('depot');
+export function depotFromUrl(p: URLSearchParams = params): number | null {
+  const s = p.get('depot');
   if (s === null) return null;
   const n = Math.floor(Number(s));
   return Number.isFinite(n) ? Math.max(1, n) : 1;
@@ -200,59 +211,148 @@ export function depotFromUrl(): number | null {
  * Playtest shortcut: open the sector map instead of a battle, on sector N (`?map=2`; `?map` alone
  * is sector 1). With `?biome`, that sector is drawn in that biome.
  */
-export function mapFromUrl(): number | null {
-  const s = params.get('map');
+export function mapFromUrl(p: URLSearchParams = params): number | null {
+  const s = p.get('map');
   if (s === null) return null;
   const n = Math.floor(Number(s || '1'));
   return Number.isFinite(n) ? Math.max(1, n) : 1;
 }
 
 /** Playtest shortcut: core component grades (`component:gen` pairs); unknown ones are dropped later. */
-export function gradesFromUrl(): Record<string, string> {
-  return pairsFromUrl('grades');
+export function gradesFromUrl(p: URLSearchParams = params): Record<string, string> {
+  return pairsFromUrl('grades', p);
 }
 
 /** Playtest shortcut: mod levels (`part.track:level`, e.g. `turret.traverse:2`); unknown ones are dropped later. */
-export function modsFromUrl(): Record<string, string> {
-  return pairsFromUrl('mods');
+export function modsFromUrl(p: URLSearchParams = params): Record<string, string> {
+  return pairsFromUrl('mods', p);
 }
 
-function pairsFromUrl(key: string): Record<string, string> {
-  const s = params.get(key);
+function pairsFromUrl(key: string, p: URLSearchParams = params): Record<string, string> {
+  const s = p.get(key);
   if (!s) return {};
   return Object.fromEntries(s.split(',').map((pair) => pair.split(':').map((x) => x.trim()) as [string, string]).filter(([slot, id]) => slot && id));
 }
 
-export function seedFromUrl(): number | null {
-  const s = params.get('seed');
+export function seedFromUrl(p: URLSearchParams = params): number | null {
+  const s = p.get('seed');
   if (s === null) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n >>> 0 : null;
 }
 
 /** Playtest shortcut: battle length in world units (the HUD's meters × 10), or null for the default. */
-export function battleLengthFromUrl(): number | null {
-  const s = params.get('exit');
+export function battleLengthFromUrl(p: URLSearchParams = params): number | null {
+  const s = p.get('exit');
   if (s === null) return null;
   const n = Number(s);
   return Number.isFinite(n) && n > 0 ? n * 10 : null;
 }
 
 /** Playtest shortcut: seconds into the battle at which the treads are destroyed, or null. */
-export function immobilizeAtFromUrl(): number | null {
-  return secondsFromUrl('immobilize');
+export function immobilizeAtFromUrl(p: URLSearchParams = params): number | null {
+  return secondsFromUrl('immobilize', p);
 }
 
 /** Playtest shortcut: seconds into the battle at which the magazine is destroyed, or null. */
-export function cookOffAtFromUrl(): number | null {
-  return secondsFromUrl('cookoff');
+export function cookOffAtFromUrl(p: URLSearchParams = params): number | null {
+  return secondsFromUrl('cookoff', p);
 }
 
-function secondsFromUrl(key: string): number | null {
-  const s = params.get(key);
+function secondsFromUrl(key: string, p: URLSearchParams = params): number | null {
+  const s = p.get(key);
   if (s === null) return null;
   const n = Number(s);
   return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** Playtest shortcut: the chassis built (`?chassis=class2`); unknown ids are ignored. */
+export function chassisFromUrl(p: URLSearchParams = params): ChassisId | undefined {
+  const c = p.get('chassis');
+  return c && c in CHASSIS ? (c as ChassisId) : undefined;
+}
+
+/** Playtest shortcut: every battle's strength (`?strength=strong`), which sets its objective's size. */
+export function strengthFromUrl(p: URLSearchParams = params): Strength | undefined {
+  const s = p.get('strength');
+  return s === 'normal' || s === 'strong' || s === 'objective' ? s : undefined;
+}
+
+/** Playtest shortcut: every battle's threat, after the difficulty (`?threat=12`). */
+export function threatFromUrl(p: URLSearchParams = params): number | undefined {
+  return numberFromUrl('threat', p);
+}
+
+/** Playtest shortcut: how fast every battle's alert clock runs (`?pace=2`, ×). */
+export function paceFromUrl(p: URLSearchParams = params): number | undefined {
+  const n = numberFromUrl('pace', p);
+  return n !== undefined && n > 0 ? n : undefined;
+}
+
+/** Playtest shortcut: salvage the run starts with (`?salvage=500`). */
+export function salvageFromUrl(p: URLSearchParams = params): number | undefined {
+  const n = numberFromUrl('salvage', p);
+  return n === undefined ? undefined : Math.floor(n);
+}
+
+/** What `?wear=` can wear down: the core components, the armor (every arc), and the ammo. */
+export const WEAR_PARTS = ['treads', 'sensors', 'fireControl', 'magazine', 'reactor', 'armor', 'ammo'] as const;
+export type WearPart = (typeof WEAR_PARTS)[number];
+
+/** Playtest shortcut: integrity left at the start, in percent (`?wear=treads:60,armor:50,ammo:25`); unknown parts are dropped. */
+export function wearFromUrl(p: URLSearchParams = params): Partial<Record<WearPart, number>> {
+  const out: Partial<Record<WearPart, number>> = {};
+  for (const [part, pct] of Object.entries(pairsFromUrl('wear', p))) {
+    const n = Number(pct);
+    if ((WEAR_PARTS as readonly string[]).includes(part) && Number.isFinite(n)) out[part as WearPart] = Math.min(100, Math.max(0, n));
+  }
+  return out;
+}
+
+/** Playtest shortcut: units put on screen ahead at the start (`?spawn=siegeTank:2,lightTank:1`); unknown units are dropped. */
+export function spawnFromUrl(p: URLSearchParams = params): Partial<Record<EnemyId, number>> {
+  const out: Partial<Record<EnemyId, number>> = {};
+  for (const [id, count] of Object.entries(pairsFromUrl('spawn', p))) {
+    const n = Math.floor(Number(count));
+    if (id in ENEMIES && n > 0) out[id as EnemyId] = Math.min(50, n);
+  }
+  return out;
+}
+
+/** Playtest shortcut: the battle's music (`?music=arctic`, a biome's piece, or its piece's id; `off` for none). */
+export function musicFromUrl(p: URLSearchParams = params): BiomeId | 'off' | undefined {
+  const m = p.get('music');
+  if (m === 'off') return 'off';
+  if (m && m in BIOMES) return m as BiomeId;
+  return (Object.keys(PIECES) as BiomeId[]).find((b) => PIECES[b].id === m);
+}
+
+/** Playtest shortcut: the music's heat held at this (`?heat=0.6`, 0 to 1). */
+export function heatFromUrl(p: URLSearchParams = params): number | undefined {
+  const n = numberFromUrl('heat', p);
+  return n === undefined ? undefined : Math.min(1, n);
+}
+
+/** The dev console's switches, set from the start of every battle (`?god&freeze&nospawns&debug&speed=0.5`). */
+export interface DevSwitches {
+  god: boolean;
+  freeze: boolean;
+  nospawns: boolean;
+  debug: boolean;
+  speed: number;
+}
+
+export function devSwitchesFromUrl(p: URLSearchParams = params): DevSwitches {
+  const speed = numberFromUrl('speed', p);
+  return { god: p.has('god'), freeze: p.has('freeze'), nospawns: p.has('nospawns'), debug: p.has('debug'), speed: speed && speed > 0 ? speed : 1 };
+}
+
+/** A non-negative number, or undefined when missing, blank, or bad. */
+function numberFromUrl(key: string, p: URLSearchParams): number | undefined {
+  const s = p.get(key);
+  if (s === null || s.trim() === '') return undefined;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
 /**

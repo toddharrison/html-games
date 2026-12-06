@@ -1,0 +1,169 @@
+import { ADDONS, type AddonId } from '../content/addons';
+import type { HardpointSize } from '../content/chassis';
+import { ENEMIES, type EnemyId } from '../content/enemies';
+import { DEPOT } from '../content/tuning';
+import { TRAILER_MODULES } from '../content/trailer';
+import { TRACKS, trackMax, ARMOR_PARTS, type TrackId } from '../content/upgrades';
+import { SHELL_TYPES, shellsOf, WEAPONS, type WeaponId } from '../content/weapons';
+import { addonsFromUrl, gradesFromUrl, modsFromUrl, shellsFromUrl, trailerFromUrl, weaponsFromUrl, chassisFromUrl } from '../config';
+import { channelsOf, fits, loadOf, slotsOf, tracksOf, trailerDef } from '../sim/depot';
+import { practiceBehemoth, type PracticeLoadout } from '../sim/practice';
+import { CORE_COMPONENTS } from '../sim/upgrades';
+import { PARAM_DEFS, PASSTHROUGH_KEYS } from '../params';
+
+/**
+ * The mission builder's model (`builder.ts` draws it): a scenario is the URL params it launches
+ * with, so the URL stays the one source of truth and anything the builder sets can be typed into
+ * the address bar too. Pure (no DOM), so it's tested.
+ */
+
+/** The query string for a scenario: registry params in its order, then the passthrough ones (`dev`); flags bare (`?god`). */
+export function toQuery(p: URLSearchParams): string {
+  const parts: string[] = [];
+  const keys = [...PARAM_DEFS.map((d) => d.key), ...PASSTHROUGH_KEYS];
+  for (const key of keys) {
+    if (!p.has(key)) continue;
+    const v = p.get(key) ?? '';
+    parts.push(v === '' ? encodeURIComponent(key) : `${encodeURIComponent(key)}=${encodeURIComponent(v).replace(/%2C/g, ',').replace(/%3A/g, ':')}`);
+  }
+  return parts.length > 0 ? `?${parts.join('&')}` : '';
+}
+
+/** `a:1,b:2` from a record (empty strings dropped; drop zeros yourself where zero means none). */
+export function encodePairs(rec: Readonly<Record<string, string | number>>): string {
+  return Object.entries(rec)
+    .filter(([, v]) => v !== '')
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',');
+}
+
+/** Sets a param, or removes it when the value is empty. */
+export function put(p: URLSearchParams, key: string, value: string | null): void {
+  if (value === null || value === '') p.delete(key);
+  else p.set(key, value);
+}
+
+/** The Behemoth the scenario's params build (as `BootScene` builds it). */
+export function loadoutOf(p: URLSearchParams): PracticeLoadout {
+  return { chassis: chassisFromUrl(p), addons: addonsFromUrl(p), bays: trailerFromUrl(p), weapons: weaponsFromUrl(p), shells: shellsFromUrl(p), grades: gradesFromUrl(p), mods: modsFromUrl(p) };
+}
+
+/** The add-ons that aren't trailers (the trailer is picked by its bays). */
+export const BOLT_ONS = (Object.keys(ADDONS) as AddonId[]).filter((id) => ADDONS[id].kind !== 'trailer');
+/** Trailers, smallest first, with their bay counts. */
+export const TRAILERS = (Object.keys(ADDONS) as AddonId[]).flatMap((id) => {
+  const a = ADDONS[id];
+  return a.kind === 'trailer' ? [{ id, name: a.name, bays: a.bays.length }] : [];
+});
+
+export interface SlotRow {
+  id: string;
+  name: string;
+  size: HardpointSize;
+  /** A trailer pod: its weapon is built in. */
+  pod: boolean;
+  weapon: WeaponId | null;
+  /** The weapon it has with nothing asked for (the chassis' loadout, or a practice mount's gun). */
+  stock: WeaponId | null;
+  /** What it can take. */
+  options: WeaponId[];
+  /** Shells its weapon takes (default first); empty for no choice. */
+  shells: string[];
+  shell: string | null;
+}
+
+/** Every hardpoint the scenario's Behemoth has, with what it carries and what it could. */
+export function slotRows(p: URLSearchParams): SlotRow[] {
+  const l = loadoutOf(p);
+  const b = practiceBehemoth(l);
+  const stock = practiceBehemoth({ ...l, weapons: {}, shells: {} });
+  return slotsOf(b).map((slot) => {
+    const h = b.hardpoints.find((x) => x.slot === slot.id);
+    const weapon = h?.weapon ?? null;
+    const pod = slot.position === 'trailer';
+    return {
+      id: slot.id,
+      name: slot.name,
+      size: slot.size,
+      pod,
+      weapon,
+      stock: stock.hardpoints.find((x) => x.slot === slot.id)?.weapon ?? null,
+      options: pod ? [] : (Object.keys(WEAPONS) as WeaponId[]).filter((id) => fits(b, slot.id, id)),
+      shells: weapon ? shellsOf(WEAPONS[weapon]) : [],
+      shell: h?.shell ?? null,
+    };
+  });
+}
+
+export interface PartRow {
+  /** Part id as `?mods=` names it (`part.track`). */
+  id: string;
+  tracks: { id: TrackId; name: string; level: number; max: number }[];
+}
+
+/** Every part of the scenario's Behemoth that takes a mod, with its tracks and levels. */
+export function partRows(p: URLSearchParams): PartRow[] {
+  const b = practiceBehemoth(loadoutOf(p));
+  const ids = [...CORE_COMPONENTS, ...ARMOR_PARTS, ...slotsOf(b).map((s) => s.id), ...b.addons.map((a) => a.id)];
+  return [...new Set(ids)].flatMap((id) => {
+    const tracks = tracksOf(b, id);
+    if (tracks.length === 0) return [];
+    return [{ id, tracks: tracks.map((t) => ({ id: t, name: TRACKS[t].name, level: b.mods[id]?.[t] ?? 0, max: trackMax(t, DEPOT.maxModLevel) })) }];
+  });
+}
+
+/** The trailer the scenario tows (by id), and its bays (module id or null), or null. */
+export function trailerOf(p: URLSearchParams): { id: AddonId; bays: (string | null)[] } | null {
+  const b = practiceBehemoth(loadoutOf(p));
+  const def = trailerDef(b);
+  if (!def || !b.trailer) return null;
+  return { id: def.id, bays: b.trailer.bays.map((bay) => bay?.module ?? null) };
+}
+
+/**
+ * Writes a loadout back: the add-ons (trailer excluded), the trailer's bays, and the weapons and
+ * shells that differ from what the slot would carry anyway, so the URL stays short.
+ */
+export function writeLoadout(
+  p: URLSearchParams,
+  next: { addons: readonly string[]; trailer: { id: AddonId; bays: (string | null)[] } | null; weapons: Record<string, string>; shells: Record<string, string> },
+): void {
+  put(p, 'addons', next.addons.filter((id) => id in ADDONS && ADDONS[id as AddonId].kind !== 'trailer').join(','));
+  put(p, 'trailer', next.trailer ? next.trailer.bays.map((m) => m ?? '-').join(',') : null);
+  // What each slot carries with nothing asked for, given the add-ons and trailer just written.
+  const rows = slotRows(new URLSearchParams({ ...Object.fromEntries(p), weapons: '', shells: '' }));
+  const weapons: Record<string, string> = {};
+  const shells: Record<string, string> = {};
+  for (const row of rows) {
+    const w = next.weapons[row.id];
+    if (w !== undefined && w !== (row.stock ?? '-') && (w === '-' || row.options.includes(w as WeaponId))) weapons[row.id] = w;
+    const shell = next.shells[row.id];
+    const weapon = (w && w !== '-' ? w : row.stock) as WeaponId | null;
+    if (shell && weapon && shell in SHELL_TYPES && shellsOf(WEAPONS[weapon]).indexOf(shell as never) > 0) shells[row.id] = shell;
+  }
+  put(p, 'weapons', encodePairs(weapons));
+  put(p, 'shells', encodePairs(shells));
+}
+
+/** Trailer modules, for the bay pickers. */
+export const MODULE_IDS = Object.keys(TRAILER_MODULES);
+
+/** Units a battle can field in its mix (objective units aren't drawn). */
+export const MIX_UNITS = (Object.keys(ENEMIES) as EnemyId[]).filter((id) => ENEMIES[id].spawn !== 'objective');
+/** Every unit, for spawning. */
+export const ALL_UNITS = Object.keys(ENEMIES) as EnemyId[];
+
+/** A unit as the pickers name it: its name, its biome, and [obj] for objective units. */
+export function unitLabel(id: EnemyId): string {
+  const d = ENEMIES[id];
+  return `${d.name}${d.biome ? ` (${d.biome})` : ''}${d.spawn === 'objective' ? ' [obj]' : ''}`;
+}
+
+/** The scenario Behemoth's load and Auto channels, for the builder's readout. */
+export function loadReadout(p: URLSearchParams): string {
+  const b = practiceBehemoth(loadoutOf(p));
+  const load = loadOf(b);
+  const ch = channelsOf(b);
+  const over = load.mass > load.capacity ? '  OVERLOADED' : '';
+  return `${Math.round(load.mass)} / ${Math.round(load.capacity)} t${over}  ·  cruise ${Math.round(load.cruise)} u/s  ·  Auto ${ch.used}/${ch.max}`;
+}

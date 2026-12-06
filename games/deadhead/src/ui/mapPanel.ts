@@ -10,6 +10,7 @@ import { routeBetween } from '../sim/course.ts';
 import type { GameState } from '../sim/state.ts';
 import type { HullMark } from '../sim/fleet.ts';
 import { wayMark } from '../render/map.ts';
+import { looksKey, worldKind } from '../render/worlds.ts';
 import { FLEET } from '../content/fleet.ts';
 import { approachMark, bodyAt, CHART_LAYERS, drawSector, drawSystem, hullAt, laneAt, polityColour, portAt, regionAt, sectorFrame, sectorHulls, SHOW_ALL, systemAt, systemFrame, systemHulls, WHOLE, type Charted, type ChartShow, type ChartView, type RaidMarks } from '../render/map.ts';
 
@@ -41,6 +42,11 @@ export interface MapPanel {
   close(): void;
   isOpen(): boolean;
   draw(): void;
+  /**
+   * Called every frame: the chart is drawn again when `now` (what is pencilled on it: the course, where she is)
+   * changes, and at most twice a second as `moving` does (the hour: her place along it, the other hulls).
+   */
+  refresh(now: string, moving: number): void;
 }
 
 /** `course` is the laid-in course to pencil on the chart (SPEC 10.1), or null; `hulls` the sector's shipping under way (SPEC 6.9.5). */
@@ -118,7 +124,8 @@ export function createMapPanel(host: HTMLElement, sector: () => Sector, here: ()
     } else if (pin.kind === 'body') {
       const b = s.bodies[pin.id]!;
       el('h3', '', note, say('map.body.head', { name: b.name }));
-      line(say(`map.body.kind.${b.kind}`, { parent: b.parent >= 0 ? s.bodies[b.parent]!.name : '' }) + '.');
+      const kind = b.kind === 'world' ? 'looks' : b.kind === 'moon' && worldKind(b) === 'ice' ? 'iceMoon' : b.kind;
+      line(say(`map.body.kind.${kind}`, { parent: b.parent >= 0 ? s.bodies[b.parent]!.name : '', looks: say(looksKey(b)) }) + '.');
       if (b.kind === 'world' || b.kind === 'moon') {
         line(say(`map.body.quality.${b.quality}`));
         line(say(b.atmosphere ? 'map.body.air' : 'map.body.noAir'));
@@ -254,6 +261,10 @@ export function createMapPanel(host: HTMLElement, sector: () => Sector, here: ()
     el('span', 'note', key, say('map.hint'));
   };
 
+  /** What the chart last drawn showed, for `refresh`. */
+  let drawnNow = '';
+  let drawnMoving = -1;
+  let drawnAt = 0;
   const draw = () => {
     if (root.hidden) return;
     const s = sector();
@@ -353,7 +364,7 @@ export function createMapPanel(host: HTMLElement, sector: () => Sector, here: ()
         const l = s.lanes[over.id]!;
         tip.textContent = say('map.hoverLane', { a: s.systems[l.a]!.name, b: s.systems[l.b]!.name, days: l.days });
       } else if (over.kind === 'region') tip.textContent = say('map.hoverRegion', { name: s.sky!.regions[over.id]!.name });
-      else tip.textContent = say('map.hoverBody', { name: s.bodies[over.id]!.name });
+      else tip.textContent = say('map.hoverBody', { name: s.bodies[over.id]!.name, looks: say(looksKey(s.bodies[over.id]!)) });
       placeTip(x, y);
     } else tip.hidden = true;
     if (was !== hover || wasHull !== hoverHull || wasOver?.kind !== over?.kind || wasOver?.id !== over?.id) draw();
@@ -427,5 +438,14 @@ export function createMapPanel(host: HTMLElement, sector: () => Sector, here: ()
     close: () => (root.hidden = true),
     isOpen: () => !root.hidden,
     draw,
+    refresh(now, moving) {
+      if (root.hidden) return;
+      const t = performance.now();
+      if (now === drawnNow && (moving === drawnMoving || t - drawnAt < 500)) return;
+      drawnNow = now;
+      drawnMoving = moving;
+      drawnAt = t;
+      draw();
+    },
   };
 }

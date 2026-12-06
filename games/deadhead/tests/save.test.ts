@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { say } from '../src/content/text/text.ts';
 import { LETTERS_KEPT, emptyLetters, lettersOut, type DeskLayout } from '../src/ui/desk.ts';
-import { DAY } from '../src/content/tuning.ts';
+import { DAY, LOG_KEEP } from '../src/content/tuning.ts';
+import { LOG_SIZE, logHeight, logLinesAt, logMost, logStep } from '../src/ui/hud.ts';
 import { LAYOUT_KEY, RUN_KEY, deleteRun, loadLayout, loadRun, saveLayout, saveRun, type Store } from '../src/platform/storage.ts';
 import { hashValue } from '../src/sim/hash.ts';
 import { SCHEMA, newGame } from '../src/sim/newGame.ts';
@@ -95,7 +96,7 @@ describe('saves', () => {
 describe("the screen's layout (SPEC 18.2, 18.6)", () => {
   it('starts with the desk laid fresh, the panels folded only in a narrow window, and keeps what is set', () => {
     const store = memoryStore();
-    expect(loadLayout(store, false, 'r1')).toEqual({ left: false, right: false, log: false, crew: false, slip: false, postNote: false, contracts: false, letter: -1, papers: {}, desk: { run: 'r1', things: {}, drawer: false } });
+    expect(loadLayout(store, false, 'r1')).toEqual({ left: false, right: false, log: false, logLines: 3, crew: false, slip: false, postNote: false, contracts: false, letter: -1, papers: {}, desk: { run: 'r1', things: {}, drawer: false } });
     expect(loadLayout(store, true, 'r1')).toMatchObject({ left: true, right: true });
     const l = loadLayout(store, true, 'r1');
     l.right = false;
@@ -182,6 +183,48 @@ describe('her post on the desk (SPEC 18.6)', () => {
     l.desk.things.logbook = { where: 'drawer', x: 1, y: 2, z: 3 };
     saveLayout(store, l);
     expect(loadLayout(store, false, 'r2')).toMatchObject({ left: true, crew: true, slip: false, papers: { logbook: { x: 10, y: 20 } }, desk: { run: 'r2', things: {} } });
+  });
+
+  it('keeps the size she gave the log, and takes a size that makes no sense as the usual one (the user, 2026-12-05)', () => {
+    const store = memoryStore();
+    const l = loadLayout(store, false, 'r1');
+    l.logLines = 11;
+    l.log = true;
+    saveLayout(store, l);
+    // Folded, her size is still kept for when it opens.
+    expect(loadLayout(store, false, 'r1')).toMatchObject({ log: true, logLines: 11 });
+    for (const bad of ['0', '-3', '2.5', '"tall"', String(LOG_KEEP + 1)]) {
+      store.setItem(LAYOUT_KEY, `{"logLines": ${bad}}`);
+      expect(loadLayout(store, false, 'r1').logLines, bad).toBe(LOG_SIZE.usual);
+    }
+  });
+
+  it('the log steps up and down by its arrows, folds from its usual size, and a drag gives whole lines', () => {
+    // As it has always opened: three lines in 124 px.
+    expect(logHeight(LOG_SIZE.usual)).toBe(124);
+    const most = logMost(768);
+    expect(most).toBeGreaterThan(LOG_SIZE.usual);
+    expect(logHeight(most)).toBeLessThanOrEqual(768 * LOG_SIZE.most);
+    // A very tall window: never more lines than are kept; a tiny one: never fewer than it opens to.
+    expect(logMost(10000)).toBe(LOG_KEEP);
+    expect(logMost(100)).toBe(LOG_SIZE.usual);
+    // Up from folded, up, up to the most and no further; down again, and down from the usual size folds it.
+    expect(logStep(0, true, most)).toBe(LOG_SIZE.usual);
+    expect(logStep(LOG_SIZE.usual, true, most)).toBe(LOG_SIZE.usual + LOG_SIZE.step);
+    expect(logStep(most, true, most)).toBe(most);
+    expect(logStep(most - 1, true, most)).toBe(most);
+    expect(logStep(LOG_SIZE.usual + LOG_SIZE.step, false, most)).toBe(LOG_SIZE.usual);
+    expect(logStep(LOG_SIZE.usual + 1, false, most)).toBe(LOG_SIZE.usual);
+    expect(logStep(LOG_SIZE.usual, false, most)).toBe(0);
+    expect(logStep(1, false, most)).toBe(0);
+    // A size dragged to between the steps goes up to the usual size first.
+    expect(logStep(1, true, most)).toBe(LOG_SIZE.usual);
+    // A drag: the lines that fit the height, none (fold it) under half a line, never past the most.
+    for (let n = 1; n <= most; n++) expect(logLinesAt(logHeight(n), most), String(n)).toBe(n);
+    expect(logLinesAt(logHeight(1) - LOG_SIZE.line, most)).toBe(0);
+    expect(logLinesAt(44, most)).toBe(0);
+    expect(logLinesAt(5000, most)).toBe(most);
+    for (const k of ['log.taller', 'log.shorter', 'log.grip', 'fold.log', 'unfold.log']) expect(say(k), k).not.toBe(k);
   });
 
   it('takes a broken layout as the default, field by field', () => {

@@ -28,7 +28,7 @@ import { signFirstJob } from './firstJob.ts';
 import type { ComponentState, GameState, Skill } from './state.ts';
 import { AIR_POINT } from './hazards.ts';
 import { giveQuirks, leaveFinds } from './character.ts';
-import { startFor } from './sector/present.ts';
+import { settleDates, startFor } from './sector/present.ts';
 import { rumourDay } from './rumours.ts';
 import { RUMOUR } from '../content/living.ts';
 
@@ -212,5 +212,6 @@ function makeGame(setup: Setup, given?: Sector): GameState {
   makeHall(s, true);
   // What was going round before she came (SPEC 14.2, M5a): RUMOUR.startDays of talk, dated back.
   for (let d = RUMOUR.startDays; d > 0; d--) rumourDay(s, d);
+  settleDates(s.sector);
   return s;
 }

@@ -16,7 +16,7 @@ import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 import { GOODS } from '../content/goods.ts';
 import { MORTGAGE } from '../content/terms.ts';
 import { say } from '../content/text/text.ts';
-import { DAY } from '../content/tuning.ts';
+import { DAY, HOUR } from '../content/tuning.ts';
 import { calendar } from '../sim/clock.ts';
 import { cargoTons, shipClass } from '../sim/course.ts';
 import { aheadRefused, aheadSum, mortgageTerms, payingHere, payRefused, wireFee } from '../sim/debt.ts';
@@ -673,9 +673,14 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     shown(tab);
   };
 
-  /** What the page shows depends on: the place, the time, the money, the hold, the board, the debt. */
+  /**
+   * What the page shows depends on: the place, the time, the money, the hold, the board, the debt. Of the time only
+   * what is shown: the hour, the started days at the berth, the yard busy or free. Drawn again each step (the clock
+   * runs in port while trouble is outstanding, or hours are passed) every button would be a new one under the
+   * pointer: its hover flickers and a click can fall between two of them.
+   */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}|${s.contacts.map((c) => `${c.note}:${c.trust}${c.burned ? 'b' : ''}`).join(',')}|${s.board.map((j) => j.id).join(',')}|${s.rumours.length}|${s.stories.length}|${barOpen}|${s.wait}|${s.salvage.stripped.length}|${s.mailContracts.map((c) => `${c.id}${c.out ? 'o' : ''}${c.back ? 'b' : ''}${c.missed}`).join(',')}|${s.postNames.map((x) => x.n).join(',')}|${s.mail.length}|${s.shipping.length ? s.shipping[s.shipping.length - 1]!.t : 0}|${gearKey(s)}`;
+    `${tab}|${s.ship.docked}|${Math.floor(s.time / HOUR)}|${Math.ceil((s.time - s.ship.dockedAt) / DAY)}|${s.yardUntil > s.time ? 1 : 0}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}|${s.contacts.map((c) => `${c.note}:${c.trust}${c.burned ? 'b' : ''}`).join(',')}|${s.board.map((j) => j.id).join(',')}|${s.rumours.length}|${s.stories.length}|${barOpen}|${s.wait}|${s.salvage.stripped.length}|${s.mailContracts.map((c) => `${c.id}${c.out ? 'o' : ''}${c.back ? 'b' : ''}${c.missed}`).join(',')}|${s.postNames.map((x) => x.n).join(',')}|${s.mail.length}|${s.shipping.length ? s.shipping[s.shipping.length - 1]!.t : 0}|${gearKey(s)}`;
 
   return {
     root,

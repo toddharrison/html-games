@@ -35,12 +35,31 @@ export interface DeckLayout {
   /** The canvas, CSS pixels. */
   width: number;
   height: number;
+  /** Where the picture behind the decks lies under this view. */
+  back: BackFrame;
+}
+
+/**
+ * The picture behind the decks (SPEC 18.2): sky, a world's limb, a pad, a field. It is laid out for the fitted
+ * view with `pad` pixels to spare on every side, and moves and grows with the ship: drawn `w` by `h` at `scale`
+ * pixels a tile, after a translate to (`x`, `y`) and a scale by `k` (`inBack`).
+ */
+export interface BackFrame {
+  k: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  pad: number;
+  scale: number;
 }
 
 /** Tiles between decks, and of label above each. */
 export const GAP = 2;
 export const LABEL = 1.6;
 export const MIN_SCALE = 6;
+/** Tiles of the picture behind the decks kept past the fitted view's edge (more than the camera's margin). */
+export const BACK_PAD = 3;
 /** The share of the window the fitted decks fill. */
 const PAD = 0.96;
 
@@ -115,6 +134,12 @@ export function fitScale(a: Arrangement, width: number, height: number): number 
 export function layoutAt(a: Arrangement, scale: number, cx: number, cy: number, width: number, height: number): DeckLayout {
   const x = Math.round(width / 2 - cx * scale);
   const y = Math.round(height / 2 - cy * scale);
+  // The fitted view's own corner and tile size: the picture behind is laid out for that, and follows the ship from it.
+  const fit = fitScale(a, width, height);
+  const k = scale / fit;
+  const pad = BACK_PAD * fit;
+  const fx = Math.round(width / 2 - (a.w / 2) * fit);
+  const fy = Math.round(height / 2 - (a.h / 2) * fit);
   return {
     scale,
     arrangement: a.arrangement,
@@ -123,7 +148,17 @@ export function layoutAt(a: Arrangement, scale: number, cx: number, cy: number, 
     label: Math.round(LABEL * scale),
     width,
     height,
+    back: { k, x: x - (fx + pad) * k, y: y - (fy + pad) * k, w: width + 2 * pad, h: height + 2 * pad, pad, scale: fit },
   };
+}
+
+/** Draw in the frame of the picture behind the decks: `draw` works in its own pixels, `b.w` by `b.h`. */
+export function inBack(ctx: Pick<CanvasRenderingContext2D, 'save' | 'translate' | 'scale' | 'restore'>, b: BackFrame, draw: () => void): void {
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.scale(b.k, b.k);
+  draw();
+  ctx.restore();
 }
 
 /** Every deck fitted to the window, centred. */

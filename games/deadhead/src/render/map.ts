@@ -10,6 +10,7 @@ import type { Route } from '../sim/course.ts';
 import { zoneOf } from '../sim/sector/geography.ts';
 import type { Approach, Sector } from '../sim/sector/types.ts';
 import { drawRocks, drawSkyChart, drawStar, drawZone, starSize } from './sky.ts';
+import { drawWorld, ringed, worldRadius } from './worlds.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -612,6 +613,7 @@ export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: nu
     ctx.fill();
   }
   ctx.font = '11px ui-sans-serif, sans-serif';
+  const zoom = Math.min(3, Math.max(1, Math.sqrt(o.view?.k ?? 1)));
   for (const id of sys.bodies) {
     const b = s.bodies[id]!;
     const [x, y] = at(b.x, b.y);
@@ -622,25 +624,22 @@ export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: nu
       ctx.arc(f.cx, f.cy, Math.hypot(x - f.cx, y - f.cy), 0, Math.PI * 2);
       ctx.stroke();
     }
+    // Each world as what it is (SPEC 18.3): seas and land, dunes, craters, ice, embers, a giant's bands. Larger looked at closer.
     const rocks = b.kind !== 'world' && b.kind !== 'moon';
-    const size = b.kind === 'moon' ? 3.5 : b.gas > 0 ? 9 : 6;
-    ctx.fillStyle = rocks ? '#8a8476' : b.quality === 'fair' ? '#6fae6a' : b.quality === 'marginal' ? '#b0a061' : b.gas > 0 ? '#c08a5a' : '#8d7f73';
+    const size = worldRadius(b) * zoom;
+    ctx.fillStyle = '#8a8476';
     if (rocks) drawRocks(ctx, b.kind, b.id, f.cx, f.cy, x, y, sys.star?.stage === 'protostar');
-    else {
-      ctx.beginPath();
-      ctx.arc(x, y, size, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    else drawWorld(ctx, b, x, y, size, f.cx, f.cy);
     if (b.atmosphere) {
       ctx.strokeStyle = 'rgba(150, 200, 255, 0.45)';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = Math.max(1.5, size * 0.22);
       ctx.beginPath();
-      ctx.arc(x, y, size + 3, 0, Math.PI * 2);
+      ctx.arc(x, y, size + 1 + ctx.lineWidth / 2, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.fillStyle = TEXT_DIM;
     ctx.textAlign = 'center';
-    ctx.fillText(b.name, x, y + size + 14);
+    ctx.fillText(b.name, x, y + size * (ringed(b) ? 1.2 : 1) + 14);
   }
   // Beacons: where the lanes leave, named for where they go.
   for (const bc of sys.beacons) {

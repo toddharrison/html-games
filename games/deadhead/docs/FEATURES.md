@@ -2,6 +2,9 @@
 
 What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files below): tag line, what it does, key files, tuning, gotchas. Split from one file at M2 when it passed 300 lines; section numbers are kept, so `FEATURES §28` still means the bot.
 
+## [The build log: each milestone's hand-off notes, goldens, and bot numbers as they were](features/00-build-log.md)
+Moved out of TODO.md on 2026-12-06.
+
 ## [Foundations: the workspace, the guards, state, time, the deck, walking, tasks, the first flight, saves, goldens](features/01-foundations.md)
 §1. Workspace, §2. Guards, §3. RNG and state, §4. Time, the step, and commands, §5. Deck plans and the Dray, §6. Drawing the deck and the screen, §7. Walking, §8. Tasks and stations, §9. The first flight, §10. Saves, §11. Golden replays
 
@@ -45,7 +48,7 @@ What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files b
 §118. The card table, §119. The tests' speed, and a route that depended on the day, §120. Gaming against the law, §121. Her post on the desk
 
 ## [The playtest of 2026-12-05](features/15-playtest-1205.md)
-§122. A talk seen going on, and what was said after, §123. Opening up takes time, §124. Gear handed on, and the locker, §125. Gear sold back, §126. The first job's slip, §127. The chart looked at closer, §128. The ledger aboard, §129. A month in advance, §130. The bar: parties, drinks, an hour's talk, §131. The builder's plate
+§122. A talk seen going on, and what was said after, §123. Opening up takes time, §124. Gear handed on, and the locker, §125. Gear sold back, §126. The first job's slip, §127. The chart looked at closer, §128. The ledger aboard, §129. A month in advance, §130. The bar: parties, drinks, an hour's talk, §131. The builder's plate, §133. The log's size, §134. The desk's books four to a row, §135. What lies behind her follows the camera, §136. The chart kept current, §137. The log scrolls back, §138. An event before any paper, §139. Coming in wakes the ship, §140. The hull the lender offers, and her price, §141. Papers drawn again only when they change, §142. The inspectors walk the cargo, §143. Standing room, §144. The watch stands down in port, §145. The worlds on the chart, §146. The clerk reads ahead, §147. A lender's lot, §148. The last year's record dated to the start
 
 ## [The band](features/16-music.md)
 §132. The band and its tunes

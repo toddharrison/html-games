@@ -21,8 +21,8 @@ export const GOLDENS: Golden[] = [
     // The first job (SPEC 4.5): plot the course for the contract's port, cast off at the helm, lapse, the drive's
     // fault, walk down by the racks for a spare and repair it, back to the helm, lapse to the dock, customs (the declaration signed
     // with everything ticked, and the inspectors who look at a new master's first cargo), and ashore through the
-    // airlock, where the cargo is signed for and its receipt signed into the shoebox. The captain, never relieved at the helm, drops asleep on the way and sleeps
-    // through the docking. The run is on the preset form, so its sector is the default 200 years.
+    // airlock, where the cargo is signed for and its receipt signed into the shoebox. The captain, never relieved at the helm, comes in worn out.
+    // The run is on the preset form, so its sector is the default 200 years.
     name: 'first job at the helm',
     seed: 'golden-1',
     ticks: 3197,
@@ -43,10 +43,11 @@ export const GOLDENS: Golden[] = [
     stateHash: 'ad3f7745',
   },
   {
-    // The same trip left to the autopilot: the captain walks to the mess once she is under way.
+    // The same trip left to the autopilot: the captain walks to the mess once she is under way, drops asleep
+    // where she stands on the approach, and is woken by coming in (SPEC 10.6).
     name: 'first job on the autopilot',
     seed: 'golden-1',
-    ticks: 2761,
+    ticks: 3239,
     to: 3,
     commands: [
       { at: 0, cmd: { c: 'speed', speed: 2 } },
@@ -58,10 +59,10 @@ export const GOLDENS: Golden[] = [
       { at: 817, cmd: { c: 'repair', who: 1, component: 'drive' } },
       { at: 1730, cmd: { c: 'pace', pace: 'lapse' } },
       { at: 2552, cmd: { c: 'declare', goods: ['ice'], answer: 'comply' } },
-      { at: 2760, cmd: { c: 'man', who: 1, station: 'lock' } },
-      { at: 2761, cmd: { c: 'signDelivery' } },
+      { at: 3019, cmd: { c: 'man', who: 1, station: 'lock' } },
+      { at: 3239, cmd: { c: 'signDelivery' } },
     ],
-    stateHash: '4b1f7dbc',
+    stateHash: 'ca88443d',
   },
 ];
 

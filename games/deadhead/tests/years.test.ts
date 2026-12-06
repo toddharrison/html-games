@@ -46,8 +46,8 @@ describe('the yearly rules in play (SPEC 6.9.9)', () => {
   });
 
   it('is the same every time', { timeout: 120_000 }, () => {
-    const a = game('tour-76');
-    const b = game('tour-76');
+    const a = game('tour-361');
+    const b = game('tour-361');
     years(a, 3);
     years(b, 3);
     expect(hashValue(a.sector.chronicle)).toBe(hashValue(b.sector.chronicle));

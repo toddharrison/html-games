@@ -917,7 +917,8 @@ export interface Walker {
  * The declaration at a berth and the inspection it may bring (SPEC 13.4, 13.5). `declare`: the customs declaration
  * waits to be signed (at every berth under a government's customs). Signed, customs waves her through unless
  * `check`; checked, `called`: they mean to come aboard, and wait for an answer. `search`: the inspectors are aboard,
- * walking `stops` (tiles; -1 for the open hold) in turn, each looked at for `look` ds; then `leave`. What they find
+ * walking `stops` in turn (a compartment's index; -1 the open hold's look, at its deepest stack; `-2 - n` a glance
+ * at stack `n` on the way in), each looked at for `look` ds; then `leave`. What they find
  * is gathered, and the notice laid when they go.
  */
 export interface Inspection {

@@ -2,6 +2,29 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-05: the evening's playtest (the user)
+
+| Decision | SPEC |
+|---|---|
+| **What lies behind the ship pans and zooms with her** (the user: "the background is not panned and scaled with the ship in the main view"): sky, a world's limb, pad, field, dust, the stars going by | 18.2 |
+| **An open chart is kept current** (the user: "plotting a course requires a refresh to show the course on the map") | 18.3 |
+| **The log scrolls back** (the user: "the log bottom panel should be scrollable") | 18.2 |
+| **An event is answered before any paper**, and its slip lies over them (the declaration could not be signed with a harbour fee's slip under it) | 14.1 |
+| **Coming in wakes the ship** (the user: "i should wake when we get to port") | 10.6 |
+| *Provisional:* she wakes as tired as she was and no hours pass; nobody drops asleep in port; the bots sleep a worn-out captain off at the dock office once a call, as the docking used to | 10.6, 17.7 |
+| **The lender offers a hull of 20 to 45 years where it has one; any other is priced by her condition, up or down** (the user, answering Q76: "follow your recommendation, offer a hull of 20 to 45 years where it has one. otherwise, we should look at the asking price from the lender. based on the condition of the ship we should change the price, up or down") | 8.11 |
+| *Provisional:* priced only when it has none of those years (a hull of the usual years is 100,000 whatever her survey); 1,000 marks a point of mean condition from 72, to the nearest 500, 60% to 130%; the monthly minimum stays 3,000 | 8.11, 7.3 |
+| **The port's papers are drawn again only when what they show changes** (the user: "buttons flicker when i hover over them"): they were drawn again every step while the clock ran in port | 18.3 |
+
+## 2026-12-05: the log's size, the shelf four to a row (the user)
+
+| Decision | SPEC |
+|---|---|
+| **The log expands and contracts** (the user: "i should be able to expand and contract the log panel on the bottom") | 18.2, 18.3 |
+| *Provisional:* arrows at its head step it four lines at a time and fold it from its usual three; a grip on its top edge drags it to whole lines; half the window at most; the one fold button it had is gone (the down arrow does it) | 18.2 |
+| **The desk's books stand four to a row** (the user: "make the icons in the desk 4 wide instead of 3") | 18.6 |
+| *Provisional:* the desk is 22 px wider for it (212), and a book's name a size smaller, on two lines if it is two words; a window under 900 px keeps three | 18.6 |
+
 ## 2026-12-05: the band (the user: "create some simple background western style music")
 
 | Decision | SPEC |

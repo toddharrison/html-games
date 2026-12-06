@@ -67,10 +67,13 @@ describe('a trip', () => {
     expect(s.course).toBeNull();
     const fuel = s.ship.fuel;
     const t0 = s.time;
+    // Two hours from a station's berth; longer up through air or off the ground (SPEC 10.2), by the port she is at.
+    const cast = s.flight.stageLeft;
+    expect(cast).toBeGreaterThanOrEqual(DOCKING_DS);
     applyCommand(s, { c: 'pace', pace: 'lapse' });
     while (s.flight.stage === 'undock') step(s);
-    expect(s.time - t0).toBeGreaterThanOrEqual(DOCKING_DS);
-    expect(s.time - t0).toBeLessThan(DOCKING_DS + 2 * 600);
+    expect(s.time - t0).toBeGreaterThanOrEqual(cast);
+    expect(s.time - t0).toBeLessThan(cast + 2 * 600);
     expect(s.ship.fuel).toBe(fuel);
     // Changing the burn wants someone at the helm.
     applyCommand(s, { c: 'pause', on: false });

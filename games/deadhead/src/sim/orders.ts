@@ -12,7 +12,8 @@ import { canStand, index, inside, nodeAt, tileAt, type Plan } from './deck.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import { AIR_POINT, airAt, doorShut, douseSpot, fireAt, nearestFire } from './hazards.ts';
 import { findPath, pathCost } from './path.ts';
-import { sendTo } from './walk.ts';
+import { halt, sendTo } from './walk.ts';
+import { freeNear, heldBy } from './standing.ts';
 import { addLog } from './log.ts';
 import { say } from './banter.ts';
 import { chance } from './rng.ts';
@@ -45,6 +46,25 @@ export function takesOrder(s: GameState, p: Person): boolean {
   }
   p.dozing = false;
   return true;
+}
+
+/**
+ * In port the watch bill is done with (SPEC 10.3; the user, 2026-12-05): each hand leaves what the bill had them
+ * at (a station, a bunk, the bench, the beasts) and, with nothing else to do, goes back to their post. An order
+ * holds, and so does work on a fault; someone dropped asleep stays down.
+ */
+export function standDown(s: GameState): void {
+  let any = false;
+  for (const p of crewOf(s)) {
+    const t = p.task;
+    if (!t || t.ordered || p.dozing) continue;
+    if (t.kind !== 'man' && t.kind !== 'tend' && t.kind !== 'make' && !(t.kind === 'maintain' && t.until < 0)) continue;
+    if (t.kind === 'man' && t.station === p.crew!.post && t.spot === undefined) continue;
+    p.task = null;
+    halt(p);
+    any = true;
+  }
+  if (any) addLog(s, 'log.stoodDown');
 }
 
 /** Is this fault their trade (SPEC 9.4)? Mechanics at a working hand's level. */
@@ -82,7 +102,11 @@ export function crewStep(s: GameState, plan: Plan): void {
     // Idle with no plan driving them: back to their post (SPEC 9.4), unless it is in a room on fire or losing its air.
     const post = stationSpot(plan, c.post);
     if (!p.task && p.path.length === 0 && !p.dozing && !(s.plan && !s.plan.broken && s.clock.pace === 'lapse') && post && safeAt(s, plan, post)) {
-      giveTask(plan, p, { kind: 'man', station: c.post, doing: false });
+      // Someone else at work there (the captain at the helm): they stand by beside it (SPEC 9.1).
+      if (heldBy(s, post, p)) {
+        const near = freeNear(s, plan, post, p);
+        if (near.deck !== p.at.deck || near.x !== p.at.x || near.y !== p.at.y) sendTo(plan, p, near);
+      } else giveTask(plan, p, { kind: 'man', station: c.post, doing: false });
     }
   }
 }

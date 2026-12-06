@@ -15,7 +15,7 @@ import type { GameState } from '../sim/state.ts';
 import { driveThrust, perf } from '../sim/upkeep.ts';
 import { drawDeepSky, flicker } from './atmosphere.ts';
 import { frontOf, outwardOf } from './fixtures.ts';
-import type { DeckLayout } from './layout.ts';
+import { inBack, type DeckLayout } from './layout.ts';
 import { rand3, seedOf } from './noise.ts';
 import * as P from './palette.ts';
 import type { SkyLook } from './sky.ts';
@@ -510,55 +510,59 @@ export function createStarfield(): (ctx: Ctx, layout: DeckLayout, seed: number, 
     last = now;
     pace += (speed - pace) * Math.min(1, dt * 1.5);
     gone += dt * pace;
-    const W = layout.width;
-    const H = layout.height;
-    // The far sky stands still behind the stars going by: painted once a window and a ship.
-    const k = ctx.getTransform().a;
-    const key = `${W}x${H}@${k}/${seed}`;
+    // Her surroundings: laid out in the frame behind the decks, so they pan and zoom with her (SPEC 18.2).
+    const back = layout.back;
+    const W = back.w;
+    const H = back.h;
+    // The far sky stands still behind the stars going by: painted once a window, a ship, and a view.
+    const dpr = ctx.getTransform().a;
+    const key = `${layout.width}x${layout.height}@${dpr}/${seed}/${back.k}/${back.x},${back.y}`;
     if (key !== farKey && typeof document !== 'undefined') {
       farKey = key;
       far ??= document.createElement('canvas');
-      far.width = Math.round(W * k);
-      far.height = Math.round(H * k);
+      far.width = Math.round(layout.width * dpr);
+      far.height = Math.round(layout.height * dpr);
       const fc = far.getContext('2d')!;
-      fc.setTransform(k, 0, 0, k, 0, 0);
+      fc.setTransform(dpr * back.k, 0, 0, dpr * back.k, dpr * back.x, dpr * back.y);
       drawDeepSky(fc, W, H, seed);
     }
-    if (far) ctx.drawImage(far, 0, 0, W, H);
+    if (far) ctx.drawImage(far, 0, 0, layout.width, layout.height);
     else {
       ctx.fillStyle = P.SPACE;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(0, 0, layout.width, layout.height);
     }
-    // The sky she is in (SPEC 5.10.6): the near star's light from off the bow, a nebula's glow, a dark cloud's dimming.
-    if (look?.star) {
-      const g = ctx.createRadialGradient(W * 0.1, -H * 0.1, 0, W * 0.1, -H * 0.1, Math.max(W, H) * 0.9);
-      g.addColorStop(0, `rgba(${look.star}, ${look.starlight})`);
-      g.addColorStop(1, `rgba(${look.star}, 0)`);
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    }
-    if (look?.tint) {
-      const g = ctx.createRadialGradient(W * 0.75, H * 0.6, 0, W * 0.75, H * 0.6, Math.max(W, H) * 0.8);
-      g.addColorStop(0, `rgba(${look.tint}, ${0.4 * look.strength})`);
-      g.addColorStop(0.6, `rgba(${look.tint}, ${0.2 * look.strength})`);
-      g.addColorStop(1, `rgba(${look.tint}, ${0.08 * look.strength})`);
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    }
-    const seen = 1 - 0.8 * (look?.dim ?? 0);
-    const n = Math.floor(((W * H) / 7000) * seen);
-    for (let i = 0; i < n; i++) {
-      const depth = rand3(seed, i, 1, 5);
-      const near = depth < 0.15 ? 3 : depth < 0.45 ? 2 : 1;
-      const v = near * near * 60;
-      const x = rand3(seed, i, 1, 1) * W;
-      const y = (((rand3(seed, i, 1, 2) * H + gone * v) % H) + H) % H;
-      const r = near === 3 ? 1.3 : near === 2 ? 0.9 : 0.6;
-      const streak = Math.min(18, pace * v * 0.04);
-      ctx.globalAlpha = (0.25 + near * 0.2) * seen;
-      ctx.fillStyle = near === 3 ? (look?.tint && i % 3 === 0 ? `rgb(${look.tint})` : '#dfe6f2') : P.SPACE_DUST;
-      ctx.fillRect(x, y - streak, r, r + streak);
-    }
-    ctx.globalAlpha = 1;
+    inBack(ctx, back, () => {
+      // The sky she is in (SPEC 5.10.6): the near star's light from off the bow, a nebula's glow, a dark cloud's dimming.
+      if (look?.star) {
+        const g = ctx.createRadialGradient(W * 0.1, -H * 0.1, 0, W * 0.1, -H * 0.1, Math.max(W, H) * 0.9);
+        g.addColorStop(0, `rgba(${look.star}, ${look.starlight})`);
+        g.addColorStop(1, `rgba(${look.star}, 0)`);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      }
+      if (look?.tint) {
+        const g = ctx.createRadialGradient(W * 0.75, H * 0.6, 0, W * 0.75, H * 0.6, Math.max(W, H) * 0.8);
+        g.addColorStop(0, `rgba(${look.tint}, ${0.4 * look.strength})`);
+        g.addColorStop(0.6, `rgba(${look.tint}, ${0.2 * look.strength})`);
+        g.addColorStop(1, `rgba(${look.tint}, ${0.08 * look.strength})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      }
+      const seen = 1 - 0.8 * (look?.dim ?? 0);
+      const n = Math.floor(((W * H) / 7000) * seen);
+      for (let i = 0; i < n; i++) {
+        const depth = rand3(seed, i, 1, 5);
+        const near = depth < 0.15 ? 3 : depth < 0.45 ? 2 : 1;
+        const v = near * near * 60;
+        const x = rand3(seed, i, 1, 1) * W;
+        const y = (((rand3(seed, i, 1, 2) * H + gone * v) % H) + H) % H;
+        const r = near === 3 ? 1.3 : near === 2 ? 0.9 : 0.6;
+        const streak = Math.min(18, pace * v * 0.04);
+        ctx.globalAlpha = (0.25 + near * 0.2) * seen;
+        ctx.fillStyle = near === 3 ? (look?.tint && i % 3 === 0 ? `rgb(${look.tint})` : '#dfe6f2') : P.SPACE_DUST;
+        ctx.fillRect(x, y - streak, r, r + streak);
+      }
+      ctx.globalAlpha = 1;
+    });
   };
 }

@@ -11,16 +11,16 @@ import { say } from '../content/text/text.ts';
 import type { Band } from '../content/tuning.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 import { GRADES, MEDICAL, RACKS } from '../content/upkeep.ts';
-import { MAIL } from '../content/mail.ts';
 import { fixtureBox, fixtureCells, index, inside, isHull, tileAt, type Plan, type TileKind } from '../sim/deck.ts';
 import { shipClass } from '../sim/course.ts';
 import { band } from '../sim/ship.ts';
 import type { GameState } from '../sim/state.ts';
+import { mailAboard, openHold } from '../sim/stowage.ts';
 import { drawDeepSky, drawField, drawLimb, lampLight, lightsOf, limbKey, limbOf, shadeFloor, type Lights, type Limb } from './atmosphere.ts';
 import { drawBay, drawStowed, stowage, units, type Quarter, type Unit } from './cargo.ts';
 import { FUEL_STEPS, MEDICAL_SLOTS, RATION_STEPS, stocking, type Stock, type Supplies } from './supplies.ts';
 import { drawFixture, frontOf, outwardOf, stripes } from './fixtures.ts';
-import type { DeckLayout } from './layout.ts';
+import { inBack, type BackFrame, type DeckLayout } from './layout.ts';
 import { rand3, seedOf } from './noise.ts';
 import * as P from './palette.ts';
 
@@ -76,23 +76,6 @@ function supplies(s: GameState): Supplies {
   };
 }
 
-/** The mail aboard by its post's government, in the order it came aboard, tons by `MAIL.perTon`. */
-function mailAboard(s: GameState): { post: number; tons: number }[] {
-  const out: { post: number; tons: number }[] = [];
-  for (const b of s.ship.mail) {
-    const post = s.sector.places[b.from]?.owner ?? -1;
-    const x = out.find((m) => m.post === post);
-    if (x) x.tons += b.n / MAIL.perTon;
-    else out.push({ post, tons: b.n / MAIL.perTon });
-  }
-  return out;
-}
-
-/** The lots in the open hold: not those in a hidden compartment. */
-function openHold(s: GameState): { good: Good; tons: number }[] {
-  return s.ship.cargo.filter((l) => l.hidden === undefined);
-}
-
 /** What the still layer depends on: when this changes, redraw it. */
 export function deckKey(s: GameState, layout: DeckLayout, backdrop: Backdrop = 'space'): string {
   const parts = s.ship.components.map((c) => `${c.id}:${band(c.condition)}:${c.patches}`).join(',');
@@ -116,24 +99,34 @@ export function drawDecks(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLo
   const stowed = stowage(plan, look.cargo, look.hold, look.mail);
   const unitOf = units(plan, stowed, seed);
   const stock = stocking(plan, look.supplies);
-  if (backdrop === 'space') {
-    drawDeepSky(ctx, layout.width, layout.height, seed);
-    if (limb) drawLimb(ctx, layout.width, layout.height, limb);
-  } else if (backdrop === 'ground') drawGround(ctx, layout, seed);
-  else if (backdrop === 'field') drawField(ctx, layout, seed);
-  else ctx.clearRect(0, 0, layout.width, layout.height);
+  // What lies behind is the ship's surroundings: it pans and zooms with her (SPEC 18.2).
+  const b = layout.back;
+  if (backdrop === 'clear') ctx.clearRect(0, 0, layout.width, layout.height);
+  else {
+    inBack(ctx, b, () => {
+      if (backdrop === 'space') {
+        drawDeepSky(ctx, b.w, b.h, seed);
+        // The world under her keeps its place in the fitted view.
+        ctx.translate(b.pad, b.pad);
+        if (limb) drawLimb(ctx, layout.width, layout.height, limb);
+      } else if (backdrop === 'ground') drawGround(ctx, b, seed);
+      else drawField(ctx, b, seed);
+    });
+  }
   const down = backdrop === 'ground' || backdrop === 'field';
   for (let d = 0; d < plan.decks; d++) drawDeck(ctx, plan, layout, look, d, seed, stowed, stock, unitOf, down);
 }
 
 /** A landing pad (SPEC 4.2): poured slabs with seams, scorch under where bells fire, painted lines, grit. */
-function drawGround(ctx: Ctx, layout: DeckLayout, seed: number): void {
-  const S = layout.scale;
+function drawGround(ctx: Ctx, b: BackFrame, seed: number): void {
+  const S = b.scale;
+  const W = b.w;
+  const H = b.h;
   ctx.fillStyle = '#4a463f';
-  ctx.fillRect(0, 0, layout.width, layout.height);
+  ctx.fillRect(0, 0, W, H);
   const slab = S * 6;
-  for (let y = 0; y < layout.height; y += slab) {
-    for (let x = 0; x < layout.width; x += slab) {
+  for (let y = 0; y < H; y += slab) {
+    for (let x = 0; x < W; x += slab) {
       const v = rand3(seed, Math.floor(x / slab), Math.floor(y / slab), 90);
       ctx.fillStyle = `rgba(${v < 0.5 ? '0,0,0' : '255,240,220'}, ${0.03 + v * 0.05})`;
       ctx.fillRect(x, y, slab, slab);
@@ -142,26 +135,26 @@ function drawGround(ctx: Ctx, layout: DeckLayout, seed: number): void {
   ctx.strokeStyle = 'rgba(20, 18, 14, 0.5)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let x = 0; x <= layout.width; x += slab) {
+  for (let x = 0; x <= W; x += slab) {
     ctx.moveTo(x + 0.5, 0);
-    ctx.lineTo(x + 0.5, layout.height);
+    ctx.lineTo(x + 0.5, H);
   }
-  for (let y = 0; y <= layout.height; y += slab) {
+  for (let y = 0; y <= H; y += slab) {
     ctx.moveTo(0, y + 0.5);
-    ctx.lineTo(layout.width, y + 0.5);
+    ctx.lineTo(W, y + 0.5);
   }
   ctx.stroke();
   // Grit and stains.
-  const n = Math.floor((layout.width * layout.height) / 900);
+  const n = Math.floor((W * H) / 900);
   for (let i = 0; i < n; i++) {
-    const x = rand3(seed, i, 2, 1) * layout.width;
-    const y = rand3(seed, i, 2, 2) * layout.height;
+    const x = rand3(seed, i, 2, 1) * W;
+    const y = rand3(seed, i, 2, 2) * H;
     ctx.fillStyle = rand3(seed, i, 2, 3) < 0.5 ? 'rgba(0,0,0,0.25)' : 'rgba(200,190,170,0.18)';
     ctx.fillRect(x, y, 1.2, 1.2);
   }
   for (let i = 0; i < 6; i++) {
-    const x = rand3(seed, i, 3, 1) * layout.width;
-    const y = rand3(seed, i, 3, 2) * layout.height;
+    const x = rand3(seed, i, 3, 1) * W;
+    const y = rand3(seed, i, 3, 2) * H;
     const r = S * (2 + rand3(seed, i, 3, 3) * 4);
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, 'rgba(20, 14, 8, 0.35)');
@@ -173,7 +166,7 @@ function drawGround(ctx: Ctx, layout: DeckLayout, seed: number): void {
   ctx.strokeStyle = 'rgba(201, 162, 39, 0.35)';
   ctx.lineWidth = Math.max(2, S * 0.2);
   ctx.setLineDash([S * 1.2, S * 0.8]);
-  ctx.strokeRect(S * 2, S * 2, layout.width - S * 4, layout.height - S * 4);
+  ctx.strokeRect(b.pad + S * 2, b.pad + S * 2, W - b.pad * 2 - S * 4, H - b.pad * 2 - S * 4);
   ctx.setLineDash([]);
 }
 

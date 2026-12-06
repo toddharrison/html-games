@@ -7,7 +7,8 @@ import { denied } from '../src/content/deny.ts';
 import { hashValue } from '../src/sim/hash.ts';
 import { isqrt, segmentsCross } from '../src/sim/math.ts';
 import { DEFAULT_FORM, beginGeneration, generateSector, stepGeneration } from '../src/sim/sector/generate.ts';
-import { validate } from '../src/sim/sector/present.ts';
+import { SHIP_PRICE, START_HULL } from '../src/content/sector.ts';
+import { surveyPrice, validate } from '../src/sim/sector/present.ts';
 import { describe as describePort, findByName, keyEntries, life, tell, why } from '../src/sim/sector/tell.ts';
 import type { Sector, SectorForm } from '../src/sim/sector/types.ts';
 import { record, type World } from '../src/sim/sector/world.ts';
@@ -151,4 +152,43 @@ describe('a full-length sector (SPEC 5.2.7, 5.7)', () => {
       expect(part.causes.length).toBeGreaterThan(0);
     }
   });
+});
+
+// The hull a lender offers (SPEC 8.11; the user, 2026-12-05): one of the usual years where it has one, at the
+// price on its books; any other priced up or down by her survey.
+describe('the hull the lender offers', () => {
+  const parts = (condition: number) => Array.from({ length: 17 }, () => ({ condition }));
+
+  it('prices a hull outside the usual years by her survey, in whole steps, within its bounds', () => {
+    const { usual, perPoint, round, least, most } = START_HULL;
+    expect(surveyPrice(parts(usual))).toBe(SHIP_PRICE);
+    expect(surveyPrice(parts(usual + 10))).toBe(SHIP_PRICE + 10 * perPoint);
+    expect(surveyPrice(parts(usual - 15))).toBe(SHIP_PRICE - 15 * perPoint);
+    expect(surveyPrice(parts(usual + 3)) % round).toBe(0);
+    expect(surveyPrice(parts(0))).toBe((SHIP_PRICE * least) / 100);
+    expect(surveyPrice([...parts(100), ...parts(100)])).toBeLessThanOrEqual((SHIP_PRICE * most) / 100);
+  });
+
+  it('is of the usual years at the usual price, or priced by her survey', () => {
+    let usualYears = 0;
+    for (let i = 1; i <= 12; i++) {
+      const s = generateSector(`hull-${i}`, { size: 'standard', settled: 'standard', years: 200, temper: 'mixed', start: 'asLeft' });
+      const st = s.start!;
+      const age = s.year - s.ships[st.ship]!.built;
+      const inYears = age >= START_HULL.youngest && age <= START_HULL.oldest;
+      if (inYears) {
+        usualYears++;
+        expect(st.price).toBe(SHIP_PRICE);
+      } else {
+        expect(st.price).toBe(surveyPrice(st.parts));
+        // Younger than the usual she surveys better and costs more; older, worse and less.
+        if (age < START_HULL.youngest) expect(st.price).toBeGreaterThan(SHIP_PRICE);
+        else expect(st.price).toBeLessThan(SHIP_PRICE);
+        // And the lender had no hull of the usual years to offer instead.
+        const others = s.ships.filter((x) => x.lost < 0 && x.cls === 'dray' && x.owner === s.ships[st.ship]!.owner && x.at === s.ships[st.ship]!.at);
+        expect(others.every((x) => s.year - x.built < START_HULL.youngest || s.year - x.built > START_HULL.oldest)).toBe(true);
+      }
+    }
+    expect(usualYears).toBeGreaterThan(0);
+  }, 60000);
 });

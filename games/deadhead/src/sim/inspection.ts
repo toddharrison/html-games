@@ -32,8 +32,10 @@ import { getPlan } from './plans.ts';
 import { nextInt } from './rng.ts';
 import type { Government } from './sector/types.ts';
 import type { Charge, Contact, GameState, Inspection, Node, Walker } from './state.ts';
+import { holdStands, panelStand } from './stowage.ts';
 import { stationSpot } from './tasks.ts';
-import { sendTo, walk } from './walk.ts';
+import { walk } from './walk.ts';
+import { sendNear } from './standing.ts';
 
 /** The chance (percent) of a check at a berth (or by a patrol, M4b) of `place`: strictness and her standing (hidden by a forged registry). Wanted: certain. */
 export function customsChance(s: GameState, g: Government, place = s.ship.docked!): number {
@@ -221,26 +223,46 @@ export function declare(s: GameState, goods: readonly Good[], answer: 'sign' | '
   const lock = plan.fixtures.find((f) => f.kind === 'lock');
   const start = (lock && stationSpot(plan, lock.id)) || plan.start;
   i.party = Array.from({ length: INSPECTORS.party }, () => ({ at: { ...start }, path: [], along: 0 }));
-  i.stops = [-1, ...s.ship.compartments.map((_, k) => k)];
+  // The open hold by its stacks, from the doors in (a glance at each, `-2 - band`), the look and its verdict at
+  // the deepest (`-1`); then the panels along the hold's sides, a compartment each.
+  const stacks = holdStands(s, plan).length;
+  i.stops = [...Array.from({ length: Math.max(0, stacks - 1) }, (_, k) => -2 - (stacks - 1 - k)), -1, ...s.ship.compartments.map((_, k) => k)];
   i.stage = 'search';
   i.stop = 0;
   i.look = 0;
-  goTo(plan, i, stopTile(s, plan, i.stops[0]!, start));
+  goToStop(s, plan, i, start);
   return true;
 }
 
-/** The tile an inspector stands on to look at a stop: the tie-downs (a compartment behind them), else the lock. */
-function stopTile(_s: GameState, plan: Plan, _stop: number, fallback: Node): Node {
+/**
+ * The tile an inspector stands on to look at a stop (SPEC 13.4): a stack in the open hold (`-2 - band`, or `-1`
+ * for the deepest), the hold's side by a compartment's panels, and failing those the tie-downs, else `fallback`.
+ */
+function stopTile(s: GameState, plan: Plan, stop: number, fallback: Node): Node {
   const t = tieDowns(plan);
-  return (t && stationSpot(plan, t)) || fallback;
+  const usual = (t && stationSpot(plan, t)) || fallback;
+  if (stop >= 0) return panelStand(plan, stop) ?? usual;
+  const stands = holdStands(s, plan);
+  return stands[stop === -1 ? 0 : -2 - stop] ?? stands[0] ?? usual;
 }
 
-/** The party walks to `to`, the second a tile behind (it stands where it can). */
-function goTo(plan: Plan, i: Inspection, to: Node): void {
+/**
+ * The party walks to the stop it is at. One looks at it; the other goes on to the next stack if there is one
+ * (they work the hold between them), else stands beside. Nobody stops on a tile somebody else has (SPEC 9.1).
+ */
+function goToStop(s: GameState, plan: Plan, i: Inspection, fallback: Node): void {
+  const stop = i.stops[i.stop]!;
+  const to = stopTile(s, plan, stop, fallback);
+  const next = i.stops[i.stop + 1];
+  const other = stop < 0 && next !== undefined && next < 0 ? stopTile(s, plan, next, fallback) : to;
   i.party.forEach((w, k) => {
-    if (!sendTo(plan, w, to)) return;
-    if (k > 0 && w.path.length > 1) w.path.pop();
+    if (!sendNear(s, plan, w, k > 0 ? other : to)) sendNear(s, plan, w, fallback);
   });
+}
+
+/** The party walks to `to`, the second to the free tile nearest it. */
+function goTo(s: GameState, plan: Plan, i: Inspection, to: Node): void {
+  for (const w of i.party) sendNear(s, plan, w, to);
 }
 
 const still = (w: Walker) => w.path.length === 0;
@@ -256,16 +278,18 @@ export function inspectionStep(s: GameState, plan: Plan, dt: number): void {
     return;
   }
   i.look += dt;
-  if (i.look < INSPECTORS.look * 10) return;
-  lookAt(s, i.stops[i.stop]!, false);
+  const stop = i.stops[i.stop]!;
+  // A stack on the way in gets a glance; the last of the hold, and a compartment's panels, the look.
+  if (i.look < (stop < -1 ? INSPECTORS.glance : INSPECTORS.look) * 10) return;
+  if (stop >= -1) lookAt(s, stop, false);
   i.stop++;
   i.look = 0;
   const lock = plan.fixtures.find((f) => f.kind === 'lock');
   const start = (lock && stationSpot(plan, lock.id)) || plan.start;
   if (i.stop >= i.stops.length) {
     i.stage = 'leave';
-    goTo(plan, i, start);
-  } else goTo(plan, i, stopTile(s, plan, i.stops[i.stop]!, start));
+    goTo(s, plan, i, start);
+  } else goToStop(s, plan, i, start);
 }
 
 /** The chance a compartment is found (SPEC 13.4): thoroughness against concealment. */

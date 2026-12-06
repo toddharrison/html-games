@@ -30,7 +30,7 @@ const card = (rank: number, suit = 0) => suit * CARDS.ranks + rank - 1;
 const hand = (...ranks: number[]) => ranks.map((r, i) => card(r, i));
 
 const game = (money = 5000): GameState => {
-  const s = newGame('tour-76');
+  const s = newGame('tour-361');
   s.money = money;
   return s;
 };
@@ -485,7 +485,7 @@ describe('a sitting (SPEC 7.7)', () => {
 });
 
 describe('where gaming is against the law (SPEC 7.7)', () => {
-  /** A game with her berthed at a port whose government has shut the card tables (tour-76 has two such). */
+  /** A game with her berthed at a port whose government has shut the card tables (tour-361 has two such). */
   const dry = (money = 5000): GameState => {
     const s = game(money);
     const place = s.sector.places.find((p) => gamingBanned(s, p.id) && portOf(s, p.id)!.size >= 1)!;
@@ -791,7 +791,7 @@ describe('where gaming is against the law (SPEC 7.7)', () => {
   it('is played through commands, ashore', () => {
     informer(0);
     // Ashore in a junta's back room, by commands (the `backgame` scene).
-    const s = playScene('backgame', 'tour-121').state;
+    const s = playScene('backgame', 'tour-372').state;
     expect(applyCommand(s, { c: 'lookOver' })).toBe(false);
     expect(applyCommand(s, { c: 'raid', answer: 'quiet' })).toBe(false);
     expect(applyCommand(s, { c: 'table', stake: 10 })).toBe(true);

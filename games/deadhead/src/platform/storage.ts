@@ -5,7 +5,8 @@
 
 import type { Camera } from '../render/camera.ts';
 import { DESK_ITEMS, THINGS, WHERES, type Thing } from '../ui/desk.ts';
-import type { Layout } from '../ui/hud.ts';
+import { LOG_KEEP } from '../content/tuning.ts';
+import { LOG_SIZE, type Layout } from '../ui/hud.ts';
 import { decodeSave, encodeSave, type Loaded } from '../sim/save.ts';
 import { withHelp, type Setup } from '../sim/setup.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
@@ -114,12 +115,13 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 
 /** The layout kept, or the default: a narrow window starts with both panels folded; a new run, the desk laid fresh. */
 export function loadLayout(store: Store | null, narrow: boolean, run: string): Layout {
-  const l: Layout = { left: narrow, right: narrow, log: false, crew: false, slip: false, postNote: false, contracts: false, letter: -1, papers: {}, desk: { run, things: {}, drawer: false } };
+  const l: Layout = { left: narrow, right: narrow, log: false, logLines: LOG_SIZE.usual, crew: false, slip: false, postNote: false, contracts: false, letter: -1, papers: {}, desk: { run, things: {}, drawer: false } };
   try {
     const text = store?.getItem(LAYOUT_KEY);
     if (!text) return l;
     const r = JSON.parse(text) as Partial<Layout>;
     for (const k of ['left', 'right', 'log', 'crew'] as const) if (typeof r[k] === 'boolean') l[k] = r[k];
+    if (Number.isInteger(r.logLines) && r.logLines! >= 1 && r.logLines! <= LOG_KEEP) l.logLines = r.logLines!;
     for (const item of [...DESK_ITEMS, 'letter'] as const) {
       const p = r.papers?.[item];
       if (p && num(p.x) && num(p.y)) l.papers[item] = { x: p.x, y: p.y };

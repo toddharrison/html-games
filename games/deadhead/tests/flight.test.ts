@@ -69,7 +69,9 @@ describe('the first flight', () => {
   });
 
   it('wears the drive as it runs', () => {
-    expect(part(helm.state, 'drive').condition).toBeLessThan(part(newGame('flight-24'), 'drive').condition);
+    // The part the first job's fault was on has been repaired, and stands better than it began: the reactor then.
+    const id = part(helm.state, 'drive').patches > 0 ? 'reactor' : 'drive';
+    expect(part(helm.state, id).condition).toBeLessThan(part(newGame('flight-24'), id).condition);
   });
 });
 

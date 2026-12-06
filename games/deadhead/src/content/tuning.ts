@@ -22,6 +22,8 @@ export const MAX_STEPS_PER_FRAME = 8;
 
 /** SPEC 9.1 (tuning): walking pace, 1.5 m/s, as millimetres per ds. */
 export const WALK_MM_PER_DS = 150;
+/** SPEC 9.1: how far (tiles) someone sent to a taken tile looks for a free one to stand on instead. */
+export const STAND = { reach: 6 };
 /** Path costs in millimetres: a tile across, and a tile diagonally (1414 = 1000 x root 2, rounded). */
 export const STEP_MM = 1000;
 export const DIAGONAL_MM = 1414;

@@ -1,10 +1,11 @@
 // The cargo in the hold, drawn on its bays (SPEC 8.2, 18.1): what is aboard in the open hold takes the share of
 // the cargo floor that its tons are of her hold, in crates, sacks, drums, bins, bales, or pens by the good,
-// filled in rows from the far end of the hold towards its cargo doors, the first good aboard deepest. Only drawing: the sim knows
-// tons, not where each crate stands. What is in a hidden compartment isn't seen.
+// filled in rows from the far end of the hold towards its cargo doors, the first good aboard deepest. Where each good
+// stands is worked out in sim/stowage.ts (the inspectors walk to it); this draws it. What is in a hidden compartment isn't seen.
 
 import type { Good } from '../content/goods.ts';
-import { index, inside, nodeAt, type Plan } from '../sim/deck.ts';
+import { index, inside, type Plan } from '../sim/deck.ts';
+import { bayOrder, stowQuarters, UNIT_SIZE, type Quarter } from '../sim/stowage.ts';
 import type { Node } from '../sim/state.ts';
 import { rand3 } from './noise.ts';
 import * as P from './palette.ts';
@@ -12,95 +13,37 @@ import { polityColour } from './map.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
-/** A quarter of a tile: what stands there; `mail:` and a government's id (or -1) is a mail sack of its post (SPEC 7.6). */
-export type Quarter = Good | `mail:${number}` | null;
+export type { Quarter } from '../sim/stowage.ts';
 
 const orders = new WeakMap<Plan, Node[]>();
 
-/**
- * The bays' tiles in the order they fill: the rows farthest from where cargo comes in (the hull's cargo doors
- * into a hold, or its doorways if it has none) first, a row port to starboard, so each good lies in a band.
- */
+/** The bays' tiles in the order they fill (sim/stowage.ts `bayOrder`), kept a plan. */
 export function baySlots(plan: Plan): Node[] {
   const hit = orders.get(plan);
   if (hit) return hit;
-  const tiles = plan.bay.flatMap((b, i) => (b ? [i] : []));
-  const ins = new Map<number, number[]>();
-  for (const i of tiles) {
-    const r = plan.roomOf[i]!;
-    if (ins.has(r)) continue;
-    const room = plan.rooms[r]!;
-    const edge = (k: 'hatch' | 'door') => {
-      const ys: number[] = [];
-      for (let y = room.y - 1; y <= room.y + room.h; y++) for (let x = room.x - 1; x <= room.x + room.w; x++) {
-        const n = { deck: room.deck, x, y };
-        if (inside(plan, n) && plan.tiles[index(plan, n)] === k) ys.push(y);
-      }
-      return ys;
-    };
-    const hatches = edge('hatch');
-    ins.set(r, hatches.length ? hatches : edge('door'));
-  }
-  const far = (i: number) => {
-    const y = nodeAt(plan, i).y;
-    const ys = ins.get(plan.roomOf[i]!)!;
-    return ys.length ? Math.min(...ys.map((v) => Math.abs(y - v))) : 0;
-  };
-  tiles.sort((a, b) => far(b) - far(a) || nodeAt(plan, b).y - nodeAt(plan, a).y || a - b);
-  const slots = tiles.map((i) => nodeAt(plan, i));
+  const slots = bayOrder(plan);
   orders.set(plan, slots);
   return slots;
 }
 
 /**
  * What stands on each bay tile, by tile index, four quarters a tile: each good its share of the bays by its tons
- * over the hold (at least a quarter), in the order it came aboard.
+ * over the hold (at least a quarter), in the order it came aboard (sim/stowage.ts `stowQuarters`).
  */
 export function stowage(plan: Plan, cargo: readonly { good: Good; tons: number }[], hold: number, mail: readonly { post: number; tons: number }[] = []): Map<number, Quarter[]> {
   const slots = baySlots(plan);
   const out = new Map<number, Quarter[]>();
-  if (!slots.length || hold <= 0) return out;
-  const goods: { good: Exclude<Quarter, null>; tons: number }[] = [];
-  for (const lot of cargo) {
-    if (lot.tons <= 0) continue;
-    const g = goods.find((x) => x.good === lot.good);
-    if (g) g.tons += lot.tons;
-    else goods.push({ good: lot.good, tons: lot.tons });
-  }
-  // The mail last, nearest the doors: loaded last, out first (SPEC 7.6), a band of sacks for each post.
-  for (const m of mail) {
-    if (m.tons <= 0) continue;
-    const key = `mail:${m.post}` as const;
-    const g = goods.find((x) => x.good === key);
-    if (g) g.tons += m.tons;
-    else goods.push({ good: key, tons: m.tons });
-  }
-  const total = slots.length * 4;
-  let q = 0;
-  for (const g of goods) {
-    // Big freight starts on a fresh tile, so its whole units stand on whole tiles (the rest of the last tile stays bare).
-    if (g.good in SIZE && SIZE[g.good as Good] !== 'quarter' && q % 4 !== 0) q = Math.min(total, q + 4 - (q % 4));
-    const n = Math.min(total - q, Math.max(1, Math.round((g.tons * total) / hold)));
-    for (let k = 0; k < n; k++, q++) {
-      const at = index(plan, slots[Math.floor(q / 4)]!);
-      const tile = out.get(at) ?? [null, null, null, null];
-      tile[q % 4] = g.good;
-      out.set(at, tile);
-    }
-  }
+  stowQuarters(slots, cargo, hold, mail).forEach((what, q) => {
+    if (what === null) return;
+    const at = index(plan, slots[Math.floor(q / 4)]!);
+    const tile = out.get(at) ?? [null, null, null, null];
+    tile[q % 4] = what;
+    out.set(at, tile);
+  });
   return out;
 }
 
-/**
- * How big a good's units are (SPEC 8.2): most come in units a quarter of a tile; machinery, ship's parts, and ore
- * bins take a whole tile each; a beast's pen takes two tiles side by side. What doesn't make a whole unit is
- * drawn in quarters.
- */
-const SIZE: Record<Good, 'quarter' | 'tile' | 'pair'> = {
-  grain: 'quarter', livestock: 'pair', rations: 'quarter', ice: 'quarter', ore: 'tile', fuel: 'quarter', chemicals: 'quarter',
-  metals: 'quarter', machinery: 'tile', electronics: 'quarter', textiles: 'quarter', shipParts: 'tile', medicine: 'quarter',
-  liquor: 'quarter', luxuries: 'quarter', arms: 'quarter', narcotics: 'quarter',
-};
+const SIZE = UNIT_SIZE;
 
 /** How one bay tile's cargo is drawn: in quarters, as one unit on the whole tile, or half of a pair with the tile `to`. */
 export type Unit = { kind: 'quarters' } | { kind: 'whole'; good: Good } | { kind: 'pair'; good: Good; first: boolean; dx: number; dy: number };

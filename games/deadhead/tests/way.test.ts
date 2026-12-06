@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 /** A new run docked, and the nearest port in another system. */
-function over(seed = 'tour-76'): { s: GameState; here: number; to: number } {
+function over(seed = 'tour-361'): { s: GameState; here: number; to: number } {
   const s = newGame(seed);
   goAshore(s);
   const here = s.ship.docked!;
@@ -40,7 +40,7 @@ function over(seed = 'tour-76'): { s: GameState; here: number; to: number } {
 /** Alongside a way station, the chit unsigned (the scene), made once and copied. */
 let made: string | null = null;
 const alongside = (): GameState => {
-  made ??= JSON.stringify(playScene('waystation', 'tour-76').state);
+  made ??= JSON.stringify(playScene('waystation', 'tour-361').state);
   return JSON.parse(made) as GameState;
 };
 

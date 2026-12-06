@@ -532,11 +532,13 @@ export function createDesk(d: DeskDeps): Desk {
       ].join('|');
       const n = unsorted(s);
       const due = accountsDue(s);
-      shoeCount.textContent = String(n);
+      // Written only when they change: this runs every frame.
+      if (shoeCount.textContent !== String(n)) shoeCount.textContent = String(n);
       shoebox.classList.toggle('due', due);
       shoebox.classList.toggle('empty', n === 0);
-      shoeDue.hidden = !due;
-      shoebox.title = n ? say('desk.shoebox', { n }) : say('desk.shoeboxEmpty');
+      if (shoeDue.hidden === due) shoeDue.hidden = !due;
+      const shoeTitle = n ? say('desk.shoebox', { n }) : say('desk.shoeboxEmpty');
+      if (shoebox.title !== shoeTitle) shoebox.title = shoeTitle;
       if (k === key) return;
       key = k;
       draw(s);

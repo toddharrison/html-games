@@ -486,7 +486,7 @@ export interface Start {
   ship: number;
   /** How she came to the lender: the entry. */
   howEntry: number;
-  how: 'repossessed' | 'auctioned' | 'inherited' | 'surrendered';
+  how: 'repossessed' | 'auctioned' | 'inherited' | 'surrendered' | 'bought';
   /** Her components' starting condition and ceiling, 0-100, and the entries behind them. */
   /** Every component's condition at the start (SPEC 8.3, 8.11). */
   parts: { id: ComponentId; condition: number; ceiling: number; causes: number[] }[];

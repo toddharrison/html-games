@@ -415,7 +415,7 @@ describe('the other classes (SPEC 8.9)', () => {
       goAshore(s);
       expect(ashore(s)).toBe(true);
     }
-    const setup = presetSetup('bot-27');
+    const setup = presetSetup('pirate-36');
     setup.applicant.shipClass = 'bullock';
     const s = newGame(setup);
     expect(s.ship.plan).toBe('dray');

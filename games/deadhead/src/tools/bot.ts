@@ -52,6 +52,8 @@ import { answerChit, answerForm, answerLaw, answerReport, troubleshoot } from '.
 import { wayPrice } from '../sim/way.ts';
 import { lawWaiting } from '../sim/inspection.ts';
 import { getPlan } from '../sim/plans.ts';
+import { fatigueOf } from '../sim/body.ts';
+import { FATIGUE } from '../content/crew.ts';
 import { partChoices, partSpot, repairOf, sparesAboard } from '../sim/tasks.ts';
 import { cabinetRoom, sparePrice, yardHere, yardQuote } from '../sim/yard.ts';
 import { contractOffers, counter, sackRoom } from '../sim/mail.ts';
@@ -676,6 +678,8 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   let refusedTries = 0;
   let waited = 0;
   let stuck = false;
+  /** The call (its docking time) she has already slept off her watch at. */
+  let rested = -1;
   while (!over()) {
     if (s.event) {
       answer();
@@ -698,7 +702,16 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       until(() => s.flight === null);
       continue;
     }
-    // In port. A captain who is down (hurt, or asleep on their feet) rests up first (SPEC 8.8, 10.6).
+    // In port. Coming in woke her (SPEC 10.6): a captain worn out sleeps it off before anything, once a call.
+    const tired = fatigueOf(s.people[0]!);
+    if (s.ship.docked !== null && rested !== s.ship.dockedAt && tired >= FATIGUE.exhausted && !s.event && !lawWaiting(s)) {
+      rested = s.ship.dockedAt;
+      if (issue({ c: 'wait', hours: Math.max(1, Math.ceil((tired - 55) / 8)) })) {
+        until(() => s.wait === null);
+        continue;
+      }
+    }
+    // A captain who is down (hurt, or asleep on their feet) rests up first (SPEC 8.8, 10.6).
     if (!goAshore()) {
       if (s.people[0]!.dozing && s.ship.docked !== null && issue({ c: 'wait', hours: 24 })) {
         until(() => s.wait === null);

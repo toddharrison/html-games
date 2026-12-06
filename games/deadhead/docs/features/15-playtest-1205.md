@@ -61,3 +61,96 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. All of it was asked for
 ## §131. The builder's plate
 `f95d15e · SPEC 18.2`
 - `plate.line` on three lines (`.plate`: `white-space: pre-line`, centred).
+
+## §133. The log's size
+`uncommitted · SPEC 18.2, 18.3 · the user, 2026-12-05 ("i should be able to expand and contract the log panel on the bottom")`
+- `ui/hud.ts`: `Layout.logLines` (3 unless set); `LOG_SIZE` (a line 18.2 px, the frame round them 69.4, usual 3, step 4, at most half the window), `logHeight`, `logMost`, `logLinesAt` (0: fold it), `logStep`. `.log-up` / `.log-down` at the log's head (in place of the one fold button) and `.log-grip` on the panel's top edge (pointer capture; kept on letting go). The height is `--log-h` set on the screen while open (folded, the stylesheet's 44 px). The log draws two lines more than it shows.
+- `platform/storage.ts`: `logLines` kept with the layout, a whole number 1 to `LOG_KEEP` or the usual.
+- Tests: `tests/save.test.ts` (2 more). The tour's `deck` section: `log-taller`, `log-folded` (it fails if the log doesn't fold from three lines or open again at 124 px).
+- *Left:* a key. (Scrolling back: §137.)
+
+## §134. The desk's books four to a row
+`uncommitted · SPEC 18.6 · the user, 2026-12-05 ("make the icons in the desk 4 wide instead of 3")`
+- `ui/style.css`: `.desk-shelf` four columns, `--left-w` 212 px (was 190), a shelf name at 9 px and wrapping; three columns under 900 px. Seven books now stand in two rows.
+
+## §135. What lies behind her follows the camera
+`uncommitted · SPEC 18.2 · the user, 2026-12-05 ("the background is not panned and scaled with the ship in the main view")`
+- `render/layout.ts`: `DeckLayout.back` (`BackFrame`: the picture's corner, its size, its scale `k` against the fitted view, `pad` of `BACK_PAD` 3 tiles), worked out in `layoutAt`; `inBack(ctx, frame, draw)`.
+- `render/deck.ts` `drawDecks` (deep sky, limb, `drawGround`), `render/atmosphere.ts` (`drawField`, `drawDust` take the frame), `render/motion.ts` `createStarfield` (the far sky painted again when the view moves; the stars going by in the frame). The pad's painted lines and the field's white stones stand `pad` in from the picture's edge, so they are where they were when fitted.
+- Tests: `tests/layout.test.ts` (3: fitted it is the window and its margin; a tile keeps its spot of it; it covers the window wherever the camera goes).
+
+## §136. The chart kept current
+`uncommitted · SPEC 18.3 · the user, 2026-12-05 ("plotting a course requires a refresh to show the course on the map")`
+- The chart drew only on the pointer. `ui/mapPanel.ts` `refresh(now, moving)`, called every frame by `platform/app.ts`: `now` is the course, the flight's ends, and where she is docked (drawn at once); `moving` the hour (at most twice a second).
+
+## §137. The log scrolls back
+`uncommitted · SPEC 18.2 · the user, 2026-12-05 ("the log bottom panel should be scrollable")`
+- `ui/hud.ts`: every kept line is in the panel (it was the last few); it keeps to the foot (`logAtFoot`) until she scrolls up, and on a resize. `ui/style.css` `.log`: `overflow: hidden auto`, a thin scrollbar, the first line pushed down by `margin-top: auto` (an end-justified column can't be scrolled up).
+
+## §138. An event before any paper
+`uncommitted · SPEC 14.1 · the user, 2026-12-05 ("i can't click on the sign the declaration ... it changes color but does nothing")`
+- The cause: an event rolled on arrival (a harbour fee) waited under the declaration, and the sim takes only `choose` while an event waits, so `declare` was refused.
+- `ui/event.ts`: the slip's overlay is `.event-first` (above the others). `platform/app.ts` sets `.event-waiting` on the screen while `s.event`; `ui/style.css` hides `.notice-overlay`, `.trouble-overlay`, `.way-overlay`, `.loan-overlay` under it (hidden, not removed: they come back as they were).
+- The tour's `customs` section fires a harbour fee over the declaration and fails unless the paper steps aside and comes back.
+
+## §139. Coming in wakes the ship
+`uncommitted · SPEC 10.6 · the user, 2026-12-05 ("i should wake when we get to port")`
+- `sim/body.ts` `wakeForPort` (called by `sim/port.ts` `arrive`): `dozing` cleared unless hurt past `HARM.wake`; the captain's berth task dropped; `log.wokeInPort`. The wait a dozing captain's arrival started is gone. `bodyStep`: nobody drops or nods off docked.
+- `tools/bot.ts`: a captain at `FATIGUE.exhausted` or worse sleeps it off at the dock office once a call (the hours the docking used to take).
+- Goldens: the autopilot's re-recorded (she drops on the approach and is woken): `ca88443d`, 3,239 ticks (was `4b1f7dbc`, 2,761); the helm's stands (`ad3f7745`).
+- Tests: `tests/port.test.ts` (2).
+- Bots, 20 seeds, before → after (free / repossessed / dead / stuck; days to clear): v2 0/11/9/0 → the same; v3 two 0/11/9/0 → the same; v4 alone 12/7/1/0 (314) → 13/6/1/0 (305); v4 two 9/11/0/0 (368) → the same (368); the smuggler 11/7/2/0 (299) → 12/6/2/0 (301). Nothing retuned.
+
+## §140. The hull the lender offers, and her price
+`uncommitted · SPEC 8.11, 7.3 · the user, 2026-12-05 (answering Q76)`
+- `sim/sector/present.ts` `findStart`: of the candidates, those of `START_HULL.youngest`-`oldest` years (20-45) if any, else all; the most lately come to the lender, as before. `surveyPrice(parts)` for a hull outside those years; `Start.price` was always `SHIP_PRICE`. Numbers: `content/sector.ts` `START_HULL` (usual 72, 1,000 a point, to 500, 60%-130%).
+- `ui/logbook.ts`: the bill of sale says `lb.priced.up` / `lb.priced.down` when she was. `principalFor` already took the start's price.
+- Over 60 sectors: 24 start on a hull of the usual years (67-79 mean condition, 100,000); 27 on a younger one (105,000-114,000, every part good); 9 on an older (77,000-94,000). A lender seldom has two hulls: the rule changed the hull in 7 of the first 40. *Left (if the spread is still too wide):* lenders holding more hulls, or any lender's hull in the system offered.
+- Pinned seeds: `golden-1` (42 years, 100,000) and `tour-121` (29) as they were; `tour-76` and `pirate-89` 109,000 (7 years), `pirate-116` 107,000, `sky-20` 93,000 (51). No hull changed on those; the goldens stand.
+- Tests: `tests/sector.test.ts` (2); `tests/debt.test.ts` reads the start's price; `tests/inspection.test.ts` (a first cargo of livestock covered for the compartment); `tests/bot.crew.test.ts` runs 60 days (its hull is on a long haul over the 1st).
+- Bots, 20 seeds, before (§139) → after (free / repossessed / dead / stuck; days to clear): v2 0/11/9/0 → 0/10/10/0; v3 two 0/11/9/0 → 0/15/5/0; v4 alone 13/6/1/0 (305) → 12/5/3/0 (327); v4 two 9/11/0/0 (368) → 7/13/0/0 (358); the smuggler 12/6/2/0 (301) → 13/7/0/0 (318). Of the 20 seeds 11 start at 100,000, 6 dearer (105,000-111,000), 3 cheaper (81,000-87,000). Nothing retuned.
+
+## §141. Papers drawn again only when they change
+`uncommitted · SPEC 18.3 · the user, 2026-12-05 ("buttons flicker when i hover over them")`
+- The cause: `ui/port.ts` `keyOf` held `s.time`, so with the clock running in port (a fault outstanding, hours being passed) the page was rebuilt every step: every button new under the pointer, its hover starting over, and a click lost when it fell between two. Now the hour, the started days at the berth, and whether the yard is busy. `ui/wayChit.ts` the same (the hour).
+- `ui/hud.ts`, `ui/desk.ts`: titles (the pace button, the voyage line, the purse, the shoebox) and the shoebox's count written only when they change.
+- The tour's `port` section (played by name) puts a fault on her with the market open and fails if the page's first button is replaced.
+- **Gotcha:** a page's key takes what it shows of the time, never `s.time` or `s.tick`.
+
+
+## §142. The inspectors walk the cargo
+*Built 2026-12-05 (night), the user: "inspectors should not always move to the left-hand cargo tie-down, but actually move and inspect the cargo". SPEC 13.4.*
+- Where the open hold's goods stand is worked out in the sim (`sim/stowage.ts`: `bayOrder`, `stowQuarters`, `holdStands`, `panelStand`); `render/cargo.ts` draws from the same quarters, so they look where the crates are drawn.
+- The party works from the doors in: a glance at each stack (`INSPECTORS.glance`, 6 s), the look and its verdict at the deepest (`INSPECTORS.look`), then each compartment from a stand along the hold's sides. The second inspector goes on to the next stack. Stops: `-2 - n` a glance, `-1` the hold's look, `k ≥ 0` compartment k (no schema change).
+- `tests/standing.test.ts` ("the inspectors walk the cargo").
+
+## §143. Standing room
+*Built 2026-12-05 (night), the user: "people should avoid ending on the same space as another person, but can pass through their space". SPEC 9.1.*
+- `sim/standing.ts`: `freeNear` (the nearest tile nobody stands on or walks to, never a door or ladder, within `STAND.reach` 6), `sendNear`, `heldBy`, and `standStep` each step before walking: two at rest on one tile are parted, the one with nothing to do stepping aside (a repair's work moves with them).
+- A walk order onto someone stops beside them; a hand whose post someone is working stands by beside it and takes it when it is free; the inspectors never stop on one tile. Pathfinding is unchanged: people walk through each other.
+
+## §144. The watch stands down in port
+*Built 2026-12-05 (night), the user: "crew should stop their watch bill tasks when in port, and return to their regular locations". SPEC 10.3.*
+- `sim/orders.ts` `standDown`, called by `arrive`: each hand leaves what the bill had them at (a station not their post, a bunk, the bench, the beasts, open-ended maintenance) and goes back to their post. An order holds, and so does work on a fault. Logs `log.stoodDown`.
+
+## §145. The worlds on the chart
+*Built 2026-12-05 (night), the user: "on the chart it should visually show the different types of planets". SPEC 18.3, 5.10.3.*
+- `render/worlds.ts`: `worldKind` (shared with the deck's view beneath her), `drawWorld`: living (seas, land, ice caps, cloud), dry (uplands, dunes), bare rock and moons (craters), ice (cracks), ember (glowing splits), giants (bands, a storm, some ringed). Lit from the star's side; drawn larger as the system view zooms.
+- The hover and the pinned note say what each looks like (`map.body.looks.*`).
+
+## §146. The clerk reads ahead
+*Built 2026-12-05 (night), the user: "why does the map sometimes regenerate after it completes?". SPEC 5.2.8, 5.7.*
+- A sector that fails SPEC 5.7's checks is made again from a derived seed; 26 of 60 sectors were made again at least once (fewer than two governments 24, a good not made 9, too few free ports 9, no start 8, too few yards 5). The player used to watch a whole history and then see it start over.
+- `ui/generating.ts` now runs a second copy at full speed in each frame's spare 6 ms; the watched history never passes it, and when the read-ahead fails the watched one is dropped for the next attempt with the reason (`whyAgain`, `gen.why.*`). `beginGeneration(..., { from })` starts at an attempt (the same sector as reaching it the long way).
+- The tour's `form` section prints the line and fails if the years go backwards.
+
+## §147. A lender's lot
+*Built 2026-12-05 (night), the user: "lenders should hold several hulls". SPEC 8.11.*
+- `ORGS.lenderLot` 3, `lotReach` 2, `lotPurse` 100, `lotOldest` 50 *(tuning)*: a lender sells only what it holds beyond its lot (and anything over 50 years), and a hull sold within two lanes goes to a lender short of its lot with the money (`sim/sector/ships.ts` `lotOf`, `lotBuyer`, `sellOn`; chronicle `bought`; the bill of sale's `lb.how.bought`).
+- Hulls on a lot carry nothing: they don't count against the yards' merchant limit and aren't in the fleet (`sim/fleet.ts` `onLot`).
+- 60 sectors: the start's lender holds 1 hull in 2 (was 22), 2-3 in 47; the start hull of 20-45 years in 55 (was 24), younger 3, older 2; merchant hulls afloat 26.9 (was 19.9), working 16.6 (was 16.4).
+- Every seed's history changed: the pinned seeds moved (tour-76 → tour-361, tour-121 → tour-372, pirate-89/116/47 → pirate-77).
+
+## §148. The last year's record dated to the start
+*Built 2026-12-05 (night). SPEC 5.5.*
+- `sim/sector/present.ts` `settleDates`, from `newGame`: the history's last-year entries are dated month 1, the day she signs; a month's entry in play could otherwise cite a cause dated later in the year (`tests/month.test.ts` caught it with the new histories).

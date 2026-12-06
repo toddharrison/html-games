@@ -31,6 +31,7 @@ import type { Setup } from './setup.ts';
 import type { GameState, Recorded } from './state.ts';
 import { tasksStep } from './tasks.ts';
 import { walkStep } from './walk.ts';
+import { standStep } from './standing.ts';
 import { banter, banterStep } from './banter.ts';
 import { bodyStep } from './body.ts';
 import { makeHall } from './crew.ts';
@@ -60,6 +61,7 @@ export function step(s: GameState): void {
   const still = clockStill(s);
   planStep(s, plan);
   crewStep(s, plan);
+  standStep(s, plan);
   const free = walkStep(s, dt, plan);
   tasksStep(s, plan, free);
   lookStep(s, plan);

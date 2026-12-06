@@ -149,6 +149,15 @@ export const ORGS = {
   loanInterest: 8,
   missesToLose: 3,
   shipPrice: { dray: 260, whippet: 200, bullock: 420, colony: 600, cutter: 300 } as Record<string, number>,
+  /**
+   * A lender's lot (SPEC 8.11, tuning): the hulls it keeps at its base for the masters it expects. It sells only
+   * what it holds beyond these, buys a hull that comes up for sale within `lotReach` lanes when it is short and
+   * has `lotPurse` over her price, and lets one older than `lotOldest` years go whatever it holds.
+   */
+  lenderLot: 3,
+  lotReach: 2,
+  lotPurse: 100,
+  lotOldest: 50,
 };
 
 export const SHIPS = {
@@ -191,8 +200,16 @@ export const PART_AGEING: Record<string, number> = {
 /** Each owner who had her without a refit took this much off every part. */
 export const OWNER_WEAR = 2;
 
-/** SPEC 7.3 (tuning): the Free and Clear principal, which is the price on her bill of sale. */
+/** SPEC 7.3 (tuning): the Free and Clear principal, which is the price on the bill of sale of a hull of the usual years. */
 export const SHIP_PRICE = 100000;
+
+/**
+ * SPEC 8.11 (the user, 2026-12-05): the hull a lender offers. One of `youngest` to `oldest` years where it has
+ * one, at the price on its books. Any other is priced by her survey: `perPoint` marks for each point her parts'
+ * mean condition stands above or below `usual` (what a hull of the usual years surveys at), to the nearest
+ * `round`, never under `least` or over `most` percent of the price. *(tuning)*
+ */
+export const START_HULL = { youngest: 20, oldest: 45, usual: 72, perPoint: 1000, round: 500, least: 60, most: 130 };
 
 /** Polity kinds (SPEC 5.3): what each starts with. Strictness and corruption are 0-5 before history. */
 export const POLITY_KINDS: Record<string, {

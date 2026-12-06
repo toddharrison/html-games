@@ -19,7 +19,7 @@ import { step } from '../sim/step.ts';
 import { drawDust, drawFrame, limbOf } from '../render/atmosphere.ts';
 import { deckKey, drawDecks, shipLook } from '../render/deck.ts';
 import { cameraLayout, clampCamera, FIT, type Camera, type Viewport } from '../render/camera.ts';
-import { arrange, tileAtPoint, type DeckLayout } from '../render/layout.ts';
+import { arrange, inBack, tileAtPoint, type DeckLayout } from '../render/layout.ts';
 import { alertMarkers, alertTarget, drawScene, MARKER_RADIUS } from '../render/scene.ts';
 import { createStarfield, drawMotion, motionOf } from '../render/motion.ts';
 import { skyLook } from '../render/sky.ts';
@@ -65,6 +65,7 @@ import { startLoop } from './loop.ts';
 import { createArticles, createPackets } from '../ui/crew.ts';
 import { atMessTable } from '../sim/wages.ts';
 import { BANTER } from '../content/crew.ts';
+import { HOUR } from '../content/tuning.ts';
 import { sayIn } from '../ui/words.ts';
 import { clearLegacy, deleteRun, loadLastSetup, loadLegacy, loadRun, loadStill, loadView, pageStore, saveLastSetup, saveLegacy, saveRun, saveView } from './storage.ts';
 import { VERSION } from './version.ts';
@@ -578,7 +579,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(still, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (backdrop === 'field') drawDust(ctx, layout, seedOf(s.ship.name), now / 1000);
+      if (backdrop === 'field') inBack(ctx, layout.back, () => drawDust(ctx, layout.back, seedOf(s.ship.name), now / 1000));
       drawMotion(ctx, plan, layout, s, now);
       const pt = input.mouse();
       drawBerth(ctx, plan, layout, s, now, pt ? berthAt(s, plan, layout, pt.x, pt.y) : null);
@@ -628,7 +629,11 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       if (packets.isOpen() && !atMessTable(s)) packets.close();
       packets.refresh(s);
       articles.refresh(s);
+      // The chart shows a course as soon as it is plotted or put away, and her place along it as the hours go.
+      map.refresh(`${s.course?.to ?? -1}:${s.course?.burn ?? ''}:${s.course?.stops ? 1 : 0}/${s.flight ? `${s.flight.from}>${s.flight.to}` : ''}/${s.ship.docked ?? -1}`, Math.floor(s.time / HOUR));
       events.update(s);
+      // An event is answered before any paper (the sim takes nothing else while one waits): the papers step aside for it.
+      hud.root.classList.toggle('event-waiting', s.event !== null);
       customsPaper.update(s);
       troublePaper.update(s);
       wayChit.update(s);

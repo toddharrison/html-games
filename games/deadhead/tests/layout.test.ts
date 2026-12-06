@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { getPlan } from '../src/sim/plans.ts';
 import { cameraLayout, centreOn, clampCamera, edgeMarker, FIT, MARGIN, MAX_SCALE, panBy, scaleOf, zoomAt, type Viewport } from '../src/render/camera.ts';
-import { arrange, deckBounds, layoutDecks, tileAtPoint, tileOrigin } from '../src/render/layout.ts';
+import { arrange, BACK_PAD, deckBounds, layoutDecks, tileAtPoint, tileOrigin } from '../src/render/layout.ts';
 
 const plan = getPlan('dray');
 
@@ -131,5 +131,54 @@ describe('the camera (SPEC 18.2)', () => {
     const up = edgeMarker(800, 600, 400, -900, 20)!;
     expect(up.y).toBeCloseTo(20);
     expect(up.angle).toBeCloseTo(-Math.PI / 2);
+  });
+});
+
+// The picture behind the decks (sky, a world's limb, a pad, a field) is the ship's surroundings: it pans and
+// zooms with her (the user, 2026-12-05).
+describe('the frame behind the decks', () => {
+  /** Where a tile's corner lies in the frame's own pixels under a layout. */
+  const inFrame = (l: ReturnType<typeof layoutDecks>, n: { deck: number; x: number; y: number }) => {
+    const o = tileOrigin(l, n);
+    return { x: (o.x - l.back.x) / l.back.k, y: (o.y - l.back.y) / l.back.k };
+  };
+
+  it('fitted, is the window with tiles to spare on every side', () => {
+    const l = layoutDecks(plan, 1200, 700);
+    expect(l.back.k).toBe(1);
+    expect(l.back.scale).toBe(l.scale);
+    expect(l.back.pad).toBe(BACK_PAD * l.scale);
+    expect(l.back.x).toBe(-l.back.pad);
+    expect(l.back.y).toBe(-l.back.pad);
+    expect(l.back.w).toBe(1200 + 2 * l.back.pad);
+    expect(l.back.h).toBe(700 + 2 * l.back.pad);
+  });
+
+  it('keeps every tile on the same spot of it, zoomed and panned', () => {
+    const v = view(1200, 700);
+    const fit = cameraLayout(v, FIT);
+    let c = zoomAt(v, FIT, 2.5, 300, 200);
+    c = panBy(v, c, -180, 90);
+    const l = cameraLayout(v, c);
+    expect(l.scale).toBeGreaterThan(fit.scale);
+    expect(l.back.k).toBeCloseTo(l.scale / fit.scale);
+    for (const n of walkables().filter((_, i) => i % 17 === 0)) {
+      const a = inFrame(fit, n);
+      const b = inFrame(l, n);
+      // Deck origins are rounded to whole pixels: within a pixel of the fitted view's.
+      expect(Math.abs(a.x - b.x)).toBeLessThan(1);
+      expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+    }
+  });
+
+  it('covers the window wherever the camera may go', () => {
+    const v = view(1200, 700);
+    for (const [f, dx, dy] of [[1.3, 0, 0], [2, 5000, 5000], [2, -5000, -5000], [6, 5000, -5000], [6, -5000, 5000]] as const) {
+      const l = cameraLayout(v, panBy(v, zoomAt(v, FIT, f, 600, 350), dx, dy));
+      expect(l.back.x).toBeLessThanOrEqual(0);
+      expect(l.back.y).toBeLessThanOrEqual(0);
+      expect(l.back.x + l.back.w * l.back.k).toBeGreaterThanOrEqual(1200);
+      expect(l.back.y + l.back.h * l.back.k).toBeGreaterThanOrEqual(700);
+    }
   });
 });

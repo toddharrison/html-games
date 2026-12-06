@@ -70,3 +70,26 @@ describe('the chart\'s view (SPEC 18.3)', { timeout: 60_000 }, () => {
     for (const why of ['scorched', 'thawed', 'locked', 'irradiated', 'molten', 'young', 'dead', 'frozen', 'cold']) expect(TEXT[`map.body.why.${why}`], why).toBeTruthy();
   });
 });
+
+describe('the worlds on the chart (SPEC 18.3, 5.10.3)', { timeout: 60_000 }, () => {
+  it('every body is one kind to the eye, with a word for it, and a giant is drawn larger than a moon', async () => {
+    const { looksKey, ringed, worldKind, worldRadius } = await import('../src/render/worlds.ts');
+    const seen: Record<string, number> = {};
+    for (const seed of ['chart-1', 'sky-20']) {
+      const s = newGame(seed).sector;
+      for (const b of s.bodies) {
+        const k = worldKind(b);
+        seen[k] = (seen[k] ?? 0) + 1;
+        expect(TEXT[looksKey(b)], looksKey(b)).toBeTypeOf('string');
+        // Rock that is not a world or a moon is the sky's to draw; a world or a moon never is.
+        expect(k === 'rocks').toBe(b.kind !== 'world' && b.kind !== 'moon');
+        if (b.quality === 'fair' && b.kind === 'world' && !b.why) expect(k).toBe('green');
+        if (ringed(b)) expect(k).toBe('gas');
+        if (b.kind === 'moon') expect(worldRadius(b)).toBeLessThan(7);
+        if (k === 'gas') expect(worldRadius(b)).toBeGreaterThan(7);
+      }
+    }
+    // Two sectors show most of what a sky can hold.
+    expect(Object.keys(seen).length).toBeGreaterThanOrEqual(5);
+  });
+});

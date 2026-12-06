@@ -40,6 +40,7 @@ import { findPath, pathCost } from './path.ts';
 import { WALK_MM_PER_DS } from '../content/tuning.ts';
 import { buyGoods, sellGoods } from './trade.ts';
 import { halt, sendTo } from './walk.ts';
+import { freeNear } from './standing.ts';
 import { FATIGUE, PAY } from '../content/crew.ts';
 import { HARM, WOUNDS } from '../content/upkeep.ts';
 import { banter } from './banter.ts';
@@ -192,7 +193,8 @@ function apply(s: GameState, cmd: Command): boolean {
       const p = person(s, cmd.who);
       // Outside only in a suit under way, or from the gantry in port (SPEC 8.6).
       const out = !!p && isOutside(plan, cmd.to) && (p.suit || s.flight === null);
-      if (!p || !(canStand(plan, cmd.to) || out) || !sendTo(plan, p, cmd.to, out)) return false;
+      // Onto a tile somebody else has, they stop beside it instead (SPEC 9.1).
+      if (!p || !(canStand(plan, cmd.to) || out) || !sendTo(plan, p, out ? cmd.to : freeNear(s, plan, cmd.to, p), out)) return false;
       // Walked somewhere by order, a hand stays there (an order to stand by).
       p.task = null;
       if (p.role === 'crew') p.crew!.initiative = -2;

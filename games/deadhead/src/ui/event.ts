@@ -21,7 +21,7 @@ export interface EventSlip {
 }
 
 export function createEventSlip(host: HTMLElement, command: (cmd: Command) => void): EventSlip {
-  const root = el('div', 'overlay event-overlay', host);
+  const root = el('div', 'overlay event-overlay event-first', host);
   root.hidden = true;
   const slip = el('div', 'sheet event-slip', root);
   let shown = '';

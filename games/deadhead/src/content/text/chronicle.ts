@@ -196,6 +196,7 @@ export const CHRONICLE: Record<string, string> = {
   'chron.auctioned': '{org} took the {ship} from the estate of {person} for what was owed.',
   'chron.inherited': '{person} inherited the {ship} from {other}.',
   'chron.sold': '{person} bought the {ship} at {place}.',
+  'chron.bought': '{org} bought the {ship} for its lot at {place}.',
   'chron.sold.loan': '{person} bought the {ship} at {place}, on credit from {org}.',
   'chron.renamed': 'The {was} was renamed the {name}.',
   'chron.captain.free': '{person} paid off the {ship}, and owed {org} nothing.',

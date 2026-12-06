@@ -59,7 +59,7 @@ textarea {
   position: relative;
   display: grid;
   /* The panels' widths and the log's height; folded, each is a spine (SPEC 18.2). */
-  --left-w: 190px;
+  --left-w: 212px;
   --right-w: 250px;
   --log-h: 124px;
   grid-template-columns: var(--left-w) 1fr var(--right-w);
@@ -361,7 +361,11 @@ button:disabled {
 
 .log {
   flex: 1;
-  overflow: hidden;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #9a8a64 transparent;
   background: var(--paper);
   color: var(--paper-ink);
   font: 13px/1.4 var(--typewriter);
@@ -369,7 +373,15 @@ button:disabled {
   box-shadow: inset 0 0 18px rgba(120, 90, 40, 0.35);
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+}
+
+/* A few lines sit at the foot; many scroll back (an end-justified column can't be scrolled up). */
+.log > .line {
+  flex: none;
+}
+
+.log > .line:first-child {
+  margin-top: auto;
 }
 
 .log .num {
@@ -435,6 +447,11 @@ button:disabled {
   .screen {
     --left-w: 160px;
     --right-w: 200px;
+  }
+
+  /* The narrow desk holds three to a row. */
+  .desk-shelf {
+    grid-template-columns: repeat(3, 1fr);
   }
 }
 
@@ -1323,6 +1340,18 @@ input.line.code {
   width: min(560px, 100%);
 }
 
+/* An event is answered first (SPEC 14.1): its slip lies over everything, and the papers that wait on it are put by. */
+.event-first {
+  z-index: 30;
+}
+
+.event-waiting .notice-overlay,
+.event-waiting .trouble-overlay,
+.event-waiting .way-overlay,
+.event-waiting .loan-overlay {
+  visibility: hidden;
+}
+
 .event-text {
   font-size: 15px;
 }
@@ -1768,18 +1797,70 @@ canvas.portrait {
   content: '\203A';
 }
 
-.bottom h2 .fold-btn-log {
+/* The log's size (SPEC 18.2): two arrows at its head step it, and a grip along its top edge drags it. */
+.bottom h2 .log-up,
+.bottom h2 .log-down {
   position: static;
   margin-left: 6px;
   vertical-align: middle;
+  font-size: 17px;
+  width: 22px;
 }
 
-.fold-btn-log::before {
+.bottom h2 .log-down {
+  margin-left: 0;
+}
+
+.log-up::before {
+  content: '\25B4';
+}
+
+.log-down::before {
   content: '\25BE';
 }
 
-.screen.fold-log .fold-btn-log::before {
-  content: '\25B4';
+.fold:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.bottom {
+  position: relative;
+}
+
+.log-grip {
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 8px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+/* A short ridge at its middle, so the edge reads as something to take hold of. */
+.log-grip::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 44px;
+  height: 3px;
+  margin-left: -22px;
+  border-top: 1px solid var(--dim);
+  border-bottom: 1px solid var(--dim);
+  opacity: 0.55;
+}
+
+.log-grip:hover::before,
+.screen.log-dragging .log-grip::before {
+  border-color: var(--paint);
+  opacity: 1;
+}
+
+.screen.log-dragging {
+  cursor: ns-resize;
+  user-select: none;
 }
 
 .spine {
@@ -1854,12 +1935,12 @@ canvas.portrait {
     linear-gradient(180deg, #3e2c1f, #2a1d14);
 }
 
-/* The shelf: the books stood in a row, a ledge under them. */
+/* The shelf: the books stood four to a row (the user, 2026-12-05), a ledge under them. */
 .desk-shelf {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px 4px;
-  padding: 18px 10px 8px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px 2px;
+  padding: 18px 6px 8px;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.05));
   border-bottom: 5px solid #24180f;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.45);
@@ -1922,6 +2003,12 @@ canvas.portrait {
   color: rgba(230, 214, 160, 0.75);
   text-align: center;
   white-space: nowrap;
+}
+
+/* Four to a row leaves a name less room: a size smaller, and two words on two lines. */
+.desk-shelf > .desk-thing .thing-name {
+  font-size: 9px;
+  white-space: normal;
 }
 
 /* Picked up: only its outline left. Can't be picked up now (the watch bill in port): dim. Being dragged: faint. */

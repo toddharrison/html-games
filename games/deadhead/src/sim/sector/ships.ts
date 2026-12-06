@@ -172,10 +172,12 @@ export function takeShip(w: World, ship: number, band: number, entry: number): v
 export function shipsYear(w: World): void {
   const s = w.s;
   // New merchant ships where places are big enough to keep them.
-  const merchants = s.ships.filter((sh) => sh.lost < 0 && sh.cls !== 'cutter' && sh.cls !== 'colony').length;
+  // A hull laid up on a lender's lot carries nothing: the places it would serve still want a ship (SPEC 8.11).
+  const laidUp = (sh: ShipOfNote) => sh.owner.startsWith('#o') && s.orgs[Number(sh.owner.slice(2))]!.kind === 'lender';
+  const merchants = s.ships.filter((sh) => sh.lost < 0 && sh.cls !== 'cutter' && sh.cls !== 'colony' && !laidUp(sh)).length;
   for (const p of livingPlaces(w)) {
     if (merchants >= SHIPS.maxMerchants || p.pop < 3000) continue;
-    const here = s.ships.filter((sh) => sh.lost < 0 && sh.at === p.id && sh.cls !== 'cutter').length;
+    const here = s.ships.filter((sh) => sh.lost < 0 && sh.at === p.id && sh.cls !== 'cutter' && !laidUp(sh)).length;
     if (here * SHIPS.perPeople < p.pop && chance(w.h, 1, 6)) buildMerchant(w, p.id);
   }
   // Navies at war or under threat commission cutters of note.
@@ -281,7 +283,11 @@ function shipYear(w: World, id: number): void {
   if (sh.owner.startsWith('#o')) {
     const o = s.orgs[Number(sh.owner.slice(2))]!;
     const held = sh.owners[sh.owners.length - 1]!;
-    if (o.kind === 'lender' && w.year - held.from >= 4 && chance(w.h, 1, 8)) sellOn(w, id, held.entry);
+    // What is beyond its lot, or too old to offer a new master (SPEC 8.11): the lot itself it keeps.
+    if (o.kind === 'lender' && w.year - held.from >= 4) {
+      const old = w.year - sh.built > ORGS.lotOldest;
+      if ((old || lotOf(w, o.id) > ORGS.lenderLot) && chance(w.h, 1, old ? 4 : 8)) sellOn(w, id, held.entry, o.id);
+    }
   }
 }
 
@@ -395,13 +401,47 @@ function captainLost(w: World, id: number): void {
   record(w, 'command', { person: ref.person(who), ship: ref.ship(id) }, [sh.owners[sh.owners.length - 1]!.entry], 0, [who]);
 }
 
-/** Sold to a new owner-captain, often on credit, often renamed. */
-export function sellOn(w: World, id: number, cause: number): void {
+/** The hulls a lender holds: its lot (SPEC 8.11). */
+function lotOf(w: World, lender: number): number {
+  const owner = ref.org(lender);
+  return w.s.ships.filter((x) => x.lost < 0 && x.owner === owner).length;
+}
+
+/**
+ * A lender short of its lot, with the money, near enough to hear of a hull for sale at `place`: the nearest, then
+ * the shortest of hulls. Not `seller` (a lender letting one go doesn't buy her back). -1 if none.
+ */
+function lotBuyer(w: World, place: number, cls: string, built: number, seller: number): number {
+  const s = w.s;
+  if (!(cls in ORGS.shipPrice) || cls === 'colony' || w.year - built > ORGS.lotOldest) return -1;
+  const sys = s.places[place]!.system;
+  const price = Math.floor(ORGS.shipPrice[cls]! / 2);
+  const ls = s.orgs
+    .filter((o) => o.kind === 'lender' && o.ended < 0 && o.id !== seller && o.wealth >= price + ORGS.lotPurse)
+    .map((o) => ({ o, d: s.places[o.base]!.system === sys ? 0 : hops(w, s.places[o.base]!.system, sys), n: lotOf(w, o.id) }))
+    .filter((x) => x.d >= 0 && x.d <= ORGS.lotReach && x.n < ORGS.lenderLot);
+  ls.sort((a, b) => a.d - b.d || a.n - b.n || a.o.id - b.o.id);
+  return ls.length ? ls[0]!.o.id : -1;
+}
+
+/**
+ * Sold: to a lender short of its lot if one is near (SPEC 8.11), else to a new owner-captain, often on credit,
+ * often renamed. `seller`: the lender letting her go, if it is one.
+ */
+export function sellOn(w: World, id: number, cause: number, seller = -1): void {
   const s = w.s;
   const sh = s.ships[id]!;
   if (sh.captain >= 0) {
     leaveOffice(w, sh.captain, 'captain', ref.ship(id));
     sh.captain = -1;
+  }
+  const lot = lotBuyer(w, sh.at, sh.cls, sh.built, seller);
+  if (lot >= 0) {
+    const o = s.orgs[lot]!;
+    const e = record(w, 'bought', { ship: ref.ship(id), org: ref.org(lot), place: ref.place(o.base) }, [cause], 0);
+    o.wealth -= Math.floor(ORGS.shipPrice[sh.cls]! / 2);
+    changeHands(w, id, ref.org(lot), e, o.base, false);
+    return;
   }
   const buyer = newPerson(w, { home: sh.at, trade: 'captain', lean: ['stubborn', 'shrewd', 'reckless', 'brave'] });
   const lender = lenderNear(w, sh.at);

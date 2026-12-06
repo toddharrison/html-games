@@ -9,12 +9,12 @@
 import type { RoomKind } from '../content/ships/format.ts';
 import { landed } from '../sim/commands.ts';
 import { index, tileAt, type Plan } from '../sim/deck.ts';
-import type { Body } from '../sim/sector/types.ts';
 import type { GameState } from '../sim/state.ts';
 import { perf } from '../sim/upkeep.ts';
-import type { DeckLayout } from './layout.ts';
+import type { BackFrame, DeckLayout } from './layout.ts';
 import { rand3 } from './noise.ts';
 import { starColour } from './sky.ts';
+import { worldKind, type WorldKind } from './worlds.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -260,7 +260,7 @@ export function drawDeepSky(ctx: Ctx, W: number, H: number, seed: number): void 
 
 /** The world a docked ship lies over (SPEC 4.2, 5.10.3), as the view sees it: what it is made of, and its star's light. */
 export interface Limb {
-  kind: 'green' | 'desert' | 'barren' | 'ice' | 'ember' | 'gas' | 'moon' | 'rocks';
+  kind: WorldKind;
   /** Air enough to glow at the rim. */
   air: boolean;
   /** Its star's colour as `r, g, b`. */
@@ -273,16 +273,6 @@ function rgbOf(hex: string): string {
   return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
 }
 
-function limbKind(b: Body): Limb['kind'] {
-  if (b.kind === 'moon') return b.why === 'frozen' || b.why === 'cold' ? 'ice' : 'moon';
-  if (b.kind !== 'world') return 'rocks';
-  if (b.why === 'molten' || b.why === 'scorched' || b.why === 'young') return 'ember';
-  if (b.why === 'frozen' || b.why === 'cold') return b.gas > b.ore + b.ice ? 'gas' : 'ice';
-  if (b.quality === 'fair') return 'green';
-  if (b.quality === 'marginal') return 'desert';
-  return b.gas > b.ore ? 'gas' : 'barren';
-}
-
 /** What lies under her at a station's berth: the body its place is at, or null (landed, under way, or a station out at a beacon). */
 export function limbOf(s: GameState): Limb | null {
   const at = s.ship.docked;
@@ -292,7 +282,7 @@ export function limbOf(s: GameState): Limb | null {
   const body = place && place.body >= 0 ? sec.bodies[place.body] : null;
   if (!body) return null;
   const star = sec.systems[body.system]?.star;
-  return { kind: limbKind(body), air: body.atmosphere, star: star && star.stage !== 'blackHole' ? rgbOf(starColour(star)) : '255, 241, 201', seed: body.id * 977 + body.system };
+  return { kind: worldKind(body), air: body.atmosphere, star: star && star.stage !== 'blackHole' ? rgbOf(starColour(star)) : '255, 241, 201', seed: body.id * 977 + body.system };
 }
 
 /** A limb's key, for the still layer's. */
@@ -445,10 +435,10 @@ function drawRocksBy(ctx: Ctx, W: number, H: number, l: Limb): void {
  * carts that come out to her, scrub at its edges, stones painted white to mark where to set down, and the scorch
  * of everyone who has.
  */
-export function drawField(ctx: Ctx, layout: DeckLayout, seed: number): void {
-  const S = layout.scale;
-  const W = layout.width;
-  const H = layout.height;
+export function drawField(ctx: Ctx, b: BackFrame, seed: number): void {
+  const S = b.scale;
+  const W = b.w;
+  const H = b.h;
   const base = ctx.createLinearGradient(0, 0, W, H);
   base.addColorStop(0, '#6b5741');
   base.addColorStop(1, '#58452f');
@@ -536,7 +526,7 @@ export function drawField(ctx: Ctx, layout: DeckLayout, seed: number): void {
     ctx.stroke();
   }
   // Whitewashed stones round where she sets down.
-  const m = S * 2;
+  const m = b.pad + S * 2;
   const stones = (x0: number, y0: number, x1: number, y1: number, salt: number) => {
     const len = Math.hypot(x1 - x0, y1 - y0);
     const n = Math.floor(len / (S * 1.5));
@@ -562,9 +552,9 @@ export function drawField(ctx: Ctx, layout: DeckLayout, seed: number): void {
 }
 
 /** Dust on the wind across a dirt field: long pale streaks going by, a gust now and then. `t` in seconds (0 holds it). */
-export function drawDust(ctx: Ctx, layout: DeckLayout, seed: number, t: number): void {
-  const W = layout.width;
-  const H = layout.height;
+export function drawDust(ctx: Ctx, b: BackFrame, seed: number, t: number): void {
+  const W = b.w;
+  const H = b.h;
   const gust = 0.55 + 0.45 * Math.sin(t * 0.23) * Math.sin(t * 0.071 + 1);
   ctx.save();
   ctx.lineCap = 'round';

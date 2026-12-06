@@ -61,7 +61,7 @@ export function createWayChit(host: HTMLElement, command: (cmd: Command) => void
     root,
     update(s) {
       const o = wayOffer(s);
-      const key = o ? `${o.lane}|${s.time}|${s.money}|${o.aboard}|${Math.floor(s.time / HOUR)}` : '';
+      const key = o ? `${o.lane}|${s.money}|${o.aboard}|${Math.floor(s.time / HOUR)}` : '';
       if (key === shown) return;
       shown = key;
       root.hidden = !o;

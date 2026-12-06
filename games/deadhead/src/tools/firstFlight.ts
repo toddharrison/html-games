@@ -68,7 +68,7 @@ export function playFirstFlight(seed: string, o: FlightOptions): FlightPlay {
   answerLaw({ s, issue: (cmd) => (issue(cmd), true), tick: () => step(s) });
   until(() => !s.law.inspection);
   if (s.law.notice) issue({ c: 'noted' });
-  // A captain who dropped asleep at the helm is woken by nothing but sleep: wait for her.
+  // Coming in woke her if she had dropped asleep (SPEC 10.6); one down with a wound is waited for.
   until(() => !captain().dozing);
   issue({ c: 'man', who: CAPTAIN, station: 'lock' });
   until(() => s.first === null || s.first.handed);

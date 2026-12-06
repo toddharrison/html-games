@@ -3,7 +3,7 @@
 // headlines go by. It ends on the present day and the ship waiting. Skipping runs the rest at once.
 
 import { say } from '../content/text/text.ts';
-import { beginGeneration, stepGeneration } from '../sim/sector/generate.ts';
+import { beginGeneration, stepGeneration, whyAgain } from '../sim/sector/generate.ts';
 import { nameAt, tell } from '../sim/sector/tell.ts';
 import type { Sector } from '../sim/sector/types.ts';
 import type { Setup } from '../sim/setup.ts';
@@ -11,6 +11,8 @@ import { drawSector } from '../render/map.ts';
 
 /** About how long the history takes to watch, real seconds, whatever its length. */
 const WATCH_SECONDS = 9;
+/** How long the read-ahead may take of each frame, ms. */
+const AHEAD_MS = 6;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -39,7 +41,11 @@ export function openGeneration(host: HTMLElement, setup: Setup, done: (sector: S
   aboard.type = 'button';
   aboard.hidden = true;
 
-  const g = beginGeneration(setup.seed, setup.sector);
+  // Two runs of the same history (SPEC 5.2.8, 5.7): the one she watches, at reading pace, and the clerk reading
+  // ahead at full speed in the frame's spare time. A history that fails the sector's checks is found out seconds
+  // in, not after she has watched all of it: the one she watches is dropped then, with the reason, for the next.
+  let g = beginGeneration(setup.seed, setup.sector);
+  const ahead = beginGeneration(setup.seed, setup.sector);
   let shown = 0;
   let attempt = 0;
   let last = performance.now();
@@ -66,7 +72,10 @@ export function openGeneration(host: HTMLElement, setup: Setup, done: (sector: S
       attempt = g.attempt;
       shown = 0;
       heads.replaceChildren();
-      el('li', 'again', heads, say('gen.again'));
+      // Why the last one would not do, as far as the clerk will say.
+      const failed = ahead.failures[ahead.failures.length - 1] ?? g.failures[g.failures.length - 1];
+      const why = failed ? whyAgain(failed) : null;
+      el('li', 'again', heads, why ? say('gen.again', { why: say(`gen.why.${why.kind}`, { goods: why.goods.map((x) => say(`good.${x}`)).join(', ') }) }) : say('gen.againPlain'));
     }
     for (; shown < s.chronicle.length; shown++) {
       const e = s.chronicle[shown]!;
@@ -98,8 +107,16 @@ export function openGeneration(host: HTMLElement, setup: Setup, done: (sector: S
     if (finished) return;
     owed += ((now - last) / 1000) * perSecond;
     last = now;
-    const years = Math.floor(owed);
-    owed -= years;
+    // The clerk reads ahead for a few milliseconds of each frame, until the history that stands is known.
+    const t0 = performance.now();
+    while (!ahead.done && performance.now() - t0 < AHEAD_MS) stepGeneration(ahead, 2);
+    if (ahead.attempt !== g.attempt) {
+      g = beginGeneration(setup.seed, setup.sector, { from: ahead.attempt });
+      owed = 0;
+    }
+    // Never past where the clerk has read: the watched history can't finish before it is known to stand.
+    const years = Math.min(Math.floor(owed), ahead.done ? Infinity : Math.max(0, ahead.w.year - g.w.year - 1));
+    owed = Math.min(owed - years, perSecond);
     if (years > 0 && stepGeneration(g, years)) {
       headlines();
       finish();
@@ -112,7 +129,8 @@ export function openGeneration(host: HTMLElement, setup: Setup, done: (sector: S
   requestAnimationFrame(frame);
 
   skip.addEventListener('click', () => {
-    while (!stepGeneration(g, 50));
+    while (!stepGeneration(ahead, 50));
+    g = ahead;
     headlines();
     finish();
   });

@@ -3,7 +3,7 @@
 // start; each value cites the entries behind it. Then the checks a sector must pass.
 
 import { GOODS, HARD_GROUND_USES, INDUSTRIES, POPULATION_USES } from '../../content/goods.ts';
-import { OWNER_WEAR, PART_AGEING, POLITY_KINDS, SHIP_PRICE } from '../../content/sector.ts';
+import { OWNER_WEAR, PART_AGEING, POLITY_KINDS, SHIP_PRICE, START_HULL } from '../../content/sector.ts';
 import { COMPONENTS } from '../../content/ships/components.ts';
 import { FIRST_JOB } from '../../content/tutorial.ts';
 import { clamp } from '../math.ts';
@@ -110,6 +110,18 @@ export function ports(w: World): Port[] {
 }
 
 /**
+ * What a lender asks for a hull outside the usual years (SPEC 8.11): the price on its books, up or down by her
+ * parts' mean condition against a usual hull's, in whole steps.
+ */
+export function surveyPrice(parts: readonly { condition: number }[]): number {
+  const mean = Math.floor(parts.reduce((n, p) => n + p.condition, 0) / Math.max(1, parts.length));
+  const { usual, perPoint, round, least, most } = START_HULL;
+  const asked = SHIP_PRICE + (mean - usual) * perPoint;
+  const stepped = Math.floor((asked + Math.floor(round / 2)) / round) * round;
+  return clamp(stepped, Math.floor((SHIP_PRICE * least) / 100), Math.floor((SHIP_PRICE * most) / 100));
+}
+
+/**
  * The start (SPEC 4.5, 8.11): a lender's port of size 3 or more with another port in its system that keeps a
  * job board (size 2+), so the first job has somewhere with work to go (SPEC 4.5, Q24), and a Dray in the
  * lender's hands. `relaxed` (short test histories) drops the start's own size, not the board.
@@ -125,11 +137,15 @@ export function findStart(w: World, relaxed: boolean, cls: 'dray' | 'whippet' | 
     return s.places.some((q) => q.id !== port.id && q.abandoned < 0 && q.system === port.system && sizeOf(q.pop) >= FIRST_JOB.boardSize);
   });
   if (!cands.length) return null;
-  cands.sort((a, b) => b.owners[b.owners.length - 1]!.from - a.owners[a.owners.length - 1]!.from || a.id - b.id);
-  const sh = cands[0]!;
+  // A lender offers a hull of middling years where it has one (SPEC 8.11): worn, not new and not worn out. Of
+  // those, or of all it has if there is none, the one most lately come into its hands.
+  const usual = cands.filter((x) => w.year - x.built >= START_HULL.youngest && w.year - x.built <= START_HULL.oldest);
+  const pool = usual.length ? usual : cands;
+  pool.sort((a, b) => b.owners[b.owners.length - 1]!.from - a.owners[a.owners.length - 1]!.from || a.id - b.id);
+  const sh = pool[0]!;
   const held = sh.owners[sh.owners.length - 1]!;
   const kind = s.chronicle[held.entry]!.kind;
-  const how: Start['how'] = kind === 'repossessed' ? 'repossessed' : kind === 'auctioned' ? 'auctioned' : kind === 'surrendered' ? 'surrendered' : 'inherited';
+  const how: Start['how'] = kind === 'repossessed' ? 'repossessed' : kind === 'auctioned' ? 'auctioned' : kind === 'surrendered' ? 'surrendered' : kind === 'bought' ? 'bought' : 'inherited';
   // Her parts from her past: age wears all of them; damage costs a part condition and ceiling; a refit
   // or a salvaged part gives some back (SPEC 8.11).
   const age = w.year - sh.built;
@@ -158,7 +174,9 @@ export function findStart(w: World, relaxed: boolean, cls: 'dray' | 'whippet' | 
     ceiling = clamp(ceiling, 55, 98);
     return { id, condition: clamp(condition, 30, ceiling), ceiling, causes };
   });
-  return { port: sh.at, lender: Number(sh.owner.slice(2)), ship: sh.id, howEntry: held.entry, how, parts, price: SHIP_PRICE };
+  // A hull of the usual years goes at the price on the lender's books; another is priced by her survey (SPEC 8.11).
+  const price = usual.length ? SHIP_PRICE : surveyPrice(parts);
+  return { port: sh.at, lender: Number(sh.owner.slice(2)), ship: sh.id, howEntry: held.entry, how, parts, price };
 }
 
 /** Does the sector stand as the setup asked at the start (SPEC 4.5, 5.9)? */
@@ -178,6 +196,15 @@ export function makePresent(w: World, relaxed: boolean): void {
   s.distances = distances(w);
   s.start = findStart(w, relaxed);
   s.others = { whippet: findStart(w, relaxed, 'whippet'), bullock: findStart(w, relaxed, 'bullock') };
+}
+
+/**
+ * The run opens on the 1st of the first month of the history's last year (SPEC 5.5): everything the chronicle has
+ * of that year has happened by then, so it is dated to that month. Nothing in the record is ahead of the day she
+ * signs, and what is written in play never cites a cause later in the year than itself.
+ */
+export function settleDates(s: Sector): void {
+  for (const e of s.chronicle) if (e.year === s.year && e.month > 1) e.month = 1;
 }
 
 /** SPEC 5.7's checks. A list of what's wrong, empty when the sector is good. */

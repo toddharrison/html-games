@@ -21,6 +21,8 @@ export interface GenerateOptions {
   relaxed?: boolean;
   /** Give up after this many attempts (the last is returned with its problems). */
   attempts?: number;
+  /** Begin at this attempt (0 the seed's own): the history a run-ahead found to be the one that stands. */
+  from?: number;
 }
 
 export interface Generation {
@@ -46,7 +48,8 @@ function begin(seed: string, form: SectorForm, attempt: number): World {
 }
 
 export function beginGeneration(seed: string, form: SectorForm = DEFAULT_FORM, o: GenerateOptions = {}): Generation {
-  return { seed, form: { ...form }, relaxed: o.relaxed ?? false, maxAttempts: o.attempts ?? 20, attempt: 0, w: begin(seed, form, 0), done: false, failures: [] };
+  const attempt = Math.max(0, o.from ?? 0);
+  return { seed, form: { ...form }, relaxed: o.relaxed ?? false, maxAttempts: o.attempts ?? 20, attempt, w: begin(seed, form, attempt), done: false, failures: [] };
 }
 
 /**
@@ -82,6 +85,24 @@ export function stepGeneration(g: Generation, years = 1): boolean {
     return false;
   }
   return false;
+}
+
+/** The kinds of reason a history is made again (SPEC 5.7), as the generation screen says them (`gen.why.*`). */
+export type AgainKind = 'lanes' | 'start' | 'governments' | 'free' | 'yards' | 'made' | 'wanted';
+
+/**
+ * Why an attempt was made again, from its line in `failures`: the first of its problems, and the goods it names
+ * (ids, for one not made or not wanted anywhere).
+ */
+export function whyAgain(failure: string): { kind: AgainKind; goods: string[] } {
+  const first = failure.slice(failure.indexOf(': ') + 2).split('; ')[0] ?? '';
+  const goods = first.includes(': ') ? first.slice(first.indexOf(': ') + 2).split(', ') : [];
+  if (first.startsWith('lanes')) return { kind: 'lanes', goods: [] };
+  if (first.startsWith('no start')) return { kind: 'start', goods: [] };
+  if (first.startsWith('governments')) return { kind: 'governments', goods: [] };
+  if (first.startsWith('unaligned')) return { kind: 'free', goods: [] };
+  if (first.startsWith('yards')) return { kind: 'yards', goods: [] };
+  return { kind: first.startsWith('not made') ? 'made' : 'wanted', goods };
 }
 
 /**

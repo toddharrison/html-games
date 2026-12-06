@@ -53,6 +53,8 @@ Each person has fatigue 0–100. It rises 4 an hour awake (faster under hard wor
 
 A captain alone must sleep with the ship on autopilot. Alarms wake a sleeper after a delay.
 
+**Coming in wakes the ship** (the user, 2026-12-05: "i should wake when we get to port"). Whoever dropped asleep where they stood comes round as she docks or lands, as tired as they were, and the captain gets up out of her berth; someone down with a wound stays down. No hours pass for it (a captain asleep used to sleep on through the docking). Nobody drops asleep in port: the hours there are rest, and passing time at the dock office is how a worn-out captain sleeps it off.
+
 ## 10.7 Contacts and chases (M4)
 > **Built at M4b (2026-11-30):** who comes and how often, the sensors' ranges, the contact report, the scope, the chase (Piloting, the overburn, dumping cargo), running from the law, who comes alongside and being taken in: as built in [15-trouble-built.md](15-trouble-built.md).
 

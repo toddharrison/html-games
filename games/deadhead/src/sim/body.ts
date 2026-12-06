@@ -48,6 +48,20 @@ export function asleep(plan: Plan, p: Person): boolean {
   return k === 'bed' || k === 'bunk';
 }
 
+/**
+ * Coming in to a port wakes the ship (SPEC 10.6; the user, 2026-12-05): whoever dropped asleep where they stood
+ * comes round, as tired as they were, and the captain gets up out of her berth. Someone down with a wound stays down.
+ */
+export function wakeForPort(s: GameState, plan: Plan): void {
+  for (const p of s.people) {
+    const was = asleep(plan, p);
+    if (p.dozing && p.hurt < HARM.wake) p.dozing = false;
+    if (p.role !== 'captain' || p.dozing || !was) continue;
+    if (asleep(plan, p)) p.task = null;
+    addLog(s, 'log.wokeInPort');
+  }
+}
+
 function resting(plan: Plan, p: Person): boolean {
   const t = p.task;
   return t?.kind === 'man' && t.doing && fixture(plan, t.station)?.kind === 'table';
@@ -100,7 +114,10 @@ export function bodyStep(s: GameState, plan: Plan, dt: number): void {
     }
     const f = fatigueOf(p);
     const hour = Math.floor((s.time + dt) / HOUR) !== Math.floor(s.time / HOUR);
-    if (!p.dozing && f >= FATIGUE.out) {
+    // Nobody drops in port: the hours there are rest already (SPEC 10.6).
+    if (docked) {
+      if (p.dozing && f < FATIGUE.wakeBelow && p.hurt < HARM.wake) p.dozing = false;
+    } else if (!p.dozing && f >= FATIGUE.out) {
       p.dozing = true;
       addLog(s, 'log.dropped', { person: `#p${p.note}` });
     } else if (!p.dozing && f >= FATIGUE.exhausted && hour && onWatch(plan, p) && chance(s.rng.crew, FATIGUE.nod, 100)) {

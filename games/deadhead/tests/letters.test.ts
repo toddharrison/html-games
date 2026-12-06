@@ -13,7 +13,7 @@ const letter = (key: string, slots: Record<string, string | number>, from = -1):
 
 describe('her post, read (SPEC 18.6)', () => {
   it('a letter is from the lender, a creditor, a postmaster, or someone she knows', () => {
-    const s = newGame('tour-76');
+    const s = newGame('tour-361');
     const lender = `#o${s.debt.lender}`;
     const name = nameAt(s.sector, lender);
     expect(letterFrom(s, letter('letter.bill', { lender, due: 400 })).toLowerCase()).toBe(name.toLowerCase());
@@ -26,7 +26,7 @@ describe('her post, read (SPEC 18.6)', () => {
   });
 
   it('says what the letter says, its sums in marks', () => {
-    const s = newGame('tour-76');
+    const s = newGame('tour-361');
     const text = letterText(s, letter('letter.bill', { lender: `#o${s.debt.lender}`, due: 1250 }));
     expect(text).toContain('1,250 marks');
     expect(text).toContain(nameAt(s.sector, `#o${s.debt.lender}`));
@@ -45,7 +45,7 @@ describe('her post, read (SPEC 18.6)', () => {
 
   it('every letter there is has its words, and a letter the lender posts is hers on the desk when she is in port', () => {
     for (const k of ['letterFrom.lender', 'letterFrom.creditor', 'letterFrom.person', 'letterFrom.post', 'letter.postedAt', 'letter.byHand', 'letter.keep', 'desk.letter', 'desk.letterSealed']) expect(TEXT[k], k).toBeTruthy();
-    const s = newGame('tour-76');
+    const s = newGame('tour-361');
     const before = s.post.length;
     postLetter(s, 'letter.bill', { lender: `#o${s.debt.lender}`, due: 400 });
     expect(s.post).toHaveLength(before + 1);

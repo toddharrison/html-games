@@ -21,15 +21,17 @@ function toMonth(s: GameState, m: number): void {
 describe('the mortgage', () => {
   it('starts at the bill of sale, with nothing due in the first month', () => {
     const s = newGame('debt');
-    expect(s.debt).toMatchObject({ principal: MORTGAGE.principal, due: 0, missed: 0, lien: false });
+    // Her price is the lender's usual, or up or down by her survey if she is not a hull of the usual years (SPEC 8.11).
+    expect(s.debt).toMatchObject({ principal: s.sector.start!.price, due: 0, missed: 0, lien: false });
     toMonth(s, 0);
     expect(s.debt.due).toBe(0);
   });
 
   it('on the 1st adds 1% interest and asks for the minimum, by letter', () => {
     const s = newGame('debt');
+    const price = s.sector.start!.price;
     toMonth(s, 1);
-    expect(s.debt.principal).toBe(101000);
+    expect(s.debt.principal).toBe(price + price / 100);
     expect(s.debt.due).toBe(3000);
     expect(s.post.at(-1)!.key).toBe('letter.bill');
     toMonth(s, 1);
@@ -94,7 +96,7 @@ describe('the mortgage', () => {
     s.money = 20000;
     expect(aheadSum(s)).toBe(MORTGAGE.minimum);
     expect(applyCommand(s, { c: 'payAhead' })).toBe(true);
-    expect(s.debt).toMatchObject({ principal: MORTGAGE.principal - MORTGAGE.minimum, ahead: MORTGAGE.minimum, due: 0 });
+    expect(s.debt).toMatchObject({ principal: s.sector.start!.price - MORTGAGE.minimum, ahead: MORTGAGE.minimum, due: 0 });
     expect(s.money).toBe(20000 - MORTGAGE.minimum);
     // One month at most.
     expect(aheadRefused(s)).toBe('why.aheadPaid');

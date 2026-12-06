@@ -250,6 +250,8 @@ export const CREW_TEXT: Record<string, string> = {
   'log.repairSlipped': 'The fix on {part} doesn\'t take ({chance}%). Half of it to do again.',
   'log.levelUp': '{person} is {level} at {skill} now.',
   'log.dropped': '{person} drops asleep where they stand.',
+  'log.wokeInPort': 'Coming in wakes you.',
+  'log.stoodDown': 'The watch stands down.',
   'log.noddedOff': '{person} nods off on watch.',
   'log.wagesDue': 'Payday aboard: {n} marks in wages due.',
   'log.wagesMissed': '{person} isn\'t paid, again. Owed {owed}.',

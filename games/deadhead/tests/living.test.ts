@@ -57,7 +57,7 @@ describe('contacts (SPEC 7.2)', () => {
   });
 
   it('sitting with someone at the bar meets them, takes an hour, and puts their jobs on the table', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     const note = peopleHere(s, s.ship.docked!).find((n) => s.sector.people[n]!.trade === 'politician')!;
     const t = s.time;
     expect(applyCommand(s, { c: 'sit', who: note })).toBe(true);
@@ -80,7 +80,7 @@ describe('contacts (SPEC 7.2)', () => {
   });
 
   it('trust opens offers, and a job done warms their friends while their rivals cool', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     const a = contactHere(s, 'fixer', 10)!;
     expect(offersOf(s, a).filter((o) => !o.why).map((o) => o.offer)).toEqual(['talk']);
     a.trust = 75;
@@ -97,7 +97,7 @@ describe('contacts (SPEC 7.2)', () => {
   });
 
   it('burned under the line: they deal no more, and may tell the law', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     const a = contactHere(s, 'fixer', 12)!;
     moveTrust(s, a, TRUST.failed);
     expect(a.burned).toBe(true);
@@ -106,7 +106,7 @@ describe('contacts (SPEC 7.2)', () => {
   });
 
   it('a quiet word clears a charge on a sheet over their port, for a fee', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     const a = contactHere(s, 'fixer', 80)!;
     const auth = authoritiesAt(s, s.ship.docked!)[0]!;
     const c = addCharge(s, auth, 'banned', s.ship.docked!);
@@ -119,7 +119,7 @@ describe('contacts (SPEC 7.2)', () => {
   });
 
   it('an introduction is to someone the chronicle ties them to', () => {
-    for (const seed of ['tour-64', 'live-2', 'live-3']) {
+    for (const seed of ['tour-12', 'live-2', 'live-3']) {
       const s = ashoreAt(seed);
       const here = peopleHere(s, s.ship.docked!);
       for (const n of here) {
@@ -138,14 +138,14 @@ describe('contacts (SPEC 7.2)', () => {
   });
 
   it('forgeries come from a forger who trusts her, not the back room (Q40)', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     expect(forgeryOffer(s, 'registry')).toBeNull();
     contactHere(s, 'fixer', 45);
     if (s.sector.places[s.ship.docked!]!.owner >= 0) expect(forgeryOffer(s, 'registry')?.quality).toBeGreaterThanOrEqual(1);
   });
 
   it('a contact who trusts her lends, on the application, collected personally', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     const a = contactHere(s, 'broker', 55) ?? contactHere(s, 'lender', 55);
     if (!a) return;
     expect(applyCommand(s, { c: 'ask', who: a.note, what: 'credit', sum: 1000 })).toBe(true);
@@ -158,7 +158,7 @@ describe('contacts (SPEC 7.2)', () => {
 describe('contacts\' jobs (SPEC 7.1)', () => {
   /** A fence's table, wherever one lives: docked at their port. */
   function atFence(): { s: GameState; a: Acquaintance } | null {
-    for (const seed of ['tour-64', 'live-1', 'live-2', 'live-3', 'live-4', 'live-5']) {
+    for (const seed of ['tour-12', 'live-1', 'live-2', 'live-3', 'live-4', 'live-5']) {
       const s = ashoreAt(seed);
       const fence = s.sector.people.find((p) => p.died < 0 && contactKindOf(p.trade) === 'fence' && s.markets.some((m) => m.place === p.home));
       if (!fence) continue;
@@ -226,7 +226,7 @@ describe('contacts\' jobs (SPEC 7.1)', () => {
   }, 20000);
 
   it('a bad idea\'s last step settles it and pays', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     const a = contactHere(s, 'fixer', 65)!;
     const j: Job = {
       id: s.nextId++, kind: 'courier', giver: `#p${a.note}`, from: a.place, to: a.place, good: null, tons: 0, pay: 2000, penalty: 600, deadline: s.time + 30 * DAY, expires: s.time + DAY, who: '', contact: a.note,
@@ -245,7 +245,7 @@ describe('contacts\' jobs (SPEC 7.1)', () => {
 
 describe('salvage (SPEC 7.1)', () => {
   it('a wreck she has word of, from her system: out and back, the fuel, the event, and she is stripped for good', () => {
-    for (const seed of ['tour-64', 'live-1', 'live-2', 'live-3', 'live-4', 'live-5', 'live-6']) {
+    for (const seed of ['tour-12', 'live-1', 'live-2', 'live-3', 'live-4', 'live-5', 'live-6']) {
       const s = ashoreAt(seed);
       const here = s.sector.places[s.ship.docked!]!.system;
       const sh = s.sector.ships.find((x) => x.wreck && x.wreck.system === here && x.lostEntry >= 0);
@@ -277,7 +277,7 @@ describe('salvage (SPEC 7.1)', () => {
   }, 20000);
 
   it('what a wreck yields falls with the years and with each time the history picked her over', () => {
-    const s = newGame('tour-64');
+    const s = newGame('tour-12');
     for (const sh of s.sector.ships.filter((x) => x.lost >= 0)) {
       const y = yields(s, sh.id);
       expect(y.spares).toBeGreaterThanOrEqual(1);
@@ -287,7 +287,7 @@ describe('salvage (SPEC 7.1)', () => {
 
 describe('rumours (SPEC 14.2)', () => {
   it('what goes round is made from the real state and cites a cause', () => {
-    const s = newGame('tour-64');
+    const s = newGame('tour-12');
     expect(s.talk.length).toBeGreaterThan(5);
     for (const t of s.talk) {
       expect(s.sector.chronicle[t.entry]).toBeDefined();
@@ -300,7 +300,7 @@ describe('rumours (SPEC 14.2)', () => {
   });
 
   it('heard at the bar, told as it is, exaggerated, or wrong; the truth is never shown, and seeing for herself settles it', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     for (let i = 0; i < 60; i++) rumourDay(s);
     let n = 0;
     while (hear(s, 'bar', '', s.ship.docked!) && n < 40) n++;
@@ -322,7 +322,7 @@ describe('rumours (SPEC 14.2)', () => {
   });
 
   it('a drink is an hour and ten marks at the bar', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     const cash = s.money;
     expect(applyCommand(s, { c: 'drink' })).toBe(true);
     expect(s.wait).not.toBeNull();
@@ -334,7 +334,7 @@ describe('rumours (SPEC 14.2)', () => {
 
 describe('stories (SPEC 14.3)', () => {
   it('grow with the years and the lanes, and a lost ship\'s tale points at a system near her', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     let lost = 0;
     for (let i = 0; i < 30; i++) {
       const h = tellStory(s, '', s.ship.docked!);
@@ -358,7 +358,7 @@ describe('stories (SPEC 14.3)', () => {
 describe('politics each month (SPEC 5.5, 5.9)', () => {
   it('the history\'s conflict rules run at a monthly grain: wars are fought, places change hands, ports answer to their owners', () => {
     let fought = 0;
-    for (const seed of ['tour-64', 'live-1', 'live-2', 'live-3']) {
+    for (const seed of ['tour-12', 'live-1', 'live-2', 'live-3']) {
       const s = newGame(seed);
       const first = s.sector.chronicle.length;
       for (let m = 0; m < 48; m++) {
@@ -379,7 +379,7 @@ describe('politics each month (SPEC 5.5, 5.9)', () => {
 
 describe('the almanac learns (SPEC 5.8)', () => {
   it('a met contact\'s life, a rumour\'s cause, a story are learned, if they were too obscure for the gazetteer', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     expect(s.learned.every((id) => s.sector.chronicle[id]!.fame < 2)).toBe(true);
     expect(s.learned).toEqual([...s.learned].sort((a, b) => a - b));
     const before = s.learned.length;
@@ -389,7 +389,7 @@ describe('the almanac learns (SPEC 5.8)', () => {
   });
 
   it('her notes on a government count its berths and checks', () => {
-    const s = ashoreAt('tour-64');
+    const s = ashoreAt('tour-12');
     const owner = s.sector.places[s.ship.docked!]!.owner;
     if (owner < 0) return;
     inspectAtBerth(s, true);
@@ -402,7 +402,7 @@ describe('the almanac learns (SPEC 5.8)', () => {
 
 describe('nobody deals with herself (M5a)', () => {
   it('the captain and her crew are never at the bar, a contact, or the work a rumour offers', () => {
-    for (const seed of ['tour-64', 'live-1', 'live-2']) {
+    for (const seed of ['tour-12', 'live-1', 'live-2']) {
       const s = ashoreAt(seed);
       const me = s.people[0]!.note;
       expect(peopleHere(s, s.ship.docked!)).not.toContain(me);

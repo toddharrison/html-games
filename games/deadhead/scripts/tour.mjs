@@ -13,7 +13,7 @@
 //     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble sector legacy mail sky fleet
 //     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
 //       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
-//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-76); PIRATE_SEED, SKY_SEED, and RAID_SEED the pirates', the sky's, and the raids' (pirate-89, sky-20, pirate-116).
+//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-361); PIRATE_SEED, SKY_SEED, and RAID_SEED the pirates', the sky's, and the raids' (pirate-77, sky-20, pirate-77).
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -31,7 +31,7 @@ const changed = args.includes('--changed');
 const threshold = Number(valueOf('--threshold') ?? 0.5);
 const named = args.filter((a, i) => !a.startsWith('--') && !['--out', '--threshold'].includes(args[i - 1]));
 
-const seed = process.env.TOUR_SEED ?? 'tour-76';
+const seed = process.env.TOUR_SEED ?? 'tour-361';
 const SHIPS = ['dray', 'whippet', 'bullock'];
 const t0 = Date.now();
 
@@ -167,6 +167,13 @@ const SECTIONS = [
       await b.waitFor('document.querySelector(".generating")');
       await sleep(3000);
       await shot('generating');
+      // A history that fails the sector's checks is dropped as soon as the clerk has read ahead, with the reason;
+      // the one she watches is the one that stands (SPEC 5.2.8).
+      await sleep(1500);
+      const again = await b.evaluate("document.querySelector('.generating .headlines .again')?.textContent ?? ''");
+      const years = await b.evaluate("[...document.querySelectorAll('.generating .headlines li .num')].map((x) => Number(x.textContent))");
+      if (years.some((y, i) => i > 0 && y < years[i - 1])) throw new Error('the history on the generation screen went back on itself');
+      console.log(`generation: ${again || 'the first history stands'}`);
       await b.evaluate("[...document.querySelectorAll('.generating button')].find((x) => x.textContent.startsWith('Skip'))?.click()");
       await b.waitFor("!document.querySelector('.generating button.sign').hidden", 30000);
       await shot('present');
@@ -185,6 +192,17 @@ const SECTIONS = [
       await wheel(1, 15, 22, -4);
       await shot('zoomed-engine');
       await key('Home');
+      // The log made taller by its arrow and folded by the other (SPEC 18.2), then put back as it was.
+      await b.evaluate("document.querySelector('.log-up').click()");
+      await sleep(200);
+      await shot('log-taller');
+      await b.evaluate("document.querySelector('.log-down').click(); document.querySelector('.log-down').click()");
+      await sleep(200);
+      if (!(await b.evaluate("document.querySelector('.screen').classList.contains('fold-log')"))) throw new Error('the log did not fold from its usual size');
+      await shot('log-folded');
+      await b.evaluate("document.querySelector('.log-up').click()");
+      await sleep(200);
+      if ((await b.evaluate("Math.round(document.querySelector('.bottom').getBoundingClientRect().height)")) !== 124) throw new Error('the log did not open again at its usual size');
       await onDesk('chart');
       await shot('map');
       await b.evaluate(`(() => {
@@ -253,6 +271,18 @@ const SECTIONS = [
       } else console.log("nothing on the board goes the first job's way");
       await tab('lender');
       await shot('port-lender');
+      // The papers are drawn again only when what they show changes (FEATURES §141): with a fault outstanding the
+      // clock runs in port, and a page drawn again each step is a new button under the pointer every time.
+      if (named.includes('port')) {
+        await tab('market');
+        await b.evaluate("window.deadhead.cheat({ k: 'fault', part: 'cooling' })");
+        // The fault itself is news (the yard's part of the key), and so is an hour going by: a few drawings, not sixty a second.
+        await sleep(300);
+        await b.evaluate("(() => { window.__drawn = 0; new MutationObserver(() => window.__drawn++).observe(document.querySelector('.port-panel .page'), { childList: true }); })()");
+        await sleep(1000);
+        const drawn = await b.evaluate('window.__drawn');
+        if (drawn > 3) throw new Error(`the port's papers were drawn again ${drawn} times in a second while nothing on them changed`);
+      }
       await closePapers();
     },
   },
@@ -428,6 +458,16 @@ const SECTIONS = [
         // The declaration (SPEC 13.4): everything ticked, signed, the inspectors let aboard and waited out.
         if (await state('!!s.law.inspection')) {
           await shot('customs-declaration');
+          // An event is answered before any paper (SPEC 14.1): a harbour fee come with the arrival puts the
+          // declaration by, and it comes back to be signed once the fee is answered.
+          if (await b.evaluate("window.deadhead.fireEvent('harbourFee')")) {
+            await sleep(300);
+            if ((await b.evaluate("getComputedStyle(document.querySelector('.notice-overlay')).visibility")) !== 'hidden' || (await b.evaluate("document.querySelector('.event-first').hidden"))) throw new Error('the declaration did not step aside for an event');
+            await shot('customs-event-first');
+            await b.evaluate("document.querySelector('.event-first .event-choice:not([disabled])').click()");
+            await sleep(300);
+            if ((await b.evaluate("getComputedStyle(document.querySelector('.notice-overlay')).visibility")) !== 'visible') throw new Error('the declaration did not come back after the event');
+          }
           await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
           // Signed, and they mean to look (the second page): let them aboard.
           await sleep(300);
@@ -705,11 +745,11 @@ const SECTIONS = [
   {
     // Trouble in transit (M4b, SPEC 10.7, 15.1, 11.6, 9.4): a contact report and the scope, the chase, pirates
     // alongside with their reasons, a text fight's sides and rounds, the outfitter's, and crew getting out of a
-    // fire. The pirates' scenes are played on a seed that starts in pirate waters (PIRATE_SEED, pirate-89).
+    // fire. The pirates' scenes are played on a seed that starts in pirate waters (PIRATE_SEED, pirate-77).
     name: 'trouble',
     scene: null,
     run: async () => {
-      const pirates = process.env.PIRATE_SEED ?? 'pirate-89';
+      const pirates = process.env.PIRATE_SEED ?? 'pirate-77';
       await scene('contact');
       await shot('contact-report');
       console.log(`contact: ${await state("JSON.stringify(s.scope.contacts.map((c) => [c.kind, Math.round(c.range / 1000) + ' km', c.known]))")}`);
@@ -776,7 +816,7 @@ const SECTIONS = [
       await shot('cards-shown');
       console.log(`cards: ${await state("JSON.stringify({ stage: s.table?.stage, hands: s.table?.hands, net: s.table?.net, seats: s.table?.seats.length })")}`);
       // Where gaming is against the law (SPEC 7.7): the game is on the back room's page, and the bar says why it has none.
-      await scene('backgame', 'tour-121');
+      await scene('backgame', 'tour-372');
       if (!(await b.evaluate("document.querySelectorAll('.port-panel .card-tables .bar-table').length > 0"))) throw new Error('no game in the back room');
       await shot('backgame');
       await b.evaluate("[...document.querySelectorAll('.port-panel button')].find((x) => x.textContent === 'Bar').click()");
@@ -784,7 +824,7 @@ const SECTIONS = [
       if (await b.evaluate("document.querySelectorAll('.port-panel .card-tables').length > 0")) throw new Error('a card table in a bar where gaming is against the law');
       await shot('bar-no-table');
       // The watch at the door (SPEC 7.7): the informer's chair, the two answers, and how going quietly ends.
-      await scene('raid', 'tour-121');
+      await scene('raid', 'tour-372');
       if ((await state("s.table?.stage")) !== 'raid') throw new Error('the raid scene is not at a raid');
       await shot('raid');
       await b.evaluate("[...document.querySelectorAll('.felt button')].find((x) => x.textContent === 'Go quietly').click()");
@@ -1018,9 +1058,9 @@ const SECTIONS = [
       await scene('waystation');
       if (!(await b.evaluate("!!document.querySelector('.way-chit')"))) throw new Error('no bunkering chit at the way station');
       await shot('waystation-chit');
-      // Raiders (SPEC 6.9.7): some weeks into a sector whose band has been at the lanes (RAID_SEED, pirate-116):
+      // Raiders (SPEC 6.9.7): some weeks into a sector whose band has been at the lanes (RAID_SEED, pirate-77):
       // the raided water on the chart.
-      await scene('raids', process.env.RAID_SEED ?? 'pirate-116');
+      await scene('raids', process.env.RAID_SEED ?? 'pirate-77');
       console.log(`raids: ${await state("JSON.stringify({ raids: s.raids.reduce((t, r) => ({ ...t, [r.what]: (t[r.what] ?? 0) + 1 }), {}), heard: s.log.filter((l) => l.key.startsWith('log.raid')).length })")}`);
       await onDesk('chart');
       await shot('chart-raided');

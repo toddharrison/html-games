@@ -13,7 +13,7 @@ import { tell } from '../src/sim/sector/tell.ts';
 import type { Entry, Sector } from '../src/sim/sector/types.ts';
 import { checkSector } from './sectorChecks.ts';
 
-const SEEDS = ['tour-76', 'tour-121', 'bot-3', 'bot-5', 'bot-9'];
+const SEEDS = ['tour-361', 'tour-372', 'bot-3', 'bot-5', 'bot-9'];
 const WAS = JSON.stringify(POLITICS.gaming);
 afterEach(() => {
   Object.assign(POLITICS.gaming, JSON.parse(WAS));
@@ -74,7 +74,7 @@ describe('the law on the card tables (SPEC 5.3, 7.7)', () => {
   });
 
   it('rolls nothing: without it the same history is made, entry for entry', { timeout: 30_000 }, () => {
-    const seed = 'tour-76';
+    const seed = 'tour-361';
     const withIt = generateSector(seed);
     // No law on the tables ever old enough to change.
     POLITICS.gaming.years = 100000;
@@ -92,7 +92,7 @@ describe('the law on the card tables (SPEC 5.3, 7.7)', () => {
   });
 
   it('in play, a government in debt may let the tables back for the house\'s share', { timeout: 30_000 }, () => {
-    const s = newGame('tour-76');
+    const s = newGame('tour-361');
     const place = s.sector.places.find((p) => gamingBanned(s, p.id))!;
     const g = s.sector.polities[place.owner]!;
     const law = g.laws.find((l) => l.subject === 'gaming')!;

@@ -9,7 +9,7 @@ import { owedOnLoans } from '../sim/credit.ts';
 import { COMPONENT_GROUPS } from '../content/ships/components.ts';
 import { contactRefused, trouble as troubleContact } from '../sim/contacts.ts';
 import { say } from '../content/text/text.ts';
-import { HOUR } from '../content/tuning.ts';
+import { HOUR, LOG_KEEP } from '../content/tuning.ts';
 import { calendar, daysToPayday } from '../sim/clock.ts';
 import { lapseRefused } from '../sim/commands.ts';
 import { fixture, roomAt, type Plan } from '../sim/deck.ts';
@@ -126,6 +126,8 @@ export interface Layout {
   left: boolean;
   right: boolean;
   log: boolean;
+  /** How many lines the log shows while it is open (SPEC 18.2): hers to drag or step. */
+  logLines: number;
   /** The crew's drawer is out from the ship's board. */
   crew: boolean;
   slip: boolean;
@@ -140,6 +142,31 @@ export interface Layout {
 }
 
 export type Fold = 'left' | 'right' | 'log';
+
+/**
+ * The log's size (SPEC 18.2): a line's height and the panel's height round the lines (px), the lines it opens
+ * to, how many a click of its arrows adds or takes, and how much of the window it may take.
+ */
+export const LOG_SIZE = { line: 18.2, frame: 69.4, usual: 3, step: 4, most: 0.5 } as const;
+
+/** The log panel's height for a number of lines. */
+export const logHeight = (lines: number): number => Math.round(LOG_SIZE.frame + lines * LOG_SIZE.line);
+
+/** The most lines a window this tall gives the log: never more than are kept, never fewer than it opens to. */
+export const logMost = (windowHeight: number): number => Math.max(LOG_SIZE.usual, Math.min(LOG_KEEP, Math.floor((windowHeight * LOG_SIZE.most - LOG_SIZE.frame) / LOG_SIZE.line)));
+
+/** The lines a panel dragged to `height` shows: 0 says fold it (dragged under half a line). */
+export function logLinesAt(height: number, most: number): number {
+  const lines = Math.round((height - LOG_SIZE.frame) / LOG_SIZE.line);
+  return lines < 1 ? 0 : Math.min(most, lines);
+}
+
+/** A click of the log's arrows from `lines` (0: folded): up to the next size, or down to the one before; 0 folds it. */
+export function logStep(lines: number, up: boolean, most: number): number {
+  const { usual, step } = LOG_SIZE;
+  if (up) return lines < usual ? usual : Math.min(most, lines + step);
+  return lines > usual ? Math.max(usual, lines - step) : 0;
+}
 
 /** The scope's face (SPEC 10.7): range rings to the eye's limit, each contact a blip at its range, bearing by its id. */
 function drawScope(c: HTMLCanvasElement, live: Contact[]): void {
@@ -214,7 +241,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const purse = el('div', 'purse num', top);
 
   // The panels fold to a spine at the window's edge (SPEC 18.2), and the deck view takes the room.
-  const folds: Record<Fold, HTMLElement> = {} as Record<Fold, HTMLElement>;
+  const folds = {} as Record<'left' | 'right', HTMLElement>;
   const fold = (side: Fold) => {
     on.layout[side] = !on.layout[side];
     on.keepLayout();
@@ -223,8 +250,27 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
   const folded = () => {
     for (const side of ['left', 'right', 'log'] as const) {
       root.classList.toggle(`fold-${side}`, on.layout[side]);
-      folds[side].title = say(on.layout[side] ? `unfold.${side}` : `fold.${side}`);
+      if (side !== 'log') folds[side].title = say(on.layout[side] ? `unfold.${side}` : `fold.${side}`);
     }
+    logSized();
+  };
+  /** The log at her size (SPEC 18.2): its height from its lines (folded, the stylesheet's), and what its arrows would do. */
+  const logSized = () => {
+    const most = logMost(window.innerHeight);
+    const lines = Math.min(most, on.layout.logLines);
+    if (on.layout.log) root.style.removeProperty('--log-h');
+    else root.style.setProperty('--log-h', `${logHeight(lines)}px`);
+    logUp.title = say(on.layout.log ? 'unfold.log' : 'log.taller');
+    logUp.disabled = !on.layout.log && lines >= most;
+    logDown.title = say(lines <= LOG_SIZE.usual ? 'fold.log' : 'log.shorter');
+    logDown.disabled = on.layout.log;
+  };
+  /** Set the log to `lines` (0: folded; her last size is kept for when it opens). */
+  const logTo = (lines: number, keep = true) => {
+    on.layout.log = lines < 1;
+    if (lines >= 1) on.layout.logLines = lines;
+    if (keep) on.keepLayout();
+    folded();
   };
   const spine = (panel: HTMLElement, side: 'left' | 'right', label: string) => {
     const b = el('button', 'spine', panel);
@@ -233,7 +279,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
     b.addEventListener('click', () => fold(side));
     return b;
   };
-  const folder = (parent: HTMLElement, side: Fold) => {
+  const folder = (parent: HTMLElement, side: 'left' | 'right') => {
     const b = el('button', `fold fold-btn-${side}`, parent);
     b.addEventListener('click', () => fold(side));
     folds[side] = b;
@@ -324,8 +370,42 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
     on.music();
     musicLabel();
   });
-  folder(logHead, 'log');
+  // The log's size (SPEC 18.2): the arrows step it (down from its usual size folds it to its head), and the grip
+  // along its top edge drags it to any number of lines.
+  const logLines = () => (on.layout.log ? 0 : Math.min(logMost(window.innerHeight), on.layout.logLines));
+  const logUp = el('button', 'fold log-up', logHead);
+  const logDown = el('button', 'fold log-down', logHead);
+  logUp.addEventListener('click', () => logTo(on.layout.log ? on.layout.logLines : logStep(logLines(), true, logMost(window.innerHeight))));
+  logDown.addEventListener('click', () => logTo(logStep(logLines(), false, logMost(window.innerHeight))));
+  const grip = el('div', 'log-grip', bottom);
+  grip.title = say('log.grip');
+  grip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    root.classList.add('log-dragging');
+    const drag = (m: PointerEvent) => logTo(logLinesAt(root.getBoundingClientRect().bottom - m.clientY, logMost(window.innerHeight)), false);
+    const drop = () => {
+      grip.removeEventListener('pointermove', drag);
+      root.classList.remove('log-dragging');
+      on.keepLayout();
+    };
+    grip.addEventListener('pointermove', drag);
+    grip.addEventListener('pointerup', drop, { once: true });
+    grip.addEventListener('pointercancel', drop, { once: true });
+  });
+  // A shorter window gives the log less room than she set.
+  window.addEventListener('resize', logSized);
   const log = el('div', 'log', bottom);
+  // The log scrolls back (SPEC 18.2): it follows the newest line unless she has scrolled up to read, and takes
+  // it up again when she comes back to the foot.
+  let logAtFoot = true;
+  const logToFoot = () => {
+    log.scrollTop = log.scrollHeight;
+    logAtFoot = true;
+  };
+  log.addEventListener('scroll', () => (logAtFoot = log.scrollHeight - log.scrollTop - log.clientHeight < 8));
+  new ResizeObserver(() => logAtFoot && logToFoot()).observe(log);
   folded();
 
   let state: GameState | null = null;
@@ -375,8 +455,10 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       });
       const refused = s.clock.pace === 'action' ? lapseRefused(s) : null;
       set(pace, esc(say(s.clock.pace === 'lapse' ? 'button.action' : 'button.lapse')));
-      pace.disabled = refused !== null;
-      pace.title = refused ? say(refused) : '';
+      if (pace.disabled !== (refused !== null)) pace.disabled = refused !== null;
+      // Written only when it changes: a title set again every frame never lets its tooltip stand.
+      const paceTitle = refused ? say(refused) : '';
+      if (pace.title !== paceTitle) pace.title = paceTitle;
       pace.classList.toggle('on', s.clock.pace === 'lapse');
       pace.classList.toggle('hinted', hint === 'lapse' && refused === null);
       const run = timeToRun(s);
@@ -397,7 +479,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       // It leads, since the bar cuts a long line short at its end.
       const where = talk ? `${sayIn(s, s.talking!.since >= 0 ? 'top.talking' : 'top.toTalk', { person: `#p${talk.note}` })} · ${place}` : place;
       set(voyage, `<span class="pace-word">${esc(say(s.clock.paused ? 'pace.paused' : `pace.${s.clock.pace}`))}</span> ${esc(where)}`);
-      voyage.title = where;
+      if (voyage.title !== where) voyage.title = where;
 
       // Everyone aboard, the one taking orders marked (SPEC 9.4, 18.2): their task, and how they are, in words.
       const chosen = on.selected();
@@ -456,12 +538,13 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       set(cargo, manifest(s).map((r) => `<div class="row ${r.kind}${r.hidden ? ' hid' : ''}">${esc(r.text)}</div>`).join(''));
       const elsewhere = owedOnLoans(s);
       set(purse, esc(say('top.purse', { cash: s.money.toLocaleString('en-GB'), owed: (s.debt.principal + elsewhere).toLocaleString('en-GB') })));
-      purse.title = [
+      const purseTitle = [
         say('supply.owed', { n: s.debt.principal.toLocaleString('en-GB') }),
         ...(elsewhere > 0 ? [say('supply.owedElsewhere', { n: elsewhere.toLocaleString('en-GB') })] : []),
         ...(s.debt.missed ? [say('supply.missed', { n: s.debt.missed })] : []),
         ...(s.debt.lien ? [say('supply.lien')] : []),
       ].join('\n');
+      if (purse.title !== purseTitle) purse.title = purseTitle;
       purse.classList.toggle('warn', s.money < 0 || s.debt.missed > 0 || s.debt.lien);
       const live = s.scope.contacts.filter((c) => c.seen && c.stage !== 'gone');
       scopeHead.hidden = scope.hidden = live.length === 0;
@@ -501,16 +584,18 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
               })
               .join(''),
       );
+      // Every line kept (SPEC 18.2): the newest at the foot, the rest scrolled back to.
+      const wasAtFoot = logAtFoot;
       set(
         log,
         s.log
-          .slice(-4)
           .map((l) => {
             const c = calendar(l.t, s.year);
             return `<div class="line"><span class="num">${pad2(c.hour)}:${pad2(c.minute)}</span> ${esc(logLine(s, l))}</div>`;
           })
           .join(''),
       );
+      if (wasAtFoot) logToFoot();
     },
   };
 }

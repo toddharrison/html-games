@@ -3,6 +3,8 @@
 ## 14.1 The event engine
 An event is a short piece of text with choices. Events are **data, not code** (`src/content/events/`), so the set can grow without touching the engine and a test can walk every one.
 
+**An event is answered first.** While one waits the sim takes no other command, so its slip lies over everything, and the papers that wait on it (the customs declaration, a notice, a receipt, the collectors, a contact alongside, a way station's chit, the application for an advance) are put by until it is answered. (2026-12-05: a harbour fee's slip lay under the declaration, which then could not be signed.)
+
 An event has:
 
 | Field | Meaning |

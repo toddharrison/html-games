@@ -20,6 +20,8 @@ import { routeDays } from './sector/world.ts';
 import type { GameState } from './state.ts';
 import { banter } from './banter.ts';
 import { leaveAtPort, makeHall } from './crew.ts';
+import { wakeForPort } from './body.ts';
+import { standDown } from './orders.ts';
 import { getPlan } from './plans.ts';
 import { settleTow } from './adrift.ts';
 import { shortOfCash } from './money.ts';
@@ -38,6 +40,10 @@ export function arrive(s: GameState, place: number): void {
   s.clock.pace = 'action';
   s.plan = null;
   addLog(s, 'log.arrive', { place: `#l${place}` });
+  // Coming in wakes the ship (SPEC 10.6): the port's papers find the captain on her feet.
+  wakeForPort(s, getPlan(s.ship.plan));
+  // The watch bill is done with: the hands go back to their posts (SPEC 10.3).
+  standDown(s);
   firstJobDocked(s);
   // A tow is paid for (SPEC 8.7).
   settleTow(s);
@@ -60,9 +66,6 @@ export function arrive(s: GameState, place: number): void {
   checkRumours(s, { place, news: true });
   ideaHere(s);
   rollArrival(s);
-  // A captain who dropped asleep under way sleeps through the docking: the hours pass until they are any use (SPEC 10.6).
-  const me = s.people.find((p) => p.role === 'captain');
-  if (me?.dozing && !s.event) startWait(s, Math.max(1, Math.ceil((Math.floor(me.fatigue / HOUR) - 55) / 8)));
   s.saveMarks++;
 }
 

@@ -3,6 +3,7 @@
 
 import { getPlan } from '../sim/plans.ts';
 import { sayIn } from './words.ts';
+import { SHIP_PRICE } from '../content/sector.ts';
 import { say } from '../content/text/text.ts';
 import { band } from '../sim/ship.ts';
 import { life, nameAt, tell } from '../sim/sector/tell.ts';
@@ -45,6 +46,7 @@ export function createLogbook(host: HTMLElement): Logbook {
       year: s.year, org: nameAt(sec, `#o${st.lender}`), person: nameAt(sec, `#p${captain}`), ship: s.ship.name, built: ship.built,
       yard: ship.yard >= 0 ? nameAt(sec, `#l${ship.yard}`) : say('alm.yardBeyond'), price: st.price.toLocaleString('en-GB'),
     }));
+    if (st.price !== SHIP_PRICE) el('p', '', sale, say(st.price > SHIP_PRICE ? 'lb.priced.up' : 'lb.priced.down', { usual: SHIP_PRICE.toLocaleString('en-GB') }));
     const prev = ship.owners.filter((o) => !o.ref.startsWith('#o') || sec.orgs[Number(o.ref.slice(2))]!.kind !== 'lender');
     const before = prev.length >= 2 ? prev[prev.length - 2]! : prev[0];
     if (before) el('p', '', sale, say(`lb.how.${st.how}`, { owner: nameAt(sec, before.ref, sec.chronicle[before.entry]!.year) }));

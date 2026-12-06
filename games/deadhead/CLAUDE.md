@@ -5,7 +5,7 @@
 This game is one workspace in the html-games monorepo. The repo-wide rules (layout, commands, deploy, commit workflow, versions) are in the root [CLAUDE.md](../../CLAUDE.md). **Paths in this file and in this game's docs are relative to `games/deadhead/`.**
 
 ## Starting a session (read little, in this order)
-1. **[docs/TODO.md](docs/TODO.md)**: the hand-off notes at the top, then the checklist. They say what is in progress and the exact next step.
+1. **[docs/TODO.md](docs/TODO.md)**: the hand-off notes at the top, then the open checklist. They say what is in progress and the exact next step. (Finished checklists and old notes: `docs/features/00-build-log.md`; the playtest queue: `docs/PLAYTEST.md`; gaps found while building: `docs/KNOWN.md`. Read them only when the task needs them.)
 2. **Only the spec sections the next item names.** [docs/SPEC.md](docs/SPEC.md) is a one-screen index; the spec is one file per section in [docs/spec/](docs/spec/). Don't read the whole spec.
 3. **Only the docs/FEATURES.md entries for the systems you touch** (once it exists).
 4. Then the code.
@@ -23,7 +23,7 @@ This game is one workspace in the html-games monorepo. The repo-wide rules (layo
 
 ## Source of truth
 - **The spec** is the design. A README is a short public summary; if they disagree, the spec wins.
-- A design decision made in conversation goes into the section file it changes and a dated row in `docs/spec/20-decisions.md`. Open questions are in `docs/spec/21-questions.md` (next: Q73).
+- A design decision made in conversation goes into the section file it changes and a dated row in `docs/spec/20-decisions.md`. Open questions are in `docs/spec/21-questions.md` (next: Q77).
 - Sections marked *phase 2* are frames: do a design pass with the user before building them.
 
 ## Rules that are easy to break

@@ -1,6 +1,6 @@
 # 21. Open questions
 
-Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q76**. Answered and removed: Q3 (music: a small band, seldom, with its own switch: 18.5), Q4, Q16, Q17, Q19, Q21, Q22, Q23, Q63 (way stations: 10.10), Q71 (the clerk by her name: 7.6), Q72 (the card table: more games later, the house always wins in the end, the stakes stand: 7.7), Q73 (gaming has a law of its own with a history; a raid comes of an informer she may spot, and the sergeant can be paid: 5.3, 7.7).
+Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q77**. Answered and removed: Q3 (music: a small band, seldom, with its own switch: 18.5), Q4, Q16, Q17, Q19, Q21, Q22, Q23, Q63 (way stations: 10.10), Q71 (the clerk by her name: 7.6), Q72 (the card table: more games later, the house always wins in the end, the stakes stand: 7.7), Q73 (gaming has a law of its own with a history; a raid comes of an informer she may spot, and the sergeant can be paid: 5.3, 7.7), Q76 (how worn she is at the start: a hull of 20 to 45 years where the lender has one, any other priced by her survey: 8.11).
 
 | Q | Question | Taken for now |
 |---|---|---|

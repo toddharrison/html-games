@@ -12,7 +12,7 @@ import { presetSetup } from '../src/sim/setup.ts';
 /** One part in `of` of the scenes on the two tour seeds; the last part also plays the scenes with seeds of their own. */
 export function sceneSuite(part: number, of: number): void {
   describe(`jump-to scenes (${part + 1} of ${of})`, () => {
-    for (const seed of ['tour-76', 'tour-121']) {
+    for (const seed of ['tour-361', 'tour-372']) {
       for (const scene of SCENES.filter((_, i) => i % of === part)) {
         it(`${scene.name} on ${seed}`, () => {
           // A class's scene needs a hull of that class in a lender's hands: where the sector has none, it says so.
@@ -47,7 +47,7 @@ export function sceneSuite(part: number, of: number): void {
             try {
               r = playScene(scene.name, seed);
             } catch (e) {
-              expect(String(e)).toMatch(/try seed tour-121/);
+              expect(String(e)).toMatch(/try seed tour-372/);
             }
             if (r) {
               expect(sceneCheck(scene.name, r)).toBeNull();
@@ -77,15 +77,15 @@ export function sceneSuite(part: number, of: number): void {
 
     // Played where a band's haven is within a lane of the start (the tour's PIRATE_SEED).
     for (const name of ['pirates', 'fight']) {
-      it(`${name} on pirate-89`, () => {
-        const r = playScene(name, 'pirate-89');
+      it(`${name} on pirate-77`, () => {
+        const r = playScene(name, 'pirate-77');
         expect(sceneCheck(name, r)).toBeNull();
         expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
       }, 30000);
     }
 
-    it('raids on pirate-116', () => {
-      const r = playScene('raids', 'pirate-116');
+    it('raids on pirate-77', () => {
+      const r = playScene('raids', 'pirate-77');
       expect(sceneCheck('raids', r)).toBeNull();
       expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
     }, 30000);

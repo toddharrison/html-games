@@ -8,7 +8,9 @@ import { applyCommand } from '../src/sim/commands.ts';
 import { goAshore } from './helpers.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
 import { GOOD_INDEX, market } from '../src/sim/market.ts';
-import { dockFee, portOf, supplyOffer } from '../src/sim/port.ts';
+import { arrive, dockFee, portOf, supplyOffer } from '../src/sim/port.ts';
+import { bodyStep, FATIGUE_POINT } from '../src/sim/body.ts';
+import { getPlan } from '../src/sim/plans.ts';
 import { step } from '../src/sim/step.ts';
 
 describe('the clock in port', () => {
@@ -30,6 +32,43 @@ describe('the clock in port', () => {
     expect(s.time - t0).toBe(6 * HOUR);
     expect(s.clock.pace).toBe('action');
     expect(applyCommand(s, { c: 'wait', hours: 0 })).toBe(false);
+  });
+});
+
+describe('coming in (SPEC 10.6; the user, 2026-12-05)', () => {
+  it('wakes a captain who dropped asleep where she stood: no hours pass, and she is as tired as she was', () => {
+    const s = newGame('wake-1');
+    const me = s.people.find((p) => p.id === CAPTAIN)!;
+    const place = s.ship.docked!;
+    me.fatigue = 100 * FATIGUE_POINT;
+    me.dozing = true;
+    arrive(s, place);
+    expect(me.dozing).toBe(false);
+    expect(s.wait).toBeNull();
+    expect(me.fatigue).toBe(100 * FATIGUE_POINT);
+    expect(s.log.map((l) => l.key)).toContain('log.wokeInPort');
+    // And nobody drops in port, however tired: the hours there are rest.
+    bodyStep(s, getPlan(s.ship.plan), HOUR);
+    expect(me.dozing).toBe(false);
+    expect(me.fatigue).toBeLessThan(100 * FATIGUE_POINT);
+  });
+
+  it('gets her up out of her berth, and leaves someone down with a wound where they lie', () => {
+    const s = newGame('wake-1');
+    const plan = getPlan(s.ship.plan);
+    const me = s.people.find((p) => p.id === CAPTAIN)!;
+    const bed = plan.fixtures.find((f) => f.kind === 'bed' || f.kind === 'bunk')!;
+    me.task = { kind: 'man', station: bed.id, spot: 0, doing: true };
+    arrive(s, s.ship.docked!);
+    expect(me.task).toBeNull();
+    expect(s.log.filter((l) => l.key === 'log.wokeInPort')).toHaveLength(1);
+    // Awake already: nothing said.
+    arrive(s, s.ship.docked!);
+    expect(s.log.filter((l) => l.key === 'log.wokeInPort')).toHaveLength(1);
+    me.hurt = 90;
+    me.dozing = true;
+    arrive(s, s.ship.docked!);
+    expect(me.dozing).toBe(true);
   });
 });
 

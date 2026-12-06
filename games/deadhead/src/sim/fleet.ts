@@ -531,17 +531,22 @@ function fitOuts(s: GameState, now: number): void {
   }
 }
 
+/** Is this owner a lender: a hull of its is on its lot, carrying nothing (SPEC 8.11, 6.9.1). */
+function onLot(sec: GameState['sector'], owner: string): boolean {
+  return owner.startsWith('#o') && sec.orgs[Number(owner.slice(2))]?.kind === 'lender';
+}
+
 /** The fleet as the run opens (SPEC 6.9.1): the chronicle's freighters afloat, each at the port she works from. */
 export function openFleet(s: GameState, now: number): void {
   s.fleet = [];
   s.shipping = [];
   s.nextHull = 1;
   const sec = s.sector;
-  // Hulls in a lender's hands (hers, and the ones she might have had) lie where they are.
+  // Hulls in a lender's hands (hers, the ones she might have had, and the rest of each lender's lot) lie where they are.
   const forSale = [sec.start, sec.others?.whippet, sec.others?.bullock].map((x) => x?.ship ?? -1);
   const biggest = [...sec.ports].sort((a, b) => b.size - a.size || a.place - b.place)[0]?.place ?? -1;
   for (const sh of sec.ships) {
-    if (sh.lost >= 0 || sh.id === s.ship.note || forSale.includes(sh.id) || (sh.cls !== 'whippet' && sh.cls !== 'dray' && sh.cls !== 'bullock')) continue;
+    if (sh.lost >= 0 || sh.id === s.ship.note || forSale.includes(sh.id) || onLot(sec, sh.owner) || (sh.cls !== 'whippet' && sh.cls !== 'dray' && sh.cls !== 'bullock')) continue;
     const home = market(s, sh.at) ? sh.at : biggest;
     if (home < 0) continue;
     s.fleet.push({
@@ -561,9 +566,9 @@ export function fleetOfNote(s: GameState, now = s.time): void {
   const sec = s.sector;
   const forSale = [sec.start, sec.others?.whippet, sec.others?.bullock].map((x) => x?.ship ?? -1);
   const band = (owner: string) => owner.startsWith('#o') && sec.orgs[Number(owner.slice(2))]?.kind === 'band';
-  s.fleet = s.fleet.filter((h) => h.note < 0 || !band(sec.ships[h.note]!.owner));
+  s.fleet = s.fleet.filter((h) => h.note < 0 || !(band(sec.ships[h.note]!.owner) || onLot(sec, sec.ships[h.note]!.owner)));
   for (const sh of sec.ships) {
-    if (sh.lost >= 0 || sh.id === s.ship.note || forSale.includes(sh.id) || band(sh.owner) || (sh.cls !== 'whippet' && sh.cls !== 'dray' && sh.cls !== 'bullock')) continue;
+    if (sh.lost >= 0 || sh.id === s.ship.note || forSale.includes(sh.id) || band(sh.owner) || onLot(sec, sh.owner) || (sh.cls !== 'whippet' && sh.cls !== 'dray' && sh.cls !== 'bullock')) continue;
     if (s.fleet.some((h) => h.note === sh.id) || !market(s, sh.at)) continue;
     s.fleet.push({ id: s.nextHull++, note: sh.id, name: '', master: '', cls: sh.cls, home: sh.at, at: sh.at, from: -1, to: -1, left: now, due: now + DAY, lots: [], sacks: [], month: 0, months: [], idle: 0, laid: 0 });
     note(s, now, s.fleet[s.fleet.length - 1]!, 'fitted', sh.at, -1);

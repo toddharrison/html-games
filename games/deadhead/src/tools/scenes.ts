@@ -40,11 +40,11 @@ import { wrecksKnown } from '../sim/salvage.ts';
 import { peopleHere } from '../sim/trust.ts';
 
 /** The seed a scene is played on when the URL names none: the tour's. */
-export const SCENE_SEED = 'tour-76';
+export const SCENE_SEED = 'tour-361';
 /** A seed whose start is a cheap trip from a region (SPEC 5.10): the sky scene's, as the pirates have theirs. */
 export const SKY_SEED = 'sky-20';
 /** A seed where a band has worked a lane hard by the scene's day (SPEC 6.9.7): the raids scene's. */
-export const RAID_SEED = 'pirate-116';
+export const RAID_SEED = 'pirate-77';
 const RAID_WEEKS = 40;
 
 /** What the page opens over the deck once the scene is reached: one of the port's papers' tabs. */
@@ -736,7 +736,7 @@ function toPirates(p: Player): void {
   p.issue({ c: 'speed', speed: 2 });
   const waters = pirateWaters(s);
   // Bands keep their havens out of the way (SPEC 5.2.2): most starts are far from any; the scene needs one near.
-  if (!waters.includes(s.sector.places[s.ship.docked!]!.system)) throw new Error('no pirate waters within a lane of the start (try seed pirate-47)');
+  if (!waters.includes(s.sector.places[s.ship.docked!]!.system)) throw new Error('no pirate waters within a lane of the start (try seed pirate-77)');
   sailUntil(p, () => reportFor(s, 'pirate') || trouble(s)?.kind === 'pirate', waters, 24);
   if (s.scope.slip >= 0) p.must({ c: 'contact', answer: 'carryOn' });
   p.issue({ c: 'pace', pace: 'lapse' });
@@ -937,7 +937,7 @@ SCENES.push(
       try {
         toBackRoom(p, (place) => gamingBanned(p.s, place));
       } catch {
-        throw new Error('no port in reach where gaming is against the law (try seed tour-121)');
+        throw new Error('no port in reach where gaming is against the law (try seed tour-372)');
       }
       if (!tablesHere(p.s).length) throw new Error('no game in the back room');
     },
@@ -951,7 +951,7 @@ SCENES.push(
       try {
         toBackRoom(p, (place) => gamingBanned(s, place));
       } catch {
-        throw new Error('no port in reach where gaming is against the law (try seed tour-121)');
+        throw new Error('no port in reach where gaming is against the law (try seed tour-372)');
       }
       // A day with an informer at the table, waited for in port.
       for (let day = 0; day < 40 && !informerHere(s); day++) p.waitUntil((Math.floor(s.time / DAY) + 1) * DAY + 9 * HOUR);

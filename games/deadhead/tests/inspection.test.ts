@@ -164,6 +164,8 @@ describe('the inspection at a berth (SPEC 13.4, 13.5)', () => {
   it('a compartment is found at 30% + 15% a point of thoroughness over its grade; what is hidden and missed stays aboard', () => {
     const { s, good } = ashoreAt('insp-2');
     s.ship.compartments.push({ tons: 6, grade: 3 });
+    // Livestock in the open hold would cover for it (a point of concealment): not this test's business.
+    s.ship.cargo = s.ship.cargo.filter((l) => l.good !== 'livestock');
     s.ship.cargo.push({ good, tons: 3, job: -1, cost: 10, hidden: 0 });
     const g = authorityHere(s)!;
     g.strictness.value = 0;

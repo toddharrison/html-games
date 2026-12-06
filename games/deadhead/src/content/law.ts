@@ -110,8 +110,11 @@ export const COMPARTMENT = { tons: 6, price: 400, perGrade: 500, hours: 12, most
 /** Stowing cargo in or out of a compartment (SPEC 13.4): `minutes` a ton at the tie-downs, by the cargo gear's performance; the gear wears `wear` hundredths of a point a ton handled (SPEC 8.4). */
 export const STOW = { minutes: 6, wear: 1 };
 
-/** The inspectors (SPEC 13.4): `party` figures, a look of `look` seconds at the open hold and at each compartment. */
-export const INSPECTORS = { party: 2, look: 20 };
+/**
+ * The inspectors (SPEC 13.4): `party` figures; a `glance` of seconds at each good's stack in the open hold on the
+ * way in, a look of `look` seconds at the last of it (the open hold's verdict) and at each compartment's panels.
+ */
+export const INSPECTORS = { party: 2, look: 20, glance: 6 };
 
 /** Notices (SPEC 13.3, 18.6): hands in a system where she is on the board ask this much more, percent. */
 export const NOTICES = { askPercent: 25 };

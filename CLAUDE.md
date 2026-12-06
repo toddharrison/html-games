@@ -5,7 +5,7 @@ A monorepo of browser games and the code they share, published to GitHub Pages a
 ## Layout
 - `games/<slug>/`: one game per folder (npm workspace), with its own `package.json`, `index.html`, `src/`, `tests/`, `docs/`, `README.md`, and **its own `CLAUDE.md` with that game's rules. Read it before working on the game.** Paths in a game's docs are relative to that game's folder. A game stands on its own apart from what it imports from `packages/`.
 - `packages/<name>/`: code more than one game uses (npm workspace), with its own `CLAUDE.md`, `docs/`, and tests. A game lists it in `devDependencies` and Vite bundles what it imports; a package never imports from a game. It isn't a game: it has no page, and the site doesn't list it.
-- `site/index.html`: landing page template. `scripts/build-site.mjs` fills in the `<!-- GAMES -->` marker with one card per game, using `title` and `description` from the game's `package.json`.
+- `site/index.html`: landing page template. `scripts/build-site.mjs` fills in the `<!-- GAMES -->` marker with one card per game, using `title` and `description` from the game's `package.json`. Each card opens its game in a new tab.
 - `.github/workflows/deploy.yml`: on every push to `main`, runs typecheck, tests, and build, then deploys `dist/` to GitHub Pages.
 
 ## Games

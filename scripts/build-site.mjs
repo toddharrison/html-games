@@ -29,7 +29,7 @@ for (const name of readdirSync(gamesDir).sort()) {
 const cards = games
   .map(
     (g) => `      <li>
-        <a href="./${escape(g.slug)}/">
+        <a href="./${escape(g.slug)}/" target="_blank" rel="noopener">
           <span class="title">${escape(g.title)}</span>
           <span class="desc">${escape(g.description)}</span>
         </a>

@@ -3,7 +3,7 @@
 // and once she has seen for herself, how it turned out: never the truth before), and the tales she has been told.
 
 import { say } from '../content/text/text.ts';
-import { trustWord } from '../sim/trust.ts';
+import { natureKnown, trustWord } from '../sim/trust.ts';
 import { storyText } from '../sim/stories.ts';
 import type { GameState, Rumour } from '../sim/state.ts';
 import { dateText } from './port.ts';
@@ -109,6 +109,9 @@ export function createNotebook(host: HTMLElement): Notebook {
         const row = el('div', `entry contact${a.burned ? ' burned' : ''}`, body);
         el('div', '', row, sayIn(s, 'notebook.contact', { person: `#p${a.note}`, kind: `@contact.${a.kind}`, place: `#l${a.place}` }));
         el('div', 'pencil', row, sayIn(s, 'notebook.contactNote', { trust: `@trust.${trustWord(a)}`, how: sayIn(s, `how.${a.how}`, { by: `#p${a.by}` }), done: a.done, failed: a.failed }));
+        // What an hour's talk at the bar has told her of them (SPEC 7.2).
+        const nature = natureKnown(s, a);
+        if (nature.length) el('div', 'pencil', row, say('bar.nature', { list: nature.map((t) => say(`nature.${t}`)).join('; ') }));
       }
       return;
     }

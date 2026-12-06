@@ -96,6 +96,8 @@ export const TEXT: Record<string, string> = {
   'top.payday': 'Payday in {days} days',
   'top.paydayToday': 'Payday today',
   'top.docked': 'Docked at {place}',
+  'top.toTalk': 'Going to sit down with {person}',
+  'top.talking': 'Talking with {person}',
   'top.flying': 'For {place}, {hours} h to run',
   'top.flyingStopped': 'For {place}, drifting',
   'top.alongside': 'Alongside the way station, for {place}',
@@ -128,6 +130,7 @@ export const TEXT: Record<string, string> = {
   // The desk (SPEC 18.6): the shelf, what lies on it, its drawer, the bin on the floor.
   'desk.thing.slip': 'Shipper\'s slip',
   'desk.thing.logbook': 'Logbook',
+  'desk.thing.ledger': 'Ledger',
   'desk.thing.chart': 'Chart',
   'desk.thing.gazetteer': 'Gazetteer',
   'desk.thing.notebook': 'Notebook',
@@ -159,7 +162,7 @@ export const TEXT: Record<string, string> = {
   'alert.clockShutdown': 'Shuts down in {mm}:{ss}.',
   'alert.clockStopped': 'Shut down.',
   'alert.focus': 'Click to look.',
-  'plate.line': 'Builder: {yard}, year {year}. Hull {version}',
+  'plate.line': 'Builder: {yard}\nYear {year}\nHull {version}',
   'plate.beyond': 'a yard beyond the sector',
   'plate.master': 'Master: {name}',
 

@@ -29,6 +29,12 @@ Named people at ports, drawn from the living people of note the history left (SP
 - A contact whose trust collapses is **burned**: they stop dealing, and some inform on the captain or send collectors.
 - The run starts with one contact, by the captain's background (SPEC 11.4).
 - **As built at M5a** (provisional): who they are, trust's numbers, what it opens, their jobs and bad ideas, salvage: [14-living-built.md](14-living-built.md).
+- **At the bar** (the user, 2026-12-05: "at the bar i should be able to buy drinks for others, which may or may not work to make them more friendly. I should also be able to talk with them, like shipmates ... should be groups sitting together too, those who know each other already"; `sim/trust.ts`, `TRUST.drink`, `TRUST.chat`, every number *(tuning)*):
+  - **Who sits with whom** (`barTables`): the people in the bar sit in parties by the ties the history left them (friends and kin, never rivals); the rest sit alone. Sitting down at a party's table where one of them trusts her (40 or more) is an introduction to the others: 8 more trust on meeting.
+  - **Sit down, get up.** One button a person: *Sit down with them*, and at their table *Get up*. Sitting costs nothing and takes no time; a stranger's table says who they are and what can be done there.
+  - **Stand them a drink** (8 marks each, once a day each; a round for a party's table): it may warm them or not. The chance is 45% + 5 a point of her Talking (and good clothes) + their nature (generous +15, greedy, reckless, vain +10, peaceable +5, cautious, shrewd −10, stubborn, proud −15), kept between 5% and 90%; the pious never take one. Taken, trust +3, to no more than 40 (a drink makes an acquaintance, not a partner). Not taken, nothing, but the proud and the pious take it amiss (−1). A drink stood to a stranger is a meeting.
+  - **Pass an hour with them** (once a day each, an hour): trust +1 to no more than 30, and they may tell her something of themselves, turn about: their nature (a trait, shown at their table and in the notebook) or a piece of their life (an entry learned, SPEC 5.8). They say one thing to anyone and one more for every 12 trust, so the rest waits until she has earned it.
+  - **Talk business** is the old sitting down (an hour; what they hear, their offers).
 
 ## 7.3 Debt
 The ship is mortgaged to a lender at the starting port.
@@ -40,6 +46,7 @@ The ship is mortgaged to a lender at the starting port.
 | Minimum payment on the 1st | 3,000 | 1,000 |
 
 - Payments can be made at any lender's office, or wired from any port's dock office for a fee (Q21; 2%, at least 50). Extra goes to the principal.
+- **A month in advance** (the user, 2026-12-05: "i should have the option to pay the lender a month in advance, not just additional principle"): with nothing due, the next minimum can be put down at the counter (`payAhead`, `Debt.ahead`). It comes off the principal that day, so it earns its interest, and on the 1st it meets the bill: nothing is due, and the lender's letter says so. One month at most; what is down shows on the lender's page.
 - **Missed payments** (Free and Clear): the first adds a late fee and a notice. The second puts a lien on the ship: ports in the lender's government impound it on sight until the arrears are paid, and collectors look for it elsewhere (events, and chases from M4). The third is repossession (SPEC 4.6). Catching up clears the count.
 - **Open Sky:** the lien and the collectors, never repossession.
 - **The lender writes.** Letters wait for the captain at ports, and their tone follows the payment record; picked up, each lies on her desk in its envelope (SPEC 18.6).

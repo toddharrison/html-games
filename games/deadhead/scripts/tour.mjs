@@ -90,7 +90,7 @@ const papers = async () => {
 const closePapers = async () => {
   if (!(await papersShut())) await b.evaluate("document.querySelector('.port-panel button.close').click()");
 };
-const slipNext = () => b.evaluate("document.querySelector('.slip-card-next')?.textContent ?? '(done)'");
+const slipNext = () => b.evaluate(`document.querySelector('[data-thing="slip"] .slip-card-next')?.textContent ?? '(still in its envelope)'`);
 /** Pick the shipper's slip up off the desk if it is lying there, then click something on it. */
 const onSlip = (sel) => b.evaluate(`(() => {
   if (document.querySelector('.slip-overlay').hidden) document.querySelector('[data-thing="slip"]').click();
@@ -270,7 +270,13 @@ const SECTIONS = [
       await waitFast('window.deadhead.state().first.slip.done[0]', 30000);
       await sleep(300);
       console.log(`slip: next is "${await slipNext()}"`);
-      await onSlip('.slip-link');
+      // The slip open before the cargo is handed over: it points at the contracts held for the terms (SPEC 4.5).
+      await b.evaluate(`document.querySelector('[data-thing="slip"]').click()`);
+      await sleep(300);
+      await shot('slip-open');
+      await b.evaluate(`document.querySelector('[data-thing="slip"]').click()`);
+      await sleep(200);
+      await onSlip('.slip-link:not(.to-contracts)');
       await sleep(300);
       await shot('course');
       await b.evaluate("document.querySelector('.course-slip button.sign').click()");
@@ -367,9 +373,12 @@ const SECTIONS = [
       await shot('receipt');
       await b.evaluate("document.querySelector('.customs-notice button.sign').click()");
       await b.waitFor('window.deadhead.state().deliveries.length === 0', 10000);
-      await tab('lender');
-      await b.evaluate("[...document.querySelectorAll('.port-panel h2')].find((h) => /shoebox/i.test(h.textContent))?.scrollIntoView({ block: 'start' })");
-      await shot('shoebox');
+      // The ledger on the desk (SPEC 18.6): the shoebox's papers, and the book once the accounts are done.
+      await onDesk('ledger');
+      await sleep(300);
+      if (await b.evaluate("document.querySelector('.overlay.ledger-book').hidden")) throw new Error('the ledger did not open from the desk');
+      await shot('ledger');
+      await b.evaluate("document.querySelector('.ledger-book .close').click()");
       await tab('dock');
       await sleep(300);
       await shot('slip-handed');
@@ -473,6 +482,14 @@ const SECTIONS = [
       await sleep(300);
       await shot('articles-book');
       await b.evaluate("[...document.querySelectorAll('.articles .article-card button')].find((x) => x.textContent.startsWith('Talk'))?.click()");
+      // The talk is the sitting (SPEC 12.3): the top bar says who she is going to and then who she is with, and
+      // the slip comes after with what was said.
+      await b.evaluate("document.querySelector('.articles button.close')?.click()");
+      await b.evaluate('window.deadhead.boost(4, true)');
+      await b.waitFor("/Talking with/.test(document.querySelector('.voyage')?.textContent ?? '') || window.deadhead.state().event?.id === 'talk'", 60000);
+      await b.evaluate('window.deadhead.boost(0, false)');
+      console.log(`talk: ${await b.evaluate("(document.querySelector('.voyage')?.textContent ?? '').match(/(Going to sit down|Talking) with [^·]*/)?.[0] ?? 'no word on the top bar'")}`);
+      await shot('talk-going');
       await waitFast("window.deadhead.state().event?.id === 'talk'", 60000);
       await b.waitFor("!document.querySelector('.event-overlay').hidden", 10000);
       await shot('talk');
@@ -719,6 +736,21 @@ const SECTIONS = [
       console.log(`fight: round ${await state('s.fight.round')}, ${await state('s.fight.stage')} ${await state('s.fight.result')}`);
       await scene('gear');
       await shot('outfitter');
+      // Gear handed on and sold back (SPEC 11.6).
+      const gear = () => state("JSON.stringify({ locker: s.locker.map((g) => g.kind + g.quality), held: s.people.map((p) => (p.gear ?? []).map((g) => g.kind + g.quality)), money: s.money })");
+      const gearClick = (pick) => b.evaluate(`(() => { const x = [...document.querySelectorAll('.port-panel .gear-table button')].filter((x) => !x.disabled && !x.classList.contains('on')).find(${pick}); x?.click(); return x?.textContent ?? null; })()`);
+      if (!(await b.evaluate("!!document.querySelector('.port-panel .gear-table')"))) {
+        await b.evaluate("[...document.querySelectorAll('.port-panel button')].find((x) => !x.disabled && /^Buy/.test(x.textContent))?.click()");
+        await sleep(300);
+      }
+      console.log(`gear: ${await gear()}`);
+      console.log(`gear: handed to ${await gearClick("(x) => x.closest('td').classList.contains('gear-who')")}`);
+      await sleep(300);
+      await shot('outfitter-gear');
+      console.log(`gear: ${await gear()}`);
+      console.log(`gear: sold, "${await gearClick("(x) => !x.closest('td').classList.contains('gear-who')")}"`);
+      await sleep(300);
+      console.log(`gear: ${await gear()}`);
       await scene('flee');
       await wheel(1, 15, 22, -3);
       await shot('crew-flee');
@@ -774,6 +806,20 @@ const SECTIONS = [
       await b.evaluate("document.querySelector('.notebook .close').click()");
       await scene('offer');
       await shot('contact-table');
+      // At the table (SPEC 7.2): a drink stood, an hour passed, and getting up leaves one way back in.
+      await b.evaluate("[...document.querySelectorAll('.contact-table button')].find((x) => /Stand them a drink/.test(x.textContent)).click()");
+      await sleep(300);
+      await b.evaluate("[...document.querySelectorAll('.contact-table button')].find((x) => /Pass an hour/.test(x.textContent)).click()");
+      await waitFast('window.deadhead.state().wait === null', 30000);
+      await sleep(300);
+      console.log(`bar: ${await state("JSON.stringify(s.contacts.filter((c) => c.drank >= 0).map((c) => ({ trust: c.trust, told: c.told, nature: c.nature })))")}`);
+      await shot('contact-table-hour');
+      await b.evaluate("[...document.querySelectorAll('.contact-table button')].find((x) => x.textContent === 'Get up').click()");
+      await sleep(200);
+      if (await b.evaluate("!!document.querySelector('.port-panel .contact-table') || [...document.querySelectorAll('.port-panel .bar-table button')].some((x) => x.textContent === 'Get up')")) throw new Error('getting up left a table open');
+      await shot('bar-got-up');
+      await b.evaluate("[...document.querySelectorAll('.port-panel .bar-table.known button')][0].click()");
+      await sleep(200);
       await b.evaluate("document.querySelector('.port-panel .page').scrollTop = 9999");
       await shot('contact-table-papers');
       console.log(`offer: ${await state("JSON.stringify(s.board.filter((j) => j.contact !== undefined).map((j) => [j.kind, j.smuggle ? 'smuggle' : '', j.pay]))")}`);
@@ -885,6 +931,42 @@ const SECTIONS = [
       console.log(`sky: ${await state("JSON.stringify({ in: s.flight?.sky?.map((id) => [s.sector.sky.regions[id].kind, s.sector.sky.regions[id].name]), log: s.log.filter((l) => l.key.startsWith('log.sky')).map((l) => l.key) })")}`);
       await onDesk('chart');
       await shot('chart');
+      // The chart looked at closer (SPEC 18.3): a lane clicked for its note, the wheel for a closer look, a drag,
+      // and layers left off.
+      {
+        const p = await b.evaluate(`(() => {
+          const s = window.deadhead.state().sector;
+          const r = document.querySelector('.map-panel canvas').getBoundingClientRect();
+          const k = Math.min(r.width / 1000, r.height / 700);
+          const l = s.lanes.find((x) => x.charted >= 0 && (x.stretches ?? []).length) ?? s.lanes.find((x) => x.charted >= 0);
+          const a = s.systems[l.a], c = s.systems[l.b];
+          return { x: r.left + (r.width - 1000 * k) / 2 + (a.x * 0.6 + c.x * 0.4) * k, y: r.top + (r.height - 700 * k) / 2 + (a.y * 0.6 + c.y * 0.4) * k };
+        })()`);
+        const ev = (type, x, y, extra = '') => b.evaluate(`document.querySelector('.map-panel canvas').dispatchEvent(new MouseEvent('${type}', { clientX: ${x}, clientY: ${y}, bubbles: true, button: 0${extra} }))`);
+        const up = () => b.evaluate("window.dispatchEvent(new MouseEvent('mouseup'))");
+        await ev('mousemove', p.x, p.y);
+        await ev('mousedown', p.x, p.y);
+        await up();
+        await ev('click', p.x, p.y);
+        await sleep(200);
+        const note = await b.evaluate("document.querySelector('.chart-note')?.textContent ?? ''");
+        if (!note) throw new Error('a lane clicked on the chart pinned no note');
+        console.log(`chart: ${note.slice(0, 120)}`);
+        await shot('chart-note');
+        await b.evaluate(`(() => { const c = document.querySelector('.map-panel canvas'); for (let i = 0; i < 4; i++) c.dispatchEvent(new WheelEvent('wheel', { clientX: ${p.x}, clientY: ${p.y}, deltaY: -100, bubbles: true, cancelable: true })); })()`);
+        await ev('mousedown', 600, 400);
+        await ev('mousemove', 680, 440, ', buttons: 1');
+        await ev('mousemove', 720, 460, ', buttons: 1');
+        await up();
+        await ev('click', 720, 460);
+        await sleep(200);
+        await shot('chart-near');
+        await b.evaluate("[...document.querySelectorAll('.map-layer')].filter((l) => /Ships|The sky|Who holds/.test(l.textContent)).forEach((l) => l.querySelector('input').click())");
+        await sleep(200);
+        await shot('chart-layers-off');
+        await b.evaluate("[...document.querySelectorAll('.map-layer input')].filter((i) => !i.checked).forEach((i) => i.click())");
+        await b.evaluate("[...document.querySelectorAll('.map-panel button')].find((x) => x.textContent === 'The whole chart')?.click()");
+      }
       await b.evaluate("document.querySelector('.map-panel button.close').click()");
       await onDesk('gazetteer');
       await b.evaluate("[...document.querySelectorAll('.almanac .tab')].at(-1).click()");

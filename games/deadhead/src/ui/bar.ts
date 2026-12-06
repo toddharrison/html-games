@@ -1,7 +1,9 @@
 // The bar (SPEC 4.2, 7.2, 14.2, 18.6, M5a): the port's papers' last page is the room behind the harbour office
 // where people sit. A drink buys an hour of what is going round. The people of note at home here are at their
-// tables; sitting with one meets them, and a contact's table shows what their trust opens: their job slips, a
-// market report, papers, a loan, an introduction, a quiet word, a wreck. Every button is a command.
+// tables, those who know each other at one. She sits down at a table (the page's doing, no command) and gets up
+// again; at it she can talk business for an hour (which meets a stranger), stand them a drink, or pass an hour
+// with them, and a contact's table shows what their trust opens: their job slips, a market report, papers, a
+// loan, an introduction, a quiet word, a wreck. Every other button is a command.
 
 import { CREDIT } from '../content/credit.ts';
 import { GOODS } from '../content/goods.ts';
@@ -13,7 +15,7 @@ import { lawAt } from '../sim/market.ts';
 import { forgerHere, forgeryOffer, forgeRefused } from '../sim/papers.ts';
 import { drinkRefused } from '../sim/rumours.ts';
 import { tell } from '../sim/sector/tell.ts';
-import { askRefused, contactOf, offersOf, peopleHere, reportPlaces, sitRefused, trustWord, wordCharges } from '../sim/trust.ts';
+import { askRefused, barTables, chatRefused, contactOf, natureKnown, offersOf, peopleHere, reportPlaces, sitRefused, standCost, standRefused, trustWord, wordCharges } from '../sim/trust.ts';
 import type { Command, GameState, Job } from '../sim/state.ts';
 import { cardsSection } from './cards.ts';
 import { sayIn } from './words.ts';
@@ -56,31 +58,52 @@ export function barPage(s: GameState, page: HTMLElement, ui: BarUi): void {
     }
   }
   el('h2', '', page, say('bar.who'));
-  const who = peopleHere(s, here);
-  if (!who.length) el('p', 'note', page, say('bar.nobody'));
+  const groups = barTables(s, here);
+  if (!groups.length) el('p', 'note', page, say('bar.nobody'));
+  // A table to each party (SPEC 7.2): those who know each other already sit together.
   const tables = el('div', 'bar-tables', page);
-  for (const n of who) {
-    const a = contactOf(s, n);
-    const row = el('div', `bar-table${a ? ' known' : ''}${ui.open === n ? ' on' : ''}`, tables);
-    el('span', '', row, sayIn(s, a ? 'bar.contact' : 'bar.stranger', { person: `#p${n}`, kind: `@contact.${a?.kind ?? ''}`, trade: `@trade.${s.sector.people[n]!.trade}`, trust: a ? `@trust.${trustWord(a)}` : '' }));
-    ui.button(row, say(a ? 'bar.sitAgain' : 'bar.sit'), { c: 'sit', who: n }, sitRefused(s, n));
-    if (a) {
-      const b = el('button', 'small', row, say(ui.open === n ? 'bar.closeTable' : 'bar.table'));
+  for (const group of groups) {
+    const box = el('div', `bar-group${group.length > 1 ? ' party' : ''}`, tables);
+    if (group.length > 1) {
+      const head = el('div', 'bar-party', box);
+      el('span', 'note', head, say('bar.party', { n: group.length }));
+      ui.button(head, say('bar.round', { cost: marks(standCost(s, group[0]!, true)) }), { c: 'stand', who: group[0]!, table: true }, standRefused(s, group[0]!, true));
+    }
+    for (const n of group) {
+      const a = contactOf(s, n);
+      const row = el('div', `bar-table${a ? ' known' : ''}${ui.open === n ? ' on' : ''}`, box);
+      el('span', '', row, sayIn(s, a ? 'bar.contact' : 'bar.stranger', { person: `#p${n}`, kind: `@contact.${a?.kind ?? ''}`, trade: `@trade.${s.sector.people[n]!.trade}`, trust: a ? `@trust.${trustWord(a)}` : '' }));
+      // One way to a table and one way from it: sit down, get up. What is done there is on the table.
+      const b = el('button', 'small', row, say(ui.open === n ? 'bar.getUp' : 'bar.sitDown'));
+      const why = ui.open === n ? null : sitRefused(s, n);
+      b.disabled = why !== null;
+      if (why) b.title = say(why);
       b.addEventListener('click', () => ui.setOpen(ui.open === n ? -1 : n));
     }
   }
-  const a = ui.open >= 0 ? contactOf(s, ui.open) : null;
-  if (a && a.place === here) table(s, page, ui, a.note);
+  if (ui.open >= 0 && peopleHere(s, here).includes(ui.open)) table(s, page, ui, ui.open);
   // The card table in the corner (SPEC 7.7).
   cardsSection(s, page, ui);
 }
 
-/** A contact's table: who they are to her, what their trust opens, and the slips they have put down. */
+/** Someone's table, sat at: what an hour or a drink might do, and for a contact what their trust opens and the slips they have put down. */
 function table(s: GameState, page: HTMLElement, ui: BarUi, note: number): void {
-  const a = contactOf(s, note)!;
+  const a = contactOf(s, note);
   const sheet = el('div', 'slip contact-table', page);
-  el('div', 'what', sheet, sayIn(s, 'bar.tableHead', { person: `#p${note}`, kind: `@contact.${a.kind}` }));
-  el('p', 'pencil', sheet, sayIn(s, 'notebook.contactNote', { trust: `@trust.${trustWord(a)}`, how: sayIn(s, `how.${a.how}`, { by: `#p${a.by}` }), done: a.done, failed: a.failed }));
+  el('div', 'what', sheet, a ? sayIn(s, 'bar.tableHead', { person: `#p${note}`, kind: `@contact.${a.kind}` }) : sayIn(s, 'bar.tableStranger', { person: `#p${note}`, trade: `@trade.${s.sector.people[note]!.trade}` }));
+  if (a) {
+    el('p', 'pencil', sheet, sayIn(s, 'notebook.contactNote', { trust: `@trust.${trustWord(a)}`, how: sayIn(s, `how.${a.how}`, { by: `#p${a.by}` }), done: a.done, failed: a.failed }));
+    const nature = natureKnown(s, a);
+    if (nature.length) el('p', 'pencil', sheet, say('bar.nature', { list: nature.map((t) => say(`nature.${t}`)).join('; ') }));
+  } else el('p', 'note', sheet, say('bar.strangerNote'));
+  // What she can do at the table (SPEC 7.2): an hour of business, a drink, an hour of nothing in particular.
+  const acts = el('div', 'button-row', sheet);
+  ui.button(acts, say(a ? 'bar.sitAgain' : 'bar.sit'), { c: 'sit', who: note }, sitRefused(s, note));
+  ui.button(acts, say('bar.stand', { cost: marks(standCost(s, note)) }), { c: 'stand', who: note }, standRefused(s, note));
+  ui.button(acts, say('bar.chat'), { c: 'chat', who: note }, chatRefused(s, note));
+  const up = el('button', 'small', acts, say('bar.getUp'));
+  up.addEventListener('click', () => ui.setOpen(-1));
+  if (!a) return;
   const list = el('ul', 'offers', sheet);
   for (const o of offersOf(s, a)) {
     const li = el('li', o.why ? 'shut' : '', list, say(`offer.${o.offer}`));
@@ -102,7 +125,8 @@ function table(s: GameState, page: HTMLElement, ui: BarUi, note: number): void {
   const row = el('div', 'button-row', sheet);
   const shown = (offer: 'report' | 'intro' | 'word' | 'wreck' | 'credit') => offersOf(s, a).some((o) => o.offer === offer);
   if (shown('report')) {
-    const r = el('div', 'supply-row', sheet);
+    // A banker's reports cover many ports: the row wraps (the user, 2026-12-05: it ran off the page).
+    const r = el('div', 'supply-row wrap', sheet);
     el('span', 'note', r, say('bar.report', { fee: TRUST.reportFee }));
     for (const p of reportPlaces(s, a)) ui.button(r, sayIn(s, 'bar.reportOn', { place: `#l${p}` }), { c: 'ask', who: note, what: 'report', place: p }, askRefused(s, note, 'report', p));
   }

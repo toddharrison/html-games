@@ -24,7 +24,7 @@ describe('the first contract (SPEC 4.5, 7.1)', () => {
   it('is signed with the papers: aboard at the start, its cargo in the hold, the slip out', () => {
     const s = newGame('first-1');
     const f = s.first!;
-    expect(SCHEMA).toBe(24);
+    expect(SCHEMA).toBe(25);
     expect(s.contracts).toEqual([f.job]);
     expect(f.job.from).toBe(s.ship.docked);
     expect(f.handed).toBe(false);
@@ -89,7 +89,7 @@ describe('the shipper\'s slip (SPEC 18.6)', () => {
     for (const k of ['helm', 'plot', 'castOff', 'fault', 'dock', 'customs', 'handOver'] as const) expect(done(k), k).toBe(true);
     expect(done('bill')).toBe(false);
     expect(nextStep(s)).toBe('bill');
-    // Reading the board is a command, after the cargo is handed over.
+    // Reading the board is a command.
     expect(applyCommand(s, { c: 'readBoard' })).toBe(true);
     expect(applyCommand(s, { c: 'readBoard' })).toBe(false);
     expect(done('board')).toBe(true);
@@ -134,9 +134,11 @@ describe('the shipper\'s slip (SPEC 18.6)', () => {
     expect(applyCommand(s, { c: 'slip', away: false })).toBe(false);
   });
 
-  it('the board isn\'t read before the cargo is handed over', () => {
+  it('opening the job board at any port is enough to tick it (the user, 2026-12-05)', () => {
     const s = newGame('slip-4');
     goAshore(s);
+    expect(applyCommand(s, { c: 'readBoard' })).toBe(true);
+    expect(s.first!.slip!.done[SLIP_STEPS.indexOf('board')]).toBe(true);
     expect(applyCommand(s, { c: 'readBoard' })).toBe(false);
   });
 

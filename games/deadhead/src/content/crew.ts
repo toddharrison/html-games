@@ -268,7 +268,13 @@ export const REPAIR = {
 };
 
 /** SPEC 12.3, 10.3: a talk takes this long sitting together (action pace, real time), and once a day each. */
-export const TALK = { ds: 300, everyDays: 1 };
+/**
+ * SPEC 12.3: a talk asked for. `ds`: how long they sit. `everyDays`: one a day with each, in port or out.
+ * Opening up (the user, 2026-12-05; tuning): nothing more than the hiring hall told for the first `aboardDays`
+ * aboard; after each thing told, `restDays` (by how many they have told) before the next. From `warm` loyalty, a
+ * third sooner.
+ */
+export const TALK = { ds: 300, everyDays: 1, aboardDays: 2, restDays: [3, 5, 8, 12], warm: 70 };
 
 /** SPEC 12.6: banter (M2). A roll for a quiet line every so often in lapse, percent; bubbles last this many ticks. */
 export const BANTER = { everyHours: 3, quiet: 35, bubbleTicks: 200, said: 12 };

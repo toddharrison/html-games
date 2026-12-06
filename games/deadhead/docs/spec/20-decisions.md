@@ -2,6 +2,38 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-05: the band (the user: "create some simple background western style music")
+
+| Decision | SPEC |
+|---|---|
+| **There is music** (the user; answers Q3): simple, in the background, western in style | 18.5 |
+| *Provisional:* a band of four (guitar, bass, a whistler, a mouth organ), every sound made in the page (no recordings, Q14); three short tunes of our own, by where she is (a waltz for the berth, a slow minor tune for the lane, an amble for both) | 18.5 |
+| *Provisional:* it plays seldom: a tune once, then minutes of quiet (150-330 s); it is hushed by anything there is to listen for (alerts, fire, a hiss, a contact, a fight) and by the run ending, and fades when she casts off or ties up under a tune for the other place | 18.5 |
+| *Provisional:* it sits at the level of the drive's hum (about −36 dB RMS), on its own bus, with its own switch beside *Sound*; nothing in the sim depends on it, and there is no caption for it | 18.5 |
+| The tunes are content data; the sim says only the mood and the hush (`Hearing.music`); when a tune starts is the platform's, rolled on the sound's own dice, so a save and a replay are untouched (no schema change) | 17.3, 18.5 |
+
+## 2026-12-05: the playtest of 2026-12-05 (the user's list)
+
+| Decision | SPEC |
+|---|---|
+| **A talk is seen going on, and the listening comes first** (the user: "why does talking delay for a bit then show the listen window? if we're talking, should be some status indicator. and listen seems to be something you do before not after"): the top bar and the two at the table show the sit; the slip after says what was said and offers what else to bring up; its first choice is *Leave it there* | 12.3, 12.7 |
+| **Opening up takes time** (the user: "a limit to how fast i can chat up crew members ... after we've chatted they need to spend time to get more comfortable to open up more"): one talk a day with each hand anywhere; the next thing told waits days | 12.3, 12.7 |
+| *Provisional:* 2 days aboard before anything; 3, 5, 8, 12 days after each thing told; a third sooner at loyalty 70; a talk before they are ready still gives its loyalty | 12.7 |
+| **Gear can be handed to a hand** (the user: "give equipment, like a good tool roll, to someone i hire to work on the engine") | 11.6 |
+| *Provisional:* gear is the ship's, with a locker for what nobody carries; one of a kind each, the lesser going back the way the new came; a hand leaving on fair terms leaves it, one who walks out or is put off owed takes it; handing takes no time | 11.6 |
+| **An outfitter buys back** (the user: "at a discount and if the outfitter wants them") | 11.6 |
+| *Provisional:* half the price, and only a kind and quality it sells here | 11.6 |
+| **The job board ticked by opening it; the slip points at the contracts held** (the user) | 4.5.1 |
+| **The chart: layers, zoom, slide, a click for what she knows** (the user) | 18.3 |
+| *Provisional:* eight layers, kept for the session; 1× to 6×; marks grow by the root of the zoom; a note tells only what the chart, the gazetteer, or a harbour board already does | 18.3 |
+| **The ledger is a book aboard** (the user: "right now it shows on the lender tab when at port") | 18.6 |
+| **A month in advance to the lender** (the user) | 7.3 |
+| *Provisional:* one month at most, only with nothing due; it comes off the principal on the day paid and meets the 1st's bill | 7.3 |
+| **At the bar: drinks for others that may or may not work, an hour's talk as with shipmates, parties at one table, one way to sit and get up** (the user) | 7.2 |
+| *Provisional:* parties by the history's friends and kin; a drink 8 marks, 45% + 5 a point of Talking + their nature, trust +3 to 40 at most, the proud and pious may take it amiss; an hour +1 to 30 at most, one thing told and one more every 12 trust; a vouched table +8 on meeting | 7.2 |
+| **The builder's plate on three lines; the banker's market report wraps** (the user; the screenshot didn't arrive, so the wrap is unchecked against it: Q74) | 18.2 |
+| Schema 25 (`Debt.ahead`, `CrewFile.opened`, `GameState.locker`, an acquaintance's `drank`, `chatted`, `told`, `nature`): saves from 0.3.0 don't load | 17 |
+
 ## 2026-12-05: a law on gaming with a history, the informer, the sergeant (the user: "give gaming a law of its own. raids are bribable, and there might be warning of an informant when carefully examining the other players. drop the lender tab letters.")
 
 | Decision | SPEC |

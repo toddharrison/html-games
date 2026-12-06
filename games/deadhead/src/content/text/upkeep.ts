@@ -238,6 +238,8 @@ export const UPKEEP_TEXT: Record<string, string> = {
   // Sound captions (SPEC 18.5): what is heard that matters, also in the log.
   'button.soundOn': 'Sound: on',
   'button.soundOff': 'Sound: off',
+  'button.musicOn': 'Music: on',
+  'button.musicOff': 'Music: off',
   'hear.hum': 'The drive\'s hum has a new note in it.',
   'hear.knock': 'Somewhere aboard, a sound that wasn\'t there before.',
   'hear.alarm': 'The alarm sounds.',

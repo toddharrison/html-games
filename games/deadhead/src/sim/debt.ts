@@ -17,7 +17,7 @@ import { portOf } from './port.ts';
 import type { Debt, GameState } from './state.ts';
 
 export function openDebt(lender: number, principal: number): Debt {
-  return { lender, principal, due: 0, missed: 0, lien: false, paid: 0, billed: 0 };
+  return { lender, principal, due: 0, missed: 0, lien: false, paid: 0, billed: 0, ahead: 0 };
 }
 
 /** The mortgage's terms (SPEC 4.4, 7.3): Free and Clear's, or Open Sky's; a crushing mortgage's minimum (M5b). */
@@ -68,6 +68,15 @@ export function payday(s: GameState): void {
   const terms = mortgageTerms(s);
   d.principal += Math.floor((d.principal * terms.interestBp) / 10000);
   d.due += Math.min(terms.minimum, d.principal);
+  // Paid in advance (SPEC 7.3): what she put down against this bill meets it.
+  const met = Math.min(d.ahead, d.due);
+  d.ahead -= met;
+  d.due -= met;
+  if (met > 0 && d.due === 0) {
+    post(s, 'letter.billAhead', { sum: met, principal: d.principal });
+    addLog(s, 'log.billAhead', { sum: met });
+    return;
+  }
   // Open Sky (SPEC 4.4, 7.3): never repossessed; from the third, the lender's collectors at its berths (sim/collectors.ts).
   if (d.missed >= MORTGAGE.repossessAt && s.setup.mode === 'openSky') {
     d.lien = true;
@@ -116,6 +125,35 @@ export function payDebt(s: GameState, amount: number): boolean {
   if (payingHere(s) === 'wire') spend(s, 'fees', wireFee(amount));
   spend(s, 'mortgage', amount);
   creditMortgage(s, amount);
+  return true;
+}
+
+/** What next month's payment costs now (SPEC 7.3): the minimum, less what is already down against it; 0 when it is met. */
+export function aheadSum(s: GameState): number {
+  return Math.max(0, Math.min(mortgageTerms(s).minimum, s.debt.principal) - s.debt.ahead);
+}
+
+/** Why next month's can't be paid now (a text key), or null: nothing owing first, and one month ahead at most. */
+export function aheadRefused(s: GameState): string | null {
+  if (!payingHere(s)) return 'why.noLender';
+  if (s.debt.due > 0) return 'why.dueFirst';
+  const sum = aheadSum(s);
+  if (sum <= 0) return 'why.aheadPaid';
+  return payRefused(s, sum);
+}
+
+/**
+ * Next month's payment made now (SPEC 7.3; the user, 2026-12-05): it comes off what she owes today, and the
+ * lender holds it against the bill of the 1st, which then asks for nothing.
+ */
+export function payAhead(s: GameState): boolean {
+  if (aheadRefused(s)) return false;
+  const sum = aheadSum(s);
+  if (!payDebt(s, sum)) return false;
+  if (s.debt.principal > 0) {
+    s.debt.ahead += sum;
+    addLog(s, 'log.paidAhead', { sum });
+  }
   return true;
 }
 

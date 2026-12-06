@@ -1,7 +1,7 @@
 // Talks (SPEC 12.3, 10.3): the captain and a crew member sit down at the mess table. A talk tells the
-// captain something hidden about them and raises their loyalty. Asked for on the deck, both walk there and,
-// after a short sit, the talk slip comes (an event, SPEC 14.1): listen, or ask them to wait for their wages,
-// switch terms, or take a raise. Planned in the watch bill, it is had quietly in lapse and logged.
+// captain something hidden about them and raises their loyalty. Asked for on the deck, both walk there and sit
+// (a bar over them fills as they talk); then the talk slip comes (an event, SPEC 14.1) saying what was said, with
+// what else she might bring up before they get up: waiting for their wages, other terms, a raise. Planned in the watch bill, it is had quietly in lapse and logged.
 
 import { crewRumour } from './rumours.ts';
 import { tellStory } from './stories.ts';
@@ -31,9 +31,29 @@ export function nextHidden(p: Person): string | null {
   return null;
 }
 
+/**
+ * Will they say more yet (SPEC 12.3)? People open up in their own time: not in their first days aboard, and after
+ * each thing told they need a while before the next, longer each time, a third sooner once they are loyal.
+ */
+export function readyToTell(s: GameState, p: Person): boolean {
+  const c = p.crew!;
+  const need = (days: number) => (c.loyalty >= TALK.warm ? Math.ceil((days * 2) / 3) : days) * DAY;
+  if (s.time - c.hired < need(TALK.aboardDays)) return false;
+  const told = c.known.filter((k) => k !== 'trait1').length;
+  const rest = TALK.restDays[Math.min(Math.max(0, told - 1), TALK.restDays.length - 1)]!;
+  return c.opened < 0 || s.time - c.opened >= need(rest);
+}
+
+/** What a talk now would tell: the next hidden part, `'notYet'` when there is more but they aren't ready, or null (nothing left). */
+export function telling(s: GameState, p: Person): string | null {
+  const part = nextHidden(p);
+  return part && !readyToTell(s, p) ? 'notYet' : part;
+}
+
 /** The text key telling a hidden part, and its slots. */
 export function toldOf(_s: GameState, p: Person, part: string | null): { key: string; slots: Record<string, string | number> } {
   const c = p.crew!;
+  if (part === 'notYet') return { key: 'talk.notYet', slots: {} };
   if (part === 'trait2' || part === 'trait3') return { key: `trait.${c.traits[part === 'trait2' ? 1 : 2]}.told`, slots: {} };
   if (part === 'lines') return { key: `line.${c.lines[0]!.id}.told`, slots: { polity: c.lines[0]!.polity >= 0 ? `#g${c.lines[0]!.polity}` : '' } };
   if (part === 'want') {
@@ -44,17 +64,20 @@ export function toldOf(_s: GameState, p: Person, part: string | null): { key: st
   return { key: 'talk.nothingNew', slots: {} };
 }
 
-/** Learn the next hidden part. */
-export function reveal(p: Person): void {
-  const part = nextHidden(p);
-  if (part) p.crew!.known.push(part);
+/** Learn the next hidden part, if they are ready to tell it. */
+export function reveal(s: GameState, p: Person): void {
+  const part = telling(s, p);
+  if (!part || part === 'notYet') return;
+  p.crew!.known.push(part);
+  p.crew!.opened = s.time;
 }
 
 export function talkRefused(s: GameState, who: number): string | null {
   const p = personById(s, who);
   if (!p || p.role !== 'crew') return 'why.noHand';
   if (s.talking) return 'why.talking';
-  if (p.crew!.talked >= 0 && s.time - p.crew!.talked < TALK.everyDays * DAY && s.ship.docked === null) return 'why.talkedToday';
+  // One a day with each, in port or out (the user, 2026-12-05): in port the calendar stands still, so that is one a stay unless time is passed.
+  if (p.crew!.talked >= 0 && s.time - p.crew!.talked < TALK.everyDays * DAY) return 'why.talkedToday';
   if (s.alerts.length > 0) return 'why.lapseAlert';
   return null;
 }
@@ -96,9 +119,8 @@ export function quietTalk(s: GameState, plan: Plan, who: number): void {
   const p = personById(s, who);
   const me = personById(s, CAPTAIN)!;
   if (!p?.crew || t.since < 0 || asleep(plan, p) || !atTable(plan, me)) return;
-  const part = nextHidden(p);
-  const told = toldOf(s, p, part);
-  reveal(p);
+  const told = toldOf(s, p, telling(s, p));
+  reveal(s, p);
   p.crew.loyalty = Math.min(100, p.crew.loyalty + MOOD.talk);
   p.crew.talked = s.time;
   if (p.task?.kind === 'man') p.task = null;
@@ -132,5 +154,7 @@ export function talkStep(s: GameState, plan: Plan): void {
   const e = eventById('talk');
   p.crew!.talked = s.time;
   p.task = null;
+  // The slip says what was said (its words are fixed as it fires); then it is known: the listening was the sit.
   if (e) fire(s, e, { mate: p.id });
+  reveal(s, p);
 }

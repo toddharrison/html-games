@@ -121,4 +121,5 @@ export const GEAR = {
 } as const;
 export type GearKind = keyof typeof GEAR;
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[];
-export const OUTFITTER = { size: 2, goodSize: 4, bonus: [0, 10, 20] } as const;
+/** `buyBack` (the user, 2026-12-05; tuning): what an outfitter pays for gear it would sell, percent of its price. */
+export const OUTFITTER = { size: 2, goodSize: 4, bonus: [0, 10, 20], buyBack: 50 } as const;

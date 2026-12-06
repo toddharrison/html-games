@@ -5,7 +5,7 @@ import { answerRaid, deal, getUp, lookOver, play, readSeat, sitDown, throwIn } f
 import { wayFuel } from './way.ts';
 import { tendRefused, tendStation, tendWork } from './beasts.ts';
 import { drink } from './rumours.ts';
-import { ask, sit } from './trust.ts';
+import { ask, chat, sit, stand } from './trust.ts';
 import { goOut } from './salvage.ts';
 import { contactLoan } from './credit.ts';
 import { gearBonus } from './gear.ts';
@@ -13,7 +13,7 @@ import { BURN_ORDER } from '../content/economy.ts';
 import { GOODS } from '../content/goods.ts';
 import { canStand, fixture } from './deck.ts';
 import { courseRefused, routeBetween } from './course.ts';
-import { payDebt } from './debt.ts';
+import { payAhead, payDebt } from './debt.ts';
 import { choose } from './events.ts';
 import { manned } from './flight.ts';
 import { takeJob } from './jobs.ts';
@@ -59,7 +59,7 @@ import { callDoctor, treatRefused, treatSpot } from './wounds.ts';
 import { answerContact, setOverburn } from './contacts.ts';
 import { answerBoarding } from './boarding.ts';
 import { chooseSides, fightOver, fightRound } from './fights.ts';
-import { buyGear } from './gear.ts';
+import { buyGear, handGear, sellGear } from './gear.ts';
 import { cargoHatch, dumpRefused, dumpWork } from './papers.ts';
 
 /** SPEC 12.5: the chance a haggle comes off, a Talking check by the captain. */
@@ -273,6 +273,8 @@ function apply(s: GameState, cmd: Command): boolean {
       return putPostNote(s, cmd.away, cmd.gone === true);
     case 'pay':
       return inPort(s) && Number.isInteger(cmd.amount) && payDebt(s, cmd.amount);
+    case 'payAhead':
+      return inPort(s) && payAhead(s);
     case 'apply':
       return inPort(s) && askAtDesk(s, cmd.sum);
     case 'borrow':
@@ -294,6 +296,10 @@ function apply(s: GameState, cmd: Command): boolean {
     // M5a (SPEC 7.2, 14.2, 7.1): the bar, a contact's table, a wreck.
     case 'drink':
       return inPort(s) && !s.wait && drink(s);
+    case 'stand':
+      return inPort(s) && Number.isInteger(cmd.who) && stand(s, cmd.who, cmd.table === true);
+    case 'chat':
+      return inPort(s) && !s.wait && Number.isInteger(cmd.who) && chat(s, cmd.who);
     case 'sit':
       return inPort(s) && !s.wait && Number.isInteger(cmd.who) && sit(s, cmd.who);
     // The card table (SPEC 7.7).
@@ -363,6 +369,10 @@ function apply(s: GameState, cmd: Command): boolean {
       return fightOver(s);
     case 'gear':
       return inPort(s) && Number.isInteger(cmd.who) && Number.isInteger(cmd.quality) && buyGear(s, cmd.who, cmd.kind, cmd.quality);
+    case 'hand':
+      return Number.isInteger(cmd.from) && Number.isInteger(cmd.to) && Number.isInteger(cmd.quality) && handGear(s, cmd.from, cmd.to, cmd.kind, cmd.quality);
+    case 'sellGear':
+      return inPort(s) && Number.isInteger(cmd.from) && Number.isInteger(cmd.quality) && sellGear(s, cmd.from, cmd.kind, cmd.quality);
     case 'treat': {
       // SPEC 11.5: beside the patient (their own wound at the cot), a Medicine check when the work is done.
       if (!Number.isInteger(cmd.patient) || treatRefused(s, plan, cmd.who, cmd.patient)) return false;

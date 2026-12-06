@@ -54,7 +54,7 @@ export function targetAt(s: GameState, plan: Plan, n: Node): Target | null {
 export function taskText(s: GameState, plan: Plan, p: Person): string {
   const t = p.task;
   if (p.dozing) return say('task.dozing');
-  if (s.talking && (s.talking.who === p.id || p.id === CAPTAIN) && t?.kind === 'man' && t.doing) return say('task.talking');
+  if (s.talking && (s.talking.who === p.id || p.id === CAPTAIN) && t?.kind === 'man') return say(t.doing ? 'task.talking' : 'task.toTalk');
   if (t?.kind === 'man' && t.doing && ['bed', 'bunk'].includes(fixture(plan, t.station)?.kind ?? '')) return say('task.sleeping');
   if (!t) return say(p.path.length > 0 ? 'task.walking' : 'task.none');
   if (p.hurt >= 80 && p.dozing) return say('task.down');

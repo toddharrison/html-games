@@ -75,6 +75,12 @@ Phase 1 gear is a simple bonus, worn or carried by one person.
 
 Bonuses are +10% or +20% by quality *(tuning)*. Gear is bought at markets and found through events. Richer gear rules wait for phase 2.
 
+**Handed on and sold back** (the user, 2026-12-05: "I should be able to give equipment, like a good tool roll, to someone i hire to work on the engine. I should be able to sell things back to the outfitter, at a discount and if the outfitter wants them"; `sim/gear.ts`):
+- **Gear is the ship's.** Anything aboard can be handed from one person to another or put in the **locker** (`GameState.locker`), from the articles or at an outfitter's, when nothing else is going on (`handGear`). One of a kind each: the one they had goes back the way the new one came.
+- Something better bought no longer throws the old one away: it goes in the locker.
+- **A hand who leaves** on fair terms (paid off, or content) leaves the ship's gear in the locker; one who walks out or is put off owed takes it with them (a line in the log). The dead leave theirs.
+- **An outfitter buys back** only what it would sell here (the kind and the quality, so no arms where the law keeps them off the pegs), at **half** its price *(tuning: `OUTFITTER.buyBack`)*; a receipt in the shoebox (`sellGear`).
+
 ## 11.7 As built at M2 (provisional, SPEC 20 2026-11-30)
 - **Repairs** roll Mechanics when the work is done, on the `faults` stream: difficulty 1 for the coolant line, 2 for an event's fault; fatigue counts; +10% with a second pair of hands. The chance is in the menu. A failure doesn't take: half the work is to do again (no spare lost).
 - **Experience** is ds of work: each ds at a station in its skill (helm and console Piloting, engine board Mechanics, stove Cooking, cot Medicine), at a repair (Mechanics), or training at the bench (double beside someone at least a level better, at the bench too); `learn` (curious 150%, lazy 70%, slovenly 90%). A level n → n + 1 costs (n + 1) × 480 h, so 2 → 3 is 1,440 h, six months of 8 h days. A check is (10 + 10 × difficulty) h, double for a failure.

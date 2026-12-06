@@ -180,6 +180,8 @@ export interface CrewFile {
   leaving: string;
   /** When the captain last talked with them, -1 never. */
   talked: number;
+  /** When they last told the captain something of themselves (SPEC 12.3), -1 never: the next waits on it. */
+  opened: number;
   /** The game time they will act on an alert in their trade (SPEC 9.4), or -1. */
   initiative: number;
   /** Systems they have seen, for a want to see the sector. */
@@ -619,6 +621,12 @@ export interface Acquaintance {
   burned: boolean;
   done: number;
   failed: number;
+  /** When she last stood them a drink, and last passed an hour with them (SPEC 7.2); -1 never. */
+  drank: number;
+  chatted: number;
+  /** What an hour's talk has told her of them: how many things in all, and how many of their traits. */
+  told: number;
+  nature: number;
   /** When their jobs were last turned over, an introduction last made, a quiet word last said, a wreck last told; -1 never. */
   offered: number;
   intro: number;
@@ -738,6 +746,8 @@ export interface Debt {
   paid: number;
   /** The month (counted from 0) of the last bill. */
   billed: number;
+  /** Paid in advance against the next bill (SPEC 7.3): marks the lender holds to her account for the 1st. */
+  ahead: number;
 }
 
 /** An offer on the loan form (SPEC 7.3): a creditor of the sector, and its terms for the sum asked. */
@@ -1225,6 +1235,8 @@ export interface GameState {
   deliveries: Delivery[];
   /** Signed delivery receipts in the shoebox (SPEC 18.6), oldest first; the ledger sorts those up to `ledgerAt`. */
   shoebox: Delivery[];
+  /** The ship's gear locker (SPEC 11.6): gear nobody carries. Arms in it are stowed, not carried. */
+  locker: GearItem[];
   /** When the accounts were last done (SPEC 10.3): the ledger covers receipts to here. -1 never. */
   ledgerAt: number;
   /** News of the run's own months: chronicle entries and where they happened (SPEC 5.8). */
@@ -1355,6 +1367,8 @@ export type Command =
   | { c: 'readPost' }
   | { c: 'postNote'; away: boolean; gone?: boolean }
   | { c: 'pay'; amount: number }
+  /** Next month's payment made now (SPEC 7.3). */
+  | { c: 'payAhead' }
   | { c: 'apply'; sum: number }
   | { c: 'borrow'; offer: number }
   | { c: 'declineLoan' }
@@ -1382,9 +1396,15 @@ export type Command =
   | { c: 'fightOver' }
   /** M4b (SPEC 11.6): gear bought at the outfitter's for someone aboard. */
   | { c: 'gear'; who: number; kind: string; quality: number }
+  /** Gear handed from one holder to another (a person's id, or -1 the locker), or sold back to the outfitter here. */
+  | { c: 'hand'; from: number; to: number; kind: string; quality: number }
+  | { c: 'sellGear'; from: number; kind: string; quality: number }
   /** M5a (SPEC 7.2, 14.2): a drink at the bar; sitting with a person of note; asking a contact for something; out to a wreck. */
   | { c: 'drink' }
   | { c: 'sit'; who: number }
+  /** At the bar (SPEC 7.2): a drink stood for someone (`table`: for everyone at their table), an hour passed with them. */
+  | { c: 'stand'; who: number; table?: boolean }
+  | { c: 'chat'; who: number }
   /** The card table (SPEC 7.7): sit in at a stake, deal, throw cards in (their places in her hand), read the one who bet, answer, get up. */
   | { c: 'table'; stake: number }
   | { c: 'deal' }

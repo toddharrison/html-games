@@ -5,7 +5,9 @@
 // so the tour and the headless tests are untouched.
 
 import { dice, Drift, everyStep, Layer, Loop, master, noiseBuffer, seeded, type LiveSource } from '@html-games/sound';
+import { MUSIC, TUNES } from '../content/music.ts';
 import type { Hearing } from '../sim/hearing.ts';
+import { musicBox, playTune, tuneSeconds, type MusicBox } from './music.ts';
 
 /** The one source of the sound's randomness (packages/sound/CLAUDE.md). */
 export const roll = dice();
@@ -104,15 +106,20 @@ function shipSound(ctx: BaseAudioContext, out: AudioNode): ShipSound {
  * The live sound: an AudioContext made on the first touch of the page (browsers start one only then), quiet
  * while the page is hidden. `mute` keeps it off for good (the tour, a player who turns it off).
  */
-export function liveSound(doc: Document): { update(h: Hearing): void; setMuted(m: boolean): void } {
+export function liveSound(doc: Document): { update(h: Hearing): void; setMuted(m: boolean): void; setMusic(on: boolean): void } {
   let ctx: AudioContext | null = null;
   let sound: ShipSound | null = null;
+  let band: MusicBox | null = null;
   let last = 0;
   let muted = false;
+  let music = true;
   const start = () => {
     if (ctx || muted || typeof AudioContext === 'undefined') return;
     ctx = new AudioContext();
     sound = shipSound(ctx, ctx.destination);
+    // The band beside it, at its own level (platform/music.ts), on the same dice.
+    band = musicBox(ctx, ctx.destination, roll);
+    band.setOn(music);
     doc.addEventListener('visibilitychange', () => void (doc.hidden ? ctx?.suspend() : ctx?.resume()));
   };
   doc.addEventListener('pointerdown', start, { once: true });
@@ -122,12 +129,17 @@ export function liveSound(doc: Document): { update(h: Hearing): void; setMuted(m
       if (!ctx || !sound || muted) return;
       const now = ctx.currentTime;
       sound.update(h, now, Math.max(0, now - last));
+      band?.update(h.music, now);
       last = now;
     },
     setMuted(m) {
       muted = m;
       if (m) void ctx?.suspend();
       else void ctx?.resume();
+    },
+    setMusic(on) {
+      music = on;
+      band?.setOn(on);
     },
   };
 }
@@ -143,6 +155,26 @@ export async function renderShip(h: Hearing, seconds: number, seed: number): Pro
   try {
     const sound = shipSound(ctx, ctx.destination);
     everyStep(ctx, 0.05, (t, dt) => sound.update(h, t, dt));
+    return await ctx.startRendering();
+  } finally {
+    roll.use(was);
+  }
+}
+
+/**
+ * A seeded offline render of one tune, start to finish and its last notes dying away (SPEC 18.5): the same
+ * samples every time for the same seed. For `npm run music` and the dev panel; nothing in play uses it.
+ */
+export async function renderTune(id: string, seed: number): Promise<AudioBuffer | null> {
+  const tune = TUNES.find((t) => t.id === id);
+  if (!tune) return null;
+  const rate = 44100;
+  const ctx = new OfflineAudioContext(2, Math.ceil((0.1 + tuneSeconds(tune) + MUSIC.tail) * rate), rate);
+  const was = roll.use(seeded(seed));
+  try {
+    const playing = playTune(ctx, ctx.destination, tune, roll, 0.1);
+    playing.tick(0);
+    everyStep(ctx, 0.05, (t) => playing.tick(t));
     return await ctx.startRendering();
   } finally {
     roll.use(was);

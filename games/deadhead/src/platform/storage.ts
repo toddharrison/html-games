@@ -183,6 +183,23 @@ export function setSound(store: Store | null, on: boolean): void {
   }
 }
 
+/** The band on or off (SPEC 18.5), apart from the rest of the sound: `deadhead/music`, on unless set off. */
+export const MUSIC_KEY = 'deadhead/music';
+export function loadMusic(store: Store | null): boolean {
+  try {
+    return store?.getItem(MUSIC_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+export function setMusic(store: Store | null, on: boolean): void {
+  try {
+    store?.setItem(MUSIC_KEY, on ? 'on' : 'off');
+  } catch {
+    // Nowhere to keep it: it holds for the page.
+  }
+}
+
 /**
  * The deck held still (SPEC 18.1): `deadhead/still` set, the ship's motion is drawn at one moment. The tour sets
  * it so its shots compare; the system's reduced-motion setting does the same (platform/app.ts).

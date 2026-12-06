@@ -18,9 +18,11 @@ import { rememberAt } from './market.ts';
 import { chance, pick } from './rng.ts';
 import { checkRumours, hear, keep, wreckLies } from './rumours.ts';
 import { alive, hops, type World } from './sector/world.ts';
-import { keyEntries } from './sector/tell.ts';
+import { keyEntries, life, tell } from './sector/tell.ts';
 import type { Acquaintance, Charge, GameState, Job } from './state.ts';
-import { startWait } from './port.ts';
+import { startWait, waitRefused } from './port.ts';
+import { skillOf } from './body.ts';
+import { gearBonus } from './gear.ts';
 import { authoritiesAt } from './law.ts';
 import { contactJobs } from './work.ts';
 
@@ -52,6 +54,47 @@ export function peopleHere(s: GameState, place: number): number[] {
   return s.sector.people.filter((p) => alive(p) && p.home === place && contactKindOf(p.trade) !== null && !unavailable(s, p.id)).map((p) => p.id);
 }
 
+/** Do these two know each other well enough to drink together: friends or kin in the chronicle, either way round. */
+function together(s: GameState, a: number, b: number): boolean {
+  const one = (x: number, y: number) => linksOf(s, x).friends.includes(y);
+  const rivals = (x: number, y: number) => linksOf(s, x).rivals.includes(y);
+  return (one(a, b) || one(b, a)) && !rivals(a, b) && !rivals(b, a);
+}
+
+/**
+ * The bar's tables (SPEC 7.2; the user, 2026-12-05): the people of note here, those who know each other already
+ * at one table (friends and kin of one another, and theirs), everyone else alone. Tables in the order of their
+ * first sitter, sitters in ID order.
+ */
+export function barTables(s: GameState, place: number): number[][] {
+  const tables: number[][] = [];
+  for (const n of peopleHere(s, place)) {
+    const at = tables.filter((t) => t.some((m) => together(s, n, m)));
+    if (!at.length) tables.push([n]);
+    else {
+      // They join the first table they know someone at; any others they know are one party with it.
+      at[0]!.push(n);
+      for (const t of at.slice(1)) {
+        at[0]!.push(...t);
+        tables.splice(tables.indexOf(t), 1);
+      }
+      at[0]!.sort((a, b) => a - b);
+    }
+  }
+  return tables;
+}
+
+/** The others at someone's table here. */
+export function tableOf(s: GameState, note: number): number[] {
+  const p = s.sector.people[note];
+  return p ? (barTables(s, p.home).find((t) => t.includes(note)) ?? [note]) : [note];
+}
+
+/** Does someone at their table already think well of her (SPEC 7.2)? A stranger met there starts warmer. */
+export function vouchedFor(s: GameState, note: number): boolean {
+  return tableOf(s, note).some((m) => m !== note && (contactOf(s, m)?.trust ?? 0) >= TRUST.vouchAt && !contactOf(s, m)!.burned);
+}
+
 /** Meet someone (SPEC 7.2): they go in the notebook, with their life as she now knows it. */
 export function meet(s: GameState, note: number, how: Acquaintance['how'], by = -1, trust?: number): Acquaintance | null {
   const p = s.sector.people[note];
@@ -61,7 +104,7 @@ export function meet(s: GameState, note: number, how: Acquaintance['how'], by = 
   const rem = s.sector.remembered && s.sector.remembered.ship === s.ship.note ? s.sector.remembered.contacts.find((c) => c.note === note) : undefined;
   const memory = rem ? (rem.burned ? REMEMBERED.burned : REMEMBERED.warm) : 0;
   const a: Acquaintance = {
-    note, kind, place: p.home, trust: Math.max(0, (trust ?? TRUST.start[how]) + memory), met: s.time, how, by, burned: false, done: 0, failed: 0, offered: -1, intro: -1, word: -1, wreck: -1,
+    note, kind, place: p.home, trust: Math.max(0, (trust ?? TRUST.start[how] + (how === 'bar' && vouchedFor(s, note) ? TRUST.vouched : 0)) + memory), met: s.time, how, by, burned: false, done: 0, failed: 0, drank: -1, chatted: -1, told: 0, nature: 0, offered: -1, intro: -1, word: -1, wreck: -1,
   };
   s.contacts.push(a);
   learn(s, ...keyEntries(s.sector, `#p${note}`));
@@ -148,6 +191,118 @@ export function sit(s: GameState, note: number): boolean {
     for (const j of contactJobs(s, a)) s.board.push(j);
   }
   addLog(s, 'log.contact.sat', { person: `#p${note}` });
+  startWait(s, TRUST.sitHours);
+  return true;
+}
+
+// ---- Drinks and talk (SPEC 7.2; the user, 2026-12-05) ----
+
+/** Who a drink would be stood for: them, or everyone at their table she can still buy for. */
+function drinkers(s: GameState, note: number, table: boolean): number[] {
+  return (table ? tableOf(s, note) : [note]).filter((m) => !contactOf(s, m)?.burned && !drankToday(s, m));
+}
+
+const drankToday = (s: GameState, note: number) => {
+  const a = contactOf(s, note);
+  return !!a && a.drank >= 0 && s.time - a.drank < DAY;
+};
+
+/** What standing them a drink costs: a head, or the table's. */
+export function standCost(s: GameState, note: number, table = false): number {
+  return TRUST.drink.cost * Math.max(1, drinkers(s, note, table).length);
+}
+
+/** The chance a drink warms them, percent (SPEC 7.2): her Talking and their nature. */
+export function drinkChance(s: GameState, note: number): number {
+  const p = s.sector.people[note]!;
+  const me = s.people[0]!;
+  const n = TRUST.drink;
+  return clamp(n.base + n.perTalking * skillOf(me, 'talking') + gearBonus(me, 'talking') + p.traits.reduce((sum, t) => sum + (n.nature[t] ?? 0), 0), p.traits.includes('pious') ? 0 : n.least, n.most);
+}
+
+/** Why she can't stand them a drink (a text key), or null: here, not burned, once a day each, and the price. */
+export function standRefused(s: GameState, note: number, table = false): string | null {
+  const why = sitRefused(s, note);
+  if (why) return why;
+  if (!drinkers(s, note, table).length) return 'contact.why.drank';
+  if (s.money < standCost(s, note, table)) return 'why.short';
+  return null;
+}
+
+/**
+ * A drink stood for someone, or a round for their table (SPEC 7.2). A stranger is met by it. It may warm them
+ * or not: some are glad of it, some can't be bought, and the pious and the proud may take it amiss.
+ */
+export function stand(s: GameState, note: number, table = false): boolean {
+  if (standRefused(s, note, table)) return false;
+  const who = drinkers(s, note, table);
+  spend(s, 'favours', TRUST.drink.cost * who.length);
+  for (const m of who) {
+    const a = contactOf(s, m) ?? meet(s, m, 'bar');
+    if (!a) continue;
+    a.drank = s.time;
+    const p = s.sector.people[m]!;
+    const worked = chance(s.rng.trust, drinkChance(s, m), 100);
+    const amiss = !worked && p.traits.some((t) => TRUST.drink.touchy.includes(t));
+    if (worked && a.trust < TRUST.drink.cap) moveTrust(s, a, Math.min(TRUST.drink.warm, TRUST.drink.cap - a.trust));
+    else if (amiss) moveTrust(s, a, TRUST.drink.amiss);
+    addLog(s, worked ? 'log.contact.drinkTaken' : amiss ? (p.traits.includes('pious') ? 'log.contact.drinkPious' : 'log.contact.drinkAmiss') : 'log.contact.drinkNothing', { person: `#p${m}` });
+  }
+  return true;
+}
+
+/** What an hour's talk would tell her next of someone: one of their traits, a piece of their life, or nothing left. */
+export function nextTold(s: GameState, a: Acquaintance): { trait?: string; entry?: number } | null {
+  const p = s.sector.people[a.note]!;
+  const trait = p.traits[a.nature];
+  const entry = life(s.sector, `#p${a.note}`).find((e) => e.fame < 2 && !s.learned.includes(e.id))?.id;
+  // Turn about: their nature first, then something of their life.
+  const first = a.nature <= a.told - a.nature ? 'trait' : 'entry';
+  if (first === 'trait' && trait) return { trait };
+  if (entry !== undefined) return { entry };
+  return trait ? { trait } : null;
+}
+
+/** Will they say more of themselves yet? One thing for nothing, and one more for every `TRUST.chat.per` of trust. */
+export function opensUp(a: Acquaintance): boolean {
+  return a.told < 1 + Math.floor(a.trust / TRUST.chat.per);
+}
+
+/** Their traits as she knows them. */
+export function natureKnown(s: GameState, a: Acquaintance): string[] {
+  return s.sector.people[a.note]!.traits.slice(0, a.nature);
+}
+
+/** Why she can't pass an hour with them (a text key), or null: here, not burned, once a day each. */
+export function chatRefused(s: GameState, note: number): string | null {
+  const why = sitRefused(s, note);
+  if (why) return why;
+  const a = contactOf(s, note);
+  if (a && a.chatted >= 0 && s.time - a.chatted < DAY) return 'contact.why.chatted';
+  return waitRefused(s, TRUST.sitHours);
+}
+
+/**
+ * An hour passed with someone at the bar, as with a shipmate (SPEC 7.2): not business. A stranger is met by it.
+ * They warm a little (never past fair company), and tell her something of themselves if they know her well
+ * enough for the next thing: what they are like, or a piece of their life the gazetteer doesn't have.
+ */
+export function chat(s: GameState, note: number): boolean {
+  if (chatRefused(s, note)) return false;
+  const a = contactOf(s, note) ?? meet(s, note, 'bar');
+  if (!a) return false;
+  a.chatted = s.time;
+  if (a.trust < TRUST.chat.cap) moveTrust(s, a, TRUST.chat.warm);
+  const next = opensUp(a) ? nextTold(s, a) : null;
+  if (next?.trait) {
+    a.nature++;
+    a.told++;
+    addLog(s, 'log.contact.chatNature', { person: `#p${note}`, nature: `@nature.${next.trait}` });
+  } else if (next?.entry !== undefined) {
+    learn(s, next.entry);
+    a.told++;
+    addLog(s, 'log.contact.chatLife', { person: `#p${note}`, entry: tell(s.sector, s.sector.chronicle[next.entry]!) });
+  } else addLog(s, nextTold(s, a) ? 'log.contact.chatNotYet' : 'log.contact.chatNothing', { person: `#p${note}` });
   startWait(s, TRUST.sitHours);
   return true;
 }

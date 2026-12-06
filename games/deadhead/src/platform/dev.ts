@@ -9,7 +9,7 @@
 import { lawWaiting } from '../sim/inspection.ts';
 import { encodeWav, toBase64 } from '@html-games/sound';
 import { hear } from '../sim/hearing.ts';
-import { renderShip } from './sound.ts';
+import { renderShip, renderTune } from './sound.ts';
 import type { ComponentId } from '../content/ships/format.ts';
 import { EVENTS } from '../content/events/index.ts';
 import { DAY, HOUR, STEPS_PER_SECOND } from '../content/tuning.ts';
@@ -376,6 +376,13 @@ export function attachDev(h: DevHooks): () => void {
     /** A seeded offline render of what is heard now (SPEC 18.5): a WAV as base64, the same for the same seed. */
     renderSound: async (seconds = 4, seed = 1) => {
       const b = await renderShip(hear(state(), h.plan), seconds, seed);
+      const ch = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i));
+      return toBase64(encodeWav(ch, b.sampleRate));
+    },
+    /** A seeded offline render of one tune (SPEC 18.5): a WAV as base64, or null for no such tune. */
+    renderMusic: async (id: string, seed = 1) => {
+      const b = await renderTune(id, seed);
+      if (!b) return null;
       const ch = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i));
       return toBase64(encodeWav(ch, b.sampleRate));
     },

@@ -110,6 +110,9 @@ export interface HudActions {
   /** Sound on or off (SPEC 18.5): returns whether it is now on. */
   sound(): boolean;
   soundOn(): boolean;
+  /** The band on or off (SPEC 18.5), apart from the rest of the sound: returns whether it is now on. */
+  music(): boolean;
+  musicOn(): boolean;
   /** The screen's layout (SPEC 18.2), changed in place; `keepLayout` when it changes. */
   layout: Layout;
   keepLayout(): void;
@@ -313,6 +316,14 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
     on.sound();
     soundLabel();
   });
+  // The band has its own switch: some want the ship without it.
+  const musicButton = el('button', 'small sound', logHead);
+  const musicLabel = () => (musicButton.textContent = say(on.musicOn() ? 'button.musicOn' : 'button.musicOff'));
+  musicLabel();
+  musicButton.addEventListener('click', () => {
+    on.music();
+    musicLabel();
+  });
   folder(logHead, 'log');
   const log = el('div', 'log', bottom);
   folded();
@@ -370,7 +381,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
       pace.classList.toggle('hinted', hint === 'lapse' && refused === null);
       const run = timeToRun(s);
       const f = s.flight;
-      const where = f
+      const place = f
         ? f.stage === 'undock'
           ? sayIn(s, 'top.leaving', { place: `#l${f.from}` })
           : f.stage === 'dock'
@@ -381,6 +392,10 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
                 ? sayIn(s, 'top.flyingStopped', { place: `#l${f.to}` })
               : sayIn(s, 'top.flying', { place: `#l${f.to}`, hours: (Math.ceil((run * 10) / HOUR) / 10).toFixed(1) })
         : sayIn(s, s.wait !== null ? 'top.waiting' : 'top.docked', { place: `#l${s.ship.docked}` });
+      // A talk asked for (SPEC 12.3): said here from the asking until they get up.
+      const talk = s.talking && !s.talking.quiet ? s.people.find((p) => p.id === s.talking!.who) : undefined;
+      // It leads, since the bar cuts a long line short at its end.
+      const where = talk ? `${sayIn(s, s.talking!.since >= 0 ? 'top.talking' : 'top.toTalk', { person: `#p${talk.note}` })} · ${place}` : place;
       set(voyage, `<span class="pace-word">${esc(say(s.clock.paused ? 'pace.paused' : `pace.${s.clock.pace}`))}</span> ${esc(where)}`);
       voyage.title = where;
 

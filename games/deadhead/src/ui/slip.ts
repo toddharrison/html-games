@@ -32,7 +32,7 @@ export interface SlipPaper {
  * `face`: where it is drawn on the desk. `host`: what its paper lies over. Whether it is picked up is the screen's
  * layout (`picked`, `isPicked`).
  */
-export function createSlip(face: HTMLElement, host: HTMLElement, on: { chart(place: number): void; picked(open: boolean): void; isPicked(): boolean }): SlipPaper {
+export function createSlip(face: HTMLElement, host: HTMLElement, on: { chart(place: number): void; contracts(): void; picked(open: boolean): void; isPicked(): boolean }): SlipPaper {
   const root = el('div', 'overlay slip-overlay', host);
   root.hidden = true;
   const paper = el('div', 'shipper-slip', root);
@@ -67,7 +67,14 @@ export function createSlip(face: HTMLElement, host: HTMLElement, on: { chart(pla
     // Picked up: the whole of it.
     el('div', 'slip-head', paper, say('slip.head'));
     el('p', 'slip-what', paper, what);
-    el('p', 'slip-terms', paper, sayIn(s, 'slip.terms', { pay: j.pay.toLocaleString('en-GB'), place: where, deadline: dateText(s, j.deadline) }));
+    // The terms are the contract's, in the clip with the others she holds (SPEC 7.1, 18.6): the note points there
+    // and doesn't say them over. Once it is signed for there is no contract to point at: the note says what it paid.
+    if (f.handed) el('p', 'slip-terms', paper, sayIn(s, 'slip.terms', { pay: j.pay.toLocaleString('en-GB'), place: where, deadline: dateText(s, j.deadline) }));
+    else {
+      const terms = el('p', 'slip-terms', paper, say('slip.contract'));
+      const clip = el('button', 'slip-link to-contracts', terms, say('slip.contractLink'));
+      clip.addEventListener('click', () => on.contracts());
+    }
     el('p', 'slip-from', paper, sayIn(s, 'slip.from', { giver: j.giver, ship: s.ship.name }));
     if (f.handed) el('div', 'stamp-mark small slip-stamp', paper, say('slip.handed'));
     else if (s.ship.docked !== null && s.ship.docked !== j.to && !stepDone(s, 'plot')) {

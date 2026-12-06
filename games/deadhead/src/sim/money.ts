@@ -25,6 +25,14 @@ export function spend(s: GameState, kind: keyof Tally['spent'], amount: number):
   receipt(s, kind, -amount);
 }
 
+/** Gear sold back (SPEC 11.6): money in, on a gear receipt, counted with what trade brought. */
+export function soldGear(s: GameState, amount: number): void {
+  if (amount <= 0) return;
+  s.money += amount;
+  s.tally.earned.trade += amount;
+  receipt(s, 'gear', amount);
+}
+
 /**
  * A sitting at cards (SPEC 7.7): the marks crossed the table hand by hand (sim/cards.ts, which keeps the tally);
  * nobody writes a receipt for a bet, so the shoebox gets one slip for the sitting, up or down.

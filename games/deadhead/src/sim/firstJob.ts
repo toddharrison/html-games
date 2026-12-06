@@ -263,9 +263,9 @@ export function firstCargoChecked(s: GameState, place: number): boolean {
   return !!f?.slip && !f.handed && f.job.to === place && !stepDone(s, 'customs');
 }
 
-/** The job board read ashore, once the cargo is handed over (a command, so the sim sees it). False if nothing to tick. */
+/** The job board read ashore, at any port (a command, so the sim sees it): opening it is enough. False if nothing to tick. */
 export function readBoard(s: GameState): boolean {
-  if (!s.first?.handed || !s.first.slip || stepDone(s, 'board')) return false;
+  if (!s.first?.slip || stepDone(s, 'board')) return false;
   tick(s, 'board', true);
   return true;
 }

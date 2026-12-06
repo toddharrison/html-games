@@ -3,7 +3,9 @@
 // and with a fault or a sound tell at it; the reactor stutters when weak or with a relay going; the plant's fans
 // run, slower and wheezing when the air is stale; a sound tell elsewhere is a knock somewhere aboard; fire
 // crackles, a breach or vent hisses, an alert sounds the alarm; a contact pings on the scope, and a fight is heard (M4b). Everything that matters is also in the log.
+// The band plays only when none of that is going on (`music`).
 
+import type { Mood } from '../content/music.ts';
 import { BAND_PERF } from '../content/upkeep.ts';
 import { band, part } from './ship.ts';
 import type { GameState } from './state.ts';
@@ -29,6 +31,12 @@ export interface Hearing {
   shots: number;
   /** In port: the berth's quiet, the hull ticking. */
   docked: boolean;
+  /**
+   * The band (SPEC 18.5): what kind of tune suits where she is, and whether it should put its instruments down.
+   * It is hushed whenever there is something to listen for: an alert, fire, a hiss, a contact on the scope, a
+   * fight, and once the run is over.
+   */
+  music: { mood: Mood; hush: boolean };
 }
 
 const ROUGH: Record<string, number> = { good: 60, worn: 220, rough: 450, failing: 750, dead: 1000 };
@@ -52,6 +60,9 @@ export function hear(s: GameState, plan: Plan): Hearing {
   const knock = s.ship.components.some((c) => c.id !== 'drive' && c.id !== 'reactor' && soundTell(s, c.id)) ? 600 : 0;
   const fire = Math.min(1000, s.fires.reduce((n, x) => n + x.n * 2, 0));
   const hiss = s.flight ? Math.min(1000, breaches(s, plan).length * 700 + s.vents.length * 900) : 0;
+  const ping = pingOf(s);
+  const shots = s.fight && s.fight.stage === 'rounds' ? 800 : 0;
+  const hush = s.alerts.length > 0 || fire > 0 || hiss > 0 || ping > 0 || !!s.fight || !!s.ending;
   return {
     hum: { level: thrust > 0 ? 400 + thrust * 4 : 0, rough, pitch: thrust * 10 },
     stutter,
@@ -60,9 +71,10 @@ export function hear(s: GameState, plan: Plan): Hearing {
     fire,
     hiss,
     alarm: s.alerts.length > 0,
-    ping: pingOf(s),
-    shots: s.fight && s.fight.stage === 'rounds' ? 800 : 0,
+    ping,
+    shots,
     docked: s.ship.docked !== null,
+    music: { mood: s.ship.docked !== null ? 'berth' : 'lane', hush },
   };
 }
 

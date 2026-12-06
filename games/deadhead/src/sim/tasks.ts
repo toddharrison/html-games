@@ -22,7 +22,7 @@ import { sendTo } from './walk.ts';
 import { addLog } from './log.ts';
 import { part } from './ship.ts';
 import type { ComponentState, GameState, Node, Person, Task } from './state.ts';
-import { REPAIR } from '../content/crew.ts';
+import { REPAIR, TALK } from '../content/crew.ts';
 import { banter } from './banter.ts';
 import { learnFromCheck, skillOf } from './body.ts';
 import { clamp } from './math.ts';
@@ -232,6 +232,11 @@ export function taskProgress(s: GameState, p: Person): number | null {
       return of(t.left, SPARE.seconds * 10);
     case 'tend':
       return of(t.left, tendWork(s));
+    case 'man': {
+      // A talk asked for (SPEC 12.3): the two at the table, for as long as they sit.
+      const k = s.talking;
+      return k && !k.quiet && k.since >= 0 && (p.id === CAPTAIN || p.id === k.who) ? clamp(k.since / TALK.ds, 0, 1) : null;
+    }
     default:
       return null;
   }

@@ -23,7 +23,7 @@ import type { GameState, Person } from './state.ts';
 import { learnFromCheck, learn, skillOf } from './body.ts';
 import { bondOf, crewOf, crossLine, personById } from './crew.ts';
 import { CAPTAIN } from './newGame.ts';
-import { nextHidden, reveal, toldOf } from './talk.ts';
+import { reveal, telling, toldOf } from './talk.ts';
 import { getPlan } from './plans.ts';
 import { fixturesOf } from './deck.ts';
 import { hullSkin, raiseFault } from './upkeep.ts';
@@ -274,7 +274,7 @@ function slotsFor(s: GameState, e: EventData, cast: Record<string, number>): Rec
       slots[c.role] = p ? `#p${p.note}` : '@cast.stranger';
       if (p?.crew) {
         // What they might tell: the next hidden part, its slots alongside (SPEC 12.3); and their pay.
-        const told = toldOf(s, p, nextHidden(p));
+        const told = toldOf(s, p, telling(s, p));
         Object.assign(slots, told.slots, { [`${c.role}Told`]: `@${told.key}`, [`${c.role}Owed`]: p.crew.owed, [`${c.role}Wage`]: p.crew.wage, [`${c.role}Share`]: p.crew.share });
         if (c.filter?.past) Object.assign(slots, p.crew.past.slots);
       }
@@ -391,7 +391,7 @@ function apply(s: GameState, fx: Effect, slots: Record<string, string | number>,
       return;
     case 'reveal': {
       const p = role(fx.role);
-      if (p) reveal(p);
+      if (p) reveal(s, p);
       return;
     }
     case 'leave': {

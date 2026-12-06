@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { MORTGAGE } from '../src/content/terms.ts';
 import { DAY, DAYS_PER_MONTH } from '../src/content/tuning.ts';
 import { applyCommand } from '../src/sim/commands.ts';
-import { payDebt, payday, payingHere, payRefused, wireFee } from '../src/sim/debt.ts';
+import { aheadRefused, aheadSum, payDebt, payday, payingHere, payRefused, wireFee } from '../src/sim/debt.ts';
 import { newGame } from '../src/sim/newGame.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
@@ -86,5 +86,30 @@ describe('the mortgage', () => {
     expect(money - s.money).toBe(1000 + wireFee(1000));
     s.ship.docked = null;
     expect(payRefused(s, 100)).toBe('why.noLender');
+  });
+
+  it('next month\'s can be paid now: it comes off the ship today and the bill of the 1st asks for nothing (the user, 2026-12-05)', () => {
+    const s = newGame('ahead');
+    goAshore(s);
+    s.money = 20000;
+    expect(aheadSum(s)).toBe(MORTGAGE.minimum);
+    expect(applyCommand(s, { c: 'payAhead' })).toBe(true);
+    expect(s.debt).toMatchObject({ principal: MORTGAGE.principal - MORTGAGE.minimum, ahead: MORTGAGE.minimum, due: 0 });
+    expect(s.money).toBe(20000 - MORTGAGE.minimum);
+    // One month at most.
+    expect(aheadRefused(s)).toBe('why.aheadPaid');
+    expect(applyCommand(s, { c: 'payAhead' })).toBe(false);
+    toMonth(s, 1);
+    expect(s.debt).toMatchObject({ due: 0, ahead: 0, missed: 0 });
+    expect(s.post.at(-1)!.key).toBe('letter.billAhead');
+    // The month after is billed as ever, and nothing was missed.
+    toMonth(s, 2);
+    expect(s.debt.due).toBe(MORTGAGE.minimum);
+    expect(s.debt.missed).toBe(0);
+    // Not while something is owing: that is paid first.
+    expect(aheadRefused(s)).toBe('why.dueFirst');
+    s.money = 100;
+    s.debt.due = 0;
+    expect(aheadRefused(s)).toBe('why.short');
   });
 });

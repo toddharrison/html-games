@@ -16,7 +16,8 @@ export const CREW_EVENTS: EventData[] = [
     once: false,
     text: 'ev.talk',
     choices: [
-      { label: 'ev.talk.listen', pass: [{ k: 'reveal', role: 'mate' }, { k: 'loyalty', role: 'mate', n: 5 }, { k: 'log', key: 'ev.log.talked' }] },
+      // What they said is on the slip and known already (sim/talk.ts): the listening was the sit. This leaves it there.
+      { label: 'ev.talk.listen', pass: [{ k: 'loyalty', role: 'mate', n: 5 }, { k: 'log', key: 'ev.log.talked' }] },
       {
         label: 'ev.talk.defer',
         needs: [{ k: 'owed', role: 'mate' }],

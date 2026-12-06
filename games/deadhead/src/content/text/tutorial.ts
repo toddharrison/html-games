@@ -16,6 +16,8 @@ export const TUTORIAL_TEXT: Record<string, string> = {
   'slip.cargo': '{tons} t of {good} for {place}.',
   'slip.packet': 'One sealed packet for {place}.',
   'slip.terms': '{pay} marks when it is signed for there, by {deadline}.',
+  'slip.contract': 'The pay and the day it is due are on the contract, in the clip on your desk with every job you hold.',
+  'slip.contractLink': 'Contracts held',
   'slip.chart': '{place} on the chart',
   'slip.sign': 'Signed for the shipper, in a hurry.',
   'slip.done': 'That\'s all of it. Keep this for your accounts.',

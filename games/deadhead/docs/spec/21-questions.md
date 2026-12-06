@@ -1,12 +1,11 @@
 # 21. Open questions
 
-Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q74**. Answered and removed: Q4, Q16, Q17, Q19, Q21, Q22, Q23, Q63 (way stations: 10.10), Q71 (the clerk by her name: 7.6), Q72 (the card table: more games later, the house always wins in the end, the stakes stand: 7.7), Q73 (gaming has a law of its own with a history; a raid comes of an informer she may spot, and the sergeant can be paid: 5.3, 7.7).
+Each has the option taken for now, so work isn't blocked. Answer one by moving it into the section it changes and adding a row to [20-decisions.md](20-decisions.md). Next number: **Q76**. Answered and removed: Q3 (music: a small band, seldom, with its own switch: 18.5), Q4, Q16, Q17, Q19, Q21, Q22, Q23, Q63 (way stations: 10.10), Q71 (the clerk by her name: 7.6), Q72 (the card table: more games later, the house always wins in the end, the stakes stand: 7.7), Q73 (gaming has a law of its own with a history; a raid comes of an informer she may spot, and the sergeant can be paid: 5.3, 7.7).
 
 | Q | Question | Taken for now |
 |---|---|---|
 | Q1 | Is "Deadhead" or "Don't Be a Deadhead" already a game's title in a way that would confuse? | Use it; check before the in-development notice comes off (M5) |
 | Q2 | Do worlds move on orbits, so distances change with the date? | No: fixed distances (SPEC 5.1) |
-| Q3 | Music: when, and what kind? | None in phase 1; ambient sound only (SPEC 18.5) |
 | Q5 | Touch and small screens? | Desktop only, but every action has a click (SPEC 18.3) |
 | Q6 | Export or share a save? | No; a seed can be shared |
 | Q7 | Can the captain own a second ship? | No: one ship |
@@ -65,3 +64,5 @@ Each has the option taken for now, so work isn't blocked. Answer one by moving i
 | Q68 | **Fire** (the user, 2026-12-04: "fire is not great"). Redrawn (18.1). If it was the play and not the look: it grows a point a second and spreads at 50, an extinguisher knocks 40 a second off, crew fight it unasked; is it too quick to matter, or too slow to frighten? | The look redone; the rules as built (8.8). The user, 2026-12-04: "fire is fine i'll playtest it": waits on that |
 | Q69 | **Reach by class** (the user, 2026-12-04, answered for the Bullock: tank 520, SPEC 20). Open: the Whippet still out-reaches the Dray (19 days of lane at cruise against 14.5). Taken for now: both stand; the Dray's short legs are what make the first ship tight. |
 | Q70 | **The fleet's fuel** (M5L item 1). A hundred hulls burn more fuel than a sector's works make (they were sized for its people and works alone), so the fleet's bunkers are paid for but don't come out of a port's stock. Taken for now: that. The other way: size the fuel works for the fleet too, and let a port run dry strand hulls. |
+| Q74 | **The market report off the screen** (the user, 2026-12-05: "the market report for the banker scrolls off the screen (take a look at the screenshot)"). No screenshot came with the message. Taken for now: a contact's market report row at their table wraps. If it was another row or another screen, which? | Wrapped (7.2) |
+| Q75 | **Whose gear is it?** Built as the ship's: handed about freely, left behind by a hand who goes on fair terms, taken by one who walks out. The other way: what she gives a hand is theirs (a gift, loyalty for it, gone when they go). | The ship's (11.6) |

@@ -43,3 +43,9 @@ What is built, by system: an index. Rules: SPEC 19.3. Each entry (in the files b
 
 ## [The card table, the tests' speed, and her post on the desk](features/14-cards.md)
 §118. The card table, §119. The tests' speed, and a route that depended on the day, §120. Gaming against the law, §121. Her post on the desk
+
+## [The playtest of 2026-12-05](features/15-playtest-1205.md)
+§122. A talk seen going on, and what was said after, §123. Opening up takes time, §124. Gear handed on, and the locker, §125. Gear sold back, §126. The first job's slip, §127. The chart looked at closer, §128. The ledger aboard, §129. A month in advance, §130. The bar: parties, drinks, an hour's talk, §131. The builder's plate
+
+## [The band](features/16-music.md)
+§132. The band and its tunes

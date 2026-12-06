@@ -8,6 +8,7 @@ import { bondOf } from '../sim/crew.ts';
 import { calendar } from '../sim/clock.ts';
 import { loyaltyWord, moodWord } from '../sim/mood.ts';
 import { talkRefused, toldOf } from '../sim/talk.ts';
+import { gearKey, gearSection } from './gear.ts';
 import type { Command, GameState, Person } from '../sim/state.ts';
 import { payCrewRefused } from '../sim/wages.ts';
 import { renderBook } from './book.ts';
@@ -123,8 +124,10 @@ export function createArticles(host: HTMLElement, command: (cmd: Command) => voi
         });
       }
     }
+    // The gear aboard and who carries it (SPEC 11.6): handed on from here.
+    gearSection(s, sheet, command);
   };
-  const keyOf = (s: GameState) => `${showing}|${s.people.map((p) => `${p.id}:${p.crew?.mood}:${p.crew?.loyalty}:${p.crew?.owed}:${p.crew?.known.length}:${fatigueWord(p)}`).join(',')}|${s.talking?.who}`;
+  const keyOf = (s: GameState) => `${gearKey(s)}|${showing}|${s.people.map((p) => `${p.id}:${p.crew?.mood}:${p.crew?.loyalty}:${p.crew?.owed}:${p.crew?.known.length}:${fatigueWord(p)}`).join(',')}|${s.talking?.who}`;
   return {
     root,
     open(s) {

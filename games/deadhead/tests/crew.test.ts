@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { BANTER_LINES } from '../src/content/banter.ts';
-import { LINE_IDS, PAST_IDS, PAY, TRAITS, TRAIT_IDS, WANT_IDS, LOOK } from '../src/content/crew.ts';
+import { LINE_IDS, PAST_IDS, PAY, TALK, TRAITS, TRAIT_IDS, WANT_IDS, LOOK } from '../src/content/crew.ts';
 import { denied } from '../src/content/deny.ts';
 import { TEXT } from '../src/content/text/text.ts';
 import { DAY, DAYS_PER_MONTH, HOUR } from '../src/content/tuning.ts';
@@ -20,7 +20,8 @@ import { decodeSave, encodeSave } from '../src/sim/save.ts';
 import { part } from '../src/sim/ship.ts';
 import type { GameState, Person } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
-import { destinations, repairChance } from '../src/sim/tasks.ts';
+import { nextHidden, readyToTell, reveal, talkRefused, telling, toldOf } from '../src/sim/talk.ts';
+import { destinations, repairChance, taskProgress } from '../src/sim/tasks.ts';
 import { crewPayday } from '../src/sim/wages.ts';
 import { crewed, goAshore, quietShip } from './helpers.ts';
 
@@ -364,17 +365,77 @@ describe('the watch bill with crew (SPEC 10.3, 10.5)', () => {
 });
 
 describe('talks (SPEC 12.3)', () => {
-  it('both sit at the table; the slip comes; listening tells something hidden and raises loyalty', () => {
+  it('both sit at the table with a bar filling over them; the slip says what was said, and it is known by then', () => {
     const s = crewed('talk-1', 1);
     const p = hand(s);
+    p.crew!.hired = s.time - 3 * DAY;
     expect(applyCommand(s, { c: 'talk', who: p.id })).toBe(true);
+    expect(taskProgress(s, p)).toBeNull();
+    const known = p.crew!.known.length;
+    runUntil(s, () => (s.talking?.since ?? -1) > 0, 20000);
+    // Seated: the same bar over each of them, part filled.
+    const me = s.people.find((q) => q.id === CAPTAIN)!;
+    expect(taskProgress(s, p)).toBeGreaterThan(0);
+    expect(taskProgress(s, me)).toBe(taskProgress(s, p));
+    expect(p.crew!.known.length).toBe(known);
     runUntil(s, () => s.event !== null, 20000);
     expect(s.event?.id).toBe('talk');
-    const known = p.crew!.known.length;
+    // The listening was the sit: what the slip says is already in her head.
+    expect(p.crew!.known.length).toBe(known + 1);
+    expect(p.crew!.opened).toBe(s.time);
+    expect(String(s.event!.slots.mateTold)).not.toBe('@talk.notYet');
     const loyal = p.crew!.loyalty;
+    expect(TEXT['ev.talk.listen']).toBe('Leave it there');
     expect(applyCommand(s, { c: 'choose', choice: 0 })).toBe(true);
     expect(p.crew!.known.length).toBe(known + 1);
     expect(p.crew!.loyalty).toBe(loyal + 5);
+  });
+
+  it('opening up takes time: nothing in the first days aboard, and days between one thing told and the next (the user, 2026-12-05)', () => {
+    const s = crewed('talk-2', 1);
+    const p = hand(s);
+    const c = p.crew!;
+    s.time = 40 * DAY;
+    c.hired = s.time;
+    expect(nextHidden(p)).not.toBeNull();
+    expect(readyToTell(s, p)).toBe(false);
+    expect(telling(s, p)).toBe('notYet');
+    expect(toldOf(s, p, telling(s, p)).key).toBe('talk.notYet');
+    const known = c.known.length;
+    reveal(s, p);
+    expect(c.known.length).toBe(known);
+    s.time += TALK.aboardDays * DAY;
+    expect(readyToTell(s, p)).toBe(true);
+    reveal(s, p);
+    expect(c.known.length).toBe(known + 1);
+    // Told once: the first rest before the next, and a longer one after that.
+    expect(telling(s, p)).toBe('notYet');
+    s.time += TALK.restDays[0]! * DAY - 1;
+    expect(readyToTell(s, p)).toBe(false);
+    s.time += 1;
+    expect(readyToTell(s, p)).toBe(true);
+    reveal(s, p);
+    expect(c.known.length).toBe(known + 2);
+    s.time += TALK.restDays[0]! * DAY;
+    expect(readyToTell(s, p)).toBe(false);
+    // Loyal, they come round a third sooner.
+    s.time = c.opened + Math.ceil((TALK.restDays[1]! * 2) / 3) * DAY;
+    expect(readyToTell(s, p)).toBe(false);
+    c.loyalty = TALK.warm;
+    expect(readyToTell(s, p)).toBe(true);
+    expect(TEXT['talk.notYet']).toBeTruthy();
+  });
+
+  it('one talk a day with each, in port as under way', () => {
+    const s = crewed('talk-3', 1);
+    const p = hand(s);
+    expect(s.ship.docked).not.toBeNull();
+    expect(talkRefused(s, p.id)).toBeNull();
+    p.crew!.talked = s.time;
+    expect(talkRefused(s, p.id)).toBe('why.talkedToday');
+    expect(applyCommand(s, { c: 'talk', who: p.id })).toBe(false);
+    s.time += TALK.everyDays * DAY;
+    expect(talkRefused(s, p.id)).toBeNull();
   });
 });
 
@@ -396,6 +457,7 @@ describe('meals and planned talks (SPEC 12.3, 10.3)', () => {
   it('a talk in the watch bill is had quietly in lapse: something told, loyalty up', () => {
     const s = crewed('quiet-1', 1);
     const p = hand(s);
+    p.crew!.hired = s.time - 3 * DAY;
     applyCommand(s, { c: 'depart', who: CAPTAIN, to: destinations(s)[0]! });
     runUntil(s, () => s.flight !== null);
     const known = p.crew!.known.length;
@@ -425,7 +487,7 @@ describe('banter (SPEC 12.6)', () => {
 
 describe('saves with crew', () => {
   it('schema 23; a crewed run round-trips', () => {
-    expect(SCHEMA).toBe(24);
+    expect(SCHEMA).toBe(25);
     const s = crewed('save-crew', 2);
     const back = decodeSave(encodeSave(s, [], '0.1.0'));
     expect(back.ok && hashValue(back.state)).toBe(hashValue(s));

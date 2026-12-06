@@ -7,6 +7,7 @@ import { cabinetRoom, rackRoom, sparePrice, yardHere, yardQuote } from '../sim/y
 import { contractOffers, counter, mailRefused, nameWord, openTons, postName, postOf, postOfficeAt, postRef, sackFee, sackRefused, sackRoom } from '../sim/mail.ts';
 import { MAIL } from '../content/mail.ts';
 import { carryLaw, gearRefused, outfitter } from '../sim/gear.ts';
+import { gearKey, gearSection } from './gear.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
 import { OUTFITTER } from '../content/trouble.ts';
 import { GRADES, MEDICAL, RACKS } from '../content/upkeep.ts';
@@ -18,7 +19,7 @@ import { say } from '../content/text/text.ts';
 import { DAY } from '../content/tuning.ts';
 import { calendar } from '../sim/clock.ts';
 import { cargoTons, shipClass } from '../sim/course.ts';
-import { mortgageTerms, payingHere, payRefused, wireFee } from '../sim/debt.ts';
+import { aheadRefused, aheadSum, mortgageTerms, payingHere, payRefused, wireFee } from '../sim/debt.ts';
 import { takeRefused } from '../sim/jobs.ts';
 import { harbourBoard, hullMaster, hullName } from '../sim/fleet.ts';
 import { weatherAt } from '../sim/weather.ts';
@@ -87,6 +88,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
   let key = '';
   const TABS: PortTab[] = ['dock', 'market', 'jobs', 'post', 'lender', 'hall', 'bar', 'yard', 'outfitter', 'back'];
   /** The contact whose table is open at the bar (UI state), or -1. */
+  /** The table she sits at in the bar (a person of note); -1 not chosen yet (the last one sat at shows), -2 got up. */
   let barOpen = -1;
   let bookAt = 0;
   const tabButtons = TABS.map((t) => {
@@ -320,10 +322,8 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       const why = gearRefused(s, gearFor, o.kind, o.quality);
       button(el('td', '', tr), say('outfitter.buy', { price: marks(o.price) }), why ? null : { c: 'gear', who: gearFor, kind: o.kind, quality: o.quality }, why);
     }
-    for (const p of s.people) {
-      const name = p.role === 'captain' ? '@roster.captain' : `#p${p.note}`;
-      el('p', 'note', page, p.gear.length ? sayIn(s, 'outfitter.carries', { person: name, list: p.gear.map((g) => say(`gear.${g.kind}.${g.quality}`)).join(', ') }) : sayIn(s, 'outfitter.nothing', { person: name }));
-    }
+    // What is aboard, who has it, and what the outfitter would give for it (SPEC 11.6).
+    gearSection(s, page, command, true);
   };
 
   /**
@@ -554,15 +554,19 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     el('p', '', page, how === 'desk' ? say('lender.desk') : how === 'wire' ? say('lender.wire', { fee: marks(wireFee(Math.max(d.due, 1))) }) : say('lender.none'));
     el('p', '', page, say('lender.owed', { principal: marks(d.principal), due: marks(d.due), missed: d.missed }));
     el('p', 'note', page, say(s.setup.mode === 'openSky' ? 'lender.termsOpenSky' : 'lender.terms', { minimum: marks(mortgageTerms(s).minimum), fee: marks(MORTGAGE.lateFee) }));
+    if (d.ahead > 0) el('p', 'pencil', page, say('lender.ahead', { sum: marks(d.ahead) }));
     if (how && d.principal > 0) {
       const row = el('div', 'button-row', page);
       if (d.due > 0) button(row, say('lender.payDue', { due: marks(d.due) }), { c: 'pay', amount: d.due }, payRefused(s, d.due));
+      // Next month's now (SPEC 7.3): offered when nothing is owing, one month at most.
+      else if (aheadSum(s) > 0) button(row, say('lender.payAhead', { amount: marks(aheadSum(s)) }), { c: 'payAhead' }, aheadRefused(s));
       for (const n of [1000, 5000]) button(row, say('lender.pay', { amount: marks(n) }), { c: 'pay', amount: n }, payRefused(s, n));
       button(row, say('lender.payAll', { amount: marks(d.principal) }), { c: 'pay', amount: d.principal }, payRefused(s, d.principal));
     }
     creditors(s, how);
-    // Her letters aren't kept here: each lies on her desk in its envelope (SPEC 18.6, ui/letter.ts).
-    shoebox(s, page);
+    // Her letters aren't kept here: each lies on her desk in its envelope (SPEC 18.6, ui/letter.ts). Nor are her
+    // accounts: the shoebox and the ledger are aboard, on her desk (ui/ledger.ts).
+    el('p', 'note', page, say('lender.ledgerAboard'));
   };
 
   /**
@@ -664,14 +668,14 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
     else if (tab === 'hall') hall(s);
     else if (tab === 'yard') yardTab(s);
     else if (tab === 'outfitter') outfitterTab(s);
-    else if (tab === 'bar') barPage(s, page, { button, slip: contractSlip, open: barOpen >= 0 ? barOpen : lastSat(s), setOpen: (n) => { barOpen = n; key = ''; draw(s); } });
+    else if (tab === 'bar') barPage(s, page, { button, slip: contractSlip, open: barOpen >= 0 ? barOpen : barOpen === -1 ? lastSat(s) : -1, setOpen: (n) => { barOpen = n >= 0 ? n : -2; key = ''; draw(s); } });
     else lender(s);
     shown(tab);
   };
 
   /** What the page shows depends on: the place, the time, the money, the hold, the board, the debt. */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}|${s.contacts.map((c) => `${c.note}:${c.trust}${c.burned ? 'b' : ''}`).join(',')}|${s.board.map((j) => j.id).join(',')}|${s.rumours.length}|${s.stories.length}|${barOpen}|${s.wait}|${s.salvage.stripped.length}|${s.mailContracts.map((c) => `${c.id}${c.out ? 'o' : ''}${c.back ? 'b' : ''}${c.missed}`).join(',')}|${s.postNames.map((x) => x.n).join(',')}|${s.mail.length}|${s.shipping.length ? s.shipping[s.shipping.length - 1]!.t : 0}`;
+    `${tab}|${s.ship.docked}|${s.time}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}|${s.contacts.map((c) => `${c.note}:${c.trust}${c.burned ? 'b' : ''}`).join(',')}|${s.board.map((j) => j.id).join(',')}|${s.rumours.length}|${s.stories.length}|${barOpen}|${s.wait}|${s.salvage.stripped.length}|${s.mailContracts.map((c) => `${c.id}${c.out ? 'o' : ''}${c.back ? 'b' : ''}${c.missed}`).join(',')}|${s.postNames.map((x) => x.n).join(',')}|${s.mail.length}|${s.shipping.length ? s.shipping[s.shipping.length - 1]!.t : 0}|${gearKey(s)}`;
 
   return {
     root,
@@ -704,39 +708,3 @@ function lastSat(s: GameState): number {
   return -1;
 }
 
-/** The shoebox and, once the accounts are done, the ledger (SPEC 18.6). */
-export function shoebox(s: GameState, page: HTMLElement): void {
-  el('h2', '', page, say('lender.shoebox'));
-  el('p', 'note', page, say('lender.shoeboxNote', { money: marks(s.money) }));
-  // The signed delivery receipts in it (SPEC 7.1, 18.6), until the accounts sort them into the ledger.
-  const loose = s.shoebox.filter((d) => d.t > s.ledgerAt);
-  if (loose.length) {
-    el('p', '', page, say('lender.papers', { n: loose.length }));
-    const box = el('ul', 'shoebox-papers', page);
-    for (const d of [...loose].reverse()) {
-      const pay = d.lines.filter((l) => !l.loan).reduce((n, l) => n + l.pay, 0);
-      if (d.dark) {
-        el('li', 'scrap-row', box, say('lender.scrapRow', { date: dateText(s, d.t), pay: marks(pay) }));
-        continue;
-      }
-      el('li', '', box, sayIn(s, 'lender.paperRow', { date: dateText(s, d.t), place: d.place >= 0 ? `#l${d.place}` : '@delivery.underWay', lines: say('lender.paperLines', { n: d.lines.length }), pay: marks(pay) }));
-    }
-  }
-  if (s.ledgerAt < 0) return;
-  el('h3', '', page, say('lender.ledger', { date: dateText(s, s.ledgerAt) }));
-  const sorted = s.shoebox.filter((d) => d.t <= s.ledgerAt).length;
-  if (sorted) el('p', 'note', page, say('lender.ledgerPapers', { n: sorted }));
-  const sums: Record<string, number> = {};
-  const kinds: string[] = [];
-  const kept = s.receipts.filter((r) => r.t <= s.ledgerAt);
-  for (const r of kept) {
-    if (!(r.kind in sums)) kinds.push(r.kind);
-    sums[r.kind] = (sums[r.kind] ?? 0) + r.amount;
-  }
-  const ul = el('ul', '', page);
-  for (const k of kinds) el('li', 'num', ul, say('lender.ledgerRow', { kind: say(`receipt.${k}`), amount: marks(sums[k]!) }));
-  const first = kept[0]?.t ?? 0;
-  const span = Math.max(1, Math.floor((s.ledgerAt - first) / DAY));
-  const net = kept.reduce((n, r) => n + r.amount, 0);
-  el('p', '', page, net >= 0 ? say('lender.ledgerGains') : say('lender.ledgerLasts', { days: Math.max(0, Math.floor((s.money * span) / -net)) }));
-}

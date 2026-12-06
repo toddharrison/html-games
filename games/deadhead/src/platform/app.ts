@@ -9,7 +9,7 @@ import { blockades } from '../sim/war.ts';
 import { rushes } from '../sim/years.ts';
 import { hear } from '../sim/hearing.ts';
 import { liveSound } from './sound.ts';
-import { loadLayout, loadSound, saveLayout, setSound } from './storage.ts';
+import { loadLayout, loadMusic, loadSound, saveLayout, setMusic, setSound } from './storage.ts';
 import { applyCommand } from '../sim/commands.ts';
 import { getPlan } from '../sim/plans.ts';
 import { newGame } from '../sim/newGame.ts';
@@ -31,6 +31,7 @@ import { createHud } from '../ui/hud.ts';
 import { bindCamera } from '../ui/camera.ts';
 import { bindInput } from '../ui/input.ts';
 import { createLogbook } from '../ui/logbook.ts';
+import { createLedger } from '../ui/ledger.ts';
 import { createNotebook } from '../ui/notebook.ts';
 import type { SceneUi } from '../tools/scenes.ts';
 import { createCourseSlip } from '../ui/course.ts';
@@ -153,6 +154,7 @@ function sounds(): ReturnType<typeof liveSound> {
   if (!liveShip) {
     liveShip = liveSound(document);
     liveShip.setMuted(!soundIsOn());
+    liveShip.setMusic(loadMusic(pageStore()));
   }
   return liveShip;
 }
@@ -212,6 +214,13 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
         return on;
       },
       soundOn: () => soundIsOn(),
+      music: () => {
+        const on = !loadMusic(store);
+        setMusic(store, on);
+        sounds().setMusic(on);
+        return on;
+      },
+      musicOn: () => loadMusic(store),
       layout: screenLayout,
       keepLayout,
       focus: (alert) => {
@@ -249,6 +258,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   );
   const course = createCourseSlip(map.root, (cmd) => queue.push(cmd), (place) => almanac.show(`#l${place}`), (to) => hint?.step === 'plot' && to === session.state.first?.job.to);
   const logbook = createLogbook(hud.root);
+  const ledger = createLedger(hud.root, (cmd) => queue.push(cmd), dateText);
   const notebook = createNotebook(hud.root);
   let boardAsked = false;
   let postAsked = false;
@@ -257,9 +267,9 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     (cmd) => queue.push(cmd),
     () => (hint?.control === 'jobs' || hint?.control === 'hall' || hint?.control === 'post' ? (hint.control as PortTab) : null),
     (tab) => {
-      // The job board read ashore, once the cargo is signed for: the slip's to tick (a command, so the sim sees it).
+      // The job board read ashore: the slip's to tick (a command, so the sim sees it).
       const s = session.state;
-      if (tab === 'jobs' && !boardAsked && s.first?.slip && s.first.handed && !stepDone(s, 'board')) {
+      if (tab === 'jobs' && !boardAsked && s.first?.slip && !stepDone(s, 'board')) {
         boardAsked = true;
         queue.push({ c: 'readBoard' });
       }
@@ -283,6 +293,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       else if (item === 'gazetteer') almanac.show('places');
       else if (item === 'notebook') notebook.open(s);
       else if (item === 'logbook') logbook.open(s);
+      else if (item === 'ledger') ledger.open(s);
       else if (item === 'articles') articles.open(s);
       else if (item === 'bill') planner.open(s);
       else if (item === 'postnote') postNote.open();
@@ -324,6 +335,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       keepLayout();
     },
     isPicked: () => screenLayout.slip,
+    contracts: () => contracts.open(),
     chart: (place) => {
       map.open(session.state.sector.places[place]!.system);
       course.open(session.state, place);
@@ -355,9 +367,9 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const articles = createArticles(hud.root, (cmd) => queue.push(cmd), select);
   const packets = createPackets(hud.root, (cmd) => queue.push(cmd));
   const paperOf = (item: DeskItem): { isOpen(): boolean; close(): void } =>
-    ({ chart: map, gazetteer: almanac, notebook, logbook, articles, bill: planner, slip, postnote: postNote, contracts })[item];
+    ({ chart: map, gazetteer: almanac, notebook, logbook, ledger, articles, bill: planner, slip, postnote: postNote, contracts })[item];
   const overlayOf = (item: DeskItem): HTMLElement =>
-    item === 'slip' ? slip.root : item === 'postnote' ? postNote.root : item === 'contracts' ? contracts.root : hud.root.querySelector<HTMLElement>(`.overlay.${{ chart: 'map-panel', gazetteer: 'almanac', notebook: 'notebook', logbook: 'logbook', articles: 'articles', bill: 'planner' }[item as 'chart']}`)!;
+    item === 'slip' ? slip.root : item === 'postnote' ? postNote.root : item === 'contracts' ? contracts.root : hud.root.querySelector<HTMLElement>(`.overlay.${{ chart: 'map-panel', gazetteer: 'almanac', notebook: 'notebook', logbook: 'logbook', ledger: 'ledger-book', articles: 'articles', bill: 'planner' }[item as 'chart']}`)!;
   for (const item of DESK_ITEMS) {
     const root = overlayOf(item);
     makeLoose(root, root.firstElementChild as HTMLElement, {
@@ -512,7 +524,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       else if (k === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
       else if (k === 'notebook') notebook.isOpen() ? notebook.close() : notebook.open(session.state);
       else {
-        for (const p of [course, planner, port, logbook, almanac, notebook, map, articles, packets, slip, postNote, contracts, letter]) if (p.isOpen()) {
+        for (const p of [course, planner, port, logbook, ledger, almanac, notebook, map, articles, packets, slip, postNote, contracts, letter]) if (p.isOpen()) {
           p.close();
           return true;
         }
@@ -584,6 +596,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       postNote.update(s);
       letter.update(s);
       contracts.update(s);
+      ledger.update(s);
       desk.update(s, control);
       input.refresh();
       if (viewDirty && performance.now() - viewSaved > 500) saveViewNow();

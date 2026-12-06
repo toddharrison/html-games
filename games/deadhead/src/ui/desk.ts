@@ -22,10 +22,10 @@ import type { Command, GameState } from '../sim/state.ts';
 import { dropAt, SLOP } from './loose.ts';
 
 /** The papers a thing on the desk opens. */
-export const DESK_ITEMS = ['slip', 'postnote', 'contracts', 'logbook', 'chart', 'gazetteer', 'notebook', 'articles', 'bill'] as const;
+export const DESK_ITEMS = ['slip', 'postnote', 'contracts', 'logbook', 'ledger', 'chart', 'gazetteer', 'notebook', 'articles', 'bill'] as const;
 export type DeskItem = (typeof DESK_ITEMS)[number];
 /** The ship's books and papers: they stand on the shelf, go in the drawer, never in the bin. */
-export const BOOKS: DeskItem[] = ['logbook', 'chart', 'gazetteer', 'notebook', 'articles', 'bill'];
+export const BOOKS: DeskItem[] = ['logbook', 'ledger', 'chart', 'gazetteer', 'notebook', 'articles', 'bill'];
 /** Everything that lies about: the papers, and the envelopes notes came in. */
 export const THINGS = [...DESK_ITEMS, 'envelope-slip'] as const;
 export type ThingId = (typeof THINGS)[number];

@@ -66,6 +66,7 @@ export const CREW_TEXT: Record<string, string> = {
   'pastSelf.twin': 'Your twin is {person}, of {org}.',
   'pastSelf.exCaptain': 'You were master of the {ship} until {year}, before this one.',
   'talk.nothingNew': 'You learn nothing new, but it\'s a good hour all the same.',
+  'talk.notYet': 'It is the work, the food, the last port. There is more to them than that, and it won\'t be hurried: give it some days.',
 
   // Wants (SPEC 12.2).
   'want.bar.told': 'They\'re saving {sum} marks for a bar of their own, somewhere with a view.',
@@ -229,6 +230,7 @@ export const CREW_TEXT: Record<string, string> = {
   'task.dozing': 'Asleep on their feet.',
   'task.sleeping': 'Asleep in a berth.',
   'task.talking': 'Talking at the mess table.',
+  'task.toTalk': 'Going to the mess table to talk.',
   'roster.selected': 'Giving orders',
   'hover.crew': '{name}. {task}',
 
@@ -262,12 +264,12 @@ export const CREW_TEXT: Record<string, string> = {
   'why.atTable': 'The packets are made up at the mess table: sit there first.',
   'why.nothingOwed': 'Nobody is owed anything.',
   'why.talking': 'Already in a talk.',
-  'why.talkedToday': 'You talked with them today.',
+  'why.talkedToday': 'You talked with them today. Give it a day.',
   'why.asleep': 'Asleep.',
 
   // The talk slip (SPEC 12.3, 12.4).
-  'ev.talk': 'You and {mate} sit at the mess table with something hot. {mateTold}',
-  'ev.talk.listen': 'Listen',
+  'ev.talk': 'You and {mate} have sat a while at the mess table with something hot, and you have mostly listened. {mateTold}',
+  'ev.talk.listen': 'Leave it there',
   'ev.talk.defer': 'Ask them to wait for the {mateOwed} they\'re owed',
   'ev.talk.switchToShare': 'Offer a share instead of the wage',
   'ev.talk.switchToWage': 'Offer a wage instead of the share',

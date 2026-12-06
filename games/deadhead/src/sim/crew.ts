@@ -3,6 +3,7 @@
 // book of ships and captains the chronicle knows, and a past tied to a real entry (the war, the wreck, the
 // creditor). Rolls only the `crew` stream. Text is in content/text/crew.ts.
 
+import { stowGear } from './gear.ts';
 import { firstContact } from './trust.ts';
 import { noticeHere } from './law.ts';
 import { NOTICES } from '../content/law.ts';
@@ -447,7 +448,7 @@ export function hire(s: GameState, id: number, terms: 'wage' | 'share'): boolean
   const file: CrewFile = {
     hired: s.time, trade: h.trade, look: h.look, traits: [...h.traits], lines: h.lines.map((l) => ({ ...l })), past: h.past, want: h.want, known: ['trait1'],
     mood: nextRange(r, MOOD.start[0], MOOD.start[1]), loyalty: nextRange(r, MOOD.loyaltyStart[0], MOOD.loyaltyStart[1]),
-    terms, wage: t.wage, share: t.share, owed: 0, missed: 0, saved: 0, post: postFor(plan, h.skills), berth, book, leaving: '', talked: -1,
+    terms, wage: t.wage, share: t.share, owed: 0, missed: 0, saved: 0, post: postFor(plan, h.skills), berth, book, leaving: '', talked: -1, opened: -1,
     initiative: -1, seen: [s.sector.places[s.ship.docked!]!.system], hotMeals: 0, ashore: 0,
   };
   if (s.nextId <= CAPTAIN) s.nextId = CAPTAIN + 1;
@@ -558,6 +559,10 @@ function leaveShip(s: GameState, p: Person, how: 'fired' | 'quit' | 'content', l
   s.former = s.former.filter((f) => f.hand.note !== p.note);
   s.former.push({ hand: handOf(s, p), place: here, t: s.time, grudge: !clean || letter === 'damning', how, saved: c.saved, want: c.want });
   if (s.former.length > 40) s.former.splice(0, s.former.length - 40);
+  // The ship's gear (SPEC 11.6): handed back into the locker by one who goes on fair terms; one who goes owed or
+  // on bad terms walks off with what they carry.
+  if (clean || how === 'content') stowGear(s, p.gear);
+  else if (p.gear.length) addLog(s, 'log.gearGone', { person: `#p${p.note}`, n: p.gear.length });
   s.people = s.people.filter((q) => q.id !== p.id);
   s.bonds = s.bonds.filter((b) => b.a !== p.id && b.b !== p.id);
   if (s.plan) s.plan.rows = s.plan.rows.filter((r) => r.who !== p.id);
@@ -580,6 +585,8 @@ export function takeOff(s: GameState, p: Person, how: 'arrested' | 'dead'): void
     s.former.push({ hand: handOf(s, p), place: s.ship.docked, t: s.time, grudge: true, how: 'arrested', saved: p.crew!.saved, want: p.crew!.want });
     if (s.former.length > 40) s.former.splice(0, s.former.length - 40);
   }
+  // The dead leave what they carried (SPEC 11.6); the arrested are taken as they stand.
+  if (how === 'dead') stowGear(s, p.gear);
   s.people = s.people.filter((q) => q.id !== p.id);
   s.bonds = s.bonds.filter((b) => b.a !== p.id && b.b !== p.id);
   if (s.plan) s.plan.rows = s.plan.rows.filter((r) => r.who !== p.id);

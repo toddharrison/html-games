@@ -51,6 +51,27 @@ export const TRUST = {
   /** Burned (SPEC 7.2): fallen under this, they stop dealing; this share inform on her (a tip-off to the law where they are). */
   burnedBelow: 5,
   informPercent: 50,
+  /**
+   * A drink stood for someone at the bar (the user, 2026-12-05; tuning): its price a head; once a day each. It may
+   * or may not work: the chance it warms them, percent, is `base`, `perTalking` a point of her Talking, and their
+   * nature's (the pious don't drink, the proud and the stubborn aren't bought); working, `warm` trust, and never
+   * past `cap`; one who won't be bought can take it `amiss`.
+   */
+  drink: {
+    cost: 8, base: 45, perTalking: 5, least: 5, most: 90, warm: 3, cap: 40, amiss: -1,
+    nature: { generous: 15, greedy: 10, reckless: 10, vain: 10, peaceable: 5, cautious: -10, shrewd: -10, stubborn: -15, proud: -15, pious: -100 } as Record<string, number>,
+    /** Those who take a drink they didn't want as an insult. */
+    touchy: ['pious', 'proud'] as string[],
+  },
+  /**
+   * An hour passed with someone, as with a shipmate (the user, 2026-12-05; tuning): once a day each; `warm` trust,
+   * never past `cap` (talk makes her fair company; work makes her trusted); they tell one thing more of themselves
+   * (their nature, a piece of their life) for every `per` points of trust, the first for nothing.
+   */
+  chat: { warm: 1, cap: 30, per: 12 },
+  /** Met at a table where someone already warm to her sits (`vouchAt` trust): this much warmer to start. */
+  vouched: 8,
+  vouchAt: 40,
   /** Sitting with them takes this long ashore; their jobs are turned over this often. */
   sitHours: 1,
   offerEveryDays: 10,

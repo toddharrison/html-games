@@ -8,7 +8,7 @@ import { closing, ourSpeed, sightRange, trouble } from '../src/sim/contacts.ts';
 import { CHASE, SEEN, SPEED } from '../src/content/trouble.ts';
 import { CONDITION_POINT, HOUR, MINUTE } from '../src/content/tuning.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
-import { getPlan } from '../src/sim/plans.ts';
+import { planOf } from '../src/sim/plans.ts';
 import { step } from '../src/sim/step.ts';
 import type { Contact, GameState, Person } from '../src/sim/state.ts';
 import { part } from '../src/sim/ship.ts';
@@ -55,7 +55,7 @@ function steps(s: GameState, n: number): void {
 
 /** Someone at a fixture of a kind, doing it. */
 function atStation(s: GameState, p: Person, kind: string): void {
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   const f = plan.fixtures.find((x) => x.kind === kind && x.use.length)!;
   const u = f.use[0]!;
   p.at = { deck: f.deck, x: f.x + u.x, y: f.y + u.y };
@@ -294,7 +294,7 @@ describe('crew in hazards (SPEC 9.4, 8.8)', () => {
     s.flight = { from, to: s.first!.job.to, done: 1000, need: 1e15, faultAt: -1, burn: 'cruise', stage: 'way', stageLeft: 0, left: 0, deadhead: false, hove: false, overburn: false };
     s.scope.next = 1e15;
     s.nextEvent = 1e15;
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     const room = plan.rooms.findIndex((r) => r.kind === 'engine');
     const h = s.people.find((p) => p.role === 'crew')!;
     const r = plan.rooms[room]!;
@@ -325,7 +325,7 @@ describe('the file closed (M4b\'s fixes)', () => {
 
   it('the scope pings what it sees (SPEC 18.5)', () => {
     const s = underWay('ping-1');
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     expect(hear(s, plan).ping).toBe(0);
     contact(s, { seen: true, range: SPEED.eye * 500 });
     expect(hear(s, plan).ping).toBeGreaterThan(0);

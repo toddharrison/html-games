@@ -25,12 +25,13 @@ import { timeToRun } from '../sim/flight.ts';
 import { destinations } from '../sim/tasks.ts';
 import { playBot } from './bot.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
-import { getPlan } from '../sim/plans.ts';
+import { planOf } from '../sim/plans.ts';
 import { canStand, isOutside, nodeAt } from '../sim/deck.ts';
 import { RAIDS } from '../content/fleet.ts';
 import { raided } from '../sim/fleet.ts';
 import { bands } from '../sim/raids.ts';
 import { nextDayOfMonth, player, type Player } from './play.ts';
+import { PINS, type Pin } from './pins.ts';
 import { answerForm } from './trouble.ts';
 import { trouble } from '../sim/contacts.ts';
 import { manned } from '../sim/flight.ts';
@@ -39,12 +40,6 @@ import { outfitter } from '../sim/gear.ts';
 import { wrecksKnown } from '../sim/salvage.ts';
 import { peopleHere } from '../sim/trust.ts';
 
-/** The seed a scene is played on when the URL names none: the tour's. */
-export const SCENE_SEED = 'tour-361';
-/** A seed whose start is a cheap trip from a region (SPEC 5.10): the sky scene's, as the pirates have theirs. */
-export const SKY_SEED = 'sky-20';
-/** A seed where a band has worked a lane hard by the scene's day (SPEC 6.9.7): the raids scene's. */
-export const RAID_SEED = 'pirate-77';
 const RAID_WEEKS = 40;
 
 /** What the page opens over the deck once the scene is reached: one of the port's papers' tabs. */
@@ -57,6 +52,10 @@ export interface Scene {
   ui: SceneUi;
   /** A change to the preset form before the run starts (the ship class), or none. */
   form?(setup: Setup): void;
+  /** The pin it is played on when no seed is named (tools/pins.ts): its situation is there. The scenes' own if none. */
+  pin?: Pin;
+  /** What it says on a seed whose sector lacks its situation: there it may fail so, and nowhere otherwise. */
+  mayFail?: RegExp;
   play(p: Player): void;
 }
 
@@ -337,6 +336,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'month3',
+    mayFail: /before month 3/,
     about: 'The bot\'s careful hauler (v2, alone) played to the start of month 3 (day 60).',
     ui: null,
     play: (p) => {
@@ -426,7 +426,7 @@ const UPKEEP_SCENES: Scene[] = [
       p.until(() => p.s.fires.length > 0, 20000);
       // Adrift with the drive down: the slip first (wait), then the vent.
       if (p.s.event?.id === 'adrift') p.must({ c: 'choose', choice: 1 });
-      const room = getPlan(p.s.ship.plan).rooms.findIndex((r) => r.kind === 'engine');
+      const room = planOf(p.s).rooms.findIndex((r) => r.kind === 'engine');
       p.must({ c: 'man', who: CAPTAIN, station: 'breakers' });
       p.until(() => p.s.people[0]!.task?.kind === 'man' && p.s.people[0]!.task.doing, 20000);
       p.must({ c: 'vent', who: CAPTAIN, room, open: true });
@@ -441,7 +441,7 @@ const UPKEEP_SCENES: Scene[] = [
     ui: null,
     play: (p) => {
       outward(p);
-      const plan = getPlan(p.s.ship.plan);
+      const plan = planOf(p.s);
       const rad = plan.fixtures.find((f) => f.kind === 'radiator')!;
       p.issue({ c: 'pace', pace: 'action' });
       p.must({ c: 'maintain', who: CAPTAIN, component: 'cooling', fixture: rad.id });
@@ -471,6 +471,7 @@ const UPKEEP_SCENES: Scene[] = [
   },
   {
     name: 'whippet',
+    mayFail: /lender/,
     about: 'A Whippet (the form\'s Applicant line), under way on the first job a few hours out. Paused. On a seed with a Whippet in a lender\'s hands.',
     ui: null,
     form: (setup) => (setup.applicant.shipClass = 'whippet'),
@@ -482,6 +483,7 @@ const UPKEEP_SCENES: Scene[] = [
   },
   {
     name: 'bullock',
+    mayFail: /lender/,
     about: 'A Bullock (the form\'s Applicant line), under way on the first job a few hours out. Paused. On a seed with a Bullock in a lender\'s hands.',
     ui: null,
     form: (setup) => (setup.applicant.shipClass = 'bullock'),
@@ -659,7 +661,7 @@ SCENES.push(
       p.issue({ c: 'pause', on: false });
       p.until(() => s.fires.length > 0, 20000);
       if (s.event?.id === 'adrift') p.must({ c: 'choose', choice: 1 });
-      const plan = getPlan(s.ship.plan);
+      const plan = planOf(s);
       const room = plan.rooms.findIndex((r) => r.kind === 'engine');
       p.must({ c: 'man', who: CAPTAIN, station: 'breakers' });
       p.until(() => s.people[0]!.task?.kind === 'man' && s.people[0]!.task.doing, 20000);
@@ -736,7 +738,7 @@ function toPirates(p: Player): void {
   p.issue({ c: 'speed', speed: 2 });
   const waters = pirateWaters(s);
   // Bands keep their havens out of the way (SPEC 5.2.2): most starts are far from any; the scene needs one near.
-  if (!waters.includes(s.sector.places[s.ship.docked!]!.system)) throw new Error('no pirate waters within a lane of the start (try seed pirate-77)');
+  if (!waters.includes(s.sector.places[s.ship.docked!]!.system)) throw new Error('no pirate waters within a lane of the start (this scene has a seed of its own: leave the seed off)');
   sailUntil(p, () => reportFor(s, 'pirate') || trouble(s)?.kind === 'pirate', waters, 24);
   if (s.scope.slip >= 0) p.must({ c: 'contact', answer: 'carryOn' });
   p.issue({ c: 'pace', pace: 'lapse' });
@@ -779,12 +781,16 @@ SCENES.push(
   },
   {
     name: 'pirates',
+    pin: 'pirates',
+    mayFail: /pirate waters/,
     about: 'Trips into pirate waters (a band\'s haven system or a lane off) until pirates show on the scope; carried on, hove to when they hail: their demand at the lock, and why they took to it.',
     ui: null,
     play: toPirates,
   },
   {
     name: 'fight',
+    pin: 'pirates',
+    mayFail: /pirate waters/,
     about: 'The pirates scene with an ex-soldier for captain (Fighting 3), answered with a fight, the captain standing: the fight\'s paper at its first round, the odds of each choice on its button.',
     ui: null,
     form: (setup) => {
@@ -835,7 +841,7 @@ SCENES.push(
       if (s.event?.id === 'adrift') p.must({ c: 'choose', choice: 1 });
       // The hands told to keep to the mess while it takes hold and eats the engine room's air, then sent in with
       // extinguishers: they get out of the smoke and thin air, the last one out shutting the door on it.
-      const plan = getPlan(s.ship.plan);
+      const plan = planOf(s);
       const mess = plan.rooms.find((r) => r.kind === 'mess')!;
       const room = plan.rooms.findIndex((r) => r.kind === 'engine');
       const spots: { deck: number; x: number; y: number }[] = [];
@@ -931,19 +937,23 @@ SCENES.push(
   },
   {
     name: 'backgame',
+    pin: 'banned',
+    mayFail: /gaming is against the law/,
     about: 'Ashore in the back room of a port whose government doesn\'t allow gaming (the start port\'s, or the nearest in reach): the game is here, not in the bar, and the watch may come through the door.',
     ui: { port: 'back' },
     play: (p) => {
       try {
         toBackRoom(p, (place) => gamingBanned(p.s, place));
       } catch {
-        throw new Error('no port in reach where gaming is against the law (try seed tour-372)');
+        throw new Error('no port in reach where gaming is against the law (this scene has a seed of its own: leave the seed off)');
       }
       if (!tablesHere(p.s).length) throw new Error('no game in the back room');
     },
   },
   {
     name: 'raid',
+    pin: 'banned',
+    mayFail: /gaming is against the law/,
     about: 'The back room of a port that bans gaming on a day one of the chairs is the harbour office\'s, sat in and played until the watch comes through the door: go quietly, or a word with the sergeant. Paused with the answer hers.',
     ui: { port: 'back' },
     play: (p) => {
@@ -951,7 +961,7 @@ SCENES.push(
       try {
         toBackRoom(p, (place) => gamingBanned(s, place));
       } catch {
-        throw new Error('no port in reach where gaming is against the law (try seed tour-372)');
+        throw new Error('no port in reach where gaming is against the law (this scene has a seed of its own: leave the seed off)');
       }
       // A day with an informer at the table, waited for in port.
       for (let day = 0; day < 40 && !informerHere(s); day++) p.waitUntil((Math.floor(s.time / DAY) + 1) * DAY + 9 * HOUR);
@@ -1069,6 +1079,8 @@ SCENES.push({
 /** M5s's scene (SPEC 5.10.5-5.10.6): under way inside a region between the systems, paused there. */
 SCENES.push({
   name: 'sky',
+  pin: 'sky',
+  mayFail: /region|no sky/,
   about: 'After the first job, trips on the economy burn toward a lane that crosses a region (a glow first), until she is in one. Paused there: the log says so, the stars behind her are tinted.',
   ui: null,
   play: (p) => {
@@ -1089,7 +1101,7 @@ SCENES.push({
       ...s.sector.lanes.filter((l) => l.charted >= 0 && l.stretches?.length).flatMap((l) => [l.a, l.b]),
       ...s.sector.systems.filter((y) => y.charted >= 0 && within(y.id).length).map((y) => y.id),
     ];
-    if (!ends.length) throw new Error(`no charted way crosses a region (try seed ${SKY_SEED})`);
+    if (!ends.length) throw new Error('no charted way crosses a region (this scene has a seed of its own: leave the seed off)');
     const hops: number[] = s.sector.systems.map((y) => (ends.includes(y.id) ? 0 : -1));
     for (let d = 0, grew = true; grew; d++) {
       grew = false;
@@ -1115,7 +1127,7 @@ SCENES.push({
       // Anywhere in the sector the economy burn reaches on what is aboard, not back the way she came.
       const options = s.sector.ports.map((x) => x.place).filter((x) => x !== here && !courseRefused(s, x, 'economy'));
       const to = [...options].sort((a, b) => crossing(a) - crossing(b) || far(a) - far(b) || a - b)[0];
-      if (to === undefined) throw new Error(`no region in reach (try seed ${SKY_SEED})`);
+      if (to === undefined) throw new Error('no region in reach (this scene has a seed of its own: leave the seed off)');
       p.castOff(to, 'economy');
       p.carryOn(() => found() || (s.flight === null && s.wait === null && !s.event && !lawWaiting(s)));
       if (found()) {
@@ -1123,7 +1135,7 @@ SCENES.push({
         return;
       }
     }
-    throw new Error(`no region in reach in 10 trips (try seed ${SKY_SEED})`);
+    throw new Error('no region in reach in 10 trips (this scene has a seed of its own: leave the seed off)');
   },
 });
 
@@ -1162,6 +1174,8 @@ SCENES.push({
 /** M5L's scene (SPEC 6.9.7): a sector whose band has been at the lanes, some weeks in. */
 SCENES.push({
   name: 'raids',
+  pin: 'raids',
+  mayFail: /no band|no water shunned/,
   about: 'An Open Sky start in a sector with a band, time passed in port until its raiders have made masters shun some water: red on the chart, hulls robbed and overdue on the harbours\' boards.',
   ui: null,
   form: (setup) => {
@@ -1169,12 +1183,12 @@ SCENES.push({
   },
   play: (p) => {
     const s = p.s;
-    if (!bands(s).length) throw new Error(`no band in this sector (try seed ${RAID_SEED})`);
+    if (!bands(s).length) throw new Error('no band in this sector (this scene has a seed of its own: leave the seed off)');
     p.issue({ c: 'speed', speed: 2 });
     p.goAshore();
     const shunned = () => Object.values(raided(s)).some((n) => n >= RAIDS.shunAt);
     for (let week = 0; week < RAID_WEEKS && !shunned(); week++) p.waitUntil(s.time + 7 * DAY);
-    if (!shunned()) throw new Error(`no water shunned in ${RAID_WEEKS} weeks (try seed ${RAID_SEED})`);
+    if (!shunned()) throw new Error(`no water shunned in ${RAID_WEEKS} weeks (this scene has a seed of its own: leave the seed off)`);
   },
 });
 
@@ -1183,15 +1197,21 @@ function sceneByName(name: string): Scene | undefined {
 }
 
 /** Play a scene from a form (or a seed, on the preset). Throws if the scene can't be reached there. */
-export function playScene(name: string, from: Setup | string = SCENE_SEED): SceneRun {
+export function playScene(name: string, from?: Setup | string): SceneRun {
   const scene = sceneByName(name);
   if (!scene) throw new Error(`no scene "${name}" (${SCENES.map((x) => x.name).join(', ')})`);
+  from ??= sceneSeed(name);
   const setup = typeof from === 'string' ? presetSetup(from) : (JSON.parse(JSON.stringify(from)) as Setup);
   scene.form?.(setup);
   const s = newGame(setup);
   const p = player(s);
   scene.play(p);
   return { state: s, recorded: p.recorded, ui: scene.ui };
+}
+
+/** The seed a scene is played on when none is named: its pin's, or the scenes' own. */
+export function sceneSeed(name: string): string {
+  return PINS[sceneByName(name)?.pin ?? 'scene'];
 }
 
 /** Is the run where the scene says it is? For the tests; a text saying what is wrong, or null. */
@@ -1241,7 +1261,7 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
     case 'vacuum':
       return ok(s.vents.length > 0 && s.alerts.some((a) => a.kind === 'vacuum'), 'no room losing its air');
     case 'eva':
-      return ok(!!s.flight && s.people[0]!.suit && isOutside(getPlan(s.ship.plan), s.people[0]!.at), 'the captain not out on the hull');
+      return ok(!!s.flight && s.people[0]!.suit && isOutside(planOf(s), s.people[0]!.at), 'the captain not out on the hull');
     case 'yard':
       return ok(ashore(s) && !!portOf(s, s.ship.docked!)?.yard, 'not ashore at a yard');
     case 'adrift':

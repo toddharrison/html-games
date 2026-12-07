@@ -1,11 +1,11 @@
 // The manifest (SPEC 18.2): the Aboard drawer's cargo: the open hold lot by lot, the mail, then what is behind the
 // panels, compartment by compartment, and anything a fence put in the sacks.
 
-import { CLASSES } from '../content/ships/classes.ts';
 import { say } from '../content/text/text.ts';
 import { DAY } from '../content/tuning.ts';
 import type { GameState, Lot } from '../sim/state.ts';
 import { sayIn } from './words.ts';
+import { statsOf } from '../sim/plans.ts';
 
 export interface ManifestRow {
   text: string;
@@ -44,7 +44,7 @@ export function manifest(s: GameState): ManifestRow[] {
   const line = (text: string, hidden = false, kind: ManifestRow['kind'] = 'line'): void => void rows.push({ text, kind, hidden });
   const open = s.ship.cargo.filter((l) => l.hidden === undefined);
   const tons = open.reduce((n, l) => n + l.tons, 0);
-  rows.push({ text: say('supply.hold', { n: tons, of: CLASSES[s.setup.applicant.shipClass].hold }), kind: 'head', hidden: false });
+  rows.push({ text: say('supply.hold', { n: tons, of: statsOf(s).hold }), kind: 'head', hidden: false });
   for (const l of merged(open)) line(lotText(s, l));
   for (const b of s.ship.mail) line(sayIn(s, 'manifest.mail', { n: b.n, place: `#l${b.to}` }));
   if (!open.length && !s.ship.mail.length) rows.push({ text: say('manifest.empty'), kind: 'note', hidden: false });

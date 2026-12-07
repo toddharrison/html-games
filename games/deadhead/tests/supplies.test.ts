@@ -9,7 +9,7 @@ import { deckKey, shipLook } from '../src/render/deck.ts';
 import { layoutDecks } from '../src/render/layout.ts';
 import { fittings, stocking, type Stock, type Supplies } from '../src/render/supplies.ts';
 import { newGame } from '../src/sim/newGame.ts';
-import { getPlan, PLANS } from '../src/sim/plans.ts';
+import { getPlan, PLANS, planOf } from '../src/sim/plans.ts';
 import { hoverText } from '../src/ui/targets.ts';
 
 const full: Supplies = { fuel: 1, reserve: 0.1, rations: 1, spares: [], racks: 8, medical: 1 };
@@ -76,7 +76,7 @@ describe('the supplies, where they are kept', () => {
     s.ship.spares = { new: 1, used: 2, salvaged: 0 };
     const u = shipLook(s).supplies;
     expect(u).toMatchObject({ fuel: 1, rations: 0, spares: ['new', 'used', 'used'], reserve: c.fuelPerDay / c.tank });
-    const layout = layoutDecks(getPlan(s.ship.plan), 800, 600);
+    const layout = layoutDecks(planOf(s), 800, 600);
     const key = deckKey(s, layout);
     s.ship.fuel -= 1;
     expect(deckKey(s, layout)).toBe(key);

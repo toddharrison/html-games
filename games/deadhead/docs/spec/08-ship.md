@@ -134,8 +134,28 @@ Three in phase 1. Names are proposals (Q12); all numbers *(tuning)*.
 
 The run starts in a Dray. The others arrive at M3, through yards. More classes come in phase 2 (M9). Every individual ship is a particular hull with a past (SPEC 8.11).
 
+### 8.9.1 Seven more classes (design pass 2026-12-06, the user: "more ship designs: commercial, patrol, military, government"; "follow your recommendations, add the tug too")
+Each is a full deck plan, checked as the first three are (8.12). Names are proposals in the same family (Q12); every number *(tuning)*, provisional until its plan is drawn.
+
+| Class | Kind | What she is | Decks | Hold | Berths | Speed |
+|---|---|---|---|---|---|---|
+| **Sumpter** | commercial | The hauler between Dray and Bullock, the common long-lane hull | 2 | 100 t | 7 | 0.85 |
+| **Hackney** | commercial | A passenger packet: cabins, a mail room, a small hold | 2 | 25 t | 14 | 1.2 |
+| **Tun** | commercial | A tanker: fuel and ice in tanks, the hull that feeds way stations | 2 | 120 t, liquids only | 5 | 0.7 |
+| **Mule** | commercial | A tug and yard tender: a small hold and a big drive; the tow that comes for a hull adrift (8.8) | 1 | 8 t | 4 | 1.0 |
+| **Cutter** | patrol | The hull that chases her (10.7): fast, a brig, a boarding lock | 1 | 10 t | 8 | 1.6 |
+| **Mastiff** | military | A gunboat for blockades and convoys (6.9.8): armoured, a magazine, hardpoints | 2 | 15 t | 12 | 1.1 |
+| **Palfrey** | government | A dispatch boat and official yacht: a stateroom, the government's own mail | 1 | 12 t | 6 | 1.5 |
+
+- **The history builds them for causes** (5.2.2): a yard builds what its port's trade asked for (tonnage on long lanes a Sumpter or a Bullock, people moving a Hackney, fuel short or a way station to feed a Tun, hulls lost adrift a Mule); a government builds cutters by its navy and its smuggling, Mastiffs in a war or under threat, and keeps a Palfrey at its capital.
+- **The fleet carries by class** (6.9.1): a Tun only fuel and ice, a Hackney the fares and the mail first, a Mule tows.
+- **She may own any of them.** The commercial four are on lenders' lots as the first three are (8.11). A cutter, a Mastiff, or a Palfrey comes to a lot as **surplus**: decommissioned by its government for a cause in the chronicle (a peace, a debt, her years), guns and magazine stripped, the hardpoints empty until M6. Such a hull is remembered: patrols of the government that sold her know the silhouette.
+- **Pirates have no class of their own:** a band flies what it took (6.9.7).
+- **The colony ship** stays a name in the chronicle until derelicts (M7): she is too big for 8.1's screen rule.
+- A ship alongside is drawn from her class's plan (today one shape for all: `render/berth.ts`).
+
 ## 8.10 Yards
-A yard repairs and overhauls, sells spares of all grades, fits **hidden compartments** (a grade 1–3 and a size, SPEC 13.7), and buys and sells ships. Changing ship trades in the old one against the price and moves the mortgage to the new one. Ships for sale are used hulls with pasts of their own; a new one costs the full price and has none.
+A yard repairs and overhauls, sells spares of all grades, fits **hidden compartments** (a grade 1–3 and a size, SPEC 13.7), and buys and sells ships. Changing ship trades in the old one against the price and moves the mortgage to the new one. Ships for sale are used hulls with pasts of their own; a new one costs the full price and has none. **The ship trade is built with the new classes** (the user, 2026-12-06, answering Q30): until it is, another class is reached only from the form.
 
 ## 8.11 The ship's history
 The captain's ship had a life before the captain. It is one of the ships the history simulation followed (SPEC 5.2.2): built at a named yard in a known year, with every owner, captain, name, voyage, accident, and refit on record in the chronicle.
@@ -150,6 +170,7 @@ The captain's ship had a life before the captain. It is one of the ships the his
 | **Old hands** | People who served on her know her quirks from the first day and have stories about her |
 
 - **The hull the lender offers** (the user, 2026-12-05: "offer a hull of 20 to 45 years where it has one. otherwise, we should look at the asking price from the lender. based on the condition of the ship we should change the price, up or down"). Of the hulls of her class in a lender's hands at its port, it offers one of 20 to 45 years where it has one (mostly worn, a few parts good, seldom a rough one), the one most lately come to it, at the price on its books (100,000). With none of those years it offers what it has, priced by her survey: 1,000 marks for each point her parts' mean condition stands above or below 72 (what a hull of the usual years surveys at), to the nearest 500, never under 60% or over 130% of the price *(tuning; `START_HULL`)*. The price is the mortgage's principal (Open Sky's half and a crushing mortgage's half as much again follow it), and the bill of sale says when she was priced up or down. Her parts are still her history's (her years, her owners, her damage and refits); nothing is dealt.
+- **A lender's lot** (the user, 2026-12-05: "lenders should hold several hulls"). A lender keeps a lot of 3 hulls: it sells on only what it holds beyond them (and any hull over 50 years), and a hull sold within 2 lanes of a lender short of its lot goes to it when it has 100 over her price, with a *bought* entry in the chronicle and on the bill of sale *(tuning; `ORGS.lenderLot`, `lotReach`, `lotPurse`, `lotOldest`)*. Hulls on a lot carry nothing: they are outside the yards' merchant limit and the fleet (SPEC 6.9.1). Over 60 sectors the start's lender holds 2 or 3 hulls in 47 and 1 in 2 (it held 1 in 22), and offers one of 20 to 45 years in 55 (was 24).
 - **The logbook** in the captain's cabin holds what the captain knows of her past. It starts with the bill of sale and the lender's summary, and fills in as things are found and people talk.
 - The captain's background says how the two met (SPEC 11.4): the purser kept her books once; the mechanic has fixed that drive before.
 - Her history continues: the run's own log is added to it, and a later captain in the same sector may find her (SPEC 16.3).
@@ -166,7 +187,10 @@ One editor with two uses. The editor's model and its checks are pure code in `si
   - **The start tile:** set it.
 
   The roof surface over lower decks is derived and shown. The same checks the tests run are shown live on the plan, as listed after this list. It loads and saves `src/content/ships/<id>.ts` through a dev-server endpoint, and has undo and redo. The data file is the source of truth: hand edits stay possible, and the editor reads them back.
-- **In-game refit (M9, after a design pass).** The same editor at a yard, limited to the ship's hull.
+- **In-game refit (design pass 2026-12-06, the user: "refits in port: add, replace, and rearrange systems and walls").** The same editor at a yard, limited to the ship's hull.
+  - **The plan is her own.** It lives in the save, starting as her class's plan (until then a plan is code, shared by every hull of a class).
+  - **Her numbers come from her plan**: the hold from its bay tiles, berths from the places to sleep in her bunks and beds, the tank from her tiles of tank, stores from her tiles of racks, shelves, and cold store. Each is her class's number (8.9's table says what the plan as drawn carries) in proportion to what her own plan has of it, so a hull as drawn has her class's numbers exactly, and a bunk taken out is two berths fewer. The class keeps the outline, the speed, the fuel she burns, and the upkeep. *Built 2026-12-06 (`sim/plans.ts` `planOf`, `setPlan`, `measure`, `statsOf`; schema 26); hidden space is still the compartments a yard fits (13.7), and the spares' racks and the medicine cabinet still go by class.*
+  - **The drawing table.** At a yard her plan is a paper drawing she pencils on: a fixture moved, added, or taken out; an interior wall or door put up or taken down; a room changed. Each change is a line on the yard's estimate, priced, with its days; the checks below show in red pencil; signed, she is held in the yard for the days, as an overhaul holds her.
   - **Fixed by the class:** the outline, the decks, the superstructure, and the external mounts.
   - **What the player changes:** interior walls and doors, rooms, and fixtures. They can also swap parts and add hidden compartments (SPEC 13.7).
   - **Cost:** every change has a price and yard time.

@@ -20,7 +20,7 @@ import { nameAt } from '../sim/sector/tell.ts';
 import type { Command, GameState } from '../sim/state.ts';
 import { stationSpot } from '../sim/tasks.ts';
 import { applyCheat, replayFile, type Cheat, type CheatAt, type ReplayFile } from '../tools/cheats.ts';
-import { playScene, SCENE_SEED, SCENES, type SceneUi } from '../tools/scenes.ts';
+import { playScene, SCENES, sceneSeed, type SceneUi } from '../tools/scenes.ts';
 import type { Plan } from '../sim/deck.ts';
 import type { Camera } from '../render/camera.ts';
 import type { DeckLayout } from '../render/layout.ts';
@@ -84,7 +84,7 @@ const W = {
   stopped: (why: string) => `Stopped: ${why}.`,
   scene: (name: string, seed: string) => `Scene "${name}" on seed ${seed} (dev).`,
   sceneFailed: (name: string, seed: string, why: string) => `The scene "${name}" can't be reached on seed ${seed}: ${why}.`,
-  tryDefault: `Try seed ${SCENE_SEED}`,
+  tryDefault: 'Try its own seed',
   playing: (name: string) => `Playing the scene "${name}"…`,
   keyHint: 'backquote toggles',
 };
@@ -93,7 +93,7 @@ const W = {
 
 /** Start the page on a scene: play its commands from the seed, then open the run (the save is replaced). */
 export function openScene(root: HTMLElement, name: string, seed: string | null, open: (session: Session, notice: string, ui: SceneUi, scene: string) => void): void {
-  const use = seed || SCENE_SEED;
+  const use = seed || sceneSeed(name);
   const note = document.createElement('div');
   note.className = 'dev-scene-note';
   note.textContent = W.playing(name);
@@ -107,7 +107,7 @@ export function openScene(root: HTMLElement, name: string, seed: string | null, 
     } catch (e) {
       note.textContent = W.sceneFailed(name, use, (e as Error).message);
       const a = document.createElement('a');
-      a.href = `?scene=${encodeURIComponent(name)}&seed=${SCENE_SEED}`;
+      a.href = `?scene=${encodeURIComponent(name)}`;
       a.textContent = W.tryDefault;
       note.append(' ', a);
       console.warn(note.textContent);

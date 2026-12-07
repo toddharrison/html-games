@@ -11,7 +11,7 @@ import { asleep } from './body.ts';
 import { bondOf, crewOf, temperFit, traitPoints, wantMet } from './crew.ts';
 import { shipClass } from './course.ts';
 import { addLog } from './log.ts';
-import { getPlan } from './plans.ts';
+import { planOf } from './plans.ts';
 import { HUNGER } from '../content/upkeep.ts';
 import { staleAir } from './upkeep.ts';
 import type { GameState, Person } from './state.ts';
@@ -19,7 +19,7 @@ import type { GameState, Person } from './state.ts';
 /** Where a person's mood is being drawn to today, and why (the parts, for the articles' words). */
 function moodTarget(s: GameState, p: Person): number {
   const c = p.crew!;
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   let t = MOOD.base + traitPoints(c.traits, 'mood');
   if (s.ship.docked !== null) t += MOOD.shore + traitPoints(c.traits, 'shore');
   else if (s.stove >= 0 && s.time - s.stove <= DAY) t += MOOD.hotMeal + traitPoints(c.traits, 'meals');
@@ -46,7 +46,7 @@ function moodTarget(s: GameState, p: Person): number {
 export function crewDay(s: GameState): void {
   const crew = crewOf(s);
   if (!crew.length) return;
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   // Who has decided to go (SPEC 12.3's table), on how they have felt until today: they leave at the next port, saying why.
   for (const p of crew) {
     const c = p.crew!;

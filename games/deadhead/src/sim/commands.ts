@@ -21,7 +21,7 @@ import { putPostNote, putSlip, readBoard, readPost } from './firstJob.ts';
 import { fence, findBackRoom, noted, payFines } from './law.ts';
 import { signDelivery, unsorted } from './delivery.ts';
 import { setPlan } from './planner.ts';
-import { getPlan } from './plans.ts';
+import { planOf } from './plans.ts';
 import { buySupply, startWait, waitRefused } from './port.ts';
 import { part } from './ship.ts';
 import type { Command, GameState, Node, Person, Task } from './state.ts';
@@ -109,7 +109,7 @@ export function lapseRefused(s: GameState): string | null {
 /** Is the captain ashore: standing at the airlock, in port (SPEC 4.2)? The port's papers are dealt with there. */
 export function ashore(s: GameState): boolean {
   if (s.ship.docked === null) return false;
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   const doors = landed(s) ? holdDoors(plan) : null;
   return s.people.some((p) => p.task?.kind === 'man' && p.task.doing && (fixture(plan, p.task.station)?.kind === 'lock' || p.task.station === doors));
 }
@@ -151,7 +151,7 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
 }
 
 function apply(s: GameState, cmd: Command): boolean {
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   if (s.event && cmd.c !== 'choose' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;
   // The application for an advance waits to be signed or put away (SPEC 7.3, 18.6).
   if (s.credit.form && cmd.c !== 'borrow' && cmd.c !== 'declineLoan' && cmd.c !== 'pause' && cmd.c !== 'speed') return false;

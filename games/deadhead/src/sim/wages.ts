@@ -10,7 +10,7 @@ import { fixture } from './deck.ts';
 import { addLog } from './log.ts';
 import { spend } from './money.ts';
 import { CAPTAIN } from './newGame.ts';
-import { getPlan } from './plans.ts';
+import { planOf } from './plans.ts';
 import type { GameState, Person } from './state.ts';
 
 /** The 1st (SPEC 12.4): last month's wage still owing is a missed payday; this month's falls due (part of a month for a new hand). */
@@ -39,7 +39,7 @@ export function crewPayday(s: GameState): void {
 export function atMessTable(s: GameState): boolean {
   const me = personById(s, CAPTAIN)!;
   const t = me.task;
-  return t?.kind === 'man' && t.doing && fixture(getPlan(s.ship.plan), t.station)?.kind === 'table';
+  return t?.kind === 'man' && t.doing && fixture(planOf(s), t.station)?.kind === 'table';
 }
 
 /** Why a packet (or every packet, `who` -1) can't be paid now, as a text key, or null. */

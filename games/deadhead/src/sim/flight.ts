@@ -16,7 +16,7 @@ import { approachPercent, approachWear, driveThrust, dueStep, faultKind, fuelPer
 import { startFire } from './hazards.ts';
 import type { GameState } from './state.ts';
 import { banter } from './banter.ts';
-import { getPlan } from './plans.ts';
+import { getPlan, planOf } from './plans.ts';
 import { skyHours } from './terrain.ts';
 import { alongsideStep, comeAlongside, stopsOn } from './way.ts';
 import { FLEET } from '../content/fleet.ts';
@@ -72,7 +72,7 @@ export function startFlight(s: GameState, to: number, burn: Burn = 'cruise', cal
   if (deadhead) s.tally.deadheads++;
   addLog(s, deadhead ? 'log.departDeadhead' : 'log.depart', { from: `#l${from}`, to: `#l${to}` });
   const lot = s.ship.cargo[0];
-  banter(s, getPlan(s.ship.plan), deadhead ? 'deadhead' : lot ? 'cargo' : 'depart', lot ? { good: `@good.${lot.good}`, place: `#l${from}` } : { place: `#l${from}` });
+  banter(s, planOf(s), deadhead ? 'deadhead' : lot ? 'cargo' : 'depart', lot ? { good: `@good.${lot.good}`, place: `#l${from}` } : { place: `#l${from}` });
   s.saveMarks++;
   return true;
 }
@@ -82,7 +82,7 @@ export function startFlight(s: GameState, to: number, burn: Burn = 'cruise', cal
  * parts wear by the hour under way (sim/upkeep.ts); the drive burns fuel by the burn and its state.
  */
 export function shipStep(s: GameState, dt: number): void {
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   const f = s.flight;
   const running = f !== null && f.stage === 'way' && !f.hove && !f.along && driveThrust(s) > 0;
   const hours = Math.floor((s.time + dt) / HOUR) - Math.floor(s.time / HOUR);
@@ -133,8 +133,8 @@ export function flightStep(s: GameState, dt: number): void {
     }
     s.flight = null;
     // What was noticed at the last landing gives out at this one; then this landing's wear (SPEC 8.4).
-    landedFaults(s, getPlan(s.ship.plan));
-    approachWear(s, getPlan(s.ship.plan), f.to);
+    landedFaults(s, planOf(s));
+    approachWear(s, planOf(s), f.to);
     arrive(s, f.to);
     return;
   }
@@ -157,7 +157,7 @@ export function flightStep(s: GameState, dt: number): void {
     // The first trip's one scripted fault (SPEC 9.5): a coolant line at the drive.
     f.faultAt = -1;
     drive.tell = null;
-    raiseFault(s, getPlan(s.ship.plan), drive, 'coolantLine', 'drive', -1);
+    raiseFault(s, planOf(s), drive, 'coolantLine', 'drive', -1);
     drive.fault!.need = FAULT.repairDs * 10;
   }
   if (f.done >= f.need) {

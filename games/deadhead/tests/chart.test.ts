@@ -2,9 +2,10 @@
 // point besides a system: a lane, a named piece of sky.
 
 import { describe, expect, it } from 'vitest';
-import { CHART_LAYERS, laneAt, regionAt, sectorFrame, SHOW_ALL, systemAt, systemFrame, WHOLE } from '../src/render/map.ts';
+import { CHART_LAYERS, laneAt, portLabel, portPositions, regionAt, sectorFrame, SHOW_ALL, starGlare, systemAt, systemFrame, WHOLE } from '../src/render/map.ts';
 import { TEXT } from '../src/content/text/text.ts';
 import { newGame } from '../src/sim/newGame.ts';
+import { PINS } from '../src/tools/pins.ts';
 
 // Each test makes a game (a second or two here; the CI runner is up to five times slower): a minute each.
 describe('the chart\'s view (SPEC 18.3)', { timeout: 60_000 }, () => {
@@ -91,5 +92,41 @@ describe('the worlds on the chart (SPEC 18.3, 5.10.3)', { timeout: 60_000 }, () 
     }
     // Two sectors show most of what a sky can hold.
     expect(Object.keys(seen).length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('a port\'s name in the system view (SPEC 18.3)', { timeout: 60_000 }, () => {
+  /** Whether a name of `width` written as `portLabel` says lies across a disc. */
+  const across = (at: ReturnType<typeof portLabel>, width: number, g: { x: number; y: number; r: number }) => {
+    const x0 = at.align === 'left' ? at.x : at.align === 'right' ? at.x - width : at.x - width / 2;
+    const dx = g.x - Math.max(x0, Math.min(g.x, x0 + width));
+    const dy = g.y - Math.max(at.y - 9, Math.min(g.y, at.y + 3));
+    return dx * dx + dy * dy <= g.r * g.r;
+  };
+
+  it('goes to the right of the mark, to the left when a star is there, below when one is on both sides', () => {
+    const star = { x: 100, y: 100, r: 12 };
+    expect(portLabel(300, 100, 80, [star])).toEqual({ x: 310, y: 104, align: 'left' });
+    // A mark just left of the star: the name would start on it.
+    expect(portLabel(88, 100, 80, [star])).toEqual({ x: 78, y: 104, align: 'right' });
+    // A second star to the left as well: under both.
+    const below = portLabel(88, 100, 80, [star, { x: 40, y: 100, r: 12 }]);
+    expect(below.align).toBe('center');
+    expect(below.y).toBeGreaterThan(112);
+  });
+
+  it('is written across no star in any system of a sector, at any zoom', () => {
+    const sec = newGame(PINS.scene).sector;
+    for (const view of [WHOLE, { k: 2, x: 0, y: 0 }, { k: 6, x: 0, y: 0 }]) {
+      for (const sys of sec.systems) {
+        const f = systemFrame(940, 480, view);
+        const glare = starGlare(sec, sys.id, f);
+        for (const q of portPositions(sec, sys.id, f)) {
+          const width = sec.places[q.place]!.names.at(-1)!.name.length * 7;
+          const at = portLabel(q.x, q.y, width, glare);
+          for (const g of glare) expect(across(at, width, g), `${sec.places[q.place]!.names.at(-1)!.name}`).toBe(false);
+        }
+      }
+    }
   });
 });

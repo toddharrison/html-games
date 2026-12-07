@@ -13,7 +13,7 @@ import { findChance, inspectAtBerth } from '../src/sim/inspection.ts';
 import { addCharge, authoritiesAt, authorityHere, fineAt, lawDay, noticeHere, standing, standingAt } from '../src/sim/law.ts';
 import { GOOD_INDEX, lawAt, market } from '../src/sim/market.ts';
 import { newGame } from '../src/sim/newGame.ts';
-import { getPlan } from '../src/sim/plans.ts';
+import { planOf } from '../src/sim/plans.ts';
 import { arrive, portOf } from '../src/sim/port.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
@@ -283,7 +283,7 @@ describe('papers and hiding places (SPEC 13.7)', () => {
     for (let n = 0; n < 2e6 && (s.people[0]!.task?.kind === 'stow' || s.wait !== null); n++) step(s);
     expect(s.ship.cargo.find((l) => l.good === good)).toMatchObject({ tons: 4, hidden: 0 });
     // The stow went through the plan's tie-downs.
-    expect(getPlan(s.ship.plan).fixtures.some((f) => f.kind === 'tiedown')).toBe(true);
+    expect(planOf(s).fixtures.some((f) => f.kind === 'tiedown')).toBe(true);
   }, 10000);
 
   it('the smuggler starts with a grade 1 compartment', () => {

@@ -14,4 +14,19 @@ describe('the bot', () => {
     expect(hashValue(replay('bot-test', r.recorded, r.state.tick))).toBe(hashValue(r.state));
     expect(botReport([r], { maxDays: 75, crew: 2, upkeep: true })).toContain('bot v4');
   }, 60000);
+
+  // The smuggler (SPEC 17.7): a fence's load is taken only if all of it goes behind the panels. `bot-4`'s fence
+  // offers 10 t of liquor at the start against 6 t of room: she once stowed 6 and declared 4, banned where it went.
+  it('the smuggler leaves a load too big for her compartments, and runs one that fits unseen', () => {
+    const o = { maxDays: 60, upkeep: true, smuggle: true };
+    const charges = (r: ReturnType<typeof playBot>) => r.state.sheets.flatMap((sh) => sh.charges.map((c) => c.offence));
+    const left = playBot('bot-4', o);
+    expect(left.state.tally.smuggled).toBe(0);
+    expect(left.recorded.some((x) => x.cmd.c === 'stow')).toBe(false);
+    expect(charges(left)).toEqual([]);
+    const ran = playBot('bot-8', o);
+    expect(ran.state.tally.smuggled).toBeGreaterThan(0);
+    expect(ran.recorded.some((x) => x.cmd.c === 'stow')).toBe(true);
+    expect(charges(ran)).toEqual([]);
+  }, 60000);
 });

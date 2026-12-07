@@ -48,7 +48,7 @@ The same model keeps running during play at a monthly grain (SPEC 5.5): people o
 **Generation may take up to about 20 seconds on a mid-range laptop.** Depth comes before speed here. It runs in slices so the page stays responsive, and is done once per run: the result is saved with the run.
 
 ### 5.2.8 Watching it happen
-Generation is a screen worth watching, not a progress bar: the map fills in as places are founded and borders move, the year counts up, and headline entries scroll past (a founding, a war, a famous wreck). It ends on the present day and the captain's arrival.
+Generation is a screen worth watching, not a progress bar: the map fills in as places are founded and borders move, the year counts up, and headline entries scroll past (a founding, a war, a famous wreck). It ends on the present day and the captain's arrival. **The clerk reads ahead** (the user, 2026-12-05: "why does the map sometimes regenerate after it completes?"): a sector that fails SPEC 5.7 is made again, so a second copy of the history runs ahead of the one on screen in each frame's spare time, and the watched one never passes it. When the copy ahead fails, the watched history is dropped for the next attempt with the reason said in a line; the player never watches to the end a history that is thrown away (`ui/generating.ts`).
 
 ### 5.2.9 Checking it
 - `npm run sector -- <seed>` prints a sector; `--why <name>` prints the chain of causes behind one thing; `--life <name>` prints one person's or ship's entries.

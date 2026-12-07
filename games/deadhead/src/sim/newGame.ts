@@ -17,7 +17,7 @@ import { emptyTally } from './money.ts';
 import { makeBoard } from './jobs.ts';
 import { freshXp } from './body.ts';
 import { captainBackground, makeHall } from './crew.ts';
-import { getPlan } from './plans.ts';
+import { getPlan, ownPlan } from './plans.ts';
 import { makeStreams } from './rng.ts';
 import { arrive } from './sector/arrival.ts';
 import { generateSector } from './sector/generate.ts';
@@ -33,7 +33,7 @@ import { rumourDay } from './rumours.ts';
 import { RUMOUR } from '../content/living.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 25;
+export const SCHEMA = 26;
 
 export const CAPTAIN = 1;
 
@@ -118,7 +118,7 @@ function makeGame(setup: Setup, given?: Sector): GameState {
     clock: { pace: 'action', speed: 0, paused: false },
     rng,
     ship: {
-      plan: plan.id, name: nameOf(ship), note: ship.id, docked: start.port, dockedAt: START.hour * HOUR, spares: { new: 0, used: START.spares, salvaged: 0 }, mail: [], medical: START.medical,
+      plan: cls, ...ownPlan(cls), name: nameOf(ship), note: ship.id, docked: start.port, dockedAt: START.hour * HOUR, spares: { new: 0, used: START.spares, salvaged: 0 }, mail: [], medical: START.medical,
       finds: [], compartments: setup.applicant.background === 'exSmuggler' ? [{ tons: COMPARTMENT.tons, grade: COMPARTMENT.edgeGrade }] : [], fuel: Math.floor(data.tank / 2) * FUEL_UNIT, rations: START_RATIONS * RATION_UNIT, cargo: [], components,
     },
     flight: null,

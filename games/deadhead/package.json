@@ -17,6 +17,7 @@
     "sweep": "vitest run --config vitest.sweep.config.ts",
     "bot": "node scripts/bot.ts",
     "replay": "node scripts/replay.ts",
+    "repin": "node scripts/repin.ts",
     "music": "node scripts/music.mjs",
     "test:changed": "vitest run --changed",
     "test:quick": "vitest run --exclude 'tests/*.property.test.ts'"

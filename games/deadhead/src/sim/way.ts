@@ -5,12 +5,12 @@
 
 import { BASE_PRICE, FUEL_UNIT, FUEL_UNITS_PER_TON } from '../content/economy.ts';
 import { FLEET } from '../content/fleet.ts';
-import { CLASSES } from '../content/ships/classes.ts';
 import { HOUR } from '../content/tuning.ts';
 import type { Route } from './course.ts';
 import { addLog } from './log.ts';
 import { spend } from './money.ts';
 import type { GameState } from './state.ts';
+import { statsOf } from './plans.ts';
 
 /** A unit of fuel at a way station. */
 export function wayPrice(): number {
@@ -85,7 +85,7 @@ export function laneSlots(s: GameState, lane: number): { a: string; b: string } 
 export function wayOffer(s: GameState): { lane: number; price: number; aboard: number; tank: number; room: number; afford: number } | null {
   const a = s.flight?.along;
   if (!a || !a.chit) return null;
-  const tank = CLASSES[s.setup.applicant.shipClass].tank;
+  const tank = statsOf(s).tank;
   const aboard = Math.floor(s.ship.fuel / FUEL_UNIT);
   const room = Math.max(0, tank - Math.ceil(s.ship.fuel / FUEL_UNIT));
   const price = wayPrice();

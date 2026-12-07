@@ -12,8 +12,9 @@ import { monthStep } from '../src/sim/sector/month.ts';
 import { tell } from '../src/sim/sector/tell.ts';
 import type { Entry, Sector } from '../src/sim/sector/types.ts';
 import { checkSector } from './sectorChecks.ts';
+import { PINS } from '../src/tools/pins.ts';
 
-const SEEDS = ['tour-361', 'tour-372', 'bot-3', 'bot-5', 'bot-9'];
+const SEEDS = [PINS.scene, PINS.banned, 'bot-3', 'bot-5', 'bot-9'];
 const WAS = JSON.stringify(POLITICS.gaming);
 afterEach(() => {
   Object.assign(POLITICS.gaming, JSON.parse(WAS));
@@ -92,8 +93,9 @@ describe('the law on the card tables (SPEC 5.3, 7.7)', () => {
   });
 
   it('in play, a government in debt may let the tables back for the house\'s share', { timeout: 30_000 }, () => {
-    const s = newGame('tour-361');
-    const place = s.sector.places.find((p) => gamingBanned(s, p.id))!;
+    // A congregation never opens them for the share (month.ts), so the government is one of the others.
+    const s = newGame(PINS.banned);
+    const place = s.sector.places.find((p) => gamingBanned(s, p.id) && s.sector.polities[p.owner]!.kind !== 'congregation')!;
     const g = s.sector.polities[place.owner]!;
     const law = g.laws.find((l) => l.subject === 'gaming')!;
     // In debt, and the ban old enough for a month's politics to turn over.

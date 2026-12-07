@@ -11,7 +11,7 @@ import { hear } from '../sim/hearing.ts';
 import { liveSound } from './sound.ts';
 import { loadLayout, loadMusic, loadSound, saveLayout, setMusic, setSound } from './storage.ts';
 import { applyCommand } from '../sim/commands.ts';
-import { getPlan } from '../sim/plans.ts';
+import { planOf } from '../sim/plans.ts';
 import { newGame } from '../sim/newGame.ts';
 import { presetSetup, type Setup } from '../sim/setup.ts';
 import type { Command, GameState, Recorded } from '../sim/state.ts';
@@ -175,7 +175,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   /** The dev panel's extra speeds (dev server only): steps a second, or null for the clock's own. */
   let devRate: () => number | null = () => null;
   let stopDev = () => {};
-  const plan = getPlan(session.state.ship.plan);
+  const plan = planOf(session.state);
   let marks = session.state.saveMarks;
   let stopLoop = () => {};
   let pendingLog = false;

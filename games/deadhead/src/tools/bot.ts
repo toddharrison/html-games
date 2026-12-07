@@ -51,7 +51,7 @@ import { ownTons, sellRefused } from '../sim/trade.ts';
 import { answerChit, answerForm, answerLaw, answerReport, troubleshoot } from './trouble.ts';
 import { wayPrice } from '../sim/way.ts';
 import { lawWaiting } from '../sim/inspection.ts';
-import { getPlan } from '../sim/plans.ts';
+import { planOf } from '../sim/plans.ts';
 import { fatigueOf } from '../sim/body.ts';
 import { FATIGUE } from '../content/crew.ts';
 import { partChoices, partSpot, repairOf, sparesAboard } from '../sim/tasks.ts';
@@ -225,7 +225,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   const keepShip = !!o.upkeep;
   /** Bot v4 under way: a caught tell seen to before it goes (SPEC 8.4), by the best mechanic aboard, inside work only. */
   const seeToTells = (): boolean => {
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     for (const c of s.ship.components) {
       if (!c.tell?.seen || c.fault || s.people.some((q) => repairOf(q.task)?.component === c.id)) continue;
       const spot = partSpot(s, plan, c.id);
@@ -242,7 +242,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
    * maintained back to life; v4 buys spares first and lets a yard do what she can't.
    */
   const fitOut = () => {
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     if (keepShip) {
       const g = sparePrice(s, 'used') ? 'used' : 'salvaged';
       const price = sparePrice(s, g);
@@ -387,18 +387,28 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     return best;
   };
   const fits = (j: Job, tons: number, berths: number) => (j.kind !== 'haul' || tons + j.tons <= shipClass(s).hold) && (j.kind !== 'fare' || berths > 0);
+  /** Tons the compartments can still take, less a fence's loads aboard and not yet stowed. */
+  const hideRoom = (): number => {
+    const room = s.ship.compartments.reduce((n, c, i) => n + c.tons - hiddenTons(s, i), 0);
+    const waiting = s.ship.cargo.filter((l) => l.hidden === undefined && s.contracts.some((j) => j.id === l.job && j.smuggle)).reduce((n, l) => n + l.tons, 0);
+    return room - waiting;
+  };
   /** The jobs on the board to one port that fit together, best pay first, and make the deadline on this burn. */
   const jobsTo = (to: number, burn: Burn): { jobs: Job[]; tons: number } => {
     let tons = cargoTons(s);
     let berths = berthsFree(s);
+    let hide = hideRoom();
     const jobs: Job[] = [];
     for (const j of [...s.board].sort((a, b) => b.pay - a.pay || a.id - b.id)) {
       if (j.to !== to || !fits(j, tons, berths)) continue;
       // M5a: a contact's work, if it is honest (the smuggler runs a fence's loads too); never a bad idea.
       if (j.idea || (j.smuggle && !o.smuggle)) continue;
+      // A fence's load only if all of it goes behind the panels: what doesn't is declared, banned where it goes.
+      if (j.smuggle && j.kind === 'haul' && j.tons > hide) continue;
       const l = legs(to, tons + (j.kind === 'haul' ? j.tons : 0), true, burn);
       if (!l || l.days * DAY + s.time > j.deadline) continue;
       jobs.push(j);
+      if (j.smuggle && j.kind === 'haul') hide -= j.tons;
       if (j.kind === 'haul') tons += j.tons;
       if (j.kind === 'fare') berths--;
     }
@@ -656,14 +666,18 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   /** The smuggler: a fence's load stowed in the compartments before she casts off. */
   const stowLoads = () => {
     if (!o.smuggle) return;
-    const plan = getPlan(s.ship.plan);
-    for (const l of s.ship.cargo.filter((x) => x.hidden === undefined && s.contracts.some((j) => j.id === x.job && j.smuggle))) {
-      for (let i = 0; i < s.ship.compartments.length; i++) {
+    const plan = planOf(s);
+    const loads = s.ship.cargo.filter((x) => x.hidden === undefined && s.contracts.some((j) => j.id === x.job && j.smuggle)).map((l) => ({ good: l.good, tons: l.tons }));
+    for (const l of loads) {
+      // A load goes behind as many panels as it needs.
+      let left = l.tons;
+      for (let i = 0; i < s.ship.compartments.length && left > 0; i++) {
         const room = s.ship.compartments[i]!.tons - hiddenTons(s, i);
-        const tons = Math.min(room, l.tons);
+        const tons = Math.min(room, left);
         if (tons <= 0 || stowRefused(s, plan, l.good, tons, i)) continue;
-        if (issue({ c: 'stow', who: CAPTAIN, good: l.good, tons, into: i })) until(() => s.wait === null && s.people[0]!.task?.kind !== 'stow');
-        break;
+        if (!issue({ c: 'stow', who: CAPTAIN, good: l.good, tons, into: i })) continue;
+        until(() => s.wait === null && s.people[0]!.task?.kind !== 'stow');
+        left -= tons;
       }
     }
   };

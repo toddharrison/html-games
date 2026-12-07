@@ -21,7 +21,7 @@ import { spots, type Plan as DeckPlan } from './deck.ts';
 import { addLog } from './log.ts';
 import { spend } from './money.ts';
 import { CAPTAIN } from './newGame.ts';
-import { getPlan } from './plans.ts';
+import { planOf } from './plans.ts';
 import { portOf } from './port.ts';
 import { chance, nextInt, nextRange, pick, type RngState } from './rng.ts';
 import { familyName, givenName } from './sector/names.ts';
@@ -397,7 +397,7 @@ export function hireRefused(s: GameState, id: number): string | null {
   const h = s.hall.find((x) => x.id === id);
   if (!h || s.ship.docked === null) return 'why.noHand';
   if (berthsLeft(s) <= 0) return 'why.noBerth';
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   if (!berthSpots(plan).some((b) => !crewOf(s).some((p) => p.crew!.berth.station === b.station && p.crew!.berth.spot === b.spot))) return 'why.noBerth';
   return null;
 }
@@ -428,7 +428,7 @@ function signedEntry(s: GameState): number {
 export function hire(s: GameState, id: number, terms: 'wage' | 'share'): boolean {
   if (hireRefused(s, id) || (terms !== 'wage' && terms !== 'share')) return false;
   const h = s.hall.find((x) => x.id === id)!;
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   const w = crewWorld(s);
   const year = w.year;
   let note = h.note;

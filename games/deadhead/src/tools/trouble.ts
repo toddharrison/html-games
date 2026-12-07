@@ -6,7 +6,7 @@
 
 import { CAPTAIN } from '../sim/newGame.ts';
 import { refusal } from '../sim/orders.ts';
-import { getPlan } from '../sim/plans.ts';
+import { planOf } from '../sim/plans.ts';
 import type { Alert, Command, Contact, GameState } from '../sim/state.ts';
 import { GOODS } from '../content/goods.ts';
 import { doctorRefused, treatRefused } from '../sim/wounds.ts';
@@ -84,7 +84,7 @@ export function troubleshoot(h: Hands): boolean {
  */
 function treat(h: Hands, who: number): boolean {
   const s = h.s;
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   if (s.ship.docked !== null && !doctorRefused(s, who)) return h.issue({ c: 'doctor', patient: who });
   // A hand who would refuse the order (SPEC 9.4) isn't asked: the refusal is spent and nothing else moves (M5a: found as a loop).
   const medics = s.people.filter((q) => q.id !== who && !treatRefused(s, plan, q.id, who) && !(q.role === 'crew' && refusal(q))).sort((a, b) => b.skills.medicine - a.skills.medicine || a.id - b.id);
@@ -101,7 +101,7 @@ function troubleOne(h: Hands, a: Alert): boolean {
   const s = h.s;
   if (a.kind === 'dying') return a.who !== undefined && treat(h, a.who);
   if (a.kind === 'contact') return chase(h);
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   if (a.kind === 'fire') {
     const i = nearestFire(s, plan, s.people[0]!.at);
     if (i < 0 || !h.issue({ c: 'douse', who: CAPTAIN, at: nodeAt(plan, i) })) return false;
@@ -132,7 +132,7 @@ function troubleOne(h: Hands, a: Alert): boolean {
 /** A fault on a part: repair, else jury-rig, else limp (from the helm). */
 function fix(h: Hands, id: Parameters<typeof part>[1]): boolean {
   const s = h.s;
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   const busy = s.people.some((q) => repairOf(q.task)?.component === id);
   const chs = partChoices(s, plan, id);
   const ok = (act: string) => chs.find((c) => c.act === act && c.ok);

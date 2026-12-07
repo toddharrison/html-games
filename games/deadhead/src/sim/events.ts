@@ -24,7 +24,7 @@ import { learnFromCheck, learn, skillOf } from './body.ts';
 import { bondOf, crewOf, crossLine, personById } from './crew.ts';
 import { CAPTAIN } from './newGame.ts';
 import { reveal, telling, toldOf } from './talk.ts';
-import { getPlan } from './plans.ts';
+import { planOf } from './plans.ts';
 import { fixturesOf } from './deck.ts';
 import { hullSkin, raiseFault } from './upkeep.ts';
 import { buyPassingFuel, callTow, canCall, passingFuel, towFee, waitAdrift } from './adrift.ts';
@@ -576,7 +576,7 @@ function apply(s: GameState, fx: Effect, slots: Record<string, string | number>,
       const c = part(s, fx.part);
       if (c.fault) return;
       // An event's fault (SPEC 14.1) names a fixture of the part like any other (SPEC 8.2).
-      const plan = getPlan(s.ship.plan);
+      const plan = planOf(s);
       const fxs = fixturesOf(plan, fx.part);
       const at = fxs.find((f) => !f.external && f.use.length > 0) ?? fxs[0];
       raiseFault(s, plan, c, 'event', at?.id ?? '', fx.part === 'hull' ? (hullSkin(plan)[0] ?? -1) : -1);

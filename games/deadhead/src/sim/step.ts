@@ -10,7 +10,7 @@ import { clockStill, stepLength } from './clock.ts';
 import { collectPost, payday } from './debt.ts';
 import { creditPayday } from './credit.ts';
 import { eventStep } from './events.ts';
-import { getPlan } from './plans.ts';
+import { planOf } from './plans.ts';
 import { flightStep, shipStep } from './flight.ts';
 import { firstJobStep } from './firstJob.ts';
 import { fleetDay, fleetMonth } from './fleet.ts';
@@ -56,7 +56,7 @@ import { salvageStep } from './salvage.ts';
 export function step(s: GameState): void {
   s.tick++;
   if (s.ending && !s.ending.flyOn) return;
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   const dt = stepLength(s);
   const still = clockStill(s);
   planStep(s, plan);
@@ -143,7 +143,7 @@ export function turnCalendar(s: GameState, was: number): void {
     mailMonth(s);
     fleetMonth(s);
     warMonth(s);
-    if (s.people.some((p) => (p.crew?.missed ?? 0) > 0)) banter(s, getPlan(s.ship.plan), 'unpaid');
+    if (s.people.some((p) => (p.crew?.missed ?? 0) > 0)) banter(s, planOf(s), 'unpaid');
     monthStep(s);
     // And the year's slower rules, a set in its month (SPEC 6.9.9).
     yearStep(s);

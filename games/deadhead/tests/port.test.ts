@@ -10,7 +10,7 @@ import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
 import { GOOD_INDEX, market } from '../src/sim/market.ts';
 import { arrive, dockFee, portOf, supplyOffer } from '../src/sim/port.ts';
 import { bodyStep, FATIGUE_POINT } from '../src/sim/body.ts';
-import { getPlan } from '../src/sim/plans.ts';
+import { planOf } from '../src/sim/plans.ts';
 import { step } from '../src/sim/step.ts';
 
 describe('the clock in port', () => {
@@ -48,14 +48,14 @@ describe('coming in (SPEC 10.6; the user, 2026-12-05)', () => {
     expect(me.fatigue).toBe(100 * FATIGUE_POINT);
     expect(s.log.map((l) => l.key)).toContain('log.wokeInPort');
     // And nobody drops in port, however tired: the hours there are rest.
-    bodyStep(s, getPlan(s.ship.plan), HOUR);
+    bodyStep(s, planOf(s), HOUR);
     expect(me.dozing).toBe(false);
     expect(me.fatigue).toBeLessThan(100 * FATIGUE_POINT);
   });
 
   it('gets her up out of her berth, and leaves someone down with a wound where they lie', () => {
     const s = newGame('wake-1');
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     const me = s.people.find((p) => p.id === CAPTAIN)!;
     const bed = plan.fixtures.find((f) => f.kind === 'bed' || f.kind === 'bunk')!;
     me.task = { kind: 'man', station: bed.id, spot: 0, doing: true };

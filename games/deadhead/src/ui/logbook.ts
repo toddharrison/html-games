@@ -1,7 +1,7 @@
 // The logbook in the captain's cabin (SPEC 8.11, 18.6): what the captain knows of her past. It starts with
 // the bill of sale and the lender's summary; it fills in as things are found (M3 on).
 
-import { getPlan } from '../sim/plans.ts';
+import { planOf } from '../sim/plans.ts';
 import { sayIn } from './words.ts';
 import { SHIP_PRICE } from '../content/sector.ts';
 import { say } from '../content/text/text.ts';
@@ -74,7 +74,7 @@ export function createLogbook(host: HTMLElement): Logbook {
     if (found.length) {
       el('h3', '', sum, say('logbook.finds'));
       const fs = el('ul', '', sum);
-      const plan = getPlan(s.ship.plan);
+      const plan = planOf(s);
       for (const f of found) {
         const fx = plan.fixtures.find((x) => x.id === f.fixture);
         el('li', '', fs, sayIn(s, `log.find.${f.kind}`, { ...f.slots, finder: `#p${captain}`, fixture: fx ? `@fixture.${fx.kind}` : '', part: fx?.component ? `@part.${fx.component}` : '' }));

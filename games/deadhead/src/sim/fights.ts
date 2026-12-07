@@ -21,7 +21,7 @@ import { spend } from './money.ts';
 import { moment } from './moments.ts';
 import { CAPTAIN } from './newGame.ts';
 import { refusal } from './orders.ts';
-import { getPlan } from './plans.ts';
+import { planOf } from './plans.ts';
 import { nextInt, nextRange, pick } from './rng.ts';
 import type { Fight, GameState, Person } from './state.ts';
 import { creditName } from './credit.ts';
@@ -61,7 +61,7 @@ function standRefused(p: Person, foe: Fight['foe']): string | null {
 
 /** A fight starts: the sides paper waits for the captain to choose (SPEC 15.1). */
 export function startFight(s: GameState, from: FightFrom): void {
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   const nerve = FIGHT.nerve[from.foe];
   const side: number[] = [];
   const refused: { who: number; why: string }[] = [];

@@ -1,99 +1,48 @@
 // The jump-to scenes (tools/scenes.ts, SPEC 17.6): each reaches its state on two seeds, by commands only, so
 // its seed, form, and record replay to the same hash. The suite is played in parts, a test file each
 // (`scenes.N.test.ts`), so the parts run side by side: the whole of it in one file was the longest in `npm test`.
+// The seeds are the pins (tools/pins.ts): `npm run repin` finds them again when a history change moves them.
 
 import { describe, expect, it } from 'vitest';
-import { hashValue } from '../src/sim/hash.ts';
-import { replay } from '../src/sim/step.ts';
-import { playScene, SCENES, sceneCheck } from '../src/tools/scenes.ts';
-import { sectorFor } from '../src/sim/newGame.ts';
-import { presetSetup } from '../src/sim/setup.ts';
+import { PIN_RULES, scenePlays } from '../src/tools/pinRules.ts';
+import { PINS, type Pin } from '../src/tools/pins.ts';
+import { playScene, SCENES, sceneSeed } from '../src/tools/scenes.ts';
 
 /** One part in `of` of the scenes on the two tour seeds; the last part also plays the scenes with seeds of their own. */
 export function sceneSuite(part: number, of: number): void {
   describe(`jump-to scenes (${part + 1} of ${of})`, () => {
-    for (const seed of ['tour-361', 'tour-372']) {
+    for (const seed of [PINS.scene, PINS.banned]) {
       for (const scene of SCENES.filter((_, i) => i % of === part)) {
         it(`${scene.name} on ${seed}`, () => {
-          // A class's scene needs a hull of that class in a lender's hands: where the sector has none, it says so.
-          if ((scene.name === 'whippet' || scene.name === 'bullock') && !sectorFor(presetSetup(seed)).others[scene.name]) {
-            expect(() => playScene(scene.name, seed)).toThrow(/lender/);
-            return;
-          }
-          // Pirates keep to their own waters: a start a long way from any band says so, and is played on a seed that has them.
-          if (scene.name === 'pirates' || scene.name === 'fight') {
-            expect(() => playScene(scene.name, seed)).toThrow(/pirate waters/);
-            return;
-          }
-          // A region may lie beyond a tank's reach of the start (SPEC 5.10): it says so, and is played on SKY_SEED.
-          if (scene.name === 'sky') {
-            expect(() => playScene(scene.name, seed)).toThrow(/try seed sky-/);
-            return;
-          }
-          // A band's raids are where a band is (SPEC 6.9.7): elsewhere it says so, and is played on RAID_SEED.
-          if (scene.name === 'raids') {
-            let r: ReturnType<typeof playScene> | null = null;
-            try {
-              r = playScene(scene.name, seed);
-            } catch (e) {
-              expect(String(e)).toMatch(/try seed pirate-/);
-            }
-            if (r) expect(sceneCheck(scene.name, r)).toBeNull();
-            return;
-          }
-          // Gaming is against the law under some governments (SPEC 7.7): with none in reach of the start it says so.
-          if (scene.name === 'backgame' || scene.name === 'raid') {
-            let r: ReturnType<typeof playScene> | null = null;
-            try {
-              r = playScene(scene.name, seed);
-            } catch (e) {
-              expect(String(e)).toMatch(/try seed tour-372/);
-            }
-            if (r) {
-              expect(sceneCheck(scene.name, r)).toBeNull();
-              expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
-            }
-            return;
-          }
-          // The bot's careful hauler keeps no spares: on a seed where she doesn't live to month 3, the scene says so.
-          if (scene.name === 'month3') {
-            let r: ReturnType<typeof playScene> | null = null;
-            try {
-              r = playScene(scene.name, seed);
-            } catch (e) {
-              expect(String(e)).toMatch(/before month 3/);
-            }
-            if (r) expect(sceneCheck(scene.name, r)).toBeNull();
-            return;
-          }
-          const r = playScene(scene.name, seed);
-          expect(sceneCheck(scene.name, r)).toBeNull();
-          expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
+          // It plays, gets where it says, and replays; or, where the sector lacks its situation (a class in a
+          // lender's hands, a band's waters, a region in reach, a law on gaming), it says so as it may.
+          const why = scenePlays(scene.name, seed);
+          if (why !== null) expect(why).toMatch(scene.mayFail ?? /^$/);
+          // On the seed pinned for it, it plays.
+          if (scene.pin && PINS[scene.pin] === seed) expect(why).toBeNull();
         }, 30000);
       }
     }
 
     if (part !== of - 1) return;
 
-    // Played where a band's haven is within a lane of the start (the tour's PIRATE_SEED).
-    for (const name of ['pirates', 'fight']) {
-      it(`${name} on pirate-77`, () => {
-        const r = playScene(name, 'pirate-77');
-        expect(sceneCheck(name, r)).toBeNull();
-        expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
+    // The scenes with a seed of their own, played there.
+    for (const scene of SCENES.filter((x) => x.pin && x.pin !== 'banned')) {
+      it(`${scene.name} on its own seed (${sceneSeed(scene.name)})`, () => {
+        expect(scenePlays(scene.name, sceneSeed(scene.name))).toBeNull();
       }, 30000);
     }
 
-    it('raids on pirate-77', () => {
-      const r = playScene('raids', 'pirate-77');
-      expect(sceneCheck('raids', r)).toBeNull();
-      expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
-    }, 30000);
+    it('a scene with no seed named plays on its pin', () => {
+      expect(sceneSeed('pirates')).toBe(PINS.pirates);
+      expect(sceneSeed('start')).toBe(PINS.scene);
+      expect(playScene('start').state.seed).toBe(PINS.scene);
+    });
 
-    it('sky on sky-20', () => {
-      const r = playScene('sky', 'sky-20');
-      expect(sceneCheck('sky', r)).toBeNull();
-      expect(hashValue(replay(r.state.setup, r.recorded, r.state.tick))).toBe(hashValue(r.state));
+    // The pins not asked of above (the scenes' two are the suite itself; `npm run repin -- --check` asks them all).
+    it('the cheap pins hold: what the tests are pinned for is there', () => {
+      for (const pin of ['lift', 'living', 'noBullock', 'bothClasses'] as Pin[]) expect(PIN_RULES[pin].holds(PINS[pin]), pin).toBeNull();
+      expect(Object.keys(PIN_RULES).sort()).toEqual(Object.keys(PINS).sort());
     }, 30000);
 
     it('refuses a scene it doesn\'t know', () => {

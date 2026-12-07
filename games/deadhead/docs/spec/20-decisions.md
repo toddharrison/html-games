@@ -2,6 +2,45 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-06: the design pass for more ships and refits (the user: "follow your recommendations, add the tug too")
+
+| Decision | SPEC |
+|---|---|
+| **Seven more classes**, each a full checked plan: Sumpter, Hackney, Tun, Mule (commercial), Cutter (patrol), Mastiff (military), Palfrey (government). Names and numbers provisional | 8.9.1 |
+| The history builds them for causes, and the fleet carries by class | 8.9.1, 5.2.2, 6.9.1 |
+| **She may own any of them**: a cutter, a Mastiff, or a Palfrey reaches a lender's lot as surplus, decommissioned for a cause, guns stripped | 8.9.1, 8.11 |
+| Pirates fly what they took; the colony ship stays a name until derelicts | 8.9.1 |
+| **A refit changes fixtures and interior walls inside the class's fixed outline**, at a yard's drawing table, priced and timed line by line | 8.12 |
+| **The plan is her own, in the save, and her numbers come from it** (hold, berths, tank, stores, hidden space); the class keeps outline, speed, upkeep | 8.12, 8.9 |
+| **Ships are bought, sold, and traded in at a yard** (Q30 answered) | 8.10 |
+| **Other hulls call for help** (the user, added the same day: "if there's the tug, then other ships should send out distress calls from time to time and need help"): a real hull with a real cause, a Mule putting out for her, the captain free to answer or pass by; a frame, numbers at its own pass | 6.9.10 |
+| *Provisional:* a hull's hold, berths, tank, and stores are her class's in proportion to her plan's bays, sleeping places, tank tiles, and rack tiles against the class's drawing (so no number moves until a plan is changed, and a class's table stays the place its numbers are tuned) | 8.12 |
+| **Seeds are pinned by rule, and found again by a command** (`npm run repin`), instead of scenes writing their situation into a sector as first proposed: a scene stays a real run, and it covers the tests and the goldens too | 17.6 |
+| Order: the pins first (the histories will change again), then the plan in the save, the commercial classes, the other three, the drawing table, the ship trade | 19.3 |
+
+## 2026-12-06: the smuggler bot and a label (the user: "fix the smuggler bot and the label")
+
+| Decision | SPEC |
+|---|---|
+| The smuggler bot takes a fence's load only if all of it fits behind the panels, and stows it across compartments; its numbers moved (§149), no game number did | 17.7 |
+| A port's name in the system view is never written across a star: right of its mark, else left, else below | 18.3 |
+
+## 2026-12-05: the night's list (the user)
+
+| Decision | SPEC |
+|---|---|
+| **Inspectors walk the cargo** (the user: "inspectors should not always move to the left-hand cargo tie-down, but actually move and inspect the cargo"): where the goods stand is the sim's, and the drawing follows it | 13.4 |
+| *Provisional:* a glance of 6 s a stack, the 20 s look at the deepest, the second inspector going on ahead | 13.4 |
+| **No two come to rest on one tile; they still walk through each other** (the user: "people should avoid ending on the same space as another person, but can pass through their space") | 9.1 |
+| *Provisional:* the nearest free tile within 6, never a door or ladder; the one with nothing to do steps aside | 9.1 |
+| **The watch stands down in port** (the user: "crew should stop their watch bill tasks when in port, and return to their regular locations"); her orders and work on a fault hold | 10.3 |
+| **Each world on the chart is drawn as what it is** (the user: "on the chart it should visually show the different types of planets") | 5.10.3, 18.3 |
+| **The player never watches to the end a history that is thrown away** (the user: "why does the map sometimes regenerate after it completes?"): a copy reads ahead, and the reason is said. SPEC 5.7's checks stand (about 2 sectors in 5 are made again); relaxing them is the user's to ask | 5.2.8, 5.7 |
+| **Lenders hold several hulls** (the user) | 8.11 |
+| *Provisional:* a lot of 3, bought within 2 lanes with 100 over her price, hulls over 50 years let go; a lot's hulls carry nothing | 8.11, 6.9.1 |
+| The history's last-year entries are dated to the day she signs | 5.5 |
+| Every seed's history changed with the lots, so the pins moved: scenes and the tour on `tour-361` (was `tour-76`), the scenes where gaming is banned on `tour-372` (was `tour-121`; a commune's port, and the test of the tables let back takes a government that isn't a congregation), the pirates' and raids scenes on `pirate-77` (were `pirate-89`, `pirate-116`), `sky-20` as it was; the lift at the start port tested on `live-1` (was `live-21`); goldens `b8fe6a08` / `c2f0125e` (were `ad3f7745` / `ca88443d`: the first job now goes to port 6) | 17.6 |
+
 ## 2026-12-05: the evening's playtest (the user)
 
 | Decision | SPEC |

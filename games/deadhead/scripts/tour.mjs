@@ -13,12 +13,13 @@
 //     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble sector legacy mail sky fleet
 //     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
 //       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
-//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector (tour-361); PIRATE_SEED, SKY_SEED, and RAID_SEED the pirates', the sky's, and the raids' (pirate-77, sky-20, pirate-77).
+//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector; PIRATE_SEED, SKY_SEED, and RAID_SEED the pirates', the sky's, and the raids' (each the pin in src/tools/pins.ts by default).
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
 import { openBrowser, sleep } from '@html-games/sound/tools';
+import { PINS } from '../src/tools/pins.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -31,7 +32,7 @@ const changed = args.includes('--changed');
 const threshold = Number(valueOf('--threshold') ?? 0.5);
 const named = args.filter((a, i) => !a.startsWith('--') && !['--out', '--threshold'].includes(args[i - 1]));
 
-const seed = process.env.TOUR_SEED ?? 'tour-361';
+const seed = process.env.TOUR_SEED ?? PINS.scene;
 const SHIPS = ['dray', 'whippet', 'bullock'];
 const t0 = Date.now();
 
@@ -122,8 +123,14 @@ const lockSpot = () => b.evaluate("window.deadhead.spot('lock')");
 
 /** Customs at a berth (SPEC 13.4): the declaration signed with everything ticked, the inspectors let aboard and waited out; a notice read. */
 const clearLaw = async () => {
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < 8; k++) {
     if (!(await b.evaluate('!!window.deadhead?.state'))) return;
+    // An event is answered before any paper (SPEC 14.1): the first choice, as under way.
+    if (await state('!!s.event')) {
+      await b.evaluate("document.querySelectorAll('.event-slip .event-choice:not(:disabled)')[0]?.click()");
+      await sleep(300);
+      continue;
+    }
     const stage = await state("s.law.inspection?.stage ?? ''");
     if (stage === 'declare' || stage === 'called') {
       // The click is a command, taken at the sim's next step: wait for this page of it to be done before going round.
@@ -745,11 +752,11 @@ const SECTIONS = [
   {
     // Trouble in transit (M4b, SPEC 10.7, 15.1, 11.6, 9.4): a contact report and the scope, the chase, pirates
     // alongside with their reasons, a text fight's sides and rounds, the outfitter's, and crew getting out of a
-    // fire. The pirates' scenes are played on a seed that starts in pirate waters (PIRATE_SEED, pirate-77).
+    // fire. The pirates' scenes are played on a seed that starts in pirate waters (PIRATE_SEED, the pirates' pin).
     name: 'trouble',
     scene: null,
     run: async () => {
-      const pirates = process.env.PIRATE_SEED ?? 'pirate-77';
+      const pirates = process.env.PIRATE_SEED ?? PINS.pirates;
       await scene('contact');
       await shot('contact-report');
       console.log(`contact: ${await state("JSON.stringify(s.scope.contacts.map((c) => [c.kind, Math.round(c.range / 1000) + ' km', c.known]))")}`);
@@ -816,7 +823,7 @@ const SECTIONS = [
       await shot('cards-shown');
       console.log(`cards: ${await state("JSON.stringify({ stage: s.table?.stage, hands: s.table?.hands, net: s.table?.net, seats: s.table?.seats.length })")}`);
       // Where gaming is against the law (SPEC 7.7): the game is on the back room's page, and the bar says why it has none.
-      await scene('backgame', 'tour-372');
+      await scene('backgame', PINS.banned);
       if (!(await b.evaluate("document.querySelectorAll('.port-panel .card-tables .bar-table').length > 0"))) throw new Error('no game in the back room');
       await shot('backgame');
       await b.evaluate("[...document.querySelectorAll('.port-panel button')].find((x) => x.textContent === 'Bar').click()");
@@ -824,7 +831,7 @@ const SECTIONS = [
       if (await b.evaluate("document.querySelectorAll('.port-panel .card-tables').length > 0")) throw new Error('a card table in a bar where gaming is against the law');
       await shot('bar-no-table');
       // The watch at the door (SPEC 7.7): the informer's chair, the two answers, and how going quietly ends.
-      await scene('raid', 'tour-372');
+      await scene('raid', PINS.banned);
       if ((await state("s.table?.stage")) !== 'raid') throw new Error('the raid scene is not at a raid');
       await shot('raid');
       await b.evaluate("[...document.querySelectorAll('.felt button')].find((x) => x.textContent === 'Go quietly').click()");
@@ -956,11 +963,11 @@ const SECTIONS = [
   {
     // M5s (SPEC 5.10): under way in a region (the log says so, the stars behind her tinted), the chart's sky with
     // the course across it, a system's star and rocks, and the gazetteer's sky. Played on a seed whose start is a
-    // trip from a region in reach (SKY_SEED, sky-20).
+    // trip from a region in reach (SKY_SEED, the sky's pin).
     name: 'sky',
     scene: null,
     run: async () => {
-      const sky = process.env.SKY_SEED ?? 'sky-20';
+      const sky = process.env.SKY_SEED ?? PINS.sky;
       await scene('sky', sky);
       await shot('in-region');
       // Going on at 1x, the stars stream behind her, tinted and dimmed by the region (SPEC 5.10.6).
@@ -1058,9 +1065,9 @@ const SECTIONS = [
       await scene('waystation');
       if (!(await b.evaluate("!!document.querySelector('.way-chit')"))) throw new Error('no bunkering chit at the way station');
       await shot('waystation-chit');
-      // Raiders (SPEC 6.9.7): some weeks into a sector whose band has been at the lanes (RAID_SEED, pirate-77):
+      // Raiders (SPEC 6.9.7): some weeks into a sector whose band has been at the lanes (RAID_SEED, the raids' pin):
       // the raided water on the chart.
-      await scene('raids', process.env.RAID_SEED ?? 'pirate-77');
+      await scene('raids', process.env.RAID_SEED ?? PINS.raids);
       console.log(`raids: ${await state("JSON.stringify({ raids: s.raids.reduce((t, r) => ({ ...t, [r.what]: (t[r.what] ?? 0) + 1 }), {}), heard: s.log.filter((l) => l.key.startsWith('log.raid')).length })")}`);
       await onDesk('chart');
       await shot('chart-raided');

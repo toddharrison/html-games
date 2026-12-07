@@ -17,7 +17,7 @@ import { lawAt } from '../sim/market.ts';
 import { newGame, SCHEMA } from '../sim/newGame.ts';
 import type { Setup } from '../sim/setup.ts';
 import { part } from '../sim/ship.ts';
-import { getPlan } from '../sim/plans.ts';
+import { planOf } from '../sim/plans.ts';
 import { fixturesOf } from '../sim/deck.ts';
 import { hullSkin, raiseFault } from '../sim/upkeep.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
@@ -62,7 +62,7 @@ export function applyCheat(s: GameState, c: Cheat): boolean {
       // As the first trip's scripted fault comes (sim/flight.ts), on any part.
       const p = part(s, c.part);
       if (p.fault) return false;
-      const plan = getPlan(s.ship.plan);
+      const plan = planOf(s);
       const fx = fixturesOf(plan, c.part).find((f) => !f.external && f.use.length > 0) ?? fixturesOf(plan, c.part)[0];
       raiseFault(s, plan, p, c.part === 'drive' ? 'coolantLine' : 'event', fx?.id ?? '', c.part === 'hull' ? (hullSkin(plan)[0] ?? -1) : -1);
       // In port too the cheat raises the alarm, as the dev panel always has.

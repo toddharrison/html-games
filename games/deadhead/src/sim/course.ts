@@ -3,7 +3,7 @@
 // load. What the course slip shows comes from here.
 
 import { BURNS, DOCKING_DS, FULL_HOLD_SLOWER_PERCENT, FUEL_UNIT, type Burn } from '../content/economy.ts';
-import { CLASSES, type ClassData } from '../content/ships/classes.ts';
+import { type ClassData } from '../content/ships/classes.ts';
 import { MAIL } from '../content/mail.ts';
 import { AUTOPILOT_EXTRA_PERCENT, DAY, HOUR } from '../content/tuning.ts';
 import { hoursBetween } from './sector/geography.ts';
@@ -14,7 +14,7 @@ import { FLEET } from '../content/fleet.ts';
 import type { GameState } from './state.ts';
 import { approachRefused, fuelPercent } from './upkeep.ts';
 import { isOutside } from './deck.ts';
-import { getPlan } from './plans.ts';
+import { planOf, statsOf } from './plans.ts';
 
 export interface Leg {
   /** A run across a system, or a lane crossing. */
@@ -124,8 +124,9 @@ export function routeBetween(sec: Sector, from: number, to: number): Route | nul
   return { from, to, hours, legs, systems };
 }
 
+/** Her numbers: her class's, as her own plan has them (SPEC 8.12). */
 export function shipClass(s: GameState): ClassData {
-  return CLASSES[s.setup.applicant.shipClass];
+  return statsOf(s);
 }
 
 /** Tons aboard. */
@@ -229,7 +230,7 @@ export function courseRefused(s: GameState, to: number, burn: Burn, calling = fa
   if (s.law.impounded >= 0) return 'why.impounded';
   // Yard work under way (SPEC 8.10); someone outside; a part she can't come in without (SPEC 8.3).
   if (s.yardUntil > s.time) return 'why.inYard';
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   if (s.people.some((p) => isOutside(plan, p.at) || p.path.some((n) => isOutside(plan, n)))) return 'why.someoneOutside';
   // A storm over the port (SPEC 5.11.2): no entry until it blows out.
   if (stormAt(s, to)) return 'why.storm';

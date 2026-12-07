@@ -7,7 +7,7 @@ import { MUSIC, TUNES, type Mood, type MusicVoice } from '../src/content/music.t
 import { TEXT } from '../src/content/text/text.ts';
 import { hear } from '../src/sim/hearing.ts';
 import { newGame } from '../src/sim/newGame.ts';
-import { getPlan } from '../src/sim/plans.ts';
+import { planOf } from '../src/sim/plans.ts';
 import { GM, musicBox, pieceOf, tuneMidi, tuneSeconds, type PlayingTune } from '../src/platform/music.ts';
 
 /** What each player can reach (MIDI notes): a guitar's strings, a bass, a whistler, a mouth organ. */
@@ -74,7 +74,7 @@ describe('the tunes (SPEC 18.5)', () => {
 describe('when the band plays (SPEC 18.5)', { timeout: 60_000 }, () => {
   it('the sim says: a berth tune alongside, a lane tune under way, and hush while there is something to listen for', () => {
     const s = newGame('music-1');
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     expect(hear(s, plan).music).toEqual({ mood: 'berth', hush: false });
     s.alerts.push({ id: s.nextId++, kind: 'fault', component: 'drive', room: -1 });
     expect(hear(s, plan).music.hush).toBe(true);

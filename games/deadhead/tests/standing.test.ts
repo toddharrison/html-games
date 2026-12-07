@@ -9,7 +9,7 @@ import { canStand, index, tileAt } from '../src/sim/deck.ts';
 import { inspectAtBerth } from '../src/sim/inspection.ts';
 import { CAPTAIN, newGame } from '../src/sim/newGame.ts';
 import { findPath } from '../src/sim/path.ts';
-import { getPlan } from '../src/sim/plans.ts';
+import { planOf } from '../src/sim/plans.ts';
 import { arrive } from '../src/sim/port.ts';
 import { endOf, freeNear, taken } from '../src/sim/standing.ts';
 import type { GameState, Node } from '../src/sim/state.ts';
@@ -40,7 +40,7 @@ function loaded(seed: string): GameState {
 describe('where the cargo stands (SPEC 13.4)', () => {
   it('each thing in the open hold has a place in the lane to look at it from, deepest first', () => {
     const s = loaded('stand-1');
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     const stands = holdStands(s, plan);
     expect(stands).toHaveLength(2);
     for (const n of stands) expect(canStand(plan, n)).toBe(true);
@@ -54,7 +54,7 @@ describe('where the cargo stands (SPEC 13.4)', () => {
 
   it('a compartment is looked for along the hold\'s sides, a different panel for each', () => {
     const s = loaded('stand-1');
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     const a = panelStand(plan, 0)!;
     const b = panelStand(plan, 1)!;
     expect(canStand(plan, a) && canStand(plan, b)).toBe(true);
@@ -65,7 +65,7 @@ describe('where the cargo stands (SPEC 13.4)', () => {
 describe('the inspectors walk the cargo (SPEC 13.4)', () => {
   it('they come to each stack from the doors in, one at each, and the look is at the deepest', () => {
     const s = loaded('stand-2');
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     const stands = holdStands(s, plan);
     inspectAtBerth(s, true);
     expect(applyCommand(s, { c: 'declare', goods: ['grain', 'machinery'], answer: 'comply' })).toBe(true);
@@ -108,7 +108,7 @@ describe('the inspectors walk the cargo (SPEC 13.4)', () => {
 describe('standing room (SPEC 9.1)', () => {
   it('someone walked onto a tile somebody has stops beside it; the way past them is still open', () => {
     const s = crewed('room-1', 1);
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     settle(s);
     const hand = crewOf(s)[0]!;
     const me = captain(s);
@@ -128,7 +128,7 @@ describe('standing room (SPEC 9.1)', () => {
 
   it('two at rest on one tile are parted: the one with nothing to do steps aside', () => {
     const s = crewed('room-2', 2);
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     settle(s);
     const [a, b] = crewOf(s) as [(typeof s.people)[number], (typeof s.people)[number]];
     const me = captain(s);
@@ -156,7 +156,7 @@ describe('standing room (SPEC 9.1)', () => {
 
   it('a hand whose post the captain is working stands by beside it, and takes it when she goes', () => {
     const s = crewed('room-3', 1);
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     const hand = crewOf(s)[0]!;
     const post = stationSpot(plan, hand.crew!.post)!;
     const me = captain(s);
@@ -182,7 +182,7 @@ describe('standing room (SPEC 9.1)', () => {
 describe('the watch stands down in port (SPEC 10.3)', () => {
   it('coming in, a hand leaves the station or the bunk the bill had them at and goes back to their post', () => {
     const s = crewed('down-1', 2);
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     const [a, b] = crewOf(s) as [(typeof s.people)[number], (typeof s.people)[number]];
     // One asleep in their bunk by the bill, one at a station that isn't their post.
     a.task = { kind: 'man', station: a.crew!.berth.station, spot: a.crew!.berth.spot, doing: true };
@@ -209,7 +209,7 @@ describe('the watch stands down in port (SPEC 10.3)', () => {
 
   it('an order holds, and so does work on a fault', () => {
     const s = crewed('down-2', 1);
-    const plan = getPlan(s.ship.plan);
+    const plan = planOf(s);
     const hand = crewOf(s)[0]!;
     const other = plan.fixtures.find((f) => (f.kind === 'console' || f.kind === 'board' || f.kind === 'helm') && f.id !== hand.crew!.post && stationSpot(plan, f.id))!;
     hand.task = { kind: 'man', station: other.id, doing: true, ordered: true };

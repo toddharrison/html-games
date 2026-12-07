@@ -28,7 +28,7 @@ import { spend } from './money.ts';
 import { moment } from './moments.ts';
 import { CAPTAIN } from './newGame.ts';
 import { permitFor, tieDowns } from './papers.ts';
-import { getPlan } from './plans.ts';
+import { planOf } from './plans.ts';
 import { nextInt } from './rng.ts';
 import type { Government } from './sector/types.ts';
 import type { Charge, Contact, GameState, Inspection, Node, Walker } from './state.ts';
@@ -166,7 +166,7 @@ function declareRefused(s: GameState, goods: readonly Good[], answer: string): s
 export function declare(s: GameState, goods: readonly Good[], answer: 'sign' | 'comply' | 'bluff' | 'bribe'): boolean {
   if (declareRefused(s, goods, answer)) return false;
   const i = s.law.inspection!;
-  const plan = getPlan(s.ship.plan);
+  const plan = planOf(s);
   const me = s.people.find((p) => p.id === CAPTAIN)!;
   if (i.stage === 'declare') {
     i.declared = GOODS.filter((g) => goods.includes(g));

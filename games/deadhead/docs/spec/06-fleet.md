@@ -140,3 +140,13 @@ The month's own step keeps people (age, death, succession), the month's politics
 **Measured** (ten years of the calendar, the captain ashore; five sectors of 21-42 ports): 2 to 5 places founded in each and none to one abandoned; 4 to 14 freighters built and 2 to 8 lost; bands formed, raiding, and crushed in every one; a war in four of five. The fleet follows it: 107 hulls to 116 in a sector at peace; 128 down to 89 through a war with a blockade, 154 at the peace, 132 at the next war. Ten years take 2 to 15 seconds to play through.
 
 **Not yet:** a rush drawing hands (the hiring hall thin elsewhere, full there); a ghost port's own look; a place she holds contracts for being wound up properly; the captain's own lender failing.
+
+## 6.9.10 Distress (a frame; the user, 2026-12-06: "if there's the tug, then other ships should send out distress calls from time to time and need help")
+Not built. A design pass on the numbers when its turn comes; the shape:
+- **A hull in trouble is a real hull with a real cause** (6.9.1): a breakdown by her years and her class's upkeep, a drive shut down by a flare or a storm (5.11), a tank run dry where a port was short of fuel, a hull robbed and left without a drive (6.9.7), a fire. She stops where she is on her lane and calls; nothing is dealt from a table.
+- **Who hears.** Comms in working order, within a range the sky cuts (5.10: a nebula kills the radio). Her port hears if it is in range; else she is *overdue* on its board (6.9.7) until word comes.
+- **The tug.** A Mule puts out from the nearest port with a yard and one in berth, takes the days the distance takes, and tows her in for a fee off the master's purse. No Mule in reach, or none hears: she is posted missing, and a wreck is left for salvage (7.1).
+- **The captain may answer.** The call comes as a contact report (10.7): the hull's name, her master, what is wrong, how far off her course and how many hours it costs. Alongside, what she can give is what she has and someone to carry it (2.1): fuel, spares, rations, a hand's hours on the fault, a berth for people taken off. Flying a Mule herself, the tow and its fee.
+- **What it earns.** The master's thanks (trust with a person of note, 7.2), what the master can pay, a line in the news, a story (14.3). Passing by is the custom broken: it is known where the hull was bound if anyone lived to say so.
+- **A call may be a lie:** a band's lure, with a cause (15a's pirates have reasons); the scope and the hull's name against the harbour boards she has read are how she tells.
+- **She can call too:** adrift (8.8), her own call brings the Mule that the tow already is, and sometimes a passing hull first.

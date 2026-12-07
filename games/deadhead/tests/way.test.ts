@@ -17,6 +17,7 @@ import { stopsOn, stretchHours, wayFuel, wayLanes, wayOffer, wayPrice } from '..
 import { player } from '../src/tools/play.ts';
 import { playScene } from '../src/tools/scenes.ts';
 import { goAshore } from './helpers.ts';
+import { PINS } from '../src/tools/pins.ts';
 
 const TANK = CLASSES.dray.tank;
 afterEach(() => {
@@ -25,7 +26,7 @@ afterEach(() => {
 });
 
 /** A new run docked, and the nearest port in another system. */
-function over(seed = 'tour-361'): { s: GameState; here: number; to: number } {
+function over(seed = PINS.scene): { s: GameState; here: number; to: number } {
   const s = newGame(seed);
   goAshore(s);
   const here = s.ship.docked!;
@@ -40,7 +41,7 @@ function over(seed = 'tour-361'): { s: GameState; here: number; to: number } {
 /** Alongside a way station, the chit unsigned (the scene), made once and copied. */
 let made: string | null = null;
 const alongside = (): GameState => {
-  made ??= JSON.stringify(playScene('waystation', 'tour-361').state);
+  made ??= JSON.stringify(playScene('waystation', PINS.scene).state);
   return JSON.parse(made) as GameState;
 };
 

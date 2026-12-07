@@ -5,6 +5,7 @@ How the deck is played in action pace (SPEC 4.3). Controls are in SPEC 18.3.
 ## 9.1 Moving
 - People walk the grid at 1.5 m/s *(tuning)*, four directions and diagonals, by the shortest path through open doors and up and down ladders. Two people can pass in a corridor.
 - The captain goes where the player clicks. Crew go where their task or order sends them.
+- **Standing room** (the user, 2026-12-05: "people should avoid ending on the same space as another person, but can pass through their space"). People walk through each other, but no two come to rest on one tile: a walk onto someone stops beside them (the nearest free tile within 6, never a door or a ladder *(tuning; `STAND`)*), a hand whose post someone else is working stands by beside it and takes it when it is free, and two found at rest on one tile are parted, the one with nothing to do stepping aside (`sim/standing.ts`).
 
 ## 9.2 Tasks
 Everything anyone does is a **task**: a place, a kind, and an amount of work.

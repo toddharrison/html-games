@@ -22,7 +22,7 @@ import { hullName, hullOf, hullsNear } from './fleet.ts';
 import { addCharge, standingAt } from './law.ts';
 import { addLog } from './log.ts';
 import { moment } from './moments.ts';
-import { getPlan } from './plans.ts';
+import { planOf } from './plans.ts';
 import { portOf } from './port.ts';
 import { chance, nextInt, nextRange } from './rng.ts';
 import { alive } from './sector/world.ts';
@@ -66,7 +66,7 @@ export function sightRange(s: GameState, cls: Contact['cls']): number {
   const p = perf(s, 'sensors');
   if (p <= 0) return SEEN.visual * KM;
   let r = Math.floor((SEEN.at[cls] * KM * p) / 100);
-  const w = sensorWatch(s, getPlan(s.ship.plan));
+  const w = sensorWatch(s, planOf(s));
   if (w) r = Math.floor((r * 2 * (100 + SEEN.perPiloting * skillOf(w, 'piloting'))) / 100);
   // Cover cuts the scope's sight (SPEC 5.10.5), though not below what the eye sees.
   r = Math.floor((r * (100 - coverNow(s))) / 100);
@@ -434,7 +434,7 @@ export function overburnRefused(s: GameState, on: boolean): string | null {
   const f = s.flight;
   if (!f || f.stage !== 'way' || f.hove) return 'why.notUnderWay';
   if (f.overburn === on) return 'why.badSum';
-  if (on && !atBoard(s, getPlan(s.ship.plan))) return 'why.notAtBoard';
+  if (on && !atBoard(s, planOf(s))) return 'why.notAtBoard';
   return null;
 }
 

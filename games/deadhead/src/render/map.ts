@@ -564,6 +564,39 @@ export function portPositions(s: Sector, system: number, f: SystemFrame): { plac
   return out;
 }
 
+/** A disc in the system view that a name mustn't be written across: a star and the bright of its glow. */
+export interface Glare {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** The system's stars as they are drawn in the view (`drawSystem`), each with the bright of its glow. */
+export function starGlare(s: Sector, system: number, f: SystemFrame): Glare[] {
+  const star = s.systems[system]!.star;
+  if (!star) return [{ x: f.cx, y: f.cy, r: 10 }];
+  const out = [{ x: f.cx, y: f.cy, r: (3 + starSize(star) * 2.2) * 1.5 + 2 }];
+  if (star.second) out.push({ x: f.cx + 26, y: f.cy - 16, r: (2 + starSize(star.second) * 1.6) * 1.5 + 2 });
+  return out;
+}
+
+/**
+ * Where a port's name goes beside its mark at (x, y): to the right of it, unless a star would lie under the
+ * letters; then to the left, and if a star is there too, below the mark. `width` is the name's, as measured.
+ */
+export function portLabel(x: number, y: number, width: number, glare: readonly Glare[]): { x: number; y: number; align: 'left' | 'right' | 'center' } {
+  // A line of 12 px type on the baseline y: from 9 above it to 3 below.
+  const clear = (x0: number, base: number) => glare.every((g) => {
+    const dx = g.x - Math.max(x0, Math.min(g.x, x0 + width));
+    const dy = g.y - Math.max(base - 9, Math.min(g.y, base + 3));
+    return dx * dx + dy * dy > g.r * g.r;
+  });
+  if (clear(x + 10, y + 4)) return { x: x + 10, y: y + 4, align: 'left' };
+  if (clear(x - 10 - width, y + 4)) return { x: x - 10, y: y + 4, align: 'right' };
+  const below = glare.reduce((n, g) => Math.max(n, g.y + g.r + 12), y + 20);
+  return { x, y: below, align: 'center' };
+}
+
 /** The body under a point in the system view (a world, a moon, a belt's marker), or -1. */
 export function bodyAt(s: Sector, system: number, f: SystemFrame, px: number, py: number): number {
   let best = -1;
@@ -669,7 +702,8 @@ export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: nu
       courseMarks(ctx, pts, null, 9);
     }
   }
-  // Ports, with their approach marks and names.
+  // Ports, with their approach marks and names (a name never written across a star).
+  const glare = starGlare(s, system, f);
   for (const q of portPositions(s, system, f)) {
     const p = s.places[q.place]!;
     approachMark(ctx, q.approach, q.x, q.y, 5, polityColour(p.owner));
@@ -681,9 +715,11 @@ export function drawSystem(ctx: Ctx, s: Sector, system: number, w: number, h: nu
       ctx.stroke();
     }
     ctx.fillStyle = TEXT;
-    ctx.textAlign = 'left';
     ctx.font = 'bold 12px ui-sans-serif, sans-serif';
-    ctx.fillText(p.names[p.names.length - 1]!.name, q.x + 10, q.y + 4);
+    const name = p.names[p.names.length - 1]!.name;
+    const at = portLabel(q.x, q.y, ctx.measureText(name).width, glare);
+    ctx.textAlign = at.align;
+    ctx.fillText(name, at.x, at.y);
     ctx.font = '11px ui-sans-serif, sans-serif';
   }
   // The hulls crossing the system today (SPEC 6.9.5).

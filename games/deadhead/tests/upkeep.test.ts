@@ -22,6 +22,7 @@ import { oddsOf, perf, raiseFault, wearHours } from '../src/sim/upkeep.ts';
 import { yardQuote } from '../src/sim/yard.ts';
 import { goAshore, quietShip } from './helpers.ts';
 import { shortOfCash } from '../src/sim/money.ts';
+import { PINS } from '../src/tools/pins.ts';
 
 const plan = getPlan('dray');
 
@@ -407,7 +408,7 @@ describe('yards and spares (SPEC 8.10)', () => {
 describe('the other classes (SPEC 8.9)', () => {
   it('a Whippet and a Bullock start where the sector has them in a lender\'s hands; otherwise the Dray', () => {
     for (const cls of ['whippet', 'bullock'] as const) {
-      const setup = presetSetup('tour-64');
+      const setup = presetSetup(PINS.bothClasses);
       setup.applicant.shipClass = cls;
       const s = newGame(setup);
       expect(s.ship.plan).toBe(cls);
@@ -415,7 +416,7 @@ describe('the other classes (SPEC 8.9)', () => {
       goAshore(s);
       expect(ashore(s)).toBe(true);
     }
-    const setup = presetSetup('pirate-36');
+    const setup = presetSetup(PINS.noBullock);
     setup.applicant.shipClass = 'bullock';
     const s = newGame(setup);
     expect(s.ship.plan).toBe('dray');

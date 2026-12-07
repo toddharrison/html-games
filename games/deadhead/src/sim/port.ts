@@ -22,7 +22,7 @@ import { banter } from './banter.ts';
 import { leaveAtPort, makeHall } from './crew.ts';
 import { wakeForPort } from './body.ts';
 import { standDown } from './orders.ts';
-import { getPlan } from './plans.ts';
+import { planOf } from './plans.ts';
 import { settleTow } from './adrift.ts';
 import { shortOfCash } from './money.ts';
 import { creditArrival, refuseFavours } from './credit.ts';
@@ -41,7 +41,7 @@ export function arrive(s: GameState, place: number): void {
   s.plan = null;
   addLog(s, 'log.arrive', { place: `#l${place}` });
   // Coming in wakes the ship (SPEC 10.6): the port's papers find the captain on her feet.
-  wakeForPort(s, getPlan(s.ship.plan));
+  wakeForPort(s, planOf(s));
   // The watch bill is done with: the hands go back to their posts (SPEC 10.3).
   standDown(s);
   firstJobDocked(s);
@@ -59,7 +59,7 @@ export function arrive(s: GameState, place: number): void {
   // Anyone who decided to go goes now, saying why; the hall's board is read (SPEC 12.5).
   leaveAtPort(s);
   makeHall(s, true);
-  banter(s, getPlan(s.ship.plan), 'arrive', { place: `#l${place}` });
+  banter(s, planOf(s), 'arrive', { place: `#l${place}` });
   collectPost(s);
   hearNews(s);
   // M5a: what she sees for herself settles what she heard (SPEC 14.2); a bad idea's step here (SPEC 7.1).

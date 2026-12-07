@@ -24,12 +24,12 @@ import type { Command, GameState, Speed } from '../sim/state.ts';
 import { BAND_STYLE } from '../render/palette.ts';
 import { exactKnown, taskText } from './targets.ts';
 import { logLine, sayIn } from './words.ts';
-import { CLASSES } from '../content/ships/classes.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 import { MEDICAL } from '../content/upkeep.ts';
 import { moodWord } from '../sim/mood.ts';
 import { fatigueWord } from './crew.ts';
 import { manifest } from './manifest.ts';
+import { statsOf } from '../sim/plans.ts';
 
 export interface Hud {
   root: HTMLElement;
@@ -526,7 +526,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
           return rows.length ? `<div class="group">${esc(say(`group.${g.id}`))}</div>${rows.join('')}` : '';
         }).join(''),
       );
-      const cls = CLASSES[s.setup.applicant.shipClass];
+      const cls = statsOf(s);
       const rows = [
         `<div class="row num">${esc(say('supply.fuel', { n: Math.floor(s.ship.fuel / FUEL_UNIT), of: cls.tank }))}</div>`,
         `<div class="row num">${esc(say('supply.rations', { n: Math.floor(s.ship.rations / RATION_UNIT) }))}</div>`,

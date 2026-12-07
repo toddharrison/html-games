@@ -4,7 +4,7 @@
 import type { LineId, PastId, TraitId, WantId } from '../content/crew.ts';
 import type { Burn } from '../content/economy.ts';
 import type { Good } from '../content/goods.ts';
-import type { ComponentId } from '../content/ships/format.ts';
+import type { ComponentId, DeckPlanData } from '../content/ships/format.ts';
 import type { Grade } from '../content/upkeep.ts';
 import type { CreditorKind, Favour, Pledge } from '../content/credit.ts';
 import type { SKILLS } from '../content/start.ts';
@@ -1159,7 +1159,12 @@ export interface GameState {
   clock: { pace: Pace; speed: Speed; paused: boolean };
   rng: Streams;
   ship: {
+    /** Her class (SPEC 8.9). */
     plan: string;
+    /** Her own deck plan (SPEC 8.12): her class's as drawn until a yard changes it. Read through `planOf`. */
+    decks: DeckPlanData;
+    /** The plan's key (`sim/plans.ts` `planKey`): set with `decks`, by `setPlan`. */
+    decksKey: string;
     name: string;
     /** Her place in the sector's list of ships (SPEC 8.11). */
     note: number;

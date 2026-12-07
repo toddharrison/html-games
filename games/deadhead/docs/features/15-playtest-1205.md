@@ -149,8 +149,34 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. All of it was asked for
 - `ORGS.lenderLot` 3, `lotReach` 2, `lotPurse` 100, `lotOldest` 50 *(tuning)*: a lender sells only what it holds beyond its lot (and anything over 50 years), and a hull sold within two lanes goes to a lender short of its lot with the money (`sim/sector/ships.ts` `lotOf`, `lotBuyer`, `sellOn`; chronicle `bought`; the bill of sale's `lb.how.bought`).
 - Hulls on a lot carry nothing: they don't count against the yards' merchant limit and aren't in the fleet (`sim/fleet.ts` `onLot`).
 - 60 sectors: the start's lender holds 1 hull in 2 (was 22), 2-3 in 47; the start hull of 20-45 years in 55 (was 24), younger 3, older 2; merchant hulls afloat 26.9 (was 19.9), working 16.6 (was 16.4).
-- Every seed's history changed: the pinned seeds moved (tour-76 → tour-361, tour-121 → tour-372, pirate-89/116/47 → pirate-77).
+- Every seed's history changed: the pinned seeds moved (tour-76 → tour-361, tour-121 → tour-372, pirate-89/116/47 → pirate-77); the lift's test on `live-1` (was `live-21`); the tables let back tested on `tour-372`'s commune (a congregation never opens them); goldens `b8fe6a08` / `c2f0125e`, the first job now to port 6.
+- Bots, 20 seeds, before (§140) → after §141-§148 (free / repossessed / dead / stuck; days to clear): v2 0/10/10/0 → 0/13/7/0; v3 two 0/15/5/0 → 0/11/9/0; v4 alone 12/5/3/0 (327) → 13/7/0/0 (269); v4 two 7/13/0/0 (358) → 13/5/2/0 (359); the smuggler 13/7/0/0 (318) → 6/8/6/0 (340). The 20 sectors are all new, so a seed's run isn't the run it was. The smuggler's fall is the bot's own (KNOWN.md): nothing in its policy changed. Nothing retuned.
 
 ## §148. The last year's record dated to the start
 *Built 2026-12-05 (night). SPEC 5.5.*
 - `sim/sector/present.ts` `settleDates`, from `newGame`: the history's last-year entries are dated month 1, the day she signs; a month's entry in play could otherwise cite a cause dated later in the year (`tests/month.test.ts` caught it with the new histories).
+
+## §149. The smuggler's loads fit, and a port's name clear of its star
+*Built 2026-12-06, the user: "fix the smuggler bot and the label". SPEC 17.7, 18.3.*
+- The smuggler bot takes a fence's load only if all of it goes behind the panels (`tools/bot.ts` `hideRoom`, in `jobsTo`), and `stowLoads` spreads a load over as many compartments as it needs. Before, it stowed what fitted and declared the rest, banned where it went.
+- Bots, 20 seeds, the smuggler before → after (free / repossessed / dead / stuck; days to clear): 6/8/6/0 (340) → 8/6/6/0 (276); arrested in 6 runs → 3; a smuggled load run in 4 runs → 1 (an ex-smuggler's 6 t seldom holds what a fence offers). The six deaths are the same six seeds and none is the load's doing (KNOWN.md). The other bots carry no such loads: their numbers stand.
+- In the system view a port's name is written to the right of its mark unless a star would lie under the letters; then to the left, and with a star on both sides, below (`render/map.ts` `portLabel`, `starGlare`).
+- `tests/bot.upkeep.test.ts` (the load left on `bot-4`, one run unseen on `bot-8`), `tests/chart.test.ts` (no name across a star in any system of `tour-361` at three zooms).
+
+## §150. Pinned seeds, found again by a command
+*Built 2026-12-06, the first item of the ships' checklist (the histories are about to change several times). SPEC 17.6.*
+- `src/tools/pins.ts` `PINS`: `scene`, `banned`, `pirates`, `raids`, `sky`, `lift`, `living`, `noBullock`, `bothClasses`. `src/tools/pinRules.ts` `PIN_RULES`: what each must offer, asked of any seed (`scenePlays`, `scenesHold`: every scene plays, checks, and replays, or fails as its `mayFail` says it may).
+- `npm run repin` (`scripts/repin.ts`, `repinWorker.ts`; worker threads): keeps a pin whose rule holds, else tries `<from>-1` upward and writes the file; `--check`; `--goldens` records the golden replays again in place; `<pin...>` for some. All nine checked in 16 s; three broken on purpose were found in 20 s.
+- A scene has a `pin` and plays on it when no seed is named (`sceneSeed`; the dev page's `?scene=pirates` needs no `&seed=`); its messages name no seed.
+- The tour (`scripts/tour.mjs`) and the tests read `PINS`; `tests/scenesSuite.ts` asks the same rules. The mail tests' `tour-64` and the tests' many plain seeds (any sector will do) stay as written: give one a pin and a rule when a history change breaks it.
+- Not done: the tour played through from the form isn't in the `scene` rule (it needs the browser), so after a repin of `scene` run `npm run tour` once.
+
+## §151. Her own plan, and her numbers from it
+*Built 2026-12-06, item 2 of the ships' checklist. SPEC 8.12, 8.9. Schema 26 (older saves are refused, as at every bump).*
+- `s.ship.decks` (her plan's data: a copy of her class's drawing at the start) and `s.ship.decksKey` (`planKey`: her class and a hash of the data); `s.ship.plan` stays her class. `sim/plans.ts`: `planOf(s)` compiles and checks her plan once a key (its `id` is the key, so the lookups kept by plan id in `upkeep.ts`, `tasks.ts`, `hazards.ts` hold for a changed plan); `setPlan(s, decks)` gives her a changed one, or throws and changes nothing if it fails `sim/plan.ts`; `getPlan(cls)` is still a class's drawing.
+- Every read of her plan in the sim, the screens, the tools, and the tests goes through `planOf` (54 places).
+- `measure(plan)`: bay tiles, sleeping places (bed and bunk use spots), tiles of fuel tank, tiles of racks, shelves, and cold store. `statsOf(s)` (and `shipClass(s)`, which every reader of the hold, tank, berths, and stores already used): her class's numbers in proportion; kept by the key and by the class's table as it stood (a test retunes it).
+- Nothing moved: the bots are as they were (v4 alone 13/7/0/0, 269 d, the same 20 s); the goldens' hashes changed with the state (`e8833acb` / `261c3ccd`, the commands the same), recorded by `npm run repin -- --goldens`.
+- `tests/ownPlan.test.ts` (5): the three classes exact; a save loaded; a bunk out and a locker on the cargo floor; a plan without a helm refused; a retuned table followed.
+- Left for the ship trade (item 14): `RACKS` and `MEDICAL.room` are still read by the form's class (`s.setup.applicant.shipClass`) in `sim/yard.ts`, `render/deck.ts`, `ui/port.ts`, `ui/hud.ts`; they want `s.ship.plan`.
+

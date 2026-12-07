@@ -58,7 +58,7 @@ Mouse first; every action has a click. Keys are shortcuts.
 | Pause | Space |
 | Speed | 1, 2, 3 |
 | Map, planner, almanac, notebook | M, P, A, N, or their buttons |
-| Look closer at the chart | Wheel (at the pointer, 1× to 6×), drag to slide, *The whole chart* to go back; the *Show* ticks under it leave layers off; click a system for its ports, anything else for what she knows of it |
+| Look closer at the chart | Wheel (at the pointer, 1× to 6×), drag to slide, *The whole chart* to go back; the *Show* ticks under it leave layers off; click a system for its ports and its worlds, each drawn as what it is (SPEC 5.10.3), anything else for what she knows of it |
 | Close a panel | Esc |
 
 Hovering anything says what it is and what clicking will do. Desktop only in phase 1, but nothing may depend on hover or the keyboard alone (Q5).

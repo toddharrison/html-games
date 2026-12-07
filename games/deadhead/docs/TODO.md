@@ -4,12 +4,11 @@ The hand-off between sessions and the open checklist. Rules: SPEC 19.3. Update t
 
 ## Hand-off notes
 - **Released:** 0.3.0 (2026-12-05, tag `deadhead-v0.3.0`). On `main` since, not pushed: the playtest of 2026-12-05 and the band (`f95d15e`, FEATURES §122-§132); then in `1ecbfba`, with the night's list below: the log's size and the shelf (§133, §134), the evening's playtest (§135-§141; its docs are written: SPEC 8.11, 10.6, 14.1, 18.2, 18.3, SPEC 20's "evening's playtest" block, Q76 answered). The next release is a minor bump.
-- **In progress (committed `1ecbfba`, not pushed): the night's list of 2026-12-05** (the user's message: lenders' lots, more ship designs, refits, the map regenerating, inspectors, standing room, planets on the chart; then "crew should stop their watch bill tasks when in port"). Built and written up: FEATURES §142-§148. Not yet done for them: their SPEC section edits and SPEC 20 rows; the bots' before → after; the tour in full.
-- **Where the code stands:** typecheck passes. `npm test`: everything passes but what the lenders' lots moved (every seed's history changed):
-  - The goldens: re-record with the scratchpad's `regold.ts` (or `playFirstFlight` by hand) into `src/tools/goldens.ts` (were `ad3f7745` / `ca88443d`).
-  - `tests/living.test.ts`: pinned to `tour-12` (was `tour-64`); only "a bad idea's steps are events at their ports" fails, because its own seed `live-21` no longer has a fixer or fence offering the lift: find a seed that does.
-  - `tests/gamingLaw.test.ts` "in play, a government in debt may let the tables back" fails on `tour-361`: find a seed (or a government) where it turns within 120 months.
-  - The pinned seeds already moved in `src/tools/scenes.ts`, `scripts/tour.mjs`, and the tests: `tour-76` → `tour-361` (gaming lawful at the start, every scene plays), `tour-121` → `tour-372` (gaming banned at the start), `pirate-89`/`pirate-116`/`pirate-47` → `pirate-77`; `sky-20` stands; `upkeep.test.ts`'s no-Bullock seed `bot-27` → `pirate-36`. Still to move: both CLAUDE.md files, the README, SPEC 20's seed notes, PLAYTEST.md's lines (its header says how to read them meanwhile).
+- **The night's list of 2026-12-05 is done but for items 7-9** (FEATURES §142-§148, committed `1ecbfba`). Finished on 2026-12-06 and **not committed:** the goldens re-recorded (`b8fe6a08` / `c2f0125e`; the first job goes to port 6), the lift's test on `live-1`, the tables' test on `tour-372`'s commune, the spec edits (5.2.8, 5.5, 5.7, 5.10.3, 8.11, 9.1, 10.3, 13.4, 18.3) and SPEC 20's block, the moved seeds in CLAUDE.md, PLAYTEST.md, and FEATURES, the bots' before → after (§147), and the tour's `clearLaw` answering an event before it signs (SPEC 14.1).
+- **Where the code stands:** typecheck passes; `npm test` 1281 of 1281; the tour in full passes (20 sections, 160 shots, 166 s).
+- **Next: item 3 of the ships' checklist below** (the Sumpter's plan: draw it in the builder or by hand in `src/content/ships/sumpter.ts`, add it to `PLANS` and `CLASSES`; `CLASSES`' key type and `HullClass` widen with it). The design pass is made (SPEC 8.9.1, 8.10, 8.12, 6.9.10; SPEC 20's block of 2026-12-06); items 1 and 2 are built and not committed (§150 the pins, §151 her own plan; schema 26, goldens `e8833acb` / `261c3ccd`). **After any history change: `npm run repin -w deadhead`** (add `-- --goldens` when the goldens are meant to move), then `npm test`, then the tour.
+- **Also 2026-12-06, not committed (§149):** the smuggler bot takes only a load that fits behind the panels (8/6/6/0 of 20, was 6/8/6/0), and a port's name in the system view keeps clear of the star.
+- **Found on the way, not acted on (KNOWN.md, top):** the bot casts off with a fault that came in port and dies of it; rations run out on a long leg.
 - **Answered in the conversation:** why the map regenerated (§146: SPEC 5.7's checks fail about 2 sectors in 5; the player now never watches a history that is thrown away).
 
 ## The night's list (the user, 2026-12-05)
@@ -17,11 +16,28 @@ The hand-off between sessions and the open checklist. Rules: SPEC 19.3. Update t
 - [x] 2. **Standing room.** §143.
 - [x] 3. **Planets on the chart.** §145.
 - [x] 4. **Why the map regenerates**, and the reason said. §146.
-- [x] 5. **Lenders hold several hulls.** §147, §148. *Left:* the goldens, two tests' seeds, the bots, the docs (above).
+- [x] 5. **Lenders hold several hulls.** §147, §148.
 - [x] 6. **The watch stands down in port** (added mid-way). §144.
-- [ ] 7. **More ship designs: commercial, patrol, military, government.** Not started. Today: three playable classes (Dray, Whippet, Bullock), the cutter and the colony ship as names in the history only. Needs a design pass with the user first (SPEC 8.9 is the classes' frame; phase-2 rule): which are playable and which only met (the fleet, patrols, pirates), what each class is for, how the history builds them. Recommendation: four or five freighters across sizes first (they feed the fleet and the lenders' lots), then a patrol cutter and a gunboat drawn for the contacts already in play.
-- [ ] 8. **Refits in port: add, replace, and rearrange systems and walls.** Not started. Needs the same design pass (SPEC 8.10 yards is phase 1's frame; the dev-only builder `/builder.html` and `sim/plan.ts`'s checks are the base). Recommendation: a yard's refit as a paper plan of her decks, where fixtures are moved, added (a second tank, a bigger hold, a compartment), or taken out, and walls between rooms moved, each priced and taking days, checked by `sim/plan.ts` before it is signed; her plan then lives in the save (today plans are code: `PLANS` in `sim/plans.ts`).
-- [ ] 9. **Fewer seeds that fail** (the user asked whether we should). Two different things: (a) *sectors made again* (§146) cost the player nothing now; relaxing SPEC 5.7's "two governments" would cut most of them, but it is a design rule, so only if the user wants it. (b) *scenes and tests pinned to seeds* break whenever the history changes because a scene finds its situation in the sector (pirates near the start, a back room in reach, a fixer with a bad idea). Recommendation: make the fragile scenes set up their situation where the sector lacks it (recorded as cheats, as the tour's shortcuts are), so a history change moves no pins. Not started.
+- Items 7 (more ships), 8 (refits), and 9 (fewer seeds that fail) became the checklist below after the design pass of 2026-12-06 (SPEC 8.9.1, 8.10, 8.12; SPEC 20's block). 9a (relaxing SPEC 5.7 so fewer sectors are made again) is not asked for.
+
+## Ships and refits (the design pass of 2026-12-06)
+Each plan: the data file in `src/content/ships/`, drawn in the builder or by hand, passing `sim/plan.ts`; its row in `CLASSES`; `docs/ships.md`; the tour's `builder` shot. Every number provisional.
+- [x] 1. **Pinned seeds found again by a command** (`npm run repin`; built another way than first written: no scene writes into a sector). §150.
+- [x] 2. **The plan in the save, and her numbers from it.** §151.
+- [ ] 3. **The Sumpter.** SPEC 8.9.1.
+- [ ] 4. **The Hackney.** SPEC 8.9.1.
+- [ ] 5. **The Tun** (tanks that are her hold). SPEC 8.9.1.
+- [ ] 6. **The Mule.** SPEC 8.9.1.
+- [ ] 7. **The commercial four in the history, the fleet, the lots, and the form:** yards build by what the port's trade asked for; the fleet carries by class; the Mule is the tow. Every seed's history changes. SPEC 8.9.1, 5.2.2, 6.9.1, 8.8.
+- [ ] 7a. **Distress calls** (the user, 2026-12-06): hulls of the fleet in trouble for a cause, the call heard by range and sky, a Mule putting out, the captain answering (fuel, spares, rations, a hand's hours, people taken off; the tow in a Mule) or passing by; a lure; her own call. A frame in SPEC 6.9.10: settle its numbers with the user first. After item 7.
+- [ ] 8. **The Cutter** (the plan; `cutter` is already a class in the history and on the scope). SPEC 8.9.1.
+- [ ] 9. **The Mastiff.** SPEC 8.9.1.
+- [ ] 10. **The Palfrey.** SPEC 8.9.1.
+- [ ] 11. **Government hulls in the history and in play:** built by navy and war, a Palfrey at a capital, decommissioned to a lot as surplus for a cause, remembered by its government's patrols; contacts by class; a ship alongside drawn from her plan. SPEC 8.9.1, 8.11, 10.7, 6.9.7.
+- [ ] 12. **A refit in the sim:** the command (a list of changes to her plan), the refit's rules over `sim/plan.ts`, prices and days, held in the yard, her history. SPEC 8.12.
+- [ ] 13. **The drawing table at a yard** (the builder's editor on paper, the estimate, red pencil). SPEC 8.12, 18.6.
+- [ ] 14. **The ship trade at a yard:** buy, sell, trade in, the mortgage moves. SPEC 8.10.
+- [ ] 15. **The bots, the tour, the playtest lines** for all of it; the bots' before → after.
 
 ## Open from earlier lists
 - [ ] **More games at the card table** (the user: liar's dice too): liar's dice first (among people, no house), then a house game of pure odds; then cheating, crew gamblers, staking cargo or the ship, sound. SPEC 7.7.
@@ -32,4 +48,3 @@ The hand-off between sessions and the open checklist. Rules: SPEC 19.3. Update t
 ## Waiting on the user
 - The playtest ([PLAYTEST.md](PLAYTEST.md)) and answers to Q64-Q66, Q69, Q70, Q74, Q75 (SPEC 21; next question Q77); the band heard (§132).
 - Whether the in-development notice comes off (Q13, Q1).
-- The design pass for items 7 and 8 above.

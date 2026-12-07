@@ -13,7 +13,7 @@ import type { Command, GameState, Person } from '../sim/state.ts';
 import { payCrewRefused } from '../sim/wages.ts';
 import { renderBook } from './book.ts';
 import { sayIn } from './words.ts';
-import { getPlan } from '../sim/plans.ts';
+import { planOf } from '../sim/plans.ts';
 import { fixture } from '../sim/deck.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
@@ -86,7 +86,7 @@ export function createArticles(host: HTMLElement, command: (cmd: Command) => voi
       el('h2', '', card, sayIn(s, 'roster.crew', { name: `#p${p.note}` }) + ` — ${say(`trade.${c.trade}`)}`);
       el('p', '', card, c.terms === 'wage' ? say('articles.terms.wage', { wage: marks(c.wage), owed: marks(c.owed) }) : say('articles.terms.share', { share: c.share }));
       el('p', '', card, say('articles.mood', { mood: `@mood.${moodWord(c.mood)}`, loyalty: `@loyalty.${loyaltyWord(c.loyalty)}` }) + ' ' + say('articles.fatigue', { fatigue: `@fatigue.${fatigueWord(p)}` }));
-      const plan = getPlan(s.ship.plan);
+      const plan = planOf(s);
       el('p', 'note', card, say('articles.post', { post: say(`fixture.${fixture(plan, c.post)?.kind}`), berth: say(`fixture.${fixture(plan, c.berth.station)?.kind}`) }));
       for (const line of known(s, p)) el('p', 'note', card, line);
       if (c.known.length < 2 + c.traits.length) el('p', 'note', card, say('articles.unknown'));

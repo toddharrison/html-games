@@ -41,7 +41,7 @@ function over(seed = PINS.scene): { s: GameState; here: number; to: number } {
 /** Alongside a way station, the chit unsigned (the scene), made once and copied. */
 let made: string | null = null;
 const alongside = (): GameState => {
-  made ??= JSON.stringify(playScene('waystation', PINS.scene).state);
+  made ??= JSON.stringify(playScene('waystation', PINS.wayCall).state);
   return JSON.parse(made) as GameState;
 };
 

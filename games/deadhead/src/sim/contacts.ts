@@ -10,11 +10,13 @@
 // the range past their sensors, or reaching a port's approach; caught (or hove to), they come alongside.
 
 import { checkRumours } from './rumours.ts';
-import { BOARD, CHASE, COMES, SEEN, SPEED } from '../content/trouble.ts';
+import { BOARD, CHASE, COMES, PATROL, SEEN, SPEED } from '../content/trouble.ts';
+import { isGov } from '../content/ships/classes.ts';
+import { nameAt } from './sector/tell.ts';
 import { LAW } from '../content/law.ts';
 import { BASE_PRICE } from '../content/economy.ts';
 import { FAULTS } from '../content/upkeep.ts';
-import { CONDITION_POINT, HOUR, MINUTE } from '../content/tuning.ts';
+import { CONDITION_POINT, DAY, HOUR, MINUTE } from '../content/tuning.ts';
 import { learnFromCheck, skillOf } from './body.ts';
 import { fixture, fixturesOf, type Plan } from './deck.ts';
 import { manned, progressRate } from './flight.ts';
@@ -25,7 +27,7 @@ import { moment } from './moments.ts';
 import { planOf } from './plans.ts';
 import { portOf } from './port.ts';
 import { chance, nextInt, nextRange } from './rng.ts';
-import { alive } from './sector/world.ts';
+import { alive, nameOf, ref } from './sector/world.ts';
 import { part, wear } from './ship.ts';
 import type { Contact, GameState, Person } from './state.ts';
 import { perf, raiseFault } from './upkeep.ts';
@@ -113,12 +115,60 @@ function comeOn(s: GameState, kind: Contact['kind'], more: Partial<Contact>): Co
   return c;
 }
 
+/**
+ * The hull a band's raiders come in (SPEC 8.9.1: a band flies what it took): the fastest it holds that can run
+ * a freighter down, of the chronicle's ships that are its own and the fleet's hulls it has taken in play; a
+ * boat of its own with none.
+ */
+export function raiderHull(s: GameState, o: Org): { cls: Contact['cls']; name?: string } {
+  const held: { cls: Contact['cls']; name: string }[] = [
+    ...s.sector.ships.filter((sh) => sh.lost < 0 && sh.owner === ref.org(o.id) && sh.cls !== 'colony').map((sh) => ({ cls: sh.cls as Contact['cls'], name: nameOf(sh) })),
+    ...s.raids.filter((r) => r.band === o.id && r.what === 'taken' && !s.sector.ships.some((sh) => nameOf(sh) === r.name)).map((r) => ({ cls: r.cls as Contact['cls'], name: r.name })),
+  ].filter((x) => SPEED.of[x.cls] > PATROL.raiderOver);
+  // Stable: the fastest, and of equals the first held.
+  const best = held.reduce<(typeof held)[number] | null>((b, x) => (!b || SPEED.of[x.cls] > SPEED.of[b.cls] ? x : b), null);
+  return best ?? { cls: 'whippet' };
+}
+
 /** A band's raiders come on (SPEC 10.7): after her cargo, unless she has none and no money. */
 function raiders(s: GameState, o: Org, more: Partial<Contact> = {}): void {
   const head = o.head >= 0 && alive(s.sector.people[o.head]!) ? o.head : -1;
   const wants = s.ship.cargo.length === 0 && s.money < 500 ? 'pass' : 'cargo';
   const hands = 3 + Math.min(3, Math.floor(o.wealth / 120));
-  comeOn(s, 'pirate', { cls: 'whippet', who: `#o${o.id}`, head, reason: o.entry, wants, crew: hands, quality: 2, ...more });
+  comeOn(s, 'pirate', { ...raiderHull(s, o), who: `#o${o.id}`, head, reason: o.entry, wants, crew: hands, quality: 2, ...more });
+}
+
+/** Today's pick of a list that is the same all day: which of a navy's hulls has the beat. */
+const ofTheDay = <T>(s: GameState, xs: T[]): T | undefined => xs[Math.floor(s.time / DAY) % Math.max(1, xs.length)];
+
+/**
+ * The hull a government's patrol comes in (SPEC 8.9.1): one of its navy's ships of note where it has any, a
+ * Mastiff in a system its war is fought over (the blockade's, or the place the war is for), else a cutter; a
+ * cutter the chronicle never named where it has none of note.
+ */
+export function patrolHull(s: GameState, polity: number, system: number): { cls: 'cutter' | 'mastiff'; name?: string } {
+  const sec = s.sector;
+  const navy = sec.ships.filter((sh) => sh.lost < 0 && sh.owner === ref.polity(polity));
+  const front = sec.wars.some((w) => w.ended < 0 && (w.a === polity || w.b === polity) && (w.blockade === system || sec.places[w.goal]?.system === system));
+  const gun = front ? ofTheDay(s, navy.filter((sh) => sh.cls === 'mastiff')) : undefined;
+  const sh = gun ?? ofTheDay(s, navy.filter((x) => x.cls === 'cutter'));
+  return sh ? { cls: sh.cls as 'cutter' | 'mastiff', name: nameOf(sh) } : { cls: 'cutter' };
+}
+
+/**
+ * The government that struck her off its lists (SPEC 8.9.1, 8.11): its patrols know her lines. With the name
+ * she had and the year it let her go; null if she never was a government's, or it has fallen.
+ */
+export function oldNavy(s: GameState): { polity: number; was: string; year: number } | null {
+  const sec = s.sector;
+  const sh = sec.start ? sec.ships[sec.start.ship] : undefined;
+  if (!sh || !isGov(sh.cls)) return null;
+  const i = sh.owners.map((o) => o.ref.startsWith('#g')).lastIndexOf(true);
+  const next = sh.owners[i + 1];
+  if (i < 0 || !next) return null;
+  const polity = Number(sh.owners[i]!.ref.slice(2));
+  if (sec.polities[polity]!.fell >= 0) return null;
+  return { polity, was: nameAt(sec, ref.ship(sh.id), next.from), year: next.from };
 }
 
 /** She stood to a false call (SPEC 6.9.10): the band's raiders are close, lying dark where the hull should be. */
@@ -150,14 +200,17 @@ function rollContacts(s: GameState): void {
     const g = sec.governments.find((x) => x.polity === pol);
     if (!g) continue;
     const port = lawPort(s, at.system, pol);
-    // Cover hides her from a patrol as it hides them from her (SPEC 5.10.5).
-    const comes = day(((COMES.patrol + COMES.patrolPerStrict * g.strictness.value) * (100 - coverNow(s))) / 100);
+    // Cover hides her from a patrol as it hides them from her (SPEC 5.10.5): not from the navy she was struck
+    // off, which knows her lines (SPEC 8.9.1).
+    const hidden = oldNavy(s)?.polity === pol ? 0 : coverNow(s);
+    const comes = day(((COMES.patrol + COMES.patrolPerStrict * g.strictness.value) * (100 - hidden)) / 100);
     const stops = nextInt(r, 100);
     if (!comes || port < 0) continue;
     found.push(() => {
       const sum = s.law.registry > 0 ? 0 : standingAt(s, port).sum;
       const wants = sum >= LAW.wantedAt ? 'arrest' : stops < customsChance(s, g, port) ? 'inspect' : 'pass';
-      comeOn(s, 'patrol', { cls: 'cutter', who: `#g${pol}`, polity: pol, head: sec.polities[pol]!.admiral, wants, crew: 4, quality: 2 });
+      const hull = patrolHull(s, pol, at.system);
+      comeOn(s, 'patrol', { ...hull, who: `#g${pol}`, polity: pol, head: sec.polities[pol]!.admiral, wants, ...PATROL[hull.cls] });
     });
   }
   // Pirates: a living band whose haven is here, or a lane off (SPEC 5.2.2: people the sector wronged).
@@ -188,14 +241,19 @@ function rollContacts(s: GameState): void {
   }
   // Traders are the fleet's own hulls under way where she is (SPEC 6.9.5): the more of them, the likelier one passes in sight.
   const passing = hullsNear(s, at);
-  const trader = day(COMES.traders * Math.min(3, passing.length));
+  // And a government's Palfrey about its business where its capital is (SPEC 8.9.1).
+  const yachts = sec.ships.filter((sh) => sh.lost < 0 && sh.cls === 'palfrey' && sh.owner.startsWith('#g') && sec.places[sec.polities[Number(sh.owner.slice(2))]!.capital]?.system === at.system);
+  const trader = day(COMES.traders * Math.min(3, passing.length + yachts.length));
   if (busy) return;
   // One at a time: the first that came (patrols, then pirates, collectors, hunters).
   const first = found[0];
   if (first) first();
   else if (trader && !s.scope.contacts.some((c) => c.stage !== 'gone')) {
-    const h = passing[nextInt(r, passing.length)]!;
-    comeOn(s, 'trader', { cls: h.cls, hull: h.id });
+    const i = nextInt(r, passing.length + yachts.length);
+    const h = passing[i];
+    const y = yachts[i - passing.length];
+    if (h) comeOn(s, 'trader', { cls: h.cls, hull: h.id });
+    else if (y) comeOn(s, 'trader', { cls: 'palfrey', who: y.owner, name: nameOf(y) });
   }
 }
 
@@ -314,7 +372,7 @@ export function contactStep(s: GameState, plan: Plan, dt: number): void {
     if (!c.seen && c.range <= sight) seen(s, c);
     if (c.seen && !c.known && c.range <= Math.floor((sight * SEEN.knownPercent) / 100)) {
       c.known = true;
-      if (c.kind !== 'trader') addLog(s, `log.contact.known.${c.kind}`, { who: c.who });
+      madeOut(s, c);
       // A pirate who sees an empty hull up close goes back to waiting (SPEC 10.7): not worth the fuel.
       if (c.kind === 'pirate' && s.ship.cargo.length === 0 && s.money < 500) c.wants = 'pass';
     }
@@ -354,12 +412,22 @@ export function contactStep(s: GameState, plan: Plan, dt: number): void {
   }
 }
 
+/** Made out (SPEC 10.7): whose she is, and her name where she has one; and whether they know her (SPEC 8.9.1). */
+function madeOut(s: GameState, c: Contact): void {
+  if (c.kind === 'trader') return;
+  const named = c.name && (c.kind === 'patrol' || c.kind === 'pirate');
+  addLog(s, `log.contact.known.${c.kind}${named ? '.named' : ''}`, { who: c.who, ship: c.name ?? '', cls: `@contact.cls.${c.cls}` });
+  const old = c.kind === 'patrol' ? oldNavy(s) : null;
+  if (old && old.polity === c.polity) addLog(s, 'log.contact.remembered', { who: c.who, was: old.was, year: old.year });
+}
+
 /** A contact seen (SPEC 10.7): planning time if it is hours out, an incident if late; a ship passing by is only noted. */
 function seen(s: GameState, c: Contact): void {
   c.seen = true;
   if (c.kind === 'trader') {
     const h = c.hull === undefined ? null : hullOf(s, c.hull);
     if (h && h.to >= 0) addLog(s, h.lots.length ? 'log.contact.hull' : 'log.contact.hullLight', { ship: hullName(s, h), cls: `@class.${h.cls}`, from: `#l${h.at}`, to: `#l${h.to}`, good: h.lots.length ? `@good.${[...h.lots].sort((a, b) => b.tons - a.tons)[0]!.good}` : '' });
+    else if (c.name && c.who) addLog(s, 'log.contact.dispatch', { ship: c.name, who: c.who });
     else addLog(s, 'log.contact.trader', { who: whoSlot(c) });
     return;
   }

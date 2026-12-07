@@ -148,7 +148,7 @@ export const ORGS = {
   /** Interest a year on a ship's loan, percent, and years of missed interest before repossession. */
   loanInterest: 8,
   missesToLose: 3,
-  shipPrice: { dray: 260, whippet: 200, bullock: 420, sumpter: 340, hackney: 320, tun: 360, mule: 240, colony: 600, cutter: 300 } as Record<string, number>,
+  shipPrice: { dray: 260, whippet: 200, bullock: 420, sumpter: 340, hackney: 320, tun: 360, mule: 240, colony: 600, cutter: 300, mastiff: 460, palfrey: 280 } as Record<string, number>,
   /**
    * A lender's lot (SPEC 8.11, tuning): the hulls it keeps at its base for the masters it expects. It sells only
    * what it holds beyond these, buys a hull that comes up for sale within `lotReach` lanes when it is short and
@@ -184,6 +184,21 @@ export const SHIPS = {
   asks: { dray: 40, whippet: 24, bullock: 10, bullockLong: 16, sumpter: 26, tun: 18, hackney: 16, mule: 40 },
   longLane: 15,
   muleYears: 12,
+  /**
+   * What a government builds for itself, and when it lets one go (SPEC 8.9.1, 5.2.2; all tuning). A cutter for
+   * each `cutterNavy` of its navy and one over, in a war, with none, or with smuggling in its space in the last
+   * `smugglingYears` (one year in `cutterOneIn`). A Mastiff for each `mastiffNavy`, at most `mastiffs`, in a war
+   * or with a neighbour it stands at `threat` or worse with (one year in `mastiffOneIn`). One Palfrey at the
+   * capital, once the government is `palfreyAfter` years old (one year in `palfreyOneIn`). Struck off as surplus:
+   * within `peaceYears` of a war's end, what it holds beyond one cutter (one year in `peaceOneIn`); in debt, the
+   * same and its Palfrey (`debtOneIn`); and any hull of `surplusAge` years (`yearsOneIn`). Never in a war.
+   */
+  navy: {
+    cutterNavy: 40, smugglingYears: 6, cutterOneIn: 3,
+    mastiffNavy: 30, mastiffs: 2, threat: -25, mastiffOneIn: 4,
+    palfreyAfter: 8, palfreyOneIn: 5,
+    peaceYears: 2, peaceOneIn: 2, debtOneIn: 5, surplusAge: 30, yearsOneIn: 10,
+  },
 };
 
 /** Points of condition a year of age takes off each part of a ship (tenths), for her starting state (SPEC 8.11). */

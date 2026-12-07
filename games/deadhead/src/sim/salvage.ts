@@ -100,11 +100,11 @@ export function salvageStep(s: GameState): void {
   fire(s, e, {}, { ship: `#s${o.ship}`, cls: `@class.${sh.cls}`, years: s.sector.year - sh.lost, system: `#y${o.system}`, spares: y.spares, tons: y.tons, good: y.good ? `@good.${y.good}` : '' }, undefined, o.ship);
 }
 
-/** The good she carried: a cutter's arms, a colony ship's machinery, else the first her home port made. */
+/** The good she carried: a warship's arms, a colony ship's machinery, else the first her home port made. */
 function cargoOf(s: GameState, ship: number): Good | null {
   const sec = s.sector;
   const sh = sec.ships[ship]!;
-  if (sh.cls === 'cutter') return 'arms';
+  if (sh.cls === 'cutter' || sh.cls === 'mastiff') return 'arms';
   if (sh.cls === 'tun') return 'fuel';
   if (sh.cls === 'colony') return 'machinery';
   // Where she worked from: her owner's base or home, else her yard.

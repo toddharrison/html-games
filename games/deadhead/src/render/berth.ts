@@ -1,12 +1,13 @@
 // What is outside her at a berth or alongside (SPEC 4.2, 8.2, 10.7), drawn each frame over the decks: at a station's
 // dock, a boarding tube from the docking collar out to the station (off the edge of the view), clicked to go ashore
 // through the lock; down on a world, the hold's cargo doors open as ramps onto the pad, clicked to go ashore that
-// way; a ship alongside under way (a patrol, pirates, collectors), her hull mated to the collar, sliding in when
-// she comes. The pad itself is the still layer's ground (deck.ts `drawGround`). Shapes, not only colour (SPEC 18.1).
+// way; a ship alongside under way (a patrol, pirates, collectors), her class's plan from above mated to the collar,
+// sliding in when she comes. The pad itself is the still layer's ground (deck.ts `drawGround`). Shapes, not only colour (SPEC 18.1).
 
 import type { Facing, FixtureData } from '../content/ships/format.ts';
 import { holdDoors, landed } from '../sim/commands.ts';
 import { fixtureBox, index, inside, type Plan } from '../sim/deck.ts';
+import { getPlan } from '../sim/plans.ts';
 import type { GameState, Node } from '../sim/state.ts';
 import { outwardOf } from './fixtures.ts';
 import type { DeckLayout } from './layout.ts';
@@ -119,7 +120,7 @@ export function drawBerth(ctx: Ctx, plan: Plan, layout: DeckLayout, s: GameState
   const along = s.flight ? s.scope.contacts.find((c) => c.stage === 'alongside') : undefined;
   if (along) {
     if (alongsideSince < 0) alongsideSince = now;
-    cutter(ctx, plan, layout, along.kind, now === 0 ? 1 : Math.min(1, (now - alongsideSince) / 1800), now);
+    shipAlongside(ctx, plan, layout, along.kind, along.cls, now === 0 ? 1 : Math.min(1, (now - alongsideSince) / 1800), now);
   } else alongsideSince = -1;
   ctx.restore();
 }
@@ -188,49 +189,88 @@ function ramp(ctx: Ctx, h: BerthHit, S: number, hot: boolean): void {
   ctx.strokeRect(h.x + 0.5, h.y + 0.5, h.w - 1, h.h - 1);
 }
 
-/** A ship alongside: a short tube off the collar and her flank beyond it, sliding in as she comes (`t` 0-1). */
-function cutter(ctx: Ctx, plan: Plan, layout: DeckLayout, kind: string, t: number, now: number): void {
+/** A class's shape from above for a ship alongside: every square any deck shows, the squares her top deck shows, and her collar's mouth. */
+interface Shape {
+  cells: { x: number; y: number; top: boolean }[];
+  /** The outline: each side of a square with nothing beyond it, as a line in tiles. */
+  edges: [number, number, number, number][];
+  mouth: { x: number; y: number; d: Facing };
+}
+
+const SHAPES: Record<string, Shape | null> = {};
+
+function shapeOf(cls: string): Shape | null {
+  if (cls in SHAPES) return SHAPES[cls]!;
+  const plan = getPlan(cls);
+  const f = collar(plan);
+  if (!f) return (SHAPES[cls] = null);
+  const any = (x: number, y: number) => x >= 0 && y >= 0 && x < plan.w && y < plan.h && plan.deckIds.some((_, deck) => plan.shown[index(plan, { deck, x, y })]);
+  const cells: Shape['cells'] = [];
+  const edges: Shape['edges'] = [];
+  for (let y = 0; y < plan.h; y++) {
+    for (let x = 0; x < plan.w; x++) {
+      if (!any(x, y)) continue;
+      const top = plan.decks > 1 && !!plan.shown[index(plan, { deck: plan.decks - 1, x, y })] && !plan.roof[index(plan, { deck: plan.decks - 1, x, y })];
+      cells.push({ x, y, top });
+      if (!any(x, y - 1)) edges.push([x, y, x + 1, y]);
+      if (!any(x, y + 1)) edges.push([x, y + 1, x + 1, y + 1]);
+      if (!any(x - 1, y)) edges.push([x, y, x, y + 1]);
+      if (!any(x + 1, y)) edges.push([x + 1, y, x + 1, y + 1]);
+    }
+  }
+  const box = fixtureBox(f);
+  const d = outwardOf(plan, f);
+  const [dx, dy] = DIR[d];
+  return (SHAPES[cls] = { cells, edges, mouth: { x: box.x + box.w / 2 + (dx * box.w) / 2, y: box.y + box.h / 2 + (dy * box.h) / 2, d } });
+}
+
+/**
+ * A ship alongside (SPEC 8.9.1, 10.7): her class's plan from above at our own scale, her collar to ours, a short
+ * tube between, sliding in along our flank as she comes (`t` 0-1). The paint and the lights say whose she is.
+ */
+function shipAlongside(ctx: Ctx, plan: Plan, layout: DeckLayout, kind: string, cls: string, t: number, now: number): void {
   const m = collarMouth(plan, layout);
-  if (!m) return;
+  const her = shapeOf(cls);
+  if (!m || !her) return;
   const S = layout.scale;
   const [dx, dy] = DIR[m.d];
+  const [hx, hy] = DIR[her.mouth.d];
   const ease = 1 - (1 - t) * (1 - t);
   const gap = S * 1.6;
   const slide = (1 - ease) * S * 14;
-  const long = S * 9;
-  const deep = S * 3;
-  // Her flank runs along ours; she slides in along it.
-  const cx = m.x + dx * (gap + deep / 2);
-  const cy = m.y + dy * (gap + deep / 2);
   const along: [number, number] = dx !== 0 ? [0, 1] : [1, 0];
   ctx.save();
-  ctx.translate(cx + along[0] * slide, cy + along[1] * slide);
-  if (dx !== 0) ctx.rotate(Math.PI / 2);
-  // Hull: a long tapered body, the paint by who she is.
+  // Her collar's mouth is the origin, turned so it faces ours.
+  ctx.translate(m.x + dx * gap + along[0] * slide, m.y + dy * gap + along[1] * slide);
+  ctx.rotate(Math.atan2(-dy, -dx) - Math.atan2(hy, hx));
+  ctx.translate(-her.mouth.x * S, -her.mouth.y * S);
   const paint = kind === 'patrol' ? '#c9ccd0' : kind === 'pirate' ? '#4a4038' : '#7a7468';
-  ctx.fillStyle = paint;
-  ctx.beginPath();
-  ctx.moveTo(-long / 2, -deep / 2);
-  ctx.lineTo(long / 2 - S, -deep / 2);
-  ctx.lineTo(long / 2, 0);
-  ctx.lineTo(long / 2 - S, deep / 2);
-  ctx.lineTo(-long / 2, deep / 2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  // A stripe and her running lights; a patrol's in the law's blue.
-  ctx.fillStyle = kind === 'patrol' ? P.INSPECTOR_COAT : kind === 'pirate' ? '#8a2a20' : '#9a8a50';
-  ctx.fillRect(-long / 2 + S * 0.6, -S * 0.18, long - S * 2.2, S * 0.36);
+  const house = kind === 'patrol' ? '#e2e4e6' : kind === 'pirate' ? '#5c5046' : '#8e887a';
+  const trim = kind === 'patrol' ? P.INSPECTOR_COAT : kind === 'pirate' ? '#8a2a20' : '#9a8a50';
+  for (const c of her.cells) {
+    ctx.fillStyle = c.top ? house : paint;
+    ctx.fillRect(c.x * S - 0.5, c.y * S - 0.5, S + 1, S + 1);
+  }
+  // Her outline: a band of her colours, and a dark line round it.
+  const line = (width: number, style: string) => {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = style;
+    ctx.lineCap = 'square';
+    ctx.beginPath();
+    for (const [x0, y0, x1, y1] of her.edges) {
+      ctx.moveTo(x0 * S, y0 * S);
+      ctx.lineTo(x1 * S, y1 * S);
+    }
+    ctx.stroke();
+  };
+  line(Math.max(3, S * 0.3), trim);
+  line(1.5, 'rgba(0, 0, 0, 0.7)');
+  // Her running light at the collar, blinking; a patrol's in the law's blue.
   const blink = Math.floor(now / 500) % 2 === 0;
   ctx.fillStyle = blink ? (kind === 'patrol' ? '#6fa8ff' : '#ff6040') : '#333';
   ctx.beginPath();
-  ctx.arc(long / 2 - S * 1.2, -deep / 2 + S * 0.35, S * 0.12, 0, Math.PI * 2);
+  ctx.arc((her.mouth.x - hx * 0.5) * S, (her.mouth.y - hy * 0.5) * S, S * 0.18, 0, Math.PI * 2);
   ctx.fill();
-  // Her bells, aft, burning low as she holds station.
-  ctx.fillStyle = '#2e2c2a';
-  ctx.fillRect(-long / 2 - S * 0.5, -S * 0.7, S * 0.5, S * 1.4);
   ctx.restore();
   // The mating tube, once she is in.
   if (ease > 0.95) {

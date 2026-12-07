@@ -5,6 +5,7 @@
 // from them. A scene that can't be reached on a seed throws, saying why.
 
 import { CARDS } from '../content/cards.ts';
+import { isGov } from '../content/ships/classes.ts';
 import { informerHere, tablesHere } from '../sim/cards.ts';
 import { wayOffer } from '../sim/way.ts';
 import { contractOffers, counter, sackRoom } from '../sim/mail.ts';
@@ -182,10 +183,11 @@ function dealCost(s: GameState, good: Good, tons: number): number {
 }
 
 /** Under way in another class (the form's Applicant line), on the seed where a lender holds one of each. */
-const CLASS_NAMES = { whippet: 'Whippet', bullock: 'Bullock', sumpter: 'Sumpter', hackney: 'Hackney', tun: 'Tun', mule: 'Mule' } as const;
+const CLASS_NAMES = { whippet: 'Whippet', bullock: 'Bullock', sumpter: 'Sumpter', hackney: 'Hackney', tun: 'Tun', mule: 'Mule', cutter: 'Cutter', mastiff: 'Mastiff', palfrey: 'Palfrey' } as const;
 const classScene = (cls: keyof typeof CLASS_NAMES): Scene => ({
   name: cls,
-  pin: 'everyClass',
+  // A government's kind is on a lot only as surplus (SPEC 8.9.1): a seed of its own.
+  pin: isGov(cls) ? 'surplus' : 'everyClass',
   mayFail: /lender/,
   about: `A ${CLASS_NAMES[cls]} (the form's Applicant line), under way on the first job a few hours out. Paused. On a seed with a ${CLASS_NAMES[cls]} in a lender's hands.`,
   ui: null,
@@ -1324,6 +1326,9 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
     case 'hackney':
     case 'tun':
     case 'mule':
+    case 'cutter':
+    case 'mastiff':
+    case 'palfrey':
       return ok(s.ship.plan === name && !!s.flight, `not under way in a ${name}`);
   }
   return `no check for "${name}"`;

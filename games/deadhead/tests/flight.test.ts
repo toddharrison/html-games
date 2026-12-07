@@ -13,9 +13,11 @@ import { driveThrust } from '../src/sim/upkeep.ts';
 import { destinations } from '../src/sim/tasks.ts';
 import { replay, step } from '../src/sim/step.ts';
 import { playFirstFlight } from '../src/tools/firstFlight.ts';
+import { FLIGHT_LOG, flightLog } from '../src/tools/pinRules.ts';
+import { PINS } from '../src/tools/pins.ts';
 
 describe('the first flight', () => {
-  const helm = playFirstFlight('flight-24', { helm: true, repair: true });
+  const helm = playFirstFlight(PINS.firstFlight, { helm: true, repair: true });
   const to = (helm.recorded[2]!.cmd as { to: number }).to;
 
   it('casts off, has its fault, is repaired, and docks at the far end', () => {
@@ -23,9 +25,8 @@ describe('the first flight', () => {
     expect(s.flight).toBeNull();
     expect(s.ship.docked).toBe(to);
     // A captain who never sleeps drops where they stand after a day awake (SPEC 10.6): that line may come too.
-    // The slip's ticks and customs at the far end come between.
-    const keys = s.log.map((l) => l.key).filter((k) => !['log.dropped', 'log.noddedOff', 'log.slipTick', 'log.customsClean', 'log.wait', 'log.beastsDue', 'log.beastsHungry', 'log.beastsDocked'].includes(k));
-    expect(keys).toEqual(['log.start', 'log.firstJob', 'log.contact.met', 'log.depart', 'log.faultAt', 'log.fetchedSpare', 'log.repaired', 'log.approach', 'log.arrive', 'log.declaration', 'log.complied', 'log.deliver', 'log.deliverySigned']);
+    // The slip's ticks and customs at the far end come between. The pin's rule is this (tools/pinRules.ts).
+    expect(flightLog(s)).toEqual(FLIGHT_LOG);
     expect(to).toBe(s.first!.job.to);
     expect(s.ship.spares.used).toBe(1);
     expect(s.alerts).toEqual([]);
@@ -36,10 +37,10 @@ describe('the first flight', () => {
   it('takes the route\'s hours at the helm (a little more for the repair), and 10% more on the autopilot', () => {
     // To the arrival: customs at the berth may keep her waiting after (SPEC 13a).
     const hours = (s: typeof helm.state, from: number) => (s.log.find((l) => l.key === 'log.arrive')!.t - from) / HOUR;
-    const fresh = newGame('flight-24');
+    const fresh = newGame(PINS.firstFlight);
     const start = fresh.time;
     const manned = hours(helm.state, start);
-    const auto = hours(playFirstFlight('flight-24', { helm: false, repair: true }).state, start);
+    const auto = hours(playFirstFlight(PINS.firstFlight, { helm: false, repair: true }).state, start);
     // Undocking and docking take 2 h each (SPEC 4.3); the first job's cargo slows her a little (SPEC 10.2).
     const planned = estimate(fresh, fresh.ship.docked!, to, 'cruise')!.helmDs / HOUR + 4;
     expect(manned).toBeGreaterThan(planned);
@@ -49,12 +50,12 @@ describe('the first flight', () => {
   });
 
   it('replays from its seed and commands to the same state', () => {
-    const again = replay('flight-24', helm.recorded, helm.state.tick);
+    const again = replay(PINS.firstFlight, helm.recorded, helm.state.tick);
     expect(hashValue(again)).toBe(hashValue(helm.state));
   });
 
   it('rolls the fault and the repair\'s check on the faults stream; only the job board, the hall, customs at the far end, the day\'s talk, and the sky roll besides', () => {
-    const fresh = newGame('flight-24');
+    const fresh = newGame(PINS.firstFlight);
     for (const name of STREAMS) {
       // What is going round the sector rolls each day (SPEC 14.2, M5a).
       // And the sector's mail is posted each day (SPEC 7.6, M5+).
@@ -71,7 +72,7 @@ describe('the first flight', () => {
   it('wears the drive as it runs', () => {
     // The part the first job's fault was on has been repaired, and stands better than it began: the reactor then.
     const id = part(helm.state, 'drive').patches > 0 ? 'reactor' : 'drive';
-    expect(part(helm.state, id).condition).toBeLessThan(part(newGame('flight-24'), id).condition);
+    expect(part(helm.state, id).condition).toBeLessThan(part(newGame(PINS.firstFlight), id).condition);
   });
 });
 

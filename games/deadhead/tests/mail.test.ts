@@ -172,14 +172,14 @@ function atCounter(seed: string, n = 6) {
 
 describe('the post office and carrying mail (SPEC 7.6)', () => {
   it('the counter shows this port\'s pigeonholes, each with its days and pay a sack', () => {
-    const { s, row } = atCounter('tour-64');
+    const { s, row } = atCounter(PINS.post);
     expect(counter(s).every((r) => s.mail.some((h) => h.from === s.ship.docked && h.to === r.to))).toBe(true);
     expect(row.days).toBeGreaterThan(0);
     expect(row.perSack).toBeGreaterThanOrEqual(row.days * MAIL.perSackDay);
   });
 
   it('taking sacks makes a mail job, puts them in the hold, and empties the pigeonhole by as many', () => {
-    const { s, row } = atCounter('tour-64');
+    const { s, row } = atCounter(PINS.post);
     const tons = cargoTons(s);
     const jobs = s.contracts.length;
     expect(applyCommand(s, { c: 'mail', to: row.to, n: 5 })).toBe(true);
@@ -195,7 +195,7 @@ describe('the post office and carrying mail (SPEC 7.6)', () => {
   });
 
   it('refuses more than the pigeonhole, more than the hold, nowhere, and when her name is too low', () => {
-    const { s, row } = atCounter('tour-64');
+    const { s, row } = atCounter(PINS.post);
     expect(mailRefused(s, row.to, row.n + 1)).toBe('why.noMail');
     expect(mailRefused(s, row.to, 0)).toBe('why.noMail');
     s.ship.cargo.push({ good: s.ship.cargo[0]?.good ?? 'metals', tons: shipClass(s).hold - cargoTons(s), job: -1, cost: 0 });
@@ -209,7 +209,7 @@ describe('the post office and carrying mail (SPEC 7.6)', () => {
   });
 
   it('the clerk hands a stranger a share of the pile, a good name all of it, and a signed run every sack (Q71)', () => {
-    const { s, row } = atCounter('tour-64', 20);
+    const { s, row } = atCounter(PINS.post, 20);
     const here = s.ship.docked!;
     const post = postOf(s, here);
     const share = (name: number) => Math.max(Math.min(row.n, MAIL.hand.least), Math.floor((row.n * Math.min(100, Math.max(0, MAIL.hand.stranger + MAIL.hand.perPoint * name))) / 100));
@@ -242,7 +242,7 @@ describe('the post office and carrying mail (SPEC 7.6)', () => {
       { how: 'lost', pay: () => 0, name: MAIL.name.lost },
     ];
     for (const c of cases) {
-      const { s, row } = atCounter('tour-64');
+      const { s, row } = atCounter(PINS.post);
       const from = s.ship.docked!;
       expect(takeMail(s, row.to, 3)).toBe(true);
       const j = s.contracts[s.contracts.length - 1]!;
@@ -262,7 +262,7 @@ describe('the post office and carrying mail (SPEC 7.6)', () => {
 
 /** A run ashore at a size 3+ office with an offer; the offer's port. */
 function atPostmaster() {
-  for (const seed of ['tour-64', 'mail-c1', 'mail-c2', 'mail-c3']) {
+  for (const seed of [PINS.post, 'mail-c1', 'mail-c2', 'mail-c3']) {
     const s = newGame(seed);
     goAshore(s);
     const o = contractOffers(s)[0];
@@ -341,7 +341,7 @@ describe('mail contracts (SPEC 7.6)', () => {
 describe('the mail carries the news (SPEC 7.6)', () => {
   /** Docked and ashore with a pigeonhole to a port more than a day off; fresh news of note where she is. */
   function setUp() {
-    const { s } = atCounter('tour-64');
+    const { s } = atCounter(PINS.post);
     const here = s.ship.docked!;
     const sys = s.sector.places[here]!.system;
     const far = postReach(s.sector).find((r) => r.from === here)!.list.find((r) => s.sector.places[r.to]!.system !== sys)!;
@@ -393,7 +393,7 @@ describe('the mail carries the news (SPEC 7.6)', () => {
 describe('her own letters travel as mail (SPEC 7.6)', () => {
   /** Ashore at the start, and a post office in another system in reach, with its traffic days. */
   function setUp() {
-    const { s } = atCounter('tour-64');
+    const { s } = atCounter(PINS.post);
     const here = s.ship.docked!;
     const sys = s.sector.places[here]!.system;
     const far = postReach(s.sector).find((r) => r.from === here)!.list.find((r) => s.sector.places[r.to]!.system !== sys)!;
@@ -543,7 +543,7 @@ describe('smuggling in the sacks (SPEC 7.6)', () => {
 
 describe('mail events (SPEC 7.6, 14.1)', () => {
   it('a split sack left lies loses a sack from the biggest bag, and her name with its post', () => {
-    const { s, row } = atCounter('tour-64');
+    const { s, row } = atCounter(PINS.post);
     const from = s.ship.docked!;
     expect(takeMail(s, row.to, 5)).toBe(true);
     fire(s, eventById('mail.split')!);
@@ -553,7 +553,7 @@ describe('mail events (SPEC 7.6, 14.1)', () => {
   });
 
   it('a job pays for the sacks that got there; all lost, it settles as lost', () => {
-    const { s, row } = atCounter('tour-64');
+    const { s, row } = atCounter(PINS.post);
     expect(takeMail(s, row.to, 4)).toBe(true);
     const j = s.contracts[s.contracts.length - 1]!;
     s.ship.mail[0]!.n = 2;
@@ -561,7 +561,7 @@ describe('mail events (SPEC 7.6, 14.1)', () => {
     s.ship.docked = row.to;
     settle(s, j);
     expect(s.money - money).toBe(Math.floor(j.pay / 2));
-    const t2 = atCounter('tour-64');
+    const t2 = atCounter(PINS.post);
     expect(takeMail(t2.s, t2.row.to, 1)).toBe(true);
     fire(t2.s, eventById('mail.split')!);
     t2.s.ship.mail[0]!.n = 1;
@@ -572,7 +572,7 @@ describe('mail events (SPEC 7.6, 14.1)', () => {
 
 describe('the mail drawn (SPEC 7.6, 8.2)', () => {
   it('the ship\'s look has the mail by its post\'s government, a quarter ton a sack', () => {
-    const { s, row } = atCounter('tour-64');
+    const { s, row } = atCounter(PINS.post);
     const owner = s.sector.places[s.ship.docked!]!.owner;
     expect(shipLook(s).mail).toEqual([]);
     expect(takeMail(s, row.to, 6)).toBe(true);
@@ -585,7 +585,7 @@ describe('the mail drawn (SPEC 7.6, 8.2)', () => {
     const all = [...m.values()].flat();
     expect(all.filter((q) => q === 'ore').length).toBeGreaterThan(0);
     expect(all.filter((q) => q === 'mail:2').length).toBeGreaterThan(0);
-    const { s, row } = atCounter('tour-64');
+    const { s, row } = atCounter(PINS.post);
     const layout = layoutDecks(plan, 1200, 700);
     const key = deckKey(s, layout);
     expect(takeMail(s, row.to, 2)).toBe(true);

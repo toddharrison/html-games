@@ -673,6 +673,12 @@ const SECTIONS = [
         const scale = await b.evaluate('window.deadhead.tile(0, 1, 0).x - window.deadhead.tile(0, 0, 0).x');
         console.log(`${cls}: under way; fitted at ${scale.toFixed(1)} px a tile`);
       }
+      // A government's kind, struck off as surplus and hers from a lender's lot (SPEC 8.9.1).
+      for (const cls of ['cutter', 'mastiff', 'palfrey']) {
+        await scene(cls, PINS.surplus);
+        await shot(cls);
+        console.log(`${cls}: under way, surplus`);
+      }
     },
   },
   {
@@ -771,6 +777,10 @@ const SECTIONS = [
       console.log(`chase: ${await state("JSON.stringify(s.scope.contacts.filter((c) => c.stage === 'chase').map((c) => [c.kind, c.range, c.speed]))")}`);
       await scene('pirates', pirates);
       await shot('pirates-demand');
+      // Their hull alongside, from her class's plan (SPEC 8.9.1): the paper put aside for the picture only.
+      await b.evaluate("document.querySelector('.trouble-overlay').style.visibility = 'hidden'");
+      await shot('pirates-alongside');
+      await b.evaluate("document.querySelector('.trouble-overlay').style.visibility = ''");
       console.log(`pirates: ${await state('JSON.stringify(s.boarding)')}`);
       await b.evaluate("[...document.querySelectorAll('.trouble-paper button')].find((x) => x.textContent === 'Fight').click()");
       await b.waitFor("document.querySelector('.trouble-paper')?.textContent.includes('Who stands')", 10000);

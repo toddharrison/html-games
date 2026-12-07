@@ -13,6 +13,7 @@ import {
   type LineId, type PastId, type TraitId,
 } from '../content/crew.ts';
 import { SHIP_WORDS } from '../content/names.ts';
+import { isGov } from '../content/ships/classes.ts';
 import { EDGES, SKILLS } from '../content/start.ts';
 import { DAY } from '../content/tuning.ts';
 import { calendar } from './clock.ts';
@@ -166,7 +167,7 @@ function pastOf(s: GameState, r: RngState, id: PastId): Past | null {
     return { id, slots: { person: ref.person(o.head), org: ref.org(o.id) }, entry: sec.people[o.head]!.first };
   }
   // A ship she lost to a lender, or to the void: the hand was her master once.
-  const ships = sec.ships.filter((sh) => sh.cls !== 'cutter' && sh.cls !== 'colony' && sh.owners.length > 1 && sh.owners[sh.owners.length - 1]!.entry >= 0);
+  const ships = sec.ships.filter((sh) => !isGov(sh.cls) && sh.cls !== 'colony' && sh.owners.length > 1 && sh.owners[sh.owners.length - 1]!.entry >= 0);
   if (!ships.length) return null;
   const sh = pick(r, ships);
   return { id, slots: { ship: ref.ship(sh.id), year: sh.owners[sh.owners.length - 1]!.from }, entry: sh.owners[sh.owners.length - 1]!.entry };
@@ -222,7 +223,7 @@ function toneOf(traits: readonly TraitId[], skills: Record<Skill, number>): Refe
 function serviceShip(s: GameState, r: RngState, from: number, to: number, cutter: number): { ship: number; name: string; captain: number } {
   const sec = s.sector;
   const fits = sec.ships.filter(
-    (sh) => sh.built <= from && (sh.lost < 0 || sh.lost >= to) && (cutter >= 0 ? sh.cls === 'cutter' && sh.owner === ref.polity(cutter) : sh.cls !== 'cutter' && sh.cls !== 'colony'),
+    (sh) => sh.built <= from && (sh.lost < 0 || sh.lost >= to) && (cutter >= 0 ? sh.cls !== 'palfrey' && isGov(sh.cls) && sh.owner === ref.polity(cutter) : !isGov(sh.cls) && sh.cls !== 'colony'),
   );
   if (fits.length && chance(r, 3, 4)) {
     const sh = pick(r, fits);

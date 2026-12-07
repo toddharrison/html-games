@@ -23,7 +23,7 @@ import { step } from '../src/sim/step.ts';
 import { nextHidden, readyToTell, reveal, talkRefused, telling, toldOf } from '../src/sim/talk.ts';
 import { destinations, repairChance, taskProgress } from '../src/sim/tasks.ts';
 import { crewPayday } from '../src/sim/wages.ts';
-import { crewed, goAshore, quietShip } from './helpers.ts';
+import { crewed, goAshore, quietShip, settleBerth } from './helpers.ts';
 
 const hand = (s: GameState, i = 0): Person => crewOf(s)[i]!;
 const runUntil = (s: GameState, done: () => boolean, max = 200000) => {
@@ -219,8 +219,11 @@ describe('pay (SPEC 12.4)', () => {
     for (const j of s.board.filter((x) => x.to === to)) applyCommand(s, { c: 'take', job: j.id });
     expect(applyCommand(s, { c: 'depart', who: CAPTAIN, to })).toBe(true);
     runUntil(s, () => s.flight !== null);
+    // No event on the way to stop the clock; whatever waits at the berth is answered.
+    s.nextEvent = 1e15;
     applyCommand(s, { c: 'pace', pace: 'lapse' });
     runUntil(s, () => s.ship.docked === to && s.flight === null, 600000);
+    settleBerth(s);
     goAshore(s);
     step(s);
     expect(s.first!.handed).toBe(true);

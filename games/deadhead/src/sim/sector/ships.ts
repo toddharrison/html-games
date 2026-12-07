@@ -3,11 +3,12 @@
 // The captain's own ship is one of these (SPEC 8.11).
 
 import { ORGS, SHIPS } from '../../content/sector.ts';
+import { isGov, type GovClass } from '../../content/ships/classes.ts';
 import { chance, nextInt, nextRange, pick } from '../rng.ts';
 import { shipName } from './names.ts';
 import { mayTurnPirate } from './orgs.ts';
 import { kill, newPerson, takeOffice, leaveOffice } from './people.ts';
-import type { ComponentPast, ShipClass, ShipOfNote } from './types.ts';
+import type { ComponentPast, Polity, ShipClass, ShipOfNote } from './types.ts';
 import { alive, across, hops, lanesOf, livingPlaces, nameOf, placeName, record, ref, weighted, type World } from './world.ts';
 
 const PARTS: ComponentPast[] = ['drive', 'reactor', 'lifeSupport', 'helm', 'sensors', 'comms', 'hull', 'cargoGear'];
@@ -139,16 +140,62 @@ function buildMerchant(w: World, port: number): void {
   if (lender >= 0) sh.loan = { lender, owed: ORGS.shipPrice[cls]!, entry: sh.entry, missed: 0 };
 }
 
-/** A navy cutter for a polity that needs one. */
-function buildCutter(w: World, polity: number, cause: number): void {
+/** A hull a government builds for itself (SPEC 8.9.1): a cutter or a Mastiff for its navy, a Palfrey for its capital. */
+function buildNaval(w: World, polity: number, cls: GovClass, cause: number): void {
   const s = w.s;
   const g = s.polities[polity]!;
   const yard = nearestYard(w, g.capital);
   if (yard < 0) return;
-  const sh = newShip(w, { cls: 'cutter', yard, at: g.capital, owner: ref.polity(polity) });
-  sh.entry = record(w, 'built.cutter', { ship: ref.ship(sh.id), yard: ref.place(yard), polity: ref.polity(polity) }, [cause, yardEntry(w, yard)], 1);
+  const sh = newShip(w, { cls, yard, at: g.capital, owner: ref.polity(polity) });
+  sh.entry = record(w, `built.${cls}`, { ship: ref.ship(sh.id), yard: ref.place(yard), polity: ref.polity(polity), place: ref.place(g.capital) }, [cause, yardEntry(w, yard)], 1);
   sh.owners.push({ ref: sh.owner, from: w.year, entry: sh.entry });
   setCaptain(w, sh.id, newPerson(w, { home: g.capital, trade: 'officer', lean: ['brave', 'loyal', 'proud'] }));
+}
+
+/** The hulls of a class a government has afloat. */
+const afloatFor = (w: World, polity: number, cls: GovClass) => w.s.ships.filter((sh) => sh.lost < 0 && sh.owner === ref.polity(polity) && sh.cls === cls).length;
+
+const warOf = (w: World, polity: number) => w.s.wars.find((x) => x.ended < 0 && (x.a === polity || x.b === polity));
+
+/** What a government builds this year, each for a cause (SPEC 8.9.1, 5.2.2). */
+function navyYear(w: World, g: Polity): void {
+  const s = w.s;
+  const n = SHIPS.navy;
+  const war = warOf(w, g.id);
+  // Cutters: at war, with none, or with smuggling in its space of late.
+  const cutters = afloatFor(w, g.id, 'cutter');
+  const smuggling = g.smuggling.length && s.chronicle[g.smuggling[0]!]!.year >= w.year - n.smugglingYears ? g.smuggling[0]! : -1;
+  if (cutters < 1 + Math.floor(g.navy / n.cutterNavy) && (war || cutters === 0 || smuggling >= 0) && chance(w.h, 1, n.cutterOneIn)) buildNaval(w, g.id, 'cutter', war ? war.entry : smuggling >= 0 ? smuggling : g.entry);
+  // Mastiffs: in a war, or under threat from a neighbour it stands badly with.
+  const foe = s.relations.filter((r) => (r.a === g.id || r.b === g.id) && r.score <= n.threat && s.polities[r.a === g.id ? r.b : r.a]!.fell < 0).sort((x, y) => x.score - y.score || x.a + x.b - (y.a + y.b))[0];
+  const threat = war ? war.entry : foe ? (foe.causes[0] ?? -1) : -1;
+  if (threat >= 0 && afloatFor(w, g.id, 'mastiff') < Math.min(n.mastiffs, Math.floor(g.navy / n.mastiffNavy)) && chance(w.h, 1, n.mastiffOneIn)) buildNaval(w, g.id, 'mastiff', threat);
+  // A Palfrey at the capital, for whoever holds office.
+  if (w.year - g.founded >= n.palfreyAfter && afloatFor(w, g.id, 'palfrey') === 0 && chance(w.h, 1, n.palfreyOneIn)) buildNaval(w, g.id, 'palfrey', g.leaderEntry >= 0 ? g.leaderEntry : g.entry);
+}
+
+/**
+ * Struck off as surplus (SPEC 8.9.1): for a peace, a debt, or her years, never in a war, and never its last
+ * cutter but for her years; and only when a lender near enough has room on its lot for her, which buys her
+ * where she lies. With no buyer the government keeps her.
+ */
+function surplus(w: World, id: number): boolean {
+  const s = w.s;
+  const sh = s.ships[id]!;
+  const g = s.polities[Number(sh.owner.slice(2))]!;
+  const n = SHIPS.navy;
+  if (g.fell >= 0 || warOf(w, g.id) || lotBuyer(w, sh.at, sh.cls, sh.built, -1) < 0) return false;
+  const spare = sh.cls === 'mastiff' || (sh.cls === 'cutter' && afloatFor(w, g.id, 'cutter') > 1);
+  const peace = s.wars.filter((x) => x.ended >= 0 && x.ended >= w.year - n.peaceYears && (x.a === g.id || x.b === g.id)).sort((x, y) => y.ended - x.ended || y.id - x.id)[0];
+  let why: 'peace' | 'debt' | 'years' | '' = '';
+  let cause = -1;
+  if (spare && peace && peace.endEntry >= 0 && chance(w.h, 1, n.peaceOneIn)) [why, cause] = ['peace', peace.endEntry];
+  else if ((spare || sh.cls === 'palfrey') && g.debt > 0 && chance(w.h, 1, n.debtOneIn)) [why, cause] = ['debt', g.debtCauses[0] ?? g.entry];
+  else if (w.year - sh.built >= n.surplusAge && chance(w.h, 1, n.yearsOneIn)) [why, cause] = ['years', sh.lastRefit > sh.built ? lastRefitEntry(w, id) : sh.entry];
+  if (!why) return false;
+  const e = record(w, `surplus.${why}`, { ship: ref.ship(id), cls: `@class.${sh.cls}`, polity: ref.polity(g.id), place: ref.place(sh.at), age: w.year - sh.built }, [cause, sh.entry], 1);
+  sellOn(w, id, e);
+  return true;
 }
 
 /** Lose a ship where she is: her captain and crew with her. */
@@ -214,19 +261,14 @@ export function shipsYear(w: World): void {
   // New merchant ships where places are big enough to keep them.
   // A hull laid up on a lender's lot carries nothing: the places it would serve still want a ship (SPEC 8.11).
   const laidUp = (sh: ShipOfNote) => sh.owner.startsWith('#o') && s.orgs[Number(sh.owner.slice(2))]!.kind === 'lender';
-  const merchants = s.ships.filter((sh) => sh.lost < 0 && sh.cls !== 'cutter' && sh.cls !== 'colony' && !laidUp(sh)).length;
+  const merchants = s.ships.filter((sh) => sh.lost < 0 && !isGov(sh.cls) && sh.cls !== 'colony' && !laidUp(sh)).length;
   for (const p of livingPlaces(w)) {
     if (merchants >= SHIPS.maxMerchants || p.pop < 3000) continue;
-    const here = s.ships.filter((sh) => sh.lost < 0 && sh.at === p.id && sh.cls !== 'cutter' && !laidUp(sh)).length;
+    const here = s.ships.filter((sh) => sh.lost < 0 && sh.at === p.id && !isGov(sh.cls) && !laidUp(sh)).length;
     if (here * SHIPS.perPeople < p.pop && chance(w.h, 1, 6)) buildMerchant(w, p.id);
   }
-  // Navies at war or under threat commission cutters of note.
-  for (const g of s.polities) {
-    if (g.fell >= 0) continue;
-    const war = s.wars.find((x) => x.ended < 0 && (x.a === g.id || x.b === g.id));
-    const cutters = s.ships.filter((sh) => sh.lost < 0 && sh.owner === ref.polity(g.id) && sh.cls === 'cutter').length;
-    if (cutters < 1 + Math.floor(g.navy / 40) && (war || cutters === 0) && chance(w.h, 1, 3)) buildCutter(w, g.id, war ? war.entry : g.entry);
-  }
+  // Governments build for themselves: cutters, Mastiffs, a Palfrey (SPEC 8.9.1).
+  for (const g of s.polities) if (g.fell < 0) navyYear(w, g);
   const count = s.ships.length;
   for (let i = 0; i < count; i++) {
     const sh = s.ships[i]!;
@@ -259,6 +301,8 @@ function shipYear(w: World, id: number): void {
     }
     return;
   }
+  // A government lets a hull go (SPEC 8.9.1).
+  if (isGov(sh.cls) && sh.owner.startsWith('#g') && surplus(w, id)) return;
   if (sh.cls === 'colony' && age > 90 && chance(w.h, 1, 8)) {
     const e = record(w, 'hulked', { ship: ref.ship(id), place: ref.place(sh.at) }, [sh.entry], 2);
     sh.lost = w.year;
@@ -459,7 +503,9 @@ function lotBuyer(w: World, place: number, cls: string, built: number, seller: n
   const ls = s.orgs
     .filter((o) => o.kind === 'lender' && o.ended < 0 && o.id !== seller && o.wealth >= price + ORGS.lotPurse)
     .map((o) => ({ o, d: s.places[o.base]!.system === sys ? 0 : hops(w, s.places[o.base]!.system, sys), n: lotOf(w, o.id) }))
-    .filter((x) => x.d >= 0 && x.d <= ORGS.lotReach && x.n < ORGS.lenderLot);
+    .filter((x) => x.d >= 0 && x.d <= ORGS.lotReach && x.n < ORGS.lenderLot)
+    // One of a government's kind to a lot (SPEC 8.9.1): few masters ask for them.
+    .filter((x) => !isGov(cls) || !s.ships.some((sh) => sh.lost < 0 && sh.owner === ref.org(x.o.id) && isGov(sh.cls)));
   ls.sort((a, b) => a.d - b.d || a.n - b.n || a.o.id - b.o.id);
   return ls.length ? ls[0]!.o.id : -1;
 }
@@ -481,6 +527,13 @@ export function sellOn(w: World, id: number, cause: number, seller = -1): void {
     const e = record(w, 'bought', { ship: ref.ship(id), org: ref.org(lot), place: ref.place(o.base) }, [cause], 0);
     o.wealth -= Math.floor(ORGS.shipPrice[sh.cls]! / 2);
     changeHands(w, id, ref.org(lot), e, o.base, false);
+    return;
+  }
+  // A government's kind of hull that no lot will take off a lender's hands goes to the breakers (SPEC 8.9.1).
+  if (seller >= 0 && isGov(sh.cls)) {
+    sh.lostEntry = record(w, 'scrapped', { ship: ref.ship(id), place: ref.place(sh.at), age: w.year - sh.built }, [cause], 1);
+    sh.lost = w.year;
+    sh.at = -1;
     return;
   }
   const buyer = newPerson(w, { home: sh.at, trade: 'captain', lean: ['stubborn', 'shrewd', 'reckless', 'brave'] });

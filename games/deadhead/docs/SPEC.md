@@ -36,7 +36,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 18 | [spec/18-presentation.md](spec/18-presentation.md) | The look, screen layout, controls, the text's voice, sound, **the interface as things in the world (18.6)** | Rendering, UI, text, sound, designing any screen |
 | 19 | [spec/19-milestones.md](spec/19-milestones.md) | M0–M10 (M1 is M1a and M1b) and what "done" means for each, **how work is tracked (19.3)** | Planning |
 | 20 | [spec/20-decisions.md](spec/20-decisions.md) | Every decision, dated, newest first | Checking why something is the way it is |
-| 21 | [spec/21-questions.md](spec/21-questions.md) | Open questions, each with the option taken for now | Raising a question (next number: Q73) or answering one |
+| 21 | [spec/21-questions.md](spec/21-questions.md) | Open questions, each with the option taken for now | Raising a question (next number: Q86) or answering one |
 
 ## Numbers
 

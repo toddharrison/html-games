@@ -4,6 +4,7 @@
 // monoculture invite them.
 
 import { POLITICS } from '../../content/sector.ts';
+import { isGov } from '../../content/ships/classes.ts';
 import { chance, nextInt, nextRange, pick } from '../rng.ts';
 import { addRival, appointAdmiral, kill, leans, newPerson } from './people.ts';
 import { atWar, exile, formPolity, relation, transfer } from './polities.ts';
@@ -103,10 +104,10 @@ function declare(w: World, a: number, b: number, cause: number): void {
   }
 }
 
-/** A cutter of a polity's at or near a system, for a battle to name. */
+/** A warship of a polity's (a cutter, a Mastiff), for a battle to name. */
 function cutterOf(w: World, polity: number): number {
   const s = w.s;
-  const c = s.ships.filter((sh) => sh.lost < 0 && sh.cls === 'cutter' && sh.owner === ref.polity(polity));
+  const c = s.ships.filter((sh) => sh.lost < 0 && (sh.cls === 'cutter' || sh.cls === 'mastiff') && sh.owner === ref.polity(polity));
   return c.length ? c[nextInt(w.h, c.length)]!.id : -1;
 }
 
@@ -193,7 +194,7 @@ function campaign(w: World, id: number): void {
 
 function blockadeRunner(w: World, system: number, cause: number): void {
   const s = w.s;
-  const runners = s.ships.filter((sh) => sh.lost < 0 && sh.cls !== 'cutter' && sh.captain >= 0 && s.places[sh.at] && hops(w, s.places[sh.at]!.system, system) === 1);
+  const runners = s.ships.filter((sh) => sh.lost < 0 && !isGov(sh.cls) && sh.captain >= 0 && s.places[sh.at] && hops(w, s.places[sh.at]!.system, system) === 1);
   if (!runners.length || !chance(w.h, 1, 2)) return;
   const sh = pick(w.h, runners);
   record(w, 'ranBlockade', { ship: ref.ship(sh.id), person: ref.person(sh.captain), system: ref.system(system) }, [cause], 2, [sh.captain]);

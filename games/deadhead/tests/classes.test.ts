@@ -68,7 +68,8 @@ describe('the history builds them for causes (SPEC 8.9.1, 5.2.2)', () => {
 
   it('a lender holds one of each on this seed, each her own hull', () => {
     const held = heldForHer(sec);
-    expect(new Set(held).size).toBe(TRADE_CLASSES.length);
+    expect(new Set(TRADE_CLASSES.map((cls) => startFor(sec, cls)!.ship)).size).toBe(TRADE_CLASSES.length);
+    for (const cls of TRADE_CLASSES) expect(held).toContain(startFor(sec, cls)!.ship);
     for (const cls of TRADE_CLASSES) expect(sec.ships[startFor(sec, cls)!.ship]!.cls).toBe(cls);
   });
 });
@@ -90,7 +91,7 @@ describe('the fleet carries by class (SPEC 6.9.1)', () => {
   });
 
   it('a Tun carries fuel and ice and nothing else; a Hackney sails with fares', { timeout: 60_000 }, () => {
-    const s = newGame(PINS.everyClass);
+    const s = newGame(PINS.fleetByClass);
     let tuns = 0;
     let fares = 0;
     for (let d = 0; d < 90; d++) {
@@ -132,14 +133,14 @@ describe('the Mule is the tow (SPEC 8.8, 8.9.1)', () => {
 });
 
 describe('hers from the form (SPEC 4.5, 8.9.1)', () => {
-  it('the form keeps a trade class and no other', () => {
+  it('the form keeps a class she may own and no other', () => {
     for (const cls of TRADE_CLASSES) {
       const setup = presetSetup('x');
       setup.applicant.shipClass = cls;
       expect(withHelp(setup).applicant.shipClass).toBe(cls);
     }
     const setup = presetSetup('x');
-    (setup.applicant as { shipClass: string }).shipClass = 'cutter';
+    (setup.applicant as { shipClass: string }).shipClass = 'colony';
     expect(withHelp(setup).applicant.shipClass).toBe('dray');
   });
 

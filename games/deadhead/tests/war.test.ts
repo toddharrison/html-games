@@ -1,7 +1,7 @@
 // War on the lanes (SPEC 6.9.8): blockades meet real hulls, convoys sail for a front, navies take up ships.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { WAR } from '../src/content/fleet.ts';
+import { FLEET, WAR } from '../src/content/fleet.ts';
 import { DAY } from '../src/content/tuning.ts';
 import { convoyed, fleetDay, fleetMonth, harbourBoard, requisitioned } from '../src/sim/fleet.ts';
 import { hashValue } from '../src/sim/hash.ts';
@@ -160,7 +160,7 @@ describe('convoys and requisitions (SPEC 6.9.8)', () => {
     let h = null as GameState['fleet'][number] | null;
     for (let d = 0; d < 60 && !h; d++) {
       days(s, 1);
-      h = s.fleet.find((x) => x.note >= 0 && !x.laid && x.to < 0 && sec.places[x.at]!.owner >= 0 && sec.places[x.at]!.owner === sec.places[x.home]!.owner) ?? null;
+      h = s.fleet.find((x) => x.note >= 0 && x.cls !== FLEET.tender && !x.laid && x.to < 0 && sec.places[x.at]!.owner >= 0 && sec.places[x.at]!.owner === sec.places[x.home]!.owner) ?? null;
     }
     expect(h).not.toBeNull();
     const g = sec.places[h!.at]!.owner;

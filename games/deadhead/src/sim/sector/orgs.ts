@@ -3,6 +3,7 @@
 // exile), grows or goes broke, feuds, buys officials, and is outlawed or crushed.
 
 import { ORGS } from '../../content/sector.ts';
+import { isGov } from '../../content/ships/classes.ts';
 import { chance, pick } from '../rng.ts';
 import { orgName } from './names.ts';
 import { addRival, kill, leans, newPerson, takeOffice } from './people.ts';
@@ -343,8 +344,8 @@ function bandYear(w: World, id: number): void {
   const reach = livingPlaces(w).filter((p) => p.id !== haven.id && p.role !== 'haven' && (p.system === haven.system || hops(w, p.system, haven.system) === 1));
   if (!reach.length) return;
   const target = pick(w.h, reach);
-  // Anything but a navy cutter or another band's ship.
-  const ships = s.ships.filter((sh) => sh.lost < 0 && sh.at === target.id && sh.cls !== 'cutter' && !(sh.owner.startsWith('#o') && s.orgs[Number(sh.owner.slice(2))]!.kind === 'band'));
+  // Anything but a government's kind of hull or another band's ship.
+  const ships = s.ships.filter((sh) => sh.lost < 0 && sh.at === target.id && !isGov(sh.cls) && !(sh.owner.startsWith('#o') && s.orgs[Number(sh.owner.slice(2))]!.kind === 'band'));
   const owner = target.owner;
   if (ships.length && chance(w.h, 1, 2)) {
     const sh = pick(w.h, ships);

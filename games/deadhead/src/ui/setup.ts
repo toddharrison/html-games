@@ -7,7 +7,7 @@
 
 import { say } from '../content/text/text.ts';
 import { BACKGROUNDS, OPEN_BACKGROUNDS } from '../content/start.ts';
-import type { TradeClass } from '../content/ships/classes.ts';
+import type { OwnClass } from '../content/ships/classes.ts';
 import { SECTOR_OPTIONS, TERMS_OPTIONS, asPrinted, isPreset, presetSetup, sectorFromCode, setupCode, withHelp, type Background, type Setup } from '../sim/setup.ts';
 
 export interface SetupForm {
@@ -233,7 +233,7 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
 
 /** How long the pen takes over a signature before the form goes in, ms. */
 /** The classes on the form's Applicant line, in the order they are printed (SPEC 4.5, 8.9, 8.9.1). */
-const FORM_CLASSES: readonly TradeClass[] = ['dray', 'whippet', 'bullock', 'sumpter', 'hackney', 'tun', 'mule'];
+const FORM_CLASSES: readonly OwnClass[] = ['dray', 'whippet', 'bullock', 'sumpter', 'hackney', 'tun', 'mule', 'cutter', 'mastiff', 'palfrey'];
 const SIGNING_MS = 1400;
 
 /**

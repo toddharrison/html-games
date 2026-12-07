@@ -87,7 +87,7 @@ So a war that shuts a lane lays hulls up; a shortage that lasts brings hulls to 
 ## 6.9.7 Raiders and cutters
 *Built (item 4).* `sim/raids.ts`; `content/fleet.ts` `RAIDS`; rolls on the `fleet` stream; `GameState.raids` (the last 160).
 
-A band (5.2.2) with a living haven works **its waters**: the haven's system and the lanes off it. Its prey is a hull that is there with cargo aboard.
+A band (5.2.2) with a living haven works **its waters**: the haven's system and the lanes off it. Its prey is a hull that is there with cargo aboard. Against the captain its raiders come in a hull it took, where it has one fast enough (8.9.1, item 11).
 
 | Step | Rule |
 |---|---|

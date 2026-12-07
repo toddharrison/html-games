@@ -9,7 +9,7 @@
  * is `visual` km off. Made out (not "unknown") at `knownPercent` of the range she was seen at.
  */
 export const SEEN = {
-  at: { cutter: 160, whippet: 110, dray: 140, bullock: 200, sumpter: 180, hackney: 150, tun: 190, mule: 120 },
+  at: { cutter: 160, whippet: 110, dray: 140, bullock: 200, sumpter: 180, hackney: 150, tun: 190, mule: 120, mastiff: 190, palfrey: 130 },
   perPiloting: 10,
   visual: 15,
   knownPercent: 50,
@@ -23,10 +23,17 @@ export const SEEN = {
 export const SPEED = {
   ours: 11000,
   overburn: 25,
-  of: { cutter: 160, whippet: 150, dray: 110, bullock: 80, sumpter: 95, hackney: 130, tun: 78, mule: 110 },
+  of: { cutter: 160, whippet: 150, dray: 110, bullock: 80, sumpter: 95, hackney: 130, tun: 78, mule: 110, mastiff: 120, palfrey: 150 },
   eye: 250,
   lateHours: 1,
 } as const;
+
+/**
+ * SPEC 8.9.1, 10.7 (item 11, tuning): the officers a patrol puts aboard and their Fighting, by the hull she is:
+ * a cutter on any beat, a Mastiff where her government's war is fought. A band's raiders come in the fastest
+ * hull it has taken that is faster than `raiderOver` km an hour (a Dray's); else in a boat of its own.
+ */
+export const PATROL = { cutter: { crew: 4, quality: 2 }, mastiff: { crew: 6, quality: 3 }, raiderOver: 110 } as const;
 
 /**
  * SPEC 10.7: contacts come by the day, rolled each hour under way (never on the first trip). Per government

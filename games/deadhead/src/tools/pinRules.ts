@@ -4,11 +4,16 @@
 
 import { COMPARTMENT } from '../content/law.ts';
 import { authorityHere, gamingBanned } from '../sim/law.ts';
-import { postReach } from '../sim/mail.ts';
+import { counter, postReach } from '../sim/mail.ts';
+import { HOUR, DAY } from '../content/tuning.ts';
+import { estimate } from '../sim/course.ts';
+import { fleetDay, fleetMonth } from '../sim/fleet.ts';
+import { marketDay } from '../sim/market.ts';
+import { playFirstFlight } from './firstFlight.ts';
 import { bands } from '../sim/raids.ts';
 import { hashValue } from '../sim/hash.ts';
 import { newGame, sectorFor } from '../sim/newGame.ts';
-import { TRADE_CLASSES } from '../content/ships/classes.ts';
+import { GOV_CLASSES, TRADE_CLASSES } from '../content/ships/classes.ts';
 import { startFor } from '../sim/sector/present.ts';
 import { presetSetup } from '../sim/setup.ts';
 import type { GameState } from '../sim/state.ts';
@@ -49,6 +54,41 @@ function ashoreAt(seed: string): GameState {
   return s;
 }
 
+/** The first flight's log with nothing in it but the flight (tests/flight.test.ts): what else may come is left out. */
+const FLIGHT_ASIDE = ['log.dropped', 'log.noddedOff', 'log.slipTick', 'log.customsClean', 'log.wait', 'log.beastsDue', 'log.beastsHungry', 'log.beastsDocked'];
+export const FLIGHT_LOG = ['log.start', 'log.firstJob', 'log.contact.met', 'log.depart', 'log.faultAt', 'log.fetchedSpare', 'log.repaired', 'log.approach', 'log.arrive', 'log.declaration', 'log.complied', 'log.deliver', 'log.deliverySigned'];
+export const flightLog = (s: GameState): string[] => s.log.map((l) => l.key).filter((k) => !FLIGHT_ASIDE.includes(k));
+
+/** The first flight on a seed, at the helm and on the autopilot: nothing but the flight, in the route's hours. */
+function quietFirstFlight(seed: string): string | null {
+  const helm = playFirstFlight(seed, { helm: true, repair: true }).state;
+  if (flightLog(helm).join() !== FLIGHT_LOG.join()) return 'something else happens on the first flight';
+  const fresh = newGame(seed);
+  const hours = (s: GameState) => (s.log.find((l) => l.key === 'log.arrive')!.t - fresh.time) / HOUR;
+  const planned = estimate(fresh, fresh.ship.docked!, helm.first!.job.to, 'cruise')!.helmDs / HOUR + 4;
+  const manned = hours(helm);
+  if (manned <= planned || manned >= planned * 1.04) return 'the first flight is not in the route\'s hours';
+  const auto = hours(playFirstFlight(seed, { helm: false, repair: true }).state) / manned;
+  return auto > 1.07 && auto < 1.12 ? null : 'the autopilot is not a tenth slower';
+}
+
+/** Ninety days of the fleet on a seed: a Tun loads, a Hackney sails with fares, a Sumpter works. */
+function fleetShowsClasses(seed: string): string | null {
+  const s = newGame(seed);
+  let tuns = false;
+  let fares = false;
+  for (let d = 1; d <= 90; d++) {
+    s.time += DAY;
+    marketDay(s);
+    fleetDay(s);
+    if (Math.floor(s.time / DAY) % 30 === 0) fleetMonth(s);
+    tuns ||= s.fleet.some((h) => h.cls === 'tun' && h.lots.length > 0);
+    fares ||= s.fleet.some((h) => !!h.fares);
+  }
+  const lacks = [tuns ? '' : 'no Tun loads', fares ? '' : 'no Hackney sails with fares', s.fleet.some((h) => h.cls === 'sumpter') ? '' : 'no Sumpter in the fleet'].filter(Boolean);
+  return lacks.length ? lacks.join(', ') : null;
+}
+
 export interface PinRule {
   /** The seeds tried, in order: `<from>-1`, `<from>-2`, ... */
   from: string;
@@ -81,6 +121,41 @@ export const PIN_RULES: Record<Pin, PinRule> = {
   distress: { from: 'tour', first: 'scene', holds: (seed) => scenePlays('distress', seed) ?? scenePlays('alongside', seed) },
   lure: { from: 'pirate', first: 'pirates', holds: (seed) => scenePlays('lure', seed) },
   sky: { from: 'sky', holds: (seed) => scenePlays('sky', seed) },
+  firstFlight: { from: 'flight', holds: quietFirstFlight },
+  post: {
+    from: 'tour',
+    first: 'scene',
+    holds: (seed) => {
+      const s = ashoreAt(seed);
+      const here = s.ship.docked!;
+      const rows = counter(s);
+      const pile = rows.find((r) => r.n >= 6);
+      if (!pile || pile.hand < 6) return 'the clerk hands a stranger fewer than 6 sacks of the first pile';
+      const big = rows.find((r) => r.n >= 20);
+      if (!big || big.hand >= big.n) return 'no pile of 20 sacks the clerk holds some of back';
+      const sys = s.sector.places[here]!.system;
+      return postReach(s.sector).find((r) => r.from === here)?.list.some((r) => s.sector.places[r.to]!.system !== sys) ? null : 'no post office in another system in reach';
+    },
+  },
+  wayCall: {
+    from: 'tour',
+    first: 'scene',
+    holds: (seed) => {
+      let r;
+      try {
+        r = playScene('waystation', seed);
+      } catch (e) {
+        return (e as Error).message;
+      }
+      const s = r.state;
+      const to = s.flight!.to;
+      const p = player(s);
+      p.carryOn(() => !s.flight?.along);
+      p.carryOn(() => s.flight === null && s.wait === null);
+      return s.ship.docked === to && s.tally.adrift === 0 ? null : 'she does not come in from the way station without going adrift';
+    },
+  },
+  fleetByClass: { from: 'tour', first: 'everyClass', holds: fleetShowsClasses },
   lift: {
     from: 'live',
     holds: (seed) => {
@@ -110,6 +185,15 @@ export const PIN_RULES: Record<Pin, PinRule> = {
       const sec = sectorFor(presetSetup(seed));
       const lacks = TRADE_CLASSES.filter((cls) => !startFor(sec, cls));
       return lacks.length ? `no ${lacks.join(', ')} in a lender's hands` : null;
+    },
+  },
+  surplus: {
+    from: 'tour',
+    first: 'everyClass',
+    holds: (seed) => {
+      const sec = sectorFor(presetSetup(seed));
+      const lacks = GOV_CLASSES.filter((cls) => !startFor(sec, cls) || startFor(sec, cls)!.how !== 'surplus');
+      return lacks.length ? `no surplus ${lacks.join(', ')} in a lender's hands` : null;
     },
   },
   noBullock: {

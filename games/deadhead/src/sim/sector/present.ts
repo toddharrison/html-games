@@ -4,7 +4,7 @@
 
 import { GOODS, HARD_GROUND_USES, INDUSTRIES, POPULATION_USES } from '../../content/goods.ts';
 import { OWNER_WEAR, PART_AGEING, POLITY_KINDS, SHIP_PRICE, START_HULL } from '../../content/sector.ts';
-import { TRADE_CLASSES, type TradeClass } from '../../content/ships/classes.ts';
+import { OWN_CLASSES, type OwnClass } from '../../content/ships/classes.ts';
 import { COMPONENTS } from '../../content/ships/components.ts';
 import { FIRST_JOB } from '../../content/tutorial.ts';
 import { clamp } from '../math.ts';
@@ -127,7 +127,7 @@ export function surveyPrice(parts: readonly { condition: number }[]): number {
  * job board (size 2+), so the first job has somewhere with work to go (SPEC 4.5, Q24), and a Dray in the
  * lender's hands. `relaxed` (short test histories) drops the start's own size, not the board.
  */
-export function findStart(w: World, relaxed: boolean, cls: TradeClass = 'dray'): Start | null {
+export function findStart(w: World, relaxed: boolean, cls: OwnClass = 'dray'): Start | null {
   const s = w.s;
   const cands = s.ships.filter((sh) => {
     if (sh.lost >= 0 || sh.cls !== cls || !sh.owner.startsWith('#o')) return false;
@@ -146,7 +146,9 @@ export function findStart(w: World, relaxed: boolean, cls: TradeClass = 'dray'):
   const sh = pool[0]!;
   const held = sh.owners[sh.owners.length - 1]!;
   const kind = s.chronicle[held.entry]!.kind;
-  const how: Start['how'] = kind === 'repossessed' ? 'repossessed' : kind === 'auctioned' ? 'auctioned' : kind === 'surrendered' ? 'surrendered' : kind === 'bought' ? 'bought' : 'inherited';
+  // Bought off a government's lists (SPEC 8.9.1): the purchase cites her striking off.
+  const struck = kind === 'bought' && s.chronicle[held.entry]!.causes.some((c) => s.chronicle[c]!.kind.startsWith('surplus.'));
+  const how: Start['how'] = struck ? 'surplus' : kind === 'repossessed' ? 'repossessed' : kind === 'auctioned' ? 'auctioned' : kind === 'surrendered' ? 'surrendered' : kind === 'bought' ? 'bought' : 'inherited';
   // Her parts from her past: age wears all of them; damage costs a part condition and ceiling; a refit
   // or a salvaged part gives some back (SPEC 8.11).
   const age = w.year - sh.built;
@@ -197,7 +199,7 @@ export function makePresent(w: World, relaxed: boolean): void {
   s.distances = distances(w);
   s.start = findStart(w, relaxed);
   s.others = {};
-  for (const cls of TRADE_CLASSES) if (cls !== 'dray') s.others[cls] = findStart(w, relaxed, cls);
+  for (const cls of OWN_CLASSES) if (cls !== 'dray') s.others[cls] = findStart(w, relaxed, cls);
 }
 
 /**
@@ -256,11 +258,11 @@ export function validate(s: Sector, relaxed: boolean): string[] {
 }
 
 /** The start for a ship class (SPEC 8.9, 4.5): the Dray's is the sector's own; another class's if the sector has one. */
-export function startFor(s: Pick<Sector, 'start'> & Partial<Pick<Sector, 'others'>>, cls: TradeClass): Start | null {
+export function startFor(s: Pick<Sector, 'start'> & Partial<Pick<Sector, 'others'>>, cls: OwnClass): Start | null {
   return cls === 'dray' ? s.start : (s.others?.[cls] ?? null);
 }
 
 /** The hulls a lender holds for her: the start's, and each other class's (SPEC 8.9, 4.5). They lie where they are. */
 export function heldForHer(s: Pick<Sector, 'start'> & Partial<Pick<Sector, 'others'>>): number[] {
-  return TRADE_CLASSES.map((cls) => startFor(s, cls)?.ship ?? -1).filter((id) => id >= 0);
+  return OWN_CLASSES.map((cls) => startFor(s, cls)?.ship ?? -1).filter((id) => id >= 0);
 }

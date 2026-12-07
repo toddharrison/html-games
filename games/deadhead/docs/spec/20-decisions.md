@@ -2,6 +2,22 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-07: made while building government hulls (item 11; provisional, confirm with the user)
+
+| Decision | SPEC |
+|---|---|
+| **Every number in `SHIPS.navy`** (when a government builds a cutter, a Mastiff, a Palfrey, and how many; when it strikes one off) and in `PATROL` (a Mastiff's officers, the raider's least speed) | 8.9.1 |
+| **A government strikes a hull off only when a lender near enough has room for her**, and a lender keeps one of a government's kind at most; with no buyer it keeps her. One a lender lets go that no lot takes is broken up. As first built (sold to any master) a sector had 8.5 old navy hulls in private hands and 5.75 on lots, and the lots' trade hulls thinned | 8.9.1, 8.11 |
+| **A fallen government's hulls, and a failed lender's, are still sold to masters**, as before: the only private cutters | 8.9.1 |
+| **Remembered means found:** cover does not hide a surplus hull from her old navy's patrols, and they say they know her. Nothing else (no welcome, no suspicion, no price) | 8.9.1, Q82 |
+| **A band flies the fastest hull it took that is faster than a Dray**, and its own boat otherwise. Read as written (whatever it holds), 4 of the 16 living bands in 20 sectors would have raided in a Dray or a Sumpter and caught nobody | 8.9.1, 6.9.7, Q83 |
+| **A patrol is a ship of note of its navy by the day** (the same hull all day), a Mastiff only where its government's war is fought | 8.9.1, 10.7 |
+| **A capital's Palfrey passes on the scope** as a hull of the fleet does; she does nothing else (no mail of the government's, no passenger of note) | 8.9.1 |
+| **The three are on the form from the first run**, each if a lender has one, at the survey's price like any other | 4.5, Q84 |
+| **A ship alongside is her plan at our own scale:** true, and mostly beyond the view at its usual fit | 8.9.1, Q85 |
+| `class.cutter` reads *Cutter*, with a capital, as the other classes do | 18.4 |
+| **Tests that ran on a bare seed for what its sector offers now name a pin with a rule:** `firstFlight`, `post`, `wayCall`, `fleetByClass`, `surplus` | 17.6 |
+
 ## 2026-12-07: made while building distress calls (item 7a; provisional, confirm with the user)
 The checklist said to settle 6.9.10's numbers with the user first. They were taken while building instead (the user was away; "keep building"), and every one of them waits on the user: Q79-Q81.
 

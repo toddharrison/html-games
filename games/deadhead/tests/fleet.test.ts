@@ -216,7 +216,7 @@ describe('the fleet: a voyage (SPEC 6.9.2)', () => {
 describe('the fleet: hulls come and go (SPEC 6.9.3)', () => {
   it('a hull that loses money three months running is laid up; a tramp long laid up is sold away', () => {
     const s = newGame('fleet-1');
-    const tramp = s.fleet.find((h) => h.note < 0 && h.to < 0) ?? s.fleet.find((h) => h.note < 0)!;
+    const tramp = s.fleet.find((h) => h.note < 0 && h.cls !== FLEET.tender && h.to < 0) ?? s.fleet.find((h) => h.note < 0 && h.cls !== FLEET.tender)!;
     tramp.to = -1;
     tramp.lots = [];
     tramp.months = [-500, -500];

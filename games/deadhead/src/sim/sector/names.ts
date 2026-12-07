@@ -6,6 +6,7 @@ import { denied } from '../../content/deny.ts';
 import {
   BAND_COLOURS, BAND_CREWS, FAMILIES, ORG_PATTERNS, PLACE_PATTERNS, POLITY_PATTERNS, REGION_PATTERNS, SHIP_WORDS, SYSTEM_PATTERNS, VIRTUES,
 } from '../../content/names.ts';
+import { isGov } from '../../content/ships/classes.ts';
 import { nextInt, pick } from '../rng.ts';
 import type { Culture, ShipClass } from './types.ts';
 import type { World } from './world.ts';
@@ -140,7 +141,7 @@ export function shipName(w: World, cls: ShipClass, ctx: { person: string; place:
   return fresh(
     w,
     () => {
-      if (cls === 'cutter') return pick(w.n, SHIP_WORDS.navy);
+      if (isGov(cls)) return pick(w.n, SHIP_WORDS.navy);
       if (cls === 'colony') return nextInt(w.n, 4) === 0 && ctx.place ? `${ctx.place}'s Hope` : pick(w.n, SHIP_WORDS.colony);
       const roll = nextInt(w.n, 10);
       if (roll === 0 && ctx.person) return ctx.person;

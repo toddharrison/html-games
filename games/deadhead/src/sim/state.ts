@@ -4,7 +4,7 @@
 import type { LineId, PastId, TraitId, WantId } from '../content/crew.ts';
 import type { Burn } from '../content/economy.ts';
 import type { Good } from '../content/goods.ts';
-import type { TradeClass } from '../content/ships/classes.ts';
+import type { OwnClass, TradeClass } from '../content/ships/classes.ts';
 import type { ComponentId, DeckPlanData } from '../content/ships/format.ts';
 import type { Grade } from '../content/upkeep.ts';
 import type { CreditorKind, Favour, Pledge } from '../content/credit.ts';
@@ -330,9 +330,11 @@ export interface Contact {
   /** The government whose law a patrol (or a hunter's warrant) carries, -1 for none; a collector's loan, -1. */
   polity: number;
   loan: number;
-  cls: 'cutter' | TradeClass;
+  cls: OwnClass;
   /** A trader that is one of the fleet's hulls (SPEC 6.9.5): her number. */
   hull?: number;
+  /** Her name, where she is a hull with one (SPEC 8.9.1): a navy's ship of note, a hull a band took, a capital's Palfrey. */
+  name?: string;
   range: number;
   speed: number;
   /** 'pass': not after her (a trader, a patrol that waves her on); else what they want when they are alongside. */

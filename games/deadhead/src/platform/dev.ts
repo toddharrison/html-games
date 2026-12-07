@@ -17,7 +17,7 @@ import { applyCommand } from '../sim/commands.ts';
 import { hashValue } from '../sim/hash.ts';
 import { presetSetup } from '../sim/setup.ts';
 import { nameAt } from '../sim/sector/tell.ts';
-import type { Command, GameState } from '../sim/state.ts';
+import type { Command, GameState, RefitChange } from '../sim/state.ts';
 import { stationSpot } from '../sim/tasks.ts';
 import { applyCheat, replayFile, type Cheat, type CheatAt, type ReplayFile } from '../tools/cheats.ts';
 import { playScene, SCENES, sceneSeed, type SceneUi } from '../tools/scenes.ts';
@@ -25,6 +25,7 @@ import type { Plan } from '../sim/deck.ts';
 import type { Camera } from '../render/camera.ts';
 import type { DeckLayout } from '../render/layout.ts';
 import type { PortTab } from '../ui/port.ts';
+import type { BrokerPaper } from '../ui/broker/broker.ts';
 import { pageStore, type Store } from './storage.ts';
 import type { Session } from './app.ts';
 
@@ -49,6 +50,10 @@ export interface DevHooks {
   save(): void;
   notice(text: string, warn?: boolean): void;
   openPort(tab: PortTab): void;
+  /** Go up to the yard's drawing table with a list of changes pencilled. */
+  openTable(changes: readonly RefitChange[]): void;
+  /** Take up one of the broker's papers (a hull's survey, the bill for her, the bill selling up) over the port's. */
+  openBroker(paper: BrokerPaper): void;
   /** M5a: open the notebook or the gazetteer. */
   panel(what: 'notebook' | 'almanac'): void;
   course(place: number): void;
@@ -341,6 +346,15 @@ export function attachDev(h: DevHooks): () => void {
   if (h.scene) h.save();
   if (h.ui && 'port' in h.ui) h.openPort(h.ui.port);
   else if (h.ui && 'panel' in h.ui) h.panel(h.ui.panel);
+  else if (h.ui && 'table' in h.ui) {
+    // The yard's sheet under it, so putting the pencil down lands there.
+    h.openPort('yard');
+    h.openTable(h.ui.table);
+  } else if (h.ui && 'broker' in h.ui) {
+    // The board under it, as when the paper is taken up from there.
+    h.openPort('yard');
+    h.openBroker(h.ui.broker);
+  }
 
   // For scripts (npm run tour): read the run, find a tile's centre on the canvas to click, and the kit's
   // controls. `fireEvent` and `customs` are cheats (recorded, the run marked); the tour's other shortcuts write

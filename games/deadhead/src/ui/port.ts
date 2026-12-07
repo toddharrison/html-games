@@ -42,6 +42,9 @@ import { ratePercent } from './loan.ts';
 import { barPage } from './bar.ts';
 import { cardsSection } from './cards.ts';
 import { outing, salvageRefused, wrecksKnown } from '../sim/salvage.ts';
+import { boardHere } from '../sim/lots.ts';
+import { boardSlip } from './broker/board.ts';
+import type { BrokerPaper } from './broker/broker.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -71,9 +74,10 @@ export interface PortPanel {
 
 /**
  * `hint` names a tab the shipper's slip points at (SPEC 18.6), or null; `shown` hears which tab is on the page
- * (the job board read is the slip's to tick).
+ * (the job board read is the slip's to tick); `table` goes up to the yard's drawing table; `papers` takes up one of
+ * the broker's papers from the board of hulls for sale.
  */
-export function createPortPanel(host: HTMLElement, command: (cmd: Command) => void, hint: () => PortTab | null = () => null, shown: (tab: PortTab) => void = () => {}): PortPanel {
+export function createPortPanel(host: HTMLElement, command: (cmd: Command) => void, hint: () => PortTab | null = () => null, shown: (tab: PortTab) => void = () => {}, table: () => void = () => {}, papers: (paper: BrokerPaper) => void = () => {}): PortPanel {
   const root = el('div', 'overlay port-panel', host);
   root.hidden = true;
   const sheet = el('div', 'sheet port', root);
@@ -356,9 +360,14 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       s.ship.compartments.forEach((c, i) => el('p', 'note', slip, say('compartment.row', { n: i + 1, tons: c.tons, grade: c.grade, aboard: hiddenTons(s, i) })));
       const row = el('div', 'supply-row', slip);
       for (const grade of [1, 2, 3]) button(row, say('compartment.fit', { grade, cost: marks(compartmentPrice(grade)) }), { c: 'compartment', grade }, compartmentRefused(s, grade));
+      // The drawing table (SPEC 8.12): a refit pencilled on her plan. Never shut: the yard takes it on top of work in hand.
+      el('div', 'what', slip, say('table.offer'));
+      el('button', 'small', slip, say('table.open')).addEventListener('click', () => table());
     }
+    // The broker's list (SPEC 8.10): the hulls on the lots, pinned up beside the sheet, the chandler's where there is no yard.
+    if (boardHere(s)) boardSlip(s, page, papers);
     el('h2', '', page, say('yard.spares'));
-    el('p', 'note', page, say('yard.racks', { n: GRADES.reduce((n, g) => n + s.ship.spares[g], 0), of: RACKS[s.setup.applicant.shipClass] }) + ' ' + say('supply.sparesGrades', { ...s.ship.spares }));
+    el('p', 'note', page, say('yard.racks', { n: GRADES.reduce((n, g) => n + s.ship.spares[g], 0), of: RACKS[s.ship.plan as keyof typeof RACKS] }) + ' ' + say('supply.sparesGrades', { ...s.ship.spares }));
     for (const g of GRADES) {
       const price = sparePrice(s, g);
       if (!price) continue;
@@ -675,13 +684,14 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
   };
 
   /**
-   * What the page shows depends on: the place, the time, the money, the hold, the board, the debt. Of the time only
-   * what is shown: the hour, the started days at the berth, the yard busy or free. Drawn again each step (the clock
+   * What the page shows depends on: the place, the time, the money, the hold, the board, the debt, her hull and the
+   * sector's record (the lots on the broker's list). Of the time only what is shown: the hour, the started days at
+   * the berth, the yard busy or free. Drawn again each step (the clock
    * runs in port while trouble is outstanding, or hours are passed) every button would be a new one under the
    * pointer: its hover flickers and a click can fall between two of them.
    */
   const keyOf = (s: GameState) =>
-    `${tab}|${s.ship.docked}|${Math.floor(s.time / HOUR)}|${Math.ceil((s.time - s.ship.dockedAt) / DAY)}|${s.yardUntil > s.time ? 1 : 0}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}|${s.contacts.map((c) => `${c.note}:${c.trust}${c.burned ? 'b' : ''}`).join(',')}|${s.board.map((j) => j.id).join(',')}|${s.rumours.length}|${s.stories.length}|${barOpen}|${s.wait}|${s.salvage.stripped.length}|${s.mailContracts.map((c) => `${c.id}${c.out ? 'o' : ''}${c.back ? 'b' : ''}${c.missed}`).join(',')}|${s.postNames.map((x) => x.n).join(',')}|${s.mail.length}|${s.shipping.length ? s.shipping[s.shipping.length - 1]!.t : 0}|${gearKey(s)}`;
+    `${tab}|${s.ship.docked}|${Math.floor(s.time / HOUR)}|${Math.ceil((s.time - s.ship.dockedAt) / DAY)}|${s.yardUntil > s.time ? 1 : 0}|${s.money}|${cargoTons(s)}|${s.board.length}|${s.contracts.length}|${s.debt.principal}|${s.ship.fuel / FUEL_UNIT | 0}|${s.ship.rations / RATION_UNIT | 0}|${s.post.length}|${s.law.rooms.length}|${s.sheets.map((x) => x.charges.length).join(',')}|${s.law.held}|${s.tally.spent.fines}|${s.hall.map((h) => `${h.id}${h.haggled ? 'h' : ''}${h.wage}`).join(',')}|${s.people.length}|${bookAt}|${hint()}|${s.yardUntil}|${JSON.stringify(s.ship.spares)}|${s.ship.components.map((c) => `${c.condition}${c.fault ? 'f' : ''}${c.jury}`).join(',')}|${s.credit.loans.map((l) => `${l.id}:${l.owed}:${l.due}`).join(',')}|${s.credit.form ? 1 : 0}|${s.people.map((p) => p.gear.map((g) => g.kind + g.quality).join('+')).join(',')}|${s.contacts.map((c) => `${c.note}:${c.trust}${c.burned ? 'b' : ''}`).join(',')}|${s.board.map((j) => j.id).join(',')}|${s.rumours.length}|${s.stories.length}|${barOpen}|${s.wait}|${s.salvage.stripped.length}|${s.mailContracts.map((c) => `${c.id}${c.out ? 'o' : ''}${c.back ? 'b' : ''}${c.missed}`).join(',')}|${s.postNames.map((x) => x.n).join(',')}|${s.mail.length}|${s.shipping.length ? s.shipping[s.shipping.length - 1]!.t : 0}|${gearKey(s)}|${s.ship.note}|${s.sector.chronicle.length}`;
 
   return {
     root,

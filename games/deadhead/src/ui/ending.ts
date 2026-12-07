@@ -1,5 +1,5 @@
 // The file, closed (SPEC 4.6, 14.4, 18.6): the lender's file on the captain, stamped PAID IN FULL,
-// REPOSSESSED, SENTENCED, or DECEASED, with what the run did, and the epitaph from the log's notable moments.
+// REPOSSESSED, SENTENCED, DECEASED, or SETTLED BY SALE, with what the run did, and the epitaph from the log's notable moments.
 
 import { say } from '../content/text/text.ts';
 import type { GameState } from '../sim/state.ts';
@@ -33,10 +33,13 @@ export function openEnding(host: HTMLElement, s: GameState, on: { flyOn(): void;
   const kind = s.ending!.kind;
   el('div', `stamp-mark big ${kind}`, file, say(`end.${kind}`));
   el('h1', '', file, sayIn(s, 'end.title', { captain: `#p${s.people[0]!.note}` }));
-  el('p', '', file, sayIn(s, 'end.ship', { ship: `#s${s.ship.note}`, lender: `#o${s.debt.lender}`, price: marks(s.sector.start!.price) }));
-  // A sentence names the court that gave it (SPEC 13.6); a death what it was of (SPEC 11.5).
+  // Got by trade, the date of that bill of sale beside its price (SPEC 8.10); the opening hull, day 1.
+  const st = s.sector.start!;
+  el('p', '', file, sayIn(s, st.t === undefined ? 'end.ship' : 'end.ship.trade', { ship: `#s${s.ship.note}`, cls: `@class.${s.ship.plan}`, lender: `#o${s.debt.lender}`, price: marks(st.price), date: st.t === undefined ? '' : dateText(s, st.t) }));
+  // A sentence names the court that gave it (SPEC 13.6); a death what it was of (SPEC 11.5); a sale who took her (SPEC 8.10).
   const by = s.ending!.by ?? '';
-  el('p', '', file, sayIn(s, `end.${kind}.text`, { date: dateText(s, s.ending!.t), lender: `#o${s.debt.lender}`, gov: kind === 'sentenced' ? by : '', cause: kind === 'dead' && by ? `@cause.${by}` : '' }));
+  const sold: Record<string, string> = kind === 'sold' ? { ship: `#s${s.ship.note}`, place: `#l${s.ship.docked}`, by: by.startsWith('#l') ? '@broker.yardAt' : by } : {};
+  el('p', '', file, sayIn(s, `end.${kind}.text`, { date: dateText(s, s.ending!.t), lender: `#o${s.debt.lender}`, gov: kind === 'sentenced' ? by : '', cause: kind === 'dead' && by ? `@cause.${by}` : '', ...sold }));
   const t = s.tally;
   el('p', '', file, say('end.tally', { trips: t.trips, deadheads: t.deadheads, jobs: t.jobs, late: t.late, failed: t.failed, paid: marks(s.debt.paid) }));
   // New debt (SPEC 7.3): what was borrowed besides, repaid, and still owed.

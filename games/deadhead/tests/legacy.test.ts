@@ -143,6 +143,14 @@ describe('starting again (SPEC 16.3, 16.4)', () => {
     expect(a.ships[carry.ship]!.wreck?.system).toBe(carry.system);
   }, 30000);
 
+  it('years on, a hull kept as she was sold keeps only her drawing', () => {
+    const s = ended('leg-1', 'repossessed', 300);
+    const other = s.sector.ships.find((x) => x.id !== s.ship.note && x.lost < 0)!;
+    other.kept = { components: s.ship.components, finds: [], compartments: [{ tons: 2, grade: 2 }] };
+    const a = rollForward(s.sector, legacyOf(s).carry, 'again-1');
+    expect(a.ships[other.id]!.kept).toBeUndefined();
+  }, 30000);
+
   it('a fresh sector tells tales of the captains before', () => {
     const setup = { ...presetSetup('fresh-1'), tales: [{ captain: 'Ora Velt', ship: 'Long Odds', ending: 'free', years: 3 }] };
     const s = newGame(setup);

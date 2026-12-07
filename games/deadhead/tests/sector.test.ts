@@ -8,7 +8,8 @@ import { hashValue } from '../src/sim/hash.ts';
 import { isqrt, segmentsCross } from '../src/sim/math.ts';
 import { DEFAULT_FORM, beginGeneration, generateSector, stepGeneration } from '../src/sim/sector/generate.ts';
 import { SHIP_PRICE, START_HULL } from '../src/content/sector.ts';
-import { surveyPrice, validate } from '../src/sim/sector/present.ts';
+import { OWN_CLASSES } from '../src/content/ships/classes.ts';
+import { bookPrice, surveyPrice, validate } from '../src/sim/sector/present.ts';
 import { describe as describePort, findByName, keyEntries, life, tell, why } from '../src/sim/sector/tell.ts';
 import type { Sector, SectorForm } from '../src/sim/sector/types.ts';
 import { record, type World } from '../src/sim/sector/world.ts';
@@ -158,15 +159,49 @@ describe('a full-length sector (SPEC 5.2.7, 5.7)', () => {
 // price on its books; any other priced up or down by her survey.
 describe('the hull the lender offers', () => {
   const parts = (condition: number) => Array.from({ length: 17 }, () => ({ condition }));
+  const bookFloor = (book: number) => Math.ceil((book * START_HULL.least) / 100 / START_HULL.round) * START_HULL.round;
+  const bookCeiling = (book: number) => Math.floor((book * START_HULL.most) / 100 / START_HULL.round) * START_HULL.round;
 
   it('prices a hull outside the usual years by her survey, in whole steps, within its bounds', () => {
-    const { usual, perPoint, round, least, most } = START_HULL;
-    expect(surveyPrice(parts(usual))).toBe(SHIP_PRICE);
-    expect(surveyPrice(parts(usual + 10))).toBe(SHIP_PRICE + 10 * perPoint);
-    expect(surveyPrice(parts(usual - 15))).toBe(SHIP_PRICE - 15 * perPoint);
-    expect(surveyPrice(parts(usual + 3)) % round).toBe(0);
-    expect(surveyPrice(parts(0))).toBe((SHIP_PRICE * least) / 100);
-    expect(surveyPrice([...parts(100), ...parts(100)])).toBeLessThanOrEqual((SHIP_PRICE * most) / 100);
+    const { usual, pointPercent, round, least, most } = START_HULL;
+    const perPoint = (SHIP_PRICE * pointPercent) / 100;
+    expect(surveyPrice(parts(usual), 'dray')).toBe(SHIP_PRICE);
+    expect(surveyPrice(parts(usual + 10), 'dray')).toBe(SHIP_PRICE + 10 * perPoint);
+    expect(surveyPrice(parts(usual - 15), 'dray')).toBe(SHIP_PRICE - 15 * perPoint);
+    expect(surveyPrice(parts(usual + 3), 'dray') % round).toBe(0);
+    expect(surveyPrice(parts(0), 'dray')).toBe((SHIP_PRICE * least) / 100);
+    expect(surveyPrice([...parts(100), ...parts(100)], 'dray')).toBeLessThanOrEqual((SHIP_PRICE * most) / 100);
+  });
+
+  // Q77: the survey moves a hull's own class's book, a percent of it a point.
+  it('moves each class\'s book by a percent of it a point, to the nearest step, within the book\'s bounds', () => {
+    const { usual, round } = START_HULL;
+    for (const cls of OWN_CLASSES) {
+      const book = bookPrice(cls);
+      expect(surveyPrice(parts(usual), cls), cls).toBe(book);
+      for (let d = -30; d <= 30; d++) {
+        const p = surveyPrice(parts(usual + d), cls);
+        expect(p % round, `${cls} ${d}`).toBe(0);
+        // Within half a step of the book moved a percent a point, unless at a bound.
+        const exact = (book * (100 + d)) / 100;
+        if (p > bookFloor(book) && p < bookCeiling(book)) expect(Math.abs(p - exact), `${cls} ${d}`).toBeLessThanOrEqual(round / 2);
+        expect(p, `${cls} ${d}`).toBeGreaterThanOrEqual(bookFloor(book));
+        expect(p, `${cls} ${d}`).toBeLessThanOrEqual(bookCeiling(book));
+      }
+      // The floor and the ceiling: the steps nearest 60% and 130% of the book that lie within them.
+      expect(surveyPrice(parts(0), cls), cls).toBe(bookFloor(book));
+      expect(surveyPrice(parts(usual + 100), cls), cls).toBe(bookCeiling(book));
+    }
+    // A Whippet's book is 58,500: a point is 585 marks, so ten points up is 64,350, stepped to 64,500.
+    expect(surveyPrice(parts(usual + 10), 'whippet')).toBe(64500);
+    expect(surveyPrice(parts(usual - 1), 'whippet')).toBe(58000);
+    // Her floor is 60% of 58,500 (35,100), stepped up to 35,500; her ceiling 130% (76,050), stepped down to 76,000.
+    expect(surveyPrice(parts(0), 'whippet')).toBe(35500);
+    expect(surveyPrice(parts(usual + 100), 'whippet')).toBe(76000);
+    // A hull of perfect parts, 28 points up, is 74,880, stepped to 75,000.
+    expect(surveyPrice(parts(100), 'whippet')).toBe(75000);
+    // A Bullock's is 175,000: 1,750 a point; three up is 180,250, which is halfway and steps up.
+    expect(surveyPrice(parts(usual + 3), 'bullock')).toBe(180500);
   });
 
   it('is of the usual years at the usual price, or priced by her survey', () => {
@@ -180,7 +215,7 @@ describe('the hull the lender offers', () => {
         usualYears++;
         expect(st.price).toBe(SHIP_PRICE);
       } else {
-        expect(st.price).toBe(surveyPrice(st.parts));
+        expect(st.price).toBe(surveyPrice(st.parts, 'dray'));
         // Younger than the usual she surveys better and costs more; older, worse and less.
         if (age < START_HULL.youngest) expect(st.price).toBeGreaterThan(SHIP_PRICE);
         else expect(st.price).toBeLessThan(SHIP_PRICE);

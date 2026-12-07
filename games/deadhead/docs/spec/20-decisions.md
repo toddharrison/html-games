@@ -2,6 +2,32 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+
+## 2026-12-07: made while building the ship trade (item 14; provisional, confirm with the user)
+
+| Decision | SPEC |
+|---|---|
+| **Buying is always a trade:** one captain, one ship, never two and never none. A hull is bought where she lies, on a lender's lot; nothing is brought round or held | 8.10 |
+| **A used hull's book price is five sixths of her class's price new**, moved by her survey as the Dray's is; the form's mortgage is on it whichever class she signs for (Q77's recommended answer, taken without waiting). Without it a Bullock signed for at a Dray's price could be sold for a profit on the first day | 8.10, 4.5 |
+| **A lender pays 80% of the lower of her worth (her survey) and her class's book price, never more than the price on her own bill of sale**; 50% on the buyer's own account where the history's rules won't let the lot keep her. The cap is there so no round of buying, yard work, and selling back makes money (found by the lead before any code: 80% of worth alone paid about 26,000 on an old Mastiff overhauled) | 8.10, Q96 |
+| With nothing owed on her a trade is cash only; selling up earns no paid-off unlock | 8.10, 16.2, Q97 |
+| **The mortgage moves, and the lender carries no more than a start's terms would put on the new hull's price:** the rest is cash down. A trade down that comes out below nothing pays the mortgage off, and that counts as paid | 8.10, 7.3, Q97 |
+| The lender refuses with a payment missed, a lien, an impound, or another claim in default; the papers 300 marks; the handover 12 hours | 8.10 |
+| **A hull sold lies on the lot as she was sold**, her own plan and her state kept with the sector's record of her (Q89 answered for a hull sold on) | 8.10, 8.12 |
+| **Selling up is an ending** (*Sold up*): she sells her, pays every debt out of it, and goes ashore | 4.6, 8.10, Q99 |
+| **No new hulls to order yet:** it wants an order book and a wait | 8.10, Q95 |
+| An unlock gates a class on the form only, never at the board | 8.10, 16.2, Q100 |
+
+## 2026-12-07: made while building the drawing table (item 13; provisional, confirm with the user)
+
+| Decision | SPEC |
+|---|---|
+| **The sheet is a dark blueprint** with the game's own coloured deck render on it and the marks in pale pencil, not a paper drawing in line | 8.12, 18.1, Q90 |
+| **She is drawn clean** (no wear, no cargo, the racks stocked), as the builder draws a ship | 8.12, Q91 |
+| **The pencilled list is the screen's:** kept while she lies at that yard with that plan, not in the save, lost on a reload | 8.12, Q92 |
+| **The table is reached by a button on the yard's work sheet**, with nobody walking anywhere on the deck for it | 8.12, 18.6, Q93 |
+| **A change the yard won't draw is refused at the pencil**, with its reason, and never joins the list; the red pencil is the plan checks and the refit's own rules | 8.12, Q94 |
+
 ## 2026-12-07: made while building the refit in the sim (item 12; provisional, confirm with the user)
 
 | Decision | SPEC |

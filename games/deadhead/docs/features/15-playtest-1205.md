@@ -178,7 +178,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. All of it was asked for
 - `measure(plan)`: bay tiles, sleeping places (bed and bunk use spots), tiles of fuel tank, tiles of racks, shelves, and cold store. `statsOf(s)` (and `shipClass(s)`, which every reader of the hold, tank, berths, and stores already used): her class's numbers in proportion; kept by the key and by the class's table as it stood (a test retunes it).
 - Nothing moved: the bots are as they were (v4 alone 13/7/0/0, 269 d, the same 20 s); the goldens' hashes changed with the state (`e8833acb` / `261c3ccd`, the commands the same), recorded by `npm run repin -- --goldens`.
 - `tests/ownPlan.test.ts` (5): the three classes exact; a save loaded; a bunk out and a locker on the cargo floor; a plan without a helm refused; a retuned table followed.
-- Left for the ship trade (item 14): `RACKS` and `MEDICAL.room` are still read by the form's class (`s.setup.applicant.shipClass`) in `sim/yard.ts`, `render/deck.ts`, `ui/port.ts`, `ui/hud.ts`; they want `s.ship.plan`.
+- *Done with the ship trade (§164): they read her hull's class, `s.ship.plan`.* Was left for item 14: `RACKS` and `MEDICAL.room` are still read by the form's class (`s.setup.applicant.shipClass`) in `sim/yard.ts`, `render/deck.ts`, `ui/port.ts`, `ui/hud.ts`; they want `s.ship.plan`.
 
 ## §152. The Sumpter's plan
 *Built 2026-12-06, item 3 of the ships' checklist. SPEC 8.9.1, 8.1.*

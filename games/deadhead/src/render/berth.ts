@@ -189,8 +189,8 @@ function ramp(ctx: Ctx, h: BerthHit, S: number, hot: boolean): void {
   ctx.strokeRect(h.x + 0.5, h.y + 0.5, h.w - 1, h.h - 1);
 }
 
-/** A class's shape from above for a ship alongside: every square any deck shows, the squares her top deck shows, and her collar's mouth. */
-interface Shape {
+/** A class's shape from above for a ship alongside (and on a survey sheet): every square any deck shows, the squares her top deck shows, and her collar's mouth. */
+export interface Shape {
   cells: { x: number; y: number; top: boolean }[];
   /** The outline: each side of a square with nothing beyond it, as a line in tiles. */
   edges: [number, number, number, number][];
@@ -199,7 +199,7 @@ interface Shape {
 
 const SHAPES: Record<string, Shape | null> = {};
 
-function shapeOf(cls: string): Shape | null {
+export function shapeOf(cls: string): Shape | null {
   if (cls in SHAPES) return SHAPES[cls]!;
   const plan = getPlan(cls);
   const f = collar(plan);

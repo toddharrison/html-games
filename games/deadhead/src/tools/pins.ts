@@ -42,6 +42,12 @@ export const PINS = {
   border: 'tour-2',
   /** A government's authority at the start port: an inspection at the berth. */
   customs: 'stand-1',
+  /** On Open Sky's form, a hull of another class lying at the start port whose bill she can sign, and hulls on lots in reach: the board, a survey, the bill, the trade signed. */
+  trade: 'tour-2',
+  /** On the preset form, a hull lying at the start port whose bill stands in red on two lines or more. */
+  tradeRed: 'tour-1',
+  /** On Open Sky's form, the first job handed over, a buyer for her where the board is read, there or in reach: selling up. */
+  sellUp: 'tour-2',
   /** The smuggler bot is offered a load too big for her compartments at the start, and takes none in 60 days. */
   smugglerLeaves: 'bot-4',
   /** The smuggler bot runs a load that fits, unseen, in 60 days. */

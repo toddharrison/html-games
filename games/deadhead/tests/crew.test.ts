@@ -493,7 +493,7 @@ describe('banter (SPEC 12.6)', () => {
 
 describe('saves with crew', () => {
   it('schema 23; a crewed run round-trips', () => {
-    expect(SCHEMA).toBe(27);
+    expect(SCHEMA).toBe(28);
     const s = crewed('save-crew', 2);
     const back = decodeSave(encodeSave(s, [], '0.1.0'));
     expect(back.ok && hashValue(back.state)).toBe(hashValue(s));

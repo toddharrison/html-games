@@ -3,13 +3,13 @@
 // start; each value cites the entries behind it. Then the checks a sector must pass.
 
 import { GOODS, HARD_GROUND_USES, INDUSTRIES, POPULATION_USES } from '../../content/goods.ts';
-import { OWNER_WEAR, PART_AGEING, POLITY_KINDS, SHIP_PRICE, START_HULL } from '../../content/sector.ts';
-import { OWN_CLASSES, type OwnClass } from '../../content/ships/classes.ts';
+import { OWNER_WEAR, PART_AGEING, POLITY_KINDS, START_HULL, USED_BOOK } from '../../content/sector.ts';
+import { CLASSES, OWN_CLASSES, type OwnClass } from '../../content/ships/classes.ts';
 import { COMPONENTS } from '../../content/ships/components.ts';
 import { FIRST_JOB } from '../../content/tutorial.ts';
 import { clamp } from '../math.ts';
 import { distances } from './places.ts';
-import type { Government, Port, Sector, Start } from './types.ts';
+import type { Government, Port, Sector, ShipOfNote, Start } from './types.ts';
 import { hasTrait, holdings, hops, livingPlaces, livingPolities, ref, routeDays, sizeOf, type World } from './world.ts';
 
 /** Every component (SPEC 8.3), in id order. The history marks only its eight; the rest age at their own rates. */
@@ -110,16 +110,72 @@ export function ports(w: World): Port[] {
   });
 }
 
+/** A used hull's book price (SPEC 8.10, 8.11, Q77): the price on a lender's books for her class, a share of her price new. */
+export function bookPrice(cls: OwnClass): number {
+  const { part, of, round } = USED_BOOK;
+  return Math.floor((CLASSES[cls].price * part + Math.floor((of * round) / 2)) / (of * round)) * round;
+}
+
 /**
- * What a lender asks for a hull outside the usual years (SPEC 8.11): the price on its books, up or down by her
- * parts' mean condition against a usual hull's, in whole steps.
+ * What a hull is priced at by her survey (SPEC 8.11): her class's book price, up or down a share of it for each
+ * point of her parts' mean condition against a usual hull's, in whole steps, within the book's bounds.
  */
-export function surveyPrice(parts: readonly { condition: number }[]): number {
+export function surveyPrice(parts: readonly { condition: number }[], cls: OwnClass): number {
   const mean = Math.floor(parts.reduce((n, p) => n + p.condition, 0) / Math.max(1, parts.length));
-  const { usual, perPoint, round, least, most } = START_HULL;
-  const asked = SHIP_PRICE + (mean - usual) * perPoint;
-  const stepped = Math.floor((asked + Math.floor(round / 2)) / round) * round;
-  return clamp(stepped, Math.floor((SHIP_PRICE * least) / 100), Math.floor((SHIP_PRICE * most) / 100));
+  const { usual, pointPercent, round, least, most } = START_HULL;
+  const book = bookPrice(cls);
+  // In hundredths of a mark, so a share of the book rounds once, at the step.
+  const asked = book * (100 + (mean - usual) * pointPercent);
+  const stepped = Math.floor((asked + 50 * round) / (100 * round)) * round;
+  return clamp(stepped, Math.ceil((book * least) / (100 * round)) * round, Math.floor((book * most) / (100 * round)) * round);
+}
+
+/** Of the usual years (SPEC 8.11): a lender asks its book price for such a hull, and prices any other by her survey. */
+export function usualYears(years: number): boolean {
+  return years >= START_HULL.youngest && years <= START_HULL.oldest;
+}
+
+/**
+ * Her parts from her past in `year` (SPEC 8.11): age wears all of them; damage costs a part condition and ceiling;
+ * a refit or a salvaged part gives some back.
+ */
+export function partsOf(s: Sector, sh: ShipOfNote, year: number): Start['parts'] {
+  const age = year - sh.built;
+  // Owners who had her and never paid for a refit each took a little off everything.
+  const skimped = sh.owners.filter((o, i) => {
+    const until = sh.owners[i + 1]?.from ?? year;
+    return !sh.marks.some((m) => m.kind !== 'damage' && s.chronicle[m.entry]!.year >= o.from && s.chronicle[m.entry]!.year <= until);
+  });
+  return PARTS.map((id) => {
+    let condition = clamp(88 - Math.floor((age * PART_AGEING[id]!) / 10) - skimped.length * OWNER_WEAR, 40, 88);
+    let ceiling = clamp(98 - Math.floor((age * PART_AGEING[id]!) / 20), 70, 98);
+    const causes = [sh.entry, ...skimped.map((o) => o.entry)];
+    for (const m of sh.marks) {
+      if (m.part !== id) continue;
+      causes.push(m.entry);
+      if (m.kind === 'damage') {
+        condition -= 9;
+        ceiling -= 5;
+      } else if (m.kind === 'refit') {
+        condition += 12;
+      } else {
+        condition += 8;
+        ceiling -= 3;
+      }
+    }
+    ceiling = clamp(ceiling, 55, 98);
+    return { id, condition: clamp(condition, 30, ceiling), ceiling, causes };
+  });
+}
+
+/** How a hull came to the lender who holds her (SPEC 8.11): the entry, and what it was. */
+export function howOf(s: Sector, sh: ShipOfNote): { how: Start['how']; howEntry: number } {
+  const held = sh.owners[sh.owners.length - 1]!;
+  const kind = s.chronicle[held.entry]!.kind;
+  // Bought off a government's lists (SPEC 8.9.1): the purchase cites her striking off.
+  const struck = kind === 'bought' && s.chronicle[held.entry]!.causes.some((c) => s.chronicle[c]!.kind.startsWith('surplus.'));
+  const how: Start['how'] = struck ? 'surplus' : kind === 'repossessed' ? 'repossessed' : kind === 'auctioned' ? 'auctioned' : kind === 'surrendered' ? 'surrendered' : kind === 'bought' ? 'bought' : 'inherited';
+  return { how, howEntry: held.entry };
 }
 
 /**
@@ -140,46 +196,14 @@ export function findStart(w: World, relaxed: boolean, cls: OwnClass = 'dray'): S
   if (!cands.length) return null;
   // A lender offers a hull of middling years where it has one (SPEC 8.11): worn, not new and not worn out. Of
   // those, or of all it has if there is none, the one most lately come into its hands.
-  const usual = cands.filter((x) => w.year - x.built >= START_HULL.youngest && w.year - x.built <= START_HULL.oldest);
+  const usual = cands.filter((x) => usualYears(w.year - x.built));
   const pool = usual.length ? usual : cands;
   pool.sort((a, b) => b.owners[b.owners.length - 1]!.from - a.owners[a.owners.length - 1]!.from || a.id - b.id);
   const sh = pool[0]!;
-  const held = sh.owners[sh.owners.length - 1]!;
-  const kind = s.chronicle[held.entry]!.kind;
-  // Bought off a government's lists (SPEC 8.9.1): the purchase cites her striking off.
-  const struck = kind === 'bought' && s.chronicle[held.entry]!.causes.some((c) => s.chronicle[c]!.kind.startsWith('surplus.'));
-  const how: Start['how'] = struck ? 'surplus' : kind === 'repossessed' ? 'repossessed' : kind === 'auctioned' ? 'auctioned' : kind === 'surrendered' ? 'surrendered' : kind === 'bought' ? 'bought' : 'inherited';
-  // Her parts from her past: age wears all of them; damage costs a part condition and ceiling; a refit
-  // or a salvaged part gives some back (SPEC 8.11).
-  const age = w.year - sh.built;
-  // Owners who had her and never paid for a refit each took a little off everything.
-  const skimped = sh.owners.filter((o, i) => {
-    const until = sh.owners[i + 1]?.from ?? w.year;
-    return !sh.marks.some((m) => m.kind !== 'damage' && w.s.chronicle[m.entry]!.year >= o.from && w.s.chronicle[m.entry]!.year <= until);
-  });
-  const parts = PARTS.map((id) => {
-    let condition = clamp(88 - Math.floor((age * PART_AGEING[id]!) / 10) - skimped.length * OWNER_WEAR, 40, 88);
-    let ceiling = clamp(98 - Math.floor((age * PART_AGEING[id]!) / 20), 70, 98);
-    const causes = [sh.entry, ...skimped.map((o) => o.entry)];
-    for (const m of sh.marks) {
-      if (m.part !== id) continue;
-      causes.push(m.entry);
-      if (m.kind === 'damage') {
-        condition -= 9;
-        ceiling -= 5;
-      } else if (m.kind === 'refit') {
-        condition += 12;
-      } else {
-        condition += 8;
-        ceiling -= 3;
-      }
-    }
-    ceiling = clamp(ceiling, 55, 98);
-    return { id, condition: clamp(condition, 30, ceiling), ceiling, causes };
-  });
-  // A hull of the usual years goes at the price on the lender's books; another is priced by her survey (SPEC 8.11).
-  const price = usual.length ? SHIP_PRICE : surveyPrice(parts);
-  return { port: sh.at, lender: Number(sh.owner.slice(2)), ship: sh.id, howEntry: held.entry, how, parts, price };
+  const parts = partsOf(s, sh, w.year);
+  const price = usual.length ? bookPrice(cls) : surveyPrice(parts, cls);
+  const { how, howEntry } = howOf(s, sh);
+  return { port: sh.at, lender: Number(sh.owner.slice(2)), ship: sh.id, howEntry, how, parts, price };
 }
 
 /** Does the sector stand as the setup asked at the start (SPEC 4.5, 5.9)? */

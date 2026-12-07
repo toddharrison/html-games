@@ -76,6 +76,7 @@ Signing leads to the generation screen (SPEC 5.2.8). The run then starts docked 
 | Dead | The captain dies (SPEC 11.5) |
 | Repossessed | Three missed payments (Free and Clear only, SPEC 7.3) |
 | Put away | A long sentence (SPEC 13.6) |
+| Sold up | She sells her ship at a yard or a lot and goes ashore, every debt paid out of it (SPEC 8.10; provisional, Q99) |
 
 Every ending shows the **epitaph** (SPEC 14.4) and writes the legacy record (SPEC 16).
 

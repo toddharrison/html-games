@@ -3,11 +3,13 @@
 
 import { planOf } from '../sim/plans.ts';
 import { sayIn } from './words.ts';
-import { SHIP_PRICE } from '../content/sector.ts';
+import type { OwnClass } from '../content/ships/classes.ts';
 import { say } from '../content/text/text.ts';
 import { band } from '../sim/ship.ts';
+import { bookPrice } from '../sim/sector/present.ts';
 import { life, nameAt, tell } from '../sim/sector/tell.ts';
 import type { GameState } from '../sim/state.ts';
+import { dateText } from './port.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -42,13 +44,26 @@ export function createLogbook(host: HTMLElement): Logbook {
     page.replaceChildren();
     const sale = el('div', 'bill', page);
     el('h2', '', sale, say('lb.sale'));
-    el('p', '', sale, say('lb.saleText', {
-      year: s.year, org: nameAt(sec, `#o${st.lender}`), person: nameAt(sec, `#p${captain}`), ship: s.ship.name, built: ship.built,
+    const sold = {
+      org: nameAt(sec, `#o${st.lender}`), person: nameAt(sec, `#p${captain}`), ship: s.ship.name, cls: say(`class.${ship.cls}`), built: ship.built,
       yard: ship.yard >= 0 ? nameAt(sec, `#l${ship.yard}`) : say('alm.yardBeyond'), price: st.price.toLocaleString('en-GB'),
-    }));
-    if (st.price !== SHIP_PRICE) el('p', '', sale, say(st.price > SHIP_PRICE ? 'lb.priced.up' : 'lb.priced.down', { usual: SHIP_PRICE.toLocaleString('en-GB') }));
-    const prev = ship.owners.filter((o) => !o.ref.startsWith('#o') || sec.orgs[Number(o.ref.slice(2))]!.kind !== 'lender');
-    const before = prev.length >= 2 ? prev[prev.length - 2]! : prev[0];
+    };
+    // A hull got by trade (SPEC 8.10): the trade's date and price, and what she gave for her.
+    if (st.t !== undefined) {
+      el('p', '', sale, say('broker.lb.sale', { ...sold, date: dateText(s, st.t) }));
+      if (st.gave) {
+        const by = st.gave.by.startsWith('#l') ? say('broker.yardAt', { place: nameAt(sec, st.gave.by) }) : nameAt(sec, st.gave.by);
+        el('p', '', sale, say('broker.lb.gave', { gave: nameAt(sec, `#s${st.gave.ship}`), by, fetched: st.gave.fetched.toLocaleString('en-GB') }));
+      }
+    } else el('p', '', sale, say('lb.saleText', { ...sold, year: s.year }));
+    const book = bookPrice(ship.cls as OwnClass);
+    if (st.price !== book) el('p', '', sale, say(st.price > book ? 'lb.priced.up' : 'lb.priced.down', { usual: book.toLocaleString('en-GB') }));
+    // How she came to the seller (`st.how`, from the entry `st.howEntry` that put her on its lot): the last owner
+    // before that who wasn't a lender. A hull got by trade was the lot's until the captain's purchase; one she
+    // sold and bought back names the captain herself.
+    const held = ship.owners.findIndex((o) => o.entry === st.howEntry);
+    const prev = ship.owners.slice(0, held < 0 ? ship.owners.length - 1 : held).filter((o) => !o.ref.startsWith('#o') || sec.orgs[Number(o.ref.slice(2))]!.kind !== 'lender');
+    const before = prev[prev.length - 1];
     if (before) el('p', '', sale, say(`lb.how.${st.how}`, { owner: nameAt(sec, before.ref, sec.chronicle[before.entry]!.year) }));
     const sum = el('div', 'summary', page);
     el('h2', '', sum, say('lb.summary'));

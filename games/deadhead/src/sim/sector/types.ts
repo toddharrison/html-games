@@ -9,6 +9,7 @@ import type { RegionKind, StarClass } from '../../content/sky.ts';
 import type { ComponentId } from '../../content/ships/format.ts';
 import type { IndustryKind } from '../../content/goods.ts';
 import type { GovClass, OwnClass, TradeClass } from '../../content/ships/classes.ts';
+import type { GameState } from '../state.ts';
 
 export type Fame = 0 | 1 | 2 | 3;
 
@@ -448,6 +449,21 @@ export interface ShipOfNote {
   lastRefit: number;
   /** The entry behind her owner's bad years (a raid, a blockade, an accident), or -1. */
   trouble: number;
+  /** Her state as she left a captain's hands in the ship trade (SPEC 8.10); absent until she is sold. */
+  kept?: KeptHull;
+}
+
+/** A hull as she was sold (SPEC 8.10): what a captain left of her, read when she is surveyed or flown again. */
+export interface KeptHull {
+  /** Her own deck plan; absent, her class's drawing (SPEC 8.12). */
+  decks?: GameState['ship']['decks'];
+  /** Where a refit cut a bulkhead out. */
+  seams?: GameState['ship']['seams'];
+  components?: GameState['ship']['components'];
+  /** Her hidden compartments (SPEC 13.7). */
+  compartments?: GameState['ship']['compartments'];
+  /** Things left aboard and not yet found (SPEC 8.11). */
+  finds?: GameState['ship']['finds'];
 }
 
 /** What the present makes of a polity: a government (SPEC 5.3). Every value cites its entries. */
@@ -494,6 +510,10 @@ export interface Start {
   parts: { id: ComponentId; condition: number; ceiling: number; causes: number[] }[];
   /** The price on the bill of sale, in marks. */
   price: number;
+  /** The game time of the trade that made her the captain's (SPEC 8.10); absent for the run's opening hull. */
+  t?: number;
+  /** The hull she gave in part exchange (a ship id), what it fetched in marks, and who took it (a reference as in `Ending.by`). */
+  gave?: { ship: number; fetched: number; by: string };
 }
 
 export interface Sector {

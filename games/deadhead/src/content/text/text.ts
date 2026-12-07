@@ -26,6 +26,9 @@ import { SKY_TEXT } from './sky.ts';
 import { FLEET_TEXT } from './fleet.ts';
 import { CARDS_TEXT } from './cards.ts';
 import { DISTRESS_TEXT } from './distress.ts';
+import { TABLE_TEXT } from './table.ts';
+import { SHIP_TRADE_TEXT } from './shipTrade.ts';
+import { BROKER_TEXT } from './broker.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
@@ -49,6 +52,9 @@ export const TEXT: Record<string, string> = {
   ...FLEET_TEXT,
   ...CARDS_TEXT,
   ...DISTRESS_TEXT,
+  ...TABLE_TEXT,
+  ...SHIP_TRADE_TEXT,
+  ...BROKER_TEXT,
 
   // The game.
   'game.title': "Don't Be a Deadhead",

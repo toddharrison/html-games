@@ -17,11 +17,11 @@ import { emptyTally } from './money.ts';
 import { makeBoard } from './jobs.ts';
 import { freshXp } from './body.ts';
 import { captainBackground, makeHall } from './crew.ts';
-import { getPlan, ownPlan } from './plans.ts';
+import { getPlan, ownPlan, planOf, setPlan } from './plans.ts';
 import { makeStreams } from './rng.ts';
 import { arrive } from './sector/arrival.ts';
 import { generateSector } from './sector/generate.ts';
-import type { Sector } from './sector/types.ts';
+import type { Sector, Start } from './sector/types.ts';
 import { nameOf } from './sector/world.ts';
 import { presetSetup, setupCode, withHelp, type Setup } from './setup.ts';
 import { signFirstJob } from './firstJob.ts';
@@ -33,7 +33,7 @@ import { rumourDay } from './rumours.ts';
 import { RUMOUR } from '../content/living.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 27;
+export const SCHEMA = 28;
 
 export const CAPTAIN = 1;
 
@@ -82,6 +82,16 @@ export function newGame(from: Setup | string, given?: Sector): GameState {
   return s;
 }
 
+/** A hull's components from a start's parts (SPEC 8.3, 8.11): each at its condition and ceiling, nothing wrong yet. */
+export function componentsOf(parts: Start['parts']): ComponentState[] {
+  return [...parts]
+    .sort((a, b) => (a.id < b.id ? -1 : 1))
+    .map((p) => ({
+      id: p.id as ComponentId, condition: p.condition * CONDITION_POINT, ceiling: p.ceiling * CONDITION_POINT, fault: null, tell: null, patches: 0,
+      grade: 'used', jury: -1, juryKind: '', quirks: [],
+    }));
+}
+
 function makeGame(setup: Setup, given?: Sector): GameState {
   const sector: Sector = given ? (JSON.parse(JSON.stringify(given)) as Sector) : sectorFor(setup);
   const rng = makeStreams(setup.seed);
@@ -95,13 +105,8 @@ function makeGame(setup: Setup, given?: Sector): GameState {
   sector.start = st;
   const note = arrive(sector, setup, rng.names, rng.history);
   const start = st;
-  const plan = getPlan(cls);
-  const components: ComponentState[] = [...st.parts]
-    .sort((a, b) => (a.id < b.id ? -1 : 1))
-    .map((p) => ({
-      id: p.id as ComponentId, condition: p.condition * CONDITION_POINT, ceiling: p.ceiling * CONDITION_POINT, fault: null, tell: null, patches: 0,
-      grade: 'used', jury: -1, juryKind: '', quirks: [],
-    }));
+  let plan = getPlan(cls);
+  const components = componentsOf(st.parts);
   const skills = {} as Record<Skill, number>;
   const bg = BACKGROUNDS[setup.applicant.background] as Partial<Record<Skill, number>>;
   for (const k of SKILLS) skills[k] = bg[k] ?? 0;
@@ -197,6 +202,16 @@ function makeGame(setup: Setup, given?: Sector): GameState {
     saveMarks: 0,
     nextId: 1,
   };
+  // Her own plan, if her record keeps one (Q89: a captain before refitted her), through its checks; then hers.
+  const kept = ship.kept;
+  delete ship.kept;
+  if (kept?.decks) {
+    setPlan(s, kept.decks);
+    if (kept.seams) s.ship.seams = kept.seams;
+    plan = planOf(s);
+    s.people[0]!.at = { ...plan.start };
+    s.air = plan.rooms.map(() => 100 * AIR_POINT);
+  }
   // The markets open as trade has left them, the first contract is signed with the papers, and the first
   // board is up (SPEC 4.5, 6.2, 7.1).
   giveQuirks(s);

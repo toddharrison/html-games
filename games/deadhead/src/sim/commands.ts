@@ -34,6 +34,7 @@ import { index, inside, isOutside, tileAt, type Plan } from './deck.ts';
 import { douseSpot, fireAt } from './hazards.ts';
 import { workFixture } from './upkeep.ts';
 import { refit } from './refit.ts';
+import { buyShip, sellUp } from './shipTrade.ts';
 import { buyMedical, buySpares, yardWork } from './yard.ts';
 import { endContract, sack, signContract, takeMail } from './mail.ts';
 import { addLog } from './log.ts';
@@ -521,6 +522,10 @@ function apply(s: GameState, cmd: Command): boolean {
       return inPort(s) && isPart(cmd.component) && (cmd.job === 'repair' || cmd.job === 'bringUp' || cmd.job === 'overhaul') && yardWork(s, cmd.job, cmd.component);
     case 'refit':
       return inPort(s) && refit(s, cmd.changes);
+    case 'buyShip':
+      return inPort(s) && Number.isInteger(cmd.ship) && Number.isInteger(cmd.more) && cmd.more >= 0 && buyShip(s, cmd.ship, cmd.more);
+    case 'sellUp':
+      return inPort(s) && sellUp(s);
     case 'standDown': {
       // Standing a hand down ends their order: back to the watch bill, or their post (SPEC 9.4).
       const p = s.people.find((q) => q.id === cmd.who);

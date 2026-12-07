@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { FLEET } from '../src/content/fleet.ts';
-import { TRADE_CLASSES } from '../src/content/ships/classes.ts';
+import { SHIP_PRICE } from '../src/content/sector.ts';
+import { CLASSES, OWN_CLASSES, TRADE_CLASSES } from '../src/content/ships/classes.ts';
 import { DAY } from '../src/content/tuning.ts';
 import { callTow } from '../src/sim/adrift.ts';
 import { cargoTons, holdTakes, shipClass } from '../src/sim/course.ts';
@@ -12,8 +13,8 @@ import { takeRefused } from '../src/sim/jobs.ts';
 import { sackRoom } from '../src/sim/mail.ts';
 import { marketDay } from '../src/sim/market.ts';
 import { newGame, sectorFor } from '../src/sim/newGame.ts';
-import { heldForHer, startFor } from '../src/sim/sector/present.ts';
-import { presetSetup, withHelp } from '../src/sim/setup.ts';
+import { bookPrice, heldForHer, startFor, surveyPrice, usualYears } from '../src/sim/sector/present.ts';
+import { openSkySetup, presetSetup, withHelp } from '../src/sim/setup.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { buyRefused } from '../src/sim/trade.ts';
 import { PINS } from '../src/tools/pins.ts';
@@ -168,3 +169,62 @@ describe('hers from the form (SPEC 4.5, 8.9.1)', () => {
     expect(holdTakes(dray, 'mail')).toBe(true);
   });
 });
+
+// Q77: the first hull is priced by her class, and the form's mortgage is on her class's price.
+describe('the first hull priced by her class (SPEC 8.10, 8.11, Q77)', () => {
+  it('a used hull\'s book is five sixths of her class\'s price new, to the nearest 500', () => {
+    expect(bookPrice('dray')).toBe(SHIP_PRICE);
+    const books = Object.fromEntries(OWN_CLASSES.map((cls) => [cls, bookPrice(cls)]));
+    expect(books).toEqual({
+      whippet: 58500, dray: 100000, bullock: 175000, sumpter: 133500, hackney: 125000,
+      tun: 141500, mule: 91500, cutter: 150000, mastiff: 216500, palfrey: 125000,
+    });
+    for (const cls of OWN_CLASSES) {
+      expect(books[cls]! % 500, cls).toBe(0);
+      expect(Math.abs(books[cls]! - (CLASSES[cls].price * 5) / 6), cls).toBeLessThanOrEqual(250);
+    }
+  });
+
+  it('the form prices her hull by her class: the book for the usual years, her survey otherwise; the mortgage on it', { timeout: 120_000 }, () => {
+    let classes = 0;
+    for (const pin of [PINS.everyClass, PINS.surplus]) {
+      const sec = sectorFor(presetSetup(pin));
+      for (const cls of OWN_CLASSES) {
+        const st = startFor(sec, cls);
+        if (!st) continue;
+        classes++;
+        const years = sec.year - sec.ships[st.ship]!.built;
+        expect(st.price, `${pin} ${cls}`).toBe(usualYears(years) ? bookPrice(cls) : surveyPrice(st.parts, cls));
+        const form = (mode: 'free' | 'openSky', mortgage: 'usual' | 'crushing') => {
+          const setup = mode === 'openSky' ? openSkySetup(pin) : presetSetup(pin);
+          setup.applicant.shipClass = cls;
+          setup.terms.mortgage = mortgage;
+          return newGame(setup);
+        };
+        const s = form('free', 'usual');
+        expect(s.ship.plan).toBe(cls);
+        expect(s.sector.start!.price).toBe(st.price);
+        expect(s.debt.principal, `${pin} ${cls}`).toBe(st.price);
+        // Open Sky's half, a crushing mortgage's half as much again: on a few classes, as the terms are one rule.
+        if (pin !== PINS.everyClass || !['whippet', 'bullock', 'cutter'].includes(cls)) continue;
+        expect(form('openSky', 'usual').debt.principal, `${pin} ${cls} open sky`).toBe(Math.floor(st.price / 2));
+        expect(form('free', 'crushing').debt.principal, `${pin} ${cls} crushing`).toBe(Math.floor((st.price * 3) / 2));
+      }
+    }
+    // Every class is offered on one pin or the other.
+    expect(classes).toBeGreaterThanOrEqual(OWN_CLASSES.length);
+  });
+
+  it('a Dray\'s start is as it was: 100,000 at the usual years, else 1,000 a point from 72 between 60,000 and 130,000', { timeout: 60_000 }, () => {
+    for (let i = 1; i <= 8; i++) {
+      const s = newGame(`bot-${i}`);
+      const st = s.sector.start!;
+      const years = s.sector.year - s.sector.ships[st.ship]!.built;
+      const mean = Math.floor(st.parts.reduce((n, p) => n + p.condition, 0) / st.parts.length);
+      const was = usualYears(years) ? 100000 : Math.min(130000, Math.max(60000, 100000 + (mean - 72) * 1000));
+      expect(st.price, `bot-${i}`).toBe(was);
+      expect(s.debt.principal, `bot-${i}`).toBe(was);
+    }
+  });
+});
+

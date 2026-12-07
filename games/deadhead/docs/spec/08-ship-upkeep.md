@@ -33,7 +33,7 @@ Part of [08-ship.md](08-ship.md): what M3 settled for 8.3-8.11 (provisional, SPE
 
 ## 8.10a Yards and spares
 - A port with a shipyard: repair (120 × difficulty + a used part, 3 h), bring up to the ceiling (25 a point, 5 an hour), overhaul (400 + 60 a point of ceiling under 95; a day and an hour a point): paid, done, and she is held until the hours pass. Spares at a yard: new 450, used 200, salvaged 70; at any dock office's chandler, used and salvaged at +20%. Racks: 4 / 8 / 14 by class.
-- Ships are not yet bought or sold at a yard (SPEC 8.10; Q30).
+- Ships are traded at a yard or a lot since 2026-12-07 (SPEC 8.10; FEATURES §164).
 
 ## 8.9a Classes
 - The form's Applicant part chooses the class. A sector with no hull of that class in a lender's hands gives the Dray, saying so.

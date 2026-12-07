@@ -32,7 +32,7 @@ export function openRegister(host: HTMLElement, legacy: Legacy, on: { close(): v
     const row = el('div', 'register-row', page);
     el('div', `register-stamp ${r.ending}`, row, say(`end.${r.ending}`));
     el('div', 'register-name', row, say('register.line', { captain: r.captain, ship: r.ship, cls: say(`class.${r.cls}`), year: r.year, days: r.days }));
-    el('div', 'note', row, say('register.sub', { mode: say(`mode.${r.mode}`), background: say(`background.${r.background}`), trips: r.trips, jobs: r.jobs, custom: r.custom ? say('register.custom') : '', fate: say(`register.fate.${r.fate}`) }));
+    el('div', 'note', row, say('register.sub', { mode: say(`mode.${r.mode}`), background: say(`background.${r.background}`), trips: r.trips, jobs: r.jobs, custom: r.custom ? say('register.custom') : '', fate: say(r.to?.yard ? 'register.fate.sold.yard' : `register.fate.${r.fate}`, { to: r.to?.name ?? '' }) }));
     if (r.epitaph[0]) el('div', 'pencil', row, r.epitaph[0]);
     if (r.hands.length) el('div', 'note', row, say('register.hands', { hands: r.hands.join(', ') }));
     if (r.unlocked.length) el('div', 'pencil', row, say('register.earned', { list: r.unlocked.map((u) => say(`unlock.${u}`)).join('; ') }));

@@ -56,6 +56,8 @@ export function epitaph(s: GameState): LogLine[] {
   for (const d of s.deaths) if (d.role === 'crew') line('epitaph.crew.dead', { person: `#p${d.note}`, cause: `@cause.${d.cause}`, year: yearOf(s, d.t), ...wantSlots(d.crew?.want, d.crew?.saved ?? 0) });
   for (const p of s.people) if (p.crew) line(p.crew.want.sum > 0 ? 'epitaph.crew.saving' : 'epitaph.crew.stayed', { person: `#p${p.note}`, ...wantSlots(p.crew.want, p.crew.saved) });
   for (const f of s.former) line(`epitaph.crew.${f.how ?? 'quit'}`, { person: `#p${f.hand.note}`, place: `#l${f.place}`, grudge: f.grudge ? '@epitaph.grudge' : '', ...wantSlots(f.want, f.saved ?? 0) });
-  line(`epitaph.ship.${e.kind}`, { ship: `#s${s.ship.note}`, lender: `#o${s.debt.lender}` });
+  // Sold up: who took her, a lender or the yard where she was sold.
+  const by: Record<string, string> = e.kind === 'sold' && e.by ? { by: e.by.startsWith('#l') ? '@broker.yardAt' : e.by, place: e.by } : {};
+  line(`epitaph.ship.${e.kind}`, { ship: `#s${s.ship.note}`, lender: `#o${s.debt.lender}`, ...by });
   return out;
 }

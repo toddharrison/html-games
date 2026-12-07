@@ -184,6 +184,7 @@ export const STORY = {
     'landing.company': 'landing', 'landing.congregation': 'landing', 'landing.compact': 'landing', 'landing.house': 'landing',
     // M5b (SPEC 16.3): an earlier run's captain, written into the chronicle when the sector rolls on.
     'captain.free': 'captain', 'captain.repossessed': 'captain', 'captain.sentenced': 'captain', 'captain.dead': 'captain',
+    'captain.sold': 'captain', 'captain.sold.yard': 'captain',
   } as Record<string, string>,
   /** The number a tale turns on (ships in a fight, hands lost, settlers, runs), by the steps of telling (0-3). */
   numbers: { battle: [4, 9, 20, 60], lost: [8, 20, 45, 120], blockade: [1, 3, 7, 12], taken: [200, 600, 2000, 10000], deserted: [1, 2, 5, 9], landing: [1, 2, 3, 6], captain: [10, 30, 90, 400] } as Record<string, readonly number[]>,

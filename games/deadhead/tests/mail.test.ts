@@ -34,7 +34,7 @@ import { PINS } from '../src/tools/pins.ts';
 describe('the mail: state and posts', () => {
   it('a new run has its own stream, schema 23, and nothing of hers in the mail yet', () => {
     const s = newGame('mail-1');
-    expect(SCHEMA).toBe(27);
+    expect(SCHEMA).toBe(28);
     expect(STREAMS).toContain('mail');
     expect(s.ship.mail).toEqual([]);
     expect(s.mailContracts).toEqual([]);

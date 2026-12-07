@@ -223,6 +223,9 @@ export const PIN_RULES: Record<Pin, PinRule> = {
       return across ? null : 'no two post offices in reach under different governments';
     },
   },
+  trade: { from: 'tour', first: 'scene', holds: (seed) => scenePlays('lots', seed) ?? scenePlays('survey', seed) ?? scenePlays('bill', seed) ?? scenePlays('traded', seed) },
+  tradeRed: { from: 'tour', first: 'trade', holds: (seed) => scenePlays('redbill', seed) },
+  sellUp: { from: 'tour', first: 'trade', holds: (seed) => scenePlays('sellup', seed) ?? scenePlays('sold', seed) },
   customs: { from: 'stand', holds: (seed) => (authorityHere(newGame(seed)) ? null : 'no government\'s authority at the start') },
   smugglerLeaves: {
     from: 'bot',

@@ -26,7 +26,7 @@ export function sparePrice(s: GameState, g: Grade): number {
 }
 
 export function rackRoom(s: GameState): number {
-  return RACKS[s.setup.applicant.shipClass] - GRADES.reduce((n, g) => n + s.ship.spares[g], 0);
+  return RACKS[s.ship.plan as keyof typeof RACKS] - GRADES.reduce((n, g) => n + s.ship.spares[g], 0);
 }
 
 export function buySpares(s: GameState, g: Grade, n: number): boolean {
@@ -40,7 +40,7 @@ export function buySpares(s: GameState, g: Grade, n: number): boolean {
 
 /** Room left in the medicine cabinet, in packs (SPEC 8.7). */
 export function cabinetRoom(s: GameState): number {
-  return MEDICAL.room[s.setup.applicant.shipClass] - s.ship.medical;
+  return MEDICAL.room[s.ship.plan as keyof typeof MEDICAL.room] - s.ship.medical;
 }
 
 /** Medical stores from the dock office (SPEC 6.6, 8.7): any port, a pack at a time. */

@@ -10,10 +10,10 @@
 // game can be looked at in seconds. Lapses run at the dev panel's 6 h a second.
 //
 //   npm run tour [-- <section...>] [--changed [--threshold P]] [--out dir]
-//     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble sector legacy mail sky fleet
+//     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble sector legacy mail sky fleet trade
 //     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
 //       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
-//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector; PIRATE_SEED, SKY_SEED, and RAID_SEED the pirates', the sky's, and the raids' (each the pin in src/tools/pins.ts by default); the distress scenes play on their pins.
+//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector; PIRATE_SEED, SKY_SEED, and RAID_SEED the pirates', the sky's, and the raids' (each the pin in src/tools/pins.ts by default); the distress and the ship trade's scenes play on their pins.
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -661,6 +661,9 @@ const SECTIONS = [
       // A refit (SPEC 8.12): the quarters made a hold, and the seam where a bulkhead came out.
       await scene('refit');
       await shot('refit');
+      // The drawing table (SPEC 8.12): a refit pencilled and not signed, two lines in red pencil.
+      await scene('drawing');
+      await shot('drawing');
       await scene('adrift');
       await shot('adrift');
       // What is heard (SPEC 18.5): the same seed renders the same samples.
@@ -1098,6 +1101,45 @@ const SECTIONS = [
       await b.evaluate("[...document.querySelectorAll('button')].find((x) => x.textContent === 'Not now' && x.offsetParent)?.click()");
       await shot('distress-lure');
       console.log(`lure: ${await state("JSON.stringify(s.scope.contacts.map((c) => [c.kind, Math.round(c.range / 1000) + ' km']))")}`);
+    },
+  },
+  {
+    // The ship trade (SPEC 8.10): the broker's list on the Yard tab, a hull's survey, a bill she can sign and its
+    // reckoning, a bill in red, aboard the other hull after the handover, the selling-up bill, and the file closed.
+    // Each from its scene on its pin: the trade's, the red bill's, and selling up's.
+    name: 'trade',
+    scene: null,
+    run: async () => {
+      const paper = (sel) => b.waitFor(`document.querySelector('.broker-overlay:not([hidden]) ${sel}')`, 10000);
+      const scrollTo = (sel) => b.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'start' })`);
+      await scene('lots', PINS.trade);
+      await scrollTo('.broker-board');
+      await shot('board');
+      console.log(`board: ${await b.evaluate("[...document.querySelectorAll('.broker-board tr.here')].length")} lying here, ${await b.evaluate("[...document.querySelectorAll('.broker-board tr.there')].length")} in reach`);
+      await scene('survey', PINS.trade);
+      await paper('.survey-sheet');
+      await shot('survey');
+      await scene('bill', PINS.trade);
+      await paper('.bill-of-sale');
+      await shot('bill');
+      await scrollTo('.bill-of-sale .reckoning');
+      await shot('bill-reckoning');
+      console.log(`bill: ${await b.evaluate("document.querySelectorAll('.bill-of-sale ul.red li').length")} in red, signable ${await b.evaluate("!document.querySelector('.bill-of-sale .sig-line button.sign').disabled")}`);
+      await scene('redbill', PINS.tradeRed);
+      await paper('.bill-of-sale');
+      await scrollTo('.bill-of-sale ul.red');
+      await shot('bill-red');
+      console.log(`red bill: ${await b.evaluate("JSON.stringify([...document.querySelectorAll('.bill-of-sale ul.red li')].map((x) => x.textContent))")}`);
+      await scene('traded', PINS.trade);
+      await shot('traded');
+      console.log(`traded: aboard ${await state('s.ship.plan')} ${await state('s.ship.name')}, gave ${await state('JSON.stringify(s.sector.start.gave)')}, owing ${await state('s.debt.principal')}, cash ${await state('s.money')}`);
+      await scene('sellup', PINS.sellUp);
+      await paper('.bill-of-sale');
+      await shot('sellup');
+      await scene('sold', PINS.sellUp);
+      await b.waitFor("document.querySelector('.file-closed')", 10000);
+      await shot('sold');
+      console.log(`sold: ${await state('JSON.stringify(s.ending)')}`);
     },
   },
 ];

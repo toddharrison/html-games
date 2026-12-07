@@ -230,11 +230,17 @@ export const SHIP_PRICE = 100000;
 
 /**
  * SPEC 8.11 (the user, 2026-12-05): the hull a lender offers. One of `youngest` to `oldest` years where it has
- * one, at the price on its books. Any other is priced by her survey: `perPoint` marks for each point her parts'
- * mean condition stands above or below `usual` (what a hull of the usual years surveys at), to the nearest
- * `round`, never under `least` or over `most` percent of the price. *(tuning)*
+ * one, at the price on its books. Any other is priced by her survey: `pointPercent` percent of her book price for
+ * each point her parts' mean condition stands above or below `usual` (what a hull of the usual years surveys
+ * at), to the nearest `round`, never under `least` or over `most` percent of the book. *(tuning)*
  */
-export const START_HULL = { youngest: 20, oldest: 45, usual: 72, perPoint: 1000, round: 500, least: 60, most: 130 };
+export const START_HULL = { youngest: 20, oldest: 45, usual: 72, pointPercent: 1, round: 500, least: 60, most: 130 };
+
+/**
+ * SPEC 8.10, 8.11 (Q77): a used hull's book price, the price on a lender's books: `part` of `of` her class's price
+ * new, to the nearest `round`. A Dray's is 100,000, a Whippet's 58,500, a Bullock's 175,000. *(tuning)*
+ */
+export const USED_BOOK = { part: 5, of: 6, round: 500 };
 
 /** Polity kinds (SPEC 5.3): what each starts with. Strictness and corruption are 0-5 before history. */
 export const POLITY_KINDS: Record<string, {

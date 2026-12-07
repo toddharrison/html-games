@@ -44,8 +44,10 @@ import { createEventSlip } from '../ui/event.ts';
 import { createNoticePaper } from '../ui/law.ts';
 import { createWayChit } from '../ui/wayChit.ts';
 import { createCardTable } from '../ui/cards.ts';
+import { createDrawingTable } from '../ui/table/table.ts';
 import { createTroublePaper } from '../ui/trouble.ts';
 import { createLoanForm } from '../ui/loan.ts';
+import { createBroker } from '../ui/broker/broker.ts';
 import { createPlanner } from '../ui/planner.ts';
 import { createPortPanel, type PortTab, dateText } from '../ui/port.ts';
 import { createSlip } from '../ui/slip.ts';
@@ -175,7 +177,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   /** The dev panel's extra speeds (dev server only): steps a second, or null for the clock's own. */
   let devRate: () => number | null = () => null;
   let stopDev = () => {};
-  const plan = planOf(session.state);
+  /** Her plan as the deck view draws it: followed when a refit or a trade changes it (`followPlan`). */
+  let plan = planOf(session.state);
   let marks = session.state.saveMarks;
   let stopLoop = () => {};
   let pendingLog = false;
@@ -280,6 +283,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
         queue.push({ c: 'readPost' });
       }
     },
+    () => drawingTable.open(session.state),
+    (paper) => broker.open(session.state, paper),
   );
   const planner = createPlanner(hud.root, (cmd) => queue.push(cmd), () => hint?.step === 'bill');
   // The desk (SPEC 18.6): the papers she keeps lie on it, picked up as loose papers over the screen.
@@ -382,6 +387,10 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       putDown: () => paperOf(item).close(),
     });
   }
+  // The yard's drawing table (SPEC 8.12), up from the yard's work sheet.
+  const drawingTable = createDrawingTable(hud.root, (cmd) => queue.push(cmd));
+  // The broker's papers (SPEC 8.10): a hull's survey and the bill of sale, over the port's papers, up from the board.
+  const broker = createBroker(hud.root, (cmd) => queue.push(cmd));
   // The application for an advance (SPEC 7.3) lies over everything while it is out, the port's papers too.
   const loanForm = createLoanForm(hud.root, (cmd) => queue.push(cmd));
   let pendingPort = false;
@@ -462,6 +471,22 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   };
   new ResizeObserver(resize).observe(hud.canvasHost);
   resize();
+  /**
+   * Her plan changed under the view: a refit out of the yard, or another hull by trade (SPEC 8.10, 8.12). The deck
+   * view is arranged for the new plan and drawn again; another hull is fitted to the screen afresh (SPEC 2.2), a
+   * refit of the same hull keeps where the camera was.
+   */
+  let hullShown = session.state.ship.note;
+  const followPlan = (s: GameState) => {
+    if (s.ship.decksKey === plan.id && s.ship.note === hullShown) return;
+    plan = planOf(s);
+    if (s.ship.note !== hullShown) {
+      hullShown = s.ship.note;
+      camera = FIT;
+      viewDirty = true;
+    }
+    resize();
+  };
   window.addEventListener('pagehide', saveViewNow);
 
   const cam = bindCamera({
@@ -478,7 +503,9 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   const input = bindInput({
     canvas,
     host: hud.canvasHost,
-    plan,
+    get plan() {
+      return plan;
+    },
     state: () => session.state,
     layout: () => layout,
     camera: cam,
@@ -525,7 +552,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       else if (k === 'almanac') almanac.isOpen() ? almanac.close() : almanac.show('places');
       else if (k === 'notebook') notebook.isOpen() ? notebook.close() : notebook.open(session.state);
       else {
-        for (const p of [course, planner, port, logbook, ledger, almanac, notebook, map, articles, packets, slip, postNote, contracts, letter]) if (p.isOpen()) {
+        for (const p of [course, planner, broker, port, logbook, ledger, almanac, notebook, map, articles, packets, slip, postNote, contracts, letter]) if (p.isOpen()) {
           p.close();
           return true;
         }
@@ -562,6 +589,7 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
     rate: () => devRate(),
     draw: (alpha) => {
       const s = session.state;
+      followPlan(s);
       // Making way, the stars go by under a still layer drawn without its space.
       const now = motionNow();
       const burn = motionOf(s).burn;
@@ -638,6 +666,8 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
       troublePaper.update(s);
       wayChit.update(s);
       cardTable.update(s);
+      drawingTable.update(s);
+      broker.update(s);
       loanForm.update(s);
       // The watch bill comes up as she casts off, and again when an incident has broken the plan (SPEC 10.3, 10.4).
       const flying = s.flight !== null;
@@ -668,10 +698,16 @@ function runScreen(root: HTMLElement, session: Session, notice: string | null, w
   if (import.meta.env.DEV) {
     void import('./dev.ts').then((dev) => {
       stopDev = dev.attachDev({
-        session, plan, version: VERSION, fresh: opening.fresh, scene: opening.scene, ui: opening.ui, host: hud.root,
+        session,
+        get plan() {
+          return plan;
+        },
+        version: VERSION, fresh: opening.fresh, scene: opening.scene, ui: opening.ui, host: hud.root,
         flush, step: stepOnce, save, canvas,
         notice: (text, w = false) => hud.notice(text, w),
         openPort: (tab) => port.open(session.state, tab),
+        openTable: (changes) => drawingTable.open(session.state, changes),
+        openBroker: (paper) => broker.open(session.state, paper),
         panel: (what) => (what === 'notebook' ? notebook.open(session.state, 'rumours') : almanac.show('governments')),
         course: (place) => {
           map.open(session.state.sector.places[place]!.system);

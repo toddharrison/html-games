@@ -54,4 +54,4 @@ Moved out of TODO.md on 2026-12-06.
 §132. The band and its tunes
 
 ## [Refits and the ship trade](features/17-refits.md)
-§162. A refit in the sim
+§162. A refit in the sim, §163. The drawing table, §164. The ship trade, §165. Selling up, and her drawing kept

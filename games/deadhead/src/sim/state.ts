@@ -1041,10 +1041,14 @@ export interface Notice {
 
 /** How the run ended (SPEC 4.6), or null. Free and Clear may fly on after its win. */
 export interface Ending {
-  kind: 'free' | 'repossessed' | 'sentenced' | 'dead';
+  /** `sold`: she sold up and left the trade (SPEC 8.10). */
+  kind: 'free' | 'repossessed' | 'sentenced' | 'dead' | 'sold';
   t: number;
   flyOn: boolean;
-  /** Who: the court that sentenced her (a reference), or how she died (a text key's tail). Absent for the others. */
+  /**
+   * Who: the court that sentenced her (a reference), how she died (a text key's tail), or who took the hull she
+   * sold up (`#o<id>` a lender, `#l<place>` a yard). Absent for the others.
+   */
   by?: string;
 }
 
@@ -1506,6 +1510,12 @@ export type Command =
   | { c: 'yard'; job: 'repair' | 'bringUp' | 'overhaul'; component: ComponentId }
   /** A refit at a yard (SPEC 8.12): the changes drawn on her plan, signed for. */
   | { c: 'refit'; changes: RefitChange[] }
+  /**
+   * The ship trade (SPEC 8.10): a hull off a lot taken in exchange for hers (`ship` the sector's ship id; `more`
+   * whole marks down beyond what the lender requires), or hers sold up and the run ended.
+   */
+  | { c: 'buyShip'; ship: number; more: number }
+  | { c: 'sellUp' }
   | { c: 'standDown'; who: number }
   | { c: 'pause'; on: boolean }
   | { c: 'speed'; speed: Speed }

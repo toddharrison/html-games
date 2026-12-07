@@ -9,11 +9,13 @@ import { KEPT_RUNS, REMEMBERED, UNLOCKS, YEARS_LATER, type UnlockTest } from '..
 import { calendar } from './clock.ts';
 import { owedOnLoans } from './credit.ts';
 import { commandDays } from './epitaph.ts';
+import { ownPlan } from './plans.ts';
 import { makeRng, nextRange } from './rng.ts';
 import { historyYear } from './sector/history.ts';
 import { kill } from './sector/people.ts';
 import { makePresent } from './sector/present.ts';
 import { changeHands, loseShip } from './sector/ships.ts';
+import { nameAt } from './sector/tell.ts';
 import type { Sector } from './sector/types.ts';
 import { alive, record, ref, type World } from './sector/world.ts';
 import { isPreset, noGentler } from './setup.ts';
@@ -32,7 +34,9 @@ interface LegacyRun {
   background: string;
   ship: string;
   cls: string;
-  fate: 'flying' | 'repossessed' | 'impounded' | 'derelict';
+  fate: 'flying' | 'repossessed' | 'impounded' | 'derelict' | 'sold';
+  /** Sold up: who took her, by name (a lender, or the place whose yard did). */
+  to?: { name: string; yard: boolean };
   trips: number;
   jobs: number;
   paid: number;
@@ -59,6 +63,9 @@ interface LegacyCarry {
   loans: { creditor: string; owed: number }[];
   /** The chronicle entry of her signing, to cite. */
   signed: number;
+  /** Her own plan and its seams, if she isn't as her class is drawn (Q89): kept with her record when the sector rolls on. */
+  decks?: GameState['ship']['decks'];
+  seams?: GameState['ship']['seams'];
 }
 
 /** The register (SPEC 16.1): runs newest first, the unlocks earned, and the latest run's sector and carry. */
@@ -78,6 +85,7 @@ function fateOf(s: GameState): LegacyRun['fate'] {
   const e = s.ending!;
   if (e.kind === 'repossessed') return 'repossessed';
   if (e.kind === 'sentenced') return 'impounded';
+  if (e.kind === 'sold') return 'sold';
   if (e.kind === 'dead') return s.flight ? 'derelict' : s.debt.principal > 0 ? 'repossessed' : 'flying';
   return 'flying';
 }
@@ -91,8 +99,14 @@ function passes(s: GameState, t: UnlockTest): boolean {
       return s.tally.arrests > 0 || s.ending?.kind === 'sentenced';
     case 'salvaged':
       return s.tally.salvaged >= t.min;
-    case 'paidOff':
+    case 'paidOff': {
+      // Selling up clears what she owes but isn't paying her off: only a mortgage paid in full before it counts.
+      if (s.ending?.kind === 'sold') {
+        const paid = s.post.find((l) => l.key === 'letter.paidInFull');
+        return paid !== undefined && (t.within === undefined || commandDays(paid.t) <= t.within);
+      }
       return s.debt.principal <= 0 && (t.within === undefined || days <= t.within);
+    }
     case 'won':
       return s.tally.won > 0;
   }
@@ -134,6 +148,8 @@ export function legacyOf(s: GameState): { run: LegacyRun; carry: LegacyCarry } {
     epitaph: [],
     unlocked: unlocksOf(s),
   };
+  const by = s.ending!.kind === 'sold' ? s.ending!.by ?? '' : '';
+  if (by) run.to = { name: nameAt(sec, by), yard: by.startsWith('#l') };
   const sentencedBy = s.ending!.kind === 'sentenced' && s.ending!.by?.startsWith('#g') ? Number(s.ending!.by.slice(2)) : -1;
   const signed = sec.chronicle.findIndex((e) => e.kind === 'signed' && e.slots.person === `#p${note}`);
   const carry: LegacyCarry = {
@@ -144,6 +160,11 @@ export function legacyOf(s: GameState): { run: LegacyRun; carry: LegacyCarry } {
     loans: owedOnLoans(s) > 0 ? s.credit.loans.filter((l) => !l.closed && l.owed > 0).map((l) => ({ creditor: l.creditor, owed: l.owed })) : [],
     signed: signed >= 0 ? signed : sec.chronicle.length - 1,
   };
+  // Sold, her record already keeps her as she was sold.
+  if (fate !== 'sold' && s.ship.decksKey !== ownPlan(s.ship.plan).decksKey) {
+    carry.decks = s.ship.decks;
+    if (s.ship.seams) carry.seams = s.ship.seams;
+  }
   return { run, carry };
 }
 
@@ -152,6 +173,15 @@ export function withRun(l: Legacy, run: LegacyRun, carry: LegacyCarry, sector: S
   const runs = [run, ...l.runs.filter((r) => r.id !== run.id)].slice(0, KEPT_RUNS);
   const unlocks = UNLOCKS.map((u) => u.id).filter((id) => l.unlocks.includes(id) || run.unlocked.includes(id));
   return { runs, unlocks, sector, carry };
+}
+
+/** The entry for her command ended by selling up: the last of its kind for this captain. */
+function soldEntry(s: Sector, captain: number): number {
+  for (let i = s.chronicle.length - 1; i >= 0; i--) {
+    const e = s.chronicle[i]!;
+    if (e.kind.startsWith('captain.sold') && e.slots.person === ref.person(captain)) return i;
+  }
+  throw new Error(`no sale of a ship by ${ref.person(captain)} in the chronicle`);
 }
 
 /**
@@ -166,17 +196,26 @@ export function rollForward(sector: Sector, c: LegacyCarry, seed: string): Secto
   for (const sh of s.ships) for (const n of sh.names) w.used[n.name.toLowerCase()] = 1;
   const sh = s.ships[c.ship]!;
   const base = s.orgs[c.lender]?.base ?? -1;
-  // The run, in the chronicle: how her command ended.
-  const e = record(w, `captain.${c.ending}`, { person: ref.person(c.captain), ship: ref.ship(c.ship), place: c.place >= 0 ? ref.place(c.place) : '', system: ref.system(c.system), org: ref.org(c.lender), years: Math.max(1, Math.round(c.days / 360)) }, [c.signed], 2, alive(s.people[c.captain]!) ? [c.captain] : []);
+  // The run, in the chronicle: how her command ended (sold up, it was written at the sale).
+  const e = c.ending === 'sold' ? soldEntry(s, c.captain) : record(w, `captain.${c.ending}`, { person: ref.person(c.captain), ship: ref.ship(c.ship), place: c.place >= 0 ? ref.place(c.place) : '', system: ref.system(c.system), org: ref.org(c.lender), years: Math.max(1, Math.round(c.days / 360)) }, [c.signed], 2, alive(s.people[c.captain]!) ? [c.captain] : []);
   for (const d of c.dead) if (s.people[d.note] && alive(s.people[d.note]!)) kill(w, d.note, 'aboard', e, d.note === c.captain ? 2 : 1, { ship: ref.ship(c.ship), cause: `@cause.${d.cause}` });
   // The last captain, if alive, has left the trade: not a captain at a bar to offer the next one work.
   const old = s.people[c.captain];
   if (old && alive(old)) old.trade = 'retired';
   // Her ship: back with the lender, held by the court, a derelict where she was lost, or still the captain's.
-  if (sh.captain >= 0 && (c.fate !== 'flying' || !alive(s.people[sh.captain]!))) sh.captain = -1;
+  if (sh.captain >= 0 && ((c.fate !== 'flying' && c.fate !== 'sold') || !alive(s.people[sh.captain]!))) sh.captain = -1;
   if (c.fate === 'repossessed') changeHands(w, c.ship, ref.org(c.lender), e, base >= 0 ? base : sh.at, false);
   else if (c.fate === 'impounded' && c.court >= 0) changeHands(w, c.ship, ref.polity(c.court), e, c.place >= 0 ? c.place : sh.at, false);
   else if (c.fate === 'derelict') loseShip(w, c.ship, 'derelict', e, { system: c.system, place: -1, lane: -1 });
+  // Her own plan with her record (Q89); and years on, every hull keeps only her drawing from a captain's day: her
+  // parts, what was left aboard, and her compartments are the history's again.
+  if (c.decks && sh.lost < 0) sh.kept = { decks: c.decks, ...(c.seams ? { seams: c.seams } : {}) };
+  for (const x of s.ships) {
+    if (!x.kept) continue;
+    const { decks, seams } = x.kept;
+    if (decks) x.kept = { decks, ...(seams ? { seams } : {}) };
+    else delete x.kept;
+  }
   // Debts left unpaid are sold on.
   for (const l of c.loans) record(w, 'debtSold', { org: l.creditor, person: ref.person(c.captain), sum: l.owed }, [e], 1);
   // Old contacts remember (the new run reads it when she flies the old ship).

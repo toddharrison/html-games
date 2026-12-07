@@ -531,7 +531,7 @@ export function createHud(host: HTMLElement, on: HudActions, version: string): H
         `<div class="row num">${esc(say('supply.fuel', { n: Math.floor(s.ship.fuel / FUEL_UNIT), of: cls.tank }))}</div>`,
         `<div class="row num">${esc(say('supply.rations', { n: Math.floor(s.ship.rations / RATION_UNIT) }))}</div>`,
         `<div class="row num">${esc(say('supply.sparesGrades', { ...s.ship.spares }))}</div>`,
-        `<div class="row num${s.ship.medical === 0 ? ' warn' : ''}">${esc(say('supply.medical', { n: s.ship.medical, of: MEDICAL.room[s.setup.applicant.shipClass] }))}</div>`,
+        `<div class="row num${s.ship.medical === 0 ? ' warn' : ''}">${esc(say('supply.medical', { n: s.ship.medical, of: MEDICAL.room[s.ship.plan as keyof typeof MEDICAL.room] }))}</div>`,
       ];
       if (s.law.held >= 0) rows.push(`<div class="row warn">${esc(say('supply.held'))}</div>`);
       set(supplies, rows.join(''));

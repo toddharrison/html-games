@@ -46,7 +46,7 @@ import { timeToRun } from '../sim/flight.ts';
 import { DISTRESS } from '../content/distress.ts';
 import { supplyOffer } from '../sim/port.ts';
 import { openSkySetup, presetSetup, type Setup } from '../sim/setup.ts';
-import type { Command, GameState, Job, Recorded } from '../sim/state.ts';
+import type { Command, Ending, GameState, Job, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { ownTons, sellRefused } from '../sim/trade.ts';
 import { answerChit, answerForm, answerLaw, answerReport, troubleshoot } from './trouble.ts';
@@ -93,7 +93,7 @@ export interface BotRun {
   cash: number[];
   /** Principal at the start of each month. */
   owed: number[];
-  ended: 'free' | 'repossessed' | 'sentenced' | 'dead' | 'timeUp' | 'stuck';
+  ended: Ending['kind'] | 'timeUp' | 'stuck';
   days: number;
   /** Days spent in port waiting for work, and days with nowhere to go. */
   idle: number;

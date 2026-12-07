@@ -9,7 +9,8 @@ import { deckKey, shipLook } from '../src/render/deck.ts';
 import { layoutDecks } from '../src/render/layout.ts';
 import { fittings, stocking, type Stock, type Supplies } from '../src/render/supplies.ts';
 import { newGame } from '../src/sim/newGame.ts';
-import { getPlan, PLANS, planOf } from '../src/sim/plans.ts';
+import { getPlan, ownPlan, PLANS, planOf } from '../src/sim/plans.ts';
+import { rackRoom } from '../src/sim/yard.ts';
 import { hoverText } from '../src/ui/targets.ts';
 
 const full: Supplies = { fuel: 1, reserve: 0.1, rations: 1, spares: [], racks: 8, medical: 1, casks: 0 };
@@ -84,6 +85,17 @@ describe('the supplies, where they are kept', () => {
     expect(deckKey(s, layout)).not.toBe(key);
     s.ship.rations = RATION_UNIT;
     expect(shipLook(s).supplies.rations).toBeGreaterThan(0);
+  });
+
+  it('the racks are her hull\'s, not the class named on the form', () => {
+    const s = newGame('supplies-hull');
+    expect(s.setup.applicant.shipClass).toBe('dray');
+    expect(rackRoom(s)).toBe(RACKS.dray - (s.ship.spares.new + s.ship.spares.used + s.ship.spares.salvaged));
+    // Her plan made another class's, as a trade will make it.
+    Object.assign(s.ship, { plan: 'bullock', ...ownPlan('bullock') });
+    s.ship.spares = { new: 1, used: 2, salvaged: 0 };
+    expect(rackRoom(s)).toBe(RACKS.bullock - 3);
+    expect(shipLook(s).supplies.racks).toBe(RACKS.bullock);
   });
 
   it('a fitting that holds them says what is aboard on hover', () => {

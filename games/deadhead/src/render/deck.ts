@@ -74,8 +74,8 @@ function supplies(s: GameState): Supplies {
     rations: step(s.ship.rations / (c.stores * RATION_UNIT), RATION_STEPS),
     // A spare in someone's hands is off the racks (SPEC 8.6).
     spares: GRADES.flatMap((g) => Array.from({ length: Math.max(0, s.ship.spares[g] - s.people.filter((p) => p.carry === g).length) }, () => g)),
-    racks: RACKS[s.setup.applicant.shipClass],
-    medical: step(s.ship.medical / MEDICAL.room[s.setup.applicant.shipClass], MEDICAL_SLOTS),
+    racks: RACKS[s.ship.plan as keyof typeof RACKS],
+    medical: step(s.ship.medical / MEDICAL.room[s.ship.plan as keyof typeof MEDICAL.room], MEDICAL_SLOTS),
     casks: step(cargoTons(s) / Math.max(1, c.hold), CASK_STEPS),
   };
 }

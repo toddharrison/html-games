@@ -220,7 +220,7 @@ export const SCREENS: Record<string, string> = {
   'menu.accountsNone': 'Do the accounts',
   'lb.title': 'The Logbook',
   'lb.sale': 'Bill of sale',
-  'lb.saleText': 'In year {year}, {org} sells to {person} the {ship}, a Dray, built in year {built} at {yard}, for {price} marks, the whole lent by the seller against her.',
+  'lb.saleText': 'In year {year}, {org} sells to {person} the {ship}, a {cls}, built in year {built} at {yard}, for {price} marks, the whole lent by the seller against her.',
   'lb.priced.up': 'Priced above the seller\'s usual {usual} marks: she surveys better than a hull of the usual years.',
   'lb.priced.down': 'Priced below the seller\'s usual {usual} marks: she surveys worse than a hull of the usual years.',
   'lb.how.repossessed': 'She came to the seller repossessed from {owner}.',

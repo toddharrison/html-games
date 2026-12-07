@@ -7,7 +7,8 @@ import { MEDICAL } from '../src/content/upkeep.ts';
 import { fittings, stocking, MEDICAL_SLOTS, type Supplies } from '../src/render/supplies.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { harm } from '../src/sim/hazards.ts';
-import { getPlan, PLANS } from '../src/sim/plans.ts';
+import { getPlan, ownPlan, PLANS } from '../src/sim/plans.ts';
+import { shipLook } from '../src/render/deck.ts';
 import { cabinetRoom } from '../src/sim/yard.ts';
 import { finishTreat, treatChance } from '../src/sim/wounds.ts';
 import { hoverText } from '../src/ui/targets.ts';
@@ -20,6 +21,18 @@ describe('medical stores', () => {
     const s = crewed('med-1', 0);
     expect(s.ship.medical).toBe(START.medical);
     expect(cabinetRoom(s)).toBe(MEDICAL.room.dray - START.medical);
+  });
+
+  it('the cabinet is her hull\'s, not the class named on the form', () => {
+    const s = crewed('med-hull', 0);
+    // Her plan made another class's, as a trade will make it.
+    Object.assign(s.ship, { plan: 'whippet', ...ownPlan('whippet') });
+    expect(cabinetRoom(s)).toBe(MEDICAL.room.whippet - START.medical);
+    s.ship.medical = MEDICAL.room.whippet;
+    expect(cabinetRoom(s)).toBe(0);
+    expect(applyCommand(s, { c: 'medical', n: 1 })).toBe(false);
+    // Drawn full in her cabinet.
+    expect(shipLook(s).supplies.medical).toBe(1);
   });
 
   it('a dock office sells them, a pack at a time, to the cabinet\'s room and the cash', () => {

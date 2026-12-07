@@ -21,12 +21,15 @@ import { buyPrice, lawAt, market } from '../sim/market.ts';
 import { newGame } from '../sim/newGame.ts';
 import { portOf, supplyOffer } from '../sim/port.ts';
 import { presetSetup, type Setup } from '../sim/setup.ts';
-import type { GameState, PlanBlock, Recorded } from '../sim/state.ts';
+import type { GameState, PlanBlock, Recorded, RefitChange } from '../sim/state.ts';
 import { timeToRun } from '../sim/flight.ts';
 import { destinations } from '../sim/tasks.ts';
 import { playBot } from './bot.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
 import { ownPlan, planOf } from '../sim/plans.ts';
+import { planRefit } from '../sim/refit.ts';
+import { boardHere, lotsInReach, surveyOf, type ForSale } from '../sim/lots.ts';
+import { billFor, sellUpRefused } from '../sim/shipTrade.ts';
 import { canStand, isOutside, nodeAt } from '../sim/deck.ts';
 import { RAIDS } from '../content/fleet.ts';
 import { raided } from '../sim/fleet.ts';
@@ -43,14 +46,31 @@ import { peopleHere } from '../sim/trust.ts';
 
 const RAID_WEEKS = 40;
 
-/** What the page opens over the deck once the scene is reached: one of the port's papers' tabs. */
-export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'post' | 'lender' | 'hall' | 'bar' | 'back' | 'yard' | 'outfitter' } | { panel: 'notebook' | 'almanac' } | null;
+/** The refit scene's changes: the Dray's quarters stripped and made a second hold, and the cabin's bulkhead cut through. */
+const QUARTERS_TO_HOLD: RefitChange[] = [
+  { k: 'remove', id: 'bunkPort' },
+  { k: 'remove', id: 'bunkStar' },
+  { k: 'remove', id: 'lockerPort' },
+  { k: 'remove', id: 'lockerStar' },
+  { k: 'room', id: 'quarters', kind: 'hold', deck: 0, x: 13, y: 6, w: 6, h: 3 },
+  { k: 'tile', deck: 0, x: 10, y: 6, to: 'floor' },
+];
+
+/** The drawing scene's pencil: the refit's, and both beds taken out. */
+const NO_BED: RefitChange[] = [...QUARTERS_TO_HOLD, { k: 'remove', id: 'captainBed' }, { k: 'remove', id: 'berthBed' }];
+
+/** One of the broker's papers over the port's (ui/broker): a hull's survey, the bill for her, or the bill selling up. */
+export type SceneBroker = { k: 'survey'; ship: number } | { k: 'bill'; ship: number } | { k: 'sellUp' };
+
+/** What the page opens over the deck once the scene is reached: one of the port's papers' tabs, a panel, the drawing table with a list pencilled, or a broker's paper. */
+export type SceneUi = { port: 'dock' | 'market' | 'jobs' | 'post' | 'lender' | 'hall' | 'bar' | 'back' | 'yard' | 'outfitter' } | { panel: 'notebook' | 'almanac' } | { table: RefitChange[] } | { broker: SceneBroker } | null;
 
 export interface Scene {
   name: string;
   /** For the dev panel and the docs. */
   about: string;
-  ui: SceneUi;
+  /** Or worked out from where the scene ends (the hull lying there that a broker's paper is for). */
+  ui: SceneUi | ((s: GameState) => SceneUi);
   /** A change to the preset form before the run starts (the ship class), or none. */
   form?(setup: Setup): void;
   /** The pin it is played on when no seed is named (tools/pins.ts): its situation is there. The scenes' own if none. */
@@ -481,19 +501,15 @@ const UPKEEP_SCENES: Scene[] = [
     ui: null,
     play: (p) => {
       toYard(p);
-      p.must({
-        c: 'refit',
-        changes: [
-          { k: 'remove', id: 'bunkPort' },
-          { k: 'remove', id: 'bunkStar' },
-          { k: 'remove', id: 'lockerPort' },
-          { k: 'remove', id: 'lockerStar' },
-          { k: 'room', id: 'quarters', kind: 'hold', deck: 0, x: 13, y: 6, w: 6, h: 3 },
-          { k: 'tile', deck: 0, x: 10, y: 6, to: 'floor' },
-        ],
-      });
+      p.must({ c: 'refit', changes: QUARTERS_TO_HOLD });
       p.carryOn(() => p.s.wait === null);
     },
+  },
+  {
+    name: 'drawing',
+    about: 'Ashore at the nearest yard, up at the drawing table (SPEC 8.12): the refit scene\'s changes pencilled and not signed, and both beds taken out, so two lines stand in red pencil (no berth for her, no bed).',
+    ui: { table: NO_BED },
+    play: toYard,
   },
   {
     name: 'adrift',
@@ -1222,7 +1238,7 @@ export function playScene(name: string, from?: Setup | string): SceneRun {
   const s = newGame(setup);
   const p = player(s);
   scene.play(p);
-  return { state: s, recorded: p.recorded, ui: scene.ui };
+  return { state: s, recorded: p.recorded, ui: typeof scene.ui === 'function' ? scene.ui(s) : scene.ui };
 }
 
 /** The seed a scene is played on when none is named: its pin's, or the scenes' own. */
@@ -1282,8 +1298,30 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
       return ok(ashore(s) && !!portOf(s, s.ship.docked!)?.yard, 'not ashore at a yard');
     case 'refit':
       return ok(s.ship.decksKey !== ownPlan(s.ship.plan).decksKey && (s.ship.seams?.length ?? 0) > 0 && shipClass(s).berths === 2 && s.yardUntil <= s.time, 'not out of the yard refitted');
+    case 'drawing':
+      return ok(ashore(s) && !!portOf(s, s.ship.docked!)?.yard && s.ship.decksKey === ownPlan(s.ship.plan).decksKey && planRefit(s, NO_BED).problems.some((x) => x.rule === 'refit.noBed'), 'not ashore at a yard with her plan as drawn and no bed in red pencil');
     case 'adrift':
       return ok(!!s.adrift && s.event?.id === 'adrift', 'not adrift');
+    case 'lots': {
+      const rows = lotsInReach(s);
+      return ok(ashore(s) && boardHere(s) && rows.some((x) => x.here) && rows.some((x) => !x.here), 'not ashore at the board with hulls lying here and in reach');
+    }
+    case 'survey':
+    case 'bill': {
+      const u = brokerUi(r);
+      const v = u && u.k !== 'sellUp' ? surveyOf(s, u.ship) : null;
+      return ok(ashore(s) && u?.k === name && v?.at === s.ship.docked && v.cls !== s.ship.plan && billFor(s, v.ship, 0).red.length === 0, `not ashore at the ${name} of a hull of another class she can trade into`);
+    }
+    case 'redbill': {
+      const u = brokerUi(r);
+      return ok(ashore(s) && u?.k === 'bill' && billFor(s, u.ship, 0).red.length >= 2, 'not ashore at a bill with two lines in red');
+    }
+    case 'traded':
+      return ok(s.ship.plan !== 'dray' && !!s.sector.start?.gave && s.wait === null && s.yardUntil <= s.time && s.log.some((l) => l.key.startsWith('log.trade')), 'not aboard the other hull, handed over');
+    case 'sellup':
+      return ok(ashore(s) && brokerUi(r)?.k === 'sellUp' && sellUpRefused(s) === null, 'not ashore at a selling-up bill she can sign');
+    case 'sold':
+      return ok(s.ending?.kind === 'sold', 'the run has not ended sold up');
     case 'loan':
       return ok(!!s.adrift && s.credit.form?.by === 'comms' && s.credit.form.reason === 'tow', 'no application by comms, adrift');
     case 'post':
@@ -1405,6 +1443,137 @@ SCENES.push(
       p.issue({ c: 'pause', on: false });
       p.until(() => s.scope.contacts.some((c) => c.kind === 'pirate' && c.seen) || !s.scope.contacts.length, 40000);
       pauseThere(p);
+    },
+  },
+);
+
+/** The ship trade's scenes (SPEC 8.10) are on Open Sky's form: her mortgage is half her price, so her hull fetches more than she owes and there is something to trade on. On the usual terms a Dray at the start owes more than she fetches, and no bill can be signed. */
+const OPEN_SKY = (setup: Setup) => {
+  setup.mode = 'openSky';
+};
+
+/** A hull of another class lying here whose bill she can sign with nothing more down: the first on the board. */
+function tradeHull(s: GameState): ForSale | undefined {
+  return lotsInReach(s).find((r) => r.here && r.cls !== s.ship.plan && billFor(s, r.ship, 0).red.length === 0);
+}
+
+/** A hull lying here whose bill stands in red on two lines or more: the first with the most. */
+function redHull(s: GameState): ForSale | undefined {
+  let best: ForSale | undefined;
+  let most = 1;
+  for (const r of lotsInReach(s)) {
+    const n = r.here ? billFor(s, r.ship, 0).red.length : 0;
+    if (n <= most) continue;
+    best = r;
+    most = n;
+  }
+  return best;
+}
+
+/** Ashore at the start, the board there with hulls lying here and others in reach, and one of another class she can trade into. */
+function atLots(p: Player): void {
+  p.issue({ c: 'speed', speed: 2 });
+  p.goAshore();
+  const rows = lotsInReach(p.s);
+  if (!rows.some((r) => r.here)) throw new Error('no hull lying on a lot at the start');
+  if (!rows.some((r) => !r.here)) throw new Error('no hull on a lot within reach of the start');
+  if (!tradeHull(p.s)) throw new Error('no hull of another class lying at the start whose bill she can sign');
+}
+
+/** The first job handed over, then ashore where the board is read and she can be sold up: there, or the nearest port in reach with a yard or a lot. */
+function toSellUp(p: Player): void {
+  const s = p.s;
+  toHandedOver(p);
+  if (sellUpRefused(s)) {
+    const lots = lotsInReach(s);
+    const to = reachable(s).find((x) => portOf(s, x)?.yard || lots.some((r) => r.at === x));
+    if (to === undefined) throw new Error('no hull she can sell up in reach');
+    p.sail(to);
+    p.goAshore();
+  }
+  const why = sellUpRefused(s);
+  if (why) throw new Error(`no hull she can sell up: ${why}`);
+}
+
+/** What the trade's scenes say on a sector without their situation. */
+const NO_TRADE = /^no hull/;
+
+/** The broker's paper a scene opens. */
+const brokerUi = (r: SceneRun): SceneBroker | null => (r.ui && 'broker' in r.ui ? r.ui.broker : null);
+
+/** The ship trade (SPEC 8.10): the board, a survey, a bill that can be signed, one in red, the trade signed, and selling up. */
+SCENES.push(
+  {
+    name: 'lots',
+    pin: 'trade',
+    mayFail: NO_TRADE,
+    about: 'An Open Sky start (her mortgage half her price), ashore at the start port: the Yard tab, with the broker\'s list of hulls lying on lots here and within two lanes, and selling up at its foot.',
+    ui: { port: 'yard' },
+    form: OPEN_SKY,
+    play: atLots,
+  },
+  {
+    name: 'survey',
+    pin: 'trade',
+    mayFail: NO_TRADE,
+    about: 'The lots scene, and the survey sheet of the first hull of another class lying here whose bill she can sign.',
+    ui: (s) => ({ broker: { k: 'survey', ship: tradeHull(s)!.ship } }),
+    form: OPEN_SKY,
+    play: atLots,
+  },
+  {
+    name: 'bill',
+    pin: 'trade',
+    mayFail: NO_TRADE,
+    about: 'The lots scene, and the bill of sale for the survey scene\'s hull, nothing in red: her Dray given, the other taken, the reckoning, ready to sign.',
+    ui: (s) => ({ broker: { k: 'bill', ship: tradeHull(s)!.ship } }),
+    form: OPEN_SKY,
+    play: atLots,
+  },
+  {
+    name: 'redbill',
+    pin: 'tradeRed',
+    mayFail: NO_TRADE,
+    about: 'A new run on the preset form, ashore at the start port: the bill of sale for the hull lying here with the most lines in red (she owes more than her Dray fetches, so the cash is short, and the first job\'s cargo, her people, or the kind of goods stop it too).',
+    ui: (s) => ({ broker: { k: 'bill', ship: redHull(s)!.ship } }),
+    play: (p) => {
+      p.issue({ c: 'speed', speed: 2 });
+      p.goAshore();
+      if (!redHull(p.s)) throw new Error('no hull lying at the start whose bill stands in red on two lines');
+    },
+  },
+  {
+    name: 'traded',
+    pin: 'trade',
+    mayFail: NO_TRADE,
+    about: 'The bill scene signed and the twelve hours\' handover passed: aboard the other hull, her people at their berths, the first job\'s cargo in her hold, the deck her plan.',
+    ui: null,
+    form: OPEN_SKY,
+    play: (p) => {
+      atLots(p);
+      p.must({ c: 'buyShip', ship: tradeHull(p.s)!.ship, more: 0 });
+      p.carryOn(() => p.s.wait === null);
+    },
+  },
+  {
+    name: 'sellup',
+    pin: 'sellUp',
+    mayFail: NO_TRADE,
+    about: 'An Open Sky start, the first job handed over, ashore where the board is read and a buyer takes her (there, or the nearest port in reach with a yard or a lot): the bill for selling her up, nothing in red.',
+    ui: { broker: { k: 'sellUp' } },
+    form: OPEN_SKY,
+    play: toSellUp,
+  },
+  {
+    name: 'sold',
+    pin: 'sellUp',
+    mayFail: NO_TRADE,
+    about: 'The sellup scene signed: her hull sold, her debts paid out of it, the run ended, the file closed.',
+    ui: null,
+    form: OPEN_SKY,
+    play: (p) => {
+      toSellUp(p);
+      p.must({ c: 'sellUp' });
     },
   },
 );

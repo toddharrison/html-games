@@ -8,7 +8,7 @@ import { chance, nextInt, nextRange, pick } from '../rng.ts';
 import { shipName } from './names.ts';
 import { mayTurnPirate } from './orgs.ts';
 import { kill, newPerson, takeOffice, leaveOffice } from './people.ts';
-import type { ComponentPast, Polity, ShipClass, ShipOfNote } from './types.ts';
+import type { ComponentPast, Polity, Sector, ShipClass, ShipOfNote } from './types.ts';
 import { alive, across, hops, lanesOf, livingPlaces, nameOf, placeName, record, ref, weighted, type World } from './world.ts';
 
 const PARTS: ComponentPast[] = ['drive', 'reactor', 'lifeSupport', 'helm', 'sensors', 'comms', 'hull', 'cargoGear'];
@@ -492,10 +492,20 @@ function lotOf(w: World, lender: number): number {
 }
 
 /**
+ * May a lender keep this hull on its lot (SPEC 8.11, 8.9.1): a class a master may buy, no older than a lot keeps,
+ * and one of a government's kind to a lot (few masters ask for them). `freeing`: a hull of its leaving the lot as
+ * she comes onto it (the ship trade's part exchange, SPEC 8.10).
+ */
+export function lotKeeps(s: Sector, year: number, lender: number, cls: string, built: number, freeing = -1): boolean {
+  if (!(cls in ORGS.shipPrice) || cls === 'colony' || year - built > ORGS.lotOldest) return false;
+  return !isGov(cls) || !s.ships.some((sh) => sh.id !== freeing && sh.lost < 0 && sh.owner === ref.org(lender) && isGov(sh.cls));
+}
+
+/**
  * A lender short of its lot, with the money, near enough to hear of a hull for sale at `place`: the nearest, then
  * the shortest of hulls. Not `seller` (a lender letting one go doesn't buy her back). -1 if none.
  */
-function lotBuyer(w: World, place: number, cls: string, built: number, seller: number): number {
+export function lotBuyer(w: World, place: number, cls: string, built: number, seller: number): number {
   const s = w.s;
   if (!(cls in ORGS.shipPrice) || cls === 'colony' || w.year - built > ORGS.lotOldest) return -1;
   const sys = s.places[place]!.system;
@@ -504,8 +514,7 @@ function lotBuyer(w: World, place: number, cls: string, built: number, seller: n
     .filter((o) => o.kind === 'lender' && o.ended < 0 && o.id !== seller && o.wealth >= price + ORGS.lotPurse)
     .map((o) => ({ o, d: s.places[o.base]!.system === sys ? 0 : hops(w, s.places[o.base]!.system, sys), n: lotOf(w, o.id) }))
     .filter((x) => x.d >= 0 && x.d <= ORGS.lotReach && x.n < ORGS.lenderLot)
-    // One of a government's kind to a lot (SPEC 8.9.1): few masters ask for them.
-    .filter((x) => !isGov(cls) || !s.ships.some((sh) => sh.lost < 0 && sh.owner === ref.org(x.o.id) && isGov(sh.cls)));
+    .filter((x) => lotKeeps(s, w.year, x.o.id, cls, built));
   ls.sort((a, b) => a.d - b.d || a.n - b.n || a.o.id - b.o.id);
   return ls.length ? ls[0]!.o.id : -1;
 }

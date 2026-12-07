@@ -53,40 +53,48 @@ export interface StructureDef {
   fallback: StructureId;
   /** What it's made of, if not `building`: the explosive ones are `fuelStation` (content/terrain.ts). */
   mat?: 'fuelStation';
+  /**
+   * Low or open built (SPEC §4.6 "Settlements"): rounds pass it like trees, so it doesn't block a
+   * line of fire. Troops inside still get the building's cover (`protection`) but can be shot.
+   * Taller buildings block until they're damaged (`MaterialDef.openWhenDamaged`).
+   */
+  open?: true;
 }
 
 const def = (id: StructureId, cols: number, rows: number, styles: number, fallback: StructureId, mat?: 'fuelStation'): StructureDef => ({ id, cols, rows, styles, fallback, ...(mat ? { mat } : {}) });
+/** A low or open structure (`StructureDef.open`). */
+const low = (d: StructureDef): StructureDef => ({ ...d, open: true });
 
 export const STRUCTURES: Record<StructureId, StructureDef> = {
-  house: def('house', 1, 1, 4, 'house'),
-  flat: def('flat', 1, 1, 3, 'flat'),
-  terrace: def('terrace', 1, 2, 2, 'house'),
-  block: def('block', 2, 2, 3, 'flat'),
+  house: low(def('house', 1, 1, 4, 'house')),
+  flat: low(def('flat', 1, 1, 3, 'flat')),
+  terrace: low(def('terrace', 1, 2, 2, 'house')),
+  block: low(def('block', 2, 2, 3, 'flat')),
   midrise: def('midrise', 3, 3, 2, 'flat'),
   tower: def('tower', 4, 4, 3, 'flat'),
   capitol: def('capitol', 4, 4, 1, 'flat'),
   church: def('church', 2, 1, 1, 'house'),
   // A glass office slab, a parking deck, a row of shopfronts under awnings, and a stadium (a landmark).
   office: def('office', 3, 2, 2, 'flat'),
-  garage: def('garage', 2, 2, 1, 'flat'),
-  shops: def('shops', 1, 2, 2, 'flat'),
+  garage: low(def('garage', 2, 2, 1, 'flat')),
+  shops: low(def('shops', 1, 2, 2, 'flat')),
   stadium: def('stadium', 4, 4, 1, 'flat'),
   // Explosive (`fuelStation`): a filling station under its canopy, and a gas holder.
-  gasStation: def('gasStation', 2, 2, 1, 'flat', 'fuelStation'),
+  gasStation: low(def('gasStation', 2, 2, 1, 'flat', 'fuelStation')),
   gasholder: def('gasholder', 2, 2, 1, 'flat', 'fuelStation'),
-  farmhouse: def('farmhouse', 1, 1, 2, 'farmhouse'),
-  barn: def('barn', 1, 2, 2, 'farmhouse'),
+  farmhouse: low(def('farmhouse', 1, 1, 2, 'farmhouse')),
+  barn: low(def('barn', 1, 2, 2, 'farmhouse')),
   silo: def('silo', 1, 1, 1, 'silo'),
   warehouse: def('warehouse', 2, 3, 2, 'flat'),
   smokestack: def('smokestack', 1, 1, 1, 'smokestack'),
   coolingTower: def('coolingTower', 3, 3, 1, 'flat'),
-  cabin: def('cabin', 1, 1, 2, 'cabin'),
-  quonset: def('quonset', 2, 1, 2, 'cabin'),
+  cabin: low(def('cabin', 1, 1, 2, 'cabin')),
+  quonset: low(def('quonset', 2, 1, 2, 'cabin')),
   radome: def('radome', 2, 2, 1, 'flat'),
-  adobe: def('adobe', 1, 1, 3, 'adobe'),
-  courtyard: def('courtyard', 2, 2, 2, 'adobe'),
+  adobe: low(def('adobe', 1, 1, 3, 'adobe')),
+  courtyard: low(def('courtyard', 2, 2, 2, 'adobe')),
   domed: def('domed', 2, 2, 1, 'adobe'),
-  waterTower: def('waterTower', 1, 1, 1, 'waterTower'),
+  waterTower: low(def('waterTower', 1, 1, 1, 'waterTower')),
 };
 
 export const STRUCTURE_IDS = Object.keys(STRUCTURES) as StructureId[];

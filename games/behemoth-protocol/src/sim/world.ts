@@ -36,7 +36,7 @@ import { newRun, restoreBehemoth, type BehemothSnapshot } from './run';
 import { stepHazards } from './hazards';
 import { DEFAULT_RECIPE, Terrain, type RailLineSpec, type TerrainBlast, type TerrainRecipe } from './terrain';
 import { stepMines, stepTrailer } from './trailer';
-import { stepWeapons } from './weapons';
+import { stepEnemyPointDefense, stepWeapons } from './weapons';
 import { stepShields } from './shield';
 import { stepSidings } from './sidings';
 import { stepTrain, type TrainState } from './train';
@@ -71,6 +71,11 @@ export interface WorldOptions {
   condition?: ConditionId | null;
   /** Unit kinds already seen this run (`RunState.sighted`), so a once-a-run callout isn't made again. */
   sighted?: readonly EnemyId[];
+  /**
+   * Unit kinds ever met (`save/discoveries.ts`), so a discovery's callout is made once ever. Missing:
+   * no discoveries are called (tests, the attract mode).
+   */
+  discovered?: readonly EnemyId[];
   /** The run's difficulty bonus on salvage earned (×, default 1; `DIFFICULTIES`). */
   salvageScale?: number;
 }
@@ -79,6 +84,8 @@ export interface World {
   seed: number;
   tick: number;
   time: number;
+  /** Where the player is aiming this step (the cursor), for units that notice being aimed at (`DodgeDef.jink`). */
+  aim: { x: number; y: number };
   /** Combat randomness (spread, AI choices, spawns). Terrain uses its own derived streams. */
   rng: Rng;
   terrain: Terrain;
@@ -137,6 +144,8 @@ export interface World {
   condition: ConditionState | null;
   /** Unit kinds seen so far this run, this battle's included (SPEC §7.4 callouts, §9 first sight). */
   sighted: EnemyId[];
+  /** Unit kinds ever met, this battle's included; null when discoveries aren't called (SPEC §9). */
+  discovered: EnemyId[] | null;
   stats: BattleStats;
   /** The difficulty bonus on salvage earned (×), and the fraction of a salvage not yet paid (`paySalvage`). */
   salvageScale: number;
@@ -194,6 +203,7 @@ export function createWorld(opts: WorldOptions): World {
   const world: World = {
     seed: opts.seed,
     tick: 0,
+    aim: { x: 0, y: 0 },
     time: 0,
     rng: new Rng(hashSeed(opts.seed, 0xc0b4)),
     terrain,
@@ -234,6 +244,7 @@ export function createWorld(opts: WorldOptions): World {
     lastStand: null,
     condition: createCondition(opts.condition ?? null, opts.seed),
     sighted: [...(opts.sighted ?? [])],
+    discovered: opts.discovered ? [...opts.discovered] : null,
     stats: { kills: 0, blastKills: 0, salvage: 0, blastBest: null },
     salvageScale: opts.salvageScale ?? 1,
     salvageCarry: 0,
@@ -283,6 +294,8 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
     resolveTrailerCollisions(w, dt);
     checkExtraction(w);
     stepTurrets(b, cmd.aimX, cmd.aimY, dt);
+    w.aim.x = cmd.aimX;
+    w.aim.y = cmd.aimY;
     stepWeapons(w, cmd, dt);
     // The battle is won once extracted: no blowing up on the way out.
     stepSelfDestruct(b, cmd.selfDestruct && w.extractedAt === null, dt, w.events);
@@ -303,6 +316,7 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   if (!w.dev.frozen) stepSidings(w);
   if (!b.destroyed && w.extractedAt === null) stepObjective(w, dt);
   if (!w.dev.frozen) stepEnemies(w, dt);
+  if (!w.dev.frozen) stepEnemyPointDefense(w, dt);
   stepProjectiles(w, dt);
   stepPools(w, dt);
   stepFire(w, dt);

@@ -1,5 +1,5 @@
-import { DEGRADE, EVASION, RIPPLE_GAP } from '../content/tuning';
-import type { InterceptSpec, MissileSpec, PulseSpec, RoundSpec, ShellSpec, WeaponDef } from '../content/weapons';
+import { DEGRADE, ENEMY, EVASION, RIPPLE_GAP } from '../content/tuning';
+import { WEAPONS, type InterceptSpec, type MissileSpec, type PulseSpec, type RoundSpec, type ShellSpec, type WeaponDef } from '../content/weapons';
 import {
   autoGroupOf,
   autoReach,
@@ -398,6 +398,7 @@ function stepSalvo(w: World, h: HardpointState, weapon: WeaponDef, start: () => 
   if (lead) {
     s.x = lead.x;
     s.y = lead.y;
+    lead.ai.targetedAt = w.time;
   }
   // A swarm missile takes the next unit in turn; if that one's died, the lock's, else whatever is
   // nearest the lock point now.
@@ -475,6 +476,8 @@ function stepAutoGun(w: World, h: HardpointState, weapon: WeaponDef, dt: number)
   const lobbed = spec.kind === 'shell' && spec.lobbed === true;
   const target = autoTarget(w, h, spec, { lineOfFire: !lobbed, minRange: spec.kind === 'shell' ? spec.minRange : 0 });
   if (!target) return;
+  // It knows it's being tracked (`DodgeDef.jink`).
+  target.ai.targetedAt = w.time;
 
   // Beams, flames, slugs, and lightning arrive at once: nothing to lead.
   const lead = 'speed' in spec ? Math.hypot(target.x - p.x, target.y - p.y) / spec.speed : 0;
@@ -524,6 +527,48 @@ export function trackable(e: Enemy): boolean {
  * Point defense: zaps the most dangerous incoming round in range (missiles first, then the
  * nearest shell). Each shot costs power; a damaged mount, or damaged fire control, hits less often.
  */
+/**
+ * Enemy point defense (`EnemyDef.pointDefense`): each gun takes on the player's shell or missile
+ * nearest it that's still closing and whose path passes within its unit's radius + `ENEMY.pdMargin`,
+ * missiles first; a hit chance by kind, less as the unit is hurt. Bullets and beams it can't stop.
+ */
+export function stepEnemyPointDefense(w: World, dt: number): void {
+  for (const e of w.enemies) {
+    const id = e.def.pointDefense;
+    if (!id || !e.alive) continue;
+    e.ai.pdReload = Math.max(0, (e.ai.pdReload ?? 0) - dt);
+    if (e.ai.pdReload > 0) continue;
+    const weapon = WEAPONS[id];
+    const spec = weapon.projectile;
+    if (spec.kind !== 'intercept') continue;
+    let target: Projectile | null = null;
+    let best = Infinity;
+    for (const q of w.projectiles) {
+      if (!q.alive || q.owner !== 'player' || (q.kind !== 'shell' && q.kind !== 'missile')) continue;
+      const dx = e.x - q.x;
+      const dy = e.y - q.y;
+      const d = Math.hypot(dx, dy);
+      const v = Math.hypot(q.vx, q.vy);
+      if (d > spec.range || v < 1e-6) continue;
+      const along = (dx * q.vx + dy * q.vy) / v;
+      if (along <= 0) continue;
+      // How near its path comes to the unit.
+      if (Math.abs(dx * q.vy - dy * q.vx) / v > e.def.radius + ENEMY.pdMargin) continue;
+      const score = d - (q.kind === 'missile' ? 1000 : 0);
+      if (score < best) {
+        target = q;
+        best = score;
+      }
+    }
+    if (!target) continue;
+    e.ai.pdReload = weapon.reload;
+    e.ai.pdAim = Math.atan2(target.y - e.y, target.x - e.x);
+    const hit = w.rng.chance(spec.chance[target.kind === 'missile' ? 'missile' : 'shell'] * (0.5 + 0.5 * Math.max(0, e.hp / e.def.hp)));
+    if (hit) target.alive = false;
+    w.events.push({ type: 'intercept', weapon: id, x0: e.x, y0: e.y, x: target.x, y: target.y, hit });
+  }
+}
+
 function stepPointDefense(w: World, h: HardpointState, weapon: WeaponDef, spec: InterceptSpec, dt: number): void {
   const b = w.behemoth;
   const p = mountPosition(b, h);

@@ -491,7 +491,8 @@ describe('an engine runs into the hull (§T21)', () => {
     const strikes = events.filter((e) => e.type === 'trainStrike');
     expect(strikes).toHaveLength(1);
     expect(strikes[0]).toMatchObject({ raid: false, blast: s.blast.radius });
-    expect(rear - b.armor.rear.hp).toBe(Math.min(rear, s.arc));
+    // The ram and the engine's blast land in the same step, both on the rear.
+    expect(rear - b.armor.rear.hp).toBeGreaterThanOrEqual(Math.min(rear, s.arc));
     expect(treads - b.treads.hp).toBeGreaterThanOrEqual(s.treads - 1e-6);
     // The engine is gone, credited to the hull.
     expect(unit(w, 0)).toBeUndefined();
@@ -506,6 +507,10 @@ describe('an engine runs into the hull (§T21)', () => {
     // The cars behind it are no longer a train.
     run(w, 3, () => {}, { throttle: -1 });
     expect(tr.pieces.some((p) => p.state === 'running')).toBe(false);
+    // It hurts, but one strike isn't fatal (user, Dec 6, 2026): rear armor is left, nothing inside is touched, and most of the treads.
+    expect(b.armor.rear.hp).toBeGreaterThan(0);
+    expect(b.reactor.hp).toBe(b.chassis.reactor.hp);
+    expect(b.treads.hp).toBeGreaterThan(0.7 * treads);
     expect(tr.outcome).toBe('stopped');
   });
 });

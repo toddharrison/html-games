@@ -108,6 +108,7 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'music', group: 'audio', label: 'Piece', help: "The battle's music: a biome's piece, or off. Default: the biome's own.", practice: false, input: { kind: 'select', options: () => [['off', 'off'], ...Object.entries(PIECES).map(([biome, p]): Option => [biome, `${p.id} (${biome})`])] } },
   { key: 'heat', group: 'audio', label: 'Heat', help: "Holds the music's heat (0 to 1) to hear each level; the last stand is still full.", practice: false, input: { kind: 'number', min: 0, max: 1, step: 0.1 } },
 
+  { key: 'discoveries', group: 'dev', label: 'Discoveries', help: "Each unit's first-sighting popup: fresh (as if none were ever met; still saved), or all (none shown). Default: the saved list.", practice: false, input: { kind: 'select', options: () => [['fresh', 'fresh'], ['all', 'all met']] } },
   { key: 'god', group: 'dev', label: 'God mode', help: 'Hits land but take nothing off (dev console).', practice: false, input: { kind: 'flag' } },
   { key: 'freeze', group: 'dev', label: 'Freeze enemies', help: 'Enemies hold still and hold fire (dev console).', practice: false, input: { kind: 'flag' } },
   { key: 'nospawns', group: 'dev', label: 'No spawns', help: 'Nothing new arrives: no posts filled, no waves (dev console).', practice: false, input: { kind: 'flag' } },

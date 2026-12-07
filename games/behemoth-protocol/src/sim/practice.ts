@@ -97,7 +97,7 @@ function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readon
 }
 
 /** Wears the Behemoth down to these shares of what it has (0–100 each); `armor` is every arc, `ammo` every munitions weapon. */
-export function applyWear(b: BehemothSnapshot, wear: Partial<Record<'treads' | 'sensors' | 'fireControl' | 'magazine' | 'reactor' | 'armor' | 'ammo', number>>): void {
+export function applyWear(b: BehemothSnapshot, wear: Partial<Record<'treads' | 'sensors' | 'fireControl' | 'magazine' | 'reactor' | 'armor' | 'ammo' | 'outerTreads', number>>): void {
   const k = (part: keyof typeof wear) => (wear[part] ?? 100) / 100;
   b.treads *= k('treads');
   b.sensors *= k('sensors');
@@ -106,4 +106,5 @@ export function applyWear(b: BehemothSnapshot, wear: Partial<Record<'treads' | '
   b.reactor *= k('reactor');
   for (const arc of ARMOR_ARCS) b.armor[arc] *= k('armor');
   for (const h of b.hardpoints) if (h.ammo !== null) h.ammo = Math.floor(h.ammo * k('ammo'));
+  for (const a of b.addons) if (a.id === 'outerTreads' && a.hp !== null) a.hp *= k('outerTreads');
 }

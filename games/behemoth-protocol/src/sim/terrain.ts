@@ -23,6 +23,11 @@ export interface Tile {
   variant: number;
   /** What a bridge is built over: the tile it falls back to once it's down. */
   under?: MaterialId;
+  /**
+   * The bridge that fell into this water (cosmetic): its wreckage is drawn in the river (user's
+   * playtest, Dec 6, 2026: "bridge wreckage should show in the river").
+   */
+  sunk?: MaterialId;
   /** A hidden tile (a mine) the Behemoth's sensors have swept: drawn from now on. */
   seen?: boolean;
   /** What it's drawn as (cosmetic, content/structures.ts): a structure's piece, a tree species, a road's surface. */
@@ -32,6 +37,18 @@ export interface Tile {
    * the right way.
    */
   links?: number;
+}
+
+/**
+ * Whether a tile stops direct fire and blocks a line of fire: its material does in its state, unless
+ * it's a low or open structure (`StructureDef.open`) or a building holed to `damaged`
+ * (`MaterialDef.openWhenDamaged`). Rounds pass those like trees (SPEC §4.6 "Settlements").
+ */
+export function stopsShots(t: Tile): boolean {
+  const m = MATERIALS[t.mat];
+  if (!m.blocksShots[t.state]) return false;
+  if (t.state === 'damaged' && m.openWhenDamaged) return false;
+  return !(t.art?.kind === 'structure' && STRUCTURES[t.art.id].open);
 }
 
 /** `Tile.links` bits: the neighbor ahead (col + 1), to the right (row + 1), behind, to the left. */
@@ -479,7 +496,14 @@ function chunkFeatures(seed: number, ci: number, rows: number, rc: Resolved): Fe
       const len = Math.min(rows, r.int(t.length[0], t.length[1]));
       const row0 = r.int(0, rows - len);
       const col = baseCol + r.int(0, CHUNK - 2);
-      return { kind: 'traps', id, col, rows: [row0, row0 + len], gates: gates(r, r.int(t.gates[0], t.gates[1]), [t.gateWidth, t.gateWidth], row0, row0 + len), trapGates: [], bunkers: [] };
+      const open = gates(r, r.int(t.gates[0], t.gates[1]), [t.gateWidth, t.gateWidth], row0, row0 + len);
+      // In a city the defenders keep their main road open: a gate on the boulevard, on the lane
+      // (the user, Dec 6, 2026: the convoy "should stick to the main route, not use side streets").
+      if (boulevardRows(seed, col, rows, rc)) {
+        const g0 = Math.round(laneAt(seed, col + 1, rows, rc) - t.gateWidth / 2);
+        open.push([g0, g0 + t.gateWidth]);
+      }
+      return { kind: 'traps', id, col, rows: [row0, row0 + len], gates: open, trapGates: [], bunkers: [] };
     });
     each('mines', mixOf(rc, 'minefields'), (r, id) => ({ kind: 'mines', id, col: anyCol(r), row: r.range(0, rows), r: r.range(g.minefield.radius[0], g.minefield.radius[1]) }));
   }
@@ -2244,6 +2268,15 @@ export class Terrain {
     return (track === 0 ? this.cuts : this.cuts2).has(col);
   }
 
+  /**
+   * A city's main road at world x: the world y of the boulevard's first and last rows' outer edges
+   * (null where there's none: outside a city). It runs down the lane; nothing is built on it.
+   */
+  mainRoad(x: number): [number, number] | null {
+    const band = boulevardRows(this.seed, Math.floor(x / TS), this.rows, this.rc);
+    return band ? [band[0] * TS, (band[1] + 1) * TS] : null;
+  }
+
   /** World y of the guaranteed lane's center at world x (SPEC §4.2): rock-free, the way forward. */
   laneY(x: number): number {
     return laneAt(this.seed, x / TS, this.rows, this.rc) * TS;
@@ -2295,7 +2328,7 @@ export class Terrain {
 
   blocksShotAt(x: number, y: number): boolean {
     const t = this.tileAt(x, y);
-    return t ? MATERIALS[t.mat].blocksShots[t.state] : false;
+    return t ? stopsShots(t) : false;
   }
 
   /** Movement speed multiplier at a point for a mobility type (0 = impassable). */
@@ -2326,10 +2359,10 @@ export class Terrain {
     return t ? MATERIALS[t.mat].protection[t.state] : 0;
   }
 
-  /** Whether a tile stops direct fire. */
+  /** Whether a tile stops direct fire (`stopsShots`). */
   blocksShot(col: number, row: number): boolean {
     const t = this.tile(col, row);
-    return t ? MATERIALS[t.mat].blocksShots[t.state] : false;
+    return t ? stopsShots(t) : false;
   }
 
   /** Whether units that can hide are concealed at a point (forest). */
@@ -2555,7 +2588,10 @@ export class Terrain {
     if (def.explodes) this.blasts.push({ x: (col + 0.5) * TS, y: (row + 0.5) * TS, ...def.explodes });
     const next = def.breaksTo === 'under' ? t.under : def.breaksTo;
     if (next) {
+      const was = t.mat;
       this.turnInto(col, row, t, next, state, events);
+      // A bridge falls into its river: its wreckage lies there.
+      if (def.breaksTo === 'under') t.sunk = was;
       return;
     }
     t.state = state;
@@ -2578,6 +2614,7 @@ export class Terrain {
     t.hp = MATERIALS[mat].maxHp;
     delete t.under;
     delete t.seen;
+    delete t.sunk;
     this.broken.push([col, row]);
     events.push({ type: 'tileChanged', col, row, state, mat: was });
   }

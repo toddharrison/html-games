@@ -207,14 +207,21 @@ function duck(w: World, e: Enemy): false {
 
 /**
  * A unit comes into view for the first time: its kind joins the run's sighted list, and a callout
- * is made for each mini-boss, or for the first of a biome unit's kind in the run (SPEC §7.4).
+ * is made for each mini-boss, for the first of a biome unit's kind in the run (SPEC §7.4), or for
+ * the first of any other kind ever met (a discovery: `World.discovered`, SPEC §9).
  */
 function sight(w: World, e: Enemy): void {
   e.ai.sighted = true;
-  const first = !w.sighted.includes(e.def.id);
-  if (first) w.sighted.push(e.def.id);
+  const id = e.def.id;
+  const first = !w.sighted.includes(id);
+  if (first) w.sighted.push(id);
   const call = e.def.callout;
-  if (call && (call.per === 'unit' || first)) w.events.push({ type: 'sighted', enemy: e.def.id, x: e.x, y: e.y });
+  if (!call) return;
+  if (call.per === 'first') {
+    if (!w.discovered || w.discovered.includes(id)) return;
+    w.discovered.push(id);
+  } else if (call.per === 'run' && !first) return;
+  w.events.push({ type: 'sighted', enemy: id, x: e.x, y: e.y });
 }
 
 function moveEnemy(w: World, e: Enemy, dt: number): void {
@@ -229,14 +236,16 @@ function moveEnemy(w: World, e: Enemy, dt: number): void {
   want.vy += apart.vy;
 
   const mob = e.def.mobility;
+  // A sidestep out of a main gun's round skids harder and faster (`DodgeDef.thrust`, `boost`).
+  const dodge = (e.ai.dodgeT ?? 0) > 0 && e.ai.dodgeBig ? (e.def.behavior.dodge ?? null) : null;
   // Terrain slows small units (forest, rubble). Never fully zero, so a unit pushed into a
   // bad tile can still get out.
   // A storm's squalls knock hovercraft about (SPEC §4.6).
-  const cap = e.def.maxSpeed * Math.max(ENEMY.minTerrainSpeed, t.speedAt(e.x, e.y, mob)) * (mob === 'hover' ? hoverScale(w) : 1);
+  const cap = e.def.maxSpeed * Math.max(ENEMY.minTerrainSpeed, t.speedAt(e.x, e.y, mob)) * (mob === 'hover' ? hoverScale(w) : 1) * (dodge ? dodge.boost : 1);
   let dvx = want.vx - e.vx;
   let dvy = want.vy - e.vy;
   const dm = Math.hypot(dvx, dvy);
-  const maxDv = e.def.accel * dt;
+  const maxDv = e.def.accel * (dodge ? dodge.thrust : 1) * dt;
   if (dm > maxDv) {
     dvx *= maxDv / dm;
     dvy *= maxDv / dm;
@@ -256,7 +265,10 @@ function moveEnemy(w: World, e: Enemy, dt: number): void {
   const nx = e.x + e.vx * dt;
   if (t.speedAt(nx + Math.sign(e.vx) * r, e.y, mob) === 0) {
     e.vx = 0;
-    e.vy += e.ai.orbitDir * e.def.accel * dt;
+    // Only a unit trying to go forward swerves; one that wants out sideways goes its own way. (A
+    // swerve against it cancelled its way out of a gap between buildings, and a Chase convoy stood
+    // stuck behind its lead for good: the user's playtest, Dec 6, 2026.)
+    if (Math.abs(want.vy) < Math.abs(want.vx)) e.vy += e.ai.orbitDir * e.def.accel * dt;
   } else if (entersHull(hull, e, nx, e.y)) {
     e.vx = 0;
   } else {
@@ -377,10 +389,12 @@ function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number): void 
   // battery lays its guns on the zone it will mark; a flame is there at once).
   const lead = weapon.barrage ? barrageLead(weapon) : spec.kind === 'shell' || spec.kind === 'bullet' ? d / spec.speed : 0;
   const want = Math.atan2(tgt.y + tgt.vy * lead - at.y, tgt.x + tgt.vx * lead - at.x);
-  // A gun laid for crossfire turns only so far either side of its hull (SPEC §7.4 hedge gun): it
-  // holds at the edge of its arc, and can't fire until the target comes into it.
-  const arc = g === e && e.def.crossfire ? (e.def.crossfire.arc * Math.PI) / 180 : null;
-  const lay = arc === null ? want : e.heading + Math.max(-arc, Math.min(arc, angleDiff(e.heading, want)));
+  // A gun laid for crossfire turns only so far either side of its hull (SPEC §7.4 hedge gun), and a
+  // gun truck's only so far either side of astern (SPEC §4.4): it holds at the edge of its arc, and
+  // can't fire until the target comes into it.
+  const mount = g === e ? (e.def.crossfire ? { arc: e.def.crossfire.arc, at: e.heading } : e.def.tailGun ? { arc: e.def.tailGun.arc, at: e.heading + Math.PI } : null) : null;
+  const arc = mount ? (mount.arc * Math.PI) / 180 : 0;
+  const lay = mount ? mount.at + Math.max(-arc, Math.min(arc, angleDiff(mount.at, want))) : want;
   g.turret = rotateToward(g.turret, lay, ((m.turretDegPerSec * Math.PI) / 180) * dt);
 
   g.cooldown -= dt;

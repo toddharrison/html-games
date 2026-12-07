@@ -3,7 +3,7 @@ import { gunPivot } from '../sim/enemies';
 import type { Enemy, EnemyGun, Projectile } from '../sim/entities';
 import { masked } from '../sim/mask';
 import { pose, type Interp } from './interp';
-import { ENEMY_ART, INFANTRY } from './placeholder';
+import { ENEMY_ART, INFANTRY, PD_MOUNT } from './placeholder';
 import { viewAngle, viewX, viewY } from './viewTransform';
 
 /** Sprites for enemies and projectiles, kept in sync with sim entities by id. */
@@ -19,6 +19,8 @@ class EnemyView {
   private readonly glint: Phaser.GameObjects.Image;
   /** Troops riding a train car: the sandbagged nest they're in, made the first time they're seen riding. */
   private nest: Phaser.GameObjects.Image | null = null;
+  /** Its point-defense mount (`EnemyArt.pd`), turned to where the gun last laid. */
+  private readonly pd: Phaser.GameObjects.Image | null;
   /** Extra turrets (SPEC §7 siege tank), each with its own glint, in `def.turrets` order. */
   private readonly extra: { img: Phaser.GameObjects.Image; glint: Phaser.GameObjects.Image }[];
   /** Last sim heading, so the wreck can be oriented after the entity is gone. */
@@ -40,6 +42,7 @@ class EnemyView {
     this.body = scene.add.image(0, 0, art.body).setDepth(3);
     this.turret = art.turret ? scene.add.image(0, 0, art.turret.key).setOrigin(art.turret.pivotX / art.turret.w, 0.5).setDepth(3.1) : null;
     this.glint = scene.add.image(0, 0, 'glint').setDepth(6.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+    this.pd = art.pd && e.def.pointDefense ? scene.add.image(0, 0, art.pd.key ?? 'pd_mount').setOrigin((PD_MOUNT.pivotX + 0.5) / PD_MOUNT.w, 0.5).setDepth(3.12) : null;
     this.extra = (art.extra ?? []).map((t) => ({
       img: scene.add.image(0, 0, t.key).setOrigin(t.pivotX / t.w, 0.5).setDepth(3.05),
       glint: scene.add.image(0, 0, 'glint').setDepth(6.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false),
@@ -93,6 +96,12 @@ class EnemyView {
       const facing = squad.faceCourse ? at.heading : at.turret;
       this.body.setTexture(`${squad.prefix}${left}`).setPosition(x, y).setRotation(viewAngle(facing));
     }
+    const pd = ENEMY_ART[e.def.id].pd;
+    if (this.pd && pd) {
+      const px = at.x + Math.cos(at.heading) * pd.x;
+      const py = at.y + Math.sin(at.heading) * pd.x;
+      this.pd.setPosition(viewX(px, py), viewY(px)).setRotation(viewAngle(e.ai.pdAim ?? at.heading));
+    }
     // Telegraph: the glint grows and brightens as the shot approaches.
     showGlint(this.glint, e, e.def.aimTime, at.x, at.y, at.turret);
     // Extra turrets ride the hull at their pivots (their angles aren't interpolated).
@@ -116,7 +125,7 @@ class EnemyView {
     // Concealed units melt into the trees, and pop out quickly when spotted.
     const fade = e.hidden ? -dt / EnemyView.HIDE_SECONDS : dt / EnemyView.REVEAL_SECONDS;
     this.visibility = Phaser.Math.Clamp(this.visibility + fade, 0, 1);
-    for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...this.extra.map((v) => v.img)]) {
+    for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...(this.pd ? [this.pd] : []), ...this.extra.map((v) => v.img)]) {
       if (this.flash > 0 || strobe) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
       else img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
       // A train's vehicle in a tunnel is under the ground.
@@ -132,6 +141,7 @@ class EnemyView {
     this.body.destroy();
     this.nest?.destroy();
     this.turret?.destroy();
+    this.pd?.destroy();
     this.glint.destroy();
     for (const v of this.extra) {
       v.img.destroy();

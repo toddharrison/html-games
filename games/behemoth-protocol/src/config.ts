@@ -125,6 +125,15 @@ export function conditionFromUrl(p: URLSearchParams = params): ConditionId | nul
 }
 
 /**
+ * Playtest shortcut: the first-sighting popups (`?discoveries=fresh`: as if no unit had ever been met,
+ * `all`: none shown); undefined for the saved list (save/discoveries.ts).
+ */
+export function discoveriesFromUrl(p: URLSearchParams = params): 'fresh' | 'all' | undefined {
+  const d = p.get('discoveries');
+  return d === 'fresh' || d === 'all' ? d : undefined;
+}
+
+/**
  * Playtest shortcut: every battle's look (`?look=autumn`; render/looks.ts ids, for whichever biome
  * has it). Cosmetic, so it doesn't make a practice run; a look the biome doesn't have is ignored.
  */
@@ -295,8 +304,8 @@ export function salvageFromUrl(p: URLSearchParams = params): number | undefined 
   return n === undefined ? undefined : Math.floor(n);
 }
 
-/** What `?wear=` can wear down: the core components, the armor (every arc), and the ammo. */
-export const WEAR_PARTS = ['treads', 'sensors', 'fireControl', 'magazine', 'reactor', 'armor', 'ammo'] as const;
+/** What `?wear=` can wear down: the core components, the armor (every arc), the ammo, and the outboard treads (if fitted). */
+export const WEAR_PARTS = ['treads', 'sensors', 'fireControl', 'magazine', 'reactor', 'armor', 'ammo', 'outerTreads'] as const;
 export type WearPart = (typeof WEAR_PARTS)[number];
 
 /** Playtest shortcut: integrity left at the start, in percent (`?wear=treads:60,armor:50,ammo:25`); unknown parts are dropped. */

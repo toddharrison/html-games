@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { ARMOR_ARCS, type ArmorArc } from '../content/chassis';
 import type { WeaponId } from '../content/weapons';
-import { addonOf, fraction, mountPosition, mountWorldAngle, treadIntegrity, type BehemothState, type HardpointState } from '../sim/behemoth';
+import { addonOf, fraction, hitched, mountPosition, mountWorldAngle, treadIntegrity, type BehemothState, type HardpointState } from '../sim/behemoth';
 import type { Arc } from '../sim/events';
 import type { Pose } from './interp';
-import { BH, MOUNT_ART, TURRET_ART, TURRET_BARREL } from './placeholder';
+import { BH, MOUNT_ART, THROWN, TURRET_ART, TURRET_BARREL } from './placeholder';
 import { armorStage, BarrelHeat, heatColor, HEAT_VISIBLE } from './statusFx';
 import { viewAngle, viewX, viewY } from './viewTransform';
 
@@ -69,6 +69,38 @@ function whiteOut(img: Part, on: boolean): void {
 }
 
 /** Swap a texture only when it changes (setTexture also resets the frame and size). */
+/** A tread pod, and what its set's track does when it's wrecked. */
+interface Pod {
+  sprite: Phaser.GameObjects.Sprite;
+  key: string;
+  outer: boolean;
+  /** The pieces drawn beside it when the track drops where it is (`bh_track_trail_*`, `bh_track_curl_*`). */
+  thrown: Phaser.GameObjects.Image[];
+  side: number;
+  /** Where the track leaves the rear sprocket, in hull space. */
+  sprocket: { x: number; y: number };
+  shed: Shed;
+}
+
+/**
+ * A wrecked pod's track coming off (`THROWN.shed`): how much is laid on the ground behind and the
+ * last place a section went; `done` once it's all off, `inPlace` if the rest dropped beside the pod.
+ */
+interface Shed {
+  laid: number;
+  last: { x: number; y: number } | null;
+  done: boolean;
+  inPlace: boolean;
+  links: Phaser.GameObjects.Image[];
+}
+
+const freshShed = (): Shed => ({ laid: 0, last: null, done: false, inPlace: false, links: [] });
+
+/** Whether a pod's tread set is wrecked (the built-in treads, or the outboard pair). */
+function podWrecked(b: BehemothState, pod: { outer: boolean }): boolean {
+  return pod.outer ? (addonOf(b, 'outerTreads')?.integrity?.hp ?? 1) <= 0 : b.treads.hp <= 0;
+}
+
 function retexture(img: Phaser.GameObjects.Image, key: string): void {
   if (img.texture.key !== key) img.setTexture(key);
 }
@@ -93,10 +125,18 @@ export class BehemothView {
   private readonly treads: Phaser.GameObjects.Sprite[];
   /** Where the back of each pod sits in the hull. */
   private readonly treadRest: { x: number; y: number }[];
+  /**
+   * Each pod's set (the built-in treads or the outboard pair), its texture, and the track it throws
+   * when the set is wrecked: the pod goes to its `_wreck` texture and the thrown track shows.
+   */
+  private readonly pods: Pod[];
+  private readonly scene: Phaser.Scene;
   /** The ram plow, if fitted. */
   private readonly plow: Phaser.GameObjects.Image | null;
   /** Blowout panels, if fitted: plates that blow off when the magazine cooks off. */
   private readonly panels: Phaser.GameObjects.Image[];
+  /** The tow hitch off the rear, shown while a trailer is in tow (it's dropped with a jettison). */
+  private readonly hitch: Phaser.GameObjects.Image | null;
   private readonly hull: Phaser.GameObjects.Image;
   private readonly plates: Record<ArmorArc, Plate>;
   /** The plow shakes and flashes when it rams something (fire never touches it). */
@@ -127,6 +167,32 @@ export class BehemothView {
         : [];
     this.treads = [...inner, ...outer];
     this.treadRest = this.treads.map((t) => ({ x: -t.width / 2 + 2, y: t.y }));
+    this.scene = scene;
+    this.pods = this.treads.map((t, i): Pod => {
+      const side = t.flipY ? 1 : -1;
+      // Where the track runs, at the pod's outer edge: links in its outer rows (1 to 3).
+      const y = t.y + side * (t.height / 2 - 2);
+      // Drawn for the top side; the bottom side's is mirrored about where it meets the pod.
+      // The two shapes alternate, so neither the sides nor a pod and its neighbor match.
+      const shape = (side < 0) !== i >= inner.length ? 'a' : 'b';
+      const piece = (key: 'trail' | 'curl', x: number) => {
+        const d = THROWN[key];
+        return scene.add
+          .image(x, y, `bh_track_${key}_${shape}`)
+          .setOrigin((d.at.x + 0.5) / d.w, (d.at.y + 0.5) / d.h)
+          .setScale(1, -side)
+          .setVisible(false);
+      };
+      return {
+        sprite: t,
+        key: i < inner.length ? 'bh_tread' : 'bh_tread_outer',
+        outer: i >= inner.length,
+        thrown: [piece('trail', -t.width / 2 + 1), piece('curl', t.width / 2 - 1)],
+        side,
+        sprocket: { x: -t.width / 2 + 1, y },
+        shed: freshShed(),
+      };
+    });
     const sideWear = inner.map((t) => scene.add.image(0, t.y, 'bh_wear_side', 0).setFlipY(t.flipY).setVisible(false));
     this.hull = scene.add.image(0, 0, 'bh_hull');
     const plate = (key: 'frontLeft' | 'frontRight' | 'rear') => scene.add.image(0, 0, `bh_plate_${key}`);
@@ -136,6 +202,9 @@ export class BehemothView {
     this.plow = addonOf(b, 'ramPlow') ? scene.add.image(BH.plow.x, 0, 'bh_plow') : null;
     const panelsAt = addonOf(b, 'blowoutPanels') ? (b.chassis.addonMounts.blowoutPanels?.anchors ?? []) : [];
     this.panels = panelsAt.map((p) => scene.add.image(p.x, p.y, 'bh_panel'));
+    // Its point (the pin) on the trailer's hitch; its base runs forward under the rear plate.
+    const hitchAt = b.trailer ? b.chassis.addonMounts[b.trailer.def.id]?.hitch : undefined;
+    this.hitch = hitchAt ? scene.add.image(hitchAt.x - 1, hitchAt.y, 'bh_hitch').setOrigin(0, 0.5).setVisible(hitched(b) !== null) : null;
     // Parts sit at their own offset across the hull; the plate shakes them all together.
     const plateOf = (parts: Part[], wear: Phaser.GameObjects.Image | null, axis: 'x' | 'y'): Plate => ({
       parts,
@@ -193,11 +262,14 @@ export class BehemothView {
       this.mounts.push({ index, img, heat, weapon: h.weapon.id, onRing: ringIndex >= 0 });
     });
     this.root = scene.add.container(viewX(b.x, b.y), viewY(b.x), [
+      // Thrown track lies on the ground, under everything.
+      ...this.pods.flatMap((p) => p.thrown),
       ...outer,
       inner[0]!,
       sideWear[0]!,
       inner[1]!,
       sideWear[1]!,
+      ...(this.hitch ? [this.hitch] : []),
       this.hull,
       rearPlate,
       rearWear,
@@ -275,6 +347,7 @@ export class BehemothView {
     if (this.plow) retexture(this.plow, (addonOf(b, 'ramPlow')?.integrity?.hp ?? 0) > 0 ? 'bh_plow' : 'bh_plow_stub');
     const panelsOn = (addonOf(b, 'blowoutPanels')?.integrity?.hp ?? 0) > 0;
     for (const p of this.panels) retexture(p, panelsOn ? 'bh_panel' : 'bh_panel_open');
+    this.hitch?.setVisible(hitched(b) !== null);
     for (const m of this.mounts) {
       const h = b.hardpoints[m.index]!;
       const dead = h.integrity.hp <= 0;
@@ -293,7 +366,21 @@ export class BehemothView {
     this.lastX = at.x;
     this.lastY = at.y;
     const frame = Math.floor(this.treadDist) % BH.tread.frames;
-    for (const t of this.treads) t.setFrame(frame);
+    // A wrecked set's pods are stripped, their links still, and its thrown track lies beside them
+    // (dragged along, swinging, if the hull still drives on another set).
+    // A wrecked set sheds its track: while the hull drives on, the links keep running round the
+    // wheels and spin off the back, left lying on the ground behind; then the pods stand bare. If the
+    // hull is stopped (immobilized) the rest drops where it is, beside the pod.
+    const moving = Math.hypot(b.vx, b.vy) > 1;
+    for (const pod of this.pods) {
+      const wrecked = podWrecked(b, pod);
+      if (!wrecked) pod.shed = freshShed();
+      else if (!pod.shed.done) this.shed(pod, at, moving);
+      const bare = wrecked && pod.shed.done;
+      retexture(pod.sprite, bare ? `${pod.key}_wreck` : pod.key);
+      if (!bare) pod.sprite.setFrame(frame);
+      for (const t of pod.thrown) t.setVisible(bare && pod.shed.inPlace);
+    }
     const judder = treadIntegrity(b) < 0.35 && b.vx > 1 && Math.random() < 0.25 ? 1 : 0;
 
     // Reactor critical: the hull strobes white-hot, faster as the fuse burns down.
@@ -369,11 +456,49 @@ export class BehemothView {
     return { x: p.x + Math.cos(angle) * len, y: p.y + Math.sin(angle) * len, angle };
   }
 
-  /** Rear of each tread pod in sim space, for track marks and dust. */
+  /** Lay the next of a wrecked pod's track on the ground behind it, as the sprocket moves on (`THROWN.shed`). */
+  private shed(pod: Pod, at: Pose, moving: boolean): void {
+    const s = pod.shed;
+    const g = THROWN.shed;
+    if (!moving) {
+      s.done = true;
+      s.inPlace = s.laid < pod.sprite.width * g.length * 0.5;
+      return;
+    }
+    const c = Math.cos(at.heading);
+    const sn = Math.sin(at.heading);
+    const p = { x: at.x + pod.sprocket.x * c - pod.sprocket.y * sn, y: at.y + pod.sprocket.x * sn + pod.sprocket.y * c };
+    if (!s.last) {
+      s.last = p;
+      return;
+    }
+    const total = pod.sprite.width * g.length;
+    let { x: lx, y: ly } = s.last;
+    let d = Math.hypot(p.x - lx, p.y - ly);
+    while (d >= g.step && s.laid < total) {
+      const ux: number = (p.x - lx) / d;
+      const uy: number = (p.y - ly) / d;
+      lx += ux * g.step;
+      ly += uy * g.step;
+      s.laid += g.step;
+      d -= g.step;
+      // Where it broke apart: a gap of a link or two.
+      const gap = Math.abs(s.laid - total * g.breakAt) < g.step * 1.5;
+      if (gap) continue;
+      const off = g.wander * Math.sin(s.laid / 9 + pod.side);
+      const x = lx - uy * off;
+      const y = ly + ux * off;
+      s.links.push(this.scene.add.image(viewX(x, y), viewY(x), 'bh_track_laid').setRotation(viewAngle(Math.atan2(uy, ux))).setDepth(1.5));
+    }
+    s.last = { x: lx, y: ly };
+    if (s.laid >= total) s.done = true;
+  }
+
+  /** Rear of each working tread pod in sim space, for track marks and dust (a wrecked set's pods leave neither). */
   treadRears(b: BehemothState): { x: number; y: number }[] {
     const c = Math.cos(b.heading);
     const s = Math.sin(b.heading);
-    return this.treadRest.map(({ x: lx, y: ly }) => ({ x: b.x + lx * c - ly * s, y: b.y + lx * s + ly * c }));
+    return this.treadRest.filter((_, i) => !podWrecked(b, this.pods[i]!)).map(({ x: lx, y: ly }) => ({ x: b.x + lx * c - ly * s, y: b.y + lx * s + ly * c }));
   }
 }
 

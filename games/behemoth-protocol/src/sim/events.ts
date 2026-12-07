@@ -27,6 +27,8 @@ export type SimEvent =
   | { type: 'fire'; owner: Owner; weapon: WeaponId; x: number; y: number; angle: number; slot?: string }
   /** A point-defense mount (`weapon`) fired at a round in flight from (x0, y0). */
   | { type: 'intercept'; weapon: WeaponId; x0: number; y0: number; x: number; y: number; hit: boolean }
+  /** A unit's ECM (at x0, y0) broke a player missile's lock (at x, y). */
+  | { type: 'jammed'; x0: number; y0: number; x: number; y: number }
   /** `plasma`: a plasma glob splashing (it leaves a pool, if it didn't land in water); `fire`: a thermobaric fireball. */
   | { type: 'explosion'; x: number; y: number; radius: number; plasma?: boolean; fire?: boolean }
   /**

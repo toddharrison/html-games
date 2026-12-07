@@ -1,5 +1,6 @@
 import { OBSTACLE_CLASSES } from '../content/obstacles';
 import { MATERIALS } from '../content/terrain';
+import { stopsShots } from '../sim/terrain';
 import { MOVEMENT, TERRAIN_GEN } from '../content/tuning';
 import { breaksRock, firingBinding, IDLE_COMMAND, loadMass, type BehemothState, type PlayerCommand } from '../sim/behemoth';
 import type { Enemy } from '../sim/entities';
@@ -312,7 +313,7 @@ function shootable(w: World, col: number, row: number): boolean {
   const t = w.terrain.tile(col, row);
   if (!t || (t.state !== 'intact' && t.state !== 'damaged')) return false;
   const m = MATERIALS[t.mat];
-  return m.blocksShots[t.state] && m.maxHp > 0 && !m.explodes;
+  return stopsShots(t) && m.maxHp > 0 && !m.explodes;
 }
 
 function explosive(w: World, col: number, row: number): boolean {

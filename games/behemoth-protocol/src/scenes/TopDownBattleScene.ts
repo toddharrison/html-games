@@ -4,6 +4,7 @@ import { TRAIN_CARS } from '../content/trainCars';
 import { BattleAudio } from '../audio/battleAudio';
 import { toggleMute } from '../audio/mute';
 import {
+  discoveriesFromUrl,
   battleLayout,
   battleLengthFromUrl,
   conditionFromUrl,
@@ -24,6 +25,7 @@ import {
   trainFromUrl,
   type BattleLayout,
 } from '../config';
+import { loadDiscoveries, saveDiscoveries } from '../save/discoveries';
 import { Controls } from '../input/controls';
 import { keyLabel, usingPad } from '../input/gamepad';
 import { BehemothView, TrackMarks } from '../render/compositor';
@@ -121,6 +123,15 @@ const BIG_BLAST = 40;
  * with HUD panels on both sides. Owns no game rules: it turns input into commands, steps the sim
  * at a fixed 60 Hz, renders the sim state, and turns sim events into effects.
  */
+/** How long a banner call holds (s). */
+const BANNER_TIME = 3;
+
+/** The unit kinds already met, for the world (`?discoveries=` overrides the save). */
+function discoveredFor(asked: 'fresh' | 'all' | undefined): { discovered?: EnemyId[] } {
+  if (asked === 'all') return {};
+  return { discovered: asked === 'fresh' ? [] : loadDiscoveries() };
+}
+
 export class TopDownBattleScene extends Phaser.Scene {
   private world!: World;
   private stepper!: FixedStepper;
@@ -173,10 +184,14 @@ export class TopDownBattleScene extends Phaser.Scene {
   private alertShownAt: number | null = null;
   /** The latest objective call (a target destroyed or lost, the objective done) and when (sim time). */
   private objectiveShown: { at: number; text: string } | null = null;
+  /** Sighting callouts waiting for the banner (each gets it once the one before has had its time). */
+  private callQueue: string[] = [];
   /** When the latest squall began building (sim time), for its banner. */
   private squallShownAt: number | null = null;
   /** When the drones' revive worked or failed (sim time), for the message over the field. */
   private reviveShown: { at: number; ok: boolean } | null = null;
+  /** The magazine's cook-off, called out for a few seconds (`statusMessage`). */
+  private cookOffShown: { at: number; vented: boolean } | null = null;
   private dustTimer = 0;
   private stackTimer = 0;
   private ctx!: RunContext;
@@ -240,6 +255,7 @@ export class TopDownBattleScene extends Phaser.Scene {
         objective: { ...battleObjective(run, modeFromUrl(), doctrineFromUrl()), ...(urlStrength ? { strength: urlStrength } : {}), ...(trainFromUrl() ? { train: trainFromUrl()! } : {}) },
         condition: battleCondition(run, conditionFromUrl()),
         sighted: run.sighted,
+        ...discoveredFor(discoveriesFromUrl()),
         salvageScale: salvageScale(run),
       });
       this.applyUrlSetup();
@@ -299,6 +315,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.alertShownAt = null;
     this.squallShownAt = null;
     this.reviveShown = null;
+    this.cookOffShown = null;
     // The mode's goal, called at the start (SPEC §4.4); a sector's objective, the Directive's ask (SPEC §3).
     const mode = MODES[this.world.objective.mode];
     this.objectiveShown = this.world.objective.total > 0 ? { at: 0, text: `${mode.name}\n${mode.goal}` } : null;
@@ -598,6 +615,9 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (b.reactorFuse !== null) return blink ? 'Reactor critical!' : ' ';
     const sinceRevive = this.reviveShown ? w.time - this.reviveShown.at : Infinity;
     if (this.reviveShown?.ok && sinceRevive < 2.5) return 'Drones revived the treads\nGet moving!';
+    if (this.cookOffShown && w.time - this.cookOffShown.at < 3) {
+      return this.cookOffShown.vented ? 'Magazine cooked off\nBlowout panels vented it\nAll ammo lost' : 'Magazine cooked off!\nAll ammo lost';
+    }
     const t = hitched(b);
     if (t && t.jettisonHeld > 0) {
       const n = 12;
@@ -648,7 +668,7 @@ export class TopDownBattleScene extends Phaser.Scene {
   private objectiveBanner(): string | null {
     const w = this.world;
     const o = this.objectiveShown;
-    if (!o || w.time - o.at > 3 || w.lastStand || w.extractedAt !== null) return null;
+    if (!o || w.time - o.at > BANNER_TIME || w.lastStand || w.extractedAt !== null) return null;
     return o.text;
   }
 
@@ -907,8 +927,14 @@ export class TopDownBattleScene extends Phaser.Scene {
           }
           break;
         }
+        // A gun's point defense fires tracer rounds; a laser's, a beam.
         case 'intercept':
-          this.fx.beam(ev.x0, ev.y0, ev.x, ev.y, ev.hit);
+          if (WEAPONS[ev.weapon].category === 'ballistic') this.fx.tracers(ev.x0, ev.y0, ev.x, ev.y, ev.hit);
+          else this.fx.beam(ev.x0, ev.y0, ev.x, ev.y, ev.hit);
+          break;
+        // A convoy hauler's ECM broke a missile's lock: a crackle on the missile, a small pulse off the jammer.
+        case 'jammed':
+          this.fx.jam(ev.x0, ev.y0, ev.x, ev.y);
           break;
         case 'beam':
           // Drawn from the barrel as it's drawn each frame, so it pivots with the mount.
@@ -994,10 +1020,14 @@ export class TopDownBattleScene extends Phaser.Scene {
             this.fx.vent(at.x, at.y);
             this.shake(300, 5);
           } else {
-            this.fx.bigExplosion(at.x, at.y);
-            this.time.delayedCall(150, () => this.fx.bigExplosion(at.x + 6, at.y - 4));
-            this.shake(500, 8);
+            // The rounds going up across the hull, one after another (render-only randomness).
+            const pose = { x: b.x, y: b.y, heading: b.heading, turret: 0 };
+            const { length, width } = b.chassis;
+            const pops = Array.from({ length: 10 }, () => hullToSim(pose, { x: (Math.random() - 0.5) * length * 0.8, y: (Math.random() - 0.5) * width * 0.7 }));
+            this.fx.cookOff(at.x, at.y, pops);
+            this.shake(900, 10);
           }
+          this.cookOffShown = { at: w.time, vented: ev.vented };
           this.hud?.flash('magazine');
           break;
         }
@@ -1253,12 +1283,18 @@ export class TopDownBattleScene extends Phaser.Scene {
         case 'convoyAlarm':
           this.objectiveShown = { at: w.time, text: MODES.chase.convoy?.alarm.call ?? '' };
           break;
-        case 'sighted':
-          this.objectiveShown = { at: w.time, text: ENEMIES[ev.enemy].callout?.text ?? ENEMIES[ev.enemy].name };
+        case 'sighted': {
+          // Queued, so units met together are each called in turn (a discovery is saved at once).
+          const call = ENEMIES[ev.enemy].callout;
+          if (call?.per === 'first') saveDiscoveries([ev.enemy]);
+          this.callQueue.push(call?.text ?? ENEMIES[ev.enemy].name);
           break;
+        }
       }
     }
     w.events.length = 0;
+    const shown = this.objectiveShown;
+    if (this.callQueue.length && (!shown || w.time - shown.at > BANNER_TIME)) this.objectiveShown = { at: w.time, text: this.callQueue.shift()! };
   }
 
   private debugLines(): string[] {

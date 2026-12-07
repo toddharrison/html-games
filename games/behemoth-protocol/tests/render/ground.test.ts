@@ -53,15 +53,34 @@ describe('ground painter', () => {
     for (let r = 0; r < ROWS; r++) mats[`8,${r}`] = 'water';
     const out = paint(field(11, mats));
     const bank = new Set(summer.bank);
-    // The pixels of the tiles either side touching the water are bank, at least for the most part.
+    const water = new Set([pal.water, pal.waterDeep]);
+    // The pixels of the tiles either side touching the water are bank, or the water wandering over
+    // the tile line (the shore is ragged).
     let banked = 0;
+    let wet = 0;
     for (let r = 2; r < ROWS - 2; r++) {
       for (let xi = 0; xi < T; xi++) {
-        if (bank.has(px(out, 7, r, xi, 0))) banked++;
-        if (bank.has(px(out, 9, r, xi, T - 1))) banked++;
+        for (const c of [px(out, 7, r, xi, 0), px(out, 9, r, xi, T - 1)]) {
+          if (bank.has(c)) banked++;
+          else if (water.has(c)) wet++;
+        }
       }
     }
-    expect(banked / (2 * (ROWS - 4) * T)).toBeGreaterThan(0.9);
+    const n = 2 * (ROWS - 4) * T;
+    expect((banked + wet) / n).toBeGreaterThan(0.95);
+    expect(banked / n).toBeGreaterThan(0.4);
+    // The water's own tiles are water in the middle, and its edge isn't a straight line: going out
+    // from the middle, where the water ends varies along the shore.
+    expect(water.has(px(out, 8, 10, 8, 8))).toBe(true);
+    const ends = new Set<number>();
+    for (let r = 2; r < ROWS - 2; r++) {
+      for (let xi = 0; xi < T; xi++) {
+        let d = 0;
+        while (d < 12 && water.has(px(out, 8, r, xi, 8 - d))) d++;
+        ends.add(d);
+      }
+    }
+    expect(ends.size).toBeGreaterThanOrEqual(4);
     // Well back from the river there's no bank.
     for (let xi = 0; xi < T; xi++) expect(bank.has(px(out, 2, 10, xi, 8))).toBe(false);
   });

@@ -7,6 +7,7 @@ import { footprint, groundFootprint, IDLE_COMMAND, loadMass, speedLimits, type P
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { SimEvent } from '../../src/sim/events';
 import { newRun, battleRecipe } from '../../src/sim/run';
+import { tileFrame } from '../../src/render/tileFrames';
 import { chunkRiver, generateChunk, laneCenter, Terrain, type TerrainRecipe } from '../../src/sim/terrain';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
@@ -241,6 +242,15 @@ describe('bridges', () => {
     expect(t.tile(40, 8)!.mat).toBe('water');
     expect(t.tile(46, 10)!.mat).toBe('water');
     expect(events.some((e) => e.type === 'tileChanged' && e.mat === 'bridge' && e.state === 'destroyed')).toBe(true);
+    // Its wreckage lies in the river (cosmetic: user's playtest, Dec 6, 2026).
+    expect(t.tile(40, 8)!.sunk).toBe('bridge');
+    expect(t.tile(46, 10)!.sunk).toBe('bridge');
+    expect(tileFrame(t.tile(43, 9)!, 0)).toMatch(/^sunk_girder[0-3]$/);
+    const light = bridged('lightBridge');
+    light.bear(over, 320, 1 / 60, []);
+    expect(tileFrame(light.tile(42, 9)!, 0)).toMatch(/^sunk_plank[0-3]$/);
+    // Untouched water stays plain.
+    expect(t.tile(40, 2)!.sunk).toBeUndefined();
   });
 
   it('count as a crossing for tracked units while they stand', () => {

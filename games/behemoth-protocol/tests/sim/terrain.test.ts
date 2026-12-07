@@ -53,10 +53,12 @@ describe('terrain generation', () => {
 });
 
 describe('destructible tiles', () => {
-  it('buildings go intact → damaged → rubble under fire and stop blocking shots', () => {
+  it('buildings go intact → damaged → rubble under fire, and stop blocking shots once holed', () => {
     const t = new Terrain(3, ROWS);
     t.ensure(0, 16 * 400);
     const [c, r] = findTile(t, 'building');
+    // A plain building, not a low or open structure (those never block).
+    t.tile(c, r)!.art = undefined;
     const events: SimEvent[] = [];
     const x = (c + 0.5) * 16;
     const y = (r + 0.5) * 16;
@@ -64,6 +66,8 @@ describe('destructible tiles', () => {
     expect(t.obstacleAt(c, r)).toBe('medium');
     t.damage(c, r, 70, events);
     expect(t.tile(c, r)!.state).toBe('damaged');
+    expect(t.blocksShotAt(x, y)).toBe(false);
+    expect(t.obstacleAt(c, r)).toBe('medium');
     t.damage(c, r, 70, events);
     expect(t.tile(c, r)!.state).toBe('destroyed');
     expect(t.blocksShotAt(x, y)).toBe(false);
@@ -87,6 +91,7 @@ describe('destructible tiles', () => {
     const t = new Terrain(3, ROWS);
     t.ensure(0, 16 * 400);
     const [c, r] = findTile(t, 'building');
+    t.tile(c, r)!.art = undefined;
     const y = (r + 0.5) * 16;
     expect(t.lineBlocked((c - 3) * 16, y, (c + 4) * 16, y)).toBe(true);
   });

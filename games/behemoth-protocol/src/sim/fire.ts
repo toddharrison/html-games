@@ -85,6 +85,8 @@ export function smoky(w: World, x: number, y: number): boolean {
 
 /** Roll `odds` to set alight the tile at a point (a round striking something that burns). */
 export function igniteAt(w: World, x: number, y: number, odds: number): void {
+  // Wet ground and wet trees are slow to catch.
+  odds *= 1 - FIRE.rain.ignite * rain(w);
   if (odds <= 0) return;
   const ts = w.terrain.tileSize;
   const col = Math.floor(x / ts);
@@ -217,10 +219,10 @@ export function shootFlame(w: World, weapon: WeaponDef, x: number, y: number, an
   w.events.push({ type: 'flame', owner, x, y, angle, reach, cone: spec.cone, slot });
 }
 
-/** How hard it's raining (0–1): a rainstorm's squall. */
-function rain(w: World): number {
+/** How wet it is (0–1): a rainstorm's squall, and never below `FIRE.rain.between` in a rainstorm. */
+export function rain(w: World): number {
   const c = w.condition;
-  return c && rainy(c.id, w.terrain.recipe.biome) ? c.squall : 0;
+  return c && rainy(c.id, w.terrain.recipe.biome) ? Math.max(c.squall, FIRE.rain.between) : 0;
 }
 
 /** Burning units and tiles, every `FIRE.tick`. */

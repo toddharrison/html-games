@@ -251,16 +251,19 @@ function currentSalvage(r: ReturnType<typeof newRun>): number {
 }
 
 describe('chase', () => {
-  it('the convoy starts just ahead: haulers (the targets), a mine layer at the tail, an escort screen', () => {
+  it('the convoy starts ahead: haulers (the targets) each with its gun trucks, a mine layer, and its hovercraft screen', () => {
     const w = world({ objective: { mode: 'chase', strength: 'normal' } });
     const c = MODES.chase.convoy!;
     expect(targets(w)).toHaveLength(c.haulers.normal);
     expect(w.objective.total).toBe(c.haulers.normal);
     expect(w.enemies.filter((e) => e.def.id === 'mineLayer')).toHaveLength(c.layers.normal);
-    expect(w.enemies.filter((e) => e.def.id === 'lightTank' || e.def.id === 'hovercraft')).toHaveLength(c.escorts.normal);
+    expect(w.enemies.filter((e) => e.def.id === c.guards.unit)).toHaveLength(targets(w).length * c.guards.count);
+    expect(w.enemies.filter((e) => e.role?.kind === 'screen').map((e) => e.def.id)).toEqual(Array(c.start.hovercraft!).fill('hovercraft'));
+    expect(w.objective.reinforce).toMatchObject({ left: c.reinforce.count.normal });
     for (const e of w.enemies.filter((x) => x.def.behavior.kind === 'convoy')) {
       expect(e.x).toBeGreaterThan(w.behemoth.x + 80);
-      expect(e.weapon).toBeNull();
+      // Only the gun trucks shoot.
+      if (e.def.id !== 'gunTruck') expect(e.weapon).toBeNull();
     }
     const layer = w.enemies.find((e) => e.def.id === 'mineLayer')!;
     for (const h of targets(w)) expect(h.x).toBeGreaterThan(layer.x);
@@ -269,6 +272,8 @@ describe('chase', () => {
   it('runs a little faster than the Behemoth cruises; a damaged hauler slows down', () => {
     const w = world({ objective: { mode: 'chase', strength: 'normal' } });
     expect(w.objective.convoySpeed).toBeCloseTo(MODES.chase.convoy!.speed * w.behemoth.chassis.speed.cruise);
+    // Past the start (the head begins beside a river and works round to the ford).
+    run(w, 60 * 8);
     const [a, b] = targets(w);
     b!.hp = b!.def.hp * 0.2;
     const x0 = [a!.x, b!.x];

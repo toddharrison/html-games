@@ -95,6 +95,11 @@ export interface MaterialDef {
   obstacle: Record<TileState, ObstacleClass>;
   /** Whether each state stops direct-fire projectiles. */
   blocksShots: Record<TileState, boolean>;
+  /**
+   * A building that stops blocking once it's `damaged` (SPEC §4.6 "Settlements"): its walls are
+   * holed, so rounds go through. It still stands, slows, hides, and gives cover as before.
+   */
+  openWhenDamaged?: true;
   /** Movement speed multiplier per mobility type (1 = normal, 0 = impassable). */
   speed: Record<MobilityId, Record<TileState, number>>;
   /** States infantry use as cover (SPEC §7: they hide in forests and buildings). */
@@ -107,7 +112,8 @@ export interface MaterialDef {
   /**
    * Share of incoming damage a unit taking cover here avoids (0 = none). Only troops on foot use
    * it. Walls that block shots also stop direct fire outright (rounds hit the building first), so
-   * a garrison is dug out with splash, lobbed shells, or by knocking the building down.
+   * a garrison is dug out with splash, lobbed shells, or by knocking the building down. In a low or
+   * open structure, or a building holed to `damaged`, rounds reach the garrison, less this share.
    */
   protection: Record<TileState, number>;
   /** Salvage for knocking a tile down (intact or damaged → destroyed or flattened). */
@@ -232,6 +238,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     // Destroyed building = rubble (light obstacle); flattened = rubble ground into the dirt.
     obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'rubble', flattened: 'none' },
     blocksShots: standing(true, false),
+    openWhenDamaged: true,
     // Troops garrison buildings (SPEC §4.5): they move in (slowly) and fire out of them.
     speed: {
       tracked: { intact: 0, damaged: 0, destroyed: 0.6, flattened: 1 },
@@ -539,6 +546,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     damagedAt: 0.5,
     obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'rubble', flattened: 'none' },
     blocksShots: standing(true, false),
+    openWhenDamaged: true,
     speed: {
       tracked: { intact: 0, damaged: 0, destroyed: 0.6, flattened: 1 },
       foot: { intact: 0.5, damaged: 0.6, destroyed: 0.8, flattened: 1 },
@@ -579,6 +587,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     damagedAt: 0.5,
     obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'none', flattened: 'none' },
     blocksShots: standing(true, false),
+    openWhenDamaged: true,
     speed: { tracked: standing(0, 1), foot: standing(0, 1) },
     cover: NO_COVER,
     conceals: NO_COVER,

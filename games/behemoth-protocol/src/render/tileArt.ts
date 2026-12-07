@@ -4,6 +4,8 @@ import { Rng } from '../sim/rng';
 import { HALL_STYLES, ROAD_STYLES, STRUCTURES, structuresOf, TREE_IDS } from '../content/structures';
 import { lookPalette, type Look, type Pal } from './looks';
 import { canvasTexture, type Painter } from './painter';
+import { SHORE } from './ground';
+import { cutCorner, SOFT_FRAMES, softFrame } from './softEdges';
 import { PAL } from './palette';
 import { damageTile, drawCar, drawFootbridge, drawHall, drawRoad, drawStructure, drawTree, drawWall } from './structureArt';
 import { BEND_W, BENDS, type BendKind, CLUMP, CLUMP_FRAMES, CRATER_SIZES, CRATER_VARIANTS, frameName, TILE, TILE_FRAMES, type ClumpFrame, type TileFrame } from './tileFrames';
@@ -73,6 +75,18 @@ function packSheet(scene: Phaser.Scene, key: string, pieces: Piece[], width = 51
 /** Every tile frame a biome's battles can use. */
 function tilePieces(biome: BiomeId, pal: Pal): Piece[] {
   const out: Piece[] = TILE_FRAMES.map((name, i) => single(name, TILE, (p) => drawTile(p, name, new Rng(1000 + i * 77), pal)));
+  // Water, woods, and hedges with corners rounded off (render/softEdges.ts): the same art, cut.
+  for (const name of SOFT_FRAMES) {
+    const i = TILE_FRAMES.indexOf(name);
+    for (let mask = 1; mask < 16; mask++) {
+      out.push(
+        single(softFrame(name, mask), TILE, (p) => {
+          drawTile(p, name, new Rng(1000 + i * 77), pal);
+          for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) if (cutCorner(mask, x, y, TILE) >= 0) p.clear(x, y, 1, 1);
+        }),
+      );
+    }
+  }
   ROAD_STYLES.forEach((style, si) => {
     for (let links = 0; links < 16; links++) {
       for (let v = 0; v < 2; v++) out.push(single(frameName.road(style, links, v), TILE, (p) => drawRoad(p, style, links, v, new Rng(5000 + si * 101 + links * 7 + v), pal)));
@@ -333,9 +347,9 @@ function derrick(p: Painter, rng: Rng, c: number, bent: boolean): void {
 
 /** A burnt-out vehicle from above: hull, a turret ring with no turret, scorch around it. */
 function wreck(p: Painter, rng: Rng, pal: Pal, kind: 0 | 1, damaged: boolean): void {
-  // A scorch ring around it, so it stands out on ash or sand.
-  p.disc(8, 8, 8, pal.ash, undefined, pal.hole);
-  p.speckle(rng, 0, 0, TILE, TILE, 10, pal.ash);
+  // A ragged scorch round it, so it stands out on ash or sand, see-through beyond on the ground
+  // painted under it (user's playtest, Dec 6, 2026: "in the blasted lands i still see a box around it").
+  scorch(p, rng, 6.5, [pal.ash, pal.hole, pal.ash], [pal.ash, pal.hole]);
   // Hull at a skew-free angle (art is screen-relative), with a drop shadow.
   const [x, y, w, h] = kind === 0 ? [2, 3, 11, 9] : [3, 2, 9, 11];
   p.rect(x + 1, y + 1, w, h, 'rgba(10,10,8,0.5)');
@@ -436,6 +450,79 @@ function crater(p: Painter, size: number, rng: Rng, pal: Pal): void {
 }
 
 /**
+ * A bridge's wreckage in the river it fell into (user's playtest, Dec 6, 2026: "bridge wreckage
+ * should show in the river"), over the water painted under it. A girder bridge leaves a slab of its
+ * deck tipped into the water and a bent girder; a light or foot bridge, planks broken and adrift.
+ * Each piece throws dark water on its downstream side and churns foam where it breaks the surface.
+ */
+function sunkBridge(p: Painter, rng: Rng, pal: Pal, girder: boolean, v: number): void {
+  // A slab skewed a pixel every few rows, so it reads as tipped, not laid flat.
+  const slab = (x0: number, y0: number, w: number, h: number, skew: number) => {
+    for (let y = 0; y < h; y++) {
+      const x = x0 + Math.round(skew * y);
+      p.rect(x + 1, y0 + y + 1, w, 1, pal.waterDeep);
+      p.rect(x, y0 + y, w, 1, y % 4 === 3 ? PAL.girder : PAL.deck);
+    }
+    p.rect(x0, y0, w, 1, PAL.outline);
+    p.speckle(rng, x0, y0, w, h, 4, PAL.girderHi);
+  };
+  const foam = (x: number, y: number, n: number) => {
+    for (let i = 0; i < n; i++) p.px(x + rng.int(-2, 2), y + rng.int(-1, 1), rng.chance(0.6) ? PAL.foam : '#ffffff');
+  };
+  // A bent girder, broken off short and half under: a dark beam with its lit flange.
+  const beam = (x0: number, y0: number, len: number, bend: number) => {
+    for (let y = 0; y < len; y++) {
+      const x = x0 + Math.round(Math.sin(y * 0.35) * bend);
+      p.rect(x + 1, y0 + y + 1, 2, 1, pal.waterDeep);
+      p.rect(x, y0 + y, 2, 1, PAL.girder);
+      p.px(x, y0 + y, PAL.girderHi);
+    }
+    foam(x0 + 1, y0 + len, 3);
+  };
+  // A broken plank adrift, lying across the current or turned along it.
+  const plank = (x: number, y: number, len: number, along: boolean) => {
+    const [w, h] = along ? [2, len] : [len, 2];
+    p.rect(x + 1, y + 1, w, h, pal.waterDeep);
+    p.rect(x, y, w, h, PAL.plank);
+    if (along) p.rect(x + 1, y, 1, h, PAL.plankDark);
+    else p.rect(x, y + 1, w, 1, PAL.plankDark);
+    p.px(along ? x : x + w - 1, along ? y + h - 1 : y, pal.trunk);
+    foam(along ? x + 1 : x + (rng.chance(0.5) ? 0 : w - 1), along ? y + h : y + 2, 2);
+  };
+  if (girder) {
+    if (v === 0) {
+      slab(3, 3, 7, 9, 0.35);
+      beam(12, 1, 12, 1.2);
+    } else if (v === 1) {
+      slab(6, 2, 6, 8, -0.4);
+      beam(1, 4, 10, 1);
+    } else if (v === 2) {
+      // Only the girders show: the deck's gone under.
+      beam(3, 0, 14, 1.4);
+      beam(10, 3, 9, -1);
+    } else {
+      slab(2, 7, 9, 6, 0.25);
+      foam(9, 3, 4);
+    }
+    foam(rng.int(4, 10), rng.int(11, 14), 5);
+  } else {
+    const n = [3, 2, 2, 4][v]!;
+    for (let i = 0; i < n; i++) {
+      const along = rng.chance(0.3);
+      const len = rng.int(4, 7);
+      const x = along ? rng.int(1, TILE - 3) : rng.int(1, TILE - len - 1);
+      const y = along ? rng.int(1, TILE - len - 2) : 1 + Math.round((i + rng.range(0, 0.7)) * ((TILE - 4) / n));
+      plank(x, y, len, along);
+    }
+    // A post stub where a light bridge stood.
+    if (v === 2) {
+      p.rect(rng.int(3, 11), rng.int(3, 11), 2, 2, pal.trunk);
+      foam(7, 9, 3);
+    }
+  }
+}
+
+/**
  * Bridge deck: planks or plates across the span (screen-horizontal). `edges` (1 left, 2 right) are
  * the sides where the span ends over the water: a girder with its flange and rivets on a girder
  * bridge, a kerb and a handrail on its posts on a light one, and the shadow each throws on the deck.
@@ -494,6 +581,79 @@ function hardRails(p: Painter): void {
   }
 }
 
+/**
+ * A ragged blot centered on the tile, see-through round it: solid out to about `r` (wobbling by
+ * angle), then flecks thinning out to the tile's edge. `core` colors the blot, `flecks` the spatter.
+ */
+function scorch(p: Painter, rng: Rng, r: number, core: readonly string[], flecks: readonly string[]): void {
+  const c = TILE / 2;
+  const [a, b] = [rng.range(0, Math.PI * 2), rng.range(0, Math.PI * 2)];
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      const dx = x + 0.5 - c;
+      const dy = y + 0.5 - c;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const th = Math.atan2(dy, dx);
+      const edge = r + 1.2 * Math.sin(3 * th + a) + 0.8 * Math.sin(5 * th + b);
+      if (d < edge) p.px(x, y, rng.chance(0.6) ? core[0]! : rng.pick(core));
+      else if (d < c && rng.chance(0.45 * (1 - (d - edge) / (c - edge)))) p.px(x, y, rng.pick(flecks));
+    }
+  }
+}
+
+/**
+ * Trees run over (user's playtest, Dec 6, 2026: "trees that are run over should leave tree wreckage
+ * on the ground"): two or three trunks pushed over the way the hull drove (screen-up, give or take),
+ * each with its crown crushed flat at the top and a splintered stump at the foot, over ground churned
+ * by the treads. See-through round it, over the painted ground. Driven over again it does nothing
+ * (flattened forest is no obstacle).
+ */
+function fallenTrees(p: Painter, rng: Rng, pal: Pal): void {
+  p.speckle(rng, 1, 1, TILE - 2, TILE - 2, 10, pal.dirtDark);
+  const inTile = (x: number, y: number) => x >= 0 && y >= 0 && x < TILE && y < TILE;
+  // Two trunks, now and then three, each lying well over (so it reads as down, not standing): its
+  // crown whole inside the tile, its foot wherever that puts it (clipped at the tile's edge).
+  const n = rng.chance(0.3) ? 3 : 2;
+  for (let i = 0; i < n; i++) {
+    const a = rng.sign() * rng.range(0.5, 1.2);
+    const len = rng.range(8, 12);
+    const sx = Math.sin(a);
+    const cy = -Math.cos(a);
+    const tx = rng.range(4, TILE - 4);
+    const ty = ((i + rng.range(0.15, 0.85)) / n) * (TILE - 8) + 3.5;
+    const x0 = tx - sx * len;
+    const y0 = ty - cy * len;
+    // Its shadow on the ground, then the trunk over it.
+    for (let t = 0; t <= len; t += 0.5) {
+      const x = Math.round(x0 + sx * t);
+      const y = Math.round(y0 + cy * t) + 1;
+      if (inTile(x, y)) p.px(x, y, pal.canopyShadow);
+    }
+    // The crown crushed flat at its top: a rounded, ragged mat of leaves.
+    const rx = rng.range(2.4, 3.2);
+    const ry = rng.range(2, 2.6);
+    for (let y = -3; y <= 3; y++) {
+      for (let x = -4; x <= 4; x++) {
+        const d = Math.hypot((x + 0.5 - (tx % 1)) / rx, (y + 0.5 - (ty % 1)) / ry);
+        if (d > 1 + rng.range(-0.3, 0.05)) continue;
+        const px = Math.floor(tx) + x;
+        const py = Math.floor(ty) + y;
+        if (!inTile(px, py)) continue;
+        p.px(px, py, d > 0.7 ? pal.canopyShadow : rng.chance(0.3) ? pal.canopyLight : pal.canopy);
+      }
+    }
+    for (let t = 0; t <= len - 2; t += 0.5) {
+      const x = Math.round(x0 + sx * t);
+      const y = Math.round(y0 + cy * t);
+      if (inTile(x, y)) p.px(x, y, pal.trunk);
+    }
+    // The splintered stump end: pale cut wood.
+    const fx = Math.round(x0);
+    const fy = Math.round(y0);
+    if (inTile(fx, fy)) p.px(fx, fy, pal.ashLight);
+  }
+}
+
 function drawTile(p: Painter, name: TileFrame, rng: Rng, pal: Pal): void {
   switch (name) {
     case 'clear':
@@ -514,31 +674,31 @@ function drawTile(p: Painter, name: TileFrame, rng: Rng, pal: Pal): void {
       p.speckle(rng, 0, 0, TILE, TILE, 6, pal.trunk);
       break;
     case 'forest_floor_burnt':
-      p.rect(0, 0, TILE, TILE, pal.grassDark);
-      p.speckle(rng, 0, 0, TILE, TILE, 24, pal.ash);
-      p.speckle(rng, 0, 0, TILE, TILE, 10, pal.canopyShadow);
+    case 'forest_floor_burnt1':
+      // A burning wood's floor: a ragged dark scorch under the burning trees, see-through round it
+      // so a burnt wood isn't a grid of dark squares (user's playtest, Dec 6, 2026).
+      scorch(p, rng, 6.5, [pal.canopyShadow, pal.grassDark, pal.ash], [pal.ash, pal.canopyShadow]);
       p.rect(9, 3, 4, 1, pal.trunk);
       p.rect(3, 12, 1, 3, pal.trunk);
       break;
     case 'forest_destroyed':
-      p.rect(0, 0, TILE, TILE, pal.ash);
-      p.speckle(rng, 0, 0, TILE, TILE, 20, pal.ashLight);
-      p.speckle(rng, 0, 0, TILE, TILE, 6, pal.dirtDark);
-      for (const [x, y] of [[4, 4], [11, 6], [6, 11]] as const) {
-        p.rect(x, y, 2, 2, pal.hole);
-        p.px(x + 2, y + 1, pal.trunk);
+    case 'forest_destroyed1':
+      // Blown-up trees: a ragged blot of ash and charred earth fading into the ground, stumps, embers.
+      scorch(p, rng, 5.5, [pal.ash, pal.ashLight, pal.dirtDark], [pal.ash, pal.dirtDark]);
+      for (let i = 0; i < 3; i++) {
+        const x = rng.int(4, 10);
+        const y = rng.int(4, 10);
+        p.px(x, y, pal.hole);
+        p.px(x + 1, y, pal.trunk);
       }
-      p.px(rng.int(2, 13), rng.int(2, 13), pal.ember);
-      p.px(rng.int(2, 13), rng.int(2, 13), pal.ember);
+      p.px(rng.int(5, 10), rng.int(5, 10), pal.ember);
+      if (rng.chance(0.5)) p.px(rng.int(5, 10), rng.int(5, 10), pal.ember);
       break;
     case 'forest_flattened':
-      p.speckle(rng, 0, 0, TILE, TILE, 16, pal.grassDark);
-      p.speckle(rng, 0, 0, TILE, TILE, 8, pal.canopy);
-      for (let i = 0; i < 3; i++) {
-        const x = rng.int(1, 10);
-        const y = rng.int(2, 13);
-        p.rect(x, y, rng.int(3, 5), 1, pal.trunk);
-      }
+    case 'forest_flattened1':
+    case 'forest_flattened2':
+    case 'forest_flattened3':
+      fallenTrees(p, rng, pal);
       break;
     case 'building_intact0':
     case 'building_intact1':
@@ -579,29 +739,31 @@ function drawTile(p: Painter, name: TileFrame, rng: Rng, pal: Pal): void {
       }
       break;
     case 'water0':
-    case 'water1':
-      // Deep channel: dark, with short ripple streaks running across the current (screen-horizontal).
-      p.rect(0, 0, TILE, TILE, pal.water);
-      p.speckle(rng, 0, 0, TILE, TILE, 14, pal.waterDeep);
+    case 'water1': {
+      // Deep channel: the water is painted in the ground layer (render/ground.ts) so its shore can
+      // wander; the tile is short ripple streaks running across the current (screen-horizontal),
+      // kept `SHORE.max` in from the edges so they never land on the bank.
+      const m = SHORE.max;
       for (let i = 0; i < 3; i++) {
-        const x = rng.int(0, 11);
-        const y = (rng.int(1, 4) * 4 + (name === 'water1' ? 2 : 0)) % TILE;
-        p.rect(x, y, rng.int(3, 5), 1, pal.waterLight);
+        const w = rng.int(3, 4);
+        const x = rng.int(m, TILE - m - w);
+        const y = m + ((rng.int(0, 2) * 3 + (name === 'water1' ? 1 : 0)) % (TILE - 2 * m));
+        p.rect(x, y, w, 1, pal.waterLight);
       }
       break;
+    }
     case 'shallows0':
-    case 'shallows1':
-      // Shallows: lighter, silty, with pebbles showing through and a few glints.
-      p.rect(0, 0, TILE, TILE, pal.shallow);
-      p.speckle(rng, 0, 0, TILE, TILE, 12, pal.silt);
-      p.speckle(rng, 0, 0, TILE, TILE, 4, pal.stoneDark);
+    case 'shallows1': {
+      // Shallows: glints over the silty water painted in the ground layer, and now and then foam.
+      const m = SHORE.max;
       for (let i = 0; i < 2; i++) {
-        const x = rng.int(1, 12);
-        const y = (rng.int(0, 3) * 4 + 1 + (name === 'shallows1' ? 2 : 0)) % TILE;
+        const x = rng.int(m, TILE - m - 3);
+        const y = m + ((rng.int(0, 2) * 3 + (name === 'shallows1' ? 1 : 0)) % (TILE - 2 * m));
         p.rect(x, y, 3, 1, pal.shallowLight);
       }
-      if (name === 'shallows1') p.px(rng.int(2, 13), rng.int(2, 13), pal.foam);
+      if (name === 'shallows1') p.px(rng.int(m, TILE - m - 1), rng.int(m, TILE - m - 1), pal.foam);
       break;
+    }
     case 'building_flattened':
       p.rect(0, 0, TILE, TILE, pal.dirt);
       p.speckle(rng, 0, 0, TILE, TILE, 16, pal.rubbleDark);
@@ -631,8 +793,8 @@ function drawTile(p: Painter, name: TileFrame, rng: Rng, pal: Pal): void {
       break;
     case 'wall_intact':
     case 'wall_damaged':
-      // A thick concrete wall: blocks along the tile with a lit top edge and a shadow below.
-      p.rect(0, 0, TILE, TILE, pal.dirtDark);
+      // A thick concrete wall: blocks along the tile with a lit top edge and a shadow below, on the
+      // ground painted under it.
       p.rect(0, 3, TILE, 10, PAL.concrete);
       p.rect(0, 3, TILE, 2, PAL.concreteHi);
       p.rect(0, 13, TILE, 2, 'rgba(10,10,8,0.5)');
@@ -643,10 +805,13 @@ function drawTile(p: Painter, name: TileFrame, rng: Rng, pal: Pal): void {
         p.rect(rng.int(1, 12), rng.int(7, 10), 2, 2, pal.hole);
       }
       break;
+    // A bunker is dug into the open ground, painted under it (user's playtest, Dec 6, 2026: "bunkers
+    // have the same problem", the square boxes round thin trees; walls too): a ragged berm of dug
+    // earth, see-through round it, and no paved apron.
     case 'bunker_intact':
     case 'bunker_damaged':
       // A domed pillbox with a dark firing slit facing forward (screen-up).
-      p.rect(0, 0, TILE, TILE, pal.dirtDark);
+      scorch(p, rng, 6.5, [pal.dirtDark, pal.dirt], [pal.dirt, pal.dirtDark]);
       p.disc(9, 9, 7, 'rgba(10,10,8,0.5)');
       p.disc(8, 8, 7, PAL.concrete, PAL.concreteHi, PAL.concreteDark);
       p.disc(8, 8, 4, PAL.concreteDark, PAL.concrete);
@@ -655,6 +820,25 @@ function drawTile(p: Painter, name: TileFrame, rng: Rng, pal: Pal): void {
         p.speckle(rng, 3, 3, 10, 10, 10, pal.hole);
         p.rect(10, 9, 3, 3, pal.rubbleDark);
       }
+      break;
+    case 'bunker_destroyed':
+    case 'wall_destroyed':
+      // Blown open: a ragged blot of churned earth with slabs of concrete tipped in it (a bunker's
+      // pit dark in the middle), on the ground painted under it.
+      scorch(p, rng, 6, [pal.dirtDark, pal.rubbleDark, pal.dirt], [pal.dirt, pal.rubbleDark]);
+      if (name === 'bunker_destroyed') p.disc(8, 8, 3, pal.hole);
+      for (let i = 0; i < 5; i++) {
+        const a = rng.range(0, Math.PI * 2);
+        const d = rng.range(3, 5.5);
+        p.rect(Math.round(8 + Math.cos(a) * d) - 1, Math.round(8 + Math.sin(a) * d) - 1, rng.int(2, 3), 2, rng.pick([PAL.concrete, PAL.concreteDark, PAL.concreteHi]));
+      }
+      break;
+    case 'bunker_flattened':
+    case 'wall_flattened':
+      // Crushed into the ground: a low blot of earth and concrete chips.
+      scorch(p, rng, 5, [pal.dirt, pal.dirtDark], [pal.dirt, pal.rubbleDark]);
+      p.speckle(rng, 4, 4, 8, 8, 8, PAL.concreteDark);
+      p.speckle(rng, 4, 4, 8, 8, 4, PAL.concrete);
       break;
     case 'mine':
       // A swept mine: the mine's lid showing through the ground and a warning tick beside it.
@@ -783,11 +967,26 @@ function drawTile(p: Painter, name: TileFrame, rng: Rng, pal: Pal): void {
       wreck(p, rng, pal, 0, true);
       break;
     case 'wreck_destroyed':
-      // Cut apart: scrap plates and a track run in the dirt.
-      p.rect(0, 0, TILE, TILE, pal.dirtDark);
-      p.speckle(rng, 0, 0, TILE, TILE, 10, pal.ash);
-      for (let i = 0; i < 6; i++) p.rect(rng.int(1, 12), rng.int(1, 12), rng.int(2, 3), rng.int(1, 2), rng.pick([PAL.wreck, PAL.wreckHi, PAL.rust]));
-      p.rect(2, 12, 10, 2, PAL.wreckDark);
+      // Cut apart: scrap plates and a track run in a ragged blot of dirt.
+      scorch(p, rng, 6, [pal.dirtDark, pal.ash], [pal.ash, pal.dirtDark]);
+      for (let i = 0; i < 6; i++) p.rect(rng.int(3, 11), rng.int(3, 11), rng.int(2, 3), rng.int(1, 2), rng.pick([PAL.wreck, PAL.wreckHi, PAL.rust]));
+      p.rect(3, 11, 9, 2, PAL.wreckDark);
+      break;
+    case 'wreck_flattened':
+      // Crushed flat: scrap pressed into the earth.
+      scorch(p, rng, 5, [pal.dirt, pal.dirtDark], [pal.dirt, pal.ash]);
+      p.speckle(rng, 4, 4, 8, 8, 8, PAL.wreckDark);
+      p.speckle(rng, 4, 4, 8, 8, 4, PAL.rust);
+      break;
+    case 'sunk_girder0':
+    case 'sunk_girder1':
+    case 'sunk_girder2':
+    case 'sunk_girder3':
+    case 'sunk_plank0':
+    case 'sunk_plank1':
+    case 'sunk_plank2':
+    case 'sunk_plank3':
+      sunkBridge(p, rng, pal, name.startsWith('sunk_girder'), Number(name.at(-1)));
       break;
     case 'glass0':
     case 'glass1':

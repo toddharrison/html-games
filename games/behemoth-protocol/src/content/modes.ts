@@ -78,9 +78,25 @@ export interface ModeDef {
     haulers: ByStrength;
     /** Mine layers at the convoy's tail (escorts, not targets). */
     layers: ByStrength;
-    /** Light tanks and hovercraft screening the convoy (escorts drawn from these odds). */
-    escorts: ByStrength;
+    /**
+     * Each hauler's own guard (escorts, not targets; user's playtest, Dec 6, 2026: "each convoy unit
+     * should have it's own 2 rearfiring trucks with it"): `count` of `unit`, riding `behind` its
+     * hauler, `across` to either side, keeping its pace and firing back at the hull. One whose hauler
+     * is gone falls into the column.
+     */
+    guards: { unit: EnemyId; count: number; behind: number; across: number };
+    /** The escorts screening the convoy at the start, spread along it on both sides of the lane. */
+    start: Partial<Record<EnemyId, number>>;
+    /**
+     * More escorts while a hauler is still running: the first after `first` s, then one every
+     * `every` s, up to `count` in a battle, each drawn from `escortMix`. Each comes in off screen,
+     * `behind` the frame's trailing edge toward a side of the field, zooms up past the hull (a pass
+     * up its side, `escort.join`), and races on up to join the screen (user's playtest, Dec 6, 2026:
+     * "not in a big cluster to start with, coming in from the sides, zooming up to join the convoy";
+     * then "do not spawn enemies on the screen, should be off screen then zoom up by the behemoth").
+     */
     escortMix: Partial<Record<EnemyId, number>>;
+    reinforce: { first: readonly [number, number]; every: readonly [number, number]; count: ByStrength; behind: number };
     /**
      * Its speed, as a multiple of the Behemoth's rated cruise: a little faster, so a cruising
      * Behemoth loses ground and has to surge (or shoot) to close.
@@ -88,9 +104,13 @@ export interface ModeDef {
     speed: number;
     /** A damaged vehicle slows down: at 0 HP it would be down to this share of the convoy's speed. */
     hurt: number;
-    /** Gap between vehicles in the column (world units), and how far ahead of the frame's top the lead starts. */
+    /**
+     * Gap between vehicles in the column (world units), and how far ahead of the frame's top the lead
+     * starts; a column too long for that starts further out, so its tail is `tailClear` ahead of the frame.
+     */
     spacing: number;
     lead: number;
+    tailClear: number;
     /** Seconds between a mine layer's mines (while the hull is in its range), and how many it carries. */
     mineEvery: number;
     mines: number;
@@ -156,13 +176,26 @@ export const MODES: Record<BattleModeId, ModeDef> = {
     target: ['hauler', 'haulers'],
     convoy: {
       haulers: { normal: 3, strong: 4, objective: 5 },
-      layers: { normal: 1, strong: 1, objective: 2 },
-      escorts: { normal: 2, strong: 3, objective: 3 },
-      escortMix: { lightTank: 1, hovercraft: 1 },
-      speed: 1.15,
+      // 1/1/2 → 2/2/3 (the user, Dec 6, 2026: "add additional minelayer").
+      layers: { normal: 2, strong: 2, objective: 3 },
+      // Dec 6, 2026 (the user: "too easy to catch, they should start a little further ahead of the
+      // behemoth and have more escorts, maybe additional escorts fall in over time"; then "should
+      // start with a few (4) escort hovercraft", and "a rear-firing truck that can keep up with the
+      // convoy while shooting at the behemoth"): `lead` 170 → 280, 4 hovercraft at the start, gun
+      // trucks, and `reinforce`.
+      guards: { unit: 'gunTruck', count: 2, behind: 22, across: 18 },
+      start: { hovercraft: 4 },
+      // Mostly hovercraft, fast enough to keep the screen and peel off to raid the hull's rear (`escort.peel`).
+      escortMix: { lightTank: 1, hovercraft: 3 },
+      reinforce: { first: [8, 12], every: [14, 20], count: { normal: 3, strong: 4, objective: 5 }, behind: 12 },
+      // 1.15 → 1.2 (the user, Dec 6, 2026: "increase convoy speed slightly").
+      speed: 1.2,
       hurt: 0.5,
-      spacing: 34,
-      lead: 170,
+      // 34 → 48 → 64 → 84 → 104 (the user, Dec 6, 2026: "add a bit more distance between each of the convoy", then "a bit more", then "increase the distance between convoy units", then "bigger separation between the convoy units").
+      spacing: 104,
+      // 280 → 360 → 460 (the user, Dec 6, 2026: "start the convoy a little further ahead of the behemoth", then "further ahead").
+      lead: 460,
+      tailClear: 60,
       mineEvery: 2.4,
       mines: 6,
       cohesion: { gain: 0.8, max: 1.25 },
@@ -171,7 +204,11 @@ export const MODES: Record<BattleModeId, ModeDef> = {
       spread: 40,
       hurtAt: 0.45,
       aside: 56,
-      escort: screen(),
+      escort: screen({
+        peel: { screen: [6, 12], attack: [8, 12] },
+        join: { out: 60, ahead: 140, max: 10 },
+        nimble: ['hovercraft'],
+      }),
     },
   },
   intercept: {

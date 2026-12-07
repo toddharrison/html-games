@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { Terrain } from '../sim/terrain';
 import { hashSeed } from '../sim/rng';
 import { TERRAIN_GEN } from '../content/tuning';
-import { GroundPainter } from './ground';
+import { GroundPainter, groundKey } from './ground';
 import { lookFor, lookPalette, type Look, type Pal } from './looks';
 import { lookSheets } from './tileArt';
 import { CLUMP, TILE, tileFrame, tileOverlay } from './tileFrames';
@@ -16,10 +16,14 @@ const PAINT_BUDGET = 4;
 
 /** Water frame flips per second. */
 const RIPPLE_RATE = 1.4;
+/** Materials drawn with rounded corners (render/softEdges.ts), so their frame depends on their neighbors. */
+const SOFT_MATS = new Set(['ice', 'thinIce', 'forest', 'hedgerow']);
 
 interface Column {
   imgs: Phaser.GameObjects.Image[];
   frames: string[];
+  /** What the painted ground depends on at each tile (`groundKey`), to notice it change. */
+  keys: string[];
   /** Tree clumps over forest tiles, created on demand. */
   overlays: (Phaser.GameObjects.Image | null)[];
   overlayFrames: (string | null)[];
@@ -36,6 +40,8 @@ export class TerrainView {
   private readonly grounds = new Map<number, { img: Phaser.GameObjects.Image; key: string }>();
   /** Chunks being painted ahead of the view, and the next column each needs. */
   private readonly painting = new Map<number, { painter: GroundPainter; next: number }>();
+  /** Painted chunks whose tiles changed in a way their ground shows (a wood gone, a bridge down): repainted. */
+  private readonly stale = new Set<number>();
 
   /** The battle's look: its season or the like (SPEC §4.6 "Looks"). */
   readonly look: Look;
@@ -80,7 +86,16 @@ export class TerrainView {
     for (const ci of this.grounds.keys()) if (ci < k0 || ci > k1 + 1) this.dropGround(ci);
     for (const ci of this.painting.keys()) if (ci < k0) this.painting.delete(ci);
     // Chunks in view are painted now; the next one up a few columns a frame.
-    for (let ci = k0; ci <= k1 + 1; ci++) if (!this.grounds.has(ci)) this.paintGround(ci, ci <= k1 ? CHUNK : PAINT_BUDGET);
+    // A stale chunk is repainted a few columns a frame behind its old ground, then swapped in.
+    for (const ci of this.stale) {
+      if (this.painting.has(ci)) continue;
+      this.stale.delete(ci);
+      if (this.grounds.has(ci)) this.painting.set(ci, { painter: new GroundPainter(this.terrain, this.look, this.pal, ci, CHUNK, TILE), next: 0 });
+    }
+    for (let ci = k0; ci <= k1 + 1; ci++) {
+      const fresh = !this.grounds.has(ci);
+      if (fresh || this.painting.has(ci)) this.paintGround(ci, fresh && ci <= k1 ? CHUNK : PAINT_BUDGET);
+    }
 
     for (const [col, column] of this.columns) {
       if (col < c0 || col > c1) {
@@ -93,7 +108,7 @@ export class TerrainView {
     for (let col = c0; col <= c1; col++) {
       let column = this.columns.get(col);
       if (!column) {
-        column = { imgs: [], frames: [], overlays: [], overlayFrames: [] };
+        column = { imgs: [], frames: [], keys: [], overlays: [], overlayFrames: [] };
         for (let row = 0; row < this.terrain.rows; row++) {
           // Sim tile (col, row) covers view x [row, row+1] and view y [-(col+1), -col] tiles.
           column.imgs.push(this.scene.add.image(row * TILE, -(col + 1) * TILE, this.tiles, 'clear').setOrigin(0, 0).setDepth(0).setVisible(false));
@@ -107,11 +122,23 @@ export class TerrainView {
         const t = this.terrain.tile(col, row);
         // Each tile ripples on its own beat, so the river shimmers rather than blinking in unison.
         const shimmer = Math.floor(time * RIPPLE_RATE + (hashSeed(col, row, 0x3a7e) & 7) / 8) & 1;
-        // Craters and bridges are drawn by what's round them (a piece of a big crater, a span's edges).
-        // Craters, bridges, and roads are drawn by what's round them (a piece of a big crater, a span's edges, a road's bend).
-        const placed = t && (t.mat === 'crater' || t.mat === 'bridge' || t.mat === 'lightBridge' || t.mat === 'railBridge' || t.mat === 'tunnel' || (t.mat === 'road' && !t.art));
+        // Craters, bridges, roads, water, woods, and hedges are drawn by what's round them (a piece of a
+        // big crater, a span's edges, a road's bend, rounded corners).
+        const placed = t && (SOFT_MATS.has(t.mat) || t.mat === 'crater' || t.mat === 'bridge' || t.mat === 'lightBridge' || t.mat === 'railBridge' || t.mat === 'tunnel' || (t.mat === 'road' && !t.art));
         const around = placed ? { seed: this.terrain.seed, col, row, tile: this.tileAt } : undefined;
         const frame = t ? tileFrame(t, shimmer, around) : 'clear';
+        const key = groundKey(t);
+        if (column.keys[row] !== key) {
+          // Changed under a painted chunk (not just come into view): repaint it, and its neighbor
+          // where the fringe crosses the seam.
+          if (column.keys[row] !== undefined) {
+            const ci = Math.floor(col / CHUNK);
+            this.stale.add(ci);
+            if (col - ci * CHUNK === 0) this.stale.add(ci - 1);
+            if (col - ci * CHUNK === CHUNK - 1) this.stale.add(ci + 1);
+          }
+          column.keys[row] = key;
+        }
         if (column.frames[row] !== frame) {
           column.frames[row] = frame;
           // Open ground is the painted layer underneath: skip drawing its see-through tile.
@@ -148,6 +175,8 @@ export class TerrainView {
 
     const { painter } = job;
     const key = `ground_${ci}`;
+    // A repaint replaces the chunk's old ground.
+    this.dropGround(ci);
     if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
     const tex = this.scene.textures.createCanvas(key, painter.width, painter.height);
     if (!tex) return;

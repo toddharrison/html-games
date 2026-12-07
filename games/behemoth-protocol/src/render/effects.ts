@@ -210,6 +210,31 @@ export class Effects implements StatusEmitter {
   }
 
   /**
+   * The magazine cooking off inside the hull (sim coordinates; user's playtest, Dec 6, 2026: "cook
+   * off didn't trigger": the one blast read as an ordinary hit). A white flash and a shockwave at the
+   * magazine, the main blast, then the rounds going up one after another across the hull (`pops`,
+   * points on it), each a burst of fire, sparks, and black smoke, over about a second and a half.
+   */
+  cookOff(x: number, y: number, pops: readonly { x: number; y: number }[]): void {
+    const [vx, vy] = [viewX(x, y), viewY(x)];
+    const flash = this.scene.add.circle(vx, vy, 10, 0xffffff, 1).setDepth(9).setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({ targets: flash, scale: 3, alpha: 0, duration: 260, ease: 'quad.out', onComplete: () => flash.destroy() });
+    this.shockwave(vx, vy, 46);
+    this.bigExplosion(x, y);
+    this.blackSmoke.explode(10, vx, vy);
+    pops.forEach((p, i) => {
+      this.scene.time.delayedCall(120 + i * 140 + Math.random() * 90, () => {
+        const [px, py] = [viewX(p.x, p.y), viewY(p.x)];
+        this.flames.burst(p.x, p.y, 5 + Math.random() * 4, 0.25);
+        this.fire.explode(8, px, py);
+        this.sparkBurst.explode(10, px, py);
+        this.blackSmoke.explode(3, px, py);
+        this.ring(px, py, 8 + Math.random() * 8);
+      });
+    });
+  }
+
+  /**
    * Reactor detonation: the single biggest effect in the game (SPEC §11.3). A shockwave ring out
    * to the blast radius, a chunky fireball, debris, and chained cook-offs across the blast zone.
    */
@@ -321,7 +346,46 @@ export class Effects implements StatusEmitter {
     this.debris.explode(heavy ? 12 : 6, x, y);
   }
 
-  /** Point-defense laser: a brief bright line from the emitter to the round it shot at. */
+  /**
+   * A gun's point-defense burst (a ballistic `intercept`): a few tracer rounds streaking from the
+   * mount at (x0, y0) to the round at (x1, y1), a small muzzle flash, and a burst there on a hit.
+   */
+  tracers(x0: number, y0: number, x1: number, y1: number, hit: boolean): void {
+    const { scene } = this;
+    const [ax, ay] = [viewX(x0, y0), viewY(x0)];
+    const [bx, by] = [viewX(x1, y1), viewY(x1)];
+    const d = Math.hypot(bx - ax, by - ay);
+    if (d < 1) return;
+    const [ux, uy] = [(bx - ax) / d, (by - ay) / d];
+    const flash = scene.add.image(ax, ay, 'flash').setRotation(Math.atan2(uy, ux)).setDepth(7).setScale(0.4);
+    scene.time.delayedCall(40, () => flash.destroy());
+    const flight = Math.max(40, d * 1.2);
+    for (let k = 0; k < 3; k++) {
+      // Each round a little off the line, as a burst spreads.
+      const jx = (Math.random() - 0.5) * 3;
+      const jy = (Math.random() - 0.5) * 3;
+      const tracer = scene.add
+        .line(0, 0, 0, 0, ux * 3, uy * 3, hex(k === 0 ? PAL.amberHot : PAL.amber))
+        .setOrigin(0, 0)
+        .setLineWidth(1)
+        .setDepth(7.5)
+        .setPosition(ax, ay)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setVisible(false);
+      scene.tweens.add({
+        targets: tracer,
+        x: bx + jx,
+        y: by + jy,
+        duration: flight,
+        delay: k * 45,
+        onStart: () => tracer.setVisible(true),
+        onComplete: () => tracer.destroy(),
+      });
+    }
+    if (hit) scene.time.delayedCall(flight, () => this.airburst(bx, by));
+  }
+
+  /** Point-defense laser: a brief bright line from the emitter to the round it shot at, and a burst there on a hit. */
   beam(x0: number, y0: number, x1: number, y1: number, hit: boolean): void {
     const line = this.scene.add
       .line(0, 0, viewX(x0, y0), viewY(x0), viewX(x1, y1), viewY(x1), hex(PAL.glowHot))
@@ -330,10 +394,22 @@ export class Effects implements StatusEmitter {
       .setDepth(7.5)
       .setBlendMode(Phaser.BlendModes.ADD);
     this.scene.time.delayedCall(60, () => line.destroy());
-    if (hit) {
-      this.sparkBurst.explode(6, viewX(x1, y1), viewY(x1));
-      this.fire.explode(3, viewX(x1, y1), viewY(x1));
-    }
+    if (hit) this.airburst(viewX(x1, y1), viewY(x1));
+  }
+
+  /**
+   * A round shot down in the air (screen coordinates): a small burst above the field, a hot flash and
+   * a quick ring, burning fragments and sparks, and a puff of dark smoke left hanging where it was.
+   */
+  private airburst(x: number, y: number): void {
+    const { scene } = this;
+    const core = scene.add.circle(x, y, 4, 0xfff0b0, 1).setDepth(8.6).setBlendMode(Phaser.BlendModes.ADD);
+    scene.tweens.add({ targets: core, scale: 1.8, alpha: 0, duration: 140, ease: 'quad.out', onComplete: () => core.destroy() });
+    const ring = scene.add.circle(x, y, 9).setStrokeStyle(1, 0xffe080, 0.9).setDepth(8.6).setScale(0.2);
+    scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 220, ease: 'quad.out', onComplete: () => ring.destroy() });
+    this.fire.explode(6, x, y);
+    this.sparkBurst.explode(8, x, y);
+    this.smoke.explode(2, x, y);
   }
 
   /** Where a laser strikes (sim coordinates): sparks, and a lick of fire from a heavy one. */
@@ -549,6 +625,28 @@ export class Effects implements StatusEmitter {
     }
     scene.tweens.add({ targets: edge, alpha: 1, duration: 60, delay: sweep * 0.8 });
     scene.tweens.add({ targets: edge, alpha: 0, duration: linger, delay: sweep * 0.8 + 120, ease: 'bounce.in', onComplete: () => edge.destroy() });
+  }
+
+  /**
+   * ECM breaking a missile's lock (`jammed`): a thin ring off the jammer at (x0, y0), a flickering
+   * dashed line from it to the missile at (x, y), and a crackle on the missile.
+   */
+  jam(x0: number, y0: number, x: number, y: number): void {
+    const { scene } = this;
+    const [ax, ay] = [viewX(x0, y0), viewY(x0)];
+    const [bx, by] = [viewX(x, y), viewY(x)];
+    const ring = scene.add.circle(ax, ay, 14).setStrokeStyle(1, hex(PAL.glow), 0.9).setDepth(7.5).setScale(0.3).setBlendMode(Phaser.BlendModes.ADD);
+    scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 320, ease: 'quad.out', onComplete: () => ring.destroy() });
+    const line = scene.add.graphics().setDepth(7.4).setBlendMode(Phaser.BlendModes.ADD);
+    line.lineStyle(1, hex(PAL.glowDim), 0.9);
+    const d = Math.hypot(bx - ax, by - ay);
+    for (let s = 0; s < d; s += 6) {
+      const t0 = s / d;
+      const t1 = Math.min(1, (s + 3) / d);
+      line.lineBetween(ax + (bx - ax) * t0, ay + (by - ay) * t0, ax + (bx - ax) * t1, ay + (by - ay) * t1);
+    }
+    scene.tweens.add({ targets: line, alpha: 0, duration: 220, ease: 'stepped', easeParams: [3], onComplete: () => line.destroy() });
+    this.arcs.explode(3, bx, by);
   }
 
   /** A badly damaged part pouring black smoke. */

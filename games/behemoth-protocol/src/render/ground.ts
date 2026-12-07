@@ -3,6 +3,7 @@ import { hashSeed, Rng } from '../sim/rng';
 import type { Tile } from '../sim/terrain';
 import type { DecalKind, Look, Pal, Ramp } from './looks';
 import { PAL } from './palette';
+import { cornersOf, type Corners, cutCorner, distToTile, paints, ROUND, softClass, type SoftClass } from './softEdges';
 
 /**
  * The open ground under a chunk of terrain (SPEC §4.6 "Looks"), painted per pixel from the terrain
@@ -20,9 +21,6 @@ export interface GroundSource {
   readonly rows: number;
   tile(col: number, row: number): Tile | undefined;
 }
-
-/** Materials whose tiles show the ground through (ground, unseen and swept mines, craters, traps). */
-const SHOWS_GROUND = new Set<MaterialId>(['ground', 'mine', 'crater', 'tankTrap']);
 
 type FringeKey = 'bank' | 'litter' | 'apron' | 'scree' | 'sand' | 'snow' | 'soil' | 'ash' | 'ballast';
 
@@ -42,21 +40,36 @@ const FRINGE_OF: Partial<Record<MaterialId, FringeKey>> = {
   road: 'apron',
   car: 'apron',
   factory: 'apron',
-  wall: 'apron',
-  bunker: 'apron',
   fuelTank: 'apron',
   fuelStation: 'apron',
   derrick: 'apron',
   rock: 'scree',
   snowdrift: 'snow',
   farmland: 'soil',
-  wreck: 'ash',
   glass: 'ash',
   rail: 'ballast',
   track: 'ballast',
   ballast: 'ballast',
   railBridge: 'bank',
 };
+
+/** What a tile spills onto the ground round it: woods and hedges only while they're whole (not burning or gone). */
+function fringeOf(t: Tile | undefined): FringeKey | undefined {
+  if (!t) return undefined;
+  const f = FRINGE_OF[t.mat];
+  // Woods gone, and thin trees on open ground, drop no litter.
+  return f === 'litter' && (t.state !== 'intact' || softClass(t) === 'ground') ? undefined : f;
+}
+
+/**
+ * What the ground layer under and round a tile depends on (its fringe, its class for rounding, what's
+ * painted under it): when it changes in play, render/terrainView.ts repaints the chunk, so a wood
+ * blown away takes its litter with it (user's playtest, Dec 6, 2026: "there is still a ring around
+ * where trees used to be").
+ */
+export function groundKey(t: Tile | undefined): string {
+  return `${fringeOf(t) ?? '-'}/${softClass(t) ?? '-'}/${paints(t) ?? '-'}`;
+}
 
 /**
  * Blown sand and deep snow (SPEC §4.6): painted here, not as tiles, so their ridges run on from
@@ -74,8 +87,31 @@ const DRIFTS: Partial<Record<MaterialId, { ramp: FringeKey; fill: boolean }>> = 
  */
 const RIDGE = { wavelength: 11, warp: 1.2, spacing: 26, fade: 7 };
 
+/**
+ * What a rounded corner (render/softEdges.ts) shows when it isn't open ground: the same colors as
+ * that tile's own art, still (no ripples), a base and its specks (color, share of pixels, cumulative).
+ */
+type SoftPaint = { base: Rgb; specks: readonly (readonly [Rgb, number])[] };
+/** The fringe round a rounded corner filled with water or woods. */
+const FILL_FRINGE: Record<Exclude<SoftClass, 'ground'>, FringeKey> = { deep: 'bank', shallow: 'bank', ice: 'bank', thinIce: 'bank', forest: 'litter', hedge: 'litter' };
+
 /** How far each fringe reaches onto the ground (pixels; ragged by up to a third either way). */
 const FRINGE_WIDTH: Record<FringeKey, number> = { bank: 7, litter: 5, apron: 3, scree: 5, sand: 5, snow: 5, soil: 2, ash: 3, ballast: 2 };
+
+/**
+ * Where a fringe ends, as a share of its width, before the wobble (±a third). Solid, not dithered:
+ * a dithered falloff read as a rough checkerboard halo round every wood and bank (user's playtest,
+ * Dec 6, 2026).
+ */
+const FRINGE_EDGE = 0.75;
+
+/**
+ * Ragged shorelines (user's playtest, Dec 6, 2026: "shoreline needs to be rough, not a straight
+ * edge", then "perhaps too rough": spacing 7 → 12, amp 6 → 4, max 4 → 3): near water each pixel is read up to `max` px off, by a noise `spacing` px across scaled to
+ * `amp`, so the waterline wanders off the tile lines. The ripples on water tiles keep `max` px in
+ * from their edges so they never land on the bank.
+ */
+export const SHORE = { spacing: 12, amp: 4, max: 3 };
 
 /** Speckle: the share of pixels in a light and a dark fleck (the tile art's ~12 of 256 each). */
 const FLECK = { light: 0.05, dark: 0.1 };
@@ -96,8 +132,8 @@ const BARE_OCTAVES: readonly (readonly [number, number])[] = [
   [56, 0.65],
   [20, 0.35],
 ];
-/** How wide a band dithering blurs each threshold over (in noise units). */
-const DITHER = 0.05;
+/** How wide a band dithering blurs each threshold over (in noise units; was 0.05 until the playtest of Dec 6, 2026: wide checkerboard bands read as rough). */
+const DITHER = 0.02;
 /** Decal clustering noise spacing (pixels). */
 const DECAL_SPACING = 64;
 /** Fringe raggedness noise spacing (pixels). */
@@ -105,7 +141,7 @@ const WOBBLE_SPACING = 5;
 /** Tank ruts: chunks per stretch, half the gauge (pixels), and how much they darken. */
 const RUTS = { chunks: 3, half: 4, shade: 0.78, gaps: 0.15, taper: 24 };
 
-const SALT = { tone: 0x70e1, bare: 0xba4e, wobble: 0x3b61, decal: 0xdeca, fleck: 0xf1ec, ruts: 0x2075, ridge: 0x21d6 };
+const SALT = { tone: 0x70e1, bare: 0xba4e, wobble: 0x3b61, decal: 0xdeca, fleck: 0xf1ec, ruts: 0x2075, ridge: 0x21d6, shoreU: 0x5e0a, shoreV: 0x5e0b };
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((b) => (b + 0.5) / 16);
 
@@ -180,17 +216,20 @@ function fleck(seed: number, u: number, v: number): number {
 /**
  * Decal stamps, drawn on screen (forward is up). Letters pick colors: L/D the ground tone's light and
  * dark, A/B the look's accents, s/h/k stone (base, lit, shaded), d/e dirt and dark dirt, c/C/x canopy,
- * its light, and its shadow; '.' leaves the ground.
+ * its light, and its shadow; z/Z soot (the ground tone's dark, half and nearly all the way to black);
+ * '.' leaves the ground.
  */
 const STAMPS: Record<DecalKind, readonly (readonly string[])[]> = {
   tuft: [
     ['.L.L.', 'L.D.L', '.DLD.'],
     ['L..L', '.DL.', 'D.D.'],
   ],
+  // Single-pixel heads scattered in the grass (user's playtest, Dec 6, 2026: the old clusters with
+  // stems were "way too big").
   flowers: [
-    ['A...B', '.D.A.', 'B..D.', '.A...'],
-    ['.A.', 'ADA', '.D.', '..B'],
-    ['B.A', '.D.', 'A..'],
+    ['A...', '....', '..B.', '....'],
+    ['.A.', '...', 'B..'],
+    ['A..B'],
   ],
   stones: [
     ['hs..', 'sk.h', '...k'],
@@ -204,6 +243,12 @@ const STAMPS: Record<DecalKind, readonly (readonly string[])[]> = {
   shrub: [
     ['.CC.', 'CccC', 'cccx', '.xx.'],
     ['.C.', 'Ccx', '.x.'],
+  ],
+  // Last, so adding it left every other look's rolls as they were.
+  scorch: [
+    ['..zz..', '.zZZz.', 'zZZZZz', '.zZZz.', '..z.z.'],
+    ['.zz.', 'zZZz', '.zZ.', '..z.'],
+    ['z.zz.', '.zZZz', 'zZZz.', '.z..z'],
   ],
 };
 const DECAL_KINDS = Object.keys(STAMPS) as DecalKind[];
@@ -225,10 +270,13 @@ export class GroundPainter {
   private readonly wobble: Grid;
   private readonly decalField: Grid;
   private readonly ridge: Grid;
+  private readonly shoreU: Grid;
+  private readonly shoreV: Grid;
   private readonly tones: RampRgb[];
   private readonly bareRamp: RampRgb;
   private readonly bareAt: number;
   private readonly fringes: Record<FringeKey, RampRgb>;
+  private readonly soft: Record<Exclude<SoftClass, 'ground'>, SoftPaint>;
   private readonly ruts: Rut[];
 
   constructor(
@@ -252,6 +300,8 @@ export class GroundPainter {
     this.wobble = new Grid(seed, SALT.wobble, WOBBLE_SPACING, 0, v0, W, H);
     this.decalField = new Grid(seed, SALT.decal, DECAL_SPACING, 0, v0, W, H);
     this.ridge = new Grid(seed, SALT.ridge, RIDGE.spacing, 0, v0, W, H);
+    this.shoreU = new Grid(seed, SALT.shoreU, SHORE.spacing, 0, v0, W, H);
+    this.shoreV = new Grid(seed, SALT.shoreV, SHORE.spacing, 0, v0, W, H);
     this.tones = look.tones.map(ramp);
     this.bareRamp = ramp(look.bare);
     this.bareAt = bareThreshold(look.bareCover);
@@ -265,6 +315,14 @@ export class GroundPainter {
       soil: ramp([pal.dirt, pal.dirtDark, pal.dirtDark]),
       ash: ramp([pal.ash, pal.ashLight, pal.dirtDark]),
       ballast: ramp([pal.gravel, pal.stoneDark, pal.stoneDark]),
+    };
+    this.soft = {
+      deep: { base: rgb(pal.water), specks: [[rgb(pal.waterDeep), 0.055]] },
+      shallow: { base: rgb(pal.shallow), specks: [[rgb(pal.stoneDark), 0.016], [rgb(pal.silt), 0.063]] },
+      ice: { base: rgb(PAL.ice), specks: [[rgb(PAL.iceDark), 0.04]] },
+      thinIce: { base: rgb(PAL.thinIce), specks: [[rgb(PAL.iceDark), 0.055]] },
+      forest: { base: rgb(pal.grassDark), specks: [[rgb(pal.trunk), 0.023], [rgb(pal.canopyShadow), 0.14]] },
+      hedge: { base: rgb(pal.grassDark), specks: [[rgb(pal.dirt), 0.023], [rgb(pal.canopyShadow), 0.117]] },
     };
     this.ruts = rutsNear(seed, look, ci, cols, tile, src.rows);
   }
@@ -284,29 +342,57 @@ export class GroundPainter {
       out[k + 2] = c[2];
       out[k + 3] = 255;
     };
-    // Neighbors spilling onto the tile: offsets (dc +1 is the tile ahead, above) and fringe.
-    const sdc: number[] = [];
-    const sdr: number[] = [];
+    const at = (c: number, r: number): Tile | undefined => src.tile(c, r);
+    // The 3×3 tiles round each one (index (dc + 1) * 3 + dr + 1; dc +1 is the tile ahead, above):
+    // what the ground layer paints there, its rounded corners, and the fringe it spills.
+    const nbBase: (SoftClass | null)[] = new Array(9);
+    const nbCorners: Corners[] = new Array(9);
+    // Tiles spilling onto this one: their boxes in its pixels, rounded corners, and fringe; and the
+    // water or woods filling a rounded corner of an open tile round it (its center and that corner).
+    const sx: number[] = [];
+    const sy: number[] = [];
+    const smask: number[] = [];
     const skey: FringeKey[] = [];
+    const fx: number[] = [];
+    const fy: number[] = [];
+    const fkey: FringeKey[] = [];
+    const fk: number[] = [];
     for (let row = 0; row < src.rows; row++) {
       const tx = row * tile;
       const here = src.tile(col, row);
-      const open = !here || SHOWS_GROUND.has(here.mat);
-      sdc.length = sdr.length = skey.length = 0;
-      if (open) {
-        for (let dc = -1; dc <= 1; dc++) {
-          for (let dr = -1; dr <= 1; dr++) {
-            if (dc === 0 && dr === 0) continue;
-            const n = src.tile(col + dc, row + dr);
-            const f = n && FRINGE_OF[n.mat];
-            if (f) {
-              sdc.push(dc);
-              sdr.push(dr);
-              skey.push(f);
+      const open = paints(here) === 'ground';
+      sx.length = sy.length = smask.length = skey.length = 0;
+      fx.length = fy.length = fkey.length = fk.length = 0;
+      let wet = false;
+      for (let dc = -1; dc <= 1; dc++) {
+        for (let dr = -1; dr <= 1; dr++) {
+          const i = (dc + 1) * 3 + dr + 1;
+          const n = src.tile(col + dc, row + dr);
+          const corners = cornersOf(at, col + dc, row + dr);
+          const base = paints(n);
+          nbBase[i] = base;
+          nbCorners[i] = corners;
+          if (base === 'deep' || base === 'shallow' || corners.other.some((o) => o === 'deep' || o === 'shallow')) wet = true;
+          const f = fringeOf(n);
+          if (f && !(dc === 0 && dr === 0 && open)) {
+            sx.push(dr * tile);
+            sy.push(-dc * tile);
+            smask.push(corners.mask);
+            skey.push(f);
+          }
+          if (base === 'ground' && corners.mask) {
+            for (let k = 0; k < 4; k++) {
+              const o = corners.other[k];
+              if (!o || o === 'ground') continue;
+              fx.push(dr * tile + tile / 2);
+              fy.push(-dc * tile + tile / 2);
+              fkey.push(FILL_FRINGE[o]);
+              fk.push(k);
             }
           }
         }
       }
+      const own = nbCorners[4]!;
       const spills = skey.length;
       // A dune or a drift: its ridges, fading toward any side where the patch ends.
       const drift = here ? DRIFTS[here.mat] : undefined;
@@ -330,27 +416,68 @@ export class GroundPainter {
           const x = tx + xi;
           const b = BAYER[((y & 3) << 2) | (x & 3)]! - 0.5;
           const h = fleck(fleckSeed, x, v);
-          let r: RampRgb | null = drift?.fill ? this.fringes[drift.ramp] : null;
+          // What shows here: the tile's own ground or water, or in a rounded corner what's round it.
+          const cut = cutCorner(own.mask, xi, yi, tile);
+          let shows = cut < 0 ? nbBase[4]! : own.other[cut]!;
+          // Shorelines wander: near water, ground and water are read a few pixels off (a slow noise
+          // displacing where each pixel looks), so the waterline and its bank are ragged together.
+          let lx = xi;
+          let ly = yi;
+          if (wet && (shows === 'ground' || shows === 'deep' || shows === 'shallow')) {
+            const wx = xi + Math.max(-SHORE.max, Math.min(SHORE.max, Math.round((this.shoreU.at(x, v) - 0.5) * 2 * SHORE.amp)));
+            const wy = yi + Math.max(-SHORE.max, Math.min(SHORE.max, Math.round((this.shoreV.at(x, v) - 0.5) * 2 * SHORE.amp)));
+            const ox = Math.floor(wx / tile);
+            const oy = Math.floor(wy / tile);
+            const i = (1 - oy) * 3 + ox + 1;
+            const c2 = cutCorner(nbCorners[i]!.mask, wx - ox * tile, wy - oy * tile, tile);
+            const there = c2 < 0 ? nbBase[i]! : nbCorners[i]!.other[c2]!;
+            if (there === 'ground' || there === 'deep' || there === 'shallow') {
+              shows = there;
+              lx = wx;
+              ly = wy;
+            }
+          }
+          if (shows && shows !== 'ground') {
+            const sp = this.soft[shows];
+            let c = sp.base;
+            for (const [color, upTo] of sp.specks) {
+              if (h < upTo) {
+                c = color;
+                break;
+              }
+            }
+            put(x, y, c);
+            continue;
+          }
+          let r: RampRgb | null = !shows && drift?.fill ? this.fringes[drift.ramp] : null;
 
-          // Fringe: the nearest spilling neighbor, its edge ragged; solid inside half its width,
-          // dithered out to the full width.
-          if (spills) {
+          // Fringe: the nearest spilling shape (a tile, rounded where it is, or the water or woods
+          // filling a rounded corner), solid out to a ragged edge.
+          if (shows && (sx.length || fx.length)) {
             let best = Infinity;
-            let key: FringeKey = skey[0]!;
-            for (let i = 0; i < spills; i++) {
-              const dr = sdr[i]!;
-              const dc = sdc[i]!;
-              const dx = dr < 0 ? xi + 0.5 : dr > 0 ? tile - xi - 0.5 : 0;
-              const dy = dc > 0 ? yi + 0.5 : dc < 0 ? tile - yi - 0.5 : 0;
-              const d = Math.sqrt(dx * dx + dy * dy) / FRINGE_WIDTH[skey[i]!];
+            let key: FringeKey = skey[0] ?? fkey[0]!;
+            const px = lx + 0.5;
+            const py = ly + 0.5;
+            for (let i = 0; i < sx.length; i++) {
+              const d = distToTile(px, py, sx[i]!, sy[i]!, tile, smask[i]!) / FRINGE_WIDTH[skey[i]!];
               if (d < best) {
                 best = d;
                 key = skey[i]!;
               }
             }
+            for (let i = 0; i < fx.length; i++) {
+              const qx = px - fx[i]!;
+              const qy = py - fy[i]!;
+              if (Math.abs(qx) > tile / 2 || Math.abs(qy) > tile / 2 || ((qx > 0 ? 1 : 0) | (qy > 0 ? 2 : 0)) !== fk[i]) continue;
+              const d = Math.max(0, ROUND - Math.sqrt(qx * qx + qy * qy)) / FRINGE_WIDTH[fkey[i]!];
+              if (d < best) {
+                best = d;
+                key = fkey[i]!;
+              }
+            }
             if (best < 1.4) {
               const d = best + (this.wobble.at(x, v) - 0.5) * 0.66;
-              if (d < 0.5 || (d < 1 && b + 0.5 > (d - 0.5) * 2)) r = this.fringes[key];
+              if (d < FRINGE_EDGE) r = this.fringes[key];
             }
           }
           if (!r) {
@@ -361,7 +488,7 @@ export class GroundPainter {
             }
           }
           let c = h < FLECK.light ? r[1] : h < FLECK.dark ? r[2] : r[0];
-          if (drift) {
+          if (drift && !shows) {
             let edge = Infinity;
             for (let i = 0; i < edc.length; i++) {
               const dx = edr[i]! < 0 ? xi + 0.5 : edr[i]! > 0 ? tile - xi - 0.5 : 0;
@@ -387,8 +514,8 @@ export class GroundPainter {
       }
 
       if (!open) continue;
-      if (this.ruts.length) shadeRuts(out, W, tx, ty, tile, vTop, this.ruts, seed);
-      if (!spills) stampDecal(seed, this.look, this.pal, col, row, tx, ty, tile, this.decalField, this.tones, this.tone, put);
+      if (this.ruts.length && !wet) shadeRuts(out, W, tx, ty, tile, vTop, this.ruts, seed);
+      if (!spills && !own.mask) stampDecal(seed, this.look, this.pal, col, row, tx, ty, tile, this.decalField, this.tones, this.tone, put);
     }
   }
 }
@@ -483,6 +610,12 @@ function shadeRuts(out: Uint8ClampedArray, W: number, tx: number, ty: number, ti
   }
 }
 
+/** A color pulled `k` of the way to near-black soot. */
+function soot(c: Rgb, k: number): Rgb {
+  const to = (v: number, s: number): number => Math.round(v + (s - v) * k);
+  return [to(c[0], 22), to(c[1], 20), to(c[2], 18)];
+}
+
 /** Maybe stamp a decal on an open tile clear of any fringe, clustered by the decal noise. */
 function stampDecal(
   seed: number,
@@ -539,6 +672,8 @@ function stampDecal(
     c: rgb(pal.canopy),
     C: rgb(pal.canopyLight),
     x: rgb(pal.canopyShadow),
+    z: soot(t[2], 0.5),
+    Z: soot(t[2], 0.85),
   };
   for (let j = 0; j < sh; j++) {
     const line = stamp[j]!;

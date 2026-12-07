@@ -9,7 +9,7 @@ This game is one workspace in the html-games monorepo. The repo-wide rules (layo
 - Settled decisions are logged in SPEC §15; open questions are in §16. When a design decision is made in conversation, update the spec (including §15/§16) rather than recording it only here.
 
 ## Status
-- Spec draft v0 complete (Nov 2026). **M0 feel prototype** first pass implemented (Nov 2026); awaiting playtest and tuning. See docs/TODO.md for current state and docs/FEATURES.md for what's built.
+- M0–M2 are built and M3 (roguelike structure) is current, with parts of M4 (the armored train) and M5 (music) pulled forward. See docs/TODO.md for current state and docs/FEATURES.md for what's built.
 - Versions: Phaser 4 (tint: `setTint(c).setTintMode(Phaser.TintModes.FILL)`; `setTintFill` is a no-op), TypeScript 7, Vite 8, Vitest 5.
 
 ## Tech stack and architecture rules (from SPEC §2, §12)
@@ -38,8 +38,8 @@ The dev console's **mission builder** (`Shift+\` in dev mode; FEATURES §1 "Miss
 The user clears context regularly, so **[docs/TODO.md](docs/TODO.md) is the hand-off between sessions**. Whatever isn't written there is lost. **[docs/FEATURES.md](docs/FEATURES.md)** lists everything that's been built.
 - **At the start of a session**, read docs/TODO.md to see what's in progress and what's next. Look up existing features, code pointers, and gotchas in docs/FEATURES.md.
 - **TODO.md holds only open work.** Mark a task in progress when you start it. Add new tasks and follow-ups as they come up.
-- **When a task is done, move it to FEATURES.md** in the same session, then delete it from TODO.md. Never leave checked-off items in TODO.md. In FEATURES.md, file it under its game system (not by milestone), with the standard tag line (milestone · commit or `uncommitted` · `playtest: pending/approved/n/a` · SPEC sections), a short description of what it does, then key files, symbols, tuning, and gotchas (marked **Gotcha:**). If it still needs the user's eyes, also add it to the *Playtest queue* in TODO.md. After committing, replace `uncommitted` with the commit hash. (`initial` marks work that landed before the history was flattened into the monorepo's first commit.)
-- **Before a natural stopping point** (or whenever the user mentions clearing context), update the *Hand-off notes* in TODO.md: what was just done, what's half-finished, and the exact next step. Implementation details go in FEATURES.md, not in the hand-off notes.
+- **When a task is done, move it to FEATURES.md** in the same session, then delete it from TODO.md. Never leave checked-off items in TODO.md. In FEATURES.md, file it under its game system (not by milestone), with the standard tag line (milestone · commit or `uncommitted` · `playtest: pending/approved/n/a` · SPEC sections), a short description of what it does, then key files, symbols, tuning, and gotchas (marked **Gotcha:**). If it still needs the user's eyes, also add it to the top of [docs/PLAYTEST.md](docs/PLAYTEST.md) (the playtest queue: read it only when the user playtests). After committing, replace `uncommitted` with the commit hash. (`initial` marks work that landed before the history was flattened into the monorepo's first commit.)
+- **Before a natural stopping point** (or whenever the user mentions clearing context), update the *Hand-off notes* in TODO.md: what was just done, what's half-finished, and the exact next step. **Replace, don't append:** the notes hold only the current state (a few bullets), so drop an entry once its work is in FEATURES.md and its next step is done or lives in a task or PLAYTEST.md. Implementation details go in FEATURES.md, not in the hand-off notes.
 - Keep TODO.md short. Use milestones from SPEC §13 as headings and break the current milestone into concrete tasks; later milestones stay coarse until they're current. Remove stale notes rather than piling them up.
 
 ## Workflow

@@ -63,6 +63,7 @@ const objective = (o: Partial<ObjectiveState>): ObjectiveState => ({
   convoySpeed: 0,
   alarm: 0,
   alarmed: false,
+  reinforce: null,
   command: null,
   ...o,
 });

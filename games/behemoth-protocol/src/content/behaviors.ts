@@ -1,3 +1,4 @@
+import type { EnemyId } from './enemies';
 /**
  * Enemy behaviors (SPEC §7): where a unit wants to be on the battlefield, as reusable pieces with
  * their own settings. A unit's `EnemyDef.behavior` is one of these, built by the presets below with
@@ -55,6 +56,8 @@ interface Common {
   /** Its last-stand ring; null = it keeps its own behavior (a convoy runs on, a bomb truck was closing in already). */
   siege: SiegeDef | null;
   weave?: WeaveDef;
+  /** Dodging the hull's fire (`DodgeDef`; hovercraft), whatever role the battle gives it. */
+  dodge?: DodgeDef;
   /** Hurt (under `AI.hurt.share` of its HP), it holds this much farther from the hull (goals that move with it only). */
   fallBack?: number;
 }
@@ -120,6 +123,20 @@ export interface ConvoyDef extends Common {
   lookAhead: number;
   idlePace: number;
   mines?: { range: number; lead: number };
+  /**
+   * Bridges over fords (user's playtest, Dec 6, 2026: "convoy should prefer to use bridges"): a route
+   * pays `wade` more for each tile of river it wades, so it goes round by a bridge in reach; and with
+   * the river just ahead it heads for the far bank (up to `farBank` tiles on), so the route chooses
+   * between the ford and a bridge rather than ending in the water.
+   */
+  wade: number;
+  farBank: number;
+  /**
+   * In a city, the main road (user's playtest, Dec 6, 2026: "should stick to the main route, not use
+   * side streets"): its goal is kept on the boulevard (however the convoy spreads, pulls aside, or
+   * lays mines), and a route pays `mainRoad` more for each tile off it.
+   */
+  mainRoad: number;
 }
 
 /** Drives flat out at where the Behemoth will be, leading it by at most `maxLead` s of its travel (SPEC §7.4 bomb truck). */
@@ -153,6 +170,62 @@ export interface ScreenDef extends Common {
   kind: 'screen';
   standoff: number;
   spread: number;
+  /**
+   * Peeling off (user's playtest, Dec 6, 2026: convoy escorts "should mainly be fast hovercraft that
+   * peel off to attack the behemoth"): screen for `screen` s (a range; the first rolled from 0, so a
+   * screen doesn't go all at once), then run the unit's own behavior for `attack` s (a hovercraft's
+   * raid on the rear), then screen again. Null: screens until there's nothing left to screen.
+   */
+  peel: { screen: readonly [number, number]; attack: readonly [number, number] } | null;
+  /**
+   * Joining (user's playtest, Dec 6, 2026: "hovercraft zooming up should take pot shots at the
+   * behemoth"): one that comes in to join the screen (`ai.joining`) first makes a pass up the hull's
+   * side, `out` off it and on to `ahead` of its middle, shooting as it goes, for at most `max` s,
+   * then takes its place. Null: straight to its place.
+   */
+  join: { out: number; ahead: number; max: number } | null;
+  /**
+   * The units that make the joining pass (hovercraft); the rest just screen, as their own AI would
+   * (user's playtest, Dec 6, 2026: the tanks "should not be faster and more maneuverable than they
+   * were before. keep their AI as it was"). Dodging is the unit's own (`Common.dodge`).
+   */
+  nimble: readonly EnemyId[];
+}
+
+/**
+ * Dodging (user's playtest, Dec 6, 2026: convoy escorts "should move around to avoid fire"): a round
+ * of the Behemoth's that will hit it in the next `look` s (its path within `margin` of the unit's
+ * edge, or a shell's burst catching it) is seen `chance` of the time (rolled once a round); seen,
+ * the unit sidesteps across the round's path, away from it, at `speed` until it has gone by (at
+ * least `hold` s, a range), and won't flinch again for `rest` s.
+ */
+export interface DodgeDef {
+  look: number;
+  margin: number;
+  chance: number;
+  speed: number;
+  hold: readonly [number, number];
+  rest: number;
+  /**
+   * The sidestep keeps `keep` of the unit's course. Out of a main gun's round it skids hard, with
+   * `thrust` × its acceleration and `boost` × its top speed (a hover skirt kicked sideways): enough
+   * to clear a cannon shell's burst most times (user's playtest, Dec 6, 2026: "hovercraft should try
+   * to dodge enough not to get hit by the main cannon"). A main gun's round is rolled for even in the
+   * middle of a sidestep, and seen `bigChance` of the time ("their dodge is good, but shouldn't be
+   * 100% successful").
+   */
+  bigChance: number;
+  keep: number;
+  thrust: number;
+  boost: number;
+  /**
+   * Jinking while it's aimed at, not only fired on (user's playtest, Dec 6, 2026: "hovercraft should
+   * dodge more evasively, when being targeted not just fired on"): with the player's cursor within
+   * `aim` of its edge, or one of the hull's automatic weapons on it, it jinks across the hull's line
+   * of fire at `speed`, flipping every `flip` s (a range), until `linger` s after it's no longer
+   * aimed at.
+   */
+  jink: { aim: number; speed: number; flip: readonly [number, number]; linger: number };
 }
 
 /**
@@ -225,7 +298,7 @@ export function fixed(): FixedDef {
 }
 
 export function convoy(o: Partial<Omit<ConvoyDef, 'kind'>> = {}): ConvoyDef {
-  return { kind: 'convoy', rearInset: 0, siege: null, lookAhead: 60, idlePace: 0.6, ...o };
+  return { kind: 'convoy', rearInset: 0, siege: null, lookAhead: 60, idlePace: 0.6, wade: 8, farBank: 12, mainRoad: 3, ...o };
 }
 
 export function charge(o: Partial<Omit<ChargeDef, 'kind'>> = {}): ChargeDef {
@@ -247,7 +320,7 @@ export function raider(o: Opts<RaiderDef, 'siege' | 'rearInset'>): RaiderDef {
 
 /** A role, not a unit's own behavior: the unit's own `rearInset`, last-stand ring, and weave still apply. */
 export function screen(o: Partial<Omit<ScreenDef, 'kind'>> = {}): ScreenDef {
-  return { kind: 'screen', rearInset: 0, siege: null, standoff: 45, spread: 24, ...o };
+  return { kind: 'screen', rearInset: 0, siege: null, standoff: 45, spread: 24, peel: null, join: null, nimble: [], ...o };
 }
 
 export function stalker(o: Opts<StalkerDef, 'hold' | 'siege' | 'rearInset'>): StalkerDef {

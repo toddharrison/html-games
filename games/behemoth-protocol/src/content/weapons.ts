@@ -245,6 +245,9 @@ export type WeaponId =
   | 'bunkerRockets'
   | 'towerGuns'
   | 'hoverGun'
+  | 'truckGun'
+  | 'convoyPd'
+  | 'walkerPdLaser'
   | 'batteryShells'
   | 'siegeCannon'
   | 'hedgeGunShot'
@@ -1306,6 +1309,58 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       maxRange: 170,
       spread: 0.08,
     },
+  },
+  truckGun: {
+    // A gun truck's twin gun on the bed, laid back over the tailgate (SPEC §4.4 Chase): short
+    // bursts at a hull that's closing on the convoy.
+    id: 'truckGun',
+    name: 'Gun truck gun',
+    short: 'Truck gun',
+    role: 'auto',
+    category: 'ballistic',
+    reload: 2.2,
+    muzzle: 5,
+    traverseDegPerSec: 160,
+    salvo: { count: 3, interval: 0.14 },
+    projectile: {
+      kind: 'shell',
+      speed: 230,
+      damage: 3,
+      blastRadius: 0,
+      tileDamage: 4,
+      minRange: 0,
+      maxRange: 200,
+      spread: 0.08,
+    },
+  },
+  convoyPd: {
+    // A convoy vehicle's point-defense gun (the user, Dec 6, 2026: "some convoy units should have a
+    // point defense gun to shoot down behemoth shots at it", then "on all convoy for now"): a
+    // quick-firing gun on a ring that knocks down shells and missiles coming at the vehicle.
+    // `EnemyDef.pointDefense`; stepped by `stepEnemyPointDefense`.
+    id: 'convoyPd',
+    name: 'Convoy point defense',
+    short: 'Convoy PD',
+    role: 'auto',
+    category: 'ballistic',
+    reload: 0.9,
+    muzzle: 3,
+    traverseDegPerSec: 540,
+    projectile: { kind: 'intercept', range: 70, chance: { shell: 0.3, missile: 0.5 } },
+  },
+  walkerPdLaser: {
+    // A spider walker's point-defense laser (the user, Dec 6, 2026: "give spider walkers laser point
+    // defense"): a small emitter on its back that burns down shells and missiles coming at it; a
+    // beam, so a little surer than the convoy's gun. `EnemyDef.pointDefense`.
+    id: 'walkerPdLaser',
+    name: 'Walker point-defense laser',
+    short: 'Walker PD',
+    role: 'auto',
+    category: 'energy',
+    reload: 0.8,
+    muzzle: 2,
+    traverseDegPerSec: 720,
+    projectile: { kind: 'intercept', range: 70, chance: { shell: 0.35, missile: 0.6 } },
   },
   batteryShells: {
     id: 'batteryShells',

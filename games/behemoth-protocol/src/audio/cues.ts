@@ -129,6 +129,8 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   apGuns: { sound: 'machineGun', size: 0.3 },
   pdLaser: { sound: 'pulseLaser', size: 0.2 },
   pdGuns: { sound: 'machineGun', size: 0.25 },
+  convoyPd: { sound: 'machineGun', size: 0.2 },
+  walkerPdLaser: { sound: 'pulseLaser', size: 0.25 },
   pulseLaser: { sound: 'pulseLaser', size: 0.45 },
   beamLaser: { sound: 'beam', size: 0.6 },
   heavyLaser: { sound: 'heavyLaser', size: 1 },
@@ -155,6 +157,7 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   bunkerRockets: { sound: 'rocket', size: 0.5 },
   towerGuns: { sound: 'autocannon', size: 0.4 },
   hoverGun: { sound: 'autocannon', size: 0.3 },
+  truckGun: { sound: 'autocannon', size: 0.35 },
   // Big guns well off: a deep boom per gun, the volley rippling along the battery.
   batteryShells: { sound: 'howitzer', size: 1 },
   siegeCannon: { sound: 'howitzer', size: 0.95 },
@@ -197,6 +200,8 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
       if (ev.owner === 'enemy' && s.sound === 'missile') out.push({ sound: 'missileWarning', size: 1 });
       return out;
     }
+    case 'jammed':
+      return [{ sound: 'radio', size: 0.35, x: ev.x, y: ev.y }];
     case 'intercept': {
       const s = WEAPON_SOUNDS[ev.weapon];
       const out: Cue[] = [{ sound: s.sound, size: s.size, x: ev.x0, y: ev.y0 }];

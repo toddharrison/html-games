@@ -1,8 +1,10 @@
 import type { BiomeId } from '../content/biomes';
 import { HALL_STYLES, ROAD_STYLES, SPARSE_TREES, STRUCTURES, structuresOf, TREE_IDS, type RoadStyle, type StructureId, type TileArt, type TreeId } from '../content/structures';
+import { MATERIALS } from '../content/terrain';
 import { TERRAIN_GEN } from '../content/tuning';
 import { hashSeed } from '../sim/rng';
 import { BEND, type Tile } from '../sim/terrain';
+import { cornersOf, SOFT_FRAMES, softFrame } from './softEdges';
 
 /**
  * Terrain frame names (Phaser-free, so tests can check them): which frame of a biome's tile and
@@ -12,6 +14,12 @@ import { BEND, type Tile } from '../sim/terrain';
 
 export const TILE = TERRAIN_GEN.tileSize;
 
+/** Trees run over (`forest_flattened…`, render/tileArt.ts `fallenTrees`): four ways they lie, so a crushed wood doesn't repeat. */
+function flattenedWood(t: Tile): TileFrame {
+  const v = t.variant & 3;
+  return v === 0 ? 'forest_flattened' : (`forest_flattened${v}` as TileFrame);
+}
+
 export const TILE_FRAMES = [
   // Open ground is painted under the tiles (render/ground.ts), dunes and snowdrifts with it; their tile is see-through.
   'clear',
@@ -19,8 +27,13 @@ export const TILE_FRAMES = [
   'road1',
   'forest_floor',
   'forest_floor_burnt',
+  'forest_floor_burnt1',
   'forest_destroyed',
+  'forest_destroyed1',
   'forest_flattened',
+  'forest_flattened1',
+  'forest_flattened2',
+  'forest_flattened3',
   'building_intact0',
   'building_intact1',
   'building_damaged0',
@@ -40,6 +53,10 @@ export const TILE_FRAMES = [
   'wall_damaged',
   'bunker_intact',
   'bunker_damaged',
+  'bunker_destroyed',
+  'bunker_flattened',
+  'wall_destroyed',
+  'wall_flattened',
   'mine',
   'hedge_floor',
   'lawn',
@@ -71,6 +88,15 @@ export const TILE_FRAMES = [
   'wreck_intact1',
   'wreck_damaged',
   'wreck_destroyed',
+  'wreck_flattened',
+  'sunk_girder0',
+  'sunk_girder1',
+  'sunk_girder2',
+  'sunk_girder3',
+  'sunk_plank0',
+  'sunk_plank1',
+  'sunk_plank2',
+  'sunk_plank3',
   'glass0',
   'glass1',
 ] as const;
@@ -194,6 +220,11 @@ function bendOf(t: Tile, a: Around | undefined): [number, number] | null {
  * `around` places the tile, for those drawn by what's round them (craters, bridge edges); without
  * it they draw as if alone.
  */
+/** A water, wood, or hedge frame with its odd-one-out corners rounded (render/softEdges.ts). */
+function rounded(frame: string, around: Around | undefined): string {
+  return around ? softFrame(frame, cornersOf(around.tile, around.col, around.row).mask) : frame;
+}
+
 export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
   const v1 = t.variant & 1;
   const standing = t.state === 'intact' || t.state === 'damaged';
@@ -215,9 +246,10 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
       // A street tree stands in mown grass.
       if (standing && art?.kind === 'tree' && art.lawn) return 'lawn';
       if (standing && art?.kind === 'tree' && SPARSE_TREES.has(art.species)) return 'clear';
-      if (t.state === 'intact') return 'forest_floor';
-      if (t.state === 'damaged') return 'forest_floor_burnt';
-      return `forest_${t.state}` as TileFrame;
+      if (t.state === 'intact') return rounded('forest_floor', around);
+      if (t.state === 'damaged') return v1 ? 'forest_floor_burnt1' : 'forest_floor_burnt';
+      if (t.state === 'destroyed') return v1 ? 'forest_destroyed1' : 'forest_destroyed';
+      return flattenedWood(t);
     case 'building':
     case 'fuelStation':
       if (standing && art?.kind === 'structure') return frameName.structure(art.id, art.style, art.dc, art.dr, damaged);
@@ -228,6 +260,9 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
       return t.state === 'flattened' ? 'building_flattened' : 'rock_base';
     case 'shallows':
     case 'water':
+      // The water is painted in the ground layer (render/ground.ts); its tile is the ripples, or the
+      // wreckage of a bridge that fell into it: girders, or planks.
+      if (t.sunk) return `sunk_${MATERIALS[t.sunk].debris === 'metal' ? 'girder' : 'plank'}${t.variant & 3}` as TileFrame;
       return `${t.mat}${v1 ^ shimmer}` as TileFrame;
     case 'crater': {
       const p = around ? craterPiece(around, t.variant) : { size: 1, dc: 0, dr: 0, v: t.variant % CRATER_VARIANTS[1] };
@@ -237,23 +272,23 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
       return standing ? (`tankTrap_${t.state}` as TileFrame) : 'tankTrap_down';
     case 'wall':
       if (standing && t.links !== undefined) return frameName.wall(t.links, damaged);
-      return standing ? (`wall_${t.state}` as TileFrame) : t.state === 'destroyed' ? 'building_destroyed' : 'building_flattened';
+      return `wall_${t.state}` as TileFrame;
     case 'bunker':
-      return standing ? (`${t.mat}_${t.state}` as TileFrame) : t.state === 'destroyed' ? 'building_destroyed' : 'building_flattened';
+      return `bunker_${t.state}` as TileFrame;
     case 'mine':
       return t.seen ? 'mine' : 'clear';
     case 'bridge':
     case 'lightBridge':
       return frameName.bridge(t.mat === 'lightBridge', bridgeEdges(t, around), damaged);
     case 'hedgerow':
-      if (t.state === 'intact' || t.state === 'damaged') return 'hedge_floor';
-      return `forest_${t.state}` as TileFrame;
+      if (t.state === 'intact' || t.state === 'damaged') return rounded('hedge_floor', around);
+      return t.state === 'flattened' ? flattenedWood(t) : (`forest_${t.state}` as TileFrame);
     case 'farmland':
       return t.state === 'flattened' ? 'farm_flattened' : (`farm${v1}` as TileFrame);
     case 'ice':
-      return `ice${v1}` as TileFrame;
+      return rounded(`ice${v1}`, around);
     case 'thinIce':
-      return t.state === 'damaged' ? 'thinIce_damaged' : 'thinIce_intact';
+      return rounded(t.state === 'damaged' ? 'thinIce_damaged' : 'thinIce_intact', around);
     case 'snowdrift':
     case 'dune':
       // Blown snow and sand are painted into the ground (render/ground.ts): ridges that run on from tile to tile.
@@ -290,7 +325,7 @@ export function tileFrame(t: Tile, shimmer: number, around?: Around): string {
     case 'wreck':
       if (t.state === 'intact') return `wreck_intact${v1}` as TileFrame;
       if (t.state === 'damaged') return 'wreck_damaged';
-      return t.state === 'destroyed' ? 'wreck_destroyed' : 'building_flattened';
+      return t.state === 'destroyed' ? 'wreck_destroyed' : 'wreck_flattened';
     case 'glass':
       return `glass${v1}` as TileFrame;
   }
@@ -398,6 +433,7 @@ export function sheetFrameNames(biome: BiomeId): { tiles: Set<string>; clumps: S
     }
   }
   for (let style = 0; style < HALL_STYLES; style++) for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) for (const d of [false, true]) tiles.add(frameName.hall(style, x, y, d));
+  for (const name of SOFT_FRAMES) for (let mask = 1; mask < 16; mask++) tiles.add(softFrame(name, mask));
   const clumps = new Set<string>(CLUMP_FRAMES);
   for (const species of TREE_IDS) for (let v = 0; v < 2; v++) clumps.add(frameName.tree(species, v));
   for (const [kind, into, out] of BENDS) clumps.add(frameName.bend(kind, into, out));

@@ -1,4 +1,4 @@
-import { MATERIALS, type UnitMobility } from '../../content/terrain';
+import { MATERIALS, isWet, type UnitMobility } from '../../content/terrain';
 import { NAV } from '../../content/tuning';
 import { towedFootprint } from '../behemoth';
 import type { Enemy } from '../entities';
@@ -30,6 +30,8 @@ export interface Goal {
   vel?: Velocity;
   /** It means to touch the hull (a bomb truck's charge): the hull and its danger zones are no obstacle to it. */
   contact?: boolean;
+  /** 'speed' only: slow for a sharp bend in the route (`NAV.brake`), as a convoy's heavy vehicles do. */
+  brake?: boolean;
 }
 
 /** A unit's route: waypoints (world points, the last the goal or the nearest it can get), and the next one. */
@@ -64,7 +66,7 @@ export function navigate(e: Enemy, w: World, goal: Goal, dt: number): Velocity {
     while (nav.next < path.length - 1 && Math.hypot(path[nav.next]!.x - e.x, path[nav.next]!.y - e.y) < NAV.reached) nav.next++;
     const p = path[nav.next]!;
     if (nav.next < path.length - 1) {
-      if (g.mode === 'speed') return toward(e, p.x, p.y, g.speed ?? e.def.maxSpeed);
+      if (g.mode === 'speed') return toward(e, p.x, p.y, g.brake ? braked(e, p, path[nav.next + 1]!, g.speed ?? e.def.maxSpeed) : (g.speed ?? e.def.maxSpeed));
       const v = toward(e, p.x, p.y, e.def.maxSpeed);
       // A goal moving with the hull: keep its pace while working round, or the hull runs it down.
       const ref = g.vel ?? w.behemoth;
@@ -117,6 +119,18 @@ function onOpenGround(e: Enemy, w: World, g: Goal): Goal {
   return best ? { ...g, ...best } : g;
 }
 
+/** The speed to drive at toward waypoint `p` so a sharp bend there to `q` is taken at `NAV.brake.turn`. */
+function braked(e: Enemy, p: { x: number; y: number }, q: { x: number; y: number }, speed: number): number {
+  const ax = p.x - e.x;
+  const ay = p.y - e.y;
+  const bx = q.x - p.x;
+  const by = q.y - p.y;
+  const d = Math.hypot(ax, ay);
+  const n = d * Math.hypot(bx, by);
+  if (n < 1e-6 || (ax * bx + ay * by) / n > NAV.brake.cos) return speed;
+  return Math.min(speed, Math.sqrt(NAV.brake.turn ** 2 + 2 * NAV.brake.margin * e.def.accel * d));
+}
+
 /** Straight at the goal, the way the behavior asked. */
 function direct(e: Enemy, w: World, g: Goal): Velocity {
   if (g.mode === 'pace') return keepPace(e, w, g.x, g.y, g.vel);
@@ -140,8 +154,13 @@ export function separation(e: Enemy, w: World): Velocity {
   const s = NAV.sep;
   let vx = 0;
   let vy = 0;
+  // A convoy's column drives on through its escorts, its guards and its screen: they make way (a
+  // hovercraft coming back down a one-tile street held a hauler head-on, and the column behind it
+  // stood waiting: the user's playtest, Dec 6, 2026, "the convoy got stuck on a town").
+  const column = e.def.behavior.kind === 'convoy' && e.ai.wardId === undefined;
   for (const o of w.enemies) {
     if (o === e || !o.alive || o.def.trapdoor) continue;
+    if (column && (o.ai.wardId !== undefined || o.role?.kind === 'screen')) continue;
     const min = e.def.radius + o.def.radius + s.gap;
     const dx = e.x - o.x;
     const dy = e.y - o.y;
@@ -301,10 +320,18 @@ function costGrid(e: Enemy, w: World, g: Goal): CostGrid {
   const cost = new Float32Array(cols * rows);
   const mob = e.def.mobility;
   const r = e.def.radius;
+  // A convoy would rather go round by a bridge than wade a ford (`ConvoyDef.wade`), and keeps to a
+  // city's main road (`ConvoyDef.mainRoad`).
+  const wade = e.def.behavior.kind === 'convoy' ? e.def.behavior.wade : 0;
+  const offMain = e.def.behavior.kind === 'convoy' ? e.def.behavior.mainRoad : 0;
   for (let c = 0; c < cols; c++) {
+    const band = offMain > 0 ? t.mainRoad((c0 + c + 0.5) * ts) : null;
     for (let row = 0; row < rows; row++) {
-      const v = t.speedAt((c0 + c + 0.5) * ts, (row + 0.5) * ts, mob);
-      cost[c * rows + row] = v > 0 ? 1 / v : Infinity;
+      const y = (row + 0.5) * ts;
+      const v = t.speedAt((c0 + c + 0.5) * ts, y, mob);
+      const wet = wade > 0 && v > 0 && isWet(t.tile(c0 + c, row)?.mat ?? 'ground');
+      const off = band !== null && (y < band[0] || y > band[1]);
+      cost[c * rows + row] = v > 0 ? 1 / v + (wet ? wade : 0) + (off ? offMain : 0) : Infinity;
     }
   }
   const blocked = (c: number, row: number) => c >= 0 && c < cols && row >= 0 && row < rows && cost[c * rows + row] === Infinity;

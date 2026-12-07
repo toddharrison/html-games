@@ -70,6 +70,11 @@ export interface ObjectiveState {
   /** Chase: seconds the convoy stays alarmed (> 0: the Behemoth is near, or was just now), and whether it has been yet. */
   alarm: number;
   alarmed: boolean;
+  /**
+   * Chase: escorts still to come (`MODES.chase.convoy.reinforce`), and seconds to the next; null
+   * outside a chase.
+   */
+  reinforce: { left: number; next: number } | null;
   /** Decapitation: the command post, where it stands and what became of it; null without one. */
   command: { x: number; y: number; state: CommandState } | null;
 }
@@ -130,7 +135,7 @@ export function planFortress(
 
 export function createObjective(spec: ObjectiveSpec | null, terrain: Terrain, b: BehemothState): ObjectiveState {
   const mode = spec?.mode ?? 'assault';
-  const o: ObjectiveState = { mode, total: 0, destroyed: 0, lost: 0, fortress: null, convoySpeed: 0, alarm: 0, alarmed: false, command: null };
+  const o: ObjectiveState = { mode, total: 0, destroyed: 0, lost: 0, fortress: null, convoySpeed: 0, alarm: 0, alarmed: false, reinforce: null, command: null };
   const def = MODES[mode];
   if (def.fortress) {
     const plan = terrain.fortress();
@@ -157,12 +162,20 @@ export function startObjective(w: World, strength: Strength, layout?: readonly T
   if (MODES[w.objective.mode].train) startTrain(w, strength, layout, doctrine);
   const c = MODES[w.objective.mode].convoy;
   if (!c) return;
+  // Haulers ahead, then the mine layers; each hauler with its own guards.
   const column: EnemyId[] = [...Array<EnemyId>(c.haulers[strength]).fill('hauler'), ...Array<EnemyId>(c.layers[strength]).fill('mineLayer')];
-  const lead = frameRight(w.frame) + c.lead;
+  // The head `lead` ahead of the frame; a long column goes further out, so its tail starts `tailClear` past the frame too.
+  const lead = frameRight(w.frame) + Math.max(c.lead, c.tailClear + (column.length - 1) * c.spacing);
+  // The ground out there is laid out before anything is put on it (ground not laid yet reads as open).
+  w.terrain.ensure(frameRight(w.frame), lead + w.terrain.tileSize * 4);
   column.forEach((id, i) => {
-    const x = lead - i * c.spacing;
     const offset = (i % 2 === 0 ? -1 : 1) * w.terrain.tileSize * 0.8;
-    const at = laneSpot(w, id, x, w.terrain.laneY(x) + offset);
+    // Its place in the column, or a few tiles either way along it if that's a river or a block.
+    let at: { x: number; y: number } | null = null;
+    for (let k = 0; k <= 8 && !at; k++) {
+      const x = lead - i * c.spacing + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * w.terrain.tileSize;
+      at = laneSpot(w, id, x, w.terrain.laneY(x) + offset);
+    }
     if (!at) return;
     const e = spawnEnemy(w, id, at.x, at.y);
     e.objective = id === 'hauler';
@@ -171,21 +184,88 @@ export function startObjective(w: World, strength: Strength, layout?: readonly T
     e.ai.minesLeft = c.mines;
     e.heading = 0;
     e.vx = w.objective.convoySpeed;
+    if (e.objective) guard(w, e);
   });
   // A hauler with nowhere to start (rare: the lane walled in by buildings) doesn't count.
   w.objective.total = w.enemies.filter((e) => e.objective).length;
-  // The screen: light tanks and hovercraft around the middle of the column.
-  const mid = lead - ((column.length - 1) * c.spacing) / 2;
-  for (let i = 0; i < c.escorts[strength]; i++) {
-    const id = drawUnit(w.rng, c.escortMix, Infinity);
-    if (!id) break;
+  // The screen it starts with, spread along the column on both sides of the lane, alternating.
+  const ids = Object.entries(c.start).flatMap(([id, n]) => Array<EnemyId>(n).fill(id as EnemyId));
+  const tail = lead - (column.length - 1) * c.spacing;
+  ids.forEach((id, i) => {
     const side = i % 2 === 0 ? -1 : 1;
-    const at = laneSpot(w, id, mid + w.rng.range(-30, 30), w.terrain.laneY(mid) + side * w.rng.range(40, 80));
+    const x = tail + ((i + 0.5) / ids.length) * (lead - tail);
+    const at = laneSpot(w, id, x, w.terrain.laneY(x) + side * (c.escort.spread + w.terrain.tileSize));
+    if (!at) return;
+    const e = spawnEscort(w, id, at);
+    e.vx = w.objective.convoySpeed;
+  });
+  // More fall in later (`stepReinforce`).
+  w.objective.reinforce = { left: c.reinforce.count[strength], next: w.rng.range(...c.reinforce.first) };
+}
+
+/** A hauler's own guards (`MODES.chase.convoy.guards`), behind it on either side. */
+function guard(w: World, hauler: Enemy): void {
+  const g = MODES[w.objective.mode].convoy!.guards;
+  for (let i = 0; i < g.count; i++) {
+    const side: -1 | 1 = i % 2 === 0 ? -1 : 1;
+    const x = hauler.x - g.behind * (1 + Math.floor(i / 2));
+    const at = laneSpot(w, g.unit, x, hauler.y + side * g.across);
     if (!at) continue;
-    const e = spawnEnemy(w, id, at.x, at.y);
-    e.role = c.escort;
-    e.ai.orbitDir = side;
+    const e = spawnEnemy(w, g.unit, at.x, at.y);
+    e.ai.wardId = hauler.id;
+    e.ai.guardSide = side;
+    e.ai.laneOffset = (hauler.ai.laneOffset ?? 0) + side * g.across;
+    e.heading = 0;
+    e.vx = w.objective.convoySpeed;
   }
+}
+
+/** A Chase escort: the screen role, on its side of the lane, screening a while before its first raid. */
+function spawnEscort(w: World, id: EnemyId, at: { x: number; y: number }): Enemy {
+  const c = MODES[w.objective.mode].convoy!;
+  const e = spawnEnemy(w, id, at.x, at.y);
+  e.role = c.escort;
+  e.ai.orbitDir = at.y < w.terrain.laneY(at.x) ? -1 : 1;
+  e.heading = 0;
+  const peel = c.escort.peel;
+  if (peel) e.ai.peelT = w.rng.range(...peel.screen) + 4;
+  return e;
+}
+
+/**
+ * An escort falling in with the Chase convoy: in from off screen behind, toward a side of the field,
+ * to zoom up past the hull (a pass up its side, `ScreenDef.join`) and race on up to join the screen
+ * (user's playtest, Dec 6, 2026: "do not spawn enemies on the screen, should be off screen then zoom
+ * up by the behemoth").
+ */
+function addEscort(w: World): boolean {
+  const c = MODES[w.objective.mode].convoy!;
+  const id = drawUnit(w.rng, c.escortMix, Infinity);
+  if (!id) return false;
+  const def = ENEMIES[id];
+  const at = edgeSpot(w, def, w.frame.left - def.radius - c.reinforce.behind);
+  if (!at) return false;
+  const e = spawnEscort(w, id, at);
+  if (c.escort.join && c.escort.nimble.includes(id)) {
+    e.ai.joining = true;
+    e.ai.joinT = c.escort.join.max;
+  }
+  return true;
+}
+
+/**
+ * More escorts fall in while a hauler is still running (`MODES.chase.convoy.reinforce`). One with
+ * nowhere to come in from tries again next time.
+ */
+function stepReinforce(w: World, dt: number): void {
+  const r = w.objective.reinforce;
+  if (!r || r.left <= 0) return;
+  r.next -= dt;
+  if (r.next > 0) return;
+  const c = MODES[w.objective.mode].convoy!.reinforce;
+  if (!w.enemies.some((e) => e.alive && e.objective && e.def.behavior.kind === 'convoy')) return;
+  if (addEscort(w)) r.left--;
+  r.next = w.rng.range(...c.every);
 }
 
 /** The battle's trains (`sim/train.ts`): an Intercept's armored train (its engines are the targets) and the hovercraft that ride with it on the wide side of the line, or a Gauntlet's attack trains to come. */
@@ -251,6 +331,7 @@ export function stepObjective(w: World, dt: number): void {
     o.fortress = null;
   }
   stepAlarm(w, dt);
+  stepReinforce(w, dt);
   for (const e of w.enemies) {
     // A train's vehicles are the train's to lose (`sim/train.ts`): they fall behind and come back.
     if (!e.alive || e.train) continue;

@@ -134,6 +134,7 @@ function steerMissile(w: World, p: Projectile, dt: number): void {
     let t = p.targetId === null ? undefined : w.enemies.find((e) => e.id === p.targetId && e.alive);
     // A swarm missile whose target is gone turns onto the nearest unit in view, if one's close.
     if (!t && p.targetId !== null && spec.swarm) t = swarmRetarget(w, p) ?? undefined;
+    if (t && jam(w, p, t)) t = undefined;
     if (t) {
       p.targetId = t.id;
       p.tx = t.x;
@@ -148,6 +149,25 @@ function steerMissile(w: World, p: Projectile, dt: number): void {
   const heading = rotateToward(Math.atan2(p.vy, p.vx), Math.atan2(p.ty - p.y, p.tx - p.x), spec.turnRate * dt);
   p.vx = Math.cos(heading) * spec.speed;
   p.vy = Math.sin(heading) * spec.speed;
+}
+
+/**
+ * ECM (`EnemyDef.ecm`): a locked player missile within a jammer's `range` loses its lock, its aim
+ * thrown `scatter` off where its target was; it flies on to that spot. Returns whether it was jammed.
+ */
+function jam(w: World, p: Projectile, t: Enemy): boolean {
+  for (const e of w.enemies) {
+    const ecm = e.def.ecm;
+    if (!ecm || !e.alive || Math.hypot(e.x - p.x, e.y - p.y) > ecm.range) continue;
+    const a = w.rng.range(0, Math.PI * 2);
+    const r = w.rng.range(ecm.scatter[0], ecm.scatter[1]);
+    p.targetId = null;
+    p.tx = t.x + Math.cos(a) * r;
+    p.ty = t.y + Math.sin(a) * r;
+    w.events.push({ type: 'jammed', x0: e.x, y0: e.y, x: p.x, y: p.y });
+    return true;
+  }
+  return false;
 }
 
 /** The nearest unit in view within `SWARM.retarget` of a swarm missile, or null. */

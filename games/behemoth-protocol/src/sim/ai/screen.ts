@@ -8,10 +8,20 @@ import { inFrame } from './steer';
  * Screen (SPEC §4.4 Chase escorts): hold between the Behemoth and the battle's moving target nearest
  * it (the hauler it's about to reach), `standoff` out toward the hull but never past halfway, and
  * `spread` to the unit's own side of that line (`orbitDir`), keeping pace with the target. Null when
- * there's nothing left to screen.
+ * there's nothing left to screen. One coming in to join (`ai.joining`, `ScreenDef.join`) first runs
+ * flat out up the hull's side, shooting as it goes.
  */
-export function screen(e: Enemy, d: ScreenDef, w: World, _dt: number): Goal | null {
+export function screen(e: Enemy, d: ScreenDef, w: World, dt: number): Goal | null {
   const b = w.behemoth;
+  if (e.ai.joining && d.join) {
+    e.ai.joinT = (e.ai.joinT ?? d.join.max) - dt;
+    if (e.ai.joinT <= 0 || e.x >= b.x + d.join.ahead - 15) e.ai.joining = false;
+    else {
+      const side = Math.sign(e.y - b.y) || e.ai.orbitDir;
+      const p = inFrame(e, w, b.x + d.join.ahead, b.y + side * d.join.out);
+      return { x: p.x, y: p.y, mode: 'speed', speed: e.def.maxSpeed };
+    }
+  }
   let ward: Enemy | null = null;
   let best = Infinity;
   for (const o of w.enemies) {

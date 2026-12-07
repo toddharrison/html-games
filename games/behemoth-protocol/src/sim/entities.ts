@@ -99,7 +99,14 @@ export interface AiMemory {
   /** Ambusher: the cover spot it's heading for or holding; null = none chosen yet. */
   anchor: { x: number; y: number } | null;
   /** Convoy: its place across the lane (world units off the lane's center). */
+  /** Seconds until its point-defense gun can fire again (`EnemyDef.pointDefense`). */
+  pdReload?: number;
+  /** Where its point-defense gun last laid (world angle; cosmetic, the view turns its mount there). */
+  pdAim?: number;
   laneOffset?: number;
+  /** A hauler's guard (`MODES.chase.convoy.guards`): the hauler's id, and which side of it the guard rides. */
+  wardId?: number;
+  guardSide?: -1 | 1;
   /** Mine layer: seconds until its next mine, and mines left. */
   mineIn?: number;
   minesLeft?: number;
@@ -115,6 +122,26 @@ export interface AiMemory {
   aimIn?: number;
   /** Raider: the step of its cycle, seconds left in it, its HP when the run began, and the staging spot it rolled (ahead of the hull's middle, out beyond its side). */
   raid?: 'stage' | 'run' | 'break';
+  /** A screening role's peel (`ScreenDef.peel`): seconds left in this spell, and whether it's off attacking. */
+  peelT?: number;
+  peeled?: boolean;
+  /** Coming in to join a screen (`ScreenDef.join`): its pass up the hull's side, and seconds of it left. */
+  joining?: boolean;
+  joinT?: number;
+  /** Dodging (`ScreenDef.dodge`): the sidestep (a unit vector), seconds of it left, seconds until it can flinch again, and the last round it rolled for. */
+  dodgeX?: number;
+  dodgeY?: number;
+  dodgeT?: number;
+  dodgeRest?: number;
+  dodgeSeen?: number;
+  /** The sidestep is out of a main gun's round: the hard skid (`DodgeDef.thrust`, `boost`). */
+  dodgeBig?: boolean;
+  /** When an automatic weapon of the hull's last picked it as its target (`DodgeDef.jink`). */
+  targetedAt?: number;
+  /** Jinking while aimed at (`DodgeDef.jink`): seconds of it left, which way, and seconds to the next flip. */
+  jinkT?: number;
+  jink?: -1 | 1;
+  jinkFlip?: number;
   raidT?: number;
   raidHp?: number;
   raidAhead?: number;

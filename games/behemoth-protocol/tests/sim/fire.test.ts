@@ -8,7 +8,7 @@ import { defaultBindingFor, IDLE_COMMAND, loadShell, type PlayerCommand } from '
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import { concealed } from '../../src/sim/concealment';
-import { burning, fireBurst, fireKey, igniteBlast, igniteEnemy, igniteTile, ignitesOf, smoky, splashFuel } from '../../src/sim/fire';
+import { burning, fireBurst, fireKey, igniteAt, igniteBlast, igniteEnemy, igniteTile, ignitesOf, rain, smoky, splashFuel } from '../../src/sim/fire';
 import { spawnPool } from '../../src/sim/pools';
 import { fireBeam } from '../../src/sim/projectiles';
 import { newRun } from '../../src/sim/run';
@@ -382,6 +382,36 @@ describe('rain', () => {
     };
     expect(burnt(false)).toBeGreaterThan(20);
     expect(burnt(true)).toBeLessThan(8);
+  });
+
+  it('a rainstorm keeps things wet between squalls, and wet woods are slow to catch', () => {
+    const burnt = (wet: boolean): number => {
+      const w = battle({}, wet ? { condition: 'storm' } : {});
+      // Between squalls: the next one never comes.
+      if (w.condition) w.condition.gust = { start: 1e9, full: 2e9, ease: 3e9, end: 4e9 };
+      const { c, r } = spot(w, 400);
+      paint(w, 'forest', c - 3, c + 3, r - 3, r + 3);
+      igniteTile(w, c, r);
+      steps(w, 60 * 12);
+      if (wet) expect(rain(w)).toBe(FIRE.rain.between);
+      let n = 0;
+      for (let cc = c - 3; cc <= c + 3; cc++) for (let rr = r - 3; rr <= r + 3; rr++) if (w.terrain.tile(cc, rr)?.state === 'destroyed') n++;
+      return n;
+    };
+    expect(burnt(true)).toBeLessThan(burnt(false) / 2);
+
+    // Rounds striking a wet wood light far fewer fires.
+    const lit = (wet: boolean): number => {
+      const w = battle({}, wet ? { condition: 'storm' } : {});
+      if (w.condition) w.condition.gust = { start: -2, full: -1, ease: 1e9, end: 2e9 };
+      steps(w, 1);
+      const { c, r } = spot(w, 400);
+      paint(w, 'forest', c - 3, c + 3, r - 3, r + 3);
+      const ts = w.terrain.tileSize;
+      for (let i = 0; i < 400; i++) igniteAt(w, (c - 3 + (i % 7) + 0.5) * ts, (r - 3 + (Math.floor(i / 7) % 7) + 0.5) * ts, 0.05);
+      return w.fires.size;
+    };
+    expect(lit(true)).toBeLessThan(lit(false) / 2);
   });
 });
 

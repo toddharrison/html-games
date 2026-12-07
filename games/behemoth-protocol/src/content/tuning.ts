@@ -127,11 +127,12 @@ export const DETONATION = {
 /**
  * Magazine cook-off (SPEC §5.1): when the magazine is destroyed with rounds in it, they go off
  * inside the hull. The blast is this share of the rounds' combined damage (a full missile rack,
- * 24 × 26, makes about 190). `inside` of it goes to the parts next to the magazine
+ * 24 × 26, makes about 380; 0.3 and 190 until the user's playtest, Dec 6, 2026: "the cook off
+ * should do more damage to the tank"). `inside` of it goes to the parts next to the magazine
  * (`ChassisDef.magazine.neighbors`), the rest to every armor zone from the inside, evenly.
  */
 export const MAGAZINE = {
-  perDamage: 0.3,
+  perDamage: 0.6,
   inside: 0.6,
 };
 
@@ -204,8 +205,15 @@ export const FIRE = {
   blastReach: 0.6,
   /** The Behemoth's last blast and a trailer going up throw fire over this share of theirs. */
   detonationReach: 0.55,
-  /** Rain (a rainstorm's squall, at full strength): the spread multiplier, and odds a second that it puts a fire out. */
-  rain: { spread: 0.2, out: 0.25 },
+  /**
+   * Rain (a rainstorm): how wet it is runs from `between` (the ground and the woods stay wet between
+   * squalls) up to 1 in a full squall. At full wetness: `spread` scales the odds of fire catching a
+   * neighbor, `out` is the odds a second that it puts each fire out, and `ignite` is the share it
+   * takes off a round's odds of starting a fire (a flamethrower's fuel still burns where it lands).
+   * Until the user's playtest (Dec 6, 2026: "rain does not decrease fire enough") it was squalls
+   * only, spread 0.2, out 0.25, and no effect on starting fires.
+   */
+  rain: { between: 0.2, spread: 0.1, out: 1, ignite: 0.8 },
   /**
    * Smoke: a tile that burns itself (a wood, a house) and a burning wreck pour smoke once they've
    * burned `after` seconds, over every tile within `reach` tiles; it hangs `linger` seconds after
@@ -412,7 +420,7 @@ export const TRAIN = {
    * the treads), a wreck where it stood, and what it pulled piles into that. `grind`: held this long (s) against
    * a wreck's face, the hull grinds through it (nothing stops it for good).
    */
-  collide: { strike: { arc: 60, treads: 15, front: 90, slow: 0.3, shove: 80, clear: 8, again: 2, blast: { radius: 90, damage: 200, treads: 20 } }, grind: 2 },
+  collide: { strike: { arc: 20, treads: 10, front: 90, slow: 0.3, shove: 80, clear: 8, again: 2, blast: { radius: 90, damage: 80, treads: 10 } }, grind: 2 },
   /**
    * An engine at the head of a piece under way plows through a wreck across its track that was no
    * part of its own train (another train's, thrown there): the wreck is swept off the rails, the
@@ -475,6 +483,8 @@ export const ENCOUNTER = {
 
 /** How enemy units fire and move, across every unit type (per-unit numbers are in `ENEMIES`). */
 export const ENEMY = {
+  /** A point-defense gun (`EnemyDef.pointDefense`) takes on a round whose path passes within its unit's radius plus this. */
+  pdMargin: 16,
   /** Seconds a newly spawned unit waits before its first shot (range). */
   firstCooldown: [1, 2.5] as const,
   /** Each reload is the weapon's `reload` × a roll in this range, so volleys drift apart. */
@@ -557,6 +567,12 @@ export const NAV = {
   stick: 0.6,
   /** A waypoint counts as passed within this distance. */
   reached: 6,
+  /**
+   * A goal that asks to brake (a convoy's): a route bending sharper than `cos` (cosine of the angle
+   * between its legs) at the next waypoint is taken at `turn` px/s, slowing for it at `margin` × the
+   * unit's acceleration, so a heavy vehicle makes a corner in a street instead of overshooting it.
+   */
+  brake: { cos: 0.7, turn: 14, margin: 0.8 },
   /** The planning window: this many columns beyond the unit and its goal, at most `maxCols` in all; at most `maxExpand` tiles searched. */
   pad: 6,
   maxCols: 48,
@@ -646,12 +662,14 @@ export const CONDITION = {
     squall: 0.5,
     /** Seconds between strikes (a range), and from the mark to the strike landing. */
     interval: [2, 4] as const,
-    warn: 1,
+    /** 1 s until the user's playtest (Dec 6, 2026: "not enough time to dodge"). */
+    warn: 2,
     /**
      * Where a strike is aimed (weights): the Behemoth (the tallest metal on the field: a mild pull,
-     * user's call), each enemy in the frame, or open ground in the frame.
+     * user's call), each enemy in the frame, or open ground in the frame. The Behemoth's was 2.5
+     * until the user's playtest (Dec 6, 2026: "too many that target the behemoth").
      */
-    pull: { behemoth: 2.5, enemy: 1, ground: 2 },
+    pull: { behemoth: 1.25, enemy: 1, ground: 2 },
     /** A strike lands on a unit whose body is this close to the marked spot. */
     reach: 6,
     /** The bolt: damage to what it strikes, leaps (body to body), what it keeps each leap. */

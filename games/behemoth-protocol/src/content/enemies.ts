@@ -20,6 +20,7 @@ export type EnemyId =
   | 'weaponTower'
   | 'hauler'
   | 'mineLayer'
+  | 'gunTruck'
   | 'hovercraft'
   | 'commandPost'
   | 'artillery'
@@ -159,15 +160,32 @@ export interface EnemyDef {
   ramDamage?: number;
   /**
    * The banner called when it first comes into view: for each unit (`per: 'unit'`, a mini-boss), or
-   * only the first one of its kind in a run (`per: 'run'`, SPEC §7.4 biome units).
+   * only the first one of its kind in a run (`per: 'run'`, SPEC §7.4 biome units), or the first one
+   * ever met (`per: 'first'`, every other unit: a discovery, kept in its own save, SPEC §9).
    */
-  callout?: { text: string; per: 'unit' | 'run' };
+  callout?: { text: string; per: 'unit' | 'run' | 'first' };
   /**
    * Laid for crossfire (SPEC §7.4 hedge gun): dug in facing across the field toward the Behemoth's
    * line, the gun turns only `arc` degrees either side of that, so it fires on the hull as it goes
    * by, into its flank, and never at it head-on.
    */
   crossfire?: { arc: number };
+  /**
+   * Its gun is mounted facing back (SPEC §4.4 gun truck): it turns only `arc` degrees either side of
+   * straight astern, so it fires at what's chasing it and never ahead.
+   */
+  tailGun?: { arc: number };
+  /**
+   * A point-defense gun (an `intercept` weapon, SPEC §4.4 Chase): it shoots down the Behemoth's
+   * shells and missiles coming at it, as the hull's own point defense does enemy rounds.
+   */
+  pointDefense?: WeaponId;
+  /**
+   * ECM (SPEC §4.4 Chase, the haulers): a missile of the Behemoth's locked on anything within `range`
+   * of it loses its lock and its aim is thrown off by `scatter` (world units, a range), so it flies
+   * to the wrong spot and bursts there. Missiles fired at a spot, not a unit, it can't touch.
+   */
+  ecm?: { range: number; scatter: readonly [number, number] };
   /** A biome's own unit (SPEC §7.4): found only in that biome, whatever the doctrine's mix says. */
   biome?: BiomeId;
   /**
@@ -239,6 +257,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     spawn: 'edges',
     threat: 1,
     salvage: 5,
+    callout: { text: 'Light tanks\nFast: they circle for your flanks', per: 'first' },
   },
   heavyTank: {
     id: 'heavyTank',
@@ -269,6 +288,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     spawn: 'ahead',
     threat: 2,
     salvage: 12,
+    callout: { text: 'Heavy tanks\nSlow and thick: they meet you head on', per: 'first' },
   },
   missileLauncher: {
     id: 'missileLauncher',
@@ -299,6 +319,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     spawn: 'ahead',
     threat: 1.5,
     salvage: 8,
+    callout: { text: 'Missile launchers\nLong range but fragile: hit them first', per: 'first' },
   },
   weaponsTeam: {
     // Two soldiers and a guided missile on a tripod: they dig into cover well off the Behemoth's
@@ -324,6 +345,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     threat: 1.5,
     salvage: 6,
     lockOn: { relock: 1.5 },
+    callout: { text: 'Heavy weapons teams\nA lock-on line: any hit breaks it', per: 'first' },
   },
   infantry: {
     id: 'infantry',
@@ -345,6 +367,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     spawn: 'cover',
     threat: 1,
     salvage: 3,
+    callout: { text: 'Infantry squads\nRockets at your treads from cover', per: 'first' },
   },
   gunEmplacement: {
     id: 'gunEmplacement',
@@ -368,6 +391,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     spawn: 'objective',
     threat: 3,
     salvage: 20,
+    callout: { text: 'Gun emplacements\nArmored guns set in the line', per: 'first' },
   },
   rocketBunker: {
     id: 'rocketBunker',
@@ -390,6 +414,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     spawn: 'objective',
     threat: 3,
     salvage: 20,
+    callout: { text: 'Rocket bunkers\nDug in: heavy guns crack them', per: 'first' },
   },
   weaponTower: {
     id: 'weaponTower',
@@ -413,6 +438,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     spawn: 'objective',
     threat: 3,
     salvage: 20,
+    callout: { text: 'Weapon towers\nTheir bursts plunge onto the deck', per: 'first' },
   },
   commandPost: {
     // Decapitation's target (SPEC §3): unarmed, but while it stands the fortress keeps calling in
@@ -437,6 +463,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     spawn: 'objective',
     threat: 4,
     salvage: 40,
+    callout: { text: 'Command post\nUnarmed: shoot it or plow through', per: 'first' },
   },
   hauler: {
     id: 'hauler',
@@ -457,11 +484,15 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     weapon: null,
     fireRange: 0,
     aimTime: 0,
+    pointDefense: 'convoyPd',
+    // The user, Dec 6, 2026: "give the convoy cargo trucks ECM, which scatters tracking missiles in a certain range".
+    ecm: { range: 90, scatter: [20, 50] },
     behavior: convoy(),
     spawn: 'objective',
     threat: 2,
     // A hold full of supplies.
     salvage: 25,
+    callout: { text: 'Armored haulers\nThey shoot down shells: ram them', per: 'first' },
   },
   mineLayer: {
     id: 'mineLayer',
@@ -480,11 +511,44 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     weapon: null,
     fireRange: 0,
     aimTime: 0,
+    pointDefense: 'convoyPd',
     // Saves its mines while nothing is following, and drops them on the hull's line.
     behavior: convoy({ mines: { range: 400, lead: 1.5 } }),
     spawn: 'objective',
     threat: 1.5,
     salvage: 8,
+    callout: { text: 'Mine layers\nThey drop mines on your line', per: 'first' },
+  },
+  gunTruck: {
+    // A Chase convoy's rearguard (SPEC §4.4; user's playtest, Dec 6, 2026: "a rear-firing truck
+    // that can keep up with the convoy while shooting at the behemoth"): a wheeled truck at the tail
+    // of the column with a twin gun on its bed laid back over the tailgate. It keeps the convoy's
+    // pace and fires back at the hull closing on it; it never turns to fight. Small and quick (the
+    // user, Dec 6, 2026: "make the gun trucks smaller and faster").
+    id: 'gunTruck',
+    name: 'Gun truck',
+    hp: 45,
+    targetClass: 'light',
+    facing: VEHICLE_FACING,
+    reverseSpeed: 0,
+    radius: 5,
+    obstacle: 'light',
+    mobility: 'tracked',
+    canHide: false,
+    // Well more in hand than a hauler: it holds the tail however the convoy sprints and closes up.
+    maxSpeed: 95,
+    accel: 80,
+    turretDegPerSec: 160,
+    weapon: 'truckGun',
+    fireRange: 190,
+    aimTime: 0.5,
+    tailGun: { arc: 75 },
+    pointDefense: 'convoyPd',
+    behavior: convoy(),
+    spawn: 'objective',
+    threat: 1.5,
+    salvage: 8,
+    callout: { text: 'Gun trucks\nThey shoot back as they run', per: 'first' },
   },
   artillery: {
     // Area denial (SPEC §7): dug in near a side of the field, it lays a volley on the ground the
@@ -514,6 +578,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     spawn: 'edge',
     threat: 2,
     salvage: 14,
+    callout: { text: 'Field batteries\nRed rings mark where shells land', per: 'first' },
   },
   siegeTank: {
     // Mini-boss (SPEC §7): a superheavy that holds the line ahead with two turrets, each tracking
@@ -605,6 +670,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     accel: 60,
     turretDegPerSec: 160,
     weapon: 'walkerGuns',
+    pointDefense: 'walkerPdLaser',
     target: 'support',
     fireRange: 190,
     aimTime: 0.6,
@@ -720,7 +786,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     callout: { text: 'Bomb trucks\nShoot them before they reach you', per: 'run' },
     biome: 'industrial',
     // A fuel tank's blast and then some (40 / 50).
-    bomb: { radius: 36, damage: 60 },
+    bomb: { radius: 36, damage: 100 },
   },
   hovercraft: {
     id: 'hovercraft',
@@ -748,10 +814,26 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     behavior: raider({
       rearInset: 0.12,
       siege: { minRange: 60, maxRange: 100, angularSpeed: 0.6, coverReach: 0 },
+      // It dodges the hull's fire wherever it is (`DodgeDef`; the user's playtest, Dec 6, 2026:
+      // first the Chase escorts, then "all hovercraft should use the dodge mechanics").
+      dodge: {
+        look: 0.6,
+        margin: 6,
+        chance: 0.5,
+        speed: 110,
+        hold: [0.3, 0.5],
+        rest: 0.6,
+        bigChance: 0.6,
+        keep: 0.7,
+        thrust: 3.5,
+        boost: 1,
+        jink: { aim: 24, speed: 35, flip: [0.5, 1], linger: 0.5 },
+      },
     }),
     spawn: 'edges',
     threat: 1.25,
     salvage: 6,
+    callout: { text: 'Hovercraft\nFast raiders: they hit your rear', per: 'first' },
   },
   trainEngine: {
     // An armored train's engine (SPEC §4.4 Intercept, §7.3): it pulls its section, and it's the

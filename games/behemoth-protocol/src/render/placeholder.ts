@@ -26,6 +26,11 @@ export const BH = {
   sponson: { w: 12, h: 8 },
   /** Blowout panels (add-on): one hinged deck plate either side of the spine, over the magazine. */
   panel: { w: 7, h: 5 },
+  /**
+   * The tow hitch (with a trailer in tow): a steel A-plate off the hull's rear, between the treads,
+   * from under the rear plate back to the pin at the hitch (the hull is shorter than its treads).
+   */
+  hitch: { w: 7, h: 11 },
   hull: { w: 56, h: 26 },
   turret: { w: 22, h: 18 },
   /** The dorsal ring's turret (add-on): the same shape, smaller. */
@@ -125,10 +130,155 @@ function makeTreadSheet(scene: Phaser.Scene, key: string, w: number, h: number, 
   for (let f = 0; f < frames; f++) treadTex.add(f, 0, 0, f * h, w, h);
 }
 
+/**
+ * A wrecked tread pod (`<key>_wreck`, one frame, drawn for the top side like the sheet): the track
+ * has snapped and run off it, so the road wheels stand bare along most of its outer edge, with a
+ * length of links still on at the front, hanging loose where it broke; the skirt is torn and scorched.
+ */
+function makeTreadWreck(scene: Phaser.Scene, key: string, w: number, h: number): void {
+  const rng = new Rng(w * 31 + h);
+  canvasTexture(scene, `${key}_wreck`, w, h, (p) => {
+    const keep = w - 22;
+    p.rect(0, 4, w, h - 4, PAL.outline);
+    p.rect(keep, 0, w - keep, h, PAL.outline);
+    p.rect(keep, 1, w - keep - 1, h - 2, PAL.tread);
+    const link = (x: number, y0: number, y1: number) => {
+      const phase = x % 4;
+      if (phase === 0) p.rect(x, y0, 1, y1 - y0, PAL.treadLinkHi);
+      else if (phase === 1) p.rect(x, y0, 1, y1 - y0, PAL.treadLink);
+    };
+    // What's left of the track: on over the front idler, and a few links hanging off the break.
+    for (let x = keep; x < w - 1; x++) link(x, 1, 4);
+    for (let x = w - 5; x < w - 1; x++) link(x, 4, h - 1);
+    for (const [x, y] of [[keep - 1, 2], [keep - 2, 3], [keep - 3, 3], [keep - 4, 4]] as const) {
+      p.rect(x, y - 1, 1, 3, PAL.outline);
+      p.px(x, y, x % 2 ? PAL.treadLink : PAL.treadLinkHi);
+    }
+    // Bare road wheels, seen edge-on from above, the ground showing between them.
+    for (let x = 3; x + 5 < keep - 4; x += 8) {
+      p.rect(x, 0, 5, 5, PAL.outline);
+      p.rect(x + 1, 1, 3, 3, PAL.steelDark);
+      p.px(x + 2, 2, PAL.steelMid);
+      p.px(x + 1, 1, PAL.steel);
+    }
+    // The rear idler, stripped.
+    p.rect(1, 4, 4, h - 5, PAL.steelDark);
+    p.px(2, Math.floor(h / 2) + 1, PAL.steelMid);
+    // The skirt plate: torn open near the back, bent, and scorched.
+    p.rect(5, 4, w - 10, h - 5, PAL.steel);
+    p.rect(5, 4, w - 10, 1, PAL.steelHi);
+    p.rect(5, h - 2, w - 10, 1, PAL.steelDark);
+    for (let x = 16; x < w - 8; x += 12) {
+      p.rect(x, 5, 1, h - 7, PAL.steelDark);
+      p.px(x + 1, 5, PAL.steelHi);
+    }
+    const tear = Math.floor(w * 0.3);
+    for (let x = tear; x < tear + 9; x++) {
+      const deep = Math.min(h - 2, 4 + Math.round(Math.min(x - tear, tear + 8 - x) * 0.9 + rng.next()));
+      p.rect(x, 4, 1, deep - 4, PAL.outline);
+      p.px(x, deep, PAL.steelHi);
+    }
+    p.px(tear + 4, 5, PAL.steelDark);
+    p.speckle(rng, 5, 4, w - 10, h - 5, Math.round(w * 0.35), PAL.outline);
+    p.speckle(rng, tear - 4, 4, 17, h - 5, 10, PAL.steelDark);
+  });
+}
+
+/**
+ * Thrown track (`bh_track_trail_a`/`_b`, `bh_track_curl_a`/`_b`: two shapes of each, so the sides
+ * don't mirror each other): sizes, and where each meets its pod (texture pixel).
+ */
+export const THROWN = {
+  /** The run that came off the back: trailing behind the pod and splaying out from the hull. */
+  trail: { w: 28, h: 16, at: { x: 27, y: 12 } },
+  /** The end sprung off the front idler, curling out to the side. */
+  curl: { w: 10, h: 12, at: { x: 0, y: 9 } },
+  /**
+   * Shed while the hull drives on: the track runs off the wheels and is left lying on the ground
+   * behind, `length` × the pod's length of it, a `bh_track_laid` section every `step` px, wandering
+   * up to `wander` px either side of the way the sprocket went, broken apart at `breakAt` of the way.
+   */
+  shed: { length: 1.5, step: 3, wander: 1.5, breakAt: 0.45 },
+};
+
+/**
+ * A length of track lying loose, along each of `runs` (polylines, pixel coordinates; the gaps
+ * between runs are where it broke apart): an outlined band of links, a bar across it every few
+ * pixels, as the pods draw them; plus single links scattered (`loose`).
+ */
+function paintChain(p: Painter, runs: [number, number][][], loose: [number, number][]): void {
+  const samples: { x: number; y: number; nx: number; ny: number; s: number }[] = [];
+  for (const run of runs) {
+    let s = 0;
+    for (let i = 0; i + 1 < run.length; i++) {
+      const [ax, ay] = run[i]!;
+      const [bx, by] = run[i + 1]!;
+      const len = Math.hypot(bx - ax, by - ay);
+      for (let d = 0; d < len; d += 0.25) {
+        samples.push({ x: ax + ((bx - ax) * d) / len, y: ay + ((by - ay) * d) / len, nx: -(by - ay) / len, ny: (bx - ax) / len, s: s + d });
+      }
+      s += len;
+    }
+  }
+  const stamp = (x: number, y: number, r: number, color: string) => {
+    for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) if (dx * dx + dy * dy <= r * r) p.px(Math.round(x) + dx, Math.round(y) + dy, color);
+  };
+  for (const q of samples) stamp(q.x, q.y, 2, PAL.outline);
+  for (const [x, y] of loose) p.rect(x - 1, y - 1, 4, 4, PAL.outline);
+  for (const q of samples) stamp(q.x, q.y, 1, PAL.tread);
+  for (const q of samples) {
+    const phase = Math.floor(q.s) % 4;
+    if (phase > 1) continue;
+    for (const k of [-1, 0, 1]) p.px(Math.round(q.x + q.nx * k), Math.round(q.y + q.ny * k), phase === 0 ? PAL.treadLinkHi : PAL.treadLink);
+  }
+  for (const [x, y] of loose) {
+    p.rect(x, y, 2, 2, PAL.tread);
+    p.px(x, y, PAL.treadLinkHi);
+  }
+}
+
+function makeThrownTrack(scene: Phaser.Scene): void {
+  const { trail, curl } = THROWN;
+  // a: a run trailing out behind, broken once; b: a shorter one, crumpled.
+  canvasTexture(scene, 'bh_track_trail_a', trail.w, trail.h, (p) =>
+    paintChain(
+      p,
+      [
+        [[27, 12], [23, 13], [18, 12], [15, 11]],
+        [[13, 10], [9, 9], [6, 8]],
+      ],
+      [[3, 7]],
+    ),
+  );
+  canvasTexture(scene, 'bh_track_trail_b', trail.w, trail.h, (p) =>
+    paintChain(
+      p,
+      [
+        [[27, 12], [24, 13], [20, 13], [17, 11]],
+        [[15, 10], [12, 9], [10, 9]],
+      ],
+      [[6, 10]],
+    ),
+  );
+  // a: a short end sprung out; b: one lying flatter.
+  canvasTexture(scene, 'bh_track_curl_a', curl.w, curl.h, (p) => paintChain(p, [[[0, 9], [4, 8], [7, 6], [7, 3]]], []));
+  // A section of shed track lying flat on the ground (stamped along the way it came off; along +x).
+  canvasTexture(scene, 'bh_track_laid', 4, 5, (p) => {
+    p.rect(0, 0, 4, 5, PAL.outline);
+    p.rect(0, 1, 4, 3, PAL.tread);
+    p.rect(0, 1, 1, 3, PAL.treadLinkHi);
+    p.rect(2, 1, 1, 3, PAL.treadLink);
+  });
+  canvasTexture(scene, 'bh_track_curl_b', curl.w, curl.h, (p) => paintChain(p, [[[0, 9], [4, 8], [8, 6]]], []));
+}
+
 function makeBehemoth(scene: Phaser.Scene): void {
   const { tread, outerTread, hull, turret, barrel } = BH;
   makeTreadSheet(scene, 'bh_tread', tread.w, tread.h, tread.frames);
   makeTreadSheet(scene, 'bh_tread_outer', outerTread.w, outerTread.h, tread.frames);
+  makeTreadWreck(scene, 'bh_tread', tread.w, tread.h);
+  makeTreadWreck(scene, 'bh_tread_outer', outerTread.w, outerTread.h);
+  makeThrownTrack(scene);
 
   // Ram plow (add-on): a thick chevron blade over the nose, lit on its leading edge, with a
   // seam and rivets along it.
@@ -144,6 +294,23 @@ function makeBehemoth(scene: Phaser.Scene): void {
       const seam = Math.floor(front(y) - 3.5);
       if (inside(seam, y)) p.px(seam, y, y % 6 === 2 ? PAL.steelHi : PAL.steelDark);
     }
+  });
+
+  // Tow hitch: a steel triangle, its base under the hull's rear plate (texture right) and the pin at
+  // its point (texture left, the hitch), lit along its upper edge.
+  canvasTexture(scene, 'bh_hitch', BH.hitch.w, BH.hitch.h, (p) => {
+    const { w, h } = BH.hitch;
+    const cy = (h - 1) / 2;
+    const inside = (x: number, y: number) => Math.abs(y - cy) <= 1.5 + (x * (cy - 1.5)) / (w - 1);
+    shape(p, w, h, inside, PAL.outline, (_x, y) => (y < cy ? PAL.steelMid : PAL.steel));
+    for (let x = 2; x < w - 1; x++) {
+      const top = Math.ceil(cy - 1.5 - (x * (cy - 1.5)) / (w - 1)) + 1;
+      if (inside(x, top)) p.px(x, top, PAL.steelHi);
+    }
+    // The pin, and a rivet either side of the base.
+    p.px(1, cy, PAL.steelGlint);
+    p.px(w - 2, cy - 3, PAL.steelDark);
+    p.px(w - 2, cy + 3, PAL.steelDark);
   });
 
   // Blowout panel (add-on): a riveted deck plate with a hinge line; blown off, an open, scorched hatch.
@@ -1305,6 +1472,9 @@ export const POST = { body: 26 };
 export const BATTERY = { body: 22, turret: { w: 20, h: 9 }, pivotX: 6 };
 export const HEDGE_GUN = { body: { w: 14, h: 12 }, turret: { w: 17, h: 7 }, pivotX: 4 };
 export const BOMB_TRUCK = { body: { w: 16, h: 10 } };
+export const GUN_TRUCK = { body: { w: 13, h: 8 }, turret: { w: 8, h: 4 }, pivotX: 2 };
+/** A convoy vehicle's point-defense mount (`pd_mount`): size and pivot. */
+export const PD_MOUNT = { w: 7, h: 5, pivotX: 2 };
 export const TRAPDOOR = { size: 14 };
 /** `gait`: the body frames a stride cycles through, and the world units walked per frame. */
 export const WALKER = { body: 20, turret: { w: 13, h: 7 }, pivotX: 4, gait: { frames: ['walker_step_a', 'walker_body', 'walker_step_b', 'walker_body'], stride: 6 } };
@@ -1794,7 +1964,34 @@ function makeObjectiveUnits(scene: Phaser.Scene): void {
     p.disc(2.5, 2.5, 1.6, PAL.mineBody, PAL.mineHi);
     p.px(2, 2, PAL.bad);
   });
-  canvasTexture(scene, 'haul_body', HAUL.body.w, HAUL.body.h, (p) => haulBody(p, false));
+  canvasTexture(scene, 'haul_body', HAUL.body.w, HAUL.body.h, (p) => {
+    haulBody(p, false);
+    // The ECM set (`EnemyDef.ecm`): a radome at the back of the cargo box, a whip aerial beside it.
+    const c = HAUL.body.h / 2;
+    p.disc(4.5, c, 2.4, PAL.outline);
+    p.disc(4.5, c, 1.6, PAL.concreteDark, PAL.steelHi);
+    p.px(4, c - 1, PAL.glowDim);
+    p.px(7, 4, PAL.outline);
+    p.px(7, 3, PAL.steelHi);
+  });
+  // A point-defense laser (the spider walker's): a domed emitter, a short lens housing along +x, its lens glowing.
+  canvasTexture(scene, 'pd_laser_mount', PD_MOUNT.w, PD_MOUNT.h, (p) => {
+    const c = PD_MOUNT.h / 2;
+    p.rect(PD_MOUNT.pivotX + 1, c - 1.5, PD_MOUNT.w - PD_MOUNT.pivotX - 2, 3, PAL.outline);
+    p.rect(PD_MOUNT.pivotX + 1, c - 0.5, PD_MOUNT.w - PD_MOUNT.pivotX - 3, 1, PAL.steelMid);
+    p.disc(PD_MOUNT.pivotX + 0.5, c, 2.4, PAL.outline);
+    p.disc(PD_MOUNT.pivotX + 0.5, c, 1.5, PAL.steelMid, PAL.steelHi);
+    p.px(PD_MOUNT.w - 2, Math.floor(c), PAL.glow);
+  });
+  // A convoy vehicle's point-defense gun (`EnemyDef.pointDefense`): a small ring mount, a twin barrel along +x from the pivot.
+  canvasTexture(scene, 'pd_mount', PD_MOUNT.w, PD_MOUNT.h, (p) => {
+    const c = PD_MOUNT.h / 2;
+    p.rect(PD_MOUNT.pivotX + 1, c - 1.5, PD_MOUNT.w - PD_MOUNT.pivotX - 1, 3, PAL.outline);
+    p.rect(PD_MOUNT.pivotX + 1, c - 1, PD_MOUNT.w - PD_MOUNT.pivotX - 2, 1, PAL.steelMid);
+    p.rect(PD_MOUNT.pivotX + 1, c, PD_MOUNT.w - PD_MOUNT.pivotX - 2, 1, PAL.steelDark);
+    p.disc(PD_MOUNT.pivotX + 0.5, c, 2.4, PAL.outline);
+    p.disc(PD_MOUNT.pivotX + 0.5, c, 1.5, PAL.steelDark, PAL.steelMid);
+  });
   canvasTexture(scene, 'haul_wreck', HAUL.body.w, HAUL.body.h, (p) => haulBody(p, true));
 
   // Mine layer: a small tracked vehicle with a dispenser chute at the tail.
@@ -1967,6 +2164,34 @@ function makeObjectiveUnits(scene: Phaser.Scene): void {
   };
   canvasTexture(scene, 'bombtruck_body', BOMB_TRUCK.body.w, BOMB_TRUCK.body.h, (p) => bombTruckBody(p, false));
   canvasTexture(scene, 'bombtruck_wreck', BOMB_TRUCK.body.w, BOMB_TRUCK.body.h, (p) => bombTruckBody(p, true));
+  // Gun truck (SPEC §4.4 Chase): a cab at the front (+x), an open bed behind with low armored sides
+  // and a ring mount in the middle for the gun (drawn as its turret), three axles, a tailgate.
+  const gunTruckBody = (p: Painter, dead: boolean) => {
+    const { w, h } = GUN_TRUCK.body;
+    for (const x of [1, w - 4]) {
+      p.rect(x, 0, 3, 1, PAL.outline);
+      p.rect(x, h - 1, 3, 1, PAL.outline);
+    }
+    p.rect(0, 1, w, h - 2, PAL.outline);
+    p.rect(1, 1, w - 5, h - 2, dead ? PAL.ash : PAL.enemy); // bed sides
+    p.rect(2, 2, w - 7, h - 4, dead ? PAL.hole : PAL.enemyDark); // bed floor
+    p.rect(1, 1, w - 5, 1, dead ? PAL.ashLight : PAL.enemyHi);
+    p.rect(w - 4, 1, 3, h - 2, dead ? PAL.ash : PAL.enemy); // cab
+    p.rect(w - 4, 1, 3, 1, dead ? PAL.ashLight : PAL.enemyHi);
+    p.rect(w - 2, 2, 1, h - 4, dead ? PAL.hole : PAL.steelGlint); // windshield
+    p.rect(0, 2, 1, h - 4, dead ? PAL.ash : PAL.amber); // tailgate stripe
+    if (dead) p.px(4, 3, PAL.ember);
+  };
+  canvasTexture(scene, 'guntruck_body', GUN_TRUCK.body.w, GUN_TRUCK.body.h, (p) => gunTruckBody(p, false));
+  canvasTexture(scene, 'guntruck_wreck', GUN_TRUCK.body.w, GUN_TRUCK.body.h, (p) => gunTruckBody(p, true));
+  // Its gun: twin barrels on a ring mount, a shield plate across the front.
+  canvasTexture(scene, 'guntruck_turret', GUN_TRUCK.turret.w, GUN_TRUCK.turret.h, (p) => {
+    const tw = GUN_TRUCK.turret.w;
+    p.rect(3, 0, tw - 3, 1, PAL.outline);
+    p.rect(3, 3, tw - 3, 1, PAL.outline);
+    p.disc(GUN_TRUCK.pivotX, 2, 2, PAL.outline);
+    p.disc(GUN_TRUCK.pivotX, 2, 1.3, PAL.steelMid, PAL.steel, PAL.steelDark);
+  });
   // Trapdoor team (SPEC §7.4): shut, a round sand-covered lid with a dark seam and a red pull ring
   // (drawn once the hole is found); open, the dark pit with the lid propped up behind (−x) and two
   // heads and a rocket tube pointing at the target (+x); a wreck is the caved-in pit.
@@ -2069,6 +2294,8 @@ export interface EnemyArt {
   lid?: { shut: string; open: string };
   /** A masked unit (`EnemyDef.masked`): the body it's drawn with while its cover is on, its turrets hidden. */
   masked?: string;
+  /** Its point-defense mount (`EnemyDef.pointDefense`), this far forward of the hull's middle; `key` its texture (`pd_mount` if none), `PD_MOUNT`'s size. */
+  pd?: { x: number; key?: string };
   /** Legs (SPEC §7.4 spider walker): body frames stepped through as it moves, one per `stride` world units walked. */
   gait?: { frames: readonly string[]; stride: number };
 }
@@ -2082,8 +2309,9 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   gunEmplacement: { body: 'emp_body', turret: { key: 'emp_turret', pivotX: EMP.pivotX, w: EMP.turret.w }, wreck: 'emp_wreck' },
   weaponTower: { body: 'tower_body', turret: { key: 'tower_turret', pivotX: TOWER.pivotX, w: TOWER.turret.w }, wreck: 'tower_wreck' },
   rocketBunker: { body: 'bunker_body', turret: { key: 'bunker_turret', pivotX: BUNKER.pivotX, w: BUNKER.turret.w }, wreck: 'bunker_wreck' },
-  hauler: { body: 'haul_body', turret: null, wreck: 'haul_wreck' },
-  mineLayer: { body: 'layer_body', turret: null, wreck: 'layer_wreck' },
+  hauler: { body: 'haul_body', turret: null, wreck: 'haul_wreck', pd: { x: -2 } },
+  mineLayer: { body: 'layer_body', turret: null, wreck: 'layer_wreck', pd: { x: 1 } },
+  gunTruck: { body: 'guntruck_body', turret: { key: 'guntruck_turret', pivotX: GUN_TRUCK.pivotX, w: GUN_TRUCK.turret.w }, wreck: 'guntruck_wreck', pd: { x: 4.5 } },
   hovercraft: { body: 'hover_body', turret: { key: 'hover_turret', pivotX: HOVER.pivotX, w: HOVER.turret.w }, wreck: 'hover_wreck' },
   commandPost: { body: 'post_body', turret: null, wreck: 'post_wreck' },
   siegeTank: {
@@ -2094,7 +2322,7 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   },
   artillery: { body: 'battery_body', turret: { key: 'battery_turret', pivotX: BATTERY.pivotX, w: BATTERY.turret.w }, wreck: 'battery_wreck' },
   bombTruck: { body: 'bombtruck_body', turret: null, wreck: 'bombtruck_wreck' },
-  spiderWalker: { body: 'walker_body', turret: { key: 'walker_turret', pivotX: WALKER.pivotX, w: WALKER.turret.w }, wreck: 'walker_wreck', gait: WALKER.gait },
+  spiderWalker: { body: 'walker_body', turret: { key: 'walker_turret', pivotX: WALKER.pivotX, w: WALKER.turret.w }, wreck: 'walker_wreck', gait: WALKER.gait, pd: { x: -6, key: 'pd_laser_mount' } },
   trapdoorTeam: { body: 'trap_shut', turret: null, wreck: 'trap_wreck', lid: { shut: 'trap_shut', open: 'trap_open' } },
   skiTroops: { body: `ski_${SKI_TROOPS.soldiers}`, turret: null, wreck: null, squad: { prefix: 'ski_', soldiers: SKI_TROOPS.soldiers, faceCourse: true } },
   trainEngine: {

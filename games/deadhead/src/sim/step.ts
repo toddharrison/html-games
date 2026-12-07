@@ -15,6 +15,7 @@ import { flightStep, shipStep } from './flight.ts';
 import { firstJobStep } from './firstJob.ts';
 import { fleetDay, fleetMonth } from './fleet.ts';
 import { raidDay } from './raids.ts';
+import { distressDay, distressHour } from './distress.ts';
 import { warDay, warMonth } from './war.ts';
 import { makeBoard } from './jobs.ts';
 import { lawDay } from './law.ts';
@@ -82,6 +83,8 @@ export function step(s: GameState): void {
   shipStep(s, dt);
   flightStep(s, dt);
   contactStep(s, plan, dt);
+  // A call for help in her water, by the hour (SPEC 6.9.10).
+  if (s.flight && Math.floor((s.time + dt) / HOUR) !== Math.floor(s.time / HOUR)) distressHour(s);
   hazardStep(s, plan, dt);
   adriftStep(s, dt);
   beastStep(s, dt);
@@ -124,6 +127,8 @@ export function turnCalendar(s: GameState, was: number): void {
     fleetDay(s);
     // And the bands that live off them (SPEC 6.9.7).
     raidDay(s);
+    // And the hulls that come to trouble on their own (SPEC 6.9.10).
+    distressDay(s);
     // And the wars that stop them (SPEC 6.9.8).
     warDay(s);
     mailDay(s);

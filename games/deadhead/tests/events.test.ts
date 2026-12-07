@@ -26,12 +26,12 @@ function chargeAt(s: GameState, at: number): void {
 
 
 const CONDS: Cond['k'][] = ['money', 'cargoTons', 'carrying', 'fuelBelow', 'fuelAbove', 'rationsBelow', 'rationsAbove', 'conditionBelow', 'spares', 'flag', 'noFlag', 'missed', 'portSize', 'fares', 'deadhead', 'trips', 'crew', 'owed', 'terms', 'docked', 'comms', 'adrift',
-  'contactHere', 'strangerHere', 'front', 'war', 'trouble', 'wanted', 'hidden', 'formerHere', 'wreckNear', 'founding', 'heard', 'mail', 'mailHidden'];
+  'contactHere', 'strangerHere', 'front', 'war', 'trouble', 'wanted', 'hidden', 'formerHere', 'wreckNear', 'founding', 'heard', 'mail', 'mailHidden', 'aid'];
 const EFFECTS: Effect['k'][] = [
   'money', 'cargo', 'fuel', 'rations', 'spares', 'condition', 'hours', 'flag', 'unflag', 'log', 'chain', 'fault',
   'mood', 'loyalty', 'bond', 'crewMood', 'reveal', 'leave', 'learn', 'defer', 'switch', 'raise', 'employer',
   'tow', 'adriftWait', 'buyFuel', 'gear', 'fight', 'idea', 'charge', 'hurt', 'salvage', 'trust',
-  'rumour', 'story', 'meet', 'trustHere', 'wreckWord', 'tip', 'sacks', 'postName',
+  'rumour', 'story', 'meet', 'trustHere', 'wreckWord', 'tip', 'sacks', 'postName', 'aid',
 ];
 /** Slots a past or a want may bring when a role's hidden part is told (SPEC 12.2). */
 const TOLD_SLOTS = ['war', 'side', 'other', 'polity', 'person', 'org', 'sum', 'where', 'ship', 'year', 'home', 'whom', 'skill'];
@@ -153,6 +153,16 @@ function meet(s: GameState, c: Cond): void {
     case 'mail':
       s.ship.mail.push({ job: 9999, from: s.sector.start!.port, to: s.sector.start!.port, n: Math.max(1, c.min), t: s.time, heard: [], loaded: s.time });
       return;
+    case 'aid': {
+      // A hull of the fleet stopped and calling (SPEC 6.9.10), and what that help takes aboard: the choice's own
+      // tests are in distress.test.ts, under way.
+      const h = s.fleet.find((x) => x.to >= 0) ?? s.fleet[0]!;
+      h.stop = s.time;
+      if (!s.calls.length) s.calls.push({ id: 9997, hull: h.id, t: s.time, cause: 'breakdown', need: 'spares', heard: false, tug: -1, tugAt: 0, until: s.time + 1 });
+      s.ship.spares.used = Math.max(1, s.ship.spares.used);
+      if (c.what === 'tow') s.ship.plan = 'mule';
+      return;
+    }
     case 'mailHidden':
       if (!s.ship.mail.length) s.ship.mail.push({ job: 9998, from: s.sector.start!.port, to: s.sector.start!.port, n: 1, t: s.time, heard: [], loaded: s.time });
       s.ship.mail[0]!.hidden = { good: 'ore', tons: 1, cost: 0 };
@@ -185,7 +195,7 @@ describe('every event', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const e of EVENTS) {
       const crewRoles = e.cast.filter((c) => c.from === 'crew' || c.from === 'talk').map((c) => c.role);
-      const adrift = e.when.some((c) => c.k === 'adrift') ? ['fee', 'passingFee', 'towTo', 'fuelUnits', 'fuelCost'] : [];
+      const adrift = e.when.some((c) => c.k === 'adrift') ? ['fee', 'passingFee', 'towTo', 'fuelUnits', 'fuelCost', 'passer', 'passerCls'] : [];
       const slots = ['place', 'good', ...(e.given ?? []), ...adrift, ...e.cast.map((c) => c.role), ...crewRoles.flatMap((r) => [`${r}Told`, `${r}Owed`, `${r}Wage`, `${r}Share`]), ...(crewRoles.length ? TOLD_SLOTS : [])];
       for (const key of [e.text, ...e.choices.map((c) => c.label)]) {
         expect(TEXT[key], key).toBeDefined();
@@ -230,6 +240,7 @@ describe('every event', () => {
         for (const c of e.choices[i]!.needs ?? []) meet(s, c);
         const talk = e.cast.find((c) => c.from === 'talk');
         fire(s, e, talk ? { [talk.role]: crewOf(s)[0]!.id } : {});
+        if (s.calls.length) s.event!.call = s.calls[0]!.id;
         // Choices that need something (pay owed, terms) are given it.
         if (e.id === 'talk') crewOf(s)[0]!.crew!.owed = 300;
         if (e.id === 'talk' && i === 3) crewOf(s)[0]!.crew!.terms = 'share';

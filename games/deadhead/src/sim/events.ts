@@ -27,7 +27,9 @@ import { reveal, telling, toldOf } from './talk.ts';
 import { planOf } from './plans.ts';
 import { fixturesOf } from './deck.ts';
 import { hullSkin, raiseFault } from './upkeep.ts';
-import { buyPassingFuel, callTow, canCall, passingFuel, towFee, waitAdrift } from './adrift.ts';
+import { buyPassingFuel, callTow, canCall, passer, passingFuel, towFee, waitAdrift } from './adrift.ts';
+import { hullName } from './fleet.ts';
+import { aid, aidRefused } from './distress.ts';
 import { ADRIFT } from '../content/upkeep.ts';
 import type { EventNow } from './state.ts';
 import { ideaMoves } from './work.ts';
@@ -78,6 +80,8 @@ export function holds(s: GameState, c: Cond, cast: Record<string, number> = {}):
       return points(part(s, c.part).condition) < c.points;
     case 'comms':
       return canCall(s);
+    case 'aid':
+      return aidRefused(s, s.event, c.what) === null;
     case 'adrift':
       return s.adrift !== null && s.flight !== null;
     case 'spares':
@@ -263,7 +267,8 @@ function slotsFor(s: GameState, e: EventData, cast: Record<string, number>): Rec
   // Adrift (SPEC 8.7): the tow's fee and port, a passing ship's fuel and its price.
   if (s.adrift && s.flight) {
     const o = passingFuel(s);
-    Object.assign(slots, { fee: towFee(s), passingFee: towFee(s, ADRIFT.passingTowPercent), towTo: `#l${s.adrift.to}`, fuelUnits: o.units, fuelCost: o.units * o.price });
+    const by = passer(s);
+    Object.assign(slots, { fee: towFee(s), passingFee: towFee(s, ADRIFT.passingTowPercent), towTo: `#l${s.adrift.to}`, fuelUnits: o.units, fuelCost: o.units * o.price, passer: by ? hullName(s, by) : '', passerCls: by ? `@class.${by.cls}` : '' });
   }
   for (const c of e.cast) {
     if (c.from === 'captain') slots[c.role] = `#p${personById(s, CAPTAIN)!.note}`;
@@ -357,8 +362,19 @@ export function choiceRefused(s: GameState, i: number): string | null {
   const e = now ? eventById(now.id) : undefined;
   const c = e?.choices[i];
   if (!c) return 'why.noChoice';
-  if (c.needs && !c.needs.every((x) => holds(s, x, now!.cast))) return 'why.cantChoose';
-  return null;
+  const lacks = c.needs?.find((x) => !holds(s, x, now!.cast));
+  if (!lacks) return null;
+  // A call for help says what she is short of (SPEC 6.9.10).
+  return (lacks.k === 'aid' ? aidRefused(s, now, lacks.what) : null) ?? 'why.cantChoose';
+}
+
+/** Time lost: under way, the trip is set back by that much way; in port, the hours pass. */
+export function loseHours(s: GameState, n: number): void {
+  if (s.flight && s.flight.stage === 'way') s.flight.done = Math.max(0, s.flight.done - n * HOUR * (100 + AUTOPILOT_EXTRA_PERCENT) * 10000);
+  else if (s.ship.docked !== null) {
+    s.wait = Math.max(s.wait ?? s.time, s.time) + n * HOUR;
+    s.clock.pace = 'lapse';
+  }
 }
 
 function apply(s: GameState, fx: Effect, slots: Record<string, string | number>, cast: Record<string, number>, now: EventNow): void {
@@ -472,12 +488,10 @@ function apply(s: GameState, fx: Effect, slots: Record<string, string | number>,
       return;
     }
     case 'hours':
-      // Time lost: under way, the trip is set back by that much way; in port, the hours pass.
-      if (s.flight && s.flight.stage === 'way') s.flight.done = Math.max(0, s.flight.done - fx.n * HOUR * (100 + AUTOPILOT_EXTRA_PERCENT) * 10000);
-      else if (s.ship.docked !== null) {
-        s.wait = Math.max(s.wait ?? s.time, s.time) + fx.n * HOUR;
-        s.clock.pace = 'lapse';
-      }
+      loseHours(s, fx.n);
+      return;
+    case 'aid':
+      aid(s, now, fx.what);
       return;
     case 'flag':
       if (!s.flags.includes(fx.flag)) s.flags.push(fx.flag);

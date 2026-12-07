@@ -25,6 +25,7 @@ import { MAIL_TEXT } from './mail.ts';
 import { SKY_TEXT } from './sky.ts';
 import { FLEET_TEXT } from './fleet.ts';
 import { CARDS_TEXT } from './cards.ts';
+import { DISTRESS_TEXT } from './distress.ts';
 
 export const TEXT: Record<string, string> = {
   ...CHRONICLE,
@@ -47,6 +48,7 @@ export const TEXT: Record<string, string> = {
   ...SKY_TEXT,
   ...FLEET_TEXT,
   ...CARDS_TEXT,
+  ...DISTRESS_TEXT,
 
   // The game.
   'game.title': "Don't Be a Deadhead",

@@ -218,6 +218,7 @@ export function createPortPanel(host: HTMLElement, command: (cmd: Command) => vo
       if (last?.blockade === 'turned') return sayIn(s, r.days > 1 ? 'harbour.turned' : 'harbour.turnedToday', { from: `#y${s.sector.places[r.from]!.system}`, days: r.days - 1 });
       let line = r.from < 0 ? say('harbour.inNew') : sayIn(s, r.days > 1 ? 'harbour.in' : 'harbour.inToday', { from: `#l${r.from}`, days: r.days - 1 });
       if (last?.blockade === 'ran') line = say('harbour.ran', { line });
+      if (last?.towed !== undefined) line = last.towed ? say('harbour.towed', { line, tug: last.towed }) : say('harbour.towedByHer', { line });
       return last?.robbed ? say('harbour.robbed', { line, tons: last.robbed }) : line;
     };
     const dueLine = (r: (typeof b.due)[number]) => {

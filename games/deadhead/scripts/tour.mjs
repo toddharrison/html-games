@@ -13,7 +13,7 @@
 //     sections: form deck port slip fault handover event customs crew win builder upkeep debt law trouble sector legacy mail sky fleet
 //     --changed: keep the last run's shots aside (<out>-prev) and list only the shots that differ from them by
 //       more than P percent of their pixels (default 0.5), decoded in the browser; renders/tour/changed.txt.
-//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector; PIRATE_SEED, SKY_SEED, and RAID_SEED the pirates', the sky's, and the raids' (each the pin in src/tools/pins.ts by default).
+//   TOUR_W and TOUR_H set the window (1366x768 by default); TOUR_SEED the sector; PIRATE_SEED, SKY_SEED, and RAID_SEED the pirates', the sky's, and the raids' (each the pin in src/tools/pins.ts by default); the distress scenes play on their pins.
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -1071,6 +1071,20 @@ const SECTIONS = [
       console.log(`raids: ${await state("JSON.stringify({ raids: s.raids.reduce((t, r) => ({ ...t, [r.what]: (t[r.what] ?? 0) + 1 }), {}), heard: s.log.filter((l) => l.key.startsWith('log.raid')).length })")}`);
       await onDesk('chart');
       await shot('chart-raided');
+      // Distress (SPEC 6.9.10): a hull of the fleet calling within her hearing (the distress pin), the strip off
+      // the printer; stood to, alongside her; and a band's false call stood to, its raiders close on the scope.
+      await scene('distress', PINS.distress);
+      if (!(await state("s.event?.id === 'distress.call'"))) throw new Error('no call off the printer');
+      await shot('distress-call');
+      console.log(`distress: ${await state("JSON.stringify({ calls: s.calls.length, slots: s.event.slots })")}`);
+      await scene('alongside', PINS.distress);
+      await shot('distress-alongside');
+      console.log(`alongside: ${await state('s.event?.id')}`);
+      await scene('lure', PINS.lure);
+      // The plan broke when she turned for the call: the watch bill put aside for the scope.
+      await b.evaluate("[...document.querySelectorAll('button')].find((x) => x.textContent === 'Not now' && x.offsetParent)?.click()");
+      await shot('distress-lure');
+      console.log(`lure: ${await state("JSON.stringify(s.scope.contacts.map((c) => [c.kind, Math.round(c.range / 1000) + ' km']))")}`);
     },
   },
 ];

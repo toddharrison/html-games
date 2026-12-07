@@ -419,7 +419,7 @@ function dateNow(s: GameState, id: number): void {
   e.month = m;
 }
 
-function signedEntry(s: GameState): number {
+export function signedEntry(s: GameState): number {
   const c = s.sector.people[s.people.find((p) => p.id === CAPTAIN)!.note];
   return c && c.first >= 0 ? c.first : s.sector.chronicle.length - 1;
 }

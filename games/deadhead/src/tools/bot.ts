@@ -43,6 +43,7 @@ import { berthsFree } from '../sim/jobs.ts';
 import { CAPTAIN, newGame } from '../sim/newGame.ts';
 import { fillPlan, fillWatchBill } from '../sim/planner.ts';
 import { timeToRun } from '../sim/flight.ts';
+import { DISTRESS } from '../content/distress.ts';
 import { supplyOffer } from '../sim/port.ts';
 import { openSkySetup, presetSetup, type Setup } from '../sim/setup.ts';
 import type { Command, GameState, Job, Recorded } from '../sim/state.ts';
@@ -129,6 +130,8 @@ const WORTH_A_DAY = 60;
 /** Fuel units left unplanned in a full tank, and the time a stop to bunker on the way costs, days. */
 const TANK_SPARE = 5;
 const STOPOVER_DAYS = 0.3;
+/** A call for help is answered if standing to her costs no more than this many hours. */
+const BOT_STANDS_TO = 6;
 
 /** `from`: a seed (on the preset form) or a whole form. */
 export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
@@ -196,6 +199,24 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     // Out at a wreck (M5a): strip her, carefully.
     if (e.id === 'salvage.wreck') {
       issue({ c: 'choose', choice: 0 });
+      return;
+    }
+    // A call for help (SPEC 6.9.10): she stands to a hull that is on her way if her stores will see everyone
+    // aboard in with a day over after the hours it costs, and carries on past one that isn't. Alongside: her hands
+    // on a drive if the odds are fair, people off a fire if she can feed them; never her own fuel or rations.
+    if (e.id.startsWith('distress.')) {
+      const can = (label: string) => {
+        const i = e.choices.findIndex((c) => c.label === label);
+        return i >= 0 && !choiceRefused(s, i) ? i : -1;
+      };
+      const mouths = s.people.length + s.contracts.filter((j) => j.kind === 'fare').length;
+      const fed = (hours: number, more = 0) => Math.floor(s.ship.rations / RATION_UNIT) >= (Math.ceil(((timeToRun(s) ?? 0) + hours * HOUR) / DAY) + 1) * (mouths + more);
+      const fixing = can('ev.distress.fix');
+      const taking = can('ev.distress.off.take');
+      const picks = e.id === 'distress.call' ? [Number(s.event!.slots.hours) <= BOT_STANDS_TO && fed(Number(s.event!.slots.hours) + DISTRESS.repairHours) ? 0 : 1]
+        : [fixing >= 0 && s.event!.odds[fixing]! >= 50 ? fixing : -1, taking >= 0 && fed(0, Number(s.event!.slots.berths ?? 0)) ? taking : -1, can('ev.distress.tow'), can('ev.distress.leave')];
+      issue({ c: 'choose', choice: picks.find((i) => i >= 0)! });
+      if (s.flight && !s.event && s.alerts.length === 0) issue({ c: 'pace', pace: 'lapse' });
       return;
     }
     // Careful: never part with fuel under way (the tank was filled for the trip).
@@ -945,6 +966,7 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   out.push('Per run, on average:');
   out.push(`  crew: signed on ${per((r) => r.state.tally.hired)}, signed off ${per((r) => r.state.tally.fired)}, quit ${per((r) => r.state.tally.quit)}; aboard at the end ${per((r) => r.state.people.length - 1)}`);
   out.push(`  trouble: contacts ${per((r) => r.state.tally.contacts)} (patrols ${per((r) => r.state.tally.patrols)}, pirates ${per((r) => r.state.tally.pirates)}), chases ${per((r) => r.state.tally.chases)}, boarded ${per((r) => r.state.tally.boarded)}, fights ${per((r) => r.state.tally.fights)} (won ${per((r) => r.state.tally.won)}, lost ${per((r) => r.state.tally.lost)}); paid to pirates ${per((r) => r.state.tally.spent.pirates)}`);
+  out.push(`  calls for help: stood by ${per((r) => r.state.tally.stoodBy ?? 0)}, passed by ${per((r) => r.state.tally.passedBy ?? 0)}, lured ${per((r) => r.state.tally.lured ?? 0)}`);
   out.push(`  upkeep: faults ${per((r) => r.state.tally.faults)}, adrift ${per((r) => r.state.tally.adrift)}, tows ${per((r) => r.state.tally.tows)}, fires ${per((r) => r.state.tally.fires)}; spent on upkeep ${per((r) => r.state.tally.spent.upkeep)}; parts dead at the end ${per((r) => r.state.ship.components.filter((c) => c.condition <= 0).length)}`);
   out.push(`  trips ${per((r) => r.state.tally.trips)}, of them deadhead ${per((r) => r.state.tally.deadheads)}; jobs ${per((r) => r.state.tally.jobs)} (late ${per((r) => r.state.tally.late)}, failed ${per((r) => r.state.tally.failed)}); events ${per((r) => r.state.tally.events)}; days idle in port ${per((r) => r.idle)}`);
   // M5+ (SPEC 7.6): the mail.

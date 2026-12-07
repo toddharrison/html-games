@@ -11,6 +11,7 @@ import { REGIONS } from '../content/sky.ts';
 import { calendar } from './clock.ts';
 import { whereNow } from './contacts.ts';
 import { convoyed, hullMaster, hullName, hullWhere, mainGood, tonsOf, world, type Whereabouts } from './fleet.ts';
+import { robbedOf } from './distress.ts';
 import { addLog } from './log.ts';
 import { GOOD_INDEX, market } from './market.ts';
 import { nextInt } from './rng.ts';
@@ -138,6 +139,8 @@ function strike(s: GameState, now: number, o: Org, h: Hull, w: Whereabouts): voi
   land(s, o, loot);
   o.wealth += Math.floor((taken * RAIDS.wealthPerTenTons) / 10);
   heard(s, keep, { ...base, what: 'robbed', tons: taken, good: loot[0]?.good ?? good });
+  // And some they leave without a drive (SPEC 6.9.10).
+  robbedOf(s, now, h);
 }
 
 /** The loot goes ashore at the haven: its market is the cheaper for it. */

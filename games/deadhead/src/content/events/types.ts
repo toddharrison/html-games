@@ -51,7 +51,9 @@ export type Cond =
   | { k: 'heard'; min: number }
   // M5+ (SPEC 7.6): sacks of mail aboard; goods put in one.
   | { k: 'mail'; min: number }
-  | { k: 'mailHidden' };
+  | { k: 'mailHidden' }
+  // SPEC 6.9.10: she has what that help takes (fuel, a spare, rations, a berth, a tug of her own).
+  | { k: 'aid'; what: 'fix' | 'fuel' | 'rations' | 'off' | 'tow' };
 
 export type Effect =
   | { k: 'money'; n: number }
@@ -103,7 +105,9 @@ export type Effect =
   | { k: 'tip' }
   // M5+ (SPEC 7.6): sacks lost from the biggest bag (ruined, burned, gone over the side); her name with its post.
   | { k: 'sacks'; n: number }
-  | { k: 'postName'; n: number };
+  | { k: 'postName'; n: number }
+  // SPEC 6.9.10: what she does about a call for help (sim/distress.ts).
+  | { k: 'aid'; what: 'standTo' | 'pass' | 'fixed' | 'notFixed' | 'fuel' | 'rations' | 'off' | 'tow' | 'leave' };
 
 /**
  * Who a role is (SPEC 14.1): the captain, a fare aboard, an official of the port, the lender, a crew member

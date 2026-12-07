@@ -28,6 +28,7 @@ import { shortOfCash } from './money.ts';
 import { creditArrival, refuseFavours } from './credit.ts';
 import { checkRumours } from './rumours.ts';
 import { ideaHere } from './work.ts';
+import { towedIn } from './distress.ts';
 
 export function portOf(s: GameState, place: number) {
   return s.sector.ports.find((p) => p.place === place) ?? null;
@@ -35,6 +36,8 @@ export function portOf(s: GameState, place: number) {
 
 /** She is in: customs, prices noted, cargo delivered, the post and the news picked up, the board read (SPEC 4.1). */
 export function arrive(s: GameState, place: number): void {
+  // A hull in tow comes in with her (SPEC 6.9.10).
+  towedIn(s, place);
   s.ship.docked = place;
   s.ship.dockedAt = s.time;
   s.clock.pace = 'action';

@@ -18,7 +18,7 @@ A hull is a working ship: a name, a class (the seven trade classes of 8.9 and 8.
 | Whippet, Dray, Bullock, Sumpter | Carry any good for freight (6.9.2) |
 | **Tun** | Only fuel and ice (`ClassData.carries`): she weighs no other gap and takes no other lot |
 | **Hackney** | A packet: **fares first.** Between two ports she takes up to her berths less a crew of 4 in passengers, as many as the mail between those ports says travel (the pair's sacks a week over 100, less the fares already under way in another packet), at 40 marks a fare a day of the way, with the sacks waiting for that port at the post's rate; freight fills her small hold after. With no freight worth sending she sails on fares alone where the way is open |
-| **Mule** | Never trades (no load, no ballast leg, no month's purse to fail on). **The tow:** when a hull adrift calls (8.8), the nearest Mule in her berth by the route's hours puts out (the lowest id on a tie); she is away from her harbour's board until the tow is home. *Provisional:* the tow's hours and fee are 8.8's as they were, not the Mule's real passage (6.9.10 settles that with distress calls) |
+| **Mule** | Never trades (no load, no ballast leg, no month's purse to fail on). **The tow:** when a hull adrift calls (8.8), the nearest Mule in her berth by the route's hours puts out (the lowest id on a tie); she is away from her harbour's board until the tow is home. She also puts out for a hull of the fleet in distress, and tows her in at her real passage (6.9.10). The captain's own tow keeps 8.8's hours (Q78) |
 
 Costs a day: Whippet 90, Dray 150, Hackney 170, Sumpter 200, Tun 210, Bullock 260; a tug's keep is her yard's. Days alongside: one, and two for a Bullock, a Sumpter, or a Tun. Measured over 10 sectors, 60 days of play, a sector: 133 hulls (Whippet 72, Dray 27, Hackney 13, Mule 10 of which 9 are tenders, Sumpter 6, Bullock 4, Tun under 1), 4,036 t landed (before: 103 hulls, 3,807 t), 73 packet sailings with fares at 9 fares each. **Tuns are scarce in play** (the chronicle's only; no tramp Tun was fitted out in the ten, since fuel and ice alone seldom clear her costs): a number to look at when the user asks.
 
@@ -153,12 +153,46 @@ The month's own step keeps people (age, death, succession), the month's politics
 
 **Not yet:** a rush drawing hands (the hiring hall thin elsewhere, full there); a ghost port's own look; a place she holds contracts for being wound up properly; the captain's own lender failing.
 
-## 6.9.10 Distress (a frame; the user, 2026-12-06: "if there's the tug, then other ships should send out distress calls from time to time and need help")
-Not built. A design pass on the numbers when its turn comes; the shape:
-- **A hull in trouble is a real hull with a real cause** (6.9.1): a breakdown by her years and her class's upkeep, a drive shut down by a flare or a storm (5.11), a tank run dry where a port was short of fuel, a hull robbed and left without a drive (6.9.7), a fire. She stops where she is on her lane and calls; nothing is dealt from a table.
-- **Who hears.** Comms in working order, within a range the sky cuts (5.10: a nebula kills the radio). Her port hears if it is in range; else she is *overdue* on its board (6.9.7) until word comes.
-- **The tug.** A Mule puts out from the nearest port with a yard and one in berth, takes the days the distance takes, and tows her in for a fee off the master's purse. No Mule in reach, or none hears: she is posted missing, and a wreck is left for salvage (7.1).
-- **The captain may answer.** The call comes as a contact report (10.7): the hull's name, her master, what is wrong, how far off her course and how many hours it costs. Alongside, what she can give is what she has and someone to carry it (2.1): fuel, spares, rations, a hand's hours on the fault, a berth for people taken off. Flying a Mule herself, the tow and its fee.
-- **What it earns.** The master's thanks (trust with a person of note, 7.2), what the master can pay, a line in the news, a story (14.3). Passing by is the custom broken: it is known where the hull was bound if anyone lived to say so.
-- **A call may be a lie:** a band's lure, with a cause (15a's pirates have reasons); the scope and the hull's name against the harbour boards she has read are how she tells.
-- **She can call too:** adrift (8.8), her own call brings the Mule that the tow already is, and sometimes a passing hull first.
+## 6.9.10 Distress (built 2026-12-07; the user, 2026-12-06: "if there's the tug, then other ships should send out distress calls from time to time and need help")
+**Every number here is provisional** (`content/distress.ts`; taken while building, not settled with the user: SPEC 20's block, Q79-Q81). `sim/distress.ts`; rolls on the `distress` stream, two a day for every working hull.
+
+**A hull in trouble is a real hull with a real cause.** Each day a hull under way (not a tug, not one a navy has taken up) may stop where she is and call:
+
+| Cause | When | She needs |
+|---|---|---|
+| A breakdown | 40 in 10,000 a day, times her class's upkeep (6.9.1) over 100, and 3% more for each year since a ship of note was built (up to 150% more; a tramp has no years on record) | A spare and someone's hours |
+| A fire | One breakdown in 20 | Her people taken off: she is lost either way |
+| A flare | 300 in 10,000 a day inside a system whose star is flaring (5.11) | A spare and hours |
+| A dry tank | 20 in 10,000 a day out of a port whose fuel stood under a quarter of its target when she sailed | Fuel: 3 days of her burn |
+| Robbed | One hull in 4 that a band robs (6.9.7) is left without a drive | A spare and hours |
+
+Stopped, she holds her place (`Hull.stop`; `hullWhere`), is no longer on that water for other hulls, doesn't arrive, and her port has her due until her day and **overdue** after it. The time she lies is added to her voyage if she gets under way again.
+
+**Who hears.** A port hears her within 96 hours of the way of a system with a living port, unless she lies in a dead star's field (5.10) or that system's star is flaring. Any hull making way on her water passes the call on. Unheard, nobody comes.
+
+**The tug.** Heard, the Mule in her berth with the fewest hours to her puts out, if that is within 240 hours of the way; never alongside in under 6. She tows her to whichever end of her voyage is nearer at 60% of the way's pace, for 800 + 40 an hour of the tow off the master's purse; towed back, her cargo goes ashore again and earns no freight. The harbour board says *towed in by the …*, and she lies 3 more days in the yard's hands. A burning hull the tug can only take the people off. A tug whose call ends before she is up turns for home.
+
+**The custom of the lanes.** Each day a hull making way on her water stands by at 6% a hull (up to three): gives her what she needs for what it is worth (the price below), loses 12 hours, and she is under way.
+
+**Lost.** After 12 days with nothing done (2 for a fire) she is posted missing: off the fleet, on her port's board as overdue and then missing (6.9.7's board), in the chronicle (`lost.adrift`, `lost.fire`, `lost.burned` with a wreck for a ship of note, to be found: 7.1; `hull.*` for a tramp), and the news travels. *Burned* is with her people taken off; *fire* is all hands.
+
+**The captain hears** a call on her own water each hour under way (never on the first trip, with trouble on the scope, adrift, at a way station, or with dead comms): anywhere in a system she is crossing, or within 36 hours ahead or astern on her lane. It comes as **a strip off the comms' printer** (an event, 14.1; not the contact report the frame named: the hull is hours off, not on the scope): her name, class, master, where from and bound, what is wrong, how far off her course, the hours standing to her costs (2 alongside, 3 more across a system, twice the way back for one astern), and **what the board at the port she sailed from said of a hull by that name** (lying there, sailed from there, overdue there, or nothing). Each call comes once.
+
+**Alongside** (a second paper), what she can give is what she has:
+
+| Choice | Takes | Earns |
+|---|---|---|
+| A spare and a hand's hours | One spare (the roughest first), 4 hours, a mechanics check (difficulty 2, the best aboard) | 700 marks if she goes; the spare is spent either way |
+| Fuel | 3 days of the hull's burn from her own tank | Three times the base price |
+| Rations, to last them until someone comes | 6 days for everyone aboard | 12 marks a day a head; her call lasts 6 days longer |
+| Take her people off (a fire) | A free berth each (as many as she has) | A fare each, 250 marks, landed at her own destination within 30 days; the hull is lost |
+| The tow, in a Mule | Her own passage at 60% pace, to her own port | 800 + 40 an hour of the way left, paid when they are in |
+
+Standing by and its answering: **the master's thanks** (trust +15 with a ship of note's captain, who is met by it: 7.2), a notable moment, and a line in the chronicle that is news (`stoodBy.ship`, `stoodBy.hull`). A repair tried, or rations left: +5. **Passing by is the custom broken:** nothing happens then; if she lives, her master has a word about it (the log, and trust -10 with a captain of note).
+
+**A call may be a lie.** Of the days a band's raiders would have come for her (10.7), 30% they call instead: in the name of a hull the band took, else of one lying in a port, a few hours ahead. It reads as a true call; **the board line is how she tells** (a hull overdue at the port she left, or lying in a port, isn't out here with a dead drive). Stood to, there is no hull: the band's raiders are 60 km off and known. Passed by, nothing comes.
+
+**Her own call** (8.8). The tow she calls is the nearest Mule in her berth, named in the log with her master, her yard, and the hours; she is out of her berth until she is home. **Its hours are still 8.8's** (6 and half the way to the nearer port), whichever yard she comes from: her real passage was built and taken out again (the nearest free Mule was at times weeks off, one bot's 23 days, and captains starved waiting: Q78). A ship comes by a waiting captain (8.8's 5% an hour) only when a hull of the fleet is making way on her water, and the paper names her.
+
+**Measured** (10 sectors, 120 days, nobody at the helm, a sector): 51 calls (breakdowns 80%, dry tanks 17%, fires 4%, robbed 2%); 53% end with a passing hull standing by, 40% towed in, 7% lost (most of them fires, their people taken off 9 times in 10; 1.4 hulls a sector posted missing); a tug puts out for three calls in four, 111 hours off on average; a call lasts 3.8 days. The bots' before and after: FEATURES §160.
+

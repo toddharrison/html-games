@@ -44,7 +44,7 @@ export function warDay(s: GameState, now = s.time): void {
   const sec = s.sector;
   for (const b of live) {
     for (const h of [...s.fleet]) {
-      if (h.to < 0) continue;
+      if (h.to < 0 || h.stop !== undefined || h.tow !== undefined) continue;
       const from = sec.places[h.at]!;
       const to = sec.places[h.to]!;
       // The blockade's own side comes and goes; so does a hull that only passes its own ports.
@@ -82,8 +82,9 @@ function meet(s: GameState, now: number, b: Blockade, h: Hull, w: Whereabouts): 
     return;
   }
   // Turned back: the same water the other way, home as long after as she has been out; no freight for it.
-  const gone = now - h.left;
-  const whole = h.due - h.left;
+  const gone = now - h.left - (h.lost ?? 0);
+  const whole = h.due - h.left - (h.lost ?? 0);
+  delete h.lost;
   [h.at, h.to] = [h.to, h.at];
   h.left = now - (whole - gone);
   h.due = now + gone;

@@ -310,6 +310,8 @@ export interface Flight {
   stops?: { at: number; lane: number }[];
   /** Alongside a way station: its lane, the ds left alongside, and whether the keeper's chit still waits. */
   along?: { lane: number; left: number; chit: boolean };
+  /** A hull of the fleet in tow behind her Mule (SPEC 6.9.10): the call it answers, and the fee when they are in. */
+  tow?: { call: number; fee: number };
 }
 
 /**
@@ -454,6 +456,32 @@ export interface Hull {
   fares?: number;
   /** A tug out on a tow (SPEC 8.8, 8.9.1): until when. Absent in her berth. */
   out?: number;
+  /** Stopped on her way and calling (SPEC 6.9.10): since when. Absent while she makes way. */
+  stop?: number;
+  /** The time she has lain stopped on this voyage, once under way again: her day moved on by as much. */
+  lost?: number;
+  /** Coming in under tow (SPEC 6.9.10): the tug's number, or -1 behind the captain's own Mule. */
+  tow?: number;
+}
+
+/**
+ * A hull of the fleet stopped on her way and calling for help (SPEC 6.9.10): why, what she needs, whether a port
+ * has heard, the tug that has put out for her and when it comes up, and the day she is given up.
+ */
+export interface Call {
+  id: number;
+  hull: number;
+  t: number;
+  cause: 'breakdown' | 'flare' | 'dry' | 'robbed' | 'fire';
+  need: 'spares' | 'fuel' | 'off';
+  heard: boolean;
+  tug: number;
+  tugAt: number;
+  until: number;
+  /** The captain has had the call; she passed it by; she has it in tow behind her own Mule. */
+  told?: boolean;
+  passed?: boolean;
+  mine?: boolean;
 }
 
 /** A line on the harbours' boards (SPEC 6.9.5): a hull in, out, laid up, or fitted out at `place`; `other` where from or for. */
@@ -472,6 +500,8 @@ export interface Movement {
   robbed?: number;
   /** In through a blockade, or back where she sailed from, turned by one (SPEC 6.9.8). */
   blockade?: 'ran' | 'turned';
+  /** In under tow (SPEC 6.9.10): the tug's name, or '' behind the captain. */
+  towed?: string;
 }
 
 /**
@@ -490,7 +520,7 @@ export interface Raid {
   cls: Hull['cls'];
   lane: number;
   system: number;
-  what: 'outran' | 'drivenOff' | 'robbed' | 'taken' | 'ran' | 'turned' | 'prize';
+  what: 'outran' | 'drivenOff' | 'robbed' | 'taken' | 'ran' | 'turned' | 'prize' | 'missing';
   polity: number;
   tons: number;
   good: Good | null;
@@ -878,6 +908,9 @@ export interface EventNow {
   /** M5a: the job it is a step of (a bad idea, SPEC 7.1), or the wreck it is the outing to (SPEC 7.1, salvage). */
   job?: number;
   wreck?: number;
+  /** A call for help (SPEC 6.9.10): the call it is, or a band's false one. */
+  call?: number;
+  lure?: number;
 }
 
 /**
@@ -1081,6 +1114,10 @@ export interface Tally {
   spent: Record<'fuel' | 'rations' | 'dock' | 'goods' | 'mortgage' | 'fees' | 'penalty' | 'event' | 'fines' | 'wages' | 'shares' | 'upkeep' | 'credit' | 'bribes' | 'papers' | 'medical' | 'gear' | 'pirates' | 'favours' | 'cards', number>;
   /** Way stations called at (SPEC 10.10); absent before them. */
   wayStops?: number;
+  /** Calls for help (SPEC 6.9.10): hulls she stood by and it answered, calls she passed by, false calls she stood to. */
+  stoodBy?: number;
+  passedBy?: number;
+  lured?: number;
   /** Hands of cards played (SPEC 7.7): `earned.cards` and `spent.cards` are each hand's winnings or losses. */
   cardHands?: number;
   trips: number;
@@ -1232,6 +1269,8 @@ export interface GameState {
   rushes: { place: number; until: number; entry: number }[];
   /** The raids of late (SPEC 6.9.7), oldest first. */
   raids: Raid[];
+  /** The hulls stopped and calling now (SPEC 6.9.10), oldest first. */
+  calls: Call[];
   nextHull: number;
   board: Job[];
   contracts: Job[];

@@ -7,6 +7,7 @@ import { BURNS, DOCKING_DS, ENGINE_WATCH_SAVES_PERCENT, type Burn } from '../con
 import { AUTOPILOT_EXTRA_PERCENT, FAULT, HOUR, MINUTE } from '../content/tuning.ts';
 import { FIRE } from '../content/upkeep.ts';
 import { SPEED } from '../content/trouble.ts';
+import { DISTRESS } from '../content/distress.ts';
 import { cargoTons, courseRefused, routeBetween, shipClass, wayRate } from './course.ts';
 import { addLog } from './log.ts';
 import { arrive, castOff } from './port.ts';
@@ -49,7 +50,9 @@ export function progressRate(s: GameState): number {
   const f = s.flight;
   if (!f || f.hove || f.along) return 0;
   const rate = Math.floor((pilotFactor(s) * wayRate(s, f.burn) * driveThrust(s)) / 100);
-  return f.overburn ? Math.floor((rate * (100 + SPEED.overburn)) / 100) : rate;
+  // A hull in tow behind her Mule (SPEC 6.9.10): the tow's pace.
+  const towing = f.tow ? Math.floor((rate * DISTRESS.towSpeed) / 100) : rate;
+  return f.overburn ? Math.floor((towing * (100 + SPEED.overburn)) / 100) : towing;
 }
 
 /** Cast off for `to` on `burn`. Someone must be at the helm (the caller sees to that). False if she can't go. */

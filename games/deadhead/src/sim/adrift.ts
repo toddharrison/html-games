@@ -9,6 +9,8 @@ import { moment } from './moments.ts';
 import { BASE_PRICE, DOCKING_DS, FUEL_UNIT, FUEL_UNITS_PER_TON } from '../content/economy.ts';
 import { DAY, HOUR } from '../content/tuning.ts';
 import { ADRIFT } from '../content/upkeep.ts';
+import { FLEET } from '../content/fleet.ts';
+import { whereNow } from './contacts.ts';
 import { routeBetween, shipClass, wayRate } from './course.ts';
 import { eventById, fire } from './events.ts';
 import { addLog } from './log.ts';
@@ -16,8 +18,8 @@ import { shortOfCash, spend } from './money.ts';
 import { creditName } from './credit.ts';
 import { CREDIT } from '../content/credit.ts';
 import { chance } from './rng.ts';
-import type { GameState } from './state.ts';
-import { hullMaster, hullName, hullOf, tugFor } from './fleet.ts';
+import type { GameState, Hull } from './state.ts';
+import { hullMaster, hullName, hullOf, hullsNear, tugFor } from './fleet.ts';
 import { driveThrust, perf } from './upkeep.ts';
 import { inField } from './terrain.ts';
 
@@ -34,6 +36,12 @@ function hoursToNearer(s: GameState): number {
   const total = r?.hours ?? 24;
   const share = f.done * 2 < f.need ? f.done : f.need - f.done;
   return Math.max(1, Math.ceil((total * share) / Math.max(1, f.need)));
+}
+
+/** The hull of the fleet making way on her water now that may heave to for her (SPEC 6.9.10): the lowest number, or null. */
+export function passer(s: GameState): Hull | null {
+  const at = whereNow(s);
+  return (at ? hullsNear(s, at).find((h) => h.cls !== FLEET.tender) : null) ?? null;
 }
 
 /** A tow's fee (SPEC 8.7, tuning): a call-out and the hours of the trip, at `percent` (a passing ship's is cheaper). */
@@ -99,7 +107,8 @@ export function adriftStep(s: GameState, dt: number): void {
   // Waiting, a ship may come by (SPEC 8.7), each hour.
   const hours = Math.floor((s.time + dt) / HOUR) - Math.floor(s.time / HOUR);
   if (hours > 0 && a.asked && a.tow < 0 && !s.event && chance(s.rng['events.transit'], ADRIFT.passing, 100)) {
-    const e = eventById('passingShip');
+    // Only a hull that is there (SPEC 6.9.10): one of the fleet making way on her water.
+    const e = passer(s) ? eventById('passingShip') : null;
     if (e) fire(s, e);
   }
 }
@@ -114,17 +123,20 @@ export function callTow(s: GameState, percent: number): void {
   a.asked = true;
   a.fee = towFee(s, percent);
   a.to = nearerPort(s);
-  a.tow = s.time + (ADRIFT.hours + Math.ceil(hoursToNearer(s) / 2)) * HOUR;
   s.tally.tows++;
   s.alerts = s.alerts.filter((x) => x.kind !== 'adrift');
   // The tow she calls is a yard's tug (SPEC 8.9.1): the nearest Mule in her berth, out of it until she is back.
-  // A passing ship's tow is the passing ship's.
+  // A passing ship's tow is the passing ship's. The hours are 8.8's, whichever yard she comes from (Q78: her real
+  // passage was tried, 6.9.10, and the nearest free Mule was at times weeks off).
   const tug = percent >= 100 ? tugFor(s, a.to) : null;
+  const near = hoursToNearer(s);
+  const out = ADRIFT.hours + Math.ceil(near / 2);
+  a.tow = s.time + out * HOUR;
   delete a.tug;
   if (tug) {
     a.tug = tug.id;
-    tug.out = a.tow + hoursToNearer(s) * HOUR;
-    addLog(s, 'log.towCalledTug', { fee: a.fee, place: `#l${a.to}`, ship: hullName(s, tug), master: hullMaster(s, tug), from: `#l${tug.at}` });
+    tug.out = a.tow + near * HOUR;
+    addLog(s, 'log.towCalledTug', { fee: a.fee, place: `#l${a.to}`, ship: hullName(s, tug), master: hullMaster(s, tug), from: `#l${tug.at}`, hours: out });
   } else addLog(s, 'log.towCalled', { fee: a.fee, place: `#l${a.to}` });
   if (a.fee > s.money && !a.offered) {
     a.offered = true;

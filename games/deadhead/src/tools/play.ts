@@ -134,6 +134,8 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
     const e = eventById(s.event!.id)!;
     let pick = e.choices.findIndex((c, i) => !c.check && !choiceRefused(s, i));
     if (pick < 0) pick = e.choices.findIndex((_, i) => !choiceRefused(s, i));
+    // A call for help (SPEC 6.9.10): a scripted trip carries on; the scene that is about one answers it itself.
+    if (e.id === 'distress.call') pick = 1;
     p.must({ c: 'choose', choice: Math.max(0, pick) });
     if (s.flight && !s.event && s.alerts.length === 0) p.issue({ c: 'pace', pace: 'lapse' });
   };

@@ -8,6 +8,7 @@ import { stretchHours, wayPrice } from './way.ts';
 import {
   BASE_PRICE, BURNS, DOCKING_DS, FUEL_UNITS_PER_TON, FULL_HOLD_SLOWER_PERCENT, STOCK_PER_TON, TRAFFIC, WARM_UP_DAYS,
 } from '../content/economy.ts';
+import { DISTRESS } from '../content/distress.ts';
 import { FLEET, RAIDS } from '../content/fleet.ts';
 import { GOODS, type Good } from '../content/goods.ts';
 import { MAIL } from '../content/mail.ts';
@@ -384,6 +385,8 @@ function arrive(s: GameState, now: number, h: Hull, day: Day): void {
     if (mb) mb.stock[GOOD_INDEX[l.good]] = mb.stock[GOOD_INDEX[l.good]]! + l.tons * STOCK_PER_TON;
   }
   note(s, now, h, 'in', h.to, h.at, tons, mainGood(h));
+  // In behind a tug (SPEC 6.9.10): the board says whose.
+  if (h.tow !== undefined) s.shipping[s.shipping.length - 1]!.towed = h.tow >= 0 ? hullName(s, hullOf(s, h.tow) ?? h) : '';
   // What she lost on the way she tells when she is in (SPEC 6.9.7).
   const robbed = s.raids.reduce((n, r) => (r.hull === h.id && r.what === 'robbed' && r.t >= h.left ? n + r.tons : n), 0);
   if (robbed) s.shipping[s.shipping.length - 1]!.robbed = robbed;
@@ -400,7 +403,10 @@ function arrive(s: GameState, now: number, h: Hull, day: Day): void {
   h.lots = [];
   delete h.fares;
   h.left = now;
-  h.due = now + FLEET.turnaround[h.cls] * DAY;
+  // A hull towed in lies in the yard's hands before she works again.
+  h.due = now + (FLEET.turnaround[h.cls] + (h.tow !== undefined ? DISTRESS.yardDays : 0)) * DAY;
+  delete h.lost;
+  delete h.tow;
 }
 
 /** A leg in ballast: nothing in the hold, the fuel and the fees. */
@@ -482,8 +488,8 @@ export function fleetDay(s: GameState, now = s.time): void {
     if (h.laid > 0 || requisitioned(s, h, now)) continue;
     h.month -= FLEET.cost[h.cls];
     if (h.to >= 0) {
-      // A storm over her port (SPEC 5.11.2): she stands off until it blows out.
-      if (now >= h.due && !stormAt(s, h.to, now)) arrive(s, now, h, day);
+      // A storm over her port (SPEC 5.11.2): she stands off until it blows out. Stopped and calling (SPEC 6.9.10), she isn't coming.
+      if (h.stop === undefined && now >= h.due && !stormAt(s, h.to, now)) arrive(s, now, h, day);
       continue;
     }
     // A storm over the port, or its star flaring: she lies over.
@@ -679,7 +685,10 @@ export function hullWhere(s: GameState, h: Hull, now = s.time): Whereabouts | nu
   const sec = s.sector;
   const route = routeOf(sec, h.at, h.to);
   if (!route) return null;
-  const done = Math.max(0, Math.min(1000, Math.floor(((now - h.left) * 1000) / Math.max(1, h.due - h.left))));
+  // Stopped (SPEC 6.9.10) she holds her place, and the time she has lain so is no way made.
+  const lost = h.lost ?? 0;
+  const t = h.stop === undefined ? now : Math.min(now, h.stop);
+  const done = Math.max(0, Math.min(1000, Math.floor(((t - h.left - lost) * 1000) / Math.max(1, h.due - h.left - lost))));
   // The route is kept from the lower port to the higher: walk it her way.
   const back = route.from !== h.at;
   const legs = back ? [...route.legs].reverse() : route.legs;
@@ -736,7 +745,7 @@ export function fleetMarks(s: GameState): HullMark[] {
 /** The hulls under way where a ship is: on that lane, or (off the lanes) in that system. */
 export function hullsNear(s: GameState, at: { system: number; lane: number }): Hull[] {
   return s.fleet.filter((h) => {
-    const w = hullWhere(s, h);
+    const w = h.stop === undefined ? hullWhere(s, h) : null;
     return !!w && (at.lane >= 0 ? w.lane === at.lane : w.lane < 0 && w.a === at.system);
   });
 }
@@ -772,18 +781,23 @@ export interface HarbourBoard {
 
 export function harbourBoard(s: GameState, place: number): HarbourBoard {
   const days = (t: number) => Math.max(0, Math.ceil(t / DAY));
-  const taken = s.raids.filter((r) => (r.what === 'taken' || r.what === 'prize') && r.to === place);
+  const taken = s.raids.filter((r) => (r.what === 'taken' || r.what === 'prize' || r.what === 'missing') && r.to === place);
+  // A hull stopped on her way (SPEC 6.9.10) is expected until her day, and overdue after it, like one taken.
+  const late = (h: Hull) => h.stop !== undefined && h.due <= s.time;
   return {
     inPort: s.fleet.filter((h) => h.to < 0 && h.at === place && !h.laid && (h.out ?? 0) <= s.time).map((h) => ({ hull: h, from: h.from, days: days(s.time - h.left) })),
     laidUp: s.fleet.filter((h) => h.laid > 0 && h.at === place),
     due: [
-      ...s.fleet.filter((h) => h.to === place).map((h) => ({ id: h.id, name: hullName(s, h), cls: h.cls, master: hullMaster(s, h), from: h.at, days: days(h.due - s.time), convoy: convoyed(s, h) })),
+      ...s.fleet.filter((h) => h.to === place && !late(h)).map((h) => ({ id: h.id, name: hullName(s, h), cls: h.cls, master: hullMaster(s, h), from: h.at, days: days(h.due - s.time), convoy: convoyed(s, h) })),
       ...taken.filter((r) => r.due > s.time).map((r) => ({ id: r.hull, name: r.name, cls: r.cls, master: r.master, from: r.from, days: days(r.due - s.time), convoy: false })),
     ].sort((a, b) => a.days - b.days || a.id - b.id),
-    overdue: taken.filter((r) => r.due <= s.time && s.time - r.due <= (RAIDS.missingAfter + FLEET.chalkedFor) * DAY).map((r) => {
-      const late = Math.floor((s.time - r.due) / DAY);
-      return { name: r.name, cls: r.cls, master: r.master, from: r.from, days: late, missing: late >= RAIDS.missingAfter };
-    }),
+    overdue: [
+      ...taken.filter((r) => r.due <= s.time && s.time - r.due <= (RAIDS.missingAfter + FLEET.chalkedFor) * DAY).map((r) => {
+        const days = Math.floor((s.time - r.due) / DAY);
+        return { name: r.name, cls: r.cls, master: r.master, from: r.from, days, missing: days >= RAIDS.missingAfter };
+      }),
+      ...s.fleet.filter((h) => h.to === place && late(h)).map((h) => ({ name: hullName(s, h), cls: h.cls, master: hullMaster(s, h), from: h.at, days: Math.floor((s.time - h.due) / DAY), missing: false })),
+    ],
     landed: s.shipping.filter((m) => m.kind === 'in' && m.place === place && s.time - m.t <= FLEET.chalkedFor * DAY).reverse(),
     sailed: s.shipping.filter((m) => m.kind === 'out' && m.place === place && s.time - m.t <= FLEET.chalkedFor * DAY).reverse(),
   };
@@ -802,6 +816,38 @@ export function tugFor(s: GameState, place: number): Hull | null {
     if (hours < 0 || (best && hours >= least)) continue;
     best = h;
     least = hours;
+  }
+  return best;
+}
+
+/** The hours of the way between two ports at a Dray's cruise; -1 with no way. */
+export function wayHours(s: GameState, from: number, to: number): number {
+  return from === to ? 0 : (routeOf(s.sector, from, to)?.hours ?? -1);
+}
+
+/** A hull brought in to a port by a tow that isn't the fleet's (SPEC 6.9.10: the captain's own Mule): she lands what she has there. */
+export function bringIn(s: GameState, now: number, h: Hull, place: number): void {
+  h.to = place;
+  arrive(s, now, h, newDay());
+}
+
+/** The hours of the way from a port to a hull where she lies, at a Dray's cruise, by whichever end of her voyage is the shorter; -1 with no way. */
+function hoursToHull(s: GameState, place: number, h: Hull): number {
+  if (h.to < 0) return wayHours(s, place, h.at);
+  const whole = routeOf(s.sector, h.at, h.to)?.hours ?? -1;
+  if (whole < 0) return -1;
+  const made = Math.floor((whole * (hullWhere(s, h)?.done ?? 0)) / 1000);
+  const open = [wayHours(s, place, h.at), wayHours(s, place, h.to)].map((way, i) => (way < 0 ? -1 : way + (i === 0 ? made : whole - made))).filter((x) => x >= 0);
+  return open.length ? Math.min(...open) : -1;
+}
+
+/** The tug that puts out for a hull stopped on her way (SPEC 6.9.10): the Mule in her berth with the fewest hours to her, the lowest number among equals. */
+export function tugForHull(s: GameState, h: Hull): { tug: Hull; hours: number } | null {
+  let best: { tug: Hull; hours: number } | null = null;
+  for (const tug of s.fleet) {
+    if (tug.cls !== FLEET.tender || (tug.out ?? 0) > s.time) continue;
+    const hours = hoursToHull(s, tug.at, h);
+    if (hours >= 0 && (!best || hours < best.hours)) best = { tug, hours };
   }
   return best;
 }

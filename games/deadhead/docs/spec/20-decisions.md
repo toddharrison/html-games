@@ -2,6 +2,24 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-07: made while building distress calls (item 7a; provisional, confirm with the user)
+The checklist said to settle 6.9.10's numbers with the user first. They were taken while building instead (the user was away; "keep building"), and every one of them waits on the user: Q79-Q81.
+
+| Decision | SPEC |
+|---|---|
+| **Every number in `content/distress.ts`** (rates by cause, the radio's 96 hours, a tug's reach of 240 hours and pace of 60%, the fee, 12 days to missing, what each thing given earns, trust +15 / +5 / -10, the lure's 30%) | 6.9.10, Q79 |
+| **The call is a strip off the comms' printer, an event, not a contact report** (the frame said 10.7): the hull is hours off, not on the scope; and alongside is a second paper. No new screen | 6.9.10, 14.1 |
+| **Standing to her sets the trip back by the hours it costs; no time passes on the spot** (the hull thirty hours ahead is helped at once). The same for the hours of a repair | 6.9.10 |
+| **Any hull making way on her water passes a call on**, so a call on a busy lane is always heard; unheard is a quiet lane out of the radio's reach, or a field | 6.9.10 |
+| **A burning hull is always lost;** what differs is whether her people are taken off (by a tug, a passing hull, or the captain) | 6.9.10 |
+| **People taken off are fares** to the captain's own destination (250 a head, 30 days), as many as she has berths; the rest are not counted | 6.9.10, 7.4 |
+| **In a Mule she tows the hull on to her own port**, not to the hull's nearer end, at 60% pace, for the tug's fee on the way left | 6.9.10, 8.9.1 |
+| **The master's thanks is trust with a ship of note's captain** (met by it); a tramp's master is nobody she can know, so a tramp's thanks is the pay and the chronicle's line | 6.9.10, 7.2 |
+| **A lure replaces a raid:** 30% of the days a band's raiders would have come, the band calls instead; passed by, nothing comes. Told by the board line; no roll decides whether she sees through it | 6.9.10, 10.7 |
+| **Her own tow keeps 8.8's hours.** The Mule's real passage out (Q78's recommendation) was built and measured: the nearest free Mule was at times weeks off (23 days in one run), and the keeper bot's deaths by hunger with two hands went 1 → 7 of 20. Taken out; Q78 stays open with that. **A passing ship is a real hull** on her water, named on the paper | 8.8, 6.9.10, Q78 |
+| A hull posted missing is a `'missing'` record in `GameState.raids` (the board's overdue list reads it); raided water doesn't count it | 6.9.7 |
+| Scenes `distress`, `alongside`, `lure` on pins of their own (`distress`, `lure`); `pirates` moved to `pirate-207` | 17.6 |
+
 ## 2026-12-06: made while building the commercial four (item 7; provisional, confirm with the user)
 
 | Decision | SPEC |

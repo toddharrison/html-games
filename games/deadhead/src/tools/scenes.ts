@@ -1286,6 +1286,12 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
       return ok(trouble(s)?.stage === 'chase' && s.alerts.some((a) => a.kind === 'contact'), 'no chase');
     case 'pirates':
       return ok(s.boarding?.kind === 'pirate', 'no pirates alongside');
+    case 'distress':
+      return ok(s.event?.id === 'distress.call' && s.event.call !== undefined && s.clock.paused, 'no call off the printer');
+    case 'alongside':
+      return ok(!!s.event && ['distress.spares', 'distress.fuel', 'distress.off'].includes(s.event.id) && !!s.flight, 'not alongside a hull in trouble');
+    case 'lure':
+      return ok(s.tally.lured === 1 && s.scope.contacts.some((c) => c.kind === 'pirate' && c.seen), 'no raiders sprung from a false call and seen');
     case 'fight':
       return ok(s.fight?.stage === 'rounds', 'no fight under way');
     case 'gear':
@@ -1322,3 +1328,56 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
   }
   return `no check for "${name}"`;
 }
+
+/** Trips until a hull of the fleet in trouble calls within her hearing (SPEC 6.9.10): the strip is on the counter. */
+function toCall(p: Player): void {
+  const s = p.s;
+  p.issue({ c: 'speed', speed: 2 });
+  sailUntil(p, () => s.event?.id === 'distress.call' && s.event.call !== undefined, [], 20);
+  pauseThere(p);
+}
+
+/** Why a scene that waits on the lanes for something to happen may not get it on a seed that isn't its own. */
+const NOT_MET = /not met in|nowhere in reach|gave up at|the run ended|no pirate waters/;
+
+/** Distress calls (SPEC 6.9.10): a true call, alongside her, and a band's false one. */
+SCENES.push(
+  {
+    name: 'distress',
+    pin: 'distress',
+    mayFail: NOT_MET,
+    about: 'Trips to ports in reach until a hull of the fleet in trouble calls within her hearing: the strip off the comms\' printer, who she is, what is wrong, how far off her course, and what the board said of her when she left. Paused.',
+    ui: null,
+    play: toCall,
+  },
+  {
+    name: 'alongside',
+    pin: 'distress',
+    mayFail: NOT_MET,
+    about: 'The distress scene, stood to: alongside the hull, what she needs, and what the captain has to give.',
+    ui: null,
+    play: (p) => {
+      toCall(p);
+      p.must({ c: 'choose', choice: 0 });
+    },
+  },
+  {
+    name: 'lure',
+    pin: 'lure',
+    mayFail: NOT_MET,
+    about: 'Trips into pirate waters until a band\'s false call comes off the printer; stood to, and its raiders are close on the scope where the hull should lie.',
+    ui: null,
+    play: (p) => {
+      const s = p.s;
+      p.issue({ c: 'speed', speed: 2 });
+      const waters = pirateWaters(s);
+      if (!waters.includes(s.sector.places[s.ship.docked!]!.system)) throw new Error('no pirate waters within a lane of the start (this scene has a seed of its own: leave the seed off)');
+      sailUntil(p, () => s.event?.id === 'distress.call' && s.event.lure !== undefined, waters, 24);
+      p.must({ c: 'choose', choice: 0 });
+      // On until the watch has them on the scope.
+      p.issue({ c: 'pause', on: false });
+      p.until(() => s.scope.contacts.some((c) => c.kind === 'pirate' && c.seen) || !s.scope.contacts.length, 40000);
+      pauseThere(p);
+    },
+  },
+);

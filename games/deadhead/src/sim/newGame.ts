@@ -33,7 +33,7 @@ import { rumourDay } from './rumours.ts';
 import { RUMOUR } from '../content/living.ts';
 
 /** The save schema: bump it when GameState's shape changes. */
-export const SCHEMA = 26;
+export const SCHEMA = 27;
 
 export const CAPTAIN = 1;
 
@@ -131,7 +131,7 @@ function makeGame(setup: Setup, given?: Sector): GameState {
     cardsDay: null,
     markets: [],
     fleet: [],
-    shipping: [], raids: [], rushes: [], weather: [], orbits: { day0: 0, bodies: [], places: [] },
+    shipping: [], raids: [], calls: [], rushes: [], weather: [], orbits: { day0: 0, bodies: [], places: [] },
     nextHull: 1,
     output: [],
     strikes: [],

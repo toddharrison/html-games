@@ -100,13 +100,16 @@ function classAsked(w: World, place: number, yard: number): { cls: ShipClass; ca
   if (!afloat('mule', yard)) {
     const sys = s.places[yard]!.system;
     const wreck = s.ships
-      .filter((sh) => sh.lost >= w.year - SHIPS.muleYears && sh.wreck && sh.lostEntry >= 0 && s.chronicle[sh.lostEntry]!.kind === 'lost.accident')
+      .filter((sh) => sh.lost >= w.year - SHIPS.muleYears && sh.wreck && sh.lostEntry >= 0 && ADRIFT.includes(s.chronicle[sh.lostEntry]!.kind))
       .filter((sh) => sh.wreck!.system === sys || hops(w, sh.wreck!.system, sys) === 1)
       .sort((x, y) => y.lost - x.lost || y.id - x.id)[0];
     if (wreck) rows.push([{ cls: 'mule', cause: wreck.lostEntry }, a.mule]);
   }
   return weighted(w.h, rows);
 }
+
+/** The losses a yard builds a tug for: an accident in the history, and in play a hull that broke down or burned (SPEC 6.9.10). */
+const ADRIFT = ['lost.accident', 'lost.adrift', 'lost.burned', 'lost.fire'];
 
 /** A merchant ship ordered from a yard: by a captain on credit, or by a company. A tug lies at her yard. */
 function buildMerchant(w: World, port: number): void {

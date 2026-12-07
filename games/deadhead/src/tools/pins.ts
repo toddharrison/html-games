@@ -9,9 +9,13 @@ export const PINS = {
   /** Every scene plays here too, and gaming is against the law at the start port: the back room's game. */
   banned: 'tour-51',
   /** A band's waters within a lane of the start: the pirates at the lock. */
-  pirates: 'pirate-181',
+  pirates: 'pirate-207',
   /** A band has worked a lane until masters shun it. */
   raids: 'pirate-181',
+  /** A hull of the fleet in trouble calls within her hearing in the first trips. */
+  distress: 'tour-1',
+  /** A band's false call comes off the printer in its waters, a lane from the start. */
+  lure: 'pirate-207',
   /** A region of the sky a cheap trip from the start. */
   sky: 'sky-20',
   /** A fixer or fence at the start port with the lift to offer. */
@@ -31,7 +35,7 @@ export const PINS = {
   /** The smuggler bot is offered a load too big for her compartments at the start, and takes none in 60 days. */
   smugglerLeaves: 'bot-4',
   /** The smuggler bot runs a load that fits, unseen, in 60 days. */
-  smugglerRuns: 'bot-9',
+  smugglerRuns: 'bot-13',
 };
 
 export type Pin = keyof typeof PINS;

@@ -78,6 +78,8 @@ export const PIN_RULES: Record<Pin, PinRule> = {
   },
   pirates: { from: 'pirate', holds: (seed) => scenePlays('pirates', seed) ?? scenePlays('fight', seed) },
   raids: { from: 'pirate', first: 'pirates', holds: (seed) => scenePlays('raids', seed) },
+  distress: { from: 'tour', first: 'scene', holds: (seed) => scenePlays('distress', seed) ?? scenePlays('alongside', seed) },
+  lure: { from: 'pirate', first: 'pirates', holds: (seed) => scenePlays('lure', seed) },
   sky: { from: 'sky', holds: (seed) => scenePlays('sky', seed) },
   lift: {
     from: 'live',

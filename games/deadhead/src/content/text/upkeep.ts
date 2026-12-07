@@ -172,7 +172,7 @@ export const UPKEEP_TEXT: Record<string, string> = {
   'log.adriftDry': 'The tank is dry. She is adrift.',
   'log.adrift': 'No thrust. She is adrift.',
   'log.towCalled': 'You call for a tow to {place}. It will cost {fee}.',
-  'log.towCalledTug': 'You call for a tow to {place}. The {ship}, a Mule out of {from}, answers: {master} is putting out. It will cost {fee}.',
+  'log.towCalledTug': 'You call for a tow to {place}. The {ship}, a Mule out of {from}, answers: {master} is putting out, {hours|n:hour:hours} off. It will cost {fee}.',
   'log.adriftWait': 'You sit and wait for a ship to come by.',
   'log.towed': 'The tow has her: she is taken in to {place}.',
   'log.towedBy': 'The {ship} has her on the hitch: she is taken in to {place}.',

@@ -32,6 +32,9 @@ import { perf, raiseFault } from './upkeep.ts';
 import { startBoarding } from './boarding.ts';
 import { inspectInTransit, customsChance } from './inspection.ts';
 import { coverNow, legNow } from './terrain.ts';
+import { DISTRESS } from '../content/distress.ts';
+import { lureCall } from './distress.ts';
+import type { Org } from './sector/types.ts';
 
 const KM = 1000;
 
@@ -110,6 +113,20 @@ function comeOn(s: GameState, kind: Contact['kind'], more: Partial<Contact>): Co
   return c;
 }
 
+/** A band's raiders come on (SPEC 10.7): after her cargo, unless she has none and no money. */
+function raiders(s: GameState, o: Org, more: Partial<Contact> = {}): void {
+  const head = o.head >= 0 && alive(s.sector.people[o.head]!) ? o.head : -1;
+  const wants = s.ship.cargo.length === 0 && s.money < 500 ? 'pass' : 'cargo';
+  const hands = 3 + Math.min(3, Math.floor(o.wealth / 120));
+  comeOn(s, 'pirate', { cls: 'whippet', who: `#o${o.id}`, head, reason: o.entry, wants, crew: hands, quality: 2, ...more });
+}
+
+/** She stood to a false call (SPEC 6.9.10): the band's raiders are close, lying dark where the hull should be. */
+export function springLure(s: GameState, band: number): void {
+  const o = s.sector.orgs[band];
+  if (o) raiders(s, o, { range: DISTRESS.lureRange * KM, known: true });
+}
+
 /**
  * Each hour under way (never on the first trip, adrift, or with trouble already on the scope): what is in this
  * system may come. Rolled on `contacts`, every source each hour whether or not one comes, so the roll is no tell.
@@ -152,11 +169,9 @@ function rollContacts(s: GameState): void {
     // The form's many pirates (SPEC 4.5, unlocked at M5b): twice as often.
     const many = s.setup.trouble?.pirates === 'many' ? 2 : 1;
     if (!near || !day((near * lane * many) / 100)) continue;
+    // Some days they call her to them instead (SPEC 6.9.10): rolled apart, so the scope's own dice are as they were.
     found.push(() => {
-      const head = o.head >= 0 && alive(sec.people[o.head]!) ? o.head : -1;
-      const wants = s.ship.cargo.length === 0 && s.money < 500 ? 'pass' : 'cargo';
-      const hands = 3 + Math.min(3, Math.floor(o.wealth / 120));
-      comeOn(s, 'pirate', { cls: 'whippet', who: `#o${o.id}`, head, reason: o.entry, wants, crew: hands, quality: 2 });
+      if (nextInt(s.rng.distress, 100) >= DISTRESS.lure || !lureCall(s, o)) raiders(s, o);
     });
   }
   // A defaulted creditor's people (SPEC 7.3.1, Q39): based in this system.

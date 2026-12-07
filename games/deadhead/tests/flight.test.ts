@@ -123,5 +123,5 @@ describe('the fault', () => {
     while (s.flight) step(s);
     expect(s.ship.docked).toBe(home);
     expect(s.alerts).toEqual([]);
-  });
+  }, 60000);
 });

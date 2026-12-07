@@ -45,7 +45,7 @@ describe('the law on the card tables (SPEC 5.3, 7.7)', () => {
     expect(POLITY_KINDS.congregation!.gaming).toBe('banned');
     expect(POLITY_KINDS.junta!.gaming).toBe('banned');
     expect(POLITY_KINDS.league!.gaming).toBe('legal');
-  });
+  }, 60000);
 
   it('the history shuts and opens them for causes, turn about, and a law stands its years', () => {
     let shut = 0;

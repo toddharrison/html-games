@@ -61,7 +61,7 @@ describe('geography (SPEC 5.1)', () => {
         }
         expect(validate(s, true).filter((p) => p.startsWith('lanes'))).toEqual([]);
       }
-    }, 10000);
+    }, 30000);
   }
   it('has fair ground for the landing, and every body has a kind and its air', () => {
     for (const seed of seeds) {

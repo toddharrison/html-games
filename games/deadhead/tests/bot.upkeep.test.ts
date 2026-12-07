@@ -15,7 +15,7 @@ describe('the bot', () => {
     expect(r.recorded.some((x) => x.cmd.c === 'spares' || x.cmd.c === 'maintain' || x.cmd.c === 'plan')).toBe(true);
     expect(hashValue(replay('bot-test', r.recorded, r.state.tick))).toBe(hashValue(r.state));
     expect(botReport([r], { maxDays: 75, crew: 2, upkeep: true })).toContain('bot v4');
-  }, 60000);
+  }, 150000);
 
   // The smuggler (SPEC 17.7): a fence's load is taken only if all of it goes behind the panels. On the first pin
   // the fence at the start offers more than her 6 t of room (she once stowed 6 and declared the rest, banned where

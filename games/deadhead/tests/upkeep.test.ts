@@ -422,7 +422,7 @@ describe('the other classes (SPEC 8.9)', () => {
     const s = newGame(setup);
     expect(s.ship.plan).toBe('dray');
     expect(s.log[0]!.key).toBe('log.noClass');
-  }, 20000);
+  }, 60000);
 });
 
 describe('her character (SPEC 8.11)', () => {

@@ -334,7 +334,7 @@ New with her: two fixture kinds, `cargoTank` (outside; the casks) and `pump` (in
 
 The fourth of the seven (SPEC 8.9.1): a tug and yard tender. Drawn by hand in `src/content/ships/mule.ts`; see her at `http://localhost:5173/builder.html?ship=mule` (dev server).
 
-Feel: a yoke, wider than she is long. **The hull in the middle and a drive out on an arm either side,** so that what she tows rides astern between the two flames. In the hull, bow to stern: the bridge, with the airlock opening off it to port and the sensors in a nook to starboard; the cabin and the quarters either side of a passage; the galley and the head; the engine room right across her, the reactor in it, with a crawlway out along each arm to a nacelle that is all drive; then a little hold with the belly hatch and the towing winch (`winch`), and the tow hitch (`towHitch`) on the stern. Lift engines on the hull's flanks and the nacelles' noses; her fuel in the crook of each arm ahead of it and a stub of wing behind; a radiator down each nacelle's outer side. One deck, 27 x 21, four berths (the cabin's bed, a single bunk, a double), 12 bays of cargo floor for 8 t.
+Feel: a yoke, wider than she is long. **The hull in the middle and a drive out on an arm either side,** so that what she tows rides astern between the two flames. In the hull, bow to stern: the bridge, with the airlock opening off it to port and the sensors in a nook to starboard; the cabin and the quarters either side of a passage; the galley and the head; the engine room right across her, the reactor in it, with a crawlway out along each arm to a nacelle that is all drive; then a little hold with the belly hatch and the towing winch (`winch`), and the tow hitch (`towHitch`) on the stern. Lift engines on the hull's flanks and the nacelles' noses; her fuel in the crook of each arm ahead of it and a stub of wing behind; a radiator either side of the hitch (they were down the nacelles' outer sides, where they and the aft thrusters walled off the only way aft for a suited hand: §156). One deck, 27 x 21, four berths (the cabin's bed, a single bunk, a double), 12 bays of cargo floor for 8 t.
 
 ```
 main (frame x from 0):
@@ -348,19 +348,59 @@ main (frame x from 0):
  7   LL  LL#####.#####LL  LL
  8   LL    #SSp#.#mWW#    LL
  9  #####ff#T..+.+...#ff#####
-10 r#GGV#ff#####+#####ff#AGG#r
-11 r#...####QQ....YYY####...#r
-12 r#...+..+.........+..+...#r
+10  #GGV#ff#####+#####ff#AGG#
+11  #...####QQ....YYY####...#
+12  #...+..+.........+..+...#
 13  #DDD####XXX.....R####DDD#
-14 t#DDD#vv#XXX...kww#vv#DDD#t
+14  #DDD#vv#XXX...kww#vv#DDD#
 15  #DDD#vv#####+#####vv#DDD#
 16   uuu ee#..zz.....#ee uuu
 17         #...xxx...#
-18         ###########
-19             yyy
+18        t###########t
+19          rr yyy rr
 20             y y
 ```
 
 Provisional numbers (`CLASSES.mule`): hold 8 t, 4 berths, speed 1.0, fuel 12 a day, tank 140, stores 140, upkeep 1.0, price 110,000; racks 6, medical 6.
 
 New with her: two fixture kinds, `winch` (inside) and `towHitch` (outside), both of the cargo gear. No cot, no crane, and no side hatches, as the Whippet has none.
+
+## The Cutter (v1, 2026-12-06; not yet approved)
+
+The fifth of the seven (SPEC 8.9.1): the patrol hull, the one that chases her (SPEC 10.7). Drawn by hand in `src/content/ships/cutter.ts`; see her at `http://localhost:5173/builder.html?ship=cutter` (dev server).
+
+Feel: an arrowhead, and the hull itself is the wedge: four steps, each wider than the last, one passage down her middle from the bridge to the engines. **At the point,** the bridge, three seats wide. **Second step:** the captain's cabin to port, the brig (a room kind of its own) and the head to starboard. **Third step:** the boarding lock, two wide and the length of the step, the ready room beside it with the suits, the collar to port; the mess and the medbay to starboard. **Fourth step:** the quarters to port (three bunks) and a small hold to starboard, for what she takes off other ships. **Across the stern,** the engine room: two drives and the reactor between them. Lift engines on the second step's shoulders and at the quarters, a radiator under each forward one, her fuel on the third step's flanks. One deck, 25 x 26, eight berths (the cabin's bed, six in the quarters, the brig's bunk), 10 bays of cargo floor for 10 t.
+
+```
+main (frame x from 0):
+ 0           hhhhh
+ 1          t#####t
+ 2           #PPP#
+ 3           #P.P#
+ 4          s#E.I#a
+ 5         ####+####
+ 6         #Bd#.#NN#
+ 7       LL#B.#.+..#LL
+ 8       LL#..+.####LL
+ 9       rr#l.#.+.W#rr
+10       ######+######
+11      b#..#U#.#CCSS#
+12       #K.#.#.+....#
+13     jjO..+.+.#F.TT#ff
+14     ff#..#.#.######ff
+15     ff#..#U#.+.mMM#ff
+16     ########+########
+17     #NNNNNN#.#.....J#
+18     #......+.+......O
+19    v#l.l.l.#.#.....i#v
+20   vv########+########vv
+21   LL#...............#LL
+22   LL#GDDD.QXXXY.DDDG#LL
+23  eee#GDDDVQXXXYRDDDG#eee
+24    t##DDD#######DDD##t
+25       uuu       uuu
+```
+
+Provisional numbers (`CLASSES.cutter`): hold 10 t, 8 berths, speed 1.6, fuel 14 a day, tank 200, stores 240, upkeep 1.3, price 180,000; racks 6, medical 10.
+
+No hardpoints on her plan: a cutter's guns are not drawn until the Mastiff brings the mounts (item 9), and a surplus hull's are stripped.

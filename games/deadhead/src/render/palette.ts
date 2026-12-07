@@ -64,6 +64,7 @@ export const FLOOR: Record<RoomKind, [number, number, number][]> = {
   suitRoom: [[80, 80, 76], [92, 84, 66]],
   stateroom: [[92, 78, 66], [78, 78, 76]],
   mailRoom: [[86, 80, 68], [76, 76, 74]],
+  brig: [[70, 72, 74], [80, 80, 78]],
 };
 
 /** Outside plating: the roof of a lower deck (SPEC 8.1), dimmer than inside, and the struts. */

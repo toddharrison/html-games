@@ -5,8 +5,8 @@
 // side of a passage; the galley and the head; the engine room right across her, the reactor in it, with a
 // crawlway out along each arm to a nacelle that is all drive; then a little hold with the belly hatch and
 // the towing winch, and the tow hitch on the stern. Outside: lift engines on the hull's flanks and the
-// nacelles' noses, her fuel in the crook of each arm ahead of it and a stub of wing behind, a radiator down
-// each nacelle's outer side.
+// nacelles' noses, her fuel in the crook of each arm ahead of it and a stub of wing behind, a radiator either
+// side of the hitch.
 
 import type { DeckPlanData } from './format.ts';
 
@@ -23,16 +23,16 @@ import type { DeckPlanData } from './format.ts';
 //  7   LL  LL#####.#####LL  LL
 //  8   LL    #SSp#.#mWW#    LL
 //  9  #####ff#T..+.+...#ff#####
-// 10 r#GGV#ff#####+#####ff#AGG#r
-// 11 r#...####QQ....YYY####...#r
-// 12 r#...+..+.........+..+...#r
+// 10  #GGV#ff#####+#####ff#AGG#
+// 11  #...####QQ....YYY####...#
+// 12  #...+..+.........+..+...#
 // 13  #DDD####XXX.....R####DDD#
-// 14 t#DDD#vv#XXX...kww#vv#DDD#t
+// 14  #DDD#vv#XXX...kww#vv#DDD#
 // 15  #DDD#vv#####+#####vv#DDD#
 // 16   uuu ee#..zz.....#ee uuu
 // 17         #...xxx...#
-// 18         ###########
-// 19             yyy
+// 18        t###########t
+// 19          rr yyy rr
 // 20             y y
 
 export const MULE: DeckPlanData = {
@@ -125,17 +125,17 @@ export const MULE: DeckPlanData = {
     { id: 'liftAftStar', kind: 'liftEngine', deck: 0, x: 23, y: 7, shape: ['XX', 'XX'], use: [], component: 'liftEngines', external: true },
     { id: 'tankPort', kind: 'fuelTank', deck: 0, x: 6, y: 9, shape: ['XX', 'XX'], use: [], component: 'fuel', external: true },
     { id: 'tankStar', kind: 'fuelTank', deck: 0, x: 19, y: 9, shape: ['XX', 'XX'], use: [], component: 'fuel', external: true },
-    { id: 'radiatorPort', kind: 'radiator', deck: 0, x: 0, y: 10, shape: ['X', 'X', 'X'], use: [], component: 'cooling', external: true },
-    { id: 'radiatorStar', kind: 'radiator', deck: 0, x: 26, y: 10, shape: ['X', 'X', 'X'], use: [], component: 'cooling', external: true },
     { id: 'wingPort', kind: 'wing', deck: 0, x: 6, y: 14, shape: ['XX', 'XX'], use: [], component: 'airframe', external: true },
     { id: 'wingStar', kind: 'wing', deck: 0, x: 19, y: 14, shape: ['XX', 'XX'], use: [], component: 'airframe', external: true },
-    { id: 'thrusterAftPort', kind: 'thruster', deck: 0, x: 0, y: 14, shape: ['X'], use: [], component: 'thrusters', external: true },
-    { id: 'thrusterAftStar', kind: 'thruster', deck: 0, x: 26, y: 14, shape: ['X'], use: [], component: 'thrusters', external: true },
     { id: 'elevonPort', kind: 'elevon', deck: 0, x: 6, y: 16, shape: ['XX'], use: [], component: 'airframe', external: true },
     { id: 'elevonStar', kind: 'elevon', deck: 0, x: 19, y: 16, shape: ['XX'], use: [], component: 'airframe', external: true },
     { id: 'bellPort', kind: 'bell', deck: 0, x: 2, y: 16, shape: ['XXX'], use: [], component: 'drive', external: true },
     { id: 'bellStar', kind: 'bell', deck: 0, x: 22, y: 16, shape: ['XXX'], use: [], component: 'drive', external: true },
+    { id: 'thrusterAftPort', kind: 'thruster', deck: 0, x: 7, y: 18, shape: ['X'], use: [], component: 'thrusters', external: true },
+    { id: 'thrusterAftStar', kind: 'thruster', deck: 0, x: 19, y: 18, shape: ['X'], use: [], component: 'thrusters', external: true },
+    { id: 'radiatorPort', kind: 'radiator', deck: 0, x: 9, y: 19, shape: ['XX'], use: [], component: 'cooling', external: true },
     { id: 'towHitch', kind: 'towHitch', deck: 0, x: 12, y: 19, shape: ['XXX', 'X.X'], use: [], component: 'cargoGear', external: true },
+    { id: 'radiatorStar', kind: 'radiator', deck: 0, x: 16, y: 19, shape: ['XX'], use: [], component: 'cooling', external: true },
   ],
   start: { deck: 0, x: 10, y: 6 },
 };

@@ -468,4 +468,14 @@ describe('what is heard (SPEC 18.5)', () => {
       }
     }
   });
+
+  it('every outside part of every ship can be got to from the lock, but a bell hemmed in by its neighbours', () => {
+    const s = newGame('spots');
+    for (const p of Object.values(PLANS)) {
+      const pl = getPlan(p.id);
+      const out = pl.fixtures.filter((f) => f.external && f.component);
+      for (const f of out) if (f.kind !== 'bell') expect(partSpot(s, pl, f.component!, f.id), `${p.id} ${f.id}`).not.toBeNull();
+      expect(out.some((f) => f.kind === 'bell' && partSpot(s, pl, f.component!, f.id)), `${p.id} bells`).toBe(true);
+    }
+  });
 });

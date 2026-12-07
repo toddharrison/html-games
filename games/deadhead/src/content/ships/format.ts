@@ -42,7 +42,8 @@ export type RoomKind =
   | 'plant'
   | 'stores'
   | 'stateroom'
-  | 'mailRoom';
+  | 'mailRoom'
+  | 'brig';
 
 /** SPEC 8.2: what a fixture is. The first group is inside the hull, the second outside. */
 export const INTERIOR_KINDS = [

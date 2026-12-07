@@ -30,6 +30,7 @@ export const SHIP: Record<string, string> = {
   'room.stores': 'Stores',
   'room.stateroom': 'Cabin',
   'room.mailRoom': 'Mail room',
+  'room.brig': 'Brig',
 
   // Fixtures (SPEC 8.2).
   'fixture.helm': 'The helm',

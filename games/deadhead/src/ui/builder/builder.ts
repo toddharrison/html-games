@@ -27,7 +27,7 @@ type Mode = 'shape' | 'use' | 'move';
 
 const TOOLS: Tool[] = ['tiles', 'rooms', 'fixtures', 'start', 'decks'];
 const TILES = [' ', '#', '.', '+', 'O', 'H', 'L', '=', '~', '%'];
-const ROOM_KINDS: RoomKind[] = ['bridge', 'cabin', 'quarters', 'mess', 'galley', 'gallery', 'medbay', 'head', 'corridor', 'workshop', 'suitRoom', 'airlock', 'sensorBay', 'hold', 'plant', 'engine', 'stores'];
+const ROOM_KINDS: RoomKind[] = ['bridge', 'cabin', 'quarters', 'mess', 'galley', 'stateroom', 'gallery', 'mailRoom', 'medbay', 'head', 'corridor', 'workshop', 'suitRoom', 'airlock', 'sensorBay', 'hold', 'plant', 'engine', 'stores'];
 const KINDS: FixtureKind[] = [...INTERIOR_KINDS, ...EXTERNAL_KINDS];
 /** Tiles of margin shown round the frame, to paint into. */
 const MARGIN = 3;

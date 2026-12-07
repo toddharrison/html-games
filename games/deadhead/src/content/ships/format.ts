@@ -40,7 +40,9 @@ export type RoomKind =
   | 'sensorBay'
   | 'corridor'
   | 'plant'
-  | 'stores';
+  | 'stores'
+  | 'stateroom'
+  | 'mailRoom';
 
 /** SPEC 8.2: what a fixture is. The first group is inside the hull, the second outside. */
 export const INTERIOR_KINDS = [

@@ -21,15 +21,15 @@ describe('the ships (SPEC 8.9)', () => {
 
   it('each class has its decks and berths, in a squat footprint (SPEC 8.9)', () => {
     const berths = (id: string) => getPlan(id).fixtures.filter((f) => f.kind === 'bed' || f.kind === 'bunk').reduce((n, f) => n + f.use.length, 0);
-    const want: Record<string, [number, number, number, number]> = { whippet: [1, 3, 23, 23], dray: [2, 6, 25, 27], bullock: [3, 9, 27, 29], sumpter: [2, 7, 25, 30] };
+    const want: Record<string, [number, number, number, number]> = { whippet: [1, 3, 23, 23], dray: [2, 6, 25, 27], bullock: [3, 9, 27, 29], sumpter: [2, 7, 25, 31], hackney: [2, 14, 24, 27] };
     for (const [id, [decks, beds, w, h]] of Object.entries(want)) {
       const p = getPlan(id);
       expect(p.decks, id).toBe(decks);
       expect(berths(id), id).toBe(beds);
       expect(p.w, id).toBeLessThanOrEqual(w);
       expect(p.h, id).toBeLessThanOrEqual(h);
-      // Squat, not long: never more than a fifth longer than it is wide.
-      expect(p.h / p.w, id).toBeLessThanOrEqual(1.2);
+      // Squat, not long: never more than two fifths longer than it is wide (a fifth, until 2026-12-06).
+      expect(p.h / p.w, id).toBeLessThanOrEqual(1.4);
     }
   });
 

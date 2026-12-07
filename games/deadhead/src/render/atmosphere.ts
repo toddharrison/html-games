@@ -57,6 +57,8 @@ const LAMPS: Record<RoomKind, Lamp> = {
   head: { rgb: COLD, a: 0.3, r: 2.4, every: 3 },
   sensorBay: { rgb: GREEN, a: 0.2, r: 2.8, every: 4 },
   suitRoom: { rgb: COLD, a: 0.26, r: 2.6, every: 4 },
+  stateroom: { rgb: '255, 184, 110', a: 0.32, r: 2.6, every: 4 },
+  mailRoom: { rgb: SODIUM, a: 0.3, r: 2.8, every: 4 },
 };
 
 /** How dark the deck stands before its lamps. */

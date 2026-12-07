@@ -129,7 +129,7 @@ The first of the seven classes of the design pass of 2026-12-06 (SPEC 8.9.1). Dr
 
 **Every class has a silhouette of its own** (the user, 2026-12-06, of v1: "the ships should look different from each other. maybe for the sumpter a forward and an aft section. with a narrow connection. move the fuel tanks, etc."). v1 was one hull with the house aft and wings amidships, and from above she was the Dray again.
 
-Feel: a pack animal, with a head, a neck, and a body. **Forward, the house,** two decks and blunt-bowed under her heat shield: above, the bridge between the head and the medbay, a cross passage with the ladder, the cabin and the quarters; below, the airlock (the collar at the port bow), the suit room, and the sensor bay across the bow, then the workshop and the mess, which everyone going aft walks through. **The neck** is one passage wide and four long, the fuel in saddle tanks slung either side of it. **Aft, the body,** one deck and wider than the house: the hold 15 x 9 under a flat roof (the derrick down its middle, a radiator either side), then the plant, the engine room with the drive on her centreline, and the reactor in a room of its own. Lift engines on the house's flanks and the body's quarters; wings aft. 25 x 30 with superstructure (the squat rule's limit, a fifth longer than wide), seven berths (the cabin's bed and three bunks), 96 bays of cargo floor for 100 t.
+Feel: a pack animal, with a head, a neck, and a body. **Forward, the house,** two decks and blunt-bowed under her heat shield: above, the bridge between the head and the medbay, a cross passage with the ladder, the cabin and the quarters; below, the airlock (the collar at the port bow), the suit room, and the sensor bay across the bow, then the workshop and the mess, which everyone going aft walks through. **The neck** is one passage wide and four long, the fuel in saddle tanks slung either side of it. **Aft, the body,** one deck and wider than the house: the hold 15 x 10 under a flat roof (the derrick down its middle, a radiator either side), then the plant, the engine room with the drive on her centreline, and the reactor in a room of its own. Lift engines on the house's flanks and the body's quarters; wings aft. 25 x 31 with superstructure, seven berths (the cabin's bed and three bunks), 110 bays of cargo floor for 100 t. (She was 25 x 30 with a hold of 9 rows while the squat rule stood at a fifth longer than wide; the user loosened it the same day, "you can also relax some of the length limitations", and the test now allows two fifths.)
 
 ```
 upper (frame x from 4):
@@ -155,6 +155,7 @@ upper (frame x from 4):
 20   rrrr  c  rrrr
 21   rrrr  c  rrrr
 22   rrrr  c  rrrr
+23   rrrr  c  rrrr
 lower (frame x from 0):
  0       hhhhhhhhhhhhh
  1      t#############t
@@ -176,16 +177,81 @@ lower (frame x from 0):
 17     #J.............J#
 18     O...............O
 19     O.......g.......O
-20   vv#i.............i#vv
-21  vvv#...............#vvv
-22 vvvv#...............#vvvv
+20     #i.............i#
+21   vv#...............#vv
+22  vvv#...............#vvv
 23 vvvv#...............#vvvv
-24 eeee########+########eeee
-25  LL%#YYY#.......+...#%LL
-26  LL #...+..DDD.Q#XXX# LL
-27     #VVA#..DDD.Q#XXX#
-28    t#######DDD#######t
-29           uu uu
+24 vvvv#...............#vvvv
+25 eeee########+########eeee
+26  LL%#YYY#.......+...#%LL
+27  LL #...+..DDD.Q#XXX# LL
+28     #VVA#..DDD.Q#XXX#
+29    t#######DDD#######t
+30           uu uu
 ```
 
 Provisional numbers (`CLASSES.sumpter`): hold 100 t, 7 berths, speed 0.85, fuel 14 a day, tank 300, stores 280, upkeep 1.2, price 160,000; racks 10, medical 12.
+
+## The Hackney (v1, 2026-12-06; not yet approved)
+
+The second of the seven (SPEC 8.9.1): a passenger packet. Drawn by hand in `src/content/ships/hackney.ts`; see her at `http://localhost:5173/builder.html?ship=hackney` (dev server). The user, while she was being drawn: "twin hulls side by side might be interesting for one".
+
+Feel: a coach. **Two hulls side by side** with open sky between their bows, joined above by the bridge deck and at the stern by the engine section, so the lower deck is a U and a walk round her is a loop. **To port, the passenger hull,** slim as a railway carriage: the saloon in her bow (the gallery the fares sit in), then five cabins off a side passage, four doubles and a single. **To starboard, the freight hull,** a tile wider: the sensor bay in her bow, a suit locker and the airlock (the collar to starboard, the side the cargo hatches are on), the mail room, a small hold. **Above, the bridge deck:** the bridge thrust forward over the gap, a cross passage with a ladder down into each hull and the head at its port end, then the captain's cabin, the mess, the hands' quarters (two bunks), and the medbay. **At the stern:** a drive in line with each hull, the workshop round the port one, the plant round the starboard one, the reactor between them. One belly tank slung between the hulls; radiators on the hulls' roofs and over the reactor; short wings at the quarters. 24 x 27, fourteen berths (the captain's bed, four in the quarters, nine in the cabins), 28 bays of cargo floor for 25 t.
+
+```
+upper (frame x from 3):
+ 2      #######
+ 3    s%#.PPP.#%a
+ 4      #EP.P.#
+ 5 ########+#########
+ 6 #W.+H......H.....#
+ 7 ##+####+####+##+##
+ 8 #d..#CC.SS#l.l#.m#
+ 9 #...#.....#...#..#
+10 #..l#F.TT.#N.N#.M#
+11 #BB.#F.TT.#N.N#.M#
+12 ##################
+13  rrrr      rrrr c
+14  rrrr      rrrr c
+15  rrrr      rrrr c
+16  rrrr      rrrr c
+17  rrrr      rrrr c
+18            rrrr c
+19   b
+20
+21       rrrrrr
+22       rrrrrr
+23       rrrrrr
+lower (frame x from 0):
+ 0    hhhhhh    hhhhhhhh
+ 1   t######    ########t
+ 2    #TT..#    #.IGI..#
+ 3 LL%#TT..#    #......#%LL
+ 4 LL #....#    #+###### LL
+ 5    ####+#    #.#U#K.#
+ 6    #Nl#H#    #H+.+..Ojj
+ 7    #N.+.#    #.######
+ 8    ####.#    #.#.lll#
+ 9    #N.+.#    #.+....#
+10    #Nl#.#    #.#....#
+11    ####.#    #+######
+12    #N.+.#    #......#
+13    #Nl#.#ffff#g.....#
+14    ####.#ffff#.....J#
+15    #N.+.#ffff#......O
+16 LL%#Nl#.#    #......O
+17 LL ####.#    #.....i#
+18    #l.+.#    #....GG#%LL
+19    #NN#.#    #....GG# LL
+20   v####+########+####v
+21  vv#wwR.k#QQRR#V.YYY#vv
+22 vvv#.....+....+.....#vvv
+23 vvv#.DDDG#XXX.#.DDD.#vvv
+24 eee#.DDDG#XXX.#.DDDA#eee
+25   t##DDD########DDD##t
+26      uuu        uuu
+```
+
+Provisional numbers (`CLASSES.hackney`): hold 25 t, 14 berths, speed 1.2, fuel 11 a day, tank 150, stores 420, upkeep 1.1, price 150,000; racks 8, medical 12.
+
+New with her: two room kinds, `stateroom` (painted "Cabin"; `cabin` is the captain's) and `mailRoom`. Mail still rides in the hold (SPEC 7.6): the mail room is a room with lockers until the fleet carries by class (item 7).

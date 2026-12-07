@@ -1,5 +1,5 @@
 // The Sumpter (SPEC 8.9.1), drawn 2026-12-06 (v2, the user: "a forward and an aft section. with a narrow
-// connection. move the fuel tanks"): a two-deck hauler between the Dray and the Bullock, 25 x 30 m, seven
+// connection. move the fuel tanks"): a two-deck hauler between the Dray and the Bullock, 25 x 31 m, seven
 // berths, in two hulls joined by a neck. Forward, the house, blunt-bowed under her heat shield: above, the
 // bridge between the head and the medbay, a cross passage, the cabin and the quarters; below, the airlock,
 // the suit room, and the sensor bay in the bow, then the workshop and the mess, which everyone going aft walks
@@ -35,6 +35,7 @@ import type { DeckPlanData } from './format.ts';
 // 20   rrrr  c  rrrr
 // 21   rrrr  c  rrrr
 // 22   rrrr  c  rrrr
+// 23   rrrr  c  rrrr
 // lower (frame x from 0):
 //  0       hhhhhhhhhhhhh
 //  1      t#############t
@@ -56,16 +57,17 @@ import type { DeckPlanData } from './format.ts';
 // 17     #J.............J#
 // 18     O...............O
 // 19     O.......g.......O
-// 20   vv#i.............i#vv
-// 21  vvv#...............#vvv
-// 22 vvvv#...............#vvvv
+// 20     #i.............i#
+// 21   vv#...............#vv
+// 22  vvv#...............#vvv
 // 23 vvvv#...............#vvvv
-// 24 eeee########+########eeee
-// 25  LL%#YYY#.......+...#%LL
-// 26  LL #...+..DDD.Q#XXX# LL
-// 27     #VVA#..DDD.Q#XXX#
-// 28    t#######DDD#######t
-// 29           uu uu
+// 24 vvvv#...............#vvvv
+// 25 eeee########+########eeee
+// 26  LL%#YYY#.......+...#%LL
+// 27  LL #...+..DDD.Q#XXX# LL
+// 28     #VVA#..DDD.Q#XXX#
+// 29    t#######DDD#######t
+// 30           uu uu
 
 export const SUMPTER: DeckPlanData = {
   id: 'sumpter',
@@ -114,11 +116,12 @@ export const SUMPTER: DeckPlanData = {
         '    #...............#    ', // 21
         '    #...............#    ', // 22
         '    #...............#    ', // 23
-        '    ########+########    ', // 24
-        '   %#...#.......+...#%   ', // 25
-        '    #...+.......#...#    ', // 26
-        '    #...#.......#...#    ', // 27
-        '    #######...#######    ', // 28
+        '    #...............#    ', // 24
+        '    ########+########    ', // 25
+        '   %#...#.......+...#%   ', // 26
+        '    #...+.......#...#    ', // 27
+        '    #...#.......#...#    ', // 28
+        '    #######...#######    ', // 29
       ],
     },
   ],
@@ -135,10 +138,10 @@ export const SUMPTER: DeckPlanData = {
     { id: 'workshop', kind: 'workshop', deck: 1, x: 7, y: 5, w: 3, h: 4 },
     { id: 'mess', kind: 'mess', deck: 1, x: 11, y: 5, w: 7, h: 4 },
     { id: 'neck', kind: 'corridor', deck: 1, x: 12, y: 10, w: 1, h: 4 },
-    { id: 'hold', kind: 'hold', deck: 1, x: 5, y: 15, w: 15, h: 9 },
-    { id: 'plant', kind: 'plant', deck: 1, x: 5, y: 25, w: 3, h: 3 },
-    { id: 'engineRoom', kind: 'engine', deck: 1, x: 9, y: 25, w: 7, h: 4 },
-    { id: 'reactorRoom', kind: 'engine', deck: 1, x: 17, y: 25, w: 3, h: 3 },
+    { id: 'hold', kind: 'hold', deck: 1, x: 5, y: 15, w: 15, h: 10 },
+    { id: 'plant', kind: 'plant', deck: 1, x: 5, y: 26, w: 3, h: 3 },
+    { id: 'engineRoom', kind: 'engine', deck: 1, x: 9, y: 26, w: 7, h: 4 },
+    { id: 'reactorRoom', kind: 'engine', deck: 1, x: 17, y: 26, w: 3, h: 3 },
   ],
   fixtures: [
     { id: 'head', kind: 'head', deck: 0, x: 7, y: 2, shape: ['XX'], use: [{ x: 0, y: 1, facing: 'n' }] },
@@ -158,9 +161,9 @@ export const SUMPTER: DeckPlanData = {
     { id: 'sensorMast', kind: 'sensorMast', deck: 0, x: 4, y: 2, shape: ['X'], use: [], component: 'sensors', external: true },
     { id: 'commsMast', kind: 'commsMast', deck: 0, x: 20, y: 2, shape: ['X'], use: [], component: 'comms', external: true },
     { id: 'beacon', kind: 'beacon', deck: 0, x: 12, y: 12, shape: ['X'], use: [], component: 'comms', external: true },
-    { id: 'radiatorPort', kind: 'radiator', deck: 0, x: 6, y: 16, shape: ['XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX'], use: [], component: 'cooling', external: true },
-    { id: 'derrick', kind: 'derrick', deck: 0, x: 12, y: 16, shape: ['X', 'X', 'X', 'X', 'X', 'X', 'X'], use: [], component: 'cargoGear', external: true },
-    { id: 'radiatorStar', kind: 'radiator', deck: 0, x: 15, y: 16, shape: ['XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX'], use: [], component: 'cooling', external: true },
+    { id: 'radiatorPort', kind: 'radiator', deck: 0, x: 6, y: 16, shape: ['XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX'], use: [], component: 'cooling', external: true },
+    { id: 'derrick', kind: 'derrick', deck: 0, x: 12, y: 16, shape: ['X', 'X', 'X', 'X', 'X', 'X', 'X', 'X'], use: [], component: 'cargoGear', external: true },
+    { id: 'radiatorStar', kind: 'radiator', deck: 0, x: 15, y: 16, shape: ['XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX', 'XXXX'], use: [], component: 'cooling', external: true },
     { id: 'lock', kind: 'lock', deck: 1, x: 7, y: 2, shape: ['o'], use: [{ x: 0, y: 0, facing: 'n' }] },
     { id: 'suits', kind: 'suits', deck: 1, x: 10, y: 2, shape: ['XXX'], use: [{ x: 1, y: 1, facing: 'n' }] },
     { id: 'sensorsPort', kind: 'sensorRack', deck: 1, x: 15, y: 2, shape: ['X'], use: [{ x: 0, y: 1, facing: 'n' }], component: 'sensors' },
@@ -181,12 +184,12 @@ export const SUMPTER: DeckPlanData = {
     { id: 'tiedownsStar', kind: 'tiedown', deck: 1, x: 19, y: 20, shape: ['o'], use: [{ x: 0, y: 0, facing: 'e' }] },
     { id: 'gearPort', kind: 'gearWell', deck: 1, x: 5, y: 15, shape: ['XX', 'XX'], use: [{ x: 2, y: 1, facing: 'w' }], component: 'landingGear' },
     { id: 'gearStar', kind: 'gearWell', deck: 1, x: 18, y: 15, shape: ['XX', 'XX'], use: [{ x: -1, y: 1, facing: 'e' }], component: 'landingGear' },
-    { id: 'scrubbers', kind: 'scrubber', deck: 1, x: 5, y: 25, shape: ['XXX'], use: [{ x: 1, y: 1, facing: 'n' }], component: 'lifeSupport' },
-    { id: 'waterTanks', kind: 'waterTank', deck: 1, x: 5, y: 27, shape: ['XX'], use: [{ x: 0, y: -1, facing: 's' }], component: 'lifeSupport' },
-    { id: 'airPlant', kind: 'airPlant', deck: 1, x: 7, y: 27, shape: ['X'], use: [{ x: 0, y: -1, facing: 's' }], component: 'lifeSupport' },
-    { id: 'drive', kind: 'drive', deck: 1, x: 11, y: 26, shape: ['XXX', 'XXX', 'XXX'], use: [{ x: 1, y: -1, facing: 's' }, { x: -1, y: 0, facing: 'e' }, { x: -1, y: 1, facing: 'e' }], component: 'drive' },
-    { id: 'engine', kind: 'board', deck: 1, x: 15, y: 26, shape: ['X', 'X'], use: [{ x: -1, y: 0, facing: 'e' }], component: 'power' },
-    { id: 'reactor', kind: 'reactor', deck: 1, x: 17, y: 26, shape: ['XXX', 'XXX'], use: [{ x: 0, y: -1, facing: 's' }, { x: 1, y: -1, facing: 's' }, { x: 2, y: -1, facing: 's' }], component: 'reactor' },
+    { id: 'scrubbers', kind: 'scrubber', deck: 1, x: 5, y: 26, shape: ['XXX'], use: [{ x: 1, y: 1, facing: 'n' }], component: 'lifeSupport' },
+    { id: 'waterTanks', kind: 'waterTank', deck: 1, x: 5, y: 28, shape: ['XX'], use: [{ x: 0, y: -1, facing: 's' }], component: 'lifeSupport' },
+    { id: 'airPlant', kind: 'airPlant', deck: 1, x: 7, y: 28, shape: ['X'], use: [{ x: 0, y: -1, facing: 's' }], component: 'lifeSupport' },
+    { id: 'drive', kind: 'drive', deck: 1, x: 11, y: 27, shape: ['XXX', 'XXX', 'XXX'], use: [{ x: 1, y: -1, facing: 's' }, { x: -1, y: 0, facing: 'e' }, { x: -1, y: 1, facing: 'e' }], component: 'drive' },
+    { id: 'engine', kind: 'board', deck: 1, x: 15, y: 27, shape: ['X', 'X'], use: [{ x: -1, y: 0, facing: 'e' }], component: 'power' },
+    { id: 'reactor', kind: 'reactor', deck: 1, x: 17, y: 27, shape: ['XXX', 'XXX'], use: [{ x: 0, y: -1, facing: 's' }, { x: 1, y: -1, facing: 's' }, { x: 2, y: -1, facing: 's' }], component: 'reactor' },
     { id: 'heatShield', kind: 'heatShield', deck: 1, x: 6, y: 0, shape: ['XXXXXXXXXXXXX'], use: [], component: 'heatShield', external: true },
     { id: 'thrusterNosePort', kind: 'thruster', deck: 1, x: 5, y: 1, shape: ['X'], use: [], component: 'thrusters', external: true },
     { id: 'thrusterNoseStar', kind: 'thruster', deck: 1, x: 19, y: 1, shape: ['X'], use: [], component: 'thrusters', external: true },
@@ -197,16 +200,16 @@ export const SUMPTER: DeckPlanData = {
     { id: 'tankStar', kind: 'fuelTank', deck: 1, x: 14, y: 10, shape: ['XX', 'XX', 'XX', 'XX'], use: [], component: 'fuel', external: true },
     { id: 'thrusterMidPort', kind: 'thruster', deck: 1, x: 3, y: 14, shape: ['X'], use: [], component: 'thrusters', external: true },
     { id: 'thrusterMidStar', kind: 'thruster', deck: 1, x: 21, y: 14, shape: ['X'], use: [], component: 'thrusters', external: true },
-    { id: 'wingPort', kind: 'wing', deck: 1, x: 0, y: 20, shape: ['..XX', '.XXX', 'XXXX', 'XXXX'], use: [], component: 'airframe', external: true },
-    { id: 'wingStar', kind: 'wing', deck: 1, x: 21, y: 20, shape: ['XX..', 'XXX.', 'XXXX', 'XXXX'], use: [], component: 'airframe', external: true },
-    { id: 'elevonPort', kind: 'elevon', deck: 1, x: 0, y: 24, shape: ['XXXX'], use: [], component: 'airframe', external: true },
-    { id: 'elevonStar', kind: 'elevon', deck: 1, x: 21, y: 24, shape: ['XXXX'], use: [], component: 'airframe', external: true },
-    { id: 'liftAftPort', kind: 'liftEngine', deck: 1, x: 1, y: 25, shape: ['XX', 'XX'], use: [], component: 'liftEngines', external: true },
-    { id: 'liftAftStar', kind: 'liftEngine', deck: 1, x: 22, y: 25, shape: ['XX', 'XX'], use: [], component: 'liftEngines', external: true },
-    { id: 'thrusterAftPort', kind: 'thruster', deck: 1, x: 3, y: 28, shape: ['X'], use: [], component: 'thrusters', external: true },
-    { id: 'thrusterAftStar', kind: 'thruster', deck: 1, x: 21, y: 28, shape: ['X'], use: [], component: 'thrusters', external: true },
-    { id: 'bellPort', kind: 'bell', deck: 1, x: 10, y: 29, shape: ['XX'], use: [], component: 'drive', external: true },
-    { id: 'bellStar', kind: 'bell', deck: 1, x: 13, y: 29, shape: ['XX'], use: [], component: 'drive', external: true },
+    { id: 'wingPort', kind: 'wing', deck: 1, x: 0, y: 21, shape: ['..XX', '.XXX', 'XXXX', 'XXXX'], use: [], component: 'airframe', external: true },
+    { id: 'wingStar', kind: 'wing', deck: 1, x: 21, y: 21, shape: ['XX..', 'XXX.', 'XXXX', 'XXXX'], use: [], component: 'airframe', external: true },
+    { id: 'elevonPort', kind: 'elevon', deck: 1, x: 0, y: 25, shape: ['XXXX'], use: [], component: 'airframe', external: true },
+    { id: 'elevonStar', kind: 'elevon', deck: 1, x: 21, y: 25, shape: ['XXXX'], use: [], component: 'airframe', external: true },
+    { id: 'liftAftPort', kind: 'liftEngine', deck: 1, x: 1, y: 26, shape: ['XX', 'XX'], use: [], component: 'liftEngines', external: true },
+    { id: 'liftAftStar', kind: 'liftEngine', deck: 1, x: 22, y: 26, shape: ['XX', 'XX'], use: [], component: 'liftEngines', external: true },
+    { id: 'thrusterAftPort', kind: 'thruster', deck: 1, x: 3, y: 29, shape: ['X'], use: [], component: 'thrusters', external: true },
+    { id: 'thrusterAftStar', kind: 'thruster', deck: 1, x: 21, y: 29, shape: ['X'], use: [], component: 'thrusters', external: true },
+    { id: 'bellPort', kind: 'bell', deck: 1, x: 10, y: 30, shape: ['XX'], use: [], component: 'drive', external: true },
+    { id: 'bellStar', kind: 'bell', deck: 1, x: 13, y: 30, shape: ['XX'], use: [], component: 'drive', external: true },
   ],
   start: { deck: 0, x: 8, y: 8 },
 };

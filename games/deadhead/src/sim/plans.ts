@@ -9,6 +9,7 @@ import { CUTTER } from '../content/ships/cutter.ts';
 import { DRAY } from '../content/ships/dray.ts';
 import { HACKNEY } from '../content/ships/hackney.ts';
 import { MASTIFF } from '../content/ships/mastiff.ts';
+import { PALFREY } from '../content/ships/palfrey.ts';
 import { MULE } from '../content/ships/mule.ts';
 import { SUMPTER } from '../content/ships/sumpter.ts';
 import { TUN } from '../content/ships/tun.ts';
@@ -23,7 +24,7 @@ import type { GameState } from './state.ts';
 export const CARRIED: ComponentId[] = NEEDS_FIXTURES;
 
 /** Every class's plan. The run starts in a Dray; the Whippet and the Bullock are played from M3 (yards). */
-export const PLANS: Record<string, DeckPlanData> = { dray: DRAY, whippet: WHIPPET, bullock: BULLOCK, sumpter: SUMPTER, hackney: HACKNEY, tun: TUN, mule: MULE, cutter: CUTTER, mastiff: MASTIFF };
+export const PLANS: Record<string, DeckPlanData> = { dray: DRAY, whippet: WHIPPET, bullock: BULLOCK, sumpter: SUMPTER, hackney: HACKNEY, tun: TUN, mule: MULE, cutter: CUTTER, mastiff: MASTIFF, palfrey: PALFREY };
 const compiled: Record<string, Plan> = {};
 
 /** A plan's data compiled and checked: one that fails is never played. */

@@ -471,3 +471,44 @@ lower (frame x from 0):
 ```
 
 Provisional numbers (`CLASSES.mastiff`): hold 15 t, 12 berths, speed 1.1, fuel 20 a day, tank 360, stores 360, upkeep 1.6, price 260,000; racks 12, medical 14.
+
+## The Palfrey (v1, 2026-12-06; not yet approved)
+
+The last of the seven (SPEC 8.9.1): a government's dispatch boat and official yacht. Drawn in `src/content/ships/palfrey.ts`; see her at `http://localhost:5173/builder.html?ship=palfrey` (dev server).
+
+Feel: a teardrop, the only hull widest at the bow: a round nose, her full width at the shoulders just behind it, then narrowing in steps to one large bell. **The bow and its view are the passenger's:** the stateroom fills the nose (a bed for two, lockers, a table, a shelf), and the bridge is behind it at the port shoulder with no bow to look out of. Across the passage from the bridge, the captain's cabin (smaller than the stateroom) and **the mail room**, one row deep, three lockers: the government's own mail. Then the mess to port and the quarters to starboard (a double bunk and a single); then the head and the medbay to port, the suit room and the airlock to starboard (the collar there); then the hold across her, the passage running through it, a hatch to port and the racks; then the engine room, one drive on the centreline, the reactor beside it. Lift engines on the shoulders and beside the engine room, a radiator under each shoulder, fuel on the flanks (the port tank forward of the hatch, the starboard tank aft of the collar), small fins at the stern. 21 x 29, six berths (the cabin's bed, two in the stateroom, three in the quarters), 14 bays of cargo floor for 12 t.
+
+```
+main (frame x from 0):
+ 0        hhhhhhh
+ 1       t#######t
+ 2     s###lNNNl###a
+ 3    b##.........##
+ 4    ##p......TT..##
+ 5    #######+#######
+ 6  LL#.PP.P#.+.d.BB#LL
+ 7  LL#.P..P#.#....l#LL
+ 8    #.....+.#######
+ 9    #E.II.#.+..lll#
+10    #######+#######
+11    r#CCSS#.#llNN#r
+12    r#....+.+....#r
+13    r#F.TT#.#l..N#r
+14     ######+######
+15    ff#W..+.#U#K#
+16    ff#####.+.+.Ojj
+17    ff#MMm+.#U#.#
+18    ff#####+#####ff
+19      #J.......R#ff
+20      O.........#ff
+21      #i........#ff
+22     t#####+#####t
+23     LL#G.....G#LL
+24     LL#..DDD.Q#LL
+25     vv#XXDDD.Y#vv
+26   vvvv#XXDDD.V#vvvv
+27   eeee#########eeee
+28         uuuuu
+```
+
+Provisional numbers (`CLASSES.palfrey`): hold 12 t, 6 berths, speed 1.5, fuel 11 a day, tank 180, stores 200, upkeep 1.1, price 150,000; racks 5, medical 8.

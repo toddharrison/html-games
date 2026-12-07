@@ -226,3 +226,11 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. All of it was asked for
 - **A fixture kind:** `hardpoint` (outside), an empty gun mount with its drawing (`render/fixtures.ts`), glyph, and name. It belongs to no part: nothing wears, faults, or is repaired there until M6 gives a hull guns. Four on her; none drawn on the Cutter.
 - `CLASSES.mastiff` (15 t, 12 berths, speed 110, 20 a day, tank 360, stores 360, upkeep 160, 260,000), `RACKS` 12, `MEDICAL.room` 14: every number provisional. A plan and its numbers only until item 11.
 - The armour is drawn, not felt: nothing in the sim reads a hull's thickness (fights are text, SPEC 15). For M6.
+
+## §158. The Palfrey's plan, the stateroom in the bow
+*Built 2026-12-06, item 10 of the ships' checklist, the last of the seven plans. SPEC 8.9.1.*
+- `src/content/ships/palfrey.ts` (`PALFREY`, in `PLANS`): a dispatch boat and official yacht on one deck in a 21 x 29 frame, a teardrop: a round bow, widest at the shoulders, narrowing in steps to one bell. The stateroom in the bow (kind `stateroom`, §153), the bridge behind it to port, the captain's cabin and the mail room (kind `mailRoom`, §153) to starboard, then mess and quarters, head and medbay, suits and airlock, the hold across her, the engine room. Passes `sim/plan.ts`; 14 bays, 6 berths; every outside part within reach (§156).
+- No new kind of room or fixture. The stateroom's bed is a `bunk` for two and listed after the crew's (the captain's bed is the first `bed`); its table is a `table` listed after the mess's, as the Hackney's saloon table is.
+- `CLASSES.palfrey` (12 t, 6 berths, speed 150, 11 a day, tank 180, stores 200, upkeep 110, 150,000), `RACKS` 5, `MEDICAL.room` 8: every number provisional. A plan and its numbers only until item 11.
+- **Left for item 11:** the mail room is only a room (the government's mail is not yet a thing she carries apart from the post's sacks, §153), and nobody is yet the passenger the stateroom is for.
+- A hull that steps in needs the bulkhead across the step to run the wider width (`sim/plan.ts` `unsealed` counts a corner): her three do.

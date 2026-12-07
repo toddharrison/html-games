@@ -10,6 +10,7 @@ Newest block first. Each row: what was decided, and where it lives.
 | **Every class has a silhouette of its own** (the user, on the Sumpter's first drawing: "the ships should look different from each other"): the Sumpter redrawn as two hulls and a neck | 8.9.1 |
 | **The Hackney has twin hulls side by side** (the user: "twin hulls side by side might be interesting for one") | 8.9.1 |
 | **A plan may be two fifths longer than wide**, where a fifth was the limit (the user: "you can also relax some of the length limitations") | 8.1 |
+| **The Tun has no hold to walk:** her cargo is in casks outside the hull (`cargoTank`), worked from a pump room; her hold is her class's number, and no refit changes it. Provisional until the user has looked at her | 8.9.1 |
 | The history builds them for causes, and the fleet carries by class | 8.9.1, 5.2.2, 6.9.1 |
 | **She may own any of them**: a cutter, a Mastiff, or a Palfrey reaches a lender's lot as surplus, decommissioned for a cause, guns stripped | 8.9.1, 8.11 |
 | Pirates fly what they took; the colony ship stays a name until derelicts | 8.9.1 |

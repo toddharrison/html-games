@@ -643,6 +643,19 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
         box(ctx, x - S * 0.04, -h / 2 + S * 0.32, x + S * 0.04, -h / 2 + S * 0.44, i % 4 === 1 ? P.RED : '#9a948a', '#111');
       }
     }),
+  pump: (d) =>
+    turned(d, d.front, (w, h) => {
+      // The cargo pumps: a casing against the bulkhead, a pipe through it for each square, a red wheel on each.
+      const { ctx, S } = d;
+      box(ctx, -w / 2 + 1, -h / 2, w / 2 - 1, -h / 2 + S * 0.6, P.MACHINE_DARK);
+      const n = Math.max(1, Math.round(w / S));
+      for (let i = 0; i < n; i++) {
+        const x = -w / 2 + (w * (i + 0.5)) / n;
+        line(ctx, x, -h / 2, x, -h / 2 + S * 0.6, '#8a7a5a', S * 0.16);
+        ring(ctx, x, -h / 2 + S * 0.34, S * 0.17, P.RED, S * 0.06);
+        dot(ctx, x, -h / 2 + S * 0.34, S * 0.05, '#1c1e1c');
+      }
+    }),
   drive: (d) => {
     const { ctx, S } = d;
     shadow(d);
@@ -821,6 +834,33 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
     else stripes(ctx, x0, y0 + h * 0.45, w, S * 0.2, S);
     ctx.globalAlpha = 1;
     if (d.stock && 'fill' in d.stock) sightGlass(d, x0, y0, w, h, r, d.stock);
+  },
+  cargoTank: (d) => {
+    // A cask lying on its side (SPEC 8.9.1, the Tun): steel, hooped, a dome where its line goes in.
+    const { ctx, S } = d;
+    const x0 = d.x + S * 0.12;
+    const y0 = d.y + S * 0.12;
+    const w = d.w * S - S * 0.24;
+    const h = d.h * S - S * 0.24;
+    const r = Math.min(w, h) * 0.42;
+    ctx.fillStyle = '#56616a';
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, w, h, r);
+    ctx.fill();
+    ctx.strokeStyle = '#1c2226';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(220, 235, 245, 0.12)';
+    if (w > h) ctx.fillRect(x0 + r * 0.6, y0 + h * 0.18, w - r * 1.2, h * 0.14);
+    else ctx.fillRect(x0 + w * 0.18, y0 + r * 0.6, w * 0.14, h - r * 1.2);
+    const long = Math.max(d.w, d.h);
+    for (let i = 1; i < long; i++) {
+      if (w > h) line(ctx, x0 + i * S - S * 0.12, y0 + 1, x0 + i * S - S * 0.12, y0 + h - 1, '#1c2226', S * 0.07);
+      else line(ctx, x0 + 1, y0 + i * S - S * 0.12, x0 + w - 1, y0 + i * S - S * 0.12, '#1c2226', S * 0.07);
+    }
+    dot(ctx, x0 + w / 2, y0 + h / 2, Math.min(w, h) * 0.2, '#3a4349');
+    ring(ctx, x0 + w / 2, y0 + h / 2, Math.min(w, h) * 0.2, '#1c2226', S * 0.06);
+    dot(ctx, x0 + w / 2, y0 + h / 2, Math.min(w, h) * 0.07, '#8a7a5a');
   },
   radiator: (d) => {
     const { ctx, S } = d;

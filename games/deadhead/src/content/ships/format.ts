@@ -78,6 +78,7 @@ export const INTERIOR_KINDS = [
   'reactor',
   'board',
   'drive',
+  'pump',
 ] as const;
 
 export const EXTERNAL_KINDS = [
@@ -94,6 +95,7 @@ export const EXTERNAL_KINDS = [
   'derrick',
   'collar',
   'bell',
+  'cargoTank',
 ] as const;
 
 export type FixtureKind = (typeof INTERIOR_KINDS)[number] | (typeof EXTERNAL_KINDS)[number];
@@ -207,6 +209,7 @@ export const FIXTURE_GLYPH: Record<FixtureKind, string> = {
   reactor: 'X',
   board: 'Q',
   drive: 'D',
+  pump: 'q',
   heatShield: 'h',
   thruster: 't',
   liftEngine: 'L',
@@ -220,4 +223,5 @@ export const FIXTURE_GLYPH: Record<FixtureKind, string> = {
   derrick: 'c',
   collar: 'j',
   bell: 'u',
+  cargoTank: 'n',
 };

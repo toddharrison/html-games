@@ -31,6 +31,8 @@ export const KIND_COMPONENT: Partial<Record<FixtureKind, ComponentId>> = {
   drive: 'drive',
   crane: 'cargoGear',
   cargoHatch: 'cargoGear',
+  pump: 'cargoGear',
+  cargoTank: 'cargoGear',
   heatShield: 'heatShield',
   thruster: 'thrusters',
   liftEngine: 'liftEngines',

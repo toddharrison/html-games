@@ -64,6 +64,7 @@ export const SHIP: Record<string, string> = {
   'fixture.reactor': 'The reactor',
   'fixture.board': 'The engine board',
   'fixture.drive': 'The drive',
+  'fixture.pump': 'A cargo pump',
   'fixture.heatShield': 'The heat shield',
   'fixture.thruster': 'A thruster block',
   'fixture.liftEngine': 'A lift engine',
@@ -77,6 +78,7 @@ export const SHIP: Record<string, string> = {
   'fixture.derrick': 'The cargo derrick',
   'fixture.collar': 'The docking collar',
   'fixture.bell': 'A drive bell',
+  'fixture.cargoTank': 'A cargo tank',
 
   // Components (SPEC 8.3), and their groups.
   'group.drivePower': 'Drive and power',

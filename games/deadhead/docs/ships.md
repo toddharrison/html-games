@@ -255,3 +255,77 @@ lower (frame x from 0):
 Provisional numbers (`CLASSES.hackney`): hold 25 t, 14 berths, speed 1.2, fuel 11 a day, tank 150, stores 420, upkeep 1.1, price 150,000; racks 8, medical 12.
 
 New with her: two room kinds, `stateroom` (painted "Cabin"; `cabin` is the captain's) and `mailRoom`. Mail still rides in the hold (SPEC 7.6): the mail room is a room with lockers until the fleet carries by class (item 7).
+
+## The Tun (v1, 2026-12-06; not yet approved)
+
+The third of the seven (SPEC 8.9.1): a tanker. Drawn by hand in `src/content/ships/tun.ts`; see her at `http://localhost:5173/builder.html?ship=tun` (dev server).
+
+Feel: casks on a stick. **She has no hold to walk:** her cargo is in six casks lying across a spine, three a side (`cargoTank`, 6 x 4 each), and what she carries she pumps. **In the bow,** a small pod under the heat shield: the sensor bay and the nose gear. **The spine** is one passage wide and fifteen long, a radiator laid down the length of its back. **Aft, the house** on two decks, the way a tanker carries it: above, the bridge looking forward over the casks, between the head and the medbay, a cross passage with the ladder, then the cabin, the mess, and the quarters (two bunks); below, the pump room where the spine comes in (two `pump`s), the workshop to port and the suits and the airlock to starboard, then the plant and the engine room. Lift engines at the bow and the house's shoulders, wings on the house's flanks, her own fuel in two small tanks at the stern, one great bell. 25 x 31, five berths, 144 squares of cask for 120 t of liquid.
+
+```
+upper (frame x from 5):
+ 2      s   a
+ 3        b
+ 4
+ 5       rrr
+ 6       rrr
+ 7       rrr
+ 8       rrr
+ 9       rrr
+10       rrr
+11       rrr
+12       rrr
+13       rrr
+14       rrr
+15       rrr
+16       rrr
+17       rrr
+18       rrr
+19       rrr
+20 ###############
+21 #WW.#.PPP.#mMM#
+22 #...#EP.P.#...#
+23 ##+####+####+##
+24 #......H......#
+25 ##+####+####+##
+26 #d.l#CC.SS#l.l#
+27 #...#.....#N.N#
+28 #BB.#F.TT.#N.N#
+29 ###############
+lower (frame x from 0):
+ 0          hhhhhhh
+ 1         t#######t
+ 2       LL%#.IGI.#%LL
+ 3       LL #.....# LL
+ 4          ###+###
+ 5      nnnnnn#.#nnnnnn
+ 6      nnnnnn#.#nnnnnn
+ 7      nnnnnn#.#nnnnnn
+ 8      nnnnnn#.#nnnnnn
+ 9            #.#
+10      nnnnnn#.#nnnnnn
+11      nnnnnn#.#nnnnnn
+12      nnnnnn#.#nnnnnn
+13      nnnnnn#.#nnnnnn
+14            #.#
+15      nnnnnn#.#nnnnnn
+16      nnnnnn#.#nnnnnn
+17      nnnnnn#.#nnnnnn
+18      nnnnnn#.#nnnnnn
+19            #.#
+20    LL#######+#######LL
+21    LL#wwRR#q.q#UU#K#LL
+22      #....+...+..+.Ojj
+23     v#k.R.#...#..#.#v
+24    vv#######H#######vv
+25   vvv#YYY.#G..G..QQ#vvv
+26 tvvvv#....+........#vvvvt
+27  eeee#....#DDD..XXX#eeee
+28    ff#VVAA#DDD..XXX#ff
+29    ff######DDD######ff
+30            uuu
+```
+
+Provisional numbers (`CLASSES.tun`): hold 120 t (liquids only, when she is in play), 5 berths, speed 0.7, fuel 16 a day, tank 400, stores 200, upkeep 1.1, price 170,000; racks 8, medical 8.
+
+New with her: two fixture kinds, `cargoTank` (outside; the casks) and `pump` (inside; the cargo pumps), both of the cargo gear.

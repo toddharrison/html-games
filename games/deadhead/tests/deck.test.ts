@@ -21,7 +21,7 @@ describe('the ships (SPEC 8.9)', () => {
 
   it('each class has its decks and berths, in a squat footprint (SPEC 8.9)', () => {
     const berths = (id: string) => getPlan(id).fixtures.filter((f) => f.kind === 'bed' || f.kind === 'bunk').reduce((n, f) => n + f.use.length, 0);
-    const want: Record<string, [number, number, number, number]> = { whippet: [1, 3, 23, 23], dray: [2, 6, 25, 27], bullock: [3, 9, 27, 29], sumpter: [2, 7, 25, 31], hackney: [2, 14, 24, 27] };
+    const want: Record<string, [number, number, number, number]> = { whippet: [1, 3, 23, 23], dray: [2, 6, 25, 27], bullock: [3, 9, 27, 29], sumpter: [2, 7, 25, 31], hackney: [2, 14, 24, 27], tun: [2, 5, 25, 31] };
     for (const [id, [decks, beds, w, h]] of Object.entries(want)) {
       const p = getPlan(id);
       expect(p.decks, id).toBe(decks);
@@ -66,7 +66,10 @@ describe("the hold's bays (SPEC 8.2)", () => {
     it(`${id}: lanes reach every doorway, hatch, and station in the hold; the rest is cargo floor, never walked`, () => {
       const p = getPlan(id);
       const holds = p.rooms.flatMap((r, i) => (r.kind === 'hold' ? [i] : []));
-      expect(holds.length).toBeGreaterThan(0);
+      // A tanker's hold is her casks (SPEC 8.9.1): no hold to walk, and so no bays.
+      const casks = p.fixtures.some((f) => f.kind === 'cargoTank');
+      expect(holds.length > 0, id).toBe(!casks);
+      if (casks) expect(p.bay.some(Boolean), id).toBe(false);
       for (const ri of holds) {
         const room = p.rooms[ri]!;
         let floor = 0;

@@ -323,7 +323,7 @@ function nearestLane(plan: Plan, graph: boolean[], from: boolean[], to: number[]
 }
 
 /** External fixtures a suited person can walk over (SPEC 8.6): the collar, wings, elevons, tanks, the heat shield. */
-const WALKED_ON: string[] = ['collar', 'wing', 'elevon', 'fuelTank', 'heatShield'];
+const WALKED_ON: string[] = ['collar', 'wing', 'elevon', 'fuelTank', 'cargoTank', 'heatShield'];
 
 /** The outside surface and the airlock's hatches (SPEC 8.6). */
 function markOutside(plan: Plan, w: number, h: number, n: number): void {

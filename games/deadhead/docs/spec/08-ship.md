@@ -135,11 +135,11 @@ Three in phase 1. Names are proposals (Q12); all numbers *(tuning)*.
 The run starts in a Dray. The others arrive at M3, through yards. More classes come in phase 2 (M9). Every individual ship is a particular hull with a past (SPEC 8.11).
 
 ### 8.9.1 Seven more classes (design pass 2026-12-06, the user: "more ship designs: commercial, patrol, military, government"; "follow your recommendations, add the tug too")
-Each is a full deck plan, checked as the first three are (8.12). Names are proposals in the same family (Q12); every number *(tuning)*, provisional until its plan is drawn.
+Each is a full deck plan, checked as the first three are (8.12). **Every class has a silhouette of its own** (the user, 2026-12-06: "the ships should look different from each other"): a hull is told from the others by her outline from above, before any room is read, so a new plan changes where the sections, the tanks, the wings, and the radiators sit, not only the sizes. Names are proposals in the same family (Q12); every number *(tuning)*, provisional until its plan is drawn.
 
 | Class | Kind | What she is | Decks | Hold | Berths | Speed |
 |---|---|---|---|---|---|---|
-| **Sumpter** | commercial | The hauler between Dray and Bullock, the common long-lane hull | 2 | 100 t | 7 | 0.85 |
+| **Sumpter** | commercial | The hauler between Dray and Bullock, the common long-lane hull. *Drawn 2026-12-06 (two hulls and a neck: the house forward, saddle tanks on the neck, the hold and the engines aft; `docs/ships.md`).* | 2 | 100 t | 7 | 0.85 |
 | **Hackney** | commercial | A passenger packet: cabins, a mail room, a small hold | 2 | 25 t | 14 | 1.2 |
 | **Tun** | commercial | A tanker: fuel and ice in tanks, the hull that feeds way stations | 2 | 120 t, liquids only | 5 | 0.7 |
 | **Mule** | commercial | A tug and yard tender: a small hold and a big drive; the tow that comes for a hull adrift (8.8) | 1 | 8 t | 4 | 1.0 |

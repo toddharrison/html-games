@@ -122,3 +122,70 @@ BULLOCK          DECK 1 (top)                 DECK 2 (middle)              DECK 
 
 ## Notes: ship builder (user 2026-11-29: both, dev tool first; in-game = refit within a hull)
 Written into the spec: SPEC 2.2, 8.1-8.3, 8.6, 8.9, 8.12, 18.2-18.3, 19.1 (M1s), the decision rows in 20; the M1s checklist is in [TODO.md](TODO.md) (2026-11-30).
+
+## The Sumpter (v2, 2026-12-06; not yet approved)
+
+The first of the seven classes of the design pass of 2026-12-06 (SPEC 8.9.1). Drawn by hand in `src/content/ships/sumpter.ts`; see her at `http://localhost:5173/builder.html?ship=sumpter` (dev server).
+
+**Every class has a silhouette of its own** (the user, 2026-12-06, of v1: "the ships should look different from each other. maybe for the sumpter a forward and an aft section. with a narrow connection. move the fuel tanks, etc."). v1 was one hull with the house aft and wings amidships, and from above she was the Dray again.
+
+Feel: a pack animal, with a head, a neck, and a body. **Forward, the house,** two decks and blunt-bowed under her heat shield: above, the bridge between the head and the medbay, a cross passage with the ladder, the cabin and the quarters; below, the airlock (the collar at the port bow), the suit room, and the sensor bay across the bow, then the workshop and the mess, which everyone going aft walks through. **The neck** is one passage wide and four long, the fuel in saddle tanks slung either side of it. **Aft, the body,** one deck and wider than the house: the hold 15 x 9 under a flat roof (the derrick down its middle, a radiator either side), then the plant, the engine room with the drive on her centreline, and the reactor in a room of its own. Lift engines on the house's flanks and the body's quarters; wings aft. 25 x 30 with superstructure (the squat rule's limit, a fifth longer than wide), seven berths (the cabin's bed and three bunks), 96 bays of cargo floor for 100 t.
+
+```
+upper (frame x from 4):
+ 1   #############
+ 2 s%#WW#.PPP.#MM#%a
+ 3   #..#EP.P.#.m#
+ 4   #+####+###+##
+ 5   #.....H.....#
+ 6   ###+####+####
+ 7   #BB.d#N....N#
+ 8   #l...#NlNNlN#
+ 9   #############
+10
+11
+12         b
+13
+14
+15
+16   rrrr  c  rrrr
+17   rrrr  c  rrrr
+18   rrrr  c  rrrr
+19   rrrr  c  rrrr
+20   rrrr  c  rrrr
+21   rrrr  c  rrrr
+22   rrrr  c  rrrr
+lower (frame x from 0):
+ 0       hhhhhhhhhhhhh
+ 1      t#############t
+ 2       #K.#UUU.#IGI#
+ 3     jjO..+....+...#
+ 4       ######+######
+ 5       #wwR#.HCC.SS#
+ 6    LL%#...+.......#%LL
+ 7    LL #...#F..TTT.# LL
+ 8       #kRR#F..TTT.#
+ 9       ######+######
+10          ff#.#ff
+11          ff#.#ff
+12          ff#.#ff
+13          ff#.#ff
+14    t########+########t
+15     #GG...........GG#
+16     #GG...........GG#
+17     #J.............J#
+18     O...............O
+19     O.......g.......O
+20   vv#i.............i#vv
+21  vvv#...............#vvv
+22 vvvv#...............#vvvv
+23 vvvv#...............#vvvv
+24 eeee########+########eeee
+25  LL%#YYY#.......+...#%LL
+26  LL #...+..DDD.Q#XXX# LL
+27     #VVA#..DDD.Q#XXX#
+28    t#######DDD#######t
+29           uu uu
+```
+
+Provisional numbers (`CLASSES.sumpter`): hold 100 t, 7 berths, speed 0.85, fuel 14 a day, tank 300, stores 280, upkeep 1.2, price 160,000; racks 10, medical 12.

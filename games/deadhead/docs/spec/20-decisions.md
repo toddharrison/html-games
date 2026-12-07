@@ -7,6 +7,7 @@ Newest block first. Each row: what was decided, and where it lives.
 | Decision | SPEC |
 |---|---|
 | **Seven more classes**, each a full checked plan: Sumpter, Hackney, Tun, Mule (commercial), Cutter (patrol), Mastiff (military), Palfrey (government). Names and numbers provisional | 8.9.1 |
+| **Every class has a silhouette of its own** (the user, on the Sumpter's first drawing: "the ships should look different from each other"): the Sumpter redrawn as two hulls and a neck | 8.9.1 |
 | The history builds them for causes, and the fleet carries by class | 8.9.1, 5.2.2, 6.9.1 |
 | **She may own any of them**: a cutter, a Mastiff, or a Palfrey reaches a lender's lot as surplus, decommissioned for a cause, guns stripped | 8.9.1, 8.11 |
 | Pirates fly what they took; the colony ship stays a name until derelicts | 8.9.1 |

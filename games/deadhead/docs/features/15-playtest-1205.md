@@ -180,3 +180,11 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. All of it was asked for
 - `tests/ownPlan.test.ts` (5): the three classes exact; a save loaded; a bunk out and a locker on the cargo floor; a plan without a helm refused; a retuned table followed.
 - Left for the ship trade (item 14): `RACKS` and `MEDICAL.room` are still read by the form's class (`s.setup.applicant.shipClass`) in `sim/yard.ts`, `render/deck.ts`, `ui/port.ts`, `ui/hud.ts`; they want `s.ship.plan`.
 
+## §152. The Sumpter's plan
+*Built 2026-12-06, item 3 of the ships' checklist. SPEC 8.9.1, 8.1.*
+- `src/content/ships/sumpter.ts` (`SUMPTER`, in `PLANS`): two hulls joined by a neck, in a 25 x 30 frame. Forward, the house on two decks (bridge, head, medbay, cabin, quarters above; airlock, suits, sensor bay, workshop, and mess below); the neck one passage wide with the fuel in saddle tanks either side; aft, the body on one deck (the hold 15 x 9 under a flat roof with the derrick and two radiators on it, then the plant, the engine room with the drive on her centreline, and the reactor's room). Lift pods on the house and the body's quarters, wings aft, the collar at the port bow. Passes `sim/plan.ts`; 96 bays, 7 berths. Fixture ids as the Dray's where the sim names a station.
+- **Redrawn the same day** (the user: "the ships should look different from each other. maybe for the sumpter a forward and an aft section. with a narrow connection. move the fuel tanks, etc."): v1 was one hull, house aft, wings amidships, and read as the Dray from above. The rule is in SPEC 8.9.1: every class has a silhouette of its own.
+- `CLASSES.sumpter` (100 t, 7 berths, speed 85, 14 a day, tank 300, stores 280, upkeep 120, 160,000), `RACKS` 10, `MEDICAL.room` 12: every number provisional.
+- A plan and its numbers only: no hull of the class is built by the history, works in the fleet, stands on a lot, or is on the form until item 7. Seen in the builder (`/builder.html?ship=sumpter`) and the tour's `builder` section (`builder-sumpter`).
+- `tests/deck.test.ts` and the plan loops in `supplies.test.ts` and `medical.test.ts` take her in with `PLANS`.
+

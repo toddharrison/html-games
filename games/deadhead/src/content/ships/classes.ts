@@ -17,8 +17,10 @@ export interface ClassData {
   price: number;
 }
 
-export const CLASSES: Record<'whippet' | 'dray' | 'bullock', ClassData> = {
+export const CLASSES: Record<'whippet' | 'dray' | 'bullock' | 'sumpter', ClassData> = {
   whippet: { berths: 3, hold: 20, speed: 140, fuelPerDay: 6, tank: 90, stores: 120, upkeep: 80, price: 70000 },
   dray: { berths: 6, hold: 60, speed: 100, fuelPerDay: 10, tank: 160, stores: 240, upkeep: 100, price: 120000 },
   bullock: { berths: 9, hold: 160, speed: 70, fuelPerDay: 18, tank: 520, stores: 360, upkeep: 140, price: 210000 },
+  // SPEC 8.9.1 (2026-12-06), provisional: drawn, not yet built by the history or offered on the form.
+  sumpter: { berths: 7, hold: 100, speed: 85, fuelPerDay: 14, tank: 300, stores: 280, upkeep: 120, price: 160000 },
 };

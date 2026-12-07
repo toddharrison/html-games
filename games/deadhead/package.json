@@ -3,7 +3,7 @@
   "title": "Don't Be a Deadhead",
   "description": "In development: a roguelike about the captain of a worn, mortgaged freighter. Walk the deck, keep her flying, and make the payment.",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

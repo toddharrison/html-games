@@ -63,38 +63,38 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. All of it was asked for
 - `plate.line` on three lines (`.plate`: `white-space: pre-line`, centred).
 
 ## §133. The log's size
-`uncommitted · SPEC 18.2, 18.3 · the user, 2026-12-05 ("i should be able to expand and contract the log panel on the bottom")`
+`1ecbfba · SPEC 18.2, 18.3 · the user, 2026-12-05 ("i should be able to expand and contract the log panel on the bottom")`
 - `ui/hud.ts`: `Layout.logLines` (3 unless set); `LOG_SIZE` (a line 18.2 px, the frame round them 69.4, usual 3, step 4, at most half the window), `logHeight`, `logMost`, `logLinesAt` (0: fold it), `logStep`. `.log-up` / `.log-down` at the log's head (in place of the one fold button) and `.log-grip` on the panel's top edge (pointer capture; kept on letting go). The height is `--log-h` set on the screen while open (folded, the stylesheet's 44 px). The log draws two lines more than it shows.
 - `platform/storage.ts`: `logLines` kept with the layout, a whole number 1 to `LOG_KEEP` or the usual.
 - Tests: `tests/save.test.ts` (2 more). The tour's `deck` section: `log-taller`, `log-folded` (it fails if the log doesn't fold from three lines or open again at 124 px).
 - *Left:* a key. (Scrolling back: §137.)
 
 ## §134. The desk's books four to a row
-`uncommitted · SPEC 18.6 · the user, 2026-12-05 ("make the icons in the desk 4 wide instead of 3")`
+`1ecbfba · SPEC 18.6 · the user, 2026-12-05 ("make the icons in the desk 4 wide instead of 3")`
 - `ui/style.css`: `.desk-shelf` four columns, `--left-w` 212 px (was 190), a shelf name at 9 px and wrapping; three columns under 900 px. Seven books now stand in two rows.
 
 ## §135. What lies behind her follows the camera
-`uncommitted · SPEC 18.2 · the user, 2026-12-05 ("the background is not panned and scaled with the ship in the main view")`
+`1ecbfba · SPEC 18.2 · the user, 2026-12-05 ("the background is not panned and scaled with the ship in the main view")`
 - `render/layout.ts`: `DeckLayout.back` (`BackFrame`: the picture's corner, its size, its scale `k` against the fitted view, `pad` of `BACK_PAD` 3 tiles), worked out in `layoutAt`; `inBack(ctx, frame, draw)`.
 - `render/deck.ts` `drawDecks` (deep sky, limb, `drawGround`), `render/atmosphere.ts` (`drawField`, `drawDust` take the frame), `render/motion.ts` `createStarfield` (the far sky painted again when the view moves; the stars going by in the frame). The pad's painted lines and the field's white stones stand `pad` in from the picture's edge, so they are where they were when fitted.
 - Tests: `tests/layout.test.ts` (3: fitted it is the window and its margin; a tile keeps its spot of it; it covers the window wherever the camera goes).
 
 ## §136. The chart kept current
-`uncommitted · SPEC 18.3 · the user, 2026-12-05 ("plotting a course requires a refresh to show the course on the map")`
+`1ecbfba · SPEC 18.3 · the user, 2026-12-05 ("plotting a course requires a refresh to show the course on the map")`
 - The chart drew only on the pointer. `ui/mapPanel.ts` `refresh(now, moving)`, called every frame by `platform/app.ts`: `now` is the course, the flight's ends, and where she is docked (drawn at once); `moving` the hour (at most twice a second).
 
 ## §137. The log scrolls back
-`uncommitted · SPEC 18.2 · the user, 2026-12-05 ("the log bottom panel should be scrollable")`
+`1ecbfba · SPEC 18.2 · the user, 2026-12-05 ("the log bottom panel should be scrollable")`
 - `ui/hud.ts`: every kept line is in the panel (it was the last few); it keeps to the foot (`logAtFoot`) until she scrolls up, and on a resize. `ui/style.css` `.log`: `overflow: hidden auto`, a thin scrollbar, the first line pushed down by `margin-top: auto` (an end-justified column can't be scrolled up).
 
 ## §138. An event before any paper
-`uncommitted · SPEC 14.1 · the user, 2026-12-05 ("i can't click on the sign the declaration ... it changes color but does nothing")`
+`1ecbfba · SPEC 14.1 · the user, 2026-12-05 ("i can't click on the sign the declaration ... it changes color but does nothing")`
 - The cause: an event rolled on arrival (a harbour fee) waited under the declaration, and the sim takes only `choose` while an event waits, so `declare` was refused.
 - `ui/event.ts`: the slip's overlay is `.event-first` (above the others). `platform/app.ts` sets `.event-waiting` on the screen while `s.event`; `ui/style.css` hides `.notice-overlay`, `.trouble-overlay`, `.way-overlay`, `.loan-overlay` under it (hidden, not removed: they come back as they were).
 - The tour's `customs` section fires a harbour fee over the declaration and fails unless the paper steps aside and comes back.
 
 ## §139. Coming in wakes the ship
-`uncommitted · SPEC 10.6 · the user, 2026-12-05 ("i should wake when we get to port")`
+`1ecbfba · SPEC 10.6 · the user, 2026-12-05 ("i should wake when we get to port")`
 - `sim/body.ts` `wakeForPort` (called by `sim/port.ts` `arrive`): `dozing` cleared unless hurt past `HARM.wake`; the captain's berth task dropped; `log.wokeInPort`. The wait a dozing captain's arrival started is gone. `bodyStep`: nobody drops or nods off docked.
 - `tools/bot.ts`: a captain at `FATIGUE.exhausted` or worse sleeps it off at the dock office once a call (the hours the docking used to take).
 - Goldens: the autopilot's re-recorded (she drops on the approach and is woken): `ca88443d`, 3,239 ticks (was `4b1f7dbc`, 2,761); the helm's stands (`ad3f7745`).
@@ -102,7 +102,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. All of it was asked for
 - Bots, 20 seeds, before → after (free / repossessed / dead / stuck; days to clear): v2 0/11/9/0 → the same; v3 two 0/11/9/0 → the same; v4 alone 12/7/1/0 (314) → 13/6/1/0 (305); v4 two 9/11/0/0 (368) → the same (368); the smuggler 11/7/2/0 (299) → 12/6/2/0 (301). Nothing retuned.
 
 ## §140. The hull the lender offers, and her price
-`uncommitted · SPEC 8.11, 7.3 · the user, 2026-12-05 (answering Q76)`
+`1ecbfba · SPEC 8.11, 7.3 · the user, 2026-12-05 (answering Q76)`
 - `sim/sector/present.ts` `findStart`: of the candidates, those of `START_HULL.youngest`-`oldest` years (20-45) if any, else all; the most lately come to the lender, as before. `surveyPrice(parts)` for a hull outside those years; `Start.price` was always `SHIP_PRICE`. Numbers: `content/sector.ts` `START_HULL` (usual 72, 1,000 a point, to 500, 60%-130%).
 - `ui/logbook.ts`: the bill of sale says `lb.priced.up` / `lb.priced.down` when she was. `principalFor` already took the start's price.
 - Over 60 sectors: 24 start on a hull of the usual years (67-79 mean condition, 100,000); 27 on a younger one (105,000-114,000, every part good); 9 on an older (77,000-94,000). A lender seldom has two hulls: the rule changed the hull in 7 of the first 40. *Left (if the spread is still too wide):* lenders holding more hulls, or any lender's hull in the system offered.
@@ -111,7 +111,7 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. All of it was asked for
 - Bots, 20 seeds, before (§139) → after (free / repossessed / dead / stuck; days to clear): v2 0/11/9/0 → 0/10/10/0; v3 two 0/11/9/0 → 0/15/5/0; v4 alone 13/6/1/0 (305) → 12/5/3/0 (327); v4 two 9/11/0/0 (368) → 7/13/0/0 (358); the smuggler 12/6/2/0 (301) → 13/7/0/0 (318). Of the 20 seeds 11 start at 100,000, 6 dearer (105,000-111,000), 3 cheaper (81,000-87,000). Nothing retuned.
 
 ## §141. Papers drawn again only when they change
-`uncommitted · SPEC 18.3 · the user, 2026-12-05 ("buttons flicker when i hover over them")`
+`1ecbfba · SPEC 18.3 · the user, 2026-12-05 ("buttons flicker when i hover over them")`
 - The cause: `ui/port.ts` `keyOf` held `s.time`, so with the clock running in port (a fault outstanding, hours being passed) the page was rebuilt every step: every button new under the pointer, its hover starting over, and a click lost when it fell between two. Now the hour, the started days at the berth, and whether the yard is busy. `ui/wayChit.ts` the same (the hour).
 - `ui/hud.ts`, `ui/desk.ts`: titles (the pace button, the voyage line, the purse, the shoebox) and the shoebox's count written only when they change.
 - The tour's `port` section (played by name) puts a fault on her with the market open and fails if the page's first button is replaced.

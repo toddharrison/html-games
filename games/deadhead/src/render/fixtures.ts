@@ -894,6 +894,21 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
     dot(ctx, d.x + (d.w * S) / 2, d.y + S * 0.5, S * 0.22, '#8a7a5a');
     ring(ctx, d.x + (d.w * S) / 2, d.y + S * 0.5, S * 0.22, '#1c1e1c', S * 0.06);
   },
+  hardpoint: (d) => {
+    // A gun mount with no gun on it (SPEC 8.9.1): an armoured plate, the bolt ring, and the capped well.
+    const { ctx, S } = d;
+    body(d, '#3d4144', 0.05);
+    const cx = d.x + (d.w * S) / 2;
+    const cy = d.y + (d.h * S) / 2;
+    const r = Math.min(d.w, d.h) * S * 0.4;
+    ring(ctx, cx, cy, r, '#1c1e1c', S * 0.08);
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      dot(ctx, cx + Math.cos(a) * r, cy + Math.sin(a) * r, S * 0.05, '#8a8c88');
+    }
+    dot(ctx, cx, cy, r * 0.5, '#2a2d2f');
+    ring(ctx, cx, cy, r * 0.5, '#55595c', S * 0.04);
+  },
   radiator: (d) => {
     const { ctx, S } = d;
     body(d, '#2b2e31', 0.04);

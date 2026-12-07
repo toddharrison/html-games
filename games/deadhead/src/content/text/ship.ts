@@ -31,6 +31,7 @@ export const SHIP: Record<string, string> = {
   'room.stateroom': 'Cabin',
   'room.mailRoom': 'Mail room',
   'room.brig': 'Brig',
+  'room.magazine': 'Magazine',
 
   // Fixtures (SPEC 8.2).
   'fixture.helm': 'The helm',
@@ -82,6 +83,7 @@ export const SHIP: Record<string, string> = {
   'fixture.bell': 'A drive bell',
   'fixture.cargoTank': 'A cargo tank',
   'fixture.towHitch': 'The tow hitch',
+  'fixture.hardpoint': 'A hardpoint',
 
   // Components (SPEC 8.3), and their groups.
   'group.drivePower': 'Drive and power',

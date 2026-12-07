@@ -43,7 +43,8 @@ export type RoomKind =
   | 'stores'
   | 'stateroom'
   | 'mailRoom'
-  | 'brig';
+  | 'brig'
+  | 'magazine';
 
 /** SPEC 8.2: what a fixture is. The first group is inside the hull, the second outside. */
 export const INTERIOR_KINDS = [
@@ -99,6 +100,7 @@ export const EXTERNAL_KINDS = [
   'bell',
   'cargoTank',
   'towHitch',
+  'hardpoint',
 ] as const;
 
 export type FixtureKind = (typeof INTERIOR_KINDS)[number] | (typeof EXTERNAL_KINDS)[number];
@@ -229,4 +231,5 @@ export const FIXTURE_GLYPH: Record<FixtureKind, string> = {
   bell: 'u',
   cargoTank: 'n',
   towHitch: 'y',
+  hardpoint: 'o',
 };

@@ -404,3 +404,70 @@ main (frame x from 0):
 Provisional numbers (`CLASSES.cutter`): hold 10 t, 8 berths, speed 1.6, fuel 14 a day, tank 200, stores 240, upkeep 1.3, price 180,000; racks 6, medical 10.
 
 No hardpoints on her plan: a cutter's guns are not drawn until the Mastiff brings the mounts (item 9), and a surplus hull's are stripped.
+
+## The Mastiff (v1, 2026-12-06; not yet approved)
+
+The sixth of the seven (SPEC 8.9.1): a gunboat for blockades and convoys (SPEC 6.9.8). Drawn in `src/content/ships/mastiff.ts` (her shell worked out by a script: an outline in bands, and the inside two squares in from it all round); see her at `http://localhost:5173/builder.html?ship=mastiff` (dev server).
+
+Feel: a lozenge, widest amidships, and **armoured: her hull is two bulkheads thick all round**, and thicker at the corners, so there is less room inside her than her size promises. **Above, the citadel:** the bridge across the front (a helm and two consoles), then the captain's cabin and the mess to port and the quarters and the medbay to starboard of one passage, with a small berth and the head aft. **Below:** the sensor bay in the bow, the magazine behind it (a room kind of its own; lockers), then a small hold under a belly hatch and the plant to port, and the suits, the airlock (the collar in a notch cut in her armour), and the workshop to starboard; the engine room in the stern, the reactor in it, narrowing to one drive in her tail. **Four hardpoints with nothing on them** (`hardpoint`, a fixture of no part): one on the foredeck, one on the afterdeck, one on each beam. Lift engines in the four corners her steps leave, wings and her fuel on the quarters, radiators on the afterdeck. 25 x 28, twelve berths (the cabin's bed, eight in the quarters, three aft), 10 bays of cargo floor for 15 t.
+
+```
+upper (frame x from 0):
+ 1            ooo
+ 2          s ooo a
+ 3            ooo
+ 4          b
+ 5       #############
+ 6       #############
+ 7       ##...PPP.P.##
+ 8       ##E..P.P.P.##
+ 9     ########+########
+10     ####d..#.#NNl####
+11     ##BB...#.#...NN##
+12     ##l....+.+.....##
+13     ########H#.....##
+14     ##CC.SS#.#NN.NN##
+15     ##.....+.########
+16     ##.....#.+...MM##
+17     ##F.TTT#.#m....##
+18     ########+########
+19     ####NN.#.#.WW####
+20       ##...+.+...##
+21       ##N.l#.#...##
+22       #############
+23       #############
+24         rr ooo rr
+25         rr ooo rr
+26         rr ooo rr
+lower (frame x from 0):
+ 0         hhhhhhhhh
+ 1        t#########t
+ 2         #########
+ 3         ##.IGI.##
+ 4         ##.....##
+ 5       ######+######
+ 6       ####l...l####
+ 7     LL##.........##LL
+ 8     LL##l.......l##LL
+ 9     ########+########
+10     ####...#.#UUU####
+11     ##GG...#.+...#.##
+12     ##.....+.#...+KOjj
+13     ##.zz..#H########
+14   oo##izz..#.#ww.RR##oo
+15   oo########.+.....##oo
+16   oo##YYY..+.#.....##oo
+17     ##V...A#.#R...k##
+18     ########+########
+19     ####........Q####
+20     LL##XXX.....Q##LL
+21     LL##XXX....GG##LL
+22     vv####.....####vv
+23     vv####.....####vv
+24     eeff##.DDD.##ffee
+25       ff##.DDD.##ff
+26       ff###DDD###ff
+27          t uuu t
+```
+
+Provisional numbers (`CLASSES.mastiff`): hold 15 t, 12 berths, speed 1.1, fuel 20 a day, tank 360, stores 360, upkeep 1.6, price 260,000; racks 12, medical 14.

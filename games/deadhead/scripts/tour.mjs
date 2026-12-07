@@ -33,7 +33,7 @@ const threshold = Number(valueOf('--threshold') ?? 0.5);
 const named = args.filter((a, i) => !a.startsWith('--') && !['--out', '--threshold'].includes(args[i - 1]));
 
 const seed = process.env.TOUR_SEED ?? PINS.scene;
-const SHIPS = ['dray', 'whippet', 'bullock', 'sumpter', 'hackney', 'tun', 'mule', 'cutter'];
+const SHIPS = ['dray', 'whippet', 'bullock', 'sumpter', 'hackney', 'tun', 'mule', 'cutter', 'mastiff'];
 const t0 = Date.now();
 
 const server = await createServer({ root, logLevel: 'error', server: { port: 0 } });

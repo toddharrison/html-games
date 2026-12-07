@@ -201,7 +201,7 @@ A yard repairs and overhauls, sells spares of all grades, fits **hidden compartm
   - **Unlocks:** a mortgage paid by payments or cleared by a trade earns the paid-off unlocks even if she is sold after; the sale alone earns none.
   - **Her drawing is kept** (Q89, both halves): a hull sold keeps her whole record as sold (about 3 KB, 14 KB with a refitted plan); a refitted hull still hers when the run ends has her drawing carried in the register (about 10.7 KB) and written to the sector's record when it is rolled on. Years on, every record keeps only the drawing and seams: her wear is the history's again.
   - **Seen while building:** on the usual terms no bill can be signed on the first day (she owes her whole price and fetches four fifths of it: about 21,600 short on a Dray), so the scenes that sign are on Open Sky (Q96).
-- **Not built:** a new hull to order (the full price, no past: it wants a yard's order book and a wait, Q95); renaming; a refit priced into her worth (Q98); the bots at the board (item 15).
+- **Not built:** a new hull to order (the full price, no past: it wants a yard's order book and a wait, Q95); renaming; a refit priced into her worth (Q98). **The bots at the board** are built (item 15; 17.7, FEATURES §168).
 
 ## 8.11 The ship's history
 The captain's ship had a life before the captain. It is one of the ships the history simulation followed (SPEC 5.2.2): built at a named yard in a known year, with every owner, captain, name, voyage, accident, and refit on record in the chronicle.

@@ -50,6 +50,8 @@ export const PINS = {
   sellUp: 'tour-2',
   /** The smuggler bot is offered a load too big for her compartments at the start, and takes none in 60 days. */
   smugglerLeaves: 'bot-4',
+  /** On Open Sky in a Mastiff, the keeper trading down clears her mortgage by a trade and refits, in 8 days. */
+  yardBot: 'bot-4',
   /** The smuggler bot runs a load that fits, unseen, in 60 days. */
   smugglerRuns: 'bot-13',
 };

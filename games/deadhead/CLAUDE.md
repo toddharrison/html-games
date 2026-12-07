@@ -36,11 +36,11 @@ This game is one workspace in the html-games monorepo. The repo-wide rules (layo
 - **After any change to the history** (every seed's sector moves): `npm run repin -w deadhead` asks each pinned seed's rule (`src/tools/pinRules.ts`) and finds a new seed where one no longer holds, writing `src/tools/pins.ts` (about 20 s); `-- --goldens` records the golden replays again; `-- --check` only says. Never write a seed that is there for what its sector offers into a scene, the tour, or a test: name its pin, or add one with a rule.
 - `npm run music -w deadhead [-- <tune...>]`: each tune rendered seeded to `renders/music/` (WAV, numbers, spectrogram, MIDI); fails on a clip or a render that doesn't repeat.
 - `npm run tour -w deadhead -- <section...>` (form deck port slip fault handover event customs crew win builder upkeep debt law trouble sector legacy mail sky fleet trade) from scenes; `-- --changed` lists the shots that changed.
-- `npm run bot -w deadhead -- --crew 2 --upkeep` is bot v4 (keeps the ship); `--smuggle` the smuggler, `--opensky` Open Sky. `npm run bot -w deadhead` and `npm run sweep -w deadhead` run on worker threads (the cores, at most 8): `-- --threads 1` / `SWEEP_THREADS=1` for one, `-- --check` to prove the bot's runs the same.
+- `npm run bot -w deadhead -- --crew 2 --upkeep` is bot v4 (keeps the ship); `--smuggle` the smuggler, `--opensky` Open Sky; `--class <cls>` any hull she may own; `--trade-up`, `--trade-down`, `--sell-up`, `--refit` the keeper's habits at a yard (asked for, never the default; `--out <dir>` for the report). `npm run bot -w deadhead` and `npm run sweep -w deadhead` run on worker threads (the cores, at most 8): `-- --threads 1` / `SWEEP_THREADS=1` for one, `-- --check` to prove the bot's runs the same.
 
 ## Source of truth
 - **The spec** is the design. A README is a short public summary; if they disagree, the spec wins.
-- A design decision made in conversation goes into the section file it changes and a dated row in `docs/spec/20-decisions.md`. Open questions are in `docs/spec/21-questions.md` (next: Q101).
+- A design decision made in conversation goes into the section file it changes and a dated row in `docs/spec/20-decisions.md`. Open questions are in `docs/spec/21-questions.md` (next: Q105).
 - Sections marked *phase 2* are frames: do a design pass with the user before building them.
 
 ## Rules that are easy to break

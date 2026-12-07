@@ -36,7 +36,8 @@ const seed = process.env.TOUR_SEED ?? PINS.scene;
 const SHIPS = ['dray', 'whippet', 'bullock', 'sumpter', 'hackney', 'tun', 'mule', 'cutter', 'mastiff', 'palfrey'];
 const t0 = Date.now();
 
-const server = await createServer({ root, logLevel: 'error', server: { port: 0 } });
+// No file watching: another hand's edit to the source mid-run would reload the page under the tour; each module is read once, when first asked for.
+const server = await createServer({ root, logLevel: 'error', server: { port: 0, watch: null } });
 await server.listen();
 const base = server.resolvedUrls.local[0];
 const width = Number(process.env.TOUR_W ?? 1366);
@@ -673,6 +674,9 @@ const SECTIONS = [
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'adrift.wav'), Buffer.from(one, 'base64'));
       console.log(`sound: a seeded render of ${one.length} base64 chars, ${one === two ? 'the same twice' : 'DIFFERENT twice'}`);
+      // The ten classes in play, the Dray first: under way on the first job, on the seed of every class.
+      await scene('underway', PINS.everyClass);
+      await shot('dray');
       for (const cls of ['whippet', 'bullock', 'sumpter', 'hackney', 'tun', 'mule']) {
         await scene(cls, PINS.everyClass);
         await shot(cls);

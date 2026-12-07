@@ -240,6 +240,13 @@ export const PIN_RULES: Record<Pin, PinRule> = {
       return r.state.tally.smuggled > 0 || stowed(r) ? 'she ran a load' : charged(r) ? 'she was charged' : null;
     },
   },
+  yardBot: {
+    from: 'bot',
+    holds: (seed) => {
+      const r = playBot(seed, YARD_BOT);
+      return r.flew !== 'mastiff' ? 'no Mastiff in a lender\'s hands' : !r.yard.trades.some((t) => t.cleared) ? 'she clears nothing by a trade' : !r.yard.refit ? 'she refits nothing' : null;
+    },
+  },
   smugglerRuns: {
     from: 'bot',
     holds: (seed) => {
@@ -254,3 +261,6 @@ export const SMUGGLER = { maxDays: 60, upkeep: true, smuggle: true } as const;
 const smuggler = (seed: string): BotRun => playBot(seed, SMUGGLER);
 const stowed = (r: BotRun) => r.recorded.some((x) => x.cmd.c === 'stow');
 const charged = (r: BotRun) => r.state.sheets.some((sh) => sh.charges.length > 0);
+
+/** The keeper on Open Sky in a Mastiff, trading down to be clear and refitting, 8 days (tests/bot.yard.test.ts plays the same). */
+export const YARD_BOT = { maxDays: 8, upkeep: true, openSky: true, shipClass: 'mastiff', tradeDown: true, refit: true } as const;

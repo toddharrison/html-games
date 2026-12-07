@@ -17,7 +17,7 @@ import { addLog } from './log.ts';
 import { buyPrice, GOOD_INDEX, market, remember } from './market.ts';
 import { spend } from './money.ts';
 import { routeDays } from './sector/world.ts';
-import type { GameState } from './state.ts';
+import type { Flight, GameState } from './state.ts';
 import { banter } from './banter.ts';
 import { leaveAtPort, makeHall } from './crew.ts';
 import { wakeForPort } from './body.ts';
@@ -34,10 +34,13 @@ export function portOf(s: GameState, place: number) {
   return s.sector.ports.find((p) => p.place === place) ?? null;
 }
 
-/** She is in: customs, prices noted, cargo delivered, the post and the news picked up, the board read (SPEC 4.1). */
-export function arrive(s: GameState, place: number): void {
+/**
+ * She is in: customs, prices noted, cargo delivered, the post and the news picked up, the board read (SPEC 4.1).
+ * `tow`: a hull she brought in tow on the flight that has just ended.
+ */
+export function arrive(s: GameState, place: number, tow?: Flight['tow']): void {
   // A hull in tow comes in with her (SPEC 6.9.10).
-  towedIn(s, place);
+  towedIn(s, place, tow);
   s.ship.docked = place;
   s.ship.dockedAt = s.time;
   s.clock.pace = 'action';

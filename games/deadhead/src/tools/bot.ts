@@ -36,10 +36,10 @@ import { buyPrice, GOOD_INDEX, lawAt, market, sellPrice, worthSelling } from '..
 import { HOUR, DAY, DAYS_PER_MONTH } from '../content/tuning.ts';
 import { MOTION } from '../content/sky.ts';
 import { applyCommand, ashore } from '../sim/commands.ts';
-import { cargoTons, estimate, mailTons, shipClass, type Estimate } from '../sim/course.ts';
+import { cargoTons, estimate, holdTakes, mailTons, shipClass, type Estimate } from '../sim/course.ts';
 import { mortgageTerms, payingHere, wireFee } from '../sim/debt.ts';
 import { choiceRefused, eventById } from '../sim/events.ts';
-import { berthsFree } from '../sim/jobs.ts';
+import { berthsFree, takeRefused } from '../sim/jobs.ts';
 import { CAPTAIN, newGame } from '../sim/newGame.ts';
 import { fillPlan, fillWatchBill } from '../sim/planner.ts';
 import { timeToRun } from '../sim/flight.ts';
@@ -53,6 +53,7 @@ import { answerChit, answerForm, answerLaw, answerReport, troubleshoot } from '.
 import { wayPrice } from '../sim/way.ts';
 import { lawWaiting } from '../sim/inspection.ts';
 import { planOf } from '../sim/plans.ts';
+import { fixture } from '../sim/deck.ts';
 import { fatigueOf } from '../sim/body.ts';
 import { FATIGUE } from '../content/crew.ts';
 import { partChoices, partSpot, repairOf, sparesAboard } from '../sim/tasks.ts';
@@ -68,6 +69,8 @@ import { outing, wrecksKnown, yields } from '../sim/salvage.ts';
 import { MEDICAL, SPARE_PRICE } from '../content/upkeep.ts';
 import { hiddenTons, stowRefused } from '../sim/papers.ts';
 import type { ContactKind } from '../content/living.ts';
+import type { OwnClass } from '../content/ships/classes.ts';
+import { yardHabits, yardReport, type YardLog } from './botYard.ts';
 
 /** M5a: the kinds of contact a careful hauler sits down with: those with honest work. */
 const HONEST: readonly ContactKind[] = ['broker', 'clerk', 'captain', 'quartermaster', 'preacher', 'doctor', 'shipwright'];
@@ -97,9 +100,15 @@ export interface BotRun {
   days: number;
   /** Days spent in port waiting for work, and days with nowhere to go. */
   idle: number;
+  /** Of them, days it waited for a better board while the board had a job she could sign for. */
+  passed: number;
   /** M5+ (SPEC 7.6): sacks of mail taken, and mail contracts signed. */
   sacks: number;
   signed: number;
+  /** Her class when the run began: the one asked for, or a Dray where no lender held one (the form's fallback). */
+  flew: OwnClass;
+  /** What the yard habits did (src/tools/botYard.ts). */
+  yard: YardLog;
 }
 
 export interface BotOptions {
@@ -116,6 +125,40 @@ export interface BotOptions {
   smuggle?: boolean;
   /** Open Sky (SPEC 4.4, M5b): the mode's preset; no win, no repossession. */
   openSky?: boolean;
+  /** The class asked for on the form (SPEC 4.5, 8.9.1); a Dray where no lender holds one. */
+  shipClass?: OwnClass;
+  /** The keeper's habits at a yard (src/tools/botYard.ts), each asked for, never the default. */
+  tradeUp?: boolean;
+  tradeDown?: boolean;
+  sellUp?: boolean;
+  refit?: boolean;
+}
+
+/** What a habit did on a pass of the port loop: a port to make for (-1 none), and whether it issued anything. */
+export interface HabitStep {
+  goal: number;
+  acted: boolean;
+}
+
+/** The bot's own hands, lent to a habit in port (src/tools/botYard.ts). */
+export interface BotCtx {
+  s: GameState;
+  o: BotOptions;
+  /** Apply and record a command; true if taken. */
+  issue(cmd: Command): boolean;
+  /** Step until `done`, answering events, forms, the law, and alerts on the way; false if it took too long. */
+  until(done: () => boolean, maxTicks?: number): boolean;
+  goAshore(): boolean;
+  /** Cash she must keep before she is next in port, `days` from now. */
+  keep(days: number): number;
+  /** What the keeper keeps back before it pays extra. */
+  reserve: number;
+  /** Hands she keeps signed on. */
+  want: number;
+  /** Days at cruise from where she lies; Infinity if there is no way. */
+  tripDays(to: number): number;
+  /** The game day. */
+  day(): number;
 }
 
 const BURNS: Burn[] = ['cruise', 'economy'];
@@ -124,6 +167,7 @@ const LEAVE_MARGIN = 40;
 const BUNKER_UNIT_PRICE = Math.ceil((BASE_PRICE.fuel * BUNKER_PRICE_PERCENT) / (100 * FUEL_UNITS_PER_TON)) + 1;
 /** A load of its own is bought where the remembered sale is this many times the buy (the spread, the fall). */
 const TRADE_MARGIN = 1.15;
+/** Tons of one good at most; a hold that takes only a few goods (a Tun's casks), her hold's share for each. */
 const TRADE_MOST = 15;
 /** A trip under this many marks a day: wait a day for a better board. */
 const WORTH_A_DAY = 60;
@@ -136,8 +180,12 @@ const BOT_STANDS_TO = 6;
 /** `from`: a seed (on the preset form) or a whole form. */
 export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   // The smuggler starts as an ex-smuggler (SPEC 11.4): a compartment, and a fence for a first contact.
-  const base = typeof from === 'string' ? (o.openSky ? openSkySetup(from) : presetSetup(from)) : from;
+  // A class asked for is put on the form as a player puts it (the lender offers a Dray where it holds none).
+  const form = typeof from === 'string' ? (o.openSky ? openSkySetup(from) : presetSetup(from)) : from;
+  const base = o.shipClass ? { ...form, applicant: { ...form.applicant, shipClass: o.shipClass } } : form;
   const s = newGame(o.smuggle ? { ...base, applicant: { ...base.applicant, background: 'exSmuggler' } } : base);
+  const flew = s.ship.plan as OwnClass;
+  const yard = yardHabits(o);
   const seed = s.seed;
   const recorded: Recorded[] = [];
   const maxDays = o.maxDays ?? 1800;
@@ -150,6 +198,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   const cash: number[] = [];
   const owed: number[] = [];
   let idle = 0;
+  let passed = 0;
   let sacks = 0;
   let signed = 0;
   let month = -1;
@@ -213,8 +262,13 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       const fed = (hours: number, more = 0) => Math.floor(s.ship.rations / RATION_UNIT) >= (Math.ceil(((timeToRun(s) ?? 0) + hours * HOUR) / DAY) + 1) * (mouths + more);
       const fixing = can('ev.distress.fix');
       const taking = can('ev.distress.off.take');
+      // In a Mule the tow is her work (SPEC 8.9.1): its fee is more than a hand's on the fault, so she takes her in
+      // tow first where the stores see everyone in on the tow's hours and the contracts aboard are in by their day.
+      const towHours = Number(s.event!.slots.towHours ?? 0);
+      const towing = can('ev.distress.tow');
+      const tows = towing >= 0 && fed(Math.max(0, towHours - (timeToRun(s) ?? 0) / HOUR)) && s.contracts.every((j) => j.deadline >= s.time + towHours * HOUR) ? towing : -1;
       const picks = e.id === 'distress.call' ? [Number(s.event!.slots.hours) <= BOT_STANDS_TO && fed(Number(s.event!.slots.hours) + DISTRESS.repairHours) ? 0 : 1]
-        : [fixing >= 0 && s.event!.odds[fixing]! >= 50 ? fixing : -1, taking >= 0 && fed(0, Number(s.event!.slots.berths ?? 0)) ? taking : -1, can('ev.distress.tow'), can('ev.distress.leave')];
+        : [tows, fixing >= 0 && s.event!.odds[fixing]! >= 50 ? fixing : -1, taking >= 0 && fed(0, Number(s.event!.slots.berths ?? 0)) ? taking : -1, towing, can('ev.distress.leave')];
       issue({ c: 'choose', choice: picks.find((i) => i >= 0)! });
       if (s.flight && !s.event && s.alerts.length === 0) issue({ c: 'pace', pace: 'lapse' });
       return;
@@ -340,10 +394,20 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     }
     return out;
   };
+  /** The captain herself at a lock. */
+  const atLock = () => {
+    const t = s.people[0]!.task;
+    return t?.kind === 'man' && t.doing && fixture(planOf(s), t.station)?.kind === 'lock';
+  };
+  /** The first cargo is hers to hand over here: the captain's at the lock, not a hand's (SPEC 4.5.1). */
+  const handing = () => !!s.first && !s.first.handed && s.ship.docked === s.first.job.to;
   const goAshore = () => {
     // An event at the berth (it ends a wait, with her still at a job outside) wants its answer before she can move.
     if (s.event || s.credit.form) until(() => !s.event && !s.credit.form, 20000);
     if (!ashore(s) && (!issue({ c: 'man', who: CAPTAIN, station: 'lock' }) || !until(() => ashore(s), 20000))) return false;
+    // A hand whose trade has no station in her plan (no hatch, no cot) stands at the lock: that is ashore for port
+    // business, but the first cargo is handed over by the captain, so she goes herself.
+    if (handing() && !atLock() && issue({ c: 'man', who: CAPTAIN, station: 'lock' })) until(() => atLock() || !handing(), 20000);
     // A delivery made ashore (the first job, SPEC 4.5.1): its receipt signed into the shoebox.
     while (s.deliveries.length && issue({ c: 'signDelivery' }));
     return true;
@@ -352,13 +416,14 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   const memo: Record<string, Estimate | null> = {};
   const est = (from: number, to: number, burn: Burn, tons = cargoTons(s)): Estimate | null => {
     // (The hours between ports change as the sky goes round, SPEC 5.11.1: an estimate is good for the days they stand.)
-    const k = `${from}|${to}|${burn}|${tons}|${s.contracts.filter((j) => j.kind === 'fare').length}|${Math.floor(s.time / (DAY * MOTION.every))}`;
+    // Her plan's key too: her numbers change with a refit or another hull.
+    const k = `${s.ship.decksKey}|${from}|${to}|${burn}|${tons}|${s.contracts.filter((j) => j.kind === 'fare').length}|${Math.floor(s.time / (DAY * MOTION.every))}`;
     if (!(k in memo)) memo[k] = estimate(s, from, to, burn, tons);
     return memo[k]!;
   };
   /** The same, calling at the way stations (SPEC 10.10): null if the way has none. */
   const wayEst = (from: number, to: number, burn: Burn, tons = cargoTons(s)): Estimate | null => {
-    const k = `w|${from}|${to}|${burn}|${tons}|${s.contracts.filter((j) => j.kind === 'fare').length}|${Math.floor(s.time / (DAY * MOTION.every))}`;
+    const k = `w|${s.ship.decksKey}|${from}|${to}|${burn}|${tons}|${s.contracts.filter((j) => j.kind === 'fare').length}|${Math.floor(s.time / (DAY * MOTION.every))}`;
     if (!(k in memo)) memo[k] = estimate(s, from, to, burn, tons, true);
     return memo[k]!.stops > 0 ? memo[k]! : null;
   };
@@ -407,7 +472,8 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     }
     return best;
   };
-  const fits = (j: Job, tons: number, berths: number) => (j.kind !== 'haul' || tons + j.tons <= shipClass(s).hold) && (j.kind !== 'fare' || berths > 0);
+  // (A Tun's casks take only fuel and ice: a haul of anything else is refused, *tanks only*.)
+  const fits = (j: Job, tons: number, berths: number) => (j.kind !== 'haul' || (tons + j.tons <= shipClass(s).hold && (!j.good || holdTakes(s, j.good)))) && (j.kind !== 'fare' || berths > 0);
   /** Tons the compartments can still take, less a fence's loads aboard and not yet stowed. */
   const hideRoom = (): number => {
     const room = s.ship.compartments.reduce((n, c, i) => n + c.tons - hiddenTons(s, i), 0);
@@ -475,17 +541,22 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     if (!m || !k || room <= 0) return { buys, gain };
     const offers: { g: number; per: number }[] = [];
     GOODS.forEach((g, i) => {
-      if (g === 'fuel' || g === 'rations' || lawAt(s, here, g) !== 'legal' || lawAt(s, to, g) !== 'legal') return;
+      // Fuel and rations are bought for the tank and the stores, not traded; but a Tun's casks are for fuel (bought as
+      // cargo, `buy`, never into her tank), and nothing her hold doesn't take is a load of her own.
+      if (!holdTakes(s, g) || ((g === 'fuel' || g === 'rations') && !shipClass(s).carries?.includes(g))) return;
+      if (lawAt(s, here, g) !== 'legal' || lawAt(s, to, g) !== 'legal') return;
       const buy = buyPrice(s, m, i);
       const sell = k.sell[i]!;
       if (buy && sell > buy * TRADE_MARGIN) offers.push({ g: i, per: sell - buy });
     });
     offers.sort((a, b) => b.per - a.per || a.g - b.g);
+    const only = shipClass(s).carries;
+    const most = only ? Math.floor(shipClass(s).hold / only.length) : TRADE_MOST;
     for (const o of offers) {
       const was = m.stock[o.g]!;
       let tons = 0;
       let sell = k.sell[o.g]!;
-      while (room > 0 && tons < TRADE_MOST) {
+      while (room > 0 && tons < most) {
         const buy = buyPrice(s, m, o.g);
         if (!buy || sell <= buy * TRADE_MARGIN || buy > cash) break;
         gain += sell - buy;
@@ -708,6 +779,9 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
   let goal = s.first && !s.first.handed ? s.first.job.to : -1;
   /** The port she last left, so a deadhead in search of work doesn't go straight back. */
   let came = -1;
+  /** The goal the yard habits last set (it is theirs while `goal` is still it), or -1. */
+  let yardGoal = -1;
+  const ctx: BotCtx = { s, o, issue, until, goAshore, keep, reserve, want, tripDays: (to) => tripDays(to, 'cruise'), day };
 
   issue({ c: 'speed', speed: 2 });
   let refusedTries = 0;
@@ -792,11 +866,18 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       const amount = Math.min(s.debt.due, s.debt.principal);
       if (how && amount + (how === 'wire' ? wireFee(amount) : 0) <= s.money) issue({ c: 'pay', amount });
     }
+    // The yard habits (src/tools/botYard.ts): what they did starts the pass again; where they want to go steers her,
+    // unless the first job's port or a stop on the way already does.
+    const habit = yard.inPort(ctx);
+    if (habit.acted) continue;
+    if (habit.goal >= 0 && (goal < 0 || goal === yardGoal)) goal = yardGoal = habit.goal;
+    else if (habit.goal < 0 && yardGoal >= 0 && goal === yardGoal) goal = yardGoal = -1;
     // Stopped on the way: carry on to where the jobs aboard go (and take what else goes there).
     const trip = goal >= 0 ? tripTo(goal) : bestTrip();
     if (goal < 0 && (!trip || trip.score < WORTH_A_DAY) && waited < 1) {
       waited++;
       idle++;
+      if (s.board.some((j) => !j.idea && (!j.smuggle || o.smuggle) && !takeRefused(s, j.id))) passed++;
       issue({ c: 'wait', hours: 24 });
       until(() => s.wait === null);
       continue;
@@ -807,7 +888,8 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       for (const j of trip.jobs) issue({ c: 'take', job: j.id });
       // The mail for there (SPEC 7.6); v4 signs the postmaster's run when it is where she is going.
       if (trip.mail && issue({ c: 'mail', to: trip.to, n: Math.min(trip.mail, sackRoom(s)) })) sacks += s.ship.mail[s.ship.mail.length - 1]!.n;
-      if (keepShip && !s.mailContracts.length && contractOffers(s).some((x) => x.to === trip.to) && issue({ c: 'mailContract', to: trip.to })) signed++;
+      // (Not in a hull that takes no sacks: a Tun's casks; the postmaster offers her one all the same.)
+      if (keepShip && !s.mailContracts.length && holdTakes(s, 'mail') && contractOffers(s).some((x) => x.to === trip.to) && issue({ c: 'mailContract', to: trip.to })) signed++;
       for (const b2 of trip.buys) issue({ c: 'buy', good: b2.good, tons: b2.tons });
       stowLoads();
       if (!goAshore()) {
@@ -816,7 +898,11 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
       }
       if (trip.buys.length) bound = trip.to;
       goal = trip.next !== trip.to ? trip.to : -1;
-    } else if (away) goal = away.next !== away.to ? away.to : -1;
+      yardGoal = -1;
+    } else if (away) {
+      goal = away.next !== away.to ? away.to : -1;
+      yardGoal = -1;
+    }
     const plannedBurn = trip?.burn ?? away?.burn ?? 'cruise';
     if (to !== null) payMortgage(tripDays(to, 'cruise'));
     // Refuel on the way (Q21): enough for this leg and to leave the next port; a full tank when cash allows.
@@ -889,7 +975,7 @@ export function playBot(from: string | Setup, o: BotOptions = {}): BotRun {
     issue({ c: 'pace', pace: 'lapse' });
   }
   const ended = s.ending ? s.ending.kind : stuck ? 'stuck' : 'timeUp';
-  return { seed, state: s, recorded, cash, owed, ended, days: day(), idle, sacks, signed };
+  return { seed, state: s, recorded, cash, owed, ended, days: day(), idle, passed, sacks, signed, flew, yard: yard.log };
 }
 
 function money(n: number): string {
@@ -903,20 +989,31 @@ function median(xs: number[]): number {
 }
 
 /** The report (SPEC 17.7): how runs ended, days to clear or to repossession, cash over time, trips, earnings. */
-export function botReport(runs: BotRun[], o: BotOptions = {}): string {
+export function botReport(all: BotRun[], o: BotOptions = {}): string {
   const out: string[] = [];
+  // A class asked for: the runs that got a Dray instead are counted out, and the rest is over those that flew her.
+  const cls = o.shipClass;
+  const runs = cls ? all.filter((r) => r.flew === cls) : all;
+  if (cls) {
+    const dray = all.filter((r) => r.flew !== cls);
+    out.push(`Class asked for: ${cls}; of ${all.length} seeds, ${runs.length} flew her${dray.length ? `; ${dray.length} got a Dray, no lender holding a ${cls}: ${dray.map((r) => r.seed).join(', ')}` : ''}.`);
+    out.push(runs.length ? `Everything below is over the ${runs.length} that flew her.` : 'No seed flew her: nothing more to report.');
+    if (!runs.length) return out.join('\n') + '\n';
+  }
   const crew = o.crew ?? 0;
   const v = o.upkeep ? 'v4 (keeps the ship)' : crew ? 'v3' : 'v2';
   if (o.smuggle) out.push('The smuggler (SPEC 17.7, M5a): the ex-smuggler\'s background, a fence\'s loads stowed and left off the declaration.');
   if (o.openSky) out.push(`Open Sky (SPEC 4.4, M5b): half the mortgage at 0.5%, never repossessed, no win; mortgage cleared in ${runs.filter((r) => r.state.debt.principal <= 0).length} of ${runs.length} runs, collectors met in ${runs.filter((r) => r.state.tally.collectors > 0).length}.`);
-  out.push(crew ? `Deadhead bot ${v}: careful hauler with ${crew} hand(s) on ${o.terms ?? 'wage'} terms, ${o.openSky ? 'Open Sky' : 'Free and Clear'} preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`
-    : `Deadhead bot ${o.upkeep ? v : 'v2'}: careful hauler alone, ${o.openSky ? 'Open Sky' : 'Free and Clear'} preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`);
+  const hull = cls ? `in a ${cls}, ` : '';
+  out.push(crew ? `Deadhead bot ${v}: careful hauler with ${crew} hand(s) on ${o.terms ?? 'wage'} terms, ${hull}${o.openSky ? 'Open Sky' : 'Free and Clear'} preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`
+    : `Deadhead bot ${o.upkeep ? v : 'v2'}: careful hauler alone, ${hull}${o.openSky ? 'Open Sky' : 'Free and Clear'} preset, ${runs.length} seeds, up to ${o.maxDays ?? 1800} days each.`);
   const by = (k: BotRun['ended']) => runs.filter((r) => r.ended === k);
   out.push(`Endings: free and clear ${by('free').length}, repossessed ${by('repossessed').length}, sentenced ${by('sentenced').length}, dead ${by('dead').length}, still paying at the end ${by('timeUp').length}, stuck ${by('stuck').length}.`);
   const free = by('free').map((r) => r.days);
   const repo = by('repossessed').map((r) => r.days);
   if (free.length) out.push(`Days to free and clear: median ${median(free)} (${Math.min(...free)}-${Math.max(...free)}), about ${(median(free) / 30).toFixed(1)} months.`);
   if (repo.length) out.push(`Days to repossession: median ${median(repo)} (${Math.min(...repo)}-${Math.max(...repo)}).`);
+  out.push(...yardReport(runs, o));
   // Breakdowns (SPEC 8.5-8.7): runs that were ever adrift, and runs lost (repossessed or stuck) with a breakdown
   // behind them (adrift at some time, a part dead at the end, or stuck in port unable to fly).
   const dead = (r: BotRun) => r.state.ship.components.some((c) => c.condition <= 0);
@@ -969,6 +1066,8 @@ export function botReport(runs: BotRun[], o: BotOptions = {}): string {
   out.push(`  calls for help: stood by ${per((r) => r.state.tally.stoodBy ?? 0)}, passed by ${per((r) => r.state.tally.passedBy ?? 0)}, lured ${per((r) => r.state.tally.lured ?? 0)}`);
   out.push(`  upkeep: faults ${per((r) => r.state.tally.faults)}, adrift ${per((r) => r.state.tally.adrift)}, tows ${per((r) => r.state.tally.tows)}, fires ${per((r) => r.state.tally.fires)}; spent on upkeep ${per((r) => r.state.tally.spent.upkeep)}; parts dead at the end ${per((r) => r.state.ship.components.filter((c) => c.condition <= 0).length)}`);
   out.push(`  trips ${per((r) => r.state.tally.trips)}, of them deadhead ${per((r) => r.state.tally.deadheads)}; jobs ${per((r) => r.state.tally.jobs)} (late ${per((r) => r.state.tally.late)}, failed ${per((r) => r.state.tally.failed)}); events ${per((r) => r.state.tally.events)}; days idle in port ${per((r) => r.idle)}`);
+  // A class asked for (ships item 15): how much of her idling was the bot's own choice, with work she could take.
+  if (cls) out.push(`  of the days idle, waiting for a better board with a job on it she could sign for ${per((r) => r.passed)}`);
   // M5+ (SPEC 7.6): the mail.
   out.push(`  way stations: called at in ${runs.filter((r) => (r.state.tally.wayStops ?? 0) > 0).length} of ${runs.length} runs; calls ${per((r) => r.state.tally.wayStops ?? 0)}`);
   out.push(`  mail: carried in ${runs.filter((r) => r.sacks > 0).length} of ${runs.length} runs; sacks ${per((r) => r.sacks)}, earned ${per((r) => r.state.tally.earned.mail)}; runs signed ${per((r) => r.signed)}, ended for want of carrying ${per((r) => r.state.post.filter((l) => l.key === 'letter.contractEnded').length)}; sacks opened ${per((r) => r.state.ship.mail.filter((b) => b.opened).length)}`);

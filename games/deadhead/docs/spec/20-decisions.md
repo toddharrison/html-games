@@ -4,6 +4,17 @@ Newest block first. Each row: what was decided, and where it lives.
 
 
 
+## 2026-12-07: the bots for the ships and refits (item 15; built by the `orchestrate` skill, every rule the bot's own and provisional)
+
+| Decision | SPEC |
+|---|---|
+| **The bot flies any hull she may own** (`--class`), and a seed whose lenders hold none of it is counted out of that class's report | 17.7 |
+| **Four habits at a yard, asked for and never the default** (`--trade-up`, `--trade-down`, `--sell-up`, `--refit`; each is the keeper), issuing only `buyShip`, `sellUp`, and `refit`, on what the board, the survey, the bill, and the estimate show. The five standing runs are the same run for run | 17.7 |
+| *Provisional, the bot's rules:* her reserve at the board is three days' keep and 3,000; she passes over a hull with a part under 45 or a ceiling under 65; she goes for a hull lying elsewhere only within 7 days, once, for 30 days; she sells up two payments behind, short, with the 1st within 10 days; she refits once, at her first yard with nothing urgent, the Dray's as the refit scene signs it, any other plan's whole quarters rooms made hold | 17.7 |
+| **A Tun's keeper trades fuel and ice** and plans on no haul her casks refuse; **a Mule's takes a hull in tow** before mending her; in a hull with no hatch or cot the captain goes to the lock herself to hand over the first cargo | 17.7, 8.9.1 |
+| **Fixed: a Mule's tow was never brought in or paid** (her flight was over before her arrival looked for the hull in tow). Only a Mule tows; no golden, pin, or standing run moved | 6.9.10 |
+| Nothing retuned. What the bots found is Q101-Q104 and the notes on Q87, Q96, Q97, Q99 | 17.7, 21 |
+
 ## 2026-12-07: the docs after the first orchestrated build (the user: "update the skills and files based on the takeaways")
 
 | Decision | SPEC |

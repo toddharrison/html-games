@@ -138,7 +138,7 @@ export function flightStep(s: GameState, dt: number): void {
     // What was noticed at the last landing gives out at this one; then this landing's wear (SPEC 8.4).
     landedFaults(s, planOf(s));
     approachWear(s, planOf(s), f.to);
-    arrive(s, f.to);
+    arrive(s, f.to, f.tow);
     return;
   }
   // Alongside a way station (SPEC 10.10): no way on her until the chit is signed and the hours are up.

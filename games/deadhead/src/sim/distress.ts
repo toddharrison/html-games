@@ -541,9 +541,11 @@ export function aid(s: GameState, ev: EventNow, what: Aid): void {
   }
 }
 
-/** In with a hull in tow (SPEC 6.9.10): she is the port's, the fee is the captain's, and the master's thanks. */
-export function towedIn(s: GameState, place: number): void {
-  const tow = s.flight?.tow;
+/**
+ * In with a hull in tow (SPEC 6.9.10): she is the port's, the fee is the captain's, and the master's thanks.
+ * `tow` is the flight's that has just ended (her arrival comes after it is over).
+ */
+export function towedIn(s: GameState, place: number, tow = s.flight?.tow): void {
   const c = callOf(s, tow?.call);
   const h = c ? hullOf(s, c.hull) : null;
   if (!tow || !c || !h) return;

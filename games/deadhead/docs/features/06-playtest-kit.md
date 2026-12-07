@@ -19,3 +19,14 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3.
 - **Gotcha:** a scene throws when it can't be reached honestly; it never writes state to get there.
 
 - M3: scenes `tell`, `fire`, `vacuum`, `eva`, `yard`, `adrift`, `whippet`, `bullock` (§50); the tour's `upkeep` section; the *Dry tank* cheat.
+
+## §169. The tour's full pass after the ship trade
+*Run 2026-12-07, item 15 of the ships' checklist (the tour's part). SPEC 17.6. The bots unchanged by it.*
+- **Run:** every section named on its own from its scene (all 21 clean), then `npm run tour -- --changed` twice, the whole of it played through from the form: 21 sections, 188 shots, no page error, 206 s and 212 s on a busy laptop (load 12-18; 64 s at §38). The first time 19 of the sections had run since 0.4.0 (new pins, the ship trade, the refit, the drawing table, distress calls, government hulls).
+- **Found:** one fault, in a scene. `raids` (pin `pirate-57`) waited in port week by week until water was shunned and stopped there, with a bar event ("… sends a drink across the bar") just raised: the slip lay over the chart in `fleet`'s `chart-raided`. **Mended** in the scene: what comes is answered before it ends (`carryOn` to no event and no law waiting, as `goAshore` does); `sceneCheck('raids')` now fails with an event up, so `tests/scenes.*` holds it on both pins. Nothing else failed; no screen was at fault.
+- **Added:** the Dray's shot beside the other nine, `upkeep`'s `dray` (the `underway` scene on the pin `everyClass`, before the Whippet): `12-10-dray`; whippet … palfrey moved one on (`12-11` … `12-19`).
+- **The tour's dev server watches no files** (`server.watch: null`): another hand's edit to the source mid-run no longer reloads the page under it; each module is read once, when first asked for. A run therefore plays the source as it stood when each module was first loaded.
+- **Section 5's shots** (`renders/tour/`): the ten classes in play `12-10-dray` … `12-19-palfrey`; the builder `11-01-builder-dray` … `11-10-builder-palfrey`, `11-11-builder-fixtures`; the refitted Dray `12-07-refit`; the drawing table `12-08-drawing`; the trade `21-01-board`, `21-02-survey`, `21-03-bill`, `21-04-bill-reckoning`, `21-05-bill-red`, `21-06-traded`, `21-07-sellup`, `21-08-sold`; distress `20-07-distress-call`, `20-08-distress-alongside`, `20-09-distress-lure`.
+- Files: `scripts/tour.mjs`, `src/tools/scenes.ts`.
+- **Gotcha:** two runs still differ where the page rolls: `17-05-years-later` (the new sector's seed is `Math.random`, so its year is too: 217, 220, 227 in three runs; `--changed` lists it every run), and `sector`'s `smuggled:` log line (the berth's notice `arrest` one run, none the next: timing; the shot is taken before it and holds).
+- **Gotcha:** a scene that ends on a wait (`waitUntil`) can end with an event just raised; answer what comes before the scene's last line if its shot is of something else.

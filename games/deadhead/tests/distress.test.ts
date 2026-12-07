@@ -12,7 +12,7 @@ import { applyCommand } from '../src/sim/commands.ts';
 import { aid, aidRefused, distressDay, distressHour, fuelNeed, lureCall, payFor, robbedOf, soulsOf, stopHull, towedIn } from '../src/sim/distress.ts';
 import { eventById } from '../src/sim/events.ts';
 import { fleetDay, harbourBoard, hullName, hullOf, hullsNear, hullWhere, wayHours } from '../src/sim/fleet.ts';
-import { progressRate } from '../src/sim/flight.ts';
+import { flightStep, progressRate } from '../src/sim/flight.ts';
 import { hashValue } from '../src/sim/hash.ts';
 import { berthsFree } from '../src/sim/jobs.ts';
 import { marketDay } from '../src/sim/market.ts';
@@ -463,6 +463,29 @@ describe('the tow in a Mule (SPEC 6.9.10, 8.9.1)', () => {
     // Towed in by the captain: no tug's name on the board, hers.
     expect(m.towed).toBe('');
     expect(s.tally.stoodBy).toBe(1);
+  });
+
+  // Found by the keeper bot in a Mule (ships item 15): her flight was over before her arrival looked for the tow,
+  // so the hull was never brought in, nothing was paid, and the fleet's tug took the call after.
+  it('she brings the hull in at her own landing, and is paid', { timeout: 20_000 }, () => {
+    quiet();
+    const s = underWay(game());
+    s.ship.plan = 'mule';
+    const { h, c } = inHerWater(s, 'breakdown');
+    distressHour(s);
+    applyCommand(s, { c: 'choose', choice: 0 });
+    const fee = Number(s.event!.slots.towPay);
+    expect(applyCommand(s, { c: 'choose', choice: choiceOf(s, 'ev.distress.tow') })).toBe(true);
+    const money = s.money;
+    const place = s.flight!.to;
+    s.flight!.stage = 'dock';
+    s.flight!.stageLeft = 0;
+    flightStep(s, 1);
+    expect(s.ship.docked).toBe(place);
+    expect(s.money).toBe(money + fee);
+    expect(s.calls).not.toContain(c);
+    expect(h.at).toBe(place);
+    expect(h.stop).toBeUndefined();
   });
 });
 

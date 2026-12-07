@@ -1221,6 +1221,8 @@ SCENES.push({
     const shunned = () => Object.values(raided(s)).some((n) => n >= RAIDS.shunAt);
     for (let week = 0; week < RAID_WEEKS && !shunned(); week++) p.waitUntil(s.time + 7 * DAY);
     if (!shunned()) throw new Error(`no water shunned in ${RAID_WEEKS} weeks (this scene has a seed of its own: leave the seed off)`);
+    // A wait can end on an event at the bar or the berth: answered, so the chart is what she looks at.
+    p.carryOn(() => !s.event && !lawWaiting(s));
   },
 });
 
@@ -1255,7 +1257,7 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
     case 'start':
       return ok(s.tick === 0 && s.ship.docked !== null && r.recorded.length === 0, 'not a fresh run');
     case 'raids':
-      return ok(Object.values(raided(s)).some((n) => n >= RAIDS.shunAt) && ashore(s), 'no shunned water, or not ashore');
+      return ok(Object.values(raided(s)).some((n) => n >= RAIDS.shunAt) && ashore(s) && !s.event, 'no shunned water, not ashore, or an event left unanswered');
     case 'waystation':
       return ok(!!wayOffer(s) && s.clock.paused && s.log.some((l) => l.key === 'log.way.alongside'), 'not alongside a way station with the chit unsigned');
     case 'sky':

@@ -48,6 +48,8 @@ The user clears context often. Whatever is not in the docs is lost, so the docs 
 - A **playtest queue** lists what needs the user's eyes, with how to see it.
 - New tasks and follow-ups found along the way go on the list at once.
 
+**[MAP.md](../MAP.md) is where it lives** (2026-12-07): one entry a milestone or item, in the order built, with its files and its FEATURES sections. It was `CLAUDE.md`'s Status until that paragraph passed 16,000 characters and every session, and every agent of an orchestrated build, loaded it whole. `CLAUDE.md` keeps the rules and a few lines of status; a thing built adds an entry to the map, and to `CLAUDE.md` only a rule the code now relies on (its *Kept true* list).
+
 **[FEATURES.md](../FEATURES.md) is what has been built**, filed by game system, with a contents list at the top. Each entry: a tag line (milestone · commit or `uncommitted` · `playtest: pending/approved/n/a` · SPEC sections), two or three lines on what it does, the key files and symbols, tuning values, and anything that bit (**Gotcha:**). Write the entry in the same session the item is ticked.
 
 **Keep both small.** Notes, not narrative: no history of how something came to be, no restating the spec, no code that the file itself shows. If FEATURES.md passes about 300 lines, split it by system into `docs/features/` with an index, as the spec is split.

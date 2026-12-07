@@ -3,6 +3,13 @@
 Newest block first. Each row: what was decided, and where it lives.
 
 
+
+## 2026-12-07: the docs after the first orchestrated build (the user: "update the skills and files based on the takeaways")
+
+| Decision | SPEC |
+|---|---|
+| **`CLAUDE.md` holds rules, not history.** Its Status paragraph (the build log, 16,000 characters, loaded by every session and by each of an orchestrated build's nine agents) moved to `docs/MAP.md`, one entry a milestone with its files. The rules that were buried in it are `CLAUDE.md`'s *Kept true* list | 19.3 |
+
 ## 2026-12-07: made while building the ship trade (item 14; provisional, confirm with the user)
 
 | Decision | SPEC |

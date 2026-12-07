@@ -15,7 +15,7 @@ import type { World } from '../sim/world';
  *
  * - Driving: it scores lines across the field by what the hull would hit over the next stretch
  *   (tread and armor cost of each obstacle, ford wear, swept mines, fuel tanks, thin ice, artillery
- *   zones, a flamethrower's reach), plus a pull toward the guaranteed lane and against swerving,
+ *   zones, plasma pools, a flamethrower's reach), plus a pull toward the guaranteed lane and against swerving,
  *   and steers for the cheapest. It brakes into what it can't avoid and surges over open ground with nothing in sight.
  * - Fighting: a battle mode's targets first, then whatever is most dangerous and nearest, with a
  *   clear line of fire preferred. Leads moving targets. Missiles for the big ones.
@@ -50,6 +50,8 @@ export const BOT = {
   /** Over a tile that can't bear the hull (thin ice, a light bridge under a heavy load). */
   weakGround: 12,
   artilleryZone: 30,
+  /** A plasma pool burning on the line (SPEC §6: it burns the treads too). */
+  pool: 20,
   /**
    * A flamethrower in reach of the hull's line (a train engine's, SPEC §7.3): what a line inside
    * its reach costs, fading to nothing `flameRoom` units outside it. The user's call (Nov 2026):
@@ -304,6 +306,13 @@ function lineCost(w: World, y: number, half: number, cost: (col: number, row: nu
     if (ahead < -z.radius || ahead > BOT.lookAhead) continue;
     const cy = b.y + (y - b.y) * Math.min(1, Math.max(0, ahead) / ramp);
     if (Math.abs(cy - z.y) < z.radius + half) total += BOT.artilleryZone;
+  }
+  // Plasma pools still burning where the hull would drive over them.
+  for (const p of w.pools) {
+    const ahead = p.x - nose;
+    if (ahead < -p.pool.radius - b.chassis.length || ahead > BOT.lookAhead) continue;
+    const cy = b.y + (y - b.y) * Math.min(1, Math.max(0, ahead) / ramp);
+    if (Math.abs(cy - p.y) < p.pool.radius + half) total += BOT.pool;
   }
   return { near, total, clear };
 }

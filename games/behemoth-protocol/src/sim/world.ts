@@ -23,6 +23,7 @@ import { stepEnemies } from './enemies';
 import { stepLastStand, type LastStandState } from './lastStand';
 import { createObjective, planFortress, startObjective, stepObjective, type ObjectiveSpec, type ObjectiveState } from './objective';
 import type { Barrage, Drone, Enemy, Mine, OilSpill, Pool, Projectile, TileFire } from './entities';
+import type { RoundSpec } from '../content/weapons';
 import type { SimEvent } from './events';
 import { centerFrame, createFrame, frameRight, stepFrame, type FrameState } from './frame';
 import { SIM_DT } from './loop';
@@ -147,6 +148,11 @@ export interface World {
   /** Unit kinds ever met, this battle's included; null when discoveries aren't called (SPEC §9). */
   discovered: EnemyId[] | null;
   stats: BattleStats;
+  /**
+   * Dev tools only (the weapon lab, `src/dev/weaponLab.ts`): told of every hit on a unit, with the
+   * round that made it and the hit points it took. Never set in play.
+   */
+  probe?: (e: Enemy, spec: RoundSpec, dealt: number) => void;
   /** The difficulty bonus on salvage earned (×), and the fraction of a salvage not yet paid (`paySalvage`). */
   salvageScale: number;
   salvageCarry: number;

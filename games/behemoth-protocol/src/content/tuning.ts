@@ -245,8 +245,12 @@ export const OIL = { life: 45, burn: 9 };
 export const POOL = {
   /** Seconds between damage ticks. */
   tick: 0.25,
-  /** The Behemoth's treads take a pool's `dps` × this while its ground box is over it. Tune in playtest. */
-  treads: 1.5,
+  /**
+   * The Behemoth's treads take a pool's `dps` × this while its ground box is over it. Weapon balance
+   * (Dec 2026): 1.5 before, when the plasma thrower cost a battle more than an empty slot did. Its
+   * pools still set off mines, so in a minefield it's the worst M weapon there is.
+   */
+  treads: 0.6,
   /** A hitched trailer over a pool takes `dps` × this (armor first). */
   trailer: 1,
 };

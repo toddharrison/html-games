@@ -427,7 +427,9 @@ export function damageEnemy(w: World, e: Enemy, spec: RoundSpec, amount: number,
   // Enemy fire never sets off a bomb truck (SPEC §7.4, user's call): only the Behemoth can. A
   // trapdoor team's shut lid keeps everything out.
   if ((cause === 'friendly' && e.def.bomb) || sealed(e)) return;
-  e.hp -= amount * damageMultiplier(spec, e.def.targetClass) * facingMultiplier(w, e, spec, from) * (1 - coverProtection(w, e));
+  const dealt = amount * damageMultiplier(spec, e.def.targetClass) * facingMultiplier(w, e, spec, from) * (1 - coverProtection(w, e));
+  w.probe?.(e, spec, Math.min(Math.max(0, e.hp), dealt));
+  e.hp -= dealt;
   e.exposed = Math.max(e.exposed, CONCEALMENT.afterHit);
   if (e.hp <= 0) destroyEnemy(w, e, cause);
   // A hit throws a lock-on off its target (SPEC §7 heavy weapons team).

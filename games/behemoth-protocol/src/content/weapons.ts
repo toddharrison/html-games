@@ -348,6 +348,11 @@ export function withShell(weapon: WeaponDef, shell: ShellType | null): WeaponDef
   return w;
 }
 
+/** Dev tools only (the weapon lab): drops the loaded guns, so a change to a weapon's own fields shows in them. */
+export function forgetLoadedShells(): void {
+  loaded.clear();
+}
+
 /** What fires a hardpoint (SPEC §5.2): one of the three triggers, or Auto (picks its own targets). */
 export type Binding = 'lmb' | 'rmb' | 'space' | 'auto';
 export const BINDINGS: readonly Binding[] = ['lmb', 'rmb', 'space', 'auto'];
@@ -383,13 +388,15 @@ const CANNON_AP: BulletSpec = {
 };
 const CANNON_CANISTER: BulletSpec = {
   kind: 'bullet',
+  // Weapon balance (Dec 2026): a tighter cone reaching farther (spread 0.2, range 120, 6 a pellet,
+  // light ×0.6 before), so it out-shreds HE at close quarters instead of matching it.
   speed: 420,
-  damage: 6,
+  damage: 7,
   tileDamage: 5,
-  range: 120,
-  spread: 0.2,
+  range: 150,
+  spread: 0.14,
   pellets: 10,
-  vs: { infantry: 2, light: 0.6, heavy: 0.15 },
+  vs: { infantry: 2, light: 0.8, heavy: 0.15 },
 };
 
 const CANNON_INCENDIARY: ShellSpec = {
@@ -433,13 +440,14 @@ const TITAN_AP: BulletSpec = {
 };
 const TITAN_CANISTER: BulletSpec = {
   kind: 'bullet',
+  // Tightened with the heavy cannon's (Dec 2026; spread 0.22, range 140, 7 a pellet before).
   speed: 420,
-  damage: 7,
+  damage: 8,
   tileDamage: 6,
-  range: 140,
-  spread: 0.22,
+  range: 170,
+  spread: 0.16,
   pellets: 14,
-  vs: { infantry: 2, light: 0.6, heavy: 0.15 },
+  vs: { infantry: 2, light: 0.8, heavy: 0.15 },
 };
 const TITAN_INCENDIARY: ShellSpec = {
   kind: 'shell',
@@ -457,9 +465,10 @@ const TITAN_INCENDIARY: ShellSpec = {
 /** The siege howitzer's shells (SPEC §6.2). Numbers are provisional. */
 const HOWITZER_HE: ShellSpec = {
   kind: 'shell',
-  // Slow and lobbed: it sails over cover and levels whatever is around the aim point.
-  speed: 210,
-  damage: 55,
+  // Slow and lobbed: it sails over cover and levels whatever is around the aim point. Weapon balance
+  // (Dec 2026): quicker and harder (speed 210, 55 before), so it lands on what it was aimed at.
+  speed: 240,
+  damage: 62,
   blastRadius: 34,
   tileDamage: 150,
   minRange: 70,
@@ -471,7 +480,7 @@ const HOWITZER_HE: ShellSpec = {
 const HOWITZER_INCENDIARY: ShellSpec = {
   kind: 'shell',
   // A firestorm dropped over cover: little blast, and a whole block or stand of trees alight.
-  speed: 210,
+  speed: 240,
   damage: 24,
   blastRadius: 36,
   tileDamage: 15,
@@ -602,19 +611,20 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       lockRadius: 40,
     },
   },
+  // Weapon balance (Dec 2026): it ran dry and overloaded the stock hull (150 t, 16 shells, 3.8 s).
   siegeHowitzer: {
     id: 'siegeHowitzer',
     size: 'L',
-    mass: 150,
+    mass: 140,
     name: 'Siege howitzer',
     short: 'Howitzer',
     blurb: 'Lobbed over cover; levels everything at the cursor.',
     role: 'main',
     category: 'munitions',
-    reload: 3.8,
+    reload: 3.4,
     muzzle: 24,
     traverseDegPerSec: 0,
-    ammo: 16,
+    ammo: 22,
     projectile: HOWITZER_HE,
     shells: { he: HOWITZER_HE, incendiary: HOWITZER_INCENDIARY },
   },
@@ -630,7 +640,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 0.07,
     muzzle: 9,
     traverseDegPerSec: 260,
-    projectile: { kind: 'bullet', speed: 380, damage: 2.4, tileDamage: 2, range: 170, spread: 0.06, vs: { infantry: 1.6, heavy: 0.2 } },
+    // Weapon balance (Dec 2026): reach 170 and ×0.2 on heavy armor before. It shares the cursor with
+    // the main gun, which is mostly on something armored, and did nothing there.
+    projectile: { kind: 'bullet', speed: 380, damage: 2.4, tileDamage: 2, range: 190, spread: 0.06, vs: { infantry: 1.6, heavy: 0.3 } },
   },
   flakCannon: {
     id: 'flakCannon',
@@ -646,13 +658,15 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     traverseDegPerSec: 200,
     projectile: {
       kind: 'shell',
-      // Airburst at the cursor: a spray of fragments that shreds troops and soft vehicles.
+      // Airburst at the cursor: a spray of fragments that shreds troops and soft vehicles. Weapon
+      // balance (Dec 2026): a wider burst reaching farther (7 over 14 to 220 before), so it isn't
+      // the rotary gun's weaker twin: the rotary hoses what's close, the flak bursts over groups.
       speed: 320,
-      damage: 7,
-      blastRadius: 14,
+      damage: 9,
+      blastRadius: 18,
       tileDamage: 6,
       minRange: 25,
-      maxRange: 220,
+      maxRange: 240,
       spread: 0.03,
       vs: { infantry: 1.5, heavy: 0.3 },
     },
@@ -693,17 +707,19 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'Lobs shells onto units behind cover.',
     role: 'auto',
     category: 'munitions',
-    reload: 2.2,
+    // Weapon balance (Dec 2026): it was the weakest M weapon, worse than an empty slot (2.2 s, 30
+    // rounds, 14 over 16 before).
+    reload: 2,
     muzzle: 6,
     traverseDegPerSec: 120,
     autoGroup: 3,
-    ammo: 30,
+    ammo: 40,
     projectile: {
       kind: 'shell',
       // Lobbed: drops on units the direct-fire guns can't see past cover.
       speed: 170,
-      damage: 14,
-      blastRadius: 16,
+      damage: 20,
+      blastRadius: 20,
       tileDamage: 30,
       minRange: 60,
       maxRange: 260,
@@ -730,7 +746,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       speed: 300,
       damage: 2,
       tileDamage: 1,
-      range: 75,
+      // Weapon balance (Dec 2026): 75 before, inside the infantry's rocket range (130), so the
+      // squads that go for the treads fired from where the guns couldn't answer.
+      range: 110,
       spread: 0.09,
       vs: { infantry: 2.5, light: 0.5, heavy: 0.1 },
     },
@@ -812,8 +830,10 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 1.3,
     muzzle: 28,
     traverseDegPerSec: 0,
+    // 16.5 a shot since the user's +10% on laser power (Nov 22, 2026). Weapon balance (Dec 2026):
+    // 50 damage (42 before), when this Gen 2 gun fell short of the heavy cannon.
     power: 16.5,
-    projectile: { kind: 'beam', damage: 42, tileDamage: 45, range: 420, spread: 0.002, ignites: 0.6, vs: { infantry: 0.6, heavy: 1.15 } },
+    projectile: { kind: 'beam', damage: 50, tileDamage: 45, range: 420, spread: 0.002, ignites: 0.6, vs: { infantry: 0.6, heavy: 1.15 } },
   },
   plasmaThrower: {
     id: 'plasmaThrower',
@@ -855,7 +875,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 0.4,
     muzzle: 2,
     traverseDegPerSec: 0,
-    ammo: 12,
+    // Weapon balance (Dec 2026): 12 before. With next to no reload the pod empties fast, and twelve
+    // salvos ran dry early in a battle: a big burst, then nothing.
+    ammo: 18,
     // A quick ripple: the pod empties in about half a second, missiles fanning out to their targets.
     salvo: { count: 8, interval: 0.06 },
     projectile: {
@@ -884,7 +906,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     // swept mine in the hull's path (`EMP.mineAhead`).
     role: 'auto',
     category: 'energy',
-    reload: 9,
+    // Weapon balance (Dec 2026): 9 s before. A quicker cycle kills more mines in the hull's path and
+    // catches more vehicles; a longer stun (5 s) was tried and measured no better.
+    reload: 7,
     muzzle: 0,
     traverseDegPerSec: 0,
     autoGroup: 4,
@@ -907,11 +931,13 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     traverseDegPerSec: 200,
     autoGroup: 1,
     ammo: 250,
+    // Weapon balance (Dec 2026): reach 90 and 1.6 a lick before. It rarely reached anything:
+    // troops with rockets stand off at 130.
     projectile: {
       kind: 'flame',
-      damage: 1.6,
+      damage: 1.8,
       tileDamage: 1,
-      range: 90,
+      range: 115,
       cone: 0.2,
       spread: 0,
       burn: { dps: 5, duration: 3 },
@@ -927,12 +953,13 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blurb: 'A slug through every unit in a line; ignores armor.',
     role: 'main',
     category: 'energy',
-    reload: 2.6,
+    reload: 2.3,
     muzzle: 30,
     traverseDegPerSec: 0,
     power: 24,
-    // Through the front armor as if it weren't there; best on heavy armor, wasted on troops.
-    projectile: { kind: 'rail', damage: 70, tileDamage: 60, range: 440, spread: 0.002, falloff: 0.8, wallLoss: 0.55, penetration: 1, vs: { infantry: 0.5, heavy: 1.3 } },
+    // Through the front armor as if it weren't there; best on heavy armor, wasted on troops. Weapon
+    // balance (Dec 2026): 70 a slug every 2.6 s before, when the heavy cannon's AP out-hit it on armor.
+    projectile: { kind: 'rail', damage: 90, tileDamage: 60, range: 440, spread: 0.002, falloff: 0.8, wallLoss: 0.55, penetration: 1, vs: { infantry: 0.5, heavy: 1.3 } },
   },
   ballisticMissile: {
     id: 'ballisticMissile',
@@ -946,7 +973,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 6,
     muzzle: 4,
     traverseDegPerSec: 0,
-    ammo: 6,
+    // Weapon balance (Dec 2026): 6 before; the turret sat idle for most of a battle once they were gone.
+    ammo: 9,
     projectile: BALLISTIC,
   },
   // Built into the trailer's missile erector (content/trailer.ts), not sold on its own. Its mass is the module's.
@@ -975,7 +1003,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     muzzle: 26,
     traverseDegPerSec: 0,
     power: 18,
-    projectile: { kind: 'arc', damage: 28, tileDamage: 10, range: 240, spread: 0.01, jumps: 4, jumpRange: 70, falloff: 0.75, vs: { infantry: 1.3, heavy: 0.7 } },
+    // Weapon balance (Dec 2026): 28 a bolt before.
+    projectile: { kind: 'arc', damage: 32, tileDamage: 10, range: 240, spread: 0.01, jumps: 4, jumpRange: 70, falloff: 0.75, vs: { infantry: 1.3, heavy: 0.7 } },
   },
   // The railgun's smaller sibling: quicker, cheaper on power, through a unit or two rather than a column.
   coilgun: {
@@ -992,7 +1021,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     traverseDegPerSec: 200,
     // 12 a shot and a reach of 289 since Nov 2026 (the user's cut: 6 and 340 before).
     power: 12,
-    projectile: { kind: 'rail', damage: 22, tileDamage: 15, range: 289, spread: 0.006, falloff: 0.6, wallLoss: 0.3, penetration: 0.6, vs: { infantry: 0.6, heavy: 1.1 } },
+    // Weapon balance (Dec 2026): 22 a slug and ×1 on light vehicles before, when it was the best M
+    // weapon against everything but troops; now it's the M slot's armor-breaker.
+    projectile: { kind: 'rail', damage: 20, tileDamage: 15, range: 289, spread: 0.006, falloff: 0.6, wallLoss: 0.3, penetration: 0.6, vs: { infantry: 0.6, light: 0.75, heavy: 1.1 } },
   },
   // The arc projector's small, automatic cousin: short leaps through troops close to the hull.
   teslaCoil: {
@@ -1009,7 +1040,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     traverseDegPerSec: 360,
     autoGroup: 1,
     power: 3,
-    projectile: { kind: 'arc', damage: 6, tileDamage: 2, range: 90, spread: 0.01, jumps: 2, jumpRange: 45, falloff: 0.7, vs: { infantry: 1.4, heavy: 0.3 } },
+    // Weapon balance (Dec 2026): reach 90 before, inside the infantry's rockets.
+    projectile: { kind: 'arc', damage: 6, tileDamage: 2, range: 115, spread: 0.01, jumps: 2, jumpRange: 45, falloff: 0.7, vs: { infantry: 1.4, heavy: 0.3 } },
   },
   rocketArtillery: {
     id: 'rocketArtillery',
@@ -1017,29 +1049,32 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     mass: 55,
     name: 'Rocket artillery',
     short: 'Rkt arty',
-    blurb: 'Twelve rockets carpet the ground around the cursor.',
+    blurb: 'Ten rockets carpet the ground around the cursor.',
     role: 'missile',
     category: 'munitions',
-    reload: 8,
+    // Weapon balance (Dec 2026): twelve rockets of 9 over 12, scattered 32, every 8 s, 10 salvos,
+    // ×0.4 on heavy armor before: it hardly killed anything. Now fewer, bigger rockets on a tighter
+    // carpet that breaks up dug-in positions; still poor on anything quick.
+    reload: 6,
     muzzle: 4,
     traverseDegPerSec: 0,
-    ammo: 10,
-    // A ripple about a second long; a salvo is one shot of ammo.
-    salvo: { count: 12, interval: 0.07 },
+    ammo: 12,
+    // A ripple under a second long; a salvo is one shot of ammo.
+    salvo: { count: 10, interval: 0.07 },
     projectile: {
       kind: 'shell',
       // Unguided, over cover, each landing somewhere in the zone: a carpet, not a precise strike.
-      speed: 230,
-      damage: 9,
-      blastRadius: 12,
+      speed: 260,
+      damage: 18,
+      blastRadius: 15,
       tileDamage: 25,
       minRange: 80,
       maxRange: 360,
       spread: 0,
       lobbed: true,
-      scatter: 32,
+      scatter: 22,
       look: 'rocket',
-      vs: { infantry: 1.3, heavy: 0.4 },
+      vs: { infantry: 1.3, heavy: 0.7 },
     },
   },
   thermobaric: {
@@ -1054,7 +1089,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 2.4,
     muzzle: 9,
     traverseDegPerSec: 160,
-    ammo: 18,
+    // Weapon balance (Dec 2026): 18 before; it ran dry in nearly every battle.
+    ammo: 22,
     projectile: {
       kind: 'shell',
       speed: 190,

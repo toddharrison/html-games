@@ -16,7 +16,8 @@
     "playtest": "node scripts/playtest.mjs",
     "audit:text": "node scripts/text-audit.mjs",
     "bench": "node scripts/bench.mjs",
-    "bench:sound": "node scripts/bench-sound.mjs"
+    "bench:sound": "node scripts/bench-sound.mjs",
+    "lab": "node scripts/weapon-lab.mjs"
   },
   "dependencies": {
     "phaser": "^4.2.1"

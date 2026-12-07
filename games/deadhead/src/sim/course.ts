@@ -3,6 +3,7 @@
 // load. What the course slip shows comes from here.
 
 import { BURNS, DOCKING_DS, FULL_HOLD_SLOWER_PERCENT, FUEL_UNIT, type Burn } from '../content/economy.ts';
+import type { Good } from '../content/goods.ts';
 import { type ClassData } from '../content/ships/classes.ts';
 import { MAIL } from '../content/mail.ts';
 import { AUTOPILOT_EXTRA_PERCENT, DAY, HOUR } from '../content/tuning.ts';
@@ -129,7 +130,12 @@ export function shipClass(s: GameState): ClassData {
   return statsOf(s);
 }
 
-/** Tons aboard. */
+/** Does her hold take this good (SPEC 8.9.1)? Any, but a tanker's casks only her own (fuel and ice), and no sacks. */
+export function holdTakes(s: GameState, good: Good | 'mail'): boolean {
+  const own = shipClass(s).carries;
+  return !own || (good !== 'mail' && own.includes(good));
+}
+
 /** Tons in the hold: the cargo's, and the mail's (SPEC 7.6: a part-ton of sacks takes the ton's room). */
 export function cargoTons(s: GameState): number {
   return s.ship.cargo.reduce((n, l) => n + l.tons, 0) + mailTons(s.ship.mail.reduce((n, b) => n + b.n, 0));

@@ -12,6 +12,7 @@ import { GOOD_INDEX, market, marketDay, priceFactor } from '../src/sim/market.ts
 import { forgetGames, newGame } from '../src/sim/newGame.ts';
 import { STREAMS } from '../src/sim/rng.ts';
 import { decodeSave, encodeSave } from '../src/sim/save.ts';
+import { heldForHer } from '../src/sim/sector/present.ts';
 import type { GameState } from '../src/sim/state.ts';
 
 /** Days of the markets and the fleet alone, as the calendar runs them. */
@@ -49,7 +50,7 @@ describe('the fleet: hulls (SPEC 6.9.1)', () => {
       expect(hullMaster(s, h).length).toBeGreaterThan(2);
     }
     expect(noted.some((h) => h.note === s.ship.note)).toBe(false);
-    for (const o of [sec.others.whippet, sec.others.bullock]) if (o) expect(noted.some((h) => h.note === o.ship)).toBe(false);
+    for (const id of heldForHer(sec)) expect(noted.some((h) => h.note === id)).toBe(false);
   });
 
   it('a tramp has a name of her own from the sector\'s tables, and a master', () => {
@@ -85,7 +86,7 @@ describe('the fleet: a voyage (SPEC 6.9.2)', () => {
     const pairs = s.markets.flatMap((a) => s.markets.filter((b) => b.place > a.place).map((b) => [a.place, b.place] as const));
     let seen = 0;
     for (const [a, b] of pairs) {
-      for (const cls of ['whippet', 'dray', 'bullock'] as const) {
+      for (const cls of FLEET.tramps) {
         const way = passage(sec, cls, a, b, true);
         if (!way) continue;
         seen++;
@@ -234,11 +235,14 @@ describe('the fleet: hulls come and go (SPEC 6.9.3)', () => {
   it('a hull is fitted out where a load would pay one well', () => {
     const s = newGame('fleet-1');
     s.fleet = [];
-    const before = s.markets.filter((m) => (['whippet', 'dray', 'bullock'] as const).some((c) => (prospect(s, c, m.place)?.perDay ?? 0) >= FLEET.cost[c] * FLEET.fitOutTimes)).length;
+    const before = s.markets.filter((m) => FLEET.tramps.some((c) => (prospect(s, c, m.place)?.perDay ?? 0) >= FLEET.cost[c] * FLEET.fitOutTimes)).length;
     expect(before).toBeGreaterThan(0);
+    // And a tug for each port with a yard (SPEC 8.9.1): its tender.
+    const yards = s.markets.filter((m) => s.sector.ports.find((p) => p.place === m.place)?.yard).length;
     fleetMonth(s);
-    expect(s.fleet.length).toBe(before);
-    expect(s.shipping.filter((m) => m.kind === 'fitted' && m.t === s.time).length).toBe(before);
+    expect(s.fleet.filter((h) => h.cls !== 'mule').length).toBe(before);
+    expect(s.fleet.filter((h) => h.cls === 'mule').length).toBe(yards);
+    expect(s.shipping.filter((m) => m.kind === 'fitted' && m.t === s.time).length).toBe(before + yards);
   });
 
   it('with no hulls a port over a lane goes without: the lanes carry nothing by themselves', () => {

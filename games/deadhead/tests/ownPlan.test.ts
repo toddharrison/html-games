@@ -2,7 +2,7 @@
 // come from it in proportion to her class's as drawn. A hull as drawn has her class's numbers exactly.
 
 import { describe, expect, it } from 'vitest';
-import { CLASSES } from '../src/content/ships/classes.ts';
+import { CLASSES, TRADE_CLASSES, type TradeClass } from '../src/content/ships/classes.ts';
 import type { DeckPlanData } from '../src/content/ships/format.ts';
 import { shipClass } from '../src/sim/course.ts';
 import { newGame } from '../src/sim/newGame.ts';
@@ -13,15 +13,15 @@ import { PINS } from '../src/tools/pins.ts';
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-function inA(cls: 'dray' | 'whippet' | 'bullock'): GameState {
-  const setup = presetSetup(PINS.bothClasses);
+function inA(cls: TradeClass): GameState {
+  const setup = presetSetup(PINS.everyClass);
   setup.applicant.shipClass = cls;
   return newGame(setup);
 }
 
 describe('her own plan (SPEC 8.12)', () => {
   it('a new hull carries her class\'s plan as her own, and her numbers are the class\'s exactly', { timeout: 30_000 }, () => {
-    for (const cls of ['dray', 'whippet', 'bullock'] as const) {
+    for (const cls of TRADE_CLASSES) {
       const s = inA(cls);
       expect(s.ship.plan).toBe(cls);
       expect(s.ship.decks).toEqual({ ...PLANS[cls] });

@@ -9,7 +9,7 @@
  * is `visual` km off. Made out (not "unknown") at `knownPercent` of the range she was seen at.
  */
 export const SEEN = {
-  at: { cutter: 160, whippet: 110, dray: 140, bullock: 200 },
+  at: { cutter: 160, whippet: 110, dray: 140, bullock: 200, sumpter: 180, hackney: 150, tun: 190, mule: 120 },
   perPiloting: 10,
   visual: 15,
   knownPercent: 50,
@@ -23,7 +23,7 @@ export const SEEN = {
 export const SPEED = {
   ours: 11000,
   overburn: 25,
-  of: { cutter: 160, whippet: 150, dray: 110, bullock: 80 },
+  of: { cutter: 160, whippet: 150, dray: 110, bullock: 80, sumpter: 95, hackney: 130, tun: 78, mule: 110 },
   eye: 250,
   lateHours: 1,
 } as const;

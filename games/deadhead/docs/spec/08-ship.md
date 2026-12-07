@@ -148,8 +148,23 @@ Each is a full deck plan, checked as the first three are (8.12). **Every class h
 | **Palfrey** | government | A dispatch boat and official yacht: a stateroom, the government's own mail. *Drawn 2026-12-06 (a teardrop, widest at the shoulders behind a round bow and narrowing to one bell; the stateroom has the bow, the bridge is behind it; `docs/ships.md`).* | 1 | 12 t | 6 | 1.5 |
 
 - **The history builds them for causes** (5.2.2): a yard builds what its port's trade asked for (tonnage on long lanes a Sumpter or a Bullock, people moving a Hackney, fuel short or a way station to feed a Tun, hulls lost adrift a Mule); a government builds cutters by its navy and its smuggling, Mastiffs in a war or under threat, and keeps a Palfrey at its capital.
+- **The commercial four are built so** (item 7, 2026-12-06; `sim/sector/ships.ts` `classAsked`, numbers in `content/sector.ts` `SHIPS`, all *(tuning)*). When a port orders a merchant hull the class is drawn by weight, and a class that is there for a cause cites it in the chronicle's entry beside the yard's:
+
+  | Class | Weight | Asked for where | The cause cited |
+  |---|---|---|---|
+  | Dray | 40 | Always | The port's own (a company, a boom, its newest works) |
+  | Whippet | 24 | Always | The same |
+  | Bullock | 10, or 16 on a long lane | Always; more where a charted lane of 15 days or more leaves the port's system | That lane's charting |
+  | Sumpter | 26 | Only on such a lane | That lane's charting |
+  | Tun | 18 | A refinery or an ice works anywhere in the port's system (the works are small places that order no ships), or the port is a depot; and no Tun afloat there | The works' founding, or the depot's |
+  | Hackney | 16 | The place is crowded, or is a living government's capital; and no Hackney afloat there | The crowding, or the government's founding |
+  | Mule | 40 | A hull was lost by accident in the yard's system or one lane from it in the last 12 years, and the yard has no Mule | That loss. She lies at her yard, not the port that ordered |
+
+  Measured over 20 sectors, hulls of note afloat a sector: Dray 9.7, Whippet 5.3, Sumpter 3.2, Tun 2.4, Mule 2.4, Hackney 2.3, Bullock 2.2 (before, with three classes: Dray 11.7, Whippet 7.3, Bullock 6.0).
 - **The fleet carries by class** (6.9.1): a Tun only fuel and ice, a Hackney the fares and the mail first, a Mule tows.
-- **She may own any of them.** The commercial four are on lenders' lots as the first three are (8.11). A cutter, a Mastiff, or a Palfrey comes to a lot as **surplus**: decommissioned by its government for a cause in the chronicle (a peace, a debt, her years), guns and magazine stripped, the hardpoints empty until M6. Such a hull is remembered: patrols of the government that sold her know the silhouette.
+- **A Tun's hold takes only fuel and ice, hers too** (`ClassData.carries`, `sim/course.ts` `holdTakes`): the market, the job board, a fence, a creditor's job, an event's cargo, a wreck's, and the first job each leave out what her casks can't hold (*tanks only*), and she takes no mail sacks. Her casks show how full she is, each with a sight glass, filling one after another (`render/supplies.ts`).
+- **On the form** (4.5): all seven trade classes, each *if a lender has one*: the sector isn't made until she signs, so where no lender holds a hull of the class she asked for, the lender offers the Dray (as built for the Whippet and the Bullock; nothing yet says so, KNOWN.md). *Provisional:* the four new ones are open from the first run; the Bullock stays behind its unlock (16.2). The hull's price on the form is still one number for every class (Q77).
+- **She may own any of them.** The commercial four are on lenders' lots as the first three are (8.11; built, item 7: `Sector.others` holds one of each class a lender can offer, found as the Dray's is, and those hulls stay out of the fleet). A cutter, a Mastiff, or a Palfrey comes to a lot as **surplus**: decommissioned by its government for a cause in the chronicle (a peace, a debt, her years), guns and magazine stripped, the hardpoints empty until M6. Such a hull is remembered: patrols of the government that sold her know the silhouette.
 - **Pirates have no class of their own:** a band flies what it took (6.9.7).
 - **The colony ship** stays a name in the chronicle until derelicts (M7): she is too big for 8.1's screen rule.
 - A ship alongside is drawn from her class's plan (today one shape for all: `render/berth.ts`).

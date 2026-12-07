@@ -66,6 +66,7 @@ export const TRADE: Record<string, string> = {
   'why.badHours': 'Between an hour and a week.',
   'why.noJob': 'That slip is gone.',
   'why.holdFull': 'Not enough room in the hold.',
+  'why.tanksOnly': 'Her tanks take fuel and ice, and nothing else.',
   'why.noBerth': 'No berth free.',
   'why.noLender': 'Payments go in at a dock office or a lender\'s desk, in port.',
   'why.badSum': 'Not a sum that can be paid.',

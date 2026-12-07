@@ -12,7 +12,7 @@ import { GOODS, type Good } from '../content/goods.ts';
 import { AUTHORITY, LAW, OFFENCES, type Offence } from '../content/law.ts';
 import { moment } from './moments.ts';
 import { DAY } from '../content/tuning.ts';
-import { cargoTons, shipClass } from './course.ts';
+import { cargoTons, holdTakes, shipClass } from './course.ts';
 import { addLog } from './log.ts';
 import { clamp } from './math.ts';
 import { GOOD_INDEX, lawAt, market, priceFactor } from './market.ts';
@@ -289,6 +289,7 @@ export function fenceRefused(s: GameState, side: 'buy' | 'sell', good: Good, ton
   const m = market(s, s.ship.docked!)!;
   const i = GOOD_INDEX[good];
   if (side === 'sell' && tons > ownTons(s, good)) return 'why.badSum';
+  if (side === 'buy' && !holdTakes(s, good)) return 'why.tanksOnly';
   if (side === 'buy' && cargoTons(s) + tons > shipClass(s).hold) return 'why.holdFull';
   const sum = fenceDeal(s, m, i, side, tons);
   if (!sum) return side === 'buy' ? 'why.notSold' : 'why.noBuyer';

@@ -11,9 +11,10 @@ import { market, marketDay } from '../src/sim/market.ts';
 import { newGame } from '../src/sim/newGame.ts';
 import { bands, dangerMoney, raidDay } from '../src/sim/raids.ts';
 import type { GameState, Raid } from '../src/sim/state.ts';
+import { PINS } from '../src/tools/pins.ts';
 
-/** A sector with three bands in it; made once, copied for each test. */
-const SEED = 'bot-5';
+/** A sector with bands in it and a government's port in their waters; made once, copied for each test. */
+const SEED = PINS.bands;
 let made: string | null = null;
 const game = (): GameState => {
   made ??= JSON.stringify(newGame(SEED));
@@ -28,7 +29,7 @@ afterEach(() => {
 /** Raids every day, and they go one way. */
 function sure(how: 'robbed' | 'taken' | 'cutter'): void {
   RAIDS.perHull = 100;
-  RAIDS.outruns = { whippet: 0, dray: 0, bullock: 0 };
+  RAIDS.outruns = { whippet: 0, dray: 0, bullock: 0, sumpter: 0, hackney: 0, tun: 0, mule: 0 };
   RAIDS.cutterPerStrict = how === 'cutter' ? 1000 : 0;
   RAIDS.takenOneIn = how === 'taken' ? 1 : 1_000_000;
 }

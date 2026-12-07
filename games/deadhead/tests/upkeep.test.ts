@@ -23,6 +23,7 @@ import { yardQuote } from '../src/sim/yard.ts';
 import { goAshore, quietShip } from './helpers.ts';
 import { shortOfCash } from '../src/sim/money.ts';
 import { PINS } from '../src/tools/pins.ts';
+import { TRADE_CLASSES } from '../src/content/ships/classes.ts';
 
 const plan = getPlan('dray');
 
@@ -406,9 +407,9 @@ describe('yards and spares (SPEC 8.10)', () => {
 });
 
 describe('the other classes (SPEC 8.9)', () => {
-  it('a Whippet and a Bullock start where the sector has them in a lender\'s hands; otherwise the Dray', () => {
-    for (const cls of ['whippet', 'bullock'] as const) {
-      const setup = presetSetup(PINS.bothClasses);
+  it('each other class starts where the sector has one in a lender\'s hands; otherwise the Dray', () => {
+    for (const cls of TRADE_CLASSES) {
+      const setup = presetSetup(PINS.everyClass);
       setup.applicant.shipClass = cls;
       const s = newGame(setup);
       expect(s.ship.plan).toBe(cls);

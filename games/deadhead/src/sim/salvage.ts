@@ -10,7 +10,7 @@ import { GOODS, INDUSTRIES, type Good } from '../content/goods.ts';
 import { FUEL_UNIT } from '../content/economy.ts';
 import { HOUR } from '../content/tuning.ts';
 import { EDGES } from '../content/start.ts';
-import { cargoTons, shipClass } from './course.ts';
+import { cargoTons, holdTakes, shipClass } from './course.ts';
 import { eventById, fire } from './events.ts';
 import { addCharge } from './law.ts';
 import { learn } from './learned.ts';
@@ -105,6 +105,7 @@ function cargoOf(s: GameState, ship: number): Good | null {
   const sec = s.sector;
   const sh = sec.ships[ship]!;
   if (sh.cls === 'cutter') return 'arms';
+  if (sh.cls === 'tun') return 'fuel';
   if (sh.cls === 'colony') return 'machinery';
   // Where she worked from: her owner's base or home, else her yard.
   const owner = sh.owner;
@@ -139,7 +140,7 @@ export function strip(s: GameState, ship: number, share: number, goods: boolean)
   const spares = Math.floor((y.spares * share) / 100);
   s.ship.spares.salvaged += spares;
   let tons = 0;
-  if (goods && y.good) {
+  if (goods && y.good && holdTakes(s, y.good)) {
     tons = Math.min(shipClass(s).hold - cargoTons(s), Math.floor((y.tons * share) / 100));
     if (tons > 0) s.ship.cargo.push({ good: y.good, tons, job: -1, cost: 0 });
   }

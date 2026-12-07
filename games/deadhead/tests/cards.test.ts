@@ -486,11 +486,11 @@ describe('a sitting (SPEC 7.7)', () => {
 });
 
 describe('where gaming is against the law (SPEC 7.7)', () => {
-  /** A game with her berthed at a port whose government has shut the card tables (the scenes' seed had two such). */
+  /** A game with her berthed at a port whose government has shut the card tables: the start, on the pin for it. */
   const dry = (money = 5000): GameState => {
-    const s = game(money);
-    const place = s.sector.places.find((p) => gamingBanned(s, p.id) && portOf(s, p.id)!.size >= 1)!;
-    s.ship.docked = place.id;
+    const s = newGame(PINS.banned);
+    s.money = money;
+    expect(gamingBanned(s, s.ship.docked!)).toBe(true);
     return s;
   };
   /** An informer in a chair every day, the watch at the hand numbered `at` of her day; or never one. */
@@ -526,7 +526,7 @@ describe('where gaming is against the law (SPEC 7.7)', () => {
   const charges = (s: GameState) => s.sheets.flatMap((x) => x.charges).map((c) => c.offence).sort();
 
   it('is by the government\'s law on the card tables as it stands, where its authority holds', () => {
-    const s = game();
+    const s = dry();
     let banned = 0;
     let lawful = 0;
     for (const g of s.sector.polities) {

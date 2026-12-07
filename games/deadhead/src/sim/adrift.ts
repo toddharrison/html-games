@@ -17,6 +17,7 @@ import { creditName } from './credit.ts';
 import { CREDIT } from '../content/credit.ts';
 import { chance } from './rng.ts';
 import type { GameState } from './state.ts';
+import { hullMaster, hullName, hullOf, tugFor } from './fleet.ts';
 import { driveThrust, perf } from './upkeep.ts';
 import { inField } from './terrain.ts';
 
@@ -85,7 +86,8 @@ export function adriftStep(s: GameState, dt: number): void {
     f.stage = 'dock';
     f.stageLeft = DOCKING_DS;
     s.alerts = s.alerts.filter((x) => x.kind !== 'adrift');
-    addLog(s, 'log.towed', { place: `#l${a.to}` });
+    const tug = a.tug === undefined ? null : hullOf(s, a.tug);
+    addLog(s, tug ? 'log.towedBy' : 'log.towed', { place: `#l${a.to}`, ship: tug ? hullName(s, tug) : '' });
     return;
   }
   if (a.tow < 0 && driveThrust(s) > 0) {
@@ -115,7 +117,15 @@ export function callTow(s: GameState, percent: number): void {
   a.tow = s.time + (ADRIFT.hours + Math.ceil(hoursToNearer(s) / 2)) * HOUR;
   s.tally.tows++;
   s.alerts = s.alerts.filter((x) => x.kind !== 'adrift');
-  addLog(s, 'log.towCalled', { fee: a.fee, place: `#l${a.to}` });
+  // The tow she calls is a yard's tug (SPEC 8.9.1): the nearest Mule in her berth, out of it until she is back.
+  // A passing ship's tow is the passing ship's.
+  const tug = percent >= 100 ? tugFor(s, a.to) : null;
+  delete a.tug;
+  if (tug) {
+    a.tug = tug.id;
+    tug.out = a.tow + hoursToNearer(s) * HOUR;
+    addLog(s, 'log.towCalledTug', { fee: a.fee, place: `#l${a.to}`, ship: hullName(s, tug), master: hullMaster(s, tug), from: `#l${tug.at}` });
+  } else addLog(s, 'log.towCalled', { fee: a.fee, place: `#l${a.to}` });
   if (a.fee > s.money && !a.offered) {
     a.offered = true;
     shortOfCash(s, 'tow', a.fee - s.money);

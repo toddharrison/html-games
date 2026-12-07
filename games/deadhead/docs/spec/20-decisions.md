@@ -2,6 +2,18 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-06: made while building the commercial four (item 7; provisional, confirm with the user)
+
+| Decision | SPEC |
+|---|---|
+| **A yard builds a class by weight, and a class there for a cause cites it:** a Sumpter and more Bullocks on a charted lane of 15 days or more, a Tun where fuel or ice is made in the system or the port is a depot, a Hackney at a crowded place or a capital, a Mule where a hull was lost by accident within a lane of the yard in 12 years; one Tun and one Hackney to a port, one Mule to a yard | 8.9.1 |
+| A Tun is asked for by works **anywhere in the port's system**, not only at the port (as first written, ten sectors built seven Tuns: the works are outposts that order no ships) | 8.9.1 |
+| **A Tun's hold takes only fuel and ice, for her captain too**, everywhere cargo comes aboard (market, board, fence, a creditor's job, events, wrecks, the first job); no mail sacks | 8.9.1 |
+| **A Hackney's fares come from the mail's rate** between two ports (people travel where letters do), 40 marks a fare a day, fares before freight; nothing new rolled | 6.9.1 |
+| **Every port with a yard has a Mule:** the chronicle's, else a tramp tender. She never trades; she is the named tow. The tow's hours and fee stay as they were until distress calls | 6.9.1, 8.8, Q78 |
+| The four new classes are **open on the form from the first run**; the Bullock stays locked. The form's price for the hull is still one number for every class | 4.5, Q77 |
+| Seeds for the new situations are pins with rules (`everyClass`, `bands`, `border`, `customs`, `smugglerLeaves`, `smugglerRuns`); the six class scenes play on `everyClass` | 17.6 |
+
 ## 2026-12-06: the design pass for more ships and refits (the user: "follow your recommendations, add the tug too")
 
 | Decision | SPEC |

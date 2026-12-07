@@ -42,7 +42,7 @@ Before a run the player fills in **the lender's application**: a detailed form, 
 | Part of the form | Options (preset value first where it matters) |
 |---|---|
 | **Applicant** | Captain's first and last names, apart (either blank, the port names it); background (SPEC 11.4) |
-| **The ship** | The name she will carry; her class, from those unlocked (SPEC 16.2). A part of its own, apart from the applicant (the user, 2026-12-01) |
+| **The ship** | The name she will carry; her class, from those unlocked (SPEC 16.2): Dray, Whippet, Sumpter, Hackney, Tun, Mule, and the Bullock once it is unlocked (8.9.1; the four new ones open from the first run, provisional). A class other than the Dray is hers if a lender in the sector holds one; else the Dray. A part of its own, apart from the applicant (the user, 2026-12-01) |
 | **Sector** | Seed (random, shown, typeable); size (small 4–5 systems, standard 5–8, large 8–10); how settled (sparse, standard, crowded); length of history (100, 200, or 300 years; longer takes longer to generate); temper of its history (peaceful, mixed, war-torn); state at the start (as history left it, at peace, at war: SPEC 5.9) |
 | **Terms** | Mortgage (none, half, full, crushing); interest; starting cash; repossession on or off; freight rates (lean, fair, generous); further credit (allowed, none: built); other creditors' rates (kind, as they come, hard: built, SPEC 7.3.1) |
 | **Law** | How strict and how corrupt governments tend to be (each: lax, as generated, harsh); how fast charges travel |

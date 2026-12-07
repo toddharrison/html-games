@@ -3,12 +3,24 @@
 The user, 2026-12-04: *"it needs to be a real living system. things happen without the player that affect the sector. mail delivery, cargo, piracy, wars."* Pillar 2.5 already rules out a world that waits for the player. Until M5L, trade between ports was a share of the gap moved each day (6.4), the mail a share of each pigeonhole, and other ships dice rolled near her. From M5L **every ton that moves between ports is in a hull that exists**, and what happens to that hull happens to the sector. Built in items (TODO, M5L); numbers are *(tuning)*; `content/fleet.ts`.
 
 ## 6.9.1 Hulls
-A hull is a working ship: a name, a class (Whippet, Dray, Bullock: the captain's own three), a master, a home port, a hold of real lots, and a place: at a berth, or on a course with a day she is due. `GameState.fleet`, in ID order; `sim/fleet.ts`; rolls on the `fleet` stream. *Built (item 1).*
+A hull is a working ship: a name, a class (the seven trade classes of 8.9 and 8.9.1: Whippet, Dray, Bullock, Sumpter, Hackney, Tun, Mule), a master, a home port, a hold of real lots, and a place: at a berth, or on a course with a day she is due. `GameState.fleet`, in ID order; `sim/fleet.ts`; rolls on the `fleet` stream. *Built (item 1).*
 
 | Who | From |
 |---|---|
 | **Ships of note** | The chronicle's freighters afloat (`Sector.ships`): they work as themselves, their names and masters read from the chronicle. Not hers, and not the hulls a lender holds for sale (the form's other classes). One the chronicle loses leaves the fleet |
-| **Tramps** | Hulls the chronicle never wrote down, fitted out where the trade wants carrying (6.9.3): a name from the sector's own tables (for someone of the master's, not the master), a master with a name and no more, a home port |
+| **Tramps** | Hulls the chronicle never wrote down, fitted out where the trade wants carrying (6.9.3): a name from the sector's own tables (for someone of the master's, not the master), a master with a name and no more, a home port. A tramp is a Whippet, a Dray, a Bullock, a Sumpter, a Hackney, or a Tun, whichever would clear most there |
+| **Yard tugs** | A Mule at every port with a yard: the chronicle's own where a yard built one (8.9.1), else a tramp tender fitted out there. She carries nothing and lies in her berth until a hull adrift calls (below) |
+
+**By class** (item 7 of the ships' checklist, 2026-12-06; numbers in `content/fleet.ts`, all *(tuning)*):
+
+| Class | What she does in the fleet |
+|---|---|
+| Whippet, Dray, Bullock, Sumpter | Carry any good for freight (6.9.2) |
+| **Tun** | Only fuel and ice (`ClassData.carries`): she weighs no other gap and takes no other lot |
+| **Hackney** | A packet: **fares first.** Between two ports she takes up to her berths less a crew of 4 in passengers, as many as the mail between those ports says travel (the pair's sacks a week over 100, less the fares already under way in another packet), at 40 marks a fare a day of the way, with the sacks waiting for that port at the post's rate; freight fills her small hold after. With no freight worth sending she sails on fares alone where the way is open |
+| **Mule** | Never trades (no load, no ballast leg, no month's purse to fail on). **The tow:** when a hull adrift calls (8.8), the nearest Mule in her berth by the route's hours puts out (the lowest id on a tie); she is away from her harbour's board until the tow is home. *Provisional:* the tow's hours and fee are 8.8's as they were, not the Mule's real passage (6.9.10 settles that with distress calls) |
+
+Costs a day: Whippet 90, Dray 150, Hackney 170, Sumpter 200, Tun 210, Bullock 260; a tug's keep is her yard's. Days alongside: one, and two for a Bullock, a Sumpter, or a Tun. Measured over 10 sectors, 60 days of play, a sector: 133 hulls (Whippet 72, Dray 27, Hackney 13, Mule 10 of which 9 are tenders, Sumpter 6, Bullock 4, Tun under 1), 4,036 t landed (before: 103 hulls, 3,807 t), 73 packet sailings with fares at 9 fares each. **Tuns are scarce in play** (the chronicle's only; no tramp Tun was fitted out in the ten, since fuel and ice alone seldom clear her costs): a number to look at when the user asks.
 
 A band's raiders and a government's cutters work on these hulls (6.9.7); they aren't yet hulls themselves.
 
@@ -24,7 +36,7 @@ A master carries for shippers and is paid **freight**, as the captain is on the 
 | Shut ports | An embargo, a war, or a blockade (5.9) shuts a pair of ports to her unless she is a runner (one hull in six, by her number) |
 | Sail | The lots come out of the port's stock when she casts off. Where she is on the way is real: a lane or a system, and a share of that stretch done (`hullWhere`) |
 | Arrive | The lots go into the market's stock (the price steps down), the freight into her purse, the movement onto the harbours' boards (`GameState.shipping`, the last 400). She lies a day, a Bullock two |
-| Money | A purse by the month: freight, less fuel, fees, and running costs a day (Whippet 90, Dray 150, Bullock 260) |
+| Money | A purse by the month: freight and fares, less fuel, fees, and running costs a day (by class, 6.9.1) |
 
 **Her bunkers** are paid for at the port's price but don't come out of its stock (Q70): the works that make a sector's fuel were sized before there was a fleet to burn it, and a fleet of a hundred burns more than a sector makes.
 

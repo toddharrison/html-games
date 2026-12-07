@@ -12,7 +12,7 @@ import { newGame } from '../src/sim/newGame.ts';
 import { getPlan, PLANS, planOf } from '../src/sim/plans.ts';
 import { hoverText } from '../src/ui/targets.ts';
 
-const full: Supplies = { fuel: 1, reserve: 0.1, rations: 1, spares: [], racks: 8, medical: 1 };
+const full: Supplies = { fuel: 1, reserve: 0.1, rations: 1, spares: [], racks: 8, medical: 1, casks: 0 };
 const items = (m: Map<number, Stock>, f: number) => (m.get(f) as { items: (string | null)[] }).items;
 const count = (m: Map<number, Stock>, holds: 'rations' | 'spares', plan = getPlan('dray')) =>
   fittings(plan)

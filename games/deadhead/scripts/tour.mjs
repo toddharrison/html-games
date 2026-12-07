@@ -301,7 +301,7 @@ const SECTIONS = [
     run: async () => {
       await at(0, 11, 3, false);
       await shot('slip-start');
-      await at(0, 11, 3);
+      await at(0, 11, 2);
       await shot('slip-helm-menu');
       await menu('Take the helm');
       await waitFast('window.deadhead.state().first.slip.done[0]', 30000);
@@ -565,7 +565,7 @@ const SECTIONS = [
       await b.evaluate("document.querySelector('.course-slip button.sign')?.click()");
       await sleep(200);
       await b.evaluate("document.querySelector('.map-panel button.close')?.click()");
-      await at(0, 11, 3);
+      await at(0, 11, 2);
       await menu('Cast off');
       await waitFast('window.deadhead.state().flight !== null', 60000);
       await b.waitFor("!document.querySelector('.overlay.planner').hidden", 10000);
@@ -667,8 +667,8 @@ const SECTIONS = [
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'adrift.wav'), Buffer.from(one, 'base64'));
       console.log(`sound: a seeded render of ${one.length} base64 chars, ${one === two ? 'the same twice' : 'DIFFERENT twice'}`);
-      for (const cls of ['whippet', 'bullock']) {
-        await scene(cls);
+      for (const cls of ['whippet', 'bullock', 'sumpter', 'hackney', 'tun', 'mule']) {
+        await scene(cls, PINS.everyClass);
         await shot(cls);
         const scale = await b.evaluate('window.deadhead.tile(0, 1, 0).x - window.deadhead.tile(0, 0, 0).x');
         console.log(`${cls}: under way; fitted at ${scale.toFixed(1)} px a tile`);
@@ -1042,7 +1042,7 @@ const SECTIONS = [
         const r = cv.getBoundingClientRect();
         for (let x = r.left + 20; x < r.right - 20; x += 4) for (let y = r.top + 20; y < r.bottom - 20; y += 4) {
           cv.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
-          if (!tip.hidden && tip.textContent.startsWith('The ')) return tip.textContent;
+          if (!tip.hidden && tip.textContent.startsWith('The ') && !tip.textContent.startsWith('The lane')) return tip.textContent;
         }
         return '';
       })()`);

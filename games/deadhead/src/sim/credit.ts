@@ -14,7 +14,7 @@ import { FREIGHT_PER_TON_DAY, JOBS } from '../content/terms.ts';
 import { DAY, DAYS_PER_MONTH } from '../content/tuning.ts';
 import { STOCK_PER_TON } from '../content/economy.ts';
 import { buyPassingFuel, canCall } from './adrift.ts';
-import { cargoTons, routeBetween, shipClass } from './course.ts';
+import { cargoTons, holdTakes, routeBetween, shipClass } from './course.ts';
 import { payingHere, postLetter, wireFee } from './debt.ts';
 import { berthsFree, daysOf, deadlineFor } from './jobs.ts';
 import { govKey, liftImpound, standing } from './law.ts';
@@ -401,8 +401,9 @@ function creditorJob(s: GameState, l: Loan, demanded: boolean): Job | null {
   if (!dest) return null;
   const days = daysOf(dest.hours);
   const room = shipClass(s).hold - cargoTons(s);
-  const legal = (g: Good) => g !== 'fuel' && g !== 'rations' && lawAt(s, here, g) === 'legal' && lawAt(s, dest.to, g) === 'legal';
-  const banned = (g: Good) => lawAt(s, here, g) !== 'banned' && lawAt(s, dest.to, g) === 'banned';
+  // What her hold takes (SPEC 8.9.1): a tanker is asked to carry a packet, not a crate.
+  const legal = (g: Good) => holdTakes(s, g) && g !== 'fuel' && g !== 'rations' && lawAt(s, here, g) === 'legal' && lawAt(s, dest.to, g) === 'legal';
+  const banned = (g: Good) => holdTakes(s, g) && lawAt(s, here, g) !== 'banned' && lawAt(s, dest.to, g) === 'banned';
   let kind = l.favour === 'none' ? 'courier' : l.favour;
   let good: Good | null = null;
   if (kind === 'backroom') {

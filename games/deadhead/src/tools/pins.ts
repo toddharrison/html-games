@@ -5,23 +5,33 @@
 
 export const PINS = {
   /** Every scene plays here, the card tables lawful at the start port: the scenes' and the tour's default. */
-  scene: 'tour-361',
+  scene: 'tour-23',
   /** Every scene plays here too, and gaming is against the law at the start port: the back room's game. */
-  banned: 'tour-372',
+  banned: 'tour-51',
   /** A band's waters within a lane of the start: the pirates at the lock. */
-  pirates: 'pirate-77',
+  pirates: 'pirate-181',
   /** A band has worked a lane until masters shun it. */
-  raids: 'pirate-77',
+  raids: 'pirate-181',
   /** A region of the sky a cheap trip from the start. */
   sky: 'sky-20',
   /** A fixer or fence at the start port with the lift to offer. */
-  lift: 'live-1',
+  lift: 'live-20',
   /** A fixer, a broker, and a lender among the people at the start port. */
-  living: 'tour-12',
+  living: 'tour-1',
   /** No Bullock in a lender's hands. */
-  noBullock: 'pirate-36',
-  /** A Whippet and a Bullock both in lenders' hands. */
-  bothClasses: 'tour-64',
+  noBullock: 'pirate-2',
+  /** One of every class a lender may offer (SPEC 8.9, 8.9.1) in lenders' hands. */
+  everyClass: 'tour-64',
+  /** Two bands or more, and a government's port in a band's waters (a cutter on that beat). */
+  bands: 'pirate-4',
+  /** Two post offices in reach of each other under different governments. */
+  border: 'tour-2',
+  /** A government's authority at the start port: an inspection at the berth. */
+  customs: 'stand-1',
+  /** The smuggler bot is offered a load too big for her compartments at the start, and takes none in 60 days. */
+  smugglerLeaves: 'bot-4',
+  /** The smuggler bot runs a load that fits, unseen, in 60 days. */
+  smugglerRuns: 'bot-9',
 };
 
 export type Pin = keyof typeof PINS;

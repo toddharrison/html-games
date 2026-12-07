@@ -5,7 +5,7 @@
 // stream; `content/fleet.ts` WAR. A blockade's work is kept with the raids (`GameState.raids`).
 
 import { STOCK_PER_TON } from '../content/economy.ts';
-import { WAR } from '../content/fleet.ts';
+import { FLEET, WAR } from '../content/fleet.ts';
 import { DAY } from '../content/tuning.ts';
 import { calendar } from './clock.ts';
 import { hullMaster, hullName, hullWhere, mainGood, newMaster, tonsOf, world, type Whereabouts } from './fleet.ts';
@@ -130,7 +130,7 @@ export function warMonth(s: GameState, now = s.time): void {
   }
   for (const side of sides) {
     // A hull of its own ports lying in one of them: a ship of note before a tramp.
-    const own = s.fleet.filter((h) => !h.laid && !h.req && h.to < 0 && sec.places[h.at]!.owner === side.polity && sec.places[h.home]!.owner === side.polity);
+    const own = s.fleet.filter((h) => h.cls !== FLEET.tender && !h.laid && !h.req && h.to < 0 && sec.places[h.at]!.owner === side.polity && sec.places[h.home]!.owner === side.polity);
     const lying = own.some((h) => h.note >= 0) ? own.filter((h) => h.note >= 0) : own;
     if (!lying.length || nextInt(r, WAR.requisitionOneIn) !== 0) continue;
     const h = lying[nextInt(r, lying.length)]!;

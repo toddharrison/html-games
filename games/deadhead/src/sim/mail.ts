@@ -4,7 +4,7 @@
 
 import { MAIL } from '../content/mail.ts';
 import { DAY } from '../content/tuning.ts';
-import { cargoTons, mailTons, routeBetween, shipClass } from './course.ts';
+import { cargoTons, holdTakes, mailTons, routeBetween, shipClass } from './course.ts';
 import { polityCrossLines } from './crew.ts';
 import { deadlineFor, withEdge } from './jobs.ts';
 import { postLetter } from './debt.ts';
@@ -233,6 +233,7 @@ export function handed(s: GameState, here: number, to: number): number {
 
 /** Sacks she has room for in the hold. */
 export function sackRoom(s: GameState): number {
+  if (!holdTakes(s, 'mail')) return 0;
   const sacks = s.ship.mail.reduce((n, b) => n + b.n, 0);
   const free = shipClass(s).hold - (cargoTons(s) - mailTons(sacks));
   return Math.max(0, free * MAIL.perTon - sacks);

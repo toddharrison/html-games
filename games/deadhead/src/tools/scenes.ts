@@ -181,6 +181,23 @@ function dealCost(s: GameState, good: Good, tons: number): number {
   return sum;
 }
 
+/** Under way in another class (the form's Applicant line), on the seed where a lender holds one of each. */
+const CLASS_NAMES = { whippet: 'Whippet', bullock: 'Bullock', sumpter: 'Sumpter', hackney: 'Hackney', tun: 'Tun', mule: 'Mule' } as const;
+const classScene = (cls: keyof typeof CLASS_NAMES): Scene => ({
+  name: cls,
+  pin: 'everyClass',
+  mayFail: /lender/,
+  about: `A ${CLASS_NAMES[cls]} (the form's Applicant line), under way on the first job a few hours out. Paused. On a seed with a ${CLASS_NAMES[cls]} in a lender's hands.`,
+  ui: null,
+  form: (setup) => (setup.applicant.shipClass = cls),
+  play: (p) => {
+    if (p.s.ship.plan !== cls) throw new Error(`no ${CLASS_NAMES[cls]} in a lender's hands on this seed`);
+    outward(p);
+    pauseThere(p);
+  },
+});
+const CLASS_SCENES: Scene[] = (Object.keys(CLASS_NAMES) as (keyof typeof CLASS_NAMES)[]).map(classScene);
+
 export const SCENES: Scene[] = [
   {
     name: 'start',
@@ -469,30 +486,7 @@ const UPKEEP_SCENES: Scene[] = [
       p.until(() => p.s.event?.id === 'adrift', 20000);
     },
   },
-  {
-    name: 'whippet',
-    mayFail: /lender/,
-    about: 'A Whippet (the form\'s Applicant line), under way on the first job a few hours out. Paused. On a seed with a Whippet in a lender\'s hands.',
-    ui: null,
-    form: (setup) => (setup.applicant.shipClass = 'whippet'),
-    play: (p) => {
-      if (p.s.ship.plan !== 'whippet') throw new Error('no Whippet in a lender\'s hands on this seed');
-      outward(p);
-      pauseThere(p);
-    },
-  },
-  {
-    name: 'bullock',
-    mayFail: /lender/,
-    about: 'A Bullock (the form\'s Applicant line), under way on the first job a few hours out. Paused. On a seed with a Bullock in a lender\'s hands.',
-    ui: null,
-    form: (setup) => (setup.applicant.shipClass = 'bullock'),
-    play: (p) => {
-      if (p.s.ship.plan !== 'bullock') throw new Error('no Bullock in a lender\'s hands on this seed');
-      outward(p);
-      pauseThere(p);
-    },
-  },
+  ...CLASS_SCENES,
 ];
 SCENES.push(...UPKEEP_SCENES);
 
@@ -1320,6 +1314,10 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
       return ok(ashore(s) && s.setup.mode === 'openSky', 'not ashore on Open Sky');
     case 'whippet':
     case 'bullock':
+    case 'sumpter':
+    case 'hackney':
+    case 'tun':
+    case 'mule':
       return ok(s.ship.plan === name && !!s.flight, `not under way in a ${name}`);
   }
   return `no check for "${name}"`;

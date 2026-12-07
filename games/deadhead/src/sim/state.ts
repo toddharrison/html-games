@@ -4,6 +4,7 @@
 import type { LineId, PastId, TraitId, WantId } from '../content/crew.ts';
 import type { Burn } from '../content/economy.ts';
 import type { Good } from '../content/goods.ts';
+import type { TradeClass } from '../content/ships/classes.ts';
 import type { ComponentId, DeckPlanData } from '../content/ships/format.ts';
 import type { Grade } from '../content/upkeep.ts';
 import type { CreditorKind, Favour, Pledge } from '../content/credit.ts';
@@ -327,7 +328,7 @@ export interface Contact {
   /** The government whose law a patrol (or a hunter's warrant) carries, -1 for none; a collector's loan, -1. */
   polity: number;
   loan: number;
-  cls: 'cutter' | 'whippet' | 'dray' | 'bullock';
+  cls: 'cutter' | TradeClass;
   /** A trader that is one of the fleet's hulls (SPEC 6.9.5): her number. */
   hull?: number;
   range: number;
@@ -431,7 +432,7 @@ export interface Hull {
   note: number;
   name: string;
   master: string;
-  cls: 'whippet' | 'dray' | 'bullock';
+  cls: TradeClass;
   home: number;
   at: number;
   /** The port she came in from, or -1. */
@@ -449,6 +450,10 @@ export interface Hull {
   laid: number;
   /** Taken up by a navy at war (SPEC 6.9.8): whose, and until when. Absent otherwise. */
   req?: { polity: number; until: number };
+  /** A packet's fares aboard (SPEC 6.9.1), under way. Absent otherwise. */
+  fares?: number;
+  /** A tug out on a tow (SPEC 8.8, 8.9.1): until when. Absent in her berth. */
+  out?: number;
 }
 
 /** A line on the harbours' boards (SPEC 6.9.5): a hull in, out, laid up, or fitted out at `place`; `other` where from or for. */
@@ -1306,7 +1311,7 @@ export interface GameState {
   air: number[];
   vents: number[];
   /** Adrift (SPEC 8.7): since when, the tow on its way (game time it comes, -1 none), its fee, and the port it tows her to. */
-  adrift: { since: number; tow: number; fee: number; to: number; asked: boolean; offered: boolean } | null;
+  adrift: { since: number; tow: number; fee: number; to: number; asked: boolean; offered: boolean; tug?: number } | null;
   /** When the rations ran out under way, or -1 (SPEC 8.7). */
   hungry: number;
   /** Yard work (SPEC 8.10): she can't cast off before this game time; -1 none. */

@@ -11,7 +11,7 @@ import { MOOD, PAY } from '../content/crew.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 import { CONDITION_POINT, DAY, FAULT, HOUR } from '../content/tuning.ts';
 import { AUTOPILOT_EXTRA_PERCENT } from '../content/tuning.ts';
-import { cargoTons, shipClass } from './course.ts';
+import { cargoTons, holdTakes, shipClass } from './course.ts';
 import { addLog } from './log.ts';
 import { clamp } from './math.ts';
 import { earn, spend } from './money.ts';
@@ -443,7 +443,7 @@ function apply(s: GameState, fx: Effect, slots: Record<string, string | number>,
       if (fx.tons > 0) {
         const room = shipClass(s).hold - cargoTons(s);
         const tons = Math.min(room, fx.tons);
-        if (tons > 0 && fx.good !== 'aboard') s.ship.cargo.push({ good: fx.good, tons, job: -1, cost: 0 });
+        if (tons > 0 && fx.good !== 'aboard' && holdTakes(s, fx.good)) s.ship.cargo.push({ good: fx.good, tons, job: -1, cost: 0 });
         return;
       }
       let left = -fx.tons;

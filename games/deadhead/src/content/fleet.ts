@@ -1,9 +1,29 @@
 // The fleet's numbers (SPEC 6.9), all *(tuning)*: what a hull costs to run, how a master loads, when hulls are laid
 // up and fitted out, and what is left of the old flow inside a system.
 
+import type { TradeClass } from './ships/classes.ts';
+
+type ByClass = Record<TradeClass, number>;
+
 export const FLEET = {
-  /** Running costs a day by class: wages, upkeep, the payment. */
-  cost: { whippet: 90, dray: 150, bullock: 260 },
+  /** Running costs a day by class: wages, upkeep, the payment. A Mule is her yard's: she keeps no books. */
+  cost: { whippet: 90, dray: 150, bullock: 260, sumpter: 200, hackney: 170, tun: 210, mule: 0 } as ByClass,
+  /**
+   * The classes fitted out as tramps where the trade pays (SPEC 6.9.3, 8.9.1). A Mule isn't the trade's: a port
+   * with a yard and no tug keeps one as its tender (`tender`).
+   */
+  tramps: ['whippet', 'dray', 'bullock', 'sumpter', 'hackney', 'tun'] as readonly TradeClass[],
+  tender: 'mule' as TradeClass,
+  /**
+   * A packet's fares (SPEC 6.9.1): the people going where the letters go. A week of the mail's rate between two
+   * ports is that many travellers waiting (`fareDays`; one a sack), up to her cabins (her berths less `packetCrew`),
+   * less those already on their way in another packet; each pays `fare` marks a day of the way, and she alone is
+   * paid for the sacks (`MAIL.perSackDay`), so she goes where the mail is.
+   */
+  packets: ['hackney'] as readonly TradeClass[],
+  packetCrew: 4,
+  fareDays: 7,
+  fare: 40,
   /** A shipper leaves a port this percent of its target of a good, and stops filling a buyer at `fill`. */
   leave: 50,
   /**
@@ -14,7 +34,7 @@ export const FLEET = {
   dearest: 250,
   fill: 120,
   /** Days at a berth between voyages. */
-  turnaround: { whippet: 1, dray: 1, bullock: 2 },
+  turnaround: { whippet: 1, dray: 1, bullock: 2, sumpter: 2, hackney: 1, tun: 2, mule: 1 } as ByClass,
   /** Fees at each end of a voyage. */
   portFee: 60,
   /** A master with nothing worth loading weighs this many ports where cargo lies waiting. */
@@ -64,7 +84,7 @@ export const FLEET = {
  * `requisitionOneIn`, for `requisitionDays`, her running costs paid.
  */
 export const WAR = {
-  runs: { whippet: 65, dray: 50, bullock: 35 },
+  runs: { whippet: 65, dray: 50, bullock: 35, sumpter: 42, hackney: 55, tun: 30, mule: 50 } as ByClass,
   prizeOneIn: 6,
   /** A prize lies at the blockader's capital this long before she is sold back into trade there. */
   prizeCourtDays: 20,
@@ -75,7 +95,7 @@ export const WAR = {
 export const RAIDS = {
   perHull: 3,
   prey: 3,
-  outruns: { whippet: 60, dray: 35, bullock: 15 },
+  outruns: { whippet: 60, dray: 35, bullock: 15, sumpter: 25, hackney: 45, tun: 12, mule: 35 } as ByClass,
   cutterPerStrict: 8,
   drivenOff: 10,
   takes: 20,

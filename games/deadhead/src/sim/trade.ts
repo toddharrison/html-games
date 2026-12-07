@@ -4,7 +4,7 @@
 import { handled } from './papers.ts';
 import { STOCK_PER_TON } from '../content/economy.ts';
 import type { Good } from '../content/goods.ts';
-import { cargoTons, shipClass } from './course.ts';
+import { cargoTons, holdTakes, shipClass } from './course.ts';
 import { addLog } from './log.ts';
 import { costToBuy, GOOD_INDEX, market, remember, worthSelling } from './market.ts';
 import { earn, spend } from './money.ts';
@@ -21,6 +21,7 @@ export function buyRefused(s: GameState, good: Good, tons: number): string | nul
   const m = s.ship.docked === null ? null : market(s, s.ship.docked);
   if (!m) return 'why.noMarket';
   if (!Number.isInteger(tons) || tons < 1) return 'why.badSum';
+  if (!holdTakes(s, good)) return 'why.tanksOnly';
   if (cargoTons(s) + tons > shipClass(s).hold) return 'why.holdFull';
   const cost = costToBuy(s, m, GOOD_INDEX[good], tons);
   if (!cost) return 'why.notSold';

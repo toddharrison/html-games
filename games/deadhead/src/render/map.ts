@@ -261,7 +261,7 @@ export interface HullPoint {
   dy: number;
 }
 
-const HULL_SIZE = { whippet: 3.6, dray: 4.6, bullock: 6 } as const;
+const HULL_SIZE = { whippet: 3.6, dray: 4.6, bullock: 6, sumpter: 5.4, hackney: 4.6, tun: 5.6, mule: 3.8 } as const;
 const HULL_INK = '#f0e2c0';
 
 /** A small dart heading the way she goes: filled with cargo aboard, hollow in ballast; ringed when the pointer is on her. */

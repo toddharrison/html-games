@@ -2,14 +2,20 @@
 // `npm run repin` keeps a pin whose rule still holds and finds another where it doesn't. A rule says why it
 // fails, or null. The scenes' own tests (tests/scenesSuite.ts) ask the same things of the pins.
 
-import { gamingBanned } from '../sim/law.ts';
+import { COMPARTMENT } from '../content/law.ts';
+import { authorityHere, gamingBanned } from '../sim/law.ts';
+import { postReach } from '../sim/mail.ts';
+import { bands } from '../sim/raids.ts';
 import { hashValue } from '../sim/hash.ts';
 import { newGame, sectorFor } from '../sim/newGame.ts';
+import { TRADE_CLASSES } from '../content/ships/classes.ts';
+import { startFor } from '../sim/sector/present.ts';
 import { presetSetup } from '../sim/setup.ts';
 import type { GameState } from '../sim/state.ts';
 import { replay } from '../sim/step.ts';
 import { contactKindOf, meet, peopleHere } from '../sim/trust.ts';
 import { contactJobs } from '../sim/work.ts';
+import { playBot, type BotRun } from './bot.ts';
 import { player } from './play.ts';
 import type { Pin } from './pins.ts';
 import { playScene, sceneCheck, SCENES } from './scenes.ts';
@@ -96,15 +102,66 @@ export const PIN_RULES: Record<Pin, PinRule> = {
       return lacks.length ? `no ${lacks.join(' or ')} at the start` : null;
     },
   },
-  bothClasses: {
+  everyClass: {
     from: 'tour',
     holds: (seed) => {
-      const others = sectorFor(presetSetup(seed)).others;
-      return others.whippet && others.bullock ? null : 'no Whippet, or no Bullock, in a lender\'s hands';
+      const sec = sectorFor(presetSetup(seed));
+      const lacks = TRADE_CLASSES.filter((cls) => !startFor(sec, cls));
+      return lacks.length ? `no ${lacks.join(', ')} in a lender's hands` : null;
     },
   },
   noBullock: {
     from: 'pirate',
     holds: (seed) => (sectorFor(presetSetup(seed)).others.bullock ? 'a lender holds a Bullock' : null),
   },
+  bands: {
+    from: 'pirate',
+    first: 'pirates',
+    holds: (seed) => {
+      const s = newGame(seed);
+      const sec = s.sector;
+      const live = bands(s);
+      if (live.length < 2) return 'fewer than two bands';
+      const governed = (system: number) => sec.places.some((p) => p.system === system && p.owner >= 0 && p.abandoned < 0 && sec.ports.find((x) => x.place === p.id)?.authority === 'government');
+      const waters = (haven: number) => [haven, ...sec.lanes.filter((l) => l.charted >= 0 && (l.a === haven || l.b === haven)).map((l) => (l.a === haven ? l.b : l.a))];
+      return live.some((o) => waters(sec.places[o.base]!.system).some(governed)) ? null : 'no government\'s port in a band\'s waters';
+    },
+  },
+  border: {
+    from: 'tour',
+    first: 'everyClass',
+    holds: (seed) => {
+      const sec = sectorFor(presetSetup(seed));
+      const owner = (place: number) => sec.places[place]!.owner;
+      const across = postReach(sec).some(({ from, list }) => owner(from) >= 0 && list.some((r) => owner(r.to) >= 0 && owner(r.to) !== owner(from)));
+      return across ? null : 'no two post offices in reach under different governments';
+    },
+  },
+  customs: { from: 'stand', holds: (seed) => (authorityHere(newGame(seed)) ? null : 'no government\'s authority at the start') },
+  smugglerLeaves: {
+    from: 'bot',
+    holds: (seed) => {
+      // What the fence at the start has for her: a load that won't all go behind the panels.
+      const base = presetSetup(seed);
+      const s = newGame({ ...base, applicant: { ...base.applicant, background: 'exSmuggler' } });
+      player(s).goAshore();
+      const fence = s.contacts.find((a) => a.kind === 'fence' && a.place === s.ship.docked);
+      if (!fence || !contactJobs(s, fence).some((j) => j.smuggle && j.kind === 'haul' && j.tons > COMPARTMENT.tons)) return 'no fence at the start with a load too big for her compartments';
+      const r = smuggler(seed);
+      return r.state.tally.smuggled > 0 || stowed(r) ? 'she ran a load' : charged(r) ? 'she was charged' : null;
+    },
+  },
+  smugglerRuns: {
+    from: 'bot',
+    holds: (seed) => {
+      const r = smuggler(seed);
+      return r.state.tally.smuggled === 0 || !stowed(r) ? 'she ran no load' : charged(r) ? 'she was charged' : null;
+    },
+  },
 };
+
+/** The smuggler bot's 60 days on a seed (tests/bot.upkeep.test.ts plays the same). */
+export const SMUGGLER = { maxDays: 60, upkeep: true, smuggle: true } as const;
+const smuggler = (seed: string): BotRun => playBot(seed, SMUGGLER);
+const stowed = (r: BotRun) => r.recorded.some((x) => x.cmd.c === 'stow');
+const charged = (r: BotRun) => r.state.sheets.some((sh) => sh.charges.length > 0);

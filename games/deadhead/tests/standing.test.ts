@@ -17,6 +17,7 @@ import { step } from '../src/sim/step.ts';
 import { holdStands, panelStand } from '../src/sim/stowage.ts';
 import { stationSpot } from '../src/sim/tasks.ts';
 import { crewed, goAshore } from './helpers.ts';
+import { PINS } from '../src/tools/pins.ts';
 
 const same = (a: Node, b: Node) => a.deck === b.deck && a.x === b.x && a.y === b.y;
 const key = (n: Node) => `${n.deck}:${n.x},${n.y}`;
@@ -39,7 +40,7 @@ function loaded(seed: string): GameState {
 
 describe('where the cargo stands (SPEC 13.4)', () => {
   it('each thing in the open hold has a place in the lane to look at it from, deepest first', () => {
-    const s = loaded('stand-1');
+    const s = loaded(PINS.customs);
     const plan = planOf(s);
     const stands = holdStands(s, plan);
     expect(stands).toHaveLength(2);
@@ -53,7 +54,7 @@ describe('where the cargo stands (SPEC 13.4)', () => {
   });
 
   it('a compartment is looked for along the hold\'s sides, a different panel for each', () => {
-    const s = loaded('stand-1');
+    const s = loaded(PINS.customs);
     const plan = planOf(s);
     const a = panelStand(plan, 0)!;
     const b = panelStand(plan, 1)!;
@@ -64,7 +65,7 @@ describe('where the cargo stands (SPEC 13.4)', () => {
 
 describe('the inspectors walk the cargo (SPEC 13.4)', () => {
   it('they come to each stack from the doors in, one at each, and the look is at the deepest', () => {
-    const s = loaded('stand-2');
+    const s = loaded(PINS.customs);
     const plan = planOf(s);
     const stands = holdStands(s, plan);
     inspectAtBerth(s, true);
@@ -91,7 +92,7 @@ describe('the inspectors walk the cargo (SPEC 13.4)', () => {
   });
 
   it('an empty hold is still looked into, and the two never stop on one tile', () => {
-    const s = loaded('stand-3');
+    const s = loaded(PINS.customs);
     s.ship.cargo = [];
     inspectAtBerth(s, true);
     expect(applyCommand(s, { c: 'declare', goods: [], answer: 'comply' })).toBe(true);

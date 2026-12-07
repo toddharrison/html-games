@@ -4,6 +4,7 @@
 
 import { GOODS, HARD_GROUND_USES, INDUSTRIES, POPULATION_USES } from '../../content/goods.ts';
 import { OWNER_WEAR, PART_AGEING, POLITY_KINDS, SHIP_PRICE, START_HULL } from '../../content/sector.ts';
+import { TRADE_CLASSES, type TradeClass } from '../../content/ships/classes.ts';
 import { COMPONENTS } from '../../content/ships/components.ts';
 import { FIRST_JOB } from '../../content/tutorial.ts';
 import { clamp } from '../math.ts';
@@ -126,7 +127,7 @@ export function surveyPrice(parts: readonly { condition: number }[]): number {
  * job board (size 2+), so the first job has somewhere with work to go (SPEC 4.5, Q24), and a Dray in the
  * lender's hands. `relaxed` (short test histories) drops the start's own size, not the board.
  */
-export function findStart(w: World, relaxed: boolean, cls: 'dray' | 'whippet' | 'bullock' = 'dray'): Start | null {
+export function findStart(w: World, relaxed: boolean, cls: TradeClass = 'dray'): Start | null {
   const s = w.s;
   const cands = s.ships.filter((sh) => {
     if (sh.lost >= 0 || sh.cls !== cls || !sh.owner.startsWith('#o')) return false;
@@ -195,7 +196,8 @@ export function makePresent(w: World, relaxed: boolean): void {
   s.ports = ports(w);
   s.distances = distances(w);
   s.start = findStart(w, relaxed);
-  s.others = { whippet: findStart(w, relaxed, 'whippet'), bullock: findStart(w, relaxed, 'bullock') };
+  s.others = {};
+  for (const cls of TRADE_CLASSES) if (cls !== 'dray') s.others[cls] = findStart(w, relaxed, cls);
 }
 
 /**
@@ -254,6 +256,11 @@ export function validate(s: Sector, relaxed: boolean): string[] {
 }
 
 /** The start for a ship class (SPEC 8.9, 4.5): the Dray's is the sector's own; another class's if the sector has one. */
-export function startFor(s: { start: Start | null; others?: { whippet: Start | null; bullock: Start | null } }, cls: 'dray' | 'whippet' | 'bullock'): Start | null {
+export function startFor(s: Pick<Sector, 'start'> & Partial<Pick<Sector, 'others'>>, cls: TradeClass): Start | null {
   return cls === 'dray' ? s.start : (s.others?.[cls] ?? null);
+}
+
+/** The hulls a lender holds for her: the start's, and each other class's (SPEC 8.9, 4.5). They lie where they are. */
+export function heldForHer(s: Pick<Sector, 'start'> & Partial<Pick<Sector, 'others'>>): number[] {
+  return TRADE_CLASSES.map((cls) => startFor(s, cls)?.ship ?? -1).filter((id) => id >= 0);
 }

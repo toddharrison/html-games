@@ -8,6 +8,7 @@
 import type { RegionKind, StarClass } from '../../content/sky.ts';
 import type { ComponentId } from '../../content/ships/format.ts';
 import type { IndustryKind } from '../../content/goods.ts';
+import type { TradeClass } from '../../content/ships/classes.ts';
 
 export type Fame = 0 | 1 | 2 | 3;
 
@@ -417,7 +418,7 @@ export interface PersonOfNote {
   purse: number;
 }
 
-export type ShipClass = 'dray' | 'whippet' | 'bullock' | 'colony' | 'cutter';
+export type ShipClass = TradeClass | 'colony' | 'cutter';
 /** The parts the history knows about (accidents, refits, salvage): M1a's eight, kept so chronicles don't change. */
 export type ComponentPast = 'drive' | 'reactor' | 'lifeSupport' | 'helm' | 'sensors' | 'comms' | 'hull' | 'cargoGear';
 
@@ -527,7 +528,7 @@ export interface Sector {
   approaches?: { place: number; lane: number; hours: number }[];
   start: Start | null;
   /** The same for the other classes (SPEC 8.9, 4.5): a Whippet or a Bullock in a lender's hands, if the sector has one. */
-  others: { whippet: Start | null; bullock: Start | null };
+  others: Partial<Record<Exclude<TradeClass, 'dray'>, Start | null>>;
   /**
    * M5b (SPEC 16.3): rolled on from an earlier run, the ship she flew and the contacts who remember it (the warm
    * and the burned). Absent in a sector made fresh.

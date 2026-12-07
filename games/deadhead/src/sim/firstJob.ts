@@ -9,7 +9,7 @@ import { GOODS } from '../content/goods.ts';
 import { FREIGHT_PER_TON_DAY, JOBS } from '../content/terms.ts';
 import { FIRST_JOB, FIRST_MAIL, POST_STEPS, SLIP_STEPS, type PostStep, type SlipStep } from '../content/tutorial.ts';
 import { MAIL } from '../content/mail.ts';
-import { estimate, routeBetween } from './course.ts';
+import { estimate, holdTakes, routeBetween, shipClass } from './course.ts';
 import { fixture, type Plan as DeckPlan } from './deck.ts';
 import { daysOf, deadlineFor, giverAt, settle, withEdge } from './jobs.ts';
 import { lawWaiting } from './inspection.ts';
@@ -71,7 +71,7 @@ function cargoFor(s: GameState, from: number, to: number, tons: number): number 
   const over = (g: number) => (m.target[g] ? Math.floor((m.stock[g]! * 1000) / m.target[g]!) : 0);
   for (let g = 0; g < GOODS.length; g++) {
     const good = GOODS[g]!;
-    if (good === 'fuel' || good === 'rations' || lawAt(s, from, good) === 'banned' || lawAt(s, to, good) === 'banned') continue;
+    if (!holdTakes(s, good) || good === 'fuel' || good === 'rations' || lawAt(s, from, good) === 'banned' || lawAt(s, to, good) === 'banned') continue;
     if (m.stock[g]! < tons * STOCK_PER_TON) continue;
     if (best < 0 || short(g) < short(best) || (short(g) === short(best) && over(g) > over(best))) best = g;
   }
@@ -82,10 +82,12 @@ function cargoFor(s: GameState, from: number, to: number, tons: number): number 
 export function signFirstJob(s: GameState): void {
   const from = s.ship.docked;
   if (from === null) return;
-  const pick = chooseFirstPort(s, from, FIRST_JOB.tons);
+  // No more than her hold takes (a Mule's is 8 t).
+  const load = Math.min(FIRST_JOB.tons, shipClass(s).hold);
+  const pick = chooseFirstPort(s, from, load);
   if (!pick) return;
-  const g = cargoFor(s, from, pick.to, FIRST_JOB.tons);
-  const tons = g >= 0 ? FIRST_JOB.tons : 0;
+  const g = cargoFor(s, from, pick.to, load);
+  const tons = g >= 0 ? load : 0;
   const pay = withEdge(s, FREIGHT_PER_TON_DAY * tons * daysOf(pick.hours)) + FIRST_JOB.fee;
   const deadline = deadlineFor(s, pick.hours, JOBS.haulTime, JOBS.haulSlackDays + FIRST_JOB.slackDays);
   const job: Job = {

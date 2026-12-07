@@ -1,5 +1,5 @@
 // The ship's supplies, drawn where they are kept (SPEC 8.7, 18.1): fuel as the level in each tank's sight glass,
-// with a mark at a day's cruise; rations as food on the galley's counter, shelf, and cold store and on a stores
+// with a mark at a day's cruise (and a tanker's cargo as the level in each cask's); rations as food on the galley's counter, shelf, and cold store and on a stores
 // room's racks; spares as boxes by grade on the other racks; medical stores in the medicine cabinet. Only drawing: the sim counts units, not where each
 // tin stands. What a fitting holds comes from its kind and its room: racks in a stores room hold rations.
 
@@ -27,11 +27,14 @@ export interface Supplies {
   racks: number;
   /** Medical stores over the cabinet's room. */
   medical: number;
+  /** The cargo over the hold, for a hull that carries it in casks (SPEC 8.9.1). */
+  casks: number;
 }
 
 /** Steps a full tank or full stores is drawn in. */
 export const FUEL_STEPS = 20;
 export const RATION_STEPS = 32;
+export const CASK_STEPS = 24;
 /** Slots a medicine cabinet is drawn with: a share of its room, as the food is. */
 export const MEDICAL_SLOTS = 6;
 const MEDICAL_LOOKS: Item[] = ['bottle', 'roll', 'kit', 'bottle', 'kit', 'roll'];
@@ -78,6 +81,9 @@ export function stocking(plan: Plan, s: Supplies): Map<number, Stock> {
     const across = b.w > b.h && b.x + b.w / 2 > plan.w / 2;
     out.set(i, { fill: s.fuel, mark: s.reserve, from: across ? 'start' : 'end' });
   });
+  // A tanker's casks fill one after another, in the plan's order: each shows its own level.
+  const casks = plan.fixtures.flatMap((f, i) => (f.kind === 'cargoTank' ? [i] : []));
+  casks.forEach((i, k) => out.set(i, { fill: Math.max(0, Math.min(1, s.casks * casks.length - k)), mark: 0, from: 'start' }));
   const all = fittings(plan);
   const food = all.filter((x) => x.holds === 'rations');
   const total = food.reduce((n, x) => n + x.cells * RATIONS[plan.fixtures[x.f]!.kind]!.slots, 0);

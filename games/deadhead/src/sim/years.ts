@@ -14,6 +14,7 @@ import { RUSH, YEARLY } from '../content/living.ts';
 import { DAY } from '../content/tuning.ts';
 import { calendar } from './clock.ts';
 import { fleetOfNote } from './fleet.ts';
+import { heldForHer } from './sector/present.ts';
 import { market, targets } from './market.ts';
 import { chanceYear } from './sector/conflict.ts';
 import { systemOf } from './sector/month.ts';
@@ -42,7 +43,7 @@ export function yearStep(s: GameState): void {
   const places = sec.places.length;
 
   // Hers, and hers to be: out of the chronicle's reach while it works.
-  const held = [s.ship.note, sec.start?.ship ?? -1, sec.others?.whippet?.ship ?? -1, sec.others?.bullock?.ship ?? -1].filter((id) => id >= 0 && sec.ships[id]!.lost < 0);
+  const held = [s.ship.note, ...heldForHer(sec)].filter((id) => id >= 0 && sec.ships[id]!.lost < 0);
   for (const id of held) sec.ships[id]!.lost = cal.year;
   const hands = s.people.map((p) => p.note).filter((id) => id >= 0 && sec.people[id]);
   const homes = hands.map((id) => sec.people[id]!.home);

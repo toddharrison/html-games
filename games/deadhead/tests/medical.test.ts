@@ -13,7 +13,7 @@ import { finishTreat, treatChance } from '../src/sim/wounds.ts';
 import { hoverText } from '../src/ui/targets.ts';
 import { crewed } from './helpers.ts';
 
-const stock: Supplies = { fuel: 1, reserve: 0.1, rations: 1, spares: [], racks: 8, medical: 1 };
+const stock: Supplies = { fuel: 1, reserve: 0.1, rations: 1, spares: [], racks: 8, medical: 1, casks: 0 };
 
 describe('medical stores', () => {
   it('she starts with a few packs, and the cabinet has room by class', () => {

@@ -126,7 +126,7 @@ export const SALVAGE = {
   workHours: 6,
   openHours: 10,
   /** What a wreck yields new, by class: salvaged spares and tons of goods. */
-  yields: { dray: [2, 8], whippet: [2, 3], bullock: [3, 14], cutter: [3, 4], colony: [1, 6] } as Record<string, readonly [number, number]>,
+  yields: { dray: [2, 8], whippet: [2, 3], bullock: [3, 14], sumpter: [3, 10], hackney: [2, 4], tun: [3, 12], mule: [2, 2], cutter: [3, 4], colony: [1, 6] } as Record<string, readonly [number, number]>,
   /** What years take: a hundredth a year, down to `least` percent; each time the history picked her over, half. */
   perYear: 1,
   least: 15,

@@ -13,7 +13,7 @@ import { GOODS } from '../content/goods.ts';
 import { FREIGHT_PER_TON_DAY, JOBS } from '../content/terms.ts';
 import { DAY, HOUR } from '../content/tuning.ts';
 import { DOCKING_DS } from '../content/economy.ts';
-import { cargoTons, routeBetween, shipClass } from './course.ts';
+import { cargoTons, holdTakes, routeBetween, shipClass } from './course.ts';
 import { raidsOnWay } from './fleet.ts';
 import { addLog } from './log.ts';
 import { dangerMoney } from './raids.ts';
@@ -128,6 +128,7 @@ export function berthsFree(s: GameState): number {
 export function takeRefused(s: GameState, id: number): string | null {
   const j = s.board.find((x) => x.id === id);
   if (!j || s.ship.docked !== j.from) return 'why.noJob';
+  if (j.kind === 'haul' && j.good && !holdTakes(s, j.good)) return 'why.tanksOnly';
   if (j.kind === 'haul' && cargoTons(s) + j.tons > shipClass(s).hold) return 'why.holdFull';
   if (j.kind === 'fare' && berthsFree(s) <= 0) return 'why.noBerth';
   // A creditor's haul is their own goods (SPEC 7.3), not the market's; a contact's from their stores (M5a).

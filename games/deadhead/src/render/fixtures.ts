@@ -885,6 +885,7 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
     dot(ctx, x0 + w / 2, y0 + h / 2, Math.min(w, h) * 0.2, '#3a4349');
     ring(ctx, x0 + w / 2, y0 + h / 2, Math.min(w, h) * 0.2, '#1c2226', S * 0.06);
     dot(ctx, x0 + w / 2, y0 + h / 2, Math.min(w, h) * 0.07, '#8a7a5a');
+    if (d.stock && 'fill' in d.stock) sightGlass(d, x0, y0, w, h, r, d.stock);
   },
   towHitch: (d) => {
     // The tow hitch: a yoke bolted to the stern, a jaw each side, and the eye the cable runs out through.

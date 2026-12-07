@@ -12,13 +12,13 @@ import type { Band } from '../content/tuning.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 import { GRADES, MEDICAL, RACKS } from '../content/upkeep.ts';
 import { fixtureBox, fixtureCells, index, inside, isHull, tileAt, type Plan, type TileKind } from '../sim/deck.ts';
-import { shipClass } from '../sim/course.ts';
+import { cargoTons, shipClass } from '../sim/course.ts';
 import { band } from '../sim/ship.ts';
 import type { GameState } from '../sim/state.ts';
 import { mailAboard, openHold } from '../sim/stowage.ts';
 import { drawDeepSky, drawField, drawLimb, lampLight, lightsOf, limbKey, limbOf, shadeFloor, type Lights, type Limb } from './atmosphere.ts';
 import { drawBay, drawStowed, stowage, units, type Quarter, type Unit } from './cargo.ts';
-import { FUEL_STEPS, MEDICAL_SLOTS, RATION_STEPS, stocking, type Stock, type Supplies } from './supplies.ts';
+import { CASK_STEPS, FUEL_STEPS, MEDICAL_SLOTS, RATION_STEPS, stocking, type Stock, type Supplies } from './supplies.ts';
 import { drawFixture, frontOf, outwardOf, stripes } from './fixtures.ts';
 import { inBack, type BackFrame, type DeckLayout } from './layout.ts';
 import { rand3, seedOf } from './noise.ts';
@@ -73,6 +73,7 @@ function supplies(s: GameState): Supplies {
     spares: GRADES.flatMap((g) => Array.from({ length: Math.max(0, s.ship.spares[g] - s.people.filter((p) => p.carry === g).length) }, () => g)),
     racks: RACKS[s.setup.applicant.shipClass],
     medical: step(s.ship.medical / MEDICAL.room[s.setup.applicant.shipClass], MEDICAL_SLOTS),
+    casks: step(cargoTons(s) / Math.max(1, c.hold), CASK_STEPS),
   };
 }
 

@@ -7,6 +7,7 @@
 
 import { say } from '../content/text/text.ts';
 import { BACKGROUNDS, OPEN_BACKGROUNDS } from '../content/start.ts';
+import type { TradeClass } from '../content/ships/classes.ts';
 import { SECTOR_OPTIONS, TERMS_OPTIONS, asPrinted, isPreset, presetSetup, sectorFromCode, setupCode, withHelp, type Background, type Setup } from '../sim/setup.ts';
 
 export interface SetupForm {
@@ -116,7 +117,7 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
     refresh();
   });
   el('div', 'note', shipF, say('form.shipNameNote'));
-  radios(field(sp, say('form.class')), 'class', (has('class.bullock') ? ['dray', 'whippet', 'bullock'] : ['dray', 'whippet']) as ('dray' | 'whippet' | 'bullock')[], (v) => say(`class.${v}`), (v) => say(`class.${v}.note`), () => form.applicant.shipClass, (v) => (form.applicant.shipClass = v));
+  radios(field(sp, say('form.class')), 'class', FORM_CLASSES.filter((c) => c !== 'bullock' || has('class.bullock')), (v) => say(`class.${v}`), (v) => say(`class.${v}.note`), () => form.applicant.shipClass, (v) => (form.applicant.shipClass = v));
 
   // Part C: the sector.
   const b = el('fieldset', 'part', sheet);
@@ -231,6 +232,8 @@ export function openSetupForm(host: HTMLElement, initial: Setup, o: { freshSeed(
 }
 
 /** How long the pen takes over a signature before the form goes in, ms. */
+/** The classes on the form's Applicant line, in the order they are printed (SPEC 4.5, 8.9, 8.9.1). */
+const FORM_CLASSES: readonly TradeClass[] = ['dray', 'whippet', 'bullock', 'sumpter', 'hackney', 'tun', 'mule'];
 const SIGNING_MS = 1400;
 
 /**

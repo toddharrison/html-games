@@ -148,7 +148,7 @@ export const ORGS = {
   /** Interest a year on a ship's loan, percent, and years of missed interest before repossession. */
   loanInterest: 8,
   missesToLose: 3,
-  shipPrice: { dray: 260, whippet: 200, bullock: 420, colony: 600, cutter: 300 } as Record<string, number>,
+  shipPrice: { dray: 260, whippet: 200, bullock: 420, sumpter: 340, hackney: 320, tun: 360, mule: 240, colony: 600, cutter: 300 } as Record<string, number>,
   /**
    * A lender's lot (SPEC 8.11, tuning): the hulls it keeps at its base for the masters it expects. It sells only
    * what it holds beyond these, buys a hull that comes up for sale within `lotReach` lanes when it is short and
@@ -174,6 +174,16 @@ export const SHIPS = {
   scrap: 12,
   /** Years between refits an owner with money gets. */
   refitEvery: 15,
+  /**
+   * What a yard is asked for (SPEC 8.9.1, 5.2.2): each class's weight where the port's trade has a cause for it.
+   * A Dray and a Whippet always; a Bullock more, and a Sumpter at all, where a lane of `longLane` days or more
+   * leaves the system; a Tun where fuel or ice is made in the system or a depot is kept; a Hackney where people are leaving a
+   * crowded place or coming to a capital; a Mule at a yard with none, where a hull was lost by accident within a
+   * lane of it in the last `muleYears`. One Tun, one Hackney to a port; one Mule to a yard.
+   */
+  asks: { dray: 40, whippet: 24, bullock: 10, bullockLong: 16, sumpter: 26, tun: 18, hackney: 16, mule: 40 },
+  longLane: 15,
+  muleYears: 12,
 };
 
 /** Points of condition a year of age takes off each part of a ship (tenths), for her starting state (SPEC 8.11). */

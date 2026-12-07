@@ -41,7 +41,7 @@ export function sceneSuite(part: number, of: number): void {
 
     // The pins not asked of above (the scenes' two are the suite itself; `npm run repin -- --check` asks them all).
     it('the cheap pins hold: what the tests are pinned for is there', () => {
-      for (const pin of ['lift', 'living', 'noBullock', 'bothClasses'] as Pin[]) expect(PIN_RULES[pin].holds(PINS[pin]), pin).toBeNull();
+      for (const pin of ['lift', 'living', 'noBullock', 'everyClass'] as Pin[]) expect(PIN_RULES[pin].holds(PINS[pin]), pin).toBeNull();
       expect(Object.keys(PIN_RULES).sort()).toEqual(Object.keys(PINS).sort());
     }, 30000);
 

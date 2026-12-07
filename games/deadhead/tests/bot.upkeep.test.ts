@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { hashValue } from '../src/sim/hash.ts';
 import { replay } from '../src/sim/step.ts';
 import { botReport, playBot } from '../src/tools/bot.ts';
+import { SMUGGLER } from '../src/tools/pinRules.ts';
+import { PINS } from '../src/tools/pins.ts';
 
 describe('the bot', () => {
   it('v4 keeps the ship (maintenance, spares, yards) and replays the same', () => {
@@ -15,16 +17,17 @@ describe('the bot', () => {
     expect(botReport([r], { maxDays: 75, crew: 2, upkeep: true })).toContain('bot v4');
   }, 60000);
 
-  // The smuggler (SPEC 17.7): a fence's load is taken only if all of it goes behind the panels. `bot-4`'s fence
-  // offers 10 t of liquor at the start against 6 t of room: she once stowed 6 and declared 4, banned where it went.
+  // The smuggler (SPEC 17.7): a fence's load is taken only if all of it goes behind the panels. On the first pin
+  // the fence at the start offers more than her 6 t of room (she once stowed 6 and declared the rest, banned where
+  // it went); on the second she runs one that fits.
   it('the smuggler leaves a load too big for her compartments, and runs one that fits unseen', () => {
-    const o = { maxDays: 60, upkeep: true, smuggle: true };
+    const o = SMUGGLER;
     const charges = (r: ReturnType<typeof playBot>) => r.state.sheets.flatMap((sh) => sh.charges.map((c) => c.offence));
-    const left = playBot('bot-4', o);
+    const left = playBot(PINS.smugglerLeaves, o);
     expect(left.state.tally.smuggled).toBe(0);
     expect(left.recorded.some((x) => x.cmd.c === 'stow')).toBe(false);
     expect(charges(left)).toEqual([]);
-    const ran = playBot('bot-8', o);
+    const ran = playBot(PINS.smugglerRuns, o);
     expect(ran.state.tally.smuggled).toBeGreaterThan(0);
     expect(ran.recorded.some((x) => x.cmd.c === 'stow')).toBe(true);
     expect(charges(ran)).toEqual([]);

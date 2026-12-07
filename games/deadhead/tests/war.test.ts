@@ -74,7 +74,7 @@ describe('a blockade (SPEC 6.9.8)', () => {
     const s = game();
     const { system, other } = busiest(s);
     war(s, system, other);
-    WAR.runs = { whippet: 0, dray: 0, bullock: 0 };
+    WAR.runs = { whippet: 0, dray: 0, bullock: 0, sumpter: 0, hackney: 0, tun: 0, mule: 0 };
     WAR.prizeOneIn = 1_000_000;
     days(s, 30);
     const met = s.raids.filter((r) => r.band < 0);
@@ -104,7 +104,7 @@ describe('a blockade (SPEC 6.9.8)', () => {
     const s = game();
     const { system, other } = busiest(s);
     const by = war(s, system, other);
-    WAR.runs = { whippet: 0, dray: 0, bullock: 0 };
+    WAR.runs = { whippet: 0, dray: 0, bullock: 0, sumpter: 0, hackney: 0, tun: 0, mule: 0 };
     WAR.prizeOneIn = 1;
     const entries = s.sector.chronicle.length;
     for (let d = 0; d < 30 && !s.raids.some((r) => r.band < 0); d++) days(s, 1);
@@ -129,7 +129,7 @@ describe('a blockade (SPEC 6.9.8)', () => {
     for (const s of [a, b]) {
       const { system, other } = busiest(s);
       war(s, system, other);
-      WAR.runs = { whippet: 100, dray: 100, bullock: 100 };
+      WAR.runs = { whippet: 100, dray: 100, bullock: 100, sumpter: 100, hackney: 100, tun: 100, mule: 100 };
       days(s, 30);
     }
     const ran = a.raids.filter((r) => r.band < 0);

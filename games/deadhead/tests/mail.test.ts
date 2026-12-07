@@ -29,6 +29,7 @@ import type { GameState, Hull } from '../src/sim/state.ts';
 import { newGame, SCHEMA } from '../src/sim/newGame.ts';
 import { portOf } from '../src/sim/port.ts';
 import { STREAMS } from '../src/sim/rng.ts';
+import { PINS } from '../src/tools/pins.ts';
 
 describe('the mail: state and posts', () => {
   it('a new run has its own stream, schema 23, and nothing of hers in the mail yet', () => {
@@ -94,7 +95,7 @@ describe('the mail posted by the sector\'s ties (SPEC 7.6)', () => {
   });
 
   it('none crosses a war; one government posts more than a border does', () => {
-    const s = newGame('tour-64');
+    const s = newGame(PINS.border);
     const p = borderPair(s)!;
     const x = s.sector.places[p.a]!.owner;
     const y = s.sector.places[p.b]!.owner;
@@ -109,7 +110,7 @@ describe('the mail posted by the sector\'s ties (SPEC 7.6)', () => {
   });
 
   it('a front\'s soldiers write home to their capital at twice the rate', () => {
-    const s = newGame('tour-64');
+    const s = newGame(PINS.border);
     let checked = 0;
     for (const { from, list } of postReach(s.sector)) {
       const a = s.sector.places[from]!;

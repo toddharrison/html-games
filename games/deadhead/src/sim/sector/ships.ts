@@ -36,11 +36,14 @@ export function setCaptain(w: World, ship: number, who: number): void {
   }
 }
 
-/** A ship to carry settlers from a place: a colony ship or a big hauler there, if any. */
+/** The hulls that carry settlers, the likeliest first: a colony ship, a packet, a big hauler. */
+const CARRIERS: readonly ShipClass[] = ['colony', 'hackney', 'bullock', 'sumpter'];
+
+/** A ship to carry settlers from a place: a colony ship, a packet, or a big hauler there, if any. */
 export function findCarrier(w: World, place: number, _to: number): number {
   const s = w.s;
-  const here = s.ships.filter((sh) => sh.lost < 0 && sh.at === place && (sh.cls === 'colony' || sh.cls === 'bullock'));
-  return here.length ? here.sort((a, b) => (a.cls === 'colony' ? 0 : 1) - (b.cls === 'colony' ? 0 : 1) || a.id - b.id)[0]!.id : -1;
+  const here = s.ships.filter((sh) => sh.lost < 0 && sh.at === place && CARRIERS.includes(sh.cls));
+  return here.length ? here.sort((a, b) => CARRIERS.indexOf(a.cls) - CARRIERS.indexOf(b.cls) || a.id - b.id)[0]!.id : -1;
 }
 
 /** The nearest yard to a place (a shipyard works in a place in its system or along charted lanes), or -1. */
@@ -72,20 +75,54 @@ function lenderNear(w: World, place: number): number {
   return ls.length ? ls[0]!.o.id : -1;
 }
 
-/** A merchant ship ordered from a yard: by a captain on credit, or by a company. */
-function buildMerchant(w: World, place: number): void {
+/**
+ * What the port's trade asks a yard for (SPEC 8.9.1): a class, and the entry that is the reason for her where
+ * she has one of her own (-1 for the hulls every port wants).
+ */
+function classAsked(w: World, place: number, yard: number): { cls: ShipClass; cause: number } {
   const s = w.s;
-  const yard = nearestYard(w, place);
+  const p = s.places[place]!;
+  const a = SHIPS.asks;
+  const afloat = (cls: ShipClass, at: number) => s.ships.some((sh) => sh.lost < 0 && sh.cls === cls && sh.at === at);
+  const rows: [{ cls: ShipClass; cause: number }, number][] = [[{ cls: 'dray', cause: -1 }, a.dray], [{ cls: 'whippet', cause: -1 }, a.whippet]];
+  // Tonnage on a long lane: the longest one charted out of her system.
+  const long = lanesOf(w, p.system).filter((l) => l.charted >= 0 && l.days >= SHIPS.longLane).sort((x, y) => y.days - x.days || x.id - y.id)[0];
+  rows.push([{ cls: 'bullock', cause: long ? long.charted : -1 }, long ? a.bullockLong : a.bullock]);
+  if (long) rows.push([{ cls: 'sumpter', cause: long.charted }, a.sumpter]);
+  // Fuel or ice made here or elsewhere in her system (the works are small places that order no ships), or a depot to keep full.
+  const works = [p, ...livingPlaces(w).filter((q) => q.system === p.system && q.id !== p.id)];
+  const liquid = works.flatMap((q) => q.industries).find((i) => i.kind === 'refinery' || i.kind === 'iceWorks');
+  if ((liquid || p.role === 'depot') && !afloat('tun', place)) rows.push([{ cls: 'tun', cause: liquid ? liquid.entry : p.entry }, a.tun]);
+  // People moving: out of a crowded place, or to and from a capital.
+  const seat = s.polities.find((g) => g.fell < 0 && g.capital === place);
+  if ((p.crowded >= 0 || seat) && !afloat('hackney', place)) rows.push([{ cls: 'hackney', cause: p.crowded >= 0 ? p.crowded : seat!.entry }, a.hackney]);
+  // A hull lost adrift within a lane of the yard, and no tug there.
+  if (!afloat('mule', yard)) {
+    const sys = s.places[yard]!.system;
+    const wreck = s.ships
+      .filter((sh) => sh.lost >= w.year - SHIPS.muleYears && sh.wreck && sh.lostEntry >= 0 && s.chronicle[sh.lostEntry]!.kind === 'lost.accident')
+      .filter((sh) => sh.wreck!.system === sys || hops(w, sh.wreck!.system, sys) === 1)
+      .sort((x, y) => y.lost - x.lost || y.id - x.id)[0];
+    if (wreck) rows.push([{ cls: 'mule', cause: wreck.lostEntry }, a.mule]);
+  }
+  return weighted(w.h, rows);
+}
+
+/** A merchant ship ordered from a yard: by a captain on credit, or by a company. A tug lies at her yard. */
+function buildMerchant(w: World, port: number): void {
+  const s = w.s;
+  const yard = nearestYard(w, port);
   if (yard < 0) return;
+  const { cls, cause } = classAsked(w, port, yard);
+  const place = cls === 'mule' ? yard : port;
   const p = s.places[place]!;
   const company = s.orgs.find((o) => o.ended < 0 && o.kind === 'company' && (o.trade === 'shipping' || o.trade === 'trading') && o.base === place);
-  const cls = weighted<ShipClass>(w.h, [['dray', 50], ['bullock', 22], ['whippet', 28]]);
   const byCompany = company && chance(w.h, 1, 2);
   const captain = newPerson(w, { home: place, trade: 'captain', lean: ['stubborn', 'brave', 'cautious', 'shrewd', 'reckless'] });
   const owner = byCompany ? ref.org(company.id) : ref.person(captain);
   const sh = newShip(w, { cls, yard, at: place, owner });
   const lender = byCompany ? -1 : lenderNear(w, place);
-  const why = byCompany ? company.entry : p.boom >= 0 && p.boomUntil >= w.year ? p.boom : p.crowded >= 0 ? p.crowded : p.industries.length ? p.industries[p.industries.length - 1]!.entry : p.entry;
+  const why = cause >= 0 ? cause : byCompany ? company.entry : p.boom >= 0 && p.boomUntil >= w.year ? p.boom : p.crowded >= 0 ? p.crowded : p.industries.length ? p.industries[p.industries.length - 1]!.entry : p.entry;
   sh.entry = record(
     w,
     lender >= 0 ? 'built.loan' : 'built',

@@ -2,6 +2,7 @@
 // sector part is an input to generation, so the same seed and form give the same sector. The form's
 // choices are saved in GameState and shown as a short code beside the seed.
 
+import { TRADE_CLASSES, type TradeClass } from '../content/ships/classes.ts';
 import { BACKGROUNDS } from '../content/start.ts';
 import type { SectorForm } from './sector/types.ts';
 
@@ -16,7 +17,7 @@ export interface Setup {
     background: Background;
     /** Blank: she keeps the name she has. */
     shipName: string;
-    shipClass: 'dray' | 'whippet' | 'bullock';
+    shipClass: TradeClass;
   };
   sector: SectorForm;
   /** SPEC 4.4 (M5b): the mode, an end condition: Free and Clear, or Open Sky (half the mortgage, never repossessed, no win). */
@@ -100,7 +101,7 @@ export function withHelp(s: Setup): Setup {
   return {
     ...s, terms, mode: s.mode === 'openSky' ? 'openSky' : 'free', trouble: { pirates: s.trouble?.pirates === 'many' ? 'many' : 'some' }, again: s.again === 'same' ? 'same' : 'fresh',
     help: { slip: s.help?.slip !== false },
-    applicant: { given: a.given ?? '', family: a.family ?? '', background: a.background ?? 'mechanic', shipName: a.shipName ?? '', shipClass: a.shipClass ?? 'dray' },
+    applicant: { given: a.given ?? '', family: a.family ?? '', background: a.background ?? 'mechanic', shipName: a.shipName ?? '', shipClass: TRADE_CLASSES.includes(a.shipClass as TradeClass) ? a.shipClass! : 'dray' },
   };
 }
 

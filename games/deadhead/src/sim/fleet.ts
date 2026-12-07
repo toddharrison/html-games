@@ -10,21 +10,32 @@ import {
 } from '../content/economy.ts';
 import { FLEET, RAIDS } from '../content/fleet.ts';
 import { GOODS, type Good } from '../content/goods.ts';
-import { CLASSES } from '../content/ships/classes.ts';
+import { MAIL } from '../content/mail.ts';
+import { CLASSES, TRADE_CLASSES } from '../content/ships/classes.ts';
 import { AUTOPILOT_EXTRA_PERCENT, DAY, DAYS_PER_MONTH, HOUR } from '../content/tuning.ts';
 import { routeBetween, type Route } from './course.ts';
-import { loadMail, landMail } from './mail.ts';
+import { loadMail, landMail, mailRate, reachDays } from './mail.ts';
 import { carryNews } from './port.ts';
-import { cut, GOOD_INDEX, lawAt, market, marketDay, openMarkets, priceFactor } from './market.ts';
+import { cut, fronts, GOOD_INDEX, lawAt, market, marketDay, openMarkets, priceFactor } from './market.ts';
 import { nextInt } from './rng.ts';
 import { familyName, givenName, shipName } from './sector/names.ts';
+import { heldForHer } from './sector/present.ts';
 import type { Sector } from './sector/types.ts';
 import { nameOf, type World } from './sector/world.ts';
 import type { GameState, Hull } from './state.ts';
 import { liesOver, stormAt } from './weather.ts';
 
 export type HullClass = Hull['cls'];
-const HULL_CLASSES: readonly HullClass[] = ['whippet', 'dray', 'bullock'];
+
+/**
+ * What a class's hold takes (SPEC 6.9.1, 8.9.1): every good, or only her own (a Tun's fuel and ice), by the good's
+ * place in `GOODS`. Kept by the class and what its table says today.
+ */
+const TAKES: Record<string, readonly boolean[]> = {};
+function takes(cls: HullClass): readonly boolean[] {
+  const own = CLASSES[cls].carries;
+  return (TAKES[`${cls}/${own ? own.join() : '*'}`] ??= GOODS.map((g) => !own || own.includes(g)));
+}
 const FUEL = GOODS.indexOf('fuel');
 
 // Routes: the shortest way between two ports, remembered for a sector as it stands (its charted lanes and the
@@ -63,7 +74,7 @@ function routeOf(sec: Sector, from: number, to: number): Route | null {
  */
 export function passage(sec: Sector, cls: HullClass, from: number, to: number, full: boolean): Passage | null {
   const kept = routesOf(sec).way;
-  const k = ((HULL_CLASSES.indexOf(cls) * 2 + (full ? 1 : 0)) * 100000 + from) * 100000 + to;
+  const k = ((TRADE_CLASSES.indexOf(cls) * 2 + (full ? 1 : 0)) * 100000 + from) * 100000 + to;
   if (kept[k] === undefined) {
     const route = routeOf(sec, from, to);
     kept[k] = route ? reckon(route, cls, full ? CLASSES[cls].hold : 0) : null;
@@ -121,6 +132,8 @@ interface Day {
   factor: Record<number, number[]>;
   sailed: Record<number, number[]> | null;
   waiting: Record<number, number>;
+  /** The systems at a front today (the mail's rate reads them), reckoned once. */
+  fronts?: number[];
 }
 const newDay = (): Day => ({ law: {}, out: {}, factor: {}, sailed: null, waiting: {}, raided: null });
 
@@ -176,6 +189,9 @@ export interface Load {
   /** Fuel in all, and the part of it bought at way stations. */
   fuel: number;
   onTheWay: number;
+  /** A packet's fares (SPEC 6.9.1): how many, and what they and the sacks pay, in `profit` already. */
+  fares?: number;
+  faresPay?: number;
 }
 
 export interface Prospect {
@@ -210,6 +226,7 @@ export function bestLoad(s: GameState, cls: HullClass, from: number, to: number,
   const mb = market(s, to);
   if (!ma || !mb || from === to) return null;
   const c = CLASSES[cls];
+  const own = takes(cls);
   const la = lawOf(s, day, from);
   const lb = lawOf(s, day, to);
   const worth = (fa: number, fb: number) => fb * 100 >= fa * (100 + TRAFFIC.minGapPercent);
@@ -218,7 +235,7 @@ export function bestLoad(s: GameState, cls: HullClass, from: number, to: number,
   const fbs = factorsOf(day, mb);
   let any = false;
   for (let i = 0; i < GOODS.length && !any; i++) {
-    if (!fas[i] || !fbs[i] || !worth(fas[i]!, fbs[i]!) || la[i]! < 0 || lb[i]! < 0) continue;
+    if (!own[i] || !fas[i] || !fbs[i] || !worth(fas[i]!, fbs[i]!) || la[i]! < 0 || lb[i]! < 0) continue;
     any = ma.stock[i]! * 100 > ma.target[i]! * FLEET.leave && mb.stock[i]! * 100 < mb.target[i]! * FLEET.fill;
   }
   if (!any) return null;
@@ -243,7 +260,7 @@ export function bestLoad(s: GameState, cls: HullClass, from: number, to: number,
     gap[i] = 0;
     const ta = ma.target[i]!;
     const tb = mb.target[i]!;
-    if (!ta || !tb || la[i]! < 0 || lb[i]! < 0) return;
+    if (!own[i] || !ta || !tb || la[i]! < 0 || lb[i]! < 0) return;
     const left = ma.stock[i]! - (took[i]! + n) * STOCK_PER_TON;
     if (left < Math.floor((ta * FLEET.leave) / 100)) return;
     const there = mb.stock[i]! + (coming[i]! + took[i]! + n) * STOCK_PER_TON;
@@ -280,12 +297,44 @@ export function bestLoad(s: GameState, cls: HullClass, from: number, to: number,
 
 const daysOf = (cls: HullClass, ds: number) => Math.ceil(ds / DAY) + FLEET.turnaround[cls];
 
+/**
+ * A packet's load with her fares and the sacks' pay in it (SPEC 6.9.1): the people going where the letters go, a
+ * week of the mail's rate between the two ports, less those already on their way in another packet, up to her
+ * cabins. With no freight worth a hold she may still sail on her fares. `load` unchanged where nobody is going.
+ */
+function withFares(s: GameState, cls: HullClass, from: number, to: number, runs: boolean, day: Day, load: Load | null): Load | null {
+  if (from === to || !market(s, to)) return load;
+  const days = reachDays(s, from, to);
+  if (!days) return load;
+  day.fronts ??= fronts(s);
+  let waiting = Math.floor((mailRate(s, from, to, days, day.fronts) * FLEET.fareDays) / 100);
+  for (const h of s.fleet) if (h.fares && h.at === from && h.to === to) waiting -= h.fares;
+  const fares = Math.max(0, Math.min(CLASSES[cls].berths - FLEET.packetCrew, waiting));
+  const sacks = s.mail.find((p) => p.from === from && p.to === to)?.n ?? 0;
+  const pay = fares * FLEET.fare * days + sacks * MAIL.perSackDay * days;
+  if (pay <= 0) return load;
+  if (load) return { ...load, profit: load.profit + pay, fares, faresPay: pay };
+  // Nothing for the hold: the fares and the sacks against her fuel and fees, if the way is open to her.
+  const way = passage(s.sector, cls, from, to, false);
+  if (!way) return null;
+  if (!runs) {
+    const route = routeOf(s.sector, from, to)!;
+    if (cut(s, from, to, route.legs.find((l) => l.kind === 'lane')?.lane ?? -1) || shunned(s, day, from, to)) return null;
+  }
+  const ma = market(s, from);
+  const fuelPrice = ma ? Math.ceil(midAt(FUEL, ma.stock[FUEL]!, ma.target[FUEL] || 1) / FUEL_UNITS_PER_TON) : wayPrice();
+  const bunkers = (way.fuel - way.onTheWay) * fuelPrice + way.onTheWay * wayPrice();
+  return { to, lots: [], profit: pay - bunkers - 2 * FLEET.portFee, ds: way.ds, fuel: way.fuel, onTheWay: way.onTheWay, fares, faresPay: pay };
+}
+
 /** The best voyage out of a port for a class today, or null if nothing clears its fuel and fees. */
 export function prospect(s: GameState, cls: HullClass, from: number, runs = false, day: Day = newDay()): Prospect | null {
   let best: Prospect | null = null;
+  const packet = FLEET.packets.includes(cls);
   for (const m of s.markets) {
-    const load = bestLoad(s, cls, from, m.place, runs, day);
-    if (!load || !load.lots.length || load.profit <= 0) continue;
+    let load = bestLoad(s, cls, from, m.place, runs, day);
+    if (packet) load = withFares(s, cls, from, m.place, runs, day, load);
+    if (!load || !(load.lots.length || load.fares) || load.profit <= 0) continue;
     const perDay = Math.floor(load.profit / daysOf(cls, load.ds));
     if (!best || perDay > best.perDay) best = { perDay, load };
   }
@@ -312,6 +361,9 @@ function sail(s: GameState, now: number, h: Hull, load: Load, day: Day): void {
   h.month -= here * fuelPrice + load.onTheWay * wayPrice() + FLEET.portFee;
   h.lots = load.lots;
   h.to = load.to;
+  // A packet's fares pay as they come aboard, and the post pays her for its sacks (SPEC 6.9.1).
+  if (load.fares) h.fares = load.fares;
+  h.month += load.faresPay ?? 0;
   // The mail going her way rides with her (SPEC 6.9.6).
   loadMail(s, h);
   h.left = now;
@@ -346,6 +398,7 @@ function arrive(s: GameState, now: number, h: Hull, day: Day): void {
   h.at = h.to;
   h.to = -1;
   h.lots = [];
+  delete h.fares;
   h.left = now;
   h.due = now + FLEET.turnaround[h.cls] * DAY;
 }
@@ -424,6 +477,8 @@ export function requisitioned(s: GameState, h: Hull, now = s.time): boolean {
 export function fleetDay(s: GameState, now = s.time): void {
   const day = newDay();
   for (const h of s.fleet) {
+    // A yard's tug lies at her yard until she is called (SPEC 8.9.1): she carries nothing and keeps no books.
+    if (h.cls === FLEET.tender) continue;
     if (h.laid > 0 || requisitioned(s, h, now)) continue;
     h.month -= FLEET.cost[h.cls];
     if (h.to >= 0) {
@@ -479,6 +534,7 @@ export function fitOut(s: GameState, now: number, cls: HullClass, home: number):
 /** The 1st of a month (SPEC 6.9.3): losing hulls laid up, tramps long laid up sold away, hulls fitted out where the trade pays. */
 export function fleetMonth(s: GameState, now = s.time): void {
   for (const h of s.fleet) {
+    if (h.cls === FLEET.tender) continue;
     if (h.laid > 0) {
       h.laid++;
       continue;
@@ -500,19 +556,23 @@ export function fleetMonth(s: GameState, now = s.time): void {
   fitOuts(s, now);
 }
 
-/** A hull for each port where a load would pay one well and there is a berth: a laid-up hull lying there first, else a tramp. */
+/**
+ * A hull for each port where a load would pay one well and there is a berth: a laid-up hull lying there first, else
+ * a tramp. And a tug for each port with a yard and none (SPEC 8.9.1): its tender.
+ */
 function fitOuts(s: GameState, now: number): void {
   const day = newDay();
   for (const m of s.markets) {
     const port = s.sector.ports.find((p) => p.place === m.place);
     if (!port) continue;
+    if (port.yard && !s.fleet.some((h) => h.cls === FLEET.tender && h.home === m.place)) fitOut(s, now, FLEET.tender, m.place);
     let based = 0;
-    for (const h of s.fleet) if (h.home === m.place && !h.laid) based++;
+    for (const h of s.fleet) if (h.home === m.place && !h.laid && h.cls !== FLEET.tender) based++;
     if (based >= port.size * FLEET.berthsPerSize) continue;
     // The class that would clear the most over her costs out of here today.
     let cls: HullClass | null = null;
     let over = 0;
-    for (const c of HULL_CLASSES) {
+    for (const c of FLEET.tramps) {
       const p = prospect(s, c, m.place, false, day);
       if (!p || p.perDay < FLEET.cost[c] * FLEET.fitOutTimes || p.perDay - FLEET.cost[c] <= over) continue;
       over = p.perDay - FLEET.cost[c];
@@ -531,6 +591,8 @@ function fitOuts(s: GameState, now: number): void {
   }
 }
 
+const isTrade = (cls: string): cls is HullClass => (TRADE_CLASSES as readonly string[]).includes(cls);
+
 /** Is this owner a lender: a hull of its is on its lot, carrying nothing (SPEC 8.11, 6.9.1). */
 function onLot(sec: GameState['sector'], owner: string): boolean {
   return owner.startsWith('#o') && sec.orgs[Number(owner.slice(2))]?.kind === 'lender';
@@ -543,10 +605,10 @@ export function openFleet(s: GameState, now: number): void {
   s.nextHull = 1;
   const sec = s.sector;
   // Hulls in a lender's hands (hers, the ones she might have had, and the rest of each lender's lot) lie where they are.
-  const forSale = [sec.start, sec.others?.whippet, sec.others?.bullock].map((x) => x?.ship ?? -1);
+  const forSale = heldForHer(sec);
   const biggest = [...sec.ports].sort((a, b) => b.size - a.size || a.place - b.place)[0]?.place ?? -1;
   for (const sh of sec.ships) {
-    if (sh.lost >= 0 || sh.id === s.ship.note || forSale.includes(sh.id) || onLot(sec, sh.owner) || (sh.cls !== 'whippet' && sh.cls !== 'dray' && sh.cls !== 'bullock')) continue;
+    if (sh.lost >= 0 || sh.id === s.ship.note || forSale.includes(sh.id) || onLot(sec, sh.owner) || !isTrade(sh.cls)) continue;
     const home = market(s, sh.at) ? sh.at : biggest;
     if (home < 0) continue;
     s.fleet.push({
@@ -564,11 +626,11 @@ export function openFleet(s: GameState, now: number): void {
  */
 export function fleetOfNote(s: GameState, now = s.time): void {
   const sec = s.sector;
-  const forSale = [sec.start, sec.others?.whippet, sec.others?.bullock].map((x) => x?.ship ?? -1);
+  const forSale = heldForHer(sec);
   const band = (owner: string) => owner.startsWith('#o') && sec.orgs[Number(owner.slice(2))]?.kind === 'band';
   s.fleet = s.fleet.filter((h) => h.note < 0 || !(band(sec.ships[h.note]!.owner) || onLot(sec, sec.ships[h.note]!.owner)));
   for (const sh of sec.ships) {
-    if (sh.lost >= 0 || sh.id === s.ship.note || forSale.includes(sh.id) || band(sh.owner) || onLot(sec, sh.owner) || (sh.cls !== 'whippet' && sh.cls !== 'dray' && sh.cls !== 'bullock')) continue;
+    if (sh.lost >= 0 || sh.id === s.ship.note || forSale.includes(sh.id) || band(sh.owner) || onLot(sec, sh.owner) || !isTrade(sh.cls)) continue;
     if (s.fleet.some((h) => h.note === sh.id) || !market(s, sh.at)) continue;
     s.fleet.push({ id: s.nextHull++, note: sh.id, name: '', master: '', cls: sh.cls, home: sh.at, at: sh.at, from: -1, to: -1, left: now, due: now + DAY, lots: [], sacks: [], month: 0, months: [], idle: 0, laid: 0 });
     note(s, now, s.fleet[s.fleet.length - 1]!, 'fitted', sh.at, -1);
@@ -712,7 +774,7 @@ export function harbourBoard(s: GameState, place: number): HarbourBoard {
   const days = (t: number) => Math.max(0, Math.ceil(t / DAY));
   const taken = s.raids.filter((r) => (r.what === 'taken' || r.what === 'prize') && r.to === place);
   return {
-    inPort: s.fleet.filter((h) => h.to < 0 && h.at === place && !h.laid).map((h) => ({ hull: h, from: h.from, days: days(s.time - h.left) })),
+    inPort: s.fleet.filter((h) => h.to < 0 && h.at === place && !h.laid && (h.out ?? 0) <= s.time).map((h) => ({ hull: h, from: h.from, days: days(s.time - h.left) })),
     laidUp: s.fleet.filter((h) => h.laid > 0 && h.at === place),
     due: [
       ...s.fleet.filter((h) => h.to === place).map((h) => ({ id: h.id, name: hullName(s, h), cls: h.cls, master: hullMaster(s, h), from: h.at, days: days(h.due - s.time), convoy: convoyed(s, h) })),
@@ -725,6 +787,23 @@ export function harbourBoard(s: GameState, place: number): HarbourBoard {
     landed: s.shipping.filter((m) => m.kind === 'in' && m.place === place && s.time - m.t <= FLEET.chalkedFor * DAY).reverse(),
     sailed: s.shipping.filter((m) => m.kind === 'out' && m.place === place && s.time - m.t <= FLEET.chalkedFor * DAY).reverse(),
   };
+}
+
+/**
+ * The tug that answers a call for a tow to a port (SPEC 8.8, 8.9.1): the Mule in her berth nearest it by the way,
+ * the lowest number among equals. Null where the sector keeps none in reach.
+ */
+export function tugFor(s: GameState, place: number): Hull | null {
+  let best: Hull | null = null;
+  let least = 0;
+  for (const h of s.fleet) {
+    if (h.cls !== FLEET.tender || (h.out ?? 0) > s.time) continue;
+    const hours = h.at === place ? 0 : (routeOf(s.sector, h.at, place)?.hours ?? -1);
+    if (hours < 0 || (best && hours >= least)) continue;
+    best = h;
+    least = hours;
+  }
+  return best;
 }
 
 /** A hull by her number, or null once she is gone. */

@@ -12,5 +12,6 @@
     "test": "npm test --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "preview": "npx vite preview --outDir dist"
-  }
+  },
+  "license": "UNLICENSED"
 }

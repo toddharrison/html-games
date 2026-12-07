@@ -19,3 +19,7 @@ npm run build                        # build the whole site into dist/
 ```
 
 Each game lives in `games/<name>/`; code the games share lives in `packages/<name>/` (so far [packages/sound](packages/sound/), their sound engine). Every push to `main` deploys the site to GitHub Pages through [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
+
+## License
+
+All rights reserved. The source is public to read, not to reuse: see [LICENSE](LICENSE). Third-party material keeps its own terms.

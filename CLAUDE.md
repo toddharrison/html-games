@@ -22,7 +22,7 @@ A monorepo of browser games and the code they share, published to GitHub Pages a
 - `npm test`, `npm run typecheck`, `npm run build` run across all games and packages (a package has nothing to build). `build` also assembles the Pages site in `dist/` (`dist/<slug>/` plus the landing page). `npm run preview` serves it.
 
 ## Every game must
-- Define `build` (output in `games/<slug>/dist/`), `test`, and `typecheck` scripts, plus `title` and `description` in its `package.json`.
+- Define `build` (output in `games/<slug>/dist/`), `test`, and `typecheck` scripts, plus `title`, `description`, and `"license": "UNLICENSED"` in its `package.json`. The repo is all rights reserved ([LICENSE](LICENSE)): public to read, not to reuse. Never add an open-source license or license header to anything in it.
 - Build with relative asset paths (Vite `base: './'`). The site is served from the `/html-games/<slug>/` subpath.
 - Namespace its `localStorage` keys with its slug (e.g. `behemoth-protocol/run`). Every game shares the `toddharrison.github.io` origin.
 - Be an original game. Homages are fine; recreating a specific existing game's name, characters, art, or terminology isn't.

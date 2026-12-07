@@ -658,6 +658,9 @@ const SECTIONS = [
       await shot('eva-zoomed');
       await scene('yard');
       await shot('yard');
+      // A refit (SPEC 8.12): the quarters made a hold, and the seam where a bulkhead came out.
+      await scene('refit');
+      await shot('refit');
       await scene('adrift');
       await shot('adrift');
       // What is heard (SPEC 18.5): the same seed renders the same samples.

@@ -11,7 +11,7 @@ import { say } from '../content/text/text.ts';
 import type { Band } from '../content/tuning.ts';
 import { FUEL_UNIT, RATION_UNIT } from '../content/economy.ts';
 import { GRADES, MEDICAL, RACKS } from '../content/upkeep.ts';
-import { fixtureBox, fixtureCells, index, inside, isHull, tileAt, type Plan, type TileKind } from '../sim/deck.ts';
+import { fixtureBox, fixtureCells, index, inside, isHull, nodeAt, tileAt, type Plan, type TileKind } from '../sim/deck.ts';
 import { cargoTons, shipClass } from '../sim/course.ts';
 import { band } from '../sim/ship.ts';
 import type { GameState } from '../sim/state.ts';
@@ -38,6 +38,8 @@ export interface ShipLook {
   mail: readonly { post: number; tons: number }[];
   /** Fuel, rations, and spares, drawn where they are kept (SPEC 8.7). */
   supplies: Supplies;
+  /** Tiles where a refit cut a bulkhead out (SPEC 8.12, 8.11): the deck keeps the weld's line. */
+  seams?: readonly number[];
   /** Suits being worn (SPEC 8.6): their hooks in the lockers hang empty. */
   suitsOut?: number;
   /** Her lamps (SPEC 18.1): lit, browned out, or out. Lit if not said. */
@@ -56,6 +58,7 @@ export function shipLook(s: GameState): ShipLook {
     hold: shipClass(s).hold,
     mail: mailAboard(s),
     supplies: supplies(s),
+    seams: s.ship.seams ?? [],
     suitsOut: s.people.filter((p) => p.suit).length,
     lights: lightsOf(s),
   };
@@ -85,7 +88,7 @@ export function deckKey(s: GameState, layout: DeckLayout, backdrop: Backdrop = '
   const u = supplies(s);
   const mail = mailAboard(s).map((m) => `${m.post}:${m.tons}`).join(',');
   const suits = s.people.filter((p) => p.suit).length;
-  return `${suits}/${lightsOf(s)}/${backdrop}/${limbKey(backdrop === 'space' ? limbOf(s) : null)}/${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}/${hold}/${mail}/${u.fuel},${u.rations},${u.spares.join('')},${u.medical}`;
+  return `${s.ship.decksKey}/${suits}/${lightsOf(s)}/${backdrop}/${limbKey(backdrop === 'space' ? limbOf(s) : null)}/${layout.width}x${layout.height}@${layout.scale}/${o.x},${o.y}/${layout.arrangement}/${s.ship.name}/${parts}/${hold}/${mail}/${u.fuel},${u.rations},${u.spares.join('')},${u.medical}`;
 }
 
 /**
@@ -244,6 +247,15 @@ function drawDeck(ctx: Ctx, plan: Plan, layout: DeckLayout, look: ShipLook, d: n
     if (t === 'floor' || t === 'catwalk') shadeFloor(ctx, plan, d, x, y, X(x), Y(y), S);
     else if (t === 'open') drawOpen(ctx, plan, d, x, y, X(x), Y(y), S, seed, stowed.get(index(plan, { deck: d + 1, x, y })), unitOf.get(index(plan, { deck: d + 1, x, y })));
   });
+
+  // Where a refit cut a bulkhead out (SPEC 8.12, 8.11), the weld's line stays in the deck.
+  for (const i of look.seams ?? []) {
+    const n = nodeAt(plan, i);
+    const t = plan.tiles[i];
+    if (n.deck !== d || (t !== 'floor' && t !== 'door')) continue;
+    const stood = (dx: number, dy: number) => kind(plan, d, n.x + dx, n.y + dy) === 'wall' || look.seams!.includes(index(plan, { deck: d, x: n.x + dx, y: n.y + dy }));
+    drawSeam(ctx, X(n.x), Y(n.y), S, stood(-1, 0) || stood(1, 0) || !(stood(0, -1) || stood(0, 1)), rand3(seed, n.x, n.y, salt + 40));
+  }
 
   // Hazard stripes on the floor round the drive, faded.
   ctx.globalAlpha = 0.5;
@@ -410,6 +422,33 @@ function drawFloor(ctx: Ctx, plan: Plan, d: number, x: number, y: number, px: nu
     );
     ctx.fill();
   }
+}
+
+/** The line a cut-out bulkhead leaves: its two faces ground flush, and the welder's tacks between them. */
+function drawSeam(ctx: Ctx, px: number, py: number, S: number, across: boolean, r: number): void {
+  ctx.save();
+  if (!across) {
+    ctx.translate(px + S, py);
+    ctx.rotate(Math.PI / 2);
+  } else ctx.translate(px, py);
+  ctx.strokeStyle = 'rgba(16, 12, 8, 0.5)';
+  ctx.lineWidth = Math.max(1, S * 0.07);
+  ctx.beginPath();
+  for (const y of [0.3, 0.7]) {
+    ctx.moveTo(0, y * S);
+    ctx.lineTo(S, y * S);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(190, 180, 160, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i < 3; i++) {
+    const x = (0.15 + 0.3 * i + r * 0.12) * S;
+    ctx.moveTo(x, 0.34 * S);
+    ctx.lineTo(x + 0.06 * S, 0.66 * S);
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** A catwalk: steel grating over the drop, a rail on each edge that faces open tiles. */

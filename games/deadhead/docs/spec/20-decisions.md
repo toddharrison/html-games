@@ -2,6 +2,19 @@
 
 Newest block first. Each row: what was decided, and where it lives.
 
+## 2026-12-07: made while building the refit in the sim (item 12; provisional, confirm with the user)
+
+| Decision | SPEC |
+|---|---|
+| **A refit is a list of changes, and its price is by what differs** between the plan she has and the plan drawn: the drawing table can pencil and rub out freely | 8.12 |
+| **The skin is one tile deep, a Mastiff's two**, and what goes through the hull stays (the drive, the lock, hatches, the cargo hatch, gear wells), with ladders, lifts, catwalks, tall spaces, and the airlock's room | 8.12, Q88 |
+| **Systems are moved, never fitted new or taken out;** the yard fits furnishings new. Nothing in the sim yet makes a second scrubber worth its price | 8.12, Q86 |
+| **Every price and hour in `content/refit.ts`**, and that a refit is paid in cash (no advance offered for it) | 8.12, Q87 |
+| **The refit's own rules read what she carries now:** berths for everyone aboard and the fares, a bed for the captain, the hold for her cargo, the stores for her rations | 8.12 |
+| **The plan changes when she signs**, and the hours hold her after, as an overhaul's work is done at once | 8.12 |
+| **A cut-out bulkhead leaves a seam in the deck**; the yard's hands find what was left behind a fitting they shift, and hand a stash over | 8.12, 8.11 |
+| **Her history's entry is *altered***, with her hold and berths after; it is not a *refit* of the history's kind (no part overhauled, no quirk, her last refit's year unmoved) | 8.11 |
+
 ## 2026-12-07: made while building government hulls (item 11; provisional, confirm with the user)
 
 | Decision | SPEC |

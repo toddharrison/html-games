@@ -106,25 +106,34 @@ const stats: Record<string, { base: ClassData; out: ClassData }> = {};
 const FIELDS = ['berths', 'hold', 'speed', 'fuelPerDay', 'tank', 'stores', 'upkeep', 'price'] as const;
 
 /**
- * A hull's numbers (SPEC 8.9, 8.12): her class's as it is drawn, with the hold, the berths, the tank, and the
- * stores in proportion to what her own plan has of bays, berths, tank, and racks. A hull as drawn has her
- * class's numbers exactly. Kept by the plan's key and by the class's numbers as they stood (tuning changes them).
+ * The numbers of a hull of a class with this plan (SPEC 8.9, 8.12): her class's as it is drawn, with the hold, the
+ * berths, the tank, and the stores in proportion to what the plan has of bays, berths, tank, and racks. A plan's
+ * measures are kept by its id, which names its data (a class's drawing, or a hull's own key).
  */
-export function statsOf(s: GameState): ClassData {
-  const key = s.ship.decksKey;
-  const base = CLASSES[s.ship.plan as keyof typeof CLASSES];
-  const hit = stats[key];
-  if (hit && FIELDS.every((f) => hit.base[f] === base[f])) return hit.out;
-  const drawn = (measures[s.ship.plan] ??= measure(getPlan(s.ship.plan)));
-  const hers = (measures[key] ??= measure(planOf(s)));
+export function statsFor(cls: string, plan: Plan): ClassData {
+  const base = CLASSES[cls as keyof typeof CLASSES];
+  const drawn = (measures[cls] ??= measure(getPlan(cls)));
+  const hers = (measures[plan.id] ??= measure(plan));
   const scale = (n: number, has: number, had: number) => (had > 0 ? Math.round((n * has) / had) : n);
-  const out = {
+  return {
     ...base,
     hold: scale(base.hold, hers.bays, drawn.bays),
     berths: scale(base.berths, hers.berths, drawn.berths),
     tank: scale(base.tank, hers.tank, drawn.tank),
     stores: scale(base.stores, hers.stores, drawn.stores),
   };
+}
+
+/**
+ * A hull's numbers (SPEC 8.9, 8.12): `statsFor` her class and her own plan, so a hull as drawn has her class's
+ * numbers exactly. Kept by the plan's key and by the class's numbers as they stood (tuning changes them).
+ */
+export function statsOf(s: GameState): ClassData {
+  const key = s.ship.decksKey;
+  const base = CLASSES[s.ship.plan as keyof typeof CLASSES];
+  const hit = stats[key];
+  if (hit && FIELDS.every((f) => hit.base[f] === base[f])) return hit.out;
+  const out = statsFor(s.ship.plan, planOf(s));
   stats[key] = { base: { ...base }, out };
   return out;
 }

@@ -5,7 +5,7 @@ import type { LineId, PastId, TraitId, WantId } from '../content/crew.ts';
 import type { Burn } from '../content/economy.ts';
 import type { Good } from '../content/goods.ts';
 import type { OwnClass, TradeClass } from '../content/ships/classes.ts';
-import type { ComponentId, DeckPlanData } from '../content/ships/format.ts';
+import type { ComponentId, DeckPlanData, FixtureKind, RoomKind } from '../content/ships/format.ts';
 import type { Grade } from '../content/upkeep.ts';
 import type { CreditorKind, Favour, Pledge } from '../content/credit.ts';
 import type { SKILLS } from '../content/start.ts';
@@ -1229,6 +1229,8 @@ export interface GameState {
     fuel: number;
     rations: number;
     cargo: Lot[];
+    /** Tiles where a refit cut a bulkhead out (SPEC 8.12, 8.11), sorted: the deck keeps the line of it. Absent with none. */
+    seams?: number[];
     /** Hidden compartments (SPEC 13.7): tons each holds, and a grade 1-3. */
     compartments: { tons: number; grade: number }[];
     components: ComponentState[];
@@ -1394,6 +1396,19 @@ export interface GameState {
   nextId: number;
 }
 
+/**
+ * One change of a refit (SPEC 8.12, sim/refit.ts), in the plan's frame: an inside tile made bulkhead, floor, or
+ * door; a fitting moved (and turned clockwise by quarter turns), taken out, or fitted new from the yard's patterns
+ * (it takes the first free id of its kind: `bunk`, `bunk2`...); a room drawn or redrawn by its id, or struck out.
+ */
+export type RefitChange =
+  | { k: 'tile'; deck: number; x: number; y: number; to: 'wall' | 'floor' | 'door' }
+  | { k: 'move'; id: string; deck: number; x: number; y: number; turn?: number }
+  | { k: 'remove'; id: string }
+  | { k: 'add'; kind: FixtureKind; deck: number; x: number; y: number; turn?: number }
+  | { k: 'room'; id: string; kind: RoomKind; deck: number; x: number; y: number; w: number; h: number }
+  | { k: 'unroom'; id: string };
+
 /** What the UI may ask for (SPEC 17.4). Applied at a step boundary. */
 export type Command =
   | { c: 'walk'; who: number; to: Node }
@@ -1489,6 +1504,8 @@ export type Command =
   | { c: 'endMailContract'; id: number }
   | { c: 'sack'; good: Good; tons: number }
   | { c: 'yard'; job: 'repair' | 'bringUp' | 'overhaul'; component: ComponentId }
+  /** A refit at a yard (SPEC 8.12): the changes drawn on her plan, signed for. */
+  | { c: 'refit'; changes: RefitChange[] }
   | { c: 'standDown'; who: number }
   | { c: 'pause'; on: boolean }
   | { c: 'speed'; speed: Speed }

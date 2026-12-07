@@ -225,6 +225,37 @@ One editor with two uses. The editor's model and its checks are pure code in `si
   - **Rules:** the same checks decide what is allowed, plus a refit's own rules: berths at least the crew, life support and the drive reachable.
   - **History:** a refit is recorded in the ship's history (SPEC 8.11) and can leave marks.
 
+  **The refit in the sim, as built** (item 12, 2026-12-07; `sim/refit.ts`, numbers in `content/refit.ts`, all *(tuning)* and provisional: Q86-Q89). The drawing table (item 13) is the screen over it.
+  - **A refit is a list of changes** (`RefitChange`, the command `refit`), drawn in order on a copy of her plan: an inside tile made bulkhead, floor, or door; a fitting moved (and turned by quarter turns), taken out, or fitted new from the yard's patterns; a room drawn or redrawn by its id, or struck out.
+  - **What the yard won't draw** (left out of the drawing and listed in red, `refit.*`):
+
+    | Fixed | Rule |
+    |---|---|
+    | The skin: every hull tile within 1 tile of the outside on its deck (a Mastiff's armour: 2) | `skin` |
+    | Ladders, lifts, hull hatches, catwalks, and the open tiles of a tall space | `fixedTile` |
+    | Outside fittings, and the ones that go through the hull: the drive, the lock, hatches, the cargo hatch, gear wells | `fixedFixture` |
+    | A system (any fitting of a component) taken out, or one fitted new: systems are only moved (Q86) | `system`, `noPattern` |
+    | The airlock's room | `fixedRoom` |
+    | Anything off the plan's frame | `off` |
+  - **The red pencil** is those, the plan checks below, and the refit's own rules against what she carries now: berths for everyone aboard and her fares (and a bunk or bed for each hand), a bed for the captain, a hold that takes her cargo and sacks, stores that take her rations. Life support and the drive within reach is the plan checks' own (every use spot reached).
+  - **The estimate prices what differs** between the plan she has and the plan drawn, not the list: a wall pencilled in and rubbed out costs nothing. One line each:
+
+    | Line | Marks | Hours |
+    |---|---|---|
+    | Survey and drawings, once | 200 | 8 |
+    | Bulkhead cut out, a tile | 80 | 4 |
+    | Bulkhead put up, a tile | 60 | 3 |
+    | Door hung / taken off | 140 / 40 | 4 / 2 |
+    | Room drawn, redrawn, or struck out | 120 | 4 |
+    | A fitting new (`FIT`: a locker 60 and 1 h, a bunk 180 and 4 h, a cold store 380 and 6 h, suit lockers 420 and 4 h) | its price | its hours |
+    | A fitting moved (a system too: the helm 900 and 16 h new, the reactor 2,400 and 40 h) | 40% | 40% |
+    | A fitting taken out | 20% | 20% |
+  - **Fitted new:** furnishings only, as the yard makes them (`PATTERNS`): bed, bunk, desk, locker, shelf, head, cot, medicine cabinet, counter, stove, table, cold store, bench, racks, tool chest, suit lockers, tie-downs.
+  - **Signed** (ashore at a yard, nothing urgent, nothing in red, the cash in hand: no advance is offered for it, Q87): paid from upkeep, her plan changed at once, and she is held for the hours on top of any yard work under way (`yardUntil`).
+  - **The save is settled onto the new plan:** anyone not at a station the yard left alone is stood down, on the nearest floor if theirs is gone; a hand whose berth went takes a free one, one whose post went a post by their best skill; shut doors that are no longer doors go; the air is full in every room if the rooms changed; a weeping seam whose floor went moves to the nearest skin that has some.
+  - **Her history:** an entry in the chronicle (*altered*: the yard, the captain, her hold and berths after), citing the captain's signing, with nothing rolled. **Marks:** a tile where a bulkhead was cut out keeps the weld's line in the deck (`ship.seams`, drawn) until a bulkhead stands there again. **Finds:** what was left behind a fitting the yard shifts comes out in its hands (8.11), and a stash is handed over.
+  - **Not yet** (KNOWN.md): her plan is in the save, not in the sector's record of her, so a later captain finds her as her class was drawn (Q89); the spares' racks and the medicine cabinet still count by class.
+
 The live checks (`sim/plan.ts`):
 - the hull is sealed (nothing walkable or open touches the outside);
 - ladders and lifts meet between decks;

@@ -190,6 +190,7 @@ export const CHRONICLE: Record<string, string> = {
   'chron.command': '{person} took command of the {ship}.',
   'chron.accident': 'The {ship} had trouble with {part}[ off {place}].',
   'chron.refit': 'The {ship} was refitted at {yard}: {part} overhauled.',
+  'chron.altered': 'The {ship} was rebuilt inside at {yard} to {person}\'s drawings: a hold of {hold} t, berths for {berths}.',
   'chron.refit.salvage': 'The {ship} was refitted at {yard} with {part} salvaged from the {other}, a {cls}.',
   'chron.lost.accident': 'The {ship} was lost in {system}, {part} the likely cause[, with {person} aboard].',
   'chron.lost.battle': 'The {ship} was lost in the fighting in {system}[, with {person}].',

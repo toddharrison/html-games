@@ -383,7 +383,7 @@ export function captainBed(plan: DeckPlan): string | null {
 }
 
 /** A hand's usual station by trade (SPEC 9.4): the helm, the engine board, the stove, the cot, the console, the lock. */
-function postFor(plan: DeckPlan, skills: Record<Skill, number>): string {
+export function postFor(plan: DeckPlan, skills: Record<Skill, number>): string {
   const best = [...SKILLS].sort((a, b) => skills[b] - skills[a] || SKILLS.indexOf(a) - SKILLS.indexOf(b))[0]!;
   const kind = { piloting: 'helm', mechanics: 'board', cooking: 'stove', medicine: 'cot', talking: 'console', fighting: 'hatch', gunnery: 'hatch' }[best];
   return plan.fixtures.find((f) => f.kind === kind && stationSpot(plan, f.id))?.id ?? 'lock';

@@ -26,7 +26,7 @@ import { timeToRun } from '../sim/flight.ts';
 import { destinations } from '../sim/tasks.ts';
 import { playBot } from './bot.ts';
 import { CAPTAIN } from '../sim/newGame.ts';
-import { planOf } from '../sim/plans.ts';
+import { ownPlan, planOf } from '../sim/plans.ts';
 import { canStand, isOutside, nodeAt } from '../sim/deck.ts';
 import { RAIDS } from '../content/fleet.ts';
 import { raided } from '../sim/fleet.ts';
@@ -474,6 +474,26 @@ const UPKEEP_SCENES: Scene[] = [
     about: 'Ashore at the nearest port with a yard (the start port, or the nearest in reach on a full tank): the yard\'s work sheet open.',
     ui: { port: 'yard' },
     play: toYard,
+  },
+  {
+    name: 'refit',
+    about: 'At the nearest yard, a refit signed for and its hours passed (SPEC 8.12): the Dray\'s quarters stripped and made a second hold (four berths for eighteen squares of cargo floor), and the bulkhead between the cabin and the corridor cut through, which leaves its seam in the deck.',
+    ui: null,
+    play: (p) => {
+      toYard(p);
+      p.must({
+        c: 'refit',
+        changes: [
+          { k: 'remove', id: 'bunkPort' },
+          { k: 'remove', id: 'bunkStar' },
+          { k: 'remove', id: 'lockerPort' },
+          { k: 'remove', id: 'lockerStar' },
+          { k: 'room', id: 'quarters', kind: 'hold', deck: 0, x: 13, y: 6, w: 6, h: 3 },
+          { k: 'tile', deck: 0, x: 10, y: 6, to: 'floor' },
+        ],
+      });
+      p.carryOn(() => p.s.wait === null);
+    },
   },
   {
     name: 'adrift',
@@ -1260,6 +1280,8 @@ export function sceneCheck(name: string, r: SceneRun): string | null {
       return ok(!!s.flight && s.people[0]!.suit && isOutside(planOf(s), s.people[0]!.at), 'the captain not out on the hull');
     case 'yard':
       return ok(ashore(s) && !!portOf(s, s.ship.docked!)?.yard, 'not ashore at a yard');
+    case 'refit':
+      return ok(s.ship.decksKey !== ownPlan(s.ship.plan).decksKey && (s.ship.seams?.length ?? 0) > 0 && shipClass(s).berths === 2 && s.yardUntil <= s.time, 'not out of the yard refitted');
     case 'adrift':
       return ok(!!s.adrift && s.event?.id === 'adrift', 'not adrift');
     case 'loan':

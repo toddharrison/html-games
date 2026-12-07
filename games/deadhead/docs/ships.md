@@ -329,3 +329,38 @@ lower (frame x from 0):
 Provisional numbers (`CLASSES.tun`): hold 120 t (liquids only, when she is in play), 5 berths, speed 0.7, fuel 16 a day, tank 400, stores 200, upkeep 1.1, price 170,000; racks 8, medical 8.
 
 New with her: two fixture kinds, `cargoTank` (outside; the casks) and `pump` (inside; the cargo pumps), both of the cargo gear.
+
+## The Mule (v1, 2026-12-06; not yet approved)
+
+The fourth of the seven (SPEC 8.9.1): a tug and yard tender. Drawn by hand in `src/content/ships/mule.ts`; see her at `http://localhost:5173/builder.html?ship=mule` (dev server).
+
+Feel: a yoke, wider than she is long. **The hull in the middle and a drive out on an arm either side,** so that what she tows rides astern between the two flames. In the hull, bow to stern: the bridge, with the airlock opening off it to port and the sensors in a nook to starboard; the cabin and the quarters either side of a passage; the galley and the head; the engine room right across her, the reactor in it, with a crawlway out along each arm to a nacelle that is all drive; then a little hold with the belly hatch and the towing winch (`winch`), and the tow hitch (`towHitch`) on the stern. Lift engines on the hull's flanks and the nacelles' noses; her fuel in the crook of each arm ahead of it and a stub of wing behind; a radiator down each nacelle's outer side. One deck, 27 x 21, four berths (the cabin's bed, a single bunk, a double), 12 bays of cargo floor for 8 t.
+
+```
+main (frame x from 0):
+ 0         hhhhhhhhhhh
+ 1        t###########t
+ 2         #U#.PPP.#I#s
+ 3       jjOK+EP.P.+.#
+ 4         #####+#####a
+ 5        b#BBd#.#N.N#
+ 6       LL#l..+.+.lN#LL
+ 7   LL  LL#####.#####LL  LL
+ 8   LL    #SSp#.#mWW#    LL
+ 9  #####ff#T..+.+...#ff#####
+10 r#GGV#ff#####+#####ff#AGG#r
+11 r#...####QQ....YYY####...#r
+12 r#...+..+.........+..+...#r
+13  #DDD####XXX.....R####DDD#
+14 t#DDD#vv#XXX...kww#vv#DDD#t
+15  #DDD#vv#####+#####vv#DDD#
+16   uuu ee#..zz.....#ee uuu
+17         #...xxx...#
+18         ###########
+19             yyy
+20             y y
+```
+
+Provisional numbers (`CLASSES.mule`): hold 8 t, 4 berths, speed 1.0, fuel 12 a day, tank 140, stores 140, upkeep 1.0, price 110,000; racks 6, medical 6.
+
+New with her: two fixture kinds, `winch` (inside) and `towHitch` (outside), both of the cargo gear. No cot, no crane, and no side hatches, as the Whippet has none.

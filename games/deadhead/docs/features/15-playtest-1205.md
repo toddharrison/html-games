@@ -204,3 +204,9 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. All of it was asked for
 - `CLASSES.tun` (120 t, 5 berths, speed 70, 16 a day, tank 400, stores 200, upkeep 110, 170,000), `RACKS` 8, `MEDICAL.room` 8: every number provisional. A plan and its numbers only until item 7.
 - `tests/deck.test.ts`: a plan has a hold with bays or casks and no bays, never both.
 - **Not built, for item 7 and the ship trade:** liquids only; the casks' fill drawn (a fuel tank's sight glass is `render/supplies.ts`); what in play takes a hold room for granted when she is hers (stowing and the cargo's drawing, the inspectors' walk, hidden compartments, the tie-downs; the berth's ramp already falls back to the lock: `render/berth.ts`).
+
+## §155. The Mule's plan, a winch and a hitch
+*Built 2026-12-06, item 6 of the ships' checklist. SPEC 8.9.1, 8.2.*
+- `src/content/ships/mule.ts` (`MULE`, in `PLANS`): a tug on one deck in a 27 x 21 frame, wider than long. The hull in the middle (bridge with the airlock off it, cabin, quarters, galley, head, the engine room across her with the reactor, a little hold) and a nacelle that is all drive out on an arm either side, reached by a crawlway; the tow rides astern between the two flames. Passes `sim/plan.ts`; 12 bays, 4 berths.
+- **Two fixture kinds:** `winch` (inside, the towing winch, in the hold) and `towHitch` (outside, on the stern), both of the cargo gear (`KIND_COMPONENT`), each with its glyph, its name, and its drawing (`render/fixtures.ts`). Neither is a station yet: the tow is the fleet's until item 7 and the captain's in 7a.
+- `CLASSES.mule` (8 t, 4 berths, speed 100, 12 a day, tank 140, stores 140, upkeep 100, 110,000), `RACKS` 6, `MEDICAL.room` 6: every number provisional. A plan and its numbers only until item 7.

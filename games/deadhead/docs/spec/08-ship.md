@@ -142,7 +142,7 @@ Each is a full deck plan, checked as the first three are (8.12). **Every class h
 | **Sumpter** | commercial | The hauler between Dray and Bullock, the common long-lane hull. *Drawn 2026-12-06 (two hulls and a neck: the house forward, saddle tanks on the neck, the hold and the engines aft; `docs/ships.md`).* | 2 | 100 t | 7 | 0.85 |
 | **Hackney** | commercial | A passenger packet: cabins, a mail room, a small hold. *Drawn 2026-12-06 (twin hulls side by side, the passengers' to port and the freight's to starboard, joined by the bridge deck above and the engines astern; `docs/ships.md`).* | 2 | 25 t | 14 | 1.2 |
 | **Tun** | commercial | A tanker: fuel and ice in tanks, the hull that feeds way stations. *Drawn 2026-12-06 (no hold to walk: six casks hung on a spine, a pump room, the house aft; `docs/ships.md`).* | 2 | 120 t, liquids only | 5 | 0.7 |
-| **Mule** | commercial | A tug and yard tender: a small hold and a big drive; the tow that comes for a hull adrift (8.8) | 1 | 8 t | 4 | 1.0 |
+| **Mule** | commercial | A tug and yard tender: a small hold and a big drive; the tow that comes for a hull adrift (8.8). *Drawn 2026-12-06 (a yoke, wider than long: the hull in the middle, a drive on an arm either side, the winch and the hitch astern between them; `docs/ships.md`).* | 1 | 8 t | 4 | 1.0 |
 | **Cutter** | patrol | The hull that chases her (10.7): fast, a brig, a boarding lock | 1 | 10 t | 8 | 1.6 |
 | **Mastiff** | military | A gunboat for blockades and convoys (6.9.8): armoured, a magazine, hardpoints | 2 | 15 t | 12 | 1.1 |
 | **Palfrey** | government | A dispatch boat and official yacht: a stateroom, the government's own mail | 1 | 12 t | 6 | 1.5 |

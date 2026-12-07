@@ -656,6 +656,30 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
         dot(ctx, x, -h / 2 + S * 0.34, S * 0.05, '#1c1e1c');
       }
     }),
+  winch: (d) => {
+    // The towing winch (SPEC 8.9.1, the Mule): a bed, a drum wound with cable, a cheek at each end, a brake wheel.
+    const { ctx, S } = d;
+    shadow(d);
+    body(d, P.MACHINE_DARK);
+    const along = d.w >= d.h;
+    const x0 = d.x + S * (along ? 0.22 : 0.24);
+    const y0 = d.y + S * (along ? 0.24 : 0.22);
+    const w = d.w * S - S * (along ? 0.44 : 0.48);
+    const h = d.h * S - S * (along ? 0.48 : 0.44);
+    box(ctx, x0, y0, x0 + w, y0 + h, '#6e6a5e');
+    if (along) for (let x = x0 + S * 0.1; x < x0 + w - 1; x += S * 0.12) line(ctx, x, y0 + 1, x, y0 + h - 1, '#3c3a34', 1);
+    else for (let y = y0 + S * 0.1; y < y0 + h - 1; y += S * 0.12) line(ctx, x0 + 1, y, x0 + w - 1, y, '#3c3a34', 1);
+    const k = S * 0.08;
+    if (along) {
+      box(ctx, x0 - k, y0 - k, x0, y0 + h + k, P.MACHINE_LIGHT);
+      box(ctx, x0 + w, y0 - k, x0 + w + k, y0 + h + k, P.MACHINE_LIGHT);
+      ring(ctx, x0 + w + k / 2, y0 + h / 2, S * 0.12, P.RED, S * 0.05);
+    } else {
+      box(ctx, x0 - k, y0 - k, x0 + w + k, y0, P.MACHINE_LIGHT);
+      box(ctx, x0 - k, y0 + h, x0 + w + k, y0 + h + k, P.MACHINE_LIGHT);
+      ring(ctx, x0 + w / 2, y0 + h + k / 2, S * 0.12, P.RED, S * 0.05);
+    }
+  },
   drive: (d) => {
     const { ctx, S } = d;
     shadow(d);
@@ -861,6 +885,14 @@ const DRAW: Record<FixtureKind, (d: Draw) => void> = {
     dot(ctx, x0 + w / 2, y0 + h / 2, Math.min(w, h) * 0.2, '#3a4349');
     ring(ctx, x0 + w / 2, y0 + h / 2, Math.min(w, h) * 0.2, '#1c2226', S * 0.06);
     dot(ctx, x0 + w / 2, y0 + h / 2, Math.min(w, h) * 0.07, '#8a7a5a');
+  },
+  towHitch: (d) => {
+    // The tow hitch: a yoke bolted to the stern, a jaw each side, and the eye the cable runs out through.
+    const { ctx, S } = d;
+    body(d, '#42474b', 0.1);
+    for (const c of d.cells) if (c.blocks) ring(ctx, d.x + (c.x + 0.5) * S, d.y + (c.y + 0.5) * S, S * 0.12, '#1c1e1c', S * 0.05);
+    dot(ctx, d.x + (d.w * S) / 2, d.y + S * 0.5, S * 0.22, '#8a7a5a');
+    ring(ctx, d.x + (d.w * S) / 2, d.y + S * 0.5, S * 0.22, '#1c1e1c', S * 0.06);
   },
   radiator: (d) => {
     const { ctx, S } = d;

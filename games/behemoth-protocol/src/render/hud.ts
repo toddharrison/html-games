@@ -217,7 +217,7 @@ export class Hud {
   private readonly run: HudRun;
   private readonly scene: Phaser.Scene;
   private readonly layout: BattleLayout;
-  /** An Intercept's train strip (SPEC-armored-train.md §T13), made once the train exists. */
+  /** An Intercept's train strip (SPEC §T13), made once the train exists. */
   private strip: TrainStrip | null = null;
 
   constructor(scene: Phaser.Scene, layout: BattleLayout, b: BehemothState, run: HudRun) {

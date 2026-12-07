@@ -16,7 +16,7 @@ import { buildTrain } from '../../src/sim/trainCars';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
 
-/** The armored train's armed cars, its railway gun, and what happens when the hull meets it (docs/SPEC-armored-train.md §T6, §T7, §T10). */
+/** The armored train's armed cars, its railway gun, and what happens when the hull meets it (docs/SPEC §T6, §T7, §T10). */
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const TS = TERRAIN_GEN.tileSize;

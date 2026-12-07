@@ -15,7 +15,7 @@ import type { TrainState } from '../../src/sim/train';
 import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
 
 /**
- * Trains at close quarters (docs/SPEC-armored-train.md §T21): an engine's flamethrowers, troops on a
+ * Trains at close quarters (docs/SPEC §T21): an engine's flamethrowers, troops on a
  * guard car's roof, the ambush car, engines through wrecks on their track, and an engine against the hull.
  */
 

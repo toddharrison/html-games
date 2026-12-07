@@ -166,7 +166,7 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   hedgeGunShot: { sound: 'cannon', size: 0.45 },
   trapdoorRocket: { sound: 'rocket', size: 0.5 },
   walkerGuns: { sound: 'autocannon', size: 0.45 },
-  // An armored train's guns (SPEC-armored-train.md §T6, §T7). The railway gun: the deepest boom
+  // An armored train's guns (SPEC §T6, §T7). The railway gun: the deepest boom
   // on the field, usually from off screen (the shell's long whistle is the `barrage` cue).
   trainMissiles: { sound: 'missile', size: 0.5 },
   trainAutocannon: { sound: 'autocannon', size: 0.45 },

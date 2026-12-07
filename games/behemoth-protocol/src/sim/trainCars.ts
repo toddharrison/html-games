@@ -10,7 +10,7 @@ import { unitOf, type TrainState, type TrainVehicle } from './train';
 import type { World } from './world';
 
 /**
- * What a train's cars are and do beyond shooting (content/trainCars.ts; SPEC-armored-train.md §T6,
+ * What a train's cars are and do beyond shooting (content/trainCars.ts; SPEC §T6,
  * §T21). How the train itself runs, parts, and piles up is `sim/train.ts`, which calls in here.
  *
  * - **Making one up:** `buildTrain` (an armored train, from its node's strength, threat, and
@@ -27,7 +27,7 @@ import type { World } from './world';
  */
 
 /**
- * The cars a train of this strength carries (docs/SPEC-armored-train.md §T6), front to back: the
+ * The cars a train of this strength carries (docs/SPEC §T6), front to back: the
  * railway gun behind the lead engine; armed cars drawn by the doctrine's odds against a budget
  * that grows with the node's threat (`TRAIN_LAYOUT.budget`), split between the sections so the front is
  * hardest (what a section can't spend goes on to the one ahead of it); ammo cars beside armed

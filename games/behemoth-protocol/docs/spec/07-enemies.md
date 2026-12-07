@@ -1,0 +1,109 @@
+# 7. Enemies
+
+Part of the design spec; the index is [SPEC.md](../SPEC.md).
+
+All enemies are small next to the Behemoth. Variety comes from **role**, so the player has to prioritize targets.
+
+| Unit | Role | Behavior | Threat to |
+|---|---|---|---|
+| Infantry squad | Swarm / anti-armor | Spreads out, hides in forests and buildings, fires short-range rockets at the treads | Treads |
+| Heavy weapons team | Long-range anti-armor | Two soldiers and a guided missile on a tripod (user request, Nov 2026). Digs into cover well off the path, out-ranges the squads, and **locks on** before firing: a designator on the hull for about 2 s. Breaking line of sight or hitting the team breaks the lock | Armor |
+| Light tank | Skirmisher | Circles and harasses, fast | Flank/rear armor |
+| Heavy tank | Line unit | Slow, frontal assault, high armor | Front armor |
+| Missile launcher | Glass cannon | Long range, volleys | Hardpoints |
+| Hovercraft | Raider | Very fast, crosses water, hit-and-run from the rear | Rear armor, trailer |
+| Artillery | Area denial | Stays at the edge; telegraphs a target zone, then shells it | Everything in the zone |
+| Engineers | Support | Lay mines, repair units, **blow bridges** | Treads |
+| Command post | Force multiplier | Static; buffs nearby units. Destroying it makes them panic. | — |
+| Gun emplacement / bunker | Fortification | Static, armored, sits in walls | Front armor |
+| Weapon tower | Fortification | Static; tall, so its bursts plunge onto the deck | Hardpoints |
+| Armored hauler | Convoy | Unarmed; flees up the field in a column (Chase targets) | — |
+| Mine layer | Convoy | Unarmed; drops mines in plain sight behind the convoy, on the line the Behemoth is driving | Treads |
+| Gun truck | Convoy | Small, quick wheeled truck at the convoy's tail; a twin gun laid back over the tailgate fires at the hull chasing it | Front armor |
+| Sniper team | Precision | Hides at long range; targets sensors and weapon barrels | Sensors, hardpoints |
+| Sappers | Suicide / demolition | Sprint in to plant charges on the treads; explode | Treads |
+| Anti-tank gun (towed) | Ambush | Dug in, camouflaged; high-velocity shots at the flanks. Temperate's **hedge gun** (§7.4) | Flank armor |
+| Ski troops | Fast infantry | Arctic biome unit (§7.4): sweep round the hull on skis, stop to fire rockets | Treads |
+| Bomb truck | Suicide vehicle | Industrial biome unit (§7.4): drives at the hull and blows on contact | Whatever it hits |
+| Trapdoor team | Ambush | Desert biome unit (§7.4): pops out of a lidded hole to fire, can't be shot while it's shut | Flank and rear armor |
+| Rocket artillery | Saturation | Fires ripple salvos over a wide zone | Everything in the zone |
+| Mobile radar | Spotter | Boosts the accuracy of artillery and missiles; kill it first | — |
+| EW / jammer truck | Disruption | Blocks your missile lock-on and slows power regen nearby | Power, missiles |
+| Shield generator | Support | Projects a dome over nearby units | — |
+| Tank destroyer | Heavy hitter | Low, heavily armored front, one big gun | Front armor, hardpoints |
+| Mine-laying hovercraft | Area denial | Strews mines along your path | Treads |
+| Supply truck | Logistics | Destroy them to slow the reinforcement clock | — |
+| Gunboat | River / coast | Patrols water; you can't reach it with ram or crush | Flank armor |
+| Armored train | Mini-boss | Runs on rail lines; a chain of destructible cars (see §7.3) | Everything |
+| Spider walker | Assault | Climbs ridges and rubble that block other vehicles. Wasteland biome unit (§7.4) | Rear armor, trailer |
+| Siege tank | Mini-boss | Superheavy; slow; **two turrets** (a huge cannon and a second gun, each tracking its own target; user's call, Nov 2026) | Front armor |
+| Attack helicopter | Air | Fast strafing runs; only PD, flak, and AP can hit it | Hardpoints |
+| *Stretch:* Bomber | Air | High-altitude bombing runs along a telegraphed line | Everything in the line |
+| *Stretch:* Drone swarm | Air | Many tiny units; tesla and flak are good against them | Sensors |
+
+*Implemented by M3:* the four M1 units; the **hovercraft** (hover mobility: skims deep water and ice that stop tracked vehicles, never needs a ford, otherwise goes where tracks go; fast and fragile; since Dec 6, 2026 it **dodges** the hull's fire (§4.4 Chase has the numbers); since the AI review's phase 4 (Nov 2026) a **raider**: it waits wide on a flank, on deep water when there's some near, makes a pass across the rear quarter firing at a drone, the trailer, or the rear armor, breaks out on the far side, and goes again); and the battle modes' units (§4.4): **gun emplacement**, **weapon tower**, **rocket bunker** (Breach fortress guns) and the **armored hauler**, **mine layer**, and **gun truck** (the Chase convoy; the gun truck since Dec 6, 2026). Also the **field battery** (placed artillery, user request, Nov 2026; see §15 "Field artillery (M3)"): a fixed position dug in near a side of the field that lays a four-round volley on a **target zone** where the Behemoth will be if it holds its course; the zone is marked on the ground the moment the shells go up, about 2.4 s before the first lands, so a change of speed or course gets clear, and driving straight at the battery gets under its minimum range. And the **siege tank** (the superheavy dual-turret tank, user request, Nov 2026; see §15 "Siege tank (M3)"): a slow mini-boss that holds the line ahead with a huge main gun and a rear-deck autocannon that picks its own target, too big to crush (a ram hurts it and shoves it aside). And the **heavy weapons team** (user request, Nov 2026; see §15 "Feedback batch (Nov 22, 2026)"): troops in cover with twice a squad's range and a long, visible lock-on. And the first three **biome units** (§7.4): temperate's **hedge gun**, a hidden AT gun in the hedgerows that fires into the flank as the hull goes by; industrial's **bomb truck**, which strobes as it charges and blows up on the hull or wherever it's shot; arctic's **ski troops**, weaving skiers the automatic weapons can't track; the desert's **trapdoor team**, which pops out of a lidded hole to fire and can't be touched with the lid down; and the wasteland's **spider walker**, which strides over the rubble and works round behind to hunt the rear armor and the trailer.
+
+**Fairness rules** (every enemy, every view):
+- **No fire from off-screen.** A unit must be inside the visible frame to open fire. Leaving the frame mid-aim cancels the shot. Off-screen units show as edge arrows (§10).
+- **Telegraphed shots.** Before each shot a unit visibly lines up (a muzzle glint for direct fire, for M0 about 0.45 s). Big attacks get longer, louder telegraphs (artillery zones, missile locks).
+- **Rear attackers stay in view.** Units attacking from behind hold position well inside the frame, not at its edge.
+
+**Facing armor.** Enemy vehicles are tougher from the front than from behind, as in nearly every tank game, so steering and turret aim pay off on the attack too. Each vehicle has a damage multiplier per arc (front / flank / rear), worked out from the direction the round arrives from relative to the hull's heading (front and rear within 45° of the hull's axis). A vehicle falling back from the Behemoth backs up with its front toward it, up to its own reverse speed; a faster retreat turns tail and shows its rear. Line units (heavy tanks) back up at full speed; light tanks circle too fast to reverse, so they show their tails while orbiting ahead. *Provisional:* front ×0.75, flank ×1, rear ×1.5 for most vehicles. The tank destroyer's front is much harder (around ×0.4) and its rear soft, and fixed emplacements are armored on the front only. Infantry have no facing. Splash damage counts as a flank hit, and top hits (lobbed shells, bombs) as a rear hit. A rear or flank hit gets a distinct spark and sound so players learn it. Enemy Behemoths and train cars use their full component model instead (§7.1, §7.3).
+
+Encounters use a **threat budget**, shaped by the node's approach, biome, and the defenders' **doctrine** (§7.2). Defender makeup on the map comes from the same data, so the intel is accurate. *M3 (implemented, `sim/encounter.ts`):* each battle node has a **threat** (its strength on the map). **Defenders** are placed by distance: posts along the strip (every 550–850 units, ~7 a battle), each a group worth about half to two-thirds of the threat, met as the camera reaches it (troops already dug into cover, vehicles just beyond the top of the screen). **Reinforcements** come by time on the **alert clock**: the first wave at 30 s, then every 28 s, 1.5 s sooner each wave down to 15 s, each worth 0.3 × threat plus 0.4 more per wave. A wave's units roll in one at a time (troops dropped into cover ahead, vehicles from ahead, behind, or across a field edge; heavy tanks and launchers never from behind), held back while the field already holds 1.75 × threat. Each unit costs its own threat (light tank 1, infantry 1, missile launcher 1.5, heavy tank 2). The mix is the doctrine's, shaded by the ground: troops are commoner in forests, towns, and factory districts and rarer on open plains, snow, and sand; launchers favor plains and passes. Numbers are provisional.
+
+## 7.2 Doctrines and elite variants
+- **Doctrines** weight which units a defending force fields, so the same roster produces very different fights:
+
+| Doctrine | Favors |
+|---|---|
+| Armored fist | Heavy tanks, tank destroyers, siege tanks |
+| Entrenched | Infantry, AT guns, bunkers, minefields, trenches |
+| Mobile raiders | Hovercraft, light tanks, helicopters |
+| Long guns | Artillery, rocket artillery, radar, snipers |
+| Electronic warfare | Jammers, shield generators, drones |
+| Combined arms | A balanced mix; usually defends objectives |
+
+- *M3 first pass (implemented, `content/doctrines.ts`):* combined arms, armored fist, entrenched, mobile raiders, and long guns, each a weighted mix of the four M1 units (heavy tanks; infantry; light tanks; missile launchers) plus hovercraft for the raiders (a river crossing doubles their odds again), field batteries for the long guns (a few for entrenched and combined arms), and siege tanks for the armored fist (rarely, combined arms), and the map's defender intel names it. Objectives and the opening battle are combined arms. A doctrine also **splits its force** between posts and alert waves (§7): entrenched holds bigger posts but reinforces at half strength; raiders hold smaller posts and send bigger waves. Later units join the mixes as they arrive; doctrines don't shape terrain yet (entrenched could bring more minefields and fortified lines).
+- **Elite variants** roll on units more often in later sectors and at higher Protocol levels: *veteran* (accurate), *armored*, *shielded*, *camouflaged*, *volatile* (explodes on death), *commander* (buffs nearby units). They get a visual marker such as a colored outline or pennant.
+
+## 7.1 Enemy Behemoths
+The signature enemy and a frequent Directive target.
+- They are built from the **same component, hardpoint, power, and mass systems** as the player's, using content-defined loadouts scaled by sector. This means very little new code.
+- **Target their components.** Shoot the treads to slow it (essential in Chase), knock out its main gun to reduce the threat, or break through an armor zone to hit the reactor.
+- **Salvage:** weapons on hardpoints you destroy without wrecking can sometimes be recovered and installed.
+- They appear in Chase, Pursuit, and Duel modes, and as the final objective of some Directives.
+- **Archetypes** (content-defined loadouts, each with modifiers): *Brawler* (ram prow, flamethrowers), *Artillery platform* (howitzers, slow, heavily escorted), *Sprinter* (light, fast; Chase target), *Fortress* (shields, point defense, slow), *Carrier* (drone launchers, trailer), *Hunter* (coilgun, harpoon; Pursuit mode).
+
+## 7.3 Armored trains
+A second kind of boss alongside enemy Behemoths. Where a Behemoth is one big machine, a train is **long and segmented**, and it moves on a fixed, predictable path.
+
+**Composition.** A locomotive plus 3–8 cars assembled from content data, so trains vary as much as Behemoths do:
+
+| Car | Role |
+|---|---|
+| **Locomotive** | Drives the train. Destroy it and the train coasts to a stop and becomes a static fortress. Heavily armored front. |
+| **Gun car** | One heavy turret; the main threat |
+| **Flak / AA car** | Point defense against your missiles and drones |
+| **Rocket car** | Artillery salvos while the train moves |
+| **Troop car** | Releases infantry squads and sappers when you get close or when it's damaged |
+| **Command car** | Buffs the whole train; destroying it disables the turrets' coordinated fire for a while |
+| **Ammo / fuel car** | Explodes violently when destroyed, damaging the neighboring cars (and you, if you're close) |
+| **Armored flatbed** | Carries a tank or AT guns that dismount |
+| **Shield car** | Projects a shield over nearby cars |
+
+**Behavior and counterplay:**
+- Trains follow **rail lines** placed by the terrain generator. They cross the battlefield (often diagonally or alongside your route), may stop, and can reverse.
+- **Each car is its own entity** with armor and integrity. The train is a chain of linked cars, structurally similar to the Behemoth's trailer, so the code can be shared.
+- **Destroying track** ahead of the train derails it: cars pile up and take heavy damage, and the wreck becomes cover and rubble terrain. Track tiles are destructible terrain (§4.5).
+- **Ramming** a car from the side can push it off the rails if your chassis is heavy enough.
+- **Pick your targets:** blow up the ammo car next to the gun cars for a chain reaction, or take out the locomotive first to pin it in place.
+- **Salvage:** destroyed gun cars can yield turret weapons.
+
+**Where trains appear:**
+- As a **mini-boss** in Industrial, Desert, and Arctic biomes (anywhere with rail lines).
+- **Intercept** (a Chase variant): stop a supply or troop train before it leaves the map. Derail it or kill the locomotive.
+- **Escort** (a Directive variant): the enemy is moving a Behemoth or a superweapon on a heavy rail transport. Destroy it before it reaches the depot.
+- As **moving cover for defenders** in Assault and Breach, with a train parked or running along a defended line.
+
+Rail lines also affect your Behemoth: crossing a track is fine, but driving *along* rails damages them (and therefore disables train routes). That's a deliberate way to shut down the trains in an area.

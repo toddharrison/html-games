@@ -414,7 +414,7 @@ export const TRAIN = {
   /** Where along the battle its line crosses to the other side of the field, through a tunnel under the lane (the same shares). */
   crossovers: [0.2, 0.53] as const,
   /**
-   * Collisions (SPEC-armored-train.md §T10). `strike`: a piece under way runs into the hull on the
+   * Collisions (SPEC §T10). `strike`: a piece under way runs into the hull on the
    * track ahead of it. The struck armor takes `arc` (a trailer in tow takes the blow instead, and is
    * wrecked), the treads `treads`; the train's front vehicle takes `front`, and the train loses
    * `slow` of its speed (it eases back up at `ease`). The hull is shoved toward the line's wide side

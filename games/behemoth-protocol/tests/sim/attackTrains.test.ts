@@ -513,7 +513,7 @@ describe('Gauntlet (SPEC §4.4): attack trains, and no armored train', () => {
   });
 });
 
-describe('a shield car (SPEC-armored-train.md §T6)', () => {
+describe('a shield car (SPEC §T6)', () => {
   const S: TrainCarId = 'shieldCar';
   /** A shield car alone behind its engine, the hull abreast of it in the lane, and its arm swung out. */
   function shielded(): { w: World; car: Enemy } {

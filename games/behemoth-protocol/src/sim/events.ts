@@ -101,7 +101,7 @@ export type SimEvent =
   /** A shield car's plate stopped one of the Behemoth's shots (`EnemyDef.shield`). */
   | { type: 'shieldBlock'; x: number; y: number }
   /**
-   * A train's piece under way ran into the Behemoth on the track ahead of it (SPEC-armored-train.md §T10).
+   * A train's piece under way ran into the Behemoth on the track ahead of it (SPEC §T10).
    * `raid`: an attack train's. `blast`: it was led by an engine, which went up against the hull (this radius).
    */
   | { type: 'trainStrike'; x: number; y: number; raid: boolean; blast: number | null }

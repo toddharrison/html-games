@@ -47,7 +47,7 @@ export interface ObjectiveSpec {
   command?: boolean;
   /** Intercept only: the train's vehicles, front to back (a practice layout); default built from the node's threat. */
   train?: readonly TrainCarId[];
-  /** Intercept only: the defenders' doctrine, which shades what the train carries (SPEC-armored-train.md §T6); default combined arms. */
+  /** Intercept only: the defenders' doctrine, which shades what the train carries (SPEC §T6); default combined arms. */
   doctrine?: DoctrineId;
 }
 
@@ -277,7 +277,7 @@ function startTrain(w: World, strength: Strength, layout?: readonly TrainCarId[]
   const tail = tr.vehicles[tr.vehicles.length - 1];
   if (!tail) return;
   const wide = -w.terrain.lineSideAt(tail.x);
-  // Raiders send one more (SPEC-armored-train.md §T6).
+  // Raiders send one more (SPEC §T6).
   const escorts = m.escorts[strength] + (TRAIN_DOCTRINE[doctrine].escorts ?? 0);
   for (let i = 0; i < escorts; i++) {
     const x = tail.x + w.rng.range(0, 120);

@@ -90,7 +90,7 @@ export interface ShellSpec extends RoundBase {
   incendiary?: BurnSpec;
   /** What it looks like in flight (render only): a rocket, a big missile, a canister; missing = a shell. */
   look?: 'rocket' | 'ballistic' | 'canister';
-  /** Too big to shoot down (SPEC-armored-train.md §T7 railway gun): point defense lets it be. */
+  /** Too big to shoot down (SPEC §T7 railway gun): point defense lets it be. */
   unstoppable?: boolean;
 }
 
@@ -1454,7 +1454,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Rack',
     role: 'auto',
     category: 'munitions',
-    // The missile launcher's homing missiles, a pair at a time off an armored train (SPEC-armored-train.md §T6).
+    // The missile launcher's homing missiles, a pair at a time off an armored train (SPEC §T6).
     reload: 6.5,
     muzzle: 6,
     traverseDegPerSec: 90,
@@ -1478,7 +1478,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Autocannon',
     role: 'auto',
     category: 'ballistic',
-    // An autocannon car's mount (SPEC-armored-train.md §T6): bursts of light shells, shorter in reach than the train's guns.
+    // An autocannon car's mount (SPEC §T6): bursts of light shells, shorter in reach than the train's guns.
     reload: 2.6,
     muzzle: 8,
     traverseDegPerSec: 150,
@@ -1500,7 +1500,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Flamer',
     role: 'auto',
     category: 'munitions',
-    // A train engine's flame projector (SPEC-armored-train.md §T21): a two-second gout at whatever
+    // A train engine's flame projector (SPEC §T21): a two-second gout at whatever
     // comes close, then a pause while the pressure builds. Its licks scorch the hull's armor where
     // they land (`shootFlame`); the fuel it leaves burning on the ground is no worse than any other fire.
     reload: 3,
@@ -1523,7 +1523,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Howitzer',
     role: 'auto',
     category: 'munitions',
-    // A howitzer car's gun (SPEC-armored-train.md §T6): the field battery's area fire, two rounds
+    // A howitzer car's gun (SPEC §T6): the field battery's area fire, two rounds
     // on a smaller zone, from a car in view.
     reload: 8,
     muzzle: 12,
@@ -1551,7 +1551,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Rockets',
     role: 'auto',
     category: 'munitions',
-    // A rocket car's ripple (SPEC-armored-train.md §T6): six unguided rockets, wide of the mark as often as not.
+    // A rocket car's ripple (SPEC §T6): six unguided rockets, wide of the mark as often as not.
     reload: 6,
     muzzle: 6,
     traverseDegPerSec: 70,
@@ -1573,7 +1573,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Slits',
     role: 'auto',
     category: 'munitions',
-    // Riflemen with anti-tank rockets at a troop car's firing slits (SPEC-armored-train.md §T6):
+    // Riflemen with anti-tank rockets at a troop car's firing slits (SPEC §T6):
     // the infantry's rockets, two at a time, short range, at the running gear.
     reload: 3.4,
     muzzle: 6,
@@ -1597,7 +1597,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     short: 'Rail gun',
     role: 'auto',
     category: 'munitions',
-    // One huge shell (SPEC-armored-train.md §T7), laid on where the Behemoth will be when it lands.
+    // One huge shell (SPEC §T7), laid on where the Behemoth will be when it lands.
     // Slower than it might be: the hull is at full speed the whole fight, with only its steering to get clear.
     reload: 11,
     muzzle: 30,

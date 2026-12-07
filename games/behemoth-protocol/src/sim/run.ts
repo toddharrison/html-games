@@ -396,7 +396,7 @@ export function battleObjective(run: RunState, mode?: BattleModeId, doctrine?: D
   const b = currentBattle(run);
   const m = mode ?? b.mode;
   const command = isObjectiveBattle(run) && m === 'breach' && DIRECTIVES[run.directive].goal.kind === 'command';
-  // An Intercept's train is armed by the defenders' doctrine (SPEC-armored-train.md §T6); `doctrine` replaces the node's (practice).
+  // An Intercept's train is armed by the defenders' doctrine (SPEC §T6); `doctrine` replaces the node's (practice).
   const train = MODES[m].train ? { doctrine: doctrine ?? b.doctrine } : {};
   return { mode: m, strength: b.strength, ...(command ? { command } : {}), ...train };
 }

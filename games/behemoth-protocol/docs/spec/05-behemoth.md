@@ -1,0 +1,144 @@
+# 5. The Behemoth (player unit)
+
+Part of the design spec; the index is [SPEC.md](../SPEC.md).
+
+## 5.1 Components
+There is **no single HP bar**. The Behemoth is made up of components, each with its own integrity:
+
+| Component | Effect when damaged | Effect when destroyed |
+|---|---|---|
+| **Treads** (one or more sets) | Lower speed and agility, so the battle scrolls slower | That set adds nothing. When **all** sets are gone, the Behemoth is **Immobilized** (below). |
+| **Armor zones** (front-left, front-right, rear, left, right) | Absorb damage before it reaches the internals behind them | Damage passes straight through |
+| **Hardpoints** (each mounted weapon) | Reduced fire rate or accuracy; turret traverse slows | Weapon offline until repaired at a depot |
+| **Sensors** | Shorter auto-target range and hidden-unit reveal radius | Auto-weapons only engage at close range |
+| **Fire control** | Auto-fire grows less accurate | Weapons the player bound to Auto fall back to their default trigger; built-in autos keep firing under **local control**, less accurately still |
+| **Reactor** | Lower power output (§5.4) | **Reactor detonation**, which ends the run (below) |
+| **Ammo magazine** | Nothing until it's destroyed (below) | Cooks off if it still holds rounds, using up every hull munitions weapon's ammo |
+| **Add-ons / trailer** (§5.5) | Varies by module | Module lost; the trailer can be jettisoned first |
+
+**Immobilized means doom.** When total tread integrity reaches zero, the Behemoth grinds to a halt and the camera eases to center it (the only time the camera moves backward). The alert clock jumps to continuous, escalating reinforcement waves from every side (ahead, behind, and across both edges of the field), each bigger than the last and sooner after it, and every enemy on the map converges. You can still fire every weapon, so it plays out as a dramatic last stand. But you can't reach the exit or the objective, so the run ends when the reactor falls. This is why tread integrity is the stat players watch most closely. Infantry rockets, sappers, mines, tank traps, and collisions all target it.
+
+**Speed drops to half, then stops.** Minimum, cruise, and top speed all scale down with tread integrity, gradually and visibly, to a floor of **50%** (tunable) on treads that are nearly gone. Only when the last tread set is destroyed does the Behemoth stop (Immobilized). User's call (Nov 2026): a crawl toward zero made the battle drag; a half-speed Behemoth is still clearly crippled, and losing the treads outright is the cliff.
+
+### Tread recovery
+Some components let you claw tread integrity back during a battle. Recovery is **slow, limited, or costly**, so tread damage still matters, but a good build can survive a bad moment.
+
+| Component | Type | Effect |
+|---|---|---|
+| **Repair drone bay** | Trailer module | Drones fly out and patch the most-damaged tread set over time, from a repair pool that refills between battles, draining power while they're out. Drones can be shot down; lost ones are replaced at depots. Once per battle, they can **revive an Immobilized Behemoth** to a fraction of tread integrity. |
+| **Nanite tread weave** | Add-on | Slow, continuous tread regeneration while the capacitor has spare power. Competes with energy weapons. |
+| **Spare track segments** | Munitions (ability) | Spend a charge for an instant chunk of tread integrity. Limited charges; restocked at depots. |
+| **Emergency welders** | Add-on | When a tread set drops below a threshold, automatically restores it once per battle |
+| **Redundant tread sets** | Add-on (extra tread set, §5.5) | More total integrity, and losing one set isn't fatal |
+| **Reactive tread skirts** | Add-on | Armor over the treads: absorbs mine, sapper, and collision damage before the treads take it |
+
+Recovering from Immobilized is **only** possible through the repair drone bay's once-per-battle revive (or future unlocks), so being stopped stays nearly always fatal.
+
+### Reactor detonation: failure that pays off
+When the reactor is destroyed, the Behemoth doesn't just fade out. It **goes up in a massive explosion**, and that's meant to be a reward in itself.
+
+- **Death sequence:** reactor alarms, the casing glows white-hot and cracks spread across the hull. Then a slow-motion beat, a screen flash, and a huge chunky pixel-art blast with a shockwave ring, flying debris, and secondary explosions as each ammo store and weapon cooks off.
+- **The blast is a weapon.** It destroys everything within a large radius. The radius and damage grow with **reactor size, the remaining munitions, and the remaining power**, so a fully loaded Behemoth makes the biggest boom. Fuel and ammo trailers add their own detonation.
+- **It counts.** Kills from the death blast count toward salvage tallies, milestones, and unlocks. Some milestones are specifically about the blast: *take an enemy Behemoth down with you*, *destroy 50 units in your final explosion*, *level an entire town block*. Failure still moves your progression forward.
+- **Final protocol (self-destruct):** once Immobilized, or with the reactor critical, the player can hold a key to **trigger detonation deliberately**. Time it so the converging enemies (or an enemy Behemoth) are packed close, for a last-stand payoff.
+- **Run summary** opens with the blast: units vaporized, the biggest thing taken out, and a replay-style still frame of the moment. *(M3, implemented: see §3 "Run summary". "Biggest" is the blast kill with the highest threat.)*
+
+### Ammo magazine: the munitions build's risk
+In real tanks, a hit on the ammo store is the classic catastrophic kill. The Behemoth gets the same weakness, so munitions builds carry a risk that energy and ballistic builds don't.
+
+- The **magazine** is an internal component, like the sensors. It sits deep in the hull, with low exposure on every arc. It's where the hull's munitions weapons keep their ammo (missiles, howitzer and mortar shells, flamethrower fuel), so the ammo counts on the weapon strip are what's in it. Energy and ballistic weapons don't use it.
+- **Cook-off.** When the magazine is destroyed while it still holds rounds, they go off inside the hull. The blast damages the components next to it and the armor around it from the inside. The damage grows with the rounds left, so a magazine you've fired empty is safe. It cooks off only when it's destroyed, never on a hit before that (user's call, Nov 2026). The cost is the rounds: the weapons it feeds are otherwise untouched, and a trailer ammo bunker can still refill them.
+- **Blowout panels** (add-on): a cook-off vents outward through the deck instead. The rounds are still lost, but the components next to it and the armor are spared; the panels blow off and protect nothing until they're repaired at a depot. It's the munitions build's insurance.
+- The trailer's ammo bunker already cooks off on its own (§15 "Trailer (M2)"), outside the hull; the magazine is the risk you carry inside it.
+- **Death blast:** the rounds left in the magazine add to the reactor detonation, as "the remaining munitions" (above) already does.
+
+- The **direction a hit comes from** determines which armor zone it strikes, so facing matters. The front is split at the hull's centerline: a front hit lands on the half on the side where it struck, so angling the hull decides which front corner takes fire from ahead.
+- An intact armor zone absorbs the whole hit. Only the damage that gets through it reaches an internal component, chosen by weighted random (seeded) from a per-chassis exposure table: each arc has weights for the treads, sensors, and reactor, and each hardpoint has its own per-arc exposure (the reactor sits at the rear, sensors at the front, tread pods along the flanks). Destroyed components and empty slots are skipped.
+- Some attacks bypass armor and strike a component directly: ramming strains the treads, infantry rockets hit the treads, and enemy missiles send half their damage into a hardpoint exposed on the struck arc (the rest hits the armor). Later: mines and sappers.
+- **Reactor destroyed → detonation:** a short fuse (about 2 s, with a slow-motion beat at the end) during which the Behemoth coasts to a stop and its weapons go dead, then the blast. Units inside the radius are vaporized and a fringe beyond it takes falling-off damage; terrain inside is levelled.
+- **Enemy Behemoths use exactly the same component model** (§7.1).
+
+## 5.2 Hardpoints, turrets, and bindings
+- The chassis has hardpoint slots with **sizes** (S / M / L) and **positions** (turret, hull-front, flanks, rear). Position determines firing arc. A weapon fits only a slot of **its own size** (M2, provisional): L weapons are main guns, so every turret ring's main slot carries one.
+- Each hardpoint has a mount point on the hull and a **firing arc** (turrets and the spine rack cover 360°; the prow covers about ±70° forward; flank mounts cover their side). Own-mount weapons swing toward their target inside the arc and only fire when lined up.
+- **Turret rings.** A turret is a ring with its own pivot, traverse rate, and mount slots. A chassis declares its rings, and add-ons (the dorsal ring) or trailer modules can add more. Every ring traverses toward the cursor at its own rate (a heavy main ring lags while a lighter one snaps on), and its guns fire along the ring's current facing. The ring's main (L) slot sets its integrity: damage slows its traverse, and destroyed, it's stuck. A **coaxial** slot is an extra slot on a ring that fires along the ring's facing with no traverse of its own: full 360° coverage, but only where the turret points. A **twin turret** (add-on, §5.5) puts a second L slot on the main ring: two main guns side by side, turning together.
+- **Bindings.** A weapon's *behavior* (shell at the cursor, homing missile salvo, intercept) belongs to the weapon; its *trigger* is the player's choice per hardpoint: **LMB**, **RMB**, **Space**, or **Auto**, set at the depot for free. Each weapon type has a default binding (main guns LMB, secondaries RMB, missiles Space, the rest Auto), so new weapons work without setup, and lists which bindings it allows: L guns and coax weapons are never Auto; point defense is Auto only. Everything on a trigger fires together, except that **two or more L guns on one trigger ripple**: each pull fires the next ready gun in turn, at most one every ~0.25 s, so holding ripples and clicking alternates. Splitting the main guns over LMB and RMB fires them independently.
+- **Fire control** is a core component, like the sensors. Anything firing on its own uses it: a shot's spread is the weapon's own spread × the fire-control spread, which widens with damage. It has **channels** (2 on Class II; a third with the **Auto link** upgrade, more with a better fire control, §5.6): each weapon the player binds to Auto uses one, while weapons that are Auto by default don't. Destroyed, player-bound weapons fall back to their default trigger, and the built-in autos keep firing under local control at a further accuracy penalty (start around 2.5×; tune in playtest). Keys 1–4 still toggle auto groups (player-bound autos are group 4).
+- **Missiles** lock on to the unit nearest the cursor (within a small radius) when the salvo starts, then home in. With nothing to lock on to, the salvo flies to the cursor point and bursts there.
+- **Autos** engage the nearest valid target in range, in arc, and in line of fire; reach shrinks with sensor damage. **Point defense** shoots down incoming missiles first, then shells.
+
+## 5.3 Mass and tread capacity
+- Every installed system and add-on has **mass** (tons). A wrecked weapon still weighs until it's removed at a depot.
+- Each tread set has a **mass capacity**. Up to that capacity, speed drops gently as mass increases. Above it, speed drops steeply.
+- More guns therefore means slower, unless you also add treads. This is the core loadout trade-off, and it ties directly into growth (§5.5).
+- Mass scales the minimum, cruise, and top speeds, acceleration, and lateral speed, on top of tread integrity (the two multiply). The chassis' listed speeds are its speeds **at rated capacity**: an empty machine is 15% faster. Over capacity the speed falls on a **curve that levels out at a floor** (user's call, Nov 24, 2026: "overload speed should not go to zero linearly, but a number higher than that (configurable) which is the minimum speed no matter how overloaded you are"): it starts off at 2% of speed per 1% of overload and eases as the load grows, so 10% over costs 17%, 30% over 38%, 60% over 52%, and no load ever costs more than 60%. The floor is `MASS.floor` (0.4 of the rated speeds) and the steepness `MASS.overload`; both are live in the dev console. (Until then it was a straight line, 20% per 10% over, cut off flat at the same 40% floor, which a Behemoth hit at 30% over.)
+- With several tread sets, capacity is the sum over the sets that still work, so losing one can tip the Behemoth into overload. Add-ons weigh too (§5.5).
+- Class II (M2): capacity 280 t; the starting loadout weighs 245 t (88%). Weapons: S 12–16 t, M 40–70 t, L 110–150 t. Swapping in the siege howitzer alone puts it just over (285 t, about 4% slower). A twin turret with a second heavy cannon on a stock hull is 385 t, 38% over: cruise 21 (it was 14 on the old line), and back to 36 with outboard treads under it (420/420 t). The depot shows the load and the resulting cruise, and install and remove buttons preview the change; the battle HUD's speed label reads OVERLOAD while over capacity.
+
+## 5.4 Power
+The reactor generates **power per second** into a **capacitor** (maximum storage). Weapons fall into three categories:
+
+| Category | Cost to fire | Trade-off |
+|---|---|---|
+| **Ballistic** | Nothing | Reliable baseline, lower damage |
+| **Munitions** | Finite ammo, refilled only at depots | High burst damage, but you need to plan depot stops |
+| **Energy** | Power from the capacitor | Unlimited ammo, limited by reactor output. Competes with shields and abilities. |
+
+- When the capacitor runs dry, energy weapons and abilities stop until it recharges.
+- **Reactor damage lowers output**, so a damaged Behemoth running an energy build gets weaker quickly.
+- Toggling auto groups off (1–4) is how you route power to what matters.
+- This makes builds meaningfully different. An energy build is self-sufficient but power-starved. A munitions build hits hard but depends on depots. A ballistic build is steady and needs nothing.
+
+## 5.5 Growth: getting bigger
+Size progresses on three layers:
+
+**Within a run: add-ons** (bought or found at depots) physically enlarge the Behemoth:
+
+| Add-on | Effect |
+|---|---|
+| **Extra tread set** | More mass capacity and tread integrity; wider footprint. It takes the upgrades the main treads take (§5.6) |
+| **Sponsons** | Additional side hardpoints, sold one side at a time (a lopsided build is allowed) |
+| **Dorsal turret ring** | A second turret ring with an L slot, on the aft deck above the spine; arrives empty |
+| **Coaxial mount** | An M slot on the main turret that fires along its facing (§5.2) |
+| **Twin turret** | The main turret rebuilt for two main guns (user's request, Nov 24, 2026): a second L slot on the main ring, the two guns either side of the centerline. Arrives empty; 30 t before its gun. On one trigger the two ripple (§5.2) |
+| **Ram plow** | Ram gear; a blade over the nose that takes ram and plowing damage before the front armor (incoming fire skips it). It takes two upgrades of its own (§5.6): **Harden**, and the **Breaker**, which breaks rock (§4.2) |
+| **Blowout panels** | A magazine cook-off vents outward instead of wrecking the components next to it (§5.1) |
+| **Trailer** | *The tow (user's call, Nov 29, 2026: "when I turn back and forth the trailer thrashes ... its connection should be looser"): the tow bar pivots under the middle of the hull, not at the hitch on its rear, so the trailer follows the track the hull drives and the hull's tail swings ahead of it on the bar (`TRAILER.pivot`).* A towed, articulated unit with its own slots and armor, in **three sizes** (user's request, Nov 24, 2026): the trailer (2 bays), the **heavy trailer** (3), and the **super-heavy trailer** (4, as long as the hull). A bigger one bought at a depot takes over from the one in tow (§15 "Heavy refits"). Options: **missile pod** (extra missile capacity/salvos), **missile erector** (two ballistic missiles, §6), **ammo bunker**, **auxiliary generator** (more power), **drone bay** (repair drones). It takes rear hits first, which makes it a target for hovercraft raiders. It **crushes what it meets** like the hull, and pays for it itself (§4.2). It can be **jettisoned** in an emergency and detonates like a mine. Limit one in v1. Details in §15 "Trailer (M2)". |
+
+**Between runs: chassis classes** (unlocked, chosen at run start):
+
+| Class | Size | Character |
+|---|---|---|
+| Class I | Large | Fastest, fewest slots, limited add-on capacity |
+| Class II | Huge | Balanced (the starting chassis) |
+| Class III | Colossal | Slow, many slots, heavy add-on capacity. Breaks bridges and crushes buildings. |
+
+**Trade-offs of size:** more slots, more armor, and a bigger crush footprint, but also a bigger target, more mass, a slower turn rate, and trouble with narrow passes and bridge weight limits.
+
+Because components are drawn separately (§11), add-ons appear on the sprite as they're installed. *[DECIDE]* whether the camera zooms out as the Behemoth grows.
+
+## 5.6 Component upgrades
+Parts get better in two ways, both bought at depots (user's calls, Nov 2026):
+
+- **Grades.** Every core component (reactor, sensors, fire control, magazine, and the treads) comes in **Gen 1** (what the chassis is built with), **Gen 2**, and **Gen 3**. A higher grade **replaces** the component: it arrives whole, the old one sells back (§8.2), and any mods on the old one go with it. Higher grades are **better but heavier**, so they compete with guns for tread capacity (§5.3). Grades turn up in the depot's seeded stock (0–2 a depot, only grades above what's fitted), so they're finds, and **later sectors offer better ones** (§8.2 "Generations": no Gen 3 in sector 1). **The treads' grade is every tread set's** (user's call, Nov 24, 2026: "the outboard treads should have upgrades just like the main treads"): outboard pods get the same multipliers on their own capacity and integrity, at no extra mass or price.
+- **Mods.** Leveled tracks bought on one part, up to **level 3** (the Auto link and the Breaker: one), each level costing salvage and one depot action. They're **always on offer** on any part that takes them, so a build can be planned. Each level adds a little mass. A part keeps the share of integrity it had when a mod raises its maximum, so hardening a wreck doesn't repair it.
+
+| Grade | Gen 2 | Gen 3 |
+|---|---|---|
+| Reactor | +15 t: output ×1.3, capacitor ×1.25, integrity ×1.15, detonation ×1.15 | +30 t: output ×1.6, capacitor ×1.5, integrity ×1.3, detonation ×1.3 |
+| Sensors | +3 t: reveal radius ×1.3, auto reach ×1.1, integrity ×1.25 | +6 t: reveal ×1.6, auto reach ×1.2, integrity ×1.5 |
+| Fire control | +4 t: +1 channel, auto spread ×0.8, integrity ×1.25 | +8 t: +2 channels, spread ×0.6, integrity ×1.5 |
+| Magazine | +8 t: cook-off ×0.7, integrity ×1.5 | +16 t: cook-off ×0.45, integrity ×2 |
+| Treads | +10 t: capacity ×1.15, integrity ×1.2 | +20 t: capacity ×1.3, integrity ×1.4 |
+
+| Mod track | Goes on | A level |
+|---|---|---|
+| **Harden** | Core components, hardpoint mounts, add-on tread sets, and the ram plow (user's request, Nov 25, 2026: "we should be able to upgrade the durability of the plow"; its 80 becomes 96, 112, 128) | +20% integrity, 2 t |
+| **Traverse** | A turret ring (via its main slot) or a mount that turns on its own | +25% traverse, 1 t |
+| **Plate** | One armor zone; the two front halves take **one** Plate (user's call, Nov 2026) | +20% armor, 4 t |
+| **Cap bank** | The reactor | +20% capacitor, 3 t |
+| **Load** | The treads (user request, Nov 2026: carry more without a second tread set), and each add-on tread set on its own (the outboard pods: +11 t a level) | +8% load capacity, 3 t (three levels: +24%, 67 t on a Class II, well short of outboard treads' +140 t) |
+| **Auto link** | Fire control (user request, Nov 24, 2026: "auto targeting should be upgradable to 3 autos, but be expensive") | +1 Auto channel, 4 t; **one level only**, 240 salvage (the dearest upgrade there is). On top of the fire control's own channels, so 3 on a stock Class II |
+| **Breaker** | The ram plow (user's request, Nov 25, 2026: "an upgrade to the plow that allows the behemoth to crush rocks instead of being redirected left or right") | Rock at the nose is broken and driven over instead of turning the hull aside (§4.2), while the blade holds; 6 t; **one level only**, 110 salvage (a little under the plow's own 120) |
+
+Mods on **hull fixtures** (mounts, rings, armor zones) stay when the weapon in the slot is swapped; removing a mount add-on (a sponson, the dorsal ring, a twin turret), an add-on tread set, or the ram plow takes its mods with it, and they add to its resale. Mods on a **core component** go with it when it's replaced by a higher grade. A coax, or a twin turret's second gun, has no traverse of its own (it turns with its ring), and a traverse mod is refused on a mount whose weapon is fixed. Trailer modules and the other add-ons' own parts (panels, the trailer frame) take no mods yet. Weapon tiers (§6) are separate and still to come. *Numbers are provisional; see §16 Q15.*

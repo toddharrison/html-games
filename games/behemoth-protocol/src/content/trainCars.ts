@@ -3,7 +3,7 @@ import type { EnemyId } from './enemies';
 import type { ByStrength } from './modes';
 
 /**
- * Armored train cars (SPEC §4.4 Intercept, §7.3; docs/SPEC-armored-train.md §T6, §T7). A train is
+ * Armored train cars (SPEC §4.4 Intercept, §7.3; docs/SPEC §T6, §T7). A train is
  * a chain of vehicles on the battle's rail line, front to back, in **sections**: an engine and the
  * cars it pulls. Each vehicle is a unit on the field (`enemy`: its armor, weapons, and salvage are
  * in content/enemies.ts, its guns in content/weapons.ts); what's here is its place in the train and

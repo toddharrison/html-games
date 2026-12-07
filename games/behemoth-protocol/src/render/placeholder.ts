@@ -1665,7 +1665,7 @@ function makeObjectiveUnits(scene: Phaser.Scene): void {
     p.rect(Math.floor(w / 2) - 3, h - 5, 6, 1, dead ? PAL.hole : PAL.enemy);
     if (dead) for (const [x, y] of [[9, 7], [21, 10], [29, 6]] as const) p.rect(x, y, 3, 2, PAL.hole);
   };
-  // The armed cars (SPEC-armored-train.md §T6) share the boxcar's size and running gear.
+  // The armed cars (SPEC §T6) share the boxcar's size and running gear.
   const car = (p: Painter, dead: boolean, deck: (w: number, h: number) => void) => {
     const { w, h } = TRAIN_ART.boxcar;
     railBody(p, w, h, dead);
@@ -1958,7 +1958,7 @@ function makeObjectiveUnits(scene: Phaser.Scene): void {
     p.disc(3.5, 3.5, 3.2, PAL.ash, PAL.mineBody, PAL.hole);
     p.px(3, 3, PAL.hole);
   });
-  // A mine in a flinger's throw (SPEC-armored-train.md §T6), before it's live.
+  // A mine in a flinger's throw (SPEC §T6), before it's live.
   canvasTexture(scene, 'flung_mine', 5, 5, (p) => {
     p.disc(2.5, 2.5, 2.5, PAL.outline);
     p.disc(2.5, 2.5, 1.6, PAL.mineBody, PAL.mineHi);

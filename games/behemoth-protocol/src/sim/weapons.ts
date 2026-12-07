@@ -577,7 +577,7 @@ function stepPointDefense(w: World, h: HardpointState, weapon: WeaponDef, spec: 
   let target: Projectile | null = null;
   let bestScore = Infinity;
   for (const q of w.projectiles) {
-    // A railway gun's shell is too big to stop (SPEC-armored-train.md §T7).
+    // A railway gun's shell is too big to stop (SPEC §T7).
     if (!q.alive || q.owner !== 'enemy' || q.kind === 'bullet' || (q.weapon.projectile.kind === 'shell' && q.weapon.projectile.unstoppable)) continue;
     const d = Math.hypot(q.x - p.x, q.y - p.y);
     // Only rounds still closing on the Behemoth.

@@ -3,7 +3,7 @@ import type { Enemy } from './entities';
 import type { World } from './world';
 
 /**
- * A masked unit (`EnemyDef.masked`: an armored train's ambush car, SPEC-armored-train.md §T21). It
+ * A masked unit (`EnemyDef.masked`: an armored train's ambush car, SPEC §T21). It
  * looks like something harmless and its guns are hidden and silent, until the Behemoth comes
  * within range of it on screen or a hit on it gives the game away. Then the mask comes off (an
  * `unmask` event: its side panels are blown clear, toward the Behemoth), and a moment later its

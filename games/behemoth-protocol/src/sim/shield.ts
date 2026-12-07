@@ -3,7 +3,7 @@ import type { Enemy } from './entities';
 import type { World } from './world';
 
 /**
- * A shield on an arm (`EnemyDef.shield`: an armored train's shield car, SPEC-armored-train.md §T6):
+ * A shield on an arm (`EnemyDef.shield`: an armored train's shield car, SPEC §T6):
  * an armor plate held out from the unit on a loader's arm, square to it. The arm is the unit's
  * `turret`. It swings toward the Behemoth once that's in range, so the plate stands between the
  * Behemoth and the car, and stows along the hull otherwise. The plate stops the Behemoth's direct

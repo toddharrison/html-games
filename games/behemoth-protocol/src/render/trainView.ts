@@ -8,7 +8,7 @@ import { viewAngle, viewX, viewY } from './viewTransform';
 /**
  * What an armored train (SPEC §7.3) leaves that isn't a unit any more: the wrecks of vehicles
  * destroyed, piled up, or scuttled, where they lie. Its live vehicles are ordinary units (`UnitViews`). Also its mine flingers' mines on their
- * way (SPEC-armored-train.md §T6): arcing over in the air, then lying blinking until they're live.
+ * way (SPEC §T6): arcing over in the air, then lying blinking until they're live.
  */
 /** Seconds between a burning wreck's puffs of smoke. */
 const WRECK_SMOKE = 0.09;

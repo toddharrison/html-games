@@ -7,7 +7,7 @@ This is a workspace in the html-games monorepo, beside the games. The repo-wide 
 ## Starting a session
 1. [docs/TODO.md](docs/TODO.md): the hand-off notes and what is still open, by what each item waits on. What the benchmark has shown is in [docs/FEATURES.md](docs/FEATURES.md) §6.
 2. The [docs/FEATURES.md](docs/FEATURES.md) entries for what you touch: code pointers and gotchas.
-3. The game's own sound docs for whichever game you are porting (Behemoth: `docs/FEATURES.md` §13 and "Offline audio rendering"; Snowline: `docs/spec/12-sound.md` and `docs/FEATURES.md` §21).
+3. The game's own sound docs for whichever game you are porting (Behemoth: `docs/features/13-sound.md`, `13-music.md`, and "Offline audio rendering" in `01-dev-tools.md`; Snowline: `docs/spec/12-sound.md` and `docs/FEATURES.md` §21).
 
 ## What goes here, and what stays in a game
 - **Here:** what any game's sound needs: the context and buses, noise and impulses, voices and their placement, held sounds, scheduling, the music engine, and the tools to render and measure all of it.

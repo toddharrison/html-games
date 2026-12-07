@@ -209,7 +209,7 @@ export interface EnemyDef {
    */
   lockOn?: { relock: number };
   /**
-   * Fires from beyond the frame (SPEC-armored-train.md §T7 railway gun): the one exception to the
+   * Fires from beyond the frame (SPEC §T7 railway gun): the one exception to the
    * rule that nothing fires from off screen. Only for area fire, whose marked zone is the warning.
    */
   offscreen?: boolean;
@@ -869,7 +869,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     ],
   },
   trainRailwayGun: {
-    // The lead section's railway gun (SPEC-armored-train.md §T7): a huge gun on a long car behind
+    // The lead section's railway gun (SPEC §T7): a huge gun on a long car behind
     // the lead engine. It shells the Behemoth from anywhere on the train, on screen or off, and
     // can't lay its gun on anything closer than its minimum range. Too big to crush.
     id: 'trainRailwayGun',

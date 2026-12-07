@@ -121,7 +121,7 @@ function ramBig(w: World, e: Enemy, box: Box, dt: number, by: Rammer): void {
 }
 
 /**
- * The armored train (SPEC-armored-train.md §T10), met before anything is crushed:
+ * The armored train (SPEC §T10), met before anything is crushed:
  * - a piece under way whose front reaches the hull on the track ahead of it (or the trailer in
  *   tow) runs into it (`trainStrikes`) and shoves it out of the way, toward the line's wide side;
  * - an engine and the railway gun are too big to crush, and so are their wrecks: the hull is

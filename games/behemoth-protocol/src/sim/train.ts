@@ -46,7 +46,7 @@ import type { World } from './world';
  * - **Underground** (`Terrain.underground`, a crossover's tunnel): vehicles there can't be seen,
  *   hit, or met, and don't fire (`AiMemory.under`).
  *
- * - **Armed cars** (docs/SPEC-armored-train.md §T6) are ordinary units with ordinary guns, quiet
+ * - **Armed cars** (docs/SPEC §T6) are ordinary units with ordinary guns, quiet
  *   while out of the frame like every unit, and silent once abandoned. The railway gun (§T7) is a
  *   unit whose gun fires from off screen. What a car does beyond shooting (troops inside it or on
  *   its roof, a mine flinger's throws), and what cars a train is made up of, is `sim/trainCars.ts`.

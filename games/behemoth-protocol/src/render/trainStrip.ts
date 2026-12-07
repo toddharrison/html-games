@@ -20,7 +20,7 @@ export const TRAIN_STRIP_SHOWN = false;
 const FLASH_HZ = 6;
 
 /**
- * The armored train strip (SPEC-armored-train.md §T13): a narrow column down the battlefield's edge
+ * The armored train strip (SPEC §T13): a narrow column down the battlefield's edge
  * on the line's narrow side, one pip per vehicle, the front at the top. Each pip is colored by
  * integrity (an empty frame for a wreck or a vehicle gone), with its car's letter
  * (`TrainCarDef.glyph`); engines are framed, the railway gun framed in amber. A bracket beside it

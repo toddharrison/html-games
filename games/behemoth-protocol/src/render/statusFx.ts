@@ -1,6 +1,6 @@
 import type { AddonId } from '../content/addons';
 import type { WeaponId } from '../content/weapons';
-import { fraction, isCore, type BehemothState, type ComponentId, type Integrity } from '../sim/behemoth';
+import { deckId, deckIndex, fraction, isCore, type BehemothState, type ComponentId, type Integrity } from '../sim/behemoth';
 import type { Pose } from './interp';
 
 /**
@@ -117,9 +117,18 @@ function statusComponents(b: BehemothState): StatusComponent[] {
     anchors: b.chassis.anchors[id],
     core: true,
   }));
+  // The chassis' other drive sets (legs, skirt sections) stay on and burn like the treads.
+  b.drive.forEach((integrity, i) => {
+    const set = b.chassis.drive.sets[i + 1]!;
+    out.push({ id: set.id, integrity, anchors: set.anchors, core: true });
+  });
   for (const h of b.hardpoints) {
-    if (h.weapon && h.slot.position !== 'trailer') out.push({ id: h.slot.id, integrity: h.integrity, anchors: [h.slot.mount], core: false });
+    if (h.weapon && h.slot.position !== 'trailer' && h.slot.position !== 'deck') out.push({ id: h.slot.id, integrity: h.integrity, anchors: [h.slot.mount], core: false });
   }
+  // The deck bays' modules, each on its bay's pad (a pod's integrity is its hardpoint's).
+  b.deck.forEach((bay, i) => {
+    if (bay) out.push({ id: deckId(i), integrity: bay.integrity, anchors: [b.chassis.deckBays![i]!.at], core: false });
+  });
   // Add-ons with parts of their own. Wrecked tread pods stay on and burn like the built-in ones;
   // a wrecked ram plow is a charred blade that smolders.
   for (const a of b.addons) {
@@ -139,13 +148,18 @@ function statusComponents(b: BehemothState): StatusComponent[] {
 }
 
 /**
- * Hull-space points of a component (core component, hardpoint slot id, or add-on id). Trailer
- * parts are placed by the trailer's own pose instead (`trailerPartAt`).
+ * Hull-space points of a component (core component, drive set, hardpoint slot id, deck bay id, or
+ * add-on id). Trailer parts are placed by the trailer's own pose instead (`trailerPartAt`).
  */
 export function componentAnchors(b: BehemothState, id: ComponentId): readonly Point[] {
   if (isCore(id)) return b.chassis.anchors[id];
+  const set = b.chassis.drive.sets.find((d) => d.id === id);
+  if (set) return set.anchors;
   const h = b.hardpoints.find((hp) => hp.slot.id === id);
   if (h) return [h.slot.mount];
+  const deck = deckIndex(id);
+  const bay = deck === null ? undefined : b.chassis.deckBays?.[deck];
+  if (bay) return [bay.at];
   return b.chassis.addonMounts[id as AddonId]?.anchors ?? [{ x: 0, y: 0 }];
 }
 

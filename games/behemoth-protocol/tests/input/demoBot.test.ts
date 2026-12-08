@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { BIOME_IDS } from '../../src/content/biomes';
 import { MODE_IDS } from '../../src/content/modes';
-import { BOT, demoCommand } from '../../src/input/demoBot';
+import { BOT, demoCommand, tileCost } from '../../src/input/demoBot';
 import type { MaterialId } from '../../src/content/terrain';
 import { CONDITION, TERRAIN_GEN } from '../../src/content/tuning';
-import { hullBox } from '../../src/sim/behemoth';
+import { hullBox, loadMass, mountPosition } from '../../src/sim/behemoth';
 import { spawnEnemy } from '../../src/sim/enemies';
 import { distanceToBox } from '../../src/sim/math';
 import { WEAPONS } from '../../src/content/weapons';
@@ -16,6 +16,7 @@ import { DEPOT_WEAPONS } from '../../src/content/depot';
 import { fits, loadOf, slotsOf } from '../../src/sim/depot';
 import { newRun } from '../../src/sim/run';
 import type { AddonId } from '../../src/content/addons';
+import type { ChassisId } from '../../src/content/chassis';
 import type { WeaponId } from '../../src/content/weapons';
 
 const OPTS = { seed: 2, frameWidth: 324, fieldRows: 36 };
@@ -332,5 +333,128 @@ describe('attract-mode clips', () => {
       expect(r.progress).toBeGreaterThan(0);
     }
     expect(benchReport(rows)).toContain('extracted 0/2');
+  });
+});
+
+describe('autopilot on a hull with no turret (the Lance)', () => {
+  it('turns to bring a target ahead into its forward arcs, and its casemate fires on it', () => {
+    const w = quiet(createWorld({ ...OPTS, behemoth: newRun(2, 'lance').behemoth }));
+    clearAhead(w);
+    const b = w.behemoth;
+    const casemate = b.hardpoints.find((h) => h.slot.id === 'casemate')!;
+    // 23° off to the side: outside the casemate's ±15° and the faces' ±20°.
+    const side = b.y + 110 < w.terrain.height - 40 ? 1 : -1;
+    const target = spawnEnemy(w, 'gunEmplacement', b.x + 260, b.y + side * 110);
+    const off = () => {
+      const p = mountPosition(b, casemate);
+      return Math.abs(Math.atan2(target.y - p.y, target.x - p.x) - b.heading);
+    };
+    expect(off()).toBeGreaterThan((20 * Math.PI) / 180);
+    let inArc = false;
+    let fired = 0;
+    for (let i = 0; i < 60 * 4 && target.alive && target.x > b.x + 60; i++) {
+      target.hidden = false;
+      stepWorld(w, demoCommand(w));
+      inArc ||= off() < (15 * Math.PI) / 180;
+      fired += w.events.filter((e) => e.type === 'fire' && e.slot === 'casemate').length;
+      w.events.length = 0;
+    }
+    expect(inArc).toBe(true);
+    expect(fired).toBeGreaterThan(0);
+  });
+});
+
+describe('autopilot: it plans by what the hull it drives pays (SPEC §5.5)', () => {
+  /** A quiet battle on this hull, the ground ahead cleared; `legs` makes its drive legs (the Strider's rule, keyed on the drive). */
+  function on(hull: ChassisId, legs = false): World {
+    const w = quiet(createWorld({ ...OPTS, behemoth: newRun(2, hull).behemoth }));
+    if (legs) w.behemoth.chassis = { ...w.behemoth.chassis, drive: { ...w.behemoth.chassis.drive, kind: 'legs' } };
+    clearAhead(w);
+    return w;
+  }
+  /** What one tile of `mat` ahead of the nose costs this hull's plan. */
+  function cost(w: World, mat: MaterialId, seen = true): number {
+    lay(w, mat, 40, 40, w.behemoth.y, w.behemoth.y + 1, seen);
+    const nose = w.behemoth.x + w.behemoth.chassis.length / 2;
+    return tileCost(w, Math.floor((nose + 40) / TS), Math.floor(w.behemoth.y / TS), loadMass(w.behemoth));
+  }
+
+  it("prices obstacles by the hull's own table: the Skimmer's a class dearer, the Dreadnought's medium as light", () => {
+    expect(cost(on('skimmer'), 'car')).toBe(cost(on('class2'), 'building'));
+    expect(cost(on('dreadnought'), 'building')).toBe(cost(on('class2'), 'car'));
+    expect(cost(on('class2'), 'building')).toBeGreaterThan(cost(on('class2'), 'car'));
+  });
+
+  it('on skirts it holds its line over water and swept mines that a Class II steers round', () => {
+    for (const [mat, seen] of [['water', false], ['mine', true]] as const) {
+      const steer = (hull: ChassisId) => {
+        const w = on(hull);
+        lay(w, mat, 40, 100, w.behemoth.y - 24, w.behemoth.y + 24, seen);
+        return demoCommand(w).steer;
+      };
+      expect(steer('class2'), mat).not.toBe(0);
+      expect(steer('skimmer'), mat).toBe(0);
+    }
+  });
+
+  it('on legs it walks over rock, rubble, and buildings, and wades water, but steers round a bunker', () => {
+    for (const mat of ['rock', 'building', 'water', 'tankTrap', 'wreck'] as const) {
+      expect(cost(on('class2', true), mat), mat).toBe(0);
+      const w = on('class2', true);
+      lay(w, mat, 40, 100, w.behemoth.y - 24, w.behemoth.y + 24);
+      expect(demoCommand(w).steer, mat).toBe(0);
+    }
+    const w = on('class2', true);
+    lay(w, 'bunker', 40, 100, w.behemoth.y - 24, w.behemoth.y + 24);
+    expect(demoCommand(w).steer).not.toBe(0);
+  });
+
+  it('on legs it pays the medium class for a large building still standing, as the Strider does, and steers round it', () => {
+    /** A tower's tile over `building`, as a city lays one. */
+    const tower = (w: World) => {
+      const nose = w.behemoth.x + w.behemoth.chassis.length / 2;
+      for (let col = Math.floor(nose / TS); col <= Math.floor((nose + 120) / TS); col++)
+        for (let row = 0; row < w.terrain.rows; row++) {
+          const t = w.terrain.tile(col, row)!;
+          if (t.mat === 'building') t.art = { kind: 'structure', id: 'tower', style: 0, cols: 4, rows: 4, dc: 0, dr: 0, uid: 1 };
+        }
+    };
+    const medium = cost(on('class2'), 'building');
+    expect(cost(on('strider'), 'factory')).toBe(medium);
+    const w = on('strider');
+    expect(cost(w, 'building')).toBe(0);
+    tower(w);
+    const nose = w.behemoth.x + w.behemoth.chassis.length / 2;
+    expect(tileCost(w, Math.floor((nose + 40) / TS), Math.floor(w.behemoth.y / TS), loadMass(w.behemoth))).toBe(medium);
+    for (const tall of ['factory', 'tower'] as const) {
+      const w = on('strider');
+      lay(w, tall === 'tower' ? 'building' : tall, 40, 100, w.behemoth.y - 24, w.behemoth.y + 24);
+      if (tall === 'tower') tower(w);
+      expect(demoCommand(w).steer, tall).not.toBe(0);
+    }
+  });
+
+  it('on legs it takes a shot over low cover as a clear one, where a Class II looks for another target', () => {
+    const aimed = (hull: ChassisId, cover: MaterialId) => {
+      const w = on(hull);
+      const b = w.behemoth;
+      const side = b.y + 80 < w.terrain.height - 40 ? 1 : -1;
+      // The nearer unit behind a band of cover, the farther in the open on the other side.
+      const near = spawnEnemy(w, 'lightTank', b.x + 100, b.y + side * 30);
+      const far = spawnEnemy(w, 'lightTank', b.x + 140, b.y - side * 60);
+      for (const e of [near, far]) {
+        e.vx = e.vy = 0;
+        e.hidden = false;
+      }
+      const [y0, y1] = side > 0 ? [b.y + 8, b.y + 56] : [b.y - 56, b.y - 8];
+      lay(w, cover, 16, 32, y0, y1, true);
+      expect(w.terrain.lineBlocked(b.x, b.y, near.x, near.y), cover).toBe(true);
+      const cmd = demoCommand(w);
+      return cmd.aimX === near.x && cmd.aimY === near.y ? 'near' : cmd.aimX === far.x && cmd.aimY === far.y ? 'far' : 'neither';
+    };
+    for (const cover of ['wall', 'building'] as const) {
+      expect(aimed('class2', cover), cover).toBe('far');
+      expect(aimed('strider', cover), cover).toBe('near');
+    }
   });
 });

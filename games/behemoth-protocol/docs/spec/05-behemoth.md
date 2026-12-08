@@ -111,13 +111,55 @@ Size progresses on three layers:
 - **Sentinels** (the sentinel bay): fly out when there's something to shoot down and circle the hull and its trailer, each with a small point-defense laser: missiles first, then shells, as the hull's own point defense does it, a little power an intercept. Out on their circle they reach rounds the hull's own mounts can't, the ones coming for the trailer too. Key 2 (point defense) sends them home.
 - **Hunters** (the hunter bay): fly out to the nearest enemy in reach of the hull, circle it, and work it over with a light gun until it's dead or their ammunition is gone, then come home to rearm from the bay's store, which a depot refills. Good against troops and light vehicles, weak against heavy armor. Key 3 sends them home.
 
-**Between runs: chassis classes** (unlocked, chosen at run start):
+**Between runs: hulls** (chosen at run start). *User's call (Dec 7, 2026; §15 "Hulls (Dec 7)"):* a hull is a different machine, not a size of the same one. The plain size classes this section used to plan (Class I fast and light, Class III colossal) are retired: the **Skimmer** and the **Dreadnought** take their places. Six hulls, all open from the start for now (unlock milestones later, §9). Every number is relative to the Class II and provisional.
 
-| Class | Size | Character |
+| Hull | Size | Character |
 |---|---|---|
-| Class I | Large | Fastest, fewest slots, limited add-on capacity |
-| Class II | Huge | Balanced (the starting chassis) |
-| Class III | Colossal | Slow, many slots, heavy add-on capacity. Breaks bridges and crushes buildings. |
+| **Class II** | Huge | Balanced: one turret, treads (the starting hull, unchanged) |
+| **Lance** | Huge | A wedge with **no turret**: every gun faces forward in a narrow arc, and steering is aiming. The heaviest front, a thin blind rear, a born rammer |
+| **Strider** | Large | **Four legs** in place of treads: it steps over what a tracked hull plows through or is turned aside by, and crushes almost nothing. Light, tall, no trailer |
+| **Skimmer** | Large | **Ground-effect skirts** in place of treads: the fastest, drifts wide, skims water, ice, bog and mines, and can't crush. The lightest |
+| **Dreadnought** | Colossal | **Two main turrets**, fore and aft, and broadside batteries. Slow, a wide turn, a huge target; flattens what it meets |
+| **Carrier** | Huge | A flat deck with **three module bays built in** (it starts with drones in them) and few guns of its own |
+
+**The Lance** (the user's: "a triangle like tank with no 360 turrets but many weapons facing forward on its wedge shape. maybe it can add a sponson to the rear").
+- **Guns:** no turret ring, so no dorsal ring, coaxial mount, or twin turret either. A **casemate** main gun (L) on the centerline, a medium mount (M) on each face of the wedge, two small mounts (S) down each face, and point defense on the aft deck (all round, as anywhere). Seven guns forward.
+- **Aiming** (my pick, the user's go-ahead): each gun swings to the cursor inside its own narrow arc (the casemate about ±15°, the face mounts about ±20°, the small mounts from dead ahead to about 45° out on their own side) and fires only when lined up (§5.2's own-mount rule). The cursor picks the range and the fine aim; the hull picks the direction. A target off to the side or behind can't be shot until the hull turns to it.
+- **Armor:** the two front zones are the heaviest of any hull's (about 1.5× the Class II's); the flanks are thinner (about 0.75×) and the rear thin (about 0.5×).
+- **Ram:** the prow is a plow. It rams from the start as a Class II does with a ram plow fitted, and takes the plow's upgrades (Harden, the Breaker, §5.6).
+- **Tail sponson** (add-on, the Lance only): one M mount on the stern covering the rear half-circle. Arrives empty. It's what a Lance buys to cover its blind side; the flank sponsons aren't sold to it.
+- **Drive:** treads. A little faster ahead than the Class II and quicker into a turn, since the turn is the aim. *As built:* it carries more than the Class II (350 t against 280), so seven guns and the prow fit under its capacity. A missile rack is the one exception to holding fire: it fires wherever the cursor is, its missiles leaving forward and then homing. Vertical rounds and rocket salvos hold fire like the guns. The casemate, which has no traverse of its own, is laid by its mount, and takes the Traverse mod.
+
+**The Strider** (the user's: "a 4 legged spider like mech". The wasteland's enemy is the *spider walker*, so the player's hull has its own name).
+- **Legs:** four legs in place of tread sets, each hit on its own. They follow the tread rules: speed falls with their integrity to the same floor, a wrecked leg carries nothing (so the load on the other three goes up and it limps), and with all four gone it is Immobilized. The HUD and depot say *legs*.
+- **Stepping over** (my pick, the user's go-ahead): it walks over rubble, wrecks, craters, tank traps, the soft ground that holds a tracked hull to cruise (snow drifts, dunes; bog when a biome has it), and **rock** (nothing turns it aside) at full speed, and wades deep water at cruise with no wear. Units and obstacles up to the medium class (§4.2) pass under it untouched: no ram, no damage either way. Only what a **foot** comes down on is crushed (troops, light vehicles), so it crushes almost nothing and a mine goes off only under a foot.
+- **What it can't step over:** the heavy class (bunkers, walls, siege tanks, train cars), any **tall building** while it stands (towers, factories, churches, and the like: it pays for those what any hull pays, and steps over their rubble), and enemy Behemoths. It shoulders through as any hull does, since nothing stops a Behemoth, and pays in full with its legs and front armor: no ram gear fits it.
+- **Height:** its guns fire over the low cover that blocks a tracked hull's direct fire (hedges, walls, small buildings), and what it can fire over can fire back at it. Large buildings block it like anything else.
+- **Sidestep:** the quickest sideways of any hull (about 1.5× the Class II).
+- **Fit:** one turret (L), a chin mount (M, forward), a small mount on each flank, point defense. About 0.7× the Class II's capacity and armor; its speed on open ground is the Class II's. No plow, no outboard treads, no trailer. **One deck bay** on its back (below), empty at the start.
+
+**The Skimmer.**
+- **Skirts** in place of tread sets, under the same rules (speed falls with their integrity; with all gone it settles and is Immobilized). The HUD and depot say *skirts*.
+- **Speed:** about 1.35× the Class II's cruise and top, and a **higher minimum** too (about 1.3×): it can't dawdle.
+- **Drift:** slow to start sideways and slow to stop, with a high sideways speed once it's going. It slides through a turn.
+- **Skimming:** deep water, ice (which never breaks under it), and soft ground (snow drifts, dunes; bog when a biome has it) cost it nothing, and pressure mines don't go off under it.
+- **It can't crush.** Troops, fences, hedges, and forest still go under it; anything bigger costs it a class more than it costs the Class II (light as medium, medium as heavy, §4.2). No ram plow, no outboard treads, no trailer, no dorsal ring, no twin turret.
+- **Fit:** one turret (L), a spine rack (M), a small mount on each flank, point defense. About 0.55× the Class II's capacity and 0.6× its armor.
+
+**The Dreadnought.**
+- **Guns:** two main turret rings, fore and aft, each with an L slot and turning on its own; an M mount and three S mounts in a broadside battery on each flank; two point-defense mounts. Three fire-control channels.
+- **Bulk:** about 1.8× the Class II's capacity and 1.6× its armor, four tread sets, a bigger reactor and capacitor (about 1.4×), a hull about 1.4× as long and wide. About 0.7× the speed and 0.6× the sideways speed.
+- **It flattens:** medium obstacles cost it what light ones cost a Class II (§4.2). Its weight goes through the rules that already weigh a hull (thin ice, anything else that carries a load). *As built:* its stock load (444 t) is over a girder bridge's 400 t, so every bridge it drives onto falls and it fords.
+- **The camera stays at the same scale** (provisional; §16 Q2): it just fills more of the screen.
+- Every add-on fits it.
+
+**The Carrier.**
+- **Deck bays:** three, built into the hull. They are bays, not fixed drones (the user, Dec 7, 2026: "built in bays instead of hard coded drones"): each takes any trailer module, and the drones are only what the hull starts with, a **repair drone bay**, a **sentinel bay**, and a **hunter bay**, any of which can be swapped out at a depot for another module (a missile pod, a second hunter bay, anything a trailer carries). A Carrier's deck bay has a hangar under it, so a drone module in one flies **three drones** where a trailer's flies two; other modules work in it as they do on a trailer.
+- **Guns:** no main gun. A light island turret at the deck's edge (an M gun, all round), a small mount on each flank, two point-defense mounts.
+- **Power:** a reactor about 1.3× the Class II's, for the drones it keeps out.
+- **Bulk:** the Class II's capacity and armor, about 0.9× its speed. It can tow a trailer as well, and the trailer's bays work as they always have. *As built:* with one M mount and four S mounts it starts at 61% of its capacity and can't reach 85% on its own guns: the room is for a trailer and heavier modules (§16 Q57).
+
+**Deck bays** are module bays built into a hull (three on the Carrier, one on the Strider). A deck bay takes any trailer module, swapped at the depot as a trailer's are. A module in a deck bay sits behind the hull's armor and can't be cut loose with a trailer.
 
 **Trade-offs of size:** more slots, more armor, and a bigger crush footprint, but also a bigger target, more mass, a slower turn rate, and trouble with narrow passes and bridge weight limits.
 

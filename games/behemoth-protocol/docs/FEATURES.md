@@ -64,7 +64,7 @@ Immobilized last stand · Last stand from all sides · Last stand pace: waves so
 Run loop · Battle modes: Breach and Chase · Directives and sector objectives · Run summary · Run save · Score list
 
 ## [9. Run loop and saves: difficulty, run length and setup, the title attract mode](features/09-difficulty-and-setup.md)
-Difficulty · Run length and the run setup · Title attract mode
+Difficulty · Run length and the run setup · The hull choice · Title attract mode
 
 ## [9. Run loop and saves: the armored train, its cars, the railway gun, the rework](features/09-train.md)
 Armored train (the Intercept mode) · Armored train: armed cars and building a train · Armored train: the railway gun · Armored train rework: longer, faster, wrecks and pileups, more guns
@@ -79,7 +79,7 @@ Sector map · Events · Events reworked: after battles only, nothing useless, up
 Depot · Trading actions in · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view
 
 ## [11. Add-ons, trailer, and drones](features/11-addons.md)
-Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite
+Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays
 
 ## [12. Rendering, HUD, and effects](features/12-rendering.md)
 Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Off-screen threat indicators · Smooth rendering · Schematic HUD · Train strip · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle
@@ -89,3 +89,24 @@ Sound effects · Train sounds · Train sounds: second pass (whistle signals, the
 
 ## [13. Audio: music](features/13-music.md)
 Music (proof of concept) · Music in battle · Music tempo follows the Behemoth's speed · Last stand music · Music for each biome · Music: second pass (instruments and form)
+
+## [14. Hulls: the hull model](features/14-hulls.md)
+Hull model
+
+## [14. Hulls: the art, by chassis](features/14-hull-art.md)
+Hull art by chassis
+
+## [14. Hulls: the Lance](features/14-hull-lance.md)
+The Lance
+
+## [14. Hulls: the Skimmer](features/14-hull-skimmer.md)
+The Skimmer
+
+## [14. Hulls: the Dreadnought](features/14-hull-dreadnought.md)
+The Dreadnought
+
+## [14. Hulls: the Carrier](features/14-hull-carrier.md)
+The Carrier
+
+## [14. Hulls: the Strider](features/14-hull-strider.md)
+The Strider

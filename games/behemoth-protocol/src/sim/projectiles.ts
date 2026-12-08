@@ -10,6 +10,7 @@ import { closestInBox, pointInBox, rotateToward } from './math';
 import { fireBurst, igniteAt, igniteBlast, ignitesOf } from './fire';
 import { spawnPool } from './pools';
 import { shieldStop } from './shield';
+import { legged } from './strider';
 import { hitTrailer, hullBlast, mineAt, triggerMine } from './trailer';
 import type { World } from './world';
 
@@ -59,7 +60,8 @@ const BEAM_WIDTH = 1;
 
 /**
  * A player laser (SPEC §6): hits the first unit, armed mine, or cover along its line, out to its
- * range, all at once. Returns where the beam ended and whether it struck something.
+ * range, all at once (a tall hull's passes low cover, SPEC §5.5). Returns where the beam ended and
+ * whether it struck something.
  */
 export function fireBeam(w: World, weapon: WeaponDef, x: number, y: number, angle: number): { x: number; y: number; hit: boolean } {
   const spec = weapon.projectile as BeamSpec;
@@ -85,6 +87,7 @@ export function fireBeam(w: World, weapon: WeaponDef, x: number, y: number, angl
   }
 
   // Cover or a mine before it stops the beam.
+  const over = legged(w.behemoth);
   for (let d = 0; d < reach; d += BEAM_STEP) {
     const px = x + dx * d;
     const py = y + dy * d;
@@ -94,7 +97,7 @@ export function fireBeam(w: World, weapon: WeaponDef, x: number, y: number, angl
       triggerMine(mine);
       return { x: px, y: py, hit: true };
     }
-    if (w.terrain.blocksShotAt(px, py)) {
+    if (w.terrain.blocksShotAt(px, py, over)) {
       const ts = w.terrain.tileSize;
       w.terrain.damage(Math.floor(px / ts), Math.floor(py / ts), spec.tileDamage, w.events);
       igniteAt(w, px, py, ignitesOf(spec));
@@ -236,7 +239,8 @@ function stepPlayerRound(w: World, p: Projectile, dt: number): void {
     }
     return;
   }
-  if (w.terrain.blocksShotAt(p.x, p.y)) {
+  // A tall hull's rounds fly over low cover (SPEC §5.5).
+  if (w.terrain.blocksShotAt(p.x, p.y, legged(w.behemoth))) {
     if (spec.kind === 'bullet') hitCover(w, p, spec.tileDamage);
     else detonate(w, p);
     return;
@@ -285,7 +289,8 @@ function stepEnemyRound(w: World, p: Projectile): void {
     p.alive = false;
     return;
   }
-  if (w.terrain.blocksShotAt(p.x, p.y) && !inShelter(w, p)) {
+  // Fired at a hull that stands tall, it goes over low cover (SPEC §5.5).
+  if (w.terrain.blocksShotAt(p.x, p.y, legged(b)) && !inShelter(w, p)) {
     hitCover(w, p, spec.tileDamage, false);
     return;
   }

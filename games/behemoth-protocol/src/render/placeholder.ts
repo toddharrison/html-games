@@ -12,10 +12,10 @@ export { CLUMP, TILE } from './tileArt';
 /**
  * Procedural placeholder pixel art (SPEC §11.1), generated once at boot. Real art replaces these
  * textures later under the same keys and frame names, with no code changes. Terrain tiles are in
- * tileArt.ts.
+ * tileArt.ts; each hull's own body is in render/hulls/.
  */
 
-/** Behemoth part geometry (texture sizes), shared with the compositor. */
+/** Behemoth part geometry (texture sizes), shared with the hulls' art and views. */
 export const BH = {
   tread: { w: 64, h: 11, frames: 4 },
   /** Outboard tread pods (add-on): a little shorter and narrower than the built-in ones. */
@@ -96,14 +96,15 @@ export function generatePlaceholderArt(scene: Phaser.Scene): void {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The Behemoth: independent component sprites (SPEC §11.2), all drawn facing +x.
+// The Behemoth's shared parts: independent component sprites (SPEC §11.2), all drawn facing +x.
+// Each hull's own body is painted by its art (render/hulls/<hull>.ts, `HullArt.textures`).
 
 /**
  * An armored tread pod sheet (`frames` frames of w×h). Drawn for the top (−y) side: the outer rows
  * show the moving links, the inner rows are a skirt plate. The bottom pod uses the same frames
  * flipped vertically.
  */
-function makeTreadSheet(scene: Phaser.Scene, key: string, w: number, h: number, frames: number): void {
+export function makeTreadSheet(scene: Phaser.Scene, key: string, w: number, h: number, frames: number): void {
   const treadTex = canvasTexture(scene, key, w, h * frames, (p) => {
     for (let f = 0; f < frames; f++) {
       p.oy = f * h;
@@ -137,7 +138,7 @@ function makeTreadSheet(scene: Phaser.Scene, key: string, w: number, h: number, 
  * has snapped and run off it, so the road wheels stand bare along most of its outer edge, with a
  * length of links still on at the front, hanging loose where it broke; the skirt is torn and scorched.
  */
-function makeTreadWreck(scene: Phaser.Scene, key: string, w: number, h: number): void {
+export function makeTreadWreck(scene: Phaser.Scene, key: string, w: number, h: number): void {
   const rng = new Rng(w * 31 + h);
   canvasTexture(scene, `${key}_wreck`, w, h, (p) => {
     const keep = w - 22;
@@ -275,7 +276,7 @@ function makeThrownTrack(scene: Phaser.Scene): void {
 }
 
 function makeBehemoth(scene: Phaser.Scene): void {
-  const { tread, outerTread, hull, turret, barrel } = BH;
+  const { tread, outerTread, turret, barrel } = BH;
   makeTreadSheet(scene, 'bh_tread', tread.w, tread.h, tread.frames);
   makeTreadSheet(scene, 'bh_tread_outer', outerTread.w, outerTread.h, tread.frames);
   makeTreadWreck(scene, 'bh_tread', tread.w, tread.h);
@@ -355,56 +356,6 @@ function makeBehemoth(scene: Phaser.Scene): void {
     p.rect(1, h - 2, w - 2, 1, PAL.steelDark);
     p.rect(w - 3, 2, 1, h - 4, PAL.steelDark);
     for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]] as const) p.clear(x, y, 1, 1);
-  });
-
-  // Hull: a wedge prow and faceted chevron plating around a central spine, with a reactor core
-  // at the rear and thin glowing power conduits.
-  canvasTexture(scene, 'bh_hull', hull.w, hull.h, (p) => {
-    const w = hull.w;
-    const h = hull.h;
-    const cy = h / 2;
-    const halfW = (x: number) => (x < 3 ? cy - (3 - x) * 1.5 : x > 40 ? cy - (x - 40) * 0.55 : cy);
-    shape(p, w, h, (x, y) => Math.abs(y + 0.5 - cy) <= halfW(x + 0.5), PAL.outline, (_x, y) => (y < cy ? PAL.steelMid : PAL.steel));
-    const inside = (x: number, y: number) => Math.abs(y + 0.5 - cy) <= halfW(x + 0.5) - 1;
-
-    // Spine ridge.
-    for (let x = 14; x < w - 3; x++) {
-      if (inside(x, cy - 1)) p.px(x, cy - 1, PAL.steelHi);
-      if (inside(x, cy)) p.px(x, cy, PAL.steelMid);
-    }
-    // Chevron facet seams pointing forward; each seam is lit on its leading edge.
-    for (const x0 of BH.seams) {
-      for (let y = 1; y < h - 1; y++) {
-        const x = Math.round(x0 - Math.abs(y + 0.5 - cy) * 0.7);
-        if (!inside(x, y) || Math.abs(y + 0.5 - cy) < 1.5) continue;
-        p.px(x, y, PAL.steelDark);
-        if (inside(x + 1, y)) p.px(x + 1, y, PAL.steelHi);
-      }
-    }
-    // Prow edge highlight.
-    for (let x = 41; x < w - 1; x++) {
-      const top = Math.ceil(cy - halfW(x + 0.5));
-      if (inside(x, top + 1)) p.px(x, top + 1, PAL.steelGlint);
-    }
-    // Reactor core housing (the glow is a separate pulsing sprite) with heat-sink fins.
-    p.disc(9, cy, 5.5, PAL.outline);
-    p.disc(9, cy, 4.5, PAL.steelDark);
-    for (let x = 3; x < 16; x += 2) {
-      p.rect(x, 2, 1, 3, PAL.steelDark);
-      p.rect(x, h - 5, 1, 3, PAL.steelDark);
-    }
-    // Power conduits running forward from the reactor.
-    for (let x = 16; x < 44; x++) {
-      if (x % 6 === 5) continue;
-      p.px(x, 6, PAL.glowDim);
-      p.px(x, h - 7, PAL.glowDim);
-    }
-    // Sensor pods on the prow shoulders (future auto-weapon mounts).
-    for (const y of [5, h - 6]) {
-      p.disc(46, y + 0.5, 2, PAL.outline);
-      p.disc(46, y + 0.5, 1.3, PAL.steelDark);
-      p.px(47, y, PAL.glow);
-    }
   });
 
   canvasTexture(scene, 'bh_glow', 9, 9, (p) => {
@@ -591,7 +542,7 @@ interface MountArt {
 }
 
 /** Corners knocked off a w×h texture, for a rounded, chunky silhouette. */
-function roundCorners(p: Painter, w: number, h: number): void {
+export function roundCorners(p: Painter, w: number, h: number): void {
   for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]] as const) p.clear(x, y, 1, 1);
 }
 
@@ -1004,18 +955,19 @@ function makeMounts(scene: Phaser.Scene): void {
 
 // ---------------------------------------------------------------------------------------------
 // Status art (SPEC §11.3), derived from the Behemoth's part textures: charred stubs for destroyed
-// weapons, heat masks for barrels, the front and rear armor plates, and their wear stages.
+// weapons, heat masks for barrels, and wear on the tread skirts. The painting helpers here are
+// exported for the hulls' art (render/hulls/), which paints each hull's plates and their wear.
 
-type Rgba = readonly [r: number, g: number, b: number, a: number];
+export type Rgba = readonly [r: number, g: number, b: number, a: number];
 
-function pixelsOf(scene: Phaser.Scene, key: string): ImageData {
+export function pixelsOf(scene: Phaser.Scene, key: string): ImageData {
   const tex = scene.textures.get(key);
   if (!(tex instanceof Phaser.Textures.CanvasTexture)) throw new Error(`${key} is not a canvas texture`);
   return tex.getContext().getImageData(0, 0, tex.width, tex.height);
 }
 
 /** A new texture made pixel by pixel from `src`'s opaque pixels; `map` returns null to drop one. */
-function derive(scene: Phaser.Scene, src: string, dst: string, map: (x: number, y: number, c: Rgba) => string | null): void {
+export function derive(scene: Phaser.Scene, src: string, dst: string, map: (x: number, y: number, c: Rgba) => string | null): void {
   const img = pixelsOf(scene, src);
   const d = img.data;
   canvasTexture(scene, dst, img.width, img.height, (p) => {
@@ -1030,7 +982,7 @@ function derive(scene: Phaser.Scene, src: string, dst: string, map: (x: number, 
   });
 }
 
-const css = (c: Rgba) => `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
+export const css = (c: Rgba) => `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
 
 /** Burnt metal, darkest to lightest. */
 const CHAR = ['#0c0a09', '#1d1916', '#2b2521', '#3d342e'] as const;
@@ -1044,7 +996,7 @@ function charred(c: Rgba): string {
  * `<src>_stub`: a burnt-out part, charred and broken off past `keep` (jagged, with embers at the
  * break), with a share of its pixels blown away.
  */
-function makeStub(scene: Phaser.Scene, src: string, seed: number, keep = Infinity, holes = 0): void {
+export function makeStub(scene: Phaser.Scene, src: string, seed: number, keep = Infinity, holes = 0): void {
   const rng = new Rng(seed);
   derive(scene, src, `${src}_stub`, (x, _y, c) => {
     if (x >= keep) return null;
@@ -1056,7 +1008,7 @@ function makeStub(scene: Phaser.Scene, src: string, seed: number, keep = Infinit
 }
 
 /** `<src>_heat`: a white silhouette of the barrel from `fromX` on, brightest at the muzzle. */
-function makeHeatMask(scene: Phaser.Scene, src: string, w: number, fromX: number): void {
+export function makeHeatMask(scene: Phaser.Scene, src: string, w: number, fromX: number): void {
   derive(scene, src, `${src}_heat`, (x) => {
     if (x < fromX) return null;
     const t = (x - fromX) / Math.max(1, w - 1 - fromX);
@@ -1076,7 +1028,7 @@ interface Mark {
  * `key`: a sheet of `ARMOR_STAGES` frames for a w×h part, each adding dents and scorch marks
  * inside `region` (frame 0 = lightly worn).
  */
-function makeWear(scene: Phaser.Scene, key: string, w: number, h: number, region: (x: number, y: number) => boolean, perStage: number, seed: number): void {
+export function makeWear(scene: Phaser.Scene, key: string, w: number, h: number, region: (x: number, y: number) => boolean, perStage: number, seed: number): void {
   const rng = new Rng(seed);
   const cells: [number, number][] = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (region(x, y)) cells.push([x, y]);
@@ -1134,28 +1086,8 @@ function makeStatusArt(scene: Phaser.Scene): void {
     if (art.heatFrom !== undefined) makeHeatMask(scene, `wpn_${id}`, art.w, art.heatFrom);
   });
 
-  // Front and rear armor plates: the hull ahead of its front seam and behind its rear seam, as
-  // separate sprites so a hit on that arc can shake and flash just that plate. The front is split
-  // at the centerline (texture rows above the middle are the left half).
-  const { w, h } = BH.hull;
-  const cy = h / 2;
-  const seam = (x0: number, y: number) => Math.round(x0 - Math.abs(y + 0.5 - cy) * 0.7);
-  const front = (x: number, y: number) => x > seam(BH.seams[2], y);
-  const rear = (x: number, y: number) => x < seam(BH.seams[0], y);
-  const leftHalf = (y: number) => y + 0.5 < cy;
-  derive(scene, 'bh_hull', 'bh_plate_frontLeft', (x, y, c) => (front(x, y) && leftHalf(y) ? css(c) : null));
-  derive(scene, 'bh_hull', 'bh_plate_frontRight', (x, y, c) => (front(x, y) && !leftHalf(y) ? css(c) : null));
-  derive(scene, 'bh_hull', 'bh_plate_rear', (x, y, c) => (rear(x, y) ? css(c) : null));
-
-  // Wear builds up on each plate's face (inside its outline), and on the tread skirts for the flanks.
-  const hull = pixelsOf(scene, 'bh_hull');
-  const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && hull.data[(y * w + x) * 4 + 3]! > 0;
-  const face = (x: number, y: number) => opaque(x, y) && opaque(x - 1, y) && opaque(x + 1, y) && opaque(x, y - 1) && opaque(x, y + 1);
-  const frontFace = (x: number, y: number) => face(x, y) && x > seam(BH.seams[2], y) + 1;
-  makeWear(scene, 'bh_wear_frontLeft', w, h, (x, y) => frontFace(x, y) && leftHalf(y), 3, 31);
-  makeWear(scene, 'bh_wear_frontRight', w, h, (x, y) => frontFace(x, y) && !leftHalf(y), 3, 34);
-  makeWear(scene, 'bh_wear_rear', w, h, (x, y) => face(x, y) && x < seam(BH.seams[0], y) - 1, 3, 32);
-  // The skirt rows that show outside the hull (drawn for the left pod; the right one is flipped).
+  // Wear on a tread pod's skirt, the rows that show outside a hull (drawn for the left pod; the
+  // right one is flipped). The hulls' own plates and their wear are their art's (render/hulls/).
   const { tread } = BH;
   makeWear(scene, 'bh_wear_side', tread.w, tread.h, (x, y) => x >= 6 && x < tread.w - 6 && y >= 4 && y <= 6, 4, 33);
 }
@@ -1164,7 +1096,7 @@ function makeStatusArt(scene: Phaser.Scene): void {
  * Fill every pixel where `inside(x, y)` holds; pixels on the shape's edge get `outline`, the rest
  * get `fill(x, y)`.
  */
-function shape(
+export function shape(
   p: Painter,
   w: number,
   h: number,

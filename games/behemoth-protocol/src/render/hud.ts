@@ -2,12 +2,13 @@ import { MODES } from '../content/modes';
 import { MASS } from '../content/tuning';
 import Phaser from 'phaser';
 import type { BattleLayout } from '../config';
-import type { AddonId } from '../content/addons';
-import { ARMOR_ARCS, type ArmorArc, type MountPosition } from '../content/chassis';
+import type { ArmorArc } from '../content/chassis';
 import { isDroneBay } from '../content/trailer';
 import { SHELL_TYPES, WEAPONS, type Binding } from '../content/weapons';
 import {
   autoGroupOf,
+  deckId,
+  deckName,
   firingBinding,
   fraction,
   hitched,
@@ -17,6 +18,8 @@ import {
   reloadScale,
   speedLimits,
   treadIntegrity,
+  treadSets,
+  type BayState,
   type BehemothState,
   type ComponentId,
   type HardpointState,
@@ -27,8 +30,11 @@ import { feedingInto } from '../sim/trailer';
 import { clock } from '../sim/run';
 import type { World } from '../sim/world';
 import type { DirectiveGoal } from '../content/directives';
+import type { Box } from './depotProfile/raster';
+import { hullArt, schematicMarks } from './hulls';
+import type { Schematic } from './hulls/types';
 import { hex, PAL } from './palette';
-import { damageLevel } from './statusFx';
+import { DAMAGE_LEVELS, damageLevel } from './statusFx';
 import { usingPad } from '../input/gamepad';
 import { objectivePercent } from '../sim/objective';
 import { TRAIN_STRIP_SHOWN, TrainStrip } from './trainStrip';
@@ -52,91 +58,19 @@ function integrityColor(f: number): number {
 
 type Fixed = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.ScrollFactor & Phaser.GameObjects.Components.Depth;
 
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
 /**
- * Schematic size and component placement (local pixels, front up). Boxes are laid out around the
- * bare hull; `SCH.at` is where the hull's corner sits, leaving room for the add-ons around it and
- * the trailer below.
+ * The schematic's place in the right panel: `SCH.at` is where its origin sits (its parts and boxes
+ * are the hull's art, render/hulls/, inside `SCHEMATIC_BOX`), and the readout starts `SCH.h` below.
  */
 const SCH = { w: 48, h: 88, at: { x: 6, y: 4 } };
-const ARMOR_BOX: Record<ArmorArc, Box> = {
-  // The front halves meet at the centerline, with a 2 px seam between them.
-  frontLeft: { x: 4, y: 0, w: 13, h: 2 },
-  frontRight: { x: 19, y: 0, w: 13, h: 2 },
-  rear: { x: 4, y: 54, w: 28, h: 2 },
-  left: { x: 0, y: 4, w: 2, h: 48 },
-  right: { x: 34, y: 4, w: 2, h: 48 },
-};
-const TREAD_BOXES: Box[] = [
-  { x: 3, y: 5, w: 5, h: 46 },
-  { x: 28, y: 5, w: 5, h: 46 },
-];
-const SENSORS_BOX: Box = { x: 15, y: 4, w: 6, h: 3 };
-/** Fire control, amidships between the prow mount and the turret. */
-const FIRE_CONTROL_BOX: Box = { x: 15, y: 13, w: 6, h: 2 };
-const REACTOR_BOX: Box = { x: 13, y: 44, w: 10, h: 7 };
-/** The ammo magazine, deep in the hull between the spine mount and the reactor. */
-const MAGAZINE_BOX: Box = { x: 14, y: 41, w: 8, h: 2 };
-const MOUNT_BOX: Record<MountPosition, Box> = {
-  front: { x: 12, y: 9, w: 12, h: 3 },
-  turret: { x: 12, y: 16, w: 12, h: 10 },
-  left: { x: 9, y: 29, w: 3, h: 7 },
-  right: { x: 24, y: 29, w: 3, h: 7 },
-  rear: { x: 15, y: 36, w: 6, h: 5 },
-  // Pods have their own boxes per bay (SLOT_BOX); this is only a fallback.
-  trailer: { x: 11, y: 63, w: 14, h: 7 },
-};
-/** The trailer, towed below the hull: tow bar, body (the armor is its rim), and one box per bay. */
-const TRAILER_BOX = {
-  bar: { x: 17, y: 57, w: 2, h: 3 },
-  body: { x: 8, y: 60, w: 20, h: 22 },
-  /** The strip of the body its bays share, front bay at the top. */
-  bays: { x: 11, y: 63, w: 14, h: 16 },
-};
 
-/** Bay `i` of `count` on the schematic: the bays share the body, so a longer trailer's are slimmer. */
-function bayBox(i: number, count: number): Box {
-  const { x, y, w, h } = TRAILER_BOX.bays;
+/** Bay `i` of `count` on the schematic: the bays share the trailer's strip, so a longer trailer's are slimmer. */
+function bayBox(bays: Box, i: number, count: number): Box {
+  const { x, y, w, h } = bays;
   const gap = count > 3 ? 1 : 2;
   const each = Math.floor((h - (count - 1) * gap) / count);
   return { x, y: y + i * (each + gap), w, h: each };
 }
-/** Slots that don't sit where their position's box is (several share a position). */
-const SLOT_BOX: Record<string, Box> = {
-  pd: { x: 25, y: 9, w: 3, h: 3 },
-  sponsonL: { x: 3, y: 14, w: 5, h: 7 },
-  sponsonR: { x: 28, y: 14, w: 5, h: 7 },
-  // Between the flank mounts, behind the main turret.
-  dorsalRing: { x: 13, y: 28, w: 10, h: 6 },
-  // On the turret's right cheek.
-  coax: { x: 24, y: 17, w: 3, h: 4 },
-};
-/** A twin turret: the two main guns share the turret's box, the first on the left. */
-const TWIN_BOX: Record<string, Box> = {
-  turret: { x: 12, y: 16, w: 5, h: 10 },
-  twinTurret: { x: 19, y: 16, w: 5, h: 10 },
-};
-/** Add-ons' own parts: the ram plow ahead of the front armor, the outboard pods outside the hull. */
-const ADDON_BOX: Partial<Record<AddonId, Box[]>> = {
-  ramPlow: [{ x: 2, y: -4, w: 32, h: 3 }],
-  // Either side of the magazine.
-  blowoutPanels: [
-    { x: 11, y: 41, w: 2, h: 2 },
-    { x: 23, y: 41, w: 2, h: 2 },
-  ],
-  outerTreads: [
-    { x: -6, y: 5, w: 4, h: 46 },
-    { x: 38, y: 5, w: 4, h: 46 },
-  ],
-  // The radome on the front-left deck, the point defense's mirror.
-  ecmSuite: [{ x: 8, y: 9, w: 3, h: 3 }],
-};
 
 const FLASH_TIME = 0.15;
 
@@ -167,6 +101,69 @@ interface WeaponRow {
   y: number;
 }
 
+/**
+ * A row of the component readout: its name and value; `health` (0–1) where the value is just a
+ * part's integrity (null for a row that says something else: drones, OFF, EMPTY), the `section` it
+ * folds into when the readout is crowded, and for a drone bay's drones row, the bay's own row
+ * (`of`) and the name it goes by when that row is folded (`alone`).
+ */
+export interface ReadoutRow {
+  name: string;
+  value: string;
+  health: number | null;
+  section: string;
+  of?: number;
+  alone?: string;
+}
+
+/** Integrity at and above which parts fold into their section's row, step by step as the readout crowds: whole parts first, then those still green, and so on. */
+const FOLD_AT = [1, DAMAGE_LEVELS.amber + 0.001, DAMAGE_LEVELS.red + 0.001, DAMAGE_LEVELS.critical + 0.001, 0.001, 0];
+
+/** A readout percentage: OFF once gone. */
+const pct = (f: number) => (f > 0 ? `${Math.round(f * 100)}%` : 'OFF');
+
+/**
+ * The readout's rows in `room` lines. All of them as they are when they fit. When they don't (a
+ * big hull's fullest fit), a section's healthy parts fold into one row at the section's first
+ * ("Weapons x12  100%", its value the worst folded): the biggest section first, then the next, only
+ * as many as it takes; whole parts first, then a level of damage at a time, so the parts in trouble
+ * keep their own rows longest. Past that, the list is cut with a last row saying how many more.
+ */
+export function fitReadout(rows: readonly ReadoutRow[], room: number): [string, string][] {
+  if (rows.length <= room) return rows.map((r) => [r.name, r.value]);
+  /** The rows with these sections' parts at or above `at` folded. */
+  const fold = (at: number, sections: ReadonlySet<string>): [string, string][] => {
+    const group = (r: ReadoutRow) => r.health !== null && r.health >= at && sections.has(r.section);
+    const out: [string, string][] = [];
+    const placed = new Set<string>();
+    rows.forEach((r) => {
+      if (!group(r)) {
+        const parent = r.of === undefined ? undefined : rows[r.of];
+        out.push([parent && group(parent) ? (r.alone ?? r.name) : r.name, r.value]);
+      } else if (!placed.has(r.section)) {
+        placed.add(r.section);
+        const folded = rows.filter((q) => q.section === r.section && group(q));
+        out.push([`${r.section} x${folded.length}`, pct(Math.min(...folded.map((q) => q.health!)))]);
+      }
+    });
+    return out;
+  };
+  let out = rows.map((r): [string, string] => [r.name, r.value]);
+  for (const at of FOLD_AT) {
+    // Sections with two or more parts to fold, the most first (folding one alone saves nothing).
+    const counts = new Map<string, number>();
+    for (const r of rows) if (r.health !== null && r.health >= at) counts.set(r.section, (counts.get(r.section) ?? 0) + 1);
+    const order = [...counts].filter(([, n]) => n > 1).sort((x, y) => y[1] - x[1]);
+    const sections = new Set<string>();
+    for (const [section] of order) {
+      sections.add(section);
+      out = fold(at, sections);
+      if (out.length <= room) return out;
+    }
+  }
+  return [...out.slice(0, Math.max(0, room - 1)), [`+${out.length - room + 1} more`, '']];
+}
+
 /** Top of the weapon strip in the left panel, and the spacing between rows: `ROW_H` with room, down to `ROW_MIN` when a big loadout crowds it. */
 const STRIP_Y = 96;
 const ROW_H = 17;
@@ -186,8 +183,9 @@ export class Hud {
   private readonly components: Phaser.GameObjects.BitmapText;
   private readonly componentValues: Phaser.GameObjects.BitmapText;
   private readonly stats: Phaser.GameObjects.BitmapText;
-  /** Lines the stats have room for, down to the bottom of the panel. */
+  /** Lines the stats have room for, down to the bottom of the panel, and the component readout above them. */
   private readonly statsRoom: number;
+  private readonly readoutRoom: number;
   /** The key hints at the bottom left: keyboard and mouse, or the pad's. */
   private readonly keyHints: Phaser.GameObjects.BitmapText;
   private readonly padHints: Phaser.GameObjects.BitmapText;
@@ -214,6 +212,9 @@ export class Hud {
   /** Schematic origin. */
   private readonly sx: number;
   private readonly sy = 16;
+  /** The hull's drawing (render/hulls/), and its name for the drive as a whole. */
+  private readonly schematic: Schematic;
+  private readonly driveName: string;
   /** Remaining highlight time per component id or armor arc, after a hit. */
   private readonly flashes = new Map<string, number>();
 
@@ -257,7 +258,9 @@ export class Hud {
     // Over the tread capacity the label turns into a warning: that's why it's slow (SPEC §5.3).
     const over = loadMass(b) > massCapacity(b);
     this.speed = row(6, over ? 'Overload' : 'Speed', over ? PAL.warn : PAL.hudDim);
-    this.treads = row(26, 'Treads');
+    this.schematic = hullArt(b.chassis.id).schematic;
+    this.driveName = this.schematic.labels?.drive ?? 'Treads';
+    this.treads = row(26, this.driveName);
     this.reactor = row(46, 'Reactor');
     this.power = row(66, 'Power');
 
@@ -319,14 +322,18 @@ export class Hud {
     // The schematic is headed with the Behemoth's callsign.
     text(this.rx, 6, run.callsign, PAL.glow);
     const listY = this.sy + SCH.h + 8;
-    const own = b.hardpoints.filter((h) => h.weapon && h.slot.position !== 'trailer').length;
+    const own = b.hardpoints.filter((h) => h.weapon && h.slot.position !== 'trailer' && h.slot.position !== 'deck').length;
     const addons = b.addons.filter((a) => a.integrity && a.def.kind !== 'trailer').length;
-    // Each bay has a row; a drone bay of any kind a second one for its drones.
-    const trailer = b.trailer ? 2 + b.trailer.bays.reduce((n, bay) => n + (bay ? (isDroneBay(bay.def) ? 2 : 1) : 0), 0) : 0;
-    const readoutRows = 4 + own + addons + trailer;
-    // The stats sit under the readout, but never so low that kills, salvage, and the exit don't
-    // fit: then the readout is the one cut short (the schematic above it shows the same parts).
-    const statsY = Math.min(listY + readoutRows * LINE_H + 10, height - 3 - 3 * LINE_H);
+    // Each bay has a row (an empty deck bay too); a drone bay of any kind a second one for its drones.
+    const bayRows = (bays: readonly (BayState | null)[], empty: number) => bays.reduce((n, bay) => n + (bay ? (isDroneBay(bay.def) ? 2 : 1) : empty), 0);
+    const trailer = b.trailer ? 2 + bayRows(b.trailer.bays, 0) : 0;
+    const readoutRows = 4 + own + addons + bayRows(b.deck, 1) + trailer;
+    // The stats sit under the readout with room for all of them (the battle, where it's fought, the
+    // tally). A readout too long for what's left folds its healthy parts (`fitReadout`); the
+    // schematic above still shows each part.
+    const statsLines = 1 + run.where.split('\n').length + (run.condition ? 1 : 0) + 3;
+    this.readoutRoom = Math.max(1, Math.floor((height - 3 - statsLines * LINE_H - 10 - listY) / LINE_H));
+    const statsY = listY + Math.min(readoutRows, this.readoutRoom) * LINE_H + 10;
     this.statsRoom = Math.max(1, Math.floor((height - 3 - statsY) / LINE_H));
     this.stats = text(this.rx, statsY, '', PAL.hudText, { lines: this.statsRoom });
     const listRoom = Math.max(1, Math.floor((statsY - 2 - listY) / LINE_H));
@@ -534,90 +541,95 @@ export class Hud {
     };
     const color = (id: string, frac: number) => (this.flashes.has(id) ? 0xffffff : integrityColor(frac));
 
-    // Hull body, then the armor edges around it.
-    fill({ x: 2, y: 2, w: 32, h: 52 }, hex(PAL.hudLine));
-    for (const arc of ARMOR_ARCS) fill(ARMOR_BOX[arc], color(arc, fraction(b.armor[arc])));
-
-    const ti = fraction(b.treads);
-    for (const box of TREAD_BOXES) fill(box, color('treads', ti));
-    fill(SENSORS_BOX, color('sensors', fraction(b.sensors)));
-    fill(FIRE_CONTROL_BOX, color('fireControl', fraction(b.fireControl)));
-    fill(MAGAZINE_BOX, color('magazine', fraction(b.magazine)));
-    // The reactor blinks white while the fuse burns.
+    // The hull's body, then each of its parts that the Behemoth has. The reactor blinks white
+    // while the fuse burns.
+    const art = this.schematic;
+    for (const box of art.body) fill(box, hex(PAL.hudLine));
     const blinking = b.reactorFuse !== null && Math.floor(b.reactorFuse * 8) % 2 === 0;
-    fill(REACTOR_BOX, blinking ? 0xffffff : color('reactor', fraction(b.reactor)));
-
-    // Add-on parts (the plow flashes as rams wear it).
-    for (const a of b.addons) {
-      if (!a.integrity) continue;
-      for (const box of ADDON_BOX[a.def.id] ?? []) fill(box, color(a.def.id, fraction(a.integrity)));
+    for (const m of schematicMarks(art, b)) {
+      for (const box of m.boxes) {
+        if (m.frac === null) outline(box, hex(PAL.hudDim));
+        else fill(box, m.id === 'reactor' && blinking ? 0xffffff : color(m.id, m.frac));
+      }
     }
-
-    const twin = b.hardpoints.some((h) => h.slot.id === 'twinTurret');
-    for (const h of b.hardpoints) {
-      if (h.slot.position === 'trailer') continue;
-      const box = (twin ? TWIN_BOX[h.slot.id] : undefined) ?? SLOT_BOX[h.slot.id] ?? MOUNT_BOX[h.slot.position];
-      if (h.weapon) fill(box, color(h.slot.id, fraction(h.integrity)));
-      else outline(box, hex(PAL.hudDim));
-    }
+    // An empty deck bay is outlined, as an empty slot is (the marks have only what's in one).
+    b.deck.forEach((bay, i) => {
+      if (!bay) for (const box of art.parts[deckId(i)] ?? []) outline(box, hex(PAL.hudDim));
+    });
 
     // The trailer: its rim is the armor, its body the frame, and a box per bay. Once it's gone,
     // only a dim outline is left.
     const t = b.trailer;
     const towed = hitched(b);
-    if (t && towed) {
-      fill(TRAILER_BOX.bar, color('trailer', fraction(t.frame)));
-      fill(TRAILER_BOX.body, color('trailerArmor', fraction(t.armor)));
-      const { x, y, w, h } = TRAILER_BOX.body;
+    const T = art.trailer;
+    if (t && towed && T) {
+      fill(T.bar, color('trailer', fraction(t.frame)));
+      fill(T.body, color('trailerArmor', fraction(t.armor)));
+      const { x, y, w, h } = T.body;
       g.fillStyle(hex(PAL.hudBg)).fillRect(ox + x + 1, oy + y + 1, w - 2, h - 2);
       g.fillStyle(this.flashes.has('trailer') ? 0xffffff : integrityColor(fraction(t.frame)), 0.45).fillRect(ox + x + 1, oy + y + 1, w - 2, h - 2);
       t.bays.forEach((bay, i) => {
-        const box = bayBox(i, t.bays.length);
+        const box = bayBox(T.bays, i, t.bays.length);
         if (bay) fill(box, color(`bay${i}`, fraction(bay.integrity)));
         else outline(box, hex(PAL.hudDim));
       });
-    } else if (t) {
-      outline(TRAILER_BOX.body, hex(PAL.hudLine));
+    } else if (t && T) {
+      outline(T.body, hex(PAL.hudLine));
     }
 
-    // Readout: core components, installed hardpoints, add-ons with parts of their own, the trailer.
-    const pct = (f: number) => (f > 0 ? `${Math.round(f * 100)}%` : 'OFF');
-    const rows: [string, string][] = [
-      ['Reactor', pct(fraction(b.reactor))],
-      ['Treads', pct(ti)],
-      ['Sensors', pct(fraction(b.sensors))],
-      ['Fire ctrl', pct(fraction(b.fireControl))],
-      ['Magazine', pct(fraction(b.magazine))],
-    ];
-    for (const h of b.hardpoints) if (h.weapon && h.slot.position !== 'trailer') rows.push([h.slot.name, pct(fraction(h.integrity))]);
+    // Readout: core components, installed hardpoints, add-ons with parts of their own, the deck
+    // bays, the trailer, each under the hull's own name for it where it has one. The drive is one
+    // row: what's left over the hull's own sets (an add-on set, the outboard pods, has its own row).
+    const name = (id: string, fallback: string) => art.labels?.parts?.[id] ?? fallback;
+    const own = treadSets(b).filter((d) => !b.addons.some((a) => a.def.id === d.id));
+    const drive = own.reduce((n, d) => n + Math.max(0, d.integrity.hp), 0) / Math.max(1, own.reduce((n, d) => n + d.integrity.max, 0));
+    const rows: ReadoutRow[] = [];
+    const part = (n: string, health: number, section: string) => rows.push({ name: n, value: pct(health), health, section });
+    part(name('reactor', 'Reactor'), fraction(b.reactor), 'Core');
+    part(this.driveName, drive, 'Core');
+    part(name('sensors', 'Sensors'), fraction(b.sensors), 'Core');
+    part(name('fireControl', 'Fire ctrl'), fraction(b.fireControl), 'Core');
+    part(name('magazine', 'Magazine'), fraction(b.magazine), 'Core');
+    for (const h of b.hardpoints) if (h.weapon && h.slot.position !== 'trailer' && h.slot.position !== 'deck') part(name(h.slot.id, h.slot.name), fraction(h.integrity), 'Weapons');
     for (const a of b.addons) {
       if (!a.integrity || a.def.kind === 'trailer') continue;
-      // The ECM suite reads OFF while its key keeps it off or the capacitor is dry.
+      // The ECM suite reads OFF while its key keeps it off or the capacitor is dry (and keeps its row then).
       const off = a.def.kind === 'ecm' && a.integrity.hp > 0 && !(ecmSwitchedOn(b) && b.power.stored > 0);
-      rows.push([a.def.short, `${pct(fraction(a.integrity))}${off ? ' OFF' : ''}`]);
+      if (off) rows.push({ name: name(a.def.id, a.def.short), value: `${pct(fraction(a.integrity))} OFF`, health: null, section: 'Add-ons' });
+      else part(name(a.def.id, a.def.short), fraction(a.integrity), 'Add-ons');
     }
-    if (t && towed) {
-      rows.push(['Trailer', pct(fraction(t.frame))], ['Tr armor', pct(fraction(t.armor))]);
-      for (const bay of t.bays) {
-        if (!bay) continue;
-        rows.push([bay.def.short, pct(fraction(bay.integrity))]);
-        const def = bay.def;
-        if (def.kind === 'drones') {
-          // Drones left and the repair pool, or the revive's progress while it's under way.
-          const rev = revive && bay.integrity.hp > 0 ? `REV ${Math.floor((100 * revive.work) / def.revive.work)}%` : null;
-          rows.push([' drones', rev ?? `${bay.loads}/${def.drones} ${Math.ceil(bay.pool)}HP`]);
-        } else if (def.kind === 'sentinels' || def.kind === 'hunters') {
-          // Drones left, OFF while their key keeps them in, and a hunter bay's magazines.
-          const off = !b.autoEnabled[(WEAPONS[def.gun].autoGroup ?? 1) - 1];
-          const more = off ? ' OFF' : def.kind === 'hunters' ? ` ${bay.magazines}MAG` : '';
-          rows.push([' drones', `${bay.loads}/${def.drones}${more}`]);
-        }
+    /** A module's row (under `label`), and a drone bay's second row for its drones (under `label` too when the first is folded). */
+    const moduleRows = (bay: BayState, label: string, section: string) => {
+      const of = rows.length;
+      part(label, fraction(bay.integrity), section);
+      const def = bay.def;
+      let drones: string | null = null;
+      if (def.kind === 'drones') {
+        // Drones left and the repair pool, or the revive's progress while it's under way.
+        const rev = revive && bay.integrity.hp > 0 ? `REV ${Math.floor((100 * revive.work) / def.revive.work)}%` : null;
+        drones = rev ?? `${bay.loads}/${def.drones} ${Math.ceil(bay.pool)}HP`;
+      } else if (def.kind === 'sentinels' || def.kind === 'hunters') {
+        // Drones left, OFF while their key keeps them in, and a hunter bay's magazines.
+        const off = !b.autoEnabled[(WEAPONS[def.gun].autoGroup ?? 1) - 1];
+        const more = off ? ' OFF' : def.kind === 'hunters' ? ` ${bay.magazines}MAG` : '';
+        drones = `${bay.loads}/${def.drones}${more}`;
       }
+      if (drones !== null) rows.push({ name: ' drones', value: drones, health: null, section, of, alone: label });
+    };
+    // A deck bay is named by its number and what's in it ("D1 Drones"), or "Deck bay 1" when empty.
+    b.deck.forEach((bay, i) => {
+      if (bay) moduleRows(bay, `D${i + 1} ${bay.def.short}`, 'Deck');
+      else rows.push({ name: deckName(i), value: 'EMPTY', health: null, section: 'Deck' });
+    });
+    if (t && towed) {
+      part('Trailer', fraction(t.frame), 'Trailer');
+      part('Tr armor', fraction(t.armor), 'Trailer');
+      for (const bay of t.bays) if (bay) moduleRows(bay, bay.def.short, 'Trailer');
     } else if (t) {
-      rows.push(['Trailer', t.status === 'jettisoned' ? 'DROPPED' : 'LOST']);
+      rows.push({ name: 'Trailer', value: t.status === 'jettisoned' ? 'DROPPED' : 'LOST', health: null, section: 'Trailer' });
     }
     // Each name gives way to its value, so a long one can't run under the numbers.
-    const fitted = rows.map(([name, value]) => fitRow(name, value, charsIn(this.rw)));
+    const fitted = fitReadout(rows, this.readoutRoom).map(([name, value]) => fitRow(name, value, charsIn(this.rw)));
     updateText(this.components, fitted.map((r) => r[0]).join('\n'));
     updateText(this.componentValues, fitted.map((r) => r[1]).join('\n'));
   }

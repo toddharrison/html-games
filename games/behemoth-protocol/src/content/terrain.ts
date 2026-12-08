@@ -100,6 +100,18 @@ export interface MaterialDef {
    * holed, so rounds go through. It still stands, slows, hides, and gives cover as before.
    */
   openWhenDamaged?: true;
+  /**
+   * Low cover (SPEC §5.5 the Strider's height): a hull that stands tall fires over it, and is fired at
+   * over it, as if it weren't there. A building that rises higher is a tall structure
+   * (`StructureDef.tall`), and blocks the tall hull's fire like anyone's. Everything else that blocks
+   * (bunkers, rock, wrecks, factory halls, fuel tanks) blocks it too.
+   */
+  low?: true;
+  /**
+   * A large building (SPEC §5.5, the heavy class's "large buildings"): standing, a legged hull can't
+   * step over it, and shoulders through it as any hull does. So is a tall structure (`StructureDef.tall`).
+   */
+  tall?: true;
   /** Movement speed multiplier per mobility type (1 = normal, 0 = impassable). */
   speed: Record<MobilityId, Record<TileState, number>>;
   /** States infantry use as cover (SPEC §7: they hide in forests and buildings). */
@@ -233,6 +245,8 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
   },
   building: {
     id: 'building',
+    // Low cover to a tall hull (SPEC §5.5), unless it is a tall structure.
+    low: true,
     maxHp: 120,
     damagedAt: 0.5,
     // Destroyed building = rubble (light obstacle); flattened = rubble ground into the dirt.
@@ -334,6 +348,8 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
   wall: {
     // Fortification walls: tough, block fire, and the Behemoth plows through them at a cost.
     id: 'wall',
+    // Low cover to a tall hull (SPEC §5.5): it fires over a wall.
+    low: true,
     maxHp: 200,
     damagedAt: 0.5,
     obstacle: { intact: 'heavy', damaged: 'medium', destroyed: 'rubble', flattened: 'none' },
@@ -458,6 +474,8 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     // Thick, banked hedges along field edges: they slow vehicles, hide infantry, and the Behemoth
     // tears straight through them.
     id: 'hedgerow',
+    // Low cover to a tall hull (SPEC §5.5); it stops no round anyway.
+    low: true,
     maxHp: 25,
     damagedAt: 0.5,
     // Free to the Behemoth, like trees.
@@ -542,6 +560,8 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
     // plowing through one costs no more than a house per tile (a whole hall of heavy tiles would
     // stop the Behemoth in its tracks).
     id: 'factory',
+    // A large building (SPEC §5.5): a legged hull shoulders through its halls.
+    tall: true,
     maxHp: 260,
     damagedAt: 0.5,
     obstacle: { intact: 'medium', damaged: 'medium', destroyed: 'rubble', flattened: 'none' },

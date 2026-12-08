@@ -1,0 +1,91 @@
+import type { ArmorArc, ChassisDef, DriveSetDef } from '../chassis';
+import { CLASS2, slot } from './class2';
+
+/**
+ * The Skimmer (SPEC §5.5): a hull on a cushion of air inside four skirt sections, in place of tread
+ * pods. Every figure is set against the Class II's, as §5.5 gives it: cruise and top ×1.35, minimum
+ * ×1.3, capacity ×0.55, armor ×0.6. It skims deep water, ice, drifts, and dunes for nothing and sets
+ * off no pressure mine (sim/collision.ts, sim/hazards.ts read `drive.kind`), and it can't crush:
+ * everything bigger than the trivial class costs it a class more (`classAs`).
+ */
+
+/** A skirt section: a quarter of the ring round the hull, hit on its own, exposed most to the arcs at its corner. */
+function skirt(id: string, name: string, exposure: Record<ArmorArc, number>, anchors: [number, number][]): DriveSetDef {
+  // Four sections carry 156 t between them (×0.557) and hold the Class II's 100 integrity between them.
+  return { id, name, hp: 25, capacity: 39, exposure, anchors: anchors.map(([x, y]) => ({ x, y })) };
+}
+
+/** Fore left first: the first set's id is always `treads` (the core component). */
+const SKIRTS: DriveSetDef[] = [
+  skirt('treads', 'Left fore skirt', { frontLeft: 3, frontRight: 1, rear: 0.5, left: 2, right: 0.5 }, [[22, -14], [8, -17]]),
+  skirt('skirtFR', 'Right fore skirt', { frontLeft: 1, frontRight: 3, rear: 0.5, left: 0.5, right: 2 }, [[22, 14], [8, 17]]),
+  skirt('skirtAL', 'Left aft skirt', { frontLeft: 0.5, frontRight: 0.5, rear: 2, left: 2, right: 0.5 }, [[-8, -17], [-22, -14]]),
+  skirt('skirtAR', 'Right aft skirt', { frontLeft: 0.5, frontRight: 0.5, rear: 2, left: 0.5, right: 2 }, [[-8, 17], [-22, 14]]),
+];
+const FIRST = SKIRTS[0]!;
+
+export const SKIMMER: ChassisDef = {
+  ...CLASS2,
+  id: 'skimmer',
+  name: 'Skimmer',
+  blurb: "Skirts for treads: the fastest, it skims water, ice, and mines, and slides through a turn. It can't crush, and it's the lightest.",
+  drive: { kind: 'skirts', noun: 'Skirts', sets: SKIRTS },
+  // Anything bigger than the trivial class costs it one class more (SPEC §4.2): rubble (below light)
+  // as light, light as medium, medium and tank traps (a medium obstacle) as heavy.
+  classAs: { rubble: 'light', light: 'medium', medium: 'heavy', trap: 'heavy' },
+  // A size down from the Class II's 64 × 40.
+  length: 58,
+  width: 36,
+  ground: { length: 0.8, width: 0.8 },
+  speed: { min: 23, cruise: 49, top: 86 },
+  // Quick off the mark; it brakes on air, so a little softer than the Class II.
+  accel: 14,
+  brake: 18,
+  // The drift: half the Class II's sideways push, building and easing off at under half its rate, so
+  // it's slow into a slide and slow out of one; once going, a third faster sideways (43 × 0.87 of
+  // its cruise, the same ~41° of heading at most).
+  lateral: { maxSpeed: 43, accel: 24, jerk: 55, maxRatio: 0.87 },
+  turrets: [{ id: 'main', pivot: { x: 4, y: 0 }, traverseDegPerSec: 75, slot: 'turret' }],
+  treadHp: FIRST.hp,
+  massCapacity: FIRST.capacity,
+  // The magazine sits under the spine rack, between the turret ring and the reactor.
+  magazine: { hp: 40, neighbors: { spine: 1.5, turret: 1, reactor: 1, fireControl: 1, treads: 1.5 } },
+  armor: { frontLeft: 48, frontRight: 48, rear: 36, left: 48, right: 48 },
+  // One turret, a spine rack, a small mount on each flank, point defense (SPEC §5.5).
+  hardpoints: [
+    slot('turret', 'Turret', 'L', 'turret', 60, { frontLeft: 2, frontRight: 2, left: 1.5, right: 1.5, rear: 1 }, [4, 0], [0, 180], 'main'),
+    slot('flankL', 'Left flank', 'S', 'left', 30, { left: 3 }, [-6, -11], [-90, 100]),
+    slot('flankR', 'Right flank', 'S', 'right', 30, { right: 3 }, [-6, 11], [90, 100]),
+    slot('spine', 'Spine', 'M', 'rear', 40, { rear: 2, left: 0.5, right: 0.5 }, [-14, 0], [0, 180]),
+    slot('pd', 'Point defense', 'S', 'front', 25, { frontRight: 1.5, frontLeft: 0.5, right: 0.5 }, [15, 9], [0, 180]),
+  ],
+  anchors: {
+    treads: FIRST.anchors,
+    sensors: [{ x: 21, y: -5 }, { x: 21, y: 5 }],
+    // Between the two lift fans at the stern.
+    reactor: [{ x: -21, y: 0 }],
+    fireControl: [{ x: 9, y: -4 }],
+    magazine: [{ x: -9, y: 0 }],
+  },
+  // The Class II's main gun, point defense, and AP guns on both flanks: about 97% of its capacity
+  // (over the others' 85–90%: the lightest hull starts full). The spine is left for the depot.
+  loadout: { turret: 'heavyCannon', pd: 'pdLaser', flankL: 'apGuns', flankR: 'apGuns' },
+  // No ram plow, outboard treads, trailer, dorsal ring, or twin turret (SPEC §5.5).
+  addonMounts: {
+    // Sponsons ride on the skirts' shoulders, ahead of the flank mounts.
+    sponsonL: {
+      hardpoint: slot('sponsonL', 'Left sponson', 'M', 'left', 40, { left: 2.5, frontLeft: 1 }, [9, -15], [-75, 95]),
+      anchors: [{ x: 9, y: -15 }],
+    },
+    sponsonR: {
+      hardpoint: slot('sponsonR', 'Right sponson', 'M', 'right', 40, { right: 2.5, frontRight: 1 }, [9, 15], [75, 95]),
+      anchors: [{ x: 9, y: 15 }],
+    },
+    coax: {
+      hardpoint: slot('coax', 'Coaxial mount', 'M', 'turret', 30, { frontLeft: 1, frontRight: 1, left: 0.5, right: 0.5, rear: 0.5 }, [10, 5], [0, 180], 'main'),
+      anchors: [{ x: 10, y: 5 }],
+    },
+    blowoutPanels: { anchors: [{ x: -9, y: -6 }, { x: -9, y: 6 }] },
+    ecmSuite: { anchors: [{ x: 15, y: -9 }] },
+  },
+};

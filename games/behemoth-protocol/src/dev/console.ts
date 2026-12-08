@@ -19,7 +19,7 @@ import { WEAPONS } from '../content/weapons';
 import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl } from '../config';
 import { MissionBuilder } from './builder';
 import { lookFor } from '../render/looks';
-import { applyHit, component, damageComponent, damageTreads, igniteReactor } from '../sim/behemoth';
+import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
 import { devBfr, devDrones, devExtract, devKillAll, devMissileSalvo, devRearm, devRepair, devSpawn, devWave, setInvulnerable, type DevSide } from '../sim/dev';
 import { bankSalvage } from '../sim/salvage';
 import type { World } from '../sim/world';
@@ -293,8 +293,10 @@ export class DevConsole {
       const w = this.world;
       if (!w) return;
       const b = w.behemoth;
-      const ids = ['treads', 'sensors', 'fireControl', 'magazine', 'reactor', ...b.hardpoints.filter((hp) => hp.weapon).map((hp) => hp.slot.id), ...b.addons.filter((a) => a.integrity).map((a) => a.def.id)];
+      const ids = [...b.chassis.drive.sets.map((d) => d.id), 'sensors', 'fireControl', 'magazine', 'reactor', ...b.hardpoints.filter((hp) => hp.weapon).map((hp) => hp.slot.id), ...b.addons.filter((a) => a.integrity).map((a) => a.def.id)];
       if (b.trailer) b.trailer.bays.forEach((bay, i) => bay && ids.push(`bay${i}`));
+      // Deck modules (a pod's is listed with the hardpoints).
+      b.deck.forEach((bay, i) => bay && !ids.includes(deckId(i)) && ids.push(deckId(i)));
       const was = part.value;
       part.replaceChildren(...ids.map((id) => h('option', { value: id }, id)));
       if (ids.includes(was)) part.value = was;

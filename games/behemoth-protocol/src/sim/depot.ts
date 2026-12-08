@@ -1,7 +1,7 @@
 import { ADDONS, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
-import { ARMOR_ARCS, CHASSIS, HARDPOINT_SIZES, type ChassisDef, type CoreComponent, type HardpointSlotDef } from '../content/chassis';
+import { ARMOR_ARCS, CHASSIS, HARDPOINT_SIZES, type ChassisDef, type CoreComponent, type DriveSetDef, type HardpointSlotDef } from '../content/chassis';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_TRACKS, DEPOT_WEAPONS } from '../content/depot';
-import { moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleId } from '../content/trailer';
+import { moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { DEPOT } from '../content/tuning';
 import { armorArcsOf, trackLimit, trackMax, TRACKS, type Gen, type PartKind, type TrackId, type UpgradeGen } from '../content/upgrades';
 import { shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
@@ -9,7 +9,9 @@ import {
   allowedBindings,
   bayId,
   bayIndex,
+  deckIndex,
   defaultBindingFor,
+  fitModule,
   hardpointSlots,
   loadMass,
   turretRings,
@@ -63,7 +65,7 @@ export interface DepotState {
   total: number;
   stock: DepotStockItem[];
   addons: DepotAddonItem[];
-  /** Trailer modules: offered when the Behemoth has a trailer, or one is for sale here. */
+  /** Trailer modules: offered when the Behemoth has a trailer or a deck bay, or a trailer is for sale here. */
   modules: DepotModuleItem[];
   /** Core components above the grade fitted. */
   grades: DepotGradeItem[];
@@ -82,12 +84,15 @@ export type DepotAction =
   | { kind: 'remove'; slot: string }
   /** Bolt on an add-on from the stock. */
   | { kind: 'installAddon'; stock: number }
-  /** Take an add-on off (a mount's weapon goes with it; the trailer's modules with it). Takes no action; pays back their resale value. */
+  /** Take an add-on off (a mount's weapon goes with it; the trailer's modules with it); a built-in one can't be. Takes no action; pays back their resale value. */
   | { kind: 'removeAddon'; addon: AddonId }
-  /** Put a trailer module from the stock in a bay (replacing whatever is there). */
-  | { kind: 'installModule'; stock: number; bay: number }
-  /** Take a module out of its bay. Takes no action; pays back its resale value. */
-  | { kind: 'removeModule'; bay: number }
+  /**
+   * Put a trailer module from the stock in a bay (replacing whatever is there): a trailer bay by its
+   * index, or any bay by its component id (`bay0`, `deck0`).
+   */
+  | { kind: 'installModule'; stock: number; bay: number | string }
+  /** Take a module out of its bay (as `installModule` names it). Takes no action; pays back its resale value. */
+  | { kind: 'removeModule'; bay: number | string }
   /** Set what fires a hardpoint (SPEC §5.2). Free, and takes no action. */
   | { kind: 'bind'; slot: string; binding: Binding }
   /** Load a main gun with a shell it takes (SPEC §6.2). Free, and takes no action. */
@@ -133,8 +138,9 @@ export function genOdds(sector: number, gen: Gen = 1): number {
  * - **Generations:** what's on offer gets better as the run goes on: every item's stock weight is
  *   multiplied by the sector's odds for its generation (`genOdds`), core components' grades included.
  * - Add-ons the Behemoth already has, or can't take, aren't offered, nor is a trailer no bigger than
- *   the one in tow. Add-ons, modules, and grades are each drawn on a stream of their own, so the
- *   weapons on sale don't depend on them.
+ *   the one in tow. Modules are offered only when there's a bay to put them in: a trailer in tow or
+ *   for sale here, or a deck bay. Add-ons, modules, and grades are each drawn on a stream of their
+ *   own, so the weapons on sale don't depend on them.
  */
 export function openDepot(run: Pick<RunState, 'seed' | 'battle'>, s?: BehemothSnapshot, key: number = run.battle, sector = 0): DepotState {
   const odds = (gen?: Gen) => genOdds(sector, gen);
@@ -165,9 +171,9 @@ export function openDepot(run: Pick<RunState, 'seed' | 'battle'>, s?: BehemothSn
     return chassis!.addonMounts[id] !== undefined && !s.addons.some((a) => a.id === id);
   });
   const addons = draw(arng, offered, arng.int(DEPOT.addonStock[0], DEPOT.addonStock[1]), addonWeight);
-  // Modules only make sense with a trailer to put them in; they're on a stream of their own too.
+  // Modules only make sense with a bay to put them in; they're on a stream of their own too.
   const mrng = new Rng(hashSeed(run.seed, 0x70d5, key));
-  const trailer = !s || towed !== null || trailerOf(addons) !== null;
+  const trailer = !s || towed !== null || trailerOf(addons) !== null || (chassis!.deckBays?.length ?? 0) > 0;
   const moduleWeight = (id: ModuleId) => DEPOT_MODULES[id].weight * odds(DEPOT_MODULES[id].gen);
   const modules = trailer
     ? draw(mrng, (Object.keys(DEPOT_MODULES) as ModuleId[]).filter((id) => moduleWeight(id) > 0), mrng.int(DEPOT.moduleStock[0], DEPOT.moduleStock[1]), moduleWeight)
@@ -192,6 +198,36 @@ export function openDepot(run: Pick<RunState, 'seed' | 'battle'>, s?: BehemothSn
 /** The snapshot's chassis with its upgrades applied: integrity maxima and ratings come from here. */
 export function fittedChassis(s: BehemothSnapshot): ChassisDef {
   return fitChassis(CHASSIS[s.chassis], { grades: s.grades, mods: s.mods });
+}
+
+/**
+ * The chassis' own drive sets on a snapshot, `treads` first: each as fitted (the treads' grade and
+ * mods), with the integrity it has left (a set the snapshot doesn't list is whole).
+ */
+export function ownDrive(s: BehemothSnapshot): { def: DriveSetDef; hp: number }[] {
+  return fittedChassis(s).drive.sets.map((def, i) => ({ def, hp: i === 0 ? s.treads : (s.drive?.[i - 1] ?? def.hp) }));
+}
+
+/** Sets the integrity of own drive set `i` (0 = `treads`) on a snapshot, in place. */
+export function setDriveHp(s: BehemothSnapshot, i: number, hp: number): void {
+  if (i === 0) {
+    s.treads = hp;
+    return;
+  }
+  const drive = ownDrive(s).slice(1).map((d) => d.hp);
+  drive[i - 1] = hp;
+  s.drive = drive;
+}
+
+/** The index in `ownDrive` of one of the chassis' own drive sets after the first, by id; null for anything else. */
+function extraSet(s: BehemothSnapshot, id: string): number | null {
+  const i = CHASSIS[s.chassis].drive.sets.findIndex((d) => d.id === id);
+  return i > 0 ? i : null;
+}
+
+/** An add-on the chassis is built with: it can't be taken off or sold. */
+export function builtIn(s: BehemothSnapshot, id: AddonId): boolean {
+  return CHASSIS[s.chassis].builtIn?.includes(id) ?? false;
 }
 
 /** A core component's integrity at full, on a fitted chassis. */
@@ -223,7 +259,7 @@ export function partKind(s: BehemothSnapshot, id: string): PartKind | null {
   if (addon && ADDONS[addon.id].kind === 'treads') return 'treads';
   if (addon && ADDONS[addon.id].kind === 'plow') return 'plow';
   const slot = slotDef(s, id);
-  if (!slot || slot.position === 'trailer') return null;
+  if (!slot || slot.position === 'trailer' || slot.position === 'deck') return null;
   if (!slot.ring) return 'mount';
   const rings = turretRings(CHASSIS[s.chassis], s.addons.map((a) => a.id));
   return rings.some((t) => t.slot === id) ? 'ring' : 'coax';
@@ -247,19 +283,41 @@ function coreResale(s: BehemothSnapshot, component: CoreComponent): number {
   return resale(s, component, (gen ? DEPOT_GRADES[component][gen].price : 0) + modsSpent(s, component));
 }
 
-/** Every hardpoint slot the Behemoth has, mounts' and trailer pods included. */
+/** Every hardpoint slot the Behemoth has, mounts', deck pods, and trailer pods included. */
 export function slotsOf(s: BehemothSnapshot): HardpointSlotDef[] {
   return hardpointSlots(
     fittedChassis(s),
     s.addons.map((a) => a.id),
     s.trailer?.bays.map((b) => b?.module ?? null) ?? [],
+    s.deck?.map((b) => b?.module ?? null) ?? [],
   );
 }
 
-/** The module in a trailer bay (by component id), if any. */
+/** The module in a trailer bay or a deck bay (by component id), if any. */
 export function bayPart(s: BehemothSnapshot, id: string): BaySnapshot | null {
   const i = bayIndex(id);
-  return i === null ? null : (s.trailer?.bays[i] ?? null);
+  if (i !== null) return s.trailer?.bays[i] ?? null;
+  const k = deckIndex(id);
+  return k === null ? null : (s.deck?.[k] ?? null);
+}
+
+/** Whether the Behemoth has a bay by this component id (a trailer's in tow, or one of the hull's deck bays), full or empty. */
+export function hasBay(s: BehemothSnapshot, id: string): boolean {
+  const i = bayIndex(id);
+  if (i !== null) return i < (trailerDef(s)?.bays.length ?? 0);
+  const k = deckIndex(id);
+  return k !== null && k < (CHASSIS[s.chassis].deckBays?.length ?? 0);
+}
+
+/** The module in a bay as fitted there (a drone module in a hangar flies the hangar's count), if any. */
+export function bayModule(s: BehemothSnapshot, id: string): ModuleDef | null {
+  const bay = bayPart(s, id);
+  return bay ? fitModule(CHASSIS[s.chassis], id, bay.module) : null;
+}
+
+/** A bay's component id, from an action's `bay`: a trailer bay's index, or the id itself. */
+function bayKey(bay: number | string): string {
+  return typeof bay === 'number' ? bayId(bay) : bay;
 }
 
 /** The trailer in tow (its frame's add-on), if there is one. */
@@ -290,6 +348,11 @@ export function damageOf(s: BehemothSnapshot, component: string): { missing: num
     const max = coreMax(fittedChassis(s), component);
     return { missing: Math.max(0, max - s[component]), max };
   }
+  const set = extraSet(s, component);
+  if (set !== null) {
+    const d = ownDrive(s)[set]!;
+    return { missing: Math.max(0, d.def.hp - d.hp), max: d.def.hp };
+  }
   const addon = addonPart(s, component);
   const def = addon && addonDef(s, addon.id);
   if (addon && def && def.kind !== 'mount' && addon.hp !== null) return { missing: Math.max(0, def.hp - addon.hp), max: def.hp };
@@ -319,7 +382,7 @@ export function armorMissing(s: BehemothSnapshot): number {
  */
 export function ammoMissing(s: BehemothSnapshot, slot: string): number | null {
   const bay = bayPart(s, slot);
-  const stock = bay && moduleLoads(TRAILER_MODULES[bay.module]);
+  const stock = bay && moduleLoads(bayModule(s, slot)!);
   if (bay && stock != null) return Math.max(0, stock - (bay.loads ?? 0)) + magazinesMissing(bay);
   const h = hardpoint(s, slot);
   const full = h?.weapon ? WEAPONS[h.weapon].ammo : undefined;
@@ -335,7 +398,7 @@ export function ammoMissing(s: BehemothSnapshot, slot: string): number | null {
 export function fits(s: BehemothSnapshot, slot: string, weapon: WeaponId): boolean {
   const def = slotDef(s, slot);
   const w = WEAPONS[weapon];
-  return def !== undefined && def.position !== 'trailer' && w.size === def.size && allowedBindings(w, def).length > 0;
+  return def !== undefined && def.position !== 'trailer' && def.position !== 'deck' && w.size === def.size && allowedBindings(w, def).length > 0;
 }
 
 /** Whether the Behemoth already carries this weapon on some hardpoint (the depot shows it dimmed). */
@@ -399,10 +462,10 @@ function weaponResale(s: BehemothSnapshot, slot: string): number {
   return weapon ? resale(s, slot, DEPOT_WEAPONS[weapon]?.price) : 0;
 }
 
-/** Resale value of the module in a trailer bay (a pod's launcher comes with it; a pod's condition is its hardpoint's). */
-function moduleResale(s: BehemothSnapshot, bay: number): number {
-  const module = s.trailer?.bays[bay]?.module;
-  return module ? resale(s, bayId(bay), DEPOT_MODULES[module].price) : 0;
+/** Resale value of the module in a bay, by component id (a pod's launcher comes with it; a pod's condition is its hardpoint's). */
+function moduleResale(s: BehemothSnapshot, id: string): number {
+  const module = bayPart(s, id)?.module;
+  return module ? resale(s, id, DEPOT_MODULES[module].price) : 0;
 }
 
 /**
@@ -414,7 +477,7 @@ function addonResale(s: BehemothSnapshot, addon: AddonId): number {
   const slot = CHASSIS[s.chassis].addonMounts[addon]?.hardpoint;
   // A mount's mods go with it (they're filed under its slot, which has the add-on's id), and so do a tread set's.
   const weapon = slot ? weaponResale(s, slot.id) : 0;
-  const modules = ADDONS[addon].kind === 'trailer' ? (s.trailer?.bays.reduce((sum, _, i) => sum + moduleResale(s, i), 0) ?? 0) : 0;
+  const modules = ADDONS[addon].kind === 'trailer' ? (s.trailer?.bays.reduce((sum, _, i) => sum + moduleResale(s, bayId(i)), 0) ?? 0) : 0;
   return resale(s, addon, (DEPOT_ADDONS[addon]?.price ?? 0) + modsSpent(s, addon)) + weapon + modules;
 }
 
@@ -471,24 +534,26 @@ export function quote(run: RunState, action: DepotAction): Quote {
     case 'remove': {
       const h = hardpoint(s, action.slot);
       if (!h?.weapon) return no('Empty');
-      if (slotDef(s, action.slot)?.position === 'trailer') return no('Built in');
+      const position = slotDef(s, action.slot)?.position;
+      if (position === 'trailer' || position === 'deck') return no('Built in');
       return payout(weaponResale(s, action.slot));
     }
     case 'removeModule': {
-      if (!s.trailer?.bays[action.bay]) return no('Empty');
-      return payout(moduleResale(s, action.bay));
+      if (!bayPart(s, bayKey(action.bay))) return no('Empty');
+      return payout(moduleResale(s, bayKey(action.bay)));
     }
     case 'installModule': {
       const item = depot.modules[action.stock];
       if (!item || item.sold) return no('Sold');
-      const t = trailerDef(s);
-      if (!t) return no('No trailer');
-      if (action.bay < 0 || action.bay >= t.bays.length) return no('No such bay');
-      salvage = DEPOT_MODULES[item.module].price - moduleResale(s, action.bay);
+      const id = bayKey(action.bay);
+      if (bayIndex(id) !== null && !trailerDef(s)) return no('No trailer');
+      if (!hasBay(s, id)) return no('No such bay');
+      salvage = DEPOT_MODULES[item.module].price - moduleResale(s, id);
       break;
     }
     case 'removeAddon': {
       if (!addonPart(s, action.addon)) return no('Not fitted');
+      if (builtIn(s, action.addon)) return no('Built in');
       return payout(addonResale(s, action.addon));
     }
     case 'installAddon': {
@@ -515,15 +580,19 @@ export function quote(run: RunState, action: DepotAction): Quote {
       if (d.missing <= 0) return no('Undamaged');
       const addon = addonPart(s, action.component);
       const kind = addon && ADDONS[addon.id].kind;
+      // The chassis' other drive sets repair as the treads do.
+      const drive = action.component === 'treads' || kind === 'treads' || extraSet(s, action.component) !== null;
       const rate =
         h || bayPart(s, action.component)
           ? DEPOT.perHp.hardpoint
           : addon
             ? DEPOT.perHp[kind === 'treads' ? 'treads' : kind === 'trailer' ? 'frame' : kind === 'panels' || kind === 'ecm' ? kind : 'plow']
-            : DEPOT.perHp[action.component as CoreComponent];
+            : drive
+              ? DEPOT.perHp.treads
+              : DEPOT.perHp[action.component as CoreComponent];
       const destroyed = h !== undefined && h.hp <= 0;
       salvage = DEPOT.repairBase + Math.ceil(d.missing * rate) + (destroyed ? DEPOT.reactivate : 0);
-      if (action.component === 'treads' || kind === 'treads') partialRate = rate;
+      if (drive) partialRate = rate;
       break;
     }
     case 'repairArmor': {
@@ -560,9 +629,11 @@ export function quote(run: RunState, action: DepotAction): Quote {
       if (!tracksOf(s, action.part).includes(action.track)) return no("Doesn't apply");
       const level = s.mods[action.part]?.[action.track] ?? 0;
       if (level >= trackMax(action.track, DEPOT.maxModLevel)) return no('Maxed');
-      // A mount's own traverse: nothing to speed up while it carries a weapon that doesn't turn.
+      // A mount's own traverse: nothing to speed up while it carries a weapon that doesn't turn, unless
+      // the hull has no turret ring (the Lance's): there the mount lays even that gun, at a rate the mod speeds.
       const h = hardpoint(s, action.part);
-      if (action.track === 'traverse' && partKind(s, action.part) === 'mount' && h?.weapon && WEAPONS[h.weapon].traverseDegPerSec <= 0) return no('Fixed weapon');
+      const lays = CHASSIS[s.chassis].turrets.length === 0;
+      if (action.track === 'traverse' && partKind(s, action.part) === 'mount' && h?.weapon && WEAPONS[h.weapon].traverseDegPerSec <= 0 && !lays) return no('Fixed weapon');
       salvage = DEPOT_TRACKS[action.track][level]!;
       break;
     }
@@ -618,7 +689,11 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       break;
     }
     case 'repair': {
-      if (q.partial !== undefined) {
+      const set = extraSet(s, action.component);
+      if (set !== null) {
+        const d = ownDrive(s)[set]!;
+        setDriveHp(s, set, q.partial === undefined ? d.def.hp : Math.min(d.def.hp, d.hp + q.partial));
+      } else if (q.partial !== undefined) {
         // Only tread sets repair partway.
         if (action.component === 'treads') s.treads = Math.min(c.treadHp, s.treads + q.partial);
         else {
@@ -667,7 +742,7 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       // Its mods go with it: a mount's are under its slot (the same id), a tread set's under its own.
       delete s.mods[action.addon];
       if (ADDONS[action.addon].kind === 'trailer') {
-        s.trailer?.bays.forEach((_, i) => clearBay(s, i));
+        s.trailer?.bays.forEach((_, i) => clearBay(s, bayId(i)));
         s.trailer = null;
       }
       break;
@@ -675,16 +750,17 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
     case 'installModule': {
       const item = depot.modules[action.stock]!;
       item.sold = true;
-      const def = TRAILER_MODULES[item.module];
-      clearBay(s, action.bay);
+      const id = bayKey(action.bay);
+      const def = fitModule(c, id, item.module);
+      clearBay(s, id);
       const magazines = moduleMagazines(def);
-      s.trailer!.bays[action.bay] = { module: def.id, hp: def.kind === 'pod' ? null : def.hp, loads: moduleLoads(def), ...(magazines === null ? {} : { magazines }) };
+      setBay(s, id, { module: def.id, hp: def.kind === 'pod' ? null : def.hp, loads: moduleLoads(def), ...(magazines === null ? {} : { magazines }) });
       // A pod arrives with its launcher loaded.
-      if (def.kind === 'pod') s.hardpoints.push({ slot: bayId(action.bay), weapon: def.weapon, hp: def.hp, ammo: WEAPONS[def.weapon].ammo ?? null, binding: null, shell: null });
+      if (def.kind === 'pod') s.hardpoints.push({ slot: id, weapon: def.weapon, hp: def.hp, ammo: WEAPONS[def.weapon].ammo ?? null, binding: null, shell: null });
       break;
     }
     case 'removeModule':
-      clearBay(s, action.bay);
+      clearBay(s, bayKey(action.bay));
       break;
     case 'repairArmor': {
       // Partway, every zone (and the trailer) gets back the same share of what it's missing.
@@ -697,7 +773,7 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
     }
     case 'rearm': {
       const bay = bayPart(s, action.slot);
-      const full = bay && moduleLoads(TRAILER_MODULES[bay.module]);
+      const full = bay && moduleLoads(bayModule(s, action.slot)!);
       if (bay && full != null) {
         bay.loads = full;
         const magazines = moduleMagazines(TRAILER_MODULES[bay.module]);
@@ -729,6 +805,8 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       s.grades[item.component] = item.gen;
       delete s.mods[item.component];
       s[item.component] = coreMax(fittedChassis(s), item.component);
+      // The chassis' other drive sets are the same running gear: they arrive whole too.
+      if (item.component === 'treads' && s.drive) s.drive = ownDrive(s).slice(1).map((d) => d.def.hp);
       for (const { a, before } of sets) {
         const after = addonDef(s, a.id);
         if (before.kind === 'treads' && after.kind === 'treads' && before.hp > 0) a.hp = (a.hp! * after.hp) / before.hp;
@@ -749,9 +827,12 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
  */
 export function raiseMod(s: BehemothSnapshot, part: string, track: TrackId): void {
   const before = partMax(s, fittedChassis(s), part);
+  // The treads' mods go on every one of the chassis' own drive sets.
+  const sets = part === 'treads' && s.drive ? ownDrive(s) : [];
   s.mods[part] = { ...s.mods[part], [track]: (s.mods[part]?.[track] ?? 0) + 1 };
   const after = partMax(s, fittedChassis(s), part);
   if (before && after && after !== before) scaleHp(s, part, after / before);
+  if (sets.length > 0) s.drive = ownDrive(s).slice(1).map((d, i) => (sets[i + 1]!.def.hp > 0 ? (sets[i + 1]!.hp * d.def.hp) / sets[i + 1]!.def.hp : d.hp));
 }
 
 /**
@@ -788,9 +869,23 @@ function scaleHp(s: BehemothSnapshot, id: string, k: number): void {
   if (addon && addon.hp !== null) addon.hp *= k;
 }
 
-/** Empties a trailer bay (a pod's hardpoint goes with it). */
-function clearBay(s: BehemothSnapshot, bay: number): void {
-  if (!s.trailer) return;
-  s.trailer.bays[bay] = null;
-  s.hardpoints = s.hardpoints.filter((h) => h.slot !== bayId(bay));
+/** Puts a module in a bay (a trailer's or a deck bay, by component id), in place. */
+function setBay(s: BehemothSnapshot, id: string, bay: BaySnapshot | null): void {
+  const i = bayIndex(id);
+  if (i !== null) {
+    if (s.trailer) s.trailer.bays[i] = bay;
+    return;
+  }
+  const k = deckIndex(id);
+  if (k === null) return;
+  // A snapshot without its deck bays (an older save) has them all empty.
+  const deck = s.deck ?? (CHASSIS[s.chassis].deckBays ?? []).map(() => null);
+  deck[k] = bay;
+  s.deck = deck;
+}
+
+/** Empties a bay, by component id (a pod's hardpoint goes with it). */
+function clearBay(s: BehemothSnapshot, id: string): void {
+  setBay(s, id, null);
+  s.hardpoints = s.hardpoints.filter((h) => h.slot !== id);
 }

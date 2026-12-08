@@ -5,12 +5,14 @@ import { MODES, type BattleModeId } from '../content/modes';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRAIN_CAR_IDS, TRAIN_CARS } from '../content/trainCars';
 import { SHELL_TYPES, WEAPONS, type ShellType } from '../content/weapons';
-import { gradesFromUrl, modsFromUrl, WEAR_PARTS, wearFromUrl } from '../config';
+import { gradesFromUrl, modsFromUrl, wearFromUrl } from '../config';
 import { PARAM_DEFS, PARAM_GROUPS, PASSTHROUGH_KEYS, paramDef, type ParamDef, type ParamGroup, type WidgetId } from '../params';
 import { button, h, select } from './dom';
 import {
+  addonsFor,
   ALL_UNITS,
   BOLT_ONS,
+  deckOf,
   encodePairs,
   loadReadout,
   MIX_UNITS,
@@ -22,6 +24,7 @@ import {
   TRAILERS,
   trailerOf,
   unitLabel,
+  wearPartsFor,
   writeLoadout,
 } from './scenario';
 
@@ -348,20 +351,24 @@ function startWidget(c: Ctx): HTMLElement {
 function loadoutWidget(c: Ctx): HTMLElement {
   const rows = slotRows(c.p);
   const trailer = trailerOf(c.p);
-  const addons = new Set(c.p.get('addons') === 'all' ? BOLT_ONS : (c.p.get('addons') ?? '').split(',').filter((id) => BOLT_ONS.includes(id as never)));
+  // Only what the hull takes, and not what it's built with.
+  const offered = addonsFor(c.p);
+  const boltOns = BOLT_ONS.filter((id) => offered.includes(id));
+  const trailers = TRAILERS.filter((t) => offered.includes(t.id));
+  const addons = new Set(c.p.get('addons') === 'all' ? boltOns : (c.p.get('addons') ?? '').split(',').filter((id) => boltOns.includes(id as never)));
   const current = () => ({
     addons: [...addons],
     trailer,
     weapons: Object.fromEntries(rows.filter((r) => !r.pod).map((r) => [r.id, r.weapon ?? '-'])),
     shells: Object.fromEntries(rows.flatMap((r) => (r.shell ? [[r.id, r.shell]] : []))),
   });
-  const write = (change: Partial<ReturnType<typeof current>>) => {
+  const write = (change: Partial<ReturnType<typeof current>> & { deck?: (string | null)[] }) => {
     writeLoadout(c.p, { ...current(), ...change });
     c.rebuild();
   };
 
   // Add-ons
-  const addonBoxes = BOLT_ONS.map((id) => {
+  const addonBoxes = boltOns.map((id) => {
     const box = h('input', { type: 'checkbox', checked: addons.has(id) });
     box.addEventListener('change', () => {
       if (box.checked) addons.add(id);
@@ -372,15 +379,24 @@ function loadoutWidget(c: Ctx): HTMLElement {
   });
 
   // Trailer
-  const trailerPick = select([['', 'none'], ...TRAILERS.map((t): [string, string] => [t.id, `${t.name} (${t.bays} bays)`])], trailer?.id ?? '');
+  const trailerPick = select([['', 'none'], ...trailers.map((t): [string, string] => [t.id, `${t.name} (${t.bays} bays)`])], trailer?.id ?? '');
   trailerPick.addEventListener('change', () => {
-    const t = TRAILERS.find((x) => x.id === trailerPick.value);
+    const t = trailers.find((x) => x.id === trailerPick.value);
     write({ trailer: t ? { id: t.id, bays: Array.from({ length: t.bays }, (_, i) => trailer?.bays[i] ?? null) } : null });
   });
+  const modulePick = (m: string | null) => select([['', 'empty'], ...MODULE_IDS.map((id): [string, string] => [id, TRAILER_MODULES[id as keyof typeof TRAILER_MODULES].name])], m ?? '');
   const bays = (trailer?.bays ?? []).map((m, i) => {
-    const s = select([['', 'empty'], ...MODULE_IDS.map((id): [string, string] => [id, TRAILER_MODULES[id as keyof typeof TRAILER_MODULES].name])], m ?? '');
+    const s = modulePick(m);
     s.addEventListener('change', () => write({ trailer: { id: trailer!.id, bays: trailer!.bays.map((x, j) => (j === i ? s.value || null : x)) } }));
     return s;
+  });
+
+  // Deck bays (only a hull with some)
+  const deck = deckOf(c.p);
+  const deckPicks = deck.map((m, i) => {
+    const s = modulePick(m);
+    s.addEventListener('change', () => write({ deck: deck.map((x, j) => (j === i ? s.value || null : x)) }));
+    return h('label', {}, `${i + 1} `, s);
   });
 
   // Weapons and shells by slot
@@ -453,6 +469,7 @@ function loadoutWidget(c: Ctx): HTMLElement {
     h('div', { class: 'row' }, ...addonBoxes),
     h('div', { class: 'sub' }, 'Trailer'),
     h('div', { class: 'row' }, trailerPick, ...bays),
+    ...(deck.length > 0 ? [h('div', { class: 'sub' }, 'Deck bays'), h('div', { class: 'row' }, ...deckPicks)] : []),
     h('div', { class: 'sub' }, 'Weapons (by slot) and shells'),
     slotTable,
     h('div', { class: 'sub' }, 'Grades'),
@@ -522,7 +539,7 @@ function wearWidget(c: Ctx): HTMLElement {
     h(
       'div',
       { class: 'row' },
-      ...WEAR_PARTS.map((part) => {
+      ...wearPartsFor(c.p).map((part) => {
         const i = h('input', { type: 'number', class: 'n', min: 0, max: 100, step: 5, value: wear[part] ?? '', placeholder: '100' });
         i.addEventListener('input', () => {
           const next: Record<string, string | number> = { ...wearFromUrl(c.p) };

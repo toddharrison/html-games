@@ -6,7 +6,7 @@ import { DEPOT } from '../content/tuning';
 import { TRAILER_MODULES, type ModuleId } from '../content/trailer';
 import { GRADES, trackMax, TRACKS, type TrackId, type Upgrades } from '../content/upgrades';
 import { SHELL_TYPES, shellsOf, WEAPONS, type ShellType, type WeaponId } from '../content/weapons';
-import { bayIndex, createBehemoth } from './behemoth';
+import { bayIndex, createBehemoth, deckIndex } from './behemoth';
 import { newRun, snapshotBehemoth, type BehemothSnapshot, type RunState } from './run';
 
 /**
@@ -19,6 +19,8 @@ export interface PracticeLoadout {
   addons: readonly string[];
   /** Trailer bays, front first (null = empty); null for no `?trailer=`. */
   bays: readonly (string | null)[] | null;
+  /** The hull's deck bays, first first (null = empty); null or missing for the hull's own (no `?deck=`). */
+  deck?: readonly (string | null)[] | null;
   /** Weapon per slot id; `-` empties the slot. */
   weapons: Readonly<Record<string, string>>;
   shells: Readonly<Record<string, string>>;
@@ -35,11 +37,19 @@ const PRACTICE_MOUNT_GUNS: Readonly<Record<string, WeaponId>> = { sponsonL: 'aut
 /** What `newRun` builds the practice Behemoth from. */
 function resolve(l: PracticeLoadout) {
   let addons = l.addons.filter((id): id is AddonId => id in ADDONS);
-  const bays = l.bays?.map((id) => (id !== null && id in TRAILER_MODULES ? (id as ModuleId) : null)) ?? [];
+  const bays = l.bays?.map(module) ?? [];
   // `?trailer=` tows the smallest trailer with a bay for everything listed.
   if (l.bays) addons = [...addons.filter((id) => ADDONS[id].kind !== 'trailer'), bays.length > 3 ? 'superTrailer' : bays.length > 2 ? 'heavyTrailer' : 'trailer'];
   const picked = Object.fromEntries(Object.entries(l.weapons).filter(([, id]) => id in WEAPONS)) as Record<string, WeaponId>;
-  return { chassis: l.chassis ?? 'class2', addons, guns: { ...PRACTICE_MOUNT_GUNS, ...picked }, bays, upgrades: practiceUpgrades(l.grades, l.mods) };
+  const chassis = l.chassis ?? 'class2';
+  // `?deck=` fills the hull's deck bays in order (a bay it doesn't name is empty); without it, the hull's own.
+  const deck = l.deck ? (CHASSIS[chassis].deckBays ?? []).map((_, i) => module(l.deck![i] ?? null)) : undefined;
+  return { chassis, addons, guns: { ...PRACTICE_MOUNT_GUNS, ...picked }, bays, upgrades: practiceUpgrades(l.grades, l.mods), deck };
+}
+
+/** A module id from the URL, or null for an empty bay or an unknown id. */
+function module(id: string | null): ModuleId | null {
+  return id !== null && id in TRAILER_MODULES ? (id as ModuleId) : null;
 }
 
 /** `-` empties a slot (the chassis' own loadout fills every slot otherwise); then the shells. */
@@ -58,7 +68,7 @@ export function practiceRun(
   opts: { directive?: DirectiveId; difficulty?: DifficultyId; sectors?: number } = {},
 ): RunState {
   const r = resolve(l);
-  const run = newRun(seed, r.chassis, r.addons, r.guns, r.bays, r.upgrades, opts.directive, opts.difficulty ?? DEFAULT_DIFFICULTY, opts.sectors);
+  const run = newRun(seed, r.chassis, r.addons, r.guns, r.bays, r.upgrades, opts.directive, opts.difficulty ?? DEFAULT_DIFFICULTY, opts.sectors, r.deck);
   finish(run.behemoth, l);
   return run;
 }
@@ -68,7 +78,7 @@ export function practiceBehemoth(l: PracticeLoadout): BehemothSnapshot {
   const r = resolve(l);
   const chassis = CHASSIS[r.chassis];
   const loadout = Object.fromEntries(Object.entries({ ...chassis.loadout, ...r.guns }).map(([slot, id]) => [slot, WEAPONS[id]]));
-  return finish(snapshotBehemoth(createBehemoth(chassis, loadout, 0, 0, r.addons, r.bays, r.upgrades)), l);
+  return finish(snapshotBehemoth(createBehemoth(chassis, loadout, 0, 0, r.addons, r.bays, r.upgrades, r.deck)), l);
 }
 
 /** Main guns loaded with the shells asked for; ones a gun can't take are ignored. */
@@ -97,10 +107,11 @@ function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readon
 }
 
 /**
- * Wears the Behemoth down to these shares of what it has (0–100 each); `armor` is every arc, `ammo`
+ * Wears the Behemoth down to these shares of what it has (0–100 each); `treads` is every one of the
+ * chassis' own drive sets (legs, skirt sections), `armor` every arc, `ammo`
  * every munitions weapon, `weapons` every weapon on the hull, `addons` every add-on with integrity
  * of its own but the tread sets and the trailer, `trailer` the trailer's frame and armor, and
- * `modules` every trailer module (a pod's hardpoint).
+ * `modules` every module, on the trailer or in a deck bay (a pod's hardpoint).
  */
 export function applyWear(
   b: BehemothSnapshot,
@@ -108,6 +119,7 @@ export function applyWear(
 ): void {
   const k = (part: keyof typeof wear) => (wear[part] ?? 100) / 100;
   b.treads *= k('treads');
+  if (b.drive) b.drive = b.drive.map((hp) => hp * k('treads'));
   b.sensors *= k('sensors');
   b.fireControl *= k('fireControl');
   b.magazine *= k('magazine');
@@ -115,7 +127,7 @@ export function applyWear(
   for (const arc of ARMOR_ARCS) b.armor[arc] *= k('armor');
   for (const h of b.hardpoints) if (h.ammo !== null) h.ammo = Math.floor(h.ammo * k('ammo'));
   for (const a of b.addons) if (a.id === 'outerTreads' && a.hp !== null) a.hp *= k('outerTreads');
-  for (const h of b.hardpoints) if (h.weapon) h.hp *= k(bayIndex(h.slot) === null ? 'weapons' : 'modules');
+  for (const h of b.hardpoints) if (h.weapon) h.hp *= k(bayIndex(h.slot) === null && deckIndex(h.slot) === null ? 'weapons' : 'modules');
   for (const a of b.addons) {
     const kind = ADDONS[a.id].kind;
     if (a.hp !== null) a.hp *= kind === 'trailer' ? k('trailer') : kind === 'treads' ? 1 : k('addons');
@@ -124,4 +136,5 @@ export function applyWear(
     b.trailer.armor *= k('trailer');
     for (const bay of b.trailer.bays) if (bay?.hp != null) bay.hp *= k('modules');
   }
+  for (const bay of b.deck ?? []) if (bay?.hp != null) bay.hp *= k('modules');
 }

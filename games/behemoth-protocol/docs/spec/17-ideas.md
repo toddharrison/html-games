@@ -37,3 +37,8 @@ Tank ideas, real and fantasy, raised in a review of the spec (Nov 2026). They ar
    - *Built (Nov 23, 2026; §15 "Heavy weapons (M3)"):* the railgun, rocket artillery (as M), arc projector, and thermobaric launcher (as M), plus the user's **ballistic missile launcher** (L and a trailer module) and the coilgun and tesla coil. Still ideas: the harpoon tether, rotary cannon, shockwave projector, and cruise missile.
 
 Considered and set aside: **fuel** (overlaps with power), **crew** (the Behemoth is autonomous), **digging in or hull-down** (breaks forward momentum), **stealth** (it's enormous), and **allied escort vehicles** (they water down the lone-machine fantasy).
+
+10. **More hulls** (held back from the hulls brainstorm, Dec 7, 2026; §5.5 has the six that are in):
+   - **Auger:** twin screw drums in place of treads. It crabs sideways as fast as it drives forward but turns poorly; at home in marsh, snow, and shallows; wears fast on rock and road.
+   - **Juggernaut:** a giant roller drum across the whole front. The hull is the weapon: heavy obstacles count as medium, mines go off harmlessly under the drum, ram damage grows with speed; short-range guns only.
+   - **An articulated hull:** two hull sections joined by a pivot, each with its own treads and small turret. Long and snaking, no single big gun; a wrecked section can be cut loose and the front fights on.

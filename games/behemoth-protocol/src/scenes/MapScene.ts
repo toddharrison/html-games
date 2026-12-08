@@ -390,8 +390,12 @@ export class MapScene extends Phaser.Scene {
     const pct = (f: number) => (f > 0 ? `${Math.round(f * 100)}%` : 'Offline');
     const armorHp = ARMOR_ARCS.reduce((s, a) => s + b.armor[a].hp, 0);
     const armorMax = ARMOR_ARCS.reduce((s, a) => s + b.armor[a].max, 0);
+    // The hull's own drive sets together, under its drive's name.
+    const drive = [b.treads, ...b.drive];
+    const driveHp = drive.reduce((t, i) => t + i.hp, 0);
+    const driveMax = drive.reduce((t, i) => t + i.max, 0);
     const parts: [string, number][] = [
-      ['Treads', frac(b.treads)],
+      [b.chassis.drive.noun, driveMax > 0 ? driveHp / driveMax : 0],
       ['Armor', armorMax > 0 ? armorHp / armorMax : 0],
       ['Reactor', frac(b.reactor)],
       ['Sensors', frac(b.sensors)],

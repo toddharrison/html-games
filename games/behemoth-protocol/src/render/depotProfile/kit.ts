@@ -5,7 +5,7 @@ import { Mask, type Box } from './raster';
 import { DIAG, TONES, type Level, type Pen } from './style';
 
 /**
- * The profile's weapons and trailer modules: each a silhouette filled with its state's color (one
+ * The profile's weapons, trailer modules, and tread belts: each a silhouette filled with its state's color (one
  * outline round the whole shape, barrel and all), with its detail drawn over in the same state's
  * bands, so a weapon or a module reads by its shape and its state by its color.
  */
@@ -211,4 +211,22 @@ export function drawEmpty(pen: Pen, b: Box): Mask {
   pen.rect(cx - 1, cy, 3, 1, DIAG.empty);
   pen.rect(cx, cy - 1, 1, 3, DIAG.empty);
   return new Mask().rect(b.x, b.y, b.w, b.h);
+}
+
+/** A tread belt in its state: rounded ends, road wheels, links along its runs. Returns its shape. Any hull's tread set. */
+export function belt(pen: Pen, b: Box, lv: Level, time: number): Mask {
+  const r = b.h / 2;
+  const t = TONES[lv];
+  const m = pen.part(new Mask().rect(b.x + r, b.y, b.w - 2 * r, b.h).disc(b.x + r, b.y + r, r).disc(b.x + b.w - r, b.y + r, r), lv, time);
+  for (let x = b.x + Math.ceil(r); x < b.x + b.w - r - 2; x += 5) {
+    pen.rect(x, b.y + 1, 2, 1, t.mid);
+    pen.rect(x, b.y + b.h - 2, 2, 1, t.mid);
+  }
+  const count = Math.max(2, Math.round((b.w - 2 * r) / 22) + 1);
+  for (let i = 0; i < count; i++) {
+    const x = Math.round(b.x + r + (i * (b.w - 2 * r)) / (count - 1));
+    pen.runs(new Mask().disc(x, b.y + r, r - 2).edge(), t.mid);
+    pen.runs(new Mask().disc(x, b.y + r, 1.5).fill(), t.mid);
+  }
+  return m;
 }

@@ -1,9 +1,20 @@
 import type { AddonId } from './addons';
+import { CARRIER } from './hulls/carrier';
+import { CLASS2 } from './hulls/class2';
+import { DREADNOUGHT } from './hulls/dreadnought';
+import { LANCE } from './hulls/lance';
+import { SKIMMER } from './hulls/skimmer';
+import { STRIDER } from './hulls/strider';
+import type { ObstacleClass } from './obstacles';
+import type { ModuleId } from './trailer';
 import type { WeaponId } from './weapons';
 
-/** Behemoth chassis classes (SPEC §5.5). Only the starting Class II exists so far. */
+/**
+ * Behemoth hulls (SPEC §5.5): the types here, one definition a file in `hulls/`. A hull file imports
+ * only types from this file: a value import would make an import cycle (this file imports them all).
+ */
 
-export type ChassisId = 'class2';
+export type ChassisId = 'class2' | 'lance' | 'strider' | 'skimmer' | 'dreadnought' | 'carrier';
 
 /**
  * The armor zones (SPEC §5.1). Which one a hit strikes depends on where it came from; the front is
@@ -23,7 +34,7 @@ export type HardpointSize = 'S' | 'M' | 'L';
 /** Every hardpoint size, biggest first (the order the depot lists weapons in). */
 export const HARDPOINT_SIZES: readonly HardpointSize[] = ['L', 'M', 'S'];
 /** Where a hardpoint sits on the hull; decides its firing arc (SPEC §5.2). */
-export type MountPosition = 'turret' | 'front' | 'left' | 'right' | 'rear' | 'trailer';
+export type MountPosition = 'turret' | 'front' | 'left' | 'right' | 'rear' | 'trailer' | 'deck';
 
 export interface HardpointSlotDef {
   /** Unique within the chassis; also the component id in damage events. */
@@ -94,9 +105,72 @@ export interface AddonMount {
   anchors: { x: number; y: number }[];
 }
 
+/**
+ * A deck bay (SPEC §5.5 "Deck bays"): a module bay built into the hull. It takes any trailer module,
+ * which works in it as it does on a trailer, but it sits behind the hull's armor: it's never cut
+ * loose with a trailer, and its module's mass counts in full. Its component id is `deck<i>`.
+ */
+export interface DeckBayDef {
+  /** Its pad in hull space (x forward, y to the right): where a pod fires from and drones launch and land. */
+  at: { x: number; y: number };
+  /** Weight of its module being struck by damage that gets through each armor arc (missing = 0), as a hardpoint's. */
+  exposure: Partial<Record<ArmorArc, number>>;
+  /** A hangar under it: a drone module here flies this many drones in place of its own count. */
+  hangar?: { drones: number };
+  /** The module it holds at the start of a run; missing = empty. */
+  start?: ModuleId;
+}
+
+/** What carries a hull (SPEC §5.1, §5.5): every kind runs on the tread rules under its own name. */
+export type DriveKind = 'treads' | 'legs' | 'skirts';
+
+/**
+ * One of a hull's own drive sets (a tread set, a leg, a skirt section). Each is hit on its own; speed
+ * falls with their integrity, capacity is summed over the working ones, and with all of them (and
+ * any add-on sets) gone the Behemoth is Immobilized.
+ */
+export interface DriveSetDef {
+  /**
+   * Its component id. The first set's is always `treads`: it's the core component, and grades, mods,
+   * `?wear=`, and older saves file under it. The others' must not clash with a slot or add-on id.
+   */
+  id: string;
+  /** Display name ("Left fore leg"). */
+  name: string;
+  /** Integrity at Gen 1 (the treads' grade and Harden apply to every own set). */
+  hp: number;
+  /** Mass capacity (tons) it adds while it works (the treads' grade and Load apply to every own set). */
+  capacity: number;
+  /** Weight of its being the one struck by tread damage that gets through each armor arc, against the other sets'. */
+  exposure: Record<ArmorArc, number>;
+  /** Where it sits in hull space (x forward, y to the right), for damage effects and repair drones. */
+  anchors: { x: number; y: number }[];
+}
+
+export interface DriveDef {
+  kind: DriveKind;
+  /** What the screens call the drive as a whole: "Treads", "Legs", "Skirts". */
+  noun: string;
+  /** The hull's own drive sets, the core `treads` set first. Add-on sets (outboard pods) come on top. */
+  sets: DriveSetDef[];
+}
+
 export interface ChassisDef {
   id: ChassisId;
   name: string;
+  /** The title screen's line or two: what it is and what it gives up. */
+  blurb: string;
+  /** What carries it: its kind, the screens' name for it, and its own drive sets. */
+  drive: DriveDef;
+  /** Add-ons fitted from the start that can't be taken off or sold (each needs its `addonMounts` entry). */
+  builtIn?: AddonId[];
+  /**
+   * The hull shifts the obstacle table (SPEC §4.2): an obstacle of a listed class costs it what the
+   * mapped class costs (speed dip and damage). Unlisted classes cost what they cost a Class II.
+   */
+  classAs?: Partial<Record<ObstacleClass, ObstacleClass>>;
+  /** Module bays built into the hull (SPEC §5.5 "Deck bays"), `deck0` first; missing = none. */
+  deckBays?: DeckBayDef[];
   /** Footprint in world units (length along the direction of travel, width across). */
   length: number;
   width: number;
@@ -121,8 +195,12 @@ export interface ChassisDef {
   lateral: { maxSpeed: number; accel: number; jerk: number; maxRatio: number };
   /** Its own turret rings, main ring first. Add-ons can add more (`AddonMount.turret`). */
   turrets: TurretDef[];
+  /** The first drive set's `hp`, kept equal to it (a test checks): read `drive.sets` for the rest. */
   treadHp: number;
-  /** Mass (tons) the tread set is rated to carry: installed weapons and add-ons (SPEC §5.3). */
+  /**
+   * The first drive set's `capacity`, kept equal to it (a test checks): the mass (tons) it's rated
+   * to carry, installed weapons and add-ons (SPEC §5.3). The hull's own total is over `drive.sets`.
+   */
   massCapacity: number;
   sensorsHp: number;
   /** Distance (world units) at which full-integrity sensors reveal hidden units (SPEC §5.1). */
@@ -152,7 +230,8 @@ export interface ChassisDef {
   hardpoints: HardpointSlotDef[];
   /**
    * Where each core component sits in hull space (x forward, y to the right), for damage effects.
-   * A component spread over the hull (the two tread pods) lists several points.
+   * A component spread over the hull (the two tread pods) lists several points. `treads` is the
+   * first drive set's `anchors`, kept equal to them (a test checks).
    */
   anchors: Record<CoreComponent, { x: number; y: number }[]>;
   /** Weapons installed at the start of a run, by slot id. */
@@ -163,115 +242,12 @@ export interface ChassisDef {
   addonMounts: Partial<Record<AddonId, AddonMount>>;
 }
 
-function slot(
-  id: string,
-  name: string,
-  size: HardpointSize,
-  position: MountPosition,
-  hp: number,
-  exposure: Partial<Record<ArmorArc, number>>,
-  [x, y]: [number, number],
-  [center, half]: [number, number],
-  ring?: string,
-): HardpointSlotDef {
-  return { id, name, size, position, hp, exposure, mount: { x, y }, arc: { center, half }, ...(ring ? { ring } : {}) };
-}
-
+/** Every hull, in the order the title and the builder list them: the Class II first, and the default. */
 export const CHASSIS: Record<ChassisId, ChassisDef> = {
-  class2: {
-    id: 'class2',
-    name: 'Class II',
-    length: 64,
-    width: 40,
-    ground: { length: 0.8, width: 0.8 },
-    speed: { min: 18, cruise: 36, top: 64 },
-    accel: 11,
-    brake: 22,
-    // maxRatio 0.87 lets the hull angle up to ~41° off forward; maxSpeed 32 keeps that reachable
-    // at cruise (36 × 0.87 ≈ 31).
-    lateral: { maxSpeed: 32, accel: 45, jerk: 142, maxRatio: 0.87 },
-    turrets: [{ id: 'main', pivot: { x: 4, y: 0 }, traverseDegPerSec: 75, slot: 'turret' }],
-    treadHp: 100,
-    // The starting loadout weighs 245 t (88%): room for a heavier gun or two, not a full refit.
-    massCapacity: 280,
-    sensorsHp: 40,
-    revealRadius: 90,
-    fireControl: { hp: 40, channels: 2 },
-    // Aft of center under the spine rack, between the turret ring and the reactor.
-    magazine: { hp: 40, neighbors: { spine: 1.5, turret: 1, reactor: 1, fireControl: 1, treads: 1.5 } },
-    reactor: { hp: 90, output: 10, capacitor: 60, fuse: 2, blastRadius: 110, blastDamage: 400, criticalAt: 0.25 },
-    // Each front half is as thick as a flank (user's call).
-    armor: { frontLeft: 80, frontRight: 80, rear: 60, left: 80, right: 80 },
-    // The reactor sits at the rear, sensors at the front, tread pods along the flanks, fire
-    // control amidships under the turret (a little left of center), the magazine deep in the
-    // hull aft of center (hard to reach from any side, a little easier from behind).
-    internals: {
-      frontLeft: { treads: 2, sensors: 2, reactor: 0.5, fireControl: 1.25, magazine: 0.3 },
-      frontRight: { treads: 2, sensors: 2, reactor: 0.5, fireControl: 0.75, magazine: 0.3 },
-      rear: { treads: 2, sensors: 0, reactor: 3, fireControl: 0.5, magazine: 0.6 },
-      left: { treads: 4, sensors: 0.5, reactor: 1, fireControl: 0.75, magazine: 0.4 },
-      right: { treads: 4, sensors: 0.5, reactor: 1, fireControl: 0.75, magazine: 0.4 },
-    },
-    hardpoints: [
-      slot('turret', 'Turret', 'L', 'turret', 60, { frontLeft: 2, frontRight: 2, left: 1.5, right: 1.5, rear: 1 }, [4, 0], [0, 180], 'main'),
-      slot('prow', 'Prow', 'M', 'front', 40, { frontLeft: 3, frontRight: 3 }, [22, 0], [0, 70]),
-      slot('flankL', 'Left flank', 'S', 'left', 30, { left: 3 }, [-4, -10], [-90, 100]),
-      slot('flankR', 'Right flank', 'S', 'right', 30, { right: 3 }, [-4, 10], [90, 100]),
-      slot('spine', 'Spine', 'M', 'rear', 40, { rear: 2, left: 0.5, right: 0.5 }, [-13, 0], [0, 180]),
-      slot('pd', 'Point defense', 'S', 'front', 25, { frontRight: 1.5, frontLeft: 0.5, right: 0.5 }, [16, 10], [0, 180]),
-    ],
-    anchors: {
-      treads: [-18, 0, 18].flatMap((x) => [-1, 1].map((side) => ({ x, y: side * 14.5 }))),
-      sensors: [{ x: 18, y: -7.5 }, { x: 18, y: 7.5 }],
-      reactor: [{ x: -19, y: 0 }],
-      fireControl: [{ x: 10, y: -4 }],
-      magazine: [{ x: -8, y: 0 }],
-    },
-    loadout: { turret: 'heavyCannon', prow: 'autocannon', spine: 'missileRack', flankL: 'apGuns', flankR: 'apGuns', pd: 'pdLaser' },
-    ram: 0,
-    addonMounts: {
-      ramPlow: { anchors: [{ x: 30, y: -9 }, { x: 31, y: 9 }, { x: 33, y: 0 }] },
-      // A second pair of pods outside the first: the hull goes from 40 to 56 units wide.
-      outerTreads: { widen: 8, anchors: [-18, 0, 18].flatMap((x) => [-1, 1].map((side) => ({ x, y: side * 24 }))) },
-      // Sponsons ride on the inner tread pods, ahead of the flank mounts, and cover that side
-      // and a little forward.
-      sponsonL: {
-        hardpoint: slot('sponsonL', 'Left sponson', 'M', 'left', 40, { left: 2.5, frontLeft: 1 }, [10, -16], [-75, 95]),
-        anchors: [{ x: 10, y: -16 }],
-      },
-      sponsonR: {
-        hardpoint: slot('sponsonR', 'Right sponson', 'M', 'right', 40, { right: 2.5, frontRight: 1 }, [10, 16], [75, 95]),
-        anchors: [{ x: 10, y: 16 }],
-      },
-      // A second turret ring raised on the aft deck over the spine, firing over the main turret.
-      // A little quicker on its traverse than the main ring, so the two read as separate guns.
-      dorsalRing: {
-        turret: { id: 'dorsal', pivot: { x: -14, y: 0 }, traverseDegPerSec: 90, slot: 'dorsalRing' },
-        hardpoint: slot('dorsalRing', 'Dorsal turret', 'L', 'turret', 60, { rear: 2, left: 1.5, right: 1.5, frontLeft: 1, frontRight: 1 }, [-14, 0], [0, 180], 'dorsal'),
-        anchors: [{ x: -14, y: 0 }],
-      },
-      // Beside the main gun, on the turret's right cheek: it turns with the main ring and fires
-      // along its facing (no traverse of its own).
-      coax: {
-        hardpoint: slot('coax', 'Coaxial mount', 'M', 'turret', 30, { frontLeft: 1, frontRight: 1, left: 0.5, right: 0.5, rear: 0.5 }, [10, 5], [0, 180], 'main'),
-        anchors: [{ x: 10, y: 5 }],
-      },
-      // The main turret rebuilt wider: a second L mount on the main ring. The two guns sit either
-      // side of the centerline (the main gun moves over), and a coax goes between them.
-      twinTurret: {
-        hardpoint: slot('twinTurret', 'Turret, 2nd gun', 'L', 'turret', 60, { frontLeft: 2, frontRight: 2, left: 1.5, right: 1.5, rear: 1 }, [4, 5], [0, 180], 'main'),
-        moves: { turret: { x: 4, y: -5 }, coax: { x: 11, y: 0 } },
-        anchors: [{ x: 4, y: 5 }],
-      },
-      // Hinged plates in the deck over the magazine.
-      blowoutPanels: { anchors: [{ x: -8, y: -8 }, { x: -8, y: 8 }] },
-      // A radome on the front-left deck, the point defense's mirror (aft of the turret it would sit
-      // under the turret and the flank mounts).
-      ecmSuite: { anchors: [{ x: 16, y: -10 }] },
-      // A trailer's own parts are placed in trailer space (`TrailerAddon.bays`); the anchor is the hitch.
-      trailer: { hitch: { x: -32, y: 0 }, anchors: [{ x: -32, y: 0 }] },
-      heavyTrailer: { hitch: { x: -32, y: 0 }, anchors: [{ x: -32, y: 0 }] },
-      superTrailer: { hitch: { x: -32, y: 0 }, anchors: [{ x: -32, y: 0 }] },
-    },
-  },
+  class2: CLASS2,
+  lance: LANCE,
+  strider: STRIDER,
+  skimmer: SKIMMER,
+  dreadnought: DREADNOUGHT,
+  carrier: CARRIER,
 };

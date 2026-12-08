@@ -1,4 +1,4 @@
-import { ARMOR_ARCS, type ArmorArc, type CoreComponent } from './chassis';
+import { ARMOR_ARCS, type ArmorArc, type CoreComponent, type DriveKind } from './chassis';
 
 /**
  * Component upgrades (SPEC §5.6). Two kinds:
@@ -20,6 +20,8 @@ export interface GradeDef {
   /** Integrity multiplier. */
   hp: number;
   blurb: string;
+  /** The treads' grade on a hull with another drive: its blurb in that drive's words (`gradeBlurb`). */
+  drives?: Partial<Record<DriveKind, string>>;
   /** Reactor: output, capacitor, and detonation (radius and damage) multipliers. */
   output?: number;
   capacitor?: number;
@@ -56,10 +58,27 @@ export const GRADES: Record<CoreComponent, Record<UpgradeGen, GradeDef>> = {
   // The treads' grade is the running gear of every tread set: outboard pods get the same
   // multipliers on their own integrity and capacity (user's call, Nov 2026).
   treads: {
-    2: { mass: 10, hp: 1.2, capacity: 1.15, blurb: 'Wider links on every tread set: tougher, carry more.' },
-    3: { mass: 20, hp: 1.4, capacity: 1.3, blurb: 'Heavy running gear for a heavy machine, every set.' },
+    2: {
+      mass: 10,
+      hp: 1.2,
+      capacity: 1.15,
+      blurb: 'Wider links on every tread set: tougher, carry more.',
+      drives: { legs: 'Stronger joints in every leg: tougher, carry more.', skirts: 'Thicker skirts on every section: tougher, carry more.' },
+    },
+    3: {
+      mass: 20,
+      hp: 1.4,
+      capacity: 1.3,
+      blurb: 'Heavy running gear for a heavy machine, every set.',
+      drives: { legs: 'Heavy actuators for a heavy machine, every leg.', skirts: 'Bigger lift fans and heavy skirts, every section.' },
+    },
   },
 };
+
+/** A grade's blurb on a hull whose drive is `drive`: the treads' in the words of its legs or skirts, the rest as written. */
+export function gradeBlurb(g: GradeDef, drive: DriveKind): string {
+  return g.drives?.[drive] ?? g.blurb;
+}
 
 /** Mod tracks. */
 export type TrackId = 'harden' | 'traverse' | 'plate' | 'capacitor' | 'load' | 'channel' | 'breaker';

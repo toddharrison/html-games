@@ -134,6 +134,7 @@ const DEPOT_STAGE = `
   const worn = (run) => {
     const b = structuredClone(run.behemoth);
     for (const k of ['treads', 'sensors', 'fireControl', 'magazine', 'reactor']) b[k] *= 0.37;
+    if (b.drive) b.drive = b.drive.map((hp) => hp * 0.37);
     for (const arc of Object.keys(b.armor)) b.armor[arc] *= 0.37;
     for (const h of b.hardpoints) { h.hp *= 0.37; if (h.ammo !== null) h.ammo = 0; }
     for (const a of b.addons) if (a.hp !== null) a.hp *= 0.37;
@@ -229,7 +230,14 @@ const TITLE_STAGE = `
   state('abandon the saved run?', () => { t.confirmNew = true; t.refresh(); });
   for (let i = 0; i < DIRECTIVE_IDS.length; i++) {
     for (const d of DIFFICULTY_IDS) {
-      for (const n of SECTOR_MAP.sectorChoices) state('setup ' + DIRECTIVE_IDS[i] + ' ' + d + ' ' + n, () => { t.confirmNew = false; t.choose(i); t.setDifficulty(d); t.setSectors(n); });
+      for (const n of SECTOR_MAP.sectorChoices) state('setup ' + DIRECTIVE_IDS[i] + ' ' + d + ' ' + n, () => { t.confirmNew = false; t.choose(i); t.setHull('class2'); t.setDifficulty(d); t.setSectors(n); });
+    }
+  }
+  // Each hull, its line, and the summary naming it, with the cursor on the hull's row.
+  const { HULL_CHOICES } = await load('/src/scenes/TitleScene.ts');
+  for (const h of HULL_CHOICES) {
+    for (const d of DIFFICULTY_IDS) {
+      for (const n of SECTOR_MAP.sectorChoices) state('setup hull ' + h + ' ' + d + ' ' + n, () => { t.confirmNew = false; t.choose(0); t.setHull(h); t.setDifficulty(d); t.setSectors(n); t.setFocus(DIRECTIVE_IDS.length); });
     }
   }
 `;
@@ -256,6 +264,9 @@ const BATTLE_STAGE = `
   state('paused', () => { b.paused = true; });
 `;
 
+/** The hulls besides the Class II (`CHASSIS` order). */
+const HULLS = ['lance', 'strider', 'skimmer', 'dreadnought', 'carrier'];
+
 const visits = [
   { name: 'title', path: '/', before: TITLE_SAVES, stage: TITLE_STAGE },
   ...[3, 11].flatMap((seed) => [1, 2, 3].map((n) => ({ name: `map sector ${n} seed ${seed}`, path: `/?seed=${seed}&map=${n}&sectors=5`, stage: MAP_STAGE }))),
@@ -270,6 +281,11 @@ const visits = [
     path: `/?seed=4&mode=${mode}&objective=1&directive=${mode === 'chase' ? 'interdiction' : 'decapitation'}&condition=thunderstorm&biome=wasteland&${FULL}`,
     stage: BATTLE_STAGE,
   })),
+  // Each hull besides the Class II, in the depot and in battle (SPEC §5.5).
+  ...HULLS.flatMap((id) => [
+    { name: `depot hull ${id}`, path: `/?seed=3&depot=3&chassis=${id}`, stage: DEPOT_STAGE },
+    { name: `battle hull ${id}`, path: `/?seed=3&chassis=${id}`, stage: BATTLE_STAGE },
+  ]),
   { name: 'battle last stand', path: `/?seed=6&immobilize=1&condition=storm&biome=wasteland&approach=urban&${FULL}`, stage: BATTLE_STAGE },
 ].filter((v) => v.name.startsWith(only));
 

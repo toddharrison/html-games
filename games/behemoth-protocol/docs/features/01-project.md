@@ -49,6 +49,7 @@ Declared once in `src/params.ts` (`PARAM_DEFS`: key, builder group, label, help,
 | `?exit=N` | Extraction line N meters out; keeps the title and the save (for a quick trip to the depot) |
 | `?addons=all` or `?addons=a,b` | Start with add-ons (sponsons get an autocannon and a rotary gun; `dorsalRing` and `twinTurret` a heavy cannon; `coax` a flak cannon). `all` lists all three trailers; the Behemoth tows the first (the two-bay one) |
 | `?trailer=missilePod,ammoBunker` | Start with a trailer; `-` = empty bay. It's the smallest trailer with a bay for everything listed: three modules tow the heavy trailer, four the super-heavy one (`?addons=heavyTrailer` alone tows one empty) |
+| `?deck=sentinelBay,-,missilePod` | What the hull's deck bays hold, first first (§11 "Deck bays"); `-` or a bay not named is empty; without it, the hull's own (the Carrier's repair, sentinel, and hunter bays). Ignored on a hull with none |
 | `?weapons=turret:heavyLaser,prow:plasmaThrower` | Weapon per slot id (`slot:weapon` pairs) |
 | `?shells=turret:ap,dorsalRing:canister` | Main-gun shell per slot id (`he`, `ap`, `canister`) |
 | `?cookoff=N` | Magazine destroyed N s into the battle (it cooks off) |
@@ -66,12 +67,12 @@ Declared once in `src/params.ts` (`PARAM_DEFS`: key, builder group, label, help,
 | `?doctrine=longGuns` | Every battle's defenders fight that doctrine (`combined`, `armoredFist`, `entrenched`, `raiders`, `longGuns`; `longGuns` for field batteries) |
 | `?mix=siegeTank:1,lightTank:2` | Every battle's enemy mix (`unit:weight` pairs, replacing the doctrine's; objective-only units are dropped; biome units aren't filtered by biome). For trying a new unit: `?seed=3&mix=siegeTank:1` |
 | `?event=convoy` | Opens that event (`convoy`, `orders`, `hulk`, `dump`, `drop`, `scavengers`, `workshop`, `relay`, `deserters`, `vault`; `?event` alone, one drawn from the seed) on the first layer of sector 1, with a worn Behemoth (treads 60%, armor 50%, sensors 80%, munitions half) and 120 salvage |
-| `?chassis=class2` | The chassis built (only the Class II so far) |
+| `?chassis=lance` | The hull built; six ids: `class2` (default), `lance`, `strider`, `skimmer`, `dreadnought`, `carrier` (FEATURES §14, a file each) |
 | `?strength=normal\|strong\|objective` | Every battle's strength: the objective's target count and a fortress's size (not the Directive's length or pace) |
 | `?threat=N` | Every battle's threat after the difficulty (posts, waves, the wave cap, a train's guns); the dev status line shows it |
 | `?pace=K` | Every battle's alert clock pace (×) |
 | `?salvage=N` | Salvage the run starts with (`?depot` and `?event` default to 1000 and 120 without it) |
-| `?wear=treads:60,armor:50,ammo:25` | Integrity left at the start, in percent (`treads sensors fireControl magazine reactor armor ammo outerTreads weapons addons trailer modules`; `armor` is every arc; `outerTreads` the outboard pods, if fitted; `treads:0` or `outerTreads:0` shows a set wrecked; `weapons` every weapon on the hull, `addons` every other add-on with integrity of its own (plow, panels, ECM suite), `trailer` its frame and armor, `modules` every trailer module). With `?event`, replaces the event's own wear |
+| `?wear=treads:60,armor:50,ammo:25` | Integrity left at the start, in percent (`treads sensors fireControl magazine reactor armor ammo outerTreads weapons addons trailer modules`; `treads` every one of the hull's own drive sets (legs, skirt sections); `armor` is every arc; `outerTreads` the outboard pods, if fitted (the builder lists it only for a hull that takes them); `treads:0` or `outerTreads:0` shows a set wrecked; `weapons` every weapon on the hull, `addons` every other add-on with integrity of its own (plow, panels, ECM suite), `trailer` its frame and armor, `modules` every trailer module). With `?event`, replaces the event's own wear |
 | `?spawn=siegeTank:2,lightTank:1` | Units put on screen ahead when the battle starts (`devSpawn` `near`), objective units too |
 | `?weapons=prow:-` | `-` empties a slot |
 | `?music=arctic\|whiteout\|off` | The battle's piece: a biome's (by biome or piece id), or none. Cosmetic |
@@ -103,7 +104,7 @@ A full-screen form over every URL param, for setting up a test: where the run op
 - **Adding a feature (the rule, CLAUDE.md):** give anything a test would want to set up a param in `PARAM_DEFS`. A plain value (`select`, `number`, `text`, `flag`) gets its control for free; a compound one names a `WidgetId`, and the typecheck fails until `WIDGETS` draws it. Option lists come from the content tables, so a new unit, weapon, add-on, module, mode, biome, approach, look, condition, doctrine, Directive, event, train car, or piece is in the builder with nothing else to do. The tests fail when a declared param isn't parsed in `config.ts`, when a table's ids aren't all offered, or when a player weapon can't be fitted to any slot of a fully fitted Behemoth. Something to do mid-battle (not at the start) goes in the dev console's live sections instead.
 - **Gotcha:** the builder writes only weapons and shells that differ from what the slot would carry anyway (the chassis' loadout, or a practice mount's gun), so the URL stays short; `?addons=all` comes back as the add-ons and the trailer's bays.
 - **Gotcha:** the dev switches act only with the console on, and only turn things on: a readout or speed set from the console carries on into the next battle as before.
-- **Limits:** one chassis exists, so the chassis picker has one entry; no control for a mid-battle event at a given time beyond immobilize and cook-off; presets are per browser.
+- **Limits:** no control for a mid-battle event at a given time beyond immobilize and cook-off; presets are per browser.
 
 ## Headless screenshots
 `M1` · n/a · `playtest: n/a`

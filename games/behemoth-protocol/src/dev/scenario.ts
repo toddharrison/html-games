@@ -1,11 +1,11 @@
 import { ADDONS, type AddonId } from '../content/addons';
-import type { HardpointSize } from '../content/chassis';
+import { CHASSIS, type HardpointSize } from '../content/chassis';
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import { DEPOT } from '../content/tuning';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRACKS, trackMax, ARMOR_PARTS, type TrackId } from '../content/upgrades';
 import { SHELL_TYPES, shellsOf, WEAPONS, type WeaponId } from '../content/weapons';
-import { addonsFromUrl, gradesFromUrl, modsFromUrl, shellsFromUrl, trailerFromUrl, weaponsFromUrl, chassisFromUrl } from '../config';
+import { chassisFromUrl, loadoutFromUrl, WEAR_PARTS, type WearPart } from '../config';
 import { channelsOf, fits, loadOf, slotsOf, tracksOf, trailerDef } from '../sim/depot';
 import { practiceBehemoth, type PracticeLoadout } from '../sim/practice';
 import { CORE_COMPONENTS } from '../sim/upgrades';
@@ -45,11 +45,24 @@ export function put(p: URLSearchParams, key: string, value: string | null): void
 
 /** The Behemoth the scenario's params build (as `BootScene` builds it). */
 export function loadoutOf(p: URLSearchParams): PracticeLoadout {
-  return { chassis: chassisFromUrl(p), addons: addonsFromUrl(p), bays: trailerFromUrl(p), weapons: weaponsFromUrl(p), shells: shellsFromUrl(p), grades: gradesFromUrl(p), mods: modsFromUrl(p) };
+  return loadoutFromUrl(p);
 }
 
 /** The add-ons that aren't trailers (the trailer is picked by its bays). */
 export const BOLT_ONS = (Object.keys(ADDONS) as AddonId[]).filter((id) => ADDONS[id].kind !== 'trailer');
+
+/** The add-ons (trailers too) the scenario's hull can be given: the ones it takes, less what it's built with. */
+export function addonsFor(p: URLSearchParams): AddonId[] {
+  const c = CHASSIS[chassisFromUrl(p) ?? 'class2'];
+  return (Object.keys(ADDONS) as AddonId[]).filter((id) => c.addonMounts[id] && !c.builtIn?.includes(id));
+}
+
+/** What `?wear=` can wear on the scenario's hull: the outboard treads only where it takes them. */
+export function wearPartsFor(p: URLSearchParams): WearPart[] {
+  const c = CHASSIS[chassisFromUrl(p) ?? 'class2'];
+  return WEAR_PARTS.filter((part) => part !== 'outerTreads' || c.addonMounts.outerTreads);
+}
+
 /** Trailers, smallest first, with their bay counts. */
 export const TRAILERS = (Object.keys(ADDONS) as AddonId[]).flatMap((id) => {
   const a = ADDONS[id];
@@ -60,7 +73,7 @@ export interface SlotRow {
   id: string;
   name: string;
   size: HardpointSize;
-  /** A trailer pod: its weapon is built in. */
+  /** A pod (on the trailer or in a deck bay): its weapon is built in. */
   pod: boolean;
   weapon: WeaponId | null;
   /** The weapon it has with nothing asked for (the chassis' loadout, or a practice mount's gun). */
@@ -80,7 +93,7 @@ export function slotRows(p: URLSearchParams): SlotRow[] {
   return slotsOf(b).map((slot) => {
     const h = b.hardpoints.find((x) => x.slot === slot.id);
     const weapon = h?.weapon ?? null;
-    const pod = slot.position === 'trailer';
+    const pod = slot.position === 'trailer' || slot.position === 'deck';
     return {
       id: slot.id,
       name: slot.name,
@@ -120,16 +133,29 @@ export function trailerOf(p: URLSearchParams): { id: AddonId; bays: (string | nu
   return { id: def.id, bays: b.trailer.bays.map((bay) => bay?.module ?? null) };
 }
 
+/** The scenario hull's deck bays (module id or null each, first first); empty for a hull without any. */
+export function deckOf(p: URLSearchParams): (string | null)[] {
+  return practiceBehemoth(loadoutOf(p)).deck?.map((bay) => bay?.module ?? null) ?? [];
+}
+
 /**
- * Writes a loadout back: the add-ons (trailer excluded), the trailer's bays, and the weapons and
- * shells that differ from what the slot would carry anyway, so the URL stays short.
+ * Writes a loadout back: the add-ons (trailer excluded), the trailer's bays, the deck bays (when
+ * given), and the weapons and shells that differ from what the slot would carry anyway, so the URL
+ * stays short.
  */
 export function writeLoadout(
   p: URLSearchParams,
-  next: { addons: readonly string[]; trailer: { id: AddonId; bays: (string | null)[] } | null; weapons: Record<string, string>; shells: Record<string, string> },
+  next: {
+    addons: readonly string[];
+    trailer: { id: AddonId; bays: (string | null)[] } | null;
+    deck?: readonly (string | null)[];
+    weapons: Record<string, string>;
+    shells: Record<string, string>;
+  },
 ): void {
   put(p, 'addons', next.addons.filter((id) => id in ADDONS && ADDONS[id as AddonId].kind !== 'trailer').join(','));
   put(p, 'trailer', next.trailer ? next.trailer.bays.map((m) => m ?? '-').join(',') : null);
+  if (next.deck) put(p, 'deck', next.deck.map((m) => m ?? '-').join(','));
   // What each slot carries with nothing asked for, given the add-ons and trailer just written.
   const rows = slotRows(new URLSearchParams({ ...Object.fromEntries(p), weapons: '', shells: '' }));
   const weapons: Record<string, string> = {};

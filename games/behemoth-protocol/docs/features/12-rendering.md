@@ -52,6 +52,7 @@ A physical-pixel canvas, integer camera zoom, render interpolation (`render/inte
 `M1` · `initial` · `playtest: approved` · SPEC §10
 Components colored by integrity (`damageLevel`, shared with statusFx), hit flashes, component readout, power gauge, weapon strip.
 - **Limits:** the schematic and the depot profile place add-ons by hand per chassis (`ADDON_BOX`, `SLOT_BOX`, `TRAILER_BOX`, the profile's `LAYOUTS` in render/depotProfile/layout.ts); Class I/III will need their own. The power readout shows output (`+10/S`), not net of the drones' drain. Add-ons, the trailer view, and the weapon strip are built at battle start (they only change at depots).
+- **Gotcha:** the schematic's boxes, its part names, and the battle sprites are each hull's art now (FEATURES §14 [Hull art by chassis](14-hull-art.md)): the box tables named above are the Class II's `SCHEMATIC` in `render/hulls/class2.ts`, `BehemothView` is its `Class2View` (built on the shared `GunRig`, `Plate`, and `TreadPods`), and its plates and their wear are painted there. A part with no box in its hull's schematic isn't shown.
 
 ## Train strip
 `M4` · `ee45bf9` · `playtest: approved` · SPEC §T13

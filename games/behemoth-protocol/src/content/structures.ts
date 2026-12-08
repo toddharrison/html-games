@@ -59,41 +59,49 @@ export interface StructureDef {
    * Taller buildings block until they're damaged (`MaterialDef.openWhenDamaged`).
    */
   open?: true;
+  /**
+   * A large or tall building (SPEC §5.5): it rises above a legged hull, so it blocks its fire as it
+   * blocks anyone's (a low building is low cover to it, `MaterialDef.low`), and standing, the legged
+   * hull can't step over it but shoulders through it as any hull does.
+   */
+  tall?: true;
 }
 
 const def = (id: StructureId, cols: number, rows: number, styles: number, fallback: StructureId, mat?: 'fuelStation'): StructureDef => ({ id, cols, rows, styles, fallback, ...(mat ? { mat } : {}) });
 /** A low or open structure (`StructureDef.open`). */
 const low = (d: StructureDef): StructureDef => ({ ...d, open: true });
+/** A large or tall structure (`StructureDef.tall`). */
+const tall = (d: StructureDef): StructureDef => ({ ...d, tall: true });
 
 export const STRUCTURES: Record<StructureId, StructureDef> = {
   house: low(def('house', 1, 1, 4, 'house')),
   flat: low(def('flat', 1, 1, 3, 'flat')),
   terrace: low(def('terrace', 1, 2, 2, 'house')),
   block: low(def('block', 2, 2, 3, 'flat')),
-  midrise: def('midrise', 3, 3, 2, 'flat'),
-  tower: def('tower', 4, 4, 3, 'flat'),
-  capitol: def('capitol', 4, 4, 1, 'flat'),
-  church: def('church', 2, 1, 1, 'house'),
+  midrise: tall(def('midrise', 3, 3, 2, 'flat')),
+  tower: tall(def('tower', 4, 4, 3, 'flat')),
+  capitol: tall(def('capitol', 4, 4, 1, 'flat')),
+  church: tall(def('church', 2, 1, 1, 'house')),
   // A glass office slab, a parking deck, a row of shopfronts under awnings, and a stadium (a landmark).
-  office: def('office', 3, 2, 2, 'flat'),
+  office: tall(def('office', 3, 2, 2, 'flat')),
   garage: low(def('garage', 2, 2, 1, 'flat')),
   shops: low(def('shops', 1, 2, 2, 'flat')),
-  stadium: def('stadium', 4, 4, 1, 'flat'),
+  stadium: tall(def('stadium', 4, 4, 1, 'flat')),
   // Explosive (`fuelStation`): a filling station under its canopy, and a gas holder.
   gasStation: low(def('gasStation', 2, 2, 1, 'flat', 'fuelStation')),
-  gasholder: def('gasholder', 2, 2, 1, 'flat', 'fuelStation'),
+  gasholder: tall(def('gasholder', 2, 2, 1, 'flat', 'fuelStation')),
   farmhouse: low(def('farmhouse', 1, 1, 2, 'farmhouse')),
   barn: low(def('barn', 1, 2, 2, 'farmhouse')),
-  silo: def('silo', 1, 1, 1, 'silo'),
-  warehouse: def('warehouse', 2, 3, 2, 'flat'),
-  smokestack: def('smokestack', 1, 1, 1, 'smokestack'),
-  coolingTower: def('coolingTower', 3, 3, 1, 'flat'),
+  silo: tall(def('silo', 1, 1, 1, 'silo')),
+  warehouse: tall(def('warehouse', 2, 3, 2, 'flat')),
+  smokestack: tall(def('smokestack', 1, 1, 1, 'smokestack')),
+  coolingTower: tall(def('coolingTower', 3, 3, 1, 'flat')),
   cabin: low(def('cabin', 1, 1, 2, 'cabin')),
   quonset: low(def('quonset', 2, 1, 2, 'cabin')),
-  radome: def('radome', 2, 2, 1, 'flat'),
+  radome: tall(def('radome', 2, 2, 1, 'flat')),
   adobe: low(def('adobe', 1, 1, 3, 'adobe')),
   courtyard: low(def('courtyard', 2, 2, 2, 'adobe')),
-  domed: def('domed', 2, 2, 1, 'adobe'),
+  domed: tall(def('domed', 2, 2, 1, 'adobe')),
   waterTower: low(def('waterTower', 1, 1, 1, 'waterTower')),
 };
 

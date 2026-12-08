@@ -1,9 +1,12 @@
+import { MATERIALS } from '../content/terrain';
 import { BEARING, BOMB, FIRE, TERRAIN_BLAST } from '../content/tuning';
-import { applyHit, damageTreads, groundFootprint, hitArc, hitched, hullBox, loadMass, wearPlow } from './behemoth';
+import { applyHit, damageComponent, damageTreads, groundFootprint, hitArc, hitched, hullBox, loadMass, wearPlow } from './behemoth';
+import { skimming } from './collision';
 import { destroyEnemy } from './enemies';
 import { fireBurst } from './fire';
 import { distanceToBox, rectIntersectsBox } from './math';
 import { spillOil } from './spills';
+import { feet, legged } from './strider';
 import type { TerrainBlast } from './terrain';
 import { blast, hitTrailer, hullBlast } from './trailer';
 import type { World } from './world';
@@ -17,7 +20,7 @@ export function stepHazards(w: World, dt: number): void {
   const b = w.behemoth;
   const t = w.terrain;
   if (!b.destroyed) {
-    const spans = t.bear(groundFootprint(b), loadMass(b), dt, w.events);
+    const spans = skimming(b) ? bearSkimming(w, dt) : t.bear(groundFootprint(b), loadMass(b), dt, w.events);
     if (spans > 0) damageTreads(b, BEARING.collapseTreads, w.events);
   }
 
@@ -40,6 +43,26 @@ export function stepHazards(w: World, dt: number): void {
       if (t.speedAt(e.x, e.y, e.def.mobility) === 0) destroyEnemy(w, e, 'hazard');
     }
   }
+}
+
+/**
+ * A skimming hull's weight (SPEC §5.5): its cushion spreads it, so thin ice never cracks under it,
+ * whatever it weighs; a bridge still bears it as it bears any hull. Returns the spans that collapsed
+ * hard enough to jolt it, as `Terrain.bear` does.
+ */
+function bearSkimming(w: World, dt: number): number {
+  const t = w.terrain;
+  const ts = t.tileSize;
+  const fp = groundFootprint(w.behemoth);
+  const mass = loadMass(w.behemoth);
+  let spans = 0;
+  for (let c = Math.floor(fp.x0 / ts); c * ts < fp.x1; c++) {
+    for (let r = Math.max(0, Math.floor(fp.y0 / ts)); r < t.rows && r * ts < fp.y1; r++) {
+      const tile = t.tile(c, r);
+      if (tile && MATERIALS[tile.mat].bearing?.give === 'span') spans += t.bear({ x0: c * ts, y0: r * ts, x1: (c + 1) * ts, y1: (r + 1) * ts }, mass, dt, w.events);
+    }
+  }
+  return spans;
 }
 
 /**
@@ -76,12 +99,17 @@ function bombContact(w: World, bl: TerrainBlast): void {
   damageTreads(b, bl.damage * BOMB.treads, w.events);
 }
 
-/** A blast's share for the hull: under it (a mine, a tank plowed into) the treads; beside it, the arc facing it. */
+/**
+ * A blast's share for the hull: under it (a mine, a tank plowed into) the treads; beside it, the arc
+ * facing it. On legs, one under a foot (a mine it stepped on) takes that leg alone.
+ */
 function hullShare(w: World, bl: TerrainBlast): void {
   const b = w.behemoth;
   // Under the hull: its tile overlaps the turned hull (a mine is set off the moment the treads reach it).
   const ts = w.terrain.tileSize;
-  const under = rectIntersectsBox(hullBox(b), { x0: bl.x - ts / 2, y0: bl.y - ts / 2, x1: bl.x + ts / 2, y1: bl.y + ts / 2 });
-  if (under) damageTreads(b, bl.damage * TERRAIN_BLAST.under, w.events);
+  const tile = { x0: bl.x - ts / 2, y0: bl.y - ts / 2, x1: bl.x + ts / 2, y1: bl.y + ts / 2 };
+  const foot = legged(b) ? feet(b).find((f) => rectIntersectsBox(f.box, tile)) : undefined;
+  if (foot) damageComponent(b, foot.id, bl.damage * TERRAIN_BLAST.under, w.events);
+  else if (rectIntersectsBox(hullBox(b), tile)) damageTreads(b, bl.damage * TERRAIN_BLAST.under, w.events);
   else hullBlast(w, bl.x, bl.y, bl.radius, bl.damage * TERRAIN_BLAST.hull, TERRAIN_BLAST.edge);
 }

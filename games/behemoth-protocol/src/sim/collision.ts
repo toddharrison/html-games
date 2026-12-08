@@ -24,7 +24,8 @@ import { destroyEnemy } from './enemies';
 import type { Enemy } from './entities';
 import type { SimEvent } from './events';
 import { boxBounds, circleIntersectsBox, clamp, rectIntersectsBox, type Box, type Rect } from './math';
-import type { Terrain } from './terrain';
+import { feet, footCrushes, legged, legGround, stepsOver } from './strider';
+import type { Terrain, Underfoot } from './terrain';
 import { wearTrailer } from './trailer';
 import { plowVehicle, trainBodies, trainStrikes, type TrainBody } from './train';
 import type { World } from './world';
@@ -38,12 +39,20 @@ import type { World } from './world';
  * @param steer the player's steering this tick, which picks the slide direction off a rock face.
  */
 export function resolveBehemothCollisions(w: World, dt: number, steer: -1 | 0 | 1): void {
-  deflectOffRock(w, dt, steer);
+  const b = w.behemoth;
+  // Legs step over rock: nothing turns them aside (SPEC §5.5).
+  if (!legged(b)) deflectOffRock(w, dt, steer);
   meetTrain(w, dt, steer);
 
-  const b = w.behemoth;
-  // The turned hull (it follows the machine's shape as it steers): only tiles it really covers are crushed.
-  crushUnder(w, hullBox(b), dt, { gear: ramRating(b), pay: (cls, x, y) => applyObstacle(b, cls, w.events, x, y) });
+  // The turned hull (it follows the machine's shape as it steers): only tiles it really covers are
+  // crushed. Skirts ride over a pressure mine without setting it off; legs step over most of it, and
+  // only their feet come down on anything (SPEC §5.5).
+  crushUnder(w, hullBox(b), dt, {
+    gear: ramRating(b),
+    skims: skimming(b),
+    pay: (cls, x, y) => applyObstacle(b, cls, w.events, x, y),
+    ...(legged(b) ? { feet: feet(b).map((f) => f.box) } : {}),
+  });
 
   ford(w, dt);
 }
@@ -58,20 +67,44 @@ export function resolveTrailerCollisions(w: World, dt: number): void {
   const b = w.behemoth;
   const t = hitched(b);
   if (!t || b.destroyed) return;
-  crushUnder(w, trailerBox(t), dt, { gear: 0, pay: (cls, x, y) => trailerObstacle(w, cls, x, y) });
+  crushUnder(w, trailerBox(t), dt, { gear: 0, skims: false, pay: (cls, x, y) => trailerObstacle(w, cls, x, y) });
 }
 
-/** Who meets an obstacle: what it costs them (`pay`), and the ram gear behind a ram on a unit too big to crush. */
+/**
+ * Who meets an obstacle: what it costs them (`pay`), the ram gear behind a ram on a unit too big to
+ * crush, whether it passes over pressure mines without setting them off (`skims`: skirts), and,
+ * for a hull on legs, where its feet are (`feet`): it steps over what it can, and only a foot crushes.
+ */
 interface Rammer {
   gear: number;
+  skims: boolean;
   pay: (cls: ObstacleClass, x: number, y: number) => void;
+  feet?: Box[];
 }
 
-/** Everything a turned box of the machine is over: tiles it covers are crushed flat, and so are units (but for those too big, which are rammed). */
+/** A hull on skirts (SPEC §5.5): it rides a cushion of air over water, ice, soft ground, and mines. */
+export function skimming(b: BehemothState): boolean {
+  return b.chassis.drive.kind === 'skirts';
+}
+
+/**
+ * Everything a turned box of the machine is over: tiles it covers are crushed flat, and so are units
+ * (but for those too big, which are rammed). On legs (`by.feet`), what it steps over passes under it
+ * untouched, both ways, unless a foot comes down on it and it's small enough to crush, which costs
+ * nothing (a mine still goes off under the foot).
+ */
 function crushUnder(w: World, box: Box, dt: number, by: Rammer): void {
   const ts = w.terrain.tileSize;
+  const feet = by.feet;
   for (const [c, r] of tilesUnder(w.terrain, boxBounds(box))) {
-    if (!rectIntersectsBox(box, { x0: c * ts, y0: r * ts, x1: (c + 1) * ts, y1: (r + 1) * ts })) continue;
+    const rect = { x0: c * ts, y0: r * ts, x1: (c + 1) * ts, y1: (r + 1) * ts };
+    if (!rectIntersectsBox(box, rect)) continue;
+    const tile = w.terrain.tile(c, r);
+    if (by.skims && tile?.mat === 'mine') continue;
+    if (feet && tile && stepsOver(tile)) {
+      if (footCrushes(w.terrain.obstacleAt(c, r)) && feet.some((f) => rectIntersectsBox(f, rect))) w.terrain.crush(c, r, w.events);
+      continue;
+    }
     const cls = w.terrain.crush(c, r, w.events);
     if (cls !== 'none') by.pay(cls, (c + 0.5) * ts, (r + 0.5) * ts);
   }
@@ -79,6 +112,10 @@ function crushUnder(w: World, box: Box, dt: number, by: Rammer): void {
   for (const e of w.enemies) {
     // An armored train's vehicles are `meetTrain`'s.
     if (!e.alive || e.train || !circleIntersectsBox(box, e.x, e.y, e.def.radius * RAM.crushRadius)) continue;
+    if (feet && e.def.obstacle !== 'heavy' && !e.def.ramDamage) {
+      if (footCrushes(e.def.obstacle) && feet.some((f) => circleIntersectsBox(f, e.x, e.y, e.def.radius * RAM.crushRadius))) destroyEnemy(w, e, 'crushed');
+      continue;
+    }
     if (e.def.ramDamage) {
       ramBig(w, e, box, dt, by);
       continue;
@@ -257,17 +294,26 @@ function deflectOffBody(w: World, body: TrainBody, cx: number, cy: number, was: 
 /**
  * Water (SPEC §4.5), measured under the ground box: the treads wear for every unit driven through
  * deep water (by distance, so a slow, crippled hull isn't worn down faster), and what the hull is
- * in (water, drifts, ice) is refreshed for the next step's speed cap and traction.
+ * in (water, drifts, ice) is refreshed for the next step's speed cap and traction. Skirts skim it
+ * all (SPEC §5.5): no cap, no wear, and full traction, wherever they are. Legs wade any water at
+ * cruise with no wear, and step over drifts and dunes (`legGround`).
  */
 function ford(w: World, dt: number): void {
   const b = w.behemoth;
   const wear = (b.wading.wear / 100) * Math.hypot(b.vx, b.vy) * dt;
   if (wear > 0) damageTreads(b, wear, w.events);
-  b.wading = w.terrain.groundAt(groundFootprint(b));
+  b.wading = skimming(b) ? SKIMMED : legged(b) ? legGround(w.terrain, groundFootprint(b)) : w.terrain.groundAt(groundFootprint(b));
 }
 
-/** `impact`: how hard it's met, as a share of cruise speed (default the hull's own speed: the obstacle stands still). */
-export function applyObstacle(b: BehemothState, cls: ObstacleClass, events: SimEvent[], x: number, y: number, impact = b.vx / b.chassis.speed.cruise): void {
+/** What a skimming hull has under it, whatever the ground: nothing that holds it back. */
+const SKIMMED: Underfoot = { cruise: 0, min: 0, wear: 0, grip: 1, label: null };
+
+/**
+ * `impact`: how hard it's met, as a share of cruise speed (default the hull's own speed: the obstacle
+ * stands still). The hull pays for the class its chassis treats it as (`classAs`, SPEC §4.2).
+ */
+export function applyObstacle(b: BehemothState, met: ObstacleClass, events: SimEvent[], x: number, y: number, impact = b.vx / b.chassis.speed.cruise): void {
+  const cls = b.chassis.classAs?.[met] ?? met;
   if (cls === 'none') return;
   const def = OBSTACLE_CLASSES[cls];
   const ram = ramRating(b);

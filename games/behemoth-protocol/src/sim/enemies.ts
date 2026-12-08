@@ -15,6 +15,7 @@ import { footprint, hitched, hullBox, revealRadius, trailerBox } from './behemot
 import { angleDiff, boxBounds, circleIntersectsRect, clamp, distanceToBox, rotateToward, type Rect } from './math';
 import { objectiveTaken } from './objective';
 import { stepMask } from './mask';
+import { legged } from './strider';
 import { roundSpec, shotSpec } from './projectiles';
 import { spawnProjectile } from './weapons';
 import type { World } from './world';
@@ -142,7 +143,7 @@ function stepLid(w: World, e: Enemy, dt: number): boolean {
     case 'shut': {
       if (ai.lidT > 0 || w.extractedAt !== null) return false;
       const level = b.x >= e.x - TRAPDOOR.lead;
-      if (!inFrame(w.frame, e) || !level || d > e.def.fireRange || !enemyCanSee(w, e) || w.terrain.lineBlocked(e.x, e.y, b.x, b.y)) return false;
+      if (!inFrame(w.frame, e) || !level || d > e.def.fireRange || !enemyCanSee(w, e) || w.terrain.lineBlocked(e.x, e.y, b.x, b.y, legged(b))) return false;
       ai.lid = 'lifting';
       ai.lidT = td.lift;
       ai.marked = true;
@@ -462,12 +463,13 @@ export function breakLock(w: World, e: Enemy): void {
 
 /**
  * Direct fire needs a clear line to its target; homing missiles fly around cover and lobbed shells
- * over it. A guided missile (`sight`) needs the line too: its launcher steers it in.
+ * over it. A guided missile (`sight`) needs the line too: its launcher steers it in. Against a hull
+ * that stands tall, low cover doesn't block the line (SPEC §5.5): its rounds go over it.
  */
 function blocked(w: World, weapon: WeaponDef, from: { x: number; y: number }, to: { x: number; y: number }): boolean {
   const spec = weapon.projectile;
   if ((spec.kind === 'missile' && !spec.sight) || (spec.kind === 'shell' && spec.lobbed)) return false;
-  return w.terrain.lineBlocked(from.x, from.y, to.x, to.y);
+  return w.terrain.lineBlocked(from.x, from.y, to.x, to.y, legged(w.behemoth));
 }
 
 /**

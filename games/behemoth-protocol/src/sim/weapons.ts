@@ -1,4 +1,4 @@
-import { DEGRADE, ENEMY, EVASION, RIPPLE_GAP } from '../content/tuning';
+import { DEGRADE, ENEMY, EVASION, LAY_DEG_PER_SEC, RIPPLE_GAP } from '../content/tuning';
 import { WEAPONS, type InterceptSpec, type MissileSpec, type PulseSpec, type RoundSpec, type ShellSpec, type WeaponDef } from '../content/weapons';
 import {
   autoGroupOf,
@@ -23,6 +23,7 @@ import type { Owner } from './events';
 import { frameRight } from './frame';
 import { angleDiff, clamp, dist, rotateToward, wrapAngle } from './math';
 import { damageMultiplier, fireBeam, roundRange, roundSpec, shotSpec } from './projectiles';
+import { legged } from './strider';
 import type { World } from './world';
 import { conditionSpread, markFlash } from './conditions';
 import { firePulse, pulseWorth } from './emp';
@@ -177,7 +178,13 @@ export function stepWeapons(w: World, cmd: PlayerCommand, dt: number): void {
       else if (salvoSpec(weapon)) stepSalvo(w, h, weapon, () => autoLock(w, h, salvoSpec(weapon)!), fireControlSpread(b), dt);
       else stepAutoGun(w, h, weapon, dt);
     } else if (salvoSpec(weapon)) {
-      const fire = held(cmd, binding);
+      let fire = held(cmd, binding);
+      // Steering is aiming: the launcher swings to the cursor inside its arc, and a shell salvo holds
+      // while the cursor is outside it. A missile homes, so it goes wherever the cursor is.
+      if (aimsByHull(b)) {
+        aimMount(b, h, weapon, cmd.aimX, cmd.aimY, dt);
+        fire &&= spec.kind === 'missile' || inArc(b, h, cmd.aimX, cmd.aimY);
+      }
       stepSalvo(w, h, weapon, () => (fire ? cursorLock(w, cmd, salvoSpec(weapon)!) : null), 1, dt);
     } else if (spec.kind === 'pulse') {
       stepPulse(w, h, weapon, spec, held(cmd, binding));
@@ -227,9 +234,19 @@ function spend(b: BehemothState, h: HardpointState, weapon: WeaponDef): void {
 }
 
 /** A damaged mount traverses more slowly; a destroyed one doesn't move. A traverse mod speeds it (SPEC §5.6). */
-function mountTraverse(h: HardpointState, weapon: WeaponDef, dt: number): number {
+function mountTraverse(b: BehemothState, h: HardpointState, weapon: WeaponDef, dt: number): number {
   const i = fraction(h.integrity);
-  return ((weapon.traverseDegPerSec * (h.slot.traverse ?? 1) * Math.PI) / 180) * (i > 0 ? degraded(DEGRADE.traverseFloor, i) : 0) * dt;
+  const rate = weapon.traverseDegPerSec > 0 || !aimsByHull(b) ? weapon.traverseDegPerSec : LAY_DEG_PER_SEC;
+  return ((rate * (h.slot.traverse ?? 1) * Math.PI) / 180) * (i > 0 ? degraded(DEGRADE.traverseFloor, i) : 0) * dt;
+}
+
+/**
+ * A hull with no turret ring of its own (the Lance, SPEC §5.5) aims by steering: every mount holds
+ * fire on what's outside its arc, a round lobbed or launched straight up included, and a missile
+ * leaves along its launcher's facing before it turns for its lock.
+ */
+export function aimsByHull(b: BehemothState): boolean {
+  return b.chassis.turrets.length === 0;
 }
 
 /** Whether a world point is inside a mount's firing arc. */
@@ -254,7 +271,7 @@ function aimMount(b: BehemothState, h: HardpointState, weapon: WeaponDef, x: num
   const half = (h.slot.arc.half * Math.PI) / 180;
   const off = angleDiff(center, rel);
   const goal = wrapAngle(center + clamp(off, -half, half));
-  h.angle = rotateToward(h.angle, goal, mountTraverse(h, weapon, dt));
+  h.angle = rotateToward(h.angle, goal, mountTraverse(b, h, weapon, dt));
   return Math.abs(off) <= half && Math.abs(angleDiff(h.angle, rel)) < 0.06;
 }
 
@@ -273,14 +290,15 @@ function stepAimedWeapon(w: World, h: HardpointState, weapon: WeaponDef, cmd: Pl
   const b = w.behemoth;
   const onTarget = aimMount(b, h, weapon, cmd.aimX, cmd.aimY, dt);
   const turret = h.slot.ring !== undefined;
-  // A round launched straight up needs no barrel lined up.
   const spec = shotSpec(weapon);
   const vertical = spec.kind === 'shell' && spec.vertical === true;
   if (spec.kind === 'shell' && spec.ignition !== undefined) {
     stepIgnition(w, h, weapon, spec, trigger ? cmd : null, dt);
     return;
   }
-  if (!trigger || !ready(b, h, weapon) || (!turret && !onTarget && !vertical)) return;
+  // Launched straight up, it needs no barrel lined up; on a hull that aims by steering, it still needs the cursor in its arc.
+  const clear = turret || onTarget || (vertical && (!aimsByHull(b) || inArc(b, h, cmd.aimX, cmd.aimY)));
+  if (!trigger || !ready(b, h, weapon) || !clear) return;
   fireAimed(w, h, weapon, cmd);
 }
 
@@ -449,7 +467,7 @@ function stepSalvo(w: World, h: HardpointState, weapon: WeaponDef, start: () => 
   const tx = t?.x ?? s.x;
   const ty = t?.y ?? s.y;
   const p = mountPosition(b, h);
-  const angle = Math.atan2(ty - p.y, tx - p.x);
+  const angle = aimsByHull(b) ? mountWorldAngle(b, h) : Math.atan2(ty - p.y, tx - p.x);
   spawnProjectile(w, 'player', weapon, p.x, p.y, angle, {
     spreadMul: spreadScale(h) * spreadMul,
     targetId: t ? t.id : null,
@@ -484,8 +502,9 @@ function lobScattered(w: World, h: HardpointState, weapon: WeaponDef, spec: Shel
 
 /**
  * The enemy an auto weapon would engage: the nearest visible one in reach and arc (and in line of
- * fire, unless the round flies over cover), favoring targets it's effective against (AP guns pick
- * infantry over a closer tank). Reach shrinks with sensor damage.
+ * fire, unless the round flies over cover; a tall hull's line passes low cover, SPEC §5.5), favoring
+ * targets it's effective against (AP guns pick infantry over a closer tank). Reach shrinks with
+ * sensor damage.
  */
 function autoTarget(w: World, h: HardpointState, spec: RoundSpec, opts: { lineOfFire: boolean; minRange: number; onScreen?: boolean }): Enemy | null {
   const b = w.behemoth;
@@ -500,7 +519,7 @@ function autoTarget(w: World, h: HardpointState, spec: RoundSpec, opts: { lineOf
     const d = Math.hypot(e.x - p.x, e.y - p.y) - e.def.radius;
     const score = Math.max(0, d) / Math.max(0.1, damageMultiplier(spec, e.def.targetClass));
     if (d > reach || d < opts.minRange || score >= bestScore || !inArc(b, h, e.x, e.y)) continue;
-    if (opts.lineOfFire && w.terrain.lineBlocked(p.x, p.y, e.x, e.y)) continue;
+    if (opts.lineOfFire && w.terrain.lineBlocked(p.x, p.y, e.x, e.y, legged(b))) continue;
     target = e;
     bestScore = score;
   }

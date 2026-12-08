@@ -34,11 +34,13 @@ export const RUN_SAVE_KEY = 'behemoth-protocol/run';
  * 13: one Plate mod for both front armor halves (`armor.front`), and the treads' Load mod (no
  * migration needed for that: an older save has none). 14: the unit kinds seen so far in the run.
  * 15: the run's difficulty. 16: the events' options renumbered (the last event decided is dropped
- * from an older save), and a mod level past the depot's cap allowed. Older saves are migrated on load.
+ * from an older save), and a mod level past the depot's cap allowed. 17: hulls (SPEC §5.5): the
+ * chassis' own drive sets after the first (`BehemothSnapshot.drive`). Older saves are migrated on load.
  * Fields added since without a new version are optional, so an older save loads without them: a
- * hunter bay's `magazines` (Dec 7, 2026; missing = a full store).
+ * hunter bay's `magazines` (Dec 7, 2026; missing = a full store), and the hull's deck bays
+ * (`BehemothSnapshot.deck`, Dec 2026; missing = every deck bay empty).
  */
-export const RUN_SAVE_VERSION = 16;
+export const RUN_SAVE_VERSION = 17;
 
 /** The slice of the Storage API the save needs, so tests can pass a plain map. */
 export interface StorageLike {
@@ -67,7 +69,7 @@ export function parseRun(text: string): RunState | null {
   }
   if (!isObject(file)) return null;
   const v = file['version'];
-  const migrations = [fromV1, fromV2, fromV3, fromV4, fromV5, fromV6, fromV7, fromV8, fromV9, fromV10, fromV11, fromV12, fromV13, fromV14, fromV15];
+  const migrations = [fromV1, fromV2, fromV3, fromV4, fromV5, fromV6, fromV7, fromV8, fromV9, fromV10, fromV11, fromV12, fromV13, fromV14, fromV15, fromV16];
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > RUN_SAVE_VERSION) return null;
   const run = migrations.slice(v - 1).reduce((r, migrate) => migrate(r), file['run']);
   return isRun(run) ? run : null;
@@ -258,6 +260,11 @@ export function fromV15(run: unknown): unknown {
   return { ...run, lastEvent: null };
 }
 
+/** Version 16 predates hulls: every run in it is a Class II, which has one drive set and no `drive` to add. */
+export function fromV16(run: unknown): unknown {
+  return run;
+}
+
 export function loadRun(storage: StorageLike | null = browserStorage()): RunState | null {
   const text = safe(() => storage?.getItem(RUN_SAVE_KEY) ?? null, null);
   return text === null ? null : parseRun(text);
@@ -340,6 +347,7 @@ function isRun(v: unknown): v is RunState {
   const b = v['behemoth'];
   if (!isObject(b) || typeof b['chassis'] !== 'string' || !(b['chassis'] in CHASSIS)) return false;
   if (!isNum(b['treads']) || !isNum(b['sensors']) || !isNum(b['reactor']) || !isNum(b['fireControl']) || !isNum(b['magazine'])) return false;
+  if (b['drive'] !== undefined && !(Array.isArray(b['drive']) && b['drive'].every(isNum))) return false;
   const armor = b['armor'];
   if (!isObject(armor) || !ARMOR_ARCS.every((a) => isNum(armor[a]))) return false;
   if (!isUpgrades(b['grades'], b['mods'])) return false;
@@ -352,6 +360,8 @@ function isRun(v: unknown): v is RunState {
   if (trailers > 1) return false;
   const hasTrailer = trailers === 1;
   if (trailer === null ? hasTrailer : !(hasTrailer && isTrailer(trailer))) return false;
+  const deck = b['deck'];
+  if (deck !== undefined && !(Array.isArray(deck) && deck.every(isBay))) return false;
   const hps = b['hardpoints'];
   if (!Array.isArray(hps)) return false;
   return hps.every(
@@ -441,15 +451,18 @@ function isUpgrades(grades: unknown, mods: unknown): boolean {
 }
 
 function isTrailer(t: unknown): boolean {
-  if (!isObject(t) || !isNum(t['armor']) || !Array.isArray(t['bays'])) return false;
-  return t['bays'].every(
-    (bay) =>
-      bay === null ||
-      (isObject(bay) &&
-        typeof bay['module'] === 'string' &&
-        bay['module'] in TRAILER_MODULES &&
-        isNumOrNull(bay['hp']) &&
-        isNumOrNull(bay['loads']) &&
-        (bay['magazines'] === undefined || isNum(bay['magazines']))),
+  return isObject(t) && isNum(t['armor']) && Array.isArray(t['bays']) && t['bays'].every(isBay);
+}
+
+/** A bay's contents (the trailer's or a deck bay's): empty, or a known module. */
+function isBay(bay: unknown): boolean {
+  return (
+    bay === null ||
+    (isObject(bay) &&
+      typeof bay['module'] === 'string' &&
+      bay['module'] in TRAILER_MODULES &&
+      isNumOrNull(bay['hp']) &&
+      isNumOrNull(bay['loads']) &&
+      (bay['magazines'] === undefined || isNum(bay['magazines'])))
   );
 }

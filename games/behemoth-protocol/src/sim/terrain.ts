@@ -42,13 +42,21 @@ export interface Tile {
 /**
  * Whether a tile stops direct fire and blocks a line of fire: its material does in its state, unless
  * it's a low or open structure (`StructureDef.open`) or a building holed to `damaged`
- * (`MaterialDef.openWhenDamaged`). Rounds pass those like trees (SPEC §4.6 "Settlements").
+ * (`MaterialDef.openWhenDamaged`). Rounds pass those like trees (SPEC §4.6 "Settlements"). `over`:
+ * the line runs to or from a hull that stands tall (the Strider, SPEC §5.5), so it passes low cover
+ * (`lowCover`) too.
  */
-export function stopsShots(t: Tile): boolean {
+export function stopsShots(t: Tile, over = false): boolean {
   const m = MATERIALS[t.mat];
   if (!m.blocksShots[t.state]) return false;
   if (t.state === 'damaged' && m.openWhenDamaged) return false;
+  if (over && lowCover(t)) return false;
   return !(t.art?.kind === 'structure' && STRUCTURES[t.art.id].open);
+}
+
+/** Cover a tall hull fires over, and is fired at over (SPEC §5.5): a low material (`MaterialDef.low`) that isn't drawn as a tall structure. */
+function lowCover(t: Tile): boolean {
+  return !!MATERIALS[t.mat].low && !(t.art?.kind === 'structure' && STRUCTURES[t.art.id].tall);
 }
 
 /** `Tile.links` bits: the neighbor ahead (col + 1), to the right (row + 1), behind, to the left. */
@@ -2326,9 +2334,10 @@ export class Terrain {
     return t ? MATERIALS[t.mat].obstacle[t.state] : 'none';
   }
 
-  blocksShotAt(x: number, y: number): boolean {
+  /** Whether the tile at a point stops direct fire (`stopsShots`; `over`: a tall hull's line, which passes low cover). */
+  blocksShotAt(x: number, y: number, over = false): boolean {
     const t = this.tileAt(x, y);
-    return t ? stopsShots(t) : false;
+    return t ? stopsShots(t, over) : false;
   }
 
   /** Movement speed multiplier at a point for a mobility type (0 = impassable). */
@@ -2373,9 +2382,10 @@ export class Terrain {
 
   /**
    * True if a straight shot from (x0,y0) to (x1,y1) would hit something that blocks fire. The
-   * shooter's own tile never does: a garrison fires out of the building it's in.
+   * shooter's own tile never does: a garrison fires out of the building it's in. `over`: one end is a
+   * hull that stands tall (the Strider, SPEC §5.5), so low cover doesn't block it.
    */
-  lineBlocked(x0: number, y0: number, x1: number, y1: number): boolean {
+  lineBlocked(x0: number, y0: number, x1: number, y1: number, over = false): boolean {
     const len = Math.hypot(x1 - x0, y1 - y0);
     const steps = Math.ceil(len / (TS / 2));
     const c0 = Math.floor(x0 / TS);
@@ -2385,7 +2395,7 @@ export class Terrain {
       const x = x0 + (x1 - x0) * t;
       const y = y0 + (y1 - y0) * t;
       if (Math.floor(x / TS) === c0 && Math.floor(y / TS) === r0) continue;
-      if (this.blocksShotAt(x, y)) return true;
+      if (this.blocksShotAt(x, y, over)) return true;
     }
     return false;
   }

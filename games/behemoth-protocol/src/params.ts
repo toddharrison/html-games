@@ -94,9 +94,10 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'mix', group: 'enemy', label: 'Mix', help: "Every battle's enemy mix (relative odds), replacing the doctrine's.", practice: true, input: { kind: 'widget', widget: 'mix' } },
   { key: 'spawn', group: 'enemy', label: 'Spawn at start', help: 'Units put on screen ahead when the battle starts, on top of its own.', practice: true, input: { kind: 'widget', widget: 'spawn' } },
 
-  { key: 'chassis', group: 'behemoth', label: 'Chassis', help: 'The Behemoth built.', practice: true, input: { kind: 'select', options: () => Object.values(CHASSIS).map((c): Option => [c.id, c.name]) } },
+  { key: 'chassis', group: 'behemoth', label: 'Chassis', help: 'The hull built.', practice: true, input: { kind: 'select', options: () => Object.values(CHASSIS).map((c): Option => [c.id, c.name]) } },
   { key: 'addons', group: 'behemoth', label: 'Add-ons', help: 'Add-ons bolted on (mounts come with a gun).', practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'trailer', group: 'behemoth', label: 'Trailer', help: "The trailer's modules, front bay first.", practice: true, input: { kind: 'widget', widget: 'loadout' } },
+  { key: 'deck', group: 'behemoth', label: 'Deck bays', help: "What the hull's deck bays hold, first first (- empties one). Default: the hull's own.", practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'weapons', group: 'behemoth', label: 'Weapons', help: 'A weapon per slot (- empties it).', practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'shells', group: 'behemoth', label: 'Shells', help: 'Main guns loaded with that shell.', practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'grades', group: 'behemoth', label: 'Grades', help: 'Core components above Gen 1.', practice: true, input: { kind: 'widget', widget: 'loadout' } },

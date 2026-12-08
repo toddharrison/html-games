@@ -7,7 +7,7 @@ import { DEPOT_ADDONS, DEPOT_MODULES, DEPOT_WEAPONS } from '../content/depot';
 import type { ModuleId } from '../content/trailer';
 import { WEAPONS, type WeaponId } from '../content/weapons';
 import { CONDITION } from '../content/tuning';
-import type { HardpointSize } from '../content/chassis';
+import { CHASSIS, type ChassisId, type HardpointSize } from '../content/chassis';
 import { fits, loadOf, slotsOf } from '../sim/depot';
 import { hashSeed, Rng } from '../sim/rng';
 import { battleEnemy, battleSeed, newRun, type RunState } from '../sim/run';
@@ -41,6 +41,8 @@ export interface DemoClip {
 
 /** What a clip's Behemoth is fitted with: add-ons, trailer modules, and a weapon on every hardpoint. */
 export interface DemoLoadout {
+  /** The hull (the autopilot bench's `--hull`); missing = the Class II, as the attract mode always is. */
+  chassis?: ChassisId;
   addons: AddonId[];
   bays: (ModuleId | null)[];
   /** Weapon per hardpoint slot id. */
@@ -96,30 +98,36 @@ export function demoClip(i: number, seed: number): DemoClip {
 /**
  * Parts the depots sell that the attract mode leaves out, so each seed's loadout (and the bench's)
  * stays what it was before they came in: the combat drone bays, the BFR cradle, and the ECM suite
- * (Dec 7, 2026). Taking one off this list changes every seed's loadout.
+ * (Dec 7, 2026), and the Lance's tail sponson. Taking one off this list changes every seed's loadout.
  */
-const LATER_PARTS: ReadonlySet<string> = new Set<AddonId | ModuleId>(['ecmSuite', 'sentinelBay', 'hunterBay', 'bfrCradle']);
+const LATER_PARTS: ReadonlySet<string> = new Set<AddonId | ModuleId>(['ecmSuite', 'sentinelBay', 'hunterBay', 'bfrCradle', 'tailSponson']);
 
 /**
  * A Behemoth fitted out at random from what depots sell (SPEC §8.2): each add-on at
  * `DEMO.addonChance`, the trailer's bays filled at `DEMO.bayChance`, and every hardpoint given a
  * weapon that fits it, a different one wherever there's a choice. Weapons are picked big slots
  * first within what the treads can carry (`DEMO.maxLoad` of capacity), keeping enough back for the
- * lightest weapon on each slot still to fill. Seeded, so a clip replays.
+ * lightest weapon on each slot still to fill. Seeded, so a clip replays. On a hull other than the
+ * Class II (the bench's), the add-ons it can't take or is built with are dropped after the draw, so
+ * the draws stay the Class II's.
  */
-export function demoLoadout(seed: number): DemoLoadout {
+export function demoLoadout(seed: number, chassis: ChassisId = 'class2'): DemoLoadout {
+  const hull = CHASSIS[chassis];
   const rng = new Rng(hashSeed(seed, 0xd10a));
   const pick = <T>(xs: readonly T[]): T => xs[rng.int(0, xs.length - 1)]!;
   for (let i = 0; i < DEMO.tries; i++) {
     // One trailer at most: of the ones drawn, one at random.
-    const drawn = (Object.keys(DEPOT_ADDONS) as AddonId[]).filter((id) => !LATER_PARTS.has(id)).filter(() => rng.chance(DEMO.addonChance));
+    const drawn = (Object.keys(DEPOT_ADDONS) as AddonId[])
+      .filter((id) => !LATER_PARTS.has(id))
+      .filter(() => rng.chance(DEMO.addonChance))
+      .filter((id) => hull.addonMounts[id] && !hull.builtIn?.includes(id));
     const trailers = drawn.filter((id) => ADDONS[id].kind === 'trailer');
     const towed = trailers.length > 0 ? pick(trailers) : null;
     const addons = drawn.filter((id) => ADDONS[id].kind !== 'trailer' || id === towed);
     const modules = (Object.keys(DEPOT_MODULES) as ModuleId[]).filter((id) => !LATER_PARTS.has(id));
     const bayCount = trailerOf(addons)?.bays.length ?? 0;
     const bays = Array.from({ length: bayCount }, () => (rng.chance(DEMO.bayChance) ? pick(modules) : null));
-    const bare = newRun(seed, 'class2', addons, {}, bays).behemoth;
+    const bare = newRun(seed, chassis, addons, {}, bays).behemoth;
     // The hull's own slots, big ones first, and what each could take.
     const slots = slotsOf(bare)
       .filter((slot) => slot.position !== 'trailer')
@@ -141,12 +149,12 @@ export function demoLoadout(seed: number): DemoLoadout {
       weapons[slot.id] = id;
       budget -= WEAPONS[id].mass ?? 0;
     });
-    const run = newRun(seed, 'class2', addons, weapons, bays);
+    const run = newRun(seed, chassis, addons, weapons, bays);
     const fitted = loadOf(run.behemoth);
     if (fitted.mass <= fitted.capacity * DEMO.maxLoad) return { addons, bays, weapons };
   }
   // Too much bolted on every time: the stock Behemoth, its own guns spelled out.
-  const stock = newRun(seed).behemoth;
+  const stock = newRun(seed, chassis).behemoth;
   return { addons: [], bays: [], weapons: Object.fromEntries(stock.hardpoints.filter((h) => h.weapon).map((h) => [h.slot, h.weapon!])) };
 }
 
@@ -154,8 +162,8 @@ const SIZE_ORDER: readonly HardpointSize[] = ['L', 'M', 'S'];
 
 /** The throwaway run a clip is played on: its seed, fitted with its loadout. */
 export function demoRun(clip: DemoClip): RunState {
-  const { addons, weapons, bays } = clip.loadout;
-  return newRun(clip.seed, 'class2', addons, weapons, bays);
+  const { chassis, addons, weapons, bays } = clip.loadout;
+  return newRun(clip.seed, chassis, addons, weapons, bays);
 }
 
 /**

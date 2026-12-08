@@ -25,6 +25,7 @@ import {
   mapArcs,
   speedLimits,
   usesChannel,
+  type BayState,
   type BehemothState,
 } from './behemoth';
 import { openDepot, type DepotState } from './depot';
@@ -80,7 +81,13 @@ export interface TrailerSnapshot {
 /** The Behemoth between battles: integrity per component and what's installed where. */
 export interface BehemothSnapshot {
   chassis: ChassisId;
+  /** The first drive set's integrity (`treads`). */
   treads: number;
+  /**
+   * The chassis' own drive sets after the first, in `drive.sets` order (save version 17). Missing on
+   * a hull with one (every older save is a Class II), or for a set past its end: whole.
+   */
+  drive?: number[];
   sensors: number;
   fireControl: number;
   /** The ammo magazine (SPEC §5.1). */
@@ -93,6 +100,12 @@ export interface BehemothSnapshot {
   addons: AddonSnapshot[];
   /** Present exactly when a `trailer` add-on is. */
   trailer: TrailerSnapshot | null;
+  /**
+   * The hull's deck bays, one per `chassis.deckBays`, first first; null = empty (SPEC §5.5 "Deck
+   * bays"; save version 17, without a version of its own). Written for a hull that has deck bays;
+   * missing (an older save): every deck bay empty.
+   */
+  deck?: (BaySnapshot | null)[];
   /** Core components above Gen 1 (SPEC §5.6). */
   grades: Grades;
   /** Mod levels by part id (SPEC §5.6). */
@@ -167,6 +180,7 @@ export interface RunState {
 /**
  * @param addons add-ons to start with, `extra` weapons for their slots, trailer modules, and
  * upgrades (playtesting only: a real run starts with the chassis' own loadout).
+ * @param deck modules in the hull's deck bays (playtesting); missing = the chassis' starting ones.
  * @param difficulty default Hard, the game as tuned (the title's picker starts on `DEFAULT_DIFFICULTY`).
  * @param sectors the run's length (the run setup offers `SECTOR_MAP.sectorChoices`).
  */
@@ -180,6 +194,7 @@ export function newRun(
   directive: DirectiveId = directiveFor(seed),
   difficulty: DifficultyId = 'hard',
   sectors: number = SECTOR_MAP.sectors,
+  deck?: readonly (ModuleId | null)[],
 ): RunState {
   const chassis = CHASSIS[chassisId];
   const ids = { ...chassis.loadout, ...extra };
@@ -200,7 +215,7 @@ export function newRun(
     kills: 0,
     earned: 0,
     time: 0,
-    behemoth: snapshotBehemoth(createBehemoth(chassis, loadout, 0, 0, addons, bays, upgrades)),
+    behemoth: snapshotBehemoth(createBehemoth(chassis, loadout, 0, 0, addons, bays, upgrades, deck)),
     lastBattle: null,
     lastEvent: null,
     depot: null,
@@ -224,6 +239,7 @@ export function snapshotBehemoth(b: BehemothState): BehemothSnapshot {
   return {
     chassis: b.chassis.id,
     treads: b.treads.hp,
+    ...(b.drive.length > 0 ? { drive: b.drive.map((i) => i.hp) } : {}),
     sensors: b.sensors.hp,
     fireControl: b.fireControl.hp,
     magazine: b.magazine.hp,
@@ -240,21 +256,32 @@ export function snapshotBehemoth(b: BehemothState): BehemothSnapshot {
         shell: h.shell,
       })),
     addons: b.addons.filter((a) => t || a.def.kind !== 'trailer').map((a) => ({ id: a.def.id, hp: a.integrity?.hp ?? null })),
-    trailer: t && {
-      armor: t.armor.hp,
-      bays: t.bays.map(
-        (bay) =>
-          bay && {
-            module: bay.def.id,
-            hp: bay.def.kind === 'pod' ? null : bay.integrity.hp,
-            loads: moduleLoads(bay.def) === null ? null : bay.loads,
-            ...(moduleMagazines(bay.def) === null ? {} : { magazines: bay.magazines }),
-          },
-      ),
-    },
+    trailer: t && { armor: t.armor.hp, bays: t.bays.map(snapshotBay) },
+    ...(b.deck.length > 0 ? { deck: b.deck.map(snapshotBay) } : {}),
     grades: structuredClone(b.upgrades.grades),
     mods: structuredClone(b.upgrades.mods),
   };
+}
+
+function snapshotBay(bay: BayState | null): BaySnapshot | null {
+  return (
+    bay && {
+      module: bay.def.id,
+      hp: bay.def.kind === 'pod' ? null : bay.integrity.hp,
+      loads: moduleLoads(bay.def) === null ? null : bay.loads,
+      ...(moduleMagazines(bay.def) === null ? {} : { magazines: bay.magazines }),
+    }
+  );
+}
+
+/** A module's damage, drones or loads, and magazines from its snapshot (a pod's integrity is its hardpoint's). */
+function restoreBay(bay: BayState | null, saved: BaySnapshot | null | undefined, set: (i: { hp: number; max: number }, hp: number) => void): void {
+  if (!bay || !saved) return;
+  if (saved.hp !== null && bay.def.kind !== 'pod') set(bay.integrity, saved.hp);
+  const full = moduleLoads(bay.def);
+  if (saved.loads !== null && full !== null) bay.loads = Math.max(0, Math.min(full, saved.loads));
+  const mags = moduleMagazines(bay.def);
+  if (saved.magazines !== undefined && mags !== null) bay.magazines = Math.max(0, Math.min(mags, saved.magazines));
 }
 
 /** A fresh battle-ready Behemoth with the snapshot's damage, weapons, and ammo. */
@@ -269,9 +296,11 @@ export function restoreBehemoth(s: BehemothSnapshot, x: number, y: number): Behe
     s.addons.map((a) => a.id),
     s.trailer?.bays.map((bay) => bay?.module ?? null) ?? [],
     { grades: s.grades, mods: s.mods },
+    s.deck?.map((bay) => bay?.module ?? null) ?? [],
   );
   const set = (i: { hp: number; max: number }, hp: number) => (i.hp = Math.max(0, Math.min(i.max, hp)));
   set(b.treads, s.treads);
+  b.drive.forEach((i, k) => set(i, s.drive?.[k] ?? i.max));
   set(b.sensors, s.sensors);
   set(b.fireControl, s.fireControl);
   set(b.magazine, s.magazine);
@@ -295,16 +324,9 @@ export function restoreBehemoth(s: BehemothSnapshot, x: number, y: number): Behe
   }
   if (b.trailer && s.trailer) {
     set(b.trailer.armor, s.trailer.armor);
-    b.trailer.bays.forEach((bay, i) => {
-      const saved = s.trailer!.bays[i];
-      if (!bay || !saved) return;
-      if (saved.hp !== null && bay.def.kind !== 'pod') set(bay.integrity, saved.hp);
-      const full = moduleLoads(bay.def);
-      if (saved.loads !== null && full !== null) bay.loads = Math.max(0, Math.min(full, saved.loads));
-      const mags = moduleMagazines(bay.def);
-      if (saved.magazines !== undefined && mags !== null) bay.magazines = Math.max(0, Math.min(mags, saved.magazines));
-    });
+    b.trailer.bays.forEach((bay, i) => restoreBay(bay, s.trailer!.bays[i], set));
   }
+  b.deck.forEach((bay, i) => restoreBay(bay, s.deck?.[i], set));
   b.vx = speedLimits(b).cruise;
   return b;
 }

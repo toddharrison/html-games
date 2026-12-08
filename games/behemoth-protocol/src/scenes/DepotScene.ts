@@ -3,24 +3,26 @@ import Phaser from 'phaser';
 import { RESOLUTION } from '../config';
 import { BIOMES } from '../content/biomes';
 import { ADDONS, type AddonDef } from '../content/addons';
-import { ARC_NAMES, CHASSIS, type ChassisDef, type CoreComponent, type HardpointSlotDef } from '../content/chassis';
+import { ARC_NAMES, CHASSIS, type ChassisDef, type CoreComponent, type DriveKind, type DriveSetDef, type HardpointSlotDef } from '../content/chassis';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_WEAPONS } from '../content/depot';
-import { isDroneBay, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef } from '../content/trailer';
-import { ARMOR_PARTS, armorArcsOf, GRADES, gradeName, trackMax, TRACKS, type TrackId } from '../content/upgrades';
+import { isDroneBay, moduleBlurb, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef } from '../content/trailer';
+import { ARMOR_PARTS, armorArcsOf, GRADES, gradeBlurb, gradeName, trackMax, TRACKS, type TrackId } from '../content/upgrades';
 import { BINDINGS, defaultBinding, SHELL_TYPES, shellsOf, WEAPONS, withShell, type Binding, type WeaponDef } from '../content/weapons';
 import { integrityColor } from '../render/cutaway';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileLabel, type ProfilePart } from '../render/depotProfile';
 import { CHAR_W, charsIn, clipText, firstFit, fitRow, LINE_H, wrapParts } from '../render/textLayout';
 import { below, updateText, uiText, type TextStyle } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
-import { allowedBindings, bayIndex, bayName, defaultBindingFor, usesChannel } from '../sim/behemoth';
+import { allowedBindings, bayId, bayIndex, bayName, deckId, deckIndex, deckName, defaultBindingFor, isRingMain, usesChannel } from '../sim/behemoth';
 import {
   addonDef,
   ammoMissing,
   applyAction,
   armorMissing,
+  bayModule,
   bayPart,
   bindingOf,
+  builtIn,
   channelsOf,
   damageOf,
   fits,
@@ -29,6 +31,7 @@ import {
   quote,
   shellOf,
   onBoard,
+  ownDrive,
   slotsOf,
   tracksOf,
   trailerDef,
@@ -65,8 +68,13 @@ const CORE_INFO: Record<CoreComponent, [string, string]> = {
   magazine: ['Magazine', 'Holds the hull\'s missiles and shells. Destroyed with rounds in it: it cooks off inside the hull, and every round is lost.'],
 };
 
-const ROLE_NAME: Record<WeaponDef['role'], string> = { main: 'Main', secondary: 'Secondary', missile: 'Missile', auto: 'Auto' };
-const ROLE_BINDING: Record<WeaponDef['role'], Binding> = { main: 'lmb', secondary: 'rmb', missile: 'space', auto: 'auto' };
+/** A core component's name on this hull: the treads go by its drive's ("Legs", "Skirts"). */
+function coreName(chassis: ChassisDef, comp: CoreComponent): string {
+  return comp === 'treads' ? chassis.drive.noun : CORE_INFO[comp][0];
+}
+
+/** The role a weapon plays on each trigger. */
+const ROLE_NAME: Record<Binding, string> = { lmb: 'Main', rmb: 'Secondary', space: 'Missile', auto: 'Auto' };
 const KEY_BINDING_NAME: Record<Binding, string> = { lmb: 'LMB', rmb: 'RMB', space: 'SPC', auto: 'Auto' };
 const PAD_BINDING_NAME: Record<Binding, string> = { lmb: 'RT', rmb: 'LT', space: 'RB', auto: 'Auto' };
 
@@ -75,11 +83,15 @@ function bindingName(b: Binding): string {
   return (usingPad() ? PAD_BINDING_NAME : KEY_BINDING_NAME)[b];
 }
 
-/** A weapon's role, with its default trigger: "Main (LMB)". */
-function roleName(role: WeaponDef['role']): string {
-  const b = ROLE_BINDING[role];
-  if (b === 'auto') return ROLE_NAME[role];
-  return `${ROLE_NAME[role]} (${b === 'space' && !usingPad() ? 'Space' : bindingName(b)})`;
+/**
+ * A weapon's role, by its default trigger: "Main (LMB)". In a slot, the slot's default, which can
+ * differ from the weapon's own (the Carrier's island makes an autocannon its main gun, on LMB; a
+ * coax puts an auto weapon on RMB).
+ */
+export function roleName(weapon: WeaponDef, slot?: HardpointSlotDef): string {
+  const b = slot ? defaultBindingFor(weapon, slot) : defaultBinding(weapon);
+  if (b === 'auto') return ROLE_NAME[b];
+  return `${ROLE_NAME[b]} (${b === 'space' && !usingPad() ? 'Space' : bindingName(b)})`;
 }
 
 export class DepotScene extends Phaser.Scene {
@@ -218,7 +230,7 @@ export class DepotScene extends Phaser.Scene {
     // After an install the stock item is gone; follow it onto the Behemoth.
     if (action.kind === 'install') this.selection = { kind: 'part', id: action.slot };
     if (action.kind === 'installAddon') this.selection = { kind: 'part', id: next.depot!.addons[action.stock]!.addon };
-    if (action.kind === 'installModule') this.selection = { kind: 'part', id: `bay${action.bay}` };
+    if (action.kind === 'installModule') this.selection = { kind: 'part', id: typeof action.bay === 'number' ? bayId(action.bay) : action.bay };
     if (action.kind === 'installGrade') this.selection = { kind: 'part', id: this.run.depot!.grades[action.stock]!.component };
     if (action.kind === 'removeAddon') this.selection = null;
     this.confirmLeave = false;
@@ -267,10 +279,7 @@ export class DepotScene extends Phaser.Scene {
       const item = this.run.depot?.grades[sel.index];
       return new Set(item && !item.sold ? [item.component] : []);
     }
-    if (sel?.kind === 'module') {
-      const bays = this.run.behemoth.trailer?.bays ?? [];
-      return new Set(bays.map((_, i) => `bay${i}`));
-    }
+    if (sel?.kind === 'module') return new Set(bayIds(this.run.behemoth));
     if (sel?.kind !== 'stock') return new Set<string>();
     const item = this.run.depot?.stock[sel.index];
     if (!item || item.sold) return new Set();
@@ -479,7 +488,7 @@ export class DepotScene extends Phaser.Scene {
     depot.grades.forEach((item, i) => {
       const g = GRADES[item.component][item.gen];
       const selected = this.selection?.kind === 'grade' && this.selection.index === i;
-      const name = clipText(`${selected ? '> ' : ''}${gradeName(item.gen, CORE_INFO[item.component][0])}`, 25);
+      const name = clipText(`${selected ? '> ' : ''}${gradeName(item.gen, coreName(CHASSIS[this.run.behemoth.chassis], item.component))}`, 25);
       const label = `${name.padEnd(26)}${`+${g.mass}t`.padStart(5)}  upgrade`;
       rows.push({ label, price: DEPOT_GRADES[item.component][item.gen].price, sold: item.sold, onClick: () => this.select({ kind: 'grade', index: i }) });
     });
@@ -534,7 +543,7 @@ export class DepotScene extends Phaser.Scene {
       this.para(
         x,
         y,
-        `Each repair, rearm, install, add-on, or upgrade uses one of the ${DEPOT.actions} depot actions. A repair restores the part fully; treads and armor can be patched partway with what salvage is left. Parts sell for up to ${Math.round(DEPOT.resale * 100)}%. Every part can be upgraded up to ${DEPOT.maxModLevel} times; better core parts turn up for sale. An action you don't use is traded in for ${DEPOT.actionSalvage} salvage, here or when you roll out.`,
+        `Each repair, rearm, install, add-on, or upgrade uses one of the ${DEPOT.actions} depot actions. A repair restores the part fully; ${CHASSIS[this.run.behemoth.chassis].drive.noun.toLowerCase()} and armor can be patched partway with what salvage is left. Parts sell for up to ${Math.round(DEPOT.resale * 100)}%. Every part can be upgraded up to ${DEPOT.maxModLevel} times; better core parts turn up for sale. An action you don't use is traded in for ${DEPOT.actionSalvage} salvage, here or when you roll out.`,
       );
       return;
     }
@@ -556,10 +565,11 @@ export class DepotScene extends Phaser.Scene {
       const item = run.depot?.modules[sel.index];
       if (!item) return;
       const def = TRAILER_MODULES[item.module];
-      y = this.moduleInfo(x, y, def, `${DEPOT_MODULES[item.module].price} salvage`);
+      y = this.moduleInfo(x, y, def, `${DEPOT_MODULES[item.module].price} salvage`, 'sale');
       y += 4;
-      const bays = s.trailer?.bays;
-      if (!bays) {
+      // The deck bays first, then the trailer's.
+      const bays = bayIds(s);
+      if (bays.length === 0) {
         this.para(x, y, 'Needs a trailer to go in.');
         return;
       }
@@ -568,9 +578,10 @@ export class DepotScene extends Phaser.Scene {
         y,
         w,
         'Install in',
-        bays.map((bay, i) => {
-          const name = bayName(i, bays.length);
-          return { label: bay ? `${name} (replaces ${TRAILER_MODULES[bay.module].short})` : `${name} (empty)`, action: { kind: 'installModule', stock: sel.index, bay: i } };
+        bays.map((id) => {
+          const name = bayLabel(s, id);
+          const bay = bayPart(s, id);
+          return { label: bay ? `${name} (replaces ${TRAILER_MODULES[bay.module].short})` : `${name} (empty)`, action: { kind: 'installModule', stock: sel.index, bay: id } };
         }),
       );
       return;
@@ -580,9 +591,9 @@ export class DepotScene extends Phaser.Scene {
       const item = run.depot?.grades[sel.index];
       if (!item) return;
       const g = GRADES[item.component][item.gen];
-      const name = CORE_INFO[item.component][0];
+      const name = coreName(c, item.component);
       y = this.para(x, y, gradeName(item.gen, name), PAL.glow);
-      y = this.para(x, y, g.blurb, PAL.hudText);
+      y = this.para(x, y, gradeBlurb(g, c.drive.kind), PAL.hudText);
       y = this.figures(x, y, [`Core component, +${g.mass} t over Gen 1`, `${DEPOT_GRADES[item.component][item.gen].price} salvage`], 2, '   ');
       const after = fittedChassis({ ...s, grades: { ...s.grades, [item.component]: item.gen }, mods: { ...s.mods, [item.component]: {} } });
       // The treads' grade is every set's: an outboard set's capacity changes with it.
@@ -621,7 +632,8 @@ export class DepotScene extends Phaser.Scene {
       return;
     }
 
-    const id = sel.id;
+    // Any of the hull's own drive sets opens the drive's panel (its grade and upgrades are all of theirs).
+    const id = ownDrive(s).some((d) => d.def.id === sel.id) ? 'treads' : sel.id;
     if (id === 'armor') {
       this.text(x, y, 'Armor', PAL.hudText, { scale: 2 });
       y += 16;
@@ -652,25 +664,32 @@ export class DepotScene extends Phaser.Scene {
 
     if (id in CORE_INFO) {
       const comp = id as CoreComponent;
-      const core = CORE_INFO[comp];
-      const d = damageOf(s, id)!;
+      const name = coreName(c, comp);
       // The name has the panel's width less the grade's corner.
       const gen = this.text(x + w, y + 4, `Gen ${s.grades[comp] ?? 1}`, PAL.glow, { align: 'right' });
-      y = this.para(x, y, core[0], PAL.hudText, 2, { scale: 2, width: w - gen.width - 2 * CHAR_W });
-      y = this.para(x, y, core[1], PAL.hudDim, 5);
+      y = this.para(x, y, name, PAL.hudText, 2, { scale: 2, width: w - gen.width - 2 * CHAR_W });
+      y = this.para(x, y, CORE_INFO[comp][1], PAL.hudDim, 5);
       y = this.figures(x, y, coreStats(c, c, comp), 1);
-      y = this.integrityLine(x, y, 1 - d.missing / d.max);
-      y += 4;
-      y = this.actionButton(x, y, w, `Repair ${core[0].toLowerCase()}`, { kind: 'repair', component: id });
+      const sets = comp === 'treads' ? ownDrive(s) : [];
+      if (sets.length > 1) {
+        // A hull with several drive sets of its own: each is hit and repaired on its own.
+        for (const set of sets) y = this.integrityLine(x, y, set.hp / set.def.hp, set.def.name);
+        y += 4;
+        for (const set of sets) y = this.actionButton(x, y, w, `Repair ${inline(set.def.name)}`, { kind: 'repair', component: set.def.id });
+      } else {
+        const d = damageOf(s, id)!;
+        y = this.integrityLine(x, y, 1 - d.missing / d.max);
+        y += 4;
+        y = this.actionButton(x, y, w, `Repair ${name.toLowerCase()}`, { kind: 'repair', component: id });
+      }
       y = this.modRow(x, y, w, id);
       const grades = (run.depot?.grades ?? []).map((item, i) => ({ item, i })).filter(({ item }) => !item.sold && item.component === comp);
-      this.choices(x, y + 4, w, 'Replace with', grades.map(({ item, i }) => ({ label: gradeName(item.gen, core[0]), action: { kind: 'installGrade', stock: i } })));
+      this.choices(x, y + 4, w, 'Replace with', grades.map(({ item, i }) => ({ label: gradeName(item.gen, name), action: { kind: 'installGrade', stock: i } })));
       return;
     }
 
-    const bay = bayIndex(id);
-    if (bay !== null && s.trailer) {
-      this.bayPanel(x, y, w, bay);
+    if ((bayIndex(id) !== null && s.trailer) || deckIndex(id) !== null) {
+      this.bayPanel(x, y, w, id);
       return;
     }
 
@@ -693,7 +712,8 @@ export class DepotScene extends Phaser.Scene {
       // A tread set takes the upgrades the main treads take; the plow, Harden and the Breaker.
       y = this.modRow(x, y, w, id);
       const scraps = def.kind === 'trailer' && s.trailer?.bays.some((b) => b) ? ' (and modules)' : '';
-      this.actionButton(x, y, w, `Remove ${inline(def.name)}${scraps}`, { kind: 'removeAddon', addon: addon.id });
+      if (builtIn(s, addon.id)) this.para(x, y + 2, 'Built into the hull.', PAL.hudDim);
+      else this.actionButton(x, y, w, `Remove ${inline(def.name)}${scraps}`, { kind: 'removeAddon', addon: addon.id });
       return;
     }
 
@@ -705,7 +725,7 @@ export class DepotScene extends Phaser.Scene {
     if (h.weapon) {
       const weapon = WEAPONS[h.weapon];
       // Stats are for the shell it's loaded with.
-      y = this.weaponInfo(x, y, withShell(weapon, shellOf(s, id)), null);
+      y = this.weaponInfo(x, y, withShell(weapon, shellOf(s, id)), null, slot);
       y = this.integrityLine(x, y, h.hp / slot.hp);
       if (h.ammo !== null && weapon.ammo !== undefined) {
         this.text(x, y, 'Shots', PAL.hudDim);
@@ -725,7 +745,7 @@ export class DepotScene extends Phaser.Scene {
     }
     // The mount's upgrades stay with it whatever weapon it carries.
     y = this.modRow(x, y, w, id);
-    if (addon) {
+    if (addon && !builtIn(s, addon.id)) {
       const loses = h.weapon ? ` (with ${WEAPONS[h.weapon].short.toLowerCase()})` : '';
       y = this.actionButton(x, y, w, `Remove ${ADDONS[addon.id].short.toLowerCase()}${loses}`, { kind: 'removeAddon', addon: addon.id });
     }
@@ -841,23 +861,25 @@ export class DepotScene extends Phaser.Scene {
     bg.on('pointerdown', () => this.time.delayedCall(0, () => this.act(action)));
   }
 
-  /** Weapon name, what it's for, and its role and stats. */
-  private weaponInfo(x: number, y: number, weapon: WeaponDef, sub: string | null): number {
+  /** Weapon name, what it's for, and its role and stats. `slot`: where it's mounted, for its role there; none for one for sale. */
+  private weaponInfo(x: number, y: number, weapon: WeaponDef, sub: string | null, slot?: HardpointSlotDef): number {
     y = this.para(x, y, weapon.name, PAL.glow);
     if (weapon.blurb) y = this.para(x, y, weapon.blurb, PAL.hudText);
-    y = this.para(x, y, `${roleName(weapon.role)}, ${weapon.category}, ${weapon.mass ?? 0} t${sub ? `\n${sub}` : ''}`);
+    y = this.para(x, y, `${roleName(weapon, slot)}, ${weapon.category}, ${weapon.mass ?? 0} t${sub ? `\n${sub}` : ''}`);
     return this.figures(x, y, weaponStats(weapon), 4);
   }
 
-  /** A trailer bay: its module (repair, rearm, take out), or what could go in it. */
-  private bayPanel(x: number, y: number, w: number, bay: number): void {
+  /** A bay (a trailer's or a deck bay, by component id): its module (repair, rearm, take out), or what could go in it. */
+  private bayPanel(x: number, y: number, w: number, id: string): void {
     const s = this.run.behemoth;
-    const id = `bay${bay}`;
     const part = bayPart(s, id);
-    y = this.para(x, y, bayName(bay, s.trailer?.bays.length), PAL.hudText, 2, { scale: 2 });
+    y = this.para(x, y, bayLabel(s, id), PAL.hudText, 2, { scale: 2 });
+    const k = deckIndex(id);
+    const hangar = k === null ? undefined : CHASSIS[s.chassis].deckBays?.[k]?.hangar;
+    if (hangar) y = this.para(x, y, `Hangar: a drone bay here flies ${hangar.drones} drones.`, PAL.hudDim, 4);
     if (part) {
-      const def = TRAILER_MODULES[part.module];
-      y = this.moduleInfo(x, y, def, null);
+      const def = bayModule(s, id)!;
+      y = this.moduleInfo(x, y, def, null, k === null ? 'trailer' : 'deck');
       const d = damageOf(s, id);
       if (d) y = this.integrityLine(x, y, 1 - d.missing / d.max);
       const pod = s.hardpoints.find((h) => h.slot === id);
@@ -887,21 +909,26 @@ export class DepotScene extends Phaser.Scene {
         // A hunter bay's rearm replaces its drones and refills its magazines together.
         y = this.actionButton(x, y, w, isDroneBay(def) && def.kind !== 'hunters' ? 'Replace drones' : 'Rearm', { kind: 'rearm', slot: id });
       }
-      y = this.actionButton(x, y, w, `Take out ${def.short.toLowerCase()}`, { kind: 'removeModule', bay });
+      y = this.actionButton(x, y, w, `Take out ${def.short.toLowerCase()}`, { kind: 'removeModule', bay: id });
     } else {
       y = this.para(x, y, 'Empty. A module for sale goes in here.', PAL.hudDim, 5);
     }
     const modules = this.run.depot?.modules ?? [];
     const options = modules.map((item, i) => ({ item, i })).filter(({ item }) => !item.sold);
-    this.choices(x, y + 4, w, 'Install', options.map(({ item, i }) => ({ label: TRAILER_MODULES[item.module].name, action: { kind: 'installModule', stock: i, bay } })));
+    this.choices(x, y + 4, w, 'Install', options.map(({ item, i }) => ({ label: TRAILER_MODULES[item.module].name, action: { kind: 'installModule', stock: i, bay: id } })));
   }
 
-  /** Module name (unless the panel's title already says it), what it's for, and what it does. */
-  private moduleInfo(x: number, y: number, def: ModuleDef, sub: string | null): number {
+  /** Module name, what it's for, and what it does: in a trailer bay, in a deck bay, or for sale (to go in either). */
+  private moduleInfo(x: number, y: number, def: ModuleDef, sub: string | null, where: 'trailer' | 'deck' | 'sale'): number {
+    const c = CHASSIS[this.run.behemoth.chassis];
     y = this.para(x, y, def.name, PAL.glow);
-    y = this.para(x, y, def.blurb, PAL.hudText);
-    y = this.figures(x, y, [`Trailer module, ${def.mass} t`, sub ?? ''], 2, '   ');
-    return this.figures(x, y, moduleStats(def), 4);
+    y = this.para(x, y, moduleBlurb(def, c.drive.kind), PAL.hudText);
+    // On a hull with deck bays a module isn't the trailer's alone.
+    const trailer = where === 'trailer' || (where === 'sale' && !c.deckBays?.length);
+    y = this.figures(x, y, [`${trailer ? 'Trailer module' : 'Module'}, ${def.mass} t`, sub ?? ''], 2, '   ');
+    // For sale, what a hangar deck bay would fly too.
+    const hangar = where === 'sale' ? Math.max(0, ...(c.deckBays ?? []).map((d) => d.hangar?.drones ?? 0)) : 0;
+    return this.figures(x, y, moduleStats(def, c.drive.kind, hangar), 4);
   }
 
   /** Add-on name (unless the panel's title already says it), what it's for, and what it does. */
@@ -909,7 +936,7 @@ export class DepotScene extends Phaser.Scene {
     if (named) y = this.para(x, y, def.name, PAL.glow);
     y = this.para(x, y, def.blurb, PAL.hudText);
     y = this.figures(x, y, [`Add-on, ${def.mass} t`, sub ?? ''], 2, '   ');
-    return this.figures(x, y, addonStats(def, CHASSIS[this.run.behemoth.chassis].addonMounts[def.id]?.hardpoint), 4);
+    return this.figures(x, y, addonStats(def, CHASSIS[this.run.behemoth.chassis]), 4);
   }
 
   private integrityLine(x: number, y: number, f: number, label = 'Integrity'): number {
@@ -974,13 +1001,17 @@ function coreStats(now: ChassisDef, next: ChassisDef, comp: CoreComponent): stri
       return [`channels ${n(now.fireControl.channels, next.fireControl.channels)}`, `spread ${pct(now.fireControl.spread, next.fireControl.spread)}`, hp(now.fireControl.hp, next.fireControl.hp)];
     case 'magazine':
       return [`cook-off ${pct(now.magazine.cookOff, next.magazine.cookOff)}`, hp(now.magazine.hp, next.magazine.hp)];
-    case 'treads':
-      return [`capacity ${n(now.massCapacity, next.massCapacity, 't')}`, hp(now.treadHp, next.treadHp)];
+    case 'treads': {
+      // Over every one of the hull's own drive sets.
+      const sum = (c: ChassisDef, f: (d: DriveSetDef) => number) => c.drive.sets.reduce((t, d) => t + f(d), 0);
+      return [`capacity ${n(sum(now, (d) => d.capacity), sum(next, (d) => d.capacity), 't')}`, hp(sum(now, (d) => d.hp), sum(next, (d) => d.hp))];
+    }
   }
 }
 
 /** What an add-on does, a figure each. */
-function addonStats(def: AddonDef, slot: HardpointSlotDef | undefined): string[] {
+function addonStats(def: AddonDef, c: ChassisDef): string[] {
+  const slot = c.addonMounts[def.id]?.hardpoint;
   switch (def.kind) {
     case 'plow':
       return [`Takes ${def.hp} ram damage (not fire)`, `ram ${Math.round(def.ram * 100)}%`, ...(def.breaksRock ? ['crushes rock'] : [])];
@@ -997,8 +1028,23 @@ function addonStats(def: AddonDef, slot: HardpointSlotDef | undefined): string[]
   }
 }
 
-/** What a module does, a figure each. */
-function moduleStats(def: ModuleDef): string[] {
+/** Every bay a module can go in, by component id: the hull's deck bays, then the trailer's in tow. */
+function bayIds(s: BehemothSnapshot): string[] {
+  return [...(CHASSIS[s.chassis].deckBays ?? []).map((_, i) => deckId(i)), ...(s.trailer?.bays ?? []).map((_, i) => bayId(i))];
+}
+
+/** A bay's name: "Deck bay 1", or the trailer's "Front bay", "Rear bay", ... */
+function bayLabel(s: BehemothSnapshot, id: string): string {
+  const k = deckIndex(id);
+  return k !== null ? deckName(k) : bayName(bayIndex(id) ?? 0, s.trailer?.bays.length);
+}
+
+/** A drive's own word for one of its sets, inside a figure ("tread hp"). */
+const DRIVE_WORD: Record<DriveKind, string> = { treads: 'tread', legs: 'leg', skirts: 'skirt' };
+
+/** What a module does, a figure each; a drone bay's count in a hangar too, if one flies more (`hangar`). */
+function moduleStats(def: ModuleDef, drive: DriveKind, hangar: number): string[] {
+  const drones = isDroneBay(def) ? (hangar > def.drones ? `${def.drones} drones, ${hangar} in a hangar` : `${def.drones} drones`) : '';
   switch (def.kind) {
     case 'pod': {
       const w = WEAPONS[def.weapon];
@@ -1011,11 +1057,11 @@ function moduleStats(def: ModuleDef): string[] {
     case 'generator':
       return [`+${def.output} power/s`, `+${def.capacitor} capacitor`];
     case 'drones':
-      return [`${def.drones} drones`, `${def.pool} tread hp a battle`, `-${def.power} power/s each`];
+      return [drones, `${def.pool} ${DRIVE_WORD[drive]} hp a battle`, `-${def.power} power/s each`];
     case 'sentinels':
-      return [`${def.drones} drones`, 'shoot down missiles and shells', `-${def.power} power/s each`];
+      return [drones, 'shoot down missiles and shells', `-${def.power} power/s each`];
     case 'hunters':
-      return [`${def.drones} drones`, `${def.magazines} magazines`, `-${def.power} power/s each`];
+      return [drones, `${def.magazines} magazines`, `-${def.power} power/s each`];
   }
 }
 
@@ -1024,11 +1070,16 @@ function inline(name: string): string {
   return name.replace(/^\S+/, (w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase())).replace(/ \S+/g, (w) => w.toLowerCase());
 }
 
-function mountDesc(slot: HardpointSlotDef): string {
-  // A ring's main slot takes an L gun; any other slot on it is a coax.
-  if (slot.ring !== undefined) return slot.size === 'L' ? 'turret, fires all round' : 'coax, fires where the turret points';
+/** Where a mount fires, in words. */
+export function mountDesc(slot: HardpointSlotDef): string {
+  // A ring's main slot is a turret whatever its size (the Carrier's island), as a second L gun on it
+  // is; any other slot on a ring is a coax.
+  if (slot.ring !== undefined) return slot.size === 'L' || isRingMain(slot) ? 'turret, fires all round' : 'coax, fires where the turret points';
   if (slot.arc.half >= 180) return 'fires all round';
-  if (slot.position === 'front') return `fires forward (+-${slot.arc.half} deg)`;
+  const { center, half } = slot.arc;
+  if (slot.position === 'front' && center === 0) return `fires forward (+-${half} deg)`;
+  // A one-sided arc (the Lance's bow and shoulders): from dead ahead out to its own side (+y is right).
+  if (slot.position === 'front') return `fires ahead and out to the ${center < 0 ? 'left' : 'right'} (${Math.max(0, Math.abs(center) - half)} to ${Math.abs(center) + half} deg)`;
   return `fires to the ${slot.position}`;
 }
 

@@ -3,6 +3,7 @@ import { conditionSpread, markFlash } from './conditions';
 import { sealed, type Enemy } from './entities';
 import { igniteAt, ignitesOf } from './fire';
 import { damageEnemy } from './projectiles';
+import { legged } from './strider';
 import { mineAt, triggerMine } from './trailer';
 import type { World } from './world';
 
@@ -42,15 +43,16 @@ export function shootArc(w: World, weapon: WeaponDef, x: number, y: number, angl
       first = e;
     }
   }
-  // Cover or a mine before it takes the bolt.
+  // Cover or a mine before it takes the bolt (a tall hull's bolt passes low cover, SPEC §5.5).
   const points: { x: number; y: number }[] = [{ x, y }];
+  const over = legged(w.behemoth);
   let hit = false;
   for (let d = 0; d < reach; d += STEP) {
     const px = x + dx * d;
     const py = y + dy * d;
     const mine = mineAt(w, px, py);
     if (mine) triggerMine(mine);
-    if (mine || w.terrain.blocksShotAt(px, py)) {
+    if (mine || w.terrain.blocksShotAt(px, py, over)) {
       const ts = w.terrain.tileSize;
       if (!mine) w.terrain.damage(Math.floor(px / ts), Math.floor(py / ts), spec.tileDamage, w.events);
       if (!mine) igniteAt(w, px, py, ignitesOf(spec));

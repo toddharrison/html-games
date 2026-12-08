@@ -49,7 +49,7 @@ The screen a run ends on: won (Directive complete), failed, or destroyed. Verdic
 - **Limits:** the lower half is empty (room for a cutaway of the Behemoth as it ended, SPEC §4.1's side-on view).
 
 ## Run save
-`M2` · `34a2e0a` (v1) → `18f3b7b` (v4) → `e49aca3` (v5) → `be2d0d4` (v6, v7) → `2764b71` (v8) → `5383dc3` (v9, v10, M3) → `3471074` (v11) → `75a116f` (v12) → `7dfa568` (v13) → `54e56de` (v14) → `8ac5248` (v15) · `playtest: approved` · SPEC §2
+`M2` · `34a2e0a` (v1) → `18f3b7b` (v4) → `e49aca3` (v5) → `be2d0d4` (v6, v7) → `2764b71` (v8) → `5383dc3` (v9, v10, M3) → `3471074` (v11) → `75a116f` (v12) → `7dfa568` (v13) → `54e56de` (v14) → `8ac5248` (v15) → `uncommitted` (v17) · `playtest: approved` · SPEC §2
 `src/save/runSave.ts`: versioned JSON in localStorage, structural validation, `StorageLike` for tests. Older versions migrate forward.
 
 | Version | Added |
@@ -69,6 +69,7 @@ The screen a run ends on: won (Directive complete), failed, or destroyed. Verdic
 | v13 | One front Plate mod (`armor.front`) and the treads' `load` track. `fromV12` merges `armor.frontLeft`/`armor.frontRight` Plate levels into `armor.front` at the higher one (no refund) |
 | v14 | `RunState.sighted` (unit kinds seen so far in the run, for once-a-run callouts). `fromV13` starts it empty; `isRun` rejects an unknown unit id |
 | v15 | `RunState.difficulty` (`easy`, `normal`, `hard`). `fromV14` makes an older run Hard (what it was being played at); `isRun` rejects an unknown id |
+| v17 | Hulls (FEATURES §14 "Hull model"): `BehemothSnapshot.drive?: number[]`, the integrity of the chassis' own drive sets after the first (legs, skirt sections), written only for a hull with more than one; missing = whole. `fromV16` changes nothing (every older save is a Class II, one set); `isRun` rejects a `drive` that isn't a list of numbers. Since, without a version of its own: `BehemothSnapshot.deck?: (BaySnapshot \| null)[]`, the hull's deck bays (FEATURES §11 "Deck bays"), written for a hull that has any; missing = every deck bay empty (a hull's starting modules only come with a new run); `isRun` rejects one that isn't a list of empty or known-module bays |
 
 ## Score list
 `M3` · `7dfa568` · `playtest: approved` · SPEC §10, §15 "Feedback batch (Nov 22, 2026)"

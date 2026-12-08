@@ -1,5 +1,5 @@
 import type { AddonDef } from '../content/addons';
-import { ARMOR_ARCS, type AddonMount, type ChassisDef, type CoreComponent, type HardpointSlotDef, type TurretDef } from '../content/chassis';
+import { ARMOR_ARCS, type AddonMount, type ChassisDef, type CoreComponent, type DriveSetDef, type HardpointSlotDef, type TurretDef } from '../content/chassis';
 import { armorPart, GRADES, TRACKS, type TrackId, type Upgrades } from '../content/upgrades';
 
 /**
@@ -32,7 +32,10 @@ export function upgradeMass(u: Upgrades): number {
   return mass;
 }
 
-/** The chassis with its upgrades applied. With none, the chassis itself. */
+/**
+ * The chassis with its upgrades applied. With none, the chassis itself. The treads' grade, Harden,
+ * and Load go on every one of the chassis' own drive sets (as the grade does on add-on sets).
+ */
 export function fitChassis(base: ChassisDef, u: Upgrades): ChassisDef {
   if (Object.keys(u.grades).length === 0 && Object.keys(u.mods).length === 0) return base;
   const grade = (c: CoreComponent) => {
@@ -54,6 +57,12 @@ export function fitChassis(base: ChassisDef, u: Upgrades): ChassisDef {
     return out;
   };
   const ring = (def: TurretDef): TurretDef => ({ ...def, traverseDegPerSec: def.traverseDegPerSec * modScale(u, def.slot, 'traverse') });
+  const drive = (def: DriveSetDef): DriveSetDef => ({
+    ...def,
+    hp: hp('treads', def.hp),
+    capacity: Math.round(def.capacity * (t?.capacity ?? 1) * modScale(u, 'treads', 'load')),
+  });
+  const sets = base.drive.sets.map(drive);
   const mount = (def: AddonMount): AddonMount => ({
     ...def,
     ...(def.hardpoint ? { hardpoint: slot(def.hardpoint) } : {}),
@@ -62,8 +71,9 @@ export function fitChassis(base: ChassisDef, u: Upgrades): ChassisDef {
 
   return {
     ...base,
-    treadHp: hp('treads', base.treadHp),
-    massCapacity: Math.round(base.massCapacity * (t?.capacity ?? 1) * modScale(u, 'treads', 'load')),
+    drive: { ...base.drive, sets },
+    treadHp: sets[0]!.hp,
+    massCapacity: sets[0]!.capacity,
     sensorsHp: hp('sensors', base.sensorsHp),
     revealRadius: base.revealRadius * (s?.reveal ?? 1),
     sensorReach: (base.sensorReach ?? 1) * (s?.reach ?? 1),

@@ -18,7 +18,7 @@ The spec is split into files by topic in [spec/](spec/), so a session reads only
 | 4.5, 4.6 | [spec/04-terrain.md](spec/04-terrain.md) | Destructible terrain, biomes, terrain features, the ground's looks |
 | 4.6 | [spec/04-towns.md](spec/04-towns.md) | Settlements, roads, the city, civilian traffic, line of fire through towns |
 | 4.6 | [spec/04-conditions.md](spec/04-conditions.md) | Conditions: night, storms, lightning |
-| 5 | [spec/05-behemoth.md](spec/05-behemoth.md) | Components, tread recovery, the reactor, the magazine (5.1), hardpoints and bindings (5.2), mass (5.3), power (5.4), growth (5.5), upgrades (5.6) |
+| 5 | [spec/05-behemoth.md](spec/05-behemoth.md) | Components, tread recovery, the reactor, the magazine (5.1), hardpoints and bindings (5.2), mass (5.3), power (5.4), growth and the six hulls (5.5), upgrades (5.6) |
 | 6 | [spec/06-weapons.md](spec/06-weapons.md) | The weapon table, modifiers (6.1), main-gun shells (6.2), fire (6.3) |
 | 7–7.3 | [spec/07-enemies.md](spec/07-enemies.md) | The roster, enemy Behemoths (7.1), doctrines and elites (7.2), armored trains (7.3) |
 | 7.4 | [spec/07-biome-units.md](spec/07-biome-units.md) | Each biome's own unit |
@@ -30,13 +30,13 @@ The spec is split into files by topic in [spec/](spec/), so a session reads only
 | 12 | [spec/12-architecture.md](spec/12-architecture.md) | Architecture sketch |
 | 13, 14 | [spec/13-milestones.md](spec/13-milestones.md) | Milestones, content targets (13.1), out of scope for v1 (14) |
 | 15 | [spec/15-decisions-foundations.md](spec/15-decisions-foundations.md) | Decisions: platform, camera, controls, art, power, target classes, difficulty, run length, the playtest batches |
-| 15 | [spec/15-decisions-hull.md](spec/15-decisions-hull.md) | Decisions: the Behemoth (deflection, last stand, mass, add-ons, trailer, drones, turrets, steering, upgrades, plows, wrecked treads) |
+| 15 | [spec/15-decisions-hull.md](spec/15-decisions-hull.md) | Decisions: the Behemoth (deflection, last stand, mass, add-ons, trailer, drones, turrets, steering, upgrades, plows, wrecked treads, hulls) |
 | 15 | [spec/15-decisions-weapons.md](spec/15-decisions-weapons.md) | Decisions: weapons (energy, tank staples, new and heavy weapons, fire, the EMP, heavy refits, the balance pass) |
 | 15 | [spec/15-decisions-enemies.md](spec/15-decisions-enemies.md) | Decisions: enemies (concealment, cover, artillery, the siege tank, biome units, the Chase convoy, the AI) |
 | 15 | [spec/15-decisions-world.md](spec/15-decisions-world.md) | Decisions: the battlefield (rivers, biomes, looks, settlements, cities, conditions, lightning) |
 | 15 | [spec/15-decisions-run.md](spec/15-decisions-run.md) | Decisions: the run (run loop, depot, sector map, encounters, callsigns, modes, Directives, discoveries) |
 | 15 | [spec/15-decisions-sound.md](spec/15-decisions-sound.md) | Decisions: sound and music |
-| 16 | [spec/16-questions.md](spec/16-questions.md) | Open questions, numbered (next: Q57) |
+| 16 | [spec/16-questions.md](spec/16-questions.md) | Open questions, numbered (next: Q58) |
 | 17 | [spec/17-ideas.md](spec/17-ideas.md) | Ideas to discuss, not planned |
 
 ### The armored train (§T, a draft apart from the chapters until the user signs it off)

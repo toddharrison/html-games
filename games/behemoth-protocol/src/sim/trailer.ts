@@ -1,6 +1,7 @@
 import { FIRE, TRAILER_MINE } from '../content/tuning';
 import {
   applyHit,
+  baySites,
   damageComponent,
   hitArc,
   hitched,
@@ -28,20 +29,23 @@ import type { World } from './world';
  * spare ammo forward, and goes up when it's wrecked. Jettisoned, it lies in the track as a mine.
  */
 
-/** Tow, bunkers, jettison, and the cook-off of a wrecked trailer. Runs after the hull has moved. */
+/**
+ * Tow, bunkers (the trailer's and the deck bays'), jettison, and the cook-off of a wrecked trailer.
+ * Runs after the hull has moved.
+ */
 export function stepTrailer(w: World, cmd: PlayerCommand, dt: number): void {
   const b = w.behemoth;
+  if (b.destroyed) return;
   const t = hitched(b);
-  if (!t || b.destroyed) return;
-  // The trailer swings in behind the tow bar's pivot: it heads toward where that is now.
-  const p = towPoint(b);
-  placeTrailer(b, Math.atan2(p.y - t.y, p.x - t.x));
-  if (t.frame.hp <= 0) {
-    wreckTrailer(w);
-    return;
+  if (t) {
+    // The trailer swings in behind the tow bar's pivot: it heads toward where that is now.
+    const p = towPoint(b);
+    placeTrailer(b, Math.atan2(p.y - t.y, p.x - t.x));
+    if (t.frame.hp <= 0) wreckTrailer(w);
   }
-  stepBunkers(b, t, dt, w.events);
-  stepJettison(w, t, cmd.jettison && w.extractedAt === null && b.reactorFuse === null, dt);
+  stepBunkers(b, dt, w.events);
+  const towed = hitched(b);
+  if (towed) stepJettison(w, towed, cmd.jettison && w.extractedAt === null && b.reactorFuse === null, dt);
 }
 
 /**
@@ -166,12 +170,19 @@ function stepJettison(w: World, t: TrailerState, held: boolean, dt: number): voi
   w.events.push({ type: 'trailerLost', how: 'jettisoned', mine: mine.id });
 }
 
+/** The modules in bays that work now: a hitched trailer's and the deck bays'. */
+function workingBays(b: BehemothState): BayState[] {
+  return baySites(b).flatMap((site) => (site.live && site.bay ? [site.bay] : []));
+}
+
 /**
- * Bunkers refill munitions weapons that run dry, one full load at a time after a short transfer.
- * Two bunkers never feed the same weapon.
+ * Bunkers (on the trailer or in a deck bay) refill munitions weapons that run dry, one full load at
+ * a time after a short transfer. Two bunkers never feed the same weapon, and none feeds a pod on a
+ * trailer that's gone.
  */
-function stepBunkers(b: BehemothState, t: TrailerState, dt: number, events: SimEvent[]): void {
-  for (const bay of t.bays) {
+function stepBunkers(b: BehemothState, dt: number, events: SimEvent[]): void {
+  const bays = workingBays(b);
+  for (const bay of bays) {
     if (!bay || bay.def.kind !== 'bunker') continue;
     if (bay.integrity.hp <= 0) {
       bay.feeding = null;
@@ -193,15 +204,16 @@ function stepBunkers(b: BehemothState, t: TrailerState, dt: number, events: SimE
       continue;
     }
     if (bay.loads <= 0) continue;
-    const fed = new Set(t.bays.flatMap((o) => (o?.feeding ? [o.feeding.slot] : [])));
-    const dry = b.hardpoints.find((h) => h.weapon?.ammo !== undefined && h.ammo === 0 && h.integrity.hp > 0 && !fed.has(h.slot.id));
+    const fed = new Set(bays.flatMap((o) => (o.feeding ? [o.feeding.slot] : [])));
+    const towed = hitched(b) !== null;
+    const dry = b.hardpoints.find((h) => h.weapon?.ammo !== undefined && h.ammo === 0 && h.integrity.hp > 0 && !fed.has(h.slot.id) && (towed || h.slot.position !== 'trailer'));
     if (dry) bay.feeding = { slot: dry.slot.id, timer: bay.def.reload };
   }
 }
 
 /** Seconds left on a bunker's transfer into this slot, or null if none is on its way. */
 export function feedingInto(b: BehemothState, slot: string): number | null {
-  for (const bay of hitched(b)?.bays ?? []) if (bay?.feeding?.slot === slot) return bay.feeding.timer;
+  for (const bay of workingBays(b)) if (bay.feeding?.slot === slot) return bay.feeding.timer;
   return null;
 }
 

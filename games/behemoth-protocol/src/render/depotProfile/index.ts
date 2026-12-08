@@ -1,12 +1,13 @@
 import type Phaser from 'phaser';
 import type { AddonId } from '../../content/addons';
-import { moduleMagazines, TRAILER_MODULES } from '../../content/trailer';
+import { moduleMagazines } from '../../content/trailer';
 import { WEAPONS } from '../../content/weapons';
-import { bayIndex } from '../../sim/behemoth';
-import { addonDef, fittedChassis, trailerDef } from '../../sim/depot';
+import { bayIndex, deckId, deckIndex } from '../../sim/behemoth';
+import { addonDef, bayModule, bayPart, fittedChassis, trailerDef } from '../../sim/depot';
 import type { BehemothSnapshot } from '../../sim/run';
-import { dome, drawEmpty, drawModule, drawWeapon } from './kit';
-import { layoutOf, trailerLayout, type Piece, type Pt } from './layout';
+import { hullArt } from '../hulls';
+import { belt, dome, drawEmpty, drawModule, drawWeapon } from './kit';
+import { trailerLayout, type Piece, type Pt } from './layout';
 import { insidePolygon, Mask, type Box } from './raster';
 import { DIAG, levelOf, Pen, TONES, type Level } from './style';
 
@@ -30,13 +31,17 @@ import { DIAG, levelOf, Pen, TONES, type Level } from './style';
  * outlines on their axes. Grade pips (Gen 2, 3) sit over a core part's top-right corner (the
  * treads': on the belt by the front). It redraws every frame.
  *
- * Files: index.ts (the drawing), layout.ts (where each piece hangs, its socket and axis), kit.ts
- * (weapons and modules), style.ts (colors, the pen), raster.ts (whole-pixel shapes, cached). It draws
- * with Phaser's Graphics through a type-only import, so it runs in node tests against a stand-in.
+ * Files: index.ts (the drawing), layout.ts (the shape of a hull's layout; the trailer's row), kit.ts
+ * (weapons, modules, tread belts), style.ts (colors, the pen), raster.ts (whole-pixel shapes,
+ * cached). Each hull's layout (where each piece hangs, its socket and axis) and any piece it draws
+ * itself (legs, skirts, a hatch) are its art's, render/hulls/<hull>.ts (`HullArt.profile`). It
+ * draws with Phaser's Graphics through a type-only import, so it runs in node tests against a
+ * stand-in.
  *
- * Gotcha: a new mount, core part, or add-on needs a piece in layout.ts placed clear of the others
- * (tests/render/depotProfile.test.ts checks nothing overlaps, and that every part the depot needs
- * is offered), or it isn't drawn or clickable.
+ * Gotcha: a new mount, core part, or add-on needs a piece in each hull's layout placed clear of the
+ * others (tests/render/depotProfile.test.ts checks nothing overlaps, for every hull, and that every
+ * part the depot needs is offered), or it isn't drawn or clickable. A piece the profile doesn't know
+ * is drawn only if the hull's `profile.pieces` draws it.
  */
 
 /** Where the depot puts the profile's origin on the screen. */
@@ -49,7 +54,7 @@ export const PROFILE_ORIGIN = { x: 62, y: 30 } as const;
  */
 export const PROFILE_BOX: Box = { x: -56, y: 16, w: 350, h: 152 };
 
-/** A clickable part: a core component, a hardpoint slot id, an add-on id, or a trailer bay id (`bay<i>`). */
+/** A clickable part: a core component, a hardpoint slot id, an add-on id, a trailer bay id (`bay<i>`), or a deck bay id (`deck<i>`). */
 export interface ProfilePart {
   id: string;
   box: Box;
@@ -80,8 +85,9 @@ export interface ProfileLabel {
 export interface ProfileDrawing {
   /**
    * The clickable parts: core components (`treads`, `reactor`, …), hardpoint slot ids, add-on ids
-   * (the trailer's frame by its add-on's id), and `bay<i>` for trailer bays. Every part the
-   * Behemoth has is here, and no two overlap.
+   * (the trailer's frame by its add-on's id), `bay<i>` for trailer bays, and `deck<i>` for the
+   * hull's deck bays (full or empty, where the hull's layout places them). Every part the Behemoth
+   * has is here, and no two overlap.
    */
   parts: ProfilePart[];
   labels: ProfileLabel[];
@@ -94,7 +100,7 @@ type Core = 'reactor' | 'sensors' | 'fireControl' | 'magazine';
 
 /** Draws the profile into `g` (cleared by the scene) with its origin at (ox, oy). */
 export function drawProfile(g: Phaser.GameObjects.Graphics, s: BehemothSnapshot, ox: number, oy: number, f: ProfileFrame): ProfileDrawing {
-  const L = layoutOf(s.chassis);
+  const { layout: L, pieces: drawn = {} } = hullArt(s.chassis).profile;
   const c = fittedChassis(s);
   const pen = new Pen(g, ox, oy);
   const time = f.time;
@@ -122,9 +128,19 @@ export function drawProfile(g: Phaser.GameObjects.Graphics, s: BehemothSnapshot,
     magazine: levelOf(s.magazine / c.magazine.hp),
   };
   const pieces: { id: string; p: Piece }[] = [];
-  for (const id of ['reactor', 'magazine', 'sensors', 'fireControl'] as const) pieces.push({ id, p: L.pieces[id]! });
-  for (const h of s.hardpoints) if (L.pieces[h.slot]) pieces.push({ id: h.slot, p: L.pieces[h.slot]! });
-  for (const id of ['blowoutPanels', 'ecmSuite', 'ramPlow'] as const) if (has(id)) pieces.push({ id, p: L.pieces[id]! });
+  const add = (id: string) => {
+    const p = L.pieces[id];
+    if (p) pieces.push({ id, p });
+  };
+  for (const id of ['reactor', 'magazine', 'sensors', 'fireControl'] as const) add(id);
+  for (const h of s.hardpoints) add(h.slot);
+  for (const id of ['blowoutPanels', 'ecmSuite', 'ramPlow'] as const) if (has(id)) add(id);
+  // The deck bays, full or empty (a pod's is in already, as a hardpoint).
+  (c.deckBays ?? []).forEach((_, i) => {
+    if (!s.hardpoints.some((h) => h.slot === deckId(i))) add(deckId(i));
+  });
+  // The pieces the hull draws itself, where it has them (in place of the belts too).
+  for (const [id, art] of Object.entries(drawn)) if (art.has(s) && !pieces.some((q) => q.id === id)) add(id);
   /** Where a piece is drawn: out along its axis when picked. */
   const placed = (id: string, p: Piece): Box => {
     const k = f.selected === id ? (p.slide ?? 4) : 0;
@@ -144,24 +160,14 @@ export function drawProfile(g: Phaser.GameObjects.Graphics, s: BehemothSnapshot,
     own(tdef.id, pen.part(new Mask().poly(chamfer(T.bed, 3)), frame, time));
     // The rear plate is the trailer's armor.
     pen.part(new Mask().rect(T.bed.x - 2, T.bed.y - 1, 3, T.bed.h + 1), levelOf(s.trailer.armor / tdef.armor), time);
-    s.trailer.bays.forEach((bay, i) => {
+    s.trailer.bays.forEach((_, i) => {
       const at = T.bays[i];
       if (!at) return;
       const id = `bay${i}`;
       const box = f.selected === id ? { ...at.box, y: at.box.y - 3 } : at.box;
       socket(pen, at.socket, false);
       pen.dashLine(at.axis[0][0], box.y + box.h + 1, at.axis[1][0], at.axis[1][1], DIAG.leader, 0);
-      if (bay) {
-        const def = TRAILER_MODULES[bay.module];
-        const pod = s.hardpoints.find((h) => h.slot === id);
-        const hp = bay.hp ?? pod?.hp ?? 0;
-        const rounds = pod?.weapon ? WEAPONS[pod.weapon].ammo : undefined;
-        const mags = moduleMagazines(def);
-        const left = mags !== null ? (bay.magazines ?? mags) / mags : rounds ? (pod!.ammo ?? 0) / rounds : 1;
-        own(id, drawModule(pen, def, box, levelOf(hp / def.hp), left, bay.loads ?? 0, time));
-      } else {
-        own(id, drawEmpty(pen, box));
-      }
+      own(id, drawBay(pen, s, id, box, time));
       rigs.set(id, { socket: at.socket, hidden: false, axis: [[at.axis[0][0], box.y + box.h + 1], at.axis[1]], box });
       parts.push({ id, box });
     });
@@ -202,8 +208,8 @@ export function drawProfile(g: Phaser.GameObjects.Graphics, s: BehemothSnapshot,
   }
 
   // The running gear, dropped below: the treads on axes up to the hull, the outboard set below them.
-  {
-    const p = L.pieces.treads!;
+  if (L.pieces.treads && !drawn.treads) {
+    const p = L.pieces.treads;
     const box = placed('treads', p);
     for (const x of L.treadAxes) pen.dashLine(x, box.y - 1, x, p.socket.y + 1, DIAG.leader);
     own('treads', belt(pen, box, levelOf(s.treads / c.treadHp), time));
@@ -211,8 +217,8 @@ export function drawProfile(g: Phaser.GameObjects.Graphics, s: BehemothSnapshot,
     rigs.set('treads', { socket: p.socket, hidden: false, axis: null, box });
     parts.push({ id: 'treads', box });
   }
-  if (has('outerTreads')) {
-    const p = L.pieces.outerTreads!;
+  if (has('outerTreads') && L.pieces.outerTreads && !drawn.outerTreads) {
+    const p = L.pieces.outerTreads;
     const box = placed('outerTreads', p);
     for (const x of [box.x + 6, box.x + box.w - 7]) pen.dashLine(x, box.y - 1, x, p.socket.y, DIAG.leader);
     own('outerTreads', belt(pen, box, plate('outerTreads'), time));
@@ -234,6 +240,15 @@ export function drawProfile(g: Phaser.GameObjects.Graphics, s: BehemothSnapshot,
         align: p.tag.align,
         color: lv === null ? DIAG.tag : lv === 'destroyed' ? '#7d8a95' : TONES[lv].line,
       });
+    }
+    const art = drawn[id];
+    if (art) {
+      own(id, art.draw(pen, s, box, time));
+      continue;
+    }
+    if (deckIndex(id) !== null) {
+      own(id, drawBay(pen, s, id, box, time));
+      continue;
     }
     const h = s.hardpoints.find((q) => q.slot === id);
     if (h) {
@@ -287,6 +302,19 @@ export function drawProfile(g: Phaser.GameObjects.Graphics, s: BehemothSnapshot,
   return { parts, labels };
 }
 
+/** A bay's module in its state (its integrity, what's left in it, its drones), or the empty bay. Any bay, by component id. */
+function drawBay(pen: Pen, s: BehemothSnapshot, id: string, box: Box, time: number): Mask {
+  const def = bayModule(s, id);
+  if (!def) return drawEmpty(pen, box);
+  const bay = bayPart(s, id);
+  const pod = s.hardpoints.find((h) => h.slot === id);
+  const hp = bay?.hp ?? pod?.hp ?? 0;
+  const rounds = pod?.weapon ? WEAPONS[pod.weapon].ammo : undefined;
+  const mags = moduleMagazines(def);
+  const left = mags !== null ? (bay?.magazines ?? mags) / mags : rounds ? (pod!.ammo ?? 0) / rounds : 1;
+  return drawModule(pen, def, box, levelOf(hp / def.hp), left, bay?.loads ?? 0, time);
+}
+
 /** A box grown by `m` on every side. */
 function grow(b: Box, m: number): Box {
   return { x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m };
@@ -334,7 +362,7 @@ function drawCore(pen: Pen, s: BehemothSnapshot, id: Core, b: Box, lv: Level, ti
   if (lv === 'destroyed') return m;
   if (id === 'magazine') {
     // Racks of rounds, their tips lit while there's ammunition.
-    const loaded = s.hardpoints.some((h) => h.ammo !== null && h.ammo > 0 && bayIndex(h.slot) === null);
+    const loaded = s.hardpoints.some((h) => h.ammo !== null && h.ammo > 0 && bayIndex(h.slot) === null && deckIndex(h.slot) === null);
     for (let row = 0; row < 2; row++) {
       for (let col = 0; col < 3; col++) {
         const x = b.x + 2 + col * 4;
@@ -399,24 +427,6 @@ function drawAddon(pen: Pen, id: AddonId, b: Box, lv: Level, time: number): Mask
   return m;
 }
 
-/** A tread belt in its state: rounded ends, road wheels, links along its runs. Returns its shape. */
-function belt(pen: Pen, b: Box, lv: Level, time: number): Mask {
-  const r = b.h / 2;
-  const t = TONES[lv];
-  const m = pen.part(new Mask().rect(b.x + r, b.y, b.w - 2 * r, b.h).disc(b.x + r, b.y + r, r).disc(b.x + b.w - r, b.y + r, r), lv, time);
-  for (let x = b.x + Math.ceil(r); x < b.x + b.w - r - 2; x += 5) {
-    pen.rect(x, b.y + 1, 2, 1, t.mid);
-    pen.rect(x, b.y + b.h - 2, 2, 1, t.mid);
-  }
-  const count = Math.max(2, Math.round((b.w - 2 * r) / 22) + 1);
-  for (let i = 0; i < count; i++) {
-    const x = Math.round(b.x + r + (i * (b.w - 2 * r)) / (count - 1));
-    pen.runs(new Mask().disc(x, b.y + r, r - 2).edge(), t.mid);
-    pen.runs(new Mask().disc(x, b.y + r, 1.5).fill(), t.mid);
-  }
-  return m;
-}
-
 /** The display: a dark panel with a grid (a brighter line every fourth) and its corners marked. */
 function screen(pen: Pen): void {
   const B = PROFILE_BOX;
@@ -455,5 +465,5 @@ function scanLine(pen: Pen, time: number): void {
 
 /** Whether a point (local to the origin) is on the hull, where a click picks the armor. Parts are tried first. */
 export function onHull(s: BehemothSnapshot, x: number, y: number): boolean {
-  return insidePolygon(layoutOf(s.chassis).hull, x, y);
+  return insidePolygon(hullArt(s.chassis).profile.layout.hull, x, y);
 }

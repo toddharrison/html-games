@@ -5,7 +5,7 @@ import { moduleLoads, TRAILER_MODULES } from '../content/trailer';
 import { DEPOT, EVENTS } from '../content/tuning';
 import { trackMax, TRACKS } from '../content/upgrades';
 import { WEAPONS } from '../content/weapons';
-import { coreMax, fittedChassis, modRoom, raiseMod } from './depot';
+import { coreMax, fittedChassis, modRoom, ownDrive, raiseMod, setDriveHp } from './depot';
 import { Rng, hashSeed } from './rng';
 import { salvageGain, salvageScale, type BehemothSnapshot, type RunState } from './run';
 import { salvageWorth } from './salvage';
@@ -34,16 +34,18 @@ export function currentEvent(run: RunState): { id: MapEventId; seed: number } | 
 }
 
 /**
- * How whole a part is, 0 to 1: the treads (every set together), the armor (every zone and the
- * trailer's together), the sensors.
+ * How whole a part is, 0 to 1: the treads (every drive set together, the chassis' own and add-on
+ * ones), the armor (every zone and the trailer's together), the sensors.
  */
 export function partShare(s: BehemothSnapshot, part: EventPart): number {
   const c = fittedChassis(s);
   let hp = 0;
   let max = 0;
   if (part === 'treads') {
-    hp = s.treads;
-    max = c.treadHp;
+    for (const d of ownDrive(s)) {
+      hp += d.hp;
+      max += d.def.hp;
+    }
     for (const a of s.addons) {
       const def = ADDONS[a.id];
       if (def.kind !== 'treads' || a.hp === null) continue;
@@ -68,7 +70,7 @@ export function partShare(s: BehemothSnapshot, part: EventPart): number {
   return max > 0 ? Math.max(0, Math.min(1, hp / max)) : 1;
 }
 
-/** Share of a full load the munitions weapons and ammo bunkers hold; null when the Behemoth carries none. */
+/** Share of a full load the munitions weapons and ammo bunkers (on the trailer or in a deck bay) hold; null when the Behemoth carries none. */
 export function munitionsShare(s: BehemothSnapshot): number | null {
   let have = 0;
   let full = 0;
@@ -78,7 +80,7 @@ export function munitionsShare(s: BehemothSnapshot): number | null {
     have += h.ammo;
     full += cap;
   }
-  for (const bay of s.trailer?.bays ?? []) {
+  for (const bay of [...(s.trailer?.bays ?? []), ...(s.deck ?? [])]) {
     const def = bay && TRAILER_MODULES[bay.module];
     const cap = def && def.kind === 'bunker' ? moduleLoads(def) : null;
     if (!bay || cap == null) continue;
@@ -201,9 +203,9 @@ function applyEffect(run: RunState, e: EventEffect): RunState {
 }
 
 /**
- * Repairs (`share` > 0) or damages (< 0) a part by a share of its full integrity: each tread set by
- * its own size; armor over every zone (and the trailer's), a repair re-plating that share of what's
- * missing; sensors. Damage stops at `DAMAGE_FLOOR`.
+ * Repairs (`share` > 0) or damages (< 0) a part by a share of its full integrity: each drive set
+ * (the chassis' own and add-on ones) by its own size; armor over every zone (and the trailer's), a
+ * repair re-plating that share of what's missing; sensors. Damage stops at `DAMAGE_FLOOR`.
  */
 export function changePart(s: BehemothSnapshot, part: EventPart, share: number): void {
   const c = fittedChassis(s);
@@ -212,7 +214,7 @@ export function changePart(s: BehemothSnapshot, part: EventPart, share: number):
     return Math.min(hp, Math.max(DAMAGE_FLOOR * max, hp + share * max));
   };
   if (part === 'treads') {
-    s.treads = shift(s.treads, c.treadHp);
+    ownDrive(s).forEach((d, i) => setDriveHp(s, i, shift(d.hp, d.def.hp)));
     for (const a of s.addons) {
       const def = ADDONS[a.id];
       if (def.kind === 'treads' && a.hp !== null) a.hp = shift(a.hp, def.hp);
@@ -229,13 +231,13 @@ export function changePart(s: BehemothSnapshot, part: EventPart, share: number):
   }
 }
 
-/** Every munitions weapon and ammo bunker full; drones aren't ammo. */
+/** Every munitions weapon and ammo bunker (on the trailer or in a deck bay) full; drones aren't ammo. */
 export function rearmAll(s: BehemothSnapshot): void {
   for (const h of s.hardpoints) {
     const full = h.weapon ? WEAPONS[h.weapon].ammo : undefined;
     if (full !== undefined && h.ammo !== null) h.ammo = full;
   }
-  for (const bay of s.trailer?.bays ?? []) {
+  for (const bay of [...(s.trailer?.bays ?? []), ...(s.deck ?? [])]) {
     const def = bay && TRAILER_MODULES[bay.module];
     const full = def && moduleLoads(def);
     if (bay && def?.kind === 'bunker' && full != null) bay.loads = full;

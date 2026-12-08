@@ -294,6 +294,40 @@ describe('hunters', () => {
     for (const h of hits) expect(h).toBeCloseTo(5.2);
   });
 
+  it('from a hull on legs, go out for and fire at a unit behind low cover, as their rounds pass over it (SPEC §5.5)', () => {
+    /** Hunters after an infantry squad walled in on every side, for 4 s: what they fired and hit. */
+    const walledIn = (legs: boolean) => {
+      const w = world(['hunterBay']);
+      if (legs) w.behemoth.chassis = { ...w.behemoth.chassis, drive: { ...w.behemoth.chassis.drive, kind: 'legs' } };
+      const e = unit(w, 'infantry', 120);
+      e.hp = 1e6;
+      const ts = w.terrain.tileSize;
+      const [c, r] = [Math.floor(e.x / ts), Math.floor(e.y / ts)];
+      for (let dc = -1; dc <= 1; dc++)
+        for (let dr = -1; dr <= 1; dr++) {
+          const t = w.terrain.tile(c + dc, r + dr)!;
+          t.mat = dc === 0 && dr === 0 ? 'ground' : 'wall';
+          t.state = 'intact';
+          t.art = undefined;
+        }
+      let hits = 0;
+      w.probe = (_, s) => {
+        if (s === GUN.projectile) hits++;
+      };
+      let fired = 0;
+      for (let i = 0; i < 60 * 4; i++) {
+        steps(w, 1);
+        fired += events(w, 'fire').filter((ev) => ev.type === 'fire' && ev.weapon === 'hunterGun').length;
+        w.events.length = 0;
+      }
+      return { fired, hits };
+    };
+    expect(walledIn(false)).toEqual({ fired: 0, hits: 0 });
+    const legged = walledIn(true);
+    expect(legged.fired).toBeGreaterThan(H.drones * 4);
+    expect(legged.hits).toBeGreaterThan(legged.fired * 0.7);
+  });
+
   it('move on when it dies', () => {
     const w = world(['hunterBay']);
     const a = unit(w, 'infantry', 80, 60);

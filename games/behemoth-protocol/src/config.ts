@@ -7,7 +7,8 @@
  * meters from the start, to run the battle → depot loop quickly; it keeps the title and the save.
  * `?addons=all` or `?addons=ramPlow,outerTreads,sponsonL` (playtesting, also a practice run)
  * starts with those add-ons bolted on. `?trailer=missilePod,ammoBunker` (also a practice run) adds a
- * trailer with those modules in its bays, front first (`-` leaves a bay empty).
+ * trailer with those modules in its bays, front first (`-` leaves a bay empty). `?deck=hunterBay,-,missilePod`
+ * (also a practice run) fills the hull's deck bays in order (`-` or a bay not named: empty; without it, the hull's own).
  * `?weapons=turret:heavyLaser,prow:plasmaThrower,flankL:pulseLaser` (also a practice run) fits
  * those weapons by slot id over the starting loadout (and the practice add-on guns).
  * `?shells=turret:ap,dorsalRing:canister` (also a practice run) loads main guns with those shells.
@@ -46,6 +47,7 @@ import { ENEMIES, type EnemyId } from './content/enemies';
 import { MAP_EVENTS, type MapEventId } from './content/mapEvents';
 import { CHASSIS, type ChassisId } from './content/chassis';
 import type { Strength } from './sim/sectorMap';
+import type { PracticeLoadout } from './sim/practice';
 import { PRACTICE_KEYS } from './params';
 
 export interface Resolution {
@@ -199,6 +201,16 @@ export function trailerFromUrl(p: URLSearchParams = params): (string | null)[] |
   return s.split(',').map((x) => (x.trim() === '-' || x.trim() === '' ? null : x.trim()));
 }
 
+/**
+ * Playtest shortcut: the hull's deck bays' modules, first first (null = empty, `-`; unknown ids
+ * too), or null for the hull's own.
+ */
+export function deckFromUrl(p: URLSearchParams = params): (string | null)[] | null {
+  const s = p.get('deck');
+  if (s === null) return null;
+  return s.split(',').map((x) => (x.trim() === '-' || x.trim() === '' ? null : x.trim()));
+}
+
 /** Playtest shortcut: weapon ids by slot id (`slot:weapon` pairs); unknown ids are dropped later. */
 export function weaponsFromUrl(p: URLSearchParams = params): Record<string, string> {
   return pairsFromUrl('weapons', p);
@@ -276,10 +288,15 @@ function secondsFromUrl(key: string, p: URLSearchParams = params): number | null
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-/** Playtest shortcut: the chassis built (`?chassis=class2`); unknown ids are ignored. */
+/** Playtest shortcut: the hull built (`?chassis=lance`, any id in `CHASSIS`); unknown ids are ignored. */
 export function chassisFromUrl(p: URLSearchParams = params): ChassisId | undefined {
   const c = p.get('chassis');
   return c && c in CHASSIS ? (c as ChassisId) : undefined;
+}
+
+/** The practice run's Behemoth, from every param that builds it (the boot scene's, and the mission builder's preview). */
+export function loadoutFromUrl(p: URLSearchParams = params): PracticeLoadout {
+  return { chassis: chassisFromUrl(p), addons: addonsFromUrl(p), bays: trailerFromUrl(p), deck: deckFromUrl(p), weapons: weaponsFromUrl(p), shells: shellsFromUrl(p), grades: gradesFromUrl(p), mods: modsFromUrl(p) };
 }
 
 /** Playtest shortcut: every battle's strength (`?strength=strong`), which sets its objective's size. */
@@ -306,7 +323,8 @@ export function salvageFromUrl(p: URLSearchParams = params): number | undefined 
 }
 
 /**
- * What `?wear=` can wear down: the core components, the armor (every arc), the ammo, the outboard
+ * What `?wear=` can wear down: the core components (`treads` is every one of the chassis' own drive
+ * sets: its legs or skirt sections too), the armor (every arc), the ammo, the outboard
  * treads (if fitted), every weapon on the hull, every other add-on with integrity of its own (the
  * plow, the panels, the ECM suite), the trailer (its frame and armor), and every trailer module.
  */

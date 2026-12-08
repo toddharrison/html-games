@@ -1,0 +1,156 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ADDONS } from '../../src/content/addons';
+import { ARMOR_ARCS, CHASSIS, type ChassisId } from '../../src/content/chassis';
+import { WEAPONS } from '../../src/content/weapons';
+import type { Box } from '../../src/render/depotProfile/raster';
+import { hullArt, SCHEMATIC_BOX, schematicMarks } from '../../src/render/hulls';
+import { GunRig } from '../../src/render/hulls/gunRig';
+import { component, createBehemoth, treadSets, type BehemothState } from '../../src/sim/behemoth';
+import { practiceBehemoth } from '../../src/sim/practice';
+import { restoreBehemoth } from '../../src/sim/run';
+
+/** Hull art by chassis (render/hulls/): every hull has art, its schematic shows what the machine has, and the gun rig takes any number of rings. */
+
+// The hulls' battle views use Phaser's constants; nothing here draws.
+vi.mock('phaser', () => ({ default: { BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 } } }));
+
+const HULLS = Object.keys(CHASSIS) as ChassisId[];
+
+/** A Behemoth of this hull: stock, or with every add-on and a four-bay trailer (practice guns on every mount). */
+function behemoth(chassis: ChassisId, full: boolean): BehemothState {
+  const s = practiceBehemoth({
+    chassis,
+    addons: full ? Object.keys(ADDONS) : [],
+    bays: full ? ['missilePod', 'ammoBunker', 'droneBay', 'sentinelBay'] : null,
+    weapons: {},
+    shells: {},
+    grades: {},
+    mods: {},
+  });
+  return restoreBehemoth(s, 0, 0);
+}
+
+const inside = (b: Box, box: Box = SCHEMATIC_BOX) => b.x >= box.x && b.y >= box.y && b.x + b.w <= box.x + box.w && b.y + b.h <= box.y + box.h;
+
+describe('hull art', () => {
+  it('every chassis has art: its textures, its battle view, its schematic, and its profile', () => {
+    for (const id of HULLS) {
+      const art = hullArt(id);
+      expect(art, id).toBeDefined();
+      expect(typeof art.textures).toBe('function');
+      expect(typeof art.view).toBe('function');
+      expect(art.schematic.body.length, id).toBeGreaterThan(0);
+      expect(art.profile.layout.hull.length, id).toBeGreaterThan(2);
+    }
+  });
+
+  for (const id of HULLS) {
+    it(`the ${id}'s schematic draws only parts the machine has, and every part it has, inside the panel`, () => {
+      for (const full of [false, true]) {
+        const b = behemoth(id, full);
+        const marks = schematicMarks(hullArt(id).schematic, b);
+        const drawn = new Set(marks.map((m) => m.id));
+        for (const m of marks) {
+          const has = (ARMOR_ARCS as readonly string[]).includes(m.id) || component(b, m.id) !== null;
+          expect(has, `${m.id} drawn on a ${full ? 'full' : 'stock'} ${id} that lacks it`).toBe(true);
+        }
+        // What it has: every armor arc, core part, drive set, hull slot, and add-on with a part of its own.
+        const parts = [
+          ...ARMOR_ARCS,
+          'reactor',
+          'sensors',
+          'fireControl',
+          'magazine',
+          ...treadSets(b).map((t) => t.id),
+          ...b.hardpoints.filter((h) => h.slot.position !== 'trailer').map((h) => h.slot.id),
+          ...b.addons.filter((a) => a.integrity && a.def.kind !== 'trailer').map((a) => a.def.id),
+        ];
+        for (const p of parts) expect(drawn.has(p), `${p} missing from a ${full ? 'full' : 'stock'} ${id}`).toBe(true);
+      }
+    });
+
+    it(`the ${id}'s schematic names only parts a ${id} can have, and every box lies inside the panel`, () => {
+      const s = hullArt(id).schematic;
+      const b = behemoth(id, true);
+      const known = (part: string) => (ARMOR_ARCS as readonly string[]).includes(part) || component(b, part) !== null || /^deck\d$/.test(part);
+      for (const part of [...Object.keys(s.parts), ...Object.keys(s.refits ?? {}), ...Object.values(s.refits ?? {}).flatMap((r) => Object.keys(r))]) {
+        expect(known(part), `${id} names ${part}`).toBe(true);
+      }
+      const boxes = [...s.body, ...Object.values(s.parts).flat(), ...Object.values(s.refits ?? {}).flatMap((r) => Object.values(r).flat())];
+      if (s.trailer) boxes.push(s.trailer.bar, s.trailer.body, s.trailer.bays);
+      for (const box of boxes) expect(inside(box), `${id}: ${JSON.stringify(box)}`).toBe(true);
+    });
+  }
+
+  it("an empty slot is outlined, and a twin turret splits the turret's box", () => {
+    const stock = behemoth('class2', false);
+    stock.hardpoints.find((h) => h.slot.id === 'prow')!.weapon = null;
+    const marks = schematicMarks(hullArt('class2').schematic, stock);
+    expect(marks.find((m) => m.id === 'prow')!.frac).toBeNull();
+    expect(marks.find((m) => m.id === 'turret')!.boxes[0]!.w).toBe(12);
+    const twin = schematicMarks(hullArt('class2').schematic, behemoth('class2', true));
+    expect(twin.find((m) => m.id === 'turret')!.boxes[0]!.w).toBe(5);
+    expect(twin.find((m) => m.id === 'twinTurret')).toBeDefined();
+  });
+});
+
+/** A stand-in for a Phaser scene: images and containers that keep their position, texture, and children. */
+function standInScene() {
+  type Stub = Record<string, unknown> & { list: Stub[] };
+  const stub = (x: number, y: number, key?: string, children: Stub[] = []): Stub => {
+    const o: Stub = { x, y, rotation: 0, visible: true, texture: { key }, list: [...children] };
+    const p: Stub = new Proxy(o, {
+      get: (t, name: string) => {
+        if (name in t) return t[name];
+        if (name === 'add') return (more: Stub | Stub[]) => (t.list.push(...[more].flat()), p);
+        if (name === 'setVisible') return (v: boolean) => ((t.visible = v), p);
+        if (name === 'setTexture') return (k: string) => ((t.texture = { key: k }), p);
+        return () => p;
+      },
+    });
+    return p;
+  };
+  return {
+    add: { image: (x: number, y: number, key: string) => stub(x, y, key), container: (x: number, y: number, children: Stub[]) => stub(x, y, undefined, children) },
+    textures: { exists: () => true },
+  };
+}
+
+describe('the gun rig', () => {
+  const at = { x: 0, y: 0, heading: 0, turret: 0 };
+  const loadout = (ids: Record<string, string>) => Object.fromEntries(Object.entries(ids).map(([slot, w]) => [slot, WEAPONS[w as keyof typeof WEAPONS]]));
+
+  it('builds a Behemoth with no turret ring: every gun on its own mount, and no ring muzzle', () => {
+    const base = CHASSIS.class2;
+    const chassis = { ...base, turrets: [], hardpoints: base.hardpoints.filter((h) => h.ring === undefined) };
+    const b = createBehemoth(chassis, loadout({ prow: 'autocannon', spine: 'missileRack', flankL: 'apGuns', flankR: 'apGuns', pd: 'pdLaser' }), 0, 0);
+    const rig = new GunRig(standInScene() as never, b);
+    expect(rig.turrets).toHaveLength(0);
+    // Each weapon's image, and a heat glow for each that heats.
+    expect(rig.ownMounts.length).toBeGreaterThanOrEqual(5);
+    rig.update(b, at, [], b.hardpoints.map(() => 0.3), 1 / 60);
+    expect(rig.muzzle(b, 'prow')).toBeNull();
+    const m = rig.drawnMuzzle(b, 'prow')!;
+    expect(m.angle).toBeCloseTo(0.3);
+    expect(m.x).toBeGreaterThan(22);
+  });
+
+  it('builds a Behemoth with two rings: a turret and a barrel on each, recoiling and charring on its own', () => {
+    const b = createBehemoth(CHASSIS.class2, loadout({ ...CHASSIS.class2.loadout, dorsalRing: 'heavyCannon' }), 0, 0, ['dorsalRing']);
+    expect(b.turrets).toHaveLength(2);
+    const rig = new GunRig(standInScene() as never, b);
+    expect(rig.turrets).toHaveLength(2);
+    const parts = (i: number) => (rig.turrets[i] as unknown as { list: { x: number; texture: { key: string } }[] }).list;
+    expect(parts(0).map((p) => p.texture.key)).toEqual(['bh_barrel', 'bh_barrel_heat', 'bh_turret']);
+    expect(parts(1).map((p) => p.texture.key)).toEqual(['bh_barrel', 'bh_barrel_heat', 'bh_turret_dorsal']);
+    const [main, dorsal] = [parts(0)[0]!.x, parts(1)[0]!.x];
+    rig.onFire('dorsalRing', 'heavyCannon');
+    b.hardpoints.find((h) => h.slot.id === 'turret')!.integrity.hp = 0;
+    rig.update(b, at, [0, 1], [], 1 / 60);
+    expect(parts(1)[0]!.x).toBeLessThan(dorsal);
+    expect(parts(0)[0]!.x).toBe(main);
+    expect(parts(0).map((p) => p.texture.key)).toEqual(['bh_barrel_stub', 'bh_barrel_heat', 'bh_turret_stub']);
+    expect(parts(1)[2]!.texture.key).toBe('bh_turret_dorsal');
+    expect(rig.muzzle(b, 'dorsalRing')).not.toBeNull();
+  });
+});

@@ -1,12 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { addonsFromUrl, trailerFromUrl, wearFromUrl, weaponsFromUrl } from '../../src/config';
+import { ADDONS } from '../../src/content/addons';
+import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileFrame } from '../../src/render/depotProfile';
 import type { Box } from '../../src/render/depotProfile/raster';
+import { hullArt } from '../../src/render/hulls';
 import { CHAR_W, LINE_H } from '../../src/render/textLayout';
 import { applyWear, practiceBehemoth } from '../../src/sim/practice';
 import type { BehemothSnapshot } from '../../src/sim/run';
 
-/** The depot's profile, the exploded view (render/depotProfile/): every part the depot needs, each clear of every other. */
+/** The depot's profile, the exploded view (render/depotProfile/): every part the depot needs, each clear of every other, on every hull. */
+
+// Each hull's layout is in its art (render/hulls/), whose battle view needs Phaser's constants.
+vi.mock('phaser', () => ({ default: { BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 } } }));
+
+const HULLS = Object.keys(CHASSIS) as ChassisId[];
 
 /** A stand-in for Phaser's Graphics: notes whether white (the picked part's color) was used, and counts the calls. */
 function recorder() {
@@ -25,9 +33,9 @@ function recorder() {
   return { g: g as never, seen };
 }
 
-function state(query: string): BehemothSnapshot {
+function state(query: string, chassis: ChassisId = 'class2'): BehemothSnapshot {
   const p = new URLSearchParams(query);
-  const s = practiceBehemoth({ addons: addonsFromUrl(p), bays: trailerFromUrl(p), weapons: weaponsFromUrl(p), shells: {}, grades: {}, mods: {} });
+  const s = practiceBehemoth({ chassis, addons: addonsFromUrl(p), bays: trailerFromUrl(p), weapons: weaponsFromUrl(p), shells: {}, grades: {}, mods: {} });
   applyWear(s, wearFromUrl(p));
   return s;
 }
@@ -50,6 +58,16 @@ const STOCK_PARTS = ['fireControl', 'flankL', 'flankR', 'magazine', 'pd', 'prow'
 const ALL_PARTS = [...STOCK_PARTS, 'bay0', 'bay1', 'bay2', 'bay3', 'blowoutPanels', 'coax', 'dorsalRing', 'ecmSuite', 'outerTreads', 'ramPlow', 'sponsonL', 'sponsonR', 'superTrailer', 'twinTurret'].sort();
 const EXPECTED: Record<keyof typeof STANDARD, string[]> = { stock: STOCK_PARTS, full: ALL_PARTS, damaged: ALL_PARTS };
 
+/** Every part the depot needs on any hull: the core parts, every slot, every add-on with a part of its own (the trailer's frame too), every trailer bay, and every deck bay. */
+function needed(s: BehemothSnapshot): string[] {
+  const ids = new Set(['reactor', 'magazine', 'sensors', 'fireControl', 'treads']);
+  for (const h of s.hardpoints) ids.add(h.slot);
+  for (const a of s.addons) if (ADDONS[a.id].kind !== 'mount') ids.add(a.id);
+  s.trailer?.bays.forEach((_, i) => ids.add(`bay${i}`));
+  s.deck?.forEach((_, i) => ids.add(`deck${i}`));
+  return [...ids].sort();
+}
+
 describe("the depot's profile", () => {
   it('the standard states have what they say: every add-on and the new modules, and wear at each level', () => {
     const full = state(STANDARD.full);
@@ -64,10 +82,17 @@ describe("the depot's profile", () => {
   });
 
   for (const [name, query] of Object.entries(STANDARD) as [keyof typeof STANDARD, string][]) {
-    it(`offers every part the depot needs in the ${name} state, every part and label inside the drawing box`, () => {
-      const s = state(query);
+    it(`the Class II's parts in the ${name} state are the ones listed`, () => {
+      expect(draw(state(query)).parts.map((p) => p.id).sort()).toEqual(EXPECTED[name]);
+      expect(needed(state(query))).toEqual(EXPECTED[name]);
+    });
+  }
+
+  for (const [hull, [name, query]] of HULLS.flatMap((h) => Object.entries(STANDARD).map((e) => [h, e] as const))) {
+    it(`offers every part the depot needs in the ${name} state of the ${hull}, every part and label inside the drawing box`, () => {
+      const s = state(query, hull);
       const drawn = draw(s, { selected: 'turret', hover: 'reactor', time: 1.5 });
-      expect(drawn.parts.map((p) => p.id).sort()).toEqual(EXPECTED[name]);
+      expect(drawn.parts.map((p) => p.id).sort()).toEqual(needed(s));
       for (const p of drawn.parts) expect(inside(p.box), `${p.id} at ${JSON.stringify(p.box)}`).toBe(true);
       for (const l of drawn.labels) {
         const w = l.text.length * CHAR_W;
@@ -75,7 +100,9 @@ describe("the depot's profile", () => {
         expect(inside({ x, y: l.y, w, h: LINE_H }), `label ${l.text}`).toBe(true);
       }
       // The hull picks the armor in the middle of the machine, and nowhere in the box's top corner.
-      expect(onHull(s, 150, 115)).toBe(true);
+      const shell = hullArt(hull).profile.layout.hull;
+      const mid = (k: 0 | 1) => Math.round(shell.reduce((n, p) => n + p[k], 0) / shell.length);
+      expect(onHull(s, mid(0), mid(1))).toBe(true);
       expect(onHull(s, PROFILE_BOX.x + PROFILE_BOX.w - 1, PROFILE_BOX.y)).toBe(false);
     });
   }
@@ -86,9 +113,9 @@ describe("the depot's profile", () => {
     threeBays: 'addons=all&trailer=missilePod,-,auxGenerator',
     twoBays: 'addons=all,trailer&trailer=droneBay,ammoBunker',
   };
-  for (const [name, query] of Object.entries(FITS)) {
-    it(`no two pieces overlap (${name}), wherever one is picked`, () => {
-      const s = state(query);
+  for (const [hull, [name, query]] of HULLS.flatMap((h) => Object.entries(FITS).map((e) => [h, e] as const))) {
+    it(`no two pieces overlap (${hull}, ${name}), wherever one is picked`, () => {
+      const s = state(query, hull);
       const ids = draw(s).parts.map((p) => p.id);
       for (const selected of [null, ...ids]) {
         const parts = draw(s, { selected }).parts;

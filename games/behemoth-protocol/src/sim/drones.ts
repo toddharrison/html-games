@@ -3,27 +3,29 @@ import { isDroneBay, type DroneBayModule, type HunterBayModule, type ModuleDef, 
 import { DRONE_FLIGHT } from '../content/tuning';
 import { WEAPONS } from '../content/weapons';
 import {
+  baySites,
   component,
   fraction,
   hitched,
   hullToWorld,
   treadSets,
-  trailerToWorld,
+  type BaySite,
   type BayState,
   type BehemothState,
   type ComponentId,
-  type TrailerState,
 } from './behemoth';
 import { allocId, sealed, type Drone, type Enemy, type Projectile } from './entities';
 import { frameRight } from './frame';
 import { endLastStand } from './lastStand';
 import { TIMER_SLACK } from './loop';
+import { legged } from './strider';
 import { spawnProjectile, stoppable } from './weapons';
 import type { World } from './world';
 
 /**
- * The trailer's drones (SPEC §5.5 "Drone bays"): three kinds of the same small machine, each from a
- * bay of its own, draining power the whole time they're out. Rounds that reach a drone hit it
+ * The drones (SPEC §5.5 "Drone bays"): three kinds of the same small machine, each from a bay of its
+ * own, on the trailer or in one of the hull's deck bays (`baySites`: a drone's `bay` numbers them),
+ * draining power the whole time they're out. Rounds that reach a drone hit it
  * instead of the hull, and blasts catch them; a lost drone stays lost until a depot.
  *
  * - **Repair drones** (SPEC §5.1 tread recovery): a drone bay launches its drones when a tread set
@@ -42,14 +44,15 @@ type DroneBay = BayState & { def: DroneBayModule };
 type SentinelBay = BayState & { def: SentinelBayModule };
 type HunterBay = BayState & { def: HunterBayModule };
 
-/** Working drone bays in a hitched trailer, with their bay index. */
-function droneBays(t: TrailerState): [number, DroneBay][] {
-  return t.bays.flatMap((bay, i) => (bay?.def.kind === 'drones' && bay.integrity.hp > 0 ? [[i, bay as DroneBay] as [number, DroneBay]] : []));
+/** Working repair drone bays in bays that work (a hitched trailer's, the deck's), with their bay number. */
+function droneBays(sites: readonly BaySite[]): [number, DroneBay][] {
+  return sites.flatMap((site, i) => (site.live && site.bay?.def.kind === 'drones' && site.bay.integrity.hp > 0 ? [[i, site.bay as DroneBay] as [number, DroneBay]] : []));
 }
 
-/** Hull-space points over a tread set's pods, where drones work on it. */
+/** Hull-space points over a drive set (one of the hull's own, or an add-on's pods), where drones work on it. */
 function setAnchors(b: BehemothState, id: ComponentId): { x: number; y: number }[] {
-  if (id === 'treads') return b.chassis.anchors.treads;
+  const own = b.chassis.drive.sets.find((set) => set.id === id);
+  if (own) return own.anchors;
   return b.chassis.addonMounts[id as AddonId]?.anchors ?? b.chassis.anchors.treads;
 }
 
@@ -79,19 +82,20 @@ function repairTarget(b: BehemothState, below: number): ComponentId | null {
 
 export function stepDrones(w: World, dt: number): void {
   const b = w.behemoth;
-  const t = b.destroyed ? null : hitched(b);
+  const sites = baySites(b);
   // Drones whose bay is gone (wrecked, cut loose, or the Behemoth with it) go down.
   for (const d of w.drones) {
-    const bay = t?.bays[d.bay];
+    const site = sites[d.bay];
+    const bay = site?.live ? site.bay : null;
     if (d.alive && (!bay || !isDroneBay(bay.def) || bay.integrity.hp <= 0)) loseDrone(w, d);
   }
   // A wrecked bay takes its docked drones with it.
-  for (const bay of t?.bays ?? []) {
-    if (!bay || !isDroneBay(bay.def) || bay.integrity.hp > 0) continue;
+  for (const { bay, live } of sites) {
+    if (!live || !bay || !isDroneBay(bay.def) || bay.integrity.hp > 0) continue;
     bay.loads = 0;
     if (bay.rack) bay.rack.length = 0;
   }
-  const bays = t ? droneBays(t) : [];
+  const bays = droneBays(sites);
   stepRevive(w, bays);
 
   for (const [i, bay] of bays) {
@@ -110,20 +114,22 @@ export function stepDrones(w: World, dt: number): void {
       d.task = task;
       d.target = target;
     }
-    if (target) for (let k = out.length; k < bay.loads; k++) launch(w, t!, i, bay.def, { task, target, spot: w.drones.filter((d) => d.alive).length });
+    if (target) for (let k = out.length; k < bay.loads; k++) launch(w, sites[i]!, i, bay.def, { task, target, spot: w.drones.filter((d) => d.alive).length });
   }
-  t?.bays.forEach((bay, i) => {
-    if (!bay || bay.integrity.hp <= 0) return;
-    if (bay.def.kind === 'sentinels') tasksSentinels(w, t, i, bay as SentinelBay, dt);
-    else if (bay.def.kind === 'hunters') tasksHunters(w, t, i, bay as HunterBay, dt);
+  sites.forEach((site, i) => {
+    const bay = site.bay;
+    if (!site.live || !bay || bay.integrity.hp <= 0) return;
+    if (bay.def.kind === 'sentinels') tasksSentinels(w, site, i, bay as SentinelBay, dt);
+    else if (bay.def.kind === 'hunters') tasksHunters(w, site, i, bay as HunterBay, dt);
   });
 
   for (const d of w.drones) {
     if (!d.alive) continue;
-    const def = t!.bays[d.bay]!.def;
-    if (def.kind === 'sentinels') flySentinel(w, t!, d, def, dt);
-    else if (def.kind === 'hunters') flyHunter(w, t!, d, def, dt);
-    else flyDrone(w, t!, d, dt);
+    const site = sites[d.bay]!;
+    const def = site.bay!.def;
+    if (def.kind === 'sentinels') flySentinel(w, site, d, def, dt);
+    else if (def.kind === 'hunters') flyHunter(w, site, d, def, dt);
+    else flyDrone(w, site, d, dt);
   }
   w.drones = w.drones.filter((d) => d.alive);
 
@@ -145,15 +151,15 @@ function stepRevive(w: World, bays: [number, DroneBay][]): void {
   }
 }
 
-/** A drone out of bay `i`, from the bay's pad. */
-function launch(w: World, t: TrailerState, i: number, def: DroneDef, init: Pick<Drone, 'task' | 'target' | 'spot'> & Partial<Drone>): void {
-  const at = trailerToWorld(t, t.def.bays[i]!);
+/** A drone out of bay `i` (`site`), from the bay's pad. */
+function launch(w: World, site: BaySite, i: number, def: DroneDef, init: Pick<Drone, 'task' | 'target' | 'spot'> & Partial<Drone>): void {
+  const at = site.pad();
   w.drones.push({
     id: allocId(w),
     bay: i,
     x: at.x,
     y: at.y,
-    heading: t.heading,
+    heading: site.heading(),
     hp: def.droneHp,
     radius: def.radius,
     working: false,
@@ -189,10 +195,10 @@ function drawPower(b: BehemothState, def: DroneDef, dt: number): boolean {
 }
 
 /** Fly toward the work spot (or home), drain power, and work once there. */
-function flyDrone(w: World, t: TrailerState, d: Drone, dt: number): void {
+function flyDrone(w: World, site: BaySite, d: Drone, dt: number): void {
   const b = w.behemoth;
-  const bay = t.bays[d.bay] as DroneBay;
-  const there = approach(d, d.task === 'return' ? trailerToWorld(t, t.def.bays[d.bay]!) : workSpot(b, d), bay.def.speed * dt);
+  const bay = site.bay as DroneBay;
+  const there = approach(d, d.task === 'return' ? site.pad() : workSpot(b, d), bay.def.speed * dt);
   d.working = false;
   if (d.task === 'return') {
     // Home: docked again (it's still the bay's; it just isn't flying).
@@ -247,7 +253,7 @@ function sentinelWork(w: World): boolean {
 }
 
 /** Launch, keep out, or send home a sentinel bay's drones. */
-function tasksSentinels(w: World, t: TrailerState, i: number, bay: SentinelBay, dt: number): void {
+function tasksSentinels(w: World, site: BaySite, i: number, bay: SentinelBay, dt: number): void {
   const on = switchedOn(w.behemoth, bay.def);
   const busy = on && sentinelWork(w);
   const out = w.drones.filter((d) => d.alive && d.bay === i);
@@ -262,22 +268,24 @@ function tasksSentinels(w: World, t: TrailerState, i: number, bay: SentinelBay, 
       if (d.idle >= bay.def.idle) d.task = 'return';
     }
   }
-  if (busy) for (let k = out.length; k < bay.loads; k++) launchSentinel(w, t, i, bay.def);
+  if (busy) for (let k = out.length; k < bay.loads; k++) launchSentinel(w, site, i, bay.def);
 }
 
-function launchSentinel(w: World, t: TrailerState, i: number, def: SentinelBayModule): void {
-  launch(w, t, i, def, { task: 'guard', target: null, spot: freeSpot(w, i), cooldown: 0, idle: 0 });
+function launchSentinel(w: World, site: BaySite, i: number, def: SentinelBayModule): void {
+  launch(w, site, i, def, { task: 'guard', target: null, spot: freeSpot(w, i), cooldown: 0, idle: 0 });
 }
 
 /**
  * Where a sentinel circles: round the machine, `orbit` out from its spine. The circle is stretched
- * along the line from the trailer's middle to the hull's, so it takes in both.
+ * along the line from the trailer's middle to the hull's, so it takes in both; with no trailer in
+ * tow (a deck bay's sentinels), it's a circle round the hull's middle.
  */
-function sentinelSpot(w: World, t: TrailerState, d: Drone, def: SentinelBayModule): { x: number; y: number } {
+function sentinelSpot(w: World, d: Drone, def: SentinelBayModule): { x: number; y: number } {
   const b = w.behemoth;
+  const t = hitched(b) ?? b;
   const mx = (b.x + t.x) / 2;
   const my = (b.y + t.y) / 2;
-  const axis = Math.atan2(b.y - t.y, b.x - t.x);
+  const axis = t === b ? b.heading : Math.atan2(b.y - t.y, b.x - t.x);
   const along = Math.hypot(b.x - t.x, b.y - t.y) / 2 + def.orbit;
   const a = circling(w, def, d.spot, def.orbit);
   const lx = Math.cos(a) * along;
@@ -288,9 +296,9 @@ function sentinelSpot(w: World, t: TrailerState, d: Drone, def: SentinelBayModul
 }
 
 /** Fly the circle (or home), drain power, and laser the most dangerous round in reach. */
-function flySentinel(w: World, t: TrailerState, d: Drone, def: SentinelBayModule, dt: number): void {
+function flySentinel(w: World, site: BaySite, d: Drone, def: SentinelBayModule, dt: number): void {
   const b = w.behemoth;
-  const there = approach(d, d.task === 'return' ? trailerToWorld(t, t.def.bays[d.bay]!) : sentinelSpot(w, t, d, def), def.speed * dt);
+  const there = approach(d, d.task === 'return' ? site.pad() : sentinelSpot(w, d, def), def.speed * dt);
   d.working = false;
   if (d.task === 'return') {
     if (there) d.alive = false;
@@ -302,7 +310,7 @@ function flySentinel(w: World, t: TrailerState, d: Drone, def: SentinelBayModule
   const gun = WEAPONS[def.gun];
   const spec = gun.projectile;
   if (spec.kind !== 'intercept' || b.power.stored < (gun.power ?? 0)) return;
-  const target = sentinelTarget(w, t, d, spec.range);
+  const target = sentinelTarget(w, d, spec.range);
   if (!target) return;
   b.power.stored -= gun.power ?? 0;
   d.cooldown = gun.reload;
@@ -314,10 +322,11 @@ function flySentinel(w: World, t: TrailerState, d: Drone, def: SentinelBayModule
 
 /**
  * The round a sentinel takes on: one it can stop within `reach` of itself that's still closing on
- * the hull or the trailer, missiles first, then the nearest.
+ * the hull or the trailer in tow, missiles first, then the nearest.
  */
-function sentinelTarget(w: World, t: TrailerState, d: Drone, reach: number): Projectile | null {
+function sentinelTarget(w: World, d: Drone, reach: number): Projectile | null {
   const b = w.behemoth;
+  const t = hitched(b) ?? b;
   let best: Projectile | null = null;
   let bestScore = Infinity;
   for (const q of w.projectiles) {
@@ -360,18 +369,21 @@ function huntable(w: World, def: HunterBayModule, e: Enemy): boolean {
   return e.alive && !e.hidden && !sealed(e) && Math.hypot(e.x - b.x, e.y - b.y) - e.def.radius <= def.reach;
 }
 
-/** The unit hunters go out for: the nearest fair game to the hull's middle with a clear line from there. */
+/**
+ * The unit hunters go out for: the nearest fair game to the hull's middle with a clear line from
+ * there. From a hull on legs low cover isn't in the way: its rounds pass over it (SPEC §5.5).
+ */
 function huntTarget(w: World, def: HunterBayModule): Enemy | null {
   const b = w.behemoth;
   const near = w.enemies
     .filter((e) => huntable(w, def, e))
     .map((e) => ({ e, d: Math.hypot(e.x - b.x, e.y - b.y) - e.def.radius }))
     .sort((p, q) => p.d - q.d);
-  return near.find(({ e }) => !w.terrain.lineBlocked(b.x, b.y, e.x, e.y))?.e ?? null;
+  return near.find(({ e }) => !w.terrain.lineBlocked(b.x, b.y, e.x, e.y, legged(b)))?.e ?? null;
 }
 
 /** Rearm the docked guns, then launch, retarget, or send home a hunter bay's drones. */
-function tasksHunters(w: World, t: TrailerState, i: number, bay: HunterBay, dt: number): void {
+function tasksHunters(w: World, site: BaySite, i: number, bay: HunterBay, dt: number): void {
   const def = bay.def;
   const out = w.drones.filter((d) => d.alive && d.bay === i);
   const rack = rackOf(bay, out.length);
@@ -402,17 +414,17 @@ function tasksHunters(w: World, t: TrailerState, i: number, bay: HunterBay, dt: 
     d.task = e ? 'hunt' : 'return';
   }
   const target = on && rack.some((g) => g.bursts > 0) ? pick() : null;
-  if (target) launchHunters(w, t, i, def, rack, target);
+  if (target) launchHunters(w, site, i, def, rack, target);
 }
 
 /** Every docked hunter with a loaded gun, out after `prey`. Returns how many went. */
-function launchHunters(w: World, t: TrailerState, i: number, def: HunterBayModule, rack: NonNullable<BayState['rack']>, prey: Enemy): number {
+function launchHunters(w: World, site: BaySite, i: number, def: HunterBayModule, rack: NonNullable<BayState['rack']>, prey: Enemy): number {
   let n = 0;
   for (let k = rack.length - 1; k >= 0; k--) {
     const g = rack[k]!;
     if (g.bursts <= 0) continue;
     rack.splice(k, 1);
-    launch(w, t, i, def, { task: 'hunt', target: null, spot: freeSpot(w, i), cooldown: 0, bursts: g.bursts, targetId: prey.id });
+    launch(w, site, i, def, { task: 'hunt', target: null, spot: freeSpot(w, i), cooldown: 0, bursts: g.bursts, targetId: prey.id });
     n++;
   }
   return n;
@@ -423,26 +435,26 @@ function launchHunters(w: World, t: TrailerState, i: number, def: HunterBayModul
  * reach), out now. They carry on by their own rules after. Returns how many went.
  */
 export function launchDrones(w: World, kind: 'sentinels' | 'hunters'): number {
-  const t = w.behemoth.destroyed ? null : hitched(w.behemoth);
   let n = 0;
-  t?.bays.forEach((bay, i) => {
-    if (!bay || bay.def.kind !== kind || bay.integrity.hp <= 0) return;
+  baySites(w.behemoth).forEach((site, i) => {
+    const bay = site.bay;
+    if (!site.live || !bay || bay.def.kind !== kind || bay.integrity.hp <= 0) return;
     const out = w.drones.filter((d) => d.alive && d.bay === i).length;
     if (bay.def.kind === 'sentinels') {
-      for (let k = out; k < bay.loads; k++, n++) launchSentinel(w, t, i, bay.def);
+      for (let k = out; k < bay.loads; k++, n++) launchSentinel(w, site, i, bay.def);
       return;
     }
     const prey = huntTarget(w, bay.def);
-    if (prey) n += launchHunters(w, t, i, bay.def, rackOf(bay as HunterBay, out), prey);
+    if (prey) n += launchHunters(w, site, i, bay.def, rackOf(bay as HunterBay, out), prey);
   });
   return n;
 }
 
 /** Fly to the prey's circle (or home), drain power, and fire a burst at it when there's a line. */
-function flyHunter(w: World, t: TrailerState, d: Drone, def: HunterBayModule, dt: number): void {
+function flyHunter(w: World, site: BaySite, d: Drone, def: HunterBayModule, dt: number): void {
   const b = w.behemoth;
   const e = d.task === 'hunt' ? w.enemies.find((u) => u.id === d.targetId) : undefined;
-  let goal = trailerToWorld(t, t.def.bays[d.bay]!);
+  let goal = site.pad();
   if (e) {
     const a = circling(w, def, d.spot, def.orbit);
     goal = { x: e.x + Math.cos(a) * def.orbit, y: e.y + Math.sin(a) * def.orbit };
@@ -453,7 +465,7 @@ function flyHunter(w: World, t: TrailerState, d: Drone, def: HunterBayModule, dt
     // Home: docked, its gun back in the rack (to be reloaded if it's empty).
     if (there) {
       d.alive = false;
-      (t.bays[d.bay] as HunterBay).rack?.push({ bursts: d.bursts ?? 0, wait: 0 });
+      (site.bay as HunterBay).rack?.push({ bursts: d.bursts ?? 0, wait: 0 });
     }
     return;
   }
@@ -463,7 +475,8 @@ function flyHunter(w: World, t: TrailerState, d: Drone, def: HunterBayModule, dt
   const spec = gun.projectile;
   if (spec.kind !== 'bullet') return;
   const dist = Math.hypot(e.x - d.x, e.y - d.y);
-  if (dist - e.def.radius > spec.range || w.terrain.lineBlocked(d.x, d.y, e.x, e.y)) return;
+  // Every player round passes low cover while the hull is legged (SPEC §5.5), a drone's too.
+  if (dist - e.def.radius > spec.range || w.terrain.lineBlocked(d.x, d.y, e.x, e.y, legged(b))) return;
   // Lead it by the round's flight.
   const lead = dist / spec.speed;
   const angle = Math.atan2(e.y + e.vy * lead - d.y, e.x + e.vx * lead - d.x);
@@ -473,7 +486,7 @@ function flyHunter(w: World, t: TrailerState, d: Drone, def: HunterBayModule, dt
   d.bursts = (d.bursts ?? 0) - 1;
   if (d.bursts > 0) return;
   // The magazine is spent: home to rearm.
-  const bay = t.bays[d.bay] as HunterBay;
+  const bay = site.bay as HunterBay;
   bay.magazines = Math.max(0, bay.magazines - 1);
   d.task = 'return';
   d.targetId = null;
@@ -494,7 +507,7 @@ function finishRevive(w: World, def: DroneBayModule): void {
 function loseDrone(w: World, d: Drone): void {
   if (!d.alive) return;
   d.alive = false;
-  const bay = w.behemoth.trailer?.bays[d.bay];
+  const bay = baySites(w.behemoth)[d.bay]?.bay;
   if (bay && isDroneBay(bay.def)) {
     bay.loads = Math.max(0, bay.loads - 1);
     // A hunter's magazine goes down with it.
@@ -524,13 +537,15 @@ export function blastDrones(w: World, x: number, y: number, radius: number, dama
  * they always took (rounds that reach them, terrain blasts: `blastDrones`).
  */
 export function burstOnDrones(w: World, x: number, y: number, radius: number, damage: number): void {
+  if (w.drones.length === 0) return;
+  const sites = baySites(w.behemoth);
   for (const d of w.drones) {
-    const kind = w.behemoth.trailer?.bays[d.bay]?.def.kind;
+    const kind = sites[d.bay]?.bay?.def.kind;
     if (d.alive && kind !== 'drones' && Math.hypot(d.x - x, d.y - y) <= radius + d.radius) damageDrone(w, d, damage);
   }
 }
 
 /** What kind of drone it is: its bay's kind (repair drones, sentinels, hunters); null once the bay is gone. */
 export function droneKind(b: BehemothState, d: Drone): ModuleDef['kind'] | null {
-  return b.trailer?.bays[d.bay]?.def.kind ?? null;
+  return baySites(b)[d.bay]?.bay?.def.kind ?? null;
 }

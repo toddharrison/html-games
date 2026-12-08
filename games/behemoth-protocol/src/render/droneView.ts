@@ -14,7 +14,7 @@ const SPARK_RATE = 8;
 const SHEET = { drones: 'drone', sentinels: 'drone_sentinel', hunters: 'drone_hunter' } as const;
 
 /**
- * The trailer's drones (SPEC §5.5 "Drone bays"): a small rotor sprite each, with a shadow below; a
+ * The drones, from the trailer's bays or the hull's deck bays (SPEC §5.5 "Drone bays"): a small rotor sprite each, with a shadow below; a
  * repair drone sparks at the tread pod while it works. Views come and go with the sim's drones
  * (launched, docked, lost).
  */

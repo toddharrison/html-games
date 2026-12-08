@@ -5,6 +5,8 @@ import { MOVEMENT, TERRAIN_GEN } from '../content/tuning';
 import { breaksRock, firingBinding, hitched, hullWidth, IDLE_COMMAND, loadMass, mountPosition, type BehemothState, type PlayerCommand } from '../sim/behemoth';
 import type { Enemy } from '../sim/entities';
 import { frameRight } from '../sim/frame';
+import { legged, stepsOver } from '../sim/strider';
+import { aimsByHull } from '../sim/weapons';
 import type { World } from '../sim/world';
 
 /**
@@ -13,12 +15,14 @@ import type { World } from '../sim/world';
  * could see: terrain in view, mines the sensors have swept, marked artillery zones, units not
  * hidden. Pure, no Phaser (its one bit of memory, the line it has picked, is kept per world).
  *
- * - Driving: it scores lines across the field by what the hull would hit over the next stretch
- *   (tread and armor cost of each obstacle, ford wear, swept mines, fuel tanks, thin ice, artillery
- *   zones, plasma pools, a flamethrower's reach), plus a pull toward the guaranteed lane and against swerving,
- *   and steers for the cheapest. It brakes into what it can't avoid and surges over open ground with nothing in sight.
+ * - Driving: it scores lines across the field by what the hull would hit over the next stretch, at
+ *   what this hull pays for it (tread and armor cost of each obstacle, ford wear, swept mines, fuel
+ *   tanks, thin ice, artillery zones, plasma pools, a flamethrower's reach), plus a pull toward the
+ *   guaranteed lane and against swerving, and steers for the cheapest. It brakes into what it can't avoid and surges over open ground with nothing in sight.
  * - Fighting: a battle mode's targets first, then whatever is most dangerous and nearest, with a
  *   clear line of fire preferred. Leads moving targets. Missiles for the big ones.
+ * - A hull with no turret (the Lance) aims by steering: it picks from what's ahead first, and pulls
+ *   its line toward the target's, so what it shoots comes into its forward arcs.
  */
 
 export const BOT = {
@@ -88,6 +92,13 @@ export const BOT = {
    * trailer's tail now to the nose at top speed), widened by how far the hull might wander aside.
    */
   bfrDrift: 30,
+  /**
+   * A hull with no turret (the Lance, SPEC §5.5): a target within this of dead ahead (radians, from
+   * the hull's middle) is one it can turn its guns onto, and is picked before anything else; and
+   * each unit a line runs off that target's costs this, so the hull steers onto it.
+   */
+  aimCone: Math.PI / 3,
+  aimPull: 0.08,
 } as const;
 
 const TS = TERRAIN_GEN.tileSize;
@@ -112,7 +123,7 @@ export function demoCommand(w: World): PlayerCommand {
   const seen = w.enemies.filter((e) => e.alive && !e.hidden && e.x > w.frame.left && e.x < top && e.y > 0 && e.y < w.terrain.height);
   const target = pickTarget(w, seen);
 
-  const plan = planLine(w);
+  const plan = planLine(w, target && aimsByHull(b) && ahead(b, target) ? target.y : null);
   const steer = steerFor(b, plan.y);
 
   // A convoy still ahead: run it down. Fortress guns ahead and in sight: slow down and shoot.
@@ -183,15 +194,25 @@ function steerFor(b: BehemothState, y: number): -1 | 0 | 1 {
   return err > 0 ? 1 : -1;
 }
 
-/** A battle mode's targets first; then the most dangerous for its distance, a clear shot preferred. */
+/** A unit the hull could turn its forward guns onto (`BOT.aimCone`). */
+function ahead(b: BehemothState, e: Enemy): boolean {
+  return e.x > b.x && Math.abs(Math.atan2(e.y - b.y, e.x - b.x)) <= BOT.aimCone;
+}
+
+/**
+ * A battle mode's targets first; then the most dangerous for its distance, a clear shot preferred
+ * (a hull on legs fires over low cover, so that's a clear shot to it). A hull that aims by steering
+ * takes what's ahead before anything else.
+ */
 function pickTarget(w: World, seen: Enemy[]): Enemy | null {
   const b = w.behemoth;
   const objectives = seen.filter((e) => e.objective);
-  const pool = objectives.length > 0 ? objectives : seen;
+  let pool = objectives.length > 0 ? objectives : seen;
+  if (aimsByHull(b) && pool.some((e) => ahead(b, e))) pool = pool.filter((e) => ahead(b, e));
   let best: Enemy | null = null;
   let bestScore = Infinity;
   for (const e of pool) {
-    const blocked = w.terrain.lineBlocked(b.x, b.y, e.x, e.y) ? 1.6 : 1;
+    const blocked = w.terrain.lineBlocked(b.x, b.y, e.x, e.y, legged(b)) ? 1.6 : 1;
     const score = (dist(b, e) * blocked) / (1 + 0.35 * e.def.threat);
     if (score < bestScore) {
       best = e;
@@ -245,8 +266,11 @@ function lead(b: { x: number; y: number }, e: Enemy): { x: number; y: number } {
   return { x: e.x + e.vx * t, y: e.y + e.vy * t };
 }
 
-/** The line across the field to drive along: re-planned every `BOT.replan` s. */
-function planLine(w: World): Plan {
+/**
+ * The line across the field to drive along: re-planned every `BOT.replan` s. `aimY`: the line of a
+ * target the hull aims at by steering, which pulls the plan toward it (`BOT.aimPull`).
+ */
+function planLine(w: World, aimY: number | null): Plan {
   const prev = plans.get(w);
   if (prev && w.time - prev.at < BOT.replan) return prev;
   const b = w.behemoth;
@@ -266,7 +290,8 @@ function planLine(w: World): Plan {
   const score = (y: number) => {
     const { near, total, clear } = lineCost(w, y, half, cost);
     const rails = w.train ? BOT.onRails * Math.max(0, 1 - Math.abs(y - w.terrain.lineY(b.x + BOT.lookAhead / 2)) / BOT.trainRoom) : 0;
-    return { near, total, clear, s: total + rails + flameCost(b, flamers, y) + (w.train ? BOT.roadPull : BOT.lanePull) * Math.abs(y - lane) + BOT.swerve * Math.abs(y - b.y) };
+    const aim = aimY === null ? 0 : BOT.aimPull * Math.abs(y - aimY);
+    return { near, total, clear, s: total + rails + aim + flameCost(b, flamers, y) + (w.train ? BOT.roadPull : BOT.lanePull) * Math.abs(y - lane) + BOT.swerve * Math.abs(y - b.y) };
   };
   let bestS = Infinity;
   for (let y = margin; y <= w.terrain.height - margin; y += BOT.lineStep) {
@@ -360,20 +385,33 @@ function explosive(w: World, col: number, row: number): boolean {
   return !!t && !!MATERIALS[t.mat].explodes && !MATERIALS[t.mat].hidden && (t.state === 'intact' || t.state === 'damaged');
 }
 
-/** What crossing one tile costs the hull, in rough tread-damage terms; what the player can't see is free. */
-function tileCost(w: World, col: number, row: number, mass: number): number {
+/**
+ * What crossing one tile costs the hull, in rough tread-damage terms, by what this hull pays (SPEC
+ * §5.5): the obstacle class its chassis treats the tile as (`classAs`); on skirts, nothing for water,
+ * soft ground, swept mines, or thin ice; on legs, nothing for what they step over (`stepsOver`, the
+ * sim's own rule: a standing tall building isn't stepped over) or wade. What the player can't see is free.
+ */
+export function tileCost(w: World, col: number, row: number, mass: number): number {
   const t = w.terrain.tile(col, row);
   if (!t) return row < 0 || row >= w.terrain.rows ? BOT.immovable : 0;
   const m = MATERIALS[t.mat];
   if (m.hidden && !t.seen) return 0;
+  const b = w.behemoth;
+  const drive = b.chassis.drive.kind;
   const ob = m.obstacle[t.state];
   // Rock is a wall, unless the plow breaks it: then it's an obstacle with a price like any other.
-  const cls = ob === 'immovable' && breaksRock(w.behemoth) ? 'rock' : ob;
-  let c = cls === 'immovable' ? BOT.immovable : OBSTACLE_CLASSES[cls].treadDamage + 0.3 * OBSTACLE_CLASSES[cls].armorDamage;
-  if (m.hidden && t.state === 'intact') c += BOT.sweptMine;
-  else if (m.explodes && (t.state === 'intact' || t.state === 'damaged')) c += BOT.explosive;
-  if (m.wading) c += (m.wading.wear * TS) / 100 + (m.wading.cap === 'min' ? 0.5 : 0);
-  if (m.bearing && m.bearing.limit < mass && (t.state === 'intact' || t.state === 'damaged')) c += BOT.weakGround;
+  const met = ob === 'immovable' && breaksRock(b) ? 'rock' : ob;
+  const stepped = drive === 'legs' && stepsOver(t);
+  const cls = b.chassis.classAs?.[met] ?? met;
+  let c = stepped ? 0 : cls === 'immovable' ? BOT.immovable : OBSTACLE_CLASSES[cls].treadDamage + 0.3 * OBSTACLE_CLASSES[cls].armorDamage;
+  // A mine goes off under a foot, never under skirts.
+  if (m.hidden && t.state === 'intact') c += drive === 'skirts' ? 0 : BOT.sweptMine;
+  else if (m.explodes && !stepped && (t.state === 'intact' || t.state === 'damaged')) c += BOT.explosive;
+  // Skirts skim what holds treads back; legs wade it at cruise with no wear.
+  if (m.wading && drive === 'treads') c += (m.wading.wear * TS) / 100 + (m.wading.cap === 'min' ? 0.5 : 0);
+  // Thin ice never cracks under skirts; a bridge bears every hull.
+  const bears = !(drive === 'skirts' && m.bearing?.give === 'crack');
+  if (m.bearing && bears && m.bearing.limit < mass && (t.state === 'intact' || t.state === 'damaged')) c += BOT.weakGround;
   return c;
 }
 

@@ -9,6 +9,7 @@ import type { Owner } from './events';
 import { TIMER_SLACK } from './loop';
 import { angleDiff, pointInBox, type Box } from './math';
 import { damageEnemy } from './projectiles';
+import { legged } from './strider';
 import { mineAt, triggerMine } from './trailer';
 import type { World } from './world';
 
@@ -164,7 +165,9 @@ export function shootFlame(w: World, weapon: WeaponDef, x: number, y: number, an
   const hull = owner === 'enemy' && !b.destroyed ? hullBox(b) : null;
   let onHull: { x: number; y: number } | null = null;
 
-  // Along its path: it lights what burns, sets off a mine, and stops at cover.
+  // Along its path: it lights what burns, sets off a mine, and stops at cover. From a tall hull, or
+  // at one, it goes over low cover (SPEC §5.5).
+  const over = legged(b);
   let reach = spec.range;
   for (let d = FIRE.traceStep; d < spec.range; d += FIRE.traceStep) {
     const px = x + dx * d;
@@ -192,7 +195,7 @@ export function shootFlame(w: World, weapon: WeaponDef, x: number, y: number, an
     else igniteTile(w, col, row);
     const mine = mineAt(w, px, py);
     if (mine) triggerMine(mine);
-    if (w.terrain.blocksShotAt(px, py)) {
+    if (w.terrain.blocksShotAt(px, py, over)) {
       w.terrain.damage(col, row, spec.tileDamage, w.events);
       reach = d;
       break;
@@ -210,7 +213,7 @@ export function shootFlame(w: World, weapon: WeaponDef, x: number, y: number, an
     if (d - e.def.radius > reach) continue;
     const off = Math.abs(angleDiff(angle, Math.atan2(e.y - y, e.x - x)));
     if (off > spec.cone + Math.atan2(e.def.radius, Math.max(1, d))) continue;
-    if (w.terrain.lineBlocked(x, y, e.x, e.y)) continue;
+    if (w.terrain.lineBlocked(x, y, e.x, e.y, over)) continue;
     damageEnemy(w, e, spec, spec.damage, 'splash');
     igniteEnemy(e, spec, spec.burn);
   }

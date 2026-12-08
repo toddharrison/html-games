@@ -145,6 +145,12 @@ export const MAGAZINE = {
 export const RIPPLE_GAP = 0.25;
 
 /**
+ * Degrees a second a mount lays a gun that doesn't turn on its own (a main gun, a launcher) on a hull
+ * that aims by steering (the Lance's casemate, SPEC §5.5): the Class II's main ring's rate.
+ */
+export const LAY_DEG_PER_SEC = 75;
+
+/**
  * Fire control (SPEC §5.1, §5.2): the core component that runs everything firing on Auto.
  */
 export const FIRE_CONTROL = {
@@ -1009,6 +1015,16 @@ export const EVASION = {
 export const WALKER = {
   /** Its pace over standing structures (buildings, walls, bunkers, factory halls, tanks): it clambers over. */
   climb: 0.4,
+};
+
+/**
+ * A legged hull (SPEC §5.5, the Strider; sim/strider.ts). Where its feet are is a fixed pad under each
+ * working leg, centered on the leg's first anchor: only what a pad covers is crushed, and a mine goes
+ * off only under one. The stepping is drawn only.
+ */
+export const LEGS = {
+  /** A foot pad's side (units), square and turned with the hull. */
+  footPad: 6,
 };
 
 /** A bomb truck's bomb (SPEC §7.4; its size and damage in `EnemyDef.bomb`). Provisional (M3). */

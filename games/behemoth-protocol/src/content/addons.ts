@@ -26,6 +26,7 @@ export type AddonId =
   | 'outerTreads'
   | 'sponsonL'
   | 'sponsonR'
+  | 'tailSponson'
   | 'dorsalRing'
   | 'coax'
   | 'twinTurret'
@@ -159,6 +160,8 @@ export const ADDONS: Record<AddonId, AddonDef> = {
   },
   sponsonL: { id: 'sponsonL', kind: 'mount', name: 'Left sponson', short: 'L sponson', blurb: 'An M hardpoint on the left side.', mass: 15 },
   sponsonR: { id: 'sponsonR', kind: 'mount', name: 'Right sponson', short: 'R sponson', blurb: 'An M hardpoint on the right side.', mass: 15 },
+  // The Lance's alone (SPEC §5.5): what it buys to cover its blind side.
+  tailSponson: { id: 'tailSponson', kind: 'mount', name: 'Tail sponson', short: 'Tail spn', blurb: 'An M hardpoint on the stern, covering the rear.', mass: 15 },
   dorsalRing: {
     id: 'dorsalRing',
     kind: 'mount',

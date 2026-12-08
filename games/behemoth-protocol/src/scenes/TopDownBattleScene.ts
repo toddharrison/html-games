@@ -28,7 +28,9 @@ import {
 import { loadDiscoveries, saveDiscoveries } from '../save/discoveries';
 import { Controls } from '../input/controls';
 import { keyLabel, usingPad } from '../input/gamepad';
-import { BehemothView, TrackMarks } from '../render/compositor';
+import { GroundMarks } from '../render/compositor';
+import { hullArt } from '../render/hulls';
+import type { Ground, HullView } from '../render/hulls/types';
 import { Effects } from '../render/effects';
 import { Hud, type HudRun } from '../render/hud';
 import { capturePose, Interp, pose } from '../render/interp';
@@ -53,7 +55,7 @@ import { CONDITIONS, conditionName } from '../content/conditions';
 import { sightRadius } from '../sim/conditions';
 import { UnitViews } from '../render/unitViews';
 import { ComponentFx, componentAnchors, hullToSim, trailerPartAt, UnitFx, type UnitStatus } from '../render/statusFx';
-import { canSelfDestruct, damageComponent, damageTreads, firingBinding, hitched, mountPosition } from '../sim/behemoth';
+import { baySites, canSelfDestruct, damageComponent, damageTreads, firingBinding, hitched, mountPosition } from '../sim/behemoth';
 import { FixedStepper } from '../sim/loop';
 import { createWorld, START_X, stepWorld, type World } from '../sim/world';
 import { OBSTACLE_CLASSES } from '../content/obstacles';
@@ -139,9 +141,11 @@ export class TopDownBattleScene extends Phaser.Scene {
   private stepper!: FixedStepper;
   private controls!: Controls;
   private terrainView!: TerrainView;
-  private behemothView!: BehemothView;
+  private behemothView!: HullView;
   private trailerView: TrailerView | null = null;
-  private tracks!: TrackMarks;
+  /** Track marks and footprints, and the ground the hull's view leaves them on (`HullView.ground`). */
+  private marks!: GroundMarks;
+  private ground!: Ground;
   private units!: UnitViews;
   private trainView!: TrainView;
   private drones!: DroneViews;
@@ -198,7 +202,6 @@ export class TopDownBattleScene extends Phaser.Scene {
   private reviveShown: { at: number; ok: boolean } | null = null;
   /** The magazine's cook-off, called out for a few seconds (`statusMessage`). */
   private cookOffShown: { at: number; vented: boolean } | null = null;
-  private dustTimer = 0;
   private stackTimer = 0;
   private ctx!: RunContext;
   /** Set once the Behemoth extracts: the run with this battle won, and seconds until the depot. */
@@ -269,12 +272,18 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.stepper = new FixedStepper();
     if (!demo) this.controls = new Controls(this);
     this.terrainView = new TerrainView(this, this.world.terrain, demo ? undefined : lookFromUrl());
-    this.behemothView = new BehemothView(this, this.world.behemoth);
+    this.behemothView = hullArt(this.world.behemoth.chassis.id).view(this, this.world.behemoth);
     this.behemothView.root.setDepth(5);
     const trailer = this.world.behemoth.trailer;
     this.trailerView = trailer ? new TrailerView(this, trailer) : null;
     this.trailerView?.root.setDepth(4.5);
-    this.tracks = new TrackMarks(this, Math.ceil((height + 120) / 3) * 2);
+    this.marks = new GroundMarks(this, Math.ceil((height + 120) / 3) * 2);
+    this.ground = {
+      wet: this.wetAt,
+      mark: (x, y, heading, key) => this.marks.stamp(x, y, heading, key),
+      dust: (x, y) => this.fx.treadDust(x, y),
+      spray: (x, y) => this.fx.wake(x, y),
+    };
     this.units = new UnitViews(this);
     this.trainView = new TrainView(this);
     this.drones = new DroneViews(this);
@@ -639,7 +648,7 @@ export class TopDownBattleScene extends Phaser.Scene {
         const sinceWave = this.waveShownAt === null ? Infinity : w.time - this.waveShownAt;
         if (w.revive) {
           // The drones are on it: the work bar instead of the wave call.
-          const reviver = hitched(b)?.bays.find((bay) => bay?.def.kind === 'drones');
+          const reviver = baySites(b).find((site) => site.live && site.bay?.def.kind === 'drones' && site.bay.integrity.hp > 0)?.bay;
           const need = reviver?.def.kind === 'drones' ? reviver.def.revive.work : 1;
           const n = 12;
           const filled = Math.min(n, Math.round((w.revive.work / need) * n));
@@ -789,11 +798,10 @@ export class TopDownBattleScene extends Phaser.Scene {
     const bp = pose(this.interp, b);
     const rings = b.turrets.map((t) => this.interp.lerpAngle(t, 0, t.angle));
     const mounts = b.hardpoints.map((h) => this.interp.lerpAngle(h, 0, h.angle));
-    this.behemothView.update(b, bp, rings, mounts, dt, w.time);
+    this.behemothView.update(b, bp, rings, mounts, dt, w.time, w.drones);
     this.lasers.update(dt, (slot) => this.behemothView.drawnMuzzle(b, slot));
     this.rails.update(dt, (slot) => this.behemothView.drawnMuzzle(b, slot), this.cameras.main);
     this.trailerView?.update(b, w.mines, this.interp, dt, w.time);
-    this.tracks.update(this.behemothView, b, (x, y) => this.wet(x, y));
     this.units.update(w.enemies, w.projectiles, this.interp, dt, w.frame.left - 64);
     this.trainView.update(w.train, w.terrain, w.time, dt, this.fx);
     this.trainSmoke(w, dt);
@@ -864,11 +872,12 @@ export class TopDownBattleScene extends Phaser.Scene {
     for (const h of b.hardpoints) {
       const spec = h.weapon?.projectile;
       if (!h.ignition || spec?.kind !== 'shell') continue;
-      const bay = this.trailerView?.bayAt(Number(h.slot.id.slice(3)));
+      // In a deck bay, off its pad on the hull.
+      const bay = h.slot.position === 'deck' ? mountPosition(b, h) : this.trailerView?.bayAt(Number(h.slot.id.slice(3)));
       if (bay) {
         // At the rocket's tail: it lies the length of its bay.
         const back = TR.module.w / 2;
-        const heading = this.trailerView!.heading;
+        const heading = h.slot.position === 'deck' ? b.heading : this.trailerView!.heading;
         this.fx.ignite(bay.x - Math.cos(heading) * back, bay.y - Math.sin(heading) * back);
       }
       this.bfrMark(h.ignition.x, h.ignition.y, spec.blastRadius, 1);
@@ -876,7 +885,7 @@ export class TopDownBattleScene extends Phaser.Scene {
 
     if (b.destroyed) return;
     // Damage shows on the machine itself (SPEC §11.3): each damaged component sparks, smokes, or
-    // burns where it sits; the whole hull pours smoke once the reactor is going. Dust from the treads.
+    // burns where it sits; the whole hull pours smoke once the reactor is going.
     const towed = hitched(b);
     this.status.update(b, bp, dt, this.fx, towed ? pose(this.interp, towed) : undefined);
     this.smokeTimer -= dt;
@@ -884,12 +893,8 @@ export class TopDownBattleScene extends Phaser.Scene {
       this.smokeTimer = 0.03;
       this.fx.smokePuff(b.x - 8 + Math.random() * 16, b.y - 6 + Math.random() * 12);
     }
-    this.dustTimer -= dt * (b.vx / b.chassis.speed.cruise);
-    if (b.vx > 1 && this.dustTimer <= 0) {
-      this.dustTimer = 0.18;
-      // In a river the treads throw up spray instead of dust.
-      for (const r of this.behemothView.treadRears(b)) (this.wet(r.x, r.y) ? this.fx.wake(r.x, r.y) : this.fx.treadDust(r.x, r.y));
-    }
+    // What the hull leaves on the ground and throws up from it (track marks and dust, spray in a river).
+    this.behemothView.ground(b, dt, this.ground);
   }
 
   /** The BFR's mark where it will land: a red ring at the blast's true size, an inner one closing as `left` (1 to 0) runs out, a cross. */

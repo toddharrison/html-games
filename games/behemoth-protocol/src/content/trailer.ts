@@ -1,3 +1,4 @@
+import type { DriveKind } from './chassis';
 import type { WeaponId } from './weapons';
 
 /**
@@ -22,8 +23,10 @@ interface ModuleBase {
   name: string;
   /** Short name for tight spots (HUD readout). */
   short: string;
-  /** One line on what it's for (depot). */
+  /** One line on what it's for (depot). It names no drone count: a hangar deck bay flies more than a trailer bay. */
   blurb: string;
+  /** Its blurb on a hull with another drive, in that drive's words (`moduleBlurb`). */
+  drives?: Partial<Record<DriveKind, string>>;
   /** Tons (towed, so the treads feel `MASS.towed` of it). */
   mass: number;
   hp: number;
@@ -123,6 +126,11 @@ export interface HunterBayModule extends DroneBase {
 
 export type ModuleDef = PodModule | BunkerModule | GeneratorModule | DroneBayModule | SentinelBayModule | HunterBayModule;
 
+/** A module's blurb on a hull whose drive is `drive`: in the words of its legs or skirts where it speaks of the treads. */
+export function moduleBlurb(def: ModuleDef, drive: DriveKind): string {
+  return def.drives?.[drive] ?? def.blurb;
+}
+
 /** A bay of drones of any kind: repair drones, sentinels, or hunters. */
 export function isDroneBay(def: ModuleDef): def is DroneBayModule | SentinelBayModule | HunterBayModule {
   return def.kind === 'drones' || def.kind === 'sentinels' || def.kind === 'hunters';
@@ -193,6 +201,7 @@ export const TRAILER_MODULES: Record<ModuleId, ModuleDef> = {
     name: 'Repair drone bay',
     short: 'Drones',
     blurb: 'Drones patch the treads, and revive you once a battle.',
+    drives: { legs: 'Drones patch the legs, and revive you once a battle.', skirts: 'Drones patch the skirts, and revive you once a battle.' },
     mass: 25,
     hp: 35,
     drones: 2,
@@ -213,7 +222,7 @@ export const TRAILER_MODULES: Record<ModuleId, ModuleDef> = {
     kind: 'sentinels',
     name: 'Sentinel bay',
     short: 'Sentinels',
-    blurb: 'Two laser drones that shoot down what flies at you.',
+    blurb: 'Laser drones that shoot down what flies at you.',
     mass: 25,
     hp: 35,
     drones: 2,
@@ -231,7 +240,7 @@ export const TRAILER_MODULES: Record<ModuleId, ModuleDef> = {
     kind: 'hunters',
     name: 'Hunter bay',
     short: 'Hunters',
-    blurb: 'Two gun drones that go and worry the nearest enemy.',
+    blurb: 'Gun drones that go and worry the nearest enemy.',
     mass: 25,
     hp: 35,
     drones: 2,

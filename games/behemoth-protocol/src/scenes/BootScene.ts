@@ -1,28 +1,24 @@
 import Phaser from 'phaser';
 import {
-  addonsFromUrl,
-  chassisFromUrl,
   depotFromUrl,
   difficultyFromUrl,
   directiveFromUrl,
   sectorsFromUrl,
   eventFromUrl,
-  gradesFromUrl,
+  loadoutFromUrl,
   mapFromUrl,
-  modsFromUrl,
   objectiveFromUrl,
   PRACTICE,
   recipeFromUrl,
   salvageFromUrl,
   seedFromUrl,
-  shellsFromUrl,
   summaryFromUrl,
   TERRAIN_PREVIEW,
-  trailerFromUrl,
   wearFromUrl,
-  weaponsFromUrl,
 } from '../config';
 import { applySavedMute } from '../audio/mute';
+import { CHASSIS } from '../content/chassis';
+import { hullArt } from '../render/hulls';
 import { generatePlaceholderArt } from '../render/placeholder';
 import { generatePixelFont } from '../render/pixelFont';
 import { openDepot } from '../sim/depot';
@@ -44,6 +40,8 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     generatePlaceholderArt(this);
+    // Each hull's own textures.
+    for (const c of Object.values(CHASSIS)) hullArt(c.id).textures(this);
     generatePixelFont(this);
     applySavedMute(this.sound);
     if (TERRAIN_PREVIEW) {
@@ -54,7 +52,7 @@ export class BootScene extends Phaser.Scene {
       const seed = seedFromUrl() ?? randomSeed();
       let run: RunState = practiceRun(
         seed,
-        { chassis: chassisFromUrl(), addons: addonsFromUrl(), bays: trailerFromUrl(), weapons: weaponsFromUrl(), shells: shellsFromUrl(), grades: gradesFromUrl(), mods: modsFromUrl() },
+        loadoutFromUrl(),
         { directive: directiveFromUrl(), difficulty: difficultyFromUrl(), sectors: sectorsFromUrl() },
       );
       const salvage = salvageFromUrl();

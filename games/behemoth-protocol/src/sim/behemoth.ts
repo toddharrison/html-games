@@ -1,6 +1,6 @@
 import { ADDONS, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
-import { ARMOR_ARCS, type ArmorArc, type ChassisDef, type CoreComponent, type HardpointSlotDef, type TurretDef } from '../content/chassis';
-import { moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
+import { ARMOR_ARCS, CHASSIS, type ArmorArc, type ChassisDef, type CoreComponent, type HardpointSlotDef, type TurretDef } from '../content/chassis';
+import { isDroneBay, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { NO_UPGRADES, type Upgrades } from '../content/upgrades';
 import { DEGRADE, DETONATION, FIRE_CONTROL, MAGAZINE, MASS, MOVEMENT, RAM, TRAILER, WADING } from '../content/tuning';
 import { defaultBinding, shellsOf, WEAPONS, withShell, type Binding, type ShellType, type StrikeFocus, type WeaponDef } from '../content/weapons';
@@ -65,7 +65,7 @@ export interface Capacitor {
   max: number;
 }
 
-/** A core component name, a hardpoint slot id, an add-on id, or a trailer bay id (`bayId`). */
+/** A core component name, a hardpoint slot id, an add-on id, a trailer bay id (`bayId`), or a deck bay id (`deckId`). */
 export type ComponentId = CoreComponent | string;
 
 /** A bolted-on add-on (SPEC §5.5). */
@@ -75,8 +75,9 @@ export interface AddonState {
   integrity: Integrity | null;
 }
 
-/** A module in one of the trailer's bays (SPEC §5.5). */
+/** A module in one of the trailer's bays or the hull's deck bays (SPEC §5.5). */
 export interface BayState {
+  /** As fitted in its bay (`fitModule`: a drone module in a hangar flies the hangar's count). */
   def: ModuleDef;
   /** Its integrity; a pod's is its hardpoint's (the same object). */
   integrity: Integrity;
@@ -115,7 +116,7 @@ export interface TrailerState {
   jettisonHeld: number;
 }
 
-/** One set of tread pods: the chassis' own (`treads`) or an add-on's. */
+/** One drive set: one of the chassis' own (the first is `treads`), or an add-on's tread pods. */
 export interface TreadSet {
   id: ComponentId;
   integrity: Integrity;
@@ -158,8 +159,12 @@ export interface BehemothState {
   addons: AddonState[];
   /** The trailer, if one is fitted (its add-on is in `addons` too). */
   trailer: TrailerState | null;
-  /** The chassis' own tread set. Add-on sets are in `addons` (see `treadSets`). */
+  /** The hull's deck bays (SPEC §5.5 "Deck bays"), one per `chassis.deckBays`; null = empty. */
+  deck: (BayState | null)[];
+  /** The chassis' first drive set (`treads`). Its others are in `drive`, add-on sets in `addons` (see `treadSets`). */
   treads: Integrity;
+  /** The chassis' own drive sets after the first, in `chassis.drive.sets` order; empty for a hull with one. */
+  drive: Integrity[];
   sensors: Integrity;
   fireControl: Integrity;
   /** The ammo magazine (SPEC §5.1): holds the hull's munitions; destroyed with rounds in it, it cooks off. */
@@ -250,6 +255,33 @@ export function bayName(index: number, count = 2): string {
   return count === 3 ? 'Mid bay' : `Bay ${index + 1}`;
 }
 
+/** Component id (and hardpoint slot id, for a pod) of the hull's deck bay at `index`. */
+export function deckId(index: number): string {
+  return `deck${index}`;
+}
+
+/** The deck bay index a component id names, or null. */
+export function deckIndex(id: ComponentId): number | null {
+  const m = /^deck(\d)$/.exec(id);
+  return m ? Number(m[1]) : null;
+}
+
+/** What a deck bay is called: "Deck bay 1", first first. */
+export function deckName(index: number): string {
+  return `Deck bay ${index + 1}`;
+}
+
+/**
+ * A module as fitted in a bay (by its component id): a drone module in a deck bay with a hangar flies
+ * the hangar's count of drones; anywhere else it's the module as listed.
+ */
+export function fitModule(chassis: ChassisDef, bay: ComponentId, id: ModuleId): ModuleDef {
+  const def = TRAILER_MODULES[id];
+  const i = deckIndex(bay);
+  const hangar = i === null ? undefined : chassis.deckBays?.[i]?.hangar;
+  return hangar && isDroneBay(def) ? { ...def, drones: hangar.drones } : def;
+}
+
 /** The hardpoint a pod module adds in trailer bay `index`: its built-in weapon fires all round. */
 function podSlot(trailer: TrailerAddon, index: number, def: ModuleDef): HardpointSlotDef {
   const at = trailer.bays[index]!;
@@ -265,13 +297,33 @@ function podSlot(trailer: TrailerAddon, index: number, def: ModuleDef): Hardpoin
   };
 }
 
+/** The hardpoint a pod module adds in deck bay `index`: it fires all round from the bay's pad, and is struck as the bay is. */
+function deckPodSlot(chassis: ChassisDef, index: number, def: ModuleDef): HardpointSlotDef {
+  const bay = chassis.deckBays![index]!;
+  return {
+    id: deckId(index),
+    name: deckName(index),
+    size: 'M',
+    position: 'deck',
+    hp: def.hp,
+    exposure: bay.exposure,
+    mount: { x: bay.at.x, y: bay.at.y },
+    arc: { center: 0, half: 180 },
+  };
+}
+
 /**
  * The hardpoint slots a chassis has with these add-ons: its own, then each mount's (sponsons, the
- * dorsal ring, a twin turret's second gun), then the trailer's pods (for the modules in `bays`).
- * A slot an add-on moves (`AddonMount.moves`) sits where that add-on puts it. Add-ons the chassis
- * can't take are ignored.
+ * dorsal ring, a twin turret's second gun), then the deck bays' pods (for the modules in `deck`),
+ * then the trailer's (for the modules in `bays`). A slot an add-on moves (`AddonMount.moves`) sits
+ * where that add-on puts it. Add-ons the chassis can't take are ignored.
  */
-export function hardpointSlots(chassis: ChassisDef, addons: readonly AddonId[], bays: readonly (ModuleId | null)[] = []): HardpointSlotDef[] {
+export function hardpointSlots(
+  chassis: ChassisDef,
+  addons: readonly AddonId[],
+  bays: readonly (ModuleId | null)[] = [],
+  deck: readonly (ModuleId | null)[] = [],
+): HardpointSlotDef[] {
   const fitted = addons.filter((id) => chassis.addonMounts[id]);
   const extra = fitted.flatMap((id) => chassis.addonMounts[id]?.hardpoint ?? []);
   const trailer = trailerOf(fitted);
@@ -281,9 +333,14 @@ export function hardpointSlots(chassis: ChassisDef, addons: readonly AddonId[], 
         return def?.kind === 'pod' ? [podSlot(trailer, i, def)] : [];
       })
     : [];
+  const deckPods = (chassis.deckBays ?? []).flatMap((_, i) => {
+    const id = deck[i];
+    const def = id ? TRAILER_MODULES[id] : undefined;
+    return def?.kind === 'pod' ? [deckPodSlot(chassis, i, def)] : [];
+  });
   const moves: Record<string, { x: number; y: number }> = Object.assign({}, ...fitted.map((id) => chassis.addonMounts[id]?.moves ?? {}));
   const placed = (slot: HardpointSlotDef) => (moves[slot.id] ? { ...slot, mount: moves[slot.id]! } : slot);
-  return [...chassis.hardpoints.map(placed), ...extra.map(placed), ...pods];
+  return [...chassis.hardpoints.map(placed), ...extra.map(placed), ...deckPods, ...pods];
 }
 
 /** The turret rings a chassis has with these add-ons: its own, then each add-on's. */
@@ -294,9 +351,12 @@ export function turretRings(chassis: ChassisDef, addons: readonly AddonId[]): Tu
 /**
  * @param loadout weapons to install, by hardpoint slot id (mount slots included; pods carry
  * their own).
- * @param addons add-ons bolted on; ones the chassis can't take and repeats are dropped.
+ * @param addons add-ons bolted on; ones the chassis can't take and repeats are dropped. The
+ * chassis' built-in add-ons (`builtIn`) are always fitted, first.
  * @param bays trailer modules, front bay first (ignored without a trailer).
  * @param upgrades grades and mods (SPEC §5.6), applied to the chassis it's built from.
+ * @param deck modules in the hull's deck bays, first first (null = empty); missing = the chassis'
+ * starting modules (`DeckBayDef.start`).
  * Starts out at its cruise speed, with the trailer lined up behind it.
  */
 export function createBehemoth(
@@ -307,15 +367,18 @@ export function createBehemoth(
   addons: readonly AddonId[] = [],
   bays: readonly (ModuleId | null)[] = [],
   upgrades: Upgrades = NO_UPGRADES,
+  deck: readonly (ModuleId | null)[] = (base.deckBays ?? []).map((d) => d.start ?? null),
 ): BehemothState {
   const chassis = fitChassis(base, upgrades);
   const a = chassis.armor;
+  const wanted = [...(chassis.builtIn ?? []), ...addons];
   // One of each, and one trailer at most (the first listed).
-  const towed = trailerOf(addons.filter((id) => chassis.addonMounts[id]))?.id;
-  const fitted = addons.filter((id, i) => chassis.addonMounts[id] && addons.indexOf(id) === i && (ADDONS[id].kind !== 'trailer' || id === towed));
+  const towed = trailerOf(wanted.filter((id) => chassis.addonMounts[id]))?.id;
+  const fitted = wanted.filter((id, i) => chassis.addonMounts[id] && wanted.indexOf(id) === i && (ADDONS[id].kind !== 'trailer' || id === towed));
   const podWeapon = (id: string) => {
     const i = bayIndex(id);
-    const m = i === null ? null : bays[i];
+    const k = deckIndex(id);
+    const m = i !== null ? bays[i] : k !== null ? deck[k] : null;
     const def = m ? TRAILER_MODULES[m] : undefined;
     return def?.kind === 'pod' ? WEAPONS[def.weapon] : undefined;
   };
@@ -329,8 +392,8 @@ export function createBehemoth(
     ay: 0,
     heading: 0,
     turrets: turretRings(chassis, fitted).map((def) => ({ def, angle: 0 })),
-    hardpoints: hardpointSlots(chassis, fitted, bays).map((slot) => {
-      const weapon = (slot.position === 'trailer' ? podWeapon(slot.id) : loadout[slot.id]) ?? null;
+    hardpoints: hardpointSlots(chassis, fitted, bays, deck).map((slot) => {
+      const weapon = (slot.position === 'trailer' || slot.position === 'deck' ? podWeapon(slot.id) : loadout[slot.id]) ?? null;
       return {
         slot,
         weapon,
@@ -349,7 +412,9 @@ export function createBehemoth(
       return { def, integrity: def.kind === 'mount' ? null : full(def.hp) };
     }),
     trailer: null,
-    treads: full(chassis.treadHp),
+    deck: [],
+    treads: full(chassis.drive.sets[0]!.hp),
+    drive: chassis.drive.sets.slice(1).map((set) => full(set.hp)),
     sensors: full(chassis.sensorsHp),
     fireControl: full(chassis.fireControl.hp),
     magazine: full(chassis.magazine.hp),
@@ -365,6 +430,10 @@ export function createBehemoth(
     deflect: { dir: 0, flips: 0, spark: 0 },
     wading: { cruise: 0, min: 0, wear: 0, grip: 1, label: null },
   };
+  b.deck = (chassis.deckBays ?? []).map((_, i) => {
+    const id = deck[i];
+    return id ? createBay(b, deckId(i), id) : null;
+  });
   const hitched = b.addons.find((ad) => ad.def.kind === 'trailer');
   if (hitched && hitched.def.kind === 'trailer' && hitched.integrity) b.trailer = createTrailer(b, hitched.def, hitched.integrity, bays);
   b.power.max = capacitorSize(b);
@@ -383,11 +452,7 @@ function createTrailer(b: BehemothState, def: TrailerAddon, frame: Integrity, ba
     frame,
     bays: def.bays.map((_, i) => {
       const id = bays[i];
-      if (!id) return null;
-      const m = TRAILER_MODULES[id];
-      // A pod's integrity is its hardpoint's.
-      const pod = b.hardpoints.find((h) => h.slot.id === bayId(i));
-      return { def: m, integrity: pod?.integrity ?? full(m.hp), loads: moduleLoads(m) ?? 0, pool: m.kind === 'drones' ? m.pool : 0, magazines: moduleMagazines(m) ?? 0, feeding: null };
+      return id ? createBay(b, bayId(i), id) : null;
     }),
     status: 'hitched',
     jettisonHeld: 0,
@@ -395,6 +460,13 @@ function createTrailer(b: BehemothState, def: TrailerAddon, frame: Integrity, ba
   b.trailer = t;
   placeTrailer(b, b.heading);
   return t;
+}
+
+/** A module in the bay with component id `bay` (a trailer's or a deck bay), full. A pod's integrity is its hardpoint's. */
+function createBay(b: BehemothState, bay: ComponentId, id: ModuleId): BayState {
+  const m = fitModule(b.chassis, bay, id);
+  const pod = b.hardpoints.find((h) => h.slot.id === bay);
+  return { def: m, integrity: pod?.integrity ?? full(m.hp), loads: moduleLoads(m) ?? 0, pool: m.kind === 'drones' ? m.pool : 0, magazines: moduleMagazines(m) ?? 0, feeding: null };
 }
 
 /** The trailer is still being towed. */
@@ -457,22 +529,48 @@ export function fraction(i: Integrity): number {
   return i.max > 0 ? clamp(i.hp / i.max, 0, 1) : 0;
 }
 
-/** The module in a trailer bay (by bay index or component id), if any. */
+/** The module in a trailer bay (by bay index or component id) or a deck bay (by component id), if any. */
 export function bayOf(b: BehemothState, bay: number | ComponentId): BayState | null {
   const i = typeof bay === 'number' ? bay : bayIndex(bay);
-  return i === null ? null : (b.trailer?.bays[i] ?? null);
+  if (i !== null) return b.trailer?.bays[i] ?? null;
+  const k = typeof bay === 'number' ? null : deckIndex(bay);
+  return k === null ? null : (b.deck[k] ?? null);
+}
+
+/** A module bay: one of the trailer's, or one of the hull's deck bays. */
+export interface BaySite {
+  /** Its component id: `bay<i>` on the trailer, `deck<i>` on the hull (a pod's hardpoint has it too). */
+  id: string;
+  bay: BayState | null;
+  /** Whether what's in it works: a deck bay's while the hull stands, a trailer's while it's in tow. */
+  live: boolean;
+  /** Its pad in the world: where drones launch and land, and a pod sits. */
+  pad(): { x: number; y: number };
+  /** The way its pad faces (the trailer's heading, or the hull's). */
+  heading(): number;
+}
+
+/**
+ * Every module bay, in the one numbering drones count by (`Drone.bay`): the trailer's, front first
+ * (still listed once it's cut loose or wrecked, so the numbers hold for the battle), then the deck
+ * bays.
+ */
+export function baySites(b: BehemothState): BaySite[] {
+  const t = b.trailer;
+  const towed = !b.destroyed && hitched(b) !== null;
+  const trailer = (t?.bays ?? []).map((bay, i): BaySite => ({ id: bayId(i), bay, live: towed, pad: () => trailerToWorld(t!, t!.def.bays[i]!), heading: () => t!.heading }));
+  const deck = b.deck.map((bay, i): BaySite => ({ id: deckId(i), bay, live: !b.destroyed, pad: () => hullToWorld(b, b.chassis.deckBays![i]!.at), heading: () => b.heading }));
+  return [...trailer, ...deck];
 }
 
 export function addonOf(b: BehemothState, id: AddonId): AddonState | undefined {
   return b.addons.find((a) => a.def.id === id);
 }
 
-/** The built-in tread set's share of tread damage from every arc (see `TreadAddon.exposure`). */
-const BASE_EXPOSURE: Record<ArmorArc, number> = mapArcs(() => 1);
-
-/** Every tread set, the chassis' own first. */
+/** Every drive set: the chassis' own (`treads` first), then add-on sets. */
 export function treadSets(b: BehemothState): TreadSet[] {
-  const sets: TreadSet[] = [{ id: 'treads', integrity: b.treads, capacity: b.chassis.massCapacity, exposure: BASE_EXPOSURE }];
+  const own = b.chassis.drive.sets;
+  const sets: TreadSet[] = [b.treads, ...b.drive].map((integrity, i) => ({ id: own[i]!.id, integrity, capacity: own[i]!.capacity, exposure: own[i]!.exposure }));
   for (const a of b.addons) {
     if (a.def.kind === 'treads' && a.integrity) sets.push({ id: a.def.id, integrity: a.integrity, capacity: a.def.capacity, exposure: a.def.exposure });
   }
@@ -562,14 +660,17 @@ export function massScale(mass: number, capacity: number): number {
 }
 
 /**
- * Tons carried by the treads: every installed weapon and add-on, working or wrecked (SPEC §5.3),
- * and what upgrades add (SPEC §5.6). A hitched trailer and its modules count at the towed share;
- * once it's gone it weighs nothing.
+ * Tons carried by the treads: every installed weapon, add-on, and deck module, working or wrecked
+ * (SPEC §5.3), and what upgrades add (SPEC §5.6). A hitched trailer and its modules count at the
+ * towed share; once it's gone it weighs nothing.
  */
 export function loadMass(b: BehemothState): number {
   let mass = upgradeMass(b.upgrades);
-  for (const h of b.hardpoints) if (h.slot.position !== 'trailer') mass += h.weapon?.mass ?? 0;
+  // A pod's launcher is part of its module: the module's mass counts, not the weapon's.
+  for (const h of b.hardpoints) if (h.slot.position !== 'trailer' && h.slot.position !== 'deck') mass += h.weapon?.mass ?? 0;
   for (const a of b.addons) if (a.def.kind !== 'trailer') mass += a.def.mass;
+  // Deck modules ride on the hull: in full.
+  for (const bay of b.deck) mass += bay?.def.mass ?? 0;
   const t = hitched(b);
   if (t) mass += MASS.towed * t.bays.reduce((sum, bay) => sum + (bay?.def.mass ?? 0), t.def.mass);
   return mass;
@@ -772,15 +873,16 @@ export function reactorOutput(b: BehemothState): number {
   return i > 0 && !b.destroyed ? b.chassis.reactor.output * degraded(DEGRADE.powerFloor, i) : 0;
 }
 
-/** Working generators in a hitched trailer. */
+/** Working generators in a hitched trailer and the deck bays. */
 function generators(b: BehemothState): BayState[] {
   const t = hitched(b);
-  return t ? t.bays.filter((bay): bay is BayState => bay?.def.kind === 'generator' && bay.integrity.hp > 0) : [];
+  const bays = [...(t ? t.bays : []), ...b.deck];
+  return bays.filter((bay): bay is BayState => bay?.def.kind === 'generator' && bay.integrity.hp > 0);
 }
 
 /**
- * Power per second from the reactor and any working auxiliary generator in a hitched trailer
- * (which falls off with damage the same way).
+ * Power per second from the reactor and any working auxiliary generator in a hitched trailer or a
+ * deck bay (which falls off with damage the same way).
  */
 export function powerOutput(b: BehemothState): number {
   if (b.destroyed) return 0;
@@ -843,11 +945,28 @@ export function allowedBindings(weapon: WeaponDef, slot: HardpointSlotDef): Bind
 }
 
 /**
- * A weapon's binding when nobody has set one: its own default if the slot allows it, else RMB (an
- * auto weapon on a coax mount).
+ * Every turret ring's main slot on any hull or add-on, as `ring/slot`: what it carries is that ring's
+ * main gun (SPEC §5.2), whatever its size (the Carrier's island carries an M gun).
+ */
+const RING_MAINS = new Set(
+  Object.values(CHASSIS)
+    .flatMap((c) => [...c.turrets, ...Object.values(c.addonMounts).flatMap((m) => (m?.turret ? [m.turret] : []))])
+    .map((t) => `${t.id}/${t.slot}`),
+);
+
+/** Whether `slot` is a turret ring's main slot (see `RING_MAINS`). */
+export function isRingMain(slot: HardpointSlotDef): boolean {
+  return RING_MAINS.has(`${slot.ring}/${slot.id}`);
+}
+
+/**
+ * A weapon's binding when nobody has set one: LMB for a ring's main gun (an L gun's own default; an M
+ * gun in the Carrier's island), else its own default if the slot allows it, else RMB (an auto weapon
+ * on a coax mount).
  */
 export function defaultBindingFor(weapon: WeaponDef, slot: HardpointSlotDef): Binding {
   const allowed = allowedBindings(weapon, slot);
+  if (isRingMain(slot) && allowed.includes('lmb')) return 'lmb';
   const own = defaultBinding(weapon);
   return allowed.includes(own) ? own : (allowed.find((b) => b === 'rmb') ?? allowed[0] ?? own);
 }
@@ -886,7 +1005,7 @@ export function fireControlSpread(b: BehemothState): number {
   return (i > 0 ? 1 + FIRE_CONTROL.damaged * (1 - i) : FIRE_CONTROL.local) * (b.chassis.fireControl.spread ?? 1);
 }
 
-/** World position of a hardpoint's pivot (a turret slot's turns with its ring; a pod's is on the trailer). */
+/** World position of a hardpoint's pivot (a turret slot's turns with its ring; a trailer pod's is on the trailer, a deck pod's on its bay's pad). */
 export function mountPosition(b: BehemothState, h: HardpointState): { x: number; y: number } {
   const ring = ringOf(b, h);
   if (ring) {
@@ -1046,6 +1165,8 @@ export function isCore(id: ComponentId): id is CoreComponent {
 
 export function component(b: BehemothState, id: ComponentId): Integrity | null {
   if (isCore(id)) return b[id];
+  const set = b.chassis.drive.sets.findIndex((d) => d.id === id);
+  if (set > 0) return b.drive[set - 1] ?? null;
   const h = b.hardpoints.find((hp) => hp.slot.id === id);
   if (h) return h.integrity;
   const bay = bayOf(b, id);
@@ -1088,6 +1209,10 @@ export function pickInternal(b: BehemothState, arc: ArmorArc, rng: Rng): Compone
   for (const h of b.hardpoints) {
     if (h.weapon && h.integrity.hp > 0) options.push({ id: h.slot.id, weight: h.slot.exposure[arc] ?? 0 });
   }
+  // A deck module behind the armor (a pod's is its hardpoint, above).
+  b.deck.forEach((bay, i) => {
+    if (bay && bay.def.kind !== 'pod' && bay.integrity.hp > 0) options.push({ id: deckId(i), weight: b.chassis.deckBays![i]!.exposure[arc] ?? 0 });
+  });
   return rng.weighted(options, (o) => o.weight)?.id ?? 'reactor';
 }
 
@@ -1119,11 +1244,11 @@ export function damageComponent(b: BehemothState, id: ComponentId, amount: numbe
 }
 
 /**
- * The hull's munitions: rounds left in every hardpoint on the hull that carries ammo (trailer
- * pods keep their own). They're what the magazine holds (SPEC §5.1).
+ * The hull's munitions: rounds left in every hardpoint on the hull that carries ammo (pods, on the
+ * trailer or in a deck bay, keep their own). They're what the magazine holds (SPEC §5.1).
  */
 export function magazineRounds(b: BehemothState): HardpointState[] {
-  return b.hardpoints.filter((h) => h.weapon && h.ammo !== null && h.ammo > 0 && h.slot.position !== 'trailer');
+  return b.hardpoints.filter((h) => h.weapon && h.ammo !== null && h.ammo > 0 && h.slot.position !== 'trailer' && h.slot.position !== 'deck');
 }
 
 /**

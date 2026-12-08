@@ -2,7 +2,7 @@ import type { ConditionId } from '../content/conditions';
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
 import { SPAWNER } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
-import { hitched, mapArcs, type Integrity } from './behemoth';
+import { baySites, mapArcs, type Integrity } from './behemoth';
 import { createCondition } from './conditions';
 import { launchDrones } from './drones';
 import { arrival } from './encounter';
@@ -51,16 +51,17 @@ function nearSpot(w: World, def: EnemyDef): { x: number; y: number } | null {
   return null;
 }
 
-/** Every component, add-on, armor zone, and trailer part back to full; a burning reactor put out; Immobilized ends. */
+/** Every component, add-on, armor zone, deck module, and trailer part back to full; a burning reactor put out; Immobilized ends. */
 export function devRepair(w: World): void {
   const b = w.behemoth;
   const fill = (i: Integrity | null | undefined) => {
     if (i) i.hp = i.max;
   };
-  for (const i of [b.treads, b.sensors, b.fireControl, b.magazine, b.reactor]) fill(i);
+  for (const i of [b.treads, ...b.drive, b.sensors, b.fireControl, b.magazine, b.reactor]) fill(i);
   mapArcs((arc) => fill(b.armor[arc]));
   for (const h of b.hardpoints) fill(h.integrity);
   for (const a of b.addons) fill(a.integrity);
+  for (const bay of b.deck) fill(bay?.integrity);
   if (b.trailer) {
     fill(b.trailer.armor);
     for (const bay of b.trailer.bays) fill(bay?.integrity);
@@ -134,24 +135,26 @@ export function devMissileSalvo(w: World, count: number, side: WaveSide = 'ahead
 }
 
 /**
- * A combat drone bay's key (its gun's auto group) on with every docked drone put out now, or off,
- * which sends them home and keeps them there. Returns how many went out (0 for a recall).
+ * A combat drone bay's key (its gun's auto group) on with every docked drone put out now (from every
+ * bay of the kind, in a deck bay or the trailer in tow), or off, which sends them home and keeps
+ * them there. Returns how many went out (0 for a recall).
  */
 export function devDrones(w: World, kind: 'sentinels' | 'hunters', order: 'launch' | 'recall'): number {
-  const bay = hitched(w.behemoth)?.bays.find((x) => x?.def.kind === kind);
+  const bay = baySites(w.behemoth).find((x) => x.live && x.bay?.def.kind === kind)?.bay;
   if (!bay || (bay.def.kind !== 'sentinels' && bay.def.kind !== 'hunters')) return 0;
   w.behemoth.autoEnabled[(WEAPONS[bay.def.gun].autoGroup ?? 1) - 1] = order === 'launch';
   return order === 'launch' ? launchDrones(w, kind) : 0;
 }
 
 /**
- * The trailer's BFR reloaded and lit, aimed `ahead` past the hull's nose straight down its line
- * (held to the rocket's range from the cradle). False if no cradle is in tow and working, or one is
- * already burning.
+ * A BFR reloaded and lit (a deck bay's, or the trailer's in tow), aimed `ahead` past the hull's nose
+ * straight down its line (held to the rocket's range from the cradle). False if no cradle is
+ * aboard and working, or one is already burning.
  */
 export function devBfr(w: World, ahead: number): boolean {
   const b = w.behemoth;
-  const h = hitched(b) && b.hardpoints.find((x) => x.weapon?.projectile.kind === 'shell' && x.weapon.projectile.ignition !== undefined && x.integrity.hp > 0);
+  const aboard = new Set(baySites(b).flatMap((site) => (site.live ? [site.id] : [])));
+  const h = b.hardpoints.find((x) => aboard.has(x.slot.id) && x.weapon?.projectile.kind === 'shell' && x.weapon.projectile.ignition !== undefined && x.integrity.hp > 0);
   if (!h || !h.weapon || h.ignition || b.destroyed || b.reactorFuse !== null) return false;
   const spec = h.weapon.projectile as ShellSpec;
   h.ammo = h.weapon.ammo ?? null;

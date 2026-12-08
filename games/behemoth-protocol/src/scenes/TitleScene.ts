@@ -4,6 +4,7 @@ import { CHAR_W, LINE_H, tableRows, wrapText } from '../render/textLayout';
 import { updateText, uiText, type TextStyle } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
 import { BIOME_IDS } from '../content/biomes';
+import { CHASSIS, type ChassisId } from '../content/chassis';
 import { DEFAULT_DIFFICULTY, DIFFICULTIES, DIFFICULTY_IDS, difficultyBrief, type DifficultyId } from '../content/difficulties';
 import { DIRECTIVES, DIRECTIVE_IDS } from '../content/directives';
 import { loadRun } from '../save/runSave';
@@ -20,12 +21,22 @@ import { VERSION } from '../version';
 /** The gap the title's centered lines keep from the screen's sides. */
 const MARGIN = 8;
 
+/** The hulls the run setup offers, in `CHASSIS` order: the Class II first, and the default (SPEC §5.5). */
+export const HULL_CHOICES = Object.keys(CHASSIS) as ChassisId[];
+
+/** The line under the run setup's rows: the hull, the difficulty's rules, and what the length means. */
+export function setupSummary(hull: ChassisId, difficulty: DifficultyId, sectors: number): string {
+  const length = sectors === 1 ? '1 sector: a short run' : sectors >= BIOME_IDS.length ? `${sectors} sectors: every biome, a long run` : `${sectors} sectors: the standard run`;
+  return `${CHASSIS[hull].name}.  ${DIFFICULTIES[difficulty].name}: ${difficultyBrief(difficulty)}.  ${length}.`;
+}
+
 /**
  * Title screen (SPEC §10): continue the saved run or start a new one. Starting over while a run is
  * saved asks for a second press, since it abandons that run. A new run starts with the run setup:
- * picking its Directive, its difficulty, and its length in sectors (SPEC §3). The setup is one list
- * with a cursor: up and down move through the Directives and then the two settings' rows, left and
- * right change the setting the cursor is on, and everything can be clicked. Behind it, the attract
+ * picking its Directive, its hull (SPEC §5.5), its difficulty, and its length in sectors (SPEC §3).
+ * The setup is one list with a cursor: up and down move through the Directives and then the three
+ * settings' rows, left and right change the setting the cursor is on, and everything can be
+ * clicked. The chosen hull's line (its `blurb`) sits under the rows. Behind it, the attract
  * mode (`DemoBattleScene`) plays short clips of the autopilot fighting in each biome.
  */
 export class TitleScene extends Phaser.Scene {
@@ -39,16 +50,20 @@ export class TitleScene extends Phaser.Scene {
   private picker: Phaser.GameObjects.BitmapText[] = [];
   private orders!: Phaser.GameObjects.BitmapText;
   private pickerHint!: Phaser.GameObjects.BitmapText;
-  /** The row the cursor is on: a Directive's line, then the difficulty's row, then the length's. */
+  /** The row the cursor is on: a Directive's line, then the hull's row, the difficulty's, and the length's. */
   private focus = 0;
   private cursor!: Phaser.GameObjects.BitmapText;
-  /** The run setup's settings: each opens on its default (user's call, Nov 2026: Normal, three sectors). */
+  /** The run setup's settings: each opens on its default (user's call, Nov 2026: Normal, three sectors; the Class II). */
+  private hull: ChassisId = HULL_CHOICES[0]!;
   private difficulty: DifficultyId = DEFAULT_DIFFICULTY;
   private sectors: number = SECTOR_MAP.sectors;
   /** The settings' rows: each one's label and options, and the line under them that sums up what's chosen. */
   private rowLabels: Phaser.GameObjects.BitmapText[] = [];
   private levels: Phaser.GameObjects.BitmapText[] = [];
   private lengths: Phaser.GameObjects.BitmapText[] = [];
+  private hulls: Phaser.GameObjects.BitmapText[] = [];
+  /** The chosen hull's line, under the rows. */
+  private hullLine!: Phaser.GameObjects.BitmapText;
   private settingsBrief!: Phaser.GameObjects.BitmapText;
   /** The menu band's extension under the run setup, where it runs longer than the band. */
   private pickerBack!: Phaser.GameObjects.Rectangle;
@@ -68,7 +83,9 @@ export class TitleScene extends Phaser.Scene {
     this.rowLabels = [];
     this.levels = [];
     this.lengths = [];
+    this.hulls = [];
     this.focus = 0;
+    this.hull = HULL_CHOICES[0]!;
     this.difficulty = DEFAULT_DIFFICULTY;
     this.sectors = SECTOR_MAP.sectors;
     // Centered lines, fitted to the screen: a long one wraps (or, with `lines`, is clipped).
@@ -103,11 +120,12 @@ export class TitleScene extends Phaser.Scene {
     const ordersY = top + 22 + DIRECTIVE_IDS.length * 12 + 8;
     this.orders = text(ordersY, '', PAL.hudText, 1, { width: this.ordersWidth() * CHAR_W });
     this.picker.push(this.orders);
-    // The settings: two rows clear of the longest orders, their options in the same columns.
+    // The settings: three rows clear of the longest orders, their options in the same columns.
     const ordersLines = Math.max(...DIRECTIVE_IDS.map((id) => wrapText(DIRECTIVES[id].orders, this.ordersWidth()).length));
     const rowY = ordersY + ordersLines * LINE_H + 7;
     const gap = 3 * CHAR_W;
     const rows: { label: string; options: string[]; into: Phaser.GameObjects.BitmapText[]; pick: (i: number) => void }[] = [
+      { label: 'Hull', options: HULL_CHOICES.map((id) => CHASSIS[id].name), into: this.hulls, pick: (i) => this.setHull(HULL_CHOICES[i]!) },
       { label: 'Difficulty', options: DIFFICULTY_IDS.map((id) => DIFFICULTIES[id].name), into: this.levels, pick: (i) => this.setDifficulty(DIFFICULTY_IDS[i]!) },
       { label: 'Sectors', options: SECTOR_MAP.sectorChoices.map(String), into: this.lengths, pick: (i) => this.setSectors(SECTOR_MAP.sectorChoices[i]!) },
     ];
@@ -132,16 +150,22 @@ export class TitleScene extends Phaser.Scene {
         this.picker.push(t);
       });
     });
-    this.settingsBrief = text(rowY + rows.length * 9 + 2, '', PAL.hudDim, 1, { lines: 1 });
+    // The chosen hull's line (up to two), then the summary of all three.
+    const hullY = rowY + rows.length * 9 + 2;
+    this.hullLine = text(hullY, '', PAL.hudText, 1, { lines: 2 });
+    this.picker.push(this.hullLine);
+    const briefY = hullY + 2 * LINE_H + 2;
+    this.settingsBrief = text(briefY, '', PAL.hudDim, 1, { lines: 1 });
     this.picker.push(this.settingsBrief);
     this.cursor = uiText(this, 0, 0, '>', { color: PAL.glow });
     this.picker.push(this.cursor);
-    const hintY = Math.max(Math.round(height * 0.66), rowY + rows.length * 9 + 13);
+    const hintY = Math.max(Math.round(height * 0.66), briefY + 11);
     this.pickerHint = text(hintY, '', PAL.hudText, 1, { lines: 1 });
     this.picker.push(this.pickerHint);
     // On a short screen the setup runs past the menu's band: more of it, behind the last lines.
     const bandEnd = Math.round(height * 0.25) + Math.round(height * 0.47);
     this.pickerBack = this.add.rectangle(0, bandEnd, width, Math.max(0, hintY + 12 - bandEnd), hex(PAL.hudBg), 0.5).setOrigin(0, 0).setDepth(-1).setVisible(false);
+    this.setHull(this.hull);
     this.setDifficulty(this.difficulty);
     this.setSectors(this.sectors);
     for (const p of this.picker) p.setVisible(false);
@@ -168,7 +192,7 @@ export class TitleScene extends Phaser.Scene {
     };
     kb.on('keydown-ESC', back);
     // Up and down move the cursor: through the Directives (choosing each as it lands), then the settings' rows.
-    const rowCount = DIRECTIVE_IDS.length + 2;
+    const rowCount = DIRECTIVE_IDS.length + 3;
     const move = (d: number) => {
       if (this.choosing === null) return;
       const to = (this.focus + d + rowCount) % rowCount;
@@ -179,8 +203,10 @@ export class TitleScene extends Phaser.Scene {
     const step = <T,>(list: readonly T[], at: T, d: number): T => list[(list.indexOf(at) + d + list.length) % list.length]!;
     const change = (d: number) => {
       if (this.choosing === null) return;
-      if (this.focus === DIRECTIVE_IDS.length) this.setDifficulty(step(DIFFICULTY_IDS, this.difficulty, d));
-      else if (this.focus === DIRECTIVE_IDS.length + 1) this.setSectors(step<number>(SECTOR_MAP.sectorChoices, this.sectors, d));
+      const row = this.focus - DIRECTIVE_IDS.length;
+      if (row === 0) this.setHull(step(HULL_CHOICES, this.hull, d));
+      else if (row === 1) this.setDifficulty(step(DIFFICULTY_IDS, this.difficulty, d));
+      else if (row === 2) this.setSectors(step<number>(SECTOR_MAP.sectorChoices, this.sectors, d));
     };
     for (const k of ['UP', 'W']) kb.on(`keydown-${k}`, () => move(-1));
     for (const k of ['DOWN', 'S']) kb.on(`keydown-${k}`, () => move(1));
@@ -256,6 +282,13 @@ export class TitleScene extends Phaser.Scene {
     return Math.min(72, Math.floor((RESOLUTION.width - 48) / CHAR_W));
   }
 
+  private setHull(id: ChassisId): void {
+    this.hull = id;
+    this.hulls.forEach((t, i) => t.setTint(hex(HULL_CHOICES[i] === id ? PAL.glow : PAL.hudDim)));
+    updateText(this.hullLine, CHASSIS[id].blurb);
+    this.describeSettings();
+  }
+
   private setDifficulty(id: DifficultyId): void {
     this.difficulty = id;
     this.levels.forEach((t, i) => t.setTint(hex(DIFFICULTY_IDS[i] === id ? PAL.glow : PAL.hudDim)));
@@ -268,11 +301,9 @@ export class TitleScene extends Phaser.Scene {
     this.describeSettings();
   }
 
-  /** The line under the settings: the difficulty's rules, and what the length means. */
+  /** The line under the settings (`setupSummary`). */
   private describeSettings(): void {
-    const n = this.sectors;
-    const length = n === 1 ? '1 sector: a short run' : n >= BIOME_IDS.length ? `${n} sectors: every biome, a long run` : `${n} sectors: the standard run`;
-    updateText(this.settingsBrief, `${DIFFICULTIES[this.difficulty].name}: ${difficultyBrief(this.difficulty)}.  ${length}.`);
+    updateText(this.settingsBrief, setupSummary(this.hull, this.difficulty, this.sectors));
   }
 
   private refresh(): void {
@@ -304,7 +335,7 @@ export class TitleScene extends Phaser.Scene {
   private startRun(): void {
     const seed = randomSeed();
     const directive = DIRECTIVE_IDS[this.choosing ?? 0]!;
-    const ctx: RunContext = { run: newRun(seed, 'class2', [], {}, [], undefined, directive, this.difficulty, this.sectors), persist: true };
+    const ctx: RunContext = { run: newRun(seed, this.hull, [], {}, [], undefined, directive, this.difficulty, this.sectors), persist: true };
     // Saved straight away, so the run exists from its first battle (and a stale save is replaced).
     checkpoint(ctx);
     enterNode(this, ctx);

@@ -66,6 +66,8 @@ export const DEPOT_ADDONS: Partial<Record<AddonId, DepotAddon>> = {
   outerTreads: { price: 200, weight: 2 },
   sponsonL: { price: 120, weight: 1.5 },
   sponsonR: { price: 120, weight: 1.5 },
+  // Only a Lance takes it, so it turns up a little more often than a side sponson does for a Class II.
+  tailSponson: { price: 130, weight: 2 },
   dorsalRing: { price: 180, weight: 1.5 },
   coax: { price: 60, weight: 1.5 },
   twinTurret: { price: 220, weight: 1.5, gen: 2 },

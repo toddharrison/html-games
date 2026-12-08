@@ -15,9 +15,22 @@ export interface Stopwatch {
   ms: number;
   /** Times the render stopped and started again (each costs a hop between threads). */
   pauses: number;
+  /**
+   * If given, each stretch the render ran between two pauses: how many frames, and how long it took (ms,
+   * the hop included). The average hides the moments a slow machine can't keep up with: these show them.
+   * Counted from `start` (the bench's moment before it renders).
+   */
+  chunks?: { frames: number; ms: number }[];
+  /** When the render last went on, and from what frame. */
+  ran?: { at: number; frame: number };
 }
 
 export const stopwatch = (): Stopwatch => ({ ms: 0, pauses: 0 });
+
+/** Marks the render as going on from `frame` now: before it starts, and after each pause. */
+export function ranFrom(watch: Stopwatch, frame: number): void {
+  watch.ran = { at: performance.now(), frame };
+}
 
 /** The frame a pause asked for at `seconds` lands on: the next render quantum, as the browser rounds it. */
 export function quantumFrame(seconds: number, rate: number): number {
@@ -53,7 +66,10 @@ export function pauseAt(ctx: OfflineAudioContext, seconds: number, fn: () => voi
   const first = [timed];
   frames.set(frame, first);
   void ctx.suspend(frame / ctx.sampleRate).then(() => {
-    if (watch) watch.pauses++;
+    if (watch) {
+      watch.pauses++;
+      if (watch.chunks && watch.ran) watch.chunks.push({ frames: frame - watch.ran.frame, ms: performance.now() - watch.ran.at });
+    }
     let failed: unknown;
     for (const run of first) {
       try {
@@ -62,6 +78,7 @@ export function pauseAt(ctx: OfflineAudioContext, seconds: number, fn: () => voi
         failed ??= e;
       }
     }
+    if (watch) ranFrom(watch, frame);
     void ctx.resume();
     if (failed !== undefined) throw failed;
   });

@@ -9,7 +9,7 @@
 // What it can't see: a live context's output latency, a slow device, or other tabs. Read the numbers
 // against each other (before and after a change, one scene against another), not as a promise.
 
-import { everyStep, stopwatch, type Stopwatch } from './offline.ts';
+import { everyStep, ranFrom, stopwatch, type Stopwatch } from './offline.ts';
 
 /** One render's times. */
 export interface BenchRun {
@@ -21,6 +21,8 @@ export interface BenchRun {
   controlMs: number;
   /** How many times it paused. */
   pauses: number;
+  /** The audio thread's share of one core over the render's busiest tenth of a second (`peakShare`). */
+  peak?: number;
 }
 
 export interface BenchResult {
@@ -35,6 +37,12 @@ export interface BenchResult {
   dsp: number;
   /** The main thread's work, in ms per second of sound. */
   control: number;
+  /**
+   * The audio thread's share of one core over the busiest tenth of a second (the middle run's). A live
+   * context has to finish every few milliseconds of sound in time, so it's the busy moments, not the
+   * average, that crackle on a slower machine.
+   */
+  peak?: number;
   /** Anything else worth a column (sounds dropped, voices at once). */
   note?: string;
 }
@@ -60,8 +68,33 @@ export function summarize(name: string, seconds: number, runs: readonly BenchRun
     renderMs: median(runs.map((r) => r.renderMs)),
     dsp: dspMs / (seconds * 1000),
     control: median(runs.map((r) => r.controlMs)) / seconds,
+    ...(runs.some((r) => r.peak !== undefined) ? { peak: median(runs.map((r) => r.peak ?? 0)) } : {}),
     ...(note === undefined ? {} : { note }),
   };
+}
+
+/**
+ * The audio thread's share of one core over the busiest `window` seconds of a render, from the stretches
+ * it ran between pauses (`Stopwatch.chunks`). Each stretch's time includes the hop of its pause, which is
+ * neither thread's work: `pauseMs` comes off each. A window is whole stretches, at least `window` long.
+ */
+export function peakShare(chunks: readonly { frames: number; ms: number }[], rate: number, pauseMs = 0, window = 0.1): number {
+  let worst = 0;
+  let lo = 0;
+  let frames = 0;
+  let ms = 0;
+  for (const c of chunks) {
+    frames += c.frames;
+    ms += Math.max(0, c.ms - pauseMs);
+    // Drop stretches from the front while what's left is still a whole window.
+    while (lo < chunks.length && frames - chunks[lo]!.frames >= window * rate) {
+      frames -= chunks[lo]!.frames;
+      ms -= Math.max(0, chunks[lo]!.ms - pauseMs);
+      lo++;
+    }
+    if (frames >= window * rate) worst = Math.max(worst, ms / ((frames / rate) * 1000));
+  }
+  return worst;
 }
 
 /** What pausing a render and starting it again costs (ms), measured on an empty one. Browser only. */
@@ -95,13 +128,16 @@ export async function bench(
   for (let k = 0; k < (o.runs ?? 3); k++) {
     const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
     const watch = stopwatch();
+    watch.chunks = [];
     const began = performance.now();
     const after = await make(ctx, watch);
     const built = performance.now();
     // Whatever ran at the start, before the render, was setting up.
     watch.ms = 0;
+    ranFrom(watch, 0);
     await ctx.startRendering();
-    runs.push({ setupMs: built - began, renderMs: performance.now() - built, controlMs: watch.ms, pauses: watch.pauses });
+    const peak = peakShare(watch.chunks, rate, o.pauseMs ?? 0);
+    runs.push({ setupMs: built - began, renderMs: performance.now() - built, controlMs: watch.ms, pauses: watch.pauses, peak });
     note = after ? after() : undefined;
   }
   return summarize(name, seconds, runs, o.pauseMs ?? 0, note);
@@ -110,9 +146,10 @@ export async function bench(
 /** A table: a heading, then a row for each. */
 export function benchLines(results: readonly BenchResult[]): string[] {
   const wide = Math.max(8, ...results.map((r) => r.name.length));
-  const row = (name: string, seconds: string, setup: string, dsp: string, control: string, note = '') => `${name.padEnd(wide)}  ${seconds.padStart(7)}  ${setup.padStart(8)}  ${dsp.padStart(12)}  ${control.padStart(11)}${note ? `  ${note}` : ''}`;
+  const row = (name: string, seconds: string, setup: string, dsp: string, peak: string, control: string, note = '') =>
+    `${name.padEnd(wide)}  ${seconds.padStart(7)}  ${setup.padStart(8)}  ${dsp.padStart(12)}  ${peak.padStart(13)}  ${control.padStart(11)}${note ? `  ${note}` : ''}`;
   return [
-    row('scene', 'sound s', 'setup ms', 'audio thread', 'main thread'),
-    ...results.map((r) => row(r.name, String(r.seconds), r.setupMs.toFixed(0), `${(r.dsp * 100).toFixed(1)} %`, `${r.control.toFixed(1)} ms/s`, r.note)),
+    row('scene', 'sound s', 'setup ms', 'audio thread', 'busiest 0.1 s', 'main thread'),
+    ...results.map((r) => row(r.name, String(r.seconds), r.setupMs.toFixed(0), `${(r.dsp * 100).toFixed(1)} %`, r.peak === undefined ? '' : `${(r.peak * 100).toFixed(1)} %`, `${r.control.toFixed(1)} ms/s`, r.note)),
   ];
 }

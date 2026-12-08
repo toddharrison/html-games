@@ -57,3 +57,8 @@ At the user's request (improve the sound effects the way the music was; then ste
 `M3` · `a91afdb` · `playtest: n/a` · SPEC §11.4
 - **Mute key:** `behemoth-protocol/muted` (`audio/mute.ts`), the same form as the other keys; it was `behemoth-protocol.muted`. `applySavedMute` copies the old key over once (unless the new one is already set) and removes it.
 - **Hall reverb cached:** `hall()` (`audio/music/engine.ts`) is made once per audio context (a `WeakMap`, like `synth.ts`'s `bank()`) instead of every battle (~250k random samples per channel at each battle start). Offline renders each have their own context, so they still build their own.
+
+## The battle's sound let go whole when the battle ends
+`M3` · `uncommitted` · `playtest: n/a` · SPEC §11.4
+- `Synth.destroy` disconnected only the master chain's input (`bus`), so every battle's limiter and trim (`master()` from `@html-games/sound`) stayed connected to Phaser's output for the rest of the session: one more compressor on the output per battle. It now disconnects the chain's `output` too, 400 ms after the fade, so nothing of a finished battle's graph stays connected.
+- Found while looking into crackle on a slow Mac (TODO "Known bugs"): a small cost, not the cause. The cause is the sound's peaks (`npm run bench:sound`, its "busiest 0.1 s" column).

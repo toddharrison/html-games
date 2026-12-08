@@ -1409,6 +1409,8 @@ export class Synth {
   readonly bank: Bank;
   /** Everything in battle goes through here (pause fades it). */
   readonly bus: GainNode;
+  /** The end of the chain, into the context's output: let go when the battle ends, so nothing of it stays. */
+  private readonly output: GainNode;
   readonly reverbIn: GainNode;
   readonly echoIn: GainNode;
   readonly cabIn: GainNode;
@@ -1430,6 +1432,7 @@ export class Synth {
     // Glue and protection: a compressor rides the big blasts so nothing clips.
     const out = master(ctx, destination, { level: 0, trim: 0.9, limiter: { threshold: -16, knee: 8, ratio: 5, attack: 0.004, release: 0.25 } });
     this.bus = out.input;
+    this.output = out.output;
     out.fade(1, 0.2);
     this.reverbIn = ctx.createGain();
     const verb = ctx.createConvolver();
@@ -1549,6 +1552,10 @@ export class Synth {
     this.train = null;
     for (const h of this.holds.values()) h.stop();
     this.holds.clear();
-    setTimeout(() => this.bus.disconnect(), 400);
+    // The limiter and trim after the bus too: left connected, every battle's would stay on the output for good.
+    setTimeout(() => {
+      this.bus.disconnect();
+      this.output.disconnect();
+    }, 400);
   }
 }

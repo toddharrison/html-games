@@ -3,13 +3,13 @@
 // and the mix's layers, scheduling, a live context's life, held sounds, one-shots). Music is its own
 // entry, `@html-games/sound/music` (src/music/index.ts).
 
-export { bench, benchLines, median, pauseCost, summarize, type BenchResult, type BenchRun } from './bench.ts';
+export { bench, benchLines, median, pauseCost, peakShare, summarize, type BenchResult, type BenchRun } from './bench.ts';
 export { Drift, Gusts, Layer, Loop, type LiveSource } from './held.ts';
 export { bandedTail, type BandedTail } from './impulse.ts';
 export { quietWhenHidden } from './life.ts';
 export { bus, compressor, master, type Bus, type LimiterSpec, type Master } from './mix.ts';
 export { fillNoise, foldLoop, noiseBuffer, type NoiseColour } from './noise.ts';
-export { everyStep, pauseAt, quantumFrame, stopwatch, QUANTUM, type Stopwatch } from './offline.ts';
+export { everyStep, pauseAt, quantumFrame, ranFrom, stopwatch, QUANTUM, type Stopwatch } from './offline.ts';
 export { channel, type Channel, type ChannelSpec, type SendSpec } from './place.ts';
 export { dice, seeded, type Dice, type Random } from './random.ts';
 export { Every } from './schedule.ts';

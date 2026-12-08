@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { benchLines, median, summarize, type BenchRun } from '../src/bench.ts';
+import { benchLines, median, peakShare, summarize, type BenchRun } from '../src/bench.ts';
 
 const run = (o: Partial<BenchRun>): BenchRun => ({ setupMs: 0, renderMs: 0, controlMs: 0, pauses: 0, ...o });
 
@@ -44,5 +44,24 @@ describe('benchLines', () => {
     expect(lines[0]).toMatch(/setup ms.*audio thread.*main thread/);
     expect(lines[1]).toMatch(/^a quiet meadow\s+20\s+61\s+2\.0 %\s+0\.0 ms\/s\s*$/);
     expect(lines[2]).toMatch(/^storm\s+20\s+0\s+10\.0 %\s+50\.0 ms\/s\s+note here$/);
+  });
+});
+
+describe('peakShare', () => {
+  const rate = 1000;
+  // Stretches of 50 frames (50 ms of sound) each.
+  const chunks = (ms: number[]) => ms.map((m) => ({ frames: 50, ms: m }));
+
+  it('is the busiest tenth of a second, not the average', () => {
+    // 5 ms per 50 ms is 10%; two stretches of 30 ms in a row are 60% over that tenth.
+    expect(peakShare(chunks([5, 5, 30, 30, 5, 5]), rate)).toBeCloseTo(0.6);
+  });
+
+  it('takes the pauses off each stretch', () => {
+    expect(peakShare(chunks([5, 5, 5, 5]), rate, 5)).toBe(0);
+  });
+
+  it('is nothing when the render is shorter than the window', () => {
+    expect(peakShare(chunks([40]), rate)).toBe(0);
   });
 });

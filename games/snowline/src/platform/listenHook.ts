@@ -52,7 +52,7 @@ export function installListenHook(session: () => Session | null): void {
     const times: BenchRun[] = [];
     for (let k = 0; k < runs; k++) {
       const timing: BenchRun = { setupMs: 0, renderMs: 0, controlMs: 0, pauses: 0 };
-      await Sound.render(s.state, heardAt(given), seconds, events, { step: 1 / 60, timing });
+      await Sound.render(s.state, heardAt(given), seconds, events, { step: 1 / 60, timing, pauseMs: pauseMs! });
       times.push(timing);
     }
     return summarize(name, seconds, times, pauseMs);

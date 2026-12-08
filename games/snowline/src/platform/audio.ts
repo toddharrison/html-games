@@ -6,7 +6,7 @@
 // a fire), wildlife, the kid's own sounds, and music. The browser only allows sound after a key or click,
 // so `start` is called on the first one. `render` plays a moment offline into a buffer, for `npm run listen`.
 
-import { bus as mixBus, everyStep, master, quietWhenHidden, seeded, stopwatch, type BenchRun, type Bus, type Random } from '@html-games/sound';
+import { bus as mixBus, everyStep, master, peakShare, quietWhenHidden, ranFrom, seeded, stopwatch, type BenchRun, type Bus, type Random } from '@html-games/sound';
 import { FLIGHT_MINUTES } from '../content/arc.ts';
 import { MIN } from '../content/balance.ts';
 import type { Hearing } from '../sim/hearing.ts';
@@ -202,7 +202,7 @@ export class Sound {
    * It renders the same samples every time: the render's own code (building the sound, each step) rolls
    * a seeded run of numbers, and the game playing in the same page goes on rolling Math.random.
    */
-  static async render(s: GameState, heard: Hearing | ((t: number) => Hearing), seconds: number, events: { at: number; e: SimEvent }[] = [], o: { step?: number; timing?: BenchRun } = {}): Promise<AudioBuffer> {
+  static async render(s: GameState, heard: Hearing | ((t: number) => Hearing), seconds: number, events: { at: number; e: SimEvent }[] = [], o: { step?: number; timing?: BenchRun; pauseMs?: number } = {}): Promise<AudioBuffer> {
     const rate = 44100;
     const ctx = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
     const began = performance.now();
@@ -215,6 +215,7 @@ export class Sound {
     await sound.ready;
     const built = performance.now();
     const watch = stopwatch();
+    if (o.timing) watch.chunks = [];
     everyStep(
       ctx,
       o.step ?? 1 / 30,
@@ -227,8 +228,12 @@ export class Sound {
     );
     // The first update ran at once, before the render: it isn't part of the render's time.
     watch.ms = 0;
+    ranFrom(watch, 0);
     const buf = await ctx.startRendering();
-    if (o.timing) Object.assign(o.timing, { setupMs: built - began, renderMs: performance.now() - built, controlMs: watch.ms, pauses: watch.pauses } satisfies BenchRun);
+    if (o.timing) {
+      const peak = peakShare(watch.chunks ?? [], rate, o.pauseMs);
+      Object.assign(o.timing, { setupMs: built - began, renderMs: performance.now() - built, controlMs: watch.ms, pauses: watch.pauses, peak } satisfies BenchRun);
+    }
     return buf;
   }
 }

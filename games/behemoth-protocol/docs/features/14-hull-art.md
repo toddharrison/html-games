@@ -3,7 +3,7 @@
 Part of FEATURES; the index, the tag line, and the rules are in [FEATURES.md](../FEATURES.md). The hull model (the chassis definition, its drive sets, the save) is in [14-hulls.md](14-hulls.md).
 
 ## Hull art by chassis
-`M3` · `uncommitted` · `playtest: n/a` · SPEC §5.5, §11
+`M3` · `a2ba91b` · `playtest: n/a` · SPEC §5.5, §11
 Everything that draws a hull comes from one place per hull: `src/render/hulls/<id>.ts`, registered by chassis id. The battle scene builds the Behemoth's view from it, the HUD draws its schematic and names its parts from it, the depot draws its exploded profile from it, and the boot paints its textures from it. The Class II's art moved there and looks exactly as it did (below, "Checked"). The five new hulls each have their own file (`lance.ts`, `strider.ts`, `skimmer.ts`, `dreadnought.ts`, `carrier.ts`; each started as the Class II's art registered as a stand-in, which its hull's build replaced; their art is in each hull's own record). The parts of the Class II's view a different machine can use (the guns, the plates, the tread pods, the reactor's glow, the ground marks) are shared pieces, not copied.
 
 **What a hull file provides** (`HullArt`, `src/render/hulls/types.ts`), four members:

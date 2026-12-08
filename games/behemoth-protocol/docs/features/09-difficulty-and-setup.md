@@ -71,7 +71,7 @@ User request (Nov 24, 2026): "on the start screen with difficulty, also have the
 - **Limits:** the setup's word is Sectors (the user said missions; Q41). A Directive complete scores the same 1000 at any length. `sectorBiomes` repeats a biome past five sectors (nothing offers more).
 
 ## The hull choice
-`M3` · `uncommitted` · `playtest: pending` · SPEC §5.5 "Between runs: hulls", §10, §3
+`M3` · `a2ba91b` · `playtest: pending` · SPEC §5.5 "Between runs: hulls", §10, §3
 The run setup picks the run's hull: a `Hull` row above Difficulty and Sectors, `Class II  Lance  Strider  Skimmer  Dreadnought  Carrier` in the settings' shared columns (all six open), the chosen one lit. Under the three rows, the chosen hull's line (its content `blurb`, up to two lines, the room for two always kept so nothing below moves), then the summary, which now names the hull first ("Dreadnought.  Normal: defenders -7.5%, salvage +12.5%.  3 sectors: the standard run."). The run is started on it (`newRun(seed, hull, …)`), so every battle, depot, and the save carry it.
 - **Reaching it:** the cursor's list is the Directives, then Hull, Difficulty, Sectors (wrapping); left/right on the Hull row step through the six; a click on a name picks it and puts the cursor there; Enter rolls out from anywhere, as before. **The Class II is chosen every time the setup opens**, as the other settings open on their defaults. The attract mode behind it stays on the Class II.
 - **Fit:** with "Dreadnought" the widest option, the shared columns are 44 px with 12 px gaps: the block is 376 px wide, inside 480×270's 464. At 480×270 the hint sits at y 226 and the band's extension runs to 238, clear of the attract caption.

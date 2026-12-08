@@ -3,7 +3,7 @@
 Part of FEATURES; the index, the tag line, and the rules are in [FEATURES.md](../FEATURES.md). What every hull stands on is in [14-hulls.md](14-hulls.md) (the hull model) and [14-hull-art.md](14-hull-art.md) (the art registry).
 
 ## The Dreadnought
-`M3` · `uncommitted` · `playtest: pending` · SPEC §5.5, §5.2, §4.2
+`M3` · `a2ba91b` · `playtest: pending` · SPEC §5.5, §5.2, §4.2
 The colossal hull: 90 long and 56 wide (the Class II ×1.4), drawn at the same camera scale, so it fills more of the screen. Two main turret rings, fore and aft, each turning toward the cursor on its own at its own rate; a broadside battery down each flank (an M mount and three S mounts); two point-defense mounts; three fire-control channels; four tread sets. Slow and wide in the turn, but a medium obstacle costs it what a light one costs a Class II. Every add-on fits it (the Lance's tail sponson aside). Practice: `/?seed=3&chassis=dreadnought`.
 
 **Numbers** (`src/content/hulls/dreadnought.ts`), §5.5's ratios to the Class II's own figures, my calls where §5.5 gives none:

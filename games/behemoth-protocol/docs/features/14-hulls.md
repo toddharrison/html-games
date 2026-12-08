@@ -3,7 +3,7 @@
 Part of FEATURES; the index, the tag line, and the rules are in [FEATURES.md](../FEATURES.md). How each hull is drawn (the art registry, the gun rig, the HUD's schematic, the depot's profile) is in [14-hull-art.md](14-hull-art.md).
 
 ## Hull model
-`M3` · `uncommitted` · `playtest: n/a` · SPEC §5.5, §5.1, §5.3, §5.6
+`M3` · `a2ba91b` · `playtest: n/a` · SPEC §5.5, §5.1, §5.3, §5.6
 What every hull stands on: six chassis ids, one content file each, and a chassis definition that can say what kind of drive a hull has and how many drive sets of its own, which add-ons it's built with, how it shifts the obstacle table, and its line for the title screen. The sim, the run, the save, the depot, the map, the mission builder, the dev console, and the autopilot bench all take any of the six. The five new ones are placeholders for now (each the Class II under its own id and name, with a provisional line), so a hull's build replaces its one file. The Class II is the same machine to the last number and the last random draw: both bench baselines come out identical on every column they had.
 
 **The ids and files.** `ChassisId` is `class2 | lance | strider | skimmer | dreadnought | carrier`; `CHASSIS` (`src/content/chassis.ts`) lists them in that order, the Class II first and the default. Each hull is `src/content/hulls/<id>.ts`, exporting `CLASS2`, `LANCE`, `STRIDER`, `SKIMMER`, `DREADNOUGHT`, `CARRIER`; chassis.ts keeps the types and assembles `CHASSIS`. `class2.ts` exports `slot(...)`, the hardpoint shorthand the Class II was always written with, for the other hull files.

@@ -3,7 +3,7 @@
 Part of FEATURES; the index, the tag line, and the rules are in [FEATURES.md](../FEATURES.md). What every hull stands on is in [14-hulls.md](14-hulls.md) (the hull model) and [14-hull-art.md](14-hull-art.md) (the art registry); deck bays themselves are in [11-addons.md](11-addons.md) "Deck bays".
 
 ## The Carrier
-`M3` · `uncommitted` · `playtest: pending` · SPEC §5.5, §5.2
+`M3` · `a2ba91b` · `playtest: pending` · SPEC §5.5, §5.2
 A flat deck on two tread pods with three deck bays built into it down its left side, each with a hangar under it, so a drone module there flies three drones. It starts with a repair drone bay, a sentinel bay, and a hunter bay in them, and any of the three can be emptied or swapped at a depot for any trailer module. It has no main gun: a light island turret at the deck's right edge carries an M gun all round (an autocannon to start, fired with LMB), with a small mount on each flank and two point-defense mounts. Its reactor is about 1.3× the Class II's, for the drones it keeps out. It has the Class II's capacity and armor, and about 0.9× its speed. It tows a trailer as well, and the trailer's bays work beside the deck's. Practice: `/?seed=3&chassis=carrier` (with a trailer: `&trailer=missilePod,ammoBunker`; a pod in a deck bay: `&deck=missilePod,sentinelBay,hunterBay`).
 
 **The numbers** (`src/content/hulls/carrier.ts`), §5.5's ratios against the Class II's own figures:

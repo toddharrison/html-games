@@ -250,6 +250,30 @@ describe('autopilot', () => {
     expect(demoCommand(w).fireMissile).toBe(true);
   });
 
+  it('holds back a BFR on Space that would come down on the hull or the trailer', () => {
+    const w = quiet(createWorld({ ...OPTS, behemoth: newRun(1, 'class2', ['trailer'], {}, ['bfrCradle']).behemoth }));
+    const b = w.behemoth;
+    for (const h of b.hardpoints) if (h.weapon?.id === 'missileRack') h.weapon = null;
+    b.vx = 30;
+    // A big one close in: the BFR, held to its least range, would land on the machine.
+    spawnEnemy(w, 'siegeTank', b.x + 120, b.y);
+    expect(demoCommand(w).fireMissile).toBe(false);
+    // Straight up the lane it holds back even past where the hull would be at cruise (it might surge);
+    // well off to the side it fires.
+    w.enemies.length = 0;
+    spawnEnemy(w, 'siegeTank', b.x + 250, b.y);
+    expect(demoCommand(w).fireMissile).toBe(false);
+    w.enemies.length = 0;
+    const side = b.y > w.terrain.height / 2 ? -1 : 1;
+    spawnEnemy(w, 'siegeTank', b.x + 200, b.y + side * 160);
+    expect(demoCommand(w).fireMissile).toBe(true);
+    // Once it's fired, Space is free for a rack again.
+    w.enemies.length = 0;
+    spawnEnemy(w, 'siegeTank', b.x + 120, b.y);
+    b.hardpoints.find((h) => h.weapon?.id === 'bfr')!.ammo = 0;
+    expect(demoCommand(w).fireMissile).toBe(true);
+  });
+
   it('surges after a convoy; brakes for fortress guns in sight', () => {
     const chase = createWorld({ ...OPTS, objective: { mode: 'chase', strength: 'normal' } });
     expect(demoCommand(chase).throttle).toBe(1);

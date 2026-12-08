@@ -9,11 +9,13 @@ import type { WeaponId } from './weapons';
  * - a **bunker** holds spare loads of ammo and refills any munitions weapon that runs dry;
  * - a **generator** adds power output and capacitor;
  * - a **drone bay** launches repair drones that patch the treads from a per-battle pool, and once
- *   a battle can revive an Immobilized Behemoth.
+ *   a battle can revive an Immobilized Behemoth; a **sentinel bay**'s drones shoot down incoming
+ *   rounds, and a **hunter bay**'s hunt enemies near the hull (SPEC §5.5 "Drone bays");
+ * - the **BFR cradle** is a pod with one very large rocket (SPEC §6 "BFR").
  * Everything a module carries feeds the trailer's cook-off when it blows.
  */
 
-export type ModuleId = 'missilePod' | 'missileErector' | 'ammoBunker' | 'auxGenerator' | 'droneBay';
+export type ModuleId = 'missilePod' | 'missileErector' | 'ammoBunker' | 'auxGenerator' | 'droneBay' | 'sentinelBay' | 'hunterBay' | 'bfrCradle';
 
 interface ModuleBase {
   id: ModuleId;
@@ -51,37 +53,89 @@ export interface GeneratorModule extends ModuleBase {
 }
 
 /**
- * Repair drones (SPEC §5.1 tread recovery): they fly from the bay to the most-damaged tread set and
- * patch it from a repair pool that refills between battles. Each drone out of the bay drains power
- * all the time; with the capacitor dry they hover without working. They can be shot down by rounds
- * that reach them and caught in blasts; lost drones stay lost until a depot replaces them. Once a
- * battle, if the Behemoth is Immobilized, every drone swarms the treads and revives it.
+ * What every drone bay shares (SPEC §5.5 "Drone bays"): the drones are the same small machine with a
+ * different job. Each drone out of the bay drains power; a round or a blast that reaches one kills
+ * it, and a lost drone stays lost until a depot replaces it (`DepotModule.loadPrice` each).
  */
-export interface DroneBayModule extends ModuleBase {
-  kind: 'drones';
+interface DroneBase extends ModuleBase {
   /** Drones it holds when full. */
   drones: number;
-  /** Tread HP the bay can patch per battle. */
-  pool: number;
-  /** Tread HP per second each working drone patches. */
-  repairRate: number;
-  /** Drones launch once the most-damaged tread set is below this share of its integrity. */
-  launchBelow: number;
   /** Power per second each drone out of the bay drains (SPEC §5.4). */
   power: number;
   /** Each drone's integrity, its flying speed (units/s), and its body (units) for hits. */
   droneHp: number;
   speed: number;
   radius: number;
+}
+
+/**
+ * Repair drones (SPEC §5.1 tread recovery): they fly from the bay to the most-damaged tread set and
+ * patch it from a repair pool that refills between battles. With the capacitor dry they hover
+ * without working. Once a battle, if the Behemoth is Immobilized, every drone swarms the treads and
+ * revives it.
+ */
+export interface DroneBayModule extends DroneBase {
+  kind: 'drones';
+  /** Tread HP the bay can patch per battle. */
+  pool: number;
+  /** Tread HP per second each working drone patches. */
+  repairRate: number;
+  /** Drones launch once the most-damaged tread set is below this share of its integrity. */
+  launchBelow: number;
   /** Revive: drone-seconds of work at the treads, then the chassis' own set comes back at `fraction`. */
   revive: { work: number; fraction: number };
 }
 
-export type ModuleDef = PodModule | BunkerModule | GeneratorModule | DroneBayModule;
+/**
+ * Sentinels (SPEC §5.5 "Drone bays", §15 "Combat drones and ECM (Dec 7)"): point-defense drones that
+ * circle the hull and its trailer and laser incoming rounds out of the air, missiles first
+ * (`sim/drones.ts`). Their laser is a row in `WEAPONS` (its reach, shot interval, odds, and power a
+ * shot), and its `autoGroup` is the key that sends them home.
+ */
+export interface SentinelBayModule extends DroneBase {
+  kind: 'sentinels';
+  gun: WeaponId;
+  /** How far out from the machine's spine (hull to trailer) they circle. */
+  orbit: number;
+  /** Seconds out with nothing to shoot before they go home. */
+  idle: number;
+}
+
+/**
+ * Hunters (SPEC §5.5 "Drone bays", §15 "Combat drones and ECM (Dec 7)"): attack drones that circle
+ * the nearest enemy near the hull and shoot it with a light gun, coming home to rearm from the
+ * bay's store of magazines, which a depot refills (`sim/drones.ts`). Their gun is a row in
+ * `WEAPONS` (a burst's interval, damage, and multipliers), and its `autoGroup` is the key that
+ * sends them home.
+ */
+export interface HunterBayModule extends DroneBase {
+  kind: 'hunters';
+  gun: WeaponId;
+  /** Magazines the bay holds when full (refilled at a depot), and bursts in each. */
+  magazines: number;
+  bursts: number;
+  /** How far from the hull's middle they go for an enemy, and how far out they circle it. */
+  reach: number;
+  orbit: number;
+  /** Seconds in the bay to take on a fresh magazine. */
+  rearm: number;
+}
+
+export type ModuleDef = PodModule | BunkerModule | GeneratorModule | DroneBayModule | SentinelBayModule | HunterBayModule;
+
+/** A bay of drones of any kind: repair drones, sentinels, or hunters. */
+export function isDroneBay(def: ModuleDef): def is DroneBayModule | SentinelBayModule | HunterBayModule {
+  return def.kind === 'drones' || def.kind === 'sentinels' || def.kind === 'hunters';
+}
 
 /** What a module stocks and a depot refills: a bunker's loads, a drone bay's drones; null for others. */
 export function moduleLoads(def: ModuleDef): number | null {
-  return def.kind === 'bunker' ? def.loads : def.kind === 'drones' ? def.drones : null;
+  return def.kind === 'bunker' ? def.loads : isDroneBay(def) ? def.drones : null;
+}
+
+/** The magazines a hunter bay holds when full (a depot refills them with its drones); null for others. */
+export function moduleMagazines(def: ModuleDef): number | null {
+  return def.kind === 'hunters' ? def.magazines : null;
 }
 
 export const TRAILER_MODULES: Record<ModuleId, ModuleDef> = {
@@ -151,5 +205,61 @@ export const TRAILER_MODULES: Record<ModuleId, ModuleDef> = {
     radius: 5,
     revive: { work: 12, fraction: 0.3 },
     blast: { radius: 14, damage: 30 },
+  },
+  // The combat drone bays (SPEC §5.5 "Drone bays"): the repair bay's frame, mass, and drones, a
+  // different job each. Their cook-off share is the repair bay's, by drones left.
+  sentinelBay: {
+    id: 'sentinelBay',
+    kind: 'sentinels',
+    name: 'Sentinel bay',
+    short: 'Sentinels',
+    blurb: 'Two laser drones that shoot down what flies at you.',
+    mass: 25,
+    hp: 35,
+    drones: 2,
+    power: 1,
+    droneHp: 10,
+    speed: 110,
+    radius: 5,
+    gun: 'sentinelLaser',
+    orbit: 45,
+    idle: 6,
+    blast: { radius: 14, damage: 30 },
+  },
+  hunterBay: {
+    id: 'hunterBay',
+    kind: 'hunters',
+    name: 'Hunter bay',
+    short: 'Hunters',
+    blurb: 'Two gun drones that go and worry the nearest enemy.',
+    mass: 25,
+    hp: 35,
+    drones: 2,
+    power: 1,
+    droneHp: 10,
+    speed: 130,
+    radius: 5,
+    gun: 'hunterGun',
+    magazines: 10,
+    bursts: 12,
+    reach: 220,
+    orbit: 30,
+    rearm: 3,
+    blast: { radius: 14, damage: 30 },
+  },
+  // One very large rocket (SPEC §6 "BFR"), a pod like the missile erector. Wrecked with it aboard,
+  // the cradle adds the rocket's damage to the trailer's cook-off at the erector's radius (§15 "The
+  // BFR and the railgun's wake (Dec 7)": at its own radius a trailer would outdo the reactor); fired,
+  // nothing (a pod's share goes with its rounds).
+  bfrCradle: {
+    id: 'bfrCradle',
+    kind: 'pod',
+    name: 'BFR cradle',
+    short: 'Cradle',
+    blurb: 'One very large rocket, fired on Space. Mind the blast.',
+    mass: 60,
+    hp: 40,
+    weapon: 'bfr',
+    blast: { radius: 50, damage: 320 },
   },
 };

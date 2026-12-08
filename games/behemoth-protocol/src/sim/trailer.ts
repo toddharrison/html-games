@@ -71,7 +71,8 @@ export function wearTrailer(b: BehemothState, t: TrailerState, damage: number, r
 
 /**
  * Share of a module's contents still in it (it scales the module's part of the blast): a pod's
- * missiles, a bunker's loads; a working generator is all there. Wrecked modules add nothing.
+ * missiles (the BFR cradle's one rocket), a bunker's loads, a drone bay's drones; a working
+ * generator is all there. Wrecked modules add nothing.
  */
 function contents(b: BehemothState, i: number, bay: BayState): number {
   if (bay.integrity.hp <= 0) return 0;
@@ -86,6 +87,8 @@ function contents(b: BehemothState, i: number, bay: BayState): number {
     case 'generator':
       return 1;
     case 'drones':
+    case 'sentinels':
+    case 'hunters':
       return bay.def.drones > 0 ? bay.loads / bay.def.drones : 0;
   }
 }
@@ -111,7 +114,10 @@ function cutLoose(b: BehemothState, t: TrailerState, status: TrailerState['statu
     if (!bay) continue;
     bay.feeding = null;
     const pod = b.hardpoints.find((h) => h.slot.id === `bay${i}`);
-    if (pod) pod.salvo = null;
+    if (pod) {
+      pod.salvo = null;
+      pod.ignition = null;
+    }
   }
 }
 

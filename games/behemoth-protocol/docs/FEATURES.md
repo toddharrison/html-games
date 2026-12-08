@@ -40,7 +40,7 @@ Crush and plow · Trees and hedges cost nothing; rubble is easier on the treads 
 Turret and main gun · Ammo counts shots · Weapon roles and loadout · Projectile kinds · Main-gun shell types · Depot weapons and lobbed shells · Energy weapons · Turret rings as data · Ripple fire · Bindings and fire control · Gamepad · Swarm missile pod · EMP emitter · EMP kills mines; a longer reach · Titan cannon · Flamethrower
 
 ## [5. Weapons and firing: fire, incendiary shells, rail and coil guns, arc weapons, missiles, rocket artillery, reloads, the balance pass](features/05-fire-and-heavy-weapons.md)
-Fire: what burns, spreads, and smokes · Incendiary shells · Railgun and coilgun · Arc projector and tesla coil · Ballistic missile launcher and missile erector · Rocket artillery · Thermobaric launcher · Lasers pinned to their barrels · Reloads land on their tick · Weapon balance pass
+Fire: what burns, spreads, and smokes · Incendiary shells · Railgun and coilgun · The railgun's wake · Arc projector and tesla coil · Ballistic missile launcher and missile erector · BFR cradle · Rocket artillery · Thermobaric launcher · Lasers pinned to their barrels · Bolts and point-defense lines pinned · Reloads land on their tick · Weapon balance pass
 
 ## [6. Damage, power, and the reactor](features/06-damage.md)
 Component damage model · Split front armor · Power · Reactor detonation and self-destruct · Ammo magazine and cook-off
@@ -76,16 +76,16 @@ Trains at close quarters: engine flamethrowers, troops on car roofs, ambush cars
 Sector map · Events · Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on · Sector map art · Callsigns
 
 ## [10. Depot](features/10-depot.md)
-Depot · Trading actions in · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile
+Depot · Trading actions in · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view
 
 ## [11. Add-ons, trailer, and drones](features/11-addons.md)
-Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay
+Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite
 
 ## [12. Rendering, HUD, and effects](features/12-rendering.md)
 Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Off-screen threat indicators · Smooth rendering · Schematic HUD · Train strip · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle
 
 ## [13. Audio: sound effects and train sounds](features/13-sound.md)
-Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab) · Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer
+Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab) · Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer · BFR launch and blast
 
 ## [13. Audio: music](features/13-music.md)
 Music (proof of concept) · Music in battle · Music tempo follows the Behemoth's speed · Last stand music · Music for each biome · Music: second pass (instruments and form)

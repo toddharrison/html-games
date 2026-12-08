@@ -265,6 +265,9 @@ export const CHASSIS: Record<ChassisId, ChassisDef> = {
       },
       // Hinged plates in the deck over the magazine.
       blowoutPanels: { anchors: [{ x: -8, y: -8 }, { x: -8, y: 8 }] },
+      // A radome on the front-left deck, the point defense's mirror (aft of the turret it would sit
+      // under the turret and the flank mounts).
+      ecmSuite: { anchors: [{ x: 16, y: -10 }] },
       // A trailer's own parts are placed in trailer space (`TrailerAddon.bays`); the anchor is the hitch.
       trailer: { hitch: { x: -32, y: 0 }, anchors: [{ x: -32, y: 0 }] },
       heavyTrailer: { hitch: { x: -32, y: 0 }, anchors: [{ x: -32, y: 0 }] },

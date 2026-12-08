@@ -69,3 +69,12 @@ At the user's request (improve the sound effects the way the music was; then ste
 - `?latency=interactive|balanced|playback` picks another to compare (the builder's Music section); the debug overlay's `AUDIO` line (`BattleAudio.latencyStatus`, `latencyLine`) shows what was asked for and what the browser gave: its base and output latency and sample rate.
 - Phaser unlocks a given context on the first click as it does its own, and leaves it open when the game is destroyed.
 - **Gotcha:** a bigger buffer rides out a short peak, not a sustained one. If a slow machine still crackles, the sound itself has to cost less there (Behemoth TODO "Known bugs").
+
+## BFR launch and blast
+`M3` · `uncommitted` · `playtest: pending` · SPEC §6, §11.4, §15 "The BFR and the railgun's wake (Dec 7)"
+The BFR's own two sounds (FEATURES §5 "BFR cradle").
+- `bfrLaunch` (cued by the `ignition` event, at the cradle): the whole launch in one voice. Half a second of ignition (a crackle and a hiss building over a rumble), a crack at liftoff, then the motor's tearing roar: a first blast off the cradle and a second layer swelling as it climbs, falling away over about 2.5 s; ground shake under it. The `fire` event at liftoff still plays the missile's whoosh (`WEAPON_SOUNDS.bfr`, size 1.4). `LEVEL` 0.5.
+- `bfrBlast` (cued with `explosion` 1.5 when the `explosion` event is `huge`): the long roll on top of the ordinary blast, which keeps its music duck: a deep shock, the ground rolling for seconds (builds over 0.4 s, 6 s to silence), an air shock coming back 0.3 s later, a long rain of debris, and the column's roar. `LEVEL` 0.85, pitch spread 0.6 semitones, `MIN_GAP` 1 s for both.
+- **Measured (offline renders through `Synth`, seeded, 48 kHz; RMS / peak):** first 1.5 s of the blast heard from 200 off: the BFR −14.3 / −5.2 dB, the ballistic missile's blast −16.4 / −7.2, the reactor's detonation (on board) −12.2 / −3.8. From 2 to 6 s, the roll: the BFR −35.1, the ballistic missile −49.6, the detonation −22.4. So it sits between the two, nearer the detonation at the hit and well under it after. The launch from 50 off: the ignition −32.2, the second after liftoff −15.5, then −25.6 and −44.6.
+- Tests: `tests/audio/cues.test.ts` ("plays the BFR's launch from its ignition, and its own roll on top of its blast").
+- **Limits:** not in the offline audition's takes (`TAKES` in `audio/music/render.ts`); the music isn't ducked any more than for any big blast (`audio/music/duck.ts` has no entry for `bfrBlast`).

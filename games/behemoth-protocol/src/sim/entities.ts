@@ -202,6 +202,11 @@ export interface Projectile {
   alive: boolean;
   /** The tile it was fired from inside (a garrisoned building): its walls don't stop it. */
   shelter?: { col: number; row: number };
+  /**
+   * An enemy missile the Behemoth's ECM suite has tested (`sim/ecm.ts`, once each): `fooled` lost its
+   * lock and flies on to (tx, ty), where it bursts; `held` kept it.
+   */
+  ecm?: 'fooled' | 'held';
 }
 
 /**
@@ -259,8 +264,10 @@ export interface Mine {
 }
 
 /**
- * A repair drone out of its bay (SPEC §5.1): flying to its work spot over a tread pod, patching
- * it, or flying home. Docked drones aren't entities; the bay just counts them.
+ * A drone out of its bay (SPEC §5.5 "Drone bays"): a repair drone flying to its work spot over a
+ * tread pod (SPEC §5.1), a sentinel on its circle round the machine, a hunter circling its prey, or
+ * any of them flying home; what kind it is is its bay's. Docked drones aren't entities; the bay
+ * just counts them.
  */
 export interface Drone {
   id: number;
@@ -272,15 +279,25 @@ export interface Drone {
   hp: number;
   /** Its body (units), for hits. */
   radius: number;
-  /** Patching a tread set from its bay's pool, reviving the treads, or going home to dock. */
-  task: 'repair' | 'revive' | 'return';
+  /**
+   * Patching a tread set from its bay's pool, reviving the treads, guarding (a sentinel on its
+   * circle), hunting (a hunter after `targetId`), or going home to dock.
+   */
+  task: 'repair' | 'revive' | 'guard' | 'hunt' | 'return';
   /** The tread set it's working on (repair, revive). */
   target: string | null;
-  /** Which of the set's anchor points it works at. */
+  /** Which of the set's anchor points it works at; a combat drone's place on its circle. */
   spot: number;
   /** At its spot, powered, and working this step (for the renderer's sparks). */
   working: boolean;
   alive: boolean;
+  /** Combat drones: seconds until its gun can fire again. */
+  cooldown?: number;
+  /** Sentinels: seconds out with nothing to shoot. */
+  idle?: number;
+  /** Hunters: bursts left in its magazine, and the unit it's after. */
+  bursts?: number;
+  targetId?: number | null;
 }
 
 /** Allocate a unique entity id from the world's counter. */

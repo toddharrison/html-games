@@ -73,6 +73,17 @@ describe('cuesFor', () => {
     expect(cuesFor({ type: 'explosion', x: 0, y: 0, radius: 900 }, context())[0]!.size).toBeLessThanOrEqual(1.5);
   });
 
+  it("plays the BFR's launch from its ignition, and its own roll on top of its blast", () => {
+    const lit = cuesFor({ type: 'ignition', weapon: 'bfr', slot: 'bay0', x: 3, y: 4, time: 0 }, context());
+    expect(lit).toEqual([{ sound: 'bfrLaunch', size: 1, x: 3, y: 4 }]);
+    const blast = cuesFor({ type: 'explosion', x: 5, y: 6, radius: 90, huge: true }, context());
+    expect(blast.map((c) => c.sound)).toEqual(['explosion', 'bfrBlast']);
+    expect(blast[0]!.size).toBe(1.5);
+    expect(blast[1]).toMatchObject({ x: 5, y: 6 });
+    // An ordinary blast as big has no roll of its own.
+    expect(sounds({ type: 'explosion', x: 0, y: 0, radius: 90 })).toEqual(['explosion']);
+  });
+
   it('rings thin armor on flank and rear hits, louder from behind', () => {
     const flank = cuesFor({ type: 'facingHit', facing: 'flank', x: 3, y: 4 }, context())[0]!;
     const rear = cuesFor({ type: 'facingHit', facing: 'rear', x: 3, y: 4 }, context())[0]!;

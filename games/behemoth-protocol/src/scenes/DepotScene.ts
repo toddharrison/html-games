@@ -5,10 +5,11 @@ import { BIOMES } from '../content/biomes';
 import { ADDONS, type AddonDef } from '../content/addons';
 import { ARC_NAMES, CHASSIS, type ChassisDef, type CoreComponent, type HardpointSlotDef } from '../content/chassis';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_WEAPONS } from '../content/depot';
-import { moduleLoads, TRAILER_MODULES, type ModuleDef } from '../content/trailer';
+import { isDroneBay, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef } from '../content/trailer';
 import { ARMOR_PARTS, armorArcsOf, GRADES, gradeName, trackMax, TRACKS, type TrackId } from '../content/upgrades';
 import { BINDINGS, defaultBinding, SHELL_TYPES, shellsOf, WEAPONS, withShell, type Binding, type WeaponDef } from '../content/weapons';
-import { cutawayRear, cutawaySize, drawCutaway, integrityColor, onHull, type CutawayPart } from '../render/cutaway';
+import { integrityColor } from '../render/cutaway';
+import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileLabel, type ProfilePart } from '../render/depotProfile';
 import { CHAR_W, charsIn, clipText, firstFit, fitRow, LINE_H, wrapParts } from '../render/textLayout';
 import { below, updateText, uiText, type TextStyle } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
@@ -42,10 +43,10 @@ import { PadCursor } from '../input/padCursor';
 import { padMenu } from '../input/padMenu';
 
 /**
- * The depot between battles (SPEC §8.2): the side-on cutaway of the Behemoth with every part
- * clickable. Selecting a part shows what can be done to it (repair, rearm, remove, install from
- * the stock); selecting a stock item shows where it fits. Each action is saved straight away and
- * can be undone until the Behemoth rolls out.
+ * The depot between battles (SPEC §8.2): an exploded view of the Behemoth (render/depotProfile/)
+ * with every part clickable. Selecting a part shows what can be done to it (repair, rearm, remove,
+ * install from the stock); selecting a stock item shows where it fits. Each action is saved
+ * straight away and can be undone until the Behemoth rolls out.
  */
 
 type Selection =
@@ -89,7 +90,12 @@ export class DepotScene extends Phaser.Scene {
   private confirmLeave = false;
   private gone = false;
   private g!: Phaser.GameObjects.Graphics;
-  private parts: CutawayPart[] = [];
+  private parts: ProfilePart[] = [];
+  /** The profile's text, kept until it says something different. */
+  private labels: Phaser.GameObjects.BitmapText[] = [];
+  private labelKey = '';
+  /** When the depot opened: the profile's clock starts there. */
+  private opened = 0;
   /** Panel text and buttons, rebuilt on every change. */
   private ui: Phaser.GameObjects.GameObject[] = [];
   /** Mass and cruise readout; buttons that change the load preview their effect on it. */
@@ -101,9 +107,7 @@ export class DepotScene extends Phaser.Scene {
   /** The For sale list's area, where the mouse wheel scrolls it. */
   private stockArea = { x: 0, y: 0, w: 0, h: 0 };
   private wheel = new WheelRows();
-  /** The cutaway's origin: room behind the hull for a trailer (and ahead of it for a plow), and above for the header. */
-  private readonly cut = { x: 8 + cutawayRear('class2'), y: 30 };
-  /** The panel right of the cutaway: as wide as it was drawn for, or what the screen leaves it. */
+  /** The panel right of the profile: as wide as it was drawn for, or what the screen leaves it. */
   private readonly panel = { x: 362, w: Math.min(202, RESOLUTION.width - 362 - 12) };
 
   constructor() {
@@ -119,6 +123,8 @@ export class DepotScene extends Phaser.Scene {
     this.gone = false;
     this.stockScroll = 0;
     this.wheel = new WheelRows();
+    this.labels = [];
+    this.labelKey = '';
   }
 
   create(): void {
@@ -127,6 +133,7 @@ export class DepotScene extends Phaser.Scene {
     this.add.rectangle(0, 0, width, height, hex(PAL.hudBg)).setOrigin(0, 0);
     this.add.rectangle(this.panel.x - 6, 40, 1, height - 48, hex(PAL.hudLine)).setOrigin(0, 0);
     this.g = this.add.graphics();
+    this.opened = this.time.now;
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       const id = this.partAt(p.worldX, p.worldY);
@@ -158,20 +165,25 @@ export class DepotScene extends Phaser.Scene {
     this.refresh();
   }
 
+  override update(): void {
+    // The profile animates (its scan line, the reactor's beat, a fit's ghost).
+    this.drawMachine();
+  }
+
   private get run(): RunState {
     return this.ctx.run;
   }
 
   private partAt(x: number, y: number): string | null {
     for (const p of this.parts) {
-      const bx = this.cut.x + p.box.x;
-      const by = this.cut.y + p.box.y;
+      const bx = PROFILE_ORIGIN.x + p.box.x;
+      const by = PROFILE_ORIGIN.y + p.box.y;
       if (x >= bx - 2 && x <= bx + p.box.w + 2 && y >= by - 2 && y <= by + p.box.h + 2) return p.id;
     }
-    return onHull(this.run.behemoth.chassis, x - this.cut.x, y - this.cut.y) ? 'armor' : null;
+    return onHull(this.run.behemoth, x - PROFILE_ORIGIN.x, y - PROFILE_ORIGIN.y) ? 'armor' : null;
   }
 
-  /** Centers of everything the pad cursor can jump to: the panel's buttons and the cutaway's parts. */
+  /** Centers of everything the pad cursor can jump to: the panel's buttons and the profile's parts. */
   private clickTargets(): { x: number; y: number }[] {
     const out: { x: number; y: number }[] = [];
     for (const o of this.ui) {
@@ -179,7 +191,7 @@ export class DepotScene extends Phaser.Scene {
       const b = o.getBounds();
       out.push({ x: b.centerX, y: b.centerY });
     }
-    for (const p of this.parts) out.push({ x: this.cut.x + p.box.x + p.box.w / 2, y: this.cut.y + p.box.y + p.box.h / 2 });
+    for (const p of this.parts) out.push({ x: PROFILE_ORIGIN.x + p.box.x + p.box.w / 2, y: PROFILE_ORIGIN.y + p.box.y + p.box.h / 2 });
     return out;
   }
 
@@ -268,7 +280,19 @@ export class DepotScene extends Phaser.Scene {
   private drawMachine(): void {
     this.g.clear();
     const sel = this.selection?.kind === 'part' ? this.selection.id : null;
-    this.parts = drawCutaway(this.g, this.run.behemoth, this.cut.x, this.cut.y, { selected: sel, hover: this.hover, fits: this.fitting() });
+    const time = (this.time.now - this.opened) / 1000;
+    const drawn = drawProfile(this.g, this.run.behemoth, PROFILE_ORIGIN.x, PROFILE_ORIGIN.y, { selected: sel, hover: this.hover, fits: this.fitting(), time });
+    this.parts = drawn.parts;
+    this.showLabels(drawn.labels);
+  }
+
+  /** The profile's labels, through uiText; rebuilt only when they change. */
+  private showLabels(labels: readonly ProfileLabel[]): void {
+    const key = JSON.stringify(labels);
+    if (key === this.labelKey) return;
+    this.labelKey = key;
+    for (const t of this.labels) t.destroy();
+    this.labels = labels.map((l) => uiText(this, PROFILE_ORIGIN.x + l.x, PROFILE_ORIGIN.y + l.y, l.text, { color: l.color, align: l.align }));
   }
 
   /**
@@ -413,7 +437,6 @@ export class DepotScene extends Phaser.Scene {
     const cache = (run.depot?.total ?? DEPOT.actions) - DEPOT.actions;
     const cacheNote = cache > 0 ? `   Supply ${cache === 1 ? 'cache' : 'caches'}: +${cache} ${cache === 1 ? 'action' : 'actions'}` : '';
     this.text(14, 37, `Sector ${(run.at?.sector ?? 0) + 1}: ${BIOMES[currentBiome(run)].name}${cacheNote}`, PAL.hudDim, line);
-    for (const p of this.parts) if (p.label) this.text(this.cut.x + p.box.x + p.box.w / 2, this.cut.y + p.box.y + p.box.h + 2, p.label, PAL.hudDim, { align: 'center' });
   }
 
   /**
@@ -424,7 +447,7 @@ export class DepotScene extends Phaser.Scene {
   private drawStock(): void {
     const depot = this.run.depot;
     if (!depot) return;
-    const y0 = this.cut.y + cutawaySize(this.run.behemoth.chassis).h + 4;
+    const y0 = PROFILE_ORIGIN.y + PROFILE_BOX.y + PROFILE_BOX.h + 2;
     const heading = this.text(14, y0, 'For sale', PAL.hudDim);
     this.loadText = this.text(314, y0, '', PAL.hudDim, { align: 'right', width: 314 - 14 - heading.width - 2 * CHAR_W, lines: 1 });
     this.showLoad();
@@ -525,7 +548,7 @@ export class DepotScene extends Phaser.Scene {
       // A bigger trailer takes over from the one in tow.
       const towed = def.kind === 'trailer' ? trailerDef(s) : null;
       if (towed) y = this.para(x, y, `Replaces the ${towed.name.toLowerCase()}: its modules move across, and the old frame sells back.`, PAL.hudDim, 4);
-      this.actionButton(x, y, w, towed ? `Swap in the ${def.name.toLowerCase()}` : `Bolt on the ${def.name.toLowerCase()}`, { kind: 'installAddon', stock: sel.index });
+      this.actionButton(x, y, w, towed ? `Swap in the ${def.name.toLowerCase()}` : `Bolt on the ${inline(def.name)}`, { kind: 'installAddon', stock: sel.index });
       return;
     }
 
@@ -666,11 +689,11 @@ export class DepotScene extends Phaser.Scene {
         y = this.para(x, y, 'Re-plates with the hull (click the hull).', PAL.hudDim, 1);
       }
       y += 4;
-      y = this.actionButton(x, y, w, `Repair ${def.kind === 'trailer' ? 'frame' : def.name.toLowerCase()}`, { kind: 'repair', component: id });
+      y = this.actionButton(x, y, w, `Repair ${def.kind === 'trailer' ? 'frame' : inline(def.name)}`, { kind: 'repair', component: id });
       // A tread set takes the upgrades the main treads take; the plow, Harden and the Breaker.
       y = this.modRow(x, y, w, id);
       const scraps = def.kind === 'trailer' && s.trailer?.bays.some((b) => b) ? ' (and modules)' : '';
-      this.actionButton(x, y, w, `Remove ${def.name.toLowerCase()}${scraps}`, { kind: 'removeAddon', addon: addon.id });
+      this.actionButton(x, y, w, `Remove ${inline(def.name)}${scraps}`, { kind: 'removeAddon', addon: addon.id });
       return;
     }
 
@@ -842,8 +865,15 @@ export class DepotScene extends Phaser.Scene {
       const loads = moduleLoads(def);
       const [stock, max] = loads !== null ? [part.loads ?? 0, loads] : [pod?.ammo ?? null, full ?? null];
       if (stock !== null && max !== null) {
-        this.text(x, y, def.kind === 'bunker' ? 'Loads' : def.kind === 'drones' ? 'Drones' : 'Ammo', PAL.hudDim);
+        this.text(x, y, def.kind === 'bunker' ? 'Loads' : isDroneBay(def) ? 'Drones' : 'Ammo', PAL.hudDim);
         this.text(x + 80, y, `${stock}/${max}`, stock === 0 ? PAL.bad : PAL.hudText, { align: 'right' });
+        y += 8;
+      }
+      const magazines = moduleMagazines(def);
+      if (magazines !== null) {
+        const left = part.magazines ?? magazines;
+        this.text(x, y, 'Magazines', PAL.hudDim);
+        this.text(x + 80, y, `${left}/${magazines}`, left === 0 ? PAL.bad : PAL.hudText, { align: 'right' });
         y += 8;
       }
       const podSlot = pod?.weapon ? slotsOf(s).find((sl) => sl.id === id) : undefined;
@@ -854,7 +884,8 @@ export class DepotScene extends Phaser.Scene {
       y += 4;
       y = this.actionButton(x, y, w, `Repair ${def.short.toLowerCase()}`, { kind: 'repair', component: id });
       if (ammoMissing(s, id) !== null) {
-        y = this.actionButton(x, y, w, def.kind === 'drones' ? 'Replace drones' : 'Rearm', { kind: 'rearm', slot: id });
+        // A hunter bay's rearm replaces its drones and refills its magazines together.
+        y = this.actionButton(x, y, w, isDroneBay(def) && def.kind !== 'hunters' ? 'Replace drones' : 'Rearm', { kind: 'rearm', slot: id });
       }
       y = this.actionButton(x, y, w, `Take out ${def.short.toLowerCase()}`, { kind: 'removeModule', bay });
     } else {
@@ -955,6 +986,8 @@ function addonStats(def: AddonDef, slot: HardpointSlotDef | undefined): string[]
       return [`Takes ${def.hp} ram damage (not fire)`, `ram ${Math.round(def.ram * 100)}%`, ...(def.breaksRock ? ['crushes rock'] : [])];
     case 'panels':
       return ['Spares the hull from a cook-off once; repair to re-arm'];
+    case 'ecm':
+      return [`Throws ${Math.round(def.chance * 100)}% of missiles homing on you off their lock`, `-${def.power} power/s`];
     case 'treads':
       return [`+${def.capacity} t capacity`, `+${def.hp} tread hp`, 'wider hull'];
     case 'mount':
@@ -969,6 +1002,8 @@ function moduleStats(def: ModuleDef): string[] {
   switch (def.kind) {
     case 'pod': {
       const w = WEAPONS[def.weapon];
+      // One big round (the BFR): what it does when it lands.
+      if (w.ammo === 1 && w.projectile.kind === 'shell') return ['1 shot', `dmg ${w.projectile.damage}`, `blast ${w.projectile.blastRadius}`, `range ${w.projectile.maxRange}`, 'on Space by default'];
       return [`salvos of ${w.salvo?.count ?? 1}`, `${w.ammo ?? 0} shots`, 'on Space by default'];
     }
     case 'bunker':
@@ -977,7 +1012,16 @@ function moduleStats(def: ModuleDef): string[] {
       return [`+${def.output} power/s`, `+${def.capacitor} capacitor`];
     case 'drones':
       return [`${def.drones} drones`, `${def.pool} tread hp a battle`, `-${def.power} power/s each`];
+    case 'sentinels':
+      return [`${def.drones} drones`, 'shoot down missiles and shells', `-${def.power} power/s each`];
+    case 'hunters':
+      return [`${def.drones} drones`, `${def.magazines} magazines`, `-${def.power} power/s each`];
   }
+}
+
+/** A part's name inside a sentence: lowercased, but an initialism kept ("the ECM suite"). */
+function inline(name: string): string {
+  return name.replace(/^\S+/, (w) => (w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase())).replace(/ \S+/g, (w) => w.toLowerCase());
 }
 
 function mountDesc(slot: HardpointSlotDef): string {

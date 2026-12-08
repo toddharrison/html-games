@@ -26,6 +26,8 @@ export const BH = {
   sponson: { w: 12, h: 8 },
   /** Blowout panels (add-on): one hinged deck plate either side of the spine, over the magazine. */
   panel: { w: 7, h: 5 },
+  /** The ECM suite's radome (add-on): a dome on a collar on the front-left deck, the point defense's mirror. */
+  radome: { w: 8, h: 8 },
   /**
    * The tow hitch (with a trailer in tow): a steel A-plate off the hull's rear, between the treads,
    * from under the rear plate back to the pin at the hitch (the hull is shorter than its treads).
@@ -73,7 +75,7 @@ export function trailerArt(def: TrailerAddon): { body: string; tread: string; bo
 /** Every trailer a Behemoth can tow. */
 const TRAILERS = Object.values(ADDONS).filter((a): a is TrailerAddon => a.kind === 'trailer');
 
-/** Repair drone texture size (square, per frame). */
+/** Drone texture size (square, per frame): repair drones, sentinels, hunters. */
 export const DRONE = { size: 9 };
 
 export function generatePlaceholderArt(scene: Phaser.Scene): void {
@@ -330,6 +332,19 @@ function makeBehemoth(scene: Phaser.Scene): void {
     p.px(2, 2, PAL.ember);
     p.px(w - 3, 2, PAL.ember);
   });
+  // ECM radome: a pale dome on a dark collar, a cyan band round it lit while it works (dim when it's
+  // off), and a sensor eye. `_stub`: the dome stove in and charred.
+  const radome = (key: string, band: string, eye: string) =>
+    canvasTexture(scene, key, BH.radome.w, BH.radome.h, (p) => {
+      const c = BH.radome.w / 2;
+      p.disc(c, c, 4, PAL.outline);
+      p.disc(c, c, 3.2, band);
+      p.disc(c, c, 2.3, PAL.steelHi, PAL.steelGlint, PAL.steelMid);
+      p.px(c - 1, c - 1, PAL.white);
+      p.px(c + 1, c, eye);
+    });
+  radome('bh_radome', PAL.glow, PAL.glowHot);
+  radome('bh_radome_off', PAL.glowDim, PAL.steelDark);
 
   // Sponson housing (add-on): an armored box hung off the tread pod, under its weapon.
   canvasTexture(scene, 'bh_sponson', BH.sponson.w, BH.sponson.h, (p) => {
@@ -674,51 +689,109 @@ function makeTrailer(scene: Phaser.Scene): void {
     p.disc(mw / 2, mh / 2, 1.4, PAL.glow);
     roundCorners(p, mw, mh);
   });
-  // Drone bay: a launch deck with landing marks under a hatch, a drone parked on each pad.
-  canvasTexture(scene, 'tr_droneBay', mw, mh, (p) => {
-    housing(p);
-    p.rect(2, 2, mw - 4, mh - 4, PAL.steelDark);
-    for (const cy of [3, mh - 6]) {
-      p.rect(3, cy + 1, mw - 6, 1, PAL.steelMid);
-      p.rect(Math.floor(mw / 2) - 1, cy, 3, 3, PAL.steel);
-      p.px(Math.floor(mw / 2), cy + 1, PAL.glow);
-    }
-    roundCorners(p, mw, mh);
-  });
-  // A repair drone (2 frames: rotors spinning), and its shadow on whatever is below it.
-  const ds = DRONE.size;
-  const drone = canvasTexture(scene, 'drone', ds * 2, ds, (p) => {
-    const c = (ds - 1) / 2;
-    const diag = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
-    for (let f = 0; f < 2; f++) {
-      p.ox = f * ds;
-      // Pixels first, then a dark outline round them, so it reads over the hull as well as the ground.
-      const px = new Map<string, string>();
-      const put = (x: number, y: number, col: string) => px.set(`${x},${y}`, col);
-      for (let i = 1; i < c - 1; i++) for (const [sx, sy] of diag) put(c + sx * i, c + sy * i, PAL.steelMid);
-      // Rotor blurs at the tips, swept one way then the other.
-      for (const [sx, sy] of diag) {
-        const rx = c + sx * (c - 1);
-        const ry = c + sy * (c - 1);
-        const sweep = f === 0 ? [[-1, 0], [0, 0], [1, 0]] : [[0, -1], [0, 0], [0, 1]];
-        for (const [dx, dy] of sweep) put(rx + dx!, ry + dy!, dx === 0 && dy === 0 ? PAL.steelHi : PAL.glowDim);
+  // Drone bays: a launch deck with landing marks under a hatch, a drone parked on each pad, its
+  // light the kind's (repair cyan, sentinel amber, hunter red). A sentinel bay has a tracking dish
+  // between the pads; a hunter bay, its magazine rack along the rear edge.
+  const droneDeck = (key: string, light: string, extra?: (p: Painter) => void) =>
+    canvasTexture(scene, key, mw, mh, (p) => {
+      housing(p);
+      p.rect(2, 2, mw - 4, mh - 4, PAL.steelDark);
+      for (const cy of [3, mh - 6]) {
+        p.rect(3, cy + 1, mw - 6, 1, PAL.steelMid);
+        p.rect(Math.floor(mw / 2) - 1, cy, 3, 3, PAL.steel);
+        p.px(Math.floor(mw / 2), cy + 1, light);
       }
-      for (let y = c - 1; y <= c + 1; y++) for (let x = c - 1; x <= c + 1; x++) put(x, y, PAL.steelHi);
-      put(c, c, PAL.glow);
-      for (const key of px.keys()) {
-        const [x, y] = key.split(',').map(Number) as [number, number];
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-          const n = `${x + dx},${y + dy}`;
-          if (!px.has(n) && x + dx >= 0 && y + dy >= 0 && x + dx < ds && y + dy < ds) p.px(x + dx, y + dy, PAL.outline);
+      extra?.(p);
+      roundCorners(p, mw, mh);
+    });
+  droneDeck('tr_droneBay', PAL.glow);
+  droneDeck('tr_sentinelBay', PAL.amber, (p) => {
+    const cy = Math.floor(mh / 2) - 1;
+    p.rect(Math.floor(mw / 2) - 1, cy, 3, 2, PAL.steelHi);
+    p.px(Math.floor(mw / 2), cy, PAL.amberHot);
+  });
+  droneDeck('tr_hunterBay', PAL.bad, (p) => {
+    // Rounds racked along the back of the deck.
+    for (let y = 3; y < mh - 3; y += 2) p.px(2, y, PAL.amber);
+  });
+  // BFR cradle: two saddles on a launch rail the length of the bay and, while it's aboard, the
+  // rocket lying in them, white with a red nose forward and its fins over the rear saddle.
+  // `_empty`: the bare rail and saddles, scorched where it lit.
+  const cradle = (key: string, aboard: boolean) =>
+    canvasTexture(scene, key, mw, mh, (p) => {
+      housing(p);
+      const cy = Math.floor(mh / 2);
+      p.rect(1, cy - 1, mw - 2, 2, PAL.steelDark);
+      for (const x of [2, mw - 4]) {
+        p.rect(x, 2, 2, mh - 4, PAL.outline);
+        p.rect(x, 3, 1, mh - 6, PAL.steelHi);
+      }
+      if (!aboard) {
+        p.rect(1, cy - 2, 2, 4, PAL.ash);
+        p.px(1, cy - 1, PAL.ember);
+        return roundCorners(p, mw, mh);
+      }
+      // Fins, the body, the nose.
+      p.rect(1, cy - 3, 2, 6, PAL.outline);
+      p.px(1, cy - 2, PAL.steelHi);
+      p.px(1, cy + 1, PAL.steelHi);
+      p.rect(1, cy - 2, mw - 2, 4, PAL.outline);
+      p.rect(2, cy - 1, mw - 5, 2, PAL.tankWhite);
+      p.rect(2, cy - 1, mw - 5, 1, PAL.white);
+      p.rect(mw - 3, cy - 1, 2, 2, PAL.enemy);
+      p.px(5, cy, PAL.enemy);
+      roundCorners(p, mw, mh);
+    });
+  cradle('tr_bfrCradle', true);
+  cradle('tr_bfrCradle_empty', false);
+  // The drones (2 frames each: rotors spinning), one small machine in three trims, and a shadow on
+  // whatever is below them. All three are the same X-frame with rotors at the tips and a light in
+  // the middle; a sentinel's light is amber with a lens ring round the hub, a hunter's red with a
+  // gun out the front (the texture faces +x, the way it flies).
+  const ds = DRONE.size;
+  const droneSheet = (key: string, light: string, trim: (put: (x: number, y: number, col: string) => void, c: number) => void) => {
+    const sheet = canvasTexture(scene, key, ds * 2, ds, (p) => {
+      const c = (ds - 1) / 2;
+      const diag = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
+      for (let f = 0; f < 2; f++) {
+        p.ox = f * ds;
+        // Pixels first, then a dark outline round them, so it reads over the hull as well as the ground.
+        const px = new Map<string, string>();
+        const put = (x: number, y: number, col: string) => px.set(`${x},${y}`, col);
+        for (let i = 1; i < c - 1; i++) for (const [sx, sy] of diag) put(c + sx * i, c + sy * i, PAL.steelMid);
+        // Rotor blurs at the tips, swept one way then the other.
+        for (const [sx, sy] of diag) {
+          const rx = c + sx * (c - 1);
+          const ry = c + sy * (c - 1);
+          const sweep = f === 0 ? [[-1, 0], [0, 0], [1, 0]] : [[0, -1], [0, 0], [0, 1]];
+          for (const [dx, dy] of sweep) put(rx + dx!, ry + dy!, dx === 0 && dy === 0 ? PAL.steelHi : PAL.glowDim);
+        }
+        for (let y = c - 1; y <= c + 1; y++) for (let x = c - 1; x <= c + 1; x++) put(x, y, PAL.steelHi);
+        put(c, c, light);
+        trim(put, c);
+        for (const key of px.keys()) {
+          const [x, y] = key.split(',').map(Number) as [number, number];
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+            const n = `${x + dx},${y + dy}`;
+            if (!px.has(n) && x + dx >= 0 && y + dy >= 0 && x + dx < ds && y + dy < ds) p.px(x + dx, y + dy, PAL.outline);
+          }
+        }
+        for (const [key, col] of px) {
+          const [x, y] = key.split(',').map(Number) as [number, number];
+          p.px(x, y, col);
         }
       }
-      for (const [key, col] of px) {
-        const [x, y] = key.split(',').map(Number) as [number, number];
-        p.px(x, y, col);
-      }
-    }
+    });
+    for (let f = 0; f < 2; f++) sheet.add(f, 0, f * ds, 0, ds, ds);
+  };
+  droneSheet('drone', PAL.glow, () => {});
+  droneSheet('drone_sentinel', PAL.amber, (put, c) => {
+    for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]] as const) put(c + dx, c + dy, PAL.amber);
   });
-  for (let f = 0; f < 2; f++) drone.add(f, 0, f * ds, 0, ds, ds);
+  droneSheet('drone_hunter', PAL.bad, (put, c) => {
+    put(c + 2, c, PAL.steelMid);
+    put(c + 3, c, PAL.steelHi);
+  });
   canvasTexture(scene, 'drone_shadow', 5, 5, (p) => p.disc(2.5, 2.5, 2.2, PAL.outline));
   // A jettisoned trailer's warning light.
   canvasTexture(scene, 'tr_light', 2, 2, (p) => p.rect(0, 0, 2, 2, PAL.bad));
@@ -1041,12 +1114,16 @@ function makeStatusArt(scene: Phaser.Scene): void {
   makeStub(scene, 'bh_turret_dorsal', 19);
   makeStub(scene, 'bh_turret_twin', 57);
   makeStub(scene, 'bh_plow', 50, Infinity, 0.2);
+  makeStub(scene, 'bh_radome', 61, Infinity, 0.25);
+  makeStub(scene, 'tr_bfrCradle', 62, Infinity, 0.2);
   // Trailer: wrecked modules, and the burnt-out bed left where it blew (a decal).
   makeStub(scene, 'tr_missilePod', 51, Infinity, 0.15);
   makeStub(scene, 'tr_ammoBunker', 52, Infinity, 0.25);
   makeStub(scene, 'tr_missileErector', 56, Infinity, 0.2);
   makeStub(scene, 'tr_auxGenerator', 53, Infinity, 0.15);
   makeStub(scene, 'tr_droneBay', 55, Infinity, 0.15);
+  makeStub(scene, 'tr_sentinelBay', 58, Infinity, 0.15);
+  makeStub(scene, 'tr_hunterBay', 59, Infinity, 0.15);
   for (const def of TRAILERS) makeStub(scene, trailerArt(def).body, 54, Infinity, 0.3);
   Object.values(TURRET_BARREL).forEach((barrel, i) => {
     makeStub(scene, barrel!.key, 12 + i, barrel!.stub);
@@ -2471,6 +2548,19 @@ function makeFx(scene: Phaser.Scene): void {
     p.rect(8, 1, 2, 2, PAL.enemy);
     p.px(0, 1, PAL.amberHot);
     p.px(0, 2, PAL.amber);
+  });
+  // The BFR in flight: the ballistic missile's shape, longer and fatter, with fins at the tail.
+  canvasTexture(scene, 'bfr', 14, 6, (p) => {
+    p.rect(1, 1, 12, 4, PAL.outline);
+    p.rect(1, 0, 3, 6, PAL.outline);
+    p.rect(2, 2, 9, 2, PAL.tankWhite);
+    p.rect(2, 2, 9, 1, PAL.white);
+    p.px(2, 1, PAL.steelHi);
+    p.px(2, 4, PAL.steelHi);
+    p.rect(11, 2, 2, 2, PAL.enemy);
+    p.px(6, 3, PAL.enemy);
+    p.px(0, 2, PAL.amberHot);
+    p.px(0, 3, PAL.amber);
   });
   // A thermobaric canister: a stubby can with a hazard band.
   canvasTexture(scene, 'canister', 4, 3, (p) => {

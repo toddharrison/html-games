@@ -2,7 +2,7 @@ import { OBSTACLE_CLASSES } from '../content/obstacles';
 import { MATERIALS } from '../content/terrain';
 import { stopsShots } from '../sim/terrain';
 import { MOVEMENT, TERRAIN_GEN } from '../content/tuning';
-import { breaksRock, firingBinding, IDLE_COMMAND, loadMass, type BehemothState, type PlayerCommand } from '../sim/behemoth';
+import { breaksRock, firingBinding, hitched, hullWidth, IDLE_COMMAND, loadMass, mountPosition, type BehemothState, type PlayerCommand } from '../sim/behemoth';
 import type { Enemy } from '../sim/entities';
 import { frameRight } from '../sim/frame';
 import type { World } from '../sim/world';
@@ -82,6 +82,12 @@ export const BOT = {
   leadWindow: 0.35,
   /** Missiles only for units this threatening, or a battle mode's targets. */
   missileThreat: 3,
+  /**
+   * A BFR on the trigger: Space is held back while it would come down within its blast's reach of
+   * the stretch of lane the hull and the trailer could be anywhere on when it lands (from the
+   * trailer's tail now to the nose at top speed), widened by how far the hull might wander aside.
+   */
+  bfrDrift: 30,
 } as const;
 
 const TS = TERRAIN_GEN.tileSize;
@@ -131,8 +137,32 @@ export function demoCommand(w: World): PlayerCommand {
     aimY: aim.y,
     fireMain: target !== null || plan.clear !== null,
     fireSecondary,
-    fireMissile: target !== null && (target.objective || target.def.threat >= BOT.missileThreat),
+    fireMissile: target !== null && (target.objective || target.def.threat >= BOT.missileThreat) && !bfrOnUs(b, aim),
   };
+}
+
+/**
+ * Whether a BFR ready on Space, lit now at `aim`, could catch the hull or the trailer: where it
+ * comes down (the aim, held to its range from the cradle) against the stretch of lane the machine
+ * could be on when it lands, whatever it does with the throttle and the steering in between.
+ */
+function bfrOnUs(b: BehemothState, aim: { x: number; y: number }): boolean {
+  const t = hitched(b);
+  if (!t) return false;
+  for (const h of b.hardpoints) {
+    const spec = h.weapon?.projectile;
+    if (spec?.kind !== 'shell' || !spec.hitsOwn || h.integrity.hp <= 0 || h.ammo === 0 || h.ignition || firingBinding(b, h) !== 'space') continue;
+    const p = mountPosition(b, h);
+    const d = Math.hypot(aim.x - p.x, aim.y - p.y);
+    const k = Math.min(Math.max(d, spec.minRange), spec.maxRange) / Math.max(1e-6, d);
+    const [x, y] = [p.x + (aim.x - p.x) * k, p.y + (aim.y - p.y) * k];
+    const time = (spec.ignition ?? 0) + (spec.flight ?? 0);
+    const reach = spec.blastRadius;
+    const nose = b.x + b.chassis.length / 2 + b.chassis.speed.top * time;
+    const tail = t.x - t.def.width / 2;
+    if (x > tail - reach && x < nose + reach && Math.abs(y - b.y) < reach + hullWidth(b) / 2 + BOT.bfrDrift) return true;
+  }
+  return false;
 }
 
 /**

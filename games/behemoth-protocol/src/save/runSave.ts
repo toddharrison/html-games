@@ -35,6 +35,8 @@ export const RUN_SAVE_KEY = 'behemoth-protocol/run';
  * migration needed for that: an older save has none). 14: the unit kinds seen so far in the run.
  * 15: the run's difficulty. 16: the events' options renumbered (the last event decided is dropped
  * from an older save), and a mod level past the depot's cap allowed. Older saves are migrated on load.
+ * Fields added since without a new version are optional, so an older save loads without them: a
+ * hunter bay's `magazines` (Dec 7, 2026; missing = a full store).
  */
 export const RUN_SAVE_VERSION = 16;
 
@@ -443,6 +445,11 @@ function isTrailer(t: unknown): boolean {
   return t['bays'].every(
     (bay) =>
       bay === null ||
-      (isObject(bay) && typeof bay['module'] === 'string' && bay['module'] in TRAILER_MODULES && isNumOrNull(bay['hp']) && isNumOrNull(bay['loads'])),
+      (isObject(bay) &&
+        typeof bay['module'] === 'string' &&
+        bay['module'] in TRAILER_MODULES &&
+        isNumOrNull(bay['hp']) &&
+        isNumOrNull(bay['loads']) &&
+        (bay['magazines'] === undefined || isNum(bay['magazines']))),
   );
 }

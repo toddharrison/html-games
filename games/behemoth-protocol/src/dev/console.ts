@@ -8,7 +8,7 @@ import { CONDITIONS, type ConditionId } from '../content/conditions';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_WEAPONS } from '../content/depot';
 import { DIRECTIVES } from '../content/directives';
 import { DOCTRINES } from '../content/doctrines';
-import { ENEMIES, type EnemyId } from '../content/enemies';
+import { ENEMIES, type EnemyId, type WaveSide } from '../content/enemies';
 import { MAP_EVENTS } from '../content/mapEvents';
 import { MODES } from '../content/modes';
 import { OBSTACLE_CLASSES } from '../content/obstacles';
@@ -20,7 +20,7 @@ import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl } from '../config';
 import { MissionBuilder } from './builder';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, igniteReactor } from '../sim/behemoth';
-import { devExtract, devKillAll, devRearm, devRepair, devSpawn, devWave, setInvulnerable, type DevSide } from '../sim/dev';
+import { devBfr, devDrones, devExtract, devKillAll, devMissileSalvo, devRearm, devRepair, devSpawn, devWave, setInvulnerable, type DevSide } from '../sim/dev';
 import { bankSalvage } from '../sim/salvage';
 import type { World } from '../sim/world';
 import type { BattleDev, TopDownBattleScene } from '../scenes/TopDownBattleScene';
@@ -304,6 +304,9 @@ export class DevConsole {
     const hit = num(60, 10, 0);
     const salvage = num(100, 50, 0);
     const partLine = h('span', { class: 'hint' });
+    const drones = h('span', { class: 'hint' });
+    const bfrAhead = num(220, 10, 0);
+    const bfrLine = h('span', { class: 'hint' });
     this.syncs.push(() => {
       const w = this.world;
       const c = w && part.value ? component(w.behemoth, part.value) : null;
@@ -338,6 +341,23 @@ export class DevConsole {
           ),
         ),
         row('Salvage', salvage, button('Add', this.act((_, w) => bankSalvage(w, w.behemoth.x, w.behemoth.y, Number(salvage.value), 'unit')))),
+        ...(['sentinels', 'hunters'] as const).map((kind) =>
+          row(
+            kind === 'sentinels' ? 'Sentinels' : 'Hunters',
+            button('Launch', this.act((_, w) => void (drones.textContent = `${devDrones(w, kind, 'launch')} out`)), `Key ${kind === 'sentinels' ? 2 : 3} on, every docked drone out now`),
+            button('Recall', this.act((_, w) => {
+              devDrones(w, kind, 'recall');
+              drones.textContent = 'going home';
+            }), `Key ${kind === 'sentinels' ? 2 : 3} off: they fly home and stay`),
+          ),
+        ),
+        row(drones),
+        row(
+          'BFR',
+          bfrAhead,
+          button('Fire ahead', this.act((_, w) => void (bfrLine.textContent = devBfr(w, Number(bfrAhead.value)) ? 'lit' : 'no cradle')), 'Reload the BFR and light it, aimed this far past the nose straight ahead'),
+          bfrLine,
+        ),
       ),
     );
   }
@@ -350,6 +370,8 @@ export class DevConsole {
     );
     const count = num(1, 1, 1);
     const side = select(['near', 'auto', 'ahead', 'behind', 'left', 'right'], 'near');
+    const salvo = num(6, 1, 1);
+    const salvoSide = select(['ahead', 'behind', 'left', 'right'], 'ahead');
     const freeze = checkbox('Freeze enemies', (on) => ((this.frozen = on), this.tick()));
     freeze.box.checked = this.frozen;
     const stop = checkbox('No spawns', (on) => {
@@ -389,6 +411,12 @@ export class DevConsole {
           result,
         ),
         row(button('Kill all', this.act((_, w) => void (result.textContent = `killed ${devKillAll(w)}`))), button('Alert wave now', this.act((_, w) => devWave(w)))),
+        row(
+          'Missiles',
+          salvo,
+          salvoSide,
+          button('Fire at hull', this.act((_, w) => void (result.textContent = `${devMissileSalvo(w, Number(salvo.value), salvoSide.value as WaveSide)} missiles`)), 'An enemy missile salvo homing on the hull, from that side'),
+        ),
         row(freeze.el, stop.el),
         row('Threat', threat, 'Alert pace', pace),
       ),

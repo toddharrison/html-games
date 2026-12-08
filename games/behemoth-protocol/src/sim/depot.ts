@@ -1,7 +1,7 @@
 import { ADDONS, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
 import { ARMOR_ARCS, CHASSIS, HARDPOINT_SIZES, type ChassisDef, type CoreComponent, type HardpointSlotDef } from '../content/chassis';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_TRACKS, DEPOT_WEAPONS } from '../content/depot';
-import { moduleLoads, TRAILER_MODULES, type ModuleId } from '../content/trailer';
+import { moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleId } from '../content/trailer';
 import { DEPOT } from '../content/tuning';
 import { armorArcsOf, trackLimit, trackMax, TRACKS, type Gen, type PartKind, type TrackId, type UpgradeGen } from '../content/upgrades';
 import { shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
@@ -314,12 +314,13 @@ export function armorMissing(s: BehemothSnapshot): number {
 
 /**
  * Rounds a munitions weapon is short of a full load (or, by its bay id, loads a bunker is short or
- * drones a drone bay has lost); null for weapons and modules without ammo.
+ * drones a drone bay has lost, and a hunter bay's magazines spent with them); null for weapons and
+ * modules without ammo.
  */
 export function ammoMissing(s: BehemothSnapshot, slot: string): number | null {
   const bay = bayPart(s, slot);
   const stock = bay && moduleLoads(TRAILER_MODULES[bay.module]);
-  if (bay && stock != null) return Math.max(0, stock - (bay.loads ?? 0));
+  if (bay && stock != null) return Math.max(0, stock - (bay.loads ?? 0)) + magazinesMissing(bay);
   const h = hardpoint(s, slot);
   const full = h?.weapon ? WEAPONS[h.weapon].ammo : undefined;
   if (!h || full === undefined || h.ammo === null) return null;
@@ -366,6 +367,12 @@ export function channelsOf(s: BehemothSnapshot): { used: number; max: number } {
     if (h?.weapon && binding && usesChannel(WEAPONS[h.weapon], def, binding)) used++;
   }
   return { used, max: fittedChassis(s).fireControl.channels };
+}
+
+/** Magazines a hunter bay's store is short (0 for other modules; a bay saved without a count is full). */
+export function magazinesMissing(bay: BaySnapshot): number {
+  const full = moduleMagazines(TRAILER_MODULES[bay.module]);
+  return full === null ? 0 : Math.max(0, full - (bay.magazines ?? full));
 }
 
 /** Salvage per round when rearming a weapon (a pod's comes from its module). */
@@ -512,7 +519,7 @@ export function quote(run: RunState, action: DepotAction): Quote {
         h || bayPart(s, action.component)
           ? DEPOT.perHp.hardpoint
           : addon
-            ? DEPOT.perHp[kind === 'treads' ? 'treads' : kind === 'trailer' ? 'frame' : kind === 'panels' ? 'panels' : 'plow']
+            ? DEPOT.perHp[kind === 'treads' ? 'treads' : kind === 'trailer' ? 'frame' : kind === 'panels' || kind === 'ecm' ? kind : 'plow']
             : DEPOT.perHp[action.component as CoreComponent];
       const destroyed = h !== undefined && h.hp <= 0;
       salvage = DEPOT.repairBase + Math.ceil(d.missing * rate) + (destroyed ? DEPOT.reactivate : 0);
@@ -531,8 +538,14 @@ export function quote(run: RunState, action: DepotAction): Quote {
       if (missing === null) return no('No ammo');
       if (missing <= 0) return no('Full');
       const bay = bayPart(s, action.slot);
-      const each = bay && !hardpoint(s, action.slot) ? (DEPOT_MODULES[bay.module].loadPrice ?? 0) : roundPrice(hardpoint(s, action.slot)!.weapon!);
-      salvage = DEPOT.rearmBase + Math.ceil(missing * each);
+      if (bay && !hardpoint(s, action.slot)) {
+        // A bunker's loads or a drone bay's drones, and a hunter bay's magazines with its drones.
+        const price = DEPOT_MODULES[bay.module];
+        const mags = magazinesMissing(bay);
+        salvage = DEPOT.rearmBase + Math.ceil((missing - mags) * (price.loadPrice ?? 0) + mags * (price.roundPrice ?? 0));
+        break;
+      }
+      salvage = DEPOT.rearmBase + Math.ceil(missing * roundPrice(hardpoint(s, action.slot)!.weapon!));
       break;
     }
     case 'installGrade': {
@@ -664,7 +677,8 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       item.sold = true;
       const def = TRAILER_MODULES[item.module];
       clearBay(s, action.bay);
-      s.trailer!.bays[action.bay] = { module: def.id, hp: def.kind === 'pod' ? null : def.hp, loads: moduleLoads(def) };
+      const magazines = moduleMagazines(def);
+      s.trailer!.bays[action.bay] = { module: def.id, hp: def.kind === 'pod' ? null : def.hp, loads: moduleLoads(def), ...(magazines === null ? {} : { magazines }) };
       // A pod arrives with its launcher loaded.
       if (def.kind === 'pod') s.hardpoints.push({ slot: bayId(action.bay), weapon: def.weapon, hp: def.hp, ammo: WEAPONS[def.weapon].ammo ?? null, binding: null, shell: null });
       break;
@@ -686,6 +700,8 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       const full = bay && moduleLoads(TRAILER_MODULES[bay.module]);
       if (bay && full != null) {
         bay.loads = full;
+        const magazines = moduleMagazines(TRAILER_MODULES[bay.module]);
+        if (magazines !== null) bay.magazines = magazines;
         break;
       }
       const h = hardpoint(s, action.slot)!;

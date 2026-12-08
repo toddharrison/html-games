@@ -1,14 +1,17 @@
 import type { ConditionId } from '../content/conditions';
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
 import { SPAWNER } from '../content/tuning';
-import { mapArcs, type Integrity } from './behemoth';
+import { WEAPONS, type ShellSpec } from '../content/weapons';
+import { hitched, mapArcs, type Integrity } from './behemoth';
 import { createCondition } from './conditions';
+import { launchDrones } from './drones';
 import { arrival } from './encounter';
 import { destroyEnemy, spawnEnemy } from './enemies';
 import type { Enemy } from './entities';
 import { frameRight } from './frame';
 import { endLastStand } from './lastStand';
 import { entryPoint, openSpot } from './spawner';
+import { light, spawnProjectile } from './weapons';
 import type { World } from './world';
 
 /**
@@ -105,4 +108,55 @@ export function devExtract(w: World): void {
 /** Switches the battle's condition (SPEC §4.6) mid-battle; a new storm squalls soon. */
 export function devCondition(w: World, id: ConditionId | null): void {
   w.condition = createCondition(id, w.seed, w.time + STORM_SOON);
+}
+
+/** How far from the hull's middle a dev missile salvo starts, and how far apart its missiles are. */
+const SALVO = { range: 170, gap: 10 };
+
+/**
+ * An enemy missile salvo at the hull: `count` of the missile launcher's missiles, fired from
+ * `SALVO.range` off on one side (ahead, behind, left, or right of the hull), homing on it as every
+ * enemy missile does. For testing point defense, sentinels, and ECM. Returns how many flew.
+ */
+export function devMissileSalvo(w: World, count: number, side: WaveSide = 'ahead'): number {
+  const b = w.behemoth;
+  if (b.destroyed) return 0;
+  const a = b.heading + { ahead: 0, behind: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 }[side];
+  const cx = b.x + Math.cos(a) * SALVO.range;
+  const cy = b.y + Math.sin(a) * SALVO.range;
+  for (let i = 0; i < count; i++) {
+    const off = (i - (count - 1) / 2) * SALVO.gap;
+    const x = cx - Math.sin(a) * off;
+    const y = cy + Math.cos(a) * off;
+    spawnProjectile(w, 'enemy', WEAPONS.launcherMissiles, x, y, Math.atan2(b.y - y, b.x - x));
+  }
+  return count;
+}
+
+/**
+ * A combat drone bay's key (its gun's auto group) on with every docked drone put out now, or off,
+ * which sends them home and keeps them there. Returns how many went out (0 for a recall).
+ */
+export function devDrones(w: World, kind: 'sentinels' | 'hunters', order: 'launch' | 'recall'): number {
+  const bay = hitched(w.behemoth)?.bays.find((x) => x?.def.kind === kind);
+  if (!bay || (bay.def.kind !== 'sentinels' && bay.def.kind !== 'hunters')) return 0;
+  w.behemoth.autoEnabled[(WEAPONS[bay.def.gun].autoGroup ?? 1) - 1] = order === 'launch';
+  return order === 'launch' ? launchDrones(w, kind) : 0;
+}
+
+/**
+ * The trailer's BFR reloaded and lit, aimed `ahead` past the hull's nose straight down its line
+ * (held to the rocket's range from the cradle). False if no cradle is in tow and working, or one is
+ * already burning.
+ */
+export function devBfr(w: World, ahead: number): boolean {
+  const b = w.behemoth;
+  const h = hitched(b) && b.hardpoints.find((x) => x.weapon?.projectile.kind === 'shell' && x.weapon.projectile.ignition !== undefined && x.integrity.hp > 0);
+  if (!h || !h.weapon || h.ignition || b.destroyed || b.reactorFuse !== null) return false;
+  const spec = h.weapon.projectile as ShellSpec;
+  h.ammo = h.weapon.ammo ?? null;
+  h.cooldown = 0;
+  const reach = b.chassis.length / 2 + ahead;
+  light(w, h, h.weapon, spec, b.x + Math.cos(b.heading) * reach, b.y + Math.sin(b.heading) * reach);
+  return true;
 }

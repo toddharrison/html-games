@@ -22,6 +22,12 @@ const FIRE_RAMP = [0xffffff, 0xfff0b0, 0xffb347, 0xe0602a, 0x8a2e1c, 0x2a2220];
  */
 const EMP_FX = { sweep: 420, linger: 800, forks: 10, groundDepth: 2.2 };
 
+/**
+ * The BFR's blast (`bfrBlast`): milliseconds for the ring to cross the ground to the blast's edge,
+ * and for the smoke column to be fed (it then stands while its puffs, up to `columnLife`, fade).
+ */
+const BFR_FX = { sweep: 520, feed: 3200, columnLife: 6500 };
+
 export class Effects implements StatusEmitter {
   private readonly fire: Emitter;
   private readonly smoke: Emitter;
@@ -35,6 +41,7 @@ export class Effects implements StatusEmitter {
   private readonly blackSmoke: Emitter;
   private readonly embers: Emitter;
   private readonly arcs: Emitter;
+  private readonly column: Emitter;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -143,6 +150,20 @@ export class Effects implements StatusEmitter {
       .setDepth(7.5);
     this.blackSmoke = this.makeBlackSmoke();
     this.embers = this.makeEmbers();
+    // The BFR's standing column: big, dark, slow puffs that billow up the screen and hang for seconds.
+    this.column = scene.add
+      .particles(0, 0, 'puff', {
+        emitting: false,
+        lifespan: { min: BFR_FX.columnLife * 0.55, max: BFR_FX.columnLife },
+        speed: { min: 1, max: 7 },
+        scale: { start: 4, end: 15 },
+        alpha: { start: 0.9, end: 0, ease: 'quad.in' },
+        // Dark at its heart, its billows' tops catching the light.
+        tint: [0x24211e, 0x33302e, 0x403d3a, 0x5e5a55, 0x6e6a64],
+        accelerationY: -2.5,
+      })
+      // With the flame layer's smoke: over the enemy's units, never over the Behemoth and its trailer.
+      .setDepth(4.3);
   }
 
   /** Thick black smoke from a badly damaged part: bigger, darker, slower to clear than `smoke`. */
@@ -260,6 +281,103 @@ export class Effects implements StatusEmitter {
         this.fire.explode(8, ex, ey);
         this.smoke.explode(5, ex, ey);
         this.ring(ex, ey, 10 + Math.random() * 10);
+      });
+    }
+  }
+
+  /** The BFR's motor lit on its cradle (once a frame while it burns), at its tail: a lick of flame and smoke rolling off. */
+  ignite(x: number, y: number): void {
+    this.flames.spot(x, y, 1.5 + Math.random() * 1.5, 200);
+    if (Math.random() < 0.5) this.flames.smoke(x - 4, y + (Math.random() - 0.5) * 12, 6, 140);
+    [x, y] = [viewX(x, y), viewY(x)];
+    if (Math.random() < 0.8) this.smoke.explode(1, x + (Math.random() - 0.5) * 12, y + 2 + Math.random() * 8);
+    if (Math.random() < 0.15) this.blackSmoke.explode(1, x, y + 6);
+    if (Math.random() < 0.4) this.sparkBurst.explode(1, x, y + 2);
+  }
+
+  /** The BFR leaving its cradle: a burst of flame under it and a cloud of smoke thrown out round the trailer. */
+  bfrLaunch(x: number, y: number): void {
+    this.flames.burst(x - 6, y, 9, 0.35);
+    this.flames.smoke(x - 6, y, 14, 220);
+    [x, y] = [viewX(x, y), viewY(x)];
+    this.smoke.explode(18, x, y + 4);
+    this.blackSmoke.explode(6, x, y + 4);
+    this.dust.explode(14, x, y);
+    this.sparkBurst.explode(12, x, y);
+    this.ring(x, y, 26);
+  }
+
+  /** Exhaust behind the BFR in flight: a thick trail, fire at its tail. */
+  bfrTrail(x: number, y: number, angle: number): void {
+    const [tx, ty] = [x - Math.cos(angle) * 7, y - Math.sin(angle) * 7];
+    this.flames.spot(tx, ty, 2.5, 230);
+    const [vx, vy] = [viewX(tx, ty), viewY(tx)];
+    this.trail.explode(3, vx, vy);
+    if (Math.random() < 0.35) this.smoke.explode(1, vx, vy);
+  }
+
+  /**
+   * The BFR's blast (SPEC §6; the biggest thing short of the reactor's detonation, and below it:
+   * no flash over the whole screen). A white flash the blast's size, a fireball, a ring across the
+   * ground to the blast's edge throwing up dust as it goes, debris and secondary bursts over the
+   * zone, then a column of black smoke fed for a few seconds that stands for several more.
+   */
+  bfrBlast(x: number, y: number, radius: number): void {
+    const { scene } = this;
+    const ADD = Phaser.BlendModes.ADD;
+    const [cx, cy] = [viewX(x, y), viewY(x)];
+    const { sweep } = BFR_FX;
+
+    const flash = scene.add.circle(cx, cy, radius, 0xffffff, 1).setDepth(9).setBlendMode(ADD).setScale(0.35);
+    scene.tweens.add({ targets: flash, scale: 1.15, alpha: 0, duration: 320, ease: 'quad.out', onComplete: () => flash.destroy() });
+    this.flames.burst(x, y, radius * 0.38, 0.9);
+    this.shockwave(cx, cy, radius);
+    this.fire.explode(45, cx, cy);
+    this.debris.explode(50, cx, cy);
+    this.sparkBurst.explode(30, cx, cy);
+    this.smoke.explode(20, cx, cy);
+
+    // The ring across the ground: a scorched wash under the units and a front rolling out over it.
+    const wash = scene.add.circle(cx, cy, radius, 0xffb347, 0.3).setDepth(EMP_FX.groundDepth).setBlendMode(ADD).setScale(0.05);
+    scene.tweens.add({ targets: wash, scale: 1, duration: sweep, ease: 'quad.out' });
+    scene.tweens.add({ targets: wash, alpha: 0, duration: 700, delay: sweep * 0.7, ease: 'quad.in', onComplete: () => wash.destroy() });
+    for (const [delay, width, color, alpha] of [[0, 4, 0xffffff, 1], [90, 3, 0xffb347, 0.8]] as const) {
+      const front = scene.add.circle(cx, cy, radius).setStrokeStyle(width, color, alpha).setDepth(EMP_FX.groundDepth + 0.1).setScale(0.05).setVisible(false);
+      scene.tweens.add({ targets: front, scale: 1, alpha: 0.15, duration: sweep, delay, ease: 'quad.out', onStart: () => front.setVisible(true), onComplete: () => front.destroy() });
+    }
+    for (const f of [0.3, 0.6, 0.85, 1]) {
+      scene.time.delayedCall(sweep * f * 0.75, () => {
+        const r = radius * f;
+        const n = Math.round(r / 4);
+        for (let k = 0; k < n; k++) {
+          const a = Math.random() * Math.PI * 2;
+          this.dust.explode(1, cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+        }
+      });
+    }
+
+    // Secondary bursts over the zone. View to sim: x = -view y, y = view x.
+    for (let i = 0; i < 9; i++) {
+      scene.time.delayedCall(90 + i * 85 + Math.random() * 60, () => {
+        const a = Math.random() * Math.PI * 2;
+        const d = radius * (0.2 + 0.5 * Math.random());
+        const [ex, ey] = [cx + Math.cos(a) * d, cy + Math.sin(a) * d];
+        this.flames.burst(-ey, ex, 6 + Math.random() * 5, 0.3);
+        this.fire.explode(6, ex, ey);
+        this.smoke.explode(3, ex, ey);
+        this.ring(ex, ey, 10 + Math.random() * 8);
+      });
+    }
+
+    // The column: fed from the fireball's heart, leaning a little as it goes.
+    const feeds = Math.round(BFR_FX.feed / 60);
+    for (let i = 0; i < feeds; i++) {
+      scene.time.delayedCall(250 + i * 60, () => {
+        const spread = radius * 0.4 * (1 - (0.5 * i) / feeds);
+        this.column.explode(3, cx + (Math.random() - 0.5) * spread, cy + (Math.random() - 0.5) * spread - i * 0.1);
+        if (i % 2 === 0) this.flames.smoke(x + (Math.random() - 0.5) * spread, y + (Math.random() - 0.5) * spread, radius * 0.22, 255);
+        if (i < feeds / 3) this.flames.spot(x + (Math.random() - 0.5) * radius * 0.3, y + (Math.random() - 0.5) * radius * 0.3, 6, 210);
+        if (Math.random() < 0.4) this.embers.explode(2, cx, cy);
       });
     }
   }
@@ -385,16 +503,9 @@ export class Effects implements StatusEmitter {
     if (hit) scene.time.delayedCall(flight, () => this.airburst(bx, by));
   }
 
-  /** Point-defense laser: a brief bright line from the emitter to the round it shot at, and a burst there on a hit. */
-  beam(x0: number, y0: number, x1: number, y1: number, hit: boolean): void {
-    const line = this.scene.add
-      .line(0, 0, viewX(x0, y0), viewY(x0), viewX(x1, y1), viewY(x1), hex(PAL.glowHot))
-      .setOrigin(0, 0)
-      .setLineWidth(1)
-      .setDepth(7.5)
-      .setBlendMode(Phaser.BlendModes.ADD);
-    this.scene.time.delayedCall(60, () => line.destroy());
-    if (hit) this.airburst(viewX(x1, y1), viewY(x1));
+  /** A round a point-defense laser shot down (sim coordinates): the burst in the air. Its line is `PinnedLines`'. */
+  airburstAt(x: number, y: number): void {
+    this.airburst(viewX(x, y), viewY(x));
   }
 
   /**
@@ -471,20 +582,8 @@ export class Effects implements StatusEmitter {
     this.flames.spot(x + (Math.random() - 0.5) * 3, y + (Math.random() - 0.5) * 3, 1 + Math.random(), 150 + Math.random() * 80, hot);
   }
 
-  /**
-   * A railgun or coilgun slug (sim coordinates): a straight streak from the muzzle to where it
-   * stopped, a hot core in a blue halo, fading; sparks and chips at each unit and wall it went through.
-   */
-  railStreak(x0: number, y0: number, x1: number, y1: number, heavy: boolean, hits: readonly { x: number; y: number }[]): void {
-    const line = (width: number, color: string, alpha: number) =>
-      this.scene.add
-        .line(0, 0, viewX(x0, y0), viewY(x0), viewX(x1, y1), viewY(x1), hex(color), alpha)
-        .setOrigin(0, 0)
-        .setLineWidth(width)
-        .setDepth(7.5)
-        .setBlendMode(Phaser.BlendModes.ADD);
-    const lines = heavy ? [line(4, PAL.glowDim, 0.6), line(2, PAL.glow, 0.9), line(1, PAL.white, 1)] : [line(2, PAL.glowDim, 0.5), line(1, PAL.glowHot, 1)];
-    this.scene.tweens.add({ targets: lines, alpha: 0, duration: heavy ? 380 : 180, ease: 'quad.in', onComplete: () => lines.forEach((l) => l.destroy()) });
+  /** Where a railgun or coilgun slug went through a unit or wall (sim coordinates): sparks, and chips from a railgun's. Its flash and wake are `RailView`'s. */
+  railHits(hits: readonly { x: number; y: number }[], heavy: boolean): void {
     for (const h of hits) {
       const [x, y] = [viewX(h.x, h.y), viewY(h.x)];
       this.sparkBurst.explode(heavy ? 8 : 3, x, y);
@@ -492,42 +591,9 @@ export class Effects implements StatusEmitter {
     }
   }
 
-  /**
-   * Lightning through `points` (sim coordinates, muzzle first): a jagged bolt between each pair, a
-   * white core in a cyan glow, redrawn once mid-flash for flicker; a crackle at each strike.
-   */
-  lightning(points: readonly { x: number; y: number }[], heavy: boolean, hit: boolean): void {
-    const g = this.scene.add.graphics().setDepth(7.5).setBlendMode(Phaser.BlendModes.ADD);
-    const draw = () => {
-      g.clear();
-      for (let i = 1; i < points.length; i++) {
-        const a = points[i - 1]!;
-        const b = points[i]!;
-        const len = Math.hypot(b.x - a.x, b.y - a.y);
-        const n = Math.max(2, Math.round(len / 8));
-        const path: [number, number][] = [];
-        for (let k = 0; k <= n; k++) {
-          const t = k / n;
-          const jag = k === 0 || k === n ? 0 : (Math.random() - 0.5) * (heavy ? 7 : 4);
-          // Sideways off the line by `jag`.
-          const x = a.x + (b.x - a.x) * t - ((b.y - a.y) / (len || 1)) * jag;
-          const y = a.y + (b.y - a.y) * t + ((b.x - a.x) / (len || 1)) * jag;
-          path.push([viewX(x, y), viewY(x)]);
-        }
-        for (const [width, color, alpha] of heavy ? ([[3, PAL.glowDim, 0.7], [1, PAL.white, 1]] as const) : ([[1, PAL.glow, 1]] as const)) {
-          g.lineStyle(width, hex(color), alpha);
-          g.beginPath();
-          g.moveTo(path[0]![0], path[0]![1]);
-          for (const [x, y] of path.slice(1)) g.lineTo(x, y);
-          g.strokePath();
-        }
-      }
-    };
-    draw();
-    this.scene.time.delayedCall(60, draw);
-    this.scene.tweens.add({ targets: g, alpha: 0, duration: heavy ? 220 : 120, delay: 60, ease: 'quad.in', onComplete: () => g.destroy() });
-    if (!hit) return;
-    for (const p of points.slice(1)) this.arcs.explode(heavy ? 6 : 2, viewX(p.x, p.y), viewY(p.x));
+  /** Crackles where lightning struck (sim coordinates). The bolt itself is `PinnedLines`'. */
+  arcSparks(points: readonly { x: number; y: number }[], heavy: boolean): void {
+    for (const p of points) this.arcs.explode(heavy ? 6 : 2, viewX(p.x, p.y), viewY(p.x));
   }
 
   /** A fireball (a thermobaric or incendiary burst, fuel going up): a rolling ball of flame over the whole blast, then smoke. */
@@ -629,22 +695,30 @@ export class Effects implements StatusEmitter {
 
   /**
    * ECM breaking a missile's lock (`jammed`): a thin ring off the jammer at (x0, y0), a flickering
-   * dashed line from it to the missile at (x, y), and a crackle on the missile.
+   * dashed line from it to the missile at (x, y), and a crackle on the missile. `root` gives the
+   * jammer's point as drawn each frame (the Behemoth's own radome drives on while it shows), or
+   * null once it's gone.
    */
-  jam(x0: number, y0: number, x: number, y: number): void {
+  jam(x0: number, y0: number, x: number, y: number, root: () => { x: number; y: number } | null = () => null): void {
     const { scene } = this;
-    const [ax, ay] = [viewX(x0, y0), viewY(x0)];
+    let from = { x: x0, y: y0 };
     const [bx, by] = [viewX(x, y), viewY(x)];
-    const ring = scene.add.circle(ax, ay, 14).setStrokeStyle(1, hex(PAL.glow), 0.9).setDepth(7.5).setScale(0.3).setBlendMode(Phaser.BlendModes.ADD);
-    scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 320, ease: 'quad.out', onComplete: () => ring.destroy() });
+    const ring = scene.add.circle(0, 0, 14).setStrokeStyle(1, hex(PAL.glow), 0.9).setDepth(7.5).setScale(0.3).setBlendMode(Phaser.BlendModes.ADD);
     const line = scene.add.graphics().setDepth(7.4).setBlendMode(Phaser.BlendModes.ADD);
-    line.lineStyle(1, hex(PAL.glowDim), 0.9);
-    const d = Math.hypot(bx - ax, by - ay);
-    for (let s = 0; s < d; s += 6) {
-      const t0 = s / d;
-      const t1 = Math.min(1, (s + 3) / d);
-      line.lineBetween(ax + (bx - ax) * t0, ay + (by - ay) * t0, ax + (bx - ax) * t1, ay + (by - ay) * t1);
-    }
+    const draw = () => {
+      from = root() ?? from;
+      const [ax, ay] = [viewX(from.x, from.y), viewY(from.x)];
+      ring.setPosition(ax, ay);
+      line.clear().lineStyle(1, hex(PAL.glowDim), 0.9);
+      const d = Math.hypot(bx - ax, by - ay);
+      for (let s = 0; s < d; s += 6) {
+        const t0 = s / d;
+        const t1 = Math.min(1, (s + 3) / d);
+        line.lineBetween(ax + (bx - ax) * t0, ay + (by - ay) * t0, ax + (bx - ax) * t1, ay + (by - ay) * t1);
+      }
+    };
+    draw();
+    scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 320, ease: 'quad.out', onUpdate: draw, onComplete: () => ring.destroy() });
     scene.tweens.add({ targets: line, alpha: 0, duration: 220, ease: 'stepped', easeParams: [3], onComplete: () => line.destroy() });
     this.arcs.explode(3, bx, by);
   }

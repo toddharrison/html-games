@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { applyHit, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
-import { devCondition, devExtract, devKillAll, devRearm, devRepair, devSpawn, devWave, setInvulnerable } from '../../src/sim/dev';
+import { TRAILER_MODULES } from '../../src/content/trailer';
+import { devBfr, devCondition, devDrones, devExtract, devKillAll, devMissileSalvo, devRearm, devRepair, devSpawn, devWave, setInvulnerable } from '../../src/sim/dev';
+import { newRun } from '../../src/sim/run';
 import { frameRight } from '../../src/sim/frame';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
@@ -145,5 +147,72 @@ describe('dev console: the battle', () => {
     expect(w.condition!.gust!.start).toBeLessThan(w.time + 6);
     devCondition(w, null);
     expect(w.condition).toBeNull();
+  });
+});
+
+describe('dev console: missiles and drones', () => {
+  it('fires an enemy missile salvo at the hull from any side', () => {
+    for (const side of ['ahead', 'behind', 'left', 'right'] as const) {
+      const w = world();
+      expect(devMissileSalvo(w, 4, side)).toBe(4);
+      const missiles = w.projectiles.filter((p) => p.owner === 'enemy' && p.kind === 'missile');
+      expect(missiles).toHaveLength(4);
+      const b = w.behemoth;
+      const gap = () => Math.min(...missiles.map((p) => Math.hypot(p.x - b.x, p.y - b.y)));
+      const before = gap();
+      run(w, 0.5);
+      expect(gap(), side).toBeLessThan(before - 20);
+    }
+  });
+
+  it("launches a combat bay's drones with its key on; recall turns the key off and they go home", () => {
+    const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2', ['trailer'], {}, ['sentinelBay', 'hunterBay']).behemoth });
+    w.encounter.off = true;
+    w.enemies.length = 0;
+    w.dev.frozen = true;
+    w.behemoth.autoEnabled.fill(false);
+    const sentinels = TRAILER_MODULES.sentinelBay.kind === 'sentinels' ? TRAILER_MODULES.sentinelBay.drones : 0;
+    const hunters = TRAILER_MODULES.hunterBay.kind === 'hunters' ? TRAILER_MODULES.hunterBay.drones : 0;
+    expect(devDrones(w, 'sentinels', 'launch')).toBe(sentinels);
+    expect(w.behemoth.autoEnabled[1]).toBe(true);
+    // Hunters need something in reach.
+    expect(devDrones(w, 'hunters', 'launch')).toBe(0);
+    devDrones(w, 'hunters', 'recall');
+    const e = devSpawn(w, 'heavyTank', 'near')!;
+    Object.assign(e, { x: w.behemoth.x + 100, y: w.behemoth.y + 60, hp: 1e6 });
+    run(w, 1 / 60);
+    expect(devDrones(w, 'hunters', 'launch')).toBe(hunters);
+    expect(w.behemoth.autoEnabled[2]).toBe(true);
+    run(w, 0.5);
+    expect(w.drones).toHaveLength(sentinels + hunters);
+    devDrones(w, 'sentinels', 'recall');
+    devDrones(w, 'hunters', 'recall');
+    expect(w.behemoth.autoEnabled[1]).toBe(false);
+    expect(w.behemoth.autoEnabled[2]).toBe(false);
+    run(w, 4);
+    expect(w.drones).toHaveLength(0);
+    // No such bay: nothing.
+    expect(devDrones(world(), 'sentinels', 'launch')).toBe(0);
+  });
+
+  it('reloads the BFR and lights it straight ahead; nothing without a cradle in tow', () => {
+    const w = createWorld({ ...OPTS, behemoth: newRun(1, 'class2', ['trailer'], {}, ['bfrCradle']).behemoth });
+    w.encounter.off = true;
+    w.behemoth.autoEnabled.fill(false);
+    const h = w.behemoth.hardpoints.find((x) => x.weapon?.id === 'bfr')!;
+    h.ammo = 0;
+    expect(devBfr(w, 220)).toBe(true);
+    expect(h.ammo).toBe(1);
+    // Already burning: a second press waits.
+    expect(devBfr(w, 220)).toBe(false);
+    let boom = false;
+    for (let t = 0; t < 3.2 && !boom; t += 1 / 60) {
+      stepWorld(w, IDLE_COMMAND);
+      boom = w.events.some((e) => e.type === 'explosion' && e.huge);
+      w.events.length = 0;
+    }
+    expect(boom).toBe(true);
+    expect(h.ammo).toBe(0);
+    expect(devBfr(world(), 220)).toBe(false);
   });
 });

@@ -1065,6 +1065,15 @@ export const TRAILER = {
   pivot: 1,
 };
 
+/** The combat drones in flight (SPEC §5.5 "Drone bays"); their numbers are their bays' (content/trailer.ts). */
+export const DRONE_FLIGHT = {
+  /**
+   * Share of a drone's speed it spends going round its circle (a sentinel's round the machine, a
+   * hunter's round its prey); the rest keeps it up with whatever it circles.
+   */
+  orbitPace: 0.5,
+};
+
 /** Jettison and the trailer's cook-off (SPEC §5.5). */
 export const TRAILER_MINE = {
   /** Seconds the jettison key must be held. */
@@ -1255,11 +1264,11 @@ export const DEPOT = {
   /** Repair price: a flat fee, plus salvage per integrity point restored. */
   repairBase: 10,
   /**
-   * `treads` covers add-on tread sets too; `plow` is the ram plow; `frame` is
+   * `treads` covers add-on tread sets too; `plow` is the ram plow; `ecm` the ECM suite; `frame` is
    * the trailer's frame; trailer modules repair at the `hardpoint` rate; the trailer's armor
    * re-plates with the hull's (`armor`).
    */
-  perHp: { treads: 1.5, sensors: 1, fireControl: 1, reactor: 2, magazine: 1, armor: 0.5, hardpoint: 1, plow: 0.5, panels: 1, frame: 0.75 },
+  perHp: { treads: 1.5, sensors: 1, fireControl: 1, reactor: 2, magazine: 1, armor: 0.5, hardpoint: 1, plow: 0.5, panels: 1, ecm: 1, frame: 0.75 },
   /** Extra charge for bringing a destroyed hardpoint back online. */
   reactivate: 20,
   /** Rearm price: a flat fee plus each weapon's `roundPrice` per round. */

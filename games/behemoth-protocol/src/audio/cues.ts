@@ -64,6 +64,8 @@ export type SoundId =
   | 'trainBrakes'
   | 'couplings'
   | 'steam'
+  | 'bfrLaunch'
+  | 'bfrBlast'
   | 'detonation';
 
 /** Sustained sounds that keep going while their events keep coming, and fade once they stop. */
@@ -131,6 +133,9 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   pdGuns: { sound: 'machineGun', size: 0.25 },
   convoyPd: { sound: 'machineGun', size: 0.2 },
   walkerPdLaser: { sound: 'pulseLaser', size: 0.25 },
+  // The combat drones' guns: a small laser's zip, a light gun's chatter.
+  sentinelLaser: { sound: 'pulseLaser', size: 0.15 },
+  hunterGun: { sound: 'machineGun', size: 0.25 },
   pulseLaser: { sound: 'pulseLaser', size: 0.45 },
   beamLaser: { sound: 'beam', size: 0.6 },
   heavyLaser: { sound: 'heavyLaser', size: 1 },
@@ -144,6 +149,8 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   // A heavy motor lighting and roaring away upward.
   ballisticMissile: { sound: 'missile', size: 1.4 },
   erectorMissile: { sound: 'missile', size: 1.4 },
+  // Provisional: the erector's, until the BFR's own launch and blast are built.
+  bfr: { sound: 'missile', size: 1.4 },
   arcProjector: { sound: 'arc', size: 1 },
   teslaCoil: { sound: 'arc', size: 0.35 },
   rocketArtillery: { sound: 'rocket', size: 0.5 },
@@ -211,8 +218,13 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
     case 'explosion': {
       const size = clamp(ev.radius / BLAST_UNIT, 0.15, 1.5);
       const sound = ctx.wet(ev.x, ev.y) ? 'splash' : ev.plasma ? 'plasmaSplash' : 'explosion';
+      // The BFR coming down: the biggest blast there is, with the long roll of its own on top.
+      if (ev.huge) return [{ sound, size, x: ev.x, y: ev.y }, { sound: 'bfrBlast', size: 1, x: ev.x, y: ev.y }];
       return [{ sound, size, x: ev.x, y: ev.y }];
     }
+    // The BFR's motor lit on its cradle: the whole launch, from the first crackle to the roar going off.
+    case 'ignition':
+      return [{ sound: 'bfrLaunch', size: 1, x: ev.x, y: ev.y }];
     case 'plasmaBurn':
       return [{ sound: 'burn', size: 1, x: ev.x, y: ev.y }];
     // An enemy flamethrower's stream on the hull: the armor searing.
@@ -495,6 +507,8 @@ export const MIN_GAP: Record<SoundId, number> = {
   trainBrakes: 3,
   couplings: 1.5,
   steam: 0.5,
+  bfrLaunch: 1,
+  bfrBlast: 1,
   detonation: 1,
 };
 
@@ -551,6 +565,8 @@ export const PITCH_SPREAD: Record<SoundId, number> = {
   trainBrakes: 0.8,
   couplings: 1.5,
   steam: 1,
+  bfrLaunch: 0.8,
+  bfrBlast: 0.6,
   detonation: 0.6,
 };
 

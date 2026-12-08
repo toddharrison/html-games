@@ -3,14 +3,14 @@ import type { BeamSpec, ProjectileSpec, RoundSpec, ShellSpec, TargetClass, Weapo
 import { applyHit, hitArc, hitched, hullBox, inTrailer } from './behemoth';
 import { sealed, type Enemy, type Projectile } from './entities';
 import type { KillCause } from './events';
-import { damageDrone, droneAt } from './drones';
+import { blastDrones, burstOnDrones, damageDrone, droneAt } from './drones';
 import { breakLock, destroyEnemy, hitFacing } from './enemies';
 import { frameRight } from './frame';
 import { closestInBox, pointInBox, rotateToward } from './math';
 import { fireBurst, igniteAt, igniteBlast, ignitesOf } from './fire';
 import { spawnPool } from './pools';
 import { shieldStop } from './shield';
-import { hitTrailer, mineAt, triggerMine } from './trailer';
+import { hitTrailer, hullBlast, mineAt, triggerMine } from './trailer';
 import type { World } from './world';
 
 /**
@@ -26,6 +26,8 @@ import type { World } from './world';
 const SUBSTEP = 4;
 /** A missile without a live target bursts this close to its destination. */
 const MISSILE_ARRIVE = 5;
+/** How big an enemy missile the ECM sent wide looks and sounds as it goes off (it has no blast). */
+const ECM_BURST = 8;
 
 /** The projectile a weapon fires. Point defense and lasers fire none, so this throws for them. */
 export function roundSpec(weapon: WeaponDef): ProjectileSpec {
@@ -142,7 +144,8 @@ function steerMissile(w: World, p: Projectile, dt: number): void {
     } else {
       p.targetId = null;
     }
-  } else if (!w.behemoth.destroyed) {
+  } else if (!w.behemoth.destroyed && p.ecm !== 'fooled') {
+    // Enemy missiles home on the hull, unless the ECM suite has talked one out of it (`sim/ecm.ts`).
     p.tx = w.behemoth.x;
     p.ty = w.behemoth.y;
   }
@@ -266,13 +269,13 @@ function stepEnemyRound(w: World, p: Projectile): void {
   if (t && inTrailer(t, p.x, p.y)) {
     hitTrailer(b, t, spec.damage, w.rng, w.events, p.x, p.y);
     p.alive = false;
-    if (spec.kind !== 'bullet' && spec.blastRadius > 0) w.events.push({ type: 'explosion', x: p.x, y: p.y, radius: spec.blastRadius });
+    burstOn(w, p, spec);
     return;
   }
   if (!b.destroyed && pointInBox(hullBox(b), p.x, p.y)) {
     applyHit(b, hitArc(b, -p.vx, -p.vy, p.x, p.y), spec.damage, w.rng, w.events, p.x, p.y, spec.strike);
     p.alive = false;
-    if (spec.kind !== 'bullet' && spec.blastRadius > 0) w.events.push({ type: 'explosion', x: p.x, y: p.y, radius: spec.blastRadius });
+    burstOn(w, p, spec);
     return;
   }
   const mine = mineAt(w, p.x, p.y);
@@ -287,9 +290,17 @@ function stepEnemyRound(w: World, p: Projectile): void {
     return;
   }
   if (spent(p) || outOfField(w, p)) {
-    w.events.push({ type: 'impact', x: p.x, y: p.y });
+    // One the ECM sent wide goes off where it was sent: a burst to see and hear, with no blast to it.
+    w.events.push(p.ecm === 'fooled' && spent(p) ? { type: 'explosion', x: p.x, y: p.y, radius: ECM_BURST } : { type: 'impact', x: p.x, y: p.y });
     p.alive = false;
   }
+}
+
+/** An enemy round with a blast, going off on the hull or the trailer: the burst shows, and catches the combat drones near it. */
+function burstOn(w: World, p: Projectile, spec: ProjectileSpec): void {
+  if (spec.kind === 'bullet' || spec.blastRadius <= 0) return;
+  w.events.push({ type: 'explosion', x: p.x, y: p.y, radius: spec.blastRadius });
+  burstOnDrones(w, p.x, p.y, spec.blastRadius, spec.damage);
 }
 
 /**
@@ -312,6 +323,7 @@ function shellBurst(w: World, p: Projectile, spec: ShellSpec): void {
     const dt = t ? Math.max(0, Math.hypot(p.x - t.x, p.y - t.y) - t.def.width / 2) : Infinity;
     if (t && dt <= r) hitTrailer(b, t, spec.damage * (1 - (0.5 * dt) / r), w.rng, w.events, p.x, p.y);
   }
+  burstOnDrones(w, p.x, p.y, r, spec.damage);
   for (const m of w.mines) if (Math.hypot(m.x - p.x, m.y - p.y) <= r + m.radius) triggerMine(m);
   for (const e of w.enemies) {
     if (!e.alive) continue;
@@ -367,8 +379,9 @@ function detonate(w: World, p: Projectile, target?: Enemy): void {
   }
   const pool = spec.kind === 'shell' ? spec.pool : undefined;
   const fire = spec.kind === 'shell' ? spec.incendiary : undefined;
+  const own = spec.kind === 'shell' && spec.hitsOwn === true;
   const ev = { type: 'explosion', x: p.x, y: p.y, radius: r } as const;
-  w.events.push(pool ? { ...ev, plasma: true } : fire ? { ...ev, fire: true } : ev);
+  w.events.push(pool ? { ...ev, plasma: true } : fire ? { ...ev, fire: true } : own ? { ...ev, huge: true } : ev);
   if (spec.kind === 'shell' && spec.pool) spawnPool(w, p.x, p.y, spec, spec.pool);
   if (fire) fireBurst(w, p.x, p.y, r, fire, undefined, spec);
   for (const m of w.mines) if (Math.hypot(m.x - p.x, m.y - p.y) <= r + m.radius) triggerMine(m);
@@ -384,6 +397,23 @@ function detonate(w: World, p: Projectile, target?: Enemy): void {
   burstTerrain(w, p.x, p.y, r, spec.tileDamage, true);
   // An explosive round can start a fire in what's left standing (SPEC §6 "Fire"); a fireball already has.
   if (!fire) igniteBlast(w, p.x, p.y, r, ignitesOf(spec));
+  if (own) ownBlast(w, p.x, p.y, r, spec.damage);
+}
+
+/**
+ * A blast that spares nothing of the Behemoth's own (`ShellSpec.hitsOwn`, the BFR): the hull and the
+ * trailer take it as from any blast that reaches them (full at the middle, half at the edge, by the
+ * distance to their footprint), and every drone in it is lost.
+ */
+function ownBlast(w: World, x: number, y: number, r: number, damage: number): void {
+  const b = w.behemoth;
+  if (!b.destroyed) {
+    hullBlast(w, x, y, r, damage, 0.5);
+    const t = hitched(b);
+    const d = t ? Math.max(0, Math.hypot(x - t.x, y - t.y) - t.def.width / 2) : Infinity;
+    if (t && d < r) hitTrailer(b, t, damage * (1 - (0.5 * d) / r), w.rng, w.events, x, y);
+  }
+  blastDrones(w, x, y, r, damage);
 }
 
 /**

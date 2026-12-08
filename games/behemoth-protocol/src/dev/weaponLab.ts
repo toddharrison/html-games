@@ -5,6 +5,7 @@ import { DOCTRINE_IDS } from '../content/doctrines';
 import type { EnemyId } from '../content/enemies';
 import { MODE_IDS, type BattleModeId } from '../content/modes';
 import { DEPOT_WEAPONS } from '../content/depot';
+import { TRAILER_MODULES } from '../content/trailer';
 import * as TUNING from '../content/tuning';
 import { forgetLoadedShells, WEAPONS, type WeaponDef, type RoundSpec, type ShellType, type TargetClass, type WeaponId } from '../content/weapons';
 import { demoCommand } from '../input/demoBot';
@@ -15,6 +16,7 @@ import { SIM_DT } from '../sim/loop';
 import { practiceRun } from '../sim/practice';
 import { hashSeed } from '../sim/rng';
 import { treadIntegrity } from '../sim/behemoth';
+import type { Projectile } from '../sim/entities';
 import type { TerrainRecipe } from '../sim/terrain';
 import { createWorld, stepWorld, type World } from '../sim/world';
 
@@ -53,6 +55,8 @@ export interface LabConfig {
    */
   loadout?: Record<string, string>;
   addons?: string[];
+  /** Trailer bays, front first (`?trailer=`): the smallest trailer with a bay for each is towed. */
+  bays?: string[];
   shells?: Record<string, string>;
   /** Core grades (`reactor: '3'`) and mods (`'reactor.capacitor': '3'`), as the practice URL takes them. */
   grades?: Record<string, string>;
@@ -117,6 +121,15 @@ export interface BattleResult {
   powerOut: number;
   /** Hit points dealt by every player weapon fitted, by weapon id. */
   byWeapon: Partial<Record<WeaponId, number>>;
+  /**
+   * The trailer's combat drones (SPEC §5.5 "Drone bays"): the sentinels' intercepts, the hunters'
+   * hit points dealt and kills, and drones lost.
+   */
+  drones: { intercepts: { tries: number; hits: number }; dealt: number; kills: number; lost: number };
+  /** The ECM suite (SPEC §5.5): enemy missiles it scattered, and hull damage from enemy missiles that got through. */
+  ecm: { jammed: number; missileHull: number };
+  /** The BFR (SPEC §6): rockets fired, hit points dealt and kills, and damage its own blasts did the hull and the trailer. */
+  bfr: { shots: number; dealt: number; kills: number; ownHull: number; ownTrailer: number };
 }
 
 /** The demolition run: salvage from terrain a minute, the weapon alone in a city with no defenders. */
@@ -208,7 +221,7 @@ export function withPatch<T>(c: LabConfig, fn: () => T): T {
 function labRun(seed: number, c: LabConfig) {
   return practiceRun(seed, {
     addons: c.addons ?? [],
-    bays: null,
+    bays: c.bays ?? null,
     weapons: { ...c.loadout, ...(c.slot ? { [c.slot]: c.weapon ?? '-' } : {}) },
     shells: { ...c.shells, ...(c.shell ? { [c.slot]: c.shell } : {}) },
     grades: c.grades ?? {},
@@ -230,9 +243,22 @@ function tally(w: World, weapon: WeaponId | null) {
     fried: 0,
     mines: 0,
     razed: 0,
+    drones: { intercepts: { tries: 0, hits: 0 }, dealt: 0, kills: 0, lost: 0 },
+    ecm: { jammed: 0, missileHull: 0 },
+    bfr: { shots: 0, dealt: 0, kills: 0, ownHull: 0, ownTrailer: 0 },
   };
+  // Enemy missiles in flight before a step: a hull hit where one ended that step was its.
+  let missiles: { p: Projectile; x: number; y: number }[] = [];
   const fitted = new Set(w.behemoth.hardpoints.flatMap((h) => (h.weapon ? [h.weapon.id] : [])));
   w.probe = (e, spec, amount) => {
+    if (spec === WEAPONS.bfr.projectile) {
+      t.bfr.dealt += amount;
+      if (amount >= e.hp && e.hp > 0) t.bfr.kills++;
+    }
+    if (spec === WEAPONS.hunterGun.projectile) {
+      t.drones.dealt += amount;
+      if (amount >= e.hp && e.hp > 0) t.drones.kills++;
+    }
     const owner = ROUND_OWNERS.get(spec)?.find((id) => fitted.has(id));
     if (owner && WEAPONS[owner].size) t.byWeapon[owner] = (t.byWeapon[owner] ?? 0) + amount;
     if (weapon === null) return;
@@ -241,11 +267,28 @@ function tally(w: World, weapon: WeaponId | null) {
     t.dealt[e.def.targetClass] += amount;
     if (amount >= e.hp && e.hp > 0) t.kills++;
   };
+  const before = () => {
+    missiles = w.projectiles.filter((p) => p.alive && p.owner === 'enemy' && p.kind === 'missile').map((p) => ({ p, x: p.x, y: p.y }));
+  };
   const read = () => {
+    // A BFR's own blast: the hull's and the trailer's hits that follow it in the step are its.
+    let own = false;
     for (const ev of w.events) {
+      if (ev.type === 'explosion' && ev.huge) own = true;
+      if (ev.type === 'behemothHit') {
+        if (own) t.bfr.ownHull += ev.damage;
+        else if (missiles.some((m) => !m.p.alive && Math.hypot(ev.x - m.x, ev.y - m.y) < 30)) t.ecm.missileHull += ev.damage;
+      } else if (ev.type === 'trailerHit' && own) t.bfr.ownTrailer += ev.damage;
+      else if (ev.type === 'jammed' && ev.own) t.ecm.jammed++;
+      else if (ev.type === 'fire' && ev.weapon === 'bfr') t.bfr.shots++;
       if (ev.type === 'fire' && ev.owner === 'player' && ev.weapon === weapon) t.shots++;
       else if (ev.type === 'beam' && ev.weapon === weapon) t.shots++;
       else if (ev.type === 'behemothHit') t.hull += ev.damage;
+      else if (ev.type === 'droneLost') t.drones.lost++;
+      else if (ev.type === 'intercept' && ev.weapon === 'sentinelLaser') {
+        t.drones.intercepts.tries++;
+        if (ev.hit) t.drones.intercepts.hits++;
+      }
       else if (ev.type === 'intercept' && ev.weapon === weapon) {
         t.intercepts.tries++;
         if (ev.hit) t.intercepts.hits++;
@@ -259,7 +302,7 @@ function tally(w: World, weapon: WeaponId | null) {
     }
     w.events.length = 0;
   };
-  return { t, read };
+  return { t, before, read };
 }
 
 export function runBattle(c: LabConfig, s: LabScenario, seconds = c.seconds ?? 240): BattleResult {
@@ -287,12 +330,13 @@ function battle(c: LabConfig, s: LabScenario, seconds: number): BattleResult {
     condition: null,
   });
   const load = loadOf(run.behemoth);
-  const { t, read } = tally(w, c.weapon);
+  const { t, before, read } = tally(w, c.weapon);
   const startX = w.behemoth.x;
   let steps = 0;
   let out = 0;
   while (steps * SIM_DT < seconds && !w.behemoth.destroyed && w.extractedAt === null) {
     const cmd = demoCommand(w);
+    before();
     stepWorld(w, c.free ? { ...cmd, fireMissile: cmd.fireMain && w.enemies.some((e) => e.alive) } : cmd);
     read();
     if (w.behemoth.power.stored < 1) out++;
@@ -325,6 +369,9 @@ function battle(c: LabConfig, s: LabScenario, seconds: number): BattleResult {
     speed: (w.behemoth.x - startX) / Math.max(SIM_DT, steps * SIM_DT),
     powerOut: out / Math.max(1, steps),
     byWeapon: t.byWeapon,
+    drones: t.drones,
+    ecm: t.ecm,
+    bfr: t.bfr,
   };
 }
 
@@ -470,6 +517,9 @@ export function labConfigs(): LabConfig[] {
   add('spine', sized('M'));
   add('flankL', sized('S').filter((id) => WEAPONS[id].projectile.kind !== 'intercept'));
   add('pd', sized('S').filter((id) => WEAPONS[id].projectile.kind === 'intercept'));
+  // The stock hull towing a trailer with one module (or none: the baseline the modules are measured against).
+  out.push({ label: 'bay:-', slot: '', weapon: null, bays: ['-'] });
+  for (const id of Object.keys(TRAILER_MODULES)) out.push({ label: `bay:${id}`, slot: '', weapon: null, bays: [id] });
   return out;
 }
 

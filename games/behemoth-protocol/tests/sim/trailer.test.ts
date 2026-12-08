@@ -198,6 +198,26 @@ describe('hits on the trailer', () => {
     expect(full.damage).toBeGreaterThan(spent.damage);
   });
 
+  it("wrecked with the BFR aboard it goes up with the rocket's share; once the rocket's fired, without it", () => {
+    const cradle = TRAILER_MODULES.bfrCradle;
+    const cookOff = (fired: boolean) => {
+      const w = world(['bfrCradle']);
+      const b = w.behemoth;
+      const near = parked(w, trailer(b).x - 40, trailer(b).y + 30, 'heavyTank');
+      const hp = near.hp;
+      if (fired) b.hardpoints.find((h) => h.weapon?.id === 'bfr')!.ammo = 0;
+      damageComponent(b, 'trailer', 1e9, w.events);
+      steps(w, 1);
+      const blast = events(w, 'trailerBlast')[0] as { radius: number };
+      return { radius: blast.radius, dealt: hp - near.hp };
+    };
+    const aboard = cookOff(false);
+    const spent = cookOff(true);
+    expect(aboard.radius).toBe(T.blast.radius + cradle.blast.radius);
+    expect(spent.radius).toBe(T.blast.radius);
+    expect(aboard.dealt).toBeGreaterThan(spent.dealt + cradle.blast.damage * 0.4);
+  });
+
   it('goes up with the reactor', () => {
     const w = world(['ammoBunker']);
     const b = w.behemoth;

@@ -88,10 +88,23 @@ export interface ShellSpec extends RoundBase {
    * burning, whatever burns in it is set alight, and the ground in it burns for a few seconds.
    */
   incendiary?: BurnSpec;
-  /** What it looks like in flight (render only): a rocket, a big missile, a canister; missing = a shell. */
-  look?: 'rocket' | 'ballistic' | 'canister';
-  /** Too big to shoot down (SPEC §T7 railway gun): point defense lets it be. */
+  /** What it looks like in flight (render only): a rocket, a big missile, the BFR, a canister; missing = a shell. */
+  look?: 'rocket' | 'ballistic' | 'bfr' | 'canister';
+  /** Too big to shoot down (SPEC §T7 railway gun, §6 BFR): point defense lets it be, the enemy's and the Behemoth's. */
   unstoppable?: boolean;
+  /**
+   * Seconds it burns on its mount before it leaves (SPEC §6 BFR): the trigger lights it, the point
+   * it was aimed at is fixed then, and it's fired when the time is up. Missing = it fires at once.
+   */
+  ignition?: number;
+  /** Seconds in the air whatever the range (SPEC §6 BFR): its speed is set to arrive on time. Missing = its `speed`. */
+  flight?: number;
+  /**
+   * Its blast spares nothing of the Behemoth's own (SPEC §6 BFR): the hull and the trailer take it
+   * like any blast that reaches them, and the drones in it are lost. Any other player round's
+   * blast never touches them.
+   */
+  hitsOwn?: boolean;
 }
 
 /** Small direct-fire round: hits the first unit or cover in its path, or fizzles at max range. */
@@ -231,6 +244,7 @@ export type WeaponId =
   | 'railgun'
   | 'ballisticMissile'
   | 'erectorMissile'
+  | 'bfr'
   | 'arcProjector'
   | 'coilgun'
   | 'teslaCoil'
@@ -248,6 +262,8 @@ export type WeaponId =
   | 'truckGun'
   | 'convoyPd'
   | 'walkerPdLaser'
+  | 'sentinelLaser'
+  | 'hunterGun'
   | 'batteryShells'
   | 'siegeCannon'
   | 'hedgeGunShot'
@@ -323,6 +339,8 @@ export interface WeaponDef {
    * for one big shell aimed at the center, whose burst is the zone).
    */
   barrage?: { radius: number; flight: number; spread?: number };
+  /** Fired only on a trigger the player holds: it can't be put on Auto (SPEC §6 BFR). */
+  triggerOnly?: boolean;
 }
 
 /** The shells a gun can take, default first; empty for guns with no choice. */
@@ -990,6 +1008,38 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ammo: 2,
     projectile: BALLISTIC,
   },
+  // Built into the trailer's BFR cradle (content/trailer.ts), not sold on its own; a depot sells the
+  // next rocket (SPEC §6 "BFR", §15 "The BFR and the railgun's wake (Dec 7)"). The ballistic
+  // missile's big brother: half a second lighting on the cradle, then 2.5 s in the air wherever it's
+  // going, and a blast that catches the Behemoth too.
+  bfr: {
+    id: 'bfr',
+    name: 'BFR',
+    short: 'BFR',
+    role: 'missile',
+    category: 'munitions',
+    reload: 8,
+    muzzle: 4,
+    traverseDegPerSec: 0,
+    ammo: 1,
+    triggerOnly: true,
+    projectile: {
+      ...BALLISTIC,
+      // Full damage at the middle, half at the edge, like every blast. Point defense can't stop it.
+      damage: 320,
+      blastRadius: 90,
+      // Half of it at the edge still craters open ground and brings down the stoutest cover a battle
+      // has (a bunker, 360), so everything in the ring is levelled; rock stands.
+      tileDamage: 720,
+      minRange: 150,
+      maxRange: 520,
+      unstoppable: true,
+      look: 'bfr',
+      ignition: 0.5,
+      flight: 2.5,
+      hitsOwn: true,
+    },
+  },
   arcProjector: {
     id: 'arcProjector',
     size: 'L',
@@ -1397,6 +1447,46 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     muzzle: 2,
     traverseDegPerSec: 720,
     projectile: { kind: 'intercept', range: 70, chance: { shell: 0.35, missile: 0.6 } },
+  },
+  // The combat drones' guns (SPEC §5.5 "Drone bays", §15 "Combat drones and ECM (Dec 7)"): fired by
+  // the drones (`sim/drones.ts`), not from a hardpoint, so they have no size and are never sold. The
+  // drone bay names its gun (`SentinelBayModule.gun`, `HunterBayModule.gun`); the gun's `autoGroup`
+  // is the key that sends its drones home.
+  sentinelLaser: {
+    // A sentinel's point-defense laser: the spider walker's odds, a shot every 0.8 s, 1 power a shot.
+    id: 'sentinelLaser',
+    name: 'Sentinel laser',
+    short: 'Sentinel',
+    role: 'auto',
+    category: 'energy',
+    reload: 0.8,
+    muzzle: 0,
+    traverseDegPerSec: 720,
+    autoGroup: 2,
+    power: 1,
+    projectile: { kind: 'intercept', range: 60, chance: { shell: 0.35, missile: 0.6 } },
+  },
+  hunterGun: {
+    // A hunter's light gun: a burst every 0.5 s, one tracer round of 4 (×1.3 vs troops, ×0.5 vs heavy
+    // armor), fired from its circle round the target.
+    id: 'hunterGun',
+    name: 'Hunter gun',
+    short: 'Hunter',
+    role: 'auto',
+    category: 'ballistic',
+    reload: 0.5,
+    muzzle: 3,
+    traverseDegPerSec: 720,
+    autoGroup: 3,
+    projectile: {
+      kind: 'bullet',
+      speed: 320,
+      damage: 4,
+      tileDamage: 1,
+      range: 70,
+      spread: 0.05,
+      vs: { infantry: 1.3, heavy: 0.5 },
+    },
   },
   batteryShells: {
     id: 'batteryShells',

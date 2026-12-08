@@ -71,6 +71,8 @@ const LEVEL: Record<SoundId, number> = {
   trainBrakes: 0.4,
   couplings: 0.5,
   steam: 0.3,
+  bfrLaunch: 0.5,
+  bfrBlast: 0.85,
   detonation: 1,
 };
 
@@ -846,6 +848,40 @@ const RECIPES: Record<SoundId, Recipe> = {
     v.tone({ f: 48, f1: 28, glide: 2, peak: 0.5 * s, attack: 0.3, decay: 2.4, delay: 0.15 });
     v.send.gain.value *= 1.8;
     v.echo(0.5);
+  },
+  // The BFR lighting on its cradle (half a second) and leaving it: a crackle and a hiss building
+  // with a rumble under them, then a crack at liftoff and the motor's tearing roar climbing away
+  // over the two and a half seconds it flies, shaking the ground under the trailer as it goes.
+  bfrLaunch: (v) => {
+    const lift = 0.5;
+    v.noise({ color: 'crackle', type: 'bandpass', f: 2200, q: 0.8, peak: 0.55, attack: 0.35, decay: 0.45 });
+    v.noise({ type: 'bandpass', f: vary(500), f1: vary(1800), glide: lift, q: 1.2, peak: 0.4, attack: 0.4, decay: 0.4, rough: 0.5 });
+    v.noise({ color: 'brown', f: 220, peak: 0.45, attack: 0.45, decay: 0.5, rough: 0.6, wide: 0.6 });
+    v.noise({ color: 'pink', f: 2400, peak: 0.9, attack: 0.001, decay: 0.09, delay: lift });
+    // The roar: its first blast off the cradle, and the motor swelling as it climbs, then going off.
+    v.noise({ color: 'brown', f: 650, peak: 0.9, attack: 0.03, decay: 1.6, delay: lift, rough: 0.75, wide: 0.6 });
+    v.noise({ color: 'brown', f: 500, peak: 0.7, attack: 0.9, decay: 2.2, delay: lift + 0.1, rough: 0.7, wide: 0.8 });
+    v.noise({ type: 'bandpass', f: vary(300), f1: vary(2200), glide: 2.2, q: 1, peak: 0.6, attack: 0.6, decay: 2, delay: lift, rough: 0.7 });
+    v.noise({ color: 'crackle', type: 'bandpass', f: 1600, q: 0.8, peak: 0.7, attack: 0.4, decay: 2, delay: lift });
+    v.tone({ f: 52, f1: 30, glide: 2.4, peak: 0.55, attack: 0.3, decay: 2.4, delay: lift, dest: v.driven, rough: 0.5 });
+    v.send.gain.value *= 1.4;
+    v.echo(0.45);
+  },
+  // The BFR's own roll on top of its `explosion` (cued together): a deep shock, the ground rolling
+  // for seconds, the air shock coming back a moment later, the long rain of what it threw, and the
+  // column's roar going up. Big, and plainly short of the reactor's `detonation`.
+  bfrBlast: (v) => {
+    v.noise({ color: 'pink', type: 'bandpass', f: 360, q: 1.2, peak: 4, attack: 0.001, decay: 0.8 });
+    v.noise({ color: 'pink', f: 3500, f1: 120, glide: 2, peak: 1.1, attack: 0.004, decay: 3, dest: v.driven, wide: 0.8 });
+    v.noise({ color: 'brown', f: 300, f1: 70, glide: 3, peak: 1.3, attack: 0.4, decay: 6, delay: 0.05, wide: 1 });
+    v.tone({ f: 50, f1: 18, glide: 2.5, peak: 1.1, attack: 0.005, decay: 3.5, dest: v.driven });
+    v.noise({ type: 'highpass', f: 600, peak: 0.45, attack: 0.001, decay: 0.15, delay: 0.3 });
+    v.tone({ f: 45, f1: 20, glide: 2, peak: 0.6, attack: 0.01, decay: 2, delay: 0.3, dest: v.driven });
+    v.noise({ color: 'crackle', type: 'bandpass', f: 1200, q: 0.5, peak: 1, attack: 0.15, decay: 4.5, delay: 0.25 });
+    v.noise({ color: 'crackle', type: 'bandpass', f: 380, q: 0.6, peak: 0.8, attack: 0.2, decay: 3, delay: 0.5 });
+    v.noise({ type: 'bandpass', f: 420, f1: 150, glide: 2.5, q: 0.7, peak: 0.6, attack: 0.8, decay: 5, delay: 0.3 });
+    v.send.gain.value = 0.75;
+    v.echo(0.6);
   },
   // The reactor going: the biggest sound in the game. The flash's crack, the fireball, a second
   // shock as the magazines follow, and the land answering for seconds after.

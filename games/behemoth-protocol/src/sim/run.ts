@@ -11,7 +11,7 @@ import type { DoctrineId } from '../content/doctrines';
 import type { EnemyId } from '../content/enemies';
 import type { EventReport } from './mapEvents';
 import { battleForces, type Forces } from './encounter';
-import { moduleLoads, type ModuleId } from '../content/trailer';
+import { moduleLoads, moduleMagazines, type ModuleId } from '../content/trailer';
 import { DEPOT, DIRECTIVE, RUN, SECTOR_MAP } from '../content/tuning';
 import { NO_UPGRADES, type Grades, type Mods, type Upgrades } from '../content/upgrades';
 import { WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
@@ -66,6 +66,8 @@ export interface BaySnapshot {
   hp: number | null;
   /** Bunkers: full loads left; drone bays: drones left; null for other modules. */
   loads: number | null;
+  /** Hunter bays: magazines left in the store; missing for other modules (and in older saves). */
+  magazines?: number;
 }
 
 /** The trailer's own parts (its frame integrity is its add-on's `hp`). */
@@ -246,6 +248,7 @@ export function snapshotBehemoth(b: BehemothState): BehemothSnapshot {
             module: bay.def.id,
             hp: bay.def.kind === 'pod' ? null : bay.integrity.hp,
             loads: moduleLoads(bay.def) === null ? null : bay.loads,
+            ...(moduleMagazines(bay.def) === null ? {} : { magazines: bay.magazines }),
           },
       ),
     },
@@ -298,6 +301,8 @@ export function restoreBehemoth(s: BehemothSnapshot, x: number, y: number): Behe
       if (saved.hp !== null && bay.def.kind !== 'pod') set(bay.integrity, saved.hp);
       const full = moduleLoads(bay.def);
       if (saved.loads !== null && full !== null) bay.loads = Math.max(0, Math.min(full, saved.loads));
+      const mags = moduleMagazines(bay.def);
+      if (saved.magazines !== undefined && mags !== null) bay.magazines = Math.max(0, Math.min(mags, saved.magazines));
     });
   }
   b.vx = speedLimits(b).cruise;

@@ -5,7 +5,8 @@
 //
 //   --battles  battles per weapon (default 30): the stock Class II with one slot changed
 //   --gallery  seeds per gallery group (default 3; 0 skips): the weapon alone against one kind of unit
-//   --only     only configs whose label contains this (e.g. `turret:`, `spine:mortar`)
+//   --only     only configs whose label contains this (e.g. `turret:`, `spine:mortar`, `bay:` for the
+//              trailer modules, each alone in a trailer behind the stock hull)
 //   --workers  processes (default: CPU count less one)
 //   --out      also write every result as JSON
 //   --variants a JSON file of configs to run instead of every weapon: `{label, slot, weapon, shell?,
@@ -132,6 +133,14 @@ function report({ battle, gallery, demolition }, configs) {
           `${lpad(Math.round(mean(rs.map((r) => r.salvage))), 5)} (${Math.round(mean(rs.map((r) => r.tileSalvage)))})${lpad(mean(rs.map((r) => r.minesFried)).toFixed(1), 5)}/${mean(rs.map((r) => r.minesBlown)).toFixed(1)}` +
           (ic.tries ? `  PD ${ic.hits}/${ic.tries} (${(ic.hits / rs.length).toFixed(1)}/battle)` : '') +
           (rs.some((r) => r.empCaught) ? `  EMP caught ${mean(rs.map((r) => r.empCaught)).toFixed(1)}/battle` : '') +
+          (rs.some((r) => r.drones.intercepts.tries || r.drones.dealt || r.drones.lost)
+            ? `  drones: sentinel PD ${mean(rs.map((r) => r.drones.intercepts.hits)).toFixed(1)}/${mean(rs.map((r) => r.drones.intercepts.tries)).toFixed(1)} a battle, hunters ${Math.round(mean(rs.map((r) => r.drones.dealt)))} hp ${mean(rs.map((r) => r.drones.kills)).toFixed(1)} kills a battle, lost ${mean(rs.map((r) => r.drones.lost)).toFixed(2)} a battle`
+            : '') +
+          `  enemy missiles on the hull ${Math.round(mean(rs.map((r) => r.ecm.missileHull)))} hp` +
+          (rs.some((r) => r.ecm.jammed) ? `  ECM scattered ${mean(rs.map((r) => r.ecm.jammed)).toFixed(1)}/battle` : '') +
+          (rs.some((r) => r.bfr.shots)
+            ? `  BFR: ${mean(rs.map((r) => r.bfr.shots)).toFixed(2)} fired, ${(rs.reduce((n, r) => n + r.bfr.kills, 0) / Math.max(1, rs.reduce((n, r) => n + r.bfr.shots, 0))).toFixed(1)} kills and ${Math.round(rs.reduce((n, r) => n + r.bfr.dealt, 0) / Math.max(1, rs.reduce((n, r) => n + r.bfr.shots, 0)))} hp a shot, own hull ${Math.round(mean(rs.map((r) => r.bfr.ownHull)))} trailer ${Math.round(mean(rs.map((r) => r.bfr.ownTrailer)))} hp a battle`
+            : '') +
           `  targets ${Math.round(100 * mean(rs.map((r) => r.objective)))}%  speed ${mean(rs.map((r) => r.speed)).toFixed(1)}` +
           (rs.some((r) => r.powerOut > 0.01) ? `  no power ${Math.round(100 * mean(rs.map((r) => r.powerOut)))}%` : ''),
       );

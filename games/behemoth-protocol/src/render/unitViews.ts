@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { WEAPONS } from '../content/weapons';
 import { gunPivot } from '../sim/enemies';
 import type { Enemy, EnemyGun, Projectile } from '../sim/entities';
 import { masked } from '../sim/mask';
@@ -21,6 +22,8 @@ class EnemyView {
   private nest: Phaser.GameObjects.Image | null = null;
   /** Its point-defense mount (`EnemyArt.pd`), turned to where the gun last laid. */
   private readonly pd: Phaser.GameObjects.Image | null;
+  /** The tip of its point-defense gun as last drawn (sim coordinates), where its laser's line starts. */
+  pdMuzzle: { x: number; y: number } | null = null;
   /** Extra turrets (SPEC §7 siege tank), each with its own glint, in `def.turrets` order. */
   private readonly extra: { img: Phaser.GameObjects.Image; glint: Phaser.GameObjects.Image }[];
   /** Last sim heading, so the wreck can be oriented after the entity is gone. */
@@ -100,7 +103,10 @@ class EnemyView {
     if (this.pd && pd) {
       const px = at.x + Math.cos(at.heading) * pd.x;
       const py = at.y + Math.sin(at.heading) * pd.x;
-      this.pd.setPosition(viewX(px, py), viewY(px)).setRotation(viewAngle(e.ai.pdAim ?? at.heading));
+      const aim = e.ai.pdAim ?? at.heading;
+      this.pd.setPosition(viewX(px, py), viewY(px)).setRotation(viewAngle(aim));
+      const muzzle = WEAPONS[e.def.pointDefense!].muzzle;
+      this.pdMuzzle = { x: px + Math.cos(aim) * muzzle, y: py + Math.sin(aim) * muzzle };
     }
     // Telegraph: the glint grows and brightens as the shot approaches.
     showGlint(this.glint, e, e.def.aimTime, at.x, at.y, at.turret);
@@ -181,6 +187,11 @@ export class UnitViews {
   private readonly decals: { img: Phaser.GameObjects.Image; simX: number }[] = [];
 
   constructor(private readonly scene: Phaser.Scene) {}
+
+  /** Where unit `id`'s point-defense gun was last drawn (null: none, or not drawn). */
+  pdMuzzle(id: number): { x: number; y: number } | null {
+    return this.enemies.get(id)?.pdMuzzle ?? null;
+  }
 
   /** @param cullBehind sim x behind which decals are dropped. */
   update(enemies: readonly Enemy[], projectiles: readonly Projectile[], ip: Interp, dt: number, cullBehind: number): void {

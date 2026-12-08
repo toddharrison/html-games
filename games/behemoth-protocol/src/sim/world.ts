@@ -38,6 +38,7 @@ import { stepHazards } from './hazards';
 import { DEFAULT_RECIPE, Terrain, type RailLineSpec, type TerrainBlast, type TerrainRecipe } from './terrain';
 import { stepMines, stepTrailer } from './trailer';
 import { stepEnemyPointDefense, stepWeapons } from './weapons';
+import { stepEcm } from './ecm';
 import { stepShields } from './shield';
 import { stepSidings } from './sidings';
 import { stepTrain, type TrainState } from './train';
@@ -101,8 +102,12 @@ export interface World {
   civilianSpent: Set<number>;
   /** The last chunk whose parked gun cars are on the field (sim/sidings.ts). */
   sidingsTo: number;
-  /** Repair drones out of their bays. */
+  /** Drones out of their bays (repair drones, sentinels, hunters). */
   drones: Drone[];
+  /** The combat drones' own stream (a sentinel's odds, a hunter's aim), so a battle without them draws as it always did. */
+  droneRng: Rng;
+  /** The ECM suite's own stream (which missiles it fools, where they go), for the same reason. */
+  ecmRng: Rng;
   /** Plasma burning on the ground (SPEC §6). */
   pools: Pool[];
   /** Oil slicks leaked by wrecks (`sim/spills.ts`). */
@@ -222,6 +227,8 @@ export function createWorld(opts: WorldOptions): World {
     civilianSpent: new Set(),
     sidingsTo: 0,
     drones: [],
+    droneRng: new Rng(hashSeed(opts.seed, 0xd20e)),
+    ecmRng: new Rng(hashSeed(opts.seed, 0xec4)),
     pools: [],
     spills: [],
     fires: new Map(),
@@ -303,6 +310,7 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
     w.aim.x = cmd.aimX;
     w.aim.y = cmd.aimY;
     stepWeapons(w, cmd, dt);
+    stepEcm(w, dt);
     // The battle is won once extracted: no blowing up on the way out.
     stepSelfDestruct(b, cmd.selfDestruct && w.extractedAt === null, dt, w.events);
     stepReactor(w, dt);

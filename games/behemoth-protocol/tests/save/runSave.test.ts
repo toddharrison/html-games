@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clearRun, loadRun, parseRun, RUN_SAVE_KEY, saveRun, serializeRun, type StorageLike } from '../../src/save/runSave';
-import { enterMapNode, newRun } from '../../src/sim/run';
+import { enterMapNode, newRun, restoreBehemoth } from '../../src/sim/run';
 import { generateMap } from '../../src/sim/sectorMap';
 import { CHASSIS } from '../../src/content/chassis';
 
@@ -61,6 +61,41 @@ describe('run save', () => {
     expect(bad((r) => (r.at = { sector: 9, node: 0 }))).toBeNull();
     expect(bad((r) => (r.at = null))).toBeNull();
     expect(bad((r) => (r.next = 'lunch'))).toBeNull();
+  });
+
+  it('round-trips a run with the Dec 7 parts: the ECM suite, both combat drone bays, and the BFR cradle', () => {
+    const run = { ...newRun(9, 'class2', ['ecmSuite', 'superTrailer'], {}, ['sentinelBay', 'hunterBay', 'bfrCradle', 'droneBay']), next: 'depot' as const };
+    const bays = run.behemoth.trailer!.bays;
+    bays[0]!.loads = 1;
+    bays[1]!.loads = 0;
+    bays[1]!.magazines = 3;
+    run.behemoth.hardpoints.find((h) => h.slot === 'bay2')!.ammo = 0;
+    run.behemoth.addons.find((a) => a.id === 'ecmSuite')!.hp = 12;
+    const loaded = parseRun(serializeRun(run))!;
+    expect(loaded).toEqual(run);
+    // And the battle gets them as saved.
+    const b = restoreBehemoth(loaded.behemoth, 0, 0);
+    expect(b.trailer!.bays.map((bay) => bay && [bay.loads, bay.magazines])).toEqual([[1, 0], [0, 3], [0, 0], [2, 0]]);
+    expect(b.hardpoints.find((h) => h.slot.id === 'bay2')!.ammo).toBe(0);
+    expect(b.addons.find((a) => a.def.id === 'ecmSuite')!.integrity!.hp).toBe(12);
+  });
+
+  it('loads a version 16 save from 0.13.x, made before the Dec 7 parts (no new field in it)', () => {
+    // A worn hull towing a drone bay and a bunker, at a depot: as 0.13.1 wrote it.
+    const run = { ...newRun(16, 'class2', ['trailer', 'blowoutPanels'], {}, ['droneBay', 'ammoBunker']), battle: 2, salvage: 210, next: 'depot' as const };
+    run.behemoth.trailer!.bays[0]!.loads = 1;
+    run.behemoth.treads = 50;
+    run.depot = { actions: 5, total: 5, stock: [{ weapon: 'autocannon', sold: false }], addons: [{ addon: 'ramPlow', sold: false }], modules: [{ module: 'missilePod', sold: false }], grades: [] };
+    const text = JSON.stringify({ version: 16, run });
+    for (const word of ['magazines', 'ecmSuite', 'sentinelBay', 'hunterBay', 'bfrCradle', '"bfr"']) expect(text).not.toContain(word);
+    expect(parseRun(text)).toEqual(run);
+  });
+
+  it('a hunter bay saved without its magazine count comes back with a full store', () => {
+    const run = newRun(9, 'class2', ['trailer'], {}, ['hunterBay', null]);
+    delete run.behemoth.trailer!.bays[0]!.magazines;
+    const loaded = parseRun(serializeRun(run))!;
+    expect(restoreBehemoth(loaded.behemoth, 0, 0).trailer!.bays[0]!.magazines).toBe(10);
   });
 
   it('clearing removes it', () => {

@@ -295,12 +295,12 @@ describe('add-ons at the depot', () => {
       expect(openDepot({ seed: 9, battle })).toEqual(d);
     }
     const fitted = newRun(9, 'class2', ['ramPlow', 'outerTreads', 'sponsonL', 'dorsalRing', 'coax', 'blowoutPanels', 'trailer']).behemoth;
-    // What's left to offer: the other sponson, the twin turret, and a trailer bigger than the one in tow.
+    // What's left to offer: the other sponson, the twin turret, the ECM suite, and a trailer bigger than the one in tow.
     const seen = new Set<string>();
     for (let battle = 1; battle < 40; battle++) {
       for (const a of openDepot({ seed: 9, battle }, fitted).addons) seen.add(a.addon);
     }
-    expect([...seen].sort()).toEqual(['heavyTrailer', 'sponsonR', 'twinTurret']);
+    expect([...seen].sort()).toEqual(['ecmSuite', 'heavyTrailer', 'sponsonR', 'twinTurret']);
   });
 
   it('the weapons on sale do not depend on the add-ons', () => {

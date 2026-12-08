@@ -51,7 +51,7 @@ A physical-pixel canvas, integer camera zoom, render interpolation (`render/inte
 ## Schematic HUD
 `M1` · `initial` · `playtest: approved` · SPEC §10
 Components colored by integrity (`damageLevel`, shared with statusFx), hit flashes, component readout, power gauge, weapon strip.
-- **Limits:** the schematic and cutaway place add-ons by hand per chassis (`ADDON_BOX`, `SLOT_BOX`, `TRAILER_BOX`, cutaway `LAYOUTS`); Class I/III will need their own. The power readout shows output (`+10/S`), not net of the drones' drain. Add-ons, the trailer view, and the weapon strip are built at battle start (they only change at depots).
+- **Limits:** the schematic and the depot profile place add-ons by hand per chassis (`ADDON_BOX`, `SLOT_BOX`, `TRAILER_BOX`, the profile's `LAYOUTS` in render/depotProfile/layout.ts); Class I/III will need their own. The power readout shows output (`+10/S`), not net of the drones' drain. Add-ons, the trailer view, and the weapon strip are built at battle start (they only change at depots).
 
 ## Train strip
 `M4` · `ee45bf9` · `playtest: approved` · SPEC §T13

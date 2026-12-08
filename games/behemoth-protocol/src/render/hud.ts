@@ -4,7 +4,8 @@ import Phaser from 'phaser';
 import type { BattleLayout } from '../config';
 import type { AddonId } from '../content/addons';
 import { ARMOR_ARCS, type ArmorArc, type MountPosition } from '../content/chassis';
-import { SHELL_TYPES, type Binding } from '../content/weapons';
+import { isDroneBay } from '../content/trailer';
+import { SHELL_TYPES, WEAPONS, type Binding } from '../content/weapons';
 import {
   autoGroupOf,
   firingBinding,
@@ -20,6 +21,7 @@ import {
   type ComponentId,
   type HardpointState,
 } from '../sim/behemoth';
+import { ecmSwitchedOn } from '../sim/ecm';
 import { poolUnder } from '../sim/pools';
 import { feedingInto } from '../sim/trailer';
 import { clock } from '../sim/run';
@@ -132,6 +134,8 @@ const ADDON_BOX: Partial<Record<AddonId, Box[]>> = {
     { x: -6, y: 5, w: 4, h: 46 },
     { x: 38, y: 5, w: 4, h: 46 },
   ],
+  // The radome on the front-left deck, the point defense's mirror.
+  ecmSuite: [{ x: 8, y: 9, w: 3, h: 3 }],
 };
 
 const FLASH_TIME = 0.15;
@@ -317,8 +321,8 @@ export class Hud {
     const listY = this.sy + SCH.h + 8;
     const own = b.hardpoints.filter((h) => h.weapon && h.slot.position !== 'trailer').length;
     const addons = b.addons.filter((a) => a.integrity && a.def.kind !== 'trailer').length;
-    // Each bay has a row; a drone bay a second one for its drones.
-    const trailer = b.trailer ? 2 + b.trailer.bays.reduce((n, bay) => n + (bay ? (bay.def.kind === 'drones' ? 2 : 1) : 0), 0) : 0;
+    // Each bay has a row; a drone bay of any kind a second one for its drones.
+    const trailer = b.trailer ? 2 + b.trailer.bays.reduce((n, bay) => n + (bay ? (isDroneBay(bay.def) ? 2 : 1) : 0), 0) : 0;
     const readoutRows = 4 + own + addons + trailer;
     // The stats sit under the readout, but never so low that kills, salvage, and the exit don't
     // fit: then the readout is the one cut short (the schematic above it shows the same parts).
@@ -586,16 +590,28 @@ export class Hud {
       ['Magazine', pct(fraction(b.magazine))],
     ];
     for (const h of b.hardpoints) if (h.weapon && h.slot.position !== 'trailer') rows.push([h.slot.name, pct(fraction(h.integrity))]);
-    for (const a of b.addons) if (a.integrity && a.def.kind !== 'trailer') rows.push([a.def.short, pct(fraction(a.integrity))]);
+    for (const a of b.addons) {
+      if (!a.integrity || a.def.kind === 'trailer') continue;
+      // The ECM suite reads OFF while its key keeps it off or the capacitor is dry.
+      const off = a.def.kind === 'ecm' && a.integrity.hp > 0 && !(ecmSwitchedOn(b) && b.power.stored > 0);
+      rows.push([a.def.short, `${pct(fraction(a.integrity))}${off ? ' OFF' : ''}`]);
+    }
     if (t && towed) {
       rows.push(['Trailer', pct(fraction(t.frame))], ['Tr armor', pct(fraction(t.armor))]);
       for (const bay of t.bays) {
         if (!bay) continue;
         rows.push([bay.def.short, pct(fraction(bay.integrity))]);
-        if (bay.def.kind !== 'drones') continue;
-        // Drones left and the repair pool, or the revive's progress while it's under way.
-        const rev = revive && bay.integrity.hp > 0 ? `REV ${Math.floor((100 * revive.work) / bay.def.revive.work)}%` : null;
-        rows.push([' drones', rev ?? `${bay.loads}/${bay.def.drones} ${Math.ceil(bay.pool)}HP`]);
+        const def = bay.def;
+        if (def.kind === 'drones') {
+          // Drones left and the repair pool, or the revive's progress while it's under way.
+          const rev = revive && bay.integrity.hp > 0 ? `REV ${Math.floor((100 * revive.work) / def.revive.work)}%` : null;
+          rows.push([' drones', rev ?? `${bay.loads}/${def.drones} ${Math.ceil(bay.pool)}HP`]);
+        } else if (def.kind === 'sentinels' || def.kind === 'hunters') {
+          // Drones left, OFF while their key keeps them in, and a hunter bay's magazines.
+          const off = !b.autoEnabled[(WEAPONS[def.gun].autoGroup ?? 1) - 1];
+          const more = off ? ' OFF' : def.kind === 'hunters' ? ` ${bay.magazines}MAG` : '';
+          rows.push([' drones', `${bay.loads}/${def.drones}${more}`]);
+        }
       }
     } else if (t) {
       rows.push(['Trailer', t.status === 'jettisoned' ? 'DROPPED' : 'LOST']);

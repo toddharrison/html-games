@@ -33,9 +33,11 @@ import { Effects } from '../render/effects';
 import { Hud, type HudRun } from '../render/hud';
 import { capturePose, Interp, pose } from '../render/interp';
 import { LaserView } from '../render/laserView';
+import { PinnedLines } from '../render/pinnedLines';
+import { RailView } from '../render/railView';
 import { FireView } from '../render/fireView';
 import { FlameLayer } from '../render/flameLayer';
-import { ENEMY_ART, TILE, TRAIN_ART } from '../render/placeholder';
+import { ENEMY_ART, TILE, TR, TRAIN_ART } from '../render/placeholder';
 import { CivilianViews } from '../render/civilianView';
 import { TerrainView } from '../render/terrainView';
 import { ThreatIndicators } from '../render/threatIndicators';
@@ -51,7 +53,7 @@ import { CONDITIONS, conditionName } from '../content/conditions';
 import { sightRadius } from '../sim/conditions';
 import { UnitViews } from '../render/unitViews';
 import { ComponentFx, componentAnchors, hullToSim, trailerPartAt, UnitFx, type UnitStatus } from '../render/statusFx';
-import { canSelfDestruct, damageComponent, damageTreads, firingBinding, hitched } from '../sim/behemoth';
+import { canSelfDestruct, damageComponent, damageTreads, firingBinding, hitched, mountPosition } from '../sim/behemoth';
 import { FixedStepper } from '../sim/loop';
 import { createWorld, START_X, stepWorld, type World } from '../sim/world';
 import { OBSTACLE_CLASSES } from '../content/obstacles';
@@ -156,6 +158,10 @@ export class TopDownBattleScene extends Phaser.Scene {
   private weather: WeatherView | null = null;
   private fx!: Effects;
   private lasers!: LaserView;
+  private rails!: RailView;
+  private pinned!: PinnedLines;
+  /** The slot of the last bolt fired (its `fire` event comes just before its `arc` event). */
+  private boltSlot: string | null = null;
   private fires!: FireView;
   private flames!: FlameLayer;
   /** Where each ballistic missile in flight will come down. */
@@ -283,6 +289,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.flames = new FlameLayer(this, this.layout);
     this.fx = new Effects(this, this.flames);
     this.lasers = new LaserView(this, this.fx);
+    this.rails = new RailView(this, this.layout);
+    this.pinned = new PinnedLines(this, this.fx);
     this.fires = new FireView(this.flames);
     this.landing = this.add.graphics().setDepth(5);
     // The attract mode is silent: the title shouldn't blare before anyone has asked to play.
@@ -783,6 +791,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     const mounts = b.hardpoints.map((h) => this.interp.lerpAngle(h, 0, h.angle));
     this.behemothView.update(b, bp, rings, mounts, dt, w.time);
     this.lasers.update(dt, (slot) => this.behemothView.drawnMuzzle(b, slot));
+    this.rails.update(dt, (slot) => this.behemothView.drawnMuzzle(b, slot), this.cameras.main);
     this.trailerView?.update(b, w.mines, this.interp, dt, w.time);
     this.tracks.update(this.behemothView, b, (x, y) => this.wet(x, y));
     this.units.update(w.enemies, w.projectiles, this.interp, dt, w.frame.left - 64);
@@ -796,7 +805,9 @@ export class TopDownBattleScene extends Phaser.Scene {
       damaged.push({ id: e.id, x: at.x, y: at.y, frac: e.hp / e.def.hp, radius: e.def.radius });
     }
     this.unitFx.update(damaged, dt, this.fx);
-    this.drones.update(w.drones, this.interp, dt, w.time, this.fx);
+    this.drones.update(w.behemoth, w.drones, this.interp, dt, w.time, this.fx);
+    // After the hull, units, and drones are drawn: the lines start where they are now.
+    this.pinned.update(dt);
     this.pools.update(w.pools, dt, w.time, this.fx);
     this.oil.update(w.spills);
     this.fires.update(
@@ -823,7 +834,10 @@ export class TopDownBattleScene extends Phaser.Scene {
       if (!p.alive) continue;
       const spec = p.weapon.projectile;
       const look = spec.kind === 'shell' ? spec.look : undefined;
-      if ((p.kind === 'missile' || look === 'rocket' || look === 'ballistic') && Math.random() < 0.7) {
+      if (look === 'bfr') {
+        const at = pose(this.interp, p);
+        this.fx.bfrTrail(at.x, at.y, Math.atan2(p.vy, p.vx));
+      } else if ((p.kind === 'missile' || look === 'rocket' || look === 'ballistic') && Math.random() < 0.7) {
         const at = pose(this.interp, p);
         this.fx.missileTrail(at.x, at.y);
         if (look === 'ballistic') this.fx.missileTrail(at.x, at.y);
@@ -839,6 +853,25 @@ export class TopDownBattleScene extends Phaser.Scene {
         this.landing.strokeCircle(viewX(lx, ly), viewY(lx), spec.blastRadius * (1.4 - 0.4 * t));
         this.landing.strokeCircle(viewX(lx, ly), viewY(lx), 2);
       }
+      // The BFR's, at the blast's true size, with a second ring closing on it as it falls.
+      if (look === 'bfr' && spec.kind === 'shell') {
+        const left = Math.max(0, p.fuse - p.traveled);
+        const speed = Math.hypot(p.vx, p.vy) || 1;
+        this.bfrMark(p.x + (p.vx / speed) * left, p.y + (p.vy / speed) * left, spec.blastRadius, 1 - Math.min(1, p.traveled / Math.max(1, p.fuse)));
+      }
+    }
+    // A BFR burning on its cradle: smoke and flame off the bay, and its mark already down.
+    for (const h of b.hardpoints) {
+      const spec = h.weapon?.projectile;
+      if (!h.ignition || spec?.kind !== 'shell') continue;
+      const bay = this.trailerView?.bayAt(Number(h.slot.id.slice(3)));
+      if (bay) {
+        // At the rocket's tail: it lies the length of its bay.
+        const back = TR.module.w / 2;
+        const heading = this.trailerView!.heading;
+        this.fx.ignite(bay.x - Math.cos(heading) * back, bay.y - Math.sin(heading) * back);
+      }
+      this.bfrMark(h.ignition.x, h.ignition.y, spec.blastRadius, 1);
     }
 
     if (b.destroyed) return;
@@ -857,6 +890,18 @@ export class TopDownBattleScene extends Phaser.Scene {
       // In a river the treads throw up spray instead of dust.
       for (const r of this.behemothView.treadRears(b)) (this.wet(r.x, r.y) ? this.fx.wake(r.x, r.y) : this.fx.treadDust(r.x, r.y));
     }
+  }
+
+  /** The BFR's mark where it will land: a red ring at the blast's true size, an inner one closing as `left` (1 to 0) runs out, a cross. */
+  private bfrMark(x: number, y: number, radius: number, left: number): void {
+    const [vx, vy] = [viewX(x, y), viewY(x)];
+    const pulse = 0.55 + 0.35 * Math.sin(this.world.time * 14);
+    this.landing.lineStyle(2, hex(PAL.bad), pulse);
+    this.landing.strokeCircle(vx, vy, radius);
+    this.landing.lineStyle(1, hex(PAL.bad), 0.6);
+    if (left > 0.02) this.landing.strokeCircle(vx, vy, radius * left);
+    this.landing.lineBetween(vx - 4, vy, vx + 4, vy);
+    this.landing.lineBetween(vx, vy - 4, vx, vy + 4);
   }
 
   /**
@@ -907,15 +952,21 @@ export class TopDownBattleScene extends Phaser.Scene {
           const spec = WEAPONS[ev.weapon].projectile;
           const kind = spec.kind;
           const launched = spec.kind === 'shell' && (spec.look === 'rocket' || spec.look === 'ballistic');
-          // Lasers, flames, slugs, lightning, and the EMP make no muzzle flash: their own events draw them.
+          // Lasers, flames, slugs, lightning, and the EMP make no muzzle flash here: their own events draw
+          // them, and a slug's flash rides the barrel it left (`RailView`).
           if (kind === 'beam' || kind === 'rail' || kind === 'arc') {
             if (role === 'main') this.shake(kind === 'rail' ? 120 : 50, kind === 'rail' ? 1.5 : 0.5);
+            if (kind === 'rail' && ev.slot) this.rails.flash(ev.slot, WEAPONS[ev.weapon]);
+            if (kind === 'arc') this.boltSlot = ev.slot ?? null;
           } else if (kind === 'flame' || kind === 'pulse') {
             // Drawn by the flame and emp events.
           } else if (launched) {
             // Rockets and missiles leave the rails in a puff of smoke.
             this.fx.smokePuff(ev.x, ev.y);
             if (spec.kind === 'shell' && spec.look === 'ballistic') this.shake(150, 1);
+          } else if (spec.kind === 'shell' && spec.look === 'bfr') {
+            this.fx.bfrLaunch(ev.x, ev.y);
+            this.shake(260, 3);
           } else if (ev.owner === 'player' && role === 'main') {
             const m = (ev.slot && this.behemothView.muzzle(w.behemoth, ev.slot)) || ev;
             this.fx.muzzle(m.x, m.y, m.angle, true);
@@ -930,11 +981,12 @@ export class TopDownBattleScene extends Phaser.Scene {
         // A gun's point defense fires tracer rounds; a laser's, a beam.
         case 'intercept':
           if (WEAPONS[ev.weapon].category === 'ballistic') this.fx.tracers(ev.x0, ev.y0, ev.x, ev.y, ev.hit);
-          else this.fx.beam(ev.x0, ev.y0, ev.x, ev.y, ev.hit);
+          else this.pinned.pdLine({ x: ev.x, y: ev.y }, ev.hit, this.interceptRoot(ev), { x: ev.x0, y: ev.y0 });
           break;
         // A convoy hauler's ECM broke a missile's lock: a crackle on the missile, a small pulse off the jammer.
+        // The Behemoth's own ECM: the same, off its radome as drawn each frame.
         case 'jammed':
-          this.fx.jam(ev.x0, ev.y0, ev.x, ev.y);
+          this.fx.jam(ev.x0, ev.y0, ev.x, ev.y, ev.own ? () => this.behemothView.radomeAt() : undefined);
           break;
         case 'beam':
           // Drawn from the barrel as it's drawn each frame, so it pivots with the mount.
@@ -956,17 +1008,21 @@ export class TopDownBattleScene extends Phaser.Scene {
           this.units.addDecal('mine_dud', ev.x, ev.y, 0, 0.5);
           break;
         case 'rail':
-          this.fx.railStreak(ev.x0, ev.y0, ev.x1, ev.y1, WEAPONS[ev.weapon].size === 'L', ev.hits);
+          this.rails.wake(WEAPONS[ev.weapon], ev.x0, ev.y0, ev.x1, ev.y1);
+          this.fx.railHits(ev.hits, WEAPONS[ev.weapon].size === 'L');
           break;
-        case 'arc':
-          this.fx.lightning(ev.points, WEAPONS[ev.weapon].size === 'L', ev.hit);
+        case 'arc': {
+          // Its first leg starts at the barrel as drawn each frame.
+          const slot = this.boltSlot;
+          this.pinned.bolt(ev.points, WEAPONS[ev.weapon].size === 'L', ev.hit, () => (slot ? this.behemothView.drawnMuzzle(w.behemoth, slot) : null));
           break;
+        }
         case 'lightning': {
           // From the sky: a bolt from the very top of the screen down onto where it struck (slanting
           // a little), then its leaps. View y = -sim x, so the top edge is -scrollY (`syncCamera`).
           const at = ev.points[0]!;
           const sky = { x: Math.max(at.x, -cam.scrollY + 2), y: at.y + (Math.random() - 0.5) * 60 };
-          this.fx.lightning([sky, ...ev.points], true, true);
+          this.pinned.bolt([sky, ...ev.points], true, true);
           if (!ev.hit) this.units.addDecal('scorch', at.x, at.y, Math.random() * Math.PI * 2, 1.5, 0.6);
           this.shake(140, 1.5);
           break;
@@ -979,7 +1035,16 @@ export class TopDownBattleScene extends Phaser.Scene {
           }
           if (ev.plasma) this.fx.plasmaBurst(ev.x, ev.y, ev.radius);
           else if (ev.fire) this.fx.fireball(ev.x, ev.y, ev.radius);
-          else if (ev.radius >= BIG_BLAST) {
+          else if (ev.huge) {
+            // The BFR coming down: the biggest blast short of the reactor, and below it.
+            this.fx.bfrBlast(ev.x, ev.y, ev.radius);
+            for (let i = 0; i < 40; i++) {
+              const a = Math.random() * Math.PI * 2;
+              const d = ev.radius * 0.8 * Math.sqrt(Math.random()) * (i < 12 ? 0.35 : 1);
+              this.units.addDecal('scorch', ev.x + Math.cos(a) * d, ev.y + Math.sin(a) * d, Math.random() * Math.PI * 2, 1.5, i < 12 ? 1.8 : 1);
+            }
+            this.shake(700, 8);
+          } else if (ev.radius >= BIG_BLAST) {
             // A ballistic missile coming down: the biggest blast short of the reactor.
             this.fx.bigExplosion(ev.x, ev.y);
             this.fx.explosion(ev.x, ev.y, ev.radius);
@@ -1295,6 +1360,39 @@ export class TopDownBattleScene extends Phaser.Scene {
     w.events.length = 0;
     const shown = this.objectiveShown;
     if (this.callQueue.length && (!shown || w.time - shown.at > BANNER_TIME)) this.objectiveShown = { at: w.time, text: this.callQueue.shift()! };
+  }
+
+  /**
+   * Where a point-defense laser's line starts as drawn each frame. The event only says where the shot
+   * came from, so this finds what fired it there: one of the hull's mounts (its muzzle), a unit's
+   * point-defense gun, or a sentinel drone. Null from the getter once it's gone.
+   */
+  private interceptRoot(ev: { weapon: string; x0: number; y0: number }): () => { x: number; y: number } | null {
+    const w = this.world;
+    const b = w.behemoth;
+    // What fired is where the event says, give or take the sim steps run since in this frame.
+    let best = 12;
+    let root: () => { x: number; y: number } | null = () => null;
+    const consider = (p: { x: number; y: number }, get: typeof root) => {
+      const d = Math.hypot(p.x - ev.x0, p.y - ev.y0);
+      if (d < best) [best, root] = [d, get];
+    };
+    for (const h of b.hardpoints) {
+      const slot = h.slot.id;
+      if (h.weapon?.id === ev.weapon) consider(mountPosition(b, h), () => this.behemothView.drawnMuzzle(b, slot));
+    }
+    for (const e of w.enemies) {
+      const id = e.id;
+      if (e.alive && e.def.pointDefense === ev.weapon) consider(e, () => this.units.pdMuzzle(id));
+    }
+    for (const d of w.drones) {
+      const id = d.id;
+      if (d.alive) consider(d, () => {
+        const drone = this.world.drones.find((q) => q.id === id && q.alive);
+        return drone ? pose(this.interp, drone) : null;
+      });
+    }
+    return root;
   }
 
   private debugLines(): string[] {

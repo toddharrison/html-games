@@ -305,8 +305,12 @@ export function salvageFromUrl(p: URLSearchParams = params): number | undefined 
   return n === undefined ? undefined : Math.floor(n);
 }
 
-/** What `?wear=` can wear down: the core components, the armor (every arc), the ammo, and the outboard treads (if fitted). */
-export const WEAR_PARTS = ['treads', 'sensors', 'fireControl', 'magazine', 'reactor', 'armor', 'ammo', 'outerTreads'] as const;
+/**
+ * What `?wear=` can wear down: the core components, the armor (every arc), the ammo, the outboard
+ * treads (if fitted), every weapon on the hull, every other add-on with integrity of its own (the
+ * plow, the panels, the ECM suite), the trailer (its frame and armor), and every trailer module.
+ */
+export const WEAR_PARTS = ['treads', 'sensors', 'fireControl', 'magazine', 'reactor', 'armor', 'ammo', 'outerTreads', 'weapons', 'addons', 'trailer', 'modules'] as const;
 export type WearPart = (typeof WEAR_PARTS)[number];
 
 /** Playtest shortcut: integrity left at the start, in percent (`?wear=treads:60,armor:50,ammo:25`); unknown parts are dropped. */

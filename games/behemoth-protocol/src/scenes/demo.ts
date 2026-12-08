@@ -94,6 +94,13 @@ export function demoClip(i: number, seed: number): DemoClip {
 }
 
 /**
+ * Parts the depots sell that the attract mode leaves out, so each seed's loadout (and the bench's)
+ * stays what it was before they came in: the combat drone bays, the BFR cradle, and the ECM suite
+ * (Dec 7, 2026). Taking one off this list changes every seed's loadout.
+ */
+const LATER_PARTS: ReadonlySet<string> = new Set<AddonId | ModuleId>(['ecmSuite', 'sentinelBay', 'hunterBay', 'bfrCradle']);
+
+/**
  * A Behemoth fitted out at random from what depots sell (SPEC §8.2): each add-on at
  * `DEMO.addonChance`, the trailer's bays filled at `DEMO.bayChance`, and every hardpoint given a
  * weapon that fits it, a different one wherever there's a choice. Weapons are picked big slots
@@ -105,11 +112,11 @@ export function demoLoadout(seed: number): DemoLoadout {
   const pick = <T>(xs: readonly T[]): T => xs[rng.int(0, xs.length - 1)]!;
   for (let i = 0; i < DEMO.tries; i++) {
     // One trailer at most: of the ones drawn, one at random.
-    const drawn = (Object.keys(DEPOT_ADDONS) as AddonId[]).filter(() => rng.chance(DEMO.addonChance));
+    const drawn = (Object.keys(DEPOT_ADDONS) as AddonId[]).filter((id) => !LATER_PARTS.has(id)).filter(() => rng.chance(DEMO.addonChance));
     const trailers = drawn.filter((id) => ADDONS[id].kind === 'trailer');
     const towed = trailers.length > 0 ? pick(trailers) : null;
     const addons = drawn.filter((id) => ADDONS[id].kind !== 'trailer' || id === towed);
-    const modules = Object.keys(DEPOT_MODULES) as ModuleId[];
+    const modules = (Object.keys(DEPOT_MODULES) as ModuleId[]).filter((id) => !LATER_PARTS.has(id));
     const bayCount = trailerOf(addons)?.bays.length ?? 0;
     const bays = Array.from({ length: bayCount }, () => (rng.chance(DEMO.bayChance) ? pick(modules) : null));
     const bare = newRun(seed, 'class2', addons, {}, bays).behemoth;

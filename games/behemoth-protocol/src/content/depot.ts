@@ -74,6 +74,7 @@ export const DEPOT_ADDONS: Partial<Record<AddonId, DepotAddon>> = {
   trailer: { price: 140, weight: 2 },
   heavyTrailer: { price: 220, weight: 2, gen: 2 },
   superTrailer: { price: 300, weight: 2, gen: 3 },
+  ecmSuite: { price: 130, weight: 1.5 },
 };
 
 export interface DepotModule {
@@ -82,7 +83,10 @@ export interface DepotModule {
   weight: number;
   /** Its generation, for the sector's odds; missing = 1. */
   gen?: Gen;
-  /** Rearm price: per round (pods), or per load (bunkers) or drone (drone bays), on top of `DEPOT.rearmBase`. */
+  /**
+   * Rearm price, on top of `DEPOT.rearmBase`: per round (pods) or magazine (a hunter bay's), and per
+   * load (bunkers) or drone (drone bays).
+   */
   roundPrice?: number;
   loadPrice?: number;
 }
@@ -94,6 +98,11 @@ export const DEPOT_MODULES: Record<ModuleId, DepotModule> = {
   ammoBunker: { price: 110, weight: 2, loadPrice: 30 },
   auxGenerator: { price: 90, weight: 1.5 },
   droneBay: { price: 150, weight: 1.5, loadPrice: 25 },
+  sentinelBay: { price: 170, weight: 1.5, loadPrice: 25 },
+  // A rearm replaces lost hunters and refills the magazines together: the base, 25 a drone, 3 a magazine.
+  hunterBay: { price: 190, weight: 1.5, loadPrice: 25, roundPrice: 3 },
+  // The next rocket is 60 with the rearm's base.
+  bfrCradle: { price: 260, weight: 1, gen: 2, roundPrice: 50 },
 };
 
 export interface DepotGrade {

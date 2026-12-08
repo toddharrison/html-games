@@ -44,6 +44,11 @@ describe('the URL params (params.ts)', () => {
     // Cosmetic and dev-only params never start a practice run by themselves.
     for (const k of ['look', 'exit', 'music', 'heat', 'god', 'freeze', 'nospawns', 'debug', 'speed', 'res']) expect(PRACTICE_KEYS).not.toContain(k);
   });
+
+  it('ignores the retired ?depotLook= (the depot has one profile now): the builder drops it from a link', () => {
+    expect(paramDef('depotLook')).toBeUndefined();
+    expect(toQuery(new URLSearchParams('seed=5&depot=2&depotLook=e'))).toBe('?depot=2&seed=5');
+  });
 });
 
 describe('the mission builder offers everything in the content tables', () => {
@@ -129,6 +134,25 @@ describe('the new params', () => {
     applyWear(b, { treads: 50, ammo: 0 });
     expect(b.treads).toBe(full / 2);
     expect(b.hardpoints.every((h) => h.ammo === null || h.ammo === 0)).toBe(true);
+  });
+
+  it('wear reaches the weapons, the add-ons, the trailer, and its modules', () => {
+    const p = new URLSearchParams({ wear: 'weapons:10,addons:0,trailer:50,modules:40' });
+    expect(wearFromUrl(p)).toEqual({ weapons: 10, addons: 0, trailer: 50, modules: 40 });
+    const b = practiceBehemoth(loadoutOf(new URLSearchParams({ addons: 'ramPlow,ecmSuite,outerTreads,sponsonL', trailer: 'missilePod,hunterBay' })));
+    const before = structuredClone(b);
+    applyWear(b, wearFromUrl(p));
+    const hp = (s: typeof b, slot: string) => s.hardpoints.find((h) => h.slot === slot)!.hp;
+    expect(hp(b, 'turret')).toBeCloseTo(hp(before, 'turret') * 0.1);
+    expect(hp(b, 'sponsonL')).toBeCloseTo(hp(before, 'sponsonL') * 0.1);
+    expect(hp(b, 'bay0')).toBeCloseTo(hp(before, 'bay0') * 0.4);
+    expect(b.trailer!.bays[1]!.hp).toBeCloseTo(before.trailer!.bays[1]!.hp! * 0.4);
+    expect(b.addons.find((a) => a.id === 'ramPlow')!.hp).toBe(0);
+    expect(b.addons.find((a) => a.id === 'ecmSuite')!.hp).toBe(0);
+    // The outboard treads have a key of their own; the trailer's frame and armor are `trailer`.
+    expect(b.addons.find((a) => a.id === 'outerTreads')!.hp).toBe(before.addons.find((a) => a.id === 'outerTreads')!.hp);
+    expect(b.addons.find((a) => a.id === 'trailer')!.hp).toBeCloseTo(before.addons.find((a) => a.id === 'trailer')!.hp! / 2);
+    expect(b.trailer!.armor).toBeCloseTo(before.trailer!.armor / 2);
   });
 
   it('spawn: known units with whole counts', () => {

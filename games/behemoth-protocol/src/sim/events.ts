@@ -27,10 +27,18 @@ export type SimEvent =
   | { type: 'fire'; owner: Owner; weapon: WeaponId; x: number; y: number; angle: number; slot?: string }
   /** A point-defense mount (`weapon`) fired at a round in flight from (x0, y0). */
   | { type: 'intercept'; weapon: WeaponId; x0: number; y0: number; x: number; y: number; hit: boolean }
-  /** A unit's ECM (at x0, y0) broke a player missile's lock (at x, y). */
-  | { type: 'jammed'; x0: number; y0: number; x: number; y: number }
-  /** `plasma`: a plasma glob splashing (it leaves a pool, if it didn't land in water); `fire`: a thermobaric fireball. */
-  | { type: 'explosion'; x: number; y: number; radius: number; plasma?: boolean; fire?: boolean }
+  /**
+   * A unit's ECM (at x0, y0) broke a player missile's lock (at x, y); `own`: the Behemoth's ECM
+   * suite (its radome at x0, y0) broke an enemy missile's.
+   */
+  | { type: 'jammed'; x0: number; y0: number; x: number; y: number; own?: true }
+  /**
+   * `plasma`: a plasma glob splashing (it leaves a pool, if it didn't land in water); `fire`: a
+   * thermobaric fireball; `huge`: the BFR's blast (`ShellSpec.hitsOwn`), with a spectacle and sound of its own.
+   */
+  | { type: 'explosion'; x: number; y: number; radius: number; plasma?: boolean; fire?: boolean; huge?: true }
+  /** A round that burns on its mount before it leaves (`ShellSpec.ignition`, the BFR) lit in `slot` at (x, y); it leaves in `time` s. */
+  | { type: 'ignition'; weapon: WeaponId; slot: string; x: number; y: number; time: number }
   /**
    * A laser fired: drawn from (x0, y0) to where it stopped; `hit` = it struck a unit, cover, or
    * mine. `slot`: the player hardpoint that fired it (the renderer pins the beam to its barrel).

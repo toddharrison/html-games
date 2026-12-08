@@ -1,6 +1,6 @@
 import { ADDONS, trailerOf, type AddonDef, type AddonId, type TrailerAddon } from '../content/addons';
 import { ARMOR_ARCS, type ArmorArc, type ChassisDef, type CoreComponent, type HardpointSlotDef, type TurretDef } from '../content/chassis';
-import { moduleLoads, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
+import { moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef, type ModuleId } from '../content/trailer';
 import { NO_UPGRADES, type Upgrades } from '../content/upgrades';
 import { DEGRADE, DETONATION, FIRE_CONTROL, MAGAZINE, MASS, MOVEMENT, RAM, TRAILER, WADING } from '../content/tuning';
 import { defaultBinding, shellsOf, WEAPONS, withShell, type Binding, type ShellType, type StrikeFocus, type WeaponDef } from '../content/weapons';
@@ -39,6 +39,11 @@ export interface HardpointState {
    * `targets` are the units its missiles are shared out over, in turn.
    */
   salvo: { left: number; timer: number; targetId: number | null; x: number; y: number; targets?: number[] } | null;
+  /**
+   * A round burning on its mount before it leaves (`ShellSpec.ignition`, the BFR): seconds left, and
+   * the point it's going to. Battle only, never saved; missing or null = nothing lit.
+   */
+  ignition?: { left: number; x: number; y: number } | null;
   /** What fires it (SPEC §5.2): set at the depot; meaningless for an empty slot. See `firingBinding`. */
   binding: Binding;
   /**
@@ -79,6 +84,13 @@ export interface BayState {
   loads: number;
   /** Drone bays: tread HP its drones can still patch this battle. */
   pool: number;
+  /** Hunter bays: magazines left in its store (a depot refills them); 0 for other modules. */
+  magazines: number;
+  /**
+   * Hunter bays, in battle: the guns of the drones docked in it, one entry each (bursts left in its
+   * magazine, seconds until a fresh one is loaded). Made on the first step; never saved.
+   */
+  rack?: { bursts: number; wait: number }[];
   /** Bunkers: a load on its way to a weapon that ran dry (slot id, seconds left). */
   feeding: { slot: string; timer: number } | null;
 }
@@ -375,7 +387,7 @@ function createTrailer(b: BehemothState, def: TrailerAddon, frame: Integrity, ba
       const m = TRAILER_MODULES[id];
       // A pod's integrity is its hardpoint's.
       const pod = b.hardpoints.find((h) => h.slot.id === bayId(i));
-      return { def: m, integrity: pod?.integrity ?? full(m.hp), loads: moduleLoads(m) ?? 0, pool: m.kind === 'drones' ? m.pool : 0, feeding: null };
+      return { def: m, integrity: pod?.integrity ?? full(m.hp), loads: moduleLoads(m) ?? 0, pool: m.kind === 'drones' ? m.pool : 0, magazines: moduleMagazines(m) ?? 0, feeding: null };
     }),
     status: 'hitched',
     jettisonHeld: 0,
@@ -824,7 +836,7 @@ export function loadShell(h: HardpointState, shell: ShellType | null): void {
  */
 export function allowedBindings(weapon: WeaponDef, slot: HardpointSlotDef): Binding[] {
   const auto = weapon.projectile.kind === 'intercept';
-  const trigger = weapon.size === 'L' || slot.ring !== undefined;
+  const trigger = weapon.size === 'L' || slot.ring !== undefined || weapon.triggerOnly === true;
   if (auto && trigger) return [];
   if (auto) return ['auto'];
   return trigger ? ['lmb', 'rmb', 'space'] : ['lmb', 'rmb', 'space', 'auto'];

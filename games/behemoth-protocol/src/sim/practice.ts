@@ -6,7 +6,7 @@ import { DEPOT } from '../content/tuning';
 import { TRAILER_MODULES, type ModuleId } from '../content/trailer';
 import { GRADES, trackMax, TRACKS, type TrackId, type Upgrades } from '../content/upgrades';
 import { SHELL_TYPES, shellsOf, WEAPONS, type ShellType, type WeaponId } from '../content/weapons';
-import { createBehemoth } from './behemoth';
+import { bayIndex, createBehemoth } from './behemoth';
 import { newRun, snapshotBehemoth, type BehemothSnapshot, type RunState } from './run';
 
 /**
@@ -96,8 +96,16 @@ function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readon
   return u;
 }
 
-/** Wears the Behemoth down to these shares of what it has (0–100 each); `armor` is every arc, `ammo` every munitions weapon. */
-export function applyWear(b: BehemothSnapshot, wear: Partial<Record<'treads' | 'sensors' | 'fireControl' | 'magazine' | 'reactor' | 'armor' | 'ammo' | 'outerTreads', number>>): void {
+/**
+ * Wears the Behemoth down to these shares of what it has (0–100 each); `armor` is every arc, `ammo`
+ * every munitions weapon, `weapons` every weapon on the hull, `addons` every add-on with integrity
+ * of its own but the tread sets and the trailer, `trailer` the trailer's frame and armor, and
+ * `modules` every trailer module (a pod's hardpoint).
+ */
+export function applyWear(
+  b: BehemothSnapshot,
+  wear: Partial<Record<'treads' | 'sensors' | 'fireControl' | 'magazine' | 'reactor' | 'armor' | 'ammo' | 'outerTreads' | 'weapons' | 'addons' | 'trailer' | 'modules', number>>,
+): void {
   const k = (part: keyof typeof wear) => (wear[part] ?? 100) / 100;
   b.treads *= k('treads');
   b.sensors *= k('sensors');
@@ -107,4 +115,13 @@ export function applyWear(b: BehemothSnapshot, wear: Partial<Record<'treads' | '
   for (const arc of ARMOR_ARCS) b.armor[arc] *= k('armor');
   for (const h of b.hardpoints) if (h.ammo !== null) h.ammo = Math.floor(h.ammo * k('ammo'));
   for (const a of b.addons) if (a.id === 'outerTreads' && a.hp !== null) a.hp *= k('outerTreads');
+  for (const h of b.hardpoints) if (h.weapon) h.hp *= k(bayIndex(h.slot) === null ? 'weapons' : 'modules');
+  for (const a of b.addons) {
+    const kind = ADDONS[a.id].kind;
+    if (a.hp !== null) a.hp *= kind === 'trailer' ? k('trailer') : kind === 'treads' ? 1 : k('addons');
+  }
+  if (b.trailer) {
+    b.trailer.armor *= k('trailer');
+    for (const bay of b.trailer.bays) if (bay?.hp != null) bay.hp *= k('modules');
+  }
 }

@@ -29,8 +29,15 @@ export class TrailerView {
   private treadDist = 0;
   private last: { x: number; y: number } | null = null;
   private lastHeading = 0;
+  /** Where it was last drawn, and its bays' places on it (for what's pinned to a bay: a rocket lighting). */
+  private drawn: Pose | null = null;
+  private readonly bayOffsets: readonly { x: number; y: number }[];
 
-  constructor(scene: Phaser.Scene, t: TrailerState) {
+  constructor(
+    private readonly scene: Phaser.Scene,
+    t: TrailerState,
+  ) {
+    this.bayOffsets = t.def.bays;
     const art = trailerArt(t.def);
     this.treads = [-1, 1].map((side) => scene.add.sprite(0, side * TR.treadOffset, art.tread, 0).setFlipY(side > 0));
     this.body = scene.add.image(0, 0, art.body);
@@ -89,6 +96,7 @@ export class TrailerView {
     const jolt = this.shake > 0 ? (Math.random() < 0.5 ? -1 : 1) : 0;
     this.root.setPosition(viewX(at.x, at.y) + jolt, viewY(at.x)).setRotation(viewAngle(at.heading));
     this.lastHeading = at.heading;
+    this.drawn = at;
     if (!mine) this.reachBar(b, t, at, ip);
 
     // Tread links roll with the ground covered.
@@ -101,7 +109,9 @@ export class TrailerView {
       const img = this.modules[i];
       if (!img || !bay) return;
       const key = `tr_${bay.def.id}`;
-      const want = bay.integrity.hp > 0 || this.mineId !== null ? key : `${key}_stub`;
+      // A pod drawn with its rounds (the BFR cradle) has an `_empty` look once they're all gone.
+      const spent = bay.def.kind === 'pod' && b.hardpoints.find((h) => h.slot.id === `bay${i}`)?.ammo === 0 && this.scene.textures.exists(`${key}_empty`);
+      const want = bay.integrity.hp > 0 || this.mineId !== null ? (spent ? `${key}_empty` : key) : `${key}_stub`;
       if (img.texture.key !== want) img.setTexture(want);
     });
 
@@ -141,6 +151,16 @@ export class TrailerView {
       .setPosition(root + lx / 2, ly / 2)
       .setRotation(Math.atan2(ly, lx))
       .setScale(reach / TR.bar.w, 1);
+  }
+
+  /** Sim position of bay `i` as it was last drawn; null before it's drawn or once it's gone. */
+  bayAt(i: number): { x: number; y: number } | null {
+    const at = this.drawn;
+    const o = this.bayOffsets[i];
+    if (!at || !o || this.gone) return null;
+    const c = Math.cos(at.heading);
+    const s = Math.sin(at.heading);
+    return { x: at.x + o.x * c - o.y * s, y: at.y + o.x * s + o.y * c };
   }
 
   /** The heading it was last drawn at (sim radians), for the wreck decal. */

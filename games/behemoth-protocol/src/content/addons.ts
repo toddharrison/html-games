@@ -11,6 +11,8 @@ import type { ArmorArc } from './chassis';
  *   on the main turret;
  * - **blowout panels** are hinged plates over the magazine: a cook-off vents up through them
  *   instead of into the hull, blowing them off (fire never touches them);
+ * - an **ECM suite** is a radome on the deck that throws enemy missiles homing on the Behemoth off
+ *   their lock (SPEC §5.5); like the panels, fire never picks it;
  * - a **trailer** is towed behind the hull: its own armor, frame, and module bays
  *   (content/trailer.ts). Its integrity is the frame's. They come in three sizes (two, three, and
  *   four bays); a Behemoth tows one, and a bigger one bought at a depot takes over the modules of
@@ -30,7 +32,8 @@ export type AddonId =
   | 'blowoutPanels'
   | 'trailer'
   | 'heavyTrailer'
-  | 'superTrailer';
+  | 'superTrailer'
+  | 'ecmSuite';
 
 interface AddonBase {
   id: AddonId;
@@ -68,6 +71,23 @@ export interface PlowAddon extends AddonBase {
 export interface PanelsAddon extends AddonBase {
   kind: 'panels';
   hp: number;
+}
+
+/**
+ * An ECM suite (SPEC §5.5, §15 "Combat drones and ECM (Dec 7)"): while it's on, each enemy missile
+ * homing on the Behemoth is tested once as it comes within `reach` of the hull, and `chance` of them
+ * lose their lock and fly on to a spot `scatter` from the hull's middle, off to a side. It draws
+ * `power` a second all the time it's on; off with auto group 2 or a dry capacitor. Its integrity
+ * repairs at a depot like the blowout panels'; incoming fire doesn't pick it. The battle side reads
+ * the numbers past `hp`.
+ */
+export interface EcmAddon extends AddonBase {
+  kind: 'ecm';
+  hp: number;
+  power: number;
+  reach: number;
+  chance: number;
+  scatter: { min: number; max: number };
 }
 
 export interface TreadAddon extends AddonBase {
@@ -112,7 +132,7 @@ export interface TrailerAddon extends AddonBase {
   blast: { radius: number; damage: number };
 }
 
-export type AddonDef = PlowAddon | PanelsAddon | TreadAddon | MountAddon | TrailerAddon;
+export type AddonDef = PlowAddon | PanelsAddon | EcmAddon | TreadAddon | MountAddon | TrailerAddon;
 
 export const ADDONS: Record<AddonId, AddonDef> = {
   ramPlow: {
@@ -238,6 +258,19 @@ export const ADDONS: Record<AddonId, AddonDef> = {
     ],
     exposure: { frame: 2, module: 1.5 },
     blast: { radius: 44, damage: 70 },
+  },
+  ecmSuite: {
+    id: 'ecmSuite',
+    kind: 'ecm',
+    name: 'ECM suite',
+    short: 'ECM',
+    blurb: 'A radome that talks guided missiles out of their lock.',
+    mass: 10,
+    hp: 30,
+    power: 1,
+    reach: 110,
+    chance: 0.75,
+    scatter: { min: 45, max: 90 },
   },
 };
 

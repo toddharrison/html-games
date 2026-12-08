@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ARMOR_ARCS, type ArmorArc } from '../content/chassis';
 import type { WeaponId } from '../content/weapons';
 import { addonOf, fraction, hitched, mountPosition, mountWorldAngle, treadIntegrity, type BehemothState, type HardpointState } from '../sim/behemoth';
+import { ecmSwitchedOn } from '../sim/ecm';
 import type { Arc } from '../sim/events';
 import type { Pose } from './interp';
 import { BH, MOUNT_ART, THROWN, TURRET_ART, TURRET_BARREL } from './placeholder';
@@ -135,6 +136,8 @@ export class BehemothView {
   private readonly plow: Phaser.GameObjects.Image | null;
   /** Blowout panels, if fitted: plates that blow off when the magazine cooks off. */
   private readonly panels: Phaser.GameObjects.Image[];
+  /** The ECM suite's radome, if fitted: its band lit while it works. */
+  private readonly radome: Phaser.GameObjects.Image | null;
   /** The tow hitch off the rear, shown while a trailer is in tow (it's dropped with a jettison). */
   private readonly hitch: Phaser.GameObjects.Image | null;
   private readonly hull: Phaser.GameObjects.Image;
@@ -202,6 +205,8 @@ export class BehemothView {
     this.plow = addonOf(b, 'ramPlow') ? scene.add.image(BH.plow.x, 0, 'bh_plow') : null;
     const panelsAt = addonOf(b, 'blowoutPanels') ? (b.chassis.addonMounts.blowoutPanels?.anchors ?? []) : [];
     this.panels = panelsAt.map((p) => scene.add.image(p.x, p.y, 'bh_panel'));
+    const radomeAt = addonOf(b, 'ecmSuite') ? b.chassis.addonMounts.ecmSuite?.anchors[0] : undefined;
+    this.radome = radomeAt ? scene.add.image(radomeAt.x, radomeAt.y, 'bh_radome') : null;
     // Its point (the pin) on the trailer's hitch; its base runs forward under the rear plate.
     const hitchAt = b.trailer ? b.chassis.addonMounts[b.trailer.def.id]?.hitch : undefined;
     this.hitch = hitchAt ? scene.add.image(hitchAt.x - 1, hitchAt.y, 'bh_hitch').setOrigin(0, 0.5).setVisible(hitched(b) !== null) : null;
@@ -280,6 +285,8 @@ export class BehemothView {
       ...(this.plow ? [this.plow] : []),
       ...this.panels,
       this.glow,
+      // Under the sponson housings, which overlap its collar.
+      ...(this.radome ? [this.radome] : []),
       ...housings,
       ...this.mounts.filter((m) => !m.onRing).flatMap((m) => (m.heat ? [m.img, m.heat] : [m.img])),
       // Main ring first: the dorsal ring is raised to fire over it, so it draws on top.
@@ -347,6 +354,10 @@ export class BehemothView {
     if (this.plow) retexture(this.plow, (addonOf(b, 'ramPlow')?.integrity?.hp ?? 0) > 0 ? 'bh_plow' : 'bh_plow_stub');
     const panelsOn = (addonOf(b, 'blowoutPanels')?.integrity?.hp ?? 0) > 0;
     for (const p of this.panels) retexture(p, panelsOn ? 'bh_panel' : 'bh_panel_open');
+    if (this.radome) {
+      const intact = (addonOf(b, 'ecmSuite')?.integrity?.hp ?? 0) > 0;
+      retexture(this.radome, !intact ? 'bh_radome_stub' : ecmSwitchedOn(b) && b.power.stored > 0 ? 'bh_radome' : 'bh_radome_off');
+    }
     this.hitch?.setVisible(hitched(b) !== null);
     for (const m of this.mounts) {
       const h = b.hardpoints[m.index]!;
@@ -421,6 +432,15 @@ export class BehemothView {
     const sputter = (fraction(b.reactor) < 0.3 || charge < 0.1) && Math.random() < 0.15;
     if (fuse !== null) this.glow.setScale(1.5 + Math.random()).setAlpha(1);
     else this.glow.setScale(1).setAlpha(sputter ? 0.2 : 0.35 + 0.35 * charge + 0.15 * Math.sin(time * 2.5));
+  }
+
+  /** Sim position of the ECM radome as last drawn (its tell comes off it); null without one. */
+  radomeAt(): { x: number; y: number } | null {
+    if (!this.radome || !this.drawn) return null;
+    const { at } = this.drawn;
+    const c = Math.cos(at.heading);
+    const s = Math.sin(at.heading);
+    return { x: at.x + this.radome.x * c - this.radome.y * s, y: at.y + this.radome.x * s + this.radome.y * c };
   }
 
   /**

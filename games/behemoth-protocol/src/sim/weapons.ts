@@ -30,6 +30,7 @@ import { shootFlame } from './fire';
 import { shootRail } from './rail';
 import { shootArc } from './arc';
 import { TIMER_SLACK } from './loop';
+import type { Rng } from './rng';
 
 /**
  * Weapon firing (SPEC §5.2, §6): spawns projectiles from mounts. Projectile flight lives in
@@ -54,6 +55,8 @@ export interface SpawnOptions {
   shelter?: { col: number; row: number };
   /** Muzzle speed in place of the round's own (area fire sets it so a round lands on time). */
   speed?: number;
+  /** The stream its spread is drawn from (default the battle's own): a drone's gun has its own. */
+  rng?: Rng;
 }
 
 /**
@@ -77,7 +80,7 @@ export function spawnProjectile(w: World, owner: Owner, weapon: WeaponDef, x: nu
 function spawnRound(w: World, owner: Owner, weapon: WeaponDef, x: number, y: number, angle: number, opts: SpawnOptions): Projectile {
   const spec = roundSpec(weapon);
   const spread = spec.spread * (opts.spreadMul ?? 1);
-  const a = angle + w.rng.range(-spread, spread);
+  const a = angle + (opts.rng ?? w.rng).range(-spread, spread);
   const speed = opts.speed ?? spec.speed;
   const p: Projectile = {
     id: allocId(w),
@@ -146,8 +149,11 @@ export function stepWeapons(w: World, cmd: PlayerCommand, dt: number): void {
     h.cooldown = Math.max(0, h.cooldown - dt);
     // A pod works only while its trailer is still in tow.
     const attached = h.slot.position !== 'trailer' || hitched(b) !== null;
-    if (!h.weapon || !armed || h.integrity.hp <= 0 || !attached) h.salvo = null;
-    else live.push(h);
+    if (!h.weapon || !armed || h.integrity.hp <= 0 || !attached) {
+      // A salvo stops; a rocket burning on its cradle goes out, still aboard.
+      h.salvo = null;
+      h.ignition = null;
+    } else live.push(h);
   }
 
   // L guns sharing a trigger ripple instead of firing together (SPEC §5.2).
@@ -270,8 +276,45 @@ function stepAimedWeapon(w: World, h: HardpointState, weapon: WeaponDef, cmd: Pl
   // A round launched straight up needs no barrel lined up.
   const spec = shotSpec(weapon);
   const vertical = spec.kind === 'shell' && spec.vertical === true;
+  if (spec.kind === 'shell' && spec.ignition !== undefined) {
+    stepIgnition(w, h, weapon, spec, trigger ? cmd : null, dt);
+    return;
+  }
   if (!trigger || !ready(b, h, weapon) || (!turret && !onTarget && !vertical)) return;
   fireAimed(w, h, weapon, cmd);
+}
+
+/** Light a round that burns before it leaves (`stepIgnition`), aimed at (x, y), held to its range from the mount. */
+export function light(w: World, h: HardpointState, weapon: WeaponDef, spec: ShellSpec, x: number, y: number): void {
+  const p = mountPosition(w.behemoth, h);
+  const d = dist(p.x, p.y, x, y);
+  const k = clamp(d, spec.minRange, spec.maxRange) / Math.max(1e-6, d);
+  h.ignition = { left: spec.ignition ?? 0, x: p.x + (x - p.x) * k, y: p.y + (y - p.y) * k };
+  w.events.push({ type: 'ignition', weapon: weapon.id, slot: h.slot.id, x: p.x, y: p.y, time: spec.ignition ?? 0 });
+}
+
+/**
+ * A round that burns on its mount before it leaves (SPEC §6 BFR, `ShellSpec.ignition`): the trigger
+ * lights it and fixes where it's going (the cursor, its distance from the mount held to the round's
+ * range); while it burns, the trigger does nothing more. When the time is up it's launched from
+ * wherever the mount is then, at the speed that brings it down on that point `flight` s later, and
+ * the round is spent.
+ */
+function stepIgnition(w: World, h: HardpointState, weapon: WeaponDef, spec: ShellSpec, cmd: PlayerCommand | null, dt: number): void {
+  const b = w.behemoth;
+  const p = mountPosition(b, h);
+  if (!h.ignition) {
+    if (cmd && ready(b, h, weapon)) light(w, h, weapon, spec, cmd.aimX, cmd.aimY);
+    return;
+  }
+  h.ignition.left -= dt;
+  if (h.ignition.left > TIMER_SLACK) return;
+  const { x, y } = h.ignition;
+  h.ignition = null;
+  const fuse = Math.max(1, dist(p.x, p.y, x, y));
+  const speed = spec.flight !== undefined ? fuse / spec.flight : spec.speed;
+  spawnProjectile(w, 'player', weapon, p.x, p.y, Math.atan2(y - p.y, x - p.x), { fuse, speed, spreadMul: spreadScale(h), slot: h.slot.id });
+  spend(b, h, weapon);
 }
 
 /**
@@ -544,7 +587,8 @@ export function stepEnemyPointDefense(w: World, dt: number): void {
     let target: Projectile | null = null;
     let best = Infinity;
     for (const q of w.projectiles) {
-      if (!q.alive || q.owner !== 'player' || (q.kind !== 'shell' && q.kind !== 'missile')) continue;
+      // A round too big to stop (the BFR) it lets be.
+      if (!q.alive || q.owner !== 'player' || (q.kind !== 'shell' && q.kind !== 'missile') || unstoppable(q)) continue;
       const dx = e.x - q.x;
       const dy = e.y - q.y;
       const d = Math.hypot(dx, dy);
@@ -569,6 +613,20 @@ export function stepEnemyPointDefense(w: World, dt: number): void {
   }
 }
 
+/**
+ * An enemy round the Behemoth's point defense (its mounts and its sentinels) can take on: a shell or
+ * a missile in flight. Bullets are too small and quick; a railway gun's shell is too big to stop
+ * (SPEC §T7).
+ */
+export function stoppable(q: Projectile): boolean {
+  return q.alive && q.owner === 'enemy' && q.kind !== 'bullet' && !unstoppable(q);
+}
+
+/** Too big for any point defense to stop (`ShellSpec.unstoppable`: a railway gun's shell, the BFR). */
+function unstoppable(q: Projectile): boolean {
+  return q.weapon.projectile.kind === 'shell' && q.weapon.projectile.unstoppable === true;
+}
+
 function stepPointDefense(w: World, h: HardpointState, weapon: WeaponDef, spec: InterceptSpec, dt: number): void {
   const b = w.behemoth;
   const p = mountPosition(b, h);
@@ -577,8 +635,7 @@ function stepPointDefense(w: World, h: HardpointState, weapon: WeaponDef, spec: 
   let target: Projectile | null = null;
   let bestScore = Infinity;
   for (const q of w.projectiles) {
-    // A railway gun's shell is too big to stop (SPEC §T7).
-    if (!q.alive || q.owner !== 'enemy' || q.kind === 'bullet' || (q.weapon.projectile.kind === 'shell' && q.weapon.projectile.unstoppable)) continue;
+    if (!stoppable(q)) continue;
     const d = Math.hypot(q.x - p.x, q.y - p.y);
     // Only rounds still closing on the Behemoth.
     if (d > reach || (b.x - q.x) * q.vx + (b.y - q.y) * q.vy <= 0) continue;

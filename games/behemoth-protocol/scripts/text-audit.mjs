@@ -112,6 +112,9 @@ const PRELUDE = `
 /** A Behemoth with every add-on, a full trailer, and a gun on every mount: the most parts and rows. */
 const FULL = 'addons=all&trailer=missilePod,droneBay&weapons=sponsonL:autocannon,sponsonR:rotaryGun,flankL:pulseLaser,flankR:flamethrower';
 
+/** Every add-on and the four-bay trailer holding the Dec 7 modules, so their panels and the profile's labels are checked. */
+const NEW_PARTS = 'addons=all&trailer=sentinelBay,hunterBay,bfrCradle,missileErector&grades=reactor:2,fireControl:2';
+
 /** The depot with everything in the game for sale, and every part and stock item selected in turn. */
 const DEPOT_STAGE = `
   const { DEPOT_WEAPONS, DEPOT_ADDONS, DEPOT_MODULES, DEPOT_GRADES } = await load('/src/content/depot.ts');
@@ -259,6 +262,7 @@ const visits = [
   ...['convoy', 'orders', 'hulk', 'dump', 'drop', 'scavengers', 'workshop', 'relay', 'deserters', 'vault'].map((id) => ({ name: `event ${id}`, path: `/?seed=3&event=${id}`, stage: EVENT_STAGE })),
   { name: 'depot stock hull', path: '/?seed=3&depot=3', stage: DEPOT_STAGE },
   { name: 'depot full hull', path: `/?seed=5&depot=6&${FULL}&grades=reactor:2,fireControl:2&mods=turret.traverse:2,reactor.capacitor:1`, stage: DEPOT_STAGE },
+  { name: 'depot new parts', path: `/?seed=5&depot=6&${NEW_PARTS}`, stage: DEPOT_STAGE },
   ...['won', 'failed', 'destroyed'].map((o) => ({ name: `summary ${o}`, path: `/?seed=3&summary=${o}&sectors=5`, stage: SUMMARY_STAGE })),
   { name: 'battle stock hull', path: '/?seed=3', stage: BATTLE_STAGE },
   ...['breach', 'chase', 'intercept', 'gauntlet'].map((mode) => ({

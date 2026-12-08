@@ -64,7 +64,7 @@ At the user's request (improve the sound effects the way the music was; then ste
 - Found while looking into crackle on a slow Mac (TODO "Known bugs"): a small cost, not the cause. The cause is the sound's peaks (`npm run bench:sound`, its "busiest 0.1 s" column).
 
 ## A larger output buffer
-`M3` · `uncommitted` · `playtest: approved` (the user, Dec 7: "it sounds fine"; the slow Mac not yet heard from) · SPEC §11.4
+`M3` · `8de057d` · `playtest: approved` (the user, Dec 7: "it sounds fine"; the slow Mac not yet heard from) · SPEC §11.4
 - The game makes its own `AudioContext` and hands it to Phaser (`audio: { context }` in `main.ts`; `audio/context.ts`), asking for `latencyHint: 'playback'` (`DEFAULT_LATENCY`). Phaser's own was made with the default, `interactive`: the smallest buffer the device allows, with no room for the sound's busy moments (a skirmish's busiest 0.1 s costs about three times its average, `npm run bench:sound`). On a friend's old Intel Mac those moments overran it and the sound crackled and broke up (Dec 7, 2026). In Chrome `playback` is about 20 ms of buffer (headless: base latency 21 ms), at the price of that much more delay before a sound is heard. Safari ignores the hint. Nothing in what is played changed.
 - `?latency=interactive|balanced|playback` picks another to compare (the builder's Music section); the debug overlay's `AUDIO` line (`BattleAudio.latencyStatus`, `latencyLine`) shows what was asked for and what the browser gave: its base and output latency and sample rate.
 - Phaser unlocks a given context on the first click as it does its own, and leaves it open when the game is destroyed.

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { RESOLUTION, renderScale } from './config';
+import { latencyFromUrl, RESOLUTION, renderScale } from './config';
+import { makeAudioContext } from './audio/context';
 import { BootScene } from './scenes/BootScene';
 import { DepotScene } from './scenes/DepotScene';
 import { MapScene } from './scenes/MapScene';
@@ -15,6 +16,8 @@ import { exposeTextAudit } from './dev/textAudit';
 const dev = devEnabled() ? new DevConsole() : null;
 
 const rs = renderScale(RESOLUTION);
+// Our own context, so the output buffer is ours to choose (audio/context.ts); Phaser unlocks it on the first click as it would its own.
+const context = makeAudioContext(latencyFromUrl());
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
@@ -27,6 +30,7 @@ const game = new Phaser.Game({
     mode: Phaser.Scale.NONE,
     zoom: rs.cssZoom,
   },
+  ...(context ? { audio: { context } } : {}),
   scene: [BootScene, TitleScene, MapScene, TopDownBattleScene, DepotScene, EventScene, SummaryScene, DemoBattleScene, TerrainPreviewScene],
 });
 dev?.attach(game);

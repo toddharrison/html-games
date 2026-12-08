@@ -11,7 +11,8 @@ import { BAND } from './music/orchestra';
 import { PaceGauge } from './music/pace';
 import type { VoiceId } from './music/score';
 import { PIECES } from './music/scores';
-import { heatFromUrl, musicFromUrl } from '../config';
+import { heatFromUrl, latencyFromUrl, musicFromUrl } from '../config';
+import { latencyLine } from './context';
 import { random } from './random';
 import { Synth } from './synth';
 
@@ -141,6 +142,11 @@ export class BattleAudio {
   pickup(amount: number): void {
     if (this.dead) return;
     this.sound([{ sound: 'pickup', size: Math.min(1, 0.4 + amount / 30) }]);
+  }
+
+  /** The output's latency for the debug overlay: what was asked for, and what the browser gave. */
+  latencyStatus(): string {
+    return latencyLine(this.synth.ctx, latencyFromUrl());
   }
 
   /** The music's state for the debug overlay. */

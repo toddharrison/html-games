@@ -59,6 +59,13 @@ At the user's request (improve the sound effects the way the music was; then ste
 - **Hall reverb cached:** `hall()` (`audio/music/engine.ts`) is made once per audio context (a `WeakMap`, like `synth.ts`'s `bank()`) instead of every battle (~250k random samples per channel at each battle start). Offline renders each have their own context, so they still build their own.
 
 ## The battle's sound let go whole when the battle ends
-`M3` · `uncommitted` · `playtest: n/a` · SPEC §11.4
+`M3` · `762df00` · `playtest: n/a` · SPEC §11.4
 - `Synth.destroy` disconnected only the master chain's input (`bus`), so every battle's limiter and trim (`master()` from `@html-games/sound`) stayed connected to Phaser's output for the rest of the session: one more compressor on the output per battle. It now disconnects the chain's `output` too, 400 ms after the fade, so nothing of a finished battle's graph stays connected.
 - Found while looking into crackle on a slow Mac (TODO "Known bugs"): a small cost, not the cause. The cause is the sound's peaks (`npm run bench:sound`, its "busiest 0.1 s" column).
+
+## A larger output buffer
+`M3` · `uncommitted` · `playtest: approved` (the user, Dec 7: "it sounds fine"; the slow Mac not yet heard from) · SPEC §11.4
+- The game makes its own `AudioContext` and hands it to Phaser (`audio: { context }` in `main.ts`; `audio/context.ts`), asking for `latencyHint: 'playback'` (`DEFAULT_LATENCY`). Phaser's own was made with the default, `interactive`: the smallest buffer the device allows, with no room for the sound's busy moments (a skirmish's busiest 0.1 s costs about three times its average, `npm run bench:sound`). On a friend's old Intel Mac those moments overran it and the sound crackled and broke up (Dec 7, 2026). In Chrome `playback` is about 20 ms of buffer (headless: base latency 21 ms), at the price of that much more delay before a sound is heard. Safari ignores the hint. Nothing in what is played changed.
+- `?latency=interactive|balanced|playback` picks another to compare (the builder's Music section); the debug overlay's `AUDIO` line (`BattleAudio.latencyStatus`, `latencyLine`) shows what was asked for and what the browser gave: its base and output latency and sample rate.
+- Phaser unlocks a given context on the first click as it does its own, and leaves it open when the game is destroyed.
+- **Gotcha:** a bigger buffer rides out a short peak, not a sustained one. If a slow machine still crackles, the sound itself has to cost less there (Behemoth TODO "Known bugs").

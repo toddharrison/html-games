@@ -37,6 +37,7 @@ import { ADDONS } from './content/addons';
 import { APPROACHES, type ApproachId } from './content/approaches';
 import { BIOMES, type BiomeId } from './content/biomes';
 import { PIECES } from './audio/music/scores';
+import { DEFAULT_LATENCY, LATENCIES, type Latency } from './audio/context';
 import { DIFFICULTIES, type DifficultyId } from './content/difficulties';
 import { DIRECTIVES, type DirectiveId } from './content/directives';
 import { CONDITIONS, type ConditionId } from './content/conditions';
@@ -334,6 +335,12 @@ export function musicFromUrl(p: URLSearchParams = params): BiomeId | 'off' | und
   if (m === 'off') return 'off';
   if (m && m in BIOMES) return m as BiomeId;
   return (Object.keys(PIECES) as BiomeId[]).find((b) => PIECES[b].id === m);
+}
+
+/** Playtest shortcut: the sound's output buffer (`?latency=interactive`; `balanced`, `playback`). Default `DEFAULT_LATENCY`. */
+export function latencyFromUrl(p: URLSearchParams = params): Latency {
+  const l = p.get('latency');
+  return (LATENCIES as readonly string[]).includes(l ?? '') ? (l as Latency) : DEFAULT_LATENCY;
 }
 
 /** Playtest shortcut: the music's heat held at this (`?heat=0.6`, 0 to 1). */

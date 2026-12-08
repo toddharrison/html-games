@@ -1,5 +1,5 @@
 // Assembles the GitHub Pages site: copies each game's build (games/<name>/dist)
-// to dist/<name>/ and writes a landing page listing every game.
+// to dist/<name>/ and writes a landing page listing every game, each with its version.
 // Run after `npm run build --workspaces` (the root `build` script does both).
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,14 +23,14 @@ for (const name of readdirSync(gamesDir).sort()) {
     throw new Error(`games/${name} has no build at games/${name}/dist; run its build first`);
   }
   cpSync(built, join(outDir, name), { recursive: true });
-  games.push({ slug: name, title: pkg.title ?? name, description: pkg.description ?? '' });
+  games.push({ slug: name, title: pkg.title ?? name, version: pkg.version ?? '', description: pkg.description ?? '' });
 }
 
 const cards = games
   .map(
     (g) => `      <li>
         <a href="./${escape(g.slug)}/" target="_blank" rel="noopener">
-          <span class="title">${escape(g.title)}</span>
+          <span class="head"><span class="title">${escape(g.title)}</span>${g.version ? `<span class="version">v${escape(g.version)}</span>` : ''}</span>
           <span class="desc">${escape(g.description)}</span>
         </a>
       </li>`,

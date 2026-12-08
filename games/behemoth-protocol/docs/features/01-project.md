@@ -75,6 +75,7 @@ Declared once in `src/params.ts` (`PARAM_DEFS`: key, builder group, label, help,
 | `?spawn=siegeTank:2,lightTank:1` | Units put on screen ahead when the battle starts (`devSpawn` `near`), objective units too |
 | `?weapons=prow:-` | `-` empties a slot |
 | `?music=arctic\|whiteout\|off` | The battle's piece: a biome's (by biome or piece id), or none. Cosmetic |
+| `?latency=interactive\|balanced\|playback` | The sound's output buffer (`audio/context.ts`; default `playback`). Larger rides out the music's busy moments on a slow machine; smaller is heard sooner. The debug overlay's `AUDIO` line shows what the browser gave |
 | `?heat=0.6` | Holds the music's heat (0–1) to hear a level; the last stand is still full heat. Cosmetic |
 | `?god`, `?freeze`, `?nospawns`, `?debug`, `?speed=0.5` | The dev console's switches from the start of every battle (only with the console on: the dev server or `?dev`); the console's boxes start from them |
 | `?res=480\|576\|640` | Internal resolution (default 576×324) |

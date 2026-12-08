@@ -35,4 +35,4 @@ Create `games/<slug>/` with the scripts and fields above, run `npm install` at t
 ## Workflow
 - Leave changes **uncommitted** so the user can review diffs in VS Code. Commit only when asked.
 - **Version numbers are semantic, and change only at a release.** Each game's `package.json` `version` follows semver: **patch** for fixes, tuning, and polish; **minor** for new features or content (a mode, a unit, a weapon, a system); **major** for a change that breaks saves or remakes how the game plays. Before 1.0 a breaking change is a minor bump. **Don't bump it with ordinary work or commits.** Bump it once when getting ready to push a release (a push to `main` deploys): the largest kind of change since the last released version decides. Run `npm install` at the root so the lockfile follows.
-- When asked to commit while on `main`: create a branch, commit, then fast-forward merge to `main` and delete the branch if the user asks. Pushing to `main` deploys the public site.
+- When asked to commit while on `main`: create a branch, commit, then fast-forward merge to `main`. Once a branch is merged, delete it without asking. Pushing to `main` deploys the public site.

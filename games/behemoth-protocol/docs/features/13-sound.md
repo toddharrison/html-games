@@ -71,7 +71,7 @@ At the user's request (improve the sound effects the way the music was; then ste
 - **Gotcha:** a bigger buffer rides out a short peak, not a sustained one. If a slow machine still crackles, the sound itself has to cost less there (Behemoth TODO "Known bugs").
 
 ## BFR launch and blast
-`M3` · `uncommitted` · `playtest: pending` · SPEC §6, §11.4, §15 "The BFR and the railgun's wake (Dec 7)"
+`M3` · `704d12d` · `playtest: pending` · SPEC §6, §11.4, §15 "The BFR and the railgun's wake (Dec 7)"
 The BFR's own two sounds (FEATURES §5 "BFR cradle").
 - `bfrLaunch` (cued by the `ignition` event, at the cradle): the whole launch in one voice. Half a second of ignition (a crackle and a hiss building over a rumble), a crack at liftoff, then the motor's tearing roar: a first blast off the cradle and a second layer swelling as it climbs, falling away over about 2.5 s; ground shake under it. The `fire` event at liftoff still plays the missile's whoosh (`WEAPON_SOUNDS.bfr`, size 1.4). `LEVEL` 0.5.
 - `bfrBlast` (cued with `explosion` 1.5 when the `explosion` event is `huge`): the long roll on top of the ordinary blast, which keeps its music duck: a deep shock, the ground rolling for seconds (builds over 0.4 s, 6 s to silence), an air shock coming back 0.3 s later, a long rain of debris, and the column's roar. `LEVEL` 0.85, pitch spread 0.6 semitones, `MIN_GAP` 1 s for both.

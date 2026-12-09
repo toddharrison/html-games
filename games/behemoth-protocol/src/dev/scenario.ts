@@ -5,7 +5,7 @@ import { DEPOT } from '../content/tuning';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRACKS, trackMax, ARMOR_PARTS, type TrackId } from '../content/upgrades';
 import { SHELL_TYPES, shellsOf, WEAPONS, type WeaponId } from '../content/weapons';
-import { chassisFromUrl, loadoutFromUrl, WEAR_PARTS, type WearPart } from '../config';
+import { chassisFromUrl, loadoutFromUrl, WEAR_PARTS } from '../config';
 import { channelsOf, fits, loadOf, slotsOf, tracksOf, trailerDef } from '../sim/depot';
 import { practiceBehemoth, type PracticeLoadout } from '../sim/practice';
 import { CORE_COMPONENTS } from '../sim/upgrades';
@@ -57,10 +57,14 @@ export function addonsFor(p: URLSearchParams): AddonId[] {
   return (Object.keys(ADDONS) as AddonId[]).filter((id) => c.addonMounts[id] && !c.builtIn?.includes(id));
 }
 
-/** What `?wear=` can wear on the scenario's hull: the outboard treads only where it takes them. */
-export function wearPartsFor(p: URLSearchParams): WearPart[] {
+/**
+ * What `?wear=` can wear on the scenario's hull: the outboard treads only where it takes them, and
+ * after `treads`, each of its own drive sets after the first, by id.
+ */
+export function wearPartsFor(p: URLSearchParams): string[] {
   const c = CHASSIS[chassisFromUrl(p) ?? 'class2'];
-  return WEAR_PARTS.filter((part) => part !== 'outerTreads' || c.addonMounts.outerTreads);
+  const sets = c.drive.sets.slice(1).map((d) => d.id);
+  return WEAR_PARTS.filter((part) => part !== 'outerTreads' || c.addonMounts.outerTreads).flatMap((part) => (part === 'treads' ? [part, ...sets] : [part]));
 }
 
 /** Trailers, smallest first, with their bay counts. */

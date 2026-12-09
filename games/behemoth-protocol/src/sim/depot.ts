@@ -9,6 +9,7 @@ import {
   allowedBindings,
   bayId,
   bayIndex,
+  deckId,
   deckIndex,
   defaultBindingFor,
   fitModule,
@@ -72,12 +73,18 @@ export interface DepotState {
 }
 
 export type DepotAction =
-  /** Restore one core component or hardpoint (by slot id) to full integrity (treads partway, if that's all the salvage covers). */
+  /**
+   * Restore one core component or hardpoint (by slot id) to full integrity. One of the hull's own
+   * drive sets (`treads` included) repairs its whole area (`driveAreas`); the drive and the outboard
+   * treads go partway, if that's all the salvage covers.
+   */
   | { kind: 'repair'; component: CoreComponent | string }
   /** Re-plate all four armor zones (partway, if that's all the salvage covers). */
   | { kind: 'repairArmor' }
-  /** Refill a munitions weapon's ammo. */
+  /** Refill a munitions weapon's ammo (or, by its bay id, a bunker's loads, a drone bay's drones, a hunter bay's drones and magazines). */
   | { kind: 'rearm'; slot: string }
+  /** Every rearm there is to do (`spentIds`), in one action, for the sum of their prices. */
+  | { kind: 'rearmAll' }
   /** Install a weapon from the stock (replacing whatever is in the slot). */
   | { kind: 'install'; slot: string; stock: number }
   /** Take a weapon off, leaving the slot empty. Takes no action; pays back its resale value. */
@@ -106,7 +113,7 @@ export type DepotAction =
 
 /**
  * `salvage` is the net cost: negative when the action pays out (taking parts off). `partial` is
- * set when a tread or armor repair can't be paid for in full: the integrity points the salvage
+ * set when a drive or armor repair can't be paid for in full: the integrity points the salvage
  * left does buy (SPEC §8.2).
  */
 export type Quote = { ok: true; salvage: number; actions: number; partial?: number } | { ok: false; reason: string };
@@ -217,6 +224,29 @@ export function setDriveHp(s: BehemothSnapshot, i: number, hp: number): void {
   const drive = ownDrive(s).slice(1).map((d) => d.hp);
   drive[i - 1] = hp;
   s.drive = drive;
+}
+
+/** One of the depot's areas of the hull's own drive: its name for the screens, and its sets as `ownDrive` has them, with their index there. */
+export interface DriveArea {
+  name: string;
+  sets: { def: DriveSetDef; hp: number; index: number }[];
+}
+
+/** The areas the depot repairs the hull's own drive by (`DriveDef.areas`; one of every set when the hull names none). */
+export function driveAreas(s: BehemothSnapshot): DriveArea[] {
+  const drive = CHASSIS[s.chassis].drive;
+  const sets = ownDrive(s).map((d, index) => ({ ...d, index }));
+  return (drive.areas ?? [{ name: drive.noun, sets: drive.sets.map((d) => d.id) }]).map((a) => ({ name: a.name, sets: sets.filter((d) => a.sets.includes(d.def.id)) }));
+}
+
+/** The area an own drive set (by id) belongs to; null for anything else. */
+export function areaOf(s: BehemothSnapshot, id: string): DriveArea | null {
+  return driveAreas(s).find((a) => a.sets.some((d) => d.def.id === id)) ?? null;
+}
+
+/** Integrity points an area of the drive is missing, over its sets. */
+export function areaMissing(area: DriveArea): number {
+  return area.sets.reduce((sum, d) => sum + Math.max(0, d.def.hp - d.hp), 0);
 }
 
 /** The index in `ownDrive` of one of the chassis' own drive sets after the first, by id; null for anything else. */
@@ -438,6 +468,39 @@ export function magazinesMissing(bay: BaySnapshot): number {
   return full === null ? 0 : Math.max(0, full - (bay.magazines ?? full));
 }
 
+/** Everything with something to rearm, by slot or bay id (each a `rearm` of its own; `rearmAll` does them all). */
+export function spentIds(s: BehemothSnapshot): string[] {
+  const bays = [...(s.trailer?.bays.map((_, i) => bayId(i)) ?? []), ...(s.deck?.map((_, k) => deckId(k)) ?? [])];
+  return [...new Set([...s.hardpoints.map((h) => h.slot), ...bays])].filter((id) => (ammoMissing(s, id) ?? 0) > 0);
+}
+
+/** What rearming one thing costs (`slot` must have something missing: `ammoMissing` > 0). */
+function rearmPrice(s: BehemothSnapshot, slot: string): number {
+  const missing = ammoMissing(s, slot)!;
+  const bay = bayPart(s, slot);
+  if (bay && !hardpoint(s, slot)) {
+    // A bunker's loads or a drone bay's drones, and a hunter bay's magazines with its drones.
+    const price = DEPOT_MODULES[bay.module];
+    const mags = magazinesMissing(bay);
+    return DEPOT.rearmBase + Math.ceil((missing - mags) * (price.loadPrice ?? 0) + mags * (price.roundPrice ?? 0));
+  }
+  return DEPOT.rearmBase + Math.ceil(missing * roundPrice(hardpoint(s, slot)!.weapon!));
+}
+
+/** Refills one thing (by slot or bay id) on `s`, in place. */
+function rearm(s: BehemothSnapshot, slot: string): void {
+  const bay = bayPart(s, slot);
+  const full = bay && moduleLoads(bayModule(s, slot)!);
+  if (bay && full != null) {
+    bay.loads = full;
+    const magazines = moduleMagazines(TRAILER_MODULES[bay.module]);
+    if (magazines !== null) bay.magazines = magazines;
+    return;
+  }
+  const h = hardpoint(s, slot)!;
+  h.ammo = WEAPONS[h.weapon!].ammo ?? null;
+}
+
 /** Salvage per round when rearming a weapon (a pod's comes from its module). */
 function roundPrice(weapon: WeaponId): number {
   const sold = DEPOT_WEAPONS[weapon]?.roundPrice;
@@ -573,6 +636,15 @@ export function quote(run: RunState, action: DepotAction): Quote {
       break;
     }
     case 'repair': {
+      // One of the hull's own drive sets: its whole area, the flat fee once and the treads' rate over every set.
+      const area = areaOf(s, action.component);
+      if (area) {
+        const missing = areaMissing(area);
+        if (missing <= 0) return no('Undamaged');
+        salvage = DEPOT.repairBase + Math.ceil(missing * DEPOT.perHp.treads);
+        partialRate = DEPOT.perHp.treads;
+        break;
+      }
       const d = damageOf(s, action.component);
       if (!d) return no('No such part');
       const h = hardpoint(s, action.component);
@@ -580,19 +652,16 @@ export function quote(run: RunState, action: DepotAction): Quote {
       if (d.missing <= 0) return no('Undamaged');
       const addon = addonPart(s, action.component);
       const kind = addon && ADDONS[addon.id].kind;
-      // The chassis' other drive sets repair as the treads do.
-      const drive = action.component === 'treads' || kind === 'treads' || extraSet(s, action.component) !== null;
       const rate =
         h || bayPart(s, action.component)
           ? DEPOT.perHp.hardpoint
           : addon
             ? DEPOT.perHp[kind === 'treads' ? 'treads' : kind === 'trailer' ? 'frame' : kind === 'panels' || kind === 'ecm' ? kind : 'plow']
-            : drive
-              ? DEPOT.perHp.treads
-              : DEPOT.perHp[action.component as CoreComponent];
+            : DEPOT.perHp[action.component as CoreComponent];
       const destroyed = h !== undefined && h.hp <= 0;
       salvage = DEPOT.repairBase + Math.ceil(d.missing * rate) + (destroyed ? DEPOT.reactivate : 0);
-      if (drive) partialRate = rate;
+      // The outboard treads go partway, as the drive does.
+      if (kind === 'treads') partialRate = rate;
       break;
     }
     case 'repairArmor': {
@@ -606,15 +675,14 @@ export function quote(run: RunState, action: DepotAction): Quote {
       const missing = ammoMissing(s, action.slot);
       if (missing === null) return no('No ammo');
       if (missing <= 0) return no('Full');
-      const bay = bayPart(s, action.slot);
-      if (bay && !hardpoint(s, action.slot)) {
-        // A bunker's loads or a drone bay's drones, and a hunter bay's magazines with its drones.
-        const price = DEPOT_MODULES[bay.module];
-        const mags = magazinesMissing(bay);
-        salvage = DEPOT.rearmBase + Math.ceil((missing - mags) * (price.loadPrice ?? 0) + mags * (price.roundPrice ?? 0));
-        break;
-      }
-      salvage = DEPOT.rearmBase + Math.ceil(missing * roundPrice(hardpoint(s, action.slot)!.weapon!));
+      salvage = rearmPrice(s, action.slot);
+      break;
+    }
+    case 'rearmAll': {
+      // Each thing at its own price, fee and all: one action instead of one each.
+      const ids = spentIds(s);
+      if (ids.length === 0) return no('Full');
+      salvage = ids.reduce((sum, id) => sum + rearmPrice(s, id), 0);
       break;
     }
     case 'installGrade': {
@@ -650,7 +718,7 @@ export function quote(run: RunState, action: DepotAction): Quote {
   }
   if (depot.actions < 1) return no('No actions left');
   if (run.salvage < salvage) {
-    // Treads and armor can be patched partway with whatever salvage is left.
+    // The drive, the outboard treads, and armor can be patched partway with whatever salvage is left.
     const points = partialRate === null ? 0 : Math.floor((run.salvage - DEPOT.repairBase) / partialRate);
     if (points < 1) return no('Not enough salvage');
     return { ok: true, salvage: DEPOT.repairBase + Math.ceil(points * partialRate!), actions: 1, partial: points };
@@ -689,20 +757,20 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       break;
     }
     case 'repair': {
-      const set = extraSet(s, action.component);
-      if (set !== null) {
-        const d = ownDrive(s)[set]!;
-        setDriveHp(s, set, q.partial === undefined ? d.def.hp : Math.min(d.def.hp, d.hp + q.partial));
-      } else if (q.partial !== undefined) {
-        // Only tread sets repair partway.
-        if (action.component === 'treads') s.treads = Math.min(c.treadHp, s.treads + q.partial);
-        else {
-          const part = addonPart(s, action.component)!;
-          const def = addonDef(s, part.id);
-          if (def.kind !== 'mount') part.hp = Math.min(def.hp, (part.hp ?? 0) + q.partial);
+      const area = areaOf(s, action.component);
+      if (area) {
+        // Every set in the area; partway, each gets back the same share of what it's missing.
+        const missing = areaMissing(area);
+        for (const d of area.sets) {
+          const hp = q.partial === undefined ? d.def.hp : d.hp + (Math.max(0, d.def.hp - d.hp) * q.partial) / missing;
+          setDriveHp(s, d.index, Math.min(d.def.hp, hp));
         }
-      } else if (action.component === 'treads') s.treads = c.treadHp;
-      else if (action.component === 'sensors') s.sensors = c.sensorsHp;
+      } else if (q.partial !== undefined) {
+        // Only the outboard treads repair partway besides the drive.
+        const part = addonPart(s, action.component)!;
+        const def = addonDef(s, part.id);
+        if (def.kind !== 'mount') part.hp = Math.min(def.hp, (part.hp ?? 0) + q.partial);
+      } else if (action.component === 'sensors') s.sensors = c.sensorsHp;
       else if (action.component === 'fireControl') s.fireControl = c.fireControl.hp;
       else if (action.component === 'magazine') s.magazine = c.magazine.hp;
       else if (action.component === 'reactor') s.reactor = c.reactor.hp;
@@ -771,19 +839,12 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       if (t && s.trailer) s.trailer.armor = plate(s.trailer.armor, t.armor);
       break;
     }
-    case 'rearm': {
-      const bay = bayPart(s, action.slot);
-      const full = bay && moduleLoads(bayModule(s, action.slot)!);
-      if (bay && full != null) {
-        bay.loads = full;
-        const magazines = moduleMagazines(TRAILER_MODULES[bay.module]);
-        if (magazines !== null) bay.magazines = magazines;
-        break;
-      }
-      const h = hardpoint(s, action.slot)!;
-      h.ammo = WEAPONS[h.weapon!].ammo ?? null;
+    case 'rearm':
+      rearm(s, action.slot);
       break;
-    }
+    case 'rearmAll':
+      for (const id of spentIds(s)) rearm(s, id);
+      break;
     case 'install': {
       const item = depot.stock[action.stock]!;
       item.sold = true;

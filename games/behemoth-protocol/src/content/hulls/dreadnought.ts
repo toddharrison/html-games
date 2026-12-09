@@ -49,7 +49,16 @@ export const DREADNOUGHT: ChassisDef = {
   id: 'dreadnought',
   name: 'Dreadnought',
   blurb: 'Two turrets, broadside batteries, four tread sets: it flattens what it meets. Slow, turns wide, and a huge target.',
-  drive: { kind: 'treads', noun: 'Treads', sets: SETS },
+  // The depot repairs the fore pods together and the aft pods together: two actions for the drive.
+  drive: {
+    kind: 'treads',
+    noun: 'Treads',
+    sets: SETS,
+    areas: [
+      { name: 'Fore treads', sets: ['treads', 'treadsFR'] },
+      { name: 'Aft treads', sets: ['treadsAL', 'treadsAR'] },
+    ],
+  },
   // It flattens: a heavy tank or a small building costs it what a light tank costs a Class II.
   classAs: { medium: 'light' },
   // 64 × 40 → 90 × 56.

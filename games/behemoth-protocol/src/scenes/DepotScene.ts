@@ -18,6 +18,8 @@ import {
   addonDef,
   ammoMissing,
   applyAction,
+  areaMissing,
+  areaOf,
   armorMissing,
   bayModule,
   bayPart,
@@ -25,6 +27,7 @@ import {
   builtIn,
   channelsOf,
   damageOf,
+  driveAreas,
   fits,
   fittedChassis,
   loadOf,
@@ -33,6 +36,7 @@ import {
   onBoard,
   ownDrive,
   slotsOf,
+  spentIds,
   tracksOf,
   trailerDef,
   type DepotAction,
@@ -402,11 +406,30 @@ export class DepotScene extends Phaser.Scene {
     return this.button(x, y, w, label, right, q.ok, () => this.act(action), q.ok ? preview : undefined);
   }
 
-  /** A tread or armor repair the salvage only covers partway: say how far it gets. */
+  /**
+   * On the panel of anything that takes ammo (rounds, drones, or magazines): its own rearm (`label`)
+   * while it has something spent, and under it Rearm all, the whole machine's in one action, while
+   * anything else is spent too. Neither with nothing spent.
+   */
+  private rearmButtons(x: number, y: number, w: number, id: string, label: string): number {
+    const spent = spentIds(this.run.behemoth);
+    if (spent.includes(id)) y = this.actionButton(x, y, w, label, { kind: 'rearm', slot: id });
+    if (spent.some((other) => other !== id)) y = this.actionButton(x, y, w, 'Rearm all', { kind: 'rearmAll' });
+    return y;
+  }
+
+  /** A drive, outboard tread, or armor repair the salvage only covers partway: say how far it gets. */
   private partialLabel(label: string, action: DepotAction, points: number): string {
     if (action.kind === 'repairArmor') return `Re-plate ${Math.floor((points / armorMissing(this.run.behemoth)) * 100)}% of the damage`;
     if (action.kind !== 'repair') return label;
-    const d = damageOf(applyAction(this.run, action).behemoth, action.component);
+    // A drive area: how far its sets get, together.
+    const after = applyAction(this.run, action).behemoth;
+    const area = areaOf(after, action.component);
+    if (area) {
+      const max = area.sets.reduce((sum, d) => sum + d.def.hp, 0);
+      return `${label} to ${Math.floor((1 - areaMissing(area) / max) * 100)}%`;
+    }
+    const d = damageOf(after, action.component);
     return d ? `${label} to ${Math.floor((1 - d.missing / d.max) * 100)}%` : label;
   }
 
@@ -543,7 +566,7 @@ export class DepotScene extends Phaser.Scene {
       this.para(
         x,
         y,
-        `Each repair, rearm, install, add-on, or upgrade uses one of the ${DEPOT.actions} depot actions. A repair restores the part fully; ${CHASSIS[this.run.behemoth.chassis].drive.noun.toLowerCase()} and armor can be patched partway with what salvage is left. Parts sell for up to ${Math.round(DEPOT.resale * 100)}%. Every part can be upgraded up to ${DEPOT.maxModLevel} times; better core parts turn up for sale. An action you don't use is traded in for ${DEPOT.actionSalvage} salvage, here or when you roll out.`,
+        `Each repair, rearm, install, add-on, or upgrade uses one of the ${DEPOT.actions} depot actions. A repair restores the part fully; ${CHASSIS[this.run.behemoth.chassis].drive.noun.toLowerCase()} and armor can be patched partway with what salvage is left. Rearm all reloads everything spent in one action. Parts sell for up to ${Math.round(DEPOT.resale * 100)}%. Every part can be upgraded up to ${DEPOT.maxModLevel} times; better core parts turn up for sale. An action you don't use is traded in for ${DEPOT.actionSalvage} salvage, here or when you roll out.`,
       );
       return;
     }
@@ -670,12 +693,21 @@ export class DepotScene extends Phaser.Scene {
       y = this.para(x, y, name, PAL.hudText, 2, { scale: 2, width: w - gen.width - 2 * CHAR_W });
       y = this.para(x, y, CORE_INFO[comp][1], PAL.hudDim, 5);
       y = this.figures(x, y, coreStats(c, c, comp), 1);
-      const sets = comp === 'treads' ? ownDrive(s) : [];
-      if (sets.length > 1) {
-        // A hull with several drive sets of its own: each is hit and repaired on its own.
-        for (const set of sets) y = this.integrityLine(x, y, set.hp / set.def.hp, set.def.name);
-        y += 4;
-        for (const set of sets) y = this.actionButton(x, y, w, `Repair ${inline(set.def.name)}`, { kind: 'repair', component: set.def.id });
+      const areas = comp === 'treads' && ownDrive(s).length > 1 ? driveAreas(s) : [];
+      if (areas.length > 0) {
+        // A hull with several drive sets of its own: each set's integrity (under its area's name where
+        // there's more than one), and a repair an area.
+        for (const area of areas) {
+          if (areas.length > 1) {
+            this.text(x, y, area.name, PAL.hudText);
+            y += 9;
+          }
+          // Room for "Right fore skirt" and "Offline" side by side.
+          for (const set of area.sets) y = this.integrityLine(x, y, set.hp / set.def.hp, set.def.name, 100);
+          y += 2;
+          y = this.actionButton(x, y, w, `Repair ${area.name.toLowerCase()}`, { kind: 'repair', component: area.sets[0]!.def.id });
+          y += 2;
+        }
       } else {
         const d = damageOf(s, id)!;
         y = this.integrityLine(x, y, 1 - d.missing / d.max);
@@ -737,7 +769,7 @@ export class DepotScene extends Phaser.Scene {
       y = this.shellRow(x, y, w, slot, weapon);
       y += 4;
       y = this.actionButton(x, y, w, `Repair ${weapon.short.toLowerCase()}`, { kind: 'repair', component: id });
-      if (ammoMissing(s, id) !== null) y = this.actionButton(x, y, w, 'Rearm', { kind: 'rearm', slot: id });
+      if (ammoMissing(s, id) !== null) y = this.rearmButtons(x, y, w, id, 'Rearm');
       y = this.actionButton(x, y, w, 'Remove', { kind: 'remove', slot: id });
     } else {
       this.text(x, y, 'Empty', PAL.hudDim);
@@ -905,10 +937,8 @@ export class DepotScene extends Phaser.Scene {
       }
       y += 4;
       y = this.actionButton(x, y, w, `Repair ${def.short.toLowerCase()}`, { kind: 'repair', component: id });
-      if (ammoMissing(s, id) !== null) {
-        // A hunter bay's rearm replaces its drones and refills its magazines together.
-        y = this.actionButton(x, y, w, isDroneBay(def) && def.kind !== 'hunters' ? 'Replace drones' : 'Rearm', { kind: 'rearm', slot: id });
-      }
+      // A hunter bay's rearm replaces its drones and refills its magazines together.
+      if (ammoMissing(s, id) !== null) y = this.rearmButtons(x, y, w, id, isDroneBay(def) && def.kind !== 'hunters' ? 'Replace drones' : 'Rearm');
       y = this.actionButton(x, y, w, `Take out ${def.short.toLowerCase()}`, { kind: 'removeModule', bay: id });
     } else {
       y = this.para(x, y, 'Empty. A module for sale goes in here.', PAL.hudDim, 5);
@@ -939,9 +969,10 @@ export class DepotScene extends Phaser.Scene {
     return this.figures(x, y, addonStats(def, CHASSIS[this.run.behemoth.chassis]), 4);
   }
 
-  private integrityLine(x: number, y: number, f: number, label = 'Integrity'): number {
+  /** A part's integrity, its percent ending `right` along (further for a long label: a drive set's name). */
+  private integrityLine(x: number, y: number, f: number, label = 'Integrity', right = 80): number {
     this.text(x, y, label, PAL.hudDim);
-    this.text(x + 80, y, f > 0 ? `${Math.round(f * 100)}%` : 'Offline', integrityColor(f), { align: 'right' });
+    this.text(x + right, y, f > 0 ? `${Math.round(f * 100)}%` : 'Offline', integrityColor(f), { align: 'right' });
     return y + 8;
   }
 

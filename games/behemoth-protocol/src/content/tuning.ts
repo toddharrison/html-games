@@ -1287,7 +1287,7 @@ export const DEPOT = {
   perHp: { treads: 1.5, sensors: 1, fireControl: 1, reactor: 2, magazine: 1, armor: 0.5, hardpoint: 1, plow: 0.5, panels: 1, ecm: 1, frame: 0.75 },
   /** Extra charge for bringing a destroyed hardpoint back online. */
   reactivate: 20,
-  /** Rearm price: a flat fee plus each weapon's `roundPrice` per round. */
+  /** Rearm price: this fee for each thing rearmed, plus its rounds', loads', drones', or magazines' price. Rearm all is the sum of every spent thing's, in one action. */
   rearmBase: 10,
   /**
    * Share of a part's price paid back when it's taken off whole, scaled by the integrity it has

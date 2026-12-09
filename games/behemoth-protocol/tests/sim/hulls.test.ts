@@ -140,8 +140,9 @@ describe('a drive of several sets (legs and skirts run on the tread rules)', () 
     expect(restoreBehemoth(loaded.behemoth, 0, 0).drive.map((i) => i.hp)).toEqual([20, 20, 20]);
     const depot: RunState = { ...loaded, next: 'depot', depot: openDepot({ seed: 3, battle: 1 }, loaded.behemoth) };
     expect(damageOf(depot.behemoth, 'legL')).toEqual({ missing: 30, max: 50 });
+    // The hull names no areas: one repair puts every set right.
     const fixed = applyAction(depot, { kind: 'repair', component: 'legL' });
-    expect(ownDrive(fixed.behemoth).map((d) => d.hp)).toEqual([20, 20, 50, 20]);
+    expect(ownDrive(fixed.behemoth).map((d) => d.hp)).toEqual([50, 50, 50, 50]);
   });
 
   it("takes the treads' grade and Harden on every set", () => {

@@ -17,7 +17,7 @@ import { PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
 import { musicFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl } from '../../src/config';
 import { PARAM_DEFS, PRACTICE_KEYS, paramDef } from '../../src/params';
-import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, writeLoadout } from '../../src/dev/scenario';
+import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, wearPartsFor, writeLoadout } from '../../src/dev/scenario';
 import { applyWear, practiceBehemoth, practiceRun } from '../../src/sim/practice';
 import configSource from '../../src/config.ts?raw';
 
@@ -153,6 +153,41 @@ describe('the new params', () => {
     expect(b.addons.find((a) => a.id === 'outerTreads')!.hp).toBe(before.addons.find((a) => a.id === 'outerTreads')!.hp);
     expect(b.addons.find((a) => a.id === 'trailer')!.hp).toBeCloseTo(before.addons.find((a) => a.id === 'trailer')!.hp! / 2);
     expect(b.trailer!.armor).toBeCloseTo(before.trailer!.armor / 2);
+  });
+
+  it('wear reaches one drive set by its id, in place of treads for that set', () => {
+    const p = new URLSearchParams({ wear: 'treads:40,treadsAL:80,treadsAR:80,legFR:0,legXX:5' });
+    expect(wearFromUrl(p)).toEqual({ treads: 40, treadsAL: 80, treadsAR: 80, legFR: 0 });
+    // A Dreadnought with its fore and aft treads worn apart.
+    const d = practiceBehemoth(loadoutOf(new URLSearchParams({ chassis: 'dreadnought' })));
+    const full = d.treads;
+    applyWear(d, wearFromUrl(p));
+    expect([d.treads, ...d.drive!]).toEqual([full * 0.4, full * 0.4, full * 0.8, full * 0.8]);
+    // A Strider with one leg wrecked and the rest whole.
+    const s = practiceBehemoth(loadoutOf(new URLSearchParams({ chassis: 'strider' })));
+    const leg = s.treads;
+    applyWear(s, wearFromUrl(new URLSearchParams({ wear: 'legFR:0' })));
+    expect([s.treads, ...s.drive!]).toEqual([leg, 0, leg, leg]);
+    // The builder offers the chosen hull's sets after the treads.
+    expect(wearPartsFor(new URLSearchParams({ chassis: 'strider' })).slice(0, 4)).toEqual(['treads', 'legFR', 'legAL', 'legAR']);
+    expect(wearPartsFor(new URLSearchParams())).not.toContain('legFR');
+  });
+
+  it("wear's stores spend the bays' loads, drones, and hunter magazines, whole ones", () => {
+    const p = new URLSearchParams({ wear: 'stores:0' });
+    expect(wearFromUrl(p)).toEqual({ stores: 0 });
+    const b = practiceBehemoth(loadoutOf(new URLSearchParams({ chassis: 'carrier', trailer: 'ammoBunker,droneBay' })));
+    applyWear(b, wearFromUrl(p));
+    expect(b.trailer!.bays.map((bay) => bay!.loads)).toEqual([0, 0]);
+    expect(b.deck!.map((bay) => bay!.loads)).toEqual([0, 0, 0]);
+    expect(b.deck![2]!.magazines).toBe(0);
+    const half = practiceBehemoth(loadoutOf(new URLSearchParams({ chassis: 'carrier' })));
+    applyWear(half, { stores: 50 });
+    expect(half.deck!.map((bay) => bay!.loads)).toEqual([1, 1, 1]);
+    // Ammo is still the weapons' rounds alone.
+    const ammo = practiceBehemoth(loadoutOf(new URLSearchParams({ chassis: 'carrier' })));
+    applyWear(ammo, { ammo: 0 });
+    expect(ammo.deck!.map((bay) => bay!.loads)).toEqual([3, 3, 3]);
   });
 
   it('spawn: known units with whole counts', () => {

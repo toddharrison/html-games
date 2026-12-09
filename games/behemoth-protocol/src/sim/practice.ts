@@ -3,7 +3,7 @@ import { ARMOR_ARCS, CHASSIS, type ChassisId } from '../content/chassis';
 import { DEFAULT_DIFFICULTY, type DifficultyId } from '../content/difficulties';
 import type { DirectiveId } from '../content/directives';
 import { DEPOT } from '../content/tuning';
-import { TRAILER_MODULES, type ModuleId } from '../content/trailer';
+import { moduleMagazines, TRAILER_MODULES, type ModuleId } from '../content/trailer';
 import { GRADES, trackMax, TRACKS, type TrackId, type Upgrades } from '../content/upgrades';
 import { SHELL_TYPES, shellsOf, WEAPONS, type ShellType, type WeaponId } from '../content/weapons';
 import { bayIndex, createBehemoth, deckIndex } from './behemoth';
@@ -108,18 +108,17 @@ function practiceUpgrades(grades: Readonly<Record<string, string>>, mods: Readon
 
 /**
  * Wears the Behemoth down to these shares of what it has (0–100 each); `treads` is every one of the
- * chassis' own drive sets (legs, skirt sections), `armor` every arc, `ammo`
- * every munitions weapon, `weapons` every weapon on the hull, `addons` every add-on with integrity
- * of its own but the tread sets and the trailer, `trailer` the trailer's frame and armor, and
- * `modules` every module, on the trailer or in a deck bay (a pod's hardpoint).
+ * chassis' own drive sets (legs, skirt sections) but those named by their own id (`legFR`), `armor`
+ * every arc, `ammo` every munitions weapon, `weapons` every weapon on the hull, `addons` every add-on
+ * with integrity of its own but the tread sets and the trailer, `trailer` the trailer's frame and
+ * armor, `modules` every module, on the trailer or in a deck bay (a pod's hardpoint), and `stores`
+ * what the bays hold (a bunker's loads, a drone bay's drones, a hunter bay's magazines; whole ones).
  */
-export function applyWear(
-  b: BehemothSnapshot,
-  wear: Partial<Record<'treads' | 'sensors' | 'fireControl' | 'magazine' | 'reactor' | 'armor' | 'ammo' | 'outerTreads' | 'weapons' | 'addons' | 'trailer' | 'modules', number>>,
-): void {
-  const k = (part: keyof typeof wear) => (wear[part] ?? 100) / 100;
+export function applyWear(b: BehemothSnapshot, wear: Partial<Record<string, number>>): void {
+  const k = (part: string) => (wear[part] ?? 100) / 100;
   b.treads *= k('treads');
-  if (b.drive) b.drive = b.drive.map((hp) => hp * k('treads'));
+  const sets = CHASSIS[b.chassis].drive.sets;
+  if (b.drive) b.drive = b.drive.map((hp, i) => hp * k(sets[i + 1]!.id in wear ? sets[i + 1]!.id : 'treads'));
   b.sensors *= k('sensors');
   b.fireControl *= k('fireControl');
   b.magazine *= k('magazine');
@@ -137,4 +136,9 @@ export function applyWear(
     for (const bay of b.trailer.bays) if (bay?.hp != null) bay.hp *= k('modules');
   }
   for (const bay of b.deck ?? []) if (bay?.hp != null) bay.hp *= k('modules');
+  for (const bay of [...(b.trailer?.bays ?? []), ...(b.deck ?? [])]) {
+    if (bay?.loads != null) bay.loads = Math.floor(bay.loads * k('stores'));
+    const magazines = bay && moduleMagazines(TRAILER_MODULES[bay.module]);
+    if (bay && magazines != null) bay.magazines = Math.floor((bay.magazines ?? magazines) * k('stores'));
+  }
 }

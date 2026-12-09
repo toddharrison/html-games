@@ -103,7 +103,7 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'grades', group: 'behemoth', label: 'Grades', help: 'Core components above Gen 1.', practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'mods', group: 'behemoth', label: 'Mods', help: 'Mod levels by part and track.', practice: true, input: { kind: 'widget', widget: 'loadout' } },
 
-  { key: 'wear', group: 'state', label: 'Wear', help: 'Integrity left at the start, in percent (ammo, weapons, add-ons, trailer, and modules too).', practice: true, input: { kind: 'widget', widget: 'wear' } },
+  { key: 'wear', group: 'state', label: 'Wear', help: "Integrity left at the start, in percent (ammo, weapons, add-ons, trailer, modules, and the bays' stores too); a drive set by its id wears that set alone.", practice: true, input: { kind: 'widget', widget: 'wear' } },
   { key: 'immobilize', group: 'state', label: 'Immobilize at (s)', help: 'Treads destroyed this many seconds in: the last stand.', practice: true, input: { kind: 'number', min: 0, step: 1 } },
   { key: 'cookoff', group: 'state', label: 'Cook-off at (s)', help: 'Magazine destroyed this many seconds in.', practice: true, input: { kind: 'number', min: 0, step: 1 } },
 

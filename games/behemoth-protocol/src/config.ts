@@ -326,17 +326,25 @@ export function salvageFromUrl(p: URLSearchParams = params): number | undefined 
  * What `?wear=` can wear down: the core components (`treads` is every one of the chassis' own drive
  * sets: its legs or skirt sections too), the armor (every arc), the ammo, the outboard
  * treads (if fitted), every weapon on the hull, every other add-on with integrity of its own (the
- * plow, the panels, the ECM suite), the trailer (its frame and armor), and every trailer module.
+ * plow, the panels, the ECM suite), the trailer (its frame and armor), every trailer module, and
+ * the bays' stores (a bunker's loads, a drone bay's drones, a hunter bay's magazines). Besides these,
+ * any own drive set after a hull's first, by its id (`DRIVE_SET_IDS`), in place of `treads` for that set.
  */
-export const WEAR_PARTS = ['treads', 'sensors', 'fireControl', 'magazine', 'reactor', 'armor', 'ammo', 'outerTreads', 'weapons', 'addons', 'trailer', 'modules'] as const;
-export type WearPart = (typeof WEAR_PARTS)[number];
+export const WEAR_PARTS = ['treads', 'sensors', 'fireControl', 'magazine', 'reactor', 'armor', 'ammo', 'outerTreads', 'weapons', 'addons', 'trailer', 'modules', 'stores'] as const;
 
-/** Playtest shortcut: integrity left at the start, in percent (`?wear=treads:60,armor:50,ammo:25`); unknown parts are dropped. */
-export function wearFromUrl(p: URLSearchParams = params): Partial<Record<WearPart, number>> {
-  const out: Partial<Record<WearPart, number>> = {};
+/** Every hull's own drive sets after its first (`legFR`, `treadsAL`), which `?wear=` can wear one at a time. */
+export const DRIVE_SET_IDS: readonly string[] = Object.values(CHASSIS).flatMap((c) => c.drive.sets.slice(1).map((d) => d.id));
+
+/**
+ * Playtest shortcut: integrity left at the start, in percent (`?wear=treads:60,armor:50,ammo:25`,
+ * `?wear=legFR:0`); unknown parts are dropped.
+ */
+export function wearFromUrl(p: URLSearchParams = params): Record<string, number> {
+  const out: Record<string, number> = {};
   for (const [part, pct] of Object.entries(pairsFromUrl('wear', p))) {
     const n = Number(pct);
-    if ((WEAR_PARTS as readonly string[]).includes(part) && Number.isFinite(n)) out[part as WearPart] = Math.min(100, Math.max(0, n));
+    const known = (WEAR_PARTS as readonly string[]).includes(part) || DRIVE_SET_IDS.includes(part);
+    if (known && Number.isFinite(n)) out[part] = Math.min(100, Math.max(0, n));
   }
   return out;
 }

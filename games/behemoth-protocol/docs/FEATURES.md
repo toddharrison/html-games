@@ -76,7 +76,7 @@ Trains at close quarters: engine flamethrowers, troops on car roofs, ambush cars
 Sector map · Events · Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on · Sector map art · Callsigns
 
 ## [10. Depot](features/10-depot.md)
-Depot · Trading actions in · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view
+Depot · Trading actions in · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view · Depot actions by area, and Rearm all
 
 ## [11. Add-ons, trailer, and drones](features/11-addons.md)
 Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays
@@ -109,4 +109,4 @@ The Dreadnought
 The Carrier
 
 ## [14. Hulls: the Strider](features/14-hull-strider.md)
-The Strider
+The Strider · The Strider's legs line up

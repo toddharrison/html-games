@@ -28,20 +28,25 @@ import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './t
 const ST = {
   /** The body: 40 long, 22 wide. */
   body: { w: 40, h: 22 },
-  /**
-   * The fore-left leg's sheet (the others are it mirrored): a box over hull x 9..27, y -22..-6,
-   * so its sprite sits at (18, -14) and mirrors to the other corners.
-   */
-  leg: { w: 18, h: 16, x: 18, y: -14 },
   /** The deck bay's hatch, square, at the bay's pad. */
   hatch: 7,
   glowX: -17,
 };
 
-/** Hull-space joints of the fore-left leg: the hip on the body's corner, the knee up and out, the foot planted ahead of it. */
-const HIP = { x: 12, y: -10 };
-const KNEE = { x: 16, y: -18 };
-const FOOT = { x: 19, y: -15 };
+/**
+ * The fore-left leg's sheet (the others are it mirrored): a box over hull x 9..27, y -22..-6. Its
+ * sides are even and its corner on whole pixels, so it mirrors onto whole pixels about the hull's axes.
+ */
+export const LEG_SHEET = { x: 9, y: -22, w: 18, h: 16 };
+
+/**
+ * Hull-space joints of the fore-left leg: the hip on the body's knuckle, the knee up and out, the
+ * foot planted ahead of it (within half a pixel of the sim's foot, `STRIDER`'s first anchor). Each is
+ * a pixel's center, so the plates drawn round it are as wide either side and mirror onto pixel centers.
+ */
+const HIP = { x: 12.5, y: -9.5 };
+const KNEE = { x: 16.5, y: -17.5 };
+const FOOT = { x: 19.5, y: -14.5 };
 
 /**
  * The gait: a foot is planted for half its cycle (sliding back from +`STRIDE` to −`STRIDE` along the
@@ -51,19 +56,42 @@ const FOOT = { x: 19, y: -15 };
 const STRIDE = 4;
 const CYCLE = STRIDE * 4;
 /** The foot's places along its stride, in sheet order, every 2 units. */
-const OFFSETS = [-4, -2, 0, 2, 4] as const;
+export const OFFSETS = [-4, -2, 0, 2, 4] as const;
 /** Leg frames: offsets × lifted or planted × sound or damaged (under half). */
 const LEG_STATES = 2;
 const DAMAGED = 0.5;
 const legFrame = (state: number, lifted: boolean, off: number) => (state * 2 + (lifted ? 1 : 0)) * OFFSETS.length + OFFSETS.indexOf(off as (typeof OFFSETS)[number]);
 
 /** Each leg's corner, in `drive.sets` order (fore-left, fore-right, aft-left, aft-right), and its place in the gait. */
-const CORNERS = [
+export const CORNERS = [
   { sx: 1, sy: -1, phase: 0 },
   { sx: 1, sy: 1, phase: 0.5 },
   { sx: -1, sy: -1, phase: 0.5 },
   { sx: -1, sy: 1, phase: 0 },
 ] as const;
+
+type Corner = { sx: number; sy: number };
+
+/** A point of the fore-left leg (hull units) at corner `c`: mirrored across the hull's axes. */
+const atCorner = (c: Corner, p: { x: number; y: number }) => ({ x: c.sx * p.x, y: -c.sy * p.y });
+
+/** The center of the body's hip knuckle at corner `c`, where that leg's hip is drawn. */
+export const knuckle = (c: Corner) => atCorner(c, HIP);
+
+/** Where corner `c`'s leg sprite sits (its center) and how it's flipped: the fore-left sheet's box mirrored to that corner. */
+export function legPlace(c: Corner): { x: number; y: number; flipX: boolean; flipY: boolean } {
+  const { x, y } = atCorner(c, { x: LEG_SHEET.x + LEG_SHEET.w / 2, y: LEG_SHEET.y + LEG_SHEET.h / 2 });
+  return { x, y, flipX: c.sx < 0, flipY: c.sy > 0 };
+}
+
+/** The fore-left leg's joints at a place in its stride: lifted, the knee and foot rise out from the body. */
+export function legJoints(lifted: boolean, off: number) {
+  return {
+    hip: HIP,
+    knee: { x: KNEE.x + off * 0.5, y: KNEE.y - (lifted ? 2 : 0) },
+    foot: { x: FOOT.x + off, y: FOOT.y - (lifted ? 1 : 0) },
+  };
+}
 
 /** Where a foot is in its stride after `dist` units of ground: its offset along the hull, and whether it's in the air. */
 function stride(dist: number, phase: number): { off: number; lifted: boolean } {
@@ -122,12 +150,11 @@ function textures(scene: Phaser.Scene): void {
       p.px(hx(17), y, PAL.glow);
     }
     // The hip knuckles at the body's corners, where the legs hang.
-    for (const sx of [-1, 1]) {
-      for (const sy of [-1, 1]) {
-        p.disc(hx(sx * HIP.x) + 0.5, hy(sy * HIP.y) + 0.5, 2.6, PAL.outline);
-        p.disc(hx(sx * HIP.x) + 0.5, hy(sy * HIP.y) + 0.5, 1.8, PAL.steelDark);
-        p.px(hx(sx * HIP.x), hy(sy * HIP.y), PAL.glowDim);
-      }
+    for (const c of CORNERS) {
+      const k = knuckle(c);
+      p.disc(hx(k.x), hy(k.y), 2.6, PAL.outline);
+      p.disc(hx(k.x), hy(k.y), 1.8, PAL.steelDark);
+      p.px(Math.floor(hx(k.x)), Math.floor(hy(k.y)), PAL.glowDim);
     }
     // The reactor's housing at the stern (its glow is a sprite), and the deck bay's well ahead of it.
     p.disc(hx(ST.glowX) + 0.5, cy, 3.2, PAL.outline);
@@ -192,14 +219,13 @@ function textures(scene: Phaser.Scene): void {
   });
 }
 
-/** A thick line between two texture points: `color` stamped `r` either side of it. */
+/**
+ * A thick line between two texture points: every pixel whose center is within `r` of it, so a plate
+ * and its outline drawn along the same line share a center line and the outline shows evenly on both sides.
+ */
 function limb(p: Painter, x0: number, y0: number, x1: number, y1: number, r: number, color: string): void {
   const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
-  for (let i = 0; i <= n; i++) {
-    const x = x0 + ((x1 - x0) * i) / n;
-    const y = y0 + ((y1 - y0) * i) / n;
-    p.rect(Math.round(x - r), Math.round(y - r), Math.round(2 * r) || 1, Math.round(2 * r) || 1, color);
-  }
+  for (let i = 0; i <= n; i++) p.disc(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n, r, color);
 }
 
 /**
@@ -208,38 +234,35 @@ function limb(p: Painter, x0: number, y0: number, x1: number, y1: number, r: num
  * shin, the knee's actuator amber); and its wreck, folded up against the hip, charred.
  */
 function legTextures(scene: Phaser.Scene): void {
-  const { w, h } = ST.leg;
-  // Hull space to the sheet: the sheet's box starts at hull (9, -22).
-  const tx = (x: number) => x - 9;
-  const ty = (y: number) => y + 22;
+  const { w, h } = LEG_SHEET;
+  // Hull space to the sheet.
+  const sheetAt = (q: { x: number; y: number }) => ({ x: q.x - LEG_SHEET.x, y: q.y - LEG_SHEET.y });
   const frames = LEG_STATES * 2 * OFFSETS.length;
   const sheet = canvasTexture(scene, 'st_leg', w * frames, h, (p) => {
     for (let state = 0; state < LEG_STATES; state++) {
       for (const lifted of [false, true]) {
         for (const off of OFFSETS) {
           p.ox = legFrame(state, lifted, off) * w;
-          const hip = { x: tx(HIP.x), y: ty(HIP.y) };
-          const knee = { x: tx(KNEE.x + off * 0.5), y: ty(KNEE.y - (lifted ? 2 : 0)) };
-          const foot = { x: tx(FOOT.x + off), y: ty(FOOT.y - (lifted ? 1 : 0)) };
+          const j = legJoints(lifted, off);
+          const [hip, knee, foot] = [sheetAt(j.hip), sheetAt(j.knee), sheetAt(j.foot)];
           // The damaged shin is bent at its middle.
           const mid = { x: (knee.x + foot.x) / 2 + (state ? 1 : 0), y: (knee.y + foot.y) / 2 + (state ? 1 : 0) };
-          if (!lifted) p.rect(Math.round(foot.x) - 1, Math.round(foot.y), 4, 2, 'rgba(0,0,0,0.35)');
-          // Outline first, then the plating over it.
-          limb(p, hip.x, hip.y, knee.x, knee.y, 1.6, PAL.outline);
-          limb(p, knee.x, knee.y, mid.x, mid.y, 1.2, PAL.outline);
-          limb(p, mid.x, mid.y, foot.x, foot.y, 1.2, PAL.outline);
-          limb(p, hip.x, hip.y, knee.x, knee.y, 0.9, state ? PAL.steel : PAL.steelMid);
+          // Seen from above, lowest first: the shin and its foot, then the thigh over them and the
+          // knee on top. A piece's outlines, then its plating over them on the same center lines.
+          if (!lifted) p.disc(foot.x, foot.y, 2.9, 'rgba(0,0,0,0.35)');
+          p.disc(foot.x, foot.y, 2.3, PAL.outline);
+          limb(p, knee.x, knee.y, mid.x, mid.y, 1.5, PAL.outline);
+          limb(p, mid.x, mid.y, foot.x, foot.y, 1.5, PAL.outline);
           limb(p, knee.x, knee.y, mid.x, mid.y, 0.5, PAL.steel);
           limb(p, mid.x, mid.y, foot.x, foot.y, 0.5, PAL.steel);
-          if (state) {
-            p.px(Math.round((hip.x + knee.x) / 2), Math.round((hip.y + knee.y) / 2), PAL.ash);
-            p.px(Math.round(mid.x), Math.round(mid.y), PAL.hole);
-          }
-          p.disc(knee.x, knee.y, 1.9, PAL.outline);
-          p.disc(knee.x, knee.y, 1.2, lifted ? PAL.steelHi : PAL.steelMid);
+          p.disc(foot.x, foot.y, 1.5, lifted ? PAL.steelHi : PAL.steel);
+          if (state) p.px(Math.floor(mid.x), Math.floor(mid.y), PAL.hole);
+          limb(p, hip.x, hip.y, knee.x, knee.y, 2.1, PAL.outline);
+          limb(p, hip.x, hip.y, knee.x, knee.y, 1.1, state ? PAL.steel : PAL.steelMid);
+          if (state) p.px(Math.floor((hip.x + knee.x) / 2), Math.floor((hip.y + knee.y) / 2), PAL.ash);
+          p.disc(knee.x, knee.y, 2.3, PAL.outline);
+          p.disc(knee.x, knee.y, 1.5, lifted ? PAL.steelHi : PAL.steelMid);
           p.px(Math.floor(knee.x), Math.floor(knee.y), state ? PAL.amber : PAL.glow);
-          p.disc(foot.x, foot.y, 1.7, PAL.outline);
-          p.disc(foot.x, foot.y, 1, lifted ? PAL.steelHi : PAL.steelDark);
         }
       }
     }
@@ -248,12 +271,12 @@ function legTextures(scene: Phaser.Scene): void {
 
   // Lost: the leg folded up under the hip, the shin hanging back along the body, charred.
   canvasTexture(scene, 'st_leg_wreck', w, h, (p) => {
-    const hip = { x: tx(HIP.x), y: ty(HIP.y) };
-    const knee = { x: tx(HIP.x + 3), y: ty(HIP.y - 5) };
-    const foot = { x: tx(HIP.x - 1), y: ty(HIP.y - 4) };
-    limb(p, hip.x, hip.y, knee.x, knee.y, 1.5, PAL.outline);
-    limb(p, knee.x, knee.y, foot.x, foot.y, 1.1, PAL.outline);
-    limb(p, hip.x, hip.y, knee.x, knee.y, 0.8, PAL.ashLight);
+    const hip = sheetAt(HIP);
+    const knee = sheetAt({ x: HIP.x + 3, y: HIP.y - 5 });
+    const foot = sheetAt({ x: HIP.x - 1, y: HIP.y - 4 });
+    limb(p, hip.x, hip.y, knee.x, knee.y, 2.1, PAL.outline);
+    limb(p, knee.x, knee.y, foot.x, foot.y, 1.5, PAL.outline);
+    limb(p, hip.x, hip.y, knee.x, knee.y, 1.1, PAL.ashLight);
     limb(p, knee.x, knee.y, foot.x, foot.y, 0.5, PAL.ash);
     p.px(Math.floor(knee.x), Math.floor(knee.y), PAL.hole);
     p.px(Math.floor(foot.x), Math.floor(foot.y), PAL.steelDark);
@@ -300,7 +323,8 @@ class StriderView implements HullView {
   constructor(scene: Phaser.Scene, b: BehemothState) {
     this.legs = b.chassis.drive.sets.map((set, i) => {
       const c = CORNERS[i]!;
-      const sprite = scene.add.sprite(c.sx * ST.leg.x, c.sy * ST.leg.y, 'st_leg', 0).setFlip(c.sx < 0, c.sy > 0);
+      const at = legPlace(c);
+      const sprite = scene.add.sprite(at.x, at.y, 'st_leg', 0).setFlip(at.flipX, at.flipY);
       return { sprite, set: set.id, ...c, lifted: false };
     });
     const flankWear = [-1, 1].map((side) => scene.add.image(0, side * (ST.body.h / 2 - FLANK_ROWS / 2), 'st_wear_flank', 0).setFlipY(side > 0).setVisible(false));
@@ -423,8 +447,7 @@ class StriderView implements HullView {
       const down = l.lifted && !step.lifted;
       l.lifted = step.lifted;
       if (!down) continue;
-      const fx = l.sx * (FOOT.x + step.off);
-      const fy = l.sy * -FOOT.y;
+      const { x: fx, y: fy } = atCorner(l, legJoints(false, step.off).foot);
       const x = b.x + fx * c - fy * s;
       const y = b.y + fx * s + fy * c;
       if (g.wet(x, y)) {
@@ -513,12 +536,13 @@ const LEGS_PIECE: PieceArt = {
     const sets = ownDrive(s);
     const { x, y, w, h } = box;
     // In `drive.sets` order: fore-left (near), fore-right (far), aft-left (near), aft-right (far).
-    // Each: hip, knee (up and out), foot; a far leg is drawn thinner, first.
+    // Each: hip, knee (up and out), foot; a far leg is drawn thinner, first. A corner's two legs
+    // hang from one hip, as they do from the body's one knuckle at that corner.
     const legs = [
       { hip: [x + w - 48, y + 6], knee: [x + w - 30, y + 1], foot: [x + w - 20, y + h - 3], brush: 3 },
-      { hip: [x + w - 60, y + 4], knee: [x + w - 44, y + 1], foot: [x + w - 36, y + h - 8], brush: 2 },
+      { hip: [x + w - 48, y + 6], knee: [x + w - 40, y + 1], foot: [x + w - 34, y + h - 8], brush: 2 },
       { hip: [x + 48, y + 6], knee: [x + 30, y + 1], foot: [x + 20, y + h - 3], brush: 3 },
-      { hip: [x + 60, y + 4], knee: [x + 44, y + 1], foot: [x + 36, y + h - 8], brush: 2 },
+      { hip: [x + 48, y + 6], knee: [x + 40, y + 1], foot: [x + 34, y + h - 8], brush: 2 },
     ] as const;
     const whole = new Mask();
     for (const i of [1, 3, 0, 2]) {

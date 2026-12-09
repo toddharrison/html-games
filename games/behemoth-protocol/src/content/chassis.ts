@@ -147,12 +147,25 @@ export interface DriveSetDef {
   anchors: { x: number; y: number }[];
 }
 
+/** Own drive sets the depot repairs together, as one action (SPEC §8.2). */
+export interface DriveAreaDef {
+  /** What the screens call it ("Fore treads"): its depot button reads "Repair fore treads". */
+  name: string;
+  /** Its sets, by id. */
+  sets: string[];
+}
+
 export interface DriveDef {
   kind: DriveKind;
   /** What the screens call the drive as a whole: "Treads", "Legs", "Skirts". */
   noun: string;
   /** The hull's own drive sets, the core `treads` set first. Add-on sets (outboard pods) come on top. */
   sets: DriveSetDef[];
+  /**
+   * The areas the depot repairs it by, an action an area; every own set is in exactly one (a test
+   * checks). Missing = one area of every set, named by `noun`. Add-on sets repair on their own.
+   */
+  areas?: DriveAreaDef[];
 }
 
 export interface ChassisDef {

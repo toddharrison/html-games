@@ -140,16 +140,20 @@ const DEPOT_STAGE = `
   const worn = (run) => {
     const b = structuredClone(run.behemoth);
     for (const k of ['treads', 'sensors', 'fireControl', 'magazine', 'reactor']) b[k] *= 0.37;
-    if (b.drive) b.drive = b.drive.map((hp) => hp * 0.37);
+    // One set wrecked: its "Offline" beside the longest set name.
+    if (b.drive) b.drive = b.drive.map((hp, i) => (i === 0 ? 0 : hp * 0.37));
     for (const arc of Object.keys(b.armor)) b.armor[arc] *= 0.37;
     for (const h of b.hardpoints) { h.hp *= 0.37; if (h.ammo !== null) h.ammo = 0; }
     for (const a of b.addons) if (a.hp !== null) a.hp *= 0.37;
-    if (b.trailer) { b.trailer.armor *= 0.37; for (const bay of b.trailer.bays) if (bay) { if (bay.hp !== null) bay.hp *= 0.37; if (bay.loads !== null) bay.loads = 0; } }
+    if (b.trailer) b.trailer.armor *= 0.37;
+    for (const bay of [...(b.trailer?.bays ?? []), ...(b.deck ?? [])]) if (bay) { if (bay.hp !== null) bay.hp *= 0.37; if (bay.loads != null) bay.loads = 0; if (bay.magazines !== undefined) bay.magazines = 0; }
     return { ...run, behemoth: b };
   };
   const runs = {
     rich: stocked(worn(base)),
     broke: { ...stocked(worn(base)), salvage: 7 },
+    // Past the flat fee but short of most jobs: the drive's, the outboard treads', and the armor's partial labels, and Rearm all greyed.
+    short: { ...stocked(worn(base)), salvage: 40 },
     spent: (() => { const r = stocked(worn(base)); return { ...r, depot: { ...r.depot, actions: 0 } }; })(),
     caches: (() => { const r = stocked(base, true); return { ...r, salvage: 123456, cache: 3, depot: { ...r.depot, actions: 9, total: 9 } }; })(),
   };
@@ -292,6 +296,8 @@ const visits = [
     { name: `depot hull ${id}`, path: `/?seed=3&depot=3&chassis=${id}`, stage: DEPOT_STAGE },
     { name: `battle hull ${id}`, path: `/?seed=3&chassis=${id}`, stage: BATTLE_STAGE },
   ]),
+  // The Dreadnought's drive panel at its fullest: two areas and the outboard treads.
+  { name: 'depot hull dreadnought outboard', path: '/?seed=3&depot=3&chassis=dreadnought&addons=outerTreads', stage: DEPOT_STAGE },
   { name: 'battle last stand', path: `/?seed=6&immobilize=1&condition=storm&biome=wasteland&approach=urban&${FULL}`, stage: BATTLE_STAGE },
 ].filter((v) => v.name.startsWith(only));
 

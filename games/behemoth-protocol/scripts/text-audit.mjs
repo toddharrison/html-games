@@ -59,6 +59,12 @@ function launch(bin, profile) {
     '--ignore-gpu-blocklist',
     'about:blank',
   ]);
+  // The browser must not outlive this script, however it ends: a throw, Ctrl+C, or a timeout's kill.
+  // Left alone it runs on for days.
+  const reap = () => proc.kill('SIGKILL');
+  process.once('exit', reap);
+  proc.once('exit', () => process.off('exit', reap));
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(sig, () => process.exit(1));
   return new Promise((ok, fail) => {
     let err = '';
     proc.stderr.on('data', (d) => {

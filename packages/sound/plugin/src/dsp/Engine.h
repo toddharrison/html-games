@@ -104,7 +104,7 @@ class Engine {
 
   void tickOnce();
   Slot* take();
-  void begin(Slot& slot, const Shot& shot, int key, bool held);
+  void begin(Slot& slot, const Shot& shot, int key, bool keyDown);
   void letGo(Slot& slot);
   void seatVoice(int voice);
   void wake();

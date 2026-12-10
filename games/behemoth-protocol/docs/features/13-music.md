@@ -95,7 +95,7 @@ At the user's request (better instruments and better songs, same moods, still af
 - **Gotcha:** the inserts' LFOs never stop on their own; `MusicEngine.destroy()` stops them (`running`), or every battle would leave six behind.
 
 ## The battle orchestra as a band (the DAW plugin)
-`M5` · `uncommitted` · `playtest: pending` · SPEC §11.4 "Music"
+`M5` · `ec2ae4e` · `playtest: pending` · SPEC §11.4 "Music"
 The sixteen voices, playable from a MIDI track in a DAW: the user's request (2026-12-09) for a VST or VST3 with a control window to switch between the game's sounds, on Windows and macOS. The plugin is the sound package's (**Bandstand**: its FEATURES §23, and `packages/sound/plugin/README.md` for building and using it); what is the game's is the band.
 - `band/Band.cpp`: `orchestra.ts` ported to C++ by hand, voice for voice (`Legno`, `Strings` for strings, tremolo, and basses, `Brass` for brass, lowBrass, and horn, `Timpani`, `Snare`, `Tamtam`, `Cymbal`, `Swell`, `Bells`, `Choir`, `Anvil`, `Reed`), then `kSeats` (`SEATS`), `kInfo` (what the plugin's window says about each voice, and the notes the scores give it), `hall`, `kAudition` (`AUDITION` from `render.ts`), and `kBand` (`BAND`).
 - `band/README.md`: each layer's voice and gain, for playing an exported `.mid` through it, and the two voices the export loses something of (the anvil's pitch, the swell's length).

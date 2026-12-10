@@ -173,7 +173,7 @@ void Engine::seatVoice(int id) {
   voice = id;
   const Seat& s = band->seats[id];
   for (int b = 0; b < s.bands; b++) eq[b].set(s.eq[b].type, s.eq[b].f, s.eq[b].q, s.eq[b].gainDb, sr);
-  for (auto& band : eqState) band[0] = band[1] = BqState{};
+  for (auto& filter : eqState) filter[0] = filter[1] = BqState{};
   ensemble->mix = s.ensemble;
   ensemble->reset();
   echo->reset();
@@ -201,13 +201,13 @@ void Engine::wake() {
   // Nothing has sounded for longer than anything rings: start clean.
   if (band->hall) hall.reset();
   for (auto& stage : lowCutState) stage[0] = stage[1] = BqState{};
-  for (auto& band : eqState) band[0] = band[1] = BqState{};
+  for (auto& filter : eqState) filter[0] = filter[1] = BqState{};
   ensemble->reset();
   echo->reset();
   settled = false;
 }
 
-void Engine::begin(Slot& slot, const Shot& shot, int key, bool held) {
+void Engine::begin(Slot& slot, const Shot& shot, int key, bool keyDown) {
   wake();
   quiet = 0;
   Shot s = shot;
@@ -217,7 +217,7 @@ void Engine::begin(Slot& slot, const Shot& shot, int key, bool held) {
   s.vel *= rng.range(1 - touch, 1 + touch);
   if (!slot.active) active++;
   slot.active = true;
-  slot.held = held;
+  slot.held = keyDown;
   slot.pedalled = false;
   slot.key = key;
   slot.on = now;

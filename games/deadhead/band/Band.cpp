@@ -315,6 +315,8 @@ const Band kBand = {
     kAudition,
     96,
     4,
+    /* parts */ nullptr,
+    0,
 };
 
 const BandEntry kEntry(kBand);

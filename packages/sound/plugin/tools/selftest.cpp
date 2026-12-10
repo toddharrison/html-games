@@ -144,6 +144,38 @@ int main(int argc, char** argv) {
     std::printf("a saved session restores its voice and controls: %s\n", back ? "yes" : "NO");
     if (!back) failures++;
   }
+  // Every part of every band's pieces sets the instance up as itself, and a saved session keeps it.
+  for (size_t b = 0; b < snd::bands().size(); b++) {
+    const snd::Band& band = *snd::bands()[b];
+    if (!band.partCount) continue;
+    int wrong = 0;
+    for (int i = 0; i < band.partCount; i++) {
+      const snd::Part& wanted = band.parts[i];
+      setParam(p, ids::transpose, 7);
+      setParam(p, ids::velocityIsLevel, 1);
+      p.applyPart(int(b), i);
+      const snd::Part* got = p.part();
+      const auto entry = p.chosen() >= 0 ? p.entries()[size_t(p.chosen())] : BandstandProcessor::Entry{-1, 0};
+      const bool ok = got == &wanted && entry.band == int(b) && juce::String(band.info[entry.voice].id) == wanted.voice &&
+                      std::abs(p.params.getRawParameterValue(ids::partGain)->load() - wanted.gain) < 0.006f && p.params.getRawParameterValue(ids::transpose)->load() == 0 &&
+                      p.params.getRawParameterValue(ids::velocityIsLevel)->load() < 0.5f;
+      if (!ok) {
+        std::printf("  %s/%s/%s: NOT SET UP\n", band.id, wanted.piece, wanted.name);
+        wrong++;
+      }
+    }
+    // The last of them, through a save: still that part; and not once its gain is moved.
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    p.applyPart(int(b), 0);
+    p.setStateInformation(saved.getData(), int(saved.getSize()));
+    const bool kept = p.part() == &band.parts[band.partCount - 1];
+    setParam(p, ids::partGain, band.parts[band.partCount - 1].gain > 0.5f ? 0.1f : 0.9f);
+    const bool let = p.part() == nullptr;
+    std::printf("%s: %d parts, each sets a track up as itself: %s; a saved session keeps its part: %s; a changed gain lets go of it: %s\n", band.id, band.partCount, wrong ? "NO" : "yes",
+                kept ? "yes" : "NO", let ? "yes" : "NO");
+    failures += wrong + (kept ? 0 : 1) + (let ? 0 : 1);
+  }
   for (int i = 1; i + 1 < argc; i++)
     if (juce::String(argv[i]) == "--plugin" && !checkPlugin(juce::File::getCurrentWorkingDirectory().getChildFile(argv[i + 1]).getFullPathName(), p)) failures++;
   std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);

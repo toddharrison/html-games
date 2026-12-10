@@ -72,6 +72,17 @@ class BandstandProcessor final : public juce::AudioProcessor {
   const std::vector<Entry>& entries() const { return list; }
   /** The Voice parameter's choice now. */
   int chosen() const;
+  /**
+   * Sets this instance up to play a part of one of a band's pieces (`snd::Band::parts`): its voice, its
+   * gain in the score, velocity read as the dynamic, no transposing, and for a voice the game shapes by
+   * a note's length, its commonest. On the message thread.
+   */
+  void applyPart(int band, int part);
+  /**
+   * The part this instance was last set up as, for as long as the voice and the part gain are still
+   * that part's; null once either has been changed, or if none was picked. Saved with the session.
+   */
+  const snd::Part* part() const;
   /** A band's glue compressor's fixed make-up gain (dB), for its label. */
   static float makeupDb(const snd::Band& band);
 

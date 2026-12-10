@@ -30,7 +30,7 @@ Then copy the `Bandstand.vst3` folder it names into `C:\Program Files\Common Fil
 
 **Without a compiler:** the *Bandstand plugin* workflow (`.github/workflows/plugin.yml`) builds both on GitHub and keeps them as downloads on the run's page. It runs when the plugin or a band changes on `main` or on a branch named `plugin/...`, or by hand from the Actions tab. A Mac build downloaded that way is unsigned: clear its quarantine once with `xattr -dr com.apple.quarantine Bandstand.vst3` (or build it on the Mac, which needs nothing).
 
-The first build fetches JUCE (the framework that makes it a VST3 and an Audio Unit) into `build/`, which git ignores. JUCE is licensed under the AGPLv3 or JUCE's own licence: nothing of it is in this repository, and building a plugin for your own use asks nothing of you, but read its `LICENSE.md` before giving the built plugin to anyone else. There is no VST2: Steinberg no longer licenses it.
+The first build fetches JUCE (the framework that makes it a VST3 and an Audio Unit) into `build/`, which git ignores. JUCE is licensed under the AGPLv3 or JUCE's own licence, and nothing of it is in this repository. **The plugin is built and given out under JUCE's own licence, at its free tier** (the owner's choice, 2026-12-10), not under the AGPLv3, which would mean giving the plugin's source out under it too. The free tier has a limit on yearly revenue ($20,000 when it was read, 2026-12-09): read JUCE's `LICENSE.md` and the licence it links before that changes, or before anyone else builds and gives the plugin out. There is no VST2: Steinberg no longer licenses it.
 
 ## Using it
 
@@ -41,6 +41,7 @@ One instance plays one voice: put one on each track. Every control is labelled i
 | Control | What it does |
 |---|---|
 | Voice | On the left: the bands at the top (click one to open it), and under them the open band's voices by the game's own names. |
+| Part | At the top right, for a band whose game lists its pieces' parts (Behemoth's does): the pieces, each with its layers and its stingers' parts. Picking one sets the track up to play it: the voice, Part gain, *Velocity is the dynamic*, Transpose at 0, and Note length for a voice shaped by it. It shows the part until the voice or the gain is changed. |
 | Velocity | A note's *dynamic*, which shapes its tone as well as its level: ghost (0.4) is velocity 80, plain (0.7) is 106, an accent (1) is 125 and up. The window says what a harder note does to the picked voice. |
 | Part gain | The part's gain in the score (a layer's `gain`). A note's level is its dynamic times this; its tone doesn't change. |
 | Velocity is | *The dynamic* for playing and writing. *The level* for a game's exported `.mid` files (below). |
@@ -66,9 +67,13 @@ One instance plays one voice: put one on each track. Every control is labelled i
 
 **The keyboard** at the bottom plays the voice. Lower on a key is harder.
 
-### Playing a game's exported MIDI
+### Writing a game's music in a DAW
 
-A game's renders include `.mid` files (the sound package's `writeMidi`), a track per layer. To hear one as the game plays it, give each track an instance and set:
+A game can write each of its pieces as a MIDI file made to be changed and sent back (the sound package's `pieceMidi`; Behemoth: `npm run music:export`, and [its guide for a composer](../../../games/behemoth-protocol/docs/composer.md)): a track for every part, named `part (voice)`, the loop first and then each stinger. Give each track an instance and pick its part with **Part**. Velocity in these files is the dynamic, as the plugin plays it by default. The DAW's export of the project is read back by the game (`npm run music:import`), which says what changed.
+
+### Playing a game's rendered MIDI
+
+A game's renders also include `.mid` files of a whole run of a piece as a battle plays it (the sound package's `writeMidi`), a track per layer. They are for listening, not for sending back. To hear one as the game plays it, give each track an instance and set:
 
 1. **Voice** to the layer's voice.
 2. **Velocity is** to *the level*, and **Part gain** to the layer's gain. The export writes velocity from a note's level (its dynamic times the layer's gain), so the plugin needs the gain to get the dynamic back, and with it the tone.
@@ -95,12 +100,13 @@ Claude can't hear it, and no two of a game's renders are alike sample for sample
 
 (each voice has a 7.5 s slot, in the order of `voices.txt`; that is the fifth, the brass). Only Behemoth renders such an audition itself (`npm run render:music -- --voices`). Deadhead's and Snowline's bands carry an audition of their own, and were measured against the same notes played by the game's instruments through the package's `MusicEngine` in a headless browser, by a script that wasn't kept: a render script in each game that plays its voices alone would make that repeatable. `--keys` plays the same notes as key presses and releases, the way a DAW sends them; `--rate 96000` renders at another sample rate; `--hall n` and `--seed n` roll the hall and the notes again, to see how much of a difference is only the dice. What the port measured when it was made is in [the package's FEATURES](../docs/FEATURES.md) §23.
 
-Two more tools. `bandstand-selftest` plays every voice through the plugin's processor as a host would and reports its level and what it costs; with `--plugin <path to Bandstand.vst3>` it then opens that built plugin itself, as a DAW does, and checks that every voice of every band is in it and sounds (the build scripts and the workflow run it that way after every build). `bandstand-snapshot out.png [voice]` draws the control window to a PNG without opening it (`cmake --build build/cmake --target bandstand-snapshot`). On a Mac, `auval -v aumu Bnds Htmg` is Apple's own check of the Audio Unit.
+Two more tools. `bandstand-selftest` plays every voice through the plugin's processor as a host would and reports its level and what it costs; with `--plugin <path to Bandstand.vst3>` it then opens that built plugin itself, as a DAW does, and checks that every voice of every band is in it and sounds (the build scripts and the workflow run it that way after every build). `bandstand-snapshot out.png [voice]` draws the control window to a PNG without opening it, picking the voice once the window exists, as a click does (`cmake --build build/cmake --target bandstand-snapshot`). On a Mac, `auval -v aumu Bnds Htmg` is Apple's own check of the Audio Unit.
 
 ## Adding a band
 
 1. Write `games/<slug>/band/Band.cpp`: a `snd::Voice` for each instrument, built from `src/dsp/Primitives.h` (the Web Audio nodes' equivalents) and `src/dsp/Patch.h`; the seats; the hall; the bus's numbers; the game's audition if it has one; and one `BandEntry` at the end. Behemoth's is the model. The build finds it (`games/*/band/*.cpp`): nothing in this package names a game. (Because nothing names it, a linker would leave it out of a library: the build hands each band's object file to every program's own link, `with_bands` in `CMakeLists.txt`. A new program in the build has to call it.)
 2. Build, run `band-render` against the game's own render, and fix what doesn't measure the same.
+3. For the Part menu: write the game's pieces' parts to a file with the sound package's `bandParts`, include it in the band as its `parts` (Behemoth's `Parts.inc`, written by its `npm run band:parts`), and give the game a test that the file is what its scores make.
 
 A change to a game's instruments needs the same change made in its band.
 

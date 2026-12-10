@@ -904,6 +904,12 @@ const char* const kAudition[kVoices] = {
     "A4:1.5! Bb4:1/2 A4 G4 F#4 G4 | F#4:2 G4:1/2 A4 Bb4 C5",
 };
 
+// Every part of every piece in src/audio/music/scores.ts, for the plugin's Part menu. `npm run band:parts`
+// writes the file, and a test fails when it has fallen behind the scores.
+const Part kParts[] = {
+#include "Parts.inc"
+};
+
 // `BAND` in orchestra.ts. The hall's roll (44) is the one whose tam-tam measures nearest the game's
 // seeded render: its few low partials are the only sound here that tells one roll of the hall from another.
 const Band kBand = {
@@ -931,6 +937,8 @@ const Band kBand = {
     kAudition,
     96,
     4,
+    kParts,
+    int(sizeof(kParts) / sizeof(kParts[0])),
 };
 
 const BandEntry kEntry(kBand);

@@ -1,10 +1,14 @@
 #include "Editor.h"
 
+#include <cstring>
+
 namespace {
 
 constexpr int kWidth = 1180, kHeight = 732;
 constexpr int kListX = 16, kListW = 196, kRightX = 228, kRightW = 936;
 constexpr int kTop = 64, kInfoH = 140, kPanelH = 204, kPanelHead = 28, kCellW = 234, kCellH = 88, kGap = 12;
+/** The Part picker, at the top right of the picked voice's panel. */
+constexpr int kPartW = 300;
 constexpr int kNoteY = kTop + kInfoH + kGap, kBusY = kNoteY + kPanelH + kGap, kKeysY = kBusY + kPanelH + 22;
 
 namespace colour {
@@ -18,6 +22,8 @@ const juce::Colour note(0xfff0a63a), bus(0xff5cc3d6);
 const juce::String kDot = juce::String::fromUTF8(" \xc2\xb7 ");
 const juce::String kPlusMinus = juce::String::fromUTF8("\xc2\xb1");
 const juce::String kMinus = juce::String::fromUTF8("\xe2\x88\x92");
+/** Between a piece and its part. */
+const juce::String kOf = juce::String::fromUTF8(" \xe2\x80\xba ");
 
 juce::Font font(float height, bool bold = false) { return juce::Font(juce::FontOptions(height, bold ? juce::Font::bold : juce::Font::plain)); }
 juce::Font mono(float height) { return juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), height, juce::Font::plain)); }
@@ -63,6 +69,15 @@ juce::String panOf(float pan) {
 
 class BandstandEditor::Look final : public juce::LookAndFeel_V4 {
  public:
+  Look() {
+    // The Part menu.
+    setColour(juce::PopupMenu::backgroundColourId, colour::panel);
+    setColour(juce::PopupMenu::textColourId, colour::text);
+    setColour(juce::PopupMenu::headerTextColourId, colour::faint);
+    setColour(juce::PopupMenu::highlightedBackgroundColourId, colour::note.withAlpha(0.22f));
+    setColour(juce::PopupMenu::highlightedTextColourId, colour::text);
+  }
+
   void drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float from, float to, juce::Slider& slider) override {
     const auto box = juce::Rectangle<int>(x, y, w, h).toFloat().reduced(4);
     const float radius = juce::jmin(box.getWidth(), box.getHeight()) / 2;
@@ -351,6 +366,56 @@ class BandstandEditor::VoiceList final : public juce::Component {
   int selected = -1, hovered = -1, open = -1;
 };
 
+/**
+ * The part of a piece this track is set up as, and the way to set it up as another: a click opens the
+ * open band's pieces, each with its parts. A band whose game lists no parts has no picker.
+ */
+class BandstandEditor::PartPicker final : public juce::Component {
+ public:
+  std::function<void()> onClick;
+  void show(const juce::String& text, bool isPicked) {
+    if (label == text && picked == isPicked) return;
+    label = text;
+    picked = isPicked;
+    repaint();
+  }
+
+  void paint(juce::Graphics& g) override {
+    const auto box = getLocalBounds().toFloat().reduced(0.5f);
+    g.setColour(over ? colour::raised.brighter(0.08f) : colour::raised);
+    g.fillRoundedRectangle(box, 4);
+    g.setColour(picked ? colour::note : colour::line.brighter(0.3f));
+    g.drawRoundedRectangle(box, 4, 1);
+    g.setFont(font(10, true));
+    g.setColour(colour::faint);
+    g.drawText("PART", 10, 0, 36, getHeight(), juce::Justification::centredLeft, false);
+    g.setFont(font(12));
+    g.setColour(picked ? colour::note : colour::dim);
+    g.drawText(label, 46, 0, getWidth() - 46 - 24, getHeight(), juce::Justification::centredLeft, true);
+    juce::Path arrow;
+    const float x = float(getWidth()) - 14, y = float(getHeight()) / 2;
+    arrow.startNewSubPath(x - 4, y - 2);
+    arrow.lineTo(x, y + 2);
+    arrow.lineTo(x + 4, y - 2);
+    g.setColour(colour::dim);
+    g.strokePath(arrow, juce::PathStrokeType(1.5f));
+  }
+  void mouseEnter(const juce::MouseEvent&) override { hover(true); }
+  void mouseExit(const juce::MouseEvent&) override { hover(false); }
+  void mouseDown(const juce::MouseEvent&) override {
+    if (onClick) onClick();
+  }
+
+ private:
+  void hover(bool now) {
+    if (over == now) return;
+    over = now;
+    repaint();
+  }
+  juce::String label;
+  bool picked = false, over = false;
+};
+
 class BandstandEditor::Content final : public juce::Component {
  public:
   std::function<void(juce::Graphics&)> onPaint;
@@ -377,15 +442,9 @@ BandstandEditor::SwitchCell* BandstandEditor::toggle(const char* id, const juce:
   return cell;
 }
 
-const snd::Band* BandstandEditor::band() const {
-  const int at = plugin.chosen();
-  return at < 0 ? nullptr : snd::bands()[size_t(plugin.entries()[size_t(at)].band)];
-}
+const snd::Band* BandstandEditor::band() const { return picked < 0 ? nullptr : snd::bands()[size_t(plugin.entries()[size_t(picked)].band)]; }
 
-int BandstandEditor::voice() const {
-  const int at = plugin.chosen();
-  return at < 0 ? 0 : plugin.entries()[size_t(at)].voice;
-}
+int BandstandEditor::voice() const { return picked < 0 ? 0 : plugin.entries()[size_t(picked)].voice; }
 
 BandstandEditor::BandstandEditor(BandstandProcessor& p) : AudioProcessorEditor(&p), plugin(p) {
   look = std::make_unique<Look>();
@@ -401,6 +460,10 @@ BandstandEditor::BandstandEditor(BandstandProcessor& p) : AudioProcessorEditor(&
   voicesView->setScrollBarThickness(8);
   voicesView->getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, colour::faint);
   content->addAndMakeVisible(*voicesView);
+
+  part = std::make_unique<PartPicker>();
+  part->onClick = [this] { pickPart(); };
+  content->addChildComponent(*part);
 
   const auto pct = [](float v) { return juce::String(juce::roundToInt(v)) + "%"; };
 
@@ -488,14 +551,16 @@ BandstandEditor::BandstandEditor(BandstandProcessor& p) : AudioProcessorEditor(&
     cells[i]->setBounds(kRightX + (at % 4) * kCellW, (group == 0 ? kNoteY : kBusY) + kPanelHead + (at / 4) * kCellH, kCellW, kCellH);
   }
   keys->setBounds(16, kKeysY, kWidth - 32, kHeight - kKeysY - 10);
+  part->setBounds(kRightX + kRightW - 14 - kPartW, kTop + 9, kPartW, 24);
 
   voices->onPick = [this](int index) {
     if (voiceParam) voiceParam->setValueAsCompleteGesture(float(index));
   };
   if (auto* param = plugin.params.getParameter(ids::voice)) {
-    voiceParam = std::make_unique<juce::ParameterAttachment>(*param, [this](float) { voiceChanged(); });
+    voiceParam = std::make_unique<juce::ParameterAttachment>(*param, [this](float index) { voiceChanged(juce::roundToInt(index)); });
   }
-  voiceChanged();
+  voiceChanged(plugin.chosen());
+  refreshPart();
 
   setResizable(true, true);
   getConstrainer()->setFixedAspectRatio(double(kWidth) / kHeight);
@@ -515,12 +580,54 @@ void BandstandEditor::resized() {
 
 void BandstandEditor::timerCallback() {
   if (meter) meter->feed(plugin.peak[0].exchange(0), plugin.peak[1].exchange(0));
+  refreshPart();
 }
 
-void BandstandEditor::voiceChanged() {
-  voices->choose(plugin.chosen());
+void BandstandEditor::refreshPart() {
+  const snd::Band* b = band();
+  part->setVisible(b && b->partCount > 0);
+  if (!part->isVisible()) return;
+  if (const snd::Part* p = plugin.part()) part->show(juce::String(p->piece) + kOf + p->name, true);
+  else part->show("set this track up as a part of a piece", false);
+}
+
+void BandstandEditor::pickPart() {
+  if (picked < 0) return;
+  const int bandIndex = plugin.entries()[size_t(picked)].band;
+  const snd::Band& b = *snd::bands()[size_t(bandIndex)];
+  const snd::Part* now = plugin.part();
+  juce::PopupMenu menu;
+  menu.setLookAndFeel(look.get());
+  // A piece to each submenu: its layers, then its stingers' parts.
+  for (int i = 0; i < b.partCount;) {
+    const char* piece = b.parts[i].piece;
+    auto parts = std::make_unique<juce::PopupMenu>();
+    bool stingers = false, holdsIt = false;
+    for (; i < b.partCount && std::strcmp(b.parts[i].piece, piece) == 0; i++) {
+      const snd::Part& p = b.parts[i];
+      if (p.stinger && !stingers) {
+        parts->addSeparator();
+        parts->addSectionHeader("Stingers");
+        stingers = true;
+      }
+      parts->addItem(i + 1, juce::String(p.name) + "   (" + p.voice + ", gain " + juce::String(p.gain, 2) + ")", true, &p == now);
+      holdsIt |= &p == now;
+    }
+    juce::PopupMenu::Item item(piece);
+    item.subMenu = std::move(parts);
+    item.isTicked = holdsIt;
+    menu.addItem(std::move(item));
+  }
+  menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(part.get()), [safe = juce::Component::SafePointer<BandstandEditor>(this), bandIndex](int chosen) {
+    if (safe != nullptr && chosen > 0) safe->plugin.applyPart(bandIndex, chosen - 1);
+  });
+}
+
+void BandstandEditor::voiceChanged(int index) {
+  picked = plugin.entries().empty() ? -1 : juce::jlimit(0, int(plugin.entries().size()) - 1, index);
+  voices->choose(picked);
   // A voice picked from outside the window (a session loaded, a host's automation) may be out of sight.
-  const auto row = voices->rowOf(plugin.chosen());
+  const auto row = voices->rowOf(picked);
   if (!row.isEmpty() && !voicesView->getViewArea().contains(row)) voicesView->setViewPosition(0, juce::jmax(0, row.getCentreY() - voicesView->getHeight() / 2));
   const snd::Band* b = band();
   if (!b) {

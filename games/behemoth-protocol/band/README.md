@@ -4,9 +4,13 @@
 
 **Keep it in step.** A change to an instrument, a seat, the hall, or `BAND` in `orchestra.ts` needs the same change here, then the check in the plugin's README ("Checking a band against its game"). Each voice in `Band.cpp` is laid out like the instrument it mirrors.
 
-## Playing the game's exported MIDI
+## Writing the music in a DAW
 
-`npm run render:music` writes a `.mid` beside each piece's demo, a track per layer. For each track: an instance of the plugin, **Velocity is** set to *the level*, and the voice and **Part gain** below (they are `layer(voice, gain, …)` in [scores.ts](../src/audio/music/scores.ts), which is the source if this table has fallen behind; as of 2026-12-09).
+`npm run music:export` writes each piece as a MIDI file made to be changed and sent back, with [a guide for a composer](../docs/composer.md) (FEATURES §13 "Out to a DAW and back"). Each track is set up by picking its part in the plugin's **Part** menu, which is `Parts.inc`: every part of every piece with its voice and gain, written from the scores by `npm run band:parts`. **Run it after changing a score** (a test fails until you do), and rebuild the plugin.
+
+## Playing the game's rendered MIDI
+
+`npm run render:music` writes a `.mid` beside each piece's demo, a whole run of the piece as a battle plays it, a track per layer: for listening, not for sending back. The Part menu doesn't suit these files (their velocities are levels, not dynamics). For each track: an instance of the plugin, **Velocity is** set to *the level*, and the voice and **Part gain** below (they are `layer(voice, gain, …)` in [scores.ts](../src/audio/music/scores.ts), which is the source if this table has fallen behind; as of 2026-12-09).
 
 | Layer | Voice | Part gain | Pieces |
 |---|---|---|---|

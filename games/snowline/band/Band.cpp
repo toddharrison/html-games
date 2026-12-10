@@ -135,6 +135,8 @@ const Band kBand = {
     kAudition,
     60 / 0.55,
     13,
+    /* parts */ nullptr,
+    0,
 };
 
 const BandEntry kEntry(kBand);

@@ -72,3 +72,154 @@ export function writeMidi<Voice extends string>(notes: readonly NoteEvent<Voice>
   const header = chunk('MThd', [...u16(1), ...u16(chunks.length), ...u16(PPQ)]);
   return new Uint8Array([...header, ...chunks.flat()]);
 }
+
+// ---------------------------------------------------------------------------------------------
+// A MIDI file as data, both ways: what a piece's parts are written as for a DAW (`exchange.ts`), and
+// what a DAW's own export of them is read back from.
+// ---------------------------------------------------------------------------------------------
+
+export interface MidiNote {
+  /** Where it starts and how long it lasts, in ticks (`MidiFile.ppq` to a quarter note). */
+  tick: number;
+  ticks: number;
+  pitch: number;
+  /** 1–127. */
+  velocity: number;
+}
+
+export interface MidiTrack {
+  name: string;
+  notes: MidiNote[];
+}
+
+export interface MidiFile {
+  /** Ticks to a quarter note. */
+  ppq: number;
+  /** Quarter notes a minute, at the start. */
+  tempo: number;
+  /** The time signature at the start: `numerator` beats of a `denominator`th note. */
+  numerator: number;
+  denominator: number;
+  markers: { tick: number; name: string }[];
+  /** The tracks that have a name or a note, in the file's order (a track of tempo alone isn't one). */
+  tracks: MidiTrack[];
+  /** Tempos and time signatures set after the start. A piece has one of each: a reader should say so if there are more. */
+  changes?: number;
+}
+
+/** A type 1 file of named tracks, every note at its own pitch and length, all on channel 1. */
+export function encodeMidi(file: MidiFile): Uint8Array {
+  const conductor = trackChunk([
+    { tick: 0, bytes: [0xff, 0x51, 3, ...u32(Math.round(60e6 / file.tempo)).slice(1)] },
+    // A click every beat.
+    { tick: 0, bytes: [0xff, 0x58, 4, file.numerator, Math.log2(file.denominator), (24 * 4) / file.denominator, 8] },
+    ...file.markers.map((m) => ({ tick: m.tick, bytes: [0xff, 0x06, ...vlq(text(m.name).length), ...text(m.name)] })),
+  ]);
+  const chunks = [conductor];
+  for (const track of file.tracks) {
+    // Ends before starts at the same tick, so a note struck again as it ends isn't cut off.
+    const events: { tick: number; bytes: number[] }[] = [];
+    for (const n of track.notes) events.push({ tick: n.tick + Math.max(1, n.ticks), bytes: [0x80, n.pitch, 0] });
+    for (const n of track.notes) events.push({ tick: n.tick, bytes: [0x90, n.pitch, Math.max(1, Math.min(127, Math.round(n.velocity)))] });
+    chunks.push(trackChunk([{ tick: 0, bytes: [0xff, 0x03, ...vlq(text(track.name).length), ...text(track.name)] }, ...events]));
+  }
+  const header = chunk('MThd', [...u16(1), ...u16(chunks.length), ...u16(file.ppq)]);
+  return new Uint8Array([...header, ...chunks.flat()]);
+}
+
+/**
+ * Reads a standard MIDI file (type 0 or 1): each track's name and its notes, and the tempo, time
+ * signature, and markers wherever in the file they are. Everything else (controllers, pitch bend,
+ * program changes, channels) is passed over: the games' instruments answer to notes alone.
+ */
+export function readMidi(bytes: Uint8Array): MidiFile {
+  const str = (from: number, to: number) => new TextDecoder().decode(bytes.subarray(from, to));
+  const u = (at: number, n: number) => {
+    let v = 0;
+    for (let i = 0; i < n; i++) v = v * 256 + bytes[at + i]!;
+    return v;
+  };
+  if (bytes.length < 14 || str(0, 4) !== 'MThd') throw new Error('not a MIDI file');
+  const division = u(12, 2);
+  if (division & 0x8000) throw new Error('a MIDI file timed in frames, not beats, has no bars to read');
+  const file: MidiFile = { ppq: division, tempo: 120, numerator: 4, denominator: 4, markers: [], tracks: [], changes: 0 };
+  let tempoSet = false;
+  let meterSet = false;
+
+  let at = 8 + u(4, 4);
+  while (at + 8 <= bytes.length) {
+    const type = str(at, at + 4);
+    const end = Math.min(bytes.length, at + 8 + u(at + 4, 4));
+    at += 8;
+    if (type !== 'MTrk') {
+      at = end;
+      continue;
+    }
+    const track: MidiTrack = { name: '', notes: [] };
+    let named = false;
+    let tick = 0;
+    let status = 0;
+    /** Notes begun and not yet ended, by channel and pitch, oldest first. */
+    const open = new Map<number, MidiNote[]>();
+    const varLen = () => {
+      let v = 0;
+      let b: number;
+      do {
+        b = bytes[at++]!;
+        v = v * 128 + (b & 0x7f);
+      } while (b & 0x80 && at < end);
+      return v;
+    };
+    while (at < end) {
+      tick += varLen();
+      let first = bytes[at++]!;
+      if (first === 0xff) {
+        const kind = bytes[at++]!;
+        const len = varLen();
+        if (kind === 0x03 && !named) {
+          track.name = str(at, at + len).trim();
+          named = true;
+        } else if (kind === 0x06) {
+          file.markers.push({ tick, name: str(at, at + len).trim() });
+        } else if (kind === 0x51 && len === 3) {
+          if (tick === 0 && !tempoSet) file.tempo = 60e6 / u(at, 3);
+          else file.changes!++;
+          tempoSet = true;
+        } else if (kind === 0x58 && len >= 2) {
+          if (tick === 0 && !meterSet) [file.numerator, file.denominator] = [bytes[at]!, 2 ** bytes[at + 1]!];
+          else file.changes!++;
+          meterSet = true;
+        }
+        at += len;
+        continue;
+      }
+      if (first === 0xf0 || first === 0xf7) {
+        const len = varLen();
+        at += len;
+        continue;
+      }
+      // Running status: a data byte here means the last status again.
+      if (first & 0x80) status = first;
+      else at--;
+      first = status;
+      const kind = first & 0xf0;
+      const key = ((first & 0x0f) << 8) | bytes[at]!;
+      if (kind === 0x90 && bytes[at + 1]! > 0) {
+        const note: MidiNote = { tick, ticks: 0, pitch: bytes[at]!, velocity: bytes[at + 1]! };
+        track.notes.push(note);
+        open.set(key, [...(open.get(key) ?? []), note]);
+      } else if (kind === 0x80 || kind === 0x90) {
+        const note = open.get(key)?.shift();
+        if (note) note.ticks = tick - note.tick;
+      }
+      at += kind === 0xc0 || kind === 0xd0 ? 1 : 2;
+    }
+    // A note never ended lasts to the end of its track.
+    for (const list of open.values()) for (const note of list) note.ticks = tick - note.tick;
+    track.notes.sort((a, b) => a.tick - b.tick || a.pitch - b.pitch);
+    if (track.name || track.notes.length) file.tracks.push(track);
+    at = end;
+  }
+  file.markers.sort((a, b) => a.tick - b.tick);
+  return file;
+}

@@ -20,11 +20,19 @@ class BandstandEditor final : public juce::AudioProcessorEditor, private juce::T
   class SwitchCell;
   class MeterCell;
   class VoiceList;
+  class PartPicker;
   class Content;
 
   void timerCallback() override;
-  /** Rewrites what depends on the voice: its description, values given in its own units, which controls it uses. */
-  void voiceChanged();
+  /**
+   * Rewrites what depends on the voice: its description, values given in its own units, which controls it
+   * uses. `index` is the voice's place in the processor's list, as the Voice parameter just gave it.
+   */
+  void voiceChanged(int index);
+  /** Opens the menu of the open band's pieces' parts; picking one sets the track up as it. */
+  void pickPart();
+  /** Shows the part the instance is set up as. On the timer: a part is several controls, changed one after another. */
+  void refreshPart();
   void paintContent(juce::Graphics&);
   KnobCell* knob(const char* id, const juce::String& title, bool busGroup);
   SwitchCell* toggle(const char* id, const juce::String& title, bool busGroup);
@@ -37,7 +45,14 @@ class BandstandEditor final : public juce::AudioProcessorEditor, private juce::T
   std::unique_ptr<Content> content;
   std::unique_ptr<VoiceList> voices;
   std::unique_ptr<juce::Viewport> voicesView;
+  std::unique_ptr<PartPicker> part;
   std::unique_ptr<juce::ParameterAttachment> voiceParam;
+  /**
+   * The voice the window shows: the last the Voice parameter told it of. Never `plugin.chosen()`: a
+   * parameter tells its newest listener first, so word of a click reaches the window before the
+   * processor's own copy of the value has changed, and the window drew the voice picked before.
+   */
+  int picked = -1;
   juce::OwnedArray<Cell> cells;
   MeterCell* meter = nullptr;
   std::unique_ptr<juce::MidiKeyboardComponent> keys;

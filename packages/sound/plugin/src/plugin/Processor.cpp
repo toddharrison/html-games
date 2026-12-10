@@ -1,5 +1,7 @@
 #include "Processor.h"
 
+#include <cstring>
+
 #include "Editor.h"
 
 namespace {
@@ -7,6 +9,12 @@ namespace {
 using Range = juce::NormalisableRange<float>;
 
 juce::String percent(float v, int) { return juce::String(juce::roundToInt(v)) + "%"; }
+
+/** Where a session keeps the part it was set up as. */
+const juce::Identifier kPart("part");
+
+/** A part's name in a saved session. */
+juce::String partKey(const snd::Band& band, const snd::Part& part) { return juce::String(band.id) + "/" + part.piece + "/" + part.name; }
 
 /** The order the audio thread reads them in (`read`). */
 const char* const kOrder[] = {ids::voice,     ids::partGain, ids::velocityIsLevel, ids::slur, ids::touch, ids::looseness, ids::attack, ids::length,
@@ -84,6 +92,50 @@ float BandstandProcessor::makeupDb(const snd::Band& band) {
   snd::Compressor glue;
   glue.prepare(44100, band.glueThreshold, band.glueKnee, band.glueRatio, band.glueAttack, band.glueRelease);
   return juce::Decibels::gainToDecibels(glue.makeup());
+}
+
+void BandstandProcessor::applyPart(int bandIndex, int partIndex) {
+  const auto& all = snd::bands();
+  if (bandIndex < 0 || bandIndex >= int(all.size())) return;
+  const snd::Band& band = *all[size_t(bandIndex)];
+  if (partIndex < 0 || partIndex >= band.partCount) return;
+  const snd::Part& wanted = band.parts[partIndex];
+  int voice = -1;
+  for (int v = 0; v < band.voices; v++)
+    if (std::strcmp(band.info[v].id, wanted.voice) == 0) voice = v;
+  if (voice < 0) return;
+
+  // As a hand on the control would: the host hears of each, and can undo or record it.
+  const auto set = [this](const char* id, float to) {
+    if (auto* p = params.getParameter(id)) {
+      p->beginChangeGesture();
+      p->setValueNotifyingHost(p->convertTo0to1(to));
+      p->endChangeGesture();
+    }
+  };
+  for (size_t i = 0; i < list.size(); i++)
+    if (list[i].band == bandIndex && list[i].voice == voice) set(ids::voice, float(i));
+  set(ids::partGain, wanted.gain);
+  set(ids::velocityIsLevel, 0);
+  set(ids::transpose, 0);
+  if (band.info[voice].usesLength && wanted.seconds > 0) set(ids::length, wanted.seconds);
+  params.state.setProperty(kPart, partKey(band, wanted), nullptr);
+}
+
+const snd::Part* BandstandProcessor::part() const {
+  const juce::String key = params.state.getProperty(kPart).toString();
+  const int at = chosen();
+  if (key.isEmpty() || at < 0) return nullptr;
+  const Entry entry = list[size_t(at)];
+  const snd::Band& band = *snd::bands()[size_t(entry.band)];
+  for (int i = 0; i < band.partCount; i++) {
+    const snd::Part& p = band.parts[i];
+    if (partKey(band, p) != key) continue;
+    // Still that part only while it is played by its voice at its gain.
+    const bool own = std::strcmp(band.info[entry.voice].id, p.voice) == 0 && std::abs(value[1]->load(std::memory_order_relaxed) - p.gain) < 0.006f;
+    return own ? &p : nullptr;
+  }
+  return nullptr;
 }
 
 int BandstandProcessor::chosen() const { return list.empty() ? -1 : juce::jlimit(0, int(list.size()) - 1, juce::roundToInt(value[0]->load(std::memory_order_relaxed))); }

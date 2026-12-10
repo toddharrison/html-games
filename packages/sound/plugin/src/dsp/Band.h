@@ -123,6 +123,24 @@ struct Seat {
 
 struct HallImpulse;
 
+/**
+ * A part of one of the game's pieces (a layer, or one of a stinger's parts): what a track is set up as
+ * to play it. A band's list of them is written from the game's scores (`bandParts` in the sound
+ * package's `music/exchange.ts`), in the order the pieces' MIDI files have their tracks.
+ */
+struct Part {
+  /** The piece's name, and the part's in it (`pulse`, `siegeTank.0`). */
+  const char* piece;
+  const char* name;
+  /** Its voice, by `VoiceInfo::id`, and its gain in the score. */
+  const char* voice;
+  float gain;
+  /** Seconds its commonest note lasts: the Note length for a voice the game shapes by a note's length. */
+  float seconds;
+  /** True for a stinger's part (a one-off phrase), false for a layer of the loop. */
+  bool stinger;
+};
+
 struct Band {
   /** The game's slug, and its name. */
   const char* id;
@@ -159,6 +177,10 @@ struct Band {
   const char* const* audition;
   double auditionTempo;
   int auditionBeats;
+
+  /** The parts of its pieces, for setting a track up as one; null and 0 if the game lists none. */
+  const Part* parts;
+  int partCount;
 };
 
 /** A band adds itself to the plugin by defining one of these at file scope. */

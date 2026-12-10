@@ -1,7 +1,8 @@
 // Text audit: opens every screen in Playwright's headless Chromium, stages the states that put the
 // most text on it (every weapon, add-on, module, and upgrade for sale in the depot, and each one
 // selected; every map node's intel; every event, option, and outcome; the title's run setup; the
-// summaries; battles in each mode), and runs the page's text audit (src/dev/textAudit.ts) on each:
+// title's attract mode on each hull; the summaries; battles in each mode; a playtest bot's tag and its
+// choices on each screen it plays), and runs the page's text audit (src/dev/textAudit.ts) on each:
 // text off the screen, outside the box it was fitted to, or over other text.
 //
 //   npm run audit:text [-- [--res 480|576|640] [--only name] [--all] [--out dir]]
@@ -169,6 +170,34 @@ const DEPOT_STAGE = `
   }
 `;
 
+/**
+ * The depot's load line on a hull with lift (the Skimmer, SPEC §5.5): as it stands, and with the
+ * pointer on each button that previews a change in load (`before>after`), for each part and for a
+ * few heavy and light weapons for sale.
+ */
+const DEPOT_LIFT_STAGE = `
+  const { DEPOT_WEAPONS } = await load('/src/content/depot.ts');
+  const d = scene('depot');
+  const base = d.ctx.run;
+  const run = { ...base, salvage: 123456, depot: { ...base.depot, stock: Object.keys(DEPOT_WEAPONS).map((weapon) => ({ weapon, sold: false })) } };
+  const open = () => { d.ctx = { ...d.ctx, run }; d.history = []; d.confirmLeave = false; };
+  // The selection panel's buttons (right of the profile and the For sale list): the ones that preview.
+  const hoverable = () => d.ui.filter((o) => o.type === 'Rectangle' && o.listenerCount('pointerover') > 0 && o.x > 320);
+  state('load line', () => { open(); d.select(null); });
+  const picks = [
+    ...d.parts.map((p) => ({ kind: 'part', id: p.id })),
+    ...['titanCannon', 'bunkerBuster', 'autocannon', 'pulseLaser'].map((w) => ({ kind: 'stock', index: run.depot.stock.findIndex((item) => item.weapon === w) })),
+  ];
+  for (const sel of picks) {
+    open();
+    d.select(sel);
+    const count = hoverable().length;
+    for (let i = 0; i < count; i++) {
+      state((sel.id ?? 'stock ' + run.depot.stock[sel.index].weapon) + ' hover ' + i, () => { open(); d.select(sel); hoverable()[i]?.emit('pointerover'); });
+    }
+  }
+`;
+
 /** The map: every node's intel, then the left panel after a battle and after an event. */
 const MAP_STAGE = `
   const m = scene('map');
@@ -252,6 +281,22 @@ const TITLE_STAGE = `
   }
 `;
 
+/**
+ * The title with its attract mode held on one hull (`?attract=`): a dozen clips in turn (every biome,
+ * the modes, night and a storm), each under the title and under the run setup, so the hull's caption
+ * is checked against both.
+ */
+const TITLE_PREVIEW_STAGE = `
+  const t = scene('title');
+  const { DIRECTIVE_IDS } = await load('/src/content/directives.ts');
+  const demo = scene('demo');
+  for (let k = 0; k < 12; k++) {
+    const clip = async () => { demo.constructor.next = k; await restart('demo'); };
+    state('clip ' + k, async () => { await clip(); t.confirmNew = false; t.choosing = null; t.refresh(); });
+    state('clip ' + k + ' run setup', async () => { await clip(); t.choose(0); t.setFocus(DIRECTIVE_IDS.length); });
+  }
+`;
+
 /** A saved run and a full score list for the title to show (then it's reloaded). */
 const TITLE_SAVES = `(async () => {
   const { newRun } = await import('/src/sim/run.ts');
@@ -274,11 +319,37 @@ const BATTLE_STAGE = `
   state('paused', () => { b.paused = true; });
 `;
 
+/**
+ * A playtest bot at the controls (dev, src/input/botSwitch.ts), off the battle: handed the controls
+ * (the longest style name), the screen opened afresh with its pause held so it stays put while it's
+ * checked, then each of its moves there in turn: the choice shown with its reason, then taken.
+ */
+const botStage = (key, moves) => `
+  const { setBot } = await load('/src/input/botSwitch.ts');
+  const data = scene('${key}').ctx ?? scene('${key}').summaryData;
+  const held = async () => { setBot('aggressive'); await restart('${key}', data); scene('${key}').botPace.wait = Infinity; };
+  state('bot on', held);
+  ${moves}
+`;
+const MAP_BOT_STAGE = botStage('map', `state('bot selects a road', async () => { await held(); scene('map').botStep(); });`);
+const EVENT_BOT_STAGE = botStage('event', `
+  state('bot selects an option', async () => { await held(); scene('event').botStep(); });
+  state('bot took it', () => scene('event').botStep());
+`);
+// The first action its policy takes here, shown; then rolling out (asked first, with actions left).
+const DEPOT_BOT_STAGE = botStage('depot', `
+  state('bot shows its choice', async () => { await held(); scene('depot').botStep(); });
+  state('bot rolls out', async () => { await held(); scene('depot').botRefused = true; scene('depot').botStep(); });
+`);
+const SUMMARY_BOT_STAGE = botStage('summary', '');
+
 /** The hulls besides the Class II (`CHASSIS` order). */
 const HULLS = ['lance', 'strider', 'skimmer', 'dreadnought', 'carrier'];
 
 const visits = [
   { name: 'title', path: '/', before: TITLE_SAVES, stage: TITLE_STAGE },
+  // The attract mode held on each hull, its caption naming it (SPEC §10).
+  ...['class2', ...HULLS].map((id) => ({ name: `title preview ${id}`, path: `/?attract=${id}`, before: TITLE_SAVES, stage: TITLE_PREVIEW_STAGE })),
   ...[3, 11].flatMap((seed) => [1, 2, 3].map((n) => ({ name: `map sector ${n} seed ${seed}`, path: `/?seed=${seed}&map=${n}&sectors=5`, stage: MAP_STAGE }))),
   ...['convoy', 'orders', 'hulk', 'dump', 'drop', 'scavengers', 'workshop', 'relay', 'deserters', 'vault'].map((id) => ({ name: `event ${id}`, path: `/?seed=3&event=${id}`, stage: EVENT_STAGE })),
   { name: 'depot stock hull', path: '/?seed=3&depot=3', stage: DEPOT_STAGE },
@@ -298,7 +369,22 @@ const visits = [
   ]),
   // The Dreadnought's drive panel at its fullest: two areas and the outboard treads.
   { name: 'depot hull dreadnought outboard', path: '/?seed=3&depot=3&chassis=dreadnought&addons=outerTreads', stage: DEPOT_STAGE },
+  // The Skimmer's lift (SPEC §5.5): carried in full on a big reactor (the longest numbers), and past its
+  // ceiling on a damaged one, in the depot (the load line and its previews) and in battle (LIFT, OVERLOAD).
+  ...[
+    ['lift', 'weapons=spine:autocannon&grades=reactor:3&mods=reactor.capacitor:3'],
+    ['overload', 'weapons=turret:titanCannon,spine:bunkerBuster&wear=reactor:40'],
+  ].flatMap(([name, q]) => [
+    { name: `depot hull skimmer ${name}`, path: `/?seed=3&depot=3&chassis=skimmer&${q}`, stage: DEPOT_LIFT_STAGE },
+    { name: `battle hull skimmer ${name}`, path: `/?seed=3&chassis=skimmer&${q}`, stage: BATTLE_STAGE },
+  ]),
   { name: 'battle last stand', path: `/?seed=6&immobilize=1&condition=storm&biome=wasteland&approach=urban&${FULL}`, stage: BATTLE_STAGE },
+  // A playtest bot at the controls: its tag over the battle, and its choices between battles.
+  { name: 'battle bot', path: `/?seed=3&bot=aggressive&${FULL}`, stage: BATTLE_STAGE },
+  { name: 'map bot', path: '/?seed=3&map=1&sectors=5', stage: MAP_BOT_STAGE },
+  { name: 'event bot', path: '/?seed=3&event=hulk', stage: EVENT_BOT_STAGE },
+  { name: 'depot bot', path: '/?seed=3&depot=3&wear=treads:40,armor:50,ammo:0', stage: DEPOT_BOT_STAGE },
+  { name: 'summary bot', path: '/?seed=3&summary=destroyed&sectors=5', stage: SUMMARY_BOT_STAGE },
 ].filter((v) => v.name.startsWith(only));
 
 // ── The run ──────────────────────────────────────────────────────────────────────────────────────

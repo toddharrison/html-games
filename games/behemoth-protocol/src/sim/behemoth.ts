@@ -439,6 +439,12 @@ export function createBehemoth(
   b.power.max = capacitorSize(b);
   b.power.stored = b.power.max;
   b.vx = speedLimits(b).cruise;
+  // The bindings the hull comes with (the Dreadnought's aft turret on Auto), where they fit.
+  for (const h of b.hardpoints) {
+    const want = chassis.startBindings?.[h.slot.id];
+    if (!want || !h.weapon || !allowedBindings(h.weapon, h.slot).includes(want)) continue;
+    if (channelsUsed(b) + channelCost(h.weapon, h.slot, want) <= chassis.fireControl.channels) h.binding = want;
+  }
   return b;
 }
 
@@ -681,12 +687,45 @@ export function massCapacity(b: BehemothState): number {
   return treadSets(b).reduce((sum, t) => sum + (t.integrity.hp > 0 ? t.capacity : 0), 0);
 }
 
+/** What a hull's lift (`ChassisDef.lift`) is doing: tons it could carry now, tons it carries, and the power a second that takes. */
+export interface Lift {
+  /** Its ceiling over the working rating, or what the output pays for if that's less. */
+  most: number;
+  carried: number;
+  draw: number;
+}
+
+const NO_LIFT: Lift = { most: 0, carried: 0, draw: 0 };
+
+/**
+ * The lift (the Skimmer, SPEC §5.5): the load over the working rating, carried on power output up to
+ * the hull's ceiling over that rating, as far as the output (as damaged) pays for it. Weight stays
+ * weight (`loadMass`): the lift changes what the drive feels, and what reaches the capacitor.
+ */
+export function liftOf(b: BehemothState): Lift {
+  const lift = b.chassis.lift;
+  if (!lift) return NO_LIFT;
+  const rating = massCapacity(b);
+  const most = Math.min(lift.ceiling * rating, powerOutput(b) * lift.tonsPerPower);
+  const carried = Math.min(Math.max(0, loadMass(b) - rating), most);
+  return { most, carried, draw: carried / lift.tonsPerPower };
+}
+
+/** Tons the drive feels: the load less what the lift carries (all of it, on a hull without lift). */
+export function feltLoad(b: BehemothState): number {
+  const mass = loadMass(b);
+  const rating = massCapacity(b);
+  if (!b.chassis.lift || mass <= rating) return mass;
+  // Over the rating by what the lift leaves: exactly the rating when it carries it all.
+  return rating + (mass - rating - liftOf(b).carried);
+}
+
 /**
  * Share of the chassis' rated speeds, acceleration, and agility the Behemoth has right now:
- * tread integrity times the load.
+ * tread integrity times the load the drive feels.
  */
 export function mobilityScale(b: BehemothState): number {
-  return treadDrive(b) * massScale(loadMass(b), massCapacity(b));
+  return treadDrive(b) * massScale(feltLoad(b), massCapacity(b));
 }
 
 export interface SpeedLimits {
@@ -896,9 +935,10 @@ export function capacitorSize(b: BehemothState): number {
   return generators(b).reduce((sum, g) => sum + (g.def.kind === 'generator' ? g.def.capacitor : 0), b.chassis.reactor.capacitor);
 }
 
+/** The capacitor fills with the output less what the lift draws: never below nothing, never out of what's stored. */
 export function stepPower(b: BehemothState, dt: number): void {
   b.power.max = capacitorSize(b);
-  b.power.stored = Math.min(b.power.max, b.power.stored + powerOutput(b) * dt);
+  b.power.stored = Math.min(b.power.max, b.power.stored + Math.max(0, powerOutput(b) - liftOf(b).draw) * dt);
 }
 
 /**
@@ -933,7 +973,8 @@ export function loadShell(h: HardpointState, shell: ShellType | null): void {
 
 /**
  * The bindings a weapon allows in a slot (SPEC §5.2): point defense is Auto only; L guns and
- * anything else on a turret ring (coax) are never Auto, since they can't aim on their own.
+ * anything else on a turret ring (coax) are never Auto, since they can't aim on their own, except
+ * in a ring's main slot whose hull says it may (`autoChannels`: the Dreadnought's turrets, §5.5).
  * Empty when it can't work there at all (point defense on a ring).
  */
 export function allowedBindings(weapon: WeaponDef, slot: HardpointSlotDef): Binding[] {
@@ -941,7 +982,8 @@ export function allowedBindings(weapon: WeaponDef, slot: HardpointSlotDef): Bind
   const trigger = weapon.size === 'L' || slot.ring !== undefined || weapon.triggerOnly === true;
   if (auto && trigger) return [];
   if (auto) return ['auto'];
-  return trigger ? ['lmb', 'rmb', 'space'] : ['lmb', 'rmb', 'space', 'auto'];
+  const ringAuto = slot.autoChannels !== undefined && weapon.triggerOnly !== true;
+  return trigger && !ringAuto ? ['lmb', 'rmb', 'space'] : ['lmb', 'rmb', 'space', 'auto'];
 }
 
 /**
@@ -976,23 +1018,54 @@ export function usesChannel(weapon: WeaponDef, slot: HardpointSlotDef, binding: 
   return binding === 'auto' && defaultBindingFor(weapon, slot) !== 'auto';
 }
 
+/** Fire-control channels a weapon takes on this binding: one on Auto by the player's choice, a turret's own count (`autoChannels`); none otherwise. */
+export function channelCost(weapon: WeaponDef, slot: HardpointSlotDef, binding: Binding): number {
+  return usesChannel(weapon, slot, binding) ? (slot.autoChannels ?? 1) : 0;
+}
+
 /** Fire-control channels in use. */
 export function channelsUsed(b: BehemothState): number {
-  return b.hardpoints.filter((h) => h.weapon && usesChannel(h.weapon, h.slot, h.binding)).length;
+  return b.hardpoints.reduce((n, h) => n + (h.weapon ? channelCost(h.weapon, h.slot, h.binding) : 0), 0);
+}
+
+/**
+ * Whether a turret ring is firing on Auto (SPEC §5.5 "The Dreadnought"): its main gun is bound to
+ * Auto and fire control works. It picks its own target (`stepWeapons`), and every gun on it fires
+ * with it.
+ */
+export function ringOnAuto(b: BehemothState, t: TurretState): boolean {
+  if (b.fireControl.hp <= 0) return false;
+  const main = b.hardpoints.find((h) => h.slot.id === t.def.slot);
+  return main?.weapon != null && main.binding === 'auto';
+}
+
+/** Where a ring on Auto faces with nothing to shoot: its own end of the hull (ahead, or astern for a ring aft of center). */
+export function ringRest(t: TurretState): number {
+  return t.def.pivot.x < 0 ? Math.PI : 0;
 }
 
 /**
  * What actually fires a hardpoint right now: its binding, except that a weapon the player put on
- * Auto falls back to its default trigger once fire control is destroyed (SPEC §5.2).
+ * Auto falls back to its default trigger once fire control is destroyed (SPEC §5.2), and a gun on
+ * a ring that's on Auto fires with it whatever its own binding (§5.5).
  */
 export function firingBinding(b: BehemothState, h: HardpointState): Binding {
-  if (!h.weapon || b.fireControl.hp > 0 || !usesChannel(h.weapon, h.slot, h.binding)) return h.binding;
+  if (!h.weapon) return h.binding;
+  const ring = h.weapon.triggerOnly ? null : ringOf(b, h);
+  if (ring && ringOnAuto(b, ring)) return 'auto';
+  if (b.fireControl.hp > 0 || !usesChannel(h.weapon, h.slot, h.binding)) return h.binding;
   return defaultBindingFor(h.weapon, h.slot);
 }
 
 /** The toggle group (keys 1–4) of a weapon firing on Auto: its own, or the one for player-bound autos. */
 export function autoGroupOf(weapon: WeaponDef): number {
   return weapon.autoGroup ?? FIRE_CONTROL.group;
+}
+
+/** A mounted weapon's toggle group: its own, except that every gun on a ring that's on Auto goes with the ring, a player-bound auto. */
+export function autoGroupFor(b: BehemothState, h: HardpointState): number {
+  const ring = ringOf(b, h);
+  return ring && ringOnAuto(b, ring) ? FIRE_CONTROL.group : autoGroupOf(h.weapon!);
 }
 
 /**
@@ -1051,14 +1124,22 @@ export function spreadScale(h: HardpointState): number {
   return 3 - 2 * fraction(h.integrity);
 }
 
-/** Traverse every turret ring toward the aim point, each at its own limited rate (heavy feel, SPEC §4.3). */
+/**
+ * Traverse every turret ring toward the aim point, each at its own limited rate (heavy feel, SPEC
+ * §4.3). A ring on Auto ignores it: `stepWeapons` turns it to its own target.
+ */
 export function stepTurrets(b: BehemothState, aimX: number, aimY: number, dt: number): void {
   for (const t of b.turrets) {
+    if (ringOnAuto(b, t)) continue;
     const p = turretPivot(b, t);
-    const desiredRel = wrapAngle(Math.atan2(aimY - p.y, aimX - p.x) - b.heading);
-    const rate = ((t.def.traverseDegPerSec * Math.PI) / 180) * turretTraverseScale(b, t);
-    t.angle = rotateToward(t.angle, desiredRel, rate * dt);
+    turnRing(b, t, wrapAngle(Math.atan2(aimY - p.y, aimX - p.x) - b.heading), dt);
   }
+}
+
+/** Turn a ring toward an angle relative to the hull, at its rate (slowed by damage to its main slot). */
+export function turnRing(b: BehemothState, t: TurretState, desiredRel: number, dt: number): void {
+  const rate = ((t.def.traverseDegPerSec * Math.PI) / 180) * turretTraverseScale(b, t);
+  t.angle = rotateToward(t.angle, desiredRel, rate * dt);
 }
 
 /** A record with one entry per armor arc. */

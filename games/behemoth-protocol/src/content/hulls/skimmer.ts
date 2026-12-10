@@ -48,6 +48,9 @@ export const SKIMMER: ChassisDef = {
   turrets: [{ id: 'main', pivot: { x: 4, y: 0 }, traverseDegPerSec: 75, slot: 'turret' }],
   treadHp: FIRST.hp,
   massCapacity: FIRST.capacity,
+  // The cushion lifts more on reactor output (SPEC §5.5): 1 power a second per 10 t over the skirts'
+  // rating, to 60% over it. First guesses (§15 "The Skimmer's lift (Dec 9)").
+  lift: { tonsPerPower: 10, ceiling: 0.6 },
   // The magazine sits under the spine rack, between the turret ring and the reactor.
   magazine: { hp: 40, neighbors: { spine: 1.5, turret: 1, reactor: 1, fireControl: 1, treads: 1.5 } },
   armor: { frontLeft: 48, frontRight: 48, rear: 36, left: 48, right: 48 },

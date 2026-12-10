@@ -1,7 +1,7 @@
 import { DEGRADE, ENEMY, EVASION, LAY_DEG_PER_SEC, RIPPLE_GAP } from '../content/tuning';
 import { WEAPONS, type InterceptSpec, type MissileSpec, type PulseSpec, type RoundSpec, type ShellSpec, type WeaponDef } from '../content/weapons';
 import {
-  autoGroupOf,
+  autoGroupFor,
   autoReach,
   degraded,
   fireControlSpread,
@@ -11,12 +11,17 @@ import {
   mountPosition,
   mountWorldAngle,
   reloadScale,
+  ringOnAuto,
+  ringRest,
   spreadScale,
   stepPower,
+  turnRing,
+  turretPivot,
   type BehemothState,
   type HardpointState,
   type PlayerCommand,
   type Trigger,
+  type TurretState,
 } from './behemoth';
 import { allocId, sealed, type Enemy, type Projectile } from './entities';
 import type { Owner } from './events';
@@ -157,6 +162,10 @@ export function stepWeapons(w: World, cmd: PlayerCommand, dt: number): void {
     } else live.push(h);
   }
 
+  // A ring on Auto picks its own target and turns to it (SPEC §5.5 "The Dreadnought"); its guns fire with it below.
+  const rings = new Map<string, RingAim>();
+  for (const t of b.turrets) if (ringOnAuto(b, t)) rings.set(t.def.id, aimRing(w, t, armed, dt));
+
   // L guns sharing a trigger ripple instead of firing together (SPEC §5.2).
   const rippling = new Set<HardpointState>();
   for (const trigger of TRIGGERS) {
@@ -172,8 +181,10 @@ export function stepWeapons(w: World, cmd: PlayerCommand, dt: number): void {
     const binding = firingBinding(b, h);
     const spec = weapon.projectile;
     if (binding === 'auto') {
-      if (!b.autoEnabled[autoGroupOf(weapon) - 1]) continue;
-      if (spec.kind === 'intercept') stepPointDefense(w, h, weapon, spec, dt);
+      if (!b.autoEnabled[autoGroupFor(b, h) - 1]) continue;
+      const ring = h.slot.ring !== undefined ? rings.get(h.slot.ring) : undefined;
+      if (ring) stepRingGun(w, h, weapon, ring, dt);
+      else if (spec.kind === 'intercept') stepPointDefense(w, h, weapon, spec, dt);
       else if (spec.kind === 'pulse') stepPulse(w, h, weapon, spec, 'auto');
       else if (salvoSpec(weapon)) stepSalvo(w, h, weapon, () => autoLock(w, h, salvoSpec(weapon)!), fireControlSpread(b), dt);
       else stepAutoGun(w, h, weapon, dt);
@@ -526,6 +537,19 @@ function autoTarget(w: World, h: HardpointState, spec: RoundSpec, opts: { lineOf
   return target;
 }
 
+/** The target an auto gun on this mount would engage (`autoTarget`): lobbed rounds need no line of fire but keep their minimum range. */
+function autoGunTarget(w: World, h: HardpointState, spec: RoundSpec): Enemy | null {
+  const lobbed = spec.kind === 'shell' && spec.lobbed === true;
+  return autoTarget(w, h, spec, { lineOfFire: !lobbed, minRange: spec.kind === 'shell' ? spec.minRange : 0 });
+}
+
+/** Where to aim from a mount at `p` to hit a moving target: where it will be when the round gets there. */
+function leadPoint(p: { x: number; y: number }, spec: RoundSpec, target: Enemy): { x: number; y: number } {
+  // Beams, flames, slugs, and lightning arrive at once: nothing to lead.
+  const lead = 'speed' in spec ? Math.hypot(target.x - p.x, target.y - p.y) / spec.speed : 0;
+  return { x: target.x + target.vx * lead, y: target.y + target.vy * lead };
+}
+
 /**
  * Auto guns engage the target `autoTarget` picks, leading it. Fire control widens their spread
  * as it's damaged.
@@ -534,18 +558,19 @@ function stepAutoGun(w: World, h: HardpointState, weapon: WeaponDef, dt: number)
   const b = w.behemoth;
   const spec = shotSpec(weapon);
   const p = mountPosition(b, h);
-  // Lobbed rounds fly over cover, so they need no line of fire, but can't drop inside their minimum range.
-  const lobbed = spec.kind === 'shell' && spec.lobbed === true;
-  const target = autoTarget(w, h, spec, { lineOfFire: !lobbed, minRange: spec.kind === 'shell' ? spec.minRange : 0 });
+  const target = autoGunTarget(w, h, spec);
   if (!target) return;
   // It knows it's being tracked (`DodgeDef.jink`).
   target.ai.targetedAt = w.time;
 
-  // Beams, flames, slugs, and lightning arrive at once: nothing to lead.
-  const lead = 'speed' in spec ? Math.hypot(target.x - p.x, target.y - p.y) / spec.speed : 0;
-  const ax = target.x + target.vx * lead;
-  const ay = target.y + target.vy * lead;
+  const { x: ax, y: ay } = leadPoint(p, spec, target);
   if (!aimMount(b, h, weapon, ax, ay, dt) || !ready(b, h, weapon) || !trackable(target)) return;
+  shootAuto(w, h, weapon, spec, target, ax, ay);
+}
+
+/** An auto gun's shot at a target, aimed at (ax, ay) and spread by fire control (`ready` has already been checked). */
+function shootAuto(w: World, h: HardpointState, weapon: WeaponDef, spec: RoundSpec, target: Enemy, ax: number, ay: number): void {
+  const b = w.behemoth;
   const m = muzzleOf(b, h, weapon);
   const spreadMul = spreadScale(h) * fireControlSpread(b) * evasionSpread(target);
   if (shootInstant(w, weapon, spec, m, { spreadMul, slot: h.slot.id })) {
@@ -556,6 +581,60 @@ function stepAutoGun(w: World, h: HardpointState, weapon: WeaponDef, dt: number)
   const fuse = spec.kind === 'shell' ? clamp(dist(m.x, m.y, ax, ay), spec.minRange, spec.maxRange) : undefined;
   spawnProjectile(w, 'player', weapon, m.x, m.y, m.angle, { spreadMul, slot: h.slot.id, ...(fuse !== undefined ? { fuse } : {}) });
   spend(b, h, weapon);
+}
+
+/** A ring on Auto this step: its target, the point it aims at, and whether its main gun bears on it. */
+interface RingAim {
+  target: Enemy | null;
+  x: number;
+  y: number;
+  bears: boolean;
+}
+
+/**
+ * Turn a ring on Auto (SPEC §5.5 "The Dreadnought") at its own rate: to the target its main gun
+ * would engage as an auto gun (`autoGunTarget`: in reach, in line of fire, not hidden, reach
+ * shrunk by sensor damage), leading it. With nothing to shoot, its group toggled off, or the
+ * weapons dead, back to face its own end of the hull.
+ */
+function aimRing(w: World, t: TurretState, armed: boolean, dt: number): RingAim {
+  const b = w.behemoth;
+  const main = b.hardpoints.find((h) => h.slot.id === t.def.slot)!;
+  const weapon = main.weapon!;
+  const spec = weapon.projectile;
+  const on = armed && b.autoEnabled[autoGroupFor(b, main) - 1];
+  const target = on && spec.kind !== 'intercept' && spec.kind !== 'pulse' ? autoGunTarget(w, main, spec) : null;
+  if (!target) {
+    turnRing(b, t, ringRest(t), dt);
+    return { target: null, x: 0, y: 0, bears: false };
+  }
+  // It knows it's being tracked (`DodgeDef.jink`).
+  target.ai.targetedAt = w.time;
+  const aim = leadPoint(mountPosition(b, main), shotSpec(weapon), target);
+  // Turned so the main gun's own line passes through the aim point: a gun off the ring's center
+  // (the twin turret's) faces a little inside the line from the pivot.
+  const p = turretPivot(b, t);
+  const across = (main.slot.mount.y - t.def.pivot.y) / Math.max(1e-6, dist(p.x, p.y, aim.x, aim.y));
+  turnRing(b, t, wrapAngle(Math.atan2(aim.y - p.y, aim.x - p.x) - Math.asin(clamp(across, -1, 1)) - b.heading), dt);
+  return { target, x: aim.x, y: aim.y, bears: aimMount(b, main, weapon, aim.x, aim.y, dt) };
+}
+
+/**
+ * A gun on a ring that's on Auto, the main gun or one sharing its ring: it fires along the ring's
+ * facing at the ring's target once the ring bears on it, if the target is in its own reach. An EMP
+ * keeps its own rule, all round.
+ */
+function stepRingGun(w: World, h: HardpointState, weapon: WeaponDef, ring: RingAim, dt: number): void {
+  const b = w.behemoth;
+  const spec = weapon.projectile;
+  if (spec.kind === 'pulse') return stepPulse(w, h, weapon, spec, 'auto');
+  if (spec.kind === 'intercept') return;
+  const t = ring.target;
+  const p = mountPosition(b, h);
+  const d = t ? Math.hypot(t.x - p.x, t.y - p.y) - t.def.radius : Infinity;
+  const fire = t !== null && ring.bears && trackable(t) && d <= roundRange(spec) * autoReach(b) && d >= (spec.kind === 'shell' ? spec.minRange : 0);
+  if (salvoSpec(weapon)) stepSalvo(w, h, weapon, () => (fire ? { targetId: t!.id, x: t!.x, y: t!.y } : null), fireControlSpread(b), dt);
+  else if (fire && ready(b, h, weapon)) shootAuto(w, h, weapon, spec, t!, ring.x, ring.y);
 }
 
 /**

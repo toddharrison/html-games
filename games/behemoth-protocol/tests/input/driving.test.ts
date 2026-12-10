@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest';
+import type { BotStyleId } from '../../src/content/botStyles';
+import type { ChassisId } from '../../src/content/chassis';
+import type { MaterialId } from '../../src/content/terrain';
+import { TERRAIN_GEN } from '../../src/content/tuning';
+import { botCommand } from '../../src/input/demoBot';
+import { DRIVE } from '../../src/input/bot/drive';
+import type { PlayerCommand } from '../../src/sim/behemoth';
+import { newRun } from '../../src/sim/run';
+import { createWorld, stepWorld, type World } from '../../src/sim/world';
+
+/**
+ * The autopilot's driving on staged ground (SPEC §12 "Playtest bots"): every hull driven by what its
+ * data says it pays, holding a line it picked once.
+ */
+
+const TS = TERRAIN_GEN.tileSize;
+
+/**
+ * A quiet battle on `hull` (a copy of its chassis under a new id with `renamed`): no enemies, the hull
+ * on the lane's line, and open ground for `ahead` units past its nose.
+ */
+function staged(hull: ChassisId, renamed = false, ahead = 900): World {
+  const w = createWorld({ seed: 2, frameWidth: 324, fieldRows: 36, behemoth: newRun(2, hull).behemoth });
+  w.encounter.posts = [];
+  w.enemies.length = 0;
+  const b = w.behemoth;
+  if (renamed) b.chassis = { ...b.chassis, id: 'renamed' as ChassisId };
+  b.y = w.terrain.laneY(b.x + DRIVE.lookAhead);
+  w.terrain.ensure(b.x - 64, b.x + ahead + 64);
+  for (let col = Math.floor(b.x / TS) - 4; col <= Math.floor((b.x + ahead) / TS); col++)
+    for (let row = 0; row < w.terrain.rows; row++) {
+      const t = w.terrain.tile(col, row)!;
+      t.mat = 'ground';
+      t.state = 'intact';
+      t.seen = false;
+      delete t.art;
+    }
+  return w;
+}
+
+/** Fills tiles from `dx0` to `dx1` past the nose, across rows covering [y0, y1). */
+function lay(w: World, mat: MaterialId, dx0: number, dx1: number, y0: number, y1: number, seen = true): void {
+  const nose = w.behemoth.x + w.behemoth.chassis.length / 2;
+  for (let col = Math.floor((nose + dx0) / TS); col <= Math.floor((nose + dx1) / TS); col++)
+    for (let row = Math.max(0, Math.floor(y0 / TS)); row < Math.min(w.terrain.rows, Math.ceil(y1 / TS)); row++) {
+      const t = w.terrain.tile(col, row)!;
+      t.mat = mat;
+      t.state = 'intact';
+      t.seen = seen;
+    }
+}
+
+/** What the bot did over `seconds` of driving: each command, the sideways spread, and what it rammed (by the class it paid). */
+function drive(w: World, seconds: number, style: BotStyleId = 'standard') {
+  const cmds: PlayerCommand[] = [];
+  const rams: string[] = [];
+  const ys: number[] = [];
+  for (let i = 0; i < seconds * 60 && !w.behemoth.destroyed; i++) {
+    w.enemies.length = 0;
+    const cmd = botCommand(w, style);
+    cmds.push(cmd);
+    stepWorld(w, cmd);
+    for (const e of w.events) if (e.type === 'collision' && !e.trailer) rams.push(e.obstacle);
+    w.events.length = 0;
+    ys.push(w.behemoth.y);
+  }
+  const steers = cmds.map((c) => c.steer).filter((s) => s !== 0);
+  return {
+    cmds,
+    rams,
+    ys,
+    /** Sign changes between steering commands. */
+    reversals: steers.filter((s, i) => i > 0 && s !== steers[i - 1]).length,
+    /** Times it took up the steering after leaving it alone. */
+    moves: cmds.filter((c, i) => c.steer !== 0 && (i === 0 || cmds[i - 1]!.steer === 0)).length,
+    braked: cmds.some((c) => c.throttle === -1),
+  };
+}
+
+/** The side of the hull with more room across the field. */
+const roomier = (w: World) => (w.behemoth.y < w.terrain.height / 2 ? 1 : -1);
+
+describe('autopilot driving: it holds a line', () => {
+  it('a Class II holds its line through scattered cars instead of swerving round each', () => {
+    const w = staged('class2');
+    const y = w.behemoth.y;
+    // A car every 20 units, scattered across 160 units either side of its line.
+    for (let i = 0; i < 40; i++) {
+      const off = ((i * 53) % 160) - 80;
+      lay(w, 'car', 50 + i * 20, 50 + i * 20, y + off, y + off + 1);
+    }
+    const r = drive(w, 5);
+    expect(r.reversals).toBe(0);
+    expect(r.moves).toBeLessThanOrEqual(1);
+    expect(Math.max(...r.ys) - Math.min(...r.ys)).toBeLessThan(24);
+  });
+});
+
+describe('autopilot driving: every hull by its own data', () => {
+  it('a Strider walks straight over rock, a river, and buildings that a Class II goes round to a gap', () => {
+    for (const mat of ['rock', 'water', 'building'] as const) {
+      const run = (hull: ChassisId) => {
+        const w = staged(hull);
+        // A band across the field but for a gap well off to one side.
+        const gap = w.behemoth.y + roomier(w) * 90;
+        lay(w, mat, 160, 220, 0, gap - 30);
+        lay(w, mat, 160, 220, gap + 30, w.terrain.height);
+        return drive(w, 3);
+      };
+      expect(run('strider').moves, mat).toBe(0);
+      expect(run('class2').moves, mat).toBeGreaterThan(0);
+    }
+  });
+
+  it('a Strider keeps its legs out of a wall, a bunker, and a swept mine on its line', () => {
+    for (const mat of ['wall', 'bunker', 'mine'] as const) {
+      const w = staged('strider');
+      const y = w.behemoth.y;
+      lay(w, mat, 60, 100, y - 24, y + 24);
+      const r = drive(w, 4);
+      expect(r.moves, mat).toBeGreaterThan(0);
+      expect(r.rams.filter((c) => c === 'medium' || c === 'heavy'), mat).toEqual([]);
+    }
+  });
+
+  it("a Skimmer goes round a block of cars it can't crush, the long way, where a Class II drives through", () => {
+    const run = (hull: ChassisId) => {
+      const w = staged(hull);
+      const y = w.behemoth.y;
+      // Cars across most of the field, in sight but beyond its turn-in, a way round only well off to one side.
+      const side = roomier(w);
+      const [y0, y1] = side > 0 ? [0, y + 100] : [y - 100, w.terrain.height];
+      lay(w, 'car', 200, 280, y0, y1);
+      return drive(w, 6);
+    };
+    const skimmer = run('skimmer');
+    expect(skimmer.moves).toBeGreaterThan(0);
+    expect(skimmer.rams.filter((c) => c === 'medium' || c === 'heavy')).toEqual([]);
+    const class2 = run('class2');
+    expect(class2.moves).toBe(0);
+    expect(class2.rams.length).toBeGreaterThan(0);
+  });
+
+  it('a Skimmer takes water, ice, and a swept minefield beside its line as a road; a Class II keeps off them', () => {
+    for (const [mat, seen] of [['water', false], ['ice', false], ['thinIce', false], ['mine', true]] as const) {
+      const steer = (hull: ChassisId) => {
+        const w = staged(hull);
+        const side = roomier(w);
+        const y = w.behemoth.y;
+        lay(w, mat, 0, 700, side > 0 ? y + 30 : y - 90, side > 0 ? y + 90 : y - 30, seen);
+        const r = drive(w, 2);
+        return { first: r.cmds.find((c) => c.steer !== 0)?.steer ?? 0, side };
+      };
+      const sk = steer('skimmer');
+      expect(sk.first, mat).toBe(sk.side);
+      expect(steer('class2').first, mat).toBe(0);
+    }
+  });
+
+  it('a Skimmer, slow into and out of a turn, starts moving off a rock further out than a Class II', () => {
+    const startsAt = (hull: ChassisId) => {
+      const w = staged(hull);
+      const y = w.behemoth.y;
+      const nose = () => w.behemoth.x + w.behemoth.chassis.length / 2;
+      // Out of sight at first: it comes into view as the hull drives on.
+      const rock = nose() + 400;
+      lay(w, 'rock', 400, 416, y - 16, y + 16);
+      for (let i = 0; i < 60 * 8; i++) {
+        w.enemies.length = 0;
+        const cmd = botCommand(w, 'standard');
+        if (cmd.steer !== 0) return rock - nose();
+        stepWorld(w, cmd);
+        w.events.length = 0;
+      }
+      return 0;
+    };
+    expect(startsAt('skimmer')).toBeGreaterThan(startsAt('class2'));
+  });
+
+  it("a Dreadnought drives straight through a town block it flattens, never braking for it, where a Class II goes round", () => {
+    const run = (hull: ChassisId) => {
+      const w = staged(hull);
+      const y = w.behemoth.y;
+      lay(w, 'building', 60, 140, y - 40, y + 40);
+      return drive(w, 4);
+    };
+    const dreadnought = run('dreadnought');
+    expect(dreadnought.moves).toBe(0);
+    expect(dreadnought.braked).toBe(false);
+    expect(dreadnought.rams.length).toBeGreaterThan(0);
+    expect(run('class2').moves).toBeGreaterThan(0);
+  });
+
+  it('drives a hull built from another hull’s data under a new id just as it drives that hull', () => {
+    const cases: [ChassisId, (w: World) => void][] = [
+      ['strider', (w) => lay(w, 'rock', 60, 120, w.behemoth.y - 40, w.behemoth.y + 40)],
+      ['skimmer', (w) => lay(w, 'car', 200, 280, w.behemoth.y - 60, w.behemoth.y + 60)],
+      ['dreadnought', (w) => lay(w, 'building', 60, 140, w.behemoth.y - 40, w.behemoth.y + 40)],
+    ];
+    for (const [hull, stage] of cases) {
+      const commands = (renamed: boolean) => {
+        const w = staged(hull, renamed);
+        expect(w.behemoth.chassis.id === hull).toBe(!renamed);
+        stage(w);
+        return drive(w, 3).cmds;
+      };
+      expect(commands(true), hull).toEqual(commands(false));
+    }
+  });
+});
+
+describe('autopilot driving: the three styles drive differently', () => {
+  it('cautious brakes for a row of cars across the field that standard drives through at speed', () => {
+    const throttle = (style: BotStyleId) => {
+      const w = staged('class2');
+      lay(w, 'car', 40, 56, 0, w.terrain.height);
+      return botCommand(w, style).throttle;
+    };
+    expect(throttle('cautious')).toBe(-1);
+    expect(throttle('standard')).not.toBe(-1);
+  });
+
+  it('aggressive rams a block of cars its hull can crush, where standard goes round', () => {
+    const run = (style: BotStyleId) => {
+      const w = staged('class2');
+      lay(w, 'car', 100, 220, w.behemoth.y - 40, w.behemoth.y + 40);
+      return drive(w, 3, style);
+    };
+    expect(run('standard').moves).toBeGreaterThan(0);
+    const aggressive = run('aggressive');
+    expect(aggressive.moves).toBe(0);
+    expect(aggressive.rams.length).toBeGreaterThan(0);
+  });
+
+  it('over a field strewn with cars, cautious brakes, standard cruises, and aggressive surges', () => {
+    const run = (style: BotStyleId) => {
+      const w = staged('class2');
+      // A car every 48 units on and every 64 across, staggered: no line misses them all.
+      for (let dx = 60; dx < 600; dx += 48) for (let y = ((dx / 48) % 2) * 32; y < w.terrain.height; y += 64) lay(w, 'car', dx, dx, y, y + 1);
+      const r = drive(w, 4, style);
+      return { braked: r.braked, surging: r.cmds.filter((c) => c.throttle === 1).length / r.cmds.length };
+    };
+    const [cautious, standard, aggressive] = [run('cautious'), run('standard'), run('aggressive')];
+    expect(cautious.braked).toBe(true);
+    expect(standard.braked).toBe(false);
+    expect(aggressive.surging).toBeGreaterThan(0.9);
+    expect(standard.surging).toBeLessThan(aggressive.surging);
+  });
+});

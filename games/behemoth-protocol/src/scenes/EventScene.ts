@@ -5,7 +5,7 @@ import { MAP_EVENTS } from '../content/mapEvents';
 import { EVENTS } from '../content/tuning';
 import { integrityColor } from '../render/cutaway';
 import { MAP_ICON, mapIconSheet } from '../render/mapArt';
-import { below, uiRow, uiText, type TextStyle } from '../render/uiText';
+import { below, uiRow, uiText, updateText, type TextStyle } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
 import { canChoose, chooseEventOption, currentEvent, eventOptions, lastEventOutcome } from '../sim/mapEvents';
 import { treadIntegrity } from '../sim/behemoth';
@@ -14,6 +14,8 @@ import { checkpoint, enterNode, type RunContext } from './flow';
 import { fitCamera } from './screen';
 import { usingPad } from '../input/gamepad';
 import { padMenu } from '../input/padMenu';
+import { BotPace, botDriving, botLine, botLog } from '../input/botSwitch';
+import { botEventChoice } from '../input/botRun';
 
 /**
  * An event node (SPEC §8.3): the scene, the options (1–3, arrows, or click; Enter or a second click
@@ -28,6 +30,11 @@ export class EventScene extends Phaser.Scene {
   private offered: number[] = [];
   private selected = 0;
   private decided = false;
+  /** The key hint at the foot; while a playtest bot drives (dev, `input/botSwitch.ts`), what it's doing. */
+  private hint: Phaser.GameObjects.BitmapText | null = null;
+  /** The bot's pause, and why it chose the option it has selected (null before it has). */
+  private botPace = new BotPace();
+  private botWhy: string | null = null;
 
   constructor() {
     super('event');
@@ -37,6 +44,9 @@ export class EventScene extends Phaser.Scene {
     this.ctx = data;
     this.selected = 0;
     this.decided = false;
+    this.hint = null;
+    this.botPace = new BotPace();
+    this.botWhy = null;
   }
 
   create(): void {
@@ -73,6 +83,55 @@ export class EventScene extends Phaser.Scene {
       () => !this.decided && this.draw(),
     );
     this.draw();
+  }
+
+  override update(_time: number, deltaMs: number): void {
+    // The bot can be handed the controls, or lose them, at any moment (the dev console).
+    if (this.hint) {
+      updateText(this.hint, this.hintText());
+      this.hint.setTint(hex(botLine(this.botWhy) ? PAL.amber : this.decided ? PAL.hudText : PAL.hudDim));
+    }
+    if (this.botPace.due(deltaMs / 1000)) this.botStep();
+  }
+
+  /**
+   * A playtest bot's next move, a pause apart: it selects the option `botEventChoice` picks (as its
+   * number key does), takes it (as Enter does), and after a pause on the outcome carries on to the map.
+   */
+  private botStep(): void {
+    if (this.decided) {
+      this.confirm();
+      return;
+    }
+    const choice = botEventChoice(this.ctx.run, botDriving()!);
+    const i = choice ? this.offered.indexOf(choice.option) : -1;
+    if (!choice || i < 0) return;
+    if (this.botWhy === null || i !== this.selected) {
+      this.botWhy = choice.why;
+      this.pick(i);
+      return;
+    }
+    const ev = currentEvent(this.ctx.run)!;
+    const opt = MAP_EVENTS[ev.id].options[choice.option]!;
+    this.confirm();
+    if (!this.decided) {
+      botLog('event', `${ev.id}: can't take option ${i + 1} (${opt.label})`);
+      return;
+    }
+    const out = lastEventOutcome(this.ctx.run)?.lines.join(', ') || 'nothing';
+    botLog('event', `${ev.id}, option ${i + 1} of ${this.offered.length} (${opt.label}${opt.cost ? `, ${opt.cost} salvage` : ''}) gave ${out}; ${this.ctx.run.salvage} salvage left: ${choice.why}`);
+  }
+
+  /** The line at the foot: the keys, or what the bot at the controls is doing. */
+  private hintText(): string {
+    const keys = this.decided
+      ? usingPad()
+        ? 'A - continue'
+        : 'Enter or click - continue'
+      : usingPad()
+        ? 'D-pad to choose, A to decide    B - title'
+        : `1-${this.offered.length} or click to choose, Enter to decide    Esc - title`;
+    return botLine(this.botWhy) || keys;
   }
 
   private pick(i: number): void {
@@ -131,7 +190,7 @@ export class EventScene extends Phaser.Scene {
       for (const line of out.lines) {
         y = below(this.text(x + 4, y, line, line.startsWith('-') || line.includes(' -') || line.includes('alerted') ? PAL.amber : PAL.glow, { width: w - 4 }));
       }
-      this.text(x, height - 16, usingPad() ? 'A - continue' : 'Enter or click - continue', PAL.hudText, { width: w, lines: 1 });
+      this.hint = this.text(x, height - 16, this.hintText(), PAL.hudText, { width: w, lines: 1 });
       // Armed a moment later, so the click that chose can't also skip the result.
       this.time.delayedCall(250, () => this.input.once('pointerdown', () => this.confirm()));
       return;
@@ -156,13 +215,7 @@ export class EventScene extends Phaser.Scene {
       frame.on('pointerdown', () => (this.selected === i ? this.confirm() : this.pick(i)));
       this.ui.push(frame);
     });
-    this.text(
-      x,
-      height - 16,
-      usingPad() ? 'D-pad to choose, A to decide    B - title' : `1-${this.offered.length} or click to choose, Enter to decide    Esc - title`,
-      PAL.hudDim,
-      { width: w, lines: 1 },
-    );
+    this.hint = this.text(x, height - 16, this.hintText(), PAL.hudDim, { width: w, lines: 1 });
   }
 
   /** The left panel: salvage and the Behemoth's condition, what an option would risk or mend. */

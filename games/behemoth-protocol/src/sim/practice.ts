@@ -5,8 +5,9 @@ import type { DirectiveId } from '../content/directives';
 import { DEPOT } from '../content/tuning';
 import { moduleMagazines, TRAILER_MODULES, type ModuleId } from '../content/trailer';
 import { GRADES, trackMax, TRACKS, type TrackId, type Upgrades } from '../content/upgrades';
-import { SHELL_TYPES, shellsOf, WEAPONS, type ShellType, type WeaponId } from '../content/weapons';
-import { bayIndex, createBehemoth, deckIndex } from './behemoth';
+import { BINDINGS, SHELL_TYPES, shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
+import { allowedBindings, bayIndex, createBehemoth, deckIndex, defaultBindingFor } from './behemoth';
+import { channelsOf, slotsOf } from './depot';
 import { newRun, snapshotBehemoth, type BehemothSnapshot, type RunState } from './run';
 
 /**
@@ -24,6 +25,8 @@ export interface PracticeLoadout {
   /** Weapon per slot id; `-` empties the slot. */
   weapons: Readonly<Record<string, string>>;
   shells: Readonly<Record<string, string>>;
+  /** Binding per slot id, in the URL's order; a slot not named keeps what the build gave it. */
+  bindings?: Readonly<Record<string, string>>;
   grades: Readonly<Record<string, string>>;
   mods: Readonly<Record<string, string>>;
 }
@@ -52,12 +55,13 @@ function module(id: string | null): ModuleId | null {
   return id !== null && id in TRAILER_MODULES ? (id as ModuleId) : null;
 }
 
-/** `-` empties a slot (the chassis' own loadout fills every slot otherwise); then the shells. */
+/** `-` empties a slot (the chassis' own loadout fills every slot otherwise); then the shells and the bindings. */
 function finish(b: BehemothSnapshot, l: PracticeLoadout): BehemothSnapshot {
   for (const h of b.hardpoints) {
     if (l.weapons[h.slot] === '-') Object.assign(h, { weapon: null, ammo: null, shell: null, binding: null });
   }
   applyShells(b, l.shells);
+  applyBindings(b, l.bindings ?? {});
   return b;
 }
 
@@ -86,6 +90,27 @@ function applyShells(b: BehemothSnapshot, shells: Readonly<Record<string, string
   for (const [slot, shell] of Object.entries(shells)) {
     const h = b.hardpoints.find((hp) => hp.slot === slot);
     if (h?.weapon && shell in SHELL_TYPES && shellsOf(WEAPONS[h.weapon]).includes(shell as ShellType)) h.shell = shell as ShellType;
+  }
+}
+
+/**
+ * Weapons bound as asked, as the depot binds them (SPEC §5.2): only to a binding the slot allows,
+ * only while fire control's channels hold, and stored as null when it's the default. Everything not
+ * asking for Auto goes first, so taking a weapon off Auto makes room; then the Auto ones in the order
+ * asked, each kept only if it fits. Unknown slots and bindings, and empty slots, are dropped.
+ */
+export function applyBindings(b: BehemothSnapshot, bindings: Readonly<Record<string, string>>): void {
+  const asked = Object.entries(bindings).filter((e): e is [string, Binding] => (BINDINGS as readonly string[]).includes(e[1]));
+  for (const [slot, binding] of [...asked.filter(([, x]) => x !== 'auto'), ...asked.filter(([, x]) => x === 'auto')]) {
+    const h = b.hardpoints.find((hp) => hp.slot === slot);
+    const def = slotsOf(b).find((d) => d.id === slot);
+    if (!h?.weapon || !def) continue;
+    const w = WEAPONS[h.weapon];
+    if (!allowedBindings(w, def).includes(binding)) continue;
+    const was = h.binding;
+    h.binding = binding === defaultBindingFor(w, def) ? null : binding;
+    const ch = channelsOf(b);
+    if (ch.used > ch.max) h.binding = was;
   }
 }
 

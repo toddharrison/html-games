@@ -13,6 +13,7 @@ import type { SummaryData } from './flow';
 import { fitCamera } from './screen';
 import { keyLabel } from '../input/gamepad';
 import { padMenu } from '../input/padMenu';
+import { BotPace, botLine, botLog } from '../input/botSwitch';
 
 /**
  * The run summary (SPEC §5.1, §10): how the run ended (the Directive complete or failed, or the
@@ -21,6 +22,9 @@ import { padMenu } from '../input/padMenu';
  */
 export class SummaryScene extends Phaser.Scene {
   private summaryData!: SummaryData;
+  /** The key hint at the foot; while a playtest bot drives (dev, `input/botSwitch.ts`), that it's going on to the title. */
+  private hint: Phaser.GameObjects.BitmapText | null = null;
+  private botPace = new BotPace();
 
   constructor() {
     super('summary');
@@ -28,6 +32,19 @@ export class SummaryScene extends Phaser.Scene {
 
   init(data: SummaryData): void {
     this.summaryData = data;
+    this.hint = null;
+    this.botPace = new BotPace();
+  }
+
+  override update(_time: number, deltaMs: number): void {
+    // The bot can be handed the controls, or lose them, at any moment (the dev console).
+    if (this.hint) updateText(this.hint, hintText());
+    // A pause on the summary, then on to the title as the player's key goes.
+    if (this.botPace.due(deltaMs / 1000)) {
+      const s = this.summaryData.summary;
+      botLog('summary', `${s.outcome}, ${s.battles} ${s.battles === 1 ? 'battle' : 'battles'} won, sector ${s.reached} of ${s.sectors}, ${s.kills} kills, ${s.earned} salvage earned`);
+      this.scene.start('title');
+    }
   }
 
   create(): void {
@@ -118,14 +135,20 @@ export class SummaryScene extends Phaser.Scene {
       text(rx, top + img.displayHeight + 4, `Detonation, sector ${s.reached}`, PAL.hudDim, { width: colW, lines: 1 });
     }
 
-    const hint = text(cx, height - 14, `${keyLabel('Enter', 'A')} - title`, PAL.hudText, { align: 'center' });
+    this.hint = text(cx, height - 14, hintText(), PAL.hudText, { align: 'center' });
     const kb = this.input.keyboard!;
     const leave = () => this.scene.start('title');
     kb.once('keydown-ENTER', leave);
     kb.once('keydown-SPACE', leave);
     kb.once('keydown-ESC', leave);
-    padMenu(this, { a: leave, b: leave, start: leave }, () => updateText(hint, `${keyLabel('Enter', 'A')} - title`));
+    // The hint follows the device in use (and a bot at the controls) in `update`.
+    padMenu(this, { a: leave, b: leave, start: leave });
   }
+}
+
+/** The line at the foot: the key back to the title, or the bot at the controls going there. */
+function hintText(): string {
+  return botLine('On to the title') || `${keyLabel('Enter', 'A')} - title`;
 }
 
 function headline(s: RunSummary): [string, string] {

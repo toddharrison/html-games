@@ -17,14 +17,16 @@ import { NO_UPGRADES, type Grades, type Mods, type Upgrades } from '../content/u
 import { WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import {
   allowedBindings,
+  channelCost,
   channelsUsed,
   createBehemoth,
   defaultBindingFor,
   hitched,
   loadShell,
   mapArcs,
+  ringOnAuto,
+  ringRest,
   speedLimits,
-  usesChannel,
   type BayState,
   type BehemothState,
 } from './behemoth';
@@ -306,6 +308,9 @@ export function restoreBehemoth(s: BehemothSnapshot, x: number, y: number): Behe
   set(b.magazine, s.magazine);
   set(b.reactor, s.reactor);
   for (const arc of ARMOR_ARCS) set(b.armor[arc], s.armor[arc]);
+  // A saved binding of null is the weapon's default, even where the hull comes otherwise (the
+  // Dreadnought's aft turret on Auto): every weapon starts from its default, then takes its own.
+  for (const h of b.hardpoints) if (h.weapon) h.binding = defaultBindingFor(h.weapon, h.slot);
   for (const h of b.hardpoints) {
     const saved = s.hardpoints.find((sh) => sh.slot === h.slot.id);
     if (!saved) continue;
@@ -315,9 +320,11 @@ export function restoreBehemoth(s: BehemothSnapshot, x: number, y: number): Behe
     // A binding the slot doesn't allow, or one past the fire-control channels, stays at the default.
     const binding = saved.binding;
     if (!h.weapon || binding === null || !allowedBindings(h.weapon, h.slot).includes(binding)) continue;
-    if (usesChannel(h.weapon, h.slot, binding) && channelsUsed(b) >= b.chassis.fireControl.channels) continue;
+    if (channelsUsed(b) + channelCost(h.weapon, h.slot, binding) > b.chassis.fireControl.channels) continue;
     h.binding = binding;
   }
+  // A ring on Auto comes into battle facing its own end, where it rests with nothing to shoot.
+  for (const t of b.turrets) if (ringOnAuto(b, t)) t.angle = ringRest(t);
   for (const a of b.addons) {
     const saved = s.addons.find((sa) => sa.id === a.def.id);
     if (a.integrity && saved?.hp != null) set(a.integrity, saved.hp);

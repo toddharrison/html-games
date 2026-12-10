@@ -91,6 +91,20 @@ describe('run save', () => {
     expect(parseRun(text)).toEqual(run);
   });
 
+  it("loads a version 17 Dreadnought from 0.14.1 with both turrets on LMB, though a new one's aft turret comes on Auto", () => {
+    // As 0.14.1 wrote it: every binding at its default, so null.
+    const run = { ...newRun(17, 'dreadnought'), battle: 1, next: 'map' as const };
+    for (const h of run.behemoth.hardpoints) h.binding = null;
+    const loaded = parseRun(JSON.stringify({ version: 17, run }))!;
+    expect(loaded).toEqual(run);
+    const b = restoreBehemoth(loaded.behemoth, 0, 0);
+    const binding = (id: string) => b.hardpoints.find((h) => h.slot.id === id)!.binding;
+    expect([binding('turret'), binding('aftTurret')]).toEqual(['lmb', 'lmb']);
+    // A run started now carries the aft turret's Auto through its own save.
+    const fresh = newRun(17, 'dreadnought');
+    expect(restoreBehemoth(parseRun(serializeRun(fresh))!.behemoth, 0, 0).hardpoints.find((h) => h.slot.id === 'aftTurret')!.binding).toBe('auto');
+  });
+
   it('a hunter bay saved without its magazine count comes back with a full store', () => {
     const run = newRun(9, 'class2', ['trailer'], {}, ['hunterBay', null]);
     delete run.behemoth.trailer!.bays[0]!.magazines;

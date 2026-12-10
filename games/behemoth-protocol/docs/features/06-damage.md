@@ -23,6 +23,7 @@ The front zone is now front-left and front-right (80 each, as thick as a flank; 
 ## Power
 `M1` · `initial` · `playtest: approved` · SPEC §5.4
 Reactor output fills a capacitor; reactor damage lowers output; power gauge on the HUD. `powerOutput`/`capacitorSize` also count auxiliary generators.
+- **The Skimmer's lift draws on output** (Dec 9, 2026 · `uncommitted` · `playtest: pending`; SPEC §5.5 "Lift on reactor power"; FEATURES §14 "The Skimmer"): `stepPower` fills the capacitor with `max(0, powerOutput − liftOf(b).draw)` a second: a power a second per 10 t the lift carries over the skirts' rating, never more than the output (then the lift carries what the output pays for and the capacitor gets nothing), and never taken from what's stored. On every other hull the draw is 0 and the step is as before. The HUD's power line shows the rate that reaches the capacitor and, while the lift draws, the draw after it: `60 +7/S LIFT 3`. So reactor damage on a loaded Skimmer first starves the capacitor, then slows the hull.
 
 ## Reactor detonation and self-destruct
 `M1` · `initial` · `playtest: approved` · SPEC §5.1, §16 Q9

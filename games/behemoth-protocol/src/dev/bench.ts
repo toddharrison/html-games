@@ -1,6 +1,7 @@
 import { BIOMES } from '../content/biomes';
-import { ARMOR_ARCS, type ChassisId } from '../content/chassis';
-import { demoCommand } from '../input/demoBot';
+import { ARMOR_ARCS, CHASSIS, type ChassisId } from '../content/chassis';
+import { DEFAULT_BOT_STYLE, type BotStyleId } from '../content/botStyles';
+import { botCommand } from '../input/demoBot';
 import { createDemoWorld, demoClip, demoLoadout, type DemoClip } from '../scenes/demo';
 import { isRingMain, treadIntegrity, type BehemothState } from '../sim/behemoth';
 import { SIM_DT } from '../sim/loop';
@@ -10,7 +11,8 @@ import { stepWorld } from '../sim/world';
  * The autopilot bench (`npm run bench`, scripts/bench.mjs): plays battles with the autopilot in the
  * bare sim, with no browser, rendering, or sound, as fast as the CPU goes (a 90 s battle takes about
  * half a second). For tuning the autopilot and the battles it plays; use `npm run playtest` only to
- * see the real page. Pure: no Phaser, no DOM.
+ * see the real page. `runBench` plays one hull; `runBenchAll` plays every hull over the same battles,
+ * for `benchAllReport` to compare. Pure: no Phaser, no DOM.
  */
 
 export interface BenchOptions {
@@ -23,6 +25,8 @@ export interface BenchOptions {
   loadout: 'random' | 'stock';
   /** The hull played. */
   hull: ChassisId;
+  /** The bot's play style. */
+  style: BotStyleId;
 }
 
 export interface BenchRow {
@@ -42,7 +46,7 @@ export interface BenchRow {
   sideways: number;
 }
 
-const BENCH_DEFAULTS: BenchOptions = { count: 12, first: 0, seconds: 120, loadout: 'random', hull: 'class2' };
+const BENCH_DEFAULTS: BenchOptions = { count: 12, first: 0, seconds: 120, loadout: 'random', hull: 'class2', style: DEFAULT_BOT_STYLE };
 
 /** The attract mode's field: the default 576×324 screen, battlefield across the whole width. */
 const FIELD = { frameWidth: 324, fieldRows: 36 };
@@ -52,8 +56,8 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
   const rows: BenchRow[] = [];
   for (let i = o.first; i < o.first + o.count; i++) {
     const clip = demoClip(i, 7919 * (i + 1));
-    // The clip's own loadout is drawn for the Class II; another hull draws its own from the same seed.
-    const loadout = o.loadout === 'stock' ? { addons: [], bays: [], weapons: {} } : o.hull === 'class2' ? clip.loadout : demoLoadout(clip.seed, o.hull);
+    // The hull played draws its own loadout from the clip's seed, whichever hull the attract mode gives the clip.
+    const loadout = o.loadout === 'stock' ? { addons: [], bays: [], weapons: {} } : demoLoadout(clip.seed, o.hull);
     const played = { ...clip, loadout: { ...loadout, chassis: o.hull } };
     const w = createDemoWorld(played, FIELD.frameWidth, FIELD.fieldRows);
     const startX = w.behemoth.x;
@@ -62,7 +66,7 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
     let sideways = 0;
     let steps = 0;
     while (steps * SIM_DT < o.seconds && !w.behemoth.destroyed && w.extractedAt === null) {
-      const cmd = demoCommand(w);
+      const cmd = botCommand(w, o.style);
       if (cmd.steer !== 0 && last !== 0 && cmd.steer !== last) reversals++;
       if (cmd.steer !== 0) last = cmd.steer;
       stepWorld(w, cmd);
@@ -85,6 +89,11 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
     });
   }
   return rows;
+}
+
+/** Every hull, in the Hull row's order, over the same battles (`opts` but the hull, for each). */
+export function runBenchAll(opts: Partial<Omit<BenchOptions, 'hull'>> = {}): { hull: ChassisId; rows: BenchRow[] }[] {
+  return (Object.keys(CHASSIS) as ChassisId[]).map((hull) => ({ hull, rows: runBench({ ...opts, hull }) }));
 }
 
 function armorLeft(b: BehemothState): number {
@@ -110,5 +119,22 @@ export function benchReport(rows: readonly BenchRow[]): string {
     '',
     `extracted ${n('extracted')}/${rows.length}, destroyed ${n('destroyed')}, still going ${n('running')}; mean way ${Math.round(mean((r) => r.progress) * 100)}%, treads ${Math.round(mean((r) => r.treads) * 100)}%, armor ${Math.round(mean((r) => r.armor) * 100)}%, kills ${mean((r) => r.kills).toFixed(1)}, rev/min ${mean((r) => r.reversals).toFixed(1)}, |vy| ${mean((r) => r.sideways).toFixed(1)}`,
   );
+  return lines.join('\n');
+}
+
+/** Every hull's table under its name, then a line a hull comparing them over the same battles. */
+export function benchAllReport(all: readonly { hull: ChassisId; rows: readonly BenchRow[] }[]): string {
+  const pad = (v: string | number, n: number) => String(v).padEnd(n);
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const lines = all.flatMap(({ hull, rows }) => [`== ${CHASSIS[hull].name} ==`, benchReport(rows), '']);
+  lines.push(`Hulls compared over the same ${all[0]?.rows.length ?? 0} battles:`);
+  lines.push(`${pad('hull', 13)}${pad('extracted', 11)}${pad('destroyed', 11)}${pad('going', 7)}${pad('way', 6)}${pad('treads', 8)}${pad('armor', 7)}${pad('kills', 7)}${pad('rev/min', 9)}|vy|`);
+  for (const { hull, rows } of all) {
+    const mean = (f: (r: BenchRow) => number) => rows.reduce((t, r) => t + f(r), 0) / Math.max(1, rows.length);
+    const n = (o: BenchRow['outcome']) => rows.filter((r) => r.outcome === o).length;
+    lines.push(
+      `${pad(CHASSIS[hull].name, 13)}${pad(`${n('extracted')}/${rows.length}`, 11)}${pad(n('destroyed'), 11)}${pad(n('running'), 7)}${pad(pct(mean((r) => r.progress)), 6)}${pad(pct(mean((r) => r.treads)), 8)}${pad(pct(mean((r) => r.armor)), 7)}${pad(mean((r) => r.kills).toFixed(1), 7)}${pad(mean((r) => r.reversals).toFixed(1), 9)}${mean((r) => r.sideways).toFixed(1)}`,
+    );
+  }
   return lines.join('\n');
 }

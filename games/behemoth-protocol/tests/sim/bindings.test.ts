@@ -76,6 +76,30 @@ describe('allowed and default bindings', () => {
     // An auto weapon on the coax goes on RMB.
     expect(defaultBindingFor(WEAPONS.mortar, slot('coax'))).toBe('rmb');
   });
+
+  it("only the Dreadnought's two main turrets may go on Auto: every other L mount and ring slot still refuses it", () => {
+    const of = (hull: keyof typeof CHASSIS, id: string) => {
+      const c = CHASSIS[hull];
+      return c.hardpoints.find((s) => s.id === id) ?? Object.values(c.addonMounts).find((m) => m?.hardpoint?.id === id)!.hardpoint!;
+    };
+    const refused: [keyof typeof CHASSIS, string, keyof typeof WEAPONS][] = [
+      ['class2', 'turret', 'heavyCannon'],
+      ['class2', 'dorsalRing', 'heavyCannon'],
+      ['class2', 'twinTurret', 'heavyCannon'],
+      ['dreadnought', 'dorsalRing', 'heavyCannon'],
+      ['dreadnought', 'twinTurret', 'heavyCannon'],
+      ['dreadnought', 'coax', 'autocannon'],
+      ['lance', 'casemate', 'heavyCannon'],
+      ['carrier', 'island', 'autocannon'],
+      ['strider', 'turret', 'heavyCannon'],
+      ['skimmer', 'turret', 'heavyCannon'],
+    ];
+    for (const [hull, id, weapon] of refused) expect(allowedBindings(WEAPONS[weapon], of(hull, id)), `${hull} ${id}`).not.toContain('auto');
+    for (const id of ['turret', 'aftTurret']) expect(allowedBindings(WEAPONS.heavyCannon, of('dreadnought', id))).toEqual(['lmb', 'rmb', 'space', 'auto']);
+    // And at the depot, the refusal it always gave.
+    expect(quote(atDepot(newRun(3, 'lance')), { kind: 'bind', slot: 'casemate', binding: 'auto' })).toEqual({ ok: false, reason: 'Not allowed' });
+    expect(quote(atDepot(newRun(3, 'carrier')), { kind: 'bind', slot: 'island', binding: 'auto' })).toEqual({ ok: false, reason: 'Not allowed' });
+  });
 });
 
 describe('firing by binding', () => {

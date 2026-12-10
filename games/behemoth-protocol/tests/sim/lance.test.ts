@@ -17,8 +17,8 @@ import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
 /**
  * The Lance (SPEC §5.5): no turret, seven forward guns that each swing to the cursor only inside
- * their own narrow arc and hold fire outside it; the prow, a ram plow built in; the tail sponson,
- * its own add-on.
+ * their own arc (narrow on the centerline, wider outward) and hold fire outside it; the prow, a ram
+ * plow built in; the tail sponson, its own add-on.
  */
 
 const LANCE = CHASSIS.lance;
@@ -78,32 +78,81 @@ describe('the Lance (SPEC §5.5)', () => {
 });
 
 describe("the Lance's guns: each tracks the cursor inside its own arc and holds fire outside it", () => {
-  // Slot, binding, a bearing inside its arc, and one outside it (off the hull's heading).
-  const CASES: [string, Binding, Partial<PlayerCommand>, number, number][] = [
-    ['casemate', 'lmb', { fireMain: true }, 10, 25],
-    ['faceL', 'rmb', { fireSecondary: true }, -15, -30],
-    ['bowL', 'rmb', { fireSecondary: true }, -35, 12],
-    ['shoulderR', 'rmb', { fireSecondary: true }, 30, -10],
+  // The arcs widen from the centerline out (SPEC §5.5, Dec 9). Each left mount's edges (+ = right),
+  // bearings inside them, and bearings outside past each edge; the right mounts mirror them.
+  const KINDS: [kind: string, slot: string, edges: [number, number], inside: number[], outside: number[]][] = [
+    ['casemate', 'casemate', [-15, 15], [-10, 0, 10], [-25, 25]],
+    ['bow', 'bowL', [-46, 10], [-40, -10, 5], [-55, 18]],
+    ['face', 'faceL', [-68, 20], [-60, -30, 15], [-78, 30]],
+    ['shoulder', 'shoulderL', [-90, 10], [-85, -60, 5], [-100, 18]],
   ];
-  for (const [slot, binding, fire, inside, outside] of CASES) {
-    it(`the ${slot}`, () => {
-      const w = battle();
-      bind(w, slot, binding);
-      const arc = LANCE.hardpoints.find((h) => h.id === slot)!.arc;
-      const held = aimed(w, slot, deg(outside), fire);
-      expect(held.shots).toBe(0);
-      // Swung as far as it goes toward the cursor: the edge of its arc.
-      const edge = deg(arc.center + Math.sign(outside - arc.center) * arc.half);
-      expect(Math.abs(angleDiff(held.mount, edge))).toBeLessThan(0.02);
-      const firing = aimed(w, slot, deg(inside), fire);
-      expect(firing.shots).toBeGreaterThan(0);
-      expect(Math.abs(angleDiff(firing.mount, deg(inside)))).toBeLessThan(0.1);
-    });
+  const mirror = (slot: string) => slot.replace(/L$/, 'R');
+  for (const [kind, left, edges, inside, outside] of KINDS) {
+    for (const side of [-1, 1]) {
+      // The casemate is on the centerline: its "right side" is its own mirror image.
+      if (kind === 'casemate' && side > 0) continue;
+      const slot = side < 0 ? left : mirror(left);
+      const flip = (a: number) => (side < 0 ? a : 0 - a);
+      it(`the ${slot} (${kind}): ${edges.map(flip).sort((a, b) => a - b).join(' to ')} deg`, () => {
+        // Guns that fire straight down the line (the missile rack homes: it isn't held).
+        const w = battle({ faceL: 'autocannon', faceR: 'autocannon' });
+        bind(w, slot, 'lmb');
+        const arc = LANCE.hardpoints.find((h) => h.id === slot)!.arc;
+        expect([arc.center - arc.half, arc.center + arc.half]).toEqual(edges.map(flip).sort((a, b) => a - b));
+        for (const out of outside.map(flip)) {
+          const held = aimed(w, slot, deg(out), { fireMain: true });
+          expect(held.shots, `${out} deg`).toBe(0);
+          // Swung as far as it goes toward the cursor: the edge of its arc on that side.
+          const edge = deg(arc.center + Math.sign(out - arc.center) * arc.half);
+          expect(Math.abs(angleDiff(held.mount, edge)), `${out} deg`).toBeLessThan(0.02);
+        }
+        for (const a of inside.map(flip)) {
+          const firing = aimed(w, slot, deg(a), { fireMain: true }, 3);
+          expect(firing.shots, `${a} deg`).toBeGreaterThan(0);
+          expect(Math.abs(angleDiff(firing.mount, deg(a))), `${a} deg`).toBeLessThan(0.1);
+        }
+      });
+    }
   }
+
+  it('bear on a far target 7 at a time dead ahead, 3 at 30 deg off either side, 2 at 60, 1 at 80, none at 100', () => {
+    const FORWARD = ['casemate', 'faceL', 'faceR', 'bowL', 'bowR', 'shoulderL', 'shoulderR'];
+    // A far target: its bearing is the same from every mount, so each gun is aimed from its own.
+    const bearing = (off: number) =>
+      FORWARD.filter((slot) => {
+        const w = battle({ faceL: 'autocannon', faceR: 'autocannon' });
+        bind(w, slot, 'lmb');
+        return aimed(w, slot, deg(off), { fireMain: true }, 1.5).shots > 0;
+      }).length;
+    for (const [off, n] of [[0, 7], [30, 3], [60, 2], [80, 1], [100, 0]] as const) {
+      expect(bearing(-off), `${off} deg left`).toBe(n);
+      expect(bearing(off), `${off} deg right`).toBe(n);
+    }
+  }, 20000);
+
+  it("all seven bear on a target on the hull's centerline, near or far: the bows and shoulders reach 10 deg across it", () => {
+    const FORWARD = ['casemate', 'faceL', 'faceR', 'bowL', 'bowR', 'shoulderL', 'shoulderR'];
+    for (const d of [80, 150, 300]) {
+      const w = battle({ faceL: 'autocannon', faceR: 'autocannon' });
+      const b = w.behemoth;
+      for (const slot of FORWARD) bind(w, slot, 'lmb');
+      // A tank held dead ahead of the hull's center, `d` out, the cursor on it.
+      const tank = spawnEnemy(w, 'heavyTank', b.x + d, b.y);
+      const fired = new Set<string>();
+      for (let i = 0; i < Math.round(2 / SIM_DT); i++) {
+        tank.x = b.x + Math.cos(b.heading) * d;
+        tank.y = b.y + Math.sin(b.heading) * d;
+        stepWorld(w, { ...IDLE_COMMAND, fireMain: true, aimX: tank.x, aimY: tank.y });
+        for (const e of w.events) if (e.type === 'fire' && e.owner === 'player' && e.slot) fired.add(e.slot);
+        w.events.length = 0;
+      }
+      expect(FORWARD.filter((slot) => fired.has(slot)), `${d} out`).toEqual(FORWARD);
+    }
+  });
 
   it('a lobbed round holds fire outside its arc too', () => {
     const w = battle({ faceR: 'thermobaric' });
-    expect(aimed(w, 'faceR', deg(45), { fireSecondary: true }).shots).toBe(0);
+    expect(aimed(w, 'faceR', deg(75), { fireSecondary: true }).shots).toBe(0);
     expect(aimed(w, 'faceR', deg(8), { fireSecondary: true }).shots).toBeGreaterThan(0);
   });
 
@@ -111,7 +160,7 @@ describe("the Lance's guns: each tracks the cursor inside its own arc and holds 
     const w = battle({ casemate: 'ballisticMissile', faceL: 'rocketArtillery' }, []);
     expect(aimed(w, 'casemate', deg(40), { fireMain: true }, 2, 250).shots).toBe(0);
     expect(aimed(w, 'casemate', deg(5), { fireMain: true }, 2, 250).shots).toBe(1);
-    expect(aimed(w, 'faceL', deg(-50), { fireMissile: true }, 2, 200).shots).toBe(0);
+    expect(aimed(w, 'faceL', deg(-75), { fireMissile: true }, 2, 200).shots).toBe(0);
     expect(aimed(w, 'faceL', deg(-5), { fireMissile: true }, 2, 200).shots).toBeGreaterThan(0);
   });
 
@@ -120,8 +169,8 @@ describe("the Lance's guns: each tracks the cursor inside its own arc and holds 
     const b = w.behemoth;
     const rack = b.hardpoints.find((h) => h.slot.id === 'faceR')!;
     expect(rack.weapon!.id).toBe('missileRack');
-    // A tank well off to the right, outside every forward arc.
-    const tank = spawnEnemy(w, 'heavyTank', b.x + 90, b.y + 150);
+    // A tank well off to the right (~84°), outside the rack's arc (20° across to 68° out).
+    const tank = spawnEnemy(w, 'heavyTank', b.x + 16, b.y + 150);
     const launched: SimEvent[] = [];
     for (let i = 0; i < 30; i++) {
       stepWorld(w, { ...IDLE_COMMAND, fireMissile: true, aimX: tank.x, aimY: tank.y });
@@ -130,7 +179,7 @@ describe("the Lance's guns: each tracks the cursor inside its own arc and holds 
     }
     expect(launched.length).toBeGreaterThan(0);
     const first = launched[0] as Extract<SimEvent, { type: 'fire' }>;
-    // Out of the rack within its arc (and the spread), nowhere near the tank's bearing (~59°).
+    // Out of the rack forward (and the spread), before it has swung toward the tank's bearing.
     expect(Math.abs(angleDiff(b.heading, first.angle))).toBeLessThan(deg(20) + 0.2);
     const missiles = w.projectiles.filter((p) => p.owner === 'player' && p.kind === 'missile');
     expect(missiles.length).toBeGreaterThan(0);

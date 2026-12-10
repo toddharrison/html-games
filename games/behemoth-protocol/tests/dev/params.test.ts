@@ -15,7 +15,8 @@ import { parseTrain, TRAIN_CAR_IDS, TRAIN_CARS } from '../../src/content/trainCa
 import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
-import { musicFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl } from '../../src/config';
+import { BOT_STYLE_IDS, BOT_STYLES } from '../../src/content/botStyles';
+import { attractFromUrl, botFromUrl, musicFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl } from '../../src/config';
 import { PARAM_DEFS, PRACTICE_KEYS, paramDef } from '../../src/params';
 import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, wearPartsFor, writeLoadout } from '../../src/dev/scenario';
 import { applyWear, practiceBehemoth, practiceRun } from '../../src/sim/practice';
@@ -42,7 +43,7 @@ describe('the URL params (params.ts)', () => {
     const before = ['seed', 'immobilize', 'addons', 'trailer', 'weapons', 'shells', 'cookoff', 'grades', 'mods', 'depot', 'biome', 'approach', 'map', 'mode', 'directive', 'difficulty', 'sectors', 'objective', 'summary', 'condition', 'event', 'doctrine', 'mix'];
     for (const k of before) expect(PRACTICE_KEYS).toContain(k);
     // Cosmetic and dev-only params never start a practice run by themselves.
-    for (const k of ['look', 'exit', 'music', 'heat', 'god', 'freeze', 'nospawns', 'debug', 'speed', 'res']) expect(PRACTICE_KEYS).not.toContain(k);
+    for (const k of ['look', 'exit', 'music', 'heat', 'god', 'freeze', 'nospawns', 'debug', 'speed', 'res', 'attract', 'bot']) expect(PRACTICE_KEYS).not.toContain(k);
   });
 
   it('ignores the retired ?depotLook= (the depot has one profile now): the builder drops it from a link', () => {
@@ -63,6 +64,7 @@ describe('the mission builder offers everything in the content tables', () => {
     expect(options('chassis')).toEqual(expect.arrayContaining(Object.keys(CHASSIS)));
     expect(options('music')).toEqual(expect.arrayContaining(Object.keys(PIECES)));
     expect(options('look')).toEqual(expect.arrayContaining(BIOME_IDS.flatMap((b) => LOOKS[b].map((l) => l.id))));
+    expect(options('attract')).toEqual(Object.keys(CHASSIS));
   });
 
   it('every add-on, trailer, module, unit, train car, and event can be picked', () => {
@@ -199,6 +201,27 @@ describe('the new params', () => {
     expect(musicFromUrl(new URLSearchParams({ music: PIECES.desert.id }))).toBe('desert');
     expect(musicFromUrl(new URLSearchParams({ music: 'off' }))).toBe('off');
     expect(musicFromUrl(new URLSearchParams({ music: 'kazoo' }))).toBeUndefined();
+  });
+
+  it("attract: a hull the title's preview holds on, without making a practice run", () => {
+    expect(attractFromUrl(new URLSearchParams({ attract: 'strider' }))).toBe('strider');
+    expect(attractFromUrl(new URLSearchParams({ attract: 'kazoo' }))).toBeUndefined();
+    expect(attractFromUrl(new URLSearchParams())).toBeUndefined();
+  });
+
+  it('bot: a play style at the controls, read only with the dev console on, without making a practice run', () => {
+    const def = paramDef('bot')!;
+    expect(def.group).toBe('dev');
+    expect(def.practice).toBe(false);
+    // The builder's control: exactly the styles, named (its blank default is off).
+    expect(options('bot')).toEqual([...BOT_STYLE_IDS]);
+    if (def.input.kind !== 'select') throw new Error('?bot is a select');
+    expect(def.input.options().map(([, label]) => label)).toEqual(BOT_STYLE_IDS.map((id) => BOT_STYLES[id].name));
+    for (const id of BOT_STYLE_IDS) expect(botFromUrl(new URLSearchParams({ bot: id }), true)).toBe(id);
+    expect(botFromUrl(new URLSearchParams({ bot: 'kazoo' }), true)).toBeNull();
+    expect(botFromUrl(new URLSearchParams(), true)).toBeNull();
+    // Without the dev console (a public build with no ?dev), the param does nothing.
+    expect(botFromUrl(new URLSearchParams({ bot: 'standard' }), false)).toBeNull();
   });
 
   it('threat and the dev switches', () => {

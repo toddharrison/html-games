@@ -176,7 +176,9 @@ const SIDES = [-1, 1] as const;
  * own set: a wrecked one sheds its track and stands bare while the others run), the hull, its
  * front and rear plates, the reactor glow, both turrets and the batteries (`GunRig`), and the
  * add-ons (outboard pods, plow, sponson housings, panels, radome, hitch). Hits shake and flash the
- * plate on their arc (a flank's two pods and its skirt wear together), and each plate wears.
+ * plate on their arc (a flank's two pods and its skirt wear together), and each plate wears. The
+ * turrets are stacked aft over dorsal over fore (`STACK`), and what's drawn at a ring gun's muzzle
+ * keeps to the stack (`uncover`).
  */
 class DreadnoughtView implements HullView {
   readonly root: Phaser.GameObjects.Container;
@@ -193,6 +195,8 @@ class DreadnoughtView implements HullView {
   private hullFlash = 0;
   private hullShake = 0;
   private at: Pose | null = null;
+  /** The rings' angles as last drawn (`drawnMuzzle`). */
+  private rings: readonly number[] = [];
 
   constructor(scene: Phaser.Scene, b: BehemothState) {
     const { pod } = DN;
@@ -262,8 +266,11 @@ class DreadnoughtView implements HullView {
       ...(this.radome ? [this.radome] : []),
       ...housings,
       ...this.guns.ownMounts,
-      // Fore, aft, then the dorsal ring, raised over both.
-      ...this.guns.turrets,
+      // Stacked bottom to top (`STACK`): the fore, the dorsal ring's when it's fitted, the aft.
+      ...b.turrets
+        .map((t, i) => ({ rig: this.guns.turrets[i]!, level: stackLevel(t.def.id) }))
+        .sort((p, q) => p.level - q.level)
+        .map((r) => r.rig),
     ]);
   }
 
@@ -287,6 +294,7 @@ class DreadnoughtView implements HullView {
   update(b: BehemothState, at: Pose, rings: readonly number[], mounts: readonly number[], dt: number, time: number): void {
     this.root.setVisible(!b.destroyed);
     this.at = at;
+    this.rings = rings;
     this.guns.update(b, at, rings, mounts, dt);
     if (b.destroyed) return;
     this.root.setPosition(viewX(at.x, at.y), viewY(at.x));
@@ -325,13 +333,78 @@ class DreadnoughtView implements HullView {
     return radomeWorld(this.radome, this.at);
   }
 
+  /** A muzzle flash's place: moved out from under a higher turret, it's centered half a flash further, clear of the turret's edge. */
   muzzle(b: BehemothState, slot: string): Muzzle | null {
-    return this.guns.muzzle(b, slot);
+    const m = this.guns.muzzle(b, slot);
+    const out = m && uncover(b, slot, m, b, b.turrets.map((t) => t.angle));
+    if (!out?.covered) return out;
+    return { ...out, x: out.x + Math.cos(out.angle) * FLASH_HALF, y: out.y + Math.sin(out.angle) * FLASH_HALF };
   }
 
   drawnMuzzle(b: BehemothState, slot: string): Muzzle | null {
-    return this.guns.drawnMuzzle(b, slot);
+    const m = this.guns.drawnMuzzle(b, slot);
+    return m && this.at ? uncover(b, slot, m, this.at, this.rings) : m;
   }
+}
+
+/**
+ * The turrets stacked bottom to top (the user's, Dec 9): the aft over the dorsal ring's, the dorsal
+ * over the fore, and with no dorsal ring the aft over the fore. Each with its turret's size (w along
+ * its guns, h across), which is what covers a lower ring's muzzle.
+ */
+const STACK: readonly { ring: string; w: number; h: number }[] = [
+  { ring: 'fore', ...DN.turret },
+  { ring: 'dorsal', ...BH.turretDorsal },
+  { ring: 'aft', ...DN.turret },
+];
+
+/** Half the big muzzle flash's length (effects.ts `muzzle`: the 9-px `flash` at 1.4×). */
+const FLASH_HALF = 6.5;
+
+/** A ring's place in `STACK` (−1: not stacked). */
+function stackLevel(ring: string | undefined): number {
+  return STACK.findIndex((s) => s.ring === ring);
+}
+
+/**
+ * A ring gun's muzzle as the stack shows it. One lying under a turret stacked over its own ring is
+ * moved out along its line to that turret's edge (`covered`: how far), so what's drawn at it (a
+ * flash, a beam, a bolt) comes out from under the turret instead of over it. Any other muzzle is
+ * returned as it is. `pose` and `rings` are where the hull and its rings stand.
+ */
+function uncover(b: BehemothState, slot: string, m: Muzzle, pose: { x: number; y: number; heading: number }, rings: readonly number[]): Muzzle {
+  const own = stackLevel(b.hardpoints.find((h) => h.slot.id === slot)?.slot.ring);
+  if (own < 0) return m;
+  const c = Math.cos(pose.heading);
+  const s = Math.sin(pose.heading);
+  const over = b.turrets.flatMap((t, i) => {
+    const level = stackLevel(t.def.id);
+    if (level <= own) return [];
+    const { w, h } = STACK[level]!;
+    const { x, y } = t.def.pivot;
+    return [{ x: pose.x + x * c - y * s, y: pose.y + x * s + y * c, angle: pose.heading + (rings[i] ?? t.angle), hw: w / 2, hh: h / 2 }];
+  });
+  // How far along `m`'s line from (x, y) to the edge of a turret it lies under; 0 if it isn't under it.
+  const under = (o: (typeof over)[number], x: number, y: number): number => {
+    const [oc, os] = [Math.cos(o.angle), Math.sin(o.angle)];
+    const lx = (x - o.x) * oc + (y - o.y) * os;
+    const ly = (y - o.y) * oc - (x - o.x) * os;
+    if (Math.abs(lx) >= o.hw || Math.abs(ly) >= o.hh) return 0;
+    const [dx, dy] = [Math.cos(m.angle - o.angle), Math.sin(m.angle - o.angle)];
+    const to = (p: number, d: number, half: number) => (d > 1e-9 ? (half - p) / d : d < -1e-9 ? (-half - p) / d : Infinity);
+    return Math.min(to(lx, dx, o.hw), to(ly, dy, o.hh)) + 0.01;
+  };
+  let { x, y } = m;
+  let covered = 0;
+  // Out from under one turret may be under the next (the fore's muzzle under the dorsal's and then the aft's).
+  for (let k = 0; k < over.length; k++) {
+    const d = over.map((o) => under(o, x, y)).find((v) => v > 0);
+    if (d === undefined) break;
+    x += Math.cos(m.angle) * d;
+    y += Math.sin(m.angle) * d;
+    covered += d;
+  }
+  return covered > 0 ? { ...m, x, y, covered } : m;
 }
 
 /**

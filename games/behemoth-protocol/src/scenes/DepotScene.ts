@@ -10,10 +10,10 @@ import { ARMOR_PARTS, armorArcsOf, GRADES, gradeBlurb, gradeName, trackMax, TRAC
 import { BINDINGS, defaultBinding, SHELL_TYPES, shellsOf, WEAPONS, withShell, type Binding, type WeaponDef } from '../content/weapons';
 import { integrityColor } from '../render/cutaway';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileLabel, type ProfilePart } from '../render/depotProfile';
-import { CHAR_W, charsIn, clipText, firstFit, fitRow, LINE_H, wrapParts } from '../render/textLayout';
+import { CHAR_W, charsIn, clipText, firstFit, fitRow, LINE_H, wrapParts, wrapText } from '../render/textLayout';
 import { below, updateText, uiText, type TextStyle } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
-import { allowedBindings, bayId, bayIndex, bayName, deckId, deckIndex, deckName, defaultBindingFor, isRingMain, usesChannel } from '../sim/behemoth';
+import { allowedBindings, bayId, bayIndex, bayName, channelCost, deckId, deckIndex, deckName, defaultBindingFor, isRingMain, usesChannel } from '../sim/behemoth';
 import {
   addonDef,
   ammoMissing,
@@ -28,6 +28,7 @@ import {
   channelsOf,
   damageOf,
   driveAreas,
+  firesWithTurret,
   fits,
   fittedChassis,
   loadOf,
@@ -40,6 +41,7 @@ import {
   tracksOf,
   trailerDef,
   type DepotAction,
+  type Load,
 } from '../sim/depot';
 import { currentBiome, leaveDepot, unusedActionsWorth, type BehemothSnapshot, type RunState } from '../sim/run';
 import { checkpoint, enterNode, type RunContext } from './flow';
@@ -48,6 +50,8 @@ import { keyLabel, usingPad } from '../input/gamepad';
 import { clampScroll, WheelRows } from '../input/listScroll';
 import { PadCursor } from '../input/padCursor';
 import { padMenu } from '../input/padMenu';
+import { BotPace, botDriving, botLine, botLog } from '../input/botSwitch';
+import { botDepotStep } from '../input/botRun';
 
 /**
  * The depot between battles (SPEC §8.2): an exploded view of the Behemoth (render/depotProfile/)
@@ -125,6 +129,17 @@ export class DepotScene extends Phaser.Scene {
   private wheel = new WheelRows();
   /** The panel right of the profile: as wide as it was drawn for, or what the screen leaves it. */
   private readonly panel = { x: 362, w: Math.min(202, RESOLUTION.width - 362 - 12) };
+  /**
+   * A playtest bot at the controls (dev, `input/botSwitch.ts`): its pause; the action it has put on
+   * screen, waiting to be taken (as JSON); why it chose it; whether the depot refused one (it rolls
+   * out then); and the line under the footer that says so, with the rows it was drawn on.
+   */
+  private botPace = new BotPace();
+  private botShown: string | null = null;
+  private botWhy: string | null = null;
+  private botRefused = false;
+  private botText: Phaser.GameObjects.BitmapText | null = null;
+  private botTextRows = 0;
 
   constructor() {
     super('depot');
@@ -141,6 +156,12 @@ export class DepotScene extends Phaser.Scene {
     this.wheel = new WheelRows();
     this.labels = [];
     this.labelKey = '';
+    this.botPace = new BotPace();
+    this.botShown = null;
+    this.botWhy = null;
+    this.botRefused = false;
+    this.botText = null;
+    this.botTextRows = 0;
   }
 
   create(): void {
@@ -181,9 +202,14 @@ export class DepotScene extends Phaser.Scene {
     this.refresh();
   }
 
-  override update(): void {
+  override update(_time: number, deltaMs: number): void {
     // The profile animates (its scan line, the reactor's beat, a fit's ghost).
     this.drawMachine();
+    // The bot can be handed the controls, or lose them, at any moment (the dev console); a reason
+    // that needs more rows than the footer left it moves the footer up.
+    if (this.botRows() !== this.botTextRows) this.refresh();
+    else if (this.botText) updateText(this.botText, botLine(this.botWhy));
+    if (this.botPace.due(deltaMs / 1000)) this.botStep();
   }
 
   private get run(): RunState {
@@ -263,6 +289,47 @@ export class DepotScene extends Phaser.Scene {
     enterNode(this, this.ctx);
   }
 
+  /**
+   * A playtest bot's next move, a pause apart. Each action `botDepotStep` picks is first shown (the
+   * part or stock item it acts on selected, so its panel and price are on screen), then taken through
+   * `act`, as its button's click is. When it's done it rolls out through `leave`, as Enter does:
+   * twice while actions are left, the first time showing what they trade in for.
+   */
+  private botStep(): void {
+    let step = this.botRefused ? null : botDepotStep(this.run, botDriving()!);
+    const q = step && quote(this.run, step.action);
+    if (step && q && !q.ok) {
+      botLog('depot', `can't ${botActionText(this.run, step.action)} (${q.reason}): rolls out`);
+      this.botRefused = true;
+      step = null;
+    }
+    if (!step || !q?.ok) {
+      const left = this.run.depot?.actions ?? 0;
+      if (left > 0 && !this.confirmLeave) {
+        this.botWhy = 'Rolls out';
+        this.leave();
+        return;
+      }
+      botLog('depot', `rolls out with ${left} ${left === 1 ? 'action' : 'actions'} unused for +${unusedActionsWorth(this.run)} salvage, ${this.run.salvage + unusedActionsWorth(this.run)} salvage on hand`);
+      this.leave();
+      return;
+    }
+    const key = JSON.stringify(step.action);
+    if (this.botShown !== key) {
+      this.botShown = key;
+      this.botWhy = step.why;
+      const sel = botSelection(step.action);
+      if (sel === undefined) this.refresh();
+      else this.select(sel);
+      return;
+    }
+    const what = botActionText(this.run, step.action);
+    this.botShown = null;
+    this.act(step.action);
+    const actions = this.run.depot?.actions ?? 0;
+    botLog('depot', `${what} for ${q.salvage} salvage, ${q.actions} ${q.actions === 1 ? 'action' : 'actions'}; ${this.run.salvage} salvage and ${actions} ${actions === 1 ? 'action' : 'actions'} left: ${step.why}`);
+  }
+
   // -------------------------------------------------------------------------------------------
 
   private refresh(): void {
@@ -332,7 +399,27 @@ export class DepotScene extends Phaser.Scene {
 
   /** Where the panel's content ends: above the footer's buttons, and the warning over them while it's asking about unused actions. */
   private panelFoot(): number {
-    return RESOLUTION.height - 30 - (this.confirmLeave ? 14 : 3);
+    if (!this.confirmLeave) return this.footerTop() - 3;
+    // While a bot drives, the warning's own rows (its line lifts the footer into the panel's way); one row's room otherwise, as it always was.
+    const rows = botLine(this.botWhy) ? wrapText(this.leaveWarning(), charsIn(this.panel.w)).length : 1;
+    return this.footerTop() - 7 - rows * LINE_H;
+  }
+
+  /** Over the footer's buttons while it's asking about unused actions. */
+  private leaveWarning(): string {
+    const left = this.run.depot?.actions ?? 0;
+    return `${left} ${left === 1 ? 'action' : 'actions'} unused: traded in for ${unusedActionsWorth(this.run)} salvage. ${keyLabel('Enter', 'Start')} again to roll out.`;
+  }
+
+  /** The footer's buttons: over the bottom edge, and over the bot's line while a bot drives (it wraps to as many rows as its reason needs, up to three). */
+  private footerTop(): number {
+    return RESOLUTION.height - 30 - Math.max(0, this.botRows() - 1) * LINE_H;
+  }
+
+  /** Rows the bot's line under the footer takes; none while the player drives. */
+  private botRows(): number {
+    const line = botLine(this.botWhy);
+    return line ? Math.min(3, wrapText(line, charsIn(this.panel.w)).length) : 0;
   }
 
   /** A line of figures: as `para`, but it only breaks between figures (`sep` joins them). */
@@ -433,15 +520,22 @@ export class DepotScene extends Phaser.Scene {
     return d ? `${label} to ${Math.floor((1 - d.missing / d.max) * 100)}%` : label;
   }
 
-  /** Load against capacity and the cruise speed it gives; with `preview`, before and after. */
+  /**
+   * Load against capacity, a lift's draw while it carries any (the Skimmer's, SPEC §5.5; at the
+   * reactor as it is), and the cruise speed it gives; with `preview`, before and after. Amber while
+   * over by more than a lift carries.
+   */
   private showLoad(preview?: BehemothSnapshot): void {
     const t = this.loadText;
     if (!t) return;
     const now = loadOf(this.run.behemoth);
     const next = preview ? loadOf(preview) : now;
     const arrow = (a: number, b: number) => (Math.round(a) === Math.round(b) ? String(Math.round(a)) : `${Math.round(a)}>${Math.round(b)}`);
-    updateText(t, `Load ${arrow(now.mass, next.mass)}/${arrow(now.capacity, next.capacity)}t  Cruise ${arrow(now.cruise, next.cruise)}`);
-    t.setTint(hex(next.mass > next.capacity ? PAL.warn : PAL.hudDim));
+    // A draw under a power a second still reads as one: the lift is working.
+    const draw = (l: Load) => (l.lift.draw > 0 ? Math.max(1, l.lift.draw) : 0);
+    const lift = now.lift.draw > 0 || next.lift.draw > 0 ? `  Lift ${arrow(draw(now), draw(next))}/s` : '';
+    updateText(t, `Load ${arrow(now.mass, next.mass)}/${arrow(now.capacity, next.capacity)}t${lift}  Cruise ${arrow(now.cruise, next.cruise)}`);
+    t.setTint(hex(next.felt > next.capacity ? PAL.warn : PAL.hudDim));
   }
 
   private drawHeader(): void {
@@ -851,12 +945,17 @@ export class DepotScene extends Phaser.Scene {
     // Channels matter only for weapons that can go on Auto without being Auto by default.
     if (allowed.includes('auto') && usesChannel(weapon, slot, 'auto')) {
       const ch = channelsOf(s);
+      const cost = channelCost(weapon, slot, 'auto');
       const offline = s.fireControl <= 0 && current === 'auto' ? '  fire ctrl offline' : '';
-      const note = `Auto channels used ${ch.used}/${ch.max}${offline}`;
-      y = this.para(x, y, note, ch.used >= ch.max && current !== 'auto' ? PAL.warn : PAL.hudDim, 1);
+      // A turret on Auto takes more than one.
+      const takes = cost > 1 ? `  a turret takes ${cost}` : '';
+      const note = `Auto channels used ${ch.used}/${ch.max}${takes}${offline}`;
+      y = this.para(x, y, note, ch.used + cost > ch.max && current !== 'auto' ? PAL.warn : PAL.hudDim, 1);
     } else if (current !== defaultBindingFor(weapon, slot)) {
       y = this.para(x, y, `Default ${bindingName(defaultBindingFor(weapon, slot))}`, PAL.hudDim, 1);
     }
+    // A coax or second gun on a turret that's on Auto fires with it; its own binding waits for the turret's trigger.
+    if (firesWithTurret(s, slot.id)) y = this.para(x, y, 'Fires with the turret while it is on Auto', PAL.hudDim, 1);
     return y;
   }
 
@@ -978,13 +1077,9 @@ export class DepotScene extends Phaser.Scene {
 
   private drawFooter(): void {
     const { x, w } = this.panel;
-    const y = RESOLUTION.height - 30;
-    const left = this.run.depot?.actions ?? 0;
+    const y = this.footerTop();
     // Over the buttons, growing upward if it has to wrap.
-    if (this.confirmLeave) {
-      const worth = unusedActionsWorth(this.run);
-      this.text(x, y - 5, `${left} ${left === 1 ? 'action' : 'actions'} unused: traded in for ${worth} salvage. ${keyLabel('Enter', 'Start')} again to roll out.`, PAL.warn, { width: w, valign: 'bottom' });
-    }
+    if (this.confirmLeave) this.text(x, y - 5, this.leaveWarning(), PAL.warn, { width: w, valign: 'bottom' });
     // Undo, trade an action in, roll out. The keys are named when the buttons have room for them.
     const gap = 3;
     const undoW = Math.floor((w - 2 * gap) * 0.28);
@@ -995,7 +1090,56 @@ export class DepotScene extends Phaser.Scene {
     const trade = quote(this.run, { kind: 'trade' });
     this.button(x + undoW + gap, y, tradeW, firstFit(['Trade action', 'Trade'], charsIn(tradeW - 6) - 4), `+${DEPOT.actionSalvage}`, trade.ok, () => this.act({ kind: 'trade' }));
     this.button(x + undoW + gap + tradeW + gap, y, outW, firstFit([`Roll out (${keyLabel('Enter', 'Start')})`, 'Roll out'], charsIn(outW - 6)), '', true, () => this.leave());
+    // Under the buttons while a bot drives: it's the bot, and why it chose what's on screen.
+    const bot = botLine(this.botWhy);
+    this.botTextRows = this.botRows();
+    this.botText = bot ? this.text(x, y + 16, bot, PAL.amber, { width: w, lines: this.botTextRows }) : null;
   }
+}
+
+/** What a bot's depot action puts on screen: the part it acts on, or the stock item; undefined to leave the selection as it is (Rearm all, a trade). */
+function botSelection(a: DepotAction): Selection | undefined {
+  switch (a.kind) {
+    case 'repair':
+      return { kind: 'part', id: a.component };
+    case 'repairArmor':
+      return { kind: 'part', id: 'armor' };
+    case 'rearm':
+    case 'remove':
+    case 'bind':
+    case 'shell':
+      return { kind: 'part', id: a.slot };
+    case 'removeAddon':
+      return { kind: 'part', id: a.addon };
+    case 'removeModule':
+      return { kind: 'part', id: typeof a.bay === 'number' ? bayId(a.bay) : a.bay };
+    case 'mod':
+      return { kind: 'part', id: ARMOR_PARTS.includes(a.part) ? 'armor' : a.part };
+    case 'install':
+      return { kind: 'stock', index: a.stock };
+    case 'installAddon':
+      return { kind: 'addon', index: a.stock };
+    case 'installModule':
+      return { kind: 'module', index: a.stock };
+    case 'installGrade':
+      return { kind: 'grade', index: a.stock };
+    case 'rearmAll':
+    case 'trade':
+      return undefined;
+  }
+}
+
+/** A bot's depot action for its log line, by its kind first: `install railgun turret`, `repair legFR`, `mod armor.front plate`. */
+function botActionText(run: RunState, a: DepotAction): string {
+  const d = run.depot;
+  const { kind, ...rest } = a;
+  let item: string | undefined;
+  if (a.kind === 'install') item = d?.stock[a.stock]?.weapon;
+  if (a.kind === 'installAddon') item = d?.addons[a.stock]?.addon;
+  if (a.kind === 'installModule') item = d?.modules[a.stock]?.module;
+  if (a.kind === 'installGrade') item = d?.grades[a.stock] && `${d.grades[a.stock]!.component} gen ${d.grades[a.stock]!.gen}`;
+  const where = Object.entries(rest).flatMap(([k, v]) => (k === 'stock' ? [] : [String(v)]));
+  return [kind, ...(item ? [item] : []), ...where].join(' ');
 }
 
 /** Stock list row spacing. */
@@ -1109,8 +1253,11 @@ export function mountDesc(slot: HardpointSlotDef): string {
   if (slot.arc.half >= 180) return 'fires all round';
   const { center, half } = slot.arc;
   if (slot.position === 'front' && center === 0) return `fires forward (+-${half} deg)`;
+  const side = center < 0 ? 'left' : 'right';
+  // An arc that reaches across the centerline out to its own side (the Lance's faces).
+  if (slot.position === 'front' && half > Math.abs(center)) return `fires ahead and out to the ${side} (${half - Math.abs(center)} deg ${center < 0 ? 'right' : 'left'} to ${Math.abs(center) + half} deg ${side})`;
   // A one-sided arc (the Lance's bow and shoulders): from dead ahead out to its own side (+y is right).
-  if (slot.position === 'front') return `fires ahead and out to the ${center < 0 ? 'left' : 'right'} (${Math.max(0, Math.abs(center) - half)} to ${Math.abs(center) + half} deg)`;
+  if (slot.position === 'front') return `fires ahead and out to the ${side} (${Math.max(0, Math.abs(center) - half)} to ${Math.abs(center) + half} deg)`;
   return `fires to the ${slot.position}`;
 }
 

@@ -29,6 +29,12 @@ export interface Muzzle {
   x: number;
   y: number;
   angle: number;
+  /**
+   * How far this was moved out along `angle` from the barrel's tip, which lies under a turret drawn
+   * over the gun's own (the Dreadnought's stack); missing elsewhere. A beam drawn from it is that
+   * much shorter, so it still ends where it struck.
+   */
+  covered?: number;
 }
 
 /** What the battle scene drives: the Behemoth composed of component sprites, showing its own state (SPEC §11.3). */

@@ -189,6 +189,17 @@ describe('the hull shifts the obstacle table (classAs)', () => {
 });
 
 describe('turret rings', () => {
+  it('only a ring’s main slot may say it goes on Auto, and a hull’s starting bindings are ones its weapons allow', () => {
+    for (const c of Object.values(CHASSIS)) {
+      const mains = new Set(c.turrets.map((t) => t.slot));
+      for (const s of c.hardpoints) if (s.autoChannels !== undefined) expect(mains.has(s.id), `${c.id} ${s.id}`).toBe(true);
+      const b = createBehemoth(c, Object.fromEntries(Object.entries(c.loadout).map(([slot, id]) => [slot, WEAPONS[id]])), 0, 0);
+      for (const [slot, binding] of Object.entries(c.startBindings ?? {})) {
+        expect(b.hardpoints.find((h) => h.slot.id === slot)?.binding, `${c.id} ${slot}`).toBe(binding);
+      }
+    }
+  });
+
   for (const def of [NO_RING, TWO_RINGS]) {
     it(`a hull with ${def.turrets.length} rings fights a battle`, () => {
       useHull(def);

@@ -12,6 +12,8 @@
  * `?weapons=turret:heavyLaser,prow:plasmaThrower,flankL:pulseLaser` (also a practice run) fits
  * those weapons by slot id over the starting loadout (and the practice add-on guns).
  * `?shells=turret:ap,dorsalRing:canister` (also a practice run) loads main guns with those shells.
+ * `?bindings=prow:auto,turret:rmb` (also a practice run) sets what fires each weapon (`lmb`, `rmb`,
+ * `space`, `auto`), where the slot allows it and fire control has the channels.
  * `?cookoff=N` (also a practice run) destroys the magazine N seconds in, so it cooks off.
  * `?grades=reactor:3,fireControl:2` (also a practice run) fits higher-grade core components, and
  * `?mods=turret.traverse:3,armor.front.plate:2,reactor.capacitor:1` buys mod levels (part id,
@@ -26,6 +28,8 @@
  * is the picker's, `DEFAULT_DIFFICULTY`).
  * `?sectors=N` (also a practice run) sets the run's length in sectors, 1 to the number of biomes.
  * `?dev` turns on the dev console (`src/dev/console.ts`) outside the dev server; it isn't a practice run.
+ * `?attract=strider` holds the title's attract mode on that hull; it isn't a practice run either.
+ * `?bot=standard` (with the dev console on) puts a playtest bot of that style at the controls; not a practice run.
  *
  * **Every param is declared in `params.ts`** (which says which make a practice run); the dev
  * console's mission builder draws a control for each. Each parser takes the params to read, the
@@ -46,6 +50,7 @@ import { DOCTRINES, type DoctrineId } from './content/doctrines';
 import { ENEMIES, type EnemyId } from './content/enemies';
 import { MAP_EVENTS, type MapEventId } from './content/mapEvents';
 import { CHASSIS, type ChassisId } from './content/chassis';
+import { BOT_STYLE_IDS, type BotStyleId } from './content/botStyles';
 import type { Strength } from './sim/sectorMap';
 import type { PracticeLoadout } from './sim/practice';
 import { PRACTICE_KEYS } from './params';
@@ -221,6 +226,11 @@ export function shellsFromUrl(p: URLSearchParams = params): Record<string, strin
   return pairsFromUrl('shells', p);
 }
 
+/** Playtest shortcut: bindings by slot id (`slot:binding` pairs), in the URL's order; ones the slot or the channels refuse are dropped later. */
+export function bindingsFromUrl(p: URLSearchParams = params): Record<string, string> {
+  return pairsFromUrl('bindings', p);
+}
+
 /** Playtest shortcut: open the depot after this many battles won (at least 1), or null. */
 export function depotFromUrl(p: URLSearchParams = params): number | null {
   const s = p.get('depot');
@@ -294,9 +304,25 @@ export function chassisFromUrl(p: URLSearchParams = params): ChassisId | undefin
   return c && c in CHASSIS ? (c as ChassisId) : undefined;
 }
 
+/** Dev tool: the hull the title's attract mode holds on (`?attract=strider`), not a practice run; unknown ids are ignored. */
+export function attractFromUrl(p: URLSearchParams = params): ChassisId | undefined {
+  const c = p.get('attract');
+  return c && c in CHASSIS ? (c as ChassisId) : undefined;
+}
+
+/**
+ * Dev tool: a playtest bot of that play style at the controls of whatever is launched (`?bot=cautious`,
+ * any id in `BOT_STYLE_IDS`; `input/botSwitch.ts`). Read only with the dev console on (`dev`); not a
+ * practice run, so it keeps the title and the save. Unknown ids are ignored.
+ */
+export function botFromUrl(p: URLSearchParams = params, dev: boolean = DEV_ENABLED): BotStyleId | null {
+  const s = p.get('bot');
+  return dev && s && (BOT_STYLE_IDS as readonly string[]).includes(s) ? (s as BotStyleId) : null;
+}
+
 /** The practice run's Behemoth, from every param that builds it (the boot scene's, and the mission builder's preview). */
 export function loadoutFromUrl(p: URLSearchParams = params): PracticeLoadout {
-  return { chassis: chassisFromUrl(p), addons: addonsFromUrl(p), bays: trailerFromUrl(p), deck: deckFromUrl(p), weapons: weaponsFromUrl(p), shells: shellsFromUrl(p), grades: gradesFromUrl(p), mods: modsFromUrl(p) };
+  return { chassis: chassisFromUrl(p), addons: addonsFromUrl(p), bays: trailerFromUrl(p), deck: deckFromUrl(p), weapons: weaponsFromUrl(p), shells: shellsFromUrl(p), bindings: bindingsFromUrl(p), grades: gradesFromUrl(p), mods: modsFromUrl(p) };
 }
 
 /** Playtest shortcut: every battle's strength (`?strength=strong`), which sets its objective's size. */

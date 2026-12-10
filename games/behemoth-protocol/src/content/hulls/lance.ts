@@ -3,10 +3,10 @@ import { CLASS2, slot, towMounts } from './class2';
 
 /**
  * The Lance (SPEC §5.5): a wedge with no turret. Seven guns face forward, each swinging to the cursor
- * only inside its own narrow arc, so steering is aiming. The heaviest front of any hull, thin flanks,
- * a thin rear, and a ram prow from the start (the plow, built in). Every figure is the Class II's
- * scaled by §5.5's ratios: front ×1.5, flanks ×0.75, rear ×0.5, a little faster ahead and quicker
- * into a turn.
+ * only inside its own arc, narrow on the centerline and wider outward, so steering is aiming. The
+ * heaviest front of any hull, thin flanks, a thin rear, and a ram prow from the start (the plow,
+ * built in). Every figure is the Class II's scaled by §5.5's ratios: front ×1.5, flanks ×0.75, rear
+ * ×0.5, a little faster ahead and quicker into a turn.
  */
 
 /**
@@ -48,17 +48,20 @@ export const LANCE: ChassisDef = {
   // Front ×1.5, flanks ×0.75, rear ×0.5 (SPEC §5.5).
   armor: { frontLeft: 120, frontRight: 120, rear: 30, left: 60, right: 60 },
   hardpoints: [
+    // The arcs widen from the centerline out (SPEC §5.5): the casemate ±15°, the bows 10° across the
+    // centerline to 46° out on their own side, the faces 20° across to 68° out, the shoulders 10°
+    // across to 90° out, straight abeam. The 10° across is what lets a bow or shoulder, off to one
+    // side, bear on a target on the hull's centerline from about 60 out.
     // The casemate: the main gun low on the centerline of the glacis, in a fixed housing.
     slot('casemate', 'Casemate', 'L', 'front', 60, { frontLeft: 2, frontRight: 2 }, [12, 0], [0, 15]),
     // A medium mount on each face of the wedge, behind the casemate.
-    slot('faceL', 'Left face', 'M', 'front', 40, { frontLeft: 2.5, left: 0.5 }, [0, -10], [0, 20]),
-    slot('faceR', 'Right face', 'M', 'front', 40, { frontRight: 2.5, right: 0.5 }, [0, 10], [0, 20]),
-    // Two small mounts down each face, at the bow and the shoulder: each covers from dead ahead to
-    // 46° out on its own side.
-    slot('bowL', 'Left bow', 'S', 'front', 30, { frontLeft: 2 }, [20, -5], [-23, 23]),
-    slot('bowR', 'Right bow', 'S', 'front', 30, { frontRight: 2 }, [20, 5], [23, 23]),
-    slot('shoulderL', 'Left shoulder', 'S', 'front', 30, { left: 2, frontLeft: 0.5 }, [-6, -12], [-23, 23]),
-    slot('shoulderR', 'Right shoulder', 'S', 'front', 30, { right: 2, frontRight: 0.5 }, [-6, 12], [23, 23]),
+    slot('faceL', 'Left face', 'M', 'front', 40, { frontLeft: 2.5, left: 0.5 }, [0, -10], [-24, 44]),
+    slot('faceR', 'Right face', 'M', 'front', 40, { frontRight: 2.5, right: 0.5 }, [0, 10], [24, 44]),
+    // Two small mounts down each face, at the bow and the shoulder.
+    slot('bowL', 'Left bow', 'S', 'front', 30, { frontLeft: 2 }, [20, -5], [-18, 28]),
+    slot('bowR', 'Right bow', 'S', 'front', 30, { frontRight: 2 }, [20, 5], [18, 28]),
+    slot('shoulderL', 'Left shoulder', 'S', 'front', 30, { left: 2, frontLeft: 0.5 }, [-6, -12], [-40, 50]),
+    slot('shoulderR', 'Right shoulder', 'S', 'front', 30, { right: 2, frontRight: 0.5 }, [-6, 12], [40, 50]),
     // Point defense on the aft deck, all round.
     slot('pd', 'Point defense', 'S', 'rear', 25, { rear: 1.5, left: 0.5, right: 0.5 }, [-19, -9], [0, 180]),
   ],

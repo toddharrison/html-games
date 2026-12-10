@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { EnemyId } from '../../src/content/enemies';
 import { TRAILER_MODULES, type HunterBayModule, type ModuleId, type SentinelBayModule } from '../../src/content/trailer';
 import { WEAPONS, type WeaponId } from '../../src/content/weapons';
-import { demoCommand } from '../../src/input/demoBot';
 import { damageComponent, IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
 import { devMissileSalvo, devSpawn } from '../../src/sim/dev';
 import { stepDrones } from '../../src/sim/drones';
@@ -462,21 +461,23 @@ describe('combat drones under fire', () => {
 });
 
 describe('battles without the combat drones', () => {
-  // The battle's main stream after 90 s of the autopilot, pinned before the combat drones were
-  // built: none of their randomness may come from it. Re-pin only for a deliberate change to the sim.
+  // The battle's main stream after 90 s, pinned: none of the combat drones' randomness may come from
+  // it. Re-pin only for a deliberate change to the sim. Driven by a fixed command (straight on at
+  // cruise, the main guns firing straight ahead), not the autopilot, so a change to the bot can't
+  // move it (Dec 9: it was the autopilot's, re-pinned each time the bot changed).
   function battle(bays: ModuleId[] | null) {
     const run = bays ? newRun(7, 'class2', ['trailer'], {}, bays) : newRun(7);
     const w = createWorld({ seed: 7, frameWidth: 324, fieldRows: 21, behemoth: run.behemoth, threat: 9 });
     let flew = 0;
     for (let i = 0; i < 60 * 90 && !w.behemoth.destroyed; i++) {
-      stepWorld(w, demoCommand(w));
+      stepWorld(w, { ...IDLE_COMMAND, aimX: w.behemoth.x + 200, aimY: w.behemoth.y, fireMain: true });
       flew += w.drones.length;
     }
     return { rng: w.rng.state, tick: w.tick, kills: w.stats.kills, x: Math.round(w.behemoth.x * 1000), flew };
   }
 
   it('play out as they did, a repair drone bay included', () => {
-    expect(battle(null)).toEqual({ rng: 583871781, tick: 5400, kills: 23, x: 3594400, flew: 0 });
-    expect(battle(['droneBay', 'ammoBunker'])).toEqual({ rng: 2287555200, tick: 5400, kills: 26, x: 3783579, flew: 1353 });
+    expect(battle(null)).toEqual({ rng: 779026169, tick: 5400, kills: 15, x: 2955325, flew: 0 });
+    expect(battle(['droneBay', 'ammoBunker'])).toEqual({ rng: 3577286237, tick: 5400, kills: 18, x: 2985216, flew: 2146 });
   }, 15000);
 });

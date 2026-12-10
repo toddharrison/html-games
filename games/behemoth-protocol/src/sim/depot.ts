@@ -8,17 +8,20 @@ import { shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '
 import {
   allowedBindings,
   bayId,
+  channelCost,
   bayIndex,
   deckId,
   deckIndex,
   defaultBindingFor,
+  feltLoad,
   fitModule,
   hardpointSlots,
+  liftOf,
   loadMass,
   turretRings,
   massCapacity,
   speedLimits,
-  usesChannel,
+  type Lift,
 } from './behemoth';
 import { hashSeed, Rng } from './rng';
 import {
@@ -451,15 +454,28 @@ export function bindingOf(s: BehemothSnapshot, slot: string): Binding | null {
   return h.binding ?? defaultBindingFor(WEAPONS[h.weapon], def);
 }
 
-/** Fire-control channels in use (weapons the player put on Auto) and how many there are. */
+/** Fire-control channels in use (weapons the player put on Auto; a turret on Auto takes two) and how many there are. */
 export function channelsOf(s: BehemothSnapshot): { used: number; max: number } {
   let used = 0;
   for (const def of slotsOf(s)) {
     const h = hardpoint(s, def.id);
     const binding = bindingOf(s, def.id);
-    if (h?.weapon && binding && usesChannel(WEAPONS[h.weapon], def, binding)) used++;
+    if (h?.weapon && binding) used += channelCost(WEAPONS[h.weapon], def, binding);
   }
   return { used, max: fittedChassis(s).fireControl.channels };
+}
+
+/**
+ * Whether the gun in a slot fires with its turret on Auto (SPEC §5.5 "The Dreadnought"): it shares
+ * a ring whose main gun is bound to Auto, whatever its own binding (which applies again once the
+ * turret is back on a trigger).
+ */
+export function firesWithTurret(s: BehemothSnapshot, slot: string): boolean {
+  const def = slotDef(s, slot);
+  const h = hardpoint(s, slot);
+  if (!def?.ring || !h?.weapon || WEAPONS[h.weapon].triggerOnly) return false;
+  const ring = turretRings(CHASSIS[s.chassis], s.addons.map((a) => a.id)).find((t) => t.id === def.ring);
+  return ring !== undefined && ring.slot !== slot && bindingOf(s, ring.slot) === 'auto';
 }
 
 /** Magazines a hunter bay's store is short (0 for other modules; a bay saved without a count is full). */
@@ -548,6 +564,10 @@ export interface Load {
   /** Tons installed, and what the treads are rated for (SPEC §5.3). */
   mass: number;
   capacity: number;
+  /** What the drive feels: the mass less what a lift carries (the mass, on a hull without one). */
+  felt: number;
+  /** The lift's work at the reactor's current integrity (nothing, on a hull without one). */
+  lift: Lift;
   /** Cruise speed with this load and the current tread integrity. */
   cruise: number;
 }
@@ -558,7 +578,7 @@ export interface Load {
  */
 export function loadOf(s: BehemothSnapshot): Load {
   const b = restoreBehemoth(s, 0, 0);
-  return { mass: loadMass(b), capacity: massCapacity(b), cruise: speedLimits(b).cruise };
+  return { mass: loadMass(b), capacity: massCapacity(b), felt: feltLoad(b), lift: liftOf(b), cruise: speedLimits(b).cruise };
 }
 
 /** What an action would cost, or why it can't be done. */
@@ -584,7 +604,7 @@ export function quote(run: RunState, action: DepotAction): Quote {
       if (!allowedBindings(w, def).includes(action.binding)) return no('Not allowed');
       if (bindingOf(s, action.slot) === action.binding) return no('Set');
       const ch = channelsOf(s);
-      if (usesChannel(w, def, action.binding) && ch.used >= ch.max) return no('No channel');
+      if (ch.used + channelCost(w, def, action.binding) > ch.max) return no('No channel');
       return { ok: true, salvage: 0, actions: 0 };
     }
     case 'shell': {
@@ -849,12 +869,20 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       const item = depot.stock[action.stock]!;
       item.sold = true;
       const h = hardpoint(s, action.slot)!;
-      // A new weapon arrives in working order with a full load.
+      const def = slotDef(s, action.slot)!;
+      // A turret that may go on Auto keeps it across a swap, if the new gun and the channels allow (SPEC §5.5).
+      const keep = def.autoChannels !== undefined && h.weapon !== null && h.binding === 'auto';
+      // A new weapon arrives in working order with a full load, on its default trigger.
       h.weapon = item.weapon;
-      h.hp = slotDef(s, action.slot)!.hp;
+      h.hp = def.hp;
       h.ammo = WEAPONS[item.weapon].ammo ?? null;
       h.binding = null;
       h.shell = null;
+      const w = WEAPONS[item.weapon];
+      if (keep && allowedBindings(w, def).includes('auto')) {
+        const ch = channelsOf(s);
+        if (ch.used + channelCost(w, def, 'auto') <= ch.max) h.binding = 'auto';
+      }
       break;
     }
     case 'installGrade': {

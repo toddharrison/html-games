@@ -40,6 +40,13 @@ function battle(run: RunState = newRun(1, 'dreadnought')): World {
   return w;
 }
 
+/** The same with both turrets on LMB (the stock hull's aft turret comes on Auto, SPEC §5.5). */
+function onLmb(): World {
+  const w = battle();
+  w.behemoth.hardpoints.find((h) => h.slot.id === 'aftTurret')!.binding = 'lmb';
+  return w;
+}
+
 /** Steps the world, returning each player shot's time, slot, and angle. */
 function shots(w: World, seconds: number, cmd: (t: number) => Partial<PlayerCommand>): { t: number; slot: string; angle: number }[] {
   const out: { t: number; slot: string; angle: number }[] = [];
@@ -79,7 +86,7 @@ describe('the two main turrets', () => {
   });
 
   it('each fires along its own facing', () => {
-    const w = battle();
+    const w = onLmb();
     const b = w.behemoth;
     const fired = shots(w, 6, () => ({ fireMain: true, aimX: b.x + 2, aimY: b.y + 60 }));
     const fore = fired.filter((s) => s.slot === 'turret');
@@ -96,12 +103,12 @@ describe('the two main turrets', () => {
   });
 
   it('ripple on one trigger: the two L guns fire in turn, never closer than the ripple gap', () => {
-    const fired = shots(battle(), 8, () => ({ fireMain: true }));
+    const fired = shots(onLmb(), 8, () => ({ fireMain: true }));
     expect(fired.slice(0, 2).map((s) => s.slot)).toEqual(['turret', 'aftTurret']);
     expect(fired[1]!.t - fired[0]!.t).toBeCloseTo(RIPPLE_GAP, 1);
     for (let i = 1; i < fired.length; i++) expect(fired[i]!.t - fired[i - 1]!.t).toBeGreaterThanOrEqual(RIPPLE_GAP - 1e-9);
     // Each click fires the other gun.
-    const clicks = shots(battle(), 12.5, (t) => ({ fireMain: t % 4 < SIM_DT / 2 }));
+    const clicks = shots(onLmb(), 12.5, (t) => ({ fireMain: t % 4 < SIM_DT / 2 }));
     expect(clicks.map((s) => s.slot)).toEqual(['turret', 'aftTurret', 'turret', 'aftTurret']);
   });
 });
@@ -109,6 +116,8 @@ describe('the two main turrets', () => {
 describe('fire control', () => {
   it('has three channels: three weapons the player puts on Auto, and no fourth', () => {
     let run = atDepot(newRun(3, 'dreadnought', ['sponsonL', 'sponsonR'], { sponsonL: 'flakCannon', sponsonR: 'flakCannon' }));
+    // The aft turret comes on Auto (two channels): put it on LMB to free them.
+    run = applyAction(run, { kind: 'bind', slot: 'aftTurret', binding: 'lmb' });
     expect(channelsOf(run.behemoth)).toEqual({ used: 0, max: 3 });
     const bind = (slot: string): DepotAction => ({ kind: 'bind', slot, binding: 'auto' });
     for (const slot of ['battLM', 'battRM', 'sponsonL']) run = applyAction(run, bind(slot));

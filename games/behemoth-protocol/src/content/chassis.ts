@@ -7,7 +7,7 @@ import { SKIMMER } from './hulls/skimmer';
 import { STRIDER } from './hulls/strider';
 import type { ObstacleClass } from './obstacles';
 import type { ModuleId } from './trailer';
-import type { WeaponId } from './weapons';
+import type { Binding, WeaponId } from './weapons';
 
 /**
  * Behemoth hulls (SPEC §5.5): the types here, one definition a file in `hulls/`. A hull file imports
@@ -56,6 +56,12 @@ export interface HardpointSlotDef {
   arc: { center: number; half: number };
   /** Multiplier on its own weapon's traverse (a `traverse` mod, SPEC §5.6); missing = 1. */
   traverse?: number;
+  /**
+   * A ring's main slot the player may put on Auto (SPEC §5.5 "The Dreadnought"): the fire-control
+   * channels its gun takes there. On Auto the ring picks its own target and every gun on it fires
+   * with it. Missing = never on Auto, as every other ring slot and L mount.
+   */
+  autoChannels?: number;
 }
 
 /**
@@ -215,6 +221,12 @@ export interface ChassisDef {
    * to carry, installed weapons and add-ons (SPEC §5.3). The hull's own total is over `drive.sets`.
    */
   massCapacity: number;
+  /**
+   * Lift on reactor power (the Skimmer, SPEC §5.5): load over the working drive sets' rating is
+   * carried on reactor output, a power a second for every `tonsPerPower` t, up to `ceiling` of that
+   * rating over it. Carried load costs no speed; what it can't carry is overload. Missing = none.
+   */
+  lift?: { tonsPerPower: number; ceiling: number };
   sensorsHp: number;
   /** Distance (world units) at which full-integrity sensors reveal hidden units (SPEC §5.1). */
   revealRadius: number;
@@ -249,6 +261,12 @@ export interface ChassisDef {
   anchors: Record<CoreComponent, { x: number; y: number }[]>;
   /** Weapons installed at the start of a run, by slot id. */
   loadout: Record<string, WeaponId>;
+  /**
+   * Bindings it comes with where they aren't the weapon's default, by slot id (the Dreadnought's aft
+   * turret on Auto). Set wherever the hull is built, where the weapon there allows it and the
+   * channels are free; a saved binding replaces it. Missing = every weapon on its default.
+   */
+  startBindings?: Record<string, Binding>;
   /** Built-in ram gear rating 0..1: cuts collision damage and speed dip (SPEC §4.2). */
   ram: number;
   /** The add-ons this chassis can take, and where they go. */

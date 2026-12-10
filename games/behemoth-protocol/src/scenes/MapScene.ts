@@ -43,6 +43,8 @@ import { checkpoint, enterNode, type RunContext } from './flow';
 import { fitCamera } from './screen';
 import { usingPad } from '../input/gamepad';
 import { padMenu } from '../input/padMenu';
+import { BotPace, botDriving, botLine, botLog } from '../input/botSwitch';
+import { botRoute } from '../input/botRun';
 
 /**
  * The sector map (SPEC §3, §3.1, §10): the current sector's routes drawn bottom to top (the way the
@@ -61,8 +63,11 @@ export class MapScene extends Phaser.Scene {
   private sector = 0;
   private gone = false;
   private rings: Phaser.GameObjects.GameObject[] = [];
-  /** The key hints under the map; they change with the device in use. */
+  /** The key hints under the map; they change with the device in use, and say what a bot at the controls is doing. */
   private keyHint: Phaser.GameObjects.BitmapText | null = null;
+  /** A playtest bot at the controls (dev, `input/botSwitch.ts`): its pause, and why it chose the road it has selected (null before it has). */
+  private botPace = new BotPace();
+  private botWhy: string | null = null;
 
   constructor() {
     super('map');
@@ -73,6 +78,9 @@ export class MapScene extends Phaser.Scene {
     this.gone = false;
     this.hover = null;
     this.selected = 0;
+    this.keyHint = null;
+    this.botPace = new BotPace();
+    this.botWhy = null;
   }
 
   private get run(): RunState {
@@ -111,10 +119,8 @@ export class MapScene extends Phaser.Scene {
     padMenu(
       this,
       { left: () => this.cycle(-1), up: () => this.cycle(-1), right: () => this.cycle(1), down: () => this.cycle(1), a: () => this.go(), start: () => this.go(), b: () => this.scene.start('title') },
-      () => {
-        if (this.keyHint) updateText(this.keyHint, mapHint());
-        this.drawIntel();
-      },
+      // The key hints follow the device in `update`.
+      () => this.drawIntel(),
     );
     for (let i = 0; i < 9; i++) kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE'][i]}`, () => this.pick(i));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
@@ -131,6 +137,15 @@ export class MapScene extends Phaser.Scene {
       if (i === this.selected) this.go();
       else this.pick(i);
     });
+  }
+
+  override update(_time: number, deltaMs: number): void {
+    // The bot can be handed the controls, or lose them, at any moment (the dev console).
+    if (this.keyHint) {
+      updateText(this.keyHint, this.hint());
+      this.keyHint.setTint(hex(botLine(this.botWhy) ? PAL.amber : PAL.hudDim));
+    }
+    if (this.botPace.due(deltaMs / 1000)) this.botStep();
   }
 
   // ── Choosing ──────────────────────────────────────────────────────────────────────────────────
@@ -153,6 +168,29 @@ export class MapScene extends Phaser.Scene {
     this.ctx = { ...this.ctx, run: enterMapNode(this.run, pos) };
     checkpoint(this.ctx);
     enterNode(this, this.ctx);
+  }
+
+  /**
+   * A playtest bot's next move, a pause apart: it selects the road `botRoute` picks (as its number
+   * key does), then rolls out on it (as Enter does).
+   */
+  private botStep(): void {
+    const route = botRoute(this.run, botDriving()!);
+    const i = route ? this.options.findIndex((o) => samePos(o, route.pos)) : -1;
+    if (!route || i < 0) return;
+    if (this.botWhy === null || i !== this.selected) {
+      this.botWhy = route.why;
+      this.pick(i);
+      return;
+    }
+    const kind = nodeAt(this.run.map, route.pos)?.kind ?? 'node';
+    botLog('map', `${kind} at sector ${route.pos.sector + 1} node ${route.pos.node}, road ${i + 1} of ${this.options.length}: ${route.why}`);
+    this.go();
+  }
+
+  /** The line under the map: the keys, or what the bot at the controls is doing. */
+  private hint(): string {
+    return botLine(this.botWhy) || mapHint();
   }
 
   // ── Layout ────────────────────────────────────────────────────────────────────────────────────
@@ -245,7 +283,7 @@ export class MapScene extends Phaser.Scene {
     for (const n of sector.nodes) this.drawNode(n, xy[n.id]!);
     this.drawRings();
 
-    this.keyHint = this.text((left + right) / 2, RESOLUTION.height - 12, mapHint(), PAL.hudDim, { align: 'center', width: right - left, lines: 1 });
+    this.keyHint = this.text((left + right) / 2, RESOLUTION.height - 12, this.hint(), PAL.hudDim, { align: 'center', width: right - left, lines: 1 });
   }
 
   /** What a node's icon shows: its ground (fogged ground shows as fog), a depot, or an event. */

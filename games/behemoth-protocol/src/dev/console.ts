@@ -3,6 +3,7 @@ import * as TUNING from '../content/tuning';
 import { ADDONS } from '../content/addons';
 import { APPROACHES } from '../content/approaches';
 import { BIOMES } from '../content/biomes';
+import { BOT_STYLE_IDS, BOT_STYLES, DEFAULT_BOT_STYLE, type BotStyleId } from '../content/botStyles';
 import { ARMOR_ARCS, CHASSIS, type ArmorArc } from '../content/chassis';
 import { CONDITIONS, type ConditionId } from '../content/conditions';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_WEAPONS } from '../content/depot';
@@ -18,6 +19,7 @@ import { GRADES, TRACKS } from '../content/upgrades';
 import { WEAPONS } from '../content/weapons';
 import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl } from '../config';
 import { MissionBuilder } from './builder';
+import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
 import { devBfr, devDrones, devExtract, devKillAll, devMissileSalvo, devRearm, devRepair, devSpawn, devWave, setInvulnerable, type DevSide } from '../sim/dev';
@@ -228,6 +230,7 @@ export class DevConsole {
       h('h1', {}, 'Dev console', button('×', () => this.toggle(false), 'Close (Esc or \\)')),
       this.status,
       this.timeSection(),
+      this.botSection(),
       this.behemothSection(),
       this.enemySection(),
       this.weatherSection(),
@@ -283,6 +286,28 @@ export class DevConsole {
         row(button('Restart battle', this.act((d) => d.restart()))),
       ),
     );
+  }
+
+  /**
+   * The bot lever: hands the controls to a playtest bot of the chosen style, or takes them back. One
+   * switch for the page (`input/botSwitch.ts`), so it works between battles too: the bot carries on
+   * through the map, depots, events, and summaries until it's taken back.
+   */
+  private botSection(): HTMLElement {
+    const style = select(BOT_STYLE_IDS.map((id) => [id, BOT_STYLES[id].name] as const), botDriving() ?? DEFAULT_BOT_STYLE);
+    const state = h('span', { class: 'hint' });
+    const line = h('div', { class: 'hint' });
+    const hand = button('Hand over', () => (setBot(style.value as BotStyleId), show()), 'A bot of this style takes the controls: the battle, then the map, depots, and events');
+    const take = button('Take back', () => (setBot(null), show()), 'The controls are yours again');
+    const show = () => {
+      const on = botDriving();
+      state.textContent = on ? `${BOT_STYLES[on].name} driving` : 'you drive';
+      hand.classList.toggle('on', on === style.value);
+      line.textContent = BOT_STYLES[style.value as BotStyleId].line;
+    };
+    style.addEventListener('change', show);
+    show();
+    return section('Bot', true, row(style, hand, take, state), line, h('div', { class: 'hint' }, 'Its choices are logged to the browser console, each line starting [bot <style>].'));
   }
 
   private behemothSection(): HTMLElement {

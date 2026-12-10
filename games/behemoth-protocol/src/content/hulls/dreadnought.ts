@@ -101,8 +101,9 @@ export const DREADNOUGHT: ChassisDef = {
   hardpoints: [
     // The fore turret's slot keeps the Class II's id (`turret`), so what names the main turret (a
     // map event's traverse mod, `?mods=turret.traverse:N`) finds it.
-    slot('turret', 'Fore turret', 'L', 'turret', 60, { frontLeft: 2, frontRight: 2, left: 1.5, right: 1.5, rear: 0.5 }, [24, 0], [0, 180], 'fore'),
-    slot('aftTurret', 'Aft turret', 'L', 'turret', 60, { rear: 2, left: 1.5, right: 1.5, frontLeft: 0.5, frontRight: 0.5 }, [-20, 0], [0, 180], 'aft'),
+    // Either main turret may go on Auto (SPEC §5.5): it aims apart from the other, for two channels.
+    { ...slot('turret', 'Fore turret', 'L', 'turret', 60, { frontLeft: 2, frontRight: 2, left: 1.5, right: 1.5, rear: 0.5 }, [24, 0], [0, 180], 'fore'), autoChannels: 2 },
+    { ...slot('aftTurret', 'Aft turret', 'L', 'turret', 60, { rear: 2, left: 1.5, right: 1.5, frontLeft: 0.5, frontRight: 0.5 }, [-20, 0], [0, 180], 'aft'), autoChannels: 2 },
     ...battery(-1),
     ...battery(1),
     // Point defense fore on the right and aft on the left, so between them they cover both ends.
@@ -116,7 +117,7 @@ export const DREADNOUGHT: ChassisDef = {
     fireControl: [{ x: 14, y: -4 }],
     magazine: [{ x: -6, y: 0 }],
   },
-  // 444 t of 504 (88%): a titan cannon fore and a heavy cannon aft (they ripple on LMB), an
+  // 444 t of 504 (88%): a titan cannon fore (LMB) and a heavy cannon aft (on Auto), an
   // autocannon in each battery's M mount (RMB), AP guns in the six S mounts, and two PD lasers.
   loadout: {
     turret: 'titanCannon',
@@ -132,6 +133,8 @@ export const DREADNOUGHT: ChassisDef = {
     pd: 'pdLaser',
     pdAft: 'pdLaser',
   },
+  // The aft turret comes on Auto (the user's call, Dec 9): two of the three channels.
+  startBindings: { aftTurret: 'auto' },
   ram: 0,
   // Every add-on fits it (the Lance's tail sponson is the Lance's alone).
   addonMounts: {

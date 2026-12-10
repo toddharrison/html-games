@@ -4,8 +4,8 @@ import { MAP_EVENTS } from '../content/mapEvents';
 import { MODES, type BattleModeId } from '../content/modes';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRAIN_CAR_IDS, TRAIN_CARS } from '../content/trainCars';
-import { SHELL_TYPES, WEAPONS, type ShellType } from '../content/weapons';
-import { gradesFromUrl, modsFromUrl, wearFromUrl } from '../config';
+import { SHELL_TYPES, WEAPONS, type Binding, type ShellType } from '../content/weapons';
+import { bindingsFromUrl, gradesFromUrl, modsFromUrl, wearFromUrl } from '../config';
 import { PARAM_DEFS, PARAM_GROUPS, PASSTHROUGH_KEYS, paramDef, type ParamDef, type ParamGroup, type WidgetId } from '../params';
 import { button, h, select } from './dom';
 import {
@@ -347,7 +347,10 @@ function startWidget(c: Ctx): HTMLElement {
   );
 }
 
-/** Add-ons, trailer and bays, a weapon and shell per slot, grades, mods, and the load they come to. */
+/** A binding as the builder names it. */
+const BINDING_LABEL: Record<Binding, string> = { lmb: 'LMB', rmb: 'RMB', space: 'Space', auto: 'Auto' };
+
+/** Add-ons, trailer and bays, a weapon, shell, and binding per slot, grades, mods, and the load they come to. */
 function loadoutWidget(c: Ctx): HTMLElement {
   const rows = slotRows(c.p);
   const trailer = trailerOf(c.p);
@@ -361,6 +364,8 @@ function loadoutWidget(c: Ctx): HTMLElement {
     trailer,
     weapons: Object.fromEntries(rows.filter((r) => !r.pod).map((r) => [r.id, r.weapon ?? '-'])),
     shells: Object.fromEntries(rows.flatMap((r) => (r.shell ? [[r.id, r.shell]] : []))),
+    // The URL's own, in its order: a new one goes last, so it's the one the channels refuse.
+    bindings: bindingsFromUrl(c.p),
   });
   const write = (change: Partial<ReturnType<typeof current>> & { deck?: (string | null)[] }) => {
     writeLoadout(c.p, { ...current(), ...change });
@@ -399,17 +404,36 @@ function loadoutWidget(c: Ctx): HTMLElement {
     return h('label', {}, `${i + 1} `, s);
   });
 
-  // Weapons and shells by slot
+  // What fires each weapon: the bindings it allows here, the one it has with none asked marked; a
+  // binding asked for but refused for want of a channel stays picked, saying what fires instead.
+  const bindingCell = (r: (typeof rows)[number]) => {
+    if (r.bindings.length === 0) return h('td', {});
+    const s = select(
+      r.bindings.map((b): [string, string] => [b, `${BINDING_LABEL[b]}${b === r.stockBinding ? '  (stock)' : ''}`]),
+      r.asked ?? r.binding ?? '',
+    );
+    s.disabled = r.bindings.length === 1;
+    s.addEventListener('change', () => write({ bindings: { ...current().bindings, [r.id]: s.value } }));
+    const refused = r.asked && r.asked !== r.binding ? h('span', { class: 'hint' }, ` no channel: on ${BINDING_LABEL[r.binding!]}`) : null;
+    return h('td', {}, s, refused);
+  };
+
+  // Weapons, shells, and bindings by slot
   const slotTable = h(
     'table',
     {},
     ...rows.map((r) => {
-      if (r.pod) return h('tr', {}, h('td', { class: 'k' }, `${r.name} (${r.size})`), h('td', {}, `${r.weapon ? WEAPONS[r.weapon].name : '—'} (built into the pod)`));
+      if (r.pod) return h('tr', {}, h('td', { class: 'k' }, `${r.name} (${r.size})`), h('td', {}, `${r.weapon ? WEAPONS[r.weapon].name : '—'} (built into the pod)`), h('td', {}), bindingCell(r));
       const weapon = select(
         [['-', '— empty'], ...r.options.map((id): [string, string] => [id, `${WEAPONS[id].name}${id === r.stock ? '  (stock)' : ''}`])],
         r.weapon ?? '-',
       );
-      weapon.addEventListener('change', () => write({ weapons: { ...current().weapons, [r.id]: weapon.value } }));
+      // A weapon fitted comes in on its default, as at the depot.
+      weapon.addEventListener('change', () => {
+        const bindings = current().bindings;
+        delete bindings[r.id];
+        write({ weapons: { ...current().weapons, [r.id]: weapon.value }, bindings });
+      });
       const shell =
         r.shells.length > 1
           ? (() => {
@@ -418,7 +442,7 @@ function loadoutWidget(c: Ctx): HTMLElement {
               return s;
             })()
           : h('span', { class: 'hint' }, '');
-      return h('tr', {}, h('td', { class: 'k', title: r.id }, `${r.name} (${r.size})`), h('td', {}, weapon), h('td', {}, shell));
+      return h('tr', {}, h('td', { class: 'k', title: r.id }, `${r.name} (${r.size})`), h('td', {}, weapon), h('td', {}, shell), bindingCell(r));
     }),
   );
 
@@ -470,7 +494,7 @@ function loadoutWidget(c: Ctx): HTMLElement {
     h('div', { class: 'sub' }, 'Trailer'),
     h('div', { class: 'row' }, trailerPick, ...bays),
     ...(deck.length > 0 ? [h('div', { class: 'sub' }, 'Deck bays'), h('div', { class: 'row' }, ...deckPicks)] : []),
-    h('div', { class: 'sub' }, 'Weapons (by slot) and shells'),
+    h('div', { class: 'sub' }, 'Weapons (by slot), shells, and what fires them'),
     slotTable,
     h('div', { class: 'sub' }, 'Grades'),
     h('div', { class: 'row' }, ...gradePicks),

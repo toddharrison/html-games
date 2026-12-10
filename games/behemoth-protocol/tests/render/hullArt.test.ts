@@ -111,7 +111,11 @@ function standInScene() {
     return p;
   };
   return {
-    add: { image: (x: number, y: number, key: string) => stub(x, y, key), container: (x: number, y: number, children: Stub[]) => stub(x, y, undefined, children) },
+    add: {
+      image: (x: number, y: number, key: string) => stub(x, y, key),
+      sprite: (x: number, y: number, key: string) => stub(x, y, key),
+      container: (x: number, y: number, children: Stub[]) => stub(x, y, undefined, children),
+    },
     textures: { exists: () => true },
   };
 }
@@ -152,5 +156,67 @@ describe('the gun rig', () => {
     expect(parts(0).map((p) => p.texture.key)).toEqual(['bh_barrel_stub', 'bh_barrel_heat', 'bh_turret_stub']);
     expect(parts(1)[2]!.texture.key).toBe('bh_turret_dorsal');
     expect(rig.muzzle(b, 'dorsalRing')).not.toBeNull();
+  });
+});
+
+describe("the Dreadnought's turrets, drawn stacked (aft over dorsal over fore)", () => {
+  const at = { x: 0, y: 0, heading: 0, turret: 0 };
+  /** A Dreadnought facing +x at the origin, its stock guns, a heavy cannon on the dorsal ring if it has one. */
+  const dreadnought = (dorsal: boolean) => {
+    const loadout = { ...CHASSIS.dreadnought.loadout, ...(dorsal ? { dorsalRing: 'heavyCannon' } : {}) };
+    return createBehemoth(CHASSIS.dreadnought, Object.fromEntries(Object.entries(loadout).map(([slot, w]) => [slot, WEAPONS[w as keyof typeof WEAPONS]])), 0, 0, dorsal ? ['dorsalRing'] : []);
+  };
+  /** The view, and its turret rings bottom to top, by pivot x (fore 24, dorsal 2, aft −20). */
+  const build = (b: BehemothState) => {
+    const view = hullArt('dreadnought').view(standInScene() as never, b);
+    const list = (view.root as unknown as { list: { x: number; list: { texture: { key: string } }[] }[] }).list;
+    const rings = list.slice(-b.turrets.length);
+    // Each ring holds its turret, and its barrels under it.
+    for (const r of rings) expect(r.list.at(-1)!.texture.key).toMatch(/turret/);
+    return { view, stacked: rings.map((r) => r.x) };
+  };
+  /** Turns the rings (in `b.turrets` order: fore, aft, then the dorsal) and draws the view. */
+  const turn = (b: BehemothState, view: ReturnType<typeof build>['view'], angles: number[]) => {
+    b.turrets.forEach((t, i) => (t.angle = angles[i]!));
+    view.update(b, at, angles, b.hardpoints.map(() => 0), 1 / 60, 0, []);
+  };
+
+  it('draws the dorsal ring between the fore and the aft, and the aft over the fore without it', () => {
+    expect(build(dreadnought(true)).stacked).toEqual([24, 2, -20]);
+    expect(build(dreadnought(false)).stacked).toEqual([24, -20]);
+  });
+
+  it("brings what's drawn at a muzzle under a higher turret out from under it, and leaves every other muzzle alone", () => {
+    const b = dreadnought(true);
+    const { view } = build(b);
+    const rig = new GunRig(standInScene() as never, b, {});
+    // The fore titan cannon swung aft: its tip (x −11) lies under the aft turret (x −34 to −6, facing ahead).
+    turn(b, view, [Math.PI, 0, 0]);
+    rig.update(b, at, [Math.PI, 0, 0], b.hardpoints.map(() => 0), 1 / 60);
+    expect(rig.drawnMuzzle(b, 'turret')!.x).toBeCloseTo(-11, 0);
+    const fore = view.drawnMuzzle(b, 'turret')!;
+    expect(fore.x).toBeCloseTo(-34, 1);
+    expect(fore.covered).toBeCloseTo(23, 1);
+    // The flash's place clears the edge by half a flash; it still points along the barrel.
+    expect(view.muzzle(b, 'turret')!.x).toBeLessThan(-38);
+    expect(view.muzzle(b, 'turret')!.angle).toBeCloseTo(Math.PI);
+    // The dorsal gun swung aft too: its tip (x −27) under the aft turret, out at its edge.
+    turn(b, view, [Math.PI, 0, Math.PI]);
+    expect(view.drawnMuzzle(b, 'dorsalRing')!.x).toBeCloseTo(-34, 1);
+    // The aft turret swung ahead over the dorsal one is on top: its muzzle stays at its barrel's tip.
+    turn(b, view, [0, 0, 0]);
+    rig.update(b, at, [0, 0, 0], b.hardpoints.map(() => 0), 1 / 60);
+    expect(view.drawnMuzzle(b, 'aftTurret')).toEqual(rig.drawnMuzzle(b, 'aftTurret'));
+    expect(view.muzzle(b, 'aftTurret')).toEqual(rig.muzzle(b, 'aftTurret'));
+    // So does a fore gun pointing ahead, and a battery gun (on no ring).
+    expect(view.drawnMuzzle(b, 'turret')).toEqual(rig.drawnMuzzle(b, 'turret'));
+    expect(view.drawnMuzzle(b, 'battLM')).toEqual(rig.drawnMuzzle(b, 'battLM'));
+  });
+
+  it("without the dorsal ring, a fore gun's tip under the aft turret comes out from under it", () => {
+    const b = dreadnought(false);
+    const { view } = build(b);
+    turn(b, view, [Math.PI, 0]);
+    expect(view.drawnMuzzle(b, 'turret')!.x).toBeCloseTo(-34, 1);
   });
 });

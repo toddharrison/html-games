@@ -13,9 +13,11 @@ import {
   damageComponent,
   footprint,
   IDLE_COMMAND,
+  liftOf,
   loadMass,
   massCapacity,
   speedLimits,
+  treadDrive,
   treadSets,
   type BehemothState,
   type PlayerCommand,
@@ -181,7 +183,7 @@ describe('the Skimmer (SPEC §5.5)', () => {
     expect(pay('skimmer', 'soft')).toEqual({ dip: 0, armor: 0, treads: 0, jolts: 0 });
   });
 
-  it('has four skirt sections, each hit on its own; losing one costs capacity; all gone is Immobilized', () => {
+  it('has four skirt sections, each hit on its own; losing one costs capacity, and the lift carries what that puts over; all gone is Immobilized', () => {
     expect(SKIMMER.drive).toMatchObject({ kind: 'skirts', noun: 'Skirts' });
     const b = world('skimmer').behemoth;
     const ids = treadSets(b).map((t) => t.id);
@@ -190,10 +192,12 @@ describe('the Skimmer (SPEC §5.5)', () => {
     applyHit(b, 'right', 10, new Rng(2), events, b.x, b.y + 20, { target: 'treads', bypass: 1 });
     expect(treadSets(b).filter((t) => t.integrity.hp < t.integrity.max)).toHaveLength(1);
     const capacity = massCapacity(b);
-    const cruise = speedLimits(b).cruise;
+    expect(liftOf(b).draw).toBe(0);
     damageComponent(b, 'skirtAR', 25, events);
     expect(massCapacity(b)).toBe(capacity - 39);
-    expect(speedLimits(b).cruise).toBeLessThan(cruise);
+    // 150 t on 117: the lift carries the 33 over (SPEC §5.5), so it runs at its rated speeds as its skirts allow.
+    expect(liftOf(b).carried).toBe(33);
+    expect(speedLimits(b).cruise).toBe(SKIMMER.speed.cruise * treadDrive(b));
     expect(b.immobilized).toBe(false);
     for (const id of ['treads', 'skirtFR', 'skirtAL']) damageComponent(b, id, 25, events);
     expect(b.immobilized).toBe(true);

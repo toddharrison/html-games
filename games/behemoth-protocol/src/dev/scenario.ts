@@ -4,9 +4,10 @@ import { ENEMIES, type EnemyId } from '../content/enemies';
 import { DEPOT } from '../content/tuning';
 import { TRAILER_MODULES } from '../content/trailer';
 import { TRACKS, trackMax, ARMOR_PARTS, type TrackId } from '../content/upgrades';
-import { SHELL_TYPES, shellsOf, WEAPONS, type WeaponId } from '../content/weapons';
+import { SHELL_TYPES, shellsOf, WEAPONS, type Binding, type WeaponId } from '../content/weapons';
 import { chassisFromUrl, loadoutFromUrl, WEAR_PARTS } from '../config';
-import { channelsOf, fits, loadOf, slotsOf, tracksOf, trailerDef } from '../sim/depot';
+import { allowedBindings } from '../sim/behemoth';
+import { bindingOf, channelsOf, fits, loadOf, slotsOf, tracksOf, trailerDef } from '../sim/depot';
 import { practiceBehemoth, type PracticeLoadout } from '../sim/practice';
 import { CORE_COMPONENTS } from '../sim/upgrades';
 import { PARAM_DEFS, PASSTHROUGH_KEYS } from '../params';
@@ -87,6 +88,14 @@ export interface SlotRow {
   /** Shells its weapon takes (default first); empty for no choice. */
   shells: string[];
   shell: string | null;
+  /** Bindings its weapon allows here; empty for an empty slot. */
+  bindings: Binding[];
+  /** What fires it: the binding asked for if it was kept, else what it would have anyway. */
+  binding: Binding | null;
+  /** What it would fire on with no binding asked (its default, or what the build gave it). */
+  stockBinding: Binding | null;
+  /** The binding the URL asks for, if its weapon allows it here (kept or refused for want of a channel). */
+  asked: Binding | null;
 }
 
 /** Every hardpoint the scenario's Behemoth has, with what it carries and what it could. */
@@ -94,10 +103,13 @@ export function slotRows(p: URLSearchParams): SlotRow[] {
   const l = loadoutOf(p);
   const b = practiceBehemoth(l);
   const stock = practiceBehemoth({ ...l, weapons: {}, shells: {} });
+  const unbound = practiceBehemoth({ ...l, bindings: {} });
   return slotsOf(b).map((slot) => {
     const h = b.hardpoints.find((x) => x.slot === slot.id);
     const weapon = h?.weapon ?? null;
     const pod = slot.position === 'trailer' || slot.position === 'deck';
+    const bindings = weapon ? allowedBindings(WEAPONS[weapon], slot) : [];
+    const asked = l.bindings?.[slot.id];
     return {
       id: slot.id,
       name: slot.name,
@@ -108,6 +120,10 @@ export function slotRows(p: URLSearchParams): SlotRow[] {
       options: pod ? [] : (Object.keys(WEAPONS) as WeaponId[]).filter((id) => fits(b, slot.id, id)),
       shells: weapon ? shellsOf(WEAPONS[weapon]) : [],
       shell: h?.shell ?? null,
+      bindings,
+      binding: bindingOf(b, slot.id),
+      stockBinding: bindingOf(unbound, slot.id),
+      asked: bindings.find((x) => x === asked) ?? null,
     };
   });
 }
@@ -144,8 +160,9 @@ export function deckOf(p: URLSearchParams): (string | null)[] {
 
 /**
  * Writes a loadout back: the add-ons (trailer excluded), the trailer's bays, the deck bays (when
- * given), and the weapons and shells that differ from what the slot would carry anyway, so the URL
- * stays short.
+ * given), and the weapons, shells, and bindings (none when not given) that differ from what the slot
+ * would have anyway, so the URL stays short. A binding is written in the order given if the slot's
+ * weapon allows it, even one the channels then refuse (the builder shows it refused).
  */
 export function writeLoadout(
   p: URLSearchParams,
@@ -155,6 +172,7 @@ export function writeLoadout(
     deck?: readonly (string | null)[];
     weapons: Record<string, string>;
     shells: Record<string, string>;
+    bindings?: Record<string, string>;
   },
 ): void {
   put(p, 'addons', next.addons.filter((id) => id in ADDONS && ADDONS[id as AddonId].kind !== 'trailer').join(','));
@@ -173,6 +191,14 @@ export function writeLoadout(
   }
   put(p, 'weapons', encodePairs(weapons));
   put(p, 'shells', encodePairs(shells));
+  // What each slot fires on with no binding asked, given the weapons just written.
+  const unbound = slotRows(new URLSearchParams({ ...Object.fromEntries(p), bindings: '' }));
+  const bindings: Record<string, string> = {};
+  for (const [slot, binding] of Object.entries(next.bindings ?? {})) {
+    const row = unbound.find((r) => r.id === slot);
+    if (row && binding !== row.stockBinding && row.bindings.includes(binding as Binding)) bindings[slot] = binding;
+  }
+  put(p, 'bindings', encodePairs(bindings));
 }
 
 /** Trailer modules, for the bay pickers. */
@@ -189,11 +215,15 @@ export function unitLabel(id: EnemyId): string {
   return `${d.name}${d.biome ? ` (${d.biome})` : ''}${d.spawn === 'objective' ? ' [obj]' : ''}`;
 }
 
-/** The scenario Behemoth's load and Auto channels, for the builder's readout. */
+/**
+ * The scenario Behemoth's load and Auto channels, for the builder's readout: OVERLOADED while over by
+ * more than a lift carries, and what a lift carries (the Skimmer's, SPEC §5.5) while it carries any.
+ */
 export function loadReadout(p: URLSearchParams): string {
   const b = practiceBehemoth(loadoutOf(p));
   const load = loadOf(b);
   const ch = channelsOf(b);
-  const over = load.mass > load.capacity ? '  OVERLOADED' : '';
-  return `${Math.round(load.mass)} / ${Math.round(load.capacity)} t${over}  ·  cruise ${Math.round(load.cruise)} u/s  ·  Auto ${ch.used}/${ch.max}`;
+  const over = load.felt > load.capacity ? '  OVERLOADED' : '';
+  const lift = load.lift.carried > 0 ? `  ·  lift ${Math.round(load.lift.carried)} t on ${load.lift.draw.toFixed(1)} power/s` : '';
+  return `${Math.round(load.mass)} / ${Math.round(load.capacity)} t${over}${lift}  ·  cruise ${Math.round(load.cruise)} u/s  ·  Auto ${ch.used}/${ch.max}`;
 }

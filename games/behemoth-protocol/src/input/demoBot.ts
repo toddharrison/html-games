@@ -1,13 +1,15 @@
-import { OBSTACLE_CLASSES } from '../content/obstacles';
-import { MATERIALS } from '../content/terrain';
-import { stopsShots } from '../sim/terrain';
-import { MOVEMENT, TERRAIN_GEN } from '../content/tuning';
-import { breaksRock, firingBinding, hitched, hullWidth, IDLE_COMMAND, loadMass, mountPosition, type BehemothState, type PlayerCommand } from '../sim/behemoth';
+import { BOT_STYLES, DEFAULT_BOT_STYLE, type BotFighting, type BotStyleId } from '../content/botStyles';
+import type { ArmorArc } from '../content/chassis';
+import type { WeaponDef } from '../content/weapons';
+import { autoGroupFor, autoReach, baySites, firingBinding, hitched, hullToWorld, hullWidth, IDLE_COMMAND, mountPosition, ringOnAuto, type BehemothState, type HardpointState, type PlayerCommand } from '../sim/behemoth';
 import type { Enemy } from '../sim/entities';
 import { frameRight } from '../sim/frame';
-import { legged, stepsOver } from '../sim/strider';
+import { angleDiff } from '../sim/math';
+import { roundRange } from '../sim/projectiles';
+import { legged } from '../sim/strider';
 import { aimsByHull } from '../sim/weapons';
 import type { World } from '../sim/world';
+import { DRIVE, planLine, steerPlan, type DriveFacts, type LineFight } from './bot/drive';
 
 /**
  * The autopilot: turns the battle into commands the way a player's input would, so the sim plays
@@ -15,66 +17,27 @@ import type { World } from '../sim/world';
  * could see: terrain in view, mines the sensors have swept, marked artillery zones, units not
  * hidden. Pure, no Phaser (its one bit of memory, the line it has picked, is kept per world).
  *
- * - Driving: it scores lines across the field by what the hull would hit over the next stretch, at
- *   what this hull pays for it (tread and armor cost of each obstacle, ford wear, swept mines, fuel
- *   tanks, thin ice, artillery zones, plasma pools, a flamethrower's reach), plus a pull toward the
- *   guaranteed lane and against swerving, and steers for the cheapest. It brakes into what it can't avoid and surges over open ground with nothing in sight.
+ * - Driving (`input/bot/drive.ts`): it scores lines across the field by what the hull would meet over
+ *   the stretch ahead, at what this hull pays for it (read from its data), holds the line it's on,
+ *   and changes it only when another is clearly better. It brakes into what it can't avoid and
+ *   surges over a clear line, each as its play style says.
  * - Fighting: a battle mode's targets first, then whatever is most dangerous and nearest, with a
- *   clear line of fire preferred. Leads moving targets. Missiles for the big ones.
- * - A hull with no turret (the Lance) aims by steering: it picks from what's ahead first, and pulls
- *   its line toward the target's, so what it shoots comes into its forward arcs.
+ *   clear line of fire preferred. Leads moving targets. Missiles for the big ones. What the fighting
+ *   wants of the line goes into the same scores (`lineFight`): a target it steers onto or keeps its
+ *   drones on; what it would run down; and, as its style weighs incoming fire, the guns it would pass
+ *   in reach of, by how thin the side it would show them is. Each hull's way of fighting comes from
+ *   its data, never its id:
+ * - A hull with no turret (the Lance) aims by steering: it turns onto what is worth it (a battle
+ *   mode's target, or a unit as threatening as its style turns for) and pulls its line toward that
+ *   target's, so it comes into the forward arcs; anything else it leaves to whichever of its guns
+ *   bears on it, holding its line, and between the shots of the guns it turned it serves those too.
+ * - A turret on Auto (the Dreadnought's aft) fights what it's nearer than the cursor's turrets are:
+ *   the cursor stays on the rest.
+ * - A hull whose drones are its main weapon (hunters, and no L gun: the Carrier) keeps its target
+ *   inside their reach and outside point-blank.
  */
 
 export const BOT = {
-  /** How far ahead of the hull's nose it reads the ground, and how far up the lane it looks. */
-  lookAhead: 208,
-  /** Spacing of the candidate lines across the field. */
-  lineStep: 6,
-  /** Sim seconds between re-planning the line. */
-  replan: 0.1,
-  /** Cost per unit off the guaranteed lane (it's rock-free and crosses rivers where it can), and per unit of swerve. */
-  lanePull: 0.012,
-  swerve: 0.03,
-  /**
-   * An armored train's line (SPEC §7.3): what a line on the rails costs, fading to nothing `trainRoom`
-   * units off them. Wrecks pile up there, abandoned cars blow up there, and the train runs down what's ahead of it.
-   */
-  onRails: 30,
-  trainRoom: 64,
-  /** Chasing a train, the pull toward the lane is this strong: its middle is the line's service road, clear the whole way. */
-  roadPull: 0.1,
-  /** A new line must beat the current one by this much, so the hull doesn't flap between two. */
-  stickiness: 3,
-  /** Close enough to the line not to steer. */
-  deadband: 3,
-  /** Ground costs. */
-  immovable: 25,
-  sweptMine: 40,
-  explosive: 20,
-  /** Over a tile that can't bear the hull (thin ice, a light bridge under a heavy load). */
-  weakGround: 12,
-  artilleryZone: 30,
-  /** A plasma pool burning on the line (SPEC §6: it burns the treads too). */
-  pool: 20,
-  /**
-   * A flamethrower in reach of the hull's line (a train engine's, SPEC §7.3): what a line inside
-   * its reach costs, fading to nothing `flameRoom` units outside it. The user's call (Nov 2026):
-   * "have the bot stay out of range of the fire"; an attack train rides abreast of the hull, and
-   * the bot was holding the lane under its engine's flames the whole time.
-   */
-  flame: 30,
-  flameRoom: 16,
-  /** Fuel tanks and derricks within this of the hull's line, and what each costs. */
-  blastRoom: 32,
-  nearBlast: 8,
-  /** With nothing to shoot, the main gun knocks down a structure on the line this costly, at least this far out. */
-  clearAt: 2.5,
-  clearFrom: 24,
-  /** Brakes when the line's cost in the near stretch is at least this (a medium obstacle). */
-  brakeAt: 2.5,
-  nearStretch: 72,
-  /** Surges when the line ahead costs less than this and nothing is in sight. */
-  surgeBelow: 0.3,
   /** Secondary weapons (autocannon) only open up this close. */
   secondaryRange: 200,
   /** Assumed round speed for leading a moving target (world units/s). */
@@ -94,48 +57,64 @@ export const BOT = {
   bfrDrift: 30,
   /**
    * A hull with no turret (the Lance, SPEC §5.5): a target within this of dead ahead (radians, from
-   * the hull's middle) is one it can turn its guns onto, and is picked before anything else; and
-   * each unit a line runs off that target's costs this, so the hull steers onto it.
+   * the hull's middle) is one it can turn its guns onto; and each unit a line runs off the line of the
+   * target it turns onto costs `aimPull`, so the hull steers onto it.
    */
   aimCone: Math.PI / 3,
   aimPull: 0.08,
+  /** Turned onto a target, the cursor leaves it for what other guns bear on until a gun that bears on it is this close (s) to ready (time to lay back onto it). */
+  relay: 0.5,
+  /**
+   * Incoming fire (`exposure`): it weighs the next this many seconds of travel along a line. A side
+   * weighs its front plate over its own as built, `blind` times that where no gun of the hull's bears
+   * out of it; a side weighing `thin` or more is a weak one, kept away from the guns.
+   */
+  fireHorizon: 4,
+  thin: 2,
+  blind: 2,
+  /**
+   * A hull whose drones are its main weapon: each unit its target's line lies outside `droneIn` of
+   * their reach, or inside `pointBlank` of it, costs a line this.
+   */
+  dronePull: 0.15,
+  droneIn: 0.9,
+  pointBlank: 0.5,
 } as const;
 
-const TS = TERRAIN_GEN.tileSize;
-
-interface Plan {
-  y: number;
-  /** Sim time of the last re-plan. */
-  at: number;
-  /** The plan's cost over the near stretch, for braking. */
-  near: number;
-  /** The plan's whole cost, for surging. */
-  total: number;
-  /** The nearest structure on the line worth shooting out of the way (a tile's center); null for none. */
-  clear: { x: number; y: number } | null;
+/** The standard style's command: the title's preview, the weapon lab, and the tests. */
+export function demoCommand(w: World): PlayerCommand {
+  return botCommand(w, DEFAULT_BOT_STYLE);
 }
 
-const plans = new WeakMap<World, Plan>();
-
-export function demoCommand(w: World): PlayerCommand {
+/** The bot of play style `style` at the controls (`content/botStyles.ts`): its driving and fighting are the style's. */
+export function botCommand(w: World, style: BotStyleId): PlayerCommand {
   const b = w.behemoth;
   const top = frameRight(w.frame);
   const seen = w.enemies.filter((e) => e.alive && !e.hidden && e.x > w.frame.left && e.x < top && e.y > 0 && e.y < w.terrain.height);
-  const target = pickTarget(w, seen);
+  const fight = BOT_STYLES[style].fight;
+  const { target, onto } = pickTarget(w, seen, fight);
+  const aiming = onto !== null;
 
-  const plan = planLine(w, target && aimsByHull(b) && ahead(b, target) ? target.y : null);
-  const steer = steerFor(b, plan.y);
+  const plan = planLine(w, style, lineFight(b, seen, target, onto, fight));
+  const steer = steerPlan(w, plan);
 
   // A convoy still ahead: run it down. Fortress guns ahead and in sight: slow down and shoot.
   const objectivesAhead = w.enemies.filter((e) => e.alive && e.objective && e.x > b.x);
+  const drive = BOT_STYLES[style].drive;
   let throttle: -1 | 0 | 1 = 0;
-  if (plan.near >= BOT.brakeAt) throttle = -1;
-  else if (w.objective.mode === 'chase' && objectivesAhead.length > 0) throttle = 1;
+  // Something on its line ahead that it can't crush, or anything it pays for close ahead: no surging into
+  // it, whatever it's after (what it meets costs it more the faster it goes).
+  const walled = plan.worst >= DRIVE.cantCrush || plan.hard > 0;
+  if (plan.hard >= drive.brakeAt) throttle = -1;
   // An armored train outruns a cruise: surge the whole way up it, easing off only once level with the lead engine.
-  else if (w.objective.mode === 'intercept' && objectivesAhead.length > 0) throttle = 1;
+  else if ((w.objective.mode === 'chase' || w.objective.mode === 'intercept') && objectivesAhead.length > 0) throttle = walled ? 0 : 1;
   else if (w.objective.mode === 'breach' && objectivesAhead.some((e) => e.x < top)) throttle = -1;
+  // Fighting from reach: a gun ahead just outside its own reach, and inside the hull's, is fought from there.
+  else if (fight.standOff > 0 && seen.some((e) => standsOff(b, e, fight.standOff))) throttle = -1;
   // No surging up to a fortress: it would roll past the guns before it could knock them out.
-  else if (seen.length === 0 && plan.total < BOT.surgeBelow && !(w.objective.mode === 'breach' && objectivesAhead.length + (w.objective.fortress ? 1 : 0) > 0)) throttle = 1;
+  // A hull aiming by steering doesn't surge past what it's turned its guns onto.
+  // Nor while it couldn't see far enough to get out of the way at top speed.
+  else if (!plan.blind && plan.total < drive.surgeBelow && (seen.length === 0 || (drive.surgeInSight && !aiming)) && !(w.objective.mode === 'breach' && objectivesAhead.length + (w.objective.fortress ? 1 : 0) > 0)) throttle = 1;
 
   const fireSecondary = target !== null && dist(b, target) < BOT.secondaryRange;
   // Nothing to shoot: knock down what's in the way.
@@ -176,24 +155,6 @@ function bfrOnUs(b: BehemothState, aim: { x: number; y: number }): boolean {
   return false;
 }
 
-/**
- * Steer for line `y` without overshooting it: steering eases in and out (SPEC §4.2), so it lets go
- * once the hull, easing its sideways speed to nothing from here, would come to rest on the line.
- */
-function steerFor(b: BehemothState, y: number): -1 | 0 | 1 {
-  const err = y - b.y;
-  // On ice the treads grip less, so the hull eases off more slowly and drifts further.
-  const grip = Math.max(MOVEMENT.minGrip, b.wading.grip);
-  const accel = b.chassis.lateral.accel * grip;
-  const jerk = b.chassis.lateral.jerk * grip;
-  // How far the hull drifts sideways while it eases its sideways speed down to nothing.
-  const v = Math.abs(b.vy);
-  const drift = (v * v) / (2 * accel) + (v * accel) / (2 * jerk);
-  const closing = Math.sign(b.vy) === Math.sign(err);
-  if (Math.abs(err) <= BOT.deadband || (closing && Math.abs(err) <= drift)) return 0;
-  return err > 0 ? 1 : -1;
-}
-
 /** A unit the hull could turn its forward guns onto (`BOT.aimCone`). */
 function ahead(b: BehemothState, e: Enemy): boolean {
   return e.x > b.x && Math.abs(Math.atan2(e.y - b.y, e.x - b.x)) <= BOT.aimCone;
@@ -201,25 +162,225 @@ function ahead(b: BehemothState, e: Enemy): boolean {
 
 /**
  * A battle mode's targets first; then the most dangerous for its distance, a clear shot preferred
- * (a hull on legs fires over low cover, so that's a clear shot to it). A hull that aims by steering
- * takes what's ahead before anything else.
+ * (a hull on legs fires over low cover, so that's a clear shot to it). What a turret on Auto fights
+ * is left to it while there's anything else. A hull that aims by steering turns onto what's worth it
+ * (`onto`), and between the shots of the guns that bear on that, the cursor serves the ones that bear
+ * on something else; with nothing worth turning for, it takes what the most of its guns bear on as it
+ * is; failing that, it turns onto what's ahead.
  */
-function pickTarget(w: World, seen: Enemy[]): Enemy | null {
+function pickTarget(w: World, seen: Enemy[], fight: BotFighting): { target: Enemy | null; onto: Enemy | null } {
   const b = w.behemoth;
   const objectives = seen.filter((e) => e.objective);
   let pool = objectives.length > 0 ? objectives : seen;
-  if (aimsByHull(b) && pool.some((e) => ahead(b, e))) pool = pool.filter((e) => ahead(b, e));
-  let best: Enemy | null = null;
+  // A battle mode's target gets every gun it can.
+  const mine = pool.filter((e) => e.objective || !leftToAuto(b, e));
+  if (mine.length > 0) pool = mine;
+  if (!aimsByHull(b)) return { target: best(w, pool), onto: null };
+  const before = pool.filter((e) => ahead(b, e));
+  const worth = before.filter((e) => e.objective || e.def.threat >= fight.turnFor);
+  if (worth.length > 0) {
+    const onto = best(w, worth)!;
+    const due = b.hardpoints.some((h) => onTrigger(b, h) && bears(b, h, onto) && h.cooldown <= BOT.relay);
+    return { target: (!due && mostBorne(w, seen.filter((e) => e !== onto))) || onto, onto };
+  }
+  const borne = mostBorne(w, pool);
+  if (borne) return { target: borne, onto: null };
+  const onto = best(w, before);
+  return { target: onto ?? best(w, pool), onto };
+}
+
+/** Of `pool`, the unit the most of the cursor's guns bear on now (by size), the nearest and most dangerous of those; null if none bears. */
+function mostBorne(w: World, pool: Enemy[]): Enemy | null {
+  const b = w.behemoth;
+  let most = 0;
+  let bearing: Enemy[] = [];
+  for (const e of pool) {
+    const n = b.hardpoints.reduce((t, h) => t + (onTrigger(b, h) && bears(b, h, e) ? SIZE_WEIGHT[h.slot.size] : 0), 0);
+    if (n > most) [most, bearing] = [n, []];
+    if (n === most && n > 0) bearing.push(e);
+  }
+  return best(w, bearing);
+}
+
+/** What a mount of each size counts for, choosing what the most guns bear on. */
+const SIZE_WEIGHT = { S: 1, M: 2, L: 4 } as const;
+
+/** Of `pool`, the most dangerous for its distance, a clear shot preferred (a hull on legs fires over low cover). */
+function best(w: World, pool: Enemy[]): Enemy | null {
+  const b = w.behemoth;
+  let found: Enemy | null = null;
   let bestScore = Infinity;
   for (const e of pool) {
     const blocked = w.terrain.lineBlocked(b.x, b.y, e.x, e.y, legged(b)) ? 1.6 : 1;
     const score = (dist(b, e) * blocked) / (1 + 0.35 * e.def.threat);
     if (score < bestScore) {
-      best = e;
+      found = e;
       bestScore = score;
     }
   }
-  return best;
+  return found;
+}
+
+/** A gun aboard that works and has rounds (a trailer's pods aside). */
+function armed(h: HardpointState): h is HardpointState & { weapon: WeaponDef } {
+  return !!h.weapon && h.integrity.hp > 0 && h.ammo !== 0 && h.slot.position !== 'trailer';
+}
+
+/** A working gun the cursor fires (a trigger, not Auto). */
+function onTrigger(b: BehemothState, h: HardpointState): h is HardpointState & { weapon: WeaponDef } {
+  return armed(h) && firingBinding(b, h) !== 'auto';
+}
+
+/** How far a gun's rounds reach; 0 for what isn't aimed at a point (missiles home, a pulse goes all round, point defense). */
+function gunReach(weapon: WeaponDef): number {
+  const spec = weapon.projectile;
+  return spec.kind === 'missile' || spec.kind === 'pulse' || spec.kind === 'intercept' ? 0 : roundRange(spec);
+}
+
+/** Whether gun `h` bears on `e` now: within its reach and inside its arc (a turret's gun bears all round). */
+function bears(b: BehemothState, h: HardpointState & { weapon: WeaponDef }, e: Enemy): boolean {
+  const p = mountPosition(b, h);
+  if (Math.hypot(e.x - p.x, e.y - p.y) - e.def.radius > gunReach(h.weapon)) return false;
+  return inArc(b, h, Math.atan2(e.y - p.y, e.x - p.x));
+}
+
+/** Whether world bearing `a` from the mount lies inside its arc (as the sim's own rule: a ring's guns, and an arc of 180, all round). */
+function inArc(b: BehemothState, h: HardpointState, a: number): boolean {
+  if (h.slot.ring !== undefined || h.slot.arc.half >= 180) return true;
+  return Math.abs(angleDiff((h.slot.arc.center * Math.PI) / 180, angleDiff(b.heading, a))) <= (h.slot.arc.half * Math.PI) / 180;
+}
+
+/**
+ * Whether a turret on Auto fights `e` (SPEC §5.5 "The Dreadnought"): one switched on, its gun working
+ * and in reach, has its pivot nearer `e` than every turret the cursor aims does.
+ */
+function leftToAuto(b: BehemothState, e: Enemy): boolean {
+  let auto = Infinity;
+  let cursor = Infinity;
+  for (const t of b.turrets) {
+    const main = b.hardpoints.find((h) => h.slot.id === t.def.slot);
+    if (!main || !armed(main)) continue;
+    const p = hullToWorld(b, t.def.pivot);
+    const d = Math.hypot(e.x - p.x, e.y - p.y);
+    if (!ringOnAuto(b, t)) cursor = Math.min(cursor, d);
+    else if (b.autoEnabled[autoGroupFor(b, main) - 1] && d - e.def.radius <= gunReach(main.weapon) * autoReach(b)) auto = Math.min(auto, d);
+  }
+  return auto < cursor;
+}
+
+/**
+ * Whether to hold back from `e` (a style's `standOff`): an armed unit ahead, no more than `margin`
+ * outside its own reach, that a gun on the cursor outreaches and reaches from here. Inside its reach
+ * already, holding back would only keep the hull under its guns longer.
+ */
+function standsOff(b: BehemothState, e: Enemy, margin: number): boolean {
+  const reach = unitReach(e);
+  const d = dist(b, e) - e.def.radius;
+  if (e.x <= b.x || e.def.threat <= 0 || reach <= 0 || d <= reach || d > reach + margin) return false;
+  return b.hardpoints.some((h) => onTrigger(b, h) && gunReach(h.weapon) >= d && inArc(b, h, Math.atan2(e.y - b.y, e.x - b.x)));
+}
+
+/** The reach of a hull's hunter drones, where they're its main weapon (it carries no L gun); 0 otherwise. */
+function droneReach(b: BehemothState): number {
+  if (b.hardpoints.some((h) => h.slot.size === 'L' && armed(h))) return 0;
+  let reach = 0;
+  for (const { bay, live } of baySites(b)) if (live && bay?.def.kind === 'hunters' && bay.integrity.hp > 0 && bay.loads > 0) reach = Math.max(reach, bay.def.reach);
+  return reach;
+}
+
+/** The farthest any gun of an enemy unit reaches; 0 for an unarmed one. */
+function unitReach(e: Enemy): number {
+  return Math.max(e.def.weapon ? e.def.fireRange : 0, ...(e.def.turrets ?? []).map((t) => t.fireRange));
+}
+
+/** Whether a working gun of the hull's bears out along `dir` from its heading (radians; point defense, missiles, and a pulse aside). */
+function answers(b: BehemothState, dir: number): boolean {
+  return b.hardpoints.some((h) => armed(h) && gunReach(h.weapon) > 0 && inArc(b, h, b.heading + dir));
+}
+
+/**
+ * What each side the hull could show a unit's guns weighs (`exposure`): its front plate over that
+ * side's, as built (at least 1), times `BOT.blind` where no gun of its bears out of that side now (the
+ * Lance's rear, until a tail sponson covers it).
+ */
+function sideWeights(b: BehemothState): Record<ArmorArc, number> {
+  const front = (b.armor.frontLeft.max + b.armor.frontRight.max) / 2;
+  const weigh = (arc: ArmorArc, dir: number) => Math.max(1, front / Math.max(1e-6, b.armor[arc].max)) * (answers(b, dir) ? 1 : BOT.blind);
+  return { frontLeft: weigh('frontLeft', 0), frontRight: weigh('frontRight', 0), left: weigh('left', -Math.PI / 2), right: weigh('right', Math.PI / 2), rear: weigh('rear', Math.PI) };
+}
+
+/**
+ * What the fighting adds to each line's cost (`input/bot/drive.ts` `planLine`): for a target it turns
+ * onto, the pull onto its line; for a hull fighting with drones, its target held between point-blank
+ * and their reach; for every armed unit in sight, the fire it would take driving that line, as the
+ * style weighs it (`exposure`); for every unit it would run down, what that costs the hull, less the
+ * style's `ram` for one it can crush.
+ */
+function lineFight(b: BehemothState, seen: Enemy[], target: Enemy | null, onto: Enemy | null, fight: BotFighting): LineFight {
+  // What it turns its guns onto it faces, and shoots before it gets there: neither its fire nor its bulk is a reason to keep off that line.
+  const others = onto ? seen.filter((e) => e !== onto) : seen;
+  const guns = fight.fire > 0 || fight.reach > 0 ? others.filter((e) => e.def.threat > 0 && unitReach(e) > 0) : [];
+  const weights = sideWeights(b);
+  const drones = target ? droneReach(b) : 0;
+  return {
+    follows: onto !== null,
+    cost: (y, f) => {
+      let c = 0;
+      if (onto) c += BOT.aimPull * Math.abs(y - onto.y);
+      if (drones > 0 && target) {
+        const d = Math.abs(y - target.y);
+        c += BOT.dronePull * (Math.max(0, d - drones * BOT.droneIn) + Math.max(0, drones * BOT.pointBlank - d));
+      }
+      for (const e of guns) c += exposure(b, f, weights, fight, e, y);
+      for (const e of others) c += runDown(b, f, fight, e, y);
+      return c;
+    },
+  };
+}
+
+/**
+ * The fire a line takes from one unit over the next `BOT.fireHorizon` s: as the hull drives past it,
+ * the unit is ahead (the front takes it), within 45° of abeam (a flank), or behind (the rear), by the
+ * sim's own arcs; the share of the stretch spent inside the unit's reach on each, by that side's
+ * weight, times the unit's threat.
+ */
+function exposure(b: BehemothState, f: DriveFacts, weights: Record<ArmorArc, number>, fight: BotFighting, e: Enemy, y: number): number {
+  const reach = unitReach(e);
+  const across = Math.max(0, Math.abs(e.y - y) - f.half);
+  if (across >= reach) return 0;
+  const inReach = Math.sqrt(reach * reach - across * across);
+  const span = f.speed * BOT.fireHorizon;
+  // Where the unit lies along the hull's line, from its middle: now, and at the end of the stretch.
+  const [now, then] = [e.x - b.x, e.x - b.x - span];
+  const part = (lo: number, hi: number) => Math.max(0, Math.min(hi, now, inReach) - Math.max(lo, then, -inReach));
+  const right = e.y > y;
+  // Each side by how much thinner than the front it is (`fire`), and any side at all (`reach`).
+  const weigh = (arc: ArmorArc) => fight.fire * (weights[arc] >= BOT.thin ? weights[arc] - 1 : 0) + fight.reach;
+  const front = part(across, Infinity) * weigh(right ? 'frontRight' : 'frontLeft');
+  const flank = part(-across, across) * weigh(right ? 'right' : 'left');
+  const rear = part(-Infinity, -across) * weigh('rear');
+  return (e.def.threat * (front + flank + rear)) / span;
+}
+
+/**
+ * What a line costs for a unit on it ahead (where it will be when the hull gets there, as it's
+ * moving): what meeting its class costs this hull (as the ground does), less the style's `ram` a
+ * threat point if the hull can crush it; a bomb truck as an explosive. A battle mode's target only
+ * ever counts the `ram`, and a train's vehicles nothing (their own rules).
+ */
+function runDown(b: BehemothState, f: DriveFacts, fight: BotFighting, e: Enemy, y: number): number {
+  if (e.train) return 0;
+  const before = e.x - (b.x + b.chassis.length / 2);
+  if (before <= 0 || before > f.reach) return 0;
+  const met = e.y + e.vy * (before / Math.max(1, f.speed - e.vx));
+  const near = 1 - Math.abs(y - met) / (f.half + e.def.radius);
+  if (near <= 0) return 0;
+  const cls = e.def.obstacle;
+  const cost = e.def.bomb ? DRIVE.explosive : f.walls.has(cls) ? DRIVE.cantCrush : f.classCost[cls];
+  const ram = !e.def.bomb && !e.def.ramDamage && !f.walls.has(cls) ? fight.ram * e.def.threat : 0;
+  // What moves is priced only as something to run down: it won't be where it is by the time the hull gets there.
+  const paid = e.objective || e.def.maxSpeed > 0 ? 0 : cost <= DRIVE.cheap ? cost * f.style.crush : cost;
+  return near * (paid - ram);
 }
 
 /**
@@ -264,155 +425,6 @@ function aimNeeds(b: BehemothState, trigger: 'lmb' | 'rmb'): { instant: boolean;
 function lead(b: { x: number; y: number }, e: Enemy): { x: number; y: number } {
   const t = dist(b, e) / BOT.leadSpeed;
   return { x: e.x + e.vx * t, y: e.y + e.vy * t };
-}
-
-/**
- * The line across the field to drive along: re-planned every `BOT.replan` s. `aimY`: the line of a
- * target the hull aims at by steering, which pulls the plan toward it (`BOT.aimPull`).
- */
-function planLine(w: World, aimY: number | null): Plan {
-  const prev = plans.get(w);
-  if (prev && w.time - prev.at < BOT.replan) return prev;
-  const b = w.behemoth;
-  const half = (b.chassis.width * b.chassis.ground.width) / 2;
-  const margin = b.chassis.width / 2 + 4;
-  const lane = w.terrain.laneY(b.x + BOT.lookAhead);
-  const mass = loadMass(b);
-  const cost = (col: number, row: number) => tileCost(w, col, row, mass);
-  // Flamethrowers the player can see (in the frame, not hidden), and how far each reaches.
-  const flamers = w.enemies.flatMap((e) => {
-    if (!e.alive || e.hidden || e.x < w.frame.left || e.x > frameRight(w.frame)) return [];
-    const reach = Math.max(0, ...[e.weapon, ...e.guns.map((g) => g.weapon)].map((wp) => (wp && wp.projectile.kind === 'flame' ? wp.projectile.range : 0)));
-    return reach > 0 ? [{ x: e.x, y: e.y, reach }] : [];
-  });
-
-  let best: Plan | null = null;
-  const score = (y: number) => {
-    const { near, total, clear } = lineCost(w, y, half, cost);
-    const rails = w.train ? BOT.onRails * Math.max(0, 1 - Math.abs(y - w.terrain.lineY(b.x + BOT.lookAhead / 2)) / BOT.trainRoom) : 0;
-    const aim = aimY === null ? 0 : BOT.aimPull * Math.abs(y - aimY);
-    return { near, total, clear, s: total + rails + aim + flameCost(b, flamers, y) + (w.train ? BOT.roadPull : BOT.lanePull) * Math.abs(y - lane) + BOT.swerve * Math.abs(y - b.y) };
-  };
-  let bestS = Infinity;
-  for (let y = margin; y <= w.terrain.height - margin; y += BOT.lineStep) {
-    const r = score(y);
-    if (r.s < bestS) {
-      bestS = r.s;
-      best = { y, at: w.time, near: r.near, total: r.total, clear: r.clear };
-    }
-  }
-  // Keep the current line unless the new one is clearly better.
-  if (prev && best) {
-    const keep = score(prev.y);
-    if (keep.s <= bestS + BOT.stickiness) best = { y: prev.y, at: w.time, near: keep.near, total: keep.total, clear: keep.clear };
-  }
-  const plan = best ?? { y: lane, at: w.time, near: 0, total: 0, clear: null };
-  plans.set(w, plan);
-  return plan;
-}
-
-/**
- * What line `y` costs for the flamethrowers in sight: full while any part of the hull, where it is
- * along the field now, would be within one's reach on that line, fading to nothing
- * `BOT.flameRoom` beyond it. (A train's engine keeps pace with the hull, so where the hull is now
- * is where it will be.)
- */
-function flameCost(b: BehemothState, flamers: readonly { x: number; y: number; reach: number }[], y: number): number {
-  let c = 0;
-  for (const f of flamers) {
-    const along = Math.max(0, Math.abs(f.x - b.x) - b.chassis.length / 2);
-    const across = Math.max(0, Math.abs(f.y - y) - b.chassis.width / 2);
-    c += BOT.flame * Math.max(0, Math.min(1, 1 - (Math.hypot(along, across) - f.reach) / BOT.flameRoom));
-  }
-  return c;
-}
-
-/**
- * What driving to line `y` costs over the look-ahead: the hull eases over from where it is (about
- * 1.6 units forward per unit across), and every tile under its ground box is counted, the near
- * ones in full and the far ones less (there's time to re-plan).
- */
-function lineCost(w: World, y: number, half: number, cost: (col: number, row: number) => number): { near: number; total: number; clear: { x: number; y: number } | null } {
-  const b = w.behemoth;
-  const nose = b.x + b.chassis.length / 2;
-  const ramp = Math.max(40, Math.abs(y - b.y) * 1.6);
-  let near = 0;
-  let total = 0;
-  let clear: { x: number; y: number } | null = null;
-  for (let dx = 0; dx <= BOT.lookAhead; dx += TS) {
-    const cy = b.y + (y - b.y) * Math.min(1, dx / ramp);
-    const col = Math.floor((nose + dx) / TS);
-    let c = 0;
-    for (let row = Math.floor((cy - half) / TS); row <= Math.floor((cy + half) / TS); row++) {
-      const k = cost(col, row);
-      c += k;
-      if (!clear && k >= BOT.clearAt && dx >= BOT.clearFrom && shootable(w, col, row)) clear = { x: (col + 0.5) * TS, y: (row + 0.5) * TS };
-    }
-    // Fuel tanks and derricks go up when hit: give them room.
-    const reach = Math.ceil(BOT.blastRoom / TS);
-    for (let row = Math.floor((cy - half) / TS) - reach; row <= Math.floor((cy + half) / TS) + reach; row++) if (explosive(w, col, row)) c += BOT.nearBlast;
-    total += c * (1 - (0.5 * dx) / BOT.lookAhead);
-    if (dx <= BOT.nearStretch) near += c;
-  }
-  // Marked artillery zones the hull would drive into before the rounds land.
-  for (const z of w.barrages) {
-    if (z.until < w.time) continue;
-    const ahead = z.x - nose;
-    if (ahead < -z.radius || ahead > BOT.lookAhead) continue;
-    const cy = b.y + (y - b.y) * Math.min(1, Math.max(0, ahead) / ramp);
-    if (Math.abs(cy - z.y) < z.radius + half) total += BOT.artilleryZone;
-  }
-  // Plasma pools still burning where the hull would drive over them.
-  for (const p of w.pools) {
-    const ahead = p.x - nose;
-    if (ahead < -p.pool.radius - b.chassis.length || ahead > BOT.lookAhead) continue;
-    const cy = b.y + (y - b.y) * Math.min(1, Math.max(0, ahead) / ramp);
-    if (Math.abs(cy - p.y) < p.pool.radius + half) total += BOT.pool;
-  }
-  return { near, total, clear };
-}
-
-/** A standing tile that stops rounds (so the main gun can knock it down) and isn't explosive. */
-function shootable(w: World, col: number, row: number): boolean {
-  const t = w.terrain.tile(col, row);
-  if (!t || (t.state !== 'intact' && t.state !== 'damaged')) return false;
-  const m = MATERIALS[t.mat];
-  return stopsShots(t) && m.maxHp > 0 && !m.explodes;
-}
-
-function explosive(w: World, col: number, row: number): boolean {
-  const t = w.terrain.tile(col, row);
-  return !!t && !!MATERIALS[t.mat].explodes && !MATERIALS[t.mat].hidden && (t.state === 'intact' || t.state === 'damaged');
-}
-
-/**
- * What crossing one tile costs the hull, in rough tread-damage terms, by what this hull pays (SPEC
- * §5.5): the obstacle class its chassis treats the tile as (`classAs`); on skirts, nothing for water,
- * soft ground, swept mines, or thin ice; on legs, nothing for what they step over (`stepsOver`, the
- * sim's own rule: a standing tall building isn't stepped over) or wade. What the player can't see is free.
- */
-export function tileCost(w: World, col: number, row: number, mass: number): number {
-  const t = w.terrain.tile(col, row);
-  if (!t) return row < 0 || row >= w.terrain.rows ? BOT.immovable : 0;
-  const m = MATERIALS[t.mat];
-  if (m.hidden && !t.seen) return 0;
-  const b = w.behemoth;
-  const drive = b.chassis.drive.kind;
-  const ob = m.obstacle[t.state];
-  // Rock is a wall, unless the plow breaks it: then it's an obstacle with a price like any other.
-  const met = ob === 'immovable' && breaksRock(b) ? 'rock' : ob;
-  const stepped = drive === 'legs' && stepsOver(t);
-  const cls = b.chassis.classAs?.[met] ?? met;
-  let c = stepped ? 0 : cls === 'immovable' ? BOT.immovable : OBSTACLE_CLASSES[cls].treadDamage + 0.3 * OBSTACLE_CLASSES[cls].armorDamage;
-  // A mine goes off under a foot, never under skirts.
-  if (m.hidden && t.state === 'intact') c += drive === 'skirts' ? 0 : BOT.sweptMine;
-  else if (m.explodes && !stepped && (t.state === 'intact' || t.state === 'damaged')) c += BOT.explosive;
-  // Skirts skim what holds treads back; legs wade it at cruise with no wear.
-  if (m.wading && drive === 'treads') c += (m.wading.wear * TS) / 100 + (m.wading.cap === 'min' ? 0.5 : 0);
-  // Thin ice never cracks under skirts; a bridge bears every hull.
-  const bears = !(drive === 'skirts' && m.bearing?.give === 'crack');
-  if (m.bearing && bears && m.bearing.limit < mass && (t.state === 'intact' || t.state === 'damaged')) c += BOT.weakGround;
-  return c;
 }
 
 function dist(a: { x: number; y: number }, b: { x: number; y: number }): number {

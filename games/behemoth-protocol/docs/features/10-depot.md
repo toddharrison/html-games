@@ -7,6 +7,8 @@ Part of FEATURES; the index, the tag line, and the rules are in [FEATURES.md](..
 Actions (repair, rearm, install/remove from a seeded stock of 4–5) cost salvage plus one of 5 actions (`DEPOT.actions`; was 3 until Nov 2026, 0591825, playtest: approved). Full repair per action, priced by damage; armor is one action for every zone; install costs an action, remove is free. A side-on exploded view of the Behemoth with clickable parts ("The depot's profile: the exploded view", below).
 - `content/depot.ts` (`DEPOT_WEAPONS` pool with price/weight/roundPrice; `DEPOT` tuning in tuning.ts). `sim/depot.ts`: `openDepot` (seeded per depot), `quote` → cost or reason, `applyAction` (pure), `fits` = exact size match. `RunState.depot` is opened by `completeBattle`, cleared by `leaveDepot`, and validated in the save.
 - `render/depotProfile/` draws the profile (`drawProfile`; `onHull` → armor). `DepotScene`: priced buttons with reasons, undo (Z), Enter twice to leave with actions unused, saves after every action.
+- **The Skimmer's lift on the load line** (Dec 9, 2026 · `uncommitted` · `playtest: pending`; FEATURES §14 "The Skimmer"): while a lift carries anything, now or in the hovered preview, the For sale row's load line adds its draw between the load and the cruise: `Load 190/156t  Lift 3/s  Cruise 49`, previewed `Load 150>205/156t  Lift 0>5/s  Cruise 49` (rounded; a draw under 1 reads 1), worked at the reactor's integrity now. It is amber only while over by more than the lift carries (`Load.felt`). With no draw before or after, the line is as it was. The install and remove buttons' labels still carry the change in tons only. (`showLoad` in src/scenes/DepotScene.ts; `loadOf` in src/sim/depot.ts.)
+- **An arc across the centerline** (Dec 9, 2026 · `uncommitted` · `playtest: pending`; SPEC §5.5 "The Lance"): a front mount whose arc reaches from across the centerline out to its own side (the Lance's faces, center ∓24, half 44) reads "fires ahead and out to the left (20 deg right to 68 deg left)" (or the mirror), in its panel's `<size> hardpoint, …` line (`mountDesc` in src/scenes/DepotScene.ts: `half > |center|`). The other cases are as they were: one-sided "(0 to 90 deg)", "fires forward (+-N deg)", "fires to the <side>", "fires all round", turret, coax. Tests: `tests/sim/mountDesc.test.ts`.
 
 ## Trading actions in
 `M4` · `7c7bb67` · `playtest: approved` · SPEC §8.2, §15 "Playtest notes (Nov 29)", §16 Q50
@@ -68,6 +70,7 @@ User requests (Nov 24, 2026): "the outboard treads should have upgrades just lik
 - UI (DepotScene): the add-on panel for a tread set has the mod row; a treads grade's panel adds the outboard set's capacity change (`out treads 140>182t`); the fire-control panel shows `Auto link 0/1  240`.
 - Tests: `tests/sim/heavyRefits.test.ts` "outboard treads take the upgrades the main treads take", "the Auto link: a third weapon on Auto, at a price".
 - **Gotcha:** the link is a mod on the fire control, so it's sold back (65%) with the part when a better fire control replaces it, and has to be bought again.
+- **The Dreadnought's turrets** (Dec 9, 2026 · `uncommitted` · `playtest: pending`; FEATURES §14 "The Dreadnought"): a turret on Auto takes two channels, so the hull's three hold one turret on Auto and one more weapon; a fourth (the link, or a Gen 2 fire control's own) puts both turrets on Auto. A turret's panel reads `Auto channels used 2/3  a turret takes 2` (warn-colored while a turret not on Auto can't get two); Auto asked for without two free is refused "No channel". A coax's or the twin turret's second gun's panel adds `Fires with the turret while it is on Auto` while the fore turret is (`firesWithTurret`). A gun swapped into a turret on Auto keeps Auto if the new gun allows it and the channels are free; into an empty turret, the default trigger.
 - **Limits:** the profile shows no grade pips on the outboard belt. The link stacks with a Gen 3 fire control to 5 channels (SPEC §16 Q42).
 
 ## Ram plow in the depot profile
@@ -119,3 +122,50 @@ User's request (Dec 8, 2026, on the new hulls' depots): the legs, the skirts, an
 - Tests: `tests/sim/depotAreas.test.ts` (every hull's areas; legs and skirts in one action from any set's id; one fee against four; the Dreadnought's fore and aft each leaving the other, two putting it right; the outboard treads untouched and still their own; a partial area's even share and its label's N; a set at zero back with its area; the Class II as before; Rearm all on a Carrier with a flamer, rocket artillery, a pod, the BFR, and three drone decks spent, in one action; its price the sum of each thing's own quote; one thing's rearm leaving the rest spent; Rearm all refused short while a rearm the purse covers goes through; nothing spent offers neither; undo of an area repair, a rearm, and Rearm all), `tests/dev/params.test.ts` (the set and `stores` wear keys). The single rearm's tests in depot, drones, deckBays, trailer, and depotNewParts are HEAD's, unchanged. Text audit: a `short` run (40 salvage) for the partial labels, one set wrecked in the worn runs, and `depot hull dreadnought outboard`.
 - **Gotcha:** `{ kind: 'repair', component: 'treads' }` on a Dreadnought repairs the fore treads only (its area); to put the whole drive right, repair one set of each area.
 - **Gotcha:** the map events' "rearm everything" (`rearmAll` in sim/mapEvents.ts, not the depot's `rearmAll` action) is still its own: it fills weapons and bunkers, not drones or magazines.
+
+## Playtest bots at the map, the depot, and events
+`M3` · `uncommitted` · `playtest: n/a` · SPEC §12 "Playtest bots", §8.2, §8.3
+The user's request (Dec 9, 2026): the playtest bots play the whole run, so they spend at depots. Three pure functions choose for a bot of a play style between battles, as a player would, through the game's own actions, prices, and limits: `botRoute(run, style)` (a node from `reachable`), `botDepotStep(run, style)` (an action `quote` accepts; null to leave), `botEventChoice(run, style)` (an option on offer that `canChoose` allows). Each comes with a `why` under 40 characters for the screen. They only choose: the caller applies the choice with `enterMapNode`, `applyAction` (then `leaveDepot`), or `chooseEventOption`, as a click does. They read only what the map, the depot, and the event screen show. No caller uses them yet (the run bench and the real page are separate packets).
+- **The depot** works down the style's shopping list (`DepotPolicy.steps`). Each call takes the first thing on the list it can do, does one action of it, and starts again from the top. Once nothing on the list can be done, it leaves, and the actions left are traded in on the way out. The list items:
+  - `repair` mends every part under its share, in a fixed order (`REPAIR_ORDER`): the drive by area (each of the Dreadnought's two areas on its own, the outboard treads with them), the reactor, the armor, fire control, the guns, the sensors, the magazine, the other add-ons, the bays. If the salvage only covers part of a drive or armor repair, it takes it only when it puts back at least `MIN_PATCH` (10%) of the part.
+  - `rearm` takes Rearm all, or one rearm at a time when the sum is short.
+  - `bind` moves a gun on RMB (the battle bot fires that trigger only in close) onto Auto, while a channel is free and the slot allows it.
+  - `guns`, in order: an empty hardpoint gets the dearest gun that fits; an empty bay gets the dearest module; then a gun is swapped for one for sale that costs `betterBy` times as much, largest gain first. Point defense is swapped only for point defense, and a gun bought at this depot isn't swapped again there.
+  - `upgrades`: a core grade from the stock in the style's `grades` order, then the style's `mods` in order, each up to its cap.
+  - `addons`: the style's list (never a trailer). A mount is bought only if a gun for it is in stock and it can pay for both.
+  - Every buy has to leave the style's `reserve` and must not take the load past `maxLoad`. A buy that leaves the load no heavier is always allowed.
+  - When salvage alone falls short for a step in the style's `tradeFor`, it trades an action in, one per call, always keeping one action to spend on the thing it traded for. The next call may spend the salvage on something higher on the list.
+- **The styles' depots** (`BOT_POLICY` in content/botPolicy.ts):
+  - **Cautious:** repairs anything under 90%, rearms, binds, then sturdiness (blowout panels, outboard treads; treads, reactor, magazine, sensors grades; Harden on the treads, Plate on the front, Harden on the reactor), then guns at 1.3 times the fitted one's price. Reserve 120; load up to 100%; trades for repairs and rearming.
+  - **Standard:** repairs under 60%, rearms, binds, guns at 1.15 times, then upgrades (treads, reactor, fire-control grades; tread Harden, front Plate), add-ons (plow, sponsons, coax), then repairs under 85%. Reserve 40; load up to 100%.
+  - **Aggressive:** repairs only under 50%, rearms, then any dearer gun, upgrades (fire-control, reactor, treads grades; Cap bank, front Plate, tread Harden), add-ons (plow, sponsons, coax, dorsal ring, twin turret), and only then repairs under 80%. Never binds (it closes in, where RMB fires). No reserve; load up to 110%; trades for repairs and guns.
+- **The map:** each node it can reach is scored, the highest taken; on a tie, the one the map lists first. The hull's condition is the worse of its drive and its armor (`partShare`). It is *hurt* by how far that falls under `wornAt` (cautious 85%, standard 70%, aggressive 50%).
+  - A depot scores 1000 per share hurt, plus `depotToSpend` when the salvage reaches `flushAt` (cautious 450, standard 350, aggressive 250).
+  - A battle scores `fight` (cautious 60, standard 100, aggressive 150), plus its reward times `reward` (0.5, 1, 1.5) and the cache, less its strength (strong: 60, 35, 10) and any threat an event added, plus `objective` for a mode other than an assault (−15, +10, +45), less `weather` in a condition. A hidden strength costs `unknownStrength`; a hidden reward counts as `unknownReward`.
+  - An event scores `event` (80, 90, 40).
+  - A node with a depot one step past it gets `depotAhead` of the depot's score.
+  - Hidden intel is read through `hiddenIntel` and `hiddenEvent` with the sensors' grade. The threat, the seed, and any fogged field never count.
+- **The event rule:** each option on offer is valued in salvage by what its outcomes do:
+  - salvage at face value (a find with the difficulty's bonus);
+  - a repair at what the depot would charge for it, fee included, times `repair`;
+  - damage at the depot's price to mend it, times `damage`;
+  - a rearm at the depot's price for the weapons and bunkers;
+  - an upgrade at the depot's price for its next level, times `upgrade`;
+  - an extra depot action at 50;
+  - intel at `reveal`;
+  - a point of threat at `threat` (twice that for the whole sector);
+  - less the option's cost.
+  - Cautious judges an option by its worst outcome, standard by the average of its outcomes counted alike (the odds aren't shown), aggressive by its best. It takes the best option if it is worth more than driving on, else drives on. On a tie, the earlier option.
+  - So at the abandoned convoy cautious shells it, and standard and aggressive strip it. At the derelict with treads at 30%, cautious and standard cannibalize the treads, and aggressive takes the running gear.
+- Files: `src/input/botRun.ts`, `src/content/botPolicy.ts` (`BOT_POLICY`, `REPAIR_ORDER`, `MIN_PATCH`; the policy types). Tests: `tests/input/botRun.test.ts`:
+  - every style, hull, three wear levels and sectors, and four purses: every action is quoted ok, salvage and actions never go below zero, and it always leaves;
+  - cautious repairs before buying and keeps its reserve, and aggressive buys before repairing above its floor;
+  - fitted guns are on their own trigger or on Auto where allowed, within the channels, and the Dreadnought's aft turret stays on Auto;
+  - a hidden field never changes the route, though shown it would;
+  - cautious takes the depot when hurt and a battle when whole;
+  - each event's choice is on offer, and the judging rule holds on the convoy, the scavengers, and the derelict;
+  - the same choices twice, and a whole map, depot, and event chain repeats.
+- Sample (seed 6, sector 2's forward depot, every part at 50% and 320 salvage): a Class II under cautious or standard repairs the treads, reactor, armor, and fire control and leaves with 20. Under aggressive it rearms, buys a titan cannon, trades two actions, buys a mortar, and leaves with 18 and treads at 50%. Broke, every style trades four actions to mend the treads.
+- **Gotcha:** the bot is stateless: each call looks at the run as it is. What it traded actions in for is not remembered, so the salvage may go to something higher on the list. A sold stock item is how it knows a gun was bought at this depot.
+- **Gotcha:** the load rule is a ceiling on load against capacity, not on cruise. A hull already near capacity (the Skimmer at 96%, the Strider at 95%) buys almost nothing that adds mass, except under aggressive.
+- **Limits:** no trailers and no shells. It never takes a part off to sell it. It doesn't look past the next node, except for a depot one step on.

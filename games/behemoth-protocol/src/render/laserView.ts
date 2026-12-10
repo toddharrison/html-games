@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { WeaponDef } from '../content/weapons';
 import type { Effects } from './effects';
+import type { Muzzle } from './hulls/types';
 import { hex, PAL } from './palette';
 import { viewX, viewY } from './viewTransform';
 
@@ -72,8 +73,8 @@ export class LaserView {
     if (ev.hit) this.fx.laserSpark(ev.x1, ev.y1, look.sparks, weapon.size === 'L');
   }
 
-  /** Redraw every live beam from its muzzle as drawn this frame (`muzzle`: null once the mount is gone). */
-  update(dt: number, muzzle: (slot: string) => { x: number; y: number; angle: number } | null): void {
+  /** Redraw every live beam from its muzzle as drawn this frame (`muzzle`: null once the mount is gone), to where it struck. */
+  update(dt: number, muzzle: (slot: string) => Muzzle | null): void {
     this.g.clear();
     for (const [slot, beam] of this.beams) {
       beam.age += dt;
@@ -85,8 +86,9 @@ export class LaserView {
       }
       const t = Math.max(0, beam.age - hold) / fade;
       const strength = 1 - t * t;
-      const x1 = m.x + Math.cos(m.angle) * beam.len;
-      const y1 = m.y + Math.sin(m.angle) * beam.len;
+      const len = Math.max(0, beam.len - (m.covered ?? 0));
+      const x1 = m.x + Math.cos(m.angle) * len;
+      const y1 = m.y + Math.sin(m.angle) * len;
       for (const l of lines) {
         this.g.lineStyle(l.width, hex(l.color), l.alpha * strength);
         this.g.lineBetween(viewX(m.x, m.y), viewY(m.x), viewX(x1, y1), viewY(x1));

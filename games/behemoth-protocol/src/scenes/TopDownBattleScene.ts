@@ -4,6 +4,7 @@ import { TRAIN_CARS } from '../content/trainCars';
 import { BattleAudio } from '../audio/battleAudio';
 import { toggleMute } from '../audio/mute';
 import {
+  attractFromUrl,
   discoveriesFromUrl,
   battleLayout,
   battleLengthFromUrl,
@@ -55,7 +56,7 @@ import { CONDITIONS, conditionName } from '../content/conditions';
 import { sightRadius } from '../sim/conditions';
 import { UnitViews } from '../render/unitViews';
 import { ComponentFx, componentAnchors, hullToSim, trailerPartAt, UnitFx, type UnitStatus } from '../render/statusFx';
-import { baySites, canSelfDestruct, damageComponent, damageTreads, firingBinding, hitched, mountPosition } from '../sim/behemoth';
+import { baySites, canSelfDestruct, damageComponent, damageTreads, firingBinding, hitched, mountPosition, treadIntegrity } from '../sim/behemoth';
 import { FixedStepper } from '../sim/loop';
 import { createWorld, START_X, stepWorld, type World } from '../sim/world';
 import { OBSTACLE_CLASSES } from '../content/obstacles';
@@ -65,38 +66,21 @@ import { IDLE_COMMAND, type PlayerCommand } from '../sim/behemoth';
 import { missileLockTarget, swarmTargets } from '../sim/weapons';
 import { roundSpec } from '../sim/projectiles';
 import { viewX, viewY } from '../render/viewTransform';
-import {
-  battleAlertPace,
-  battleCondition,
-  battleEnemy,
-  battleLength,
-  battleObjective,
-  battlePar,
-  battleRecipe,
-  battleSeed,
-  completeBattle,
-  directiveAsk,
-  isObjectiveBattle,
-  recipeName,
-  requiredTargets,
-  summarizeRun,
-  type RunSummary,
-  salvageScale,
-} from '../sim/run';
+import { battlePar, completeBattle, directiveAsk, isObjectiveBattle, recipeName, requiredTargets, summarizeRun, type RunSummary } from '../sim/run';
+import { battleWorldOptions } from '../sim/battleSetup';
 import { DIRECTIVES } from '../content/directives';
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import { isFinalNode } from '../sim/sectorMap';
 import { MODES } from '../content/modes';
 import { objectiveBonus, objectiveComplete, objectivePercent } from '../sim/objective';
 import { FONT_KEY, fontText } from '../render/pixelFont';
-import { uiText } from '../render/uiText';
+import { updateText, uiText } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
 import { checkpoint, endRun, enterNode, randomSeed, recordRun, showSummary, type RunContext } from './flow';
 import { TrainView } from '../render/trainView';
-import { createDemoWorld, DEMO, demoClip, demoRun, prerollDemo, type DemoClip } from './demo';
+import { CAPTION_MARGIN, createDemoWorld, DEMO, demoCaption, demoCaptionLines, demoClip, demoRun, prerollDemo, type DemoClip } from './demo';
 import { demoCommand } from '../input/demoBot';
-import { APPROACHES } from '../content/approaches';
-import { BIOMES } from '../content/biomes';
+import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
 import type { ConditionId } from '../content/conditions';
 import { devCondition, devSpawn, setInvulnerable } from '../sim/dev';
 import { fitCamera } from './screen';
@@ -216,6 +200,10 @@ export class TopDownBattleScene extends Phaser.Scene {
   /** The title's attract mode (`DemoBattleScene`): the clip being shown, and seconds left of it. */
   protected demo: DemoClip | null = null;
   private demoLeft = 0;
+  /** While a playtest bot drives (dev, `input/botSwitch.ts`): the tag naming it at the field's top left, on a dark backing. */
+  private botTag: { text: Phaser.GameObjects.BitmapText; bg: Phaser.GameObjects.Rectangle } | null = null;
+  /** The bot's pause before it goes on from a destroyed Behemoth to the run summary. */
+  private botPace = new BotPace();
 
   constructor(key = 'battle') {
     super(key);
@@ -229,6 +217,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.shot = null;
     this.detonatedAt = null;
     this.final = null;
+    this.botPace = new BotPace();
   }
 
   create(): void {
@@ -246,27 +235,21 @@ export class TopDownBattleScene extends Phaser.Scene {
       this.world = createDemoWorld(demo, height, this.layout.fieldTiles);
       prerollDemo(this.world, demo);
     } else {
-      const recipe = battleRecipe(run, recipeFromUrl());
-      const urlMix = mixFromUrl();
-      const urlThreat = threatFromUrl();
-      const urlStrength = strengthFromUrl();
-      this.world = createWorld({
-        seed: battleSeed(run),
-        recipe,
-        frameWidth: height,
-        fieldRows: this.layout.fieldTiles,
-        behemoth: run.behemoth,
-        ...battleEnemy(run, recipe, doctrineFromUrl()),
-        ...(urlMix ? { mix: urlMix } : {}),
-        ...(urlThreat !== undefined ? { threat: urlThreat } : {}),
-        battleLength: battleLengthFromUrl() ?? battleLength(run),
-        alertPace: paceFromUrl() ?? battleAlertPace(run),
-        objective: { ...battleObjective(run, modeFromUrl(), doctrineFromUrl()), ...(urlStrength ? { strength: urlStrength } : {}), ...(trainFromUrl() ? { train: trainFromUrl()! } : {}) },
-        condition: battleCondition(run, conditionFromUrl()),
-        sighted: run.sighted,
-        ...discoveredFor(discoveriesFromUrl()),
-        salvageScale: salvageScale(run),
-      });
+      this.world = createWorld(
+        battleWorldOptions(run, height, this.layout.fieldTiles, {
+          recipe: recipeFromUrl(),
+          mix: mixFromUrl(),
+          threat: threatFromUrl(),
+          doctrine: doctrineFromUrl(),
+          battleLength: battleLengthFromUrl() ?? undefined,
+          alertPace: paceFromUrl(),
+          mode: modeFromUrl(),
+          strength: strengthFromUrl(),
+          train: trainFromUrl(),
+          condition: conditionFromUrl(),
+          ...discoveredFor(discoveriesFromUrl()),
+        }),
+      );
       this.applyUrlSetup();
     }
     this.stepper = new FixedStepper();
@@ -323,6 +306,13 @@ export class TopDownBattleScene extends Phaser.Scene {
       // The reticle stands in for the system cursor in battle; the menus get it back.
       this.input.setDefaultCursor('none');
       this.events.once('shutdown', () => this.input.setDefaultCursor('default'));
+      // Below the strip along the top edge where the threat arrows for what's ahead sit (y 0 to 6), so it never covers one.
+      const x = this.layout.fieldX + 3;
+      this.botTag = {
+        bg: this.add.rectangle(x - 2, 8, 4, 11, hex(PAL.hudBg), 0.75).setOrigin(0, 0).setScrollFactor(0).setDepth(149).setVisible(false),
+        text: uiText(this, x, 10, '', { color: PAL.amber, width: this.layout.fieldW - 6, lines: 1 }).setScrollFactor(0).setDepth(150).setVisible(false),
+      };
+      botLog('battle', `starts battle ${run.battle + 1}, sector ${(run.at?.sector ?? 0) + 1}, ${this.world.objective.mode}, ${this.world.behemoth.chassis.id}`);
     } else {
       this.startDemo(demo);
     }
@@ -426,7 +416,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     const hull = this.world.behemoth;
     const { fieldX, fieldW, height } = this.layout;
     this.controls.update(deltaMs / 1000, { x: viewX(hull.x, hull.y) - cam.scrollX, y: viewY(hull.x) - cam.scrollY }, { x: fieldX, y: 0, w: fieldW, h: height });
-    if (this.world.behemoth.destroyed && this.controls.summaryPressed()) {
+    // A bot at the controls goes on to the summary as the player's key does, once the blast has been seen.
+    if (this.world.behemoth.destroyed && (this.controls.summaryPressed() || this.botPace.due(deltaMs / 1000, 1))) {
       this.toSummary();
       return;
     }
@@ -449,7 +440,9 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (this.controls.mutePressed()) toggleMute(this.sound);
     this.audio?.setPaused(this.paused);
 
-    const aim = this.controls.reticle();
+    // While a bot drives, the reticle shows where it aims.
+    const last = this.lastCmd;
+    const aim = botDriving() ? { x: viewX(last.aimX, last.aimY) - cam.scrollX, y: viewY(last.aimX) - cam.scrollY } : this.controls.reticle();
     this.reticle.setPosition(Math.round(aim.x), Math.round(aim.y));
 
     const dt = deltaMs / 1000;
@@ -457,8 +450,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.devStep = false;
     if (!this.paused || stepOnce) {
       const steps = stepOnce ? 1 : this.stepper.advance(dt * this.simTimeScale());
-      const cmd = this.controls.command(this.cameras.main);
-      this.lastCmd = cmd;
+      const player = this.controls.command(this.cameras.main);
+      if (!botDriving()) this.lastCmd = player;
       const wreckAt = immobilizeAtFromUrl();
       const cookAt = cookOffAtFromUrl();
       for (let i = 0; i < steps; i++) {
@@ -470,14 +463,17 @@ export class TopDownBattleScene extends Phaser.Scene {
         if (cookAt !== null && this.world.time >= cookAt && this.world.behemoth.magazine.hp > 0) {
           damageComponent(this.world.behemoth, 'magazine', Infinity, this.world.events);
         }
+        // A bot at the controls (dev) commands every step, whatever the player is doing.
+        const cmd = commandFor(this.world, player);
+        this.lastCmd = cmd;
         stepWorld(this.world, cmd);
         // One-shot inputs apply once, however many sim steps this frame runs.
-        cmd.toggleAuto = null;
+        player.toggleAuto = null;
       }
       this.interp.alpha = this.stepper.alpha;
       this.syncCamera();
       this.audio?.handle(this.world.events, this.world, this.wetAt);
-      this.audio?.update(this.world, cmd, this.wetAt);
+      this.audio?.update(this.world, this.lastCmd, this.wetAt);
       this.handleEvents();
       this.render(dt);
     } else {
@@ -493,6 +489,24 @@ export class TopDownBattleScene extends Phaser.Scene {
       !this.paused;
     hud.message(this.statusMessage(), top);
     hud.setDebug(this.showDebug ? this.debugLines() : null);
+    this.showBotTag();
+  }
+
+  /** How a battle ended for the bot's log line: when, what it killed and earned, and the drive it had left. */
+  private battleTally(): string {
+    const w = this.world;
+    return `${Math.round(w.time)} s, ${w.stats.kills} kills, +${w.stats.salvage} salvage, ${w.behemoth.chassis.drive.noun.toLowerCase()} ${Math.round(treadIntegrity(w.behemoth) * 100)}%`;
+  }
+
+  /** The tag over the field's top left while a bot drives (the dev console can hand over or take back at any moment). */
+  private showBotTag(): void {
+    const tag = this.botTag!;
+    const line = botLine(null);
+    tag.text.setVisible(line !== '');
+    tag.bg.setVisible(line !== '');
+    if (line === '') return;
+    updateText(tag.text, line);
+    tag.bg.setSize(tag.text.width + 4, 11);
   }
 
   // ── Attract mode (the title's background) ─────────────────────────────────────────────────────
@@ -501,14 +515,13 @@ export class TopDownBattleScene extends Phaser.Scene {
   private startDemo(clip: DemoClip): void {
     this.demoLeft = clip.length;
     this.scene.sendToBack();
-    const { height } = this.layout;
-    const where = clip.approach ? `${BIOMES[clip.biome].name} - ${APPROACHES[clip.approach].name}` : BIOMES[clip.biome].name;
-    const mode = MODES[clip.mode].name;
-    const weather = clip.condition ? ` - ${conditionName(clip.condition, clip.biome)}` : '';
-    // What it's fighting with: the guns on its turret rings.
-    const guns = this.world.behemoth.hardpoints.filter((h) => h.slot.size === 'L' && h.weapon).map((h) => h.weapon!.name);
-    // Bottom left, in the margin beside the title's score list; a long line wraps, and the caption grows upward.
-    uiText(this, 6, height - 6, `${where}\n${mode}${weather}\n${guns.join(', ')}`, { valign: 'bottom', width: Math.floor(this.layout.width * DEMO_CAPTION_W) }).setScrollFactor(0).setDepth(150);
+    const { width, height } = this.layout;
+    // Top left, above the title's menu band: clear of the menu, the run setup and its band, the score
+    // list, and the version stamp at every resolution. A long line wraps; past what fits above the band
+    // it runs on along the last line, clipped. A dark backing keeps it readable over the fight ahead.
+    const caption = uiText(this, CAPTION_MARGIN, CAPTION_MARGIN, demoCaption(clip), { width: Math.floor(width * DEMO.captionW), lines: demoCaptionLines(height) }).setScrollFactor(0).setDepth(150);
+    const pad = 3;
+    this.add.rectangle(CAPTION_MARGIN - pad, CAPTION_MARGIN - pad, caption.width + 2 * pad, caption.height + 2 * pad, hex(PAL.hudBg), 0.6).setOrigin(0, 0).setScrollFactor(0).setDepth(149);
     this.cameras.main.fadeIn(DEMO.fade * 1000);
   }
 
@@ -1148,9 +1161,11 @@ export class TopDownBattleScene extends Phaser.Scene {
           // Saved the moment the line is crossed, so closing the tab during the outro keeps the win.
           checkpoint(this.won);
           this.outro = OUTRO_TIME;
+          botLog('battle', `extracted, ${this.battleTally()}`);
           break;
         case 'detonation':
           if (!this.demo) {
+            botLog('battle', `reactor detonated, ${this.battleTally()}`);
             endRun(this.ctx);
             const summary = this.blastSummary();
             this.final = { summary, rank: recordRun(this.ctx, summary) };
@@ -1440,13 +1455,11 @@ export class DemoBattleScene extends TopDownBattleScene {
   }
 
   override init(): void {
-    const clip = demoClip(DemoBattleScene.next++, randomSeed());
+    // `?attract=` holds the show on one hull (for testing); otherwise the hulls take turns.
+    const clip = demoClip(DemoBattleScene.next++, randomSeed(), attractFromUrl());
     super.init({ run: demoRun(clip), persist: false, demo: clip });
   }
 }
-
-/** The attract mode's caption: its width as a share of the screen's (the margin left of the title's score list). */
-const DEMO_CAPTION_W = 0.18;
 
 /** The run summary's still of the blast: its texture key, and how long after the detonation it's taken. */
 const SHOT_KEY = 'summary_shot';

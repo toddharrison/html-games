@@ -1,22 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { BIOME_IDS } from '../../src/content/biomes';
 import { MODE_IDS } from '../../src/content/modes';
-import { BOT, demoCommand, tileCost } from '../../src/input/demoBot';
+import { BOT, demoCommand } from '../../src/input/demoBot';
+import { DRIVE, driveFacts, groundCost } from '../../src/input/bot/drive';
 import type { MaterialId } from '../../src/content/terrain';
 import { CONDITION, TERRAIN_GEN } from '../../src/content/tuning';
-import { hullBox, loadMass, mountPosition } from '../../src/sim/behemoth';
+import { hullBox, mountPosition } from '../../src/sim/behemoth';
 import { spawnEnemy } from '../../src/sim/enemies';
 import { distanceToBox } from '../../src/sim/math';
 import { WEAPONS } from '../../src/content/weapons';
 import { frameRight } from '../../src/sim/frame';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
-import { DEMO, demoClip, demoLoadout, demoRun } from '../../src/scenes/demo';
-import { benchReport, runBench } from '../../src/dev/bench';
+import { DEMO, demoCaption, demoCaptionLines, demoClip, demoHull, demoLoadout, demoRun, type DemoClip } from '../../src/scenes/demo';
+import { benchAllReport, benchReport, runBench, runBenchAll } from '../../src/dev/bench';
 import { DEPOT_WEAPONS } from '../../src/content/depot';
 import { fits, loadOf, slotsOf } from '../../src/sim/depot';
 import { newRun } from '../../src/sim/run';
 import type { AddonId } from '../../src/content/addons';
-import type { ChassisId } from '../../src/content/chassis';
+import { CHASSIS, type ChassisId } from '../../src/content/chassis';
+import { APPROACH_IDS } from '../../src/content/approaches';
+import { TRAILER_MODULES } from '../../src/content/trailer';
+import { charsIn, wrapText } from '../../src/render/textLayout';
 import type { WeaponId } from '../../src/content/weapons';
 
 const OPTS = { seed: 2, frameWidth: 324, fieldRows: 36 };
@@ -28,7 +32,7 @@ const w0 = () => createWorld(OPTS);
 /** Clears the ground ahead of the hull (open ground, nothing hidden), so a test can lay out what it needs. */
 function clearAhead(w: World): void {
   const b = w.behemoth;
-  for (let col = Math.floor(b.x / TS) - 2; col < Math.floor((b.x + BOT.lookAhead + 80) / TS); col++)
+  for (let col = Math.floor(b.x / TS) - 2; col < Math.floor((frameRight(w.frame) + 80) / TS); col++)
     for (let row = 0; row < w.terrain.rows; row++) {
       const t = w.terrain.tile(col, row)!;
       t.mat = 'ground';
@@ -53,7 +57,7 @@ function lay(w: World, mat: MaterialId, dx0: number, dx1: number, y0: number, y1
 function quiet(w: World): World {
   w.encounter.posts = [];
   w.enemies.length = 0;
-  w.behemoth.y = w.terrain.laneY(w.behemoth.x + BOT.lookAhead);
+  w.behemoth.y = w.terrain.laneY(w.behemoth.x + DRIVE.lookAhead);
   return w;
 }
 
@@ -87,29 +91,22 @@ describe('autopilot', () => {
       lane += run(seed, laneBot).treads;
     }
     expect(auto).toBeGreaterThan(lane);
-  }, 30_000); // Full battles: ~2.6 s here, over vitest's 5 s default on a CI runner.
+  }, 90_000); // Full battles: ~5.6 s here, and a CI runner is up to five times slower.
 
-  it("holds a line instead of weaving: few steering reversals, little sideways speed", () => {
-    // Before the fix (Nov 23, 2026) it reversed ~27 times a minute and averaged half its top sideways speed.
-    let reversals = 0;
-    let sideways = 0;
-    let steps = 0;
-    for (const seed of [100, 105, 109]) {
-      const w = createWorld({ ...OPTS, seed, threat: DEMO.threat });
-      let last = 0;
-      for (let i = 0; i < 60 * 60 && !w.behemoth.destroyed; i++) {
-        const cmd = demoCommand(w);
-        if (cmd.steer !== 0 && last !== 0 && cmd.steer !== last) reversals++;
-        if (cmd.steer !== 0) last = cmd.steer;
-        stepWorld(w, cmd);
-        w.events.length = 0;
-        sideways += Math.abs(w.behemoth.vy);
-        steps++;
-      }
+  it('holds a line instead of weaving on every turreted hull: at most 4 steering reversals a minute, little sideways speed', { timeout: 60_000 }, () => {
+    // Before the fix (Nov 23, 2026) it reversed ~27 times a minute; before holding a line (Dec 9) 5 to 17
+    // (SPEC §12 "Playtest bots": at most 4 on the turreted hulls, over the bench's 12 battles). Its first
+    // four a hull, an Assault, a Chase, a Breach, and an Intercept beside a train, the first 60 s of each
+    // (~6 s here).
+    const turreted = HULLS.filter((h) => CHASSIS[h].turrets.length > 0);
+    expect(turreted).toHaveLength(5);
+    for (const hull of turreted) {
+      const rows = runBench({ hull, first: 0, count: 4, seconds: 60 });
+      const mean = (f: (r: (typeof rows)[number]) => number) => rows.reduce((t, r) => t + f(r) * r.seconds, 0) / rows.reduce((t, r) => t + r.seconds, 0);
+      expect(mean((r) => r.reversals), hull).toBeLessThanOrEqual(4);
+      expect(mean((r) => r.sideways), hull).toBeLessThan(0.3 * CHASSIS[hull].lateral.maxSpeed);
     }
-    expect(reversals / 3).toBeLessThan(14);
-    expect(sideways / steps).toBeLessThan(0.3 * w0().behemoth.chassis.lateral.maxSpeed);
-  }, 30_000);
+  });
 
   it('steers round a block of buildings on its line, and brakes into one it can’t miss', () => {
     const w = quiet(createWorld(OPTS));
@@ -336,6 +333,196 @@ describe('attract-mode clips', () => {
   });
 });
 
+/** The FNV-1a hash of a string, to hold a long list of values to what they were. */
+function digest(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16);
+}
+
+const HULLS = Object.keys(CHASSIS) as ChassisId[];
+
+describe('every hull in the attract mode (Dec 9)', () => {
+  it('takes the hulls in turn, the Class II first, stepping on one more every twelve clips', () => {
+    expect(HULLS).toEqual(['class2', 'lance', 'strider', 'skimmer', 'dreadnought', 'carrier']);
+    expect(Array.from({ length: 6 }, (_, i) => demoHull(i))).toEqual(HULLS);
+    // Any six clips that don't straddle a step show all six.
+    for (let i = 0; i < 200; i++) if (Math.floor(i / DEMO.hullStep) === Math.floor((i + 5) / DEMO.hullStep)) expect(new Set(Array.from({ length: 6 }, (_, k) => demoHull(i + k))).size).toBe(6);
+    // The step: clip 12 is the Lance's, not the Class II's.
+    expect([demoHull(11), demoHull(12)]).toEqual(['carrier', 'lance']);
+  });
+
+  it('keeps every clip as it was, the hull aside, and shows every hull in every biome, mode, night, and storm by clip 68', { timeout: 60_000 }, () => {
+    const clips = Array.from({ length: 144 }, (_, i) => demoClip(i, 1000 + i));
+    // Seed, biome, approach, mode, condition, preroll, length, battle length, and threat as before the hulls took turns.
+    expect(digest(JSON.stringify(clips.map(({ loadout: _, ...rest }) => rest)))).toBe('80e5f824');
+    expect(clips[2]).toMatchObject({ seed: 1002, biome: 'industrial', approach: 'plain', mode: 'breach', condition: null, preroll: 7, battleLength: 1100 });
+    expect(clips[67]).toMatchObject({ seed: 1067, biome: 'industrial', mode: 'assault', condition: 'night', preroll: 16 });
+    clips.forEach((c, i) => expect(c.loadout.chassis).toBe(demoHull(i)));
+    // Over the rotation each hull meets every biome, every mode, night, and a storm (or thunderstorm).
+    const met = (upTo: number) =>
+      HULLS.every((h) => {
+        const mine = clips.slice(0, upTo).filter((c) => c.loadout.chassis === h);
+        return (
+          BIOME_IDS.every((b) => mine.some((c) => c.biome === b)) &&
+          MODE_IDS.every((m) => mine.some((c) => c.mode === m)) &&
+          mine.some((c) => c.condition === 'night') &&
+          mine.some((c) => c.condition === 'storm' || c.condition === 'thunderstorm')
+        );
+      });
+    expect(met(68)).toBe(true);
+    expect(met(67)).toBe(false);
+  });
+
+  it("holds on one hull when it's asked to (?attract=), the settings as they were", () => {
+    for (const i of [0, 7, 30]) {
+      const held = demoClip(i, 1000 + i, 'strider');
+      const { loadout: _, ...rest } = demoClip(i, 1000 + i);
+      expect(held).toMatchObject(rest);
+      expect(held.loadout).toEqual({ chassis: 'strider', ...demoLoadout(1000 + i, 'strider') });
+    }
+  });
+
+  it("draws the Class II's loadouts as before, on the clips that are its own too", { timeout: 30_000 }, () => {
+    const loadouts = Array.from({ length: 200 }, (_, i) => demoLoadout(500 + i));
+    expect(digest(JSON.stringify(loadouts))).toBe('7505c0ea');
+    expect(demoLoadout(500, 'class2')).toEqual(loadouts[0]);
+    const own = Array.from({ length: 40 }, (_, i) => i).filter((i) => demoHull(i) === 'class2');
+    expect(own.slice(0, 4)).toEqual([0, 6, 17, 23]);
+    for (const i of own) {
+      const clip = demoClip(i, 1000 + i);
+      const { chassis: _, ...rest } = clip.loadout;
+      expect(rest).toEqual(demoLoadout(1000 + i));
+    }
+  });
+
+  it("fits every hull out legally on its own mounts, add-ons, and bays, deck bays included", { timeout: 120_000 }, () => {
+    const seen: Partial<Record<ChassisId, { addons: Set<string>; deck: number; mains: Set<string> }>> = {};
+    for (const hull of HULLS) {
+      const mine = (seen[hull] = { addons: new Set<string>(), deck: 0, mains: new Set<string>() });
+      const decks = CHASSIS[hull].deckBays?.length ?? 0;
+      for (let i = 0; i < 24; i++) {
+        const l = demoLoadout(500 + i, hull);
+        const run = demoRun({ ...demoClip(0, 500 + i), loadout: { chassis: hull, ...l } });
+        expect(run.behemoth.chassis).toBe(hull);
+        for (const [slot, id] of Object.entries(l.weapons)) expect(fits(run.behemoth, slot, id), `${hull} ${slot} ${id}`).toBe(true);
+        // Every hull hardpoint is armed (a different weapon wherever there's a choice, at least two kinds on
+        // board), but on a hull that couldn't arm them all within the load (the Strider with its add-ons,
+        // the Skimmer now and then: a fit leans on half its lift): it leaves the mounts it must empty,
+        // never the biggest, and they're empty on the run. Only the Class II falls back to its stock fit.
+        const mounts = slotsOf(run.behemoth).filter((slot) => slot.position !== 'trailer' && slot.position !== 'deck');
+        for (const slot of mounts) {
+          const h = run.behemoth.hardpoints.find((x) => x.slot === slot.id)!;
+          if (l.empty?.includes(slot.id)) expect(h.weapon, `${hull} ${slot.id}`).toBeNull();
+          else expect(l.weapons[slot.id], `${hull} ${slot.id}`).toBeDefined();
+        }
+        if (l.empty) {
+          expect(hull).not.toBe('class2');
+          const biggest = [...mounts].sort((p, q) => 'LMS'.indexOf(p.size) - 'LMS'.indexOf(q.size))[0]!;
+          expect(l.empty).not.toContain(biggest.id);
+        }
+        expect(new Set(Object.values(l.weapons)).size).toBeGreaterThan(1);
+        if (hull === 'skimmer') mine.mains.add(l.weapons.turret!);
+        // Only add-ons the hull takes and isn't built with.
+        for (const a of l.addons) {
+          expect(CHASSIS[hull].addonMounts[a], `${hull} ${a}`).toBeDefined();
+          expect(CHASSIS[hull].builtIn ?? []).not.toContain(a);
+          mine.addons.add(a);
+        }
+        // Deck bays only where the hull has them, each a trailer module or empty, and the run built with them.
+        if (decks === 0) expect(l.deck).toBeUndefined();
+        else if (l.deck) {
+          expect(l.deck).toHaveLength(decks);
+          for (const m of l.deck) if (m !== null) expect(TRAILER_MODULES[m]).toBeDefined();
+          expect(run.behemoth.deck!.map((b) => b?.module ?? null)).toEqual(l.deck);
+          mine.deck += l.deck.filter((m) => m !== null).length;
+        }
+        const load = loadOf(run.behemoth);
+        // What the drive feels (the mass, less what a lift carries at full output) within the limit.
+        expect(load.felt).toBeLessThanOrEqual(load.capacity * DEMO.maxLoad);
+      }
+    }
+    // The Lance's tail sponson turns up; the Strider's and the Carrier's deck bays get filled.
+    expect(seen.lance!.addons.has('tailSponson')).toBe(true);
+    expect(seen.class2!.addons.has('tailSponson')).toBe(false);
+    expect(seen.strider!.deck).toBeGreaterThan(0);
+    expect(seen.carrier!.deck).toBeGreaterThan(0);
+    // The Skimmer's clips are fitted at random too: its main gun changes from clip to clip.
+    expect(seen.skimmer!.mains.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('captions the clip with its hull by name and a guns line, the Carrier too, that fits at 480×270', { timeout: 60_000 }, () => {
+    const box = charsIn(Math.floor(480 * DEMO.captionW));
+    // The place line and the mode line that wrap to the most lines at 480.
+    const height = (s: string) => wrapText(s, box).length * 1000 + s.length;
+    const most = <T>(xs: readonly T[], f: (x: T) => string): T => xs.reduce((a, b) => (height(f(b)) > height(f(a)) ? b : a));
+    const base = demoClip(0, 1);
+    const place = (b: DemoClip['biome'], a: DemoClip['approach']) => demoCaption({ ...base, biome: b, approach: a }).split('\n')[1]!;
+    const where = most(BIOME_IDS.flatMap((b) => [null, ...APPROACH_IDS].map((a) => [b, a] as const)), ([b, a]) => place(b, a));
+    const weathers = [null, 'night', 'storm', 'thunderstorm'] as const;
+    const modeLine = (m: DemoClip['mode'], c: DemoClip['condition']) => demoCaption({ ...base, biome: where[0], approach: where[1], mode: m, condition: c }).split('\n')[2]!;
+    const [mode, condition] = most(MODE_IDS.flatMap((m) => weathers.map((c) => [m, c] as const)), ([m, c]) => modeLine(m, c));
+    let tallest = 0;
+    for (const hull of HULLS) {
+      for (let i = 0; i < 12; i++) {
+        const clip = { ...demoClip(i, 300 + i, hull), biome: where[0], approach: where[1], mode, condition };
+        const lines = demoCaption(clip).split('\n');
+        expect(lines[0]).toBe(CHASSIS[hull].name);
+        const guns = lines[3]!;
+        expect(guns.trim()).not.toBe('');
+        // A hull with deck bays names what's in them after its guns, a count for several of one; empty ones aren't named.
+        const held = (demoRun(clip).behemoth.deck ?? []).flatMap((b) => (b ? [TRAILER_MODULES[b.module].name] : []));
+        for (const name of new Set(held)) {
+          const n = held.filter((h) => h === name).length;
+          expect(guns).toContain(n > 1 ? `${n} ${name}s` : name);
+        }
+        if (!CHASSIS[hull].deckBays) expect(held).toEqual([]);
+        expect(guns.toLowerCase()).not.toContain('none');
+        // Every word fits the box at 480 (none broken mid-word).
+        for (const word of lines.join(' ').split(/\s+/)) expect(word.length, word).toBeLessThanOrEqual(box);
+        tallest = Math.max(tallest, wrapText(lines.join('\n'), box).length);
+      }
+    }
+    // The longest that can be built: a Carrier with the longest island gun and three bays of different
+    // long-named modules, and a Dreadnought with four L guns, in the longest place and weather.
+    const built = (loadout: DemoClip['loadout']) => demoCaption({ ...base, biome: where[0], approach: where[1], mode, condition, loadout });
+    const carrier = built({ chassis: 'carrier', addons: [], bays: [], weapons: { island: 'bunkerBuster' }, deck: ['missileErector', 'auxGenerator', 'droneBay'] });
+    expect(carrier.split('\n')[3]).toBe('Bunker-buster missiles, Missile erector, Auxiliary generator, Repair drone bay');
+    const dreadnought = built({ chassis: 'dreadnought', addons: ['twinTurret', 'dorsalRing'], bays: [], weapons: { turret: 'heavyCannon', twinTurret: 'ballisticMissile', aftTurret: 'titanCannon', dorsalRing: 'siegeHowitzer' } });
+    expect(dreadnought.split('\n')[3]!.split(', ')).toHaveLength(4);
+    for (const c of [carrier, dreadnought]) tallest = Math.max(tallest, wrapText(c, box).length);
+    // It all fits above the title's menu band at 480 (nine lines, from the top left), none of it clipped.
+    expect(demoCaptionLines(270)).toBe(9);
+    expect(tallest).toBeLessThanOrEqual(demoCaptionLines(270));
+  });
+});
+
+describe('the bench on every hull', () => {
+  it('plays every hull over the same battles, a table each and a line each to compare, and one hull by name', { timeout: 60_000 }, () => {
+    const all = runBenchAll({ count: 2, seconds: 2 });
+    expect(all.map((a) => a.hull)).toEqual(HULLS);
+    for (const { hull, rows } of all) {
+      expect(rows).toHaveLength(2);
+      rows.forEach((r, i) => {
+        expect(r.clip.loadout.chassis).toBe(hull);
+        // The same battle for every hull: the clip's settings and seed.
+        expect({ ...r.clip, loadout: null }).toEqual({ ...all[0]!.rows[i]!.clip, loadout: null });
+        expect(r.seconds).toBeGreaterThan(0);
+        expect(r.guns).not.toBe('');
+      });
+    }
+    const report = benchAllReport(all);
+    for (const hull of HULLS) expect(report).toContain(`== ${CHASSIS[hull].name} ==`);
+    expect(report).toContain('Hulls compared over the same 2 battles:');
+    expect(report.split('\n').filter((l) => / {2,}\d+\/2 /.test(l))).toHaveLength(HULLS.length);
+    // A hull by name plays that one alone, its rows as in the all-hulls run; --stock works for every hull.
+    expect(runBench({ count: 2, seconds: 2, hull: 'strider' })).toEqual(all[2]!.rows);
+    expect(runBench({ count: 2, seconds: 2 })).toEqual(all[0]!.rows);
+    const stock = runBenchAll({ count: 1, seconds: 1, loadout: 'stock' });
+    expect(stock[5]!.rows[0]!.clip.loadout).toEqual({ addons: [], bays: [], weapons: {}, chassis: 'carrier' });
+  });
+});
+
 describe('autopilot on a hull with no turret (the Lance)', () => {
   it('turns to bring a target ahead into its forward arcs, and its casemate fires on it', () => {
     const w = quiet(createWorld({ ...OPTS, behemoth: newRun(2, 'lance').behemoth }));
@@ -376,12 +563,15 @@ describe('autopilot: it plans by what the hull it drives pays (SPEC §5.5)', () 
   function cost(w: World, mat: MaterialId, seen = true): number {
     lay(w, mat, 40, 40, w.behemoth.y, w.behemoth.y + 1, seen);
     const nose = w.behemoth.x + w.behemoth.chassis.length / 2;
-    return tileCost(w, Math.floor((nose + 40) / TS), Math.floor(w.behemoth.y / TS), loadMass(w.behemoth));
+    return groundCost(w, driveFacts(w, 'standard'), Math.floor((nose + 40) / TS), Math.floor(w.behemoth.y / TS), true);
   }
 
-  it("prices obstacles by the hull's own table: the Skimmer's a class dearer, the Dreadnought's medium as light", () => {
-    expect(cost(on('skimmer'), 'car')).toBe(cost(on('class2'), 'building'));
-    expect(cost(on('dreadnought'), 'building')).toBe(cost(on('class2'), 'car'));
+  it("prices obstacles by the hull's own table and what it has: the Skimmer can't crush a car, the Dreadnought's house costs less than a Class II's car", () => {
+    // A car is medium to the Skimmer (`classAs`), a class dearer than it is: one it can't crush, priced as a wall.
+    expect(cost(on('skimmer'), 'car')).toBe(DRIVE.cantCrush);
+    expect(cost(on('skimmer'), 'car')).toBeGreaterThan(cost(on('class2'), 'building'));
+    // A house is light to the Dreadnought, and light on its four tread sets and thick plate.
+    expect(cost(on('dreadnought'), 'building')).toBeLessThan(cost(on('class2'), 'car'));
     expect(cost(on('class2'), 'building')).toBeGreaterThan(cost(on('class2'), 'car'));
   });
 
@@ -419,13 +609,14 @@ describe('autopilot: it plans by what the hull it drives pays (SPEC §5.5)', () 
           if (t.mat === 'building') t.art = { kind: 'structure', id: 'tower', style: 0, cols: 4, rows: 4, dc: 0, dr: 0, uid: 1 };
         }
     };
-    const medium = cost(on('class2'), 'building');
-    expect(cost(on('strider'), 'factory')).toBe(medium);
+    // The medium class, on the Strider's thinner plate: a little more than a Class II pays for a house.
+    const medium = cost(on('strider'), 'factory');
+    expect(medium).toBeGreaterThanOrEqual(cost(on('class2'), 'building'));
     const w = on('strider');
     expect(cost(w, 'building')).toBe(0);
     tower(w);
     const nose = w.behemoth.x + w.behemoth.chassis.length / 2;
-    expect(tileCost(w, Math.floor((nose + 40) / TS), Math.floor(w.behemoth.y / TS), loadMass(w.behemoth))).toBe(medium);
+    expect(groundCost(w, driveFacts(w, 'standard'), Math.floor((nose + 40) / TS), Math.floor(w.behemoth.y / TS), true)).toBe(medium);
     for (const tall of ['factory', 'tower'] as const) {
       const w = on('strider');
       lay(w, tall === 'tower' ? 'building' : tall, 40, 100, w.behemoth.y - 24, w.behemoth.y + 24);

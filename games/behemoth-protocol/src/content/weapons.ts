@@ -285,7 +285,7 @@ export type WeaponId =
 export type ShellType = 'he' | 'ap' | 'canister' | 'incendiary';
 
 export const SHELL_TYPES: Record<ShellType, { name: string; short: string; blurb: string }> = {
-  he: { name: 'High-explosive', short: 'HE', blurb: 'Bursts at the cursor; splash clears cover.' },
+  he: { name: 'High-explosive', short: 'HE', blurb: 'Bursts where it is aimed; splash clears cover.' },
   ap: { name: 'Armor-piercing', short: 'AP', blurb: 'Fast and flat, no splash; cracks heavy armor.' },
   canister: { name: 'Canister', short: 'CAN', blurb: 'A short cone of pellets; shreds infantry.' },
   incendiary: { name: 'Incendiary', short: 'INC', blurb: 'A fireball; sets all it catches alight.' },

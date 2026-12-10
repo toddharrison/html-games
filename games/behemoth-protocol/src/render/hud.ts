@@ -6,13 +6,14 @@ import type { ArmorArc } from '../content/chassis';
 import { isDroneBay } from '../content/trailer';
 import { SHELL_TYPES, WEAPONS, type Binding } from '../content/weapons';
 import {
-  autoGroupOf,
+  autoGroupFor,
   deckId,
   deckName,
   firingBinding,
   fraction,
+  feltLoad,
   hitched,
-  loadMass,
+  liftOf,
   massCapacity,
   powerOutput,
   reloadScale,
@@ -56,6 +57,9 @@ function integrityColor(f: number): number {
   return hex(PAL.bad);
 }
 
+/** Over the drive's capacity by more than a lift carries: the speed row's OVERLOAD (SPEC §5.3). */
+const overloaded = (b: BehemothState) => feltLoad(b) > massCapacity(b);
+
 type Fixed = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.ScrollFactor & Phaser.GameObjects.Components.Depth;
 
 /**
@@ -85,7 +89,7 @@ function stripKey(b: BehemothState, h: HardpointState): string {
   const binding = firingBinding(b, h);
   const pad = usingPad();
   if (binding === 'auto') {
-    const group = autoGroupOf(h.weapon!);
+    const group = autoGroupFor(b, h);
     return pad ? PAD_AUTO[group]! : String(group);
   }
   return (pad ? PAD_TRIGGER : TRIGGER_KEY)[binding];
@@ -256,7 +260,7 @@ export class Hud {
     this.g = fixed(scene.add.graphics());
 
     // Over the tread capacity the label turns into a warning: that's why it's slow (SPEC §5.3).
-    const over = loadMass(b) > massCapacity(b);
+    const over = overloaded(b);
     this.speed = row(6, over ? 'Overload' : 'Speed', over ? PAL.warn : PAL.hudDim);
     this.schematic = hullArt(b.chassis.id).schematic;
     this.driveName = this.schematic.labels?.drive ?? 'Treads';
@@ -269,13 +273,14 @@ export class Hud {
     for (const binding of BINDING_ORDER) {
       const groups = new Map<string, HardpointState[]>();
       for (const h of b.hardpoints) {
-        if (!h.weapon || h.binding !== binding) continue;
+        // A gun on a turret that's on Auto lists among the autos, whatever its own binding.
+        if (!h.weapon || (firingBinding(b, h) === 'auto' ? 'auto' : h.binding) !== binding) continue;
         // A gun's shell is part of what it is: different shells get their own rows.
         const key = `${h.weapon.id}:${h.shell ?? ''}`;
         groups.set(key, [...(groups.get(key) ?? []), h]);
       }
       // Autos list in toggle-key order.
-      const ordered = [...groups.values()].sort((x, y) => autoGroupOf(x[0]!.weapon!) - autoGroupOf(y[0]!.weapon!));
+      const ordered = [...groups.values()].sort((x, y) => autoGroupFor(b, x[0]!) - autoGroupFor(b, y[0]!));
       groupsByBinding.push(...ordered);
     }
 
@@ -384,6 +389,12 @@ export class Hud {
     const label = b.wading.label;
     const deep = b.wading.min > 0.05;
     updateText(this.speed.value, `${label ? `${label} ` : ''}${Math.round(b.vx)}`).setTint(hex(deep || label === 'ICE' ? PAL.warn : PAL.hudText));
+    // A hull with lift is over by what its lift can't carry, which reactor damage and a lost section
+    // change mid-battle: its label follows. Every other hull's is set once, at the start.
+    if (b.chassis.lift) {
+      const over = overloaded(b);
+      updateText(this.speed.label, over ? 'Overload' : 'Speed').setTint(hex(over ? PAL.warn : PAL.hudDim));
+    }
 
     const ti = treadIntegrity(b);
     bar(34, ti, integrityColor(ti));
@@ -396,7 +407,10 @@ export class Hud {
     updateText(this.reactor.value, `${Math.round(ri * 100)}%`);
 
     bar(74, b.power.stored / b.power.max, hex(PAL.glow));
-    updateText(this.power.value, `${Math.floor(b.power.stored)} +${powerOutput(b).toFixed(0)}/S`);
+    // The rate is what reaches the capacitor: a lift's draw (SPEC §5.5) comes off first, and LIFT says how much.
+    const draw = liftOf(b).draw;
+    const rate = `${Math.floor(b.power.stored)} +${Math.max(0, powerOutput(b) - draw).toFixed(0)}/S`;
+    updateRow(this.power, 'Power', draw > 0 ? `${rate} LIFT ${Math.max(1, Math.round(draw))}` : rate);
 
     for (const row of this.rows) this.drawWeaponRow(b, row, bar);
 
@@ -499,7 +513,7 @@ export class Hud {
     // A pod goes with its trailer.
     const attached = (h: HardpointState) => h.slot.position !== 'trailer' || hitched(b) !== null;
     const live = row.mounts.filter((h) => h.integrity.hp > 0 && attached(h));
-    const enabled = !auto || b.autoEnabled[autoGroupOf(weapon) - 1]!;
+    const enabled = !auto || b.autoEnabled[autoGroupFor(b, row.mounts[0]!) - 1]!;
     const ammo = row.mounts.reduce((n, h) => n + (h.ammo ?? 0), 0);
     const hasAmmo = row.mounts.every((h) => h.ammo === null) || ammo > 0;
     const reloading = live.some((h) => feedingInto(b, h.slot.id) !== null);

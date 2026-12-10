@@ -1,5 +1,6 @@
 import { APPROACHES } from './content/approaches';
 import { BIOME_IDS, BIOMES } from './content/biomes';
+import { BOT_STYLE_IDS, BOT_STYLES } from './content/botStyles';
 import { CHASSIS } from './content/chassis';
 import { CONDITIONS } from './content/conditions';
 import { DIFFICULTIES } from './content/difficulties';
@@ -100,6 +101,7 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'deck', group: 'behemoth', label: 'Deck bays', help: "What the hull's deck bays hold, first first (- empties one). Default: the hull's own.", practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'weapons', group: 'behemoth', label: 'Weapons', help: 'A weapon per slot (- empties it).', practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'shells', group: 'behemoth', label: 'Shells', help: 'Main guns loaded with that shell.', practice: true, input: { kind: 'widget', widget: 'loadout' } },
+  { key: 'bindings', group: 'behemoth', label: 'Bindings', help: 'What fires a weapon, by slot: LMB, RMB, Space, or Auto, as the depot allows it (Auto only while fire control has a channel).', practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'grades', group: 'behemoth', label: 'Grades', help: 'Core components above Gen 1.', practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'mods', group: 'behemoth', label: 'Mods', help: 'Mod levels by part and track.', practice: true, input: { kind: 'widget', widget: 'loadout' } },
 
@@ -117,6 +119,8 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'nospawns', group: 'dev', label: 'No spawns', help: 'Nothing new arrives: no posts filled, no waves (dev console).', practice: false, input: { kind: 'flag' } },
   { key: 'debug', group: 'dev', label: 'Debug readout', help: 'The debug overlay on from the start (backtick).', practice: false, input: { kind: 'flag' } },
   { key: 'speed', group: 'dev', label: 'Sim speed', help: 'Sim speed multiplier from the start (dev console).', practice: false, input: { kind: 'select', options: () => ['0.1', '0.25', '0.5', '1', '2', '4'].map((k): Option => [k, `×${k}`]) } },
+  { key: 'attract', group: 'dev', label: 'Title preview hull', help: "Holds the title's attract mode on that hull, clip after clip (it keeps the title). Default: the hulls in turn.", practice: false, input: { kind: 'select', options: () => Object.values(CHASSIS).map((c): Option => [c.id, c.name]) } },
+  { key: 'bot', group: 'dev', label: 'Bot', help: 'A playtest bot of that style plays whatever is launched, battles and the screens between, its choices paced and logged to the browser console. The dev console takes it back. Default: off.', practice: false, input: { kind: 'select', options: () => BOT_STYLE_IDS.map((id): Option => [id, BOT_STYLES[id].name]) } },
   { key: 'res', group: 'dev', label: 'Resolution', help: 'Internal resolution (default 576×324).', practice: false, input: { kind: 'select', options: () => [['480', '480×270'], ['576', '576×324'], ['640', '640×360']] } },
 ];
 

@@ -58,7 +58,7 @@ Lasers for S/M/L (pulse, beam, heavy) and the plasma thrower (splash plus burnin
 Two or more L guns sharing an aimed trigger fire in turn: the next ready one after `last`. `RIPPLE_GAP` (tuning.ts), `b.ripple: Record<Trigger, {gap, last}>` with `Trigger = 'lmb' | 'rmb' | 'space'`; `triggerOf`/`held`/`stepRipple`/`fireAimed` in sim/weapons.ts.
 
 ## Bindings and fire control
-`M2` · `uncommitted` · `playtest: pending` · SPEC §5.2, §5.5, §15 "Turrets and bindings (M2)", "The Dreadnought's turrets on Auto (Dec 9)"
+`M2` · `aab5f5f` · `playtest: pending` · SPEC §5.2, §5.5, §15 "Turrets and bindings (M2)", "The Dreadnought's turrets on Auto (Dec 9)"
 Each hardpoint is bound to LMB, RMB, Space, or Auto at the depot (free, no action used), limited to the bindings each weapon allows. Fire control is a core component: a spread multiplier, 2 auto channels, and local control when destroyed. The HUD strip is grouped by binding. Run save v4.
 - **The Dreadnought's turrets on Auto** (Dec 9, 2026; FEATURES §14 "The Dreadnought"): the one exception to "L and ring slots never Auto". A ring's main slot with `HardpointSlotDef.autoChannels` (the Dreadnought's two, 2 each) allows Auto; on Auto it takes that many channels (`channelCost`), the ring picks its own target and turns to it, and every gun on the ring fires with it (`ringOnAuto`, `firingBinding`, `autoGroupFor`). A hull can come with bindings of its own (`ChassisDef.startBindings`, set by `createBehemoth`: the Dreadnought's aft turret on Auto).
 - Content: `Binding` / `BINDINGS` / `defaultBinding` / `FIRE_CONTROL` (tuning.ts); `ChassisDef.fireControl {hp, channels}`; `fireControl` is a `CoreComponent` (internals, anchors).

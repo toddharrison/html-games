@@ -1,9 +1,13 @@
 // Plays every voice through the plugin's processor as a host would (MIDI in blocks of 256 samples) and
 // reports what came out and what it cost, then checks that a saved session comes back with its voice:
 //
-//   build/cmake/bandstand-selftest_artefacts/Release/bandstand-selftest
+//   build/cmake/bandstand-selftest_artefacts/Release/bandstand-selftest [--plugin <Bandstand.vst3>]
 //
 // Exits 1 if a voice is silent, clips, puts out a value that isn't a number, or rings on for ever.
+//
+// `--plugin` then opens the built VST3 itself, the way a DAW does, and checks that every voice of every
+// band is in it and sounds. This program has the bands linked into it; the plugin is linked separately,
+// and was once built with none (the build's `with_bands`). Only opening the real thing shows that.
 
 #include <chrono>
 
@@ -15,7 +19,65 @@ void setParam(BandstandProcessor& p, const char* id, float value) {
 }
 } // namespace
 
-int main() {
+/** Opens a built VST3 as a host does. False if a voice this program has is missing from it, or silent. */
+bool checkPlugin(const juce::String& path, const BandstandProcessor& mine) {
+  constexpr double rate = 48000;
+  constexpr int block = 256;
+  juce::VST3PluginFormat format;
+  juce::OwnedArray<juce::PluginDescription> found;
+  format.findAllTypesForFile(found, path);
+  if (found.isEmpty()) {
+    std::printf("%s: no plugin found in it\n", path.toRawUTF8());
+    return false;
+  }
+  juce::String error;
+  const auto plugin = format.createInstanceFromDescription(*found[0], rate, block, error);
+  if (!plugin) {
+    std::printf("%s: could not be opened: %s\n", path.toRawUTF8(), error.toRawUTF8());
+    return false;
+  }
+  juce::AudioProcessorParameter* voice = nullptr;
+  for (auto* p : plugin->getParameters())
+    if (p->getName(64) == "Voice") voice = p;
+  const int wanted = int(mine.entries().size());
+  if (!voice || voice->getNumSteps() != wanted) {
+    std::printf("%s: it has %d voices, not the %d of the bands in games/*/band\n", path.toRawUTF8(), voice ? voice->getNumSteps() : 0, wanted);
+    return false;
+  }
+  plugin->setPlayConfigDetails(0, 2, rate, block);
+  plugin->prepareToPlay(rate, block);
+  int silent = 0;
+  for (int i = 0; i < wanted; i++) {
+    voice->setValue(wanted > 1 ? float(i) / float(wanted - 1) : 0.0f);
+    juce::AudioBuffer<float> buffer(2, block);
+    float loudest = 0;
+    // Two seconds: a note struck in the first block, in the middle of the keyboard.
+    for (int b = 0; b < int(rate * 2 / block); b++) {
+      juce::MidiBuffer midi;
+      if (b == 1) midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8(106)), 0);
+      buffer.clear();
+      plugin->processBlock(buffer, midi);
+      loudest = juce::jmax(loudest, buffer.getMagnitude(0, block));
+    }
+    const juce::String name = voice->getText(voice->getValue(), 64);
+    if (!(loudest > 1e-4f) || !std::isfinite(loudest)) {
+      std::printf("  %s: SILENT\n", name.toRawUTF8());
+      silent++;
+    }
+    // Let it ring out before the next voice.
+    for (int b = 0; b < int(rate * 9 / block); b++) {
+      juce::MidiBuffer midi;
+      if (b == 0) midi.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+      buffer.clear();
+      plugin->processBlock(buffer, midi);
+    }
+  }
+  plugin->releaseResources();
+  std::printf("%s: %d voices, as the bands have%s\n", path.toRawUTF8(), wanted, silent ? juce::String(", " + juce::String(silent) + " SILENT").toRawUTF8() : ", and each one sounds");
+  return silent == 0;
+}
+
+int main(int argc, char** argv) {
   const juce::ScopedJuceInitialiser_GUI gui;
   constexpr double rate = 48000;
   constexpr int block = 256;
@@ -82,6 +144,8 @@ int main() {
     std::printf("a saved session restores its voice and controls: %s\n", back ? "yes" : "NO");
     if (!back) failures++;
   }
+  for (int i = 1; i + 1 < argc; i++)
+    if (juce::String(argv[i]) == "--plugin" && !checkPlugin(juce::File::getCurrentWorkingDirectory().getChildFile(argv[i + 1]).getFullPathName(), p)) failures++;
   std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
   return failures ? 1 : 0;
 }

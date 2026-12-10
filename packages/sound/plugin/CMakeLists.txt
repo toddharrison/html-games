@@ -22,32 +22,46 @@ set(JUCE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/build/JUCE" CACHE PATH "A checkout of
 
 # --- The sound: portable C++, no framework. ---------------------------------------------------
 
-# Every band the games have: games/<slug>/band/*.cpp, each adding itself with a BandEntry. An object
-# library, so no band is dropped by the linker for being named nowhere.
-get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
-file(GLOB BANDS CONFIGURE_DEPENDS "${REPO}/games/*/band/*.cpp")
-if(NOT BANDS)
-  message(WARNING "No band found in ${REPO}/games/*/band: the plugin will have no voices.")
-endif()
-
-add_library(bandstand_dsp OBJECT
+add_library(bandstand_dsp STATIC
   src/dsp/Band.cpp
   src/dsp/Bus.cpp
   src/dsp/Engine.cpp
-  src/dsp/Primitives.cpp
-  ${BANDS})
+  src/dsp/Primitives.cpp)
 target_include_directories(bandstand_dsp PUBLIC src/dsp)
 set_target_properties(bandstand_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
-# No fast-math: the port was measured against the games' renders with exact arithmetic.
-if(MSVC)
-  target_compile_options(bandstand_dsp PRIVATE /W4)
-else()
-  target_compile_options(bandstand_dsp PRIVATE -Wall -Wextra -Wpedantic)
+
+# Every band the games have: games/<slug>/band/*.cpp, each adding itself with a BandEntry.
+#
+# Nothing names a band, so a linker drops one from any library it is given in: a band's object file has
+# to be handed to the link of each finished program itself. `with_bands(target)` does that, and every
+# program here must call it. (The first build put the bands in a library; the plugins came out with no
+# voices at all while the tools, linked another way, had every one. `bandstand-selftest --plugin` now
+# opens the built plugin and counts.)
+get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
+file(GLOB BANDS CONFIGURE_DEPENDS "${REPO}/games/*/band/*.cpp")
+if(NOT BANDS)
+  message(FATAL_ERROR "No band found in ${REPO}/games/*/band: the plugin would have no voices.")
 endif()
+add_library(bandstand_bands OBJECT ${BANDS})
+target_link_libraries(bandstand_bands PRIVATE bandstand_dsp)
+set_target_properties(bandstand_bands PROPERTIES POSITION_INDEPENDENT_CODE ON)
+function(with_bands target)
+  target_sources(${target} PRIVATE $<TARGET_OBJECTS:bandstand_bands>)
+  target_link_libraries(${target} PRIVATE bandstand_dsp)
+endfunction()
+
+# No fast-math: the port was measured against the games' renders with exact arithmetic.
+foreach(part bandstand_dsp bandstand_bands)
+  if(MSVC)
+    target_compile_options(${part} PRIVATE /W4)
+  else()
+    target_compile_options(${part} PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+endforeach()
 
 # Plays a band's audition to a WAV, to measure against the game's own render (README, "Checking a band").
 add_executable(band-render tools/render.cpp)
-target_link_libraries(band-render PRIVATE bandstand_dsp)
+with_bands(band-render)
 
 # --- The plugin. ------------------------------------------------------------------------------
 
@@ -91,17 +105,24 @@ target_compile_definitions(Bandstand PUBLIC
 target_link_libraries(Bandstand
   PRIVATE bandstand_dsp juce::juce_audio_utils
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+# `Bandstand` is a library the plugin of each format is linked from: the bands go to each of those.
+foreach(format ${FORMATS})
+  with_bands(Bandstand_${format})
+endforeach()
 
 # Draws the control window to a PNG without opening it: for looking at a change to the window.
 juce_add_console_app(bandstand-snapshot PRODUCT_NAME "bandstand-snapshot")
 target_sources(bandstand-snapshot PRIVATE tools/snapshot.cpp src/plugin/Processor.cpp src/plugin/Editor.cpp)
 target_compile_definitions(bandstand-snapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Build_Standalone=1)
-target_link_libraries(bandstand-snapshot PRIVATE bandstand_dsp juce::juce_audio_utils juce::juce_recommended_config_flags)
+target_link_libraries(bandstand-snapshot PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+with_bands(bandstand-snapshot)
 set_target_properties(bandstand-snapshot PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
-# Plays every voice through the processor as a host would, and reports its level and its cost.
+# Plays every voice through the processor as a host would, and reports its level and its cost; given
+# `--plugin <Bandstand.vst3>`, opens that built plugin as a host does and checks every voice is in it.
 juce_add_console_app(bandstand-selftest PRODUCT_NAME "bandstand-selftest")
 target_sources(bandstand-selftest PRIVATE tools/selftest.cpp src/plugin/Processor.cpp src/plugin/Editor.cpp)
-target_compile_definitions(bandstand-selftest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Build_Standalone=1)
-target_link_libraries(bandstand-selftest PRIVATE bandstand_dsp juce::juce_audio_utils juce::juce_recommended_config_flags)
+target_compile_definitions(bandstand-selftest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Build_Standalone=1 JUCE_PLUGINHOST_VST3=1)
+target_link_libraries(bandstand-selftest PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+with_bands(bandstand-selftest)
 set_target_properties(bandstand-selftest PROPERTIES EXCLUDE_FROM_ALL TRUE)

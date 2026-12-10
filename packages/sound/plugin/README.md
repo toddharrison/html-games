@@ -40,7 +40,7 @@ One instance plays one voice: put one on each track. Every control is labelled i
 
 | Control | What it does |
 |---|---|
-| Voice | The list on the left: every band's voices by the game's own names. |
+| Voice | On the left: the bands at the top (click one to open it), and under them the open band's voices by the game's own names. |
 | Velocity | A note's *dynamic*, which shapes its tone as well as its level: ghost (0.4) is velocity 80, plain (0.7) is 106, an accent (1) is 125 and up. The window says what a harder note does to the picked voice. |
 | Part gain | The part's gain in the score (a layer's `gain`). A note's level is its dynamic times this; its tone doesn't change. |
 | Velocity is | *The dynamic* for playing and writing. *The level* for a game's exported `.mid` files (below). |
@@ -95,11 +95,11 @@ Claude can't hear it, and no two of a game's renders are alike sample for sample
 
 (each voice has a 7.5 s slot, in the order of `voices.txt`; that is the fifth, the brass). Only Behemoth renders such an audition itself (`npm run render:music -- --voices`). Deadhead's and Snowline's bands carry an audition of their own, and were measured against the same notes played by the game's instruments through the package's `MusicEngine` in a headless browser, by a script that wasn't kept: a render script in each game that plays its voices alone would make that repeatable. `--keys` plays the same notes as key presses and releases, the way a DAW sends them; `--rate 96000` renders at another sample rate; `--hall n` and `--seed n` roll the hall and the notes again, to see how much of a difference is only the dice. What the port measured when it was made is in [the package's FEATURES](../docs/FEATURES.md) §23.
 
-Two more tools, built on request (`cmake --build build/cmake --target <name>`): `bandstand-selftest` plays every voice through the plugin as a host would and reports its level and what it costs; `bandstand-snapshot out.png [voice]` draws the control window to a PNG without opening it. On a Mac, `auval -v aumu Bnds Htmg` is Apple's own check of the Audio Unit.
+Two more tools. `bandstand-selftest` plays every voice through the plugin's processor as a host would and reports its level and what it costs; with `--plugin <path to Bandstand.vst3>` it then opens that built plugin itself, as a DAW does, and checks that every voice of every band is in it and sounds (the build scripts and the workflow run it that way after every build). `bandstand-snapshot out.png [voice]` draws the control window to a PNG without opening it (`cmake --build build/cmake --target bandstand-snapshot`). On a Mac, `auval -v aumu Bnds Htmg` is Apple's own check of the Audio Unit.
 
 ## Adding a band
 
-1. Write `games/<slug>/band/Band.cpp`: a `snd::Voice` for each instrument, built from `src/dsp/Primitives.h` (the Web Audio nodes' equivalents) and `src/dsp/Patch.h`; the seats; the hall; the bus's numbers; the game's audition if it has one; and one `BandEntry` at the end. Behemoth's is the model. The build finds it (`games/*/band/*.cpp`): nothing in this package names a game.
+1. Write `games/<slug>/band/Band.cpp`: a `snd::Voice` for each instrument, built from `src/dsp/Primitives.h` (the Web Audio nodes' equivalents) and `src/dsp/Patch.h`; the seats; the hall; the bus's numbers; the game's audition if it has one; and one `BandEntry` at the end. Behemoth's is the model. The build finds it (`games/*/band/*.cpp`): nothing in this package names a game. (Because nothing names it, a linker would leave it out of a library: the build hands each band's object file to every program's own link, `with_bands` in `CMakeLists.txt`. A new program in the build has to call it.)
 2. Build, run `band-render` against the game's own render, and fix what doesn't measure the same.
 
 A change to a game's instruments needs the same change made in its band.

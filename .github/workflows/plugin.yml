@@ -25,10 +25,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: .\build.ps1
+      # Through the processor, and then through the built VST3 itself, opened as a DAW opens it.
       - name: Play every voice
         run: |
           cmake --build build\cmake --config Release --target bandstand-selftest --parallel
-          build\cmake\bandstand-selftest_artefacts\Release\bandstand-selftest.exe
+          build\cmake\bandstand-selftest_artefacts\Release\bandstand-selftest.exe --plugin build\cmake\Bandstand_artefacts\Release\VST3\Bandstand.vst3
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v7
         with:
           name: Bandstand-Windows
@@ -44,10 +46,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: ./build.sh --universal
+      # Through the processor, and then through the built VST3 itself, opened as a DAW opens it.
       - name: Play every voice
         run: |
           cmake --build build/cmake --config Release --target bandstand-selftest --parallel
-          build/cmake/bandstand-selftest_artefacts/Release/bandstand-selftest
+          build/cmake/bandstand-selftest_artefacts/Release/bandstand-selftest --plugin build/cmake/Bandstand_artefacts/Release/VST3/Bandstand.vst3
       # Zipped, so the bundles keep their layout and their signatures.
       - run: cd build/cmake/Bandstand_artefacts/Release && zip -qry "$GITHUB_WORKSPACE/Bandstand-macOS.zip" VST3 AU Standalone
       - uses: actions/upload-artifact@v7

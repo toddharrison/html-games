@@ -21,6 +21,11 @@ cmake -S . -B build\cmake "-DBANDSTAND_INSTALL=$installFlag"
 if ($LASTEXITCODE -ne 0) { throw "CMake could not configure the build" }
 cmake --build build\cmake --config Release --parallel
 if ($LASTEXITCODE -ne 0) { throw "the build failed" }
+# Opens the plugin just built, as a DAW does, and plays every voice of every band through it.
+cmake --build build\cmake --config Release --parallel --target bandstand-selftest
+if ($LASTEXITCODE -ne 0) { throw "the self-test could not be built" }
+build\cmake\bandstand-selftest_artefacts\Release\bandstand-selftest.exe --plugin build\cmake\Bandstand_artefacts\Release\VST3\Bandstand.vst3 | Select-Object -Last 3
+if ($LASTEXITCODE -ne 0) { throw "the built plugin failed its self-test" }
 
 Write-Host ""
 Write-Host "Built:"

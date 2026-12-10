@@ -250,41 +250,60 @@ class BandstandEditor::MeterCell final : public Cell {
 // The voices
 // ---------------------------------------------------------------------------------------------
 
-/** Every band's voices under its name. Click one to play it. */
+/**
+ * The bands, all of them always in sight at the top, and under them the voices of the one that is
+ * open. Click a band to open it (it plays the voice last picked in it, or its first); click a voice to
+ * play it.
+ */
 class BandstandEditor::VoiceList final : public juce::Component {
  public:
   explicit VoiceList(const BandstandProcessor& p) : entries(p.entries()) {
-    int y = 0, band = -1;
     for (size_t i = 0; i < entries.size(); i++) {
-      if (entries[i].band != band) {
-        band = entries[i].band;
-        headings.push_back({band, y});
-        y += kHeading;
+      if (entries[i].band >= int(first.size())) {
+        first.push_back(int(i));
+        last.push_back(int(i));
       }
-      rows.push_back(y);
-      y += kRow;
     }
-    setSize(kListW, juce::jmax(y, 1));
+    layout();
   }
   void choose(int index) {
     if (selected == index) return;
     selected = index;
+    if (index >= 0 && index < int(entries.size())) {
+      open = entries[size_t(index)].band;
+      last[size_t(open)] = index;
+    }
+    layout();
     repaint();
   }
   /** Where a voice's row is, for scrolling it into view. */
-  juce::Rectangle<int> rowOf(int index) const { return index >= 0 && index < int(rows.size()) ? juce::Rectangle<int>(0, rows[size_t(index)], getWidth(), kRow) : juce::Rectangle<int>(); }
+  juce::Rectangle<int> rowOf(int index) const {
+    if (index < 0 || index >= int(entries.size()) || entries[size_t(index)].band != open) return {};
+    return {0, voicesTop() + (index - first[size_t(open)]) * kRow, getWidth(), kRow};
+  }
   std::function<void(int)> onPick;
 
   void paint(juce::Graphics& g) override {
-    for (const auto& h : headings) {
+    for (int b = 0; b < int(first.size()); b++) {
+      const snd::Band& band = *snd::bands()[size_t(b)];
+      const auto tab = juce::Rectangle<int>(4, 4 + b * kTab, getWidth() - 8, kTab - 3);
+      const bool on = b == open, over = hovered == -2 - b;
+      g.setColour(on ? colour::raised.brighter(0.08f) : over ? colour::raised : colour::panel.brighter(0.03f));
+      g.fillRoundedRectangle(tab.toFloat(), 4);
+      g.setColour(on ? colour::note : colour::line);
+      g.drawRoundedRectangle(tab.toFloat().reduced(0.5f), 4, 1);
       g.setFont(font(10.5f, true));
-      g.setColour(colour::faint);
-      g.drawText(juce::String(snd::bands()[size_t(h.first)]->title).toUpperCase(), 12, h.second, getWidth() - 20, kHeading, juce::Justification::centredLeft, true);
+      g.setColour(on ? colour::note : colour::dim);
+      g.drawText(juce::String(band.title).toUpperCase(), tab.withTrimmedLeft(9).withTrimmedRight(30), juce::Justification::centredLeft, true);
+      g.setFont(font(10.5f));
+      g.setColour(on ? colour::note : colour::faint);
+      g.drawText(juce::String(band.voices), tab.withTrimmedRight(9), juce::Justification::centredRight, false);
     }
-    for (size_t i = 0; i < rows.size(); i++) {
-      const snd::VoiceInfo& info = snd::bands()[size_t(entries[i].band)]->info[entries[i].voice];
-      const auto row = juce::Rectangle<int>(4, rows[i], getWidth() - 8, kRow - 2);
-      const bool on = int(i) == selected, over = int(i) == hovered;
+    if (open < 0) return;
+    for (int i = first[size_t(open)]; i < int(entries.size()) && entries[size_t(i)].band == open; i++) {
+      const snd::VoiceInfo& info = snd::bands()[size_t(open)]->info[entries[size_t(i)].voice];
+      const auto row = rowOf(i).reduced(4, 0).withTrimmedBottom(2);
+      const bool on = i == selected, over = i == hovered;
       if (on || over) {
         g.setColour(on ? colour::note.withAlpha(0.16f) : colour::raised);
         g.fillRoundedRectangle(row.toFloat(), 4);
@@ -293,37 +312,43 @@ class BandstandEditor::VoiceList final : public juce::Component {
         g.setColour(colour::note);
         g.fillRoundedRectangle(row.withWidth(3).toFloat(), 1.5f);
       }
-      g.setFont(mono(13));
+      g.setFont(mono(12.5f));
       g.setColour(on ? colour::note : colour::text);
-      g.drawText(info.id, row.withTrimmedLeft(10).withHeight(17).translated(0, 1), juce::Justification::centredLeft, false);
-      g.setFont(font(10.5f));
+      g.drawText(info.id, row.withTrimmedLeft(10).withHeight(15).translated(0, 1), juce::Justification::centredLeft, false);
+      g.setFont(font(10));
       g.setColour(colour::dim);
-      g.drawText(info.title, row.withTrimmedLeft(10).withTrimmedTop(16), juce::Justification::centredLeft, true);
+      g.drawText(info.title, row.withTrimmedLeft(10).withTrimmedTop(14), juce::Justification::centredLeft, true);
     }
   }
-  void mouseMove(const juce::MouseEvent& e) override { hover(rowAt(e.y)); }
+  void mouseMove(const juce::MouseEvent& e) override { hover(at(e.y)); }
   void mouseExit(const juce::MouseEvent&) override { hover(-1); }
   void mouseDown(const juce::MouseEvent& e) override {
-    const int row = rowAt(e.y);
-    if (row >= 0 && onPick) onPick(row);
+    const int hit = at(e.y);
+    if (!onPick || hit == -1) return;
+    // A band: the voice last picked in it. A voice: that voice.
+    onPick(hit <= -2 ? last[size_t(-2 - hit)] : hit);
   }
 
  private:
-  static constexpr int kRow = 32, kHeading = 26;
-  int rowAt(int y) const {
-    for (size_t i = 0; i < rows.size(); i++)
-      if (y >= rows[i] && y < rows[i] + kRow) return int(i);
-    return -1;
+  static constexpr int kRow = 28, kTab = 27;
+  int voicesTop() const { return 4 + int(first.size()) * kTab + 6; }
+  /** What is at a height: a voice's index, a band as -2 - band, or -1 for nothing. */
+  int at(int y) const {
+    if (y >= 4 && y < 4 + int(first.size()) * kTab) return -2 - (y - 4) / kTab;
+    if (open < 0 || y < voicesTop()) return -1;
+    const int row = (y - voicesTop()) / kRow;
+    return row < snd::bands()[size_t(open)]->voices ? first[size_t(open)] + row : -1;
   }
-  void hover(int row) {
-    if (hovered == row) return;
-    hovered = row;
+  void layout() { setSize(kListW, voicesTop() + (open >= 0 ? snd::bands()[size_t(open)]->voices * kRow : 0) + 4); }
+  void hover(int what) {
+    if (hovered == what) return;
+    hovered = what;
     repaint();
   }
   const std::vector<BandstandProcessor::Entry>& entries;
-  std::vector<std::pair<int, int>> headings;
-  std::vector<int> rows;
-  int selected = -1, hovered = -1;
+  /** Each band's first voice in the list, and the one last picked in it. */
+  std::vector<int> first, last;
+  int selected = -1, hovered = -1, open = -1;
 };
 
 class BandstandEditor::Content final : public juce::Component {

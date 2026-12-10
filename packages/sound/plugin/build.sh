@@ -33,6 +33,9 @@ fi
 
 "${CMAKE[@]}" -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release -DBANDSTAND_INSTALL=$INSTALL $ARCHS
 "${CMAKE[@]}" --build build/cmake --config Release --parallel
+# Opens the plugin just built, as a DAW does, and plays every voice of every band through it.
+"${CMAKE[@]}" --build build/cmake --config Release --parallel --target bandstand-selftest
+build/cmake/bandstand-selftest_artefacts/Release/bandstand-selftest --plugin build/cmake/Bandstand_artefacts/Release/VST3/Bandstand.vst3 | tail -3
 
 echo
 echo "Built:"

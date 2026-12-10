@@ -3,6 +3,7 @@
 Open work on the shared sound engine and the hand-off between sessions. See [../CLAUDE.md](../CLAUDE.md) for the rules. **Only open items live here:** what is built is in [FEATURES.md](FEATURES.md).
 
 ## Hand-off notes
+- **Bandstand, the DAW plugin, is built (2026-12-09, uncommitted; FEATURES §23, [plugin/README.md](../plugin/README.md)):** the games' instruments as a VST3 and an Audio Unit, with a band for each game that has music (each game's port is its own: `games/<slug>/band/`): Behemoth's orchestra, Deadhead's four players, Snowline's two voices. Built and installed on the user's Mac (`~/Library/Audio/Plug-Ins/VST3` and `Components`), measured against the game's render, passed by `auval`. **Not yet heard by the user, not yet opened in a DAW by anyone, and never built on Windows** (the workflow that does runs on the first push). "Bandstand" is a name I gave it; the user hasn't chosen one.
 - **Crackle on a slow Mac (2026-12-07):** a friend on an old Intel Mac heard Behemoth's sound crackle and some sounds break up; Snowline played clean. The bench now reports the busiest 0.1 s (FEATURES §6). This Mac: Behemoth's skirmish averages 12.6% of a core but peaks at 35% (music alone 10% / 20%), Snowline's busiest scene 9.4% / 20%. Fixed in the game: the master limiter left on Phaser's output after every battle (`762df00`), and a larger output buffer (`latencyHint: 'playback'`, `8de057d`; released in Behemoth 0.13.1). If a slow machine still crackles, the next step is a lighter sound there (Behemoth TODO, "Known bugs").
 - **The five-step plan is finished (2026-11-29):** the tooling, the core, held sounds that rest, one-shots and the voice pool, and music are all the package's, and both games run on them (FEATURES §1–§22). Committed (`b6ede6c`, `0a486cc`, `975018d`, `612567c`), and released with Behemoth Protocol 0.10.0 and Snowline 0.6.1 (2026-11-29).
 - **Since the plan:** the music player's tempo can follow the game (`pace`, FEATURES §21; `73441e4`, in the same release). Behemoth uses it for its speed and its last stand.
@@ -21,6 +22,13 @@ Each changes what is heard: render it both ways and let the user choose.
 - [ ] **Fewer copies where the ear can't tell:** Snowline's rain plays ten loops and its swarm seven, and they are most of what a busy scene costs.
 - [ ] **Behemoth's music made cheaper, only if its cost ever matters.** It is honest work (the notes), so cheaper means different. What each could save: fewer sawtooths to a string note (strings are 2.2 of the 10 points), a shorter hall (about 2 points for all of it), `detune` at k-rate (0.6). Rendering a piece's layers to loops when a battle loads would trade the notes' cost for memory and a wait; not measured.
 - [ ] **Snowline's music back on** (`MUSIC_ON` in its `audio.ts`): the user switched it off (2026-11-28). The pieces play as they did.
+
+### The DAW plugin (FEATURES §23)
+- [ ] **The user's ear and a DAW:** load it in GarageBand (and on Windows), play the voices, and say what is off. Nothing but measurements stand behind it so far.
+- [ ] **The Windows build:** `plugin/build.ps1` and the *Bandstand plugin* workflow have never run. The first push that touches the plugin runs the workflow: watch it, and fix what MSVC objects to.
+- [ ] **A voices render in Deadhead and Snowline** (each player alone, as Behemoth's `render:music -- --voices`), so their bands can be measured again after a change. They were measured once, by a scratch script.
+- [ ] A name, if "Bandstand" isn't it (`kPluginName`, `PRODUCT_NAME`, the bundle id and the four-letter codes in `plugin/CMakeLists.txt`: changing the codes makes it a different plugin to a host).
+- [ ] If matching the game's mix in a full arrangement matters: a mode where one instance plays the whole band (MIDI channel picks the voice), so the glue compressor works on the sum as it does in the game.
 
 ### Worth doing unasked
 None of these should change a sample: render before and after.

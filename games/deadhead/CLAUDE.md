@@ -57,6 +57,7 @@ This game is one workspace in the html-games monorepo. The repo-wide rules (layo
 - **Tuning:** build numbers marked *(tuning)* as written, report the bot's numbers, and change them only when the user asks (SPEC 17.7).
 - **Imports carry the `.ts` extension; erasable TypeScript only** (no enums, namespaces, or constructor parameter properties).
 - **Sound rolls `dice()`, never `Math.random`,** and the sim decides what is heard (SPEC 18.5). Read [packages/sound/CLAUDE.md](../../packages/sound/CLAUDE.md) before any sound work.
+- **The band has a second copy.** `band/Band.cpp` is `src/platform/music.ts`'s four instruments, seats, and sky ported to C++ for the sound package's DAW plugin ([band/README.md](band/README.md)). Change an instrument, a seat, the sky, or `bandOf` and the same change is owed there.
 - **Storage keys start with `deadhead/`.**
 - **Tests over about a second need an explicit timeout:** CI is 2.5× to 5× slower than a laptop (5× on the bots' tests), and a timeout there fails every game's deploy. Give it at least ten times what the test takes here.
 

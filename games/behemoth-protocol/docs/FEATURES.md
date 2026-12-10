@@ -88,7 +88,7 @@ Placeholder art and font · Text that can't leave its box · Biome tile sheets �
 Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab) · Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer · BFR launch and blast
 
 ## [13. Audio: music](features/13-music.md)
-Music (proof of concept) · Music in battle · Music tempo follows the Behemoth's speed · Last stand music · Music for each biome · Music: second pass (instruments and form)
+Music (proof of concept) · Music in battle · Music tempo follows the Behemoth's speed · Last stand music · Music for each biome · Music: second pass (instruments and form) · The battle orchestra as a band (the DAW plugin)
 
 ## [14. Hulls: the hull model](features/14-hulls.md)
 Hull model

@@ -11,4 +11,6 @@ It holds the core both games' sound is built on (`src/noise.ts`, `impulse.ts`, `
 
 A game imports the page-side code from `@html-games/sound`, music from `@html-games/sound/music`, and the Node tools from `@html-games/sound/tools`.
 
+[plugin/](plugin/README.md) is apart from the rest: the games' instruments as a VST3 and Audio Unit for a DAW, in C++.
+
 Rules and what is left to do are in [CLAUDE.md](CLAUDE.md) and [docs/TODO.md](docs/TODO.md).

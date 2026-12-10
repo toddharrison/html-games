@@ -14,6 +14,13 @@ This is a workspace in the html-games monorepo, beside the games. The repo-wide 
 - **In the game:** what its sound *is*: recipes, instruments, scores, recordings, mix levels, and the pure code that decides what is heard (Behemoth's `cues.ts` and `music/heat.ts`, Snowline's `sim/hearing.ts`).
 - The package never imports from a game.
 
+## The DAW plugin
+`plugin/` is **Bandstand**: the games' instruments as a VST3 and an Audio Unit ([plugin/README.md](plugin/README.md): building, using, checking, adding a band; [docs/FEATURES.md](docs/FEATURES.md) §23). It is C++, apart from everything else here: nothing in `src/` or `scripts/` knows of it, and `npm` doesn't build it.
+- **A band is a game's instruments ported to C++ by hand, and it lives in the game:** `games/<slug>/band/Band.cpp`. The plugin's build finds every one (`games/*/band/*.cpp`) and each adds itself; nothing in `plugin/` names a game.
+- **A change to a game's instruments, seats, hall, or band needs the same change in its band**, then the measurement in the plugin's README. A change to `src/music/engine.ts`, `inserts.ts`, or `patch.ts` that changes the sound needs it in `plugin/src/dsp/` (`Engine`, `Patch.h`, `Bus`).
+- `plugin/src/dsp/` is portable C++17 with no framework or platform calls (it has to build on Windows, which can't be tried from this Mac: the *Bandstand plugin* workflow does). Only `plugin/src/plugin/` uses JUCE.
+- **Measured, not heard:** a port is right when `band-render` measures like the game's own render, voice by voice.
+
 ## Rules
 - **Written to Snowline's stricter TypeScript rules**, so both games can use the source as it is: imports carry the `.ts` extension, erasable syntax only (no enums, namespaces, or constructor parameter properties), no third-party runtime dependencies. Node runs any module directly.
 - **`src/` is what a page loads; `scripts/` is Node tooling.** Keep `src/wav.ts`, `stats.ts`, `random.ts`, and `bench.ts`'s arithmetic pure (no browser or Node API), so scripts and tests use the same code the page does.

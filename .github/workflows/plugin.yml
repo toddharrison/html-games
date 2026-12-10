@@ -1,0 +1,56 @@
+# Builds Bandstand (packages/sound/plugin: the games' instruments as a DAW plugin) for Windows and macOS,
+# plays every voice through it, and keeps the plugins as downloads on the run's page.
+name: Bandstand plugin
+
+on:
+  push:
+    # A branch named plugin/... builds it too, so a change can be tried on Windows before it reaches main.
+    branches: [main, 'plugin/**']
+    paths:
+      - packages/sound/plugin/**
+      - games/*/band/**
+      - .github/workflows/plugin.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: packages/sound/plugin
+    steps:
+      - uses: actions/checkout@v7
+      - run: .\build.ps1
+      - name: Play every voice
+        run: |
+          cmake --build build\cmake --config Release --target bandstand-selftest --parallel
+          build\cmake\bandstand-selftest_artefacts\Release\bandstand-selftest.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Bandstand-Windows
+          path: |
+            packages/sound/plugin/build/cmake/Bandstand_artefacts/Release/VST3
+            packages/sound/plugin/build/cmake/Bandstand_artefacts/Release/Standalone
+
+  macos:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: packages/sound/plugin
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./build.sh --universal
+      - name: Play every voice
+        run: |
+          cmake --build build/cmake --config Release --target bandstand-selftest --parallel
+          build/cmake/bandstand-selftest_artefacts/Release/bandstand-selftest
+      # Zipped, so the bundles keep their layout and their signatures.
+      - run: cd build/cmake/Bandstand_artefacts/Release && zip -qry "$GITHUB_WORKSPACE/Bandstand-macOS.zip" VST3 AU Standalone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Bandstand-macOS
+          path: Bandstand-macOS.zip

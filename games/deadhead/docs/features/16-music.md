@@ -20,3 +20,10 @@ Part of [FEATURES.md](../FEATURES.md). Rules: SPEC 19.3. Design: [SPEC 18.5](../
 - **Gotcha:** nobody has listened to it yet but the numbers. The balance (the whistle 0.34, the mouth organ 0.7) and the tunes themselves wait on the user's ear.
 - Tests: `tests/music.test.ts` (12, and the guard reads `content/music.ts`: the tunes parse, their length, every voice's reach, the form, a choice a mood, MIDI, the words; the sim's mood and hush; the conductor with a stand-in band: first tune, the gap, no repeat, hush, casting off, the switch).
 - *Left:* more tunes; a tune for a place (a rich port, a ghost port) or a moment (paid off); a volume, not just a switch; the bar's own band heard from the bar tab.
+
+### The band in a DAW (2026-12-09, `uncommitted`)
+`band/Band.cpp` is the four instruments, their seats, the sky, and `bandOf`'s levels ported to C++ by hand for the sound package's plugin (Bandstand: the package's FEATURES §23), so each plays from a MIDI track; `band/README.md` has each part's voice and gain for playing a tune's `.mid` through it.
+- **Measured** against a render of each player alone by the game's own instruments (the same notes, each note's length known): within 0.2 dB RMS and 1 dB in each octave band.
+- **A keyboard doesn't know a note's length.** The guitar and bass ring for a time worked out from it (the plugin's *Note length* gives it); the whistle and mouth organ ease down over it (over a second, from a keyboard).
+- **Gotcha:** a second copy of the band. A change to `platform/music.ts` is owed there too.
+

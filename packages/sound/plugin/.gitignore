@@ -1,0 +1,2 @@
+# The build, and the JUCE checkout the build scripts put inside it.
+build/

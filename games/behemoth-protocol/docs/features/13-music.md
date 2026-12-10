@@ -93,3 +93,14 @@ At the user's request (better instruments and better songs, same moods, still af
 - **Gotcha:** hard-left and hard-right desks plus the ensemble made the strings and choir *anti*-correlated (−0.12: they'd thin out in mono). `lean(0.5)` before the ensemble brings them to about 0.7.
 - **Gotcha:** the convolver normalises its impulse by RMS, so the hall's loudness goes with the square root of the buffer's length, whatever its shape: lengthen `HALL_SECONDS` and the reverb gets louder.
 - **Gotcha:** the inserts' LFOs never stop on their own; `MusicEngine.destroy()` stops them (`running`), or every battle would leave six behind.
+
+## The battle orchestra as a band (the DAW plugin)
+`M5` · `uncommitted` · `playtest: pending` · SPEC §11.4 "Music"
+The sixteen voices, playable from a MIDI track in a DAW: the user's request (2026-12-09) for a VST or VST3 with a control window to switch between the game's sounds, on Windows and macOS. The plugin is the sound package's (**Bandstand**: its FEATURES §23, and `packages/sound/plugin/README.md` for building and using it); what is the game's is the band.
+- `band/Band.cpp`: `orchestra.ts` ported to C++ by hand, voice for voice (`Legno`, `Strings` for strings, tremolo, and basses, `Brass` for brass, lowBrass, and horn, `Timpani`, `Snare`, `Tamtam`, `Cymbal`, `Swell`, `Bells`, `Choir`, `Anvil`, `Reed`), then `kSeats` (`SEATS`), `kInfo` (what the plugin's window says about each voice, and the notes the scores give it), `hall`, `kAudition` (`AUDITION` from `render.ts`), and `kBand` (`BAND`).
+- `band/README.md`: each layer's voice and gain, for playing an exported `.mid` through it, and the two voices the export loses something of (the anvil's pitch, the swell's length).
+- **Measured** against `renders/music/voices.wav`: every voice within 0.3 dB RMS and 1 dB in each octave band. The numbers and how to take them again are in the package's FEATURES §23 and the plugin's README.
+- **Gotcha: this is a second copy of the orchestra.** A change to an instrument, a seat, the hall, or `BAND` has to be made in both, and measured.
+- **Gotcha:** the hall's roll is fixed (`hallSeed` 44, the roll whose tam-tam measured nearest the seeded render), so every instance plays in the same room; the game rolls its hall afresh each load.
+- **Gotcha:** the export writes snare, tamtam, cymbal, swell, and anvil as General MIDI drums: a fixed key and a short fixed length.
+

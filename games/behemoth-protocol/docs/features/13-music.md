@@ -105,7 +105,7 @@ The sixteen voices, playable from a MIDI track in a DAW: the user's request (202
 - **Gotcha:** the export writes snare, tamtam, cymbal, swell, and anvil as General MIDI drums: a fixed key and a short fixed length.
 
 ## Out to a DAW and back (for a composer)
-`M5` · `uncommitted` · `playtest: pending` · SPEC §11.4 "Music", §15 "A composer revises the music"
+`M5` · `7b5f76b` · `playtest: pending` · SPEC §11.4 "Music", §15 "A composer revises the music"
 The user's request (2026-12-10): a professional composer, working in Reaper on Windows, is to update and change the battle music as MIDI, playing it through the orchestra's plugin; what he sends back is read into the scores. The exchange itself is the sound package's (its FEATURES §24, §18, §22, and §23 for the plugin's Part picker); what is the game's is below.
 - **`npm run music:export [-- <dir>]`** (`scripts/music-exchange.mjs`; no browser) writes the kit to `renders/composer/` (git-ignored): for each piece `<piece>.mid` (every part a track named `part (voice)`: the loop in bars 1 to 16 with all 22 or so layers, the siege tank's and the last stand's among them, then the five stingers a bar each from bar 18), `<piece>.txt` (the tracks with voice, part gain, bars, and when the game plays each; the levels; what each theme adds and takes out; what each stinger silences), the demo render if `renders/music` has one, and `docs/composer.md` as its `README.md`.
 - **[docs/composer.md](../composer.md)** is the guide written for the composer: how the game plays a piece, setting up in Reaper, the layout he has to keep, how to write for these instruments, what a MIDI file can't carry, and how to send it back.

@@ -1,6 +1,6 @@
 # 22. Questions
 
-Every provisional call in the spec, each with the option taken for now so work isn't blocked, and what else was considered. One question per call the user would want to rule on; each section's small calls are one "smaller calls" question, so nothing provisional is left out. Answer one by changing the section it names and adding a row to [21-decisions.md](21-decisions.md); then strike it here. The next question is number **62**.
+Every provisional call in the spec, each with the option taken for now so work isn't blocked, and what else was considered. One question per call the user would want to rule on; each section's small calls are one "smaller calls" question, so nothing provisional is left out. Answer one by changing the section it names and adding a row to [21-decisions.md](21-decisions.md); then strike it here. The next question is number **65**.
 
 Parts, by section: this file (SPEC 1–8), [22-questions-science.md](22-questions-science.md) (SPEC 9–12), [22-questions-world.md](22-questions-world.md) (SPEC 13–20). The ones most worth an answer first are listed in [TODO.md](../TODO.md).
 

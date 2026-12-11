@@ -3,7 +3,7 @@
 The same stack and discipline as Snowline and Deadhead. Where theirs fits, it is copied; 18.12 says what is reused, copied, and new. Paths are relative to `games/results-may-vary/`.
 
 ## 18.1 Stack
-- TypeScript 7, Vite 8 (`base: './'`), Vitest 5, fast-check 4. No game framework, no runtime dependencies. `@html-games/sound` is a dev dependency bundled by Vite, the one import from outside this folder.
+- TypeScript 7, Vite 8 (`base: './'`), Vitest 5, fast-check 4. No game framework, no runtime dependencies. `@html-games/core` and `@html-games/sound` are dev dependencies bundled by Vite, the only imports from outside this folder; `sim/` and `content/` may import only the core's root entry, which is pure.
 - The cutaway is Canvas 2D; the in-world screens (the paper, the notebook, the chalkboard, the forms) are DOM over it (SPEC 19.5).
 - Imports carry the `.ts` extension; erasable TypeScript only (no enums, namespaces, or constructor parameter properties), so Node runs any module directly.
 - Start from copies of Deadhead's `tsconfig.json`, `tsconfig.node.json`, `vite.config.ts` (without its ship-builder endpoint), and `vitest.sweep.config.ts`. The version stamp is `__APP_VERSION__` (the `package.json` version) and `__APP_COMMIT__` (the short commit), as there; saves and copied replays carry it.
@@ -112,9 +112,12 @@ Dev server only, behind `import.meta.env.DEV`, so none of it ships (Deadhead's `
 - **Heat** spreads every 20th tick, and only near what is hot.
 - **Paths** are kept per walkable graph and dropped when a cell on it changes (keyed by the cells' change count).
 - **Budget** *(tuning)*: a tick of a full base (a few hundred bodies, wildlife included) under 1 ms in Node, so 4× (80 ticks a second) leaves the frame alone. The night's pace is 320 ticks a second (SPEC 4.3), a raid running included: at 1 ms a tick that is about 5 ms of each 16 ms frame. Where a machine can't keep up, the night runs as fast as it can and ticks never grow (SPEC 4.3). `npm run bench` reports milliseconds a tick on pinned seeds, by hand, never in `npm test`.
+- **If Canvas 2D can't hold it:** only `render/` reads state to draw, so the renderer can move to WebGL without touching the sim or the papers. Decided 2026-12-11 (the user's): Canvas for now, weighed again at M1 on the measured frame time.
 - **Sound:** what is heard is decided in the sim (`sim/hearing.ts`); the sound itself is `@html-games/sound`'s, every roll through one `dice()` (SPEC 19.6); its cost is measured with the package's bench.
 
 ## 18.12 What comes from the other games, and what is new
+**Changed 2026-12-11 (Q63):** what this table lists as copied for *Determinism*, the frame loop and input of *The step*, and `platform/storage.ts` of *Saves* is not copied but imported from `@html-games/core` (the streams, `hash2`, `shuffle`, integer maths, the state hash; `/platform`: the loop, keys, pointer, a store; `/guard`: the determinism and layer checks). The save envelope joins it when saves are built. The rest of the column is still copied and made this game's own.
+
 | What | Reused (imported) | Copied, then this game's own | New here |
 |---|---|---|---|
 | Setup | `@html-games/sound`; `openBrowser`, `sleep` from `@html-games/sound/tools` | Deadhead's tsconfigs, `vite.config.ts` and version stamp, `vitest.sweep.config.ts`, scripts | |

@@ -2,6 +2,18 @@
 
 Each milestone ends playable, tested, and deployable. "Done" means: its list works in the browser, `npm test` and `npm run typecheck` pass from the repo root, FEATURES.md has its entries, MAP.md its files, and the user has playtested it or it is in the playtest queue. The order is *(provisional, Q61)*: the hook is proved on its own, in a small lab, before the island is dug.
 
+## 20.0 The early look (an MVP, before M0)
+Asked for by the user on 2026-12-11 *(the cut is provisional, Q62)*: something to look at and walk about in, with the hook once through. It makes the workspace (M0's first item) and leaves M0–M5 to finish what it stands in for.
+
+| Built for real | A placeholder, marked as one | Left out |
+|---|---|---|
+| The workspace; layers, named streams, the tick, commands and replay; the guards and the originality test | **The island**: laid down cheaply in SPEC 5.2's order (seafloor, flows and ash, the crater, the reef, sand and soil, a tube and a sea cave), drawn as SPEC 19.1 says. No water, heat, or ore in the sim; M1 replaces it | Saves; sound; the morning; the bot, goldens, pins, the dev panel |
+| The whole cutaway in the window; zoom, scroll, follow; the top strip; the sky by the hour; lit rooms | **The starting base** (SPEC 6.8) placed by a simple rule, every fixture drawn and named; only the workbench, the console, the rat rack, the holding pen, and the bed do anything | Digging, power, water, air, fire; specimens at work; splicing; the world; heroes |
+| The scientist: walking by keys and by click, ladders, no jumping, falls; pause and the three speeds; the day's clock and the night asleep | **The deal**: SPEC 10.3's rule over only the principles and modifiers the early look can enact and show; **one form**, the ray; **flaws** from the few that need nothing unbuilt | Carried devices used from the hand; every other form; effects on cells |
+| The fever at the workbench; a trial at the console with the eye and the scale; the notebook with Method, component and device pages, tallies, guesses, and ink by SPEC 11.5 | **A test gone wrong**: only the subject that outgrows the chamber and breaks out; it wanders. **The grant application**: applicant, reference number, the stamp, and comments from a short table | Harm to the scientist, fights, death, endings |
+
+Scenes (`/?scene=`) and a screenshot tour come with it, as SPEC 18.10 asks of every feature.
+
 ## 20.1 Phase 1: the island laboratory
 
 | | Name | Done when | SPEC |

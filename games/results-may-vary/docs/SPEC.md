@@ -31,7 +31,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 19 | [spec/19-presentation.md](spec/19-presentation.md) | The look, the screen, controls, the voice, **the in-world things (19.5)**, sound | Drawing, UI, text, sound, designing any screen |
 | 20 | [spec/20-milestones.md](spec/20-milestones.md) | Phase 1 (M0–M5) and what "done" means, phase 2 frames, **how work is tracked (20.3)** | Planning |
 | 21 | [spec/21-decisions.md](spec/21-decisions.md); parts [frame](spec/21-decisions-frame.md), [systems](spec/21-decisions-systems.md), [founding](spec/21-decisions-founding.md) | Every decision, dated, newest first, each marked the user's or provisional; the premise as the origin | Checking why something is the way it is |
-| 22 | [spec/22-questions.md](spec/22-questions.md); parts [science](spec/22-questions-science.md), [world](spec/22-questions-world.md) | Every provisional call, with the option taken for now | Raising a question (the next is number 62) or answering one |
+| 22 | [spec/22-questions.md](spec/22-questions.md); parts [science](spec/22-questions-science.md), [world](spec/22-questions-world.md) | Every provisional call, with the option taken for now | Raising a question (the next is number 65) or answering one |
 
 ## Numbers
 

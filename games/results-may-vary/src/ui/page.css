@@ -1,0 +1,110 @@
+/* The page (SPEC 19.2): the cutaway filling the window under a thin top strip, the papers over it. System font
+   stacks only. The strip's look and everything in it is the scientist's to build. */
+
+:root {
+  --strip: 26px;
+  --typewriter: 'Courier New', Courier, ui-monospace, monospace;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #14161a;
+  color: #e8e2d2;
+  font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+#app > canvas.view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+#app > .strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--strip);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  background: #1d1f24;
+  border-bottom: 1px solid #3a3d44;
+  font: 13px var(--typewriter);
+  z-index: 2;
+}
+
+/* The wall clock's readings (ui/strip.ts): the day, the time, the speed or Paused. */
+#app > .strip .day,
+#app > .strip .time {
+  letter-spacing: 0.04em;
+}
+
+#app > .strip .time {
+  min-width: 5ch;
+}
+
+#app > .strip .pace {
+  color: #b9b29f;
+}
+
+#app > .strip .pace.paused {
+  color: #e8e2d2;
+  border: 1px solid #8c857a;
+  padding: 0 6px;
+}
+
+/* The name of what the pointer is over (ui/hover.ts): a typed slip beside the pointer. */
+#app > .hover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 2px 6px;
+  background: rgba(236, 228, 206, 0.94);
+  color: #2a2418;
+  font: 12px var(--typewriter);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 1px 1px 3px rgba(0, 0, 0, 0.35);
+  z-index: 2;
+}
+
+#app > .hover[hidden] {
+  display: none;
+}
+
+#app > .strip .notice {
+  margin-left: auto;
+  font: 11px var(--typewriter);
+  color: #c9785a;
+  border: 1px solid #c9785a;
+  padding: 1px 6px;
+  transform: rotate(-1.5deg);
+}
+
+#app > .papers {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--strip);
+  bottom: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+#app > .papers > * {
+  pointer-events: auto;
+}

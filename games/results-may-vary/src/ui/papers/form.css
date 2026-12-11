@@ -1,0 +1,260 @@
+/* The grant application (ui/form.ts, SPEC 4.4): a typed form on a desk blotter, returned stamped with the
+   reviewers' comments beside it. System font stacks only. */
+
+#app > .blotter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--strip);
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, 0.06), transparent 70%),
+    repeating-linear-gradient(37deg, rgba(0, 0, 0, 0.05) 0 2px, transparent 2px 5px),
+    #23402f;
+  box-shadow: inset 0 0 0 18px #3a2a1c, inset 0 0 0 20px #1a120b, inset 0 0 60px rgba(0, 0, 0, 0.55);
+}
+
+.rf-sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 520px;
+  min-height: 640px;
+  max-height: calc(100% - 40px);
+  overflow: auto;
+  padding: 34px 44px 28px;
+  background: linear-gradient(#f3ecd9, #ebe2c8);
+  color: #231d14;
+  font: 14px/1.45 var(--typewriter);
+  box-shadow: 0 1px 0 #fff inset, 3px 5px 14px rgba(0, 0, 0, 0.45);
+}
+
+.rf-sheet .edition {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  font: 9px var(--typewriter);
+  color: #6e6450;
+}
+
+.rf-sheet .academy {
+  text-align: center;
+  font: bold 15px var(--typewriter);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+
+.rf-sheet .committee {
+  text-align: center;
+  font-size: 12px;
+  border-bottom: 2px solid #231d14;
+  padding-bottom: 8px;
+}
+
+.rf-sheet h1 {
+  font: bold 19px var(--typewriter);
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 18px 0 10px;
+}
+
+.rf-sheet .instructions,
+.rf-sheet .small {
+  font-size: 11px;
+  color: #4e4534;
+}
+
+.rf-sheet .field {
+  display: block;
+  margin: 22px 0;
+}
+
+.rf-sheet .field .label {
+  font-weight: bold;
+}
+
+.rf-sheet input.line,
+.rf-sheet .typed-in {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 4px 0 2px;
+  padding: 3px 4px;
+  border: none;
+  border-bottom: 1px solid #231d14;
+  background: rgba(255, 255, 255, 0.25);
+  font: 17px var(--typewriter);
+  color: #14110c;
+  outline: none;
+}
+
+.rf-sheet input.line:focus {
+  background: rgba(255, 250, 225, 0.8);
+}
+
+.rf-foot {
+  margin: 44px 0 16px;
+  width: 280px;
+}
+
+.rf-foot .sig-line {
+  height: 48px;
+  border-bottom: 1px solid #231d14;
+  display: flex;
+  align-items: flex-end;
+}
+
+.rf-foot .sig-label {
+  font-size: 11px;
+  color: #4e4534;
+}
+
+.rf-sheet button {
+  font: bold 14px var(--typewriter);
+  color: #231d14;
+  background: #e3d8b8;
+  border: 1px solid #231d14;
+  padding: 5px 14px;
+  cursor: pointer;
+}
+
+.rf-sheet button:hover {
+  background: #f6eed6;
+}
+
+.rf-foot .submit {
+  margin-bottom: 6px;
+}
+
+.signature {
+  font: 26px/1 'Snell Roundhand', 'Bradley Hand', 'Segoe Script', 'Ink Free', cursive;
+  color: #1d2a6b;
+  padding: 0 0 4px 6px;
+}
+
+.signature.scrawl {
+  width: 230px;
+  height: 44px;
+}
+
+.signature.scrawl path {
+  fill: none;
+  stroke: #1d2a6b;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: rf-sign 0.9s ease-in-out forwards;
+}
+
+@keyframes rf-sign {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Returned: the stamped form, and the comments laid over its right edge. */
+.rf-pair {
+  display: flex;
+  align-items: flex-start;
+  max-height: 100%;
+}
+
+.rf-sheet.returned {
+  transform: rotate(-1.5deg);
+}
+
+.rf-sheet.comments {
+  min-height: 0;
+  width: 540px;
+  margin-left: -40px;
+  margin-top: 30px;
+  transform: rotate(1deg);
+  background: linear-gradient(#f6f1e2, #ede5cf);
+}
+
+.rf-sheet.comments h2 {
+  font: bold 16px var(--typewriter);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 0 0 4px;
+}
+
+.review h3 {
+  font: bold 13px var(--typewriter);
+  margin: 16px 0 2px;
+  text-decoration: underline;
+}
+
+.review p {
+  margin: 2px 0;
+}
+
+.review .signed {
+  font-size: 12px;
+  text-align: right;
+  font-style: italic;
+}
+
+.rf-sheet .decision {
+  margin-top: 18px;
+  font-weight: bold;
+}
+
+.rf-sheet .acts {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 18px;
+}
+
+.rf-sheet .acts .proceed {
+  background: #2c2619;
+  color: #f3ecd9;
+}
+
+.rf-sheet .acts .proceed:hover {
+  background: #4a3f28;
+}
+
+.stamp {
+  position: absolute;
+  left: 110px;
+  top: 480px;
+  padding: 6px 18px 4px;
+  border: 5px double #b3221c;
+  border-radius: 6px;
+  color: #b3221c;
+  text-align: center;
+  transform: rotate(-17deg);
+  opacity: 0.86;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  animation: rf-stamp 0.25s ease-out;
+}
+
+.stamp-word {
+  font: 900 46px/1 Impact, 'Arial Black', 'Helvetica Neue', sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.stamp-date {
+  font: bold 13px var(--typewriter);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  border-top: 2px solid #b3221c;
+  margin-top: 3px;
+  padding-top: 2px;
+}
+
+@keyframes rf-stamp {
+  from {
+    transform: rotate(-17deg) scale(1.6);
+    opacity: 0;
+  }
+}

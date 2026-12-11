@@ -1,0 +1,23 @@
+{
+  "name": "@html-games/core",
+  "description": "What every game's core needs: seeded named random streams, integer maths, the state hash, the frame loop, key and pointer input, a namespaced store, and the determinism guard for a game's tests.",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./platform": "./src/platform/index.ts",
+    "./guard": "./src/guard/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  },
+  "license": "UNLICENSED"
+}

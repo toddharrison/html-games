@@ -1,0 +1,236 @@
+// The lab notebook, a bound book (SPEC 11.4): open at one spread, its pages listed on tabs down the fore-edge and
+// turned at the corners. Method (inked from the start: the ray, the dose, steps, the rule for ink, and the theory,
+// every principle and modifier that might be, ticked when inked here); a page for each kind of component met (its
+// look, hum, smell, role, how many held, its tallies in pencil strokes, the player's pencilled guess in the margin,
+// and once established its name and per-step effect in ink, a wrong guess struck through and left); a page for each
+// device (its blueprint in the fever's hand, a line legible once its part is inked; its trials; flaws seen).
+//
+// The fever's hand is drawn: an uninked line puts only a scribble in the page, no words. A line seen turning
+// legible for the first time resolves from its scribble into letters.
+
+import { MODIFIER_IDS } from '../../content/modifiers.ts';
+import { PRINCIPLE_IDS, PRINCIPLES } from '../../content/principles.ts';
+import { say } from '../../content/text/index.ts';
+import type { Known } from '../../sim/hook/types.ts';
+import { el, scribble, swatch, tallyStrokes } from './draw.ts';
+import type { Sheet } from './index.ts';
+import { deviceView, guessOf, kindView, lawWord, lineSeed, lookWord, pageNames, pencil, theory, willLines } from './pages.ts';
+
+/** The page open, and whether the margin's list of guesses is out. */
+let page = 'method';
+let picking = false;
+/** Blueprint lines already seen legible (by seed): a line resolves from its scribble only the first time. */
+const seenLegible: string[] = [];
+
+/**
+ * The page's frame held still (`?still=1`, the tour's screenshots): a legible line shows legible at once. Read from
+ * the address, because `window.rmv.still` doesn't reach the papers (PaperContext has no still).
+ */
+function heldStill(): boolean {
+  return new URLSearchParams(window.location.search).get('still') === '1';
+}
+
+function tab(name: string): string {
+  if (name === 'method') return say('papers.book.method');
+  if (name.startsWith('kind:')) return lookWord(name.slice(5));
+  return say('papers.book.device', { n: name.slice(7) });
+}
+
+function turn(to: string, redraw: () => void): void {
+  page = to;
+  picking = false;
+  redraw();
+}
+
+function methodSpread(known: Known, left: HTMLElement, right: HTMLElement): void {
+  el('h2', 'ink', left, say('papers.book.method'));
+  for (const k of ['ray', 'dose', 'steps', 'established'] as const) {
+    const p = el('p', 'ink', left);
+    el('strong', '', p, `${say(`papers.book.${k}`)} `);
+    p.append(say(`papers.book.${k}Rule`));
+  }
+  const t = theory(known);
+  el('h2', 'ink', right, say('papers.book.theory'));
+  const cols = el('div', 'theory', right);
+  const list = (parent: HTMLElement, items: { id: string; word: string; found: boolean }[]) => {
+    const ul = el('ul', 'ticks', parent);
+    for (const i of items) {
+      const li = el('li', i.found ? 'found' : '', ul, i.word);
+      li.dataset.law = i.id;
+    }
+  };
+  // Two columns: the principles of the body and the mind, then those of matter and the modifiers.
+  const pcol = el('div', '', cols);
+  const mcol = el('div', '', cols);
+  el('h3', 'ink', pcol, say('papers.book.principles'));
+  for (const g of t.principles) {
+    const col = g.group === 'matter' ? mcol : pcol;
+    el('h4', 'ink', col, say(`papers.book.group.${g.group}`));
+    list(col, g.items);
+  }
+  el('h3', 'ink', mcol, say('papers.book.modifiers'));
+  list(mcol, t.modifiers);
+}
+
+function kindSpread(known: Known, run: string, kind: string, stock: { kind: string; n: number }[], left: HTMLElement, right: HTMLElement, redraw: () => void): void {
+  const v = kindView(known, stock, kind, guessOf(run, kind));
+  if (!v) return;
+  const head = el('div', 'kind-head', left);
+  head.appendChild(swatch(kind));
+  el('h2', 'ink look', head, v.look);
+  el('p', 'ink', left, v.describe);
+  el('p', 'ink', left, `${v.roleWord}. ${say('papers.book.held', { n: v.held })}`);
+  el('p', 'ink small', left, say('papers.book.met', { when: v.met }));
+  el('h3', 'ink', left, say('papers.book.seen'));
+  if (!v.rows.length) el('p', 'pencil', left, say('papers.book.nothingSeen'));
+  const rows = el('div', 'tallies', left);
+  for (const r of v.rows) {
+    const row = el('div', 'tally-row pencil', rows);
+    el('span', 'sign', row, r.label);
+    for (const m of r.marks) {
+      const mk = el('span', 'mark', row);
+      el('span', 'who', mk, m.label);
+      mk.appendChild(tallyStrokes(m.groups));
+    }
+  }
+
+  // The margin: the player's guess, pencilled; and the ink, once established.
+  const margin = el('div', 'margin', right);
+  margin.dataset.click = 'margin';
+  if (v.guess) {
+    const g = el('button', `pencil guess${v.guess.struck ? ' struck' : ''}`, margin, say('papers.book.guess', { word: v.guess.word }));
+    g.type = 'button';
+    g.dataset.act = 'rub';
+    g.disabled = v.ink !== null;
+    g.addEventListener('click', () => {
+      pencil(run, kind, null);
+      redraw();
+    });
+  } else if (!v.ink) {
+    const open = el('button', 'pencil faint', margin, say('papers.book.margin'));
+    open.type = 'button';
+    open.dataset.act = 'guess';
+    open.addEventListener('click', () => {
+      picking = !picking;
+      redraw();
+    });
+    if (picking) {
+      const ids: readonly string[] = v.role === 'core' ? PRINCIPLE_IDS : MODIFIER_IDS;
+      const pick = el('div', 'picker', margin);
+      for (const id of ids) {
+        const b = el('button', 'pencil', pick, lawWord(id));
+        b.type = 'button';
+        b.dataset.law = id;
+        if (v.role === 'core') b.dataset.group = PRINCIPLES[id as keyof typeof PRINCIPLES].group;
+        b.addEventListener('click', () => {
+          pencil(run, kind, id);
+          picking = false;
+          redraw();
+        });
+      }
+    }
+  }
+  if (v.ink) {
+    const ink = el('div', 'inked', right);
+    el('div', 'ink small', ink, say('papers.book.inked'));
+    el('div', 'ink word', ink, v.ink.word);
+    el('p', 'ink', ink, v.ink.effect);
+  }
+}
+
+function deviceSpread(known: Known, run: string, n: number, broken: boolean, left: HTMLElement, right: HTMLElement): void {
+  const v = deviceView(known, run, n);
+  if (!v) return;
+  el('h2', 'ink', left, say('papers.book.device', { n }));
+  el('p', 'ink', left, say('papers.book.builtFrom', { parts: v.parts.join(say('papers.book.and')) }));
+  if (broken) el('p', 'ink', left, say('hook.flaw.burnout'));
+  el('h3', 'ink', left, say('papers.book.blueprint'));
+  const bp = el('div', 'blueprint', left);
+  v.lines.forEach((l, i) => {
+    const line = el('div', 'bp-line', bp);
+    line.dataset.line = String(i);
+    if (!l.legible) {
+      line.classList.add('illegible');
+      line.appendChild(scribble(l.seed));
+      return;
+    }
+    line.classList.add('legible');
+    const seed = lineSeed(run, n, i);
+    if (!seenLegible.includes(seed) && !heldStill()) {
+      // Seen legible for the first time: the scrawl resolves into the letters (not in a still frame: no fade).
+      seenLegible.push(seed);
+      line.classList.add('resolving');
+      const ghost = scribble(seed);
+      ghost.classList.add('ghost');
+      line.appendChild(ghost);
+    }
+    el('span', 'hand', line, l.text);
+  });
+  if (v.will) {
+    el('h3', 'ink', left, say('papers.book.will'));
+    for (const w of willLines(v.will)) el('p', 'ink', left, w);
+  }
+  el('h3', 'ink', right, say('papers.book.trials'));
+  if (!v.trials.length) el('p', 'ink', right, say('papers.book.noTrials'));
+  for (const t of v.trials) el('p', 'ink trial-line', right, t);
+  el('h3', 'ink', right, say('papers.book.flaws'));
+  if (!v.flaws.length) el('p', 'ink', right, say('papers.book.noFlaws'));
+  for (const f of v.flaws) {
+    const row = el('div', 'tally-row pencil', right);
+    el('span', 'sign', row, f.label);
+    row.appendChild(tallyStrokes(f.groups));
+  }
+}
+
+export const NOTEBOOK: Sheet = {
+  turnTo(to) {
+    page = to;
+    picking = false;
+  },
+
+  sig(ctx) {
+    const s = ctx.state();
+    const guesses = s.known.kinds.map((k) => guessOf(s.setup.seed, k.kind));
+    return JSON.stringify([page, picking, s.known, s.hook.stock, s.hook.devices.map((d) => d.where), guesses]);
+  },
+
+  draw(ctx, root, redraw) {
+    const s = ctx.state();
+    const run = s.setup.seed;
+    const names = pageNames(s.known);
+    if (!names.includes(page)) page = 'method';
+    const at = names.indexOf(page);
+
+    const book = el('div', 'book', root);
+    const spread = el('div', 'spread', book);
+    spread.dataset.page = page;
+    const left = el('div', 'page left', spread);
+    const right = el('div', 'page right', spread);
+    if (page === 'method') methodSpread(s.known, left, right);
+    else if (page.startsWith('kind:')) kindSpread(s.known, run, page.slice(5), s.hook.stock, left, right, redraw);
+    else {
+      const n = Number(page.slice(7));
+      deviceSpread(s.known, run, n, s.hook.devices.find((d) => d.n === n)?.where === 'broken', left, right);
+    }
+
+    // Turning: the corners, and the tabs down the fore-edge.
+    const corner = (cls: string, to: number, label: string) => {
+      const b = el('button', `corner ${cls}`, book);
+      b.type = 'button';
+      b.dataset.act = cls;
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.disabled = to < 0 || to >= names.length;
+      b.addEventListener('click', () => turn(names[to]!, redraw));
+    };
+    corner('prev', at - 1, say('papers.book.prev'));
+    corner('next', at + 1, say('papers.book.next'));
+    const tabs = el('div', 'tabs', book);
+    for (const name of names) {
+      const t = el('button', `tab${name === page ? ' on' : ''}`, tabs, tab(name));
+      t.type = 'button';
+      t.dataset.page = name;
+      t.addEventListener('click', () => turn(name, redraw));
+    }
+  },
+};

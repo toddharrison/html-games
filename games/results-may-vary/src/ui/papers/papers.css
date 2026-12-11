@@ -1,0 +1,603 @@
+/* The papers over the cutaway (ui/papers/, SPEC 19.5): the workbench's sheet, the console's clipboard, the lab
+   notebook. Things on a desk, not panels: paper, a clipboard's board and clip, a bound book. System font stacks
+   stand in for the typewriter, the scientist's hand, and pencil. */
+
+#app > .papers {
+  --hand: 'Bradley Hand', 'Segoe Print', 'Ink Free', 'Noteworthy', cursive;
+  --pencil: 'Noteworthy', 'Segoe Print', 'Ink Free', 'Bradley Hand', cursive;
+  --ink: #1c2660;
+  --lead: #5d5d5d;
+}
+
+.paper {
+  position: absolute;
+  box-sizing: border-box;
+  color: #231d14;
+  cursor: grab;
+  user-select: none;
+}
+
+.paper.held {
+  cursor: grabbing;
+}
+
+.paper button {
+  cursor: pointer;
+}
+
+.paper button:disabled {
+  cursor: default;
+}
+
+.paper h2,
+.paper h3,
+.paper h4,
+.paper p {
+  margin: 0;
+}
+
+.paper .typed,
+.paper .note {
+  font-family: var(--typewriter);
+}
+
+.paper .note {
+  font-size: 11px;
+  color: #5b5240;
+}
+
+.paper .notice {
+  font: 12px var(--typewriter);
+  color: #8c2a1c;
+  border: 1px solid #8c2a1c;
+  padding: 2px 6px;
+  margin: 6px 0;
+  transform: rotate(-0.6deg);
+}
+
+.paper .pencil {
+  font-family: var(--pencil);
+  color: var(--lead);
+}
+
+.paper .ink,
+.paper .hand {
+  font-family: var(--hand);
+  color: var(--ink);
+}
+
+/* Typed sheets: the workbench's paper and the console's clipboard. */
+.paper-workbench,
+.paper-console {
+  width: 450px;
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  padding: 18px 22px 20px;
+  font: 13px/1.4 var(--typewriter);
+  box-shadow: 3px 5px 14px rgba(0, 0, 0, 0.5);
+}
+
+.paper-workbench {
+  background:
+    repeating-linear-gradient(transparent 0 21px, rgba(60, 90, 140, 0.12) 21px 22px),
+    linear-gradient(#f2ecda, #e9e0c6);
+  transform: rotate(0.6deg);
+}
+
+.paper-console {
+  width: 380px;
+  padding-top: 40px;
+  background: #f4efe0;
+  border: 12px solid #7b5a37;
+  border-top-width: 26px;
+  border-radius: 6px;
+  outline: 1px solid #4b3520;
+  transform: rotate(-0.5deg);
+}
+
+.paper-console .clip {
+  position: absolute;
+  top: -24px;
+  left: 50%;
+  width: 120px;
+  height: 34px;
+  margin-left: -60px;
+  border-radius: 6px 6px 3px 3px;
+  background: linear-gradient(#d6d8da, #8f9396);
+  border: 1px solid #55595c;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.4);
+}
+
+.paper-workbench h2,
+.paper-console h2 {
+  font: bold 16px var(--typewriter);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  border-bottom: 2px solid #231d14;
+  padding-bottom: 3px;
+  margin-bottom: 4px;
+}
+
+.paper-workbench h3,
+.paper-console h3 {
+  font: bold 13px var(--typewriter);
+  text-transform: uppercase;
+  margin: 10px 0 2px;
+}
+
+.paper-workbench h4 {
+  font: bold 12px var(--typewriter);
+  margin: 6px 0 2px;
+}
+
+.paper-workbench button,
+.paper-console button {
+  font: 12px var(--typewriter);
+  color: #231d14;
+  background: #e5dcc0;
+  border: 1px solid #4b4130;
+  border-radius: 2px;
+  padding: 2px 8px;
+  margin: 3px 4px 0 0;
+}
+
+.paper-workbench button:hover:not(:disabled),
+.paper-console button:hover:not(:disabled) {
+  background: #fbf4dc;
+}
+
+.paper-workbench button:disabled,
+.paper-console button:disabled {
+  color: #9a9180;
+  border-color: #b8ae98;
+  background: transparent;
+}
+
+.paper-workbench button.on {
+  background: #2c2619;
+  color: #f2ecda;
+}
+
+.stock {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stock-row {
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  gap: 0 8px;
+  align-items: center;
+  padding: 2px 0;
+  border-bottom: 1px dotted #b3a888;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.stock-row .acts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.stock-row .acts button {
+  margin: 1px 0;
+}
+
+.stock-row .in-plan {
+  font: bold 11px var(--typewriter);
+  margin-right: 4px;
+}
+
+.plan {
+  padding: 4px 0;
+}
+
+.predict {
+  margin: 2px 0 6px 8px;
+  padding-left: 8px;
+  border-left: 2px solid #c9bd9b;
+}
+
+.predict .ink,
+.predict .hand {
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.predict .guess {
+  font-size: 14px;
+}
+
+.bench .lying {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px dotted #b3a888;
+}
+
+.progress {
+  height: 6px;
+  margin: 3px 0;
+  border: 1px solid #4b4130;
+}
+
+.progress > div {
+  height: 100%;
+  background: #4b4130;
+}
+
+.paper-console .row {
+  padding: 2px 0;
+}
+
+.paper-console .loads {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 2px;
+  margin-top: 2px;
+}
+
+.paper-console .loads .label {
+  font-size: 11px;
+  margin-right: 6px;
+  min-width: 9ch;
+}
+
+/* The dose dial: three positions on a bakelite knob's scale; the set one raised, marked, and named. */
+.dial {
+  display: flex;
+  gap: 8px;
+}
+
+.dial button {
+  width: 46px;
+  height: 40px;
+  border-radius: 50%;
+  font: bold 15px var(--typewriter);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.dial button.on,
+.dial button.on:disabled {
+  background: #3a2a1c;
+  color: #f4efe0;
+  border: 2px solid #1a120b;
+}
+
+.dial button .set {
+  font: 9px var(--typewriter);
+  text-transform: uppercase;
+}
+
+.paper-console .trial {
+  margin-top: 10px;
+}
+
+.paper-console .record {
+  border-top: 1px solid #b3a888;
+  padding-top: 4px;
+}
+
+.paper-console .record .line {
+  margin: 3px 0;
+}
+
+/* The notebook: a bound book open on the desk, two pages and a spine, tabs on the fore-edge. */
+.paper-notebook {
+  width: 940px;
+  height: 600px;
+  max-height: calc(100% - 16px);
+}
+
+.book {
+  position: relative;
+  height: 100%;
+  margin-right: 110px;
+  padding: 10px;
+  box-sizing: border-box;
+  background: #3a2c22;
+  border-radius: 6px;
+  box-shadow: 4px 8px 20px rgba(0, 0, 0, 0.6);
+}
+
+.book .spread {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 100%;
+}
+
+.book .page {
+  position: relative;
+  overflow: auto;
+  padding: 22px 26px 26px 44px;
+  background:
+    linear-gradient(90deg, transparent 32px, rgba(190, 60, 50, 0.45) 32px 33px, transparent 33px),
+    repeating-linear-gradient(transparent 0 23px, rgba(70, 110, 170, 0.22) 23px 24px),
+    #f5f0e1;
+  font: 15px/24px var(--hand);
+  color: var(--ink);
+}
+
+.book .page.left {
+  border-radius: 3px 0 0 3px;
+  box-shadow: inset -16px 0 18px -12px rgba(0, 0, 0, 0.35);
+}
+
+.book .page.right {
+  border-radius: 0 3px 3px 0;
+  box-shadow: inset 16px 0 18px -12px rgba(0, 0, 0, 0.35);
+}
+
+.book h2 {
+  font: bold 22px/32px var(--hand);
+  margin: 0 0 4px;
+}
+
+.book h3 {
+  font: bold 16px/24px var(--hand);
+  margin: 10px 0 0;
+  text-decoration: underline;
+}
+
+.book h4 {
+  font: 14px/24px var(--hand);
+  margin: 4px 0 0;
+  font-style: italic;
+}
+
+.book .page p {
+  margin: 0 0 6px;
+  line-height: 20px;
+  font-size: 14px;
+}
+
+.book .small {
+  font-size: 12px;
+}
+
+.book .theory {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+}
+
+.book .ticks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Each might-be with its box; found here, ticked in the box and underlined. */
+.book .ticks li::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border: 1px solid var(--ink);
+  vertical-align: -1px;
+}
+
+.book .ticks li.found {
+  font-weight: bold;
+  text-decoration: underline;
+}
+
+.book .ticks li.found::before {
+  content: '✓';
+  font: bold 13px/9px sans-serif;
+  text-align: center;
+}
+
+.book .kind-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.book .look::first-letter {
+  text-transform: uppercase;
+}
+
+.book .tally-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  font-size: 15px;
+  line-height: 24px;
+}
+
+.book .tally-row .sign::after {
+  content: ':';
+}
+
+.book .tally-row .mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tally path {
+  stroke: var(--lead);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  fill: none;
+}
+
+/* The margin: a guess in pencil (click to rub it out), or the faint word to pencil one; the list of what might be. */
+.book .margin {
+  min-height: 48px;
+  margin-bottom: 10px;
+  border-bottom: 1px dashed rgba(93, 93, 93, 0.5);
+}
+
+.book .margin button {
+  font: 18px/24px var(--pencil);
+  color: var(--lead);
+  background: none;
+  border: none;
+  padding: 0 2px;
+}
+
+.book .margin button.faint {
+  font-size: 14px;
+  opacity: 0.55;
+  font-style: italic;
+}
+
+.book .margin button:hover:not(:disabled) {
+  text-decoration: underline dotted;
+}
+
+.book .margin .guess {
+  font-size: 22px;
+}
+
+.book .margin .guess.struck {
+  text-decoration: line-through;
+  text-decoration-color: var(--ink);
+  text-decoration-thickness: 2px;
+}
+
+.book .picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+
+.book .picker button {
+  font-size: 15px;
+}
+
+.book .inked .word {
+  font: bold 34px/44px var(--hand);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* The blueprint: the fever's hand. Illegible lines are a drawn scrawl; legible ones are written. */
+.book .blueprint {
+  margin: 2px 0 8px;
+}
+
+.book .bp-line {
+  position: relative;
+  min-height: 24px;
+}
+
+.scribble path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.book .bp-line .hand {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.book .bp-line.resolving .hand {
+  animation: bp-letters 1.6s ease-in both;
+}
+
+.book .bp-line .ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  animation: bp-scrawl 1.6s ease-out forwards;
+}
+
+@keyframes bp-letters {
+  0%,
+  35% {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  100% {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@keyframes bp-scrawl {
+  0% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.2;
+    filter: blur(1.5px);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.book .trial-line {
+  font-size: 13px;
+}
+
+/* Turning: corners at the page's foot, tabs on the fore-edge. */
+.book .corner {
+  position: absolute;
+  bottom: 12px;
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: linear-gradient(135deg, transparent 50%, #d9d0b8 50%);
+}
+
+.book .corner.prev {
+  left: 12px;
+  background: linear-gradient(225deg, transparent 50%, #d9d0b8 50%);
+}
+
+.book .corner.next {
+  right: 12px;
+}
+
+.book .corner:disabled {
+  visibility: hidden;
+}
+
+.book .tabs {
+  position: absolute;
+  top: 18px;
+  left: 100%;
+  width: 118px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.book .tab {
+  text-align: left;
+  font: 12px/1.2 var(--hand);
+  color: var(--ink);
+  background: #e4dcc6;
+  border: 1px solid #9c8f70;
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+  padding: 3px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.book .tab.on {
+  background: #f5f0e1;
+  font-weight: bold;
+  margin-left: -6px;
+  padding-left: 12px;
+}

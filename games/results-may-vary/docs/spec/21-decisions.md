@@ -1,12 +1,27 @@
 # 21. Decisions
 
-Newest block first. Each row: what was decided, whose call it is, where it lives, and the question that holds it while it is provisional. **The user's** marks only the user's own calls: the premise (the origin) and the four calls of 2026-12-09. Everything else is **provisional** until the user rules: the director's (the design core and the rulings), the lead's (the shared terms), and a writer's (a section's own calls). Every row is dated 2026-12-09.
+Newest block first. Each row: what was decided, whose call it is, where it lives, and the question that holds it while it is provisional. **The user's** marks only the user's own calls: the premise (the origin) and the four calls of 2026-12-09. Everything else is **provisional** until the user rules: the director's (the design core and the rulings), the lead's (the shared terms), and a writer's (a section's own calls). Every row is dated 2026-12-09 unless its block says otherwise.
 
 The blocks, newest first:
-1. This file: the director's read, the closing pass, then the director's rulings on the sections.
+1. This file: the early look (2026-12-11), then the director's read, the closing pass, and the director's rulings on the sections.
 2. [21-decisions-frame.md](21-decisions-frame.md): the section writers' calls, SPEC 1–8.
 3. [21-decisions-systems.md](21-decisions-systems.md): the section writers' calls, SPEC 9–19.
 4. [21-decisions-founding.md](21-decisions-founding.md): the lead's shared terms, the design core, the user's four calls, and the origin (the premise, quoted whole).
+
+## 2026-12-11: the early look (an MVP ahead of M0)
+
+The user asked for an MVP to look at early: only what it needs, the visual first, placeholders for what comes later, and shared libraries for what every game needs. The cut is SPEC 20.0. These rows are dated 2026-12-11.
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| **An early look is built before M0**: the whole cutaway on screen, the starting base fitted, the scientist driven, and the hook once through (build, test, write down), with placeholders marked as such | The user's ask; the cut is the director's (provisional) | 20.0 | Q62 |
+| **The early look starts in the starting base on a placeholder island**, not the bench lab: the cutaway is the user's own call and the thing most worth seeing first. The placeholder lays the island down in the order SPEC 5.2 does, cheaply, and is replaced by the geology at M1 | Director (provisional) | 20.0, 5.2, 18.10 | Q56, Q62 |
+| **Until a principle's systems exist it is left out of the deal**: the early look deals only principles it can enact on a body and whose sign the eye or the scale reads, one form (the ray), and flaws that need nothing unbuilt | Director (provisional) | 20.0, 10.3 | Q62 |
+| **The cutaway stays Canvas 2D, with no game framework, for now.** Phaser was weighed and passed over: its use here would be WebGL (shader lighting, particles, hundreds of bodies), not its game features. Looked at again at M1, on the frame time measured with water, fire, and smoke across the whole island (SPEC 18.11) | **The user's** | 18.1, 18.11 | — |
+| **The cross-section stays 192 × 108 cells for now.** More cells were weighed (finer cells, or a bigger island) and passed over for the early look: a cell is the game's metre, and every size, span, and rate is written in it. A staircase look is first a matter for the drawing (sub-cell contours on natural surfaces). The size is looked at again at M1 | **The user's**, for now | 5.1 | Q13 |
+| **M1's geology makes two kinds of flow**: fluid flows that run far and leave tubes with no clinker, and thick flows that leave clinker and no tube, as on a real volcano. A note in SPEC 5.2 until M1 builds it; the early look's placeholder island is not changed for it | **The user's** | 5.2, 5.3 | — |
+| **The magma body is not an oval**: it is intruded up a feeder as stacked, merged sheets, with an uneven roof, sunk roof blocks, and a rind, and the vent and dikes leave from its roof's highs. The early look's placeholder island draws it so too | **The user's** (that it is not an oval); the process is the director's (provisional) | 5.1, 5.2 | Q13 |
+| **What the games share is a package, imported, not copied**: the deterministic core, the frame loop, input, and storage this game needs come from a shared package made from Deadhead's and Snowline's; SPEC 18.12's "copied" column moves there. The other games are not moved onto it in this build | The user's ask; the shape is the director's (provisional) | 18.1, 18.12 | Q63 |
 
 ## 2026-12-09: the director's read (the whole spec read against itself)
 

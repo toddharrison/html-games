@@ -1,0 +1,27 @@
+{
+  "name": "results-may-vary",
+  "title": "Results May Vary",
+  "description": "In development: a roguelike about a scientist the academy threw out, working under an island seen in cutaway. Build devices nobody can explain, try them on a subject, and write down what happened.",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "tour": "node scripts/tour.mjs"
+  },
+  "devDependencies": {
+    "@html-games/core": "*",
+    "@html-games/sound": "*",
+    "@types/node": "^26.6.6",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  },
+  "license": "UNLICENSED"
+}

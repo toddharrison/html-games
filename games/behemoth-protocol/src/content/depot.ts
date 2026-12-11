@@ -101,8 +101,9 @@ export const DEPOT_MODULES: Record<ModuleId, DepotModule> = {
   auxGenerator: { price: 90, weight: 1.5 },
   droneBay: { price: 150, weight: 1.5, loadPrice: 25 },
   sentinelBay: { price: 170, weight: 1.5, loadPrice: 25 },
-  // A rearm replaces lost hunters and refills the magazines together: the base, 25 a drone, 3 a magazine.
-  hunterBay: { price: 190, weight: 1.5, loadPrice: 25, roundPrice: 3 },
+  // A rearm replaces lost hunters and refills the magazines together: the base, 25 a drone, and 30 for
+  // a whole store of 40 magazines (3 a magazine when the store was 10, until Dec 10, 2026).
+  hunterBay: { price: 190, weight: 1.5, loadPrice: 25, roundPrice: 0.75 },
   // The next rocket is 60 with the rearm's base.
   bfrCradle: { price: 260, weight: 1, gen: 2, roundPrice: 50 },
 };

@@ -74,6 +74,22 @@ describe('the Lance (SPEC §5.5)', () => {
     const load = loadOf(newRun(1, 'lance').behemoth);
     expect(load.mass / load.capacity).toBeGreaterThanOrEqual(0.85);
     expect(load.mass / load.capacity).toBeLessThanOrEqual(0.9);
+    expect(load).toMatchObject({ mass: 365, capacity: 415 });
+  });
+
+  it('has medium mounts at its shoulders, with an autocannon in each, and the arc projector in its casemate (Dec 10, 2026)', () => {
+    const sizes = Object.fromEntries(LANCE.hardpoints.map((h) => [h.id, h.size]));
+    expect(sizes).toEqual({ casemate: 'L', faceL: 'M', faceR: 'M', bowL: 'S', bowR: 'S', shoulderL: 'M', shoulderR: 'M', pd: 'S' });
+    expect(LANCE.loadout).toMatchObject({ casemate: 'arcProjector', shoulderL: 'autocannon', shoulderR: 'autocannon' });
+    const run = newRun(1, 'lance');
+    // A shoulder takes an M gun and no longer a small one; a bow is as it was.
+    expect(fits(run.behemoth, 'shoulderL', 'beamLaser')).toBe(true);
+    expect(fits(run.behemoth, 'shoulderR', 'pulseLaser')).toBe(false);
+    expect(fits(run.behemoth, 'bowL', 'pulseLaser')).toBe(true);
+    // The shoulders' autocannons fire with the left face's, on RMB; the casemate is the LMB gun.
+    const b = restoreBehemoth(run.behemoth, 0, 0);
+    const binding = (id: string) => b.hardpoints.find((h) => h.slot.id === id)!.binding;
+    expect([binding('casemate'), binding('faceL'), binding('shoulderL'), binding('shoulderR')]).toEqual(['lmb', 'rmb', 'rmb', 'rmb']);
   });
 });
 

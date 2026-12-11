@@ -91,7 +91,7 @@ Sound effects · Train sounds · Train sounds: second pass (whistle signals, the
 Music (proof of concept) · Music in battle · Music tempo follows the Behemoth's speed · Last stand music · Music for each biome · Music: second pass (instruments and form) · The battle orchestra as a band (the DAW plugin) · Out to a DAW and back (for a composer)
 
 ## [14. Hulls: the hull model](features/14-hulls.md)
-Hull model
+Hull model · Playtest notes of Dec 10: the Lance's shoulders, the cupola, a main gun a hull
 
 ## [14. Hulls: the art, by chassis](features/14-hull-art.md)
 Hull art by chassis

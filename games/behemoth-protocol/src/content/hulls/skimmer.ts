@@ -4,15 +4,17 @@ import { CLASS2, slot } from './class2';
 /**
  * The Skimmer (SPEC §5.5): a hull on a cushion of air inside four skirt sections, in place of tread
  * pods. Every figure is set against the Class II's, as §5.5 gives it: cruise and top ×1.35, minimum
- * ×1.3, capacity ×0.55, armor ×0.6. It skims deep water, ice, drifts, and dunes for nothing and sets
+ * ×1.3, capacity ×0.67, armor ×0.6. It skims deep water, ice, drifts, and dunes for nothing and sets
  * off no pressure mine (sim/collision.ts, sim/hazards.ts read `drive.kind`), and it can't crush:
  * everything bigger than the trivial class costs it a class more (`classAs`).
  */
 
 /** A skirt section: a quarter of the ring round the hull, hit on its own, exposed most to the arcs at its corner. */
 function skirt(id: string, name: string, exposure: Record<ArmorArc, number>, anchors: [number, number][]): DriveSetDef {
-  // Four sections carry 156 t between them (×0.557) and hold the Class II's 100 integrity between them.
-  return { id, name, hp: 25, capacity: 39, exposure, anchors: anchors.map(([x, y]) => ({ x, y })) };
+  // Four sections carry 188 t between them (×0.67) and hold the Class II's 100 integrity between them.
+  // 156 t (×0.557) until Dec 10, 2026, when the cupola and the ballistic launcher came and the rating
+  // rose to keep the starting loadout at the share of it that it was (SPEC §15 "Playtest notes (Dec 10)").
+  return { id, name, hp: 25, capacity: 47, exposure, anchors: anchors.map(([x, y]) => ({ x, y })) };
 }
 
 /** Fore left first: the first set's id is always `treads` (the core component). */
@@ -54,9 +56,13 @@ export const SKIMMER: ChassisDef = {
   // The magazine sits under the spine rack, between the turret ring and the reactor.
   magazine: { hp: 40, neighbors: { spine: 1.5, turret: 1, reactor: 1, fireControl: 1, treads: 1.5 } },
   armor: { frontLeft: 48, frontRight: 48, rear: 36, left: 48, right: 48 },
-  // One turret, a spine rack, a small mount on each flank, point defense (SPEC §5.5).
+  // One turret with a cupola on its roof, a spine rack, a small mount on each flank, point defense (SPEC §5.5).
   hardpoints: [
     slot('turret', 'Turret', 'L', 'turret', 60, { frontLeft: 2, frontRight: 2, left: 1.5, right: 1.5, rear: 1 }, [4, 0], [0, 180], 'main'),
+    // A small mount on the turret's roof, at the ring's pivot: it isn't on the ring (it turns on its
+    // own, all round, wherever the main gun points), and it's the highest thing on the hull, so
+    // every side reaches it a little (the user's call from play, Dec 10, 2026).
+    slot('cupola', 'Cupola', 'S', 'turret', 25, { frontLeft: 0.75, frontRight: 0.75, left: 0.75, right: 0.75, rear: 0.75 }, [4, 0], [0, 180]),
     slot('flankL', 'Left flank', 'S', 'left', 30, { left: 3 }, [-6, -11], [-90, 100]),
     slot('flankR', 'Right flank', 'S', 'right', 30, { right: 3 }, [-6, 11], [90, 100]),
     slot('spine', 'Spine', 'M', 'rear', 40, { rear: 2, left: 0.5, right: 0.5 }, [-14, 0], [0, 180]),
@@ -70,9 +76,10 @@ export const SKIMMER: ChassisDef = {
     fireControl: [{ x: 9, y: -4 }],
     magazine: [{ x: -9, y: 0 }],
   },
-  // The Class II's main gun, point defense, and AP guns on both flanks: about 97% of its capacity
-  // (over the others' 85–90%: the lightest hull starts full). The spine is left for the depot.
-  loadout: { turret: 'heavyCannon', pd: 'pdLaser', flankL: 'apGuns', flankR: 'apGuns' },
+  // The ballistic missile launcher is its main gun (each hull starts with its own, SPEC §5.5); AP guns
+  // on both flanks and in the cupola, the Class II's point defense: 182 t of 188, about 97% of its
+  // capacity (over the others' 85–90%: the lightest hull starts full). The spine is left for the depot.
+  loadout: { turret: 'ballisticMissile', cupola: 'apGuns', pd: 'pdLaser', flankL: 'apGuns', flankR: 'apGuns' },
   // No ram plow, outboard treads, trailer, dorsal ring, or twin turret (SPEC §5.5).
   addonMounts: {
     // Sponsons ride on the skirts' shoulders, ahead of the flank mounts.

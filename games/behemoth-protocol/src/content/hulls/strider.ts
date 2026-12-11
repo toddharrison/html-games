@@ -3,7 +3,7 @@ import { CLASS2, slot } from './class2';
 
 /**
  * The Strider (SPEC §5.5): a body slung between four legs, in place of tread pods. Every figure is
- * set against the Class II's, as §5.5 gives it: capacity and armor ×0.7, the Class II's speeds on open
+ * set against the Class II's, as §5.5 gives it: capacity ×0.8, armor ×0.7, the Class II's speeds on open
  * ground, sidestep ×1.5. It steps over what a tracked hull plows through or is turned aside by,
  * crushes only under a foot, and fires over low cover (sim/strider.ts, which reads `drive.kind`).
  */
@@ -11,10 +11,12 @@ import { CLASS2, slot } from './class2';
 /**
  * A leg: hit on its own, exposed most to the arcs at its corner. Its first anchor is its **foot**
  * (where the sim puts its pad, `LEGS.footPad`, for crushing and mines), its second the knee.
- * Four carry 200 t between them (×0.71) and hold the Class II's 100 integrity between them.
+ * Four carry 224 t between them (×0.8) and hold the Class II's 100 integrity between them. 200 t
+ * (×0.71) until Dec 10, 2026, when the cupola and the heavy laser came and the rating rose to keep
+ * the starting loadout at the share of it that it was (SPEC §15 "Playtest notes (Dec 10)").
  */
 function leg(id: string, name: string, exposure: Record<ArmorArc, number>, sx: number, sy: number): DriveSetDef {
-  return { id, name, hp: 25, capacity: 50, exposure, anchors: [{ x: sx * 19, y: sy * 15 }, { x: sx * 16, y: sy * 18 }] };
+  return { id, name, hp: 25, capacity: 56, exposure, anchors: [{ x: sx * 19, y: sy * 15 }, { x: sx * 16, y: sy * 18 }] };
 }
 
 /** Fore left first: the first set's id is always `treads` (the core component). */
@@ -50,9 +52,13 @@ export const STRIDER: ChassisDef = {
   magazine: { hp: 40, neighbors: { turret: 1.5, reactor: 1, fireControl: 1, treads: 1 } },
   // ×0.7 the Class II's on every face.
   armor: { frontLeft: 56, frontRight: 56, rear: 42, left: 56, right: 56 },
-  // One turret, a chin mount, a small mount on each flank, point defense (SPEC §5.5).
+  // One turret with a cupola on its roof, a chin mount, a small mount on each flank, point defense (SPEC §5.5).
   hardpoints: [
     slot('turret', 'Turret', 'L', 'turret', 60, { frontLeft: 2, frontRight: 2, left: 1.5, right: 1.5, rear: 1 }, [6, 0], [0, 180], 'main'),
+    // A small mount on the turret's roof, at the ring's pivot: it isn't on the ring (it turns on its
+    // own, all round, wherever the main gun points), and it's the highest thing on the hull, so
+    // every side reaches it a little (the user's call from play, Dec 10, 2026).
+    slot('cupola', 'Cupola', 'S', 'turret', 25, { frontLeft: 0.75, frontRight: 0.75, left: 0.75, right: 0.75, rear: 0.75 }, [6, 0], [0, 180]),
     slot('chin', 'Chin', 'M', 'front', 40, { frontLeft: 3, frontRight: 3 }, [19, 0], [0, 70]),
     slot('flankL', 'Left flank', 'S', 'left', 30, { left: 3 }, [-2, -10], [-90, 100]),
     slot('flankR', 'Right flank', 'S', 'right', 30, { right: 3 }, [-2, 10], [90, 100]),
@@ -66,9 +72,10 @@ export const STRIDER: ChassisDef = {
     fireControl: [{ x: 10, y: -4 }],
     magazine: [{ x: -4, y: 0 }],
   },
-  // The Class II's main gun and point defense, an autocannon in the chin, AP guns on both flanks:
-  // 190 t of 200 (95%), over the 85–90% the others start at so it starts even on both sides.
-  loadout: { turret: 'heavyCannon', chin: 'autocannon', pd: 'pdLaser', flankL: 'apGuns', flankR: 'apGuns' },
+  // The heavy laser is its main gun (each hull starts with its own, SPEC §5.5); an autocannon in the
+  // chin, AP guns on both flanks and in the cupola, the Class II's point defense: 212 t of 224 (95%),
+  // over the 85–90% the others start at so it starts even on both sides.
+  loadout: { turret: 'heavyLaser', cupola: 'apGuns', chin: 'autocannon', pd: 'pdLaser', flankL: 'apGuns', flankR: 'apGuns' },
   // One deck bay on its back, behind the turret, empty at the start, with no hangar: reached through
   // the flanks and the rear.
   deckBays: [{ at: { x: -9, y: 0 }, exposure: { frontLeft: 0.25, frontRight: 0.25, left: 0.75, right: 0.75, rear: 0.75 } }],

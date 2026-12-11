@@ -46,13 +46,15 @@ interface Mount {
  * charred stub when destroyed; the turret chars once every gun on it is wrecked), the ring's other
  * guns (a coax, or an M main gun) on the turret, and every other hull weapon on its own mount,
  * turning to its angle. Trailer and deck-bay pods are the trailer's and the hull's to draw. The
- * hull adds `ownMounts` and then `turrets` to its container, over its body.
+ * hull adds `ownMounts`, then `turrets`, then `raised` to its container, over its body.
  */
 export class GunRig {
   /** Own-mount weapons (not on a ring) and their heat glows, in draw order. */
   readonly ownMounts: Phaser.GameObjects.Image[];
   /** One container per turret ring, in `b.turrets` order: the main ring first, so a raised ring draws over it. */
   readonly turrets: Phaser.GameObjects.Container[];
+  /** Own-mount weapons that sit on a turret's roof (a cupola), and their heat glows: drawn over the turrets. */
+  readonly raised: Phaser.GameObjects.Image[];
   private readonly rings: Ring[];
   private readonly mounts: Mount[] = [];
   private readonly heat = new BarrelHeat();
@@ -94,7 +96,14 @@ export class GunRig {
       if (ringIndex >= 0) this.rings[ringIndex]!.rig.add(heat ? [img, heat] : [img]);
       this.mounts.push({ index, img, heat, weapon: h.weapon.id, onRing: ringIndex >= 0 });
     });
-    this.ownMounts = this.mounts.filter((m) => !m.onRing).flatMap((m) => (m.heat ? [m.img, m.heat] : [m.img]));
+    // An own mount at a ring's pivot is on that turret's roof (a cupola): it's drawn over the turret.
+    const onRoof = (m: Mount) => {
+      const at = b.hardpoints[m.index]!.slot.mount;
+      return b.turrets.some((t) => t.def.pivot.x === at.x && t.def.pivot.y === at.y);
+    };
+    const own = (raised: boolean) => this.mounts.filter((m) => !m.onRing && onRoof(m) === raised).flatMap((m) => (m.heat ? [m.img, m.heat] : [m.img]));
+    this.ownMounts = own(false);
+    this.raised = own(true);
     this.turrets = this.rings.map((r) => r.rig);
   }
 

@@ -249,7 +249,9 @@ export const TRAILER_MODULES: Record<ModuleId, ModuleDef> = {
     speed: 130,
     radius: 5,
     gun: 'hunterGun',
-    magazines: 10,
+    // 10 until Dec 10, 2026 (the user's call from play: the bay ran dry too soon); a full store costs
+    // what it did (`DEPOT_MODULES.hunterBay.roundPrice`).
+    magazines: 40,
     bursts: 12,
     reach: 220,
     orbit: 30,

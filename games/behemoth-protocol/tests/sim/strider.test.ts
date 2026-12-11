@@ -89,13 +89,14 @@ const armor = (b: BehemothState) => Object.values(b.armor).map((a) => a.hp);
 const collisions = (log: SimEvent[]) => log.filter((e) => e.type === 'collision');
 
 describe('the Strider (SPEC §5.5)', () => {
-  it("has the Class II's speeds on open ground, about 0.7× its capacity and armor, and the quickest sidestep (×1.5)", () => {
+  it("has the Class II's speeds on open ground, 0.8× its capacity, 0.7× its armor, and the quickest sidestep (×1.5)", () => {
     const st = world().behemoth;
     const c2 = world('class2').behemoth;
     const s = speedLimits(st);
     const c = speedLimits(c2);
     for (const k of ['min', 'cruise', 'top'] as const) expect(s[k] / c[k], k).toBeCloseTo(1, 1);
-    expect(massCapacity(st) / massCapacity(c2)).toBeCloseTo(0.7, 1);
+    expect(massCapacity(st)).toBe(224);
+    expect(massCapacity(st) / massCapacity(c2)).toBeCloseTo(0.8, 5);
     for (const arc of ['frontLeft', 'frontRight', 'rear', 'left', 'right'] as const) expect(st.armor[arc].max / c2.armor[arc].max, arc).toBeCloseTo(0.7, 5);
     // Sideways at cruise: as fast as steering allows, against the Class II's.
     const side = (b: BehemothState) => Math.min(lateralLimit(b), speedLimits(b).cruise * b.chassis.lateral.maxRatio);
@@ -104,16 +105,21 @@ describe('the Strider (SPEC §5.5)', () => {
     expect(STRIDER.lateral.accel / CHASSIS.class2.lateral.accel).toBeCloseTo(1.5, 1);
   });
 
-  it('starts at 95% of its capacity, even on both flanks, with the deck bay on its back empty', () => {
+  it('starts at 95% of its capacity, even on both flanks, with the heavy laser, AP guns in the cupola, and the deck bay on its back empty', () => {
     const b = world().behemoth;
     // Over the others' 85–90%, so it starts symmetric (as the Skimmer does).
-    expect(loadMass(b)).toBe(190);
+    expect(loadMass(b)).toBe(212);
     expect(loadMass(b) / massCapacity(b)).toBeCloseTo(0.95);
     expect(b.deck).toEqual([null]);
     expect(STRIDER.deckBays).toHaveLength(1);
     expect(STRIDER.deckBays![0]!.hangar).toBeUndefined();
     const gun = (slot: string) => b.hardpoints.find((h) => h.slot.id === slot)?.weapon?.id ?? null;
-    expect([gun('turret'), gun('chin'), gun('flankL'), gun('flankR'), gun('pd')]).toEqual(['heavyCannon', 'autocannon', 'apGuns', 'apGuns', 'pdLaser']);
+    // Its own main gun, and one more small gun than it had (the user's calls from play, Dec 10, 2026).
+    expect([gun('turret'), gun('cupola'), gun('chin'), gun('flankL'), gun('flankR'), gun('pd')]).toEqual(['heavyLaser', 'apGuns', 'autocannon', 'apGuns', 'apGuns', 'pdLaser']);
+    // The cupola is on the turret's roof, not on its ring: it turns on its own, all round.
+    const cupola = STRIDER.hardpoints.find((s) => s.id === 'cupola')!;
+    expect(cupola).toMatchObject({ size: 'S', arc: { center: 0, half: 180 }, mount: STRIDER.turrets[0]!.pivot });
+    expect(cupola.ring).toBeUndefined();
   });
 
   it('walks over rubble, a wreck, craters, tank traps, drifts, dunes, and rock at full speed and no cost, leaving them standing; rock turns it aside not at all', () => {
@@ -265,6 +271,8 @@ describe('the Strider (SPEC §5.5)', () => {
   it('rams a siege tank with no ram gear', () => {
     const w = world();
     const b = w.behemoth;
+    // Its autos hold fire: the ram alone is what's measured.
+    b.autoEnabled = [false, false, false, false];
     const e = parked(w, 'siegeTank', b.x + 70, b.y);
     let impact = 0;
     const log: SimEvent[] = [];
@@ -288,8 +296,8 @@ describe('the Strider (SPEC §5.5)', () => {
     const capacity = massCapacity(b);
     const cruise = speedLimits(b).cruise;
     damageComponent(b, 'legAR', 25, events);
-    expect(massCapacity(b)).toBe(capacity - 50);
-    // With three legs under 190 t it's overloaded: it limps.
+    expect(massCapacity(b)).toBe(capacity - 56);
+    // With three legs under 212 t it's overloaded: it limps.
     expect(speedLimits(b).cruise).toBeLessThan(cruise * 0.8);
     expect(feet(b).map((f) => f.id)).toEqual(['treads', 'legFR', 'legAL']);
     expect(b.immobilized).toBe(false);
@@ -315,6 +323,8 @@ describe('the Strider fires over low cover, and is fired at over it (SPEC §5.5)
   it("rounds cross a hedge, a wall, and a small building both ways; a large building stops them", () => {
     const exchange = (chassis: ChassisId, cover: 'hedgerow' | 'wall' | 'building' | 'tower') => {
       const { w, b, e, col } = standoff(chassis, cover);
+      // No point defense: whether the round comes back is the cover's doing, not an intercept's roll.
+      b.hardpoints.find((h) => h.slot.id === 'pd')!.weapon = null;
       // Fired at each other along the line between them.
       const out = spawnProjectile(w, 'player', WEAPONS.apGuns, b.x + 20, b.y, 0);
       const back = spawnProjectile(w, 'enemy', WEAPONS.lightTankGun, e.x - 10, e.y, Math.PI);

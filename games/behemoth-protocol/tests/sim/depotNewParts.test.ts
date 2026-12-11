@@ -93,12 +93,15 @@ describe('the new modules at the depot', () => {
     bay.loads = 0;
     bay.magazines = 4;
     const rearm = { kind: 'rearm', slot: 'bay0' } as const;
-    expect(quote(run, rearm)).toEqual({ ok: true, salvage: DEPOT.rearmBase + 2 * 25 + 6 * DEPOT_MODULES.hunterBay.roundPrice!, actions: 1 });
+    expect(quote(run, rearm)).toEqual({ ok: true, salvage: DEPOT.rearmBase + 2 * 25 + (H.magazines - 4) * DEPOT_MODULES.hunterBay.roundPrice!, actions: 1 });
     expect(applyAction(run, rearm).behemoth.trailer!.bays[0]).toMatchObject({ loads: 2, magazines: H.magazines });
     // Magazines alone.
     bay.loads = 2;
     bay.magazines = 0;
     expect(quote(run, rearm)).toEqual({ ok: true, salvage: DEPOT.rearmBase + H.magazines * DEPOT_MODULES.hunterBay.roundPrice!, actions: 1 });
+    // Four times the store it had (10 until Dec 10, 2026) for what that store cost to fill: 30.
+    expect(H.magazines).toBe(40);
+    expect(H.magazines * DEPOT_MODULES.hunterBay.roundPrice!).toBe(30);
     expect(applyAction(run, rearm).behemoth.trailer!.bays[0]!.magazines).toBe(H.magazines);
   });
 

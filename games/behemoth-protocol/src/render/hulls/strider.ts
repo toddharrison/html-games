@@ -371,6 +371,8 @@ class StriderView implements HullView {
       ...housings,
       ...this.guns.ownMounts,
       ...this.guns.turrets,
+      // The cupola, on the turret's roof.
+      ...this.guns.raised,
     ]);
   }
 
@@ -512,16 +514,32 @@ const SCHEMATIC: Schematic = {
     ],
     ecmSuite: [{ x: 10, y: 38, w: 3, h: 3 }],
     chin: [{ x: 14, y: 2, w: 8, h: 3 }],
-    turret: [{ x: 12, y: 16, w: 12, h: 10 }],
+    // The turret, notched at the back round the cupola on its roof.
+    turret: [
+      { x: 12, y: 16, w: 12, h: 5 },
+      { x: 12, y: 21, w: 3, h: 5 },
+      { x: 21, y: 21, w: 3, h: 5 },
+    ],
+    cupola: [{ x: 16, y: 22, w: 4, h: 4 }],
     pd: [{ x: 23, y: 38, w: 3, h: 3 }],
     flankL: [{ x: 9, y: 26, w: 3, h: 5 }],
     flankR: [{ x: 24, y: 26, w: 3, h: 5 }],
     sponsonL: [{ x: 3, y: 20, w: 5, h: 7 }],
     sponsonR: [{ x: 28, y: 20, w: 5, h: 7 }],
     coax: [{ x: 24, y: 17, w: 3, h: 4 }],
-    twinTurret: [{ x: 19, y: 16, w: 5, h: 10 }],
+    twinTurret: [
+      { x: 19, y: 16, w: 5, h: 5 },
+      { x: 21, y: 21, w: 3, h: 5 },
+    ],
   },
-  refits: { twinTurret: { turret: [{ x: 12, y: 16, w: 5, h: 10 }] } },
+  refits: {
+    twinTurret: {
+      turret: [
+        { x: 12, y: 16, w: 5, h: 5 },
+        { x: 12, y: 21, w: 3, h: 5 },
+      ],
+    },
+  },
   labels: { drive: 'Legs' },
 };
 
@@ -617,6 +635,8 @@ const LAYOUT: Layout = {
     turret: { box: { x: 136, y: 44, w: 32, h: 16 }, socket: { x: 140, y: 93, w: 24, h: 3 }, axis: [[152, 61], [152, 92]], out: up },
     twinTurret: { box: { x: 139, y: 24, w: 26, h: 9 }, socket: { x: 142, y: 37, w: 20, h: 2 }, axis: [[152, 34], [152, 36]], out: up, slide: 3 },
     coax: { box: { x: 214, y: 50, w: 14, h: 7 }, socket: { x: 168, y: 51, w: 2, h: 5 }, axis: [[213, 53], [171, 53]], out: fore },
+    // The cupola, pulled aft off the turret's roof (the second gun has the room over it).
+    cupola: { box: { x: 112, y: 46, w: 12, h: 8 }, socket: { x: 133, y: 48, w: 2, h: 5 }, axis: [[125, 50], [131, 50]], out: [-1, 0] },
     // The aft deck's kit, high over the stern: the point defense and the radome.
     pd: { box: { x: 60, y: 42, w: 12, h: 8 }, socket: { x: 61, y: 93, w: 10, h: 3 }, axis: [[66, 51], [66, 92]], out: up },
     ecmSuite: { box: { x: 76, y: 40, w: 12, h: 14 }, socket: { x: 79, y: 93, w: 6, h: 3 }, axis: [[82, 55], [82, 92]], out: up },

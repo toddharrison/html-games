@@ -278,7 +278,7 @@ describe('deck bays at the depot', () => {
     s.deck![2]!.magazines = 4;
     const rearm = quote(r, { kind: 'rearm', slot: 'deck2' });
     const price = DEPOT_MODULES.hunterBay;
-    expect(rearm).toEqual({ ok: true, salvage: DEPOT.rearmBase + Math.ceil(2 * price.loadPrice! + 6 * price.roundPrice!), actions: 1 });
+    expect(rearm).toEqual({ ok: true, salvage: DEPOT.rearmBase + Math.ceil(2 * price.loadPrice! + (H.magazines - 4) * price.roundPrice!), actions: 1 });
     expect(applyAction(r, { kind: 'rearm', slot: 'deck2' }).behemoth.deck![2]).toMatchObject({ loads: 3, magazines: H.magazines });
 
     s.deck![0]!.loads = 0;

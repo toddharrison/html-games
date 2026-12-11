@@ -109,7 +109,47 @@ describe('run save', () => {
     const run = newRun(9, 'class2', ['trailer'], {}, ['hunterBay', null]);
     delete run.behemoth.trailer!.bays[0]!.magazines;
     const loaded = parseRun(serializeRun(run))!;
-    expect(restoreBehemoth(loaded.behemoth, 0, 0).trailer!.bays[0]!.magazines).toBe(10);
+    expect(restoreBehemoth(loaded.behemoth, 0, 0).trailer!.bays[0]!.magazines).toBe(40);
+  });
+
+  it('migrates a version 17 save: a Strider and a Skimmer gain the cupola, empty, where the hull has it', () => {
+    for (const hull of ['strider', 'skimmer'] as const) {
+      const now = { ...newRun(5, hull), battle: 1, next: 'map' as const };
+      // As 0.15.0 wrote it: no cupola, a heavy cannon in the turret, and a worn flank gun.
+      const old = structuredClone(now);
+      old.behemoth.hardpoints = old.behemoth.hardpoints.filter((h) => h.slot !== 'cupola');
+      old.behemoth.hardpoints.find((h) => h.slot === 'turret')!.weapon = 'heavyCannon';
+      old.behemoth.hardpoints.find((h) => h.slot === 'flankL')!.hp = 12;
+      const loaded = parseRun(JSON.stringify({ version: 17, run: old }))!;
+      expect(loaded.behemoth.hardpoints.map((h) => h.slot)).toEqual(now.behemoth.hardpoints.map((h) => h.slot));
+      const cupola = CHASSIS[hull].hardpoints.find((s) => s.id === 'cupola')!;
+      expect(loaded.behemoth.hardpoints.find((h) => h.slot === 'cupola')).toEqual({ slot: 'cupola', weapon: null, hp: cupola.hp, ammo: null, binding: null, shell: null });
+      // What it had, it keeps.
+      expect(loaded.behemoth.hardpoints.find((h) => h.slot === 'turret')!.weapon).toBe('heavyCannon');
+      expect(loaded.behemoth.hardpoints.find((h) => h.slot === 'flankL')!.hp).toBe(12);
+      const b = restoreBehemoth(loaded.behemoth, 0, 0);
+      expect(b.hardpoints.find((h) => h.slot.id === 'cupola')!.weapon).toBeNull();
+    }
+  });
+
+  it("migrates a version 17 save: a hunter bay's store keeps its share of four times the size, on a trailer and in a deck bay", () => {
+    const towed = { ...newRun(9, 'class2', ['trailer'], {}, ['hunterBay', null]), battle: 1, next: 'map' as const };
+    towed.behemoth.trailer!.bays[0]!.magazines = 3;
+    expect(parseRun(JSON.stringify({ version: 17, run: towed }))!.behemoth.trailer!.bays[0]!.magazines).toBe(12);
+    const decked = { ...newRun(9, 'carrier', [], {}, [], undefined, undefined, undefined, undefined, ['hunterBay']), battle: 1, next: 'map' as const };
+    decked.behemoth.deck![0]!.magazines = 10;
+    expect(parseRun(JSON.stringify({ version: 17, run: decked }))!.behemoth.deck![0]!.magazines).toBe(40);
+    // A save written now is read as it is.
+    expect(parseRun(serializeRun(towed))!.behemoth.trailer!.bays[0]!.magazines).toBe(3);
+  });
+
+  it('migrates a version 17 save: a Lance keeps the pulse lasers on its shoulders, which are M mounts now', () => {
+    const run = { ...newRun(5, 'lance'), battle: 1, next: 'map' as const };
+    for (const id of ['shoulderL', 'shoulderR']) run.behemoth.hardpoints.find((h) => h.slot === id)!.weapon = 'pulseLaser';
+    const loaded = parseRun(JSON.stringify({ version: 17, run }))!;
+    expect(loaded).toEqual(run);
+    const b = restoreBehemoth(loaded.behemoth, 0, 0);
+    expect(b.hardpoints.find((h) => h.slot.id === 'shoulderL')!.weapon?.id).toBe('pulseLaser');
   });
 
   it('clearing removes it', () => {

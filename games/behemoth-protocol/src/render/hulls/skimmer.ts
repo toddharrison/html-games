@@ -330,6 +330,8 @@ class SkimmerView implements HullView {
       ...housings,
       ...this.guns.ownMounts,
       ...this.guns.turrets,
+      // The cupola, on the turret's roof.
+      ...this.guns.raised,
     ]);
   }
 
@@ -476,7 +478,13 @@ const SCHEMATIC: Schematic = {
       { x: 23, y: 34, w: 2, h: 2 },
     ],
     ecmSuite: [{ x: 9, y: 8, w: 3, h: 3 }],
-    turret: [{ x: 12, y: 12, w: 12, h: 10 }],
+    // The turret, notched at the back round the cupola on its roof.
+    turret: [
+      { x: 12, y: 12, w: 12, h: 5 },
+      { x: 12, y: 17, w: 3, h: 5 },
+      { x: 21, y: 17, w: 3, h: 5 },
+    ],
+    cupola: [{ x: 16, y: 18, w: 4, h: 4 }],
     pd: [{ x: 24, y: 8, w: 3, h: 3 }],
     flankL: [{ x: 9, y: 25, w: 3, h: 6 }],
     flankR: [{ x: 24, y: 25, w: 3, h: 6 }],
@@ -573,6 +581,8 @@ const LAYOUT: Layout = {
     // The gun, high, its coax pulled forward off its cheek past the barrel.
     turret: { box: { x: 134, y: 44, w: 32, h: 16 }, socket: { x: 138, y: 93, w: 24, h: 3 }, axis: [[150, 61], [150, 92]], out: up },
     coax: { box: { x: 214, y: 50, w: 14, h: 7 }, socket: { x: 166, y: 51, w: 2, h: 5 }, axis: [[213, 53], [169, 53]], out: [1, 0] },
+    // The cupola, lifted off the turret's roof.
+    cupola: { box: { x: 144, y: 26, w: 12, h: 8 }, socket: { x: 145, y: 40, w: 10, h: 2 }, axis: [[150, 35], [150, 39]], out: up, slide: 3 },
     // The deck kit and what's drawn out of the hull, low.
     reactor: {
       box: { x: 50, y: 64, w: 20, h: 22 },

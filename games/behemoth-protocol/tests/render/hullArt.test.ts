@@ -157,6 +157,27 @@ describe('the gun rig', () => {
     expect(parts(1)[2]!.texture.key).toBe('bh_turret_dorsal');
     expect(rig.muzzle(b, 'dorsalRing')).not.toBeNull();
   });
+
+  it("draws a mount on a turret's roof (the Strider's and the Skimmer's cupola) over the turret, turning on its own", () => {
+    for (const id of ['strider', 'skimmer'] as const) {
+      const chassis = CHASSIS[id];
+      const b = createBehemoth(chassis, loadout(chassis.loadout), 0, 0);
+      const rig = new GunRig(standInScene() as never, b);
+      const keys = (list: unknown[]) => (list as { texture: { key: string }; x: number; y: number; rotation: number }[]).map((img) => img.texture.key);
+      // The cupola's AP guns are apart from the flanks': the hull adds `raised` after `turrets`.
+      expect(keys(rig.raised).filter((k) => k === 'wpn_apGuns'), id).toHaveLength(1);
+      expect(keys(rig.ownMounts).filter((k) => k === 'wpn_apGuns'), id).toHaveLength(2);
+      const cupola = (rig.raised as unknown as { x: number; y: number; rotation: number }[])[0]!;
+      expect({ x: cupola.x, y: cupola.y }, id).toEqual(chassis.turrets[0]!.pivot);
+      // It takes its own angle, not the ring's.
+      const index = b.hardpoints.findIndex((h) => h.slot.id === 'cupola');
+      rig.update(b, at, [1], b.hardpoints.map((_, i) => (i === index ? -2 : 0)), 1 / 60);
+      expect(cupola.rotation, id).toBe(-2);
+      expect((rig.turrets[0] as unknown as { rotation: number }).rotation, id).toBe(1);
+    }
+    // A hull with nothing on a roof has nothing raised.
+    expect(new GunRig(standInScene() as never, createBehemoth(CHASSIS.class2, loadout(CHASSIS.class2.loadout), 0, 0)).raised).toEqual([]);
+  });
 });
 
 describe("the Dreadnought's turrets, drawn stacked (aft over dorsal over fore)", () => {

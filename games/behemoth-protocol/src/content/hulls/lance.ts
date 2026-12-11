@@ -12,13 +12,14 @@ import { CLASS2, slot, towMounts } from './class2';
 /**
  * Its one drive set: two tread pods under the wedge's broad stern, shorter than the Class II's (the
  * nose runs on past them). It carries more, for its seven guns and the prow: the starting loadout and
- * the prow weigh 308 t (88%), as the Class II's 245 t is of its 280.
+ * the prow weigh 365 t (88%), as the Class II's 245 t is of its 280. 350 t until Dec 10, 2026, when
+ * the shoulders went from S mounts to M and the rating rose to keep that share.
  */
 const TREADS: DriveSetDef = {
   id: 'treads',
   name: 'Treads',
   hp: 100,
-  capacity: 350,
+  capacity: 415,
   exposure: { frontLeft: 1, frontRight: 1, rear: 1, left: 1, right: 1 },
   anchors: [-26, -8, 10].flatMap((x) => [-1, 1].map((side) => ({ x, y: side * 15 }))),
 };
@@ -57,11 +58,13 @@ export const LANCE: ChassisDef = {
     // A medium mount on each face of the wedge, behind the casemate.
     slot('faceL', 'Left face', 'M', 'front', 40, { frontLeft: 2.5, left: 0.5 }, [0, -10], [-24, 44]),
     slot('faceR', 'Right face', 'M', 'front', 40, { frontRight: 2.5, right: 0.5 }, [0, 10], [24, 44]),
-    // Two small mounts down each face, at the bow and the shoulder.
+    // A small mount at each bow.
     slot('bowL', 'Left bow', 'S', 'front', 30, { frontLeft: 2 }, [20, -5], [-18, 28]),
     slot('bowR', 'Right bow', 'S', 'front', 30, { frontRight: 2 }, [20, 5], [18, 28]),
-    slot('shoulderL', 'Left shoulder', 'S', 'front', 30, { left: 2, frontLeft: 0.5 }, [-6, -12], [-40, 50]),
-    slot('shoulderR', 'Right shoulder', 'S', 'front', 30, { right: 2, frontRight: 0.5 }, [-6, 12], [40, 50]),
+    // A medium mount at each shoulder, where the wedge is widest (small mounts until Dec 10, 2026:
+    // the user's call from play, SPEC §15 "Playtest notes (Dec 10)").
+    slot('shoulderL', 'Left shoulder', 'M', 'front', 40, { left: 2, frontLeft: 0.5 }, [-6, -12], [-40, 50]),
+    slot('shoulderR', 'Right shoulder', 'M', 'front', 40, { right: 2, frontRight: 0.5 }, [-6, 12], [40, 50]),
     // Point defense on the aft deck, all round.
     slot('pd', 'Point defense', 'S', 'rear', 25, { rear: 1.5, left: 0.5, right: 0.5 }, [-19, -9], [0, 180]),
   ],
@@ -72,15 +75,15 @@ export const LANCE: ChassisDef = {
     fireControl: [{ x: 4, y: -3 }],
     magazine: [{ x: -10, y: 0 }],
   },
-  // 273 t of guns.
+  // 330 t of guns. The arc projector is its main gun (each hull starts with its own, SPEC §5.5).
   loadout: {
-    casemate: 'heavyCannon',
+    casemate: 'arcProjector',
     faceL: 'autocannon',
     faceR: 'missileRack',
     bowL: 'apGuns',
     bowR: 'apGuns',
-    shoulderL: 'pulseLaser',
-    shoulderR: 'pulseLaser',
+    shoulderL: 'autocannon',
+    shoulderR: 'autocannon',
     pd: 'pdLaser',
   },
   ram: 0,

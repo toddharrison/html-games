@@ -35,12 +35,14 @@ export const RUN_SAVE_KEY = 'behemoth-protocol/run';
  * migration needed for that: an older save has none). 14: the unit kinds seen so far in the run.
  * 15: the run's difficulty. 16: the events' options renumbered (the last event decided is dropped
  * from an older save), and a mod level past the depot's cap allowed. 17: hulls (SPEC §5.5): the
- * chassis' own drive sets after the first (`BehemothSnapshot.drive`). Older saves are migrated on load.
+ * chassis' own drive sets after the first (`BehemothSnapshot.drive`). 18: the playtest notes of
+ * Dec 10, 2026: the Strider's and Skimmer's cupola, and a hunter bay's store four times the size.
+ * Older saves are migrated on load.
  * Fields added since without a new version are optional, so an older save loads without them: a
  * hunter bay's `magazines` (Dec 7, 2026; missing = a full store), and the hull's deck bays
  * (`BehemothSnapshot.deck`, Dec 2026; missing = every deck bay empty).
  */
-export const RUN_SAVE_VERSION = 17;
+export const RUN_SAVE_VERSION = 18;
 
 /** The slice of the Storage API the save needs, so tests can pass a plain map. */
 export interface StorageLike {
@@ -69,7 +71,7 @@ export function parseRun(text: string): RunState | null {
   }
   if (!isObject(file)) return null;
   const v = file['version'];
-  const migrations = [fromV1, fromV2, fromV3, fromV4, fromV5, fromV6, fromV7, fromV8, fromV9, fromV10, fromV11, fromV12, fromV13, fromV14, fromV15, fromV16];
+  const migrations = [fromV1, fromV2, fromV3, fromV4, fromV5, fromV6, fromV7, fromV8, fromV9, fromV10, fromV11, fromV12, fromV13, fromV14, fromV15, fromV16, fromV17];
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > RUN_SAVE_VERSION) return null;
   const run = migrations.slice(v - 1).reduce((r, migrate) => migrate(r), file['run']);
   return isRun(run) ? run : null;
@@ -263,6 +265,35 @@ export function fromV15(run: unknown): unknown {
 /** Version 16 predates hulls: every run in it is a Class II, which has one drive set and no `drive` to add. */
 export function fromV16(run: unknown): unknown {
   return run;
+}
+
+/** A hunter bay's store before version 18; it is `STORE_GROWTH` times that since. */
+const STORE_GROWTH = 4;
+
+/**
+ * Version 17 predates the playtest notes of Dec 10, 2026. A hull's own mount the save doesn't list
+ * is added where the hull has it, empty and whole (the Strider's and the Skimmer's cupola). A hunter
+ * bay's store is four times the size, so what was left in it counts fourfold: the same share. A
+ * Lance keeps the small guns on its shoulders, M mounts now, until they are taken off.
+ */
+export function fromV17(run: unknown): unknown {
+  if (!isObject(run) || !isObject(run['behemoth'])) return run;
+  const b = run['behemoth'];
+  const chassis = typeof b['chassis'] === 'string' ? CHASSIS[b['chassis'] as keyof typeof CHASSIS] : undefined;
+  let hps = b['hardpoints'];
+  if (chassis && Array.isArray(hps)) {
+    const saved = hps.filter(isObject);
+    const added = chassis.hardpoints
+      .filter((slot) => !saved.some((h) => h['slot'] === slot.id))
+      .map((slot) => ({ slot: slot.id, weapon: null, hp: slot.hp, ammo: null, binding: null, shell: null }));
+    // In the hull's order, then whatever else the save lists (add-on mounts, pods).
+    const own = chassis.hardpoints.flatMap((slot) => [...saved, ...added].filter((h) => h['slot'] === slot.id));
+    if (added.length > 0) hps = [...own, ...hps.filter((h) => !own.includes(h))];
+  }
+  const grown = (bay: unknown) => (isObject(bay) && bay['module'] === 'hunterBay' && typeof bay['magazines'] === 'number' ? { ...bay, magazines: bay['magazines'] * STORE_GROWTH } : bay);
+  const trailer = isObject(b['trailer']) && Array.isArray(b['trailer']['bays']) ? { ...b['trailer'], bays: b['trailer']['bays'].map(grown) } : b['trailer'];
+  const deck = Array.isArray(b['deck']) ? { deck: b['deck'].map(grown) } : {};
+  return { ...run, behemoth: { ...b, hardpoints: hps, trailer, ...deck } };
 }
 
 export function loadRun(storage: StorageLike | null = browserStorage()): RunState | null {

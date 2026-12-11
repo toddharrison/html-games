@@ -75,15 +75,19 @@ describe('the Skimmer (SPEC §5.5)', () => {
     }
   });
 
-  it('starts full (about 96% of its capacity, the lightest hull) and even on both flanks, about 0.55× the Class II’s capacity, behind about 0.6× its armor', () => {
+  it('starts full (about 97% of its capacity, the lightest hull) and even on both flanks, with the ballistic launcher and AP guns in the cupola, at 0.67× the Class II’s capacity, behind about 0.6× its armor', () => {
     const b = world('skimmer').behemoth;
     const load = loadMass(b) / massCapacity(b);
     expect(load).toBeGreaterThanOrEqual(0.95);
     expect(load).toBeLessThan(1);
     const gun = (slot: string) => b.hardpoints.find((h) => h.slot.id === slot)!.weapon?.id ?? null;
     expect([gun('flankL'), gun('flankR'), gun('spine')]).toEqual(['apGuns', 'apGuns', null]);
+    // Its own main gun, and one more small gun than it had (the user's calls from play, Dec 10, 2026).
+    expect([gun('turret'), gun('cupola')]).toEqual(['ballisticMissile', 'apGuns']);
+    expect(loadMass(b)).toBe(182);
     const c2 = world('class2').behemoth;
-    expect(massCapacity(b) / massCapacity(c2)).toBeCloseTo(0.55, 1);
+    expect(massCapacity(b)).toBe(188);
+    expect(massCapacity(b) / massCapacity(c2)).toBeCloseTo(0.67, 2);
     for (const arc of ['frontLeft', 'rear', 'left'] as const) expect(b.armor[arc].max / c2.armor[arc].max, arc).toBeCloseTo(0.6, 5);
   });
 
@@ -194,9 +198,9 @@ describe('the Skimmer (SPEC §5.5)', () => {
     const capacity = massCapacity(b);
     expect(liftOf(b).draw).toBe(0);
     damageComponent(b, 'skirtAR', 25, events);
-    expect(massCapacity(b)).toBe(capacity - 39);
-    // 150 t on 117: the lift carries the 33 over (SPEC §5.5), so it runs at its rated speeds as its skirts allow.
-    expect(liftOf(b).carried).toBe(33);
+    expect(massCapacity(b)).toBe(capacity - 47);
+    // 182 t on 141: the lift carries the 41 over (SPEC §5.5), so it runs at its rated speeds as its skirts allow.
+    expect(liftOf(b).carried).toBe(41);
     expect(speedLimits(b).cruise).toBe(SKIMMER.speed.cruise * treadDrive(b));
     expect(b.immobilized).toBe(false);
     for (const id of ['treads', 'skirtFR', 'skirtAL']) damageComponent(b, id, 25, events);

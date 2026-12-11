@@ -28,12 +28,14 @@ A workspace at `packages/core`, named `@html-games/core`, private, version 0.0.0
 - `stepCap(perSecond)`: the default cap, `max(5, ceil(perSecond / 15))` (four frames' worth at 60 frames a second; 22 at 320 ticks a second).
 - `startLoop({ perSecond(), before?(), step(), draw(alpha, now) })` → stop function. `perSecond` is read each frame (0 while paused); `before` runs at the boundary before the frame's ticks, paused or not; `step` returning `true` ends the frame's ticks and zeroes the carry (a pause, a new speed); `draw` gets the carried fraction.
 - **Gotcha:** paused, the fraction is held (Snowline's), not zeroed (Deadhead's), so the picture doesn't jump back to the last tick.
+- **Gotcha:** a rate of 0 runs no tick whatever is carried, and a capped frame carries only the fraction of a tick: a whole tick carried into a paused frame once ran a tick under *Paused* (found in review, 2026-12-11).
 
 ## 5. Keys and pointer (platform, `src/platform/keys.ts`, `src/platform/pointer.ts`)
 `2b25200` · `tests/platform.test.ts`
 
 - `trackKeys(target, { down(code, e), up(code) })` → `{ held(code), release(), dispose() }`. Codes are `KeyboardEvent.code`. A press is reported once (auto-repeat and a second keydown ignored); a release on keyup, and for every held key on `blur` or `release()`. Keys typed into a field (`inField`: input, textarea, select, editable text) and keys with Ctrl or Meta are not reported down; a held key's release is reported whatever is held with it.
 - `bindPointer(el, { click?, pan?, zoom?, move?, leave? })` → stop function. Positions in the element's CSS pixels. A left press that stays within `DRAG_SLOP` (5 px; `movedPast`) is a `click` on release; a press of any button past the slop pans by the moved amount each move, and is no click. The wheel calls `zoom(wheelFactor(...), x, y)` (lines ×16, pages ×400; Ctrl, a trackpad pinch, zooms faster). Right-click's menu is suppressed. `move` and `leave` only when no button is down.
+- **Gotcha:** macOS sends no keyup for a key let go while Command is held, so `trackKeys` releases every held key when Command goes down or comes up. A key still held then stays released until pressed again.
 - **Gotcha:** `click` comes from `pointerup`, not the `click` event, so there is no click to swallow after a drag.
 
 ## 6. The store (platform, `src/platform/store.ts`)

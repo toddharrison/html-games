@@ -8,7 +8,9 @@ import { CORE_LOOKS, CORE_SMELLS, HUMS, MOD_LOOKS, MOD_SMELLS } from '../src/con
 import type { ModifierId } from '../src/content/modifiers.ts';
 import { PRINCIPLES, type PrincipleId } from '../src/content/principles.ts';
 import type { SignId } from '../src/content/signs.ts';
+import { boxOf } from '../src/sim/body.ts';
 import { applyCommand } from '../src/sim/commands.ts';
+import { chamberRoom } from '../src/sim/hook/stations.ts';
 import { rollSpread } from '../src/sim/hook/effect.ts';
 import { meet, tickHook } from '../src/sim/hook/index.ts';
 import { inkedAs, loneUninked, pageOf, sayLine, tally } from '../src/sim/hook/notebook.ts';
@@ -285,6 +287,44 @@ describe("the modifiers' signs (SPEC 11.3): what the inked parts don't predict",
     advance(s, 600);
     expect(sayLine(s.known.lines.at(-1)!)).toBe('Trial 1, later. Rat 1. Mass 450 g → 300 g. The effect wore off.');
     expect(tallies(s, f)).toContainEqual({ sign: 'woreOff', species: 'rat', n: 1 });
+  });
+
+  it('an amplify on a core only the eye reads is never taken for fix', () => {
+    for (const spread of [0, 1]) {
+      const s = inkedCore(['set'], ['invert', 'amplify']);
+      const a = mod(s, 'amplify');
+      mount(s, core(s, 'set'), [a]);
+      expect(trial(s, IDS.rats[0]!, 1, spread)).toBe('Trial 1. Rat 1. Device 1, dose 1. It was held fast where it stood.');
+      advance(s, HOOK.keepTicks);
+      expect(tallies(s, a).filter((t) => t.sign === 'stayed')).toEqual([]);
+    }
+  });
+
+  it('fix on a core only the eye reads is still seen, once the wait is past what an amplify could give', () => {
+    const s = inkedCore(['set'], ['invert', 'fix']);
+    const x = mod(s, 'fix');
+    mount(s, core(s, 'set'), [x]);
+    trial(s, IDS.rats[0]!, 1);
+    advance(s, 3 * PRINCIPLES.set.stepTicks); // an amplified set would still hold here: nothing is written yet
+    expect(tallies(s, x).filter((t) => t.sign === 'stayed')).toEqual([]);
+    advance(s, PRINCIPLES.set.stepTicks + 1);
+    expect(tallies(s, x)).toContainEqual({ sign: 'stayed', species: 'rat', n: 1 });
+  });
+
+  it('a subject grown to the chamber’s whole width stands clear of its walls', () => {
+    const s = inkedCore(['growth'], ['invert', 'amplify']);
+    mount(s, core(s, 'growth'));
+    expect(applyCommand(s, { c: 'load', body: IDS.boar })).toBe(true);
+    advance(s, HOOK.loadTicks);
+    const b = s.bodies[IDS.boar]!;
+    b.x += 400; // it has paced off the middle
+    trial(s, IDS.boar, 3);
+    expect(b.mass).toBe(250_000);
+    expect(b.place).toBe('chamber');
+    const room = chamberRoom(s)!;
+    const w = boxOf(b.species, b.mass).w;
+    expect(b.x - w * 500).toBeGreaterThanOrEqual(room.x * 1000);
+    expect(b.x + w * 500).toBeLessThanOrEqual((room.x + room.w) * 1000);
   });
 
   it('fix: a passing effect seen to stay past its time', () => {

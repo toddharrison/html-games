@@ -112,7 +112,16 @@ export interface Landing {
 
 /** What a passing (or fixed) effect changed on a body, to undo exactly when it ends. */
 export interface Undo {
+  /**
+   * Growth or shrink that passes (fade): the grams it added, the mass it left, and the ratio that takes it back.
+   * If the mass is still as it was left the grams come off exactly; if something has changed it since (a lasting
+   * growth or shrink), the ratio does, so the later change is kept.
+   */
   mass: number;
+  massAfter: number;
+  massNum: number;
+  massDen: number;
+  /** What the effect adds to the stat, before the 0-to-10 clamp: the body's stat is its own plus every effect's. */
   speed: number;
   temper: number;
   heat: number;
@@ -137,6 +146,8 @@ export interface Effect {
   check: number | null;
   /** Its sign was seen when it landed. */
   visible: boolean;
+  /** The body's own speed and temper, under every effect in force on it: what it goes back to when they end. */
+  base: { speed: number; temper: number };
   undo: Undo;
 }
 

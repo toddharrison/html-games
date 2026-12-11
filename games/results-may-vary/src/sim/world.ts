@@ -85,6 +85,15 @@ function covers(f: { x: number; y: number; w: number; h: number }, x: number, y:
   return x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h;
 }
 
+/**
+ * The fixture with this id, or null. An id is a fixture's for good: it is never its place in the list (a wall
+ * that breaks takes its fixtures out of the list, and the rest keep theirs), so look one up here, never by index.
+ */
+export function fixtureBy(s: { fixtures: Fixture[] }, id: number | null): Fixture | null {
+  if (id === null) return null;
+  return s.fixtures.find((f) => f.id === id) ?? null;
+}
+
 /** The fixture covering a cell (the lowest id if more than one), or null. */
 export function fixtureAt(s: GameState, x: number, y: number): Fixture | null {
   for (const f of s.fixtures) if (covers(f, x, y)) return f;

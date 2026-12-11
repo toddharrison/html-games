@@ -6,7 +6,7 @@
 
 import { CELL } from '../content/cells.ts';
 import type { GameState } from '../sim/state.ts';
-import { fixtureAt, kindAt } from '../sim/world.ts';
+import { fixtureAt, fixtureBy, kindAt } from '../sim/world.ts';
 import { coreColour, mountAim } from './bodies/device.ts';
 import { benchTip } from './bodies/human.ts';
 import { stroke } from './bodies/pen.ts';
@@ -76,7 +76,7 @@ function beam(c: Ctx, s: GameState, frame: Frame, px: number): void {
 /** Sparks off the soldering iron at the workbench while the fever runs and the scientist is there. */
 function sparks(c: Ctx, s: GameState, frame: Frame, px: number): void {
   const work = s.hook.bench;
-  const at = s.scientist.at === null ? null : s.fixtures[s.scientist.at];
+  const at = fixtureBy(s, s.scientist.at);
   if (!work || work.job !== 'fever' || at?.kind !== 'workbench') return;
   const b = s.bodies[s.scientist.body];
   if (!b) return;

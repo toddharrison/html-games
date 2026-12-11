@@ -133,17 +133,24 @@ function grab(o: Open): void {
     if (e.button !== 0 || (e.target as Element).closest(CONTROLS)) return;
     const p = places[o.kind]!;
     press = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - p.x, dy: e.clientY - p.y, moving: false };
+    // Held from the press, so its release reaches the paper wherever the pointer has gone by then.
+    try {
+      o.root.setPointerCapture(e.pointerId);
+    } catch {
+      // A synthetic pointer the page can't hold: the drag follows it while it is over the paper.
+    }
   });
   o.root.addEventListener('pointermove', (e) => {
     if (!press || e.pointerId !== press.id) return;
+    // A mouse moving with no button down has been let go somewhere the release never reached: not a drag.
+    if (e.pointerType === 'mouse' && e.buttons === 0) {
+      press = null;
+      o.root.classList.remove('held');
+      return;
+    }
     if (!press.moving) {
       if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) < SLOP) return;
       press.moving = true;
-      try {
-        o.root.setPointerCapture(e.pointerId);
-      } catch {
-        // A synthetic pointer the page can't hold: the drag follows it while it is over the paper.
-      }
       o.root.classList.add('held');
     }
     places[o.kind] = { x: e.clientX - press.dx, y: e.clientY - press.dy };

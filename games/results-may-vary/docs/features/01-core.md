@@ -12,7 +12,7 @@
 - `sim/state.ts`: `Setup` (`seed`, `applicant`), `GameState` (plain JSON), `Recorded` (`at`, `cmd`).
 - `sim/rng.ts`: `STREAMS` (`island`, `wildlife`, `laws`, `fever`, `trials`, `grant`, `names`, `roam`), `streamsFor(seed)`.
 - `content/cells.ts`: `CELL_KINDS` (codes 0–13: air … wall), `CELL` by name, `solidKind` (all but air and sea). `content/rooms.ts` `ROOM_KINDS`; `content/fixtures.ts` `FIXTURE_KINDS`, `USABLE` (workbench, console, bed); `content/species.ts` `SPECIES` (human, rat, boar).
-- `sim/world.ts`: `World` (`cells[y * w + x]`, `rev`, `site`), `Room`, `Fixture`; `kindAt` (outside the grid: air above the sea line, basalt from it down), `setCell` (bumps `rev` on a change), `isSolid`, `fixtureAt`, `ladderAt`, `roomAt`, `standable(s, x, y, h)`.
+- `sim/world.ts`: `World` (`cells[y * w + x]`, `rev`, `site`), `Room`, `Fixture`; `kindAt` (outside the grid: air above the sea line, basalt from it down), `setCell` (bumps `rev` on a change), `isSolid`, `fixtureBy` (a fixture by its id: an id is never a place in the list), `fixtureAt`, `ladderAt`, `roomAt`, `standable(s, x, y, h)`.
 - `sim/body.ts`: `Body` (positions in mm: x the centre, y the bottom of the feet's cell), `makeBody`, `feetCell`, `boxOf(species, mass)` (cube-root scaling in integer cm, rounded up; under half a metre both ways shares a cell). Boar: 2×1 at 100 kg, 3×2 at 250 kg, 4×2 at 350 kg.
 - `sim/clock.ts`: `TICKS_PER_HOUR` 300, `TICKS_PER_DAY` 7,200, `TICKS_PER_SECOND` 20, `timeOf(tick)` (tick 0 is 06:00 day 1), `ClockState`, `newClock`, `applyClock` (speed 1/2/4, refused when unchanged).
 - **Start-state makers** so an owner can add fields without touching `newGame.ts`: `newClock()`, `newScientist(body)`, `emptyHook()`, `emptyKnown()`.

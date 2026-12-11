@@ -28,6 +28,16 @@ describe('frameSteps', () => {
     expect(frameSteps(0, 10_000, 20)).toEqual({ steps: 5, carry: 0 });
   });
 
+  it('never runs a tick while paused, whatever a capped frame left carried', () => {
+    // A slow frame at the night pace hits the cap; the player pauses before the next frame.
+    const slow = frameSteps(0, 200, 320);
+    expect(slow.steps).toBe(stepCap(320));
+    expect(slow.carry).toBeLessThan(1);
+    expect(frameSteps(slow.carry, 16, 0)).toEqual({ steps: 0, carry: slow.carry });
+    // Even handed a whole tick of carry, a rate of 0 runs nothing.
+    expect(frameSteps(1, 16, 0)).toEqual({ steps: 0, carry: 1 });
+  });
+
   it('caps by the rate: four frames at 60 a second, never under 5', () => {
     expect(stepCap(20)).toBe(5);
     expect(stepCap(80)).toBe(6);
@@ -66,6 +76,19 @@ describe('trackKeys', () => {
     fire('keyup', { code: 'KeyA' });
     expect(log).toEqual(['+KeyA', '-KeyA']);
     expect(keys.held('KeyA')).toBe(false);
+  });
+
+  it('releases every held key when Command goes down or comes up (macOS sends no keyup under it)', () => {
+    const { fire, log, keys } = setup();
+    fire('keydown', { code: 'KeyD' });
+    fire('keydown', { code: 'MetaLeft', key: 'Meta', metaKey: true });
+    expect(keys.held('KeyD')).toBe(false);
+    // D is let go under Command: no keyup arrives. Command comes up; nothing is left down.
+    fire('keyup', { code: 'MetaLeft', key: 'Meta' });
+    expect(log).toEqual(['+KeyD', '-KeyD']);
+    // Held again after, it reports as a fresh press.
+    fire('keydown', { code: 'KeyD' });
+    expect(log).toEqual(['+KeyD', '-KeyD', '+KeyD']);
   });
 
   it('releases every held key when the window loses focus', () => {

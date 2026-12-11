@@ -7,6 +7,7 @@ import { HOOK } from '../../content/hook.ts';
 import { say } from '../../content/text/index.ts';
 import { inkedAs } from '../../sim/hook/notebook.ts';
 import type { GameState } from '../../sim/state.ts';
+import { fixtureBy } from '../../sim/world.ts';
 import { button, el, swatch } from './draw.ts';
 import type { Sheet } from './index.ts';
 import { describeKind, guessOf, lawWord, lookWord, predict, timeLeft, willLines } from './pages.ts';
@@ -15,8 +16,8 @@ import { describeKind, guessOf, lawWord, lookWord, predict, timeLeft, willLines 
 const plan: { core: string | null; mods: string[] } = { core: null, mods: [] };
 
 const held = (s: GameState, kind: string) => s.hook.stock.find((x) => x.kind === kind)?.n ?? 0;
-/** Is the scientist working at the workbench? Looked up afresh: fixture ids can be renumbered when a wall breaks. */
-const atBench = (s: GameState) => s.fixtures.find((f) => f.id === s.scientist.at)?.kind === 'workbench';
+/** Is the scientist working at the workbench? */
+const atBench = (s: GameState) => fixtureBy(s, s.scientist.at)?.kind === 'workbench';
 
 /** Keep the plan to what the cabinet holds. */
 function tidy(s: GameState): void {

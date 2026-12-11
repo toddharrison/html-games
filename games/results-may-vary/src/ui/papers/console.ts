@@ -9,12 +9,13 @@ import type { Body } from '../../sim/body.ts';
 import { timeOf } from '../../sim/clock.ts';
 import { sayLine, sayPhrase, who } from '../../sim/hook/notebook.ts';
 import type { GameState } from '../../sim/state.ts';
+import { fixtureBy } from '../../sim/world.ts';
 import { button, el } from './draw.ts';
 import type { Sheet } from './index.ts';
 import { timeLeft, two, when } from './pages.ts';
 
-/** Is the scientist working at the console? Looked up afresh: fixture ids can be renumbered when a wall breaks. */
-const atConsole = (s: GameState) => s.fixtures.find((f) => f.id === s.scientist.at)?.kind === 'console';
+/** Is the scientist working at the console? */
+const atConsole = (s: GameState) => fixtureBy(s, s.scientist.at)?.kind === 'console';
 
 /** What the scale reads: grams under 10 kg, whole kilograms above. */
 function scale(g: number): string {

@@ -19,7 +19,7 @@ import { applyCommand, type Command } from '../sim/commands.ts';
 import { newGame } from '../sim/newGame.ts';
 import type { GameState, Recorded, Setup } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
-import { standable, type Fixture } from '../sim/world.ts';
+import { fixtureAt, fixtureBy, standable, type Fixture } from '../sim/world.ts';
 import { hoverName, makeHoverLabel } from '../ui/hover.ts';
 import { closePaper, openPaper, openPaperKind, type PaperContext, type PaperKind } from '../ui/papers/index.ts';
 import { makeStrip } from '../ui/strip.ts';
@@ -122,13 +122,14 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
     const at = s.scientist.at;
     if (at === lastAt) return;
     lastAt = at;
-    const kind = at === null ? undefined : STATION_PAPER[s.fixtures[at]!.kind];
+    const station = fixtureBy(s, at);
+    const kind = station ? STATION_PAPER[station.kind] : undefined;
     if (kind) openPaper(kind, paperCtx);
   };
   /** The station the scientist is working at, if it is this fixture (or any, when none is given). */
   const workingAt = (f?: Fixture) => {
     const at = s.scientist.at;
-    return at !== null && (f === undefined || f.id === at) ? s.fixtures[at]! : null;
+    return f === undefined || f.id === at ? fixtureBy(s, at) : null;
   };
 
   // The pointer: the cell under it, and what a click there means.
@@ -148,8 +149,10 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
     if (paperAtPress) return;
     const c = cellAt(px, py);
     const t = thingAt(s, c.x, c.y);
-    if ('fixture' in t && t.fixture.use && USABLE.includes(t.fixture.kind)) {
-      const f = t.fixture;
+    // The scientist stands in the cell of what they work at, in front of it: a click on them is a click on it.
+    const behind = 'body' in t && t.body.id === s.scientist.body ? fixtureAt(s, c.x, c.y) : null;
+    const f = 'fixture' in t ? t.fixture : behind;
+    if (f && f.use && USABLE.includes(f.kind)) {
       const paper = STATION_PAPER[f.kind];
       if (paper && workingAt(f)) return openPaper(paper, paperCtx);
       const here = feetCell(s.bodies[s.scientist.body]!);

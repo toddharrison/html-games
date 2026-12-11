@@ -45,5 +45,5 @@ None of the sim's. The papers' look: `LOOK_MS` 150 (`index.ts`), `SIGNING_MS` 11
 - **Gotcha:** the scribble's look comes from `makeRng(seed, 'scribble')`, UI randomness outside the sim's streams; the seed is `lineSeed(run, device, line)`.
 - **Gotcha:** a paper redraws when its sheet's `sig` changes; anything a sheet shows must be in its `sig` (or updated by its `live`), or the paper goes stale.
 - **Gotcha:** the papers take sim functions only from `sim/hook/notebook.ts` (`who`, `sayLine`, `sayPhrase`, `pageOf`, `inkedAs`) and `sim/hook/effect.ts` (`principleFor`, `rawSteps`), which import no laws; never from `chamber.ts`, `bench.ts`, or `index.ts`, which do.
-- **Gotcha:** a station is looked up afresh each time by `scientist.at` (`fixtures.find` by id), never kept: a test gone wrong removes the fixture in the breached wall and renumbers those after it.
+- **Gotcha:** a station is looked up afresh each time by `scientist.at` (`fixtureBy`), never kept: a test gone wrong removes the fixture in the breached wall, and its id then finds nothing.
 - **Gotcha:** the held frame reaches the notebook only through the address (`?still=1`): `window.rmv.still(true)` alone doesn't, as `PaperContext` carries no still.

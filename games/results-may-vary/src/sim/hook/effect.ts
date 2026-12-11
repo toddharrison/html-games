@@ -69,18 +69,34 @@ export interface Seen {
 }
 
 function noUndo(): Undo {
-  return { mass: 0, speed: 0, temper: 0, heat: 0, num: 1, den: 1, heldFast: false, asleep: false, unseen: false };
+  return { mass: 0, massAfter: 0, massNum: 1, massDen: 1, speed: 0, temper: 0, heat: 0, num: 1, den: 1, heldFast: false, asleep: false, unseen: false };
 }
 
-/** Set the body's scale reading and its held, asleep, and unseen flags from its mass and the effects in force. */
+/** The body's own speed and temper: what every effect in force on it holds, or its fields if none is. */
+function baseOf(s: GameState, b: Body): { speed: number; temper: number } {
+  const e = s.hook.effects.find((x) => x.body === b.id);
+  return e ? e.base : { speed: b.speed, temper: b.temper };
+}
+
+/**
+ * Set the body's scale reading, its speed and temper, and its held, asleep, and unseen flags from its mass, its
+ * own stats, and the effects in force. Speed and temper are worked out afresh each time (the body's own, plus
+ * what each effect adds, held to 0 to 10), so effects that overlap and end in any order leave no drift.
+ */
 export function settle(s: GameState, b: Body): void {
   let num = 1;
   let den = 1;
+  let speed = 0;
+  let temper = 0;
+  let base: Effect['base'] | null = null;
   let heldFast = false;
   let asleep = false;
   let unseen = false;
   for (const e of s.hook.effects) {
     if (e.body !== b.id) continue;
+    base = e.base;
+    speed += e.undo.speed;
+    temper += e.undo.temper;
     num *= e.undo.num;
     den *= e.undo.den;
     heldFast = heldFast || e.undo.heldFast;
@@ -88,6 +104,10 @@ export function settle(s: GameState, b: Body): void {
     unseen = unseen || e.undo.unseen;
   }
   b.scaleMass = Math.floor((b.mass * num) / den);
+  if (base) {
+    b.speed = clamp(base.speed + speed, 0, HOOK.statMax);
+    b.temper = clamp(base.temper + temper, 0, HOOK.statMax);
+  }
   b.heldFast = heldFast;
   b.asleep = asleep;
   b.unseen = unseen;
@@ -105,14 +125,20 @@ export function land(s: GameState, l: Landing): Seen | null {
   const k = l.steps;
   const scaleBefore = b.scaleMass;
   const massBefore = b.mass;
+  const speedBefore = b.speed;
+  const temperBefore = b.temper;
+  const base = baseOf(s, b);
   const u = noUndo();
-  let changed = true;
   switch (l.principle) {
     case 'growth':
       b.mass = grown(b.mass, k);
+      u.massNum = 2;
+      u.massDen = 2 + k;
       break;
     case 'shrink':
       b.mass = shrunk(b.mass, k);
+      u.massNum = 2 + k;
+      u.massDen = 2;
       break;
     case 'lighten':
       u.den = 1 + k;
@@ -121,25 +147,20 @@ export function land(s: GameState, l: Landing): Seen | null {
       u.num = 1 + k;
       break;
     case 'haste':
-    case 'slow': {
-      const v = clamp(b.speed + (l.principle === 'haste' ? k : -k), 0, HOOK.statMax);
-      u.speed = v - b.speed;
-      b.speed = v;
-      changed = u.speed !== 0;
+      u.speed = k;
       break;
-    }
+    case 'slow':
+      u.speed = -k;
+      break;
     case 'heat':
       u.heat = HOOK.heatStep * k;
       b.heat += u.heat;
       break;
-    case 'freeze': {
+    case 'freeze':
       u.heat = -HOOK.heatStep * k;
       b.heat += u.heat;
-      const v = clamp(b.speed - k, 0, HOOK.statMax);
-      u.speed = v - b.speed;
-      b.speed = v;
+      u.speed = -k;
       break;
-    }
     case 'set':
       u.heldFast = true;
       break;
@@ -150,25 +171,26 @@ export function land(s: GameState, l: Landing): Seen | null {
       u.unseen = true;
       break;
     case 'enrage':
-    case 'pacify': {
-      const v = clamp(b.temper + HOOK.temperStep * (l.principle === 'enrage' ? k : -k), 0, HOOK.statMax);
-      u.temper = v - b.temper;
-      b.temper = v;
-      changed = u.temper !== 0;
+      u.temper = HOOK.temperStep * k;
       break;
-    }
+    case 'pacify':
+      u.temper = -HOOK.temperStep * k;
+      break;
     default:
       return null;
   }
   u.mass = b.mass - massBefore;
+  u.massAfter = b.mass;
   // Growth and shrink that last change the body for good; everything else is kept, to end or to stay (fixed).
   let effect: Effect | null = null;
   if (!(l.lasting && def.lasting)) {
     const per = def.lasting ? HOOK.fadeStepTicks : def.stepTicks;
-    effect = { trial: l.trial, body: b.id, principle: l.principle, steps: k, landedAt: s.tick, until: l.lasting ? null : s.tick + per * k, check: null, visible: false, undo: u };
+    effect = { trial: l.trial, body: b.id, principle: l.principle, steps: k, landedAt: s.tick, until: l.lasting ? null : s.tick + per * k, check: null, visible: false, base, undo: u };
     s.hook.effects.push(effect);
   }
   settle(s, b);
+  // A stat already at its end (speed 10 hastened, temper 0 pacified) shows nothing.
+  const changed = u.speed !== 0 && u.heat === 0 ? b.speed !== speedBefore : u.temper !== 0 ? b.temper !== temperBefore : true;
   const sign = PRINCIPLE_SIGNS[l.principle];
   const scale = sign.scale && b.scaleMass !== scaleBefore ? { a: scaleBefore, b: b.scaleMass } : null;
   const eye = eyeSees(l.principle, k) && changed;
@@ -177,16 +199,17 @@ export function land(s: GameState, l: Landing): Seen | null {
   return { body: b.id, principle: l.principle, sign: sign.sign, steps: k, eye, visible, scale, massChanged: b.mass !== massBefore, massBefore };
 }
 
-/** An effect ends: undo exactly what it changed. Returns the scale's readings if they moved. */
+/** An effect ends: what it changed is undone, and what has landed since is kept. Returns the scale's readings if they moved. */
 export function endEffect(s: GameState, e: Effect): { a: number; b: number } | null {
   s.hook.effects.splice(s.hook.effects.indexOf(e), 1);
   const b = s.bodies.find((x) => x.id === e.body);
   if (!b) return null;
   const before = b.scaleMass;
-  b.mass = Math.max(1, b.mass - e.undo.mass);
-  b.speed = clamp(b.speed - e.undo.speed, 0, HOOK.statMax);
-  b.temper = clamp(b.temper - e.undo.temper, 0, HOOK.statMax);
+  if (e.undo.mass !== 0) b.mass = b.mass === e.undo.massAfter ? b.mass - e.undo.mass : Math.max(1, Math.floor((b.mass * e.undo.massNum) / e.undo.massDen));
   b.heat -= e.undo.heat;
+  // Its own speed and temper again, then whatever the effects still in force add.
+  b.speed = e.base.speed;
+  b.temper = e.base.temper;
   settle(s, b);
   return b.scaleMass !== before ? { a: before, b: b.scaleMass } : null;
 }

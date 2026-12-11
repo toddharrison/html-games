@@ -20,7 +20,7 @@ import { sayLine } from '../src/sim/hook/notebook.ts';
 import { emptyHook, emptyKnown } from '../src/sim/hook/types.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { hashState, step } from '../src/sim/step.ts';
-import { kindAt } from '../src/sim/world.ts';
+import { fixtureBy, kindAt } from '../src/sim/world.ts';
 import { IDS, testState } from './helpers.ts';
 
 const F = IDS.fixture;
@@ -45,7 +45,7 @@ const mod = (s: GameState, m: ModifierId) => s.laws.mods.find((x) => x.modifier 
 /** Stand the scientist at a station's use cell, working it. */
 function standAt(s: GameState, fixture: number | null): void {
   s.scientist.at = fixture;
-  const use = fixture === null ? null : s.fixtures[fixture]!.use;
+  const use = fixtureBy(s, fixture)?.use;
   if (use) {
     s.bodies[0]!.x = use.x * 1000 + 500;
     s.bodies[0]!.y = (use.y + 1) * 1000;
@@ -198,7 +198,7 @@ describe('the workbench (SPEC 10.1, 7.3)', () => {
     deal(s, ['growth', 'heat'], ['amplify', 'invert']);
     /** Walk to a station by a click, and use it on arrival, as the page does. */
     const go = (fixture: number) => {
-      const f = s.fixtures[fixture]!;
+      const f = fixtureBy(s, fixture)!;
       expect(send(s, { c: 'goto', x: f.use!.x, y: f.use!.y, use: fixture })).toBe(true);
       for (let i = 0; i < 400 && s.scientist.at !== fixture; i++) step(s);
       expect(s.scientist.at).toBe(fixture);
@@ -378,11 +378,16 @@ describe('a test gone wrong (SPEC 11.8)', () => {
     expect(kindAt(s.world, 17, 11)).toBe(CELL.rubble);
     expect(kindAt(s.world, 21, 10)).toBe(CELL.air);
     expect(s.world.rev).toBe(2);
-    // The viewing window stood in that wall: it went with it. The console stays; the rest keep id = place in the list.
-    expect(s.fixtures.some((f) => f.kind === 'window')).toBe(false);
+    // The viewing window stood in that wall: it went with it. The console stays, and every fixture left keeps its id.
+    expect(fixtureBy(s, F.window)).toBeNull();
     expect(s.fixtures.map((f) => f.kind)).toEqual(['workbench', 'ratRack', 'console', 'door', 'scale', 'ladder', 'bed', 'cabinet']);
-    expect(s.fixtures.every((f, i) => f.id === i)).toBe(true);
+    expect(s.fixtures.map((f) => f.id)).toEqual([F.workbench, F.ratRack, F.console, F.door, F.scale, F.ladder, F.bed, F.cabinet]);
     expect(s.scientist.at).toBe(F.console);
+    // A fixture past the gap is still named by its own id; the window's id names nothing.
+    const bed = fixtureBy(s, F.bed)!;
+    expect(bed.kind).toBe('bed');
+    expect(send(s, { c: 'goto', x: bed.use!.x, y: bed.use!.y, use: F.window })).toBe(false);
+    expect(send(s, { c: 'goto', x: bed.use!.x, y: bed.use!.y, use: F.bed })).toBe(true);
     // Outside the chamber, standing in the lab.
     expect(boar.x).toBeLessThan(17_000);
     expect(boar.y).toBe(12_000);

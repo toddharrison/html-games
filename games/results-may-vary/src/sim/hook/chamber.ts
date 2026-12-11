@@ -220,7 +220,7 @@ function fire(s: GameState): void {
   }
   writeLine(s, trial.n, phrases);
   const mine = landed.find((x) => x.body === subject.id);
-  if (mine?.massChanged) breakOut(s, subject, mine.massBefore, trial.n);
+  if (mine?.massChanged) resized(s, subject, mine.massBefore, trial.n);
 }
 
 /** Burnout: the device breaks; its first modifier, else its core, is ruined; the rest go back to the cabinet. */
@@ -270,7 +270,11 @@ function observe(s: GameState, trial: Trial, seen: Seen[], later: boolean): Phra
     // A passing effect seen to land: if it is still in force past what the inked parts allow, that is fix's sign.
     if (mine && mine.principle === predicted && ex.lasting === false && ex.steps !== null) {
       const e = s.hook.effects.find((x) => x.trial === trial.n && x.body === trial.subject && x.landedAt === s.tick);
-      const steps = mine.scale ? mine.steps : Math.min(HOOK.maxSteps, ex.steps + 1);
+      // The scale gives the steps that landed. The eye alone doesn't, so the check waits past the most the one
+      // uninked kind could have added were it amplify (two steps a copy) with a step of spread: an effect still
+      // in force then was fixed, not only made stronger.
+      const copies = deviceOf(s, trial.device)!.mods.filter((k) => k === trial.lone).length;
+      const steps = mine.scale ? mine.steps : Math.min(HOOK.maxSteps, ex.steps + 2 * copies + 1);
       if (e) e.check = s.tick + steps * PRINCIPLES[predicted].stepTicks;
     }
   }
@@ -316,8 +320,8 @@ function landDue(s: GameState): void {
       writeLine(s, trial.n, phrases);
     }
     const mine = group.find((l) => l.body === trial.subject);
-    if (subject && mine && subject.place === 'chamber' && s.hook.chamber.subject === subject.id && !fits(s, subject)) {
-      breakOut(s, subject, landed.find((x) => x.body === subject.id)?.massBefore ?? subject.mass, trial.n);
+    if (subject && mine && subject.place === 'chamber' && s.hook.chamber.subject === subject.id) {
+      resized(s, subject, landed.find((x) => x.body === subject.id)?.massBefore ?? subject.mass, trial.n);
     }
   }
 }
@@ -344,7 +348,7 @@ function endDue(s: GameState): void {
         trial.signed = true;
       }
     }
-    if (isSubject && b.mass !== before && !fits(s, b)) breakOut(s, b, before, e.trial);
+    if (isSubject && b.mass !== before) resized(s, b, before, e.trial);
   }
 }
 
@@ -380,18 +384,29 @@ function sideRuns(s: GameState, x0: number, dir: -1 | 1): number[] | null {
 
 /**
  * A fixture standing in a wall cell the breakout opened goes with the wall (the viewing window). A station (a
- * fixture with a use cell) stays. Fixtures are numbered by their place in the list, so the ones after it are
- * renumbered, and the two fixture ids the scientist holds (`at`, the walk's `use`) follow them.
+ * fixture with a use cell) stays. The fixtures left keep their ids.
  */
 function goWithTheWall(s: GameState, broken: { x: number; y: number }[]): void {
-  const gone = s.fixtures.filter((f) => f.use === null && broken.some((c) => c.x >= f.x && c.x < f.x + f.w && c.y >= f.y && c.y < f.y + f.h)).map((f) => f.id);
-  if (gone.length === 0) return;
-  const renumber = (id: number) => id - gone.filter((g) => g < id).length;
-  s.fixtures = s.fixtures.filter((f) => !gone.includes(f.id));
-  for (const f of s.fixtures) f.id = renumber(f.id);
-  const sc = s.scientist;
-  if (sc.at !== null) sc.at = renumber(sc.at);
-  if (sc.walk && sc.walk.use !== null) sc.walk.use = renumber(sc.walk.use);
+  s.fixtures = s.fixtures.filter((f) => f.use !== null || !broken.some((c) => c.x >= f.x && c.x < f.x + f.w && c.y >= f.y && c.y < f.y + f.h));
+}
+
+/**
+ * The chamber's subject has changed size. One that no longer fits breaks out; one that still fits is stood clear
+ * of the walls (it paces, so a wider box may have grown into one, and a box the chamber's whole width fits in
+ * one place only).
+ */
+function resized(s: GameState, b: Body, massBefore: number, trial: number | null): void {
+  const room = chamberRoom(s);
+  if (!room) return;
+  if (!fits(s, b)) {
+    breakOut(s, b, massBefore, trial);
+    return;
+  }
+  const box = boxOf(b.species, b.mass);
+  if (box.shares) return;
+  const lo = room.x * 1000 + box.w * 500;
+  const hi = (room.x + room.w) * 1000 - box.w * 500;
+  b.x = Math.min(Math.max(b.x, lo), hi);
 }
 
 /** A chamber subject whose box no longer fits breaks out (see the header). */

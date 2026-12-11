@@ -187,6 +187,46 @@ describe('the effect on the body (SPEC 10.4, 10.7 step 9)', () => {
     expect(s.hook.effects).toEqual([]);
   });
 
+  it('a passing growth that ends after a lasting shrink landed keeps the shrink (never 1 g)', () => {
+    const s = testState();
+    const boar = IDS.boar;
+    const b = s.bodies[boar]!;
+    land(s, landing(boar, 'growth', 3, false)); // growth with fade: 100 kg to 250 kg, for a while
+    expect(b.mass).toBe(250_000);
+    land(s, landing(boar, 'shrink', 3)); // a lasting shrink in between
+    expect(b.mass).toBe(100_000);
+    advance(s, 3 * HOOK.fadeStepTicks + 1);
+    expect(s.hook.effects).toEqual([]);
+    expect(b.mass).toBe(40_000); // what 100 kg shrunk three steps is
+  });
+
+  it('a passing growth alone comes off to the gram', () => {
+    const s = testState();
+    const rat = IDS.rats[0]!;
+    const b = s.bodies[rat]!;
+    b.mass = 301;
+    land(s, landing(rat, 'growth', 1, false));
+    expect(b.mass).toBe(451);
+    advance(s, HOOK.fadeStepTicks + 1);
+    expect(b.mass).toBe(301);
+  });
+
+  it('overlapping haste and slow that reach the stat’s end leave the speed as it was', () => {
+    const s = testState();
+    const rat = IDS.rats[0]!;
+    const b = s.bodies[rat]!;
+    b.speed = 8;
+    land(s, { ...landing(rat, 'slow', 3), trial: 1 }); // 5
+    expect(b.speed).toBe(5);
+    land(s, { ...landing(rat, 'haste', 6), trial: 2 }); // 8 - 3 + 6 is 11: held at 10
+    expect(b.speed).toBe(10);
+    advance(s, 3 * 600 + 1); // the slow ends: 8 + 6 is still past 10
+    expect(b.speed).toBe(10);
+    advance(s, 3 * 600);
+    expect(s.hook.effects).toEqual([]);
+    expect(b.speed).toBe(8);
+  });
+
   it('passing effects end after their time and are undone exactly', () => {
     const s = testState();
     const rat = IDS.rats[0]!;

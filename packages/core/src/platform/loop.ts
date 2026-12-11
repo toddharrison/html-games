@@ -13,10 +13,13 @@ export function stepCap(perSecond: number): number {
 
 /** How many ticks a frame holds, and the fraction of a tick carried to the next frame. Pure, for tests. */
 export function frameSteps(carry: number, elapsedMs: number, perSecond: number, max = stepCap(perSecond)): { steps: number; carry: number } {
+  // Paused (a rate of 0): no tick runs whatever is carried, and the fraction is held for the picture.
+  if (perSecond <= 0) return { steps: 0, carry };
   const total = carry + (Math.min(elapsedMs, MAX_FRAME_MS) / 1000) * perSecond;
   const steps = Math.min(Math.floor(total), max);
-  // A frame that hits the cap drops the backlog rather than spiralling.
-  return { steps, carry: steps === max ? Math.min(total - steps, 1) : total - steps };
+  // Only the fraction of a tick is carried, never a whole one: a frame that hits the cap drops the backlog rather
+  // than spiralling, and what is carried can't become a tick on a later frame by itself.
+  return { steps, carry: total - Math.floor(total) };
 }
 
 export interface LoopHooks {

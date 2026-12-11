@@ -12,7 +12,7 @@ import type { Command } from './commands.ts';
 import { findPath } from './path.ts';
 import type { GameState } from './state.ts';
 import { climbStep, climbs, LADDER_RATE, ladderHolding, supported, walkRate, walkStep } from './walk.ts';
-import { isSolid, type Fixture } from './world.ts';
+import { fixtureBy, isSolid, type Fixture } from './world.ts';
 
 export interface ScientistState {
   /** The scientist's body id. */
@@ -40,10 +40,10 @@ function bodyOf(s: GameState): Body {
 function useTarget(s: GameState, fixture: number | undefined): Fixture | null {
   const b = bodyOf(s);
   const here = feetCell(b);
-  const ok = (f: Fixture | undefined): f is Fixture => !!f && USABLE.includes(f.kind) && !!f.use && f.use.x === here.x && f.use.y === here.y;
+  const ok = (f: Fixture | null): f is Fixture => !!f && USABLE.includes(f.kind) && !!f.use && f.use.x === here.x && f.use.y === here.y;
   if (fixture !== undefined) {
-    const f = s.fixtures[fixture];
-    return f && f.id === fixture && ok(f) ? f : null;
+    const f = fixtureBy(s, fixture);
+    return ok(f) ? f : null;
   }
   return s.fixtures.find(ok) ?? null;
 }
@@ -92,8 +92,8 @@ export function applyScientist(s: GameState, cmd: Command): boolean {
     case 'goto': {
       if (!Number.isInteger(cmd.x) || !Number.isInteger(cmd.y)) return false;
       if (cmd.use !== undefined) {
-        const f = s.fixtures[cmd.use];
-        if (!f || f.id !== cmd.use || !USABLE.includes(f.kind) || !f.use || f.use.x !== cmd.x || f.use.y !== cmd.y) return false;
+        const f = fixtureBy(s, cmd.use);
+        if (!f || !USABLE.includes(f.kind) || !f.use || f.use.x !== cmd.x || f.use.y !== cmd.y) return false;
       }
       if (!supported(s, b)) return false;
       const box = boxOf(b.species, b.mass);

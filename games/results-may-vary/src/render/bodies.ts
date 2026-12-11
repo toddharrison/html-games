@@ -10,7 +10,7 @@
 
 import type { Body } from '../sim/body.ts';
 import type { GameState } from '../sim/state.ts';
-import type { Fixture } from '../sim/world.ts';
+import { fixtureBy, type Fixture } from '../sim/world.ts';
 import { drawDevice, drawMounted, HELD } from './bodies/device.ts';
 import { drawFourLegged } from './bodies/fourLegged.ts';
 import { drawHuman, drawSleeper, type HumanAct } from './bodies/human.ts';
@@ -73,7 +73,7 @@ export function drawBodies(ctx: CanvasRenderingContext2D, s: GameState, view: Vi
   };
   const salt = saltOf(s.setup.seed);
   const sci = s.scientist;
-  const station = sci.at === null ? null : s.fixtures[sci.at] ?? null;
+  const station = fixtureBy(s, sci.at);
 
   // The devices lying where they are: on the workbench, in the mount; the fever's work on the bench.
   const bench = s.fixtures.find((f) => f.kind === 'workbench');

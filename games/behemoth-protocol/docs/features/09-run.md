@@ -49,7 +49,7 @@ The screen a run ends on: won (Directive complete), failed, or destroyed. Verdic
 - **Limits:** the lower half is empty (room for a cutaway of the Behemoth as it ended, SPEC §4.1's side-on view).
 
 ## Run save
-`M2` · `34a2e0a` (v1) → `18f3b7b` (v4) → `e49aca3` (v5) → `be2d0d4` (v6, v7) → `2764b71` (v8) → `5383dc3` (v9, v10, M3) → `3471074` (v11) → `75a116f` (v12) → `7dfa568` (v13) → `54e56de` (v14) → `8ac5248` (v15) → `a2ba91b` (v17) → `uncommitted` (v18) · `playtest: approved` · SPEC §2
+`M2` · `34a2e0a` (v1) → `18f3b7b` (v4) → `e49aca3` (v5) → `be2d0d4` (v6, v7) → `2764b71` (v8) → `5383dc3` (v9, v10, M3) → `3471074` (v11) → `75a116f` (v12) → `7dfa568` (v13) → `54e56de` (v14) → `8ac5248` (v15) → `a2ba91b` (v17) → `9090b27` (v18) · `playtest: approved` · SPEC §2
 `src/save/runSave.ts`: versioned JSON in localStorage, structural validation, `StorageLike` for tests. Older versions migrate forward.
 
 | Version | Added |

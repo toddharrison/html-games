@@ -45,7 +45,7 @@ What every hull stands on: six chassis ids, one content file each, and a chassis
 - **Limits:** the own sets after the first can't be modded on their own, nor upgraded apart from the treads. Repair drones fly to `anchors.treads` for any own set after the first (drones.ts looks up only `treads` and add-on anchors). The grades' blurbs and the HUD's tread readout still speak of treads (the art registry's labels, FEATURES §14 "Hull art by chassis", name the drive). The music's tempo reads the Class II's speeds.
 
 ## Playtest notes of Dec 10: the Lance's shoulders, the cupola, a main gun a hull
-`M3` · `uncommitted` · `playtest: pending` · SPEC §5.5, §15 "Playtest notes (Dec 10)"
+`M3` · `9090b27` · `playtest: pending` · SPEC §5.5, §15 "Playtest notes (Dec 10)"
 Four notes from the user's play of the six hulls, built the same day (the hunters' store is FEATURES §11 "Hunter bay").
 - **The Lance's shoulders are M mounts** (`shoulderL`, `shoulderR`: M, 40 integrity; S and 30 before), their place and arcs unchanged. The bows stay S. It starts with an autocannon at each shoulder, on RMB with the left face's.
 - **The cupola** on the Strider and the Skimmer: `cupola`, an S mount of 25 integrity at the main ring's pivot, on the turret's roof. It is **not on the ring** (no `ring`): it turns on its own, all round, wherever the main gun points, and it is hit a little from every side (exposure 0.75 on each arc). It starts with AP guns. It keeps its place when a Strider's twin turret moves the main gun off the centerline.

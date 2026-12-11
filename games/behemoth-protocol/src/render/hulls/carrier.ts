@@ -400,8 +400,7 @@ const SCHEMATIC: Schematic = {
     sponsonL: [{ x: 3, y: 14, w: 5, h: 7 }],
     sponsonR: [{ x: 28, y: 8, w: 5, h: 7 }],
   },
-  trailer: { bar: { x: 17, y: 57, w: 2, h: 3 }, body: { x: 8, y: 60, w: 20, h: 22 }, bays: { x: 11, y: 63, w: 14, h: 16 } },
-  labels: { parts: { pd: 'Fore PD', pdAft: 'Aft PD' } },
+  trailer: { bar: { x: 17, y: 57, w: 2, h: 3 } },
 };
 
 

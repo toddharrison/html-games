@@ -158,6 +158,9 @@ export const PAL = {
   good: '#6fcf57',
   warn: '#e3b23c',
   bad: '#d64933',
+  /** The damage display's steps between `good` and `warn`, and between `warn` and `bad`. */
+  hudFair: '#b4cf47',
+  hudPoor: '#e07c35',
   /** A destroyed part on the HUD's schematic: `bad` gone dark. */
   hudDead: '#6a2419',
 } as const;

@@ -82,7 +82,7 @@ Depot · Trading actions in · Scrolling For sale list · Fitted weapons greyed 
 Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays
 
 ## [12. Rendering, HUD, and effects](features/12-rendering.md)
-Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Off-screen threat indicators · Smooth rendering · Schematic HUD · The right panel: the machine and its damage report · Train strip · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle
+Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Off-screen threat indicators · Smooth rendering · Schematic HUD · The right panel: the machine over the tally · The damage display: a heads-up schematic · Train strip · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle
 
 ## [13. Audio: sound effects and train sounds](features/13-sound.md)
 Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab) · Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer · BFR launch and blast

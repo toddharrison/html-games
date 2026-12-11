@@ -383,8 +383,7 @@ const SCHEMATIC: Schematic = {
     pd: [{ x: 9, y: 43, w: 3, h: 3 }],
     tailSponson: [{ x: 14, y: 50, w: 8, h: 4 }],
   },
-  trailer: { bar: { x: 17, y: 57, w: 2, h: 3 }, body: { x: 8, y: 60, w: 20, h: 22 }, bays: { x: 11, y: 63, w: 14, h: 16 } },
-  labels: { parts: { shoulderL: 'L shoulder', shoulderR: 'R shoulder' } },
+  trailer: { bar: { x: 17, y: 57, w: 2, h: 3 } },
 };
 
 

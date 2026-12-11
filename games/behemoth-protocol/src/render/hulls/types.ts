@@ -89,10 +89,10 @@ export interface Schematic {
   parts: Readonly<Record<string, readonly Box[]>>;
   /** Boxes that replace others while a part is fitted, by that part's id (the twin turret splits the turret's box). */
   refits?: Readonly<Record<string, Readonly<Record<string, readonly Box[]>>>>;
-  /** The trailer under the hull, if this hull can tow one: its tow bar, its body (the armor is its rim), and the strip its bays share. */
-  trailer?: { bar: Box; body: Box; bays: Box };
-  /** Names where the default won't do: the drive as a whole (default "Treads"), and any part (default: a core part's, a slot's, an add-on's short name). */
-  labels?: { drive?: string; parts?: Readonly<Record<string, string>> };
+  /** The trailer under the hull, if this hull can tow one: its tow bar. The bed under the bar is laid out by `trailerBoxes` (hulls/index.ts), the same on every hull. */
+  trailer?: { bar: Box };
+  /** The drive's name on the HUD where "Treads" won't do. */
+  labels?: { drive?: string };
 }
 
 /** The depot's exploded view of a hull. */

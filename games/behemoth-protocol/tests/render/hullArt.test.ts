@@ -3,7 +3,7 @@ import { ADDONS } from '../../src/content/addons';
 import { ARMOR_ARCS, CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { WEAPONS } from '../../src/content/weapons';
 import type { Box } from '../../src/render/depotProfile/raster';
-import { hullArt, SCHEMATIC_BOX, schematicMarks } from '../../src/render/hulls';
+import { hullArt, SCHEMATIC_BOX, schematicMarks, trailerBoxes } from '../../src/render/hulls';
 import { GunRig } from '../../src/render/hulls/gunRig';
 import { component, createBehemoth, treadSets, type BehemothState } from '../../src/sim/behemoth';
 import { practiceBehemoth } from '../../src/sim/practice';
@@ -77,7 +77,7 @@ describe('hull art', () => {
         expect(known(part), `${id} names ${part}`).toBe(true);
       }
       const boxes = [...s.body, ...Object.values(s.parts).flat(), ...Object.values(s.refits ?? {}).flatMap((r) => Object.values(r).flat())];
-      if (s.trailer) boxes.push(s.trailer.bar, s.trailer.body, s.trailer.bays);
+      if (s.trailer) boxes.push(s.trailer.bar, trailerBoxes(s.trailer.bar, 4).body);
       for (const box of boxes) expect(inside(box), `${id}: ${JSON.stringify(box)}`).toBe(true);
     });
   }

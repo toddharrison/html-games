@@ -1,3 +1,4 @@
+import { ADDONS } from '../../content/addons';
 import { ARMOR_ARCS, type ArmorArc, type ChassisId } from '../../content/chassis';
 import { component, fraction, type BehemothState } from '../../sim/behemoth';
 import type { Box } from '../depotProfile/raster';
@@ -34,10 +35,29 @@ export const SCHEMATIC_BOX: Box = { x: -24, y: -4, w: 84, h: 88 };
 /** The hull's centerline in every schematic. */
 export const SCHEMATIC_MID = 18;
 
-/** Every box a schematic can draw: its body, every part and refit, and its trailer. */
+/**
+ * A trailer's bed on a schematic, in its units: spread across the panel under the tow bar, its bays
+ * side by side (the front bay at the left), each `w` by `h` so what it holds can be drawn in it,
+ * `gap` apart and `margin` in from the bed's rim. A longer trailer is a wider bed.
+ */
+const TRAILER_BED = { w: 10, h: 10, gap: 2, margin: 3 } as const;
+/** The most bays a trailer has: the widest bed a schematic leaves room for. */
+const TRAILER_BAYS_MAX = Math.max(...Object.values(ADDONS).map((a) => (a.kind === 'trailer' ? a.bays.length : 0)));
+
+/** The bed and the bays of a trailer of `count` bays, towed by `bar`. */
+export function trailerBoxes(bar: Box, count: number): { body: Box; bays: Box[] } {
+  const { w, h, gap, margin } = TRAILER_BED;
+  const width = count * w + (count - 1) * gap + 2 * margin;
+  const x = SCHEMATIC_MID - width / 2;
+  const y = bar.y + bar.h;
+  const bays = Array.from({ length: count }, (_, i) => ({ x: x + margin + i * (w + gap), y: y + margin, w, h }));
+  return { body: { x, y, w: width, h: h + 2 * margin }, bays };
+}
+
+/** Every box a schematic can draw: its body, every part and refit, and its trailer at its widest. */
 export function schematicBoxes(s: Schematic): Box[] {
   const refits = Object.values(s.refits ?? {}).flatMap((r) => Object.values(r).flat());
-  return [...s.body, ...Object.values(s.parts).flat(), ...refits, ...(s.trailer ? [s.trailer.bar, s.trailer.body, s.trailer.bays] : [])];
+  return [...s.body, ...Object.values(s.parts).flat(), ...refits, ...(s.trailer ? [s.trailer.bar, trailerBoxes(s.trailer.bar, TRAILER_BAYS_MAX).body] : [])];
 }
 
 /** The box round `boxes`. */

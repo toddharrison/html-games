@@ -320,7 +320,7 @@ const SCHEMATIC: Schematic = {
   },
   // A twin turret: the two main guns share the turret's box, the first on the left.
   refits: { twinTurret: { turret: [{ x: 12, y: 16, w: 5, h: 10 }] } },
-  trailer: { bar: { x: 17, y: 57, w: 2, h: 3 }, body: { x: 8, y: 60, w: 20, h: 22 }, bays: { x: 11, y: 63, w: 14, h: 16 } },
+  trailer: { bar: { x: 17, y: 57, w: 2, h: 3 } },
 };
 
 

@@ -316,7 +316,7 @@ const BATTLE_STAGE = `
   state('debug readout', () => { b.showDebug = true; });
   state('a long message', () => { b.statusMessage = () => 'Extracted\\nSector objective missed\\n11 of 12 engines destroyed (92%): +1100\\nEnter - run summary   R - restart'; });
   state('later', async () => { b.statusMessage = Object.getPrototypeOf(b).statusMessage; b.devTimeScale = 8; await new Promise((ok) => setTimeout(ok, 6000)); b.devTimeScale = 1; });
-  // Every part hurt, some of them gone: the damage report at its fullest, over the status rows and the tally.
+  // Every part hurt, some of them gone: the machine at its worst, over the status rows and the tally.
   state('damaged', () => {
     const m = b.world.behemoth;
     const set = (integrity, f) => { if (integrity) integrity.hp = integrity.max * f; };

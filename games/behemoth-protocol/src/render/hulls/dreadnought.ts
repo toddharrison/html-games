@@ -458,21 +458,7 @@ const SCHEMATIC: Schematic = {
     twinTurret: [{ x: 18, y: 8, w: 7, h: 11 }],
   },
   refits: { twinTurret: { turret: [{ x: 11, y: 8, w: 7, h: 11 }] } },
-  trailer: { bar: { x: 17, y: 63, w: 2, h: 3 }, body: { x: 8, y: 66, w: 20, h: 18 }, bays: { x: 11, y: 68, w: 14, h: 14 } },
-  labels: {
-    parts: {
-      pd: 'Fore PD',
-      pdAft: 'Aft PD',
-      battL1: 'L batt S1',
-      battLM: 'L batt M',
-      battL2: 'L batt S2',
-      battL3: 'L batt S3',
-      battR1: 'R batt S1',
-      battRM: 'R batt M',
-      battR2: 'R batt S2',
-      battR3: 'R batt S3',
-    },
-  },
+  trailer: { bar: { x: 17, y: 63, w: 2, h: 3 } },
 };
 
 

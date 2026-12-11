@@ -309,13 +309,25 @@ const TITLE_SAVES = `(async () => {
   localStorage.setItem(SCORES_KEY, JSON.stringify({ version: SCORES_VERSION, scores }));
 })()`;
 
-/** A battle: the HUD as it opens, with the debug readout, in the last stand, and each kind of message. */
+/** A battle: the HUD as it opens, with the debug readout, in the last stand, each kind of message, and the machine damaged all over. */
 const BATTLE_STAGE = `
   const b = scene('battle');
   state('opening', () => {});
   state('debug readout', () => { b.showDebug = true; });
   state('a long message', () => { b.statusMessage = () => 'Extracted\\nSector objective missed\\n11 of 12 engines destroyed (92%): +1100\\nEnter - run summary   R - restart'; });
   state('later', async () => { b.statusMessage = Object.getPrototypeOf(b).statusMessage; b.devTimeScale = 8; await new Promise((ok) => setTimeout(ok, 6000)); b.devTimeScale = 1; });
+  // Every part hurt, some of them gone: the damage report at its fullest, over the status rows and the tally.
+  state('damaged', () => {
+    const m = b.world.behemoth;
+    const set = (integrity, f) => { if (integrity) integrity.hp = integrity.max * f; };
+    for (const k of ['sensors', 'fireControl', 'magazine']) set(m[k], 0.4);
+    set(m.reactor, 0.7);
+    m.hardpoints.forEach((h, i) => set(h.integrity, [0.5, 0.28, 0.12, 0][i % 4]));
+    m.addons.forEach((a, i) => set(a.integrity, [0.55, 0][i % 2]));
+    for (const arc of Object.keys(m.armor)) set(m.armor[arc], 0.2);
+    m.deck.forEach((bay, i) => bay && set(bay.integrity, [0.4, 0][i % 2]));
+    if (m.trailer) { set(m.trailer.armor, 0.3); set(m.trailer.frame, 0.5); m.trailer.bays.forEach((bay) => bay && set(bay.integrity, 0.14)); }
+  });
   state('paused', () => { b.paused = true; });
 `;
 

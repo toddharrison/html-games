@@ -3,7 +3,7 @@
 Part of the design spec; the index is [SPEC.md](../SPEC.md).
 
 - **Layout:** the battlefield is a centered vertical column; the HUD lives in the side panels on either side of it.
-- **Schematic panel:** top-down outline (front up) of the Behemoth (including add-ons and the trailer) with components colored by integrity (green → amber → red → offline).
+- **Schematic panel:** the right panel is the machine: a top-down outline (front up) of the Behemoth (including add-ons and the trailer), drawn as big as the panel takes, with components colored by integrity (green → amber → red → blinking at its last → a dark hole with a dead rim once gone). **No percentages** (user request, Dec 10, 2026; §15 "The right panel (Dec 10)"): under the machine a **damage report** names only the parts that are amber or worse, each with a bar (DOWN once gone), and reads "All systems nominal" while there are none. What isn't a part's health (each drone bay's count, the ECM on or off, a trailer dropped or lost) is a row at the panel's foot, over the battle's tally.
 - **Power gauge:** capacitor level and reactor output.
 - **Speed gauge:** current and maximum ground speed (shows the tread damage effect).
 - **Weapon strip:** grouped by binding (LMB / RMB / Space / Auto), showing reload, ammo or power cost, and on/off state.

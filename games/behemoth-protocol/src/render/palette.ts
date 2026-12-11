@@ -158,6 +158,8 @@ export const PAL = {
   good: '#6fcf57',
   warn: '#e3b23c',
   bad: '#d64933',
+  /** A destroyed part on the HUD's schematic: `bad` gone dark. */
+  hudDead: '#6a2419',
 } as const;
 
 export function hex(color: string): number {

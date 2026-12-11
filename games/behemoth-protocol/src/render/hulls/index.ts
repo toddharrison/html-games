@@ -31,6 +31,34 @@ export function hullArt(id: ChassisId): HullArt {
  */
 export const SCHEMATIC_BOX: Box = { x: -24, y: -4, w: 84, h: 88 };
 
+/** The hull's centerline in every schematic. */
+export const SCHEMATIC_MID = 18;
+
+/** Every box a schematic can draw: its body, every part and refit, and its trailer. */
+export function schematicBoxes(s: Schematic): Box[] {
+  const refits = Object.values(s.refits ?? {}).flatMap((r) => Object.values(r).flat());
+  return [...s.body, ...Object.values(s.parts).flat(), ...refits, ...(s.trailer ? [s.trailer.bar, s.trailer.body, s.trailer.bays] : [])];
+}
+
+/** The box round `boxes`. */
+export function boundsOf(boxes: readonly Box[]): Box {
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+}
+
+/**
+ * How many pixels the HUD draws a schematic's unit as, in a panel `panelW` wide with `room` pixels
+ * of height for it: 2 where the hull's whole drawing (every add-on, and its trailer) fits at that
+ * size, else 1. It goes by the hull and the screen, never the fit, so a machine is the same size
+ * in every battle. The drawing is centered on the hull's centerline (x 18).
+ */
+export function schematicScale(s: Schematic, panelW: number, room: number): number {
+  const all = boundsOf(schematicBoxes(s));
+  const half = Math.max(SCHEMATIC_MID - all.x, all.x + all.w - SCHEMATIC_MID);
+  return 2 * (2 * half) <= panelW - 4 && 2 * all.h <= room ? 2 : 1;
+}
+
 /** A part the HUD draws on the schematic: its boxes, filled by its integrity, or outlined (`frac` null) for an empty slot. */
 export interface SchematicMark {
   id: string;

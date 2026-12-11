@@ -7,8 +7,8 @@ import { isDroneBay } from '../content/trailer';
 import { SHELL_TYPES, WEAPONS, type Binding } from '../content/weapons';
 import {
   autoGroupFor,
+  bayId,
   deckId,
-  deckName,
   firingBinding,
   fraction,
   feltLoad,
@@ -32,21 +32,22 @@ import { clock } from '../sim/run';
 import type { World } from '../sim/world';
 import type { DirectiveGoal } from '../content/directives';
 import type { Box } from './depotProfile/raster';
-import { hullArt, schematicMarks } from './hulls';
+import { boundsOf, hullArt, SCHEMATIC_MID, schematicBoxes, schematicMarks, schematicScale } from './hulls';
 import type { Schematic } from './hulls/types';
 import { hex, PAL } from './palette';
-import { DAMAGE_LEVELS, damageLevel } from './statusFx';
+import { damageLevel } from './statusFx';
 import { usingPad } from '../input/gamepad';
 import { objectivePercent } from '../sim/objective';
 import { TRAIN_STRIP_SHOWN, TrainStrip } from './trainStrip';
-import { charsIn, firstFit, fitRow, LINE_H } from './textLayout';
+import { firstFit, LINE_H } from './textLayout';
 import { updateRow, updateText, uiRow, uiText, type TextRow, type TextStyle } from './uiText';
 
 /**
  * Battle HUD in the side panels (SPEC §10). Left: speed, treads, reactor, power, the weapon strip
  * (grouped by binding, with reload, ammo, and on/off state), and control hints.
- * Right: the systems schematic (front up, every component colored by integrity), a component
- * readout, kills and distance, and the debug readout. Fixed to the screen.
+ * Right: the machine itself, front up and as big as the panel takes, every part lit by its
+ * integrity; under it the damage report, which names only what's hurt; at the foot the status rows
+ * (drones, ECM) over the battle's tally. Fixed to the screen.
  */
 
 function integrityColor(f: number): number {
@@ -62,11 +63,24 @@ const overloaded = (b: BehemothState) => feltLoad(b) > massCapacity(b);
 
 type Fixed = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.ScrollFactor & Phaser.GameObjects.Components.Depth;
 
+/** The top of the schematic in the right panel, under the callsign. */
+const SCH_TOP = 17;
+
 /**
- * The schematic's place in the right panel: `SCH.at` is where its origin sits (its parts and boxes
- * are the hull's art, render/hulls/, inside `SCHEMATIC_BOX`), and the readout starts `SCH.h` below.
+ * The damage report under the schematic: the gap above it (and under it, to the panel's foot), its
+ * rows' spacing, the bar at the right of each row, and the rows it always has room for (the tally
+ * at the foot gives up lines before the report has fewer).
  */
-const SCH = { w: 48, h: 88, at: { x: 6, y: 4 } };
+const REPORT_GAP = 7;
+const REPORT_PITCH = LINE_H;
+const REPORT_BAR = 26;
+const REPORT_MIN = 6;
+/** Between the status rows and the tally under them. */
+const STATUS_GAP = 4;
+/** How dark a plate's lower and right edges are shaded where the schematic is drawn big, so neighbours read apart. */
+const PLATE_EDGE = 0.3;
+/** A part at its last (`critical`) blinks this many times a second. */
+const CRITICAL_BLINK = 3;
 
 /** Bay `i` of `count` on the schematic: the bays share the trailer's strip, so a longer trailer's are slimmer. */
 function bayBox(bays: Box, i: number, count: number): Box {
@@ -105,67 +119,27 @@ interface WeaponRow {
   y: number;
 }
 
-/**
- * A row of the component readout: its name and value; `health` (0–1) where the value is just a
- * part's integrity (null for a row that says something else: drones, OFF, EMPTY), the `section` it
- * folds into when the readout is crowded, and for a drone bay's drones row, the bay's own row
- * (`of`) and the name it goes by when that row is folded (`alone`).
- */
-export interface ReadoutRow {
+/** A part as the damage report knows it: its name, its integrity (0–1), and the ids a hit on it flashes (`Hud.flash`). */
+export interface ReportPart {
   name: string;
-  value: string;
-  health: number | null;
-  section: string;
-  of?: number;
-  alone?: string;
+  health: number;
+  ids: readonly string[];
 }
 
-/** Integrity at and above which parts fold into their section's row, step by step as the readout crowds: whole parts first, then those still green, and so on. */
-const FOLD_AT = [1, DAMAGE_LEVELS.amber + 0.001, DAMAGE_LEVELS.red + 0.001, DAMAGE_LEVELS.critical + 0.001, 0.001, 0];
-
-/** A readout percentage: OFF once gone. */
-const pct = (f: number) => (f > 0 ? `${Math.round(f * 100)}%` : 'OFF');
-
 /**
- * The readout's rows in `room` lines. All of them as they are when they fit. When they don't (a
- * big hull's fullest fit), a section's healthy parts fold into one row at the section's first
- * ("Weapons x12  100%", its value the worst folded): the biggest section first, then the next, only
- * as many as it takes; whole parts first, then a level of damage at a time, so the parts in trouble
- * keep their own rows longest. Past that, the list is cut with a last row saying how many more.
+ * The damage report's rows in `room` lines: the parts the schematic shows amber or worse, in the
+ * machine's own order, so rows don't trade places as the damage moves about. When there are more
+ * than fit, the last line says how many are left out (`more`), and the rows go to the parts still
+ * working, the worst first: those are the ones that can yet be lost. What's already gone gives way
+ * first (the schematic shows it as a hole).
  */
-export function fitReadout(rows: readonly ReadoutRow[], room: number): [string, string][] {
-  if (rows.length <= room) return rows.map((r) => [r.name, r.value]);
-  /** The rows with these sections' parts at or above `at` folded. */
-  const fold = (at: number, sections: ReadonlySet<string>): [string, string][] => {
-    const group = (r: ReadoutRow) => r.health !== null && r.health >= at && sections.has(r.section);
-    const out: [string, string][] = [];
-    const placed = new Set<string>();
-    rows.forEach((r) => {
-      if (!group(r)) {
-        const parent = r.of === undefined ? undefined : rows[r.of];
-        out.push([parent && group(parent) ? (r.alone ?? r.name) : r.name, r.value]);
-      } else if (!placed.has(r.section)) {
-        placed.add(r.section);
-        const folded = rows.filter((q) => q.section === r.section && group(q));
-        out.push([`${r.section} x${folded.length}`, pct(Math.min(...folded.map((q) => q.health!)))]);
-      }
-    });
-    return out;
-  };
-  let out = rows.map((r): [string, string] => [r.name, r.value]);
-  for (const at of FOLD_AT) {
-    // Sections with two or more parts to fold, the most first (folding one alone saves nothing).
-    const counts = new Map<string, number>();
-    for (const r of rows) if (r.health !== null && r.health >= at) counts.set(r.section, (counts.get(r.section) ?? 0) + 1);
-    const order = [...counts].filter(([, n]) => n > 1).sort((x, y) => y[1] - x[1]);
-    const sections = new Set<string>();
-    for (const [section] of order) {
-      sections.add(section);
-      out = fold(at, sections);
-      if (out.length <= room) return out;
-    }
-  }
-  return [...out.slice(0, Math.max(0, room - 1)), [`+${out.length - room + 1} more`, '']];
+export function damageReport(parts: readonly ReportPart[], room: number): { rows: ReportPart[]; more: number } {
+  const hurt = parts.filter((p) => damageLevel(p.health) !== 'ok');
+  if (hurt.length <= room) return { rows: hurt, more: 0 };
+  const keep = Math.max(0, room - 1);
+  const urgency = (p: ReportPart) => (p.health > 0 ? p.health : 2);
+  const kept = new Set([...hurt].sort((x, y) => urgency(x) - urgency(y)).slice(0, keep));
+  return { rows: hurt.filter((p) => kept.has(p)), more: hurt.length - keep };
 }
 
 /** Top of the weapon strip in the left panel, and the spacing between rows: `ROW_H` with room, down to `ROW_MIN` when a big loadout crowds it. */
@@ -184,12 +158,15 @@ export class Hud {
   /** The weapon strip's row spacing, and where a row's reload bar sits under its text. */
   private readonly rowH: number;
   private readonly rowBar: number;
-  private readonly components: Phaser.GameObjects.BitmapText;
-  private readonly componentValues: Phaser.GameObjects.BitmapText;
+  /** The damage report's rows, top down: a part's name, and DOWN at the right once it's gone (a bar till then). */
+  private readonly report: { label: Phaser.GameObjects.BitmapText; value: Phaser.GameObjects.BitmapText }[] = [];
+  /** What the report says while nothing is hurt. */
+  private readonly nominal: Phaser.GameObjects.BitmapText;
+  /** Where the report starts, under the machine as drawn. */
+  private readonly reportY: number;
+  /** The status rows at the foot (drones, ECM, a trailer gone), over the tally. */
+  private readonly status: TextRow[] = [];
   private readonly stats: Phaser.GameObjects.BitmapText;
-  /** Lines the stats have room for, down to the bottom of the panel, and the component readout above them. */
-  private readonly statsRoom: number;
-  private readonly readoutRoom: number;
   /** The key hints at the bottom left: keyboard and mouse, or the pad's. */
   private readonly keyHints: Phaser.GameObjects.BitmapText;
   private readonly padHints: Phaser.GameObjects.BitmapText;
@@ -213,9 +190,10 @@ export class Hud {
   /** Right panel content box. */
   private readonly rx: number;
   private readonly rw: number;
-  /** Schematic origin. */
+  /** The schematic's origin on screen, and the pixels its unit is drawn as. */
   private readonly sx: number;
-  private readonly sy = 16;
+  private readonly sy: number;
+  private readonly scale: number;
   /** The hull's drawing (render/hulls/), and its name for the drive as a whole. */
   private readonly schematic: Schematic;
   private readonly driveName: string;
@@ -240,7 +218,6 @@ export class Hud {
     this.lw = fieldX - 12;
     this.rx = rightX + 6;
     this.rw = width - rightX - 12;
-    this.sx = this.rx + Math.floor((this.rw - SCH.w) / 2);
     // Every text is fitted to its panel (render/uiText.ts): nothing runs out over the battlefield or off the screen.
     const text = (x: number, y: number, s: string, color: string = PAL.hudText, style: TextStyle = {}) =>
       fixed(uiText(scene, x, y, s, { color, width: x < fieldX ? this.lw : this.rw, wrap: false, ...style }));
@@ -324,26 +301,43 @@ export class Hud {
       this.rows.push({ mounts, name, text: row(y, '', PAL.hudText), y });
     }
 
-    // The schematic is headed with the Behemoth's callsign.
+    // The right panel is headed with the Behemoth's callsign, over the machine itself: drawn at
+    // twice its boxes where the hull's whole drawing fits the panel, the report, and the tally.
     text(this.rx, 6, run.callsign, PAL.glow);
-    const listY = this.sy + SCH.h + 8;
-    const own = b.hardpoints.filter((h) => h.weapon && h.slot.position !== 'trailer' && h.slot.position !== 'deck').length;
-    const addons = b.addons.filter((a) => a.integrity && a.def.kind !== 'trailer').length;
-    // Each bay has a row (an empty deck bay too); a drone bay of any kind a second one for its drones.
-    const bayRows = (bays: readonly (BayState | null)[], empty: number) => bays.reduce((n, bay) => n + (bay ? (isDroneBay(bay.def) ? 2 : 1) : empty), 0);
-    const trailer = b.trailer ? 2 + bayRows(b.trailer.bays, 0) : 0;
-    const readoutRows = 4 + own + addons + bayRows(b.deck, 1) + trailer;
-    // The stats sit under the readout with room for all of them (the battle, where it's fought, the
-    // tally). A readout too long for what's left folds its healthy parts (`fitReadout`); the
-    // schematic above still shows each part.
+    const art = this.schematic;
+    const panelW = width - rightX;
     const statsLines = 1 + run.where.split('\n').length + (run.condition ? 1 : 0) + 3;
-    this.readoutRoom = Math.max(1, Math.floor((height - 3 - statsLines * LINE_H - 10 - listY) / LINE_H));
-    const statsY = listY + Math.min(readoutRows, this.readoutRoom) * LINE_H + 10;
-    this.statsRoom = Math.max(1, Math.floor((height - 3 - statsY) / LINE_H));
-    this.stats = text(this.rx, statsY, '', PAL.hudText, { lines: this.statsRoom });
-    const listRoom = Math.max(1, Math.floor((statsY - 2 - listY) / LINE_H));
-    this.components = text(this.rx, listY, '', PAL.hudDim, { lines: listRoom });
-    this.componentValues = text(this.rx + this.rw, listY, '', PAL.hudText, { align: 'right', lines: listRoom });
+    const under = 2 * REPORT_GAP + REPORT_MIN * REPORT_PITCH + (statsLines + 3) * LINE_H + STATUS_GAP + 3;
+    this.scale = schematicScale(art, panelW, height - SCH_TOP - under);
+    this.sx = rightX + Math.floor(panelW / 2) - SCHEMATIC_MID * this.scale;
+    this.sy = SCH_TOP - boundsOf(schematicBoxes(art)).y * this.scale;
+    // The report starts under what this machine draws: a hull without its trailer is shorter.
+    const drawn = boundsOf([
+      ...art.body,
+      ...schematicMarks(art, b).flatMap((m) => m.boxes),
+      ...b.deck.flatMap((_, i) => art.parts[deckId(i)] ?? []),
+      ...(b.trailer && art.trailer ? [art.trailer.body] : []),
+    ]);
+    this.reportY = this.sy + (drawn.y + drawn.h) * this.scale + REPORT_GAP;
+    const rows = Math.max(1, Math.floor((height - 3 - this.reportY) / REPORT_PITCH));
+    for (let i = 0; i < rows; i++) {
+      const y = this.reportY + i * REPORT_PITCH;
+      this.report.push({
+        label: text(this.rx, y, '', PAL.hudText, { width: this.rw - REPORT_BAR - 4, lines: 1 }),
+        value: text(this.rx + this.rw, y, '', PAL.bad, { align: 'right', width: REPORT_BAR, lines: 1 }),
+      });
+    }
+    this.nominal = text(this.rx, this.reportY, 'All systems nominal', PAL.hudDim);
+    // A row each for the ECM suite and every bay of drones, or one for a trailer that's gone.
+    const droneBays = [...b.deck, ...(b.trailer?.bays ?? [])].filter((bay) => bay && isDroneBay(bay.def)).length;
+    const ecm = b.addons.some((a) => a.def.kind === 'ecm' && a.integrity) ? 1 : 0;
+    for (let i = 0; i < ecm + droneBays + (b.trailer ? 1 : 0); i++) {
+      const r = uiRow(scene, this.rx, 0, this.rw, '', '', PAL.hudText, PAL.hudDim);
+      fixed(r.label);
+      fixed(r.value);
+      this.status.push(r);
+    }
+    this.stats = text(this.rx, 0, '', PAL.hudText);
     // The debug readout (dev) goes over the foot of the battlefield, clear of both panels.
     this.debug = text(fieldX + 4, height - 4, '', PAL.hudDim, { valign: 'bottom', width: fieldW - 8 }).setVisible(false);
 
@@ -414,20 +408,8 @@ export class Hud {
 
     for (const row of this.rows) this.drawWeaponRow(b, row, bar);
 
-    this.drawSchematic(b, w.revive);
-    const toGo = Math.max(0, Math.ceil((w.exitX - b.x) / 10));
-    const exit = w.extractedAt !== null ? 'Extracted' : `Exit ${toGo}m`;
-    // The condition under where it's fought; a storm says when a squall is on.
-    const squall = (w.condition?.squall ?? 0) > 0.3 ? ' - squall' : '';
-    const where = [`Battle ${this.run.battle}`, ...this.run.where.split('\n'), ...(this.run.condition ? [`${this.run.condition}${squall}`] : [])];
-    const tally = [`Kills ${w.stats.kills}`, `Salvage ${this.run.salvage + w.stats.salvage - pending}`, exit];
-    const ls = w.lastStand;
-    const stand = ls && !b.destroyed ? ['Last stand', `Wave ${ls.wave}  next ${Math.ceil(ls.nextWave)}s`, `Held ${Math.floor(ls.time)}s`] : [];
-    // A big loadout's readout above leaves less room. What gives way, in order: the last stand's
-    // blank line, then where it's fought a line at a time from the top (the weather goes last).
-    const spaced = stand.length > 0 ? ['', ...stand] : [];
-    const layouts = [[...where, ...tally, ...spaced], ...where.map((_, i) => [...where.slice(i), ...tally, ...stand]), [...tally, ...stand]];
-    updateText(this.stats, (layouts.find((l) => l.length <= this.statsRoom) ?? layouts.at(-1)!).join('\n'));
+    this.drawSchematic(b, w.time);
+    this.updateReadouts(w, pending);
 
     // The objective (SPEC §4.4): the targets destroyed, amber while some are still out there.
     const o = w.objective;
@@ -452,7 +434,7 @@ export class Hud {
 
     // The alert clock (SPEC §10): the next reinforcement wave, a bar filling toward it.
     const alert = w.encounter.alert;
-    const clock = !ls && !b.destroyed && w.extractedAt === null && !w.encounter.off;
+    const clock = !w.lastStand && !b.destroyed && w.extractedAt === null && !w.encounter.off;
     this.alert.label.setVisible(clock);
     this.alert.value.setVisible(clock);
     if (clock && alert.cut) {
@@ -541,29 +523,45 @@ export class Hud {
     bar(row.y + this.rowBar, usable ? ready : 0, ready >= 1 ? hex(PAL.good) : hex(PAL.hudDim));
   }
 
-  private drawSchematic(b: BehemothState, revive: World['revive']): void {
+  /** The machine in the right panel: its body, then every part it has, lit by its integrity. */
+  private drawSchematic(b: BehemothState, time: number): void {
     const g = this.g;
-    const ox = this.sx + SCH.at.x;
-    const oy = this.sy + SCH.at.y;
-    const fill = (box: Box, color: number) => g.fillStyle(color).fillRect(ox + box.x, oy + box.y, box.w, box.h);
+    const s = this.scale;
+    const rect = (box: Box) => [this.sx + box.x * s, this.sy + box.y * s, box.w * s, box.h * s] as const;
     const outline = (box: Box, color: number) => {
-      const x = ox + box.x;
-      const y = oy + box.y;
+      const [x, y, w, h] = rect(box);
       g.fillStyle(color);
-      g.fillRect(x, y, box.w, 1).fillRect(x, y + box.h - 1, box.w, 1);
-      g.fillRect(x, y, 1, box.h).fillRect(x + box.w - 1, y, 1, box.h);
+      g.fillRect(x, y, w, 1).fillRect(x, y + h - 1, w, 1);
+      g.fillRect(x, y, 1, h).fillRect(x + w - 1, y, 1, h);
     };
-    const color = (id: string, frac: number) => (this.flashes.has(id) ? 0xffffff : integrityColor(frac));
+    /** A plate lit in `color`. Drawn big, its lower and right edges are shaded. */
+    const plate = (box: Box, color: number) => {
+      const [x, y, w, h] = rect(box);
+      g.fillStyle(color).fillRect(x, y, w, h);
+      if (s > 1) g.fillStyle(0x000000, PLATE_EDGE).fillRect(x, y + h - 1, w, 1).fillRect(x + w - 1, y, 1, h - 1);
+    };
+    // A part by its integrity: white for a moment after a hit, blinking at its last, and once
+    // it's gone a dark hole with a dead rim, so what's lost still shows where it was.
+    const blink = Math.floor(time * CRITICAL_BLINK * 2) % 2 === 1;
+    const part = (id: string, box: Box, frac: number) => {
+      const level = damageLevel(frac);
+      if (this.flashes.has(id)) plate(box, 0xffffff);
+      else if (level === 'destroyed') {
+        g.fillStyle(hex(PAL.hudBg)).fillRect(...rect(box));
+        outline(box, hex(PAL.hudDead));
+      } else plate(box, level === 'critical' && blink ? hex(PAL.hudDead) : integrityColor(frac));
+    };
 
     // The hull's body, then each of its parts that the Behemoth has. The reactor blinks white
     // while the fuse burns.
     const art = this.schematic;
-    for (const box of art.body) fill(box, hex(PAL.hudLine));
-    const blinking = b.reactorFuse !== null && Math.floor(b.reactorFuse * 8) % 2 === 0;
+    for (const box of art.body) g.fillStyle(hex(PAL.hudLine)).fillRect(...rect(box));
+    const fuse = b.reactorFuse !== null && Math.floor(b.reactorFuse * 8) % 2 === 0;
     for (const m of schematicMarks(art, b)) {
       for (const box of m.boxes) {
         if (m.frac === null) outline(box, hex(PAL.hudDim));
-        else fill(box, m.id === 'reactor' && blinking ? 0xffffff : color(m.id, m.frac));
+        else if (m.id === 'reactor' && fuse) plate(box, 0xffffff);
+        else part(m.id, box, m.frac);
       }
     }
     // An empty deck bay is outlined, as an empty slot is (the marks have only what's in one).
@@ -574,78 +572,154 @@ export class Hud {
     // The trailer: its rim is the armor, its body the frame, and a box per bay. Once it's gone,
     // only a dim outline is left.
     const t = b.trailer;
-    const towed = hitched(b);
     const T = art.trailer;
-    if (t && towed && T) {
-      fill(T.bar, color('trailer', fraction(t.frame)));
-      fill(T.body, color('trailerArmor', fraction(t.armor)));
-      const { x, y, w, h } = T.body;
-      g.fillStyle(hex(PAL.hudBg)).fillRect(ox + x + 1, oy + y + 1, w - 2, h - 2);
-      g.fillStyle(this.flashes.has('trailer') ? 0xffffff : integrityColor(fraction(t.frame)), 0.45).fillRect(ox + x + 1, oy + y + 1, w - 2, h - 2);
+    if (t && hitched(b) && T) {
+      const frame = fraction(t.frame);
+      part('trailer', T.bar, frame);
+      part('trailerArmor', T.body, fraction(t.armor));
+      const [x, y, w, h] = rect(T.body);
+      g.fillStyle(hex(PAL.hudBg)).fillRect(x + s, y + s, w - 2 * s, h - 2 * s);
+      g.fillStyle(this.flashes.has('trailer') ? 0xffffff : integrityColor(frame), 0.45).fillRect(x + s, y + s, w - 2 * s, h - 2 * s);
       t.bays.forEach((bay, i) => {
         const box = bayBox(T.bays, i, t.bays.length);
-        if (bay) fill(box, color(`bay${i}`, fraction(bay.integrity)));
+        if (bay) part(bayId(i), box, fraction(bay.integrity));
         else outline(box, hex(PAL.hudDim));
       });
     } else if (t && T) {
       outline(T.body, hex(PAL.hudLine));
     }
+  }
 
-    // Readout: core components, installed hardpoints, add-ons with parts of their own, the deck
-    // bays, the trailer, each under the hull's own name for it where it has one. The drive is one
-    // row: what's left over the hull's own sets (an add-on set, the outboard pods, has its own row).
-    const name = (id: string, fallback: string) => art.labels?.parts?.[id] ?? fallback;
+  /**
+   * Every part the damage report can name, in the machine's order: the core, the mounts, add-ons
+   * with parts of their own, the deck bays, the trailer; each under the hull's own name for it
+   * where it has one. The drive is one part: what's left over the hull's own sets (an add-on set,
+   * the outboard pods, is its own). Armor isn't named: the schematic's rim shows where it is.
+   */
+  private reportParts(b: BehemothState): ReportPart[] {
+    const name = (id: string, fallback: string) => this.schematic.labels?.parts?.[id] ?? fallback;
+    const parts: ReportPart[] = [];
+    const part = (n: string, health: number, ...ids: string[]) => parts.push({ name: n, health, ids });
     const own = treadSets(b).filter((d) => !b.addons.some((a) => a.def.id === d.id));
     const drive = own.reduce((n, d) => n + Math.max(0, d.integrity.hp), 0) / Math.max(1, own.reduce((n, d) => n + d.integrity.max, 0));
-    const rows: ReadoutRow[] = [];
-    const part = (n: string, health: number, section: string) => rows.push({ name: n, value: pct(health), health, section });
-    part(name('reactor', 'Reactor'), fraction(b.reactor), 'Core');
-    part(this.driveName, drive, 'Core');
-    part(name('sensors', 'Sensors'), fraction(b.sensors), 'Core');
-    part(name('fireControl', 'Fire ctrl'), fraction(b.fireControl), 'Core');
-    part(name('magazine', 'Magazine'), fraction(b.magazine), 'Core');
-    for (const h of b.hardpoints) if (h.weapon && h.slot.position !== 'trailer' && h.slot.position !== 'deck') part(name(h.slot.id, h.slot.name), fraction(h.integrity), 'Weapons');
-    for (const a of b.addons) {
-      if (!a.integrity || a.def.kind === 'trailer') continue;
-      // The ECM suite reads OFF while its key keeps it off or the capacitor is dry (and keeps its row then).
-      const off = a.def.kind === 'ecm' && a.integrity.hp > 0 && !(ecmSwitchedOn(b) && b.power.stored > 0);
-      if (off) rows.push({ name: name(a.def.id, a.def.short), value: `${pct(fraction(a.integrity))} OFF`, health: null, section: 'Add-ons' });
-      else part(name(a.def.id, a.def.short), fraction(a.integrity), 'Add-ons');
+    part(name('reactor', 'Reactor'), fraction(b.reactor), 'reactor');
+    part(this.driveName, drive, ...own.map((d) => d.id));
+    part(name('sensors', 'Sensors'), fraction(b.sensors), 'sensors');
+    part(name('fireControl', 'Fire control'), fraction(b.fireControl), 'fireControl');
+    part(name('magazine', 'Magazine'), fraction(b.magazine), 'magazine');
+    for (const h of b.hardpoints) {
+      if (h.weapon && h.slot.position !== 'trailer' && h.slot.position !== 'deck') part(name(h.slot.id, h.slot.name), fraction(h.integrity), h.slot.id);
     }
-    /** A module's row (under `label`), and a drone bay's second row for its drones (under `label` too when the first is folded). */
-    const moduleRows = (bay: BayState, label: string, section: string) => {
-      const of = rows.length;
-      part(label, fraction(bay.integrity), section);
+    for (const a of b.addons) if (a.integrity && a.def.kind !== 'trailer') part(name(a.def.id, a.def.short), fraction(a.integrity), a.def.id);
+    // A deck bay is named by its number and what's in it ("D1 Drones").
+    b.deck.forEach((bay, i) => {
+      if (bay) part(`D${i + 1} ${bay.def.short}`, fraction(bay.integrity), deckId(i));
+    });
+    const t = hitched(b);
+    if (t) {
+      part('Trailer frame', fraction(t.frame), 'trailer');
+      part('Trailer armor', fraction(t.armor), 'trailerArmor');
+      t.bays.forEach((bay, i) => {
+        if (bay) part(bay.def.short, fraction(bay.integrity), bayId(i));
+      });
+    }
+    return parts;
+  }
+
+  /**
+   * What isn't a part's health, as rows of a name, a value, and the value's color: the ECM suite
+   * (ON, OFF while its key keeps it off or the capacitor is dry, DOWN), each bay of drones (how
+   * many are left, and what they carry), and a trailer that's gone.
+   */
+  private statusRows(b: BehemothState, revive: World['revive']): [name: string, value: string, color: string][] {
+    const rows: [string, string, string][] = [];
+    for (const a of b.addons) {
+      if (a.def.kind !== 'ecm' || !a.integrity) continue;
+      const on = ecmSwitchedOn(b) && b.power.stored > 0;
+      const label = this.schematic.labels?.parts?.[a.def.id] ?? a.def.short;
+      rows.push(a.integrity.hp <= 0 ? [label, 'DOWN', PAL.bad] : on ? [label, 'ON', PAL.hudText] : [label, 'OFF', PAL.hudDim]);
+    }
+    const drones = (bay: BayState, label: string) => {
       const def = bay.def;
-      let drones: string | null = null;
       if (def.kind === 'drones') {
         // Drones left and the repair pool, or the revive's progress while it's under way.
         const rev = revive && bay.integrity.hp > 0 ? `REV ${Math.floor((100 * revive.work) / def.revive.work)}%` : null;
-        drones = rev ?? `${bay.loads}/${def.drones} ${Math.ceil(bay.pool)}HP`;
+        rows.push([label, rev ?? `${bay.loads}/${def.drones} ${Math.ceil(bay.pool)}HP`, PAL.hudText]);
       } else if (def.kind === 'sentinels' || def.kind === 'hunters') {
         // Drones left, OFF while their key keeps them in, and a hunter bay's magazines.
         const off = !b.autoEnabled[(WEAPONS[def.gun].autoGroup ?? 1) - 1];
         const more = off ? ' OFF' : def.kind === 'hunters' ? ` ${bay.magazines}MAG` : '';
-        drones = `${bay.loads}/${def.drones}${more}`;
+        rows.push([label, `${bay.loads}/${def.drones}${more}`, off ? PAL.hudDim : PAL.hudText]);
       }
-      if (drones !== null) rows.push({ name: ' drones', value: drones, health: null, section, of, alone: label });
     };
-    // A deck bay is named by its number and what's in it ("D1 Drones"), or "Deck bay 1" when empty.
     b.deck.forEach((bay, i) => {
-      if (bay) moduleRows(bay, `D${i + 1} ${bay.def.short}`, 'Deck');
-      else rows.push({ name: deckName(i), value: 'EMPTY', health: null, section: 'Deck' });
+      if (bay) drones(bay, `D${i + 1} ${bay.def.short}`);
     });
-    if (t && towed) {
-      part('Trailer', fraction(t.frame), 'Trailer');
-      part('Tr armor', fraction(t.armor), 'Trailer');
-      for (const bay of t.bays) if (bay) moduleRows(bay, bay.def.short, 'Trailer');
+    const t = b.trailer;
+    if (t && hitched(b)) {
+      for (const bay of t.bays) if (bay) drones(bay, bay.def.short);
     } else if (t) {
-      rows.push({ name: 'Trailer', value: t.status === 'jettisoned' ? 'DROPPED' : 'LOST', health: null, section: 'Trailer' });
+      rows.push(['Trailer', t.status === 'jettisoned' ? 'DROPPED' : 'LOST', PAL.hudDim]);
     }
-    // Each name gives way to its value, so a long one can't run under the numbers.
-    const fitted = fitReadout(rows, this.readoutRoom).map(([name, value]) => fitRow(name, value, charsIn(this.rw)));
-    updateText(this.components, fitted.map((r) => r[0]).join('\n'));
-    updateText(this.componentValues, fitted.map((r) => r[1]).join('\n'));
+    return rows;
+  }
+
+  /**
+   * The right panel under the machine. At the foot, the tally (the battle, where it's fought, kills,
+   * salvage, the exit, the last stand) under the status rows; between that and the machine, the
+   * damage report, with a bar by each hurt part. `pending`: salvage still flying to the hull.
+   */
+  private updateReadouts(w: World, pending: number): void {
+    const b = w.behemoth;
+    const g = this.g;
+    const toGo = Math.max(0, Math.ceil((w.exitX - b.x) / 10));
+    const exit = w.extractedAt !== null ? 'Extracted' : `Exit ${toGo}m`;
+    // The condition under where it's fought; a storm says when a squall is on.
+    const squall = (w.condition?.squall ?? 0) > 0.3 ? ' - squall' : '';
+    const where = [`Battle ${this.run.battle}`, ...this.run.where.split('\n'), ...(this.run.condition ? [`${this.run.condition}${squall}`] : [])];
+    const tally = [`Kills ${w.stats.kills}`, `Salvage ${this.run.salvage + w.stats.salvage - pending}`, exit];
+    const ls = w.lastStand;
+    const stand = ls && !b.destroyed ? ['Last stand', `Wave ${ls.wave}  next ${Math.ceil(ls.nextWave)}s`, `Held ${Math.floor(ls.time)}s`] : [];
+
+    const status = this.statusRows(b, w.revive).slice(0, this.status.length);
+    const statusH = status.length > 0 ? status.length * LINE_H + STATUS_GAP : 0;
+    /** Where the foot starts with this many lines of tally, and the report rows that leaves over it. */
+    const footTop = (lines: number) => this.layout.height - 3 - lines * LINE_H - statusH;
+    const room = (lines: number) => Math.floor((footTop(lines) - REPORT_GAP - this.reportY) / REPORT_PITCH);
+    // A tall machine leaves the foot less room. What gives way to keep the report its rows, in
+    // order: the last stand's blank line, then where it's fought a line at a time from the top
+    // (the weather goes last).
+    const spaced = stand.length > 0 ? ['', ...stand] : [];
+    const layouts = [[...where, ...tally, ...spaced], ...where.map((_, i) => [...where.slice(i), ...tally, ...stand]), [...tally, ...stand]];
+    const lines = layouts.find((l) => room(l.length) >= REPORT_MIN) ?? layouts.at(-1)!;
+    const top = footTop(lines.length);
+    this.status.forEach((r, i) => {
+      const row = status[i];
+      r.label.setVisible(!!row).setY(top + i * LINE_H);
+      r.value.setVisible(!!row).setY(top + i * LINE_H);
+      if (row) updateRow(r, row[0], row[1]).value.setTint(hex(row[2]));
+    });
+    updateText(this.stats, lines.join('\n')).setY(top + statusH);
+
+    const { rows, more } = damageReport(this.reportParts(b), Math.max(1, Math.min(this.report.length, room(lines.length))));
+    this.nominal.setVisible(rows.length === 0 && more === 0);
+    this.report.forEach((r, i) => {
+      const p = rows[i];
+      const last = !p && i === rows.length && more > 0;
+      r.label.setVisible(!!p || last);
+      r.value.setVisible(!!p);
+      if (last) updateText(r.label, rows.length > 0 ? `+${more} more` : `${more} damaged`).setTint(hex(PAL.hudDim));
+      if (!p) return;
+      // A hit lights the name with its plate; a part that's gone says so where its bar was.
+      const gone = p.health <= 0;
+      const hit = p.ids.some((id) => this.flashes.has(id));
+      updateText(r.label, p.name).setTint(hit ? 0xffffff : gone ? hex(PAL.hudDim) : integrityColor(p.health));
+      updateText(r.value, gone ? 'DOWN' : '');
+      if (gone) return;
+      const x = this.rx + this.rw - REPORT_BAR;
+      g.fillStyle(hex(PAL.hudLine)).fillRect(x, r.label.y + 1, REPORT_BAR, 3);
+      g.fillStyle(integrityColor(p.health)).fillRect(x, r.label.y + 1, Math.max(1, Math.round(REPORT_BAR * p.health)), 3);
+    });
   }
 
   /**

@@ -3,7 +3,7 @@
 Dev server only: none of it ships (`main.ts` reaches `platform/dev.ts` only behind `import.meta.env.DEV`). No words from here are shown to the player.
 
 ## Jump-to scenes
-`early look E9` · `uncommitted` · `playtest: pending` · SPEC 18.10, 18.5
+`early look E9` · `2b25200` · `playtest: pending` · SPEC 18.10, 18.5
 
 `/?scene=<name>&seed=<seed>` (with `&view=`, `&still=1` as any run): the scene's real commands played from the seed, then the run started there with its record, view, paper, and pause (`platform/dev.ts` `startScene` → `startRun`). With no seed a scene plays on its own (its name). **No scene writes state**: a scene's setup and record replay to its state's hash (`tests/scenes.test.ts`).
 - `tools/play.ts` `player(s)`: `issue` (recorded only if taken), `must`, `until` (gives up after two game days), and the hook as a player works it: `goUse(kind)` (a `goto` with `use`, as a click), `build(core, mods)` (the fever waited out, the device taken up), `mount()`, `trial(body, dose)` (releases and loads, sets the dial, recharges at the bench when short, waits for the firing).
@@ -17,7 +17,7 @@ Dev server only: none of it ships (`main.ts` reaches `platform/dev.ts` only behi
 - **Gotcha:** a dose-1 growth can't take the 100 kg boar out of the chamber (at most 2 steps: 200 kg, 3 by 2); a dose-3 one can. Trials on the boar that mean to ink must stay at dose 1.
 
 ## The tour
-`early look E9` · `uncommitted` · `playtest: n/a` · SPEC 18.10
+`early look E9` · `2b25200` · `playtest: n/a` · SPEC 18.10
 
 `npm run tour -w results-may-vary` (`scripts/tour.mjs`): a Vite dev server on the game (no hot reload, no file watching), the browser through `openBrowser` (`@html-games/sound/tools`), 1366×768, shots to `renders/tour/NN-<name>.png`; exits non-zero on any page error. `TOUR_SEED` (1001 by default) is the reference number typed on the form and every scene's seed.
 - **The shots:** `form`, `rejected` · `island-day` (the fitted view) · `room-<kind>[n]` for every room at 32 px a cell · `island-night` · `ladder` · `workbench-sheet` · `console-ready` · `result-sheet`, `result-chamber` (the sheet closed) · `wrong` · `notebook-method`, `notebook-tallies`, `notebook-inked`, `notebook-device`.

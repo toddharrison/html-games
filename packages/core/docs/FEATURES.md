@@ -3,26 +3,26 @@
 What's built in `@html-games/core`, by entry. See [../CLAUDE.md](../CLAUDE.md) for the rules, [TODO.md](TODO.md) for what's next, and [REVIEW.md](REVIEW.md) for where each piece came from. Tag line: commit or `uncommitted` · tests.
 
 ## 1. The package
-`uncommitted` · n/a
+`2b25200` · n/a
 
 A workspace at `packages/core`, named `@html-games/core`, private, version 0.0.0, with `test` and `typecheck` scripts (the root runs `typecheck` in every workspace without `--if-present`). A game lists it in `devDependencies` as `"*"` (npm links the folder) and Vite bundles what it imports. Three `exports`, each a TypeScript source: `.` → `src/index.ts`, `./platform` → `src/platform/index.ts`, `./guard` → `src/guard/index.ts`.
 - **Gotcha:** `tsconfig.json` excludes `src/guard/` (no Node types there); `tsconfig.node.json` checks it with the tests.
 
 ## 2. Random streams (root entry, `src/rng.ts`)
-`uncommitted` · `tests/rng.test.ts`
+`2b25200` · `tests/rng.test.ts`
 
 - `RngState { s: [4 words], n }` (plain data, saved in a game's state). `hashString(str)` (cyrb128), `makeRng(seed, name)`, `makeStreams(seed, names)` → `Record<name, RngState>` (generic over the game's names, made in the order given).
 - `nextU32`, `nextInt(r, n)` (throws on n ≤ 0), `nextRange(r, lo, hi)` (inclusive), `chance(r, num, den)` (integer), `pick`, `shuffle` (a copy), `cloneRng` (a copy for look-ahead), `hash2(seed, x, y, salt)` (the position hash: no stream, no order).
 - **Gotcha:** the vectors in the test were taken from Deadhead's and Snowline's own code by hand and are literals. If one moves, the change is wrong, not the vector.
 
 ## 3. Integer maths and the state hash (root entry, `src/math.ts`, `src/hash.ts`)
-`uncommitted` · `tests/math.test.ts`, `tests/hash.test.ts`
+`2b25200` · `tests/math.test.ts`, `tests/hash.test.ts`
 
 - `isqrt(n)` (throws below 0), `clamp`, `dist` (rounded down), `scale(v, num, den)` (floor, so toward minus infinity for negatives), `lerp(lo, hi, t, den)` (t clamped).
 - `canonicalJson` (keys sorted, undefined left out, typed arrays as plain arrays), `fnv1a` (eight hex digits), `hashValue`.
 
 ## 4. The frame loop (platform, `src/platform/loop.ts`)
-`uncommitted` · `tests/platform.test.ts`
+`2b25200` · `tests/platform.test.ts`
 
 - `frameSteps(carry, elapsedMs, perSecond, max?)` → `{ steps, carry }`: pure. Elapsed time is clamped to `MAX_FRAME_MS` (250); a frame that reaches `max` drops the backlog (carry at most 1).
 - `stepCap(perSecond)`: the default cap, `max(5, ceil(perSecond / 15))` (four frames' worth at 60 frames a second; 22 at 320 ticks a second).
@@ -30,20 +30,20 @@ A workspace at `packages/core`, named `@html-games/core`, private, version 0.0.0
 - **Gotcha:** paused, the fraction is held (Snowline's), not zeroed (Deadhead's), so the picture doesn't jump back to the last tick.
 
 ## 5. Keys and pointer (platform, `src/platform/keys.ts`, `src/platform/pointer.ts`)
-`uncommitted` · `tests/platform.test.ts`
+`2b25200` · `tests/platform.test.ts`
 
 - `trackKeys(target, { down(code, e), up(code) })` → `{ held(code), release(), dispose() }`. Codes are `KeyboardEvent.code`. A press is reported once (auto-repeat and a second keydown ignored); a release on keyup, and for every held key on `blur` or `release()`. Keys typed into a field (`inField`: input, textarea, select, editable text) and keys with Ctrl or Meta are not reported down; a held key's release is reported whatever is held with it.
 - `bindPointer(el, { click?, pan?, zoom?, move?, leave? })` → stop function. Positions in the element's CSS pixels. A left press that stays within `DRAG_SLOP` (5 px; `movedPast`) is a `click` on release; a press of any button past the slop pans by the moved amount each move, and is no click. The wheel calls `zoom(wheelFactor(...), x, y)` (lines ×16, pages ×400; Ctrl, a trackpad pinch, zooms faster). Right-click's menu is suppressed. `move` and `leave` only when no button is down.
 - **Gotcha:** `click` comes from `pointerup`, not the `click` event, so there is no click to swallow after a drag.
 
 ## 6. The store (platform, `src/platform/store.ts`)
-`uncommitted` · `tests/platform.test.ts`
+`2b25200` · `tests/platform.test.ts`
 
 - `makeStore(prefix, backing?)` → `{ get(key, fallback), set(key, value): boolean, remove(key) }`. Keys are `<prefix>/<key>` (an empty key is the prefix alone); values JSON. `backing` is asked for the storage on each call (default: the page's `localStorage`); a test passes a stand-in.
 - Never throws: missing, blocked, or full storage, or text that isn't JSON, gives the fallback or `false`.
 
 ## 7. The guard (Node, `src/guard/index.ts`)
-`uncommitted` · `tests/guard.test.ts`
+`2b25200` · `tests/guard.test.ts`
 
 Each check takes a file's text (and path) and returns messages, none when it passes; a game's test asserts `toEqual([])`.
 - `sourceFiles(dir)`: every `.ts` under a folder, sorted (none if it doesn't exist).

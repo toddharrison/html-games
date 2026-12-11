@@ -3,7 +3,7 @@
 **A placeholder, which M1 replaces** with SPEC 5.2's full process and 5.8's checks. The cells, `Site` and its guarantees, and `drawTerrain`'s signature are the seams M1 keeps.
 
 ## Generation
-`early look E3` · `uncommitted` · `playtest: pending` · SPEC 5.1, 5.2, 5.3
+`early look E3` · `2b25200` · `playtest: pending` · SPEC 5.1, 5.2, 5.3
 
 `sim/island/index.ts` `makeIsland(seed, rng)` gives a `World` of 192×108 cells, the sea line at row 52, rolling only `rng.island` (the processes), `rng.wildlife` (birds and crabs) and `hash2`; never the deal. `sim/island/build.ts` `buildIsland(r)` is one try; `islandProblems(built)` is the check (SPEC 5.1's sizes, the site's guarantees, and a beach on one shore or the other). A failed try rolls on from where the last left the island stream, so a reference number always gives the same island. About 3 tries an island (at most 13 over 500 seeds), about 0.6 ms an island in Node.
 - **The order (SPEC 5.2):** the settling is rolled first and everything is laid that many rows higher, then: the old seafloor (a pillow-basalt rise) and the magma body intruded into it (below) · 8–14 eruptions, lava flows down both sides from a wandering vent (clinker top and base around a basalt core, ponding in hollows) and ash falls from the summit vent (the cone, below; ash beyond, deeper downwind) · dikes from the magma body's domes (the vent's straight up to the crater floor; the rest lean and stop short) · the crater (a bowl 10–20 across in the cone's flat top, deeper the wider, 4–8 under the lower rim; fumaroles where a dike reaches its floor) · rain (ash and scoria slump to the angle of repose, gullies; the windward side's loose rock weathers to 2–3 rows of soil from half way down the cone to the shore, the lee stays bare) · the settling (everything shifts down) · the waves (the shore cut back to a platform, a notch, the sea cave) · the reef (beach sand, a lagoon, coral where the water is at most 6 deep; none off a gully's mouth) · every open cell under the sea line becomes sea.
@@ -20,7 +20,7 @@
 - **Gotcha:** if all `ISLAND.tries` (200) tries fail, `makeIsland` throws; not seen over 500 seeds.
 
 ## The island drawn
-`early look E3` · `uncommitted` · `playtest: pending` · SPEC 19.1, 19.2, 4.3
+`early look E3` · `2b25200` · `playtest: pending` · SPEC 19.1, 19.2, 4.3
 
 `render/terrain.ts` `drawTerrain` from the state only: the sky, the cells, the water, the animals, the night, the magma's churn and glow, the fumaroles' steam. About 6.4 ms a frame at the whole-island view in headless software rendering.
 - **The sky** (`render/island/sky.ts` `skyAt`, `daylight`): keyframed colours by the hour, the sun on an arc from 05:30 to 19:00, drifting clouds; after dusk a dark wash over everything, then stars over the sky's cells and a crescent moon (hidden behind the island).

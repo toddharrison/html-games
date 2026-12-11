@@ -3,7 +3,7 @@
 In the sim only: the state the workbench and console sheets, the notebook's pages, and the drawn bodies show (those are [06-papers.md](06-papers.md) and [07-bodies-drawn.md](07-bodies-drawn.md)).
 
 ## Components and the deal
-`early look E6` · `uncommitted` · `playtest: pending` · SPEC 10.2, 10.3, 18.6
+`early look E6` · `2b25200` · `playtest: pending` · SPEC 10.2, 10.3, 18.6
 
 A component is named only by look, hum, and smell ("a violet crystal; hums low; smells of pennies"). Cores hum, modifiers are silent, so the role is always known. Each seed deals, on the `laws` stream only: 8 of the 16 core looks, each with a principle, a hum (no two cores in a run share one), and a smell from its principle's group; 6 of the 12 modifier looks, each with a modifier and a smell from the modifiers' own 8 (which say nothing).
 - `content/looks.ts`: `CORE_LOOKS` (16) and `MOD_LOOKS` (12), each `{ id, colour }` (the drawn colour; a device and its beam are its core's), `HUMS` (10), `CORE_SMELLS` by group, `MOD_SMELLS` (8), `isCoreLook`, `isModLook`. A component's **kind** is its look's id.
@@ -18,12 +18,12 @@ A component is named only by look, hum, and smell ("a violet crystal; hums low; 
 - **Heat and freeze do no harm yet** (harm waits for M0's harm item): they move body heat ±10 °C a step, freeze also speed −1 a step, nothing more.
 
 ## The stock
-`early look E6` · `uncommitted` · `playtest: pending` · SPEC 4.5, 10.2
+`early look E6` · `2b25200` · `playtest: pending` · SPEC 4.5, 10.2
 
 `startHook` (`sim/hook/index.ts`), after the deal, on `laws`: the cabinet gets 2 each of 3 core kinds (the growth core always, and 2 drawn from the other 7) and 3 modifier kinds (drawn from the 6): 12 components, and 40 parts. A device takes its components for good; trials don't use them up, so one bare core inks itself, and each modifier needs one more build. Every kind stocked is met: its page is open from tick 0. No way to get more in this build.
 
 ## The fever and devices
-`early look E6` · `uncommitted` · `playtest: pending` · SPEC 10.1, 10.6, 10.8, 7.3, 7.4
+`early look E6` · `2b25200` · `playtest: pending` · SPEC 10.1, 10.6, 10.8, 7.3, 7.4
 
 - `sim/hook/bench.ts`. `build` (at the workbench; nothing under way there; one core kind and up to 2 modifier kinds, each held, two of one kind only if two are held; 4 parts): takes the components and parts at once and starts `hook.bench = { job: 'fever', core, mods, done, need: 600 }`. Work goes on only on ticks `scientist.at` is the workbench: walking away breaks it off, coming back resumes it with the work kept.
 - Done: **Device N** (`n` = devices made + 1, never reused; also its id, as in `ScientistState.hand`) lies on the bench, 6 charges, `where: 'bench'`. Its flaw is dealt on `rng.fever` into `laws.flaws` (`{ device, flaw, odds }`): one of misfire, bang, echo, burnout, showing on 1 use in 4, 6, or 10. Its page opens in `known.devices`.
@@ -34,7 +34,7 @@ A component is named only by look, hum, and smell ("a violet crystal; hums low; 
 Every one refused (changing nothing) away from its station. Workbench: `{ c: 'build', core: kind, mods: kind[] }`, `{ c: 'pickup', device: n }`, `{ c: 'putdown' }`, `{ c: 'recharge' }`. Console: `{ c: 'mount' }`, `{ c: 'unmount' }`, `{ c: 'load', body: id }`, `{ c: 'dose', n: 1 | 2 | 3 }`, `{ c: 'trial' }`, `{ c: 'release' }`.
 
 ## A trial
-`early look E6` · `uncommitted` · `playtest: pending` · SPEC 10.7, 10.9, 11.1–11.3
+`early look E6` · `2b25200` · `playtest: pending` · SPEC 10.7, 10.9, 11.1–11.3
 
 - `sim/hook/chamber.ts`, all at the console (`scientist.at`), each refused away from it. `mount` (device in hand, the mount empty, no console job): in the mount at once, then 5 minutes fitting. `unmount` (the mount full, an empty hand, no job). `load` (a body in the `rack` or the `pen` whose box fits the chamber; no subject in, no job): 5 minutes, then it is **placed** in the chamber, centred on its floor (`place: 'chamber'`), where it came from kept in `chamber.home`. `dose` (1–3, a change, not during a trial). `trial` (mounted, a subject in, charges ≥ dose, no job): 20 minutes, the door sealed (`chamber.job.job === 'trial'`, from `job.start`), then it **fires at the end**: `hook.trials` gets Trial N (`firedAt` is the beam's tick) and the line is written. `release` (a subject in, no job): back where it came from at once. Console work, the trial included, goes on only while the scientist is at the console.
 - **The effect** (`sim/hook/effect.ts`, SPEC 10.7 in order, whole numbers, rounding down): `principleFor` (odd inverts → opposite), `rawSteps` (dose + 2 a amplify − 2 a damp), `targetLoses` (body principle: 1 over 100 kg, 2 over 1,000 kg; mind: 1 on wits ≤ 2), `rollSpread` (on `trials`, one roll a use: −1 on 1 in 6, +1 on 1 in 6), `stepsOn` (clamped 0–6; kin a step less), then the flaw rolled on `trials`, then `land`: growth `mass × (2+k) ÷ 2`, shrink `× 2 ÷ (2+k)` (lasting; **they stack**); lighten/weigh `scaleMass` ÷/× (1+k), size unchanged; haste/slow speed ±k (0–10); heat/freeze heat ±100 tenths a step, freeze speed −k; set `heldFast` and drain `asleep` 20 minutes a step; hide `unseen`; enrage/pacify temper ±2k (0–10). Passing: 2 hours a step unless said. Fix makes passing lasting, fade lasting passing (2 h a step); they cancel. Delay: an hour each. Kin: every other body of the subject's species within 10 cells (the rack's rats). A principle not built (an inverted set, drain, or hide gives phase, spark, or beacon) lands nothing.
@@ -43,7 +43,7 @@ Every one refused (changing nothing) away from its station. Workbench: `{ c: 'bu
 - **Kept in and watched:** after a trial the subject may stay in up to 4 hours (`chamber.keptUntil`), then goes back by itself (a line says so). What happens later (a delayed landing, an echo, a passing effect wearing off, one staying past its time) is **seen only while the scientist is at the console** and the subject still in; the rack's rats by eye. "Seen again" (a change noticed on loading a subject later) is not built.
 
 ## The notebook's rule
-`early look E6` · `uncommitted` · `playtest: pending` · SPEC 11.3–11.5, 18.6
+`early look E6` · `2b25200` · `playtest: pending` · SPEC 11.3–11.5, 18.6
 
 - `sim/hook/notebook.ts` **imports nothing that reads the laws** (keep it so: the screens import it): `pageOf`, `inkedAs`, `tally(s, kind, sign | null, species)` (and ink if the rule is met), `inkingSign`, `inkedAs`, `loneUninked`, `signOwner`, `flawSeen`, `writeLine`, `who` (a body as a line names it), `sayPhrase`, `sayLine`, `INK_SIGHTINGS` 3, `INK_KINDS` 2. `meet` (a page opened: kind, role, hum, smell, tick met; it reads the deal) is in `sim/hook/index.ts`. `sim/hook/chamber.ts` still re-exports `who` for old imports; the screens should take it from `notebook.ts`.
 - **Which trials count:** at firing, `trial.lone` is the device's one kind not yet inked (two of one kind are one unknown); null (none, or two or more) counts for no page. `trial.expect` is what the inked parts predict, from `known` alone.
@@ -51,7 +51,7 @@ Every one refused (changing nothing) away from its station. Workbench: `{ c: 'bu
 - **Ink:** one sign seen 3 times on at least 2 kinds of subject → `page.ink = { as, sign, tick }`, never undone. A device page's line is legible when its kind's page is inked (derived, not stored).
 
 ## A test gone wrong
-`early look E6` · `uncommitted` · `playtest: pending` · SPEC 11.8 (first row only)
+`early look E6` · `2b25200` · `playtest: pending` · SPEC 11.8 (first row only)
 
 Checked whenever a landing or an ending changes a chamber subject's mass (a trial, a delayed landing, an echo, a faded growth or a shrink wearing off): if its `boxOf` no longer fits the `chamber` room's interior, it breaks out through the **weaker side wall**: the one with fewer solid cells between the chamber and open space, counted straight out at each of its rows (the thickest row counts); the wall holding the door is never the weaker (the door is sealed); west on a tie. That wall's cells at the chamber's rows open (`setCell`, so `rev` moves), the bottom one left as **rubble**. A fixture standing in one of those cells (the viewing window) **goes with the wall**: it leaves `s.fixtures`, and the fixtures after it are renumbered (id = place in the list), with `scientist.at` and the walk's `use` following; a station (a fixture with a use cell, the console) stays. The subject is placed outside on the first standable cell past the breach, facing away, `place: 'loose'`; the chamber is emptied and any console job cancelled; `clock.speed` 1, `clock.alarmAt` and `incidentAt` now; the notebook gets the incident's line ("Subject 1 (boar) exhibited sudden enlargement (est. 350%) and left through the west wall of the test chamber. The wall had been built to a lighter standard. Subject 1 (boar) is at large in the base. ..."). The ceiling isn't considered: every species built outgrows the chamber's width before its height.
 - One amplified dose-3 growth on the 100 kg boar: 350 kg, 4 by 2, out (unless spread rolls a step weaker: 300 kg is 3 by 2, in). One plain dose-3 growth: 250 kg, 3 by 2, in; a second (over 100 kg now, 2 steps): 500 kg, out.

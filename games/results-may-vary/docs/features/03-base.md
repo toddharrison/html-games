@@ -1,7 +1,7 @@
 # 3. The starting base
 
 ## Placement
-`early look E3` · `uncommitted` · `playtest: pending` · SPEC 6.2, 6.3, 6.8, 11.1, 11.8
+`early look E3` · `2b25200` · `playtest: pending` · SPEC 6.2, 6.3, 6.8, 11.1, 11.8
 
 `sim/base.ts` `placeBase(world)` carves the base into the cells (open cells `air`, built walls `wall`, nothing else changes) and returns `rooms`, `fixtures`, `bodies`, ids from 0 in that order. It reads only the world and relies only on the site's guarantees (`sim/island/site.ts`); no stream, no deal. Layout numbers in `content/base.ts` (`BASE`, and `LEAST`, SPEC 6.2's least sizes, for the test).
 - **The rule is a placeholder for SPEC 6.8's "rooms cut into the rock beside the tube where their spans hold" on the real geology (M1).** Measured along the tube from its end nearer the sea cave (u = 0) inward:
@@ -22,7 +22,7 @@
 - Tests: `tests/base.test.ts`, over 25 seeds through `newGame` and 48 hand-made islands that keep the site's guarantees and little more (tube 20–40 wide, 2 or 3 tall, floor 4–15 rows over the sea, the cave 2–30 columns away on either side).
 
 ## Rooms and fixtures drawn
-`early look E3` · `uncommitted` · `playtest: pending` · SPEC 19.1, 19.2, 6.3
+`early look E3` · `2b25200` · `playtest: pending` · SPEC 19.1, 19.2, 6.3
 
 `render/rooms.ts` `drawRooms` and `render/fixtures.ts` `drawFixtures`, from the state only, every frame (no cache: a base is a few dozen rectangles). Each is drawn in cell units under `ctx.scale(ppc)`, so it reads at 32 px a cell and keeps its shape at the fitted 7.
 - **Rooms:** each kind its own back wall: the lab cream tile over green enamel tile with a black trim; the chamber white tile with a black-and-yellow slanted band at its foot; the quarters striped wallpaper with a picture rail and skirting; the stores painted concrete; the vat room green tile; the power room riveted green plate with three cable runs; the pen whitewashed rock with straw; passages hewn rock. Cable runs under lit ceilings. Tile grout and chisel marks only at 10 px a cell and up. **Light:** a warm radial glow from the room's lamp, clipped to the room (undug rock is never lit), the same by day and by night; unlit rooms are dark but for daylight at the dock's mouth and down the hatch's shaft.

@@ -1,7 +1,7 @@
 # 7. Bodies drawn
 
 ## The bodies
-`early look E5, E6` · `uncommitted` · `playtest: pending` · SPEC 19.1, 7.1, 8.2, 11.3, 18.4, 18.11
+`early look E5, E6` · `2b25200` · `playtest: pending` · SPEC 19.1, 7.1, 8.2, 11.3, 18.4, 18.11
 
 `render/bodies.ts` `drawBodies`, from the state only, every frame, between the last two ticks by `frame.alpha` (each body's last two positions are kept in the renderer; none when `frame.still` is set or a body moved more than 1.5 cells in a tick). Not cached: a handful of bodies at a few dozen strokes each (measured below). Drawn in cell units under `ctx.scale(ppc)`, feet at the origin, mirrored by `facing`.
 - **What it draws from which field:** `species` → the body plan (upright: `bodies/human.ts`; four-legged: `bodies/fourLegged.ts`, one skeleton with the stock's own proportions, coat, ears, snout, tail, tusks, bristles in its `LOOKS`); `mass` → the size (`bodies/size.ts` `drawnSize`); `motion` → still, walk, climb, fall, sleep; `facing`; `asleep` → lying, eyes shut, rising "z"s; `heldFast` → stopped mid-stride, tail rigid, strain lines trembling at both ends; `unseen` → not drawn; `temper` against its species' own → agitated (hackles up, ears back, a shake, jagged red marks over the head) or placid (head low, eyes half shut); `heat` against its species' own → steam (grey-edged curls rising) or frost (an iced back, icicles, frost stars). `scaleMass`, `speed`, `wits` show nothing by themselves.
@@ -12,7 +12,7 @@
 - **Light:** each body takes the light of the cell it stands in, as the rooms do (`render/rooms.ts` `flicker`, `daylight`): warm and flickering in a lit room, dim in an unlit room or shaft, the hour's daylight under open sky (`bodies/pen.ts` `lightAt`).
 
 ## Devices, the beam, sparks, dust
-`early look E6` · `uncommitted` · `playtest: pending` · SPEC 10.1, 10.6, 11.1, 11.8, 19.1
+`early look E6` · `2b25200` · `playtest: pending` · SPEC 10.1, 10.6, 11.1, 11.8, 19.1
 
 - **The ray** (`bodies/device.ts` `drawDevice`): a brass barrel, a glass bulb at the rear in its core's look colour (`content/looks.ts`), a bakelite grip, each modifier a band in its look's colour, a flared emitter with two rings. Drawn in the hand, lying on the workbench (`where: 'bench'`), and in the chamber's mount. During the fever its parts appear on the bench as the work goes on (bulb, barrel, grip, bands, emitter by `done / need`).
 - **The mount:** a rod from the chamber's ceiling near the window wall, the ray hung from it and aimed at the chamber's subject (else the middle of the floor), turned grip-down when it aims back (`mountAim`).

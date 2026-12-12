@@ -3,7 +3,7 @@
 A device is a case with pieces placed in it, brass conduit laid, and things screwed on its outside; what it does is read off the flow through it: the engine reads a device only by its `ends` (`sim/hook/trial.ts` `actOf`, [05-hook.md](05-hook.md)), so its feeds, pairings, barrels, and dish are what it does; `core` and `mods` are its look. It is built on the benchtop (below); the bot and the scenes build through the router.
 
 ## The case's rules
-M0 item 13 · `uncommitted` · `playtest: pending` · SPEC 10.1, 10.6, 10.7
+M0 item 13 · `448ca14` · `playtest: pending` · SPEC 10.1, 10.6, 10.7
 
 `content/bench.ts`, fixed and known from the start (Method):
 - **Energies** `ENERGIES` galvanic, pneuma, caloric, od (`LETTER` G, P, C, O; text `bench.energy.<id>`); a fitting's type is an energy or `charge`. **Qualities** a fed inlet raises: `QUALITIES` amount, holds, reach, lasts (text `hook.quality.<id>[.effect]`); what each adds: `FEED` (2 steps an inlet; 2 cells to a ray, 1 to an emitter; an hour a step held, 2 inlets at most).
@@ -15,7 +15,7 @@ M0 item 13 · `uncommitted` · `playtest: pending` · SPEC 10.1, 10.6, 10.7
 - `BENCH`: the fever 50 ticks a thing, at most 2 cores, and the piece-rolling odds (below).
 
 ## The pieces
-M0 item 13 · `uncommitted` · `playtest: pending` · SPEC 10.1, 10.2
+M0 item 13 · `448ca14` · `playtest: pending` · SPEC 10.1, 10.2
 
 `hook.pieces` (`Piece`: `id` from 1, `kind`, `shape`, `fittings` `{ x, y, side, type, dir }` at turn 0, `device` (the device it is in, else null), `ruined`). **A piece never changes** once given: building, taking apart, and saving keep its shape and fittings.
 - `givePiece(s, kind)` (`sim/hook/stores.ts`, reads the laws), on the `pieces` stream only (the last of `STREAMS`): a shape (each as likely), then the free outer sides of its cells shuffled, and fittings put on them in turn. A core piece: a charge outlet; an inlet for one of the energies its kind takes (drawn); then a charge inlet (for another core's charge); inlets for its other energies; 0 to 2 more outlets; a second inlet for each energy, 2 in 5. A modifier piece: a charge inlet and outlet, then a second of each, 1 in 2. What doesn't fit on the sides left is left off (a 1×1 core has four sides).
@@ -23,7 +23,7 @@ M0 item 13 · `uncommitted` · `playtest: pending` · SPEC 10.1, 10.2
 - `sim/hook/pieces.ts` (reads no laws; the screens may use it): `heldPieces(s, kind?)`, `heldCount(s, kind)`, `storeKinds(s)` (kinds with a piece in the stores, in the order first stocked), `turnedCells`, `turnedFittings`, `conduitFittings`, `buildKinds(pieces, build)` (the first core's kind and the modifier kinds in placed order: what `Device.core` and `mods` are made from).
 
 ## The flow and closing
-M0 item 13 · `uncommitted` · `playtest: pending` · SPEC 10.1
+M0 item 13 · `448ca14` · `playtest: pending` · SPEC 10.1
 
 `sim/hook/flow.ts` (reads no laws: a piece's role is its look's) `flowOf(build, pieces)` → `struck` (core pieces that strike), `fed` (inlets fed, by piece and energy, with a count), `carrying` (every fitting and opening something runs through, for drawing), `wrong`, `ends` (`{ mount, thing, charges }`), `makes` (rays, emitters).
 - A thing gives its energy in at its mount; conduit carries what reaches it out of its other openings; an inlet of that energy is fed. A core strikes on any one feed it takes, or when a struck core's charge reaches its charge inlet (driven). A struck core's charge leaves by every outlet, through every modifier it meets (in at a charge inlet, out at every outlet), to every end it reaches; at another core's charge inlet it drives that core and stops.
@@ -32,20 +32,20 @@ M0 item 13 · `uncommitted` · `playtest: pending` · SPEC 10.1
 - `closeProblems(build, pieces)` → `Problem[]`, in this order: `empty` (nothing placed), `outside`, `overlap` (pieces and conduit alike), `badMount` (no such mount, a wall the thing doesn't suit, two on one mount), `tooMany` (over a conduit's or a thing's limit), `tooManyCores` (over 2), `noCore`, `unstruck` (cores, none strikes; an unstruck second core is allowed), `noEnd` (struck, reaching no end), `noTrigger`, `noGrip` (a barrel and no grip). `partsFor(makes)`: 4 for a ray, 6 for an emitter, both 10.
 
 ## The build command
-M0 item 13 · `uncommitted` · `playtest: pending` · SPEC 10.1, 10.8, 18.5
+M0 item 13 · `448ca14` · `playtest: pending` · SPEC 10.1, 10.8, 18.5
 
 `{ c: 'build', build: Build }` (`Build`: `case`, `placed` `{ piece, x, y, r }`, `laid` `{ conduit, x, y, r }`, `fitted` `{ mount, thing }`), `startBuild` in `sim/hook/bench.ts`. **Refused, changing nothing:** away from the workbench or with it busy; not a well-formed build (any field of the wrong kind, an unknown case, conduit, or thing, a turn not 0–3); a piece placed twice, not there, in a device, or ruined; any `closeProblems`; parts short. **Taken:** the pieces' `device` set to the number it will take, the parts spent, the pages of its pairings and feeds met, and the fever started (50 ticks for each piece, length of conduit, and thing: a bare ray is 11, 550 ticks). Done, Device N carries `build`, `ends`, `on: false`, and `core`/`mods` from `buildKinds`; its notebook page's `parts` are its page keys once each: cores in placed order, the pairings its ends carry (each end's drives, then its join), modifiers in placed order, feeds (`feedKey`). Taking apart gives back the same pieces; burnout ruins the first modifier piece placed, else the first core piece. `{ c: 'switch', device? }` turns an emitter on or off (`sim/hook/emitter.ts` `throwSwitch`).
 
 ## The deal's feeds and pairings
-M0 item 13 · `uncommitted` · `playtest: pending` · SPEC 10.3, 10.7, 18.6
+M0 item 13 · `448ca14` · `playtest: pending` · SPEC 10.3, 10.7, 18.6
 
 `sim/laws.ts`, on `laws`, after the cores and modifiers (so nothing dealt before moves): for each of the 8 core kinds in order, 3 energies (3 in 5) or 2, drawn without repeats, each raising a different quality (`DealtFeed { look, energy, raises }`, kept in the energies' order). Then every pairing: `drive` for every ordered pair of core kinds, itself included (64), and `join` for every unordered pair, itself included (36, `a` the lesser look), each a principle drawn from the built ones less both cores' own (`DealtPairing { how, a, b, principle }`). `feedOf(laws, look, energy)`, `pairingOf(laws, how, a, b)` (a join's order doesn't matter). The save leaves both out ([12-save.md](12-save.md)); the screens never read them.
 - **Page keys** (`sim/hook/notebook.ts`): a core's or modifier's is its look; `pairingKey(how, a, b)` (`drive:a:b`, `join:` with the looks sorted); `feedKey(look, energy)` (`feed:look:energy`); `keyOf(key)` reads one back. A pairing's or feed's page (`KindPage.role` `pairing` or `feed`) has no hum and no smell; a feed's ink is a `QualityId`. Both ink by the notebook's rule like any page; a feed's sign is `content/signs.ts` `FEED_SIGNS`, and a modifier tallies only once its device's feeds are inked.
 
 ## The router
-M0 item 13 · `uncommitted` · `playtest: pending` · SPEC 10.1
+M0 item 13 · `448ca14` · `playtest: pending` · SPEC 10.1
 
-M0 item 13 (the bench in the tools) · `uncommitted` · `playtest: pending` · SPEC 10.1
+M0 item 13 (the bench in the tools) · `448ca14` · `playtest: pending` · SPEC 10.1
 
 `sim/hook/router.ts` (reads no laws) `arrange(pieces, want)` with `Want { cores: { kind, feeds }[], how?, on?, mods?, barrels?, dish?, case? }` → a `Build` that closes, or null. One core or two (`how` `drive`: the first drives the second; `join`: both charges meet at the ends; only with two); each core's feeds (energies; none for a driven core); `mods` in the way of core `on`'s charge (by default the last core's: the driven one, or for a join one side), in order; `barrels` 0–3 (1 by default, 0 with a dish); `dish`. Null on a want it can't meet (more than 2 cores, `how` with one, no end, `on` out of range) or no arrangement found.
 - **The search**, for each case in order (ray, long, box) or the one asked, first with every end on the front wall, then on any wall: the first core piece at every place and turn; from each wanted inlet, conduit (straights and elbows) laid by the shortest way to a free mount suiting a source of that energy (pack then grip for galvanic; bottle, flask, jar), a source preferring bottom and back mounts to the top; then each modifier in order where its inlet can be reached from the charge; then the second core, at its charge inlet (drive) or into the first's trunk (join, through a tee); then each end: from another outlet, else a tee in the trunk, an end preferring the front wall; then a grip (with a barrel) and a trigger on bottom mounts nothing meets. Up to 3 places tried at each step before going back (12 for a join's second core). The first that closes, feeds exactly what was wanted, and carries to every end exactly the charges wanted (piece, driver, modifiers) is the one.
@@ -53,7 +53,7 @@ M0 item 13 (the bench in the tools) · `uncommitted` · `playtest: pending` · S
 - Measured (`tests/router.test.ts`, 30 or 40 seeds): a bare ray of every starting core kind in every case, 540 of 540; with two modifiers 87 of 90; two barrels, a dish, both, a modifier, drive, a core driving itself, a modifier on either core: every seed; a join 33 of 40 (the rest: both cores fed od, and a case takes one jar), every seed when not both od; ends on the front wall 533 of 538.
 
 ## The benchtop
-M0 item 13 · `uncommitted` · `playtest: pending` · SPEC 10.1, 19.5, 18.5
+M0 item 13 · `448ca14` · `playtest: pending` · SPEC 10.1, 19.5, 18.5
 
 The bench as the bench (as `proto/case.html` looks and handles, its effect numbers and qualities left out): at the workbench with no work under way there (E, a click, or a walk's end), the benchtop comes out over the cutaway under the strip instead of the workbench's paper, and the clock stops (the page's pause; the strip reads *At the bench; the clock stopped*). A canvas drawn 1366 by 768 and scaled to fit. The header (Device N, the case, what it makes), the shelf (the things that screw on with how many a case still takes, a bin a kind held named by look showing its top piece and how many, its *another* tab, the conduit), the case side-on with its lid off, the slip, the fittings' key, and CLOSE THE CASE (dark red when nothing is missing and the parts are there), ANOTHER CASE (the next of ray, long, box, keeping what fits: pieces and conduit still inside, things on the same wall's same column or row, or the back's one), PUT IT AWAY.
 - **Handling:** drag a piece from its bin, conduit or a thing from the stock; a piece or conduit drops where it fits (a green or red outline shows the cells), else home if it was lifted from the case, else back; a thing drops on the nearest bare mount of a wall it suits (suitable mounts outlined while it is held), else back, with a line naming its walls if it was dropped by a mount that doesn't suit. Drag out of the case or off a mount to lift. **Keys while it is out:** R (or the right button, or the wheel) turns the one in hand or the one under the pointer where there is room; D (or the tab) digs the bin under the pointer, or the bin of the piece in hand (that piece goes back, the next comes out); C closes the case; Esc puts it away, nothing sent, the arrangement kept for the page's life (pieces no longer held are forgotten on the next opening) and the pause as it was found. It takes every key down but the dev panel's backquote, so the game's keys don't act (Space doesn't unpause, C doesn't follow); keys let go still reach the page.

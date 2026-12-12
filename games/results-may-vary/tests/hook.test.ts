@@ -18,6 +18,7 @@ import { rollSpread } from '../src/sim/hook/effect.ts';
 import { meet, tickHook } from '../src/sim/hook/index.ts';
 import { sayLine } from '../src/sim/hook/notebook.ts';
 import { emptyHook, emptyKnown } from '../src/sim/hook/types.ts';
+import { deviceInHand } from '../src/sim/scientist.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { hashState, step } from '../src/sim/step.ts';
 import { fixtureBy, kindAt } from '../src/sim/world.ts';
@@ -155,10 +156,14 @@ describe('the workbench (SPEC 10.1, 7.3)', () => {
     expect(s.hook.devices).toEqual([]);
     advance(s, 1);
     expect(s.hook.bench).toBeNull();
-    expect(s.hook.devices).toEqual([{ n: 1, core: g, mods: [a], charges: HOOK.charges, where: 'bench' }]);
-    expect(s.laws.flaws).toHaveLength(1);
-    expect(['misfire', 'bang', 'echo', 'burnout']).toContain(s.laws.flaws[0]!.flaw);
-    expect([4, 6, 10]).toContain(s.laws.flaws[0]!.odds);
+    expect(s.hook.devices).toEqual([{ n: 1, core: g, mods: [a], charges: HOOK.charges, where: 'bench', at: null, dial: 1 }]);
+    // Broken off once: one flaw more (SPEC 10.8), of another kind.
+    expect(s.laws.flaws).toHaveLength(2);
+    for (const f of s.laws.flaws) {
+      expect(['kickback', 'misfire', 'bang', 'echo', 'burnout', 'scald']).toContain(f.flaw);
+      expect([4, 6, 10]).toContain(f.odds);
+    }
+    expect(s.laws.flaws[0]!.flaw).not.toBe(s.laws.flaws[1]!.flaw);
     expect(s.known.devices).toEqual([{ n: 1, parts: [g, a], trials: [], flaws: [] }]);
   });
 
@@ -178,7 +183,7 @@ describe('the workbench (SPEC 10.1, 7.3)', () => {
     refused(s, { c: 'pickup', device: 2 }); // not at the bench
     standAt(s, F.workbench);
     expect(send(s, { c: 'pickup', device: 2 })).toBe(true);
-    expect(s.scientist.hand).toBe(2);
+    expect(s.scientist.hand).toEqual({ kind: 'device', n: 2 });
     refused(s, { c: 'pickup', device: 1 }); // the hand is full
     standAt(s, F.console);
     refused(s, { c: 'putdown' }); // not at the bench
@@ -249,7 +254,7 @@ describe('the workbench (SPEC 10.1, 7.3)', () => {
       advance(s, HOOK.mountTicks);
       // Out of the way: put it back in the hand and mark it broken, as a burnout would.
       send(s, { c: 'unmount' });
-      s.hook.devices.find((d) => d.n === s.scientist.hand)!.where = 'broken';
+      s.hook.devices.find((d) => d.n === deviceInHand(s.scientist))!.where = 'broken';
       s.scientist.hand = null;
     }
     expect(made).toEqual([1, 2, 3, 4]);

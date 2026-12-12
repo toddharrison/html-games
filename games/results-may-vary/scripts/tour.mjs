@@ -1,18 +1,22 @@
 // The tour (SPEC 18.10): drives the real page in headless Chromium at 1366x768 and saves a screenshot of each
-// thing the early look shows to renders/tour/: the grant application and its rejection, the whole island by day
-// and by night, each room zoomed in, the scientist on a ladder, the workbench and console sheets, a trial's result,
-// the test gone wrong, and the notebook's pages. Every shot after the form starts from a jump-to scene
-// (src/tools/scenes.ts, the dev server's `?scene=`), reached by real commands; the tour itself only moves the
-// view, opens papers, and holds the animations (`window.rmv`), never writing state. Exits non-zero on any page
-// error. A smoke test as much as a picture book.
+// thing the build shows to renders/tour/: the grant application and its rejection, the whole island by day and by
+// night, each room zoomed in, the scientist on a ladder, the workbench and console sheets, a trial's result, the
+// test gone wrong, the notebook's pages; the device in hand and its tag, a cell changed by a ray, a cage tag, a
+// fight, the applicant hurt and down, the ending and its file copy, the player as a rat, the applicant stooped at
+// the bench, and the dev panel. Every shot after the form starts from a jump-to scene (src/tools/scenes.ts, the dev
+// server's `?scene=`), reached by real commands; the tour itself only moves the view, opens papers and tags, holds
+// the animations, and presses the dev panel's key (`window.rmv` and the page's DOM hooks), never writing state.
+// Exits non-zero on any page error. A smoke test as much as a picture book.
 //
 //   npm run tour -w results-may-vary
-//   TOUR_SEED sets the reference number every scene is played on (1001 by default).
+//   TOUR_SEED sets the reference number typed on the form and the seed of every scene that needs nothing of a seed
+//   (1001 by default); a pinned scene plays on its pin.
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
 import { openBrowser, sleep } from '@html-games/sound/tools';
+import { SCENES } from '../src/tools/scenes.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const outDir = resolve(root, 'renders/tour');
@@ -52,12 +56,13 @@ const present = async (selector, what) => {
   return ok;
 };
 const click = (selector) => b.evaluate(`(document.querySelector(${JSON.stringify(selector)}).click(), true)`);
-/** Open a jump-to scene on the tour's seed, animations held, and wait for the run. */
+/** The scenes that play on their pin, whatever seed the tour was given. */
+const pinned = new Set(SCENES.filter((x) => x.pin).map((x) => x.name));
+/** Open a jump-to scene (on the tour's seed, or its pin), animations held, and wait for the run. */
 const scene = async (name) => {
-  await b.goto(`${base}?scene=${name}&seed=${encodeURIComponent(SEED)}&still=1`);
+  const seed = pinned.has(name) ? '' : `&seed=${encodeURIComponent(SEED)}`;
+  await b.goto(`${base}?scene=${name}${seed}&still=1`);
   await b.waitFor('!!window.rmv', 30000);
-  const seed = await state('s.setup.seed');
-  if (seed !== SEED) console.log(`scene ${name}: played on ${seed}, the first seed from ${SEED} that suits it`);
 };
 
 try {
@@ -133,6 +138,45 @@ try {
     await present(`[data-paper="notebook"] [data-page="${page}"]`, `the notebook's ${page} page`);
     await shot(name);
   }
+
+  // --- The hand, cells, and cage tags ----------------------------------------------------------------------------
+  await scene('hand');
+  await present('[data-tag="hand"]', "the hand's tag");
+  await shot('hand-tag');
+
+  await scene('cells');
+  await shot('cell-changed');
+
+  await scene('tags');
+  const tried = await state(`s.bodies.find((b) => b.place === 'rack' && b.mass > 300).id`);
+  await rmv(`tag(${tried})`);
+  await present('[data-tag="cage"]', 'the cage tag');
+  await shot('cage-tag');
+
+  // --- Harm: a fight (the applicant hurt by its first blow), the applicant down, the ending -----------------------
+  await scene('fight');
+  await shot('fight');
+
+  await scene('down');
+  await shot('scientist-down');
+
+  await scene('ending');
+  await shot('ending-hold');
+  // The file copy drops after the page's 3-second hold.
+  if (await b.waitFor(`!!document.querySelector('[data-paper="ending"]')`, 10000).catch(() => false)) await shot('ending-sheet');
+  else missing.push('the ending\'s file copy: no [data-paper="ending"]');
+
+  // --- Minds and size: the player as a rat, the applicant grown and stooped at the bench ---------------------------
+  await scene('rat');
+  await shot('rat');
+
+  await scene('stoop');
+  await shot('stooped');
+
+  // --- The dev panel, on backquote ---------------------------------------------------------------------------------
+  await scene('start');
+  await b.evaluate(`(document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '\`', bubbles: true })), true)`);
+  if (await present('[data-dev-panel]', 'the dev panel')) await shot('dev-panel');
 } catch (e) {
   b.errors.push(`the tour: ${e instanceof Error ? e.message : e}`);
 } finally {

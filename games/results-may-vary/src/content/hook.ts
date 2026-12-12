@@ -43,4 +43,35 @@ export const HOOK = {
   statMax: 10,
   /** The scale reads grams under 10 kg, kilograms above. */
   scaleKg: 10_000,
+
+  // The thing in hand (SPEC 7.4), in ticks (20 a real second at 1×).
+  /** Picking up or setting down a device: 1 s. Swapping one for another where it lies: 2 s. */
+  handTicks: 20,
+  exchangeTicks: 40,
+  /** Picking up or setting down a body: 5 s. Turning the dial: 1 s. Firing the ray from the hand: 1 s. */
+  bodyTicks: 100,
+  dialTicks: 20,
+  fireTicks: 20,
+  /** A body of this many grams or less can be the thing in hand. */
+  carryMax: 10_000,
+  /** The ray reaches 8 cells along its line (SPEC 10.6). A use is seen within 12 cells on a clear line (SPEC 11.6). */
+  rayReach: 8,
+  seeReach: 12,
+  /** Taking a device apart at the workbench: 1 hour. */
+  dismantleTicks: 300,
+
+  // What lands (SPEC 10.4, 10.8).
+  /** Mend and wither: 15 harm a step. Spark: 5 harm a step. */
+  harmStep: 15,
+  sparkStep: 5,
+  /** Heat and freeze: 10 harm at once for each 10 °C (100 tenths) past the body's range. */
+  pastHarm: 10,
+  pastStep: 100,
+  /** Swap reaches the nearest other body within 3 cells (mm), through walls; the eye sees it when wits differ by 3. */
+  swapReach: 3000,
+  swapSeen: 3,
+  /** The scald flaw: 10 harm to the hand that holds the device. */
+  scaldHarm: 10,
+  /** Cells a device changed are listed for the screens this long (an hour) *(provisional)*. */
+  changedTicks: 300,
 } as const;

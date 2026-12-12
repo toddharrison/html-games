@@ -3,7 +3,8 @@
 // enamel sign with flip numbers. Each kind has its own drawing, in cell units with (0, 0) the fixture's top-left,
 // so it reads at the zoomed-in view (32 px a cell) and stays a recognisable shape at the fitted one (7 px).
 // Drawn from the state only, every frame. Vats bubble, lamps flicker, and the burner's fire moves only when
-// `frame.still` is unset. The sign shows the whole days since `incidentAt`, back to 0 at an incident.
+// `frame.still` is unset. The sign shows the whole days since `incidentAt`, back to 0 at an incident. A door jammed
+// shut (`Fixture.stuck`) is drawn buckled in its frame, the frame cracked at its corners: jammed, never why.
 
 import type { FixtureKind } from '../content/fixtures.ts';
 import { say } from '../content/text/index.ts';
@@ -653,6 +654,32 @@ const DRAW: Record<FixtureKind, (c: Ctx, f: Fixture, p: Pen) => void> = {
   },
 };
 
+/** A door jammed shut: its panel bowed out against the frame (a hatch's lid bowed up), cracks at the frame's corners. */
+function jammed(c: Ctx, f: Fixture, p: Pen): void {
+  const lw = Math.max(p.px * 1.5, 0.04);
+  c.strokeStyle = IRON;
+  c.lineWidth = lw;
+  c.beginPath();
+  if (f.kind === 'hatch') {
+    c.moveTo(0, -0.06);
+    c.quadraticCurveTo(0.5, -0.24, 1, -0.06);
+  } else {
+    for (const [x, out] of [[0.08, -0.12], [0.92, 1.12]] as const) {
+      c.moveTo(x, 0.04);
+      c.quadraticCurveTo(out, f.h / 2, x, f.h - 0.04);
+    }
+  }
+  c.stroke();
+  const corners: [number, number, number, number][] = f.kind === 'hatch' ? [[0.05, 0.05, 1, 1], [0.95, 0.05, -1, 1]] : [[0.05, 0.05, 1, 1], [0.95, f.h - 0.05, -1, -1]];
+  for (const [x, y, dx, dy] of corners) {
+    const col = '#1a1816';
+    const w = Math.max(p.px, 0.025);
+    line(c, x, y, x + dx * 0.12, y + dy * 0.08, col, w);
+    line(c, x + dx * 0.12, y + dy * 0.08, x + dx * 0.1, y + dy * 0.2, col, w);
+    line(c, x + dx * 0.1, y + dy * 0.2, x + dx * 0.22, y + dy * 0.28, col, w);
+  }
+}
+
 export function drawFixtures(ctx: CanvasRenderingContext2D, s: GameState, view: View, screen: Screen, frame: Frame): void {
   const S = view.ppc;
   const pen: Pen = { s, frame, px: 1 / S, S };
@@ -665,6 +692,7 @@ export function drawFixtures(ctx: CanvasRenderingContext2D, s: GameState, view: 
     ctx.translate(a.x, a.y);
     ctx.scale(S, S);
     DRAW[f.kind](ctx, f, pen);
+    if (f.stuck) jammed(ctx, f, pen);
     ctx.restore();
   }
 }

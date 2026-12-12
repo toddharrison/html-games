@@ -10,7 +10,8 @@
 //
 // A ladder is a fixture one cell wide covering a column of cells from the lower floor's standing cell up to the
 // upper floor's; a body on a ladder cell is held by it. A door, the bulkhead, and the hatch stand in open cells and
-// never block a body in this build.
+// block no body, unless one is `stuck` (jammed shut): then its cells are as solid to every body, walking
+// (sim/walk.ts) and finding a way (sim/path.ts).
 
 import { CELL, solidKind } from '../content/cells.ts';
 import type { FixtureKind } from '../content/fixtures.ts';
@@ -52,6 +53,8 @@ export interface Fixture {
   h: number;
   room: number | null;
   use: { x: number; y: number } | null;
+  /** A door jammed shut: no body passes its cells. Absent on a door that opens. */
+  stuck?: true;
 }
 
 export function cellIndex(world: World, x: number, y: number): number {
@@ -104,6 +107,12 @@ export function fixtureAt(s: GameState, x: number, y: number): Fixture | null {
 export function ladderAt(s: GameState, x: number, y: number): Fixture | null {
   for (const f of s.fixtures) if (f.kind === 'ladder' && covers(f, x, y)) return f;
   return null;
+}
+
+/** Is a cell one of a door jammed shut? */
+export function doorStuckAt(s: GameState, x: number, y: number): boolean {
+  for (const f of s.fixtures) if (f.stuck && covers(f, x, y)) return true;
+  return false;
 }
 
 /** The room whose interior holds a cell, or null. */

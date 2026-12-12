@@ -1,0 +1,111 @@
+/* The dev panel (SPEC 18.10): a dev server tool over the run, not a thing in the lab, so it looks like neither the
+   papers nor the strip. Injected by platform/devPanel.ts when first opened. */
+
+[data-dev-panel] {
+  position: fixed;
+  left: 8px;
+  top: calc(var(--strip, 26px) + 8px);
+  z-index: 100;
+  width: 340px;
+  max-height: calc(100vh - var(--strip, 26px) - 16px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 6px 8px 8px;
+  background: #101418ee;
+  color: #d8e0e4;
+  border: 1px solid #5a6a74;
+  border-radius: 4px;
+  box-shadow: 0 2px 10px #0008;
+  font: 11px/1.45 ui-monospace, Menlo, Consolas, monospace;
+}
+
+[data-dev-panel][hidden] {
+  display: none;
+}
+
+[data-dev-panel] h3 {
+  margin: 6px 0 2px;
+  font-size: 11px;
+  font-weight: normal;
+  color: #9fb3bf;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+[data-dev-panel] .dev-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+[data-dev-panel] .dev-touched {
+  color: #ff8a70;
+  font-weight: bold;
+}
+
+[data-dev-panel] .dev-clean {
+  color: #8fd18f;
+}
+
+[data-dev-panel] .dev-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  margin: 2px 0;
+}
+
+[data-dev-panel] button,
+[data-dev-panel] select,
+[data-dev-panel] input {
+  font: inherit;
+  padding: 1px 5px;
+  background: #26313a;
+  color: #e8eef0;
+  border: 1px solid #5a6a74;
+  border-radius: 3px;
+}
+
+[data-dev-panel] button {
+  cursor: pointer;
+}
+
+[data-dev-panel] button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+[data-dev-panel] button.on {
+  background: #6a5420;
+  border-color: #c9a040;
+}
+
+[data-dev-panel] select {
+  max-width: 190px;
+}
+
+[data-dev-panel] input {
+  width: 70px;
+}
+
+[data-dev-panel] .dev-status {
+  margin-top: 4px;
+  min-height: 1.45em;
+  color: #f0d890;
+}
+
+[data-dev-panel] textarea {
+  width: 100%;
+  height: 56px;
+  box-sizing: border-box;
+  font: 10px ui-monospace, monospace;
+  background: #0b0e11;
+  color: #c8d0d4;
+  border: 1px solid #3a464e;
+}
+
+[data-dev-panel] .dev-laws {
+  margin: 2px 0 0;
+  padding-left: 10px;
+  color: #f0c8a0;
+}

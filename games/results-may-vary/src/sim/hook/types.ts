@@ -18,23 +18,35 @@ export interface Stock {
   n: number;
 }
 
-/** Where a device is: on the workbench, in the scientist's hand, in the chamber's mount, or broken (burned out). */
-export type DeviceWhere = 'bench' | 'hand' | 'mount' | 'broken';
+/**
+ * Where a device is: on the workbench, in the scientist's hand, in the chamber's mount, lying on the floor (in the
+ * cell `at`), broken (burned out), or taken apart at the workbench.
+ */
+export type DeviceWhere = 'bench' | 'hand' | 'mount' | 'floor' | 'broken' | 'apart';
 
 /** Device N (SPEC 10.1): a ray around one core, with up to two modifiers, by kind, in the order built. */
 export interface Device {
-  /** Its number, which is also its id (`ScientistState.hand`); never reused. */
+  /** Its number, which is also its id (as in `ScientistState.hand`); never reused. */
   n: number;
   core: string;
   mods: string[];
   charges: number;
   where: DeviceWhere;
+  /** The cell it lies in while `where` is `floor`; null anywhere else. */
+  at: { x: number; y: number } | null;
+  /** Its own dial, 1, 2, or 3: the dose it is used at from the hand (SPEC 7.4). The chamber has its own. */
+  dial: 1 | 2 | 3;
 }
 
-/** Work at the workbench, progressing only on ticks the scientist is at it (`done` of `need` ticks). */
+/**
+ * Work at the workbench, progressing only on ticks the scientist is at it (`done` of `need` ticks). The fever
+ * keeps whether it was broken off (a tick under way with the scientist away) and whether the scientist worked it
+ * hurt or unrested: each adds a flaw to the device it makes (SPEC 10.8).
+ */
 export type BenchWork =
-  | { job: 'fever'; core: string; mods: string[]; done: number; need: number }
-  | { job: 'recharge'; device: number; done: number; need: number };
+  | { job: 'fever'; core: string; mods: string[]; done: number; need: number; brokenOff: boolean; hurt: boolean }
+  | { job: 'recharge'; device: number; done: number; need: number }
+  | { job: 'dismantle'; device: number; done: number; need: number };
 
 /** Work at the console, progressing only on ticks the scientist is at it. */
 export interface ChamberJob {
@@ -82,13 +94,18 @@ export interface Expect {
   kin: boolean;
 }
 
-/** Trial N: a use of the mounted device on the chamber's subject. Numbered as fired, never reused. */
+/**
+ * Trial N: a use of a device the scientist saw (SPEC 11.6): the mounted device on the chamber's subject, or the one
+ * in hand fired at a body, the scientist, a cell, or a door. Numbered as fired, never reused.
+ */
 export interface Trial {
   n: number;
   device: number;
-  /** The subject's body id and kind. */
-  subject: number;
-  species: SpeciesId;
+  /** In the chamber, watched from the console; or from the hand, by eye. */
+  from: 'chamber' | 'hand';
+  /** The body it was used on and its kind; null for a use on a cell or a door. */
+  subject: number | null;
+  species: SpeciesId | null;
   dose: 1 | 2 | 3;
   firedAt: number;
   /** The device's one kind not yet inked when it fired; only that kind's page counts this trial (SPEC 11.5). */
@@ -98,16 +115,29 @@ export interface Trial {
   signed: boolean;
 }
 
+/** A ray's line (sim/hook/ray.ts): from the cell (x, y), stepping toward (x + dx, y + dy) and on past it. */
+export interface Ray {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+}
+
 /** A landing still to come (delay, or an echo). The sim's bookkeeping: it names what lands. */
 export interface Landing {
   at: number;
   trial: number;
-  body: number;
+  /** The body it lands on; null when it lands on a cell or a door (`cells`). */
+  body: number | null;
   principle: PrincipleId;
   steps: number;
   lasting: boolean;
   /** This landing is the echo flaw's second one. */
   echo: boolean;
+  /** On the base: the ray's line and the step along it of the cell hit; with `door`, the door hit there. */
+  cells?: { ray: Ray; hit: number; door: number | null };
+  /** The kickback flaw's landing on the one who used it: never a sign. */
+  kick?: true;
 }
 
 /** What a passing (or fixed) effect changed on a body, to undo exactly when it ends. */
@@ -131,6 +161,10 @@ export interface Undo {
   heldFast: boolean;
   asleep: boolean;
   unseen: boolean;
+  /** Harm it added (wither) or took off (mend, negative), given back when a faded one ends. */
+  harm: number;
+  /** Swap: the body it exchanged minds with, to change back with; null for every other principle. */
+  swapWith: number | null;
 }
 
 /** An effect in force on a body. The sim's bookkeeping, never on the body. */
@@ -149,6 +183,46 @@ export interface Effect {
   /** The body's own speed and temper, under every effect in force on it: what it goes back to when they end. */
   base: { speed: number; temper: number };
   undo: Undo;
+  /** The kickback flaw's: never seen as a sign. */
+  kick?: true;
+}
+
+/**
+ * A passing change to the base (set, or a faded growth, shrink, mend, or wither; a frozen door), undone when it
+ * ends: each cell set back to `was` if it is still `now` and no body stands in it, a door back to `stuck`. The
+ * sim's bookkeeping: it names nothing, but the screens need only `hook.changed`.
+ */
+export interface CellEffect {
+  trial: number;
+  until: number;
+  cells: { x: number; y: number; was: number; now: number }[];
+  door: { id: number; stuck: boolean } | null;
+}
+
+/** What a use from the hand is aimed at: the scientist themself, or a ray's line up to `len` cells along it. */
+export type Aim = { self: true } | { ray: Ray; len: number };
+
+/**
+ * Something the scientist's hands are doing (SPEC 7.4), timed in real seconds at 1×: done when `done` reaches
+ * `need`. Standing still for it: it is dropped, nothing done, if the driven body moves from (x, y) (mm), changes
+ * (a swap), falls asleep, or can't act.
+ */
+export type HandJob = { done: number; need: number; x: number; y: number; driven: number } & HandWork;
+
+/** What a job of the hands is: taking up a device or a body, setting down what is held, a swap, the dial, a shot. */
+export type HandWork =
+  | { job: 'take'; device: number | null; body: number | null }
+  | { job: 'drop' }
+  | { job: 'exchange'; device: number }
+  | { job: 'dial'; n: 1 | 2 | 3 }
+  | { job: 'fire'; aim: Aim };
+
+/** The beam of the last use from the hand, for the screens: from the hand's cell to the cell it struck, and when. */
+export interface Beam {
+  device: number;
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  tick: number;
 }
 
 export interface HookState {
@@ -162,6 +236,14 @@ export interface HookState {
   trials: Trial[];
   pending: Landing[];
   effects: Effect[];
+  /** What the hands are doing, or null. */
+  hand: HandJob | null;
+  /** The last use from the hand that fired, or null. */
+  beam: Beam | null;
+  /** Cells a device changed (or that changed back) in the last hour, and when: for the screens to show it. */
+  changed: { x: number; y: number; tick: number }[];
+  /** Passing changes to the base, to undo. */
+  cells: CellEffect[];
 }
 
 /** A phrase of a notebook line: a text key and its slots (a slot may be a phrase). Said by `sayLine`. */
@@ -225,6 +307,10 @@ export function emptyHook(): HookState {
     trials: [],
     pending: [],
     effects: [],
+    hand: null,
+    beam: null,
+    changed: [],
+    cells: [],
   };
 }
 

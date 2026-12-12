@@ -5,6 +5,9 @@
 // pace, 320 a second, while the scientist sleeps, unless an alarm (`alarmAt`, set by the hook on an incident) was
 // within the last 30 game minutes, when it runs at 1×. The sleeper wakes at the next 06:00, as the next day
 // begins. The page's pace never changes a result.
+//
+// Unrested (SPEC 7.6): a day that begins with the scientist awake (not in bed at 06:00) is spent unrested, until the
+// next 06:00 (station work slower, and a device built then takes one more flaw: sim/hook/).
 
 import type { Command } from './commands.ts';
 import type { GameState } from './state.ts';
@@ -12,7 +15,7 @@ import type { GameState } from './state.ts';
 export const TICKS_PER_HOUR = 300;
 export const TICKS_PER_DAY = 7200;
 /** Ticks a real second at 1×. */
-export const TICKS_PER_SECOND = 20;
+const TICKS_PER_SECOND = 20;
 /** Ticks a real second while the scientist sleeps: 64 game minutes, 16× *(tuning)*. */
 export const NIGHT_TICKS_PER_SECOND = 320;
 /** Ticks after an alarm that the night runs at 1×: 30 game minutes *(tuning)*. */
@@ -24,11 +27,13 @@ export interface ClockState {
   asleep: boolean;
   /** The tick of the last alarm, or null. */
   alarmAt: number | null;
+  /** The scientist stayed up through the night before this day began. */
+  unrested: boolean;
 }
 
 /** The clock at a run's start: 1×, awake, no alarm. */
 export function newClock(): ClockState {
-  return { speed: 1, asleep: false, alarmAt: null };
+  return { speed: 1, asleep: false, alarmAt: null, unrested: false };
 }
 
 /** The day (from 1), hour, and minute at a tick. */
@@ -62,9 +67,11 @@ export function applyClock(s: GameState, cmd: Command): boolean {
   return true;
 }
 
-/** The sleeper wakes as the tick about to end makes it 06:00: the next day has begun. */
+/** As the tick about to end makes it 06:00, the next day begins: the sleeper wakes; one awake begins it unrested. */
 export function tickClock(s: GameState): void {
-  if (!s.clock.asleep || (s.tick + 1) % TICKS_PER_DAY !== 0) return;
+  if ((s.tick + 1) % TICKS_PER_DAY !== 0) return;
+  s.clock.unrested = !s.clock.asleep;
+  if (!s.clock.asleep) return;
   s.clock.asleep = false;
   const b = s.bodies[s.scientist.body]!;
   b.asleep = false;

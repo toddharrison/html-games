@@ -3,9 +3,10 @@
 // (tests/known-guard.test.ts), and outside this file only sim/hook/ does. Dealt from the `laws` stream only;
 // generation never reads it. Flaws are added in the fever, from the `fever` stream (sim/hook/bench.ts).
 //
-// The deck is this build's (content/principles.ts, content/modifiers.ts: `built`): 3 body principles of 6, growth
+// The deck is this build's (content/principles.ts, content/modifiers.ts: `built`): 3 body principles of 8, growth
 // always among them (the fair deal, with growth standing in for the plot's principles: PLOT_PRINCIPLES, a
-// placeholder); 3 matter of 5; both mind principles; amplify, invert, and 4 of the 5 other built modifiers.
+// placeholder); 3 matter of 6; 2 mind of 3, so the mind group has a spare; amplify, invert, and 4 of the 5 other
+// built modifiers. A device may carry more than one flaw (sim/hook/bench.ts).
 
 import { nextInt, shuffle } from '@html-games/core';
 import type { FlawId } from '../content/flaws.ts';
@@ -40,7 +41,7 @@ export interface Laws {
   cores: DealtCore[];
   /** 6 modifiers: amplify and invert first. */
   mods: DealtModifier[];
-  /** One for each device made, in device order. */
+  /** Each device's, in device order: one, or more for a fever broken off or worked hurt or unrested. */
   flaws: DealtFlaw[];
 }
 

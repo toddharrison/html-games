@@ -148,14 +148,39 @@
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-dasharray: 100;
+}
+
+/* A typed name's letters, each written in turn: a wipe the way the pen goes, a little past the letter each side so
+   a flourish isn't cut. */
+.signature .letter {
+  display: inline-block;
+}
+
+/* The pen at work (ui/papers/draw.ts times each stroke, `--at` and `--for`); without `writing` it is written. */
+.signature.writing.scrawl path {
   stroke-dashoffset: 100;
-  animation: rf-sign 0.9s ease-in-out forwards;
+  animation: rf-sign var(--for) ease-in-out var(--at) both;
+}
+
+.signature.writing .letter {
+  clip-path: inset(-0.5em 100% -0.5em -0.5em);
+  animation: rf-write var(--for) linear var(--at) both;
 }
 
 @keyframes rf-sign {
   to {
     stroke-dashoffset: 0;
   }
+}
+
+@keyframes rf-write {
+  to {
+    clip-path: inset(-0.5em -0.5em -0.5em -0.5em);
+  }
+}
+
+.rf-foot .resubmit:not(:empty) {
+  margin-top: 8px;
 }
 
 /* Returned: the stamped form, and the comments laid over its right edge. */
@@ -257,4 +282,174 @@
     transform: rotate(-17deg) scale(1.6);
     opacity: 0;
   }
+}
+
+/* The blotter's sheets, centred; the registry's note and the folder of filed copies lie beside them. */
+.blotter > .sheets {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.registry-note {
+  position: absolute;
+  left: 40px;
+  top: 40px;
+  width: 250px;
+  padding: 10px 14px;
+  background: #f6f1e2;
+  color: #8c2a1c;
+  font: 12px/1.4 var(--typewriter);
+  box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.5);
+  transform: rotate(-2deg);
+}
+
+.registry-note[hidden] {
+  display: none;
+}
+
+.registry-note .note-head {
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #231d14;
+  border-bottom: 1px solid #231d14;
+  margin-bottom: 4px;
+}
+
+.registry-note p {
+  margin: 0;
+}
+
+/* A manila folder at the blotter's corner, its tab labelled. */
+.blotter > .folder {
+  position: absolute;
+  left: 40px;
+  bottom: 44px;
+  width: 230px;
+  padding: 22px 14px 14px;
+  border: none;
+  border-radius: 0 4px 4px 4px;
+  background: linear-gradient(rgba(255, 255, 255, 0.15), transparent), #d8bd82;
+  box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.5);
+  color: #2c2210;
+  font: 13px/1.35 var(--typewriter);
+  text-align: left;
+  transform: rotate(3deg);
+  cursor: pointer;
+}
+
+.blotter > .folder:hover {
+  background: linear-gradient(rgba(255, 255, 255, 0.25), transparent), #dfc68d;
+}
+
+.blotter > .folder .folder-tab {
+  position: absolute;
+  left: 0;
+  top: -16px;
+  padding: 2px 12px;
+  border-radius: 4px 4px 0 0;
+  background: #d8bd82;
+  font: bold 11px var(--typewriter);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* The ending: the application's file copy dropped over the held cutaway (ui/ending.ts). */
+#app > .ending {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--strip);
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  background: rgba(10, 11, 14, 0.35);
+}
+
+.rf-sheet.file-copy {
+  min-height: 0;
+  background: linear-gradient(#efe6cf, #e3d8ba);
+  animation: rf-drop 0.45s cubic-bezier(0.3, 0.6, 0.4, 1) both;
+}
+
+@keyframes rf-drop {
+  from {
+    transform: translateY(-110vh) rotate(-8deg);
+  }
+  to {
+    transform: rotate(-1.5deg);
+  }
+}
+
+.file-copy .copy-mark {
+  position: absolute;
+  right: 22px;
+  top: 14px;
+  font: bold 11px var(--typewriter);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  border: 1px solid #231d14;
+  padding: 1px 6px;
+}
+
+.file-copy .closed {
+  margin: 14px 0 2px;
+  font-weight: bold;
+}
+
+.file-copy .last-line {
+  margin: 2px 0 10px;
+  font: 17px/1.3 'Bradley Hand', 'Segoe Print', 'Ink Free', 'Noteworthy', cursive;
+  color: #1c2660;
+}
+
+/* REJECTED, struck through, and the ending's stamp over it, in their own place on the sheet. */
+.file-copy .stamps {
+  position: relative;
+  height: 130px;
+}
+
+.file-copy .stamp.struck {
+  left: 20px;
+  top: 14px;
+  opacity: 0.5;
+  animation: none;
+}
+
+.file-copy .stamp.struck::after {
+  content: '';
+  position: absolute;
+  left: -10px;
+  right: -10px;
+  top: 30px;
+  border-top: 5px solid #b3221c;
+  transform: rotate(4deg);
+}
+
+.file-copy .stamp.over {
+  left: 110px;
+  top: 34px;
+  transform: rotate(-6deg);
+  animation: rf-stamp-over 0.25s ease-out 0.6s both;
+}
+
+@keyframes rf-stamp-over {
+  from {
+    transform: rotate(-6deg) scale(1.6);
+    opacity: 0;
+  }
+}
+
+.file-copy .field {
+  margin: 14px 0;
+}
+
+.file-copy .rf-foot {
+  margin: 24px 0 8px;
 }

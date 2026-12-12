@@ -1,7 +1,9 @@
 // What the eye sees on a body besides its shape (SPEC 11.3), each told by a shape as well as a colour (SPEC 19.1):
 // asleep, a rising "z"; held fast, strain lines trembling at both ends; agitated, jagged marks over the head;
-// warmer, curling steam; colder, a frosted back, icicles, and frost stars. Drawn unmirrored, in cell units, from
-// the body's drawn box: `x0`..`x1` across, `top` its top, `belly` its underside, `head` the head's x.
+// warmer, curling steam; colder, a frosted back, icicles, and frost stars. And a fight's (SPEC 16.1): down, a dazed
+// spiral over the head; broken and running, sweat flying off and speed lines behind; dead, a sheet over it. Drawn
+// unmirrored, in cell units, from the body's drawn box: `x0`..`x1` across, `top` its top, `belly` its underside,
+// `head` the head's x.
 //
 // The thresholds are the trial's own (content/signs.ts, content/hook.ts), so a body is drawn changed exactly where
 // the eye would see it, from what is true of the body: its temper and heat against its species' own.
@@ -134,4 +136,84 @@ export function frost(c: Ctx, p: Pen, box: Box, size: number): void {
       stroke(c, [x - Math.cos(a) * r, y - Math.sin(a) * r, x + Math.cos(a) * r, y + Math.sin(a) * r], EDGE, w);
     }
   }
+}
+
+/** Down: a spiral turning over the head, and two small stars going round it. */
+export function dazed(c: Ctx, p: Pen, x: number, y: number, size: number): void {
+  const t = p.still ? 0.2 : p.t * 3;
+  const cy = y - size * 0.35;
+  const pts: number[] = [];
+  for (let i = 0; i <= 24; i++) {
+    const a = t + (i / 24) * Math.PI * 3;
+    const r = size * 0.04 + (i / 24) * size * 0.26;
+    pts.push(x + Math.cos(a) * r, cy + Math.sin(a) * r * 0.45);
+  }
+  stroke(c, pts, '#1c2430', Math.max(p.px * 1.6, size * 0.08));
+  stroke(c, pts, '#f2e6a8', Math.max(p.px * 0.8, size * 0.04));
+  for (let i = 0; i < 2; i++) {
+    const a = -t * 1.3 + i * Math.PI;
+    const sx = x + Math.cos(a) * size * 0.42;
+    const sy = cy + Math.sin(a) * size * 0.16;
+    const r = size * 0.08;
+    for (let k = 0; k < 2; k++) {
+      const b = (k * Math.PI) / 2 + Math.PI / 4;
+      stroke(c, [sx - Math.cos(b) * r, sy - Math.sin(b) * r, sx + Math.cos(b) * r, sy + Math.sin(b) * r], '#f2e6a8', Math.max(p.px * 1.2, size * 0.05));
+    }
+  }
+}
+
+/** Broken and running (`dir` the way it runs): drops of sweat flying back off the head, speed lines behind. */
+export function fleeing(c: Ctx, p: Pen, box: Box, mark: number, dir: number): void {
+  // Read on a rat as on a boar: never smaller than for a body of a cell and more.
+  const size = Math.max(mark, 0.6);
+  const t = p.still ? 0.4 : (p.t * 2.5) % 1;
+  for (let i = 0; i < 3; i++) {
+    const k = (t + i / 3) % 1;
+    const x = box.head - dir * size * (0.2 + k * 0.7);
+    const y = box.top - size * (0.1 + 0.35 * Math.sin(k * Math.PI)) + i * size * 0.1;
+    const r = Math.max(p.px * 1.5, size * 0.11);
+    c.globalAlpha = 1 - k * 0.6;
+    c.beginPath();
+    c.moveTo(x + dir * r * 1.8, y - r * 0.6);
+    c.quadraticCurveTo(x - dir * r, y - r, x - dir * r, y);
+    c.arc(x, y, r, Math.PI, 0, dir < 0);
+    c.closePath();
+    c.fillStyle = '#d8ecf8';
+    c.fill();
+    c.strokeStyle = '#3d5a73';
+    c.lineWidth = Math.max(p.px, size * 0.03);
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+  const back = dir > 0 ? Math.min(box.x0, box.x1) : Math.max(box.x0, box.x1);
+  for (let i = 0; i < 3; i++) {
+    const y = box.top + (box.belly - box.top) * (0.25 + i * 0.25);
+    const x = back - dir * size * (0.12 + (i % 2) * 0.08);
+    stroke(c, [x, y, x - dir * size * (0.35 - (i % 2) * 0.1), y], '#20262e', Math.max(p.px, size * 0.04));
+  }
+}
+
+/**
+ * Dead (SPEC 19.1: the dead lie still, greyed, and are covered with a sheet): a sheet over the body lying from
+ * `from` to `to` (either way round), up to `top`, its hem on the floor at y = 0, folds in it.
+ */
+export function sheet(c: Ctx, p: Pen, from: number, to: number, top: number): void {
+  const x0 = Math.min(from, to);
+  const x1 = Math.max(from, to);
+  const w = x1 - x0;
+  const peak = Math.min(top, -w * 0.12) - Math.max(p.px * 2, w * 0.04);
+  c.beginPath();
+  c.moveTo(x0 - w * 0.05, 0);
+  c.quadraticCurveTo(x0, peak * 0.9, x0 + w * 0.3, peak);
+  c.quadraticCurveTo(x0 + w * 0.6, peak * 1.05, x1 - w * 0.1, peak * 0.85);
+  c.quadraticCurveTo(x1 + w * 0.02, peak * 0.6, x1 + w * 0.05, 0);
+  for (let i = 5; i >= 1; i--) c.lineTo(x0 + (w * 1.1 * i) / 6 - w * 0.05, i % 2 ? -Math.max(p.px, w * 0.015) : 0);
+  c.closePath();
+  c.fillStyle = p.col('#e9e7df');
+  c.fill();
+  c.strokeStyle = p.col('#6f6c64');
+  c.lineWidth = Math.max(p.px, w * 0.012);
+  c.stroke();
+  if (w < p.px * 8) return;
+  for (const v of [0.3, 0.55, 0.78]) stroke(c, [x0 + w * v, peak * 0.85, x0 + w * (v + 0.05), -w * 0.02], p.col('#bdb9ae'), Math.max(p.px, w * 0.01));
 }

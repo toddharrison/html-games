@@ -1,7 +1,12 @@
-// Bodies (SPEC 19.1, 7.1, 8.2, 11.3): the scientist, the rats, the caught animal, each drawn in code from what it
-// is (its species' body plan, sized by its mass) and from what the eye can see of it (asleep, held fast, out of
-// sight, agitated, placid, steaming, frosted), never from what a device did to it. With them the devices where they
-// lie: on the workbench, in the hand, in the chamber's mount; and the fever's work on the bench.
+// Bodies (SPEC 19.1, 7.1, 7.7, 8.2, 11.3, 16.1): the scientist, the rats, the caught animal, each drawn in code from
+// what it is (its species' body plan, sized by its mass) and from what the eye can see of it (asleep, held fast,
+// out of sight, agitated, placid, steaming, frosted, hurt, down, dead), never from what a device did to it. With
+// them the devices where they lie: on the workbench, on the floor, in the hand (aimed while it fires), in the
+// chamber's mount; the fever's work on the bench; and a small body carried in the hand.
+//
+// A fight is read from each body's `fight` (SPEC 16.1's last line): a lunge toward the target after each strike,
+// the outline flashing after a hit, a broken fighter running with sweat flying off it; a body down lies flat under
+// a dazed spiral; a dead one lies greyed under a sheet.
 //
 // Drawn from the state every frame between the last two ticks by `frame.alpha` (the previous tick's positions are
 // kept here, the one thing this layer remembers); every idle motion held when `frame.still` is set. A walk's or a
@@ -9,19 +14,86 @@
 // Not cached: a run has a handful of bodies, each a few dozen strokes.
 
 import type { Body } from '../sim/body.ts';
+import { harmState } from '../sim/harm.ts';
+import { bodyInHand } from '../sim/hook/held.ts';
+import { chamberRoom } from '../sim/hook/stations.ts';
+import { deviceInHand } from '../sim/scientist.ts';
 import type { GameState } from '../sim/state.ts';
 import { fixtureBy, type Fixture } from '../sim/world.ts';
-import { drawDevice, drawMounted, HELD } from './bodies/device.ts';
+import { drawDevice, drawLying, drawMounted, HELD } from './bodies/device.ts';
 import { drawFourLegged } from './bodies/fourLegged.ts';
-import { drawHuman, drawSleeper, type HumanAct } from './bodies/human.ts';
-import { anger, frost, seen, sleepZs, steam, strain, type Box } from './bodies/marks.ts';
+import { drawHuman, drawSleeper, harmLook, headroom, type HarmLook, type HumanAct } from './bodies/human.ts';
+import { anger, dazed, fleeing, frost, seen, sheet, sleepZs, steam, strain, type Box } from './bodies/marks.ts';
 import { lightAt, lit, type Pen } from './bodies/pen.ts';
 import { drawnSize } from './bodies/size.ts';
 import { cellToScreen, type Screen, type View } from './camera.ts';
 import type { Frame } from './draw.ts';
+import { ageOf, BEAM_TICKS, handBeamLine } from './effects.ts';
 
 /** A rat in the rack is drawn at this part of its size, two to a cage. */
 const RACK_SCALE = 0.5;
+/** A small body in hand is drawn no longer than this, in cells. */
+const CARRIED_LEN = 0.6;
+/** A lunge lasts this many ticks after its strike (a strike comes every 10) *(tuning)*. */
+export const LUNGE_TICKS = 6;
+/** The outline flashes on and off for this many ticks after a hit *(tuning)*. */
+export const FLASH_TICKS = 8;
+/** The colour the outline flashes. */
+const FLASH = '#ff4a2a';
+
+/** How a body's harm shows (SPEC 7.7, 19.1): the standing figure's look, lying, the dazed spiral, the sheet. */
+export function harmPose(b: Body): { look: HarmLook; lying: boolean; dazed: boolean; dead: boolean } {
+  const st = harmState(b);
+  const lying = b.motion === 'down';
+  return { look: lying ? 'well' : harmLook(b), lying, dazed: lying && st !== 'dead', dead: st === 'dead' };
+}
+
+/** A lunge under way: how far out (0 to 1 and back) and at which body; null when not lunging. */
+export function lungeOf(s: GameState, b: Body, frame: Frame): { k: number; target: number } | null {
+  const st = b.fight.strike;
+  if (!st) return null;
+  const age = ageOf(s, st.tick, frame);
+  if (age < 0 || age >= LUNGE_TICKS) return null;
+  return { k: Math.sin((Math.PI * age) / LUNGE_TICKS), target: st.target };
+}
+
+/** Is the outline lit now: on and off twice in the ticks after a hit. */
+export function flashing(s: GameState, b: Body, frame: Frame): boolean {
+  if (b.fight.hitAt === null) return false;
+  const age = ageOf(s, b.fight.hitAt, frame);
+  return age >= 0 && age < FLASH_TICKS && Math.floor(age / 2) % 2 === 0;
+}
+
+/** Where on the workbench the fever's work lies, and a lone finished device: its grip, cells from the bench's top left. */
+const BENCH_WORK = { x: 1.2, y: 0.4 };
+/**
+ * Where finished devices lie, cells from the bench's top left: on its top, the grips from `x0` to `x1`, right of
+ * where the figure at work stands; on the shelf low between its legs while the fever's work has the top.
+ */
+const BENCH_TOP = { x0: 0.95, x1: 1.45, y: 0.4 };
+const BENCH_SHELF = { x0: 1.12, x1: 1.5, y: 0.83 };
+
+/**
+ * Where `n` finished devices lie on the workbench, in the order given: their grips, cells from its top left. One
+ * alone where the fever's work lies; several spread along the top, each bulb drawn over the emitter before it so
+ * every core's colour shows; with the fever under way, along the shelf under it, never over the work.
+ */
+export function benchGrips(n: number, fever: boolean): { x: number; y: number }[] {
+  const row = fever ? BENCH_SHELF : BENCH_TOP;
+  if (n === 1) return [{ x: fever ? (row.x0 + row.x1) / 2 : BENCH_WORK.x, y: row.y }];
+  return Array.from({ length: n }, (_, i) => ({ x: row.x0 + ((row.x1 - row.x0) * i) / (n - 1), y: row.y }));
+}
+
+/** A colour greyed: the dead are drawn so. */
+function greyed(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const y = 0.3 * r + 0.59 * g + 0.11 * b;
+  const mix = (v: number) => Math.round((v * 0.2 + y * 0.8) * 0.85);
+  return `#${((mix(r) << 16) | (mix(g) << 8) | mix(b)).toString(16).padStart(6, '0')}`;
+}
 
 /** Each body's position at the last two ticks seen, in cells, for drawing between them. */
 const seenAt: Record<number, { tick: number; x: number; y: number; px: number; py: number }> = {};
@@ -78,36 +150,74 @@ export function drawBodies(ctx: CanvasRenderingContext2D, s: GameState, view: Vi
   // The devices lying where they are: on the workbench, in the mount; the fever's work on the bench.
   const bench = s.fixtures.find((f) => f.kind === 'workbench');
   if (bench) {
-    const onBench = s.hook.devices.find((d) => d.where === 'bench');
+    const onBench = s.hook.devices.filter((d) => d.where === 'bench');
     const work = s.hook.bench?.job === 'fever' ? s.hook.bench : null;
-    if ((onBench || work) && !offScreen(bench.x + 1, bench.y, 2)) {
-      const a = toScreen(bench.x + 1.2, bench.y + 0.4);
-      ctx.save();
-      ctx.translate(a.x, a.y);
-      ctx.scale(S, S);
+    if ((onBench.length || work) && !offScreen(bench.x + 1, bench.y, 2)) {
       const p = pen(bench.x + 1, bench.y + 1);
-      if (onBench) drawDevice(ctx, p, onBench.core, onBench.mods, HELD);
-      else if (work) drawDevice(ctx, p, work.core, work.mods, HELD, work.done / work.need);
-      ctx.restore();
+      const lay = (at: { x: number; y: number }, draw: () => void) => {
+        const a = toScreen(bench.x + at.x, bench.y + at.y);
+        ctx.save();
+        ctx.translate(a.x, a.y);
+        ctx.scale(S, S);
+        draw();
+        ctx.restore();
+      };
+      benchGrips(onBench.length, !!work).forEach((x, i) => {
+        const d = onBench[i]!;
+        lay(x, () => drawDevice(ctx, p, d.core, d.mods, HELD));
+      });
+      if (work) lay(BENCH_WORK, () => drawDevice(ctx, p, work.core, work.mods, HELD, work.done / work.need));
     }
   }
   const mounted = s.hook.devices.find((d) => d.where === 'mount');
   if (mounted) {
-    const room = s.rooms.find((r) => r.kind === 'chamber');
+    const room = chamberRoom(s);
     if (room && !offScreen(room.x + room.w / 2, room.y, 3)) drawMounted(ctx, pen(room.x + 1, room.y + room.h), s, mounted, toScreen, S);
   }
+
+  // Devices lying on the floor, in the cell each lies in.
+  for (const d of s.hook.devices) {
+    if (d.where !== 'floor' || !d.at || offScreen(d.at.x + 0.5, d.at.y + 1, 1)) continue;
+    const a = toScreen(d.at.x + 0.5, d.at.y + 1);
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.scale(S, S);
+    drawLying(ctx, pen(d.at.x + 0.5, d.at.y + 1), d.core, d.mods);
+    ctx.restore();
+  }
+
+  // The device in the driven figure's hand aimed: at its target while it fires, at what it struck while the beam
+  // shows.
+  const beamAge = s.hook.beam ? ageOf(s, s.hook.beam.tick, frame) : -1;
+  const beam = s.hook.beam && beamAge >= 0 && beamAge < BEAM_TICKS ? handBeamLine(s, s.hook.beam) : null;
+  const firing = s.hook.hand?.job === 'fire' ? s.hook.hand.aim : null;
+
+  // A small body in hand is drawn in the driven figure's hand (unless it sleeps in the bed), not where the sim
+  // keeps it.
+  const holder = s.bodies[sci.body];
+  const carried = bodyInHand(s);
+  const inHand = carried && carried.species !== 'human' && holder?.species === 'human' && !(holder.asleep && covering(s, 'bed', Math.floor(holder.x / 1000), Math.floor((holder.y - 10) / 1000))) ? carried : null;
 
   // Bodies: the rack's rats first, then the rest, the scientist last (in front).
   const order = [...s.bodies.filter((b) => b.place === 'rack'), ...s.bodies.filter((b) => b.place !== 'rack' && b.id !== sci.body), ...s.bodies.filter((b) => b.id === sci.body)];
   for (const b of order) {
-    if (b.unseen) continue;
-    const at = drawnAt(s, b, frame);
+    if (b.unseen || b === inHand) continue;
+    let at = drawnAt(s, b, frame);
     const size = drawnSize(b.species, b.mass);
     if (offScreen(at.x, at.y, Math.max(size.len, size.h) + 1)) continue;
     const look = seen(b);
-    const p = pen(at.x, at.y);
+    const hp = harmPose(b);
+    const lunging = hp.lying ? null : lungeOf(s, b, frame);
+    const target = lunging ? s.bodies.find((x) => x.id === lunging.target) : null;
+    const toward: number = target ? (target.x > b.x ? 1 : -1) : b.facing;
+    // The lunge: thrown a third of its length toward the target and back.
+    if (lunging) at = { x: at.x + toward * lunging.k * Math.min(0.4, Math.max(size.len, size.h * 0.3) * 0.3), y: at.y };
+    const lightPen = pen(at.x, at.y);
+    const p: Pen = hp.dead ? { ...lightPen, col: (hex) => lightPen.col(greyed(hex)) } : lightPen;
     const mark = Math.max(0.28, Math.min(0.7, Math.max(size.len, size.h) * 0.5));
     const asleep = b.asleep || b.motion === 'sleep';
+    // Asleep on the floor, down, or dead: lying.
+    const lying = asleep || hp.lying;
     let box: Box;
     ctx.save();
 
@@ -141,55 +251,126 @@ export function drawBodies(ctx: CanvasRenderingContext2D, s: GameState, view: Vi
     ctx.translate(a.x, a.y);
     ctx.scale(S, S);
 
-    let facing: number = b.facing;
+    let facing: number = lunging ? toward : b.facing;
+    let shape: (pp: Pen) => Box;
     if (b.species === 'human') {
       let act: HumanAct = b.motion === 'walk' ? 'walk' : b.motion === 'climb' ? 'climb' : b.motion === 'fall' ? 'fall' : 'stand';
       const isSci = b.id === sci.body;
-      if (isSci && act === 'stand' && station?.kind === 'workbench') {
+      const n = isSci ? deviceInHand(sci) : null;
+      const held = n !== null ? s.hook.devices.find((d) => d.n === n) ?? null : null;
+      // Firing, or the beam showing, the figure stands to aim, even at a station.
+      const aiming = !!held && !!(firing || beam);
+      if (isSci && act === 'stand' && station?.kind === 'workbench' && !aiming) {
         act = 'work';
         facing = station.x + station.w / 2 >= at.x ? 1 : -1;
-      } else if (isSci && act === 'stand' && station?.kind === 'console') {
+      } else if (isSci && act === 'stand' && station?.kind === 'console' && !aiming) {
         act = 'console';
-        const room = s.rooms.find((r) => r.kind === 'chamber');
+        const room = chamberRoom(s);
         if (room) facing = room.x + room.w / 2 >= at.x ? 1 : -1;
       }
-      const held = isSci && sci.hand !== null ? s.hook.devices.find((d) => d.n === sci.hand) ?? null : null;
+      if (b.crawl && !lying && (act === 'stand' || act === 'walk')) act = 'crawl';
+      // Too tall for the room at a station: kneeling to work it.
+      const kneel = act === 'work' || act === 'console' ? headroom(b) : null;
+      if (hp.lying) act = 'lie';
+      // Aimed while it fires, and at what it struck while the beam shows; turned to face it.
+      let aim: number | 'self' | null = null;
+      if (isSci && held && !lying && (act === 'stand' || act === 'walk')) {
+        if (beam && beam.aim !== null) {
+          aim = beam.aim;
+          facing = beam.facing;
+        } else if (firing) {
+          if ('self' in firing) aim = 'self';
+          else {
+            const dx = firing.ray.dx;
+            if (dx !== 0) facing = dx > 0 ? 1 : -1;
+            aim = Math.atan2(firing.ray.dy, Math.abs(dx));
+          }
+        }
+      }
       const h = size.h * scale;
-      ctx.save();
-      // Asleep out of a bed: lying on the floor, head toward its facing.
-      if (asleep) ctx.rotate((Math.PI / 2) * facing);
-      ctx.scale(facing, 1);
-      const hb = drawHuman(ctx, p, h, {
-        act,
-        walked: at.x * facing,
-        climbed: at.y,
-        fever: s.hook.bench?.job === 'fever' && act === 'work',
-        heldFast: b.heldFast,
-        device: held ? { core: held.core, mods: held.mods } : null,
-      });
-      ctx.restore();
-      box = asleep ? { x0: 0, x1: h * facing, top: -h * 0.15, belly: 0, head: h * facing } : { ...hb, head: hb.head * facing };
+      const carry =
+        isSci && inHand
+          ? (c: CanvasRenderingContext2D, cp: Pen) => {
+              const cs = drawnSize(inHand.species, inHand.mass);
+              const k = Math.min(1, CARRIED_LEN / cs.len);
+              c.translate(-cs.len * k * 0.1, cs.h * k * 0.55);
+              drawFourLegged(c, cp, inHand.species, inHand.num, salt, cs.len * k, cs.h * k, {
+                walked: 0,
+                walking: false,
+                asleep: inHand.asleep,
+                down: inHand.motion === 'down',
+                heldFast: inHand.heldFast,
+                agitated: false,
+                placid: false,
+              });
+            }
+          : null;
+      shape = (pp) => {
+        ctx.save();
+        // Asleep out of a bed, or down: lying on the floor, head toward its facing (down, face down on the floor).
+        if (hp.lying) ctx.translate(0, -h * 0.12);
+        if (lying) ctx.rotate((Math.PI / 2) * facing);
+        ctx.scale(facing, 1);
+        const hb = drawHuman(ctx, pp, h, {
+          act,
+          walked: at.x * facing,
+          climbed: at.y,
+          fever: s.hook.bench?.job === 'fever' && act === 'work',
+          heldFast: b.heldFast,
+          device: held ? { core: held.core, mods: held.mods } : null,
+          harm: hp.look,
+          aim,
+          carry,
+          kneel,
+        });
+        ctx.restore();
+        return lying ? { x0: 0, x1: h * facing, top: hp.lying ? -h * 0.26 : -h * 0.15, belly: 0, head: h * facing } : { ...hb, x0: Math.min(hb.x0 * facing, hb.x1 * facing), x1: Math.max(hb.x0 * facing, hb.x1 * facing), head: hb.head * facing };
+      };
     } else {
       const len = size.len * scale;
       const h = size.h * scale;
-      ctx.scale(facing, 1);
-      const fb = drawFourLegged(ctx, p, b.species, b.num, salt, len, h, {
-        walked: at.x * facing,
-        walking: b.motion === 'walk' && !b.heldFast,
-        asleep,
-        heldFast: b.heldFast,
-        agitated: look.agitated && !asleep,
-        placid: look.placid && !asleep,
-      });
-      ctx.scale(facing, 1);
-      box = { ...fb, head: fb.head * facing };
+      shape = (pp) => {
+        ctx.save();
+        ctx.scale(facing, 1);
+        const fb = drawFourLegged(ctx, pp, b.species, b.num, salt, len, h, {
+          walked: at.x * facing,
+          walking: b.motion === 'walk' && !b.heldFast,
+          asleep: asleep && !hp.lying,
+          down: hp.lying,
+          heldFast: b.heldFast,
+          agitated: look.agitated && !lying,
+          placid: look.placid && !lying,
+        });
+        ctx.restore();
+        return { ...fb, head: fb.head * facing };
+      };
     }
+    // A hit: the outline flashes, drawn as the body in one colour a little out each way, under the body.
+    if (flashing(s, b, frame)) {
+      const flash: Pen = { ...p, col: () => FLASH };
+      const o = Math.max(px * 1.5, 0.04);
+      for (const [dx, dy] of [[o, 0], [-o, 0], [0, o], [0, -o]] as const) {
+        ctx.save();
+        ctx.translate(dx, dy);
+        shape(flash);
+        ctx.restore();
+      }
+    }
+    box = shape(p);
 
     // The marks, unmirrored.
     const m = mark * scale;
-    if (asleep) sleepZs(ctx, p, box.head, box.top, m * 0.45);
+    if (hp.dead) {
+      // Under a sheet: a person's shoes show, an animal's tail.
+      sheet(ctx, p, box.head * (b.species === 'human' ? 0.12 : -0.2), box.head * 1.04, box.top);
+      ctx.restore();
+      continue;
+    }
+    if (asleep && !hp.lying) sleepZs(ctx, p, box.head, box.top, m * 0.45);
+    if (hp.dazed) dazed(ctx, p, box.head, box.top, m);
     if (b.heldFast) strain(ctx, p, box, m);
-    if (look.agitated && !asleep) anger(ctx, p, box.head, box.top, m);
+    if (b.fight.broken && !lying) fleeing(ctx, p, box, m, facing);
+    if (look.agitated && !lying) anger(ctx, p, box.head, box.top, m);
     if (look.steaming) steam(ctx, p, box, m);
     if (look.frosted) frost(ctx, p, box, m);
     ctx.restore();

@@ -55,7 +55,7 @@ function mount(s: GameState, coreKind: string, mods: string[] = []): number {
   const c = s.hook.chamber;
   if (c.device !== null) s.hook.devices.find((d) => d.n === c.device)!.where = 'broken';
   const n = s.hook.devices.length + 1;
-  s.hook.devices.push({ n, core: coreKind, mods, charges: 99, where: 'mount' });
+  s.hook.devices.push({ n, core: coreKind, mods, charges: 99, where: 'mount', at: null, dial: 1 });
   s.known.devices.push({ n, parts: [coreKind, ...mods], trials: [], flaws: [] });
   s.laws.flaws.push({ device: n, flaw: 'misfire', odds: 1_000_000_000 });
   c.device = n;

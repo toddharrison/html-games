@@ -32,6 +32,8 @@ export function newGame(setup: Setup): GameState {
     laws,
     known: emptyKnown(),
     incidentAt: 0,
+    noises: [],
+    ending: null,
   };
   startHook(s);
   return s;

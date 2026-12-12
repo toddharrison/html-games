@@ -1,11 +1,13 @@
 // The workbench's sheet (SPEC 10.1, 10.2): the cabinet's stock by look, hum, and smell, each with its swatch; one
 // core and up to two modifiers picked for a ray (the only form); what the notebook can predict of the build from
 // inked parts and nothing more, a pencilled guess shown in pencil; starting the build; the fever's progress; taking
-// up the finished device; recharging the one in hand. The plan is the paper's until the build is sent.
+// up the finished device, or taking one apart (its components back to the cabinet); recharging the one in hand.
+// The plan is the paper's until the build is sent.
 
 import { HOOK } from '../../content/hook.ts';
 import { say } from '../../content/text/index.ts';
 import { inkedAs } from '../../sim/hook/notebook.ts';
+import { deviceInHand } from '../../sim/scientist.ts';
 import type { GameState } from '../../sim/state.ts';
 import { fixtureBy } from '../../sim/world.ts';
 import { button, el, swatch } from './draw.ts';
@@ -38,7 +40,7 @@ export const WORKBENCH: Sheet = {
     const b = s.hook.bench;
     const inks = s.known.kinds.map((k) => k.ink?.as ?? '');
     const guesses = s.hook.stock.map((x) => guessOf(s.setup.seed, x.kind));
-    return JSON.stringify([s.hook.stock, s.hook.parts, b && (b.job === 'fever' ? [b.job, b.core, b.mods] : [b.job, b.device]), s.hook.devices, s.scientist.hand, atBench(s), inks, guesses, plan]);
+    return JSON.stringify([s.hook.stock, s.hook.parts, b && (b.job === 'fever' ? [b.job, b.core, b.mods, b.brokenOff] : [b.job, b.device]), s.hook.devices, s.scientist.hand, atBench(s), inks, guesses, plan]);
   },
 
   draw(ctx, root, redraw) {
@@ -141,14 +143,27 @@ export const WORKBENCH: Sheet = {
       for (const d of lying) {
         const row = el('div', 'lying', work);
         el('span', 'typed', row, say('papers.bench.lying', { n: d.n, charges: say('papers.charges', { n: d.charges, max: HOOK.charges }) }));
+        const apart = bench?.job === 'dismantle' && bench.device === d.n;
+        if (apart) {
+          const left = el('span', 'typed', row);
+          live.push(() => {
+            const b = ctx.state().hook.bench;
+            if (b?.job === 'dismantle') left.textContent = say('papers.bench.dismantling', { left: timeLeft(b.need - b.done) });
+          });
+          continue;
+        }
         const b = button(row, say('papers.bench.pickup'), 'pickup', can && s.scientist.hand === null, () => {
           if (!ctx.paused()) ctx.send({ c: 'pickup', device: d.n });
         });
         b.dataset.device = String(d.n);
+        const take = button(row, say('papers.bench.dismantle'), 'dismantle', can && !bench, () => {
+          if (!ctx.paused()) ctx.send({ c: 'dismantle', device: d.n });
+        });
+        take.dataset.device = String(d.n);
       }
       if (s.scientist.hand !== null) el('p', 'note', work, say('papers.bench.handFull'));
     }
-    const inHand = s.hook.devices.find((d) => d.n === s.scientist.hand) ?? null;
+    const inHand = s.hook.devices.find((d) => d.n === deviceInHand(s.scientist)) ?? null;
     if (inHand) {
       el('p', 'typed', work, say('papers.bench.inHand', { n: inHand.n, charges: say('papers.charges', { n: inHand.charges, max: HOOK.charges }) }));
       if (bench?.job === 'recharge') {

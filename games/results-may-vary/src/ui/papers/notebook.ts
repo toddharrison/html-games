@@ -3,7 +3,9 @@
 // every principle and modifier that might be, ticked when inked here); a page for each kind of component met (its
 // look, hum, smell, role, how many held, its tallies in pencil strokes, the player's pencilled guess in the margin,
 // and once established its name and per-step effect in ink, a wrong guess struck through and left); a page for each
-// device (its blueprint in the fever's hand, a line legible once its part is inked; its trials; flaws seen).
+// device (its blueprint in the fever's hand, a line legible once its part is inked; its trials; flaws seen). Before
+// them, the inside cover: the owner's bookplate, a line to file a fair copy of the run away (the save as a file, SPEC
+// 18.7), and *Withdraw the application* (SPEC 4.6, provisional, Q65), which asks once and ends the run as fled.
 //
 // The fever's hand is drawn: an uninked line puts only a scribble in the page, no words. A line seen turning
 // legible for the first time resolves from its scribble into letters.
@@ -12,13 +14,17 @@ import { MODIFIER_IDS } from '../../content/modifiers.ts';
 import { PRINCIPLE_IDS, PRINCIPLES } from '../../content/principles.ts';
 import { say } from '../../content/text/index.ts';
 import type { Known } from '../../sim/hook/types.ts';
-import { el, scribble, swatch, tallyStrokes } from './draw.ts';
-import type { Sheet } from './index.ts';
-import { deviceView, guessOf, kindView, lawWord, lineSeed, lookWord, pageNames, pencil, theory, willLines } from './pages.ts';
+import type { GameState } from '../../sim/state.ts';
+import { button, el, scribble, swatch, tallyStrokes } from './draw.ts';
+import type { PaperContext, Sheet } from './index.ts';
+import { deviceView, guessOf, kindView, lawWord, lineSeed, lookWord, pageNames, pencil, theory, when, willLines } from './pages.ts';
 
 /** The page open, and whether the margin's list of guesses is out. */
 let page = 'method';
 let picking = false;
+/** The inside cover: whether *Withdraw* is asking, and when a fair copy was last filed (a tick), for the page's life. */
+let asking = false;
+let filed: { run: string; tick: number } | null = null;
 /** Blueprint lines already seen legible (by seed): a line resolves from its scribble only the first time. */
 const seenLegible: string[] = [];
 
@@ -31,6 +37,7 @@ function heldStill(): boolean {
 }
 
 function tab(name: string): string {
+  if (name === 'cover') return say('papers.cover.tab');
   if (name === 'method') return say('papers.book.method');
   if (name.startsWith('kind:')) return lookWord(name.slice(5));
   return say('papers.book.device', { n: name.slice(7) });
@@ -39,7 +46,52 @@ function tab(name: string): string {
 function turn(to: string, redraw: () => void): void {
   page = to;
   picking = false;
+  asking = false;
   redraw();
+}
+
+/** The inside cover: the bookplate, the fair copy filed away, withdrawing; and the contents on the facing leaf. */
+function coverSpread(ctx: PaperContext, s: GameState, names: string[], left: HTMLElement, right: HTMLElement, redraw: () => void): void {
+  const plate = el('div', 'bookplate', left);
+  el('div', 'plate-head', plate, say('papers.cover.plate'));
+  el('div', 'plate-name', plate, s.applicant);
+  el('div', 'plate-ref', plate, say('papers.cover.ref', { ref: s.setup.seed }));
+
+  const file = el('div', 'cover-note', left);
+  button(file, say('papers.cover.file'), 'file', true, () => {
+    ctx.fileCopy();
+    filed = { run: s.setup.seed, tick: ctx.state().tick };
+    redraw();
+  }).className = 'ink line-act';
+  if (filed?.run === s.setup.seed) el('p', 'ink small', file, say('papers.cover.filed', { when: when(filed.tick) }));
+
+  const out = el('div', 'cover-note', left);
+  if (ctx.paused()) el('p', 'notice', out, say('papers.paused'));
+  if (!asking) {
+    button(out, say('papers.cover.withdraw'), 'withdraw', !ctx.paused(), () => {
+      asking = true;
+      redraw();
+    }).className = 'ink line-act';
+  } else {
+    el('p', 'ink', out, say('papers.cover.ask'));
+    const acts = el('div', 'cover-acts', out);
+    button(acts, say('papers.cover.yes'), 'withdraw-yes', !ctx.paused(), () => {
+      asking = false;
+      if (!ctx.paused()) ctx.send({ c: 'withdraw' });
+    }).className = 'ink line-act';
+    button(acts, say('papers.cover.no'), 'withdraw-no', true, () => {
+      asking = false;
+      redraw();
+    }).className = 'ink line-act';
+  }
+
+  el('h2', 'ink', right, say('papers.book.contents'));
+  const list = el('div', 'contents', right);
+  for (const name of names.slice(1)) {
+    const b = button(list, tab(name), 'contents', true, () => turn(name, redraw));
+    b.className = 'ink line-act';
+    b.dataset.page = name;
+  }
 }
 
 function methodSpread(known: Known, left: HTMLElement, right: HTMLElement): void {
@@ -186,12 +238,13 @@ export const NOTEBOOK: Sheet = {
   turnTo(to) {
     page = to;
     picking = false;
+    asking = false;
   },
 
   sig(ctx) {
     const s = ctx.state();
     const guesses = s.known.kinds.map((k) => guessOf(s.setup.seed, k.kind));
-    return JSON.stringify([page, picking, s.known, s.hook.stock, s.hook.devices.map((d) => d.where), guesses]);
+    return JSON.stringify([page, picking, asking, filed, s.known, s.hook.stock, s.hook.devices.map((d) => d.where), guesses]);
   },
 
   draw(ctx, root, redraw) {
@@ -206,7 +259,8 @@ export const NOTEBOOK: Sheet = {
     spread.dataset.page = page;
     const left = el('div', 'page left', spread);
     const right = el('div', 'page right', spread);
-    if (page === 'method') methodSpread(s.known, left, right);
+    if (page === 'cover') coverSpread(ctx, s, names, left, right, redraw);
+    else if (page === 'method') methodSpread(s.known, left, right);
     else if (page.startsWith('kind:')) kindSpread(s.known, run, page.slice(5), s.hook.stock, left, right, redraw);
     else {
       const n = Number(page.slice(7));

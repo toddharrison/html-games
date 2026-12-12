@@ -1,6 +1,8 @@
-// The hook (SPEC 10, 11): the stock, the fever at the workbench, Device N, a trial at the console, the notebook,
-// and the test gone wrong. The workbench is sim/hook/bench.ts, the console and the chamber sim/hook/chamber.ts, how
-// a device works sim/hook/effect.ts, the notebook sim/hook/notebook.ts. Only sim/hook/ reads the laws.
+// The hook (SPEC 10, 11): the stock, the fever at the workbench, Device N, a trial at the console, the thing in
+// hand and the ray fired from it, the notebook, and the test gone wrong. The workbench is sim/hook/bench.ts, the
+// console and the chamber sim/hook/chamber.ts, the hand sim/hook/hand.ts (what it holds: held.ts), a use and what is
+// seen of it sim/hook/trial.ts, how a device works on a body sim/hook/effect.ts and on the base sim/hook/ray.ts,
+// the test gone wrong sim/hook/breakout.ts, bodies outgrowing the rack or the pen sim/hook/kept.ts, the notebook sim/hook/notebook.ts. Only sim/hook/ reads the laws.
 
 import { shuffle } from '@html-games/core';
 import { HOOK } from '../../content/hook.ts';
@@ -8,8 +10,10 @@ import { isCoreLook } from '../../content/looks.ts';
 import type { Command } from '../commands.ts';
 import { coreOf, modOf } from '../laws.ts';
 import type { GameState } from '../state.ts';
-import { pickUp, putDown, startBuild, startRecharge, tickBench } from './bench.ts';
+import { pickUp, putDown, startBuild, startDismantle, startRecharge, tickBench } from './bench.ts';
 import { applyConsole, tickChamber } from './chamber.ts';
+import { applyHand, tickHand } from './hand.ts';
+import { tickKept } from './kept.ts';
 import { pageOf } from './notebook.ts';
 
 /** A kind met (handled): its page opens with its look, role, hum, and smell, from the deal. Idempotent. */
@@ -38,7 +42,7 @@ export function startHook(s: GameState): void {
   for (const st of s.hook.stock) meet(s, st.kind);
 }
 
-/** Apply `build`, `pickup`, `putdown`, `recharge`, `mount`, `unmount`, `load`, `dose`, `trial`, or `release`. True if it applied. */
+/** Apply a workbench, console, or hand command. True if it applied. */
 export function applyHook(s: GameState, cmd: Command): boolean {
   switch (cmd.c) {
     case 'build':
@@ -49,20 +53,34 @@ export function applyHook(s: GameState, cmd: Command): boolean {
       return putDown(s);
     case 'recharge':
       return startRecharge(s);
+    case 'dismantle':
+      return startDismantle(s, cmd.device);
+    case 'take':
+    case 'drop':
+    case 'exchange':
+    case 'dial':
+    case 'fire':
+      return applyHand(s, cmd);
     case 'mount':
     case 'unmount':
     case 'load':
     case 'dose':
     case 'trial':
     case 'release':
+    case 'letOut':
       return applyConsole(s, cmd);
     default:
       return false;
   }
 }
 
-/** A tick: work at the bench, then the console and the chamber (landings due, effects ending, the subject's time). */
+/**
+ * A tick: work at the bench, the hands, then the console and the chamber (landings due, effects ending on bodies and
+ * the base, the subject's time).
+ */
 export function tickHook(s: GameState): void {
   tickBench(s);
+  tickHand(s);
   tickChamber(s);
+  tickKept(s);
 }

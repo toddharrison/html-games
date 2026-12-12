@@ -8,6 +8,36 @@ The blocks, newest first:
 3. [21-decisions-systems.md](21-decisions-systems.md): the section writers' calls, SPEC 9–19.
 4. [21-decisions-founding.md](21-decisions-founding.md): the lead's shared terms, the design core, the user's four calls, and the origin (the premise, quoted whole).
 
+## 2026-12-11: the first playtest's notes
+
+The user played the early look and wrote `docs/PLAYTEST.md`. The calls are the user's; how each is met is the director's and provisional. These rows are dated 2026-12-11.
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| **Building a device is hands-on**, not a progress bar: parts, attaching, turning, tools that read a component, tape, a build that may go up. Splicing the same. Designed with the user before it is built | **The user's**; the design is open | 10.1, 9.6 | Q66 |
+| **A panel at the foot of the screen** with the scientist's face, their health, and what they carry | **The user's**; the design is the director's (provisional) | 19.2 | Q67 |
+| **Weather**: storms, rain, lightning, wind, in the sim and doing things with causes | **The user's**; the rules are a frame (provisional) | 5.9 | Q68 |
+| **A run opens on the whole island, pauses, then moves in on the base** | **The user's**; the timings provisional | 19.2 | Q69 |
+| **The application carries the scientist's own messy proposal**, stapled on, and **its pages are where the run's options go** as the game gains them | **The user's**; its content provisional | 4.4 | Q69 |
+| **One step of growth no longer ends the scientist's work**: stations and ladders are for a body one cell wide with hands; a cell too tall stoops and is slower | The user's finding; the rule is the director's (provisional) | 7.1 | Q69 |
+| **A body that outgrows where it is kept is out of it**; a rack holds only what shares a cell | The user's finding; the rule is the director's (provisional) | 8.8 | Q69 |
+| **The tube's height (2 or 3 cells) stays as the flow made it**; M1's geology makes the cause readable | Director (provisional) | 5.2 | Q13 |
+
+## 2026-12-11: M0's remainder (after the user's first look)
+
+The user looked at the early look, called it good enough to go on, and asked for the next set of work: what M0 still lacks. These rows are dated 2026-12-11; all are the director's and provisional.
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| **A body steps up a ledge**, as SPEC 8.3 always said and the early look did not build (the first playtest's finding): the scientist one cell, in stride; SPEC 7.2 now says so | The user's finding; the rule was the spec's | 7.2, 8.3 | — |
+| **The deck grows with what M0 builds**: mend, wither, and spark once harm exists; swap once a mind can be driven. Still out: the principles that need water, power, fire, loyalty, or a second body's plan, and the modifiers that need the test wall and tank | Director (provisional) | 10.3, 20.0 | Q62 |
+| **M0 keeps to the ray.** The emitter, collar, injector, and trap are an item of their own after it (TODO), not this build | Director (provisional) | 10.6 | Q65 |
+| **The scientist may turn a hand-held device on themself**, and carries a small body only from where a collar could be fitted | Director (provisional) | 7.4 | Q65 |
+| **The thing in hand has a tag at the foot of the screen**, with the dial on it; G picks up and sets down at the feet, R turns the dial | Director (provisional) | 19.3 | Q65 |
+| **An ending before the paper exists** is the grant application's file copy with the ending's stamp over REJECTED | Director (provisional) | 4.6 | Q65 |
+| **A subject that breaks out bolts for a game hour** before its temper takes over: built as first written, the grown boar killed the scientist within a second of the breakout, which is not played through | Director (provisional) | 11.8 | Q65 |
+| **Withdraw the application**, on the notebook's inside cover, ends a run as fled until the escape craft exists: with a save, a walled-in scientist would otherwise be the only run there is | Director (provisional) | 4.6 | Q65 |
+
 ## 2026-12-11: the early look (an MVP ahead of M0)
 
 The user asked for an MVP to look at early: only what it needs, the visual first, placeholders for what comes later, and shared libraries for what every game needs. The cut is SPEC 20.0. These rows are dated 2026-12-11.

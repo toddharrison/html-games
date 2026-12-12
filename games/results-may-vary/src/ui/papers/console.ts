@@ -1,5 +1,6 @@
 // The console's sheet, on a clipboard (SPEC 11.1–11.3): the mount (mount the device in hand, take it down), the
-// subject (load a rat from the rack by number or the animal from the pen; what the scale reads), the dose dial,
+// subject (load a rat from the rack by number, the animal from the pen, or a body in the scientist's hand; what
+// the scale reads), the dose dial,
 // running the trial and its progress, the trial's lines afterwards in the lab-report voice, and releasing the
 // subject or trying again. The dose is set by clicking the dial, never by the digit keys (they are the speed).
 
@@ -7,29 +8,28 @@ import { HOOK } from '../../content/hook.ts';
 import { say } from '../../content/text/index.ts';
 import type { Body } from '../../sim/body.ts';
 import { timeOf } from '../../sim/clock.ts';
+import { bodyInHand } from '../../sim/hook/held.ts';
+import { letOutTo, releaseTo } from '../../sim/hook/kept.ts';
 import { sayLine, sayPhrase, who } from '../../sim/hook/notebook.ts';
+import { deviceInHand } from '../../sim/scientist.ts';
 import type { GameState } from '../../sim/state.ts';
 import { fixtureBy } from '../../sim/world.ts';
 import { button, el } from './draw.ts';
 import type { Sheet } from './index.ts';
-import { timeLeft, two, when } from './pages.ts';
+import { scale, timeLeft, two, when } from './pages.ts';
 
 /** Is the scientist working at the console? */
 const atConsole = (s: GameState) => fixtureBy(s, s.scientist.at)?.kind === 'console';
-
-/** What the scale reads: grams under 10 kg, whole kilograms above. */
-function scale(g: number): string {
-  return g < HOOK.scaleKg ? say('hook.g', { n: g }) : say('hook.kg', { n: Math.floor(g / 1000) });
-}
 
 /** A body by the name it goes by before it is a subject: "Rat 3", "Boar 1". */
 function nameOf(b: Body): string {
   return b.species === 'rat' ? say('core.body.rat', { n: b.num }) : say(`scientist.body.${b.species}`, { n: b.num });
 }
 
-/** The latest trial's lines: the trial itself, then what was seen of it later. */
+/** The latest chamber trial's lines: the trial itself, then what was seen of it later. */
 function record(s: GameState): string[] {
-  const last = s.hook.trials[s.hook.trials.length - 1];
+  let last = null;
+  for (const t of s.hook.trials) if (t.from === 'chamber') last = t;
   if (!last) return [];
   return s.known.lines.filter((l) => l.trial === last.n).map((l) => `${when(l.tick)} ${sayLine(l)}`);
 }
@@ -69,7 +69,7 @@ export const CONSOLE: Sheet = {
     el('h3', '', root, say('papers.console.mount'));
     const mount = el('div', 'row', root);
     const mounted = s.hook.devices.find((d) => d.n === c.device) ?? null;
-    const inHand = s.hook.devices.find((d) => d.n === s.scientist.hand) ?? null;
+    const inHand = s.hook.devices.find((d) => d.n === deviceInHand(s.scientist)) ?? null;
     el('p', 'typed', mount, mounted ? say('papers.console.mounted', { n: mounted.n, charges: say('papers.charges', { n: mounted.charges, max: HOOK.charges }) }) : say('papers.console.mountEmpty'));
     if (c.job?.job === 'mount') progress(mount, 'mount', (left) => say('papers.console.fitting', { left }));
     else if (!mounted && inHand) button(mount, say('papers.console.doMount', { n: inHand.n }), 'mount', can && !c.job, send({ c: 'mount' }));
@@ -89,6 +89,11 @@ export const CONSOLE: Sheet = {
       const b = s.bodies.find((x) => x.id === c.job!.body);
       if (b) progress(subj, 'load', (left) => say('papers.console.loading', { who: nameOf(b), left }));
     } else if (!subject) {
+      const held = bodyInHand(s);
+      if (held) {
+        const btn = button(el('div', 'loads', subj), say('papers.console.loadHand', { who: nameOf(held) }), 'load', can && !c.job, send({ c: 'load', body: held.id }));
+        btn.dataset.body = String(held.id);
+      }
       for (const place of ['rack', 'pen'] as const) {
         const bodies = s.bodies.filter((b) => b.place === place);
         if (!bodies.length) continue;
@@ -120,7 +125,12 @@ export const CONSOLE: Sheet = {
       if (mounted && subject && mounted.charges < c.dose) el('p', 'note', trial, say('papers.console.short', { n: c.dose }));
       const ready = can && !c.job && mounted !== null && subject !== null && mounted.charges >= c.dose;
       button(trial, say(c.trial === null ? 'papers.console.trial' : 'papers.console.again'), 'trial', ready, send({ c: 'trial' }));
-      if (subject) button(trial, say('papers.console.release'), 'release', can && !c.job, send({ c: 'release' }));
+      if (subject && releaseTo(s)) button(trial, say('papers.console.release'), 'release', can && !c.job, send({ c: 'release' }));
+      else if (subject) {
+        // It fits neither its rack nor the pen: it stays in, unless the door is opened on purpose.
+        el('p', 'note', trial, say('papers.console.nowhere', { who: nameOf(subject) }));
+        button(trial, say('papers.console.letOut'), 'letOut', can && !c.job && letOutTo(s) !== null, send({ c: 'letOut' }));
+      }
     }
     if (subject && c.keptUntil !== null) {
       const t = timeOf(c.keptUntil);

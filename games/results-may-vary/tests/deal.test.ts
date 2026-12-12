@@ -58,6 +58,27 @@ describe('the deal (SPEC 10.3)', () => {
     }
   });
 
+  it('over 1,000 seeds: the deck of 17, dealt fairly, and every principle of each group sometimes left out (the mind group has a spare)', () => {
+    const built = Object.values(PRINCIPLES).filter((p) => p.built);
+    expect(built.map((p) => p.id)).toEqual(['growth', 'shrink', 'lighten', 'weigh', 'haste', 'slow', 'mend', 'wither', 'heat', 'freeze', 'set', 'spark', 'drain', 'hide', 'enrage', 'pacify', 'swap']);
+    const dealt: Record<string, number> = {};
+    for (let i = 0; i < 1000; i++) {
+      const seed = `fair-${i}`;
+      const laws = dealLaws(seed, streamsFor(seed));
+      expect(laws.cores.map((c) => PRINCIPLES[c.principle].group), seed).toEqual(['body', 'body', 'body', 'matter', 'matter', 'matter', 'mind', 'mind']);
+      expect(laws.cores.some((c) => c.principle === 'growth'), seed).toBe(true);
+      expect(unique(laws.cores.map((c) => c.principle)), seed).toBe(true);
+      for (const c of laws.cores) dealt[c.principle] = (dealt[c.principle] ?? 0) + 1;
+    }
+    expect(dealt.growth).toBe(1000);
+    // Every other built principle is dealt on some seeds and not on others: none can be found by elimination.
+    for (const p of built.filter((x) => x.id !== 'growth')) {
+      expect(dealt[p.id] ?? 0, p.id).toBeGreaterThan(0);
+      expect(dealt[p.id] ?? 0, p.id).toBeLessThan(1000);
+    }
+    expect((dealt.enrage ?? 0) + (dealt.pacify ?? 0) + (dealt.swap ?? 0)).toBe(2000);
+  });
+
   it('every look turns up across seeds, so none can be read by its being always there', () => {
     const seen: string[] = [];
     for (const seed of SEEDS) for (const k of [...dealLaws(seed, streamsFor(seed)).cores.map((c) => c.look), ...dealLaws(seed, streamsFor(seed)).mods.map((m) => m.look)]) if (!seen.includes(k)) seen.push(k);

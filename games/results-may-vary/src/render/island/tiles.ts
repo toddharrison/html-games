@@ -4,7 +4,8 @@
 // kept until a cell in or near a tile changes (`world.rev`); the frame only places tiles.
 //
 // Open cells are the sky's (left clear, so the sky drawn under them shows) above the surface generation left
-// (`site.surface`), and dark hollows under it (the tube, the cave, anything dug).
+// (`site.surface`), and dark hollows under it (the tube, the cave, anything dug). Air and sea water a device has held
+// solid are painted here as the air and the sea they are; their glassy look is drawn over the rooms (render/held.ts).
 
 import { hash2 } from '@html-games/core';
 import { CELL } from '../../content/cells.ts';
@@ -143,10 +144,14 @@ const kindAt = (w: World, x: number, y: number): number => {
   if (y >= w.h) return CELL.pillowBasalt;
   return w.cells[y * w.w + Math.max(0, Math.min(w.w - 1, x))]!;
 };
-const solid = (k: number): boolean => k !== CELL.air && k !== CELL.sea;
+/** Air, or air held solid: painted as air. */
+const airy = (k: number): boolean => k === CELL.air || k === CELL.heldAir;
+const watery = (k: number): boolean => k === CELL.sea || k === CELL.heldSea;
+/** Rock: what is painted as rock (held air and held water are not). */
+const solid = (k: number): boolean => !airy(k) && !watery(k);
 /** Open air under the surface generation left: a hollow. */
-const hollow = (w: World, x: number, y: number): boolean => kindAt(w, x, y) === CELL.air && y >= (w.site.surface[Math.max(0, Math.min(w.w - 1, x))] ?? 0);
-const sky = (w: World, x: number, y: number): boolean => kindAt(w, x, y) === CELL.air && !hollow(w, x, y);
+const hollow = (w: World, x: number, y: number): boolean => airy(kindAt(w, x, y)) && y >= (w.site.surface[Math.max(0, Math.min(w.w - 1, x))] ?? 0);
+const sky = (w: World, x: number, y: number): boolean => airy(kindAt(w, x, y)) && !hollow(w, x, y);
 
 function paintTile(ctx: CanvasRenderingContext2D, w: World, tx: number, ty: number, p: number): void {
   const pt: Painter = { ctx, w, p, ox: tx * TILE, oy: ty * TILE };
@@ -190,14 +195,14 @@ function paintCell(pt: Painter, x: number, y: number): void {
   const { w, ctx, p } = pt;
   const k = kindAt(w, x, y);
   const r = grain(x, y, k);
-  if (k === CELL.air) {
+  if (airy(k)) {
     if (hollow(w, x, y)) {
       fill(pt, x, y, rgb(HOLLOW, Math.round(tone(x, y) * 3)));
       specks(pt, x, y, r, 2, 0.08, 'rgba(0,0,0,0.35)');
     }
     return;
   }
-  if (k === CELL.sea) {
+  if (watery(k)) {
     const t = Math.pow(Math.max(0, y - w.seaRow) / (w.h - w.seaRow), 0.75);
     const c: RGB = [
       Math.round(SEA_TOP[0] + (SEA_DEEP[0] - SEA_TOP[0]) * t),

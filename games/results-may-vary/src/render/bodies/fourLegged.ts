@@ -4,8 +4,9 @@
 // bristles. A lab rat's coat is albino or hooded by its number and the seed. Never a picture per kind.
 //
 // Poses: standing, walking (the legs' phase follows the distance walked, so a quicker body paces quicker and a
-// still frame holds it), asleep (lying, legs folded, eyes shut), held fast (stopped rigid mid-step), agitated
-// (hackles up, ears back, a shake), placid (head low, eyes half shut).
+// still frame holds it), asleep (lying, legs folded, eyes shut), down (lying flat, legs stretched out along the
+// floor, head on it, eyes shut), held fast (stopped rigid mid-step), agitated (hackles up, ears back, a shake),
+// placid (head low, eyes half shut).
 
 import type { SpeciesId } from '../../content/species.ts';
 import { grain } from '../rooms.ts';
@@ -69,6 +70,8 @@ export interface FourPose {
   walked: number;
   walking: boolean;
   asleep: boolean;
+  /** Down or dead: lying flat. */
+  down: boolean;
   heldFast: boolean;
   agitated: boolean;
   placid: boolean;
@@ -87,12 +90,13 @@ export function drawFourLegged(c: Ctx, p: Pen, species: SpeciesId, num: number, 
   const span = len - tailLen;
   const xr = -len / 2 + tailLen;
   const bodyLen = span * (1 - look.head * 0.85);
-  const legLen = pose.asleep ? 0 : h * look.legs;
+  const lying = pose.asleep || pose.down;
+  const legLen = lying ? 0 : h * look.legs;
   const ry = (h * (1 - look.legs)) / 2;
   const cy = -legLen - ry;
   const shake = pose.agitated && !p.still ? Math.sin(p.t * 31) * len * 0.012 : 0;
   const bx = xr + bodyLen / 2 + shake;
-  const head = pose.asleep ? 0.18 : pose.placid ? 0.22 : pose.agitated ? -0.12 : 0;
+  const head = pose.down ? 0.3 : pose.asleep ? 0.18 : pose.placid ? 0.22 : pose.agitated ? -0.12 : 0;
 
   // Too small for parts (a rat in the rack at the fitted view): a blob and a head.
   if (len < p.px * 10) {
@@ -112,7 +116,14 @@ export function drawFourLegged(c: Ctx, p: Pen, species: SpeciesId, num: number, 
     { x: xr + bodyLen * 0.2, off: Math.PI, far: false },
     { x: xr + bodyLen * 0.83, off: 0, far: false },
   ];
-  if (pose.asleep) {
+  if (pose.down) {
+    // Stretched out along the floor: the forelegs ahead, the hind legs behind.
+    for (const hp of hips) {
+      const ahead = hp.x > bx ? 1 : -1;
+      const y = -legW / 2 - (hp.far ? legW * 0.6 : 0);
+      stroke(c, [hp.x, y, hp.x + ahead * span * 0.22, y], col(look.tusks ? (hp.far ? coat.shade : coat.coat) : hp.far ? '#c98a87' : coat.skin), legW);
+    }
+  } else if (pose.asleep) {
     for (const hp of hips.slice(2)) stroke(c, [hp.x + shake, -legW / 2, hp.x + span * 0.12 + shake, -legW / 2], col(look.tusks ? coat.shade : coat.skin), legW);
   } else {
     for (const hp of hips) {
@@ -130,7 +141,7 @@ export function drawFourLegged(c: Ctx, p: Pen, species: SpeciesId, num: number, 
   const tailCol = col(look.tailKind === 'long' ? coat.skin : coat.shade);
   if (look.tailKind === 'long') {
     const sway = pose.walking && !p.still ? Math.sin(p.t * 6) * ry * 0.4 : 0;
-    const tipY = pose.heldFast ? cy : pose.placid || pose.asleep ? -legW * 0.3 : -legLen * 0.5 + sway;
+    const tipY = pose.heldFast ? cy : pose.placid || lying ? -legW * 0.3 : -legLen * 0.5 + sway;
     c.strokeStyle = tailCol;
     c.lineWidth = Math.max(p.px, ry * 0.18);
     c.lineCap = 'round';
@@ -223,7 +234,7 @@ export function drawFourLegged(c: Ctx, p: Pen, species: SpeciesId, num: number, 
   // The eye: open, shut (asleep), half shut (placid), under a slanted brow (agitated).
   const eye = { x: neck.x + (nose.x - neck.x) * 0.45, y: neck.y + (nose.y - neck.y) * 0.4 - hr * 0.25 };
   const er = Math.max(p.px * 0.8, hr * 0.14);
-  if (pose.asleep || pose.placid) {
+  if (lying || pose.placid) {
     c.strokeStyle = col(INK);
     c.lineWidth = Math.max(p.px, er * 0.6);
     c.beginPath();
@@ -233,7 +244,7 @@ export function drawFourLegged(c: Ctx, p: Pen, species: SpeciesId, num: number, 
     disc(c, eye.x, eye.y, er, col(coat.eye));
     if (pose.agitated) stroke(c, [eye.x - er * 1.6, eye.y - er * 2.2, eye.x + er * 1.4, eye.y - er * 0.9], col(INK), Math.max(p.px, er * 0.6));
   }
-  if (p.detail && look.snout === 'point' && !pose.asleep) {
+  if (p.detail && look.snout === 'point' && !lying) {
     for (const k of [-1, 1]) stroke(c, [nose.x - hr * 0.1, nose.y, nose.x + hr * 0.5, nose.y + k * hr * 0.25], col('#8a837a'), p.px * 0.8);
   }
 

@@ -138,8 +138,8 @@ describe("the workbench's prediction (SPEC 10.1)", () => {
 });
 
 describe('the notebook', () => {
-  it('pages: Method, a page a kind met, a page a device', () => {
-    expect(pageNames(notebook())).toEqual(['method', 'kind:violetCrystal', 'kind:copperCoil', 'kind:greySponge', 'device:1']);
+  it('pages: the inside cover, Method, a page a kind met, a page a device', () => {
+    expect(pageNames(notebook())).toEqual(['cover', 'method', 'kind:violetCrystal', 'kind:copperCoil', 'kind:greySponge', 'device:1']);
   });
 
   it("Method's theory lists all 25 principles and 10 modifiers, ticked only when inked here", () => {

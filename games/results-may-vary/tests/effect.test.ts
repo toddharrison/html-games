@@ -52,7 +52,7 @@ function spreadNext(s: GameState, want: number): void {
 
 /** Device `n` of these kinds, mounted, with this subject in and this dose set; its flaw never shows. */
 function ready(s: GameState, n: number, core: string, mods: string[], subject: number, dose: 1 | 2 | 3): void {
-  s.hook.devices.push({ n, core, mods, charges: HOOK.charges, where: 'mount' });
+  s.hook.devices.push({ n, core, mods, charges: HOOK.charges, where: 'mount', at: null, dial: 1 });
   s.known.devices.push({ n, parts: [core, ...mods], trials: [], flaws: [] });
   s.laws.flaws.push({ device: n, flaw: 'misfire', odds: 1_000_000_000 });
   s.hook.chamber.device = n;

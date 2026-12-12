@@ -70,6 +70,10 @@ Before a run the player fills in the scientist's **Application for Research Fund
 - **Reviewer 2** is made here from the seed (SPEC 15.3 does the rest): a name, a field (the applicant's own discipline: a rival), a method from the seven, and a comment in that method's voice, which hints at the method without naming it. For example *(provisional)*: the infiltrator, *"I should like to examine the applicant's premises. I expect I shall."*; the brawler, *"I would welcome five minutes alone with the applicant to discuss the methods section."*; the rival inventor, *"My own work in this area is further along. I will be happy to show the applicant."*; the squad, *"I have referred this application to the appropriate authorities."*; the hunter, *"The specimens described should be destroyed. I have the equipment."*; the reporter, *"The public has a right to see what is described on page four. I intend that they shall."*; the activist, *"No animal should be kept as the applicant keeps them. Someone should let them out."*
 - **Reviewer 3** writes one line, from a short table: *"No."*; *"I have nothing to add to my colleagues' remarks, except no."*
 
+**The proposal** *(the user's call, 2026-12-11; what is on it provisional, Q69)*: the application has the scientist's own proposal stapled to it: a messy sheaf, typed and handwritten, with charts and diagrams, at odds with the academy's tidy form. It is drawn from the seed and says nothing the run hasn't dealt in the open. **The sheaf is where the run's options go** *(the user's, 2026-12-11)*: as the form grows, the choices that set up a run (field 3, *Proposed research*, first, then whatever options later milestones add) are made on the proposal's pages, in the scientist's own hand, and the academy's form stays the short typed sheet on top.
+
+**The signature** *(first playtest)*: written a stroke at a time, in order, as a pen would, for a typed name as for a generated one; once written it stays written, on the stamped copy too.
+
 **Rules of the form:**
 - Every field may be left as printed: a blank name is generated, and the reference number is always filled. Each option is a multiplier or a switch on numbers the spec marks *(tuning)*, or a bias in generation; no option adds a rule that exists nowhere else.
 - The same reference number and the same form give the same run. The form's choices show as a short code beside the reference, so a whole setup can be shared. The last form used is remembered (the settings key, SPEC 18.7); each new form has a new reference.
@@ -104,9 +108,11 @@ The run starts at 06:00 on day 1, the morning, in the starting base: its rooms a
 
 - Where two happen on the same tick, killed beats taken, and taken beats the base lost *(provisional)*.
 - **No other way out:** a run cannot be abandoned from a menu; it ends only as above *(provisional)*. The escape craft is the way to quit early, and it is an ending.
+- **Until the escape craft is built** *(provisional, Q65)*: *Withdraw the application*, on the notebook's inside cover, asks once and ends the run as fled. A run that can't go on (the scientist walled in, or grown past every room) is then never the only save.
 - **Fast:** the cutaway holds on the cause for 3 real seconds at 1× *(tuning)*, then the final front page drops onto the screen, then the abstract. No confirmation, no summary screens (SPEC 2.6).
 - Every ending writes the record of programmes (SPEC 17.7) and deletes the save. **New application** on the abstract opens a fresh form.
 - A failed Demonstration does not end a run (SPEC 17.3).
+- **Until the paper and the abstract are built (M4, M5)** *(provisional, Q65)*: after the hold, the grant application's file copy drops onto the screen with the ending's stamp struck over REJECTED, the day and hour, and the notebook's last line. **New application** on it opens a fresh form.
 
 ## 4.7 Saving
 - One run at a time, one slot, autosaved: each dawn after the outings return and the paper arrives, before the morning's plan; when the page is hidden or closed; and on quitting from the pause. A loaded run opens paused, exactly where it was saved.

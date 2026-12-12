@@ -9,6 +9,7 @@ import { applyCommand, type Command } from '../sim/commands.ts';
 import type { Device, Trial } from '../sim/hook/types.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
+import type { Fixture } from '../sim/world.ts';
 
 /** Steps any one wait may take before giving up: two game days. */
 const MAX = 14_400;
@@ -24,6 +25,10 @@ export interface Player {
   until(done: () => boolean, max?: number): void;
   /** Walk to a station's use cell and work it (`use` on arrival). */
   goUse(kind: 'workbench' | 'console'): void;
+  /** Walk to a cell by a click (`goto`) and arrive. */
+  walk(x: number, y: number): void;
+  /** A command of the hands (`take`, `drop`, `exchange`, `dial`, `fire`), waited out. */
+  hand(cmd: Command): void;
   /** At the workbench, build a ray of this core and these modifiers (by kind), wait out the fever, and take it up. */
   build(core: string, mods?: string[]): Device;
   /** At the console, mount the device in hand. */
@@ -34,6 +39,11 @@ export interface Player {
    * (the body can't be loaded, no device mounted); else the trial, once it has fired.
    */
   trial(body: number, dose: 1 | 2 | 3): Trial | null;
+}
+
+/** The ladder whose top is highest: the way up out of reach of anything on the floor. */
+export function topLadder(s: GameState): Fixture {
+  return s.fixtures.filter((f) => f.kind === 'ladder').reduce((a, b) => (b.y < a.y ? b : a));
 }
 
 export function player(s: GameState, recorded: Recorded[] = []): Player {
@@ -63,6 +73,14 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
       if (s.scientist.at === f.id) return;
       p.must({ c: 'goto', x: f.use!.x, y: f.use!.y, use: f.id });
       p.until(() => s.scientist.at === f.id);
+    },
+    walk(x, y) {
+      p.must({ c: 'goto', x, y });
+      p.until(() => s.scientist.walk === null);
+    },
+    hand(cmd) {
+      p.must(cmd);
+      p.until(() => s.hook.hand === null);
     },
     build(core, mods = []) {
       p.goUse('workbench');

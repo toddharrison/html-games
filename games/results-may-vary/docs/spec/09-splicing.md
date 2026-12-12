@@ -78,6 +78,8 @@ Known science, not dealt: the sequencer's chart shows the tree, and the notebook
 | 0 | — | Dies (SPEC 8.7) |
 
 ## 9.6 The splicing bench and the vats
+> **The user's call, 2026-12-11:** splicing is hands-on too, as the workbench is to be (SPEC 10.1, Q66). Designed with the user at M3, after the workbench has shown what works.
+
 - **Directed transposition** is the scientist's name for the technique: a block is cut from a donor's sample and set into the base's. The bench, the vat labels, and the reviewers use the words (SPEC 1, 4.4).
 - **At the bench** (standing there, SPEC 7.3): **read** a sample (1 game hour the first time its species is read); **compose** a recipe: one base sample, up to three donor blocks, the **dial** (¼× to 8× the base's natural mass), and a free vat big enough (SPEC 6.3); **splice**: 1 game hour a block, and the embryo goes down the line to its vat. Wits change the times (SPEC 7.1); a blackout loses an unfinished splice (SPEC 6.4).
 - **The vat** grows it for half a day plus a day for each 100 kg of the dial's mass (Biochemistry × 0.75, SPEC 17.5; quick to hatch or grows fast, half), eating biomass of twice that mass, filled by `tend` (SPEC 12.2). Unfed, it stops growing. **Spread** (9.4) is rolled on each number a block brings, on the `splice` stream: two vats of one recipe differ.

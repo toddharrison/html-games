@@ -1,19 +1,24 @@
 // The jump-to scenes (src/tools/scenes.ts, SPEC 18.10): each plays from its seed by real commands, its setup and
-// record replay to the same hash, and it holds what it promises. Each is played on its own seed and on one more.
-// The whole file takes about a quarter of a second here.
+// record replay to the same hash, and it holds what it promises. A scene that needs nothing of a seed is played on
+// its own seed and on one more; a pinned one on its pin (tests/pins.test.ts asks the pin's rule). The whole file
+// takes about a third of a second here.
 
 import { describe, expect, it } from 'vitest';
 import { CELL } from '../src/content/cells.ts';
-import { feetCell } from '../src/sim/body.ts';
+import { boxOf, feetCell } from '../src/sim/body.ts';
 import { timeOf } from '../src/sim/clock.ts';
+import { harmState } from '../src/sim/harm.ts';
+import { aimAt, trace } from '../src/sim/hook/ray.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { hashState, replay } from '../src/sim/step.ts';
 import { isSolid, kindAt, ladderAt, roomAt } from '../src/sim/world.ts';
+import { PIN_RULES } from '../src/tools/pinRules.ts';
 import { playScene, SCENES, type SceneRun } from '../src/tools/scenes.ts';
 
 const fixtureId = (s: GameState, kind: string) => s.fixtures.find((f) => f.kind === kind)!.id;
 const chamber = (s: GameState) => s.rooms.find((r) => r.kind === 'chamber')!;
 const isRat = (s: GameState, id: number | null) => id !== null && s.bodies[id]!.species === 'rat';
+const animal = (s: GameState) => s.bodies.find((b) => b.species === 'boar')!;
 
 /** What each scene promises, as a check on where it ended. */
 const HOLDS: Record<string, (r: SceneRun) => void> = {
@@ -92,6 +97,73 @@ const HOLDS: Record<string, (r: SceneRun) => void> = {
     expect(isSolid(s.world, me.x, me.y + 1)).toBe(false);
     expect(s.scientist.walk).toBeNull();
   },
+  hand(r) {
+    const s = r.state;
+    expect(s.scientist.hand?.kind).toBe('device');
+    const d = s.hook.devices.find((x) => x.where === 'hand')!;
+    expect(d.dial).toBe(2);
+    expect(d.charges).toBeGreaterThanOrEqual(d.dial);
+    expect(s.hook.hand).toBeNull();
+    // F now would fire at a rat in the rack.
+    const aim = aimAt(s, undefined)!;
+    expect('ray' in aim).toBe(true);
+    if (!('ray' in aim)) return;
+    expect(isRat(s, trace(s, aim.ray, aim.len, s.scientist.body).body)).toBe(true);
+  },
+  cells(r) {
+    const s = r.state;
+    const c = s.hook.changed.at(-1)!;
+    expect(kindAt(s.world, c.x, c.y)).toBe(CELL.heldAir);
+    expect(c.tick).toBeGreaterThanOrEqual(s.tick - 1);
+    const last = s.hook.trials.at(-1)!;
+    expect(last.from).toBe('hand');
+    expect(last.subject).toBeNull();
+    expect(r.paused).toBe(true);
+  },
+  tags(r) {
+    const s = r.state;
+    const tried = s.bodies.filter((b) => b.place === 'rack' && s.hook.trials.some((t) => t.from === 'chamber' && t.subject === b.id));
+    expect(tried.some((b) => b.mass > 300)).toBe(true);
+    expect(s.hook.chamber.subject).toBeNull();
+  },
+  fight(r) {
+    const s = r.state;
+    const me = s.bodies[0]!;
+    const boar = animal(s);
+    expect(boar.place).toBe('loose');
+    expect(boar.fight.strike).toMatchObject({ target: 0, hit: true, tick: me.fight.hitAt });
+    expect(['hurt', 'badly']).toContain(harmState(me));
+    expect(s.ending).toBeNull();
+    expect(r.paused).toBe(true);
+  },
+  down(r) {
+    const s = r.state;
+    expect(harmState(s.bodies[0]!)).toBe('down');
+    expect(s.bodies[0]!.motion).toBe('down');
+    expect(s.ending).toBeNull();
+    expect(r.paused).toBe(true);
+  },
+  ending(r) {
+    const s = r.state;
+    expect(s.ending?.kind).toBe('killed');
+    expect(harmState(s.bodies[0]!)).toBe('dead');
+  },
+  rat(r) {
+    const s = r.state;
+    const rat = s.bodies[s.scientist.body]!;
+    expect(rat.species).toBe('rat');
+    expect(rat.place).toBe('loose');
+    expect(rat.mind).toBe(0);
+    expect(s.bodies[0]!.mind).toBe(rat.id);
+  },
+  stoop(r) {
+    const s = r.state;
+    const me = s.bodies[0]!;
+    expect(boxOf(me.species, me.mass).h).toBe(3);
+    expect(me.crawl).toBe(true);
+    expect(s.scientist.at).toBe(fixtureId(s, 'workbench'));
+    expect(s.hook.bench?.job).toBe('recharge');
+  },
 };
 
 describe('jump-to scenes', () => {
@@ -100,21 +172,20 @@ describe('jump-to scenes', () => {
   });
 
   for (const scene of SCENES) {
-    for (const seed of [undefined, '424242']) {
-      it(`${scene.name} on ${seed ?? 'its own seed'}`, () => {
+    for (const seed of scene.pin ? [undefined] : [undefined, '424242']) {
+      it(`${scene.name} on ${seed ?? (scene.pin ? `its pin, ${scene.pin}` : 'its own seed')}`, () => {
         const r = playScene(scene.name, seed);
-        expect(r.setup.seed.startsWith(seed ?? scene.seed)).toBe(true);
+        if (seed) expect(r.setup.seed).toBe(seed);
         expect(hashState(replay(r.setup, r.recorded, r.state.tick))).toBe(hashState(r.state));
         HOLDS[scene.name]!(r);
       });
     }
   }
 
-  it('a scene that needs something of the deal moves on to the next seed that has it', () => {
-    // Device 1's flaw on seed 100000 isn't burnout: the notebook is played on the next seed in the search.
-    expect(playScene('notebook', '100000').setup.seed).toBe('100000-2');
-    // A scene that needs nothing plays on the seed given.
-    expect(playScene('start', '100000').setup.seed).toBe('100000');
+  it('a pinned scene refuses a seed without what it needs, and says why', () => {
+    let seed = 'unfit-1';
+    for (let i = 2; PIN_RULES.cellsScene.holds(seed) === null; i++) seed = `unfit-${i}`;
+    expect(() => playScene('cells', seed)).toThrow(new RegExp(`seed ${seed} does not suit the cells scene: .*its pin, cellsScene`));
   });
 
   it("refuses a scene it doesn't know", () => {

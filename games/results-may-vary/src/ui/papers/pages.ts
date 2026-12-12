@@ -13,6 +13,7 @@ import { timeOf } from '../../sim/clock.ts';
 import { principleFor, rawSteps } from '../../sim/hook/effect.ts';
 import { inkedAs, pageOf, sayLine, sayPhrase } from '../../sim/hook/notebook.ts';
 import type { Known, Stock } from '../../sim/hook/types.ts';
+import type { GameState } from '../../sim/state.ts';
 
 export const two = (n: number) => String(n).padStart(2, '0');
 
@@ -30,6 +31,11 @@ export function timeLeft(ticks: number): string {
 }
 
 /** A tally as pencil strokes: gates of five (four and one across), then what is left. 7 → [5, 2]. */
+/** What the scale reads: grams under 10 kg, whole kilograms above. */
+export function scale(g: number): string {
+  return g < HOOK.scaleKg ? say('hook.g', { n: g }) : say('hook.kg', { n: Math.floor(g / 1000) });
+}
+
 export function tallyMarks(n: number): number[] {
   const out: number[] = [];
   for (let left = n; left > 0; left -= 5) out.push(Math.min(5, left));
@@ -63,6 +69,16 @@ const guesses: Record<string, Record<string, string>> = {};
 
 export function guessOf(run: string, kind: string): string | null {
   return guesses[run]?.[kind] ?? null;
+}
+
+/** A run's guesses, kind → id, for its save (sim/save.ts `Guesses`). */
+export function guessesOf(run: string): Record<string, string> {
+  return { ...guesses[run] };
+}
+
+/** A run's guesses as its save brought them back, in place of any pencilled on the page. */
+export function setGuesses(run: string, g: Readonly<Record<string, string>>): void {
+  guesses[run] = { ...g };
 }
 
 /** Pencil a guess (a principle or modifier id from Method's lists), or rub it out with null. */
@@ -212,9 +228,17 @@ export function deviceView(known: Known, run: string, n: number): DeviceView | n
   };
 }
 
-/** The notebook's pages, in order: Method, a page a kind met, a page a device. */
+/** The least wits that read the notebook (SPEC 7.7): swapped into a body of fewer, the notebook won't open. */
+const READS_AT = 4;
+
+/** Can the notebook be read: has the body the player drives the wits for it? */
+export function canRead(s: GameState): boolean {
+  return s.bodies[s.scientist.body]!.wits >= READS_AT;
+}
+
+/** The notebook's pages, in order: the inside cover, Method, a page a kind met, a page a device. */
 export function pageNames(known: Known): string[] {
-  return ['method', ...known.kinds.map((k) => `kind:${k.kind}`), ...known.devices.map((d) => `device:${d.n}`)];
+  return ['cover', 'method', ...known.kinds.map((k) => `kind:${k.kind}`), ...known.devices.map((d) => `device:${d.n}`)];
 }
 
 /** Method's theory lists: the principles by group, and the modifiers, each ticked when inked here. */

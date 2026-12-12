@@ -4,6 +4,8 @@
 :root {
   --strip: 26px;
   --typewriter: 'Courier New', Courier, ui-monospace, monospace;
+  --scrawl: 'Bradley Hand', 'Segoe Print', 'Ink Free', 'Noteworthy', cursive;
+  --manila: #e3c98f;
 }
 
 html,
@@ -107,4 +109,311 @@ body {
 
 #app > .papers > * {
   pointer-events: auto;
+}
+
+/* The Sound switch (ui/strip.ts): a small brass switch plate on the strip, the word stamped on it, a toggle up for
+   on and down for off, and the state in small letters beside it. */
+#app > .strip .switch-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid #6e5a2c;
+  border-radius: 2px;
+  background: linear-gradient(#b8975a, #8c6f38);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.45), 0 1px 2px rgba(0, 0, 0, 0.5);
+  color: #2c2210;
+  font: bold 10px var(--typewriter);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+#app > .strip .switch-plate .toggle {
+  position: relative;
+  width: 6px;
+  height: 12px;
+  border-radius: 3px;
+  background: #2a241a;
+  box-shadow: inset 0 0 0 1px #15110a;
+}
+
+/* The lever: up for on, down for off. */
+#app > .strip .switch-plate .toggle::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  width: 4px;
+  height: 6px;
+  border-radius: 2px;
+  background: #e8e2d2;
+  top: 5px;
+}
+
+#app > .strip .switch-plate.on .toggle::after {
+  top: 1px;
+}
+
+#app > .strip .switch-plate .state {
+  font-weight: normal;
+  text-transform: none;
+  letter-spacing: 0;
+  min-width: 3ch;
+  text-align: left;
+}
+
+/* Captions (ui/captions.ts): a few words in the scientist's hand at what is heard, or at the edge toward it. Over
+   the cutaway, under the papers; never in the pointer's way. */
+#app > .captions {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+}
+
+#app > .captions .caption {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: rgba(20, 22, 26, 0.62);
+  color: #f0e9d6;
+  font: 14px/17px 'Bradley Hand', 'Segoe Print', 'Ink Free', 'Noteworthy', cursive;
+  white-space: nowrap;
+}
+
+#app > .captions .caption.faint {
+  color: #b9b29f;
+}
+
+#app > .captions .caption[hidden] {
+  display: none;
+}
+
+/* The tags (ui/handTag.ts, ui/cageTag.ts): manila shipping tags, a reinforced eyelet and a string, the printed part
+   typed in capitals, the rest in the applicant's hand. The hand's tag is tied on at the foot of the screen; a cage
+   tag hangs beside its cage. Over the cutaway, under the papers. */
+#app > .hand-tag,
+#app > .cage-tag {
+  position: absolute;
+  z-index: 2;
+  color: #2a2418;
+  font: 12px/1.35 var(--typewriter);
+  filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, 0.45));
+}
+
+#app > .hand-tag[hidden],
+#app > .cage-tag[hidden] {
+  display: none;
+}
+
+#app > .hand-tag .card,
+#app > .cage-tag .card {
+  position: relative;
+  box-sizing: border-box;
+  padding: 8px 12px 9px 34px;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.18), transparent 40%),
+    var(--manila);
+  /* A tag's cut corners at the eyelet's end. */
+  clip-path: polygon(16px 0, 100% 0, 100% 100%, 16px 100%, 0 calc(100% - 16px), 0 16px);
+}
+
+#app > .hand-tag .eyelet,
+#app > .cage-tag .eyelet {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -6px;
+  border: 2px solid #b99a5c;
+  border-radius: 50%;
+  background: #14161a;
+  z-index: 1;
+}
+
+#app > .hand-tag .string,
+#app > .cage-tag .string {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+#app > .hand-tag .printed,
+#app > .cage-tag .printed {
+  font: bold 12px var(--typewriter);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+#app > .hand-tag .hand,
+#app > .cage-tag .hand {
+  font: 15px/1.2 var(--scrawl);
+  color: #1c2660;
+}
+
+#app > .hand-tag .label {
+  font: 10px var(--typewriter);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-right: 6px;
+}
+
+#app > .hand-tag button {
+  font: 12px var(--typewriter);
+  color: #231d14;
+  background: rgba(255, 255, 255, 0.28);
+  border: 1px solid #6b5a38;
+  border-radius: 2px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+
+#app > .hand-tag button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* The hand's tag: at the foot of the screen, its string running down off the edge. */
+#app > .hand-tag {
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%) rotate(-1.2deg);
+}
+
+#app > .hand-tag .card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 210px;
+}
+
+#app > .hand-tag .string {
+  left: 12px;
+  top: 50%;
+  width: 46px;
+  height: 60px;
+  border-left: 2px solid #c8b48a;
+  border-bottom: 2px solid #c8b48a;
+  border-radius: 0 0 0 40px;
+  transform: translateX(-38px);
+}
+
+#app > .hand-tag .look {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#app > .hand-tag .look .swatch {
+  width: 22px;
+  height: 22px;
+}
+
+#app > .hand-tag .pips,
+#app > .hand-tag .hand-dial {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#app > .hand-tag .pip {
+  width: 8px;
+  height: 8px;
+  border: 1px solid #2a2418;
+  border-radius: 50%;
+}
+
+#app > .hand-tag .pip.on {
+  background: #2a2418;
+}
+
+#app > .hand-tag .hand-dial button.on {
+  background: #2a2418;
+  color: #e3c98f;
+  font-weight: bold;
+}
+
+#app > .hand-tag button[data-act='drop'] {
+  align-self: flex-end;
+  margin-top: 2px;
+}
+
+#app > .hand-tag .work {
+  height: 3px;
+  background: rgba(42, 36, 24, 0.2);
+}
+
+#app > .hand-tag .work > div {
+  height: 100%;
+  background: #2a2418;
+}
+
+/* A cage tag: hung beside its cage, its string to the cage's side. */
+#app > .cage-tag {
+  left: 0;
+  top: 0;
+  max-width: 300px;
+  pointer-events: none;
+}
+
+#app > .cage-tag .string {
+  left: -10px;
+  top: 50%;
+  width: 22px;
+  border-top: 2px solid #c8b48a;
+}
+
+#app > .cage-tag.left .card {
+  padding: 8px 34px 9px 12px;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
+}
+
+#app > .cage-tag.left .eyelet {
+  left: auto;
+  right: 9px;
+}
+
+#app > .cage-tag.left .string {
+  left: auto;
+  right: -10px;
+}
+
+#app > .cage-tag .entry + .entry {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(42, 36, 24, 0.45);
+}
+
+#app > .cage-tag .hand.seen {
+  font-size: 13px;
+}
+
+#app > .cage-tag .entry.dead .printed {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+/* A slip (ui/slip.ts): a typed note dropped at the top of the cutaway, when a save fails or the like. */
+#app > .slip {
+  position: absolute;
+  top: calc(var(--strip) + 10px);
+  left: 50%;
+  z-index: 5;
+  max-width: 460px;
+  padding: 8px 14px;
+  background: linear-gradient(#f3ecd9, #ebe2c8);
+  color: #8c2a1c;
+  font: 13px/1.4 var(--typewriter);
+  box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.5);
+  transform: translateX(-50%) rotate(-0.8deg);
+  cursor: pointer;
+}
+
+#app > .slip[hidden] {
+  display: none;
 }

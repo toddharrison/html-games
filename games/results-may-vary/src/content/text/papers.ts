@@ -85,7 +85,9 @@ export const PAPERS_TEXT: Record<string, string> = {
   'papers.bench.lying': 'Device {n}, {charges}.',
   'papers.bench.putdown': 'Set it down on the bench',
   'papers.bench.pickup': 'Take it up',
-  'papers.bench.handFull': 'The applicant’s hands are full: a device must be set down before another is taken up.',
+  'papers.bench.handFull': 'The applicant’s hands are full: what is held must be set down before a device is taken up.',
+  'papers.bench.dismantle': 'Take it apart',
+  'papers.bench.dismantling': 'Being taken apart. Work left: {left}.',
   'papers.bench.noParts': 'There are not enough parts for a ray.',
   'papers.bench.inHand': 'In hand: Device {n}, {charges}.',
   'papers.bench.recharge': 'Recharge',
@@ -99,7 +101,8 @@ export const PAPERS_TEXT: Record<string, string> = {
   'papers.console.mountEmpty': 'Empty.',
   'papers.console.doMount': 'Mount Device {n}',
   'papers.console.unmount': 'Take it down',
-  'papers.console.handFull': 'The applicant’s hands are full: Device {n} must be set down at the workbench before this one can be taken down.',
+  'papers.console.handFull': 'The applicant’s hands are full: Device {n} must be set down before this one can be taken down.',
+  'papers.console.loadHand': 'Load {who}, from the hand',
   'papers.console.fitting': 'Fitting. Work left: {left}.',
   'papers.console.subject': 'The subject',
   'papers.console.subjectIn': '{who}. The scale reads {mass}.',
@@ -112,6 +115,8 @@ export const PAPERS_TEXT: Record<string, string> = {
   'papers.console.trial': 'Run the trial',
   'papers.console.again': 'Try again',
   'papers.console.release': 'Release',
+  'papers.console.nowhere': '{who} no longer fits the rack or the pen. It cannot be returned and remains in the chamber.',
+  'papers.console.letOut': 'Open the chamber door and let it out',
   'papers.console.running': 'Trial under way. The door is sealed. Work left: {left}.',
   'papers.console.short': 'The device has not the charge for dose {n}.',
   'papers.console.kept': 'It goes back by itself at {hh}:{mm}.',
@@ -156,7 +161,73 @@ export const PAPERS_TEXT: Record<string, string> = {
   'papers.book.flaws': 'Flaws seen',
   'papers.book.noFlaws': 'None seen.',
   'papers.book.prev': 'Turn back',
+  // Swapped into a body of wits under 4 (SPEC 7.7): the notebook won't open.
+  'papers.book.unreadable': 'The notebook was opened. Its pages meant nothing.',
+
+  // The notebook's inside cover: the bookplate, the fair copy filed away (the save as a file), and withdrawing.
+  'papers.cover.tab': 'Inside cover',
+  'papers.cover.plate': 'Laboratory notebook of',
+  'papers.cover.ref': 'Application RF-12, reference {ref}.',
+  'papers.cover.file': 'A fair copy of the work to date, to be filed away.',
+  'papers.cover.filed': 'A fair copy was filed. {when}',
+  'papers.cover.withdraw': 'Withdraw the application.',
+  'papers.cover.ask': 'Withdraw the application, and end the work here?',
+  'papers.cover.yes': 'Withdraw',
+  'papers.cover.no': 'Carry on',
   'papers.book.next': 'Turn over',
+
+  // The hand's tag (SPEC 19.3): what is held, never what it does.
+  'papers.hand.dial': 'Dial',
+  'papers.hand.charges': 'Charges',
+  'papers.hand.drop': 'Set down',
+  'papers.hand.job.take': 'Taking it up.',
+  'papers.hand.job.drop': 'Setting it down.',
+  'papers.hand.job.exchange': 'Changing one for the other.',
+  'papers.hand.job.dial': 'Turning the dial.',
+  'papers.hand.job.fire': 'Taking aim.',
+
+  // The strip's line while the scientist's mind is in another body (SPEC 7.7, 19.2): where it is, and how that body
+  // is, by the harm states, never a number. Kept here because the text test holds each file to its own area; it
+  // belongs beside `scientist.strip.health.*` (content/text/scientist.ts).
+  'papers.strip.swapped.well': "{name}'s mind is in {body}, which is in good health.",
+  'papers.strip.swapped.hurt': "{name}'s mind is in {body}, which is hurt, and slower for it.",
+  'papers.strip.swapped.badly': "{name}'s mind is in {body}, which is badly hurt.",
+  'papers.strip.swapped.down': "{name}'s mind is in {body}, which has collapsed and lies still.",
+  'papers.strip.swapped.dead': "{name}'s mind is in {body}, which is dead.",
+
+  // A cage tag (SPEC 8.1, 8.5, 19.4): the printed part typed, what was seen in the applicant's hand.
+  'papers.tag.printed': '{name}. Base: {base}. In: day {day}.',
+  'papers.tag.base.rat': 'lab rat',
+  'papers.tag.base.boar': 'feral boar',
+  'papers.tag.base.human': 'person',
+  'papers.tag.temper.placid': 'Placid.',
+  'papers.tag.temper.irritable': 'Irritable.',
+  'papers.tag.temper.savage': 'Savage.',
+  'papers.tag.nerve.bolts': 'Bolts.',
+  'papers.tag.nerve.wary': 'Wary.',
+  'papers.tag.nerve.stands': 'Stands.',
+  'papers.tag.harm.well': 'Unhurt.',
+  'papers.tag.harm.hurt': 'Hurt.',
+  'papers.tag.harm.badly': 'Badly hurt.',
+  'papers.tag.harm.down': 'Down.',
+  'papers.tag.harm.dead': 'Dead.',
+  'papers.tag.mass': 'Weighed {mass}.',
+  'papers.tag.seen': 'Trial {n}: {what}',
+  'papers.tag.empty': 'Empty.',
+
+  // The ending (SPEC 4.6): the application's file copy, stamped over REJECTED.
+  'papers.ending.killed': 'Terminated',
+  'papers.ending.fled': 'Withdrawn',
+  'papers.ending.copy': 'File copy',
+  'papers.ending.closed': 'File closed: {when}',
+  'papers.ending.last': 'Last entry in the applicant’s notebook:',
+  'papers.ending.none': 'The notebook was empty.',
+  'papers.ending.new': 'New application',
+
+  // The blotter: a filed copy taken up again, and the registry's note when one is refused.
+  'papers.blotter.folder': 'Filed copies',
+  'papers.blotter.import': 'Continue from a filed copy of earlier work',
+  'papers.blotter.note': 'Registry note',
 
   // What a build will do, from inked parts.
   'papers.will.principle': '{word}.',

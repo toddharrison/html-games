@@ -1,10 +1,11 @@
-// Hovering names a thing as the scientist would (SPEC 19.2): a body by its name, a fixture or a room by what it is,
-// rock and water by kind, all from the text table. Never what an unknown thing does. A thing the table has no line
-// for (open air, a kind nobody has named yet) gets no label.
+// Hovering names a thing as the scientist would (SPEC 19.2): a body by its name, a device lying on the floor by its
+// number, a fixture or a room by what it is, rock and water by kind, all from the text table. Never what an unknown
+// thing does. A thing the table has no line for (open air, a kind nobody has named yet) gets no label.
 
 import { CELL_KINDS, solidKind } from '../content/cells.ts';
 import { say, TEXT } from '../content/text/index.ts';
 import { thingAt } from '../render/overlay.ts';
+import type { Body } from '../sim/body.ts';
 import type { GameState } from '../sim/state.ts';
 
 /** The line for `key` with its slots filled, or '' if the table has none. */
@@ -12,14 +13,17 @@ function line(key: string, slots: Record<string, string | number> = {}): string 
   return key in TEXT ? say(key, slots) : '';
 }
 
-/** The name of what is at cell (x, y), or ''. */
+/** A body by the name it goes by: the applicant's name, *Rat 3*, *Boar 1*. */
+export function bodyName(s: GameState, b: Body): string {
+  const key = `core.body.${b.species}` in TEXT ? `core.body.${b.species}` : `scientist.body.${b.species}`;
+  return line(key, { n: b.num, name: s.applicant });
+}
+
+/** The name of what is at the point (x, y) in cells, or ''. */
 export function hoverName(s: GameState, x: number, y: number): string {
   const t = thingAt(s, x, y);
-  if ('body' in t) {
-    const b = t.body;
-    const key = `core.body.${b.species}` in TEXT ? `core.body.${b.species}` : `scientist.body.${b.species}`;
-    return line(key, { n: b.num, name: s.applicant });
-  }
+  if ('body' in t) return bodyName(s, t.body);
+  if ('device' in t) return line('hook.device', { n: t.device.n });
   if ('fixture' in t) return line(`base.fixture.${t.fixture.kind}`);
   if ('room' in t) return line(`base.room.${t.room.kind}`);
   const kind = CELL_KINDS[t.cell];

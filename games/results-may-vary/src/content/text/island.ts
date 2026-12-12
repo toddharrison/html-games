@@ -15,4 +15,6 @@ export const ISLAND_TEXT: Record<string, string> = {
   'island.rock.magma': 'magma',
   'island.rock.rubble': 'rubble',
   'island.rock.wall': 'masonry',
+  'island.rock.heldAir': 'air, held solid',
+  'island.rock.heldSea': 'sea water, held solid',
 };

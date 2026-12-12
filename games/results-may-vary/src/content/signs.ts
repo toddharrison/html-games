@@ -2,8 +2,10 @@
 // signs, never principles; a page inks with the principle or modifier its sign belongs to. Drawing follows the same
 // thresholds, so a body is drawn changed exactly where the eye would see it (render/ may read this file).
 //
-// The instruments of this build are the eye and the scale (SPEC 11.2). A sign neither reads is not written: the
-// trial says no effect was seen.
+// The instruments of this build are the eye and the scale (SPEC 11.2), and outside the chamber the eye alone (SPEC
+// 11.6). A sign neither reads is not written: the trial says no effect was seen. The eye sees a sign only if what it
+// shows changed: wounds closed or opened only if harm moved (written with the body's state in words), sparks always,
+// minds exchanged only when the two minds' wits differ by 3 or more (else it is the puzzle box's, not built).
 
 import type { ModifierId } from './modifiers.ts';
 import type { PrincipleId } from './principles.ts';
@@ -85,7 +87,7 @@ export const PRINCIPLE_SIGNS: Readonly<Record<PrincipleId, PrincipleSign>> = {
   dull: S('witsDown', null),
   devotion: S('loyaltyUp', null),
   spite: S('loyaltyDown', null),
-  // When the two minds' wits differ by 3 or more; not built.
+  // Seen only when the two minds' wits differ by 3 or more (HOOK.swapSeen, sim/hook/effect.ts).
   swap: S('mindsExchanged', 1),
 };
 

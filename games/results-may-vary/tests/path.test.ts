@@ -1,5 +1,5 @@
-// The way to a place (SPEC 7.2, 18.4): the shortest way over floors and ladders, ties to the lower cell index,
-// none to a place that can't be reached, and never a ladder for a four-legged body.
+// The way to a place (SPEC 7.2, 8.3, 18.4): the shortest way over floors, steps, and ladders, ties to the lower cell
+// index, none to a place that can't be reached, and never a ladder for a four-legged body.
 
 import { describe, expect, it } from 'vitest';
 import { CELL } from '../src/content/cells.ts';
@@ -72,5 +72,34 @@ describe('the path (SPEC 18.4)', () => {
     const along = cells(s, findPath(s, { x: 5, y: LOWER }, { x: 14, y: LOWER }, RAT)!);
     expect(along.length).toBe(9);
     expect(along.every((c) => c.y === LOWER)).toBe(true);
+  });
+
+  it('steps up and down a ledge one cell high for the scientist, none for a body one cell tall, never two', () => {
+    const s = testState();
+    setCell(s.world, 7, LOWER, CELL.basalt);
+    const over = cells(s, findPath(s, { x: 5, y: LOWER }, { x: 9, y: LOWER }, PERSON)!);
+    expect(over).toEqual([
+      { x: 6, y: LOWER },
+      { x: 7, y: LOWER - 1 },
+      { x: 8, y: LOWER },
+      { x: 9, y: LOWER },
+    ]);
+    expect(findPath(s, { x: 9, y: LOWER }, { x: 7, y: LOWER - 1 }, PERSON)).toHaveLength(2);
+    expect(findPath(s, { x: 5, y: LOWER }, { x: 9, y: LOWER }, RAT)).toBeNull();
+    // Two cells high: no way over, and no standing on top.
+    setCell(s.world, 7, LOWER - 1, CELL.basalt);
+    expect(findPath(s, { x: 5, y: LOWER }, { x: 9, y: LOWER }, PERSON)).toBeNull();
+    expect(findPath(s, { x: 5, y: LOWER }, { x: 7, y: LOWER - 2 }, PERSON)).toBeNull();
+  });
+
+  it('an upright body crawls a gap one row lower than it; two rows lower, no way', () => {
+    const s = testState();
+    // Rows 9 and 10 closed at x 6-8 leave one row: the scientist (2 tall) crawls it, a rat walks it.
+    for (let x = 6; x <= 8; x++) for (const y of [LOWER - 1, LOWER - 2]) setCell(s.world, x, y, CELL.basalt);
+    expect(findPath(s, { x: 5, y: LOWER }, { x: 9, y: LOWER }, PERSON)).toBeNull();
+    expect(findPath(s, { x: 5, y: LOWER }, { x: 9, y: LOWER }, { ...PERSON, crawls: true })).toHaveLength(4);
+    const tall = { h: 3, climbs: false, speed: 4, crawls: true };
+    expect(findPath(s, { x: 5, y: LOWER }, { x: 9, y: LOWER }, tall)).toBeNull();
+    expect(findPath(s, { x: 5, y: LOWER }, { x: 9, y: LOWER }, RAT)).toHaveLength(4);
   });
 });

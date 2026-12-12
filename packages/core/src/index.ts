@@ -1,6 +1,7 @@
-// `@html-games/core`: the pure part, safe in a game's sim. No browser or Node API, and it passes the same
-// determinism rules a game's `sim/` does (tests/guard.test.ts scans these files). The page's helpers are
-// `@html-games/core/platform`; the tests' guard is `@html-games/core/guard`.
+// `@html-games/core`: the pure part, safe in a game's sim (streams, integer maths, the state hash, the save
+// envelope). No browser or Node API, and it passes the same determinism rules a game's `sim/` does
+// (tests/guard.test.ts scans these files). The page's helpers are `@html-games/core/platform`; the tests' guard is
+// `@html-games/core/guard`.
 
 export {
   chance,
@@ -18,3 +19,4 @@ export {
 } from './rng.ts';
 export { clamp, dist, isqrt, lerp, scale } from './math.ts';
 export { canonicalJson, fnv1a, hashValue } from './hash.ts';
+export { openEnvelope, sealEnvelope, type Opened, type Refusal, type SaveHeader } from './save.ts';

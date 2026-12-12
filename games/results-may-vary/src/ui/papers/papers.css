@@ -601,3 +601,70 @@
   margin-left: -6px;
   padding-left: 12px;
 }
+
+/* The inside cover (ui/papers/notebook.ts): the endpaper, a bookplate pasted in, the lines to file a fair copy and to
+   withdraw; the contents on the facing leaf. */
+.book .spread[data-page='cover'] .page.left {
+  background:
+    radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.08), transparent 40%),
+    repeating-linear-gradient(115deg, rgba(0, 0, 0, 0.06) 0 3px, transparent 3px 9px),
+    #6e7f6a;
+  padding-left: 30px;
+}
+
+.book .bookplate {
+  margin: 10px auto 22px;
+  width: 260px;
+  padding: 12px 14px;
+  background: #f5f0e1;
+  border: 3px double #3a2c22;
+  text-align: center;
+  font: 12px var(--typewriter);
+  color: #231d14;
+}
+
+.book .bookplate .plate-head {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.book .bookplate .plate-name {
+  font: bold 24px/32px var(--hand);
+  color: var(--ink);
+}
+
+.book .cover-note {
+  margin: 0 auto 12px;
+  width: 300px;
+  padding: 8px 12px;
+  background: #f5f0e1;
+  box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+.book .line-act {
+  display: block;
+  text-align: left;
+  font: 15px/22px var(--hand);
+  color: var(--ink);
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+.book .line-act:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.book .line-act:disabled {
+  opacity: 0.5;
+}
+
+.book .cover-acts {
+  display: flex;
+  gap: 24px;
+}
+
+.book .contents .line-act {
+  font-size: 14px;
+  line-height: 24px;
+}

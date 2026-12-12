@@ -1,13 +1,13 @@
 // Keys and the pointer, for the run (SPEC 19.3, 18.4). Held keys are commands, edge-triggered (Snowline's rules,
 // through the package's `trackKeys`): A and D walk, W and S climb; pressing one sends its command, letting it go
 // sends the one still held or `stop`, and nothing is sent while a key stays held. Every other key is an action
-// for the page. The pointer, through the package's `bindPointer`: a click, the wheel, a drag that pans (right or
+// for the page: among them the hand's, F fire, G take up or set down at the feet, R turn the dial (SPEC 19.3). The pointer, through the package's `bindPointer`: a click, the wheel, a drag that pans (right or
 // middle anywhere, left only from where `pans` says), a double-click, and the pointer's moves for hover.
 
 import { bindPointer, trackKeys } from '@html-games/core/platform';
 import type { Command } from '../sim/commands.ts';
 
-export type Action = 'use' | 'pause' | 'speed1' | 'speed2' | 'speed4' | 'notebook' | 'follow' | 'fit' | 'left' | 'right' | 'up' | 'down' | 'zoomIn' | 'zoomOut';
+export type Action = 'use' | 'fire' | 'take' | 'dial' | 'pause' | 'speed1' | 'speed2' | 'speed4' | 'notebook' | 'follow' | 'fit' | 'left' | 'right' | 'up' | 'down' | 'zoomIn' | 'zoomOut';
 
 const HELD: Record<string, { c: 'move' | 'climb'; dir: -1 | 1 }> = {
   KeyA: { c: 'move', dir: -1 },
@@ -18,6 +18,9 @@ const HELD: Record<string, { c: 'move' | 'climb'; dir: -1 | 1 }> = {
 
 const ACTIONS: Record<string, Action> = {
   KeyE: 'use',
+  KeyF: 'fire',
+  KeyG: 'take',
+  KeyR: 'dial',
   Space: 'pause',
   Digit1: 'speed1',
   Digit2: 'speed2',

@@ -108,5 +108,6 @@ A test goes wrong when what it does won't stay in the chamber. It is the best th
 | The nearest mind was the scientist's (swap) | The player drives the rat (SPEC 7.7) |
 
 - **What the base does next:** a subject loose, or fire, a flood, or a breach, is an incident whether a lever was pulled or not: the clock drops to 1×, the days-since-last-incident sign goes back to 0, and the drill runs only if someone pulls the lever (SPEC 12.5). What broke stays broken until a build order mends it (SPEC 12.4): the chamber's walls, its door, its instruments.
+- **A subject that breaks out bolts** *(provisional, Q65)*: for 1 game hour *(tuning)* it runs from whatever it notices, whatever its temper, and strikes only back at what strikes it; then its temperament takes over (SPEC 8.5, 16.1). The hour is the player's to use: a ladder, a door, the device in hand.
 - **Who saw it:** every specimen watching remembers (SPEC 8.6). A subject through the ceiling and onto the surface is seen from the sea (SPEC 13.3).
 - **What it writes:** the trial's line, in the notebook's register. *"Subject 14 exhibited sudden enlargement (est. 400%). The ceiling was not rated for this."*

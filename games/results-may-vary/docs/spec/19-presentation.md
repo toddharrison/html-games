@@ -15,6 +15,8 @@
 ## 19.2 The screen
 - **The cutaway fills the window.** At the default view the whole island fits a 1366 × 768 window, from the sky over the volcano's top to the deepest rock (SPEC 5.1), with a thin strip at the top. SPEC 5.1's size must give at least 4 px a cell at that view *(provisional)*, so the scientist stands at least 8 px tall and can be seen; its 192 × 108 cells give about 7 px.
 - **The top strip** holds only what a wall clock would: the day, the time, the speed or *Paused*. Everything else is a thing in the lab (19.5).
+- **The opening** *(the user's call, 2026-12-11; the timings provisional, Q69)*: a new run opens on the whole island, holds 2 real seconds, then moves in on the base to the closest zoom, following the scientist; the clock starts when it arrives. Any key or click ends it at once. A loaded run opens where its camera was.
+- **The scientist's panel** *(the user's call, 2026-12-11; its design provisional, Q67)*: a panel along the foot of the screen with the scientist's face, which reacts to what they do and what is done to them and shows how hurt they are, and what they carry. The hand's tag and the strip's line on the scientist's health move into it. Designed before it is built (TODO, M0 item 15).
 - **Zoom and scroll:** fitting the whole island is the default and the furthest the view zooms out, one key away (Home, or a double-click on empty sky). It zooms in to about 32 px a cell *(tuning)* and scrolls, held to the island. **Follow** keeps the scientist centred until the view is moved.
 - **Trouble off screen** is marked at the view's edge, toward it, with its kind as a word and a shape (an incident, a hero seen, a test running). Clicking a mark centres it.
 - **Papers** open as loose sheets over the cutaway: picked up, they lie where they were left, drag by any part that isn't a control, and put down with a click outside or Esc. The cutaway goes on behind them unless paused. The notebook is always one key away, because it is always on the scientist.
@@ -30,8 +32,9 @@ Mouse first; every action has a click, keys are shortcuts. Held keys and clicks 
 | Climb | W and S on a ladder; on a lift, W and S call it up or down |
 | Use what is in front (a station, the bed, a door, a lever, an intercom point, the chalkboard, the desk) | E, or click it while standing there. Clicked from afar, the scientist walks there and uses it |
 | Work a station | At the bench, the workbench, or the console, its own paper opens (SPEC 9.6, 10.1, 11.1); time runs while the scientist works |
-| Pick up or put down a device | Click it where it lies (the workbench, a shelf, the floor) while standing there; one thing in hand (SPEC 7.4) |
-| Use the carried device | F, or click a target within reach: it acts on what is in front of the scientist, tested or not |
+| Pick up or put down a device or a small body | Click it where it lies (the workbench, a shelf, the floor, a rack) while standing there, or G for what is at the scientist's feet; one thing in hand (SPEC 7.4). **The thing in hand has a tag** at the foot of the screen *(provisional, Q65)*: a device's number, its core's look, its charges as pips, and its dial; a body's name |
+| Set the carried device's dial | Click 1, 2, or 3 on the hand's tag, or R to turn it one on *(provisional, Q65)* |
+| Use the carried device | F, or click a target within reach: it acts on what is in front of the scientist, tested or not. A click on the scientist turns it on themself |
 | Rewrite the roster by day | Walk to the chalkboard and use it; drag a specimen's number into another job's column. Time does not stop |
 | Pull an alarm lever, or reset it | Use the lever: pulled, its drill runs (SPEC 12.5); used again, the all-clear |
 | Call a specimen on the intercom | Use an intercom point, then pick a number from the handset's list and where to send it (*here*, *the test chamber*, *a guard post*, *its duties*: SPEC 7.5) |

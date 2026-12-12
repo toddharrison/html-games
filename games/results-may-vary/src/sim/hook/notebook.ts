@@ -18,8 +18,8 @@ import type { GameState } from '../state.ts';
 import type { Known, KindPage, Line, Phrase } from './types.ts';
 
 /** Sightings of one sign needed to ink, and kinds of subject they must span *(provisional, Q33)*. */
-export const INK_SIGHTINGS = 3;
-export const INK_KINDS = 2;
+const INK_SIGHTINGS = 3;
+const INK_KINDS = 2;
 
 export function pageOf(known: Known, kind: string): KindPage | null {
   return known.kinds.find((p) => p.kind === kind) ?? null;
@@ -38,14 +38,14 @@ export function loneUninked(known: Known, kinds: readonly string[]): string | nu
 }
 
 /** The principle or modifier a sign belongs to. */
-export function signOwner(sign: SignId): PrincipleId | ModifierId {
+function signOwner(sign: SignId): PrincipleId | ModifierId {
   for (const p of PRINCIPLE_IDS) if (PRINCIPLE_SIGNS[p].sign === sign) return p;
   for (const m of MODIFIER_IDS) if (MODIFIER_SIGNS[m] === sign) return m;
   throw new Error(`no owner for sign ${sign}`);
 }
 
 /** The sign that establishes a page by the rule, or null. */
-export function inkingSign(page: KindPage): SignId | null {
+function inkingSign(page: KindPage): SignId | null {
   for (const t of page.tallies) {
     if (t.sign === null) continue;
     const of = page.tallies.filter((u) => u.sign === t.sign);
@@ -80,8 +80,9 @@ export function writeLine(s: GameState, trial: number | null, phrases: Phrase[])
   s.known.lines.push({ tick: s.tick, trial, phrases });
 }
 
-/** How a body is named in a line: "Rat 7", or "Subject 1 (boar)". */
+/** How a body is named in a line: "Rat 7", "Subject 1 (boar)", or, for the scientist's own body (body 0), "The applicant". */
 export function who(b: Body): Phrase {
+  if (b.id === 0) return { key: 'hook.who.self' };
   return b.species === 'rat' ? { key: 'core.body.rat', slots: { n: b.num } } : { key: 'hook.who.subject', slots: { n: b.num, kind: { key: `hook.kind.${b.species}` } } };
 }
 

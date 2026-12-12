@@ -55,3 +55,86 @@ The stubs of E2 replaced in place, their exports kept.
 - `src/tools/play.ts` (`player`), `scenes.ts` (`SCENES`, `playScene`, `trialsUntilInked`); `src/platform/dev.ts` (`startScene`); `scripts/tour.mjs` (`npm run tour`).
 - Tests: `tests/scenes.test.ts`, `play.test.ts`; the originality test and the deny list are E2's.
 - FEATURES: [08-playtest-kit.md](features/08-playtest-kit.md).
+
+## M0. The seam (2026-12-11)
+The shapes M0's packets are built on, laid into the early look's files; nothing in play uses them yet.
+- Harm: `src/content/harm.ts` (`HARM`), `src/sim/harm.ts` (`harmState`, `hurt`, `heal`).
+- Noises and the ending: `src/sim/noise.ts` (`Noise`, `noise`), `src/sim/state.ts` (`noises`, `ending`), `step.ts` (empties `noises`), `newGame.ts`.
+- Bodies' stats, `carried`, `down`: `src/content/species.ts`, `src/sim/body.ts`, `walk.ts` (`tickBodies`); `down` drawn in `src/render/bodies.ts`.
+- The hand and a device on the floor: `src/sim/scientist.ts` (`Hand`, `deviceInHand`), `src/sim/hook/types.ts` (`DeviceWhere`, `Device.at`); readers in `src/sim/hook/bench.ts`, `chamber.ts`, `src/render/bodies.ts`, `src/ui/papers/workbench.ts`, `console.ts`.
+- Stuck doors: `src/sim/world.ts` (`Fixture.stuck`, `doorStuckAt`), `walk.ts`, `path.ts`.
+- The fight stream: `src/sim/rng.ts`. The cells a seed makes: `src/sim/made.ts` (`madeCells`).
+- Text areas, empty: `src/content/text/body.ts`, `sound.ts`, `save.ts`, `dev.ts`.
+- Tests: `tests/seam.test.ts`.
+- FEATURES: [01-core.md](features/01-core.md) (The state and its seams).
+
+## M0 items 5 and 6. Taking apart, the deck and flaws grown; the hand and the ray from it (2026-12-11)
+- Content: `src/content/principles.ts` (mend, wither, spark, swap built), `flaws.ts` (kickback, scald), `hook.ts` (the hand's times and reaches, harm a step, swap), `signs.ts`; text in `src/content/text/hook.ts`, `papers.ts`.
+- The hand: `src/sim/hook/held.ts` (what is carried), `hand.ts` (`applyHand`, `tickHand`: take, drop, exchange, dial, fire), `ray.ts` (the beam, the aim, sight, `landCells`, `endCells`).
+- A use, in the chamber or from the hand: `src/sim/hook/trial.ts` (`useDevice`, the flaws, watching, `tickTrials`); `chamber.ts` (the console; loading from the hand), `breakout.ts` (the test gone wrong, moved out of `chamber.ts`), `effect.ts` (the new principles, heat and cold harm, the swap), `bench.ts` (taking apart, the extra flaws), `stations.ts` (`worksThisTick`), `types.ts`, `index.ts`.
+- Commands: `src/sim/commands.ts` (the hand's, `dismantle`; everything refused once the run has ended). Unrested: `src/sim/clock.ts`.
+- The sheets: `src/ui/papers/workbench.ts` (take apart), `console.ts` (load from the hand); `src/render/effects.ts` (the chamber's beam from its last chamber trial).
+- Tools: `src/tools/play.ts` (`walk`, `hand`), `scenes.ts`.
+- Bodies kept where they no longer fit (SPEC 8.8): `src/sim/hook/kept.ts` (`tickKept`, `releaseTo`, `letOutTo`), the pen's breakout in `breakout.ts`, `letOut` in `chamber.ts`; the console sheet's "let it out".
+- Tests: `tests/hand.test.ts`, `cells.test.ts`, `deck.test.ts`, `kept.test.ts`; `deal.test.ts` (1,000 seeds).
+- FEATURES: [09-hand.md](features/09-hand.md); [05-hook.md](features/05-hook.md) (The trial outside the chamber, Cells and doors, the deck and the flaws).
+
+## M0 item 9. Harm, fights, minds, the step up (2026-12-11)
+- Harm: `src/sim/harm.ts` (`hurt`, `heal`, `harmState`, `lying`, `named`, `tickHarm`), `src/content/harm.ts` (`HARM`, `PACE`, `MENDING`, `FALLS`); falls and the pace in `src/sim/walk.ts`; the ending in `GameState.ending`.
+- The fight rule: `src/sim/fight.ts` (`toHit`, `blowHarm`, `tickFights`), `src/content/fights.ts` (`FIGHTS`); `Body.fight` (`src/sim/body.ts`).
+- Minds: `src/sim/minds.ts` (`ownMind`, `foeOf`, `intent`), moved by `src/sim/walk.ts` `tickBodies`.
+- Driving and the swap's abilities: `src/sim/scientist.ts`. The step up: `src/sim/walk.ts` (`stride`), `path.ts` (`stepTo`), `scientist.ts` (`followPath`).
+- Text: `src/content/text/body.ts`. Tests: `tests/harm.test.ts`, `fight.test.ts`, `minds.test.ts`, `scientist.test.ts`, `path.test.ts`.
+- FEATURES: [10-harm.md](features/10-harm.md); the step up: [04-scientist.md](features/04-scientist.md).
+
+## M0 item 10. The save (2026-12-11)
+- The envelope: the repo's `packages/core/src/save.ts` (`sealEnvelope`, `openEnvelope`; its FEATURES 8).
+- `src/sim/save.ts` (`writeSave`, `readSave`, `SCHEMA`), `src/platform/saves.ts` (`saveRun`, `loadRun`, `clearRun`, `saveFile`, `readFile`), `src/content/text/save.ts`.
+- The golden: `src/tools/goldens.ts` (`SAVE_GOLDENS`, `savedMidway`).
+- Tests: `tests/save.test.ts`, `golden.test.ts`.
+- FEATURES: [12-save.md](features/12-save.md).
+
+## M0 item 11. Sound (2026-12-11)
+- Hearing: `src/sim/hearing.ts` (`hearHeld`, `hearNoises`, `Heard`); `src/content/sound.ts` (`SOUNDS`, `FIRE`, `HEARING`, `THROUGH`), `src/content/text/sound.ts`.
+- Played: `src/platform/audio.ts` (`roll`, `liveSound`, `renderSound`), `src/platform/sound/recipes.ts` (`HUM_RECIPES`, `humSource`, `fire`, `bang`, `breakout`, `blow`, `relayClick`); wired in `src/platform/app.ts`.
+- Captions and the switch: `src/ui/captions.ts` (`captionText`, `captionSpot`, `makeCaptions`), `src/ui/strip.ts` (the switch plate), `src/ui/page.css`.
+- Renders: `scripts/sounds.mjs` (`npm run sounds`).
+- Tests: `tests/hearing.test.ts`.
+- FEATURES: [11-sound.md](features/11-sound.md).
+
+## M0, the page's side of items 4, 6, 9, 10: cage tags, the hand from the page, the ending, the save wired (2026-12-11)
+- The hand from the page: `src/platform/input.ts` (F, G, R), `src/platform/app.ts` (the click order, the keys, the save's wiring, the ending's hold, `rmv.tag`), `src/render/overlay.ts` (`pointing`, the cages), `src/ui/hover.ts` (`bodyName`, a floor device named).
+- Tags and slips: `src/ui/handTag.ts` (`handTag`, `makeHandTag`), `cageTag.ts` (`tagEntry`, `cageTag`, `makeCageTag`), `slip.ts` (`makeSlip`), `src/ui/page.css`.
+- The ending: `src/ui/ending.ts` (`endingView`, `showEnding`); withdrawing: `src/sim/commands.ts` (`withdraw`), `src/sim/state.ts` (`Ending` `fled`).
+- The save wired: `src/main.ts` (load at the start, `?seed=`, the form's import), `src/platform/saves.ts` (`saveRunClosing`, the closing copy, the kept connection), `src/ui/form.ts` (the blotter's folder and registry note), `src/ui/papers/notebook.ts` (the inside cover: file a copy, withdraw), `pages.ts` (`guessesOf`, `setGuesses`, `canRead`), `index.ts` (`PaperContext.fileCopy`), `form.css`, `papers.css`.
+- Text: `src/content/text/papers.ts` (`papers.cover.*`, `papers.hand.*`, `papers.tag.*`, `papers.ending.*`, `papers.blotter.*`), `save.ts` (`save.notCleared`).
+- After the first playtest: bodies found by their drawn figure (`src/render/overlay.ts`); the signature written stroke by stroke (`src/ui/papers/draw.ts`, `src/ui/form.ts`, `form.css`); the opening (`src/ui/opening.ts`, `src/platform/app.ts`, `src/main.ts`); no tick after the ending (`app.ts`); the Sound switch held in place (`src/ui/strip.ts`, `strip.css`).
+- Tests: `tests/tags.test.ts`, `ending.test.ts`, `opening.test.ts`; `papers.test.ts`.
+- FEATURES: [06-papers.md](features/06-papers.md) (the signature, the blotter, the ending's file copy, the inside cover, the hand's tag, cage tags, slips), [04-scientist.md](features/04-scientist.md) (The page in M0: the opening, the drawn figure, the switch), [12-save.md](features/12-save.md) (The page's side).
+
+## M0. The hand, cells, harm, and fights drawn (2026-12-11)
+- Bodies: `src/render/bodies.ts` (`harmPose`, `lungeOf`, `flashing`), `bodies/human.ts` (crawl, lie, `harmLook`), `bodies/fourLegged.ts`, `bodies/marks.ts` (`dazed`, `fleeing`, `sheet`), `bodies/device.ts` (`drawLying`).
+- Cells and the hand beam: `src/render/effects.ts` (`handBeamLine`, `changeShown`), `held.ts` (`drawHeld`), `rooms.ts`, `island/tiles.ts`, `fixtures.ts` (jammed doors), `draw.ts`.
+- The strip: `src/ui/strip.ts` (`health`), `strip.css`; `src/content/text/scientist.ts`.
+- Tests: `tests/drawn.test.ts`.
+- FEATURES: [07-bodies-drawn.md](features/07-bodies-drawn.md) (The hand, cells, harm, and fights drawn).
+
+## M0 item 12. Pinned seeds and the bot (2026-12-11)
+- Pins: `src/tools/pins.ts` (`PINS`, `Pin`), `src/tools/pinRules.ts` (`PIN_RULES`, `PinRule`, `cabinet`); `scripts/repin.ts` (`npm run repin`).
+- The bot: `src/tools/bot.ts` (`playBot`, `drive`, `BOT_PINS`, `BOT_DAYS`, `BotRun`), `src/tools/botReport.ts` (`botReport`); `scripts/bot.ts` (`npm run bot`), `scripts/botPool.ts` (`playBots`), `scripts/botWorker.ts`; output `renders/bot/report.txt`.
+- Tests: `tests/bot.test.ts`, `tests/pins.test.ts`.
+- FEATURES: [13-bot.md](features/13-bot.md).
+
+## M0 item 12. The scenes, the goldens, the tour (2026-12-11)
+- Scenes: `src/tools/scenes.ts` (`SCENES` with `pin`, `playScene`; the new scenes `hand`, `cells`, `tags`, `fight`, `down`, `ending`, `rat`, `stoop`); their pins in `src/tools/pins.ts` and `pinRules.ts` (`plays`).
+- Goldens: `src/tools/goldens.ts` (`heldKeysDay`, `HELD_KEYS_SETUP`; `SAVE_GOLDENS` over the new scenes).
+- The tour: `scripts/tour.mjs` (the new scenes' shots, the cage tag, the ending's file copy, the dev panel).
+- Tests: `tests/scenes.test.ts`, `golden.test.ts`, `heard.test.ts` (the hearing rule on the scenes' states), `pins.test.ts`.
+- FEATURES: [08-playtest-kit.md](features/08-playtest-kit.md).
+
+## M0 item 12. The dev panel, Copy replay, and the save checked in the browser (2026-12-11)
+- The panel: `src/platform/devPanel.ts` (`installDevPanel`), `devPanel.css`, `src/platform/dev.ts` (installs it in the dev server); words `src/content/text/dev.ts`; `window.rmv`'s `hash`, `record`, `rate`, `reset` (`src/platform/app.ts`).
+- Cheats and replays: `src/tools/cheats.ts` (`Cheat`, `STATS`, `cheat`, `devTouched`, `replayFile`, `readReplay`, `runReplay`); `GameState.cheats` (`src/sim/state.ts`, `Cheated`); `scripts/replay.ts` (`npm run replay`).
+- The browser check: `scripts/check-save.mjs` (`npm run check:save`), output `renders/check/`.
+- Tests: `tests/cheats.test.ts`.
+- FEATURES: [14-dev.md](features/14-dev.md).

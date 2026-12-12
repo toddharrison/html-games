@@ -18,7 +18,7 @@ A body like any other (SPEC 8.2), so every device works on it.
 | Harm | 0 at the start |
 
 - **What changes it:** devices (SPEC 10.7), the scientist's own genes at the splicing bench (SPEC 9.7), harm (7.7). Nothing else.
-- **A person's size** *(provisional)*: the stations, ladders, and doors are built for a body 1 cell wide and 2 tall. A scientist grown or shrunk out of that size (SPEC 8.2 turns mass into cells) can't work a station or climb a ladder until it is undone, and fits doors and vents as SPEC 8.3 says.
+- **A person's size** *(provisional, Q69; changed after the first playtest, 2026-12-11, where one step of growth ended a run)*: stations and ladders are for a body one cell wide with hands (SPEC 8.3). A scientist grown a cell too tall for the room stoops or crawls (SPEC 8.3), works a station half as long again, and climbs a ladder whose shaft fits them. Grown past one cell wide, or too tall to crawl, or shrunk under a cell tall, they can work no station until it is undone, and fit doors and vents as SPEC 8.3 says.
 - **Wits** set how fast the scientist works: every station time is multiplied by 8 ÷ wits *(provisional, Q18)*. Below wits 4 the notebook can't be read (the ink swims) and no station can be worked.
 - **Temperament** matters only in a fight (SPEC 16.6). The player drives the scientist whatever their temper.
 
@@ -27,6 +27,7 @@ A body like any other (SPEC 8.2), so every device works on it.
 - **Ladders:** up or down at 1 cell a second (50 mm a tick) *(tuning)*. Stepping on or off takes no extra time.
 - **Lifts:** called from any floor it serves; the car comes at 3 cells a second, and boarding or leaving takes 1 s *(tuning)*. A lift needs power: in a blackout (SPEC 6.4) a car stops where it is, and a scientist inside waits for the power.
 - **No jumping**, ever. A gap one cell wide is crossed only by a floor, a span, or the long way round.
+- **Steps:** a ledge is walked up in stride, with no extra time, as SPEC 8.3 gives every body: up to its box's height less one (the scientist one cell; a body one cell tall none), where the body fits on top. Higher needs a ladder. A click's path takes steps too. *(Found unbuilt in the first playtest, 2026-12-11.)*
 - **Going somewhere:** held keys walk and climb; a click on a reachable place walks the scientist there by the shortest way over floors, ladders, and lifts (SPEC 18.4). A held key cancels the walk.
 - **Doors:** an unlocked door opens as the scientist walks through it (1 s). Locked doors and what powers them are SPEC 6.7's.
 - **Falling:** off an edge, down a dug-out floor, or when a ladder goes. A fall of 1 or 2 cells does nothing; each cell beyond that does harm as SPEC 8.3 gives every body (2 + mass ÷ 50: 3 a cell at 70 kg). Landing in water does nothing.
@@ -57,6 +58,7 @@ One body, one job: the scientist does one thing at a time, standing at the place
 ## 7.4 Carrying a device
 - **One thing in hand:** one device, or one body of 10 kg or less (a lab rat), never both *(tuning)*. The notebook is always with the scientist and doesn't count.
 - **Picking up and putting down:** a device lies where it was made or left: on the workbench, on a store shelf, on any floor cell. Picking up or putting down takes 1 s; swapping one for another where it lies, 2 s. Carrying doesn't slow the scientist.
+- **A body in hand** *(provisional, Q65)*: picked up only where a collar could be fitted (below): from a rack or a pen's hatch, or down, asleep, or held fast; 5 s. Set down into a rack or a pen it fits, at the console (it is loaded as the subject), or on the floor, where it is loose.
 - **What can be carried:** every form but the machine (SPEC 10.6). A ray is used from the hand; an emitter is carried switched off and set down to run, or switched on in hand (its field holds the scientist too); a collar, an injector, or a trap is carried to where it is fitted or set.
 - **Handing it over:** to a specimen in front, to wear or to carry on tonight's outing (SPEC 12.6): 2 s, with the same hold as a collar.
 - **The dial:** a carried device's dose is set on its dial, 1, 2, or 3, at any time (1 s; SPEC 10.7).
@@ -64,6 +66,7 @@ One body, one job: the scientist does one thing at a time, standing at the place
 ### Using it on what is in front
 - **Tested or not.** Nothing stops the scientist using a device the notebook knows nothing about.
 - **Aim:** the scientist faces left or right. The player points at a target within range (SPEC 19.3); with none pointed, the target is the nearest body in front on the scientist's floor, else the cell in front at head height.
+- **On themself** *(provisional, Q65)*: the scientist may turn any hand-held device on themself, in the same time; a person is a kind of subject (SPEC 11.5).
 - **A target is** a body (a specimen, a hero, a rat, a wild animal), a cell (rock, water, air, smoke), or a door. Other fixtures take only what SPEC 10.7 says they take.
 
 | Form | Use from the hand *(tuning)* |

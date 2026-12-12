@@ -23,6 +23,8 @@ export interface PaperContext {
   /** Send a command (queued for the next tick boundary; dropped while paused). */
   send(cmd: Command): void;
   paused(): boolean;
+  /** Offer the run as a file (the notebook's fair copy, SPEC 18.7): the save, as it stands now. */
+  fileCopy(): void;
   /** The papers' layer, over the canvas. */
   layer: HTMLElement;
 }

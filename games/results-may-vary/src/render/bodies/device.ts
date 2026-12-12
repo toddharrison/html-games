@@ -5,6 +5,7 @@
 
 import { CORE_LOOKS, MOD_LOOKS } from '../../content/looks.ts';
 import type { Device } from '../../sim/hook/types.ts';
+import { chamberRoom } from '../../sim/hook/stations.ts';
 import type { GameState } from '../../sim/state.ts';
 import { disc, ellipse, stroke, type Ctx, type Pen } from './pen.ts';
 import { drawnSize } from './size.ts';
@@ -23,7 +24,7 @@ function modColour(kind: string): string {
 }
 
 /** Where the muzzle is from the grip, in lengths of the device. */
-const MUZZLE = { x: 0.78, y: -0.1 };
+export const MUZZLE = { x: 0.78, y: -0.1 };
 
 /**
  * A ray `u` cells long, held at its grip at (0, 0), pointing along +x. `built` (0 to 1) draws only what the fever
@@ -92,6 +93,16 @@ export function drawDevice(c: Ctx, p: Pen, core: string, mods: readonly string[]
 
 /** Its length in the hand and on the bench, and in the mount, in cells. */
 export const HELD = 0.42;
+
+/** A device lying on the floor, tipped onto its grip and its emitter, its shadow under it: origin the floor's middle. */
+export function drawLying(c: Ctx, p: Pen, core: string, mods: readonly string[]): void {
+  ellipse(c, 0, -p.px, HELD * 0.6, Math.max(p.px, 0.03), 0, 'rgba(0, 0, 0, 0.3)');
+  c.save();
+  c.translate(-HELD * 0.2, -HELD * 0.25);
+  c.rotate(0.255);
+  drawDevice(c, p, core, mods, HELD);
+  c.restore();
+}
 const MOUNTED = 0.6;
 
 /**
@@ -100,7 +111,7 @@ const MOUNTED = 0.6;
  * muzzle, in cells.
  */
 export function mountAim(s: GameState): { x: number; y: number; angle: number; muzzle: { x: number; y: number }; target: { x: number; y: number } } | null {
-  const room = s.rooms.find((r) => r.kind === 'chamber');
+  const room = chamberRoom(s);
   if (!room) return null;
   const windowEast = s.fixtures.some((f) => f.kind === 'window' && f.x >= room.x + room.w);
   const x = room.x + (windowEast ? room.w - 0.55 : 0.55);
@@ -120,7 +131,7 @@ export function mountAim(s: GameState): { x: number; y: number; angle: number; m
 export function drawMounted(c: Ctx, p: Pen, s: GameState, d: Device, toScreen: (x: number, y: number) => { x: number; y: number }, ppc: number): void {
   const aim = mountAim(s);
   if (!aim) return;
-  const room = s.rooms.find((r) => r.kind === 'chamber')!;
+  const room = chamberRoom(s)!;
   const a = toScreen(aim.x, aim.y);
   c.save();
   c.translate(a.x, a.y);

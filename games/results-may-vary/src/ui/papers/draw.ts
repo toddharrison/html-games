@@ -1,6 +1,10 @@
-// What the papers draw rather than write (SPEC 19.1): the fever's illegible hand, a scrawled signature, pencil
-// tallies, and a component's swatch. SVG in code, no assets and no fonts. The scribble is seeded, so the same line
-// is the same scrawl every time, and it is drawn from the seed alone: it holds nothing of what the line will say.
+// What the papers draw rather than write (SPEC 19.1): the fever's illegible hand, a signature, pencil tallies, and
+// a component's swatch. SVG in code, no assets and no fonts. The scribble is seeded, so the same line is the same
+// scrawl every time, and it is drawn from the seed alone: it holds nothing of what the line will say.
+//
+// A signature (SPEC 4.4) carries its own timing for being written a stroke at a time, in order, as a pen would:
+// each stroke (a scrawl's path, a typed name's letter) has `--at` and `--for` in ms and the whole `data-ms`. It is
+// drawn written; the class `writing` (form.css) plays the pen.
 
 import { makeRng, nextInt, type RngState } from '@html-games/core';
 import { CORE_LOOKS, MOD_LOOKS } from '../../content/looks.ts';
@@ -46,6 +50,26 @@ function path(parent: SVGElement, d: string, attrs: Record<string, string> = {})
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const between = (r: RngState, lo: number, hi: number) => lo + nextInt(r, hi - lo + 1);
 
+/** The pen's pace over a signature, CSS px a ms; its pause between strokes and words, ms; the longest it takes. */
+const PEN_SPEED = 0.55;
+const PEN_LIFT = 90;
+const LETTER_MS = 80;
+const SIGN_MAX_MS = 1800;
+
+/** Time each stroke of a signature in turn, from its length in ms at the pen's pace, held to the longest. */
+function timeStrokes(root: HTMLElement | SVGSVGElement, parts: { el: HTMLElement | SVGElement; ms: number; lift: number }[]): void {
+  const total = parts.reduce((t, p) => t + p.lift + p.ms, 0);
+  const k = total > SIGN_MAX_MS ? SIGN_MAX_MS / total : 1;
+  let at = 0;
+  for (const p of parts) {
+    at += p.lift * k;
+    p.el.style.setProperty('--at', `${Math.round(at)}ms`);
+    p.el.style.setProperty('--for', `${Math.round(p.ms * k)}ms`);
+    at += p.ms * k;
+  }
+  root.dataset.ms = String(Math.round(at));
+}
+
 /** A smooth pen stroke through points (Catmull-Rom as cubic Béziers). */
 function stroke(pts: { x: number; y: number }[]): string {
   let d = `M ${r1(pts[0]!.x)} ${r1(pts[0]!.y)}`;
@@ -63,9 +87,10 @@ function stroke(pts: { x: number; y: number }[]): string {
  * Cursive that can't be read: words of humps, loops, and tails at a slant, with the odd crossing stroke. `scale` 1
  * is a notebook line (22 px tall); the width is the seed's, never the text's.
  */
-function scrawlPaths(r: RngState, width: number, scale: number): string[] {
+function scrawlPaths(r: RngState, width: number, scale: number): { d: string; len: number }[] {
   const base = 16 * scale;
-  const out: string[] = [];
+  const out: { d: string; len: number }[] = [];
+  const along = (pts: { x: number; y: number }[]) => pts.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - pts[i]!.x, p.y - pts[i]!.y), 0);
   let x = 2 * scale;
   while (x < width - 24 * scale) {
     const letters = between(r, 2, 7);
@@ -82,11 +107,12 @@ function scrawlPaths(r: RngState, width: number, scale: number): string[] {
       x += w;
     }
     pts.push({ x: x + 3 * scale, y: base - 3 * scale });
-    out.push(stroke(pts));
+    // Humps run longer than the straight line through their points: a third more.
+    out.push({ d: stroke(pts), len: along(pts) * 1.3 });
     // Now and then a stroke across, as a t is crossed.
     if (nextInt(r, 3) === 0) {
       const cx = pts[1]!.x;
-      out.push(`M ${r1(cx - 4 * scale)} ${r1(base - 8 * scale)} L ${r1(cx + 6 * scale)} ${r1(base - 9 * scale)}`);
+      out.push({ d: `M ${r1(cx - 4 * scale)} ${r1(base - 8 * scale)} L ${r1(cx + 6 * scale)} ${r1(base - 9 * scale)}`, len: 10 * scale });
     }
     x += between(r, 6, 10) * scale;
   }
@@ -98,15 +124,34 @@ export function scribble(seed: string): SVGSVGElement {
   const r = makeRng(seed, 'scribble');
   const w = between(r, 260, 360);
   const s = svg('scribble', w, 24);
-  for (const d of scrawlPaths(r, w, 1)) path(s, d);
+  for (const p of scrawlPaths(r, w, 1)) path(s, p.d);
   return s;
 }
 
-/** A signature nobody could read: the scrawl of an applicant who left the name blank. */
+/** A signature nobody could read: the scrawl of an applicant who left the name blank, its strokes in order. */
 export function scrawlSignature(seed: string): SVGSVGElement {
   const r = makeRng(seed, 'signature');
   const s = svg('signature scrawl', 230, 44);
-  for (const d of scrawlPaths(r, 150, 1.6)) path(s, d, { pathLength: '100' });
+  const parts = scrawlPaths(r, 150, 1.6).map((p, i) => ({ el: path(s, p.d, { pathLength: '100' }), ms: p.len / PEN_SPEED, lift: i === 0 ? 0 : PEN_LIFT }));
+  timeStrokes(s, parts);
+  return s;
+}
+
+/** A typed name signed in a hand: each letter in turn, the pen lifted between words. */
+export function nameSignature(name: string): HTMLSpanElement {
+  const s = el('span', 'signature');
+  let lift = 0;
+  const parts: { el: HTMLElement; ms: number; lift: number }[] = [];
+  for (const ch of name) {
+    if (ch === ' ') {
+      s.append(' ');
+      lift = PEN_LIFT * 2;
+      continue;
+    }
+    parts.push({ el: el('span', 'letter', s, ch), ms: LETTER_MS, lift });
+    lift = 0;
+  }
+  timeStrokes(s, parts);
   return s;
 }
 

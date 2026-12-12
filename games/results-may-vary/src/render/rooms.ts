@@ -3,9 +3,11 @@
 // run under its ceiling, and its light. A lit room glows warm from its lamp, by day and by night alike; the dock and
 // the hatch room have no lamp and take only what daylight comes in at their openings. Undug rock is never lit: the
 // light is clipped to the room. Drawn from the state only, every frame (a base is a few dozen rectangles); detail
-// that would be under a pixel is left out at the fitted view.
+// that would be under a pixel is left out at the fitted view. A cell inside a room that has become rock (a device
+// filled it) is left out of the room's drawing, so the rock drawn under it shows; air or water held solid is not
+// (render/held.ts draws it over the room).
 
-import { CELL } from '../content/cells.ts';
+import { CELL, solidKind } from '../content/cells.ts';
 import type { RoomKind } from '../content/rooms.ts';
 import { timeOf } from '../sim/clock.ts';
 import type { GameState } from '../sim/state.ts';
@@ -249,7 +251,16 @@ export function drawRooms(ctx: CanvasRenderingContext2D, s: GameState, view: Vie
     ctx.scale(S, S);
     ctx.beginPath();
     ctx.rect(0, 0, r.w, r.h);
-    ctx.clip();
+    let filled = false;
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
+        const k = kindAt(s.world, x, y);
+        if (!solidKind(k) || k === CELL.heldAir || k === CELL.heldSea) continue;
+        ctx.rect(x - r.x, y - r.y, 1, 1);
+        filled = true;
+      }
+    }
+    ctx.clip(filled ? 'evenodd' : 'nonzero');
     BACK[r.kind](ctx, r, px, detail);
     // The floor: a worn line where the room meets the rock under it.
     ctx.fillStyle = 'rgba(25, 20, 16, 0.55)';

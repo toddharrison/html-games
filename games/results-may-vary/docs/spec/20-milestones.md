@@ -25,6 +25,8 @@ Scenes (`/?scene=`) and a screenshot tour come with it, as SPEC 18.10 asks of ev
 | **M4** | **The world** | The region and its history; the eight institutions; files, leads, grievance, where and who; the answer in order; the supply boat, the catalogue and order form, money, and the trail; the morning paper and the wireless; outings sent and resolved off screen, the chart of the strait, the dock slip, the front page; specimens lost or taken. Police, the reporter, patrols, soldiers, and the navy move, and the paper shows it. | 13, 14, 16.7, 19.5 (the paper, the catalogue, the chart, the slip, the corkboard) |
 | **M5** | **Heroes and the Demonstration** | Heroes with reasons and methods arrive, search, get in, and end killed, driven off, or taken; Reviewer 2; captives as hostages, samples, and subjects; heroes with powers; traps, doors, the layout, the bolt-hole, the escape craft; breaches; the base lost. The plots and their stages, the programme of work, the invitation, the Demonstration; every ending, the final front page, the abstract; the record of programmes, disciplines, budgets, and unlocks. The bot plays whole runs on each budget and its report says how long they last. | 4.4–4.8, 11.6, 11.7, 15, 16, 17, 18.9 |
 
+**From the first playtest (2026-12-11):** the hands-on workbench (SPEC 10.1) is designed with the user and built inside M0, with the other forms; the scientist's panel (SPEC 19.2) too. Splicing's hands-on bench is M3's. Weather (SPEC 5.9) comes in two parts, M1 and M4.
+
 The grant application (SPEC 4.4) starts at M0 with the applicant and the reference number, and each later milestone adds the fields for what it builds. Sound (SPEC 19.6) grows the same way: each milestone adds what its systems make heard.
 
 ## 20.2 Phase 2 frames

@@ -25,15 +25,33 @@ export type Command =
   /** Set the device in hand down on the workbench. */
   | { c: 'putdown' }
   | { c: 'recharge' }
+  /** Take device `device` lying on the workbench apart: its components back to the cabinet. */
+  | { c: 'dismantle'; device: number }
+  /** Take up, into the empty hand, a device lying in reach or a body (a click on it); neither: what is at the feet (G). */
+  | { c: 'take'; device?: number; body?: number }
+  /** Set down what is in hand where the scientist stands (G). */
+  | { c: 'drop' }
+  /** Set the device in hand down where device `device` lies in reach, and take that one up. */
+  | { c: 'exchange'; device: number }
+  /** Turn the carried device's dial to `n`, or one on (R). */
+  | { c: 'dial'; n?: 1 | 2 | 3 }
+  /** Fire the carried device: at a cell pointed at, at the scientist, or at what is in front (F). */
+  | { c: 'fire'; at?: { x: number; y: number } | 'self' }
   | { c: 'mount' }
   | { c: 'unmount' }
+  /** Load a body from the rack or the pen, or the one in hand, as the chamber's subject. */
   | { c: 'load'; body: number }
   | { c: 'dose'; n: 1 | 2 | 3 }
   | { c: 'trial' }
-  | { c: 'release' };
+  | { c: 'release' }
+  /** Open the chamber's door and let the subject out loose: only one that fits neither its rack nor the pen. */
+  | { c: 'letOut' }
+  /** Withdraw the application (SPEC 4.6, provisional, Q65): the run ends as fled, the escape craft's stand-in. */
+  | { c: 'withdraw' };
 
-/** Send a command to its owner. True if it applied. */
+/** Send a command to its owner. True if it applied. Once the run has ended, every command is refused. */
 export function applyCommand(s: GameState, cmd: Command): boolean {
+  if (s.ending) return false;
   switch (cmd.c) {
     case 'move':
     case 'climb':
@@ -47,12 +65,26 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
     case 'pickup':
     case 'putdown':
     case 'recharge':
+    case 'dismantle':
+    case 'take':
+    case 'drop':
+    case 'exchange':
+    case 'dial':
+    case 'fire':
     case 'mount':
     case 'unmount':
     case 'load':
     case 'dose':
     case 'trial':
     case 'release':
+    case 'letOut':
       return applyHook(s, cmd);
+    case 'withdraw':
+      // As a death ends it (sim/harm.ts): the keys, the walk, and the station let go.
+      s.ending = { kind: 'fled', tick: s.tick };
+      s.scientist.drive = null;
+      s.scientist.walk = null;
+      s.scientist.at = null;
+      return true;
   }
 }

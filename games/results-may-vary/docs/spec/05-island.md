@@ -93,3 +93,10 @@ Each is a rule a property test over many seeds can assert. If any fails, the nex
 - The lens reaches at least 3 cells above the sea line somewhere, and a spring exists.
 - Hazards have causes: every open or passing cell below the sea line within 15 columns of a shore is salt-wet; every tube lies inside a flow's basalt; every ore cell touches a dike or is clinker.
 - Generation reads only the `island` and `wildlife` streams (SPEC 18.3): changing the gene deal or the laws leaves the island cell for cell the same.
+
+## 5.9 Weather
+*(The user's ask, 2026-12-11: storms, rain, lightning, wind. The rules below are a frame, provisional, Q68; settled with the user when M1 reaches them.)*
+- **The sim's, on its own stream** (`weather`): each day has its sky (clear, cloud, rain, storm) and wind (the prevailing side of 5.2, its strength), dealt a few days ahead so the paper can forecast it (SPEC 13.7). Generation never reads it.
+- **It does things, each with a cause:** rain feeds the lens and seepage (5.4, SPEC 6.5); a storm's sea keeps boats and landings off the island (SPEC 13.5, 15.4) and covers what is seen and heard from the water (SPEC 13.3, 19.6: thunder over a bang); wind carries smoke and ash to one side (SPEC 6.9); lightning strikes the highest thing, and a rod makes it power and a giveaway (SPEC 6.4).
+- **Seen and heard:** cloud, rain, lightning, and wind in the trees and the sea, drawn in the cutaway's sky (SPEC 19.1); rain on the hatch, thunder by distance (SPEC 19.6).
+- **Built in two parts:** the sky, the rain, and what rain does to water at M1; what weather does to the world's comings and goings at M4.

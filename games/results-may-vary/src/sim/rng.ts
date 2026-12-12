@@ -13,6 +13,7 @@ export const STREAMS = [
   'grant', // the grant application and its reviewers (SPEC 4.4)
   'names', // generated names (SPEC 3.4)
   'roam', // the wandering of penned and loose animals
+  'fights', // the fight rule (SPEC 16.1)
 ] as const;
 export type StreamName = (typeof STREAMS)[number];
 export type Streams = Record<StreamName, RngState>;

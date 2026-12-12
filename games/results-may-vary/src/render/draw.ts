@@ -6,6 +6,7 @@ import { drawBodies } from './bodies.ts';
 import type { Screen, View } from './camera.ts';
 import { drawEffects } from './effects.ts';
 import { drawFixtures } from './fixtures.ts';
+import { drawHeld } from './held.ts';
 import { drawOverlay } from './overlay.ts';
 import { drawRooms } from './rooms.ts';
 import { drawTerrain } from './terrain.ts';
@@ -25,6 +26,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, s: GameState, view: Vie
   ctx.clearRect(0, 0, screen.w, screen.h);
   drawTerrain(ctx, s, view, screen, frame);
   drawRooms(ctx, s, view, screen, frame);
+  drawHeld(ctx, s, view, screen, frame);
   drawFixtures(ctx, s, view, screen, frame);
   drawBodies(ctx, s, view, screen, frame);
   drawEffects(ctx, s, view, screen, frame);

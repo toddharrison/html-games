@@ -1,0 +1,29 @@
+/* The scientist's line on the strip (ui/strip.ts): typed, the colour following the state; the words say it. It
+   fills the room up to the switch plate, so the plate never moves as the line changes length. */
+#app > .strip .health {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#app > .strip .health > span {
+  color: #9fa6a0;
+  font-style: italic;
+}
+
+#app > .strip .health > span[data-state='hurt'] {
+  color: #e2c98c;
+}
+
+#app > .strip .health > span[data-state='badly'] {
+  color: #eba16e;
+}
+
+#app > .strip .health > span[data-state='down'],
+#app > .strip .health > span[data-state='dead'] {
+  color: #f0e6d6;
+  background: #7a2c1e;
+  padding: 0 6px;
+}

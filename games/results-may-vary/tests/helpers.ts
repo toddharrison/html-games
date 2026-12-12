@@ -109,6 +109,8 @@ export function testState(seed = 'test'): GameState {
     laws: dealLaws(seed, rng),
     known: emptyKnown(),
     incidentAt: 0,
+    noises: [],
+    ending: null,
   };
   startHook(s);
   return s;

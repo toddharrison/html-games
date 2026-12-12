@@ -54,3 +54,12 @@ Each check takes a file's text (and path) and returns messages, none when it pas
 - `importProblems(text, file, { dirs, packages })`: the pure folders' rule: relative imports carry `.ts` and land in `dirs`; a package import is one of `packages`, exactly (a subpath such as `@html-games/core/platform` is refused).
 - `layerProblems(text, file, may)`: every relative import lands in one of `may`; stylesheets and packages are not its business.
 - **Gotcha:** folders are compared with a trailing slash, so `sim` doesn't admit `simple`.
+
+## 8. The save envelope (root entry, `src/save.ts`)
+`uncommitted` · `tests/save.test.ts`
+
+Deadhead's `sim/save.ts`, generic over the game's name and what it saves. Made for Results May Vary's save (its SPEC 18.7). The store under it is the game's.
+- `SaveHeader { game, schema, version }`. `sealEnvelope(header, fields)` → JSON text: the header's three fields, then the game's fields, in one object (the fields may not be named `game`, `schema`, or `version`). Deadhead's saves are this shape already (`state`, `recorded` beside the header), so it could move here with its stored runs unchanged.
+- `openEnvelope<T>(text, game, schema)` → `{ ok: true, version, fields: Partial<T> }` or a `Refusal`: `{ ok: false, why: 'notSave' }` (not JSON, not an object, no `game` string, or this game's with no whole-number `schema` or string `version`), `'otherGame'` with the `game` it names, `'older'` or `'newer'` with the `version` that wrote it. No migration: before 1.0 a game refuses another schema.
+- The game checks its own fields (any may be missing in `fields`) and maps a refusal to its own text; what it leaves out of its state for the seed to rebuild is its own.
+- **Gotcha:** `otherGame` is decided before the rest of the header is checked, so any JSON object with another `game` string is "another game's", not "not a save".

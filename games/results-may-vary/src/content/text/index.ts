@@ -3,11 +3,15 @@
 // merges them. The voice is a lab report: third person, past tense, no exclamation marks, never winking.
 
 import { BASE_TEXT } from './base.ts';
+import { BODY_TEXT } from './body.ts';
 import { CORE_TEXT } from './core.ts';
+import { DEV_TEXT } from './dev.ts';
 import { HOOK_TEXT } from './hook.ts';
 import { ISLAND_TEXT } from './island.ts';
 import { PAPERS_TEXT } from './papers.ts';
+import { SAVE_TEXT } from './save.ts';
 import { SCIENTIST_TEXT } from './scientist.ts';
+import { SOUND_TEXT } from './sound.ts';
 
 /** Each area's own lines, by area name (for tests/text.test.ts). */
 export const AREAS: Readonly<Record<string, Record<string, string>>> = {
@@ -17,6 +21,10 @@ export const AREAS: Readonly<Record<string, Record<string, string>>> = {
   scientist: SCIENTIST_TEXT,
   hook: HOOK_TEXT,
   papers: PAPERS_TEXT,
+  body: BODY_TEXT,
+  sound: SOUND_TEXT,
+  save: SAVE_TEXT,
+  dev: DEV_TEXT,
 };
 
 export const TEXT: Readonly<Record<string, string>> = {
@@ -26,6 +34,10 @@ export const TEXT: Readonly<Record<string, string>> = {
   ...SCIENTIST_TEXT,
   ...HOOK_TEXT,
   ...PAPERS_TEXT,
+  ...BODY_TEXT,
+  ...SOUND_TEXT,
+  ...SAVE_TEXT,
+  ...DEV_TEXT,
 };
 
 /** A line with its `{name}` slots filled. A missing key gives the key itself; a slot with no value stays as written. */

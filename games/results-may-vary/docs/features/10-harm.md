@@ -1,7 +1,7 @@
 # 10. Harm, fights, and minds
 
 ## Harm and what follows from it
-`M0` · `uncommitted` · `playtest: pending` · SPEC 7.2, 7.6, 7.7, 8.3, 8.7, 4.6
+`M0` · `30d1b39` · `playtest: pending` · SPEC 7.2, 7.6, 7.7, 8.3, 8.7, 4.6
 
 Every body has harm 0–100 and SPEC 7.7's states (`content/harm.ts` `HARM`: hurt 30, badly 60, down 90, dead 100). `sim/harm.ts` `hurt(s, b, n, cause)` and `heal(s, b, n)` are the only way harm changes, and everything that follows from it is worked out in them:
 - **Hurt** (any harm): wakes a sleeping body (the scientist's night ends: SPEC 7.6); the driven body's station work is broken off (`scientist.at` cleared).
@@ -19,7 +19,7 @@ Every body has harm 0–100 and SPEC 7.7's states (`content/harm.ts` `HARM`: hur
 - **Gotcha:** "station times half as long again" while hurt is not built here: the workbench and console count their work in `sim/hook/` (the hand packet's), which would read `harmState(driven)`.
 
 ## The fight rule
-`M0` · `uncommitted` · `playtest: pending` · SPEC 16.1, 16.6, 11.8
+`M0` · `30d1b39` · `playtest: pending` · SPEC 16.1, 16.6, 11.8
 
 `src/sim/fight.ts` `tickFights`, on every tick that is a multiple of 10 (2 game minutes), rolled on the `fights` stream. Each body with a mind of its own (below) that is not broken, down, asleep, or held fast strikes one foe whose box touches its own: the one that last struck at it, else the nearest (`sim/minds.ts` `foeOf`). Foes are picked first, so one exchange's strikes are as at once. *(tuning, `content/fights.ts` `FIGHTS`)*
 - **To hit** (`toHit`): 50% + 5% × (speed − target's speed), +20% on a target down or asleep, kept to 10–90%. One roll `nextInt(fights, 100) < toHit`.
@@ -38,7 +38,7 @@ Every body has harm 0–100 and SPEC 7.7's states (`content/harm.ts` `HARM`: hur
 - **Gotcha:** the breakout (`sim/hook/breakout.ts`) stands the grown boar just past the breach, which on the scene seeds is touching the scientist at the console. It bolts (below), so there is no fight at once. Once its hour is over, its temper (7) takes over: if it wanders back within notice (8 cells), it charges. On seeds `wrong`, `wrong-a`–`wrong-c`, with the scientist standing still, the boar was 9–18 cells off at the bolt's end and came back 220–500 ticks later; the scientist was then killed or downed in 2–3 exchanges (57 a blow × spread at 60% to hit; the boar, speed 6, outruns the scientist, 4). Reported, not tuned.
 
 ## Minds of their own
-`M0` · `uncommitted` · `playtest: pending` · SPEC 8.5, 11.8, 16.1, 16.2, 7.7
+`M0` · `30d1b39` · `playtest: pending` · SPEC 8.5, 11.8, 16.1, 16.2, 7.7
 
 `src/sim/minds.ts`: what a body nobody drives does out in the base: a loose body, and the scientist's own body while another mind holds it (`ownMind`). Kept bodies pace as before; `sim/walk.ts` `tickBodies` asks `intent` each tick and walks it (steps in stride, never a drop), or lets it wander on `roam`. *(provisional, SPEC 8.5's bands with no food or hiding place built)*:
 - It strikes back at the body that last struck at it, whatever its temper.
@@ -51,7 +51,7 @@ Every body has harm 0–100 and SPEC 7.7's states (`content/harm.ts` `HARM`: hur
 - Tests: `tests/minds.test.ts`.
 
 ## A mind swapped: driving
-`M0` · `uncommitted` · `playtest: pending` · SPEC 7.7, 8.3, 11.8
+`M0` · `30d1b39` · `playtest: pending` · SPEC 7.7, 8.3, 11.8
 
 Built from the fields the swap sets (the hand packet makes and unmakes it): `scientist.body` is the driven body, body 0's `mind` names it, its `mind` is 0, wits, temper, and nerve exchanged.
 - **The player in a rat** (`sim/scientist.ts`): it walks and takes a goto at its own pace and box (a rat steps nothing and takes no ladder); `climb` is refused for a body that doesn't climb; `use` (any fixture, the bed too) is refused without hands (body plan `upright`), so no station: the hook's commands, which need `at`, follow. Shut in the rack, carried, or held fast, it doesn't walk. It never strikes and never breaks. The notebook below wits 4 is the screens' to refuse (the scientist's mind keeps its wits 8 in a rat).

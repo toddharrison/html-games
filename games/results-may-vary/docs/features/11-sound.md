@@ -3,7 +3,7 @@
 What is heard, decided in the sim, played through `@html-games/sound`, and captioned (SPEC 19.6, 10.2). Read [packages/sound/CLAUDE.md](../../../../packages/sound/CLAUDE.md) before changing any of it.
 
 ## Hearing
-`M0` · `uncommitted` · `playtest: pending` · SPEC 19.6, 10.2, 10.8, Q60
+`M0` · `30d1b39` · `playtest: pending` · SPEC 19.6, 10.2, 10.8, Q60
 
 `sim/hearing.ts`, pure, integer: `hearHeld(s)` (what goes on while the state holds it) and `hearNoises(s)` (this tick's `noises`), each a list of `Heard` (`kind`, `key`, `held`, `hum`, `dose`, `x`, `y` in mm, `level` 0–1,000, `pan` −1,000 to 1,000, `muffle` 0–1,000). Plain data; changes nothing.
 - **The ear** is the middle of the top cell of `scientist.body` (the body holding the scientist's mind).
@@ -17,7 +17,7 @@ What is heard, decided in the sim, played through `@html-games/sound`, and capti
 - **Gotcha:** a one-shot's key is `kind:tick:index`; two frames never share one. Held keys (`hum:device:3`, `hum:cabinet:<fixture>:<kind>`, `hum:fever`, `relays`) are stable while the sound goes on, so the platform eases one layer rather than starting another.
 
 ## The sound played
-`M0` · `uncommitted` · `playtest: pending` · SPEC 19.6, 18.11
+`M0` · `30d1b39` · `playtest: pending` · SPEC 19.6, 18.11
 
 - `platform/audio.ts`: `roll` (the game's one `dice()`), `liveSound(document)` (one per page: no context until the first pointerdown or keydown, none while the switch is off; `quietWhenHidden`; `update(held, once)` each frame; `on`, `setOn`), `renderSound(heard, seconds, hold, seed)` (offline, a WAV in base64). Inside, `labSound`: the master (level 0.8, limiter −8 dB), a hum `Layer` per held key (eased 0.15 s, resting when silent, each with a `Drift` of 0.8–1 on its level), the relays as clicks on `Every` through one placed channel, one-shots as `Voice`s each in its own `channel`, in a `Voices(16)` pool weighted by level.
 - **Level and dullness:** played at √(level ÷ 1,000) (6 dB a doubling of distance past the reach); muffle sets a low-pass from 16 kHz (0) to 250 Hz (1,000). Mix *(provisional)*: hum 0.12, relays 0.5, one-shots 0.7.
@@ -26,12 +26,12 @@ What is heard, decided in the sim, played through `@html-games/sound`, and capti
 - **Gotcha:** everything is in the middle (left/right 1.00 at the source): width comes only from the pan. Nothing is sent to a reverb; the rock's dulling is the only room.
 
 ## The renders
-`M0` · `uncommitted` · `playtest: n/a` · SPEC 19.6, 18.10
+`M0` · `30d1b39` · `playtest: n/a` · SPEC 19.6, 18.10
 
 `npm run sounds -w results-may-vary [-- <name...>] [--seed N]` (`scripts/sounds.mjs`): a Vite dev server (no hot reload, no watching), the browser through `openBrowser`, the page's own `renderSound` imported from `/src/platform/audio.ts` on the form's page. Each sound twice: `renders/sound/<name>.wav` (and `.png` with ffmpeg), and `renders/sound/report.txt`: RMS, peak, left/right, length (to the last sample above −60 dB), whether the second render is the same. Exits non-zero on a clip, a NaN, a second render that differs, or a page error. The names: `hum-<hum>` ×10, `fire-1` to `fire-3` (a low hum), `bang`, `bang-through-rock`, `relays`, `breakout`, `blow`. About 4 s.
 
 ## Captions and the Sound switch
-`M0` · `uncommitted` · `playtest: pending` · SPEC 19.6, 19.5 row 18
+`M0` · `30d1b39` · `playtest: pending` · SPEC 19.6, 19.5 row 18
 
 - `ui/captions.ts`: `captionText(heard, edge?)` (`sound.hum.<hum>` for a hum; `sound.fire.<dose>` with the hum; `sound.<kind>`; wrapped in `sound.edge.<edge>` off screen), `captionSpot(view, screen, x, y)` (at the source, or held 14 px inside the edge it is furthest past), `makeCaptions(root)` (a layer under the papers: a held sound's caption while heard, a one-shot's 3 s, fading over the last 1 s; the loudest 6; at one spot they stack upward, loudest lowest; under level 80 written fainter). Shown with the sound on or off.
 - Text: `content/text/sound.ts`. Hums: *a low hum, a high hum, a hum in pulses, a rising hum, a falling hum, a whine, a purr, a drone, a fluttering hum, a ticking hum*; a fire *{hum}, swelling a little / swelling / swelling hard*; *a bang*, *relays clicking*, *masonry giving way*, *a heavy thud*. No caption names a principle or a modifier (tested).

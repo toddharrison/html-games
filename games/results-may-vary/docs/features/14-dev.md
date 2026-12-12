@@ -3,7 +3,7 @@
 Dev server only: none of the panel's code ships (`platform/dev.ts` installs it behind `import.meta.env.DEV`; a production build holds no panel code). Its words are the text table's (`content/text/dev.ts`, `dev.*`), which does ship, unused.
 
 ## The dev panel
-`M0 · uncommitted · playtest: pending` · SPEC 18.10, 18.6
+`M0 · 30d1b39 · playtest: pending` · SPEC 18.10, 18.6
 
 **Backquote** (a keydown whose `code` is `Backquote`, not typed into a field) shows and hides it, over the run, the form, or a scene; it is made the first time it is shown. Its root carries `data-dev-panel`; every control a `data-dev` name. A dark monospace box at the top left under the strip, a dev tool, not a thing in the lab. It drives the run only through `window.rmv` and `tools/cheats.ts`, and refreshes every 250 ms while shown.
 - **The head:** *clean: no cheats* or **DEV-TOUCHED: n cheat(s)** (`touched`); the last action's result (`status`); the day and time, tick, and commands recorded (`now`); the state hash (`hash`).
@@ -17,7 +17,7 @@ Dev server only: none of the panel's code ships (`platform/dev.ts` installs it b
 - **Gotcha:** a skip runs its ticks in one go: what they made heard is played at once on the next frame.
 
 ## The cheats and the replay file
-`M0 · uncommitted · playtest: n/a` · SPEC 18.5, 18.10
+`M0 · 30d1b39 · playtest: n/a` · SPEC 18.5, 18.10
 
 `src/tools/cheats.ts`. A cheat changes state as no command may, so it is never in the command record: `cheat(s, c, after)` applies it and keeps `{ at: tick, after: commands recorded before it, cheat }` in **`GameState.cheats`** (optional; absent on a run with none, so a clean run's state and hash are as before). That list is the mark (`devTouched(s)`); the save carries it as it carries every field, so the mark and the cheats come back with a reload, a filed copy, and a loaded run's Copy replay. A refused cheat changes nothing and leaves no mark.
 - `Cheat`: `components` (`kind` dealt here, `n` ≥ 1; a new kind is met, its page opened), `reveal` (changes nothing but the mark), `ink` (a met, uninked page inked as its dealt principle or modifier, with that one's sign, at this tick), `stat` (`body`, `stat`, `value`, within `STATS`' range; refused unchanged). **Harm goes through `hurt` and `heal`** (`sim/harm.ts`): raised, as a fall's harm, so down, death, the notebook's line (*"... fell from a height and did not survive the landing."*), and the ending follow; lowered by `heal`, so the dead stay dead (refused). Mass moves what a scale reads in the same proportion.
@@ -27,7 +27,7 @@ Dev server only: none of the panel's code ships (`platform/dev.ts` installs it b
 - Tests: `tests/cheats.test.ts` (each cheat on a fresh run and its mark; refusals leave none; a clean run unmarked; a cheated scene's replay to the same hash, a cheat moved past the next command to another; the cheats through the save; what isn't a replay).
 
 ## The save, checked in the browser
-`M0 · uncommitted · playtest: n/a` · SPEC 4.6, 4.7, 18.10
+`M0 · 30d1b39 · playtest: n/a` · SPEC 4.6, 4.7, 18.10
 
 `npm run check:save -w results-may-vary` (`scripts/check-save.mjs`): a Vite dev server on a free port (no hot reload, no watching), the browser through `openBrowser`, 1366×768. A run from the grant application as a player starts one (the reference typed, Submit, Proceed regardless, a key to land the opening), the scientist sent to the workbench and let run; **paused** (the pause saves; it waits until the slot holds that tick); Copy replay (clean); **reloaded**: the same tick and hash, the tick holding and the strip saying Paused, no form. Then through the panel: two components of a kind into the cabinet, the laws revealed, the screenshot, the applicant's harm set to 100, Copy replay (cheated); the file copy stamped **TERMINATED**, the slot and the closing copy empty, a reload opening the form. Then a second run from the form, **withdrawn** from the notebook's inside cover: **WITHDRAWN**, the save gone, the form. Exits 1 on any failed check or page error. About 20 s.
 - Output in `renders/check/`: `run.txt` (what it printed), `panel.png`, `replay-clean.json`, `replay-cheated.json`. `CHECK_SEED` sets the reference number (310577).

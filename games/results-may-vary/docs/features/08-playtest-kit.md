@@ -3,7 +3,7 @@
 Dev server only: none of it ships (`main.ts` reaches `platform/dev.ts` only behind `import.meta.env.DEV`). No words from here are shown to the player. The dev panel: [14-dev.md](14-dev.md).
 
 ## Jump-to scenes
-`early look E9`, M0 · uncommitted · `playtest: pending` · SPEC 18.10, 18.5
+`early look E9`, M0 · 30d1b39 · `playtest: pending` · SPEC 18.10, 18.5
 
 `/?scene=<name>&seed=<seed>` (with `&view=`, `&still=1` as any run): the scene's real commands played from the seed, then the run started there with its record, view, paper, and pause (`platform/dev.ts` `startScene` → `startRun`). With no seed a scene plays on its pin's seed, else on its name. **No scene writes state**: a scene's setup and record replay to its state's hash (`tests/scenes.test.ts`).
 - `tools/play.ts` `player(s)`: `issue` (recorded only if taken), `must`, `until` (gives up after two game days), and the hook as a player works it: `goUse(kind)` (a `goto` with `use`, as a click), `walk(x, y)`, `hand(cmd)` (a command of the hands, waited out), `build(core, mods)` (the fever waited out, the device taken up), `mount()`, `trial(body, dose)` (releases and loads, sets the dial, recharges at the bench when short, waits for the firing).
@@ -17,7 +17,7 @@ Dev server only: none of it ships (`main.ts` reaches `platform/dev.ts` only behi
 - **Gotcha:** the notebook still needs Device 1 to burn out, though a device can now be set down (`putdown`, `drop`): its trials and Device 2's legible line were built on that road, and the pin keeps it.
 
 ## The scenes of M0
-`M0` · `uncommitted` · `playtest: pending` · SPEC 18.10, 7.1, 7.4, 7.7, 10.4, 11.8, 16.1, 4.6, 19.5
+`M0` · `30d1b39` · `playtest: pending` · SPEC 18.10, 7.1, 7.4, 7.7, 10.4, 11.8, 16.1, 4.6, 19.5
 
 Each reached by commands as a player's clicks and keys would; the roads *(provisional)*:
 - `hand`: a bare growth ray built and taken up, the dial turned to 2, at the workbench facing the rat rack (F would fire at a rat). The hand's tag at the foot of the screen.
@@ -32,19 +32,19 @@ Each reached by commands as a player's clicks and keys would; the roads *(provis
 - **Gotcha:** the scenes that open paused show the strip's *Paused*; Space plays on.
 
 ## Golden replays
-`M0` · `uncommitted` · `playtest: n/a` · SPEC 18.8
+`M0` · `30d1b39` · `playtest: n/a` · SPEC 18.8
 
 - **A day by held keys** (`tools/goldens.ts` `heldKeysDay`, `HELD_KEYS_SETUP`): from 06:00 on day 1 to 06:00 on day 2 on seed `held-keys` (it needs nothing of a deal): D (or A) held to the workbench and let go, `use`, a growth ray built and taken up, held keys to the hatch's ladder, W held half way up it and S back down, R, F at what is in front (a cell), at 22:00 a click on the bed, asleep to 06:00. 14 commands; `tests/golden.test.ts` replays it to `b520b467`. A hash that moves means the sim plays differently: check the change is meant, then write the new one in the test.
 - **Saved midway** (`SAVE_GOLDENS`, [12-save.md](12-save.md) The golden): `wrong`, `notebook`, and now `cells` (saved with the set ray in hand: the loaded run fires it and holds a cell), `down` (saved with the ray mounted: the loaded run breaks out, bolts, fights, harms the applicant to down), `rat` (saved with the swap ray lying in the power room: the loaded run carries the rat there and swaps into it).
 - The file runs in about a quarter of a second.
 
 ## The hearing check
-`M0` · `uncommitted` · `playtest: n/a` · SPEC 19.6
+`M0` · `30d1b39` · `playtest: n/a` · SPEC 19.6
 
 `tests/heard.test.ts`: the scenes' real states heard at the scientist's ear with their captions (`hearNoises`, `hearHeld`, `captionText`): `cells` ends on the tick the ray fired (a `fire` of the device's core's hum at the dial's dose, *"{hum}, swelling"*); `hand` (the device's hum at the ear, its pan 0); `wrong` (the breakout, *masonry giving way*); `fight` (the blow, at the applicant's body, *a heavy thud*); `ready` with a trial begun (the relays, gone when it is done). About a twentieth of a second.
 
 ## The tour
-`early look E9`, M0 · uncommitted · `playtest: n/a` · SPEC 18.10
+`early look E9`, M0 · 30d1b39 · `playtest: n/a` · SPEC 18.10
 
 `npm run tour -w results-may-vary` (`scripts/tour.mjs`): a Vite dev server on the game (no hot reload, no file watching, a port of its own), the browser through `openBrowser` (`@html-games/sound/tools`), 1366×768, shots to `renders/tour/NN-<name>.png`; exits non-zero on any page error. `TOUR_SEED` (1001 by default) is the reference number typed on the form and the seed of every scene that needs nothing of one; a pinned scene plays on its pin (the tour reads `SCENES` for which).
 - **The shots** (38 on seed 1001): `form`, `rejected` · `island-day` (the fitted view) · `room-<kind>[n]` for every room at 32 px a cell · `island-night` · `ladder` · `workbench-sheet` · `console-ready` · `result-sheet`, `result-chamber` (the sheet closed) · `wrong` · `notebook-method`, `notebook-tallies`, `notebook-inked`, `notebook-device` · `hand-tag` · `cell-changed` · `cage-tag` (`rmv.tag` on the rat weighed) · `fight` (the applicant hurt by the first blow) · `scientist-down` · `ending-hold`, `ending-sheet` (waits up to 10 s for the file copy) · `rat` · `stooped` · `dev-panel` (a keydown with `code` `Backquote`, then `[data-dev-panel]`).

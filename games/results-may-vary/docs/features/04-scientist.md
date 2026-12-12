@@ -17,7 +17,7 @@ A and D walk, W and S climb; a click walks by the shortest way over floors and l
 - **Gotcha:** a climber at rest on a ladder off any floor has `motion: 'climb'`; on a floor, `'still'`.
 
 ## The step up
-`M0` · `uncommitted` · `playtest: pending` · SPEC 7.2, 8.3 (the first playtest's finding)
+`M0` · `30d1b39` · `playtest: pending` · SPEC 7.2, 8.3 (the first playtest's finding)
 
 Every body walks up a ledge of up to its box's height less one in stride, where its box fits on top (`stepOf` in `sim/walk.ts`: the scientist 1, a rat and the natural boar 0, a boar grown 2 tall 1), by held keys, a goto, a pace, or a run; two cells or more still needs a ladder. No jumping.
 - `sim/walk.ts` `stride` (inside `walkStep` and the animals' strides): blocked by a ledge, it tries 1 to `stepOf` cells up where the box is clear and standing; else it stops flush as before. Walking off a ledge onto a floor up to `stepOf` cells lower is a step down in stride, not a fall *(provisional: the spec names only the step up; a step down keeps a click's path reversible)*. Only from a floor, never off a ladder.
@@ -27,7 +27,7 @@ Every body walks up a ledge of up to its box's height less one in stride, where 
 - **Gotcha:** a dip one cell deep is no longer a trap for the scientist: they step down into it and up out of it. Two deep still holds them (`tests/scientist.test.ts`).
 
 ## Crawling, and a person's size
-`M0` · `uncommitted` · `playtest: pending` · SPEC 8.3, 7.1
+`M0` · `30d1b39` · `playtest: pending` · SPEC 8.3, 7.1
 
 An upright body more than a cell tall goes where a gap one cell lower than it leaves room, crawling at a quarter pace (`PACE.crawl` *(tuning)*, on top of harm's), by held keys, a goto, and a step. The scientist (2 tall) crawls a 1-row gap. A scientist grown to 3 tall (105 kg) crawls the base's 2-row rooms. Two or more cells too tall for where it is, it doesn't fit and stays there.
 - `sim/walk.ts`: an upright body's collision box is one row lower than its height (`extent(b).low`); `crawling` is its whole height not fitting where it is. `walkPace(s, b)` is a quarter while crawling. **`Body.crawl`** is set for every body by `tickPosture`, the last system in the tick (`sim/step.ts`, after the hook): true exactly when the body is upright, more than one cell tall, and its whole box where it stands (at its size now) overlaps a solid cell, a stuck door, or the grid's side; false otherwise, and false when made. Moving or not, so it stays true while the body stands working at a station; a change between ticks (a command) shows at the end of the next tick.
@@ -63,7 +63,7 @@ A body with `place` `pen` or `chamber` paces inside the room of that kind its fe
 - **Gotcha:** the camera is not remembered across reloads (a reload returns to the form). *Superseded in M0: below.* `thingAt` now takes a point, not a cell (below).
 
 ### The page in M0: the hand, the tags, the ending, the camera kept
-`M0` · `uncommitted` · `playtest: pending` · SPEC 19.3, 4.3, 4.6, 7.4, 7.7, 18.7
+`M0` · `30d1b39` · `playtest: pending` · SPEC 19.3, 4.3, 4.6, 7.4, 7.7, 18.7
 
 - **Keys:** F fires the device in hand (default aim, `fire`), G takes up what is at the feet or, with the hands full, sets it down (`take` / `drop`), R turns the dial (`dial`). Each has a click: the hand's tag's dial and Set down, and the pointer below.
 - **What a click does**, first match wins: a station's fixture (as before); then the hand, by `render/overlay.ts` `pointing(s, x, y)`: on the driven body, fire at self with a device in hand, set down a body in hand, or take up a device at the feet; a floor device in reach (the feet's cell or the one in front), take it up, or with a device in hand swap (`exchange`); a body that can be taken (as `sim/hook/hand.ts` would) with empty hands, take it; the rat rack in reach with empty hands, take its lowest-numbered rat; with a device in hand, a body, a door, a bulkhead, a hatch, rock, or the sea within the ray's reach (`HOOK.rayReach`, from the hand's cell), fire at it (`fire` with `at`); then a cage (the rack, the pen, the chamber's subject) pins its tag; else walk, as before. Open air and a room's floor are walked to, never fired at (F fires there).

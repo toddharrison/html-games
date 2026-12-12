@@ -3,7 +3,7 @@
 The run's one slot and its file (SPEC 4.7, 18.7). This entry is the save itself and its API, and (last) the page's side: loading at the start, autosaving, the ending deleting it, export and import from things in the world.
 
 ## The envelope and what is left out
-`M0` · `uncommitted` · `playtest: pending` · SPEC 18.7, 18.12
+`M0` · `30d1b39` · `playtest: pending` · SPEC 18.7, 18.12
 
 `sim/save.ts`, pure, in `@html-games/core`'s envelope (`sealEnvelope`, `openEnvelope`: the package's FEATURES). One JSON text: `game` (`results-may-vary`), `schema` (`SCHEMA`, 1), `version` (the edition, `platform/version.ts` `VERSION`, passed in), then `state`, `record` (every `Recorded` command from tick 0), and `guesses`.
 - **Left out, because the seed rebuilds it:** `state.world.cells` (only the cells that differ from `madeCells(seed)` are kept, as `world.changed`: index, kind, index, kind, ... in index order), `state.world.site`, and `state.laws.cores` and `mods`. Loading makes `newGame(state.setup)` and takes from it those three things only; everything else is the saved state's.
@@ -14,7 +14,7 @@ The run's one slot and its file (SPEC 4.7, 18.7). This entry is the save itself 
 - **Gotcha:** `run(s, record, t)` applies the commands recorded at `t` after its last step, so a state it ends on already holds them. To play on from a loaded state with a record, pass only the commands after `state.tick` (`tools/goldens.ts` does). The record in a save ends at the save's tick; `replay(setup, record, state.tick)` gives the saved state's hash.
 
 ## The API the page calls
-`M0` · `uncommitted` · `playtest: pending` · SPEC 4.7, 18.7
+`M0` · `30d1b39` · `playtest: pending` · SPEC 4.7, 18.7
 
 The store, `platform/saves.ts` (browser only): IndexedDB database `results-may-vary`, object store `saves`, one key `run`, holding the save text (the same text a file holds).
 - `saveRun(state, record, guesses): Promise<boolean>`: puts the run in the slot, over what was there (the text is written out at once, as the run stands when asked). `true` once the write has completed; `false` if the browser didn't store it (no IndexedDB, blocked, full, refused): the page then tells the player `say('save.failed')`. Never throws.
@@ -43,13 +43,13 @@ The store, `platform/saves.ts` (browser only): IndexedDB database `results-may-v
 - **Gotcha:** `readSave` checks the envelope and the state's outline (setup, world's `changed`, laws), not every field: a hand-edited file can still load a state the sim can't play.
 
 ## The golden
-`M0` · `uncommitted` · `playtest: n/a` · SPEC 18.8
+`M0` · `30d1b39` · `playtest: n/a` · SPEC 18.8
 
 `tools/goldens.ts` `SAVE_GOLDENS` (by scene name: `wrong`, `notebook`, and M0's `cells`, `down`, `rat`), `savedMidway(g)`: the scene's setup and record replayed to its midpoint (the tick of the record's middle command: `wrong` with the ray mounted and its flaw dealt, before any trial; `notebook` with Device 1's flaw dealt and two trials written), saved to text, loaded, and played on, against the same record replayed straight through; hashes compared at the save, half way on, and the end. `tests/golden.test.ts`; `tests/save.test.ts` (round trips of a fresh run and both scenes, the broken wall's cells, a field nobody has heard of, what is left out, every refusal).
 - Both files run in about a fifth of a second together.
 
 ## The page's side
-`M0` · `uncommitted` · `playtest: pending` · SPEC 4.3, 4.6, 4.7, 18.7
+`M0` · `30d1b39` · `playtest: pending` · SPEC 4.3, 4.6, 4.7, 18.7
 
 - **At the start** (`main.ts`): `loadRun()`. A run comes back **paused**, the guesses pencilled back (`setGuesses`), the camera from `results-may-vary/view`. An empty slot shows the form; a refused one shows the form with the refusal on the registry's note (06-papers.md), and the slot is left as it is until the new run's first save overwrites it.
 - **`?seed=`** (dev server only) starts a fresh run that saves (over the slot) and never loads. **A scene never saves** (`startRun`'s `saves`, off by default).

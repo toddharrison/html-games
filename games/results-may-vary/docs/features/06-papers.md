@@ -11,20 +11,20 @@ The title screen: the academy's form on a green desk blotter, typewritten, under
 - DOM hooks: `data-paper="form"` / `"rejected"`, `data-field="applicant" | "reference"`, `data-act="submit" | "proceed" | "revise"`.
 
 ## The signature
-`M0` · `uncommitted` · `playtest: pending` · SPEC 4.4 (The signature, first playtest)
+`M0` · `30d1b39` · `playtest: pending` · SPEC 4.4 (The signature, first playtest)
 
 Written a stroke at a time, in order, as a pen would, when the form is submitted: a typed name letter by letter (each wiped on the way the pen goes, the pen lifted a little longer between words), a blank name's scrawl path by path (each drawn along its length at the pen's pace, a lift between). The pen's pace sets each stroke's time, the whole held to 1.8 s; the form goes in a quarter second after the last stroke. **Once written it stays written:** on the stamped copy, on the form returned for revision (on its line, the Submit button under it; resubmitted unchanged it isn't written again), and on the ending's file copy. Changing the name or the reference blanks the line, and the next Submit writes the new one. With `?still=1` (or reduced motion) it is complete at once.
 - `ui/papers/draw.ts` `nameSignature(name)`, `scrawlSignature(seed)`: each stroke carries `--at` and `--for` (ms) and the signature `data-ms`; drawn written, playing the pen only with the class `writing` (`ui/papers/form.css`, `rf-write`, `rf-sign`). `PEN_SPEED` 0.55 px/ms, `PEN_LIFT` 90 ms, `LETTER_MS` 80, `SIGN_MAX_MS` 1800 *(tuning)*. `ui/form.ts` `signature(setup)` (written; the file copy's too), `FormOptions.still`; `SIGNED_MS` 250, `QUICK_MS` 150.
 - **Gotcha:** a typed name's letters are inline blocks, so a script face loses its kerning between letters (the joins hold).
 
 ## The blotter: filed copies and the registry's note
-`M0` · `uncommitted` · `playtest: pending` · SPEC 18.7, 4.7
+`M0` · `30d1b39` · `playtest: pending` · SPEC 18.7, 4.7
 
 On the blotter beside the form: a manila **folder of filed copies** (*Continue from a filed copy of earlier work*, `data-act="import"`); a click picks a file (`data-field="import"`, hidden). A run in it starts paused where it was filed, its guesses pencilled back, and is saved into the slot at once. A file refused, or a saved run the page could not take up at the start (another schema, another game, not a save, a store that couldn't be read), is said plainly on the **registry's note**, a typed slip clipped to the blotter's top corner (`save.*`'s lines). `showForm`'s `note` and `onFile(file)` (main.ts reads the file; `null` back means started).
 - `ui/form.ts` (the sheets now in `.sheets`, the note and folder beside them; `head` and `signature` exported for the file copy); `ui/papers/form.css`. Text: `papers.blotter.*`.
 
 ## The ending's file copy
-`M0` · `uncommitted` · `playtest: pending` · SPEC 4.6 (until the paper and the abstract, provisional, Q65)
+`M0` · `30d1b39` · `playtest: pending` · SPEC 4.6 (until the paper and the abstract, provisional, Q65)
 
 When the run ends the clock stops at the tick it ended on (the page takes no tick after it: the strip's time is the file's), every paper and tag is put away, the save is deleted, and the camera holds on the scientist (their own body if it is the one that died, else the body they drive), centred, at 24 px a cell at least, for 3 real seconds (`HOLD_MS`, `HOLD_PPC` in `platform/app.ts` *(tuning)*). Then the application's **file copy** drops onto the screen: the form's head, the applicant and reference typed in, the signature, *File closed: Day 3, 14:20.*, *Last entry in the applicant's notebook:* and that line in the hand (or *The notebook was empty.*), and REJECTED struck through with **TERMINATED** (killed) or **WITHDRAWN** (fled) stamped over it, dated. **New application** opens a fresh form (the page reloads at its bare address). No summary, no confirmation.
 - `ui/ending.ts` `endingView(s)` (pure: `stamp`, `applicant`, `reference`, `closed`, `last`), `showEnding(root, view, setup, version, onNew)`; `ui/papers/form.css` (`.file-copy`, `.stamps`). `data-paper="ending"`, `data-act="new"`. Text: `papers.ending.*`.
@@ -51,7 +51,7 @@ The mount (**Mount Device N** from the hand, **Take it down**, fitting's work le
 `early look E8` · `2b25200` · `playtest: pending` · SPEC 11.4, 11.5, 19.1
 
 A bound book open at one spread, its pages on tabs down the fore-edge (`data-page` on the tab and on the spread) and turned at the corners. N opens it (at the page last open), `window.rmv.paper('notebook', page)` at a page: `cover`, `method`, `kind:<look id>`, `device:<n>`. `ui/papers/notebook.ts`, what it shows from `ui/papers/pages.ts` (pure, tested).
-- **The inside cover** (`M0` · `uncommitted` · `playtest: pending` · SPEC 18.7, 4.6), the first tab: on the endpaper a bookplate (*Laboratory notebook of* the applicant, the reference), then two pasted-in lines in the hand: *A fair copy of the work to date, to be filed away.* (`data-act="file"`: the save offered as a file, `results-may-vary-<seed>-day-<n>.json`, through `PaperContext.fileCopy`; then *A fair copy was filed. Day 1, 06:16.*) and *Withdraw the application.* (`data-act="withdraw"`), which asks once, *Withdraw the application, and end the work here?*, with **Withdraw** (`withdraw-yes`: the `withdraw` command) and **Carry on** (`withdraw-no`). **Paused**, the paused line shows and Withdraw is disabled (a command); filing a copy works paused. The facing leaf: the contents, each page a line that turns to it. Text: `papers.cover.*`.
+- **The inside cover** (`M0` · `30d1b39` · `playtest: pending` · SPEC 18.7, 4.6), the first tab: on the endpaper a bookplate (*Laboratory notebook of* the applicant, the reference), then two pasted-in lines in the hand: *A fair copy of the work to date, to be filed away.* (`data-act="file"`: the save offered as a file, `results-may-vary-<seed>-day-<n>.json`, through `PaperContext.fileCopy`; then *A fair copy was filed. Day 1, 06:16.*) and *Withdraw the application.* (`data-act="withdraw"`), which asks once, *Withdraw the application, and end the work here?*, with **Withdraw** (`withdraw-yes`: the `withdraw` command) and **Carry on** (`withdraw-no`). **Paused**, the paused line shows and Withdraw is disabled (a command); filing a copy works paused. The facing leaf: the contents, each page a line that turns to it. Text: `papers.cover.*`.
 - **Swapped below wits 4** (SPEC 7.7): N doesn't open it (a slip says *The notebook was opened. Its pages meant nothing.*), and an open one is put away (`canRead`, `READS_AT` 4, in `pages.ts`). Reads the driven body's wits, so the scientist's mind in a rat (wits 8) reads it.
 - **Method**, inked from the start: the ray, the dose, steps (SPEC 10.7's rules), the rule for ink; the theory: all 25 principles by group and all 10 modifiers, a box each, ticked and underlined when inked here.
 - **A kind's page**: swatch, look, hum, smell, role, held, when first handled; **Seen**: each sign with its kinds of subject and pencil strokes in gates of five (never a number); the **margin** on the right page: *pencil a guess* opens the role's list (principles for a core, modifiers for a modifier), a pick is pencilled (*Shrink?*), a click on it rubs it out; once inked, *Established*, the name in large ink and its per-step effect, a wrong guess struck through and left (and no longer changeable).
@@ -59,13 +59,13 @@ A bound book open at one spread, its pages on tabs down the fore-edge (`data-pag
 - **Guesses** are `pages.ts`'s, by reference number and kind: never in `GameState`, never read by `sim/`. They ride in the save (`guessesOf(run)` into it, `setGuesses(run, g)` from it, M0).
 
 ## The hand's tag
-`M0` · `uncommitted` · `playtest: pending` · SPEC 19.3, 7.4 (provisional, Q65)
+`M0` · `30d1b39` · `playtest: pending` · SPEC 19.3, 7.4 (provisional, Q65)
 
 A manila tag tied on with string at the foot of the screen, in the papers' look, shown while something is in hand (or a take is under way). A device: **DEVICE 2** typed, its core's swatch and look in the hand (*a pink geode*), **CHARGES** as six pips (filled for each charge), **DIAL 1 2 3** (the set one dark; a click sends `dial`), and **Set down** (`drop`). A body: its name (*RAT 2*) and Set down. While the hands work, what they do (*Turning the dial.*, *Taking aim.*) and a bar. Buttons are disabled while paused or while the hands work, and never take the keys' focus. **It is the driven body's hand:** swapped into a body with no hands (not the upright plan) the tag is put away, though the sim still keeps what was held in `scientist.hand` (`where: 'hand'`, on no body, not dropped; no command can use it, `canAct`), and it shows again once back in a body with hands. **Nothing on it says what the device does**: not its principle or modifiers, inked or not (tested).
 - `ui/handTag.ts` `handTag(s)` (pure: `device` with `n`, `core`, `look`, `pips`, `dial`, `job`; `body` with `name`; `empty` with `job`; or null), `makeHandTag(root, send)`; styles in `ui/page.css`. `data-tag="hand"`, `data-act="dial"` (`data-dial`), `data-act="drop"`. Text: `papers.hand.*`.
 
 ## Cage tags
-`M0` · `uncommitted` · `playtest: pending` · SPEC 8.1, 8.5, 19.4, 19.5 row 5
+`M0` · `30d1b39` · `playtest: pending` · SPEC 8.1, 8.5, 19.4, 19.5 row 5
 
 A manila tag of the same family hung beside its cage, its string to the cage's side (left of the cage if there is no room on the right): the **rat rack** (an entry for each rat in it), the **pen** (its animal), and the **test chamber's subject**. Shown while the pointer is over the cage (the rack, a body in the pen or the pen itself, the subject; the hover name gives way to it), and pinned by a click there that does nothing else (put away by Esc or the next click on the cutaway). Each entry: the printed part typed in capitals, *RAT 1. BASE: LAB RAT. IN: DAY 1.*; then in the hand its temper and nerve in the tender's words (*Placid. Bolts.*), its harm in words (*Unhurt.* … *Dead.*), *Weighed 450 g.* once a trial weighed it, and the last three of what was seen of it (*Day 1, 08:39. Trial 1: Mass 300 g → 450 g; larger.*). A dead body's printed line is struck through and its harm reads *Dead.*
 - **What has been seen** *(provisional)*: the notebook's lines on trials it was the subject of, only the phrases about the subject itself (`hook.obs.*` but kin, `hook.eye.*`); never a flaw's line or others of its kind. **The mass**: on the chamber's scale now with a trial run on it, what the scale reads; else the last mass a chamber trial's line wrote of it; else none (a trial with no change writes no mass, so a rat tried with nothing seen shows none once released). Never a number nobody measured (tested: a growth by eye leaves no figure).
@@ -75,7 +75,7 @@ A manila tag of the same family hung beside its cage, its string to the cage's s
 - Tests: `tests/tags.test.ts` (the hand's tag, the cage tags, and what a click does with the hand).
 
 ## Slips
-`M0` · `uncommitted` · `playtest: pending` · SPEC 18.7
+`M0` · `30d1b39` · `playtest: pending` · SPEC 18.7
 
 `ui/slip.ts` `makeSlip(root)`: a typed slip dropped at the top of the cutaway for 8 s (a click puts it away), never on the strip: a save the browser refused (`save.failed`), a finished run that couldn't be cleared (`save.notCleared`), the notebook unreadable.
 

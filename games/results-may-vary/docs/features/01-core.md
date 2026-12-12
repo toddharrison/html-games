@@ -9,7 +9,7 @@
 ## The state and its seams
 `early look E2` · `2b25200` · `playtest: n/a` · SPEC 18.2–18.6, 5.1, 7.2, 8.2
 
-`M0` · `uncommitted` · `playtest: n/a` · SPEC 7.1, 7.7, 8.2, 8.8, 9.1, 16.1, 18.3: the shapes M0 is built on (the bullets marked **M0**). Shapes only: nothing in play hurts a body, makes a noise, jams a door, carries a body, or leaves a device on the floor yet, so the game plays as before.
+`M0` · `30d1b39` · `playtest: n/a` · SPEC 7.1, 7.7, 8.2, 8.8, 9.1, 16.1, 18.3: the shapes M0 is built on (the bullets marked **M0**). Shapes only: nothing in play hurts a body, makes a noise, jams a door, carries a body, or leaves a device on the floor yet, so the game plays as before.
 
 - `sim/state.ts`: `Setup` (`seed`, `applicant`), `GameState` (plain JSON), `Recorded` (`at`, `cmd`). **M0:** `noises: Noise[]` (one tick's sounds), `ending: Ending | null` (`Ending` = `{ kind: 'killed', tick }`); both empty or null in `newGame`.
 - `sim/rng.ts`: `STREAMS` (`island`, `wildlife`, `laws`, `fever`, `trials`, `grant`, `names`, `roam`, and **M0** `fights`, which nothing rolls yet), `streamsFor(seed)`.

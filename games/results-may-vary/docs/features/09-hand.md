@@ -3,7 +3,7 @@
 In the sim only: what the scientist carries, and firing a device from the hand. The trial it makes and what it does to cells and doors are the hook's ([05-hook.md](05-hook.md): The trial outside the chamber, Cells and doors). The screens for the hand (keys, the pointer, the beam drawn) come later.
 
 ## Carrying
-`M0` · `uncommitted` · `playtest: pending` · SPEC 7.4, 19.3
+`M0` · `30d1b39` · `playtest: pending` · SPEC 7.4, 19.3
 
 - `scientist.hand` holds one thing: a device (`where: 'hand'`) or one small body (`place: 'carried'`). `sim/hook/held.ts`: `driven`, `canAct`, `bodyInHand`, `carry`, `setDown`, `letGo` (reads no laws: the screens may import it).
 - **Reach:** the cell the feet are in and the one in front, on the same row. A device set down lies on the floor (`where: 'floor'`, `at` the feet's cell). A body is taken from the rat rack or the pen any time, from anywhere else only if it is asleep, held fast, down, or dead, and only if it weighs 10 kg or less (never the driven body).
@@ -12,7 +12,7 @@ In the sim only: what the scientist carries, and firing a device from the hand. 
 - At the console a body in hand is loaded as the subject with the console's own `load` (5 minutes); the console sheet shows "Load ..., from the hand". Released, it goes where any subject goes (05-hook.md, A trial: its rack only if it shares a cell, else the pen if the pen can take it, else nowhere). The workbench's `pickup` and `putdown` stay as they were, at once.
 
 ## The commands
-`M0` · `uncommitted` · `playtest: pending` · SPEC 7.4, 19.3
+`M0` · `30d1b39` · `playtest: pending` · SPEC 7.4, 19.3
 
 Each is a job of the hands held in `hook.hand` (`{ job, done, need, x, y, driven }`, `sim/hook/hand.ts`): done when its time is up, if the scientist stood still for it; **dropped, nothing done,** if they move, the body they drive changes, or they can no longer act. One at a time. Each re-checks what it needs when it finishes.
 
@@ -31,7 +31,7 @@ Each is a job of the hands held in `hook.hand` (`{ job, done, need, x, y, driven
 **Every one is also refused** while a job of the hands is under way, while the scientist can't act (asleep, the driven body down or dead, or a body with no hands: only the upright plan has them), and once the run has ended (`s.ending`).
 
 ## Firing from the hand
-`M0` · `uncommitted` · `playtest: pending` · SPEC 7.4, 10.6, 11.6
+`M0` · `30d1b39` · `playtest: pending` · SPEC 7.4, 10.6, 11.6
 
 - `sim/hook/ray.ts`. From the hand's cell (the feet's column, a row up for a body two or more cells tall), along a Bresenham line toward any cell and on past it; reach 8 cells (the larger of across and down). It stops at the first body (not the one firing, not one in hand; the lowest id where several share a cell), solid or water cell, or door jammed shut; a pointed target ends it at that cell.
 - **The aim** (`aimAt`): `'self'`; else the cell pointed at; else the nearest body in front on the scientist's floor row that the beam reaches; else the cell in front at head height.

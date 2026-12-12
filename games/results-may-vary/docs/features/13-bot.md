@@ -3,7 +3,7 @@
 Tools only, in Node: none of it ships. The bot plays as a player's clicks would and reports; its numbers are reported, not acted on (SPEC 18.9).
 
 ## Pinned seeds
-`M0 · uncommitted · playtest: n/a` · SPEC 18.10
+`M0 · 30d1b39 · playtest: n/a` · SPEC 18.10
 
 A seed that the bot, a scene, or a test needs for what its deal offers is named by a pin, never written bare.
 - `src/tools/pins.ts` `PINS`: name → the seed the last repin found, each with a line saying what it offers. `Pin` is a pin's name.
@@ -14,7 +14,7 @@ A seed that the bot, a scene, or a test needs for what its deal offers is named 
 - **Gotcha:** a rule that plays (a scene, the bot) belongs in `pinRules.ts` as well; `holds` may throw, and repin reads a throw as a failure.
 
 ## The bot
-`M0 · uncommitted · playtest: n/a` · SPEC 18.9, 11.5, 11.6, 4.6
+`M0 · 30d1b39 · playtest: n/a` · SPEC 18.9, 11.5, 11.6, 4.6
 
 `src/tools/bot.ts` `playBot(seed, { mode, policy, days })` → `BotRun`; `drive(p, o)` plays a `player` (`tools/play.ts`) to the end (exported for the laws test). Only commands, recorded by the player: `goto` (with `use` for the workbench, the console, and the bed), the sheets' commands, `dial` and `fire` from the hand. It never writes state, so `replay(setup, recorded, tick)` gives the run's hash.
 - **Learning** reads only `known` and what the screens may read ([05-hook.md](05-hook.md) "What the screens may read"); a kind's principle or modifier only once inked. **Told** is handed `laws.cores` and `laws.mods` once at the start (`handed`); it never reads `laws.flaws`, so it meets every flaw. Told uses them to: start each kind of subject at the dose its sign needs (the eye's threshold plus what the body loses, at most 3; damp 3, amplify 1); skip mend and kin (nothing to see in M0); try the applicant only where the eye can see the sign from the hand; test amplify and damp on a core the scale reads; watch only delay, fix, and fade; fire at a body only a device that stops or harms it.
@@ -27,7 +27,7 @@ A seed that the bot, a scene, or a test needs for what its deal offers is named 
 - Tests (`tests/bot.test.ts`): two days learning and told inked a principle, the same hash twice, replayed to it; a learning run with every read of `laws` from `src/tools/` counted reads none and plays the same (told reads some); pooled runs equal serial ones on two pins. About a third of a second.
 
 ## `npm run bot` and the report
-`M0 · uncommitted · playtest: n/a` · SPEC 18.9
+`M0 · 30d1b39 · playtest: n/a` · SPEC 18.9
 
 `scripts/bot.ts`: every pin in `BOT_PINS` × learning, told × careful, bold, reckless (60 runs), on worker threads (`scripts/botPool.ts` `playBots`, `scripts/botWorker.ts`; the cores, at most 8). `--days D`, `--threads 1` (serial, in-process), `--check` (pooled, then serial; fails unless every run's hash and record and the report are identical). Writes `renders/bot/report.txt` (`src/tools/botReport.ts` `botReport`): per seed, each policy's learning and told runs one above the other (inked, day, trials by subject; rats spent; gone wrong; the ending); in sum, a learning column and a told column per policy and for all; by kind, the runs that inked it of those whose cabinet held it.
 - About 0.6 s pooled, 2 s serial, here.

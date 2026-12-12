@@ -29,7 +29,7 @@
 - Throwaway checks: `renders/bodies/states.ts` (states by real commands, each replayed to the same hash), `shoot.mjs` (screenshots, the side-by-side, the frame time).
 
 ## The hand, cells, harm, and fights drawn
-`M0` · `uncommitted` · `playtest: pending` · SPEC 7.4, 7.7, 8.3, 10.4, 10.6, 16.1, 19.1
+`M0` · `30d1b39` · `playtest: pending` · SPEC 7.4, 7.7, 8.3, 10.4, 10.6, 16.1, 19.1
 
 Everything M0's sim does that a player must see, from the state alone (the fields [05-hook.md](05-hook.md) and [10-harm.md](10-harm.md) list as readable; never `laws`, `hook.effects`, `hook.pending`, `hook.cells`: `tests/drawn.test.ts` scans `render/` for the last three). Nothing says what a device or a component does.
 - **A device on the floor** (`where: 'floor'`, `at`; `bodies/device.ts` `drawLying`): the ray tipped onto its grip and emitter in the middle of its cell, a shadow under it.

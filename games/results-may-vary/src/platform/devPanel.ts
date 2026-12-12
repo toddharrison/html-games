@@ -6,16 +6,18 @@
 // - Copy replay (tools/cheats.ts `replayFile`, to the clipboard and the box under it: `npm run replay`), and a reset
 //   that clears the save and opens a fresh form;
 // - the cheats, each made at the tick boundary after what is queued and kept in the run's list, which marks it:
-//   components of any kind dealt here into the cabinet, ink a page met, set a body's numbers (harm through `hurt` and
-//   `heal`), and reveal the laws. The reveal is the one place a screen reads the deal (SPEC 18.6), and it is here.
+//   pieces of any kind dealt here into the cabinet, ink a page met (a kind's, a pairing's, a feed's), set a body's
+//   numbers (harm through `hurt` and `heal`), and reveal the laws: each core and modifier, each core kind's energies
+//   and what each raises, the pairings of the core kinds met, and each device's flaws. The reveal is the one place a
+//   screen reads the deal (SPEC 18.6), and it is here.
 
 import { inField } from '@html-games/core/platform';
 import { say } from '../content/text/index.ts';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, timeOf } from '../sim/clock.ts';
 import { named } from '../sim/harm.ts';
 import { sayPhrase } from '../sim/hook/notebook.ts';
-import type { GameState } from '../sim/state.ts';
-import { cheat, devTouched, replayFile, STATS, type Cheat, type Stat } from '../tools/cheats.ts';
+import { cheat, devTouched, lawLines, replayFile, STATS, type Cheat, type Stat } from '../tools/cheats.ts';
+import { lookWord } from '../ui/papers/pages.ts';
 import css from './devPanel.css?inline';
 import { clearRun } from './saves.ts';
 import { VERSION } from './version.ts';
@@ -52,17 +54,6 @@ const clock = (tick: number) => {
   const t = timeOf(tick);
   return { day: t.day, time: `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}` };
 };
-
-const look = (id: string) => say(`hook.look.${id}`);
-
-/** The deal, in words: what the reveal shows. */
-function lawLines(s: GameState): { head: string; lines: string[] }[] {
-  return [
-    { head: say('dev.laws.cores'), lines: s.laws.cores.map((c) => say('dev.laws.core', { look: look(c.look), principle: say(`hook.principle.${c.principle}`), hum: say(`hook.hum.${c.hum}`), smell: say(`hook.smell.${c.smell}`) })) },
-    { head: say('dev.laws.mods'), lines: s.laws.mods.map((m) => say('dev.laws.mod', { look: look(m.look), modifier: say(`hook.modifier.${m.modifier}`), smell: say(`hook.smell.${m.smell}`) })) },
-    { head: say('dev.laws.flaws'), lines: s.laws.flaws.length ? s.laws.flaws.map((f) => say('dev.laws.flaw', { n: String(f.device), flaw: say(`hook.flaw.${f.flaw}`), odds: String(f.odds) })) : [say('dev.laws.noFlaws')] },
-  ];
-}
 
 /** Listen for backquote; the panel is made the first time it is shown. */
 export function installDevPanel(): void {
@@ -236,15 +227,15 @@ function makePanel(): { root: HTMLElement; refresh(): void } {
       hashLine.textContent = say('dev.hash', { hash: r.hash() });
     }
     for (const { b, n: p } of paceButtons) b.classList.toggle('on', p === pace);
-    options(kind, [...s.laws.cores, ...s.laws.mods].map((c) => ({ value: c.look, label: look(c.look) })));
+    options(kind, [...s.laws.cores, ...s.laws.mods].map((c) => ({ value: c.look, label: lookWord(c.look) })));
     const open = s.known.kinds.filter((p) => !p.ink);
-    options(page, open.length ? open.map((p) => ({ value: p.kind, label: look(p.kind) })) : [{ value: '', label: say('dev.noPage') }]);
+    options(page, open.length ? open.map((p) => ({ value: p.kind, label: lookWord(p.kind) })) : [{ value: '', label: say('dev.noPage') }]);
     const hadBody = body.dataset.sig;
     options(body, s.bodies.map((b) => ({ value: String(b.id), label: say('dev.body', { id: String(b.id), name: sayPhrase(named(s, b)) }) })));
     if (body.dataset.sig !== hadBody) fillValue();
     const revealed = s.cheats?.some((c) => c.cheat.k === 'reveal') ?? false;
     reveal.disabled = revealed;
-    const sigLaws = revealed ? `${s.laws.flaws.length}` : '';
+    const sigLaws = revealed ? `${s.laws.flaws.length}/${s.known.kinds.length}` : '';
     if (sigLaws !== lawsSig) {
       lawsSig = sigLaws;
       laws.replaceChildren();

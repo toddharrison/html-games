@@ -13,7 +13,8 @@ import { hearHeld, hearNoises, type Heard } from '../src/sim/hearing.ts';
 import type { Noise } from '../src/sim/noise.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { captionSpot, captionText } from '../src/ui/captions.ts';
-import { IDS, LOWER, testState, UPPER } from './helpers.ts';
+import { IDS, LOWER, testState, UPPER, madeDevice } from './helpers.ts';
+import { storeKinds } from '../src/sim/hook/pieces.ts';
 
 /** Stand the scientist with their feet in cell (x, y). */
 function standAt(s: GameState, x: number, y: number): void {
@@ -23,13 +24,13 @@ function standAt(s: GameState, x: number, y: number): void {
 }
 
 /** A core kind in the cabinet. */
-const stockedCore = (s: GameState) => s.hook.stock.find((x) => isCoreLook(x.kind) && x.n > 0)!.kind;
+const stockedCore = (s: GameState) => storeKinds(s).find(isCoreLook)!;
 const humOf = (s: GameState, kind: string) => s.known.kinds.find((k) => k.kind === kind)!.hum;
 
 /** Device 1, of a stocked core, put in the scientist's hand (or somewhere else). */
 function device(s: GameState, where: 'hand' | 'bench' | 'floor' = 'hand', at: { x: number; y: number } | null = null): string {
   const core = stockedCore(s);
-  s.hook.devices.push({ n: 1, core, mods: [], charges: 6, where, at, dial: 1 });
+  madeDevice(s, { n: 1, core, mods: [], charges: 6, where, at, dial: 1 })
   if (where === 'hand') s.scientist.hand = { kind: 'device', n: 1 };
   return core;
 }
@@ -45,11 +46,11 @@ const cell = (x: number, y: number) => ({ x: x * 1000 + 500, y: y * 1000 + 500 }
 describe('the hums (SPEC 10.2, 19.6)', () => {
   it('each core kind in the cabinet hums near it, and none is heard far off', () => {
     const s = testState();
-    const cores = s.hook.stock.filter((x) => isCoreLook(x.kind) && x.n > 0);
+    const cores = storeKinds(s).filter(isCoreLook);
     expect(cores.length).toBeGreaterThan(1);
     standAt(s, 15, UPPER); // the stores, beside the cabinet
     const near = hearHeld(s).filter((h) => h.kind === 'hum');
-    expect(near.map((h) => h.hum).sort()).toEqual(cores.map((c) => humOf(s, c.kind)).sort());
+    expect(near.map((h) => h.hum).sort()).toEqual(cores.map((c) => humOf(s, c)).sort());
     for (const h of near) expect(h.level).toBeGreaterThanOrEqual(HEARING.faint);
     standAt(s, 3, UPPER); // the far end of the quarters, 11 cells off
     expect(hearHeld(s).filter((h) => h.kind === 'hum')).toEqual([]);
@@ -60,7 +61,7 @@ describe('the hums (SPEC 10.2, 19.6)', () => {
   it('modifiers are silent, and a kind used up hums no more', () => {
     const s = testState();
     standAt(s, 15, UPPER);
-    for (const st of s.hook.stock) st.n = 0;
+    for (const p of s.hook.pieces) p.ruined = true;
     expect(hearHeld(s)).toEqual([]);
   });
 

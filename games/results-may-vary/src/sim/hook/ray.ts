@@ -3,11 +3,18 @@
 //
 // The line: from the cell at the hand (the feet's column, a row up for a body two or more cells tall: head height),
 // straight toward any cell, stepped cell by cell by Bresenham's rule and carried on past it the same way (a `Ray`).
-// It reaches 8 cells (counted as the larger of the steps across and down) and stops at the first body (the lowest id
-// where several share a cell; never the one firing, nor one in hand), solid cell, water cell, or door jammed shut; a
-// pointed target ends it at that cell. A door is struck where the beam stops at a jammed one, or where it ends at a
-// pointed cell a door stands in. The aim (`aimAt`): the cell pointed at; else the nearest body in front on the
-// scientist's floor that the beam reaches; else the cell in front at head height.
+// A barrel's beam reaches 8 cells, and 2 more for each fed inlet that raises the reach (counted as the larger of the
+// steps across and down; sim/hook/trial.ts), and stops at the first body (the lowest id where several share a cell;
+// never the one firing, nor one in hand), solid cell, water cell, or door jammed shut; a pointed target ends it at
+// that cell. A door is struck where the beam stops at a jammed one, or where it ends at a pointed cell a door stands
+// in. The aim (`aimAt`): the cell pointed at, which may be as far as a use is seen (12 cells: the beam goes toward
+// it and stops where its reach ends, so what a device reaches is found by trying); else the nearest body in front
+// on the scientist's floor within a ray's 8 cells; else the cell in front at head height.
+//
+// A dish's field (SPEC 10.6): every body, cell, and door within 2 cells of it, counted along rows and columns (and 1
+// more for each fed inlet that raises the reach), through walls; never the dish's own cell. Each cell in the field
+// is struck once, as a beam from the dish would strike it at one step, so nothing past the field changes; the steps
+// that landed are only how long a passing change holds.
 //
 // On the base (k steps; cells read nothing, SPEC 10.7):
 //   growth  the struck cell's stuff fills open cells back along the line toward the hand, one a step;
@@ -37,7 +44,6 @@ import { driven } from './held.ts';
 import type { Aim, CellEffect, Landing, Phrase, Ray } from './types.ts';
 
 const DOOR_KINDS: readonly string[] = ['door', 'bulkhead', 'hatch'];
-
 
 /** The cell `i` steps along a ray (0 is where it starts). */
 export function rayCell(r: Ray, i: number): { x: number; y: number } {
@@ -70,6 +76,26 @@ export function covers(b: Body, x: number, y: number): boolean {
   const c0 = Math.floor((b.x - box.w * 500) / 1000);
   const c1 = Math.floor((b.x + box.w * 500 - 1) / 1000);
   return x >= c0 && x <= c1 && y <= row && y > row - box.h;
+}
+
+/** How many cells a body is from cell (x, y), counted along rows and columns to the nearest cell its box covers. */
+export function cellsFrom(b: Body, x: number, y: number): number {
+  const box = boxOf(b.species, b.mass);
+  const row = Math.floor((b.y - 1) / 1000);
+  const c0 = box.shares ? Math.floor(b.x / 1000) : Math.floor((b.x - box.w * 500) / 1000);
+  const c1 = box.shares ? c0 : Math.floor((b.x + box.w * 500 - 1) / 1000);
+  const top = box.shares ? row : row - box.h + 1;
+  return Math.max(0, c0 - x, x - c1) + Math.max(0, top - y, y - row);
+}
+
+/** The cells of a dish's field but its own, in the grid: rows from the top, each from the west. */
+function fieldCells(s: GameState, f: { x: number; y: number; reach: number }): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (let dy = -f.reach; dy <= f.reach; dy++) {
+    const across = f.reach - Math.abs(dy);
+    for (let dx = -across; dx <= across; dx++) if ((dx !== 0 || dy !== 0) && inGrid(s.world, f.x + dx, f.y + dy)) out.push({ x: f.x + dx, y: f.y + dy });
+  }
+  return out;
 }
 
 /** The lowest-id body standing in a cell, but these and any in hand; null if none. */
@@ -124,7 +150,7 @@ export function aimAt(s: GameState, at: { x: number; y: number } | 'self' | unde
     if (!Number.isInteger(at.x) || !Number.isInteger(at.y) || !inGrid(s.world, at.x, at.y)) return null;
     const ray = { x: o.x, y: o.y, dx: at.x - o.x, dy: at.y - o.y };
     const len = Math.max(Math.abs(ray.dx), Math.abs(ray.dy));
-    return len === 0 || len > HOOK.rayReach ? null : { ray, len };
+    return len === 0 || len > HOOK.seeReach ? null : { ray, len };
   }
   const me = driven(s);
   const feet = feetCell(me);
@@ -202,38 +228,27 @@ const DOOR_EFFECT: Partial<Record<string, { stuck: boolean; key: string }>> = {
   mend: { stuck: false, key: 'hook.door.mended' },
 };
 
-/**
- * A landing on the base (see the header): the cells or the door change, a passing change is kept to undo, and what
- * was seen of it is returned as phrases of the line ("nothing was seen to change" if nothing did).
- */
-export function landCells(s: GameState, l: Landing): Phrase[] {
-  const { ray, hit, door } = l.cells!;
-  const p = l.principle;
+/** A door struck: it jams or comes free, a passing change kept to undo. What was seen of it, or null if nothing changed. */
+function strikeDoor(s: GameState, l: Landing, f: Fixture, until: number): Phrase | null {
+  const eff = DOOR_EFFECT[l.principle];
+  if (!eff || !!f.stuck === eff.stuck) return null;
+  if (!l.lasting) s.hook.cells.push({ trial: l.trial, until, cells: [], door: { id: f.id, stuck: !!f.stuck } });
+  if (eff.stuck) f.stuck = true;
+  else delete f.stuck;
+  s.hook.changed.push({ x: f.x, y: f.y + f.h - 1, tick: s.tick });
+  return { key: eff.key, slots: { door: { key: `hook.door.${f.kind}` } } };
+}
+
+/** A cell struck, `hit` steps along a ray: what the principle changes there and along the line at `k` steps (see the header), logged. */
+function strike(s: GameState, l: Landing, ray: Ray, hit: number, log: CellEffect['cells']): void {
   const k = l.steps;
-  const def = PRINCIPLES[p];
-  const passing = !l.lasting;
-  const until = s.tick + (def.lasting ? HOOK.fadeStepTicks : def.stepTicks) * k;
-  const none: Phrase[] = [{ key: 'hook.cells.none' }];
-  if (k <= 0 || !def.built) return none;
-
-  if (door !== null) {
-    const f = s.fixtures.find((x) => x.id === door);
-    const eff = DOOR_EFFECT[p];
-    if (!f || !eff || !!f.stuck === eff.stuck) return none;
-    if (passing) s.hook.cells.push({ trial: l.trial, until, cells: [], door: { id: f.id, stuck: !!f.stuck } });
-    if (eff.stuck) f.stuck = true;
-    else delete f.stuck;
-    s.hook.changed.push({ x: f.x, y: f.y + f.h - 1, tick: s.tick });
-    return [{ key: eff.key, slots: { door: { key: `hook.door.${f.kind}` } } }];
-  }
-
   const at = rayCell(ray, hit);
   const kind = kindAt(s.world, at.x, at.y);
-  const log: CellEffect['cells'] = [];
-  switch (p) {
+  const from = log.length;
+  switch (l.principle) {
     case 'growth':
       if (!solidKind(kind)) break;
-      for (let i = hit - 1; i >= 1 && log.length < k; i--) {
+      for (let i = hit - 1; i >= 1 && log.length - from < k; i--) {
         const c = rayCell(ray, i);
         if (kindAt(s.world, c.x, c.y) !== CELL.air || !free(s, c.x, c.y)) break;
         change(s, c.x, c.y, kind, log);
@@ -245,7 +260,7 @@ export function landCells(s: GameState, l: Landing): Phrase[] {
         const c = rayCell(ray, i);
         const was = kindAt(s.world, c.x, c.y);
         if (!solidKind(was) || !free(s, c.x, c.y)) break;
-        const now = p === 'shrink' ? CELL.air : CELL.rubble;
+        const now = l.principle === 'shrink' ? CELL.air : CELL.rubble;
         if (was !== now) change(s, c.x, c.y, now, log);
       }
       break;
@@ -265,9 +280,46 @@ export function landCells(s: GameState, l: Landing): Phrase[] {
     default:
       break;
   }
-  if (log.length === 0) return none;
-  if (passing) s.hook.cells.push({ trial: l.trial, until, cells: log, door: null });
-  return [{ key: `hook.cells.${p}`, slots: { kind: stuff(kind), n: log.length } }];
+}
+
+/**
+ * A landing on the base (see the header): the cell or the door a beam struck, or every cell and door in a dish's
+ * field. They change, a passing change is kept to undo, and what was seen of it is returned as phrases of the line
+ * ("nothing was seen to change" if nothing did).
+ */
+export function landCells(s: GameState, l: Landing): Phrase[] {
+  const def = PRINCIPLES[l.principle];
+  const until = s.tick + ((def.lasting ? HOOK.fadeStepTicks : def.stepTicks) + (l.hold ?? 0)) * l.steps;
+  const none: Phrase[] = [{ key: 'hook.cells.none' }];
+  if (l.steps <= 0 || !def.built) return none;
+  const log: CellEffect['cells'] = [];
+  const phrases: Phrase[] = [];
+  if (l.field) {
+    const doors: Fixture[] = [];
+    for (const c of fieldCells(s, l.field)) {
+      const door = doorIn(s, c.x, c.y);
+      if (door && !doors.includes(door)) doors.push(door);
+      if (!door) strike(s, { ...l, steps: 1 }, { x: l.field.x, y: l.field.y, dx: c.x - l.field.x, dy: c.y - l.field.y }, Math.max(Math.abs(c.x - l.field.x), Math.abs(c.y - l.field.y)), log);
+    }
+    if (log.length > 0) phrases.push({ key: `hook.field.${l.principle}`, slots: { n: log.length } });
+    for (const door of doors) {
+      const seen = strikeDoor(s, l, door, until);
+      if (seen) phrases.push(seen);
+    }
+  } else if (l.cells) {
+    if (l.cells.door !== null) {
+      const door = s.fixtures.find((x) => x.id === l.cells!.door);
+      const seen = door && strikeDoor(s, l, door, until);
+      if (seen) phrases.push(seen);
+    } else {
+      const at = rayCell(l.cells.ray, l.cells.hit);
+      const kind = kindAt(s.world, at.x, at.y);
+      strike(s, l, l.cells.ray, l.cells.hit, log);
+      if (log.length > 0) phrases.push({ key: `hook.cells.${l.principle}`, slots: { kind: stuff(kind), n: log.length } });
+    }
+  }
+  if (log.length > 0 && !l.lasting) s.hook.cells.push({ trial: l.trial, until, cells: log, door: null });
+  return phrases.length > 0 ? phrases : none;
 }
 
 /** Passing changes to the base come to their end: cells go back (never into a body), doors as they were. */

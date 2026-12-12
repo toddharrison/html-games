@@ -1,5 +1,6 @@
 // The bot (SPEC 18.9): it plays through commands only, so a run replays from its seed and record to the same state;
-// the learning bot never reads the laws; and runs on worker threads are the runs a serial loop gives. A few short
+// it builds through the bench's build command (two cores, feeds, pairings); the learning bot never reads the laws;
+// and runs on worker threads are the runs a serial loop gives. A few short
 // runs on pinned seeds; the long ones are `npm run bot`.
 
 import { describe, expect, it } from 'vitest';
@@ -23,6 +24,14 @@ describe('the bot', () => {
       expect(hashState(replay({ seed, applicant: '' }, r.recorded, r.tick))).toBe(r.hash);
     }, 2000);
   }
+
+  it('builds through the bench by the build command: learning, bold, in four days, a device of two cores, and a feed and a pairing inked', () => {
+    const r = playBot(PINS.temperCore, { mode: 'learning', policy: 'bold', days: 4 });
+    expect(r.recorded.filter((x) => x.cmd.c === 'build')).toHaveLength(r.built.length);
+    expect(r.built.some((b) => b.cores === 2)).toBe(true);
+    expect(r.inked.some((i) => i.role === 'feed')).toBe(true);
+    expect(r.inked.some((i) => i.role === 'pairing')).toBe(true);
+  }, 2000);
 
   it('reads the laws from tools/ only when told, and plays the same with them watched', () => {
     /** Run the bot with every read of `laws` from a file in src/tools/ counted. */

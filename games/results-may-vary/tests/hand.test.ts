@@ -6,33 +6,26 @@
 import { cloneRng, makeRng } from '@html-games/core';
 import { describe, expect, it } from 'vitest';
 import { HOOK } from '../src/content/hook.ts';
-import { CORE_LOOKS, CORE_SMELLS, HUMS, MOD_LOOKS, MOD_SMELLS } from '../src/content/looks.ts';
-import type { ModifierId } from '../src/content/modifiers.ts';
-import { PRINCIPLES, type PrincipleId } from '../src/content/principles.ts';
+import type { PrincipleId } from '../src/content/principles.ts';
 import { applyCommand, type Command } from '../src/sim/commands.ts';
 import { land, rollSpread } from '../src/sim/hook/effect.ts';
-import { meet, tickHook } from '../src/sim/hook/index.ts';
+import { tickHook } from '../src/sim/hook/index.ts';
 import { pageOf, sayLine } from '../src/sim/hook/notebook.ts';
-import { emptyHook, emptyKnown } from '../src/sim/hook/types.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { hashState } from '../src/sim/step.ts';
 import { fixtureBy } from '../src/sim/world.ts';
-import { IDS, LOWER, testState } from './helpers.ts';
+import { IDS, LOWER, testState, madeDevice, handDeal } from './helpers.ts';
 
 const F = IDS.fixture;
 
-function deal(s: GameState, cores: PrincipleId[], mods: ModifierId[] = []): void {
-  s.laws = {
-    cores: cores.map((principle, i) => ({ look: CORE_LOOKS[i]!.id, principle, hum: HUMS[i]!, smell: CORE_SMELLS[PRINCIPLES[principle].group][0]! })),
-    mods: mods.map((modifier, i) => ({ look: MOD_LOOKS[i]!.id, modifier, smell: MOD_SMELLS[i]! })),
-    flaws: [],
-  };
-  s.hook = emptyHook();
-  s.known = emptyKnown();
-  s.hook.parts = HOOK.startParts;
-  s.hook.stock = [...s.laws.cores.map((c) => c.look), ...s.laws.mods.map((m) => m.look)].map((kind) => ({ kind, n: 2 }));
-  for (const st of s.hook.stock) meet(s, st.kind);
-}
+/**
+ * `handDeal`, with the plain ray's one fed inlet (galvanic current) raising the reach: nothing these tests look at
+ * shows it, so their numbers are the core's and its modifiers' own. What a feed does is tests/effect.test.ts's.
+ */
+const deal: typeof handDeal = (s, cores, mods) => {
+  handDeal(s, cores, mods);
+  for (const f of s.laws.feeds) if (f.energy === 'galvanic') f.raises = 'reach';
+};
 
 const core = (s: GameState, p: PrincipleId) => s.laws.cores.find((c) => c.principle === p)!.look;
 
@@ -57,7 +50,7 @@ function spreadNext(s: GameState, want = 0): void {
 /** Device n of this core (and modifiers) in the scientist's hand, its flaw never showing. */
 function holding(s: GameState, coreKind: string, mods: string[] = []): number {
   const n = s.hook.devices.length + 1;
-  s.hook.devices.push({ n, core: coreKind, mods, charges: HOOK.charges, where: 'hand', at: null, dial: 1 });
+  madeDevice(s, { n, core: coreKind, mods, charges: HOOK.charges, where: 'hand', at: null, dial: 1 })
   s.known.devices.push({ n, parts: [coreKind, ...mods], trials: [], flaws: [] });
   s.laws.flaws.push({ device: n, flaw: 'misfire', odds: 1_000_000_000 });
   s.scientist.hand = { kind: 'device', n };
@@ -195,9 +188,11 @@ describe('firing from the hand (SPEC 7.4, 10.6)', () => {
     expect(pageOf(s.known, core(s, 'lighten'))!.tallies).toEqual([{ sign: null, species: 'rat', n: 1 }]);
   });
 
-  it('the beam stops at the first body on its line, at rock, and reaches no more than 8 cells', () => {
+  it('the beam stops at the first body on its line, at rock, and 8 cells along; a cell may be pointed at as far as a use is seen', () => {
     const s = testState();
-    deal(s, ['growth']);
+    // The fed inlet here holds a passing effect longer, which growth never shows: the reach is a ray's own 8.
+    handDeal(s, ['growth']);
+    for (const f of s.laws.feeds) if (f.energy === 'galvanic') f.raises = 'holds';
     stand(s, 5);
     holding(s, core(s, 'growth'));
     put(s, IDS.rats[0]!, 8);
@@ -205,12 +200,15 @@ describe('firing from the hand (SPEC 7.4, 10.6)', () => {
     // Pointed at the farther rat: the nearer one on the line takes it (the line from the hand comes down to the
     // floor's row at the eighth column).
     expect(fire(s, { x: 9, y: LOWER })).toContain('Rat 1.');
-    // 9 cells off: out of reach.
-    refused(s, { c: 'fire', at: { x: 14, y: LOWER - 1 } });
+    // Pointed 11 cells off, past the rats' heads: the beam goes toward it and stops where its reach ends, 8 along.
+    expect(fire(s, { x: 16, y: LOWER - 1 })).toBe('Trial 2. Device 1, dose 1, from the hand, at the open air. Nothing was seen to change.');
+    expect(s.hook.beam!.to).toEqual({ x: 13, y: LOWER - 1 });
+    // 13 cells off: farther than a use is seen.
+    refused(s, { c: 'fire', at: { x: 18, y: LOWER - 1 } });
     refused(s, { c: 'fire', at: { x: 5, y: LOWER - 1 } }); // the hand's own cell
     // Pointed past the level's west wall: the beam stops at the rock, which grows a cell back toward the hand.
     stand(s, 5, -1);
-    expect(fire(s, { x: 0, y: LOWER - 1 })).toBe('Trial 2. Device 1, dose 1, from the hand, at the basalt. The basalt grew out into the open. Cells filled: 1.');
+    expect(fire(s, { x: 0, y: LOWER - 1 })).toBe('Trial 3. Device 1, dose 1, from the hand, at the basalt. The basalt grew out into the open. Cells filled: 1.');
     expect(s.hook.beam!.to).toEqual({ x: 1, y: LOWER - 1 });
   });
 
@@ -272,7 +270,7 @@ describe('firing from the hand (SPEC 7.4, 10.6)', () => {
     holding(s, core(s, 'shrink'));
     expect(fire(s, { x: 1, y: LOWER - 1 }, 1)).toBe('Trial 1. Device 1, dose 1, from the hand, at the basalt. The basalt was taken away, leaving no spoil. Cells opened: 2.');
     expect(pageOf(s.known, core(s, 'shrink'))!.tallies).toEqual([]);
-    expect(s.hook.trials[0]).toMatchObject({ subject: null, species: null, lone: null });
+    expect(s.hook.trials[0]).toMatchObject({ subject: null, species: null, shots: [{ subject: null, lone: null }] });
   });
 
   it('what lands later is written if the scientist sees it, within 12 cells on a clear line', () => {

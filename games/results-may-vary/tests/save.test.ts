@@ -13,7 +13,7 @@ import { hashState, replay } from '../src/sim/step.ts';
 import { playScene } from '../src/tools/scenes.ts';
 
 const VERSION = 'v0.1.0 test';
-const GUESSES: Guesses = { 'brass-coil': 'growth', 'blue-lens': 'invert' };
+const GUESSES: Guesses = { 'brass-coil': 'growth', 'blue-lens': 'damp' };
 
 function roundTrip(s: GameState, record: readonly Recorded[] = [], guesses: Guesses = {}): Loaded & { ok: true } {
   const loaded = readSave(writeSave(s, record, guesses, VERSION));
@@ -51,12 +51,16 @@ describe('a run round-trips through its save', () => {
     expect(hashState(replay(r.setup, loaded.record, loaded.state.tick))).toBe(hashState(loaded.state));
   });
 
-  it('the notebook: the flaws dealt in the fever and the inked page come back', () => {
+  it('the notebook: the flaws dealt in the fever, the inked page, and the pieces built in or burned out come back', () => {
     const r = playScene('notebook');
     expect(r.state.laws.flaws.length).toBeGreaterThan(0);
     expect(r.state.known.kinds.some((k) => k.ink)).toBe(true);
+    expect(r.state.hook.pieces.some((p) => p.ruined)).toBe(true);
+    expect(r.state.hook.pieces.some((p) => p.device !== null && !p.ruined)).toBe(true);
     const loaded = roundTrip(r.state, r.recorded, GUESSES);
     expect(hashState(loaded.state)).toBe(hashState(r.state));
+    expect(loaded.state.hook.pieces).toEqual(r.state.hook.pieces);
+    expect(loaded.state.hook.devices).toEqual(r.state.hook.devices);
     expect(loaded.state.laws).toEqual(r.state.laws);
     expect(loaded.state.known).toEqual(r.state.known);
     expect(loaded.guesses).toEqual(GUESSES);
@@ -74,7 +78,7 @@ describe('a run round-trips through its save', () => {
 });
 
 describe('what the seed rebuilds is left out', () => {
-  it('no cells but those changed, no site, no dealt cores or modifiers; the flaws kept', () => {
+  it('no cells but those changed, no site, no dealt cores, modifiers, feeds, or pairings; the flaws kept', () => {
     const r = playScene('wrong');
     const text = writeSave(r.state, r.recorded, {}, VERSION);
     const env = JSON.parse(text) as Record<string, unknown> & { state: Record<string, Record<string, unknown>> };

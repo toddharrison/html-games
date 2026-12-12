@@ -1,5 +1,6 @@
 // The thing in hand (SPEC 7.4, 19.3): picking up and setting down where the scientist stands, swapping one device
-// for another where it lies, the carried device's dial, and firing the ray from the hand. Each takes real seconds
+// for another where it lies, the carried device's dial, firing its barrels from the hand, and an emitter's switch.
+// Each takes real seconds
 // at 1× (`hook.hand`): it is done when its time is up, if the scientist has stood still for it, and dropped, nothing
 // done, if they move, fall asleep, can't act, or the body they drive changes. Only one at a time.
 //
@@ -9,13 +10,19 @@
 // a cell (a rat), into the pen if the feet are in it, else onto the floor, loose. At the console a body in hand is
 // loaded as the subject (`load`, sim/hook/chamber.ts).
 //
-// Firing (SPEC 10.6, 11.6): the device in hand, at its dial's dose, with the charges for it, at the aim
-// (sim/hook/ray.ts `aimAt`), traced again as it fires. Every use from the hand is a trial (sim/hook/trial.ts).
+// Firing (SPEC 10.6, 11.6): the device in hand, if it has a barrel, at its dial's dose, with the charges for it, at
+// the aim (sim/hook/ray.ts `aimAt`), traced again as it fires: every barrel along the aimed line, and a dish, if it
+// has one, once round the holder. Every use from the hand is a trial (sim/hook/trial.ts). A device with a dish and
+// no barrel is an emitter and is not fired: it is switched (sim/hook/emitter.ts).
+//
+// The switch (SPEC 7.4): a device with a dish, in hand or lying on the floor in reach, on or off. On needs the charges
+// for its dial, and pulses at once.
 //
 // The commands: `take` ({ device } or { body } as a click on it, or neither: what is at the feet, as G), `drop` (G,
 // with something in hand), `exchange` ({ device }: the one in hand for one lying in reach), `dial` ({ n }, or
-// none: turned one on, as R), `fire` ({ at: a cell }, { at: 'self' }, or neither: as F). Every one is refused while
-// the scientist can't act (asleep, down, dead, or driving a body with no hands) or the hands are busy.
+// none: turned one on, as R), `fire` ({ at: a cell }, { at: 'self' }, or neither: as F), `switch` ({ device }, or
+// none: the one in hand if it has a dish, else one lying in reach). Every one is refused while the scientist can't
+// act (asleep, down, dead, or driving a body with no hands) or the hands are busy.
 
 import { HOOK } from '../../content/hook.ts';
 import { boxOf, feetCell, type Body } from '../body.ts';
@@ -25,10 +32,11 @@ import { deviceInHand } from '../scientist.ts';
 import type { GameState } from '../state.ts';
 import { isSolid, roomAt } from '../world.ts';
 import { deviceOf } from './bench.ts';
+import { hasBarrel, hasDish, throwSwitch } from './emitter.ts';
 import { bodyInHand, canAct, carry, driven, setDown } from './held.ts';
-import { aimAt, handCell, trace } from './ray.ts';
+import { aimAt, handCell } from './ray.ts';
 import { useDevice } from './trial.ts';
-import type { Aim, HandJob, HandWork } from './types.ts';
+import type { Aim, Device, HandJob, HandWork } from './types.ts';
 
 /** Standing on a floor: not on a ladder's rungs off it, not falling. */
 function onFloor(s: GameState): boolean {
@@ -58,6 +66,18 @@ function takeable(s: GameState, b: Body): boolean {
   if (!(b.place === 'rack' || b.place === 'pen' || (b.place === 'loose' && held))) return false;
   const c = feetCell(b);
   return inReach(s, c.x, c.y);
+}
+
+/**
+ * The device a switch reaches: the one named, or with none the one in hand if it has a dish, else the first lying in
+ * reach that has. It must have a dish, be in hand or lying on the floor in reach, and, to go on, hold the charges for
+ * its dial. Null if none does.
+ */
+function switched(s: GameState, n: number | undefined): Device | null {
+  const held = deviceOf(s, deviceInHand(s.scientist));
+  const near = (d: Device) => hasDish(d) && (d === held || lyingInReach(s, d.n));
+  const d = n === undefined ? [...(held ? [held] : []), ...s.hook.devices].find(near) : deviceOf(s, n);
+  return d && near(d) && (d.on || d.charges >= d.dial) ? d : null;
 }
 
 /** Start a job of the hands, `need` ticks long, standing as the driven body stands now. */
@@ -100,9 +120,13 @@ export function applyHand(s: GameState, cmd: Command): boolean {
       return start(s, { job: 'dial', n }, HOOK.dialTicks);
     }
     case 'fire': {
-      if (!d || d.charges < d.dial) return false;
+      if (!d || !hasBarrel(d) || d.charges < d.dial) return false;
       const aim = aimAt(s, cmd.at);
       return !!aim && start(s, { job: 'fire', aim }, HOOK.fireTicks);
+    }
+    case 'switch': {
+      const t = switched(s, cmd.device);
+      return !!t && start(s, { job: 'switch', device: t.n }, HOOK.switchTicks);
     }
     default:
       return false;
@@ -118,21 +142,15 @@ function putBody(s: GameState, b: Body): void {
   else setDown(b, roomAt(s, feet.x, feet.y)?.kind === 'pen' ? 'pen' : 'loose', feet.x * 1000 + 500, me.y);
 }
 
-/** The ray fires from the hand at its aim, traced again now. */
+/** The device in hand fires at its aim, traced again now: its barrels along the line, its dish round the hand. */
 function fire(s: GameState, aim: Aim): void {
   const d = deviceOf(s, deviceInHand(s.scientist));
   const me = driven(s);
   if (!d || d.charges < d.dial) return;
   const from = handCell(s);
-  const at = { x: me.x, y: me.y - 1000 };
-  if ('self' in aim) {
-    if (useDevice(s, d, d.dial, 'hand', { body: me }, me, at).fired) s.hook.beam = { device: d.n, from, to: from, tick: s.tick };
-    return;
-  }
-  const hit = trace(s, aim.ray, aim.len, me.id);
-  const body = hit.body === null ? null : s.bodies.find((b) => b.id === hit.body)!;
-  const used = useDevice(s, d, d.dial, 'hand', body ? { body } : { ray: aim.ray, hit }, me, at);
-  if (used.fired) s.hook.beam = { device: d.n, from, to: { x: hit.x, y: hit.y }, tick: s.tick };
+  const used = useDevice(s, d, d.dial, { from: 'hand', aim }, me, { x: me.x, y: me.y - 1000 });
+  // The beam the screens draw: the first barrel's, to where it stopped (turned on the holder, to the hand itself).
+  if (used.fired) s.hook.beam = { device: d.n, from, to: used.struck ? { x: used.struck.x, y: used.struck.y } : from, tick: s.tick };
 }
 
 /** The job's time is up: it is done, if what it needs still holds. */
@@ -180,6 +198,11 @@ function finish(s: GameState, j: HandJob): void {
     case 'fire':
       fire(s, j.aim);
       return;
+    case 'switch': {
+      const t = switched(s, j.device);
+      if (t) throwSwitch(s, t);
+      return;
+    }
   }
 }
 

@@ -3,26 +3,35 @@
 // workbench, the console, and the bed by `use`, and does everything else with the sheets' and the hand's commands.
 // It never writes state.
 //
-// Two modes. **Learning** knows what a player may: `known`, and what the screens may read (docs/features/05-hook.md);
-// a kind's principle or modifier only once its page inks. It never reads the laws (tests/bot.test.ts checks that
-// every read of them made from tools/ in a learning run is none). **Told** is handed the cores' principles and the
-// modifiers (`laws.cores`, `laws.mods`) once, at the start, and uses them to pick doses, cores, and weapons; it never
-// reads `laws.flaws`, so it still meets every flaw.
+// Two modes. **Learning** knows what a player may: `known`, what the screens may read (docs/features/05-hook.md), and
+// the pieces' fittings; a page's principle, modifier, or quality only once it inks. It never reads the laws
+// (tests/bot.test.ts checks that every read of them made from tools/ in a learning run is none). **Told** is handed
+// the deal once, at the start (`laws.cores`, `laws.mods`, `laws.feeds`, `laws.pairings`), and uses it to pick doses,
+// feeds, cores, and weapons; it never reads `laws.flaws`, so it still meets every flaw.
 //
-// The plan, the same in both: ink each core kind in the cabinet with a bare ray, in the cabinet's order, then each
-// modifier kind on a ray of an inked core. A kind is tried on the caught animal, then the rats, then (a riskier
-// trial) the applicant, until one sign has shown three times on two kinds (SPEC 11.5); a kind of subject that shows
-// nothing at a dose twice is tried a dose higher. A kind is given up after `CAP` trials or when no subject can show
-// it. Devices are swapped through the bench; one whose kinds are needed for a build is taken apart.
+// The plan, the same in both, one unknown at a time (SPEC 11.5): each core kind in the cabinet, in the cabinet's
+// order, on a ray fed one energy (told: one whose feed can show in the chamber), the kind's next energy if no subject
+// the policy allows can show its sign; then for each core kind what its feed raises, on the same ray, else its next
+// energy alone on the core, until one is inked; then each modifier kind on a ray of an inked core and its inked feed;
+// then the core kinds' other energies. Bold and reckless also build two cores before the modifiers (the first two
+// core kinds, the first driving the second, then the two joined) and an emitter, set down by the rat rack and switched
+// on. A page is tried on the caught animal, then the rats, then (a riskier trial) the applicant, until one sign has
+// shown three times on two kinds; a kind of subject that shows nothing at a dose twice is tried a dose higher. A page
+// is given up after `CAP` trials or when no subject can show it. Devices are built at the bench through the router
+// (sim/hook/router.ts `arrange`) and swapped there; one whose pieces are needed for a build is taken apart.
 //
 // Policies (SPEC 18.9) decide the riskier uses: firing from the hand at anything other than a test (here, a body
-// that goes for the applicant), a trial on the applicant, and the caught animal above dose 1. **Careful** does them
-// only with a device whose every kind is inked and which has shown no flaw in five uses; **bold** once each of its
-// kinds has shown a sign; **reckless** with anything it builds. Without one, the applicant runs up the highest ladder.
+// that goes for the applicant), a trial on the applicant, the caught animal above dose 1, and switching an emitter on
+// where it lands on the applicant too. **Careful** does them only with a device whose every page is inked and which
+// has shown no flaw in five uses, and never loads the caught animal again once it weighs twice what it did; **bold**
+// once each of its pages has shown a sign; **reckless** with anything it builds. Without one, the applicant runs up
+// the highest ladder.
 //
 // The day: to bed at 22:00 (or when badly hurt), up at 06:00; no fever begun after 20:00, nothing after 21:00. A run
 // ends when the applicant is killed, when no station has been reached for a game day (stuck), or at `days`.
 
+import type { EnergyId, QualityId } from '../content/bench.ts';
+import { isCoreLook } from '../content/looks.ts';
 import type { ModifierId } from '../content/modifiers.ts';
 import { PRINCIPLES, type PrincipleId } from '../content/principles.ts';
 import { PRINCIPLE_SIGNS } from '../content/signs.ts';
@@ -32,8 +41,11 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, timeOf } from '../sim/clock.ts';
 import { harmState, lying } from '../sim/harm.ts';
 import { deviceOf } from '../sim/hook/bench.ts';
 import { targetLoses } from '../sim/hook/effect.ts';
-import { inkedAs, pageOf } from '../sim/hook/notebook.ts';
-import type { Device, Trial } from '../sim/hook/types.ts';
+import { partsFor } from '../sim/hook/flow.ts';
+import { endParts, feedKey, inkedAs, keyOf, pageOf, pairingKey } from '../sim/hook/notebook.ts';
+import { heldCount, heldPieces, storeKinds } from '../sim/hook/pieces.ts';
+import { arrange, type Want } from '../sim/hook/router.ts';
+import type { Device, KindPage, Trial } from '../sim/hook/types.ts';
 import { foeOf, ownMind } from '../sim/minds.ts';
 import { newGame } from '../sim/newGame.ts';
 import { deviceInHand } from '../sim/scientist.ts';
@@ -48,7 +60,7 @@ export type BotPolicy = 'careful' | 'bold' | 'reckless';
 export const MODES: readonly BotMode[] = ['learning', 'told'];
 export const POLICIES: readonly BotPolicy[] = ['careful', 'bold', 'reckless'];
 /** The pins the bot plays (`npm run bot`): one deal each (tools/pinRules.ts). */
-export const BOT_PINS: readonly Pin[] = ['scaleCores', 'eyeCore', 'temperCore', 'swapCore', 'harmCore', 'mendCore', 'stillCore', 'amplify', 'invert', 'watchedMod'];
+export const BOT_PINS: readonly Pin[] = ['scaleCores', 'eyeCore', 'temperCore', 'swapCore', 'harmCore', 'mendCore', 'stillCore', 'amplify', 'damp', 'watchedMod'];
 /** The day limit `npm run bot` plays to. */
 export const BOT_DAYS = 10;
 
@@ -60,15 +72,21 @@ export interface BotOptions {
 }
 
 /** Killed (`GameState.ending`), stuck (no station reached for a game day), or still going at the day limit. */
-export type Ended = 'killed' | 'stuck' | 'going';
+type Ended = 'killed' | 'stuck' | 'going';
 
 export interface Inked {
-  /** What the page inked as: a principle or a modifier. */
+  /** What the page inked as: a principle (a core's, a pairing's), a modifier, or what a feed raises. */
   as: string;
-  role: 'core' | 'modifier';
+  role: KindPage['role'];
   day: number;
-  /** The trials that counted for the page (it was the device's one uninked kind) up to its ink, by kind of subject. */
+  /** The trials that counted for the page (it was the device's one uninked page) up to its ink, by kind of subject. */
   trials: Partial<Record<SpeciesId, number>>;
+}
+
+/** A device made in the run: what its charge comes out of, and how many cores are in it. */
+export interface Built {
+  form: 'ray' | 'emitter' | 'both';
+  cores: number;
 }
 
 export interface BotRun {
@@ -82,6 +100,8 @@ export interface BotRun {
   /** What the cabinet held at the start, by principle and modifier (read from the laws, for the report). */
   cabinet: { cores: PrincipleId[]; mods: ModifierId[] };
   inked: Inked[];
+  /** Every device made, in the order made. */
+  built: Built[];
   /** Every trial by kind of subject; a use at a cell or a door is `cell`. */
   trials: Partial<Record<SpeciesId | 'cell', number>>;
   /** Rats dead, and rats out of the rack and not dead (loose). */
@@ -90,11 +110,13 @@ export interface BotRun {
   wrong: { breakouts: number; attacked: number; kickbacks: number; swaps: number };
 }
 
-/** Trials given to one kind before it is given up: a core, a modifier. */
-const CAP = { core: 10, modifier: 8 } as const;
+/** Trials given to one page before it is given up. */
+const CAP: Readonly<Record<Goal['role'], number>> = { core: 10, pairing: 10, feed: 6, modifier: 8, emitter: 1 };
 /** Trials with no sign at one dose before a kind of subject is tried a dose higher (the applicant: one). */
 const BLANKS = 2;
-/** Steps toward a trial (walks, swaps of device, recharges) before a kind is given up as out of reach. */
+/** Careful: the caught animal is not loaded again once it weighs more than this many times what it did at the start (it is the one other kind of subject; grown more, it breaks out). */
+const GROWN = 2;
+/** Steps toward a trial (walks, swaps of device, recharges) before a page is given up as out of reach. */
 const STALLS = 30;
 const HOUR = TICKS_PER_HOUR;
 /** The kinds of subject: rats, the caught animal, the applicant. */
@@ -114,11 +136,17 @@ export function playBot(seed: string, o: BotOptions): BotRun {
 /** Thrown out of a wait when the bot must decide afresh: a body goes for it, it is swapped or down, the run is over. */
 class Interrupt extends Error {}
 
+/** What the told bot is handed: each page's principle, modifier, or quality, by page key. */
+type Deal = Record<string, PrincipleId | ModifierId | QualityId>;
+
 interface Goal {
-  kind: string;
-  role: 'core' | 'modifier';
-  /** A modifier's: the inked core kind it is tried on, once chosen. */
-  core: string | null;
+  /** The page it inks (a core's or modifier's look, a pairing's or feed's key); '' for the emitter. */
+  page: string;
+  role: KindPage['role'] | 'emitter';
+  /** The device it is tried with (a router `Want`), once chosen. */
+  spec: Want | null;
+  /** A feed's: given up once its core kind has a feed inked (the core's other energies come after the modifiers). */
+  first: boolean;
   tries: number;
   /** Attempts that came to nothing (a refusal, a walk cut short) since the last trial. */
   stalls: number;
@@ -130,6 +158,19 @@ interface Goal {
 /** A trial to run: on a body in the chamber, or on the applicant from the hand. */
 type Pick = { species: SpeciesId; body: Body | null; dose: 1 | 2 | 3 };
 
+/** What a device of this spec is, as its first end's pages: principle, modifiers, feeds (by inlet), and its ends. */
+function specSig(w: Want): string {
+  const [a, b] = w.cores;
+  const principle = b ? pairingKey(w.how!, a!.kind, b.kind) : a!.kind;
+  const feeds = w.cores.flatMap((c) => c.feeds.map((e) => feedKey(c.kind, e))).sort().join();
+  return `${principle}|${(w.mods ?? []).join()}|${feeds}|${w.dish ? 'dish' : 'barrel'}`;
+}
+function deviceSig(d: Device): string {
+  const p = endParts(d.ends[0]!);
+  const feeds = p.feeds.flatMap((f) => Array.from({ length: f.n }, () => f.key)).sort().join();
+  return `${p.principle}|${p.mods.join()}|${feeds}|${d.ends.map((e) => e.thing).join()}`;
+}
+
 /**
  * Play a run from the player's state to its end or the day limit. Exported for the test that the learning bot
  * never reads the laws; `playBot` is the way in.
@@ -137,16 +178,51 @@ type Pick = { species: SpeciesId; body: Body | null; dose: 1 | 2 | 3 };
 export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number } {
   const s = p.s;
   const limit = o.days * TICKS_PER_DAY;
-  /** Told: each kind's principle or modifier, handed over once. Learning: nothing. */
-  const deal: Record<string, PrincipleId | ModifierId> | null = o.mode === 'told' ? handed(s) : null;
-  const goals: Goal[] = s.hook.stock
-    .map((st): Goal => ({ kind: st.kind, role: pageOf(s.known, st.kind)!.role, core: null, tries: 0, stalls: 0, on: { rat: blank(), boar: blank(), human: blank() }, done: false }))
-    .sort((a, b) => (a.role === b.role ? 0 : a.role === 'core' ? -1 : 1))
+  /** Told: every page's principle, modifier, or quality, handed over once. Learning: nothing. */
+  const deal: Deal | null = o.mode === 'told' ? handed(s) : null;
+  /** The energies each kind's pieces take, in the order first met (the pieces' fittings, as the bench shows them). */
+  const energies = (kind: string): EnergyId[] => {
+    const out: EnergyId[] = [];
+    for (const x of s.hook.pieces) if (x.kind === kind) for (const f of x.fittings) if (f.dir === 'in' && f.type !== 'charge' && !out.includes(f.type)) out.push(f.type);
+    return out;
+  };
+  /** Told: can a feed's quality show in the chamber on this core (SPEC 11.3's third table)? Learning tries them all. */
+  const shows = (kind: string, e: EnergyId): boolean => {
+    if (!deal) return true;
+    const pr = deal[kind] as PrincipleId;
+    const q = deal[feedKey(kind, e)] as QualityId;
+    return q === 'amount' ? PRINCIPLE_SIGNS[pr].scale : q === 'holds' || q === 'lasts' ? !PRINCIPLES[pr].lasting : false;
+  };
+  const kinds = storeKinds(s);
+  const cores = kinds.filter((k) => pageOf(s.known, k)!.role === 'core');
+  const mods = kinds.filter((k) => pageOf(s.known, k)!.role === 'modifier');
+  /** Each core kind's energies, the one it is first built on first: told, one whose feed can show; else the first that arranges. */
+  const order: Record<string, EnergyId[]> = {};
+  for (const k of cores) {
+    const all = energies(k);
+    const first = all.find((e) => shows(k, e) && arrange(heldPieces(s), { cores: [{ kind: k, feeds: [e] }] })) ?? all.find((e) => arrange(heldPieces(s), { cores: [{ kind: k, feeds: [e] }] }));
+    order[k] = first ? [first, ...all.filter((e) => e !== first)] : all;
+  }
+  const [ca, cb] = cores;
+  const goal = (page: string, role: Goal['role'], spec: Want | null, first = false): Goal => ({ page, role, spec, first, tries: 0, stalls: 0, on: { rat: blank(), boar: blank(), human: blank() }, done: false });
+  const feedGoals = (k: string, first: boolean) => order[k]!.filter((e) => shows(k, e)).map((e) => goal(feedKey(k, e), 'feed', { cores: [{ kind: k, feeds: [e] }] }, first));
+  // Bold builds two cores and the emitter once each core kind's feed has been tried; reckless as soon as the cores are.
+  const two = o.policy === 'careful' || !ca || !cb ? [] : [goal(pairingKey('drive', ca, cb), 'pairing', null), goal(pairingKey('join', ca, cb), 'pairing', null), goal('', 'emitter', null)];
+  const goals: Goal[] = [
+    ...cores.map((k) => goal(k, 'core', { cores: [{ kind: k, feeds: [order[k]![0]!] }] })),
+    ...(o.policy === 'reckless' ? two : []),
+    ...cores.flatMap((k) => feedGoals(k, true)),
+    ...(o.policy === 'bold' ? two : []),
+    ...mods.map((k) => goal(k, 'modifier', null)),
+    ...cores.flatMap((k) => feedGoals(k, false)),
     // Told skips what can't ink in this build: mend on subjects that aren't hurt, kin (one kind near).
-    .filter((g) => !deal || (deal[g.kind] !== 'mend' && deal[g.kind] !== 'kin'));
-  for (const g of goals) if (g.role === 'core') startDoses(g);
+  ].filter((g) => !deal || (deal[g.page] !== 'mend' && deal[g.page] !== 'kin'));
+  for (const g of goals) if (g.spec) startDoses(g);
   /** Bodies a load refused: not tried again. */
   const unloadable: number[] = [];
+  /** The caught animal's mass at the start, as the scale and its tag show it. */
+  const firstMass: Record<number, number> = {};
+  for (const b of s.bodies) firstMass[b.id] = b.mass;
   let swaps = 0;
   let swapped = false;
   let blockedSince: number | null = null;
@@ -155,10 +231,12 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
   const me = () => s.bodies[s.scientist.body]!;
   const fixture = (kind: string) => s.fixtures.find((f) => f.kind === kind && f.use)!;
   const inHand = () => deviceOf(s, deviceInHand(s.scientist));
-  const held = (kind: string) => s.hook.stock.find((x) => x.kind === kind)?.n ?? 0;
   const hour = () => timeOf(s.tick).hour;
   const night = () => hour() >= 22 || hour() < 6;
-  const signed = (kind: string) => pageOf(s.known, kind)!.tallies.some((t) => t.sign !== null);
+  const inked = (key: string) => inkedAs(s.known, key) !== null;
+  const signed = (key: string) => !!pageOf(s.known, key)?.tallies.some((t) => t.sign !== null);
+  /** A core kind's feed inked, by energy, or null. */
+  const inkedFeed = (kind: string): EnergyId | null => order[kind]?.find((e) => inked(feedKey(kind, e))) ?? null;
 
   /** A body that goes for the one the applicant drives. */
   function threat(): Body | null {
@@ -216,13 +294,15 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
 
   // --- The policies ---------------------------------------------------------------------------------------------
 
-  /** May the bot make a riskier use of this device (see the header)? */
-  function mayRisk(d: Device): boolean {
-    const kinds = [d.core, ...d.mods];
+  /** May the bot make a riskier use of a device with these pages (see the header)? */
+  function mayRiskParts(parts: readonly string[], trials: number, flaws: number): boolean {
     if (o.policy === 'reckless') return true;
-    if (o.policy === 'bold') return kinds.every((k) => inkedAs(s.known, k) !== null || signed(k));
+    if (o.policy === 'bold') return parts.every((k) => inked(k) || signed(k));
+    return parts.every(inked) && trials >= 5 && flaws === 0;
+  }
+  function mayRisk(d: Device): boolean {
     const page = s.known.devices.find((x) => x.n === d.n);
-    return kinds.every((k) => inkedAs(s.known, k) !== null) && !!page && page.trials.length >= 5 && page.flaws.length === 0;
+    return !!page && mayRiskParts(page.parts, page.trials.length, page.flaws.length);
   }
 
   // --- The day ----------------------------------------------------------------------------------------------------
@@ -252,24 +332,22 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
     else pass(25);
   }
 
-  /** A device the bot will fire at a body going for it: allowed by the policy, charged; told, one that stops it. */
+  /** A device the bot will fire at a body going for it: a barrel, allowed by the policy, charged; told, one that stops it. */
   function weapon(d: Device): boolean {
-    if (!mayRisk(d) || d.charges < d.dial) return false;
+    if (!d.ends.some((e) => e.thing === 'barrel') || !mayRisk(d) || d.charges < d.dial) return false;
     if (!deal) return true;
-    const inverts = d.mods.filter((m) => deal[m] === 'invert').length;
-    const p = deal[d.core] as PrincipleId;
-    return STOPS.includes(inverts % 2 ? PRINCIPLES[p].opposite : p);
+    return STOPS.includes(deal[endParts(d.ends[0]!).principle] as PrincipleId);
   }
 
   // --- The devices ------------------------------------------------------------------------------------------------
 
   /**
-   * One step toward the ray of these kinds in the mount (the applicant at the console) or in hand: the device, once
+   * One step toward a device of this spec in the mount (the applicant at the console) or in hand: the device, once
    * it is there; null if it can't be had; 'later' after a step (the turn decides again).
    */
-  function ready(core: string, mods: string[], to: 'mount' | 'hand'): Device | null | 'later' {
+  function ready(spec: Want, to: 'mount' | 'hand'): Device | null | 'later' {
     const c = s.hook.chamber;
-    const want = ray(core, mods);
+    const want = have(spec);
     const mounted = deviceOf(s, c.device);
     const hand = inHand();
     if (want && to === 'mount' && mounted === want) return at('console') ? want : 'later';
@@ -291,30 +369,36 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
       if (at('workbench')) p.issue({ c: 'pickup', device: want.n });
       return 'later';
     }
-    return build(core, mods);
+    return build(spec);
   }
 
-  /** A device of exactly these kinds that can be used (on the bench, in hand, or mounted), or null. */
-  function ray(core: string, mods: string[]): Device | null {
-    const fits = (d: Device) => d.core === core && d.mods.length === mods.length && d.mods.every((m, i) => m === mods[i]);
-    return s.hook.devices.find((d) => (d.where === 'bench' || d.where === 'hand' || d.where === 'mount') && fits(d)) ?? null;
+  /** A device of this spec that can be used (on the bench, in hand, or mounted), or null. */
+  function have(spec: Want): Device | null {
+    const sig = specSig(spec);
+    return s.hook.devices.find((d) => (d.where === 'bench' || d.where === 'hand' || d.where === 'mount') && deviceSig(d) === sig) ?? null;
   }
 
-  /** Build a ray of these kinds, taking apart one on the bench for a kind the cabinet lacks. */
-  function build(core: string, mods: string[]): null | 'later' {
-    for (const k of [core, ...mods]) {
-      if (held(k) >= [core, ...mods].filter((x) => x === k).length) continue;
-      const old = s.hook.devices.find((d) => d.where === 'bench' && (d.core === k || d.mods.includes(k)));
+  /** The kinds a device is built of, by its pieces (a piece's id is its place in `hook.pieces` plus 1). */
+  const kindsIn = (d: Device) => d.build.placed.map((x) => s.hook.pieces[x.piece - 1]!.kind);
+
+  /** Build a device of this spec, arranged by the router, taking apart one on the bench for a kind the stores lack. */
+  function build(spec: Want): null | 'later' {
+    const need = [...spec.cores.map((c) => c.kind), ...(spec.mods ?? [])];
+    for (const k of need) {
+      if (heldCount(s, k) >= need.filter((x) => x === k).length) continue;
+      const old = s.hook.devices.find((d) => d.where === 'bench' && kindsIn(d).includes(k));
       if (!old) return null;
       if (at('workbench') && wait(() => s.hook.bench === null, 2 * HOUR) && p.issue({ c: 'dismantle', device: old.n })) workBench();
       return 'later';
     }
-    if (s.hook.parts < 4) return null;
+    if (s.hook.parts < partsFor(spec.dish ? { rays: 0, emitters: 1 } : { rays: 1, emitters: 0 })) return null;
     if (hour() >= 20) {
       idle(night);
       return 'later';
     }
-    if (at('workbench') && wait(() => s.hook.bench === null, 2 * HOUR) && p.issue({ c: 'build', core, mods })) {
+    const arranged = arrange(heldPieces(s), spec);
+    if (!arranged) return null;
+    if (at('workbench') && wait(() => s.hook.bench === null, 2 * HOUR) && p.issue({ c: 'build', build: arranged })) {
       workBench();
       const d = s.hook.devices.at(-1);
       if (d?.where === 'bench') p.issue({ c: 'pickup', device: d.n });
@@ -379,21 +463,22 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
     return s.hook.trials.length > n ? s.hook.trials.at(-1)! : 'later';
   }
 
-  /** Told: the principle whose sign the goal's trials look for (an inverted core's opposite), and its modifier. */
-  function sought(g: Goal): { pr: PrincipleId; mod: ModifierId | null } {
-    const mod = g.role === 'modifier' ? (deal![g.kind] as ModifierId) : null;
-    const core = deal![g.role === 'core' ? g.kind : g.core!] as PrincipleId;
-    return { pr: mod === 'invert' ? PRINCIPLES[core].opposite : core, mod };
+  /** Told: the principle whose sign the goal's trials look for (its device's core's or pairing's), its modifier, and its feed's quality. */
+  function sought(g: Goal): { pr: PrincipleId; mod: ModifierId | null; q: QualityId | null } {
+    const w = g.spec!;
+    const [a, b] = w.cores;
+    const pr = deal![b ? pairingKey(w.how!, a!.kind, b.kind) : a!.kind] as PrincipleId;
+    return { pr, mod: g.role === 'modifier' ? (deal![g.page] as ModifierId) : null, q: g.role === 'feed' ? (deal![g.page] as QualityId) : null };
   }
 
   /**
-   * The dose each kind of subject starts at for this goal (a modifier's once its core is chosen). Learning: a core at
-   * 2 on the rats, else 1. Told: what the sign needs to be seen on that body, at most 3.
+   * The dose each kind of subject starts at for this goal (once its device is chosen). Learning: a core or a pairing
+   * at 2 on the rats, else 1. Told: what the sign needs to be seen on that body, at most 3.
    */
   function startDoses(g: Goal): void {
     for (const sp of SUBJECTS) {
       if (!deal) {
-        g.on[sp].dose = g.role === 'core' && sp === 'rat' ? 2 : 1;
+        g.on[sp].dose = (g.role === 'core' || g.role === 'pairing') && sp === 'rat' ? 2 : 1;
         continue;
       }
       const { pr, mod } = sought(g);
@@ -405,21 +490,21 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
   /** Could a trial from the hand show the goal's sign? Told knows the eye alone reads it there; learning tries. */
   function byEye(g: Goal): boolean {
     if (!deal) return true;
-    const { pr, mod } = sought(g);
-    return mod !== 'amplify' && mod !== 'damp' && PRINCIPLE_SIGNS[pr].eye !== null;
+    const { pr, mod, q } = sought(g);
+    return mod !== 'amplify' && mod !== 'damp' && q !== 'amount' && PRINCIPLE_SIGNS[pr].eye !== null;
   }
 
   /** The next trial for a goal: the kinds that haven't shown its sign first, then more sightings. Null: none can. */
   function choose(g: Goal, d: Device): Pick | null {
-    const page = pageOf(s.known, g.kind)!;
-    const shown = (sp: SpeciesId) => page.tallies.some((t) => t.sign !== null && t.species === sp);
+    const page = pageOf(s.known, g.page);
+    const shown = (sp: SpeciesId) => !!page?.tallies.some((t) => t.sign !== null && t.species === sp);
     const risk = mayRisk(d);
     const c = s.hook.chamber;
     const kept = (b: Body) => b.place === (b.species === 'rat' ? 'rack' : 'pen') || (b.place === 'chamber' && c.subject === b.id);
     const ok = (b: Body) => kept(b) && harmState(b) !== 'dead' && !unloadable.includes(b.id);
     const tried = (b: Body) => s.hook.trials.filter((t) => t.subject === b.id).length;
     const rat = s.bodies.filter((b) => b.species === 'rat' && ok(b)).sort((a, b) => tried(a) - tried(b) || a.id - b.id)[0] ?? null;
-    const animal = s.bodies.find((b) => b.id !== 0 && b.species !== 'rat' && ok(b)) ?? null;
+    const animal = s.bodies.find((b) => b.id !== 0 && b.species !== 'rat' && ok(b) && (o.policy !== 'careful' || b.mass <= GROWN * (firstMass[b.id] ?? b.mass))) ?? null;
     const can: Record<SpeciesId, boolean> = {
       boar: !!animal && !g.on.boar.out && (g.on.boar.dose === 1 || risk),
       rat: !!rat && !g.on.rat.out,
@@ -435,40 +520,111 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
     return more ? pick(more) : null;
   }
 
-  /** One step toward the goal's ink. */
-  function pursue(g: Goal): void {
-    const page = pageOf(s.known, g.kind)!;
-    if (page.ink || g.tries >= CAP[g.role] || g.stalls > STALLS) {
-      g.done = true;
-      return;
+  /**
+   * The device a goal is tried with, chosen when it comes up; false if there is none to try, or nothing left to learn
+   * with it (the goal is done).
+   */
+  function choice(g: Goal): boolean {
+    if (g.role === 'feed') {
+      const kind = keyOf(g.page).is === 'feed' ? (keyOf(g.page) as { kind: string }).kind : '';
+      return inked(kind) && !(g.first && inkedFeed(kind));
     }
-    if (g.role === 'modifier' && !g.core) {
-      // An inked core to try it on: one the scale reads where the modifier needs it (amplify, damp), else any.
-      const cores = goals.filter((x) => x.role === 'core' && inkedAs(s.known, x.kind) !== null).map((x) => x.kind);
-      const scale = cores.filter((k) => PRINCIPLE_SIGNS[inkedAs(s.known, k) as PrincipleId].scale);
-      const m = deal?.[g.kind];
+    if (g.spec) return true;
+    if (g.role === 'pairing') {
+      // The first two core kinds; each fed its inked feed, else the energy it was first built on; a driven core fed nothing.
+      const k = keyOf(g.page) as { how: 'drive' | 'join'; a: string; b: string };
+      const [a, b] = [ca!, cb!];
+      const fa = inkedFeed(a) ?? order[a]![0]!;
+      const fb = [inkedFeed(b), ...order[b]!].find((e) => e && (e !== 'od' || fa !== 'od')) ?? null;
+      if (k.how === 'join' && !fb) return false;
+      g.spec = { cores: [{ kind: a, feeds: [fa] }, { kind: b, feeds: k.how === 'join' ? [fb!] : [] }], how: k.how };
+    } else if (g.role === 'modifier') {
+      // An inked core with a feed inked: one the scale reads where the modifier needs it (amplify, damp), else any.
+      const ready = cores.filter((k) => inked(k) && inkedFeed(k));
+      const scale = ready.filter((k) => PRINCIPLE_SIGNS[inkedAs(s.known, k) as PrincipleId].scale);
+      const m = deal?.[g.page];
       const wants = m === 'amplify' || m === 'damp' || (!deal && scale.length > 0);
-      g.core = (wants ? scale[0] : cores[0]) ?? null;
-      if (!g.core) {
-        g.done = true;
-        return;
-      }
-      startDoses(g);
+      const core = (wants ? scale[0] : ready[0]) ?? null;
+      if (!core) return false;
+      g.spec = { cores: [{ kind: core, feeds: [inkedFeed(core)!] }], mods: [g.page] };
+    } else if (g.role === 'emitter') {
+      // The first core kind inked: bold on its inked feed (every page known), reckless on an energy not yet inked.
+      const core = cores.find(inked);
+      if (!core) return false;
+      const e = o.policy === 'reckless' ? (order[core]!.find((x) => !inked(feedKey(core, x))) ?? order[core]![0]!) : inkedFeed(core);
+      if (!e) return false;
+      g.spec = { cores: [{ kind: core, feeds: [e] }], dish: true };
+      return true;
     }
-    const core = g.role === 'core' ? g.kind : g.core!;
-    const mods = g.role === 'core' ? [] : [g.kind];
-    const have = ray(core, mods);
-    const pick = have ? choose(g, have) : null;
-    if (have && !pick) {
+    startDoses(g);
+    return true;
+  }
+
+  /**
+   * The emitter: taken up, carried to the rat rack, set down beside it, and switched on, where it pulses on the rats
+   * (and on the applicant standing by it) every hour until its charges are spent. Switched on only if the policy
+   * allows a riskier use of its pages.
+   */
+  function placeEmitter(g: Goal): void {
+    const spec = g.spec!;
+    const parts = [spec.cores[0]!.kind, feedKey(spec.cores[0]!.kind, spec.cores[0]!.feeds[0]!)];
+    if (!mayRiskParts(parts, 5, 0) || g.stalls > STALLS) {
       g.done = true;
       return;
     }
-    if (have && pick && have.charges < pick.dose) {
-      recharge(have);
+    const d = ready(spec, 'hand');
+    if (d === null) {
+      g.done = true;
+      return;
+    }
+    if (d === 'later') {
       g.stalls++;
       return;
     }
-    const d = ready(core, mods, pick && !pick.body ? 'hand' : 'mount');
+    const rack = s.fixtures.find((f) => f.kind === 'ratRack')!;
+    const bench = fixture('workbench');
+    const x = rack.x + Math.sign(bench.x - rack.x);
+    const y = rack.y + rack.h - 1;
+    const feet = feetCell(me());
+    if (feet.x !== x || feet.y !== y) {
+      if (p.issue({ c: 'goto', x, y })) wait(() => s.scientist.walk === null, HOUR);
+      g.stalls++;
+      return;
+    }
+    if (p.issue({ c: 'drop' })) wait(() => s.hook.hand === null, HOUR);
+    if (p.issue({ c: 'switch', device: d.n })) wait(() => s.hook.hand === null, HOUR);
+    g.done = true;
+  }
+
+  /** One step toward the goal's ink. */
+  function pursue(g: Goal): void {
+    if ((g.page && inked(g.page)) || g.tries >= CAP[g.role] || g.stalls > STALLS || !choice(g)) {
+      g.done = true;
+      return;
+    }
+    if (g.role === 'emitter') return placeEmitter(g);
+    const spec = g.spec!;
+    const has = have(spec);
+    const pick = has ? choose(g, has) : null;
+    if (has && !pick) {
+      // No subject can show a core's sign on this feed at the doses allowed: the core on its next energy, which may
+      // give it more (a careful bot keeps the boar at dose 1, where a body principle loses a step).
+      const next = g.role === 'core' ? order[g.page]![order[g.page]!.indexOf(spec.cores[0]!.feeds[0]!) + 1] : undefined;
+      if (!next) {
+        g.done = true;
+        return;
+      }
+      g.spec = { cores: [{ kind: g.page, feeds: [next] }] };
+      g.on = { rat: blank(), boar: blank(), human: blank() };
+      startDoses(g);
+      return;
+    }
+    if (has && pick && has.charges < pick.dose) {
+      recharge(has);
+      g.stalls++;
+      return;
+    }
+    const d = ready(spec, pick && !pick.body ? 'hand' : 'mount');
     if (d === null) {
       g.done = true;
       return;
@@ -484,8 +640,11 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
     }
     g.tries++;
     g.stalls = 0;
-    // A modifier's sign may come later (delay, fix, fade): watched at the console while the subject is kept in, until bedtime.
-    if (g.role === 'modifier' && !t.signed && t.from === 'chamber' && (!deal || WATCHED.includes(deal[g.kind] as ModifierId))) {
+    // A modifier's or a feed's sign may come later (delay, fix, fade; how long it holds, whether it lasts): watched
+    // at the console while the subject is kept in, until bedtime. A feed's only if something was seen to land.
+    const seen = !s.known.lines.some((l) => l.trial === t.n && l.phrases.some((x) => x.key === 'hook.obs.none'));
+    const later = g.role === 'modifier' ? !deal || WATCHED.includes(deal[g.page] as ModifierId) : g.role === 'feed' && seen && (!deal || deal[g.page] === 'holds' || deal[g.page] === 'lasts');
+    if (later && !t.signed && t.from === 'chamber') {
       const c = s.hook.chamber;
       const con = fixture('console').id;
       wait(() => t.signed || c.subject !== t.subject || s.scientist.at !== con || night(), 4 * HOUR);
@@ -531,11 +690,13 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
   return { ended: s.ending ? 'killed' : stuck ? 'stuck' : 'going', swaps };
 }
 
-/** The told bot's deal: each core kind's principle and each modifier kind's modifier, read from the laws once. */
-function handed(s: GameState): Record<string, PrincipleId | ModifierId> {
-  const out: Record<string, PrincipleId | ModifierId> = {};
+/** The told bot's deal, read from the laws once: each core kind's principle, each modifier kind's modifier, what each energy into each core kind raises, and each pairing's principle. */
+function handed(s: GameState): Deal {
+  const out: Deal = {};
   for (const c of s.laws.cores) out[c.look] = c.principle;
   for (const m of s.laws.mods) out[m.look] = m.modifier;
+  for (const f of s.laws.feeds) out[feedKey(f.look, f.energy)] = f.raises;
+  for (const x of s.laws.pairings) out[pairingKey(x.how, x.a, x.b)] = x.principle;
   return out;
 }
 
@@ -548,9 +709,14 @@ function summarise(seed: string, o: BotOptions, p: Player, ended: Ended, swaps: 
   for (const page of s.known.kinds) {
     if (!page.ink) continue;
     const trials: Partial<Record<SpeciesId, number>> = {};
-    for (const t of s.hook.trials) if (t.lone === page.kind && t.species && t.firedAt <= page.ink.tick) trials[t.species] = (trials[t.species] ?? 0) + 1;
+    for (const t of s.hook.trials) if (t.shots.some((x) => x.lone === page.kind) && t.species && t.firedAt <= page.ink.tick) trials[t.species] = (trials[t.species] ?? 0) + 1;
     inked.push({ as: page.ink.as, role: page.role, day: timeOf(page.ink.tick).day, trials });
   }
+  const built = s.hook.devices.map((d): Built => {
+    const rays = d.ends.some((e) => e.thing === 'barrel');
+    const dish = d.ends.some((e) => e.thing === 'dish');
+    return { form: rays && dish ? 'both' : dish ? 'emitter' : 'ray', cores: d.build.placed.filter((x) => isCoreLook(s.hook.pieces[x.piece - 1]!.kind)).length };
+  });
   const trials: BotRun['trials'] = {};
   for (const t of s.hook.trials) trials[t.species ?? 'cell'] = (trials[t.species ?? 'cell'] ?? 0) + 1;
   const rats = s.bodies.filter((b) => b.species === 'rat');
@@ -564,6 +730,7 @@ function summarise(seed: string, o: BotOptions, p: Player, ended: Ended, swaps: 
     recorded: p.recorded,
     cabinet: cabinet(s),
     inked,
+    built,
     trials,
     rats: { dead: rats.filter((b) => harmState(b) === 'dead').length, lost: rats.filter((b) => b.place === 'loose' && harmState(b) !== 'dead').length },
     wrong: {

@@ -19,7 +19,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 7 | [spec/07-scientist.md](spec/07-scientist.md) | The scientist's body, moving, stations, carrying a device, meddling, sleep, harm and death | Driving the scientist |
 | 8 | [spec/08-specimens.md](spec/08-specimens.md) | What a specimen is, **the body (8.2)**, what a body can do, needs, temperament, loyalty and revolt, age, lab rats | Any body: specimens, people, the scientist |
 | 9 | [spec/09-splicing.md](spec/09-splicing.md) | The stock, samples, **the gene deal (9.3)**, the tree, stability, the bench and vats, the scientist's genes, a worked splice | Splicing, species, vats |
-| 10 | [spec/10-inventions.md](spec/10-inventions.md) | The fever, components, **the laws (10.3)**, principles, modifiers, forms, **the effect engine (10.7)**, flaws, spread | Devices |
+| 10 | [spec/10-inventions.md](spec/10-inventions.md) | The bench (10.1), components, **the laws (10.3)**, principles, modifiers, forms, **the effect engine (10.7)**, flaws, spread | Devices |
 | 11 | [spec/11-testing.md](spec/11-testing.md) | A test, instruments, signs, **the notebook (11.4)**, **established (11.5)**, trials outside, heroes as subjects, a test gone wrong | Testing, the notebook |
 | 12 | [spec/12-roster.md](spec/12-roster.md) | The chalkboard, jobs, how work is done, dig and build orders, alarms and drills, changing the plan by day, refusal | The plan, specimens at work |
 | 13 | [spec/13-world.md](spec/13-world.md) | The region, institutions, **evidence (13.3)**, the world's answer, the boat and catalogue, the trail, the paper | The mainland, attention, the paper |

@@ -43,7 +43,7 @@ export type PrincipleId = (typeof PRINCIPLE_IDS)[number];
 export interface Principle {
   id: PrincipleId;
   group: PrincipleGroup;
-  /** What invert gives (SPEC 10.4); swap is its own. */
+  /** Its opposite (SPEC 10.4); swap is its own. */
   opposite: PrincipleId;
   /** Lasting stays until undone; passing undoes itself after `stepTicks` a step. */
   lasting: boolean;

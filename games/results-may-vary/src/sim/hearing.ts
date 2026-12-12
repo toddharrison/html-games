@@ -19,6 +19,7 @@ import { FIRE, HEARING, SOUNDS, THROUGH, type Carry, type SoundKind } from '../c
 import { CELL_KINDS } from '../content/cells.ts';
 import { isCoreLook, type HumId } from '../content/looks.ts';
 import { boxOf } from './body.ts';
+import { buildKinds, storeKinds } from './hook/pieces.ts';
 import type { GameState } from './state.ts';
 import { kindAt } from './world.ts';
 
@@ -105,10 +106,10 @@ export function hearHeld(s: GameState): Heard[] {
   // The cabinet: each core kind held there (modifiers are silent).
   for (const f of s.fixtures) {
     if (f.kind !== 'cabinet') continue;
-    for (const st of s.hook.stock) if (st.n > 0 && isCoreLook(st.kind)) hum(`hum:cabinet:${f.id}:${st.kind}`, st.kind, mid(f.x, f.w), mid(f.y, f.h));
+    for (const kind of storeKinds(s)) if (isCoreLook(kind)) hum(`hum:cabinet:${f.id}:${kind}`, kind, mid(f.x, f.w), mid(f.y, f.h));
   }
   // The fever's core, on the bench while it is built.
-  if (bench && s.hook.bench?.job === 'fever') hum('hum:fever', s.hook.bench.core, mid(bench.x, bench.w), mid(bench.y, bench.h));
+  if (bench && s.hook.bench?.job === 'fever') hum('hum:fever', buildKinds(s.hook.pieces, s.hook.bench.build).core, mid(bench.x, bench.w), mid(bench.y, bench.h));
   // Each device where it lies.
   for (const d of s.hook.devices) {
     const key = `hum:device:${d.n}`;

@@ -58,6 +58,8 @@ export function applyConsole(s: GameState, cmd: Command): boolean {
       const d = deviceOf(s, deviceInHand(s.scientist));
       if (c.job || c.device !== null || !d) return false;
       d.where = 'mount';
+      // An emitter goes into the mount switched off: there it pulses by the trial.
+      d.on = false;
       s.scientist.hand = null;
       c.device = d.n;
       c.job = { job: 'mount', body: null, start: s.tick, done: 0, need: HOOK.mountTicks };
@@ -169,16 +171,19 @@ function loadIn(s: GameState, id: number): void {
   c.keptUntil = null;
 }
 
-/** The mounted device fires on the subject at the end of the trial; the console's operator is the one who used it. */
+/**
+ * The mounted device fires on the subject at the end of the trial, every end of it (a dish fills the chamber); the
+ * console's operator is the one who used it.
+ */
 function fire(s: GameState): void {
   const c = s.hook.chamber;
   const d = deviceOf(s, c.device)!;
   const subject = bodyOf(s, c.subject)!;
   const room = chamberRoom(s)!;
   const operator = s.bodies[s.scientist.body]!;
-  const used = useDevice(s, d, c.dose, 'chamber', { body: subject }, operator, { x: room.x * 1000 + room.w * 500, y: (room.y + room.h) * 1000 - 500 });
-  c.trial = used.trial.n;
+  const used = useDevice(s, d, c.dose, { from: 'chamber', subject }, operator, { x: room.x * 1000 + room.w * 500, y: (room.y + room.h) * 1000 - 500 });
+  c.trial = used.trial?.n ?? null;
   c.keptUntil = s.tick + HOOK.keepTicks;
-  const mine = used.landed.find((x) => x.body === subject.id);
-  if (mine?.massChanged) resized(s, subject, mine.massBefore, used.trial.n);
+  const mine = used.landed.filter((x) => x.body === subject.id);
+  if (mine.some((x) => x.massChanged)) resized(s, subject, mine[0]!.massBefore, c.trial);
 }

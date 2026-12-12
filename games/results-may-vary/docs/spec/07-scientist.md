@@ -41,8 +41,8 @@ One body, one job: the scientist does one thing at a time, standing at the place
 | Where | Work | Time *(tuning)* | Needs |
 |---|---|---|---|
 | Splicing bench | Reading a sample, splicing, starting a vat | As SPEC 9.6 gives | Power for the sequencer |
-| Workbench | The fever: build a ray, collar, injector, or trap (SPEC 10.1) | 2 h (30 s) | Parts and components in the stores (SPEC 6.6) |
-| Workbench | The fever: build an emitter | 3 h (45 s) | As above |
+| Workbench | Arrange a device in its case (SPEC 10.1) | None: the clock is stopped while the bench is open | Pieces in the stores (SPEC 6.6) |
+| Workbench | The fever, once the case is closed | 10 min for each piece, conduit, and fitting in it *(provisional, Q71)* | Parts (SPEC 10.6) |
 | Workbench | Take a device apart (its components come back; its parts don't) | 1 h (15 s) | |
 | Workbench | Recharge a ray, emitter, or trap; refill an injector | 1 h (15 s) | |
 | Workbench | Build an instrument for the chamber (SPEC 11.2) | 2 h (30 s) | Parts |

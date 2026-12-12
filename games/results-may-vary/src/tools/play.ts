@@ -6,7 +6,9 @@
 // the console is the sheets' commands. Nothing here writes state.
 
 import { applyCommand, type Command } from '../sim/commands.ts';
-import type { Device, Trial } from '../sim/hook/types.ts';
+import { heldPieces } from '../sim/hook/pieces.ts';
+import { rayOf } from '../sim/hook/router.ts';
+import type { Build, Device, Trial } from '../sim/hook/types.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import type { Fixture } from '../sim/world.ts';
@@ -29,8 +31,13 @@ export interface Player {
   walk(x: number, y: number): void;
   /** A command of the hands (`take`, `drop`, `exchange`, `dial`, `fire`), waited out. */
   hand(cmd: Command): void;
-  /** At the workbench, build a ray of this core and these modifiers (by kind), wait out the fever, and take it up. */
+  /**
+   * At the workbench, close a case on a ray of this core and these modifiers (by kind), arranged by the router
+   * (`rayOf`), wait out the fever, and take it up. Throws if the pieces held can't be arranged so.
+   */
   build(core: string, mods?: string[]): Device;
+  /** At the workbench, close a case on this arrangement, wait out the fever, and take the device up. */
+  make(build: Build): Device;
   /** At the console, mount the device in hand. */
   mount(): void;
   /**
@@ -83,8 +90,13 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
       p.until(() => s.hook.hand === null);
     },
     build(core, mods = []) {
+      const build = rayOf(heldPieces(s), core, mods);
+      if (!build) throw new Error(`no arrangement of a ray of ${[core, ...mods].join(', ')} from the pieces held`);
+      return p.make(build);
+    },
+    make(build) {
       p.goUse('workbench');
-      p.must({ c: 'build', core, mods });
+      p.must({ c: 'build', build });
       p.until(() => s.hook.bench === null);
       const d = s.hook.devices.at(-1)!;
       p.must({ c: 'pickup', device: d.n });

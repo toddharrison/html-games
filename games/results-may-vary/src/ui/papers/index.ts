@@ -25,6 +25,8 @@ export interface PaperContext {
   paused(): boolean;
   /** Offer the run as a file (the notebook's fair copy, SPEC 18.7): the save, as it stands now. */
   fileCopy(): void;
+  /** Open the benchtop (ui/bench/), from the workbench's paper. */
+  bench(): void;
   /** The papers' layer, over the canvas. */
   layer: HTMLElement;
 }

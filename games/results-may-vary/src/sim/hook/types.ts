@@ -1,9 +1,10 @@
-// The hook's state (SPEC 10, 11): the component stock, devices, the bench's work, the chamber and its trials
+// The hook's state (SPEC 10, 11): the pieces in the stores, devices as built, the bench's work, the chamber and its trials
 // (`HookState`); and the notebook, what was observed, the tallies, the ink (`Known`, SPEC 11.4, 18.6). The screens
 // read `known` and the hook's state, never the laws; nothing they may read says what an unknown component is (see
 // docs/features/05-hook.md: `pending` and `effects` are the sim's bookkeeping and name what landed). Pencilled
 // guesses are the UI's, never here.
 
+import type { CaseId, ConduitId, EnergyId, FittingType, OutsideId, QualityId, ShapeId, Side, Turn } from '../../content/bench.ts';
 import type { FlawId } from '../../content/flaws.ts';
 import type { HumId } from '../../content/looks.ts';
 import type { ModifierId } from '../../content/modifiers.ts';
@@ -12,30 +13,91 @@ import type { SignId } from '../../content/signs.ts';
 import type { SpeciesId } from '../../content/species.ts';
 import type { Place } from '../body.ts';
 
-/** How many of a kind of component lie in the cabinet. A kind is its look's id. */
-export interface Stock {
+/** A fitting on a piece (SPEC 10.1), in the piece's own cells at turn 0: a point gives (`out`), a notch takes (`in`). */
+export interface Fitting {
+  x: number;
+  y: number;
+  side: Side;
+  type: FittingType;
+  dir: 'in' | 'out';
+}
+
+/**
+ * A component as a piece (SPEC 10.1): its kind (its look's id), its own size and fittings, rolled as it entered the
+ * stores and never changed. In the stores while `device` is null and it is not ruined; in Device `device` while that
+ * holds it (a ruined one keeps the number of the device it burned out in). Ids from 1, never reused.
+ */
+export interface Piece {
+  id: number;
   kind: string;
+  shape: ShapeId;
+  fittings: Fitting[];
+  device: number | null;
+  ruined: boolean;
+}
+
+/**
+ * A device's whole arrangement, as the `build` command carries it (SPEC 10.1): the case, each piece placed and
+ * turned (x, y its turned cells' top left), each length of conduit laid, and each thing screwed on, by mount number.
+ */
+export interface Build {
+  case: CaseId;
+  placed: { piece: number; x: number; y: number; r: Turn }[];
+  laid: { conduit: ConduitId; x: number; y: number; r: Turn }[];
+  fitted: { mount: number; thing: OutsideId }[];
+}
+
+/** Inlets of one energy fed on one core piece. */
+export interface Feed {
+  energy: EnergyId;
   n: number;
+}
+
+/**
+ * A core's charge (sim/hook/flow.ts): the core piece and its kind, its fed inlets, the charge driving it (or null),
+ * and the modifier kinds it passes through after leaving that core, in the order met.
+ */
+export interface Charge {
+  piece: number;
+  kind: string;
+  feeds: Feed[];
+  by: Charge | null;
+  mods: string[];
+}
+
+/** An end the charge comes out of, by mount number: one charge, or two joined. */
+export interface End {
+  mount: number;
+  thing: 'barrel' | 'dish';
+  charges: Charge[];
 }
 
 /**
  * Where a device is: on the workbench, in the scientist's hand, in the chamber's mount, lying on the floor (in the
  * cell `at`), broken (burned out), or taken apart at the workbench.
  */
-export type DeviceWhere = 'bench' | 'hand' | 'mount' | 'floor' | 'broken' | 'apart';
+type DeviceWhere = 'bench' | 'hand' | 'mount' | 'floor' | 'broken' | 'apart';
 
-/** Device N (SPEC 10.1): a ray around one core, with up to two modifiers, by kind, in the order built. */
+/** Device N (SPEC 10.1): its case as built and the ends its charge comes out of. */
 export interface Device {
   /** Its number, which is also its id (as in `ScientistState.hand`); never reused. */
   n: number;
+  /** The kind of the first core piece placed: its hum and its colour. */
   core: string;
+  /** The modifier kinds in the case, in the order placed. */
   mods: string[];
+  build: Build;
+  ends: End[];
+  /** An emitter switched on. */
+  on: boolean;
   charges: number;
   where: DeviceWhere;
   /** The cell it lies in while `where` is `floor`; null anywhere else. */
   at: { x: number; y: number } | null;
   /** Its own dial, 1, 2, or 3: the dose it is used at from the hand (SPEC 7.4). The chamber has its own. */
   dial: 1 | 2 | 3;
+  /** The tick an emitter last pulsed by its switch or its clock; absent until it first does. */
+  pulsed?: number;
 }
 
 /**
@@ -43,13 +105,14 @@ export interface Device {
  * keeps whether it was broken off (a tick under way with the scientist away) and whether the scientist worked it
  * hurt or unrested: each adds a flaw to the device it makes (SPEC 10.8).
  */
-export type BenchWork =
-  | { job: 'fever'; core: string; mods: string[]; done: number; need: number; brokenOff: boolean; hurt: boolean }
+type BenchWork =
+  /** `device`: the number Device N will take. */
+  | { job: 'fever'; device: number; build: Build; ends: End[]; done: number; need: number; brokenOff: boolean; hurt: boolean }
   | { job: 'recharge'; device: number; done: number; need: number }
   | { job: 'dismantle'; device: number; done: number; need: number };
 
 /** Work at the console, progressing only on ticks the scientist is at it. */
-export interface ChamberJob {
+interface ChamberJob {
   job: 'mount' | 'load' | 'trial';
   /** The body being loaded (`load`), else null. */
   body: number | null;
@@ -59,7 +122,7 @@ export interface ChamberJob {
   need: number;
 }
 
-export interface Chamber {
+interface Chamber {
   /** The device in the mount, or null. */
   device: number | null;
   /** The subject in the chamber, or null. */
@@ -76,42 +139,69 @@ export interface Chamber {
 }
 
 /**
- * What the inked parts of a trial's device predict, worked out when it fired from the notebook alone (never the
- * laws), with its one uninked part left out. Null on a trial no page counts (none or two kinds uninked).
+ * What the inked parts of a charge predict, worked out when it was used from the notebook alone (never the laws),
+ * with its one uninked part left out.
  */
 export interface Expect {
-  /** The core's inked principle, or null when the core is the uninked part. */
-  core: PrincipleId | null;
-  /** An odd number of inked inverts. */
-  flip: boolean;
-  /** Steps the inked parts give this subject, 0 to 6, before spread (null when the core is uninked). */
+  /** The charge's inked principle (its core's, or its pairing's), or null when that page is the uninked part. */
+  principle: PrincipleId | null;
+  /** Steps the inked parts give this subject, 0 to 6, before spread (null when the principle is uninked). */
   steps: number | null;
-  /** Lasting, as the inked principle is, turned by inked fix and fade (null when the core is uninked). */
+  /** Lasting, as the inked principle is, turned by inked fix, fade, and feeds (null when the principle is uninked). */
   lasting: boolean | null;
   /** Inked delays. */
   delays: number;
   /** An inked kin. */
   kin: boolean;
+  /** Ticks a step the inked feeds that raise how long it holds add to a passing effect. */
+  hold: number;
+  /** Cells the end reaches, with the inked feeds that raise the reach. */
+  reach: number;
 }
 
 /**
- * Trial N: a use of a device the scientist saw (SPEC 11.6): the mounted device on the chamber's subject, or the one
- * in hand fired at a body, the scientist, a cell, or a door. Numbered as fired, never reused.
+ * One end's part in a trial (SPEC 10.1: each end carries the charge that reaches it): the body it is written
+ * against, and the one page it can count for there (SPEC 11.5). A barrel's subject is the body its beam struck; a
+ * dish's is the applicant if within its field, else the nearest body in it. Null: a cell or a door, or nobody in
+ * the field.
+ */
+export interface Shot {
+  /** The end, by mount number. */
+  end: number;
+  subject: number | null;
+  species: SpeciesId | null;
+  /**
+   * The page this shot counts for: its charge's principle's (a core's or a pairing's) while that is uninked; once it
+   * is inked, the charge's one modifier or feed not yet inked. Null when what was seen couldn't be laid to one page:
+   * none or two uninked, another kind of charge landing on the same subject, or (for a modifier or a feed) any other
+   * landing on it.
+   */
+  lone: string | null;
+  expect: Expect | null;
+  /** The bodies it landed on farther off than `expect` reaches: a change seen on one is the sign of a feed that raises the reach. */
+  beyond: number[];
+  /** Its page has tallied a sign from this trial (once a trial; "no effect seen" aside). */
+  signed: boolean;
+}
+
+/**
+ * Trial N: a use of a device the scientist saw (SPEC 11.6): the mounted device on the chamber's subject, the one in
+ * hand fired at a body, the scientist, a cell, or a door, or an emitter's pulse by its switch or its clock. One use
+ * is one trial, whatever came out of it: a shot for each end that fired. Numbered as fired, never reused.
  */
 export interface Trial {
   n: number;
   device: number;
-  /** In the chamber, watched from the console; or from the hand, by eye. */
-  from: 'chamber' | 'hand';
-  /** The body it was used on and its kind; null for a use on a cell or a door. */
+  /** In the chamber, watched from the console; from the hand, by eye; an emitter's pulse where it is, by eye. */
+  from: 'chamber' | 'hand' | 'pulse';
+  /** The first shot's subject and its kind: null for a use on a cell or a door, or a pulse with nobody in its field. */
   subject: number | null;
   species: SpeciesId | null;
   dose: 1 | 2 | 3;
   firedAt: number;
-  /** The device's one kind not yet inked when it fired; only that kind's page counts this trial (SPEC 11.5). */
-  lone: string | null;
-  expect: Expect | null;
-  /** Its page has tallied a sign from this trial (once a trial; "no effect seen" aside). */
+  /** Each end that fired, barrels first, then the dish, in mount order. */
+  shots: Shot[];
+  /** A page has tallied a sign from this trial. */
   signed: boolean;
 }
 
@@ -123,19 +213,28 @@ export interface Ray {
   dy: number;
 }
 
-/** A landing still to come (delay, or an echo). The sim's bookkeeping: it names what lands. */
+/** A landing: made at once, or still to come (delay, or an echo). The sim's bookkeeping: it names what lands. */
 export interface Landing {
   at: number;
-  trial: number;
-  /** The body it lands on; null when it lands on a cell or a door (`cells`). */
+  /** The trial it is of; null for a pulse nobody saw. */
+  trial: number | null;
+  /** The end it came out of, by mount number; absent on a kickback. */
+  end?: number;
+  /** The body it lands on; null when it lands on the base (`cells` or `field`). */
   body: number | null;
   principle: PrincipleId;
   steps: number;
   lasting: boolean;
   /** This landing is the echo flaw's second one. */
   echo: boolean;
+  /** Ticks a step its fed inlets add to how long a passing effect holds. */
+  hold?: number;
   /** On the base: the ray's line and the step along it of the cell hit; with `door`, the door hit there. */
   cells?: { ray: Ray; hit: number; door: number | null };
+  /** On the base round a dish: every cell and door within `reach` of (x, y), counted along rows and columns. */
+  field?: { x: number; y: number; reach: number };
+  /** Reached by kin, not struck. */
+  kin?: true;
   /** The kickback flaw's landing on the one who used it: never a sign. */
   kick?: true;
 }
@@ -169,14 +268,16 @@ export interface Undo {
 
 /** An effect in force on a body. The sim's bookkeeping, never on the body. */
 export interface Effect {
-  trial: number;
+  /** The trial and the end it landed from (sim/hook/types.ts `Landing`). */
+  trial: number | null;
+  end?: number;
   body: number;
   principle: PrincipleId;
   steps: number;
   landedAt: number;
   /** The tick it ends, or null if lasting (fixed). */
   until: number | null;
-  /** If still in force at this tick and watched, it has stayed past what the inked parts allow: fix's sign. */
+  /** If still in force at this tick and watched, it has stayed past all the inked parts allow: fix's sign, or a feed's that makes it last. */
   check: number | null;
   /** Its sign was seen when it landed. */
   visible: boolean;
@@ -193,13 +294,16 @@ export interface Effect {
  * sim's bookkeeping: it names nothing, but the screens need only `hook.changed`.
  */
 export interface CellEffect {
-  trial: number;
+  trial: number | null;
   until: number;
   cells: { x: number; y: number; was: number; now: number }[];
   door: { id: number; stuck: boolean } | null;
 }
 
-/** What a use from the hand is aimed at: the scientist themself, or a ray's line up to `len` cells along it. */
+/**
+ * What a use from the hand is aimed at: the scientist themself, or a ray's line, ended at a pointed cell `len`
+ * cells along it (each barrel stops sooner where its own reach ends).
+ */
 export type Aim = { self: true } | { ray: Ray; len: number };
 
 /**
@@ -209,13 +313,14 @@ export type Aim = { self: true } | { ray: Ray; len: number };
  */
 export type HandJob = { done: number; need: number; x: number; y: number; driven: number } & HandWork;
 
-/** What a job of the hands is: taking up a device or a body, setting down what is held, a swap, the dial, a shot. */
+/** What a job of the hands is: taking up a device or a body, setting down what is held, a swap, the dial, a shot, an emitter's switch. */
 export type HandWork =
   | { job: 'take'; device: number | null; body: number | null }
   | { job: 'drop' }
   | { job: 'exchange'; device: number }
   | { job: 'dial'; n: 1 | 2 | 3 }
-  | { job: 'fire'; aim: Aim };
+  | { job: 'fire'; aim: Aim }
+  | { job: 'switch'; device: number };
 
 /** The beam of the last use from the hand, for the screens: from the hand's cell to the cell it struck, and when. */
 export interface Beam {
@@ -226,8 +331,8 @@ export interface Beam {
 }
 
 export interface HookState {
-  /** The component cabinet, in the order stocked. */
-  stock: Stock[];
+  /** Every piece ever stocked, by id (the stores are those with no device and not ruined). */
+  pieces: Piece[];
   parts: number;
   /** Every device made, by number; broken ones stay. */
   devices: Device[];
@@ -244,6 +349,8 @@ export interface HookState {
   changed: { x: number; y: number; tick: number }[];
   /** Passing changes to the base, to undo. */
   cells: CellEffect[];
+  /** An emitter's pulses in the last hour, where it was and when, for the screens (never what landed). */
+  pulses: { device: number; x: number; y: number; tick: number }[];
 }
 
 /** A phrase of a notebook line: a text key and its slots (a slot may be a phrase). Said by `sayLine`. */
@@ -266,22 +373,28 @@ export interface Tally {
   n: number;
 }
 
-/** A page for a kind of component met (SPEC 11.4). How many are held is `hook.stock`. */
+/**
+ * A notebook page (SPEC 11.4): a kind of component met, a pairing, or a feed, by its key (sim/hook/notebook.ts
+ * `keyOf`; a kind's key is its look's id). How many pieces of a kind are held is `heldCount` (sim/hook/pieces.ts).
+ */
 export interface KindPage {
   kind: string;
-  role: 'core' | 'modifier';
-  /** A core's hum; null for a modifier (silent). */
+  role: 'core' | 'modifier' | 'pairing' | 'feed';
+  /** A core's hum; null for anything else (a modifier is silent). */
   hum: HumId | null;
   smell: string;
   /** The tick it was met. */
   met: number;
   tallies: Tally[];
-  /** Once established: the principle or modifier its sign belongs to, and when. Never undone. */
-  ink: { as: PrincipleId | ModifierId; sign: SignId; tick: number } | null;
+  /** Once established: the principle, modifier, or (a feed's) quality its sign belongs to, and when. Never undone. */
+  ink: { as: PrincipleId | ModifierId | QualityId; sign: SignId; tick: number } | null;
 }
 
-/** A page for a device: its parts by kind in the order built (a line legible once its kind is inked), its trials, its flaws seen. */
-export interface DevicePage {
+/**
+ * A page for a device: its blueprint's lines as page keys (each core kind, each pairing its ends carry, each modifier
+ * kind, each feed fed, once each, in that order; a line legible once its page is inked), its trials, its flaws seen.
+ */
+interface DevicePage {
   n: number;
   parts: string[];
   trials: number[];
@@ -299,7 +412,7 @@ export interface Known {
 /** The hook's state before `startHook` (sim/hook/index.ts) stocks it. */
 export function emptyHook(): HookState {
   return {
-    stock: [],
+    pieces: [],
     parts: 0,
     devices: [],
     bench: null,
@@ -311,6 +424,7 @@ export function emptyHook(): HookState {
     beam: null,
     changed: [],
     cells: [],
+    pulses: [],
   };
 }
 

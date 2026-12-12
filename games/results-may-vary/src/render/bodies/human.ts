@@ -10,7 +10,7 @@
 
 import { boxOf, type Body } from '../../sim/body.ts';
 import { harmState } from '../../sim/harm.ts';
-import { BRASS, drawDevice, HELD, MUZZLE } from './device.ts';
+import { BRASS, deviceShape, drawDevice, SCALE, type DeviceLook } from './device.ts';
 import type { Box } from './marks.ts';
 import { disc, ellipse, limb, stroke, type Ctx, type Pen } from './pen.ts';
 
@@ -43,7 +43,7 @@ export function harmLook(b: Body): HarmLook {
   return st === 'well' || st === 'hurt' ? st : 'badly';
 }
 
-export interface HumanPose {
+interface HumanPose {
   act: HumanAct;
   /** Distance walked along its facing, and climbed, in cells: the stride's and the climb's phase. */
   walked: number;
@@ -52,7 +52,8 @@ export interface HumanPose {
   fever: boolean;
   /** Stopped rigid mid-step. */
   heldFast: boolean;
-  device: { core: string; mods: readonly string[] } | null;
+  /** The device in hand, drawn as built. */
+  device: DeviceLook | null;
   harm: HarmLook;
   /**
    * The device in hand aimed: the angle to what it is aimed at (radians from straight ahead, down positive), or
@@ -72,6 +73,8 @@ export interface HumanPose {
 const STOOP: Record<HarmLook, number> = { well: 0, hurt: 0.07, badly: 0.18 };
 /** The arm and the device turned back at the figure itself: the arm's angle from straight down. */
 const SELF_ARM = Math.PI / 2 - 0.3;
+/** A device in the coat pocket is drawn at this part of its size in the hand. */
+const POCKET = 0.8;
 
 /** The soldering iron in the near hand at the bench: its angle from straight down, and its length, in heights. */
 const IRON = { a: 0.45, l: 0.2 };
@@ -137,19 +140,22 @@ export function benchTip(h: number, kneel: number | null): { x: number; y: numbe
 }
 
 /**
- * Standing and aiming the device in hand (`aim`), hurt as `harm` says: where its muzzle is from the feet, facing
- * +x, in cells. The beam from the hand starts there (render/effects.ts).
+ * Standing and aiming `device` in hand (`aim`), hurt as `harm` says: where each barrel's mouth is from the feet
+ * (else its leading wall's middle), facing +x, in cells. The beams from the hand start there (render/effects.ts).
  */
-export function aimedMuzzle(h: number, aim: number | 'self', harm: HarmLook): { x: number; y: number } {
+export function aimedMuzzles(h: number, aim: number | 'self', harm: HarmLook, device: DeviceLook): { x: number; y: number }[] {
   // The near shoulder, turned about the hip by the stoop, as drawHuman draws it.
   const lean = STOOP[harm];
   const sh = { x: h * 0.34 * Math.sin(lean) + h * 0.01, y: -h * 0.48 - h * 0.34 * Math.cos(lean) };
   const arm = aim === 'self' ? SELF_ARM : Math.PI / 2 - aim;
   const hand = { x: sh.x + Math.sin(arm) * h * 0.33, y: sh.y + Math.cos(arm) * h * 0.33 };
-  if (aim === 'self') return { x: hand.x - MUZZLE.x * HELD, y: hand.y + MUZZLE.y * HELD };
-  const mx = MUZZLE.x * HELD;
-  const my = MUZZLE.y * HELD;
-  return { x: hand.x + Math.cos(aim) * mx - Math.sin(aim) * my, y: hand.y + Math.sin(aim) * mx + Math.cos(aim) * my };
+  const shape = deviceShape(device.build, SCALE.hand, true);
+  return (shape.muzzles.length ? shape.muzzles : [shape.front]).map((m) => {
+    const mx = m.x - shape.hold.x;
+    const my = m.y - shape.hold.y;
+    if (aim === 'self') return { x: hand.x - mx, y: hand.y + my };
+    return { x: hand.x + Math.cos(aim) * mx - Math.sin(aim) * my, y: hand.y + Math.sin(aim) * mx + Math.cos(aim) * my };
+  });
 }
 
 /**
@@ -349,7 +355,10 @@ export function drawHuman(c: Ctx, p: Pen, h: number, pose: HumanPose): Box {
     const aim = upright ? pose.aim : null;
     if (aim === 'self') c.scale(-1, 1);
     else c.rotate(aim !== null ? aim : pose.act === 'fall' ? -1.2 : pose.act === 'work' || pose.act === 'console' ? 0.5 : pose.act === 'lie' ? Math.PI / 2 : 0);
-    drawDevice(c, p, pose.device.core, pose.device.mods, HELD);
+    // Held by its grip (else under its case), its leading wall forward.
+    const hold = deviceShape(pose.device.build, SCALE.hand, true).hold;
+    c.translate(-hold.x, -hold.y);
+    drawDevice(c, p, pose.device, SCALE.hand, { lead: true });
     c.restore();
   }
   if (pose.carry) {
@@ -420,7 +429,7 @@ function drawCrawling(c: Ctx, p: Pen, h: number, pose: HumanPose, edge: number):
     c.save();
     c.translate(hip.x + h * 0.06, hip.y + h * 0.04);
     c.rotate(0.3);
-    drawDevice(c, p, pose.device.core, pose.device.mods, HELD * 0.8);
+    drawDevice(c, p, pose.device, SCALE.hand * POCKET);
     c.restore();
   }
   if (pose.carry) {
@@ -465,12 +474,12 @@ function drawClimbing(c: Ctx, p: Pen, h: number, pose: HumanPose, edge: number):
     stroke(c, [0, -h * 0.8, 0, -h * 0.28], p.col(COAT_SHADE), edge);
     stroke(c, [-h * 0.1, -h * 0.56, h * 0.1, -h * 0.56], p.col(COAT_SHADE), edge * 1.5);
   }
-  // A device carried while climbing rides in the coat pocket, its bulb showing.
+  // A device carried while climbing rides in the coat pocket.
   if (pose.device) {
     c.save();
     c.translate(h * 0.09, -h * 0.42);
     c.rotate(-Math.PI / 2);
-    drawDevice(c, p, pose.device.core, pose.device.mods, HELD * 0.8);
+    drawDevice(c, p, pose.device, SCALE.hand * POCKET);
     c.restore();
   }
   // Arms up to the rungs, one hand above the other.

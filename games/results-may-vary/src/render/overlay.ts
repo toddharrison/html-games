@@ -28,7 +28,7 @@ type Thing = { body: Body } | { device: Device } | { fixture: Fixture } | { room
 export type Cage = { kind: 'rack'; fixture: number } | { kind: 'pen' } | { kind: 'chamber' };
 
 /** What a click on a cell does with the hand (null: what it did before, a station or a walk). */
-export type Pointing =
+type Pointing =
   | { act: 'fire'; at: { x: number; y: number } | 'self' }
   | { act: 'take'; device?: number; body?: number }
   | { act: 'exchange'; device: number }
@@ -133,19 +133,22 @@ function takeable(s: GameState, b: Body): boolean {
   return inReach(s, c.x, c.y);
 }
 
-/** Can the carried ray be pointed at cell (x, y): within its reach of the hand's cell, and not the hand's own? */
+/**
+ * Can the carried ray be pointed at cell (x, y): as far from the hand's cell as a use is seen, and not the hand's own
+ * (sim/hook/ray.ts `aimAt`)? How far its beam then goes is the device's own, and is not said here.
+ */
 function inRayReach(s: GameState, x: number, y: number): boolean {
   const me = s.bodies[s.scientist.body]!;
   const feet = feetCell(me);
   const hy = feet.y - (boxOf(me.species, me.mass).h > 1 ? 1 : 0);
   const len = Math.max(Math.abs(x - feet.x), Math.abs(y - hy));
-  return len > 0 && len <= HOOK.rayReach;
+  return len > 0 && len <= HOOK.seeReach;
 }
 
 /**
  * What a click at the point (x, y) in cells does with the hand, or null. With a device in hand: on the scientist, fired at
- * themself; on a device lying in reach, the two exchanged; on a body, a door, or a solid or water cell within the
- * ray's reach, fired at it. With a body in hand, a click on the scientist sets it down. With the hand empty: a device
+ * themself; on a device lying in reach, the two exchanged; on a body, a door, or a solid or water cell near enough to
+ * point at, fired at it; a device with no barrel (an emitter) is never fired. With a body in hand, a click on the scientist sets it down. With the hand empty: a device
  * lying in reach (or at the feet, under the scientist) or a body that may be taken is taken up, and a click on the
  * rat rack in reach takes the lowest-numbered rat in it. Otherwise a cage shows its tag.
  */
@@ -155,8 +158,9 @@ export function pointing(s: GameState, px: number, py: number): Pointing | null 
   const y = Math.floor(py);
   const hand = s.scientist.hand;
   const device = hand?.kind === 'device';
+  const fires = hand?.kind === 'device' && !!s.hook.devices.find((d) => d.n === hand.n)?.ends.some((e) => e.thing === 'barrel');
   if ('body' in t && t.body.id === s.scientist.body) {
-    if (device) return { act: 'fire', at: 'self' };
+    if (device) return fires ? { act: 'fire', at: 'self' } : null;
     if (hand) return { act: 'drop' };
     const feet = feetCell(t.body);
     const d = s.hook.devices.find((v) => v.where === 'floor' && v.at?.x === feet.x && v.at.y === feet.y);
@@ -174,7 +178,7 @@ export function pointing(s: GameState, px: number, py: number): Pointing | null 
     if (rat) return { act: 'take', body: rat.id };
   }
   const aimable = 'body' in t || ('fixture' in t && DOORS.includes(t.fixture.kind)) || ('cell' in t && (solidKind(t.cell) || t.cell === CELL.sea));
-  if (device && aimable && inRayReach(s, x, y)) return { act: 'fire', at: { x, y } };
+  if (fires && aimable && inRayReach(s, x, y)) return { act: 'fire', at: { x, y } };
   return cage ? { act: 'tag', cage } : null;
 }
 

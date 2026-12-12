@@ -1,9 +1,11 @@
 // The tour (SPEC 18.10): drives the real page in headless Chromium at 1366x768 and saves a screenshot of each
 // thing the build shows to renders/tour/: the grant application and its rejection, the whole island by day and by
-// night, each room zoomed in, the scientist on a ladder, the workbench and console sheets, a trial's result, the
-// test gone wrong, the notebook's pages; the device in hand and its tag, a cell changed by a ray, a cage tag, a
-// fight, the applicant hurt and down, the ending and its file copy, the player as a rat, the applicant stooped at
-// the bench, and the dev panel. Every shot after the form starts from a jump-to scene (src/tools/scenes.ts, the dev
+// night, each room zoomed in, the scientist on a ladder; the bench: the benchtop open and empty, a ray arranged and
+// flowing, the case closed (the lid on), a device of two cores in hand and its pairing's page, the workbench's paper,
+// an emitter set down and on, two barrels fired; the console sheet, the device mounted in the chamber, a trial's
+// result, the test gone wrong, the notebook's pages (a device's with a feed line); the device in hand and its tag, a
+// cell changed by a ray, a cage tag, a fight, the applicant hurt and down, the ending and its file copy, the player as
+// a rat, the applicant stooped at the bench, and the dev panel. Every shot after the form starts from a jump-to scene (src/tools/scenes.ts, the dev
 // server's `?scene=`), reached by real commands; the tour itself only moves the view, opens papers and tags, holds
 // the animations, and presses the dev panel's key (`window.rmv` and the page's DOM hooks), never writing state.
 // Exits non-zero on any page error. A smoke test as much as a picture book.
@@ -101,14 +103,44 @@ try {
   await scene('ladder');
   await shot('ladder');
 
-  // --- The hook: the sheets, a trial, the test gone wrong ---------------------------------------------------------
+  // --- The bench: open and empty, a ray arranged, the lid on, two cores, an emitter, two barrels -----------------------
   await scene('bench');
-  await present('[data-paper="workbench"]', 'the workbench sheet');
-  await shot('workbench-sheet');
+  await present('.benchtop', 'the benchtop');
+  await shot('bench-open');
 
+  await scene('arranged');
+  await present('.benchtop', 'the benchtop');
+  await shot('bench-arranged');
+  // C closes the case: the lid comes down (380 ms) and rests (900 ms) before the bench goes away.
+  await b.evaluate(`(window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC', key: 'c', bubbles: true })), true)`);
+  await sleep(150);
+  await shot('bench-closed');
+
+  await scene('two');
+  await present('[data-tag="hand"]', "the hand's tag");
+  await shot('two-cores');
+  await rmv(`paper('workbench')`);
+  await present('[data-paper="workbench"]', "the workbench's paper");
+  await shot('workbench-sheet');
+  const pairing = await state(`s.known.kinds.find((k) => k.role === 'pairing').kind`);
+  await rmv(`paper('notebook', ${JSON.stringify(`kind:${pairing}`)})`);
+  await present(`[data-paper="notebook"] [data-page="kind:${pairing}"]`, "the pairing's page");
+  await shot('notebook-pairing');
+
+  await scene('emitter');
+  // A few ticks on (paused, the clock run by hand), so the pulse's rings have swelled out from the dish.
+  await rmv('advance(8)');
+  await shot('emitter-on');
+
+  await scene('beams');
+  await shot('beams');
+
+  // --- The hook: the console, a trial, the test gone wrong ---------------------------------------------------------
   await scene('ready');
   await present('[data-paper="console"]', 'the console sheet');
   await shot('console-ready');
+  await rmv('paper(null)');
+  await shot('mounted');
 
   await scene('result');
   await present('[data-paper="console"]', 'the console sheet');
@@ -119,14 +151,16 @@ try {
   await scene('wrong');
   await shot('wrong');
 
-  // --- The notebook: Method, a page with tallies, an inked page, a device part legible -----------------------------
+  // --- The notebook: Method, a page with tallies (the fed inlet's), an inked page, a device part legible (its feed line) ---
   await scene('notebook');
   const pages = await state(`(() => {
     const k = s.known.kinds;
     const inked = k.filter((p) => p.ink).map((p) => p.kind);
     const tallied = k.find((p) => !p.ink && p.tallies.length > 0);
     const device = s.known.devices.find((d) => d.parts.some((x) => inked.includes(x)) && !d.parts.every((x) => inked.includes(x)));
-    return { tallied: tallied && tallied.kind, inked: inked[0], device: device && device.n };
+    // A feed's tallies are on its core kind's page (feed:<kind>:<energy>).
+    const page = tallied && (tallied.role === 'feed' ? tallied.kind.split(':')[1] : tallied.kind);
+    return { tallied: page, inked: inked[0], device: device && device.n };
   })()`);
   for (const [name, page] of [
     ['notebook-method', 'method'],

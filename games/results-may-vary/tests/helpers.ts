@@ -1,6 +1,8 @@
 // A small hand-built state for unit tests, independent of island and base generation, kept valid for the whole
 // build (later packets add their own helpers in their own test files, not here). Dealt and started through
-// dealLaws and startHook, so its deal and stock are the real ones once the hook is built.
+// dealLaws and startHook, so its deal and stock are the real ones once the hook is built. `handDeal` and
+// `rayBuild` are the hook tests' own deal and the plainest ray built from it, shared because every file that builds
+// a device needs both.
 //
 // 40 by 16 cells of basalt (rows 14 and 15 are below the sea line), two levels joined by a ladder:
 //
@@ -12,14 +14,21 @@
 //
 // Bodies stand in row 4 (upper) or row 11 (lower). The scientist (body 0) starts in the lab.
 
+import { mountsOf } from '../src/content/bench.ts';
 import { CELL } from '../src/content/cells.ts';
+import { HOOK } from '../src/content/hook.ts';
+import { CORE_LOOKS, CORE_SMELLS, HUMS, MOD_LOOKS, MOD_SMELLS } from '../src/content/looks.ts';
+import type { ModifierId } from '../src/content/modifiers.ts';
+import { PRINCIPLE_IDS, PRINCIPLES, type PrincipleId } from '../src/content/principles.ts';
 import type { FixtureKind } from '../src/content/fixtures.ts';
 import type { RoomKind } from '../src/content/rooms.ts';
 import { makeBody, type Body } from '../src/sim/body.ts';
 import { newClock } from '../src/sim/clock.ts';
-import { startHook } from '../src/sim/hook/index.ts';
-import { emptyHook, emptyKnown } from '../src/sim/hook/types.ts';
-import { dealLaws } from '../src/sim/laws.ts';
+import { meet, startHook } from '../src/sim/hook/index.ts';
+import { heldCount, heldPieces } from '../src/sim/hook/pieces.ts';
+import { flowOf } from '../src/sim/hook/flow.ts';
+import { emptyHook, emptyKnown, type Build, type Device, type Piece } from '../src/sim/hook/types.ts';
+import { dealLaws, type DealtPairing } from '../src/sim/laws.ts';
 import { streamsFor } from '../src/sim/rng.ts';
 import { newScientist } from '../src/sim/scientist.ts';
 import type { GameState } from '../src/sim/state.ts';
@@ -114,4 +123,96 @@ export function testState(seed = 'test'): GameState {
   };
   startHook(s);
   return s;
+}
+
+/**
+ * Deal these principles and modifiers to the first looks, and stock two plain pieces of each kind, with 40 parts.
+ * Every core kind takes galvanic current (raising the amount) and pneuma (raising how long it holds); every pairing is
+ * the first built principle neither core carries. A plain core piece is 1 by 1, its charge out east, a galvanic
+ * inlet west, and a charge inlet north; a plain modifier piece is 1 by 1, its charge in west and out east.
+ */
+export function handDeal(s: GameState, cores: PrincipleId[], mods: ModifierId[] = []): void {
+  const dealt = cores.map((principle, i) => ({ look: CORE_LOOKS[i]!.id, principle, hum: HUMS[i]!, smell: CORE_SMELLS[PRINCIPLES[principle].group][0]! }));
+  const other = (a: PrincipleId, b: PrincipleId) => PRINCIPLE_IDS.find((p) => PRINCIPLES[p].built && p !== a && p !== b)!;
+  const pairings: DealtPairing[] = [];
+  for (const a of dealt) for (const b of dealt) pairings.push({ how: 'drive', a: a.look, b: b.look, principle: other(a.principle, b.principle) });
+  for (const a of dealt) for (const b of dealt) if (a.look <= b.look) pairings.push({ how: 'join', a: a.look, b: b.look, principle: other(a.principle, b.principle) });
+  s.laws = {
+    cores: dealt,
+    mods: mods.map((modifier, i) => ({ look: MOD_LOOKS[i]!.id, modifier, smell: MOD_SMELLS[i]! })),
+    feeds: dealt.flatMap((c) => [
+      { look: c.look, energy: 'galvanic' as const, raises: 'amount' as const },
+      { look: c.look, energy: 'pneuma' as const, raises: 'holds' as const },
+    ]),
+    pairings,
+    flaws: [],
+  };
+  s.hook = emptyHook();
+  s.known = emptyKnown();
+  s.hook.parts = HOOK.startParts;
+  for (const kind of [...s.laws.cores.map((c) => c.look), ...s.laws.mods.map((m) => m.look)]) {
+    for (let i = 0; i < 2; i++) s.hook.pieces.push(plainPiece(s.hook.pieces.length + 1, kind, s.laws.cores.some((c) => c.look === kind)));
+    meet(s, kind);
+  }
+}
+
+/** A plain piece (see `handDeal`). */
+export function plainPiece(id: number, kind: string, core: boolean): Piece {
+  const fittings: Piece['fittings'] = core
+    ? [
+        { x: 0, y: 0, side: 'E', type: 'charge', dir: 'out' },
+        { x: 0, y: 0, side: 'W', type: 'galvanic', dir: 'in' },
+        { x: 0, y: 0, side: 'N', type: 'charge', dir: 'in' },
+      ]
+    : [
+        { x: 0, y: 0, side: 'W', type: 'charge', dir: 'in' },
+        { x: 0, y: 0, side: 'E', type: 'charge', dir: 'out' },
+      ];
+  return { id, kind, shape: 'one', fittings, device: null, ruined: false };
+}
+
+/**
+ * The plainest ray of these kinds from plain pieces held (`handDeal`), in a ray's case: the core at the back of the
+ * middle row fed by a battery pack on the back wall, the modifiers after it in a row, conduit on to a barrel on the
+ * front; a grip and a trigger underneath. A piece, a length of conduit, or a thing: 11 in all, whatever the modifiers.
+ */
+export function rayBuild(s: GameState, core: string, mods: string[] = []): Build {
+  const used: number[] = [];
+  const take = (kind: string) => {
+    const p = heldPieces(s, kind).find((x) => !used.includes(x.id))!;
+    used.push(p.id);
+    return p.id;
+  };
+  const m = mountsOf('ray');
+  const at = (side: string, x: number, y: number) => m.findIndex((q) => q.side === side && q.x === x && q.y === y);
+  const placed: Build['placed'] = [{ piece: take(core), x: 0, y: 1, r: 0 }, ...mods.map((k, i) => ({ piece: take(k), x: 1 + i, y: 1, r: 0 as const }))];
+  const laid: Build['laid'] = [];
+  for (let x = 1 + mods.length; x < 7; x++) laid.push({ conduit: 'straight', x, y: 1, r: 0 });
+  return {
+    case: 'ray',
+    placed,
+    laid,
+    fitted: [
+      { mount: at('W', 0, 1), thing: 'pack' },
+      { mount: at('E', 6, 1), thing: 'barrel' },
+      { mount: at('S', 1, 2), thing: 'grip' },
+      { mount: at('S', 3, 2), thing: 'trigger' },
+    ],
+  };
+}
+
+/**
+ * A device put straight into the state (not built at the bench), as a test that is about something else needs one:
+ * built as `rayBuild` would build it, of pieces from the stores, plain pieces given first for any kind short there.
+ */
+export function madeDevice(s: GameState, d: Omit<Device, 'build' | 'ends' | 'on'>): Device {
+  const kinds = [d.core, ...d.mods];
+  for (const k of kinds) {
+    while (heldCount(s, k) < kinds.filter((x) => x === k).length) s.hook.pieces.push(plainPiece(s.hook.pieces.length + 1, k, s.laws.cores.some((c) => c.look === k)));
+  }
+  const build = rayBuild(s, d.core, d.mods);
+  for (const p of build.placed) s.hook.pieces.find((x) => x.id === p.piece)!.device = d.n;
+  const device: Device = { ...d, build, ends: flowOf(build, s.hook.pieces).ends, on: false };
+  s.hook.devices.push(device);
+  return device;
 }

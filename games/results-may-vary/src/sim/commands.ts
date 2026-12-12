@@ -3,6 +3,7 @@
 
 import { applyClock } from './clock.ts';
 import { applyHook } from './hook/index.ts';
+import type { Build } from './hook/types.ts';
 import { applyScientist } from './scientist.ts';
 import type { GameState } from './state.ts';
 
@@ -18,14 +19,16 @@ export type Command =
   /** Use a fixture; without one, what is in front. */
   | { c: 'use'; fixture?: number }
   | { c: 'speed'; n: 1 | 2 | 4 }
-  /** Start a build at the workbench: one core and up to two modifiers, by component kind. */
-  | { c: 'build'; core: string; mods: string[] }
+  /** Close the case at the workbench: the whole arrangement, checked in the sim; the fever follows. */
+  | { c: 'build'; build: Build }
+  /** Switch an emitter on or off: the one given, else the one in hand, else one lying in reach. */
+  | { c: 'switch'; device?: number }
   /** Take up device `device` (its number) lying on the workbench, into the empty hand. */
   | { c: 'pickup'; device: number }
   /** Set the device in hand down on the workbench. */
   | { c: 'putdown' }
   | { c: 'recharge' }
-  /** Take device `device` lying on the workbench apart: its components back to the cabinet. */
+  /** Take device `device` lying on the workbench apart: its pieces back to the stores. */
   | { c: 'dismantle'; device: number }
   /** Take up, into the empty hand, a device lying in reach or a body (a click on it); neither: what is at the feet (G). */
   | { c: 'take'; device?: number; body?: number }
@@ -66,6 +69,7 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
     case 'putdown':
     case 'recharge':
     case 'dismantle':
+    case 'switch':
     case 'take':
     case 'drop':
     case 'exchange':

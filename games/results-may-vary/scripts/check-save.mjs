@@ -149,7 +149,7 @@ try {
   await panel('add');
   await panel('reveal');
   log(`cheats: two of ${kinds.at(-1)} into the cabinet, the laws revealed: "${await text('[data-dev-panel] [data-dev="status"]')}", ${await text('[data-dev-panel] [data-dev="touched"]')}`);
-  expect(await state(`s.hook.stock.some((x) => x.kind === ${js(kinds.at(-1))})`), 'the kind is in the cabinet');
+  expect(await state(`s.hook.pieces.some((p) => p.kind === ${js(kinds.at(-1))} && p.device === null && !p.ruined)`), 'the kind is in the cabinet');
   await frames(10);
   writeFileSync(resolve(outDir, 'panel.png'), await b.screenshot());
   log(`shot ${resolve(outDir, 'panel.png')}`);
@@ -166,6 +166,8 @@ try {
   await fromTheForm();
   await play(1200);
   expect((await savedTick()) !== null, `the second run is in the slot (tick ${await savedTick()})`);
+  // At the workbench the benchtop came out (it takes every key): put away, nothing built.
+  await rmv('bench(false)');
   await b.key('KeyN');
   await rmv(`paper('notebook', 'cover')`);
   await click('[data-act="withdraw"]');

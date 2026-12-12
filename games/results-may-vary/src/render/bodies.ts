@@ -16,11 +16,12 @@
 import type { Body } from '../sim/body.ts';
 import { harmState } from '../sim/harm.ts';
 import { bodyInHand } from '../sim/hook/held.ts';
+import { buildKinds } from '../sim/hook/pieces.ts';
 import { chamberRoom } from '../sim/hook/stations.ts';
 import { deviceInHand } from '../sim/scientist.ts';
 import type { GameState } from '../sim/state.ts';
 import { fixtureBy, type Fixture } from '../sim/world.ts';
-import { drawDevice, drawLying, drawMounted, HELD } from './bodies/device.ts';
+import { deviceShape, drawDevice, drawLying, drawMounted, restOn, SCALE, type DeviceLook } from './bodies/device.ts';
 import { drawFourLegged } from './bodies/fourLegged.ts';
 import { drawHuman, drawSleeper, harmLook, headroom, type HarmLook, type HumanAct } from './bodies/human.ts';
 import { anger, dazed, fleeing, frost, seen, sheet, sleepZs, steam, strain, type Box } from './bodies/marks.ts';
@@ -64,24 +65,36 @@ export function flashing(s: GameState, b: Body, frame: Frame): boolean {
   return age >= 0 && age < FLASH_TICKS && Math.floor(age / 2) % 2 === 0;
 }
 
-/** Where on the workbench the fever's work lies, and a lone finished device: its grip, cells from the bench's top left. */
-const BENCH_WORK = { x: 1.2, y: 0.4 };
+/** Where on the workbench the fever's work stands, and a lone finished device: the middle of its foot, cells from the bench's top left. */
+const BENCH_WORK = { x: 1.3, y: 0.42 };
 /**
- * Where finished devices lie, cells from the bench's top left: on its top, the grips from `x0` to `x1`, right of
- * where the figure at work stands; on the shelf low between its legs while the fever's work has the top.
+ * Where finished devices stand, cells from the bench's top left: on its top, their middles from `x0` to `x1`, right
+ * of where the figure at work stands; on the shelf low between its legs while the fever's work has the top.
  */
-const BENCH_TOP = { x0: 0.95, x1: 1.45, y: 0.4 };
-const BENCH_SHELF = { x0: 1.12, x1: 1.5, y: 0.83 };
+const BENCH_TOP = { x0: 1.0, x1: 1.62, y: 0.42 };
+const BENCH_SHELF = { x0: 1.12, x1: 1.6, y: 0.85 };
+/** The room between the shelf and the bench top, in cells: a device on the shelf is drawn no taller. */
+const SHELF_ROOM = 0.29;
+/** The workbench's width, in cells. */
+const BENCH_W = 2;
 
 /**
- * Where `n` finished devices lie on the workbench, in the order given: their grips, cells from its top left. One
- * alone where the fever's work lies; several spread along the top, each bulb drawn over the emitter before it so
- * every core's colour shows; with the fever under way, along the shelf under it, never over the work.
+ * Where `n` finished devices stand on the workbench, in the order given, left to right: the middle of each one's
+ * foot, cells from its top left. One alone where the fever's work stands; several spread along the top, each drawn
+ * over the front of the one before it so every lid's port (its core's colour) shows; with the fever under way, along
+ * the shelf under it, never over the work. Worked from its right-hand cell (`fromRight`), the top's spots and the
+ * work are mirrored, so the figure bent over it doesn't hide them; the shelf is the shelf.
  */
-export function benchGrips(n: number, fever: boolean): { x: number; y: number }[] {
+export function benchSpots(n: number, fever: boolean, fromRight = false): { x: number; y: number }[] {
   const row = fever ? BENCH_SHELF : BENCH_TOP;
-  if (n === 1) return [{ x: fever ? (row.x0 + row.x1) / 2 : BENCH_WORK.x, y: row.y }];
-  return Array.from({ length: n }, (_, i) => ({ x: row.x0 + ((row.x1 - row.x0) * i) / (n - 1), y: row.y }));
+  const across = (x: number) => (fromRight && !fever ? BENCH_W - x : x);
+  const spots = n === 1 ? [{ x: fever ? (row.x0 + row.x1) / 2 : BENCH_WORK.x, y: row.y }] : Array.from({ length: n }, (_, i) => ({ x: row.x0 + ((row.x1 - row.x0) * i) / (n - 1), y: row.y }));
+  return spots.map((p) => ({ x: across(p.x), y: p.y })).sort((a, b) => a.x - b.x);
+}
+
+/** Where the fever's work stands on the workbench (mirrored as `benchSpots`). */
+export function workSpot(fromRight: boolean): { x: number; y: number } {
+  return { x: fromRight ? BENCH_W - BENCH_WORK.x : BENCH_WORK.x, y: BENCH_WORK.y };
 }
 
 /** A colour greyed: the dead are drawn so. */
@@ -162,11 +175,19 @@ export function drawBodies(ctx: CanvasRenderingContext2D, s: GameState, view: Vi
         draw();
         ctx.restore();
       };
-      benchGrips(onBench.length, !!work).forEach((x, i) => {
+      // Each set down turned to lead, on its lowest point; on the shelf, no taller than the room there.
+      const stand = (d: DeviceLook, k: number, built = 1) => {
+        const at = restOn(d.build, k);
+        ctx.translate(at.x, at.y);
+        drawDevice(ctx, p, d, k, { lead: true, built, pieces: s.hook.pieces });
+      };
+      const fromRight = !!bench.use && bench.use.x + 0.5 > bench.x + bench.w / 2;
+      benchSpots(onBench.length, !!work, fromRight).forEach((x, i) => {
         const d = onBench[i]!;
-        lay(x, () => drawDevice(ctx, p, d.core, d.mods, HELD));
+        const tall = deviceShape(d.build, 1, true).box;
+        lay(x, () => stand(d, work ? Math.min(SCALE.bench, SHELF_ROOM / (tall.y1 - tall.y0)) : SCALE.bench));
       });
-      if (work) lay(BENCH_WORK, () => drawDevice(ctx, p, work.core, work.mods, HELD, work.done / work.need));
+      if (work) lay(workSpot(fromRight), () => stand({ build: work.build, core: buildKinds(s.hook.pieces, work.build).core }, SCALE.bench, work.done / work.need));
     }
   }
   const mounted = s.hook.devices.find((d) => d.where === 'mount');
@@ -182,7 +203,7 @@ export function drawBodies(ctx: CanvasRenderingContext2D, s: GameState, view: Vi
     ctx.save();
     ctx.translate(a.x, a.y);
     ctx.scale(S, S);
-    drawLying(ctx, pen(d.at.x + 0.5, d.at.y + 1), d.core, d.mods);
+    drawLying(ctx, pen(d.at.x + 0.5, d.at.y + 1), d);
     ctx.restore();
   }
 
@@ -218,7 +239,6 @@ export function drawBodies(ctx: CanvasRenderingContext2D, s: GameState, view: Vi
     const asleep = b.asleep || b.motion === 'sleep';
     // Asleep on the floor, down, or dead: lying.
     const lying = asleep || hp.lying;
-    let box: Box;
     ctx.save();
 
     const bed = b.species === 'human' && asleep ? covering(s, 'bed', Math.floor(at.x), Math.floor(at.y - 0.01)) : null;
@@ -317,7 +337,7 @@ export function drawBodies(ctx: CanvasRenderingContext2D, s: GameState, view: Vi
           climbed: at.y,
           fever: s.hook.bench?.job === 'fever' && act === 'work',
           heldFast: b.heldFast,
-          device: held ? { core: held.core, mods: held.mods } : null,
+          device: held,
           harm: hp.look,
           aim,
           carry,
@@ -356,7 +376,7 @@ export function drawBodies(ctx: CanvasRenderingContext2D, s: GameState, view: Vi
         ctx.restore();
       }
     }
-    box = shape(p);
+    const box = shape(p);
 
     // The marks, unmirrored.
     const m = mark * scale;

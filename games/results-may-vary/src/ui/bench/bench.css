@@ -1,0 +1,98 @@
+/* The benchtop (ui/bench/): the bench filling the page under the strip while it is out, and beside it the
+   workbench's sheet, typed paper laid over the bench's corner (its place set from the canvas's scale). */
+
+#app > .benchtop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--strip);
+  bottom: 0;
+  z-index: 4;
+  background: #3a2d22;
+  --hand: 'Bradley Hand', 'Segoe Print', 'Ink Free', 'Noteworthy', cursive;
+  --ink: #1c2660;
+}
+
+#app > .benchtop[hidden] {
+  display: none;
+}
+
+.benchtop > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.bench-sheet {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 10px 14px 12px;
+  color: #231d14;
+  font: 12px/1.35 var(--typewriter);
+  background:
+    repeating-linear-gradient(transparent 0 19px, rgba(60, 90, 140, 0.12) 19px 20px),
+    linear-gradient(#f2ecda, #e9e0c6);
+  box-shadow: 3px 5px 14px rgba(0, 0, 0, 0.5);
+  transform: rotate(0.6deg);
+  user-select: none;
+}
+
+.bench-sheet h3,
+.bench-sheet h4,
+.bench-sheet p {
+  margin: 0;
+}
+
+.bench-sheet h3 {
+  font: bold 12px var(--typewriter);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 2px solid #231d14;
+  margin: 6px 0 3px;
+}
+
+.bench-sheet > h3:first-child {
+  margin-top: 0;
+}
+
+.bench-sheet h4 {
+  font: bold 12px var(--typewriter);
+  margin: 4px 0 1px;
+}
+
+.bench-sheet .note {
+  font-size: 11px;
+  color: #5b5240;
+}
+
+.bench-sheet .ink {
+  font-family: var(--hand);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.bench-sheet button {
+  font: 12px var(--typewriter);
+  color: #231d14;
+  background: #e5dcc0;
+  border: 1px solid #4b4130;
+  border-radius: 2px;
+  padding: 1px 7px;
+  margin: 3px 4px 0 0;
+  cursor: pointer;
+}
+
+.bench-sheet button:hover:not(:disabled) {
+  background: #fbf4dc;
+}
+
+.bench-sheet button:disabled {
+  color: #9a9180;
+  border-color: #b8ae98;
+  background: transparent;
+  cursor: default;
+}

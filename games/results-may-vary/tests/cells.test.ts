@@ -7,35 +7,30 @@ import { cloneRng, makeRng } from '@html-games/core';
 import { describe, expect, it } from 'vitest';
 import { CELL } from '../src/content/cells.ts';
 import { HOOK } from '../src/content/hook.ts';
-import { CORE_LOOKS, CORE_SMELLS, HUMS, MOD_LOOKS, MOD_SMELLS } from '../src/content/looks.ts';
 import type { ModifierId } from '../src/content/modifiers.ts';
 import { PRINCIPLES, type PrincipleId } from '../src/content/principles.ts';
 import { TEXT } from '../src/content/text/index.ts';
 import { feetCell } from '../src/sim/body.ts';
 import { applyCommand, type Command } from '../src/sim/commands.ts';
 import { rollSpread } from '../src/sim/hook/effect.ts';
-import { meet, tickHook } from '../src/sim/hook/index.ts';
+import { tickHook } from '../src/sim/hook/index.ts';
 import { sayLine } from '../src/sim/hook/notebook.ts';
-import { emptyHook, emptyKnown } from '../src/sim/hook/types.ts';
 import { madeCells } from '../src/sim/made.ts';
 import { newGame } from '../src/sim/newGame.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { fixtureBy, isSolid, kindAt, setCell } from '../src/sim/world.ts';
-import { IDS, LOWER, testState } from './helpers.ts';
+import { IDS, LOWER, testState, madeDevice, handDeal } from './helpers.ts';
 
 const HEAD = LOWER - 1;
 
-function deal(s: GameState, cores: PrincipleId[], mods: ModifierId[] = []): void {
-  s.laws = {
-    cores: cores.map((principle, i) => ({ look: CORE_LOOKS[i]!.id, principle, hum: HUMS[i]!, smell: CORE_SMELLS[PRINCIPLES[principle].group][0]! })),
-    mods: mods.map((modifier, i) => ({ look: MOD_LOOKS[i]!.id, modifier, smell: MOD_SMELLS[i]! })),
-    flaws: [],
-  };
-  s.hook = emptyHook();
-  s.known = emptyKnown();
-  s.hook.stock = [...s.laws.cores.map((c) => c.look), ...s.laws.mods.map((m) => m.look)].map((kind) => ({ kind, n: 2 }));
-  for (const st of s.hook.stock) meet(s, st.kind);
-}
+/**
+ * `handDeal`, with the plain ray's one fed inlet (galvanic current) raising the reach: nothing these tests look at
+ * shows it, so their numbers are the core's and its modifiers' own. What a feed does is tests/effect.test.ts's.
+ */
+const deal: typeof handDeal = (s, cores, mods) => {
+  handDeal(s, cores, mods);
+  for (const f of s.laws.feeds) if (f.energy === 'galvanic') f.raises = 'reach';
+};
 
 function advance(s: GameState, ticks: number): void {
   for (let i = 0; i < ticks; i++) {
@@ -48,7 +43,7 @@ function advance(s: GameState, ticks: number): void {
 function holding(s: GameState, p: PrincipleId, dial: 1 | 2 | 3, mods: ModifierId[] = []): void {
   deal(s, [p], mods);
   const kinds = mods.map((m) => s.laws.mods.find((x) => x.modifier === m)!.look);
-  s.hook.devices.push({ n: 1, core: s.laws.cores[0]!.look, mods: kinds, charges: HOOK.charges, where: 'hand', at: null, dial });
+  madeDevice(s, { n: 1, core: s.laws.cores[0]!.look, mods: kinds, charges: HOOK.charges, where: 'hand', at: null, dial })
   s.known.devices.push({ n: 1, parts: [s.laws.cores[0]!.look, ...kinds], trials: [], flaws: [] });
   s.laws.flaws.push({ device: 1, flaw: 'misfire', odds: 1_000_000_000 });
   s.scientist.hand = { kind: 'device', n: 1 };

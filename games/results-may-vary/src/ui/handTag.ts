@@ -1,8 +1,10 @@
 // The hand's tag (SPEC 19.3, 7.4; provisional, Q65): a manila tag tied on with string at the foot of the screen, in
-// the papers' look, saying what is in hand: a device's number, its core's look, its charges as pips, and its dial
-// (1, 2, 3, set by a click here, or R); or a body's name. *Set down* puts what is held down at the feet (G). While the
-// hands are at work, what they are doing and how far. Nothing on it says what a device does: not its principle, not
-// its modifiers, not even once the notebook has inked them (that is the notebook's to say).
+// the papers' look, saying what is in hand: a device's number, the device drawn small as it was built (with a
+// toggle switch beside it if it carries an emitter dish, which sends `switch`), its core's look, its charges as
+// pips, and its dial (1, 2, 3, set by a click here, or R); or a body's name. *Set down* puts what is held down at
+// the feet (G). While the hands are at work, what they are doing and how far. Nothing on it says what a device
+// does: not its principle, not its modifiers, not even once the notebook has inked them (that is the notebook's to
+// say).
 //
 // It is the driven body's hand: driving a body with no hands (a swap, SPEC 7.7), the tag is put away. The sim keeps
 // what was held in `scientist.hand` all the while (not dropped, and no command can use it, sim/hook/held.ts
@@ -11,6 +13,8 @@
 import { HOOK } from '../content/hook.ts';
 import { SPECIES } from '../content/species.ts';
 import { say } from '../content/text/index.ts';
+import { deviceShape, drawDevice, type DeviceLook } from '../render/bodies/device.ts';
+import type { Pen } from '../render/bodies/pen.ts';
 import type { Command } from '../sim/commands.ts';
 import { bodyInHand } from '../sim/hook/held.ts';
 import { deviceInHand } from '../sim/scientist.ts';
@@ -20,7 +24,7 @@ import { button, el, swatch } from './papers/draw.ts';
 import { lookWord } from './papers/pages.ts';
 
 /** What the hand's tag shows: a device, a body, or (a take under way) only the work. */
-export type HandTagView =
+type HandTagView =
   | { kind: 'device'; n: number; core: string; look: string; pips: boolean[]; dial: 1 | 2 | 3; job: string | null }
   | { kind: 'body'; name: string; job: string | null }
   | { kind: 'empty'; job: string };
@@ -40,6 +44,26 @@ export function handTag(s: GameState): HandTagView | null {
   return job ? { kind: 'empty', job } : null;
 }
 
+/** The device drawing on the tag, in CSS pixels. */
+const DRAWN = { w: 150, h: 60 };
+/** The tag's pen: a pixel a unit, no light, nothing moving. */
+const PEN: Pen = { px: 1, t: 0, still: true, detail: true, col: (hex) => hex };
+
+/** A device drawn as built, as large as fits the tag's drawing. */
+function drawnDevice(parent: HTMLElement, d: DeviceLook): void {
+  const canvas = el('canvas', 'device', parent);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(DRAWN.w * dpr);
+  canvas.height = Math.round(DRAWN.h * dpr);
+  const c = canvas.getContext('2d');
+  if (!c) return;
+  const b = deviceShape(d.build, 1, false).box;
+  const k = Math.min((DRAWN.w - 6) / (b.x1 - b.x0), (DRAWN.h - 6) / (b.y1 - b.y0));
+  c.scale(dpr, dpr);
+  c.translate(DRAWN.w / 2 - ((b.x0 + b.x1) / 2) * k, DRAWN.h / 2 - ((b.y0 + b.y1) / 2) * k);
+  drawDevice(c, PEN, d, k);
+}
+
 /** The tag on the page. `update` each frame redraws it only when what it shows changes. */
 export function makeHandTag(root: HTMLElement, send: (cmd: Command) => void): { update(s: GameState, paused: boolean): void } {
   const tag = el('div', 'hand-tag', root);
@@ -54,7 +78,8 @@ export function makeHandTag(root: HTMLElement, send: (cmd: Command) => void): { 
     update(s, paused) {
       const v = handTag(s);
       const j = s.hook.hand;
-      const next = JSON.stringify([v, paused]);
+      const d = v?.kind === 'device' ? s.hook.devices.find((x) => x.n === v.n) : undefined;
+      const next = JSON.stringify([v, paused, d?.on]);
       if (next !== sig) {
         sig = next;
         tag.replaceChildren();
@@ -66,6 +91,20 @@ export function makeHandTag(root: HTMLElement, send: (cmd: Command) => void): { 
         const card = el('div', 'card', tag);
         if (v.kind === 'device') {
           el('div', 'printed', card, say('hook.device', { n: v.n }));
+          if (d) {
+            const row = el('div', 'device-row', card);
+            drawnDevice(row, d);
+            if (d.build.fitted.some((f) => f.thing === 'dish')) {
+              // A toggle switch: the lever up and the lamp lit when on.
+              const sw = button(row, '', 'switch', !paused && !j, () => send({ c: 'switch' }));
+              sw.className = d.on ? 'switch on' : 'switch';
+              sw.setAttribute('aria-pressed', String(d.on));
+              sw.setAttribute('aria-label', say('papers.hand.switch'));
+              sw.title = say('papers.hand.switch');
+              el('span', 'lamp', sw);
+              el('span', 'lever', sw);
+            }
+          }
           const look = el('div', 'look', card);
           look.appendChild(swatch(v.core));
           el('span', 'hand', look, v.look);

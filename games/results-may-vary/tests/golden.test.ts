@@ -15,7 +15,7 @@ describe('a day driven by held keys', () => {
     for (const c of ['move', 'climb', 'stop', 'use', 'build', 'pickup', 'dial', 'fire', 'goto']) expect(kinds.has(c)).toBe(true);
     const s = replay(day.setup, day.recorded, day.end);
     expect(s.tick).toBe(7200);
-    expect(hashState(s)).toBe('b520b467');
+    expect(hashState(s)).toBe('91b7b01b');
   });
 });
 

@@ -11,20 +11,21 @@ import type { GameState } from '../sim/state.ts';
 import type { Pin } from './pins.ts';
 import { playScene } from './scenes.ts';
 
-export interface PinRule {
+interface PinRule {
   /** The seeds tried, in order: `<from>-1`, `<from>-2`, ... */
   from: string;
   holds(seed: string): string | null;
 }
 
-/** What the cabinet holds at a run's start, read through the deal: the cores' principles and the modifiers, in stock order. */
+/** The kinds met (at a run's start, what the stores hold), read through the deal: the cores' principles and the modifiers, in stock order. */
 export function cabinet(s: GameState): { cores: PrincipleId[]; mods: ModifierId[] } {
   const cores: PrincipleId[] = [];
   const mods: ModifierId[] = [];
   for (const k of s.known.kinds) {
     const c = coreOf(s.laws, k.kind);
+    const m = modOf(s.laws, k.kind);
     if (c) cores.push(c.principle);
-    else mods.push(modOf(s.laws, k.kind)!.modifier);
+    else if (m) mods.push(m.modifier);
   }
   return { cores, mods };
 }
@@ -72,11 +73,12 @@ export const PIN_RULES: Record<Pin, PinRule> = {
   mendCore: core('mend', ['mend']),
   stillCore: core('still', ['set', 'drain', 'hide']),
   amplify: mod('amplify', ['amplify']),
-  invert: mod('invert', ['invert']),
+  damp: mod('damp', ['damp']),
   watchedMod: mod('watched', ['delay', 'fix', 'fade']),
   notebookScene: plays('notebook', ['notebook']),
   cellsScene: plays('cells', ['cells']),
   boarReturns: plays('boar', ['fight', 'down', 'ending']),
   ratScene: plays('rat', ['rat']),
   stoopScene: plays('stoop', ['stoop']),
+  emitterScene: plays('emitter', ['emitter']),
 };

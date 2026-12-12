@@ -16,7 +16,7 @@ describe('the scripted play', () => {
       const setup: Setup = { seed, applicant: '' };
       const p = player(newGame(setup));
       const s = p.s;
-      const core = s.hook.stock[0]!.kind;
+      const core = s.hook.pieces[0]!.kind;
       const device = p.build(core);
       expect(device.mods).toEqual([]);
       p.mount();

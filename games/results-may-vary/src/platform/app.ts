@@ -10,6 +10,12 @@
 // whole island and moves in on the scientist before the clock starts (SPEC 19.2, ui/opening.ts); any key or click
 // lands it at once (that key or click does nothing else).
 //
+// The bench (SPEC 10.1, ui/bench/): at the workbench with no work under way there, the benchtop comes out instead of
+// the workbench's paper, and the clock stops (the page's pause) until it is put away. Put away (Esc), the pause goes
+// back to what it was and nothing is sent; closed with the lid on, the page lets go of the pause and then sends the
+// one `build` carrying the whole arrangement (and an act on its sheet, its one command), then opens the workbench's
+// paper. While it is out the page's keys don't act.
+//
 // The hand (SPEC 19.3, 7.4): its tag at the foot of the screen, F, G, and R, and what a click does with it
 // (render/overlay.ts `pointing`). Cage tags hang beside the rack, the pen, and the chamber's subject.
 //
@@ -33,8 +39,12 @@ import { hearHeld, hearNoises, type Heard } from '../sim/hearing.ts';
 import { applyCommand, type Command } from '../sim/commands.ts';
 import { newGame } from '../sim/newGame.ts';
 import type { GameState, Recorded, Setup } from '../sim/state.ts';
+import { heldPieces } from '../sim/hook/pieces.ts';
+import { arrange, type Want } from '../sim/hook/router.ts';
+import type { Build } from '../sim/hook/types.ts';
 import { hashState, step } from '../sim/step.ts';
 import { fixtureAt, fixtureBy, standable, type Fixture } from '../sim/world.ts';
+import { makeBenchtop } from '../ui/bench/index.ts';
 import { makeCageTag } from '../ui/cageTag.ts';
 import { makeCaptions } from '../ui/captions.ts';
 import { endingView, showEnding } from '../ui/ending.ts';
@@ -64,10 +74,12 @@ export interface RunOptions {
   saves?: boolean;
   /** Open on the whole island and move in on the scientist before the clock starts (a new run from the form). */
   opening?: boolean;
+  /** The benchtop out at the start: empty (null), or with this arrangement laid out. */
+  bench?: Build | null;
 }
 
 /** The dev server's hooks on a run (`window.rmv`). */
-export interface DevHooks {
+interface DevHooks {
   state(): GameState;
   /** Queue a command for the next tick boundary (dropped while paused, as the player's are). */
   send(cmd: Command): void;
@@ -90,6 +102,10 @@ export interface DevHooks {
   rate(times: number): void;
   /** Stop saving, empty the slot, and open a fresh form (the dev panel's reset). */
   reset(): void;
+  /** Bring the benchtop out empty (null) or with an arrangement laid out, or put it away without building (false). */
+  bench(arrangement: Build | null | false): void;
+  /** An arrangement of the pieces held that does what `want` asks (sim/hook/router.ts), or null: for scripts. */
+  arrange(want: Want): Build | null;
 }
 
 declare global {
@@ -207,8 +223,30 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
   window.addEventListener('pagehide', () => save(true));
 
-  const paperCtx: PaperContext = { state: () => s, send, paused: () => paused, fileCopy: () => saveFile(s, record, guessesOf(s.setup.seed)), layer };
+  const paperCtx: PaperContext = { state: () => s, send, paused: () => paused, fileCopy: () => saveFile(s, record, guessesOf(s.setup.seed)), layer, bench: () => benchtop.open() };
   if (opts.paper) openPaper(opts.paper.kind, paperCtx, opts.paper.page);
+  // The benchtop: the pause it found when it came out, given back when it is put away with nothing sent.
+  let pausedBefore = false;
+  const benchtop = makeBenchtop(root, {
+    state: () => s,
+    opened() {
+      pausedBefore = paused;
+      closePaper();
+      cageTag.pin(null);
+      pause(true);
+    },
+    closed(cmd) {
+      if (!cmd) return pause(pausedBefore);
+      pause(false);
+      send(cmd);
+      openPaper('workbench', paperCtx);
+    },
+  });
+  /** A station's own screen: the benchtop at a workbench with nothing under way there, else the station's paper. */
+  const openStation = (kind: PaperKind) => {
+    if (kind === 'workbench' && !s.hook.bench) benchtop.open();
+    else openPaper(kind, paperCtx);
+  };
   // A station's paper opens when the scientist starts working there (`at` set), by E, a click, or a walk's end.
   let lastAt = s.scientist.at;
   const watchStation = () => {
@@ -217,7 +255,7 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
     lastAt = at;
     const station = fixtureBy(s, at);
     const kind = station ? STATION_PAPER[station.kind] : undefined;
-    if (kind) openPaper(kind, paperCtx);
+    if (kind) openStation(kind);
   };
   /** The station the scientist is working at, if it is this fixture (or any, when none is given). */
   const workingAt = (f?: Fixture) => {
@@ -246,7 +284,7 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
     const f = 'fixture' in t ? t.fixture : behind;
     if (f && f.use && USABLE.includes(f.kind)) {
       const paper = STATION_PAPER[f.kind];
-      if (paper && workingAt(f)) return openPaper(paper, paperCtx);
+      if (paper && workingAt(f)) return openStation(paper);
       const here = feetCell(s.bodies[s.scientist.body]!);
       if (here.x === f.use!.x && here.y === f.use!.y) return send({ c: 'use', fixture: f.id });
       return send({ c: 'goto', x: f.use!.x, y: f.use!.y, use: f.id });
@@ -276,13 +314,14 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
     view = v;
   };
   const action = (a: Action) => {
+    if (benchtop.isOpen()) return;
     const sc = screen();
     const mid = { x: sc.w / 2, y: sc.top + (sc.h - sc.top) / 2 };
     switch (a) {
       case 'use': {
         const station = workingAt();
         const paper = station && STATION_PAPER[station.kind];
-        if (paper) openPaper(paper, paperCtx);
+        if (paper) openStation(paper);
         else send({ c: 'use' });
         return;
       }
@@ -292,6 +331,8 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
         return send(s.scientist.hand ? { c: 'drop' } : { c: 'take' });
       case 'dial':
         return send({ c: 'dial' });
+      case 'switch':
+        return send({ c: 'switch' });
       case 'pause':
         return pause(!paused);
       case 'speed1':
@@ -369,6 +410,7 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
   };
 
   save();
+  if (opts.bench !== undefined) benchtop.open(opts.bench);
   startLoop({
     perSecond: () => (paused || s.ending || opening ? 0 : ticksPerSecond(s.clock, s.tick) * times),
     before: applyQueued,
@@ -394,7 +436,7 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
         save();
       }
       if (openPaperKind() === 'notebook' && !canRead(s)) closePaper();
-      strip.update(s, paused);
+      strip.update(s, paused, benchtop.isOpen());
       handTag.update(s, paused);
       const hover = pointer && pointAt(pointer.x, pointer.y);
       const tagged = cageTag.update(s, hover ? cageAt(s, hover.x, hover.y) : null, view, screen());
@@ -442,6 +484,11 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
         opts.saves = false;
         void clearRun().then(() => location.assign(location.pathname));
       },
+      bench(arrangement) {
+        if (arrangement === false) benchtop.away();
+        else benchtop.open(arrangement);
+      },
+      arrange: (want) => arrange(heldPieces(s), want),
     };
   }
 }

@@ -55,16 +55,24 @@ A modifier's sign is what the trial showed that the inked parts don't predict:
 | Modifier | Its sign | Seen when |
 |---|---|---|
 | Amplify / Damp | Two steps or more stronger / weaker than predicted | An instrument reads the core's sign |
-| Invert | The core's opposite sign | As for that sign |
 | Delay | Nothing at first, then landed an hour later | The subject is kept in |
 | Widen | Bodies or cells touching the target changed too | Something touches the target: a second subject, the test wall |
 | Kin | Others of the subject's species within 10 cells changed too (never the user) | Others are near: the rat rack |
 | Living only / Matter only | The test wall untouched / the subject untouched, where the core marks both | The device reaches both |
 | Fix / Fade | A passing effect stayed past its time / a lasting one wore off | The subject is kept in, or seen again |
 
+A **feed** (an energy into a kind of core, SPEC 10.1) has the sign of what it raises *(provisional, Q71)*. Each is written only when what was seen can mean nothing else; until then the line says what was seen and tallies nothing.
+
+| A feed that raises | Its sign | Seen when |
+|---|---|---|
+| The amount | Two steps or more stronger than predicted | An instrument reads the core's sign |
+| How long it holds | Wore off late | The subject is seen when it wears off |
+| The reach | Landed beyond a ray's 8 cells, or an emitter's 2 | The target is that far |
+| Whether it lasts | Did not wear off | The subject is seen still changed after twice its time |
+
 ## 11.4 The notebook
 Always with the scientist; read anywhere, with no station, if the scientist's wits are 4 or more (SPEC 7.1). Every entry is **unknown** (no page, or a page with only a look), **observed** (tallies, in pencil), or **established** (inked).
-- **Method** (the first pages, inked from the start): the six forms and their rules (SPEC 10.6); the dose dial; that effects come in steps, counted as SPEC 10.7 says, and that body principles take less hold on a big body and mind principles on a simple mind; and the scientist's theory: the 25 principles and 10 modifiers that might be (SPEC 10.4, 10.5), each ticked when found on this island. The deck is known; the deal isn't.
+- **Method** (the first pages, inked from the start): the six forms and their rules (SPEC 10.6); the dose dial; that effects come in steps, counted as SPEC 10.7 says, and that body principles take less hold on a big body and mind principles on a simple mind; and the scientist's theory: the 25 principles and 9 modifiers that might be (SPEC 10.4, 10.5), each ticked when found on this island. The deck is known; the deal isn't.
 - **A page for each kind of component met:** its look, hum, smell, and role; how many are held and where they came from; the tally of its signs, by kind of subject, from the trials 11.5 counts (a trial with two uninked parts is on the device's page only); the player's guess; and, once established, its name and its per-step effect in ink.
 - **A page for each device:** its blueprint, in the fever's illegible hand, a line inked as each part is established; when every line is inked, what it will do: principle, steps at each dose, lasting or passing, what it reaches (never its flaws). Below, every use and trial, and each flaw seen with its tally.
 - **Gene blocks** have pages too; SPEC 9.3 says what is seen of a block and when its page inks.
@@ -74,12 +82,12 @@ Always with the scientist; read anywhere, with no station, if the scientist's wi
 > *Violet crystal. Hums low; smells of pennies. Core. Held: 2. Larger: rat ||||, Subject 9 (boar-crab) |. No effect seen: Subject 9 |. (pencil) growth? — (ink) **GROWTH.** Each step adds half the subject's mass.*
 
 ## 11.5 Established
-**Three sightings, two kinds, one unknown** *(provisional, Q33)*. A kind of component is inked when, counting only trials in which it was the device's one part not yet inked:
+**Three sightings, two kinds, one unknown** *(provisional, Q33, Q71)*. A kind of core, and a pairing (SPEC 10.1), is inked on its principle's sign in any trial of its charge: nothing else in a device changes which principle lands. A kind of modifier, and a feed, is inked counting only trials in which the core or pairing is inked and it is the device's one modifier or feed not yet inked. Each is inked when:
 1. **one sign** of its sort has been seen **three times** (a principle's sign for a core; a modifier's sign for a modifier);
 2. on at least **two kinds of subject** (two species; every person, the scientist included, is one kind; a spliced specimen is its body plan's species, SPEC 8.1).
 - Its page inks with the principle or modifier that sign belongs to (11.3) and its per-step effect; every blueprint line for that kind inks with it. Ink is never undone.
 - **Why it holds:** signs never lie, because spread is never more than a step and flaws only add or stop (SPEC 10.8, 10.9). So the rule asks only for enough looking, not for a vote. "No effect seen" counts for nothing.
-- **Why one unknown:** a trial with two uninked parts can't say which did what. Bare cores first, then one modifier at a time: the scientific method, as the rule.
+- **Why one unknown:** a trial with two uninked modifiers or feeds can't say which did what. A core on one feed first, then one more feed or one modifier at a time: the scientific method, as the rule.
 - **Why two kinds:** a result on a rat may not hold for 300 kg of crab and boar (SPEC 10.7). A rat and the scientist are two kinds.
 - **Established is not safe.** Ink says what a kind does. How often a device misbehaves is on its own page, in tallies, and how many trials are enough before Specimen 14 wears it on an outing is the player's call (SPEC 2.2).
 - The bot counts the same marks (SPEC 18.9). The Demonstration needs an inked principle (SPEC 17.3).

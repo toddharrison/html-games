@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Results May Vary: the case, a sketch</title>
+<!-- A throwaway sketch for the hands-on workbench (TODO M0 item 13, SPEC Q66). Not part of the game: nothing
+     imports it and the build leaves it out. One file, no imports. ?seed=<word> deals the parts another way. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #171512; overflow: hidden; }
+  canvas { display: block; margin: 0 auto; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+const W = 1366, H = 768, C = 64; // the page as drawn, and a cell
+const VEC = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] }, TURN = ['N', 'E', 'S', 'W'], OPP = { N: 'S', S: 'N', E: 'W', W: 'E' };
+const ANGLE = { N: 0, E: Math.PI / 2, S: Math.PI, W: (3 * Math.PI) / 2 };
+// A connector's type is what it is made as; a letter is stamped on it.
+const TYPE = {
+  galvanic: { mat: '#c9a24a', ink: '#3c2e0e', letter: 'G', say: 'galvanic current', made: 'brass lug' },
+  pneuma:   { mat: '#cfeef4', ink: '#27434a', letter: 'P', say: 'pneuma', made: 'glass nipple' },
+  caloric:  { mat: '#6b6f73', ink: '#f1e9d2', letter: 'C', say: 'caloric', made: 'iron flange' },
+  od:       { mat: '#3f5f8a', ink: '#f1e9d2', letter: 'O', say: 'od', made: 'steel pin' },
+  charge:   { mat: '#efe9da', ink: '#26221c', letter: '', say: 'the core’s charge' },
+  any:      { mat: '#8a6d2a', ink: '#26221c', letter: '', say: 'anything' },
+};
+const SHAPES = { one: [[0, 0]], bar2: [[0, 0], [1, 0]], sq: [[0, 0], [1, 0], [0, 1], [1, 1]], bar3: [[0, 0], [1, 0], [2, 0]] }; // plain blocks: fitting them is not the puzzle
+const cn = (x, y, s, c, d, opt) => ({ x, y, s, c, d, opt: !!opt });
+// What goes inside. Cores and modifiers are dealt their shape and their connectors (below). A conduit is a part
+// like any other, a cell of brass pipe that carries whatever reaches it: put in, and turned, by hand.
+const IN = {
+  violet:   { name: 'violet crystal', type: 'core', stock: 1 },
+  amber:    { name: 'amber bulb', type: 'core', stock: 1 },
+  egg:      { name: 'black glass egg', type: 'core', stock: 1 },
+  coil:     { name: 'copper coil', type: 'mod', stock: 1 },
+  sponge:   { name: 'grey sponge', type: 'mod', stock: 1 },
+  rod:      { name: 'green glass rod', type: 'mod', stock: 1 },
+  straight: { name: 'brass conduit', type: 'link', stock: 8, cells: SHAPES.one, conns: [cn(0, 0, 'W', 'any', 'any'), cn(0, 0, 'E', 'any', 'any')] },
+  elbow:    { name: 'conduit elbow', type: 'link', stock: 8, cells: SHAPES.one, conns: [cn(0, 0, 'W', 'any', 'any'), cn(0, 0, 'S', 'any', 'any')] },
+  tee:      { name: 'conduit tee', type: 'link', stock: 4, cells: SHAPES.one, conns: [cn(0, 0, 'W', 'any', 'any'), cn(0, 0, 'E', 'any', 'any'), cn(0, 0, 'S', 'any', 'any')] },
+};
+// What screws on outside: what it gives in at its mount (a barrel takes the charge out), how far it stands off
+// the wall and how wide, and the walls it will go on.
+const ALL = ['N', 'E', 'S', 'W'], WIDE = ['N', 'S', 'W']; // the front's mounts are a row apart: only slim things there
+const EXT = {
+  grip:    { name: 'grip and cell', gives: 'galvanic', len: 190, half: 50, sides: ['S'], stock: 1 },
+  pack:    { name: 'battery pack', gives: 'galvanic', len: 80, half: 72, sides: WIDE, stock: 1 },
+  trigger: { name: 'trigger', len: 68, half: 46, sides: ['S'], stock: 1 },
+  barrel:  { name: 'barrel', end: 'ray', len: 270, half: 27, sides: ALL, stock: 3 },
+  dish:    { name: 'emitter dish', end: 'emitter', len: 120, half: 62, sides: ALL, stock: 1 },
+  pneuma:  { name: 'pneuma bottle', gives: 'pneuma', len: 142, half: 34, sides: WIDE, stock: 2 },
+  caloric: { name: 'caloric flask', gives: 'caloric', len: 142, half: 42, sides: WIDE, stock: 2 },
+  od:      { name: 'odic jar', gives: 'od', len: 142, half: 36, sides: WIDE, stock: 1 },
+};
+const SHELF = ['grip', 'pack', 'trigger', 'barrel', 'dish', 'pneuma', 'caloric', 'od', 'violet', 'amber', 'egg', 'coil', 'sponge', 'rod', 'straight', 'elbow', 'tee'];
+const CASES = [{ name: 'a ray’s case', w: 7, h: 3 }, { name: 'a long case', w: 9, h: 2 }, { name: 'a box case', w: 5, h: 4 }];
+
+// ---------- the deal ----------
+function hash(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rngOf(seed) { let a = seed; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function shuffle(arr, rnd) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+let seed = new URLSearchParams(location.search).get('seed') || 'bench';
+const turnedCache = new Map();
+// Each kind of core: two or three types it will take, none of which it must have, and what each of those raises
+// (amount, how long it holds, reach, lasting) when fed. Each kind of modifier: what it raises. Those are the kind's.
+// Each kind has a bin of several pieces, and a piece has its own size and its own fittings: a core's outlets, its
+// inlets for what the kind takes (a small one may lack one), perhaps an inlet for another core's charge; a
+// modifier's inlets and outlets. Finding the piece that suits is digging through the bin.
+const QUAL = ['amount', 'holds', 'reach', 'lasting'], BIN = 4;
+let EFFECT = {}, PIECE = {};
+const kindOfPiece = (piece) => piece.split('#')[0];
+function deal() {
+  const rnd = rngOf(hash('case:' + seed)), cores = ['violet', 'amber', 'egg'], mods = ['coil', 'sponge', 'rod'];
+  const first = { ...Object.fromEntries(shuffle(['sq', 'bar2', 'bar2'], rnd).map((sh, i) => [cores[i], sh])), coil: 'bar2', ...Object.fromEntries(shuffle(['one', 'bar2'], rnd).map((sh, i) => [mods[i + 1], sh])) };
+  const edges = (cells) => shuffle(cells.flatMap(([x, y]) => TURN.filter((s) => !cells.some(([a, b]) => a === x + VEC[s][0] && b === y + VEC[s][1])).map((s) => [x, y, s])), rnd);
+  const modAdds = shuffle(QUAL, rnd); PIECE = {};
+  const piece = (kind, n, fill) => {
+    const shape = n ? shuffle(Object.keys(SHAPES), rnd)[0] : first[kind], cells = SHAPES[shape], free = edges(cells), conns = [];
+    fill((c, d) => { if (free.length) { const [x, y, s] = free.pop(); conns.push(cn(x, y, s, c, d)); } });
+    PIECE[kind + '#' + n] = { shape, cells, conns }; return kind + '#' + n;
+  };
+  cores.forEach((kind) => {
+    const types = shuffle(['galvanic', 'pneuma', 'caloric', 'od'], rnd).slice(0, rnd() < 0.6 ? 3 : 2), quals = shuffle(QUAL, rnd), gives = {};
+    types.forEach((t, n) => { gives[t] = quals[n]; });
+    const all = []; for (let n = 0; n < BIN; n++) all.push(piece(kind, n, (add) => {
+      const ts = shuffle(types, rnd); add('charge', 'out'); add(ts[0], 'in'); add('charge', 'in'); ts.slice(1).forEach((t) => add(t, 'in'));
+      for (let k = Math.floor(rnd() * 3); k > 0; k--) add('charge', 'out');
+      for (const t of ts) if (rnd() < 0.4) add(t, 'in');
+    }));
+    Object.assign(IN[kind], { gives, all });
+  });
+  mods.forEach((kind, i) => {
+    const all = []; for (let n = 0; n < BIN; n++) all.push(piece(kind, n, (add) => { add('charge', 'in'); add('charge', 'out'); if (rnd() < 0.5) add('charge', 'in'); if (rnd() < 0.5) add('charge', 'out'); }));
+    Object.assign(IN[kind], { adds: modAdds[i], all });
+  });
+  // The effects: each core alone, each core driven by another, and each pair joined is an effect of its own.
+  const sigs = [...cores, ...cores.flatMap((a) => cores.map((b) => `${a}<${b}>`)), ...cores.flatMap((a, i) => cores.slice(i).map((b) => [a, b].sort().join('|')))];
+  const nums = shuffle(sigs.map((_, i) => i + 1), rnd); EFFECT = {}; sigs.forEach((g, i) => { EFFECT[g] = nums[i]; });
+  turnedCache.clear();
+}
+// The piece on top of a kind's bin, and digging for the next one.
+const topOf = (kind) => (IN[kind].all ? IN[kind].bin[IN[kind].top % Math.max(1, IN[kind].bin.length)] : kind);
+const SIZE = { one: 'one by one', bar2: 'one by two', sq: 'two by two', bar3: 'one by three' };
+const pieceSay = (piece) => `${SIZE[PIECE[piece].shape]}, ${PIECE[piece].conns.length} fittings`;
+function dig(kind) {
+  const k = IN[kind]; if (!k || !k.all) return;
+  if (drag && drag.kind === kind) { // the one in the hand goes back, and the next comes out
+    if (!k.bin.length) { msg = `There is no other ${k.name} in the bin.`; return; }
+    const next = k.bin.splice(k.top % k.bin.length, 1)[0]; k.bin.push(drag.piece); drag.piece = next; drag.r = 0; msg = `Another ${k.name} from the bin: ${pieceSay(next)}.`; return;
+  }
+  if (k.bin.length < 2) { msg = k.bin.length ? `That is the last ${k.name} in the bin.` : `The ${k.name} bin is empty.`; return; }
+  k.top = (k.top + 1) % k.bin.length; msg = `Another ${k.name} from the bin: ${pieceSay(topOf(kind))}.`;
+}
+const giveBack = (d) => { const k = IN[d.kind]; if (k && k.all) k.bin.splice(k.top % Math.max(1, k.bin.length), 0, d.piece); else stock[d.kind]++; };
+
+// ---------- the bench's state ----------
+let GW, GH, GX, GY, MOUNTS = [], caseN = 0;
+let placed = [], nextId = 1, stock = {}, drag = null, mouse = { x: 0, y: 0 }, lid = false, fired = 0, msg = '';
+function clearBench() { placed = []; for (const k of SHELF) { stock[k] = (IN[k] || EXT[k]).stock; if (IN[k] && IN[k].all) { IN[k].bin = IN[k].all.slice(); IN[k].top = 0; } } for (const m of MOUNTS) m.on = null; lid = false; msg = ''; }
+// A case: its inside, and a mount at every other cell along the top and bottom, every row of the front, and
+// the middle of the back. Any of them may be left bare.
+function setCase(n) {
+  caseN = n; GW = CASES[n].w; GH = CASES[n].h; GX = Math.round(675 - (GW * C) / 2); GY = Math.round(380 - (GH * C) / 2); MOUNTS = [];
+  for (let x = 1; x < GW; x += 2) { MOUNTS.push({ side: 'N', cx: x, cy: 0 }); MOUNTS.push({ side: 'S', cx: x, cy: GH - 1 }); }
+  for (let y = 0; y < GH; y++) MOUNTS.push({ side: 'E', cx: GW - 1, cy: y });
+  MOUNTS.push({ side: 'W', cx: 0, cy: Math.floor(GH / 2) });
+  for (const m of MOUNTS) { m.x = GX + (m.cx + 0.5) * C + VEC[m.side][0] * (C / 2 + 16); m.y = GY + (m.cy + 0.5) * C + VEC[m.side][1] * (C / 2 + 16); }
+  clearBench();
+}
+// The pointer, in a mount's own frame: across the wall, and out from it.
+function local(m, p) { const a = -ANGLE[m.side], dx = p.x - m.x, dy = p.y - m.y; return [dx * Math.cos(a) - dy * Math.sin(a), -(dx * Math.sin(a) + dy * Math.cos(a))]; }
+
+// A part turned r quarter turns: its cells and its connectors.
+function turned(piece, r) {
+  const k = piece + ':' + r; if (turnedCache.has(k)) return turnedCache.get(k);
+  let { cells, conns } = PIECE[piece] || IN[piece];
+  for (let i = 0; i < r; i++) { const h = Math.max(...cells.map((c) => c[1])) + 1; cells = cells.map(([x, y]) => [h - 1 - y, x]); conns = conns.map((c) => ({ ...c, x: h - 1 - c.y, y: c.x, s: TURN[(TURN.indexOf(c.s) + 1) % 4] })); }
+  const w = Math.max(...cells.map((c) => c[0])) + 1, h = Math.max(...cells.map((c) => c[1])) + 1;
+  const mx = cells.reduce((t, c) => t + c[0], 0) / cells.length, my = cells.reduce((t, c) => t + c[1], 0) / cells.length;
+  const hub = cells.reduce((best, c) => (Math.hypot(c[0] - mx, c[1] - my) < Math.hypot(best[0] - mx, best[1] - my) ? c : best));
+  // Each connector's inner line: from its side, cell by cell, to the part's middle.
+  const lines = conns.map((c) => {
+    const from = new Map([[c.x + ',' + c.y, null]]), queue = [[c.x, c.y]];
+    while (queue.length) { const [x, y] = queue.shift(); if (x === hub[0] && y === hub[1]) break; for (const s of TURN) { const nx = x + VEC[s][0], ny = y + VEC[s][1]; if (cells.some(([a, b]) => a === nx && b === ny) && !from.has(nx + ',' + ny)) { from.set(nx + ',' + ny, [x, y]); queue.push([nx, ny]); } } }
+    const path = []; for (let at = hub; at; at = from.get(at[0] + ',' + at[1])) path.push([at[0] + 0.5, at[1] + 0.5]);
+    path.push([c.x + 0.5 + VEC[c.s][0] * 0.46, c.y + 0.5 + VEC[c.s][1] * 0.46]);
+    return path.reverse(); // from the connector in to the middle
+  });
+  const t = { cells, conns, w, h, hub, lines }; turnedCache.set(k, t); return t;
+}
+const cellOf = (x, y) => placed.find((p) => turned(p.piece, p.r).cells.some(([a, b]) => p.cx + a === x && p.cy + b === y)) || null;
+function fits(piece, r, cx, cy, ignore) {
+  return turned(piece, r).cells.every(([a, b]) => { const x = cx + a, y = cy + b; if (x < 0 || y < 0 || x >= GW || y >= GH) return false; const p = cellOf(x, y); return !p || p.id === ignore; });
+}
+const partAt = (m) => cellOf(Math.floor((m.x - GX) / C), Math.floor((m.y - GY) / C));
+const key = (x, y, s) => x + ',' + y + ',' + s;
+
+// What flows. Whatever is screwed on gives its type in at its mount, and a conduit passes on what reaches it. A core
+// strikes on any one feed it takes, or on another core's charge (it is then driven by that core); what it is fed
+// sets how much it does, how long that holds, how far it reaches, and whether it lasts. Its charge goes out at
+// every outlet; a modifier it passes through raises one of those; a barrel or a dish it reaches is what the device
+// does. Two cores' charges reaching one barrel go off as one.
+function flow() {
+  const at = new Map();
+  for (const p of placed) { const t = turned(p.piece, p.r); t.conns.forEach((c, i) => at.set(key(p.cx + c.x, p.cy + c.y, c.s), { p, c, i, t })); }
+  const lit = new Map(), wrong = [], fed = new Map(), struck = new Set(), working = new Set(), firing = new Set(), out = new Map();
+  // A walk from one source: on through conduits, telling `visit` of every other fitting and every mount it comes to.
+  function enter(x, y, s, seen, mods, visit) {
+    const k = key(x, y, s), hit = at.get(k); if (!hit || seen.has(k)) return;
+    if (IN[hit.p.kind].type !== 'link') return visit.part(hit, k, [x, y, s], mods);
+    seen.set(k, 'in'); hit.t.conns.forEach((c, i) => { if (i !== hit.i) leave(hit.p, c, seen, mods, visit); });
+  }
+  function leave(p, c, seen, mods, visit) {
+    const x = p.cx + c.x, y = p.cy + c.y, k = key(x, y, c.s); if (seen.has(k)) return; seen.set(k, 'out');
+    const nx = x + VEC[c.s][0], ny = y + VEC[c.s][1];
+    if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) { const m = MOUNTS.find((q) => q.cx === x && q.cy === y && q.side === c.s); if (m && visit.mount) visit.mount(m, mods); return; }
+    enter(nx, ny, OPP[c.s], seen, mods, visit);
+  }
+  // What is screwed on, fed in: each inlet of its type that it reaches is fed.
+  for (const m of MOUNTS) if (m.on && EXT[m.on].gives) {
+    const type = EXT[m.on].gives, seen = new Map();
+    enter(m.cx, m.cy, m.side, seen, [], { part(hit, k, where) {
+      if (hit.c.d !== 'in' || hit.c.c !== type) { wrong.push(where); return; }
+      seen.set(k, 'in'); const got = fed.get(hit.p.id) || fed.set(hit.p.id, new Map()).get(hit.p.id); got.set(type, (got.get(type) || new Set()).add(k));
+    } });
+    for (const [k, v] of seen) lit.set(k, v);
+  }
+  // Where each core's charge would go: the cores it would drive and the ends it would reach, with the modifiers on the way.
+  const cores = placed.filter((p) => IN[p.kind].type === 'core'), reach = new Map();
+  for (const p of cores) {
+    const r = { drives: [], ends: [], seen: new Map(), wrong: [], worked: new Set() }, visit = {
+      part(hit, k, where, mods) {
+        const kind = IN[hit.p.kind];
+        if (hit.c.c !== 'charge') { r.wrong.push(where); return; } // a charge on a line that is not for it
+        if (hit.c.d !== 'in' || hit.p === p) return; // charge meeting an outlet, as where two join: it stops there
+        r.seen.set(k, 'in');
+        if (kind.type === 'core') r.drives.push({ to: hit.p, mods });
+        else { r.worked.add(hit.p.id); hit.t.conns.forEach((c) => { if (c.d === 'out') leave(hit.p, c, r.seen, [...mods, hit.p.kind], visit); }); }
+      },
+      mount(m, mods) { if (m.on && EXT[m.on].end) r.ends.push({ m, mods }); },
+    };
+    turned(p.piece, p.r).conns.forEach((c) => { if (c.d === 'out') leave(p, c, r.seen, [], visit); });
+    reach.set(p.id, r);
+  }
+  for (const p of cores) if (fed.has(p.id)) struck.add(p.id);
+  for (let more = true; more;) { more = false; for (const p of cores) if (struck.has(p.id)) for (const d of reach.get(p.id).drives) if (!struck.has(d.to.id)) { struck.add(d.to.id); more = true; } }
+  // A core's charge, with whatever drives it: the cores in it, and the modifiers between them.
+  const chain = (p, guard) => {
+    const by = cores.filter((q) => q !== p && struck.has(q.id) && !guard.includes(q) && reach.get(q.id).drives.some((d) => d.to === p));
+    return { p, by: by.map((q) => ({ ...chain(q, [...guard, p]), mods: reach.get(q.id).drives.find((d) => d.to === p).mods })) };
+  };
+  for (const p of cores) if (struck.has(p.id)) {
+    const r = reach.get(p.id); for (const [k, v] of r.seen) lit.set(k, v); wrong.push(...r.wrong); for (const id of r.worked) working.add(id);
+    for (const e of r.ends) { firing.add(e.m); out.set(e.m, [...(out.get(e.m) || []), { ...chain(p, []), mods: e.mods }]); }
+  }
+  return { lit, wrong, fed, struck, working, firing, out, reach };
+}
+// What a charge comes to: one of each to start with, and one more for every fed inlet and modifier that raises it.
+function qualOf(c, f, q = { amount: 1, holds: 1, reach: 1, lasting: 0 }) {
+  for (const [type, keys] of f.fed.get(c.p.id) || []) q[IN[c.p.kind].gives[type]] += keys.size;
+  for (const m of c.mods || []) q[IN[m].adds]++;
+  for (const b of c.by) qualOf(b, f, q);
+  return q;
+}
+const qualSay = (q) => `amount ${q.amount} · holds ${q.holds} · reach ${q.reach} · ${q.lasting ? 'lasting' : 'passing'}`;
+const list = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || '');
+const chainSay = (c) => `the ${IN[c.p.kind].name}’s charge` + (c.mods && c.mods.length ? ` through the ${list(c.mods.map((m) => IN[m].name))}` : '') + (c.by.length ? ', driven by ' + list(c.by.map(chainSay)) : '');
+// Which effect a charge is: by the core, what drives it, and what it is joined with. The ones past the dealt
+// table (three cores together) are numbered from the deal's name.
+const sigOf = (c) => c.p.kind + (c.by.length ? '<' + c.by.map(sigOf).sort().join('+') + '>' : '');
+const effectOf = (cs) => { const g = cs.map(sigOf).sort().join('|'); return EFFECT[g] || 13 + (hash(seed + g) % 87); };
+// What the device is, by what its charge comes out of.
+function kindOf(f) {
+  const n = {}; for (const m of f.firing) n[EXT[m.on].end] = (n[EXT[m.on].end] || 0) + 1;
+  const parts = Object.entries(n).map(([end, k]) => (/^[aeiou]/.test(end) ? 'an ' : 'a ') + end + (k > 1 ? ` of ${k} ${end === 'ray' ? 'barrels' : EXT[[...f.firing].find((m) => EXT[m.on].end === end).on].name + 's'}` : ''));
+  return parts.length ? parts.join(' and ') : 'not yet a device';
+}
+// The slip: a line for the cores, then one for each thing the charge comes out of.
+function report(f) {
+  if (!placed.length) return ['The case is empty. Parts go in from the shelf (R turns one in the hand); brass conduit carries a flow from one to the next.'];
+  const cores = placed.filter((p) => IN[p.kind].type === 'core'), first = [];
+  for (const p of cores) {
+    const k = IN[p.kind], on = [...(f.fed.get(p.id) || new Map()).keys()].map((t) => TYPE[t].say), by = cores.filter((q) => q !== p && f.struck.has(q.id) && f.reach.get(q.id).drives.some((d) => d.to === p)).map((q) => 'the ' + IN[q.kind].name);
+    first.push(!f.struck.has(p.id) ? `The ${k.name} is fed nothing.` : `The ${k.name} ${on.length ? 'strikes on ' + list(on) : 'is driven by ' + list(by)}${on.length && by.length ? ', driven by ' + list(by) : ''}.`);
+  }
+  if (!cores.length) first.push('There is no core in the case.');
+  if (f.struck.size && !f.firing.size) first.push('The charge comes out nowhere.');
+  const lines = [first.join(' ')], count = {};
+  for (const m of f.firing) {
+    const cs = f.out.get(m), end = EXT[m.on], n = (count[m.on] = (count[m.on] || 0) + 1), many = [...f.firing].filter((q) => q.on === m.on).length > 1;
+    const name = `The ${end.name}${many ? ' ' + n : ''} ${end.end === 'ray' ? 'fires' : 'gives off'}`;
+    const q = { amount: 1, holds: 1, reach: 1, lasting: 0 }; for (const c of cs) qualOf(c, f, q);
+    lines.push(`${name} effect no. ${effectOf(cs)}: ${qualSay(q)}. It is ${cs.length === 1 ? chainSay(cs[0]) : cs.length + ' charges joined: ' + cs.map(chainSay).join('; ')}.`);
+  }
+  return lines;
+}
+function wrap(line, n) { const out = []; let cur = ''; for (const w of line.split(' ')) { if (cur && (cur + ' ' + w).length > n) { out.push(cur); cur = '  ' + w; } else cur = cur ? cur + ' ' + w : w; } out.push(cur); return out; }
+
+// ---------- pointer and keys ----------
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H }; };
+const inBox = (m, b) => m.x >= b[0] && m.x < b[0] + b[2] && m.y >= b[1] && m.y < b[1] + b[3];
+const tray = (i) => [16 + (i % 2) * 166, 58 + Math.floor(i / 2) * 78, 160, 74];
+const BUTTONS = [['PULL THE TRIGGER', pull], ['CLOSE THE CASE', () => { lid = !lid; }], ['ANOTHER CASE', () => setCase((caseN + 1) % CASES.length)]];
+const button = (i) => [944 + i * 138, 702, 130, 44];
+function rotate() {
+  if (drag && IN[drag.kind]) { drag.r = (drag.r + 1) % 4; return; }
+  const p = partAt(mouse); if (!p || lid) return;
+  const r = (p.r + 1) % 4; if (fits(p.piece, r, p.cx, p.cy, p.id)) p.r = r; else msg = 'There is no room to turn it there.';
+}
+function pull() {
+  const f = flow();
+  if (!MOUNTS.some((m) => m.on === 'trigger')) msg = 'There is no trigger to pull.';
+  else if (f.firing.size) { fired = 30; msg = `It goes off: ${kindOf(f)}.`; }
+  else msg = 'The trigger is pulled. Nothing happens.';
+}
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+cv.addEventListener('wheel', (e) => { e.preventDefault(); if (Math.abs(e.deltaY) > 20) rotate(); }, { passive: false });
+cv.addEventListener('pointerdown', (e) => {
+  mouse = pos(e); msg = '';
+  if (e.button === 2) return rotate();
+  for (let i = 0; i < BUTTONS.length; i++) if (inBox(mouse, button(i))) return BUTTONS[i][1]();
+  for (let i = 0; i < SHELF.length; i++) if (inBox(mouse, tray(i))) {
+    const kind = SHELF[i];
+    const k = IN[kind], [tx, ty, tw] = tray(i);
+    if (k && k.all && inBox(mouse, [tx + tw - 50, ty + 3, 47, 17])) return dig(kind);
+    if (!(k && k.all ? k.bin.length : stock[kind])) { msg = 'There are no more of those.'; return; }
+    if (k && lid) { msg = 'The case is closed.'; return; }
+    if (k && k.all) drag = { kind, piece: k.bin.splice(k.top % k.bin.length, 1)[0], r: 0, id: nextId++ }; else { stock[kind]--; drag = { kind, piece: kind, r: 0, id: nextId++ }; }
+    return;
+  }
+  for (const m of MOUNTS) if (m.on) { const [lx, ly] = local(m, mouse), k = EXT[m.on]; if (Math.abs(lx) <= k.half && ly >= -4 && ly <= k.len) { drag = { kind: m.on, r: 0 }; m.on = null; return; } }
+  const p = partAt(mouse);
+  if (p && lid) { msg = 'The case is closed.'; return; }
+  if (p) { placed = placed.filter((q) => q !== p); drag = { kind: p.kind, piece: p.piece, r: p.r, id: p.id, home: [p.cx, p.cy, p.r] }; return; }
+});
+cv.addEventListener('pointermove', (e) => { mouse = pos(e); });
+// The mount a thing in the hand would go on: the nearest bare one of a wall it suits, with the pointer over it.
+function mountFor(kind, m0) {
+  let best = null, bd = 1e9;
+  for (const m of MOUNTS) { if (m.on || !EXT[kind].sides.includes(m.side)) continue; const [lx, ly] = local(m, m0), d = Math.abs(lx) + Math.max(0, -ly); if (Math.abs(lx) <= 60 && ly >= -50 && ly <= 230 && d < bd) { bd = d; best = m; } }
+  return best;
+}
+window.addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  mouse = pos(e); const d = drag; drag = null;
+  if (EXT[d.kind]) { const m = mountFor(d.kind, mouse); if (m) m.on = d.kind; else giveBack(d); return; }
+  const t = turned(d.piece, d.r), cx = Math.round((mouse.x - (t.w * C) / 2 - GX) / C), cy = Math.round((mouse.y - (t.h * C) / 2 - GY) / C);
+  if (fits(d.piece, d.r, cx, cy, d.id)) placed.push({ id: d.id, kind: d.kind, piece: d.piece, r: d.r, cx, cy });
+  else if (d.home && mouse.x > GX - 40 && mouse.x < GX + GW * C + 40 && mouse.y > GY - 40 && mouse.y < GY + GH * C + 40) { placed.push({ id: d.id, kind: d.kind, piece: d.piece, cx: d.home[0], cy: d.home[1], r: d.home[2] }); msg = 'There is no room for it there.'; }
+  else giveBack(d);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'r' || e.key === 'R') rotate();
+  else if (e.key === 'd' || e.key === 'D') { const kind = drag ? drag.kind : SHELF.find((k, n) => inBox(mouse, tray(n))); if (kind) dig(kind); }
+  else if (e.key === 'c' || e.key === 'C') lid = !lid;
+  else if (e.key === ' ') pull();
+});
+
+// ---------- drawing ----------
+const MONO = '"Courier New", Courier, monospace', INK = '#26221c', PAPER = '#efe6cc', BRASS = '#c9a24a';
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function box(x, y, w, h, r, fill, line, lw) { rr(x, y, w, h, r); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (line) { ctx.strokeStyle = line; ctx.lineWidth = lw || 1.5; ctx.stroke(); } }
+function text(t, x, y, font, color, align) { ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.fillText(t, x, y); }
+// A connector: a tab of its own make on its side of the cell, its letter stamped on; a point outward gives, a
+// notch inward takes. One the part can do without is ringed with a broken line.
+function pip(x, y, s, type, d, on, opt) {
+  const [vx, vy] = VEC[s], px = x + C / 2 + vx * (C / 2), py = y + C / 2 + vy * (C / 2), t = TYPE[type];
+  ctx.save(); ctx.translate(px, py); ctx.save(); ctx.rotate(Math.atan2(vy, vx));
+  if (on) { ctx.shadowColor = '#fff5c8'; ctx.shadowBlur = 14; }
+  ctx.fillStyle = t.mat; ctx.strokeStyle = '#14110e'; ctx.lineWidth = 1.5; if (opt) ctx.setLineDash([3, 3]); ctx.beginPath();
+  if (d === 'out') { ctx.moveTo(-15, -11); ctx.lineTo(-2, -11); ctx.lineTo(7, 0); ctx.lineTo(-2, 11); ctx.lineTo(-15, 11); }
+  else if (d === 'in') { ctx.moveTo(-15, -11); ctx.lineTo(0, -11); ctx.lineTo(-6, 0); ctx.lineTo(0, 11); ctx.lineTo(-15, 11); }
+  else { ctx.moveTo(-12, -8); ctx.lineTo(0, -8); ctx.lineTo(0, 8); ctx.lineTo(-12, 8); }
+  ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  if (t.letter) text(t.letter, -vx * 9, -vy * 9 + 4, `bold 11px ${MONO}`, t.ink, 'center');
+  ctx.restore();
+}
+// A component as the real thing, drawn lying along a block w by h with its middle at 0,0: held in brass on a
+// bakelite base. Lit, its glass or winding glows.
+function art(kind, w, h, lit) {
+  const a = w / 2 - 12, q = Math.min(h / 2 - 12, 30), brass = (x, y, bw, bh) => box(x, y, bw, bh, 2, '#b8923f', '#4d3a10');
+  if (kind === 'violet') { // a crystal clamped between two brass cradles
+    const g = ctx.createLinearGradient(0, -q, 0, q); g.addColorStop(0, '#dccbfb'); g.addColorStop(0.5, '#8f66db'); g.addColorStop(1, '#4a2a8c');
+    const pts = [[-a + 8, 0], [-a + 26, -q], [a - 26, -q], [a - 8, 0], [a - 26, q], [-a + 26, q]];
+    ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#2d1a57'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-a + 8, 0); ctx.lineTo(a - 8, 0); ctx.moveTo(-a + 26, -q); ctx.lineTo(-a + 34, 0); ctx.lineTo(-a + 26, q); ctx.moveTo(a - 26, -q); ctx.lineTo(a - 34, 0); ctx.lineTo(a - 26, q); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.beginPath(); ctx.moveTo(-a + 26, -q); ctx.lineTo(a - 26, -q); ctx.lineTo(a - 34, 0); ctx.lineTo(-a + 34, 0); ctx.closePath(); ctx.fill();
+    brass(-a - 2, -q * 0.6, 16, q * 1.2); brass(a - 14, -q * 0.6, 16, q * 1.2); ctx.fillStyle = '#4d3a10'; for (const x of [-a + 6, a - 6]) { ctx.beginPath(); ctx.arc(x, 0, 2.5, 0, 7); ctx.fill(); }
+  } else if (kind === 'amber') { // a glass bulb on a screw base, its filament on two wires
+    brass(-a - 2, -Math.min(q, 16), 24, Math.min(q, 16) * 2); ctx.strokeStyle = '#4d3a10'; ctx.lineWidth = 1.5; ctx.beginPath(); for (let x = -a + 3; x < -a + 20; x += 5) { ctx.moveTo(x, -Math.min(q, 16)); ctx.lineTo(x + 3, Math.min(q, 16)); } ctx.stroke();
+    const cx = (a + (-a + 22)) / 2, rx = (a - (-a + 22)) / 2, g = ctx.createRadialGradient(cx - rx * 0.3, -q * 0.4, 2, cx, 0, rx * 1.1); g.addColorStop(0, lit ? '#fffbe6' : '#fff0c0'); g.addColorStop(1, lit ? '#f0a020' : '#c98016');
+    ctx.beginPath(); ctx.ellipse(cx, 0, rx, q, 0, 0, 7); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#6b3c05'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = '#5a3204'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-a + 22, -5); ctx.lineTo(cx - 6, -q * 0.45); ctx.moveTo(-a + 22, 5); ctx.lineTo(cx - 6, q * 0.45); ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = lit ? '#fff' : '#5a3204'; ctx.beginPath(); for (let n = 0; n <= 6; n++) ctx.lineTo(cx - 6 + (n % 2 ? 7 : 0), -q * 0.45 + (n * q * 0.9) / 6); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.ellipse(cx, 0, rx * 0.78, q * 0.72, 0, 3.6, 4.5); ctx.stroke();
+  } else if (kind === 'egg') { // an egg of black glass in a brass ring stand
+    const rx = Math.min(a - 6, 42), ry = Math.min(q, rx * 0.72);
+    brass(-rx - 10, ry - 2, 2 * rx + 20, 8); brass(-rx - 8, -4, 8, ry + 6); brass(rx, -4, 8, ry + 6);
+    const g = ctx.createRadialGradient(-rx * 0.35, -ry * 0.45, 2, 0, 0, rx); g.addColorStop(0, lit ? '#8d7ad0' : '#4a5270'); g.addColorStop(0.5, '#10111a'); g.addColorStop(1, '#050508');
+    ctx.beginPath(); ctx.moveTo(-rx, 0); ctx.bezierCurveTo(-rx, -ry * 1.25, rx * 0.55, -ry * 1.1, rx, 0); ctx.bezierCurveTo(rx * 0.55, ry * 1.1, -rx, ry * 1.25, -rx, 0); ctx.closePath(); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#3a3f55'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.ellipse(-rx * 0.1, 0, rx * 0.7, ry * 0.68, 0, 3.5, 4.4); ctx.stroke();
+    ctx.strokeStyle = '#b8923f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(0, 2, rx + 4, ry * 0.28, 0, 0, Math.PI); ctx.stroke();
+  } else if (kind === 'coil') { // a coil: turns of copper wire wound on a pale former, a lead to a brass post at each end
+    const c0 = -a + 16, c1 = a - 16, turn = (x) => { ctx.beginPath(); ctx.moveTo(x - 3, -q - 3); ctx.lineTo(x + 3, q + 3); ctx.stroke(); };
+    box(c0 - 4, -q + 4, c1 - c0 + 8, 2 * q - 8, 5, '#d8c7a0', '#6b5a36'); ctx.lineCap = 'round';
+    for (let x = c0 + 4; x <= c1 - 4; x += 8) { ctx.strokeStyle = '#5a2c0c'; ctx.lineWidth = 7; turn(x); ctx.strokeStyle = lit ? '#ffc890' : '#c0692c'; ctx.lineWidth = 4.5; turn(x); ctx.strokeStyle = 'rgba(255,225,190,.75)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x - 2.2, -q * 0.55); ctx.lineTo(x - 0.6, -q * 0.05); ctx.stroke(); }
+    ctx.strokeStyle = '#c0692c'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(c0 + 1, -q - 3); ctx.quadraticCurveTo(c0 - 8, -q - 4, -a + 4, -4); ctx.moveTo(c1 - 1, q + 3); ctx.quadraticCurveTo(c1 + 8, q + 4, a - 4, 4); ctx.stroke(); ctx.lineCap = 'butt';
+    brass(-a - 2, -8, 12, 16); brass(a - 10, -8, 12, 16); ctx.fillStyle = '#4d3a10'; for (const x of [-a + 4, a - 4]) { ctx.beginPath(); ctx.arc(x, 0, 2.2, 0, 7); ctx.fill(); }
+  } else if (kind === 'sponge') { // a grey porous block in a brass cage
+    box(-a + 4, -q + 2, 2 * a - 8, 2 * q - 4, 5, '#8d8f8a', '#4a4b47'); ctx.fillStyle = lit ? '#e9e6d8' : '#565853';
+    for (let x = -a + 12; x < a - 8; x += 11) for (let y = -q + 9; y < q - 5; y += 10) { ctx.beginPath(); ctx.arc(x + ((y * 7) % 5), y + ((x * 3) % 4), 1.6 + (((x + y) * 13) % 3) * 0.8, 0, 7); ctx.fill(); }
+    brass(-a, -q - 2, 8, 2 * q + 4); brass(a - 8, -q - 2, 8, 2 * q + 4); if (a > 30) brass(-3, -q - 2, 6, 2 * q + 4);
+  } else { // a rod of green glass between two brass caps
+    const r = Math.min(q, 10), g = ctx.createLinearGradient(0, -r, 0, r); g.addColorStop(0, lit ? '#e6ffe9' : '#b8f0c8'); g.addColorStop(0.5, '#3fa866'); g.addColorStop(1, '#1f6a3c');
+    box(-a + 8, -r, 2 * a - 16, 2 * r, r, null, null); ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#174a2a'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-a + 18, -r * 0.45); ctx.lineTo(a - 18, -r * 0.45); ctx.stroke();
+    brass(-a - 2, -r - 5, 14, 2 * r + 10); brass(a - 12, -r - 5, 14, 2 * r + 10);
+  }
+}
+function drawPart(piece, r, x, y, f, p) {
+  const kind = kindOfPiece(piece), t = turned(piece, r), base = turned(piece, 0), w = t.w * C, h = t.h * C, lit = !!(f && p && (f.struck.has(p.id) || f.working.has(p.id)));
+  // Its base: a slab of bakelite, screwed down at the corners.
+  box(x + 4, y + 4, w - 8, h - 8, 9, '#2b2420', '#0e0c0a', 2); ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1; rr(x + 7, y + 7, w - 14, h - 14, 7); ctx.stroke();
+  ctx.fillStyle = '#6f6657'; for (const [sx, sy] of [[x + 12, y + 12], [x + w - 12, y + 12], [x + 12, y + h - 12], [x + w - 12, y + h - 12]]) { ctx.beginPath(); ctx.arc(sx, sy, 2.4, 0, 7); ctx.fill(); }
+  if (IN[kind].type === 'link') { // a conduit: an arm of brass pipe to each of its ends, and what is running in it
+    const mx = x + w / 2, my = y + h / 2, arm = (c) => { ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx + VEC[c.s][0] * (C / 2 - 3), my + VEC[c.s][1] * (C / 2 - 3)); ctx.stroke(); };
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#3c2e0e'; ctx.lineWidth = 17; t.conns.forEach(arm); ctx.strokeStyle = BRASS; ctx.lineWidth = 13; t.conns.forEach(arm);
+    ctx.fillStyle = '#8a6d2a'; ctx.strokeStyle = '#3c2e0e'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx, my, 9, 0, 7); ctx.fill(); ctx.stroke();
+    if (f && p) for (const c of t.conns) { const how = f.lit.get(key(p.cx + c.x, p.cy + c.y, c.s)); if (!how) continue; ctx.strokeStyle = '#fff5c8'; ctx.lineWidth = 3; ctx.setLineDash([5, 9]); ctx.lineDashOffset = (how === 'in' ? 1 : -1) * (performance.now() / 40); arm(c); ctx.setLineDash([]); }
+    ctx.lineCap = 'butt';
+    for (const c of t.conns) pip(x + c.x * C, y + c.y * C, c.s, c.c, c.d, !!(f && p && f.lit.has(key(p.cx + c.x, p.cy + c.y, c.s))), c.opt);
+    return;
+  }
+  ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.rotate((r * Math.PI) / 2);
+  if (lit) { const beat = 0.5 + 0.5 * Math.sin(performance.now() / 160), g = ctx.createRadialGradient(0, 0, 6, 0, 0, Math.max(w, h) * 0.62); g.addColorStop(0, `rgba(255,245,200,${0.4 + 0.2 * beat})`); g.addColorStop(1, 'rgba(255,245,200,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, Math.max(w, h) * 0.62, 0, 7); ctx.fill(); }
+  if (base.w * C < 128 && (IN[kind].type === 'core' || kind === 'coil')) { ctx.scale(0.5, 0.5); art(kind, 128, 128, lit); } else art(kind, base.w * C, base.h * C, lit);
+  ctx.restore();
+  for (const c of t.conns) pip(x + c.x * C, y + c.y * C, c.s, c.c, c.d, !!(f && p && f.lit.has(key(p.cx + c.x, p.cy + c.y, c.s))), c.opt);
+}
+// A thing that screws on, drawn standing up off a top mount: the wall is at 0 and it rises to −len.
+function drawExt(kind) {
+  const collar = () => box(-22, -16, 44, 16, 2, '#8a6d2a', '#3c2e0e'), neck = () => box(-12, -38, 24, 24, 2, 'rgba(190,225,230,.5)', '#d7f5fa');
+  if (kind === 'barrel') {
+    box(-24, -20, 48, 20, 3, '#8a6d2a', '#3c2e0e'); box(-13, -236, 26, 218, 4, '#b8923f', '#5c4517'); ctx.fillStyle = '#5c4517'; for (let y = -50; y > -230; y -= 30) ctx.fillRect(-13, y, 26, 3);
+    ctx.beginPath(); ctx.moveTo(-13, -236); ctx.lineTo(-26, -270); ctx.lineTo(26, -270); ctx.lineTo(13, -236); ctx.closePath(); ctx.fillStyle = '#d2ac55'; ctx.fill(); ctx.strokeStyle = '#5c4517'; ctx.lineWidth = 1.5; ctx.stroke();
+  } else if (kind === 'grip') {
+    ctx.beginPath(); ctx.moveTo(-46, 0); ctx.lineTo(46, 0); ctx.lineTo(18, -178); ctx.quadraticCurveTo(-26, -202, -72, -176); ctx.closePath(); ctx.fillStyle = '#6a4326'; ctx.fill(); ctx.strokeStyle = '#2a180a'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.save(); ctx.translate(-14, -92); ctx.rotate(0.2); box(-21, -56, 42, 112, 9, '#8b9094', '#3c4043'); ctx.fillStyle = '#6c7175'; ctx.fillRect(-21, -34, 42, 6); ctx.fillRect(-21, 28, 42, 6); ctx.restore();
+    box(-38, -12, 76, 12, 2, '#8a6d2a', '#3c2e0e');
+  } else if (kind === 'trigger') {
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#7d8388'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-42, -2); ctx.quadraticCurveTo(-40, -64, 2, -64); ctx.quadraticCurveTo(40, -64, 40, -2); ctx.stroke();
+    ctx.strokeStyle = BRASS; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(4, -2); ctx.quadraticCurveTo(12, -28, 0, -46); ctx.stroke();
+  } else if (kind === 'dish') {
+    box(-18, -14, 36, 14, 2, '#8a6d2a', '#3c2e0e'); box(-6, -68, 12, 56, 2, '#b8923f', '#5c4517');
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#5c4517'; ctx.lineWidth = 11; ctx.beginPath(); ctx.arc(0, -150, 84, Math.PI * 0.25, Math.PI * 0.75); ctx.stroke(); ctx.strokeStyle = '#d2ac55'; ctx.lineWidth = 7; ctx.stroke();
+    ctx.strokeStyle = '#3c2e0e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -68); ctx.lineTo(0, -112); ctx.stroke(); ctx.fillStyle = '#efe9da'; ctx.beginPath(); ctx.arc(0, -116, 6, 0, 7); ctx.fill();
+  } else if (kind === 'pack') {
+    box(-37, -12, 74, 12, 2, '#8a6d2a', '#3c2e0e'); box(-71, -78, 142, 66, 6, '#4b3626', '#1e150d', 2);
+    for (let i = 0; i < 3; i++) box(-63 + i * 44, -70, 38, 50, 6, '#8b9094', '#3c4043');
+    ctx.strokeStyle = '#2a180a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-71, -46); ctx.lineTo(71, -46); ctx.stroke();
+  } else if (kind === 'pneuma') {
+    collar(); neck(); box(-30, -132, 60, 96, 14, 'rgba(190,225,230,.28)', '#d7f5fa', 2); box(-26, -104, 52, 66, 11, 'rgba(167,123,240,.75)'); box(-10, -142, 20, 12, 3, '#6a4326', '#2a180a');
+    ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-20, -116); ctx.lineTo(-20, -60); ctx.stroke();
+  } else if (kind === 'caloric') {
+    collar(); neck(); ctx.beginPath(); ctx.arc(0, -84, 42, 0, 7); ctx.fillStyle = 'rgba(190,225,230,.28)'; ctx.fill(); ctx.strokeStyle = '#d7f5fa'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -80, 32, 0, 7); ctx.fillStyle = 'rgba(224,85,58,.8)'; ctx.fill(); box(-10, -140, 20, 14, 3, '#6a4326', '#2a180a');
+  } else {
+    collar(); neck(); box(-34, -126, 68, 90, 8, 'rgba(190,225,230,.28)', '#d7f5fa', 2); box(-30, -108, 60, 68, 6, 'rgba(60,150,150,.75)');
+    ctx.strokeStyle = '#2b3a52'; ctx.lineWidth = 7; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(-14, -50); ctx.lineTo(-14, -90); ctx.arc(0, -90, 14, Math.PI, 0); ctx.lineTo(14, -50); ctx.stroke(); box(-14, -142, 28, 16, 3, '#3c4043', '#14110e');
+  }
+}
+function frame() {
+  const dpr = window.devicePixelRatio || 1, sc = Math.min(innerWidth / W, innerHeight / H), cw = Math.round(W * sc * dpr), ch = Math.round(H * sc * dpr);
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; cv.style.width = W * sc + 'px'; cv.style.height = H * sc + 'px'; }
+  ctx.setTransform(cw / W, 0, 0, ch / H, 0, 0);
+  ctx.fillStyle = '#3a2d22'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.lineWidth = 2; for (let y = 96; y < H; y += 112) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  const f = flow();
+  box(16, 10, W - 32, 40, 4, '#d9c08a', '#6b5a36'); text(`DEVICE 1 · ${kindOf(f)}`, 34, 36, `bold 16px ${MONO}`, INK);
+  text(`${CASES[caseN].name} · parts dealt “${seed}” · R turns a part · D digs in its bin for another · C closes the case · Space fires`, W - 34, 36, `12px ${MONO}`, '#5a4b2c', 'right');
+  // The shelf.
+  SHELF.forEach((kind, i) => {
+    const [x, y, w, h] = tray(i), bin = IN[kind] && IN[kind].all, n = bin ? IN[kind].bin.length : stock[kind], top = bin ? topOf(kind) || bin[0] : kind; box(x, y, w, h, 4, '#2b2119', '#15100b');
+    ctx.save(); ctx.globalAlpha = n ? 1 : 0.25; ctx.translate(x + w / 2, y + 25);
+    if (IN[kind]) { const t = turned(top, 0), sc2 = Math.min(100 / (t.w * C), 42 / (t.h * C), 0.6); ctx.scale(sc2, sc2); drawPart(top, 0, (-t.w * C) / 2, (-t.h * C) / 2); }
+    else { const k = EXT[kind], lying = k.len > 2.4 * k.half, sc2 = lying ? Math.min(120 / k.len, 40 / (2 * k.half)) : Math.min(120 / (2 * k.half), 42 / k.len); ctx.scale(sc2, sc2); if (lying) ctx.rotate(Math.PI / 2); ctx.translate(0, k.len / 2); drawExt(kind); }
+    ctx.restore();
+    box(x + 5, y + 50, w - 10, 20, 2, PAPER); text((IN[kind] || EXT[kind]).name, x + 10, y + 64, `11px ${MONO}`, INK); text('×' + n, x + w - 10, y + 64, `bold 12px ${MONO}`, INK, 'right');
+    if (bin && n > 1) { box(x + w - 50, y + 3, 47, 17, 3, '#d9c08a', '#15100b'); text('another', x + w - 26.5, y + 15, `10px ${MONO}`, INK, 'center'); }
+  });
+  // What is screwed on, the bare mounts, and where a thing in the hand would go.
+  const aim = drag && EXT[drag.kind] ? mountFor(drag.kind, mouse) : null;
+  for (const m of MOUNTS) {
+    ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(ANGLE[m.side]);
+    if (m.on) {
+      drawExt(m.on);
+      if (fired > 0 && f.firing.has(m)) { // what comes out of it
+        const end = EXT[m.on].end, age = 30 - fired; ctx.globalAlpha = fired / 30; ctx.strokeStyle = '#bff5d6'; ctx.fillStyle = 'rgba(191,245,214,.5)'; ctx.shadowColor = '#7fe0a8'; ctx.shadowBlur = 30; ctx.lineCap = 'round';
+        if (end === 'ray') { ctx.lineWidth = 8 + age / 3; ctx.beginPath(); ctx.moveTo(0, -270); ctx.lineTo(0, -1600); ctx.stroke(); }
+        else { ctx.lineWidth = 5; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(0, -116, 30 + age * 7 + k * 34, Math.PI * 1.2, Math.PI * 1.8); ctx.stroke(); } }
+      }
+    }
+    else { box(-20, -12, 40, 12, 2, m === aim ? '#fff5c8' : '#6b5a36', '#14110e'); if (aim !== null || (drag && EXT[drag.kind]) ? EXT[drag.kind].sides.includes(m.side) : false) { ctx.setLineDash([5, 5]); box(-34, -70, 68, 58, 6, null, m === aim ? '#fff5c8' : 'rgba(239,230,204,.4)'); ctx.setLineDash([]); } }
+    ctx.restore();
+  }
+  if (fired > 0) fired--;
+  // The case.
+  box(GX - 16, GY - 16, GW * C + 32, GH * C + 32, 16, '#59606a', '#1f2327', 3);
+  box(GX, GY, GW * C, GH * C, 4, '#1b201d', '#0c0e0d', 2);
+  ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 1; for (let x = 1; x < GW; x++) { ctx.beginPath(); ctx.moveTo(GX + x * C, GY); ctx.lineTo(GX + x * C, GY + GH * C); ctx.stroke(); } for (let y = 1; y < GH; y++) { ctx.beginPath(); ctx.moveTo(GX, GY + y * C); ctx.lineTo(GX + GW * C, GY + y * C); ctx.stroke(); }
+  for (const m of MOUNTS) { const k = m.on && EXT[m.on], type = k && k.gives ? k.gives : k && k.end ? 'charge' : 'any'; if (m.on === 'trigger') continue; ctx.globalAlpha = m.on ? 1 : 0.3; pip(GX + m.cx * C + VEC[m.side][0] * 12, GY + m.cy * C + VEC[m.side][1] * 12, m.side, type, k && k.end ? 'in' : m.on ? 'out' : 'any', k && k.end ? f.firing.has(m) : !!m.on); ctx.globalAlpha = 1; }
+  for (const p of placed) drawPart(p.piece, p.r, GX + p.cx * C, GY + p.cy * C, f, p);
+  for (const [x, y, s] of f.wrong) { const px = GX + x * C + C / 2 + (VEC[s][0] * C) / 2, py = GY + y * C + C / 2 + (VEC[s][1] * C) / 2; ctx.strokeStyle = '#ff5340'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px - 8, py - 8); ctx.lineTo(px + 8, py + 8); ctx.moveTo(px + 8, py - 8); ctx.lineTo(px - 8, py + 8); ctx.stroke(); }
+  if (lid) {
+    box(GX - 4, GY - 4, GW * C + 8, GH * C + 8, 8, '#6b727c', '#1f2327', 2); ctx.fillStyle = '#2b3036';
+    for (let x = 0; x <= GW; x++) for (const y of [GY + 8, GY + GH * C - 8]) { ctx.beginPath(); ctx.arc(GX + 8 + x * ((GW * C - 16) / GW), y, 3.5, 0, 7); ctx.fill(); }
+    box(GX + (GW * C) / 2 - 110, GY + (GH * C) / 2 - 26, 148, 52, 3, BRASS, '#4d3a10'); text('DEVICE 1', GX + (GW * C) / 2 - 36, GY + (GH * C) / 2 + 7, `bold 18px ${MONO}`, '#3c2e0e', 'center');
+    if (f.struck.size) { ctx.beginPath(); ctx.arc(GX + (GW * C) / 2 + 80, GY + (GH * C) / 2, 20, 0, 7); ctx.fillStyle = 'rgba(255,245,200,.85)'; ctx.shadowColor = '#fff5c8'; ctx.shadowBlur = 24; ctx.fill(); ctx.shadowBlur = 0; ctx.strokeStyle = '#1f2327'; ctx.lineWidth = 4; ctx.stroke(); }
+  }
+  // The slip.
+  const slip = (msg ? [msg, ...report(f).slice(1)] : report(f)).flatMap((l) => wrap(l, 122)).slice(0, 8);
+  box(352, 56, 998, 12 + slip.length * 16, 2, PAPER); slip.forEach((l, i) => text(l, 364, 73 + i * 16, `13px ${MONO}`, INK));
+  // The key and the buttons.
+  let kx = 352; for (const c of ['galvanic', 'pneuma', 'caloric', 'od', 'charge']) { const t = TYPE[c]; box(kx, 742, 16, 16, 3, t.mat, '#14110e'); text(t.letter, kx + 8, 754, `bold 10px ${MONO}`, t.ink, 'center'); text(t.say, kx + 21, 754, `11px ${MONO}`, PAPER); kx += 34 + t.say.length * 6.7; }
+  BUTTONS.forEach(([label], i) => { const [x, y, w, h] = button(i), on = i === 0; box(x, y, w, h, 5, on ? '#7a2a22' : '#d9c08a', '#15100b'); text(i === 1 && lid ? 'OPEN THE CASE' : label, x + w / 2, y + 27, `bold 12px ${MONO}`, on ? PAPER : INK, 'center'); });
+  // What is in the hand.
+  if (drag && IN[drag.kind]) {
+    const t = turned(drag.piece, drag.r), cx = Math.round((mouse.x - (t.w * C) / 2 - GX) / C), cy = Math.round((mouse.y - (t.h * C) / 2 - GY) / C);
+    if (cx > -t.w && cy > -t.h && cx < GW && cy < GH) { ctx.strokeStyle = fits(drag.piece, drag.r, cx, cy, drag.id) ? '#63c27f' : '#e0553a'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); for (const [a, b] of t.cells) ctx.strokeRect(GX + (cx + a) * C + 2, GY + (cy + b) * C + 2, C - 4, C - 4); ctx.setLineDash([]); }
+    ctx.globalAlpha = 0.9; drawPart(drag.piece, drag.r, mouse.x - (t.w * C) / 2, mouse.y - (t.h * C) / 2); ctx.globalAlpha = 1;
+  } else if (drag) { ctx.save(); ctx.globalAlpha = 0.9; ctx.translate(mouse.x, mouse.y); if (aim) ctx.rotate(ANGLE[aim.side]); ctx.translate(0, EXT[drag.kind].len / 2); drawExt(drag.kind); ctx.restore(); }
+  cv.style.cursor = drag ? 'grabbing' : 'grab';
+  requestAnimationFrame(frame);
+}
+deal(); setCase(0);
+requestAnimationFrame(frame);
+// For a script.
+window.sketch = {
+  IN, EXT, flow, report, pull, setCase, dig, topOf,
+  turned(kind, r) { return turned(topOf(kind), r); },
+  get pieces() { return PIECE; }, get mounts() { return MOUNTS; }, get placed() { return placed; }, get msg() { return msg; }, get size() { return [GW, GH]; },
+  put(kind, cx, cy, r = 0) { const piece = topOf(kind), k = IN[kind]; if (!piece || !fits(piece, r, cx, cy, 0)) return 0; if (k.all) k.bin.splice(k.top % k.bin.length, 1); placed.push({ id: nextId++, kind, piece, r, cx, cy }); return 1; },
+  shape(kind, cells, conns) { Object.assign(PIECE[topOf(kind)], { cells, conns }); turnedCache.clear(); },
+  mount(i, kind) { MOUNTS[i].on = kind; }, lid(v) { lid = v; }, fire() { fired = 30; }, kindOf,
+  free(x, y) { return !cellOf(x, y); },
+  reseed(v) { seed = v; deal(); clearBench(); },
+};
+</script>
+</body>
+</html>

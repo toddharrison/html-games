@@ -1,11 +1,12 @@
 // What happens in the air (SPEC 19.1, 10.1, 10.6, 11.1, 11.8): the ray's beam when a trial fires in the chamber and
-// when the device in hand fires, a cell seen changing as a ray changes it, sparks at the workbench while the fever
-// runs with the scientist at it, and dust where the test chamber gave way. Each from the state: the chamber's beam
-// from its last trial's `firedAt` (none when the line says the device did not fire); the hand's from `hook.beam`
-// (kept only when it fired), from the muzzle in the hand to what it struck; both in the core's colour. A changed
-// cell from `hook.changed`: what it is now, never what did it. The sparks from the bench's work and `scientist.at`;
-// the dust from `incidentAt` and the opened side of the chamber. Timed in ticks, so a still frame and any speed
-// show the same moment; idle flicker held when `frame.still` is set.
+// when the device in hand fires (one from each barrel), an emitter's pulses, a cell seen changing as a ray changes
+// it, sparks at the workbench while the fever runs with the scientist at it, and dust where the test chamber gave
+// way. Each from the state: the chamber's beam from its last trial's `firedAt` (none when the line says the device
+// did not fire); the hand's from `hook.beam` (kept only when it fired), from each barrel's mouth in the hand to what
+// it struck; both in the core's colour. A pulse from `hook.pulses`: rings from the emitter's dish, never sized by
+// what it reached. A changed cell from `hook.changed`: what it is now, never what did it. The sparks from the
+// bench's work and `scientist.at`; the dust from `incidentAt` and the opened side of the chamber. Timed in ticks, so
+// a still frame and any speed show the same moment; idle flicker held when `frame.still` is set.
 
 import { CELL, solidKind } from '../content/cells.ts';
 import { feetCell, type Body } from '../sim/body.ts';
@@ -13,8 +14,8 @@ import type { Beam } from '../sim/hook/types.ts';
 import { chamberRoom } from '../sim/hook/stations.ts';
 import type { GameState } from '../sim/state.ts';
 import { fixtureAt, fixtureBy, kindAt, type Fixture } from '../sim/world.ts';
-import { coreColour, mountAim } from './bodies/device.ts';
-import { aimedMuzzle, benchTip, harmLook, headroom } from './bodies/human.ts';
+import { coreColour, deviceShape, mountAim, restOn, SCALE } from './bodies/device.ts';
+import { aimedMuzzles, benchTip, harmLook, headroom } from './bodies/human.ts';
 import { stroke } from './bodies/pen.ts';
 import { drawnSize } from './bodies/size.ts';
 import { cellToScreen, type Screen, type View } from './camera.ts';
@@ -27,6 +28,10 @@ type Ctx = CanvasRenderingContext2D;
 export const BEAM_TICKS = 20;
 /** A changed cell is seen changing for this many ticks (a second and a half at 1×): full for a third, then fading *(tuning)*. */
 export const CHANGE_TICKS = 30;
+/** A pulse shows for this many ticks after it went off (a second at 1×) *(tuning)*. */
+const PULSE_TICKS = 20;
+/** How far a pulse's rings swell, in cells: the same for every pulse, never the reach. */
+const PULSE_SPREAD = 1.2;
 /** Dust hangs where the chamber gave way for this many ticks (two game hours) *(tuning)*. */
 const DUST_TICKS = 600;
 
@@ -51,9 +56,9 @@ function beam(c: Ctx, s: GameState, frame: Frame, px: number): void {
   const line = s.known.lines.find((l) => l.trial === trial.n && l.tick === trial.firedAt);
   if (line?.phrases.some((ph) => ph.key === 'hook.flaw.misfire.line')) return;
   const device = s.hook.devices.find((d) => d.n === trial.device);
-  const aim = mountAim(s);
+  const aim = device && mountAim(s, device);
   if (!device || !aim) return;
-  paintBeam(c, aim.muzzle, aim.target, coreColour(device.core), age, trial.n, frame, px);
+  for (const m of aim.muzzles) paintBeam(c, m, aim.target, coreColour(device.core), age, trial.n, frame, px);
 }
 
 /** The body the hand's beam struck: the lowest id whose feet are in the cell it stopped at, but the one firing or the one in hand. */
@@ -62,11 +67,12 @@ function struck(s: GameState, beam: Beam): Body | null {
 }
 
 /**
- * Where the hand's beam runs, in cells: its far end (the middle of the body struck; the face of the cell it
+ * Where the hand's beams run, in cells: their far end (the middle of the body struck; the face of the cell it
  * stopped at, toward the hand; or, turned on the figure itself, its chest) and, if the figure that fired still
- * stands where it fired, standing, the aim from its near shoulder and the muzzle; else from the hand's cell.
+ * stands where it fired, standing, the aim from its near shoulder and each barrel's mouth (one beam a barrel, all
+ * to the one far end); else one from the hand's cell.
  */
-export function handBeamLine(s: GameState, beam: Beam): { from: { x: number; y: number }; to: { x: number; y: number }; aim: number | 'self' | null; facing: -1 | 1 } {
+export function handBeamLine(s: GameState, beam: Beam): { from: { x: number; y: number }[]; to: { x: number; y: number }; aim: number | 'self' | null; facing: -1 | 1 } {
   const me = s.bodies[s.scientist.body]!;
   const h = drawnSize(me.species, me.mass).h;
   const mx = me.x / 1000;
@@ -87,12 +93,13 @@ export function handBeamLine(s: GameState, beam: Beam): { from: { x: number; y: 
     to = { x: cx - dx * t, y: cy - dy * t };
   }
   const standing = me.species === 'human' && Math.floor(mx) === beam.from.x && (me.motion === 'still' || me.motion === 'walk') && !me.crawl;
-  if (!standing) return { from: fromCell, to, aim: null, facing: me.facing };
+  const device = s.hook.devices.find((d) => d.n === beam.device);
+  if (!standing || !device) return { from: [fromCell], to, aim: null, facing: me.facing };
   const facing: -1 | 1 = self || Math.abs(to.x - mx) < 1e-6 ? me.facing : to.x > mx ? 1 : -1;
   const look = harmLook(me);
   const aim = self ? 'self' : Math.atan2(to.y - (my - h * 0.82), Math.abs(to.x - mx));
-  const m = aimedMuzzle(h, aim, look);
-  return { from: { x: mx + m.x * facing, y: my + m.y }, to, aim, facing };
+  const from = aimedMuzzles(h, aim, look, device).map((m) => ({ x: mx + m.x * facing, y: my + m.y }));
+  return { from, to, aim, facing };
 }
 
 /** The beam of the device in hand, from its muzzle to what it struck. */
@@ -104,7 +111,7 @@ function handBeam(c: Ctx, s: GameState, frame: Frame, px: number): void {
   const device = s.hook.devices.find((d) => d.n === b.device);
   if (!device) return;
   const line = handBeamLine(s, b);
-  paintBeam(c, line.from, line.to, coreColour(device.core), age, b.tick, frame, px);
+  for (const from of line.from) paintBeam(c, from, line.to, coreColour(device.core), age, b.tick, frame, px);
 }
 
 /** A beam from `from` to `to`, `age` ticks after it fired: a glow, a white core, rings travelling along it, a burst. */
@@ -138,6 +145,48 @@ function paintBeam(c: Ctx, from: { x: number; y: number }, to: { x: number; y: n
     const r = 0.2 + 0.12 * grain(i, salt, 61);
     const ang = (i / 8) * Math.PI * 2 + grain(i, salt, 62);
     stroke(c, [to.x + Math.cos(ang) * r * 0.5, to.y + Math.sin(ang) * r * 0.5, to.x + Math.cos(ang) * r, to.y + Math.sin(ang) * r], `rgba(255, 255, 240, ${0.8 * k})`, Math.max(px, 0.02));
+  }
+}
+
+/** Where a pulse leaves: the dish of the device set down in that cell, else the cell's middle. */
+function pulseFrom(s: GameState, p: GameState['hook']['pulses'][number]): { x: number; y: number } {
+  const d = s.hook.devices.find((x) => x.n === p.device);
+  if (d?.where === 'floor' && d.at?.x === p.x && d.at.y === p.y) {
+    const dish = deviceShape(d.build, SCALE.floor, true).dish;
+    const at = restOn(d.build, SCALE.floor);
+    if (dish) return { x: p.x + 0.5 + at.x + dish.x, y: p.y + 1 + at.y + dish.y };
+  }
+  return { x: p.x + 0.5, y: p.y + 0.5 };
+}
+
+/**
+ * An emitter's pulses (`hook.pulses`): a flash at its dish and three rings in its core's colour swelling out from it
+ * and fading, painted as the beam is. Every pulse the same, whatever it did, and spread the same way whatever it
+ * reached.
+ */
+function pulses(c: Ctx, s: GameState, frame: Frame, px: number): void {
+  for (const p of s.hook.pulses) {
+    const age = ageOf(s, p.tick, frame);
+    if (age < 0 || age >= PULSE_TICKS) continue;
+    const colour = coreColour(s.hook.devices.find((d) => d.n === p.device)?.core ?? '');
+    const at = pulseFrom(s, p);
+    const k = age < PULSE_TICKS / 2 ? 1 : 1 - (age - PULSE_TICKS / 2) / (PULSE_TICKS / 2);
+    const g = c.createRadialGradient(at.x, at.y, 0, at.x, at.y, 0.35);
+    g.addColorStop(0, rgba(colour, 0.8 * k));
+    g.addColorStop(1, rgba(colour, 0));
+    c.fillStyle = g;
+    c.fillRect(at.x - 0.35, at.y - 0.35, 0.7, 0.7);
+    for (let i = 0; i < 3; i++) {
+      const r = PULSE_SPREAD * (age / PULSE_TICKS) + 0.08 - i * 0.18;
+      if (r <= 0) continue;
+      for (const [col, w] of [[rgba(colour, 0.3 * k), 0.14], [rgba(colour, 0.85 * k), 0.06], [`rgba(255, 255, 250, ${0.9 * k})`, Math.max(px, 0.02)]] as const) {
+        c.beginPath();
+        c.arc(at.x, at.y, r, 0, Math.PI * 2);
+        c.strokeStyle = col;
+        c.lineWidth = w;
+        c.stroke();
+      }
+    }
   }
 }
 
@@ -295,6 +344,7 @@ export function drawEffects(ctx: CanvasRenderingContext2D, s: GameState, view: V
   changes(ctx, s, frame, 1 / S);
   beam(ctx, s, frame, 1 / S);
   handBeam(ctx, s, frame, 1 / S);
+  pulses(ctx, s, frame, 1 / S);
   sparks(ctx, s, frame, 1 / S);
   dust(ctx, s, frame, 1 / S);
   ctx.restore();

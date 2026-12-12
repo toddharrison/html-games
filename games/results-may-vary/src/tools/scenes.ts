@@ -12,23 +12,28 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../sim/clock.ts';
 import { boxOf, feetCell, type Body } from '../sim/body.ts';
 import { harmState } from '../sim/harm.ts';
 import { driven } from '../sim/hook/held.ts';
+import { heldCount, heldPieces, storeKinds } from '../sim/hook/pieces.ts';
 import { covers, handCell } from '../sim/hook/ray.ts';
+import { arrange, type Want } from '../sim/hook/router.ts';
 import { chamberRoom } from '../sim/hook/stations.ts';
-import type { Trial } from '../sim/hook/types.ts';
+import type { Build, Trial } from '../sim/hook/types.ts';
+import { feedOf } from '../sim/laws.ts';
 import { newGame } from '../sim/newGame.ts';
 import type { GameState, Recorded, Setup } from '../sim/state.ts';
 import { fixtureAt, kindAt } from '../sim/world.ts';
+import type { EnergyId } from '../content/bench.ts';
 import { CELL } from '../content/cells.ts';
+import { isCoreLook } from '../content/looks.ts';
 import type { PrincipleId } from '../content/principles.ts';
 import { player, topLadder, type Player } from './play.ts';
 import { PINS, type Pin } from './pins.ts';
 
 /** The page's view (render/camera.ts's `View`), or the whole island. */
-export type SceneView = { cx: number; cy: number; ppc: number } | 'fit';
+type SceneView = { cx: number; cy: number; ppc: number } | 'fit';
 /** A paper open over the cutaway (ui/papers' kinds and pages). */
-export type ScenePaper = { kind: 'workbench' | 'console' | 'notebook'; page?: string };
+type ScenePaper = { kind: 'workbench' | 'console' | 'notebook'; page?: string };
 
-export interface Scene {
+interface Scene {
   name: string;
   /** The pin it plays on when no seed is given, for a scene that needs something of a seed; else it plays on its name. */
   pin?: Pin;
@@ -37,6 +42,8 @@ export interface Scene {
   paper?: ScenePaper;
   /** It opens paused (a moment that would pass before it could be looked at). */
   paused?: boolean;
+  /** It opens with the benchtop out (the page's, platform/app.ts `RunOptions.bench`): empty (null), or with this arrangement laid out. */
+  bench?: (s: GameState) => Build | null;
 }
 
 export interface SceneRun {
@@ -46,6 +53,8 @@ export interface SceneRun {
   view: SceneView;
   paper: ScenePaper | null;
   paused: boolean;
+  /** The benchtop out at the start (see `Scene.bench`), or undefined: not out. */
+  bench: Build | null | undefined;
 }
 
 /** A seed without what the scene needs. */
@@ -62,22 +71,37 @@ const chamber = (s: GameState) => chamberRoom(s)!;
 const fixture = (s: GameState, kind: string) => s.fixtures.find((f) => f.kind === kind)!;
 /** The growth core's kind: every seed deals one and stocks two (sim/hook/index.ts). */
 const growth = (s: GameState) => s.laws.cores.find((c) => c.principle === 'growth')!.look;
-const held = (s: GameState, kind: string) => s.hook.stock.find((x) => x.kind === kind)?.n ?? 0;
 /** The kind of a core of this principle in the cabinet, or Unfit. */
 function stockedCore(s: GameState, principle: PrincipleId): string {
   const kind = s.laws.cores.find((c) => c.principle === principle)?.look;
-  if (!kind || held(s, kind) === 0) throw new Unfit(`no ${principle} core in the cabinet`);
+  if (!kind || heldCount(s, kind) === 0) throw new Unfit(`no ${principle} core in the cabinet`);
   return kind;
 }
-/** A modifier kind in the cabinet, the plainest to see first (amplify, invert, kin, damp at dose 3), else any. */
+/** A modifier kind in the cabinet, the plainest to see first (amplify, kin, damp at dose 3), else any. */
 function stockedMod(s: GameState): string | null {
-  const plain = ['amplify', 'invert', 'kin', 'damp'];
+  const plain = ['amplify', 'kin', 'damp'];
   const rank = (kind: string) => {
     const i = plain.indexOf(s.laws.mods.find((m) => m.look === kind)!.modifier);
     return i < 0 ? plain.length : i;
   };
-  const mods = s.hook.stock.filter((x) => x.n > 0 && s.laws.mods.some((m) => m.look === x.kind));
-  return mods.sort((a, b) => rank(a.kind) - rank(b.kind))[0]?.kind ?? null;
+  const mods = storeKinds(s).filter((kind) => s.laws.mods.some((m) => m.look === kind));
+  return mods.sort((a, b) => rank(a) - rank(b))[0] ?? null;
+}
+
+/** The energies the held pieces of a kind take, in the order first met. */
+function energiesOf(s: GameState, kind: string): EnergyId[] {
+  const out: EnergyId[] = [];
+  for (const p of heldPieces(s, kind)) for (const f of p.fittings) if (f.dir === 'in' && f.type !== 'charge' && !out.includes(f.type)) out.push(f.type);
+  return out;
+}
+
+/** An arrangement of the pieces held for what `want` asks of the first energy that works (in the order the pieces take them), or throws. */
+function arranged(s: GameState, kind: string, want: (feed: EnergyId) => Want): Build {
+  for (const e of energiesOf(s, kind)) {
+    const b = arrange(heldPieces(s), want(e));
+    if (b) return b;
+  }
+  throw new Error(`no arrangement of ${JSON.stringify(want('galvanic'))} from the pieces held`);
 }
 
 /** A view centred on a point in cells. */
@@ -88,6 +112,10 @@ const onChamber = (s: GameState): SceneView => {
 };
 /** A view on a body, its middle a cell above its feet. */
 const onBody = (b: Body): SceneView => around(b.x / 1000, b.y / 1000 - 1, 32);
+const onBench = (s: GameState): SceneView => {
+  const f = fixture(s, 'workbench');
+  return around(f.x + f.w / 2, f.y, 32);
+};
 
 /** A ray of one core and these modifiers, built, taken up, and mounted. */
 function arm(p: Player, core: string, mods: string[] = []): void {
@@ -99,16 +127,16 @@ function arm(p: Player, core: string, mods: string[] = []): void {
  * Trials of the mounted device until `kind`'s page inks (SPEC 11.5: three sightings, two kinds): on the caught
  * animal at dose 1 until it has shown the sign (a dose-1 growth can't take it out of the chamber), else on the
  * rats in turn at dose 2. A bare ray of `kind` that burns out is built again while the cabinet holds one. Throws
- * after `max` trials.
+ * after 20 trials.
  */
-export function trialsUntilInked(p: Player, kind: string, max = 20): Trial[] {
+export function trialsUntilInked(p: Player, kind: string): Trial[] {
   const s = p.s;
   const page = s.known.kinds.find((k) => k.kind === kind)!;
   const done: Trial[] = [];
   const subject = animal(s);
   while (!page.ink) {
-    if (done.length >= max) throw new Error(`${kind} not inked after ${max} trials`);
-    if (s.hook.chamber.device === null && page.role === 'core' && held(s, kind) > 0) arm(p, kind);
+    if (done.length >= 20) throw new Error(`${kind} not inked after 20 trials`);
+    if (s.hook.chamber.device === null && page.role === 'core' && heldCount(s, kind) > 0) arm(p, kind);
     const onAnimal = !page.tallies.some((t) => t.sign !== null && t.species === subject.species);
     const t = onAnimal ? p.trial(subject.id, 1) : p.trial(rats(s)[done.length % rats(s).length]!.id, 2);
     // The ray burned out (or the subject can't be loaded): on this seed the page can't be inked so.
@@ -129,7 +157,7 @@ function breakOut(p: Player): void {
     if (trials >= 12) throw new Error('the animal still in the chamber after 12 trials');
     if (s.hook.chamber.device === null) {
       const core = growth(s);
-      if (held(s, core) === 0) throw new Unfit('both growth cores spent before the animal broke out');
+      if (heldCount(s, core) === 0) throw new Unfit('both growth cores spent before the animal broke out');
       const mod = stockedMod(s);
       const amp = mod !== null && s.laws.mods.find((m) => m.look === mod)!.modifier === 'amplify';
       arm(p, core, amp ? [mod] : []);
@@ -154,13 +182,13 @@ function boarReturns(p: Player, done: (s: GameState) => boolean, what: string): 
   if (!done(p.s)) throw new Unfit(`${why}: the run ended first`);
 }
 
-/** Fire the device in hand at `at` until a use lands (one that misfires, or rolls no step, is fired again). */
-function fireUntil(p: Player, at: { x: number; y: number } | 'self', landed: () => boolean): void {
+/** Fire the device in hand at `at` (null: as F aims) until a use lands (one that misfires, or rolls no step, is fired again). */
+function fireUntil(p: Player, at: { x: number; y: number } | 'self' | null, landed: () => boolean): void {
   const s = p.s;
   const d = s.hook.devices.find((x) => x.where === 'hand')!;
   while (!landed()) {
     if (d.where !== 'hand' || d.charges < d.dial) throw new Unfit(`Device ${d.n} spent or lost before a use landed`);
-    p.hand({ c: 'fire', at });
+    p.hand(at === null ? { c: 'fire' } : { c: 'fire', at });
   }
 }
 
@@ -176,17 +204,84 @@ export const SCENES: Scene[] = [
       return around(lab.x + lab.w / 2, lab.y + lab.h / 2, 24);
     },
   },
-  // At the workbench, its sheet open, nothing yet under way.
+  // At the workbench with nothing under way: the benchtop out and empty, the starting stock in its bins.
   {
     name: 'bench',
     play(p) {
       p.goUse('workbench');
     },
-    view: (s) => {
-      const f = fixture(s, 'workbench');
-      return around(f.x + f.w / 2, f.y, 32);
+    view: onBench,
+    bench: () => null,
+  },
+  // The benchtop out with a ray arranged on it and flowing, not yet closed: a growth core fed its first energy, the
+  // plainest modifier in the cabinet in its charge's way, a barrel, laid out by the router.
+  {
+    name: 'arranged',
+    play(p) {
+      p.goUse('workbench');
     },
-    paper: { kind: 'workbench' },
+    view: onBench,
+    bench: (s) => {
+      const mod = stockedMod(s);
+      return arranged(s, growth(s), (e) => ({ cores: [{ kind: growth(s), feeds: [e] }], mods: mod ? [mod] : [] }));
+    },
+  },
+  // A device of two cores in hand: the growth core, fed, driving the next core kind in the cabinet (fed nothing),
+  // built in the fever and taken up. Its pairing's page is met (open it: `kind:drive:<a>:<b>`).
+  {
+    name: 'two',
+    play(p) {
+      const s = p.s;
+      const a = growth(s);
+      const b = storeKinds(s).find((k) => isCoreLook(k) && k !== a)!;
+      p.make(arranged(s, a, (e) => ({ cores: [{ kind: a, feeds: [e] }, { kind: b, feeds: [] }], how: 'drive' })));
+    },
+    view: (s) => onBody(driven(s)),
+  },
+  // An emitter set down and switched on, its first pulse in sight: a growth core fed an energy that raises neither
+  // the amount nor the reach, and a dish (at dial 1 its pulse is 0 steps, the step of spread aside), set down beside
+  // the rat rack (the rats in its field), and switched on. Opens paused on the pulse. Pinned: the growth core must
+  // take such an energy, and the pulse's spread must leave the applicant as they were.
+  {
+    name: 'emitter',
+    pin: 'emitterScene',
+    play(p) {
+      const s = p.s;
+      const core = growth(s);
+      const e = energiesOf(s, core).find((x) => {
+        const q = feedOf(s.laws, core, x);
+        return q === 'holds' || q === 'lasts';
+      });
+      if (!e) throw new Unfit('the growth core takes no energy that raises how long it holds or whether it lasts');
+      const b = arrange(heldPieces(s), { cores: [{ kind: core, feeds: [e] }], dish: true });
+      if (!b) throw new Unfit(`no emitter of the growth core on ${e}`);
+      p.make(b);
+      const rack = fixture(s, 'ratRack');
+      const bench = fixture(s, 'workbench');
+      p.walk(rack.x + Math.sign(bench.x - rack.x), rack.y + rack.h - 1);
+      p.hand({ c: 'drop' });
+      const mass = own(s).mass;
+      p.hand({ c: 'switch' });
+      if (s.hook.pulses.length === 0) throw new Unfit('the emitter did not pulse when switched on');
+      if (own(s).mass !== mass) throw new Unfit('the first pulse changed the applicant');
+    },
+    view: (s) => {
+      const d = s.hook.devices.at(-1)!;
+      return around(d.at!.x + 0.5, d.at!.y, 32);
+    },
+    paused: true,
+  },
+  // A device of two barrels fired from the hand, a beam from each mouth: a growth core fed, two barrels on the front,
+  // built, taken up, and fired as F fires (at a rat in the rack) at dial 1. Opens paused on the beams.
+  {
+    name: 'beams',
+    play(p) {
+      const s = p.s;
+      p.make(arranged(s, growth(s), (e) => ({ cores: [{ kind: growth(s), feeds: [e] }], barrels: 2 })));
+      fireUntil(p, null, () => s.hook.beam !== null);
+    },
+    view: (s) => onBody(driven(s)),
+    paused: true,
   },
   // A trial ready to run: a bare growth ray mounted, a rat in, the dose at 2, the console sheet open.
   {
@@ -197,7 +292,7 @@ export const SCENES: Scene[] = [
       p.until(() => p.s.hook.chamber.job === null);
       p.must({ c: 'dose', n: 2 });
     },
-    view: (s) => onChamber(s),
+    view: onChamber,
     paper: { kind: 'console' },
   },
   // A trial's result: a rat grown in the chamber, the line on the console sheet.
@@ -214,7 +309,7 @@ export const SCENES: Scene[] = [
         if (rat.mass !== before) return;
       }
     },
-    view: (s) => onChamber(s),
+    view: onChamber,
     paper: { kind: 'console' },
   },
   // The test gone wrong: the caught animal grown through the chamber wall, loose, the rubble where it went.
@@ -227,7 +322,7 @@ export const SCENES: Scene[] = [
       return around((r.x + r.w / 2 + b.x / 1000) / 2, r.y + r.h / 2, 24);
     },
   },
-  // The notebook: the growth core inked, a modifier with tallies, other kinds met and blank; Device 2 part legible.
+  // The notebook: the growth core inked, its fed inlet with tallies, other kinds met and blank; Device 2 part legible.
   {
     name: 'notebook',
     pin: 'notebookScene',
@@ -238,18 +333,17 @@ export const SCENES: Scene[] = [
       arm(p, core);
       if (s.laws.flaws[0]!.flaw !== 'burnout') throw new Unfit(`Device 1's flaw is ${s.laws.flaws[0]!.flaw}`);
       trialsUntilInked(p, core);
+      // With the core inked, the device's one unknown is what its fed inlet raises: each trial more tallies there.
       for (let i = 0; s.hook.devices[0]!.where !== 'broken'; i++) {
         if (i >= 30) throw new Unfit('Device 1 did not burn out in 30 more trials');
         p.trial(rats(s)[i % rats(s).length]!.id, 1);
       }
       const mod = stockedMod(s);
-      if (mod === null || held(s, core) === 0) throw new Unfit('no growth core or modifier left for Device 2');
+      if (mod === null || heldCount(s, core) === 0) throw new Unfit('no growth core or modifier left for Device 2');
       arm(p, core, [mod]);
-      // Trials until the modifier shows a sign (one it never shows, such as fix on growth, leaves "nothing
-      // unpredicted" tallies after four).
-      const page = s.known.kinds.find((k) => k.kind === mod)!;
-      for (let i = 0; i < 4 && !page.tallies.some((t) => t.sign !== null); i++) p.trial(rats(s)[i % rats(s).length]!.id, 3);
-      if (page.tallies.length === 0) throw new Error('no tally on the modifier in 4 trials');
+      // Device 2's trials: with the feed and the modifier both uninked they tally on neither (SPEC 11.5).
+      for (let i = 0; i < 4; i++) p.trial(rats(s)[i % rats(s).length]!.id, 3);
+      if (!s.known.kinds.some((k) => k.role === 'feed' && k.ink === null && k.tallies.length > 0)) throw new Unfit('no tally on the fed inlet');
     },
     view: () => 'fit',
     paper: { kind: 'notebook', page: 'method' },
@@ -425,5 +519,5 @@ export function playScene(name: string, seed?: string): SceneRun {
     const pin = scene.pin ? ` (its pin, ${scene.pin}, is ${PINS[scene.pin]})` : '';
     throw new Error(`seed ${setup.seed} does not suit the ${name} scene: ${e.message}${pin}`);
   }
-  return { setup, state: p.s, recorded: p.recorded, view: scene.view(p.s), paper: scene.paper ?? null, paused: scene.paused ?? false };
+  return { setup, state: p.s, recorded: p.recorded, view: scene.view(p.s), paper: scene.paper ?? null, paused: scene.paused ?? false, bench: scene.bench?.(p.s) };
 }

@@ -219,9 +219,11 @@ describe('a door jammed shut', () => {
 });
 
 describe('the streams (SPEC 18.3)', () => {
-  it('end with the fight stream, in every run', () => {
-    expect(STREAMS[STREAMS.length - 1]).toBe('fights');
-    expect(newGame({ seed: 'seam-1', applicant: '' }).rng.fights).toBeDefined();
+  it('end with the fight stream and then the pieces stream, in every run', () => {
+    expect(STREAMS.slice(-2)).toEqual(['fights', 'pieces']);
+    const s = newGame({ seed: 'seam-1', applicant: '' });
+    expect(s.rng.fights).toBeDefined();
+    expect(s.rng.pieces).toBeDefined();
   });
 });
 

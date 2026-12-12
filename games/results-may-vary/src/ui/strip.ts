@@ -1,5 +1,5 @@
 // The top strip (SPEC 19.2): what a wall clock would show. The day, the time, and the speed or Paused (asleep at
-// the night pace, that in words); one line, in the scientist's register and with no number, saying how the
+// the night pace, that in words; at the benchtop, the clock stopped there); one line, in the scientist's register and with no number, saying how the
 // scientist is (SPEC 7.7: the body the scientist's mind is in; while that is not their own, which body it is, as a
 // line would name it, and how that body is); and, at its end before the in-development notice, a
 // small switch plate with the Sound switch (SPEC 19.5 row 18, 19.6: the base draws no switch plate, so it hangs
@@ -23,13 +23,13 @@ export function health(s: GameState): { state: HarmState; line: string } {
 }
 
 /** The setting the Sound switch shows and sets. */
-export interface SoundSwitch {
+interface SoundSwitch {
   on(): boolean;
   setOn(on: boolean): void;
 }
 
 /** The strip's three readings and the switch plate, kept before the notice; `update` rewrites only what changed. */
-export function makeStrip(strip: HTMLElement, sound: SoundSwitch): { update(s: GameState, paused: boolean): void } {
+export function makeStrip(strip: HTMLElement, sound: SoundSwitch): { update(s: GameState, paused: boolean, atBench: boolean): void } {
   const make = (cls: string, tag = 'span') => {
     const el = document.createElement(tag);
     el.className = cls;
@@ -71,13 +71,13 @@ export function makeStrip(strip: HTMLElement, sound: SoundSwitch): { update(s: G
   show();
 
   return {
-    update(s, paused) {
+    update(s, paused, atBench) {
       const t = timeOf(s.tick);
       set(day, say('scientist.strip.day', { n: t.day }));
       set(time, say('scientist.strip.time', { h: two(t.hour), m: two(t.minute) }));
       const night = atNightPace(s.clock, s.tick);
       const speed = s.clock.asleep ? 1 : s.clock.speed;
-      set(pace, paused ? say('scientist.strip.paused') : night ? say('scientist.strip.night') : say('scientist.strip.speed', { n: speed }));
+      set(pace, atBench ? say('bench.strip.stopped') : paused ? say('scientist.strip.paused') : night ? say('scientist.strip.night') : say('scientist.strip.speed', { n: speed }));
       pace.classList.toggle('paused', paused);
       const h = health(s);
       set(healthEl, h.line);

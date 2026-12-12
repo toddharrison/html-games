@@ -7,6 +7,8 @@ import { MODIFIER_IDS } from '../src/content/modifiers.ts';
 import { PRINCIPLE_IDS } from '../src/content/principles.ts';
 import { say } from '../src/content/text/index.ts';
 import { caged, cageOf, pointing, thingAt } from '../src/render/overlay.ts';
+import { applyCommand } from '../src/sim/commands.ts';
+import { tickHook } from '../src/sim/hook/index.ts';
 import type { Phrase, Trial } from '../src/sim/hook/types.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { cageTag, tagEntry } from '../src/ui/cageTag.ts';
@@ -14,11 +16,11 @@ import { handTag } from '../src/ui/handTag.ts';
 import { health } from '../src/ui/strip.ts';
 import { hoverName } from '../src/ui/hover.ts';
 import { lawWord } from '../src/ui/papers/pages.ts';
-import { IDS, LOWER, testState } from './helpers.ts';
+import { IDS, LOWER, testState, madeDevice, handDeal, rayBuild } from './helpers.ts';
 
 /** Device 1, of this core, in the scientist's hand. */
 function holding(s: GameState, core = 'violetCrystal', charges = 4): void {
-  s.hook.devices.push({ n: 1, core, mods: ['copperCoil'], charges, where: 'hand', at: null, dial: 2 });
+  madeDevice(s, { n: 1, core, mods: ['copperCoil'], charges, where: 'hand', at: null, dial: 2 })
   s.scientist.hand = { kind: 'device', n: 1 };
 }
 
@@ -26,7 +28,7 @@ function holding(s: GameState, core = 'violetCrystal', charges = 4): void {
 function tried(s: GameState, body: number, from: 'chamber' | 'hand', tick: number, seen: Phrase[]): void {
   const n = s.hook.trials.length + 1;
   const b = s.bodies[body]!;
-  const t: Trial = { n, device: 1, from, subject: body, species: b.species, dose: 1, firedAt: tick, lone: null, expect: null, signed: false };
+  const t: Trial = { n, device: 1, from, subject: body, species: b.species, dose: 1, firedAt: tick, shots: [{ end: 0, subject: body, species: b.species, lone: null, expect: null, beyond: [], signed: false }], signed: false };
   s.hook.trials.push(t);
   const head: Phrase = { key: from === 'hand' ? 'hook.line.hand' : 'hook.line.head', slots: { n, who: { key: 'core.body.rat', slots: { n: b.num } }, device: 1, dose: 1 } };
   s.known.lines.push({ tick, trial: n, phrases: [head, ...seen] });
@@ -250,11 +252,32 @@ describe('what a click does with the hand (SPEC 19.3)', () => {
     holding(s);
     expect(pointing(s, 5.5, LOWER + 0.5)).toEqual({ act: 'fire', at: 'self' });
     expect(pointing(s, 5.5, LOWER - 0.5)).toEqual({ act: 'fire', at: 'self' });
-    // Rock under the floor, 2 cells off; and too far.
+    // Rock under the floor, 2 cells off; as far off as a use is seen (12 cells: the beam goes as far as it reaches);
+    // and too far.
     expect(pointing(s, 7.5, LOWER + 1.5)).toEqual({ act: 'fire', at: { x: 7, y: LOWER + 1 } });
-    expect(pointing(s, 20.5, LOWER + 1.5)).toBeNull();
+    expect(pointing(s, 17.5, LOWER + 1.5)).toEqual({ act: 'fire', at: { x: 17, y: LOWER + 1 } });
+    expect(pointing(s, 18.5, LOWER + 1.5)).toBeNull();
     // Open air in the lab is walked to, not fired at.
     expect(pointing(s, 7.5, LOWER + 0.5)).toBeNull();
+  });
+
+  it('an emitter in hand (a dish and no barrel) is never fired: not at the scientist, a body, or rock', () => {
+    const s = testState();
+    handDeal(s, ['growth']);
+    // The plain ray's arrangement with a dish for its barrel, built by the command and taken up.
+    const build = rayBuild(s, s.laws.cores[0]!.look);
+    build.fitted = build.fitted.map((f) => (f.thing === 'barrel' ? { ...f, thing: 'dish' } : f));
+    s.scientist.at = IDS.fixture.workbench;
+    expect(applyCommand(s, { c: 'build', build })).toBe(true);
+    while (s.hook.bench) {
+      tickHook(s);
+      s.tick++;
+    }
+    expect(applyCommand(s, { c: 'pickup', device: 1 })).toBe(true);
+    expect(s.hook.devices[0]!.ends.map((e) => e.thing)).toEqual(['dish']);
+    expect(pointing(s, 5.5, LOWER + 0.5)).toBeNull();
+    expect(pointing(s, 7.5, LOWER + 1.5)).toBeNull();
+    expect(pointing(s, 13.5, 10.5)).toEqual({ act: 'tag', cage: { kind: 'rack', fixture: IDS.fixture.ratRack } });
   });
 
   it('the hand empty: a rat taken from the rack in reach, else the tag shown', () => {
@@ -266,7 +289,7 @@ describe('what a click does with the hand (SPEC 19.3)', () => {
 
   it('a device lying in reach is taken up, or exchanged for the one in hand; a body in hand is set down', () => {
     const s = testState();
-    s.hook.devices.push({ n: 2, core: 'violetCrystal', mods: [], charges: 6, where: 'floor', at: { x: 6, y: LOWER }, dial: 1 });
+    madeDevice(s, { n: 2, core: 'violetCrystal', mods: [], charges: 6, where: 'floor', at: { x: 6, y: LOWER }, dial: 1 })
     expect(pointing(s, 6.5, LOWER + 0.5)).toEqual({ act: 'take', device: 2 });
     holding(s);
     expect(pointing(s, 6.5, LOWER + 0.5)).toEqual({ act: 'exchange', device: 2 });

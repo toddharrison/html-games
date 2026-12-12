@@ -8,6 +8,42 @@ The blocks, newest first:
 3. [21-decisions-systems.md](21-decisions-systems.md): the section writers' calls, SPEC 9–19.
 4. [21-decisions-founding.md](21-decisions-founding.md): the lead's shared terms, the design core, the user's four calls, and the origin (the premise, quoted whole).
 
+## 2026-12-11: the bench's first build (the user: "build it now with those provisional calls")
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| Amount is two steps a fed inlet; holds an hour a step more; reach 2 cells on a ray, 1 on an emitter; lasts as a fix does | Director (provisional) | 10.7 | Q70 |
+| Invert is gone; 5 modifiers of 9 are dealt, amplify always | Director (provisional) | 10.3, 10.5 | Q70 |
+| Every pairing (each kind driving each, each two joined) is dealt a principle from the deck, never that of either core alone; at most two cores in a case | Director (provisional) | 10.1, 10.3 | Q70 |
+| A wrong meeting passes nothing and shows; nothing goes up. Every barrel fires on the aimed line; each end carries its own charge; closing needs a trigger, and a grip for a barrel | Director (provisional) | 10.1 | Q70 |
+| The fever is the work after the case closes, 10 minutes a thing in the device; a piece's size and fittings are rolled on entering the stores (`pieces`); fittings and conduit are bench stock | Director (provisional) | 10.1, 7.3 | Q71 |
+| A core's or pairing's sign counts in any trial; a feed is inked as a modifier is, by a sign of its own | Director (provisional) | 11.3, 11.5 | Q71 |
+| The fever counts things screwed on, not tabs; a device's parts are its forms summed (ray 4, emitter 6, both 10); a driven charge meeting its driver's at an end is joined, and the join's principle lands | Lead and engine (provisional) | 10.1, 10.6 | Q70 |
+| An emitter may be switched on in the hand or lying in reach; the holder takes its pulse; each pulse spends the dose; a pulse unseen writes nothing. Anything within 12 cells may be fired at, each beam stopping at its own reach | Engine (provisional) | 10.6, 11.3 | Q70 |
+| The bench opens at the workbench when nothing is under way there; changing case keeps what fits; at the bench R turns, D digs, C closes, Esc puts it away; O switches an emitter | Benchtop (provisional) | 10.1, 19.5 | Q71 |
+
+## 2026-12-11: the workbench design pass
+
+The user's calls, made over two throwaway sketches (a wired circuit, dropped; then the case, `proto/case.html`). What is settled is in SPEC 10.1's opening block; what is open is Q66.
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| The clock stops at the bench; the work's time is summed and applied when the bench is closed | The user's | 10.1 (7.3 to follow) | Q66 |
+| Device building is complicated and a key concept; no "x does y" checklist; the feel of mad science | The user's | 10.1 | Q66 |
+| A case packed like an inventory grid; typed connectors lined up, several to a part, not all used; the flow traceable | The user's | 10.1 | Q66 |
+| Sources, grip, trigger, and one or more barrels screwed on outside; mounts flexible and left bare at will; it looks like a real device | The user's | 10.1 | Q66 |
+| Energies of several kinds, named from period quack science (pneuma, caloric, od, galvanic current) | The user's; the names past pneuma are the director's | 10.1 | Q66 |
+| Fine tuning changes what a device does (effects, durations, permanence); tools tailor it; polarity can be tested | The user's | 10.1 | Q66 |
+| No real circuit diagram | The user's | 10.1 | Q66 |
+| The collar and the trap get construction cases of their own, and the injector is biological, not built in this case: all three to be designed (SPEC 10.6's rows stand until then) | The user's | 10.1, 10.6 | Q66 |
+| A component's connectors (where they sit, how many) are dealt and change from deal to deal; that this is the seed's deal, once a run, is the director's reading. Conduit is placed as pieces; drag-to-lay pipe was tried and dropped | The user's | 10.1 | Q66 |
+| Tuning changes how much, not what: the core decides the effect; feeds and what the charge passes through set amount, duration, reach, and lasting (the director's lean, taken by the user) | The user's | 10.1 | Q66 |
+| No inlet must be fed; leaving one unpowered changes the outcome. Different and multiple cores combine in different ways. Perhaps the player shuffles or moves a part's connectors | The user's | 10.1 | Q66 |
+| Each pairing of cores is its own dealt effect (A driving B, B driving A, and the two joined all differ). Re-seating a part's connectors and re-sizing the part are free, and never change a part already in use | The user's | 10.1 | Q66 |
+| A different shape and different connections come one way: digging through the bins for another piece the scientist has, each piece with its own size and fittings. This replaces re-seating and re-sizing a part in place | The user's | 10.1 | Q66 |
+| **The sketch `proto/case.html` is the starting point for building rays and items in the game.** SPEC 10.1 is rewritten to its rules | The user's | 10.1 | Q66 |
+| Not a hard packing puzzle: plain blocks, components that look like real components, interesting to build and able to make many kinds of device | The user's | 10.1 | Q66 |
+
 ## 2026-12-11: the first playtest's notes
 
 The user played the early look and wrote `docs/PLAYTEST.md`. The calls are the user's; how each is met is the director's and provisional. These rows are dated 2026-12-11.

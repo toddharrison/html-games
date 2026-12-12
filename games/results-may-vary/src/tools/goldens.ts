@@ -9,6 +9,8 @@
 
 import { feetCell } from '../sim/body.ts';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../sim/clock.ts';
+import { heldPieces } from '../sim/hook/pieces.ts';
+import { rayOf } from '../sim/hook/router.ts';
 import { newGame } from '../sim/newGame.ts';
 import { readSave, writeSave } from '../sim/save.ts';
 import type { Recorded, Setup } from '../sim/state.ts';
@@ -44,7 +46,7 @@ export function heldKeysDay(): { setup: Setup; recorded: Recorded[]; end: number
   walkTo(bench.use!.x);
   p.must({ c: 'use', fixture: bench.id });
   const core = s.laws.cores.find((c) => c.principle === 'growth')!.look;
-  p.must({ c: 'build', core, mods: [] });
+  p.must({ c: 'build', build: rayOf(heldPieces(s), core, [])! });
   p.until(() => s.hook.bench === null);
   p.must({ c: 'pickup', device: s.hook.devices.at(-1)!.n });
 
@@ -66,7 +68,7 @@ export function heldKeysDay(): { setup: Setup; recorded: Recorded[]; end: number
   return { setup: HELD_KEYS_SETUP, recorded: p.recorded, end: s.tick };
 }
 
-export interface SaveGolden {
+interface SaveGolden {
   name: string;
   /** The scene whose setup and record are played. */
   scene: string;
@@ -83,10 +85,12 @@ export const SAVE_GOLDENS: SaveGolden[] = [
   { name: 'the applicant downed, saved midway', scene: 'down' },
   // Saved with the swap ray lying in the power room: the loaded run carries a rat there and swaps into it.
   { name: 'swapped into a rat, saved midway', scene: 'rat' },
+  // Saved with the emitter built and in hand, on the way to the rack: the loaded run sets it down and switches it on.
+  { name: 'an emitter switched on, saved midway', scene: 'emitter' },
 ];
 
 /** The ticks compared: the save's, half way on from it, and the scene's end. */
-export interface SavedMidway {
+interface SavedMidway {
   ticks: number[];
   /** The state's hash at each tick, played straight through. */
   straight: string[];

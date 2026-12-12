@@ -314,6 +314,72 @@ body {
   height: 22px;
 }
 
+/* The device drawn as built, and beside it, for one with an emitter dish, a toggle switch on a bakelite plate: the
+   lever up and the lamp lit when it is on, down and dark when off. */
+#app > .hand-tag .device-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#app > .hand-tag canvas.device {
+  width: 150px;
+  height: 60px;
+}
+
+#app > .hand-tag button.switch {
+  position: relative;
+  width: 24px;
+  height: 44px;
+  padding: 0;
+  background: #3a2418;
+  border: 1px solid #1a100a;
+  border-radius: 4px;
+}
+
+#app > .hand-tag button.switch .lamp {
+  position: absolute;
+  left: 8px;
+  top: 3px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid #14110e;
+  border-radius: 50%;
+  background: #4a3b2a;
+}
+
+#app > .hand-tag button.switch.on .lamp {
+  background: #ffe9a8;
+  box-shadow: 0 0 5px 2px rgba(255, 220, 140, 0.8);
+}
+
+/* The lever's boss, and the lever: down from it when off, up from it when on. */
+#app > .hand-tag button.switch::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 23px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8a6d2a;
+}
+
+#app > .hand-tag button.switch .lever {
+  position: absolute;
+  z-index: 1;
+  left: 9px;
+  top: 27px;
+  width: 4px;
+  height: 13px;
+  background: linear-gradient(90deg, #d8dcdf, #7d8388);
+  border-radius: 2px;
+}
+
+#app > .hand-tag button.switch.on .lever {
+  top: 14px;
+}
+
 #app > .hand-tag .pips,
 #app > .hand-tag .hand-dial {
   display: flex;

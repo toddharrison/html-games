@@ -1,8 +1,10 @@
-// How a device works (SPEC 10.7), on whole numbers, rounding down: the principle (an odd number of inverts gives
-// the opposite), the steps (the dose, two more for each amplify, two less for each damp), what the target reads (a
-// body principle loses a step over 100 kg and two over 1,000 kg; a mind principle one on wits 2 or under), spread
-// (SPEC 10.9: a step either way, 1 in 6 each), the 0-to-6 clamp; then the effect a step (SPEC 10.4) on the body's
-// fields. Passing effects are kept in `hook.effects` to be undone exactly; lasting ones stack.
+// How a device works on a body (SPEC 10.7), on whole numbers, rounding down: the steps (the dose, two more for each
+// amplify, two less for each damp; the form's and the feeds' are added by sim/hook/trial.ts `actOf`, which reads the
+// deal), what the target reads (a body principle loses a step over 100 kg and two over 1,000 kg; a mind principle
+// one on wits 2 or under), spread (SPEC 10.9: a step either way, 1 in 6 each), the 0-to-6 clamp; then the effect a
+// step (SPEC 10.4) on the body's fields. Passing effects are kept in `hook.effects` to be undone exactly, each
+// holding its principle's time a step and whatever its fed inlets add; lasting ones stack. Nothing here reads the
+// deal: the screens import `rawSteps`.
 //
 // Harm (SPEC 10.4): mend and wither take off or add 15 a step, spark adds 5 a step (and the scientist drops what is
 // in hand), heat and freeze do 10 at once for each 10 °C a landing takes a body past its range; always through
@@ -20,12 +22,7 @@ import type { GameState } from '../state.ts';
 import { letGo } from './held.ts';
 import type { Effect, Landing, Undo } from './types.ts';
 
-/** Step 1: the core's principle, or its opposite for an odd number of inverts. */
-export function principleFor(core: PrincipleId, inverts: number): PrincipleId {
-  return inverts % 2 === 1 ? PRINCIPLES[core].opposite : core;
-}
-
-/** Step 2: the dose, plus two for each amplify, less two for each damp (the ray adds nothing). */
+/** Step 2, less the form's steps and the feeds': the dose, plus two for each amplify, less two for each damp. */
 export function rawSteps(dose: number, amps: number, damps: number): number {
   return dose + 2 * amps - 2 * damps;
 }
@@ -62,6 +59,8 @@ export function shrunk(mass: number, steps: number): number {
 /** What a landing did, as it could be seen: the principle's sign, whether the eye or the scale caught it, the scale's readings. */
 export interface Seen {
   body: number;
+  /** Reached by kin, not struck. */
+  kin: boolean;
   principle: PrincipleId;
   sign: SignId;
   steps: number;
@@ -171,7 +170,8 @@ export function settle(s: GameState, b: Body): void {
 /**
  * Step 9: a landing takes effect on its body at its steps. Returns what could be seen, or null if nothing landed
  * (0 steps, a principle not built, or no such body). Lasting effects stack; a passing or fixed one is kept in
- * `hook.effects`, ending `stepTicks` a step after now (fade's 2 hours a step for a faded lasting principle).
+ * `hook.effects`, ending `stepTicks` a step after now (fade's 2 hours a step for a faded lasting principle), and
+ * later by the landing's `hold` a step.
  */
 export function land(s: GameState, l: Landing): Seen | null {
   const b = s.bodies.find((x) => x.id === l.body);
@@ -263,8 +263,9 @@ export function land(s: GameState, l: Landing): Seen | null {
   // nothing to undo.
   let effect: Effect | null = null;
   if (!(l.lasting && def.lasting) && l.principle !== 'spark') {
-    const per = def.lasting ? HOOK.fadeStepTicks : def.stepTicks;
+    const per = (def.lasting ? HOOK.fadeStepTicks : def.stepTicks) + (l.hold ?? 0);
     effect = { trial: l.trial, body: b.id, principle: l.principle, steps: k, landedAt: s.tick, until: l.lasting ? null : s.tick + per * k, check: null, visible: false, base, undo: u };
+    if (l.end !== undefined) effect.end = l.end;
     if (l.kick) effect.kick = true;
     s.hook.effects.push(effect);
   }
@@ -281,7 +282,7 @@ export function land(s: GameState, l: Landing): Seen | null {
   const eye = eyeSees(l.principle, k) && changed;
   const visible = scale !== null || eye;
   if (effect) effect.visible = visible;
-  return { body: b.id, principle: l.principle, sign: sign.sign, steps: k, eye, visible, scale, massChanged: b.mass !== massBefore, massBefore, other: other?.id ?? null };
+  return { body: b.id, kin: !!l.kin, principle: l.principle, sign: sign.sign, steps: k, eye, visible, scale, massChanged: b.mass !== massBefore, massBefore, other: other?.id ?? null };
 }
 
 /** An effect ends: what it changed is undone, and what has landed since is kept. Returns the scale's readings if they moved. */

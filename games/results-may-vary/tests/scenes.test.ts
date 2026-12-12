@@ -7,7 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { CELL } from '../src/content/cells.ts';
 import { boxOf, feetCell } from '../src/sim/body.ts';
 import { timeOf } from '../src/sim/clock.ts';
+import { isCoreLook } from '../src/content/looks.ts';
 import { harmState } from '../src/sim/harm.ts';
+import { closeProblems, flowOf } from '../src/sim/hook/flow.ts';
+import { pairingKey } from '../src/sim/hook/notebook.ts';
+import { heldPieces } from '../src/sim/hook/pieces.ts';
 import { aimAt, trace } from '../src/sim/hook/ray.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { hashState, replay } from '../src/sim/step.ts';
@@ -30,8 +34,52 @@ const HOLDS: Record<string, (r: SceneRun) => void> = {
     expect(roomAt(s, me.x, me.y)?.kind).toBe('lab');
   },
   bench(r) {
-    expect(r.state.scientist.at).toBe(fixtureId(r.state, 'workbench'));
-    expect(r.paper).toEqual({ kind: 'workbench' });
+    const s = r.state;
+    expect(s.scientist.at).toBe(fixtureId(s, 'workbench'));
+    expect(s.hook.bench).toBeNull();
+    expect(r.bench).toBeNull();
+    // The starting stock: three pieces of each of three core kinds and three modifier kinds, all in the stores.
+    expect(heldPieces(s)).toHaveLength(18);
+    expect(r.paper).toBeNull();
+  },
+  arranged(r) {
+    const s = r.state;
+    expect(s.scientist.at).toBe(fixtureId(s, 'workbench'));
+    expect(s.hook.devices).toEqual([]);
+    const b = r.bench!;
+    expect(closeProblems(b, s.hook.pieces)).toEqual([]);
+    const f = flowOf(b, s.hook.pieces);
+    expect(f.struck).toHaveLength(1);
+    expect(f.makes).toEqual({ rays: 1, emitters: 0 });
+    expect(f.ends[0]!.charges[0]!.mods).toHaveLength(1);
+  },
+  two(r) {
+    const s = r.state;
+    const d = s.hook.devices.find((x) => x.where === 'hand')!;
+    expect(d.build.placed.filter((p) => isCoreLook(s.hook.pieces[p.piece - 1]!.kind))).toHaveLength(2);
+    const c = d.ends[0]!.charges[0]!;
+    expect(c.by).not.toBeNull();
+    expect(s.known.kinds.some((k) => k.role === 'pairing' && k.kind === pairingKey('drive', c.by!.kind, c.kind))).toBe(true);
+  },
+  emitter(r) {
+    const s = r.state;
+    const d = s.hook.devices.at(-1)!;
+    expect(d.where).toBe('floor');
+    expect(d.ends.map((e) => e.thing)).toEqual(['dish']);
+    expect(d.on).toBe(true);
+    expect(s.hook.pulses).toHaveLength(1);
+    expect(s.hook.pulses[0]!.tick).toBeGreaterThanOrEqual(s.tick - 1);
+    expect(s.hook.trials.at(-1)!.from).toBe('pulse');
+    expect(r.paused).toBe(true);
+  },
+  beams(r) {
+    const s = r.state;
+    const d = s.hook.devices.find((x) => x.where === 'hand')!;
+    expect(d.ends.map((e) => e.thing)).toEqual(['barrel', 'barrel']);
+    expect(s.hook.beam?.device).toBe(d.n);
+    expect(s.hook.beam!.tick).toBeGreaterThanOrEqual(s.tick - 1);
+    expect(s.hook.trials.at(-1)!.shots).toHaveLength(2);
+    expect(r.paused).toBe(true);
   },
   ready(r) {
     const s = r.state;

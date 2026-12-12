@@ -98,7 +98,7 @@ describe('a refused command changes nothing (SPEC 18.5)', () => {
     fc.record({ x: id, y: id }).map(({ x, y }) => ({ c: 'goto', x, y }) as Command),
     fc.option(id, { nil: undefined }).map((f) => (f === undefined ? { c: 'use' } : { c: 'use', fixture: f }) as Command),
     fc.constantFrom(1 as const, 2 as const, 4 as const).map((n) => ({ c: 'speed', n }) as Command),
-    fc.record({ core: fc.string({ maxLength: 6 }), mods: fc.array(fc.string({ maxLength: 6 }), { maxLength: 3 }) }).map((b) => ({ c: 'build', ...b }) as Command),
+    fc.record({ case: fc.constantFrom('ray', 'long', 'box', 'none'), piece: id, x: id, y: id }).map(({ case: c, piece, x, y }) => ({ c: 'build', build: { case: c, placed: [{ piece, x, y, r: 0 }], laid: [], fitted: [] } }) as Command),
     id.map((device) => ({ c: 'pickup', device }) as Command),
     fc.constantFrom<Command>({ c: 'recharge' }, { c: 'mount' }, { c: 'unmount' }, { c: 'trial' }, { c: 'release' }),
     id.map((body) => ({ c: 'load', body }) as Command),

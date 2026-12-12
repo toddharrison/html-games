@@ -2,13 +2,31 @@
 
 A device is a **form** around one **core** component, with **modifier** components. What a core and a modifier do is dealt by the seed and found out by trying (SPEC 2.1); how they combine is fixed and the same in every run, so what is learned transfers and the next device can be predicted. That arc, from tinkering blind to engineering on purpose, is the game.
 
-## 10.1 The fever
-> **The user's call, 2026-12-11 (first playtest): building a device is something the player does with their hands, not a bar that fills.** Parts to handle, ways of attaching them, pieces turned to fit, tools that read a component, tape for what won't hold, and a build wired wrong may go up. Splicing gets the same (SPEC 9.6). The rules below stand until the design pass (TODO, M0 item 13; Q66) rewrites them; what must survive it: components are known only by look, hum, smell, and what an instrument reads of them (SPEC 2.1); how parts combine is fixed in every run (10.3); flaws only add or stop (10.8); the clock runs while the scientist works (SPEC 7.3).
+## 10.1 The bench
+> **The user's calls, 2026-12-11 (Q66).** Building a device is done with the hands and is meant to be complicated: a key concept of the game, with the feel of mad science, never a checklist of "x does y", and never a real circuit to wire. It is interesting, not hard: the interest is in what can be made, not in a packing puzzle. **The sketch `proto/case.html` is the accepted starting point for building rays and other items;** the rules here are the sketch's.
 
-- **At the workbench** (SPEC 7.3), the scientist chooses a form (10.6), one core, up to two modifiers (three for a machine), and the parts the form takes, all from the stores (SPEC 6.6). Components are chosen by look. Order doesn't matter.
-- **The fever:** the build takes its time on the clock with the scientist standing there. What comes out is **Device N**, numbered in the order made and never reused *(provisional)*, lying on the bench, with its components and parts used up. Its flaws are made in the fever (10.8), from the `fever` stream, and hidden.
-- **The notes can't be read.** The device's blueprint goes into the notebook in the scientist's fever hand: every line illegible. A line becomes legible when the part it describes is established (SPEC 11.4, 11.5). The scientist knows which components went in, by look, and nothing else.
-- **The workbench sheet** shows, for a device being planned, what the notebook can predict of it from what is inked (SPEC 11.4), and nothing more; pencilled guesses show in pencil. **Taking a device apart** gives back its core and modifiers, never its parts or its flaws. Built again from the same components it is a new device, with new flaws.
+- **A case.** A device is built in a case at the workbench (SPEC 7.3): cells inside (a ray's case 7 by 3, a long case 9 by 2, a box case 5 by 4 *(tuning)*) and mounts on its outside walls. It is drawn side-on as the device itself, never as a diagram; with the lid on it is the finished thing.
+- **Pieces from the bins.** Every component in the stores (SPEC 6.6) is a **piece** with its own size (1 by 1, 1 by 2, 2 by 2, 1 by 3) and its own fittings; pieces of a kind lie in one bin. What a kind does is the kind's (10.3); size and fittings are the piece's. The one way to a different size or different connections is digging through the bin for another piece the scientist has: free, and a piece in use is never changed. Each is drawn as the real component on a plain block (a crystal in its cradle, a coil of wound wire).
+- **Fittings are typed,** by how they are made and a stamped letter: galvanic current (a brass lug), pneuma (a glass nipple), caloric (an iron flange), od (a steel pin), and a core's own charge. A point gives; a notch takes. A piece has more fittings than a build needs.
+- **Flow goes where fittings meet,** and can be traced by eye through the device. Brass conduit (straight, elbow, tee) is a part placed and turned by hand and carries whatever reaches it. Nothing passes a meeting of the wrong types.
+- **Screwed on outside,** on any mount that suits, and any mount may stay bare: sources (the grip's cell and a battery pack give galvanic current; a pneuma bottle; a caloric flask; an odic jar), a trigger, and the **ends** the charge comes out of (one barrel or several, an emitter dish).
+- **A core strikes on any one feed it takes;** no inlet must be fed. Its charge leaves by every outlet, through any modifier it meets, to every end it reaches. A device is what its charge comes out of: a ray (a barrel), an emitter (a dish), or both.
+- **Tuning changes how much, never what.** The core decides the principle. Each energy a core kind takes raises one of four things, once for each inlet of it fed: the **amount**, how long it **holds**, its **reach**, and whether it **lasts**. Which energy raises which is dealt for each kind. A modifier the charge passes through raises one too. Leaving a line bare is a choice.
+- **Cores combine, and each pairing is an effect of its own, dealt.** One core's charge fed into another **drives** it (the second need not be fed); two cores' charges brought to one end are **joined**. A driving B, B driving A, and A joined with B are three discoveries, none the sum of the two.
+- **The clock stops at the bench.** The player takes as long as they like; the work's time is summed and put on the clock when the bench is closed (SPEC 7.3 to follow).
+- **Closing the case** makes **Device N**, numbered in the order made and never reused *(provisional)*, its pieces used up. Its flaws are made then (10.8), from the `fever` stream, and hidden.
+- **The notes can't be read.** The device's blueprint goes into the notebook in the scientist's fever hand: every line illegible. A line becomes legible when the part it describes is established (SPEC 11.4, 11.5). The scientist knows which pieces went in, by look, and nothing else. The bench shows what is fed and where the charge comes out, never what the charge does or how much.
+- **Taking a device apart** gives back its pieces, never its flaws. Built again from the same pieces it is a new device, with new flaws.
+- **Other things made:** this case makes what is held and fired. The collar and the trap get construction cases of their own, and the injector is biological (made on the splicing side); all three, and the machine, are to be designed, and 10.6's rows stand until then.
+
+**For the first build of it** *(all provisional: the director's, 2026-12-11, Q70, Q71; the user said to build with them)*:
+- **At most two cores in a case.** The case closes when a charge reaches an end and a trigger is fitted; a device with a barrel needs a grip too. The bench says what is missing: those are the form's rules, known (SPEC 11.4, Method).
+- **A meeting of the wrong types passes nothing, and shows at the bench.** Nothing goes up.
+- **Each end carries the charge that reaches it,** so two ends may carry two principles. Every barrel fires along the line the device is aimed on, wherever it is mounted, and each is a landing of its own. A use spends the dose in charges once.
+- **A device with a dish and no barrel is an emitter** (10.6): set down and switched on. With both, a use from the hand fires the barrels and pulses the dish once, round whoever holds it.
+- **The fever is the work after the case is closed:** the scientist stands at the bench for 10 game minutes for each piece, length of conduit, and fitting in the device *(tuning)*, and Device N is done at the end of it. Broken off, it resumes with one more flaw, as before (10.8).
+- **A piece's size and fittings** are rolled when the component enters the stores, on the `pieces` stream, and stay with it through devices and taking apart. A core piece has an outlet and an inlet for one of its kind's energies, then, as its sides allow, an inlet for another core's charge, inlets for its other energies, up to two more outlets, and second inlets; a modifier piece an inlet and an outlet, perhaps a second of each. The case, conduit, and everything screwed on are the bench's own stock; a device still costs its parts (10.6).
+- **Not in it:** tools that read a piece, anything going up, three cores, the collar, trap, injector, and machine.
 
 ## 10.2 Components
 - Each component is of a **kind**, named only by look, hum, and smell: "a violet crystal; hums low; smells of pennies". `content/` holds at least 16 core looks and 12 modifier looks *(provisional)*; a seed draws the looks it uses, so the violet crystal is not in every run. Components come from the starting stock (SPEC 4.5), the catalogue (SPEC 13.5), and outings (SPEC 14.4); they are never made, and nothing copies one (10.4, duplicate).
@@ -22,12 +40,14 @@ The seed deals *which* and *what*, never *how* (as Snowline's valley rules do).
 |---|---|
 | Which 8 principles this seed's cores carry: 3 body, 3 matter, 2 mind *(tuning, Q29)* | The deck of 25 in 10.4 |
 | Which core look carries which principle, its hum, and its smell (one of its group's three) | The looks in `content/` |
-| Which 6 modifiers exist: amplify and invert always, and 4 of the other 8 | The deck of 10 in 10.5 |
+| Which 5 modifiers exist: amplify always, and 4 of the other 8 *(provisional, Q70)* | The deck of 9 in 10.5 |
+| Which 2 or 3 of the four energies each core kind takes, and which one of amount, holds, reach, and lasts each of those raises (10.7) *(provisional, Q70)* | The four energies (10.1) |
+| The principle of every pairing: each core kind driving each (its own kind too), and each two joined; never the principle of either core alone *(provisional, Q70)* | The deck of 25 in 10.4 |
 | Which modifier look carries which modifier | The looks in `content/` |
 
 - **Fixed in every seed:** the forms (10.6); the dose dial; how steps are counted and what each step does (10.4, 10.7); what a body's size and wits do to an effect (10.7); the kinds of flaw (10.8); spread (10.9); the base's physics.
 - **Dealt from a deck, not rolled:** the `laws` stream shuffles each deck and deals it to the drawn looks. The deal is plain data in `GameState.laws`; systems read a component's principle only through it (SPEC 18.6). **A fair deal:** at least one of the principles the run's plot may be built on (SPEC 17.1) is among the 8, in place of a drawn one of its group *(provisional)*; no two core kinds carry the same principle. A principle and its opposite may both be dealt.
-- **Spares:** 8 of 25 and 6 of 10, so the last unknown can't be found by elimination. **The same seed twice** has the same laws: replaying a seed means playing with the answers known (accepted, as in Snowline).
+- **Spares:** 8 of 25 and 5 of 9, so the last unknown can't be found by elimination. **The same seed twice** has the same laws: replaying a seed means playing with the answers known (accepted, as in Snowline).
 
 ## 10.4 Principles
 Each principle moves one thing one way, in **steps** (10.7). Each has an **opposite** (what invert gives); swap is its own. **Passing** effects last 2 game hours a step, then undo *(tuning)*; **lasting** ones stay until something undoes them. Body principles are weaker on big bodies and mind principles on simple minds (10.7); matter principles read nothing. Mind principles do nothing to cells.
@@ -61,13 +81,12 @@ Each principle moves one thing one way, in **steps** (10.7). Each has an **oppos
 | Swap | Mind | Itself | Passing | Its mind (wits, temperament, loyalty, memories) and the nearest other body's, within 3 cells, through walls, change places | Nothing | A captive's mind in a rat | The nearest body was the scientist (SPEC 7.7) |
 
 ## 10.5 Modifiers
-Each modifier changes how its core acts, the same way whatever the core. Two of the same add up (two amplifies are four steps more; two inverts cancel); fix with fade cancels; living only with matter only acts on nothing.
+Each modifier changes how a charge acts, the same way whatever the core: it acts on the charge that passes through it on the way to an end (10.1). Two of the same add up (two amplifies are four steps more); fix with fade cancels; living only with matter only acts on nothing. **Invert is gone** *(provisional, Q70)*: another principle from a core now comes of a pairing (10.1), and nothing but a pairing changes which principle lands.
 
 | Modifier | What it does *(tuning)* | Useful | A disaster |
 |---|---|---|---|
 | Amplify | Two steps more | Reaches a big body | Reaches the ceiling |
 | Damp | Two steps less | A gentle first trial | Does nothing to the hero |
-| Invert | The core's opposite principle (10.4) | A second principle from one core | The wrong one, unlabelled |
 | Delay | Lands one game hour after use | Set off on an outing, lands at the target | Lands after the scientist forgot it |
 | Widen | Reaches beside the target too: a ray's hit and the 4 cells touching it; an emitter's field a cell wider; a trap's cell and those touching it; for a collar or injector, bodies touching the wearer, a step less | Several intruders at once | The console's operator |
 | Kin | Also lands on every body of the target's species within 10 cells, a step less | Every rat in the rack at once | Every rat in the rack at once |
@@ -81,8 +100,8 @@ The forms are fixed rules, known from the start (SPEC 11.4, Method). A use spend
 
 | Form | Acts on | Steps | Charges | Parts *(tuning)* | Rules |
 |---|---|---|---|---|---|
-| **Ray** (hand-held) | The first body or cell on its line, up to 8 cells | dose | 6 | 4 | Used from the hand (SPEC 7.4); a specimen with hands and wits 4+ may carry one on an outing or at a post (SPEC 14.3, 16.2) |
-| **Emitter** (a field) | Everything within 2 cells of it, counted along rows and columns: bodies, cells, doors | dose − 1 | 6 | 6 | Pulses when switched on, then every game hour while on |
+| **Ray** (a barrel) | The first body or cell on its line, up to 8 cells | dose | 6 | 4 | Used from the hand (SPEC 7.4); a specimen with hands and wits 4+ may carry one on an outing or at a post (SPEC 14.3, 16.2) |
+| **Emitter** (a dish) | Everything within 2 cells of it, counted along rows and columns: bodies, cells, doors | dose − 1 | 6 | 6 | Pulses when switched on, then every game hour while on |
 | **Collar** (worn) | The wearer | dose | none | 3 | Lands when fitted; a passing effect holds while it is worn; a lasting one lands again each dawn while worn |
 | **Injector** (worn, one dose) | The body it goes into; never cells | dose + 1 | 1 | 2 | Injected by hand (SPEC 7.4), or fitted to a specimen to fire by itself the first time it is hurt or at an hour set when fitted; refilled at the workbench |
 | **Trap** (set in place) | The first body to enter its cell, and the cell | dose | 3 | 4 | Re-arms an hour after it fires; a defence, known or not (SPEC 16.5) |
@@ -90,20 +109,20 @@ The forms are fixed rules, known from the start (SPEC 11.4, Method). A use spend
 
 ## 10.7 How a device works
 Worked out the same way for every device, use, and target, in this order:
-1. **The principle:** the core's (10.3), or its opposite if the device holds an odd number of inverts.
-2. **Steps:** the dose (1, 2, or 3) plus the form's (10.6), plus two for each amplify, less two for each damp.
+1. **The principle:** the core's (10.3); the pairing's, if the charge is one core driven by another or two joined (10.1).
+2. **Steps:** the dose (1, 2, or 3) plus the form's (10.6), plus two for each fed inlet of an energy that raises the **amount** *(tuning; two, so that a step of spread can't pass for it)*, plus two for each amplify, less two for each damp. A feed counts on every core in the charge.
 3. **The target reads it:** a body principle loses one step on a body over 100 kg and two over 1,000 kg; a mind principle loses one on a body of wits 2 or under. Matter principles, and every effect on cells, read nothing.
 4. **Spread** (10.9) may move it a step either way.
 5. **0 to 6:** fewer than 0 is 0, and at 0 nothing happens; more than 6 is 6.
-6. **What it reaches:** the form's targets (10.6), changed by widen, kin, living only, and matter only.
-7. **When, and for how long:** at once, or an hour later for each delay; passing or lasting as the principle is (10.4), turned by fix or fade.
+6. **What it reaches:** the form's targets (10.6), changed by widen, kin, living only, and matter only. Each fed inlet that raises the **reach** adds 2 cells to a ray's line and 1 to an emitter's field *(tuning)*.
+7. **When, and for how long:** at once, or an hour later for each delay; passing or lasting as the principle is (10.4), turned by fix or fade. Each fed inlet that raises how long it **holds** adds one game hour a step to a passing effect, two inlets at most *(tuning)*. A feed that makes it **last** turns a passing effect lasting, as a fix does.
 8. **Flaws** may show (10.8).
 9. **The effect:** each body and cell reached takes the principle's per-step effect (10.4) at that many steps. Lasting effects stack: grown twice is grown twice. Integer maths, rounded down (SPEC 18.3). A fixture other than a door takes only heat, freeze, spark, and wither, as its cell does (it burns, freezes, shorts, or breaks: SPEC 6.3).
 
-**Worked example.** The notebook has inked the violet crystal as growth, the copper coil as invert, and the grey sponge as amplify.
-- **Device 12**, a ray of violet and copper, is shrink. At dose 2 on a lab rat of 300 g: 2 steps; the rat is under 100 kg and loses none: 300 × 2 ÷ 4 = 150 g (spread: 200 g at 1 step, 120 g at 3). On Specimen 9, 310 kg: 1 step, 206 kg.
-- **Device 13**, an injector of violet, copper, and grey sponge, is shrink, lasting. At dose 1: 1 + 1 + 2 = 4 steps: a 300 g rat becomes 100 g. On Specimen 9: 3 steps, 124 kg.
-- **Device 14**, a collar of violet and grey sponge at dose 1: growth at 3 steps, landing each dawn. A 300 g rat is 750 g, then 1,875 g, then 4,687 g, and so on until it passes 100 kg and loses a step.
+**Worked example.** The notebook has inked the violet crystal as growth, galvanic current into it as the amount, and the grey sponge as amplify.
+- **Device 12**, a ray of a violet crystal fed pneuma alone, is growth. At dose 2 on a lab rat of 300 g: 2 steps; the rat is under 100 kg and loses none: 300 × 4 ÷ 2 = 600 g (spread: 450 g at 1 step, 750 g at 3). On Specimen 9, 310 kg: 1 step, 465 kg.
+- **Device 13**, the same with one galvanic inlet fed and its charge run through a grey sponge, at dose 1: 1 + 2 + 2 = 5 steps: a 300 g rat becomes 1,050 g.
+- **Device 14**, a violet crystal driving an amber bulb, is neither's principle but the pairing's own, to be found by trying.
 
 ## 10.8 Flaws
 - **How many:** every device has one. One more if the fever was broken off (SPEC 7.3), one more if the scientist was hurt or unrested at the bench (SPEC 7.6, 7.7), one more for a machine: at most four *(provisional)*. A device built rested, whole, and in one sitting has one.

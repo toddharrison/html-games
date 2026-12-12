@@ -5,36 +5,33 @@
 
 import { cloneRng, makeRng } from '@html-games/core';
 import { describe, expect, it } from 'vitest';
+import { BENCH, FORMS } from '../src/content/bench.ts';
 import { HOOK } from '../src/content/hook.ts';
-import { CORE_LOOKS, CORE_SMELLS, HUMS, MOD_LOOKS, MOD_SMELLS } from '../src/content/looks.ts';
 import type { FlawId } from '../src/content/flaws.ts';
-import type { ModifierId } from '../src/content/modifiers.ts';
 import { PRINCIPLES, type PrincipleId } from '../src/content/principles.ts';
+import { TEXT } from '../src/content/text/index.ts';
 import { TICKS_PER_DAY, tickClock } from '../src/sim/clock.ts';
 import { applyCommand, type Command } from '../src/sim/commands.ts';
 import { land, rollSpread } from '../src/sim/hook/effect.ts';
-import { meet, tickHook } from '../src/sim/hook/index.ts';
+import { tickHook } from '../src/sim/hook/index.ts';
 import { pageOf, sayLine } from '../src/sim/hook/notebook.ts';
-import { emptyHook, emptyKnown, type Landing } from '../src/sim/hook/types.ts';
+import type { Landing } from '../src/sim/hook/types.ts';
+import { heldCount } from '../src/sim/hook/pieces.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { hashState } from '../src/sim/step.ts';
 import { fixtureBy } from '../src/sim/world.ts';
-import { IDS, LOWER, testState } from './helpers.ts';
+import { IDS, LOWER, testState, madeDevice, handDeal, rayBuild } from './helpers.ts';
 
 const F = IDS.fixture;
 
-function deal(s: GameState, cores: PrincipleId[], mods: ModifierId[] = []): void {
-  s.laws = {
-    cores: cores.map((principle, i) => ({ look: CORE_LOOKS[i]!.id, principle, hum: HUMS[i]!, smell: CORE_SMELLS[PRINCIPLES[principle].group][0]! })),
-    mods: mods.map((modifier, i) => ({ look: MOD_LOOKS[i]!.id, modifier, smell: MOD_SMELLS[i]! })),
-    flaws: [],
-  };
-  s.hook = emptyHook();
-  s.known = emptyKnown();
-  s.hook.parts = HOOK.startParts;
-  s.hook.stock = [...s.laws.cores.map((c) => c.look), ...s.laws.mods.map((m) => m.look)].map((kind) => ({ kind, n: 2 }));
-  for (const st of s.hook.stock) meet(s, st.kind);
-}
+/**
+ * `handDeal`, with the plain ray's one fed inlet (galvanic current) raising the reach: nothing these tests look at
+ * shows it, so their numbers are the core's and its modifiers' own. What a feed does is tests/effect.test.ts's.
+ */
+const deal: typeof handDeal = (s, cores, mods) => {
+  handDeal(s, cores, mods);
+  for (const f of s.laws.feeds) if (f.energy === 'galvanic') f.raises = 'reach';
+};
 
 function advance(s: GameState, ticks: number): void {
   for (let i = 0; i < ticks; i++) {
@@ -57,7 +54,7 @@ function noSpread(s: GameState): void {
 function holding(s: GameState, p: PrincipleId, dial: 1 | 2 | 3, flaw: FlawId | null = null): void {
   deal(s, [p]);
   const kind = s.laws.cores[0]!.look;
-  s.hook.devices.push({ n: 1, core: kind, mods: [], charges: HOOK.charges, where: 'hand', at: null, dial });
+  madeDevice(s, { n: 1, core: kind, mods: [], charges: HOOK.charges, where: 'hand', at: null, dial })
   s.known.devices.push({ n: 1, parts: [kind], trials: [], flaws: [] });
   s.laws.flaws.push({ device: 1, flaw: flaw ?? 'misfire', odds: flaw ? 1 : 1_000_000_000 });
   s.scientist.hand = { kind: 'device', n: 1 };
@@ -194,7 +191,7 @@ describe('the new flaws (SPEC 10.8)', () => {
     const s = testState();
     deal(s, ['growth']);
     const kind = s.laws.cores[0]!.look;
-    s.hook.devices.push({ n: 1, core: kind, mods: [], charges: HOOK.charges, where: 'mount', at: null, dial: 1 });
+    madeDevice(s, { n: 1, core: kind, mods: [], charges: HOOK.charges, where: 'mount', at: null, dial: 1 })
     s.known.devices.push({ n: 1, parts: [kind], trials: [], flaws: [] });
     s.laws.flaws.push({ device: 1, flaw: 'kickback', odds: 1 });
     s.hook.chamber.device = 1;
@@ -225,7 +222,7 @@ describe('the new flaws (SPEC 10.8)', () => {
     deal(s, ['growth']);
     s.scientist.at = F.workbench;
     prep(s);
-    expect(applyCommand(s, { c: 'build', core: s.laws.cores[0]!.look, mods: [] })).toBe(true);
+    expect(applyCommand(s, { c: 'build', build: rayBuild(s, s.laws.cores[0]!.look) })).toBe(true);
     for (let i = 0; i < 4000 && s.hook.bench; i++) advance(s, 1);
     expect(s.hook.devices).toHaveLength(1);
     return s;
@@ -264,13 +261,15 @@ describe('station work and the scientist\'s state (SPEC 7.3)', () => {
       deal(s, ['growth']);
       s.scientist.at = F.workbench;
       s.bodies[0]!.harm = harm;
-      applyCommand(s, { c: 'build', core: s.laws.cores[0]!.look, mods: [] });
+      applyCommand(s, { c: 'build', build: rayBuild(s, s.laws.cores[0]!.look) });
       advance(s, ticks);
-      return s.hook.bench?.done ?? HOOK.feverTicks;
+      return s.hook.bench?.done ?? 'done';
     };
+    const need = 11 * BENCH.thingTicks; // a bare ray: a core, six lengths of conduit, a pack, a barrel, a grip, a trigger
     expect(fever(0, 300)).toBe(300);
     expect(fever(30, 300)).toBe(200);
-    expect(fever(30, 900)).toBe(HOOK.feverTicks);
+    expect(fever(30, (need * 3) / 2 - 3)).toBe(need - 2);
+    expect(fever(30, (need * 3) / 2)).toBe('done');
     expect(fever(60, 300)).toBe(0);
   });
 
@@ -278,7 +277,7 @@ describe('station work and the scientist\'s state (SPEC 7.3)', () => {
     const s = testState();
     deal(s, ['growth']);
     const kind = s.laws.cores[0]!.look;
-    s.hook.devices.push({ n: 1, core: kind, mods: [], charges: HOOK.charges, where: 'mount', at: null, dial: 1 });
+    madeDevice(s, { n: 1, core: kind, mods: [], charges: HOOK.charges, where: 'mount', at: null, dial: 1 })
     s.known.devices.push({ n: 1, parts: [kind], trials: [], flaws: [] });
     s.laws.flaws.push({ device: 1, flaw: 'misfire', odds: 1_000_000_000 });
     s.hook.chamber.device = 1;
@@ -293,18 +292,18 @@ describe('station work and the scientist\'s state (SPEC 7.3)', () => {
 });
 
 describe('taking a device apart (SPEC 10.1)', () => {
-  it('an hour at the bench: its core and modifiers back in the cabinet, its parts and flaws not', () => {
+  it('an hour at the bench: the same pieces back in the stores, unchanged; its parts and flaws not', () => {
     const s = testState();
     deal(s, ['growth'], ['amplify']);
     const [g, a] = [s.laws.cores[0]!.look, s.laws.mods[0]!.look];
     s.scientist.at = F.workbench;
-    applyCommand(s, { c: 'build', core: g, mods: [a] });
-    advance(s, HOOK.feverTicks);
-    expect(s.hook.stock).toEqual([
-      { kind: g, n: 1 },
-      { kind: a, n: 1 },
-    ]);
+    const b = rayBuild(s, g, [a]);
+    const pieces = JSON.parse(JSON.stringify(s.hook.pieces.filter((p) => b.placed.some((x) => x.piece === p.id))));
+    applyCommand(s, { c: 'build', build: b });
+    advance(s, 11 * BENCH.thingTicks);
+    expect([heldCount(s, g), heldCount(s, a)]).toEqual([1, 1]);
     const parts = s.hook.parts;
+    expect(parts).toBe(HOOK.startParts - FORMS.ray.parts);
     expect(applyCommand(s, { c: 'dismantle', device: 1 })).toBe(true);
     const before = hashState(s);
     expect(applyCommand(s, { c: 'pickup', device: 1 })).toBe(false); // being taken apart
@@ -314,22 +313,40 @@ describe('taking a device apart (SPEC 10.1)', () => {
     expect(s.hook.devices[0]!.where).toBe('bench');
     advance(s, 1);
     expect(s.hook.devices[0]!.where).toBe('apart');
-    expect(s.hook.stock).toEqual([
-      { kind: g, n: 2 },
-      { kind: a, n: 2 },
-    ]);
+    expect([heldCount(s, g), heldCount(s, a)]).toEqual([2, 2]);
+    // The same pieces: their ids, shapes, and fittings as they went in.
+    expect(s.hook.pieces.filter((p) => b.placed.some((x) => x.piece === p.id))).toEqual(pieces);
     expect(s.hook.parts).toBe(parts);
-    // Built again from the same components, it is a new device with a flaw of its own.
-    applyCommand(s, { c: 'build', core: g, mods: [a] });
-    advance(s, HOOK.feverTicks);
+    // Built again from the same pieces, it is a new device with a flaw of its own.
+    expect(applyCommand(s, { c: 'build', build: b })).toBe(true);
+    advance(s, 11 * BENCH.thingTicks);
     expect(s.hook.devices.map((d) => d.n)).toEqual([1, 2]);
     expect(s.laws.flaws.filter((f) => f.device === 2)).toHaveLength(1);
+  });
+
+  it('burnout ruins one piece, the first modifier placed, and gives the rest back to the stores', () => {
+    const s = testState();
+    deal(s, ['haste'], ['amplify', 'damp']);
+    const [h, a, d] = [s.laws.cores[0]!.look, s.laws.mods[0]!.look, s.laws.mods[1]!.look];
+    const dev = madeDevice(s, { n: 1, core: h, mods: [a, d], charges: HOOK.charges, where: 'hand', at: null, dial: 1 });
+    s.known.devices.push({ n: 1, parts: [h, a, d], trials: [], flaws: [] });
+    s.laws.flaws.push({ device: 1, flaw: 'burnout', odds: 1 });
+    s.scientist.hand = { kind: 'device', n: 1 };
+    scene(s);
+    expect(fire(s)).toBe(`Trial 1. Rat 1. Device 1, dose 1, from the hand. No effect seen. Device 1 burned out after use, ruining ${TEXT[`hook.look.${a}`]}. The rest went back to the cabinet.`);
+    const [core, amp, damp] = dev.build.placed.map((p) => s.hook.pieces.find((x) => x.id === p.piece)!);
+    expect(amp).toMatchObject({ ruined: true });
+    expect(core).toMatchObject({ ruined: false, device: null });
+    expect(damp).toMatchObject({ ruined: false, device: null });
+    expect([heldCount(s, h), heldCount(s, a), heldCount(s, d)]).toEqual([2, 1, 2]);
+    expect(s.hook.devices[0]!.where).toBe('broken');
+    expect(s.scientist.hand).toBeNull();
   });
 
   it('refused away from the bench, with the bench busy, or for a device not lying on it', () => {
     const s = testState();
     deal(s, ['growth']);
-    s.hook.devices.push({ n: 1, core: s.laws.cores[0]!.look, mods: [], charges: 6, where: 'hand', at: null, dial: 1 });
+    madeDevice(s, { n: 1, core: s.laws.cores[0]!.look, mods: [], charges: 6, where: 'hand', at: null, dial: 1 })
     s.scientist.hand = { kind: 'device', n: 1 };
     const refused = (cmd: Command) => {
       const before = hashState(s);

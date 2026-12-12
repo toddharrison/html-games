@@ -2,8 +2,6 @@
 // 300 a game hour, 5 a game minute (sim/clock.ts).
 
 export const HOOK = {
-  /** The fever: a ray takes 2 game hours at the workbench. */
-  feverTicks: 600,
   /** Recharging a ray at the workbench: 1 hour. */
   rechargeTicks: 300,
   /** Mounting a device, or loading a subject, at the console: 5 minutes each. */
@@ -18,14 +16,13 @@ export const HOOK = {
   echoTicks: 300,
   /** Fade: a lasting effect passes after 2 hours a step. */
   fadeStepTicks: 600,
-  /** The ray (SPEC 10.6): 6 charges; a trial spends charges equal to the dose. Parts: 4 a ray. */
+  /** A device (SPEC 10.6): 6 charges; a use spends charges equal to the dose. Parts and the fever: content/bench.ts. */
   charges: 6,
-  rayParts: 4,
-  /** Up to two modifiers a ray. */
+  /** The old workbench sheet's ray: up to two modifiers. */
   maxMods: 2,
-  /** The starting stock: 40 parts; at most 12 components (the cabinet's size). */
+  /** The starting stock: 40 parts; three pieces of each kind stocked (18). */
   startParts: 40,
-  cabinet: 12,
+  piecesEach: 3,
   /** SPEC 10.7, step 3: a body principle loses a step over 100 kg and two over 1,000 kg (grams). */
   bigBody: 100_000,
   hugeBody: 1_000_000,
@@ -54,9 +51,15 @@ export const HOOK = {
   fireTicks: 20,
   /** A body of this many grams or less can be the thing in hand. */
   carryMax: 10_000,
-  /** The ray reaches 8 cells along its line (SPEC 10.6). A use is seen within 12 cells on a clear line (SPEC 11.6). */
+  /**
+   * A ray reaches 8 cells along its line before any feed (SPEC 10.6; content/bench.ts `FORMS`): F finds a body that
+   * near. A use is seen within 12 cells on a clear line (SPEC 11.6), and a cell that near may be pointed at: the
+   * beam goes toward it as far as it reaches.
+   */
   rayReach: 8,
   seeReach: 12,
+  /** Switching an emitter on or off: 1 s (SPEC 7.4). */
+  switchTicks: 20,
   /** Taking a device apart at the workbench: 1 hour. */
   dismantleTicks: 300,
 

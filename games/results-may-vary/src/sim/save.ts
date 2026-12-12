@@ -4,7 +4,7 @@
 // stores it and makes it a file.
 //
 // Left out, because the seed rebuilds it: the grid's cells (only those that differ from `madeCells(seed)` are kept,
-// as index and kind), the site, and the dealt cores and modifiers. Everything else is kept as it is, a field added
+// as index and kind), the site, and the dealt cores, modifiers, feeds, and pairings. Everything else is kept as it is, a field added
 // later included, so a field nobody here has heard of is carried, not dropped. Loading makes a new game from the
 // setup and takes from it only those three things.
 //
@@ -19,18 +19,18 @@ import type { GameState, Recorded } from './state.ts';
 import type { World } from './world.ts';
 
 export const GAME = 'results-may-vary';
-export const SCHEMA = 1;
+export const SCHEMA = 3;
 
 /** The player's pencilled guesses for this run: a kind (its look) → the principle or modifier id pencilled. */
 export type Guesses = Record<string, string>;
 
-/** The state as saved: the world without its cells and site, `changed` instead; the deal without what is dealt. */
+/** The state as saved: the world without its cells and site, `changed` instead; the deal without what the seed deals. */
 type SavedState = Omit<GameState, 'world' | 'laws'> & {
   world: Omit<World, 'cells' | 'site'> & {
     /** The cells play changed, as pairs: index, kind, index, kind, ... in index order. */
     changed: number[];
   };
-  laws: Omit<Laws, 'cores' | 'mods'>;
+  laws: Omit<Laws, 'cores' | 'mods' | 'feeds' | 'pairings'>;
 };
 
 interface SaveFields {
@@ -47,7 +47,7 @@ export type Loaded =
 /** The run as save text. `version` is the edition (platform/version.ts `VERSION`). */
 export function writeSave(s: GameState, record: readonly Recorded[], guesses: Guesses, version: string): string {
   const { cells, site: _site, ...world } = s.world;
-  const { cores: _cores, mods: _mods, ...laws } = s.laws;
+  const { cores: _cores, mods: _mods, feeds: _feeds, pairings: _pairings, ...laws } = s.laws;
   const made = madeCells(s.setup.seed);
   const changed: number[] = [];
   for (let i = 0; i < cells.length; i++) if (cells[i] !== made[i]) changed.push(i, cells[i]!);
@@ -85,7 +85,7 @@ export function readSave(text: string): Loaded {
   const s: GameState = {
     ...state,
     world: { ...world, cells, site: made.world.site },
-    laws: { ...state.laws, cores: made.laws.cores, mods: made.laws.mods },
+    laws: { ...state.laws, cores: made.laws.cores, mods: made.laws.mods, feeds: made.laws.feeds, pairings: made.laws.pairings },
   };
   return { ok: true, state: s, record, guesses, version: o.version };
 }

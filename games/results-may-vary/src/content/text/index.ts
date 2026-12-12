@@ -3,6 +3,7 @@
 // merges them. The voice is a lab report: third person, past tense, no exclamation marks, never winking.
 
 import { BASE_TEXT } from './base.ts';
+import { BENCH_TEXT } from './bench.ts';
 import { BODY_TEXT } from './body.ts';
 import { CORE_TEXT } from './core.ts';
 import { DEV_TEXT } from './dev.ts';
@@ -20,6 +21,7 @@ export const AREAS: Readonly<Record<string, Record<string, string>>> = {
   base: BASE_TEXT,
   scientist: SCIENTIST_TEXT,
   hook: HOOK_TEXT,
+  bench: BENCH_TEXT,
   papers: PAPERS_TEXT,
   body: BODY_TEXT,
   sound: SOUND_TEXT,
@@ -33,6 +35,7 @@ export const TEXT: Readonly<Record<string, string>> = {
   ...BASE_TEXT,
   ...SCIENTIST_TEXT,
   ...HOOK_TEXT,
+  ...BENCH_TEXT,
   ...PAPERS_TEXT,
   ...BODY_TEXT,
   ...SOUND_TEXT,

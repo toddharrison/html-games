@@ -1,5 +1,7 @@
-// Signs (SPEC 11.3): how each principle and each modifier shows itself, and what reads it. The notebook tallies
-// signs, never principles; a page inks with the principle or modifier its sign belongs to. Drawing follows the same
+// Signs (SPEC 11.3): how each principle, each modifier, and each thing a feed raises shows itself, and what reads
+// it. The notebook tallies signs, never principles; a page inks with what its sign belongs to, by the page's role:
+// a core's or a pairing's with a principle, a modifier's with a modifier, a feed's with what it raises (two steps
+// or more stronger than predicted is amplify's sign on a modifier's page and the amount's on a feed's). Drawing follows the same
 // thresholds, so a body is drawn changed exactly where the eye would see it (render/ may read this file).
 //
 // The instruments of this build are the eye and the scale (SPEC 11.2), and outside the chamber the eye alone (SPEC
@@ -7,6 +9,7 @@
 // shows changed: wounds closed or opened only if harm moved (written with the body's state in words), sparks always,
 // minds exchanged only when the two minds' wits differ by 3 or more (else it is the puzzle box's, not built).
 
+import type { QualityId } from './bench.ts';
 import type { ModifierId } from './modifiers.ts';
 import type { PrincipleId } from './principles.ts';
 
@@ -40,7 +43,6 @@ export const SIGN_IDS = [
   // Modifiers' signs: what a trial showed that the inked parts don't predict.
   'stronger',
   'weaker',
-  'opposite',
   'late',
   'touchingToo',
   'kinToo',
@@ -48,6 +50,10 @@ export const SIGN_IDS = [
   'subjectUntouched',
   'stayed',
   'woreOff',
+  // Feeds' signs (the amount's is `stronger`).
+  'woreOffLate',
+  'beyondReach',
+  'didNotWearOff',
 ] as const;
 export type SignId = (typeof SIGN_IDS)[number];
 
@@ -99,7 +105,6 @@ export const PRINCIPLE_SIGNS: Readonly<Record<PrincipleId, PrincipleSign>> = {
 export const MODIFIER_SIGNS: Readonly<Record<ModifierId, SignId>> = {
   amplify: 'stronger',
   damp: 'weaker',
-  invert: 'opposite',
   delay: 'late',
   widen: 'touchingToo',
   kin: 'kinToo',
@@ -107,6 +112,19 @@ export const MODIFIER_SIGNS: Readonly<Record<ModifierId, SignId>> = {
   matterOnly: 'subjectUntouched',
   fix: 'stayed',
   fade: 'woreOff',
+};
+
+/**
+ * The sign of each thing a feed raises (SPEC 11.3's third table), each written only when what was seen can mean
+ * nothing else (sim/hook/trial.ts): the amount where the scale reads the principle's sign; how long it holds with the
+ * subject watched as the effect wears off; the reach with a body struck beyond what the inked parts reach; whether
+ * it lasts with the subject watched past the longest any other feed could hold it.
+ */
+export const FEED_SIGNS: Readonly<Record<QualityId, SignId>> = {
+  amount: 'stronger',
+  holds: 'woreOffLate',
+  reach: 'beyondReach',
+  lasts: 'didNotWearOff',
 };
 
 /** Does the eye see this principle's sign at this many steps? */

@@ -1,8 +1,9 @@
 // The deck of modifiers (SPEC 10.5): what a modifier component may carry. Each changes how its core acts, the same
-// way whatever the core. A seed deals 6 of the 10: amplify and invert always, and 4 of the others that are built.
-// Method lists all 10 (SPEC 11.4); `built` marks the ones this build enacts.
+// way whatever the core. A seed deals 5 of the 9: amplify always, and 4 of the others that are built. Method lists
+// all 9 (SPEC 11.4); `built` marks the ones this build enacts. Invert is gone (SPEC 10.5, Q70): another principle
+// comes only of a pairing.
 
-export const MODIFIER_IDS = ['amplify', 'damp', 'invert', 'delay', 'widen', 'kin', 'livingOnly', 'matterOnly', 'fix', 'fade'] as const;
+export const MODIFIER_IDS = ['amplify', 'damp', 'delay', 'widen', 'kin', 'livingOnly', 'matterOnly', 'fix', 'fade'] as const;
 export type ModifierId = (typeof MODIFIER_IDS)[number];
 
 export interface Modifier {
@@ -18,7 +19,6 @@ const M = (id: ModifierId, always: boolean, built: boolean): Modifier => ({ id, 
 export const MODIFIERS: Readonly<Record<ModifierId, Modifier>> = {
   amplify: M('amplify', true, true),
   damp: M('damp', false, true),
-  invert: M('invert', true, true),
   delay: M('delay', false, true),
   widen: M('widen', false, false),
   kin: M('kin', false, true),
@@ -28,5 +28,5 @@ export const MODIFIERS: Readonly<Record<ModifierId, Modifier>> = {
   fade: M('fade', false, true),
 };
 
-/** How many modifiers a seed deals in all, the two always dealt among them (SPEC 10.3). */
-export const MODIFIERS_DEALT = 6;
+/** How many modifiers a seed deals in all, amplify among them (SPEC 10.3). */
+export const MODIFIERS_DEALT = 5;

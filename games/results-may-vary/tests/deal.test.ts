@@ -1,16 +1,17 @@
 // The deal (SPEC 10.3, 18.6): the same seed gives the same laws; every deal is this build's deck, fairly dealt, with
-// growth standing in for the plot's principles; the starting stock always holds a growth core; and a different
-// deal leaves the island and the base the same.
+// growth standing in for the plot's principles; each core kind's energies and every pairing's principle; the
+// starting stock always holds a growth core; and a different deal leaves the island and the base the same.
 
 import { hashValue, makeRng } from '@html-games/core';
 import { describe, expect, it } from 'vitest';
-import { HOOK } from '../src/content/hook.ts';
+import { ENERGIES, QUALITIES } from '../src/content/bench.ts';
 import { CORE_LOOKS, CORE_SMELLS, HUMS, isCoreLook, MOD_LOOKS, MOD_SMELLS } from '../src/content/looks.ts';
 import { MODIFIERS } from '../src/content/modifiers.ts';
 import { PRINCIPLES } from '../src/content/principles.ts';
 import { placeBase } from '../src/sim/base.ts';
 import { makeIsland } from '../src/sim/island/index.ts';
-import { dealLaws } from '../src/sim/laws.ts';
+import { heldCount, storeKinds } from '../src/sim/hook/pieces.ts';
+import { dealLaws, feedOf, pairingOf } from '../src/sim/laws.ts';
 import { newGame } from '../src/sim/newGame.ts';
 import { streamsFor } from '../src/sim/rng.ts';
 import { testState } from './helpers.ts';
@@ -24,15 +25,16 @@ describe('the deal (SPEC 10.3)', () => {
     expect(dealLaws('d1', streamsFor('d1'))).not.toEqual(dealLaws('d2', streamsFor('d2')));
   });
 
-  it('every deal is 3 body, 3 matter, 2 mind, and 6 modifiers with amplify and invert, all from what is built', () => {
+  it('every deal is 3 body, 3 matter, 2 mind, and 5 modifiers with amplify first, all from what is built; never invert', () => {
     for (const seed of SEEDS) {
       const laws = dealLaws(seed, streamsFor(seed));
       const groups = laws.cores.map((c) => PRINCIPLES[c.principle].group);
       expect(groups, seed).toEqual(['body', 'body', 'body', 'matter', 'matter', 'matter', 'mind', 'mind']);
       expect(laws.cores.every((c) => PRINCIPLES[c.principle].built), seed).toBe(true);
-      expect(laws.mods).toHaveLength(6);
+      expect(laws.mods).toHaveLength(5);
       expect(laws.mods.every((m) => MODIFIERS[m.modifier].built), seed).toBe(true);
-      expect(laws.mods.map((m) => m.modifier).slice(0, 2)).toEqual(['amplify', 'invert']);
+      expect(laws.mods[0]!.modifier).toBe('amplify');
+      expect(laws.mods.map((m) => m.modifier as string)).not.toContain('invert');
       expect(laws.flaws).toEqual([]);
     }
   });
@@ -79,6 +81,50 @@ describe('the deal (SPEC 10.3)', () => {
     expect((dealt.enrage ?? 0) + (dealt.pacify ?? 0) + (dealt.swap ?? 0)).toBe(2000);
   });
 
+  it('over 1,000 seeds: each core kind takes 2 or 3 energies, each raising a different quality; every drive and join has a principle that is neither core’s own', () => {
+    const takes = { 2: 0, 3: 0 };
+    const raised: Record<string, number> = {};
+    for (let i = 0; i < 1000; i++) {
+      const seed = `bench-${i}`;
+      const laws = dealLaws(seed, streamsFor(seed));
+      for (const c of laws.cores) {
+        const mine = laws.feeds.filter((f) => f.look === c.look);
+        expect([2, 3], seed).toContain(mine.length);
+        takes[mine.length as 2 | 3]++;
+        expect(unique(mine.map((f) => f.energy)), seed).toBe(true);
+        expect(unique(mine.map((f) => f.raises)), seed).toBe(true);
+        for (const f of mine) {
+          expect(ENERGIES).toContain(f.energy);
+          expect(QUALITIES).toContain(f.raises);
+          expect(feedOf(laws, c.look, f.energy)).toBe(f.raises);
+          raised[f.raises] = (raised[f.raises] ?? 0) + 1;
+        }
+        for (const e of ENERGIES) if (!mine.some((f) => f.energy === e)) expect(feedOf(laws, c.look, e)).toBeNull();
+      }
+      expect(laws.feeds.every((f) => laws.cores.some((c) => c.look === f.look))).toBe(true);
+      expect(laws.pairings.filter((p) => p.how === 'drive')).toHaveLength(64);
+      expect(laws.pairings.filter((p) => p.how === 'join')).toHaveLength(36);
+      for (const a of laws.cores) {
+        for (const b of laws.cores) {
+          const drive = pairingOf(laws, 'drive', a.look, b.look);
+          const join = pairingOf(laws, 'join', a.look, b.look);
+          for (const p of [drive, join]) {
+            expect(p, seed).not.toBeNull();
+            expect(PRINCIPLES[p!].built).toBe(true);
+            expect(p).not.toBe(a.principle);
+            expect(p).not.toBe(b.principle);
+          }
+          expect(pairingOf(laws, 'join', b.look, a.look)).toBe(join);
+        }
+      }
+      expect(pairingOf(laws, 'drive', 'noSuchLook', laws.cores[0]!.look)).toBeNull();
+    }
+    // Both counts are dealt, and every quality is raised somewhere.
+    expect(takes[2]).toBeGreaterThan(0);
+    expect(takes[3]).toBeGreaterThan(0);
+    for (const q of QUALITIES) expect(raised[q] ?? 0, q).toBeGreaterThan(0);
+  });
+
   it('every look turns up across seeds, so none can be read by its being always there', () => {
     const seen: string[] = [];
     for (const seed of SEEDS) for (const k of [...dealLaws(seed, streamsFor(seed)).cores.map((c) => c.look), ...dealLaws(seed, streamsFor(seed)).mods.map((m) => m.look)]) if (!seen.includes(k)) seen.push(k);
@@ -87,20 +133,22 @@ describe('the deal (SPEC 10.3)', () => {
 });
 
 describe('the starting stock', () => {
-  it('holds a growth core on every seed, at most 12 components of dealt kinds, and 40 parts; every kind in it is met', () => {
+  it('holds three pieces each of a growth core, two other cores, and three modifiers, and 40 parts; every kind in it is met', () => {
     for (const seed of SEEDS) {
       const s = testState(seed);
       const growth = s.laws.cores.find((c) => c.principle === 'growth')!.look;
-      expect(s.hook.stock.find((x) => x.kind === growth)?.n ?? 0, seed).toBeGreaterThan(0);
-      expect(s.hook.stock.reduce((a, x) => a + x.n, 0)).toBeLessThanOrEqual(HOOK.cabinet);
-      expect(s.hook.stock.filter((x) => isCoreLook(x.kind)).length).toBeGreaterThanOrEqual(2);
+      const kinds = storeKinds(s);
+      expect(kinds[0], seed).toBe(growth);
+      expect(kinds.filter(isCoreLook)).toHaveLength(3);
+      expect(s.hook.pieces).toHaveLength(18);
       expect(s.hook.parts).toBe(40);
-      for (const st of s.hook.stock) {
-        expect(s.laws.cores.some((c) => c.look === st.kind) || s.laws.mods.some((m) => m.look === st.kind), seed).toBe(true);
-        const page = s.known.kinds.find((p) => p.kind === st.kind)!;
-        expect(page).toMatchObject({ role: isCoreLook(st.kind) ? 'core' : 'modifier', tallies: [], ink: null });
+      for (const kind of kinds) {
+        expect(heldCount(s, kind)).toBe(3);
+        expect(s.laws.cores.some((c) => c.look === kind) || s.laws.mods.some((m) => m.look === kind), seed).toBe(true);
+        const page = s.known.kinds.find((p) => p.kind === kind)!;
+        expect(page).toMatchObject({ role: isCoreLook(kind) ? 'core' : 'modifier', tallies: [], ink: null });
       }
-      expect(s.known.kinds).toHaveLength(s.hook.stock.length);
+      expect(s.known.kinds).toHaveLength(kinds.length);
     }
   });
 

@@ -3,14 +3,16 @@ import { resolve } from 'node:path';
 import { sourceFiles } from '@html-games/core/guard';
 import { describe, expect, it } from 'vitest';
 import { say } from '../src/content/text/index.ts';
-import { benchGrips, flashing, FLASH_TICKS, harmPose, LUNGE_TICKS, lungeOf } from '../src/render/bodies.ts';
-import { HELD } from '../src/render/bodies/device.ts';
+import { CASE_IDS, mountsOf, OUTSIDE, OUTSIDE_IDS, type CaseId, type OutsideId, type Side } from '../src/content/bench.ts';
+import { benchSpots, workSpot, flashing, FLASH_TICKS, harmPose, LUNGE_TICKS, lungeOf } from '../src/render/bodies.ts';
+import { deviceShape, drawDevice, drawLying, SCALE, type DeviceLook } from '../src/render/bodies/device.ts';
 import { benchTip, drawHuman, type HumanAct } from '../src/render/bodies/human.ts';
 import type { Pen } from '../src/render/bodies/pen.ts';
 import { drawnSize } from '../src/render/bodies/size.ts';
 import type { Frame } from '../src/render/draw.ts';
 import { CHANGE_TICKS, changeShown } from '../src/render/effects.ts';
 import { boxOf, type Body } from '../src/sim/body.ts';
+import type { Build } from '../src/sim/hook/types.ts';
 import { health } from '../src/ui/strip.ts';
 import { testState } from './helpers.ts';
 
@@ -254,30 +256,132 @@ describe('a figure too tall for the room, at a station (SPEC 7.1)', () => {
 });
 
 describe('the devices on the workbench', () => {
-  /** A device lying at a grip covers this much of the bench, from its bulb to its emitter, in cells. */
-  const span = (x: number) => [x - 0.47 * HELD, x + 0.84 * HELD] as const;
-  const work = { x: 1.2, y: 0.4 };
+  /** A ray's case with a barrel, a grip, a trigger, and a pack, set down at the bench's scale: its span either side of its middle. */
+  const ray = deviceShape(build('ray', [['E', 'barrel'], ['S', 'grip'], ['S', 'trigger'], ['W', 'pack']]), SCALE.bench, true).box;
+  const half = (ray.x1 - ray.x0) / 2;
+  const work = { x: 1.3, y: 0.42 };
 
-  it('lays a lone finished device where the fever works, and every one of several where its core shows', () => {
-    expect(benchGrips(1, false)).toEqual([work]);
+  it('stands a lone finished device where the fever works, and spreads several so each lid shows', () => {
+    expect(benchSpots(1, false)).toEqual([work]);
     for (const n of [2, 3, 4]) {
-      const g = benchGrips(n, false);
+      const g = benchSpots(n, false);
       expect(g).toHaveLength(n);
-      for (let i = 1; i < n; i++) expect(g[i]!.x - g[i - 1]!.x, `${n} devices`).toBeGreaterThanOrEqual(0.16);
+      for (let i = 1; i < n; i++) expect(g[i]!.x - g[i - 1]!.x, `${n} devices`).toBeGreaterThanOrEqual(0.2);
       for (const d of g) {
-        expect(span(d.x)[0]).toBeGreaterThan(0);
-        expect(span(d.x)[1]).toBeLessThan(2);
+        expect(d.x - half).toBeGreaterThan(0);
+        expect(d.x + half).toBeLessThan(2);
       }
     }
   });
 
-  it('never lays a finished device over the fever under way', () => {
+  it('worked from its right-hand cell, mirrors the top and the work, left to right still, and keeps the shelf', () => {
+    expect(workSpot(true).x).toBeCloseTo(2 - workSpot(false).x);
+    for (const n of [1, 2, 3]) {
+      const left = benchSpots(n, false);
+      const right = benchSpots(n, false, true);
+      expect(right.map((p) => p.x)).toEqual(left.map((p) => 2 - p.x).reverse());
+      expect(benchSpots(n, true, true)).toEqual(benchSpots(n, true));
+    }
+  });
+
+  it('never stands a finished device over the fever under way', () => {
     for (const n of [1, 2, 3, 4]) {
-      for (const d of benchGrips(n, true)) {
-        const [a, b] = span(d.x);
-        const [wa, wb] = span(work.x);
-        expect(d.y === work.y && a < wb && b > wa, `${n} devices: ${JSON.stringify(d)}`).toBe(false);
+      for (const d of benchSpots(n, true)) expect(d.y, `${n} devices: ${JSON.stringify(d)}`).toBeGreaterThan(work.y + 0.3);
+    }
+  });
+});
+
+/** A build in `caseId` with these things on the first bare mount of each wall named, and nothing inside. */
+function build(caseId: CaseId, things: [Side, OutsideId][]): Build {
+  const mounts = mountsOf(caseId);
+  const fitted: Build['fitted'] = [];
+  for (const [side, thing] of things) {
+    const mount = mounts.findIndex((m, i) => m.side === side && !fitted.some((f) => f.mount === i));
+    fitted.push({ mount, thing });
+  }
+  return { case: caseId, placed: [], laid: [], fitted };
+}
+
+/** A stand-in canvas that draws nothing and writes down every call and setting, numbers rounded. */
+function recorder(): { c: CanvasRenderingContext2D; log: string[] } {
+  const log: string[] = [];
+  const kept: Record<string, unknown> = {};
+  const show = (v: unknown) => (typeof v === 'number' ? v.toFixed(3) : String(v));
+  const gradient = { addColorStop: (at: number, col: string) => log.push(`stop ${show(at)} ${col}`) };
+  const c = new Proxy(kept, {
+    get: (_, key) => {
+      if (typeof key !== 'string') return undefined;
+      if (key in kept) return kept[key];
+      return (...args: unknown[]) => {
+        log.push(`${key}(${args.map(show).join(',')})`);
+        return key.startsWith('create') ? gradient : undefined;
+      };
+    },
+    set: (_, key, v) => {
+      kept[String(key)] = v;
+      log.push(`${String(key)}=${show(v)}`);
+      return true;
+    },
+  });
+  return { c: c as unknown as CanvasRenderingContext2D, log };
+}
+
+/** What drawing a device writes down, at `ppc` pixels a cell and scale `k`. */
+function drawn(d: DeviceLook, ppc: number, k: number, opts: Parameters<typeof drawDevice>[4] = {}): string[] {
+  const { c, log } = recorder();
+  drawDevice(c, { px: 1 / ppc, t: 0, still: true, detail: ppc >= 10, col: (hex) => hex }, d, k, opts);
+  return log;
+}
+
+describe('a device drawn as it was built (SPEC 10.1)', () => {
+  const pistol = build('ray', [['E', 'barrel'], ['S', 'grip'], ['S', 'trigger'], ['W', 'pack']]);
+  const emitter = build('box', [['N', 'dish'], ['W', 'bottle'], ['S', 'trigger'], ['N', 'flask']]);
+
+  it('draws every case and every thing that screws on, on every wall it suits, at every size it is drawn', () => {
+    for (const caseId of CASE_IDS) {
+      for (const thing of OUTSIDE_IDS) {
+        for (const side of OUTSIDE[thing].walls) {
+          const d = { build: build(caseId, [[side, thing]]), core: 'violetCrystal', on: true };
+          for (const ppc of [7, 32]) {
+            for (const k of Object.values(SCALE)) {
+              for (const lead of [false, true]) expect(drawn(d, ppc, k, { lead }).length, `${caseId} ${thing} ${side} ${ppc} ${k}`).toBeGreaterThan(5);
+            }
+          }
+          expect(drawn(d, 1, 0.1).length).toBeGreaterThan(5); // the hand's tag
+          expect(drawn(d, 32, SCALE.bench, { built: 0.5, pieces: [] }).length).toBeGreaterThan(5); // the fever's work
+          const { c } = recorder();
+          drawLying(c, { px: 1 / 32, t: 0, still: true, detail: true, col: (hex) => hex }, d);
+        }
       }
     }
+  });
+
+  it('reads only its build, its core, and whether it is on: the same build draws the same, two builds two ways', () => {
+    const device = { n: 3, core: 'violetCrystal', mods: ['copperCoil'], build: pistol, ends: [], on: false, charges: 6, where: 'hand', at: null, dial: 1 } as const;
+    const other = { ...device, n: 9, mods: [], charges: 0, where: 'floor', at: { x: 4, y: 4 }, dial: 3, build: structuredClone(pistol) } as const;
+    for (const ppc of [7, 32]) {
+      expect(drawn(other, ppc, SCALE.hand)).toEqual(drawn(device, ppc, SCALE.hand));
+      expect(drawn({ ...device, build: emitter }, ppc, SCALE.hand)).not.toEqual(drawn(device, ppc, SCALE.hand));
+      expect(drawn({ ...device, build: build('long', [['E', 'barrel'], ['S', 'grip'], ['S', 'trigger'], ['W', 'pack']]) }, ppc, SCALE.hand)).not.toEqual(drawn(device, ppc, SCALE.hand));
+    }
+    expect(drawn({ ...device, core: 'redPrism' }, 32, SCALE.hand)).not.toEqual(drawn(device, 32, SCALE.hand));
+  });
+
+  it('draws an emitter switched on differently from one switched off, lying and on the tag', () => {
+    for (const ppc of [7, 32]) expect(drawn({ build: emitter, core: 'jadeDisc', on: true }, ppc, SCALE.floor)).not.toEqual(drawn({ build: emitter, core: 'jadeDisc', on: false }, ppc, SCALE.floor));
+    expect(drawn({ build: emitter, core: 'jadeDisc', on: true }, 1, 0.1)).not.toEqual(drawn({ build: emitter, core: 'jadeDisc', on: false }, 1, 0.1));
+  });
+
+  it('turned to aim, leads with the wall its barrels are on: every barrel’s mouth ahead of the case', () => {
+    for (const side of ['N', 'E', 'S', 'W'] as const) {
+      // The back has one mount; the other walls take two barrels here.
+      const n = side === 'W' ? 1 : 2;
+      const shape = deviceShape(build('ray', Array.from({ length: n }, () => [side, 'barrel'] as [Side, OutsideId])), SCALE.hand, true);
+      expect(shape.muzzles).toHaveLength(n);
+      for (const m of shape.muzzles) expect(m.x, side).toBeGreaterThan(shape.front.x);
+      expect(shape.front.x, side).toBeGreaterThan(0);
+    }
+    expect(deviceShape(emitter, SCALE.hand, true).muzzles).toEqual([]);
+    expect(deviceShape(emitter, SCALE.hand, true).dish).not.toBeNull();
   });
 });

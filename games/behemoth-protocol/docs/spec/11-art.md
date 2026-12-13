@@ -10,7 +10,7 @@ Part of the design spec; the index is [SPEC.md](../SPEC.md).
 - Strong palette contrast between the player and enemies; big chunky explosion particles.
 
 ## 11.2 Modular sprites
-The Behemoth (and every enemy Behemoth) is **composed of independent component sprites**: hull, each tread set, each armor plate, each turret and barrel, the add-ons, and the trailer. Each sprite reflects its own component's state. This supports growth (add-ons simply appear) and makes it visually clear which part was hit.
+The Behemoth is **composed of independent component sprites**: hull, each tread set, each armor plate, each turret and barrel, the add-ons, and the trailer. Each sprite reflects its own component's state. This supports growth (add-ons simply appear) and makes it visually clear which part was hit.
 
 ## 11.3 Status feedback: the machine shows its state
 | Status | Visual |

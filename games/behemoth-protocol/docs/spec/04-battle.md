@@ -8,7 +8,7 @@ Part of the design spec; the index is [SPEC.md](../SPEC.md).
 |---|---|---|
 | **Top-down / ¾, vertical scroll** | All standard battles. The Behemoth drives up the screen and moves in 2D within the frame. | M0 onward (core) |
 | **Side-on profile, static** | The depot/refit screen: a large cutaway of the Behemoth with its hardpoints, add-ons, and damage. Also battle intros and the run summary. | M2 (it's a UI screen, so it's cheap) |
-| **Side-on profile, playable** | Set-piece battles: assaulting a fortified wall, a bridge crossing, an enemy Behemoth duel. | Stretch, M4+ |
+| **Side-on profile, playable** | Set-piece battles: assaulting a fortified wall, a bridge crossing. | Stretch, M4+ |
 
 **Why phase it.** Each playable view effectively adds a second game: controls, AI movement, terrain, collision, balancing, and above all **art**. The static side view gets most of the visual impact for little cost.
 
@@ -51,7 +51,7 @@ Forward momentum is central to the game's flavor and pacing. **Nothing on the ba
 | **Medium** | Heavy tanks, AT guns, small buildings, tank traps | Plowed through. Noticeable speed dip; moderate front-armor and tread damage. |
 | **Heavy** | Large buildings, bunkers, walls, siege tanks, train cars | Plowed through (the obstacle is destroyed), but a big speed dip and heavy damage to front armor and treads. Can knock out front hardpoints. |
 | **Immovable** | Ridges, rock, cliff faces | Glancing deflection: the Behemoth slides along it, scraping armor on that side, but keeps moving. A ram plow with the **Breaker** breaks rock instead (below). |
-| **Enemy Behemoth** | — | Both take heavy damage and shove apart. The heavier machine loses less speed. |
+| **The Monolith** (§4.4 Pursuit, not built) | — | It is behind, so it is never rammed. When it catches the hull its prow grinds on the rear armor, the trailer, and the drive, and shoves the hull on. |
 
 - **Collision damage** scales with the obstacle's toughness and the impact speed. The speed dip is brief: the Behemoth then recovers at its normal acceleration.
 - **Ram gear** (ram plow, ram plating, ram boost) sharply cuts the damage you take, adds damage to whatever you hit, and shrinks the speed dip. With ram gear, plowing through a town is a strategy. Without it, you shoot buildings down first or pay in treads and armor.

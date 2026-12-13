@@ -3,7 +3,7 @@
 A browser roguelike where you play the boss.
 
 ## Premise
-You are the Behemoth: a giant cybernetic war machine bristling with weapons, with heavy armor and massive treads. Its objective is simple: carry out the directive it was given. A whole battalion stands in its way, with many kinds of units: infantry, tanks, missile launchers, hovercraft, artillery, armored trains, even enemy Behemoths.
+You are the Behemoth: a giant cybernetic war machine bristling with weapons, with heavy armor and massive treads. Its objective is simple: carry out the directive it was given. A whole battalion stands in its way, with many kinds of units: infantry, tanks, missile launchers, hovercraft, artillery, and armored trains.
 
 ## Game
 - **Vertically scrolling battles.** The battlefield scrolls as the Behemoth grinds up the screen. The scroll speed is its ground speed, and it never stops by choice. Nothing on the battlefield blocks it; obstacles are crushed, plowed through, or deflected.

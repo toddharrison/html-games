@@ -8,16 +8,16 @@ src/
     world.ts          # entity store, fixed-step update
     rng.ts            # seeded PRNG (e.g. mulberry32 / sfc32)
     behemoth.ts       # components, damage routing, mass/capacity, speed calc
-                      #   (shared by player and enemy Behemoths)
+                      #   (the player's Behemoth)
     power.ts          # reactor output, capacitor, draw priority
     weapons.ts        # roles, firing, targeting, projectiles, lock-on
     terrain.ts        # destructible tile grid, concealment, bridge weight limits; biome × approach generation
     hazards.ts        # explosive terrain, bridges and thin ice giving way, units lost with the ground
     frame.ts          # camera-follow frame + alert clock (spawns depend on it)
-    ai/               # reusable behavior pieces combined per unit; enemy Behemoth AI
+    ai/               # reusable behavior pieces combined per unit
     projectiles.ts    # projectile/targeting types: direct, lobbed, beam, chain, homing, area, tether
     modifiers.ts      # weapon affixes + elite variants (stat changes + on-hit hooks)
-    modes/            # assault, breach, chase (+ intercept), pursuit, duel
+    modes/            # assault, breach, chase (+ intercept), pursuit
     collision.ts      # obstacle classes, plow-through damage, speed dip, deflection
     encounter.ts      # threat-budget wave generation from node intel
     run.ts            # run state: node progress, salvage, ammo
@@ -51,9 +51,9 @@ tests/
 
 The autopilot that drives the title's preview is also the playtest tool, and balance is read from its numbers, so it has to play each hull well enough that a loss says something about the hull.
 - **A bot is a configuration:** a hull, a loadout, and a **play style** (the user's call). The hull and loadout are whatever the run or battle is set up with.
-- **Play styles** are data, one table (weights and thresholds, no code of their own): **cautious** (weighs ground and incoming fire more, brakes sooner, fights from reach, keeps its weak side away, drives for the extraction; at the depot repairs first and keeps a reserve), **standard** (the middle; the title's preview and the default), **aggressive** (the straight line, surges, closes with and rams what its hull can crush, goes for objectives and salvage; at the depot buys guns and upgrades first and repairs to a floor). The three must differ measurably. *The styles are mine, provisional.*
+- **Play styles** are data, one table (weights and thresholds, no code of their own): **cautious** (weighs ground and incoming fire more, brakes sooner, fights from reach, keeps its weak side away, drives for the extraction; at the depot repairs first and keeps a reserve), **standard** (the middle; the title's preview and the default), **aggressive** (the straight line, surges, closes with and rams what its hull can crush, goes for objectives and salvage; at the depot buys guns and upgrades first and repairs to a floor). The three must differ measurably. *The styles were my call; approved by the user after watching them (Dec 13, 2026).*
 - **Each hull is played as what it is,** read from the hull's data (its drive, what it can and can't crush, its arcs, its turrets and their bindings, its bays, its armor by side), never from its id: a new hull is played by what its data says. The Lance turns onto what is worth its casemate gun and lets its side guns take what is already in their arcs; the Strider walks over what it can and keeps its legs out of what hurts them; the Skimmer never drives into what it can't crush, uses water, ice, and minefields as roads, and plans for its slide; the Dreadnought drives through what it flattens and leaves its stern to an Auto turret; the Carrier fights at its drones' reach.
-- **It holds a line.** Steering reversals a minute at or under 4 on the turreted hulls and 6 on the Lance, with no hull the worse for it. *The targets are mine.* As built: 0.6 to 2.6 on the turreted hulls and 3.3 on the Lance (it was 4.8 to 15). Only the cautious style weighs incoming fire when it picks its line: the same weight on the standard style measured worse and brought the weaving back, so standard turns its front to the guns that matter instead of moving off its line.
+- **It holds a line.** Steering reversals a minute at or under 4 on the turreted hulls and 6 on the Lance, with no hull the worse for it. *The targets were mine; approved with the styles.* As built: 0.6 to 2.6 on the turreted hulls and 3.3 on the Lance (it was 4.8 to 15). Only the cautious style weighs incoming fire when it picks its line: the same weight on the standard style measured worse and brought the weaving back, so standard turns its front to the guns that matter instead of moving off its line.
 - **It plays the whole run:** the map, depots (repair, rearm, buy, fit, bind, by its style's policy, through the game's own actions, prices, and limits), and events. A run by a bot is deterministic for its seed, hull, style, and settings (the user's call: the bots spend at depots).
 - **It reads only what a player could see,** as the autopilot always has, and plays by the sim's rules: no rule of its own.
 - **It plays like someone at the controls** (the user's playtest of the bots, Dec 12, 2026; §15 "Playtest bots: three notes (Dec 12)"). **It fires a trigger when the turret guns on it are on the target:** a turret's guns fire along the turret wherever the cursor is, so it holds the trigger until the turret has come round. **A tracked hull keeps out of deep water:** it goes for a ford or a bridge it can reach, and fords only where there is no crossing in sight. **It spends what it earns:** its upgrade lists run through the whole hull, and when a hull at its rated load is too heavy for an upgrade it buys Load on the drive first, to make room. *The numbers and the lists' order are mine, provisional.*

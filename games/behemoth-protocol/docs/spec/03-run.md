@@ -8,13 +8,13 @@ Run start: pick a Directive + difficulty + length + chassis (+ starting loadout)
         ├─► Battle node  ──► salvage, damage carried forward
         ├─► Depot node   ──► repair / rearm / refit / bolt on add-ons (limited actions)
         ├─► Event node   ──► risk/reward choice (provisional, see §8.3)
-        └─► ... ──► Objective battle (the Directive target; often an enemy Behemoth)
+        └─► ... ──► Objective battle (the Directive target)
   Win: Directive complete → unlocks + next NG+ level. Lose: reactor destroyed. Permadeath.
 ```
 
 - **Run length:** about 3 sectors × 6–10 nodes, **30–45 minutes**.
   - **The player picks it** (user request, Nov 24, 2026; implemented): **1, 3, or 5 sectors**, in the run setup, opening on 3. Five is every biome once (there are five). A shorter run's map is the first sectors of a longer one's on the same seed. **Threat keeps climbing with every layer** (my call: the curve isn't stretched or squeezed to fit the length), so a longer run ends against a stronger enemy: battles of threat 7–10 and an objective of 12 in sector 1, 12–14 and 16 in sector 3, 15–18 and 20 in sector 5. Every sector still ends on its objective battle, and **the last one decides the Directive**, whichever sector that is: a one-sector run is over, won or failed, at its first objective. Practice URL: `?sectors=N` (1 to 5).
-- **Directives** frame each run and set the final objective, e.g. *destroy the enemy Behemoth*, *destroy the command bunker*, *reach the coast*, *seize the bridge before the defenders blow it*.
+- **Directives** frame each run and set the final objective, e.g. *destroy the Monolith* (§4.4 Pursuit), *destroy the command bunker*, *reach the coast*, *seize the bridge before the defenders blow it*.
   - *M3 (implemented; my calls, numbers provisional, for the user to review; `content/directives.ts`):* the player picks one of **three Directives** on the title screen when starting a run (the run setup; one chassis so far). A Directive sets **every sector's objective battle**: its mode, what counts as **taking** it, and its shape. Every battle still ends at the extraction line; a Directive's rule is checked when the Behemoth extracts.
     - **Decapitation** (*destroy the enemy high command*): the objective is a **Breach** whose fortress has a **command post** on a paved pad in the lane, 3 tiles behind the bunkers (220 HP, unarmed, heavy, thick all round; it can be shot or plowed through). Taken: the post destroyed (the guns pay their salvage share but don't count). Destroying it **cuts the alert clock**: no more waves that battle (the HUD's Alert reads *Cut off*).
     - **Interdiction** (*cut the enemy supply line*): the objective is a **Chase**. Taken: at least 60% of the haulers destroyed, rounded up (**3 of 5**).
@@ -47,7 +47,7 @@ Each battle node on the sector map shows **intel** so that choosing a route mean
 | **Approach** (where you break in) | River crossing, forest line, urban district, open plain, mountain pass |
 | **Terrain** | What dominates the strip: forest, buildings, water, ridges, open ground |
 | **Defender makeup** | "Heavy armor + artillery", "Infantry-heavy, entrenched", "Hovercraft raiders" |
-| **Battle mode** | Assault, Breach, Chase, Pursuit, Duel (§4.4) |
+| **Battle mode** | Assault, Breach, Chase, Pursuit (§4.4) |
 | **Reward** | Salvage amount, depot access next, a guaranteed weapon or add-on |
 
 - Intel can be **partial or fogged** ("unknown armor"). Better sensors, events, and some add-ons reveal more.

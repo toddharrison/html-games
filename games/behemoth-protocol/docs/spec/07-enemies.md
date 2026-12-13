@@ -67,16 +67,13 @@ Encounters use a **threat budget**, shaped by the node's approach, biome, and th
 - *M3 first pass (implemented, `content/doctrines.ts`):* combined arms, armored fist, entrenched, mobile raiders, and long guns, each a weighted mix of the four M1 units (heavy tanks; infantry; light tanks; missile launchers) plus hovercraft for the raiders (a river crossing doubles their odds again), field batteries for the long guns (a few for entrenched and combined arms), and siege tanks for the armored fist (rarely, combined arms), and the map's defender intel names it. Objectives and the opening battle are combined arms. A doctrine also **splits its force** between posts and alert waves (§7): entrenched holds bigger posts but reinforces at half strength; raiders hold smaller posts and send bigger waves. Later units join the mixes as they arrive; doctrines don't shape terrain yet (entrenched could bring more minefields and fortified lines).
 - **Elite variants** roll on units more often in later sectors and at higher Protocol levels: *veteran* (accurate), *armored*, *shielded*, *camouflaged*, *volatile* (explodes on death), *commander* (buffs nearby units). They get a visual marker such as a colored outline or pennant.
 
-## 7.1 Enemy Behemoths
-The signature enemy and a frequent Directive target.
-- They are built from the **same component, hardpoint, power, and mass systems** as the player's, using content-defined loadouts scaled by sector. This means very little new code.
-- **Target their components.** Shoot the treads to slow it (essential in Chase), knock out its main gun to reduce the threat, or break through an armor zone to hit the reactor.
-- **Salvage:** weapons on hardpoints you destroy without wrecking can sometimes be recovered and installed.
-- They appear in Chase, Pursuit, and Duel modes, and as the final objective of some Directives.
-- **Archetypes** (content-defined loadouts, each with modifiers): *Brawler* (ram prow, flamethrowers), *Artillery platform* (howitzers, slow, heavily escorted), *Sprinter* (light, fast; Chase target), *Fortress* (shields, point defense, slow), *Carrier* (drone launchers, trailer), *Hunter* (coilgun, harpoon; Pursuit mode).
+## 7.1 The Monolith (in place of enemy Behemoths)
+**Enemy Behemoths are cut** (the user, Dec 13, 2026: "there's no duel opportunity. Also, the behemoth is the behemoth for a reason"; §15 "The Monolith, and no enemy Behemoths (Dec 13)"). Two machines that only drive forward, on a screen this size, can only run side by side or pass once; and the Behemoth is the only one of its kind. Nothing here was built: no second Behemoth in the sim, no archetypes, no salvaging a wreck's hardpoints.
+
+The enemy's own giant is the **Monolith**: a land fortress wider than the field that comes on from behind, with batteries that mark the ground ahead and bays that release raiders, run from a command post whose destruction makes it destroy itself. It is the Pursuit mode, and its design is §4.4 "Pursuit: the Monolith" ([04-pursuit.md](04-pursuit.md)). Not built.
 
 ## 7.3 Armored trains
-A second kind of boss alongside enemy Behemoths. Where a Behemoth is one big machine, a train is **long and segmented**, and it moves on a fixed, predictable path.
+A boss of its own kind. Where the Behemoth is one big machine, a train is **long and segmented**, and it moves on a fixed, predictable path.
 
 **Composition.** A locomotive plus 3–8 cars assembled from content data, so trains vary as much as Behemoths do:
 

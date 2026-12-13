@@ -2,7 +2,7 @@
 // build (later packets add their own helpers in their own test files, not here). Dealt and started through
 // dealLaws and startHook, so its deal and stock are the real ones once the hook is built. `handDeal` and
 // `rayBuild` are the hook tests' own deal and the plainest ray built from it, shared because every file that builds
-// a device needs both.
+// a device needs both; `heldPack` a battery pack from the stores, charged, for a build's feed.
 //
 // 40 by 16 cells of basalt (rows 14 and 15 are below the sea line), two levels joined by a ladder:
 //
@@ -14,7 +14,7 @@
 //
 // Bodies stand in row 4 (upper) or row 11 (lower). The scientist (body 0) starts in the lab.
 
-import { mountsOf } from '../src/content/bench.ts';
+import { mountsOf, OUTSIDE, VIAL_SHAPE_IDS } from '../src/content/bench.ts';
 import { CELL } from '../src/content/cells.ts';
 import { HOOK } from '../src/content/hook.ts';
 import { CORE_LOOKS, CORE_SMELLS, HUMS, MOD_LOOKS, MOD_SMELLS } from '../src/content/looks.ts';
@@ -25,7 +25,8 @@ import type { RoomKind } from '../src/content/rooms.ts';
 import { makeBody, type Body } from '../src/sim/body.ts';
 import { newClock } from '../src/sim/clock.ts';
 import { meet, startHook } from '../src/sim/hook/index.ts';
-import { heldCount, heldPieces } from '../src/sim/hook/pieces.ts';
+import { heldCount, heldPieces, heldSources } from '../src/sim/hook/pieces.ts';
+import { giveSource } from '../src/sim/hook/stores.ts';
 import { flowOf } from '../src/sim/hook/flow.ts';
 import { emptyHook, emptyKnown, type Build, type Device, type Piece } from '../src/sim/hook/types.ts';
 import { dealLaws, type DealtPairing } from '../src/sim/laws.ts';
@@ -126,7 +127,8 @@ export function testState(seed = 'test'): GameState {
 }
 
 /**
- * Deal these principles and modifiers to the first looks, and stock two plain pieces of each kind, with 40 parts.
+ * Deal these principles and modifiers to the first looks, and stock two plain pieces of each kind, a glass vial of each
+ * shape and three battery packs (all empty), with 40 parts.
  * Every core kind takes galvanic current (raising the amount) and pneuma (raising how long it holds); every pairing is
  * the first built principle neither core carries. A plain core piece is 1 by 1, its charge out east, a galvanic
  * inlet west, and a charge inlet north; a plain modifier piece is 1 by 1, its charge in west and out east.
@@ -154,6 +156,18 @@ export function handDeal(s: GameState, cores: PrincipleId[], mods: ModifierId[] 
     for (let i = 0; i < 2; i++) s.hook.pieces.push(plainPiece(s.hook.pieces.length + 1, kind, s.laws.cores.some((c) => c.look === kind)));
     meet(s, kind);
   }
+  for (const shape of VIAL_SHAPE_IDS) giveSource(s, 'vial', shape);
+  for (let i = 0; i < HOOK.startPacks; i++) giveSource(s, 'pack');
+}
+
+/**
+ * A battery pack in the stores, charged to the top here as if at the dynamo (a test's shortcut: a run's sources are
+ * filled only at the tools), one given first if none is free: its id.
+ */
+export function heldPack(s: GameState): number {
+  const pack = heldSources(s, 'pack')[0] ?? giveSource(s, 'pack');
+  pack.level = OUTSIDE.pack.holds;
+  return pack.id;
 }
 
 /** A plain piece (see `handDeal`). */
@@ -173,8 +187,9 @@ export function plainPiece(id: number, kind: string, core: boolean): Piece {
 
 /**
  * The plainest ray of these kinds from plain pieces held (`handDeal`), in a ray's case: the core at the back of the
- * middle row fed by a battery pack on the back wall, the modifiers after it in a row, conduit on to a barrel on the
- * front; a grip and a trigger underneath. A piece, a length of conduit, or a thing: 11 in all, whatever the modifiers.
+ * middle row fed by a battery pack on the back wall (`heldPack`, charged), the modifiers after it in a row, conduit on
+ * to a barrel on the front; a grip and a trigger underneath. A piece, a length of conduit, or a thing: 11 in all,
+ * whatever the modifiers.
  */
 export function rayBuild(s: GameState, core: string, mods: string[] = []): Build {
   const used: number[] = [];
@@ -193,7 +208,7 @@ export function rayBuild(s: GameState, core: string, mods: string[] = []): Build
     placed,
     laid,
     fitted: [
-      { mount: at('W', 0, 1), thing: 'pack' },
+      { mount: at('W', 0, 1), thing: 'pack', source: heldPack(s) },
       { mount: at('E', 6, 1), thing: 'barrel' },
       { mount: at('S', 1, 2), thing: 'grip' },
       { mount: at('S', 3, 2), thing: 'trigger' },
@@ -212,7 +227,8 @@ export function madeDevice(s: GameState, d: Omit<Device, 'build' | 'ends' | 'on'
   }
   const build = rayBuild(s, d.core, d.mods);
   for (const p of build.placed) s.hook.pieces.find((x) => x.id === p.piece)!.device = d.n;
-  const device: Device = { ...d, build, ends: flowOf(build, s.hook.pieces).ends, on: false };
+  for (const f of build.fitted) if (f.source !== undefined) s.hook.sources[f.source - 1]!.device = d.n;
+  const device: Device = { ...d, build, ends: flowOf(build, s.hook.pieces, s.hook.sources).ends, on: false };
   s.hook.devices.push(device);
   return device;
 }

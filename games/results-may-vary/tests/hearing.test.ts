@@ -30,7 +30,7 @@ const humOf = (s: GameState, kind: string) => s.known.kinds.find((k) => k.kind =
 /** Device 1, of a stocked core, put in the scientist's hand (or somewhere else). */
 function device(s: GameState, where: 'hand' | 'bench' | 'floor' = 'hand', at: { x: number; y: number } | null = null): string {
   const core = stockedCore(s);
-  madeDevice(s, { n: 1, core, mods: [], charges: 6, where, at, dial: 1 })
+  madeDevice(s, { n: 1, core, mods: [], where, at, dial: 1 })
   if (where === 'hand') s.scientist.hand = { kind: 'device', n: 1 };
   return core;
 }

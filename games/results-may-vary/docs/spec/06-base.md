@@ -45,6 +45,7 @@ Fitting a fixture takes as many hours of `build` work as it has parts. Power is 
 |---|---|---|---|---|
 | **Splicing bench** (with the **sequencer**) | Lab | 12 | 1 | SPEC 9.6 |
 | **Workbench** | Lab | 6 | 0.5 | SPEC 10.1 |
+| **Device rack** | On the wall at the workbench | 2 | — | Six pegs *(tuning)*; a device not in use hangs on one, drawn as built, and keeps its peg (SPEC 7.4). Reached standing at the workbench *(the user's, 2026-12-12; the details provisional, Q74)* |
 | **Test chamber console** | Beside the chamber | 6 | 0.5 | SPEC 11.1 |
 | **Instruments** | Test chamber | SPEC 11.2 | SPEC 11.2 | Each turns a seen effect into a number (SPEC 11.2) |
 | **Viewing window** | A chamber wall | 3 | — | Seen through both ways (SPEC 8.6); holds water; a strike or a hard blow breaks it |
@@ -113,7 +114,7 @@ What is kept is where it is drawn: it burns, floods, and can be stolen where it 
 
 ## 6.8 The starting base
 Made with the island (SPEC 5.2 step 11) where the check guarantees it fits (SPEC 5.8). The rooms are placed by rule, not drawn: the lava tube nearest a sea cave, with rooms cut into the rock beside it where their spans hold. *(provisional; the starting stock is SPEC 4.5's)*
-- **The tube** (a free room) is the lab at one end (splicing bench, workbench, sample freezer, a rat rack), the quarters in its middle (bed, desk, chalkboard, the sign at 0), and the test chamber walled off at the other end (built wall, door, console and viewing window in the wall, the scale (SPEC 11.2)).
+- **The tube** (a free room) is the lab at one end (splicing bench, workbench with the device rack on the wall at it, sample freezer, a rat rack), the quarters in its middle (bed, desk, chalkboard, the sign at 0), and the test chamber walled off at the other end (built wall, door, console and viewing window in the wall, the scale (SPEC 11.2)).
 - **The passage** to the sea cave, dug in the scientist's first months, with a bulkhead door at the cave end.
 - **The dock**: mooring and the launch, wave turbine, fish trap. No lamp.
 - **Rooms beside the tube:** stores (cold store, parts racks, component cabinet); a vat room (one small vat, one large vat); a power room (biomass burner, fuse board); one pen (gate, trough).

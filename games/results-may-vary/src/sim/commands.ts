@@ -3,7 +3,7 @@
 
 import { applyClock } from './clock.ts';
 import { applyHook } from './hook/index.ts';
-import type { Build } from './hook/types.ts';
+import type { Build, Fill } from './hook/types.ts';
 import { applyScientist } from './scientist.ts';
 import type { GameState } from './state.ts';
 
@@ -19,15 +19,23 @@ export type Command =
   /** Use a fixture; without one, what is in front. */
   | { c: 'use'; fixture?: number }
   | { c: 'speed'; n: 1 | 2 | 4 }
-  /** Close the case at the workbench: the whole arrangement, checked in the sim; the fever follows. */
-  | { c: 'build'; build: Build }
+  /**
+   * Close the case at the workbench: the whole arrangement, checked in the sim, and the fills made at the tools while
+   * it was out (they land at once, their time added to the fever's); the fever follows. `device`: that device, in hand
+   * or lying on the bench, opened again and closed as arranged now (it keeps its number, page, tallies, and flaws).
+   */
+  | { c: 'build'; build: Build; device?: number; fills?: Fill[] }
+  /**
+   * Sources filled at the tools, the case put away unclosed: worked at the bench a measure at a time. `device`: the
+   * device, in hand or lying on the bench, whose own sources and grip's cell the fills may name.
+   */
+  | { c: 'fill'; fills: Fill[]; device?: number }
   /** Switch an emitter on or off: the one given, else the one in hand, else one lying in reach. */
   | { c: 'switch'; device?: number }
   /** Take up device `device` (its number) lying on the workbench, into the empty hand. */
   | { c: 'pickup'; device: number }
   /** Set the device in hand down on the workbench. */
   | { c: 'putdown' }
-  | { c: 'recharge' }
   /** Take device `device` lying on the workbench apart: its pieces back to the stores. */
   | { c: 'dismantle'; device: number }
   /** Take up, into the empty hand, a device lying in reach or a body (a click on it); neither: what is at the feet (G). */
@@ -65,9 +73,9 @@ export function applyCommand(s: GameState, cmd: Command): boolean {
     case 'speed':
       return applyClock(s, cmd);
     case 'build':
+    case 'fill':
     case 'pickup':
     case 'putdown':
-    case 'recharge':
     case 'dismantle':
     case 'switch':
     case 'take':

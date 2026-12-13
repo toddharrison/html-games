@@ -3,13 +3,15 @@
 // cage tag says only what was measured or seen.
 
 import { describe, expect, it } from 'vitest';
+import { mountsOf } from '../src/content/bench.ts';
 import { MODIFIER_IDS } from '../src/content/modifiers.ts';
 import { PRINCIPLE_IDS } from '../src/content/principles.ts';
 import { say } from '../src/content/text/index.ts';
 import { caged, cageOf, pointing, thingAt } from '../src/render/overlay.ts';
 import { applyCommand } from '../src/sim/commands.ts';
 import { tickHook } from '../src/sim/hook/index.ts';
-import type { Phrase, Trial } from '../src/sim/hook/types.ts';
+import type { Device, Phrase, Source, Trial } from '../src/sim/hook/types.ts';
+import { giveSource } from '../src/sim/hook/stores.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { cageTag, tagEntry } from '../src/ui/cageTag.ts';
 import { handTag } from '../src/ui/handTag.ts';
@@ -18,17 +20,26 @@ import { hoverName } from '../src/ui/hover.ts';
 import { lawWord } from '../src/ui/papers/pages.ts';
 import { IDS, LOWER, testState, madeDevice, handDeal, rayBuild } from './helpers.ts';
 
-/** Device 1, of this core, in the scientist's hand. */
-function holding(s: GameState, core = 'violetCrystal', charges = 4): void {
-  madeDevice(s, { n: 1, core, mods: ['copperCoil'], charges, where: 'hand', at: null, dial: 2 })
+/**
+ * Device 1, of this core, in the scientist's hand: `rayBuild`'s, its pack full (8) on the back wall feeding its core, its
+ * grip's cell flat (4) underneath.
+ */
+function holding(s: GameState, core = 'violetCrystal'): Device {
+  const d = madeDevice(s, { n: 1, core, mods: ['copperCoil'], where: 'hand', at: null, dial: 2 } as Parameters<typeof madeDevice>[1]);
   s.scientist.hand = { kind: 'device', n: 1 };
+  return d;
+}
+
+/** The battery pack fitted on a device. */
+function packOf(s: GameState, d: Device): Source {
+  return s.hook.sources.find((x) => x.id === d.build.fitted.find((f) => f.thing === 'pack')!.source)!;
 }
 
 /** A trial on a body, and its line (the head, then what was seen). */
 function tried(s: GameState, body: number, from: 'chamber' | 'hand', tick: number, seen: Phrase[]): void {
   const n = s.hook.trials.length + 1;
   const b = s.bodies[body]!;
-  const t: Trial = { n, device: 1, from, subject: body, species: b.species, dose: 1, firedAt: tick, shots: [{ end: 0, subject: body, species: b.species, lone: null, expect: null, beyond: [], signed: false }], signed: false };
+  const t: Trial = { n, device: 1, from, subject: body, species: b.species, dose: 1, firedAt: tick, ends: [], shots: [{ end: 0, subject: body, species: b.species, lone: null, expect: null, beyond: [], signed: false }], signed: false };
   s.hook.trials.push(t);
   const head: Phrase = { key: from === 'hand' ? 'hook.line.hand' : 'hook.line.head', slots: { n, who: { key: 'core.body.rat', slots: { n: b.num } }, device: 1, dose: 1 } };
   s.known.lines.push({ tick, trial: n, phrases: [head, ...seen] });
@@ -38,10 +49,72 @@ function tried(s: GameState, body: number, from: 'chamber' | 'hand', tick: numbe
 const LAWS = [...PRINCIPLE_IDS, ...MODIFIER_IDS].flatMap((id) => [id, lawWord(id)]);
 
 describe("the hand's tag (SPEC 19.3)", () => {
-  it("a device: its number, its core's look, its charges as pips, its dial", () => {
+  it("a device: its number, its core's look, each source's level as pips in mount order, its dial", () => {
     const s = testState();
     holding(s);
-    expect(handTag(s)).toEqual({ kind: 'device', n: 1, core: 'violetCrystal', look: 'a violet crystal', pips: [true, true, true, true, false, false], dial: 2, job: null });
+    expect(handTag(s)).toEqual({
+      kind: 'device',
+      n: 1,
+      core: 'violetCrystal',
+      look: 'a violet crystal',
+      sources: [
+        { energy: null, pips: [false, false, false, false] },
+        { energy: 'galvanic', pips: Array(8).fill(true) },
+      ],
+      refused: null,
+      dial: 2,
+      job: null,
+    });
+  });
+
+  it('shows a source drawn down at its level, and a vial by what it holds', () => {
+    const s = testState();
+    const d = holding(s);
+    packOf(s, d).level = 3;
+    const grip = d.build.fitted.find((f) => f.thing === 'grip')!;
+    grip.level = 2;
+    const tag = handTag(s);
+    expect(tag?.kind === 'device' && tag.sources).toEqual([
+      { energy: 'galvanic', pips: [true, true, false, false] },
+      { energy: 'galvanic', pips: [true, true, true, false, false, false, false, false] },
+    ]);
+    const vial = giveSource(s, 'vial', 'bulb');
+    Object.assign(vial, { energy: 'od', level: 5, device: 1 });
+    d.build.fitted.push({ mount: mountsOf('ray').findIndex((m) => m.side === 'N' && m.x === 1), thing: 'vial', source: vial.id });
+    const more = handTag(s);
+    // On the first mount of all, it comes first.
+    expect(more?.kind === 'device' && more.sources[0]).toEqual({ energy: 'od', pips: [true, true, true, true, true, false, false, false, false] });
+  });
+
+  it('says why a use at its dial would be refused: its sources are empty', () => {
+    const s = testState();
+    const d = holding(s);
+    packOf(s, d).level = 0;
+    const tag = handTag(s);
+    expect(tag?.kind === 'device' && tag.refused).toBe('empty');
+    expect(say('papers.hand.empty')).toMatch(/empty/);
+  });
+
+  it('says why a use at its dial would be refused: no core is fed at this dial', () => {
+    const s = testState();
+    const d = holding(s);
+    // A vial of pneuma where the pack was: it holds something, but nothing it reaches takes it.
+    const pack = d.build.fitted.find((f) => f.thing === 'pack')!;
+    const vial = giveSource(s, 'vial', 'vial');
+    Object.assign(vial, { energy: 'pneuma', level: 6, device: 1 });
+    Object.assign(pack, { thing: 'vial', source: vial.id });
+    const tag = handTag(s);
+    expect(tag?.kind === 'device' && tag.refused).toBe('unfed');
+    expect(tag?.kind === 'device' && tag.sources[1]).toEqual({ energy: 'pneuma', pips: Array(6).fill(true) });
+  });
+
+  it('shows no pips for a device with no sources fitted, and says it would be refused', () => {
+    const s = testState();
+    const d = holding(s);
+    d.build.fitted = d.build.fitted.filter((f) => f.thing !== 'pack' && f.thing !== 'grip');
+    const tag = handTag(s);
+    expect(tag?.kind === 'device' && tag.sources).toEqual([]);
+    expect(tag?.kind === 'device' && tag.refused).toBe('unfed');
   });
 
   it('says nothing of what the device does, even once the notebook has inked its parts', () => {
@@ -289,7 +362,7 @@ describe('what a click does with the hand (SPEC 19.3)', () => {
 
   it('a device lying in reach is taken up, or exchanged for the one in hand; a body in hand is set down', () => {
     const s = testState();
-    madeDevice(s, { n: 2, core: 'violetCrystal', mods: [], charges: 6, where: 'floor', at: { x: 6, y: LOWER }, dial: 1 })
+    madeDevice(s, { n: 2, core: 'violetCrystal', mods: [], where: 'floor', at: { x: 6, y: LOWER }, dial: 1 })
     expect(pointing(s, 6.5, LOWER + 0.5)).toEqual({ act: 'take', device: 2 });
     holding(s);
     expect(pointing(s, 6.5, LOWER + 0.5)).toEqual({ act: 'exchange', device: 2 });

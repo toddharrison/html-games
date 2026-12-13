@@ -1,7 +1,9 @@
 // The hand's tag (SPEC 19.3, 7.4; provisional, Q65): a manila tag tied on with string at the foot of the screen, in
-// the papers' look, saying what is in hand: a device's number, the device drawn small as it was built (with a
-// toggle switch beside it if it carries an emitter dish, which sends `switch`), its core's look, its charges as
-// pips, and its dial (1, 2, 3, set by a click here, or R); or a body's name. *Set down* puts what is held down at
+// the papers' look, saying what is in hand: a device's number, the device drawn small as it was built, its sources
+// at their levels (with a toggle switch beside it if it carries an emitter dish, which sends `switch`), its core's
+// look, each source's level as pips (a group a source, in mount order, its energy's letter before it while it holds
+// anything), why a use at its dial would be refused (its sources are empty; no core is fed at this dial: read through
+// `sim/hook/lines.ts` `canUse` and `drawOf`), and its dial (1, 2, 3, set by a click here, or R); or a body's name. *Set down* puts what is held down at
 // the feet (G). While the hands are at work, what they are doing and how far. Nothing on it says what a device
 // does: not its principle, not its modifiers, not even once the notebook has inked them (that is the notebook's to
 // say).
@@ -10,22 +12,30 @@
 // what was held in `scientist.hand` all the while (not dropped, and no command can use it, sim/hook/held.ts
 // `canAct`); it is in hand again when the scientist is back in a body with hands.
 
-import { HOOK } from '../content/hook.ts';
+import { LETTER, type EnergyId } from '../content/bench.ts';
 import { SPECIES } from '../content/species.ts';
 import { say } from '../content/text/index.ts';
 import { deviceShape, drawDevice, type DeviceLook } from '../render/bodies/device.ts';
 import type { Pen } from '../render/bodies/pen.ts';
 import type { Command } from '../sim/commands.ts';
 import { bodyInHand } from '../sim/hook/held.ts';
+import { canUse, drawOf, sourcesOn } from '../sim/hook/lines.ts';
+import type { Device } from '../sim/hook/types.ts';
 import { deviceInHand } from '../sim/scientist.ts';
 import type { GameState } from '../sim/state.ts';
 import { bodyName } from './hover.ts';
 import { button, el, swatch } from './papers/draw.ts';
 import { lookWord } from './papers/pages.ts';
 
-/** What the hand's tag shows: a device, a body, or (a take under way) only the work. */
+/** A source's level on the tag: what it holds (null, nothing), and a pip for each measure it holds full, those it holds filled. */
+interface SourcePips {
+  energy: EnergyId | null;
+  pips: boolean[];
+}
+
+/** What the hand's tag shows: a device (with why a use at its dial would be refused, or null), a body, or (a take under way) only the work. */
 type HandTagView =
-  | { kind: 'device'; n: number; core: string; look: string; pips: boolean[]; dial: 1 | 2 | 3; job: string | null }
+  | { kind: 'device'; n: number; core: string; look: string; sources: SourcePips[]; refused: 'empty' | 'unfed' | null; dial: 1 | 2 | 3; job: string | null }
   | { kind: 'body'; name: string; job: string | null }
   | { kind: 'empty'; job: string };
 
@@ -36,12 +46,22 @@ export function handTag(s: GameState): HandTagView | null {
   const n = deviceInHand(s.scientist);
   const d = n === null ? null : (s.hook.devices.find((x) => x.n === n) ?? null);
   if (d) {
-    const pips = Array.from({ length: HOOK.charges }, (_, i) => i < d.charges);
-    return { kind: 'device', n: d.n, core: d.core, look: lookWord(d.core), pips, dial: d.dial, job };
+    const sources = sourcesOn(d.build, s.hook.sources).map((x) => ({ energy: x.level > 0 ? x.energy : null, pips: Array.from({ length: x.holds }, (_, i) => i < x.level) }));
+    return { kind: 'device', n: d.n, core: d.core, look: lookWord(d.core), sources, refused: refusal(s, d), dial: d.dial, job };
   }
   const b = bodyInHand(s);
   if (b) return { kind: 'body', name: bodyName(s, b), job };
   return job ? { kind: 'empty', job } : null;
+}
+
+/**
+ * Why a use at the device's dial would be refused: `empty`, every line its sources make holds nothing; `unfed`, they
+ * hold something but no core is fed at this dial (or nothing reaches one). Null when it may be used.
+ */
+function refusal(s: GameState, d: Device): 'empty' | 'unfed' | null {
+  if (canUse(d.build, s.hook.pieces, s.hook.sources, d.dial)) return null;
+  const { lines } = drawOf(d.build, s.hook.pieces, s.hook.sources, d.dial);
+  return lines.length && lines.every((l) => l.why === 'empty') ? 'empty' : 'unfed';
 }
 
 /** The device drawing on the tag, in CSS pixels. */
@@ -93,7 +113,7 @@ export function makeHandTag(root: HTMLElement, send: (cmd: Command) => void): { 
           el('div', 'printed', card, say('hook.device', { n: v.n }));
           if (d) {
             const row = el('div', 'device-row', card);
-            drawnDevice(row, d);
+            drawnDevice(row, { ...d, sources: s.hook.sources });
             if (d.build.fitted.some((f) => f.thing === 'dish')) {
               // A toggle switch: the lever up and the lamp lit when on.
               const sw = button(row, '', 'switch', !paused && !j, () => send({ c: 'switch' }));
@@ -108,9 +128,16 @@ export function makeHandTag(root: HTMLElement, send: (cmd: Command) => void): { 
           const look = el('div', 'look', card);
           look.appendChild(swatch(v.core));
           el('span', 'hand', look, v.look);
-          const pips = el('div', 'pips', card);
-          el('span', 'label', pips, say('papers.hand.charges'));
-          for (const on of v.pips) el('span', on ? 'pip on' : 'pip', pips);
+          if (v.sources.length) {
+            const pips = el('div', 'pips', card);
+            el('span', 'label', pips, say('papers.hand.sources'));
+            for (const src of v.sources) {
+              const group = el('span', 'source', pips);
+              if (src.energy) el('span', 'letter', group, LETTER[src.energy]);
+              for (const on of src.pips) el('span', on ? 'pip on' : 'pip', group);
+            }
+          }
+          if (v.refused) el('div', 'refused hand', card, say(`papers.hand.${v.refused}`));
           const dial = el('div', 'hand-dial', card);
           el('span', 'label', dial, say('papers.hand.dial'));
           for (const n of [1, 2, 3] as const) {

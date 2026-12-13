@@ -18,7 +18,10 @@
 // on. A page is tried on the caught animal, then the rats, then (a riskier trial) the applicant, until one sign has
 // shown three times on two kinds; a kind of subject that shows nothing at a dose twice is tried a dose higher. A page
 // is given up after `CAP` trials or when no subject can show it. Devices are built at the bench through the router
-// (sim/hook/router.ts `arrange`) and swapped there; one whose pieces are needed for a build is taken apart.
+// (sim/hook/router.ts `arrange`), every source it fits filled with the build, and swapped there; one whose pieces or
+// sources are needed for a build is taken apart (a spent one first). A device whose line gives its inlets nothing at
+// the dose wanted is topped up at the bench's tools by a `fill` (a lower dial never helps: what a line gives only
+// grows with the dose); one its sources can't feed even full is taken apart and built again.
 //
 // Policies (SPEC 18.9) decide the riskier uses: firing from the hand at anything other than a test (here, a body
 // that goes for the applicant), a trial on the applicant, the caught animal above dose 1, and switching an emitter on
@@ -39,11 +42,12 @@ import { SPECIES, type SpeciesId } from '../content/species.ts';
 import { feetCell, type Body } from '../sim/body.ts';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, timeOf } from '../sim/clock.ts';
 import { harmState, lying } from '../sim/harm.ts';
-import { deviceOf } from '../sim/hook/bench.ts';
+import { atWorkbench, deviceOf } from '../sim/hook/bench.ts';
 import { targetLoses } from '../sim/hook/effect.ts';
 import { partsFor } from '../sim/hook/flow.ts';
 import { endParts, feedKey, inkedAs, keyOf, pageOf, pairingKey } from '../sim/hook/notebook.ts';
 import { heldCount, heldPieces, storeKinds } from '../sim/hook/pieces.ts';
+import { canUse, drawOf, fillMeasures } from '../sim/hook/lines.ts';
 import { arrange, type Want } from '../sim/hook/router.ts';
 import type { Device, KindPage, Trial } from '../sim/hook/types.ts';
 import { foeOf, ownMind } from '../sim/minds.ts';
@@ -51,7 +55,7 @@ import { newGame } from '../sim/newGame.ts';
 import { deviceInHand } from '../sim/scientist.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
 import { hashState, step } from '../sim/step.ts';
-import { player, topLadder, type Player } from './play.ts';
+import { player, refills, topLadder, type Player } from './play.ts';
 import { cabinet } from './pinRules.ts';
 import type { Pin } from './pins.ts';
 
@@ -108,6 +112,18 @@ export interface BotRun {
   rats: { dead: number; lost: number };
   /** Tests gone wrong (SPEC 11.8): breakouts, a body going for the applicant, kickbacks, the applicant swapped. */
   wrong: { breakouts: number; attacked: number; kickbacks: number; swaps: number };
+  fills: Fills;
+}
+
+/**
+ * The bot's fills at the bench's tools: devices built with fills, fills sent again for a device run dry, the measures
+ * all of them put in (as sent), and devices taken apart for their sources.
+ */
+export interface Fills {
+  built: number;
+  again: number;
+  measures: number;
+  freed: number;
 }
 
 /** Trials given to one page before it is given up. */
@@ -116,7 +132,7 @@ const CAP: Readonly<Record<Goal['role'], number>> = { core: 10, pairing: 10, fee
 const BLANKS = 2;
 /** Careful: the caught animal is not loaded again once it weighs more than this many times what it did at the start (it is the one other kind of subject; grown more, it breaks out). */
 const GROWN = 2;
-/** Steps toward a trial (walks, swaps of device, recharges) before a page is given up as out of reach. */
+/** Steps toward a trial (walks, swaps of device, fills) before a page is given up as out of reach. */
 const STALLS = 30;
 const HOUR = TICKS_PER_HOUR;
 /** The kinds of subject: rats, the caught animal, the applicant. */
@@ -129,8 +145,8 @@ const WATCHED: readonly ModifierId[] = ['delay', 'fix', 'fade'];
 /** A run of the bot on a seed. */
 export function playBot(seed: string, o: BotOptions): BotRun {
   const p = player(newGame({ seed, applicant: '' }));
-  const { ended, swaps } = drive(p, o);
-  return summarise(seed, o, p, ended, swaps);
+  const { ended, swaps, fills } = drive(p, o);
+  return summarise(seed, o, p, ended, swaps, fills);
 }
 
 /** Thrown out of a wait when the bot must decide afresh: a body goes for it, it is swapped or down, the run is over. */
@@ -166,6 +182,7 @@ function specSig(w: Want): string {
   return `${principle}|${(w.mods ?? []).join()}|${feeds}|${w.dish ? 'dish' : 'barrel'}`;
 }
 function deviceSig(d: Device): string {
+  if (!d.ends.length) return '';
   const p = endParts(d.ends[0]!);
   const feeds = p.feeds.flatMap((f) => Array.from({ length: f.n }, () => f.key)).sort().join();
   return `${p.principle}|${p.mods.join()}|${feeds}|${d.ends.map((e) => e.thing).join()}`;
@@ -175,7 +192,7 @@ function deviceSig(d: Device): string {
  * Play a run from the player's state to its end or the day limit. Exported for the test that the learning bot
  * never reads the laws; `playBot` is the way in.
  */
-export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number } {
+export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number; fills: Fills } {
   const s = p.s;
   const limit = o.days * TICKS_PER_DAY;
   /** Told: every page's principle, modifier, or quality, handed over once. Learning: nothing. */
@@ -200,7 +217,7 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
   const order: Record<string, EnergyId[]> = {};
   for (const k of cores) {
     const all = energies(k);
-    const first = all.find((e) => shows(k, e) && arrange(heldPieces(s), { cores: [{ kind: k, feeds: [e] }] })) ?? all.find((e) => arrange(heldPieces(s), { cores: [{ kind: k, feeds: [e] }] }));
+    const first = all.find((e) => shows(k, e) && arrange(heldPieces(s), { cores: [{ kind: k, feeds: [e] }] }, s.hook.sources)) ?? all.find((e) => arrange(heldPieces(s), { cores: [{ kind: k, feeds: [e] }] }, s.hook.sources));
     order[k] = first ? [first, ...all.filter((e) => e !== first)] : all;
   }
   const [ca, cb] = cores;
@@ -224,6 +241,7 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
   const firstMass: Record<number, number> = {};
   for (const b of s.bodies) firstMass[b.id] = b.mass;
   let swaps = 0;
+  const fills: Fills = { built: 0, again: 0, measures: 0, freed: 0 };
   let swapped = false;
   let blockedSince: number | null = null;
   let stuck = false;
@@ -332,9 +350,9 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
     else pass(25);
   }
 
-  /** A device the bot will fire at a body going for it: a barrel, allowed by the policy, charged; told, one that stops it. */
+  /** A device the bot will fire at a body going for it: a barrel, allowed by the policy, fed at its dial; told, one that stops it. */
   function weapon(d: Device): boolean {
-    if (!d.ends.some((e) => e.thing === 'barrel') || !mayRisk(d) || d.charges < d.dial) return false;
+    if (!d.ends.some((e) => e.thing === 'barrel') || !mayRisk(d) || !canUse(d.build, s.hook.pieces, s.hook.sources, d.dial)) return false;
     if (!deal) return true;
     return STOPS.includes(deal[endParts(d.ends[0]!).principle] as PrincipleId);
   }
@@ -365,30 +383,33 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
       if (at('console') && p.issue({ c: 'mount' })) wait(() => c.job === null, HOUR);
       return 'later';
     }
-    if (want?.where === 'bench') {
+    if (want && atWorkbench(want)) {
       if (at('workbench')) p.issue({ c: 'pickup', device: want.n });
       return 'later';
     }
     return build(spec);
   }
 
-  /** A device of this spec that can be used (on the bench, in hand, or mounted), or null. */
+  /** A device of this spec that can be used (on the bench or its rack, in hand, or mounted), or null. */
   function have(spec: Want): Device | null {
     const sig = specSig(spec);
-    return s.hook.devices.find((d) => (d.where === 'bench' || d.where === 'hand' || d.where === 'mount') && deviceSig(d) === sig) ?? null;
+    return s.hook.devices.find((d) => (atWorkbench(d) || d.where === 'hand' || d.where === 'mount') && deviceSig(d) === sig) ?? null;
   }
 
   /** The kinds a device is built of, by its pieces (a piece's id is its place in `hook.pieces` plus 1). */
   const kindsIn = (d: Device) => d.build.placed.map((x) => s.hook.pieces[x.piece - 1]!.kind);
 
-  /** Build a device of this spec, arranged by the router, taking apart one on the bench for a kind the stores lack. */
+  /**
+   * Build a device of this spec, arranged by the router with the fills that top up every source it fits, taking apart
+   * one on the bench or its rack for a kind the stores lack, or for the sources they lack (a spent one first: see `spare`).
+   */
   function build(spec: Want): null | 'later' {
     const need = [...spec.cores.map((c) => c.kind), ...(spec.mods ?? [])];
     for (const k of need) {
       if (heldCount(s, k) >= need.filter((x) => x === k).length) continue;
-      const old = s.hook.devices.find((d) => d.where === 'bench' && kindsIn(d).includes(k));
+      const old = s.hook.devices.find((d) => atWorkbench(d) && kindsIn(d).includes(k));
       if (!old) return null;
-      if (at('workbench') && wait(() => s.hook.bench === null, 2 * HOUR) && p.issue({ c: 'dismantle', device: old.n })) workBench();
+      dismantle(old);
       return 'later';
     }
     if (s.hook.parts < partsFor(spec.dish ? { rays: 0, emitters: 1 } : { rays: 1, emitters: 0 })) return null;
@@ -396,12 +417,20 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
       idle(night);
       return 'later';
     }
-    const arranged = arrange(heldPieces(s), spec);
-    if (!arranged) return null;
-    if (at('workbench') && wait(() => s.hook.bench === null, 2 * HOUR) && p.issue({ c: 'build', build: arranged })) {
+    const arranged = arrange(heldPieces(s), spec, s.hook.sources);
+    if (!arranged) {
+      const old = spare(spec);
+      if (!old) return null;
+      if (dismantle(old)) fills.freed++;
+      return 'later';
+    }
+    const measures = fillMeasures(arranged.build, s.hook.sources, arranged.fills);
+    if (at('workbench') && wait(() => s.hook.bench === null, 2 * HOUR) && p.issue({ c: 'build', build: arranged.build, fills: arranged.fills })) {
+      if (arranged.fills.length) fills.built++;
+      fills.measures += measures;
       workBench();
       const d = s.hook.devices.at(-1);
-      if (d?.where === 'bench') p.issue({ c: 'pickup', device: d.n });
+      if (d && atWorkbench(d)) p.issue({ c: 'pickup', device: d.n });
     }
     return 'later';
   }
@@ -412,15 +441,52 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
     wait(() => s.hook.bench === null || s.scientist.at !== wb, TICKS_PER_DAY);
   }
 
-  /** Charge the device: off the mount, into the hand at the bench, an hour's recharge, left in hand (`ready` puts it where the trial wants it). */
-  function recharge(d: Device): void {
+  /** Take a device on the bench or its rack apart, at the workbench, and wait the work out; true if it was begun. */
+  function dismantle(d: Device): boolean {
+    if (!at('workbench') || !wait(() => s.hook.bench === null, 2 * HOUR) || !p.issue({ c: 'dismantle', device: d.n })) return false;
+    workBench();
+    return true;
+  }
+
+  /**
+   * A device on the bench or its rack whose sources, freed as they are, would let the router arrange this spec, or null: one
+   * its sources can't use at dial 1 first, then the oldest.
+   */
+  function spare(spec: Want): Device | null {
+    const lying = s.hook.devices.filter(atWorkbench);
+    const spent = (d: Device) => (canUse(d.build, s.hook.pieces, s.hook.sources, 1) ? 1 : 0);
+    for (const d of [...lying].sort((a, b) => spent(a) - spent(b) || a.n - b.n)) {
+      const freed = s.hook.sources.map((x) => (x.device === d.n ? { ...x, device: null } : x));
+      if (arrange(heldPieces(s), spec, freed)) return d;
+    }
+    return null;
+  }
+
+  /**
+   * Top the device up at the bench's tools: off the mount, then at the workbench a `fill` of every source on a line short
+   * of full (in hand, on the bench or its rack, the fills worked out there). One that holds all it can and still feeds nothing at
+   * the dose is taken apart, so the router builds it afresh. `ready` then puts it where the trial wants it.
+   */
+  function refill(d: Device): void {
     if (d.where === 'mount') {
-      if (at('console') && wait(() => s.hook.chamber.job === null, HOUR) && !s.scientist.hand) p.issue({ c: 'unmount' });
+      if (s.scientist.hand) {
+        if (at('workbench')) p.issue({ c: 'putdown' });
+      } else if (at('console') && wait(() => s.hook.chamber.job === null, HOUR)) p.issue({ c: 'unmount' });
       return;
     }
+    if (d.where !== 'hand' && !atWorkbench(d)) return;
     if (!at('workbench') || !wait(() => s.hook.bench === null, 2 * HOUR)) return;
-    if (d.where === 'bench') p.issue(s.scientist.hand ? { c: 'putdown' } : { c: 'pickup', device: d.n });
-    else if (d.where === 'hand' && p.issue({ c: 'recharge' })) workBench();
+    const more = refills(s, d);
+    if (!more.length) {
+      if (d.where === 'hand') p.issue({ c: 'putdown' });
+      else dismantle(d);
+      return;
+    }
+    const measures = fillMeasures(d.build, s.hook.sources, more);
+    if (!p.issue({ c: 'fill', fills: more, device: d.n })) return;
+    fills.again++;
+    fills.measures += measures;
+    workBench();
   }
 
   // --- Trials -----------------------------------------------------------------------------------------------------
@@ -562,7 +628,7 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
 
   /**
    * The emitter: taken up, carried to the rat rack, set down beside it, and switched on, where it pulses on the rats
-   * (and on the applicant standing by it) every hour until its charges are spent. Switched on only if the policy
+   * (and on the applicant standing by it) every hour until its sources are spent. Switched on only if the policy
    * allows a riskier use of its pages.
    */
   function placeEmitter(g: Goal): void {
@@ -619,8 +685,8 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
       startDoses(g);
       return;
     }
-    if (has && pick && has.charges < pick.dose) {
-      recharge(has);
+    if (has && pick && drawOf(has.build, s.hook.pieces, s.hook.sources, pick.dose).lines.some((l) => l.why !== null)) {
+      refill(has);
       g.stalls++;
       return;
     }
@@ -687,7 +753,7 @@ export function drive(p: Player, o: BotOptions): { ended: Ended; swaps: number }
     // Every turn moves the run on: one that did nothing steps a tick.
     if (s.tick === t0 && p.recorded.length === r0 && !s.ending && !stuck) tick();
   }
-  return { ended: s.ending ? 'killed' : stuck ? 'stuck' : 'going', swaps };
+  return { ended: s.ending ? 'killed' : stuck ? 'stuck' : 'going', swaps, fills };
 }
 
 /** The told bot's deal, read from the laws once: each core kind's principle, each modifier kind's modifier, what each energy into each core kind raises, and each pairing's principle. */
@@ -703,7 +769,7 @@ function handed(s: GameState): Deal {
 const blank = () => ({ dose: 1 as 1 | 2 | 3, blank: 0, out: false });
 
 /** What the run did, for the report. */
-function summarise(seed: string, o: BotOptions, p: Player, ended: Ended, swaps: number): BotRun {
+function summarise(seed: string, o: BotOptions, p: Player, ended: Ended, swaps: number, fills: Fills): BotRun {
   const s = p.s;
   const inked: Inked[] = [];
   for (const page of s.known.kinds) {
@@ -739,5 +805,6 @@ function summarise(seed: string, o: BotOptions, p: Player, ended: Ended, swaps: 
       kickbacks: keys.filter((x) => x.key.startsWith('hook.flaw.kickback.')).length,
       swaps,
     },
+    fills,
   };
 }

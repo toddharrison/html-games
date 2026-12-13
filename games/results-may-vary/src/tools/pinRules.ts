@@ -81,4 +81,6 @@ export const PIN_RULES: Record<Pin, PinRule> = {
   ratScene: plays('rat', ['rat']),
   stoopScene: plays('stoop', ['stoop']),
   emitterScene: plays('emitter', ['emitter']),
+  reopenedScene: plays('reopened', ['reopened']),
+  copperScene: plays('copper', ['copper']),
 };

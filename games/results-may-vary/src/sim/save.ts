@@ -19,7 +19,7 @@ import type { GameState, Recorded } from './state.ts';
 import type { World } from './world.ts';
 
 export const GAME = 'results-may-vary';
-export const SCHEMA = 3;
+export const SCHEMA = 5;
 
 /** The player's pencilled guesses for this run: a kind (its look) → the principle or modifier id pencilled. */
 export type Guesses = Record<string, string>;

@@ -37,6 +37,10 @@ export const PINS = {
   stoopScene: 'stoop-3',
   /** The emitter scene: the growth core takes an energy that raises how long it holds or whether it lasts, and the first pulse leaves the applicant as they were. */
   emitterScene: 'emitter-1',
+  /** The reopened scene: the growth core takes two energies the router can feed, and its device runs one source dry and drains another. */
+  reopenedScene: 'reopened-1',
+  /** The copper scene: a core piece of one cell that can take the copper lines, and two pieces of one modifier kind. */
+  copperScene: 'copper-1',
 };
 
 export type Pin = keyof typeof PINS;

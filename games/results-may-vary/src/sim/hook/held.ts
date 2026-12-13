@@ -62,7 +62,7 @@ export function letGo(s: GameState): void {
       d.where = 'floor';
       d.at = feet;
     }
-    // A recharge at the bench needs the device in hand: it ends there (sim/hook/bench.ts).
+    // Work at the bench lays its device on the bench first (sim/hook/bench.ts): one dropped from the hand has none under way.
     return;
   }
   const b = s.bodies.find((x) => x.id === h.id);

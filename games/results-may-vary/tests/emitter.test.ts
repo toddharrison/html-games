@@ -5,7 +5,7 @@
 
 import { cloneRng, makeRng } from '@html-games/core';
 import { describe, expect, it } from 'vitest';
-import { mountsOf, type QualityId, type Side } from '../src/content/bench.ts';
+import { OUTSIDE, mountsOf, type QualityId, type Side } from '../src/content/bench.ts';
 import { CELL } from '../src/content/cells.ts';
 import { HOOK } from '../src/content/hook.ts';
 import type { PrincipleId } from '../src/content/principles.ts';
@@ -17,7 +17,7 @@ import type { Build, Device } from '../src/sim/hook/types.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { hashState } from '../src/sim/step.ts';
 import { kindAt } from '../src/sim/world.ts';
-import { IDS, LOWER, UPPER, handDeal, plainPiece, testState } from './helpers.ts';
+import { IDS, LOWER, UPPER, handDeal, heldPack, plainPiece, testState } from './helpers.ts';
 
 const F = IDS.fixture;
 const RATS = IDS.rats;
@@ -58,7 +58,7 @@ function rig(s: GameState, kind: string, ends: ('barrel' | 'dish')[]): Device {
   s.hook.pieces.push(plainPiece(s.hook.pieces.length + 1, kind, true));
   const laid: Build['laid'] = [1, 2, 3, 4, 5, 6].map((x) => ({ conduit: ends.length > 1 && x === 5 ? ('tee' as const) : ('straight' as const), x, y: 1, r: 0 as const }));
   const fitted: Build['fitted'] = [
-    { mount: at('W', 0, 1), thing: 'pack' },
+    { mount: at('W', 0, 1), thing: 'pack', source: heldPack(s) },
     { mount: at('S', 1, 2), thing: 'grip' },
     { mount: at('S', 3, 2), thing: 'trigger' },
     { mount: at('E', 6, 1), thing: ends[0]! },
@@ -77,6 +77,10 @@ function rig(s: GameState, kind: string, ends: ('barrel' | 'dish')[]): Device {
   noSpread(s);
   return d;
 }
+
+/** How many measures are left in the device's battery pack. */
+const left = (s: GameState, d: Device) => s.hook.sources[d.build.fitted.find((f) => f.thing === 'pack')!.source! - 1]!.level;
+const FULL = OUTSIDE.pack.holds;
 
 /** The scientist standing with feet in cell (x, row), facing `facing`. */
 function stand(s: GameState, x: number, facing: -1 | 1 = 1, row = LOWER): void {
@@ -122,7 +126,7 @@ function withEmitter(q: QualityId): { s: GameState; d: Device } {
 }
 
 describe('an emitter switched on (SPEC 10.6, 7.4)', () => {
-  it('pulses at once and every game hour while it is on, a dose a pulse, until its charges are short', () => {
+  it('pulses at once and every game hour while it is on, a measure a pulse at dial 1, until the pack feeds it nothing', () => {
     // The fed inlet raises the amount: dose 1, less the emitter's step, and two for the inlet: 2 steps.
     const { s, d } = withEmitter('amount');
     put(s, RATS[0], 6);
@@ -134,21 +138,24 @@ describe('an emitter switched on (SPEC 10.6, 7.4)', () => {
     expect(landings(s, [RATS[0], 0])).toEqual([1, 1]);
     // Lighten at 2 steps: a 300 g rat weighs as 100 g.
     expect(s.bodies[RATS[0]]!.scaleMass).toBe(100);
-    expect(d.charges).toBe(HOOK.charges - 1);
+    expect(left(s, d)).toBe(FULL - 1);
     expect(sayLine(s.known.lines.at(-1)!)).toBe('Trial 1. The applicant. Device 1, dose 1, pulsed. No effect seen.');
 
     advance(s, 299);
     expect(landings(s, [RATS[0]])).toEqual([1]);
     advance(s, 1);
     expect(landings(s, [RATS[0]])).toEqual([2]);
-    expect(d.charges).toBe(HOOK.charges - 2);
+    expect(left(s, d)).toBe(FULL - 2);
     expect(s.hook.trials.map((t) => t.from)).toEqual(['pulse', 'pulse']);
 
-    // Six charges, six pulses: after the last it is off, and the hour after nothing lands.
-    advance(s, 4 * 300);
-    expect(d).toMatchObject({ charges: 0, on: false });
+    // Eight measures, eight pulses: after the last it is off, and the hour after nothing lands.
+    advance(s, 5 * 300);
+    expect(d.on).toBe(true);
+    advance(s, 300);
+    expect(left(s, d)).toBe(0);
+    expect(d.on).toBe(false);
     const after = s.hook.trials.length;
-    expect(after).toBe(6);
+    expect(after).toBe(FULL);
     advance(s, 300);
     expect(s.hook.trials.length).toBe(after);
   });
@@ -194,10 +201,10 @@ describe('an emitter switched on (SPEC 10.6, 7.4)', () => {
     expect(s.hook.pulses.at(-1)).toMatchObject({ x: 19, y: LOWER - 1 });
     hand(s, { c: 'switch' });
     expect(d.on).toBe(false);
-    const charges = d.charges;
+    const measures = left(s, d);
     advance(s, 2 * 300);
     expect(landings(s, [RATS[0], RATS[1]])).toEqual([1, 1]);
-    expect(d.charges).toBe(charges);
+    expect(left(s, d)).toBe(measures);
     // A pulse is listed for an hour.
     expect(s.hook.pulses).toEqual([]);
   });
@@ -210,7 +217,7 @@ describe('an emitter switched on (SPEC 10.6, 7.4)', () => {
     stand(s, 5, 1, UPPER);
     advance(s, 300);
     expect(landings(s, [RATS[0], 0])).toEqual([2, 1]);
-    expect(d.charges).toBe(HOOK.charges - 2);
+    expect(left(s, d)).toBe(FULL - 2);
     expect(s.hook.trials.length).toBe(1);
     expect(s.known.lines.length).toBe(1);
     expect(s.hook.pulses.length).toBe(1);
@@ -247,8 +254,10 @@ describe("the base in a dish's field (SPEC 10.4, 10.6)", () => {
     expect(sayLine(s.known.lines.at(-1)!)).toBe('Trial 1. The applicant. Device 1, dose 2, pulsed. It was held fast where it stood. The air about it set solid. Cells held: 6.');
     expect(kinds(s, held)).toEqual(new Array(6).fill(CELL.heldAir));
     expect(kinds(s, [[8, LOWER], [8, LOWER - 1], [10, LOWER], [5, LOWER], [11, LOWER]])).toEqual(new Array(5).fill(CELL.air));
-    // Set holds 20 minutes a step, and the fed inlet an hour more.
+    // Set holds 20 minutes a step, and the fed inlet its volume in hours more: two, at dial 2.
     advance(s, 100 + 300);
+    expect(kinds(s, held)).toEqual(new Array(6).fill(CELL.heldAir));
+    advance(s, 300);
     expect(kinds(s, held)).toEqual(new Array(6).fill(CELL.air));
   });
 });
@@ -267,7 +276,7 @@ describe('a dish fired with a barrel, and in the mount (SPEC 10.6)', () => {
     // The barrel's charge at dose 1 with its amount raised is 3 steps; the dish's a step less.
     expect(s.bodies[RATS[0]]!.scaleMass).toBe(75);
     expect(s.bodies[RATS[1]]!.scaleMass).toBe(100);
-    expect(d.charges).toBe(HOOK.charges - 1);
+    expect(left(s, d)).toBe(FULL - 1);
     expect(s.hook.trials).toHaveLength(1);
     expect(s.hook.trials[0]).toMatchObject({ from: 'hand', subject: RATS[0], shots: [{ subject: RATS[0] }, { subject: 0 }] });
     expect(s.hook.pulses).toEqual([{ device: d.n, x: 5, y: LOWER - 1, tick: s.tick - 1 }]);
@@ -328,7 +337,7 @@ describe('the switch (SPEC 7.4)', () => {
     refused(s, { c: 'switch', device: d.n });
   });
 
-  it('is refused for a device with no dish, with the charges short of the dial, when the run has ended, and for no device', () => {
+  it('is refused for a device with no dish, with nothing its sources can strike a core with, when the run has ended, and for no device', () => {
     const s = testState();
     handDeal(s, ['lighten', 'growth']);
     const ray = rig(s, core(s, 'growth'), ['barrel']);
@@ -344,11 +353,17 @@ describe('the switch (SPEC 7.4)', () => {
     s.ending = { kind: 'killed', tick: 0 };
     refused(s, { c: 'switch' });
     s.ending = null;
-    // Three pulses at dose 2 spend the six charges: it goes off, and will not go on again until recharged.
+    // Four pulses at dial 2 draw the pack's eight measures: it goes off, and will not go on again until it is filled.
     hand(s, { c: 'dial', n: 2 });
     hand(s, { c: 'switch' });
     advance(s, 2 * 300);
-    expect(d).toMatchObject({ charges: 0, on: false });
+    expect(d.on).toBe(true);
+    advance(s, 300);
+    expect(left(s, d)).toBe(0);
+    expect(d.on).toBe(false);
+    refused(s, { c: 'switch' });
+    // Turning the dial down does not help: an empty pack gives nothing at any dose.
+    hand(s, { c: 'dial', n: 1 });
     refused(s, { c: 'switch' });
   });
 });

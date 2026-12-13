@@ -44,7 +44,9 @@ One body, one job: the scientist does one thing at a time, standing at the place
 | Workbench | Arrange a device in its case (SPEC 10.1) | None: the clock is stopped while the bench is open | Pieces in the stores (SPEC 6.6) |
 | Workbench | The fever, once the case is closed | 10 min for each piece, conduit, and fitting in it *(provisional, Q71)* | Parts (SPEC 10.6) |
 | Workbench | Take a device apart (its components come back; its parts don't) | 1 h (15 s) | |
-| Workbench | Recharge a ray, emitter, or trap; refill an injector | 1 h (15 s) | |
+| Workbench | Open a device made before and change it (SPEC 10.1) | 10 min for each thing added or moved, worked once it is closed *(provisional, Q72)* | Parts, if it makes more |
+| Workbench | Fill a source at its tool (SPEC 10.1) | 5 min a measure, worked once the bench is closed *(provisional, Q72)* | |
+| Workbench | Recharge a trap; refill an injector (to be designed, SPEC 10.1) | 1 h (15 s) | |
 | Workbench | Build an instrument for the chamber (SPEC 11.2) | 2 h (30 s) | Parts |
 | Test chamber's console | Load a lab rat, mount a device, set the dose, run a trial (SPEC 11.1) | 5 min to load or mount; 20 min a trial (5 s) | Power |
 | The machine's room | Build a machine, standing in the room it fills (SPEC 10.6) | 12 h in all, over as many visits as it takes | Parts hauled there |
@@ -57,7 +59,7 @@ One body, one job: the scientist does one thing at a time, standing at the place
 
 ## 7.4 Carrying a device
 - **One thing in hand:** one device, or one body of 10 kg or less (a lab rat), never both *(tuning)*. The notebook is always with the scientist and doesn't count.
-- **Picking up and putting down:** a device lies where it was made or left: on the workbench, on a store shelf, on any floor cell. Picking up or putting down takes 1 s; swapping one for another where it lies, 2 s. Carrying doesn't slow the scientist.
+- **Picking up and putting down:** a device lies where it was made or left: on the workbench, on a store shelf, on any floor cell. Picking up or putting down takes 1 s; swapping one for another where it lies, 2 s. Carrying doesn't slow the scientist. **At the workbench a device set down is hung on the device rack** (SPEC 6.3) on the first free peg, and one made or worked on there is hung when the work is done; with every peg taken it lies on the bench. A device on the rack is taken up, opened, or taken apart from the workbench as one lying there is *(the user's, 2026-12-12; provisional, Q74)*.
 - **A body in hand** *(provisional, Q65)*: picked up only where a collar could be fitted (below): from a rack or a pen's hatch, or down, asleep, or held fast; 5 s. Set down into a rack or a pen it fits, at the console (it is loaded as the subject), or on the floor, where it is loose.
 - **What can be carried:** every form but the machine (SPEC 10.6). A ray is used from the hand; an emitter is carried switched off and set down to run, or switched on in hand (its field holds the scientist too); a collar, an injector, or a trap is carried to where it is fitted or set.
 - **Handing it over:** to a specimen in front, to wear or to carry on tonight's outing (SPEC 12.6): 2 s, with the same hold as a collar.

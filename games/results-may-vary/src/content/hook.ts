@@ -2,8 +2,6 @@
 // 300 a game hour, 5 a game minute (sim/clock.ts).
 
 export const HOOK = {
-  /** Recharging a ray at the workbench: 1 hour. */
-  rechargeTicks: 300,
   /** Mounting a device, or loading a subject, at the console: 5 minutes each. */
   mountTicks: 25,
   loadTicks: 25,
@@ -16,13 +14,14 @@ export const HOOK = {
   echoTicks: 300,
   /** Fade: a lasting effect passes after 2 hours a step. */
   fadeStepTicks: 600,
-  /** A device (SPEC 10.6): 6 charges; a use spends charges equal to the dose. Parts and the fever: content/bench.ts. */
-  charges: 6,
   /** The old workbench sheet's ray: up to two modifiers. */
   maxMods: 2,
   /** The starting stock: 40 parts; three pieces of each kind stocked (18). */
   startParts: 40,
   piecesEach: 3,
+  /** And the sources, all empty: 6 glass vials (one of each shape, the rest rolled) and 3 battery packs. */
+  startVials: 6,
+  startPacks: 3,
   /** SPEC 10.7, step 3: a body principle loses a step over 100 kg and two over 1,000 kg (grams). */
   bigBody: 100_000,
   hugeBody: 1_000_000,

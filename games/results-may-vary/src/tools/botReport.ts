@@ -1,6 +1,6 @@
 // The bot's report (SPEC 18.9), renders/bot/report.txt: per seed and in sum, which pages inked (cores, pairings,
-// feeds, modifiers), on which day, after how many trials by kind of subject; the devices built; rats spent; tests
-// gone wrong; how runs ended; learning and told side by side. Numbers are reported, not acted on.
+// feeds, modifiers), on which day, after how many trials by kind of subject; the devices built; the fills at the
+// bench's tools; rats spent; tests gone wrong; how runs ended; learning and told side by side. Numbers are reported, not acted on.
 
 import { QUALITIES } from '../content/bench.ts';
 import type { SpeciesId } from '../content/species.ts';
@@ -36,6 +36,12 @@ function builtList(r: BotRun): string {
   return out.join(', ');
 }
 
+/** The fills: "filled 5 built, 2 again, 41 measures; 1 taken apart for sources". */
+function fillList(r: BotRun): string {
+  const f = r.fills;
+  return `filled ${f.built} built, ${f.again} again, ${f.measures} measures${f.freed ? `; ${f.freed} taken apart for sources` : ''}`;
+}
+
 function wrongs(r: BotRun): string {
   const w = r.wrong;
   const out = [w.breakouts && `breakout ${w.breakouts}`, w.attacked && `attacked ${w.attacked}`, w.kickbacks && `kickback ${w.kickbacks}`, w.swaps && `swapped ${w.swaps}`].filter(Boolean);
@@ -61,6 +67,7 @@ export function botReport(runs: BotRun[], pins: Record<string, string>): string 
   lines.push(`A run ends when the applicant is killed, when no station has been reached for a game day (stuck), or at the end of day ${days} (going).`);
   lines.push('Inked: what the page inked as (a core\'s principle, a modifier, a pairing\'s principle, what a feed raises), the day, and the trials that counted for it by kind of subject (r rats, b the boar, a the applicant).');
   lines.push('Built: the devices made, by what their charge comes out of (rays, emitters, both) and those of two cores.');
+  lines.push("Filled: devices built with their sources filled at the bench's tools, fills sent again for a device run dry, the measures put in, and devices taken apart for their sources.");
   lines.push('Rats spent: dead, or loose. Gone wrong (SPEC 11.8): breakouts, a body attacking the applicant, kickbacks, the applicant swapped.');
   lines.push('');
   lines.push('== Per seed ==');
@@ -75,7 +82,7 @@ export function botReport(runs: BotRun[], pins: Record<string, string>): string 
         if (!r) continue;
         const head = `  ${(mode === 'learning' ? policy : '').padEnd(10)}${mode.padEnd(10)}`;
         lines.push(`${head}${inkedList(r)}`);
-        lines.push(`${' '.repeat(head.length)}built ${builtList(r)}; rats spent ${r.rats.dead + r.rats.lost}; gone wrong: ${wrongs(r)}; ${ending(r)}.`);
+        lines.push(`${' '.repeat(head.length)}built ${builtList(r)}; ${fillList(r)}; rats spent ${r.rats.dead + r.rats.lost}; gone wrong: ${wrongs(r)}; ${ending(r)}.`);
       }
     }
   }
@@ -92,6 +99,8 @@ export function botReport(runs: BotRun[], pins: Record<string, string>): string 
     for (const role of ['core', 'pairing', 'feed', 'modifier'] as const) lines.push(row(`${role === 'core' ? 'cores' : `${role}s`} inked a run (mean)`, ...both(policy, (rs) => mean(rs.map((r) => of(r, role))))));
     const made = (rs: BotRun[], f: (b: Built) => boolean) => mean(rs.map((r) => r.built.filter(f).length));
     lines.push(row('built a run (mean): rays, emitters, both; two cores', ...both(policy, (rs) => `${made(rs, (b) => b.form === 'ray')}, ${made(rs, (b) => b.form === 'emitter')}, ${made(rs, (b) => b.form === 'both')}; ${made(rs, (b) => b.cores > 1)}`)));
+    lines.push(row('fills a run (mean): built, again; measures', ...both(policy, (rs) => `${mean(rs.map((r) => r.fills.built))}, ${mean(rs.map((r) => r.fills.again))}; ${mean(rs.map((r) => r.fills.measures))}`)));
+    lines.push(row('taken apart for sources (total)', ...both(policy, (rs) => String(sum(rs, (r) => r.fills.freed)))));
     const first = (rs: BotRun[]) => rs.filter((r) => r.inked.length).map((r) => Math.min(...r.inked.map((i) => i.day)));
     lines.push(row('first ink, day (median)', ...both(policy, (rs) => String(median(first(rs))))));
     lines.push(row('trials to ink a kind, by subject (mean)', ...both(policy, (rs) => perSubject(rs.flatMap((r) => r.inked)))));

@@ -100,6 +100,7 @@ export function hearHeld(s: GameState): Heard[] {
   const hum = (key: string, kind: string, x: number, y: number) => add({ kind: 'hum', key, held: true, hum: humOf(s, kind), dose: 0, x, y }, SOUNDS.hum);
 
   const bench = s.fixtures.find((f) => f.kind === 'workbench');
+  const rack = s.fixtures.find((f) => f.kind === 'deviceRack');
   const relays = s.fixtures.find((f) => f.kind === 'console');
   const chamber = s.rooms.find((r) => r.kind === 'chamber');
 
@@ -115,6 +116,7 @@ export function hearHeld(s: GameState): Heard[] {
     const key = `hum:device:${d.n}`;
     if (d.where === 'hand') hum(key, d.core, ear.x, ear.y);
     else if (d.where === 'bench' && bench) hum(key, d.core, mid(bench.x, bench.w), mid(bench.y, bench.h));
+    else if (d.where === 'rack' && rack) hum(key, d.core, mid(rack.x, rack.w), mid(rack.y, rack.h));
     else if (d.where === 'floor' && d.at) hum(key, d.core, mid(d.at.x, 1), mid(d.at.y, 1));
     else if (d.where === 'mount' && chamber) hum(key, d.core, mid(chamber.x, chamber.w), mid(chamber.y, chamber.h));
   }

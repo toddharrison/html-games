@@ -398,6 +398,37 @@ body {
   background: #2a2418;
 }
 
+/* A source's pips, a group a source, its energy's letter before them while it holds anything; then, where a use
+   would be refused, why, in the hand. */
+#app > .hand-tag .pips {
+  flex-wrap: wrap;
+  max-width: 320px;
+  row-gap: 3px;
+}
+
+#app > .hand-tag .pips .source {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 6px;
+}
+
+#app > .hand-tag .pips .source .pip {
+  width: 6px;
+  height: 6px;
+}
+
+#app > .hand-tag .pips .letter {
+  font: bold 10px var(--typewriter);
+  margin-right: 1px;
+}
+
+#app > .hand-tag .refused {
+  max-width: 300px;
+  font-size: 13px;
+  color: #6a1f14;
+}
+
 #app > .hand-tag .hand-dial button.on {
   background: #2a2418;
   color: #e3c98f;

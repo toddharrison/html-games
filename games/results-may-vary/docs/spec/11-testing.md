@@ -8,7 +8,7 @@ How the scientist finds out what a device does: try it on something and watch (S
 - **The dose:** the console's dial, 1, 2, or 3 (SPEC 10.7).
 - **A trial:** the scientist at the console runs it. The chamber door seals (it is held by power: a blackout opens it, SPEC 6.4), every instrument reads the subject, the device fires, the instruments read again. 20 game minutes (5 s at 1×) *(tuning)*. The scientist may keep the subject in to watch a delayed or passing effect land or end, up to 4 game hours, then **release** it (a specimen goes back to its line, a rat to the rack) or run another trial.
 - **Who watches:** the scientist at the console sees all of the chamber. Any specimen within 10 cells with a clear line to the chamber's window and sight 3 or more watches too *(provisional)*. The subject knows what happened to it: unchanged, changed, hurt, or killed. What watching and being tested do to loyalty and memory is SPEC 8.6's.
-- **Cost:** a trial spends the device's charges (SPEC 10.6), the scientist's time, and, for a specimen, a day's work (SPEC 2.8).
+- **Cost:** a trial draws on the device's sources (SPEC 10.1), the scientist's time, and, for a specimen, a day's work (SPEC 2.8).
 
 ## 11.2 Instruments
 Each is a fixture in the test chamber (SPEC 6.3). Without one, the notebook has the scientist's eyes, which write words. Instruments are built at the workbench from parts (2 h; SPEC 7.3), bought from the catalogue (SPEC 13.5), or taken from the university on an outing (SPEC 14.4) *(provisional)*. The starting chamber's are SPEC 6.8's.

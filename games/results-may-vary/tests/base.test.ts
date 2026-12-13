@@ -1,6 +1,7 @@
 // The starting base (SPEC 6.2, 6.8): every room and fixture placed, at least its least size; the chamber exactly
-// 3 by 2, which a 100 kg boar fits and a 350 kg one does not; the pen beside it and the rack near it; two levels
-// joined by ladders; the working fixtures reachable; the bodies at the start; the same placement for the same
+// 3 by 2, which a 100 kg boar fits and a 350 kg one does not; the pen beside it and the rack near it; the device rack
+// on the wall over the workbench, the last fixture, overlapping only the lamp and the lever there; two levels joined
+// by ladders; the working fixtures reachable; the bodies at the start; the same placement for the same
 // island, whatever the deal. Checked on the island as generated over 25 seeds, and on hand-made islands that meet
 // the site's guarantees and little more, across the tube's widths and heights and the cave on either side.
 
@@ -15,6 +16,8 @@ import { boxOf } from '../src/sim/body.ts';
 import { makeIsland } from '../src/sim/island/index.ts';
 import { dealLaws } from '../src/sim/laws.ts';
 import { newGame } from '../src/sim/newGame.ts';
+import { PINS } from '../src/tools/pins.ts';
+import { hashValue } from '@html-games/core';
 import { streamsFor } from '../src/sim/rng.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { kindAt, ladderAt, standable, type Room, type World } from '../src/sim/world.ts';
@@ -88,10 +91,25 @@ function checkBase(p: Placed, island: World): void {
     // Every fixture stands in open cells, but the window, which is set in the chamber's wall.
     for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) expect(kindAt(p.world, x, y), `${f.kind} ${f.id} at ${x},${y}`).toBe(f.kind === 'window' ? CELL.wall : CELL.air);
     for (const o of p.fixtures) {
-      if (o.id >= f.id || (o.kind === 'hatch' && f.kind === 'ladder')) continue;
+      // The two overlaps: the hatch over its ladder, and the device rack over the lamp and the lever over the workbench.
+      if (o.id >= f.id || (o.kind === 'hatch' && f.kind === 'ladder') || (f.kind === 'deviceRack' && (o.kind === 'lamp' || o.kind === 'lever'))) continue;
       expect(o.x + o.w <= f.x || f.x + f.w <= o.x || o.y + o.h <= f.y || f.y + f.h <= o.y, `${o.kind} ${o.id} and ${f.kind} ${f.id}`).toBe(true);
     }
   }
+  // The device rack: one, the last fixture, the two cells straight over the workbench, in the lab; what it overlaps
+  // hangs over the workbench too.
+  const racks = fixturesOf(p, 'deviceRack');
+  expect(racks.length).toBe(1);
+  const devRack = racks[0]!;
+  const [bench] = fixturesOf(p, 'workbench');
+  expect(devRack.id).toBe(Math.max(...p.fixtures.map((f) => f.id)));
+  expect([devRack.x, devRack.y, devRack.w, devRack.h, devRack.room, devRack.use]).toEqual([bench!.x, bench!.y - 1, 2, 1, lab.id, null]);
+  for (const o of p.fixtures) {
+    if (o === devRack || o.x + o.w <= devRack.x || devRack.x + devRack.w <= o.x || o.y + o.h <= devRack.y || devRack.y + devRack.h <= o.y) continue;
+    expect(['lamp', 'lever'], `${o.kind} ${o.id} under the device rack`).toContain(o.kind);
+    expect(o.x >= bench!.x && o.x + o.w <= bench!.x + bench!.w, `${o.kind} ${o.id} over the workbench`).toBe(true);
+  }
+
   // The chamber's window and door are in its walls; the console's use cell is outside, beside the window.
   const [window] = fixturesOf(p, 'window');
   const [console_] = fixturesOf(p, 'console');
@@ -246,6 +264,39 @@ function siteWorld(o: { tw: number; th: number; above: number; cover: number; ga
     site: { tube: o.west ? flip(tube) : tube, cave: o.west ? flip(cave) : cave, surface, vent: 96, magma: { cx: 96, cy: 96, rx: 20, ry: 6 }, wind: 1 },
   };
 }
+
+describe('the device rack on every pin\'s base (SPEC 6.3, 6.8)', () => {
+  // The fixtures each pin's base had before the rack was added (hashed): the rack goes after them, theirs unchanged.
+  const BEFORE: Record<string, string> = {
+    'scale-13': '8444803b',
+    'eye-4': '1433cd3c',
+    'temper-1': 'd12f1da8',
+    'swap-3': '63317e63',
+    'harm-1': '3150bd6e',
+    'mend-12': '03710b42',
+    'still-4': '6351fe05',
+    'amplify-1': 'bebdee08',
+    'damp-1': '20a2b317',
+    'watched-2': '04e02808',
+    'notebook-1': '85c98a03',
+    'cells-5': 'b862c4ac',
+    'boar-2': 'd53921ff',
+    'rat-4': 'c6868476',
+    'stoop-3': 'fb0e12fd',
+    'emitter-1': '8ae485ac',
+    'reopened-1': 'b93983bd',
+    'copper-1': 'b683b473',
+  };
+  for (const seed of Object.values(PINS)) {
+    it(`${seed}: placed over the workbench, overlapping only its lamp and lever, the fixtures before it keeping their ids`, () => {
+      const s = newGame({ seed, applicant: '' });
+      checkBase(s, makeIsland(seed, streamsFor(seed)));
+      const rack = s.fixtures.at(-1)!;
+      expect(rack.kind).toBe('deviceRack');
+      expect(hashValue(s.fixtures.slice(0, -1))).toBe(BEFORE[seed]);
+    });
+  }
+});
 
 describe("the starting base on hand-made islands that keep the site's guarantees", () => {
   const TW = [20, 21, 22, 23, 24, 25, 27, 30, 34, 40];

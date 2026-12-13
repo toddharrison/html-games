@@ -4,7 +4,9 @@
 // so it reads at the zoomed-in view (32 px a cell) and stays a recognisable shape at the fitted one (7 px).
 // Drawn from the state only, every frame. Vats bubble, lamps flicker, and the burner's fire moves only when
 // `frame.still` is unset. The sign shows the whole days since `incidentAt`, back to 0 at an incident. A door jammed
-// shut (`Fixture.stuck`) is drawn buckled in its frame, the frame cracked at its corners: jammed, never why.
+// shut (`Fixture.stuck`) is drawn buckled in its frame, the frame cracked at its corners: jammed, never why. The
+// device rack is drawn before every fixture but the ladders, so the lamp and the lever sharing its cells hang in front
+// of its board.
 
 import type { FixtureKind } from '../content/fixtures.ts';
 import { say } from '../content/text/index.ts';
@@ -14,6 +16,7 @@ import { roomAt, type Fixture } from '../sim/world.ts';
 import { BAKELITE, BRASS, BRASS_DARK, BRASS_LIT } from './bodies/device.ts';
 import { cellToScreen, type Screen, type View } from './camera.ts';
 import type { Frame } from './draw.ts';
+import { pegsOf, RAIL, sharing } from './rack.ts';
 import { flicker, grain } from './rooms.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -639,6 +642,27 @@ const DRAW: Record<FixtureKind, (c: Ctx, f: Fixture, p: Pen) => void> = {
     for (let i = -2; i <= 2; i++) line(c, 0.38, 0.42 + i * 0.05, 0.62, 0.42 + i * 0.05, BAKELITE, Math.max(p.px * 0.7, 0.015));
     disc(c, 0.5, 0.68, 0.045, CREAM);
   },
+  deviceRack(c, f, p) {
+    // A painted board screwed to the wall: green enamel in a darker rim, brass screws at its corners, and its pegs,
+    // brass dowels each over a cream painted ring (render/rack.ts says where); under the lamp or the lever that share
+    // a cell of it, a brass rail across the cell's foot carries that cell's pegs.
+    round(c, 0.03, 0.04, f.w - 0.06, 0.92, 0.04, ENAMEL, ENAMEL_DARK, Math.max(p.px, 0.03));
+    rect(c, 0.07, 0.08, f.w - 0.14, 0.02, 'rgba(255, 255, 255, 0.12)');
+    for (const [x, y] of [[0.1, 0.11], [f.w - 0.1, 0.11], [0.1, 0.89], [f.w - 0.1, 0.89]] as const) disc(c, x, y, 0.025, BRASS, BRASS_DARK, Math.max(p.px * 0.5, 0.008));
+    for (let i = 0; i < f.w; i++) {
+      if (!sharing(p.s, f.x + i, f.y)) continue;
+      const x0 = i === 0 ? 0.06 : i;
+      const x1 = i === f.w - 1 ? f.w - 0.06 : i + 1;
+      line(c, x0, RAIL + 0.012, x1, RAIL + 0.012, 'rgba(0, 0, 0, 0.3)', Math.max(p.px, 0.035));
+      line(c, x0, RAIL, x1, RAIL, BRASS, Math.max(p.px, 0.03));
+    }
+    for (const peg of pegsOf(p.s, f)) {
+      disc(c, peg.x, peg.y, 0.055, 'rgba(0,0,0,0)', CREAM, Math.max(p.px * 0.7, 0.012));
+      disc(c, peg.x + 0.012, peg.y + 0.014, 0.03, 'rgba(0, 0, 0, 0.35)');
+      disc(c, peg.x, peg.y, 0.03, BRASS, BRASS_DARK, Math.max(p.px * 0.6, 0.01));
+      disc(c, peg.x - 0.01, peg.y - 0.01, 0.01, BRASS_LIT);
+    }
+  },
   fan(c, _f, p) {
     // A fan in a round cage: brass blades behind wire.
     disc(c, 0.5, 0.5, 0.42, '#3b332b', IRON, Math.max(p.px, 0.04));
@@ -683,8 +707,10 @@ function jammed(c: Ctx, f: Fixture, p: Pen): void {
 export function drawFixtures(ctx: CanvasRenderingContext2D, s: GameState, view: View, screen: Screen, frame: Frame): void {
   const S = view.ppc;
   const pen: Pen = { s, frame, px: 1 / S, S };
-  // Ladders first: the hatch and the lamps of the shafts they run up are drawn over them.
-  const order = [...s.fixtures.filter((f) => f.kind === 'ladder'), ...s.fixtures.filter((f) => f.kind !== 'ladder')];
+  // Ladders first: the hatch and the lamps of the shafts they run up are drawn over them. Then the device rack, under
+  // the lamp and the lever that share its cells.
+  const first = (f: Fixture) => (f.kind === 'ladder' ? 0 : f.kind === 'deviceRack' ? 1 : 2);
+  const order = [...s.fixtures].sort((a, b) => first(a) - first(b));
   for (const f of order) {
     const a = cellToScreen(view, screen, f.x, f.y);
     if (a.x > screen.w || a.y > screen.h || a.x + (f.w + 1) * S < 0 || a.y + (f.h + 1) * S < screen.top) continue;

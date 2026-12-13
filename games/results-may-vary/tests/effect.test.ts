@@ -5,7 +5,7 @@
 import { cloneRng, makeRng } from '@html-games/core';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { mountsOf, type ConduitId, type OutsideId, type QualityId, type Side, type Turn } from '../src/content/bench.ts';
+import { OUTSIDE, mountsOf, type ConduitId, type OutsideId, type QualityId, type Side, type Turn } from '../src/content/bench.ts';
 import { HOOK } from '../src/content/hook.ts';
 import { isCoreLook } from '../src/content/looks.ts';
 import { PRINCIPLES, type PrincipleId } from '../src/content/principles.ts';
@@ -16,7 +16,7 @@ import { actOf } from '../src/sim/hook/trial.ts';
 import type { Build, Device } from '../src/sim/hook/types.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { applyCommand, type Command } from '../src/sim/commands.ts';
-import { IDS, LOWER, UPPER, testState, madeDevice, handDeal, plainPiece } from './helpers.ts';
+import { IDS, LOWER, UPPER, testState, madeDevice, handDeal, heldPack, plainPiece } from './helpers.ts';
 
 const RAT = { mass: 300, wits: 1 };
 const SPECIMEN_9 = { mass: 310_000, wits: 3 };
@@ -50,7 +50,7 @@ function spreadNext(s: GameState, want: number): void {
 
 /** Device `n` of these kinds, mounted, with this subject in and this dose set; its flaw never shows. */
 function ready(s: GameState, n: number, core: string, mods: string[], subject: number, dose: 1 | 2 | 3): void {
-  madeDevice(s, { n, core, mods, charges: HOOK.charges, where: 'mount', at: null, dial: 1 })
+  madeDevice(s, { n, core, mods, where: 'mount', at: null, dial: 1 })
   s.known.devices.push({ n, parts: [core, ...mods], trials: [], flaws: [] });
   s.laws.flaws.push({ device: n, flaw: 'misfire', odds: 1_000_000_000 });
   s.hook.chamber.device = n;
@@ -285,7 +285,7 @@ interface Rig {
  * south), and taken up; its flaw never shows. The first core is at the back of the middle row, fed by a battery pack
  * on the back wall; the row runs on to the front. A second core is in the bottom row: under the row's elbow
  * (driven), feeding a tee in it (joined), or at the front with a barrel of its own (apart), the last two fed by the
- * grip beneath them.
+ * grip beneath them (its cell charged with the build).
  */
 function rig(s: GameState, r: Rig): Device {
   const m = mountsOf('ray');
@@ -303,6 +303,7 @@ function rig(s: GameState, r: Rig): Device {
   const ends = r.ends ?? ['barrel'];
   const [a, b] = r.cores;
   fit('pack', 'W', 0, 1);
+  fitted.at(-1)!.source = heldPack(s);
   fit('trigger', 'S', 3, 2);
   place(a!, 0, 1);
   let x = 1;
@@ -340,13 +341,17 @@ function rig(s: GameState, r: Rig): Device {
   fit('grip', 'S', r.how === 'apart' || (r.how === 'drive' && !r.bothFed) ? 5 : 1, 2);
 
   s.scientist.at = IDS.fixture.workbench;
-  expect(applyCommand(s, { c: 'build', build: { case: 'ray', placed, laid, fitted } })).toBe(true);
+  // The grip's cell comes flat: charged at the dynamo with the build.
+  expect(applyCommand(s, { c: 'build', build: { case: 'ray', placed, laid, fitted }, fills: [{ grip: true }] })).toBe(true);
   while (s.hook.bench) advance(s, 1);
   for (const f of s.laws.flaws) f.odds = 1_000_000_000;
   const d = s.hook.devices.at(-1)!;
   expect(applyCommand(s, { c: 'pickup', device: d.n })).toBe(true);
   return d;
 }
+
+/** The measures left in the device's battery pack and in its grip's cell. */
+const levels = (s: GameState, d: Device) => [s.hook.sources[d.build.fitted.find((f) => f.thing === 'pack')!.source! - 1]!.level, d.build.fitted.find((f) => f.thing === 'grip')!.level ?? 0];
 
 const core = (s: GameState, p: PrincipleId) => s.laws.cores.find((c) => c.principle === p)!.look;
 
@@ -422,27 +427,31 @@ describe('what a fed inlet raises (SPEC 10.7)', () => {
     }
   });
 
-  it('how long it holds: an hour a step for each fed inlet, and no more than two', () => {
-    for (const [inlets, ticks] of [
-      [1, 2 * (600 + 300)],
-      [2, 2 * (600 + 600)],
+  it('how long it holds: its volume in hours a step for each fed inlet, and no more than three in all', () => {
+    // Lighten holds 2 hours a step. Each inlet is on a line of its own (the pack, the grip's cell), so its volume is the dose.
+    for (const [inlets, dose, ticks] of [
+      [1, 1, 1 * (600 + 300)],
+      [2, 1, 1 * (600 + 600)],
+      [1, 2, 2 * (600 + 600)],
+      [2, 2, 2 * (600 + 900)], // four hours asked, three given
+      [1, 3, 3 * (600 + 900)],
     ] as const) {
       const s = testState();
       handDeal(s, ['lighten', 'growth']);
       raises(s, 'holds');
       rig(s, { cores: [core(s, 'lighten')], inlets });
-      tried(s, RAT_1, 2);
-      expect(rat(s).scaleMass).toBe(100);
+      tried(s, RAT_1, dose);
+      expect(rat(s).scaleMass, `${inlets} inlets, dose ${dose}`).toBe(Math.floor(300 / (1 + dose)));
       advance(s, ticks - 1);
-      expect(rat(s).scaleMass).toBe(100);
+      expect(rat(s).scaleMass, `${inlets} inlets, dose ${dose}`).toBe(Math.floor(300 / (1 + dose)));
       advance(s, 2);
-      expect(rat(s).scaleMass).toBe(300);
+      expect(rat(s).scaleMass, `${inlets} inlets, dose ${dose}`).toBe(300);
     }
     const s = testState();
     handDeal(s, ['lighten', 'growth']);
     raises(s, 'holds');
-    const charge = (n: number) => ({ mount: 0, thing: 'barrel' as const, charges: [{ piece: 1, kind: core(s, 'lighten'), feeds: [{ energy: 'galvanic' as const, n }], by: null, mods: [] }] });
-    expect([1, 2, 3].map((n) => actOf(s.laws, charge(n), 1).hold)).toEqual([300, 600, 600]);
+    const charge = (n: number) => ({ mount: 0, thing: 'barrel' as const, charges: [{ piece: 1, kind: core(s, 'lighten'), feeds: [{ energy: 'galvanic' as const, n, volumes: Array.from({ length: n }, () => 1) }], by: null, mods: [] }] });
+    expect([1, 2, 3, 4].map((n) => actOf(s.laws, charge(n), 1).hold)).toEqual([300, 600, 900, 900]);
   });
 
   it("the reach: a ray's 8 cells, and two more for each fed inlet", () => {
@@ -533,7 +542,7 @@ describe('two cores in a case (SPEC 10.1, 10.7)', () => {
     expect(rat(t).scaleMass).toBe(1800);
   });
 
-  it('two ends, two charges: each lands its own, the dose spent once', () => {
+  it('two ends, two charges: each lands its own, the dose drawn once for each core', () => {
     const s = testState();
     handDeal(s, ['shrink', 'lighten']);
     raises(s, 'reach');
@@ -543,14 +552,15 @@ describe('two cores in a case (SPEC 10.1, 10.7)', () => {
     // Shrink at 2 steps (300 → 150 g), and lighten at 2 steps on that (weighing as 50 g).
     expect(rat(s).mass).toBe(150);
     expect(rat(s).scaleMass).toBe(50);
-    expect(d.charges).toBe(HOOK.charges - 2);
+    // One use: two measures from the pack for the one core, two from the grip's cell for the other.
+    expect(levels(s, d)).toEqual([OUTSIDE.pack.holds - 2, OUTSIDE.grip.holds - 2]);
     expect(s.hook.trials).toHaveLength(1);
     expect(s.hook.trials[0]!.shots).toHaveLength(2);
   });
 });
 
 describe('every barrel fires (SPEC 10.6)', () => {
-  it('two barrels on one charge: two landings of their own, in the chamber and along the aimed line, the dose spent once', () => {
+  it('two barrels on one charge: two landings of their own, in the chamber and along the aimed line, the dose drawn once', () => {
     const s = testState();
     handDeal(s, ['shrink', 'growth']);
     raises(s, 'reach');
@@ -563,10 +573,10 @@ describe('every barrel fires (SPEC 10.6)', () => {
     // Two landings of 1 step on the first body on the line (300 → 200 → 133 g), not one of 2 (150 g); none beyond it.
     expect(rat(s).mass).toBe(133);
     expect(s.bodies[IDS.rats[1]!]!.mass).toBe(300);
-    expect(d.charges).toBe(HOOK.charges - 1);
+    expect(levels(s, d)[0]).toBe(OUTSIDE.pack.holds - 1);
     expect(s.hook.trials[0]!.shots).toHaveLength(2);
 
     expect(tried(s, IDS.rats[2]!, 2)).toBe('Trial 2. Rat 3. Device 1, dose 2. Mass 300 g → 150 g; smaller. Mass 150 g → 75 g; smaller.');
-    expect(d.charges).toBe(HOOK.charges - 3);
+    expect(levels(s, d)[0]).toBe(OUTSIDE.pack.holds - 3);
   });
 });

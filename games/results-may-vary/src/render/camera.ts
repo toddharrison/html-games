@@ -1,5 +1,5 @@
 // The camera over the cutaway (SPEC 19.2, 19.3): the whole island fitted is the default and the furthest out;
-// zoom in to 32 px a cell, pan, held to the world. UI state, never in GameState. Pure, for tests: the page keeps a
+// zoom in to 64 px a cell, pan, held to the world. UI state, never in GameState. Pure, for tests: the page keeps a
 // View and asks here for the next one. Deadhead's render/camera.ts, for one grid.
 //
 // A view is the cell at the centre of the picture (`cx`, `cy`, in cells, fractional) and the pixels a cell takes
@@ -7,7 +7,9 @@
 // picture's centre is the middle of what lies below the strip.
 
 /** The most CSS pixels a cell is drawn at (unless the fitted view is already bigger) *(tuning)*. */
-export const MAX_PPC = 32;
+export const MAX_PPC = 64;
+/** How close the run's opening moves in to on the scientist, CSS pixels a cell *(tuning)*. */
+export const OPENING_PPC = 32;
 
 export interface View {
   cx: number;

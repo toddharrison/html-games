@@ -58,6 +58,24 @@ describe('each cheat on a fresh run', () => {
     expect(made(s, { k: 'components', kind: s.laws.mods[4]!.look, n: 1 })).toBe(true);
   });
 
+  it('glass vials and battery packs too: each its own, empty, a vial its shape rolled; nothing comes with anything in it', () => {
+    const s = fresh();
+    const had = s.hook.sources.length;
+    expect(made(s, { k: 'components', kind: 'vial', n: 3 })).toBe(true);
+    expect(made(s, { k: 'components', kind: 'pack', n: 2 })).toBe(true);
+    const got = s.hook.sources.slice(had);
+    expect(got.map((x) => x.thing)).toEqual(['vial', 'vial', 'vial', 'pack', 'pack']);
+    expect(got.map((x) => x.id)).toEqual([1, 2, 3, 4, 5].map((i) => had + i));
+    for (const x of got) {
+      expect(x).toMatchObject({ level: 0, device: null, energy: x.thing === 'pack' ? 'galvanic' : null });
+      expect(x.shape === null).toBe(x.thing === 'pack');
+    }
+    expect(s.hook.sources.every((x) => x.level === 0)).toBe(true);
+    expect(devTouched(s)).toBe(true);
+    // No page is met for a source: it is not a component of the deal.
+    expect(s.known.kinds.some((p) => p.kind === 'vial' || p.kind === 'pack')).toBe(false);
+  });
+
   it('reveal the laws changes nothing but the mark', () => {
     const s = fresh();
     const { cheats: _, ...was } = structuredClone(s);

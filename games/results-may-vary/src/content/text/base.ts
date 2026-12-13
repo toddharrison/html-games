@@ -45,6 +45,7 @@ export const BASE_TEXT: Record<string, string> = {
   'base.fixture.lever': 'an alarm lever',
   'base.fixture.intercom': 'an intercom point',
   'base.fixture.fan': 'a fan',
+  'base.fixture.deviceRack': 'a device rack',
 
   // Painted on the sign over its flip numbers.
   'base.sign.top': 'DAYS SINCE',

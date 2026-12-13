@@ -1,7 +1,8 @@
 // The router (SPEC 10.1): an arrangement found by search, for the bot and the scenes, so they build through the same
-// `build` command as the bench. Reads no laws (nor does anything it imports). Imitates proto/case-check.mjs: the
-// first core put at each place and turn in turn; from each inlet wanted, conduit laid to a bare mount that suits a
-// source of its energy; then the charge carried on, piece by piece, each put at a place and turn its charge inlet can
+// `build` command as the bench, with the fills that top up its sources. Reads no laws (nor does anything it imports).
+// Imitates proto/case-check.mjs: the first core put at each place and turn in turn; from each inlet wanted, conduit
+// laid to a bare mount that suits a source of its energy (a free vial from the stores already holding that energy,
+// else an empty one; for galvanic current a free battery pack, else the grip: one source a line); then the charge carried on, piece by piece, each put at a place and turn its charge inlet can
 // be reached from the outlets before it (the first few such tried before going back): the modifiers in its way, and
 // a second core it drives (fed as wanted); then the ends. For a join the second core goes anywhere it can be fed, and
 // its charge (through its own modifiers) is brought into the first charge's way to the ends, the length of conduit
@@ -10,16 +11,19 @@
 // arrangement that closes, feeds exactly what was wanted, and carries exactly the charges wanted to every end is the
 // one.
 //
+// Cases: ray, long, and box in turn, or the one asked (any of the six). No flips and no copper: brass, as laid.
+//
 // Walls: in each case the search is made first with every end on the front wall (a device held and mounted the right
 // way up), then with ends anywhere. Conduit goes by the shortest way to the mount it chooses, and a mount is chosen by
 // its wall first: an end the front, a source the bottom or the back (a thing on the top runs up under the bench's
 // slip), any other only where none of those can be reached.
 
-import { BENCH, CASE_IDS, CASES, CONDUIT, mountsOf, OUTSIDE, SIDES, type CaseId, type ConduitId, type EnergyId, type OutsideId, type Side, type Turn } from '../../content/bench.ts';
+import { BENCH, CASES, CONDUIT, inCase, mountsOf, OUTSIDE, SIDES, type CaseId, type ConduitId, type EnergyId, type OutsideId, type Side, type Turn } from '../../content/bench.ts';
 import { isCoreLook } from '../../content/looks.ts';
 import { closeProblems, flowOf } from './flow.ts';
-import { conduitFittings, OPP, STEP, turnedCells, turnedFittings } from './pieces.ts';
-import type { Build, Charge, Fitting, Piece } from './types.ts';
+import { applyFills } from './lines.ts';
+import { conduitFittings, fullOf, OPP, STEP, turnedCells, turnedFittings } from './pieces.ts';
+import type { Build, Charge, Fill, Fitting, Piece, Source } from './types.ts';
 
 /**
  * What to build. `cores`: one, or two with `how` (the first drives the second, or the two are joined at the ends),
@@ -27,7 +31,7 @@ import type { Build, Charge, Fitting, Piece } from './types.ts';
  * charge's way, in order: the charge of the core `on` names (an index into `cores`; by default the last): for a drive,
  * 0 puts them between the two cores, 1 between the driven core and the ends; for a join, on that core's way to where
  * the two meet. `barrels` (by default 1, or 0 with a dish) and a `dish`: the ends, every one carrying the same
- * charges. `case`: the one case to try, else ray, long, box in turn.
+ * charges. `case`: the one case to try (any of the six), else ray, long, box in turn.
  */
 export interface Want {
   cores: { kind: string; feeds: EnergyId[] }[];
@@ -45,56 +49,72 @@ const TRIES = 3;
 /** How many places a joined core is tried at, fed, before the search gives up on the first core's place. */
 const JOIN_TRIES = 12;
 /** The things that give each energy, in the order tried. */
-const SOURCES: Readonly<Record<EnergyId, readonly OutsideId[]>> = { galvanic: ['pack', 'grip'], pneuma: ['bottle'], caloric: ['flask'], od: ['jar'] };
+const SOURCES: Readonly<Record<EnergyId, readonly ('vial' | 'pack' | 'grip')[]>> = { galvanic: ['pack', 'grip'], pneuma: ['vial'], caloric: ['vial'], od: ['vial'] };
+/** The cases searched when none is asked: the three rectangles (their measurements hold as they were). */
+const SEARCHED: readonly CaseId[] = ['ray', 'long', 'box'];
 
-/** An arrangement under way: the cells taken, what is placed, laid, and fitted, and the core pieces in the order placed. */
+/** An arrangement found: the build to send, and the fills that top up every source it feeds from. */
+export interface Arranged {
+  build: Build;
+  fills: Fill[];
+}
+
+/**
+ * An arrangement under way: the cells taken, what is placed, laid, and fitted, the core pieces in the order placed,
+ * and the sources fitted to feed (the source's id, null for the grip, and the energy it is to give).
+ */
 interface Plan {
   busy: Record<string, true>;
   placed: Build['placed'];
   laid: Build['laid'];
   fitted: Build['fitted'];
   cores: number[];
+  feeds: { source: number | null; energy: EnergyId }[];
 }
 type Spot = { x: number; y: number; side: Side };
 type Cell = { x: number; y: number };
 
-const copy = (p: Plan): Plan => ({ busy: { ...p.busy }, placed: [...p.placed], laid: [...p.laid], fitted: [...p.fitted], cores: [...p.cores] });
+const copy = (p: Plan): Plan => ({ busy: { ...p.busy }, placed: [...p.placed], laid: [...p.laid], fitted: [...p.fitted], cores: [...p.cores], feeds: [...p.feeds] });
 const cell = (x: number, y: number) => `${x},${y}`;
 const outsOf = (fits: Fitting[]) => fits.filter((f) => f.type === 'charge' && f.dir === 'out');
 const inletsOf = (fits: Fitting[]) => fits.filter((f) => f.type === 'charge' && f.dir === 'in');
 /** One of each piece that differs in shape or fittings: the same search on two alike would find the same. */
 const unlike = (pieces: Piece[]) => pieces.filter((p, i) => pieces.findIndex((q) => q.shape === p.shape && JSON.stringify(q.fittings) === JSON.stringify(p.fittings)) === i);
 
-/** An arrangement of `pieces` that does what `want` asks, or null. */
-export function arrange(pieces: readonly Piece[], want: Want): Build | null {
+/**
+ * An arrangement of `pieces` that does what `want` asks, fed from free sources among `sources` (those in no device),
+ * with the fills that top each one up (the grip's cell is charged when it feeds); or null.
+ */
+export function arrange(pieces: readonly Piece[], want: Want, sources: readonly Source[]): Arranged | null {
   const n = want.cores.length;
   if (n < 1 || n > BENCH.maxCores || (n === 2) !== (want.how !== undefined)) return null;
   const barrels = want.barrels ?? (want.dish ? 0 : 1);
   if (barrels < 0 || barrels > OUTSIDE.barrel.most || barrels + (want.dish ? 1 : 0) === 0) return null;
   if (want.on !== undefined && (want.on < 0 || want.on >= n)) return null;
-  for (const c of want.case ? [want.case] : CASE_IDS) {
-    const b = arrangeIn(c, pieces, want, barrels, true) ?? arrangeIn(c, pieces, want, barrels, false);
+  const free = sources.filter((x) => x.device === null);
+  for (const c of want.case ? [want.case] : SEARCHED) {
+    const b = arrangeIn(c, pieces, free, want, barrels, true) ?? arrangeIn(c, pieces, free, want, barrels, false);
     if (b) return b;
   }
   return null;
 }
 
 /** A ray of this core kind and these modifier kinds, fed one energy (the first a held piece of the kind takes, else the next), or null. */
-export function rayOf(pieces: readonly Piece[], core: string, mods: string[]): Build | null {
+export function rayOf(pieces: readonly Piece[], core: string, mods: string[], sources: readonly Source[]): Arranged | null {
   const energies: EnergyId[] = [];
   for (const p of pieces) if (p.kind === core) for (const f of p.fittings) if (f.dir === 'in' && f.type !== 'charge' && !energies.includes(f.type)) energies.push(f.type);
   for (const e of energies) {
-    const b = arrange(pieces, { cores: [{ kind: core, feeds: [e] }], mods });
+    const b = arrange(pieces, { cores: [{ kind: core, feeds: [e] }], mods }, sources);
     if (b) return b;
   }
   return null;
 }
 
-/** An arrangement in one case; `front`: every end on the front wall. */
-function arrangeIn(caseId: CaseId, pieces: readonly Piece[], want: Want, barrels: number, front: boolean): Build | null {
+/** An arrangement in one case; `front`: every end on the front wall. `free`: the sources in the stores. */
+function arrangeIn(caseId: CaseId, pieces: readonly Piece[], free: readonly Source[], want: Want, barrels: number, front: boolean): Arranged | null {
   const { w, h } = CASES[caseId];
   const mounts = mountsOf(caseId);
-  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h;
+  const inside = (x: number, y: number) => inCase(caseId, x, y);
   const S = mounts.flatMap((m, i) => (m.side === 'S' ? [i] : []));
   const [A, B] = want.cores as [Want['cores'][number], Want['cores'][number] | undefined];
   const mods = want.mods ?? [];
@@ -207,10 +227,12 @@ function arrangeIn(caseId: CaseId, pieces: readonly Piece[], want: Want, barrels
   }
 
   /**
-   * Conduit from `from` to the best mount among `ends` (see `rank`), `thing` screwed on it; true, the plan grown, and
-   * the cells laid in `trunk` (none if `from` sits at the mount itself), if it can be done.
+   * Conduit from `from` to the best mount among `ends` (see `rank`), `thing` screwed on it (a vial or a pack with its
+   * `source`); true, the plan grown, and the cells laid in `trunk` (none if `from` sits at the mount itself), if it
+   * can be done.
    */
-  function toMount(plan: Plan, from: Spot, thing: OutsideId, trunk: Cell[] = []): boolean {
+  function toMount(plan: Plan, from: Spot, thing: OutsideId, trunk: Cell[] = [], source?: number): boolean {
+    const fit = (mount: number) => plan.fitted.push(source === undefined ? { mount, thing } : { mount, thing, source });
     const ends = mountsFor(plan, thing);
     const direct = ends.filter((j) => mounts[j]!.x === from.x && mounts[j]!.y === from.y && mounts[j]!.side === from.side);
     const found = search(plan, from, (x, y, entry) => {
@@ -225,13 +247,13 @@ function arrangeIn(caseId: CaseId, pieces: readonly Piece[], want: Want, barrels
     });
     // Met at the mount itself, unless a better wall can be reached.
     if (direct.length && (!found || rank(thing, direct[0]!) <= found.goal.rank)) {
-      plan.fitted.push({ mount: direct[0]!, thing });
+      fit(direct[0]!);
       return true;
     }
     if (!found) return false;
     const laid = lay(plan, found.path);
     if (!laid) return false;
-    plan.fitted.push({ mount: found.goal.mount!, thing });
+    fit(found.goal.mount!);
     trunk.push(...laid);
     return true;
   }
@@ -289,6 +311,17 @@ function arrangeIn(caseId: CaseId, pieces: readonly Piece[], want: Want, barrels
     return false;
   }
 
+  /**
+   * A free source of this thing for this energy, not yet in the plan: a vial already holding the energy, else an empty
+   * one; a pack, one holding something first. Undefined for the grip (bench stock); null if there is none.
+   */
+  function sourceFor(plan: Plan, thing: 'vial' | 'pack' | 'grip', energy: EnergyId): number | undefined | null {
+    if (thing === 'grip') return undefined;
+    const left = free.filter((x) => x.thing === thing && !plan.fitted.some((f) => f.source === x.id));
+    const pick = left.find((x) => x.level > 0 && x.energy === energy) ?? left.find((x) => x.level === 0 || thing === 'pack');
+    return pick ? pick.id : null;
+  }
+
   /** Each wanted inlet fed from a source on a mount. */
   function feed(plan: Plan, fits: Fitting[], feeds: EnergyId[]): boolean {
     const used: Fitting[] = [];
@@ -296,8 +329,11 @@ function arrangeIn(caseId: CaseId, pieces: readonly Piece[], want: Want, barrels
       let done = false;
       for (const f of fits.filter((x) => x.dir === 'in' && x.type === energy && !used.includes(x))) {
         for (const thing of SOURCES[energy]) {
+          const source = sourceFor(plan, thing, energy);
+          if (source === null) continue;
           const tried = copy(plan);
-          if (toMount(tried, f, thing)) {
+          if (toMount(tried, f, thing, [], source)) {
+            tried.feeds.push({ source: source ?? null, energy });
             Object.assign(plan, tried);
             used.push(f);
             done = true;
@@ -321,26 +357,35 @@ function arrangeIn(caseId: CaseId, pieces: readonly Piece[], want: Want, barrels
   }
   const shape = (c: Charge): unknown => ({ piece: c.piece, by: c.by && shape(c.by), mods: c.mods });
 
-  /** A grip (for a barrel) and a trigger on quiet bottom mounts; the build if it does exactly what was wanted. */
-  function finish(plan: Plan): Build | null {
+  /**
+   * A grip (for a barrel) and a trigger on quiet bottom mounts; the build, with the fills topping up every source it
+   * feeds from, if it does exactly what was wanted once they are made.
+   */
+  function finish(plan: Plan): Arranged | null {
     for (const thing of gripped ? (['grip', 'trigger'] as const) : (['trigger'] as const)) {
       if (plan.fitted.some((f) => f.thing === thing)) continue;
       const i = mountsFor(plan, thing).find((j) => quiet(plan, j));
       if (i !== undefined) plan.fitted.push({ mount: i, thing });
     }
     const build: Build = { case: caseId, placed: plan.placed, laid: plan.laid, fitted: plan.fitted };
-    if (closeProblems(build, pieces).length) return null;
-    const flow = flowOf(build, pieces);
+    const fills: Fill[] = plan.feeds.flatMap(({ source, energy }): Fill[] => {
+      if (source === null) return [{ grip: true }];
+      const src = free.find((x) => x.id === source)!;
+      return src.level < fullOf(src) ? [{ source, energy }] : [];
+    });
+    const filled = applyFills(build, free, fills);
+    if (closeProblems(filled.build, pieces, filled.sources).length) return null;
+    const flow = flowOf(filled.build, pieces, filled.sources);
     const fedOn = (piece: number) => flow.fed.filter((f) => f.piece === piece).flatMap((f) => Array.from({ length: f.n }, () => f.energy)).sort().join();
     if (plan.cores.some((id, i) => fedOn(id) !== [...want.cores[i]!.feeds].sort().join())) return null;
     if (flow.ends.length !== 1 + more.length || flow.ends.filter((e) => e.thing === 'barrel').length !== barrels) return null;
     const charges = JSON.stringify(wanted(plan.cores));
     if (flow.ends.some((e) => JSON.stringify(e.charges.map(shape)) !== charges)) return null;
-    return build;
+    return { build, fills };
   }
 
   /** The ends after the first: from another outlet of the last piece, else a tee in the trunk (nearest the end first); then `finish`. */
-  function moreEnds(plan: Plan, outs: Fitting[], trunk: Cell[], k: number): Build | null {
+  function moreEnds(plan: Plan, outs: Fitting[], trunk: Cell[], k: number): Arranged | null {
     if (k === more.length) return finish(copy(plan));
     const thing = more[k]!;
     for (const o of outs) {
@@ -368,7 +413,7 @@ function arrangeIn(caseId: CaseId, pieces: readonly Piece[], want: Want, barrels
    * (a core among them fed as `feedsOf` says), then `next` with the last one's outlets. A piece's first `TRIES` such
    * places are tried before giving up on the ones before it.
    */
-  function chain(plan: Plan, kinds: string[], i: number, outs: Fitting[], next: (plan: Plan, outs: Fitting[]) => Build | null, feedsOf: (kind: string) => EnergyId[] = () => []): Build | null {
+  function chain(plan: Plan, kinds: string[], i: number, outs: Fitting[], next: (plan: Plan, outs: Fitting[]) => Arranged | null, feedsOf: (kind: string) => EnergyId[] = () => []): Arranged | null {
     if (i === kinds.length) return next(plan, outs);
     let tries = 0;
     const used = plan.placed.map((p) => p.piece);
@@ -395,7 +440,7 @@ function arrangeIn(caseId: CaseId, pieces: readonly Piece[], want: Want, barrels
   }
 
   /** The first end from `outs`, then the rest (or, for a join, the second core's charge brought in first). */
-  function ends(plan: Plan, outs: Fitting[]): Build | null {
+  function ends(plan: Plan, outs: Fitting[]): Arranged | null {
     for (const o of outs) {
       const tried = copy(plan);
       const trunk: Cell[] = [];
@@ -408,7 +453,7 @@ function arrangeIn(caseId: CaseId, pieces: readonly Piece[], want: Want, barrels
   }
 
   /** A join: the second core anywhere it fits and can be fed, its charge through its modifiers into the trunk; then the other ends. */
-  function join(plan: Plan, trunk: Cell[]): Build | null {
+  function join(plan: Plan, trunk: Cell[]): Arranged | null {
     let tries = 0;
     const used = plan.placed.map((p) => p.piece);
     for (const piece of unlike(pieces.filter((p) => p.kind === B!.kind && !used.includes(p.id) && outsOf(p.fittings).length > 0))) {
@@ -431,14 +476,14 @@ function arrangeIn(caseId: CaseId, pieces: readonly Piece[], want: Want, barrels
   }
 
   /** After the first core: its modifiers, then the driven core and its modifiers, or the ends. */
-  const afterFirst = (plan: Plan, outs: Fitting[]): Build | null =>
+  const afterFirst = (plan: Plan, outs: Fitting[]): Arranged | null =>
     want.how === 'drive' ? chain(plan, [...modsA, B!.kind, ...modsB], 0, outs, ends, (k) => (k === B!.kind ? B!.feeds : [])) : chain(plan, modsA, 0, outs, ends);
 
   for (const piece of unlike(pieces.filter((p) => p.kind === A.kind && outsOf(p.fittings).length > 0))) {
     for (const r of TURNS) {
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-          const plan: Plan = { busy: {}, placed: [], laid: [], fitted: [], cores: [] };
+          const plan: Plan = { busy: {}, placed: [], laid: [], fitted: [], cores: [], feeds: [] };
           const fits = put(plan, piece, x, y, r);
           if (!fits || !feed(plan, fits, A.feeds)) continue;
           const b = afterFirst(plan, outsOf(fits));

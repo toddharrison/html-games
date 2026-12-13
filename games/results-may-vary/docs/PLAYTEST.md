@@ -36,3 +36,25 @@ Each note below has where it went (2026-12-11). The decisions are in `spec/21-de
   * → half built (uncommitted): a scientist a cell too tall now crawls. Still refused every station, which the bot shows ends 9 runs in 30. SPEC 7.1 now lets them stoop and work, slower. TODO item 14.
 * storms, weather, rain, lighting, wind, etc.
   * → the user's ask, framed in SPEC 5.9 (Q68): the sky and rain at M1, what storms do to the world at M4.
+
+## Second playtest: the bench (2026-12-12)
+Where each went: SPEC 10.1 (the second playtest's calls), `spec/21-decisions.md`'s top block, Q72 and Q73; built as the second pass of TODO item 13.
+
+* i created a device, tested it, and went back to charge it. I can't work on the same device, i should be able to
+  * → a device in hand or lying on the bench is opened on the benchtop as built, changed, and closed again; it keeps its number, page, and flaws.
+* flip a component vertically or horizontally, in addition to rotate
+  * → F and V at the bench.
+* the uses should depend on the power sources i give it, and they should empty (the battery, the glass flasks)
+  * → sources hold measures; a use draws on the lines that feed it; no count of charges.
+* i can refill or recharge used components at the desk using tools i have there
+  * → a dynamo, a bellows, a burner, a cradle at the workbench ("the desk" read as the workbench).
+* the sources should be components, like an empty vial. i have to fill it at one of the supplier tools to have a source in it. batteries are empty and need to be charged, never provide source fuel from the components
+  * → glass vials and battery packs are components in the stores, each kept with what it holds, empty until filled at a tool; one vial takes pneuma, caloric, or od. Agreed by the user, who added that vials may come in different shapes with different properties: and that the glass could control the rate of flow (the volume put in the system): a phial, a vial, a bulb, a thistle tube, each with what it holds and what it lets through a use; and that flow should have real effects on the outcome: the volume an inlet is given is how far it raises its quality (SPEC 10.7).
+* not all cases should be rectangles
+  * → the pistol, bulbed, and yoke cases beside the three.
+* copper connectors that can supply two types, like a cross over that keeps two lines separate
+  * → copper: a crossover and a double bend.
+* i would also like to be able to zoom in closer
+  * → the cutaway zooms in to 64 px a cell. The benchtop is not zoomed and the wheel is left as it was (the user's, the same day).
+* we need a wall rack to store the devices when not in use
+  * → the device rack on the wall at the workbench: SPEC 6.3, 7.4, Q74.

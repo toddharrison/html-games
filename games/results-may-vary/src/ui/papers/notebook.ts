@@ -16,6 +16,7 @@ import { QUALITIES } from '../../content/bench.ts';
 import { MODIFIER_IDS } from '../../content/modifiers.ts';
 import { PRINCIPLE_IDS, PRINCIPLES } from '../../content/principles.ts';
 import { say } from '../../content/text/index.ts';
+import { endsAt } from '../../sim/hook/lines.ts';
 import { keyOf } from '../../sim/hook/notebook.ts';
 import { heldCount, storeKinds } from '../../sim/hook/pieces.ts';
 import type { End, Known } from '../../sim/hook/types.ts';
@@ -240,8 +241,8 @@ function kindSpread(known: Known, run: string, kind: string, held: number, left:
   }
 }
 
-function deviceSpread(known: Known, run: string, n: number, ends: readonly End[] | undefined, broken: boolean, left: HTMLElement, right: HTMLElement): void {
-  const v = deviceView(known, run, n, ends);
+function deviceSpread(known: Known, run: string, n: number, ends: readonly End[] | undefined, fedAt: ((dose: number) => readonly End[]) | undefined, broken: boolean, left: HTMLElement, right: HTMLElement): void {
+  const v = deviceView(known, run, n, ends, fedAt);
   if (!v) return;
   el('h2', 'ink', left, say('papers.book.device', { n }));
   el('p', 'ink', left, say('papers.book.builtFrom', { parts: v.parts.join(say('papers.book.and')) }));
@@ -293,7 +294,8 @@ export const NOTEBOOK: Sheet = {
   sig(ctx) {
     const s = ctx.state();
     const guesses = s.known.kinds.map((k) => guessOf(s.setup.seed, k.kind));
-    return JSON.stringify([page, picking, asking, filed, s.known, storeKinds(s).map((k) => heldCount(s, k)), s.hook.devices.map((d) => d.where), guesses]);
+    // (The sources' levels and each device's build: what a device will do goes by what its sources give it.)
+    return JSON.stringify([page, picking, asking, filed, s.known, storeKinds(s).map((k) => heldCount(s, k)), s.hook.devices.map((d) => [d.where, d.build]), s.hook.sources, guesses]);
   },
 
   draw(ctx, root, redraw) {
@@ -314,7 +316,9 @@ export const NOTEBOOK: Sheet = {
     else {
       const n = Number(page.slice(7));
       const d = s.hook.devices.find((x) => x.n === n);
-      deviceSpread(s.known, run, n, d?.ends, d?.where === 'broken', left, right);
+      // What a device in one piece will do is told as its sources would feed it now, at each dial.
+      const whole = d && d.where !== 'broken' && d.where !== 'apart';
+      deviceSpread(s.known, run, n, d?.ends, whole ? (dose) => endsAt(d.build, s.hook.pieces, s.hook.sources, dose) : undefined, d?.where === 'broken', left, right);
     }
 
     // Turning: the corners, and the tabs down the fore-edge.

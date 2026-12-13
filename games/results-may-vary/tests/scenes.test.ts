@@ -9,7 +9,10 @@ import { boxOf, feetCell } from '../src/sim/body.ts';
 import { timeOf } from '../src/sim/clock.ts';
 import { isCoreLook } from '../src/content/looks.ts';
 import { harmState } from '../src/sim/harm.ts';
+import { CONDUIT, ENERGIES, mountsOf, type EnergyId } from '../src/content/bench.ts';
 import { closeProblems, flowOf } from '../src/sim/hook/flow.ts';
+import { applyFills, canUse, linesOf, sourcesOn } from '../src/sim/hook/lines.ts';
+import type { Build, Fill } from '../src/sim/hook/types.ts';
 import { pairingKey } from '../src/sim/hook/notebook.ts';
 import { heldPieces } from '../src/sim/hook/pieces.ts';
 import { aimAt, trace } from '../src/sim/hook/ray.ts';
@@ -46,9 +49,19 @@ const HOLDS: Record<string, (r: SceneRun) => void> = {
     const s = r.state;
     expect(s.scientist.at).toBe(fixtureId(s, 'workbench'));
     expect(s.hook.devices).toEqual([]);
-    const b = r.bench!;
-    expect(closeProblems(b, s.hook.pieces)).toEqual([]);
-    const f = flowOf(b, s.hook.pieces);
+    // Laid out as the router arranged it, its source from the stores as it is: empty, so nothing flows until it is
+    // filled at a tool (the benchtop does not yet carry the router's fills). Filled at the right one, it flows.
+    const b = r.bench as Build;
+    expect(closeProblems(b, s.hook.pieces, s.hook.sources)).toEqual(['unstruck']);
+    const src = b.fitted.find((x) => x.source !== undefined);
+    const fills = (energy: EnergyId): Fill[] => (src ? [{ source: src.source!, energy }] : [{ grip: true }]);
+    const ok = ENERGIES.filter((e) => {
+      const x = applyFills(b, s.hook.sources, fills(e));
+      return closeProblems(x.build, s.hook.pieces, x.sources).length === 0;
+    });
+    expect(ok.length).toBeGreaterThan(0);
+    const x = applyFills(b, s.hook.sources, fills(ok[0]!));
+    const f = flowOf(x.build, s.hook.pieces, x.sources);
     expect(f.struck).toHaveLength(1);
     expect(f.makes).toEqual({ rays: 1, emitters: 0 });
     expect(f.ends[0]!.charges[0]!.mods).toHaveLength(1);
@@ -80,6 +93,65 @@ const HOLDS: Record<string, (r: SceneRun) => void> = {
     expect(s.hook.beam!.tick).toBeGreaterThanOrEqual(s.tick - 1);
     expect(s.hook.trials.at(-1)!.shots).toHaveLength(2);
     expect(r.paused).toBe(true);
+  },
+  reopened(r) {
+    const s = r.state;
+    expect(s.scientist.at).toBe(fixtureId(s, 'workbench'));
+    expect(s.hook.bench).toBeNull();
+    const d = s.hook.devices.at(-1)!;
+    expect(r.bench).toEqual({ device: d.n });
+    expect(['hand', 'bench']).toContain(d.where);
+    // Tested, and come back with one source empty and another part drained, each on a line of its own.
+    expect(s.hook.trials.filter((t) => t.device === d.n).length).toBeGreaterThan(0);
+    const xs = sourcesOn(d.build, s.hook.sources).filter((x) => x.source !== null);
+    expect(xs.some((x) => x.level === 0)).toBe(true);
+    expect(xs.some((x) => x.level > 0 && x.level < x.holds)).toBe(true);
+    expect(linesOf(d.build, s.hook.pieces, s.hook.sources).length).toBeGreaterThanOrEqual(2);
+  },
+  copper(r) {
+    const s = r.state;
+    expect(s.scientist.at).toBe(fixtureId(s, 'workbench'));
+    expect(s.hook.devices).toEqual([]);
+    const b = r.bench as Build;
+    expect(b.case).toBe('bulbed');
+    // Closes as laid out, its sources filled at the tools: one core struck on two energies, a barrel on the front.
+    expect(closeProblems(b, s.hook.pieces, s.hook.sources)).toEqual([]);
+    const f = flowOf(b, s.hook.pieces, s.hook.sources);
+    expect(f.struck).toHaveLength(1);
+    expect(f.fed.map((x) => x.energy)).toHaveLength(2);
+    expect(f.wrong).toEqual([]);
+    expect(f.ends.map((e) => [mountsOf(b.case)[e.mount]!.side, e.thing])).toEqual([['E', 'barrel']]);
+    // A copper crossover and a double bend, each carrying both energies, one down each channel.
+    const energies = f.fed.map((x) => x.energy);
+    for (const id of ['crossover', 'double'] as const) {
+      const c = b.laid.find((x) => x.conduit === id)!;
+      expect(CONDUIT[id].copper).toBe(true);
+      const through = f.carrying.filter((x) => x.x === c.x && x.y === c.y).map((x) => x.what);
+      expect(new Set(through)).toEqual(new Set(energies));
+    }
+    // A flipped piece beside its unflipped twin: two pieces of one kind at one turn.
+    const kind = (p: Build['placed'][number]) => s.hook.pieces[p.piece - 1]!.kind;
+    expect(b.placed.some((p) => p.flip && b.placed.some((q) => !q.flip && kind(q) === kind(p) && q.r === p.r))).toBe(true);
+  },
+  odd(r) {
+    const s = r.state;
+    const ds = s.hook.devices;
+    expect(ds.map((d) => d.build.case)).toEqual(['pistol', 'bulbed', 'yoke']);
+    expect(ds.map((d) => d.where)).toEqual(['mount', 'floor', 'hand']);
+    expect(s.hook.chamber.device).toBe(1);
+    for (const d of ds) expect(canUse(d.build, s.hook.pieces, s.hook.sources, 1)).toBe(true);
+  },
+  rack(r) {
+    const s = r.state;
+    const ds = s.hook.devices;
+    expect(ds.map((d) => d.build.case)).toEqual(['ray', 'long', 'bulbed']);
+    expect(ds.map((d) => [d.where, d.peg])).toEqual([
+      ['rack', 1],
+      ['rack', 2],
+      ['rack', 3],
+    ]);
+    expect(s.scientist.hand).toBeNull();
+    expect(s.scientist.at).toBe(fixtureId(s, 'workbench'));
   },
   ready(r) {
     const s = r.state;
@@ -150,7 +222,7 @@ const HOLDS: Record<string, (r: SceneRun) => void> = {
     expect(s.scientist.hand?.kind).toBe('device');
     const d = s.hook.devices.find((x) => x.where === 'hand')!;
     expect(d.dial).toBe(2);
-    expect(d.charges).toBeGreaterThanOrEqual(d.dial);
+    expect(canUse(d.build, s.hook.pieces, s.hook.sources, d.dial)).toBe(true);
     expect(s.hook.hand).toBeNull();
     // F now would fire at a rat in the rack.
     const aim = aimAt(s, undefined)!;
@@ -210,7 +282,7 @@ const HOLDS: Record<string, (r: SceneRun) => void> = {
     expect(boxOf(me.species, me.mass).h).toBe(3);
     expect(me.crawl).toBe(true);
     expect(s.scientist.at).toBe(fixtureId(s, 'workbench'));
-    expect(s.hook.bench?.job).toBe('recharge');
+    expect(s.hook.bench?.job).toBe('fill');
   },
 };
 

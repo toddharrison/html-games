@@ -1,9 +1,12 @@
 // What flows through a case (SPEC 10.1), for any arrangement, and whether it may be closed. Reads no laws (nor does
 // anything it imports): a piece's role is its look's (content/looks.ts), so the bench's screen may show the flow.
 //
-// - A thing screwed on gives its energy in at its mount: into whatever meets the case's wall there.
-// - Conduit carries whatever reaches it, out of every other opening it has.
-// - An inlet of that energy is fed. A core strikes on any one feed it takes, or when a struck core's charge reaches
+// - A source screwed on gives its energy in at its mount, into whatever meets the case's wall there, while it holds
+//   anything: a vial what it holds, a battery pack or the grip's cell galvanic current. An empty one gives nothing.
+// - Conduit carries whatever reaches it, out of every other opening of the same channel: brass has one channel, a
+//   copper crossover or double bend two, kept apart.
+// - An inlet of that energy is fed. At a use (`given`), only an inlet given a volume is fed: the draw says which
+//   (sim/hook/lines.ts `drawOf`). A core strikes on any one feed it takes, or when a struck core's charge reaches
 //   its charge inlet (it is driven).
 // - A struck core's charge leaves by every outlet, through any modifier it meets (in at a charge inlet, out at every
 //   outlet), to every end (a barrel, a dish) it reaches. A charge reaching another core's charge inlet drives it and
@@ -15,16 +18,16 @@
 //   chain, so two cores driving each other give each a driver that is driven by nothing.
 // Ends are in mount order; the charges at an end in the order their cores were placed.
 
-import { BENCH, CASES, CONDUIT, CONDUIT_IDS, ENERGIES, FORMS, mountsOf, OUTSIDE, OUTSIDE_IDS, type EnergyId, type FittingType, type Side } from '../../content/bench.ts';
+import { BENCH, CONDUIT, CONDUIT_IDS, ENERGIES, FORMS, inCase, mountsOf, OUTSIDE, OUTSIDE_IDS, type EnergyId, type FittingType, type Side } from '../../content/bench.ts';
 import { isCoreLook } from '../../content/looks.ts';
-import { conduitFittings, OPP, STEP, turnedCells, turnedFittings } from './pieces.ts';
-import type { Build, Charge, End, Feed, Fitting, Piece } from './types.ts';
+import { conduitChannels, fittedSource, OPP, STEP, turnedCells, turnedFittings } from './pieces.ts';
+import type { Build, Charge, End, Feed, Fitting, Piece, Source } from './types.ts';
 
 export interface Flow {
   /** Core piece ids that strike, in the order placed. */
   struck: number[];
-  /** Inlets fed, by core piece (in the order placed) and energy (in the energies' order). */
-  fed: { piece: number; energy: EnergyId; n: number }[];
+  /** Inlets fed, by core piece (in the order placed) and energy (in the energies' order), with the volume each is given. */
+  fed: { piece: number; energy: EnergyId; n: number; volumes: number[] }[];
   /** Every fitting and conduit opening the flow runs through, and what runs there: for drawing it. */
   carrying: { x: number; y: number; side: Side; what: FittingType; dir: 'in' | 'out' }[];
   /** Meetings of the wrong types, which pass nothing. */
@@ -39,7 +42,7 @@ export type Problem = 'empty' | 'outside' | 'overlap' | 'badMount' | 'tooMany' |
 /** A cell's side as a key. */
 export const key = (x: number, y: number, side: Side) => `${x},${y},${side}`;
 
-/** What sits at a cell's side: a piece's fitting (in case cells), or a length of conduit's opening. */
+/** What sits at a cell's side: a piece's fitting (in case cells), or a length of conduit's opening and the others of its channel. */
 type At = { piece: Piece; f: Fitting } | { conduit: true; opens: Side[] };
 
 /** A placed piece found among `pieces`, its fittings turned and moved into the case. */
@@ -48,33 +51,39 @@ interface InCase {
   fits: Fitting[];
 }
 
-function inCase(build: Build, pieces: readonly Piece[]): InCase[] {
+function placedIn(build: Build, pieces: readonly Piece[]): InCase[] {
   const out: InCase[] = [];
   for (const p of build.placed) {
     const piece = pieces.find((x) => x.id === p.piece);
-    if (piece) out.push({ piece, fits: turnedFittings(piece, p.r).map((f) => ({ ...f, x: f.x + p.x, y: f.y + p.y })) });
+    if (piece) out.push({ piece, fits: turnedFittings(piece, p.r, p.flip === true).map((f) => ({ ...f, x: f.x + p.x, y: f.y + p.y })) });
   }
   return out;
 }
 
-/** The flow through an arrangement (see the header). */
-export function flowOf(build: Build, pieces: readonly Piece[]): Flow {
-  const { w, h } = CASES[build.case];
-  const mounts = mountsOf(build.case);
-  const placed = inCase(build, pieces);
+/** What sits at each cell side of an arrangement: the placed pieces' fittings and the conduit's openings, by `key`. */
+export function sidesOf(build: Build, pieces: readonly Piece[]): Record<string, At> {
   const at: Record<string, At> = {};
-  for (const p of placed) for (const f of p.fits) at[key(f.x, f.y, f.side)] = { piece: p.piece, f };
-  for (const c of build.laid) {
-    const opens = conduitFittings(c.conduit, c.r);
-    for (const side of opens) at[key(c.x, c.y, side)] = { conduit: true, opens };
-  }
+  for (const p of placedIn(build, pieces)) for (const f of p.fits) at[key(f.x, f.y, f.side)] = { piece: p.piece, f };
+  for (const c of build.laid) for (const opens of conduitChannels(c.conduit, c.r, c.flip === true)) for (const side of opens) at[key(c.x, c.y, side)] = { conduit: true, opens };
+  return at;
+}
+
+/**
+ * The flow through an arrangement (see the header). `sources`: every source, looked up by a fitted vial's or pack's
+ * id. `given`: at a use, the volume each inlet is given, by its `key` in the case (sim/hook/lines.ts `drawOf`); an
+ * inlet given 0 or not named is not fed. Untold, every inlet an energy reaches is fed at volume 1.
+ */
+export function flowOf(build: Build, pieces: readonly Piece[], sources: readonly Source[], given?: Readonly<Record<string, number>>): Flow {
+  const mounts = mountsOf(build.case);
+  const placed = placedIn(build, pieces);
+  const at = sidesOf(build, pieces);
   /** What is screwed on at the mount a cell's side sits against, or null. */
   const thingAt = (x: number, y: number, side: Side) => {
     const i = mounts.findIndex((m) => m.x === x && m.y === y && m.side === side);
     const f = i < 0 ? undefined : build.fitted.find((t) => t.mount === i);
     return f ? { mount: i, thing: f.thing } : null;
   };
-  const outside = (x: number, y: number) => x < 0 || y < 0 || x >= w || y >= h;
+  const outside = (x: number, y: number) => !inCase(build.case, x, y);
 
   const carrying: Flow['carrying'] = [];
   const wrong: Flow['wrong'] = [];
@@ -90,7 +99,9 @@ export function flowOf(build: Build, pieces: readonly Piece[]): Flow {
   for (let i = 0; i < mounts.length; i++) {
     const m = mounts[i]!;
     const t = build.fitted.find((x) => x.mount === i);
-    const energy = t ? OUTSIDE[t.thing].gives : null;
+    // A source gives what it holds while it holds any; an empty one gives nothing.
+    const src = t ? fittedSource(t, sources) : null;
+    const energy = src && src.level > 0 ? src.energy : null;
     if (!energy) continue;
     const seen: Record<string, true> = {};
     const enter = (x: number, y: number, side: Side): void => {
@@ -102,6 +113,7 @@ export function flowOf(build: Build, pieces: readonly Piece[]): Flow {
         carry(x, y, side, energy, 'in');
         for (const o of a.opens) if (o !== side) leave(x, y, o);
       } else if (a.f.dir === 'in' && a.f.type === energy) {
+        if (given && !((given[k] ?? 0) > 0)) return;
         carry(x, y, side, energy, 'in');
         const mine = (fedAt[a.piece.id] ??= {});
         const keys = (mine[energy] ??= []);
@@ -147,7 +159,7 @@ export function flowOf(build: Build, pieces: readonly Piece[]): Flow {
       if (!thing) return;
       if (OUTSIDE[thing.thing].end) {
         if (!r.ends.some((e) => e.mount === thing.mount)) r.ends.push({ mount: thing.mount, mods });
-      } else if (OUTSIDE[thing.thing].gives) r.wrong.push({ x, y, side });
+      } else if (OUTSIDE[thing.thing].gives || OUTSIDE[thing.thing].source) r.wrong.push({ x, y, side });
     };
     const enter = (x: number, y: number, side: Side, mods: string[]): void => {
       const k = key(x, y, side);
@@ -195,7 +207,11 @@ export function flowOf(build: Build, pieces: readonly Piece[]): Flow {
     for (const x of reach[id]!.wrong) wrongAt(x.x, x.y, x.side);
   }
 
-  const feedsOf = (id: number): Feed[] => ENERGIES.flatMap((energy) => (fedAt[id]?.[energy] ? [{ energy, n: fedAt[id][energy].length }] : []));
+  const feedsOf = (id: number): Feed[] =>
+    ENERGIES.flatMap((energy) => {
+      const keys = fedAt[id]?.[energy];
+      return keys ? [{ energy, n: keys.length, volumes: keys.map((k) => (given ? given[k]! : 1)) }] : [];
+    });
   /** What drives a core: the first struck core (in the order placed) whose charge reaches its charge inlet and isn't already in its chain. */
   const driverOf = (id: number, chain: number[]): Charge | null => {
     for (const q of cores) {
@@ -222,7 +238,7 @@ export function flowOf(build: Build, pieces: readonly Piece[]): Flow {
 
   return {
     struck: struckInOrder,
-    fed: cores.flatMap((c) => feedsOf(c.piece.id).map((f) => ({ piece: c.piece.id, energy: f.energy, n: f.n }))),
+    fed: cores.flatMap((c) => feedsOf(c.piece.id).map((f) => ({ piece: c.piece.id, ...f }))),
     carrying,
     wrong,
     ends,
@@ -230,10 +246,12 @@ export function flowOf(build: Build, pieces: readonly Piece[]): Flow {
   };
 }
 
-/** Why the case can't be closed, each problem once, in `Problem`'s order; none if it can. */
-export function closeProblems(build: Build, pieces: readonly Piece[]): Problem[] {
+/**
+ * Why the case can't be closed, each problem once, in `Problem`'s order; none if it can. Read with the sources as they
+ * are (an empty one feeds nothing: a case closes with it only if it closes without it).
+ */
+export function closeProblems(build: Build, pieces: readonly Piece[], sources: readonly Source[]): Problem[] {
   const out: Problem[] = [];
-  const { w, h } = CASES[build.case];
   const mounts = mountsOf(build.case);
   const placed = build.placed.flatMap((p) => {
     const piece = pieces.find((x) => x.id === p.piece);
@@ -241,8 +259,8 @@ export function closeProblems(build: Build, pieces: readonly Piece[]): Problem[]
   });
   if (!placed.length) out.push('empty');
 
-  const cells = [...placed.flatMap(({ p, piece }) => turnedCells(piece.shape, p.r).map(([x, y]) => [x + p.x, y + p.y])), ...build.laid.map((c) => [c.x, c.y])];
-  if (cells.some(([x, y]) => x! < 0 || y! < 0 || x! >= w || y! >= h)) out.push('outside');
+  const cells = [...placed.flatMap(({ p, piece }) => turnedCells(piece.shape, p.r, p.flip === true).map(([x, y]) => [x + p.x, y + p.y])), ...build.laid.map((c) => [c.x, c.y])];
+  if (cells.some(([x, y]) => !inCase(build.case, x!, y!))) out.push('outside');
   if (cells.some(([x, y], i) => cells.findIndex(([a, b]) => a === x && b === y) !== i)) out.push('overlap');
 
   if (build.fitted.some((f, i) => !mounts[f.mount] || !(OUTSIDE[f.thing].walls as readonly Side[]).includes(mounts[f.mount]!.side) || build.fitted.findIndex((g) => g.mount === f.mount) !== i)) out.push('badMount');
@@ -254,7 +272,7 @@ export function closeProblems(build: Build, pieces: readonly Piece[]): Problem[]
   if (cores > BENCH.maxCores) out.push('tooManyCores');
   if (placed.length && !cores) out.push('noCore');
   if (cores) {
-    const flow = flowOf(build, pieces);
+    const flow = flowOf(build, pieces, sources);
     if (!flow.struck.length) out.push('unstruck');
     else if (!flow.ends.length) out.push('noEnd');
   }

@@ -144,12 +144,13 @@ try {
   await b.key('Space');
   await sleep(800);
   await b.key('Backquote');
-  const kinds = await b.evaluate(`[...document.querySelectorAll('[data-dev-panel] [data-dev="kind"] option')].map((o) => o.value)`);
-  await choose('kind', kinds.at(-1));
+  // The last kind of piece offered (the glass vials and battery packs come after the kinds).
+  const kind = (await b.evaluate(`[...document.querySelectorAll('[data-dev-panel] [data-dev="kind"] option')].map((o) => o.value)`)).filter((k) => k !== 'vial' && k !== 'pack').at(-1);
+  await choose('kind', kind);
   await panel('add');
   await panel('reveal');
-  log(`cheats: two of ${kinds.at(-1)} into the cabinet, the laws revealed: "${await text('[data-dev-panel] [data-dev="status"]')}", ${await text('[data-dev-panel] [data-dev="touched"]')}`);
-  expect(await state(`s.hook.pieces.some((p) => p.kind === ${js(kinds.at(-1))} && p.device === null && !p.ruined)`), 'the kind is in the cabinet');
+  log(`cheats: two of ${kind} into the cabinet, the laws revealed: "${await text('[data-dev-panel] [data-dev="status"]')}", ${await text('[data-dev-panel] [data-dev="touched"]')}`);
+  expect(await state(`s.hook.pieces.some((p) => p.kind === ${js(kind)} && p.device === null && !p.ruined)`), 'the kind is in the cabinet');
   await frames(10);
   writeFileSync(resolve(outDir, 'panel.png'), await b.screenshot());
   log(`shot ${resolve(outDir, 'panel.png')}`);

@@ -1,11 +1,12 @@
 // Pieces (SPEC 10.1): each component in the stores is a piece with its own size and fittings, rolled on the
-// `pieces` stream as it enters and never changed; the starting stock; a piece turned in a case.
+// `pieces` stream as it enters and never changed; the starting stock; a piece turned and flipped in a case.
 
 import { cloneRng } from '@html-games/core';
 import { describe, expect, it } from 'vitest';
-import { SHAPE_IDS, SHAPES, type Side } from '../src/content/bench.ts';
+import { CONDUIT_IDS, SHAPE_IDS, SHAPES, type Side, type Turn } from '../src/content/bench.ts';
 import { isCoreLook } from '../src/content/looks.ts';
-import { heldCount, heldPieces, storeKinds, turnedCells, turnedFittings } from '../src/sim/hook/pieces.ts';
+import { conduitChannels, conduitFittings, flipped, heldCount, heldPieces, storeKinds, turnedCells, turnedFittings } from '../src/sim/hook/pieces.ts';
+import type { Fitting, Piece } from '../src/sim/hook/types.ts';
 import { givePiece } from '../src/sim/hook/stores.ts';
 import { feedOf } from '../src/sim/laws.ts';
 import { STREAMS } from '../src/sim/rng.ts';
@@ -109,5 +110,67 @@ describe('pieces (SPEC 10.1)', () => {
     ]);
     expect(turnedFittings({ ...p, shape: 'bar2', fittings: [{ x: 1, y: 0, side: 'E', type: 'charge', dir: 'out' }] }, 1)).toEqual([{ x: 0, y: 1, side: 'S', type: 'charge', dir: 'out' }]);
     expect(turnedFittings({ ...p, shape: 'bar3', fittings: [{ x: 2, y: 0, side: 'N', type: 'charge', dir: 'in' }] }, 2)).toEqual([{ x: 0, y: 0, side: 'S', type: 'charge', dir: 'in' }]);
+  });
+
+  /** A piece's cells and fittings as placed, as sorted text, after `see` maps each (x, y, side) within a box w by h. */
+  const placedAs = (p: Piece, r: Turn, flip: boolean, see: (x: number, y: number, side: Side, w: number, h: number) => [number, number, Side] = (x, y, side) => [x, y, side]) => {
+    const cells = turnedCells(p.shape, r, flip);
+    const w = Math.max(...cells.map((c) => c[0])) + 1;
+    const h = Math.max(...cells.map((c) => c[1])) + 1;
+    const at = (x: number, y: number, side: Side) => see(x, y, side, w, h).join();
+    return {
+      cells: cells.map(([x, y]) => at(x, y, 'N').slice(0, -2)).sort(),
+      fits: turnedFittings(p, r, flip).map((f: Fitting) => `${at(f.x, f.y, f.side)}:${f.type}:${f.dir}`).sort(),
+    };
+  };
+  const H: Record<Side, Side> = { N: 'N', E: 'W', S: 'S', W: 'E' };
+  const V: Record<Side, Side> = { N: 'S', E: 'E', S: 'N', W: 'W' };
+
+  it('flipped, a piece is mirrored left to right and then turned: F mirrors what is placed as seen, V top to bottom', () => {
+    for (const p of testState('p4').hook.pieces) {
+      for (const r of [0, 1, 2, 3] as const) {
+        for (const flip of [false, true]) {
+          const f = flipped(r, flip, 'h');
+          const v = flipped(r, flip, 'v');
+          expect(placedAs(p, f.r, f.flip), `${p.id} F`).toEqual(placedAs(p, r, flip, (x, y, side, w) => [w - 1 - x, y, H[side]]));
+          expect(placedAs(p, v.r, v.flip), `${p.id} V`).toEqual(placedAs(p, r, flip, (x, y, side, _w, h) => [x, h - 1 - y, V[side]]));
+          // Every fitting still on a free side of its placed cells.
+          const cells = turnedCells(p.shape, r, flip);
+          for (const x of turnedFittings(p, r, flip)) {
+            expect(cells.some(([a, b]) => a === x.x && b === x.y)).toBe(true);
+            expect(cells.some(([a, b]) => a === x.x + STEP[x.side][0] && b === x.y + STEP[x.side][1])).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('F then F is as it was; F then V is a half turn; the piece itself never changes', () => {
+    const p = testState('p4').hook.pieces[0]!;
+    const before = structuredClone(p);
+    for (const r of [0, 1, 2, 3] as const) {
+      for (const flip of [false, true]) {
+        const f = flipped(r, flip, 'h');
+        expect(flipped(f.r, f.flip, 'h')).toEqual({ r, flip });
+        const v = flipped(f.r, f.flip, 'v');
+        expect(v).toEqual({ r: (r + 2) % 4, flip });
+        expect(placedAs(p, v.r, v.flip)).toEqual(placedAs(p, r, flip, (x, y, side, w, h) => [w - 1 - x, h - 1 - y, H[V[side]]]));
+      }
+    }
+    expect(turnedFittings(p, 1, true)).not.toEqual(turnedFittings(p, 1));
+    expect(p).toEqual(before);
+  });
+
+  it('conduit flipped opens on the mirrored sides; a channel stays a channel', () => {
+    expect(conduitFittings('elbow', 0, true)).toEqual(['E', 'S']);
+    expect(conduitChannels('double', 0)).toEqual([
+      ['W', 'S'],
+      ['N', 'E'],
+    ]);
+    expect(conduitChannels('double', 0, true)).toEqual([
+      ['E', 'S'],
+      ['N', 'W'],
+    ]);
+    for (const c of CONDUIT_IDS) for (const r of [0, 1, 2, 3] as const) for (const flip of [false, true]) expect(conduitChannels(c, r, flip).flat().sort()).toEqual([...conduitFittings(c, r, flip)].sort());
   });
 });

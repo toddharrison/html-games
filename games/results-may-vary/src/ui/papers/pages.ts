@@ -13,7 +13,8 @@ import type { SpeciesId } from '../../content/species.ts';
 import { say } from '../../content/text/index.ts';
 import { timeOf } from '../../sim/clock.ts';
 import { rawSteps } from '../../sim/hook/effect.ts';
-import { feedKey, inkedAs, keyOf, pageOf, pairingKey, sayLine, sayPhrase } from '../../sim/hook/notebook.ts';
+import { added } from '../../sim/hook/lines.ts';
+import { endParts, inkedAs, keyOf, pageOf, pairingKey, sayLine, sayPhrase } from '../../sim/hook/notebook.ts';
 import type { Charge, End, KindPage, Known } from '../../sim/hook/types.ts';
 import type { GameState } from '../../sim/state.ts';
 
@@ -170,7 +171,11 @@ export function kindView(known: Known, held: number, kind: string, guess: string
 
 // --- What a build will do ----------------------------------------------------------------------------------------
 
-/** What every inked page in an end's charge says it will do (SPEC 10.7, from the notebook alone). */
+/**
+ * What every inked page in an end's charge says it will do (SPEC 10.7, from the notebook alone). What a fed inlet
+ * raises goes by the volume it is given, and the volume by the dial, so the steps, the hold, and the reach are each
+ * given at dose 1, 2, and 3.
+ */
 interface Will {
   principle: PrincipleId;
   /** The end's form: a barrel's ray or a dish's emitter. */
@@ -178,29 +183,37 @@ interface Will {
   /** Steps at dose 1, 2, and 3, before the subject's size or wits take any off, and before spread. */
   steps: number[];
   lasting: boolean;
-  /** A passing effect: how long it holds a step, in ticks; null when lasting. */
-  holds: number | null;
-  /** How far it reaches, in cells: a ray's line, or an emitter's field counted along rows and columns. */
-  reach: number;
+  /** A passing effect: how long it holds a step at dose 1, 2, and 3, in ticks; null when lasting. */
+  holds: number[] | null;
+  /** How far it reaches at dose 1, 2, and 3, in cells: a ray's line, or an emitter's field counted along rows and columns. */
+  reach: number[];
   delays: number;
   kin: boolean;
 }
 
+/** The inlets fed in an end's charge, by feed page, each with the volume it is given. */
+type Fed = readonly { key: string; volumes: readonly number[] }[];
+
 /**
  * What a principle does from an end of this form, through these inked modifier kinds (repeats counted) and with these
- * inlets fed (each inked feed page's quality, once an inlet): SPEC 10.7 in its order. A feed that makes it last is
- * counted as a fix is, so fix, a lasting feed, and fade weigh against each other one for one.
+ * inlets fed at dose 1, 2, and 3 (each inked feed page's quality, once an inlet, by its volume): SPEC 10.7 in its
+ * order. A feed that makes it last is counted as a fix is, at any volume, so fix, a lasting feed, and fade weigh
+ * against each other one for one.
  */
-function willOf(known: Known, principle: PrincipleId, form: Will['form'], mods: readonly string[], fed: readonly { key: string; n: number }[]): Will {
+function willOf(known: Known, principle: PrincipleId, form: Will['form'], mods: readonly string[], fed: readonly Fed[]): Will {
   const as = mods.map((k) => inkedAs(known, k) as ModifierId);
   const count = (m: ModifierId) => as.filter((x) => x === m).length;
-  const raised = (q: QualityId) => fed.reduce((n, f) => n + (inkedAs(known, f.key) === q ? f.n : 0), 0);
-  const steps = [1, 2, 3].map((dose) => clamp(rawSteps(dose + FORMS[form].steps + FEED.amountSteps * raised('amount'), count('amplify'), count('damp')), 0, HOOK.maxSteps));
-  const fixes = count('fix') + raised('lasts');
+  const doses = [1, 2, 3];
+  /** The volumes of the inlets raising this at a dose. */
+  const raised = (dose: number, q: QualityId) => fed[dose - 1]!.flatMap((f) => (inkedAs(known, f.key) === q ? f.volumes : []));
+  const steps = doses.map((dose) => clamp(rawSteps(dose + FORMS[form].steps + added(FEED.amountSteps, raised(dose, 'amount')), count('amplify'), count('damp')), 0, HOOK.maxSteps));
+  const fixes = count('fix') + raised(1, 'lasts').length;
   const def = PRINCIPLES[principle];
   const lasting = fixes > count('fade') ? true : fixes < count('fade') ? false : def.lasting;
-  const holds = lasting ? null : (def.lasting ? HOOK.fadeStepTicks : def.stepTicks) + FEED.holdTicks * Math.min(raised('holds'), FEED.holdMost);
-  const reach = FORMS[form].reach + raised('reach') * (form === 'ray' ? FEED.rayReach : FEED.emitterReach);
+  const step = def.lasting ? HOOK.fadeStepTicks : def.stepTicks;
+  const hours = (dose: number) => Math.min(raised(dose, 'holds').reduce((a, v) => a + v, 0), FEED.holdMost);
+  const holds = lasting ? null : doses.map((dose) => step + FEED.holdTicks * hours(dose));
+  const reach = doses.map((dose) => FORMS[form].reach + added(form === 'ray' ? FEED.rayReach : FEED.emitterReach, raised(dose, 'reach')));
   return { principle, form, steps, lasting, holds, reach, delays: count('delay'), kin: count('kin') > 0 };
 }
 
@@ -211,24 +224,29 @@ const uninked = (known: Known, keys: readonly string[]) => keys.filter((k, i) =>
  * What the notebook can predict of each end of an arrangement or a device: `unknown`, the page keys its charge
  * carries not yet inked (its cores, the pairing it is, its modifiers, its feeds: every core in the charge counts);
  * and, only if there are none, what it will do: the core's principle, or the pairing's.
+ *
+ * `endsAt(dose)`, when told, gives the ends as the sources would feed them at that dial (sim/hook/lines.ts `endsAt`):
+ * the prediction is then of those, each fed inlet by the volume it is given at each dose, and an end nothing feeds is
+ * left out (an inlet is given something at every dial or at none, so the ends are the same at each). Untold, it is of
+ * `ends` as they stand, each inlet at the volume written on it (a device's own `ends` and an arrangement's flow: 1).
  */
-export function predictEnds(known: Known, ends: readonly End[]): { mount: number; thing: End['thing']; unknown: string[]; will: Will | null }[] {
-  return ends.map((e) => {
+export function predictEnds(known: Known, ends: readonly End[], endsAt?: (dose: number) => readonly End[]): { mount: number; thing: End['thing']; unknown: string[]; will: Will | null }[] {
+  const byDose = [1, 2, 3].map((dose) => endsAt?.(dose) ?? ends);
+  return byDose[0]!.map((e) => {
     const keys: string[] = [];
     const mods: string[] = [];
-    const fed: { key: string; n: number }[] = [];
     const walk = (c: Charge): void => {
       if (c.by) walk(c.by);
       keys.push(c.kind);
       if (c.by) keys.push(pairingKey('drive', c.by.kind, c.kind));
       mods.push(...c.mods);
-      for (const f of c.feeds) fed.push({ key: feedKey(c.kind, f.energy), n: f.n });
     };
     for (const c of e.charges) walk(c);
     const first = e.charges[0]!;
     const pairing = e.charges.length > 1 ? pairingKey('join', first.kind, e.charges[1]!.kind) : first.by ? pairingKey('drive', first.by.kind, first.kind) : null;
     if (e.charges.length > 1) keys.push(pairing!);
-    keys.push(...mods, ...fed.map((f) => f.key));
+    const fed = byDose.map((at): Fed => endParts(at.find((x) => x.mount === e.mount) ?? e).feeds);
+    keys.push(...mods, ...fed[0]!.map((f) => f.key));
     const unknown = uninked(known, keys);
     const form = e.thing === 'dish' ? 'emitter' : 'ray';
     const will = unknown.length ? null : willOf(known, inkedAs(known, pairing ?? first.kind) as PrincipleId, form, mods, fed);
@@ -236,12 +254,16 @@ export function predictEnds(known: Known, ends: readonly End[]): { mount: number
   });
 }
 
-/** A prediction in words, one sentence a line. */
+/** A prediction in words, one sentence a line: what goes by the dial is said once where it is the same at every dose, else dose by dose. */
 export function willLines(w: Will): string[] {
   const out = [say('papers.will.principle', { word: say(`hook.principle.${w.principle}`) }), say(`hook.principle.${w.principle}.effect`)];
   out.push(say('papers.will.steps', { a: w.steps[0]!, b: w.steps[1]!, c: w.steps[2]! }));
-  out.push(w.holds === null ? say('papers.will.lasting') : say('papers.will.passing', { time: span(w.holds) }));
-  out.push(say(`papers.will.${w.form}`, { n: w.reach }));
+  const same = (v: readonly number[]) => v.every((x) => x === v[0]);
+  if (w.holds === null) out.push(say('papers.will.lasting'));
+  else if (same(w.holds)) out.push(say('papers.will.passing', { time: span(w.holds[0]!) }));
+  else out.push(say('papers.will.passingBy', { a: span(w.holds[0]!), b: span(w.holds[1]!), c: span(w.holds[2]!) }));
+  if (same(w.reach)) out.push(say(`papers.will.${w.form}`, { n: w.reach[0]! }));
+  else out.push(say(`papers.will.${w.form}By`, { a: w.reach[0]!, b: w.reach[1]!, c: w.reach[2]! }));
   if (w.delays > 0) out.push(say('papers.will.delay', { n: w.delays }));
   if (w.kin) out.push(say('papers.will.kin'));
   return out;
@@ -272,8 +294,11 @@ export function lineSeed(run: string, device: number, line: number): string {
   return `${run}/device-${device}/line-${line}`;
 }
 
-/** A device's page. `ends` are the device's own (`Device.ends`), for what it will do once every line is legible. */
-export function deviceView(known: Known, run: string, n: number, ends: readonly End[] = []): DeviceView | null {
+/**
+ * A device's page. `ends` are the device's own (`Device.ends`), for what it will do once every line is legible;
+ * `endsAt`, when told, the ends as its sources would feed them at each dial (as `predictEnds` takes it).
+ */
+export function deviceView(known: Known, run: string, n: number, ends: readonly End[] = [], endsAt?: (dose: number) => readonly End[]): DeviceView | null {
   const d = known.devices.find((x) => x.n === n);
   if (!d) return null;
   const roles = d.parts.map((key) => pageOf(known, key)?.role ?? 'core');
@@ -289,9 +314,9 @@ export function deviceView(known: Known, run: string, n: number, ends: readonly 
   const trials = known.lines.filter((l) => l.trial !== null && d.trials.includes(l.trial)).map((l) => `${when(l.tick)} ${sayLine(l)}`);
   let barrel = 0;
   const said = lines.every((l) => l.legible)
-    ? predictEnds(known, ends).flatMap((p) => {
+    ? predictEnds(known, ends, endsAt).flatMap((p, _i, all) => {
         const end = p.thing === 'dish' ? say('papers.book.fromDish') : say('papers.book.fromBarrel', { n: ++barrel });
-        return p.will ? [{ end: ends.length > 1 ? end : null, will: p.will }] : [];
+        return p.will ? [{ end: all.length > 1 ? end : null, will: p.will }] : [];
       })
     : [];
   return {

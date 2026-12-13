@@ -51,12 +51,13 @@ export function keyOf(key: string): PageKey {
  * What an end's charge is made of, as the notebook's pages (SPEC 10.7): the page of its principle (its core's kind;
  * its pairing's if the core is driven; the join's if two charges meet there, whatever drives them), every modifier
  * kind on the way of every charge in it (a driving charge's too; repeats kept: two of a kind add up), and the inlets
- * fed on every core in it, by feed page (each core piece counted once).
+ * fed on every core in it, by feed page (each core piece counted once), with the volume each is given. An inlet given
+ * nothing at a use is in no end's charge, so its feed is no part of what acted.
  */
 interface EndParts {
   principle: string;
   mods: string[];
-  feeds: { key: string; kind: string; energy: EnergyId; n: number }[];
+  feeds: { key: string; kind: string; energy: EnergyId; n: number; volumes: number[] }[];
 }
 
 export function endParts(end: End): EndParts {
@@ -71,8 +72,10 @@ export function endParts(end: End): EndParts {
     for (const f of c.feeds) {
       const key = feedKey(c.kind, f.energy);
       const had = feeds.find((x) => x.key === key);
-      if (had) had.n += f.n;
-      else feeds.push({ key, kind: c.kind, energy: f.energy, n: f.n });
+      if (had) {
+        had.n += f.n;
+        had.volumes.push(...f.volumes);
+      } else feeds.push({ key, kind: c.kind, energy: f.energy, n: f.n, volumes: [...f.volumes] });
     }
   };
   for (const c of end.charges) walk(c);

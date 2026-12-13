@@ -5,6 +5,7 @@
 
 import { cloneRng, makeRng } from '@html-games/core';
 import { describe, expect, it } from 'vitest';
+import { OUTSIDE } from '../src/content/bench.ts';
 import { HOOK } from '../src/content/hook.ts';
 import type { PrincipleId } from '../src/content/principles.ts';
 import { applyCommand, type Command } from '../src/sim/commands.ts';
@@ -50,12 +51,15 @@ function spreadNext(s: GameState, want = 0): void {
 /** Device n of this core (and modifiers) in the scientist's hand, its flaw never showing. */
 function holding(s: GameState, coreKind: string, mods: string[] = []): number {
   const n = s.hook.devices.length + 1;
-  madeDevice(s, { n, core: coreKind, mods, charges: HOOK.charges, where: 'hand', at: null, dial: 1 })
+  madeDevice(s, { n, core: coreKind, mods, where: 'hand', at: null, dial: 1 })
   s.known.devices.push({ n, parts: [coreKind, ...mods], trials: [], flaws: [] });
   s.laws.flaws.push({ device: n, flaw: 'misfire', odds: 1_000_000_000 });
   s.scientist.hand = { kind: 'device', n };
   return n;
 }
+
+/** The battery pack feeding Device n (`rayBuild`'s one source). */
+const packOf = (s: GameState, n: number) => s.hook.sources[s.hook.devices.find((d) => d.n === n)!.build.fitted.find((f) => f.thing === 'pack')!.source! - 1]!;
 
 /** The scientist standing with feet in cell (x, row), facing `facing`. */
 function stand(s: GameState, x: number, facing: -1 | 1 = 1, row = LOWER): void {
@@ -162,7 +166,7 @@ describe('a device lying on the floor (SPEC 7.4)', () => {
 });
 
 describe('firing from the hand (SPEC 7.4, 10.6)', () => {
-  it('at the nearest body in front on the floor: a rat, by eye; the charges spent at the dial, the beam kept, the sound made', () => {
+  it('at the nearest body in front on the floor: a rat, by eye; the dial drawn from the pack, the beam kept, the sound made', () => {
     const s = testState();
     deal(s, ['growth']);
     stand(s, 5);
@@ -172,7 +176,7 @@ describe('firing from the hand (SPEC 7.4, 10.6)', () => {
     expect(fire(s)).toBe('Trial 1. Rat 1. Device 1, dose 1, from the hand. It grew larger.');
     expect(s.bodies[IDS.rats[0]!]!.mass).toBe(450);
     expect(s.bodies[IDS.rats[1]!]!.mass).toBe(300);
-    expect(s.hook.devices[0]!.charges).toBe(HOOK.charges - 1);
+    expect(packOf(s, n).level).toBe(OUTSIDE.pack.holds - 1);
     expect(s.hook.trials[0]).toMatchObject({ from: 'hand', subject: IDS.rats[0], species: 'rat', dose: 1, device: n });
     expect(s.hook.beam).toEqual({ device: n, from: { x: 5, y: LOWER - 1 }, to: { x: 8, y: LOWER }, tick: s.tick - 1 });
     expect(s.noises).toContainEqual({ kind: 'fire', x: 5500, y: LOWER * 1000, device: n, dose: 1 });
@@ -289,15 +293,15 @@ describe('firing from the hand (SPEC 7.4, 10.6)', () => {
     }
   });
 
-  it('is refused with nothing in hand, short of charges, asleep, down, without hands, or once the run has ended', () => {
+  it('is refused with nothing in hand, with its pack empty, asleep, down, without hands, or once the run has ended', () => {
     const s = testState();
     deal(s, ['growth']);
     stand(s, 5);
     refused(s, { c: 'fire' });
-    holding(s, core(s, 'growth'));
-    s.hook.devices[0]!.charges = 0;
+    const n = holding(s, core(s, 'growth'));
+    packOf(s, n).level = 0;
     refused(s, { c: 'fire' });
-    s.hook.devices[0]!.charges = 6;
+    packOf(s, n).level = 1;
     s.clock.asleep = true;
     refused(s, { c: 'fire' });
     s.clock.asleep = false;

@@ -10,13 +10,13 @@
 // a cell (a rat), into the pen if the feet are in it, else onto the floor, loose. At the console a body in hand is
 // loaded as the subject (`load`, sim/hook/chamber.ts).
 //
-// Firing (SPEC 10.6, 11.6): the device in hand, if it has a barrel, at its dial's dose, with the charges for it, at
-// the aim (sim/hook/ray.ts `aimAt`), traced again as it fires: every barrel along the aimed line, and a dish, if it
-// has one, once round the holder. Every use from the hand is a trial (sim/hook/trial.ts). A device with a dish and
-// no barrel is an emitter and is not fired: it is switched (sim/hook/emitter.ts).
+// Firing (SPEC 10.6, 11.6): the device in hand, if its sources feed a barrel at its dial's dose (sim/hook/trial.ts
+// `firingEnds`), at the aim (sim/hook/ray.ts `aimAt`), traced again as it fires: every barrel fed along the aimed
+// line, and a dish, if it has one fed, once round the holder. Every use from the hand is a trial (sim/hook/trial.ts).
+// A device with a dish and no barrel is an emitter and is not fired: it is switched (sim/hook/emitter.ts).
 //
-// The switch (SPEC 7.4): a device with a dish, in hand or lying on the floor in reach, on or off. On needs the charges
-// for its dial, and pulses at once.
+// The switch (SPEC 7.4): a device with a dish, in hand or lying on the floor in reach, on or off. On needs its
+// sources to feed the dish at its dial, and pulses at once.
 //
 // The commands: `take` ({ device } or { body } as a click on it, or neither: what is at the feet, as G), `drop` (G,
 // with something in hand), `exchange` ({ device }: the one in hand for one lying in reach), `dial` ({ n }, or
@@ -32,10 +32,10 @@ import { deviceInHand } from '../scientist.ts';
 import type { GameState } from '../state.ts';
 import { isSolid, roomAt } from '../world.ts';
 import { deviceOf } from './bench.ts';
-import { hasBarrel, hasDish, throwSwitch } from './emitter.ts';
+import { canPulse, hasDish, throwSwitch } from './emitter.ts';
 import { bodyInHand, canAct, carry, driven, setDown } from './held.ts';
 import { aimAt, handCell } from './ray.ts';
-import { useDevice } from './trial.ts';
+import { firingEnds, useDevice } from './trial.ts';
 import type { Aim, Device, HandJob, HandWork } from './types.ts';
 
 /** Standing on a floor: not on a ladder's rungs off it, not falling. */
@@ -70,14 +70,19 @@ function takeable(s: GameState, b: Body): boolean {
 
 /**
  * The device a switch reaches: the one named, or with none the one in hand if it has a dish, else the first lying in
- * reach that has. It must have a dish, be in hand or lying on the floor in reach, and, to go on, hold the charges for
+ * reach that has. It must have a dish, be in hand or lying on the floor in reach, and, to go on, be fed to pulse at
  * its dial. Null if none does.
  */
 function switched(s: GameState, n: number | undefined): Device | null {
   const held = deviceOf(s, deviceInHand(s.scientist));
   const near = (d: Device) => hasDish(d) && (d === held || lyingInReach(s, d.n));
   const d = n === undefined ? [...(held ? [held] : []), ...s.hook.devices].find(near) : deviceOf(s, n);
-  return d && near(d) && (d.on || d.charges >= d.dial) ? d : null;
+  return d && near(d) && (d.on || canPulse(s, d)) ? d : null;
+}
+
+/** Would a barrel of the device fire at its dial: do its sources feed a core whose charge reaches one? */
+function canFire(s: GameState, d: Device): boolean {
+  return firingEnds(s, d, d.dial, 'hand').some((e) => e.thing === 'barrel');
 }
 
 /** Start a job of the hands, `need` ticks long, standing as the driven body stands now. */
@@ -120,7 +125,7 @@ export function applyHand(s: GameState, cmd: Command): boolean {
       return start(s, { job: 'dial', n }, HOOK.dialTicks);
     }
     case 'fire': {
-      if (!d || !hasBarrel(d) || d.charges < d.dial) return false;
+      if (!d || !canFire(s, d)) return false;
       const aim = aimAt(s, cmd.at);
       return !!aim && start(s, { job: 'fire', aim }, HOOK.fireTicks);
     }
@@ -146,7 +151,7 @@ function putBody(s: GameState, b: Body): void {
 function fire(s: GameState, aim: Aim): void {
   const d = deviceOf(s, deviceInHand(s.scientist));
   const me = driven(s);
-  if (!d || d.charges < d.dial) return;
+  if (!d || !canFire(s, d)) return;
   const from = handCell(s);
   const used = useDevice(s, d, d.dial, { from: 'hand', aim }, me, { x: me.x, y: me.y - 1000 });
   // The beam the screens draw: the first barrel's, to where it stopped (turned on the holder, to the hand itself).

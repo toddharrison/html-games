@@ -5,11 +5,18 @@
 // and is tallied on no page. The scientist always sees their own use from the hand; an emitter's pulse is a trial
 // only if they see the cell it lies in (one nobody saw still lands, and is written nowhere).
 //
+// A use draws on the device's sources (SPEC 10.1, sim/hook/lines.ts `drawOf`): each inlet asks the dose in measures,
+// its line's sources give in mount order, and the share an inlet is given is its volume, 1 to 3. An inlet given
+// nothing is not fed, and the device acts as it would without it: a quality is lost, a core fed nothing else doesn't
+// strike, a driven core strikes as itself. The ends as fed then (`firingEnds`) are what fires; with none, the use is
+// refused by whoever asked for it. The draw is taken once, whatever fires, and a misfire takes it too.
+//
 // Each end carries the charge that reaches it (SPEC 10.1, `actOf`): its principle is its core's, or its pairing's;
-// every modifier on the way and every inlet fed on every core in it acts. One use fires every end: each barrel
-// along the aimed line as far as its own reach, each a landing of its own, and the dish on everything in its field
-// (a pulse fires the dish alone; in the mount every end lands on the subject). The dose is spent once, spread is
-// rolled once, and each end is a shot of the trial (`Shot`), read on its own.
+// every modifier on the way and every inlet fed on every core in it acts, an inlet by the volume it was given. One
+// use fires every end: each barrel along the aimed line as far as its own reach, each a landing of its own, and the
+// dish on everything in its field (a pulse fires the dish alone; in the mount every end lands on the subject).
+// Spread is rolled once, and each end is a shot of the trial (`Shot`), read on its own. The trial keeps the ends it
+// fired with (`Trial.ends`): what is written later of it is read against those, never the device as it is by then.
 //
 // What counts (SPEC 11.5), a shot at a time, on the one body it is written against: its charge's principle's page
 // while that is uninked, in any trial (unless another uninked principle landed on the same body); once that is
@@ -18,7 +25,7 @@
 // `endDue`, `checkStayed`).
 //
 // The flaws (SPEC 10.8): each of the device's flaws rolls on the `trials` stream, in order, at every use. Misfire
-// stops it (nothing lands, the charges spent, nothing else shows but burnout); kickback lands the first end's
+// stops it (nothing lands, the draw taken, nothing else shows but burnout); kickback lands the first end's
 // principle, at one step, on whoever used it (the body the player drives), at once; scald is 10 harm to the hand
 // holding it (none in the mount or lying); echo lands it all again an hour later; bang is a report heard through the
 // base; burnout breaks the device after this use. A flaw only adds or stops: none of them is ever a sign.
@@ -43,6 +50,8 @@ import { noise } from '../noise.ts';
 import type { GameState } from '../state.ts';
 import { resized } from './breakout.ts';
 import { endEffect, land, rawSteps, rollSpread, stepsOn, type Seen } from './effect.ts';
+import { flowOf } from './flow.ts';
+import { added, drawOf, endsAt, type Draw } from './lines.ts';
 import { endParts, flawSeen, inkedAs, keyOf, loneUninked, pageOf, tally, who, writeLine } from './notebook.ts';
 import { cellsFrom, endCells, handCell, landCells, sees, seesCell, rayCell, struck, trace, type Hit } from './ray.ts';
 import { stationAt } from './stations.ts';
@@ -57,32 +66,37 @@ function mass(g: number): Phrase {
   return g < HOOK.scaleKg ? { key: 'hook.g', slots: { n: g } } : { key: 'hook.kg', slots: { n: Math.floor(g / 1000) } };
 }
 
-/** How many fed inlets raise each thing. */
-type Raised = Record<QualityId, number>;
+/** The fed inlets that raise each thing: the volume each was given. */
+type Raised = Record<QualityId, number[]>;
+
+/** The game hours a step inlets of these volumes hold a passing effect, on top of `had` hours: the most in all is `FEED.holdMost`. */
+const heldHours = (had: number, volumes: readonly number[]) => Math.min(volumes.reduce((a, v) => a + v, had), FEED.holdMost);
+/** The steps one amplify adds. */
+const AMPLIFY = rawSteps(0, 1, 0);
 
 /**
  * SPEC 10.7's steps 2, 6, and 7 for a charge out of this end, through these modifiers, with these inlets fed: the
- * steps before the target reads them (the dose, the form's, two for each inlet raising the amount, two for each
- * amplify, less two for each damp); whether fix, fade, and the inlets that make it last turn it lasting or passing
- * (null: as its principle is); how long after the use it lands; kin; the ticks a step the inlets that hold it add
- * (two at most); and how far it reaches.
+ * steps before the target reads them (the dose, the form's, one and its volume for each inlet raising the amount, two
+ * for each amplify, less two for each damp); whether fix, fade, and the inlets that make it last (at any volume) turn
+ * it lasting or passing (null: as its principle is); how long after the use it lands; kin; the ticks a step the inlets
+ * that hold it add (each its volume in hours, three hours at most); and how far it reaches.
  */
 function tuned(mods: readonly ModifierId[], raised: Raised, thing: End['thing'], dose: number) {
   const count = (m: ModifierId) => mods.filter((x) => x === m).length;
   const form = thing === 'barrel' ? FORMS.ray : FORMS.emitter;
-  const fixes = count('fix') + raised.lasts;
+  const fixes = count('fix') + raised.lasts.length;
   const fades = count('fade');
   return {
-    raw: rawSteps(dose, count('amplify'), count('damp')) + form.steps + FEED.amountSteps * raised.amount,
+    raw: rawSteps(dose, count('amplify'), count('damp')) + form.steps + added(FEED.amountSteps, raised.amount),
     turned: fixes > fades ? true : fixes < fades ? false : null,
     delays: count('delay'),
     kin: count('kin') > 0,
-    hold: Math.min(raised.holds, FEED.holdMost) * FEED.holdTicks,
-    reach: form.reach + (thing === 'barrel' ? FEED.rayReach : FEED.emitterReach) * raised.reach,
+    hold: heldHours(0, raised.holds) * FEED.holdTicks,
+    reach: form.reach + added(thing === 'barrel' ? FEED.rayReach : FEED.emitterReach, raised.reach),
   };
 }
 
-/** What an end's charge does at a dose (SPEC 10.7, steps 1, 2, 6, and 7), read from the deal. */
+/** What an end's charge does at a dose, fed as its charges say (SPEC 10.7, steps 1, 2, 6, and 7), read from the deal. */
 interface Act {
   principle: PrincipleId;
   /** Steps before the target reads them and spread. */
@@ -101,24 +115,24 @@ export function actOf(laws: Laws, end: End, dose: number): Act {
   const parts = endParts(end);
   const key = keyOf(parts.principle);
   const principle = key.is === 'pairing' ? pairingOf(laws, key.how, key.a, key.b)! : coreOf(laws, parts.principle)!.principle;
-  const raised: Raised = { amount: 0, holds: 0, reach: 0, lasts: 0 };
+  const raised: Raised = { amount: [], holds: [], reach: [], lasts: [] };
   for (const f of parts.feeds) {
     const q = feedOf(laws, f.kind, f.energy);
-    if (q) raised[q] += f.n;
+    if (q) raised[q].push(...f.volumes);
   }
   const t = tuned(parts.mods.map((k) => modOf(laws, k)!.modifier), raised, end.thing, dose);
   return { principle, raw: t.raw, lasting: t.turned ?? PRINCIPLES[principle].lasting, delay: t.delays * HOOK.delayTicks, kin: t.kin, hold: t.hold, reach: t.reach };
 }
 
-/** What a charge's inked parts predict for this subject, from the notebook alone, its one uninked page left out. */
+/** What a charge's inked parts predict for this subject, fed as it was at this use, from the notebook alone, its one uninked page left out. */
 function expectOf(s: GameState, end: End, lone: string, dose: number, subject: Body): Expect {
   const parts = endParts(end);
   const as = (key: string) => (key === lone ? null : inkedAs(s.known, key));
   const principle = as(parts.principle) as PrincipleId | null;
-  const raised: Raised = { amount: 0, holds: 0, reach: 0, lasts: 0 };
+  const raised: Raised = { amount: [], holds: [], reach: [], lasts: [] };
   for (const f of parts.feeds) {
     const q = as(f.key) as QualityId | null;
-    if (q) raised[q] += f.n;
+    if (q) raised[q].push(...f.volumes);
   }
   const t = tuned(parts.mods.flatMap((k) => (as(k) as ModifierId | null) ?? []), raised, end.thing, dose);
   return {
@@ -157,9 +171,35 @@ interface Used {
   struck: Hit | null;
 }
 
-/** The ends that fire in a use, barrels first, then the dish, each in mount order: where each lands. */
-function firings(s: GameState, d: Device, dose: number, use: Use, user: Body, centre: { x: number; y: number }): Firing[] {
-  const ends = [...d.ends.filter((e) => e.thing === 'barrel'), ...d.ends.filter((e) => e.thing === 'dish')];
+/** The ends of a use as fed that fire: barrels first, then the dish, each in mount order; a pulse fires the dish alone. */
+const fires = (fed: readonly End[], from: Use['from']): End[] => [...(from === 'pulse' ? [] : fed.filter((e) => e.thing === 'barrel')), ...fed.filter((e) => e.thing === 'dish')];
+
+/**
+ * The ends that would fire if this device were used now at this dose, as its sources would feed it (the draw's
+ * volumes on their charges). None: no core that strikes at this dose reaches an end that fires, and the use is refused.
+ */
+export function firingEnds(s: GameState, d: Device, dose: number, from: Use['from']): End[] {
+  return fires(endsAt(d.build, s.hook.pieces, s.hook.sources, dose), from);
+}
+
+/** The draw is taken from the device's sources: a vial drawn empty holds no energy; the grip's cell is on its build. */
+function takeDraw(s: GameState, d: Device, draw: Draw): void {
+  for (const line of draw.lines) {
+    for (const t of line.takes) {
+      if (t.source === null) {
+        const grip = d.build.fitted.find((f) => f.mount === t.mount)!;
+        grip.level = (grip.level ?? 0) - t.n;
+        continue;
+      }
+      const src = s.hook.sources[t.source - 1]!;
+      src.level -= t.n;
+      if (src.level === 0 && src.thing === 'vial') src.energy = null;
+    }
+  }
+}
+
+/** Where each end that fires in a use lands. */
+function firings(s: GameState, ends: readonly End[], dose: number, use: Use, user: Body, centre: { x: number; y: number }): Firing[] {
   return ends.flatMap((end): Firing[] => {
     const act = actOf(s.laws, end, dose);
     // In the mount, every end lands on the subject: an emitter fills the chamber.
@@ -195,18 +235,22 @@ function loneOf(s: GameState, all: Firing[], f: Firing): string | null {
 const joined = (phrases: Phrase[]): Phrase => phrases.reduce((a, b) => ({ key: 'hook.line.also', slots: { a, b } }));
 
 /**
- * Device `d` is used at `dose` (SPEC 10.7, every step in order): the flaws rolled, each end's landings made or set
- * for later, the trial and its line written. `user` is who used it (the body the player drives), for kickback and
- * scald; `at` is where the device is (mm), for its sound.
+ * Device `d` is used at `dose` (SPEC 10.7, every step in order): the flaws rolled, the draw taken from its sources,
+ * each end's landings made or set for later, the trial and its line written. Only for a use some end fires in
+ * (`firingEnds`: whoever asks refuses one that none does). `user` is who used it (the body the player drives), for
+ * kickback and scald; `at` is where the device is (mm), for its sound.
  */
 export function useDevice(s: GameState, d: Device, dose: 1 | 2 | 3, use: Use, user: Body, at: { x: number; y: number }): Used {
   const spread = rollSpread(s.rng.trials);
   const shows: FlawId[] = [];
   for (const f of s.laws.flaws) if (f.device === d.n && chance(s.rng.trials, 1, f.odds)) shows.push(f.flaw);
-  d.charges -= dose;
+  // What its sources give at this dose, and the ends as that feeds them; then the measures are gone, fire or misfire.
+  const draw = drawOf(d.build, s.hook.pieces, s.hook.sources, dose);
+  const ends = fires(flowOf(d.build, s.hook.pieces, s.hook.sources, draw.given).ends, use.from);
+  takeDraw(s, d, draw);
 
   const centre = use.from === 'hand' ? handCell(s) : use.from === 'pulse' ? use.cell : { x: Math.floor(at.x / 1000), y: Math.floor(at.y / 1000) };
-  const all = firings(s, d, dose, use, user, centre);
+  const all = firings(s, ends, dose, use, user, centre);
   const first = all[0]!;
   const inHand = d.where === 'hand';
 
@@ -227,7 +271,7 @@ export function useDevice(s: GameState, d: Device, dose: 1 | 2 | 3, use: Use, us
         signed: false,
       });
     }
-    trial = { n: s.hook.trials.length + 1, device: d.n, from: use.from, subject: shots[0]!.subject, species: shots[0]!.species, dose, firedAt: s.tick, shots, signed: false };
+    trial = { n: s.hook.trials.length + 1, device: d.n, from: use.from, subject: shots[0]!.subject, species: shots[0]!.species, dose, firedAt: s.tick, ends, shots, signed: false };
     s.hook.trials.push(trial);
     s.known.devices.find((x) => x.n === d.n)?.trials.push(trial.n);
   }
@@ -313,17 +357,21 @@ export function useDevice(s: GameState, d: Device, dose: 1 | 2 | 3, use: Use, us
   return { trial, fired, landed, struck: first.hit };
 }
 
-/** Burnout: the device breaks; its first modifier piece placed, else its first core piece, is ruined; the rest go back to the stores. */
+/**
+ * Burnout: the device breaks; its first modifier piece placed, else its first core piece, is ruined; the rest go back
+ * to the stores, and its sources, each holding what it held.
+ */
 function burnOut(s: GameState, d: Device): string {
   const placed = d.build.placed.map((p) => s.hook.pieces.find((x) => x.id === p.piece)!);
   const ruined = placed.find((p) => !isCoreLook(p.kind)) ?? placed.find((p) => isCoreLook(p.kind))!;
   ruined.ruined = true;
   for (const p of placed) if (p !== ruined) p.device = null;
+  for (const x of s.hook.sources) if (x.device === d.n) x.device = null;
   if (d.where === 'mount') s.hook.chamber.device = null;
   if (d.where === 'hand') s.scientist.hand = null;
   d.where = 'broken';
+  delete d.peg;
   d.on = false;
-  d.charges = 0;
   return ruined.kind;
 }
 
@@ -342,9 +390,9 @@ function signs(s: GameState, trial: Trial, shot: Shot, sign: SignId, species: Sp
   trial.signed = true;
 }
 
-/** The end a shot is of, as the notebook's pages. */
-function partsOf(s: GameState, trial: Trial, shot: Shot) {
-  return endParts(s.hook.devices.find((d) => d.n === trial.device)!.ends.find((e) => e.mount === shot.end)!);
+/** The end a shot is of, as the notebook's pages: as it was fed at that use, whatever the device is by now. */
+function partsOf(trial: Trial, shot: Shot) {
+  return endParts(trial.ends.find((e) => e.mount === shot.end)!);
 }
 
 /** Ticks a step an effect of this principle holds when it passes: its own, or fade's for a lasting one. */
@@ -361,7 +409,7 @@ function observe(s: GameState, trial: Trial, shot: Shot, landed: Seen[], later: 
   const mine = seen.find((x) => x.body === shot.subject && !x.kin && x.visible) ?? null;
   const others = seen.filter((x) => x.body !== shot.subject && !x.kin && x.eye);
   const kin = seen.filter((x) => x.kin && x.eye);
-  const parts = partsOf(s, trial, shot);
+  const parts = partsOf(trial, shot);
   const phrases: Phrase[] = [];
   if (mine) {
     if (mine.scale) {
@@ -377,7 +425,7 @@ function observe(s: GameState, trial: Trial, shot: Shot, landed: Seen[], later: 
   const role = pageOf(s.known, shot.lone)?.role;
   if (ex.principle === null) {
     // The principle is the unknown: its sign is what was seen, unless an inked charge that landed on the same subject shows the same.
-    const inked = trial.shots.filter((x) => x !== shot && x.subject === shot.subject).map((x) => inkedAs(s.known, partsOf(s, trial, x).principle) as PrincipleId | null);
+    const inked = trial.shots.filter((x) => x !== shot && x.subject === shot.subject).map((x) => inkedAs(s.known, partsOf(trial, x).principle) as PrincipleId | null);
     if (mine && !inked.some((p) => p !== null && PRINCIPLE_SIGNS[p].sign === mine.sign)) signs(s, trial, shot, mine.sign, shot.species);
   } else if (ex.steps !== null) {
     // A modifier or a feed is: its sign is what the inked parts don't predict.
@@ -398,11 +446,13 @@ function observe(s: GameState, trial: Trial, shot: Shot, landed: Seen[], later: 
     if (e && mine) {
       const per = stepTime(ex.principle) + ex.hold;
       // The scale gives the steps that landed. The eye alone doesn't: the most they could be is two more for each
-      // copy of the uninked modifier, or each inlet of the uninked feed, and a step of spread.
-      const copies = role === 'feed' ? parts.feeds.find((f) => f.key === shot.lone)!.n : parts.mods.filter((k) => k === shot.lone).length;
-      const most = mine.scale ? mine.steps : Math.min(HOOK.maxSteps, ex.steps + FEED.amountSteps * copies + 1);
-      // A feed might instead hold it longer: an hour a step for each inlet, two inlets at most with those inked.
-      const held = role === 'feed' ? stepTime(ex.principle) + Math.min(ex.hold / FEED.holdTicks + copies, FEED.holdMost) * FEED.holdTicks : per;
+      // copy of the uninked modifier, or one and its volume more for each inlet of the uninked feed, and a step of
+      // spread.
+      const volumes = role === 'feed' ? parts.feeds.find((f) => f.key === shot.lone)!.volumes : [];
+      const more = role === 'feed' ? added(FEED.amountSteps, volumes) : AMPLIFY * parts.mods.filter((k) => k === shot.lone).length;
+      const most = mine.scale ? mine.steps : Math.min(HOOK.maxSteps, ex.steps + more + 1);
+      // A feed might instead hold it longer: each inlet its volume in hours a step, three hours at most with those inked.
+      const held = role === 'feed' ? stepTime(ex.principle) + heldHours(ex.hold / FEED.holdTicks, volumes) * FEED.holdTicks : per;
       const plain = mine.scale ? mine.steps : Math.min(HOOK.maxSteps, ex.steps + 1);
       e.check = s.tick + Math.max(most * per, plain * held);
     }

@@ -30,7 +30,7 @@ import { letOutTo, releaseTo } from './kept.ts';
 import { canAct, setDown } from './held.ts';
 import { who, writeLine } from './notebook.ts';
 import { chamberRoom, stationAt, worksThisTick } from './stations.ts';
-import { bodyOf, tickTrials, useDevice } from './trial.ts';
+import { bodyOf, firingEnds, tickTrials, useDevice } from './trial.ts';
 
 /** May this body be loaded: from the rack or the pen, or in the scientist's hand; alive, and fitting the chamber? */
 function loadable(s: GameState, b: Body): boolean {
@@ -86,7 +86,7 @@ export function applyConsole(s: GameState, cmd: Command): boolean {
     case 'trial': {
       const d = deviceOf(s, c.device);
       const subject = bodyOf(s, c.subject);
-      if (c.job || !d || !subject || harmState(subject) === 'dead' || d.charges < c.dose) return false;
+      if (c.job || !d || !subject || harmState(subject) === 'dead' || !firingEnds(s, d, c.dose, 'chamber').length) return false;
       c.job = { job: 'trial', body: null, start: s.tick, done: 0, need: HOOK.trialTicks };
       return true;
     }

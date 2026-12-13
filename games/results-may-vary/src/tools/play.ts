@@ -6,9 +6,10 @@
 // the console is the sheets' commands. Nothing here writes state.
 
 import { applyCommand, type Command } from '../sim/commands.ts';
+import { canUse, linesOf, sourcesOn } from '../sim/hook/lines.ts';
 import { heldPieces } from '../sim/hook/pieces.ts';
-import { rayOf } from '../sim/hook/router.ts';
-import type { Build, Device, Trial } from '../sim/hook/types.ts';
+import { rayOf, type Arranged } from '../sim/hook/router.ts';
+import type { Device, Fill, Trial } from '../sim/hook/types.ts';
 import type { GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import type { Fixture } from '../sim/world.ts';
@@ -36,16 +37,29 @@ export interface Player {
    * (`rayOf`), wait out the fever, and take it up. Throws if the pieces held can't be arranged so.
    */
   build(core: string, mods?: string[]): Device;
-  /** At the workbench, close a case on this arrangement, wait out the fever, and take the device up. */
-  make(build: Build): Device;
+  /** At the workbench, close a case on this arrangement with its fills (the router's), wait out the fever, and take the device up. */
+  make(arranged: Arranged): Device;
   /** At the console, mount the device in hand. */
   mount(): void;
   /**
    * A trial at the console on this body at this dose: the chamber's subject released and this one loaded if
-   * need be, the dial set, the device recharged at the workbench if short. Null if the trial couldn't fire
+   * need be, the dial set, the device's sources filled at the workbench if they feed it nothing. Null if the trial couldn't fire
    * (the body can't be loaded, no device mounted); else the trial, once it has fired.
    */
   trial(body: number, dose: 1 | 2 | 3): Trial | null;
+}
+
+/**
+ * The fills that top up every source feeding a device: each vial and pack on a line and short of full (a vial with what
+ * it holds, or, empty, with what its line's inlets take), and the grip's cell where it feeds.
+ */
+export function refills(s: GameState, d: Device): Fill[] {
+  const lines = linesOf(d.build, s.hook.pieces, s.hook.sources);
+  return sourcesOn(d.build, s.hook.sources).flatMap((x): Fill[] => {
+    const line = lines.find((l) => l.mounts.includes(x.mount));
+    if (!line || x.level >= x.holds) return [];
+    return x.source === null ? [{ grip: true }] : [{ source: x.source, energy: x.energy ?? line.energy }];
+  });
 }
 
 /** The ladder whose top is highest: the way up out of reach of anything on the floor. */
@@ -90,13 +104,13 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
       p.until(() => s.hook.hand === null);
     },
     build(core, mods = []) {
-      const build = rayOf(heldPieces(s), core, mods);
-      if (!build) throw new Error(`no arrangement of a ray of ${[core, ...mods].join(', ')} from the pieces held`);
-      return p.make(build);
+      const arranged = rayOf(heldPieces(s), core, mods, s.hook.sources);
+      if (!arranged) throw new Error(`no arrangement of a ray of ${[core, ...mods].join(', ')} from the pieces held`);
+      return p.make(arranged);
     },
-    make(build) {
+    make({ build, fills }) {
       p.goUse('workbench');
-      p.must({ c: 'build', build });
+      p.must({ c: 'build', build, fills });
       p.until(() => s.hook.bench === null);
       const d = s.hook.devices.at(-1)!;
       p.must({ c: 'pickup', device: d.n });
@@ -111,12 +125,14 @@ export function player(s: GameState, recorded: Recorded[] = []): Player {
       const c = s.hook.chamber;
       p.goUse('console');
       if (c.device === null) return null;
-      if (s.hook.devices.find((d) => d.n === c.device)!.charges < dose) {
-        // Recharge: the device off the mount, an hour at the bench, back on.
+      const d = s.hook.devices.find((x) => x.n === c.device)!;
+      if (!canUse(d.build, s.hook.pieces, s.hook.sources, dose)) {
+        // Fill it: the device off the mount, its sources topped up at the bench's tools, back on.
         p.must({ c: 'unmount' });
         p.goUse('workbench');
-        p.must({ c: 'recharge' });
+        p.must({ c: 'fill', fills: refills(s, d), device: d.n });
         p.until(() => s.hook.bench === null);
+        p.must({ c: 'pickup', device: d.n });
         p.mount();
       }
       if (c.subject !== body) {

@@ -2,7 +2,10 @@
 // thing the build shows to renders/tour/: the grant application and its rejection, the whole island by day and by
 // night, each room zoomed in, the scientist on a ladder; the bench: the benchtop open and empty, a ray arranged and
 // flowing, the case closed (the lid on), a device of two cores in hand and its pairing's page, the workbench's paper,
-// an emitter set down and on, two barrels fired; the console sheet, the device mounted in the chamber, a trial's
+// an emitter set down and on, two barrels fired, a tested device opened again and a source of it on its tool, copper
+// and a flipped piece in the bulbed case, each odd case laid out (lid off) and as a device in hand, lying, and
+// mounted (lid on) at the cutaway's closest; three devices hung on the device rack and the workbench's paper listing
+// them; the console sheet, the device mounted in the chamber, a trial's
 // result, the test gone wrong, the notebook's pages (a device's with a feed line); the device in hand and its tag, a
 // cell changed by a ray, a cage tag, a fight, the applicant hurt and down, the ending and its file copy, the player as
 // a rat, the applicant stooped at the bench, and the dev panel. Every shot after the form starts from a jump-to scene (src/tools/scenes.ts, the dev
@@ -18,6 +21,9 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
 import { openBrowser, sleep } from '@html-games/sound/tools';
+import { TOOL_IDS, TOOLS } from '../src/content/bench.ts';
+import { isCoreLook } from '../src/content/looks.ts';
+import { linesOf } from '../src/sim/hook/lines.ts';
 import { SCENES } from '../src/tools/scenes.ts';
 
 const root = resolve(import.meta.dirname, '..');
@@ -135,6 +141,25 @@ try {
   await scene('beams');
   await shot('beams');
 
+  // And as devices, lid on, at the cutaway's closest (64 px a cell): the yoke in hand, the bulbed lying by the rack,
+  // the pistol mounted in the chamber.
+  await scene('odd');
+  const odd = await state(`({ me: s.bodies[s.scientist.body], lying: s.hook.devices.find((d) => d.where === 'floor').at, room: s.rooms.find((r) => r.kind === 'chamber') })`);
+  await rmv(`view({ cx: ${odd.me.x / 1000}, cy: ${odd.me.y / 1000 - 1}, ppc: 64 })`);
+  await shot('odd-hand');
+  await rmv(`view({ cx: ${odd.lying.x + 0.5}, cy: ${odd.lying.y}, ppc: 64 })`);
+  await shot('odd-lying');
+  await rmv(`view({ cx: ${odd.room.x + 1.5}, cy: ${odd.room.y + odd.room.h - 1}, ppc: 64 })`);
+  await shot('odd-mounted');
+
+  // Three devices hung on the device rack over the workbench (one in the bulbed case), at the closest, and the
+  // workbench's paper listing them on the rack by peg.
+  await scene('rack');
+  await shot('rack');
+  await rmv(`paper('workbench')`);
+  await present('[data-paper="workbench"]', "the workbench's paper");
+  await shot('rack-sheet');
+
   // --- The hook: the console, a trial, the test gone wrong ---------------------------------------------------------
   await scene('ready');
   await present('[data-paper="console"]', 'the console sheet');
@@ -177,6 +202,10 @@ try {
   await scene('hand');
   await present('[data-tag="hand"]', "the hand's tag");
   await shot('hand-tag');
+  // The cutaway at its closest: 64 px a cell on the device in hand.
+  const me = await state('s.bodies[s.scientist.body]');
+  await rmv(`view({ cx: ${me.x / 1000}, cy: ${me.y / 1000 - 1}, ppc: 64 })`);
+  await shot('closest');
 
   await scene('cells');
   await shot('cell-changed');
@@ -211,6 +240,37 @@ try {
   await scene('start');
   await b.evaluate(`(document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '\`', bubbles: true })), true)`);
   if (await present('[data-dev-panel]', 'the dev panel')) await shot('dev-panel');
+
+  // --- The benchtop's second pass, shot last ----------------------------------------------------------------------
+  // A tested device come back and opened again (its levels, the tools, the slip's uses and work lines), then its empty
+  // source put on the tool that fills it (the slip's work line takes the fill).
+  await scene('reopened');
+  await present('.benchtop', 'the benchtop');
+  await shot('bench-reopened');
+  const back = await state(`(() => { const d = s.hook.devices.at(-1); return { build: d.build, pieces: s.hook.pieces, sources: s.hook.sources }; })()`);
+  const empty = back.build.fitted.find((f) => f.source !== undefined && back.sources[f.source - 1].level === 0);
+  const energy = empty.thing === 'pack' ? 'galvanic' : linesOf(back.build, back.pieces, back.sources).find((l) => l.mounts.includes(empty.mount)).energy;
+  await rmv(`onTool(${JSON.stringify(TOOL_IDS.find((x) => TOOLS[x].energy === energy))}, ${empty.source})`);
+  await sleep(300);
+  await shot('bench-on-tool');
+
+  // Copper and a flip: two energies crossing in a crossover and kissing in a double bend in the bulbed case, a flipped
+  // piece beside its unflipped twin.
+  await scene('copper');
+  await present('.benchtop', 'the benchtop');
+  await shot('bench-copper-flipped');
+
+  // Each odd case laid out by the router, lid off (its source empty: the router's fills are not laid out with it).
+  await scene('bench');
+  await present('.benchtop', 'the benchtop');
+  const held = (await state('s.hook.pieces')).find((p) => p.device === null && isCoreLook(p.kind));
+  const feed = held.fittings.find((f) => f.dir === 'in' && f.type !== 'charge').type;
+  for (const c of ['pistol', 'bulbed', 'yoke']) {
+    const want = JSON.stringify({ cores: [{ kind: held.kind, feeds: [feed] }], case: c });
+    const laid = await b.evaluate(`(() => { const a = window.rmv.arrange(${want}); if (a) window.rmv.bench(a.build); return !!a; })()`);
+    if (!laid) missing.push(`the ${c} case laid out: no arrangement`);
+    await shot(`case-${c}-open`);
+  }
 } catch (e) {
   b.errors.push(`the tour: ${e instanceof Error ? e.message : e}`);
 } finally {

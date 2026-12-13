@@ -54,7 +54,7 @@ function noSpread(s: GameState): void {
 function holding(s: GameState, p: PrincipleId, dial: 1 | 2 | 3, flaw: FlawId | null = null): void {
   deal(s, [p]);
   const kind = s.laws.cores[0]!.look;
-  madeDevice(s, { n: 1, core: kind, mods: [], charges: HOOK.charges, where: 'hand', at: null, dial })
+  madeDevice(s, { n: 1, core: kind, mods: [], where: 'hand', at: null, dial })
   s.known.devices.push({ n: 1, parts: [kind], trials: [], flaws: [] });
   s.laws.flaws.push({ device: 1, flaw: flaw ?? 'misfire', odds: flaw ? 1 : 1_000_000_000 });
   s.scientist.hand = { kind: 'device', n: 1 };
@@ -191,7 +191,7 @@ describe('the new flaws (SPEC 10.8)', () => {
     const s = testState();
     deal(s, ['growth']);
     const kind = s.laws.cores[0]!.look;
-    madeDevice(s, { n: 1, core: kind, mods: [], charges: HOOK.charges, where: 'mount', at: null, dial: 1 })
+    madeDevice(s, { n: 1, core: kind, mods: [], where: 'mount', at: null, dial: 1 })
     s.known.devices.push({ n: 1, parts: [kind], trials: [], flaws: [] });
     s.laws.flaws.push({ device: 1, flaw: 'kickback', odds: 1 });
     s.hook.chamber.device = 1;
@@ -277,7 +277,7 @@ describe('station work and the scientist\'s state (SPEC 7.3)', () => {
     const s = testState();
     deal(s, ['growth']);
     const kind = s.laws.cores[0]!.look;
-    madeDevice(s, { n: 1, core: kind, mods: [], charges: HOOK.charges, where: 'mount', at: null, dial: 1 })
+    madeDevice(s, { n: 1, core: kind, mods: [], where: 'mount', at: null, dial: 1 })
     s.known.devices.push({ n: 1, parts: [kind], trials: [], flaws: [] });
     s.laws.flaws.push({ device: 1, flaw: 'misfire', odds: 1_000_000_000 });
     s.hook.chamber.device = 1;
@@ -328,7 +328,8 @@ describe('taking a device apart (SPEC 10.1)', () => {
     const s = testState();
     deal(s, ['haste'], ['amplify', 'damp']);
     const [h, a, d] = [s.laws.cores[0]!.look, s.laws.mods[0]!.look, s.laws.mods[1]!.look];
-    const dev = madeDevice(s, { n: 1, core: h, mods: [a, d], charges: HOOK.charges, where: 'hand', at: null, dial: 1 });
+    const dev = madeDevice(s, { n: 1, core: h, mods: [a, d], where: 'hand', at: null, dial: 1 });
+    const pack = s.hook.sources[dev.build.fitted.find((f) => f.thing === 'pack')!.source! - 1]!;
     s.known.devices.push({ n: 1, parts: [h, a, d], trials: [], flaws: [] });
     s.laws.flaws.push({ device: 1, flaw: 'burnout', odds: 1 });
     s.scientist.hand = { kind: 'device', n: 1 };
@@ -341,12 +342,15 @@ describe('taking a device apart (SPEC 10.1)', () => {
     expect([heldCount(s, h), heldCount(s, a), heldCount(s, d)]).toEqual([2, 1, 2]);
     expect(s.hook.devices[0]!.where).toBe('broken');
     expect(s.scientist.hand).toBeNull();
+    // Its battery pack back in the stores too, what it had left kept.
+    expect(pack.device).toBeNull();
+    expect(pack.level).toBeGreaterThan(0);
   });
 
   it('refused away from the bench, with the bench busy, or for a device not lying on it', () => {
     const s = testState();
     deal(s, ['growth']);
-    madeDevice(s, { n: 1, core: s.laws.cores[0]!.look, mods: [], charges: 6, where: 'hand', at: null, dial: 1 })
+    madeDevice(s, { n: 1, core: s.laws.cores[0]!.look, mods: [], where: 'hand', at: null, dial: 1 })
     s.scientist.hand = { kind: 'device', n: 1 };
     const refused = (cmd: Command) => {
       const before = hashState(s);
@@ -361,7 +365,7 @@ describe('taking a device apart (SPEC 10.1)', () => {
     s.scientist.at = F.console;
     refused({ c: 'dismantle', device: 1 });
     s.scientist.at = F.workbench;
-    s.hook.bench = { job: 'recharge', device: 9, done: 0, need: 300 };
+    s.hook.bench = { job: 'dismantle', device: 9, done: 0, need: 300 };
     refused({ c: 'dismantle', device: 1 });
     expect(fixtureBy(s, F.workbench)).not.toBeNull();
   });

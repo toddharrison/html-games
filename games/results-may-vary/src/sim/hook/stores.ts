@@ -1,16 +1,17 @@
 // A component entering the stores (SPEC 10.1): a new piece of its kind, its size and fittings rolled on the `pieces`
-// stream, and never changed after. Reads the laws (which energies a core kind takes), so the screens may not import
+// stream, and never changed after; or a source, a glass vial (its shape rolled on the `vials` stream, unless given) or
+// a battery pack, empty. Reads the laws (which energies a core kind takes), so the screens may not import
 // it. A core piece has a charge outlet and an inlet for one of its kind's energies, then, as its sides allow, an inlet
 // for another core's charge, inlets for its other energies, up to two more outlets, and second inlets; a modifier
 // piece a charge inlet and outlet, perhaps a second of each. Each fitting goes on a free side of one of its cells,
 // drawn at random.
 
 import { chance, nextInt, shuffle, type RngState } from '@html-games/core';
-import { BENCH, SHAPE_IDS, SHAPES, SIDES, type FittingType, type ShapeId } from '../../content/bench.ts';
+import { BENCH, SHAPE_IDS, SHAPES, SIDES, VIAL_SHAPE_IDS, type FittingType, type ShapeId, type VialShapeId } from '../../content/bench.ts';
 import { isCoreLook } from '../../content/looks.ts';
 import type { GameState } from '../state.ts';
 import { STEP } from './pieces.ts';
-import type { Fitting, Piece } from './types.ts';
+import type { Fitting, Piece, Source } from './types.ts';
 
 function rollShape(r: RngState): ShapeId {
   const total = SHAPE_IDS.reduce((a, id) => a + BENCH.shapeOdds[id], 0);
@@ -57,4 +58,18 @@ export function givePiece(s: GameState, kind: string): Piece {
   const piece: Piece = { id: s.hook.pieces.length + 1, kind, shape, fittings, device: null, ruined: false };
   s.hook.pieces.push(piece);
   return piece;
+}
+
+/** A new source into the stores, empty: a battery pack (its energy galvanic, always), or a glass vial of `shape` (rolled on the `vials` stream, each as likely, when not given). */
+export function giveSource(s: GameState, thing: Source['thing'], shape?: VialShapeId): Source {
+  const src: Source = {
+    id: s.hook.sources.length + 1,
+    thing,
+    shape: thing === 'vial' ? (shape ?? VIAL_SHAPE_IDS[nextInt(s.rng.vials, VIAL_SHAPE_IDS.length)]!) : null,
+    energy: thing === 'pack' ? 'galvanic' : null,
+    level: 0,
+    device: null,
+  };
+  s.hook.sources.push(src);
+  return src;
 }

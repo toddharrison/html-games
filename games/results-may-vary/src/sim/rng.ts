@@ -15,6 +15,7 @@ export const STREAMS = [
   'roam', // the wandering of penned and loose animals
   'fights', // the fight rule (SPEC 16.1)
   'pieces', // each piece's size and fittings, rolled as it enters the stores (SPEC 10.1)
+  'vials', // each glass vial's shape, rolled as it enters the stores (SPEC 10.1)
 ] as const;
 type StreamName = (typeof STREAMS)[number];
 export type Streams = Record<StreamName, RngState>;

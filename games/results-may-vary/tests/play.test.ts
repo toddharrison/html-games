@@ -33,7 +33,7 @@ describe('the scripted play', () => {
       // Real commands only: the walks are `goto`s, and nothing in the record is outside the command set.
       const kinds = new Set(p.recorded.map((r) => r.cmd.c));
       expect(kinds.has('goto')).toBe(true);
-      expect([...kinds].every((c) => ['goto', 'use', 'build', 'pickup', 'mount', 'unmount', 'recharge', 'load', 'dose', 'trial', 'release'].includes(c))).toBe(true);
+      expect([...kinds].every((c) => ['goto', 'use', 'build', 'pickup', 'mount', 'unmount', 'fill', 'load', 'dose', 'trial', 'release'].includes(c))).toBe(true);
 
       const again = replay(setup, p.recorded, s.tick);
       expect(hashState(again)).toBe(hashState(s));

@@ -1,6 +1,7 @@
 // The fixture kinds (SPEC 6.3, 6.8): what stands in the base's open cells. In this build only the workbench, the
 // console, and the bed answer `use`; a ladder is climbed, not used; doors, the bulkhead, and the hatch stand in
-// open cells and never block a body; every other fixture is drawn and named only.
+// open cells and never block a body; the device rack holds devices, reached from the workbench (SPEC 6.3, 7.4);
+// every other fixture is drawn and named only.
 
 export const FIXTURE_KINDS = [
   'workbench',
@@ -35,6 +36,7 @@ export const FIXTURE_KINDS = [
   'lever',
   'intercom',
   'fan',
+  'deviceRack',
 ] as const;
 export type FixtureKind = (typeof FIXTURE_KINDS)[number];
 

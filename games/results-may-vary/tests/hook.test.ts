@@ -4,7 +4,7 @@
 
 import { cloneRng, makeRng } from '@html-games/core';
 import { describe, expect, it } from 'vitest';
-import { BENCH, FORMS, mountsOf } from '../src/content/bench.ts';
+import { BENCH, FORMS, mountsOf, OUTSIDE } from '../src/content/bench.ts';
 import { CELL } from '../src/content/cells.ts';
 import { HOOK } from '../src/content/hook.ts';
 import { FLAW_IDS } from '../src/content/flaws.ts';
@@ -188,7 +188,7 @@ describe('the workbench (SPEC 10.1, 7.3)', () => {
     advance(s, 1);
     expect(s.hook.bench).toBeNull();
     const d = s.hook.devices[0]!;
-    expect(d).toMatchObject({ n: 1, core: g, mods: [a], build: b, on: false, charges: HOOK.charges, where: 'bench', at: null, dial: 1 });
+    expect(d).toMatchObject({ n: 1, core: g, mods: [a], build: b, on: false, where: 'bench', at: null, dial: 1 });
     // One end, the barrel on the front wall, carrying the one core's charge through the amplifier, fed galvanic current.
     expect(d.ends).toHaveLength(1);
     expect(d.ends[0]).toMatchObject({ mount: b.fitted[1]!.mount, thing: 'barrel' });
@@ -229,11 +229,6 @@ describe('the workbench (SPEC 10.1, 7.3)', () => {
     expect(send(s, { c: 'putdown' })).toBe(true);
     expect(s.scientist.hand).toBeNull();
     expect(s.hook.devices[1]!.where).toBe('bench');
-    // Not while it is being recharged there.
-    send(s, { c: 'pickup', device: 1 });
-    s.hook.devices[0]!.charges = 2;
-    expect(send(s, { c: 'recharge' })).toBe(true);
-    refused(s, { c: 'putdown' });
   });
 
   it('swaps one device for another by real commands: down from the mount, set on the bench, the other taken up and mounted', () => {
@@ -297,34 +292,23 @@ describe('the workbench (SPEC 10.1, 7.3)', () => {
     expect(s.hook.devices.map((d) => d.n)).toEqual([1, 2, 3, 4]);
   });
 
-  it('spends charges equal to the dose, refuses a trial short of charges, and recharges in an hour at the bench', () => {
+  it('a trial draws the dose from the pack, and is refused once the pack feeds the core nothing', () => {
     const s = testState();
     deal(s, ['growth', 'heat'], ['amplify', 'damp']);
     buildDevice(s, core(s, 'heat'));
-    standAt(s, F.workbench);
-    refused(s, { c: 'recharge' }); // already full
+    const d = s.hook.devices[0]!;
+    const pack = s.hook.sources[d.build.fitted.find((f) => f.thing === 'pack')!.source! - 1]!;
+    expect(pack.level).toBe(OUTSIDE.pack.holds);
     runTrial(s, IDS.rats[0]!, 3);
-    expect(s.hook.devices[0]!.charges).toBe(3);
+    expect(pack.level).toBe(5);
     runTrial(s, IDS.rats[0]!, 2, false);
-    expect(s.hook.devices[0]!.charges).toBe(1);
-    send(s, { c: 'dose', n: 3 });
-    refused(s, { c: 'trial' });
-    expect(send(s, { c: 'dose', n: 1 })).toBe(true);
-    send(s, { c: 'release' });
-    expect(send(s, { c: 'unmount' })).toBe(true);
-    standAt(s, F.console);
-    refused(s, { c: 'recharge' }); // not at the bench
-    standAt(s, F.workbench);
-    expect(send(s, { c: 'recharge' })).toBe(true);
-    refused(s, { c: 'recharge' }); // already under way
-    advance(s, HOOK.rechargeTicks - 1);
-    expect(s.hook.devices[0]!.charges).toBe(1);
-    advance(s, 1);
-    expect(s.hook.devices[0]!.charges).toBe(HOOK.charges);
-    expect(s.hook.bench).toBeNull();
-    s.scientist.hand = null;
-    s.hook.devices[0]!.where = 'broken';
-    refused(s, { c: 'recharge' }); // nothing in hand
+    expect(pack.level).toBe(3);
+    runTrial(s, IDS.rats[0]!, 3, false);
+    expect(pack.level).toBe(0);
+    for (const n of [1, 2, 3] as const) {
+      send(s, { c: 'dose', n });
+      refused(s, { c: 'trial' });
+    }
   });
 });
 

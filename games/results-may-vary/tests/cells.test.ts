@@ -43,7 +43,7 @@ function advance(s: GameState, ticks: number): void {
 function holding(s: GameState, p: PrincipleId, dial: 1 | 2 | 3, mods: ModifierId[] = []): void {
   deal(s, [p], mods);
   const kinds = mods.map((m) => s.laws.mods.find((x) => x.modifier === m)!.look);
-  madeDevice(s, { n: 1, core: s.laws.cores[0]!.look, mods: kinds, charges: HOOK.charges, where: 'hand', at: null, dial })
+  madeDevice(s, { n: 1, core: s.laws.cores[0]!.look, mods: kinds, where: 'hand', at: null, dial })
   s.known.devices.push({ n: 1, parts: [s.laws.cores[0]!.look, ...kinds], trials: [], flaws: [] });
   s.laws.flaws.push({ device: 1, flaw: 'misfire', odds: 1_000_000_000 });
   s.scientist.hand = { kind: 'device', n: 1 };

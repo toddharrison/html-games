@@ -12,7 +12,7 @@ import { heal, hurt } from '../sim/harm.ts';
 import { meet } from '../sim/hook/index.ts';
 import { say } from '../content/text/index.ts';
 import { keyOf, pageOf } from '../sim/hook/notebook.ts';
-import { givePiece } from '../sim/hook/stores.ts';
+import { givePiece, giveSource } from '../sim/hook/stores.ts';
 import type { KindPage } from '../sim/hook/types.ts';
 import { coreOf, feedOf, modOf, pairingOf } from '../sim/laws.ts';
 import { newGame } from '../sim/newGame.ts';
@@ -39,7 +39,10 @@ export const STATS = {
 export type Stat = keyof typeof STATS;
 
 export type Cheat =
-  /** `n` more pieces of a kind dealt on this island (a core's look or a modifier's) into the stores, each rolled; met if new. */
+  /**
+   * `n` more pieces of a kind dealt on this island (a core's look or a modifier's) into the stores, each rolled; met if
+   * new. Or, with `kind` `vial` or `pack`, `n` more glass vials (each its shape rolled) or battery packs, empty.
+   */
   | { k: 'components'; kind: string; n: number }
   /** The panel shows the deal. Changes nothing but the mark. */
   | { k: 'reveal' }
@@ -55,7 +58,12 @@ type CheatAt = Cheated & { cheat: Cheat };
 function applyCheat(s: GameState, c: Cheat): boolean {
   switch (c.k) {
     case 'components': {
-      if (!Number.isInteger(c.n) || c.n < 1 || (!coreOf(s.laws, c.kind) && !modOf(s.laws, c.kind))) return false;
+      if (!Number.isInteger(c.n) || c.n < 1) return false;
+      if (c.kind === 'vial' || c.kind === 'pack') {
+        for (let i = 0; i < c.n; i++) giveSource(s, c.kind);
+        return true;
+      }
+      if (!coreOf(s.laws, c.kind) && !modOf(s.laws, c.kind)) return false;
       for (let i = 0; i < c.n; i++) givePiece(s, c.kind);
       meet(s, c.kind);
       return true;

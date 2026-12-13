@@ -27,6 +27,9 @@ export const BASE = {
   },
 } as const;
 
+/** The device rack on the lab's wall over the workbench (SPEC 6.3, 7.4): how many devices hang on it *(tuning)*. */
+export const RACK = { pegs: 6 } as const;
+
 /** SPEC 6.2's least sizes, w by h, for the rooms that have one. The pen's is by area: four times the boar's box. */
 export const LEAST: Partial<Record<RoomKind, { w: number; h: number }>> = {
   lab: { w: 6, h: 2 },

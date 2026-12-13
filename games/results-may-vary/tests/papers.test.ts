@@ -142,16 +142,16 @@ describe("the workbench's prediction (SPEC 10.1)", () => {
     inkAs(k, 'violetCrystal', 'growth', 'larger');
     inkAs(k, 'greySponge', 'amplify', 'stronger');
     inkAs(k, 'copperCoil', 'fade', 'woreOff');
-    expect(ray(k, 'violetCrystal', []).will).toEqual({ principle: 'growth', form: 'ray', steps: [1, 2, 3], lasting: true, holds: null, reach: 8, delays: 0, kin: false });
+    expect(ray(k, 'violetCrystal', []).will).toEqual({ principle: 'growth', form: 'ray', steps: [1, 2, 3], lasting: true, holds: null, reach: [8, 8, 8], delays: 0, kin: false });
     expect(ray(k, 'violetCrystal', ['greySponge']).will!.steps).toEqual([3, 4, 5]);
     expect(ray(k, 'violetCrystal', ['greySponge', 'greySponge']).will!.steps).toEqual([5, 6, 6]);
-    expect(ray(k, 'violetCrystal', ['copperCoil']).will).toMatchObject({ lasting: false, holds: HOOK.fadeStepTicks });
+    expect(ray(k, 'violetCrystal', ['copperCoil']).will).toMatchObject({ lasting: false, holds: [HOOK.fadeStepTicks, HOOK.fadeStepTicks, HOOK.fadeStepTicks] });
     expect(willLines(ray(k, 'violetCrystal', []).will!)[0]).toContain('Growth');
   });
 });
 
 describe("the workbench's prediction of each end", () => {
-  const charge = (kind: string, mods: string[] = [], by: Charge | null = null): Charge => ({ piece: 1, kind, feeds: [{ energy: 'galvanic', n: 1 }], by, mods });
+  const charge = (kind: string, mods: string[] = [], by: Charge | null = null): Charge => ({ piece: by ? by.piece + 1 : 1, kind, feeds: [{ energy: 'galvanic', n: 1, volumes: [1] }], by, mods });
 
   it('an end of one charge: its core, modifiers, and feeds, until every one is inked', () => {
     const k = notebook();
@@ -213,7 +213,7 @@ describe("the workbench's prediction of each end", () => {
     const driven: End[] = [{ mount: 4, thing: 'barrel', charges: [charge('amberValve', [], charge('violetCrystal'))] }];
     expect(predictEnds(k, driven)[0]).toMatchObject({ unknown: [fb], will: null });
     inkAs(k, fb, 'reach', 'beyondReach');
-    expect(predictEnds(k, driven)[0]!.will).toMatchObject({ principle: 'haste', steps: [3, 4, 5], reach: 10 });
+    expect(predictEnds(k, driven)[0]!.will).toMatchObject({ principle: 'haste', steps: [3, 4, 5], reach: [10, 10, 10] });
   });
 
   it("how long it holds, how far it reaches, and whether it lasts, from inked feeds (SPEC 10.7's steps 6 and 7)", () => {
@@ -228,17 +228,19 @@ describe("the workbench's prediction of each end", () => {
     inkAs(k, c, 'lasts', 'stayed');
     const fed = (feeds: Charge['feeds'], mods: string[] = []): End[] => [{ mount: 4, thing: 'barrel', charges: [{ piece: 1, kind: 'violetCrystal', feeds, by: null, mods }] }];
     const will = (feeds: Charge['feeds'], mods?: string[]) => predictEnds(k, fed(feeds, mods))[0]!.will!;
-    // Haste is passing: two game hours a step, and an hour more a step for each holds inlet, two at most.
-    expect(will([]).holds).toBe(600);
-    expect(will([{ energy: 'pneuma', n: 1 }]).holds).toBe(900);
-    expect(will([{ energy: 'pneuma', n: 3 }]).holds).toBe(1200);
-    expect(willLines(will([{ energy: 'pneuma', n: 1 }]))).toContain(say('papers.will.passing', { time: say('papers.left.h', { h: 3 }) }));
+    // Haste is passing: two game hours a step, and its volume in hours more a step for each holds inlet, three at most.
+    expect(will([]).holds).toEqual([600, 600, 600]);
+    expect(will([{ energy: 'pneuma', n: 1, volumes: [1] }]).holds).toEqual([900, 900, 900]);
+    expect(will([{ energy: 'pneuma', n: 1, volumes: [2] }]).holds).toEqual([1200, 1200, 1200]);
+    expect(will([{ energy: 'pneuma', n: 2, volumes: [1, 1] }]).holds).toEqual([1200, 1200, 1200]);
+    expect(will([{ energy: 'pneuma', n: 2, volumes: [3, 1] }]).holds).toEqual([1500, 1500, 1500]);
+    expect(willLines(will([{ energy: 'pneuma', n: 1, volumes: [1] }]))).toContain(say('papers.will.passing', { time: say('papers.left.h', { h: 3 }) }));
     // A ray's 8 cells, two more an inlet.
-    expect(will([{ energy: 'galvanic', n: 2 }]).reach).toBe(12);
-    expect(willLines(will([{ energy: 'galvanic', n: 2 }]))).toContain(say('papers.will.ray', { n: 12 }));
+    expect(will([{ energy: 'galvanic', n: 2, volumes: [1, 1] }]).reach).toEqual([12, 12, 12]);
+    expect(willLines(will([{ energy: 'galvanic', n: 2, volumes: [1, 1] }]))).toContain(say('papers.will.ray', { n: 12 }));
     // A lasting feed makes it lasting, as a fix would; a fade weighs against it.
-    expect(will([{ energy: 'caloric', n: 1 }])).toMatchObject({ lasting: true, holds: null });
-    expect(will([{ energy: 'caloric', n: 1 }], ['copperCoil'])).toMatchObject({ lasting: false, holds: 600 });
+    expect(will([{ energy: 'caloric', n: 1, volumes: [1] }])).toMatchObject({ lasting: true, holds: null });
+    expect(will([{ energy: 'caloric', n: 1, volumes: [1] }], ['copperCoil'])).toMatchObject({ lasting: false, holds: [600, 600, 600] });
     // Amplified past 6, held at 6.
     expect(will([], ['greySponge', 'greySponge', 'greySponge']).steps).toEqual([6, 6, 6]);
   });
@@ -249,10 +251,56 @@ describe("the workbench's prediction of each end", () => {
     k.kinds.push(page(g, 'feed'));
     inkAs(k, 'violetCrystal', 'growth', 'larger');
     inkAs(k, g, 'reach', 'beyondReach');
-    const dish = (n: number): End[] => [{ mount: 4, thing: 'dish', charges: [{ piece: 1, kind: 'violetCrystal', feeds: n ? [{ energy: 'galvanic', n }] : [], by: null, mods: [] }] }];
-    expect(predictEnds(k, dish(0))[0]!.will).toMatchObject({ form: 'emitter', steps: [0, 1, 2], reach: 2 });
-    expect(predictEnds(k, dish(1))[0]!.will!.reach).toBe(3);
+    const dish = (n: number): End[] => [{ mount: 4, thing: 'dish', charges: [{ piece: 1, kind: 'violetCrystal', feeds: n ? [{ energy: 'galvanic', n, volumes: Array.from({ length: n }, () => 1) }] : [], by: null, mods: [] }] }];
+    expect(predictEnds(k, dish(0))[0]!.will).toMatchObject({ form: 'emitter', steps: [0, 1, 2], reach: [2, 2, 2] });
+    expect(predictEnds(k, dish(1))[0]!.will!.reach).toEqual([3, 3, 3]);
     expect(willLines(predictEnds(k, dish(0))[0]!.will!)).toContain(say('papers.will.emitter', { n: 2 }));
+  });
+
+  it('told the ends at each dial, it follows the volume: the steps, the hold, and the reach dose by dose, said once where they are the same', () => {
+    const k = notebook();
+    const g = feedKey('violetCrystal', 'galvanic');
+    k.kinds.push(page(g, 'feed'));
+    inkAs(k, 'violetCrystal', 'haste', 'faster');
+    /** One end of this form, its one inlet given the dial's dose as its volume (a full pack's). */
+    const at = (thing: End['thing']) => (dose: number): End[] => [{ mount: 4, thing, charges: [{ piece: 1, kind: 'violetCrystal', feeds: [{ energy: 'galvanic', n: 1, volumes: [dose] }], by: null, mods: [] }] }];
+    const will = (thing: End['thing'] = 'barrel') => predictEnds(k, at(thing)(1), at(thing))[0]!.will!;
+    inkAs(k, g, 'amount', 'stronger');
+    expect(will()).toMatchObject({ steps: [3, 5, 6], holds: [600, 600, 600], reach: [8, 8, 8] });
+    expect(willLines(will())).toContain(say('papers.will.passing', { time: say('papers.left.h', { h: 2 }) }));
+    expect(willLines(will())).toContain(say('papers.will.ray', { n: 8 }));
+    inkAs(k, g, 'holds', 'woreOffLate');
+    expect(will()).toMatchObject({ steps: [1, 2, 3], holds: [900, 1200, 1500] });
+    expect(willLines(will())).toContain(say('papers.will.passingBy', { a: say('papers.left.h', { h: 3 }), b: say('papers.left.h', { h: 4 }), c: say('papers.left.h', { h: 5 }) }));
+    inkAs(k, g, 'reach', 'beyondReach');
+    expect(will().reach).toEqual([10, 11, 12]);
+    expect(willLines(will())).toContain(say('papers.will.rayBy', { a: 10, b: 11, c: 12 }));
+    expect(will('dish').reach).toEqual([3, 3, 4]);
+    expect(willLines(will('dish'))).toContain(say('papers.will.emitterBy', { a: 3, b: 3, c: 4 }));
+    inkAs(k, g, 'lasts', 'didNotWearOff');
+    expect(will()).toMatchObject({ lasting: true, holds: null });
+    // A phial's inlet is given 1 at every dial: said once, as at volume 1.
+    inkAs(k, g, 'reach', 'beyondReach');
+    const one = at('barrel')(1);
+    expect(willLines(predictEnds(k, one, () => one)[0]!.will!)).toContain(say('papers.will.ray', { n: 10 }));
+  });
+
+  it('an end its sources feed nothing is left out, and an inlet given nothing is no part of what it will do', () => {
+    const k = notebook();
+    const [g, p] = [feedKey('violetCrystal', 'galvanic'), feedKey('violetCrystal', 'pneuma')];
+    k.kinds.push(page(g, 'feed'), page(p, 'feed'));
+    inkAs(k, 'violetCrystal', 'growth', 'larger');
+    inkAs(k, g, 'amount', 'stronger');
+    const built: End[] = [{ mount: 4, thing: 'barrel', charges: [{ piece: 1, kind: 'violetCrystal', feeds: [{ energy: 'galvanic', n: 1, volumes: [1] }, { energy: 'pneuma', n: 1, volumes: [1] }], by: null, mods: [] }] }];
+    // As built, pneuma into it is unknown. Its vial empty, the inlet is not fed: the page predicts without it.
+    expect(predictEnds(k, built)[0]).toMatchObject({ unknown: [p], will: null });
+    const dry = (dose: number): End[] => [{ ...built[0]!, charges: [{ ...built[0]!.charges[0]!, feeds: [{ energy: 'galvanic', n: 1, volumes: [dose] }] }] }];
+    expect(predictEnds(k, built, dry)[0]).toMatchObject({ unknown: [], will: { steps: [3, 5, 6] } });
+    // Every source empty: nothing fires, and the page says nothing it will do.
+    expect(predictEnds(k, built, () => [])).toEqual([]);
+    k.devices[0]!.parts = ['violetCrystal', g];
+    expect(deviceView(k, 'run', 1, built, dry)!.will).toMatchObject([{ end: null, will: { steps: [3, 5, 6] } }]);
+    expect(deviceView(k, 'run', 1, built, () => [])!.will).toBeNull();
   });
 
   it("a device with two ends: what each will do, each named", () => {
@@ -327,13 +375,13 @@ describe('a device built at the bench (SPEC 10.1, 10.7, 11.4)', () => {
 
   /** Arrange these pieces as the router would, close the case at the bench, and work the fever through. */
   function built(s: GameState, want: Want): { n: number; ends: End[] } {
-    const b = arrange(heldPieces(s), want);
-    if (!b) throw new Error(`no arrangement for ${JSON.stringify(want)}`);
+    const a = arrange(heldPieces(s), want, s.hook.sources);
+    if (!a) throw new Error(`no arrangement for ${JSON.stringify(want)}`);
     s.scientist.at = IDS.fixture.workbench;
-    expect(applyCommand(s, { c: 'build', build: b })).toBe(true);
+    expect(applyCommand(s, { c: 'build', build: a.build, fills: a.fills })).toBe(true);
     work(s);
     const d = s.hook.devices.at(-1)!;
-    expect(d.ends).toEqual(flowOf(b, s.hook.pieces).ends);
+    expect(d.ends).toEqual(flowOf(d.build, s.hook.pieces, s.hook.sources).ends);
     return { n: d.n, ends: d.ends };
   }
 
@@ -402,7 +450,7 @@ describe('a device built at the bench (SPEC 10.1, 10.7, 11.4)', () => {
     expect([w12.principle, w12.steps[1]]).toEqual(['growth', 2]);
     expect([w13.principle, w13.steps[0]]).toEqual(['growth', 5]);
     // Growth is lasting: what holds it longer changes nothing.
-    expect(w12).toMatchObject({ lasting: true, holds: null, reach: 8 });
+    expect(w12).toMatchObject({ lasting: true, holds: null, reach: [8, 8, 8] });
   });
 });
 

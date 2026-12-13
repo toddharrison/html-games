@@ -8,6 +8,36 @@ The blocks, newest first:
 3. [21-decisions-systems.md](21-decisions-systems.md): the section writers' calls, SPEC 9–19.
 4. [21-decisions-founding.md](21-decisions-founding.md): the lead's shared terms, the design core, the user's four calls, and the origin (the premise, quoted whole).
 
+## 2026-12-12: the device rack
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| A wall rack to store the devices when not in use | The user's | 6.3, 7.4 | Q74 |
+| It hangs on the wall at the workbench and is reached from it; six pegs; a device set down or finished at the bench is hung on the first free peg and keeps it; with the rack full it lies on the bench; the starting base has one | Director (provisional) | 6.3, 6.8, 7.4 | Q74 |
+
+## 2026-12-12: the second playtest, the bench
+
+The user's notes are in [PLAYTEST.md](../PLAYTEST.md). The asks are the user's; how each is met is the director's, provisional.
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| A device made before is opened again at the bench and changed | The user's | 10.1 | Q72 |
+| It keeps its number, page, tallies, and flaws; the work is 10 minutes a thing added or moved; broken off, a flaw only if the inside changed; parts paid only where it makes more | Director (provisional) | 10.1, 7.3 | Q72 |
+| A device's uses depend on the sources it is given, and the sources empty | The user's | 10.1, 10.6 | Q72 |
+| Measures: the grip's cell 4, a pack 8, a vial 6; an inlet given nothing is not fed and the device acts without it; no count of charges | Director (provisional) | 10.1 | Q72 |
+| Used sources are filled or charged at the bench with tools kept there | The user's ("the desk" read as the workbench) | 10.1, 7.3 | Q72 |
+| The tools are a dynamo, a bellows, a burner, a cradle; 5 minutes a measure | Director (provisional) | 10.1, 7.3 | Q72 |
+| Sources are components, like an empty vial: each a thing in the stores, empty until filled at a tool; batteries empty until charged; nothing ever comes with fuel in it | The user's | 10.1 | Q72 |
+| One glass vial takes pneuma, caloric, or od by the tool that fills it (the bottle, flask, and jar gone); 6 vials and 3 packs at the start, 4 vials and 1 pack a case; the grip stays bench stock with a flat cell | Director (provisional) | 10.1 | Q72 |
+| Vials come in different shapes with different properties: the glass controls the rate of flow, the volume put into the system | The user's | 10.1 | Q72 |
+| Flow has real effects on the outcome | The user's | 10.1, 10.7 | Q72 |
+| Four shapes by what each holds and lets through a use: a phial 4 and 1, a vial 6 and 2, a bulb 9 and 1, a thistle tube 6 and 3; rolled on entering the stores, one of each at the start; batteries have no limit | Director (provisional) | 10.1 | Q72 |
+| The dial is what each inlet asks; the glass limits what a line gives; the volume an inlet is given (1 to 3) is how far its quality rises: amount 1 + volume steps, reach 1 + volume cells (an emitter 1, 2 at volume 3), holds volume hours a step (3 at most), lasts at any volume. At volume 1 every number is as it was | Director (provisional) | 10.1, 10.7 | Q72 |
+| A piece is flipped left to right or top to bottom, as well as turned | The user's | 10.1 | Q73 |
+| Not every case is a rectangle | The user's; the pistol, bulbed, and yoke cases are the director's | 10.1 | Q73 |
+| Copper connectors carry two lines and keep them apart | The user's; the crossover and the double bend, 4 of each, are the director's | 10.1 | Q73 |
+| Zoom in closer: the cutaway's closest zoom is 64 px a cell; the benchtop has no zoom and the wheel is not changed | The user's; 64 is the director's | 19.2 | Q73 |
+
 ## 2026-12-11: the bench's first build (the user: "build it now with those provisional calls")
 
 | Decision | Whose | SPEC | Q |

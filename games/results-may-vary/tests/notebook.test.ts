@@ -3,7 +3,7 @@
 
 import { cloneRng, makeRng } from '@html-games/core';
 import { describe, expect, it } from 'vitest';
-import { mountsOf, type ConduitId, type OutsideId, type QualityId, type Side, type Turn } from '../src/content/bench.ts';
+import { OUTSIDE, mountsOf, type ConduitId, type OutsideId, type QualityId, type Side, type Turn } from '../src/content/bench.ts';
 import { HOOK } from '../src/content/hook.ts';
 import { isCoreLook } from '../src/content/looks.ts';
 import type { ModifierId } from '../src/content/modifiers.ts';
@@ -17,7 +17,7 @@ import { tickHook } from '../src/sim/hook/index.ts';
 import { feedKey, inkedAs, loneUninked, pageOf, pairingKey, sayLine, tally } from '../src/sim/hook/notebook.ts';
 import type { Build, Device } from '../src/sim/hook/types.ts';
 import type { GameState } from '../src/sim/state.ts';
-import { IDS, UPPER, testState, madeDevice, handDeal, plainPiece } from './helpers.ts';
+import { IDS, UPPER, testState, madeDevice, handDeal, heldPack, plainPiece } from './helpers.ts';
 
 /**
  * `handDeal`, with the plain ray's one fed inlet (galvanic current) raising the reach: nothing these tests look at
@@ -53,7 +53,7 @@ function mount(s: GameState, coreKind: string, mods: string[] = []): number {
   const c = s.hook.chamber;
   if (c.device !== null) s.hook.devices.find((d) => d.n === c.device)!.where = 'broken';
   const n = s.hook.devices.length + 1;
-  madeDevice(s, { n, core: coreKind, mods, charges: 99, where: 'mount', at: null, dial: 1 })
+  madeDevice(s, { n, core: coreKind, mods, where: 'mount', at: null, dial: 1 })
   s.known.devices.push({ n, parts: [coreKind, ...mods], trials: [], flaws: [] });
   s.laws.flaws.push({ device: n, flaw: 'misfire', odds: 1_000_000_000 });
   c.device = n;
@@ -61,9 +61,14 @@ function mount(s: GameState, coreKind: string, mods: string[] = []): number {
   return n;
 }
 
-/** A trial on a subject at a dose, with this spread; the subject loaded first if need be. The line, said. */
+/**
+ * A trial on a subject at a dose, with this spread; the subject loaded first if need be. The line, said. The mounted
+ * device's battery pack is topped up first (a test's shortcut), so every inlet's volume here is the dose: what a short
+ * source does is tests/draw.test.ts's.
+ */
 function trial(s: GameState, subject: number, dose: 1 | 2 | 3, spread = 0): string {
   const c = s.hook.chamber;
+  for (const x of s.hook.sources) if (x.device === c.device && x.thing === 'pack') x.level = OUTSIDE.pack.holds;
   if (c.subject !== subject) {
     if (c.subject !== null) applyCommand(s, { c: 'release' });
     expect(applyCommand(s, { c: 'load', body: subject })).toBe(true);
@@ -374,7 +379,7 @@ interface Rig {
  * south), and taken up; its flaw never shows. The first core is at the back of the middle row, fed by a battery pack
  * on the back wall; the row runs on to the front. A second core is in the bottom row: under the row's elbow
  * (driven), feeding a tee in it (joined), or at the front with a barrel of its own (apart), the last two fed by the
- * grip beneath them.
+ * grip beneath them (its cell charged with the build).
  */
 function rig(s: GameState, r: Rig): Device {
   const m = mountsOf('ray');
@@ -392,6 +397,7 @@ function rig(s: GameState, r: Rig): Device {
   const ends = r.ends ?? ['barrel'];
   const [a, b] = r.cores;
   fit('pack', 'W', 0, 1);
+  fitted.at(-1)!.source = heldPack(s);
   fit('trigger', 'S', 3, 2);
   place(a!, 0, 1);
   let x = 1;
@@ -429,7 +435,8 @@ function rig(s: GameState, r: Rig): Device {
   fit('grip', 'S', r.how === 'apart' || (r.how === 'drive' && !r.bothFed) ? 5 : 1, 2);
 
   s.scientist.at = IDS.fixture.workbench;
-  expect(applyCommand(s, { c: 'build', build: { case: 'ray', placed, laid, fitted } })).toBe(true);
+  // The grip's cell comes flat: charged at the dynamo with the build.
+  expect(applyCommand(s, { c: 'build', build: { case: 'ray', placed, laid, fitted }, fills: [{ grip: true }] })).toBe(true);
   while (s.hook.bench) advance(s, 1);
   for (const f of s.laws.flaws) f.odds = 1_000_000_000;
   const d = s.hook.devices.at(-1)!;
@@ -553,10 +560,14 @@ describe('a modifier or a feed counts only as its charge\'s one uninked modifier
     expect(tallies(s, damp)).toEqual([]);
     expect(tallies(s, feed)).toEqual([]);
     inked(s, feed, 'amount');
-    // Dose 3 and the inlet's two steps predict 5; 3 landed.
-    expect(trial(s, RAT_2, 3)).toBe('Trial 2. Rat 2. Device 1, dose 3. Mass 300 g → 120 g; smaller. 3 steps.');
+    // Dose 2 and the inlet's three steps at volume 2 predict 5; 3 landed.
+    expect(trial(s, RAT_2, 2)).toBe('Trial 2. Rat 2. Device 1, dose 2. Mass 300 g → 120 g; smaller. 3 steps.');
     expect(tallies(s, damp)).toEqual([{ sign: 'weaker', species: 'rat', n: 1 }]);
     expect(tallies(s, feed)).toEqual([]);
+    // Dose 3 and the inlet's four steps at volume 3 predict 7, held to the most there is, 6; 5 landed, a step under:
+    // no more than spread could be, so nothing is signed.
+    expect(trial(s, RAT_3, 3)).toBe('Trial 3. Rat 3. Device 1, dose 3. Mass 300 g → 85 g; smaller. 5 steps.');
+    expect(tallies(s, damp)).toEqual([{ sign: 'weaker', species: 'rat', n: 1 }, { sign: null, species: 'rat', n: 1 }]);
   });
 
   it('two uninked feeds count for neither', () => {

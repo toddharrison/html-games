@@ -11,13 +11,16 @@
 // lands it at once (that key or click does nothing else).
 //
 // The bench (SPEC 10.1, ui/bench/): at the workbench with no work under way there, the benchtop comes out instead of
-// the workbench's paper, and the clock stops (the page's pause) until it is put away. Put away (Esc), the pause goes
-// back to what it was and nothing is sent; closed with the lid on, the page lets go of the pause and then sends the
-// one `build` carrying the whole arrangement (and an act on its sheet, its one command), then opens the workbench's
-// paper. While it is out the page's keys don't act.
+// the workbench's paper, and the clock stops (the page's pause) until it is put away. Put away (Esc) with nothing
+// filled, the pause goes back to what it was and nothing is sent; closed with the lid on, the page lets go of the
+// pause and then sends the one `build` carrying the whole arrangement and its fills (put away with fills made, the
+// one `fill`; an act on its sheet, its one command), then opens the workbench's paper. While it is out the page's
+// keys don't act.
 //
 // The hand (SPEC 19.3, 7.4): its tag at the foot of the screen, F, G, and R, and what a click does with it
-// (render/overlay.ts `pointing`). Cage tags hang beside the rack, the pen, and the chamber's subject.
+// (render/overlay.ts `pointing`). Cage tags hang beside the rack, the pen, and the chamber's subject. The device rack
+// is reached from the workbench: a device on it is taken up with a click standing there, and any other click on the
+// rack or a device hung on it is a click on the workbench.
 //
 // The save (SPEC 4.7, 18.7), for a run that `saves` (from the form, a file, the slot, or `?seed=`; never a scene):
 // at its start, when a new day begins at 06:00, when the player pauses (the stand-in for quitting from the pause),
@@ -27,9 +30,10 @@
 // seconds, then the application's file copy drops (ui/ending.ts); *New application* opens a fresh form.
 
 import { makeStore, startLoop } from '@html-games/core/platform';
+import type { ToolId } from '../content/bench.ts';
 import { USABLE } from '../content/fixtures.ts';
 import { say } from '../content/text/index.ts';
-import { clampView, fitView, MAX_PPC, panBy, screenToCell, zoomAt, type Screen, type View } from '../render/camera.ts';
+import { clampView, fitView, OPENING_PPC, panBy, screenToCell, zoomAt, type Screen, type View } from '../render/camera.ts';
 import { drawWorld } from '../render/draw.ts';
 import { cageAt, cageOf, pointing, thingAt } from '../render/overlay.ts';
 import { boxOf, feetCell, type Body } from '../sim/body.ts';
@@ -40,7 +44,7 @@ import { applyCommand, type Command } from '../sim/commands.ts';
 import { newGame } from '../sim/newGame.ts';
 import type { GameState, Recorded, Setup } from '../sim/state.ts';
 import { heldPieces } from '../sim/hook/pieces.ts';
-import { arrange, type Want } from '../sim/hook/router.ts';
+import { arrange, type Arranged, type Want } from '../sim/hook/router.ts';
 import type { Build } from '../sim/hook/types.ts';
 import { hashState, step } from '../sim/step.ts';
 import { fixtureAt, fixtureBy, standable, type Fixture } from '../sim/world.ts';
@@ -74,8 +78,8 @@ export interface RunOptions {
   saves?: boolean;
   /** Open on the whole island and move in on the scientist before the clock starts (a new run from the form). */
   opening?: boolean;
-  /** The benchtop out at the start: empty (null), or with this arrangement laid out. */
-  bench?: Build | null;
+  /** The benchtop out at the start: empty (null), with this arrangement laid out, or on this device opened again. */
+  bench?: Build | null | { device: number };
 }
 
 /** The dev server's hooks on a run (`window.rmv`). */
@@ -102,10 +106,15 @@ interface DevHooks {
   rate(times: number): void;
   /** Stop saving, empty the slot, and open a fresh form (the dev panel's reset). */
   reset(): void;
-  /** Bring the benchtop out empty (null) or with an arrangement laid out, or put it away without building (false). */
-  bench(arrangement: Build | null | false): void;
-  /** An arrangement of the pieces held that does what `want` asks (sim/hook/router.ts), or null: for scripts. */
-  arrange(want: Want): Build | null;
+  /**
+   * Bring the benchtop out empty (null), with an arrangement laid out, or on a device opened again (`{ device }`: in
+   * hand or lying on the bench); or put it away without building (false: as PUT IT AWAY, the fills made sent).
+   */
+  bench(arrangement: Build | null | false | { device: number }): void;
+  /** Put a source on a tool at the benchtop, as a drop there would: a vial's or pack's id (from the stores, the case, or a tool), or the grip on the case. */
+  onTool(tool: ToolId, source: number | 'grip'): void;
+  /** An arrangement of the pieces and sources held that does what `want` asks, with its fills (sim/hook/router.ts), or null: for scripts. */
+  arrange(want: Want): Arranged | null;
 }
 
 declare global {
@@ -171,7 +180,7 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
     opening = null;
     fit = false;
     follow = true;
-    view = onScientist(MAX_PPC);
+    view = onScientist(OPENING_PPC);
     input.resync();
   };
   const skipOpening = (e: Event) => {
@@ -281,7 +290,14 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
     const t = thingAt(s, at.x, at.y);
     // The scientist stands in the cell of what they work at, in front of it: a click on them is a click on it.
     const behind = 'body' in t && t.body.id === s.scientist.body ? fixtureAt(s, c.x, c.y) : null;
-    const f = 'fixture' in t ? t.fixture : behind;
+    // The rack is the workbench's: a hung device taken up there, else a click on the workbench.
+    const hung = 'device' in t && t.device.where === 'rack';
+    if (hung) {
+      const p = pointing(s, at.x, at.y);
+      if (p?.act === 'pickup') return send({ c: 'pickup', device: p.device });
+    }
+    const onRack = hung || ('fixture' in t && t.fixture.kind === 'deviceRack');
+    const f = onRack ? (s.fixtures.find((x) => x.kind === 'workbench') ?? null) : 'fixture' in t ? t.fixture : behind;
     if (f && f.use && USABLE.includes(f.kind)) {
       const paper = STATION_PAPER[f.kind];
       if (paper && workingAt(f)) return openStation(paper);
@@ -423,7 +439,7 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
       if (s.ending && !ended) end();
       if (opening) {
         opening.start ??= now;
-        const v = openingView(fitView(s.world, screen()), onScientist(MAX_PPC), now - opening.start);
+        const v = openingView(fitView(s.world, screen()), onScientist(OPENING_PPC), now - opening.start);
         if (v) view = v;
         else land();
       }
@@ -488,7 +504,8 @@ export function startRun(root: HTMLElement, opts: RunOptions): void {
         if (arrangement === false) benchtop.away();
         else benchtop.open(arrangement);
       },
-      arrange: (want) => arrange(heldPieces(s), want),
+      onTool: (tool, source) => benchtop.onTool(tool, source),
+      arrange: (want) => arrange(heldPieces(s), want, s.hook.sources),
     };
   }
 }

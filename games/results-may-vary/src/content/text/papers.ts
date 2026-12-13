@@ -58,12 +58,13 @@ export const PAPERS_TEXT: Record<string, string> = {
   'papers.left.hm': '{h} h {m} min',
   'papers.left.m': '{m} min',
   'papers.left.h': '{h} h',
-  'papers.charges': '{n} of {max} charges',
 
   // The console's sheet (SPEC 11.1–11.3).
   'papers.console.title': 'Test chamber: console',
   'papers.console.mount': 'The mount',
-  'papers.console.mounted': 'Device {n}, {charges}.',
+  'papers.console.mounted': 'Device {n}.',
+  'papers.console.holds': 'Measures held: {list}.',
+  'papers.console.source': '{n} of {max} in the {thing}',
   'papers.console.mountEmpty': 'Empty.',
   'papers.console.doMount': 'Mount Device {n}',
   'papers.console.unmount': 'Take it down',
@@ -84,7 +85,8 @@ export const PAPERS_TEXT: Record<string, string> = {
   'papers.console.nowhere': '{who} no longer fits the rack or the pen. It cannot be returned and remains in the chamber.',
   'papers.console.letOut': 'Open the chamber door and let it out',
   'papers.console.running': 'Trial under way. The door is sealed. Work left: {left}.',
-  'papers.console.short': 'The device has not the charge for dose {n}.',
+  'papers.console.dry': 'Its sources are empty: nothing is fed, and the trial cannot be run. They are filled at the workbench.',
+  'papers.console.unfed': 'At dose {n} no core is fed: the trial cannot be run.',
   'papers.console.kept': 'It goes back by itself at {hh}:{mm}.',
   'papers.console.record': 'The record',
   'papers.console.away': 'The applicant is not at the console.',
@@ -94,18 +96,18 @@ export const PAPERS_TEXT: Record<string, string> = {
   'papers.book.method': 'Method',
   'papers.book.ray': 'The ray.',
   'papers.book.rayRule':
-    'A barrel. It acts on the first body or cell along its line, up to 8 cells. Steps: the dose. Six charges; a use spends the dose. Four parts. Recharged at the workbench.',
+    'A barrel. It acts on the first body or cell along its line, up to 8 cells. Steps: the dose. Four parts. It has the uses its sources give it.',
   'papers.book.emitter': 'The emitter.',
   'papers.book.emitterRule':
-    'A dish. Switched on, it pulses then and every hour, on everything within 2 cells along rows and columns. Steps: the dose, one fewer. Six parts.',
+    'A dish. Switched on, it pulses then and every hour, on everything within 2 cells along rows and columns, until its sources give out. Steps: the dose, one fewer. Six parts.',
   'papers.book.bench': 'The case.',
   'papers.book.benchRule':
-    'A core strikes on any one energy it takes; its charge goes to every end it reaches. A charge into another core drives it; two at one end are joined; a pairing does a thing of its own. Each energy fed raises one thing, an inlet at a time. At most two cores; a trigger, and a grip for a barrel.',
+    'A core strikes on any one energy it takes; its charge goes to every end it reaches. A charge into another core drives it; two at one end are joined; a pairing does a thing of its own. Each energy fed raises one thing, an inlet at a time, and further the greater the volume the inlet is given. At most two cores; a trigger, and a grip for a barrel. A use draws on the sources. Each inlet asks the dose in measures; the sources on its line give in turn, a vial no more than its glass lets through, none more than it holds. What is given is shared evenly among the line’s inlets, and an odd measure is not drawn: an inlet’s share, 1 to 3, is its volume. An inlet given nothing is not fed, and with no core struck the device does not fire. A source is filled at the bench’s tools, 5 minutes a measure.',
   'papers.book.dose': 'The dose.',
   'papers.book.doseRule': 'Set on the console’s dial: 1, 2, or 3.',
   'papers.book.steps': 'Steps.',
   'papers.book.stepsRule':
-    'Effects come in steps: the dose, two more for each fed inlet that raises the amount and for each amplify, two fewer for each damp. A principle of the body takes one step fewer on a body over 100 kg, two over 1,000 kg; a principle of the mind one fewer on a mind of wits 2 or under. Spread may move it one step either way. Never fewer than 0 or more than 6.',
+    'Effects come in steps: the dose, one more and its volume for each fed inlet that raises the amount, two more for each amplify, two fewer for each damp. A principle of the body takes one step fewer on a body over 100 kg, two over 1,000 kg; a principle of the mind one fewer on a mind of wits 2 or under. Spread may move it one step either way. Never fewer than 0 or more than 6.',
   'papers.book.established': 'Established.',
   'papers.book.establishedRule':
     'A page is inked when one sign of its sort has been seen three times, on at least two kinds of subject. A core or a pairing counts any trial of its charge; a modifier or a feed only trials where it was the device’s one modifier or feed not yet established, with the principle established. No effect seen counts for nothing.',
@@ -157,7 +159,9 @@ export const PAPERS_TEXT: Record<string, string> = {
 
   // The hand's tag (SPEC 19.3): what is held, never what it does.
   'papers.hand.dial': 'Dial',
-  'papers.hand.charges': 'Charges',
+  'papers.hand.sources': 'Sources',
+  'papers.hand.empty': 'Its sources are empty: nothing is fed.',
+  'papers.hand.unfed': 'At this dial no core is fed.',
   'papers.hand.drop': 'Set down',
   'papers.hand.switch': 'Switch',
   'papers.hand.job.take': 'Taking it up.',
@@ -215,8 +219,11 @@ export const PAPERS_TEXT: Record<string, string> = {
   'papers.will.steps': 'Steps at dose 1, 2, 3: {a}, {b}, {c}, before the subject takes any off.',
   'papers.will.lasting': 'Lasting.',
   'papers.will.passing': 'Passing: it holds {time} a step.',
+  'papers.will.passingBy': 'Passing: at dose 1, 2, 3 it holds {a}, {b}, {c} a step.',
   'papers.will.ray': 'Along its line, up to {n} cells.',
+  'papers.will.rayBy': 'Along its line, up to {a}, {b}, {c} cells at dose 1, 2, 3.',
   'papers.will.emitter': 'Everything within {n} cells of it, counted along rows and columns.',
+  'papers.will.emitterBy': 'Everything within {a}, {b}, {c} cells of it at dose 1, 2, 3, counted along rows and columns.',
   'papers.will.delay': 'Lands {n} h after use.',
   'papers.will.kin': 'Reaches others of the subject’s kind within 10 cells, a step less.',
 };

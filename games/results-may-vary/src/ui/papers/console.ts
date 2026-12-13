@@ -4,13 +4,14 @@
 // running the trial and its progress, the trial's lines afterwards in the lab-report voice, and releasing the
 // subject or trying again. The dose is set by clicking the dial, never by the digit keys (they are the speed).
 
-import { HOOK } from '../../content/hook.ts';
 import { say } from '../../content/text/index.ts';
 import type { Body } from '../../sim/body.ts';
 import { timeOf } from '../../sim/clock.ts';
 import { bodyInHand } from '../../sim/hook/held.ts';
 import { letOutTo, releaseTo } from '../../sim/hook/kept.ts';
+import { canUse, drawOf, linesOf, sourcesOn } from '../../sim/hook/lines.ts';
 import { sayLine, sayPhrase, who } from '../../sim/hook/notebook.ts';
+import type { Device } from '../../sim/hook/types.ts';
 import { deviceInHand } from '../../sim/scientist.ts';
 import type { GameState } from '../../sim/state.ts';
 import { fixtureBy } from '../../sim/world.ts';
@@ -34,13 +35,32 @@ function record(s: GameState): string[] {
   return s.known.lines.filter((l) => l.trial === last.n).map((l) => `${when(l.tick)} ${sayLine(l)}`);
 }
 
+/**
+ * Why a trial of the mounted device at this dose would be refused, in words: its sources empty, or what they give
+ * feeding no core that reaches an end (sim/hook/lines.ts `canUse`). Null if it would fire.
+ */
+export function unfedNote(s: GameState, d: Device, dose: number): string | null {
+  if (canUse(d.build, s.hook.pieces, s.hook.sources, dose)) return null;
+  const dry = drawOf(d.build, s.hook.pieces, s.hook.sources, dose).lines.every((l) => l.why === 'empty');
+  return dry ? say('papers.console.dry') : say('papers.console.unfed', { n: dose });
+}
+
+/** What the mounted device's sources hold, each that is on a line to an inlet, in words: "6 of 8 in the battery pack, 2 of 4 in the glass vial". */
+export function heldNote(s: GameState, d: Device): string {
+  const lines = linesOf(d.build, s.hook.pieces, s.hook.sources);
+  return sourcesOn(d.build, s.hook.sources)
+    .filter((x) => lines.some((l) => l.mounts.includes(x.mount)))
+    .map((x) => say('papers.console.source', { n: x.level, max: x.holds, thing: say(`bench.thing.${x.thing}`) }))
+    .join(', ');
+}
+
 export const CONSOLE: Sheet = {
   sig(ctx) {
     const s = ctx.state();
     const c = s.hook.chamber;
     const subject = s.bodies.find((b) => b.id === c.subject);
     const loadable = s.bodies.filter((b) => b.place === 'rack' || b.place === 'pen').map((b) => b.id);
-    return JSON.stringify([c.device, c.subject, c.dose, c.job && [c.job.job, c.job.body], c.trial, c.keptUntil, subject?.scaleMass, s.hook.devices, s.scientist.hand, atConsole(s), loadable, record(s)]);
+    return JSON.stringify([c.device, c.subject, c.dose, c.job && [c.job.job, c.job.body], c.trial, c.keptUntil, subject?.scaleMass, s.hook.devices, s.hook.sources, s.scientist.hand, atConsole(s), loadable, record(s)]);
   },
 
   draw(ctx, root) {
@@ -70,7 +90,8 @@ export const CONSOLE: Sheet = {
     const mount = el('div', 'row', root);
     const mounted = s.hook.devices.find((d) => d.n === c.device) ?? null;
     const inHand = s.hook.devices.find((d) => d.n === deviceInHand(s.scientist)) ?? null;
-    el('p', 'typed', mount, mounted ? say('papers.console.mounted', { n: mounted.n, charges: say('papers.charges', { n: mounted.charges, max: HOOK.charges }) }) : say('papers.console.mountEmpty'));
+    el('p', 'typed', mount, mounted ? say('papers.console.mounted', { n: mounted.n }) : say('papers.console.mountEmpty'));
+    if (mounted) el('p', 'note', mount, say('papers.console.holds', { list: heldNote(s, mounted) }));
     if (c.job?.job === 'mount') progress(mount, 'mount', (left) => say('papers.console.fitting', { left }));
     else if (!mounted && inHand) button(mount, say('papers.console.doMount', { n: inHand.n }), 'mount', can && !c.job, send({ c: 'mount' }));
     else if (mounted) {
@@ -122,8 +143,10 @@ export const CONSOLE: Sheet = {
     const trial = el('div', 'row trial', root);
     if (c.job?.job === 'trial') progress(trial, 'trial', (left) => say('papers.console.running', { left }));
     else {
-      if (mounted && subject && mounted.charges < c.dose) el('p', 'note', trial, say('papers.console.short', { n: c.dose }));
-      const ready = can && !c.job && mounted !== null && subject !== null && mounted.charges >= c.dose;
+      // A device its sources don't feed is not run: the sheet says why.
+      const unfed = mounted && unfedNote(s, mounted, c.dose);
+      if (unfed) el('p', 'note', trial, unfed).dataset.note = 'unfed';
+      const ready = can && !c.job && mounted !== null && subject !== null && !unfed;
       button(trial, say(c.trial === null ? 'papers.console.trial' : 'papers.console.again'), 'trial', ready, send({ c: 'trial' }));
       if (subject && releaseTo(s)) button(trial, say('papers.console.release'), 'release', can && !c.job, send({ c: 'release' }));
       else if (subject) {

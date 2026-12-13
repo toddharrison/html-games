@@ -15,6 +15,9 @@
 // room at the lower level's outer end to the sea cave's water line, then along to a bulkhead beside the cave.
 // The chamber, the vestibule beyond its door, the foot of the ladder below that, and the pen are a sealed run of
 // their own: subjects are loaded at the console, and the scientist does not walk in.
+//
+// The device rack hangs on the lab's wall over the workbench, in the two cells above it, sharing them with the lever
+// (and in a lab 2 tall the lamp) that hang there: it is the last fixture, so the ones before it keep their ids.
 
 import { BASE } from '../content/base.ts';
 import { CELL } from '../content/cells.ts';
@@ -200,6 +203,11 @@ export function placeBase(world: World): { rooms: Room[]; fixtures: Fixture[]; b
   fixAtX('launch', Math.min(c(1), c(launch)), QF, launch, 1, dock);
   fixAtX('fishTrap', c(cave.w - 2), QF, 1, 1, dock);
   fixAtX('turbine', c(cave.w - 1), QF - 1, 1, 2, dock);
+
+  // The device rack: the two wall cells straight over the workbench, added after every other fixture so theirs keep
+  // their ids. It shares them with what already hangs there (the lever over the bench; in a lab 2 tall, the lamp too),
+  // the one place fixtures overlap besides the hatch over its ladder: in the lab 7 wide and 2 tall no cell is free.
+  fix('deviceRack', wb, up, 2, 1, lab);
 
   // The bodies: the scientist in the lab beside the workbench, six rats in the rack, the boar in the pen (centred on two cells).
   const bodies: Body[] = [makeBody(0, 'human', 0, X(wb - 1), F, 'free')];

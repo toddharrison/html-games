@@ -46,7 +46,8 @@ export function heldKeysDay(): { setup: Setup; recorded: Recorded[]; end: number
   walkTo(bench.use!.x);
   p.must({ c: 'use', fixture: bench.id });
   const core = s.laws.cores.find((c) => c.principle === 'growth')!.look;
-  p.must({ c: 'build', build: rayOf(heldPieces(s), core, [])! });
+  const { build, fills } = rayOf(heldPieces(s), core, [], s.hook.sources)!;
+  p.must({ c: 'build', build, fills });
   p.until(() => s.hook.bench === null);
   p.must({ c: 'pickup', device: s.hook.devices.at(-1)!.n });
 

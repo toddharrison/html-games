@@ -227,7 +227,8 @@ function makePanel(): { root: HTMLElement; refresh(): void } {
       hashLine.textContent = say('dev.hash', { hash: r.hash() });
     }
     for (const { b, n: p } of paceButtons) b.classList.toggle('on', p === pace);
-    options(kind, [...s.laws.cores, ...s.laws.mods].map((c) => ({ value: c.look, label: lookWord(c.look) })));
+    const sources = (['vial', 'pack'] as const).map((thing) => ({ value: thing, label: say('dev.source', { thing: say(`bench.thing.${thing}`) }) }));
+    options(kind, [...[...s.laws.cores, ...s.laws.mods].map((c) => ({ value: c.look, label: lookWord(c.look) })), ...sources]);
     const open = s.known.kinds.filter((p) => !p.ink);
     options(page, open.length ? open.map((p) => ({ value: p.kind, label: lookWord(p.kind) })) : [{ value: '', label: say('dev.noPage') }]);
     const hadBody = body.dataset.sig;

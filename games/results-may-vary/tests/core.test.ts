@@ -100,7 +100,7 @@ describe('a refused command changes nothing (SPEC 18.5)', () => {
     fc.constantFrom(1 as const, 2 as const, 4 as const).map((n) => ({ c: 'speed', n }) as Command),
     fc.record({ case: fc.constantFrom('ray', 'long', 'box', 'none'), piece: id, x: id, y: id }).map(({ case: c, piece, x, y }) => ({ c: 'build', build: { case: c, placed: [{ piece, x, y, r: 0 }], laid: [], fitted: [] } }) as Command),
     id.map((device) => ({ c: 'pickup', device }) as Command),
-    fc.constantFrom<Command>({ c: 'recharge' }, { c: 'mount' }, { c: 'unmount' }, { c: 'trial' }, { c: 'release' }),
+    fc.constantFrom<Command>({ c: 'putdown' }, { c: 'mount' }, { c: 'unmount' }, { c: 'trial' }, { c: 'release' }),
     id.map((body) => ({ c: 'load', body }) as Command),
     fc.constantFrom(1 as const, 2 as const, 3 as const).map((n) => ({ c: 'dose', n }) as Command),
   );

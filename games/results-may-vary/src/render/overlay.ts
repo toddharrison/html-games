@@ -1,8 +1,10 @@
 // What is drawn over everything (SPEC 19.3): the hovered thing outlined, a mark where the scientist is walking
 // to, and, while the scientist's mind is in another body (a swap, SPEC 7.7), a ring round that body, a few screen
 // pixels at least so it is found at any zoom. `thingAt` says what the pointer is over, for the outline, the hover name (ui/hover.ts), and what a click means
-// (platform/app.ts): a body (not an unseen one), else a device lying on the floor, else a fixture, else a room, else
-// the cell itself. The pointer is a point in cells, not a cell: a body is found only within its drawn figure's box
+// (platform/app.ts): a body (not an unseen one), else a device hung on the device rack (within its drawn shape: its
+// case and each thing screwed on), else a device lying on the floor, else a fixture, else a room, else the cell itself.
+// The rack shares its cells with the lamp and the lever over the workbench: each is found only within what it draws
+// there (render/rack.ts `SHARED_DRAWN`), the rest of the cell is the rack. The pointer is a point in cells, not a cell: a body is found only within its drawn figure's box
 // (render/bodies.ts, render/bodies/size.ts), never the whole cells the sim gives it, so a grown body doesn't take
 // the clicks meant for what is drawn round it. `pointing` says what a click there does with the hand (SPEC 19.3, 7.4), and `cageAt` which cage's
 // tag the pointer is over (SPEC 8.1, 19.5).
@@ -21,6 +23,7 @@ import type { GameState } from '../sim/state.ts';
 import { fixtureAt, kindAt, roomAt, type Fixture, type Room } from '../sim/world.ts';
 import { cellToScreen, type Screen, type View } from './camera.ts';
 import type { Frame } from './draw.ts';
+import { hung, hungParts, rackOf, SHARED_DRAWN } from './rack.ts';
 
 type Thing = { body: Body } | { device: Device } | { fixture: Fixture } | { room: Room } | { cell: number };
 
@@ -31,6 +34,7 @@ export type Cage = { kind: 'rack'; fixture: number } | { kind: 'pen' } | { kind:
 type Pointing =
   | { act: 'fire'; at: { x: number; y: number } | 'self' }
   | { act: 'take'; device?: number; body?: number }
+  | { act: 'pickup'; device: number }
   | { act: 'exchange'; device: number }
   | { act: 'drop' }
   | { act: 'tag'; cage: Cage };
@@ -61,7 +65,15 @@ function drawnRect(b: Body): { x: number; y: number; w: number; h: number } {
   return { x: x - half, y: y - size.h, w: half * 2, h: size.h };
 }
 
-/** What is at the point (x, y) in cells (fractional). Bodies drawn last (the highest id) come first. */
+/** A hung device's drawn shape as one box, in cells: left, top, width, height. */
+function hungRect(s: GameState, d: Device): { x: number; y: number; w: number; h: number } {
+  const parts = hungParts(s, d);
+  const x0 = Math.min(...parts.map((b) => b.x0));
+  const y0 = Math.min(...parts.map((b) => b.y0));
+  return { x: x0, y: y0, w: Math.max(...parts.map((b) => b.x1)) - x0, h: Math.max(...parts.map((b) => b.y1)) - y0 };
+}
+
+/** What is at the point (x, y) in cells (fractional). Bodies drawn last (the highest id) come first; then the rack's devices, the last drawn first. */
 export function thingAt(s: GameState, x: number, y: number): Thing {
   for (let i = s.bodies.length - 1; i >= 0; i--) {
     const b = s.bodies[i]!;
@@ -69,11 +81,20 @@ export function thingAt(s: GameState, x: number, y: number): Thing {
     const r = drawnRect(b);
     if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return { body: b };
   }
+  for (const d of hung(s).reverse()) if (hungParts(s, d).some((b) => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1)) return { device: d };
+  const fx = x;
+  const fy = y;
   x = Math.floor(x);
   y = Math.floor(y);
   const d = s.hook.devices.find((v) => v.where === 'floor' && v.at?.x === x && v.at.y === y);
   if (d) return { device: d };
   const f = fixtureAt(s, x, y);
+  const rack = rackOf(s);
+  if (f && rack && (f.kind === 'lamp' || f.kind === 'lever') && x >= rack.x && x < rack.x + rack.w && y === rack.y) {
+    const b = SHARED_DRAWN[f.kind];
+    const inside = fx - x >= b.x0 && fx - x < b.x1 && fy - y >= b.y0 && fy - y < b.y1;
+    return { fixture: inside ? f : rack };
+  }
   if (f) return { fixture: f };
   const room = roomAt(s, x, y);
   if (room) return { room };
@@ -146,8 +167,9 @@ function inRayReach(s: GameState, x: number, y: number): boolean {
 }
 
 /**
- * What a click at the point (x, y) in cells does with the hand, or null. With a device in hand: on the scientist, fired at
- * themself; on a device lying in reach, the two exchanged; on a body, a door, or a solid or water cell near enough to
+ * What a click at the point (x, y) in cells does with the hand, or null. A device on the rack is taken up (`pickup`,
+ * sim/hook/bench.ts `pickUp`'s rule) by a click on it with the hand empty, standing at the workbench; anything else
+ * there is the workbench's. With a device in hand: on the scientist, fired at themself; on a device lying in reach, the two exchanged; on a body, a door, or a solid or water cell near enough to
  * point at, fired at it; a device with no barrel (an emitter) is never fired. With a body in hand, a click on the scientist sets it down. With the hand empty: a device
  * lying in reach (or at the feet, under the scientist) or a body that may be taken is taken up, and a click on the
  * rat rack in reach takes the lowest-numbered rat in it. Otherwise a cage shows its tag.
@@ -165,6 +187,10 @@ export function pointing(s: GameState, px: number, py: number): Pointing | null 
     const feet = feetCell(t.body);
     const d = s.hook.devices.find((v) => v.where === 'floor' && v.at?.x === feet.x && v.at.y === feet.y);
     return d ? { act: 'take', device: d.n } : null;
+  }
+  if ('device' in t && t.device.where === 'rack') {
+    const atBench = s.fixtures.find((f) => f.id === s.scientist.at)?.kind === 'workbench';
+    return atBench && !hand && s.hook.bench?.device !== t.device.n ? { act: 'pickup', device: t.device.n } : null;
   }
   if ('device' in t) {
     if (!inReach(s, x, y)) return null;
@@ -221,7 +247,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, s: GameState, view: V
 
   if (!frame.hover) return;
   const t = thingAt(s, frame.hover.x, frame.hover.y);
-  const rect = 'body' in t ? drawnRect(t.body) : 'fixture' in t ? t.fixture : { x: Math.floor(frame.hover.x), y: Math.floor(frame.hover.y), w: 1, h: 1 };
+  const rect = 'body' in t ? drawnRect(t.body) : 'device' in t && t.device.where === 'rack' ? hungRect(s, t.device) : 'fixture' in t ? t.fixture : { x: Math.floor(frame.hover.x), y: Math.floor(frame.hover.y), w: 1, h: 1 };
   const a = cellToScreen(view, screen, rect.x, rect.y);
   const x = Math.round(a.x) + 0.5;
   const y = Math.round(a.y) + 0.5;

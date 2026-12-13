@@ -311,7 +311,7 @@ export const HOOK_TEXT: Record<string, string> = {
   'hook.word.wounded': 'wounds opened',
   'hook.word.sparked': 'sparks',
   'hook.word.mindsExchanged': 'minds changed places',
-  'hook.flaw.misfire.line': 'The device did not fire. The charges were spent.',
+  'hook.flaw.misfire.line': 'The device did not fire. The measures were spent.',
   'hook.flaw.bang.line': 'A report was heard through the base.',
   'hook.flaw.echo.line': 'It changed again, the same.',
   'hook.flaw.burnout.line': 'Device {device} burned out after use, ruining {look}. The rest went back to the cabinet.',

@@ -4,7 +4,7 @@
 // docs/features/05-hook.md: `pending` and `effects` are the sim's bookkeeping and name what landed). Pencilled
 // guesses are the UI's, never here.
 
-import type { CaseId, ConduitId, EnergyId, FittingType, OutsideId, QualityId, ShapeId, Side, Turn } from '../../content/bench.ts';
+import type { CaseId, ConduitId, EnergyId, FittingType, OutsideId, QualityId, ShapeId, Side, Turn, VialShapeId } from '../../content/bench.ts';
 import type { FlawId } from '../../content/flaws.ts';
 import type { HumId } from '../../content/looks.ts';
 import type { ModifierId } from '../../content/modifiers.ts';
@@ -37,21 +37,49 @@ export interface Piece {
 }
 
 /**
- * A device's whole arrangement, as the `build` command carries it (SPEC 10.1): the case, each piece placed and
- * turned (x, y its turned cells' top left), each length of conduit laid, and each thing screwed on, by mount number.
+ * A source (SPEC 10.1): a glass vial or a battery pack, a thing in the stores like a piece, each its own and kept with
+ * what it holds. A vial's shape is rolled as it enters the stores and never changes; it takes pneuma, caloric, or od,
+ * whichever tool fills it, and only that until it is empty (`energy` is null exactly when `level` is 0). A pack's
+ * energy is always galvanic. Nothing comes with anything in it. In the stores while `device` is null; in Device
+ * `device` while that holds it. Ids from 1, never removed, so an id is its place in `HookState.sources` plus 1.
+ */
+export interface Source {
+  id: number;
+  thing: 'vial' | 'pack';
+  /** A vial's shape; null for a pack. */
+  shape: VialShapeId | null;
+  energy: EnergyId | null;
+  /** Measures held, 0 to what it holds full. */
+  level: number;
+  device: number | null;
+}
+
+/**
+ * A device's whole arrangement, as the `build` command carries it (SPEC 10.1): the case, each piece placed (flipped
+ * left to right, then turned; x, y its cells' top left), each length of conduit laid (the same), and each thing
+ * screwed on, by mount number: a vial or a pack with its source's id; the grip with its cell's level only on a
+ * device's own stored build (never trusted from a command).
  */
 export interface Build {
   case: CaseId;
-  placed: { piece: number; x: number; y: number; r: Turn }[];
-  laid: { conduit: ConduitId; x: number; y: number; r: Turn }[];
-  fitted: { mount: number; thing: OutsideId }[];
+  placed: { piece: number; x: number; y: number; r: Turn; flip?: true }[];
+  laid: { conduit: ConduitId; x: number; y: number; r: Turn; flip?: true }[];
+  fitted: { mount: number; thing: OutsideId; source?: number; level?: number }[];
 }
 
-/** Inlets of one energy fed on one core piece. */
+/**
+ * Inlets of one energy fed on one core piece: how many, and the volume each is given at a use (1 to 3, one entry an
+ * inlet, so `n` is its length). Untold (a device's stored ends, the bench's drawing), every fed inlet is volume 1; a
+ * trial's ends carry the volumes of its use.
+ */
 export interface Feed {
   energy: EnergyId;
   n: number;
+  volumes: number[];
 }
+
+/** A fill at the bench's tools: a source filled to the top with an energy at its tool, or the grip's cell charged at the dynamo. */
+export type Fill = { source: number; energy: EnergyId } | { grip: true };
 
 /**
  * A core's charge (sim/hook/flow.ts): the core piece and its kind, its fed inlets, the charge driving it (or null),
@@ -73,12 +101,16 @@ export interface End {
 }
 
 /**
- * Where a device is: on the workbench, in the scientist's hand, in the chamber's mount, lying on the floor (in the
- * cell `at`), broken (burned out), or taken apart at the workbench.
+ * Where a device is: on the workbench, hung on the device rack over it (on peg `peg`), in the scientist's hand, in the
+ * chamber's mount, lying on the floor (in the cell `at`), broken (burned out), or taken apart at the workbench.
  */
-type DeviceWhere = 'bench' | 'hand' | 'mount' | 'floor' | 'broken' | 'apart';
+type DeviceWhere = 'bench' | 'rack' | 'hand' | 'mount' | 'floor' | 'broken' | 'apart';
 
-/** Device N (SPEC 10.1): its case as built and the ends its charge comes out of. */
+/**
+ * Device N (SPEC 10.1): its case as built and the ends its charge comes out of, as its sources fed it when it was last
+ * closed or filled at the bench (every inlet reached fed, at volume 1). What a use does is worked from what its sources
+ * give then (sim/hook/trial.ts), never from these.
+ */
 export interface Device {
   /** Its number, which is also its id (as in `ScientistState.hand`); never reused. */
   n: number;
@@ -86,14 +118,16 @@ export interface Device {
   core: string;
   /** The modifier kinds in the case, in the order placed. */
   mods: string[];
+  /** As closed; the grip's cell's level is kept here, on the grip's entry. */
   build: Build;
   ends: End[];
   /** An emitter switched on. */
   on: boolean;
-  charges: number;
   where: DeviceWhere;
   /** The cell it lies in while `where` is `floor`; null anywhere else. */
   at: { x: number; y: number } | null;
+  /** The rack's peg it hangs on, 1 to `RACK.pegs`, while `where` is `rack`; absent anywhere else. */
+  peg?: number;
   /** Its own dial, 1, 2, or 3: the dose it is used at from the hand (SPEC 7.4). The chamber has its own. */
   dial: 1 | 2 | 3;
   /** The tick an emitter last pulsed by its switch or its clock; absent until it first does. */
@@ -103,12 +137,23 @@ export interface Device {
 /**
  * Work at the workbench, progressing only on ticks the scientist is at it (`done` of `need` ticks). The fever
  * keeps whether it was broken off (a tick under way with the scientist away) and whether the scientist worked it
- * hurt or unrested: each adds a flaw to the device it makes (SPEC 10.8).
+ * hurt or unrested: each adds a flaw to the device it makes (SPEC 10.8). A device the work is on (a reopened one, one
+ * being filled or taken apart) lies on the bench and can't be taken up until it is done.
  */
 type BenchWork =
-  /** `device`: the number Device N will take. */
-  | { job: 'fever'; device: number; build: Build; ends: End[]; done: number; need: number; brokenOff: boolean; hurt: boolean }
-  | { job: 'recharge'; device: number; done: number; need: number }
+  /**
+   * `device`: the number Device N will take. `reopened`: Device `device`, made before, opened again: it lies on the
+   * bench as it was until the work is done, then takes this `build` and these `ends` (the pieces, the sources, the
+   * parts, and the fills were settled when the case was closed); broken off, it takes one more flaw only if the
+   * arrangement changed (its own `build` still says what it was), four at most.
+   */
+  | { job: 'fever'; device: number; build: Build; ends: End[]; done: number; need: number; brokenOff: boolean; hurt: boolean; reopened: boolean }
+  /**
+   * Sources filled at the tools and sent by themselves, worked a measure at a time (each `BENCH.fillTicks` of work puts
+   * one in, the fills in order): `device`, the device whose sources and grip's cell they may fill, lying on the bench
+   * until they are done; null when every one is a source in the stores.
+   */
+  | { job: 'fill'; device: number | null; fills: Fill[]; done: number; need: number }
   | { job: 'dismantle'; device: number; done: number; need: number };
 
 /** Work at the console, progressing only on ticks the scientist is at it. */
@@ -199,6 +244,12 @@ export interface Trial {
   species: SpeciesId | null;
   dose: 1 | 2 | 3;
   firedAt: number;
+  /**
+   * The ends that fired, as the device's sources fed it at this use (each fed inlet with its volume; an inlet given
+   * nothing absent): what the trial's line and tallies were worked from, kept so nothing written is read again against
+   * a later arrangement or a later level.
+   */
+  ends: End[];
   /** Each end that fired, barrels first, then the dish, in mount order. */
   shots: Shot[];
   /** A page has tallied a sign from this trial. */
@@ -333,6 +384,8 @@ export interface Beam {
 export interface HookState {
   /** Every piece ever stocked, by id (the stores are those with no device and not ruined). */
   pieces: Piece[];
+  /** Every vial and battery pack ever stocked, by id (the stores are those with no device). */
+  sources: Source[];
   parts: number;
   /** Every device made, by number; broken ones stay. */
   devices: Device[];
@@ -413,6 +466,7 @@ export interface Known {
 export function emptyHook(): HookState {
   return {
     pieces: [],
+    sources: [],
     parts: 0,
     devices: [],
     bench: null,

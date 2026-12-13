@@ -9,7 +9,8 @@ import { madeCells } from '../src/sim/made.ts';
 import { newGame } from '../src/sim/newGame.ts';
 import { GAME, readSave, SCHEMA, writeSave, type Guesses, type Loaded } from '../src/sim/save.ts';
 import type { GameState, Recorded } from '../src/sim/state.ts';
-import { hashState, replay } from '../src/sim/step.ts';
+import { hashState, replay, step } from '../src/sim/step.ts';
+import { player, refills } from '../src/tools/play.ts';
 import { playScene } from '../src/tools/scenes.ts';
 
 const VERSION = 'v0.1.0 test';
@@ -64,6 +65,29 @@ describe('a run round-trips through its save', () => {
     expect(loaded.state.laws).toEqual(r.state.laws);
     expect(loaded.state.known).toEqual(r.state.known);
     expect(loaded.guesses).toEqual(GUESSES);
+  });
+
+  it('a device opened again, its work under way: the job, the sources, and each trial with the ends it fired with come back, and the run goes on as the one played on', () => {
+    const s = newGame({ seed: 'save-3', applicant: '' });
+    const p = player(s);
+    const d = p.build(s.laws.cores.find((c) => c.principle === 'growth')!.look);
+    p.mount();
+    expect(p.trial(s.bodies.find((b) => b.species === 'rat' && b.place === 'rack')!.id, 2)).not.toBeNull();
+    p.must({ c: 'unmount' });
+    p.goUse('workbench');
+    const fills = refills(s, d);
+    expect(fills.length).toBeGreaterThan(0);
+    p.must({ c: 'build', build: d.build, device: d.n, fills });
+    for (let i = 0; i < 20; i++) step(s);
+    expect(s.hook.bench).toMatchObject({ job: 'fever', device: d.n, reopened: true, done: 20 });
+    expect(s.hook.trials[0]!.ends.length).toBeGreaterThan(0);
+    const loaded = roundTrip(s, p.recorded);
+    expect(loaded.state.hook).toEqual(s.hook);
+    expect(loaded.state.known).toEqual(s.known);
+    expect(hashState(loaded.state)).toBe(hashState(s));
+    for (const run of [s, loaded.state]) for (let i = 0; i < 200; i++) step(run);
+    expect(loaded.state.hook.bench).toBeNull();
+    expect(hashState(loaded.state)).toBe(hashState(s));
   });
 
   it('carries a field it has never heard of, at the top, in the world, and in the deal', () => {

@@ -1,8 +1,9 @@
 // Bodies (SPEC 19.1, 7.1, 7.7, 8.2, 11.3, 16.1): the scientist, the rats, the caught animal, each drawn in code from
 // what it is (its species' body plan, sized by its mass) and from what the eye can see of it (asleep, held fast,
 // out of sight, agitated, placid, steaming, frosted, hurt, down, dead), never from what a device did to it. With
-// them the devices where they lie: on the workbench, on the floor, in the hand (aimed while it fires), in the
-// chamber's mount; the fever's work on the bench; and a small body carried in the hand.
+// them the devices where they lie: on the workbench, hung on the device rack over it, on the floor, in the hand (aimed
+// while it fires), in the chamber's mount, each with its sources as they are; the fever's work on the bench (a device opened again drawn as
+// that work, open); and a small body carried in the hand.
 //
 // A fight is read from each body's `fight` (SPEC 16.1's last line): a lunge toward the target after each strike,
 // the outline flashing after a hit, a broken fighter running with sweat flying off it; a body down lies flat under
@@ -30,6 +31,7 @@ import { drawnSize } from './bodies/size.ts';
 import { cellToScreen, type Screen, type View } from './camera.ts';
 import type { Frame } from './draw.ts';
 import { ageOf, BEAM_TICKS, handBeamLine } from './effects.ts';
+import { hung, hungAt } from './rack.ts';
 
 /** A rat in the rack is drawn at this part of its size, two to a cage. */
 const RACK_SCALE = 0.5;
@@ -175,25 +177,38 @@ export function drawBodies(ctx: CanvasRenderingContext2D, s: GameState, view: Vi
         draw();
         ctx.restore();
       };
-      // Each set down turned to lead, on its lowest point; on the shelf, no taller than the room there.
-      const stand = (d: DeviceLook, k: number, built = 1) => {
+      // Each set down turned to lead, on its lowest point; on the shelf, no taller than the room there. A device
+      // opened again is drawn only as the work, open with everything in it.
+      const stand = (d: DeviceLook, k: number, built = 1, open = false) => {
         const at = restOn(d.build, k);
         ctx.translate(at.x, at.y);
-        drawDevice(ctx, p, d, k, { lead: true, built, pieces: s.hook.pieces });
+        drawDevice(ctx, p, { ...d, sources: s.hook.sources }, k, { lead: true, built, open, pieces: s.hook.pieces });
       };
       const fromRight = !!bench.use && bench.use.x + 0.5 > bench.x + bench.w / 2;
-      benchSpots(onBench.length, !!work, fromRight).forEach((x, i) => {
-        const d = onBench[i]!;
+      const lying = work?.reopened ? onBench.filter((d) => d.n !== work.device) : onBench;
+      benchSpots(lying.length, !!work, fromRight).forEach((x, i) => {
+        const d = lying[i]!;
         const tall = deviceShape(d.build, 1, true).box;
         lay(x, () => stand(d, work ? Math.min(SCALE.bench, SHELF_ROOM / (tall.y1 - tall.y0)) : SCALE.bench));
       });
-      if (work) lay(workSpot(fromRight), () => stand({ build: work.build, core: buildKinds(s.hook.pieces, work.build).core }, SCALE.bench, work.done / work.need));
+      if (work) lay(workSpot(fromRight), () => stand({ build: work.build, core: buildKinds(s.hook.pieces, work.build).core }, SCALE.bench, work.reopened ? 1 : work.done / work.need, work.reopened));
     }
+  }
+  // The devices on the rack, each hung from its peg by its case's top at the bench's scale, turned as on the bench.
+  for (const d of hung(s)) {
+    const at = hungAt(s, d);
+    if (!at || offScreen(at.peg.x, at.peg.y, 1)) continue;
+    const a = toScreen(at.middle.x, at.middle.y);
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.scale(S, S);
+    drawDevice(ctx, pen(at.peg.x, at.peg.y + 0.3), { ...d, sources: s.hook.sources }, SCALE.bench, { lead: true });
+    ctx.restore();
   }
   const mounted = s.hook.devices.find((d) => d.where === 'mount');
   if (mounted) {
     const room = chamberRoom(s);
-    if (room && !offScreen(room.x + room.w / 2, room.y, 3)) drawMounted(ctx, pen(room.x + 1, room.y + room.h), s, mounted, toScreen, S);
+    if (room && !offScreen(room.x + room.w / 2, room.y, 3)) drawMounted(ctx, pen(room.x + 1, room.y + room.h), s, { ...mounted, sources: s.hook.sources }, toScreen, S);
   }
 
   // Devices lying on the floor, in the cell each lies in.
@@ -203,7 +218,7 @@ export function drawBodies(ctx: CanvasRenderingContext2D, s: GameState, view: Vi
     ctx.save();
     ctx.translate(a.x, a.y);
     ctx.scale(S, S);
-    drawLying(ctx, pen(d.at.x + 0.5, d.at.y + 1), d);
+    drawLying(ctx, pen(d.at.x + 0.5, d.at.y + 1), { ...d, sources: s.hook.sources });
     ctx.restore();
   }
 
@@ -277,7 +292,8 @@ export function drawBodies(ctx: CanvasRenderingContext2D, s: GameState, view: Vi
       let act: HumanAct = b.motion === 'walk' ? 'walk' : b.motion === 'climb' ? 'climb' : b.motion === 'fall' ? 'fall' : 'stand';
       const isSci = b.id === sci.body;
       const n = isSci ? deviceInHand(sci) : null;
-      const held = n !== null ? s.hook.devices.find((d) => d.n === n) ?? null : null;
+      const found = n !== null ? s.hook.devices.find((d) => d.n === n) : undefined;
+      const held: DeviceLook | null = found ? { ...found, sources: s.hook.sources } : null;
       // Firing, or the beam showing, the figure stands to aim, even at a station.
       const aiming = !!held && !!(firing || beam);
       if (isSci && act === 'stand' && station?.kind === 'workbench' && !aiming) {

@@ -94,6 +94,11 @@ export class Director {
     return plan;
   }
 
+  /** Starts a stinger on the next bar planned: a cue of the game's own, apart from the themes' and the levels'. */
+  cue(id: string): void {
+    this.start(id);
+  }
+
   private start(id: string | undefined): void {
     if (!id) return;
     if (!this.piece.stingers[id]) throw new Error(`${this.piece.id}: no stinger "${id}"`);

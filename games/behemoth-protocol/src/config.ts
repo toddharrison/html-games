@@ -405,6 +405,14 @@ export function heatFromUrl(p: URLSearchParams = params): number | undefined {
   return n === undefined ? undefined : Math.min(1, n);
 }
 
+/**
+ * `?desk`: battles play their music with what the sound desk (`sound.html`) last saved in this browser,
+ * its settings and its changed pieces (`audio/deskSession.ts`). Not a practice run.
+ */
+export function deskFromUrl(p: URLSearchParams = params): boolean {
+  return p.has('desk');
+}
+
 /** The dev console's switches, set from the start of every battle (`?god&freeze&nospawns&debug&speed=0.5`). */
 export interface DevSwitches {
   god: boolean;

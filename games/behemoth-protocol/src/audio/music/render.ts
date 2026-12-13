@@ -11,7 +11,8 @@ import type { Piece, VoiceId } from './score';
 import { LAST_STAND, PIECES } from './scores';
 
 /**
- * Offline renders for listening outside the game (dev only; nothing in the game imports this).
+ * Offline renders for listening outside the game (dev only; nothing in the game imports this:
+ * the render page does, and the sound desk takes its auditions and scripted fights from here).
  * `npm run render:music` loads it in headless Chrome and writes each piece's WAV and MIDI.
  */
 
@@ -86,7 +87,7 @@ async function render(name: string, piece: Piece, inputs: readonly MusicInput[])
 }
 
 /** Each voice alone, in its register: two bars (4/4 at `AUDITION_TEMPO`), then a bar to ring out. */
-const AUDITION: Record<VoiceId, string> = {
+export const AUDITION: Record<VoiceId, string> = {
   legno: "C3:1/3! C3' C3' C3:1 C3:1/2 C3' C3:1! | G2:1/2! G2' G3 G2' G2! G2' G3 G2'",
   strings: 'C3+G3+C4:4 | C3+Ab3+Db4+F4:2 G4:1 C5:1',
   tremolo: 'C4+G4:4 | C4+Gb4:4',
@@ -104,7 +105,7 @@ const AUDITION: Record<VoiceId, string> = {
   anvil: "D5:1! D5:1 D5:1/2' D5' D5:1! | .:4",
   reed: 'A4:1.5! Bb4:1/2 A4 G4 F#4 G4 | F#4:2 G4:1/2 A4 Bb4 C5',
 };
-const AUDITION_TEMPO = 96;
+export const AUDITION_TEMPO = 96;
 /** Bars each voice gets: two to play, one to ring. */
 const SLOT = 3;
 

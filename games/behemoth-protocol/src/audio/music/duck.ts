@@ -10,7 +10,8 @@ import type { Placement, SoundId } from '../cues';
  * (alarms, the lock tone, the radio) always land at full level: missing one costs the fight.
  */
 
-const DUCK: Partial<Record<SoundId, Duck>> = {
+/** How far each big sound pushes the music down (0–1 of its level), and for how long (s). A table the sound desk can change. */
+export const DUCK: Partial<Record<SoundId, Duck>> = {
   cannon: { depth: 0.45, hold: 0.25 },
   howitzer: { depth: 0.5, hold: 0.3 },
   heavyLaser: { depth: 0.45, hold: 0.25 },

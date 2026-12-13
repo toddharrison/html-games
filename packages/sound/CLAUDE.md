@@ -1,6 +1,6 @@
 # @html-games/sound
 
-The sound engine the games share, built in five steps out of what Behemoth Protocol's and Snowline's sound systems each do best (what is still open: [docs/TODO.md](docs/TODO.md)). **It holds the tooling** (rendering a game's sound offline, measuring it, comparing two renders, benchmarking what it costs), **the core both games' sound stands on** (noise, the reverb tail, placement, the master chain and the mix's layers, the interval scheduler, a live context's life, held sounds that rest when they can't be heard, the layered one-shot voice, and the pool that says which voices play), **and music** (scores as data, the director, the bus, the player, MIDI export, and a piece out to a composer's DAW and back: `src/music/`, imported as `@html-games/sound/music`).
+The sound engine the games share, built in five steps out of what Behemoth Protocol's and Snowline's sound systems each do best (what is still open: [docs/TODO.md](docs/TODO.md)). **It holds the tooling** (rendering a game's sound offline, measuring it, comparing two renders, benchmarking what it costs), **the core both games' sound stands on** (noise, the reverb tail, placement, the master chain and the mix's layers, the interval scheduler, a live context's life, held sounds that rest when they can't be heard, the layered one-shot voice, and the pool that says which voices play), **and music** (scores as data, the director, the bus, the player, MIDI export, and a piece out to a composer's DAW and back: `src/music/`, imported as `@html-games/sound/music`). **It also holds the sound desk** (`src/desk/`, imported as `@html-games/sound/desk`; [docs/FEATURES.md](docs/FEATURES.md) §25): a page for working on a game's music while it plays, general for any game, with a game's own pieces, tables, and controls as its content.
 
 This is a workspace in the html-games monorepo, beside the games. The repo-wide rules are in the root [CLAUDE.md](../../CLAUDE.md). **Paths here are relative to `packages/sound/`.**
 
@@ -12,6 +12,7 @@ This is a workspace in the html-games monorepo, beside the games. The repo-wide 
 ## What goes here, and what stays in a game
 - **Here:** what any game's sound needs: the context and buses, noise and impulses, voices and their placement, held sounds, scheduling, the music engine, and the tools to render and measure all of it.
 - **In the game:** what its sound *is*: recipes, instruments, scores, recordings, mix levels, and the pure code that decides what is heard (Behemoth's `cues.ts` and `music/heat.ts`, Snowline's `sim/hearing.ts`).
+- **The sound desk is general.** What it shows comes from a game's `DeskContent`; nothing in `src/desk/` names a game or one of its voices. A game's numbers reach it as tables the game's own code reads when a note is played.
 - The package never imports from a game.
 
 ## The DAW plugin

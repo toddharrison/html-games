@@ -21,6 +21,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 2000, // Phaser is one large chunk; that's expected.
+    // Two pages: the game, and the sound desk (sound.html), which has no Phaser in it.
+    rolldownOptions: { input: { main: 'index.html', sound: 'sound.html' } },
   },
   test: {
     include: ['tests/**/*.test.ts'],

@@ -11,8 +11,9 @@ import { BAND } from './music/orchestra';
 import { PaceGauge } from './music/pace';
 import type { VoiceId } from './music/score';
 import { PIECES } from './music/scores';
-import { heatFromUrl, latencyFromUrl, musicFromUrl } from '../config';
+import { deskFromUrl, heatFromUrl, latencyFromUrl, musicFromUrl } from '../config';
 import { latencyLine } from './context';
+import { deskPiece, deskSession, deskStatus } from './deskSession';
 import { random } from './random';
 import { Synth } from './synth';
 
@@ -67,7 +68,10 @@ export class BattleAudio {
   private startMusic(w: World): void {
     // Practice: `?music` picks another biome's piece (or none), `?heat` holds the heat.
     const chosen = musicFromUrl();
-    const piece = PIECES[chosen && chosen !== 'off' ? chosen : w.terrain.recipe.biome];
+    const shipped = PIECES[chosen && chosen !== 'off' ? chosen : w.terrain.recipe.biome];
+    // `?desk`: the piece as the sound desk last saved it (its settings went onto the tables at boot).
+    const desk = deskFromUrl() ? deskSession() : null;
+    const piece = desk ? deskPiece(shipped, desk) : shipped;
     const heat = new HeatGauge((id) => id in piece.themes);
     this.heat = heat;
     if (chosen === 'off') return;
@@ -156,7 +160,7 @@ export class BattleAudio {
     if (!m.last) return 'MUSIC -';
     const { input, plan, pace } = m.last;
     const extra = [...input.themes, ...plan.stingers.map((s) => `[${s.id}]`)].join(' ');
-    return `MUSIC L${plan.level} HEAT ${input.heat.toFixed(2)} TEMPO ${Math.round(pace * 100)}%${m.playing ? '' : ' OFF'}${extra ? ` ${extra}` : ''}`;
+    return `MUSIC L${plan.level} HEAT ${input.heat.toFixed(2)} TEMPO ${Math.round(pace * 100)}%${m.playing ? '' : ' OFF'}${extra ? ` ${extra}` : ''}${deskFromUrl() ? ` ${deskStatus()}` : ''}`;
   }
 
   setPaused(paused: boolean): void {

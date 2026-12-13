@@ -177,6 +177,61 @@ describe('MusicEngine', () => {
     expect(master.calls.at(-1)).toEqual(['linearRampToValueAtTime', 0.17, 3]);
   });
 
+  it('retunes to the band as it stands: the bus, the hall, the low cut, the glue, and each seat, eased over', () => {
+    const { ctx, raw, nodes, destination } = fakeContext();
+    const hall = { impulse: (c: BaseAudioContext) => c.createBuffer(2, 10, 44100), wet: 0.5 };
+    const { band: b, played } = band({ hall, lowCut: 90, glue: { threshold: -16, knee: 8, ratio: 3, attack: 0.008, release: 0.3 } });
+    const engine = new MusicEngine(ctx, ctx.destination, b, ['drum']);
+    engine.playBar([note('drum', 0)], 0, 0.5);
+    const input = fake(played[0]!.out);
+    const pan = input.to[0]!;
+    const send = pan.to.find((n) => n.kind === 'gain' && n.to.some((d) => d.kind === 'convolver'))!;
+    const gain = ducker(nodes, destination);
+    const master = fakeParam(nodes.find((n) => n.kind === 'gain' && n.to.some((d) => d.gain === (gain as unknown)))!.gain);
+    const glue = nodes.find((n) => n.kind === 'compressor')!;
+    const cuts = nodes.filter((n) => n.kind === 'biquad' && n.type === 'highpass');
+    const wet = nodes.find((n) => n.kind === 'convolver')!.to[0]!;
+
+    b.level = 0.5;
+    b.seats.drum = { level: 0.8, pan: -0.3, wet: 0.2, loose: 0 };
+    hall.wet = 0.7;
+    b.lowCut = 120;
+    b.glue!.threshold = -10;
+    b.glue!.ratio = 4;
+    raw.currentTime = 2;
+    engine.retune();
+    const eased = (p: unknown) => fakeParam(p).calls.at(-1);
+    expect(eased(master)).toEqual(['setTargetAtTime', 0.5, 2, 0.03]);
+    expect(eased(input.gain)).toEqual(['setTargetAtTime', 0.8, 2, 0.03]);
+    expect(eased(pan.pan)).toEqual(['setTargetAtTime', -0.3, 2, 0.03]);
+    expect(eased(send.gain)).toEqual(['setTargetAtTime', 0.2, 2, 0.03]);
+    expect(eased(wet.gain)).toEqual(['setTargetAtTime', 0.7, 2, 0.03]);
+    expect(cuts).toHaveLength(2);
+    expect(cuts.map((c) => eased(c.frequency))).toEqual([
+      ['setTargetAtTime', 120, 2, 0.03],
+      ['setTargetAtTime', 120, 2, 0.03],
+    ]);
+    expect(eased(glue.threshold)).toEqual(['setTargetAtTime', -10, 2, 0.03]);
+    expect(eased(glue.ratio)).toEqual(['setTargetAtTime', 4, 2, 0.03]);
+  });
+
+  it('retuned while faded, keeps the fade: its level is a share of the band\'s, and a fade under way is left to finish', () => {
+    const { ctx, raw, nodes, destination } = fakeContext();
+    const { band: b } = band();
+    const engine = new MusicEngine(ctx, ctx.destination, b, ['drum']);
+    const gain = ducker(nodes, destination);
+    const master = fakeParam(nodes.find((n) => n.kind === 'gain' && n.to.some((d) => d.gain === (gain as unknown)))!.gain);
+    engine.fade(0.5, 2);
+    b.level = 1;
+    raw.currentTime = 1;
+    const during = master.calls.length;
+    engine.retune();
+    expect(master.calls).toHaveLength(during);
+    raw.currentTime = 3;
+    engine.retune();
+    expect(master.calls.at(-1)).toEqual(['setTargetAtTime', 0.5, 3, 0.03]);
+  });
+
   it("stops its inserts' LFOs when it is taken apart", () => {
     const { ctx, nodes } = fakeContext();
     const engine = new MusicEngine(ctx, ctx.destination, band().band, ['strings']);

@@ -1,0 +1,153 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Settings, sessionKey, type DeskSession } from '@html-games/sound/desk';
+import { parse } from '@html-games/sound/music';
+import { DESK } from '../../src/audio/desk';
+import { BAND, BODY, BUS, PATCH, SEATS } from '../../src/audio/music/orchestra';
+import type { VoiceId } from '../../src/audio/music/score';
+import { PIECES } from '../../src/audio/music/scores';
+import { DESK_GAME, SOUND_TABLES } from '../../src/audio/music/tables';
+
+const VOICES = Object.keys(BAND.instruments) as VoiceId[];
+
+describe('the orchestra as tables', () => {
+  it('has a seat, a body, and a patch for every voice', () => {
+    for (const voice of VOICES) {
+      expect(SEATS[voice], voice).toBeDefined();
+      expect(BODY[voice], voice).toBeDefined();
+      expect(PATCH[voice], voice).toBeDefined();
+    }
+  });
+
+  it('gives a voice an insert only if its body has something in it', () => {
+    for (const voice of VOICES) expect(typeof SEATS[voice].insert === 'function', voice).toBe(Object.keys(BODY[voice]).length > 0);
+  });
+
+  it("the band says of the bus what the table says now, so a change is the next engine's", () => {
+    const was = { ...BUS };
+    try {
+      BUS.level = 0.5;
+      BUS.hallWet = 0.2;
+      BUS.lowCut = 120;
+      BUS.touch = 0;
+      expect([BAND.level, BAND.hall!.wet, BAND.lowCut, BAND.touch]).toEqual([0.5, 0.2, 120, 0]);
+      expect(BAND.glue).toBe(BUS.glue);
+      expect(BAND.duck).toBe(BUS.duck);
+    } finally {
+      Object.assign(BUS, was);
+    }
+  });
+
+  it('the strings, the tremolo, and the basses each have their own desks to change', () => {
+    expect(PATCH.strings.desks).not.toBe(PATCH.tremolo.desks);
+    expect(PATCH.strings.desks[0]).not.toBe(PATCH.choir.desks[0]);
+    expect(PATCH.basses.desks).toHaveLength(2);
+  });
+});
+
+describe("the game's sound desk (audio/desk.ts)", () => {
+  it('puts every table on the desk under the name a session keeps it by', () => {
+    expect(DESK.tables.map((t) => t.id)).toEqual(Object.keys(SOUND_TABLES));
+    for (const t of DESK.tables) {
+      expect(t.root, t.id).toBe(SOUND_TABLES[t.id as keyof typeof SOUND_TABLES]);
+      expect(t.label && t.hint, t.id).toBeTruthy();
+    }
+  });
+
+  it('every table has settings, and each can be changed and put back', () => {
+    const settings = new Settings(SOUND_TABLES);
+    for (const id of Object.keys(SOUND_TABLES)) {
+      const list = settings.list(id);
+      expect(list.length, id).toBeGreaterThan(2);
+      for (const { path, value } of list) {
+        expect(settings.set(id, path, typeof value === 'number' ? value + 1 : !value), `${id}: ${path}`).toBe(true);
+      }
+      expect(settings.changed(id)).toHaveLength(list.length);
+    }
+    settings.reset();
+    expect(settings.count()).toBe(0);
+    expect(BUS.level).toBe(0.34);
+    expect(PATCH.brass.attack).toBe(0.035);
+  });
+
+  it('a range named for a table is for a setting the table has', () => {
+    const settings = new Settings(SOUND_TABLES);
+    for (const t of DESK.tables) {
+      const paths = settings.list(t.id).map((l) => l.path);
+      for (const key of Object.keys(t.ranges ?? {})) {
+        expect(paths.some((p) => p === key || p.endsWith(`.${key}`) || p.split('.').at(-1) === key), `${t.id}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it('has the five pieces, by their own ids', () => {
+    expect(DESK.pieces.map((p) => p.piece)).toEqual(Object.values(PIECES));
+    expect(DESK.pieces.map((p) => p.id)).toEqual(['advance', 'whiteout', 'foundry', 'mirage', 'ashes']);
+    expect(DESK.slug).toBe(DESK_GAME);
+  });
+
+  it('has a phrase to audition every voice with, in 4/4', () => {
+    for (const voice of VOICES) expect(() => parse(DESK.audition!.phrases[voice]!, 4), voice).not.toThrow();
+  });
+
+  it("its scripted runs name only themes the pieces have, and its links open the game with the desk's session", () => {
+    for (const script of DESK.scripts!) {
+      for (const input of script.inputs) for (const theme of input.themes) for (const piece of Object.values(PIECES)) expect(piece.themes[theme], `${script.id}: ${theme}`).toBeDefined();
+    }
+    for (const link of DESK.links!) expect(new URLSearchParams(link.href('ashes').split('?')[1]).has('desk')).toBe(true);
+    expect(new URLSearchParams(DESK.links![0]!.href('ashes').split('?')[1]).get('music')).toBe('ashes');
+  });
+
+  it('names each of its own controls once', () => {
+    const labels = DESK.sections!.flatMap((s) => s.controls.map((c) => c.label));
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+});
+
+describe('a battle with the desk\'s session (?desk, audio/deskSession.ts)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  /** The game's modules afresh, with this session in the browser's storage (or none). */
+  async function game(session: DeskSession | null) {
+    vi.resetModules();
+    const store = new Map(session ? [[sessionKey(DESK_GAME), JSON.stringify(session)]] : []);
+    vi.stubGlobal('window', { localStorage: { getItem: (k: string) => store.get(k) ?? null } });
+    return { desk: await import('../../src/audio/deskSession'), orchestra: await import('../../src/audio/music/orchestra'), scores: await import('../../src/audio/music/scores') };
+  }
+
+  it('puts the saved settings on the tables, once, and plays each piece with its changed parts', async () => {
+    const { desk, orchestra, scores } = await game({
+      version: 1,
+      game: DESK_GAME,
+      settings: { bus: { level: 0.5 }, patch: { 'brass.attack': 0.06 }, seats: { 'gone.level': 1 } },
+      pieces: { ashes: { tempo: 80, parts: { toll: { gain: 0.5, voice: 'kazoo' } } } },
+      notes: '',
+    });
+    const session = desk.deskSession()!;
+    expect(desk.deskSession()).toBe(session);
+    expect(orchestra.BUS.level).toBe(0.5);
+    expect(orchestra.BAND.level).toBe(0.5);
+    expect(orchestra.PATCH.brass.attack).toBe(0.06);
+    const ashes = desk.deskPiece(scores.ASHES, session);
+    expect(ashes.tempo).toBe(80);
+    expect(ashes.layers.toll!.gain).toBe(0.5);
+    expect(ashes.layers.toll!.voice).toBe(scores.ASHES.layers.toll!.voice);
+    expect(scores.ASHES.tempo).toBe(88);
+    // A piece the session doesn't touch is the score's.
+    expect(desk.deskPiece(scores.ADVANCE, session)).toEqual(scores.ADVANCE);
+    // The setting the game doesn't have and the voice the band doesn't have are said, not fatal.
+    // And said once, however many battles play the piece.
+    desk.deskPiece(scores.ASHES, session);
+    expect(desk.deskProblems()).toHaveLength(2);
+    expect(desk.deskStatus()).toBe('DESK (2 NOT USED)');
+  });
+
+  it('with nothing saved, changes nothing', async () => {
+    const { desk, orchestra } = await game(null);
+    expect(desk.deskSession()).toBeNull();
+    expect(orchestra.BUS.level).toBe(0.34);
+    expect(desk.deskStatus()).toBe('DESK: NO SESSION SAVED');
+  });
+});

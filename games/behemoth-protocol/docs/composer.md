@@ -69,6 +69,19 @@ Tell us these in a note with the file:
 - **The game never plays every track at once**, and it plays the stingers over the loop, not after it.
 - **No two performances are the same.** Every note rolls its own small differences in tuning, level, and timing, in the game and in the plugin.
 
+## Hearing it as the game plays it
+
+Reaper plays every track at once. To hear a piece the way a battle plays it, open the game's **sound desk** in a browser (Chrome, Edge, or Firefox; nothing to install):
+
+https://toddharrison.github.io/html-games/behemoth-protocol/sound.html
+
+- **Pick a piece and press Play.** The fight is yours to set on the left: drag the heat up and the levels come in, tick a big enemy onto the field and its music joins, press *Destroyed* for its stinger, slow the machine and the tempo follows.
+- **The score in the middle shows what is playing and why.** A part in ink is sounding; a part in pencil is resting. Each part can be muted or soloed, moved to another instrument, turned up or down, and given other levels to play at.
+- **Drop your exported `.mid` on the page** to hear it in place of the piece it belongs to. You are told what changed and what couldn't be read, as you would be when it is sent back.
+- **The right side is every setting of every instrument**, the hall, and the mix. Change anything; *Hear it* plays one instrument alone.
+- **To hear it in a battle**, use the links under the fight's controls: they open the game with what you have on the desk.
+- **Nothing you do there changes the game for anyone else.** It is kept in your browser. When you have something you like, *What I changed* lists it, and *Save to a file* writes the file to send with your MIDI. It carries the part gains, the levels, and the instrument changes, so those need no separate note.
+
 ## Sending it back
 
 Export the project as a **multitrack MIDI file (type 1) with its tempo map**, one file for each piece, with the piece's name in the file's name (`advance.mid`). Leave out nothing: a track that is missing from the file is taken as unchanged, and a track that is there but empty is taken as a part you have silenced.

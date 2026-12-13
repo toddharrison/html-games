@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./music": "./src/music/index.ts",
+    "./desk": "./src/desk/index.ts",
     "./tools": "./scripts/tools.mjs"
   },
   "scripts": {

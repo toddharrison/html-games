@@ -2,18 +2,20 @@ import { describe, expect, it, vi } from 'vitest';
 import type { MusicInput } from '../../src/music/director.ts';
 import type { Band, Shot } from '../../src/music/engine.ts';
 import { MusicPlayer } from '../../src/music/player.ts';
-import { fakeContext } from '../fakeAudio.ts';
+import { fakeContext, fakeParam } from '../fakeAudio.ts';
 import { PIECE, type TestVoice } from './piece.ts';
 
 /** A player on a fake context whose instruments write down each note's voice and start. The piece's bar is 2 s. */
-function stage(inputs: () => MusicInput | null, o: { at?: number; ahead?: number; pace?: () => number } = {}) {
+function stage(inputs: () => MusicInput | null, o: ConstructorParameters<typeof MusicPlayer<TestVoice>>[5] = {}) {
   const fakes = fakeContext();
   const played: { voice: TestVoice; t: number }[] = [];
+  /** The channel each note was played into, in the order of `played`. */
+  const outs: AudioNode[] = [];
   const seat = { level: 1, pan: 0, wet: 0, loose: 0 };
   const band: Band<TestVoice> = {
     level: 1,
     seats: { drum: seat, strings: seat, brass: seat, cymbal: seat, choir: seat },
-    instruments: Object.fromEntries((['drum', 'strings', 'brass', 'cymbal', 'choir'] as const).map((voice) => [voice, (_c: BaseAudioContext, _o: AudioNode, n: Shot) => void played.push({ voice, t: n.t })])) as Band<TestVoice>['instruments'],
+    instruments: Object.fromEntries((['drum', 'strings', 'brass', 'cymbal', 'choir'] as const).map((voice) => [voice, (_c: BaseAudioContext, out: AudioNode, n: Shot) => void (played.push({ voice, t: n.t }), outs.push(out))])) as Band<TestVoice>['instruments'],
     random: () => 0,
   };
   const player = new MusicPlayer(fakes.ctx, fakes.ctx.destination, band, PIECE, inputs, o);
@@ -23,7 +25,7 @@ function stage(inputs: () => MusicInput | null, o: { at?: number; ahead?: number
       .filter((p) => p.voice === 'drum')
       .filter((_, i) => i % 4 === 0)
       .map((p) => p.t);
-  return { ...fakes, player, played, downbeats };
+  return { ...fakes, player, played, outs, downbeats };
 }
 
 const calm = (): MusicInput => ({ heat: 0, themes: [] });
@@ -169,6 +171,94 @@ describe('MusicPlayer', () => {
     const plain = stage(calm, { at: 0 });
     plain.player.tick(0);
     expect(plain.player.last!.pace).toBe(1);
+  });
+
+  it('tells of each bar as it is planned: what from, what plays, and when', () => {
+    const told: { bar: number; level: number; start: number; seconds: number; pace: number }[] = [];
+    const heats = [0, 0.5];
+    let i = 0;
+    const fakes = fakeContext();
+    const seat = { level: 1, pan: 0, wet: 0, loose: 0 };
+    const quiet = () => {};
+    const b: Band<TestVoice> = { level: 1, seats: { drum: seat, strings: seat, brass: seat, cymbal: seat, choir: seat }, instruments: { drum: quiet, strings: quiet, brass: quiet, cymbal: quiet, choir: quiet }, random: () => 0 };
+    const player = new MusicPlayer(fakes.ctx, fakes.ctx.destination, b, PIECE, () => ({ heat: heats[i++] ?? 0, themes: [] }), {
+      at: 0,
+      pace: () => 1.25,
+      onBar: ({ plan, start, seconds, pace }) => told.push({ bar: plan.bar, level: plan.level, start, seconds, pace }),
+    });
+    player.tick(0);
+    player.tick(1.5);
+    expect(told).toEqual([
+      { bar: 0, level: 0, start: 0, seconds: 1.6, pace: 1.25 },
+      { bar: 1, level: 2, start: 1.6, seconds: 1.6, pace: 1.25 },
+    ]);
+  });
+
+  it('plays only the notes it is told to (a mute, a solo)', () => {
+    const { player, played } = stage(() => ({ heat: 0.5, themes: [] }), { at: 0, only: (n) => n.track !== 'pulse' });
+    player.tick(0);
+    expect(new Set(played.map((p) => p.voice))).toEqual(new Set(['strings', 'brass']));
+  });
+
+  it('reads the piece afresh for every bar: a tempo or a gain changed while it plays is heard from the next bar line', () => {
+    const fakes = fakeContext();
+    const starts: number[] = [];
+    const levels: number[] = [];
+    const seat = { level: 1, pan: 0, wet: 0, loose: 0 };
+    const quiet = () => {};
+    const b: Band<TestVoice> = {
+      level: 1,
+      touch: 0,
+      seats: { drum: seat, strings: seat, brass: seat, cymbal: seat, choir: seat },
+      instruments: { drum: (_c, _o, n) => void levels.push(n.vel), strings: quiet, brass: quiet, cymbal: quiet, choir: quiet },
+      random: () => 0,
+    };
+    const piece = { ...PIECE, layers: { ...PIECE.layers, pulse: { ...PIECE.layers.pulse! } } };
+    const player = new MusicPlayer(fakes.ctx, fakes.ctx.destination, b, piece, calm, { at: 0, onBar: (bar) => starts.push(bar.start) });
+    player.tick(0);
+    piece.tempo = 240;
+    piece.layers.pulse.gain = 0.5;
+    player.tick(1.8);
+    player.tick(2.8);
+    // A bar of 2 s as written, then bars of 1 s.
+    expect(starts).toEqual([0, 2, 3]);
+    expect(levels.slice(0, 4)).toEqual([0.7, 0.7, 0.7, 0.7]);
+    expect(levels.slice(4, 8)).toEqual([0.35, 0.35, 0.35, 0.35]);
+  });
+
+  it('cues a stinger onto the next bar planned', () => {
+    const { player } = stage(calm, { at: 0 });
+    player.tick(0);
+    player.cue('fanfare');
+    player.tick(1.8);
+    expect(player.last!.plan.stingers).toEqual([{ id: 'fanfare', bar: 0 }]);
+    expect(player.last!.plan.layers).toEqual([]);
+    expect(() => player.cue('missing')).toThrow(/no stinger "missing"/);
+  });
+
+  it('rebuilt, plays its next bars into a new engine and lets the old one ring out before taking it apart', () => {
+    vi.useFakeTimers();
+    try {
+      const { player, outs, nodes } = stage(calm, { at: 0 });
+      player.tick(0);
+      const old = player.engine;
+      player.setPaused(true);
+      player.rebuild(8);
+      expect(player.engine).not.toBe(old);
+      player.tick(1.8);
+      // The second bar's notes went to the new engine's channel, not the first's.
+      expect(new Set(outs).size).toBe(2);
+      // Paused when it was rebuilt: the new engine starts faded out too.
+      const ramps = nodes.filter((n) => n.kind === 'gain').flatMap((n) => fakeParam(n.gain).calls.filter((c) => c[0] === 'linearRampToValueAtTime' && c[1] === 0));
+      expect(ramps).toHaveLength(2);
+      // The old one is still connected while it rings, and let go after.
+      const connected = () => nodes.filter((n) => n.kind === 'gain' && n.to.includes(nodes[0]!)).length;
+      expect(connected()).toBe(2);
+      vi.advanceTimersByTime(8000);
+      expect(connected()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('makes channels only for the voices its piece uses', () => {

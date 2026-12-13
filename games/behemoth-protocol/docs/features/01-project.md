@@ -79,6 +79,7 @@ Declared once in `src/params.ts` (`PARAM_DEFS`: key, builder group, label, help,
 | `?music=arctic\|whiteout\|off` | The battle's piece: a biome's (by biome or piece id), or none. Cosmetic |
 | `?latency=interactive\|balanced\|playback` | The sound's output buffer (`audio/context.ts`; default `playback`). Larger rides out the music's busy moments on a slow machine; smaller is heard sooner. The debug overlay's `AUDIO` line shows what the browser gave |
 | `?heat=0.6` | Holds the music's heat (0–1) to hear a level; the last stand is still full heat. Cosmetic |
+| `?desk` | The battle's music as the sound desk (`sound.html`) last saved it in this browser: its settings and each piece's changed parts (FEATURES §13 "The sound desk"). Cosmetic |
 | `?god`, `?freeze`, `?nospawns`, `?debug`, `?speed=0.5` | The dev console's switches from the start of every battle (only with the console on: the dev server or `?dev`); the console's boxes start from them |
 | `?res=480\|576\|640` | Internal resolution (default 576×324) |
 | `?bot=standard` | A playtest bot of that play style (`cautious`, `standard`, `aggressive`: `BOT_STYLE_IDS`) at the controls of whatever is launched (§1 "Dev console", *Bot*): it drives every battle and makes the choices at the map, depots, events, and summaries, paced so they can be read. Only with the console on (the dev server or `?dev`). Doesn't make a practice run: `?bot=standard` alone keeps the title and the save, and the bot plays a run started there from its first screen after the title (never the title or its run setup) |

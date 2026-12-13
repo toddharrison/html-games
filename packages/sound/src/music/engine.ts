@@ -72,14 +72,25 @@ export interface Band<Voice extends string> {
   random: Random;
 }
 
+/** How fast a retuned setting eases to its new value (a time constant, s). */
+const RETUNE = 0.03;
+
 export class MusicEngine<Voice extends string> {
   readonly ctx: BaseAudioContext;
   private readonly band: Band<Voice>;
   private readonly master: GainNode;
   private readonly ducker: GainNode;
   private readonly channels = new Map<Voice, GainNode>();
+  /** What `retune` moves: each seat's place and send, and the bus's own nodes. */
+  private readonly placed = new Map<Voice, { pan: StereoPannerNode; send: GainNode | null }>();
+  private readonly glue: DynamicsCompressorNode | null = null;
+  private readonly lowCut: BiquadFilterNode[] = [];
+  private readonly hallWet: GainNode | null = null;
   /** The inserts' LFOs, which run for as long as the engine does. */
   private readonly running: OscillatorNode[] = [];
+  /** The share of the band's level the bus was last faded to, and when that fade is over. */
+  private faded = 1;
+  private fadeEnd = 0;
   private duckDepth = 0;
   private duckUntil = 0;
   private duckLocked = false;
@@ -97,12 +108,15 @@ export class MusicEngine<Voice extends string> {
       const glue = compressor(ctx, band.glue);
       glue.connect(mix);
       mix = glue;
+      this.glue = glue;
     }
     if (band.lowCut !== undefined) {
       // Two stages: 24 dB an octave.
       const lowCut = filter(ctx, 'highpass', band.lowCut);
-      lowCut.connect(filter(ctx, 'highpass', band.lowCut)).connect(mix);
+      const second = filter(ctx, 'highpass', band.lowCut);
+      lowCut.connect(second).connect(mix);
       mix = lowCut;
+      this.lowCut.push(lowCut, second);
     }
     const dry = ctx.createGain();
     dry.connect(mix);
@@ -113,6 +127,7 @@ export class MusicEngine<Voice extends string> {
       const wet = ctx.createGain();
       wet.gain.value = band.hall.wet;
       reverb.connect(wet).connect(mix);
+      this.hallWet = wet;
     }
     const wanted = voices && new Set(voices);
     // In the band's own order whichever are wanted, so the same parts always sum the same way.
@@ -127,12 +142,44 @@ export class MusicEngine<Voice extends string> {
       const pan = ctx.createStereoPanner();
       pan.pan.value = seat.pan;
       (seat.insert?.(ctx, input, this.running) ?? input).connect(pan).connect(dry);
+      let send: GainNode | null = null;
       if (reverb) {
-        const send = ctx.createGain();
+        send = ctx.createGain();
         send.gain.value = seat.wet;
         pan.connect(send).connect(reverb);
       }
       this.channels.set(id, input);
+      this.placed.set(id, { pan, send });
+    }
+  }
+
+  /**
+   * Takes up the band's settings as they stand now (a mixing desk has moved them): the bus's level, the
+   * hall's share, the low cut, the glue, and each seat's level, place, and send. Each eases over, so
+   * nothing jumps. What is built once (an insert, the hall's impulse, a part of the bus the band didn't
+   * have) is not touched: that takes a new engine (`MusicPlayer.rebuild`).
+   */
+  retune(): void {
+    const { band } = this;
+    const now = this.ctx.currentTime;
+    const ease = (p: AudioParam, v: number) => p.setTargetAtTime(v, now, RETUNE);
+    // Not across a fade or a silence under way: those end at the level they were given.
+    if (now >= this.fadeEnd) ease(this.master.gain, this.faded * band.level);
+    if (band.hall && this.hallWet) ease(this.hallWet.gain, band.hall.wet);
+    if (band.lowCut !== undefined) for (const f of this.lowCut) ease(f.frequency, band.lowCut);
+    if (band.glue && this.glue) {
+      ease(this.glue.threshold, band.glue.threshold);
+      ease(this.glue.knee, band.glue.knee);
+      ease(this.glue.ratio, band.glue.ratio);
+      if (band.glue.attack !== undefined) ease(this.glue.attack, band.glue.attack);
+      if (band.glue.release !== undefined) ease(this.glue.release, band.glue.release);
+    }
+    for (const [id, input] of this.channels) {
+      const seat = band.seats[id];
+      const { pan, send } = this.placed.get(id)!;
+      ease(input.gain, seat.level);
+      ease(pan.pan, seat.pan);
+      if (send) ease(send.gain, seat.wet);
     }
   }
 
@@ -162,6 +209,8 @@ export class MusicEngine<Voice extends string> {
     g.cancelScheduledValues(now);
     g.setValueAtTime(g.value, now);
     g.linearRampToValueAtTime(level * this.band.level, now + seconds);
+    this.faded = level;
+    this.fadeEnd = now + seconds;
   }
 
   /**
@@ -175,6 +224,8 @@ export class MusicEngine<Voice extends string> {
     m.setValueAtTime(m.value, now);
     m.setTargetAtTime(0, now, 0.03);
     m.setValueAtTime(this.band.level, until);
+    this.faded = 1;
+    this.fadeEnd = until;
     const d = this.ducker.gain;
     d.cancelScheduledValues(now);
     d.setValueAtTime(1, now);

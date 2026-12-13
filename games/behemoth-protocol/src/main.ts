@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { latencyFromUrl, RESOLUTION, renderScale } from './config';
+import { deskFromUrl, latencyFromUrl, RESOLUTION, renderScale } from './config';
 import { makeAudioContext } from './audio/context';
+import { deskProblems, deskSession } from './audio/deskSession';
 import { BootScene } from './scenes/BootScene';
 import { DepotScene } from './scenes/DepotScene';
 import { MapScene } from './scenes/MapScene';
@@ -14,6 +15,12 @@ import { exposeTextAudit } from './dev/textAudit';
 
 // Before the game is made: it puts saved tuning tweaks back first.
 const dev = devEnabled() ? new DevConsole() : null;
+
+// `?desk`: the sound desk's saved settings go onto the sound's tables before anything plays (audio/deskSession.ts).
+if (deskFromUrl()) {
+  deskSession();
+  for (const problem of deskProblems()) console.warn(`sound desk: ${problem}`);
+}
 
 const rs = renderScale(RESOLUTION);
 // Our own context, so the output buffer is ours to choose (audio/context.ts); Phaser unlocks it on the first click as it would its own.

@@ -78,6 +78,16 @@ describe('director', () => {
     expect(barEvents(piece, plans[1]!).filter((n) => n.track.startsWith('fanfare')).map((n) => n.track)).toEqual(['fanfare.0']);
   });
 
+  it('plays a stinger it is cued for on the next bar, silencing what the stinger mutes', () => {
+    const d = new Director(PIECE);
+    d.next(at(0.5));
+    d.cue('giantDown');
+    const plan = d.next(at(0.5));
+    expect(plan.stingers).toEqual([{ id: 'giantDown', bar: 0 }]);
+    expect(plan.layers).toEqual(['pulse', 'brass']);
+    expect(d.next(at(0.5)).stingers).toEqual([]);
+  });
+
   it('says so when a piece names a stinger or a layer it does not have', () => {
     const d = new Director({ ...PIECE, rises: { 1: 'missing' } });
     expect(() => d.next(at(0.2))).toThrow(/no stinger "missing"/);

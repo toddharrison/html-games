@@ -232,7 +232,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **In the games:** Behemoth's five battle pieces (`src/audio/music/scores.ts`; its `score.ts` is now its voice names and the types in terms of them). Snowline's four short pieces (`src/platform/music.ts`), each one long bar played once. Deadhead's three tunes (`src/content/music.ts`: phrases a part and a form, laid out by `pieceOf` in `src/platform/music.ts` as one level played through once).
 
 ## 19. Music: the director
-`step 5` · `612567c` (`cue`: `uncommitted`) · `tests/music/director.test.ts` (16)
+`step 5` · `612567c` (`cue`: `369b9c0`) · `tests/music/director.test.ts` (16)
 
 `src/music/director.ts`, pure: `Director.next(input)` once a bar turns the game's state into the bar's plan (its level, which layers play, which stingers start); `barEvents(piece, plan)` gives the plan's notes; `timeline(piece, inputs)` runs a scripted list of bars (for renders and MIDI).
 - `MusicInput` is `{ heat, themes, ended }`: how hot things are (0 to 1), the names present that have a theme, and which of those gone since the last bar came to an end (only those play a resolution). **Renamed in the move** from Behemoth's `bosses` and `downed`, which were its own words.
@@ -240,7 +240,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - A note carries `dyn` (its own dynamic, for its tone), `vel` (that times its part's gain, for its level), and `slur` (it follows straight on from another pitch in a single line, and from how far).
 
 ## 20. Music: the engine, inserts, and what instruments are made of
-`step 5` · `612567c` (`retune`: `uncommitted`) · `tests/music/engine.test.ts` (14)
+`step 5` · `612567c` (`retune`: `369b9c0`) · `tests/music/engine.test.ts` (14)
 
 `src/music/engine.ts`: `MusicEngine(ctx, out, band, voices?)` is the music bus: a channel per voice (its insert, its pan, its send) into a dry path and a hall, a low cut, a glue compressor, the level, and the duck. `playBar(notes, start, beatSeconds)`, `fade`, `silenceUntil(until)` (cut now, back at `until`, never ducked again: a finale), `duck({ depth, hold })` (a deeper or longer duck takes over), `destroy`.
 - **A game supplies its `Band`:** `level`, `seats` (per voice: `level`, `pan`, `wet`, `loose` seconds of raggedness, an `insert`), `instruments` (per voice, a function that builds one note's nodes into its channel), and optionally `hall` (`impulse(ctx)` and `wet`), `lowCut` (Hz, two stages), `glue` (a `LimiterSpec`), `duck` (attack and release), `touch` (how far a note's level strays, 0.06 unless given), and its `random`. Whatever is left out isn't built.
@@ -254,7 +254,7 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 - **Gotcha:** the inserts' LFOs never stop on their own; `destroy()` stops them.
 
 ## 21. Music: the player and its bar clock
-`step 5` · `612567c` (the tempo: `73441e4`; what the desk needed: `uncommitted`) · `tests/music/player.test.ts` (18)
+`step 5` · `612567c` (the tempo: `73441e4`; what the desk needed: `369b9c0`) · `tests/music/player.test.ts` (18)
 
 `src/music/player.ts`: `MusicPlayer(ctx, out, band, piece, input, { at, ahead })` makes the engine (with the piece's voices) and a director, and on each `tick(now)` plans every bar whose downbeat is within `ahead` (0.3 s) of now: it asks `input()` for the state, plans the bar, and schedules its notes on the audio clock.
 - **One bar clock for play and for renders.** `tick` doesn't care what calls it: `run(everyMs)` ticks it from a timer in a live game; a render ticks it from its own steps. Before, Behemoth's live player kept one clock and its renders and benchmark planned bars by hand in three places.
@@ -318,7 +318,7 @@ The user's request (2026-12-10): a professional composer (Reaper, on Windows) is
 - **Limits:** applying what a file changed to a game's scores is by hand (the import prints each changed part as bars of notation to put in the score); a game whose scores are built by code, as Behemoth's siege tank and last stand are from one source for five pieces, has to decide where a change to one of them lives. A part's gain, the level a layer comes in at, and what a stinger silences aren't in a MIDI file and come back in words.
 
 ## 25. The sound desk
-`after the plan` · `uncommitted` · `tests/desk/` (38: `settings`, `session`, `view`, `desk`), and in Behemoth `tests/audio/desk.test.ts` (13)
+`after the plan` · `369b9c0` · `tests/desk/` (38: `settings`, `session`, `view`, `desk`), and in Behemoth `tests/audio/desk.test.ts` (13)
 
 The user's request (2026-12-12), for work with Behemoth's composer: a sound dashboard, apart from the game's dev console, to pick a piece and play it, cause the events that drive it, see how the director chooses what plays, bring in the composer's MIDI files and hear them in the game, and change every setting of how the sound is made. `src/desk/`, imported as `@html-games/sound/desk`. **It is general:** a game brings what is on it (`DeskContent`) and opens the page (`openDesk(root, content)`); Behemoth is the first (its FEATURES §13 "The sound desk").
 - **`content.ts`**: what a game gives. Its pieces; its `Band`; its **tables** (`DeskTable`: any object of numbers and booleans, however nested, with a label, a hint, slider ranges by leaf name, and what a change takes: `note` (read when the next note is played), `retune`, or `rebuild`); optionally a colour family for each voice, audition phrases, the heat a bump adds and how it cools, a `pace` (the tempo, if the game moves it), its own controls in sections (buttons, sliders, toggles), scripted runs (a list of bars, with a frame function for what goes with them), links into the game, and `start`/`frame` hooks for its own sound effects.

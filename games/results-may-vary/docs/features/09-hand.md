@@ -32,7 +32,7 @@ Each is a job of the hands held in `hook.hand` (`{ job, done, need, x, y, driven
 **Every one is also refused** while a job of the hands is under way, while the scientist can't act (asleep, the driven body down or dead, or a body with no hands: only the upright plan has them), and once the run has ended (`s.ending`).
 
 ## Firing from the hand
-`M0`, M0 item 13 · `30d1b39`, item 13 `448ca14`; second pass (the draw) uncommitted · `playtest: pending` · SPEC 7.4, 10.1, 10.6, 11.6
+`M0`, M0 item 13 · `30d1b39`, item 13 `448ca14`; second pass (the draw) `d1b288e` · `playtest: pending` · SPEC 7.4, 10.1, 10.6, 11.6
 
 - `sim/hook/ray.ts`. From the hand's cell (the feet's column, a row up for a body two or more cells tall), along a Bresenham line toward any cell and on past it; each barrel reaches its own 8 cells (the larger of across and down), and 1 more and its volume (2 to 4) for each inlet that raises its reach. It stops at the first body (not the one firing, not one in hand; the lowest id where several share a cell), solid or water cell, or door jammed shut; a pointed target ends it at that cell, or where the barrel's reach ends short of it.
 - **The aim** (`aimAt`): `'self'`; else the cell pointed at, up to 12 cells off (as far as a use is seen: a reach raised by a feed is found by trying, and the screens never know it); else the nearest body in front on the scientist's floor row within a ray's plain 8 cells; else the cell in front at head height. `render/overlay.ts` `pointing` mirrors it: a click fires only a device with a barrel, at a body, a door, or a solid or water cell within 12 cells.

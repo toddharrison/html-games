@@ -76,7 +76,7 @@ Every device is drawn from `Device.build` (its case, each fitted thing on its mo
 - Throwaway check: the scratch `shoot.mjs` (the hand and its beam, the bench with the fever half done and two devices built differently, the floor, the mount and its beam, an emitter on and off with a pulse and in hand with the tag's switch by `setState`, the fitted view).
 
 ## Odd cases, sources at their levels, copper, the tools
-`the bench's second pass, wave 1 (drawing)` · uncommitted · `playtest: pending` · SPEC 10.1, 19.1, 19.3
+`the bench's second pass, wave 1 (drawing)` · `d1b288e` · `playtest: pending` · SPEC 10.1, 19.1, 19.3
 
 What is new looks like the real thing wherever it is drawn. Shared by the world and the benchtop (`render/bodies/device.ts`, used by `ui/bench/draw.ts`):
 - **A case's shape** (`caseLoops(caseId, grow)`): the edge between its cells and what is not, traced into loops of corners (the outside clockwise, a hole the other way, so one path filled leaves the yoke's hole empty), grown outward by `grow` (16 the walls, 4 the lid, 0 the inside); `outline` rounds their corners. The pistol's housing, the bulbed case's bulb, and the yoke's hole are drawn as cells, lid on and off, at the bench, in the hand, lying, and mounted. The lid's plate and port sit on the case's widest run (`plateAt`: the longest run of cells in a row, the band of rows sharing it nearest the middle; a rectangle's middle as before; the yoke's top bar); its rivets run along every top and bottom edge, the hole's too (`rivetsOf`). With no grip, a case is held under the middle of its lowest row (the pistol's housing). The open case's grid is clipped to its cells.

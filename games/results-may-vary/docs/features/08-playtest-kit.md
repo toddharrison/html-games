@@ -32,7 +32,7 @@ Each reached by commands as a player's clicks and keys would; the roads *(provis
 - **Gotcha:** the scenes that open paused show the strip's *Paused*; Space plays on.
 
 ## The bench's scenes
-M0 item 13 · `448ca14`; second pass (`reopened`, `copper`, `odd`) uncommitted · `playtest: pending` · SPEC 18.10, 10.1, 10.6
+M0 item 13 · `448ca14`; second pass (`reopened`, `copper`, `odd`) `d1b288e` · `playtest: pending` · SPEC 18.10, 10.1, 10.6
 
 Built through the router (`arrange`, [15-bench.md](15-bench.md)), each core fed the first of its energies that arranges; the roads *(provisional)*:
 - `arranged`: at the workbench, the benchtop out with a ray laid out and flowing, not closed: the growth core fed, the plainest modifier in the cabinet in its charge's way, a barrel on the front (`RunOptions.bench`).

@@ -248,3 +248,48 @@ describe('autopilot driving: the three styles drive differently', () => {
     expect(standard.surging).toBeLessThan(aggressive.surging);
   });
 });
+
+describe('autopilot driving: deep water', () => {
+  // The user's playtest (Dec 12, 2026): "the bot doesn't avoid deep water that damage the treads". Seen
+  // in its runs: a line through the edge of a river, a row off the ford, held all the way across.
+  it('a Class II that has just steered off its line swings back onto a ford rather than wade beside it, under every style', () => {
+    for (const style of ['cautious', 'standard', 'aggressive'] as const) {
+      const w = staged('class2');
+      const b = w.behemoth;
+      const row = Math.floor(b.y / TS);
+      b.y = row * TS + 8;
+      // Rock under the lower half of its ground box sends it up the field; then a river with a ford three
+      // rows wide, back where it came from: taking it is a swing back, which it otherwise holds out against.
+      lay(w, 'rock', 150, 180, b.y + 4, b.y + 60);
+      lay(w, 'water', 420, 460, 0, w.terrain.height);
+      lay(w, 'shallows', 420, 460, row * TS, (row + 3) * TS);
+      const far = b.x + b.chassis.length / 2 + 460 + TS;
+      let wettest = 0;
+      let highest = b.y;
+      for (let i = 0; i < 20 * 60 && b.x - b.chassis.length / 2 < far; i++) {
+        w.enemies.length = 0;
+        stepWorld(w, botCommand(w, style));
+        w.events.length = 0;
+        wettest = Math.max(wettest, b.wading.min);
+        highest = Math.min(highest, b.y);
+      }
+      // It went up round the rock, came back down, and crossed with its tracks out of the deep.
+      expect(highest, style).toBeLessThan(row * TS);
+      expect(b.x - b.chassis.length / 2, style).toBeGreaterThanOrEqual(far);
+      expect(wettest, style).toBeLessThan(0.05);
+    }
+  });
+
+  it('with no crossing in sight a Class II fords all the same; a Strider and a Skimmer cross where they are', () => {
+    for (const hull of ['strider', 'skimmer'] as const) {
+      const w = staged(hull);
+      lay(w, 'water', 170, 250, 0, w.terrain.height);
+      expect(drive(w, 4).moves, hull).toBe(0);
+    }
+    const w = staged('class2');
+    lay(w, 'water', 170, 250, 0, w.terrain.height);
+    const far = w.behemoth.x + w.behemoth.chassis.length / 2 + 250 + TS;
+    drive(w, 20);
+    expect(w.behemoth.x - w.behemoth.chassis.length / 2).toBeGreaterThan(far);
+  });
+});

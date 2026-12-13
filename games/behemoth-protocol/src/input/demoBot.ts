@@ -1,7 +1,8 @@
 import { BOT_STYLES, DEFAULT_BOT_STYLE, type BotFighting, type BotStyleId } from '../content/botStyles';
 import type { ArmorArc } from '../content/chassis';
+import { TERRAIN_GEN } from '../content/tuning';
 import type { WeaponDef } from '../content/weapons';
-import { autoGroupFor, autoReach, baySites, firingBinding, hitched, hullToWorld, hullWidth, IDLE_COMMAND, mountPosition, ringOnAuto, type BehemothState, type HardpointState, type PlayerCommand } from '../sim/behemoth';
+import { autoGroupFor, autoReach, baySites, firingBinding, hitched, hullToWorld, hullWidth, IDLE_COMMAND, mountPosition, mountWorldAngle, ringOf, ringOnAuto, turretTraverseScale, type BehemothState, type HardpointState, type PlayerCommand } from '../sim/behemoth';
 import type { Enemy } from '../sim/entities';
 import { frameRight } from '../sim/frame';
 import { angleDiff } from '../sim/math';
@@ -22,7 +23,9 @@ import { DRIVE, planLine, steerPlan, type DriveFacts, type LineFight } from './b
  *   and changes it only when another is clearly better. It brakes into what it can't avoid and
  *   surges over a clear line, each as its play style says.
  * - Fighting: a battle mode's targets first, then whatever is most dangerous and nearest, with a
- *   clear line of fire preferred. Leads moving targets. Missiles for the big ones. What the fighting
+ *   clear line of fire preferred. Leads moving targets. Missiles for the big ones. A trigger is held
+ *   only once the turrets that fire on it have come round onto the aim (`laid`): a ring's guns fire
+ *   along wherever the ring faces, so holding it sooner throws rounds wide. What the fighting
  *   wants of the line goes into the same scores (`lineFight`): a target it steers onto or keeps its
  *   drones on; what it would run down; and, as its style weighs incoming fire, the guns it would pass
  *   in reach of, by how thin the side it would show them is. Each hull's way of fighting comes from
@@ -47,6 +50,11 @@ export const BOT = {
    * cursor leads only once a gun is this close (s) to ready; until then it stays on the target.
    */
   leadWindow: 0.35,
+  /**
+   * A turret is laid on the aim when its facing is within this of it (radians: the sim's own measure
+   * of a ring gun being on target), or within the target's own half-width as seen from the mount.
+   */
+  laid: 0.05,
   /** Missiles only for units this threatening, or a battle mode's targets. */
   missileThreat: 3,
   /**
@@ -119,16 +127,42 @@ export function botCommand(w: World, style: BotStyleId): PlayerCommand {
   const fireSecondary = target !== null && dist(b, target) < BOT.secondaryRange;
   // Nothing to shoot: knock down what's in the way.
   const aim = target ? aimAt(b, target, fireSecondary) : (plan.clear ?? { x: b.x + 200, y: b.y });
+  // What it's shooting at is this big across: a unit, or the tile in its way.
+  const size = target ? target.def.radius : TERRAIN_GEN.tileSize / 2;
   return {
     ...IDLE_COMMAND,
     throttle,
     steer,
     aimX: aim.x,
     aimY: aim.y,
-    fireMain: target !== null || plan.clear !== null,
-    fireSecondary,
+    fireMain: (target !== null || plan.clear !== null) && laid(b, 'lmb', aim, size),
+    fireSecondary: fireSecondary && laid(b, 'rmb', aim, size),
     fireMissile: target !== null && (target.objective || target.def.threat >= BOT.missileThreat) && !bfrOnUs(b, aim),
   };
+}
+
+/**
+ * Whether trigger `trigger` may be held on `aim`, a thing `radius` across (the user's playtest, Dec 12,
+ * 2026: "the bot fires from the turret as soon as an enemy appears on screen, not when the turret is
+ * actually pointing at them"). A ring's guns fire along the ring's facing whether or not it has come
+ * round to the cursor, so the trigger waits until every ring that can still turn, with a working gun
+ * on this trigger, faces the aim: within `BOT.laid`, or within the target's half-width from there. A
+ * trigger with no such ring is held at once: a mount that turns on its own holds its fire until its
+ * barrel is on (the sim's rule), and a missile homes.
+ */
+function laid(b: BehemothState, trigger: 'lmb' | 'rmb', aim: { x: number; y: number }, radius: number): boolean {
+  for (const h of b.hardpoints) {
+    const ring = ringOf(b, h);
+    if (!ring || !armed(h) || firingBinding(b, h) !== trigger) continue;
+    const kind = h.weapon.projectile.kind;
+    if (kind === 'missile' || kind === 'pulse' || kind === 'intercept') continue;
+    // A ring whose main slot is gone is stuck where it is: waiting for it would silence the trigger's other guns.
+    if (turretTraverseScale(b, ring) === 0) continue;
+    const p = mountPosition(b, h);
+    const off = Math.abs(angleDiff(mountWorldAngle(b, h), Math.atan2(aim.y - p.y, aim.x - p.x)));
+    if (off > Math.max(BOT.laid, Math.atan2(radius, Math.hypot(aim.x - p.x, aim.y - p.y)))) return false;
+  }
+  return true;
 }
 
 /**

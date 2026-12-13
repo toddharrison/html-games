@@ -22,6 +22,9 @@ import type { TrackId } from './upgrades';
  *   one bought at this depot).
  * - `upgrades`: a core grade from the stock in `grades` order, then the `mods`, in order.
  * - `addons`: an add-on from the stock in `addons` order (a mount only with a gun for it in stock).
+ *
+ * A buy the hull is too heavy for (`maxLoad`) has room made for it first: a level of Load on the
+ * drive, when the buy then fits and the bot can pay for both (`roomFor` in `input/botRun.ts`).
  */
 export type DepotStep = { kind: 'repair'; below: number } | { kind: 'rearm' } | { kind: 'bind' } | { kind: 'guns' } | { kind: 'upgrades' } | { kind: 'addons' };
 export type DepotStepKind = DepotStep['kind'];
@@ -39,7 +42,12 @@ export interface DepotPolicy {
   maxLoad: number;
   /** Core components it buys a higher grade of, in order. */
   grades: readonly CoreComponent[];
-  /** Mod levels it buys, in order, each up to the track's cap (parts every hull has). */
+  /**
+   * Mod levels it buys, in order, each up to the track's cap; one a hull has no part for is passed
+   * over. The list runs through the whole hull, so a bot with salvage and actions left always has
+   * something to spend them on (the user's playtest, Dec 12, 2026: it was leaving with salvage
+   * unspent once a short list was done).
+   */
   mods: readonly { part: string; track: TrackId }[];
   /** Add-ons it buys, in order. No trailers: a trailer slows the hull and wants modules bought for it. */
   addons: readonly AddonId[];
@@ -126,11 +134,19 @@ export const BOT_POLICY: Record<BotStyleId, BotPolicy> = {
       reserve: 120,
       betterBy: 1.3,
       maxLoad: 1,
-      grades: ['treads', 'reactor', 'magazine', 'sensors'],
+      grades: ['treads', 'reactor', 'magazine', 'sensors', 'fireControl'],
+      // Sturdiness all round, the drive and the front first, then what kills it, then the rest.
       mods: [
         { part: 'treads', track: 'harden' },
         { part: 'armor.front', track: 'plate' },
         { part: 'reactor', track: 'harden' },
+        { part: 'armor.left', track: 'plate' },
+        { part: 'armor.right', track: 'plate' },
+        { part: 'magazine', track: 'harden' },
+        { part: 'armor.rear', track: 'plate' },
+        { part: 'fireControl', track: 'harden' },
+        { part: 'sensors', track: 'harden' },
+        { part: 'reactor', track: 'capacitor' },
       ],
       addons: ['blowoutPanels', 'outerTreads'],
       tradeFor: ['repair', 'rearm'],
@@ -160,10 +176,19 @@ export const BOT_POLICY: Record<BotStyleId, BotPolicy> = {
       reserve: 40,
       betterBy: 1.15,
       maxLoad: 1,
-      grades: ['treads', 'reactor', 'fireControl'],
+      grades: ['treads', 'reactor', 'fireControl', 'magazine', 'sensors'],
+      // The drive and the front, the reactor, the flanks, then power and the rest.
       mods: [
         { part: 'treads', track: 'harden' },
         { part: 'armor.front', track: 'plate' },
+        { part: 'reactor', track: 'harden' },
+        { part: 'armor.left', track: 'plate' },
+        { part: 'armor.right', track: 'plate' },
+        { part: 'reactor', track: 'capacitor' },
+        { part: 'fireControl', track: 'harden' },
+        { part: 'armor.rear', track: 'plate' },
+        { part: 'magazine', track: 'harden' },
+        { part: 'sensors', track: 'harden' },
       ],
       addons: ['ramPlow', 'sponsonL', 'sponsonR', 'tailSponson', 'coax'],
       tradeFor: ['repair', 'rearm'],
@@ -193,11 +218,19 @@ export const BOT_POLICY: Record<BotStyleId, BotPolicy> = {
       reserve: 0,
       betterBy: 1,
       maxLoad: 1.1,
-      grades: ['fireControl', 'reactor', 'treads'],
+      grades: ['fireControl', 'reactor', 'treads', 'sensors', 'magazine'],
+      // Power for the guns and the front it leads with, then the drive, then the rest.
       mods: [
         { part: 'reactor', track: 'capacitor' },
         { part: 'armor.front', track: 'plate' },
         { part: 'treads', track: 'harden' },
+        { part: 'reactor', track: 'harden' },
+        { part: 'fireControl', track: 'harden' },
+        { part: 'armor.left', track: 'plate' },
+        { part: 'armor.right', track: 'plate' },
+        { part: 'magazine', track: 'harden' },
+        { part: 'armor.rear', track: 'plate' },
+        { part: 'sensors', track: 'harden' },
       ],
       addons: ['ramPlow', 'sponsonL', 'sponsonR', 'tailSponson', 'coax', 'dorsalRing', 'twinTurret'],
       tradeFor: ['repair', 'guns'],

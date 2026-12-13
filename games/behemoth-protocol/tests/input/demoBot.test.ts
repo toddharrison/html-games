@@ -209,7 +209,14 @@ describe('autopilot', () => {
     // A laser for a main gun, out of the secondaries' reach: no lead (it arrives at once).
     let w = fitted({ turret: 'heavyLaser' });
     let e = tank(w, BOT.secondaryRange + 60);
-    expect(demoCommand(w)).toMatchObject({ aimX: e.x, aimY: e.y, fireMain: true, fireSecondary: false });
+    const first = demoCommand(w);
+    expect(first).toMatchObject({ aimX: e.x, aimY: e.y, fireSecondary: false });
+    // The trigger waits for the turret to come round onto it.
+    expect(first.fireMain).toBe(false);
+    const turret = w.behemoth.hardpoints.find((h) => h.slot.id === 'turret')!;
+    const at = mountPosition(w.behemoth, turret);
+    w.behemoth.turrets[0]!.angle = Math.atan2(e.y - at.y, e.x - at.x) - w.behemoth.heading;
+    expect(demoCommand(w).fireMain).toBe(true);
     // In close, the autocannon on RMB opens up too: the main gun still decides.
     e.x = w.behemoth.x + 120;
     expect(demoCommand(w)).toMatchObject({ aimX: e.x, aimY: e.y, fireSecondary: true });

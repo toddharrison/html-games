@@ -3,10 +3,11 @@ import type { BotStyleId } from '../../src/content/botStyles';
 import type { ChassisId } from '../../src/content/chassis';
 import type { EnemyId } from '../../src/content/enemies';
 import { TERRAIN_GEN } from '../../src/content/tuning';
-import { botCommand } from '../../src/input/demoBot';
+import { BOT, botCommand } from '../../src/input/demoBot';
 import { DRIVE } from '../../src/input/bot/drive';
 import { runBench } from '../../src/dev/bench';
-import type { PlayerCommand } from '../../src/sim/behemoth';
+import { firingBinding, mountPosition, mountWorldAngle, type PlayerCommand } from '../../src/sim/behemoth';
+import { angleDiff } from '../../src/sim/math';
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import { newRun } from '../../src/sim/run';
@@ -233,5 +234,63 @@ describe('autopilot fighting: the three styles', () => {
     const aggressive = run('aggressive');
     expect(aggressive.steered).toBe(false);
     expect(aggressive.crushed).toBe(true);
+  });
+});
+
+describe('autopilot fighting: it fires when its turret is on the target', () => {
+  // The user's playtest (Dec 12, 2026): "the bot fires from the turret as soon as an enemy appears on
+  // screen, not when the turret is actually pointing at them". A ring's guns fire along the ring's facing.
+  it('a Class II with a unit abeam holds LMB until the turret has come round to it, and then fires', () => {
+    const w = staged('class2');
+    const b = w.behemoth;
+    const e = unit(w, 'heavyTank', 0, -140);
+    const main = b.hardpoints.find((h) => h.slot.ring !== undefined && h.weapon && firingBinding(b, h) === 'lmb')!;
+    const off = () => {
+      const p = mountPosition(b, main);
+      return { by: Math.abs(angleDiff(mountWorldAngle(b, main), Math.atan2(e.y - p.y, e.x - p.x))), slack: Math.max(BOT.laid, Math.atan2(e.def.radius, Math.hypot(e.x - p.x, e.y - p.y))) };
+    };
+    // The turret faces ahead and the unit is abeam: nothing is fired yet.
+    expect(off().by).toBeGreaterThan(1);
+    expect(botCommand(w, 'standard').fireMain).toBe(false);
+    const [dx, y] = [e.x - b.x, e.y];
+    let waited = 0;
+    let fired = 0;
+    for (let i = 0; i < 8 * 60; i++) {
+      Object.assign(e, { x: b.x + dx, y, vx: 0, vy: 0, hp: e.def.hp, alive: true, hidden: false });
+      const cmd = botCommand(w, 'standard');
+      const { by, slack } = off();
+      // Held only with the turret on it; and never held back once it is.
+      expect(cmd.fireMain, `step ${i}: ${by.toFixed(3)} off, ${slack.toFixed(3)} allowed`).toBe(by <= slack);
+      if (!cmd.fireMain && fired === 0) waited++;
+      stepWorld(w, cmd);
+      fired += w.events.filter((ev) => ev.type === 'fire' && ev.owner === 'player' && ev.slot === main.slot.id).length;
+      w.events.length = 0;
+    }
+    expect(waited).toBeGreaterThan(20);
+    expect(fired).toBeGreaterThan(0);
+  });
+
+  it('over a bench battle, next to no round leaves a turret gun wide of where the cursor is', { timeout: 30_000 }, () => {
+    // Played as the bench plays it, counting each shot of a ring gun on a trigger by how far the ring was off the aim.
+    const w = createWorld({ seed: 11, frameWidth: 324, fieldRows: 21, behemoth: newRun(11, 'class2').behemoth });
+    const b = w.behemoth;
+    let shots = 0;
+    let wide = 0;
+    while (w.time < 90 && !b.destroyed && w.extractedAt === null) {
+      const cmd = botCommand(w, 'standard');
+      const before = b.hardpoints.map((h) => h.cooldown);
+      stepWorld(w, cmd);
+      b.hardpoints.forEach((h, i) => {
+        const kind = h.weapon?.projectile.kind;
+        if (h.slot.ring === undefined || !kind || kind === 'missile' || kind === 'intercept' || kind === 'pulse' || firingBinding(b, h) === 'auto' || h.cooldown <= before[i]! + 1e-6) return;
+        shots++;
+        const p = mountPosition(b, h);
+        if (Math.abs(angleDiff(mountWorldAngle(b, h), Math.atan2(cmd.aimY - p.y, cmd.aimX - p.x))) > 0.12) wide++;
+      });
+      w.events.length = 0;
+    }
+    expect(shots).toBeGreaterThan(10);
+    // It was two shots in five. The few left are a turret that turned a step past the aim as the hull steered.
+    expect(wide / shots).toBeLessThan(0.05);
   });
 });

@@ -42,7 +42,8 @@ export const DRIVE = {
   /**
    * Holding a line: a new line must beat the one it holds by `stickiness` plus `stickRel` of what the
    * held line costs, and by `reverse` times that if it lies on the far side from where it last steered
-   * (a swing back), unless something it would brake for is on the held line's near stretch.
+   * (a swing back), unless something it would brake for, or deep water a tracked hull would ford, is on
+   * the held line's near stretch.
    */
   stickiness: 3,
   stickRel: 0.2,
@@ -80,6 +81,15 @@ export const DRIVE = {
   explosive: 20,
   /** Over a tile that can't bear the hull (thin ice, a light bridge under a heavy load). */
   weakGround: 12,
+  /**
+   * A tile of deep water under a tracked hull's ground box, on top of what it wears off the treads: it
+   * crawls through at its minimum speed, under every gun in reach. Priced so that clipping one row of
+   * a river beside a ford is worth moving over for under every style, and (at the standard's and the
+   * cautious's `brakeAt`) counts as something on its line it would rather brake for than hold through.
+   * The user's playtest, Dec 12, 2026: "the bot doesn't avoid deep water that damage the treads"; at
+   * the 0.5 it was, the bot held a line through the edge of a river a row off its ford.
+   */
+  ford: 2.5,
   /** A tile a hull on skirts crosses as if it were open ground where a tracked one would ford, wade, crack, or set off a mine: a road to it. */
   road: 0.2,
   artilleryZone: 30,
@@ -259,7 +269,7 @@ export function planLine(w: World, style: BotStyleId, fight: LineFight): Plan {
   if (best.y !== held) {
     const way = Math.sign(best.y - b.y);
     const back = !!prev && prev.steered !== 0 && way === -prev.steered && Math.abs(best.y - b.y) > DRIVE.deadband;
-    const blocked = keep.soon >= f.style.brakeAt;
+    const blocked = keep.soon >= f.style.brakeAt || keep.fords;
     // Aiming the hull at a target, it follows the target's line as it moves (the Lance's guns bear only ahead).
     const needed = fight.follows ? DRIVE.stickiness : (DRIVE.stickiness * f.style.hold + DRIVE.stickRel * Math.max(0, keep.s)) * (back && !blocked ? DRIVE.reverse : 1);
     if (keep.s - best.s <= needed) best = { y: held, ...keep };
@@ -334,9 +344,10 @@ function flameCost(b: BehemothState, flamers: readonly { x: number; y: number; r
  * own turn-in), and every tile it would cover is counted, the near ones in full and the far ones
  * less (there's time to re-plan): what it crushes across its whole width, rock, water, and weak
  * ground under its ground box. `hard` is the costliest tile in the near stretch, `soon` within its turn-in
- * past that (what it must start moving off now to miss), `worst` anywhere on it.
+ * past that (what it must start moving off now to miss), `worst` anywhere on it; `fords`: deep water
+ * lies under a tracked hull's ground box within that same stretch.
  */
-function lineCost(w: World, f: DriveFacts, y: number, cost: (col: number, row: number, ground: boolean) => number): { hard: number; soon: number; worst: number; total: number; clear: { x: number; y: number } | null } {
+function lineCost(w: World, f: DriveFacts, y: number, cost: (col: number, row: number, ground: boolean) => number): { hard: number; soon: number; worst: number; total: number; fords: boolean; clear: { x: number; y: number } | null } {
   const b = w.behemoth;
   const length = b.chassis.length;
   const nose = b.x + length / 2;
@@ -355,6 +366,7 @@ function lineCost(w: World, f: DriveFacts, y: number, cost: (col: number, row: n
   let worst = 0;
   const near = DRIVE.nearTime * f.speed;
   let total = 0;
+  let fords = false;
   let clear: { x: number; y: number } | null = null;
   const blast = Math.ceil(DRIVE.blastRoom / TS);
   for (let col = Math.floor(nose / TS); (col + 0.5) * TS - nose <= f.reach; col++) {
@@ -369,10 +381,14 @@ function lineCost(w: World, f: DriveFacts, y: number, cost: (col: number, row: n
     const [g0, g1] = [Math.floor((Math.min(at(u - reachG), at(u + reachG)) - f.groundHalf) / TS), Math.floor((Math.max(at(u - reachG), at(u + reachG)) + f.groundHalf - 0.001) / TS)];
     let c = 0;
     for (let row = Math.min(r0, g0); row <= Math.max(r1, g1); row++) {
-      const k = cost(col, row, row >= g0 && row <= g1);
+      const ground = row >= g0 && row <= g1;
+      const k = cost(col, row, ground);
       c += k;
       worst = Math.max(worst, k);
-      if (dx <= near + f.turn) soon = Math.max(soon, k);
+      if (dx <= near + f.turn) {
+        soon = Math.max(soon, k);
+        fords ||= ground && k >= DRIVE.ford && deep(w, f, col, row);
+      }
       if (dx <= near) hard = Math.max(hard, k);
       if (!clear && k >= DRIVE.clearAt && dx >= DRIVE.clearFrom && shootable(w, col, row)) clear = { x: (col + 0.5) * TS, y: (row + 0.5) * TS };
     }
@@ -393,7 +409,13 @@ function lineCost(w: World, f: DriveFacts, y: number, cost: (col: number, row: n
     if (ahead < -p.pool.radius - b.chassis.length || ahead > f.reach) continue;
     if (Math.abs(at(p.x - b.x) - p.y) < p.pool.radius + f.groundHalf) total += DRIVE.pool;
   }
-  return { hard, soon, worst, total, clear };
+  return { hard, soon, worst, total, fords, clear };
+}
+
+/** Deep water to a tracked hull: it wears the treads and holds the hull to its minimum speed. */
+function deep(w: World, f: DriveFacts, col: number, row: number): boolean {
+  const t = w.terrain.tile(col, row);
+  return f.kind === 'treads' && !!t && MATERIALS[t.mat].wading?.cap === 'min';
 }
 
 /** A standing tile that stops rounds (so the main gun can knock it down) and isn't explosive. */
@@ -441,7 +463,7 @@ export function groundCost(w: World, f: DriveFacts, col: number, row: number, gr
   else if (m.explodes && !stepped && standing) c += DRIVE.explosive;
   if (!ground) return c;
   // Skirts skim what holds treads back; legs wade it at cruise with no wear.
-  if (m.wading && f.kind === 'treads') c += ((m.wading.wear * TS) / 100) * f.wear + (m.wading.cap === 'min' ? 0.5 : 0);
+  if (m.wading && f.kind === 'treads') c += ((m.wading.wear * TS) / 100) * f.wear + (m.wading.cap === 'min' ? DRIVE.ford : 0);
   // Thin ice never cracks under skirts, and ice doesn't slide them; a bridge bears every hull.
   const cracks = m.bearing?.give === 'crack';
   if (skims && (m.wading || cracks || (m.grip ?? 1) < 1)) c -= DRIVE.road;

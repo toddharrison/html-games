@@ -133,6 +133,33 @@ describe('the run bot at the depot', () => {
     expect(aggressive).toBeGreaterThan(cautious);
   }, 20_000);
 
+  // The user's playtest (Dec 12, 2026): "the bot doesn't buy hardening and other upgrades and accumulates a
+  // lot of extra salvage". A hull is built at about its rated load, and the load limit refused every upgrade.
+  it('a whole hull with salvage to spare makes room on its drive and spends its actions on upgrades, under every style', () => {
+    let depots = 0;
+    let hardened = 0;
+    for (const style of BOT_STYLE_IDS)
+      for (const hull of HULLS)
+        for (const seed of [1, 2, 3]) {
+          const { run, steps } = spend(atDepot(seed, hull, 100, 3000), style);
+          const mods = steps.filter((s) => s.action.kind === 'mod').map((s) => (s.action as { track: string }).track);
+          const label = `${style} ${hull} ${seed}: ${steps.map((s) => s.action.kind).join(' ')}`;
+          // Every action is spent, none on a trade, and what it bought is gear: guns, grades, and upgrades.
+          expect(run.depot!.actions, label).toBe(0);
+          expect(steps.some((s) => s.action.kind === 'trade'), label).toBe(false);
+          depots++;
+          if (mods.some((t) => t !== 'load')) hardened++;
+        }
+    // A depot's actions can all go on guns and grades first; most have one left for Harden or Plate.
+    expect(hardened / depots).toBeGreaterThan(0.6);
+  }, 60_000);
+
+  it("makes no room it can't then use: with the salvage for one mod and not two, it buys no Load", () => {
+    const { reserve } = BOT_POLICY.standard.depot;
+    const { steps } = spend(atDepot(1, 'class2', 100, reserve + 60), 'standard');
+    expect(steps.some((s) => s.action.kind === 'mod' && s.action.track === 'load')).toBe(false);
+  });
+
   it('a gun it fits is on its own trigger, which the battle bot pulls, or on Auto where the slot allows and the channels hold', () => {
     let fitted = 0;
     for (const style of BOT_STYLE_IDS)

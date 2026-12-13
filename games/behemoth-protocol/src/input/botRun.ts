@@ -150,7 +150,12 @@ export function botDepotStep(run: RunState, style: BotStyleId): { action: DepotA
       if (!full.ok) continue;
       if (w.buy) {
         const after = loadShare(applyAction(flush, w.action).behemoth);
-        if (after > load + 1e-9 && after > p.maxLoad) continue;
+        if (after > load + 1e-9 && after > p.maxLoad) {
+          // Too heavy to take it: the drive is made to carry more first, if it can pay for both.
+          const room = roomFor(run, p, w.action, full.salvage);
+          if (room) return room;
+          continue;
+        }
       }
       const short = full.salvage + (w.buy ? p.reserve : 0) - run.salvage;
       if (short <= 0) return { action: w.action, why: w.why };
@@ -165,6 +170,26 @@ export function botDepotStep(run: RunState, style: BotStyleId): { action: DepotA
     }
   }
   return null;
+}
+
+/** The mod that makes the drive carry more (SPEC §5.6 "Load"): what the bot buys to make room. */
+const ROOM: DepotAction = { kind: 'mod', part: 'treads', track: 'load' };
+
+/**
+ * Making room (the user's playtest, Dec 12, 2026: "the bot doesn't buy hardening and other upgrades
+ * and accumulates a lot of extra salvage"): a hull fitted up to its rated load had every upgrade
+ * refused by the load limit (`maxLoad`), since each weighs something. When a buy it wants is
+ * refused for its weight, the bot first buys a level of Load on the drive, as long as the track has
+ * a level left, the buy then fits, and it has the salvage (over its reserve) for both. On its last
+ * action it makes the room all the same: the buy waits for the next depot. `wanted`: the refused
+ * buy; `price`: what it costs.
+ */
+function roomFor(run: RunState, p: DepotPolicy, wanted: DepotAction, price: number): { action: DepotAction; why: string } | null {
+  const flush = rich(run);
+  const q = quote(flush, ROOM);
+  if (!q.ok || q.salvage + price + p.reserve > run.salvage) return null;
+  if (loadShare(applyAction(applyAction(flush, ROOM), wanted).behemoth) > p.maxLoad) return null;
+  return { action: ROOM, why: 'Load on the drive: room for more' };
 }
 
 function wantsOf(run: RunState, step: DepotStep, p: DepotPolicy): Want[] {

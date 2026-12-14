@@ -125,7 +125,8 @@ export interface BattleReport {
   time: number;
   /**
    * A Breach or Chase battle's targets destroyed out of all of them (SPEC §4.4), and the salvage
-   * their shares paid (already in `salvage`; missing in older saves); absent for an Assault.
+   * their shares paid (already in `salvage`; missing in older saves, and for the run's last battle,
+   * which pays none); absent for an Assault.
    */
   objective?: { mode: BattleModeId; destroyed: number; total: number; salvage?: number };
   /** A sector's objective battle: whether it was taken, by the Directive's rule (SPEC §3). */
@@ -432,7 +433,17 @@ export function battleObjective(run: RunState, mode?: BattleModeId, doctrine?: D
   const command = isObjectiveBattle(run) && m === 'breach' && DIRECTIVES[run.directive].goal.kind === 'command';
   // An Intercept's train is armed by the defenders' doctrine (SPEC §T6); `doctrine` replaces the node's (practice).
   const train = MODES[m].train ? { doctrine: doctrine ?? b.doctrine } : {};
-  return { mode: m, strength: b.strength, ...(command ? { command } : {}), ...train };
+  return { mode: m, strength: b.strength, ...(command ? { command } : {}), ...train, ...(isFinalBattle(run) ? { unpaid: true } : {}) };
+}
+
+/**
+ * Whether the run's battle is its last: the last sector's objective, which decides the Directive.
+ * Nothing comes after it, so it pays nothing that would only be spent later (user's call, Dec 14):
+ * no salvage for extracting, none for its targets, and no supply cache. What its kills drop still
+ * counts toward the run's total.
+ */
+export function isFinalBattle(run: RunState): boolean {
+  return !!run.at && isFinalNode(run.map, run.at);
 }
 
 /** Whether the run's battle is a sector's objective (the Directive's battle, SPEC §3). */
@@ -519,6 +530,7 @@ export function completeBattle(run: RunState, w: World): RunState {
   const intel = currentBattle(run);
   const o = w.objective;
   const time = w.extractedAt ?? w.time;
+  const final = isFinalBattle(run);
   // A sector's objective battle: taken or missed, by the Directive's rule (SPEC §3).
   const length = w.exitX - START_X;
   const taken = isObjectiveBattle(run) ? objectiveTakenBy(DIRECTIVES[run.directive], o, time, battlePar(run, length)) : undefined;
@@ -526,13 +538,12 @@ export function completeBattle(run: RunState, w: World): RunState {
     battle: run.battle + 1,
     kills: w.stats.kills,
     salvage: w.stats.salvage,
-    // The node's reward for extracting (the objective's shares were banked as each target fell).
-    bonus: salvageGain(run, intel.salvage),
-    ...(o.total > 0 ? { objective: { mode: o.mode, destroyed: o.destroyed, total: o.total, salvage: objectiveBonus(o, w.salvageScale) } } : {}),
+    // The node's reward for extracting (the objective's shares were banked as each target fell). The last battle pays neither.
+    bonus: final ? 0 : salvageGain(run, intel.salvage),
+    ...(o.total > 0 ? { objective: { mode: o.mode, destroyed: o.destroyed, total: o.total, ...(o.unpaid ? {} : { salvage: objectiveBonus(o, w.salvageScale) }) } } : {}),
     ...(taken !== undefined ? { taken } : {}),
     time,
   };
-  const final = !!run.at && isFinalNode(run.map, run.at);
   return {
     ...run,
     battle: run.battle + 1,
@@ -543,7 +554,7 @@ export function completeBattle(run: RunState, w: World): RunState {
     kills: run.kills + report.kills,
     earned: run.earned + report.salvage + report.bonus,
     time: run.time + time,
-    cache: run.cache + (intel.cache ? 1 : 0) + (taken && !final ? DIRECTIVE.sectorReward : 0),
+    cache: run.cache + (final ? 0 : (intel.cache ? 1 : 0) + (taken ? DIRECTIVE.sectorReward : 0)),
     behemoth,
     lastBattle: report,
     depot: null,

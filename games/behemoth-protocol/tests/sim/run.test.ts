@@ -1,7 +1,7 @@
 import { CALLSIGNS } from '../../src/content/callsigns';
 import { DOCTRINES } from '../../src/content/doctrines';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
-import { DEPOT, RUN, SECTOR_MAP } from '../../src/content/tuning';
+import { DEPOT, DIRECTIVE, RUN, SECTOR_MAP } from '../../src/content/tuning';
 import { describe, expect, it } from 'vitest';
 import { IDLE_COMMAND, damageComponent } from '../../src/sim/behemoth';
 import { spawnEnemy } from '../../src/sim/enemies';
@@ -175,21 +175,28 @@ describe('extraction', () => {
     expect(w2.threat).toBe(battleThreat(run));
   });
 
-  it('a node’s reward and cache are paid on extraction; the last objective wins the run', () => {
+  it('a node’s reward and cache are paid on extraction; the last objective wins the run and pays neither', () => {
     const run = newRun(OPTS.seed);
     const last = run.map.sectors.length - 1;
-    const objective = run.map.sectors[last]!.nodes.length - 1;
     // Breakthrough: a short battle at cruise is well inside its par.
-    const atObjective: RunState = { ...run, directive: 'breakthrough', at: { sector: last, node: objective } };
-    atObjective.map = structuredClone(run.map);
-    atObjective.map.sectors[last]!.nodes[objective]!.battle!.cache = true;
+    const at = (sector: number): RunState => {
+      const node = run.map.sectors[sector]!.nodes.length - 1;
+      const r: RunState = { ...run, directive: 'breakthrough', at: { sector, node }, map: structuredClone(run.map) };
+      r.map.sectors[sector]!.nodes[node]!.battle!.cache = true;
+      return r;
+    };
     const w = createWorld({ ...OPTS, behemoth: run.behemoth, battleLength: 400 });
     drive(w, 60 * 30, (w) => w.extractedAt !== null);
-    const done = completeBattle(atObjective, w);
+    const early = completeBattle(at(0), w);
+    expect(early.next).toBe('map');
+    expect(early.cache).toBe(1 + DIRECTIVE.sectorReward);
+    expect(early.salvage).toBe(RUN.extractionBonus + SECTOR_MAP.objective.salvage);
+    // Nothing comes after the last battle, so nothing is paid toward it (user's call, Dec 14).
+    const done = completeBattle(at(last), w);
     expect(done.next).toBe('won');
     expect(done.objectives).toEqual([true]);
-    expect(done.cache).toBe(1);
-    expect(done.salvage).toBe(RUN.extractionBonus + SECTOR_MAP.objective.salvage);
+    expect(done.cache).toBe(0);
+    expect(done.salvage).toBe(0);
   });
 });
 

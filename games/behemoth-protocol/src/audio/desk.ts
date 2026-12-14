@@ -1,20 +1,21 @@
 import type { DeskContent, DeskControl, DeskTable, Family } from '@html-games/sound/desk';
 import { barSeconds, titleOf } from '@html-games/sound/music';
 import { CHASSIS } from '../content/chassis';
-import type { EngineState, Placement, SoundId } from './cues';
+import { PURSUIT } from '../content/tuning';
+import { MONOLITH_SOUND, place, type EngineState, type MonolithSound, type Placement, type SoundId } from './cues';
 import { duckFor } from './music/duck';
-import { HEAT } from './music/heat';
+import { HEAT, leadHeat } from './music/heat';
 import { BAND } from './music/orchestra';
 import { PaceGauge } from './music/pace';
 import { AUDITION, AUDITION_TEMPO, battle, CRUISE_FRAC, DEMO, REACTOR, SKIRMISH } from './music/render';
 import type { VoiceId } from './music/score';
-import { LAST_STAND, SCORES } from './music/scores';
+import { LAST_STAND, MONOLITH_DOWN, SCORES } from './music/scores';
 import { DESK_GAME, SOUND_TABLES, type SoundTableId } from './music/tables';
 import { Synth } from './synth';
 
 /**
  * The game's part of the sound desk (`sound.html`; FEATURES §13 "The sound desk"; the desk itself is
- * the sound package's, `@html-games/sound/desk`): the five pieces, the orchestra, the tables its sound
+ * the sound package's, `@html-games/sound/desk`): the pieces, the orchestra, the tables its sound
  * is made from, and what happens in a battle that the music answers. For working on the music with it
  * playing: the composer brings a MIDI file in, hears it as a battle would play it, and changes
  * whatever makes the sound.
@@ -38,6 +39,10 @@ let synth: Synth | null = null;
 let machine = false;
 let speed = RATED.cruise;
 let pace = new PaceGauge();
+/** A Pursuit's Monolith behind the machine: whether it is there, whether it has destroyed itself, and its lead in seconds (0: it has the hull). */
+let monolith = false;
+let fallen = false;
+let lead: number = PURSUIT.ceiling;
 
 type Desk = Parameters<NonNullable<DeskContent<VoiceId>['start']>>[0];
 
@@ -55,6 +60,17 @@ const burst = (label: string, id: SoundId, size: number, count: number, every: n
   press(label, hint, (desk) => {
     for (let i = 0; i < count; i++) setTimeout(() => sfx(desk, id, size), i * every * 1000);
   });
+
+/** A sound of the Monolith's, heard from the machine with the lead as it is: never quieter than `carry`, as in a battle. */
+const behind = (carry: number): Placement => ({ ...place({ x: 0, y: 0 }, { x: -lead * PURSUIT.pace * RATED.cruise, y: 0, carry }), pan: 0 });
+/** Its loop as a battle would hold it (`monolithSound`): louder as the lead goes, grinding once it has the hull. */
+const monolithLoop = (): MonolithSound | null => (monolith && !fallen ? { x: 0, y: 0, at: behind(MONOLITH_SOUND.carry), grind: lead <= 0, near: lead <= PURSUIT.lead, bays: false } : null);
+/** The Monolith is there (again), and the heat is what it alone would make of this lead. */
+function pursue(desk: Desk, on: boolean): void {
+  monolith = on;
+  fallen = false;
+  desk.setHeat(on ? leadHeat(lead, PURSUIT.ceiling, lead <= 0) : 0);
+}
 
 const engine = (): EngineState => ({ speed: speed / RATED.top, load: speed > RATED.cruise ? 0.9 : 0.5, treadWear: 0.1, running: true });
 
@@ -176,6 +192,35 @@ export const DESK: DeskContent<VoiceId> = {
       ],
     },
     {
+      title: 'The Monolith',
+      hint: `A Pursuit, as Juggernaut is heard: its loop under the music, nearer and louder as the lead goes, and the heat it makes by itself (nothing at ${PURSUIT.ceiling} s, ${HEAT.monolith} at the heels, all of it once it has the hull). Add the fight's own with the heat above.`,
+      controls: [
+        { kind: 'toggle', label: 'the Monolith behind', hint: 'Its rumble, treads, and drone, held under the music; sets the heat from the lead', value: false, set: pursue },
+        {
+          kind: 'slider',
+          label: 'Lead',
+          hint: `Seconds it is behind, from caught (its teeth grind on the hull) to the most a hull can open (${PURSUIT.ceiling} s). Its entrance at a battle's opening ends at ${PURSUIT.lead} s.`,
+          min: 0,
+          max: PURSUIT.ceiling,
+          step: 0.5,
+          value: PURSUIT.ceiling,
+          show: (v) => (v <= 0 ? 'caught' : `${v} s`),
+          set: (desk, v) => {
+            lead = v;
+            if (monolith) pursue(desk, true);
+          },
+        },
+        press('Its horn', 'Its prow comes into the frame, the opening of a Pursuit included', (desk) => sfx(desk, 'monolithHorn', 1, behind(MONOLITH_SOUND.horn))),
+        press('Bays open', 'The klaxon as a bay\'s doors open: it never ducks the music', (desk) => sfx(desk, 'klaxon', 1, behind(MONOLITH_SOUND.klaxon))),
+        press('It destroys itself', "The command post is gone: its fall, the score's bright chord on the next bar, its loop fades, and its heat is gone (move the lead to bring it back)", (desk) => {
+          sfx(desk, 'monolithFall', 1, behind(MONOLITH_SOUND.fall));
+          desk.stinger(MONOLITH_DOWN);
+          fallen = true;
+          if (monolith) desk.setHeat(0);
+        }),
+      ],
+    },
+    {
       title: 'Endings',
       controls: [
         press('Detonation', `The reactor goes: the music cuts, and after ${FINALE_DELAY} s of silence the finale lands`, (desk) => (sfx(desk, 'detonation', 1), desk.finale('finale', FINALE_DELAY))),
@@ -233,5 +278,6 @@ export const DESK: DeskContent<VoiceId> = {
     pace.observe(speed, desk.ctx.currentTime);
     // Every frame, as the battle scene does: it also lets finished one-shots go.
     synth?.update(engine(), false, CRUISE_FRAC, REACTOR);
+    synth?.setMonolith(monolithLoop());
   },
 };

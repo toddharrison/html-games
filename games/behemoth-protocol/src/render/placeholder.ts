@@ -2483,6 +2483,19 @@ function makeFx(scene: Phaser.Scene): void {
     p.px(0, 1, PAL.amberHot);
     p.px(0, 2, PAL.amber);
   });
+  // The Monolith's heavy rocket: half as long again as the BFR, dark and blunt, red-banded, fins at the tail.
+  canvasTexture(scene, 'heavyRocket', 20, 8, (p) => {
+    p.rect(1, 1, 18, 6, PAL.outline);
+    p.rect(1, 0, 4, 8, PAL.outline);
+    p.rect(2, 2, 15, 4, PAL.steelDark);
+    p.rect(2, 2, 15, 2, PAL.steel);
+    p.rect(8, 2, 3, 4, PAL.enemy);
+    p.rect(16, 2, 3, 4, PAL.enemyHi);
+    p.rect(18, 3, 2, 2, PAL.enemy);
+    p.rect(0, 3, 2, 2, PAL.amberHot);
+    p.px(0, 2, PAL.amber);
+    p.px(0, 5, PAL.amber);
+  });
   // The BFR in flight: the ballistic missile's shape, longer and fatter, with fins at the tail.
   canvasTexture(scene, 'bfr', 14, 6, (p) => {
     p.rect(1, 1, 12, 4, PAL.outline);

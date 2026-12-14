@@ -68,11 +68,10 @@ import { IDLE_COMMAND, type PlayerCommand } from '../sim/behemoth';
 import { missileLockTarget, swarmTargets } from '../sim/weapons';
 import { roundSpec } from '../sim/projectiles';
 import { viewX, viewY } from '../render/viewTransform';
-import { battlePar, completeBattle, directiveAsk, isObjectiveBattle, recipeName, requiredTargets, summarizeRun, type RunSummary } from '../sim/run';
+import { battlePar, completeBattle, directiveAsk, isFinalBattle, isObjectiveBattle, recipeName, requiredTargets, summarizeRun, type RunSummary } from '../sim/run';
 import { battleWorldOptions } from '../sim/battleSetup';
 import { DIRECTIVES } from '../content/directives';
 import { ENEMIES, type EnemyId } from '../content/enemies';
-import { isFinalNode } from '../sim/sectorMap';
 import { MODES } from '../content/modes';
 import { objectiveBonus, objectiveComplete, objectivePercent } from '../sim/objective';
 import { FONT_KEY, fontText } from '../render/pixelFont';
@@ -138,6 +137,8 @@ export class TopDownBattleScene extends Phaser.Scene {
   private trainView!: TrainView;
   /** A Pursuit's Monolith: its prow at the frame's foot (null in any other mode). */
   private monolithView: MonolithView | null = null;
+  /** Whether the Monolith's heavy rocket has been called out this battle (the first one is). */
+  private rocketCalled = false;
   /** Whether the Monolith had the hull last frame, and when it was last called out (sim time). */
   private wasCaught = false;
   private caughtShownAt: number | null = null;
@@ -279,7 +280,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     };
     this.units = new UnitViews(this);
     this.trainView = new TrainView(this);
-    this.monolithView = this.world.monolith ? new MonolithView(this, this.world.terrain.height) : null;
+    this.monolithView = this.world.monolith ? new MonolithView(this, this.world.terrain.height, !!this.world.monolith.enter) : null;
+    this.rocketCalled = false;
     this.wasCaught = false;
     this.caughtShownAt = null;
     this.drones = new DroneViews(this);
@@ -343,7 +345,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     // A Pursuit names what's behind (its prow is already in the frame).
     if (this.world.monolith) this.objectiveShown = { at: 0, text: 'The Monolith is behind you\nOutrun it: destroy its command post ahead' };
     if (this.objectiveBattle()) {
-      const head = run.at && isFinalNode(run.map, run.at) ? 'Final objective' : `Sector ${(run.at?.sector ?? 0) + 1} objective`;
+      const head = isFinalBattle(run) ? 'Final objective' : `Sector ${(run.at?.sector ?? 0) + 1} objective`;
       // A Directive that ends on the Monolith names both: what's behind, and the ask ahead.
       this.objectiveShown = {
         at: 0,
@@ -662,9 +664,11 @@ export class TopDownBattleScene extends Phaser.Scene {
               ? `${out}\nSector objective ${taken ? 'taken' : 'missed'}`
               : `${out}\nBattle ${r.battle} won`;
       const o = r.lastBattle?.objective;
-      if (o && w.monolith) return `${head}\n${o.destroyed > 0 ? `Command post destroyed: +${o.salvage ?? 0}` : 'Command post missed: no bonus'}`;
+      // The run's last battle pays no shares (SPEC §3): its report carries no figure, and the banner names none.
+      const paid = o?.salvage !== undefined ? `: +${o.salvage}` : '';
+      if (o && w.monolith) return `${head}\n${o.destroyed > 0 ? `Command post destroyed${paid}` : w.objective.unpaid ? 'Command post missed' : 'Command post missed: no bonus'}`;
       const names = MODES[w.objective.mode].target;
-      return o && names ? `${head}\n${o.destroyed} of ${o.total} ${names[1]} destroyed (${objectivePercent(o)}%): +${o.salvage ?? 0}` : head;
+      return o && names ? `${head}\n${o.destroyed} of ${o.total} ${names[1]} destroyed (${objectivePercent(o)}%)${paid}` : head;
     }
     const blink = Math.floor(w.time * 6) % 2 === 0;
     if (b.reactorFuse !== null) return blink ? 'Reactor critical!' : ' ';
@@ -753,7 +757,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (enemy === 'commandPost' && this.world.monolith) {
       // A Pursuit's post: the Monolith was run from it.
       return what === 'destroyed'
-        ? `Command post destroyed: +${objectiveBonus(o, this.world.salvageScale)}\nThe Monolith destroys itself`
+        ? `Command post destroyed${o.unpaid ? '' : `: +${objectiveBonus(o, this.world.salvageScale)}`}\nThe Monolith destroys itself`
         : 'Command post missed\nThe Monolith keeps coming: make for the extraction line';
     }
     if (enemy === 'commandPost') return what === 'destroyed' ? 'Command post destroyed\nReinforcements cut off' : 'Command post bypassed\nObjective missed';
@@ -765,26 +769,30 @@ export class TopDownBattleScene extends Phaser.Scene {
     }
     // The objective is a share (SPEC §4.4): each target down raises the percentage and pays its part.
     const pct = objectivePercent(o);
-    const paid = objectiveBonus(o, this.world.salvageScale);
+    // What the shares have paid, in the three places a banner says it; nothing in the run's last battle, which pays none (SPEC §3).
+    const sum = objectiveBonus(o, this.world.salvageScale);
+    const paid = o.unpaid ? '' : `: +${sum}`;
+    const gain = (then: string): string => (o.unpaid ? `${then[0]!.toUpperCase()}${then.slice(1)}` : `+${sum} salvage - ${then}`);
+    const banked = o.unpaid ? '' : `\n+${sum} salvage`;
     if (o.mode === 'intercept') {
       const left = o.total - o.destroyed - o.lost;
-      if (what === 'lost') return left > 0 ? `An engine got through\n${left} ${left === 1 ? names[0] : names[1]} left on the field` : `The train got through\n${o.destroyed} of ${o.total} engines destroyed: +${paid}`;
+      if (what === 'lost') return left > 0 ? `An engine got through\n${left} ${left === 1 ? names[0] : names[1]} left on the field` : `The train got through\n${o.destroyed} of ${o.total} engines destroyed${paid}`;
       // Left behind a wreck (SPEC §7.3): out of the fight, and counted.
       const fate = stranded > 0 ? (stranded === 1 ? 'Engine stranded' : `${stranded} engines stranded`) : 'Engine destroyed';
-      if (done && objectiveComplete(o)) return `${stranded > 0 ? fate : 'Last engine destroyed'} - 100%\nThe train is stopped: +${paid}`;
-      return `${fate} - ${pct}%\n+${paid} salvage - the train slows`;
+      if (done && objectiveComplete(o)) return `${stranded > 0 ? fate : 'Last engine destroyed'} - 100%\nThe train is stopped${paid}`;
+      return `${fate} - ${pct}%\n${gain('the train slows')}`;
     }
     if (done) {
       if (objectiveComplete(o)) {
-        if (o.mode === 'gauntlet') return `Line cleared - 100%\nEvery raider destroyed: +${paid}`;
-        return o.mode === 'breach' ? `Fortress breached - 100%\nEvery gun silenced: +${paid}` : `Convoy destroyed - 100%\nNothing got away: +${paid}`;
+        if (o.mode === 'gauntlet') return `Line cleared - 100%\nEvery raider destroyed${paid}`;
+        return o.mode === 'breach' ? `Fortress breached - 100%\nEvery gun silenced${paid}` : `Convoy destroyed - 100%\nNothing got away${paid}`;
       }
       const whole = o.mode === 'breach' ? 'Fortress' : o.mode === 'gauntlet' ? 'Raiders' : 'Convoy';
-      return o.destroyed === 0 ? `Objective failed\nNo ${names[1]} destroyed` : `${whole} ${pct}% destroyed\n+${paid} salvage`;
+      return o.destroyed === 0 ? `Objective failed\nNo ${names[1]} destroyed` : `${whole} ${pct}% destroyed${banked}`;
     }
     const left = o.total - o.destroyed - o.lost;
     const tail = `${left} ${left === 1 ? names[0] : names[1]} left`;
-    if (what === 'destroyed') return `${names[0][0]!.toUpperCase()}${names[0].slice(1)} destroyed - ${pct}%\n+${paid} salvage - ${tail}`;
+    if (what === 'destroyed') return `${names[0][0]!.toUpperCase()}${names[0].slice(1)} destroyed - ${pct}%\n${gain(tail)}`;
     return o.mode === 'chase' || o.mode === 'gauntlet' ? `A ${names[0]} got away\n${tail}` : `A ${names[0]} left behind\n${tail}`;
   }
 
@@ -899,9 +907,12 @@ export class TopDownBattleScene extends Phaser.Scene {
       if (!p.alive) continue;
       const spec = p.weapon.projectile;
       const look = spec.kind === 'shell' ? spec.look : undefined;
-      if (look === 'bfr') {
+      if (look === 'bfr' || look === 'heavyRocket') {
         const at = pose(this.interp, p);
         this.fx.bfrTrail(at.x, at.y, Math.atan2(p.vy, p.vx));
+        // The Monolith's heavy rocket still under the frame's foot: an arrow at the foot, where it will come up.
+        const foot = this.interp.lerp(w.frame, 0, w.frame.left);
+        if (look === 'heavyRocket' && at.x < foot) this.barrages.inbound(viewX(foot, at.y), viewY(foot), w.time);
       } else if ((p.kind === 'missile' || look === 'rocket' || look === 'ballistic') && Math.random() < 0.7) {
         const at = pose(this.interp, p);
         this.fx.missileTrail(at.x, at.y);
@@ -1196,6 +1207,13 @@ export class TopDownBattleScene extends Phaser.Scene {
         case 'reviveFailed':
           this.reviveShown = { at: w.time, ok: false };
           break;
+        case 'barrage':
+          // The Monolith's heavy rocket, called out the first time: its mark is the larger, amber one.
+          if (ev.heavy && !this.rocketCalled) {
+            this.rocketCalled = true;
+            this.objectiveShown = { at: w.time, text: 'Heavy rocket inbound\nGet clear of its mark' };
+          }
+          break;
         case 'monolithDestroyed': {
           // Its self-destruct: seen at the foot of the frame if the prow is in it, felt if it isn't.
           const B = MONOLITH_BLAST;
@@ -1424,7 +1442,7 @@ export class TopDownBattleScene extends Phaser.Scene {
           this.fx.impact(ev.x, ev.y);
           break;
         case 'trainStopped':
-          this.objectiveShown = { at: w.time, text: `${ev.derailed ? 'Train derailed' : 'Train stopped'} - objective taken\n+${objectiveBonus(w.objective, w.salvageScale)} salvage - make for the extraction line` };
+          this.objectiveShown = { at: w.time, text: `${ev.derailed ? 'Train derailed' : 'Train stopped'} - objective taken\n${w.objective.unpaid ? 'Make' : `+${objectiveBonus(w.objective, w.salvageScale)} salvage - make`} for the extraction line` };
           break;
         case 'convoyAlarm':
           this.objectiveShown = { at: w.time, text: MODES.chase.convoy?.alarm.call ?? '' };

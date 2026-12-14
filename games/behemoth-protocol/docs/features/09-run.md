@@ -39,6 +39,18 @@ Three Directives, picked on the title when starting a run, each setting every se
 - **Gotcha:** par uses the battle's actual length (`w.exitX - START_X`), so a practice `?exit=` shortens it too.
 - **Limits:** no profile save yet, so a Directive complete unlocks nothing (M5, §9); the picker offers all three every run (§16 Q26); no chassis choice in the run setup (one chassis). Decapitation: the command post has no garrison or reaction when the guns fall, and its pad can sit right behind a bunker (plowing to it means plowing a bunker too).
 
+## The last battle pays nothing
+`M3` · `uncommitted` · `playtest: pending` · SPEC §3.1, §15 "The last battle pays nothing (Dec 14)", §16 Q58
+The user (Dec 14, 2026): "remove the salvage and supply cache from the last mission". The run's last battle (the last sector's objective) is followed by the summary, not a depot, so it no longer pays what could only be spent later: no salvage for extracting, none for its targets, and no supply cache. Salvage from its kills and structures still drops and still counts toward *Salvage earned* and the score.
+- **The rule** (`sim/run.ts` `isFinalBattle(run)`): the run is at the last sector's objective. `battleObjective` marks that battle's objective `unpaid`; `completeBattle` gives it no `bonus` and no cache (the +1 action for taking an objective was already withheld there), and leaves `salvage` out of its report's `objective`.
+- **In battle** (`sim/objective.ts`): `ObjectiveSpec.unpaid` → `ObjectiveState.unpaid`; `objectiveBonus` is 0 for an unpaid objective, so nothing is banked as a target falls and no pickup flies.
+- **The map** (`MapScene.drawBattleIntel`): the last objective's panel ends at Conditions, with no Reward field (fogged or not) and no cache line.
+- **The banners** (`TopDownBattleScene.objectiveCall`, the extraction banner, the train-stopped banner): no figure when the objective is unpaid: *Command post destroyed / The Monolith destroys itself*, *Hauler destroyed - 40% / 3 haulers left*, *Convoy destroyed - 100% / Nothing got away*, and *Command post missed* without "no bonus".
+- **Gotcha:** the map generator is unchanged: the last node still carries `salvage` and may carry `cache` in its intel (and in saves), and nothing reads them. Judging it where it is paid means runs already under way get the rule, and no seed's map moved.
+- **Gotcha:** a Pursuit appears only as Decapitation's last objective, so `MODES.pursuit.bonus` is paid only in a practice battle (`?mode=pursuit`), which has no last node.
+- Try it: `?directive=decapitation&map=3&seed=3` (point at the top node), `?directive=decapitation&objective=3&seed=3` (the finale), `?directive=interdiction&objective=3&seed=3` (a Chase as the last battle), against `?directive=interdiction&objective=2&seed=3` (an earlier one, paid as before).
+- Tests: `tests/sim/directives.test.ts` ("the run's last battle pays nothing…", "an unpaid objective banks no salvage…"), `tests/sim/run.test.ts` ("a node's reward and cache are paid on extraction; the last objective wins the run and pays neither").
+
 ## Run summary
 `M3` · `3471074` · `playtest: pending` · SPEC §3, §5.1, §10
 The screen a run ends on: won (Directive complete), failed, or destroyed. Verdict and callsign; the Directive and each sector's objective (taken, missed, lost in this sector, not reached); totals (sectors reached, battles won, kills, salvage earned, time in battle, seed); for a destroyed run, the final blast (kills, the biggest by threat, the last stand) and a still of the battlefield column.

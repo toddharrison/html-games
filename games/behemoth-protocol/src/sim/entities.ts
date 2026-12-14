@@ -184,6 +184,8 @@ export interface Barrage {
   from: number;
   lands: number;
   until: number;
+  /** One big round's mark (the Monolith's heavy rocket, SPEC §4.4): drawn as its own, larger sign. */
+  heavy?: boolean;
 }
 
 export interface Projectile {

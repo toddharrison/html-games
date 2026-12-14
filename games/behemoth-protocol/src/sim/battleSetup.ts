@@ -5,6 +5,7 @@ import type { DoctrineId } from '../content/doctrines';
 import type { EnemyId } from '../content/enemies';
 import type { BattleModeId } from '../content/modes';
 import type { TrainCarId } from '../content/trainCars';
+import type { MonolithSetup } from './monolith';
 import { battleAlertPace, battleCondition, battleEnemy, battleLength, battleObjective, battleRecipe, battleSeed, salvageScale, type RunState } from './run';
 import type { Strength } from './sectorMap';
 import type { WorldOptions } from './world';
@@ -27,7 +28,7 @@ export interface BattleOverrides {
   /** An Intercept's train, front to back. */
   train?: readonly TrainCarId[];
   /** A Pursuit's Monolith: its starting lead (world units), its pace as a share of the hull's cruise, and the seconds between its volleys and its bays' releases (0: none). */
-  monolith?: { lead?: number; pace?: number; battery?: number; bays?: number };
+  monolith?: MonolithSetup;
   /** `null`: a clear battle. */
   condition?: ConditionId | null;
   /** Unit kinds ever met (`save/discoveries.ts`); missing, no discovery is called. */

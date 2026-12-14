@@ -230,7 +230,7 @@ export class DevConsole {
     const m = w.monolith;
     if (!m) return '';
     const lead = pursuitLead(w);
-    return `\nmonolith ${lead === null ? 'destroyed' : `lead ${Math.round(lead / 10)} m of ${Math.round(m.ceiling / 10)}  ${m.pace.toFixed(1)} u/s${m.caught ? '  CAUGHT' : ''}  volley ${isFinite(m.volleyIn) ? `${Math.max(0, m.volleyIn).toFixed(0)} s (warns ${m.warning.toFixed(1)})` : 'off'}  bays ${isFinite(m.bayIn) ? `${Math.max(0, m.bayIn).toFixed(0)} s` : 'off'}`}  post ${w.objective.command?.state ?? 'none'}`;
+    return `\nmonolith ${lead === null ? 'destroyed' : `lead ${Math.round(lead / 10)} m of ${Math.round(m.ceiling / 10)}  ${m.pace.toFixed(1)} u/s${m.caught ? '  CAUGHT' : ''}  volley ${isFinite(m.volleyIn) ? `${Math.max(0, m.volleyIn).toFixed(0)} s (warns ${m.warning.toFixed(1)})` : 'off'}  rocket ${isFinite(m.rocketIn) ? `${Math.max(0, m.rocketIn).toFixed(0)} s (warns ${m.rocketWarning.toFixed(1)})` : 'off'}  bays ${isFinite(m.bayIn) ? `${Math.max(0, m.bayIn).toFixed(0)} s` : 'off'}`}  post ${w.objective.command?.state ?? 'none'}`;
   }
 
   // ── Panel ───────────────────────────────────────────────────────────────────────────────────
@@ -462,6 +462,7 @@ export class DevConsole {
           button('Bring up', monolith('up', 'prow on the machine'), "A Pursuit's Monolith: its prow onto the machine's rear (caught)"),
           button('Push back', monolith('back', "out at the lead's ceiling"), "Out to the lead's ceiling"),
           button('Volley', monolith('volley', 'its batteries fire'), 'Its batteries mark the ground and fire now (once the prow is off the machine)'),
+          button('Rocket', monolith('rocket', 'its heavy rocket is away'), 'Its heavy rocket launches now, its mark on the ground (once the prow is off the machine and no volley is falling)'),
           button('Bays', monolith('bays', 'its bays open'), 'Its bays open and a unit rolls out of each mouth'),
           button('Kill', monolith('kill', 'it destroys itself'), 'It destroys itself, as if its command post had fallen'),
         ),

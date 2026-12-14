@@ -332,11 +332,21 @@ export const PURSUIT = {
    */
   pace: 1.3,
   /**
-   * The lead as the battle opens, in seconds of that same cruise (× it: world units), so every hull
-   * faces the same clock: a hull that only cruises is caught `lead / (pace - 1)` seconds in (5 s).
-   * The frame opens on it (`frame.open`).
+   * The lead its entrance ends at, in seconds of that same cruise (× it: world units), so every hull
+   * faces the same clock: from there a hull that only cruises is caught `lead / (pace - 1)` seconds
+   * on (5 s). A practice battle given its own lead opens there instead (`frame.open`).
    */
   lead: 1.5,
+  /**
+   * Its entrance (the user, Dec 14, 2026: "start with the monolith off the screen and have it drive
+   * up to be visible at the start, then have it fall back to it's normal speed"). The battle opens
+   * with the prow `lead` seconds of that cruise behind the hull: under the foot of the frame on
+   * every hull, out of sight (a battle's frame begins with the hull at its foot). Over `over` s it
+   * runs up on the hull, whatever the hull does, until the lead is the opening one (`PURSUIT.lead`;
+   * fast at first, easing as it arrives), and from then on it keeps its own pace. The frame makes
+   * room for it from the first step.
+   */
+  enter: { lead: 3.5, over: 2.5 },
   /**
    * The most the lead can be, in seconds of that cruise: at it the Monolith keeps the hull's own
    * speed, so it's never left behind. From it a cruising hull has the prow back in the frame in
@@ -386,6 +396,16 @@ export const PURSUIT = {
    * `spread`: where the guns stand, behind the prow line and either side of the field's middle.
    */
   battery: { every: 9, first: 8, marks: 2, gap: 10, radius: 28, rounds: 4, interval: 0.3, margin: 1.35, least: 2, back: 120, spread: 80 },
+  /**
+   * Its heavy rocket (the user, Dec 14, 2026: "larger rockets with on-screen indicators from time
+   * to time"; `WEAPONS.monolithRocket`): every `every` s, the first `first` s in, one rocket from its
+   * deck (`back` behind the prow line, on the field's middle), marked on the ground with a zone of
+   * `radius` where the hull will be when it lands. One round, one blast the size of its mark. The
+   * warning is the hull's own, as a battery's is (the time to slide clear of this bigger mark ×
+   * `margin`, never under `least` s). It and the batteries take turns: neither marks the ground
+   * while the other's mark is still down, so there is one thing to clear at a time.
+   */
+  rocket: { every: 24, first: 20, radius: 40, margin: 1.35, least: 3, back: 120 },
   /**
    * Its bays (SPEC §4.4): every `every` s, the first `first` s in, the doors of its two mouths (in
    * the bow, `offset` either side of the field's middle) open, and `warn` s later a unit rolls out

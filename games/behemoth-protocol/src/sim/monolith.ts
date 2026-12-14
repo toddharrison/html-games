@@ -39,6 +39,10 @@ import type { World } from './world';
  *   shell them (`World.barrages`, the field battery's zones: the bot, the enemy's own drivers, the
  *   screen, and the sound already read them). The warning a mark gives is the hull's own: the time
  *   this hull needs to slide clear of it (`warning`). Silent while the prow is on the machine.
+ * - **Its heavy rocket** (`PURSUIT.rocket`): from time to time one big round, marked the same way
+ *   with a larger zone (`Barrage.heavy`) and a longer warning. It and the batteries take turns.
+ * - **Its entrance** (`PURSUIT.enter`): a battle opens with the prow under the frame's foot, and it
+ *   runs up on the hull until the lead is the opening one, then keeps its own pace.
  * - **Its bays** (`PURSUIT.bays`) open two mouths in its bow and roll a fast unit out of each, and a
  *   rear alert wave's units come out the same way (`bayEntry`). A unit under the prow with time
  *   left on its `Enemy.bay` is on its way out, not rolled over.
@@ -49,6 +53,15 @@ import type { World } from './world';
  *
  * "Behind" is lower x: the sim assumes no camera.
  */
+
+/** A practice battle's own Monolith: its starting lead (world units; given, there is no entrance), its pace as a share of the hull's cruise, and the seconds between its volleys, its bays' releases, and its rockets (0: none). */
+export interface MonolithSetup {
+  lead?: number;
+  pace?: number;
+  battery?: number;
+  bays?: number;
+  rocket?: number;
+}
 
 export interface MonolithState {
   /** The prow's world x (sim +x is forward): everything at a lower x is under it. */
@@ -66,6 +79,11 @@ export interface MonolithState {
    * the rear its room. False once it's well out of the frame, and once it has destroyed itself.
    */
   near: boolean;
+  /**
+   * Its entrance: the lead it began at and the one it runs up to (world units), and the seconds
+   * still to go. Null once it's in, and in a practice battle given its own lead.
+   */
+  enter: { from: number; to: number; left: number } | null;
   /** Seconds until the grind may bite again. */
   grindIn: number;
   /** The last terrain column razed under it. */
@@ -79,6 +97,13 @@ export interface MonolithState {
   warning: number;
   /** Rounds of a volley still to fire: when (sim time), and the zone each falls in. */
   shots: { at: number; x: number; y: number }[];
+  /** Its heavy rocket: seconds between them (Infinity: none), until the next, and the warning its mark gives this hull (s). */
+  rocketEvery: number;
+  rocketIn: number;
+  rocketWarning: number;
+  /** Sim time until which a volley's marks, and a rocket's, are down: the other holds its fire till then. */
+  volleyUntil: number;
+  rocketUntil: number;
   /** Its bays: seconds between releases (Infinity: none), and until the next opens its doors. */
   bayEvery: number;
   bayIn: number;
@@ -97,19 +122,25 @@ function rearOf(b: BehemothState): number {
 
 /**
  * The Monolith as a Pursuit battle begins: its pace and ceiling from the cruise the hull has now,
- * its prow the starting lead behind the machine. `over`: a practice battle's own starting lead
- * (world units) and pace share.
+ * its prow well behind, under the foot of the frame, about to run up to the opening lead
+ * (`PURSUIT.enter`). `over`: a practice battle's own; with a starting lead it begins
+ * there, with no entrance.
  */
-export function createMonolith(w: World, over: { lead?: number; pace?: number; battery?: number; bays?: number } = {}): MonolithState {
+export function createMonolith(w: World, over: MonolithSetup = {}): MonolithState {
   const b = w.behemoth;
   const cruise = speedLimits(b).cruise;
   const ceiling = PURSUIT.ceiling * cruise;
-  const x = rearOf(b) - clamp(over.lead ?? PURSUIT.lead * cruise, 0, ceiling);
+  const rear = rearOf(b);
+  const to = clamp(over.lead ?? PURSUIT.lead * cruise, 0, ceiling);
+  // Its entrance begins further back, out of sight under the frame's foot.
+  const from = over.lead === undefined ? clamp(PURSUIT.enter.lead * cruise, to, ceiling) : to;
+  const x = rear - from;
   // 0 from a practice battle: none (its clock never runs down).
   const every = (n: number | undefined, own: number) => (n === undefined ? own : n > 0 ? n : Infinity);
   const first = (own: number, each: number) => (isFinite(each) ? Math.min(own, each) : Infinity);
   const volleyEvery = every(over.battery, PURSUIT.battery.every);
   const bayEvery = every(over.bays, PURSUIT.bays.every);
+  const rocketEvery = every(over.rocket, PURSUIT.rocket.every);
   return {
     x,
     pace: (over.pace ?? PURSUIT.pace) * cruise,
@@ -117,6 +148,7 @@ export function createMonolith(w: World, over: { lead?: number; pace?: number; b
     alive: true,
     caught: false,
     near: false,
+    enter: from > to ? { from, to, left: PURSUIT.enter.over } : null,
     grindIn: 0,
     flat: Math.floor(x / w.terrain.tileSize) - 1,
     rng: new Rng(hashSeed(w.seed, 0x4d07)),
@@ -124,6 +156,11 @@ export function createMonolith(w: World, over: { lead?: number; pace?: number; b
     volleyIn: first(PURSUIT.battery.first, volleyEvery),
     warning: Math.max(PURSUIT.battery.least, clearTime(b, PURSUIT.battery.radius) * PURSUIT.battery.margin),
     shots: [],
+    rocketEvery,
+    rocketIn: first(PURSUIT.rocket.first, rocketEvery),
+    rocketWarning: Math.max(PURSUIT.rocket.least, clearTime(b, PURSUIT.rocket.radius) * PURSUIT.rocket.margin),
+    volleyUntil: 0,
+    rocketUntil: 0,
     bayEvery,
     bayIn: first(PURSUIT.bays.first, bayEvery),
     releaseIn: 0,
@@ -167,7 +204,16 @@ export function stepMonolith(w: World, dt: number): void {
   m.grindIn = Math.max(0, m.grindIn - dt);
   const rear = rearOf(b);
   // At the ceiling it keeps the hull's pace.
-  m.x = Math.max(m.x + m.pace * dt, rear - m.ceiling);
+  let least = rear - m.ceiling;
+  if (m.enter) {
+    // Its entrance: the lead runs down to the opening one whatever the hull does, fast at first and easing in.
+    const e = m.enter;
+    e.left -= dt;
+    const togo = clamp(e.left / PURSUIT.enter.over, 0, 1);
+    least = Math.max(least, rear - (e.to + (e.from - e.to) * togo * togo));
+    if (e.left <= TIMER_SLACK) m.enter = null;
+  }
+  m.x = Math.max(m.x + m.pace * dt, least);
   m.caught = m.x >= rear;
   if (m.caught) {
     if (mobile(b)) {
@@ -184,11 +230,11 @@ export function stepMonolith(w: World, dt: number): void {
       grind(w, m);
     }
   }
-  stepBattery(w, m, dt);
+  stepGuns(w, m, dt);
   stepBays(w, m, dt);
   overrun(w, m);
-  // In or at the frame (as the last step left it), with a wider edge to leave by than to come in by.
-  m.near = w.frame.left - m.x <= (m.near ? PURSUIT.frame.far : PURSUIT.frame.near);
+  // In or at the frame (as the last step left it), with a wider edge to leave by than to come in by; and all through its entrance.
+  m.near = !!m.enter || w.frame.left - m.x <= (m.near ? PURSUIT.frame.far : PURSUIT.frame.near);
 }
 
 /** One bite of the grind: on the trailer in tow, or else on the hull's rear arc and its drive. */
@@ -204,21 +250,31 @@ function grind(w: World, m: MonolithState): void {
 }
 
 /**
- * The batteries: a volley when it's due, and the rounds of the one in the air. They hold their fire
- * while the prow is on the machine and on a hull that can't drive (it's under their guns), and try
- * again a second later.
+ * Its guns: a volley or a heavy rocket when one is due, and the rounds of the volley in the air.
+ * They hold their fire while the prow is on the machine and on a hull that can't drive (it's under
+ * their guns), and try again a second later. The two take turns: neither marks the ground while
+ * the other's mark is down, and with both waiting the one that has waited longer goes first, so
+ * there is one thing to clear at a time and neither is ever starved.
  */
-function stepBattery(w: World, m: MonolithState, dt: number): void {
-  const B = PURSUIT.battery;
+function stepGuns(w: World, m: MonolithState, dt: number): void {
   m.volleyIn -= dt;
-  if (m.volleyIn <= TIMER_SLACK) {
-    if (m.caught || !mobile(w.behemoth)) m.volleyIn = 1;
-    else {
-      m.volleyIn = m.volleyEvery;
-      volley(w, m);
+  m.rocketIn -= dt;
+  const volleyDue = m.volleyIn <= TIMER_SLACK;
+  const rocketDue = m.rocketIn <= TIMER_SLACK;
+  if (m.caught || !mobile(w.behemoth)) {
+    if (volleyDue) m.volleyIn = 1;
+    if (rocketDue) m.rocketIn = 1;
+  } else if (rocketDue && (!volleyDue || m.rocketIn < m.volleyIn)) {
+    if (w.time >= m.volleyUntil) {
+      m.rocketIn = m.rocketEvery;
+      rocket(w, m);
     }
+  } else if (volleyDue && w.time >= m.rocketUntil) {
+    m.volleyIn = m.volleyEvery;
+    volley(w, m);
   }
   if (m.shots.length === 0) return;
+  const B = PURSUIT.battery;
   const due = m.shots.filter((s) => s.at <= w.time + TIMER_SLACK);
   m.shots = m.shots.filter((s) => s.at > w.time + TIMER_SLACK);
   for (const s of due) {
@@ -243,6 +299,7 @@ function volley(w: World, m: MonolithState): void {
   const b = w.behemoth;
   const h = w.terrain.height;
   const tail = (B.rounds - 1) * B.interval;
+  m.volleyUntil = w.time + m.warning + tail;
   const lead = m.warning + tail / 2;
   const x = b.x + b.vx * lead;
   const y = clamp(b.y + b.vy * lead, 0, h);
@@ -258,6 +315,26 @@ function volley(w: World, m: MonolithState): void {
     w.events.push({ type: 'barrage', x, y: zy, radius: B.radius, flight: m.warning });
     for (let k = 0; k < B.rounds; k++) m.shots.push({ at: w.time + k * B.interval, x, y: zy });
   }
+}
+
+/**
+ * A heavy rocket: its mark goes down where the hull will be, on its present course and speed, as
+ * it lands, and the rocket leaves the deck to land there on time.
+ */
+function rocket(w: World, m: MonolithState): void {
+  const R = PURSUIT.rocket;
+  const b = w.behemoth;
+  const flight = m.rocketWarning;
+  const h = w.terrain.height;
+  const x = b.x + b.vx * flight;
+  const y = clamp(b.y + b.vy * flight, 0, h);
+  m.rocketUntil = w.time + flight;
+  w.barrages.push({ x, y, radius: R.radius, from: w.time, lands: w.time + flight, until: w.time + flight, heavy: true });
+  w.events.push({ type: 'barrage', x, y, radius: R.radius, flight, heavy: true });
+  const gx = m.x - R.back;
+  const gy = h / 2;
+  const reach = Math.max(1, Math.hypot(x - gx, y - gy));
+  spawnProjectile(w, 'enemy', WEAPONS.monolithRocket, gx, gy, Math.atan2(y - gy, x - gx), { fuse: reach, speed: reach / flight, tx: x, ty: y, rng: m.arms });
 }
 
 /** The two bay mouths in its bow: their places across the field (world y), the lower first. */

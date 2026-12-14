@@ -279,9 +279,12 @@ export function createWorld(opts: WorldOptions): World {
  * hull at the frame's rear anchor, the frame begins at that anchor and far enough back that the
  * prow is `PURSUIT.frame.open` inside its foot: never further back than the rear anchor would
  * settle it, nor further forward than it would begin anyway. A prow that starts further off (a
- * practice battle's long lead) leaves the frame where any battle's begins.
+ * practice battle's long lead) leaves the frame where any battle's begins, and so does one that
+ * makes its entrance from under the frame's foot (`MonolithState.enter`): the frame makes room as
+ * it comes.
  */
 function openOnMonolith(w: World, m: MonolithState): void {
+  if (m.enter) return;
   const f = w.frame;
   const back = frameFocus(w.behemoth) - f.config.width * f.config.rearAnchor;
   if (m.x < back - PURSUIT.frame.near) return;

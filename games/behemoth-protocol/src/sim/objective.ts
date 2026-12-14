@@ -14,7 +14,7 @@ import { chunkRiver, riverCenter, type FortressSpec, type Terrain, type TerrainR
 import type { World } from './world';
 import { bankSalvage } from './salvage';
 import { createTrain } from './train';
-import { destroyMonolith } from './monolith';
+import { destroyMonolith, type MonolithSetup } from './monolith';
 import { TRAIN_DOCTRINE, type TrainCarId } from '../content/trainCars';
 import type { DoctrineId } from '../content/doctrines';
 
@@ -55,8 +55,10 @@ export interface ObjectiveSpec {
   train?: readonly TrainCarId[];
   /** Intercept only: the defenders' doctrine, which shades what the train carries (SPEC §T6); default combined arms. */
   doctrine?: DoctrineId;
-  /** Pursuit only (practice): the Monolith's starting lead (world units) and its pace as a share of the hull's cruise; default `PURSUIT`'s. */
-  monolith?: { lead?: number; pace?: number; battery?: number; bays?: number };
+  /** Pursuit only (practice): the Monolith's own starting lead, pace, and clocks; default `PURSUIT`'s. */
+  monolith?: MonolithSetup;
+  /** Its targets pay no salvage: the run's last battle, with nowhere left to spend it (SPEC §3). */
+  unpaid?: boolean;
 }
 
 /** A command post's fate: placed with the guns, then destroyed or left behind. */
@@ -89,6 +91,8 @@ export interface ObjectiveState {
    * route, and the mode's one target: it's in `total`, `destroyed`, and `lost` too).
    */
   command: { x: number; y: number; state: CommandState } | null;
+  /** The targets pay no salvage (`ObjectiveSpec.unpaid`). */
+  unpaid: boolean;
 }
 
 /**
@@ -147,7 +151,7 @@ export function planFortress(
 
 export function createObjective(spec: ObjectiveSpec | null, terrain: Terrain, b: BehemothState): ObjectiveState {
   const mode = spec?.mode ?? 'assault';
-  const o: ObjectiveState = { mode, total: 0, destroyed: 0, lost: 0, fortress: null, convoySpeed: 0, alarm: 0, alarmed: false, reinforce: null, command: null };
+  const o: ObjectiveState = { mode, total: 0, destroyed: 0, lost: 0, fortress: null, convoySpeed: 0, alarm: 0, alarmed: false, reinforce: null, command: null, unpaid: spec?.unpaid ?? false };
   const def = MODES[mode];
   if (def.fortress) {
     const plan = terrain.fortress();
@@ -505,10 +509,11 @@ export function objectiveComplete(o: ObjectiveState): boolean {
 /**
  * Salvage the objective has paid so far: the mode's bonus times the share of targets destroyed. It's
  * banked as each target falls (`objectiveTaken`), not at extraction. `scale`: the battle's
- * difficulty bonus on salvage (`World.salvageScale`); the default is its worth on Hard.
+ * difficulty bonus on salvage (`World.salvageScale`); the default is its worth on Hard. Nothing when
+ * the objective is unpaid (the run's last battle).
  */
 export function objectiveBonus(o: ObjectiveState, scale = 1): number {
-  return o.total > 0 ? Math.round((MODES[o.mode].bonus * scale * o.destroyed) / o.total) : 0;
+  return o.total > 0 && !o.unpaid ? Math.round((MODES[o.mode].bonus * scale * o.destroyed) / o.total) : 0;
 }
 
 /** The share of the targets destroyed, as a whole percentage (0 with no targets). */

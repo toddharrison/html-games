@@ -44,9 +44,12 @@ export const HEAT = {
 export function monolithHeat(w: World): number {
   const m = w.monolith;
   const lead = pursuitLead(w);
-  if (!m || lead === null) return 0;
-  if (m.caught) return 1;
-  return HEAT.monolith * Math.max(0, 1 - lead / m.ceiling);
+  return !m || lead === null ? 0 : leadHeat(lead, m.ceiling, m.caught);
+}
+
+/** The same from the lead alone (seconds, of a ceiling's), for the sound desk too. */
+export function leadHeat(lead: number, ceiling: number, caught: boolean): number {
+  return caught ? 1 : HEAT.monolith * Math.max(0, 1 - lead / ceiling);
 }
 
 export class HeatGauge {

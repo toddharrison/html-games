@@ -179,7 +179,7 @@ export type SimEvent =
   /** A mini-boss came into view for the first time (`EnemyDef.callout`). */
   | { type: 'sighted'; enemy: EnemyId; x: number; y: number }
   /** A battery's volley went up: its target zone is marked, the first round lands in `flight` s (SPEC §7). */
-  | { type: 'barrage'; x: number; y: number; radius: number; flight: number }
+  | { type: 'barrage'; x: number; y: number; radius: number; flight: number; heavy?: boolean }
   /** The Behemoth crossed the extraction line: battle won (SPEC §4.4). */
   /** A storm's squall building (rising) or dying away (SPEC §4.6). */
   | { type: 'squall'; rising: boolean }

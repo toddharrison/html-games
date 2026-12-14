@@ -52,6 +52,7 @@ import { ENEMIES, type EnemyId } from './content/enemies';
 import { MAP_EVENTS, type MapEventId } from './content/mapEvents';
 import { CHASSIS, type ChassisId } from './content/chassis';
 import { BOT_STYLE_IDS, type BotStyleId } from './content/botStyles';
+import type { MonolithSetup } from './sim/monolith';
 import type { Strength } from './sim/sectorMap';
 import type { PracticeLoadout } from './sim/practice';
 import { PRACTICE_KEYS } from './params';
@@ -344,15 +345,15 @@ export function paceFromUrl(p: URLSearchParams = params): number | undefined {
 }
 
 /**
- * Playtest shortcut: a Pursuit's Monolith (`?mode=pursuit&lead=12&monolith=1.5&battery=0&bays=6`):
- * `lead`, how far behind the machine its prow starts, in the HUD's meters (0: caught at once);
- * `monolith`, its pace as a share of the cruise the hull enters with; `battery` and `bays`, the
- * seconds between its volleys and between its bays' releases (0: it has none). Undefined when none
- * is given (`PURSUIT`'s own).
+ * Playtest shortcut: a Pursuit's Monolith (`?mode=pursuit&lead=12&monolith=1.5&battery=0&bays=6&rocket=8`):
+ * `lead`, how far behind the machine its prow starts, in the HUD's meters (0: caught at once;
+ * given, it starts there with no entrance); `monolith`, its pace as a share of the cruise the hull
+ * enters with; `battery`, `bays`, and `rocket`, the seconds between its volleys, its bays'
+ * releases, and its heavy rockets (0: it has none). Undefined when none is given (`PURSUIT`'s own).
  */
-export function monolithFromUrl(p: URLSearchParams = params): { lead?: number; pace?: number; battery?: number; bays?: number } | undefined {
+export function monolithFromUrl(p: URLSearchParams = params): MonolithSetup | undefined {
   const lead = numberFromUrl('lead', p);
-  const given = { pace: numberFromUrl('monolith', p), battery: numberFromUrl('battery', p), bays: numberFromUrl('bays', p) };
+  const given = { pace: numberFromUrl('monolith', p), battery: numberFromUrl('battery', p), bays: numberFromUrl('bays', p), rocket: numberFromUrl('rocket', p) };
   const out = { ...(lead !== undefined ? { lead: lead * 10 } : {}), ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) };
   return Object.keys(out).length > 0 ? out : undefined;
 }

@@ -216,6 +216,6 @@ export function pursuitReport(all: readonly { hull: ChassisId; rows: readonly Be
       `${pad(CHASSIS[hull].name, 13)}${pad(rows.length, 9)}${pad(ps.filter((p) => p.post).length, 6)}${pad(n('extracted'), 11)}${pad(n('destroyed'), 11)}${pad(n('running'), 7)}${pad(ps.filter((p) => p.immobilized).length, 7)}${pad(`${mean((r) => r.pursuit!.caught).toFixed(1)}s`, 8)}${pad(lows.length > 0 ? low.toFixed(1) : '-', 6)}${pad(lead.toFixed(1), 6)}${pad(pct(mean((r) => r.treads)), 8)}${pct(mean((r) => r.armor))}`,
     );
   }
-  lines.push('', `Leads in seconds of the hull's cruise as it entered the battle (the lead opens at ${PURSUIT.lead} s; its ceiling is ${PURSUIT.ceiling} s). low: each battle's lowest from ${PURSUIT_BENCH.settle} s in, the mean of those.`);
+  lines.push('', `Leads in seconds of the hull's cruise as it entered the battle (its entrance ends at a lead of ${PURSUIT.lead} s; its ceiling is ${PURSUIT.ceiling} s). low: each battle's lowest from ${PURSUIT_BENCH.settle} s in, the mean of those.`);
   return lines.join('\n');
 }

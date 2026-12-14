@@ -187,6 +187,8 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   railwayGunShell: { sound: 'howitzer', size: 1.5 },
   // The Monolith's deck guns, behind the hull: heavier than a field battery's.
   monolithShells: { sound: 'howitzer', size: 1.2 },
+  // Its heavy rocket leaving the deck, far behind.
+  monolithRocket: { sound: 'missile', size: 1.6 },
 };
 
 const RAM_SIZE: Record<ObstacleClass, number> = { none: 0, soft: 0, trivial: 0, rubble: 0.3, light: 0.3, medium: 0.6, heavy: 1, trap: 0.45, immovable: 0.8, rock: 0.9 };
@@ -322,8 +324,9 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
         { sound: 'thunder', size: 1, x: at.x, y: at.y },
       ];
     }
-        case 'barrage':
-      return [{ sound: 'incoming', size: ev.flight, x: ev.x, y: ev.y }];
+    case 'barrage':
+      // A heavy rocket's mark: the lock tone in the cab too, as for anything guided at the hull.
+      return [{ sound: 'incoming', size: ev.flight, x: ev.x, y: ev.y }, ...(ev.heavy ? [{ sound: 'missileWarning' as const, size: 1 }] : [])];
     // The alert clock's reinforcements: the same siren, further off (it comes every 15-30 s).
     case 'alert':
       return [{ sound: 'horn', size: 0.6 }];

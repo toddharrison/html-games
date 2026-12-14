@@ -4,7 +4,9 @@ import { parse } from '@html-games/sound/music';
 import { DESK } from '../../src/audio/desk';
 import { BAND, BODY, BUS, PATCH, SEATS } from '../../src/audio/music/orchestra';
 import type { VoiceId } from '../../src/audio/music/score';
-import { SCORES } from '../../src/audio/music/scores';
+import { HEAT } from '../../src/audio/music/heat';
+import { MONOLITH_DOWN, SCORES } from '../../src/audio/music/scores';
+import { PURSUIT } from '../../src/content/tuning';
 import { DESK_GAME, SOUND_TABLES } from '../../src/audio/music/tables';
 
 const VOICES = Object.keys(BAND.instruments) as VoiceId[];
@@ -95,6 +97,41 @@ describe("the game's sound desk (audio/desk.ts)", () => {
     }
     for (const link of DESK.links!) expect(new URLSearchParams(link.href('ashes').split('?')[1]).has('desk')).toBe(true);
     expect(new URLSearchParams(DESK.links![0]!.href('ashes').split('?')[1]).get('music')).toBe('ashes');
+  });
+
+  it('puts a Monolith behind the machine: its lead makes the heat a Pursuit would, and its fall cues the chord', () => {
+    const section = DESK.sections!.find((s) => s.title === 'The Monolith')!;
+    const heat: number[] = [];
+    const stingers: string[] = [];
+    let ducks = 0;
+    const desk = { setHeat: (h: number) => heat.push(h), stinger: (id: string) => stingers.push(id), duck: () => ducks++ } as never;
+    const control = (label: string) => section.controls.find((c) => c.label === label)!;
+    const there = control('the Monolith behind');
+    const lead = control('Lead');
+    const press = (label: string) => {
+      const c = control(label);
+      if (c.kind === 'button') c.press(desk);
+    };
+    if (there.kind !== 'toggle' || lead.kind !== 'slider') throw new Error('the Monolith is a switch and a lead');
+    // Nothing until it is there.
+    lead.set(desk, 0);
+    expect(heat).toEqual([]);
+    there.set(desk, true);
+    expect(heat.at(-1)).toBe(1);
+    lead.set(desk, PURSUIT.ceiling / 2);
+    expect(heat.at(-1)).toBeCloseTo(HEAT.monolith / 2);
+    lead.set(desk, PURSUIT.ceiling);
+    expect(heat.at(-1)).toBe(0);
+    // The horn ducks the music; the klaxon never does.
+    press('Its horn');
+    expect(ducks).toBe(1);
+    press('Bays open');
+    expect(ducks).toBe(1);
+    lead.set(desk, PURSUIT.lead);
+    press('It destroys itself');
+    expect(stingers).toEqual([MONOLITH_DOWN]);
+    expect(heat.at(-1)).toBe(0);
+    there.set(desk, false);
   });
 
   it('names each of its own controls once', () => {

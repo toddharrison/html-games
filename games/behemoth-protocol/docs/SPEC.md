@@ -15,7 +15,7 @@ The spec is split into files by topic in [spec/](spec/), so a session reads only
 | 3 | [spec/03-run.md](spec/03-run.md) | Run structure: sectors, the map, nodes and intel, approaches, the alert clock; route choice (3.1) |
 | 4–4.3 | [spec/04-battle.md](spec/04-battle.md) | The camera (4.1), movement and scrolling, momentum and collisions (4.2), controls (4.3) |
 | 4.4 | [spec/04-modes.md](spec/04-modes.md) | Battle modes (the train's Intercept and Gauntlet are in §T) |
-| 4.4 | [spec/04-pursuit.md](spec/04-pursuit.md) | Pursuit and the Monolith (three slices built, in 0.18.0; Decapitation's last objective): the pursuer, the lead, the command post; the rule that a set piece is written in the hull's own terms |
+| 4.4 | [spec/04-pursuit.md](spec/04-pursuit.md) | Pursuit and the Monolith (three slices built, in 0.18.0; its entrance and heavy rocket since; Decapitation's last objective): the pursuer, the lead, the command post; the rule that a set piece is written in the hull's own terms |
 | 4.5, 4.6 | [spec/04-terrain.md](spec/04-terrain.md) | Destructible terrain, biomes, terrain features, the ground's looks |
 | 4.6 | [spec/04-towns.md](spec/04-towns.md) | Settlements, roads, the city, civilian traffic, line of fire through towns |
 | 4.6 | [spec/04-conditions.md](spec/04-conditions.md) | Conditions: night, storms, lightning |

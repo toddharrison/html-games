@@ -14,7 +14,7 @@ import { fireKey, splashFuel } from '../../src/sim/fire';
 import { spawnPool } from '../../src/sim/pools';
 import { spillOil } from '../../src/sim/spills';
 import type { SimEvent } from '../../src/sim/events';
-import { bayMouths, clearTime, destroyMonolith, pursuitLead, type MonolithState } from '../../src/sim/monolith';
+import { bayMouths, clearTime, destroyMonolith, pursuitLead, type MonolithSetup, type MonolithState } from '../../src/sim/monolith';
 import { objectiveBonus } from '../../src/sim/objective';
 import { completeBattle, enterMapNode, newRun } from '../../src/sim/run';
 import { createWorld, START_X, stepWorld, threatBehind, type World, type WorldOptions } from '../../src/sim/world';
@@ -26,15 +26,15 @@ const HULLS = Object.keys(CHASSIS) as ChassisId[];
 interface Setup extends Partial<WorldOptions> {
   hull?: ChassisId;
   addons?: AddonId[];
-  /** The Monolith's starting lead (world units) and pace share, and the seconds between its volleys and its bays' releases (both off unless given). */
-  monolith?: { lead?: number; pace?: number; battery?: number; bays?: number };
+  /** The Monolith's starting lead (world units) and pace share, and the seconds between its volleys, its bays' releases, and its rockets (all off unless given). */
+  monolith?: MonolithSetup;
   /** Units of plain open ground laid from behind the hull forward (0: the seed's own terrain). */
   open?: number;
 }
 
-/** A Pursuit on a quiet field (no posts, no waves, and the Monolith's batteries and bays off unless asked for), the hull holding its fire, on open ground. */
+/** A Pursuit on a quiet field (no posts, no waves, and the Monolith's batteries, bays, and rockets off unless asked for), the hull holding its fire, on open ground. */
 function pursuit({ hull = 'class2', addons = [], monolith, open = 1600, ...opts }: Setup = {}): World {
-  const w = createWorld({ ...OPTS, behemoth: newRun(1, hull, addons).behemoth, objective: { mode: 'pursuit', strength: 'normal', monolith: { battery: 0, bays: 0, ...monolith } }, ...opts });
+  const w = createWorld({ ...OPTS, behemoth: newRun(1, hull, addons).behemoth, objective: { mode: 'pursuit', strength: 'normal', monolith: { battery: 0, bays: 0, rocket: 0, ...monolith } }, ...opts });
   w.encounter.posts = [];
   w.encounter.alert.next = 1e9;
   w.behemoth.autoEnabled.fill(false);
@@ -93,8 +93,8 @@ describe('the Monolith’s pace', () => {
       expect(mono(w).pace, hull).toBeCloseTo(PURSUIT.pace * lim.cruise, 6);
       expect(mono(w).pace, hull).toBeGreaterThan(lim.cruise);
       expect(mono(w).pace, hull).toBeLessThan(lim.top);
-      // The starting lead and the ceiling are in the hull's terms too: seconds of that cruise.
-      expect(lead(w), hull).toBeCloseTo(PURSUIT.lead * lim.cruise, 6);
+      // The lead its entrance ends at and the ceiling are in the hull's terms too: seconds of that cruise.
+      expect(mono(w).enter!.to, hull).toBeCloseTo(PURSUIT.lead * lim.cruise, 6);
       expect(mono(w).ceiling, hull).toBeCloseTo(PURSUIT.ceiling * lim.cruise, 6);
     }
     // A faster hull is chased faster: the Skimmer's Monolith outpaces the Dreadnought's by their cruises' ratio or so.
@@ -434,25 +434,72 @@ describe('the command post', () => {
 });
 
 describe('the opening', () => {
-  it('has the prow just inside the frame’s foot on every hull, and a hull that only cruises has about 5 s', () => {
+  it('begins out of sight under the frame’s foot on every hull, runs up into view, and from there a hull that only cruises has about 5 s', () => {
     for (const hull of HULLS) {
       const w = pursuit({ hull });
-      expect(mono(w).x - w.frame.left, hull).toBeCloseTo(PURSUIT.frame.open, 6);
+      const alone = createWorld({ ...OPTS, behemoth: newRun(1, hull).behemoth });
+      // The frame is any battle's, and the prow is under its foot.
+      expect(w.frame.left, hull).toBe(alone.frame.left);
+      expect(mono(w).x - w.frame.left, hull).toBeLessThan(-PURSUIT.frame.far);
+      const to = mono(w).enter!.to;
+      expect(lead(w), hull).toBeCloseTo(PURSUIT.enter.lead * speedLimits(w.behemoth).cruise, 6);
+      expect(lead(w), hull).toBeGreaterThan(to);
+      // It closes all the way in, and the frame makes room for it from the first step.
       let t = 0;
-      for (; !mono(w).caught && t < 10; t += 1 / 60) {
+      for (let was = lead(w); mono(w).enter; t += 1 / 60) {
         run(w, 1 / 60);
-        // In the frame all the way in.
-        expect(mono(w).x - w.frame.left, hull).toBeGreaterThanOrEqual(PURSUIT.frame.open);
+        expect(mono(w).near, hull).toBe(true);
+        expect(lead(w), hull).toBeLessThanOrEqual(was + 1e-6);
+        was = lead(w);
       }
-      expect(t, hull).toBeGreaterThan(4.5);
-      expect(t, hull).toBeLessThan(5.5);
+      expect(t, hull).toBeCloseTo(PURSUIT.enter.over, 1);
+      // In: at the opening lead (its own pace takes over a little before the run-up's last, slowest part), its prow inside the frame's foot.
+      expect(lead(w), hull).toBeLessThanOrEqual(to + 1e-6);
+      expect(lead(w), hull).toBeGreaterThan(to * 0.9);
+      expect(mono(w).x - w.frame.left, hull).toBeGreaterThanOrEqual(PURSUIT.frame.open);
+      for (; !mono(w).caught && t < 12; t += 1 / 60) run(w, 1 / 60);
+      expect(t, hull).toBeGreaterThan(PURSUIT.enter.over + 4.5);
+      expect(t, hull).toBeLessThan(PURSUIT.enter.over + 5.5);
     }
   });
 
-  it('with a trailer in tow the prow opens in the same place, behind the trailer', () => {
+  it('runs up whatever the hull does, then falls back to its own pace', () => {
+    for (const hull of HULLS) {
+      const w = pursuit({ hull });
+      const m = mono(w);
+      const to = m.enter!.to;
+      // Flat out from the first step: it still arrives, faster than its pace could bring it.
+      const x0 = m.x;
+      run(w, PURSUIT.enter.over + 1 / 60, { throttle: 1 });
+      expect(m.enter, hull).toBeNull();
+      expect(lead(w), hull).toBeLessThanOrEqual(to + 1);
+      expect((m.x - x0) / PURSUIT.enter.over, hull).toBeGreaterThan(m.pace);
+      // From here it is its pace and no more: a surging hull pulls away.
+      const x1 = m.x;
+      const before = lead(w);
+      run(w, 2, { throttle: 1 });
+      expect((m.x - x1) / 2, hull).toBeCloseTo(m.pace, 3);
+      expect(lead(w), hull).toBeGreaterThan(before);
+    }
+  });
+
+  it('with a trailer in tow it runs up to the same lead, behind the trailer', () => {
     const w = pursuit({ addons: ['trailer'] });
+    expect(mono(w).x - w.frame.left).toBeLessThan(-PURSUIT.frame.far);
+    expect(lead(w)).toBeCloseTo(PURSUIT.enter.lead * speedLimits(w.behemoth).cruise, 6);
+    run(w, PURSUIT.enter.over + 1 / 60);
+    expect(hitched(w.behemoth)).toBeTruthy();
+    const to = PURSUIT.lead * speedLimits(w.behemoth).cruise;
+    expect(lead(w)).toBeLessThanOrEqual(to + 1e-6);
+    expect(lead(w)).toBeGreaterThan(to * 0.9);
+  });
+
+  it('a practice battle given its own lead opens there, with no entrance', () => {
+    const w = pursuit({ monolith: { lead: 54 } });
+    expect(mono(w).enter).toBeNull();
+    expect(lead(w)).toBeCloseTo(54, 6);
+    // Close enough to show: the frame opens on it.
     expect(mono(w).x - w.frame.left).toBeCloseTo(PURSUIT.frame.open, 6);
-    expect(lead(w)).toBeCloseTo(PURSUIT.lead * speedLimits(w.behemoth).cruise, 6);
   });
 
   it('a practice battle’s far-off prow leaves the frame where any battle’s begins', () => {
@@ -704,6 +751,119 @@ describe('its batteries', () => {
     expect(devMonolith(off, 'volley')).toBe(true);
     expect(marks(run(off, 0.1))).toBe(B.marks);
     expect(marks(run(off, 30, { throttle: 1 }))).toBe(0);
+  });
+});
+
+describe('its heavy rocket', () => {
+  const R = PURSUIT.rocket;
+  const heavy = (events: SimEvent[]) => events.filter((e): e is Extract<SimEvent, { type: 'barrage' }> => e.type === 'barrage' && !!e.heavy);
+  const inAir = (w: World) => w.projectiles.filter((p) => p.weapon.id === 'monolithRocket');
+  /** A Pursuit with the rocket on (one every `every` s, the first as the battle opens), the prow well back. */
+  const rocketed = (setup: Setup = {}, every = 1000) => {
+    const w = pursuit({ ...setup, monolith: { lead: 250, rocket: every, ...setup.monolith } });
+    mono(w).rocketIn = 0;
+    return w;
+  };
+
+  it('comes on its clock, none with it off, none once the Monolith has destroyed itself', () => {
+    const w = unbreakable(pursuit({ monolith: { lead: 250, rocket: 5 } }));
+    expect(heavy(run(w, 4.9, { throttle: 1 }))).toHaveLength(0);
+    expect(heavy(run(w, 10.2, { throttle: 1 }))).toHaveLength(3);
+    destroyMonolith(w);
+    expect(heavy(run(w, 12, { throttle: 1 }))).toHaveLength(0);
+    expect(heavy(run(pursuit({ monolith: { lead: 250 } }), 40, { throttle: 1 }))).toHaveLength(0);
+    // A battle's own Monolith has one: the first `first` s in.
+    const own = unbreakable(createWorld({ ...OPTS, behemoth: newRun(1).behemoth, objective: { mode: 'pursuit', strength: 'normal' } }));
+    expect(mono(own).rocketEvery).toBe(R.every);
+    expect(mono(own).rocketIn).toBe(R.first);
+    // The dev lever launches one now, rockets or none.
+    const off = pursuit({ monolith: { lead: 250 } });
+    expect(devMonolith(off, 'rocket')).toBe(true);
+    expect(heavy(run(off, 0.1))).toHaveLength(1);
+  });
+
+  it('one rocket, one larger mark where the hull is headed, with a warning that is each hull’s own', () => {
+    for (const hull of HULLS) {
+      const w = rocketed({ hull });
+      const m = mono(w);
+      expect(m.rocketWarning, hull).toBeCloseTo(Math.max(R.least, clearTime(w.behemoth, R.radius) * R.margin), 6);
+      // A bigger mark takes longer to clear than a battery's.
+      expect(m.rocketWarning, hull).toBeGreaterThan(m.warning);
+      const b = w.behemoth;
+      const at = { x: b.x, y: b.y, vx: b.vx };
+      const events = run(w, 1 / 60);
+      expect(heavy(events), hull).toHaveLength(1);
+      expect(w.barrages, hull).toHaveLength(1);
+      const z = w.barrages[0]!;
+      expect(z.heavy).toBe(true);
+      expect(z.radius).toBe(R.radius);
+      expect(z.radius).toBeGreaterThan(PURSUIT.battery.radius);
+      expect(z.lands - z.from, hull).toBeCloseTo(m.rocketWarning, 6);
+      expect(z.y, hull).toBeCloseTo(at.y, 0);
+      expect(z.x, hull).toBeCloseTo(at.x + at.vx * m.rocketWarning, -1);
+      // The rocket: from behind the prow, bound for the middle of its mark, its blast the mark's size.
+      const [p] = inAir(w);
+      expect(inAir(w), hull).toHaveLength(1);
+      expect(p!.x, hull).toBeLessThan(m.x);
+      expect(Math.hypot(p!.tx - z.x, p!.ty - z.y), hull).toBeLessThan(1e-6);
+      expect((WEAPONS.monolithRocket.projectile as ShellSpec).blastRadius).toBe(R.radius);
+      // It lands on time, and the mark goes with it.
+      run(w, m.rocketWarning - 0.2);
+      expect(inAir(w), hull).toHaveLength(1);
+      run(w, 0.4);
+      expect(inAir(w), hull).toHaveLength(0);
+      expect(w.barrages, hull).toHaveLength(0);
+    }
+  });
+
+  it('a hull that holds its course is hit; one that turns aside as the mark shows is clear when it lands, on every hull', () => {
+    const struck = rocketed();
+    const armor = () => Object.values(struck.behemoth.armor).reduce((s, a) => s + a.hp, 0);
+    const before = armor();
+    run(struck, mono(struck).rocketWarning + 0.5);
+    expect(armor()).toBeLessThan(before);
+
+    for (const hull of HULLS) {
+      for (const steer of [-1, 1] as const) {
+        const w = rocketed({ hull });
+        const whole = Object.values(w.behemoth.armor).reduce((s, a) => s + a.hp, 0);
+        run(w, 1 / 60);
+        const z = w.barrages[0]!;
+        run(w, z.lands - w.time, { steer });
+        expect(Math.abs(w.behemoth.y - z.y), `${hull} ${steer}`).toBeGreaterThan(R.radius + hullWidth(w.behemoth) / 2);
+        run(w, 0.5, { steer });
+        expect(Object.values(w.behemoth.armor).reduce((s, a) => s + a.hp, 0), `${hull} ${steer}`).toBe(whole);
+      }
+    }
+  });
+
+  it('takes turns with the batteries: neither marks the ground while the other’s mark is down', () => {
+    const w = unbreakable(pursuit({ monolith: { lead: 250, battery: 3, rocket: 4 } }));
+    let rockets = 0;
+    let volleys = 0;
+    for (let i = 0; i < 60 * 60; i++) {
+      // (Marks that will still be down once this step's clock has moved on.)
+      const before = w.barrages.filter((z) => z.until > w.time + 1 / 60 + 1e-9);
+      const events = run(w, 1 / 60, { throttle: 1 });
+      const laid = events.filter((e) => e.type === 'barrage');
+      if (laid.length === 0) continue;
+      // Whatever was laid this step is all of one kind, with none of the other kind's marks still down.
+      const rocket = heavy(laid).length > 0;
+      expect(heavy(laid).length === 0 || heavy(laid).length === laid.length).toBe(true);
+      expect(before.filter((z) => !!z.heavy !== rocket)).toHaveLength(0);
+      if (rocket) rockets++;
+      else volleys++;
+    }
+    expect(rockets).toBeGreaterThan(3);
+    expect(volleys).toBeGreaterThan(3);
+  });
+
+  it('holds while the prow is on the machine, and flies once it is off', () => {
+    const w = unbreakable(rocketed({ monolith: { lead: 0 } }, 4));
+    expect(heavy(run(w, 6))).toHaveLength(0);
+    expect(mono(w).caught).toBe(true);
+    devMonolith(w, 'back');
+    expect(heavy(run(w, 2))).toHaveLength(1);
   });
 });
 

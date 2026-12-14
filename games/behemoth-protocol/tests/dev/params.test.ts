@@ -239,6 +239,7 @@ describe('the new params', () => {
     // 0 is a lead too: caught at once.
     expect(monolithFromUrl(new URLSearchParams('lead=0'))).toEqual({ lead: 0 });
     expect(monolithFromUrl(new URLSearchParams('monolith=1.1'))).toEqual({ pace: 1.1 });
+    expect(monolithFromUrl(new URLSearchParams('rocket=8&battery=0'))).toEqual({ battery: 0, rocket: 8 });
     // Its batteries and bays: the seconds between volleys and releases, 0 for none.
     expect(monolithFromUrl(new URLSearchParams('battery=5&bays=0'))).toEqual({ battery: 5, bays: 0 });
     expect(monolithFromUrl(new URLSearchParams('lead=8&monolith=1&battery=0'))).toEqual({ lead: 80, pace: 1, battery: 0 });

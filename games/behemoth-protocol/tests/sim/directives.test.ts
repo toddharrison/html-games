@@ -4,7 +4,7 @@ import { DIRECTIVE, ENCOUNTER, RUN, SECTOR_MAP, TERRAIN_GEN } from '../../src/co
 import { IDLE_COMMAND } from '../../src/sim/behemoth';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
 import type { SimEvent } from '../../src/sim/events';
-import type { ObjectiveState } from '../../src/sim/objective';
+import { objectiveBonus, type ObjectiveState } from '../../src/sim/objective';
 import {
   battleAlertPace,
   battleLength,
@@ -13,6 +13,7 @@ import {
   completeBattle,
   directiveAsk,
   directiveFor,
+  isFinalBattle,
   newRun,
   objectiveTakenBy,
   requiredTargets,
@@ -61,6 +62,7 @@ const objective = (o: Partial<ObjectiveState>): ObjectiveState => ({
   lost: 0,
   fortress: null,
   convoySpeed: 0,
+  unpaid: false,
   alarm: 0,
   alarmed: false,
   reinforce: null,
@@ -224,6 +226,37 @@ describe('the run’s result', () => {
     expect(won.objectives).toEqual([true, false, true]);
     const failed = completeBattle(run, extracted({ mode: 'chase', total: 5, destroyed: 2, lost: 3 }));
     expect(failed.next).toBe('failed');
+  });
+
+  it('the run’s last battle pays nothing that could only be spent later: no extraction salvage, no shares, no cache', () => {
+    const last = SECTOR_MAP.sectors - 1;
+    const run = atObjective(newRun(6, 'class2', [], {}, [], undefined, 'interdiction'), last);
+    const intel = objectiveNode(run.map, last)!.battle!;
+    intel.cache = true;
+    expect(intel.salvage).toBeGreaterThan(0);
+    expect(isFinalBattle(run)).toBe(true);
+    expect(battleObjective(run).unpaid).toBe(true);
+    const w = extracted({ mode: 'chase', total: 5, destroyed: 5, unpaid: true });
+    w.stats.salvage = 40;
+    const won = completeBattle(run, w);
+    expect(won.next).toBe('won');
+    expect(won.lastBattle!.bonus).toBe(0);
+    expect(won.lastBattle!.objective).toEqual({ mode: 'chase', destroyed: 5, total: 5 });
+    expect(won.cache).toBe(run.cache);
+    // What its kills dropped still counts toward the run's total.
+    expect(won.earned).toBe(run.earned + 40);
+    expect(won.salvage).toBe(run.salvage + 40);
+    // An earlier sector's objective pays as before.
+    const early = atObjective(newRun(6, 'class2', [], {}, [], undefined, 'interdiction'), 0);
+    expect(isFinalBattle(early)).toBe(false);
+    expect(battleObjective(early).unpaid).toBeUndefined();
+    expect(completeBattle(early, extracted({ mode: 'chase', total: 5, destroyed: 5 })).lastBattle!.bonus).toBeGreaterThan(0);
+  });
+
+  it('an unpaid objective banks no salvage as its targets fall', () => {
+    const paid = objective({ mode: 'chase', total: 4, destroyed: 2 });
+    expect(objectiveBonus(paid)).toBeGreaterThan(0);
+    expect(objectiveBonus({ ...paid, unpaid: true })).toBe(0);
   });
 
   it('a plain battle reports no objective result and keeps the totals', () => {

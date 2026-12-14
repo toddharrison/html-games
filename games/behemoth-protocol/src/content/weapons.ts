@@ -88,8 +88,8 @@ export interface ShellSpec extends RoundBase {
    * burning, whatever burns in it is set alight, and the ground in it burns for a few seconds.
    */
   incendiary?: BurnSpec;
-  /** What it looks like in flight (render only): a rocket, a big missile, the BFR, a canister; missing = a shell. */
-  look?: 'rocket' | 'ballistic' | 'bfr' | 'canister';
+  /** What it looks like in flight (render only): a rocket, a big missile, the BFR, a canister, the Monolith's heavy rocket; missing = a shell. */
+  look?: 'rocket' | 'ballistic' | 'bfr' | 'canister' | 'heavyRocket';
   /** Too big to shoot down (SPEC §T7 railway gun, §6 BFR): point defense lets it be, the enemy's and the Behemoth's. */
   unstoppable?: boolean;
   /**
@@ -266,6 +266,7 @@ export type WeaponId =
   | 'hunterGun'
   | 'batteryShells'
   | 'monolithShells'
+  | 'monolithRocket'
   | 'siegeCannon'
   | 'hedgeGunShot'
   | 'trapdoorRocket'
@@ -1542,6 +1543,33 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       lobbed: true,
       // Plunging fire: some of it finds the deck mounts.
       strike: { target: 'hardpoints', bypass: 0.25 },
+    },
+  },
+  monolithRocket: {
+    id: 'monolithRocket',
+    name: 'Monolith heavy rocket',
+    short: 'Hvy rocket',
+    role: 'auto',
+    category: 'munitions',
+    // The Monolith's heavy rocket (SPEC §4.4): no unit carries it. `sim/monolith.ts` marks its zone
+    // and times it (`PURSUIT.rocket`), so `reload`, the ranges, and the speed aren't read.
+    reload: 24,
+    muzzle: 0,
+    traverseDegPerSec: 0,
+    projectile: {
+      kind: 'shell',
+      speed: 150,
+      // The railway gun's one huge round (§T7), from behind: a blast the size of its mark.
+      damage: 45,
+      blastRadius: 40,
+      tileDamage: 200,
+      minRange: 0,
+      maxRange: 1200,
+      spread: 0,
+      lobbed: true,
+      look: 'heavyRocket',
+      strike: { target: 'hardpoints', bypass: 0.25 },
+      unstoppable: true,
     },
   },
   siegeCannon: {

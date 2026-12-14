@@ -115,15 +115,17 @@ export function devCondition(w: World, id: ConditionId | null): void {
 /**
  * A Pursuit's Monolith (`sim/monolith.ts`) moved, set off, or killed: `up` brings its prow onto the
  * machine (caught, from the next step), `back` puts it out at the lead's ceiling, `volley` has its
- * batteries fire now (once it's off the machine), `bays` opens its bays now, `kill` makes it
+ * batteries fire now (once it's off the machine), `rocket` launches its heavy rocket now (the
+ * same), `bays` opens its bays now, `kill` makes it
  * destroy itself as if its command post had fallen (the post, if it still stands, is left; the
  * alert clock runs on). False where there's no live Monolith.
  */
-export function devMonolith(w: World, order: 'up' | 'back' | 'volley' | 'bays' | 'kill'): boolean {
+export function devMonolith(w: World, order: 'up' | 'back' | 'volley' | 'rocket' | 'bays' | 'kill'): boolean {
   const m = w.monolith;
   if (!m?.alive) return false;
   if (order === 'kill') destroyMonolith(w);
   else if (order === 'volley') m.volleyIn = 0;
+  else if (order === 'rocket') m.rocketIn = 0;
   else if (order === 'bays') m.bayIn = 0;
   else m.x = towedFootprint(w.behemoth).x0 - (order === 'up' ? 0 : m.ceiling);
   return true;

@@ -558,6 +558,8 @@ export class MapScene extends Phaser.Scene {
     const biome = this.run.map.sectors[this.sector]!.biome;
     field('Conditions', intel.condition ? conditionName(intel.condition, biome) : 'Clear', intel.condition ? PAL.amber : PAL.hudText);
     if (intel.condition) t(CONDITIONS[intel.condition].intel, PAL.hudDim, 4);
+    // The run's last battle pays nothing: there is nowhere left to spend it (SPEC §3).
+    if (final) return;
     field('Reward', fog('reward') ? '?' : `+${salvageGain(this.run, intel.salvage)} salvage on extraction`, PAL.amber);
     if (!fog('reward') && mode.bonus > 0) t(objectiveReward(intel.mode, fog('strength') ? null : intel.strength, salvageScale(this.run)), PAL.amber, 4);
     if (!fog('reward') && intel.cache) t('Supply cache: +1 depot action', PAL.glow, 4);

@@ -117,14 +117,22 @@ export class MonolithView {
   private readonly left: number;
   /** The lamps between the treads at this field's width. */
   private readonly lit: readonly { x: number; y: number }[];
-  /** The battle opens with the prow behind the hull: in (a practice battle's far-off start goes out on the first look). */
-  private inFrame = true;
+  /**
+   * Whether the prow counts as in the frame, and whether it has been in it yet. A battle opens with
+   * it under the frame's foot, running up (`MonolithState.enter`): out, and its first coming into
+   * the frame is its entrance, not a return. A practice battle that opens on it opens with it in
+   * (a far-off start goes out on the first look).
+   */
+  private inFrame: boolean;
+  private arrived: boolean;
   private dustIn = 0;
   private wreckIn = 0;
   /** The battle's clock when it was first seen dead, for its wreck's fire. */
   private diedAt: number | null = null;
 
-  constructor(scene: Phaser.Scene, private readonly fieldW: number) {
+  /** @param entering the battle opens with the prow out of sight, making its entrance. */
+  constructor(scene: Phaser.Scene, private readonly fieldW: number, entering = false) {
+    this.inFrame = this.arrived = !entering;
     const t = MONO.tread;
     this.left = Math.round(fieldW / 2 - MONO.w / 2);
     this.lit = lampsShown(fieldW);
@@ -155,7 +163,8 @@ export class MonolithView {
     const top = prowTop(x, frameLeft, frameLen);
     const was = this.inFrame;
     this.inFrame = prowInFrame(top, frameLen, was);
-    const back = !was && this.inFrame;
+    const back = !was && this.inFrame && this.arrived;
+    this.arrived ||= this.inFrame;
     const shown = top < frameLen;
     this.body.setVisible(shown);
     this.lamps.setVisible(shown && m.alive);

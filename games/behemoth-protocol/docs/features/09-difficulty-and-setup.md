@@ -158,6 +158,19 @@ User request (Nov 2026): the title screen plays short battles in the background.
 
       Five hulls extract 18 to 23 of 24 under every style and fit; the Skimmer 11 to 16. The stock Carrier and Skimmer destroy the post least (6 to 11 of 24). The first measurement, with the lead opening at 0.8 s (standard only), was within a battle or three of the standard table on most hulls.
 
+      **With the entrance and the heavy rocket** (Dec 14, 2026, after 0.18.0; FEATURES §9 "The Monolith's entrance and its heavy rocket"; standard style, random fits, the other styles and stock fits not re-run). Extracted, of 24, against the table below's "both":
+
+      | Standard | 0.18.0 (both) | with the entrance | and the rocket |
+      |---|---|---|---|
+      | Class II | 15 | 16 | 16 |
+      | Lance | 12 | 8 | 7 |
+      | Strider | 15 | 13 | 14 |
+      | Skimmer | 7 | 9 | 6 |
+      | Dreadnought | 20 | 19 | 17 |
+      | Carrier | 15 | 17 | 14 |
+
+      With both, the post destroyed / extracted / destroyed, seconds caught, mean lowest lead: Class II 15 / 16 / 8, 2.7 s, 1.2; Lance 7 / 7 / 17, 5.0 s, 0.7; Strider 10 / 14 / 10, 2.1 s, 2.7; Skimmer 3 / 6 / 18, 4.6 s, 0.3; Dreadnought 17 / 17 / 7, 4.5 s, 1.2; Carrier 11 / 14 / 10, 3.2 s, 1.0. The rocket costs up to three battles a hull; the Lance's fall came with the entrance and isn't explained (24 battles swing by three or four either way; not looked into). The "entrance only" column was measured with the rocket's clock set out of reach for the run, and put back. Nothing was tuned.
+
       **With the batteries and bays** (Dec 14, 2026; FEATURES §9 "The Monolith's batteries and bays"; standard style only, the other two not re-run). Extracted, of 24:
 
       | Standard | Dec 13, neither | bays only | batteries only | both | both, stock fits (Dec 13: stock) |

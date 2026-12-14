@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { applyHit, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { TRAILER_MODULES } from '../../src/content/trailer';
-import { devBfr, devCondition, devDrones, devExtract, devKillAll, devMissileSalvo, devRearm, devRepair, devSpawn, devWave, setInvulnerable } from '../../src/sim/dev';
+import { devBfr, devCondition, devDrones, devExtract, devKillAll, devMissileSalvo, devMonolith, devRearm, devRepair, devSpawn, devWave, setInvulnerable } from '../../src/sim/dev';
+import { pursuitLead } from '../../src/sim/monolith';
 import { newRun } from '../../src/sim/run';
 import { frameRight } from '../../src/sim/frame';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
@@ -214,5 +215,44 @@ describe('dev console: missiles and drones', () => {
     expect(boom).toBe(true);
     expect(h.ammo).toBe(0);
     expect(devBfr(world(), 220)).toBe(false);
+  });
+});
+
+describe('dev console: the Monolith', () => {
+  function pursuit(): World {
+    const w = createWorld({ ...OPTS, objective: { mode: 'pursuit', strength: 'normal', monolith: { lead: 150 } } });
+    w.encounter.off = true;
+    w.behemoth.autoEnabled.fill(false);
+    return w;
+  }
+
+  it('brings it up onto the machine, pushes it back to the ceiling, and kills it as if its post had fallen', () => {
+    const w = pursuit();
+    const m = w.monolith!;
+    expect(pursuitLead(w)).toBeCloseTo(150, 6);
+    expect(devMonolith(w, 'up')).toBe(true);
+    expect(pursuitLead(w)).toBe(0);
+    run(w, 0.1);
+    expect(m.caught).toBe(true);
+    expect(devMonolith(w, 'back')).toBe(true);
+    expect(pursuitLead(w)).toBeCloseTo(m.ceiling, 6);
+    run(w, 0.1);
+    expect(m.caught).toBe(false);
+    w.events.length = 0;
+    expect(devMonolith(w, 'kill')).toBe(true);
+    expect(m.alive).toBe(false);
+    expect(pursuitLead(w)).toBeNull();
+    expect(w.events).toContainEqual({ type: 'monolithDestroyed', x: m.x, y: w.terrain.height / 2 });
+    // The post isn't touched: it's still to come, and its clock runs on.
+    expect(w.objective.command?.state).toBe('waiting');
+    expect(w.encounter.alert.cut).toBe(false);
+    // Dead, there's nothing left to move.
+    expect(devMonolith(w, 'up')).toBe(false);
+  });
+
+  it('does nothing in a battle without one', () => {
+    const w = world();
+    for (const order of ['up', 'back', 'kill'] as const) expect(devMonolith(w, order)).toBe(false);
+    expect(w.events.some((e) => e.type === 'monolithDestroyed')).toBe(false);
   });
 });

@@ -1,8 +1,9 @@
 // Text audit: opens every screen in Playwright's headless Chromium, stages the states that put the
 // most text on it (every weapon, add-on, module, and upgrade for sale in the depot, and each one
 // selected; every map node's intel; every event, option, and outcome; the title's run setup; the
-// title's attract mode on each hull; the summaries; battles in each mode; a playtest bot's tag and its
-// choices on each screen it plays), and runs the page's text audit (src/dev/textAudit.ts) on each:
+// title's attract mode on each hull; the summaries; battles in each mode, a Pursuit's calls and outcomes,
+// and the map after one; a playtest bot's tag and its choices on each screen it plays), and runs the
+// page's text audit (src/dev/textAudit.ts) on each:
 // text off the screen, outside the box it was fitted to, or over other text.
 //
 //   npm run audit:text [-- [--res 480|576|640] [--only name] [--all] [--out dir]]
@@ -210,6 +211,10 @@ const MAP_STAGE = `
   for (const mode of ['breach', 'chase', 'intercept', 'gauntlet']) {
     state('after a ' + mode + ' battle', () => restart('map', { ...m.ctx, run: { ...run, at, path: [at], cache: 3, salvage: 123456, kills: 1480, battle: 12, lastBattle: report(mode, mode === 'chase' ? false : true) } }));
   }
+  // A Pursuit's one target, the Monolith's command post: destroyed, or missed and the battle an escape.
+  for (const [fate, objective] of [['post destroyed', { mode: 'pursuit', destroyed: 1, total: 1, lost: 0, salvage: 100 }], ['post missed', { mode: 'pursuit', destroyed: 0, total: 1, lost: 1, salvage: 0 }]]) {
+    state('after a pursuit battle, ' + fate, () => restart('map', { ...m.ctx, run: { ...run, at, path: [at], cache: 3, salvage: 123456, kills: 1480, battle: 12, lastBattle: { ...report('pursuit', true), objective } } }));
+  }
   const event = nodes.find((n) => n.kind === 'event');
   if (event) {
     const { MAP_EVENTS } = await load('/src/content/mapEvents.ts');
@@ -332,6 +337,26 @@ const BATTLE_STAGE = `
 `;
 
 /**
+ * A Pursuit (SPEC §4.4): a battle's states with the lead on the HUD, then the Monolith's: caught (the
+ * lead's CAUGHT and its call), the post missed (its banner), the escape over the line with the post
+ * missed, the extraction with it destroyed (the Monolith gone: the lead's row says so), and the post
+ * destroyed's banner. The hull can't be hurt (the Monolith would grind it down in the states before),
+ * and the outro is held so the battle stays put.
+ */
+const PURSUIT_STAGE = `${BATTLE_STAGE}
+  const { devMonolith, setInvulnerable } = await load('/src/sim/dev.ts');
+  setInvulnerable(b.world, true);
+  const { completeBattle } = await load('/src/sim/run.ts');
+  const call = (what) => { b.objectiveShown = { at: b.world.time, text: b.objectiveCall(what, true, 'commandPost') }; };
+  const over = () => { b.won = { ...b.ctx, run: completeBattle(b.ctx.run, b.world) }; b.outro = Infinity; };
+  state('caught', () => { b.paused = false; devMonolith(b.world, 'up'); });
+  state('post missed', () => { b.world.objective.command.state = 'lost'; b.world.objective.lost = 1; call('lost'); });
+  state('escaped, post missed', over);
+  state('extracted, post destroyed', () => { const o = b.world.objective; o.lost = 0; o.destroyed = 1; o.command.state = 'destroyed'; devMonolith(b.world, 'kill'); over(); });
+  state('post destroyed', () => { b.won = null; call('destroyed'); });
+`;
+
+/**
  * A playtest bot at the controls (dev, src/input/botSwitch.ts), off the battle: handed the controls
  * (the longest style name), the screen opened afresh with its pause held so it stays put while it's
  * checked, then each of its moves there in turn: the choice shown with its reason, then taken.
@@ -374,6 +399,9 @@ const visits = [
     path: `/?seed=4&mode=${mode}&objective=1&directive=${mode === 'chase' ? 'interdiction' : 'decapitation'}&condition=thunderstorm&biome=wasteland&${FULL}`,
     stage: BATTLE_STAGE,
   })),
+  // A Pursuit (SPEC §4.4): the lead and the post on the HUD, plain and with a Directive's row over them.
+  { name: 'battle pursuit stock hull', path: '/?seed=3&mode=pursuit', stage: PURSUIT_STAGE },
+  { name: 'battle pursuit full hull', path: `/?seed=4&mode=pursuit&objective=1&directive=decapitation&condition=thunderstorm&biome=wasteland&${FULL}`, stage: PURSUIT_STAGE },
   // Each hull besides the Class II, in the depot and in battle (SPEC §5.5).
   ...HULLS.flatMap((id) => [
     { name: `depot hull ${id}`, path: `/?seed=3&depot=3&chassis=${id}`, stage: DEPOT_STAGE },

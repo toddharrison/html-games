@@ -139,15 +139,17 @@ export class FireView {
         this.blaze(FUEL, key, x0, y0, ts, build * Math.min(1, (f.fuel ?? 0) / GUTTER), dt, w.time);
       }
     }
-    // A tile whose own fire has just gone out (burnt down) smolders a while.
+    // A tile whose own fire has just gone out (burnt down) smolders a while. Nothing smolders under a
+    // Pursuit's Monolith (SPEC §4.4): its prow puts out what it rolls over, and the tile is under its deck.
+    const under = (x: number) => w.monolith !== null && x < w.monolith.x;
     for (const [key, was] of this.seen) {
-      if (was.own && !seen.has(key) && near(was.x) && this.smolders.length < 120) this.smolders.push({ x: was.x, y: was.y, left: SMOLDER });
+      if (was.own && !seen.has(key) && near(was.x) && !under(was.x) && this.smolders.length < 120) this.smolders.push({ x: was.x, y: was.y, left: SMOLDER });
     }
     this.seen = seen;
     for (let i = this.smolders.length - 1; i >= 0; i--) {
       const s = this.smolders[i]!;
       s.left -= dt;
-      if (s.left <= 0) {
+      if (s.left <= 0 || under(s.x)) {
         this.smolders.splice(i, 1);
         continue;
       }

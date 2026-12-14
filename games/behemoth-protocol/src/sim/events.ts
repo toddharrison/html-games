@@ -157,6 +157,11 @@ export type SimEvent =
    * train's engines (this many) left behind a wreck, which count as destroyed (SPEC §7.3).
    */
   | { type: 'objective'; what: 'destroyed' | 'lost'; enemy: EnemyId; x: number; y: number; done: boolean; stranded?: number }
+  /**
+   * A Pursuit's Monolith destroyed itself (`sim/monolith.ts`: its command post fell): it stopped
+   * with its prow at `x`; `y` is the middle of the field (it's wider than the field).
+   */
+  | { type: 'monolithDestroyed'; x: number; y: number }
   /** A convoy's mine layer dropped a mine, or a train's flung mine went live (world point of the tile's center). */
   | { type: 'mineLaid'; x: number; y: number }
   /** A unit started painting the hull for a guided missile (`EnemyDef.lockOn`); it fires in `time` s unless the lock breaks. */

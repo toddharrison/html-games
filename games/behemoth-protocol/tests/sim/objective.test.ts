@@ -49,14 +49,17 @@ function reachFortress(w: World): void {
 const targets = (w: World) => w.enemies.filter((e) => e.alive && e.objective);
 
 describe('modes on the map', () => {
-  it('the opening battle is an Assault; later battles draw every mode, Assault the commonest', () => {
+  it('the opening battle is an Assault; later battles draw every mode a node can be (never Pursuit yet), Assault the commonest', () => {
     const count: Record<string, number> = Object.fromEntries(MODE_IDS.map((m) => [m, 0]));
     for (let seed = 1; seed <= 40; seed++) {
       const map = generateMap(seed);
       expect(map.sectors[0]!.nodes[0]!.battle!.mode).toBe('assault');
       for (const s of map.sectors) for (const n of s.nodes) if (n.battle && !(s === map.sectors[0] && n.layer === 0)) count[n.battle.mode]!++;
     }
-    for (const m of MODE_IDS) expect(count[m]).toBeGreaterThan(0);
+    // Pursuit is a first slice, fought only from `?mode=pursuit` and the mission builder: no node draws it.
+    expect(MODES.pursuit.weight).toBe(0);
+    expect(count.pursuit).toBe(0);
+    for (const m of MODE_IDS) if (m !== 'pursuit') expect(count[m]).toBeGreaterThan(0);
     expect(count.assault).toBeGreaterThan(count.breach!);
     expect(count.assault).toBeGreaterThan(count.chase!);
     expect(count.chase).toBeGreaterThan(count.intercept!);

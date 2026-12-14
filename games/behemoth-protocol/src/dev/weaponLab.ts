@@ -168,9 +168,10 @@ for (const w of Object.values(WEAPONS)) {
 
 /**
  * The modes the battles rotate through. Not the Gauntlet: its attack trains win nearly every time
- * (their balance is a task of its own, TODO M4), which says nothing about the weapons.
+ * (their balance is a task of its own, TODO M4), which says nothing about the weapons. Not Pursuit
+ * either: no map node draws it yet, and the lab's battles are the map's.
  */
-const LAB_MODES: readonly BattleModeId[] = MODE_IDS.filter((m) => m !== 'gauntlet');
+const LAB_MODES: readonly BattleModeId[] = MODE_IDS.filter((m) => m !== 'gauntlet' && m !== 'pursuit');
 
 /** Battle `i` of the spread: biomes in turn, modes rotating, doctrines and threats from the seed. */
 export function labScenario(i: number, set: ScenarioSet = 'mixed', threats: readonly number[] = [7, 9, 11]): LabScenario {

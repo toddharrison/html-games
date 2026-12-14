@@ -119,6 +119,48 @@ User request (Nov 2026): the title screen plays short battles in the background.
 
     **Cautious** extracts least: it brakes short of guns it outreaches and gives way to fire. It keeps more of some hulls: the Lance's armor 59% against the standard's 50%, the Carrier's drive 70% against 60%, the Class II's stock drive 55% against 47%. It keeps less of others: the Strider's stock drive 45% against 56%, the Lance's 38% against 43%. **Aggressive** runs down what it can crush and turns for lighter units. It makes the most kills (the Carrier 30.6 and 32.1 against 23.8 and 21.8; the stock Class II 35.8 against 31.1) and ends with the least drive (random Class II 60% against 70%, Strider 42% against 54%; stock Class II 32% against 47%, Strider 36% against 56%). It loses more hulls. Tests: `tests/input/fighting.test.ts`: each hull's staged fight; cautious brakes for a rocket bunker where standard doesn't and aggressive surges; standard steers round a gun emplacement on a Dreadnought's line where aggressive crushes it; cautious moves a Lance off a gun abeam where a Class II and a standard Lance hold.
   - Measured (12 seeds × Assault/Chase/Breach, the battle's real 21-row field): extracts 64/72 against the lane-holder's 49/72 (threat 7 and 10), ~20% faster, treads end ~35% vs ~23%. Tread loss now comes mostly from dense towns (temperate seed 100 has no way round). Tune the driving in `DRIVE` and the styles' `drive`, the fighting in `BOT` and the styles' `fight`.
+  - **In a Pursuit** (the Monolith's first slice, Dec 13, 2026; FEATURES §9 "The Monolith and Pursuit").
+    `M4` · `uncommitted` · `playtest: pending` · SPEC §4.4, §12
+    It keeps its lead and goes for the command post; every other mode drives as before (with no Monolith, or a dead one, the lead is `Infinity` to it and none of this applies).
+    - **The lead.** It reads the lead the HUD shows (`pursuitLead`) in seconds of the hull's own rated cruise (`chassis.speed.cruise`), so every hull keeps the same margin by its own clock. Each style's margins are `BotDriving.lead { surge, press }` in `content/botStyles.ts`: cautious 6 and 2 s, standard 4 and 1, aggressive 2.5 and 0.5 (the Monolith comes on at 1.3× cruise, so 4 s is about 13 s from being caught at cruise; the lead's ceiling is 8.5 s).
+      - *Under `press`* (the prow close, or on it) it surges whatever is ahead: speed is the only way out, and the grind costs more than what it plows.
+      - *Under `surge`* it surges for the lead, but not into what it would pay for (the Chase rule: anything on its near stretch, or something it can't crush anywhere on its line): there it holds cruise instead of braking. It brakes only for what it can't crush (a cost of `DRIVE.cantCrush` 40 or more in the near stretch: a swept mine, a house to the Skimmer). It surges with units in sight, and a Lance surges while turned onto a target.
+      - *Above `surge`* it drives exactly as in an Assault (a test compares the commands with and without the Monolith).
+    - **The post** is the mode's target like any other, so it gets every gun first, the missiles too, and a hull with no turret turns onto it (`aimCone`, `aimPull`), as it does a Chase's convoy. **With no gun aboard that could shoot it** (nothing armed but point defense or a pulse, on a trigger or on Auto) it steers onto the post's line to plow it: `BOT.plowPull` 0.3 a unit off its line (at `aimPull` 0.08 a hull under about 80 units off wouldn't move over, and missed it). It doesn't otherwise go out of its way to ram it: a post shot down on the way in costs nothing; a post plowed costs a heavy obstacle.
+    - **Measured** (`npm run bench -- --mode pursuit --count 24 [--style ID] [--stock]`, the real 21-row field, Dec 13, with the lead opening at 1.5 s; FEATURES §1 "Autopilot bench"). Of 24 battles a hull, the post destroyed / extracted / destroyed, then mean seconds caught and the mean of each battle's lowest lead (s of entry cruise, from 10 s in):
+
+      | Standard | random fits | stock fits |
+      |---|---|---|
+      | Class II | 18 / 18 / 6, 2.0 s, 2.6 | 20 / 23 / 1, 0.3 s, 2.2 |
+      | Lance | 16 / 18 / 6, 5.1 s, 2.3 | 18 / 20 / 4, 1.1 s, 2.2 |
+      | Strider | 19 / 22 / 2, 0.1 s, 4.8 | 12 / 22 / 2, 1.0 s, 4.6 |
+      | Skimmer | 9 / 15 / 9, 2.1 s, 1.2 | 6 / 16 / 8, 1.8 s, 1.0 |
+      | Dreadnought | 22 / 20 / 4, 4.1 s, 2.6 | 19 / 18 / 6, 4.6 s, 2.6 |
+      | Carrier | 16 / 22 / 2, 0.4 s, 3.3 | 9 / 23 / 1, 0.4 s, 2.2 |
+
+      | Cautious | random fits | stock fits |
+      |---|---|---|
+      | Class II | 18 / 18 / 6, 2.9 s, 2.7 | 20 / 22 / 2, 0.9 s, 2.8 |
+      | Lance | 18 / 20 / 4, 2.8 s, 2.5 | 16 / 22 / 2, 0.3 s, 2.4 |
+      | Strider | 18 / 21 / 3, 1.0 s, 4.4 | 22 / 22 / 2, 0.3 s, 4.5 |
+      | Skimmer | 10 / 14 / 10, 2.3 s, 1.7 | 7 / 11 / 13, 3.0 s, 1.7 |
+      | Dreadnought | 23 / 21 / 3, 3.1 s, 2.9 | 20 / 20 / 4, 3.7 s, 2.3 |
+      | Carrier | 17 / 23 / 1, 0.2 s, 2.7 | 8 / 23 / 1, 0.1 s, 2.8 |
+
+      | Aggressive | random fits | stock fits |
+      |---|---|---|
+      | Class II | 16 / 18 / 6, 4.3 s, 1.8 | 21 / 19 / 5, 1.1 s, 2.4 |
+      | Lance | 17 / 18 / 6, 3.4 s, 1.6 | 18 / 19 / 5, 1.5 s, 1.4 |
+      | Strider | 16 / 20 / 4, 1.1 s, 3.9 | 16 / 22 / 2, 1.0 s, 4.0 |
+      | Skimmer | 13 / 14 / 10, 2.6 s, 0.4 | 9 / 14 / 10, 2.1 s, 0.3 |
+      | Dreadnought | 21 / 20 / 4, 3.6 s, 2.6 | 19 / 18 / 6, 4.7 s, 2.4 |
+      | Carrier | 16 / 19 / 5, 2.3 s, 2.1 | 11 / 19 / 5, 1.0 s, 2.5 |
+
+      Five hulls extract 18 to 23 of 24 under every style and fit; the Skimmer 11 to 16. The stock Carrier and Skimmer destroy the post least (6 to 11 of 24). The first measurement, with the lead opening at 0.8 s (standard only), was within a battle or three of the standard table on most hulls.
+
+      Every hull destroyed was Immobilized first (the drive gave out, then the Monolith rolled over it, or the ordinary last stand after the post fell). **The bot before this note** (the lead rule switched off at run time, a scratch run; nothing else changed): the Skimmer was destroyed in all 24 battles either way, caught from about 3 s in and never got away: the planner doesn't surge a hull that can't crush what it might meet and can't see far enough ahead to turn aside at top speed (`DriveFacts.blind`), and the Skimmer was that 94% of the time over its first 20 s (it surged 5.5% of the time); the Lance (stock) extracted 19 and the Dreadnought spent 10 s a battle caught; the other hulls were within a battle or two of the table. Not tuned: the numbers are the answer.
+    - Tests: `tests/input/pursuitBot.test.ts` (it surges for a short lead under every style with a unit in sight, where the cautious style wouldn't without the Monolith; with a long lead its command is what it is with no Monolith; short of the lead it holds cruise into a row of cars and brakes for a row of swept mines, and pressed it surges into either; it aims at the post before a nearer unit, missiles too; the Lance turns its casemate onto the post; an unarmed hull plows the post, and with no Monolith drives past it).
+    - **Gotcha:** the margins are seconds of the hull's *rated* cruise, the Monolith's pace a share of its *entry* cruise (load and wear counted): a heavily loaded hull reads its lead as a little shorter than the sim's own seconds, so it surges a little sooner.
 - `DemoBattleScene` (key `demo`, in TopDownBattleScene.ts) extends the battle scene: `init` builds the next clip (a static counter) on a throwaway `newRun`, `persist: false`. Demo mode (`this.demo`): full-width layout (`fullWidthLayout`, no HUD panels), no Controls, HUD, audio, threat arrows, reticle, or cursor change; `prerollDemo` steps the sim ahead (first wave pulled to 3 s after the preroll); `init` takes `?attract=` (`attractFromUrl`); `startDemo` sends the scene to the back, captions it (`demoCaption`), fades in; `updateDemo` steps with the autopilot and fades out then `scene.restart()` after `length` s (sooner after an extraction). Extraction and detonation never touch the run or the save.
 - `TitleScene` launches `demo` under itself, stops it on shutdown, and dims it (a 0.2 overlay, a 0.5 band behind the title and menu).
 - Tests: `tests/input/demoBot.test.ts` (less tread wear than holding the lane over three battles, steering round buildings, braking into a wall of them, swept vs unseen mines, artillery zones, surging, leading, missiles for the big ones, target priority, surge/brake by mode, clip schedule, each hull's prices, the weave ceiling) `tests/input/driving.test.ts` (the driving on staged ground, by hull and by style), and `tests/input/fighting.test.ts` (the fighting on staged ground, by hull and by style).

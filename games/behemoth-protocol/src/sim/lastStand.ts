@@ -11,7 +11,8 @@ import type { World } from './world';
  * The Immobilized last stand (SPEC §5.1). When the treads give out, the camera stops, every unit
  * on the map converges (`besiege`), the frame eases to center the hull, and the defenders and alert clock
  * give way to escalating waves from every side, each sooner after the last (`waveInterval`). The Behemoth can
- * still fire everything, but nothing ends this except the reactor going up.
+ * still fire everything, but nothing ends this except the reactor going up. In a Pursuit there is
+ * none while the Monolith lives: it reaches the stopped hull and rolls over it.
  */
 
 export interface LastStandState {
@@ -29,6 +30,8 @@ export function stepLastStand(w: World, dt: number): void {
   if (b.destroyed) return;
   if (!w.lastStand) {
     if (!b.immobilized) return;
+    // A Pursuit (SPEC §4.4): no last stand while the Monolith lives. It rolls over the stopped hull instead (`sim/monolith.ts`).
+    if (w.monolith?.alive) return;
     w.lastStand = { time: 0, wave: 0, nextWave: LAST_STAND.firstWave };
     for (const e of w.enemies) if (e.alive) joinSiege(e, w);
     w.events.push({ type: 'lastStand' });

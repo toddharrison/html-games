@@ -84,6 +84,8 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'threat', group: 'battle', label: 'Threat', help: "The battle's threat, after the difficulty (sizes posts, waves, and a train's guns). Default: the node's.", practice: true, input: { kind: 'number', min: 0, step: 0.5 } },
   { key: 'pace', group: 'battle', label: 'Alert pace', help: 'How fast the alert clock runs (×). Default: 1, or the Directive\'s for an objective battle.', practice: true, input: { kind: 'number', min: 0.05, step: 0.25 } },
   { key: 'exit', group: 'battle', label: 'Exit (m)', help: 'Extraction line this many meters out. Alone, keeps the title and the save.', practice: false, input: { kind: 'number', min: 1, step: 10 } },
+  { key: 'lead', group: 'battle', label: 'Lead (m)', help: "A Pursuit's Monolith starts with its prow this many meters behind the machine (mode Pursuit); 0: caught at once. Default: `PURSUIT.lead`, a short one.", practice: false, input: { kind: 'number', min: 0, step: 1 } },
+  { key: 'monolith', group: 'battle', label: 'Monolith pace', help: "A Pursuit's Monolith runs at this share of the cruise the hull enters the battle with (×; mode Pursuit). Default: `PURSUIT.pace`.", practice: false, input: { kind: 'number', min: 0, step: 0.05 } },
   { key: 'train', group: 'battle', label: 'Train', help: "An Intercept's train, front to back (mode Intercept). Blank: built from strength, threat, and doctrine.", practice: false, input: { kind: 'widget', widget: 'train' } },
 
   { key: 'biome', group: 'ground', label: 'Biome', help: 'Every battle in that biome.', practice: true, input: { kind: 'select', options: () => named(BIOMES) } },

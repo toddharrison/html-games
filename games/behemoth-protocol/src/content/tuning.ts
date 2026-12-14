@@ -319,6 +319,62 @@ export const OBJECTIVE = {
 };
 
 /**
+ * Pursuit (SPEC §4.4 "Pursuit: the Monolith"; `sim/monolith.ts`, the command post in
+ * `sim/objective.ts`). The Monolith comes on behind the hull at a share of the hull's own cruise;
+ * the lead is the distance from its prow to the rearmost point of the machine. First guesses for a
+ * first slice (M4), none of them tuned: the measurements are in FEATURES §9 "The Monolith and Pursuit".
+ */
+export const PURSUIT = {
+  /**
+   * The Monolith's pace: this share of the cruise the hull has as the battle begins (its chassis
+   * cruise × its drive's wear × its load, `speedLimits`), fixed from then on. Between cruise, which
+   * loses ground, and top speed (about 1.8× cruise on every hull), which gains it.
+   */
+  pace: 1.3,
+  /**
+   * The lead as the battle opens, in seconds of that same cruise (× it: world units), so every hull
+   * faces the same clock: a hull that only cruises is caught `lead / (pace - 1)` seconds in (5 s).
+   * The frame opens on it (`frame.open`).
+   */
+  lead: 1.5,
+  /**
+   * The most the lead can be, in seconds of that cruise: at it the Monolith keeps the hull's own
+   * speed, so it's never left behind. From it a cruising hull has the prow back in the frame in
+   * about 23 s, and on it in `ceiling / (pace - 1)` (28 s).
+   */
+  ceiling: 8.5,
+  /**
+   * The frame and the prow (world units). While the prow is in the frame or within `near` under its
+   * foot, the frame gives the rear the room it gives any threat behind the hull (`CAMERA.rearAnchor`),
+   * and goes on doing so until the prow is more than `far` under the foot: two edges, so a lead
+   * hovering there doesn't flick the frame back and forth. Further off, the frame sits where it would
+   * with no Monolith. A battle that opens with the prow that close opens with it `open` inside the foot.
+   */
+  frame: { open: 8, near: 16, far: 48 },
+  /** Caught (the prow on the machine): the hull is carried at no less than this share of the Monolith's pace. */
+  shove: 1,
+  /**
+   * The grind while caught: `damage` a second, in a bite every `every` s. A trailer in tow takes
+   * all of it (its armor, then its frame or a module). With none, it's a hit on the rear arc: the
+   * share `drive` goes straight to the drive, the rest to the rear armor, and what the armor can't
+   * take goes where any hit through the rear goes (the reactor most, the drive, the aft mounts).
+   * A bite lands `ahead` of the prow line (world units), on the machine's tail where the prow
+   * meets it, so what it throws up shows at the point of contact and not on the prow.
+   */
+  grind: { every: 0.5, damage: 9, drive: 0.35, ahead: 8 },
+  post: {
+    /** Where the command post stands: this share of the way from the start to the extraction line, on the lane. */
+    at: 0.75,
+    /** How many tiles either way along the lane to look for open, dry ground for it. */
+    search: 8,
+    /** Its garrison (the defenders' post nearest it) stands this far before it (world units). */
+    garrison: 48,
+  },
+  /** Its self-destruct: every enemy unit within this far ahead of the prow goes with it. The hull is never hurt. */
+  blast: 160,
+};
+
+/**
  * Armored trains (SPEC §4.4 Intercept, §7.3; `sim/train.ts`). A train runs the battle's rail line
  * at a share of the Behemoth's own cruise speed, so it's the same fight for any build.
  */

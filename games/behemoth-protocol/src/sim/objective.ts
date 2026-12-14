@@ -1,7 +1,7 @@
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import { MODES, type BattleModeId } from '../content/modes';
 import { isWet } from '../content/terrain';
-import { DIRECTIVE, OBJECTIVE, SPAWNER, TERRAIN_GEN } from '../content/tuning';
+import { DIRECTIVE, OBJECTIVE, PURSUIT, SPAWNER, TERRAIN_GEN } from '../content/tuning';
 import type { BehemothState } from './behemoth';
 import { spawnEnemy } from './enemies';
 import type { Enemy } from './entities';
@@ -14,6 +14,7 @@ import { chunkRiver, riverCenter, type FortressSpec, type Terrain, type TerrainR
 import type { World } from './world';
 import { bankSalvage } from './salvage';
 import { createTrain } from './train';
+import { destroyMonolith } from './monolith';
 import { TRAIN_DOCTRINE, type TrainCarId } from '../content/trainCars';
 import type { DoctrineId } from '../content/doctrines';
 
@@ -31,6 +32,11 @@ import type { DoctrineId } from '../content/doctrines';
  *   targets; one that reaches the far end has escaped; one left stranded behind a wreck counts as
  *   destroyed (`objectiveStranded`); a train stopped any other way (derailed) pays the rest of the
  *   bonus at once (`objectiveStopped`).
+ * - **Pursuit:** the Monolith comes on behind (`sim/monolith.ts`), and its command post stands late
+ *   on the route, on the lane, with the nearest defenders' post for a garrison (`planPost`). The
+ *   post is the mode's one target and is tracked as a Decapitation post is (`ObjectiveState.command`):
+ *   destroyed, it pays the mode's bonus, stops the alert clock, and the Monolith destroys itself;
+ *   left behind the frame (or under the Monolith), it's lost.
  * A target left behind the frame is lost. Each one destroyed pays its share of the mode's bonus
  * (`objectiveBonus`); missing some never stops the battle.
  *
@@ -49,6 +55,8 @@ export interface ObjectiveSpec {
   train?: readonly TrainCarId[];
   /** Intercept only: the defenders' doctrine, which shades what the train carries (SPEC §T6); default combined arms. */
   doctrine?: DoctrineId;
+  /** Pursuit only (practice): the Monolith's starting lead (world units) and its pace as a share of the hull's cruise; default `PURSUIT`'s. */
+  monolith?: { lead?: number; pace?: number };
 }
 
 /** A command post's fate: placed with the guns, then destroyed or left behind. */
@@ -75,7 +83,11 @@ export interface ObjectiveState {
    * outside a chase.
    */
   reinforce: { left: number; next: number } | null;
-  /** Decapitation: the command post, where it stands and what became of it; null without one. */
+  /**
+   * The command post, where it stands and what became of it; null without one. Decapitation's
+   * (behind a Breach's fortress, tallied apart from the guns) or Pursuit's (on the lane late on the
+   * route, and the mode's one target: it's in `total`, `destroyed`, and `lost` too).
+   */
   command: { x: number; y: number; state: CommandState } | null;
 }
 
@@ -157,9 +169,10 @@ export function createObjective(spec: ObjectiveSpec | null, terrain: Terrain, b:
   return o;
 }
 
-/** Sets the battle's objective going once the world exists: a Chase convoy starts just ahead, an Intercept's train pulls out. */
+/** Sets the battle's objective going once the world exists: a Chase convoy starts just ahead, an Intercept's train pulls out, a Pursuit's command post is given its place. */
 export function startObjective(w: World, strength: Strength, layout?: readonly TrainCarId[], doctrine?: DoctrineId): void {
   if (MODES[w.objective.mode].train) startTrain(w, strength, layout, doctrine);
+  if (MODES[w.objective.mode].monolith) planPost(w);
   const c = MODES[w.objective.mode].convoy;
   if (!c) return;
   // Haulers ahead, then the mine layers; each hauler with its own guards.
@@ -288,6 +301,44 @@ function startTrain(w: World, strength: Strength, layout?: readonly TrainCarId[]
   }
 }
 
+/**
+ * A Pursuit's command post (SPEC §4.4): where it will stand, and who holds it. Its place is
+ * `PURSUIT.post.at` of the way from the hull's start to the extraction line, on the guaranteed lane,
+ * or the nearest open, dry ground a few tiles along it or rows off it; it's known from the start
+ * (`ObjectiveState.command`, `waiting`) and the post is put there when the frame reaches it. Its
+ * garrison is the battle's own: the defenders' post planned nearest it moves up to stand just
+ * before it, and comes in as any post does. No random draw: a seed always has the same post.
+ */
+function planPost(w: World): void {
+  const p = PURSUIT.post;
+  const t = w.terrain;
+  const ts = t.tileSize;
+  const want = w.behemoth.x + (w.exitX - w.behemoth.x) * p.at;
+  // The ground out there is laid out before anything is put on it (ground not laid yet reads as open).
+  t.ensure(want - p.search * ts, want + p.search * ts);
+  let at: { x: number; y: number } | null = null;
+  for (let k = 0; k <= p.search * 2 && !at; k++) {
+    const x = want + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * ts;
+    at = laneSpot(w, 'commandPost', x, t.laneY(x));
+  }
+  at ??= { x: want, y: t.laneY(want) };
+  w.objective.command = { ...at, state: 'waiting' };
+  w.objective.total = 1;
+  const posts = w.encounter.posts;
+  const near = posts.reduce<(typeof posts)[number] | null>((best, q) => (!best || Math.abs(q.x - at.x) < Math.abs(best.x - at.x) ? q : best), null);
+  if (!near) return;
+  near.x = at.x - p.garrison;
+  posts.sort((a, b) => a.x - b.x);
+}
+
+/** Puts a command post where it was planned, facing the way the Behemoth comes. */
+function standPost(w: World, c: NonNullable<ObjectiveState['command']>): void {
+  const e = spawnEnemy(w, 'commandPost', c.x, c.y);
+  e.objective = true;
+  e.heading = e.turret = Math.PI;
+  c.state = 'standing';
+}
+
 /** Open, dry ground for a unit near (x, y): the nearest row that will do, a few rows either way. */
 function laneSpot(w: World, id: EnemyId, x: number, y: number): { x: number; y: number } | null {
   const t = w.terrain;
@@ -313,13 +364,7 @@ export function stepObjective(w: World, dt: number): void {
       e.heading = Math.PI;
       e.turret = Math.PI;
     }
-    const c = o.command;
-    if (c?.state === 'waiting') {
-      const e = spawnEnemy(w, 'commandPost', c.x, c.y);
-      e.objective = true;
-      e.heading = e.turret = Math.PI;
-      c.state = 'standing';
-    }
+    if (o.command?.state === 'waiting') standPost(w, o.command);
     // The fortress's own artillery, behind the wall near the sides, facing the approach.
     const depth = MODES.breach.fortress?.batteryDepth ?? 0;
     for (let i = 0; i < o.fortress.batteries; i++) {
@@ -330,6 +375,9 @@ export function stepObjective(w: World, dt: number): void {
     }
     o.fortress = null;
   }
+  // A Pursuit's post stands alone on the lane: placed when the frame reaches it, as a fortress's is.
+  const c = o.command;
+  if (c?.state === 'waiting' && w.monolith && c.x <= frameRight(w.frame) + SPAWNER.spawnDistance) standPost(w, c);
   stepAlarm(w, dt);
   stepReinforce(w, dt);
   for (const e of w.enemies) {
@@ -413,6 +461,8 @@ export function objectiveLost(w: World, e: Enemy): void {
   e.alive = false;
   if (e.def.id === 'commandPost' && w.objective.command) {
     w.objective.command.state = 'lost';
+    // A Pursuit's post is the mode's one target too.
+    if (w.monolith) w.objective.lost++;
     w.events.push({ type: 'objective', what: 'lost', enemy: e.def.id, x: e.x, y: e.y, done: objectiveSettled(w.objective) });
     return;
   }
@@ -422,18 +472,24 @@ export function objectiveLost(w: World, e: Enemy): void {
 
 /** Called by `destroyEnemy` for a target. */
 export function objectiveTaken(w: World, e: Enemy): void {
-  if (e.def.id === 'commandPost' && w.objective.command) {
+  const post = e.def.id === 'commandPost' ? w.objective.command : null;
+  if (post) {
     // Its orders die with it: no more reinforcements this battle.
-    w.objective.command.state = 'destroyed';
+    post.state = 'destroyed';
     cutAlert(w.encounter.alert);
-    w.events.push({ type: 'objective', what: 'destroyed', enemy: e.def.id, x: e.x, y: e.y, done: objectiveSettled(w.objective) });
-    return;
+    // Decapitation's post is tallied on its own; a Pursuit's is the mode's target, and pays as one.
+    if (!w.monolith) {
+      w.events.push({ type: 'objective', what: 'destroyed', enemy: e.def.id, x: e.x, y: e.y, done: objectiveSettled(w.objective) });
+      return;
+    }
   }
   // Each target pays its share of the bonus as it falls (SPEC §4.4), so more destroyed is more salvage.
   const before = objectiveBonus(w.objective, w.salvageScale);
   w.objective.destroyed++;
   w.events.push({ type: 'objective', what: 'destroyed', enemy: e.def.id, x: e.x, y: e.y, done: objectiveSettled(w.objective) });
   bankSalvage(w, e.x, e.y, objectiveBonus(w.objective, w.salvageScale) - before, 'objective');
+  // The Monolith was run from it (SPEC §4.4): it destroys itself.
+  if (post) destroyMonolith(w);
 }
 
 /** Every target is accounted for, destroyed or lost. */

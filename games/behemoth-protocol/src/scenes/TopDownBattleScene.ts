@@ -17,6 +17,7 @@ import {
   lookFromUrl,
   mixFromUrl,
   modeFromUrl,
+  monolithFromUrl,
   paceFromUrl,
   recipeFromUrl,
   RESOLUTION,
@@ -32,7 +33,8 @@ import { keyLabel, usingPad } from '../input/gamepad';
 import { GroundMarks } from '../render/compositor';
 import { hullArt } from '../render/hulls';
 import type { Ground, HullView } from '../render/hulls/types';
-import { Effects } from '../render/effects';
+import { Effects, MONOLITH_BLAST } from '../render/effects';
+import { MonolithView } from '../render/monolithView';
 import { Hud, type HudRun } from '../render/hud';
 import { capturePose, Interp, pose } from '../render/interp';
 import { LaserView } from '../render/laserView';
@@ -113,6 +115,8 @@ const BIG_BLAST = 40;
  */
 /** How long a banner call holds (s). */
 const BANNER_TIME = 3;
+/** A Pursuit's "caught" call comes at most once in this many seconds (s), however often the prow catches the hull. */
+const CAUGHT_CALL_GAP = 6;
 
 /** The unit kinds already met, for the world (`?discoveries=` overrides the save). */
 function discoveredFor(asked: 'fresh' | 'all' | undefined): { discovered?: EnemyId[] } {
@@ -132,6 +136,11 @@ export class TopDownBattleScene extends Phaser.Scene {
   private ground!: Ground;
   private units!: UnitViews;
   private trainView!: TrainView;
+  /** A Pursuit's Monolith: its prow at the frame's foot (null in any other mode). */
+  private monolithView: MonolithView | null = null;
+  /** Whether the Monolith had the hull last frame, and when it was last called out (sim time). */
+  private wasCaught = false;
+  private caughtShownAt: number | null = null;
   private drones!: DroneViews;
   private pools!: PoolViews;
   private oil!: OilViews;
@@ -246,6 +255,7 @@ export class TopDownBattleScene extends Phaser.Scene {
           mode: modeFromUrl(),
           strength: strengthFromUrl(),
           train: trainFromUrl(),
+          monolith: monolithFromUrl(),
           condition: conditionFromUrl(),
           ...discoveredFor(discoveriesFromUrl()),
         }),
@@ -269,6 +279,9 @@ export class TopDownBattleScene extends Phaser.Scene {
     };
     this.units = new UnitViews(this);
     this.trainView = new TrainView(this);
+    this.monolithView = this.world.monolith ? new MonolithView(this, this.world.terrain.height) : null;
+    this.wasCaught = false;
+    this.caughtShownAt = null;
     this.drones = new DroneViews(this);
     this.pools = new PoolViews(this);
     this.oil = new OilViews(this);
@@ -298,6 +311,7 @@ export class TopDownBattleScene extends Phaser.Scene {
           callsign: run.callsign,
           ...(this.world.condition ? { condition: conditionName(this.world.condition.id, this.world.terrain.recipe.biome) } : {}),
           ...(this.objectiveBattle() ? { directive: this.directiveInfo() } : {}),
+          ...(this.world.monolith ? { pursuit: true } : {}),
         });
     this.drawExtractionLine();
     this.threats = demo ? null : new ThreatIndicators(this, this.layout);
@@ -326,6 +340,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     // The mode's goal, called at the start (SPEC §4.4); a sector's objective, the Directive's ask (SPEC §3).
     const mode = MODES[this.world.objective.mode];
     this.objectiveShown = this.world.objective.total > 0 ? { at: 0, text: `${mode.name}\n${mode.goal}` } : null;
+    // A Pursuit names what's behind (its prow is already in the frame).
+    if (this.world.monolith) this.objectiveShown = { at: 0, text: 'The Monolith is behind you\nOutrun it: destroy its command post ahead' };
     if (this.objectiveBattle()) {
       const head = run.at && isFinalNode(run.map, run.at) ? 'Final objective' : `Sector ${(run.at?.sector ?? 0) + 1} objective`;
       this.objectiveShown = { at: 0, text: `${head}\n${directiveAsk(run.directive, run.behemoth.chassis, this.par())}` };
@@ -629,15 +645,18 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (this.won) {
       const r = this.won.run;
       const taken = r.lastBattle?.taken;
+      // Over the line with the Monolith still coming (a Pursuit's post missed), it's an escape.
+      const out = w.monolith?.alive ? 'Escaped the Monolith' : 'Extracted';
       const head =
         r.next === 'won'
-          ? 'Extracted\nDirective complete'
+          ? `${out}\nDirective complete`
           : r.next === 'failed'
-            ? 'Extracted\nDirective failed'
+            ? `${out}\nDirective failed`
             : taken !== undefined
-              ? `Extracted\nSector objective ${taken ? 'taken' : 'missed'}`
-              : `Extracted\nBattle ${r.battle} won`;
+              ? `${out}\nSector objective ${taken ? 'taken' : 'missed'}`
+              : `${out}\nBattle ${r.battle} won`;
       const o = r.lastBattle?.objective;
+      if (o && w.monolith) return `${head}\n${o.destroyed > 0 ? `Command post destroyed: +${o.salvage ?? 0}` : 'Command post missed: no bonus'}`;
       const names = MODES[w.objective.mode].target;
       return o && names ? `${head}\n${o.destroyed} of ${o.total} ${names[1]} destroyed (${objectivePercent(o)}%): +${o.salvage ?? 0}` : head;
     }
@@ -670,6 +689,9 @@ export class TopDownBattleScene extends Phaser.Scene {
         else if (ls.time < 3) head = 'Immobilized - last stand';
         else if (sinceWave < 2.5) head = blink ? `Wave ${ls.wave} incoming` : ' ';
         else head = `Last stand - wave ${ls.wave}`;
+      } else if (b.immobilized && w.monolith?.alive) {
+        // A Pursuit: no last stand while the Monolith lives. It rolls over the stopped hull.
+        head = 'Immobilized under the Monolith';
       }
       const n = 12;
       const filled = Math.round((b.selfDestructHeld / DETONATION.selfDestructHold) * n);
@@ -722,6 +744,12 @@ export class TopDownBattleScene extends Phaser.Scene {
   private objectiveCall(what: 'destroyed' | 'lost', done: boolean, enemy: EnemyId, stranded = 0): string {
     const o = this.world.objective;
     const names = MODES[o.mode].target ?? ['target', 'targets'];
+    if (enemy === 'commandPost' && this.world.monolith) {
+      // A Pursuit's post: the Monolith was run from it.
+      return what === 'destroyed'
+        ? `Command post destroyed: +${objectiveBonus(o, this.world.salvageScale)}\nThe Monolith destroys itself`
+        : 'Command post missed\nThe Monolith keeps coming: make for the extraction line';
+    }
     if (enemy === 'commandPost') return what === 'destroyed' ? 'Command post destroyed\nReinforcements cut off' : 'Command post bypassed\nObjective missed';
     // A sector objective's share of the convoy (Interdiction): the moment it's taken.
     const goal = this.objectiveBattle() ? DIRECTIVES[this.ctx.run.directive].goal : null;
@@ -792,6 +820,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     for (const d of w.drones) capturePose(this.interp, d);
     for (const e of w.enemies) capturePose(this.interp, e, e.turret);
     for (const p of w.projectiles) capturePose(this.interp, p);
+    if (w.monolith) this.interp.capture(w.monolith, [w.monolith.x]);
   }
 
   private syncCamera(): void {
@@ -818,6 +847,13 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.units.update(w.enemies, w.projectiles, this.interp, dt, w.frame.left - 64);
     this.trainView.update(w.train, w.terrain, w.time, dt, this.fx);
     this.trainSmoke(w, dt);
+    const m = w.monolith;
+    if (m && this.monolithView) {
+      const left = this.interp.lerp(w.frame, 0, w.frame.left);
+      const back = this.monolithView.update(m, this.interp.lerp(m, 0, m.x), left, this.layout.height, w.time, dt, this.fx);
+      // Its prow back in the frame after it had been left behind.
+      if (back && m.alive && !b.destroyed) this.objectiveShown = { at: w.time, text: 'Monolith closing in\nSpeed up to pull away' };
+    }
     // Damaged vehicles spark, smoke, and burn. Hidden units give nothing away.
     const damaged: UnitStatus[] = [];
     for (const e of w.enemies) {
@@ -848,7 +884,9 @@ export class TopDownBattleScene extends Phaser.Scene {
     const landed = this.salvage.update(dt, b.destroyed ? null : bp);
     if (landed > 0) this.audio?.pickup(landed);
     this.weather?.update(w, this.interp, this.cameras.main, dt);
-    this.threats?.update(w.enemies, w.frame, w.time);
+    // A Pursuit's post is marked from the start, before it stands.
+    const post = w.monolith && w.objective.command?.state === 'waiting' ? w.objective.command : null;
+    this.threats?.update(w.enemies, w.frame, w.time, post);
     this.updateLockMark();
     this.landing.clear();
     for (const p of w.projectiles) {
@@ -1152,6 +1190,23 @@ export class TopDownBattleScene extends Phaser.Scene {
         case 'reviveFailed':
           this.reviveShown = { at: w.time, ok: false };
           break;
+        case 'monolithDestroyed': {
+          // Its self-destruct: seen at the foot of the frame if the prow is in it, felt if it isn't.
+          const B = MONOLITH_BLAST;
+          if (this.monolithView?.seen) {
+            this.fx.monolithBlast(ev.x, w.terrain.height);
+            // The ground ahead of it scorched (behind its line is under the wreck).
+            for (let i = 0; i < 30; i++) this.units.addDecal('scorch', ev.x + Math.random() * 50, Math.random() * w.terrain.height, Math.random() * Math.PI * 2, 1.5, 1 + Math.random());
+            cam.flash(B.flash, 255, 255, 255);
+            this.shake(B.shakeMs, B.shakePx);
+          } else {
+            cam.flash(B.feltFlash, 255, 190, 120);
+            this.shake(B.feltShakeMs, B.feltShakePx);
+          }
+          // Destroyed by the dev console, with its post still standing: its end called on its own.
+          if (w.objective.command?.state !== 'destroyed') this.objectiveShown = { at: w.time, text: 'The Monolith destroys itself' };
+          break;
+        }
         case 'reactorCritical':
           this.shake(ev.fuse * 1000, 2);
           break;
@@ -1378,8 +1433,20 @@ export class TopDownBattleScene extends Phaser.Scene {
       }
     }
     w.events.length = 0;
+    this.callCaught();
     const shown = this.objectiveShown;
     if (this.callQueue.length && (!shown || w.time - shown.at > BANNER_TIME)) this.objectiveShown = { at: w.time, text: this.callQueue.shift()! };
+  }
+
+  /** A Pursuit: the moment the Monolith's prow catches a hull that can still drive, called out (at most every `CAUGHT_CALL_GAP` s). */
+  private callCaught(): void {
+    const w = this.world;
+    const caught = !!w.monolith?.caught && !w.behemoth.immobilized;
+    if (caught && !this.wasCaught && (this.caughtShownAt === null || w.time - this.caughtShownAt > CAUGHT_CALL_GAP)) {
+      this.caughtShownAt = w.time;
+      this.objectiveShown = { at: w.time, text: 'The Monolith has you\nSpeed up to break free' };
+    }
+    this.wasCaught = caught;
   }
 
   /**

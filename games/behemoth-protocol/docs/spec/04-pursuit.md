@@ -1,6 +1,6 @@
 # 4.4 Pursuit: the Monolith
 
-Part of the design spec; the index is [SPEC.md](../SPEC.md). **A draft, not built.** The direction and the command post are the user's (Dec 13, 2026; §15 "The Monolith, and no enemy Behemoths (Dec 13)"); everything marked *mine* is provisional, and the open points are §16 Q58. He read the draft the same day ("sounds good"), which settles the two readings under "Killing it".
+Part of the design spec; the index is [SPEC.md](../SPEC.md). **A draft; its first slice is built** (Dec 13, 2026, on the branch `behemoth-monolith`: "The first slice, as built" at the foot of this page; FEATURES §9 "The Monolith and Pursuit"). The direction and the command post are the user's (Dec 13, 2026; §15 "The Monolith, and no enemy Behemoths (Dec 13)"); everything marked *mine* is provisional, and the open points are §16 Q58. He read the draft the same day ("sounds good"), which settles the two readings under "Killing it".
 
 ## Why this and not a duel
 *The user (Dec 13, 2026): "the small size of the screen, the large size of the behemoth. trying to add another one on the screen, or within range to engage, they both have to be going the same direction. there's no duel opportunity. Also, the behemoth is the behemoth for a reason."*
@@ -42,3 +42,16 @@ The **lead** is the distance from the Monolith's prow to the hull's stern. The H
 
 ## Not decided
 Where Pursuit appears (a Directive of its own, an ordinary node's mode, or both), every number, the name, and the points above marked *mine*: §16 Q58.
+
+## The first slice, as built (Dec 13, 2026)
+Built to find out whether one pursuer is fair on six hulls; every number is `PURSUIT` in `content/tuning.ts` and none is tuned. All of it is provisional and unseen by the user. What isn't in it: the batteries, the bays, slowing it with what the hull wrecks, sound, and any place on the map (a Pursuit is fought only by `mode=pursuit`).
+- **The clock is in seconds of the hull's entry cruise** (drive wear and load both counted), so it is the same on every hull: the pace is 1.3× that cruise, fixed for the battle; the lead opens 1.5 s behind, with the prow's teeth just inside the frame's foot, and a hull that only cruises is caught 5 s in; the ceiling is 8.5 s, reached in about 17 s of surging, and from it a cruising hull is caught in 28 s.
+- **Caught:** the prow holds at the machine's rear, carries it at no less than the Monolith's pace, and grinds 9 damage a second (a trailer first; then the rear armor, with 35% to the drive). The grind is not scaled to the hull: held against it, a Class II loses its rear armor in 10 s and is Immobilized in 26, a Lance in 5 and 21.5, a Dreadnought in 16 and 70.
+- **Immobilized while it lives:** no last stand; it rolls over the hull and the reactor goes up 3 to 4 s later. With the Monolith dead, the ordinary last stand.
+- **The post:** one, three quarters of the way along the route, garrisoned by the node's own nearest defenders; the mode's one target (bonus 100). Destroyed, the Monolith destroys itself at once, taking enemy units within 160 ahead of its prow and never the hull, and the alert clock is cut as in Decapitation. Passed, or rolled over: missed, and the extraction is an escape.
+- **Under it:** enemy units (no kill, no salvage), mines, the ground, fire, smoke, pools, and oil are gone. Water, bridges, ice, and explosives are left.
+- **The frame:** while the prow is in or near the frame, the frame gives the rear the room it gives any threat behind; with the Monolith far off it sits as in any battle.
+- **On screen:** only the prow, across the field at the frame's foot, drawn as one giant tank (the user's call the day it was built: "a large tread on the left most side and on the right most side"): a great tread down each edge of the field, and between them the hull's ram teeth, gun ports, red running lamps, and a deck with closed bay doors. The HUD has a **Lead** row above the alert clock (meters and a bar: green, amber under half the ceiling, red under a quarter, *CAUGHT* blinking) and the command post's state (ahead, standing, destroyed, missed). Banners name it at the opening, when it comes back into view, when it has the hull, and at the post's end. Its self-destruct is a blast along the whole prow, bigger than the reactor detonation (§11.3).
+- **The bot** (§12 "Playtest bots") keeps its lead by its style's margin and plows the post when it has nothing that could shoot it.
+- **What the bots got** (24 battles a hull, three styles, random and stock fits; FEATURES §9 "Title attract mode", *In a Pursuit*): five hulls extract 18 to 23 of 24 whatever the style or fit, the Lance (no gun that bears astern) among them; the Skimmer extracts 11 to 16. The stock Carrier and Skimmer destroy the post least (6 to 11 of 24). The Skimmer's trouble is mostly the bot's, in every mode: its planner seldom lets it surge.
+

@@ -2,7 +2,7 @@ import type { ConditionId } from '../content/conditions';
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
 import { SPAWNER } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
-import { baySites, mapArcs, type Integrity } from './behemoth';
+import { baySites, mapArcs, towedFootprint, type Integrity } from './behemoth';
 import { createCondition } from './conditions';
 import { launchDrones } from './drones';
 import { arrival } from './encounter';
@@ -10,6 +10,7 @@ import { destroyEnemy, spawnEnemy } from './enemies';
 import type { Enemy } from './entities';
 import { frameRight } from './frame';
 import { endLastStand } from './lastStand';
+import { destroyMonolith } from './monolith';
 import { entryPoint, openSpot } from './spawner';
 import { light, spawnProjectile } from './weapons';
 import type { World } from './world';
@@ -109,6 +110,20 @@ export function devExtract(w: World): void {
 /** Switches the battle's condition (SPEC §4.6) mid-battle; a new storm squalls soon. */
 export function devCondition(w: World, id: ConditionId | null): void {
   w.condition = createCondition(id, w.seed, w.time + STORM_SOON);
+}
+
+/**
+ * A Pursuit's Monolith (`sim/monolith.ts`) moved or killed: `up` brings its prow onto the machine
+ * (caught, from the next step), `back` puts it out at the lead's ceiling, `kill` makes it destroy
+ * itself as if its command post had fallen (the post, if it still stands, is left; the alert clock
+ * runs on). False where there's no live Monolith.
+ */
+export function devMonolith(w: World, order: 'up' | 'back' | 'kill'): boolean {
+  const m = w.monolith;
+  if (!m?.alive) return false;
+  if (order === 'kill') destroyMonolith(w);
+  else m.x = towedFootprint(w.behemoth).x0 - (order === 'up' ? 0 : m.ceiling);
+  return true;
 }
 
 /** How far from the hull's middle a dev missile salvo starts, and how far apart its missiles are. */

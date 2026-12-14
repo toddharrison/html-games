@@ -28,6 +28,32 @@ const EMP_FX = { sweep: 420, linger: 800, forks: 10, groundDepth: 2.2 };
  */
 const BFR_FX = { sweep: 520, feed: 3200, columnLife: 6500 };
 
+/**
+ * The Monolith's self-destruct (`monolithBlast`; SPEC §4.4): far bigger than anything else in the
+ * game, the reactor's detonation included (its flash 250 ms, its shake 900 ms at 14 px).
+ * - `flash`, `shakeMs`, `shakePx`: the camera's white flash and shake when the prow is in the frame;
+ *   `felt*` when it isn't (nothing to see, but the ground still jumps).
+ * - Rows of blasts across the whole prow, from its middle out to both edges: `across` in a row,
+ *   each row this far back from the prow line (world units, `rows`), `step` ms from one blast to
+ *   the next out from the middle, `rowGap` ms from one row to the next.
+ * - `reach`: the shockwave's radius (world units) from the prow's middle, past both edges of the widest field.
+ * - `feed`: ms the wall of black smoke over the wreck is fed.
+ */
+export const MONOLITH_BLAST = {
+  flash: 600,
+  shakeMs: 1800,
+  shakePx: 20,
+  feltFlash: 400,
+  feltShakeMs: 1300,
+  feltShakePx: 10,
+  across: 9,
+  rows: [6, 40, 85],
+  step: 70,
+  rowGap: 240,
+  reach: 320,
+  feed: 4200,
+};
+
 export class Effects implements StatusEmitter {
   private readonly fire: Emitter;
   private readonly smoke: Emitter;
@@ -378,6 +404,58 @@ export class Effects implements StatusEmitter {
         if (i % 2 === 0) this.flames.smoke(x + (Math.random() - 0.5) * spread, y + (Math.random() - 0.5) * spread, radius * 0.22, 255);
         if (i < feeds / 3) this.flames.spot(x + (Math.random() - 0.5) * radius * 0.3, y + (Math.random() - 0.5) * radius * 0.3, 6, 210);
         if (Math.random() < 0.4) this.embers.explode(2, cx, cy);
+      });
+    }
+  }
+
+  /**
+   * The Monolith destroying itself, its prow line at sim `x` across a field `width` wide
+   * (`MONOLITH_BLAST`): a white flash and a shockwave out past both edges of the field from its
+   * middle, rows of blasts rippling out along the prow and back into the hull, a shower of plate,
+   * then a wall of black smoke fed over the wreck for seconds. The camera's flash and shake are the
+   * scene's.
+   */
+  monolithBlast(x: number, width: number): void {
+    const { scene } = this;
+    const B = MONOLITH_BLAST;
+    const ADD = Phaser.BlendModes.ADD;
+    const [cx, cy] = [viewX(x, width / 2), viewY(x)];
+
+    const flash = scene.add.circle(cx, cy, B.reach, 0xffffff, 1).setDepth(9).setBlendMode(ADD).setScale(0.25);
+    scene.tweens.add({ targets: flash, scale: 1.1, alpha: 0, duration: 700, ease: 'quad.out', onComplete: () => flash.destroy() });
+    this.shockwave(cx, cy, B.reach);
+    scene.time.delayedCall(B.rowGap, () => this.shockwave(cx, cy, B.reach * 0.7));
+    this.debris.explode(80, cx, cy);
+    this.sparkBurst.explode(50, cx, cy);
+
+    // The rows of blasts, each rippling out from the middle to both edges. View to sim: x = -view y, y = view x.
+    const mid = (B.across - 1) / 2;
+    B.rows.forEach((back, r) => {
+      for (let i = 0; i < B.across; i++) {
+        scene.time.delayedCall(r * B.rowGap + Math.abs(i - mid) * B.step + Math.random() * 50, () => {
+          const sx = x - back - Math.random() * 12;
+          const sy = (i / (B.across - 1)) * width + (Math.random() - 0.5) * 16;
+          const [ex, ey] = [viewX(sx, sy), viewY(sx)];
+          this.flames.burst(sx, sy, (r === 0 ? 20 : 15) + Math.random() * 8, 0.7);
+          this.fire.explode(14, ex, ey);
+          this.debris.explode(14, ex, ey);
+          this.smoke.explode(6, ex, ey);
+          this.sparkBurst.explode(10, ex, ey);
+          this.ring(ex, ey, 26 + Math.random() * 14);
+        });
+      }
+    });
+
+    // The wall of smoke over the wreck, across the whole prow, with embers lifting out of it.
+    const feeds = Math.round(B.feed / 80);
+    for (let i = 0; i < feeds; i++) {
+      scene.time.delayedCall(300 + i * 80, () => {
+        for (let k = 0; k < 3; k++) {
+          const sx = x - Math.random() * 90;
+          const sy = Math.random() * width;
+          this.blackSmoke.explode(2, viewX(sx, sy), viewY(sx));
+        }
+        if (i < feeds / 2 && Math.random() < 0.6) this.embers.explode(3, cx + (Math.random() - 0.5) * width, cy + Math.random() * 40);
       });
     }
   }

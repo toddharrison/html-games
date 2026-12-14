@@ -7,7 +7,7 @@ Part of the design spec; the index is [SPEC.md](../SPEC.md).
 - **Power gauge:** capacitor level and reactor output.
 - **Speed gauge:** current and maximum ground speed (shows the tread damage effect).
 - **Weapon strip:** grouped by binding (LMB / RMB / Space / Auto), showing reload, ammo or power cost, and on/off state.
-- **Alert clock:** an indicator for the next reinforcement wave. In Chase and Pursuit, a distance meter to the target or the pursuer.
+- **Alert clock:** an indicator for the next reinforcement wave. In Chase and Pursuit, a distance meter to the target or the pursuer. *Pursuit, as built (Dec 13, 2026, provisional):* a **Lead** row above the alert clock, in meters with a bar (the lead as a share of its ceiling: green, amber under half, red under a quarter, *CAUGHT* blinking; *Monolith destroyed* at its end), and the command post's state in the objective row.
 - **Threat indicators:** edge arrows for off-screen enemies; telegraphed artillery zones drawn on the ground.
 - **Progress bar:** distance to the exit or objective.
 - **Text fits its box** (user request, Nov 2026; implemented): no text runs off the screen, out of its panel, or over other text, whatever the loadout, the numbers, or the names. A line too long for its place wraps; where there's no room to wrap it's said shorter or clipped with `..`; a list too long for its panel shows what fits and says how many more there are.

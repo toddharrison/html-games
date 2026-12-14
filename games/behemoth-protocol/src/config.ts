@@ -186,7 +186,7 @@ export function trainFromUrl(p: URLSearchParams = params): TrainCarId[] | undefi
   return cars.length > 0 ? cars : undefined;
 }
 
-/** Playtest shortcut: every battle in this mode (`?mode=breach`, `chase`, `intercept`, `gauntlet`, `assault`). */
+/** Playtest shortcut: every battle in this mode (`?mode=breach`, `chase`, `intercept`, `gauntlet`, `pursuit`, `assault`). */
 export function modeFromUrl(p: URLSearchParams = params): BattleModeId | undefined {
   const m = p.get('mode');
   return m && m in MODES ? (m as BattleModeId) : undefined;
@@ -340,6 +340,18 @@ export function threatFromUrl(p: URLSearchParams = params): number | undefined {
 export function paceFromUrl(p: URLSearchParams = params): number | undefined {
   const n = numberFromUrl('pace', p);
   return n !== undefined && n > 0 ? n : undefined;
+}
+
+/**
+ * Playtest shortcut: a Pursuit's Monolith (`?mode=pursuit&lead=12&monolith=1.5`): `lead`, how far
+ * behind the machine its prow starts, in the HUD's meters (0: caught at once); `monolith`, its pace
+ * as a share of the cruise the hull enters with. Undefined when neither is given (`PURSUIT`'s own).
+ */
+export function monolithFromUrl(p: URLSearchParams = params): { lead?: number; pace?: number } | undefined {
+  const lead = numberFromUrl('lead', p);
+  const pace = numberFromUrl('monolith', p);
+  if (lead === undefined && pace === undefined) return undefined;
+  return { ...(lead !== undefined ? { lead: lead * 10 } : {}), ...(pace !== undefined ? { pace } : {}) };
 }
 
 /** Playtest shortcut: salvage the run starts with (`?salvage=500`). */

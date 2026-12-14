@@ -25,6 +25,9 @@ import type { WeaponId } from '../../src/content/weapons';
 
 const OPTS = { seed: 2, frameWidth: 324, fieldRows: 36 };
 
+/** The modes the title's preview walks through: every one but Pursuit, which isn't shown there yet. */
+const PREVIEW_MODES = MODE_IDS.filter((m) => m !== 'pursuit');
+
 const TS = TERRAIN_GEN.tileSize;
 
 const w0 = () => createWorld(OPTS);
@@ -295,9 +298,9 @@ describe('autopilot', () => {
 
 describe('attract-mode clips', () => {
   it('walks through every biome in turn and every mode, each a 10 s clip', () => {
-    const clips = Array.from({ length: BIOME_IDS.length * MODE_IDS.length }, (_, i) => demoClip(i, 1000 + i));
+    const clips = Array.from({ length: BIOME_IDS.length * PREVIEW_MODES.length }, (_, i) => demoClip(i, 1000 + i));
     expect(clips.slice(0, BIOME_IDS.length).map((c) => c.biome)).toEqual(BIOME_IDS);
-    for (const b of BIOME_IDS) expect(new Set(clips.filter((c) => c.biome === b).map((c) => c.mode)).size).toBe(MODE_IDS.length);
+    for (const b of BIOME_IDS) expect(new Set(clips.filter((c) => c.biome === b).map((c) => c.mode))).toEqual(new Set(PREVIEW_MODES));
     for (const c of clips) expect(c.length).toBe(DEMO.length);
     expect(clips.find((c) => c.mode === 'breach')!.battleLength).toBeDefined();
     // Every so often a clip at night or in a storm (a thunderstorm where the biome has them), both turning up.
@@ -372,7 +375,7 @@ describe('every hull in the attract mode (Dec 9)', () => {
         const mine = clips.slice(0, upTo).filter((c) => c.loadout.chassis === h);
         return (
           BIOME_IDS.every((b) => mine.some((c) => c.biome === b)) &&
-          MODE_IDS.every((m) => mine.some((c) => c.mode === m)) &&
+          PREVIEW_MODES.every((m) => mine.some((c) => c.mode === m)) &&
           mine.some((c) => c.condition === 'night') &&
           mine.some((c) => c.condition === 'storm' || c.condition === 'thunderstorm')
         );
@@ -468,7 +471,7 @@ describe('every hull in the attract mode (Dec 9)', () => {
     const where = most(BIOME_IDS.flatMap((b) => [null, ...APPROACH_IDS].map((a) => [b, a] as const)), ([b, a]) => place(b, a));
     const weathers = [null, 'night', 'storm', 'thunderstorm'] as const;
     const modeLine = (m: DemoClip['mode'], c: DemoClip['condition']) => demoCaption({ ...base, biome: where[0], approach: where[1], mode: m, condition: c }).split('\n')[2]!;
-    const [mode, condition] = most(MODE_IDS.flatMap((m) => weathers.map((c) => [m, c] as const)), ([m, c]) => modeLine(m, c));
+    const [mode, condition] = most(PREVIEW_MODES.flatMap((m) => weathers.map((c) => [m, c] as const)), ([m, c]) => modeLine(m, c));
     let tallest = 0;
     for (const hull of HULLS) {
       for (let i = 0; i < 12; i++) {

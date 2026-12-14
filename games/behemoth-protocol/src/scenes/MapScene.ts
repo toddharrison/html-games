@@ -458,7 +458,10 @@ export class MapScene extends Phaser.Scene {
       para(`${r.kills} kills, +${r.salvage + r.bonus} salvage`, PAL.hudDim);
       const o = r.objective;
       const names = o && MODES[o.mode].target;
-      if (o && names) {
+      if (o && MODES[o.mode].monolith) {
+        // A Pursuit's one target: the Monolith's command post, destroyed, or missed and the battle an escape.
+        para(o.destroyed > 0 ? `${MODES[o.mode].name}: command post destroyed +${o.salvage ?? 0}` : `${MODES[o.mode].name}: escaped, command post missed`, o.destroyed > 0 ? PAL.glow : PAL.amber);
+      } else if (o && names) {
         const paid = o.salvage !== undefined ? ` +${o.salvage}` : '';
         para(`${MODES[o.mode].name}: ${o.destroyed}/${o.total} ${names[1]} ${objectivePercent(o)}%${paid}`, o.destroyed === o.total ? PAL.glow : PAL.amber);
       }

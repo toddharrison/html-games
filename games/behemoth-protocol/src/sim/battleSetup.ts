@@ -26,6 +26,8 @@ export interface BattleOverrides {
   strength?: Strength;
   /** An Intercept's train, front to back. */
   train?: readonly TrainCarId[];
+  /** A Pursuit's Monolith: its starting lead (world units) and its pace as a share of the hull's cruise. */
+  monolith?: { lead?: number; pace?: number };
   /** `null`: a clear battle. */
   condition?: ConditionId | null;
   /** Unit kinds ever met (`save/discoveries.ts`); missing, no discovery is called. */
@@ -50,7 +52,7 @@ export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows:
     ...(over.threat !== undefined ? { threat: over.threat } : {}),
     battleLength: over.battleLength ?? battleLength(run),
     alertPace: over.alertPace ?? battleAlertPace(run),
-    objective: { ...battleObjective(run, over.mode, over.doctrine), ...(over.strength ? { strength: over.strength } : {}), ...(over.train ? { train: over.train } : {}) },
+    objective: { ...battleObjective(run, over.mode, over.doctrine), ...(over.strength ? { strength: over.strength } : {}), ...(over.train ? { train: over.train } : {}), ...(over.monolith ? { monolith: over.monolith } : {}) },
     condition: battleCondition(run, over.condition),
     sighted: run.sighted,
     ...(over.discovered ? { discovered: over.discovered } : {}),

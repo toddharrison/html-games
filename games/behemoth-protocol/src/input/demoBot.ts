@@ -7,6 +7,7 @@ import type { Enemy } from '../sim/entities';
 import { frameRight } from '../sim/frame';
 import { angleDiff } from '../sim/math';
 import { roundRange } from '../sim/projectiles';
+import { pursuitLead } from '../sim/monolith';
 import { legged } from '../sim/strider';
 import { aimsByHull } from '../sim/weapons';
 import type { World } from '../sim/world';
@@ -38,6 +39,11 @@ import { DRIVE, planLine, steerPlan, type DriveFacts, type LineFight } from './b
  *   the cursor stays on the rest.
  * - A hull whose drones are its main weapon (hunters, and no L gun: the Carrier) keeps its target
  *   inside their reach and outside point-blank.
+ * - In a Pursuit (SPEC §4.4) it keeps its lead, read off the HUD in seconds of its own rated cruise:
+ *   under its style's `lead.surge` it surges for it over what it would only pay for (holding cruise
+ *   into that, braking only for what it can't crush), and under `lead.press` it surges whatever is
+ *   ahead. The command post is the mode's target like any other; with nothing aboard that could
+ *   shoot it, it steers onto the post to plow it.
  */
 
 export const BOT = {
@@ -70,6 +76,12 @@ export const BOT = {
    */
   aimCone: Math.PI / 3,
   aimPull: 0.08,
+  /**
+   * A Pursuit's command post it can't shoot: each unit a line runs off the post's costs this, so the
+   * hull comes onto the post's line from any way off it (at `aimPull` it wouldn't move over for one
+   * under about 80 units off, and a post off its line by more than its half-width is missed).
+   */
+  plowPull: 0.3,
   /** Turned onto a target, the cursor leaves it for what other guns bear on until a gun that bears on it is this close (s) to ready (time to lay back onto it). */
   relay: 0.5,
   /**
@@ -102,8 +114,10 @@ export function botCommand(w: World, style: BotStyleId): PlayerCommand {
   const fight = BOT_STYLES[style].fight;
   const { target, onto } = pickTarget(w, seen, fight);
   const aiming = onto !== null;
+  // A Pursuit's command post with no gun aboard that could shoot it: it steers onto the post to plow it.
+  const plow = w.monolith && !b.hardpoints.some(shoots) ? seen.find((e) => e.objective && e.x > b.x) : undefined;
 
-  const plan = planLine(w, style, lineFight(b, seen, target, onto, fight));
+  const plan = planLine(w, style, lineFight(b, seen, target, onto ?? plow ?? null, onto ? BOT.aimPull : BOT.plowPull, fight));
   const steer = steerPlan(w, plan);
 
   // A convoy still ahead: run it down. Fortress guns ahead and in sight: slow down and shoot.
@@ -113,7 +127,14 @@ export function botCommand(w: World, style: BotStyleId): PlayerCommand {
   // Something on its line ahead that it can't crush, or anything it pays for close ahead: no surging into
   // it, whatever it's after (what it meets costs it more the faster it goes).
   const walled = plan.worst >= DRIVE.cantCrush || plan.hard > 0;
-  if (plan.hard >= drive.brakeAt) throttle = -1;
+  // A Pursuit's lead, as the HUD shows it, in seconds of the hull's rated cruise (Infinity with no Monolith coming).
+  const lead = pursuitLead(w);
+  const leadFor = lead === null ? Infinity : lead / b.chassis.speed.cruise;
+  // The prow close or on it: speed is the only way out, whatever it costs ahead.
+  if (leadFor < drive.lead.press) throttle = 1;
+  // The lead short: surge for it, holding cruise into what it pays for and braking only for what it can't crush.
+  else if (leadFor < drive.lead.surge) throttle = plan.hard >= DRIVE.cantCrush ? -1 : walled ? 0 : 1;
+  else if (plan.hard >= drive.brakeAt) throttle = -1;
   // An armored train outruns a cruise: surge the whole way up it, easing off only once level with the lead engine.
   else if ((w.objective.mode === 'chase' || w.objective.mode === 'intercept') && objectivesAhead.length > 0) throttle = walled ? 0 : 1;
   else if (w.objective.mode === 'breach' && objectivesAhead.some((e) => e.x < top)) throttle = -1;
@@ -260,6 +281,11 @@ function armed(h: HardpointState): h is HardpointState & { weapon: WeaponDef } {
   return !!h.weapon && h.integrity.hp > 0 && h.ammo !== 0 && h.slot.position !== 'trailer';
 }
 
+/** A gun aboard that could hit a unit, on a trigger or on Auto (point defense and a pulse can't). */
+function shoots(h: HardpointState): boolean {
+  return armed(h) && h.weapon.projectile.kind !== 'intercept' && h.weapon.projectile.kind !== 'pulse';
+}
+
 /** A working gun the cursor fires (a trigger, not Auto). */
 function onTrigger(b: BehemothState, h: HardpointState): h is HardpointState & { weapon: WeaponDef } {
   return armed(h) && firingBinding(b, h) !== 'auto';
@@ -345,12 +371,12 @@ function sideWeights(b: BehemothState): Record<ArmorArc, number> {
 
 /**
  * What the fighting adds to each line's cost (`input/bot/drive.ts` `planLine`): for a target it turns
- * onto, the pull onto its line; for a hull fighting with drones, its target held between point-blank
- * and their reach; for every armed unit in sight, the fire it would take driving that line, as the
- * style weighs it (`exposure`); for every unit it would run down, what that costs the hull, less the
- * style's `ram` for one it can crush.
+ * onto (or a post it means to plow), the pull onto its line, `pull` a unit off it; for a hull
+ * fighting with drones, its target held between point-blank and their reach; for every armed unit in
+ * sight, the fire it would take driving that line, as the style weighs it (`exposure`); for every
+ * unit it would run down, what that costs the hull, less the style's `ram` for one it can crush.
  */
-function lineFight(b: BehemothState, seen: Enemy[], target: Enemy | null, onto: Enemy | null, fight: BotFighting): LineFight {
+function lineFight(b: BehemothState, seen: Enemy[], target: Enemy | null, onto: Enemy | null, pull: number, fight: BotFighting): LineFight {
   // What it turns its guns onto it faces, and shoots before it gets there: neither its fire nor its bulk is a reason to keep off that line.
   const others = onto ? seen.filter((e) => e !== onto) : seen;
   const guns = fight.fire > 0 || fight.reach > 0 ? others.filter((e) => e.def.threat > 0 && unitReach(e) > 0) : [];
@@ -360,7 +386,7 @@ function lineFight(b: BehemothState, seen: Enemy[], target: Enemy | null, onto: 
     follows: onto !== null,
     cost: (y, f) => {
       let c = 0;
-      if (onto) c += BOT.aimPull * Math.abs(y - onto.y);
+      if (onto) c += pull * Math.abs(y - onto.y);
       if (drones > 0 && target) {
         const d = Math.abs(y - target.y);
         c += BOT.dronePull * (Math.max(0, d - drones * BOT.droneIn) + Math.max(0, drones * BOT.pointBlank - d));

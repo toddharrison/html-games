@@ -9,6 +9,7 @@ import { frameRight, type FrameState } from '../sim/frame';
  * on the battlefield edge the enemy is beyond, level with it and pointing toward it: the top or
  * bottom edge for units ahead or behind, the left or right edge for units coming in across the
  * field's sides (last stand). Arrows get bolder as the enemy gets closer. Hidden units get none.
+ * A target known before it stands (a Pursuit's command post, `post`) is marked as one that does.
  */
 export class ThreatIndicators {
   private readonly pool: Phaser.GameObjects.Image[] = [];
@@ -21,13 +22,14 @@ export class ThreatIndicators {
     private readonly layout: BattleLayout,
   ) {}
 
-  update(enemies: readonly Enemy[], frame: FrameState, time: number): void {
+  update(enemies: readonly Enemy[], frame: FrameState, time: number, post: { x: number; y: number } | null = null): void {
     const { fieldX, fieldW, height } = this.layout;
     const ahead = frameRight(frame);
     let n = 0;
-    for (const e of enemies) {
-      // Concealed units give no warning (SPEC §4.5).
-      if (!e.alive || e.hidden) continue;
+    // Concealed units give no warning (SPEC §4.5).
+    const marks: Pick<Enemy, 'x' | 'y' | 'objective' | 'id'>[] = enemies.filter((e) => e.alive && !e.hidden);
+    if (post) marks.push({ x: post.x, y: post.y, objective: true, id: 0 });
+    for (const e of marks) {
       const fwd = e.x > ahead ? e.x - ahead : 0;
       const behind = e.x < frame.left ? frame.left - e.x : 0;
       const leftOf = e.y < 0 ? -e.y : 0;

@@ -36,6 +36,8 @@ import { hex, PAL } from './palette';
 import { damageLevel } from './statusFx';
 import { usingPad } from '../input/gamepad';
 import { objectivePercent } from '../sim/objective';
+import { pursuitLead } from '../sim/monolith';
+import { LEAD_COLOR, leadReadout, postReadout } from './monolithView';
 import { TRAIN_STRIP_SHOWN, TrainStrip } from './trainStrip';
 import { firstFit, LINE_H } from './textLayout';
 import { updateRow, updateText, uiRow, uiText, type TextRow, type TextStyle } from './uiText';
@@ -70,6 +72,9 @@ const FOOT_GAP = 7;
 const STATUS_GAP = 4;
 
 const FLASH_TIME = 0.15;
+
+/** The room a Pursuit's lead row and its bar take in the left panel, above the alert clock. */
+const LEAD_ROW = 9;
 
 const BINDING_ORDER: Binding[] = ['lmb', 'rmb', 'space', 'auto'];
 const TRIGGER_KEY: Record<Exclude<Binding, 'auto'>, string> = { lmb: 'LMB', rmb: 'RMB', space: 'SPC' };
@@ -132,6 +137,11 @@ export class Hud {
   private readonly objective: TextRow;
   /** A sector's objective battle (SPEC §3): the Directive's ask, above the mode's objective. */
   private readonly directive: TextRow;
+  /**
+   * A Pursuit's lead (SPEC §4.4, §10's distance meter), with its bar, just above the alert clock;
+   * the mode's objective row above it then tracks the command post. Null in any other mode.
+   */
+  private readonly lead: TextRow | null;
   private readonly center: Phaser.GameObjects.BitmapText;
   private readonly centerBg: Phaser.GameObjects.Rectangle;
   private readonly debug: Phaser.GameObjects.BitmapText;
@@ -227,7 +237,8 @@ export class Hud {
     padHints.push('START pause BACK mute');
     // The strip's rows can close up to `ROW_MIN` apart. A loadout too big even for that (a small
     // screen) takes the hints' room: the weapons' states matter more than the reminder of the keys.
-    const stripEnd = (hintsTop: number) => hintsTop - 22 - 23 - 3;
+    // A Pursuit's lead takes a row (and its bar) above the alert clock.
+    const stripEnd = (hintsTop: number) => hintsTop - 22 - 23 - 3 - (run.pursuit ? LEAD_ROW : 0);
     const withHints = height - 5 - hints.length * LINE_H;
     this.hintsShown = stripEnd(withHints) - STRIP_Y >= groupsByBinding.length * ROW_MIN;
     const hintsY = this.hintsShown ? withHints : height + 8;
@@ -235,8 +246,9 @@ export class Hud {
     this.padHints = text(this.lx, hintsY, padHints.join('\n'), PAL.hudDim).setVisible(false);
     this.alertY = hintsY - 22;
     this.alert = row(this.alertY, 'Alert');
-    this.objective = row(this.alertY - 14, '');
-    this.directive = row(this.alertY - 23, '');
+    this.lead = run.pursuit ? row(this.alertY - 14, 'Lead') : null;
+    this.objective = row(this.alertY - 14 - (run.pursuit ? LEAD_ROW : 0), '');
+    this.directive = row(this.objective.label.y - 9, '');
     for (const r of [this.objective, this.directive]) {
       r.label.setVisible(false);
       r.value.setVisible(false);
@@ -363,7 +375,11 @@ export class Hud {
     const showObjective = o.total > 0 && !!names && !b.destroyed;
     this.objective.label.setVisible(showObjective);
     this.objective.value.setVisible(showObjective);
-    if (showObjective) {
+    if (showObjective && w.monolith && o.command) {
+      // A Pursuit's one target: the command post, by its state, as a Decapitation post's row says it.
+      const r = postReadout(o.command.state, this.objective.chars);
+      updateRow(this.objective, r.label, r.value).value.setTint(hex(r.color));
+    } else if (showObjective) {
       const open = o.total - o.destroyed - o.lost;
       const mode = MODES[o.mode].name;
       const lost = o.lost > 0 ? ` -${o.lost}` : '';
@@ -374,6 +390,7 @@ export class Hud {
     }
 
     this.updateDirective(w);
+    this.updateLead(w, bar);
 
     if (TRAIN_STRIP_SHOWN && w.train && !this.strip) this.strip = new TrainStrip(this.scene, this.layout, w.train, w.terrain.lineSide);
     this.strip?.update(w, w.time);
@@ -392,6 +409,23 @@ export class Hud {
     }
   }
 
+  /**
+   * A Pursuit's lead: in meters, green, then amber, then red as it shrinks against its ceiling, its
+   * bar the share of the ceiling it has; CAUGHT blinking while the prow is on the machine. Once the
+   * Monolith has destroyed itself the row says so instead, with no bar.
+   */
+  private updateLead(w: World, bar: (y: number, frac: number, color: number) => void): void {
+    const m = w.monolith;
+    if (!this.lead || !m) return;
+    const show = !w.behemoth.destroyed;
+    const r = leadReadout(pursuitLead(w), m.ceiling, m.caught);
+    const color = hex(LEAD_COLOR[r.level]);
+    updateRow(this.lead, r.label, r.value).value.setTint(color);
+    this.lead.label.setVisible(show);
+    this.lead.value.setVisible(show && (r.level !== 'caught' || Math.floor(w.time * 4) % 2 === 0));
+    if (show && r.level !== 'destroyed') bar(this.lead.label.y + 8, r.fill, color);
+  }
+
   /** The Directive's ask in a sector's objective battle (SPEC §3): the command post, haulers stopped, or par. */
   private updateDirective(w: World): void {
     const d = this.run.directive;
@@ -401,7 +435,7 @@ export class Hud {
     if (!d || !show) return;
     const o = w.objective;
     // Above the mode's target count, or in its place when there's none (Breakthrough).
-    const y = this.objective.label.visible ? this.alertY - 23 : this.alertY - 14;
+    const y = this.objective.label.visible ? this.objective.label.y - 9 : this.alertY - 14;
     this.directive.label.setY(y);
     this.directive.value.setY(y);
     let label: string;
@@ -577,4 +611,6 @@ export interface HudRun {
   directive?: { goal: DirectiveGoal; par: number | null; need: number | null };
   /** The battle's condition as named for its biome (SPEC §4.6: Night, Sandstorm, …); absent when clear. */
   condition?: string;
+  /** A Pursuit (SPEC §4.4): the left panel gives a row to the lead. */
+  pursuit?: boolean;
 }

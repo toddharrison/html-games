@@ -22,7 +22,8 @@ import { MissionBuilder } from './builder';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devBfr, devDrones, devExtract, devKillAll, devMissileSalvo, devRearm, devRepair, devSpawn, devWave, setInvulnerable, type DevSide } from '../sim/dev';
+import { devBfr, devDrones, devExtract, devKillAll, devMissileSalvo, devMonolith, devRearm, devRepair, devSpawn, devWave, setInvulnerable, type DevSide } from '../sim/dev';
+import { pursuitLead } from '../sim/monolith';
 import { bankSalvage } from '../sim/salvage';
 import type { World } from '../sim/world';
 import type { BattleDev, TopDownBattleScene } from '../scenes/TopDownBattleScene';
@@ -219,8 +220,17 @@ export class DevConsole {
       `${scenes}  ${this.fps} fps  t ${w.time.toFixed(2)}s  ×${dev.timeScale}${dev.paused ? '  PAUSED' : ''}\n` +
       `seed ${w.seed}  ${w.terrain.recipe.biome}${w.terrain.recipe.approach ? '/' + w.terrain.recipe.approach : ''}  ${lookFor(w.terrain.recipe.biome, w.terrain.seed, lookFromUrl()).id}  ${w.objective.mode}  ${w.condition?.id ?? 'clear'}\n` +
       `${Math.round((b.x - 70) / 10)} m of ${Math.round((w.exitX - 70) / 10)}  ${Math.round(b.vx)} u/s  enemies ${live}  threat ${w.threat}\n` +
-      `alert wave ${a.wave}, next ${a.cut ? 'cut' : a.next.toFixed(1) + 's'}  kills ${w.stats.kills}  salvage ${w.stats.salvage}`;
+      `alert wave ${a.wave}, next ${a.cut ? 'cut' : a.next.toFixed(1) + 's'}  kills ${w.stats.kills}  salvage ${w.stats.salvage}` +
+      this.monolithLine(w);
     for (const s of this.syncs) s();
+  }
+
+  /** A Pursuit's Monolith for the status readout: its lead, pace, and whether it's on the machine. */
+  private monolithLine(w: World): string {
+    const m = w.monolith;
+    if (!m) return '';
+    const lead = pursuitLead(w);
+    return `\nmonolith ${lead === null ? 'destroyed' : `lead ${Math.round(lead / 10)} m of ${Math.round(m.ceiling / 10)}  ${m.pace.toFixed(1)} u/s${m.caught ? '  CAUGHT' : ''}`}  post ${w.objective.command?.state ?? 'none'}`;
   }
 
   // ── Panel ───────────────────────────────────────────────────────────────────────────────────
@@ -410,6 +420,7 @@ export class DevConsole {
     const threat = num(0, 1, 0);
     const pace = num(1, 0.25, 0);
     const result = h('span', { class: 'hint' });
+    const monolith = (order: 'up' | 'back' | 'kill', done: string) => this.act((_, w) => void (result.textContent = devMonolith(w, order) ? done : 'no live Monolith (mode Pursuit)'));
     threat.addEventListener('change', this.act((_, w) => void (Number.isFinite(Number(threat.value)) && (w.threat = Number(threat.value)))));
     pace.addEventListener('change', this.act((_, w) => void (Number(pace.value) > 0 && (w.encounter.alert.pace = Number(pace.value)))));
     this.syncs.push(() => {
@@ -446,6 +457,12 @@ export class DevConsole {
         ),
         row(freeze.el, stop.el),
         row('Threat', threat, 'Alert pace', pace),
+        row(
+          'Monolith',
+          button('Bring up', monolith('up', 'prow on the machine'), "A Pursuit's Monolith: its prow onto the machine's rear (caught)"),
+          button('Push back', monolith('back', "out at the lead's ceiling"), "Out to the lead's ceiling"),
+          button('Kill', monolith('kill', 'it destroys itself'), 'It destroys itself, as if its command post had fallen'),
+        ),
       ),
     );
   }

@@ -16,7 +16,7 @@ import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
 import { BOT_STYLE_IDS, BOT_STYLES } from '../../src/content/botStyles';
-import { attractFromUrl, botFromUrl, musicFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl } from '../../src/config';
+import { attractFromUrl, botFromUrl, modeFromUrl, monolithFromUrl, musicFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl } from '../../src/config';
 import { PARAM_DEFS, PRACTICE_KEYS, paramDef } from '../../src/params';
 import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, wearPartsFor, writeLoadout } from '../../src/dev/scenario';
 import { applyWear, practiceBehemoth, practiceRun } from '../../src/sim/practice';
@@ -228,5 +228,21 @@ describe('the new params', () => {
     expect(threatFromUrl(new URLSearchParams({ threat: '12.5' }))).toBe(12.5);
     expect(threatFromUrl(new URLSearchParams({ threat: '' }))).toBeUndefined();
     expect(devSwitchesFromUrl(new URLSearchParams('god&speed=0.5'))).toEqual({ god: true, freeze: false, nospawns: false, debug: false, speed: 0.5 });
+  });
+
+  it("a Pursuit and its Monolith: the mode, the starting lead in the HUD's meters, the pace share", () => {
+    expect(modeFromUrl(new URLSearchParams('mode=pursuit'))).toBe('pursuit');
+    expect(options('mode')).toContain('pursuit');
+    expect(monolithFromUrl(new URLSearchParams('mode=pursuit'))).toBeUndefined();
+    expect(monolithFromUrl(new URLSearchParams('lead=12&monolith=1.5'))).toEqual({ lead: 120, pace: 1.5 });
+    // 0 is a lead too: caught at once.
+    expect(monolithFromUrl(new URLSearchParams('lead=0'))).toEqual({ lead: 0 });
+    expect(monolithFromUrl(new URLSearchParams('monolith=1.1'))).toEqual({ pace: 1.1 });
+    expect(monolithFromUrl(new URLSearchParams('lead=&monolith=fast'))).toBeUndefined();
+    // Plain values, so the builder draws them itself; alone they do nothing, so they don't make a practice run.
+    for (const k of ['lead', 'monolith']) {
+      expect(paramDef(k)?.input.kind).toBe('number');
+      expect(PRACTICE_KEYS).not.toContain(k);
+    }
   });
 });

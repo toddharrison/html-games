@@ -69,6 +69,17 @@ export const PAL = {
   enemyHi: '#d4694c',
   enemyDark: '#7a2e22',
   enemyTread: '#2a1d1a',
+  // The Monolith (SPEC §4.4): the enemy's rust gone dark and heavy, darker than anything else they
+  // field; red running lamps, never the Behemoth's cyan
+  monoDeep: '#140b08',
+  monoDark: '#22140f',
+  mono: '#33201a',
+  monoMid: '#452a21',
+  monoHi: '#5e3a2c',
+  monoLip: '#7a4c38',
+  lamp: '#ff4a2a',
+  lampHot: '#ffc9a0',
+  lampOff: '#4a1a12',
   // Common terrain features
   concrete: '#8e8b84',
   concreteHi: '#b0ada5',

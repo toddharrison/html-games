@@ -8,11 +8,13 @@ import type { EnemyId } from './enemies';
  * stops the run, it just pays less. M3: Assault, Breach, Chase. Intercept (M4) sets an armored train
  * running the length of the field: its engines are the targets. Gauntlet (M4) has the same double
  * line and no armored train: short attack trains come up it from behind, one after another, and
- * their engines are the targets. Pursuit and Duel wait for enemy Behemoths (M4).
+ * their engines are the targets. Pursuit (M4, a first slice) sets the Monolith coming on behind
+ * (`sim/monolith.ts`) and a command post late on the route that kills it: the post is the target. No
+ * map node draws it yet (`weight` 0): it's fought from `?mode=pursuit` and the mission builder.
  */
 
-export type BattleModeId = 'assault' | 'breach' | 'chase' | 'intercept' | 'gauntlet';
-export const MODE_IDS: readonly BattleModeId[] = ['assault', 'breach', 'chase', 'intercept', 'gauntlet'];
+export type BattleModeId = 'assault' | 'breach' | 'chase' | 'intercept' | 'gauntlet' | 'pursuit';
+export const MODE_IDS: readonly BattleModeId[] = ['assault', 'breach', 'chase', 'intercept', 'gauntlet', 'pursuit'];
 
 /** Targets per node strength (normal, strong, objective). */
 export type ByStrength = { normal: number; strong: number; objective: number };
@@ -34,6 +36,12 @@ export interface ModeDef {
   perSector?: number;
   /** What a target is called on the HUD and in the banners (singular, plural). */
   target?: [string, string];
+  /**
+   * Pursuit: the Monolith comes on behind the hull for the whole battle (`sim/monolith.ts`), and a
+   * command post stands late on the route, the mode's one target: destroy it and the Monolith
+   * destroys itself. Every number is `PURSUIT` in tuning.ts.
+   */
+  monolith?: boolean;
   /** Breach: the fortified line holding the objective (SPEC §4.4: walls, bunkers, emplacements). */
   fortress?: {
     /** Where its wall stands, as a share of the way from the start to the extraction line (range). */
@@ -248,5 +256,17 @@ export const MODES: Record<BattleModeId, ModeDef> = {
       waves: { hovercraft: 1 },
       raids: { first: 6, every: [13, 19], tracks: [0, 1], count: { normal: 7, strong: 9, objective: 11 }, caboose: 0.4 },
     },
+  },
+  pursuit: {
+    id: 'pursuit',
+    name: 'Pursuit',
+    goal: 'Outrun the Monolith: destroy its command post',
+    // Never drawn for a map node: a first slice, fought from `?mode=pursuit` and the mission builder.
+    weight: 0,
+    bonus: 100,
+    // The rest of the battle is an Assault's: the node's defenders and the alert clock as they come.
+    posts: 1,
+    target: ['command post', 'command posts'],
+    monolith: true,
   },
 };

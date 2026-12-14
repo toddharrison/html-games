@@ -24,4 +24,4 @@ The Behemoth is **composed of independent component sprites**: hull, each tread 
 | Treads | Animation speed matches ground speed. They leave track marks and kick up dust; damaged treads judder. |
 | Reactor / power | A reactor glow that pulses with capacitor level and flickers when it's empty or damaged |
 | Big events | Screen shake on main-gun fire and heavy hits; a brief hit-stop when a big unit is destroyed |
-| Reactor critical / detonation | Hull cracks glowing white, venting plasma, alarms. Then slow motion, a white flash, a shockwave ring, a chunky fireball, debris, and chained cook-offs (§5.1). This should be the single most spectacular effect in the game. |
+| Reactor critical / detonation | Hull cracks glowing white, venting plasma, alarms. Then slow motion, a white flash, a shockwave ring, a chunky fireball, debris, and chained cook-offs (§5.1). This should be the single most spectacular effect in the game. *(As built, Dec 13, 2026, the Monolith's self-destruct is bigger: §4.4 Pursuit, §16 Q58.)* |

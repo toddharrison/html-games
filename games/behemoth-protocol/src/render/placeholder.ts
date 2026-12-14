@@ -6,6 +6,7 @@ import { canvasTexture, type Painter } from './painter';
 import { PAL } from './palette';
 import { ARMOR_STAGES } from './statusFx';
 import { makeMapIcons } from './mapArt';
+import { makeMonolith } from './monolithArt';
 
 export { CLUMP, TILE } from './tileArt';
 
@@ -92,6 +93,7 @@ export function generatePlaceholderArt(scene: Phaser.Scene): void {
   makeWeaponsTeam(scene);
   makeSkiTroops(scene);
   makeObjectiveUnits(scene);
+  makeMonolith(scene);
   makeFx(scene);
 }
 

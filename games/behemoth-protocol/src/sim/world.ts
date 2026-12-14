@@ -1,7 +1,7 @@
 import { DOCTRINES } from '../content/doctrines';
 import { MODES } from '../content/modes';
 import type { EnemyId } from '../content/enemies';
-import { CAMERA, ENCOUNTER, RUN, SPAWNER, TERRAIN_GEN, TRAIN } from '../content/tuning';
+import { CAMERA, ENCOUNTER, PURSUIT, RUN, SPAWNER, TERRAIN_GEN, TRAIN } from '../content/tuning';
 import {
   hitched,
   mobile,
@@ -21,6 +21,7 @@ import { createEncounter, homeMix, stepEncounter, type EncounterState } from './
 import { stepReactor } from './detonation';
 import { stepEnemies } from './enemies';
 import { stepLastStand, type LastStandState } from './lastStand';
+import { createMonolith, stepMonolith, type MonolithState } from './monolith';
 import { createObjective, planFortress, startObjective, stepObjective, type ObjectiveSpec, type ObjectiveState } from './objective';
 import type { Barrage, Drone, Enemy, Mine, OilSpill, Pool, Projectile, TileFire } from './entities';
 import type { RoundSpec } from '../content/weapons';
@@ -140,6 +141,8 @@ export interface World {
   objective: ObjectiveState;
   /** An Intercept's armored train (SPEC §7.3); null in every other mode. */
   train: TrainState | null;
+  /** A Pursuit's Monolith, coming on behind the hull (SPEC §4.4, `sim/monolith.ts`); null in every other mode. */
+  monolith: MonolithState | null;
   /** World x of the extraction line: the Behemoth's center crossing it wins the battle (SPEC §4.4). */
   exitX: number;
   /** Sim time the Behemoth reached the extraction line; null until then. */
@@ -166,7 +169,7 @@ export interface World {
 }
 
 export interface DevFlags {
-  /** Enemies hold still and hold fire: `stepEnemies` is skipped. */
+  /** Enemies hold still and hold fire: `stepEnemies` is skipped. A Pursuit's Monolith holds still too. */
   frozen: boolean;
 }
 
@@ -252,6 +255,7 @@ export function createWorld(opts: WorldOptions): World {
     ),
     objective: createObjective(spec, terrain, behemoth),
     train: null,
+    monolith: null,
     exitX,
     extractedAt: null,
     lastStand: null,
@@ -263,9 +267,27 @@ export function createWorld(opts: WorldOptions): World {
     salvageCarry: 0,
     dev: { frozen: false },
   };
+  // Before the ground is laid: a Pursuit's frame opens further back, on the prow.
+  if (mode.monolith) openOnMonolith(world, (world.monolith = createMonolith(world, spec?.monolith)));
   ensureTerrain(world);
   if (spec) startObjective(world, spec.strength, spec.train, spec.doctrine);
   return world;
+}
+
+/**
+ * A Pursuit opens on its Monolith (SPEC §4.4). Where the prow starts close enough to show with the
+ * hull at the frame's rear anchor, the frame begins at that anchor and far enough back that the
+ * prow is `PURSUIT.frame.open` inside its foot: never further back than the rear anchor would
+ * settle it, nor further forward than it would begin anyway. A prow that starts further off (a
+ * practice battle's long lead) leaves the frame where any battle's begins.
+ */
+function openOnMonolith(w: World, m: MonolithState): void {
+  const f = w.frame;
+  const back = frameFocus(w.behemoth) - f.config.width * f.config.rearAnchor;
+  if (m.x < back - PURSUIT.frame.near) return;
+  m.near = true;
+  f.anchorNow = f.config.rearAnchor;
+  f.left = Math.max(back, Math.min(f.left, m.x - PURSUIT.frame.open));
 }
 
 function ensureTerrain(w: World): void {
@@ -283,8 +305,13 @@ export function frameFocus(b: BehemothState): number {
   return t ? b.x - (t.def.towBar + t.def.length / 2) : b.x;
 }
 
-/** Any live enemy behind the Behemoth, on screen or closing in from below the frame. */
+/**
+ * Something behind the Behemoth the frame should make room for: any live enemy there, on screen or
+ * closing in from below the frame, or a Pursuit's Monolith with its prow in or at the frame
+ * (`MonolithState.near`).
+ */
 export function threatBehind(w: World): boolean {
+  if (w.monolith?.near) return true;
   const b = w.behemoth;
   const rear = b.x - b.chassis.length / 2;
   const reach = w.frame.left - SPAWNER.spawnDistance - 20;
@@ -306,6 +333,8 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
     stepTrailer(w, cmd, dt);
     resolveTrailerCollisions(w, dt);
     checkExtraction(w);
+    // After the hull and its trailer have moved: it closes, grinds, and shoves (frozen with the enemy).
+    if (!w.dev.frozen) stepMonolith(w, dt);
     stepTurrets(b, cmd.aimX, cmd.aimY, dt);
     w.aim.x = cmd.aimX;
     w.aim.y = cmd.aimY;

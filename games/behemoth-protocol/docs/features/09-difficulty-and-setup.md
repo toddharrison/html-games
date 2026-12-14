@@ -158,6 +158,19 @@ User request (Nov 2026): the title screen plays short battles in the background.
 
       Five hulls extract 18 to 23 of 24 under every style and fit; the Skimmer 11 to 16. The stock Carrier and Skimmer destroy the post least (6 to 11 of 24). The first measurement, with the lead opening at 0.8 s (standard only), was within a battle or three of the standard table on most hulls.
 
+      **With the batteries and bays** (Dec 14, 2026; FEATURES §9 "The Monolith's batteries and bays"; standard style only, the other two not re-run). Extracted, of 24:
+
+      | Standard | Dec 13, neither | bays only | batteries only | both | both, stock fits (Dec 13: stock) |
+      |---|---|---|---|---|---|
+      | Class II | 18 | 18 | 15 | 15 | 13 (23) |
+      | Lance | 18 | 18 | 13 | 12 | 5 (20) |
+      | Strider | 22 | 20 | 20 | 15 | 17 (22) |
+      | Skimmer | 15 | 13 | 7 | 7 | 9 (16) |
+      | Dreadnought | 20 | 21 | 21 | 20 | 18 (18) |
+      | Carrier | 22 | 20 | 21 | 15 | 24 (23) |
+
+      With both, random fits, the post destroyed / extracted / destroyed, seconds caught, mean lowest lead: Class II 14 / 15 / 9, 5.1 s, 1.2; Lance 10 / 12 / 12, 5.7 s, 1.1; Strider 11 / 15 / 9, 2.6 s, 3.0; Skimmer 4 / 7 / 17, 3.8 s, 0.5; Dreadnought 19 / 20 / 4, 4.8 s, 1.1; Carrier 12 / 15 / 9, 3.3 s, 1.3. The batteries are what cost: the Skimmer and the Lance most, the Dreadnought nothing (its armor is its answer, and its warning is the longest). The bays alone cost a battle or two. Together they cost the Strider and the Carrier more than either alone. Stock, the Lance falls from 20 to 5 and the Carrier doesn't fall at all. Nothing was tuned toward these. The "one only" columns were measured with the other's clock set out of reach in a scratch run.
+
       Every hull destroyed was Immobilized first (the drive gave out, then the Monolith rolled over it, or the ordinary last stand after the post fell). **The bot before this note** (the lead rule switched off at run time, a scratch run; nothing else changed): the Skimmer was destroyed in all 24 battles either way, caught from about 3 s in and never got away: the planner doesn't surge a hull that can't crush what it might meet and can't see far enough ahead to turn aside at top speed (`DriveFacts.blind`), and the Skimmer was that 94% of the time over its first 20 s (it surged 5.5% of the time); the Lance (stock) extracted 19 and the Dreadnought spent 10 s a battle caught; the other hulls were within a battle or two of the table. Not tuned: the numbers are the answer.
     - Tests: `tests/input/pursuitBot.test.ts` (it surges for a short lead under every style with a unit in sight, where the cautious style wouldn't without the Monolith; with a long lead its command is what it is with no Monolith; short of the lead it holds cruise into a row of cars and brakes for a row of swept mines, and pressed it surges into either; it aims at the post before a nearer unit, missiles too; the Lance turns its casemate onto the post; an unarmed hull plows the post, and with no Monolith drives past it).
     - **Gotcha:** the margins are seconds of the hull's *rated* cruise, the Monolith's pace a share of its *entry* cruise (load and wear counted): a heavily loaded hull reads its lead as a little shorter than the sim's own seconds, so it surges a little sooner.

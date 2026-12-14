@@ -182,6 +182,8 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   trainRockets: { sound: 'rocket', size: 0.55 },
   troopRockets: { sound: 'rocket', size: 0.4 },
   railwayGunShell: { sound: 'howitzer', size: 1.5 },
+  // The Monolith's deck guns, behind the hull: heavier than a field battery's.
+  monolithShells: { sound: 'howitzer', size: 1.2 },
 };
 
 const RAM_SIZE: Record<ObstacleClass, number> = { none: 0, soft: 0, trivial: 0, rubble: 0.3, light: 0.3, medium: 0.6, heavy: 1, trap: 0.45, immovable: 0.8, rock: 0.9 };

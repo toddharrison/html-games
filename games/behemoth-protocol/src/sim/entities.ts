@@ -67,6 +67,11 @@ export interface Enemy extends EnemyGun {
   burn?: { dps: number; left: number; spec: RoundSpec };
   /** Knocked out by an EMP (SPEC §6): seconds until it can drive, aim, and fire again. */
   stunned?: number;
+  /**
+   * It came out of the Monolith's bays (SPEC §4.4, `sim/monolith.ts`): seconds it still has to get
+   * clear of the prow before it counts as rolled over; 0 once it's out. Unset on every other unit.
+   */
+  bay?: number;
 }
 
 /**

@@ -1,13 +1,14 @@
 import Phaser from 'phaser';
 import { Rng } from '../sim/rng';
 import { canvasTexture, type Painter } from './painter';
+import { PURSUIT } from '../content/tuning';
 import { PAL } from './palette';
 
 /**
  * The Monolith's prow (SPEC §4.4, §11.1), generated at boot like every other sprite. One enormous
  * tank seen from above, front up (it's only ever at the frame's foot, so it's drawn in screen terms
  * and never turned): two great treads, one down each edge of the field, and between them its hull:
- * a bow of ram teeth, a bumper, and a glacis with gun ports and running lamps; behind that a crest,
+ * a bow of ram teeth, a bumper, and a glacis with gun ports, two bay mouths, and running lamps; behind that a crest,
  * then a deck of heavy plates with closed bay doors and gun cupolas, all in the enemy's rust gone
  * dark. The hull is one texture, centered on the field; a tread is its own (`mono_tread`, the left
  * one; the right is it flipped), because the field's width changes with the resolution and the
@@ -49,7 +50,14 @@ export const hullHalf = (fieldW: number): number => fieldW / 2 - MONO.tread.w;
 /** The running lamps across the glacis, as offsets from the hull's middle (the outer ones are under the treads on a narrow field). */
 const LAMP_AT = [0, 48, -48, 96, -96, 136, -136];
 /** The gun ports between them. */
-const PORT_AT = [24, -24, 72, -72, 120, -120];
+const PORT_AT = [24, -24, 120, -120];
+
+/**
+ * The two bay mouths in the bow, where the sim rolls its units out (`PURSUIT.bays.offset` either
+ * side of the hull's middle): each `w` wide, from the bumper's lip back to `h`. Their shut doors
+ * are in the hull's texture; `mono_bay` is a mouth standing open, laid over one by the view.
+ */
+export const MONO_BAY = { w: 26, h: 31, at: [-PURSUIT.bays.offset, PURSUIT.bays.offset] as const };
 
 /** The running lamps on the glacis (texture pixels, the top-left of each 2×2 lamp), for the view to light. */
 export const MONO_LAMPS: readonly { x: number; y: number }[] = LAMP_AT.map((dx) => ({ x: MID + dx - 1, y: LINE + 12 }));
@@ -68,6 +76,20 @@ export function makeMonolith(scene: Phaser.Scene): void {
     paintBays(p);
   });
   canvasTexture(scene, 'mono_tread', MONO.tread.margin + MONO.tread.w, MONO.h, paintTread);
+  // A bay standing open: dark inside, a ramp running down to the bumper's lip, its edges lit.
+  canvasTexture(scene, 'mono_bay', MONO_BAY.w, MONO_BAY.h, (p) => {
+    const { w, h } = MONO_BAY;
+    p.rect(0, 0, w, h, PAL.monoDeep);
+    p.rect(2, 0, w - 4, h - 2, PAL.outline);
+    // The ramp: plates lighter toward the daylight at its foot, a rail down each side.
+    for (let y = 0; y < h - 4; y += 4) p.rect(4, y, w - 8, 1, y < 8 ? PAL.monoMid : y < 18 ? PAL.mono : PAL.monoDark);
+    p.rect(2, 0, 1, h - 2, PAL.monoHi);
+    p.rect(w - 3, 0, 1, h - 2, PAL.monoHi);
+    // The doors drawn back into the frame's sides, rust along their edges.
+    p.rect(0, 0, 2, h, PAL.enemyDark);
+    p.rect(w - 2, 0, 2, h, PAL.enemyDark);
+    p.rect(0, h - 2, w, 2, PAL.monoDeep);
+  });
   // A tread's links, front up, repeating along its run: each a heavy plate, lit along its leading edge.
   canvasTexture(scene, 'mono_track', TREAD_RUN, MONO.tread.link, (p) => {
     const w = TREAD_RUN;
@@ -168,6 +190,16 @@ function paintBow(p: Painter): void {
     p.rect(x + 3, y - 6, 2, 6, PAL.monoDeep);
     p.px(x + 3, y - 6, PAL.monoHi);
     p.px(x + 3, y - 5, PAL.monoMid);
+  }
+  // The bay mouths, shut: a frame through the teeth and the bumper, two ribbed leaves meeting down the middle.
+  for (const dx of MONO_BAY.at) {
+    const x = MID + dx - MONO_BAY.w / 2;
+    p.rect(x - 1, 0, MONO_BAY.w + 2, MONO_BAY.h + 1, PAL.monoDeep);
+    p.rect(x, 1, MONO_BAY.w, MONO_BAY.h - 1, PAL.monoDark);
+    p.rect(x, 1, MONO_BAY.w, 1, PAL.monoLip);
+    for (let y = 5; y < MONO_BAY.h - 3; y += 4) p.rect(x + 2, y, MONO_BAY.w - 4, 1, PAL.mono);
+    p.rect(x + MONO_BAY.w / 2 - 1, 1, 2, MONO_BAY.h - 1, PAL.monoDeep);
+    p.rect(x, MONO_BAY.h - 3, MONO_BAY.w, 2, PAL.enemyDark);
   }
   // The running lamps (lit by the view).
   for (const l of MONO_LAMPS) {

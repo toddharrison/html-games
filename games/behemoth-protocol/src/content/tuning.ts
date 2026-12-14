@@ -5,7 +5,7 @@
  * cycles.
  */
 import type { BiomeId } from './biomes';
-import type { WaveSide } from './enemies';
+import type { EnemyId, WaveSide } from './enemies';
 
 // ── Movement ────────────────────────────────────────────────────────────────────────────────────
 
@@ -372,6 +372,30 @@ export const PURSUIT = {
   },
   /** Its self-destruct: every enemy unit within this far ahead of the prow goes with it. The hull is never hurt. */
   blast: 160,
+  /**
+   * Its batteries (SPEC §4.4 "What it does to you"; `WEAPONS.monolithShells`): every `every` s, the
+   * first `first` s in, a volley marks `marks` zones of `radius` on the ground and puts `rounds`
+   * shells into each, `interval` s apart. The first zone is laid where the hull will be when the
+   * rounds land; the others stand beside it on one side, `gap` between their edges, never the side
+   * that would leave the hull no lane out.
+   *
+   * **The warning is the hull's own:** the time this hull needs to slide clear of a mark it sits in
+   * the middle of (the mark's radius plus half its own width, from its sideways speed, acceleration
+   * and jerk as it enters the battle), × `margin`, and never under `least` s. It holds its fire
+   * while the prow is on the machine (under its guns) and on a hull that can't drive. `back` and
+   * `spread`: where the guns stand, behind the prow line and either side of the field's middle.
+   */
+  battery: { every: 9, first: 8, marks: 2, gap: 10, radius: 28, rounds: 4, interval: 0.3, margin: 1.35, least: 2, back: 120, spread: 80 },
+  /**
+   * Its bays (SPEC §4.4): every `every` s, the first `first` s in, the doors of its two mouths (in
+   * the bow, `offset` either side of the field's middle) open, and `warn` s later a unit rolls out
+   * of each, drawn from `mix` among those fast enough to get clear of it (a top speed of `outrun` ×
+   * its pace). None while `max` of its units still live. A unit comes out at `launch` × its pace
+   * and has `grace` s to clear the prow before it counts as rolled over; the doors stay open `hold`
+   * s behind it. A rear alert wave's units come out the same way (`spawner.ts`), and the ones too
+   * slow for it come in across a side.
+   */
+  bays: { every: 16, first: 12, warn: 1, hold: 1.2, offset: 72, max: 4, outrun: 1.1, launch: 1.5, grace: 3, mix: { hovercraft: 1, lightTank: 1 } as Partial<Record<EnemyId, number>> },
 };
 
 /**

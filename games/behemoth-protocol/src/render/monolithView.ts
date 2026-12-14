@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { MonolithState } from '../sim/monolith';
 import type { CommandState } from '../sim/objective';
 import type { Effects } from './effects';
-import { lampsShown, MONO, TREAD_RUN } from './monolithArt';
+import { lampsShown, MONO, MONO_BAY, TREAD_RUN } from './monolithArt';
 import { hex, PAL } from './palette';
 import { firstFit } from './textLayout';
 import { viewY } from './viewTransform';
@@ -41,6 +41,9 @@ const DUST = { every: 0.05, rolls: 3, chance: 0.6, clod: 0.03 };
 
 /** The wreck after its self-destruct: seconds it burns, then smolders; seconds between licks of fire and smoke. */
 const WRECK = { burn: 9, every: 0.06 };
+
+/** A bay standing open: its two warning lamps blink amber this many times a second. */
+const BAY_BLINK = 5;
 
 /** The lamps' sweep from the middle out: sweeps a second, and how long each lamp flares as it passes. */
 const LAMP_SWEEP = { rate: 1.2, flare: 0.16 };
@@ -108,6 +111,8 @@ export class MonolithView {
   /** The two treads, left then right: each its housing over its moving links. */
   private readonly treads: { housing: Phaser.GameObjects.Image; links: Phaser.GameObjects.TileSprite; x: number; linksX: number }[];
   private readonly lamps: Phaser.GameObjects.Graphics;
+  /** The two bay mouths standing open (the lower sim y first), shown over their shut doors while the sim holds them open. */
+  private readonly bays: Phaser.GameObjects.Image[];
   /** Where the hull's texture starts across the field (view x of its left edge). */
   private readonly left: number;
   /** The lamps between the treads at this field's width. */
@@ -131,6 +136,7 @@ export class MonolithView {
       x: right ? fieldW - t.w : -t.margin,
       linksX: right ? fieldW - t.w + t.inner : t.outer,
     }));
+    this.bays = MONO_BAY.at.map(() => scene.add.image(0, 0, 'mono_bay').setOrigin(0, 0).setDepth(PROW_DEPTH + 0.01).setVisible(false));
     this.lamps = scene.add.graphics().setDepth(LAMP_DEPTH).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
   }
 
@@ -157,9 +163,11 @@ export class MonolithView {
       t.housing.setVisible(shown);
       t.links.setVisible(shown);
     }
+    this.bays.forEach((bay, i) => bay.setVisible(shown && m.doors[i]! > 0));
     if (!shown) return back;
 
     const y = viewY(x) - MONO.teeth;
+    this.bays.forEach((bay, i) => bay.setPosition(this.bayX(i), y));
     this.body.setPosition(this.left, y);
     // The links along the top of each tread run forward with the machine as it comes on.
     for (const t of this.treads) {
@@ -168,7 +176,7 @@ export class MonolithView {
       if (m.alive) t.links.tilePositionY = Math.round(x) % MONO.tread.link;
     }
     if (m.alive) {
-      this.drawLamps(y, time);
+      this.drawLamps(m, y, time);
       this.dust(x, dt, fx);
     } else {
       this.burn(m, time, dt, fx);
@@ -176,9 +184,23 @@ export class MonolithView {
     return back;
   }
 
-  /** The running lamps, steady red, each flaring as a sweep from the middle passes it. */
-  private drawLamps(y: number, time: number): void {
+  /** View x of bay mouth `i`'s left edge. */
+  private bayX(i: number): number {
+    return this.left + MONO.w / 2 + MONO_BAY.at[i]! - MONO_BAY.w / 2;
+  }
+
+  /** The running lamps, steady red, each flaring as a sweep from the middle passes it; and an open bay's two amber ones, blinking. */
+  private drawLamps(m: MonolithState, y: number, time: number): void {
     const g = this.lamps.clear();
+    if (Math.floor(time * BAY_BLINK * 2) % 2 === 0) {
+      m.doors.forEach((open, i) => {
+        if (open <= 0) return;
+        for (const x of [this.bayX(i) - 4, this.bayX(i) + MONO_BAY.w + 2]) {
+          g.fillStyle(hex(PAL.amber), 0.45).fillRect(x - 1, y + 4, 4, 4);
+          g.fillStyle(hex(PAL.amber), 1).fillRect(x, y + 5, 2, 2);
+        }
+      });
+    }
     const mid = MONO.w / 2;
     for (const l of this.lit) {
       const phase = (((time * LAMP_SWEEP.rate - Math.abs(l.x + 1 - mid) / mid) % 1) + 1) % 1;
@@ -213,6 +235,7 @@ export class MonolithView {
         t.housing.setTint(0x777777);
         t.links.setTint(0x777777);
       }
+      for (const bay of this.bays) bay.setTint(0x777777);
     }
     this.wreckIn -= dt;
     if (this.wreckIn > 0) return;
@@ -237,6 +260,7 @@ export class MonolithView {
       t.housing.destroy();
       t.links.destroy();
     }
+    for (const bay of this.bays) bay.destroy();
     this.lamps.destroy();
   }
 }

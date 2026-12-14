@@ -73,7 +73,7 @@ Armored train (the Intercept mode) · Armored train: armed cars and building a t
 Trains at close quarters: engine flamethrowers, troops on car roofs, ambush cars, plowing wrecks, an engine against the hull · Blue flame: the fire that burns the hull · Attack trains, the Gauntlet mode, bigger wrecks, a shield car · Attack trains: twice the hull's speed, then staying with it; mostly one at a time, now and then a pair
 
 ## [9. Run loop and saves: the Monolith and Pursuit](features/09-pursuit.md)
-The Monolith and Pursuit · The Monolith on screen: the prow, the lead, the banners
+The Monolith and Pursuit · The Monolith's batteries and bays · The Monolith on screen: the prow, the lead, the banners
 
 ## [9. Run loop and saves: the sector map, events, callsigns](features/09-sector-map.md)
 Sector map · Events · Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on · Sector map art · Callsigns

@@ -1,5 +1,5 @@
 import { ENEMIES, type EnemyId, type EnemyTurretDef, type Facing, type GunTarget } from '../content/enemies';
-import { CONCEALMENT, ENEMY, FIRE, TRAPDOOR } from '../content/tuning';
+import { CONCEALMENT, ENEMY, FIRE, PURSUIT, TRAPDOOR } from '../content/tuning';
 import { WEAPONS, type WeaponDef } from '../content/weapons';
 import { behaviorBand } from '../content/behaviors';
 import { behave } from './ai';
@@ -66,6 +66,13 @@ export function spawnEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
     },
   };
   if (def.masked) e.ai.masked = true;
+  // Under a live Monolith's prow: it's rolling out of a bay (SPEC §4.4), faster than the Monolith comes on.
+  const m = w.monolith;
+  if (m?.alive && x < m.x) {
+    e.bay = PURSUIT.bays.grace;
+    e.vx = Math.min(def.maxSpeed, m.pace * PURSUIT.bays.launch);
+    e.heading = 0;
+  }
   if (w.lastStand) joinSiege(e, w);
   e.hidden = hiddenNow(w, e);
   w.enemies.push(e);

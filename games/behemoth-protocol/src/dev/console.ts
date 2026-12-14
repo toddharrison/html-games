@@ -230,7 +230,7 @@ export class DevConsole {
     const m = w.monolith;
     if (!m) return '';
     const lead = pursuitLead(w);
-    return `\nmonolith ${lead === null ? 'destroyed' : `lead ${Math.round(lead / 10)} m of ${Math.round(m.ceiling / 10)}  ${m.pace.toFixed(1)} u/s${m.caught ? '  CAUGHT' : ''}`}  post ${w.objective.command?.state ?? 'none'}`;
+    return `\nmonolith ${lead === null ? 'destroyed' : `lead ${Math.round(lead / 10)} m of ${Math.round(m.ceiling / 10)}  ${m.pace.toFixed(1)} u/s${m.caught ? '  CAUGHT' : ''}  volley ${isFinite(m.volleyIn) ? `${Math.max(0, m.volleyIn).toFixed(0)} s (warns ${m.warning.toFixed(1)})` : 'off'}  bays ${isFinite(m.bayIn) ? `${Math.max(0, m.bayIn).toFixed(0)} s` : 'off'}`}  post ${w.objective.command?.state ?? 'none'}`;
   }
 
   // ── Panel ───────────────────────────────────────────────────────────────────────────────────
@@ -420,7 +420,7 @@ export class DevConsole {
     const threat = num(0, 1, 0);
     const pace = num(1, 0.25, 0);
     const result = h('span', { class: 'hint' });
-    const monolith = (order: 'up' | 'back' | 'kill', done: string) => this.act((_, w) => void (result.textContent = devMonolith(w, order) ? done : 'no live Monolith (mode Pursuit)'));
+    const monolith = (order: Parameters<typeof devMonolith>[1], done: string) => this.act((_, w) => void (result.textContent = devMonolith(w, order) ? done : 'no live Monolith (mode Pursuit)'));
     threat.addEventListener('change', this.act((_, w) => void (Number.isFinite(Number(threat.value)) && (w.threat = Number(threat.value)))));
     pace.addEventListener('change', this.act((_, w) => void (Number(pace.value) > 0 && (w.encounter.alert.pace = Number(pace.value)))));
     this.syncs.push(() => {
@@ -461,6 +461,8 @@ export class DevConsole {
           'Monolith',
           button('Bring up', monolith('up', 'prow on the machine'), "A Pursuit's Monolith: its prow onto the machine's rear (caught)"),
           button('Push back', monolith('back', "out at the lead's ceiling"), "Out to the lead's ceiling"),
+          button('Volley', monolith('volley', 'its batteries fire'), 'Its batteries mark the ground and fire now (once the prow is off the machine)'),
+          button('Bays', monolith('bays', 'its bays open'), 'Its bays open and a unit rolls out of each mouth'),
           button('Kill', monolith('kill', 'it destroys itself'), 'It destroys itself, as if its command post had fallen'),
         ),
       ),

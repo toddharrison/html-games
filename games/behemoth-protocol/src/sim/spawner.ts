@@ -3,6 +3,7 @@ import { isWet, MATERIALS } from '../content/terrain';
 import { LAST_STAND, SPAWNER } from '../content/tuning';
 import type { Rng } from './rng';
 import { frameRight } from './frame';
+import { bayEntry } from './monolith';
 import type { World } from './world';
 
 /**
@@ -131,7 +132,13 @@ export function mobileMix(mix: Partial<Record<EnemyId, number>>): Partial<Record
 /** Where a unit coming in from `side` starts, off screen. Null if it found no open ground to enter on. */
 export function entryPoint(w: World, def: EnemyDef, side: WaveSide): { x: number; y: number } | null {
   if (side === 'ahead') return openSpot(w, def, frameRight(w.frame) + SPAWNER.spawnDistance);
-  if (side === 'behind') return openSpot(w, def, w.frame.left - SPAWNER.spawnDistance);
+  if (side === 'behind') {
+    const x = w.frame.left - SPAWNER.spawnDistance;
+    // A Pursuit: nothing comes in over ground the Monolith covers. What can outrun it rolls out of a bay; the rest come in across a side.
+    const m = w.monolith;
+    if (m?.alive && x - def.radius <= m.x) return bayEntry(w, def) ?? entryPoint(w, def, w.rng.chance(0.5) ? 'left' : 'right');
+    return openSpot(w, def, x);
+  }
   // Across a field edge: level with somewhere on screen, onto open ground at the edge.
   const t = w.terrain;
   const margin = def.radius + 8;

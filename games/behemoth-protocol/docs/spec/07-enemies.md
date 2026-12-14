@@ -70,7 +70,7 @@ Encounters use a **threat budget**, shaped by the node's approach, biome, and th
 ## 7.1 The Monolith (in place of enemy Behemoths)
 **Enemy Behemoths are cut** (the user, Dec 13, 2026: "there's no duel opportunity. Also, the behemoth is the behemoth for a reason"; §15 "The Monolith, and no enemy Behemoths (Dec 13)"). Two machines that only drive forward, on a screen this size, can only run side by side or pass once; and the Behemoth is the only one of its kind. Nothing here was built: no second Behemoth in the sim, no archetypes, no salvaging a wreck's hardpoints.
 
-The enemy's own giant is the **Monolith**: a land fortress wider than the field that comes on from behind, with batteries that mark the ground ahead and bays that release raiders, run from a command post whose destruction makes it destroy itself. It is the Pursuit mode, and its design is §4.4 "Pursuit: the Monolith" ([04-pursuit.md](04-pursuit.md)). Not built.
+The enemy's own giant is the **Monolith**: a land fortress wider than the field that comes on from behind, with batteries that mark the ground ahead and bays that release raiders, run from a command post whose destruction makes it destroy itself. It is the Pursuit mode, and its design is §4.4 "Pursuit: the Monolith" ([04-pursuit.md](04-pursuit.md)); what is built of it is at the foot of that page.
 
 ## 7.3 Armored trains
 A boss of its own kind. Where the Behemoth is one big machine, a train is **long and segmented**, and it moves on a fixed, predictable path.

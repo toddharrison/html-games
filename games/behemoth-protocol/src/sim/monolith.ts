@@ -1,12 +1,15 @@
+import { ENEMIES, type EnemyDef, type EnemyId } from '../content/enemies';
 import { MATERIALS } from '../content/terrain';
-import { PURSUIT } from '../content/tuning';
-import { applyHit, damageComponent, hitched, mobile, speedLimits, towedFootprint, type BehemothState } from './behemoth';
-import { destroyEnemy } from './enemies';
+import { PURSUIT, SPAWNER } from '../content/tuning';
+import { WEAPONS } from '../content/weapons';
+import { applyHit, damageComponent, hitched, hullWidth, lateralLimit, mobile, speedLimits, towedFootprint, type BehemothState } from './behemoth';
+import { destroyEnemy, spawnEnemy } from './enemies';
 import { TIMER_SLACK } from './loop';
 import { clamp } from './math';
 import { objectiveLost } from './objective';
 import { Rng, hashSeed } from './rng';
 import { hitTrailer } from './trailer';
+import { spawnProjectile } from './weapons';
 import type { World } from './world';
 
 /**
@@ -32,6 +35,13 @@ import type { World } from './world';
  *   the ground (fires, their smoke, plasma pools, oil), and the ground is razed (what stands is
  *   knocked down for no salvage, rock is flattened; water, bridges, ice, and anything explosive are
  *   left as they are).
+ * - **Its batteries** (`PURSUIT.battery`) mark zones on the ground where the hull is headed and
+ *   shell them (`World.barrages`, the field battery's zones: the bot, the enemy's own drivers, the
+ *   screen, and the sound already read them). The warning a mark gives is the hull's own: the time
+ *   this hull needs to slide clear of it (`warning`). Silent while the prow is on the machine.
+ * - **Its bays** (`PURSUIT.bays`) open two mouths in its bow and roll a fast unit out of each, and a
+ *   rear alert wave's units come out the same way (`bayEntry`). A unit under the prow with time
+ *   left on its `Enemy.bay` is on its way out, not rolled over.
  * - **The frame** makes room for it (`near`): while the prow is in the frame or just under its foot,
  *   the frame gives the rear the room it gives any threat behind the hull (`threatBehind` in
  *   world.ts), so a caught machine has the prow plainly in view. Further off, the frame takes no
@@ -62,6 +72,22 @@ export interface MonolithState {
   flat: number;
   /** Where a bite lands inside the machine: its own stream, so being caught never shifts the battle's combat draws. */
   rng: Rng;
+  /** Its batteries: seconds between volleys (Infinity: it has none), and until the next. */
+  volleyEvery: number;
+  volleyIn: number;
+  /** The warning a mark gives this hull (s, from the mark to its first round): fixed with the pace, from the hull's sideways speed. */
+  warning: number;
+  /** Rounds of a volley still to fire: when (sim time), and the zone each falls in. */
+  shots: { at: number; x: number; y: number }[];
+  /** Its bays: seconds between releases (Infinity: none), and until the next opens its doors. */
+  bayEvery: number;
+  bayIn: number;
+  /** Seconds until the release whose doors are open rolls out; 0 with none pending. */
+  releaseIn: number;
+  /** Seconds each mouth's doors stay open yet (the lower-y mouth first). */
+  doors: [number, number];
+  /** Where its volleys fall and what its bays send: their own stream, apart from the bites'. */
+  arms: Rng;
 }
 
 /** The rearmost point (world x) of the turned hull, or of its trailer in tow. */
@@ -74,11 +100,16 @@ function rearOf(b: BehemothState): number {
  * its prow the starting lead behind the machine. `over`: a practice battle's own starting lead
  * (world units) and pace share.
  */
-export function createMonolith(w: World, over: { lead?: number; pace?: number } = {}): MonolithState {
+export function createMonolith(w: World, over: { lead?: number; pace?: number; battery?: number; bays?: number } = {}): MonolithState {
   const b = w.behemoth;
   const cruise = speedLimits(b).cruise;
   const ceiling = PURSUIT.ceiling * cruise;
   const x = rearOf(b) - clamp(over.lead ?? PURSUIT.lead * cruise, 0, ceiling);
+  // 0 from a practice battle: none (its clock never runs down).
+  const every = (n: number | undefined, own: number) => (n === undefined ? own : n > 0 ? n : Infinity);
+  const first = (own: number, each: number) => (isFinite(each) ? Math.min(own, each) : Infinity);
+  const volleyEvery = every(over.battery, PURSUIT.battery.every);
+  const bayEvery = every(over.bays, PURSUIT.bays.every);
   return {
     x,
     pace: (over.pace ?? PURSUIT.pace) * cruise,
@@ -89,7 +120,29 @@ export function createMonolith(w: World, over: { lead?: number; pace?: number } 
     grindIn: 0,
     flat: Math.floor(x / w.terrain.tileSize) - 1,
     rng: new Rng(hashSeed(w.seed, 0x4d07)),
+    volleyEvery,
+    volleyIn: first(PURSUIT.battery.first, volleyEvery),
+    warning: Math.max(PURSUIT.battery.least, clearTime(b, PURSUIT.battery.radius) * PURSUIT.battery.margin),
+    shots: [],
+    bayEvery,
+    bayIn: first(PURSUIT.bays.first, bayEvery),
+    releaseIn: 0,
+    doors: [0, 0],
+    arms: new Rng(hashSeed(w.seed, 0x4d08)),
   };
+}
+
+/**
+ * How long this hull takes to slide sideways clear of a mark of `radius` it sits in the middle of
+ * (s): the radius and half its own width, from its sideways speed, acceleration, and jerk as they
+ * are now. What a battery's warning is sized from (SPEC §4.4, rule 4).
+ */
+export function clearTime(b: BehemothState, radius: number): number {
+  const { accel, jerk } = b.chassis.lateral;
+  const v = lateralLimit(b);
+  const d = radius + hullWidth(b) / 2;
+  const ramp = (v * v) / (2 * accel);
+  return (d <= ramp ? Math.sqrt((2 * d) / accel) : v / accel + (d - ramp) / v) + accel / jerk;
 }
 
 /**
@@ -131,6 +184,8 @@ export function stepMonolith(w: World, dt: number): void {
       grind(w, m);
     }
   }
+  stepBattery(w, m, dt);
+  stepBays(w, m, dt);
   overrun(w, m);
   // In or at the frame (as the last step left it), with a wider edge to leave by than to come in by.
   m.near = w.frame.left - m.x <= (m.near ? PURSUIT.frame.far : PURSUIT.frame.near);
@@ -148,10 +203,159 @@ function grind(w: World, m: MonolithState): void {
   else applyHit(b, 'rear', bite, m.rng, w.events, Math.min(at, b.x), b.y, { target: 'treads', bypass: g.drive });
 }
 
+/**
+ * The batteries: a volley when it's due, and the rounds of the one in the air. They hold their fire
+ * while the prow is on the machine and on a hull that can't drive (it's under their guns), and try
+ * again a second later.
+ */
+function stepBattery(w: World, m: MonolithState, dt: number): void {
+  const B = PURSUIT.battery;
+  m.volleyIn -= dt;
+  if (m.volleyIn <= TIMER_SLACK) {
+    if (m.caught || !mobile(w.behemoth)) m.volleyIn = 1;
+    else {
+      m.volleyIn = m.volleyEvery;
+      volley(w, m);
+    }
+  }
+  if (m.shots.length === 0) return;
+  const due = m.shots.filter((s) => s.at <= w.time + TIMER_SLACK);
+  m.shots = m.shots.filter((s) => s.at > w.time + TIMER_SLACK);
+  for (const s of due) {
+    // From the gun on that side of its deck, to somewhere in the zone, landing a warning from now.
+    const gx = m.x - B.back;
+    const gy = w.terrain.height / 2 + (s.y < w.terrain.height / 2 ? -B.spread : B.spread);
+    const a = m.arms.range(0, Math.PI * 2);
+    const r = B.radius * Math.sqrt(m.arms.next());
+    const [tx, ty] = [s.x + Math.cos(a) * r, s.y + Math.sin(a) * r];
+    const reach = Math.max(1, Math.hypot(tx - gx, ty - gy));
+    spawnProjectile(w, 'enemy', WEAPONS.monolithShells, gx, gy, Math.atan2(ty - gy, tx - gx), { fuse: reach, speed: reach / m.warning, tx, ty, rng: m.arms });
+  }
+}
+
+/**
+ * A volley: the zones marked on the ground (`World.barrages`) and their rounds queued. The first
+ * zone is where the hull will be, on its present course and speed, when the middle of the volley
+ * lands; the rest stand beside it on one side, never the side that would leave the hull no lane.
+ */
+function volley(w: World, m: MonolithState): void {
+  const B = PURSUIT.battery;
+  const b = w.behemoth;
+  const h = w.terrain.height;
+  const tail = (B.rounds - 1) * B.interval;
+  const lead = m.warning + tail / 2;
+  const x = b.x + b.vx * lead;
+  const y = clamp(b.y + b.vy * lead, 0, h);
+  // The side the other marks go: the hull keeps a lane its own width on the far side of the first.
+  const lane = hullWidth(b) + 8;
+  let side = m.arms.sign();
+  if ((side > 0 ? y - B.radius : h - y - B.radius) < lane) side = side > 0 ? -1 : 1;
+  for (let i = 0; i < B.marks; i++) {
+    const zy = y + side * i * (2 * B.radius + B.gap);
+    // A mark wholly off the field isn't laid.
+    if (zy < -B.radius || zy > h + B.radius) continue;
+    w.barrages.push({ x, y: zy, radius: B.radius, from: w.time, lands: w.time + m.warning, until: w.time + m.warning + tail });
+    w.events.push({ type: 'barrage', x, y: zy, radius: B.radius, flight: m.warning });
+    for (let k = 0; k < B.rounds; k++) m.shots.push({ at: w.time + k * B.interval, x, y: zy });
+  }
+}
+
+/** The two bay mouths in its bow: their places across the field (world y), the lower first. */
+export function bayMouths(w: World): [number, number] {
+  const mid = w.terrain.height / 2;
+  return [mid - PURSUIT.bays.offset, mid + PURSUIT.bays.offset];
+}
+
+/** Whether a unit is fast enough to get clear of the prow once it's out of a bay. */
+function outruns(m: MonolithState, def: EnemyDef): boolean {
+  return def.maxSpeed >= m.pace * PURSUIT.bays.outrun;
+}
+
+/**
+ * Where a unit of `def` starts in mouth `i`: under the prow, its nose at the line. With the prow
+ * far behind the frame it starts where anything from behind does (`SPAWNER.spawnDistance` under
+ * the frame's foot, in the mouth's lane): it has already run up, and a unit further back than that
+ * is dropped as left behind. Null if the hull or its trailer is in the way, or the ground there is
+ * nothing it can cross (what stood on it is razed, but the Monolith fords water a tank can't).
+ */
+function mouthSpot(w: World, m: MonolithState, def: EnemyDef, i: 0 | 1): { x: number; y: number } | null {
+  const y = bayMouths(w)[i];
+  const r = def.radius;
+  const x = Math.max(m.x - r - 2, w.frame.left - SPAWNER.spawnDistance);
+  if (w.terrain.speedAt(x, y, def.mobility) === 0) return null;
+  const f = towedFootprint(w.behemoth);
+  if (f.x0 < m.x + 2 * r + 4 && y > f.y0 - r - 4 && y < f.y1 + r + 4) return null;
+  return { x, y };
+}
+
+/**
+ * Where a unit coming in from behind enters a Pursuit (`spawner.ts`): out of a bay, on a side
+ * drawn from the battle's stream. Null for a unit too slow to get clear of the prow, or with both
+ * mouths blocked.
+ */
+export function bayEntry(w: World, def: EnemyDef): { x: number; y: number } | null {
+  const m = w.monolith;
+  if (!m?.alive || !outruns(m, def)) return null;
+  const first = w.rng.chance(0.5) ? 0 : 1;
+  return mouthSpot(w, m, def, first) ?? mouthSpot(w, m, def, first === 0 ? 1 : 0);
+}
+
+/**
+ * The bays: their doors, the units on their way out from under the prow (a wave's too), and its
+ * own releases, a unit from each mouth when one is due and fewer than `max` of its units live.
+ */
+function stepBays(w: World, m: MonolithState, dt: number): void {
+  const B = PURSUIT.bays;
+  m.doors = [Math.max(0, m.doors[0] - dt), Math.max(0, m.doors[1] - dt)];
+  let out = 0;
+  for (const e of w.enemies) {
+    if (!e.alive || e.bay === undefined) continue;
+    out++;
+    if (e.bay <= 0) continue;
+    // Clear of the prow: out. Until then its mouth's doors stay open over it.
+    if (e.x - e.def.radius >= m.x) e.bay = 0;
+    else {
+      e.bay = Math.max(0, e.bay - dt);
+      const i = e.y < w.terrain.height / 2 ? 0 : 1;
+      m.doors[i] = Math.max(m.doors[i], B.hold);
+    }
+  }
+  if (m.releaseIn > 0) {
+    m.releaseIn -= dt;
+    if (m.releaseIn <= TIMER_SLACK) {
+      m.releaseIn = 0;
+      release(w, m);
+    }
+  }
+  m.bayIn -= dt;
+  if (m.bayIn > TIMER_SLACK) return;
+  // Full: it looks again shortly.
+  if (out >= B.max) {
+    m.bayIn = 2;
+    return;
+  }
+  m.bayIn = m.bayEvery;
+  m.releaseIn = B.warn;
+  m.doors = [B.warn + B.hold, B.warn + B.hold];
+}
+
+/** A release: one unit out of each mouth that's clear, drawn from the bays' mix among those that can outrun it. */
+function release(w: World, m: MonolithState): void {
+  const ids = (Object.keys(PURSUIT.bays.mix) as EnemyId[]).filter((id) => outruns(m, ENEMIES[id]));
+  for (const i of [0, 1] as const) {
+    const id = m.arms.weighted(ids, (k) => PURSUIT.bays.mix[k] ?? 0);
+    if (!id) continue;
+    const at = mouthSpot(w, m, ENEMIES[id], i);
+    // One that starts ahead of the prow (it's far behind the frame) is the bays' all the same.
+    if (at) spawnEnemy(w, id, at.x, at.y).bay ??= 0;
+  }
+}
+
 /** What the prow has passed is gone: units, jettisoned trailers, what burned or lay on the ground, and what stood on it. */
 function overrun(w: World, m: MonolithState): void {
   for (const e of w.enemies) {
-    if (!e.alive || e.x >= m.x) continue;
+    // (A unit still rolling out of a bay isn't under it yet.)
+    if (!e.alive || e.x >= m.x || (e.bay ?? 0) > 0) continue;
     // The command post under it is a post missed; anything else just drops out (no kill, no salvage).
     if (e.objective) objectiveLost(w, e);
     else e.alive = false;
@@ -192,6 +396,8 @@ export function destroyMonolith(w: World): void {
   m.alive = false;
   m.caught = false;
   m.near = false;
+  m.shots = [];
+  m.doors = [0, 0];
   for (const e of w.enemies) if (e.alive && e.x < m.x + PURSUIT.blast) destroyEnemy(w, e, 'hazard');
   w.events.push({ type: 'monolithDestroyed', x: m.x, y: w.terrain.height / 2 });
 }

@@ -5,13 +5,16 @@ import type { MaterialId } from '../../src/content/terrain';
 import { MODES } from '../../src/content/modes';
 import { WEAPONS, type ShellSpec } from '../../src/content/weapons';
 import { CAMERA, PURSUIT, TERRAIN_GEN } from '../../src/content/tuning';
-import { damageTreads, hitched, IDLE_COMMAND, speedLimits, towedFootprint, type PlayerCommand } from '../../src/sim/behemoth';
+import { damageTreads, hitched, hullWidth, IDLE_COMMAND, speedLimits, towedFootprint, type PlayerCommand } from '../../src/sim/behemoth';
+import { ENEMIES } from '../../src/content/enemies';
+import { devMonolith } from '../../src/sim/dev';
+import { entryPoint } from '../../src/sim/spawner';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
 import { fireKey, splashFuel } from '../../src/sim/fire';
 import { spawnPool } from '../../src/sim/pools';
 import { spillOil } from '../../src/sim/spills';
 import type { SimEvent } from '../../src/sim/events';
-import { destroyMonolith, pursuitLead, type MonolithState } from '../../src/sim/monolith';
+import { bayMouths, clearTime, destroyMonolith, pursuitLead, type MonolithState } from '../../src/sim/monolith';
 import { objectiveBonus } from '../../src/sim/objective';
 import { completeBattle, enterMapNode, newRun } from '../../src/sim/run';
 import { createWorld, START_X, stepWorld, threatBehind, type World, type WorldOptions } from '../../src/sim/world';
@@ -23,15 +26,15 @@ const HULLS = Object.keys(CHASSIS) as ChassisId[];
 interface Setup extends Partial<WorldOptions> {
   hull?: ChassisId;
   addons?: AddonId[];
-  /** The Monolith's starting lead (world units) and pace share. */
-  monolith?: { lead?: number; pace?: number };
+  /** The Monolith's starting lead (world units) and pace share, and the seconds between its volleys and its bays' releases (both off unless given). */
+  monolith?: { lead?: number; pace?: number; battery?: number; bays?: number };
   /** Units of plain open ground laid from behind the hull forward (0: the seed's own terrain). */
   open?: number;
 }
 
-/** A Pursuit on a quiet field (no posts, no waves), the hull holding its fire, on open ground. */
+/** A Pursuit on a quiet field (no posts, no waves, and the Monolith's batteries and bays off unless asked for), the hull holding its fire, on open ground. */
 function pursuit({ hull = 'class2', addons = [], monolith, open = 1600, ...opts }: Setup = {}): World {
-  const w = createWorld({ ...OPTS, behemoth: newRun(1, hull, addons).behemoth, objective: { mode: 'pursuit', strength: 'normal', ...(monolith ? { monolith } : {}) }, ...opts });
+  const w = createWorld({ ...OPTS, behemoth: newRun(1, hull, addons).behemoth, objective: { mode: 'pursuit', strength: 'normal', monolith: { battery: 0, bays: 0, ...monolith } }, ...opts });
   w.encounter.posts = [];
   w.encounter.alert.next = 1e9;
   w.behemoth.autoEnabled.fill(false);
@@ -275,7 +278,9 @@ describe('what it rolls over is gone', () => {
     expect(w.terrain.obstacleAt(col, row)).not.toBe('none');
     expect(w.terrain.obstacleAt(rock, row)).toBe('immovable');
     b.y = w.terrain.height - 40;
-    const tank = spawnEnemy(w, 'lightTank', mono(w).x - 5, 40);
+    // Overtaken, not rolling out of a bay (a unit that starts under the prow is: "its bays").
+    const tank = spawnEnemy(w, 'lightTank', b.x + 300, 40);
+    tank.x = mono(w).x - 5;
     const ahead = spawnEnemy(w, 'gunEmplacement', b.x + 400, 40);
     const events = run(w, 6, { throttle: 1 });
     expect(tank.alive).toBe(false);
@@ -589,6 +594,241 @@ describe('Immobilized in a Pursuit', () => {
   });
 });
 
+describe('its batteries', () => {
+  const B = PURSUIT.battery;
+  const shells = (events: SimEvent[]) => events.filter((e) => e.type === 'fire' && e.weapon === 'monolithShells');
+  /** A Pursuit with the batteries on (a volley every `every` s, the first as the battle opens) and the bays off, the prow well back. */
+  const shelled = (setup: Setup = {}, every = 1000) => {
+    const w = pursuit({ ...setup, monolith: { lead: 250, battery: every, ...setup.monolith } });
+    mono(w).volleyIn = 0;
+    return w;
+  };
+
+  it('the warning is each hull’s own: the time it needs to slide clear of a mark, and never under the least', () => {
+    for (const hull of HULLS) {
+      const w = pursuit({ hull });
+      expect(mono(w).warning, hull).toBeCloseTo(Math.max(B.least, clearTime(w.behemoth, B.radius) * B.margin), 6);
+      expect(mono(w).warning, hull).toBeGreaterThanOrEqual(B.least);
+    }
+    // The slowest hull to turn is warned longest.
+    const of = (hull: ChassisId) => mono(pursuit({ hull })).warning;
+    for (const hull of HULLS) if (hull !== 'dreadnought') expect(of('dreadnought'), hull).toBeGreaterThan(of(hull));
+  });
+
+  it('a volley marks the ground where the hull is headed and shells each mark, a warning later', () => {
+    const w = shelled();
+    const b = w.behemoth;
+    const at = { x: b.x, y: b.y, vx: b.vx };
+    const events = run(w, 1 / 60);
+    expect(w.barrages).toHaveLength(B.marks);
+    const [first, second] = w.barrages;
+    const m = mono(w);
+    // The first: on its course, where it will be as the middle of the volley lands.
+    expect(first!.y).toBeCloseTo(at.y, 0);
+    expect(first!.x).toBeCloseTo(at.x + at.vx * (m.warning + ((B.rounds - 1) * B.interval) / 2), -1);
+    expect(first!.lands - first!.from).toBeCloseTo(m.warning, 6);
+    // The second: beside it, a gap between their edges.
+    expect(Math.abs(second!.y - first!.y)).toBeCloseTo(2 * B.radius + B.gap, 6);
+    expect(events.filter((e) => e.type === 'barrage')).toHaveLength(B.marks);
+    // Its rounds: `rounds` to a mark, each bound for somewhere inside one.
+    run(w, (B.rounds - 1) * B.interval + 0.1, {}, events);
+    expect(shells(events)).toHaveLength(B.marks * B.rounds);
+    const inAir = w.projectiles.filter((p) => p.weapon.id === 'monolithShells');
+    expect(inAir).toHaveLength(B.marks * B.rounds);
+    for (const p of inAir) expect(w.barrages.some((z) => Math.hypot(p.tx - z.x, p.ty - z.y) <= z.radius + 1e-6)).toBe(true);
+    // They come from behind the prow.
+    for (const e of shells(events)) expect((e as Extract<SimEvent, { type: 'fire' }>).x).toBeLessThan(m.x);
+    // And the marks are gone once the last has landed.
+    run(w, m.warning + 0.5);
+    expect(w.barrages).toHaveLength(0);
+    expect(w.projectiles.some((p) => p.weapon.id === 'monolithShells')).toBe(false);
+  });
+
+  it('a hull that holds its course is hit; one that turns aside as the mark shows is clear before the first round, on every hull', () => {
+    const struck = shelled();
+    const armor = () => Object.values(struck.behemoth.armor).reduce((s, a) => s + a.hp, 0);
+    const before = armor();
+    run(struck, mono(struck).warning + 2);
+    expect(armor()).toBeLessThan(before);
+
+    for (const hull of HULLS) {
+      const w = shelled({ hull });
+      run(w, 1 / 60);
+      const [first, second] = w.barrages;
+      // Away from the second mark, hard over, from the frame the marks show.
+      const steer = second!.y > first!.y ? -1 : 1;
+      run(w, first!.lands - w.time, { steer });
+      expect(Math.abs(w.behemoth.y - first!.y), hull).toBeGreaterThan(B.radius + hullWidth(w.behemoth) / 2);
+    }
+  });
+
+  it('never boxes a hull against the field’s edge: the other marks go to the edge side, or off the field', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      for (const edge of [-1, 1]) {
+        const near = shelled({ seed });
+        near.behemoth.y = edge < 0 ? 50 : near.terrain.height - 50;
+        run(near, 1 / 60);
+        const [first, second] = near.barrages;
+        expect(Math.sign(second!.y - first!.y), `seed ${seed} edge ${edge}`).toBe(edge);
+        // Hard against the edge the second mark would lie off the field: it isn't laid.
+        const hard = shelled({ seed });
+        hard.behemoth.y = edge < 0 ? 24 : hard.terrain.height - 24;
+        run(hard, 1 / 60);
+        expect(hard.barrages, `seed ${seed} edge ${edge}`).toHaveLength(1);
+      }
+    }
+  });
+
+  it('holds its fire while the prow is on the machine, and fires again once it is off', () => {
+    const w = unbreakable(shelled({ monolith: { lead: 0 } }, 4));
+    const caught = run(w, 6);
+    expect(mono(w).caught).toBe(true);
+    expect(shells(caught)).toHaveLength(0);
+    expect(w.barrages).toHaveLength(0);
+    devMonolith(w, 'back');
+    expect(shells(run(w, 2)).length).toBeGreaterThan(0);
+  });
+
+  it('volleys come on its clock, none with the batteries off, none once it has destroyed itself', () => {
+    const w = unbreakable(pursuit({ monolith: { lead: 250, battery: 5 } }));
+    const marks = (events: SimEvent[]) => events.filter((e) => e.type === 'barrage').length;
+    // The first after `first` s or its own interval, whichever is sooner; then one every interval.
+    expect(marks(run(w, 4.9, { throttle: 1 }))).toBe(0);
+    expect(marks(run(w, 10.2, { throttle: 1 }))).toBe(3 * B.marks);
+    destroyMonolith(w);
+    expect(mono(w).shots).toHaveLength(0);
+    expect(marks(run(w, 12, { throttle: 1 }))).toBe(0);
+    expect(marks(run(pursuit({ monolith: { lead: 250 } }), 30, { throttle: 1 }))).toBe(0);
+    // The dev lever fires one now, batteries or none.
+    const off = pursuit({ monolith: { lead: 250 } });
+    expect(devMonolith(off, 'volley')).toBe(true);
+    expect(marks(run(off, 0.1))).toBe(B.marks);
+    expect(marks(run(off, 30, { throttle: 1 }))).toBe(0);
+  });
+});
+
+describe('its bays', () => {
+  const Y = PURSUIT.bays;
+  const born = (w: World) => w.enemies.filter((e) => e.bay !== undefined);
+  /** A Pursuit with the bays on (a release every `every` s) and the batteries off, the prow `lead` behind. */
+  const bayed = (setup: Setup = {}, every = 1000, lead = 60) => unbreakable(pursuit({ ...setup, monolith: { lead, bays: every, ...setup.monolith } }));
+
+  it('opens its doors, and a warning later rolls a unit out of each mouth, under the prow at first and then clear of it', () => {
+    const w = bayed();
+    expect(devMonolith(w, 'bays')).toBe(true);
+    run(w, 1 / 60, { throttle: 1 });
+    expect(mono(w).doors.every((d) => d > Y.warn)).toBe(true);
+    run(w, Y.warn - 0.1, { throttle: 1 });
+    expect(born(w)).toHaveLength(0);
+    run(w, 0.2, { throttle: 1 });
+    const out = born(w);
+    expect(out).toHaveLength(2);
+    const ys = out.map((e) => e.y).sort((a, b) => a - b);
+    bayMouths(w).forEach((y, i) => expect(Math.abs(ys[i]! - y)).toBeLessThan(4));
+    for (const e of out) {
+      expect(e.x).toBeLessThan(mono(w).x);
+      expect(e.bay).toBeGreaterThan(0);
+      expect(Object.keys(Y.mix)).toContain(e.def.id);
+    }
+    // Rolling out isn't being rolled over: they get clear, and the doors shut behind them.
+    run(w, Y.grace + Y.hold + 0.5, { throttle: 1 });
+    for (const e of out) {
+      expect(e.alive).toBe(true);
+      expect(e.bay).toBe(0);
+      expect(e.x).toBeGreaterThan(mono(w).x);
+    }
+    expect(mono(w).doors).toEqual([0, 0]);
+  });
+
+  it('sends only what can outrun it, on every hull', () => {
+    for (const hull of HULLS) {
+      const w = bayed({ hull }, 3);
+      run(w, 14, { throttle: 1 });
+      expect(born(w).length, hull).toBeGreaterThan(0);
+      for (const e of born(w)) expect(e.def.maxSpeed, `${hull} ${e.def.id}`).toBeGreaterThanOrEqual(mono(w).pace * Y.outrun);
+      // None was lost under the prow on its way out.
+      expect(born(w).every((e) => e.alive), hull).toBe(true);
+    }
+  });
+
+  it('keeps no more than its limit on the field, and sends more once some are gone', () => {
+    const w = bayed({}, 2);
+    run(w, 12, { throttle: 1 });
+    expect(born(w).filter((e) => e.alive)).toHaveLength(Y.max);
+    for (const e of born(w)) destroyEnemy(w, e, 'shot');
+    run(w, 6, { throttle: 1 });
+    expect(born(w).filter((e) => e.alive).length).toBeGreaterThan(0);
+  });
+
+  it('with the prow far behind the frame its units start just under the frame’s foot, in the mouths’ lanes', () => {
+    const w = bayed({}, 1000, 320);
+    devMonolith(w, 'bays');
+    run(w, Y.warn + 0.1, { throttle: 1 });
+    const out = born(w);
+    expect(out).toHaveLength(2);
+    for (const e of out) {
+      expect(e.x).toBeGreaterThan(mono(w).x);
+      expect(e.x).toBeLessThan(w.frame.left);
+      expect(e.bay).toBe(0);
+    }
+    // They aren't dropped as left behind: they come up into the frame.
+    run(w, 4, { throttle: 1 });
+    expect(out.every((e) => e.alive && w.enemies.includes(e))).toBe(true);
+  });
+
+  it('a mouth the machine is sitting in sends nothing', () => {
+    const w = bayed({ monolith: { lead: 0 } });
+    w.behemoth.y = bayMouths(w)[0];
+    run(w, 0.5);
+    devMonolith(w, 'bays');
+    run(w, Y.warn + 0.2);
+    expect(born(w)).toHaveLength(1);
+    expect(Math.abs(born(w)[0]!.y - bayMouths(w)[1])).toBeLessThan(4);
+  });
+
+  it('a unit too slow to get clear of the prow is rolled over when its time is up', () => {
+    const w = bayed();
+    const slow = spawnEnemy(w, 'heavyTank', mono(w).x - 12, 60);
+    expect(ENEMIES.heavyTank.maxSpeed).toBeLessThan(mono(w).pace * Y.outrun);
+    run(w, Y.grace - 0.5, { throttle: 1 });
+    expect(slow.alive).toBe(true);
+    run(w, 1, { throttle: 1 });
+    expect(slow.alive).toBe(false);
+    expect(w.stats.kills).toBe(0);
+  });
+
+  it('a rear alert wave comes out of the bays too, and what is too slow for them comes in across a side', () => {
+    const w = bayed();
+    const mouths = bayMouths(w).map(Math.round);
+    // The prow is close under the frame's foot: behind the frame is under it.
+    for (let i = 0; i < 12; i++) {
+      const at = entryPoint(w, ENEMIES.lightTank, 'behind')!;
+      expect(mouths).toContain(Math.round(at.y));
+      expect(at.x).toBeLessThan(mono(w).x);
+      const side = entryPoint(w, ENEMIES.heavyTank, 'behind')!;
+      expect(side.y < 0 || side.y > w.terrain.height).toBe(true);
+    }
+    // With the prow far off, the ground behind the frame is open as in any battle.
+    const far = bayed({}, 1000, 320);
+    const at = entryPoint(far, ENEMIES.lightTank, 'behind')!;
+    expect(at.x).toBeGreaterThan(mono(far).x);
+    expect(at.x).toBeLessThan(far.frame.left);
+  });
+
+  it('releases on its clock, none with the bays off, none once it has destroyed itself', () => {
+    const w = bayed({}, 5);
+    run(w, 5 + Y.warn + 0.2, { throttle: 1 });
+    expect(born(w)).toHaveLength(2);
+    // Its self-destruct takes what is still near its prow, and nothing more comes out.
+    destroyMonolith(w);
+    run(w, 12, { throttle: 1 });
+    expect(born(w).filter((e) => e.alive)).toHaveLength(0);
+    const off = unbreakable(pursuit({ monolith: { lead: 60 } }));
+    run(off, 40, { throttle: 1 });
+    expect(born(off)).toHaveLength(0);
+  });
+});
+
 describe('determinism', () => {
   /** A whole Pursuit as fought (defenders, waves, the seed's own ground), the hull weaving and firing. */
   function fought(seed: number): string {
@@ -602,7 +842,7 @@ describe('determinism', () => {
     const m = mono(w);
     return JSON.stringify({
       hull: [b.x, b.y, b.vx, b.treads.hp, b.armor.rear.hp, b.reactor.hp],
-      monolith: [m.x, m.pace, m.alive, m.caught, m.grindIn, m.flat, m.rng.state],
+      monolith: [m.x, m.pace, m.alive, m.caught, m.grindIn, m.flat, m.rng.state, m.volleyIn, m.bayIn, m.releaseIn, m.doors, m.shots, m.arms.state],
       lead: pursuitLead(w),
       rng: w.rng.state,
       enemies: w.enemies.map((e) => [e.id, e.def.id, e.x, e.y, e.hp]),

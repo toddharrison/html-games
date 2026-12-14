@@ -265,6 +265,7 @@ export type WeaponId =
   | 'sentinelLaser'
   | 'hunterGun'
   | 'batteryShells'
+  | 'monolithShells'
   | 'siegeCannon'
   | 'hedgeGunShot'
   | 'trapdoorRocket'
@@ -1511,6 +1512,32 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       // It can't lay its guns on anything close: drive at the battery and the shells fall behind.
       minRange: 90,
       maxRange: 330,
+      spread: 0,
+      lobbed: true,
+      // Plunging fire: some of it finds the deck mounts.
+      strike: { target: 'hardpoints', bypass: 0.25 },
+    },
+  },
+  monolithShells: {
+    id: 'monolithShells',
+    name: 'Monolith battery',
+    short: 'Monolith',
+    role: 'auto',
+    category: 'munitions',
+    // The Monolith's deck guns (SPEC §4.4): no unit carries them. `sim/monolith.ts` lays their zones
+    // and times their rounds (`PURSUIT.battery`), so `reload`, the ranges, and the speed aren't read.
+    reload: 9,
+    muzzle: 0,
+    traverseDegPerSec: 0,
+    projectile: {
+      kind: 'shell',
+      speed: 150,
+      // A field battery's shell, a little heavier: four to a mark.
+      damage: 14,
+      blastRadius: 16,
+      tileDamage: 40,
+      minRange: 0,
+      maxRange: 1200,
       spread: 0,
       lobbed: true,
       // Plunging fire: some of it finds the deck mounts.

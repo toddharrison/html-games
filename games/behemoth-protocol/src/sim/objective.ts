@@ -56,7 +56,7 @@ export interface ObjectiveSpec {
   /** Intercept only: the defenders' doctrine, which shades what the train carries (SPEC §T6); default combined arms. */
   doctrine?: DoctrineId;
   /** Pursuit only (practice): the Monolith's starting lead (world units) and its pace as a share of the hull's cruise; default `PURSUIT`'s. */
-  monolith?: { lead?: number; pace?: number };
+  monolith?: { lead?: number; pace?: number; battery?: number; bays?: number };
 }
 
 /** A command post's fate: placed with the guns, then destroyed or left behind. */

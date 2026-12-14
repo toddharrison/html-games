@@ -238,6 +238,9 @@ describe('the new params', () => {
     // 0 is a lead too: caught at once.
     expect(monolithFromUrl(new URLSearchParams('lead=0'))).toEqual({ lead: 0 });
     expect(monolithFromUrl(new URLSearchParams('monolith=1.1'))).toEqual({ pace: 1.1 });
+    // Its batteries and bays: the seconds between volleys and releases, 0 for none.
+    expect(monolithFromUrl(new URLSearchParams('battery=5&bays=0'))).toEqual({ battery: 5, bays: 0 });
+    expect(monolithFromUrl(new URLSearchParams('lead=8&monolith=1&battery=0'))).toEqual({ lead: 80, pace: 1, battery: 0 });
     expect(monolithFromUrl(new URLSearchParams('lead=&monolith=fast'))).toBeUndefined();
     // Plain values, so the builder draws them itself; alone they do nothing, so they don't make a practice run.
     for (const k of ['lead', 'monolith']) {

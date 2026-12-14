@@ -26,8 +26,8 @@ export interface BattleOverrides {
   strength?: Strength;
   /** An Intercept's train, front to back. */
   train?: readonly TrainCarId[];
-  /** A Pursuit's Monolith: its starting lead (world units) and its pace as a share of the hull's cruise. */
-  monolith?: { lead?: number; pace?: number };
+  /** A Pursuit's Monolith: its starting lead (world units), its pace as a share of the hull's cruise, and the seconds between its volleys and its bays' releases (0: none). */
+  monolith?: { lead?: number; pace?: number; battery?: number; bays?: number };
   /** `null`: a clear battle. */
   condition?: ConditionId | null;
   /** Unit kinds ever met (`save/discoveries.ts`); missing, no discovery is called. */

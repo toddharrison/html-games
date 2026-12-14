@@ -9,7 +9,7 @@ Battles are procedurally assembled from a seed: a terrain strip (§4.5) based on
 | **Assault** | Reach the extraction line | Alert clock (reinforcements) | The standard battle |
 | **Breach** | Destroy a fortification or structure, then exit | Alert clock | Walls, bunkers, and gun emplacements. Demolition matters. |
 | **Chase** | Catch and destroy a fleeing convoy | The target pulls away if you're slower and escapes off the far end | Shoot its treads to slow it. Escorts screen it and lay mines. Your speed is everything. |
-| **Pursuit** | Destroy the command post that runs the **Monolith**, or at least escape it | The Monolith, a land fortress wider than the field, comes on **from behind** | Three slices built on a branch ([04-pursuit.md](04-pursuit.md)); it is Decapitation's last objective (§3), and no other node draws it. Its pace is a share of the hull's own; the post is ahead, so forward fire wins it on any hull. |
+| **Pursuit** | Destroy the command post that runs the **Monolith**, or at least escape it | The Monolith, a land fortress wider than the field, comes on **from behind** | Three slices built ([04-pursuit.md](04-pursuit.md), in 0.18.0); it is Decapitation's last objective (§3), and no other node draws it. Its pace is a share of the hull's own; the post is ahead, so forward fire wins it on any hull. |
 
 *(A "hold position" mode was dropped because it conflicts with constant forward momentum. **Duel**, a head-on fight with an enemy Behemoth, was cut on Dec 13, 2026 with enemy Behemoths themselves: two machines that only drive forward have nowhere to fight. §7.1, §15 "The Monolith, and no enemy Behemoths (Dec 13)".)*
 

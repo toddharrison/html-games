@@ -133,7 +133,7 @@ The user's request (2026-12-12), for work with the composer: "a sound dashboard 
 - **Limits:** the desk plays the music and the battle's one-shot effects, not the engine, the treads, or the weather. The composer has not used it. Claude has seen it in a headless browser and cannot hear it.
 
 ## Juggernaut: the Monolith's piece
-`M5` · `uncommitted` · `playtest: pending` · SPEC §11.4 "The Monolith's piece and its sounds", §4.4 "The third slice", §15 "*Juggernaut*, the Monolith's piece (Dec 14)"
+`M5` · `264fcd4` · `playtest: pending` · SPEC §11.4 "The Monolith's piece and its sounds", §4.4 "The third slice", §15 "*Juggernaut*, the Monolith's piece (Dec 14)"
 The user (Dec 14, 2026), while the Monolith's sound was being built: "we will need a new music track too"; "im thinking closer to mars bringer of war"; "and it should be sinister." A sixth piece, played in any battle with a Monolith whatever the biome.
 - **The piece** (`JUGGERNAUT` in `audio/music/scores.ts`): 5/4 at 126, on an A pedal; 16 bars in the house form (the theme, then the climb), four levels, the siege tank's theme and the last stand's built by the same functions as the other five (`siegeTank(-3, [3, 2], …)`, `lastStand(…)`).
   - *Level 0:* `pulse`, the col legno hammering Mars's own rhythm (a triplet, two beats, two eighths, a beat) in every bar; `stamp`, low brass on beats 1 and 4, the Monolith's long stride and short one; `drone`, tremolo on A and E, and on A and E flat where the harmony reaches the tritone.

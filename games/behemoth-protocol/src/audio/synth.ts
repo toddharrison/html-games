@@ -76,6 +76,8 @@ const LEVEL: Record<SoundId, number> = {
   monolithHorn: 0.32,
   klaxon: 0.42,
   monolithFall: 0.9,
+  heavyRocket: 0.6,
+  heavyInbound: 0.3,
   detonation: 1,
 };
 
@@ -949,6 +951,37 @@ const RECIPES: Record<SoundId, Recipe> = {
     v.noise({ color: 'crackle', type: 'bandpass', f: 1100, q: 0.5, peak: 1, attack: 0.2, decay: 5, delay: 0.4 });
     v.send.gain.value = 0.8;
     v.echo(0.6);
+  },
+  // The Monolith's heavy rocket leaving its cell: the ejection charge's thud and the cell's steel
+  // ringing, then, clear of the deck, the motor lighting: a low tearing roar that climbs away,
+  // slower and deeper than a missile's, the ground shaking under it.
+  heavyRocket: (v) => {
+    const light = 0.3;
+    v.noise({ color: 'pink', type: 'bandpass', f: vary(300), q: 1.2, peak: 2.4, attack: 0.001, decay: 0.3 });
+    v.tone({ f: vary(70), f1: 30, glide: 0.3, peak: 0.9, attack: 0.002, decay: 0.5, dest: v.driven });
+    v.modes(vary(130, 0.1), PLATE, 0.2, 1.4);
+    v.noise({ color: 'pink', f: 2200, peak: 0.7, attack: 0.001, decay: 0.08, delay: light });
+    v.noise({ color: 'brown', f: 420, peak: 1, attack: 0.05, decay: 2.6, delay: light, rough: 0.75, wide: 0.7 });
+    v.noise({ type: 'bandpass', f: vary(220), f1: vary(1500), glide: 2.2, q: 1.1, peak: 0.55, attack: 0.25, decay: 2.4, delay: light, rough: 0.7 });
+    v.noise({ color: 'crackle', type: 'bandpass', f: 1300, q: 0.8, peak: 0.6, attack: 0.1, decay: 2.2, delay: light });
+    v.tone({ f: 46, f1: 30, glide: 2.4, peak: 0.5, attack: 0.15, decay: 2.6, delay: light, dest: v.driven, rough: 0.5 });
+    v.send.gain.value *= 1.5;
+    v.echo(0.5);
+  },
+  // The heavy rocket coming down on its mark (`size` = seconds of flight). Not a shell's clean
+  // whistle: a motor arriving. A howl of two notes a tritone apart (the Monolith's interval)
+  // falling more than an octave as it comes over, on a tearing roar that opens and swells until
+  // it lands, and cuts off there. Heard for its last 2.6 s.
+  heavyInbound: (v, s) => {
+    const dur = Math.max(1, s);
+    const start = Math.max(0, dur - 2.6);
+    const fall = dur - start;
+    for (const [f, peak] of [[620, 0.42], [877, 0.26]] as const) {
+      v.tone({ type: 'sawtooth', f: vary(f, 0.03), f1: f * 0.42, glide: fall, peak, attack: fall - 0.06, decay: 0.06, delay: start, rough: 0.35, filter: { type: 'bandpass', f: f * 2, f1: f * 0.84, glide: fall, q: 2.5 } });
+    }
+    v.noise({ color: 'brown', f: 260, f1: 900, glide: fall, peak: 0.7, attack: fall - 0.05, decay: 0.08, delay: start, rough: 0.7, wide: 0.6 });
+    v.noise({ type: 'bandpass', f: 2400, f1: 700, glide: fall, q: 3, peak: 0.28, attack: fall - 0.05, decay: 0.05, delay: start, rough: 0.4 });
+    v.tone({ f: 58, f1: 42, glide: fall, peak: 0.3, attack: fall - 0.05, decay: 0.1, delay: start, dest: v.driven, rough: 0.4 });
   },
   // The reactor going: the biggest sound in the game. The flash's crack, the fireball, a second
   // shock as the magazines follow, and the land answering for seconds after.

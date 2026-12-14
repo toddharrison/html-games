@@ -20,6 +20,7 @@ import {
   reactorState,
   trainSound,
   TUNNEL_SOUND,
+  VITAL,
   WAVE_HORN_GAP,
   WaveHorn,
   WEAPON_SOUNDS,
@@ -29,6 +30,7 @@ import {
   type Cue,
   type CueContext,
 } from '../../src/audio/cues';
+import { duckFor } from '../../src/audio/music/duck';
 import { plainTrain, type TrainCarId } from '../../src/content/trainCars';
 import { STEREO } from '../../src/content/tuning';
 import { createBehemoth, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
@@ -509,6 +511,21 @@ describe('a Pursuit\'s Monolith', () => {
     expect(watch.check({ ...m, near: false })).toEqual([]);
     expect(watch.check(m).map((c) => c.sound)).toEqual(['monolithHorn']);
     expect(watch.check(null)).toEqual([]);
+  });
+
+  it('gives its heavy rocket sounds of its own: the launch heard from its deck however far, and a howl down onto the mark', () => {
+    const launch = cuesFor({ type: 'fire', owner: 'enemy', weapon: 'monolithRocket', x: 5, y: 6, angle: 0 }, context());
+    expect(launch).toEqual([{ sound: 'heavyRocket', size: 1, x: 5, y: 6, carry: MONOLITH_SOUND.rocket }]);
+    // Its mark: the howl for as long as it flies, and the cab's lock tone. A volley's mark keeps the shell whistle.
+    expect(cuesFor({ type: 'barrage', x: 7, y: 8, radius: 40, flight: 3.4, heavy: true }, context())).toEqual([
+      { sound: 'heavyInbound', size: 3.4, x: 7, y: 8 },
+      { sound: 'missileWarning', size: 1 },
+    ]);
+    expect(cuesFor({ type: 'barrage', x: 7, y: 8, radius: 20, flight: 2 }, context())).toEqual([{ sound: 'incoming', size: 2, x: 7, y: 8 }]);
+    // A warning: never refused for want of a voice, and the music gives way to it.
+    expect(VITAL.has('heavyInbound')).toBe(true);
+    expect(duckFor('heavyInbound', 3.4, { gain: 1, pan: 0, distance: 0 })).not.toBeNull();
+    expect(duckFor('heavyRocket', 1, { gain: 1, pan: 0, distance: 0 })).toBeNull();
   });
 
   it('goes down with its own long sound, heard however far behind it stood', () => {

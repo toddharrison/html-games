@@ -504,6 +504,9 @@ const TAKES: Take[] = [
   take('monolithHorn: its prow comes into the frame', 'monolithHorn', 1, 5, 90),
   take('klaxon: its bays open', 'klaxon', 1, 3, 90),
   take('monolithFall: it destroys itself, a field behind', 'monolithFall', 1, 9, 300),
+  take('heavyRocket: leaving its deck, a field behind', 'heavyRocket', 1, 4.5, 300),
+  take('heavyInbound: on a Class II (3.4 s), its mark where cruise puts it', 'heavyInbound', 3.4, 4.5, 125),
+  take('heavyInbound: on a Dreadnought (5.7 s)', 'heavyInbound', 5.7, 6.8, 125),
   take('detonation', 'detonation', 2, 10),
 ];
 

@@ -2,7 +2,7 @@ import type { DeskContent, DeskControl, DeskTable, Family } from '@html-games/so
 import { barSeconds, titleOf } from '@html-games/sound/music';
 import { CHASSIS } from '../content/chassis';
 import { PURSUIT } from '../content/tuning';
-import { MONOLITH_SOUND, place, type EngineState, type MonolithSound, type Placement, type SoundId } from './cues';
+import { BLAST_UNIT, MONOLITH_SOUND, place, type EngineState, type MonolithSound, type Placement, type SoundId } from './cues';
 import { duckFor } from './music/duck';
 import { HEAT, leadHeat } from './music/heat';
 import { BAND } from './music/orchestra';
@@ -63,6 +63,9 @@ const burst = (label: string, id: SoundId, size: number, count: number, every: n
 
 /** A sound of the Monolith's, heard from the machine with the lead as it is: never quieter than `carry`, as in a battle. */
 const behind = (carry: number): Placement => ({ ...place({ x: 0, y: 0 }, { x: -lead * PURSUIT.pace * RATED.cruise, y: 0, carry }), pan: 0 });
+/** Its heavy rocket's mark, where a Class II at cruise will be, and the seconds the rocket takes to it: what that hull is given (`MonolithState.rocketWarning`). */
+const ROCKET_MARK = place({ x: 0, y: 0 }, { x: 125, y: 0 });
+const ROCKET_FLIGHT = 3.4;
 /** Its loop as a battle would hold it (`monolithSound`): louder as the lead goes, grinding once it has the hull. */
 const monolithLoop = (): MonolithSound | null => (monolith && !fallen ? { x: 0, y: 0, at: behind(MONOLITH_SOUND.carry), grind: lead <= 0, near: lead <= PURSUIT.lead, bays: false } : null);
 /** The Monolith is there (again), and the heat is what it alone would make of this lead. */
@@ -212,6 +215,12 @@ export const DESK: DeskContent<VoiceId> = {
         },
         press('Its horn', 'Its prow comes into the frame, the opening of a Pursuit included', (desk) => sfx(desk, 'monolithHorn', 1, behind(MONOLITH_SOUND.horn))),
         press('Bays open', 'The klaxon as a bay\'s doors open: it never ducks the music', (desk) => sfx(desk, 'klaxon', 1, behind(MONOLITH_SOUND.klaxon))),
+        press('Its heavy rocket', `Leaving its deck behind, the lock tone in the cab, its howl coming down on its mark ahead for the ${ROCKET_FLIGHT} s a Class II is given, and its burst`, (desk) => {
+          sfx(desk, 'heavyRocket', 1, behind(MONOLITH_SOUND.rocket));
+          sfx(desk, 'missileWarning', 1);
+          sfx(desk, 'heavyInbound', ROCKET_FLIGHT, ROCKET_MARK);
+          setTimeout(() => sfx(desk, 'explosion', PURSUIT.rocket.radius / BLAST_UNIT, ROCKET_MARK), ROCKET_FLIGHT * 1000);
+        }),
         press('It destroys itself', "The command post is gone: its fall, the score's bright chord on the next bar, its loop fades, and its heat is gone (move the lead to bring it back)", (desk) => {
           sfx(desk, 'monolithFall', 1, behind(MONOLITH_SOUND.fall));
           desk.stinger(MONOLITH_DOWN);

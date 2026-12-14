@@ -33,6 +33,7 @@ export const DUCK: Partial<Record<SoundId, Duck>> = {
   horn: { depth: 0.35, hold: 1.5 },
   monolithHorn: { depth: 0.4, hold: 2.5 },
   monolithFall: { depth: 0.8, hold: 3 },
+  heavyInbound: { depth: 0.45, hold: 2 },
   detonation: { depth: 1, hold: 4 },
 };
 

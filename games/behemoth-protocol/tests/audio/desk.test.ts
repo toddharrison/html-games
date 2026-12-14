@@ -127,6 +127,13 @@ describe("the game's sound desk (audio/desk.ts)", () => {
     expect(ducks).toBe(1);
     press('Bays open');
     expect(ducks).toBe(1);
+    // Its heavy rocket: the lock tone and the howl duck it at once (the launch, far behind, doesn't), and its burst as it lands.
+    vi.useFakeTimers();
+    press('Its heavy rocket');
+    expect(ducks).toBe(3);
+    vi.advanceTimersByTime(4000);
+    expect(ducks).toBe(4);
+    vi.useRealTimers();
     lead.set(desk, PURSUIT.lead);
     press('It destroys itself');
     expect(stingers).toEqual([MONOLITH_DOWN]);

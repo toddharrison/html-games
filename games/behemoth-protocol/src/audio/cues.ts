@@ -69,6 +69,8 @@ export type SoundId =
   | 'monolithHorn'
   | 'klaxon'
   | 'monolithFall'
+  | 'heavyRocket'
+  | 'heavyInbound'
   | 'detonation';
 
 /** Sustained sounds that keep going while their events keep coming, and fade once they stop. */
@@ -117,7 +119,7 @@ export const HOLDS: ReadonlySet<string> = new Set<HoldId>(['beam', 'scrape', 'bu
  * fight) and the moments a battle turns on. With every voice taken, one of these is never refused and
  * never cut short for another sound (`Synth.play`).
  */
-export const VITAL: ReadonlySet<SoundId> = new Set<SoundId>(['alarm', 'missileWarning', 'lockOn', 'incoming', 'radio', 'horn', 'componentBlown', 'immobilized', 'detonation']);
+export const VITAL: ReadonlySet<SoundId> = new Set<SoundId>(['alarm', 'missileWarning', 'lockOn', 'incoming', 'heavyInbound', 'radio', 'horn', 'componentBlown', 'immobilized', 'detonation']);
 
 /** Every weapon's report. A Record, so a new weapon doesn't compile until it has one. */
 export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: number }> = {
@@ -187,14 +189,14 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   railwayGunShell: { sound: 'howitzer', size: 1.5 },
   // The Monolith's deck guns, behind the hull: heavier than a field battery's.
   monolithShells: { sound: 'howitzer', size: 1.2 },
-  // Its heavy rocket leaving the deck, far behind.
-  monolithRocket: { sound: 'missile', size: 1.6 },
+  // Its heavy rocket leaving the deck, far behind: a launch of its own.
+  monolithRocket: { sound: 'heavyRocket', size: 1 },
 };
 
 const RAM_SIZE: Record<ObstacleClass, number> = { none: 0, soft: 0, trivial: 0, rubble: 0.3, light: 0.3, medium: 0.6, heavy: 1, trap: 0.45, immovable: 0.8, rock: 0.9 };
 
 /** Blast radius (units) that counts as size 1. */
-const BLAST_UNIT = 30;
+export const BLAST_UNIT = 30;
 
 export interface CueContext {
   tileSize: number;
@@ -209,7 +211,8 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
   switch (ev.type) {
     case 'fire': {
       const s = WEAPON_SOUNDS[ev.weapon];
-      const out: Cue[] = [{ sound: s.sound, size: s.size, x: ev.x, y: ev.y }];
+      // The Monolith's heavy rocket is heard leaving its deck however far behind that is.
+      const out: Cue[] = [{ sound: s.sound, size: s.size, x: ev.x, y: ev.y, ...(s.sound === 'heavyRocket' && { carry: MONOLITH_SOUND.rocket }) }];
       // Incoming guided missiles: a lock tone in the cab.
       if (ev.owner === 'enemy' && s.sound === 'missile') out.push({ sound: 'missileWarning', size: 1 });
       return out;
@@ -325,8 +328,10 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
       ];
     }
     case 'barrage':
-      // A heavy rocket's mark: the lock tone in the cab too, as for anything guided at the hull.
-      return [{ sound: 'incoming', size: ev.flight, x: ev.x, y: ev.y }, ...(ev.heavy ? [{ sound: 'missileWarning' as const, size: 1 }] : [])];
+      // A heavy rocket's mark: its own howl coming down in place of a shell's whistle, and the lock
+      // tone in the cab, as for anything guided at the hull.
+      if (ev.heavy) return [{ sound: 'heavyInbound', size: ev.flight, x: ev.x, y: ev.y }, { sound: 'missileWarning', size: 1 }];
+      return [{ sound: 'incoming', size: ev.flight, x: ev.x, y: ev.y }];
     // The alert clock's reinforcements: the same siren, further off (it comes every 15-30 s).
     case 'alert':
       return [{ sound: 'horn', size: 0.6 }];
@@ -523,6 +528,8 @@ export const MIN_GAP: Record<SoundId, number> = {
   monolithHorn: 10,
   klaxon: 4,
   monolithFall: 1,
+  heavyRocket: 2,
+  heavyInbound: 2,
   detonation: 1,
 };
 
@@ -584,6 +591,9 @@ export const PITCH_SPREAD: Record<SoundId, number> = {
   monolithHorn: 0.2,
   klaxon: 0.2,
   monolithFall: 0.5,
+  heavyRocket: 0.8,
+  // A warning: near enough fixed to be known at once.
+  heavyInbound: 0.3,
   detonation: 0.6,
 };
 
@@ -781,8 +791,8 @@ export interface MonolithSound {
   bays: boolean;
 }
 
-/** How loud the Monolith is heard at least, whatever the lead: its rumble, its horn, its bays' klaxon, and its fall. */
-export const MONOLITH_SOUND = { carry: 0.12, horn: 0.5, klaxon: 0.35, fall: 0.6 };
+/** How loud the Monolith is heard at least, whatever the lead: its rumble, its horn, its bays' klaxon, its fall, and its heavy rocket's launch. */
+export const MONOLITH_SOUND = { carry: 0.12, horn: 0.5, klaxon: 0.35, fall: 0.6, rocket: 0.4 };
 
 /** Null with no Monolith, and once it has destroyed itself (its loop fades out). */
 export function monolithSound(w: World, listener: Listener): MonolithSound | null {

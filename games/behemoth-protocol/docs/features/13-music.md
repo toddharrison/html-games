@@ -153,7 +153,7 @@ The user (Dec 14, 2026), while the Monolith's sound was being built: "we will ne
 - Files: `src/audio/music/scores.ts`, `heat.ts`, `render.ts`, `src/audio/battleAudio.ts`, `src/audio/desk.ts`, `src/config.ts`, `src/params.ts`, `scripts/music-exchange.mjs`, `band/Parts.inc`.
 
 ## The Monolith on the sound desk
-`M5` · `uncommitted` · `playtest: pending` · SPEC §11.4
+`M5` · `29b8d59` · `playtest: pending` · SPEC §11.4
 The user (Dec 14, 2026): "do we need to add the new sound events to the sound desk?" The desk already took *Juggernaut* (its pieces come from `SCORES`), the horn's and the fall's ducking (the Ducking table), and the Monolith's heat (`HEAT.monolith`, the Heat table) by itself. What it lacked was the Monolith's own sound under the piece: in a battle *Juggernaut* is never heard without the loop beneath it and the lead driving its heat. A section, **The Monolith**, now does that through the game's own code.
 - **The section** (`audio/desk.ts`, between *Things that happen* and *Endings*): a switch (*the Monolith behind*) that holds its loop (`Synth.setMonolith`, every frame, as `battleAudio` does); a **Lead** slider, 0 (*caught*: the grind) to `PURSUIT.ceiling` s, which places the loop (`place`, at the lead's distance for a Class II, never quieter than `MONOLITH_SOUND.carry`) and **sets the desk's heat** to what the Monolith alone makes of that lead; and three buttons: *Its horn* (ducks the music), *Bays open* (the klaxon, which doesn't), and *It destroys itself* (the fall, the `MONOLITH_DOWN` chord on the next bar, the loop fading, the heat to 0).
 - `audio/music/heat.ts`: `leadHeat(lead, ceiling, caught)` is `monolithHeat`'s sum from the lead alone, so the battle and the desk share it.

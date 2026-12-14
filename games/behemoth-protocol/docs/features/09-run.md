@@ -40,7 +40,7 @@ Three Directives, picked on the title when starting a run, each setting every se
 - **Limits:** no profile save yet, so a Directive complete unlocks nothing (M5, §9); the picker offers all three every run (§16 Q26); no chassis choice in the run setup (one chassis). Decapitation: the command post has no garrison or reaction when the guns fall, and its pad can sit right behind a bunker (plowing to it means plowing a bunker too).
 
 ## The last battle pays nothing
-`M3` · `uncommitted` · `playtest: pending` · SPEC §3.1, §15 "The last battle pays nothing (Dec 14)", §16 Q58
+`M3` · `29b8d59` · `playtest: pending` · SPEC §3.1, §15 "The last battle pays nothing (Dec 14)", §16 Q58
 The user (Dec 14, 2026): "remove the salvage and supply cache from the last mission". The run's last battle (the last sector's objective) is followed by the summary, not a depot, so it no longer pays what could only be spent later: no salvage for extracting, none for its targets, and no supply cache. Salvage from its kills and structures still drops and still counts toward *Salvage earned* and the score.
 - **The rule** (`sim/run.ts` `isFinalBattle(run)`): the run is at the last sector's objective. `battleObjective` marks that battle's objective `unpaid`; `completeBattle` gives it no `bonus` and no cache (the +1 action for taking an objective was already withheld there), and leaves `salvage` out of its report's `objective`.
 - **In battle** (`sim/objective.ts`): `ObjectiveSpec.unpaid` → `ObjectiveState.unpaid`; `objectiveBonus` is 0 for an unpaid objective, so nothing is banked as a target falls and no pickup flies.

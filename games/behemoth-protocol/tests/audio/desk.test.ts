@@ -4,7 +4,7 @@ import { parse } from '@html-games/sound/music';
 import { DESK } from '../../src/audio/desk';
 import { BAND, BODY, BUS, PATCH, SEATS } from '../../src/audio/music/orchestra';
 import type { VoiceId } from '../../src/audio/music/score';
-import { PIECES } from '../../src/audio/music/scores';
+import { SCORES } from '../../src/audio/music/scores';
 import { DESK_GAME, SOUND_TABLES } from '../../src/audio/music/tables';
 
 const VOICES = Object.keys(BAND.instruments) as VoiceId[];
@@ -79,9 +79,9 @@ describe("the game's sound desk (audio/desk.ts)", () => {
     }
   });
 
-  it('has the five pieces, by their own ids', () => {
-    expect(DESK.pieces.map((p) => p.piece)).toEqual(Object.values(PIECES));
-    expect(DESK.pieces.map((p) => p.id)).toEqual(['advance', 'whiteout', 'foundry', 'mirage', 'ashes']);
+  it('has the six pieces, by their own ids', () => {
+    expect(DESK.pieces.map((p) => p.piece)).toEqual(SCORES.map((s) => s.piece));
+    expect(DESK.pieces.map((p) => p.id)).toEqual(['advance', 'whiteout', 'foundry', 'mirage', 'ashes', 'juggernaut']);
     expect(DESK.slug).toBe(DESK_GAME);
   });
 
@@ -91,7 +91,7 @@ describe("the game's sound desk (audio/desk.ts)", () => {
 
   it("its scripted runs name only themes the pieces have, and its links open the game with the desk's session", () => {
     for (const script of DESK.scripts!) {
-      for (const input of script.inputs) for (const theme of input.themes) for (const piece of Object.values(PIECES)) expect(piece.themes[theme], `${script.id}: ${theme}`).toBeDefined();
+      for (const input of script.inputs) for (const theme of input.themes) for (const { piece } of SCORES) expect(piece.themes[theme], `${script.id}: ${theme}`).toBeDefined();
     }
     for (const link of DESK.links!) expect(new URLSearchParams(link.href('ashes').split('?')[1]).has('desk')).toBe(true);
     expect(new URLSearchParams(DESK.links![0]!.href('ashes').split('?')[1]).get('music')).toBe('ashes');

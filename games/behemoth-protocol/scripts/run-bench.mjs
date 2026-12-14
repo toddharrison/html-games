@@ -4,7 +4,7 @@
 // and where the salvage came from and went. `npm run bench -- --runs N` comes here (scripts/bench.mjs).
 //
 //   npm run bench -- --runs N [--style ID|all] [--hull ID] [--difficulty ID] [--sectors N]
-//                    [--first K] [--seconds S] [--workers N]
+//                    [--directive ID] [--first K] [--seconds S] [--workers N]
 //
 //   --runs        runs a hull and style; seeds K, K+1, …, the same for every hull and style, so
 //                 each plays the same maps (each run's Directive is its seed's, as a practice run's)
@@ -12,6 +12,7 @@
 //   --hull        one hull, by chassis id (default every hull, in the Hull row's order)
 //   --difficulty  easy, normal, hard (default normal)
 //   --sectors     the run's length (default the standard, SECTOR_MAP.sectors: 3)
+//   --directive   every run's Directive: decapitation, interdiction, breakthrough (default each seed's own)
 //   --first       the first run's seed (default 1)
 //   --seconds     sim seconds a battle may run before the run is cut off (default 900)
 //   --workers     processes (default: CPU count less one)
@@ -54,6 +55,7 @@ if (process.env.RUN_BENCH_WORKER) {
   const { CHASSIS } = await server.ssrLoadModule('/src/content/chassis.ts');
   const { BOT_STYLES, BOT_STYLE_IDS, DEFAULT_BOT_STYLE } = await server.ssrLoadModule('/src/content/botStyles.ts');
   const { DIFFICULTIES } = await server.ssrLoadModule('/src/content/difficulties.ts');
+  const { DIRECTIVES } = await server.ssrLoadModule('/src/content/directives.ts');
   await server.close();
 
   const d = bench.RUN_BENCH_DEFAULTS;
@@ -62,6 +64,7 @@ if (process.env.RUN_BENCH_WORKER) {
   const hull = opt('hull');
   const difficulty = opt('difficulty', d.difficulty);
   const sectors = Number(opt('sectors', d.sectors));
+  const directive = opt('directive');
   const first = Number(opt('first', 1));
   const cap = Number(opt('seconds', d.cap));
   const workers = Number(opt('workers', Math.max(1, availableParallelism() - 1)));
@@ -75,11 +78,12 @@ if (process.env.RUN_BENCH_WORKER) {
   if (!(cap > 0)) throw new Error('--seconds: more than 0');
   if (hull !== undefined && !(hull in CHASSIS)) throw new Error(`--hull: no chassis "${hull}" (${Object.keys(CHASSIS).join(', ')})`);
   if (style !== 'all' && !(style in BOT_STYLES)) throw new Error(`--style: no style "${style}" (${Object.keys(BOT_STYLES).join(', ')}, all)`);
+  if (directive !== undefined && !(directive in DIRECTIVES)) throw new Error(`--directive: no Directive "${directive}" (${Object.keys(DIRECTIVES).join(', ')})`);
   if (!(difficulty in DIFFICULTIES)) throw new Error(`--difficulty: no difficulty "${difficulty}" (${Object.keys(DIFFICULTIES).join(', ')})`);
 
   const styles = style === 'all' ? BOT_STYLE_IDS : [style];
   const hulls = hull !== undefined ? [hull] : Object.keys(CHASSIS);
-  const jobs = styles.flatMap((s) => hulls.flatMap((h) => Array.from({ length: runs }, (_, k) => ({ seed: first + k, hull: h, style: s, difficulty, sectors, cap }))));
+  const jobs = styles.flatMap((s) => hulls.flatMap((h) => Array.from({ length: runs }, (_, k) => ({ seed: first + k, hull: h, style: s, difficulty, sectors, cap, ...(directive === undefined ? {} : { directive }) }))));
 
   const t0 = performance.now();
   const results = [];
@@ -108,7 +112,7 @@ if (process.env.RUN_BENCH_WORKER) {
 
   const seeds = runs === 1 ? `seed ${first}` : `seeds ${first}-${first + runs - 1}`;
   console.log(
-    `Runs: ${runs} a hull and style (${seeds}, each its seed's Directive); ${DIFFICULTIES[difficulty].name}; ${sectors} sector${sectors === 1 ? '' : 's'}; a battle cut off at ${cap} s; ${styles.map((s) => BOT_STYLES[s].name).join(', ')}\n`,
+    `Runs: ${runs} a hull and style (${seeds}, ${directive === undefined ? "each its seed's Directive" : `every run a ${DIRECTIVES[directive].name}`}); ${DIFFICULTIES[difficulty].name}; ${sectors} sector${sectors === 1 ? '' : 's'}; a battle cut off at ${cap} s; ${styles.map((s) => BOT_STYLES[s].name).join(', ')}\n`,
   );
   console.log(bench.runBenchReport(results));
   const battles = results.reduce((t, r) => t + r.summary.battles, 0);

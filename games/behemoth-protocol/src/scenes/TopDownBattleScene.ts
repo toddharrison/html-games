@@ -344,7 +344,13 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (this.world.monolith) this.objectiveShown = { at: 0, text: 'The Monolith is behind you\nOutrun it: destroy its command post ahead' };
     if (this.objectiveBattle()) {
       const head = run.at && isFinalNode(run.map, run.at) ? 'Final objective' : `Sector ${(run.at?.sector ?? 0) + 1} objective`;
-      this.objectiveShown = { at: 0, text: `${head}\n${directiveAsk(run.directive, run.behemoth.chassis, this.par())}` };
+      // A Directive that ends on the Monolith names both: what's behind, and the ask ahead.
+      this.objectiveShown = {
+        at: 0,
+        text: this.world.monolith
+          ? `${head}: the Monolith is behind you\nOutrun it: destroy the high command ahead`
+          : `${head}\n${directiveAsk(run.directive, run.behemoth.chassis, this.par(), this.world.objective.mode)}`,
+      };
     }
 
     this.game.events.on(Phaser.Core.Events.BLUR, this.onBlur, this);

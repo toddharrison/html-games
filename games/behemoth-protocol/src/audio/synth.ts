@@ -1,5 +1,5 @@
 import { STEREO } from '../content/tuning';
-import { HEARING, levelFactor, pitchFactor, VITAL, WHISTLE_SIGNALS, type EngineState, type HoldId, type Placement, type ReactorState, type SoundId, type TrainSound, type WhistleSignal } from './cues';
+import { HEARING, levelFactor, pitchFactor, VITAL, WHISTLE_SIGNALS, type EngineState, type HoldId, type MonolithSound, type Placement, type ReactorState, type SoundId, type TrainSound, type WhistleSignal } from './cues';
 import { bandedTail, channel as placed, master, noiseBuffer, Voice as LayeredVoice, Voices, type Channel as Placed, type VoiceKit } from '@html-games/sound';
 import { random } from './random';
 
@@ -73,8 +73,17 @@ const LEVEL: Record<SoundId, number> = {
   steam: 0.3,
   bfrLaunch: 0.5,
   bfrBlast: 0.85,
+  monolithHorn: 0.32,
+  klaxon: 0.42,
+  monolithFall: 0.9,
   detonation: 1,
 };
+
+/**
+ * The Monolith's loop: its level right behind the hull, and inside it the ground's rumble, its
+ * treads' slabs, its engines' drone, and (while it has the hull) the grind.
+ */
+const MONOLITH = { level: 0.19, rumble: 1, treads: 0.5, drone: 0.3, grind: 1.6 };
 
 /** Engine and tread loop levels. */
 const ENGINE = { level: 0.065, rumble: 0.35, treads: 0.4, wade: 0.35 };
@@ -883,6 +892,64 @@ const RECIPES: Record<SoundId, Recipe> = {
     v.send.gain.value = 0.75;
     v.echo(0.6);
   },
+  // The Monolith's horn: one long blast of great pipes a tritone apart (the A and E flat its music
+  // is built on), slow to speak and sagging as the valve shuts.
+  monolithHorn: (v) => {
+    const t = v.t;
+    const dur = 2.6;
+    const lp = v.filter({ f: 620, q: 0.9 }, t, v.out);
+    for (const [f, level] of [[55, 0.5], [77.8, 0.36], [110, 0.3], [155.6, 0.14]] as const) {
+      for (const d of [1, 1.007]) {
+        const fr = f * d * v.pitch;
+        const osc = v.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(fr * 0.94, t);
+        osc.frequency.exponentialRampToValueAtTime(fr, t + 0.35);
+        osc.frequency.setValueAtTime(fr, t + dur - 0.2);
+        osc.frequency.exponentialRampToValueAtTime(fr * 0.93, t + dur + 0.7);
+        const g = v.ctx.createGain();
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(level, t + 0.3);
+        g.gain.setValueAtTime(level, t + dur);
+        g.gain.linearRampToValueAtTime(0, t + dur + 0.7);
+        osc.connect(g).connect(lp);
+        osc.start(t);
+        osc.stop(t + dur + 0.8);
+      }
+    }
+    // Its breath.
+    v.noise({ color: 'pink', type: 'bandpass', f: 300, q: 0.7, peak: 0.25, attack: 0.3, decay: dur + 0.5 });
+    v.end = Math.max(v.end, t + dur + 0.9);
+    v.send.gain.value = 0.9;
+    v.echo(0.6);
+  },
+  // Its bays opening: three honks of a klaxon, two reeds a semitone apart beating against each other.
+  klaxon: (v) => {
+    for (let i = 0; i < 3; i++) {
+      for (const f of [233, 247]) v.tone({ type: 'square', f, peak: 0.5, attack: 0.02, decay: 0.5, delay: i * 0.55, rough: 0.3, filter: { f: 1400, q: 0.8 } });
+    }
+    v.send.gain.value *= 1.5;
+  },
+  // The Monolith destroying itself: its charges going off down its length, the ground taking it,
+  // its frame groaning and its plates ringing as they come down, and its horn, the valve torn open,
+  // sagging to nothing. Long, and under the reactor's detonation.
+  monolithFall: (v) => {
+    let at = 0;
+    for (let i = 0; i < 7; i++) {
+      const k = 1 - 0.07 * i;
+      v.noise({ color: 'pink', type: 'bandpass', f: vary(420, 0.2), q: 1.2, peak: 3.2 * k, attack: 0.001, decay: 0.5, delay: at });
+      v.noise({ color: 'pink', f: vary(3000, 0.2), f1: 140, glide: 0.8, peak: 0.9 * k, attack: 0.003, decay: 1.4, delay: at, dest: v.driven, wide: 0.8 });
+      v.tone({ f: vary(60, 0.15), f1: 20, glide: 0.8, peak: k, attack: 0.004, decay: 1.6, delay: at, dest: v.driven });
+      at += rand(0.22, 0.5);
+    }
+    v.noise({ color: 'brown', f: 280, f1: 60, glide: 5, peak: 1.2, attack: 0.3, decay: 7, wide: 1 });
+    v.tone({ type: 'sawtooth', f: vary(140, 0.1), f1: 48, glide: 4, peak: 0.25, attack: 0.5, decay: 4.5, delay: 0.6, rough: 0.6, filter: { type: 'bandpass', f: 500, f1: 180, glide: 4, q: 4 } });
+    for (let i = 0; i < 5; i++) v.modes(vary(110, 0.3), PLATE, 0.2, 1.6, rand(0.8, 3.6));
+    for (const f of [55, 77.8, 110]) v.tone({ type: 'sawtooth', f, f1: f * 0.5, glide: 4, peak: 0.16, attack: 0.1, decay: 4, delay: 0.3, filter: { f: 600, f1: 220, glide: 4 } });
+    v.noise({ color: 'crackle', type: 'bandpass', f: 1100, q: 0.5, peak: 1, attack: 0.2, decay: 5, delay: 0.4 });
+    v.send.gain.value = 0.8;
+    v.echo(0.6);
+  },
   // The reactor going: the biggest sound in the game. The flash's crack, the fireball, a second
   // shock as the magazines follow, and the land answering for seconds after.
   detonation: (v) => {
@@ -1293,6 +1360,76 @@ class TrainLoop {
 }
 
 /**
+ * A Pursuit's Monolith, on one placed channel at its prow: the ground rumbling under it, its treads
+ * (the Behemoth's own links at a third of the speed, so each is a slab coming down), its engines
+ * droning on a low A and the tritone over it, and, while it has the hull, steel tearing at steel.
+ */
+class MonolithLoop {
+  private readonly ch: Channel;
+  private readonly grind: GainNode;
+  private readonly sources: AudioScheduledSourceNode[] = [];
+
+  constructor(private readonly s: Synth) {
+    const ctx = s.ctx;
+    // Out on the field, never in the cab.
+    this.ch = channel(s, 0, { gain: 1, pan: 0, distance: 200 });
+    const add = <T extends AudioScheduledSourceNode>(n: T) => (this.sources.push(n), n);
+    const filt = (type: BiquadFilterType, f: number, q: number) => {
+      const n = ctx.createBiquadFilter();
+      n.type = type;
+      n.frequency.value = f;
+      n.Q.value = q;
+      return n;
+    };
+    const gain = (v: number) => {
+      const g = ctx.createGain();
+      g.gain.value = v;
+      return g;
+    };
+    add(loopSource(ctx, s.bank.noise.brown)).connect(filt('lowpass', 110, 0.7)).connect(gain(MONOLITH.rumble)).connect(this.ch.input);
+    const links = add(loopSource(ctx, s.bank.treads));
+    links.playbackRate.value = 0.35;
+    links.connect(filt('lowpass', 700, 0.6)).connect(gain(MONOLITH.treads)).connect(this.ch.input);
+    const low = filt('lowpass', 240, 0.8);
+    low.connect(gain(MONOLITH.drone)).connect(this.ch.input);
+    for (const f of [55, 55.4, 77.8, 110.3]) {
+      const o = add(ctx.createOscillator());
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      o.connect(low);
+      o.start();
+    }
+    // The grind never holds a level: it judders with the treads and heaves more slowly under that.
+    this.grind = gain(0);
+    const judder = gain(0.55);
+    for (const [f, depth] of [[6.3, 0.3], [0.8, 0.15]] as const) {
+      const lfo = add(ctx.createOscillator());
+      lfo.frequency.value = f;
+      lfo.connect(gain(depth)).connect(judder.gain);
+      lfo.start();
+    }
+    add(loopSource(ctx, s.bank.noise.pink)).connect(filt('bandpass', 1700, 6)).connect(judder);
+    add(loopSource(ctx, s.bank.noise.pink)).connect(filt('bandpass', 620, 3)).connect(judder);
+    judder.connect(this.grind).connect(this.ch.input);
+  }
+
+  /** Null: it has destroyed itself, and falls silent. */
+  update(m: MonolithSound | null): void {
+    const now = this.s.ctx.currentTime;
+    this.ch.input.gain.setTargetAtTime(m ? MONOLITH.level * m.at.gain : 0, now, m ? 0.25 : 0.8);
+    this.grind.gain.setTargetAtTime(m?.grind ? MONOLITH.grind : 0, now, 0.12);
+    if (m) this.ch.lp.frequency.setTargetAtTime(distanceCutoff(m.at.distance), now, 0.2);
+  }
+
+  stop(): void {
+    const t = this.s.ctx.currentTime;
+    this.ch.input.gain.setTargetAtTime(0, t, 0.05);
+    for (const n of this.sources) n.stop(t + 0.4);
+    setTimeout(() => this.ch.placed.release(), 500);
+  }
+}
+
+/**
  * Weather: wind (low pink noise through a wandering band-pass) and a brighter hiss of rain, sand,
  * or snow on the hull. A squall swells both and lifts the wind's pitch; gusts wobble it.
  */
@@ -1455,6 +1592,7 @@ export class Synth {
   private reactor: ReactorLoop | null = null;
   private weather: WeatherLoop | null = null;
   private train: TrainLoop | null = null;
+  private monolith: MonolithLoop | null = null;
   /** The one-shots sounding: let go when their own sound is over, on the audio clock. */
   readonly voices = new Voices(MAX_VOICES);
   private readonly kit: VoiceKit<Color>;
@@ -1573,6 +1711,13 @@ export class Synth {
     this.train.update(t);
   }
 
+  /** A Pursuit's Monolith: its loop starts with the first frame it is there, and fades once it has destroyed itself. */
+  setMonolith(m: MonolithSound | null): void {
+    if (!this.running || (!m && !this.monolith)) return;
+    this.monolith ??= new MonolithLoop(this);
+    this.monolith.update(m);
+  }
+
   setPaused(paused: boolean): void {
     this.bus.gain.setTargetAtTime(paused ? 0 : 1, this.ctx.currentTime, 0.05);
   }
@@ -1586,6 +1731,8 @@ export class Synth {
     this.weather = null;
     this.train?.stop();
     this.train = null;
+    this.monolith?.stop();
+    this.monolith = null;
     for (const h of this.holds.values()) h.stop();
     this.holds.clear();
     // The limiter and trim after the bus too: left connected, every battle's would stay on the output for good.

@@ -3,14 +3,14 @@ import { stormy } from '../content/conditions';
 import type { PlayerCommand } from '../sim/behemoth';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
-import { AlarmWatch, CueLimiter, cuesFor, engineState, HOLDS, place, reactorState, trainSound, WaveHorn, WHISTLE_RUN, WhistleClock, type Cue, type CueContext, type HoldId, type Listener, type SoundId } from './cues';
+import { AlarmWatch, CueLimiter, cuesFor, engineState, HOLDS, MonolithWatch, monolithSound, place, reactorState, trainSound, WaveHorn, WHISTLE_RUN, WhistleClock, type Cue, type CueContext, type HoldId, type Listener, type SoundId } from './cues';
 import { MusicPlayer } from '@html-games/sound/music';
 import { duckFor } from './music/duck';
 import { HeatGauge } from './music/heat';
 import { BAND } from './music/orchestra';
 import { PaceGauge } from './music/pace';
 import type { VoiceId } from './music/score';
-import { PIECES } from './music/scores';
+import { JUGGERNAUT, MONOLITH_DOWN, PIECES } from './music/scores';
 import { deskFromUrl, heatFromUrl, latencyFromUrl, musicFromUrl } from '../config';
 import { latencyLine } from './context';
 import { deskPiece, deskSession, deskStatus } from './deskSession';
@@ -40,6 +40,7 @@ export class BattleAudio {
   private readonly whistles = { main: new WhistleClock(WHISTLE_RUN.main), raid: new WhistleClock(WHISTLE_RUN.raid) };
   /** An engine was bearing down on the hull last frame (its danger signal sounds once, as that begins). */
   private warned = false;
+  private readonly monolithWatch = new MonolithWatch();
   private dead = false;
   private paused = false;
   private music: MusicPlayer<VoiceId> | null = null;
@@ -66,9 +67,10 @@ export class BattleAudio {
 
   /** The music starts with the first frame, once the battle's biome is known. */
   private startMusic(w: World): void {
-    // Practice: `?music` picks another biome's piece (or none), `?heat` holds the heat.
+    // Practice: `?music` picks another piece (or none), `?heat` holds the heat.
     const chosen = musicFromUrl();
-    const shipped = PIECES[chosen && chosen !== 'off' ? chosen : w.terrain.recipe.biome];
+    // A Pursuit plays the Monolith's piece, whatever the biome.
+    const shipped = chosen && chosen !== 'off' ? chosen : w.monolith ? JUGGERNAUT : PIECES[w.terrain.recipe.biome];
     // `?desk`: the piece as the sound desk last saved it (its settings went onto the tables at boot).
     const desk = deskFromUrl() ? deskSession() : null;
     const piece = desk ? deskPiece(shipped, desk) : shipped;
@@ -99,6 +101,8 @@ export class BattleAudio {
         if (alarm) cues.push(alarm);
       } else if (ev.type === 'reactorCritical') this.fuseStart = ev.fuse;
       else if (ev.type === 'extracted') this.music?.fadeOut(MUSIC_OUTRO);
+      // The Monolith's fall: the score's one bright chord, on the next bar.
+      else if (ev.type === 'monolithDestroyed') this.music?.cue(MONOLITH_DOWN);
       else if (ev.type === 'detonation') {
         this.dead = true;
         this.synth.stopMachine();
@@ -137,6 +141,10 @@ export class BattleAudio {
       this.warned = !!d;
       this.sound(due.filter((cue) => cue !== null));
     }
+    // So does a Monolith.
+    const monolith = monolithSound(w, this.listener);
+    this.synth.setMonolith(monolith);
+    this.sound(this.monolithWatch.check(monolith));
     if (this.dead) return;
     const cruiseFrac = b.chassis.speed.cruise / b.chassis.speed.top;
     this.synth.update(engineState(b, cmd), wet(b.x, b.y), cruiseFrac, reactorState(b, this.fuseStart));

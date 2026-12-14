@@ -5,8 +5,9 @@ import type { BattleModeId } from './modes';
  * every sector's **objective battle** asks for: its mode, what counts as taking it, and how it's
  * shaped. Taking a sector's objective earns extra depot actions (`DIRECTIVE.sectorReward`); the last
  * sector's objective decides the run: taken, the Directive is complete; missed, it has failed (the
- * Behemoth can't turn back for it). M3: three Directives built on the M3 modes. Enemy Behemoths and
- * trains bring more in M4.
+ * Behemoth can't turn back for it). M3: three Directives built on the M3 modes. A Directive's last
+ * objective may be fought in a mode of its own (`finalMode`): Decapitation's is the Pursuit, the
+ * high command run from behind the Monolith (SPEC §4.4; the user's call, Dec 14, 2026).
  */
 
 export type DirectiveId = 'decapitation' | 'interdiction' | 'breakthrough';
@@ -33,6 +34,8 @@ export interface DirectiveDef {
   orders: string;
   /** Every sector's objective battle is fought in this mode. */
   mode: BattleModeId;
+  /** The last sector's objective is fought in this mode instead; the goal is judged the same way. */
+  finalMode?: BattleModeId;
   goal: DirectiveGoal;
   /** What a sector's objective is called (map intel, banners, the summary), and the last sector's. */
   objective: string;
@@ -49,8 +52,9 @@ export const DIRECTIVES: Record<DirectiveId, DirectiveDef> = {
     name: 'Decapitation',
     brief: 'Destroy the enemy high command.',
     orders:
-      'Each sector is run from a command post behind a fortress wall. Break in and destroy it: with it go their orders, and the reinforcements stop. The last one is the high command.',
+      'Each sector is run from a command post behind a fortress wall. Break in and destroy it: with it go their orders, and the reinforcements stop. The last is the high command, and the Monolith comes for you there.',
     mode: 'breach',
+    finalMode: 'pursuit',
     goal: { kind: 'command' },
     objective: 'Command post',
     final: 'High command',
@@ -84,3 +88,9 @@ export const DIRECTIVES: Record<DirectiveId, DirectiveDef> = {
     alertPace: 1.25,
   },
 };
+
+/** The mode a Directive's objective battle is fought in: its own, or the last sector's (`finalMode`). */
+export function objectiveMode(directive: DirectiveId, final: boolean): BattleModeId {
+  const def = DIRECTIVES[directive];
+  return final ? (def.finalMode ?? def.mode) : def.mode;
+}

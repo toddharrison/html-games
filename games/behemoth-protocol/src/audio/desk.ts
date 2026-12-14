@@ -8,7 +8,7 @@ import { BAND } from './music/orchestra';
 import { PaceGauge } from './music/pace';
 import { AUDITION, AUDITION_TEMPO, battle, CRUISE_FRAC, DEMO, REACTOR, SKIRMISH } from './music/render';
 import type { VoiceId } from './music/score';
-import { LAST_STAND, PIECES } from './music/scores';
+import { LAST_STAND, SCORES } from './music/scores';
 import { DESK_GAME, SOUND_TABLES, type SoundTableId } from './music/tables';
 import { Synth } from './synth';
 
@@ -127,7 +127,7 @@ const TABLES: Record<SoundTableId, Omit<DeskTable, 'id' | 'root'>> = {
 export const DESK: DeskContent<VoiceId> = {
   slug: DESK_GAME,
   title: 'Behemoth Protocol',
-  pieces: Object.entries(PIECES).map(([biome, piece]) => ({ id: piece.id, label: titleOf(piece), note: `the ${biome} biome`, piece })),
+  pieces: SCORES.map(({ piece, where }) => ({ id: piece.id, label: titleOf(piece), note: where, piece })),
   band: BAND,
   tables: (Object.keys(SOUND_TABLES) as SoundTableId[]).map((id) => ({ id, root: SOUND_TABLES[id], ...TABLES[id] })),
   family: (voice) => FAMILY[voice],

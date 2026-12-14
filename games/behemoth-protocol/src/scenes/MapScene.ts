@@ -545,7 +545,7 @@ export class MapScene extends Phaser.Scene {
     const mode = MODES[intel.mode];
     if (objective) {
       // The Directive's ask, and what rides on it (SPEC §3).
-      field('Directive', `${mode.name}: ${directiveAsk(this.run.directive, this.run.behemoth.chassis).toLowerCase()}`, PAL.amber);
+      field('Directive', `${mode.name}: ${directiveAsk(this.run.directive, this.run.behemoth.chassis, undefined, intel.mode).toLowerCase()}`, PAL.amber);
       t(final ? 'Decides the Directive' : `Taken: +${DIRECTIVE.sectorReward} depot action`, final ? PAL.glowHot : PAL.glow, 4);
     } else field('Mode', `${mode.name}: ${mode.goal.toLowerCase()}`, intel.mode === 'assault' ? PAL.hudText : PAL.amber);
     field('Ground', fog('approach') ? '?' : intel.approach ? APPROACHES[intel.approach].name : `${BIOMES[this.run.map.sectors[this.sector]!.biome].name} mix`);

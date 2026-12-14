@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES } from '../../src/content/enemies';
-import { HEAT, HeatGauge } from '../../src/audio/music/heat';
+import { HEAT, HeatGauge, monolithHeat } from '../../src/audio/music/heat';
 import { LAST_STAND } from '../../src/audio/music/scores';
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import { frameRight } from '../../src/sim/frame';
+import { destroyMonolith, pursuitLead } from '../../src/sim/monolith';
+import { newRun } from '../../src/sim/run';
 import { createWorld, type World } from '../../src/sim/world';
 
 function world(): World {
@@ -101,5 +103,38 @@ describe('music heat', () => {
     g.observe([{ type: 'enemyDestroyed', id: tank.id, enemy: 'siegeTank', x: 0, y: 0, cause: 'shot' }], 0);
     expect(g.read(w)).toMatchObject({ themes: [], ended: ['siegeTank'] });
     expect(g.read(w).ended).toEqual([]); // handed over once
+  });
+
+  describe('with a Monolith behind (a Pursuit)', () => {
+    /** A quiet Pursuit with the lead at this share of its ceiling. */
+    function pursuit(share: number): World {
+      const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21, behemoth: newRun(1, 'class2', []).behemoth, objective: { mode: 'pursuit', strength: 'normal', monolith: { battery: 0, bays: 0 } } });
+      w.encounter.off = true;
+      w.enemies = [];
+      const m = w.monolith!;
+      m.x += pursuitLead(w)! - share * m.ceiling;
+      return w;
+    }
+
+    it('adds nothing at the ceiling of the lead, more as it closes, and its full share at the heels', () => {
+      expect(monolithHeat(world())).toBe(0);
+      expect(gauge().read(pursuit(1)).heat).toBeCloseTo(0);
+      expect(gauge().read(pursuit(0.5)).heat).toBeCloseTo(HEAT.monolith / 2);
+      expect(gauge().read(pursuit(0)).heat).toBeCloseTo(HEAT.monolith);
+    });
+
+    it('is on top of the fight, not in place of it', () => {
+      const w = pursuit(0.5);
+      onScreen(w, 'heavyTank');
+      expect(gauge().read(w).heat).toBeCloseTo((2 / HEAT.presenceFull) * HEAT.presenceShare + HEAT.monolith / 2);
+    });
+
+    it('is full heat while it has the hull, and gone once it has destroyed itself', () => {
+      const w = pursuit(0);
+      w.monolith!.caught = true;
+      expect(gauge().read(w).heat).toBe(1);
+      destroyMonolith(w);
+      expect(gauge().read(w).heat).toBe(0);
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIRECTIVES, DIRECTIVE_IDS } from '../../src/content/directives';
+import { DIRECTIVES, DIRECTIVE_IDS, objectiveMode } from '../../src/content/directives';
 import { DIRECTIVE, ENCOUNTER, RUN, SECTOR_MAP, TERRAIN_GEN } from '../../src/content/tuning';
 import { IDLE_COMMAND } from '../../src/sim/behemoth';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
@@ -76,12 +76,14 @@ describe('directives on the map', () => {
     expect([...drawn].sort()).toEqual([...DIRECTIVE_IDS].sort());
   });
 
-  it('every sector’s objective battle is fought in the Directive’s mode; nothing else on the map changes', () => {
+  it('every sector’s objective battle is fought in the Directive’s mode, the last in its final one; nothing else on the map changes', () => {
     for (const id of DIRECTIVE_IDS) {
       const map = generateMap(9, id);
       const plain = generateMap(9);
       map.sectors.forEach((sector, s) => {
-        expect(objectiveNode(map, s)!.battle!.mode).toBe(DIRECTIVES[id].mode);
+        const last = s === map.sectors.length - 1;
+        expect(objectiveNode(map, s)!.battle!.mode).toBe(last ? (DIRECTIVES[id].finalMode ?? DIRECTIVES[id].mode) : DIRECTIVES[id].mode);
+        expect(objectiveNode(map, s)!.battle!.mode).toBe(objectiveMode(id, last));
         sector.nodes.forEach((n, i) => {
           if (n.layer === sector.layers - 1) return;
           expect(n).toEqual(plain.sectors[s]!.nodes[i]);
@@ -103,6 +105,8 @@ describe('directives on the map', () => {
     expect(directiveAsk('breakthrough', 'class2')).toMatch(/^Extract within \d:\d\d$/);
     expect(directiveAsk('interdiction', 'class2')).toBe('Stop 3 of 5 haulers');
     expect(directiveAsk('decapitation', 'class2')).toBe('Destroy the command post');
+    // The last one is run from behind the Monolith.
+    expect(directiveAsk('decapitation', 'class2', null, 'pursuit')).toBe("Destroy the Monolith's command post");
   });
 });
 
@@ -286,9 +290,33 @@ describe('the save', () => {
       file.run.path = [file.run.at];
       const loaded = parseRun(JSON.stringify(file))!;
       expect(loaded.directive).toBe(directive);
+      // The last one too: a Decapitation from before Directives ends on the Breach its map showed, not on the Monolith.
       loaded.map.sectors.forEach((_, s) => expect(objectiveNode(loaded.map, s)!.battle!.mode).toBe(DIRECTIVES[directive].mode));
       expect(loaded.objectives).toEqual([true]);
       expect(loaded.time).toBe(0);
     }
+  });
+});
+
+describe('Decapitation ends on the Monolith', () => {
+  it('its last objective is a Pursuit, whatever the run’s length; the other Directives end in their own mode', () => {
+    expect(DIRECTIVES.decapitation.finalMode).toBe('pursuit');
+    for (const sectors of [1, 3, 5]) {
+      const map = generateMap(6, 'decapitation', sectors);
+      expect(map.sectors).toHaveLength(sectors);
+      map.sectors.forEach((_, s) => expect(objectiveNode(map, s)!.battle!.mode, `${sectors} sectors, sector ${s + 1}`).toBe(s === sectors - 1 ? 'pursuit' : 'breach'));
+    }
+    for (const id of ['interdiction', 'breakthrough'] as const) expect(objectiveMode(id, true)).toBe(DIRECTIVES[id].mode);
+  });
+
+  it('is judged as every command post is: destroyed takes the Directive, driven past fails it', () => {
+    const w = createWorld({ seed: 6, frameWidth: 324, fieldRows: 21, objective: { mode: 'pursuit', strength: 'objective' } });
+    // The Pursuit lays its own post: the one target, with the Monolith behind.
+    expect(w.monolith).not.toBeNull();
+    expect(w.objective.command).toMatchObject({ state: 'waiting' });
+    const def = DIRECTIVES.decapitation;
+    expect(objectiveTakenBy(def, { ...w.objective, command: { ...w.objective.command!, state: 'destroyed' } }, 100, null)).toBe(true);
+    expect(objectiveTakenBy(def, { ...w.objective, command: { ...w.objective.command!, state: 'lost' } }, 100, null)).toBe(false);
+    expect(objectiveTakenBy(def, { ...w.objective, command: { ...w.objective.command!, state: 'standing' } }, 100, null)).toBe(false);
   });
 });

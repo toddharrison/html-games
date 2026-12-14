@@ -73,7 +73,7 @@ Armored train (the Intercept mode) · Armored train: armed cars and building a t
 Trains at close quarters: engine flamethrowers, troops on car roofs, ambush cars, plowing wrecks, an engine against the hull · Blue flame: the fire that burns the hull · Attack trains, the Gauntlet mode, bigger wrecks, a shield car · Attack trains: twice the hull's speed, then staying with it; mostly one at a time, now and then a pair
 
 ## [9. Run loop and saves: the Monolith and Pursuit](features/09-pursuit.md)
-The Monolith and Pursuit · The Monolith's batteries and bays · The Monolith on screen: the prow, the lead, the banners
+The Monolith and Pursuit · The Monolith's batteries and bays · The Monolith on screen: the prow, the lead, the banners · The Monolith on the map: Decapitation's last objective
 
 ## [9. Run loop and saves: the sector map, events, callsigns](features/09-sector-map.md)
 Sector map · Events · Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on · Sector map art · Callsigns
@@ -88,10 +88,10 @@ Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden an
 Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Off-screen threat indicators · Smooth rendering · Schematic HUD · The right panel: the machine over the tally · The damage display: a heads-up schematic · Train strip · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle
 
 ## [13. Audio: sound effects and train sounds](features/13-sound.md)
-Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab) · Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer · BFR launch and blast
+Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab) · Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer · BFR launch and blast · The Monolith's sounds
 
 ## [13. Audio: music](features/13-music.md)
-Music (proof of concept) · Music in battle · Music tempo follows the Behemoth's speed · Last stand music · Music for each biome · Music: second pass (instruments and form) · The battle orchestra as a band (the DAW plugin) · Out to a DAW and back (for a composer) · The sound desk
+Music (proof of concept) · Music in battle · Music tempo follows the Behemoth's speed · Last stand music · Music for each biome · Music: second pass (instruments and form) · The battle orchestra as a band (the DAW plugin) · Out to a DAW and back (for a composer) · The sound desk · Juggernaut: the Monolith's piece
 
 ## [14. Hulls: the hull model](features/14-hulls.md)
 Hull model · Playtest notes of Dec 10: the Lance's shoulders, the cupola, a main gun a hull

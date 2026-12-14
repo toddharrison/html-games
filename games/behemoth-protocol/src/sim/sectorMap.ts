@@ -1,6 +1,6 @@
 import { APPROACH_IDS, type ApproachId } from '../content/approaches';
 import { BIOMES, BIOME_IDS, type BiomeId } from '../content/biomes';
-import { DIRECTIVES, type DirectiveId } from '../content/directives';
+import { objectiveMode, type DirectiveId } from '../content/directives';
 import { CONDITIONS, CONDITION_IDS, type ConditionId } from '../content/conditions';
 import { DOCTRINES, DOCTRINE_IDS, type DoctrineId } from '../content/doctrines';
 import { MAP_EVENT_IDS, type MapEventId } from '../content/mapEvents';
@@ -135,12 +135,16 @@ function placeEvents(map: SectorMap, seed: number): void {
   });
 }
 
-/** Every sector's objective battle in the Directive's mode (everything else about the map stays). */
-export function setObjectiveModes(map: SectorMap, directive: DirectiveId): void {
-  for (const sector of map.sectors) {
+/**
+ * Every sector's objective battle in the Directive's mode, the last sector's in its final one
+ * (everything else about the map stays). `final` false: the last like the rest (a save from before
+ * a Directive had a final mode keeps the battle its map showed).
+ */
+export function setObjectiveModes(map: SectorMap, directive: DirectiveId, final = true): void {
+  map.sectors.forEach((sector, s) => {
     const intel = sector.nodes.find((n) => n.layer === sector.layers - 1)?.battle;
-    if (intel) intel.mode = DIRECTIVES[directive].mode;
-  }
+    if (intel) intel.mode = objectiveMode(directive, final && s === map.sectors.length - 1);
+  });
 }
 
 /** The sector's objective battle node. */

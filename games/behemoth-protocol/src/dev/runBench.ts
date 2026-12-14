@@ -8,6 +8,7 @@ import { botCommand } from '../input/demoBot';
 import { battleWorldOptions } from '../sim/battleSetup';
 import { applyAction, quote, type DepotAction } from '../sim/depot';
 import { chooseEventOption } from '../sim/mapEvents';
+import type { DirectiveId } from '../content/directives';
 import { completeBattle, directiveFor, enterMapNode, leaveDepot, newRun, summarizeRun, unusedActionsWorth, type RunSummary } from '../sim/run';
 import { createWorld, stepWorld } from '../sim/world';
 
@@ -71,6 +72,8 @@ export interface RunBenchOptions {
   sectors: number;
   /** Sim seconds a battle may run before the run is cut off. */
   cap: number;
+  /** The run's Directive (missing: the seed's own, as a practice run's). */
+  directive?: DirectiveId;
 }
 
 export const RUN_BENCH_DEFAULTS: Omit<RunBenchOptions, 'seed' | 'hull' | 'style'> = { difficulty: 'normal', sectors: SECTOR_MAP.sectors, cap: 900 };
@@ -95,7 +98,7 @@ export interface RunResult extends RunBenchOptions {
 /** One whole run by the bot, from a new run (the hull's own loadout, the seed's Directive) to its end. */
 export function benchRun(opts: Pick<RunBenchOptions, 'seed' | 'hull' | 'style'> & Partial<RunBenchOptions>): RunResult {
   const o = { ...RUN_BENCH_DEFAULTS, ...opts };
-  let run = newRun(o.seed, o.hull, [], {}, [], NO_UPGRADES, directiveFor(o.seed), o.difficulty, o.sectors);
+  let run = newRun(o.seed, o.hull, [], {}, [], NO_UPGRADES, o.directive ?? directiveFor(o.seed), o.difficulty, o.sectors);
   const income = Object.fromEntries(INCOMES.map((k) => [k, 0])) as Record<Income, number>;
   const spent = Object.fromEntries(SPENDS.map((k) => [k, 0])) as Record<Spend, number>;
   const actions: RunResult['actions'] = [];

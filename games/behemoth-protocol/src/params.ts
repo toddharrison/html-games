@@ -8,7 +8,7 @@ import { DIRECTIVES } from './content/directives';
 import { DOCTRINES } from './content/doctrines';
 import { MODES } from './content/modes';
 import { LATENCIES } from './audio/context';
-import { PIECES } from './audio/music/scores';
+import { JUGGERNAUT, PIECES } from './audio/music/scores';
 import { LOOKS } from './render/looks';
 
 /**
@@ -113,7 +113,7 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'immobilize', group: 'state', label: 'Immobilize at (s)', help: 'Treads destroyed this many seconds in: the last stand.', practice: true, input: { kind: 'number', min: 0, step: 1 } },
   { key: 'cookoff', group: 'state', label: 'Cook-off at (s)', help: 'Magazine destroyed this many seconds in.', practice: true, input: { kind: 'number', min: 0, step: 1 } },
 
-  { key: 'music', group: 'audio', label: 'Piece', help: "The battle's music: a biome's piece, or off. Default: the biome's own.", practice: false, input: { kind: 'select', options: () => [['off', 'off'], ...Object.entries(PIECES).map(([biome, p]): Option => [biome, `${p.id} (${biome})`])] } },
+  { key: 'music', group: 'audio', label: 'Piece', help: "The battle's music: any piece, or off. Default: the biome's own, or the Monolith's in a Pursuit.", practice: false, input: { kind: 'select', options: () => [['off', 'off'], ...Object.entries(PIECES).map(([biome, p]): Option => [biome, `${p.id} (${biome})`]), [JUGGERNAUT.id, `${JUGGERNAUT.id} (a Pursuit)`]] } },
   { key: 'latency', group: 'audio', label: 'Latency', help: "The sound's output buffer: larger rides out the busy moments on a slow machine, smaller is heard sooner. Default: playback. Takes a reload.", practice: false, input: { kind: 'select', options: () => LATENCIES.map((l): Option => [l, l]) } },
   { key: 'heat', group: 'audio', label: 'Heat', help: "Holds the music's heat (0 to 1) to hear each level; the last stand is still full.", practice: false, input: { kind: 'number', min: 0, max: 1, step: 0.1 } },
   { key: 'desk', group: 'audio', label: 'Sound desk session', help: "Plays the battle music with what the sound desk (sound.html) last saved in this browser: its settings, and each piece's changed parts.", practice: false, input: { kind: 'flag' } },

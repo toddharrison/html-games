@@ -486,13 +486,17 @@ export function objectiveTakenBy(def: DirectiveDef, o: ObjectiveState, time: num
   }
 }
 
-/** The Directive's ask for a sector's objective battle, for the map and the banners. */
-export function directiveAsk(directive: DirectiveId, chassis: ChassisId, par: number | null = parFor(directive, chassis)): string {
+/**
+ * The Directive's ask for a sector's objective battle, for the map and the banners. `mode`: the
+ * mode that battle is fought in (the last sector's may be the Directive's final one).
+ */
+export function directiveAsk(directive: DirectiveId, chassis: ChassisId, par: number | null = parFor(directive, chassis), mode: BattleModeId = DIRECTIVES[directive].mode): string {
   const def = DIRECTIVES[directive];
   const goal = def.goal;
   switch (goal.kind) {
     case 'command':
-      return 'Destroy the command post';
+      // The high command is run from behind the Monolith (SPEC §4.4): the post is ahead, the Monolith behind.
+      return MODES[mode].monolith ? "Destroy the Monolith's command post" : 'Destroy the command post';
     case 'share': {
       const mode = MODES[def.mode];
       const total = mode.convoy?.haulers.objective ?? mode.fortress?.guns.objective ?? 0;

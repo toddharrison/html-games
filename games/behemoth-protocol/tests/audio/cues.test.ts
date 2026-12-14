@@ -11,6 +11,9 @@ import {
   levelFactor,
   LEVEL_SPREAD,
   MIN_GAP,
+  MONOLITH_SOUND,
+  MonolithWatch,
+  monolithSound,
   PITCH_SPREAD,
   pitchFactor,
   place,
@@ -31,7 +34,9 @@ import { STEREO } from '../../src/content/tuning';
 import { createBehemoth, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { destroyEnemy } from '../../src/sim/enemies';
 import type { SimEvent } from '../../src/sim/events';
-import { createWorld, stepWorld } from '../../src/sim/world';
+import { destroyMonolith } from '../../src/sim/monolith';
+import { newRun } from '../../src/sim/run';
+import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
 const c = CHASSIS.class2;
 const make = () =>
@@ -452,5 +457,62 @@ describe("the last stand's wave horn", () => {
     expect(horn.sounds(2, 60)).toBe(true);
     expect(horn.sounds(0, 70)).toBe(false);
     expect(horn.sounds(1, 73)).toBe(true);
+  });
+});
+
+describe('a Pursuit\'s Monolith', () => {
+  function pursuit(): World {
+    const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21, behemoth: newRun(1, 'class2', []).behemoth, objective: { mode: 'pursuit', strength: 'normal', monolith: { battery: 0, bays: 0 } } });
+    w.encounter.off = true;
+    return w;
+  }
+  const hearing = (w: World) => ({ x: w.behemoth.x, y: w.behemoth.y, center: w.terrain.height / 2 });
+
+  it('is silent with no Monolith, and once it has destroyed itself', () => {
+    const plain = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21 });
+    expect(monolithSound(plain, hearing(plain))).toBeNull();
+    const w = pursuit();
+    expect(monolithSound(w, hearing(w))).not.toBeNull();
+    destroyMonolith(w);
+    expect(monolithSound(w, hearing(w))).toBeNull();
+  });
+
+  it('is heard from straight behind the hull, louder as the lead closes, and never unheard', () => {
+    const w = pursuit();
+    const m = w.monolith!;
+    const close = monolithSound(w, hearing(w))!;
+    expect(close).toMatchObject({ x: m.x, y: w.behemoth.y, grind: false, bays: false });
+    expect(close.at.pan).toBe(0);
+    m.x -= 400;
+    const far = monolithSound(w, hearing(w))!;
+    expect(far.at.gain).toBeLessThan(close.at.gain);
+    m.x -= 5000;
+    expect(monolithSound(w, hearing(w))!.at.gain).toBe(MONOLITH_SOUND.carry);
+  });
+
+  it('grinds while it has the hull, and says when a bay is open', () => {
+    const w = pursuit();
+    w.monolith!.caught = true;
+    w.monolith!.doors = [0, 0.4];
+    expect(monolithSound(w, hearing(w))).toMatchObject({ grind: true, bays: true });
+  });
+
+  it('sounds its horn as its prow comes into the frame, the opening included, and a klaxon as its bays open: each once', () => {
+    const watch = new MonolithWatch();
+    const at = { gain: 1, pan: 0, distance: 0 };
+    const m = { x: 10, y: 20, at, grind: false, near: true, bays: false };
+    expect(watch.check(m)).toEqual([{ sound: 'monolithHorn', size: 1, x: 10, y: 20, carry: MONOLITH_SOUND.horn }]);
+    expect(watch.check(m)).toEqual([]);
+    expect(watch.check({ ...m, bays: true })).toEqual([{ sound: 'klaxon', size: 1, x: 10, y: 20, carry: MONOLITH_SOUND.klaxon }]);
+    expect(watch.check({ ...m, bays: true })).toEqual([]);
+    // Out of the frame and back: the horn again. Destroyed: nothing more.
+    expect(watch.check({ ...m, near: false })).toEqual([]);
+    expect(watch.check(m).map((c) => c.sound)).toEqual(['monolithHorn']);
+    expect(watch.check(null)).toEqual([]);
+  });
+
+  it('goes down with its own long sound, heard however far behind it stood', () => {
+    expect(cuesFor({ type: 'monolithDestroyed', x: 5, y: 6 }, context())).toEqual([{ sound: 'monolithFall', size: 1, x: 5, y: 6, carry: MONOLITH_SOUND.fall }]);
+    expect(MIN_GAP.monolithHorn).toBeGreaterThanOrEqual(5);
   });
 });

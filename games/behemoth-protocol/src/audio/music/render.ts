@@ -2,13 +2,13 @@ import { encodeWav, everyStep, rmsDb, seeded, toBase64 } from '@html-games/sound
 import { barSeconds, layer, MusicPlayer, timeline, writeMidi, type MusicInput } from '@html-games/sound/music';
 import { CHASSIS } from '../../content/chassis';
 import { random } from '../random';
-import { place, TUNNEL_SOUND, WHISTLE_SIGNALS, type EngineState, type HoldId, type ReactorState, type SoundId, type WhistleSignal } from '../cues';
+import { MONOLITH_SOUND, place, TUNNEL_SOUND, WHISTLE_SIGNALS, type EngineState, type HoldId, type ReactorState, type SoundId, type WhistleSignal } from '../cues';
 import { Synth } from '../synth';
 import { duckFor } from './duck';
 import { BAND, GM } from './orchestra';
 import { PACE, PaceGauge } from './pace';
 import type { Piece, VoiceId } from './score';
-import { LAST_STAND, PIECES } from './scores';
+import { LAST_STAND, SCORES } from './scores';
 
 /**
  * Offline renders for listening outside the game (dev only; nothing in the game imports this:
@@ -239,13 +239,13 @@ async function renderTempo(piece: Piece, drive: Drive): Promise<Render> {
 export async function renderAll(only?: 'sounds' | 'voices' | 'demos' | 'tempo' | 'laststand'): Promise<Render[]> {
   if (only === 'tempo' || only === 'laststand') {
     const out: Render[] = [];
-    for (const piece of new Set(Object.values(PIECES))) for (const drive of only === 'tempo' ? drives() : [LAST_STAND_DRIVE]) out.push(await repeatable(() => renderTempo(piece, drive)));
+    for (const { piece } of SCORES) for (const drive of only === 'tempo' ? drives() : [LAST_STAND_DRIVE]) out.push(await repeatable(() => renderTempo(piece, drive)));
     return out;
   }
   if (only === 'sounds') return [await repeatable(renderSounds)];
   const out: Render[] = [await repeatable(renderSounds), await repeatable(renderVoices)];
   if (only === 'voices') return out.slice(1);
-  for (const piece of new Set(Object.values(PIECES))) {
+  for (const { piece } of SCORES) {
     out.push(await repeatable(() => render(`${piece.id}-demo`, piece, DEMO)));
     if (!only) out.push(await repeatable(() => renderBattle(piece)));
   }
@@ -501,6 +501,9 @@ const TAKES: Take[] = [
   take('couplings: struck', 'couplings', 0.7, 2.5, 60),
   take('couplings: a long train left standing', 'couplings', 1, 3, 200),
   take('steam: an engine destroyed', 'steam', 1, 5, 150),
+  take('monolithHorn: its prow comes into the frame', 'monolithHorn', 1, 5, 90),
+  take('klaxon: its bays open', 'klaxon', 1, 3, 90),
+  take('monolithFall: it destroys itself, a field behind', 'monolithFall', 1, 9, 300),
   take('detonation', 'detonation', 2, 10),
 ];
 
@@ -526,6 +529,14 @@ const TRAINS: [name: string, roll: number, work: number, far: number, under: boo
   ['train: coasting cars, no engine', 0.6, 0, 110, false],
 ];
 const TRAIN_SECONDS = 4;
+/** A Monolith: how far behind its prow is, and whether it has the hull. Four seconds each; then it destroys itself and its loop fades. */
+const MONOLITHS: [name: string, far: number, grind: boolean][] = [
+  ['monolith: at the ceiling of the lead', 2000, false],
+  ['monolith: half the lead gone', 300, false],
+  ['monolith: at the heels', 40, false],
+  ['monolith: it has the hull', 20, true],
+];
+const MONOLITH_SECONDS = 4;
 
 /**
  * Every sound effect in turn, alone, through the game's `Synth`: the one-shots (`TAKES`), the held
@@ -533,7 +544,7 @@ const TRAIN_SECONDS = 4;
  * (and comparing) the sounds themselves; start times in the `.txt`.
  */
 async function renderSounds(): Promise<Render> {
-  const total = TAKES.reduce((a, t) => a + t.seconds, 0) + HOLD_TAKES.length * (HOLD_SECONDS + 1) + DRIVES.length * DRIVE_SECONDS + MELTDOWN_SECONDS + TRAINS.length * TRAIN_SECONDS + 3;
+  const total = TAKES.reduce((a, t) => a + t.seconds, 0) + HOLD_TAKES.length * (HOLD_SECONDS + 1) + DRIVES.length * DRIVE_SECONDS + MELTDOWN_SECONDS + TRAINS.length * TRAIN_SECONDS + MONOLITHS.length * MONOLITH_SECONDS + 5;
   const ctx = new OfflineAudioContext(2, Math.ceil(total * SAMPLE_RATE), SAMPLE_RATE);
   const synth = new Synth(ctx as unknown as AudioContext, ctx.destination);
   // What happens when: one-shots as (time, play), and what to keep doing over a span.
@@ -583,7 +594,17 @@ async function renderSounds(): Promise<Render> {
     at += TRAIN_SECONDS;
   }
   const stood = { gain: 0, pan: 0, distance: 0 };
-  shots.push({ t: at, go: () => synth.setTrain({ roll: 0, rolling: stood, work: 0, engine: stood, lead: null, raider: null, danger: null }) });
+  // A step after the last span: in the span's own last step the span would run after it, and the train would roll on.
+  const after = (2 * 128 * 4) / SAMPLE_RATE;
+  shots.push({ t: at + after, go: () => synth.setTrain({ roll: 0, rolling: stood, work: 0, engine: stood, lead: null, raider: null, danger: null }) });
+  at += 1;
+  for (const [name, far, grind] of MONOLITHS) {
+    mark(name);
+    const heard = { ...place({ x: 0, y: 0 }, { x: -far, y: 0, carry: MONOLITH_SOUND.carry }), pan: 0 };
+    spans.push({ from: at, to: at + MONOLITH_SECONDS, each: () => synth.setMonolith({ x: -far, y: 0, at: heard, grind, near: far < 200, bays: false }) });
+    at += MONOLITH_SECONDS;
+  }
+  shots.push({ t: at + after, go: () => synth.setMonolith(null) });
   shots.sort((a, b) => a.t - b.t);
 
   let next = 0;

@@ -66,6 +66,9 @@ export type SoundId =
   | 'steam'
   | 'bfrLaunch'
   | 'bfrBlast'
+  | 'monolithHorn'
+  | 'klaxon'
+  | 'monolithFall'
   | 'detonation';
 
 /** Sustained sounds that keep going while their events keep coming, and fade once they stop. */
@@ -392,6 +395,8 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
     // A heavy weapons team painting the hull: the cab's lock warning, from the team's side.
     case 'lockOn':
       return [{ sound: 'lockOn', size: 1, x: ev.x, y: ev.y }];
+    case 'monolithDestroyed':
+      return [{ sound: 'monolithFall', size: 1, x: ev.x, y: ev.y, carry: MONOLITH_SOUND.fall }];
     case 'detonation':
       return [{ sound: 'detonation', size: 2, x: ev.x, y: ev.y }];
     default:
@@ -511,6 +516,10 @@ export const MIN_GAP: Record<SoundId, number> = {
   steam: 0.5,
   bfrLaunch: 1,
   bfrBlast: 1,
+  // Its prow can slip in and out of the frame's foot: one blast says it is back.
+  monolithHorn: 10,
+  klaxon: 4,
+  monolithFall: 1,
   detonation: 1,
 };
 
@@ -569,6 +578,9 @@ export const PITCH_SPREAD: Record<SoundId, number> = {
   steam: 1,
   bfrLaunch: 0.8,
   bfrBlast: 0.6,
+  monolithHorn: 0.2,
+  klaxon: 0.2,
+  monolithFall: 0.5,
   detonation: 0.6,
 };
 
@@ -746,6 +758,53 @@ export function trainSound(w: World, listener: Listener): TrainSound | null {
     }
   }
   return out;
+}
+
+/**
+ * What a Pursuit's Monolith sounds like this frame (`MonolithLoop` in synth.ts, `MonolithWatch`
+ * below): the ground under it, its treads, and its engines, heard from the point of its prow
+ * straight behind the listener (it is as wide as the field, so it has no side).
+ */
+export interface MonolithSound {
+  x: number;
+  y: number;
+  /** Never quieter than `MONOLITH_SOUND.carry`: it is too big to go unheard, however long the lead. */
+  at: Placement;
+  /** Its teeth are in the hull or its trailer. */
+  grind: boolean;
+  /** Its prow is in the frame or close under its foot. */
+  near: boolean;
+  /** A bay's doors are open. */
+  bays: boolean;
+}
+
+/** How loud the Monolith is heard at least, whatever the lead: its rumble, its horn, its bays' klaxon, and its fall. */
+export const MONOLITH_SOUND = { carry: 0.12, horn: 0.5, klaxon: 0.35, fall: 0.6 };
+
+/** Null with no Monolith, and once it has destroyed itself (its loop fades out). */
+export function monolithSound(w: World, listener: Listener): MonolithSound | null {
+  const m = w.monolith;
+  if (!m?.alive) return null;
+  const at = place(listener, { x: m.x, y: listener.y, carry: MONOLITH_SOUND.carry });
+  return { x: m.x, y: listener.y, at: { ...at, pan: 0 }, grind: m.caught, near: m.near, bays: m.doors[0] > 0 || m.doors[1] > 0 };
+}
+
+/**
+ * The Monolith's signals: its horn as its prow comes into the frame (the battle's opening
+ * included), and a klaxon as its bays open. Each sounds once, as that begins.
+ */
+export class MonolithWatch {
+  private near = false;
+  private bays = false;
+
+  check(m: MonolithSound | null): Cue[] {
+    const out: Cue[] = [];
+    if (m?.near && !this.near) out.push({ sound: 'monolithHorn', size: 1, x: m.x, y: m.y, carry: MONOLITH_SOUND.horn });
+    if (m?.bays && !this.bays) out.push({ sound: 'klaxon', size: 1, x: m.x, y: m.y, carry: MONOLITH_SOUND.klaxon });
+    this.near = !!m?.near;
+    this.bays = !!m?.bays;
+    return out;
+  }
 }
 
 /**

@@ -429,7 +429,8 @@ export class Hud {
   /** The Directive's ask in a sector's objective battle (SPEC §3): the command post, haulers stopped, or par. */
   private updateDirective(w: World): void {
     const d = this.run.directive;
-    const show = !!d && !w.behemoth.destroyed;
+    // In a Pursuit the mode's own row is the command post's (`postReadout`): one row, not two.
+    const show = !!d && !w.behemoth.destroyed && !(d.goal.kind === 'command' && w.monolith);
     this.directive.label.setVisible(show);
     this.directive.value.setVisible(show);
     if (!d || !show) return;

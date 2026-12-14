@@ -13,7 +13,7 @@ import { MODE_IDS } from '../../src/content/modes';
 import { TRAILER_MODULES } from '../../src/content/trailer';
 import { parseTrain, TRAIN_CAR_IDS, TRAIN_CARS } from '../../src/content/trainCars';
 import { WEAPONS, type WeaponId } from '../../src/content/weapons';
-import { PIECES } from '../../src/audio/music/scores';
+import { JUGGERNAUT, PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
 import { BOT_STYLE_IDS, BOT_STYLES } from '../../src/content/botStyles';
 import { attractFromUrl, botFromUrl, modeFromUrl, monolithFromUrl, musicFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl } from '../../src/config';
@@ -62,7 +62,7 @@ describe('the mission builder offers everything in the content tables', () => {
     expect(options('directive')).toEqual(expect.arrayContaining(Object.keys(DIRECTIVES)));
     expect(options('difficulty')).toEqual(expect.arrayContaining([...DIFFICULTY_IDS]));
     expect(options('chassis')).toEqual(expect.arrayContaining(Object.keys(CHASSIS)));
-    expect(options('music')).toEqual(expect.arrayContaining(Object.keys(PIECES)));
+    expect(options('music')).toEqual(expect.arrayContaining([...Object.keys(PIECES), JUGGERNAUT.id]));
     expect(options('look')).toEqual(expect.arrayContaining(BIOME_IDS.flatMap((b) => LOOKS[b].map((l) => l.id))));
     expect(options('attract')).toEqual(Object.keys(CHASSIS));
   });
@@ -197,8 +197,9 @@ describe('the new params', () => {
   });
 
   it("music: a biome, a piece's id, or off", () => {
-    expect(musicFromUrl(new URLSearchParams({ music: 'arctic' }))).toBe('arctic');
-    expect(musicFromUrl(new URLSearchParams({ music: PIECES.desert.id }))).toBe('desert');
+    expect(musicFromUrl(new URLSearchParams({ music: 'arctic' }))).toBe(PIECES.arctic);
+    expect(musicFromUrl(new URLSearchParams({ music: PIECES.desert.id }))).toBe(PIECES.desert);
+    expect(musicFromUrl(new URLSearchParams({ music: 'juggernaut' }))).toBe(JUGGERNAUT);
     expect(musicFromUrl(new URLSearchParams({ music: 'off' }))).toBe('off');
     expect(musicFromUrl(new URLSearchParams({ music: 'kazoo' }))).toBeUndefined();
   });

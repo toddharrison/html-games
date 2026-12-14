@@ -188,9 +188,11 @@ function fromV10(run: unknown): unknown {
   const map = run['map'] as unknown as SectorMap;
   const last = objectiveNode(map, map.sectors.length - 1)?.battle?.mode;
   const named = run['directive'];
-  const directive: DirectiveId =
-    typeof named === 'string' && named in DIRECTIVES ? (named as DirectiveId) : last === 'chase' ? 'interdiction' : last === 'assault' ? 'breakthrough' : 'decapitation';
-  setObjectiveModes(map, directive);
+  const has = typeof named === 'string' && named in DIRECTIVES;
+  const directive: DirectiveId = has ? (named as DirectiveId) : last === 'chase' ? 'interdiction' : last === 'assault' ? 'breakthrough' : 'decapitation';
+  // A run that names its Directive gets that Directive's map. One from before Directives keeps the last
+  // objective its map showed: its Decapitation ends on a Breach, as it was promised, not on the Monolith.
+  setObjectiveModes(map, directive, has);
   // Objectives behind the Behemoth: every sector before its own, and its own once it's at (or past) the objective.
   const at = run['at'];
   const sector = isObject(at) && isNum(at['sector']) ? at['sector'] : 0;

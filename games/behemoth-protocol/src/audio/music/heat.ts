@@ -1,5 +1,6 @@
 import type { SimEvent } from '../../sim/events';
 import { frameRight } from '../../sim/frame';
+import { pursuitLead } from '../../sim/monolith';
 import type { World } from '../../sim/world';
 import type { MusicInput } from '@html-games/sound/music';
 import { LAST_STAND } from './scores';
@@ -12,6 +13,9 @@ import { LAST_STAND } from './scores';
  * - **Bumps** on top, each fading over a few seconds: hits on the Behemoth (by damage), enemy
  *   shots, a component destroyed, an alert wave sent.
  * - The **last stand** is always full heat, and brings its own theme (`LAST_STAND`): the piece's charge.
+ * - A Pursuit's **Monolith** adds its own, on top of the fight's: nothing at the lead's ceiling, more
+ *   as it closes, and full heat while it has the hull. So its music is quiet menace when it is far
+ *   behind and the whole orchestra when it is on you, with or without a fight ahead.
  *
  * A themed big enemy is on the field from its first sighting until it dies or is left behind
  * (despawned), so one backing in and out of the frame doesn't replay its stinger.
@@ -32,7 +36,18 @@ export const HEAT = {
   bumpMax: 0.6,
   /** Seconds for the bumps to fall to about a third. */
   decay: 5,
+  /** What a Monolith at the hull's heels adds (it falls to nothing at the lead's ceiling); caught is full heat. */
+  monolith: 0.5,
 };
+
+/** A Monolith's share of the heat: by how much of the lead is gone, and all of it while it has the hull. */
+export function monolithHeat(w: World): number {
+  const m = w.monolith;
+  const lead = pursuitLead(w);
+  if (!m || lead === null) return 0;
+  if (m.caught) return 1;
+  return HEAT.monolith * Math.max(0, 1 - lead / m.ceiling);
+}
 
 export class HeatGauge {
   private bump = 0;
@@ -78,7 +93,7 @@ export class HeatGauge {
       if (!e.hidden && e.x >= w.frame.left && e.x <= right) threat += e.def.threat;
     }
     const presence = Math.min(1, threat / HEAT.presenceFull);
-    const heat = w.lastStand ? 1 : Math.min(1, presence * HEAT.presenceShare + this.bump);
+    const heat = w.lastStand ? 1 : Math.min(1, presence * HEAT.presenceShare + this.bump + monolithHeat(w));
     const downed = this.downed;
     this.downed = [];
     return { heat, themes: w.lastStand ? [...bosses, LAST_STAND] : [...bosses], ended: downed };

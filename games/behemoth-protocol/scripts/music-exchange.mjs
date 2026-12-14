@@ -17,7 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { bandParts, layout, partsTable, pieceMidi, readPieceMidi, titleOf, trackName } from '@html-games/sound/music';
-import { PIECES } from '../src/audio/music/scores.ts';
+import { SCORES } from '../src/audio/music/scores.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const [command, ...args] = process.argv.slice(2);
@@ -26,14 +26,14 @@ const flag = (name) => {
   return at < 0 ? undefined : args[at + 1];
 };
 const plain = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'));
-const pieces = Object.entries(PIECES).map(([biome, piece]) => ({ biome, piece }));
+const pieces = SCORES;
 
 /** What a piece's sheet says beside its table of parts. */
-function sheet({ biome, piece }) {
+function sheet({ piece, where }) {
   const { sections, bars } = layout(piece);
   const unit = piece.beatUnit ?? 4;
   const lines = [
-    `${titleOf(piece)} (the ${biome} biome)`,
+    `${titleOf(piece)} (${where})`,
     `${piece.beatsPerBar}/${unit} at ${piece.tempo} ${unit === 8 ? 'eighths' : 'quarters'} a minute. ${bars} bars in the file: ${sections.map((s) => `${s.name} ${s.bars > 1 ? `${s.bar + 1}-${s.bar + s.bars}` : s.bar + 1}`).join(', ')}.`,
     '',
     partsTable(piece),
@@ -166,7 +166,7 @@ if (command === 'export') {
   }
 } else if (command === 'parts') {
   const file = join(root, 'band/Parts.inc');
-  writeFileSync(file, bandParts(Object.values(PIECES), '`npm run band:parts` (games/behemoth-protocol)'));
+  writeFileSync(file, bandParts(SCORES.map((s) => s.piece), '`npm run band:parts` (games/behemoth-protocol)'));
   console.log(file);
 } else {
   console.log('npm run music:export | music:import -- <file.mid> | band:parts | music:kit -- --plugin <Bandstand.vst3>');

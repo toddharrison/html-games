@@ -41,7 +41,8 @@ import { MODES, type BattleModeId } from './content/modes';
 import { ADDONS } from './content/addons';
 import { APPROACHES, type ApproachId } from './content/approaches';
 import { BIOMES, type BiomeId } from './content/biomes';
-import { PIECES } from './audio/music/scores';
+import type { Piece } from './audio/music/score';
+import { PIECES, SCORES } from './audio/music/scores';
 import { DEFAULT_LATENCY, LATENCIES, type Latency } from './audio/context';
 import { DIFFICULTIES, type DifficultyId } from './content/difficulties';
 import { DIRECTIVES, type DirectiveId } from './content/directives';
@@ -399,12 +400,12 @@ export function spawnFromUrl(p: URLSearchParams = params): Partial<Record<EnemyI
   return out;
 }
 
-/** Playtest shortcut: the battle's music (`?music=arctic`, a biome's piece, or its piece's id; `off` for none). */
-export function musicFromUrl(p: URLSearchParams = params): BiomeId | 'off' | undefined {
+/** Playtest shortcut: the battle's music (`?music=arctic`, a biome's piece; `?music=juggernaut`, any piece by its id; `off` for none). */
+export function musicFromUrl(p: URLSearchParams = params): Piece | 'off' | undefined {
   const m = p.get('music');
   if (m === 'off') return 'off';
-  if (m && m in BIOMES) return m as BiomeId;
-  return (Object.keys(PIECES) as BiomeId[]).find((b) => PIECES[b].id === m);
+  if (m && m in BIOMES) return PIECES[m as BiomeId];
+  return SCORES.find((s) => s.piece.id === m)?.piece;
 }
 
 /** Playtest shortcut: the sound's output buffer (`?latency=interactive`; `balanced`, `playback`). Default `DEFAULT_LATENCY`. */

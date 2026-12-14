@@ -5,15 +5,17 @@ import type { Layer, Piece, Stinger, Theme, VoiceId } from './score';
 /**
  * The scores (SPEC §11.4 "Music"). Mars-inspired, not a transcription: an odd or lopsided meter,
  * a hammered single-note ostinato, chords clashing over a pedal, brass in tritones, a relentless
- * build. One piece per biome, each in its own key, meter, and tempo, with its own colour:
+ * build. One piece per biome and one for the Monolith, each in its own key, meter, and tempo, with
+ * its own colour:
  *
- * | Biome | Piece | Meter, tempo | Key | Its colour |
+ * | Where | Piece | Meter, tempo | Key | Its colour |
  * |---|---|---|---|---|
  * | Temperate | *Advance* | 5/4 (3+2), 138 | C | col legno and brass: the baseline |
  * | Arctic | *Whiteout* | 6/4 (3+3), 132 | E Phrygian | bells glinting from the start, a wordless choir |
  * | Industrial | *Foundry* | 7/4 (2+2+3), 176 | G | an anvil, a grinding machine ostinato, the snare |
  * | Desert | *Mirage* | 9/8 (2+2+2+3), 264 | D Phrygian dominant | a double reed snaking over a frame drum |
  * | Wasteland | *Ashes* | 4/4 (3+3+2), 88 | B♭ minor | a dirge: a tolling bell, the choir, low brass |
+ * | A Pursuit | *Juggernaut* | 5/4 (3+2), 126 | A | the rhythm never broken, low brass footfalls, a theme of semitones and tritones |
  *
  * Each is 16 bars over its pedal, in two halves.
  * - **The theme** (bars 1–8): the harmony leaves home for the chord a semitone up (the clash Mars
@@ -971,6 +973,134 @@ export const ASHES: Piece = (() => {
   );
 })();
 
+/**
+ * **Juggernaut** (a Pursuit, whatever the biome: the Monolith's own piece). The closest of the six
+ * to Mars (the user, Dec 14, 2026: "closer to mars bringer of war", "and it should be sinister"):
+ * 5/4, the hammered rhythm itself (a triplet, two beats, two eighths, a beat) and never broken, on
+ * an A pedal, slower and lower than *Advance*. From the first bar the low brass stamp the
+ * Monolith's two footfalls, a long stride and a short one (3 + 2). The theme is in long notes, horns
+ * and trombones in octaves: it creeps up a semitone, then leaps a tritone (A, Bb, Eb), and does it
+ * again from each place it comes to rest. Trumpets call across its long notes in triplets, more
+ * than once a tritone from what they answer. The theme: A5 → Bb/A → Gm/A → Eb/A (the tritone) →
+ * E/A. The climb: Dm/A → F/A → Bb/A, the creep and the leap taken up to a high D, breaking on
+ * Eb/A, where everyone hammers the rhythm. At the top an anvil clanks on its footfalls: it is on you.
+ */
+export const JUGGERNAUT: Piece = (() => {
+  const { L, S } = parts(5);
+  // The rhythm, hammered on any note.
+  const hammer = (x: string) => `${x}:1/3! ${x}' ${x}' ${x}:1! ${x}:1 ${x}:1/2' ${x}' ${x}:1!`;
+  const PICKUP = "A2:1/3! A2' A2' A2:1! A2:1 A2:1/3! A2 A2 A2:1/3 A2 A2";
+  const melody = L('horn', 0.5, [
+    'A3:5!',
+    '-:2 Bb3:3',
+    'Eb4:5!',
+    '-:2 D4:1 Bb3:2',
+    'D4:5!',
+    '-:2 Eb4:3',
+    'A4:3! G4:2',
+    'Eb4:3 E4:2!',
+    'D4:3! Eb4:2',
+    'A4:5!',
+    'F4:3! Gb4:2',
+    'C5:5!',
+    'D5:3! C5:1 Bb4:1',
+    'Bb4:3 G4:1 Eb4:1',
+    hammer('Eb4'),
+    'E4:3! B3:2',
+  ]);
+  // Its footfalls: the long stride, then the short one, heavier.
+  const STAMP = 'A2:1 .:2 A2+A3:1! .:1';
+  const STAMP_TURN = 'A2:1 .:2 A2+A3:1! A2+A3:1!';
+  const SNARE_ROLL = "D2:1/3! D2' D2' D2:1! D2:1 D2:1/6*12";
+  return piece(
+    {
+      id: 'juggernaut',
+      tempo: 126,
+      beatsPerBar: 5,
+      layers: {
+        pulse: L('legno', 0.6, [...times(7, hammer('A2')), PICKUP]),
+        stamp: L('lowBrass', 0.12, [...times(7, STAMP), STAMP_TURN]),
+        drone: S('tremolo', 0.15, { 1: 'A3+E4:5', 2: '-:5', 7: 'A3+Eb4:5', 8: '-:3 .:2', 11: 'A3+F4:5', 12: '-:5', 14: 'A3+Eb4:5', 15: '-:5' }),
+        ground: L('strings', 0.22, [
+          'A2+E3+A3:5',
+          '-:5',
+          'A2+F3+Bb3+D4:5',
+          '-:5',
+          'A2+G3+Bb3+D4:5',
+          '-:5',
+          'A2+G3+Bb3+Eb4:5',
+          '-:3 A2+G#3+B3+E4:2',
+          'A2+F3+A3+D4:5',
+          '-:5',
+          'A2+F3+A3+C4:5',
+          '-:5',
+          'A2+F3+Bb3+D4:5',
+          'A2+G3+Bb3+Eb4:5',
+          '-:5',
+          'A2+G#3+B3+E4:5',
+        ]),
+        // The timpani hammer with the wood, as in Mars: every other bar while the theme is laid out, every bar of the climb.
+        timpani: L('timpani', 0.24, [
+          hammer('A2'),
+          "A2:5'",
+          hammer('A2'),
+          "A2:5'",
+          hammer('A2'),
+          "A2:5'",
+          hammer('Eb3'),
+          'A2:3 E3:1/3! E3 E3 E3:1!',
+          ...times(5, hammer('A2')),
+          hammer('Eb3'),
+          hammer('Eb3'),
+          'E3:3! E3:1/3 E3 E3 E3:1/6*6',
+        ]),
+        bass: S('basses', 0.22, {
+          7: 'Eb2:3! Eb2:2',
+          8: 'Eb2:3 E2:2',
+          9: 'D2:3! D2:2',
+          10: 'D2:3 E2:2',
+          11: 'F2:3! F2:2',
+          12: 'F2:5',
+          13: 'Bb2:3! Bb2:2',
+          14: 'Eb2:3! Eb2:2',
+          15: hammer('Eb2'),
+          16: 'E2:3! E2:1 G#2:1',
+        }),
+        // The snare has the rhythm too.
+        snare: L('snare', 0.18, [...times(7, hammer('D2')), SNARE_ROLL, ...times(7, hammer('D2')), SNARE_ROLL]),
+        horns: melody,
+        low: { voice: 'lowBrass', gain: 0.18, bars: transpose(melody.bars, -12) },
+        // Trumpets calling across the theme's long notes: a triplet on the upbeat, landing on the bar.
+        answer: S('brass', 0.25, {
+          3: '.:4 F4:1/3 F4 F4',
+          4: 'Bb4:2! .:3',
+          5: '.:4 D4:1/3 D4 D4',
+          6: 'G4:2! .:3',
+          7: '.:4 G4:1/3 G4 G4',
+          8: 'Bb4:2! .:3',
+          9: '.:4 A4:1/3 A4 A4',
+          10: 'D5:2! .:3',
+          11: '.:4 C5:1/3 C5 C5',
+          12: 'F5:2! .:3',
+          13: '.:4 D5:1/3 D5 D5',
+          14: 'Eb5:2! .:3',
+          15: hammer('A4'),
+          16: 'G#4:3! .:2',
+        }),
+        high: { voice: 'strings', gain: 0.3, bars: transpose(melody.bars, 12) },
+        // Steel on steel, on its footfalls.
+        clank: L('anvil', 0.5, "D5:1! .:2 D5:1! D5:1/2' D5'"),
+        tamtam: S('tamtam', 0.4, { 1: 'E3:5!', 13: 'E3:5!' }),
+        swell: S('swell', 0.3, { 8: '.:3 E4:2', 16: '.:2 E4:3' }),
+        cymbal: S('cymbal', 0.3, { 9: 'E4:5!' }),
+      },
+      levels: stack(['pulse', 'stamp', 'drone'], ['ground', 'timpani', 'bass'], ['snare', 'horns', 'low', 'answer'], ['high', 'clank', 'tamtam', 'swell', 'cymbal']),
+    },
+    siegeTank(-3, [3, 2], ['stamp', 'horns', 'low', 'answer', 'high'], 'timpani'),
+    lastStand(-3, [3, 2], melody, ['horns', 'low', 'answer', 'high'], ['pulse', 'timpani', 'snare', 'answer']),
+  );
+})();
+
 /** Each biome's piece. */
 export const PIECES: Record<BiomeId, Piece> = {
   temperate: ADVANCE,
@@ -979,3 +1109,12 @@ export const PIECES: Record<BiomeId, Piece> = {
   desert: MIRAGE,
   wasteland: ASHES,
 };
+
+/** Every piece, with where it plays: each biome's, then the Monolith's, which a Pursuit plays whatever the biome. */
+export const SCORES: readonly { piece: Piece; where: string }[] = [
+  ...Object.entries(PIECES).map(([biome, piece]) => ({ piece, where: `the ${biome} biome` })),
+  { piece: JUGGERNAUT, where: 'a Pursuit' },
+];
+
+/** The stinger for the Monolith destroying itself: the score's one bright chord, the siege tank's (every piece has it). */
+export const MONOLITH_DOWN = 'siegeTankDown';

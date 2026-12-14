@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 // The file as text: the tests are typed for the page, not for Node.
 import partsInc from '../../band/Parts.inc?raw';
 import type { Piece } from '../../src/audio/music/score';
-import { PIECES } from '../../src/audio/music/scores';
+import { SCORES } from '../../src/audio/music/scores';
 
 /** The battle music out to a composer's DAW and back (FEATURES §13, "Out to a DAW and back"). */
 describe('the scores out to a DAW and back', () => {
-  const pieces: Piece[] = Object.values(PIECES);
+  const pieces: Piece[] = SCORES.map((s) => s.piece);
   const flat = (bars: readonly (readonly Note[])[], beats: number) =>
     rebar(bars, beats).map((bar) => [...bar].sort((a, b) => a.beat - b.beat || a.pitch - b.pitch).map((n) => [+n.beat.toFixed(4), +n.dur.toFixed(4), n.pitch, +n.vel.toFixed(4)]));
 

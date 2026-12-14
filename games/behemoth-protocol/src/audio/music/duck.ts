@@ -31,6 +31,8 @@ export const DUCK: Partial<Record<SoundId, Duck>> = {
   // Deep: a sighting call lands on top of the big enemy's stinger.
   radio: { depth: 0.7, hold: 1.2 },
   horn: { depth: 0.35, hold: 1.5 },
+  monolithHorn: { depth: 0.4, hold: 2.5 },
+  monolithFall: { depth: 0.8, hold: 3 },
   detonation: { depth: 1, hold: 4 },
 };
 

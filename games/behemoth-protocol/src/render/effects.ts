@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { FlameLayer } from './flameLayer';
 import { hex, PAL } from './palette';
 import type { StatusEmitter } from './statusFx';
-import { viewAngle, viewX, viewY } from './viewTransform';
+import { viewAngle, viewX, viewY } from '../viewTransform';
 
 /**
  * Chunky particle effects: explosions, muzzle flashes, debris, dust, smoke. Render-only.

@@ -1,6 +1,6 @@
 import { behaviorBand, type SiegeDef } from '../../content/behaviors';
 import { LAST_STAND } from '../../content/tuning';
-import { hullWidth } from '../behemoth';
+import { hitched, hullWidth, towedFootprint } from '../behemoth';
 import type { Enemy } from '../entities';
 import { angleDiff } from '../math';
 import type { World } from '../world';
@@ -81,13 +81,17 @@ function siegeCover(e: Enemy, s: SiegeDef, w: World): { x: number; y: number } |
 
 /**
  * Keep a unit off the hull: a target inside the clearance circle is pushed out to it, and a path
- * that would cross the hull goes via a waypoint around the side the unit is already on.
+ * that would cross the hull goes via a waypoint around the side the unit is already on. With a
+ * trailer still in tow the circle is round the two of them (they slid along the trailer before,
+ * Dec 2026).
  */
 function aroundHull(e: Enemy, w: World, tx: number, ty: number): { x: number; y: number } {
-  const b = w.behemoth;
-  // Distance from the hull's center inside which a unit would be touching it.
   const k = LAST_STAND.aroundHull;
-  const clear = Math.hypot(b.chassis.length / 2, hullWidth(b) / 2) + e.def.radius + k.clearance;
+  // The middle of what's stranded, and the distance from it inside which a unit would be touching it.
+  const towed = !w.behemoth.destroyed && hitched(w.behemoth) ? towedFootprint(w.behemoth) : null;
+  const b = towed ? { x: (towed.x0 + towed.x1) / 2, y: (towed.y0 + towed.y1) / 2 } : w.behemoth;
+  const half = towed ? Math.hypot(towed.x1 - towed.x0, towed.y1 - towed.y0) / 2 : Math.hypot(w.behemoth.chassis.length / 2, hullWidth(w.behemoth) / 2);
+  const clear = half + e.def.radius + k.clearance;
   const ta = Math.atan2(ty - b.y, tx - b.x);
   if (Math.hypot(tx - b.x, ty - b.y) < clear) {
     tx = b.x + Math.cos(ta) * clear;

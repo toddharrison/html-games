@@ -3,7 +3,7 @@ import type { WeaponDef } from '../content/weapons';
 import type { Effects } from './effects';
 import type { Muzzle } from './hulls/types';
 import { hex, PAL } from './palette';
-import { viewX, viewY } from './viewTransform';
+import { viewX, viewY } from '../viewTransform';
 
 /**
  * The Behemoth's lasers (SPEC §6), pinned to their barrels. Each pulse only says how far the beam

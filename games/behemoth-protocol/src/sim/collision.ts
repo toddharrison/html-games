@@ -14,8 +14,10 @@ import {
   hullWidth,
   lateralLimit,
   mobile,
+  placeTrailer,
   ramRating,
   trailerBox,
+  type TrailerState,
   wearPlow,
   type ArmorArc,
   type BehemothState,
@@ -60,14 +62,77 @@ export function resolveBehemothCollisions(w: World, dt: number, steer: -1 | 0 | 
 /**
  * The trailer in tow meets the battlefield (SPEC §4.2, §5.5; user's call, Nov 25, 2026): buildings
  * and units it's dragged into, or that drive into it, are crushed just as under the hull, and the
- * trailer pays (`trailerObstacle`). Runs after the trailer has been placed for this step. An armored
- * train's vehicles and rock are still the hull's alone to meet.
+ * trailer pays (`trailerObstacle`). Runs after the trailer has been placed for this step. What it
+ * can't crush (rock; a train's engine, railway gun, and their wrecks) it swings clear of on its tow
+ * bar, or is dragged across, scraping, when the bar won't swing that far (`swingClear`). A train's
+ * other cars it plows like any heavy unit (`trailerMeetsTrain`).
  */
 export function resolveTrailerCollisions(w: World, dt: number): void {
   const b = w.behemoth;
   const t = hitched(b);
   if (!t || b.destroyed) return;
+  swingClear(w, t, dt);
+  trailerMeetsTrain(w, t);
   crushUnder(w, trailerBox(t), dt, { gear: 0, skims: false, pay: (cls, x, y) => trailerObstacle(w, cls, x, y) });
+}
+
+/** Whether the trailer lies on something it can't crush: standing rock, or one of a train's massive vehicles (or its wreck). */
+function trailerBlocked(w: World, t: TrailerState): boolean {
+  const box = trailerBox(t);
+  const ts = w.terrain.tileSize;
+  for (const [c, r] of tilesUnder(w.terrain, boxBounds(box))) {
+    if (w.terrain.obstacleAt(c, r) === 'immovable' && rectIntersectsBox(box, { x0: c * ts, y0: r * ts, x1: (c + 1) * ts, y1: (r + 1) * ts })) return true;
+  }
+  return !!w.train && trainBodies(w).some((body) => body.vehicle.car.massive && rectIntersectsBox(box, body.rect));
+}
+
+/** How far the trailer's swing is tried at a time when it has to clear something (radians). */
+const SWING_STEP = (3 * Math.PI) / 180;
+
+/**
+ * The trailer and what it can't crush (SPEC §4.2, §5.5): it swings on its tow bar to whichever side
+ * clears it soonest, as far as the bar allows, and trails back in behind the hull once it's past
+ * (`stepTrailer` heads it for the tow point each step). Where no swing clears it, it's dragged
+ * across: its armor scrapes off as the hull's does along a rock face, then its frame and modules.
+ * It rode straight over rock before (Dec 2026).
+ */
+function swingClear(w: World, t: TrailerState, dt: number): void {
+  if (!trailerBlocked(w, t)) return;
+  const b = w.behemoth;
+  const was = t.heading;
+  const max = (t.def.maxSwing * Math.PI) / 180;
+  for (let a = SWING_STEP; a <= 2 * max; a += SWING_STEP) {
+    for (const side of [1, -1]) {
+      placeTrailer(b, was + side * a);
+      if (!trailerBlocked(w, t)) return;
+    }
+  }
+  placeTrailer(b, was);
+  const speed = Math.max(b.vx, Math.abs(b.vy)) / b.chassis.speed.cruise;
+  wearTrailer(b, t, DEFLECT.scrapePerSec * dt * speed, w.rng, w.events);
+  if (w.tick % 6 === 0) w.events.push({ type: 'scrape', x: t.x, y: t.y });
+}
+
+/**
+ * The trailer and an armored train's cars (SPEC §T10): one it's dragged into is plowed as the hull
+ * plows it (a heavy obstacle, destroyed where it stands, parting the chain), and the trailer pays.
+ * Its massive vehicles are `swingClear`'s. They passed through each other before (Dec 2026).
+ */
+function trailerMeetsTrain(w: World, t: TrailerState): void {
+  if (!w.train) return;
+  const box = trailerBox(t);
+  for (const body of trainBodies(w)) {
+    const v = body.vehicle;
+    const def = ENEMIES[v.car.enemy];
+    if (v.car.massive || !circleIntersectsBox(box, v.x, v.y, def.radius * RAM.crushRadius)) continue;
+    if (body.unit) {
+      trailerObstacle(w, body.unit.def.obstacle, v.x, v.y);
+      destroyEnemy(w, body.unit, 'crushed');
+    } else {
+      trailerObstacle(w, def.obstacle, v.x, v.y);
+      plowVehicle(w, body.index);
+    }
+  }
 }
 
 /**

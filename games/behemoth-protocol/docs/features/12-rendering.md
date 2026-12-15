@@ -87,7 +87,7 @@ In an Intercept, a narrow column down the battlefield's edge on the line's narro
 ## Status visuals
 `M1` · `initial` · `playtest: approved` · SPEC §11.3
 Per component: sparks/smoke/fire by integrity, charred stubs, barrel heat glow (cosmetic), per-arc plate shake + flash, dents/scorch per armor arc, the reactor glow follows the capacitor.
-- `render/statusFx.ts` is Phaser-free and tested: `damageLevel`, `armorStage`, `BarrelHeat`/`heatColor`, `ComponentFx` emitting through the `StatusEmitter` interface that `Effects` implements. Chassis `anchors` place core components in hull space; `componentDestroyed` explodes at the part.
+- `render/statusFx.ts` is Phaser-free and tested: `armorStage`, `BarrelHeat`/`heatColor`, `ComponentFx` emitting through the `StatusEmitter` interface that `Effects` implements. Chassis `anchors` place core components in hull space; `componentDestroyed` explodes at the part. `damageLevel` and its thresholds are the sim's since Dec 15, 2026 (`sim/damageLevel.ts`, `DAMAGE_LEVELS` in tuning.ts), so the sound's alarms use them without reaching into render.
 - Placeholder art derives the status textures from the part textures (`makeStatusArt`): `<key>_stub`, `<key>_heat` (white mask tinted by heat, ADD blend), `bh_plate_front/rear`, `bh_wear_front/rear/side` (4-frame sheets). `BehemothView` keeps a `Plate` per arc (flanks = tread pods), `onHit(arc)` and `onFire(slot, weapon, main)`.
 
 ## Wrecked treads look broken

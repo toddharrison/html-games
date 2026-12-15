@@ -4,7 +4,7 @@ import type { Pose } from './interp';
 import { THROWN } from './placeholder';
 import { armorStage, heatColor, HEAT_VISIBLE } from './statusFx';
 import type { Ground } from './hulls/types';
-import { viewAngle, viewX, viewY } from './viewTransform';
+import { viewAngle, viewX, viewY } from '../viewTransform';
 
 /**
  * The pieces a hull's battle view is composed of (SPEC §11.2, §11.3), shared by every hull's art in

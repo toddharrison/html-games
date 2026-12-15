@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { ENEMIES } from '../../src/content/enemies';
 import { TRAIN_CAR_IDS, TRAIN_CARS, parseTrain, sampleTrain, type TrainCarId } from '../../src/content/trainCars';
-import { FIRE, TRAIN } from '../../src/content/tuning';
+import { TRAIN } from '../../src/content/tuning';
 import { WEAPONS, type FlameSpec, type RoundSpec, type WeaponId } from '../../src/content/weapons';
-import { IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
+import { type PlayerCommand } from '../../src/sim/behemoth';
 import { destroyEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import type { SimEvent } from '../../src/sim/events';
@@ -11,15 +11,13 @@ import { frameRight } from '../../src/sim/frame';
 import { masked } from '../../src/sim/mask';
 import { coverProtection, damageEnemy } from '../../src/sim/projectiles';
 import { liveThreat } from '../../src/sim/spawner';
-import type { TrainState } from '../../src/sim/train';
-import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
+import { type World, type WorldOptions } from '../../src/sim/world';
+import { fired, liveUnit, noFireworks, noRiders, quietBattle, stepBattle, train } from './trainHelpers';
 
 /**
  * Trains at close quarters (docs/SPEC §T21): an engine's flamethrowers, troops on a
  * guard car's roof, the ambush car, engines through wrecks on their track, and an engine against the hull.
  */
-
-const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 
 const E: TrainCarId = 'engine';
 const B: TrainCarId = 'boxcar';
@@ -29,36 +27,13 @@ const S: TrainCarId = 'shieldCar';
 const Q: TrainCarId = 'ambushCar';
 
 /** An Intercept on a quiet field: no posts, no waves, no escorts, no attack trains, the autos off. */
-function world(layout: TrainCarId[], opts: Partial<WorldOptions> = {}, invulnerable = true): World {
-  const w = createWorld({ ...OPTS, ...opts, objective: { mode: 'intercept', strength: 'normal', train: layout } });
-  w.encounter.posts = [];
-  w.encounter.alert.next = 1e9;
-  w.enemies = w.enemies.filter((e) => e.train);
-  w.behemoth.invulnerable = invulnerable;
-  w.behemoth.autoEnabled.fill(false);
-  w.train!.raid = null;
-  return w;
-}
+const world = (layout: TrainCarId[], opts: Partial<WorldOptions> = {}, invulnerable = true): World => quietBattle('intercept', layout, opts, { invulnerable });
 
 /** Steps the battle; `hold` puts the hull where it should be before each step (default: in the lane, clear of the line). */
-function run(w: World, seconds: number, hold?: (w: World) => void, cmd: Partial<PlayerCommand> = {}): SimEvent[] {
-  const events: SimEvent[] = [];
-  for (let i = 0; i < Math.round(seconds * 60); i++) {
-    const b = w.behemoth;
-    if (hold) hold(w);
-    else b.y = w.terrain.laneY(b.x);
-    stepWorld(w, { ...IDLE_COMMAND, aimX: b.x + 200, aimY: b.y, ...cmd });
-    events.push(...w.events);
-    w.events.length = 0;
-  }
-  return events;
-}
+const run = (w: World, seconds: number, hold?: (w: World) => void, cmd: Partial<PlayerCommand> = {}): SimEvent[] => stepBattle(w, seconds, { cmd, hold });
 
-const train = (w: World): TrainState => w.train!;
-const unit = (w: World, i: number): Enemy | undefined => w.enemies.find((e) => e.id === train(w).vehicles[i]!.enemyId && e.alive);
+const unit = liveUnit;
 const riders = (w: World, i: number): Enemy[] => (train(w).vehicles[i]!.riders ?? []).flatMap((id) => w.enemies.find((e) => e.id === id && e.alive) ?? []);
-const fired = (events: SimEvent[], ...weapons: WeaponId[]) =>
-  events.filter((e): e is Extract<SimEvent, { type: 'fire' }> => e.type === 'fire' && e.owner === 'enemy' && weapons.includes(e.weapon));
 /** The side of the line the lane is on at a vehicle (the sign of sim y). */
 const laneSide = (w: World, i: number) => Math.sign(w.terrain.laneY(train(w).vehicles[i]!.x) - train(w).vehicles[i]!.y) || 1;
 /** Holds the hull level with a vehicle, `off` units to the lane's side of it, keeping pace with it. */
@@ -73,24 +48,9 @@ const alongside = (i: number, off: number, ahead = 0) => (w: World) => {
 };
 
 /** A pile's fireworks finish off cars at random: off here, as in the other train tests. */
-const FIREWORKS = { blast: TRAIN.derail.blast.damage, odds: TRAIN.derail.cookOff.odds, burn: TRAIN.derail.burn, wreck: FIRE.fuel.wreck };
+noFireworks();
 /** Who rides on which roof is drawn by odds: nobody, except where a test is about them. */
-const ROOFS = TRAIN_CAR_IDS.filter((id) => TRAIN_CARS[id].riders);
-const ODDS = Object.fromEntries(ROOFS.map((id) => [id, TRAIN_CARS[id].riders!.odds]));
-beforeEach(() => {
-  for (const id of ROOFS) TRAIN_CARS[id].riders!.odds = 0;
-  TRAIN.derail.blast.damage = 0;
-  TRAIN.derail.cookOff.odds = 0;
-  TRAIN.derail.burn = 0;
-  FIRE.fuel.wreck = 0;
-});
-afterEach(() => {
-  for (const id of ROOFS) TRAIN_CARS[id].riders!.odds = ODDS[id]!;
-  TRAIN.derail.blast.damage = FIREWORKS.blast;
-  TRAIN.derail.cookOff.odds = FIREWORKS.odds;
-  TRAIN.derail.burn = FIREWORKS.burn;
-  FIRE.fuel.wreck = FIREWORKS.wreck;
-});
+const { roofs: ROOFS, odds: ODDS } = noRiders();
 
 describe('a sample train (`?train=all`)', () => {
   it('has one of every car, behind an engine', () => {

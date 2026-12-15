@@ -1,4 +1,5 @@
 import { DETONATION, TRAILER_MINE } from '../content/tuning';
+import { frameSteps } from '@html-games/core/platform';
 import Phaser from 'phaser';
 import { TRAIN_CARS } from '../content/trainCars';
 import { BattleAudio } from '../audio/battleAudio';
@@ -59,7 +60,7 @@ import { sightRadius } from '../sim/conditions';
 import { UnitViews } from '../render/unitViews';
 import { ComponentFx, componentAnchors, hullToSim, trailerPartAt, UnitFx, type UnitStatus } from '../render/statusFx';
 import { baySites, canSelfDestruct, damageComponent, damageTreads, firingBinding, hitched, mountPosition, treadIntegrity } from '../sim/behemoth';
-import { FixedStepper } from '../sim/loop';
+import { SIM_HZ } from '../sim/loop';
 import { createWorld, START_X, stepWorld, type World } from '../sim/world';
 import { OBSTACLE_CLASSES } from '../content/obstacles';
 import { isWet, MATERIALS } from '../content/terrain';
@@ -67,7 +68,7 @@ import { WEAPONS } from '../content/weapons';
 import { IDLE_COMMAND, type PlayerCommand } from '../sim/behemoth';
 import { missileLockTarget, swarmTargets } from '../sim/weapons';
 import { roundSpec } from '../sim/projectiles';
-import { viewX, viewY } from '../render/viewTransform';
+import { viewX, viewY } from '../viewTransform';
 import { battlePar, completeBattle, directiveAsk, isFinalBattle, isObjectiveBattle, recipeName, requiredTargets, summarizeRun, type RunSummary } from '../sim/run';
 import { battleWorldOptions } from '../sim/battleSetup';
 import { DIRECTIVES } from '../content/directives';
@@ -125,7 +126,8 @@ function discoveredFor(asked: 'fresh' | 'all' | undefined): { discovered?: Enemy
 
 export class TopDownBattleScene extends Phaser.Scene {
   private world!: World;
-  private stepper!: FixedStepper;
+  /** The fraction of a sim step carried from frame to frame (`frameSteps`): how far the picture is between the last two steps. */
+  private carry = 0;
   private controls!: Controls;
   private terrainView!: TerrainView;
   private behemothView!: HullView;
@@ -263,7 +265,7 @@ export class TopDownBattleScene extends Phaser.Scene {
       );
       this.applyUrlSetup();
     }
-    this.stepper = new FixedStepper();
+    this.carry = 0;
     if (!demo) this.controls = new Controls(this);
     this.terrainView = new TerrainView(this, this.world.terrain, demo ? undefined : lookFromUrl());
     this.behemothView = hullArt(this.world.behemoth.chassis.id).view(this, this.world.behemoth);
@@ -473,7 +475,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     const stepOnce = this.paused && this.devStep;
     this.devStep = false;
     if (!this.paused || stepOnce) {
-      const steps = stepOnce ? 1 : this.stepper.advance(dt * this.simTimeScale());
+      const steps = stepOnce ? 1 : this.advance(deltaMs, this.simTimeScale());
       const player = this.controls.command(this.cameras.main);
       if (!botDriving()) this.lastCmd = player;
       const wreckAt = immobilizeAtFromUrl();
@@ -494,14 +496,14 @@ export class TopDownBattleScene extends Phaser.Scene {
         // One-shot inputs apply once, however many sim steps this frame runs.
         player.toggleAuto = null;
       }
-      this.interp.alpha = this.stepper.alpha;
+      this.interp.alpha = this.carry;
       this.syncCamera();
       this.audio?.handle(this.world.events, this.world, this.wetAt);
       this.audio?.update(this.world, this.lastCmd, this.wetAt);
       this.handleEvents();
       this.render(dt);
     } else {
-      this.stepper.reset();
+      this.carry = 0;
     }
 
     const hud = this.hud!;
@@ -549,17 +551,28 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.cameras.main.fadeIn(DEMO.fade * 1000);
   }
 
+  /**
+   * How many sim steps this frame runs: its real time at 60 steps a second times `scale` (the dev
+   * console's speed), the fraction of a step carried to the next frame. A long stall (a tab switch,
+   * a breakpoint) runs `MAX_STEPS` and drops the rest, so it never spirals catching up.
+   */
+  private advance(elapsedMs: number, scale = 1): number {
+    const plan = frameSteps(this.carry, elapsedMs, SIM_HZ * scale, MAX_STEPS);
+    this.carry = plan.carry;
+    return plan.steps;
+  }
+
   /** The autopilot plays the clip; when it's done (or the battle ends), fade to the next one. */
   private updateDemo(dt: number): void {
     const w = this.world;
-    const steps = this.stepper.advance(dt);
+    const steps = this.advance(dt * 1000);
     for (let i = 0; i < steps; i++) {
       this.capture();
       const cmd = demoCommand(w);
       this.lastCmd = cmd;
       stepWorld(w, cmd);
     }
-    this.interp.alpha = this.stepper.alpha;
+    this.interp.alpha = this.carry;
     this.syncCamera();
     this.handleEvents();
     this.render(dt);
@@ -1553,5 +1566,7 @@ export class DemoBattleScene extends TopDownBattleScene {
 }
 
 /** The run summary's still of the blast: its texture key, and how long after the detonation it's taken. */
+/** The most sim steps one frame runs, whatever time has passed. */
+const MAX_STEPS = 5;
 const SHOT_KEY = 'summary_shot';
 const SHOT_DELAY_MS = 450;

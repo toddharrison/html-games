@@ -4,7 +4,7 @@ import { droneKind } from '../sim/drones';
 import type { Drone } from '../sim/entities';
 import type { Effects } from './effects';
 import { pose, type Interp } from './interp';
-import { viewAngle, viewX, viewY } from './viewTransform';
+import { viewAngle, viewX, viewY } from '../viewTransform';
 
 /** Shadow offset (game px, screen space): the drone flies above whatever it's over. */
 const SHADOW = { x: 2, y: 3 };

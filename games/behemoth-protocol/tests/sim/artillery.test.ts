@@ -139,6 +139,33 @@ describe('field battery', () => {
     expect(tank.def.hp - tank.hp).toBeLessThanOrEqual(SALVO.count * damage * BARRAGE.friendlyFire * rear + 1e-6);
   });
 
+  it('a battery killed mid-volley: its mark lasts only until the rounds already in the air land', () => {
+    const w = world();
+    const e = battery(w);
+    // The zone is marked and the first round is away.
+    steps(w, Math.ceil(e.def.aimTime / SIM_DT) + 2);
+    const z = w.barrages[0]!;
+    const promised = z.until;
+    expect(shells(w)).toHaveLength(1);
+    e.alive = false;
+    steps(w, 1);
+    expect(z.until).toBeLessThan(promised);
+    expect(z.until).toBeCloseTo(z.lands, 1);
+    // It's gone once that round is down, and no more come.
+    steps(w, Math.ceil(BAR.flight / SIM_DT) + 2);
+    expect(w.barrages).toHaveLength(0);
+    expect(shells(w)).toHaveLength(0);
+  });
+
+  it('a volley fired out keeps its mark until its last round lands', () => {
+    const w = world();
+    const e = battery(w);
+    steps(w, Math.ceil((e.def.aimTime + (SALVO.count - 1) * SALVO.interval) / SIM_DT) + 4);
+    const z = w.barrages[0]!;
+    expect(e.zone).toBeUndefined();
+    expect(z.until - z.lands).toBeCloseTo((SALVO.count - 1) * SALVO.interval, 1);
+  });
+
   it('extraction calls off the volley and clears the zone', () => {
     const w = world();
     const b = w.behemoth;

@@ -1,5 +1,5 @@
 import { ENEMIES, type EnemyId } from '../content/enemies';
-import { browserStorage, safe, type StorageLike } from './runSave';
+import { gameStore, SLUG, type StorageLike } from './store';
 
 /**
  * Discoveries (user request, Dec 6, 2026: "every discovery of every unit should have a popup just
@@ -8,13 +8,24 @@ import { browserStorage, safe, type StorageLike } from './runSave';
  * save and the scores; kept across runs. The start of the first-sight achievements (SPEC §9, §16 Q32).
  */
 
-export const DISCOVERIES_KEY = 'behemoth-protocol/discovered';
+const KEY = 'discovered';
+/** The whole key, as it is in the browser's storage. */
+export const DISCOVERIES_KEY = `${SLUG}/${KEY}`;
 export const DISCOVERIES_VERSION = 1;
 
 /** The kinds in a discoveries file; a broken or unknown file reads as none, unknown kinds are dropped. */
 export function parseDiscoveries(text: string): EnemyId[] {
   try {
-    const f = JSON.parse(text) as { version?: unknown; units?: unknown };
+    return readDiscoveries(JSON.parse(text));
+  } catch {
+    return [];
+  }
+}
+
+/** The kinds in a discoveries file as parsed. */
+function readDiscoveries(file: unknown): EnemyId[] {
+  try {
+    const f = file as { version?: unknown; units?: unknown } | null;
     if (f?.version !== DISCOVERIES_VERSION || !Array.isArray(f.units)) return [];
     return f.units.filter((id): id is EnemyId => typeof id === 'string' && id in ENEMIES);
   } catch {
@@ -22,15 +33,13 @@ export function parseDiscoveries(text: string): EnemyId[] {
   }
 }
 
-export function loadDiscoveries(storage: StorageLike | null = browserStorage()): EnemyId[] {
-  const text = safe(() => storage?.getItem(DISCOVERIES_KEY) ?? null, null);
-  return text === null ? [] : parseDiscoveries(text);
+export function loadDiscoveries(storage?: StorageLike | null): EnemyId[] {
+  return readDiscoveries(gameStore(storage).get<unknown>(KEY, null));
 }
 
 /** Adds kinds to the saved list (what's there is kept). */
-export function saveDiscoveries(ids: readonly EnemyId[], storage: StorageLike | null = browserStorage()): void {
-  if (!storage) return;
+export function saveDiscoveries(ids: readonly EnemyId[], storage?: StorageLike | null): void {
   const had = loadDiscoveries(storage);
   const units = [...had, ...ids.filter((id) => !had.includes(id))];
-  safe(() => storage.setItem(DISCOVERIES_KEY, JSON.stringify({ version: DISCOVERIES_VERSION, units })), undefined);
+  gameStore(storage).set(KEY, { version: DISCOVERIES_VERSION, units });
 }

@@ -7,7 +7,7 @@ import { sightRadius } from '../sim/conditions';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
 import { pose, type Interp } from './interp';
-import { viewX, viewY } from './viewTransform';
+import { viewX, viewY } from '../viewTransform';
 
 /**
  * The battle's condition on screen (SPEC §4.6), render-only. A **veil** over the field column (a

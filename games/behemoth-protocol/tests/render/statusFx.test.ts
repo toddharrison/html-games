@@ -7,7 +7,6 @@ import {
   BarrelHeat,
   ComponentFx,
   componentAnchors,
-  damageLevel,
   heatColor,
   HEAT_COOL_PER_SEC,
   HEAT_PER_SHOT,
@@ -17,6 +16,7 @@ import {
   type StatusEmitter,
 } from '../../src/render/statusFx';
 import { createBehemoth } from '../../src/sim/behemoth';
+import { damageLevel } from '../../src/sim/damageLevel';
 import { Rng } from '../../src/sim/rng';
 
 const c = CHASSIS.class2;

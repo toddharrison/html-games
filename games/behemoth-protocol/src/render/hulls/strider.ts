@@ -13,7 +13,7 @@ import type { Pose } from '../interp';
 import { canvasTexture, type Painter } from '../painter';
 import { PAL } from '../palette';
 import { css, derive, makeWear, pixelsOf, shape } from '../placeholder';
-import { viewAngle, viewX, viewY } from '../viewTransform';
+import { viewAngle, viewX, viewY } from '../../viewTransform';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, PieceArt, Schematic } from './types';
 

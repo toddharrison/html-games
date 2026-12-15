@@ -33,7 +33,7 @@ import { boundsOf, hullArt, SCHEMATIC_MID, schematicBoxes, schematicMarks, schem
 import type { Schematic } from './hulls/types';
 import { HudSchematic } from './hudSchematic';
 import { hex, PAL } from './palette';
-import { damageLevel } from './statusFx';
+import { damageLevel } from '../sim/damageLevel';
 import { usingPad } from '../input/gamepad';
 import { objectivePercent } from '../sim/objective';
 import { pursuitLead } from '../sim/monolith';

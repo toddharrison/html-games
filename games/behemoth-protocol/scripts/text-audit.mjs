@@ -16,11 +16,10 @@
 // Exits non-zero if it found a problem or the page threw. Needs the headless shell (`npx playwright
 // install chromium-headless-shell`), or set CHROME_HEADLESS to any Chromium binary.
 
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
+import { openBrowser, sleep } from '@html-games/sound/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -35,70 +34,8 @@ const outDir = resolve(root, flag('out', 'renders/text-audit'));
 const SIZES = { 480: [480, 270], 576: [576, 324], 640: [640, 360] };
 const [gameW, gameH] = SIZES[res] ?? SIZES[576];
 
-function findShell() {
-  if (process.env.CHROME_HEADLESS) return process.env.CHROME_HEADLESS;
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  const dirs = existsSync(cache) ? readdirSync(cache).filter((d) => d.startsWith('chromium_headless_shell-')).sort().reverse() : [];
-  for (const d of dirs) {
-    for (const sub of readdirSync(join(cache, d))) {
-      const bin = join(cache, d, sub, 'chrome-headless-shell');
-      if (existsSync(bin)) return bin;
-    }
-  }
-  throw new Error('No headless Chromium found: run `npx playwright install chromium-headless-shell` or set CHROME_HEADLESS');
-}
-
-function launch(bin, profile) {
-  // SwiftShader WebGL, or Phaser falls back to Canvas and every text tint shows white.
-  const proc = spawn(bin, [
-    '--remote-debugging-port=0',
-    '--no-first-run',
-    `--user-data-dir=${profile}`,
-    '--mute-audio',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    '--enable-webgl',
-    '--ignore-gpu-blocklist',
-    'about:blank',
-  ]);
-  // The browser must not outlive this script, however it ends: a throw, Ctrl+C, or a timeout's kill.
-  // Left alone it runs on for days.
-  const reap = () => proc.kill('SIGKILL');
-  process.once('exit', reap);
-  proc.once('exit', () => process.off('exit', reap));
-  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(sig, () => process.exit(1));
-  return new Promise((ok, fail) => {
-    let err = '';
-    proc.stderr.on('data', (d) => {
-      err += d;
-      const m = /DevTools listening on (ws:\S+)/.exec(err);
-      if (m) ok({ proc, ws: m[1] });
-    });
-    proc.on('exit', (code) => fail(new Error(`browser exited (${code}): ${err}`)));
-  });
-}
-
-function devtools(url) {
-  const ws = new WebSocket(url);
-  let id = 0;
-  const pending = new Map();
-  const listeners = [];
-  ws.onmessage = (e) => {
-    const msg = JSON.parse(e.data);
-    if (msg.method) return listeners.forEach((l) => l(msg));
-    const p = pending.get(msg.id);
-    if (!p) return;
-    pending.delete(msg.id);
-    if (msg.error) p.fail(new Error(msg.error.message));
-    else p.ok(msg.result);
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((ok, fail) => {
-      pending.set(++id, { ok, fail });
-      ws.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  return new Promise((ok) => (ws.onopen = () => ok({ send, on: (l) => listeners.push(l), close: () => ws.close() })));
-}
+/** SwiftShader WebGL, or Phaser falls back to Canvas and every text tint shows white. */
+const WEBGL = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
 
 // ── The screens ──────────────────────────────────────────────────────────────────────────────────
 // Each visit opens `path` and runs `stage` in the page, which lists the states to check as
@@ -429,7 +366,6 @@ const visits = [
 
 // ── The run ──────────────────────────────────────────────────────────────────────────────────────
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 const report = [];
@@ -444,19 +380,12 @@ let checked = 0;
 
 const server = await createServer({ root, logLevel: 'error', server: { port: 0 } });
 await server.listen();
-const profile = mkdtempSync(join(tmpdir(), 'behemoth-text-audit-'));
-const { proc, ws } = await launch(findShell(), profile);
+// Twice the internal resolution, so the game draws at an integer scale of 2. The browser is the
+// shared helper's: it kills its browser however this script ends.
+const browser = await openBrowser({ width: gameW * 2, height: gameH * 2, args: WEBGL, name: 'behemoth-text-audit' });
 try {
-  const cdp = await devtools(ws);
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
-  const page = (method, params) => cdp.send(method, params, sessionId);
-  await page('Runtime.enable');
-  await page('Page.enable');
-  // Twice the internal resolution, so the game draws at an integer scale of 2.
-  await page('Emulation.setDeviceMetricsOverride', { width: gameW * 2, height: gameH * 2, deviceScaleFactor: 1, mobile: false });
-  cdp.on((msg) => {
-    if (msg.sessionId !== sessionId) return;
+  const { evaluate } = browser;
+  browser.on((msg) => {
     if (msg.method === 'Runtime.exceptionThrown') {
       errors++;
       const d = msg.params.exceptionDetails;
@@ -467,20 +396,14 @@ try {
       note(`console.error: ${msg.params.args.map((a) => a.value ?? a.description).join(' ')}`);
     }
   });
-  const evaluate = async (expression) => {
-    const { result, exceptionDetails } = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-    return result.value;
-  };
   let shots = 0;
   const shot = async (name) => {
-    const { data } = await page('Page.captureScreenshot', { format: 'png' });
-    writeFileSync(join(outDir, `${String(++shots).padStart(3, '0')}-${name.replace(/[^a-z0-9]+/gi, '-')}.png`), Buffer.from(data, 'base64'));
+    writeFileSync(join(outDir, `${String(++shots).padStart(3, '0')}-${name.replace(/[^a-z0-9]+/gi, '-')}.png`), await browser.screenshot());
   };
   const base = server.resolvedUrls.local[0].replace(/\/$/, '');
   const open = async (path) => {
     const url = `${base}${path}${path.includes('?') ? '&' : '?'}res=${res}`;
-    await page('Page.navigate', { url: path === '/' && res === 576 ? `${base}/` : url });
+    await browser.send('Page.navigate', { url: path === '/' && res === 576 ? `${base}/` : url });
     for (let i = 0; i < 40; i++) {
       await sleep(250);
       if (await evaluate('!!window.__ui && window.__ui.game.scene.getScenes(true).some((s) => s.sys.settings.key !== "boot")').catch(() => false)) break;
@@ -529,14 +452,9 @@ try {
     }
     note(`${visit.name}: ${count} states, ${bad} with problems`);
   }
-  cdp.close();
 } finally {
-  // The browser is still writing its profile until it's gone.
-  const gone = new Promise((ok) => proc.once('exit', ok));
-  proc.kill();
-  await gone;
+  await browser.close();
   await server.close();
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 
 note('');

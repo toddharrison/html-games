@@ -3,7 +3,7 @@ import type { TrainState, TrainVehicle } from '../sim/train';
 import type { Terrain } from '../sim/terrain';
 import type { Effects } from './effects';
 import { ENEMY_ART } from './placeholder';
-import { viewAngle, viewX, viewY } from './viewTransform';
+import { viewAngle, viewX, viewY } from '../viewTransform';
 
 /**
  * What an armored train (SPEC §7.3) leaves that isn't a unit any more: the wrecks of vehicles

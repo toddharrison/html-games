@@ -1,6 +1,7 @@
 import type { AddonId } from '../content/addons';
 import type { WeaponId } from '../content/weapons';
 import { deckId, deckIndex, fraction, isCore, type BehemothState, type ComponentId, type Integrity } from '../sim/behemoth';
+import { damageLevel, type DamageLevel } from '../sim/damageLevel';
 import type { Pose } from './interp';
 
 /**
@@ -8,19 +9,6 @@ import type { Pose } from './interp';
  * barrel heat, and the sparks/smoke/fire each damaged component gives off. Render-only and
  * Phaser-free, so it can be unit tested; the Phaser side lives in the compositor and effects.
  */
-
-export type DamageLevel = 'ok' | 'amber' | 'red' | 'critical' | 'destroyed';
-
-/** Integrity at or below which a component reaches each level. The HUD colors use the same. */
-export const DAMAGE_LEVELS = { amber: 0.6, red: 0.3, critical: 0.15 } as const;
-
-export function damageLevel(frac: number): DamageLevel {
-  if (frac <= 0) return 'destroyed';
-  if (frac <= DAMAGE_LEVELS.critical) return 'critical';
-  if (frac <= DAMAGE_LEVELS.red) return 'red';
-  if (frac <= DAMAGE_LEVELS.amber) return 'amber';
-  return 'ok';
-}
 
 /** Dents and scorch marks on an armor plate build up in this many stages as it wears down. */
 export const ARMOR_STAGES = 4;

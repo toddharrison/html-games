@@ -457,6 +457,26 @@ function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number): void 
   if (e.def.lockOn && g === e) w.events.push({ type: 'lockOn', id: e.id, x: e.x, y: e.y, time: m.aimTime });
 }
 
+/** Whether a weapon's missile finds the hull by itself (a guided one is steered in by its team: that's the red lock). */
+function homing(weapon: WeaponDef | null): boolean {
+  return weapon?.projectile.kind === 'missile' && !weapon.projectile.sight;
+}
+
+/**
+ * How far along a unit's missile lock is (0 to 1): the furthest of its mounts laying homing missiles
+ * on the hull; null if none is.
+ */
+export function missileLock(e: Enemy): number | null {
+  let best: number | null = null;
+  const mounts: { gun: EnemyGun; aimTime: number }[] = [{ gun: e, aimTime: e.def.aimTime }, ...e.guns.map((g) => ({ gun: g, aimTime: g.def.aimTime }))];
+  for (const { gun, aimTime } of mounts) {
+    if (gun.windup <= 0 || !homing(gun.weapon) || (gun === e && e.def.lockOn)) continue;
+    const progress = aimTime > 0 ? Math.min(1, Math.max(0, 1 - gun.windup / aimTime)) : 1;
+    if (best === null || progress > best) best = progress;
+  }
+  return best;
+}
+
 /**
  * A lock-on thrown off (SPEC §7 heavy weapons team): the unit was hit, or lost sight of the hull,
  * while painting it. Nothing fires; it tries again after `relock`.
@@ -508,12 +528,33 @@ function markBarrage(w: World, g: EnemyGun, at: { x: number; y: number }): boole
     x = at.x + ((x - at.x) * spec.maxRange) / d;
     y = at.y + ((y - at.y) * spec.maxRange) / d;
   }
-  g.zone = { x, y, radius: bar.radius };
   const salvo = weapon.salvo ?? { count: 1, interval: 0 };
   const now = w.time;
-  w.barrages.push({ x, y, radius: bar.radius, from: now, lands: now + bar.flight, until: now + bar.flight + (salvo.count - 1) * salvo.interval });
+  g.zone = { x, y, radius: bar.radius, from: now, lands: now + bar.flight, until: now + bar.flight + (salvo.count - 1) * salvo.interval };
+  w.barrages.push(g.zone);
   w.events.push({ type: 'barrage', x, y, radius: bar.radius, flight: bar.flight });
   return true;
+}
+
+/**
+ * A gun lets go of the zone its volley was laid on. If the volley was cut short (the gun killed,
+ * stunned, or out of the frame), the mark on the ground lasts only until the last round already in
+ * the air lands: it promised the whole volley, and stood there empty (Dec 2026).
+ */
+export function cutVolley(g: EnemyGun): void {
+  const z = g.zone;
+  if (!z) return;
+  if (z.last !== undefined) z.until = Math.min(z.until, z.last);
+  delete g.zone;
+}
+
+/** Zones whose volley is over, one way or another: fired out, cut off, or its gun gone. */
+export function endVolleys(w: World, gone: (e: Enemy) => boolean): void {
+  for (const e of w.enemies) {
+    const out = gone(e);
+    if (e.zone && (out || e.salvoLeft <= 0)) cutVolley(e);
+    for (const g of e.guns) if (g.zone && (out || g.salvoLeft <= 0)) cutVolley(g);
+  }
 }
 
 function fireRound(w: World, e: Enemy, g: EnemyGun, at: { x: number; y: number }): void {
@@ -532,6 +573,7 @@ function fireRound(w: World, e: Enemy, g: EnemyGun, at: { x: number; y: number }
     const ty = zone.y + Math.sin(a) * r;
     const reach = Math.max(1, Math.hypot(tx - mx, ty - my));
     spawnProjectile(w, 'enemy', g.weapon, mx, my, Math.atan2(ty - my, tx - mx), { fuse: reach, speed: reach / g.weapon.barrage!.flight, tx, ty });
+    zone.last = w.time + g.weapon.barrage!.flight;
   } else {
     // Out of a building's windows: the round ignores the walls of the tile the unit stands in.
     const ts = w.terrain.tileSize;

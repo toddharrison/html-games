@@ -40,7 +40,7 @@ Part of the design spec; the index is [SPEC.md](../SPEC.md).
 | ECM suite (the ECM jammer) | Energy (add-on) | Passive | Guided missiles | *Designed Dec 7, 2026 as a hull add-on (§5.5):* scatters missiles homing on the Behemoth, as the convoy's haulers scatter the Behemoth's |
 | Decoy launcher | Munitions | Auto | Incoming missiles | Flares and chaff |
 
-Abilities (F): **smoke** (munitions), **EMP pulse** (power; stuns vehicles and missiles; built as a hardpoint weapon instead, the EMP emitter, user request Nov 2026), **ram boost** (power), **shockwave stomp** (power; knocks back and stuns nearby infantry), **overcharge** (sacrifice reactor integrity for a burst of power).
+There is no ability key (the F key was cut by the user, Dec 15, 2026: §15 "Tab and F cut"). What was first planned as abilities: **smoke** (munitions), **EMP pulse** (power; stuns vehicles and missiles; built as a hardpoint weapon, the EMP emitter, user request Nov 2026), **ram boost** (power), **shockwave stomp** (power; knocks back and stuns nearby infantry), **overcharge** (sacrifice reactor integrity for a burst of power). Any of the unbuilt ones that is wanted later comes as the EMP did: a weapon on a trigger, or an add-on.
 
 Weapons upgrade in tiers at depots (damage, rate of fire, range, capacity, power efficiency).
 

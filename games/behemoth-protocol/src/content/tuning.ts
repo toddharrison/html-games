@@ -92,6 +92,12 @@ export const RAM = {
 
 // ── Damage ──────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Integrity at or below which a part reaches each damage level (`damageLevel`, sim/damageLevel.ts):
+ * the HUD's colors, what a part gives off, and the alarms all step here.
+ */
+export const DAMAGE_LEVELS = { amber: 0.6, red: 0.3, critical: 0.15 };
+
 /** How components lose performance as they're damaged (SPEC §5.1, §5.4). `i` = integrity fraction. */
 export const DEGRADE = {
   /**
@@ -948,8 +954,13 @@ export const TERRAIN_GEN = {
    * 2026 (was 4): any gap in the rock is at least two hulls wide.
    */
   rockMinGap: 5,
-  /** Columns ahead whose rock is merged when checking for a gap (about a hull length). */
-  rockLookahead: 3,
+  /**
+   * Columns ahead whose rock is merged when checking for a gap: the longest hull's ground box (the
+   * Dreadnought's, 72 units), so no hull has its tail beside one outcrop while its nose is on the
+   * next. 5 since Dec 2026 (was 3, a Class II's length: a Dreadnought was boxed in between rocks
+   * four columns apart).
+   */
+  rockLookahead: 5,
   laneKnotCols: 24,
   laneAmplitude: 5,
   /**

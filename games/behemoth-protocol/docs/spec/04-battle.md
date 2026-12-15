@@ -71,8 +71,6 @@ The player fires **three triggers**; every weapon is bound to one of them or to 
 | **RMB** (hold) | Weapons bound to RMB (by default the secondaries, which fire at the cursor) |
 | **Space** | Weapons bound to Space (by default the missiles: lock on to the target under the cursor and fire a salvo) |
 | 1–4 | Toggle auto-weapon groups on/off (to save power or ammo, or hold fire). Built-in autos have their own group (1 anti-personnel, 2 point defense, 3 mortars); weapons the player puts on Auto are group 4. |
-| Tab | Cycle auto-target priority (nearest / most dangerous / infantry / vehicles) |
-| F | Active ability (smoke, EMP, ram boost); costs power or ammo |
 | X (hold) | **Final protocol**: self-destruct. Only available when Immobilized or with the reactor critical (§5.1). |
 | Q (hold) | **Jettison** the trailer (§5.5): it drops into the track as a mine. |
 | Esc | Pause (also pauses automatically when the tab loses focus) |

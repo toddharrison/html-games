@@ -22,6 +22,14 @@ User request: a heavy weapon infantry unit with a longer range, that looks diffe
 - Tests: `tests/sim/weaponsTeam.test.ts` (range, telegraph, doctrines; the lock event and the launch after it; revealed in a wood while locking; a hit breaks it; a wall breaks it and stops a new one).
 - **Limits:** no bot data yet on how often it lands a missile or how it shifts the doctrines' difficulty.
 
+## Missile launchers mark the hull
+`M3` · `uncommitted` · `playtest: pending` · SPEC §7, §10
+A gap since the missile units went in: a launcher laying a homing missile gave a lock tone and nothing to see. Now it shows on the hull, the way the heavy weapons team's lock does (Dec 15, 2026).
+- `missileLock(e)` (sim/enemies.ts): how far along (0–1) the furthest of a unit's mounts is in its windup on a homing missile, or null when none is. It leaves out a `lockOn` unit's main gun and `sight` missiles (the team's red lock is its own).
+- `LockViews` (render/lockView.ts) draws, for each such unit, an amber (`PAL.warn`) ring pulsing on the launcher and amber corner brackets closing on the hull, blinking in the last quarter; no designator line (a homing missile isn't held on a beam). The team's red line, ring, and brackets are unchanged; both kinds of bracket come from `brackets()`.
+- Tests: `tests/sim/roster.test.ts` (the progress rises through a launcher's windup and is null for a gun).
+- **Limits:** several launchers locking at once draw their brackets over each other on the hull; the lock tone is unchanged.
+
 ## Concealment
 `M1` · `initial` · `playtest: approved` · SPEC §4.5, §7, §15 "Concealment"
 Infantry in forest stay hidden outside the sensor reveal radius (sensor damage shrinks it). Telegraphing, firing, getting hit, and clearing the trees reveal them. Since Nov 23 a fire's smoke hides any unit standing in it the same way (§5 "Fire: what burns, spreads, and smokes").

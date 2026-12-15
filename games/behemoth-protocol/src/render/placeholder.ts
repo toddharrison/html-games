@@ -1455,6 +1455,7 @@ function makeWeaponsTeam(scene: Phaser.Scene): void {
 export const EMP = { body: 22, turret: { w: 22, h: 9 }, pivotX: 7 };
 export const TOWER = { body: 18, turret: { w: 15, h: 9 }, pivotX: 5 };
 export const BUNKER = { body: 22, turret: { w: 11, h: 9 }, pivotX: 4 };
+export const PIT = { body: 22 };
 export const HAUL = { body: { w: 24, h: 14 } };
 /** Armored train vehicles (SPEC §7.3), drawn nose to +x: sized to `TRAIN_CARS` lengths. */
 export const TRAIN_ART = {
@@ -1518,6 +1519,27 @@ function makeObjectiveUnits(scene: Phaser.Scene): void {
     p.rect(2, 2, 9, 1, PAL.enemyHi);
     p.rect(2, 6, 9, 1, PAL.enemyDark);
   });
+
+  // Howitzer pit: a square concrete parapet round a sunk floor, open to the sky, shells racked along
+  // the back wall. Its gun is the howitzer car's (`train_howitzer_gun`).
+  const pitBody = (p: Painter, dead: boolean) => {
+    const n = PIT.body;
+    p.rect(0, 0, n, n, PAL.outline);
+    p.rect(1, 1, n - 2, n - 2, dead ? PAL.ash : PAL.concrete);
+    p.rect(1, 1, n - 2, 1, dead ? PAL.ashLight : PAL.concreteHi);
+    p.rect(1, n - 2, n - 2, 1, dead ? PAL.hole : PAL.concreteDark);
+    p.rect(4, 4, n - 8, n - 8, PAL.outline);
+    p.rect(5, 5, n - 10, n - 10, dead ? PAL.hole : PAL.dirtDark);
+    if (dead) {
+      p.px(8, 12, PAL.ember);
+      p.px(13, 8, PAL.ember);
+      return;
+    }
+    // Ready rounds, nose up, against the back wall.
+    for (const y of [6, 9, 12, 15]) p.px(6, y, PAL.plank);
+  };
+  canvasTexture(scene, 'pit_body', PIT.body, PIT.body, (p) => pitBody(p, false));
+  canvasTexture(scene, 'pit_wreck', PIT.body, PIT.body, (p) => pitBody(p, true));
 
   // Weapon tower: a square steel-and-concrete tower, twin guns on a small turret up top.
   const towerBody = (p: Painter, dead: boolean) => {
@@ -2318,6 +2340,7 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   infantry: { body: `inf_${SQUAD.length}`, turret: null, wreck: null, squad: { prefix: 'inf_', soldiers: SQUAD.length } },
   weaponsTeam: { body: `hwt_${TEAM.length}`, turret: null, wreck: null, squad: { prefix: 'hwt_', soldiers: TEAM.length } },
   gunEmplacement: { body: 'emp_body', turret: { key: 'emp_turret', pivotX: EMP.pivotX, w: EMP.turret.w }, wreck: 'emp_wreck' },
+  howitzerPit: { body: 'pit_body', turret: { key: 'train_howitzer_gun', pivotX: TRAIN_ART.howitzer.pivotX, w: TRAIN_ART.howitzer.w }, wreck: 'pit_wreck' },
   weaponTower: { body: 'tower_body', turret: { key: 'tower_turret', pivotX: TOWER.pivotX, w: TOWER.turret.w }, wreck: 'tower_wreck' },
   rocketBunker: { body: 'bunker_body', turret: { key: 'bunker_turret', pivotX: BUNKER.pivotX, w: BUNKER.turret.w }, wreck: 'bunker_wreck' },
   hauler: { body: 'haul_body', turret: null, wreck: 'haul_wreck', pd: { x: -2 } },

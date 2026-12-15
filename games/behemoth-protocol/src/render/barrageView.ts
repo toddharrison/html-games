@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Barrage } from '../sim/entities';
 import { hex, PAL } from './palette';
-import { viewX, viewY } from './viewTransform';
+import { viewX, viewY } from '../viewTransform';
 
 /** Dashes around a zone's ring. */
 const DASHES = 12;

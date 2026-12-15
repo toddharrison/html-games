@@ -276,6 +276,7 @@ export type WeaponId =
   | 'trainAutocannon'
   | 'trainFlamer'
   | 'trainHowitzer'
+  | 'pitHowitzer'
   | 'trainRockets'
   | 'troopRockets'
   | 'railwayGunShell';
@@ -1660,6 +1661,34 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       cone: 0.2,
       spread: 0,
       burn: { dps: 4, duration: 2 },
+    },
+  },
+  pitHowitzer: {
+    id: 'pitHowitzer',
+    name: 'Fortress howitzer',
+    short: 'Howitzer',
+    role: 'auto',
+    category: 'munitions',
+    // A howitzer pit's gun (SPEC §4.4 Breach): the howitzer car's fire from a hole in the wall. It
+    // lobs over the wall, the rock, and anything else in front of it, so it needs no line to the hull.
+    reload: 8,
+    muzzle: 12,
+    traverseDegPerSec: 40,
+    salvo: { count: 2, interval: 0.4 },
+    barrage: { radius: 26, flight: 2.6 },
+    projectile: {
+      kind: 'shell',
+      // Speed is set per round so each lands `barrage.flight` after it's fired.
+      speed: 150,
+      damage: 14,
+      blastRadius: 14,
+      tileDamage: 40,
+      // It can't lay its gun on anything close: get under it and its shells fall beyond the hull.
+      minRange: 90,
+      maxRange: 330,
+      spread: 0,
+      lobbed: true,
+      strike: { target: 'hardpoints', bypass: 0.25 },
     },
   },
   trainHowitzer: {

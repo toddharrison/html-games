@@ -21,8 +21,8 @@ export interface EnemyGun {
   /** Salvo weapons: rounds left in the volley being fired, and time to the next one. */
   salvoLeft: number;
   salvoTimer: number;
-  /** Area fire: the zone the volley being fired is laid on (SPEC §7 artillery). */
-  zone?: { x: number; y: number; radius: number };
+  /** Area fire: the zone the volley being fired is laid on (SPEC §7 artillery): the mark in `World.barrages` itself. */
+  zone?: Barrage;
 }
 
 /** An extra turret (SPEC §7 siege tank). */
@@ -186,6 +186,8 @@ export interface Barrage {
   until: number;
   /** One big round's mark (the Monolith's heavy rocket, SPEC §4.4): drawn as its own, larger sign. */
   heavy?: boolean;
+  /** A gun's volley: when the last round fired so far lands. A volley cut short ends its mark then (`cutVolley`). */
+  last?: number;
 }
 
 export interface Projectile {

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { BattleLayout } from '../config';
 import { FLAME_RAMP, HeatField, HOT_RAMP, rampTable, type RampStop } from './flameField';
-import { viewX, viewY } from './viewTransform';
+import { viewX, viewY } from '../viewTransform';
 
 /**
  * Flames and smoke on the battlefield (SPEC §11.3), render-only: heat fields (`flameField.ts`)

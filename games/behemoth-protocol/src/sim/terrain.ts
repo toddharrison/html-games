@@ -893,6 +893,15 @@ function layoutYard(seed: number, ci: number, f: Block): Block['yard'] | null {
   return { col0, row0, cols, rows, lots: lots.map((l) => l ?? { mat: 'ground' }) };
 }
 
+/**
+ * Whether a cell is one of a Breach fortress's armed positions: the pit a gun stands in. Rock never
+ * claims it (a gun on a rock tile couldn't be hit by anything fired straight), though it may stand
+ * all round it: such a position gets a gun that lobs (`MODES.breach.fortress.howitzer`).
+ */
+function inEmbrasure(f: Feature, col: number, row: number): boolean {
+  return f.kind === 'fort' && !!f.embrasures && col === f.col && inRanges(f.embrasures, row);
+}
+
 /** Whether a cell is on a fortress's command post pad (Decapitation, SPEC §3). */
 function inKeep(f: Defense, col: number, row: number): boolean {
   const k = f.keep;
@@ -1696,9 +1705,17 @@ function riverPaint(seed: number, rv: River, col: number, row: number, rows: num
   return !ford && d < rv.half - rv.bank + n * 0.3 ? 'water' : 'shallows';
 }
 
-/** Whether a river or its banks cover a cell (rock never goes there, including dead-end filling). */
-function nearRiver(seed: number, neighbors: Neighbor[], col: number, row: number, rows: number): boolean {
-  return neighbors.some((n) => n.river && riverPaint(seed, n.river, col, row, rows) !== null);
+/**
+ * Whether a river itself covers a cell: its water, its shallows, or the approach to a ford or a
+ * bridge. Dead-end filling never turns these to rock. The rest of the bank (the margin, which rock
+ * outcrops keep off) it may: a pocket between the bank and a cliff is a dead end like any other,
+ * and left open it boxed a hull in at the field's edge (Dec 2026).
+ */
+function inRiver(seed: number, neighbors: Neighbor[], col: number, row: number, rows: number): boolean {
+  return neighbors.some((n) => {
+    const paint = n.river && riverPaint(seed, n.river, col, row, rows);
+    return !!paint && paint !== 'margin';
+  });
 }
 
 /** Passable (non-rock) runs of a column, as [start, end) row ranges. */
@@ -1817,7 +1834,9 @@ function paintColumn(seed: number, col: number, rows: number, neighbors: Neighbo
         !inLane(seed, col, row, rows, rc) &&
         !(line && (!tunnel || portal) && row >= span![0] - TERRAIN_GEN.railLine.rockClear && row <= span![1] + TERRAIN_GEN.railLine.rockClear) &&
         // Nor the approach to a ford or a bridge: every crossing leads to the lane.
-        !inApproach(seed, crossers, col, row, rows, rc);
+        !inApproach(seed, crossers, col, row, rows, rc) &&
+        // Nor a Breach fortress's gun positions.
+        !(reach.get('fort') ?? []).some(({ f }) => inEmbrasure(f, col, row));
       for (const n of rivers) {
         const rv = n.river;
         const paint = rv && riverPaint(seed, rv, col, row, rows);
@@ -1930,7 +1949,8 @@ export function generateChunk(seed: number, ci: number, rows: number, recipe: Te
     const p = paintColumn(seed, col, rows, neighbors, rc, crossers);
     const span = rc.line ? lineSpan(seed, col, lineRowOf(seed, col, rows, rc), rc) : null;
     const railbed = (row: number) => span !== null && row >= span[0] - TERRAIN_GEN.railLine.rockClear && row <= span[1] + TERRAIN_GEN.railLine.rockClear;
-    fillDeadEnds(p.mats, ahead, (row) => inLane(seed, col, row, rows, rc) || nearRiver(seed, neighbors, col, row, rows) || railbed(row) || inApproach(seed, crossers, col, row, rows, rc));
+    const pit = (row: number) => rc.fortress?.col === col && neighbors.some((n) => n.features.some((f) => inEmbrasure(f, col, row)));
+    fillDeadEnds(p.mats, ahead, (row) => inLane(seed, col, row, rows, rc) || inRiver(seed, neighbors, col, row, rows) || railbed(row) || inApproach(seed, crossers, col, row, rows, rc) || pit(row));
     if (col < first + CHUNK) cols[col - first] = p;
     painted.set(col, p);
     ahead.unshift(p.mats);

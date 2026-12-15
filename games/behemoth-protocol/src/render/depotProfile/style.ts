@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { hex } from '../palette';
-import { damageLevel } from '../statusFx';
+import { damageLevel } from '../../sim/damageLevel';
 import { linePixels, type Box, type Mask } from './raster';
 
 /**

@@ -1,14 +1,14 @@
 import { MATERIALS } from '../content/terrain';
-import { BEARING, BOMB, FIRE, TERRAIN_BLAST } from '../content/tuning';
-import { applyHit, damageComponent, damageTreads, groundFootprint, hitArc, hitched, hullBox, loadMass, wearPlow } from './behemoth';
+import { BEARING, BOMB, FIRE, MASS, TERRAIN_BLAST } from '../content/tuning';
+import { applyHit, damageComponent, damageTreads, groundFootprint, hitArc, hitched, hullBox, loadMass, trailerBox, wearPlow } from './behemoth';
 import { skimming } from './collision';
 import { destroyEnemy } from './enemies';
 import { fireBurst } from './fire';
-import { distanceToBox, rectIntersectsBox } from './math';
+import { boxBounds, distanceToBox, rectIntersectsBox } from './math';
 import { spillOil } from './spills';
 import { feet, legged } from './strider';
 import type { TerrainBlast } from './terrain';
-import { blast, hitTrailer, hullBlast } from './trailer';
+import { blast, hitTrailer, hullBlast, wearTrailer } from './trailer';
 import type { World } from './world';
 
 /**
@@ -22,6 +22,7 @@ export function stepHazards(w: World, dt: number): void {
   if (!b.destroyed) {
     const spans = skimming(b) ? bearSkimming(w, dt) : t.bear(groundFootprint(b), loadMass(b), dt, w.events);
     if (spans > 0) damageTreads(b, BEARING.collapseTreads, w.events);
+    bearTrailer(w, dt);
   }
 
   w.blasts.push(...t.takeBlasts());
@@ -63,6 +64,43 @@ function bearSkimming(w: World, dt: number): number {
     }
   }
   return spans;
+}
+
+/**
+ * The trailer's weight on what's under it (SPEC §4.5, §5.5): the share of its mass the hull's
+ * treads don't feel (`MASS.towed`) rolls on its own wheels. On a bridge the hull is on too, the span
+ * carries both, so a hull the bridge holds can still bring it down once its trailer is on. Thin ice
+ * cracks tile by tile under the trailer's own share alone. A span that drops under it jolts it as
+ * one jolts the hull's treads. It weighed nothing before (Dec 2026).
+ */
+function bearTrailer(w: World, dt: number): void {
+  const b = w.behemoth;
+  const tr = hitched(b);
+  if (!tr) return;
+  const t = w.terrain;
+  const ts = t.tileSize;
+  const own = (1 - MASS.towed) * tr.bays.reduce((sum, bay) => sum + (bay?.def.mass ?? 0), tr.def.mass);
+  // The kinds of span the hull stands on now.
+  const under = new Set<string>();
+  const fp = groundFootprint(b);
+  for (let c = Math.floor(fp.x0 / ts); c * ts < fp.x1; c++) {
+    for (let r = Math.max(0, Math.floor(fp.y0 / ts)); r < t.rows && r * ts < fp.y1; r++) {
+      const tile = t.tile(c, r);
+      if (tile && (tile.state === 'intact' || tile.state === 'damaged') && MATERIALS[tile.mat].bearing?.give === 'span') under.add(tile.mat);
+    }
+  }
+  const box = trailerBox(tr);
+  const bounds = boxBounds(box);
+  let spans = 0;
+  for (let c = Math.floor(bounds.x0 / ts); c * ts < bounds.x1; c++) {
+    for (let r = Math.max(0, Math.floor(bounds.y0 / ts)); r < t.rows && r * ts < bounds.y1; r++) {
+      const tile = t.tile(c, r);
+      const rect = { x0: c * ts, y0: r * ts, x1: (c + 1) * ts, y1: (r + 1) * ts };
+      if (!tile || !MATERIALS[tile.mat].bearing || !rectIntersectsBox(box, rect)) continue;
+      spans += t.bear(rect, under.has(tile.mat) ? own + loadMass(b) : own, dt, w.events);
+    }
+  }
+  if (spans > 0) wearTrailer(b, tr, BEARING.collapseTreads, w.rng, w.events);
 }
 
 /**

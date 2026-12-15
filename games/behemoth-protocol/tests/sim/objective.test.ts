@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES } from '../../src/content/enemies';
 import { MODES, MODE_IDS } from '../../src/content/modes';
 import { TERRAIN_GEN } from '../../src/content/tuning';
+import { WEAPONS } from '../../src/content/weapons';
 import { IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
 import { pathBlocked } from '../../src/sim/ai/nav';
 import { destroyEnemy } from '../../src/sim/enemies';
@@ -167,7 +168,7 @@ describe('breach', () => {
     for (const g of guns) {
       expect(g.x).toBeCloseTo((plan.col + 0.5) * TS);
       expect(g.heading).toBeCloseTo(Math.PI);
-      expect(MODES.breach.fortress!.units).toContain(g.def.id);
+      expect([...MODES.breach.fortress!.units, MODES.breach.fortress!.howitzer.unit]).toContain(g.def.id);
     }
     const where = guns.map((g) => [g.x, g.y]);
     run(w, 120, { throttle: -1 });
@@ -175,6 +176,55 @@ describe('breach', () => {
     // They're armed and they fire.
     const fired = run(w, 600, { throttle: -1 }).filter((e) => e.type === 'fire' && e.owner === 'enemy');
     expect(fired.length).toBeGreaterThan(0);
+  });
+
+  it('the position at each end of the wall is a howitzer pit; the rest take the units in turn', () => {
+    const f = MODES.breach.fortress!;
+    for (const strength of ['normal', 'strong', 'objective'] as const) {
+      const w = world({ objective: { mode: 'breach', strength } });
+      const ids = w.objective.fortress!.guns.map((g) => g.id);
+      expect(ids).toHaveLength(f.guns[strength]);
+      expect(ids[0]).toBe(f.howitzer.unit);
+      expect(ids.at(-1)).toBe(f.howitzer.unit);
+      expect(ids.slice(1, -1)).toEqual(f.units.slice(0, ids.length - 2));
+    }
+  });
+
+  it('a howitzer pit marks a zone and lobs onto it over the wall', () => {
+    const w = world({ objective: { mode: 'breach', strength: 'normal' } });
+    reachFortress(w);
+    const pits = targets(w).filter((e) => e.def.id === 'howitzerPit');
+    expect(pits.length).toBeGreaterThanOrEqual(2);
+    const events = run(w, 60 * 12, { throttle: -1 });
+    expect(events.some((e) => e.type === 'barrage' && e.radius === WEAPONS.pitHowitzer.barrage!.radius)).toBe(true);
+    expect(events.some((e) => e.type === 'fire' && e.owner === 'enemy' && e.weapon === 'pitHowitzer')).toBe(true);
+  });
+
+  it('rock never fills a gun position, and a position with rock in front of it lobs instead', () => {
+    const f = MODES.breach.fortress!;
+    let shut = 0;
+    let inner = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const w = world({ seed, recipe: { biome: 'desert', approach: 'pass' }, objective: { mode: 'breach', strength: 'objective' } });
+      const plan = w.terrain.fortress()!;
+      w.terrain.ensure((plan.col - 8) * TS, (plan.col + 1) * TS);
+      for (const [a, b] of plan.embrasures) for (let r = a; r < b; r++) expect(w.terrain.tile(plan.col, r)!.mat).not.toBe('rock');
+      // Skip the journey: the frame is put at the wall, and the guns are placed on the next step.
+      w.frame.left = w.objective.fortress!.x;
+      run(w, 1);
+      const guns = targets(w).sort((p, q) => p.y - q.y);
+      expect(guns).toHaveLength(plan.embrasures.length);
+      guns.slice(1, -1).forEach((g, i) => {
+        const [a] = plan.embrasures[i + 1]!;
+        const rock = [1, 2, 3, 4].some((d) => [a, a + 1].some((r) => w.terrain.tile(plan.col - d, r)?.mat === 'rock'));
+        inner++;
+        if (rock) shut++;
+        expect(g.def.id === f.howitzer.unit).toBe(rock);
+      });
+    }
+    // The sample has both kinds.
+    expect(shut).toBeGreaterThan(0);
+    expect(shut).toBeLessThan(inner);
   });
 
   it('every gun destroyed completes it and pays the whole bonus; some pay their share as they fall', () => {

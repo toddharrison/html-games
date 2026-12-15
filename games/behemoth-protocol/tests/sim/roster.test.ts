@@ -4,7 +4,7 @@ import type { HoldAheadDef } from '../../src/content/behaviors';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { WEAPONS, type BulletSpec } from '../../src/content/weapons';
 import { applyHit, IDLE_COMMAND, type PlayerCommand } from '../../src/sim/behemoth';
-import { spawnEnemy } from '../../src/sim/enemies';
+import { missileLock, spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import { damageMultiplier } from '../../src/sim/projectiles';
 import { Rng } from '../../src/sim/rng';
@@ -124,6 +124,29 @@ describe('missile launcher', () => {
     const missiles = w.events.filter((ev) => ev.type === 'fire' && ev.owner === 'enemy');
     expect(missiles.length + enemyRounds(w).length).toBeGreaterThanOrEqual(WEAPONS.launcherMissiles.salvo!.count);
     expect(enemyRounds(w).every((p) => p.kind === 'missile')).toBe(true);
+  });
+
+  it('its lock runs from nothing to full over the aim time, then is gone; a gun that fires straight never has one', () => {
+    const w = world();
+    const b = w.behemoth;
+    const e = parked(w, 'missileLauncher', b.x + 160, b.y + 60);
+    const tank = parked(w, 'lightTank', b.x + 160, b.y - 60);
+    // A guided team's is its own (the red designator), not this one.
+    const team = parked(w, 'weaponsTeam', b.x + 120, b.y);
+    expect(missileLock(e)).toBeNull();
+    steps(w, 1);
+    const first = missileLock(e)!;
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(first).toBeLessThan(0.1);
+    steps(w, Math.round(e.def.aimTime * 30));
+    expect(missileLock(e)!).toBeGreaterThan(0.4);
+    expect(missileLock(e)!).toBeLessThan(0.6);
+    expect(tank.windup).toBeGreaterThan(0);
+    expect(missileLock(tank)).toBeNull();
+    expect(team.windup).toBeGreaterThan(0);
+    expect(missileLock(team)).toBeNull();
+    steps(w, Math.ceil(e.def.aimTime * 30) + 2);
+    expect(missileLock(e)).toBeNull();
   });
 
   it('point defense picks its missiles off', () => {

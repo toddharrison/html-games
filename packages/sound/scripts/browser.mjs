@@ -76,9 +76,64 @@ function devtools(url) {
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * What a key code is called (`KeyboardEvent.key`) and its legacy number (`keyCode`), for the keys a
+ * script presses. A page that reads `code` needs neither; Phaser reads `keyCode`, and without it a
+ * press of Enter or an arrow never arrives.
+ */
+const NAMED_KEYS = {
+  Backquote: ['`', 192],
+  Minus: ['-', 189],
+  Equal: ['=', 187],
+  BracketLeft: ['[', 219],
+  BracketRight: [']', 221],
+  Backslash: ['\\', 220],
+  Semicolon: [';', 186],
+  Quote: ["'", 222],
+  Comma: [',', 188],
+  Period: ['.', 190],
+  Slash: ['/', 191],
+  Space: [' ', 32],
+  Enter: ['Enter', 13],
+  Escape: ['Escape', 27],
+  Tab: ['Tab', 9],
+  Backspace: ['Backspace', 8],
+  Delete: ['Delete', 46],
+  Home: ['Home', 36],
+  End: ['End', 35],
+  PageUp: ['PageUp', 33],
+  PageDown: ['PageDown', 34],
+  ArrowLeft: ['ArrowLeft', 37],
+  ArrowUp: ['ArrowUp', 38],
+  ArrowRight: ['ArrowRight', 39],
+  ArrowDown: ['ArrowDown', 40],
+  ShiftLeft: ['Shift', 16],
+  ShiftRight: ['Shift', 16],
+  ControlLeft: ['Control', 17],
+  ControlRight: ['Control', 17],
+  AltLeft: ['Alt', 18],
+  AltRight: ['Alt', 18],
+};
+
+/** A key code as the DevTools protocol wants it: `code`, `key`, and `windowsVirtualKeyCode`. */
+function keyEvent(code) {
+  const named = NAMED_KEYS[code];
+  if (named) return { code, key: named[0], windowsVirtualKeyCode: named[1] };
+  const letter = /^Key([A-Z])$/.exec(code);
+  if (letter) return { code, key: letter[1].toLowerCase(), windowsVirtualKeyCode: letter[1].charCodeAt(0) };
+  const digit = /^Digit(\d)$/.exec(code);
+  if (digit) return { code, key: digit[1], windowsVirtualKeyCode: 48 + Number(digit[1]) };
+  const fn = /^F(\d{1,2})$/.exec(code);
+  if (fn) return { code, key: code, windowsVirtualKeyCode: 111 + Number(fn[1]) };
+  return { code, key: code };
+}
+
+/**
  * Start the browser and open one page. `args` are more flags for the browser; `name` labels its throwaway
  * profile folder. Returns helpers: `goto(url)`, `evaluate(js)`, `waitFor(js)`, `key(code)`, `screenshot()`
- * (PNG bytes), the page `errors` seen so far, and `close()`.
+ * (PNG bytes), the page `errors` seen so far, and `close()`. For what those don't cover: `send(method,
+ * params)` is the DevTools protocol itself, on this page, and `on(listener)` hears every event the page
+ * sends as it comes (`{ method, params }`: a console line of any kind, an exception), where `errors`
+ * only gathers them.
  *
  * What `evaluate` hands back comes as one message: a long render's bytes are too big for it (the call
  * never returns). Keep renders in the page and fetch them one at a time.
@@ -94,6 +149,7 @@ export async function openBrowser({ width = 1152, height = 648, args = [], name 
   await page('Page.enable');
   await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   const errors = [];
+  const listeners = [];
   cdp.on((msg) => {
     if (msg.sessionId !== sessionId) return;
     if (msg.method === 'Runtime.exceptionThrown') {
@@ -103,6 +159,7 @@ export async function openBrowser({ width = 1152, height = 648, args = [], name 
     if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
       errors.push(msg.params.args.map((a) => a.value ?? a.description).join(' '));
     }
+    for (const l of listeners) l(msg);
   });
   const evaluate = async (expression) => {
     const { result, exceptionDetails } = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -112,6 +169,8 @@ export async function openBrowser({ width = 1152, height = 648, args = [], name 
   return {
     errors,
     evaluate,
+    send: page,
+    on: (listener) => listeners.push(listener),
     async goto(url) {
       await page('Page.navigate', { url });
       await sleep(300);
@@ -126,10 +185,10 @@ export async function openBrowser({ width = 1152, height = 648, args = [], name 
       throw new Error(`timed out waiting for ${expression}`);
     },
     async key(code, holdMs = 60) {
-      const keyName = { Backquote: '`', Escape: 'Escape', Space: ' ', Enter: 'Enter' }[code] ?? code.replace(/^Key|^Digit/, '').toLowerCase();
-      await page('Input.dispatchKeyEvent', { type: 'keyDown', code, key: keyName });
+      const k = keyEvent(code);
+      await page('Input.dispatchKeyEvent', { type: 'keyDown', ...k });
       await sleep(holdMs);
-      await page('Input.dispatchKeyEvent', { type: 'keyUp', code, key: keyName });
+      await page('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
     },
     async screenshot() {
       const { data } = await page('Page.captureScreenshot', { format: 'png' });
@@ -137,9 +196,11 @@ export async function openBrowser({ width = 1152, height = 648, args = [], name 
     },
     async close() {
       cdp.close();
+      // The browser is still writing its profile until it's gone.
+      const gone = new Promise((ok) => proc.once('exit', ok));
       proc.kill();
-      await sleep(200);
-      rmSync(profile, { recursive: true, force: true });
+      await Promise.race([gone, sleep(2000)]);
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     },
   };
 }

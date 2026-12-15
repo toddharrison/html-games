@@ -8,8 +8,16 @@ Generated ahead per (seed, chunk), independent of order. Forest, building, road,
 
 ## Rock outcrops and ridges
 `M1` · `initial` · `playtest: approved` · SPEC §4.2, §4.5
-Rock capsules (outcrops and ridges) in `sim/terrain.ts`, drawn after forests/towns so existing seeds keep their layouts apart from the rock. `laneCenter` keeps a 5-tile lane rock-free. `generateChunk` paints one chunk ahead and `fillDeadEnds` fills dead ends right to left (merged 3-column lookahead). Rock covers ~3.5% of tiles, mostly blocky masses against the field edges.
+Rock capsules (outcrops and ridges) in `sim/terrain.ts`, drawn after forests/towns so existing seeds keep their layouts apart from the rock. `laneCenter` keeps a 5-tile lane rock-free. `generateChunk` paints one chunk ahead and `fillDeadEnds` fills dead ends right to left (a merged lookahead of `rockLookahead` columns: 5 since Dec 15, 2026, see the next entry). Rock covers ~3.5% of tiles, mostly blocky masses against the field edges.
 - Bot, 40 seeds × 3 min driving blind: 193 contacts, held ~0.55 s on average, 2.7 s at worst, no crumbles (the regression test covers 6 seeds).
+
+## Rock can't box a hull in
+`M3` · `uncommitted` · `playtest: n/a` · SPEC §4.2, §4.5
+A known bug (TODO, "Terrain gen"), measured before it was touched (Dec 15, 2026): the bot driving all six hulls over every biome and approach, 288 battles, had the crumble failsafe break rock in 4 of them. Two causes, both fixed in `sim/terrain.ts`; 0 in 1,440 battles after.
+- **A pocket between a river's bank and a cliff.** The dead-end fill left every river tile alone, the bank's dry margin included, so a gap that ran into a bank beside a field-edge cliff stayed open with nowhere to go. `inRiver` (was `nearRiver`) now exempts only the river itself (water, shallows, the approach), not its `margin`, so such a pocket fills with rock like any dead end.
+- **A hull longer than the lookahead.** `TERRAIN.rockLookahead` was 3 columns, a Class II's length; the Dreadnought's ground box is 72 units, four and a half tiles, so it could be held between two outcrops the check called passable. It is 5 now (the longest hull's ground box, rounded up).
+- Tests: `tests/sim/collision.test.ts` "no hull is boxed in where a river bank meets a cliff, or between outcrops closer than it is long" (the three seeds that crumbled: Class II and Skimmer on a temperate pass, the Dreadnought in the arctic). No pinned layout in any other test moved.
+- **Limits:** the check still doesn't know how far a hull can drift sideways per column (forward:lateral ≤ 1:0.87) and looks only as far as the chunk it has painted (16 columns; a ridge is at most 10 long). Neither showed in the 1,440 battles; the crumble failsafe (§4 "Deflect off rock") is still there for what does.
 
 ## Rivers (terrain type 6)
 `M1` · `initial` · `playtest: approved` · SPEC §4.5

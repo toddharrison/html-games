@@ -5,7 +5,7 @@ import type { Enemy, EnemyGun, Projectile } from '../sim/entities';
 import { masked } from '../sim/mask';
 import { pose, type Interp } from './interp';
 import { ENEMY_ART, INFANTRY, PD_MOUNT } from './placeholder';
-import { viewAngle, viewX, viewY } from './viewTransform';
+import { viewAngle, viewX, viewY } from '../viewTransform';
 
 /** Sprites for enemies and projectiles, kept in sync with sim entities by id. */
 

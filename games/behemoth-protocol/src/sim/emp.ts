@@ -3,6 +3,7 @@ import type { PulseSpec, WeaponDef } from '../content/weapons';
 import { MATERIALS } from '../content/terrain';
 import { hullWidth } from './behemoth';
 import { markFlash } from './conditions';
+import { cutVolley } from './enemies';
 import type { Enemy } from './entities';
 import { fryFlung } from './trainCars';
 import type { World } from './world';
@@ -34,7 +35,7 @@ export function stun(e: Enemy, seconds: number): void {
   for (const g of [e, ...e.guns]) {
     g.windup = 0;
     g.salvoLeft = 0;
-    delete g.zone;
+    cutVolley(g);
   }
 }
 

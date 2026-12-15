@@ -158,7 +158,14 @@ export function createObjective(spec: ObjectiveSpec | null, terrain: Terrain, b:
     if (plan) {
       const ts = terrain.tileSize;
       const x = (plan.col + 0.5) * ts;
-      const guns = plan.embrasures.map(([a, z], i) => ({ id: def.fortress!.units[i % def.fortress!.units.length]!, x, y: ((a + z) / 2) * ts }));
+      const f = def.fortress;
+      // The end positions lob their shells (a wall of three or more); the rest take the units in turn.
+      const ends = f.howitzer.ends && plan.embrasures.length >= 3;
+      const last = plan.embrasures.length - 1;
+      const guns = plan.embrasures.map(([a, z], i) => {
+        const id = ends && (i === 0 || i === last) ? f.howitzer.unit : f.units[(ends ? i - 1 : i) % f.units.length]!;
+        return { id, x, y: ((a + z) / 2) * ts };
+      });
       o.fortress = { x, guns, batteries: spec ? def.fortress.batteries[spec.strength] : 0 };
       o.total = guns.length;
       const k = plan.keep;
@@ -357,12 +364,29 @@ function laneSpot(w: World, id: EnemyId, x: number, y: number): { x: number; y: 
   return null;
 }
 
+/**
+ * Whether rock shuts a wall position in: any standing on its rows within `cols` columns in front of
+ * it (toward the approach). The position's own tiles are never rock (`inEmbrasure`, sim/terrain.ts).
+ */
+function shutIn(w: World, x: number, y: number, cols: number): boolean {
+  const t = w.terrain;
+  const ts = t.tileSize;
+  t.ensure(x - (cols + 1) * ts, x);
+  const col = Math.floor(x / ts);
+  // A position is two rows deep, its gun on the line between them.
+  const row = Math.round(y / ts);
+  for (let c = col - cols; c < col; c++) for (const r of [row - 1, row]) if (t.obstacleAt(c, r) === 'immovable') return true;
+  return false;
+}
+
 /** Advances the objective: places the fortress guns, loses targets left behind or escaped, lays mines. */
 export function stepObjective(w: World, dt: number): void {
   const o = w.objective;
   if (o.fortress && o.fortress.x <= frameRight(w.frame) + SPAWNER.spawnDistance) {
+    const how = MODES.breach.fortress?.howitzer;
     for (const g of o.fortress.guns) {
-      const e = spawnEnemy(w, g.id, g.x, g.y);
+      // A gun that fires straight can't fire out of rock: a position rock shuts in lobs instead.
+      const e = spawnEnemy(w, how && shutIn(w, g.x, g.y, how.shutIn) ? how.unit : g.id, g.x, g.y);
       e.objective = true;
       // Set into the wall facing the way the Behemoth comes: the thick front toward it.
       e.heading = Math.PI;

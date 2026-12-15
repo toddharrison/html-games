@@ -34,11 +34,10 @@
 // It patches nothing: the page exposes the game at `window.__ui.game` in dev. Editing a source file
 // mid-run makes Vite reload the page; the title is back then, and the run is counted as cut short.
 
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
+import { openBrowser, sleep } from '@html-games/sound/tools';
 
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -64,72 +63,11 @@ const hasParam = (key) => new RegExp(`[?&]${key}(=|&|$)`).test(path);
 if (!hasParam('bot')) addParam(`bot=${style}`);
 if (!hasParam('speed')) addParam(`speed=${speed}`);
 
-function findShell() {
-  if (process.env.CHROME_HEADLESS) return process.env.CHROME_HEADLESS;
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  const dirs = existsSync(cache) ? readdirSync(cache).filter((d) => d.startsWith('chromium_headless_shell-')).sort().reverse() : [];
-  for (const d of dirs) {
-    for (const sub of readdirSync(join(cache, d))) {
-      const bin = join(cache, d, sub, 'chrome-headless-shell');
-      if (existsSync(bin)) return bin;
-    }
-  }
-  throw new Error('No headless Chromium found: run `npx playwright install chromium-headless-shell` or set CHROME_HEADLESS');
-}
-
-function launch(bin, profile) {
-  // SwiftShader WebGL, or Phaser falls back to Canvas and every text tint shows white.
-  const proc = spawn(bin, [
-    '--remote-debugging-port=0',
-    '--no-first-run',
-    `--user-data-dir=${profile}`,
-    '--autoplay-policy=no-user-gesture-required',
-    // The game's sound plays, but nothing comes out of the speakers.
-    '--mute-audio',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    '--enable-webgl',
-    '--ignore-gpu-blocklist',
-    'about:blank',
-  ]);
-  // The browser must not outlive this script, however it ends: a throw, Ctrl+C, or a timeout's kill.
-  // Left alone it runs on for days.
-  const reap = () => proc.kill('SIGKILL');
-  process.once('exit', reap);
-  proc.once('exit', () => process.off('exit', reap));
-  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(sig, () => process.exit(1));
-  return new Promise((ok, fail) => {
-    let err = '';
-    proc.stderr.on('data', (d) => {
-      err += d;
-      const m = /DevTools listening on (ws:\S+)/.exec(err);
-      if (m) ok({ proc, ws: m[1] });
-    });
-    proc.on('exit', (code) => fail(new Error(`browser exited (${code}): ${err}`)));
-  });
-}
-
-function devtools(url) {
-  const ws = new WebSocket(url);
-  let id = 0;
-  const pending = new Map();
-  const listeners = [];
-  ws.onmessage = (e) => {
-    const msg = JSON.parse(e.data);
-    if (msg.method) return listeners.forEach((l) => l(msg));
-    const p = pending.get(msg.id);
-    if (!p) return;
-    pending.delete(msg.id);
-    if (msg.error) p.fail(new Error(msg.error.message));
-    else p.ok(msg.result);
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((ok, fail) => {
-      pending.set(++id, { ok, fail });
-      ws.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  return new Promise((ok) => (ws.onopen = () => ok({ send, on: (l) => listeners.push(l), close: () => ws.close() })));
-}
+/**
+ * The browser's flags: the game's sound plays (the helper mutes it at the speakers), and WebGL is
+ * SwiftShader's, or Phaser falls back to Canvas and every text tint shows white.
+ */
+const FLAGS = ['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
 
 /** In the page, once it has loaded: the HUD's drive figure (every set a hull has, the Skimmer's skirts and the Strider's legs, not the first alone), for reading. */
 const READY = `(async () => {
@@ -165,7 +103,6 @@ const STATE = `(() => {
   };
 })()`;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t0 = Date.now();
 const deadline = t0 + minutes * 60_000;
 const secs = (ms) => `${Math.round((ms - t0) / 1000)}s`;
@@ -213,19 +150,12 @@ rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 const name = (h) => CHASSIS[h]?.name ?? h;
 
-const profile = mkdtempSync(join(tmpdir(), 'behemoth-playtest-'));
-const { proc, ws } = await launch(findShell(), profile);
+// 2× the 576×324 internal resolution. The browser is the shared helper's: it kills its browser
+// however this script ends.
+const browser = await openBrowser({ width: 1152, height: 648, args: FLAGS, name: 'behemoth-playtest' });
 try {
-  const cdp = await devtools(ws);
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
-  const page = (method, params) => cdp.send(method, params, sessionId);
-  await page('Runtime.enable');
-  await page('Page.enable');
-  // 2× the 576×324 internal resolution.
-  await page('Emulation.setDeviceMetricsOverride', { width: 1152, height: 648, deviceScaleFactor: 1, mobile: false });
-  cdp.on((msg) => {
-    if (msg.sessionId !== sessionId) return;
+  const { evaluate } = browser;
+  browser.on((msg) => {
     if (msg.method === 'Runtime.exceptionThrown') {
       errors++;
       count(hull ?? 'none').errors++;
@@ -248,24 +178,12 @@ try {
       note(`console.${msg.params.type}: ${msg.params.args.map((a) => a.value ?? a.description).join(' ')}`);
     }
   });
-  const evaluate = async (expression) => {
-    const { result, exceptionDetails } = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-    return result.value;
-  };
   // A key press: Phaser needs it held for a few frames to see it (~250 ms), and reads its key code.
-  const KEY_CODES = { Enter: 13, ArrowUp: 38, ArrowRight: 39 };
-  const press = async (key) => {
-    const k = { key, code: key, windowsVirtualKeyCode: KEY_CODES[key] };
-    await page('Input.dispatchKeyEvent', { type: 'keyDown', ...k });
-    await sleep(250);
-    await page('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
-  };
+  const press = (key) => browser.key(key, 250);
   const enter = () => press('Enter');
   let shots = 0;
   const shot = async (what) => {
-    const { data } = await page('Page.captureScreenshot', { format: 'png' });
-    writeFileSync(join(outDir, `${String(++shots).padStart(3, '0')}-${hull ? `${hull}-` : ''}${what}.png`), Buffer.from(data, 'base64'));
+    writeFileSync(join(outDir, `${String(++shots).padStart(3, '0')}-${hull ? `${hull}-` : ''}${what}.png`), await browser.screenshot());
   };
   /** Once the page has loaded: the game exposed (`window.__ui`), and what the script reads beside it. */
   const ready = async () => {
@@ -273,7 +191,7 @@ try {
     await evaluate(READY);
   };
   const open = async () => {
-    await page('Page.navigate', { url: server.resolvedUrls.local[0] + path });
+    await browser.send('Page.navigate', { url: server.resolvedUrls.local[0] + path });
     await sleep(2500);
     await ready();
   };
@@ -424,7 +342,6 @@ try {
   if (battle) endBattle();
   await endRun();
   await shot('end');
-  cdp.close();
 } finally {
   // A line a hull, in the Hull row's order.
   const rows = [['hull', 'runs', 'battles', 'extracted', 'destroyed/immobilized', 'cut short', 'page errors']];
@@ -453,10 +370,8 @@ try {
   if (tally.get('none')?.errors) note(`page errors before any hull: ${tally.get('none').errors}`);
   if (mismatches) note(`hull mismatches: ${mismatches}`);
   writeFileSync(join(outDir, 'log.txt'), `${log.join('\n')}\n`);
-  proc.kill();
+  await browser.close();
   await server.close();
-  // The browser can still be writing its profile as it dies.
-  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(`${errors} error(s), ${mismatches} hull mismatch(es); log and screenshots in ${outDir}`);
 process.exit(errors > 0 || mismatches > 0 ? 1 : 0);

@@ -252,6 +252,31 @@ describe('rock terrain', () => {
     expect(contacts).toBeGreaterThan(seeds.length);
   });
 
+  it('no hull is boxed in where a river bank meets a cliff, or between outcrops closer than it is long', { timeout: 30_000 }, () => {
+    // Found Dec 2026, each grinding through rock: a Class II and a Skimmer in the pocket between a
+    // river's rock-free bank and a pass's cliff at the field's edge (dead ends weren't filled on a
+    // bank), and a Dreadnought with its tail beside one outcrop and its nose on the next (the check
+    // looked 3 columns ahead; its ground box is 4.5 long).
+    for (const [hull, biome, approach, seed] of [['class2', 'temperate', 'pass', 2], ['skimmer', 'temperate', 'pass', 1], ['dreadnought', 'arctic', null, 4]] as const) {
+      const run = newRun(seed, hull);
+      const w = createWorld({ seed: battleSeed(run), frameWidth: 324, fieldRows: 21, recipe: battleRecipe(run, { biome, approach }), behemoth: run.behemoth });
+      w.encounter.off = true;
+      w.behemoth.invulnerable = true;
+      const rng = new Rng(seed);
+      let steer: -1 | 0 | 1 = 0;
+      for (let i = 0; i < 60 * 150 && w.extractedAt === null; i++) {
+        if (i % 90 === 0) steer = rng.pick([-1, 0, 0, 1] as const);
+        steps(w, 1, { steer });
+        for (const e of w.events) {
+          if (e.type === 'tileChanged' && e.state === 'destroyed' && w.terrain.tile(e.col, e.row)?.mat === 'rock') throw new Error(`${hull} ${biome} seed ${seed}: crumbled rock`);
+        }
+        w.events.length = 0;
+      }
+      // Well past where each was boxed in (x ≈ 2830, 1860, 2910).
+      expect(w.behemoth.x).toBeGreaterThan(3200);
+    }
+  });
+
   it('a hull that never steers slides clear of a face and stays clear (no stall flush against its end)', () => {
     // Practice seed 4, industrial: the hull slid off a face into a gap exactly its ground box wide,
     // and the easing left over from the shove pulled it back onto the face's corner every other

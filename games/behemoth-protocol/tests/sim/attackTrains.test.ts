@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { MODES } from '../../src/content/modes';
 import { TRAIN_CARS, TRAIN_LAYOUT, type TrainCarId } from '../../src/content/trainCars';
-import { FIRE, OIL, TERRAIN_GEN, TRAIN } from '../../src/content/tuning';
+import { OIL, TERRAIN_GEN, TRAIN } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { IDLE_COMMAND, speedLimits, type PlayerCommand } from '../../src/sim/behemoth';
 import { destroyEnemy } from '../../src/sim/enemies';
@@ -12,41 +12,23 @@ import { objectiveComplete } from '../../src/sim/objective';
 import { fireBeam } from '../../src/sim/projectiles';
 import { Rng } from '../../src/sim/rng';
 import { shieldPlate, shieldStop } from '../../src/sim/shield';
-import { trainBodies, type TrainPiece, type TrainState } from '../../src/sim/train';
+import { trainBodies, type TrainPiece } from '../../src/sim/train';
 import { buildRaider } from '../../src/sim/trainCars';
 import { spawnProjectile } from '../../src/sim/weapons';
-import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
+import { stepWorld, type World, type WorldOptions } from '../../src/sim/world';
+import { liveUnit, noFireworks, quietBattle, stepBattle, train } from './trainHelpers';
 
-const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const TS = TERRAIN_GEN.tileSize;
 const INTERCEPT = MODES.intercept.train!.raids!;
 const GAUNTLET = MODES.gauntlet.train!.raids!;
 
-/** A battle on a quiet field (no posts, no waves, no escorts) with a Behemoth that can't break and holds its fire. */
-function battle(mode: 'intercept' | 'gauntlet', layout?: TrainCarId[], opts: Partial<WorldOptions> = {}): World {
-  const w = createWorld({ ...OPTS, ...opts, objective: { mode, strength: 'normal', ...(layout ? { train: layout } : {}) } });
-  w.encounter.posts = [];
-  w.encounter.alert.next = 1e9;
-  w.enemies = w.enemies.filter((e) => e.train);
-  w.behemoth.invulnerable = true;
-  w.behemoth.autoEnabled.fill(false);
-  return w;
-}
+/** A battle on a quiet field (no posts, no waves, no escorts) with a Behemoth that can't break and holds its fire; its attack trains come. */
+const battle = (mode: 'intercept' | 'gauntlet', layout?: TrainCarId[], opts: Partial<WorldOptions> = {}): World => quietBattle(mode, layout, opts, { raids: true });
 
 /** Steps the battle, the hull held in the lane (clear of the line); attack trains are made harmless so they pass. */
-function run(w: World, seconds: number, cmd: Partial<PlayerCommand> = {}, events: SimEvent[] = []): SimEvent[] {
-  for (let i = 0; i < Math.round(seconds * 60); i++) {
-    const b = w.behemoth;
-    b.y = w.terrain.laneY(b.x);
-    stepWorld(w, { ...IDLE_COMMAND, aimX: b.x + 200, aimY: b.y, ...cmd });
-    events.push(...w.events);
-    w.events.length = 0;
-  }
-  return events;
-}
+const run = (w: World, seconds: number, cmd: Partial<PlayerCommand> = {}, events: SimEvent[] = []): SimEvent[] => stepBattle(w, seconds, { cmd, events });
 
-const train = (w: World): TrainState => w.train!;
-const unitOf = (w: World, i: number): Enemy | undefined => w.enemies.find((e) => e.id === train(w).vehicles[i]!.enemyId && e.alive);
+const unitOf = liveUnit;
 const raids = (w: World): TrainPiece[] => train(w).pieces.filter((p) => p.raid);
 /** Steps until an attack train has started, and returns its piece. */
 function awaitRaid(w: World, events: SimEvent[] = [], limit = 120): TrainPiece {
@@ -60,19 +42,7 @@ function awaitRaid(w: World, events: SimEvent[] = [], limit = 120): TrainPiece {
 }
 
 /** The pile's fireworks finish off cars at random: off, except where a test is about them. */
-const FIREWORKS = { blast: TRAIN.derail.blast.damage, odds: TRAIN.derail.cookOff.odds, burn: TRAIN.derail.burn, wreck: FIRE.fuel.wreck };
-beforeEach(() => {
-  TRAIN.derail.blast.damage = 0;
-  TRAIN.derail.cookOff.odds = 0;
-  TRAIN.derail.burn = 0;
-  FIRE.fuel.wreck = 0;
-});
-afterEach(() => {
-  TRAIN.derail.blast.damage = FIREWORKS.blast;
-  TRAIN.derail.cookOff.odds = FIREWORKS.odds;
-  TRAIN.derail.burn = FIREWORKS.burn;
-  FIRE.fuel.wreck = FIREWORKS.wreck;
-});
+const FIREWORKS = noFireworks();
 
 describe('attack trains on the second track (SPEC §7.3)', () => {
   it('are an engine and two or three cars, some with an armored caboose at the tail', () => {

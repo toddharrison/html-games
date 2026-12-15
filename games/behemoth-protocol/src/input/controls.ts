@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { PAD } from '../content/tuning';
-import { simPoint } from '../render/viewTransform';
+import { simPoint } from '../viewTransform';
 import type { PlayerCommand } from '../sim/behemoth';
 import { AUTO_DIRS, moveByStick, padDrive, PadReader, usingPad, type Box } from './gamepad';
 

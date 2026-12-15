@@ -5,7 +5,7 @@ import type { Effects } from './effects';
 import { lampsShown, MONO, MONO_BAY, TREAD_RUN } from './monolithArt';
 import { hex, PAL } from './palette';
 import { firstFit } from './textLayout';
-import { viewY } from './viewTransform';
+import { viewY } from '../viewTransform';
 
 /**
  * A Pursuit's Monolith on screen (SPEC §4.4): only ever its prow, one enormous tank across the

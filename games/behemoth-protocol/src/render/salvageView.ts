@@ -3,7 +3,7 @@ import type { SalvageSource } from '../sim/events';
 import { hex, PAL } from './palette';
 import { FONT_KEY, fontText } from './pixelFont';
 import { textWidth } from './textLayout';
-import { viewX, viewY } from './viewTransform';
+import { viewX, viewY } from '../viewTransform';
 
 /** Salvage per mote: a kill worth 12 throws 3 of them. */
 const PER_MOTE = 4;

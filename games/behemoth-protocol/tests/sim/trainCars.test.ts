@@ -1,24 +1,23 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ENEMIES } from '../../src/content/enemies';
 import { TRAIN_CARS, TRAIN_DOCTRINE, TRAIN_LAYOUT, parseTrain, type MineFlingDef, type TrainCarId } from '../../src/content/trainCars';
-import { FIRE, TERRAIN_GEN, TRAIN } from '../../src/content/tuning';
-import { WEAPONS, type WeaponId } from '../../src/content/weapons';
-import { IDLE_COMMAND, groundFootprint, speedLimits, type PlayerCommand } from '../../src/sim/behemoth';
+import { RAM, TERRAIN_GEN, TRAIN } from '../../src/content/tuning';
+import { WEAPONS } from '../../src/content/weapons';
+import { IDLE_COMMAND, groundFootprint, hullBox, placeTrailer, speedLimits, trailerBox, type PlayerCommand } from '../../src/sim/behemoth';
 import { destroyEnemy } from '../../src/sim/enemies';
-import type { Enemy } from '../../src/sim/entities';
 import type { SimEvent } from '../../src/sim/events';
 import { frameRight } from '../../src/sim/frame';
+import { circleIntersectsBox, rectIntersectsBox } from '../../src/sim/math';
 import { Rng, hashSeed } from '../../src/sim/rng';
 import { newRun } from '../../src/sim/run';
 import type { Strength } from '../../src/sim/sectorMap';
-import type { TrainState } from '../../src/sim/train';
 import { buildTrain } from '../../src/sim/trainCars';
 import { spawnProjectile } from '../../src/sim/weapons';
 import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
+import { fired, liveUnit, noFireworks, OPTS, quietBattle, states, stepBattle, train } from './trainHelpers';
 
 /** The armored train's armed cars, its railway gun, and what happens when the hull meets it (docs/SPEC §T6, §T7, §T10). */
 
-const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const TS = TERRAIN_GEN.tileSize;
 
 const E: TrainCarId = 'engine';
@@ -30,56 +29,21 @@ const T: TrainCarId = 'troopCar';
 const F: TrainCarId = 'mineCar';
 const A: TrainCarId = 'ammoCar';
 
-/** An Intercept on a quiet field: no posts, no waves, no escorts, the autos off. */
-function world(layout: TrainCarId[], opts: Partial<WorldOptions> = {}, invulnerable = true): World {
-  const w = createWorld({ ...OPTS, ...opts, objective: { mode: 'intercept', strength: 'normal', train: layout } });
-  w.encounter.posts = [];
-  w.encounter.alert.next = 1e9;
-  w.enemies = w.enemies.filter((e) => e.train);
-  w.behemoth.invulnerable = invulnerable;
-  w.behemoth.autoEnabled.fill(false);
-  // The armored train alone: attack trains have tests of their own.
-  w.train!.raid = null;
-  return w;
-}
+/** An Intercept on a quiet field, the armored train alone (attack trains have tests of their own). */
+const world = (layout: TrainCarId[], opts: Partial<WorldOptions> = {}, invulnerable = true): World => quietBattle('intercept', layout, opts, { invulnerable });
 
 /** Steps the battle; `hold` puts the hull where it should be before each step (default: in the lane, clear of the line). */
-function run(w: World, seconds: number, cmd: Partial<PlayerCommand> = {}, hold?: (w: World) => void): SimEvent[] {
-  const events: SimEvent[] = [];
-  for (let i = 0; i < Math.round(seconds * 60); i++) {
-    const b = w.behemoth;
-    if (hold) hold(w);
-    else b.y = w.terrain.laneY(b.x);
-    stepWorld(w, { ...IDLE_COMMAND, aimX: b.x + 200, aimY: b.y, ...cmd });
-    events.push(...w.events);
-    w.events.length = 0;
-  }
-  return events;
-}
+const run = (w: World, seconds: number, cmd: Partial<PlayerCommand> = {}, hold?: (w: World) => void): SimEvent[] => stepBattle(w, seconds, { cmd, hold });
 
-const train = (w: World): TrainState => w.train!;
-const unit = (w: World, i: number): Enemy | undefined => w.enemies.find((e) => e.id === train(w).vehicles[i]!.enemyId && e.alive);
-const states = (w: World) => train(w).pieces.map((p) => `${p.first}-${p.last}:${p.state}`);
+const unit = liveUnit;
 const kill = (w: World, i: number, cause: 'shot' | 'crushed' = 'shot') => destroyEnemy(w, unit(w, i)!, cause);
-const fired = (events: SimEvent[], ...weapons: WeaponId[]) =>
-  events.filter((e): e is Extract<SimEvent, { type: 'fire' }> => e.type === 'fire' && e.owner === 'enemy' && weapons.includes(e.weapon));
 
 const fling = TRAIN_CARS.mineCar.fling!;
 const flingWas: MineFlingDef = { ...fling };
 /** How a pile runs is tested without its fireworks (they finish off cars at random); tests/sim/train.test.ts has those. */
-const FIREWORKS = { blast: TRAIN.derail.blast.damage, odds: TRAIN.derail.cookOff.odds, burn: TRAIN.derail.burn, wreck: FIRE.fuel.wreck };
-beforeEach(() => {
-  TRAIN.derail.blast.damage = 0;
-  TRAIN.derail.cookOff.odds = 0;
-  TRAIN.derail.burn = 0;
-  FIRE.fuel.wreck = 0;
-});
+noFireworks();
 afterEach(() => {
   Object.assign(fling, flingWas);
-  TRAIN.derail.blast.damage = FIREWORKS.blast;
-  TRAIN.derail.cookOff.odds = FIREWORKS.odds;
-  TRAIN.derail.burn = FIREWORKS.burn;
-  FIRE.fuel.wreck = FIREWORKS.wreck;
 });
 
 describe('building a train (§T6)', () => {
@@ -525,6 +489,52 @@ describe('the hull meets the train (§T10)', () => {
     // Still on the rails: the train put it nowhere else.
     expect(unit(w, 0)!.y).toBeCloseTo(w.terrain.lineY(unit(w, 0)!.x));
     expect(unit(w, 0)!.hp).toBe(ENEMIES.trainEngine.hp);
+  });
+
+  /** A trailer in tow, the hull held beside a vehicle and clear of it, the trailer swung in onto it. */
+  const towedInto = (i: number, layout: TrainCarId[]) => {
+    const w = world(layout, { behemoth: newRun(1, 'class2', ['trailer']).behemoth });
+    run(w, 8);
+    const v = train(w).vehicles[i]!;
+    const side = -w.terrain.lineSide;
+    const b = w.behemoth;
+    const t = b.trailer!;
+    const reach = ENEMIES[v.car.enemy].radius * RAM.crushRadius;
+    // The hull alongside, its tow point level with the vehicle; the trailer swung toward the line as far as its bar goes.
+    const swing = (side * t.def.maxSwing * Math.PI) / 180;
+    beside(w, i, 0, side * (v.car.width / 2 + b.chassis.width / 2 + 8), 36);
+    placeTrailer(b, swing);
+    // Moved up until the trailer's middle is level with the vehicle's.
+    b.x += v.x - t.x;
+    placeTrailer(b, swing);
+    expect(circleIntersectsBox(hullBox(b), v.x, v.y, reach)).toBe(false);
+    expect(circleIntersectsBox(trailerBox(t), v.x, v.y, reach)).toBe(true);
+    return { w, v, t };
+  };
+
+  it('the trailer plows a car it is dragged into, as the hull does, and pays for it', () => {
+    const { w, v, t } = towedInto(2, [E, B, B, B, E, B]);
+    const armor = t.armor.hp;
+    w.behemoth.invulnerable = false;
+    const events = step(w);
+    expect(v.state).toBe('wrecked');
+    expect(events.some((e) => e.type === 'collision' && e.obstacle === 'heavy' && e.trailer)).toBe(true);
+    expect(events.find((e) => e.type === 'enemyDestroyed')).toMatchObject({ cause: 'crushed' });
+    expect(events.find((e) => e.type === 'trainBroken')).toMatchObject({ behind: 3 });
+    expect(t.armor.hp).toBeLessThan(armor);
+    expect(w.behemoth.vx).toBeLessThan(36);
+  });
+
+  it('the trailer can\'t crush an engine: it swings off it on its tow bar', () => {
+    // An engine down the train (the one at its head runs into a trailer in its way and wrecks it: `trainStrikes`).
+    const { w, v, t } = towedInto(2, [E, B, E, B]);
+    const rect = () => ({ x0: v.x - v.car.length / 2, x1: v.x + v.car.length / 2, y0: v.y - v.car.width / 2, y1: v.y + v.car.width / 2 });
+    expect(rectIntersectsBox(trailerBox(t), rect())).toBe(true);
+    const events = step(w);
+    expect(rectIntersectsBox(trailerBox(t), rect())).toBe(false);
+    expect(unit(w, 2)!.hp).toBe(ENEMIES.trainEngine.hp);
+    expect(t.status).toBe('hitched');
+    expect(events.filter((e) => e.type === 'collision')).toHaveLength(0);
   });
 
   // (An engine at the head blows up against the hull instead: tests/sim/trainCloseQuarters.test.ts.)

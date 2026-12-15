@@ -116,11 +116,11 @@ A workspace at `packages/sound`, named `@html-games/sound` (root `package.json` 
 `step 1` · `b6ede6c` · n/a (run by hand)
 
 `scripts/`, imported as `@html-games/sound/tools`:
-- `browser.mjs`: `openBrowser({ width, height, args, name })` (headless Chromium over the DevTools protocol; Playwright's cached shell or `CHROME_HEADLESS`), `findShell`, `sleep`. From Snowline's `scripts/browser.mjs`, which is now a wrapper that adds `clearNotes`; Behemoth's `render-music.mjs` had its own copy.
+ Besides `goto`, `evaluate`, `waitFor`, `key`, `screenshot`, `errors`, and `close`, it returns `send(method, params)` (the DevTools protocol itself, on the page) and `on(listener)` (every event the page sends, as it comes: console lines of any kind, exceptions), added Dec 15, 2026 (uncommitted) so Behemoth's playtest and text audit could stop launching browsers of their own. `keyEvent(code)` is what `key()` sends: `code`, the key's real name (`Enter`, `ArrowLeft`, `Shift`; a letter in lower case), and `windowsVirtualKeyCode`, which a page reading `keyCode` needs (Phaser does). `close()` waits for the browser to exit before it removes the profile. From Snowline's `scripts/browser.mjs`, which is now a wrapper that adds `clearNotes`; Behemoth's `render-music.mjs` had its own copy.
 - `tools.mjs`: `serve(root)` (a Vite dev server on a game), `spectrogram(file)` (ffmpeg, if installed), `describeWav(bytes)`, and `reportBench(root, game, runs, results, after, file)` (prints a benchmark's table and keeps it in the game's `renders/bench-sound.txt`, or `file`). Only what needs Node is here: a script imports the pure functions (`decodeWav`, `soundStats`, `benchLines`...) from `@html-games/sound`, as a page does.
 - `stats.mjs` and `compare.mjs`: the two commands (see [../CLAUDE.md](../CLAUDE.md)).
 - **Gotcha:** what `evaluate` returns comes back as one message; a long render's bytes are too big for it and the call never returns. Keep renders in the page and fetch them one at a time.
-- **Gotcha:** Behemoth's `scripts/playtest.mjs` still launches its own browser (it needs WebGL flags). Not sound; left alone.
+- **Gotcha:** before Dec 15, 2026 `key()` sent named keys in lower case (`arrowleft`) and no `windowsVirtualKeyCode`. A page that reads `code` sees no difference; one that reads `key` now gets what a real keyboard gives.
 
 ## 8. Noise
 `step 2` · `b6ede6c` · `tests/noise.test.ts` (6)

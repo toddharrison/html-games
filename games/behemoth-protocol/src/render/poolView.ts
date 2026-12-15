@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { OilSpill, Pool } from '../sim/entities';
 import type { Effects } from './effects';
-import { viewX, viewY } from './viewTransform';
+import { viewX, viewY } from '../viewTransform';
 
 /** The pool textures are drawn this many game px across. */
 const TEX_SIZE = 24;

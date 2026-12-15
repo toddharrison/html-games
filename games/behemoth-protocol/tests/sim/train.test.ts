@@ -1,50 +1,29 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ENEMIES } from '../../src/content/enemies';
 import { MODES } from '../../src/content/modes';
 import { parseTrain, plainTrain, TRAIN_CARS, type TrainCarDef, type TrainCarId } from '../../src/content/trainCars';
-import { FIRE, OBJECTIVE, RUN, TERRAIN_GEN, TRAIN } from '../../src/content/tuning';
-import { IDLE_COMMAND, speedLimits, type PlayerCommand } from '../../src/sim/behemoth';
+import { OBJECTIVE, RUN, TERRAIN_GEN, TRAIN } from '../../src/content/tuning';
+import { speedLimits, type PlayerCommand } from '../../src/sim/behemoth';
 import { destroyEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import type { SimEvent } from '../../src/sim/events';
 import { objectiveBonus, objectiveComplete } from '../../src/sim/objective';
-import { runningEngines, trainLength, trainPace, type TrainState } from '../../src/sim/train';
-import { createWorld, START_X, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
+import { runningEngines, trainLength, trainPace } from '../../src/sim/train';
+import { START_X, type World, type WorldOptions } from '../../src/sim/world';
+import { noFireworks, noRiders, OPTS, quietBattle, states, stepBattle, train } from './trainHelpers';
 
-const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const TS = TERRAIN_GEN.tileSize;
 
 /**
- * An Intercept on a quiet field (no posts, no waves, no escorts) with a Behemoth that can't break.
- * The train is engines and boxcars unless a layout says otherwise (how a train runs doesn't hang on its guns).
+ * An Intercept on a quiet field with a Behemoth that can't break, and the armored train alone (attack
+ * trains have tests of their own). The train is engines and boxcars unless a layout says otherwise
+ * (how a train runs doesn't hang on its guns).
  */
-function world(layout: TrainCarId[] = plainTrain('normal'), opts: Partial<WorldOptions> = {}): World {
-  const w = createWorld({ ...OPTS, ...opts, objective: { mode: 'intercept', strength: 'normal', train: layout } });
-  w.encounter.posts = [];
-  w.encounter.alert.next = 1e9;
-  w.enemies = w.enemies.filter((e) => e.train);
-  const b = w.behemoth;
-  b.invulnerable = true;
-  b.autoEnabled.fill(false);
-  // The armored train alone: no attack trains come up behind it (they have tests of their own).
-  w.train!.raid = null;
-  return w;
-}
+const world = (layout: TrainCarId[] = plainTrain('normal'), opts: Partial<WorldOptions> = {}): World => quietBattle('intercept', layout, opts);
 
 /** Steps the battle, the hull held in the lane: rock-free, and clear of the line on its wide side (so it never plows the train). */
-function run(w: World, seconds: number, cmd: Partial<PlayerCommand> = {}, events: SimEvent[] = []): SimEvent[] {
-  for (let i = 0; i < Math.round(seconds * 60); i++) {
-    const b = w.behemoth;
-    b.y = w.terrain.laneY(b.x);
-    stepWorld(w, { ...IDLE_COMMAND, aimX: b.x + 200, aimY: b.y, ...cmd });
-    count(w);
-    events.push(...w.events);
-    w.events.length = 0;
-  }
-  return events;
-}
+const run = (w: World, seconds: number, cmd: Partial<PlayerCommand> = {}, events: SimEvent[] = []): SimEvent[] => stepBattle(w, seconds, { cmd, events, each: count });
 
-const train = (w: World): TrainState => w.train!;
 /** Salvage from kills and the objective (not from scenery the hull crushes on its way): `run` tallies it. */
 const tally = new WeakMap<World, number>();
 const counted = new WeakSet<SimEvent>();
@@ -56,8 +35,8 @@ function count(w: World): void {
     tally.set(w, earned(w) + e.amount);
   }
 }
+/** A vehicle's unit, alive or not. */
 const unit = (w: World, i: number): Enemy => w.enemies.find((e) => e.id === train(w).vehicles[i]!.enemyId)!;
-const states = (w: World) => train(w).pieces.map((p) => `${p.first}-${p.last}:${p.state}`);
 const kill = (w: World, i: number, cause: 'shot' | 'crushed' = 'shot') => {
   destroyEnemy(w, unit(w, i), cause);
   count(w);
@@ -66,28 +45,11 @@ const E: TrainCarId = 'engine';
 const B: TrainCarId = 'boxcar';
 
 /** How a pile runs is tested without its fireworks (blasts, cook-offs, and burning wrecks finish off cars at random); they have a test of their own. */
-const FIREWORKS = { blast: TRAIN.derail.blast.damage, odds: TRAIN.derail.cookOff.odds, burn: TRAIN.derail.burn, wreck: FIRE.fuel.wreck };
+noFireworks();
 /** Who rides on which roof is drawn by odds (tests/sim/trainCloseQuarters.test.ts): nobody here, so a train is its vehicles. */
-const ROOFS = (Object.keys(TRAIN_CARS) as TrainCarId[]).filter((id) => TRAIN_CARS[id].riders);
-const ROOF_ODDS = Object.fromEntries(ROOFS.map((id) => [id, TRAIN_CARS[id].riders!.odds]));
-beforeEach(() => {
-  for (const id of ROOFS) TRAIN_CARS[id].riders!.odds = 0;
-});
-afterEach(() => {
-  for (const id of ROOFS) TRAIN_CARS[id].riders!.odds = ROOF_ODDS[id]!;
-});
-beforeEach(() => {
-  TRAIN.derail.blast.damage = 0;
-  TRAIN.derail.cookOff.odds = 0;
-  TRAIN.derail.burn = 0;
-  FIRE.fuel.wreck = 0;
-});
+noRiders();
 afterEach(() => {
   delete (TRAIN_CARS.boxcar as TrainCarDef).volatile;
-  TRAIN.derail.blast.damage = FIREWORKS.blast;
-  TRAIN.derail.cookOff.odds = FIREWORKS.odds;
-  TRAIN.derail.burn = FIREWORKS.burn;
-  FIRE.fuel.wreck = FIREWORKS.wreck;
 });
 
 /** What `n` vehicles from `first` pay as a pile's wrecks (`TRAIN.derail.salvage` of each one's worth). */

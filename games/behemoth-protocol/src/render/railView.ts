@@ -4,7 +4,7 @@ import type { WeaponDef } from '../content/weapons';
 import { canvasTexture } from './painter';
 import { PAL } from './palette';
 import { makeWake, paintWake, splatWake, WAKE_LOOKS, wakeDone, wakeTable, type Wake } from './railWake';
-import { viewAngle, viewX, viewY } from './viewTransform';
+import { viewAngle, viewX, viewY } from '../viewTransform';
 
 /**
  * The railgun's and coilgun's shots (SPEC §6, the railgun's "Its look"): no line. A flash at the

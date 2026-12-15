@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { BOLT, boltAlpha, boltLegs, makeJags, PD_LINE, type Pt } from './bolt';
 import type { Effects } from './effects';
 import { hex, PAL } from './palette';
-import { viewX, viewY } from './viewTransform';
+import { viewX, viewY } from '../viewTransform';
 
 /**
  * Lightning and point-defense laser lines, redrawn every frame from where whatever fired them is

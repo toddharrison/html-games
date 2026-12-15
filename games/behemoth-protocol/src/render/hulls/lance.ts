@@ -13,7 +13,7 @@ import { canvasTexture } from '../painter';
 import { PAL } from '../palette';
 import { BH, css, derive, makeHeatMask, makeStub, makeTreadSheet, makeTreadWreck, makeWear, pixelsOf, shape, TURRET_BARREL } from '../placeholder';
 import { addonDef } from '../../sim/depot';
-import { viewAngle, viewX, viewY } from '../viewTransform';
+import { viewAngle, viewX, viewY } from '../../viewTransform';
 import { GunRig } from './gunRig';
 import type { Ground, HullArt, HullView, Muzzle, Schematic } from './types';
 

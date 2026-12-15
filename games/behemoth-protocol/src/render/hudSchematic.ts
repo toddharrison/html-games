@@ -7,7 +7,7 @@ import { linePixels, Mask, type Box } from './depotProfile/raster';
 import { boundsOf, schematicMarks, trailerBoxes } from './hulls';
 import type { Schematic } from './hulls/types';
 import { hex, PAL } from './palette';
-import { DAMAGE_LEVELS } from './statusFx';
+import { DAMAGE_LEVELS } from '../content/tuning';
 
 /**
  * The HUD's damage display (SPEC §10): the hull's schematic drawn as a heads-up diagram, one shape a

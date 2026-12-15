@@ -3,7 +3,7 @@ import type { BehemothState, TrailerState } from '../sim/behemoth';
 import type { Mine } from '../sim/entities';
 import { pose, type Interp, type Pose } from './interp';
 import { BH, TR, trailerArt } from './placeholder';
-import { viewAngle, viewX, viewY } from './viewTransform';
+import { viewAngle, viewX, viewY } from '../viewTransform';
 
 const FLASH_SECONDS = 0.06;
 const SHAKE_SECONDS = 0.12;

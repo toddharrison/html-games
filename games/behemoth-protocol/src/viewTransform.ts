@@ -1,7 +1,8 @@
 /**
  * Battles scroll vertically (SPEC §4.1): sim +x (forward) is screen-up and sim +y (the
  * Behemoth's right) is screen-right. That's a rotation, not a mirror, so sprites drawn facing +x
- * just rotate by -90°. The sim never sees this; only render code and input use these helpers.
+ * just rotate by -90°. The sim never sees this; what shows or hears the battle does (render, input,
+ * and the sound's left and right), so it lives beside them, not in one of them.
  */
 
 export function viewX(_simX: number, simY: number): number {

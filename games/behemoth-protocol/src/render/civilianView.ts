@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { Civilian } from '../sim/civilians';
 import { pose, type Interp } from './interp';
 import { CLUMP, frameName } from './tileFrames';
-import { viewAngle, viewX, viewY } from './viewTransform';
+import { viewAngle, viewX, viewY } from '../viewTransform';
 
 /** Just over the road and its parked cars (0.5), under every unit. */
 const DEPTH = 0.6;

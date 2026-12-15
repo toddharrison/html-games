@@ -23,10 +23,12 @@ Every battle still ends at the extraction line; **Breach** (destroy the fortress
 - Tests: `tests/sim/objective.test.ts` (map draw and opening, save, objective spec, fortress placement clear of rivers, wall layout incl. a narrow field, guns spawn/face/hold/fire, bonus shares and events, ramming, lost when passed, battle report; convoy layout, pace and slowing, escape, mines, running a hauler down).
 - **Gotcha:** `recipe.fortress` is part of `neighborOf`'s cache key; a fortress chunk's features depend on it.
 - **Gotcha:** `w.objective.total` for a Chase is the haulers that actually spawned (a lane walled in by buildings can drop one).
+- **Howitzer pits** (Dec 15, 2026 · `uncommitted` · `playtest: pending`): a wall of three or more positions has a lobbing gun at each end, and a position rock shuts in gets one; rock no longer covers a gun's own tiles (was a known bug). §7 "Howitzer pit".
+  - **The bots, before and after** (the standard bot, 16 Breach battles a hull on the real field, each clip's random fit, up to 300 s; "before" is 0.19.1, "after" has the day's other fixes too; nothing retuned). Extracted of 16, then guns silenced. **Three guns** (an ordinary node; now two pits and one direct gun): Class II 13 → 12, 47/48 → 47/48; Lance 12 → 12, 36 → 38; Strider 11 → 11, 35 → 37; Skimmer 8 → 10, 26 → 24; Dreadnought 15 → 15, 48 → 48; Carrier 14 → 14, 38 → 36. All six: 73 → 74 of 96 extracted, 230 → 230 of 288 guns. **Five guns** (a sector's objective; two pits and three direct): Class II 12 → 12, 69/80 → 64/80; Lance 11 → 10, 57 → 55; Strider 9 → 7, 53 → 53; Skimmer 5 → 4, 34 → 29; Dreadnought 15 → 14, 79 → 79; Carrier 14 → 13, 55 → 55. All six: 66 → 60 of 96 extracted, 347 → 335 of 480 guns. So no change on an ordinary Breach and a little harder at an objective, inside what 16 battles can tell apart. A rock-shut position turned up once in the 192 battles.
 - **Limits:** Breach: fortress guns have no garrison of their own (the posts and the bunkers' infantry fill in), and doctrines don't change the gun mix. Chase: the convoy has no smoke screen; a Chase objective's convoy is still 5 haulers at 1.15× cruise (SPEC §16 Q24); laid mines are drawn swept, with no beat beyond a smoke puff when one drops.
 
 ## Directives and sector objectives
-`M3` · `3471074` · `playtest: pending` · SPEC §3, §3.1, §4.4, §10, §15 "Directives and the run summary (M3)", §16 Q24–26
+`M3` · `3471074` · `playtest: approved` · SPEC §3, §3.1, §4.4, §10, §15 "Directives and the run summary (M3)", §16 Q24–26
 Three Directives, picked on the title when starting a run, each setting every sector's objective battle: **Decapitation** (Breach plus a command post; destroying it cuts the alert clock), **Interdiction** (Chase: stop 3 of 5 haulers), **Breakthrough** (Assault ×1.3 long, alert ×1.25 fast, extract within par). Taking a sector's objective gives +1 depot action; the last one decides the run: Directive complete (won) or failed (the run ends, the Behemoth alive).
 - Content: `content/directives.ts` (`DirectiveId`, `DIRECTIVE_IDS`, `DIRECTIVES`: name, brief, orders, mode, `goal` (`command` | `share {share 0.6}` | `par {slack 1.2}`), objective/final names, `length`, `alertPace`). `DIRECTIVE` in tuning.ts (`sectorReward` 1, `keep {behind 3, cols 3, rows 3}`). Enemy `commandPost` (220 HP, heavy, bunker facing, radius 12, unarmed, `fixed`, threat 4, salvage 40; sprite `post_body`/`post_wreck`, `POST` in placeholder.ts).
 - Map: `generateMap(seed, directive)` → `setObjectiveModes` (only objective nodes' `mode` changes; everything else matches `generateMap(seed)`); `objectiveNode(map, sector)`.
@@ -40,7 +42,7 @@ Three Directives, picked on the title when starting a run, each setting every se
 - **Limits:** no profile save yet, so a Directive complete unlocks nothing (M5, §9); the picker offers all three every run (§16 Q26); no chassis choice in the run setup (one chassis). Decapitation: the command post has no garrison or reaction when the guns fall, and its pad can sit right behind a bunker (plowing to it means plowing a bunker too).
 
 ## The last battle pays nothing
-`M3` · `29b8d59` · `playtest: pending` · SPEC §3.1, §15 "The last battle pays nothing (Dec 14)", §16 Q58
+`M3` · `29b8d59` · `playtest: approved` · SPEC §3.1, §15 "The last battle pays nothing (Dec 14)", §16 Q58
 The user (Dec 14, 2026): "remove the salvage and supply cache from the last mission". The run's last battle (the last sector's objective) is followed by the summary, not a depot, so it no longer pays what could only be spent later: no salvage for extracting, none for its targets, and no supply cache. Salvage from its kills and structures still drops and still counts toward *Salvage earned* and the score.
 - **The rule** (`sim/run.ts` `isFinalBattle(run)`): the run is at the last sector's objective. `battleObjective` marks that battle's objective `unpaid`; `completeBattle` gives it no `bonus` and no cache (the +1 action for taking an objective was already withheld there), and leaves `salvage` out of its report's `objective`.
 - **In battle** (`sim/objective.ts`): `ObjectiveSpec.unpaid` → `ObjectiveState.unpaid`; `objectiveBonus` is 0 for an unpaid objective, so nothing is banked as a target falls and no pickup flies.
@@ -52,7 +54,7 @@ The user (Dec 14, 2026): "remove the salvage and supply cache from the last miss
 - Tests: `tests/sim/directives.test.ts` ("the run's last battle pays nothing…", "an unpaid objective banks no salvage…"), `tests/sim/run.test.ts` ("a node's reward and cache are paid on extraction; the last objective wins the run and pays neither").
 
 ## Run summary
-`M3` · `3471074` · `playtest: pending` · SPEC §3, §5.1, §10
+`M3` · `3471074` · `playtest: approved` · SPEC §3, §5.1, §10
 The screen a run ends on: won (Directive complete), failed, or destroyed. Verdict and callsign; the Directive and each sector's objective (taken, missed, lost in this sector, not reached); totals (sectors reached, battles won, kills, salvage earned, time in battle, seed); for a destroyed run, the final blast (kills, the biggest by threat, the last stand) and a still of the battlefield column.
 - `sim/run.ts`: `RunSummary`, `RunOutcome`, `FinalBattle`, `summarizeRun(run, final?)` (a destroyed run adds its last battle's kills, salvage, and time). `BattleStats.blastBest` (set in `destroyEnemy` for blast kills).
 - `scenes/SummaryScene.ts` (key `summary`, data `SummaryData {summary, shot}` in flow.ts): two columns, three with a still. `flow.enterNode` sends `won`/`failed` here (clearing the save); `showSummary`. MapScene's placeholder win screen is gone (a won or failed run at the map is forwarded).
@@ -62,7 +64,7 @@ The screen a run ends on: won (Directive complete), failed, or destroyed. Verdic
 
 ## Run save
 `M2` · `34a2e0a` (v1) → `18f3b7b` (v4) → `e49aca3` (v5) → `be2d0d4` (v6, v7) → `2764b71` (v8) → `5383dc3` (v9, v10, M3) → `3471074` (v11) → `75a116f` (v12) → `7dfa568` (v13) → `54e56de` (v14) → `8ac5248` (v15) → `a2ba91b` (v17) → `9090b27` (v18) · `playtest: approved` · SPEC §2
-`src/save/runSave.ts`: versioned JSON in localStorage, structural validation, `StorageLike` for tests. Older versions migrate forward.
+`src/save/runSave.ts`: versioned JSON in localStorage, structural validation, a `StorageLike` stand-in for tests. Older versions migrate forward. Since Dec 15, 2026 it reads and writes through the game's store (`save/store.ts`, the shared core package's; §1 "Code health pass"), at the same key with the same text.
 
 | Version | Added |
 |---|---|

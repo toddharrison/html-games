@@ -5,7 +5,7 @@ import type { TrainState } from '../sim/train';
 import type { World } from '../sim/world';
 import { FONT_KEY, fontText } from './pixelFont';
 import { hex, PAL } from './palette';
-import { damageLevel } from './statusFx';
+import { damageLevel } from '../sim/damageLevel';
 
 /** Pip width, the gap a pip leaves below it, and the most and least room a pip gets (game pixels). */
 const PIP = { w: 9, gap: 2, max: 12, min: 7 };

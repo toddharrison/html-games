@@ -21,12 +21,14 @@
     "audit:text": "node scripts/text-audit.mjs",
     "bench": "node scripts/bench.mjs",
     "bench:sound": "node scripts/bench-sound.mjs",
+    "profile": "node scripts/profile.mjs",
     "lab": "node scripts/weapon-lab.mjs"
   },
   "dependencies": {
     "phaser": "^4.2.1"
   },
   "devDependencies": {
+    "@html-games/core": "*",
     "@html-games/sound": "*",
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2",

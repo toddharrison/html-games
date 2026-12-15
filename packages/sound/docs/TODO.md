@@ -66,6 +66,5 @@ Each has one user now; a second is what would shape it.
 - [ ] Snowline's one-shots through a voice pool: it has no cap at all, and nothing has shown it needs one.
 
 ## Later, if wanted
-- Behemoth's `scripts/playtest.mjs` onto the shared headless browser (it needs its WebGL flags passed through).
 - Sound captions for Behemoth from its cues, as Snowline has from its hearing.
 - An AudioWorklet for one thing only, if the benchmark ever shows a need (a noise source, a many-partial struck-metal voice). Not as the engine: the browser's own nodes are compiled code.

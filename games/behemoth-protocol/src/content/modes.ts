@@ -48,8 +48,15 @@ export interface ModeDef {
     at: readonly [number, number];
     /** Armed positions set into the wall: the targets. */
     guns: ByStrength;
-    /** What fills each position, in turn along the wall. */
+    /** What fills each position, in turn along the wall (between the two end positions, when `howitzer.ends`). */
     units: readonly EnemyId[];
+    /**
+     * The position that lobs its shells (the user, Dec 2026): a gun that fires straight can't fire
+     * out of rock, so a position with rock on its rows within `shutIn` columns in front of it is
+     * this unit instead. With `ends`, so is the outermost position at each end of a wall of three
+     * or more, rock or no rock.
+     */
+    howitzer: { unit: EnemyId; shutIn: number; ends: boolean };
     /** Gates through the wall and their width in rows. */
     gates: number;
     gateWidth: readonly [number, number];
@@ -168,6 +175,7 @@ export const MODES: Record<BattleModeId, ModeDef> = {
       at: [0.55, 0.7],
       guns: { normal: 3, strong: 4, objective: 5 },
       units: ['gunEmplacement', 'weaponTower', 'rocketBunker'],
+      howitzer: { unit: 'howitzerPit', shutIn: 4, ends: true },
       gates: 2,
       gateWidth: [3, 4],
       batteries: { normal: 1, strong: 1, objective: 2 },

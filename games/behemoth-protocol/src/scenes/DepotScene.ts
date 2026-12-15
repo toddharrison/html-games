@@ -108,6 +108,11 @@ export class DepotScene extends Phaser.Scene {
   private selection: Selection = null;
   private hover: string | null = null;
   private confirmLeave = false;
+  /** How tight the selection's panel is drawn (`fitPanel`): 0 in full, 1 without the part's description, 2 without its mount's line too. */
+  private tight = 0;
+  /** While the selection's panel is being drawn: `over` is set when something in it passes the panel's foot. */
+  private measuring = false;
+  private over = false;
   private gone = false;
   private g!: Phaser.GameObjects.Graphics;
   private parts: ProfilePart[] = [];
@@ -339,8 +344,28 @@ export class DepotScene extends Phaser.Scene {
     this.drawMachine();
     this.drawHeader();
     this.drawStock();
-    this.drawPanel();
+    this.fitPanel();
     this.drawFooter();
+  }
+
+  /**
+   * Draws the selection's panel so it ends above the footer. A part with everything on it (a spent,
+   * damaged weapon on a mount that takes upgrades) is taller than the smallest screen's panel, so the
+   * panel is drawn again tighter while a button or a line of it runs past the foot: first without the
+   * part's description (what a weapon, module, add-on, or core part is for), then without the line
+   * that says what kind of mount it is on. The figures and every button stay. What still doesn't fit
+   * after that is cut at the foot, as it was.
+   */
+  private fitPanel(): void {
+    const start = this.ui.length;
+    for (this.tight = 0; ; this.tight++) {
+      this.over = false;
+      this.measuring = true;
+      this.drawPanel();
+      this.measuring = false;
+      if (!this.over || this.tight >= 2) return;
+      for (const o of this.ui.splice(start)) o.destroy();
+    }
   }
 
   /** Slots the selected stock weapon fits (or the bays, for a module). */
@@ -392,9 +417,12 @@ export class DepotScene extends Phaser.Scene {
    * the footer.
    */
   private para(x: number, y: number, s: string, color: string = PAL.hudDim, gap = 2, style: TextStyle = {}): number {
-    const lines = Math.floor((this.panelFoot() + 2 - y) / (LINE_H * (style.scale ?? 1)));
+    const scale = style.scale ?? 1;
+    const width = style.width ?? this.panel.x + this.panel.w - x;
+    const lines = Math.floor((this.panelFoot() + 2 - y) / (LINE_H * scale));
+    if (this.measuring && wrapText(s, charsIn(width, scale)).length > lines) this.over = true;
     if (lines < 1) return y;
-    return below(this.text(x, y, s, color, { width: this.panel.x + this.panel.w - x, lines, ...style }), gap);
+    return below(this.text(x, y, s, color, { width, lines, ...style }), gap);
   }
 
   /** Where the panel's content ends: above the footer's buttons, and the warning over them while it's asking about unused actions. */
@@ -445,6 +473,7 @@ export class DepotScene extends Phaser.Scene {
   ): number {
     const live = enabled && !dim;
     const alpha = live ? 1 : 0.4;
+    if (this.measuring && y + 11 > this.panelFoot()) this.over = true;
     const bg = this.add.rectangle(x, y, w, 11, hex(PAL.hudLine), alpha).setOrigin(0, 0);
     this.ui.push(bg);
     // The two share the button: a reason too long to sit beside the label is said shorter, and
@@ -785,7 +814,7 @@ export class DepotScene extends Phaser.Scene {
       // The name has the panel's width less the grade's corner.
       const gen = this.text(x + w, y + 4, `Gen ${s.grades[comp] ?? 1}`, PAL.glow, { align: 'right' });
       y = this.para(x, y, name, PAL.hudText, 2, { scale: 2, width: w - gen.width - 2 * CHAR_W });
-      y = this.para(x, y, CORE_INFO[comp][1], PAL.hudDim, 5);
+      if (this.tight < 1) y = this.para(x, y, CORE_INFO[comp][1], PAL.hudDim, 5);
       y = this.figures(x, y, coreStats(c, c, comp), 1);
       const areas = comp === 'treads' && ownDrive(s).length > 1 ? driveAreas(s) : [];
       if (areas.length > 0) {
@@ -847,7 +876,8 @@ export class DepotScene extends Phaser.Scene {
     const h = s.hardpoints.find((hp) => hp.slot === id);
     if (!slot || !h) return;
     y = this.para(x, y, slot.name, PAL.hudText, 2, { scale: 2 });
-    y = this.para(x, y, `${slot.size} hardpoint, ${mountDesc(slot)}`, PAL.hudDim, 5);
+    if (this.tight < 2) y = this.para(x, y, `${slot.size} hardpoint, ${mountDesc(slot)}`, PAL.hudDim, 5);
+    else y += 3;
     if (h.weapon) {
       const weapon = WEAPONS[h.weapon];
       // Stats are for the shell it's loaded with.
@@ -981,6 +1011,7 @@ export class DepotScene extends Phaser.Scene {
   private choice(x: number, y: number, w: number, i: number, label: string, on: boolean, action: DepotAction): void {
     const q = quote(this.run, action);
     const bw = Math.floor((w - 40 - 3 * 2) / 4);
+    if (this.measuring && y + 11 > this.panelFoot()) this.over = true;
     const cx = x + 40 + i * (bw + 2);
     const bg = this.add.rectangle(cx, y, bw, 11, hex(on ? PAL.glowDim : PAL.hudLine), on || q.ok ? 1 : 0.4).setOrigin(0, 0);
     this.ui.push(bg);
@@ -995,7 +1026,7 @@ export class DepotScene extends Phaser.Scene {
   /** Weapon name, what it's for, and its role and stats. `slot`: where it's mounted, for its role there; none for one for sale. */
   private weaponInfo(x: number, y: number, weapon: WeaponDef, sub: string | null, slot?: HardpointSlotDef): number {
     y = this.para(x, y, weapon.name, PAL.glow);
-    if (weapon.blurb) y = this.para(x, y, weapon.blurb, PAL.hudText);
+    if (weapon.blurb && this.tight < 1) y = this.para(x, y, weapon.blurb, PAL.hudText);
     y = this.para(x, y, `${roleName(weapon, slot)}, ${weapon.category}, ${weapon.mass ?? 0} t${sub ? `\n${sub}` : ''}`);
     return this.figures(x, y, weaponStats(weapon), 4);
   }
@@ -1051,7 +1082,7 @@ export class DepotScene extends Phaser.Scene {
   private moduleInfo(x: number, y: number, def: ModuleDef, sub: string | null, where: 'trailer' | 'deck' | 'sale'): number {
     const c = CHASSIS[this.run.behemoth.chassis];
     y = this.para(x, y, def.name, PAL.glow);
-    y = this.para(x, y, moduleBlurb(def, c.drive.kind), PAL.hudText);
+    if (this.tight < 1) y = this.para(x, y, moduleBlurb(def, c.drive.kind), PAL.hudText);
     // On a hull with deck bays a module isn't the trailer's alone.
     const trailer = where === 'trailer' || (where === 'sale' && !c.deckBays?.length);
     y = this.figures(x, y, [`${trailer ? 'Trailer module' : 'Module'}, ${def.mass} t`, sub ?? ''], 2, '   ');
@@ -1063,7 +1094,7 @@ export class DepotScene extends Phaser.Scene {
   /** Add-on name (unless the panel's title already says it), what it's for, and what it does. */
   private addonInfo(x: number, y: number, def: AddonDef, sub: string | null, named = true): number {
     if (named) y = this.para(x, y, def.name, PAL.glow);
-    y = this.para(x, y, def.blurb, PAL.hudText);
+    if (this.tight < 1) y = this.para(x, y, def.blurb, PAL.hudText);
     y = this.figures(x, y, [`Add-on, ${def.mass} t`, sub ?? ''], 2, '   ');
     return this.figures(x, y, addonStats(def, CHASSIS[this.run.behemoth.chassis]), 4);
   }

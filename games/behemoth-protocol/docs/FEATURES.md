@@ -16,16 +16,16 @@ Then a short description, key files and symbols, tuning, and gotchas (marked **G
 **Searching:** `grep -rn "playtest: pending" docs/features/`, `grep -rln "aa113ed" docs/features/`, or grep for a code symbol (`firingBinding`) or a file (`sim/trailer.ts`).
 
 ## [1. Project and dev tools: the project, the deploy, URL params, the dev console, the mission builder](features/01-project.md)
-Spec, README, CLAUDE.md · Scaffold · Monorepo and GitHub Pages deploy · Version stamp · Sim core · Tuning constants in one file · Practice URL parameters · Dev console · Mission builder · Headless screenshots
+Spec, README, CLAUDE.md · Scaffold · Monorepo and GitHub Pages deploy · Version stamp · Sim core · Code health pass (Dec 15): layers, the core package, the train code · Tuning constants in one file · Practice URL parameters · Dev console · Mission builder · Headless screenshots
 
 ## [1. Project and dev tools: screenshots, previews, audio tooling, the autopilot, the weapon lab, the text audit](features/01-dev-tools.md)
-Terrain preview · Offline audio rendering · Sound benchmark · Autopilot bench · Sim bot · Autopilot playtest · Weapon lab · Text audit
+Terrain preview · Offline audio rendering · Sound benchmark · Autopilot bench · Sim bot · Autopilot playtest · Page profile · Weapon lab · Text audit
 
 ## [2. Movement and camera](features/02-movement.md)
 Behemoth movement · Eased steering · Mass and tread capacity · Overload eases to a floor · Camera-follow frame · Vertical scrolling
 
 ## [3. Terrain: chunks, rock, rivers, biomes, features, ground looks](features/03-terrain.md)
-Terrain chunks · Rock outcrops and ridges · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage
+Terrain chunks · Rock outcrops and ridges · Rock can't box a hull in · Rivers (terrain type 6) · Biome × approach recipes · Common terrain features · Biome terrain · Ground looks (seasons) · Run-over woods leave wreckage
 
 ## [3. Terrain: settlements, roads, the way forward, the city, civilian traffic](features/03-towns-and-cities.md)
 Settlements, roads, cars, and footbridges · Round craters, bridge edges, and painted dunes and drifts · The way forward: a wider lane, wider gaps, a ford on the lane, crossings that lead to it · The city: one district to a chunk, a boulevard down the lane, new buildings, rail lines · The city, second pass: planting, gravel and cross rails, gun cars on sidings, a boulevard bridge, explosive buildings · The city's look, cleaned up · Low, open, and holed buildings let rounds by · Civilian traffic
@@ -34,7 +34,7 @@ Settlements, roads, cars, and footbridges · Round craters, bridge edges, and pa
 Rail line (an armored train's track, station, and bridges) · Terrain hazards · Swept mines pulse a warning ring
 
 ## [4. Collisions](features/04-collisions.md)
-Crush and plow · Trees and hedges cost nothing; rubble is easier on the treads · Trailer crush · Deflect off rock · Meeting the armored train · Ground box · Turned hit box
+Crush and plow · Trees and hedges cost nothing; rubble is easier on the treads · Trailer crush · The trailer meets rock, trains, bridges, and ice · Deflect off rock · Meeting the armored train · Ground box · Turned hit box
 
 ## [5. Weapons and firing: turrets, shells, energy weapons, bindings, the gamepad, the swarm pod, the EMP, the titan, the flamethrower](features/05-weapons.md)
 Turret and main gun · Ammo counts shots · Weapon roles and loadout · Projectile kinds · Main-gun shell types · Depot weapons and lobbed shells · Energy weapons · Turret rings as data · Ripple fire · Bindings and fire control · Gamepad · Swarm missile pod · EMP emitter · EMP kills mines; a longer reach · Titan cannon · Flamethrower
@@ -49,13 +49,13 @@ Component damage model · Split front armor · Power · Reactor detonation and s
 Light tank (skirmisher) · Fairness pass · Enemy roster to 4 and the spawner · Behaviors as data and shared navigation · Smarter Chase convoy and escort roles · Chase convoy, harder: hovercraft escorts that dodge, gun trucks, bridges · Hovercraft raider
 
 ## [7. Enemies and AI: enemy smarts, encounters and the alert clock, fixed defenses, the field battery, the siege tank](features/07-encounters.md)
-Enemy smarts · Encounters and the alert clock · Fortress guns, convoy, and hovercraft · Field battery (placed artillery) · Siege tank (two turrets, survives a ram)
+Enemy smarts · Encounters and the alert clock · Fortress guns, convoy, and hovercraft · Field battery (placed artillery) · Howitzer pit (a Breach wall's lobbing gun) · Siege tank (two turrets, survives a ram)
 
 ## [7. Enemies and AI: the biome units](features/07-biome-units.md)
 Spider walker (the wasteland's biome unit) · Trapdoor team (the desert's biome unit) · Ski troops (arctic's biome unit) · Bomb truck (industrial's biome unit) · Hedge gun (temperate's biome unit)
 
 ## [7. Enemies and AI: discoveries, the heavy weapons team, concealment, night and storms, lightning, cover, facing armor](features/07-conditions-and-cover.md)
-Discoveries (first-sighting popups) · Heavy weapons team (lock-on, guided missile) · Concealment · Conditions: night and storm · Thunderstorms and lightning · Structures pay salvage · Cover and garrisons · Facing armor on enemy vehicles
+Discoveries (first-sighting popups) · Heavy weapons team (lock-on, guided missile) · Missile launchers mark the hull · Concealment · Conditions: night and storm · Thunderstorms and lightning · Structures pay salvage · Cover and garrisons · Facing armor on enemy vehicles
 
 ## [8. Last stand](features/08-last-stand.md)
 Immobilized last stand · Last stand from all sides · Last stand pace: waves sooner and bigger
@@ -79,7 +79,7 @@ The Monolith and Pursuit · The Monolith's batteries and bays · The Monolith's 
 Sector map · Events · Events reworked: after battles only, nothing useless, upgrades past the limit, pay for driving on · Sector map art · Callsigns
 
 ## [10. Depot](features/10-depot.md)
-Depot · Trading actions in · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view · Depot actions by area, and Rearm all · Playtest bots at the map, the depot, and events
+Depot · Trading actions in · Scrolling For sale list · Fitted weapons greyed out · Resale · Partial repair · Component upgrades (grades and mods) · A weapon of every size, and generations by sector · Outboard tread upgrades and the Auto link · Ram plow in the depot profile · The depot's profile: the exploded view · Depot actions by area, and Rearm all · The panel fits the smallest screen · Playtest bots at the map, the depot, and events
 
 ## [11. Add-ons, trailer, and drones](features/11-addons.md)
 Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden and the Breaker · Blowout panels · Dorsal turret ring · Coaxial mount · Trailer · A looser tow: the bar pivots under the hull · Bigger trailers · Twin turret · Drone bay · Sentinel bay · Hunter bay · Combat drones: losses, blasts, and levers · ECM suite · Deck bays

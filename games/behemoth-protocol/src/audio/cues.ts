@@ -8,8 +8,8 @@ import type { WeaponId } from '../content/weapons';
 import { component, fraction, speedLimits, type BehemothState, type PlayerCommand } from '../sim/behemoth';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
-import { damageLevel, type DamageLevel } from '../render/statusFx';
-import { viewX } from '../render/viewTransform';
+import { damageLevel, type DamageLevel } from '../sim/damageLevel';
+import { viewX } from '../viewTransform';
 
 /**
  * What the battle sounds like (SPEC §11.4), worked out from sim events and state. Pure and free
@@ -184,6 +184,7 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   trainAutocannon: { sound: 'autocannon', size: 0.45 },
   trainFlamer: { sound: 'flame', size: 1 },
   trainHowitzer: { sound: 'howitzer', size: 0.8 },
+  pitHowitzer: { sound: 'howitzer', size: 0.8 },
   trainRockets: { sound: 'rocket', size: 0.55 },
   troopRockets: { sound: 'rocket', size: 0.4 },
   railwayGunShell: { sound: 'howitzer', size: 1.5 },

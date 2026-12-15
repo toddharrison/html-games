@@ -7,6 +7,7 @@ import { TRAIN_CAR_IDS, TRAIN_CARS } from '../content/trainCars';
 import { SHELL_TYPES, WEAPONS, type Binding, type ShellType } from '../content/weapons';
 import { bindingsFromUrl, gradesFromUrl, modsFromUrl, wearFromUrl } from '../config';
 import { PARAM_DEFS, PARAM_GROUPS, PASSTHROUGH_KEYS, paramDef, type ParamDef, type ParamGroup, type WidgetId } from '../params';
+import { gameStore } from '../save/store';
 import { button, h, select } from './dom';
 import {
   addonsFor,
@@ -38,7 +39,8 @@ import {
  * `WIDGETS`, which the typecheck holds to every `WidgetId`.
  */
 
-const PRESETS_KEY = 'behemoth-protocol/dev-scenarios';
+/** In the game's store: `behemoth-protocol/dev-scenarios`. */
+const PRESETS_KEY = 'dev-scenarios';
 
 const CSS = `
 #dev-builder { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; font: 12px/1.35 ui-monospace, Menlo, monospace; color: #d8dccf; background: #0c0e0a; }
@@ -220,19 +222,12 @@ export class MissionBuilder {
   // ── Presets (localStorage) ──────────────────────────────────────────────────────────────────
 
   private readPresets(): Record<string, string> {
-    try {
-      return JSON.parse(window.localStorage.getItem(PRESETS_KEY) ?? '{}') as Record<string, string>;
-    } catch {
-      return {};
-    }
+    return gameStore().get<Record<string, string>>(PRESETS_KEY, {});
   }
 
   private writePresets(all: Record<string, string>): void {
-    try {
-      window.localStorage.setItem(PRESETS_KEY, JSON.stringify(all));
-    } catch {
-      // Private mode: presets just don't keep.
-    }
+    // Private mode: presets just don't keep.
+    gameStore().set(PRESETS_KEY, all);
     this.fillPresets();
   }
 

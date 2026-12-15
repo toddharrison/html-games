@@ -19,7 +19,7 @@ import type { ConditionId } from '../content/conditions';
 import { stepDrones } from './drones';
 import { createEncounter, homeMix, stepEncounter, type EncounterState } from './encounter';
 import { stepReactor } from './detonation';
-import { stepEnemies } from './enemies';
+import { endVolleys, stepEnemies } from './enemies';
 import { stepLastStand, type LastStandState } from './lastStand';
 import { createMonolith, stepMonolith, type MonolithState } from './monolith';
 import { createObjective, planFortress, startObjective, stepObjective, type ObjectiveSpec, type ObjectiveState } from './objective';
@@ -376,7 +376,9 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   for (const d of w.terrain.takeSalvageDrops()) paySalvage(w, d.x, d.y, d.amount, 'tile');
 
   const despawnX = w.frame.left - DESPAWN_BEHIND;
-  w.enemies = w.enemies.filter((e) => e.alive && (e.train || e.x > despawnX));
+  const gone = (e: Enemy) => !e.alive || (!e.train && e.x <= despawnX);
+  endVolleys(w, gone);
+  w.enemies = w.enemies.filter((e) => !gone(e));
   w.projectiles = w.projectiles.filter((p) => p.alive);
   w.barrages = w.barrages.filter((z) => z.until > w.time);
 }

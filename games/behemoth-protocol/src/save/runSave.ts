@@ -15,6 +15,7 @@ import { TRAILER_MODULES } from '../content/trailer';
 import { BINDINGS, SHELL_TYPES, WEAPONS } from '../content/weapons';
 import { callsignFor, RUN_NEXT, type RunState } from '../sim/run';
 import { generateMap, INTEL_FIELDS, nodeAt, objectiveNode, setObjectiveModes, type MapPos, type SectorMap } from '../sim/sectorMap';
+import { gameStore, SLUG, type StorageLike } from './store';
 
 /**
  * The run save (SPEC §2, §12): versioned JSON in localStorage, written only at node boundaries
@@ -22,7 +23,11 @@ import { generateMap, INTEL_FIELDS, nodeAt, objectiveNode, setObjectiveModes, ty
  * mid-battle restarts that battle from its start. The profile save (unlocks, NG+) comes in M5.
  */
 
-export const RUN_SAVE_KEY = 'behemoth-protocol/run';
+export type { StorageLike };
+
+const RUN_KEY = 'run';
+/** The whole key, as it is in the browser's storage (for what reads it from outside: the playtest script, tests). */
+export const RUN_SAVE_KEY = `${SLUG}/${RUN_KEY}`;
 /**
  * 2: add-ons (on the Behemoth and in the depot's stock). 3: the trailer and its modules.
  * 4: hardpoint bindings and the fire-control component. 5: the front armor split into two halves,
@@ -44,13 +49,6 @@ export const RUN_SAVE_KEY = 'behemoth-protocol/run';
  */
 export const RUN_SAVE_VERSION = 18;
 
-/** The slice of the Storage API the save needs, so tests can pass a plain map. */
-export interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
-
 interface SaveFile {
   version: number;
   run: RunState;
@@ -63,12 +61,15 @@ export function serializeRun(run: RunState): string {
 
 /** The saved run, or null when the text isn't a save this version can load. */
 export function parseRun(text: string): RunState | null {
-  let file: unknown;
   try {
-    file = JSON.parse(text);
+    return readRun(JSON.parse(text));
   } catch {
     return null;
   }
+}
+
+/** The run in a save file as parsed (`{ version, run }`), migrated; null when it isn't one this version can load. */
+function readRun(file: unknown): RunState | null {
   if (!isObject(file)) return null;
   const v = file['version'];
   const migrations = [fromV1, fromV2, fromV3, fromV4, fromV5, fromV6, fromV7, fromV8, fromV9, fromV10, fromV11, fromV12, fromV13, fromV14, fromV15, fromV16, fromV17];
@@ -298,36 +299,19 @@ export function fromV17(run: unknown): unknown {
   return { ...run, behemoth: { ...b, hardpoints: hps, trailer, ...deck } };
 }
 
-export function loadRun(storage: StorageLike | null = browserStorage()): RunState | null {
-  const text = safe(() => storage?.getItem(RUN_SAVE_KEY) ?? null, null);
-  return text === null ? null : parseRun(text);
+/** The saved run; `storage` is a test's stand-in for the page's (null: a browser with none). */
+export function loadRun(storage?: StorageLike | null): RunState | null {
+  return readRun(gameStore(storage).get<unknown>(RUN_KEY, null));
 }
 
 /** Returns whether the save was written (storage can be full, blocked, or missing). */
-export function saveRun(run: RunState, storage: StorageLike | null = browserStorage()): boolean {
-  if (!storage) return false;
-  return safe(() => {
-    storage.setItem(RUN_SAVE_KEY, serializeRun(run));
-    return true;
-  }, false);
+export function saveRun(run: RunState, storage?: StorageLike | null): boolean {
+  const file: SaveFile = { version: RUN_SAVE_VERSION, run };
+  return gameStore(storage).set(RUN_KEY, file);
 }
 
-export function clearRun(storage: StorageLike | null = browserStorage()): void {
-  safe(() => storage?.removeItem(RUN_SAVE_KEY), undefined);
-}
-
-/** The browser's localStorage, or null where there's none (or it's blocked). Shared with the scores save. */
-export function browserStorage(): StorageLike | null {
-  return safe(() => (typeof localStorage === 'undefined' ? null : localStorage), null);
-}
-
-/** Runs a storage call, falling back when it throws (blocked or full storage). */
-export function safe<T>(fn: () => T, fallback: T): T {
-  try {
-    return fn();
-  } catch {
-    return fallback;
-  }
+export function clearRun(storage?: StorageLike | null): void {
+  gameStore(storage).remove(RUN_KEY);
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {

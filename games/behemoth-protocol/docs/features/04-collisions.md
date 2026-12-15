@@ -27,7 +27,7 @@ User request (Nov 25, 2026): "vehicles and buildings that collide with the trail
 - **Limits:** the solid trailer in the last stand is its axis-aligned bounds (a fat box when it lies at an angle). Rock, trains, bridges, ice, and the besiegers' steering, all limits here until Dec 15, 2026, are the next entry.
 
 ## The trailer meets rock, trains, bridges, and ice
-`M4` · `uncommitted` · `playtest: n/a` · SPEC §4.2, §5.5
+`M4` · `933ac83` · `playtest: n/a` · SPEC §4.2, §5.5
 The four things the trailer still ignored (TODO "Known bugs", fixed Dec 15, 2026).
 - **Rock.** A trailer whose box lies on a rock tile swings clear of it on its tow bar (`swingClear`, sim/collision.ts: the nearest heading that clears, tried 3° at a time to either side through twice the bar's `maxSwing`). When the bar can't swing that far (rock under the whole of it) it is dragged across: it keeps its heading and takes `DEFLECT.scrapePerSec` × speed over cruise as wear (`wearTrailer`), with a `scrape` event every sixth tick. It is never stopped: the hull is what rock stops.
 - **A train.** Its massive cars (an engine, a railway gun) count as rock to the trailer: it swings off them (`trailerBlocked`). Any other car the trailer is dragged into it plows as the hull does (`trailerMeetsTrain`: the car's obstacle class through `trailerObstacle`, then `destroyEnemy` as `crushed`, or `plowVehicle` for a wreck). A train running into the trailer still wrecks it (`trainStrikes`, unchanged).

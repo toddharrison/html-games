@@ -23,7 +23,7 @@ User request: a heavy weapon infantry unit with a longer range, that looks diffe
 - **Limits:** no bot data yet on how often it lands a missile or how it shifts the doctrines' difficulty.
 
 ## Missile launchers mark the hull
-`M3` · `uncommitted` · `playtest: pending` · SPEC §7, §10
+`M3` · `933ac83` · `playtest: pending` · SPEC §7, §10
 A gap since the missile units went in: a launcher laying a homing missile gave a lock tone and nothing to see. Now it shows on the hull, the way the heavy weapons team's lock does (Dec 15, 2026).
 - `missileLock(e)` (sim/enemies.ts): how far along (0–1) the furthest of a unit's mounts is in its windup on a homing missile, or null when none is. It leaves out a `lockOn` unit's main gun and `sight` missiles (the team's red lock is its own).
 - `LockViews` (render/lockView.ts) draws, for each such unit, an amber (`PAL.warn`) ring pulsing on the launcher and amber corner brackets closing on the hull, blinking in the last quarter; no designator line (a homing missile isn't held on a beam). The team's red line, ring, and brackets are unchanged; both kinds of bracket come from `brackets()`.

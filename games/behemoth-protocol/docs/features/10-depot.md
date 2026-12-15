@@ -124,7 +124,7 @@ User's request (Dec 8, 2026, on the new hulls' depots): the legs, the skirts, an
 - **Gotcha:** the map events' "rearm everything" (`rearmAll` in sim/mapEvents.ts, not the depot's `rearmAll` action) is still its own: it fills weapons and bunkers, not drones or magazines.
 
 ## The panel fits the smallest screen
-`M3` · `uncommitted` · `playtest: n/a` · SPEC §8.2, §10
+`M3` · `933ac83` · `playtest: n/a` · SPEC §8.2, §10
 A known bug (seen Dec 9, 2026; fixed Dec 15): at 480×270 the panel of a spent, damaged weapon on a mount that takes upgrades (the full hull's right flank flamethrower: Repair, Rearm, Rearm all, Remove, then Harden and Traverse) ran 15 px past its foot, its upgrade buttons drawn over the footer's Undo and Roll out. `para` and `choices` stopped at the foot; buttons didn't.
 - `fitPanel` (DepotScene) draws the selection's panel, and draws it again tighter while anything in it passes `panelFoot()`: a button or a choice ending below the foot, or a paragraph that had lines cut (`measuring`, `over`, set in `button`, `choice`, and `para`). `tight` 1 leaves out the part's description (a weapon's, module's, or add-on's blurb; a core part's line); `tight` 2 also leaves out the line that says what kind of mount it is on. The figures and every button stay, full width, in their order. Past that it is cut at the foot, as before.
 - The default 576×324 has the room: nothing there is drawn tight (the audit's states are the same with and without it).

@@ -3,7 +3,7 @@
 Part of FEATURES; the index, the tag line, and the rules are in [FEATURES.md](../FEATURES.md).
 
 ## No extraction
-`M3` · `uncommitted` · `playtest: pending` · SPEC §3.2, §15 "No extraction (Dec 15)", §16 Q65
+`M3` · `5db8ed2` · `playtest: pending` · SPEC §3.2, §15 "No extraction (Dec 15)", §16 Q65
 
 The user (Dec 15, 2026): an endless mode that starts easy and ramps up forever on one map, its score the distance plus the kills plus a bonus for the final blast's kills, one best kept apart from the top runs; supply lines, a fourth entry in the Directive list, locked behind a deed. Built in three parts the same day (the sim, the setup, the play).
 

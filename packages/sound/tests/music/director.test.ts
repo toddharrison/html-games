@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barEvents, Director, HOLD_BARS, levelFor, timeline, type MusicInput } from '../../src/music/director.ts';
+import { barEvents, barRecordings, Director, HOLD_BARS, levelFor, timeline, type MusicInput } from '../../src/music/director.ts';
 import { layer, type Piece } from '../../src/music/score.ts';
 import { PIECE } from './piece.ts';
 
@@ -17,8 +17,58 @@ describe('director', () => {
     const d = new Director(PIECE);
     expect(d.next(calm).level).toBe(0);
     expect(d.next(at(0.9)).level).toBe(3);
-    const levels = Array.from({ length: HOLD_BARS * 3 + 1 }, () => d.next(calm).level);
-    expect(levels).toEqual([3, 2, 2, 1, 1, 0, 0]);
+    // A cooler bar, the bar the level's own layers fade in, and then the level below.
+    const plans = Array.from({ length: (HOLD_BARS + 1) * 3 + 1 }, () => d.next(calm));
+    expect(plans.map((p) => p.level)).toEqual([3, 3, 2, 2, 2, 1, 1, 1, 0, 0]);
+    expect(plans.map((p) => p.leaving)).toEqual([[], ['top'], [], [], ['brass'], [], [], ['ground'], [], []]);
+  });
+
+  it('a level about to fall plays its last bar whole, and only the layers the level below lacks are leaving', () => {
+    const d = new Director(PIECE);
+    d.next(at(0.9));
+    d.next(calm);
+    const last = d.next(calm);
+    expect(last.layers).toEqual(['pulse', 'ground', 'brass', 'top']);
+    expect(last.leaving).toEqual(['top']);
+    const notes = barEvents(PIECE, last);
+    expect(notes.filter((n) => n.fades).map((n) => n.track)).toEqual(['top']);
+    expect(notes.filter((n) => !n.fades).length).toBeGreaterThan(0);
+  });
+
+  it('heat that comes back during the fade keeps the level, and the count starts again', () => {
+    const d = new Director(PIECE);
+    d.next(at(0.9));
+    d.next(calm);
+    expect(d.next(calm).leaving).toEqual(['top']);
+    const back = d.next(at(0.9));
+    expect([back.level, back.leaving]).toEqual([3, []]);
+    expect([d.next(calm), d.next(calm), d.next(calm)].map((p) => [p.level, p.leaving.length])).toEqual([[3, 0], [3, 1], [2, 0]]);
+  });
+
+  it('a layer a theme has replaced or a stinger has silenced is not among the leaving', () => {
+    const d = new Director(PIECE);
+    d.next(at(0.2, ['giant']));
+    d.next(at(0, ['giant']));
+    // Level 1's own layer is `ground`, which the giant's march has taken the place of. Its floor is 1, so nothing falls.
+    expect(d.next(at(0, ['giant'])).leaving).toEqual([]);
+    const e = new Director(PIECE);
+    e.next(at(0.5));
+    e.next(calm);
+    e.cue('giant');
+    // The giant's stinger silences the brass, which is what level 2 would have faded.
+    expect(e.next(calm).leaving).toEqual([]);
+  });
+
+  it('a recording among a level\'s layers has no notes, and is named as playing', () => {
+    const taped: Piece = { ...PIECE, recordings: { bed: { file: 'bed.wav', gain: 0.5, bars: 2 } }, levels: PIECE.levels.map((ids, i) => (i >= 1 ? [...ids, 'bed'] : ids)) };
+    const d = new Director(taped);
+    const plan = d.next(at(0.2));
+    expect(plan.layers).toContain('bed');
+    expect(barEvents(taped, plan).some((n) => n.track === 'bed')).toBe(false);
+    expect(barRecordings(taped, plan)).toEqual(['bed']);
+    expect(barRecordings(taped, d.next(calm))).toEqual(['bed']);
+    // It leaves with its level, as a layer does.
+    expect(d.next(calm).leaving).toEqual(['ground', 'bed']);
   });
 
   it('a brief lull does not drop the level', () => {
@@ -66,7 +116,7 @@ describe('director', () => {
 
   it('ignores names with no theme', () => {
     const d = new Director(PIECE);
-    expect(d.next(at(0, ['nobody']))).toMatchObject({ level: 0, stingers: [] });
+    expect(d.next(at(0, ['nobody']))).toMatchObject({ level: 0, stingers: [], leaving: [] });
   });
 
   it('plays a stinger bar by bar until its longest part is done, muting what it mutes throughout', () => {
@@ -91,7 +141,7 @@ describe('director', () => {
   it('says so when a piece names a stinger or a layer it does not have', () => {
     const d = new Director({ ...PIECE, rises: { 1: 'missing' } });
     expect(() => d.next(at(0.2))).toThrow(/no stinger "missing"/);
-    expect(() => barEvents(PIECE, { bar: 0, level: 0, layers: ['missing'], stingers: [] })).toThrow(/no layer "missing"/);
+    expect(() => barEvents(PIECE, { bar: 0, level: 0, layers: ['missing'], stingers: [], leaving: [] })).toThrow(/no layer "missing"/);
   });
 
   it('plays layers by bar number, with velocities scaled by the part gain', () => {
@@ -105,7 +155,7 @@ describe('director', () => {
       stingers: {},
       themes: {},
     };
-    const second = barEvents(p, { bar: 3, level: 0, layers: ['a'], stingers: [] });
+    const second = barEvents(p, { bar: 3, level: 0, layers: ['a'], stingers: [], leaving: [] });
     expect(second).toEqual([{ beat: 0, dur: 4, pitch: 50, vel: 0.35, dyn: 0.7, slur: -2, track: 'a', voice: 'legno' }]);
     const { notes } = timeline(p, [calm, calm, calm]);
     expect(notes.map((n) => [n.beat, n.pitch])).toEqual([
@@ -127,10 +177,10 @@ describe('phrasing', () => {
     stingers: {},
     themes: {},
   });
-  const slurs = (p: Piece, bar: number) => barEvents(p, { bar, level: 0, layers: ['a'], stingers: [] }).map((n) => n.slur);
+  const slurs = (p: Piece, bar: number) => barEvents(p, { bar, level: 0, layers: ['a'], stingers: [], leaving: [] }).map((n) => n.slur);
 
   it("a note's dynamic is its own, whatever its part's gain", () => {
-    const [accent, plain, ghost] = barEvents(line("C4:1! D4:1 .:1 E4:1'"), { bar: 0, level: 0, layers: ['a'], stingers: [] });
+    const [accent, plain, ghost] = barEvents(line("C4:1! D4:1 .:1 E4:1'"), { bar: 0, level: 0, layers: ['a'], stingers: [], leaving: [] });
     expect([accent!.dyn, plain!.dyn, ghost!.dyn]).toEqual([1, 0.7, 0.4]);
     expect(accent!.vel).toBe(0.5);
   });

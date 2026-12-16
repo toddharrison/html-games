@@ -180,10 +180,14 @@ export function pieceMidi<Voice extends string>(piece: Piece<Voice>): Uint8Array
 /** A part as a file that came back has it. */
 export interface PartRead<Voice extends string = string> {
   name: string;
-  /** Its voice: the track's name's, if it gave one, else the score's. */
+  /** Its voice: the track's name's, if it gave one, else the score's; for a track new to the score with neither, the one it was given. */
   voice: Voice | string;
   /** The score's part of that name; undefined for a track the score has no part for. */
   was?: Part<Voice>;
+  /** A layer, or (`stinger.n`) a part of a stinger: for a new track, by the bars its notes are in. */
+  kind: 'layer' | 'stinger';
+  /** Its track's own name, where the part's isn't it (a new part of a stinger is named by the stinger). */
+  track?: string;
   /** True if its notes differ from the score's (or it is new). */
   changed: boolean;
   /** True if its track's name gives another voice than the score's. */
@@ -204,6 +208,14 @@ export interface PieceRead<Voice extends string = string> {
   tidied: string[];
   /** What couldn't be read as it was meant: each needs a person. */
   problems: string[];
+}
+
+/** What a file is read with, beyond the piece. */
+export interface ReadOptions {
+  /** The band's voices. With them, a track new to the score always gets one: its name's if the band has it, else the one its name is nearest, else `fallback`. */
+  voices?: readonly string[];
+  /** The voice a new track plays on when its name says none (the band's first unless given). */
+  fallback?: string;
 }
 
 interface Line {
@@ -228,6 +240,14 @@ function period(bars: Note[][]): Note[][] {
   return bars;
 }
 
+const plain = (s: string) => s.toLowerCase().replace(/[^a-z\d]/g, '');
+
+/** The voice a track's name says: one of `voices` written in it (`Low Brass 2` is lowBrass), the longest if several are. */
+export function voiceNamed(track: string, voices: readonly string[]): string | undefined {
+  const name = plain(track);
+  return [...voices].sort((a, b) => b.length - a.length).find((v) => plain(v) && name.includes(plain(v)));
+}
+
 /**
  * Reads a piece's MIDI file as it came back from a DAW, against the piece as the score has it.
  *
@@ -236,8 +256,12 @@ function period(bars: Note[][]): Note[][] {
  * what a part is: notes struck together become a chord of one
  * length and one dynamic, and a note still sounding when the next begins is ended there. `tidied`
  * counts what that changed; `problems` lists what it couldn't keep.
+ *
+ * A track the score has no part for is new. What it has in the loop's bars is a new layer of its name;
+ * what it has in a stinger's bars is a new part of that stinger, named as the director names them
+ * (`stinger.n`, after the ones the score has, in the file's order).
  */
-export function readPieceMidi<Voice extends string>(bytes: Uint8Array, piece: Piece<Voice>): PieceRead<Voice> {
+export function readPieceMidi<Voice extends string>(bytes: Uint8Array, piece: Piece<Voice>, o: ReadOptions = {}): PieceRead<Voice> {
   const file = readMidi(bytes);
   const B = piece.beatsPerBar;
   const unit = piece.beatUnit ?? 4;
@@ -256,49 +280,37 @@ export function readPieceMidi<Voice extends string>(bytes: Uint8Array, piece: Pi
   if (file.changes) out.problems.push(`the file changes tempo or meter ${file.changes} time${file.changes > 1 ? 's' : ''} after its start: a piece has one of each, and only the first was read`);
 
   const barOf = (beat: number) => `bar ${Math.floor(beat / B + NEAR) + 1}`;
-  const seen = new Set<string>();
-  for (const track of file.tracks) {
-    const named = readTrackName(track.name);
-    const was = parts.find((p) => p.name === named.name);
-    // A track of no notes that is none of the score's is the DAW's own (a tempo track, a folder).
-    if (!was && !track.notes.length) continue;
-    if (seen.has(named.name)) {
-      out.problems.push(`${named.name}: two tracks have this name; only the first was read`);
-      continue;
-    }
-    seen.add(named.name);
-    // A new part is a layer: it goes in the loop.
-    const section = sections.find((s) => s.name === (was?.section ?? LOOP))!;
-    const from = section.bar * B;
-    const to = (section.bar + section.bars) * B;
-    const said = (what: string) => `${named.name}: ${what}`;
-
-    // To the grid, and only what starts in this part's own bars.
-    let moved = 0;
-    let furthest = 0;
-    let outside = 0;
-    const notes: { start: number; end: number; pitch: number; velocity: number }[] = [];
-    for (const n of track.notes) {
+  const spanOf = (s: Section) => `${s.name === LOOP ? 'the loop' : s.name}, bar${s.bars > 1 ? `s ${s.bar + 1} to ${s.bar + s.bars}` : ` ${s.bar + 1}`}`;
+  interface Placed {
+    start: number;
+    end: number;
+    pitch: number;
+    velocity: number;
+    /** How far it was moved to its line (beats); 0 for one drawn there. */
+    moved: number;
+  }
+  /** A track's notes on the grid. */
+  const placed = (notes: readonly MidiNote[]): Placed[] =>
+    notes.map((n) => {
       const raw = n.tick / beatTicks;
       const start = snap(raw, START_SLACK, drawn);
       const end = Math.max(start + 1 / 32, snap((n.tick + n.ticks) / beatTicks, END_SLACK, drawn));
-      if (start < from - NEAR || start >= to - NEAR) {
-        outside++;
-        continue;
-      }
-      if (Math.abs(raw - start) > drawn) {
-        moved++;
-        furthest = Math.max(furthest, Math.abs(raw - start));
-      }
-      notes.push({ start, end, pitch: n.pitch, velocity: n.velocity });
-    }
-    if (outside) out.problems.push(said(`${outside} note${outside > 1 ? 's' : ''} outside its own bars (${section.name}, bars ${section.bar + 1} to ${section.bar + section.bars}) ${outside > 1 ? 'were' : 'was'} left out`));
-    if (moved) out.tidied.push(said(`${moved} note${moved > 1 ? 's' : ''} moved onto the grid, the furthest by ${(furthest * beatSeconds * 1000).toFixed(0)} ms`));
+      return { start, end, pitch: n.pitch, velocity: n.velocity, moved: Math.abs(raw - start) > drawn ? Math.abs(raw - start) : 0 };
+    });
+  const within = (n: Placed, s: Section) => n.start >= s.bar * B - NEAR && n.start < (s.bar + s.bars) * B - NEAR;
+
+  /** One part from the notes that start in its section's bars. */
+  const part = (name: string, voice: string, section: Section, was: Part<Voice> | undefined, notes: Placed[], track?: string): void => {
+    const from = section.bar * B;
+    const to = (section.bar + section.bars) * B;
+    const said = (what: string) => `${name}: ${what}`;
+    const moved = notes.filter((n) => n.moved);
+    if (moved.length) out.tidied.push(said(`${moved.length} note${moved.length > 1 ? 's' : ''} moved onto the grid, the furthest by ${(Math.max(...moved.map((n) => n.moved)) * beatSeconds * 1000).toFixed(0)} ms`));
 
     // One line: chords of one length and one dynamic, each ending by the time the next begins.
     const lines: Line[] = [];
     let evened = 0;
-    for (const n of notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch)) {
+    for (const n of [...notes].sort((a, b) => a.start - b.start || a.pitch - b.pitch)) {
       const last = lines.at(-1);
       if (last && Math.abs(last.start - n.start) < NEAR) {
         if (last.pitches.includes(n.pitch)) continue;
@@ -334,18 +346,71 @@ export function readPieceMidi<Voice extends string>(bytes: Uint8Array, piece: Pi
     }
 
     // Against the score: a layer's bars as often as the loop has them.
+    const kind = was?.kind ?? (section.name === LOOP ? 'layer' : 'stinger');
     const wasAll = was ? Array.from({ length: section.bars }, (_, i) => (was.kind === 'layer' ? was.bars[i % was.bars.length]! : (was.bars[i] ?? []))) : undefined;
     const changed = !wasAll || keyOf(all) !== keyOf(wasAll);
-    const bars = !changed ? was!.bars : (was?.kind ?? 'layer') === 'layer' ? period(all) : all;
-    const voice = named.voice ?? was?.voice ?? '';
-    const read: PartRead<Voice> = { name: named.name, voice, was, changed, revoiced: !!was && !!named.voice && named.voice !== was.voice, bars };
-    if (!was && !named.voice) out.problems.push(said('a new track with no voice in its name: name it "part (voice)"'));
+    const bars = !changed ? was!.bars : kind === 'layer' ? period(all) : all;
+    const read: PartRead<Voice> = { name, voice, was, kind, changed, revoiced: !!was && voice !== was.voice, bars };
+    if (track !== undefined && track !== name) read.track = track;
     try {
       read.notation = notate(bars, B);
     } catch (e) {
       out.problems.push(said(`can't be written as notation: ${(e as Error).message}`));
     }
     out.parts.push(read);
+  };
+
+  const seen = new Set<string>();
+  /** The next part of each stinger that a new track would be. */
+  const next = new Map<string, number>();
+  for (const track of file.tracks) {
+    const named = readTrackName(track.name);
+    const was = parts.find((p) => p.name === named.name);
+    // A track of no notes that is none of the score's is the DAW's own (a tempo track, a folder).
+    if (!was && !track.notes.length) continue;
+    if (seen.has(named.name)) {
+      out.problems.push(`${named.name}: two tracks have this name; only the first was read`);
+      continue;
+    }
+    seen.add(named.name);
+    const notes = placed(track.notes);
+
+    if (was) {
+      const section = sections.find((s) => s.name === was.section)!;
+      const mine = notes.filter((n) => within(n, section));
+      const outside = notes.length - mine.length;
+      if (outside) out.problems.push(`${named.name}: ${outside} note${outside > 1 ? 's' : ''} outside its own bars (${spanOf(section)}) ${outside > 1 ? 'were' : 'was'} left out`);
+      part(named.name, named.voice ?? was.voice, section, was, mine);
+      continue;
+    }
+
+    // New to the score: a voice for it, then a part for each section it has notes in.
+    const title = named.name || 'a track with no name';
+    let voice = named.voice ?? '';
+    if (o.voices) {
+      if (!o.voices.includes(voice)) {
+        const guess = voiceNamed(track.name, o.voices);
+        const given = guess ?? o.fallback ?? o.voices[0] ?? '';
+        out.tidied.push(`${title}: a new track${voice ? `, and the band has no "${voice}"` : ' with no voice in its name'}; it plays on ${given}${guess ? ' (from its name)' : ''} until you choose another`);
+        voice = given;
+      }
+    } else if (!voice) {
+      out.problems.push(`${title}: a new track with no voice in its name: name it "part (voice)"`);
+    }
+    let left = notes;
+    for (const section of sections) {
+      const mine = left.filter((n) => within(n, section));
+      if (!mine.length) continue;
+      left = left.filter((n) => !mine.includes(n));
+      if (section.name === LOOP) {
+        part(named.name, voice, section, undefined, mine);
+      } else {
+        const index = next.get(section.name) ?? piece.stingers[section.name]!.parts.length;
+        next.set(section.name, index + 1);
+        part(`${section.name}.${index}`, voice, section, undefined, mine, named.name);
+      }
+    }
+    if (left.length) out.problems.push(`${title}: ${left.length} note${left.length > 1 ? 's' : ''} in the bars of rest between sections ${left.length > 1 ? 'were' : 'was'} left out (${[...new Set(left.map((n) => barOf(n.start)))].slice(0, 6).join(', ')})`);
   }
   out.missing = parts.filter((p) => !seen.has(p.name)).map((p) => p.name);
   return out;

@@ -9,6 +9,8 @@
 //   the engine eases to a seat or bus setting (`retune`); what is built once takes a new engine from the
 //   next bar (`rebuild`), a moment after the last change so a dragged slider doesn't make one per pixel.
 // - The session (`session.ts`) is kept in the browser after every change, and is what a file holds.
+// - A recording's sound file is kept beside it (`recordings.ts`) and decoded once there is sound. The
+//   session and its files leave together as one archive (`bundle`), with the list of what changed.
 //
 // Live only: it makes its own `AudioContext`, on the first click that needs one.
 
@@ -18,9 +20,29 @@ import { layout, pieceMidi, readPieceMidi, type PieceRead } from '../music/excha
 import { MusicPlayer, type PlannedBar } from '../music/player.ts';
 import { barSeconds, parse, voicesOf, type Piece } from '../music/score.ts';
 import type { DeskContent, DeskPiece, DeskScript, DeskTable } from './content.ts';
-import { browserStorage, emptySession, isEmpty, readSession, report, revise, sessionKey, storedSession, takeRead, type DeskSession, type PartEdit, type PieceEdit, type Taken } from './session.ts';
+import { browserRecordings, memoryRecordings, recordingName, sha256, type RecordingStore } from './recordings.ts';
+import {
+  browserStorage,
+  emptySession,
+  filesOf,
+  isEmpty,
+  NEW_RECORDING_GAIN,
+  placeOf,
+  readSession,
+  report,
+  revise,
+  sessionKey,
+  storedSession,
+  takeRead,
+  type DeskSession,
+  type PartEdit,
+  type PieceEdit,
+  type RecordingEdit,
+  type Taken,
+} from './session.ts';
 import { Settings, type SettingValue } from './settings.ts';
 import { db } from '../stats.ts';
+import { unzip, zip, type ZipEntry } from '../zip.ts';
 
 /** What changed, for whoever draws the desk. */
 export type Change = 'piece' | 'parts' | 'settings' | 'fight' | 'play' | 'bar' | 'session';
@@ -31,6 +53,13 @@ export const HISTORY = 96;
 const REBUILD_AFTER = 0.25;
 /** Seconds a one-off (an audition, a stinger alone) is left to ring before its engine is taken apart. */
 const RING = 8;
+
+/** A sound file by its name: what a browser can decode. */
+export const SOUND_FILE = /\.(wav|wave|mp3|ogg|oga|opus|flac|m4a|aac)$/i;
+/** In the archive a desk sends: the session, the list of what changed, and the folder its sound files are in. */
+const BUNDLE = { session: 'session.json', report: 'what-changed.txt', recordings: 'recordings/', midi: 'midi/' };
+
+const sameSet = (a: readonly (string | number)[], b: readonly (string | number)[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** What bringing a MIDI file in did. */
 export interface Imported<Voice extends string> {
@@ -76,6 +105,11 @@ export class Desk<Voice extends string> {
 
   private readonly voices: readonly Voice[];
   private readonly storage: Storage | undefined;
+  private readonly kept: RecordingStore;
+  /** The recordings' sounds, decoded, by file. */
+  private readonly buffers = new Map<string, AudioBuffer>();
+  /** The files the session names that this browser has no sound for. */
+  readonly missing = new Set<string>();
   private readonly listeners: ((what: Change) => void)[] = [];
   private analyser: AnalyserNode | null = null;
   private scope: Float32Array<ArrayBuffer> | null = null;
@@ -85,9 +119,10 @@ export class Desk<Voice extends string> {
   private rebuildAt: number | null = null;
   private voicing = '';
 
-  constructor(content: DeskContent<Voice>, storage: Storage | undefined = browserStorage()) {
+  constructor(content: DeskContent<Voice>, storage: Storage | undefined = browserStorage(), recordings: RecordingStore = browserRecordings(content.slug) ?? memoryRecordings()) {
     this.content = content;
     this.storage = storage;
+    this.kept = recordings;
     this.voices = Object.keys(content.band.seats) as Voice[];
     this.settings = new Settings(Object.fromEntries(content.tables.map((t) => [t.id, t.root])));
     this.session = storedSession(content.slug, storage) ?? emptySession(content.slug);
@@ -96,6 +131,7 @@ export class Desk<Voice extends string> {
     this.pieceId = content.pieces[0]!.id;
     this.live = {} as Piece<Voice>;
     this.refresh();
+    void this.findRecordings();
   }
 
   on(listener: (what: Change) => void): void {
@@ -133,7 +169,10 @@ export class Desk<Voice extends string> {
   /** The working piece again from the piece as shipped and the session. */
   private refresh(): void {
     this.problems = [];
-    Object.assign(this.live, revise(this.shipped.piece, this.session.pieces[this.pieceId], { voices: this.voices, problems: this.problems }));
+    const revised = revise(this.shipped.piece, this.session.pieces[this.pieceId], { voices: this.voices, problems: this.problems });
+    // What the piece no longer has (its last recording taken out) goes too.
+    for (const key of Object.keys(this.live) as (keyof Piece<Voice>)[]) if (!(key in revised)) delete this.live[key];
+    Object.assign(this.live, revised);
     // A voice the engine has no channel for yet needs a new engine.
     const was = this.voicing;
     this.voicing = [...voicesOf(this.live)].sort().join(' ');
@@ -144,15 +183,119 @@ export class Desk<Voice extends string> {
   editPart(name: string, change: Partial<PartEdit>): void {
     const was = layout(this.shipped.piece).parts.find((p) => p.name === name);
     const e: PartEdit = { ...this.edit.parts?.[name], ...change };
-    const levels = this.shipped.piece.levels.flatMap((ids, level) => (ids.includes(name) ? [level] : []));
+    const { levels, themes } = placeOf(this.shipped.piece, name);
     if (was && e.gain === was.gain) delete e.gain;
     if (was && e.voice === was.voice) delete e.voice;
-    if (was && e.levels && e.levels.length === levels.length && e.levels.every((l) => levels.includes(l))) delete e.levels;
+    if (was && e.levels && sameSet(e.levels, levels)) delete e.levels;
+    if (was && e.themes && sameSet(e.themes, themes)) delete e.themes;
     for (const k of Object.keys(e) as (keyof PartEdit)[]) if (e[k] === undefined) delete e[k];
     const parts = { ...this.edit.parts };
     if (Object.keys(e).length) parts[name] = e;
     else delete parts[name];
     this.setEdit({ ...this.edit, parts });
+    this.tell('parts');
+  }
+
+  /** What a stinger silences while it plays; `undefined` (or the score's own list) puts the score's back. */
+  editStinger(id: string, mutes: string[] | undefined): void {
+    const was = this.shipped.piece.stingers[id];
+    if (!was) return;
+    const stingers = { ...this.edit.stingers };
+    if (mutes === undefined || sameSet(mutes, was.mutes)) delete stingers[id];
+    else stingers[id] = { mutes };
+    this.setEdit({ ...this.edit, stingers });
+    this.tell('parts');
+  }
+
+  // The recordings.
+
+  /** A recording's sound, if this browser has it and it has been decoded. */
+  recording(file: string): AudioBuffer | undefined {
+    return this.buffers.get(file);
+  }
+
+  /** Which of the session's files this browser has no sound for; then, once there is sound, the rest decoded. */
+  private async findRecordings(): Promise<void> {
+    const wanted = filesOf(this.session).map((f) => f.file);
+    let have: string[] = [];
+    try {
+      have = await this.kept.files();
+    } catch {
+      // No store to ask: what is decoded is all there is.
+    }
+    this.missing.clear();
+    for (const file of wanted) if (!have.includes(file) && !this.buffers.has(file)) this.missing.add(file);
+    if (this.ctx) {
+      for (const file of wanted) {
+        if (this.buffers.has(file) || this.missing.has(file)) continue;
+        try {
+          const bytes = await this.kept.get(file);
+          if (bytes) this.buffers.set(file, await this.decode(bytes));
+        } catch {
+          this.missing.add(file);
+        }
+      }
+    }
+    this.tell('parts');
+  }
+
+  private async decode(bytes: Uint8Array): Promise<AudioBuffer> {
+    // A copy: decoding takes the bytes it is given away.
+    return this.wake(false).decodeAudioData(bytes.slice().buffer);
+  }
+
+  /**
+   * Brings a sound file in as a recording of the piece on the stands. A file of a name the piece
+   * already plays takes that recording's place, its settings kept (a new take). A new one is given the
+   * piece's tempo, as many bars as its length holds at it, and every level; all of them can be changed.
+   * Throws if the browser can't decode it. Returns the recording's name.
+   */
+  async takeRecording(file: string, bytes: Uint8Array): Promise<string> {
+    const buffer = await this.decode(bytes);
+    this.buffers.set(file, buffer);
+    this.missing.delete(file);
+    try {
+      await this.kept.put(file, bytes);
+    } catch {
+      // Not kept (the store is full or blocked): it plays until the page is closed.
+    }
+    const hash = await sha256(bytes);
+    const facts = { bytes: bytes.length, seconds: +buffer.duration.toFixed(4), channels: buffer.numberOfChannels, ...(hash ? { sha256: hash } : {}) };
+    const recordings = { ...this.edit.recordings };
+    const had = Object.entries(this.live.recordings ?? {}).find(([, r]) => r.file === file)?.[0];
+    const name = had ?? recordingName(file, (n) => n in this.live.layers || n in (this.live.recordings ?? {}));
+    const tempo = this.live.tempo;
+    recordings[name] = had ? { ...recordings[name], facts } : { file, gain: NEW_RECORDING_GAIN, tempo, bars: Math.max(1, Math.round(buffer.duration / barSeconds(this.live))), facts };
+    this.setEdit({ ...this.edit, recordings });
+    this.tell('parts');
+    return name;
+  }
+
+  /** Changes a recording: any of its numbers, the levels and themes it plays in. */
+  editRecording(name: string, change: Partial<RecordingEdit>): void {
+    const was = this.edit.recordings?.[name] ?? {};
+    const e: RecordingEdit = { ...was, ...change };
+    for (const k of Object.keys(e) as (keyof RecordingEdit)[]) if (e[k] === undefined) delete e[k];
+    this.setEdit({ ...this.edit, recordings: { ...this.edit.recordings, [name]: e } });
+    this.tell('parts');
+  }
+
+  /** Takes a recording the session added out of the piece; its sound file goes too if nothing else plays it. */
+  removeRecording(name: string): void {
+    const file = this.edit.recordings?.[name]?.file;
+    const recordings = { ...this.edit.recordings };
+    delete recordings[name];
+    // A stinger told to silence it no longer can.
+    const stingers = Object.fromEntries(Object.entries(this.edit.stingers ?? {}).map(([id, s]) => [id, { mutes: s.mutes.filter((l) => l !== name) }]));
+    this.muted.delete(name);
+    this.solo.delete(name);
+    this.setEdit({ ...this.edit, recordings, stingers });
+    for (const id of Object.keys(stingers)) this.editStinger(id, this.edit.stingers?.[id]?.mutes);
+    if (file && !filesOf(this.session).some((f) => f.file === file)) {
+      this.buffers.delete(file);
+      this.missing.delete(file);
+      void this.kept.delete(file).catch(() => {});
+    }
     this.tell('parts');
   }
 
@@ -178,7 +321,7 @@ export class Desk<Voice extends string> {
   }
 
   private setEdit(e: PieceEdit): void {
-    if (e.parts && Object.keys(e.parts).length === 0) delete e.parts;
+    for (const k of ['parts', 'stingers', 'recordings'] as const) if (e[k] && Object.keys(e[k]).length === 0) delete e[k];
     if (Object.keys(e).length) this.session.pieces[this.pieceId] = e;
     else delete this.session.pieces[this.pieceId];
     this.refresh();
@@ -192,7 +335,8 @@ export class Desk<Voice extends string> {
   importMidi(bytes: Uint8Array, fileName = ''): Imported<Voice> {
     const named = this.content.pieces.find((p) => fileName.toLowerCase().includes(p.id.toLowerCase()));
     if (named) this.select(named.id);
-    const read = readPieceMidi(bytes, this.shipped.piece);
+    // A track new to the score always gets a voice, so it is on the stands to be given another.
+    const read = readPieceMidi(bytes, this.shipped.piece, { voices: this.voices, fallback: this.content.newVoice });
     // Nothing read at all (the file is in another meter): the piece is left as it is.
     const taken = read.parts.length ? takeRead(this.edit, read) : null;
     if (taken) {
@@ -271,10 +415,55 @@ export class Desk<Voice extends string> {
     return dropped;
   }
 
+  /**
+   * Everything to send, as one archive: the session, what it changes in words (with every number
+   * that places a recording), each recording's sound file, and each changed piece as a MIDI file.
+   */
+  async bundle(): Promise<Uint8Array> {
+    const text = (s: string) => new TextEncoder().encode(s);
+    const entries: ZipEntry[] = [
+      { name: BUNDLE.session, data: text(this.file()) },
+      { name: BUNDLE.report, data: text(this.report()) },
+    ];
+    for (const { file } of filesOf(this.session)) {
+      const bytes = await this.kept.get(file).catch(() => undefined);
+      if (bytes) entries.push({ name: `${BUNDLE.recordings}${file}`, data: bytes });
+    }
+    for (const p of this.content.pieces) {
+      if (!this.session.pieces[p.id]) continue;
+      entries.push({ name: `${BUNDLE.midi}${p.id}.mid`, data: pieceMidi(revise(p.piece, this.session.pieces[p.id], { voices: this.voices })) });
+    }
+    return zip(entries);
+  }
+
+  /**
+   * Opens an archive a desk sent (`bundle`) in place of what is here: its sound files, then its session.
+   * Throws, saying why, if it holds no session. Returns the settings it named that the game no longer has.
+   */
+  async openBundle(archive: Uint8Array): Promise<string[]> {
+    const entries = await unzip(archive);
+    const session = entries.find((e) => e.name === BUNDLE.session || e.name.endsWith(`/${BUNDLE.session}`));
+    if (!session) throw new Error(`no ${BUNDLE.session} in it: not an archive this desk saved`);
+    // Read first, so a session that isn't this game's leaves everything as it was.
+    const text = new TextDecoder().decode(session.data);
+    readSession(JSON.parse(text), this.content.slug);
+    for (const e of entries) {
+      const file = /(?:^|\/)recordings\/([^/]+)$/.exec(e.name)?.[1];
+      if (!file) continue;
+      // Decoded again from what is kept, once the session is in (`findRecordings`).
+      this.buffers.delete(file);
+      await this.kept.put(file, e.data).catch(() => {});
+    }
+    return this.load(text);
+  }
+
   /** Everything back as the game ships it. */
   resetAll(): void {
+    const files = filesOf(this.session).map((f) => f.file);
     this.settings.reset();
     this.session = emptySession(this.content.slug);
+    this.buffers.clear();
+    for (const file of files) void this.kept.delete(file).catch(() => {});
     this.afterLoad();
   }
 
@@ -284,6 +473,7 @@ export class Desk<Voice extends string> {
     if (this.ctx) this.rebuildAt = this.ctx.currentTime;
     this.save();
     this.tell('session');
+    void this.findRecordings();
   }
 
   // The fight.
@@ -361,8 +551,11 @@ export class Desk<Voice extends string> {
 
   // Playing.
 
-  /** Makes the sound, if there is none yet. Needs a click or a key behind it: a browser allows no sound before one. */
-  wake(): AudioContext {
+  /**
+   * Makes the sound, if there is none yet. Needs a click or a key behind it: a browser allows no sound
+   * before one. `start` false only makes it, to decode a sound file with (a file dropped on the page).
+   */
+  wake(start = true): AudioContext {
     if (!this.ctx) {
       // A larger output buffer: this is for listening, not for playing against.
       this.ctx = new AudioContext({ latencyHint: 'playback' });
@@ -373,8 +566,9 @@ export class Desk<Voice extends string> {
       this.out.connect(this.ctx.destination);
       this.out.connect(this.analyser);
       this.content.start?.(this);
+      void this.findRecordings();
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (start && this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
   }
 
@@ -398,7 +592,8 @@ export class Desk<Voice extends string> {
         if (this.history.length > HISTORY) this.history.shift();
         this.tell('bar');
       },
-      only: (note) => this.sounds(note.track),
+      only: (part) => this.sounds(part.track),
+      recordings: (file) => this.buffers.get(file),
     }).run();
     this.tell('play');
   }
@@ -436,7 +631,7 @@ export class Desk<Voice extends string> {
     if (this.player?.playing) return this.player.cue(id);
     const bars = Math.max(1, ...stinger.parts.map((p) => p.bars.length));
     const notes = Array.from({ length: bars }, (_, bar) =>
-      barEvents(this.live, { bar: 0, level: 0, layers: [], stingers: [{ id, bar }] }).map((n) => ({ ...n, beat: n.beat + bar * this.live.beatsPerBar })),
+      barEvents(this.live, { bar: 0, level: 0, layers: [], stingers: [{ id, bar }], leaving: [] }).map((n) => ({ ...n, beat: n.beat + bar * this.live.beatsPerBar })),
     ).flat();
     this.oneOff(notes, barSeconds(this.live) / this.live.beatsPerBar, bars * barSeconds(this.live));
   }
@@ -448,7 +643,7 @@ export class Desk<Voice extends string> {
     const tempo = this.content.audition!.tempo;
     const piece: Piece<Voice> = { id: 'audition', tempo, beatsPerBar: 4, layers: { solo: { voice, gain: 1, bars: parse(phrase, 4) } }, levels: [['solo']], thresholds: [], stingers: {}, themes: {} };
     const bars = piece.layers.solo!.bars.length;
-    const notes = Array.from({ length: bars }, (_, bar) => barEvents(piece, { bar, level: 0, layers: ['solo'], stingers: [] }).map((n) => ({ ...n, beat: n.beat + bar * 4 }))).flat();
+    const notes = Array.from({ length: bars }, (_, bar) => barEvents(piece, { bar, level: 0, layers: ['solo'], stingers: [], leaving: [] }).map((n) => ({ ...n, beat: n.beat + bar * 4 }))).flat();
     this.oneOff(notes, 60 / tempo, bars * barSeconds(piece));
     return true;
   }

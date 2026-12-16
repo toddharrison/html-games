@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { MusicInput } from '../../src/music/director.ts';
 import type { Band, Shot } from '../../src/music/engine.ts';
 import { MusicPlayer } from '../../src/music/player.ts';
-import { fakeContext, fakeParam } from '../fakeAudio.ts';
+import { fake, fakeContext, fakeParam } from '../fakeAudio.ts';
+import type { Piece } from '../../src/music/score.ts';
 import { PIECE, type TestVoice } from './piece.ts';
 
 /** A player on a fake context whose instruments write down each note's voice and start. The piece's bar is 2 s. */
-function stage(inputs: () => MusicInput | null, o: ConstructorParameters<typeof MusicPlayer<TestVoice>>[5] = {}) {
+function stage(inputs: () => MusicInput | null, o: ConstructorParameters<typeof MusicPlayer<TestVoice>>[5] = {}, piece: Piece<TestVoice> = PIECE) {
   const fakes = fakeContext();
   const played: { voice: TestVoice; t: number }[] = [];
   /** The channel each note was played into, in the order of `played`. */
@@ -18,7 +19,7 @@ function stage(inputs: () => MusicInput | null, o: ConstructorParameters<typeof 
     instruments: Object.fromEntries((['drum', 'strings', 'brass', 'cymbal', 'choir'] as const).map((voice) => [voice, (_c: BaseAudioContext, out: AudioNode, n: Shot) => void (played.push({ voice, t: n.t }), outs.push(out))])) as Band<TestVoice>['instruments'],
     random: () => 0,
   };
-  const player = new MusicPlayer(fakes.ctx, fakes.ctx.destination, band, PIECE, inputs, o);
+  const player = new MusicPlayer(fakes.ctx, fakes.ctx.destination, band, piece, inputs, o);
   /** The downbeats played so far: the first of each bar's four pulse notes (nothing else in these tests plays the drum). */
   const downbeats = () =>
     played
@@ -265,5 +266,105 @@ describe('MusicPlayer', () => {
     const { player } = stage(calm, { at: 0 });
     // The piece has no part for the choir.
     expect(() => player.engine.playBar([{ voice: 'choir', beat: 0, dur: 1, pitch: 60, vel: 1, dyn: 1, track: 'x' }], 0, 0.5)).toThrow(/no channel for "choir"/);
+  });
+
+  it('fades a falling level\'s layers over the second half of their last bar', () => {
+    const heats = [0.9, 0, 0, 0];
+    let bar = 0;
+    const { player, played, outs } = stage(() => ({ heat: heats[bar++] ?? 0, themes: [] }), { at: 0 });
+    for (const t of [0, 1.75, 3.75, 5.75]) player.tick(t);
+    // Bar 2 (from 4 s) is level 3's last: its own layer, `top` (the brass's one long G), goes through a fader.
+    const faded = outs.filter((_, i) => played[i]!.t >= 4 && played[i]!.t < 6).filter((out) => fake(out).channelCountMode !== 'explicit');
+    expect(faded).toHaveLength(1);
+    expect(fakeParam(fake(faded[0]).gain).calls).toEqual([['setValueAtTime', 1, 5], ['linearRampToValueAtTime', 0, 6]]);
+    // Nothing else is ever faded, and the bar after has no `top`.
+    expect(outs.filter((out) => fake(out).channelCountMode !== 'explicit')).toHaveLength(1);
+    expect(played.filter((p) => p.voice === 'brass' && p.t >= 6)).toHaveLength(2);
+  });
+
+  describe('a recording', () => {
+    /** The test piece with a two-bar recording from level 1 up, made at the piece's own tempo (a bar of it is 2 s), its first downbeat half a second in. */
+    const taped = (o: Partial<NonNullable<Piece['recordings']>[string]> = {}): Piece<TestVoice> => ({
+      ...PIECE,
+      levels: PIECE.levels.map((ids, i) => (i >= 1 ? [...ids, 'bed'] : ids)),
+      recordings: { bed: { file: 'bed.wav', gain: 0.5, bars: 2, lead: 0.5, fadeIn: 1, fadeOut: 2, ...o } },
+    });
+    const sources = (nodes: { kind: string }[]) => nodes.filter((n) => n.kind === 'source').map((n) => fake(n));
+    const run = (piece: Piece<TestVoice>, heats: number[], o: ConstructorParameters<typeof MusicPlayer<TestVoice>>[5] = {}) => {
+      let bar = 0;
+      const made = stage(() => ({ heat: heats[bar++] ?? heats.at(-1)!, themes: [] }), { at: 0, ...o }, piece);
+      const buffer = made.ctx.createBuffer(2, 44100 * 6, 44100);
+      return { ...made, buffer };
+    };
+
+    it('plays a bar of itself on every downbeat it is wanted for, coming round after its own bars', () => {
+      const { player, nodes, ctx } = run(taped(), [0.2], { recordings: (file) => (file === 'bed.wav' ? buffer : undefined) });
+      const buffer = ctx.createBuffer(2, 44100 * 6, 44100);
+      for (const t of [0, 1.75, 3.75]) player.tick(t);
+      expect(sources(nodes).map((n) => n.started)).toEqual([[[0, 0.5]], [[2, 2.5]], [[4, 0.5]]]);
+      expect(sources(nodes).every((n) => fakeParam(n.playbackRate).value === 1)).toBe(true);
+      // Its bars come round within the file, and only the first stretch starts with no seam before it.
+      expect(sources(nodes).map((n) => [n.loop, n.loopStart, n.loopEnd])).toEqual([[true, 0.5, 4.5], [true, 0.5, 4.5], [true, 0.5, 4.5]]);
+      expect(sources(nodes).map((n) => fakeParam(n.to[0]!.gain).calls[0])).toEqual([['setValueAtTime', 1, 0], ['setValueAtTime', 0, 2], ['setValueAtTime', 0, 4]]);
+      // It came in with its fade on the first bar, and has not been touched since.
+      const fader = sources(nodes)[0]!.to[0]!.to[0]!;
+      expect(fakeParam(fader.gain).calls).toEqual([['setTargetAtTime', 0.5, 0, 0.25]]);
+    });
+
+    it('keeps time with a moved tempo by its speed, or keeps its pitch and its own speed', () => {
+      const play = (keeps: 'time' | 'pitch' | undefined) => {
+        const piece = taped({ ...(keeps ? { keeps } : {}), tempo: 100 });
+        const { player, nodes, ctx } = run(piece, [0.2], { pace: () => 1.25, recordings: () => buffer });
+        const buffer = ctx.createBuffer(2, 44100 * 6, 44100);
+        player.tick(0);
+        player.tick(1.5);
+        return sources(nodes).map((n) => [(n.started as number[][])[0]!.map((v) => +v.toFixed(4)), +fakeParam(n.playbackRate).value.toFixed(4), +(n.lasting as number).toFixed(4)]);
+      };
+      // Recorded at 100, a bar of it is 2.4 s; the music's bar is 1.6 s (120 at 125%).
+      expect(play(undefined)).toEqual([[[0, 0.5], 1.5, +((1.6 + 0.008) * 1.5).toFixed(4)], [[1.6, 2.9], 1.5, +((1.6 + 0.008) * 1.5).toFixed(4)]]);
+      expect(play('pitch')).toEqual([[[0, 0.5], 1, 1.608], [[1.6, 2.9], 1, 1.608]]);
+    });
+
+    it('goes out with its fade when its level goes, plays on while it fades, and then rests', () => {
+      // Level 1, then calm: a cooler bar, the level's last bar, level 0.
+      const { player, nodes, ctx } = run(taped(), [0.2, 0, 0, 0, 0, 0.2], { recordings: () => buffer });
+      const buffer = ctx.createBuffer(2, 44100 * 6, 44100);
+      for (const t of [0, 1.75, 3.75, 5.75, 7.75, 9.75]) player.tick(t);
+      const fader = sources(nodes)[0]!.to[0]!.to[0]!;
+      expect(fakeParam(fader.gain).calls).toEqual([
+        ['setTargetAtTime', 0.5, 0, 0.25],
+        // The level's last bar, from 4 s: gone by the bar line, with the other parts.
+        ['setValueAtTime', 0.5, 5],
+        ['linearRampToValueAtTime', 0, 6],
+        // Wanted again at 10 s.
+        ['setTargetAtTime', 0.5, 10, 0.25],
+      ]);
+      // Nothing of it is played at level 0 (bars from 6 s and 8 s).
+      expect(sources(nodes).map((n) => (n.started as number[][])[0]![0])).toEqual([0, 2, 4, 10]);
+    });
+
+    it('fades out over its own seconds when it is muted or a stinger silences it, and plays until it has', () => {
+      let muted = false;
+      const { player, nodes, ctx } = run(taped(), [0.2], { recordings: () => buffer, only: (part) => !(muted && part.track === 'bed') });
+      const buffer = ctx.createBuffer(2, 44100 * 6, 44100);
+      player.tick(0);
+      muted = true;
+      for (const t of [1.75, 3.75, 5.75, 7.75]) player.tick(t);
+      const fader = sources(nodes)[0]!.to[0]!.to[0]!;
+      expect(fakeParam(fader.gain).calls).toEqual([['setTargetAtTime', 0.5, 0, 0.25], ['setTargetAtTime', 0, 2, 0.5]]);
+      // Out over 2 s from the bar at 2 s: it is played for twice that, then no more.
+      expect(sources(nodes).map((n) => (n.started as number[][])[0]![0])).toEqual([0, 2, 4]);
+    });
+
+    it('leaves out a recording whose sound is not there, and takes it up when it is', () => {
+      let have = false;
+      const { player, nodes, ctx } = run(taped(), [0.2], { recordings: () => (have ? buffer : undefined) });
+      const buffer = ctx.createBuffer(2, 44100 * 6, 44100);
+      player.tick(0);
+      expect(sources(nodes)).toHaveLength(0);
+      have = true;
+      player.tick(1.75);
+      expect(sources(nodes).map((n) => n.started)).toEqual([[[2, 2.5]]]);
+    });
   });
 });

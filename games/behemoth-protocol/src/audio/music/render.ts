@@ -34,7 +34,8 @@ export const DEMO: MusicInput[] = [
   ...bars(16, 0.8),
   ...bars(12, 0.8, ['siegeTank']),
   ...bars(4, 0.35, [], ['siegeTank']),
-  ...bars(4, 0.05),
+  // Long enough to come all the way down: a level falls on the third cooler bar, after the bar its parts fade in.
+  ...bars(7, 0.05),
 ];
 
 /** The battle render's run (`battle` follows it bar for bar): a short fight that builds level by level to a siege tank. */
@@ -80,7 +81,7 @@ async function render(name: string, piece: Piece, inputs: readonly MusicInput[])
   everyStep(ctx, TICK, (t) => player.tick(t));
   const audio = await ctx.startRendering();
   const log = plans.map(
-    (p) => `${String(p.bar + 1).padStart(2)} L${p.level} ${p.layers.join(' ')}${p.stingers.map((s) => ` [${s.id}]`).join('')}`,
+    (p) => `${String(p.bar + 1).padStart(2)} L${p.level} ${p.layers.join(' ')}${p.stingers.map((s) => ` [${s.id}]`).join('')}${p.leaving.length ? ` (fading out: ${p.leaving.join(' ')})` : ''}`,
   );
   const data = [audio.getChannelData(0), audio.getChannelData(1)];
   return { name, wav: toBase64(encodeWav(data, audio.sampleRate)), mid: toBase64(writeMidi(notes, piece, GM)), log };

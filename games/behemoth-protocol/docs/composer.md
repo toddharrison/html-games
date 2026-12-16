@@ -16,8 +16,8 @@ The instruments are the **Bandstand** plugin (a VST3 for Windows), in the `plugi
 
 A piece isn't a tune from start to end. It is a **16-bar loop** in many layers, and the game decides bar by bar which layers are sounding.
 
-- **Levels.** The hotter the fight, the more layers play. There are four levels, 0 to 3, and each adds its layers to the ones below: 0 is the ostinato and a shiver of strings; 1 adds the string chords, drums, and bass; 2 the melody, the snare, and an answering voice; 3 the melody doubled and harmonised, tam-tam, and cymbals. The music climbs a level at once when the fight heats up, and drops one level at a time after two cooler bars.
-- **Every change lands on a bar line, at any bar.** A layer can come in at bar 5 or go out at bar 12, so each one has to make sense joining mid-phrase, and in any of the four combinations.
+- **Levels.** The hotter the fight, the more layers play. There are four levels, 0 to 3, and each adds its layers to the ones below: 0 is the ostinato and a shiver of strings; 1 adds the string chords, drums, and bass; 2 the melody, the snare, and an answering voice; 3 the melody doubled and harmonised, tam-tam, and cymbals. The music climbs a level at once when the fight heats up. It drops one level at a time: when the fight cools, the level plays one more bar whole, then over the second half of the next bar the layers about to go fade out, and the bar after begins a level lower. Coming all the way down takes about three bars a level.
+- **Every change lands on a bar line, at any bar.** A layer can come in at bar 5 or fade out through bar 12, so each one has to make sense joining mid-phrase, and in any of the four combinations.
 - **It loops.** Bar 16 leads back into bar 1. Nothing can be held over the end of the loop.
 - **Stingers** are one-bar phrases the game drops on a downbeat when something happens: a siege tank arriving, a siege tank destroyed, the top level reached, the last stand beginning, the finale after the Behemoth's detonation. While a stinger plays, the game silences some of the loop's layers (the `.txt` says which).
 - **The siege tank's music.** While a siege tank is on the field, its march and its treads take the place of the melody, the drums, and the bass, and the string chords stay on bars 1 to 8.
@@ -59,9 +59,10 @@ The window shows what each instrument is, the range the game's scores use it in,
 Tell us these in a note with the file:
 
 - **A part's level in the mix.** It is the plugin's **Part gain** on that track, not a fader in Reaper, and it isn't in the MIDI. If you change one, say what you set it to.
-- **A new part.** Add a track and name it `name (instrument)`, using the instrument's name from the plugin's list, such as `countermelody (horn)`. Then say what Part gain you gave it and when it should play: from which level, or with which stinger.
+- **A new part.** Add a track and call it whatever you like. If its name has an instrument's name in it, from the plugin's list, it plays on that instrument: `countermelody (horn)`, or just `Extra Timpani`. With no instrument in its name it plays on the strings until one is chosen on the sound desk. Notes you put in bars 1 to 16 become a new layer; notes you put in a stinger's bar become a new part of that stinger. Then say what Part gain you gave it and when it should play: from which level, or with the siege tank's music or the last stand's. On the sound desk you can set all of that yourself (below), and then it needs no note.
 - **A part moved to another instrument.** Change the instrument in the track's name, as well as in the plugin: `answer (horn)` to `answer (reed)`.
-- **A change to when things play**: a layer moved to another level, or what a stinger silences.
+- **A change to when things play**: a layer moved to another level, or what a stinger silences. Both can be set on the sound desk.
+- **Recorded sound.** A WAV or MP3 can't go in a MIDI file; it goes on the sound desk ("A recording beside the notes", below).
 
 ## How Reaper differs from the game
 
@@ -76,11 +77,26 @@ Reaper plays every track at once. To hear a piece the way a battle plays it, ope
 https://toddharrison.github.io/html-games/behemoth-protocol/sound.html
 
 - **Pick a piece and press Play.** The fight is yours to set on the left: drag the heat up and the levels come in, tick a big enemy onto the field and its music joins, press *Destroyed* for its stinger, slow the machine and the tempo follows.
-- **The score in the middle shows what is playing and why.** A part in ink is sounding; a part in pencil is resting. Each part can be muted or soloed, moved to another instrument, turned up or down, and given other levels to play at.
-- **Drop your exported `.mid` on the page** to hear it in place of the piece it belongs to. You are told what changed and what couldn't be read, as you would be when it is sent back.
+- **The score in the middle shows what is playing and why.** A part in ink is sounding; a part in pencil is resting. Each part can be muted or soloed, moved to another instrument, turned up or down, and given other levels to play at. The numbered boxes on a part's row are the levels it plays at; **ST** and **LS** beside them put it in the siege tank's music or the last stand's. Switch the numbers off and a theme on, and the part belongs to that theme alone.
+- **What a stinger silences** is the *Silences* button beside the stinger's name: tick the layers that should stop while it plays.
+- **Drop your exported `.mid` on the page** to hear it in place of the piece it belongs to. You are told what changed and what couldn't be read, as you would be when it is sent back. A track you added shows as a new row, marked, already playing; pick its instrument on its row.
 - **The right side is every setting of every instrument**, the hall, and the mix. Change anything; *Hear it* plays one instrument alone.
 - **To hear it in a battle**, use the links under the fight's controls: they open the game with what you have on the desk.
-- **Nothing you do there changes the game for anyone else.** It is kept in your browser. When you have something you like, *What I changed* lists it, and *Save to a file* writes the file to send with your MIDI. It carries the part gains, the levels, and the instrument changes, so those need no separate note.
+- **Nothing you do there changes the game for anyone else.** It is kept in your browser. When you have something you like, *What I changed* lists it, and **Save everything to send** writes one zip file: your settings, the list, any recordings, and the MIDI of each piece you changed, as the desk has it. That one file is all we need back, and it needs no separate note. Dropped on the desk on another computer, it brings everything back as you had it.
+
+## A recording beside the notes
+
+A piece can have recorded sound playing with the orchestra: a pad, a texture, a drone, a sound-design bed. **Drop a WAV or MP3 on the sound desk** and it becomes a part of the piece on the desk, with a row of its own.
+
+- **It is locked to the bars.** Bar 1 of the recording plays with bar 1 of the loop, and it comes round again after its own length, so make it a whole number of bars at the piece's tempo, ideally 16 or a number that divides 16. The desk works out how many bars it is from its length; correct it under *This piece* on the right if it guesses wrong.
+- **Start it on the downbeat**, or say how far in the first downbeat is (*first downbeat*, in seconds). **Make it loop cleanly**: its end runs straight into its start.
+- **It can join at any bar**, like a layer, so it has to make sense coming in mid-phrase.
+- **It fades in and out**, over two seconds unless you set other times. It plays at the levels its numbered boxes say and in the themes its **ST** and **LS** boxes say, and a stinger can silence it.
+- **It follows the game's tempo.** When the game plays the piece faster or slower, the recording speeds up or slows down with it, and its pitch moves with its speed: up to a semitone sharp flat out, a semitone and a half flat at a crawl, two semitones sharp in the last stand. For a recording that has to stay in tune, choose *keeps its pitch*: it then plays at its own speed and is put back in step at every bar line, which is fine for a sustained wash and smears anything rhythmic.
+- **If you recorded it at another tempo than the piece's**, set *recorded at* to that tempo.
+- **It doesn't go through the game's hall.** Put the room you want in the recording.
+- **Leave headroom**, and expect to turn it down: the music sits well under the game's sound effects.
+- A recording brought in again under the same file name replaces the sound and keeps its settings.
 
 ## Sending it back
 

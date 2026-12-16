@@ -28,6 +28,7 @@ describe('the desk\'s view', () => {
     expect(say(0.5)).toBe('Level 2: the heat (0.50) has reached 0.40.');
     // Cooler, and held for now.
     expect(say(0.05)).toMatch(/^Level 2, on its way down: the heat \(0\.05\) asks for level 0/);
+    expect(say(0.05)).toBe("Level 2, for the last bar: the heat (0.05) asks for level 0, so brass fades out over this bar's second half, and the next is at level 1.");
     expect(say(0.05)).toMatch(/^Level 1, on its way down/);
     expect(say(0.05, ['giant'])).toBe('Level 1: giant holds it there, whatever the heat (0.05).');
   });

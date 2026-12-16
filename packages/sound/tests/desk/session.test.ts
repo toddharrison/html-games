@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptySession, isEmpty, readSession, report, revise, sessionKey, storedSession, takeRead, type DeskSession } from '../../src/desk/session.ts';
+import { emptySession, filesOf, isEmpty, NEW_RECORDING_GAIN, placeOf, readSession, report, revise, sessionKey, storedSession, takeRead, type DeskSession } from '../../src/desk/session.ts';
 import { Settings } from '../../src/desk/settings.ts';
 import { barEvents, Director } from '../../src/music/director.ts';
 import { pieceMidi, readPieceMidi } from '../../src/music/exchange.ts';
@@ -144,5 +144,113 @@ describe('a session', () => {
     const out = revise(PIECE, edit, { voices: VOICES });
     expect(out.layers.top).toEqual(layer('choir', 0.4, 'C5:2 D5:2 | E5:4', 4));
     expect(out.levels[2]).toContain('top');
+  });
+});
+
+describe('a session beyond the notes', () => {
+  it('puts a layer among a theme\'s own, and takes it out', () => {
+    const out = revise(PIECE, { parts: { top: { themes: ['giant'] }, 'giant.march': { themes: [] } } }, { voices: VOICES });
+    expect(out.themes.giant!.layers).toEqual(['top']);
+    expect(PIECE.themes.giant!.layers).toEqual(['giant.march']);
+    // Its levels are left as they were.
+    expect(placeOf(out, 'top')).toEqual({ levels: [3], themes: ['giant'] });
+    // With the giant there, at a level that hasn't got it, it plays.
+    expect(new Director(out).next({ heat: 0.2, themes: ['giant'] }).layers).toContain('top');
+  });
+
+  it('a new part given only a theme plays in that theme and at no level', () => {
+    const out = revise(PIECE, { parts: { drums: { voice: 'drum', notation: 'C2:1*4', themes: ['giant'] } } }, { voices: VOICES });
+    expect(placeOf(out, 'drums')).toEqual({ levels: [], themes: ['giant'] });
+  });
+
+  it('adds a part new to a stinger after the ones it has', () => {
+    const problems: string[] = [];
+    const out = revise(PIECE, { parts: { 'giant.1': { voice: 'cymbal', notation: 'E4:4!', gain: 0.4 }, 'giant.3': { voice: 'cymbal', notation: 'E4:4!' } } }, { voices: VOICES, problems });
+    expect(out.stingers.giant!.parts).toHaveLength(2);
+    expect(out.stingers.giant!.parts[1]).toEqual({ voice: 'cymbal', gain: 0.4, bars: parse('E4:4!', 4) });
+    expect(PIECE.stingers.giant!.parts).toHaveLength(1);
+    // One past the next is not a part of the stinger: it would be a layer of that name, at every level.
+    expect(out.layers['giant.3']).toBeDefined();
+    expect(problems).toEqual([]);
+  });
+
+  it('changes what a stinger silences, a new part or a recording among them', () => {
+    const problems: string[] = [];
+    const out = revise(
+      PIECE,
+      { parts: { counter: { voice: 'strings', notation: 'E4:4' } }, recordings: { bed: { file: 'bed.wav', bars: 2 } }, stingers: { giant: { mutes: ['pulse', 'counter', 'bed', 'gone'] }, arrival: { mutes: ['top'] }, nope: { mutes: [] } } },
+      { voices: VOICES, problems },
+    );
+    expect(out.stingers.giant!.mutes).toEqual(['pulse', 'counter', 'bed']);
+    expect(out.stingers.arrival!.mutes).toEqual(['top']);
+    expect(PIECE.stingers.giant!.mutes).toEqual(['brass']);
+    expect(problems).toEqual(["test: giant: it can't silence gone (not in the piece)", 'test: no stinger "nope"']);
+    const d = new Director(out);
+    d.next({ heat: 0.5, themes: [] });
+    expect(d.next({ heat: 0.5, themes: ['giant'] }).layers).toEqual(['brass', 'giant.march']);
+  });
+
+  it('adds a recording at every level until it has its own, and changes one it has', () => {
+    const out = revise(PIECE, { recordings: { bed: { file: 'bed.wav', bars: 4, tempo: 118, facts: { bytes: 10, seconds: 8, channels: 2 } } } });
+    expect(out.recordings).toEqual({ bed: { file: 'bed.wav', gain: NEW_RECORDING_GAIN, bars: 4, tempo: 118 } });
+    expect(placeOf(out, 'bed')).toEqual({ levels: [0, 1, 2, 3], themes: [] });
+    expect(PIECE.recordings).toBeUndefined();
+
+    const shipped = { ...PIECE, recordings: { bed: { file: 'bed.wav', gain: 0.4, bars: 2 } }, levels: PIECE.levels.map((ids, i) => (i === 3 ? [...ids, 'bed'] : ids)) };
+    const again = revise(shipped, { recordings: { bed: { gain: 0.7, keeps: 'pitch', levels: [2, 3], themes: ['giant'] } } });
+    expect(again.recordings!.bed).toEqual({ file: 'bed.wav', gain: 0.7, bars: 2, keeps: 'pitch' });
+    expect(placeOf(again, 'bed')).toEqual({ levels: [2, 3], themes: ['giant'] });
+    expect(shipped.recordings.bed.gain).toBe(0.4);
+  });
+
+  it('leaves out a recording it cannot play, or one with a part\'s name, and says so', () => {
+    const problems: string[] = [];
+    const out = revise(PIECE, { recordings: { bed: { file: 'bed.wav' }, slow: { file: 'slow.wav', bars: 2, tempo: 0 }, pulse: { file: 'pulse.wav', bars: 1 } } }, { problems });
+    expect(out.recordings).toBeUndefined();
+    expect(problems).toHaveLength(3);
+    expect(problems[2]).toBe('test: pulse: a part has this name; the recording is left out');
+  });
+
+  it('a MIDI file taken in keeps the themes, the silences, and the recordings', () => {
+    const edit = { parts: { ground: { themes: ['giant'], gain: 0.4 } }, stingers: { giant: { mutes: [] } }, recordings: { bed: { file: 'bed.wav', bars: 2 } } };
+    const taken = takeRead(edit, readPieceMidi(pieceMidi(PIECE), PIECE));
+    expect(taken.edit).toEqual(edit);
+  });
+
+  it('is not empty with only a silence or a recording changed', () => {
+    expect(isEmpty({ ...emptySession('g'), pieces: { test: { stingers: { giant: { mutes: [] } } } } })).toBe(false);
+    expect(isEmpty({ ...emptySession('g'), pieces: { test: { recordings: { bed: { file: 'bed.wav', bars: 2 } } } } })).toBe(false);
+  });
+
+  it('says everything that places a recording, what goes where, and which sound files go with it', () => {
+    const session: DeskSession = {
+      ...emptySession('test-game'),
+      pieces: {
+        test: {
+          parts: { counter: { voice: 'strings', notation: 'E4:4', themes: ['giant'] }, 'giant.1': { voice: 'cymbal', notation: 'E4:4!' }, top: { themes: ['giant'] } },
+          stingers: { giant: { mutes: [] } },
+          recordings: { bed: { file: 'Bed v2.wav', bars: 4, tempo: 100, lead: 0.25, fadeOut: 4, keeps: 'pitch', levels: [2, 3], facts: { bytes: 4_233_644, seconds: 9.85, channels: 2, sha256: 'abc123' } } },
+        },
+      },
+    };
+    expect(filesOf(session)).toEqual([{ file: 'Bed v2.wav', facts: session.pieces.test!.recordings!.bed!.facts, pieces: ['test'] }]);
+    expect(report(session, { test: PIECE }).split('\n')).toEqual([
+      'test',
+      '  counter: new, a layer; voice strings; gain 0.3 (not set); plays at no level, while giant is present; new notes:',
+      '      E4:4 |',
+      '  giant.1: new, a part of the stinger giant; voice cymbal; gain 0.3 (not set); new notes:',
+      '      E4:4! |',
+      '  top: plays at level 3 -> level 3, while giant is present',
+      '  stinger giant: while it plays, silent: brass -> nothing',
+      '  recording bed (new): file Bed v2.wav',
+      '      the file: 4.2 MB (4233644 bytes), 9.85 s, 2 channels, sha256 abc123',
+      '      gain 0.5; 4 bars recorded at 100 beats a minute (2.4 s a bar, 9.6 s in all); its first downbeat 0.25 s into the file',
+      '      comes in over 2 s, goes out over 4 s; when the tempo moves it keeps its pitch (each bar starts on the downbeat at its own speed)',
+      '      plays at levels 2, 3',
+      '',
+      'Sound files that go with this (the recordings above play them)',
+      '  Bed v2.wav: 4.2 MB, 9.85 s (test)',
+      '',
+    ]);
   });
 });

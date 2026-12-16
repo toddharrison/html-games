@@ -30,8 +30,11 @@ export function explain(piece: Pick<Piece, 'thresholds' | 'themes'>, input: Musi
   const asked = levelFor(input.heat, piece.thresholds);
   const floor = Math.max(0, ...themes.map((id) => piece.themes[id]!.floor));
   const target = Math.max(asked, floor);
+  if (plan.leaving.length) {
+    return `Level ${plan.level}, for the last bar: the heat (${two(input.heat)}) asks for level ${target}, so ${plan.leaving.map((l) => words(l).toLowerCase()).join(', ')} fade${plan.leaving.length > 1 ? '' : 's'} out over this bar's second half, and the next is at level ${plan.level - 1}.`;
+  }
   if (plan.level > target) {
-    return `Level ${plan.level}, on its way down: the heat (${two(input.heat)}) asks for level ${target}, and the music drops one level after two cooler bars.`;
+    return `Level ${plan.level}, on its way down: the heat (${two(input.heat)}) asks for level ${target}. After a cooler bar the parts that are going fade out over the next, and the level drops on the bar after.`;
   }
   if (floor > asked) {
     const holder = themes.find((id) => piece.themes[id]!.floor === floor)!;

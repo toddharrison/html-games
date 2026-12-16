@@ -148,6 +148,8 @@ export const DESK: DeskContent<VoiceId> = {
   title: 'Behemoth Protocol',
   pieces: SCORES.map(({ piece, where }) => ({ id: piece.id, label: titleOf(piece), note: where, piece })),
   band: BAND,
+  // A MIDI track the score doesn't know, with no instrument in its name, starts on the strings.
+  newVoice: 'strings',
   tables: (Object.keys(SOUND_TABLES) as SoundTableId[]).map((id) => ({ id, root: SOUND_TABLES[id], ...TABLES[id] })),
   family: (voice) => FAMILY[voice],
   audition: { phrases: AUDITION, tempo: AUDITION_TEMPO },

@@ -8,13 +8,33 @@
 // changes only on a bar line. How fast it may change is the game's to say, in what it answers: a step of
 // more than a few parts in a hundred from one bar to the next is heard as a lurch.
 //
+// A piece's recordings (`Recording`) are played a bar at a time on the same clock: each bar's stretch of
+// the recording starts on its downbeat, so it can never drift from the notes. One the plan doesn't have
+// fades out and then rests: nothing of it is played until it is wanted again.
+//
 // Pausing only fades the music: the bar clock keeps running underneath, so it comes back mid-phrase
 // with no notes doubled up. A suspended context (before the first click, or a hidden tab) stops the
 // audio clock, and the music simply waits with it.
 
-import { barEvents, Director, type BarPlan, type MusicInput, type NoteEvent } from './director.ts';
+import { barEvents, barRecordings, Director, FADE_FROM, type BarPlan, type MusicInput } from './director.ts';
 import { MusicEngine, type Band, type Duck } from './engine.ts';
-import { barSeconds, voicesOf, type Piece } from './score.ts';
+import { barSeconds, RECORDING_FADE, voicesOf, type Piece } from './score.ts';
+
+/** What a player is made with, beyond its piece and its band. */
+export interface PlayerOptions {
+  /** The first downbeat (a moment from now unless given). */
+  at?: number;
+  /** How long before its downbeat a bar is planned (s): enough to survive a slow tick. */
+  ahead?: number;
+  /** The bar's tempo against the written one (1.06: six parts in a hundred faster), asked once for each bar as it is planned. */
+  pace?: () => number;
+  /** Told of each bar as it is planned (a display that follows the music). */
+  onBar?: (bar: PlannedBar) => void;
+  /** Which of a bar's parts are played, by a note's `track` or a recording's name: all of them unless given (a desk's mute and solo). */
+  only?: (part: { readonly track: string }) => boolean;
+  /** A recording's sound by its file's name, asked every bar it is to play; one not there (yet) is left out. */
+  recordings?: (file: string) => AudioBuffer | undefined;
+}
 
 /** A bar as it was planned: what from, what plays, and when (context time). */
 export interface PlannedBar {
@@ -39,7 +59,10 @@ export class MusicPlayer<Voice extends string> {
   private readonly ahead: number;
   private readonly pace: (() => number) | null;
   private readonly onBar: ((bar: PlannedBar) => void) | null;
-  private readonly only: ((note: NoteEvent<Voice>) => boolean) | null;
+  private readonly only: ((part: { readonly track: string }) => boolean) | null;
+  private readonly recordings: ((file: string) => AudioBuffer | undefined) | null;
+  /** Each recording as the engine last had it: the level it was sent to, when it will have faded to nothing, and when the last stretch of it played ends. */
+  private readonly heard = new Map<string, { level: number; until: number; end: number }>();
   private paused = false;
   /** The next downbeat is at `origin + count * length`: the bars since the tempo last changed, counted and not added up, so nothing drifts. */
   private origin: number;
@@ -50,23 +73,11 @@ export class MusicPlayer<Voice extends string> {
 
   /**
    * `input`: the game's state, asked once a bar; null says the piece is over (a scripted render's last bar).
-   * `at`: the first downbeat (a moment from now unless given). `ahead`: how long before its downbeat a
-   * bar is planned (s): enough to survive a slow tick. `pace`: the bar's tempo against the written one
-   * (1.06: six parts in a hundred faster), asked once for each bar as it is planned. `onBar`: told of
-   * each bar as it is planned (a display that follows the music). `only`: which of a bar's notes are
-   * played, all of them unless given (a desk's mute and solo).
    *
-   * The piece is read afresh for every bar, its tempo included, so one changed while it plays (a desk
-   * again) is heard from the next bar line.
+   * The piece is read afresh for every bar, its tempo included, so one changed while it plays (a desk)
+   * is heard from the next bar line.
    */
-  constructor(
-    ctx: BaseAudioContext,
-    out: AudioNode,
-    band: Band<Voice>,
-    piece: Piece<Voice>,
-    input: () => MusicInput | null,
-    o: { at?: number; ahead?: number; pace?: () => number; onBar?: (bar: PlannedBar) => void; only?: (note: NoteEvent<Voice>) => boolean } = {},
-  ) {
+  constructor(ctx: BaseAudioContext, out: AudioNode, band: Band<Voice>, piece: Piece<Voice>, input: () => MusicInput | null, o: PlayerOptions = {}) {
     this.current = new MusicEngine(ctx, out, band, voicesOf(piece));
     this.out = out;
     this.band = band;
@@ -77,6 +88,7 @@ export class MusicPlayer<Voice extends string> {
     this.pace = o.pace ?? null;
     this.onBar = o.onBar ?? null;
     this.only = o.only ?? null;
+    this.recordings = o.recordings ?? null;
     this.length = barSeconds(piece);
     this.origin = o.at ?? ctx.currentTime + 0.1;
   }
@@ -110,9 +122,56 @@ export class MusicPlayer<Voice extends string> {
       }
       this.last = { input, plan, pace };
       const notes = barEvents(this.piece, plan);
-      this.engine.playBar(this.only ? notes.filter(this.only) : notes, start, this.length / this.piece.beatsPerBar);
+      // A falling level's layers die away over the end of their last bar.
+      const fade = plan.leaving.length ? { from: start + FADE_FROM * this.length, to: start + this.length } : undefined;
+      this.engine.playBar(this.only ? notes.filter(this.only) : notes, start, this.length / this.piece.beatsPerBar, fade);
+      this.playRecordings(plan, start, fade);
       this.onBar?.({ input, plan, pace, start, seconds: this.length });
       this.count++;
+    }
+  }
+
+  /** A bar of each recording the plan has, and the fades of those coming in and going out. */
+  private playRecordings(plan: BarPlan, start: number, fade: { from: number; to: number } | undefined): void {
+    const { piece } = this;
+    if (!piece.recordings) return;
+    const playing = barRecordings(piece, plan);
+    for (const [id, r] of Object.entries(piece.recordings)) {
+      const on = playing.includes(id) && (this.only?.({ track: id }) ?? true);
+      const was = this.heard.get(id) ?? { level: 0, until: -Infinity, end: -Infinity };
+      const now = { ...was };
+      this.heard.set(id, now);
+      const level = on ? r.gain : 0;
+      if (level !== was.level) {
+        // In or out with its fade; a gain moved while it plays (a desk) is eased to.
+        const seconds = !on ? (r.fadeOut ?? RECORDING_FADE) : was.level === 0 ? (r.fadeIn ?? RECORDING_FADE) : 0.1;
+        this.engine.recordingLevel(id, level, start, seconds);
+        now.level = level;
+        now.until = on ? Infinity : start + 2 * seconds;
+      }
+      if (on && fade && plan.leaving.includes(id)) {
+        this.engine.recordingFall(id, fade.from, fade.to);
+        now.level = 0;
+        now.until = fade.to;
+      }
+      // Faded to nothing: it rests.
+      if (!on && start >= was.until) continue;
+      const buffer = this.recordings?.(r.file);
+      if (!buffer) continue;
+      now.end = start + this.length;
+      // The seconds of the recording that are one bar, and this bar's place in it.
+      const own = (piece.beatsPerBar * 60) / (r.tempo ?? piece.tempo);
+      const bars = Math.max(1, Math.round(r.bars));
+      const lead = r.lead ?? 0;
+      this.engine.playRecording(id, buffer, {
+        start,
+        seconds: this.length,
+        offset: lead + (plan.bar % bars) * own,
+        rate: r.keeps === 'pitch' ? 1 : own / this.length,
+        loop: { from: lead, to: lead + bars * own },
+        // Coming in, not carrying on from the bar before.
+        fresh: Math.abs(was.end - start) > 1e-6,
+      });
     }
   }
 
@@ -147,6 +206,8 @@ export class MusicPlayer<Voice extends string> {
     const old = this.current;
     this.current = new MusicEngine(old.ctx, this.out, this.band, voicesOf(this.piece));
     if (this.paused) this.current.fade(0, 0);
+    // The recordings that were in are in at once: the old engine's last stretch of each is still sounding.
+    for (const [id, { level }] of this.heard) if (level > 0) this.current.recordingLevel(id, level, old.ctx.currentTime, 0);
     setTimeout(() => old.destroy(), ringOut * 1000);
   }
 
@@ -157,7 +218,7 @@ export class MusicPlayer<Voice extends string> {
     const at = this.engine.ctx.currentTime + delay;
     this.engine.silenceUntil(at);
     if (this.piece.stingers[stinger]) {
-      const notes = barEvents(this.piece, { bar: 0, level: 0, layers: [], stingers: [{ id: stinger, bar: 0 }] });
+      const notes = barEvents(this.piece, { bar: 0, level: 0, layers: [], stingers: [{ id: stinger, bar: 0 }], leaving: [] });
       this.engine.playBar(notes, at, barSeconds(this.piece) / this.piece.beatsPerBar);
     }
   }

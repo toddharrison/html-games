@@ -13,7 +13,7 @@ import type { VoiceId } from './music/score';
 import { JUGGERNAUT, MONOLITH_DOWN, PIECES } from './music/scores';
 import { deskFromUrl, heatFromUrl, latencyFromUrl, musicFromUrl } from '../config';
 import { latencyLine } from './context';
-import { deskPiece, deskSession, deskStatus } from './deskSession';
+import { deskPiece, deskRecordings, deskSession, deskStatus } from './deskSession';
 import { random } from './random';
 import { Synth } from './synth';
 
@@ -80,7 +80,11 @@ export class BattleAudio {
     const held = heatFromUrl();
     const read = held === undefined ? () => heat.read(w) : () => ({ ...heat.read(w), heat: w.lastStand ? 1 : held });
     // A timer ticks it, so its bars keep coming whatever the frame rate.
-    this.music = new MusicPlayer(this.synth.ctx, this.out, BAND, piece, read, { pace: () => this.pace.read(w.behemoth.chassis.speed, !!w.lastStand) }).run();
+    this.music = new MusicPlayer(this.synth.ctx, this.out, BAND, piece, read, {
+      pace: () => this.pace.read(w.behemoth.chassis.speed, !!w.lastStand),
+      // No shipped piece has a recording yet: the desk's session is the only place one comes from.
+      ...(desk ? { recordings: deskRecordings(this.synth.ctx, desk) } : {}),
+    }).run();
     if (this.paused) this.music.setPaused(true);
   }
 
@@ -168,7 +172,7 @@ export class BattleAudio {
     if (!m.last) return 'MUSIC -';
     const { input, plan, pace } = m.last;
     const extra = [...input.themes, ...plan.stingers.map((s) => `[${s.id}]`)].join(' ');
-    return `MUSIC L${plan.level} HEAT ${input.heat.toFixed(2)} TEMPO ${Math.round(pace * 100)}%${m.playing ? '' : ' OFF'}${extra ? ` ${extra}` : ''}${deskFromUrl() ? ` ${deskStatus()}` : ''}`;
+    return `MUSIC L${plan.level}${plan.leaving.length ? ' FADE' : ''} HEAT ${input.heat.toFixed(2)} TEMPO ${Math.round(pace * 100)}%${m.playing ? '' : ' OFF'}${extra ? ` ${extra}` : ''}${deskFromUrl() ? ` ${deskStatus()}` : ''}`;
   }
 
   setPaused(paused: boolean): void {

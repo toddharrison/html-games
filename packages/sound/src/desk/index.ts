@@ -4,8 +4,29 @@
 // Imported as `@html-games/sound/desk`.
 
 export type { DeskContent, DeskControl, DeskPiece, DeskScript, DeskSection, DeskTable, Family, Range } from './content.ts';
-export { Desk, HISTORY, type Change, type Imported } from './desk.ts';
-export { emptySession, isEmpty, NEW_PART_GAIN, readSession, report, revise, sessionKey, storedSession, takeRead, type DeskSession, type PartEdit, type PieceEdit, type Taken } from './session.ts';
+export { Desk, HISTORY, SOUND_FILE, type Change, type Imported } from './desk.ts';
+export { browserRecordings, memoryRecordings, recordingName, sha256, type RecordingStore } from './recordings.ts';
+export {
+  emptySession,
+  filesOf,
+  isEmpty,
+  NEW_PART_GAIN,
+  NEW_RECORDING_GAIN,
+  placeOf,
+  readSession,
+  report,
+  revise,
+  sessionKey,
+  sizeText,
+  storedSession,
+  takeRead,
+  type DeskSession,
+  type FileFacts,
+  type PartEdit,
+  type PieceEdit,
+  type RecordingEdit,
+  type Taken,
+} from './session.ts';
 export { leaves, Settings, type Leaf, type Overrides, type SettingValue } from './settings.ts';
 export { openDesk } from './ui.ts';
 export { explain, partWords, preview, rangeFor, shown, words } from './view.ts';

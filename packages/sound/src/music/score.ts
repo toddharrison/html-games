@@ -50,6 +50,37 @@ export interface Theme {
   floor: number;
 }
 
+/**
+ * A recording that plays along with the bars: a background track, kept in step with the layers. Bar `n`
+ * of the piece plays its bar `n % bars`, started on the downbeat. It is named in `levels`, in a theme's
+ * `layers` and `replaces`, and in a stinger's `mutes` as a layer is, and comes in and goes out with a fade
+ * where a layer starts and stops.
+ */
+export interface Recording {
+  /** The game's name for the sound file. */
+  file: string;
+  gain: number;
+  /** The bars it holds: it comes round after them. */
+  bars: number;
+  /** The tempo it was recorded at, in the piece's beats a minute; the piece's own unless given. */
+  tempo?: number;
+  /** Seconds into the file of its first downbeat (0 unless given). */
+  lead?: number;
+  /** Seconds it takes to come in, and to go out (`RECORDING_FADE` each unless given). */
+  fadeIn?: number;
+  fadeOut?: number;
+  /**
+   * What it keeps when a bar isn't the length it was recorded at (the game moved the tempo). `time` (unless
+   * given): it is played faster or slower so each of its bars fills the bar, and its pitch moves with its
+   * speed. `pitch`: it plays at its own speed and each bar starts on the downbeat, so a quicker bar loses
+   * its end and a slower one hears the next bar's start twice: for a wash, not for a rhythm.
+   */
+  keeps?: 'time' | 'pitch';
+}
+
+/** Seconds a recording takes to come in or go out unless it says. */
+export const RECORDING_FADE = 2;
+
 export interface Piece<Voice extends string = string> {
   id: string;
   /** Beats a minute. */
@@ -66,6 +97,8 @@ export interface Piece<Voice extends string = string> {
   themes: Record<string, Theme>;
   /** A stinger for the bar the music climbs to a level (by level): an arrival, such as a cymbal crash. */
   rises?: Record<number, string>;
+  /** Recordings that play along, by the name the levels and themes know each by (never a layer's name). */
+  recordings?: Record<string, Recording>;
 }
 
 const VEL = { normal: 0.7, accent: 1, ghost: 0.4 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MusicEngine, type Band, type Shot } from '../../src/music/engine.ts';
+import { MusicEngine, SEAM, type Band, type Shot } from '../../src/music/engine.ts';
 import { echo, ensemble, eq } from '../../src/music/inserts.ts';
 import { hz } from '../../src/music/patch.ts';
 import type { NoteEvent } from '../../src/music/director.ts';
@@ -239,5 +239,69 @@ describe('MusicEngine', () => {
     expect(lfos).toHaveLength(6);
     engine.destroy();
     expect(lfos.every((n) => (n.stopAt as unknown[]).length === 1)).toBe(true);
+  });
+
+  it('fades the notes of a leaving layer on a fader of their own, and leaves the rest on the channel', () => {
+    const { ctx } = fakeContext();
+    const { band: b, played } = band();
+    const engine = new MusicEngine(ctx, ctx.destination, b, ['drum', 'brass']);
+    engine.playBar([note('drum', 0), note('brass', 0, { fades: true }), note('brass', 2, { fades: true }), note('drum', 1, { fades: true })], 10, 0.5, { from: 11, to: 12 });
+    const [drum, brassA, brassB, drumFading] = played.map((p) => fake(p.out));
+    // One fader for the bar's leaving notes of a voice, into that voice's channel.
+    expect(brassA).toBe(brassB);
+    expect(fakeParam(brassA!.gain).calls).toEqual([['setValueAtTime', 1, 11], ['linearRampToValueAtTime', 0, 12]]);
+    expect(drumFading).not.toBe(drum);
+    expect(drumFading!.to).toEqual([drum]);
+    expect(drum!.channelCountMode).toBe('explicit');
+    // With no fade given, a note marked as fading plays as any other.
+    engine.playBar([note('brass', 0, { fades: true })], 20, 0.5);
+    expect(fake(played.at(-1)!.out)).toBe(brassA!.to[0]);
+  });
+
+  it('plays a stretch of a recording through its own fader, crossfaded at each end, for its length in the recording\'s own seconds', () => {
+    const { ctx, nodes } = fakeContext();
+    const engine = new MusicEngine(ctx, ctx.destination, band().band, ['drum']);
+    const buffer = ctx.createBuffer(2, 44100 * 8, 44100);
+    engine.recordingLevel('bed', 0.5, 10, 2);
+    engine.playRecording('bed', buffer, { start: 10, seconds: 2, offset: 4, rate: 1.25 });
+    const source = nodes.find((n) => n.kind === 'source')!;
+    expect(source.started).toEqual([[10, 4]]);
+    expect(source.lasting).toBeCloseTo((2 + SEAM) * 1.25);
+    expect(fakeParam(source.playbackRate).value).toBe(1.25);
+    const seam = source.to[0]!;
+    expect(fakeParam(seam.gain).calls).toEqual([['setValueAtTime', 0, 10], ['linearRampToValueAtTime', 1, 10 + SEAM], ['setValueAtTime', 1, 12], ['linearRampToValueAtTime', 0, 12 + SEAM]]);
+    const fader = seam.to[0]!;
+    // Silent until told to come in, then eased: all but there when its seconds are up.
+    expect(fakeParam(fader.gain).value).toBe(0);
+    expect(fakeParam(fader.gain).calls).toEqual([['setTargetAtTime', 0.5, 10, 0.5]]);
+    // The next stretch uses the same fader.
+    engine.playRecording('bed', buffer, { start: 12, seconds: 2, offset: 6, rate: 1.25 });
+    expect(nodes.filter((n) => n.kind === 'source')[1]!.to[0]!.to[0]).toBe(fader);
+    expect(source.loop).toBe(false);
+    // A stretch past the recording's end plays nothing.
+    engine.playRecording('bed', buffer, { start: 14, seconds: 2, offset: 8, rate: 1 });
+    expect(count(nodes, 'source')).toBe(2);
+    // Told the bars that come round, it goes on from their start when it runs past their end.
+    engine.playRecording('bed', buffer, { start: 16, seconds: 2, offset: 4.5, rate: 1, loop: { from: 0.5, to: 6.5 } });
+    const looped = nodes.filter((n) => n.kind === 'source')[2]!;
+    expect([looped.loop, looped.loopStart, looped.loopEnd]).toEqual([true, 0.5, 6.5]);
+    // Not when the file is shorter than the bars it is said to hold.
+    engine.playRecording('bed', buffer, { start: 18, seconds: 2, offset: 4.5, rate: 1, loop: { from: 0.5, to: 9 } });
+    expect(nodes.filter((n) => n.kind === 'source')[3]!.loop).toBe(false);
+  });
+
+  it('a recording falls with its level to nothing on the bar line, and stops with a finale\'s silence', () => {
+    const { ctx, nodes } = fakeContext();
+    const engine = new MusicEngine(ctx, ctx.destination, band().band, ['drum']);
+    const buffer = ctx.createBuffer(1, 44100 * 8, 44100);
+    engine.recordingLevel('bed', 0.5, 0, 0);
+    engine.playRecording('bed', buffer, { start: 0, seconds: 2, offset: 0, rate: 1, fresh: true });
+    engine.recordingFall('bed', 1, 2);
+    const source = nodes.find((n) => n.kind === 'source')!;
+    // Coming in from nothing, its first sound is whole: no seam to come in over.
+    expect(fakeParam(source.to[0]!.gain).calls).toEqual([['setValueAtTime', 1, 0], ['setValueAtTime', 1, 2], ['linearRampToValueAtTime', 0, 2 + SEAM]]);
+    expect(fakeParam(source.to[0]!.to[0]!.gain).calls).toEqual([['setValueAtTime', 0.5, 0], ['setValueAtTime', 0.5, 1], ['linearRampToValueAtTime', 0, 2]]);
+    engine.silenceUntil(3);
+    expect(source.stopAt).toEqual([0.2]);
   });
 });

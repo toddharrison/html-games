@@ -72,13 +72,14 @@ export const STYLE = `
 .desk-why { min-height: 36px; color: var(--bone); margin-bottom: 6px; }
 .desk-why small { display: block; color: var(--dim); font-size: 12px; }
 .desk-time { width: 100%; height: 118px; display: block; margin-bottom: 14px; }
-.desk-grid { display: grid; grid-template-columns: 372px 1fr; position: relative; }
+.desk-grid { display: grid; grid-template-columns: 404px 1fr; position: relative; }
 .desk-parts > div { height: 26px; display: flex; align-items: center; gap: 5px; padding-right: 8px; white-space: nowrap; }
 .desk-parts > .head { height: 22px; }
 .desk-parts > .group { height: 30px; align-items: flex-end; padding-bottom: 4px; color: var(--dim); font-size: 12px; border-bottom: 1px solid var(--rule-soft); }
 .desk-parts > .group b { font: italic 14px/1.1 var(--serif); font-weight: normal; color: var(--bone); margin-right: 4px; }
 .desk-parts > .group span { overflow: hidden; text-overflow: ellipsis; }
 .desk-parts > .group button { margin-left: auto; padding: 0 8px; font-size: 12px; }
+.desk-parts > .group button + button { margin-left: 0; }
 .desk-part .name { font: italic 14px/1 var(--serif); flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
 .desk-part.lit .name { color: var(--bone); }
 .desk-part.off .name { text-decoration: line-through; color: var(--faint); }
@@ -88,8 +89,13 @@ export const STYLE = `
 .desk-part select { width: 74px; padding: 1px 2px; font-size: 12px; color: var(--dim); }
 .desk-part input[type=range] { width: 58px; }
 .desk-part output { width: 28px; text-align: right; font-size: 12px; color: var(--dim); }
-.desk-part .lv { display: flex; gap: 1px; width: 50px; }
+.desk-part .lv { display: flex; gap: 1px; min-width: 50px; }
 .desk-part .lv button { width: 12px; height: 16px; padding: 0; font-size: 9px; line-height: 14px; border-radius: 2px; color: var(--faint); }
+.desk-part .lv button.th { width: 17px; margin-left: 1px; font-size: 8px; letter-spacing: -.3px; }
+.desk-part.new .name::before { content: "new "; color: var(--brass); font: 10px/1 var(--sans, sans-serif); font-style: normal; text-transform: uppercase; letter-spacing: .5px; }
+.desk-part .file { width: 74px; font-size: 11px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+.desk-part .file.bad { color: var(--alarm); }
+.desk-part.recording .undo { color: var(--dim); }
 .desk-part .lv button.on { color: #17190f; }
 .desk-part .undo { width: 18px; padding: 0; border: 0; background: none; color: var(--brass); }
 .desk-part .undo[hidden] { display: block; visibility: hidden; }
@@ -125,5 +131,9 @@ export const STYLE = `
 .desk dialog ul { margin: 4px 0 10px; padding-left: 18px; }
 .desk dialog li { margin: 2px 0; }
 .desk dialog .bad { color: var(--alarm); }
-.desk.dropping::after { content: "Drop a MIDI file to hear it, or a saved session to open it"; position: fixed; inset: 12px; border: 2px dashed var(--brass); background: rgba(18, 21, 15, .88); display: grid; place-items: center; font: italic 24px var(--serif); color: var(--brass); z-index: 5; pointer-events: none; }
+.desk-silences-all { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 18px; max-height: 56vh; overflow: auto; margin-bottom: 12px; }
+.desk-silences h3 { display: flex; align-items: baseline; gap: 8px; margin: 8px 0 2px; }
+.desk-silences h3 button { padding: 0 6px; font-size: 11px; }
+.desk-silences label { display: block; font-size: 13px; }
+.desk.dropping::after { content: "Drop a MIDI file or a recording to hear it, or a saved session to open it"; position: fixed; inset: 12px; border: 2px dashed var(--brass); background: rgba(18, 21, 15, .88); display: grid; place-items: center; font: italic 24px var(--serif); color: var(--brass); z-index: 5; pointer-events: none; }
 `;

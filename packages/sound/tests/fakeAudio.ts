@@ -54,8 +54,12 @@ export function fakeContext(sampleRate = 44100) {
     createStereoPanner: () => node('panner', { pan: param(0) }),
     createDynamicsCompressor: () => node('compressor', { threshold: param(-24), knee: param(30), ratio: param(12), attack: param(0.003), release: param(0.25) }),
     createBufferSource: () => {
-      const n = node('source', { buffer: null, loop: false, playbackRate: param(1), started: [] as number[][], stopped: 0, stopAt: [] as (number | undefined)[] });
-      n.start = (when = 0, offset = 0) => void (n.started as number[][]).push([when, offset]);
+      const n = node('source', { buffer: null, loop: false, loopStart: 0, loopEnd: 0, playbackRate: param(1), started: [] as number[][], stopped: 0, stopAt: [] as (number | undefined)[] });
+      n.start = (when = 0, offset = 0, duration?: number) => {
+        (n.started as number[][]).push([when, offset]);
+        // The length asked for, where one was (a stretch of a recording).
+        if (duration !== undefined) n.lasting = duration;
+      };
       n.stop = (when?: number) => {
         n.stopped = (n.stopped as number) + 1;
         (n.stopAt as (number | undefined)[]).push(when);

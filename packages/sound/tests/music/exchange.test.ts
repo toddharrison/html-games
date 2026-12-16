@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandParts, layout, LOOP, partsTable, pieceMidi, readPieceMidi, readTrackName, trackName } from '../../src/music/exchange.ts';
+import { bandParts, layout, LOOP, partsTable, pieceMidi, readPieceMidi, readTrackName, voiceNamed, trackName } from '../../src/music/exchange.ts';
 import { encodeMidi, readMidi, type MidiFile } from '../../src/music/midi.ts';
 import { dynamicOf, notate, parse, rebar, velocityOf, type Note } from '../../src/music/score.ts';
 import { PIECE } from './piece.ts';
@@ -212,7 +212,7 @@ describe('a piece out to a DAW and back', () => {
 
   it('leaves out notes outside a part\'s own bars, and says so', () => {
     const back = readPieceMidi(edited((f) => track(f, 'giant.0').notes.push({ tick: 0, ticks: Q, pitch: 60, velocity: 106 })), PIECE);
-    expect(back.problems).toEqual(['giant.0: 1 note outside its own bars (giant, bars 4 to 4) was left out']);
+    expect(back.problems).toEqual(['giant.0: 1 note outside its own bars (giant, bar 4) was left out']);
     expect(back.parts.find((p) => p.name === 'giant.0')!.changed).toBe(false);
   });
 
@@ -236,6 +236,48 @@ describe('a piece out to a DAW and back', () => {
     expect([counter.voice, counter.was, counter.changed, counter.notation]).toEqual(['strings', undefined, true, 'E4:4 | F4:4']);
     expect(back.parts.some((p) => p.name === 'Master')).toBe(false);
     expect(back.problems).toEqual(['unnamed: a new track with no voice in its name: name it "part (voice)"']);
+  });
+
+  it('gives a new track a voice when told the band\'s: its name\'s, the one its name is nearest, or the fallback', () => {
+    const voices = ['drum', 'strings', 'brass', 'cymbal', 'choir'];
+    const one = (name: string) => ({ name, notes: [{ tick: 0, ticks: 4 * Q, pitch: 64, velocity: 106 }] });
+    const back = readPieceMidi(
+      edited((f) => f.tracks.push(one('counter (strings)'), one('Track 12'), one('Brass 2 take'), one('pad (synth)'), one('Choir Ahs (new)'))),
+      PIECE,
+      { voices, fallback: 'strings' },
+    );
+    const voice = (name: string) => back.parts.find((p) => p.name === name)!.voice;
+    expect([voice('counter'), voice('Track 12'), voice('Brass 2 take'), voice('pad'), voice('Choir Ahs')]).toEqual(['strings', 'strings', 'brass', 'strings', 'choir']);
+    // None is a problem: each is read, and what it was given is said.
+    expect(back.problems).toEqual([]);
+    expect(back.tidied).toEqual([
+      'Track 12: a new track with no voice in its name; it plays on strings until you choose another',
+      'Brass 2 take: a new track with no voice in its name; it plays on brass (from its name) until you choose another',
+      'pad: a new track, and the band has no "synth"; it plays on strings until you choose another',
+      'Choir Ahs: a new track, and the band has no "new"; it plays on choir (from its name) until you choose another',
+    ]);
+    expect(back.parts.filter((p) => !p.was).every((p) => p.kind === 'layer' && p.notation === 'E4:4 | .:4')).toBe(true);
+    expect(voiceNamed('Low Brass 2', ['brass', 'lowBrass'])).toBe('lowBrass');
+  });
+
+  it('reads what a new track has in a stinger\'s bars as new parts of that stinger, in the file\'s order', () => {
+    const back = readPieceMidi(
+      edited((f) => {
+        // The loop is bars 1 and 2; the giant's stinger is bar 4, the fanfare bars 10 and 11; bar 3 is rest.
+        f.tracks.push({ name: 'hit (cymbal)', notes: [{ tick: 3 * 4 * Q, ticks: 4 * Q, pitch: 64, velocity: 127 }, { tick: 10 * 4 * Q, ticks: 2 * Q, pitch: 64, velocity: 106 }] });
+        f.tracks.push({ name: 'roll (drum)', notes: [{ tick: 0, ticks: Q, pitch: 36, velocity: 106 }, { tick: 3 * 4 * Q, ticks: Q, pitch: 36, velocity: 106 }, { tick: 2 * 4 * Q, ticks: Q, pitch: 36, velocity: 106 }] });
+      }),
+      PIECE,
+      { voices: ['drum', 'strings', 'brass', 'cymbal', 'choir'] },
+    );
+    const fresh = back.parts.filter((p) => !p.was).map((p) => [p.name, p.kind, p.voice, p.track, p.notation]);
+    expect(fresh).toEqual([
+      ['giant.1', 'stinger', 'cymbal', 'hit', 'E4:4!'],
+      ['fanfare.2', 'stinger', 'cymbal', 'hit', '.:4 | E4:2 .'],
+      ['roll', 'layer', 'drum', undefined, 'C2:1 .:3 | .:4'],
+      ['giant.2', 'stinger', 'drum', 'roll', 'C2:1 .:3'],
+    ]);
+    expect(back.problems).toEqual(['roll: 1 note in the bars of rest between sections was left out (bar 3)']);
   });
 
   it('will not read a file in another meter', () => {

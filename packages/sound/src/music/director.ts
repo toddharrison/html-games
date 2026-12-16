@@ -3,7 +3,8 @@
 // step: they all loop on the same bar count.
 //
 // Intensity rises at once and falls one level at a time, only after the heat has stayed low for
-// `HOLD_BARS`, so the music doesn't flap with every lull.
+// `HOLD_BARS`, so the music doesn't flap with every lull. A fall is played out, not cut: the level is
+// held for one bar more, in which the layers that are going fade away (`BarPlan.leaving`).
 
 import type { Note, Piece } from './score.ts';
 
@@ -28,6 +29,8 @@ export interface BarPlan {
   level: number;
   layers: string[];
   stingers: StingerPlay[];
+  /** Of `layers`, the ones on their last bar: the level falls on the next, and they fade out toward this one's end. */
+  leaving: string[];
 }
 
 /** One note to play, `beat` counted from the bar's downbeat, `vel` already scaled by its part's gain. */
@@ -42,16 +45,22 @@ export interface NoteEvent<Voice extends string = string> extends Note {
    * (positive: it was higher), for voices that slide.
    */
   slur?: number;
+  /** Its layer is leaving (`BarPlan.leaving`): it fades out with the bar. */
+  fades?: true;
 }
 
-/** Bars the heat must stay below the current level before the music drops a level. */
+/** Bars the heat must stay below the current level before the music starts down a level: the last of them is the bar the leaving layers fade in. */
 export const HOLD_BARS = 2;
+/** How far through its last bar a leaving layer still plays in full: from there it fades, to nothing on the bar line. */
+export const FADE_FROM = 0.5;
 
 export class Director {
   private readonly piece: Piece;
   private bar = 0;
   private level = 0;
   private lowFor = 0;
+  /** The bar just planned was the level's last: its layers were told to fade. */
+  private fading = false;
   private present: string[] = [];
   private playing: StingerPlay[] = [];
 
@@ -68,15 +77,26 @@ export class Director {
 
     const floor = Math.max(0, ...themes.map((id) => piece.themes[id]!.floor));
     const target = Math.max(floor, levelFor(input.heat, piece.thresholds));
+    // The level's own layers a fall would take away, before it is known whether this bar is its last.
+    let leaving: string[] = [];
     if (target > this.level) {
       this.level = target;
       this.lowFor = 0;
+      this.fading = false;
       this.start(piece.rises?.[target]);
-    } else if (target < this.level && ++this.lowFor >= HOLD_BARS) {
+    } else if (target === this.level) {
+      // Back up to where it is, even during the fade: nothing falls.
+      this.lowFor = 0;
+      this.fading = false;
+    } else if (this.fading) {
+      // The fade has been played: down a level, and the count starts again.
       this.level--;
       this.lowFor = 0;
-    } else if (target === this.level) {
-      this.lowFor = 0;
+      this.fading = false;
+    } else if (++this.lowFor >= HOLD_BARS) {
+      this.fading = true;
+      const below = piece.levels[this.level - 1]!;
+      leaving = piece.levels[this.level]!.filter((l) => !below.includes(l));
     }
 
     let layers = [...piece.levels[this.level]!];
@@ -89,7 +109,7 @@ export class Director {
     const muted = new Set(stingers.flatMap((s) => piece.stingers[s.id]!.mutes));
     layers = layers.filter((l) => !muted.has(l));
 
-    const plan: BarPlan = { bar: this.bar++, level: this.level, layers, stingers };
+    const plan: BarPlan = { bar: this.bar++, level: this.level, layers, stingers, leaving: leaving.filter((l) => layers.includes(l)) };
     this.playing = stingers.map((s) => ({ id: s.id, bar: s.bar + 1 })).filter((s) => piece.stingers[s.id]!.parts.some((p) => s.bar < p.bars.length));
     return plan;
   }
@@ -111,28 +131,42 @@ export function levelFor(heat: number, thresholds: readonly number[]): number {
   return thresholds.filter((t) => heat >= t).length;
 }
 
-/** The notes a bar plan plays. Layers loop over the piece's bar count; stingers play their own bar. */
+/**
+ * The notes a bar plan plays. Layers loop over the piece's bar count; stingers play their own bar. A
+ * recording among the plan's layers has no notes: `barRecordings` names those.
+ */
 export function barEvents<Voice extends string>(piece: Piece<Voice>, plan: BarPlan): NoteEvent<Voice>[] {
   const out: NoteEvent<Voice>[] = [];
-  const add = (track: string, part: { voice: Voice; gain: number }, notes: Note[] | undefined, before: Note[] | undefined) => {
+  const add = (track: string, part: { voice: Voice; gain: number }, notes: Note[] | undefined, before: Note[] | undefined, fades = false) => {
     for (const n of notes ?? []) {
       const e: NoteEvent<Voice> = { ...n, vel: n.vel * part.gain, dyn: n.vel, track, voice: part.voice };
       const from = slurredFrom(n, notes!, before, piece.beatsPerBar);
       if (from !== undefined) e.slur = from;
+      if (fades) e.fades = true;
       out.push(e);
     }
   };
   for (const id of plan.layers) {
     const l = piece.layers[id];
-    if (!l) throw new Error(`${piece.id}: no layer "${id}"`);
+    if (!l) {
+      if (piece.recordings?.[id]) continue;
+      throw new Error(`${piece.id}: no layer "${id}"`);
+    }
+    // A layer with no bars yet (a part being written) plays nothing.
+    if (!l.bars.length) continue;
     const at = plan.bar % l.bars.length;
     // The bar before it in the loop (none before the piece's first bar).
-    add(id, l, l.bars[at], plan.bar > 0 ? l.bars[(at + l.bars.length - 1) % l.bars.length] : undefined);
+    add(id, l, l.bars[at], plan.bar > 0 ? l.bars[(at + l.bars.length - 1) % l.bars.length] : undefined, plan.leaving.includes(id));
   }
   for (const s of plan.stingers) {
     piece.stingers[s.id]!.parts.forEach((p, i) => add(`${s.id}.${i}`, p, p.bars[s.bar], p.bars[s.bar - 1]));
   }
   return out;
+}
+
+/** The recordings a bar plan has playing: those of the piece's that are among its layers. */
+export function barRecordings(piece: Pick<Piece, 'recordings'>, plan: Pick<BarPlan, 'layers'>): string[] {
+  return plan.layers.filter((id) => piece.recordings?.[id]);
 }
 
 const ACCENT = 1;

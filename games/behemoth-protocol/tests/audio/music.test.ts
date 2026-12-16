@@ -167,7 +167,7 @@ describe('the last stand', () => {
       [2, 0.5],
     ]);
     // Advance's first long C is tied two beats into the next bar: its strokes carry on over the line.
-    const first = barEvents(ADVANCE, { bar: 0, level: 3, layers: ['lastStand.fanfare'], stingers: [] });
+    const first = barEvents(ADVANCE, { bar: 0, level: 3, layers: ['lastStand.fanfare'], stingers: [], leaving: [] });
     expect(Math.max(...first.map((n) => n.beat + n.dur))).toBeCloseTo(7, 9);
   });
 });

@@ -69,6 +69,8 @@ export interface DeskContent<Voice extends string> {
   /** The band every piece plays through. Its numbers are read from the tables below, so a change is heard. */
   band: Band<Voice>;
   tables: DeskTable[];
+  /** The voice a MIDI track new to the score plays on when its name says none of the band's (the band's first unless given). */
+  newVoice?: Voice;
   family?(voice: Voice): Family;
   /** Each voice alone: a phrase in the score's notation, in 4/4, and the tempo to play them at. */
   audition?: { phrases: Partial<Record<Voice, string>>; tempo: number };

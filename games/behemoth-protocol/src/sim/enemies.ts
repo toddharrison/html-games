@@ -1,5 +1,5 @@
 import { ENEMIES, type EnemyId, type EnemyTurretDef, type Facing, type GunTarget } from '../content/enemies';
-import { CONCEALMENT, ENEMY, FIRE, PURSUIT, TRAPDOOR } from '../content/tuning';
+import { CONCEALMENT, ENEMY, FIRE, PURSUIT, RAM, TRAPDOOR } from '../content/tuning';
 import { WEAPONS, type WeaponDef } from '../content/weapons';
 import { behaviorBand } from '../content/behaviors';
 import { behave } from './ai';
@@ -12,7 +12,7 @@ import type { KillCause } from './events';
 import { burnWreck, shootFlame, smoky } from './fire';
 import { frameRight, inFrame } from './frame';
 import { footprint, hitched, hullBox, revealRadius, trailerBox } from './behemoth';
-import { angleDiff, boxBounds, circleIntersectsRect, clamp, distanceToBox, rotateToward, type Rect } from './math';
+import { angleDiff, boxBounds, circleIntersectsBox, circleIntersectsRect, clamp, distanceToBox, rotateToward, type Box, type Rect } from './math';
 import { objectiveTaken } from './objective';
 import { stepMask } from './mask';
 import { legged } from './strider';
@@ -292,8 +292,7 @@ function moveEnemy(w: World, e: Enemy, dt: number): void {
   // Impassable tiles (intact buildings): slide along whichever axis is free; if forward is
   // blocked, swerve sideways in the orbit direction to get around.
   const r = e.def.radius;
-  // A team boarding a stopped hull walks up to its side: it's about to climb it.
-  const hull = e.ai.sap?.phase === 'board' ? [] : stoppedHull(w);
+  const hull = stoppedHull(w, e);
   const nx = e.x + e.vx * dt;
   if (t.speedAt(nx + Math.sign(e.vx) * r, e.y, mob) === 0) {
     e.vx = 0;
@@ -351,18 +350,25 @@ export function hitFacing(e: Enemy, dx: number, dy: number): Facing {
 /**
  * The Behemoth's footprint once it has ground to a halt in the last stand, and its trailer's if
  * one is still in tow: solid obstacles units slide along. (While it's moving, anything either
- * touches is crushed instead.)
+ * touches is crushed instead.) A sapper team boarding it is kept only from under the turned hull
+ * itself (`side`: where the hull would crush it, `RAM.crushRadius`), not the rect round it, so it
+ * walks up to the side to climb; it goes round the hull's ends and the trailer like anyone. It
+ * walked through them before, and was crushed there (Dec 15, 2026).
  */
-function stoppedHull(w: World): Rect[] {
+function stoppedHull(w: World, e: Enemy): { rects: Rect[]; side: Box | null } {
   const b = w.behemoth;
-  if (!w.lastStand || b.vx >= 0.5) return [];
+  if (!w.lastStand || b.vx >= 0.5) return { rects: [], side: null };
   const t = b.destroyed ? null : hitched(b);
-  return t ? [footprint(b), boxBounds(trailerBox(t))] : [footprint(b)];
+  const trailer = t ? [boxBounds(trailerBox(t))] : [];
+  return e.ai.sap?.phase === 'board' ? { rects: trailer, side: hullBox(b) } : { rects: [footprint(b), ...trailer], side: null };
 }
 
 /** Moving to (x, y) would put the unit against the hull (or its trailer) when it isn't already. */
-function entersHull(hull: Rect[], e: Enemy, x: number, y: number): boolean {
-  return hull.some((h) => circleIntersectsRect(x, y, e.def.radius, h) && !circleIntersectsRect(e.x, e.y, e.def.radius, h));
+function entersHull(hull: { rects: Rect[]; side: Box | null }, e: Enemy, x: number, y: number): boolean {
+  const r = e.def.radius;
+  const under = r * RAM.crushRadius;
+  if (hull.side && circleIntersectsBox(hull.side, x, y, under) && !circleIntersectsBox(hull.side, e.x, e.y, under)) return true;
+  return hull.rects.some((h) => circleIntersectsRect(x, y, r, h) && !circleIntersectsRect(e.x, e.y, r, h));
 }
 
 /** How a gun is laid: its traverse, reach, telegraph, pivot, and what it shoots at. */

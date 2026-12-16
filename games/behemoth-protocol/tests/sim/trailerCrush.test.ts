@@ -271,4 +271,21 @@ describe('units and the trailer', () => {
       expect(crushed(log)).toHaveLength(0);
     }
   });
+
+  // Sixty seeds, so it holds on any machine (three passed here and failed on the deploy's runner):
+  // sapper teams boarding the stranded hull walked through its ends to reach its side and were
+  // crushed there (Dec 15, 2026). About 8 s here; the runner is up to five times slower.
+  it('nobody is crushed against a stranded hull or its trailer, sapper teams boarding it included, over sixty seeds', { timeout: 120_000 }, () => {
+    const lost: string[] = [];
+    for (let seed = 1; seed <= 60; seed++) {
+      const w = createWorld({ ...OPTS, seed, behemoth: newRun(seed, 'class2', ['trailer']).behemoth });
+      w.encounter.off = true;
+      steps(w, 60);
+      damageComponent(w.behemoth, 'treads', 1e6, w.events);
+      const log = steps(w, 60 * 60);
+      expect(w.lastStand).not.toBeNull();
+      for (const e of crushed(log)) if (e.type === 'enemyDestroyed') lost.push(`seed ${seed}: ${e.enemy}`);
+    }
+    expect(lost).toEqual([]);
+  });
 });

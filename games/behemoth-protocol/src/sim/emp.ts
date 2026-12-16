@@ -4,7 +4,7 @@ import { MATERIALS } from '../content/terrain';
 import { hullWidth } from './behemoth';
 import { markFlash } from './conditions';
 import { cutVolley } from './enemies';
-import type { Enemy } from './entities';
+import { aloft, type Enemy } from './entities';
 import { fryFlung } from './trainCars';
 import type { World } from './world';
 
@@ -17,9 +17,9 @@ import type { World } from './world';
  * trailer. `stepEnemies` holds a stunned unit still.
  */
 
-/** Whether a pulse can knock out this unit: any vehicle or emplacement, never troops on foot. */
+/** Whether a pulse can knock out this unit: any vehicle or emplacement on the ground, never troops on foot, never a unit in the air (SPEC §7.7). */
 function empable(e: Enemy): boolean {
-  return e.alive && e.def.mobility !== 'foot';
+  return e.alive && e.def.mobility !== 'foot' && !aloft(e);
 }
 
 /** Whether a unit's body is within a pulse's reach from (x, y). */

@@ -16,12 +16,13 @@ import {
 } from './behemoth';
 import { blastDrones } from './drones';
 import { destroyEnemy } from './enemies';
-import { allocId, sealed, type Mine } from './entities';
+import { allocId, aloft, onHull, sealed, type GroundCharge, type Mine } from './entities';
 import { fireBurst } from './fire';
 import { distanceToBox } from './math';
 import type { KillCause, SimEvent } from './events';
 import { TIMER_SLACK } from './loop';
 import type { Rng } from './rng';
+import { chargeAt, shootCharge } from './sappers';
 import type { World } from './world';
 
 /**
@@ -233,7 +234,8 @@ export function stepMines(w: World, dt: number): void {
     m.arm -= dt;
     m.life -= dt;
     if (m.fuse === null) {
-      const near = m.arm <= 0 && w.enemies.some((e) => e.alive && Math.hypot(e.x - m.x, e.y - m.y) - e.def.radius <= TRAILER_MINE.trigger);
+      // (Not a sapper team on the hull: that would set it off against the hull itself. Nor a unit passing over in the air.)
+      const near = m.arm <= 0 && w.enemies.some((e) => e.alive && !onHull(e) && !aloft(e) && Math.hypot(e.x - m.x, e.y - m.y) - e.def.radius <= TRAILER_MINE.trigger);
       if (m.life <= 0) m.fuse = 0;
       else if (near) m.fuse = TRAILER_MINE.fuse;
     }
@@ -245,14 +247,23 @@ export function stepMines(w: World, dt: number): void {
   w.mines = w.mines.filter((m) => m.alive);
 }
 
-/** A round or a blast reached an armed mine: it goes up next step. */
-export function triggerMine(m: Mine): void {
-  if (m.alive && m.arm <= 0) m.fuse = Math.min(m.fuse ?? 0, 0);
+/** A round or a blast reached an armed mine: it goes up next step. A sapper team's charge on the ground goes up where it lies (`shootCharge`). */
+export function triggerMine(m: Mine | GroundCharge): void {
+  if ('team' in m) shootCharge(m);
+  else if (m.alive && m.arm <= 0) m.fuse = Math.min(m.fuse ?? 0, 0);
 }
 
-/** The armed mine a point is on, if any (for rounds). */
-export function mineAt(w: World, x: number, y: number): Mine | undefined {
+/** The armed jettisoned trailer a point is on, if any. */
+export function trailerMineAt(w: World, x: number, y: number): Mine | undefined {
   return w.mines.find((m) => m.alive && m.arm <= 0 && Math.hypot(x - m.x, y - m.y) <= m.radius);
+}
+
+/**
+ * What the Behemoth's fire sets off at a point, if anything (a round, a beam, a slug, an arc, a
+ * flame): an armed jettisoned trailer, or a sapper team's charge laid on the ground (SPEC §7.5).
+ */
+export function mineAt(w: World, x: number, y: number): Mine | GroundCharge | undefined {
+  return trailerMineAt(w, x, y) ?? chargeAt(w, x, y);
 }
 
 function blowMine(w: World, m: Mine): void {

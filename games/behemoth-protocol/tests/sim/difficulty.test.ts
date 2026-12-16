@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DIFFICULTY, DIFFICULTIES, DIFFICULTY_IDS, difficultyBrief, type DifficultyId } from '../../src/content/difficulties';
+import { DIRECTIVE_IDS } from '../../src/content/directives';
 import { MAP_EVENTS } from '../../src/content/mapEvents';
 import { MODES } from '../../src/content/modes';
 import { fromV14, parseRun, serializeRun } from '../../src/save/runSave';
@@ -12,7 +13,7 @@ import { hashSeed } from '../../src/sim/rng';
 import { battleEnemy, battleThreat, completeBattle, currentBattle, enterMapNode, newRun, salvageGain, salvageScale, summarizeRun, type RunState } from '../../src/sim/run';
 import { bankSalvage, paySalvage, salvageWorth } from '../../src/sim/salvage';
 import { scoreEntry } from '../../src/sim/scores';
-import { nodeAt, reachable } from '../../src/sim/sectorMap';
+import { nodeAt, objectiveNode, reachable } from '../../src/sim/sectorMap';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
@@ -40,6 +41,12 @@ describe('difficulty content', () => {
     expect(DIFFICULTY_IDS).toContain(DEFAULT_DIFFICULTY);
   });
 
+  it('Very hard is Hard with 15% more threat and the same salvage, listed last', () => {
+    expect(DIFFICULTIES.veryHard).toEqual({ id: 'veryHard', name: 'Very hard', salvage: 1, threat: 1.15, finalMode: true });
+    expect(DIFFICULTY_IDS).toEqual(['easy', 'normal', 'hard', 'veryHard']);
+    expect(difficultyBrief('veryHard')).toBe('defenders +15%');
+  });
+
   it('each one is summed up in a line from its numbers, in characters the pixel font has', () => {
     const pct = (scale: number) => `${Math.round(Math.abs(scale - 1) * 1000) / 10}%`;
     expect(difficultyBrief('easy')).toBe(`defenders -${pct(DIFFICULTIES.easy.threat)}, salvage +${pct(DIFFICULTIES.easy.salvage)}`);
@@ -55,14 +62,25 @@ describe('difficulty content', () => {
 });
 
 describe('a run’s difficulty', () => {
-  it('a bare run is Hard, and the same seed draws the same map at every difficulty', () => {
+  it('a bare run is Hard, and the same seed draws the same map at every difficulty, but for Decapitation’s finale on Easy', () => {
     expect(newRun(3).difficulty).toBe('hard');
-    const hard = runAt('hard');
-    for (const id of DIFFICULTY_IDS) {
-      const run = runAt(id);
-      expect(run.difficulty).toBe(id);
-      expect(run.map).toEqual(hard.map);
-      expect(run.callsign).toBe(hard.callsign);
+    for (const directive of DIRECTIVE_IDS) {
+      const at = (id: DifficultyId) => newRun(3, 'class2', [], {}, [], undefined, directive, id);
+      const hard = at('hard');
+      for (const id of DIFFICULTY_IDS) {
+        const run = at(id);
+        expect(run.difficulty).toBe(id);
+        expect(run.callsign).toBe(hard.callsign);
+        // The one exception (the user, Dec 15, 2026): on Easy the Monolith does not come, so
+        // Decapitation's last objective is its own Breach. Everything else on the map is the same.
+        const map = structuredClone(run.map);
+        const last = objectiveNode(map, map.sectors.length - 1)!.battle!;
+        if (id === 'easy' && directive === 'decapitation') {
+          expect(last.mode).toBe('breach');
+          last.mode = 'pursuit';
+        }
+        expect(map, `${directive}, ${id}`).toEqual(hard.map);
+      }
     }
   });
 
@@ -72,6 +90,10 @@ describe('a run’s difficulty', () => {
     expect(battleThreat(runAt('normal'))).toBeCloseTo(node * DIFFICULTIES.normal.threat);
     expect(battleThreat(runAt('easy'))).toBeCloseTo(node * DIFFICULTIES.easy.threat);
     expect(battleThreat(runAt('easy'))).toBeLessThan(battleThreat(runAt('normal')));
+    expect(battleThreat(runAt('veryHard'))).toBeCloseTo(node * 1.15);
+    // Salvage isn't scaled at Very hard: it pays as Hard does.
+    expect(salvageScale(runAt('veryHard'))).toBe(1);
+    expect(salvageGain(runAt('veryHard'), 25)).toBe(25);
     // The node itself is untouched (events shift it; the map shows the same intel).
     expect(currentBattle(runAt('easy')).threat).toBe(node);
     // The battle's forces, and so its posts, waves, and wave cap, are sized by it.
@@ -88,6 +110,7 @@ describe('a run’s difficulty', () => {
     expect(total('easy')).toBeLessThan(total('hard'));
     expect(total('easy')).toBeLessThanOrEqual(total('normal'));
     expect(total('normal')).toBeLessThanOrEqual(total('hard'));
+    expect(total('hard')).toBeLessThan(total('veryHard'));
   });
 
   it('pays its bonus on the extraction reward', () => {

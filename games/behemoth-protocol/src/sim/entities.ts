@@ -72,6 +72,12 @@ export interface Enemy extends EnemyGun {
    * clear of the prow before it counts as rolled over; 0 once it's out. Unset on every other unit.
    */
   bay?: number;
+  /**
+   * Off the ground (SPEC §7.7): its height on the way, 0 at take-off and landing, 1 at the top of a
+   * leap. Unset on the ground. Read it through `aloft` and `altitude`: whatever leaves the ground
+   * sets it, and every weapon, blast, and tread asks `aloft`.
+   */
+  air?: number;
 }
 
 /**
@@ -170,6 +176,102 @@ export interface AiMemory {
   maskT?: number;
   /** It's been on screen (and its kind counted in `World.sighted`, its callout made if it has one). */
   sighted?: boolean;
+  /** A sapper team's state (`EnemyDef.sappers`, `sim/sappers.ts`); missing until its first step. */
+  sap?: SapperState;
+  /** A jump trooper's state (`EnemyDef.jump`, `sim/jumpTroops.ts`); set when it is fielded. */
+  jump?: JumpState;
+  /** A mobile radar (`EnemyDef.radar`, `sim/radar.ts`): it holds a track on the hull this step. */
+  track?: boolean;
+  /** A spotter (`SpotterDef`): running from the hull; and where it stands, off the point it keeps to: the gun it serves (`of`, its id), or its place by the hull (`of` 0). */
+  fleeing?: boolean;
+  spot?: { dx: number; dy: number; of: number };
+}
+
+/**
+ * Where a jump trooper is in its rhythm (SPEC §7.7):
+ * - `ground`: standing; it turns and fires (its rocket readied by the landing) and leaps again once
+ *   `t` has run out and its partner is down;
+ * - `air`: on a leap from (fromX, fromY) to (toX, toY), `t` seconds from coming down (`Enemy.air` is set).
+ */
+export interface JumpState {
+  phase: 'ground' | 'air';
+  t: number;
+  /** Seconds since it last came down: its jets will take it clear of the hull once `JumpDef.ready` has passed. */
+  down: number;
+  /** The leap: where it took off and where it comes down (world). On the ground, its last leap. */
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  /** Its partner's `Enemy.id`; null once that one is dead or gone (it no longer holds this one back). */
+  partner: number | null;
+  /** The side of the hull it keeps to (+1 the hull's right, -1 its left); 0 until its first leap. */
+  side: 1 | -1 | 0;
+  /** Held by the dev lever (`devJumpTroops`): on the ground, or at the top of a leap, until let go. */
+  hold?: 'ground' | 'air';
+}
+
+/**
+ * Where a sapper team is in its work (SPEC §7.5):
+ * - `wait`: in cover with the charge, watching for the hull to come into reach;
+ * - `board`: sprinting for the side of a hull slow enough to board;
+ * - `climb`: at the hull's side, climbing (it can still be shot);
+ * - `deck`: aboard, crossing the deck to `target`; `set`: at it, setting the charge;
+ * - `lay`: sprinting the charge out onto the line of a hull too fast to board, then laying it there;
+ * - `stand`: the charge laid, falling back to fire it when the hull is over it;
+ * - `spent`: no charge left (set, fired, or lost): troops making for cover.
+ */
+export interface SapperState {
+  phase: 'wait' | 'board' | 'climb' | 'deck' | 'set' | 'lay' | 'stand' | 'spent';
+  /** It still carries its charge (every phase up to setting or laying it). */
+  charge: boolean;
+  /** Seconds left of the climb, the setting, or the laying (0 while running). */
+  t: number;
+  /** On the hull (`climb`, `deck`, `set`): where, in hull space (x forward, y to the right). */
+  hx: number;
+  hy: number;
+  /** The component it is going for or working on (`deck`, `set`); null before it's aboard. */
+  target: string | null;
+  /** `stand`: the charge it laid (`GroundCharge.id`), and where it falls back to. */
+  laid?: number;
+  backX?: number;
+  backY?: number;
+}
+
+/**
+ * A sapper team's charge lying on the hull's line (SPEC §7.5): its team fires it by hand while the
+ * hull is over it; a round of the player's sets it off where it lies; with its team dead it's dead
+ * weight (`dead`), and nothing sets it off.
+ */
+export interface GroundCharge {
+  id: number;
+  /** The team that laid it (`Enemy.id`). */
+  team: number;
+  x: number;
+  y: number;
+  /** Its body, for the player's rounds: a circle round its middle. */
+  body: number;
+  /** Its blast. */
+  radius: number;
+  damage: number;
+  /** Its team is dead: nobody is left to fire it, and it never goes off. */
+  dead: boolean;
+  /** Set off this step, and how: fired by its team's hand, or shot; null while it lies there. */
+  off: 'hand' | 'shot' | null;
+  alive: boolean;
+}
+
+/** A sapper team's charge set against a component of the hull (SPEC §7.5), its fuse running: it goes off whatever becomes of the team. */
+export interface HullCharge {
+  component: string;
+  /** Where it sits, in hull space (x forward, y to the right). */
+  hx: number;
+  hy: number;
+  /** Seconds left, of `total`. */
+  fuse: number;
+  total: number;
+  /** What it takes off the component (integrity points). */
+  damage: number;
 }
 
 /**
@@ -216,6 +318,10 @@ export interface Projectile {
    * lock and flies on to (tx, ty), where it bursts; `held` kept it.
    */
   ecm?: 'fooled' | 'held';
+  /** A hunter drone's round: the one thing that hits a sapper team aboard the hull (SPEC §7.5). */
+  hunter?: true;
+  /** An enemy missile fired by a gun a mobile radar serves (SPEC §7.8): × its turn rate, for the whole flight. */
+  turn?: number;
 }
 
 /**
@@ -309,6 +415,28 @@ export interface Drone {
   targetId?: number | null;
 }
 
+/** A sapper team on the hull (SPEC §7.5): climbing its side or on its deck. The hull carries it, and nothing touches it (`sealed`) but, aboard, a hunter drone's round. */
+export function onHull(e: Enemy): boolean {
+  const phase = e.ai.sap?.phase;
+  return phase === 'climb' || phase === 'deck' || phase === 'set';
+}
+
+/** A sapper team on the hull's deck (SPEC §7.5): out of reach of everything but a hunter drone's round. */
+export function aboard(e: Enemy): boolean {
+  const phase = e.ai.sap?.phase;
+  return phase === 'deck' || phase === 'set';
+}
+
+/** Off the ground (SPEC §7.7: a jump trooper on a leap): only the hull's point defense, a hunter drone's round, and the reactor's detonation reach it (`sealed`, `reachedBy`). */
+export function aloft(e: Enemy): boolean {
+  return e.air !== undefined;
+}
+
+/** How high it is: 0 on the ground, rising to 1 at the top of a leap (for the art: shadow, scale, jets). */
+export function altitude(e: Enemy): number {
+  return e.air ?? 0;
+}
+
 /** Allocate a unique entity id from the world's counter. */
 export function allocId(w: { nextId: number }): number {
   return w.nextId++;
@@ -320,8 +448,22 @@ export function allocId(w: { nextId: number }): number {
  * it by. It's exposed from the moment the team pops up to aim until the lid is down again.
  */
 export function sealed(e: Enemy): boolean {
-  // A train's vehicle in a tunnel is as far out of reach.
-  if (e.ai.under) return true;
+  // A train's vehicle in a tunnel is as far out of reach, and so is a sapper team on the hull,
+  // climbing or aboard (SPEC §7.5), and a unit in the air (SPEC §7.7).
+  if (e.ai.under || onHull(e) || aloft(e)) return true;
   const lid = e.ai.lid ?? 'shut';
   return !!e.def.trapdoor && (lid === 'shut' || lid === 'lifting');
+}
+
+/** The two things that reach past `sealed`: a hunter drone's round, and the hull's point defense. */
+export type Reach = 'hunter' | 'pointDefense';
+
+/**
+ * Whether `by` gets through to a unit `sealed` keeps everything else off, decided here alone: a
+ * hunter drone's round reaches a sapper team aboard the hull (SPEC §7.5) and a unit in the air
+ * (§7.7); the hull's point defense, a unit in the air. The reactor's detonation takes everything in
+ * its reach, sealed or not (`detonate` never asks).
+ */
+export function reachedBy(e: Enemy, by: Reach): boolean {
+  return aloft(e) || (by === 'hunter' && aboard(e));
 }

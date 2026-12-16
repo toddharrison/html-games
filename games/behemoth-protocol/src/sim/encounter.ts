@@ -2,11 +2,13 @@ import { APPROACHES, type ApproachId } from '../content/approaches';
 import { BIOMES, type BiomeId } from '../content/biomes';
 import { DOCTRINES, type DoctrineId } from '../content/doctrines';
 import { ENEMIES, type EnemyId, type WaveSide } from '../content/enemies';
-import { ENCOUNTER, SPAWNER } from '../content/tuning';
+import { ENCOUNTER, GUARD, SPAWNER } from '../content/tuning';
 import { frameRight } from './frame';
 import { Rng, hashSeed } from './rng';
 import { burrowSpot, cheapest, coverSpot, drawUnit, edgeSpot, entryPoint, hedgeSpot, liveThreat, openSpot } from './spawner';
 import { spawnEnemy } from './enemies';
+import { postGuard } from './objective';
+import { placeRadar, waveRadar } from './radar';
 import type { World } from './world';
 
 /**
@@ -23,6 +25,10 @@ import type { World } from './world';
 export interface DefenderPost {
   x: number;
   units: EnemyId[];
+  /** How many of its field batteries have a gun truck on guard (SPEC §7.6), paid from `units`. */
+  guards?: number;
+  /** A mobile radar (SPEC §7.8) parks beside the first gun it serves, paid from `units`. */
+  radar?: true;
 }
 
 export interface AlertClock {
@@ -91,26 +97,69 @@ export function homeMix(mix: Partial<Record<EnemyId, number>>, biome: BiomeId): 
 
 /**
  * Lays out the defenders between the start and the extraction line. Its own random stream, so the
- * same battle seed always has the same posts, however the fighting goes.
+ * same battle seed always has the same posts, however the fighting goes. Whether a field battery
+ * has a gun truck on guard is rolled from a second stream of the seed's (`GUARD.battery`), a rare
+ * unit (jump troops, SPEC §7.7) from a third (`drawUnit`), and a mobile radar (SPEC §7.8) from a
+ * fourth, so a battle with none of them in it draws exactly the posts it did without them.
  */
 export function planDefenders(seed: number, forces: Forces, startX: number, exitX: number): DefenderPost[] {
   const { threat, mix, postScale } = forces;
   const d = ENCOUNTER.defenders;
   const rng = new Rng(hashSeed(seed, 0xde7e));
+  const guardRng = new Rng(hashSeed(seed, 0x6a2d));
+  const rareRng = new Rng(hashSeed(seed, 0x1a77));
+  const radarRng = new Rng(hashSeed(seed, 0x4ad0));
   const floor = cheapest(mix);
   const posts: DefenderPost[] = [];
   for (let x = startX + rng.range(d.first[0], d.first[1]); x < exitX - d.clearOfExit; x += rng.range(d.spacing[0], d.spacing[1])) {
-    let budget = threat * postScale * rng.range(d.share[0], d.share[1]);
+    const share = threat * postScale * rng.range(d.share[0], d.share[1]);
+    let budget = share;
     const units: EnemyId[] = [];
     while (budget >= floor) {
-      const id = drawUnit(rng, mix, budget);
+      const id = drawUnit(rng, mix, budget, rareRng);
       if (!id) break;
       units.push(id);
       budget -= ENEMIES[id].threat;
     }
-    if (units.length > 0) posts.push({ x, units });
+    const guards = guardPost(guardRng, units, share);
+    const radar = radarPost(radarRng, mix.mobileRadar ?? 0, units, share, guards);
+    if (units.length > 0) posts.push({ x, units, ...(guards > 0 ? { guards } : {}), ...(radar ? { radar } : {}) });
   }
   return posts;
+}
+
+/**
+ * How many of a post's field batteries have a gun truck on guard (each `GUARD.battery.chance`), and
+ * the post pays for them: its last-drawn units other than batteries go until the trucks fit in its
+ * `share` of the threat. A truck the post can't pay for isn't posted.
+ */
+function guardPost(rng: Rng, units: EnemyId[], share: number): number {
+  const cost = ENEMIES[GUARD.unit].threat;
+  let guards = units.filter((id) => id === GUARD.battery.unit && rng.chance(GUARD.battery.chance)).length;
+  let spent = units.reduce((sum, id) => sum + ENEMIES[id].threat, 0);
+  while (guards > 0 && spent + guards * cost > share) {
+    let i = units.length - 1;
+    while (i >= 0 && units[i] === GUARD.battery.unit) i--;
+    if (i < 0) guards--;
+    else spent -= ENEMIES[units.splice(i, 1)[0]!].threat;
+  }
+  return guards;
+}
+
+/**
+ * Whether a post buys a mobile radar (SPEC §7.8): one with a gun it serves rolls `odds` (the radar's
+ * weight in the mix), and pays as a guard is paid: its last-drawn units other than the guns it serves
+ * go until the radar fits in the post's `share` (its guards counted). With no room beside those guns
+ * and their guards, none is bought and the post is as it was.
+ */
+function radarPost(rng: Rng, odds: number, units: EnemyId[], share: number, guards: number): true | undefined {
+  const def = ENEMIES.mobileRadar;
+  const serves = def.radar!.serves;
+  if (odds <= 0 || !units.some((id) => serves[id]) || !rng.chance(odds)) return undefined;
+  const cost = (ids: EnemyId[]) => ids.reduce((sum, id) => sum + ENEMIES[id].threat, guards * ENEMIES[GUARD.unit].threat + def.threat);
+  if (cost(units.filter((id) => serves[id])) > share) return undefined;
+  for (let i = units.length - 1; cost(units) > share; i--) if (!serves[units[i]!]) units.splice(i, 1);
+  return true;
 }
 
 export function createEncounter(seed: number, forces: Forces, startX: number, exitX: number): EncounterState {
@@ -157,6 +206,11 @@ function stepDefenders(w: World): void {
     const post = enc.posts.shift()!;
     // A post's trapdoor holes lie close together, around the first.
     let burrow: { x: number; y: number } | null = null;
+    // Its batteries' guards (practice may force them on or off).
+    const forced = w.objective.guard;
+    let guards = forced === 'off' ? 0 : (post.guards ?? 0);
+    // Its radar parks by the first gun it serves to be put down.
+    let radar = post.radar ?? false;
     for (const id of post.units) {
       const def = ENEMIES[id];
       const from = reach - SPAWNER.spawnDistance;
@@ -173,7 +227,13 @@ function stepDefenders(w: World): void {
       // battery near a side of the field.
       const spot = def.spawn === 'edge' ? edgeSpot : openSpot;
       for (let step = 0; !at && step < 4; step++) at = spot(w, def, reach + step * 2 * w.terrain.tileSize);
-      if (at) spawnEnemy(w, id, at.x, at.y);
+      if (!at) continue;
+      const unit = spawnEnemy(w, id, at.x, at.y);
+      if (id === GUARD.battery.unit && (forced === 'on' || guards > 0)) {
+        guards--;
+        postGuard(w, at);
+      }
+      if (radar && ENEMIES.mobileRadar.radar!.serves[id] && placeRadar(w, unit)) radar = false;
     }
   }
 }
@@ -196,14 +256,17 @@ function stepAlert(w: World, dt: number): void {
     a.queue = 0;
     return;
   }
-  const id = drawUnit(w.rng, w.mix, Math.min(a.queue, cap - liveThreat(w)));
+  const id = drawUnit(w.rng, w.mix, Math.min(a.queue, cap - liveThreat(w)), w.rareRng);
   if (!id) return;
   const at = arrival(w, id);
   // No way in this time (rock along an edge, a river across the frame): another try next trickle.
   a.trickle = ENCOUNTER.alert.trickle;
   if (!at) return;
-  spawnEnemy(w, id, at.x, at.y);
+  const unit = spawnEnemy(w, id, at.x, at.y);
   a.queue -= ENEMIES[id].threat;
+  // A gun a mobile radar serves may bring one (SPEC §7.8), if the queue and the cap have room for it.
+  const radar = waveRadar(w, unit, Math.min(a.queue, cap - liveThreat(w)));
+  if (radar) a.queue -= radar.def.threat;
 }
 
 /** Where a wave unit comes in: troops into cover ahead when there's some, vehicles from a side. */

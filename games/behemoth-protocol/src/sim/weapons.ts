@@ -1,5 +1,5 @@
 import { DEGRADE, ENEMY, EVASION, LAY_DEG_PER_SEC, RIPPLE_GAP } from '../content/tuning';
-import { WEAPONS, type InterceptSpec, type MissileSpec, type PulseSpec, type RoundSpec, type ShellSpec, type WeaponDef } from '../content/weapons';
+import { WEAPONS, type BeamSpec, type InterceptSpec, type MissileSpec, type PulseSpec, type RoundSpec, type ShellSpec, type WeaponDef } from '../content/weapons';
 import {
   autoGroupFor,
   autoReach,
@@ -23,11 +23,11 @@ import {
   type Trigger,
   type TurretState,
 } from './behemoth';
-import { allocId, sealed, type Enemy, type Projectile } from './entities';
+import { allocId, aloft, sealed, type Enemy, type Projectile } from './entities';
 import type { Owner } from './events';
 import { frameRight } from './frame';
 import { angleDiff, clamp, dist, rotateToward, wrapAngle } from './math';
-import { damageMultiplier, fireBeam, roundRange, roundSpec, shotSpec } from './projectiles';
+import { damageEnemy, damageMultiplier, fireBeam, roundRange, roundSpec, shotSpec } from './projectiles';
 import { legged } from './strider';
 import type { World } from './world';
 import { conditionSpread, markFlash } from './conditions';
@@ -743,7 +743,8 @@ function stepPointDefense(w: World, h: HardpointState, weapon: WeaponDef, spec: 
       bestScore = score;
     }
   }
-  if (!target) return;
+  // Incoming fire first (SPEC §7.7): a unit in the air only when there's no round to take.
+  if (!target) return stepAirDefense(w, h, weapon, spec, p, reach, dt);
   if (!aimMount(b, h, weapon, target.x, target.y, dt) || !ready(b, h, weapon)) return;
 
   spend(b, h, weapon);
@@ -751,4 +752,33 @@ function stepPointDefense(w: World, h: HardpointState, weapon: WeaponDef, spec: 
   const hit = w.rng.chance(chance);
   if (hit) target.alive = false;
   w.events.push({ type: 'intercept', weapon: weapon.id, x0: p.x, y0: p.y, x: target.x, y: target.y, hit });
+}
+
+/** What the point defense's shot at a unit in the air is, for `damageEnemy` (its damage is `InterceptSpec.air`'s). */
+export const POINT_DEFENSE_SHOT: BeamSpec = { kind: 'beam', damage: 0, tileDamage: 0, range: 0, spread: 0 };
+
+/**
+ * The hull's point defense with no round to take (SPEC §7.7): the nearest unit in the air within its
+ * reach, at the weapon's own odds against one (`InterceptSpec.air`), with the mount's traverse, its
+ * integrity, the fire control, and the power a shot costs as against a round. Never a unit on the ground.
+ */
+function stepAirDefense(w: World, h: HardpointState, weapon: WeaponDef, spec: InterceptSpec, p: { x: number; y: number }, reach: number, dt: number): void {
+  const air = spec.air;
+  if (!air) return;
+  const b = w.behemoth;
+  let target: Enemy | null = null;
+  let best = reach;
+  for (const e of w.enemies) {
+    if (!e.alive || !aloft(e)) continue;
+    const d = Math.hypot(e.x - p.x, e.y - p.y) - e.def.radius;
+    if (d <= best) {
+      target = e;
+      best = d;
+    }
+  }
+  if (!target || !aimMount(b, h, weapon, target.x, target.y, dt) || !ready(b, h, weapon)) return;
+  spend(b, h, weapon);
+  const hit = w.rng.chance((air.chance * (0.5 + 0.5 * fraction(h.integrity))) / fireControlSpread(b));
+  w.events.push({ type: 'intercept', weapon: weapon.id, x0: p.x, y0: p.y, x: target.x, y: target.y, hit, unit: target.id });
+  if (hit) damageEnemy(w, target, POINT_DEFENSE_SHOT, air.damage, { dx: target.x - p.x, dy: target.y - p.y, x: target.x, y: target.y }, 'shot', 'pointDefense');
 }

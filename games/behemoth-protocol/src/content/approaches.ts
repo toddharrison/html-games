@@ -46,7 +46,7 @@ export const APPROACHES: Record<ApproachId, ApproachDef> = {
     id: 'plain',
     name: 'Open plain',
     scale: { forests: 0.35, towns: 0.3, rock: 0.4, hedgerows: 0.5, farms: 1.3, factories: 0.4, tankFarms: 0.6, craterFields: 0.6, fortLines: 0.5, wrecks: 0.6 },
-    forces: { infantry: 0.5, weaponsTeam: 0.6, missileLauncher: 1.4, heavyTank: 1.2 },
+    forces: { infantry: 0.5, sappers: 0.5, weaponsTeam: 0.6, missileLauncher: 1.4, heavyTank: 1.2 },
   },
   forest: {
     // Thick woods: infantry ambushes everywhere; flamethrowers and mortars shine.
@@ -54,7 +54,7 @@ export const APPROACHES: Record<ApproachId, ApproachDef> = {
     name: 'Forest line',
     scale: { forests: 2.2, towns: 0.5, farms: 0.4, factories: 0.5, tankFarms: 0.5, snowdrifts: 0.6, lakes: 0.6, dunes: 0.6, oilfields: 0.6 },
     forestSize: 1.3,
-    forces: { infantry: 1.6, weaponsTeam: 1.4, missileLauncher: 0.7 },
+    forces: { infantry: 1.6, sappers: 1.6, weaponsTeam: 1.4, missileLauncher: 0.7 },
   },
   urban: {
     // All city (user's call, Nov 2026): blocks from edge to edge, a broad boulevard down the way
@@ -69,7 +69,7 @@ export const APPROACHES: Record<ApproachId, ApproachDef> = {
     district: true,
     // A boulevard bends gently.
     laneAmplitude: 3,
-    forces: { infantry: 1.6, weaponsTeam: 1.4, lightTank: 0.8 },
+    forces: { infantry: 1.6, sappers: 1.6, weaponsTeam: 1.4, lightTank: 0.8 },
   },
   river: {
     // Rivers every other chunk or so, nearly all bridged: a bridge fight.

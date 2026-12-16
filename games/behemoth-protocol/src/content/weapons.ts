@@ -142,6 +142,11 @@ export interface InterceptSpec {
   kind: 'intercept';
   range: number;
   chance: { shell: number; missile: number };
+  /**
+   * The hull's point defense against a unit in the air (SPEC §7.7 jump troops), when it has no round
+   * to take: its odds of a hit and the damage a hit does. Missing: it never shoots at a unit.
+   */
+  air?: { chance: number; damage: number };
 }
 
 /**
@@ -253,6 +258,7 @@ export type WeaponId =
   | 'lightTankGun'
   | 'heavyTankGun'
   | 'infantryRockets'
+  | 'jumpRocket'
   | 'guidedMissile'
   | 'launcherMissiles'
   | 'emplacementGun'
@@ -788,7 +794,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     traverseDegPerSec: 720,
     autoGroup: 2,
     power: 4.4,
-    projectile: { kind: 'intercept', range: 85, chance: { shell: 0.4, missile: 0.85 } },
+    // A soldier in the air (SPEC §7.7): its missile odds, 5 a hit (about 14 a second).
+    projectile: { kind: 'intercept', range: 85, chance: { shell: 0.4, missile: 0.85 }, air: { chance: 0.85, damage: 5 } },
   },
   pdGuns: {
     id: 'pdGuns',
@@ -803,8 +810,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     muzzle: 4,
     traverseDegPerSec: 540,
     autoGroup: 2,
-    // No power cost, but less reliable than the laser (SPEC §6).
-    projectile: { kind: 'intercept', range: 70, chance: { shell: 0.25, missile: 0.6 } },
+    // No power cost, but less reliable than the laser (SPEC §6). A soldier in the air: its missile odds, 3 a hit (about 9 a second).
+    projectile: { kind: 'intercept', range: 70, chance: { shell: 0.25, missile: 0.6 }, air: { chance: 0.6, damage: 3 } },
   },
   // Lasers (SPEC §6): one per hardpoint size. Instant, precise, no ammo; every shot costs power.
   pulseLaser: {
@@ -1220,6 +1227,20 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       // Aimed low at the running gear: ignores the armor (SPEC §5.1).
       strike: { target: 'treads', bypass: 1 },
     },
+  },
+  jumpRocket: {
+    // A jump trooper's anti-armor rocket (SPEC §7.7): one a landing, from the ground, at the hull's
+    // flank or rear armor. Short and direct; a shell, so the hull's point defense takes it as any rocket.
+    id: 'jumpRocket',
+    name: 'Jump-troop rocket',
+    short: 'Rocket',
+    role: 'auto',
+    category: 'munitions',
+    // Longer than a stand on the ground, so one a landing: the landing readies it.
+    reload: 3,
+    muzzle: 3,
+    traverseDegPerSec: 360,
+    projectile: { kind: 'shell', speed: 160, damage: 8, blastRadius: 0, tileDamage: 4, minRange: 0, maxRange: 90, spread: 0.04, look: 'rocket' },
   },
   guidedMissile: {
     id: 'guidedMissile',

@@ -1,9 +1,9 @@
 // Text audit: opens every screen in Playwright's headless Chromium, stages the states that put the
 // most text on it (every weapon, add-on, module, and upgrade for sale in the depot, and each one
-// selected; every map node's intel; every event, option, and outcome; the title's run setup; the
-// title's attract mode on each hull; the summaries; battles in each mode, a Pursuit's calls and outcomes,
-// and the map after one; a playtest bot's tag and its choices on each screen it plays), and runs the
-// page's text audit (src/dev/textAudit.ts) on each:
+// selected; every map node's intel; every event, option, and outcome; the title's run setup and its
+// locks; the service record; the title's attract mode on each hull; the summaries, an endless run's
+// too; battles in each mode, a Pursuit's calls and outcomes, the map after one, and an endless battle; a playtest bot's tag and its choices
+// on each screen it plays), and runs the page's text audit (src/dev/textAudit.ts) on each:
 // text off the screen, outside the box it was fitted to, or over other text.
 //
 //   npm run audit:text [-- [--res 480|576|640] [--only name] [--all] [--out dir]]
@@ -144,7 +144,8 @@ const MAP_STAGE = `
   for (const n of nodes) state('intel node ' + n.id + ' ' + n.kind, () => { m.hover = { sector: m.sector, node: n.id }; m.drawIntel(); });
   const battle = nodes.find((n) => n.kind === 'battle');
   const at = { sector: m.sector, node: battle.id };
-  const report = (mode, taken) => ({ battle: 12, kills: 148, salvage: 1260, bonus: 240, time: 754, objective: { mode, destroyed: 11, total: 12, lost: 1, salvage: 1100 }, ...(taken === undefined ? {} : { taken }) });
+  // A missed objective says what it cost (the longest figure the extraction pay could lose).
+  const report = (mode, taken) => ({ battle: 12, kills: 148, salvage: 1260, bonus: 240, time: 754, objective: { mode, destroyed: 11, total: 12, lost: 1, salvage: 1100 }, ...(taken === undefined ? {} : { taken }), ...(taken === false ? { forfeit: 1240 } : {}) });
   for (const mode of ['breach', 'chase', 'intercept', 'gauntlet']) {
     state('after a ' + mode + ' battle', () => restart('map', { ...m.ctx, run: { ...run, at, path: [at], cache: 3, salvage: 123456, kills: 1480, battle: 12, lastBattle: report(mode, mode === 'chase' ? false : true) } }));
   }
@@ -201,6 +202,17 @@ const SUMMARY_STAGE = `
   state('with the still', () => restart('summary', { ...data, summary: long, rank: 7, shot: 'font_pixel' }));
 `;
 
+/**
+ * The run summary's Commendations list (SPEC §9.1), from `?commend=` (listed as the run's): the
+ * summary's states with the URL's four, then every commendation at once, past what fits (the "+N
+ * more" line), with and without the still.
+ */
+const SUMMARY_COMMEND_STAGE = `${SUMMARY_STAGE}
+  const { COMMENDATION_IDS } = await load('/src/content/commendations.ts');
+  state('every commendation', () => restart('summary', { ...data, summary: long, earned: COMMENDATION_IDS }));
+  state('every commendation, with the still', () => restart('summary', { ...data, summary: long, rank: 7, shot: 'font_pixel', earned: COMMENDATION_IDS }));
+`;
+
 /** The title: the prompt for a saved run, the score list, and the run setup with every choice. */
 const TITLE_STAGE = `
   const t = scene('title');
@@ -208,19 +220,76 @@ const TITLE_STAGE = `
   const { DIFFICULTY_IDS } = await load('/src/content/difficulties.ts');
   const { SECTOR_MAP } = await load('/src/content/tuning.ts');
   state('title', () => {});
-  state('abandon the saved run?', () => { t.confirmNew = true; t.refresh(); });
+  state('abandon the saved run? (at roll-out, keep under the cursor)', () => { t.choose(0); t.abandoning = 0; t.refresh(); });
+  state('abandon the saved run? (abandon under the cursor)', () => { t.choose(0); t.abandoning = 1; t.refresh(); });
   for (let i = 0; i < DIRECTIVE_IDS.length; i++) {
     for (const d of DIFFICULTY_IDS) {
-      for (const n of SECTOR_MAP.sectorChoices) state('setup ' + DIRECTIVE_IDS[i] + ' ' + d + ' ' + n, () => { t.confirmNew = false; t.choose(i); t.setHull('class2'); t.setDifficulty(d); t.setSectors(n); });
+      for (const n of SECTOR_MAP.sectorChoices) state('setup ' + DIRECTIVE_IDS[i] + ' ' + d + ' ' + n, () => { t.abandoning = null; t.choose(i); t.setHull('class2'); t.setDifficulty(d); t.setSectors(n); });
     }
   }
   // Each hull, its line, and the summary naming it, with the cursor on the hull's row.
-  const { HULL_CHOICES } = await load('/src/scenes/TitleScene.ts');
+  const { HULL_CHOICES, SETUP_ENTRIES } = await load('/src/scenes/TitleScene.ts');
   for (const h of HULL_CHOICES) {
     for (const d of DIFFICULTY_IDS) {
-      for (const n of SECTOR_MAP.sectorChoices) state('setup hull ' + h + ' ' + d + ' ' + n, () => { t.confirmNew = false; t.choose(0); t.setHull(h); t.setDifficulty(d); t.setSectors(n); t.setFocus(DIRECTIVE_IDS.length); });
+      for (const n of SECTOR_MAP.sectorChoices) state('setup hull ' + h + ' ' + d + ' ' + n, () => { t.abandoning = null; t.choose(0); t.setHull(h); t.setDifficulty(d); t.setSectors(n); t.setFocus(SETUP_ENTRIES); });
     }
   }
+  // The service record's entry with nothing new in it (the states above have it marked: never opened).
+  state('record entry, nothing new', async () => { (await load('/src/scenes/record.ts')).markRecordViewed(); t.abandoning = null; t.choosing = null; t.refresh(); });
+`;
+
+/**
+ * The run setup on an empty service record (`?record=fresh`, SPEC §9.1): every Directive, hull,
+ * difficulty, and run length with the cursor on it, the locked ones' lines under the rows, and a start refused on each locked one.
+ */
+const TITLE_LOCKS_STAGE = `
+  const t = scene('title');
+  const { DIRECTIVE_IDS } = await load('/src/content/directives.ts');
+  const { HULL_CHOICES, SETUP_ENTRIES } = await load('/src/scenes/TitleScene.ts');
+  state('title, record marked', () => {});
+  for (let i = 0; i < DIRECTIVE_IDS.length; i++) {
+    state('setup ' + DIRECTIVE_IDS[i], () => { t.choose(i); t.setHull('class2'); });
+    // A start on an open one would leave the title: only the locked ones are tried.
+    if (i > 0) state('setup ' + DIRECTIVE_IDS[i] + ' refused', () => { t.choose(i); t.setHull('class2'); t.startRun(); });
+  }
+  for (const h of HULL_CHOICES) {
+    state('setup hull ' + h, () => { t.choose(0); t.setHull(h); t.setFocus(SETUP_ENTRIES); });
+    if (h !== 'class2') state('setup hull ' + h + ' refused', () => { t.choose(0); t.setHull(h); t.startRun(); });
+  }
+  // Last, so the states above keep the setup's Normal and 3 sectors. Hard, Very hard, and 5 are the ones locked.
+  const { DIFFICULTY_IDS } = await load('/src/content/difficulties.ts');
+  const { SECTOR_MAP } = await load('/src/content/tuning.ts');
+  for (const d of DIFFICULTY_IDS) {
+    state('setup difficulty ' + d, () => { t.choose(0); t.setHull('class2'); t.setDifficulty(d); t.setFocus(SETUP_ENTRIES + 1); });
+    if (d === 'hard' || d === 'veryHard') state('setup difficulty ' + d + ' refused', () => { t.choose(0); t.setHull('class2'); t.setDifficulty(d); t.startRun(); });
+  }
+  for (const n of SECTOR_MAP.sectorChoices) {
+    state('setup sectors ' + n, () => { t.choose(0); t.setHull('class2'); t.setDifficulty('normal'); t.setSectors(n); t.setFocus(SETUP_ENTRIES + 2); });
+    if (n === 5) state('setup sectors ' + n + ' refused', () => { t.choose(0); t.setHull('class2'); t.setDifficulty('normal'); t.setSectors(n); t.startRun(); });
+  }
+`;
+
+/**
+ * The service record's screen (SPEC §9.1), opened from the title: each page at every scroll
+ * position, the erase confirm with each answer under the cursor, and the page once erased.
+ */
+const RECORD_STAGE = `
+  const { lastFirst, PAGE_HEIGHTS, recordFrame } = await load('/src/render/recordLayout.ts');
+  const { RESOLUTION } = await load('/src/config.ts');
+  const view = recordFrame(RESOLUTION.width, RESOLUTION.height).list.h;
+  const record = async (fn) => {
+    if (!scene('record').sys.isActive()) { scene('title').openRecord(); await frames(4); }
+    const r = scene('record');
+    r.asking = null;
+    fn(r);
+    r.draw();
+  };
+  for (const page of ['recognition', 'commendations']) {
+    for (let k = 0; k <= lastFirst(PAGE_HEIGHTS[page], view); k++) state(page + ' from row ' + k, () => record((r) => { r.page = page; r.first[page] = k; }));
+  }
+  state('erase confirm', () => record((r) => { r.asking = 0; }));
+  state('erase confirm, erase under the cursor', () => record((r) => { r.asking = 1; }));
+  state('erased', () => record((r) => { r.answer(1); }));
 `;
 
 /**
@@ -230,12 +299,12 @@ const TITLE_STAGE = `
  */
 const TITLE_PREVIEW_STAGE = `
   const t = scene('title');
-  const { DIRECTIVE_IDS } = await load('/src/content/directives.ts');
+  const { SETUP_ENTRIES } = await load('/src/scenes/TitleScene.ts');
   const demo = scene('demo');
   for (let k = 0; k < 12; k++) {
     const clip = async () => { demo.constructor.next = k; await restart('demo'); };
-    state('clip ' + k, async () => { await clip(); t.confirmNew = false; t.choosing = null; t.refresh(); });
-    state('clip ' + k + ' run setup', async () => { await clip(); t.choose(0); t.setFocus(DIRECTIVE_IDS.length); });
+    state('clip ' + k, async () => { await clip(); t.abandoning = null; t.choosing = null; t.refresh(); });
+    state('clip ' + k + ' run setup', async () => { await clip(); t.choose(0); t.setFocus(SETUP_ENTRIES); });
   }
 `;
 
@@ -244,10 +313,11 @@ const TITLE_SAVES = `(async () => {
   const { newRun } = await import('/src/sim/run.ts');
   const { saveRun } = await import('/src/save/runSave.ts');
   const { SCORES_KEY, SCORES_VERSION } = await import('/src/save/scores.ts');
-  const run = newRun(7, 'class2', [], {}, [], undefined, 'decapitation', 'normal', 5);
+  // The longest difficulty's name, in the continue line and the score list's Level column.
+  const run = newRun(7, 'class2', [], {}, [], undefined, 'decapitation', 'veryHard', 5);
   saveRun({ ...run, callsign: 'Glasya-Labolas', battle: 47, salvage: 123456 });
   const outcomes = ['won', 'failed', 'destroyed'];
-  const scores = Array.from({ length: 10 }, (_, i) => ({ callsign: i % 2 ? 'Mephistopheles' : 'Glasya-Labolas', score: 12345678 - i * 1111111, outcome: outcomes[i % 3], reached: 5, sectors: 5, directive: 'decapitation', difficulty: 'normal', seed: i, date: '2026-11-24' }));
+  const scores = Array.from({ length: 10 }, (_, i) => ({ callsign: i % 2 ? 'Mephistopheles' : 'Glasya-Labolas', score: 12345678 - i * 1111111, outcome: outcomes[i % 3], reached: 5, sectors: 5, directive: 'decapitation', difficulty: ['normal', 'veryHard'][i % 2], seed: i, date: '2026-11-24' }));
   localStorage.setItem(SCORES_KEY, JSON.stringify({ version: SCORES_VERSION, scores }));
 })()`;
 
@@ -256,7 +326,7 @@ const BATTLE_STAGE = `
   const b = scene('battle');
   state('opening', () => {});
   state('debug readout', () => { b.showDebug = true; });
-  state('a long message', () => { b.statusMessage = () => 'Extracted\\nSector objective missed\\n11 of 12 engines destroyed (92%): +1100\\nEnter - run summary   R - restart'; });
+  state('a long message', () => { b.statusMessage = () => 'Extracted\\nSector objective missed: -1240 salvage\\n11 of 12 engines destroyed (92%): +1100\\nEnter - run summary   R - restart'; });
   state('later', async () => { b.statusMessage = Object.getPrototypeOf(b).statusMessage; b.devTimeScale = 8; await new Promise((ok) => setTimeout(ok, 6000)); b.devTimeScale = 1; });
   // Every part hurt, some of them gone: the machine at its worst, over the status rows and the tally.
   state('damaged', () => {
@@ -317,19 +387,158 @@ const DEPOT_BOT_STAGE = botStage('depot', `
 `);
 const SUMMARY_BOT_STAGE = botStage('summary', '');
 
+/**
+ * Sappers (SPEC §7.5): a team aboard going for each part it can (the banner names the part), a
+ * charge set (its banner, and the fuse round the part on the schematic), and a charge laid ahead.
+ * Enemies held and the hull unhurt, so each state stays as staged.
+ */
+const SAPPER_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devSappers, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { sapperTargetKind } = await load('/src/sim/sappers.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  const m = w.behemoth;
+  const parts = [...m.hardpoints.map((h) => h.slot.id), 'sensors', 'reactor'].filter((id) => sapperTargetKind(m, id));
+  for (const id of parts) state('boarders for ' + id, async () => { devSappers(w, 'aboard', id); await frames(2); });
+  state('charge set', async () => { devSappers(w, 'set'); await frames(2); });
+  state('charge laid', async () => { devSappers(w, 'laid'); await frames(2); });
+`;
+
+/**
+ * Jump troops (SPEC §7.7): the first-sight banner (the callout's text, over a pair with one in the
+ * air), then the pair held on the ground. Enemies held and the hull unhurt, so each state stays.
+ */
+const JUMP_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devJumpTroops, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { ENEMIES } = await load('/src/content/enemies.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  state('jump troops first sight, one in the air', async () => { devJumpTroops(w, 'air'); b.objectiveShown = { at: w.time, text: ENEMIES.jumpTroops.callout.text }; await frames(2); });
+  state('jump troops on the ground', async () => { devJumpTroops(w, 'ground'); await frames(2); });
+`;
+
+/**
+ * The mobile radar (SPEC §7.8): the first-sight banner (the callout's text) over a radar beside a
+ * field battery, tracking, then one beside a missile launcher and one alone. Enemies held and the
+ * hull unhurt, so each state stays as staged.
+ */
+const RADAR_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devRadar, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { ENEMIES } = await load('/src/content/enemies.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  state('radar first sight, beside a battery', async () => { devRadar(w, 'battery'); b.objectiveShown = { at: w.time, text: ENEMIES.mobileRadar.callout.text }; await frames(2); });
+  state('radar beside a launcher', async () => { devRadar(w, 'launcher'); await frames(2); });
+  state('radar alone', async () => { devRadar(w, 'none'); await frames(2); });
+`;
+
+// ── No extraction on the title (SPEC §3.2) ──────────────────────────────────────────────────────
+
+/**
+ * The run setup's fourth entry: with the cursor on it, refused, and refused for a locked hull with
+ * it (locked, `?record=fresh`); or chosen, its Difficulty and Sectors dimmed and the line under the
+ * rows saying why, the cursor on it and on the Hull row with each hull (open, `?commend=scrapMerchant`).
+ */
+const TITLE_ENDLESS_STAGE = `
+  const t = scene('title');
+  const { HULL_CHOICES, NO_EXTRACTION_ENTRY, SETUP_ENTRIES } = await load('/src/scenes/TitleScene.ts');
+  const { pageRecord } = await load('/src/scenes/record.ts');
+  const { lockFor } = await load('/src/sim/record.ts');
+  const open = () => { t.abandoning = null; t.choose(NO_EXTRACTION_ENTRY); t.setHull('class2'); };
+  state('no extraction, cursor on it', open);
+  if (lockFor(pageRecord(), { noExtraction: true })) {
+    state('no extraction refused', () => { open(); t.startRun(); });
+    state('no extraction refused, locked hull', () => { open(); t.setHull('skimmer'); t.startRun(); });
+  } else {
+    for (const h of HULL_CHOICES) state('no extraction hull ' + h, () => { open(); t.setHull(h); t.setFocus(SETUP_ENTRIES); });
+    // The other two rows' choices as a Directive left them: dimmed whatever they are.
+    state('no extraction over very hard, 5 sectors', () => { t.choose(0); t.setDifficulty('veryHard'); t.setSectors(5); open(); t.setFocus(SETUP_ENTRIES); });
+  }
+`;
+
+/** The title with an endless best: its line alone, or under a full score list (and a saved run). */
+const TITLE_BEST_STAGE = `
+  const t = scene('title');
+  state('title', () => {});
+  state('record entry, nothing new', async () => { (await load('/src/scenes/record.ts')).markRecordViewed(); t.abandoning = null; t.choosing = null; t.refresh(); });
+`;
+
+/**
+ * An endless battle (SPEC §3.2): a battle's states with the endless tally on the HUD, then a supply
+ * line crossed (its banner), the longest banner a line can call, and the death message's endless
+ * line at its longest. The hull can't be hurt, so it stays put for each.
+ */
+const ENDLESS_BATTLE_STAGE = `${BATTLE_STAGE}
+  const { devSupplyLine, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { supplyLineCall } = await load('/src/scenes/endless.ts');
+  setInvulnerable(b.world, true);
+  const live = () => { b.paused = false; b.statusMessage = Object.getPrototypeOf(b).statusMessage; };
+  state('supply line crossed', async () => { live(); devSupplyLine(b.world); await frames(4); });
+  state('the longest supply line call', () => { live(); b.objectiveShown = { at: b.world.time, text: supplyLineCall({ type: 'supplyLine', line: 1234, x: 0, rearmed: 0, repaired: 25, threat: 0, doctrine: 'raiders' }) }; });
+  state('the death message', () => { b.statusMessage = () => 'Reactor detonated\\nGlasya-Labolas is lost\\n1234 destroyed in the blast\\nHeld out 999s against 99 waves\\nRun over at 200,499 m, 1234 supply lines crossed\\nEnter - run summary   R - restart'; });
+`;
+
+/**
+ * The endless summary (SPEC §3.2): as previewed (a new best), then at the widest it gets (a long
+ * callsign and hull, a run from a late line with the biggest numbers, a storm), its best beaten, the
+ * first ever, short of it, and a practice run's; with and without the still; with every commendation.
+ */
+const ENDLESS_SUMMARY_STAGE = `
+  const s = scene('summary');
+  const data = s.summaryData;
+  const { COMMENDATION_IDS } = await load('/src/content/commendations.ts');
+  const e = data.endless;
+  const previous = { ...e.best.previous, score: 12345678, callsign: 'Glasya-Labolas' };
+  const long = { ...e, callsign: 'Glasya-Labolas', hull: 'dreadnought', biome: 'wasteland', condition: 'thunderstorm', distance: 200499, startLine: 400, lines: 1234, kills: 123456, time: 35999, blast: { kills: 1234, best: 'heavyTank', stand: { time: 999, waves: 99 } }, score: { distance: 200499, kills: 617280, blast: 61700, total: 879479 }, best: { counted: true, beaten: true, previous } };
+  const as = (best, more = {}) => restart('summary', { ...data, endless: { ...long, best }, ...more });
+  state('as it is', () => {});
+  state('long names, new best', () => as(long.best));
+  state('the first best', () => as({ counted: true, beaten: true, previous: null }));
+  state('short of the best', () => as({ counted: true, beaten: false, previous }));
+  state('practice', () => as({ counted: false, beaten: false, previous }));
+  state('with the still', () => as(long.best, { shot: 'font_pixel' }));
+  state('every commendation', () => as(long.best, { earned: COMMENDATION_IDS }));
+  state('every commendation, with the still', () => as(long.best, { shot: 'font_pixel', earned: COMMENDATION_IDS }));
+`;
+
+/** The longest endless best there could be on the title: the widest numbers, callsign, and hull. */
+const ENDLESS_BEST = `(async () => {
+  const { ENDLESS_KEY, ENDLESS_VERSION } = await import('/src/save/endless.ts');
+  localStorage.setItem(ENDLESS_KEY, JSON.stringify({ version: ENDLESS_VERSION, best: { score: 12345678, distance: 123456, callsign: 'Glasya-Labolas', hull: 'dreadnought', seed: 7, date: '2026-12-15' } }));
+})()`;
+
 /** The hulls besides the Class II (`CHASSIS` order). */
 const HULLS = ['lance', 'strider', 'skimmer', 'dreadnought', 'carrier'];
 
 const visits = [
   { name: 'title', path: '/', before: TITLE_SAVES, stage: TITLE_STAGE },
+  { name: 'title locks', path: '/?record=fresh', stage: TITLE_LOCKS_STAGE },
+  // No extraction (SPEC §3.2): locked, and open; the endless best's line alone, and under five top runs.
+  { name: 'title endless locked', path: '/?record=fresh', stage: TITLE_ENDLESS_STAGE },
+  { name: 'title endless open', path: '/?commend=scrapMerchant', stage: TITLE_ENDLESS_STAGE },
+  { name: 'title endless best alone', path: '/', before: `(async () => { localStorage.removeItem((await import('/src/save/scores.ts')).SCORES_KEY); localStorage.removeItem((await import('/src/save/runSave.ts')).RUN_SAVE_KEY); await ${ENDLESS_BEST}; })()`, stage: TITLE_BEST_STAGE },
+  { name: 'title endless best under top runs', path: '/', before: `(async () => { await ${TITLE_SAVES}; await ${ENDLESS_BEST}; })()`, stage: TITLE_BEST_STAGE },
+  // The service record: every kind and commendation's text (all), and every silhouette (fresh).
+  ...['all', 'fresh'].map((r) => ({ name: `record ${r}`, path: `/?record=${r}`, stage: RECORD_STAGE })),
   // The attract mode held on each hull, its caption naming it (SPEC §10).
   ...['class2', ...HULLS].map((id) => ({ name: `title preview ${id}`, path: `/?attract=${id}`, before: TITLE_SAVES, stage: TITLE_PREVIEW_STAGE })),
   ...[3, 11].flatMap((seed) => [1, 2, 3].map((n) => ({ name: `map sector ${n} seed ${seed}`, path: `/?seed=${seed}&map=${n}&sectors=5`, stage: MAP_STAGE }))),
+  // Decapitation's last sector: its Pursuit shown as a Breach until the Monolith is identified (fresh), and as itself (all).
+  ...['fresh', 'all'].map((r) => ({ name: `map final decapitation record ${r}`, path: `/?seed=3&map=3&sectors=3&directive=decapitation&record=${r}`, stage: MAP_STAGE })),
+  // On Easy the Monolith does not come: the last objective is the high command behind a Breach wall.
+  { name: 'map final decapitation easy', path: '/?seed=3&map=3&sectors=3&directive=decapitation&difficulty=easy&record=all', stage: MAP_STAGE },
   ...['convoy', 'orders', 'hulk', 'dump', 'drop', 'scavengers', 'workshop', 'relay', 'deserters', 'vault'].map((id) => ({ name: `event ${id}`, path: `/?seed=3&event=${id}`, stage: EVENT_STAGE })),
   { name: 'depot stock hull', path: '/?seed=3&depot=3', stage: DEPOT_STAGE },
   { name: 'depot full hull', path: `/?seed=5&depot=6&${FULL}&grades=reactor:2,fireControl:2&mods=turret.traverse:2,reactor.capacitor:1`, stage: DEPOT_STAGE },
   { name: 'depot new parts', path: `/?seed=5&depot=6&${NEW_PARTS}`, stage: DEPOT_STAGE },
   ...['won', 'failed', 'destroyed'].map((o) => ({ name: `summary ${o}`, path: `/?seed=3&summary=${o}&sectors=5`, stage: SUMMARY_STAGE })),
+  ...['won', 'destroyed'].map((o) => ({ name: `summary commendations ${o}`, path: `/?seed=3&summary=${o}&sectors=5&commend=firstExtraction,objectiveTaken,skirtChaser,deepStrike`, stage: SUMMARY_COMMEND_STAGE })),
   { name: 'battle stock hull', path: '/?seed=3', stage: BATTLE_STAGE },
   ...['breach', 'chase', 'intercept', 'gauntlet'].map((mode) => ({
     name: `battle ${mode} full hull`,
@@ -355,6 +564,15 @@ const visits = [
     { name: `depot hull skimmer ${name}`, path: `/?seed=3&depot=3&chassis=skimmer&${q}`, stage: DEPOT_LIFT_STAGE },
     { name: `battle hull skimmer ${name}`, path: `/?seed=3&chassis=skimmer&${q}`, stage: BATTLE_STAGE },
   ]),
+  // Sappers' calls (SPEC §7.5), on the hull with the most mounts named and on the one with the longest names.
+  { name: 'battle sappers full hull', path: `/?seed=3&${FULL}`, stage: SAPPER_STAGE },
+  { name: 'battle sappers dreadnought', path: '/?seed=3&chassis=dreadnought', stage: SAPPER_STAGE },
+  // Jump troops' first-sight banner (SPEC §7.7), beside the stock hull and the widest.
+  { name: 'battle jump troops', path: '/?seed=3', stage: JUMP_STAGE },
+  { name: 'battle jump troops dreadnought', path: '/?seed=3&chassis=dreadnought', stage: JUMP_STAGE },
+  // The mobile radar's first-sight banner (SPEC §7.8), beside the stock hull and the widest, at night too.
+  { name: 'battle radar', path: '/?seed=3', stage: RADAR_STAGE },
+  { name: 'battle radar dreadnought night', path: '/?seed=3&chassis=dreadnought&condition=night', stage: RADAR_STAGE },
   { name: 'battle last stand', path: `/?seed=6&immobilize=1&condition=storm&biome=wasteland&approach=urban&${FULL}`, stage: BATTLE_STAGE },
   // A playtest bot at the controls: its tag over the battle, and its choices between battles.
   { name: 'battle bot', path: `/?seed=3&bot=aggressive&${FULL}`, stage: BATTLE_STAGE },
@@ -362,6 +580,11 @@ const visits = [
   { name: 'event bot', path: '/?seed=3&event=hulk', stage: EVENT_BOT_STAGE },
   { name: 'depot bot', path: '/?seed=3&depot=3&wear=treads:40,armor:50,ammo:0', stage: DEPOT_BOT_STAGE },
   { name: 'summary bot', path: '/?seed=3&summary=destroyed&sectors=5', stage: SUMMARY_BOT_STAGE },
+  // No extraction (SPEC §3.2): the battle from the start and from a late line on a full hull, and its summary.
+  { name: 'battle endless', path: '/?seed=3&endless', stage: ENDLESS_BATTLE_STAGE },
+  { name: 'battle endless far full hull', path: `/?seed=4&endless=400&condition=thunderstorm&biome=wasteland&${FULL}`, stage: ENDLESS_BATTLE_STAGE },
+  { name: 'summary endless', path: '/?seed=3&summary=endless', stage: ENDLESS_SUMMARY_STAGE },
+  { name: 'summary endless bot', path: '/?seed=3&summary=endless', stage: SUMMARY_BOT_STAGE },
 ].filter((v) => v.name.startsWith(only));
 
 // ── The run ──────────────────────────────────────────────────────────────────────────────────────

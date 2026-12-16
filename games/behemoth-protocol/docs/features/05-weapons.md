@@ -21,6 +21,7 @@ Main cannon (LMB), autocannon (RMB), missile rack (Space; lock-on salvo, ammo), 
 ## Projectile kinds
 `M1` · `initial` · `playtest: approved` · SPEC §6
 Bullet, homing missile, PD intercept. Lobbed shells and beams came later (see Depot weapons and Energy weapons).
+- **The hull's point defense has a second job** (Dec 15 · `uncommitted` · `playtest: pending`; FEATURES §7 "Jump troops", SPEC §7.7): the PD laser and the PD guns, wherever mounted (another weapon in the PD slot doesn't count), shoot at a jump trooper in the air, **incoming fire first**: each mount, each time it is ready, takes a shell or missile by its old rules, and only with none takes the nearest soldier in the air within its reach (measured along the ground), at its own odds against one (`InterceptSpec.air`: laser 0.85 for 5, guns 0.6 for 3, times the mount's integrity factor, over the fire control's spread). Never a soldier on the ground or any other unit; the enemy's point defense is unchanged. The shot is the ordinary `intercept` event with `unit` set, drawn and heard as a shot at a round (the laser's line or the guns' tracers to the soldier, the airburst on a hit).
 
 ## Main-gun shell types
 `M2` · `initial` · `playtest: approved` · SPEC §6.2, §15 "Tank staples", §16 Q11

@@ -3,6 +3,7 @@ import { hex, PAL } from './palette';
 import type { BattleLayout } from '../config';
 import type { Enemy } from '../sim/entities';
 import { frameRight, type FrameState } from '../sim/frame';
+import { markerAlpha } from './jumpView';
 
 /**
  * Edge arrows for enemies outside the visible frame (SPEC §10 threat indicators). Each arrow sits
@@ -10,6 +11,7 @@ import { frameRight, type FrameState } from '../sim/frame';
  * bottom edge for units ahead or behind, the left or right edge for units coming in across the
  * field's sides (last stand). Arrows get bolder as the enemy gets closer. Hidden units get none.
  * A target known before it stands (a Pursuit's command post, `post`) is marked as one that does.
+ * A soldier in the air (jump troops) is marked dimmed: nothing of the hull's but point defense reaches it.
  */
 export class ThreatIndicators {
   private readonly pool: Phaser.GameObjects.Image[] = [];
@@ -27,8 +29,8 @@ export class ThreatIndicators {
     const ahead = frameRight(frame);
     let n = 0;
     // Concealed units give no warning (SPEC §4.5).
-    const marks: Pick<Enemy, 'x' | 'y' | 'objective' | 'id'>[] = enemies.filter((e) => e.alive && !e.hidden);
-    if (post) marks.push({ x: post.x, y: post.y, objective: true, id: 0 });
+    const marks: (Pick<Enemy, 'x' | 'y' | 'objective' | 'id'> & { dim: number })[] = enemies.filter((e) => e.alive && !e.hidden).map((e) => ({ x: e.x, y: e.y, objective: e.objective, id: e.id, dim: markerAlpha(e) }));
+    if (post) marks.push({ x: post.x, y: post.y, objective: true, id: 0, dim: 1 });
     for (const e of marks) {
       const fwd = e.x > ahead ? e.x - ahead : 0;
       const behind = e.x < frame.left ? frame.left - e.x : 0;
@@ -51,7 +53,7 @@ export class ThreatIndicators {
       // Pulse, and fade with distance so the nearest threats stand out.
       const near = Math.max(e.objective ? 0.5 : 0, 1 - beyond / ThreatIndicators.RANGE);
       const pulse = 0.75 + 0.25 * Math.sin(time * 8 + e.id);
-      img.setAlpha((0.35 + 0.65 * near) * pulse).setVisible(true);
+      img.setAlpha((0.35 + 0.65 * near) * pulse * e.dim).setVisible(true);
     }
     for (let i = n; i < this.pool.length; i++) this.pool[i]!.setVisible(false);
   }

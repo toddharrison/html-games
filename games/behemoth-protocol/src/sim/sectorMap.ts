@@ -91,8 +91,10 @@ export interface MapPos {
  * @param directive sets every objective battle's mode; null draws it like any other battle's.
  * @param sectors the run's length (default `SECTOR_MAP.sectors`). A shorter run's map is the start
  * of a longer one's on the same seed: its sectors are drawn the same, whatever comes after them.
+ * @param finalMode false: the last sector's objective in the Directive's ordinary mode, not its final
+ * one (Easy, `DifficultyDef.finalMode`); the only thing about the map a difficulty changes.
  */
-export function generateMap(seed: number, directive: DirectiveId | null = null, sectors: number = SECTOR_MAP.sectors): SectorMap {
+export function generateMap(seed: number, directive: DirectiveId | null = null, sectors: number = SECTOR_MAP.sectors, finalMode = true): SectorMap {
   const biomes = sectorBiomes(seed, sectors);
   let offset = 0;
   const built = biomes.map((biome, s) => {
@@ -102,7 +104,7 @@ export function generateMap(seed: number, directive: DirectiveId | null = null, 
   });
   const map = { sectors: built };
   placeEvents(map, seed);
-  if (directive) setObjectiveModes(map, directive);
+  if (directive) setObjectiveModes(map, directive, finalMode);
   return map;
 }
 

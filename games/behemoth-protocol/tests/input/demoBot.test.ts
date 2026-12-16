@@ -384,6 +384,14 @@ describe('every hull in the attract mode (Dec 9)', () => {
     expect(met(67)).toBe(false);
   });
 
+  it('never plays a Pursuit, so no clip or caption shows the Monolith, whatever the record holds (no surprises)', () => {
+    // The preview reads nothing from the record: an identified record and an empty one see the same
+    // clips, the turn above. Rotating, and held on each hull (`?attract=`).
+    const clips = [...Array.from({ length: 144 }, (_, i) => demoClip(i, 1000 + i)), ...HULLS.flatMap((h) => Array.from({ length: 30 }, (_, i) => demoClip(i, 2000 + i, h)))];
+    expect(clips.filter((c) => c.mode === 'pursuit')).toEqual([]);
+    expect(clips.filter((c) => /monolith/i.test(demoCaption(c)))).toEqual([]);
+  });
+
   it("holds on one hull when it's asked to (?attract=), the settings as they were", () => {
     for (const i of [0, 7, 30]) {
       const held = demoClip(i, 1000 + i, 'strider');

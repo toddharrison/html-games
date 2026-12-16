@@ -1,4 +1,4 @@
-import { ambusher, charge, convoy, fixed, holdAhead, raider, skirmisher, stalker, type BehaviorDef } from './behaviors';
+import { ambusher, charge, convoy, fixed, holdAhead, raider, skirmisher, spotter, stalker, type BehaviorDef } from './behaviors';
 import type { BiomeId } from './biomes';
 import type { ObstacleClass } from './obstacles';
 import type { UnitMobility } from './terrain';
@@ -14,6 +14,8 @@ export type EnemyId =
   | 'heavyTank'
   | 'missileLauncher'
   | 'infantry'
+  | 'sappers'
+  | 'jumpTroops'
   | 'weaponsTeam'
   | 'gunEmplacement'
   | 'rocketBunker'
@@ -22,6 +24,7 @@ export type EnemyId =
   | 'hauler'
   | 'mineLayer'
   | 'gunTruck'
+  | 'mobileRadar'
   | 'hovercraft'
   | 'commandPost'
   | 'artillery'
@@ -76,6 +79,12 @@ const CABOOSE_FACING: FacingArmor = { front: 0.6, flank: 0.6, rear: 0.6 };
 
 /** A concrete bunker: thick all round, a little thinner at the back door. */
 const BUNKER_FACING: FacingArmor = { front: 0.6, flank: 0.8, rear: 1 };
+
+/**
+ * The convoy hauler's jammer (SPEC §4.4), which the mobile radar carries too (§7.8, the user: "reuses
+ * the ecm ability from the convoy"): one table, so an edit to it changes both.
+ */
+const CONVOY_ECM: NonNullable<EnemyDef['ecm']> = { range: 90, scatter: [20, 50] };
 
 /**
  * Where a unit enters (`sim/spawner.ts`): ahead or behind the frame, ahead only, in cover ahead, or
@@ -228,6 +237,125 @@ export interface EnemyDef {
    * the Behemoth's direct fire: bullets, shells and missiles that aren't lobbed, beams, and slugs.
    */
   shield?: { reach: number; width: number; degPerSec: number; range: number };
+  /** A sapper team's charge and how it gets it to the hull (SPEC §7.5, `sim/sappers.ts`). */
+  sappers?: SapperDef;
+  /** Never fielded in a run's opening battle (`battleWorldOptions`): the first fight stays the plain one it was. */
+  notFirst?: true;
+  /**
+   * Bought on a random stream of its own (`drawUnit`, sim/spawner.ts): at the odds its weight gives
+   * it in the whole mix, but a draw that doesn't buy it takes the numbers it would have with the unit
+   * left out, so putting it in a mix changes no battle that never buys one (SPEC §7.7).
+   */
+  rare?: true;
+  /** Jump troops (SPEC §7.7, `sim/jumpTroops.ts`): one bought is a pair of soldiers who leap after the hull. */
+  jump?: JumpDef;
+  /** A mobile radar (SPEC §7.8, `sim/radar.ts`): while it holds a track on the hull, the guns it serves shoot straighter. */
+  radar?: RadarDef;
+}
+
+/**
+ * What a mobile radar does for the guns round it (SPEC §7.8). While it holds a track (a line to the
+ * hull, by the sight rules units fire by, and itself on screen), a unit of a kind in `serves` within
+ * `reach` of it fires as its entry there says, decided as each round, missile, or zone round leaves.
+ * No warning changes: not a glint, a zone's mark, a lock, a flight time, or a reload. Several radars
+ * don't add up. It is never drawn from a mix: a post (or an alert wave's unit) with a gun it serves
+ * buys one at the radar's weight in the battle's mix (a chance, not a draw weight; a wave's unit at
+ * `wave` × that), one to a post, paid from what the post or the wave would otherwise bring.
+ */
+export interface RadarDef {
+  /** How far from the radar (to the gun's middle) the guns it serves are. */
+  reach: number;
+  /** The guns it serves, and what a track does for each. */
+  serves: Partial<Record<EnemyId, Served>>;
+  /** A wave's served gun buys one at this share of a post's chance. */
+  wave: number;
+}
+
+/** What a track does for a served gun: `zone` × the radius its rounds fall within (area fire), `spread` × its aim error, `turn` × a missile's turn rate. */
+export interface Served {
+  zone?: number;
+  spread?: number;
+  turn?: number;
+}
+
+/**
+ * Jump troops (SPEC §7.7): two soldiers in powered armor. Each leaps (`air` s off the ground, up to
+ * `leap` units), stands `ground` s, where it turns and fires its rocket (the unit's weapon; the
+ * landing readies it), and leaps again; the two take turns, so one is down at every moment while
+ * both live. It means to land beside the hull as the hull will be when it comes down: `ahead` of its
+ * half-length forward of its middle (the hull drives past it while it stands) and `out` from its
+ * side; never past the nose, and never nearer the frame's trailing edge than `inset`.
+ */
+export interface JumpDef {
+  air: number;
+  ground: number;
+  leap: number;
+  ahead: number;
+  out: number;
+  inset: number;
+  /** Seconds after a landing until its jets will take it clear of the hull bearing down on it (any sooner, the treads take it). */
+  ready: number;
+  /** It leaps clear when the hull (or its trailer), driven on this many seconds, would be on it. */
+  warn: number;
+  /** Units it comes down clear of the hull's, the trailer's, and a train's footprint, as they will be then (beyond the crush distance). */
+  clear: number;
+  /** It fires only while it stands at least this far off the hull's bow (degrees, seen from the hull's middle), so its rocket strikes a flank or the rear. */
+  abaft: number;
+  /** How far apart the two are put down (units). */
+  gap: number;
+}
+
+/** The kinds of hull component a sapper team sets its charge against: the main gun, another weapon mount, the sensors, the reactor. */
+export type SapperTarget = 'main' | 'mount' | 'sensors' | 'reactor';
+
+/**
+ * A sapper team (SPEC §7.5): troops with one heavy charge. Waiting in cover they hold still, hidden
+ * as any troops are; going for the hull they sprint at the unit's `maxSpeed`. A hull slower than
+ * `boardSpeed` they board: a run to its side, a climb, across the deck to a component, the charge
+ * set against it, and over the side again before it goes off. A faster one gets the charge laid on
+ * the line it is driving, fired by hand when the hull is over it.
+ */
+export interface SapperDef {
+  /** A hull whose forward speed is under this can be boarded (units/s; one number for every hull). An Immobilized hull always can. */
+  boardSpeed: number;
+  /** Their pace waiting and falling back (units/s), as infantry's. */
+  walk: number;
+  /** The longest run they'll break cover for (s): a hull they can't reach in this is let go by. */
+  dash: number;
+  /** They start to climb once within this of the hull's side (units, to the team's middle). */
+  reach: number;
+  /** Seconds the climb takes, at the hull's side, where they can still be shot. */
+  climb: number;
+  /** Their pace across the deck (units/s), and how far short of the component's middle they stop to work. */
+  deck: number;
+  near: number;
+  /** Seconds to set the charge once they're at the component, then seconds until it goes off. */
+  set: number;
+  fuse: number;
+  /** Jumping or falling off, they land this far clear of the hull's side (units, edge to edge). */
+  clear: number;
+  /** Relative odds of the kind of component a team goes for, among those the hull still has. */
+  targets: Record<SapperTarget, number>;
+  /**
+   * What the charge takes off the component, straight to it, past the armor: the share of a main
+   * gun's full integrity (half of it, whatever its size), and integrity points off anything else.
+   */
+  mainShare: number;
+  damage: Record<Exclude<SapperTarget, 'main'>, number>;
+  /**
+   * The charge laid on the ground: its blast (`radius`, `damage`: a mine's is 14 and 30, and the
+   * hull takes it as it takes a mine's), the radius of its body for the player's rounds, the seconds
+   * it takes to lay, how long before the hull's nose gets there they mean it to be lying (`warn`:
+   * the time the player has to steer round it or shoot it), and how far back from it they fall to
+   * fire it (`standOff`, clear of its blast).
+   */
+  ground: { radius: number; damage: number; body: number; lay: number; warn: number; standOff: number };
+  /**
+   * The shield bearer (SPEC §7.5): the share of a bullet's damage that gets through his shield when
+   * it meets it (`shieldShare`, sim/sappers.ts): from an S gun or a drone's gun (`small`), and from an
+   * M gun (`medium`). An L gun's rounds get past it.
+   */
+  shield: { small: number; medium: number };
 }
 
 /**
@@ -398,6 +526,88 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     salvage: 3,
     callout: { text: 'Infantry squads\nRockets at your treads from cover', per: 'first' },
   },
+  sappers: {
+    // A few soldiers and one heavy charge (SPEC §7.5): unarmed, hidden in cover until the hull is in
+    // reach, then a sprint for its side (slow enough, they board it) or for its line (too fast, they
+    // lay the charge in its way), one of them with a shield between the team and the hull.
+    // Their own module drives all of that (`sim/sappers.ts`).
+    id: 'sappers',
+    name: 'Sappers',
+    hp: 14,
+    targetClass: 'infantry',
+    reverseSpeed: 0,
+    radius: 5,
+    obstacle: 'trivial',
+    mobility: 'foot',
+    canHide: true,
+    // The sprint: faster than `boardSpeed`, so a hull slow enough to board is one they can catch.
+    maxSpeed: 26,
+    accel: 60,
+    turretDegPerSec: 360,
+    weapon: null,
+    // Unarmed: the range is only how far off the hull's line they wait (the ambusher's lane, × `laneReach`).
+    fireRange: 60,
+    aimTime: 0,
+    // No last-stand ring: an Immobilized hull is one they board (as a bomb truck keeps its charge).
+    behavior: ambusher({ reach: 80, laneClear: 10, siege: null }),
+    spawn: 'cover',
+    threat: 1.25,
+    salvage: 4,
+    callout: { text: 'Sappers\nSlow down and they climb aboard', per: 'first' },
+    notFirst: true,
+    sappers: {
+      // The user's number (Dec 15; 22 at first, then 24.2): a healthy Skimmer at its minimum (23.1) can be boarded, a healthy Dreadnought at cruise (25.4) not.
+      boardSpeed: 25,
+      walk: 18,
+      dash: 6,
+      reach: 6,
+      climb: 1.5,
+      deck: 12,
+      near: 5,
+      set: 4,
+      fuse: 4,
+      clear: 6,
+      targets: { main: 5, mount: 2, sensors: 2, reactor: 1 },
+      mainShare: 0.5,
+      damage: { mount: 30, sensors: 20, reactor: 30 },
+      ground: { radius: 24, damage: 60, body: 4, lay: 0.6, warn: 2.5, standOff: 40 },
+      shield: { small: 0.1, medium: 0.25 },
+    },
+  },
+  jumpTroops: {
+    // Two soldiers in powered armor with jump jets (SPEC §7.7): they keep up with the hull in leaps
+    // that clear what stops other units, and fire a rocket at its flank or rear from the ground between
+    // them; in the air only the hull's point defense and its hunter drones reach them. One bought is a
+    // pair (`spawnEnemy`): `threat` is the pair's price, `hp` and `salvage` a soldier's. Their own
+    // module moves them (`sim/jumpTroops.ts`).
+    id: 'jumpTroops',
+    name: 'Jump troops',
+    // Armored enough that a landing in reach of the hull's light guns is not an instant kill (a squad is 14).
+    hp: 40,
+    targetClass: 'infantry',
+    reverseSpeed: 0,
+    radius: 5,
+    obstacle: 'trivial',
+    mobility: 'foot',
+    canHide: false,
+    // Their pace in a leap (`leap` / `air`); on the ground they stand.
+    maxSpeed: 125,
+    accel: 60,
+    turretDegPerSec: 360,
+    weapon: 'jumpRocket',
+    fireRange: 90,
+    // The rocket goes about half a second after a landing.
+    aimTime: 0.5,
+    behavior: fixed(),
+    spawn: 'edges',
+    // Rare: a pair is a heavy tank's price (2).
+    threat: 2,
+    salvage: 6,
+    callout: { text: 'Jump troops\nShoot them landing. Aloft: PD, hunters', per: 'first' },
+    notFirst: true,
+    rare: true,
+    jump: { air: 1.2, ground: 1.2, leap: 150, ahead: 0.8, out: 40, inset: 40, ready: 0.6, warn: 0.5, clear: 6, abaft: 55, gap: 12 },
+  },
   gunEmplacement: {
     id: 'gunEmplacement',
     name: 'Gun emplacement',
@@ -542,7 +752,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     aimTime: 0,
     pointDefense: 'convoyPd',
     // The user, Dec 6, 2026: "give the convoy cargo trucks ECM, which scatters tracking missiles in a certain range".
-    ecm: { range: 90, scatter: [20, 50] },
+    ecm: CONVOY_ECM,
     behavior: convoy(),
     spawn: 'objective',
     threat: 2,
@@ -605,6 +815,53 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     threat: 1.5,
     salvage: 8,
     callout: { text: 'Gun trucks\nThey shoot back as they run', per: 'first' },
+  },
+  mobileRadar: {
+    // An unarmed truck with a turning dish (SPEC §7.8): the first unit whose danger is what it does
+    // for the others. It holds a track on the hull while it has a line to it, and the guns it serves
+    // shoot straighter (`radar`); it carries the convoy hauler's jammer. It parks by those guns, keeps
+    // its line, and runs from the hull (`spotter`). It is bought beside them, never drawn from a mix
+    // (`spawn: 'objective'`; its weight in a doctrine's mix is a post's chance of buying one).
+    id: 'mobileRadar',
+    name: 'Mobile radar',
+    // A light truck: a few rounds from anything.
+    hp: 40,
+    targetClass: 'light',
+    facing: VEHICLE_FACING,
+    reverseSpeed: 20,
+    radius: 8,
+    obstacle: 'light',
+    mobility: 'tracked',
+    canHide: false,
+    // Quicker than any hull at cruise but the Skimmer; a light tank is 72.
+    maxSpeed: 50,
+    accel: 50,
+    turretDegPerSec: 0,
+    weapon: null,
+    fireRange: 0,
+    aimTime: 0,
+    ecm: CONVOY_ECM,
+    // It parks within 30 of the gun it serves (on the side away from the hull's line); alone, 130 off
+    // the hull's line and 60 ahead of its middle; it runs once the hull is within the AP guns' reach.
+    behavior: spotter({ park: 30, leftBehind: 40, off: 130, ahead: 60, run: 110, safe: 170, lean: 0.5, recheck: 1 }),
+    spawn: 'objective',
+    // A missile launcher's price.
+    threat: 1.5,
+    salvage: 8,
+    callout: { text: 'Mobile radar\nAims guns, jams missiles: hit it first', per: 'first' },
+    notFirst: true,
+    radar: {
+      // Most of the frame's length (324); the jammer reaches 90.
+      reach: 220,
+      serves: {
+        artillery: { zone: 0.6 },
+        howitzerPit: { zone: 0.6 },
+        missileLauncher: { spread: 0.5, turn: 1.35 },
+        weaponsTeam: { turn: 1.25 },
+        rocketBunker: { spread: 0.5 },
+      },
+      wave: 0.5,
+    },
   },
   artillery: {
     // Area denial (SPEC §7): dug in near a side of the field, it lays a volley on the ground the

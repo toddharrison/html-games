@@ -72,6 +72,9 @@ describe('last stand', () => {
 
   it('the regular spawner stops; reinforcements come in escalating waves, faster and faster', () => {
     const w = immobilized(1, { autos: false });
+    // Without sappers: a team that has used its charge stops counting toward the ceiling (SPEC §7.5).
+    const { sappers: _, ...mix } = w.mix;
+    w.mix = mix;
     // Outlast the waves so there's time to count them.
     w.behemoth.reactor.hp = w.behemoth.reactor.max = 1e9;
     w.encounter.off = false;

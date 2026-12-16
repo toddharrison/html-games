@@ -1,0 +1,153 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ENDLESS_KEY, loadEndlessBest, offerEndlessBest, type EndlessBest } from '../../src/save/endless';
+import { loadRun, RUN_SAVE_KEY, saveRun } from '../../src/save/runSave';
+import type { StorageLike } from '../../src/save/store';
+import { newRun } from '../../src/sim/run';
+
+/** The endless best (SPEC §3.2 "The record") and an endless run's hands off the run save (§3.2 "One sitting"). */
+
+function memory(): StorageLike & { data: Map<string, string>; writes: string[] } {
+  const data = new Map<string, string>();
+  const writes: string[] = [];
+  return {
+    data,
+    writes,
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => {
+      writes.push(k);
+      data.set(k, v);
+    },
+    removeItem: (k) => {
+      writes.push(k);
+      data.delete(k);
+    },
+  };
+}
+
+const best = (score: number, over: Partial<EndlessBest> = {}): EndlessBest => ({ score, distance: 1840, callsign: 'Belial', hull: 'dreadnought', seed: 9, date: '2026-12-15', ...over });
+
+describe('the endless best', () => {
+  it('is kept under its own namespaced key, versioned', () => {
+    expect(ENDLESS_KEY).toBe('behemoth-protocol/endless');
+    const s = memory();
+    offerEndlessBest(best(4000), s);
+    expect([...s.data.keys()]).toEqual([ENDLESS_KEY]);
+    expect(JSON.parse(s.data.get(ENDLESS_KEY)!)).toEqual({ version: 1, best: best(4000) });
+  });
+
+  it('keeps the first one ever: beaten, with nothing before it', () => {
+    const s = memory();
+    expect(loadEndlessBest(s)).toBeNull();
+    expect(offerEndlessBest(best(120), s)).toEqual({ beaten: true, previous: null });
+    expect(loadEndlessBest(s)).toEqual(best(120));
+  });
+
+  it('keeps a run only when it scores strictly more, and says what it beat or fell short of', () => {
+    const s = memory();
+    offerEndlessBest(best(5000), s);
+    s.writes.length = 0;
+    // Short of it, and level with it: not kept, and nothing written.
+    expect(offerEndlessBest(best(4999, { callsign: 'Asmodeus' }), s)).toEqual({ beaten: false, previous: best(5000) });
+    expect(offerEndlessBest(best(5000, { callsign: 'Asmodeus' }), s)).toEqual({ beaten: false, previous: best(5000) });
+    expect(s.writes).toEqual([]);
+    expect(loadEndlessBest(s)).toEqual(best(5000));
+    // Beaten.
+    const better = best(5001, { callsign: 'Asmodeus', hull: 'skimmer', distance: 2210, seed: 3, date: '2026-12-16' });
+    expect(offerEndlessBest(better, s)).toEqual({ beaten: true, previous: best(5000) });
+    expect(loadEndlessBest(s)).toEqual(better);
+  });
+
+  it('survives a reload: a fresh read of the same storage has it', async () => {
+    const s = memory();
+    offerEndlessBest(best(777), s);
+    vi.resetModules();
+    const again = await import('../../src/save/endless');
+    expect(again.loadEndlessBest(s)).toEqual(best(777));
+  });
+
+  it('a broken or unknown file reads as none, and is replaced by the next run', () => {
+    const s = memory();
+    for (const text of ['not json', '', 'null', '7', '[]', '{}', JSON.stringify({ version: 2, best: best(10) }), JSON.stringify({ version: 1, best: { ...best(10), hull: 'tank' } }), JSON.stringify({ version: 1, best: { ...best(10), hull: 'toString' } }), JSON.stringify({ version: 1, best: { ...best(10), score: '10' } }), JSON.stringify({ version: 1, best: null })]) {
+      s.data.set(ENDLESS_KEY, text);
+      expect(loadEndlessBest(s), text).toBeNull();
+    }
+    expect(offerEndlessBest(best(1), s)).toEqual({ beaten: true, previous: null });
+    expect(loadEndlessBest(s)).toEqual(best(1));
+  });
+
+  it('no storage reads as none and never throws', () => {
+    expect(loadEndlessBest(null)).toBeNull();
+    expect(offerEndlessBest(best(10), null)).toEqual({ beaten: true, previous: null });
+    const blocked: StorageLike = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('full');
+      },
+      removeItem: () => {
+        throw new Error('blocked');
+      },
+    };
+    expect(loadEndlessBest(blocked)).toBeNull();
+    expect(() => offerEndlessBest(best(10), blocked)).not.toThrow();
+  });
+});
+
+describe('starting an endless run from the title (flow.startEndless)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  /** The page over `storage`, with the scene that rolls out watched. */
+  async function page(storage: StorageLike) {
+    vi.resetModules();
+    vi.stubGlobal('window', { location: { search: '' } });
+    vi.stubGlobal('localStorage', storage);
+    const flow = await import('../../src/scenes/flow');
+    const hooks = await import('../../src/scenes/recordHooks');
+    const start = vi.fn();
+    return { ...flow, ...hooks, scene: { scene: { start } } as unknown as Parameters<typeof flow.startEndless>[0], start };
+  }
+
+  it('starts the battle on the hull, its stock loadout, never saved: persist false, real true', async () => {
+    const p = await page(memory());
+    p.startEndless(p.scene, 'strider', 1234);
+    expect(p.start).toHaveBeenCalledTimes(1);
+    const [key, ctx] = p.start.mock.calls[0]!;
+    expect(key).toBe('battle');
+    expect([ctx.persist, ctx.endless]).toEqual([false, { real: true }]);
+    expect([ctx.run.seed, ctx.run.behemoth.chassis, ctx.run.next]).toEqual([1234, 'strider', 'battle']);
+    expect(ctx.run.behemoth).toEqual(newRun(1234, 'strider').behemoth);
+    // It counts as a real run for the record and the best; a practice endless run doesn't, and neither does a Directive practice run.
+    expect(p.realFor(ctx)).toBe(true);
+    expect(p.realFor({ ...ctx, endless: { real: false } })).toBe(false);
+    expect(p.realFor({ run: ctx.run, persist: false })).toBe(false);
+    expect(p.realFor({ run: ctx.run, persist: true })).toBe(true);
+  });
+
+  it('leaves a saved Directive run exactly as it was, and writes nothing at all', async () => {
+    const s = memory();
+    const saved = { ...newRun(77, 'class2', [], {}, [], undefined, 'decapitation', 'normal', 3), callsign: 'Glasya-Labolas', salvage: 4321 };
+    saveRun(saved, s);
+    const before = new Map(s.data);
+    const loaded = loadRun(s);
+    s.writes.length = 0;
+    const p = await page(s);
+    p.startEndless(p.scene, 'class2', 5);
+    // The run that rolls out is the endless one; nothing it carries is the saved run's.
+    expect(p.start.mock.calls[0]![1].run.seed).toBe(5);
+    expect(s.writes).toEqual([]);
+    expect(s.data).toEqual(before);
+    expect(loadRun(s)).toEqual(loaded);
+    expect(s.data.has(RUN_SAVE_KEY)).toBe(true);
+    // A checkpoint or an end of an endless context touches nothing either (it is never persisted).
+    const ctx = p.start.mock.calls[0]![1];
+    p.checkpoint(ctx);
+    p.endRun(ctx);
+    expect(p.recordRun(ctx, { score: 1 } as never)).toBeNull();
+    expect(s.writes).toEqual([]);
+    expect(loadRun(s)).toEqual(loaded);
+  });
+});

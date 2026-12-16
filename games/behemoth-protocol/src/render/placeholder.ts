@@ -89,8 +89,11 @@ export function generatePlaceholderArt(scene: Phaser.Scene): void {
   makeHeavyTank(scene);
   makeSiegeTank(scene);
   makeMissileLauncher(scene);
+  makeMobileRadar(scene);
   makeInfantry(scene);
   makeWeaponsTeam(scene);
+  makeSappers(scene);
+  makeJumpTroops(scene);
   makeSkiTroops(scene);
   makeObjectiveUnits(scene);
   makeMonolith(scene);
@@ -1354,6 +1357,67 @@ function makeMissileLauncher(scene: Phaser.Scene): void {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Mobile radar (SPEC §7.8): a light two-axle truck, unarmed, with a dish on a mast amidships that
+// turns on its own (drawn as its turret, `render/radarView.ts` turns it), and the convoy hauler's
+// jammer at the tail: the same little radome and whip aerial.
+
+/** The truck (its middle is the dish's mast) and the dish, drawn facing +x, its hub at `pivotX`. */
+export const RADAR = { body: { w: 18, h: 10 }, dish: { w: 8, h: 13 }, pivotX: 3 };
+
+function makeMobileRadar(scene: Phaser.Scene): void {
+  const { w, h } = RADAR.body;
+  const c = h / 2;
+  const body = (p: Painter, dead: boolean) => {
+    const main = dead ? PAL.ash : PAL.enemy;
+    const hi = dead ? PAL.ashLight : PAL.enemyHi;
+    const dark = dead ? PAL.hole : PAL.enemyDark;
+    // Two axles, set wide.
+    for (const x of [2, 12]) {
+      p.rect(x, 0, 3, 2, PAL.outline);
+      p.rect(x, h - 2, 3, 2, PAL.outline);
+    }
+    // The bed, a ring for the mast in its middle.
+    p.rect(0, 1, w - 4, h - 2, PAL.outline);
+    p.rect(1, 2, w - 6, h - 4, dark);
+    p.rect(1, 2, w - 6, 1, main);
+    p.disc(w / 2, c, 2.2, PAL.outline);
+    p.disc(w / 2, c, 1.4, dead ? PAL.ash : PAL.steelDark);
+    // The cab at the front.
+    p.rect(w - 5, 1, 5, h - 2, PAL.outline);
+    p.rect(w - 4, 2, 3, h - 4, main);
+    p.rect(w - 4, 2, 3, 1, hi);
+    p.rect(w - 2, 3, 1, h - 6, dead ? PAL.hole : PAL.steelGlint);
+    if (dead) {
+      p.px(4, 4, PAL.ember);
+      p.px(11, 5, PAL.ember);
+      return;
+    }
+    // The jammer (`EnemyDef.ecm`, the hauler's): a radome at the tail, a whip aerial beside it.
+    p.disc(3, c, 1.8, PAL.outline);
+    p.disc(3, c, 1.1, PAL.concreteDark, PAL.steelHi);
+    p.px(5, 2, PAL.outline);
+    p.px(5, 1, PAL.steelHi);
+  };
+  canvasTexture(scene, 'radar_body', w, h, (p) => body(p, false));
+  canvasTexture(scene, 'radar_wreck', w, h, (p) => body(p, true));
+  // The dish seen from above: a pale reflector curving round toward +x, its back dark, a feed arm
+  // out to a red horn at its focus.
+  canvasTexture(scene, 'radar_dish', RADAR.dish.w, RADAR.dish.h, (p) => {
+    const dh = RADAR.dish.h;
+    const mid = Math.floor(dh / 2);
+    for (let y = 0; y < dh; y++) {
+      const r = (y - mid) / mid;
+      const x = Math.round(2.4 * r * r);
+      p.px(x, y, PAL.outline);
+      p.px(x + 1, y, PAL.steelGlint);
+      p.px(x + 2, y, Math.abs(r) < 0.9 ? PAL.steelHi : PAL.outline);
+    }
+    p.rect(3, mid, RADAR.dish.w - 4, 1, PAL.steelMid);
+    p.px(RADAR.dish.w - 1, mid, PAL.lamp);
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
 // Infantry: a loose squad of soldiers; frames for 1–4 still standing
 
 /** Soldier positions (top-left of each 4×4 figure) in the squad texture, facing +x, in the order they fall. */
@@ -1445,6 +1509,170 @@ function makeWeaponsTeam(scene: Phaser.Scene): void {
         p.rect(x + 1, y + 1, 2, 2, PAL.enemy);
         p.px(x + 1, y + 1, PAL.enemyHi);
       }
+    });
+  }
+}
+
+/**
+ * Sappers (SPEC §7.5): four soldiers. One hauls the heavy charge on his back, a case in warning
+ * yellow with a black band, its arming lamp on top: no squad carries anything like it, and it is
+ * gone once they have set or laid it. One carries a shield, a pale plate at the texture's front; on
+ * the ground the team is turned to the hull while the shield is up (`shieldFacing`), so the plate is
+ * between them and it. The two riflemen fall first, then the shield bearer, the carrier last. Drawn
+ * facing +x, frames for 1–4 still standing: `sap_N` with the charge, `sapx_N` without it, `sap_set_N`
+ * kneeling at a component with the case set down in front of them and its lamp lit, the shield
+ * propped beside them, and `sap_climb_N_a`/`_b` climbing a hull's side, in a file along it facing
+ * in (+x is the hull), on ropes up to the rail, the two frames a scramble.
+ * The charge alone: `sap_charge`, `sap_charge_lit` (its lamp), `sap_charge_dead` (its team gone).
+ * How they're used: render/sapperView.ts.
+ */
+const SAPPERS = [
+  [0, 1],
+  [0, 9],
+  [11, 5],
+  [7, 5],
+] as const;
+/** Kneeling at a component, the case in front of them. */
+const SAPPERS_SETTING = [
+  [1, 1],
+  [1, 9],
+  [5, 10],
+  [4, 5],
+] as const;
+/** The climb's figures, top-left of each, in a file along the hull's side (the carrier and the shield bearer in the middle, last to fall). */
+const SAPPERS_CLIMBING = [
+  [2, 1],
+  [2, 16],
+  [2, 6],
+  [2, 11],
+] as const;
+const SAPPER_TEAM = { ground: { w: 18, h: 14 }, set: 14, climb: { w: 8, h: 21 } };
+
+/** A soldier: a 4×4 figure, outlined, rust-red with a lit helmet. */
+function soldier(p: Painter, x: number, y: number): void {
+  p.rect(x, y, 4, 4, PAL.outline);
+  p.rect(x + 1, y + 1, 2, 2, PAL.enemy);
+  p.px(x + 1, y + 1, PAL.enemyHi);
+}
+
+/** The shield: a pale plate `h` tall at (x, y), outlined, 3 wide. */
+function shieldPlate(p: Painter, x: number, y: number, h: number): void {
+  p.rect(x, y, 3, h, PAL.outline);
+  p.rect(x + 1, y + 1, 1, h - 2, PAL.tankHi);
+}
+
+/** The charge: a case `w` wide and 6 tall at (x, y), warning yellow with a black band, its lamp at the top. */
+function chargeCase(p: Painter, x: number, y: number, w: number, lamp: string): void {
+  p.rect(x, y, w, 6, PAL.outline);
+  p.rect(x + 1, y + 1, w - 2, 4, PAL.warn);
+  p.rect(x + 1, y + 3, w - 2, 1, PAL.outline);
+  p.px(x + 1, y + 1, lamp);
+}
+
+/** The charge alone, on the ground or set on a deck: a 5×5 case, striped, its lamp (`lamp`) in the top stripe; `dead`, burnt dark. */
+function chargeAlone(p: Painter, lamp: string, dead = false): void {
+  p.rect(0, 0, 5, 5, PAL.outline);
+  p.rect(1, 1, 3, 1, dead ? PAL.ash : PAL.warn);
+  p.rect(1, 3, 3, 1, dead ? PAL.ash : PAL.warn);
+  p.px(2, 1, lamp);
+}
+
+function makeSappers(scene: Phaser.Scene): void {
+  const { w: gw, h: gh } = SAPPER_TEAM.ground;
+  const n = SAPPER_TEAM.set;
+  for (let count = 1; count <= SAPPERS.length; count++) {
+    const standing = SAPPERS.slice(SAPPERS.length - count);
+    // The shield bearer is the last but one to fall.
+    const bearer = count >= 2;
+    const team = (p: Painter) => {
+      for (const [x, y] of standing) soldier(p, x, y);
+      if (bearer) shieldPlate(p, SAPPERS[2][0] + 4, 1, gh - 2);
+    };
+    canvasTexture(scene, `sap_${count}`, gw, gh, (p) => {
+      // The case on the carrier's back, behind him.
+      chargeCase(p, SAPPERS[3][0] - 4, 4, 4, PAL.lampOff);
+      team(p);
+    });
+    canvasTexture(scene, `sapx_${count}`, gw, gh, team);
+    canvasTexture(scene, `sap_set_${count}`, n, n, (p) => {
+      // Down in front of them against the component, armed.
+      chargeCase(p, 9, 4, 4, PAL.lamp);
+      for (const [x, y] of SAPPERS_SETTING.slice(SAPPERS_SETTING.length - count)) soldier(p, x, y);
+      if (bearer) shieldPlate(p, 9, 10, 4);
+    });
+    const climbers = SAPPERS_CLIMBING.slice(SAPPERS_CLIMBING.length - count);
+    for (const frame of ['a', 'b'] as const) {
+      const { w, h } = SAPPER_TEAM.climb;
+      canvasTexture(scene, `sap_climb_${count}_${frame}`, w, h, (p) => {
+        climbers.forEach(([x0, y], i) => {
+          // Every other one a pixel further up, the other frame the other way: they scramble.
+          const x = x0 + ((i % 2 === 0) === (frame === 'a') ? 1 : 0);
+          p.rect(x + 4, y + 1, w - x - 4, 1, PAL.sandHi);
+          soldier(p, x, y);
+          if (i === climbers.length - 1) {
+            // The carrier's case on his back.
+            p.rect(x - 2, y, 2, 4, PAL.outline);
+            p.rect(x - 1, y + 1, 1, 2, PAL.warn);
+          } else if (i === climbers.length - 2) {
+            // The bearer's shield slung on his.
+            p.rect(x - 2, y - 1, 2, 6, PAL.outline);
+            p.rect(x - 1, y, 1, 4, PAL.tankHi);
+          }
+        });
+      });
+    }
+  }
+  canvasTexture(scene, 'sap_charge', 5, 5, (p) => chargeAlone(p, PAL.lampOff));
+  canvasTexture(scene, 'sap_charge_lit', 5, 5, (p) => {
+    chargeAlone(p, PAL.lampHot);
+    p.px(2, 0, PAL.lamp);
+  });
+  canvasTexture(scene, 'sap_charge_dead', 5, 5, (p) => chargeAlone(p, PAL.hole, true));
+}
+
+/**
+ * Jump troops (SPEC §7.7): one soldier in powered armor a sprite, plainly bigger and heavier than a
+ * squad's 4×4 figures: broad rust-red armor, a steel helmet with a lit red visor, a jet pack on his
+ * back with two nozzles, a pale rocket tube along his right shoulder. Drawn facing +x, the body's
+ * middle at `JUMP_TROOPER.cx`, with room behind the pack for the jets' flames: `jt_ground` (jets
+ * off), `jt_air_a`/`_b` (flaring, two frames a flicker). His shadow is `jt_ground` filled dark.
+ * How they're used: render/jumpView.ts.
+ */
+export const JUMP_TROOPER = { w: 16, h: 9, cx: 9 };
+
+function makeJumpTroops(scene: Phaser.Scene): void {
+  const { w, h } = JUMP_TROOPER;
+  const suit = (p: Painter) => {
+    // The jet pack: steel, outlined, its two nozzles at the back.
+    p.rect(3, 1, 4, 7, PAL.outline);
+    p.rect(4, 2, 2, 5, PAL.steelMid);
+    p.px(4, 2, PAL.steelHi);
+    // The armor: broad shoulders, lit from the upper left.
+    p.rect(6, 0, 6, 9, PAL.outline);
+    p.rect(7, 1, 4, 7, PAL.enemy);
+    p.rect(7, 1, 4, 1, PAL.enemyHi);
+    p.rect(7, 1, 1, 6, PAL.enemyHi);
+    p.rect(8, 7, 3, 1, PAL.enemyDark);
+    // The helmet, and its visor lit at the front.
+    p.rect(8, 3, 2, 3, PAL.steelMid);
+    p.px(8, 3, PAL.steelHi);
+    p.rect(10, 3, 1, 3, PAL.lamp);
+    p.px(10, 4, PAL.lampHot);
+    // The rocket tube along the right shoulder, its mouth dark.
+    p.rect(10, 6, 6, 3, PAL.outline);
+    p.rect(11, 7, 4, 1, PAL.tankHi);
+  };
+  canvasTexture(scene, 'jt_ground', w, h, suit);
+  for (const frame of ['a', 'b'] as const) {
+    canvasTexture(scene, `jt_air_${frame}`, w, h, (p) => {
+      // A flame out of each nozzle, white-hot at the nozzle, longer and shorter by turns.
+      for (const y of [2, 5]) {
+        p.rect(2, y, 1, 2, PAL.amberHot);
+        p.rect(1, y, 1, 2, PAL.amber);
+        if (frame === 'a') p.px(0, y + (y === 2 ? 1 : 0), PAL.ember);
+        else p.px(1, y + (y === 2 ? 0 : 1), PAL.amberHot);
+      }
+      suit(p);
     });
   }
 }
@@ -2338,12 +2566,18 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   heavyTank: { body: 'ht_body', turret: { key: 'ht_turret', pivotX: HT.pivotX, w: HT.turret.w }, wreck: 'ht_wreck' },
   missileLauncher: { body: 'ml_body', turret: { key: 'ml_turret', pivotX: ML.pivotX, w: ML.turret.w }, wreck: 'ml_wreck' },
   infantry: { body: `inf_${SQUAD.length}`, turret: null, wreck: null, squad: { prefix: 'inf_', soldiers: SQUAD.length } },
+  // Drawn by its state (render/sapperView.ts `sapperLook`): its frames are the `sap_` ones.
+  sappers: { body: `sap_${SAPPERS.length}`, turret: null, wreck: null, squad: { prefix: 'sap_', soldiers: SAPPERS.length, faceCourse: true } },
+  // One soldier a sprite, drawn by its height (render/jumpView.ts `jumpLook`): its frames are the `jt_` ones.
+  jumpTroops: { body: 'jt_ground', turret: null, wreck: null },
   weaponsTeam: { body: `hwt_${TEAM.length}`, turret: null, wreck: null, squad: { prefix: 'hwt_', soldiers: TEAM.length } },
   gunEmplacement: { body: 'emp_body', turret: { key: 'emp_turret', pivotX: EMP.pivotX, w: EMP.turret.w }, wreck: 'emp_wreck' },
   howitzerPit: { body: 'pit_body', turret: { key: 'train_howitzer_gun', pivotX: TRAIN_ART.howitzer.pivotX, w: TRAIN_ART.howitzer.w }, wreck: 'pit_wreck' },
   weaponTower: { body: 'tower_body', turret: { key: 'tower_turret', pivotX: TOWER.pivotX, w: TOWER.turret.w }, wreck: 'tower_wreck' },
   rocketBunker: { body: 'bunker_body', turret: { key: 'bunker_turret', pivotX: BUNKER.pivotX, w: BUNKER.turret.w }, wreck: 'bunker_wreck' },
   hauler: { body: 'haul_body', turret: null, wreck: 'haul_wreck', pd: { x: -2 } },
+  // Its dish is drawn as a turret, turned by render/radarView.ts `dishTurn` (the sim has no aim for it).
+  mobileRadar: { body: 'radar_body', turret: { key: 'radar_dish', pivotX: RADAR.pivotX, w: RADAR.dish.w }, wreck: 'radar_wreck' },
   mineLayer: { body: 'layer_body', turret: null, wreck: 'layer_wreck', pd: { x: 1 } },
   gunTruck: { body: 'guntruck_body', turret: { key: 'guntruck_turret', pivotX: GUN_TRUCK.pivotX, w: GUN_TRUCK.turret.w }, wreck: 'guntruck_wreck', pd: { x: 4.5 } },
   hovercraft: { body: 'hover_body', turret: { key: 'hover_turret', pivotX: HOVER.pivotX, w: HOVER.turret.w }, wreck: 'hover_wreck' },

@@ -2,16 +2,20 @@ import type { ConditionId } from '../content/conditions';
 import { ENEMIES, type EnemyDef, type EnemyId, type WaveSide } from '../content/enemies';
 import { SPAWNER } from '../content/tuning';
 import { WEAPONS, type ShellSpec } from '../content/weapons';
-import { baySites, mapArcs, towedFootprint, type Integrity } from './behemoth';
+import { baySites, hullBox, hullToWorld, mapArcs, towedFootprint, type ComponentId, type Integrity } from './behemoth';
 import { createCondition } from './conditions';
 import { launchDrones } from './drones';
 import { arrival } from './encounter';
+import { planStretch } from './endless';
 import { destroyEnemy, spawnEnemy } from './enemies';
-import type { Enemy } from './entities';
-import { frameRight } from './frame';
+import { aloft, type Enemy } from './entities';
+import { frameRight, inFrame } from './frame';
+import { holdJump, nearest } from './jumpTroops';
 import { endLastStand } from './lastStand';
 import { destroyMonolith } from './monolith';
+import { componentAt, goAboard, layCharge, sapperTargetKind, setCharge, startClimb } from './sappers';
 import { entryPoint, openSpot } from './spawner';
+import { lineToHull, parkSpots, placeRadar, radarGround, stepRadars } from './radar';
 import { light, spawnProjectile } from './weapons';
 import type { World } from './world';
 
@@ -102,9 +106,24 @@ export function devWave(w: World): void {
   w.encounter.alert.next = 0;
 }
 
-/** The extraction line moves to the hull: the battle is won on the next step (if it can still move). */
+/** The extraction line moves to the hull: the battle is won on the next step (if it can still move). Nothing in an endless world, which has none. */
 export function devExtract(w: World): void {
+  if (w.endless) return;
   w.exitX = Math.min(w.exitX, w.behemoth.x);
+}
+
+/**
+ * An endless run's next supply line moves to the hull: it is crossed on the next step (if the hull
+ * can still move), and the lines after it are counted from there. The posts not yet met are laid
+ * again as the stretches now run, so what lies ahead is the next stretch's fight. Nothing in any
+ * other world.
+ */
+export function devSupplyLine(w: World): void {
+  const e = w.endless;
+  if (!e || e.nextX <= w.behemoth.x) return;
+  e.nextX = w.behemoth.x;
+  w.encounter.posts.length = 0;
+  planStretch(w, e.line + 1, e.nextX);
 }
 
 /** Switches the battle's condition (SPEC §4.6) mid-battle; a new storm squalls soon. */
@@ -183,3 +202,135 @@ export function devBfr(w: World, ahead: number): boolean {
   light(w, h, h.weapon, spec, b.x + Math.cos(b.heading) * reach, b.y + Math.sin(b.heading) * reach);
   return true;
 }
+
+/**
+ * A sapper team (SPEC §7.5) put straight into one of its states, on any hull, whatever its speed:
+ * - `climb`: at the hull's side, climbing now (a hull at or over the boarding speed throws it off
+ *   on the next step, as in play: brake first, or freeze the enemy);
+ * - `aboard`: on the deck now, crossing to `component` (or its own pick);
+ * - `set`: its charge set against `component` now, the fuse running, and the team jumping clear;
+ * - `laid`: its charge laid on the hull's line ahead (the warning's worth of travel past the nose),
+ *   and the team falling back to fire it.
+ * `component`: the main gun's slot, another armed mount on the hull, `sensors`, or `reactor`.
+ * Returns what it did, or why it did nothing, for the console to show.
+ */
+export function devSappers(w: World, state: 'climb' | 'aboard' | 'set' | 'laid', component?: ComponentId): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull to board';
+  if (component !== undefined && !sapperTargetKind(b, component)) return `Sappers don't go for ${component}`;
+  const d = ENEMIES.sappers.sappers!;
+  const box = hullBox(b);
+  if (state === 'laid') {
+    const ahead = Math.max(b.vx, d.boardSpeed) * d.ground.warn;
+    const at = hullToWorld(b, { x: box.hl + ahead, y: 0 });
+    layCharge(w, spawnEnemy(w, 'sappers', at.x, at.y));
+    return `Charge laid ${Math.round(ahead)} ahead`;
+  }
+  // Amidships, on the right-hand side.
+  const side = hullToWorld(b, { x: 0, y: box.hw });
+  const e = spawnEnemy(w, 'sappers', side.x, side.y);
+  if (state === 'climb') {
+    startClimb(w, e, 0, box.hw);
+    return 'Sappers climbing the hull';
+  }
+  e.ai.sap = { phase: 'deck', charge: true, t: 0, hx: 0, hy: box.hw, target: null };
+  if (state === 'aboard') {
+    if (!goAboard(w, e, component)) {
+      e.alive = false;
+      return 'Nothing left on the hull to go for';
+    }
+    return `Sappers aboard, going for ${e.ai.sap.target}`;
+  }
+  // At the component, the charge going down this moment.
+  const target = component ?? b.hardpoints.find((h) => sapperTargetKind(b, h.slot.id) === 'main')?.slot.id ?? 'reactor';
+  const at = componentAt(b, target, 0, box.hw);
+  Object.assign(e.ai.sap, { hx: at.x, hy: at.y, target });
+  setCharge(w, e);
+  return `Charge set on ${w.hullCharges[w.hullCharges.length - 1]!.component}, ${d.fuse} s`;
+}
+
+/**
+ * Jump troops (SPEC §7.7) for looking at, on any hull, frozen or not. A pair is put beside the hull
+ * (`out` from its right-hand side amidships, or its left, on the nearest ground a soldier stands on)
+ * only when none is alive; then:
+ * - `leap`: every soldier let go, leapfrogging as in play;
+ * - `air`: one soldier of each pair held at the top of a leap (the one already up, if any), the other
+ *   on the ground; a lone survivor in the air;
+ * - `ground`: every soldier held on the ground (it still turns and fires).
+ * A hold lasts until another state is set. Returns what it did, for the console to show.
+ */
+export function devJumpTroops(w: World, state: 'leap' | 'air' | 'ground'): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull to fight';
+  const def = ENEMIES.jumpTroops;
+  let added = '';
+  if (!w.enemies.some((e) => e.alive && e.def.jump)) {
+    const out = hullBox(b).hw + def.jump!.out;
+    let at: { x: number; y: number } | null = null;
+    for (const side of [out, -out]) {
+      const p = hullToWorld(b, { x: 0, y: side });
+      at ??= nearest(w, def, p.x, p.y, 0);
+    }
+    if (!at) return 'No ground beside the hull for jump troops';
+    spawnEnemy(w, 'jumpTroops', at.x, at.y);
+    added = 'Pair added; ';
+  }
+  const live = w.enemies.filter((e) => e.alive && e.def.jump);
+  if (state !== 'air') {
+    for (const e of live) holdJump(w, e, state === 'ground' ? 'ground' : null);
+    return added + (state === 'ground' ? `${live.length} held on the ground` : `${live.length} leaping`);
+  }
+  const held = new Set<Enemy>();
+  for (const e of live) {
+    if (held.has(e)) continue;
+    const partner = live.find((o) => o.id === e.ai.jump?.partner);
+    const up = partner && aloft(partner) && !aloft(e) ? partner : e;
+    holdJump(w, up, 'air');
+    held.add(up);
+    const down = up === e ? partner : e;
+    if (down) {
+      holdJump(w, down, 'ground');
+      held.add(down);
+    }
+  }
+  return added + `${live.filter(aloft).length} held in the air, ${live.filter((e) => !aloft(e)).length} on the ground`;
+}
+
+/**
+ * A mobile radar (SPEC §7.8) for looking at, on any hull, frozen or not: in the frame ahead of the
+ * hull, off its line on whichever side has ground and a clear view of it, beside a field battery or a
+ * missile launcher put down with it (`beside`), or alone. It takes its track at once if it can (the
+ * `radarTrack` event with it). Returns what it did, for the console to show.
+ */
+export function devRadar(w: World, beside: 'battery' | 'launcher' | 'none'): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull to track';
+  const radar = ENEMIES.mobileRadar;
+  const gunId: EnemyId | null = beside === 'battery' ? 'artillery' : beside === 'launcher' ? 'missileLauncher' : null;
+  const out = (radar.behavior.kind === 'spotter' ? radar.behavior.park : 0) + DEV_RADAR.out;
+  let e: Enemy | null = null;
+  for (const dx of DEV_RADAR.ahead) {
+    for (const side of [1, -1]) {
+      const x = b.x + dx;
+      if (e || !inFrame(w.frame, { x, def: radar })) continue;
+      if (!gunId) {
+        const y = b.y + side * out;
+        if (radarGround(w, radar, x, y) && lineToHull(w, x, y)) e = spawnEnemy(w, radar.id, x, y);
+        continue;
+      }
+      const y = b.y + side * DEV_RADAR.out;
+      const gun = ENEMIES[gunId];
+      if (!radarGround(w, gun, x, y) || w.terrain.blocksShotAt(x, y)) continue;
+      // Only where the radar has a spot by the gun with a view of the hull.
+      const spot = parkSpots(w, { x, y }, out - DEV_RADAR.out).find((s) => radarGround(w, radar, x + s.dx, y + s.dy) && lineToHull(w, x + s.dx, y + s.dy));
+      if (spot) e = placeRadar(w, spawnEnemy(w, gunId, x, y));
+    }
+  }
+  if (!e) return 'No ground in view of the hull for a radar';
+  stepRadars(w);
+  const what = gunId ? `Radar beside a ${ENEMIES[gunId].name.toLowerCase()}` : 'Radar alone';
+  return `${what}, ${e.ai.track ? 'tracking' : 'no track yet'}`;
+}
+
+/** Where `devRadar` puts things: this far ahead of the hull's middle (the first that fits), and the gun this far off its line (a field battery's shortest range is 90). */
+const DEV_RADAR = { ahead: [120, 90, 150, 60, 180], out: 100 };

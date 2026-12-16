@@ -4,7 +4,7 @@
 // and where the salvage came from and went. `npm run bench -- --runs N` comes here (scripts/bench.mjs).
 //
 //   npm run bench -- --runs N [--style ID|all] [--hull ID] [--difficulty ID] [--sectors N]
-//                    [--directive ID] [--first K] [--seconds S] [--workers N]
+//                    [--directive ID] [--first K] [--seconds S] [--workers N] [--patch FILE] [--tally]
 //
 //   --runs        runs a hull and style; seeds K, K+1, …, the same for every hull and style, so
 //                 each plays the same maps (each run's Directive is its seed's, as a practice run's)
@@ -16,8 +16,16 @@
 //   --first       the first run's seed (default 1)
 //   --seconds     sim seconds a battle may run before the run is cut off (default 900)
 //   --workers     processes (default: CPU count less one)
+//   --patch       a JSON file of values deep-merged into the content and tuning tables for every run
+//                 (the battle bench's --patch, scripts/bench.mjs); the header line names the file
+//   --tally       after the tables, a line a hull and style of means over every battle fought: sapper
+//                 teams aboard, their charges gone off on the hull and on the ground, Breach wall guns
+//                 and field batteries destroyed, the player's rounds shot down by enemy point defense;
+//                 then the jump troops' table and the mobile radars' (the battle bench's --tally,
+//                 scripts/bench.mjs)
 
 import { fork } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
@@ -35,16 +43,19 @@ async function load(path) {
   return { server, mod: await server.ssrLoadModule(path) };
 }
 
+const patch = opt('patch') === undefined ? undefined : JSON.parse(readFileSync(opt('patch'), 'utf8'));
+
 if (process.env.RUN_BENCH_WORKER) {
-  // A worker: play the runs it's sent, answer each with its result.
+  // A worker: play the runs it's sent (with the patch, which it reads for itself), answer each with its result.
   const { server, mod } = await load('/src/dev/runBench.ts');
+  const { withBenchPatch } = await server.ssrLoadModule('/src/dev/bench.ts');
   process.on('message', (job) => {
     if (job === 'done') {
       server.close().then(() => process.exit(0));
       return;
     }
     try {
-      process.send({ i: job.i, result: mod.benchRun(job.opts) });
+      process.send({ i: job.i, result: withBenchPatch(patch, () => mod.benchRun(job.opts)) });
     } catch (e) {
       process.send({ i: job.i, error: e instanceof Error ? (e.stack ?? e.message) : String(e) });
     }
@@ -112,9 +123,10 @@ if (process.env.RUN_BENCH_WORKER) {
 
   const seeds = runs === 1 ? `seed ${first}` : `seeds ${first}-${first + runs - 1}`;
   console.log(
-    `Runs: ${runs} a hull and style (${seeds}, ${directive === undefined ? "each its seed's Directive" : `every run a ${DIRECTIVES[directive].name}`}); ${DIFFICULTIES[difficulty].name}; ${sectors} sector${sectors === 1 ? '' : 's'}; a battle cut off at ${cap} s; ${styles.map((s) => BOT_STYLES[s].name).join(', ')}\n`,
+    `Runs: ${runs} a hull and style (${seeds}, ${directive === undefined ? "each its seed's Directive" : `every run a ${DIRECTIVES[directive].name}`}); ${DIFFICULTIES[difficulty].name}; ${sectors} sector${sectors === 1 ? '' : 's'}; a battle cut off at ${cap} s; ${styles.map((s) => BOT_STYLES[s].name).join(', ')}${patch === undefined ? '' : `; patch: ${opt('patch')}`}\n`,
   );
   console.log(bench.runBenchReport(results));
+  if (args.includes('--tally')) console.log(`\n${bench.runTallyReport(results)}`);
   const battles = results.reduce((t, r) => t + r.summary.battles, 0);
   const simSeconds = results.reduce((t, r) => t + r.summary.time, 0);
   console.log(`\n${results.length} runs, ${battles} battles won, ${Math.round(simSeconds)} s of battle in ${(ms / 1000).toFixed(1)} s on ${Math.min(workers, jobs.length)} workers`);

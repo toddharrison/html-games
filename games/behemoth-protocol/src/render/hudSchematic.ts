@@ -3,10 +3,12 @@ import { ARMOR_ARCS } from '../content/chassis';
 import { isDroneBay } from '../content/trailer';
 import { bayId, bayOf, deckId, fraction, hitched, treadSets, type BayState, type BehemothState } from '../sim/behemoth';
 import type { Drone } from '../sim/entities';
+import type { SapperMark } from '../sim/sappers';
 import { linePixels, Mask, type Box } from './depotProfile/raster';
 import { boundsOf, schematicMarks, trailerBoxes } from './hulls';
 import type { Schematic } from './hulls/types';
 import { hex, PAL } from './palette';
+import { fuseTrail } from './sapperView';
 import { DAMAGE_LEVELS } from '../content/tuning';
 
 /**
@@ -43,6 +45,9 @@ const LINK_RUN = 0.5;
 /** The reactor's core beats, and the sensor's eye crosses its box, this many times a second. */
 const CORE_BEAT = 0.8;
 const SENSOR_SWEEP = 0.5;
+/** Sappers' marks: brackets blink this many times a second while the team crosses the deck; a fuse in its last `FUSE_LAST` blinks at `CRITICAL_BLINK`. */
+const BOARDER_BLINK = 2;
+const FUSE_LAST = 0.25;
 
 /** What a part is drawn as. */
 type Kind = 'arc' | 'track' | 'ring' | 'mount' | 'reactor' | 'sensors' | 'fireControl' | 'magazine' | 'bay' | 'dome' | 'plate';
@@ -225,9 +230,10 @@ export class HudSchematic {
 
   /**
    * Draws the machine with the schematic's origin at (`ox`, `oy`). `drones` are the battle's (the
-   * ones out of their bays); `flashes` holds the ids just hit (drawn white for a moment).
+   * ones out of their bays); `flashes` holds the ids just hit (drawn white for a moment); `boarders`
+   * the parts sappers are working on or have set a charge on (`sapperMarks`).
    */
-  draw(g: Phaser.GameObjects.Graphics, ox: number, oy: number, b: BehemothState, drones: readonly Drone[], time: number, flashes: ReadonlyMap<string, number>): void {
+  draw(g: Phaser.GameObjects.Graphics, ox: number, oy: number, b: BehemothState, drones: readonly Drone[], time: number, flashes: ReadonlyMap<string, number>, boarders: readonly SapperMark[]): void {
     const s = this.s;
     const art = this.art;
     const bg = hex(PAL.hudBg);
@@ -382,5 +388,43 @@ export class HudSchematic {
     }
 
     for (const draw of barrels) draw();
+    this.boarders(g, ox, oy, boarders, time);
+  }
+
+  /**
+   * Sappers on the part (SPEC §7.5), over everything: red brackets round it, blinking while a team
+   * crosses the deck to it and steady while it sets the charge; once the charge is set, its fuse
+   * runs round the part in amber, a hot spark at its end, burning back to nothing (the shortest
+   * fuse, with several), and blinking in its last stretch.
+   */
+  private boarders(g: Phaser.GameObjects.Graphics, ox: number, oy: number, marks: readonly SapperMark[], time: number): void {
+    const parts = new Map<string, { working: boolean; fuse: number | null }>();
+    for (const m of marks) {
+      const at = parts.get(m.component) ?? { working: false, fuse: null };
+      if ('fuse' in m) at.fuse = Math.min(at.fuse ?? 1, m.fuse);
+      else if (m.setting > 0) at.working = true;
+      parts.set(m.component, at);
+    }
+    const s = this.s;
+    for (const [id, mark] of parts) {
+      const sh = this.shapes.get(id);
+      if (!sh) continue;
+      const { x, y, w, h } = sh.bounds;
+      const out = { x: x - s, y: y - s, w: w + 2 * s, h: h + 2 * s };
+      const arm = Math.max(2, Math.round(Math.min(out.w, out.h) / 3));
+      if (mark.fuse !== null || mark.working || Math.floor(time * BOARDER_BLINK * 2) % 2 === 0) {
+        g.fillStyle(hex(PAL.enemyHi));
+        for (const [cx, cy] of [[out.x, out.y], [out.x + out.w - 1, out.y], [out.x, out.y + out.h - 1], [out.x + out.w - 1, out.y + out.h - 1]] as const) {
+          g.fillRect(ox + (cx === out.x ? cx : cx - arm + 1), oy + cy, arm, 1);
+          g.fillRect(ox + cx, oy + (cy === out.y ? cy : cy - arm + 1), 1, arm);
+        }
+      }
+      if (mark.fuse === null || (mark.fuse < FUSE_LAST && Math.floor(time * CRITICAL_BLINK * 2) % 2 === 1)) continue;
+      const trail = fuseTrail(out, mark.fuse);
+      g.fillStyle(hex(PAL.warn));
+      for (const p of trail) g.fillRect(ox + p.x, oy + p.y, 1, 1);
+      const spark = trail[trail.length - 1];
+      if (spark) g.fillStyle(hex(PAL.amberHot)).fillRect(ox + spark.x - (s - 1), oy + spark.y - (s - 1), 2 * s - 1, 2 * s - 1);
+    }
   }
 }

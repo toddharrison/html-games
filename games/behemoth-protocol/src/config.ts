@@ -24,12 +24,16 @@
  * battle in that condition; `?event=convoy` (also a practice run) opens that event (or a random one).
  * `?doctrine=longGuns` (also a practice run) has every battle's defenders fight that doctrine;
  * `?mix=siegeTank:1,lightTank:2` (also a practice run) sets the units they field and their odds.
- * `?difficulty=easy|normal|hard` (also a practice run) plays at that difficulty (a practice run's default
+ * `?difficulty=easy|normal|hard|veryHard` (also a practice run) plays at that difficulty (a practice run's default
  * is the picker's, `DEFAULT_DIFFICULTY`).
  * `?sectors=N` (also a practice run) sets the run's length in sectors, 1 to the number of biomes.
+ * `?endless` (also a practice run) plays an endless run (No extraction), `?endless=N` from supply line N;
+ * with `?chassis`, `?biome`, `?condition`, `?seed`, and the loadout params, as any practice battle.
  * `?dev` turns on the dev console (`src/dev/console.ts`) outside the dev server; it isn't a practice run.
  * `?attract=strider` holds the title's attract mode on that hull; it isn't a practice run either.
  * `?bot=standard` (with the dev console on) puts a playtest bot of that style at the controls; not a practice run.
+ * `?record=all|fresh` and `?commend=skirtChaser,-deepStrike` switch the page's service record (`scenes/record.ts`);
+ * neither is a practice run, so the title, the run setup, and the record screen can be looked at with them.
  *
  * **Every param is declared in `params.ts`** (which says which make a practice run); the dev
  * console's mission builder draws a control for each. Each parser takes the params to read, the
@@ -51,6 +55,7 @@ import { DOCTRINES, type DoctrineId } from './content/doctrines';
 import { ENEMIES, type EnemyId } from './content/enemies';
 import { MAP_EVENTS, type MapEventId } from './content/mapEvents';
 import { CHASSIS, type ChassisId } from './content/chassis';
+import { COMMENDATION_IDS, type CommendationId } from './content/commendations';
 import { BOT_STYLE_IDS, type BotStyleId } from './content/botStyles';
 import type { MonolithSetup } from './sim/monolith';
 import type { Strength } from './sim/sectorMap';
@@ -101,7 +106,7 @@ export function directiveFromUrl(p: URLSearchParams = params): DirectiveId | und
   return d && d in DIRECTIVES ? (d as DirectiveId) : undefined;
 }
 
-/** Playtest shortcut: the run's difficulty (`?difficulty=easy`, `normal`, `hard`); unknown ids are ignored. */
+/** Playtest shortcut: the run's difficulty (`?difficulty=easy`, `normal`, `hard`, `veryHard`); unknown ids are ignored. */
 export function difficultyFromUrl(p: URLSearchParams = params): DifficultyId | undefined {
   const d = p.get('difficulty');
   return d && d in DIFFICULTIES ? (d as DifficultyId) : undefined;
@@ -120,11 +125,21 @@ export function objectiveFromUrl(p: URLSearchParams = params): number | null {
   return Number.isFinite(n) && n >= 1 ? n : 1;
 }
 
-/** Playtest shortcut: preview the run summary (`?summary=won`, `failed`, or `destroyed`). */
-export function summaryFromUrl(p: URLSearchParams = params): 'won' | 'failed' | 'destroyed' | null {
+/** Playtest shortcut: preview the run summary (`?summary=won`, `failed`, or `destroyed`), or an endless run's (`?summary=endless`). */
+export function summaryFromUrl(p: URLSearchParams = params): 'won' | 'failed' | 'destroyed' | 'endless' | null {
   const s = p.get('summary');
   if (s === null) return null;
-  return s === 'failed' || s === 'destroyed' ? s : 'won';
+  return s === 'failed' || s === 'destroyed' || s === 'endless' ? s : 'won';
+}
+
+/**
+ * Playtest shortcut: an endless run (No extraction, SPEC §3.2): `?endless` from the start, `?endless=N`
+ * from supply line N, with its threat and distance. Null when not asked for.
+ */
+export function endlessFromUrl(p: URLSearchParams = params): number | null {
+  if (!p.has('endless')) return null;
+  const n = Math.floor(Number(p.get('endless') || 0));
+  return Number.isFinite(n) ? Math.max(0, n) : 0;
 }
 
 /** Playtest shortcut: every battle in this condition (`?condition=night`, `storm`, `thunderstorm`; `none` for clear); undefined = the node's own. */
@@ -141,6 +156,30 @@ export function conditionFromUrl(p: URLSearchParams = params): ConditionId | nul
 export function discoveriesFromUrl(p: URLSearchParams = params): 'fresh' | 'all' | undefined {
   const d = p.get('discoveries');
   return d === 'fresh' || d === 'all' ? d : undefined;
+}
+
+/**
+ * Dev tool: the service record the page plays with (`?record=all`: every kind identified and every
+ * commendation earned, over the saved record; `fresh`: an empty one). Not a practice run, and it
+ * needs no dev console. While it's on, nothing is written to the saved record (`scenes/record.ts`).
+ */
+export function recordFromUrl(p: URLSearchParams = params): 'all' | 'fresh' | undefined {
+  const r = p.get('record');
+  return r === 'all' || r === 'fresh' ? r : undefined;
+}
+
+/**
+ * Dev tool: commendations granted, or taken back with a `-`, by id (`?commend=skirtChaser,-deepStrike`),
+ * over the saved record or `?record=`. Not a practice run; unknown ids are ignored. While any is
+ * named, nothing is written to the saved record.
+ */
+export function commendFromUrl(p: URLSearchParams = params): { grant: CommendationId[]; revoke: CommendationId[] } {
+  const out: { grant: CommendationId[]; revoke: CommendationId[] } = { grant: [], revoke: [] };
+  for (const part of (p.get('commend') ?? '').split(',').map((x) => x.trim())) {
+    const id = part.replace(/^-/, '') as CommendationId;
+    if (COMMENDATION_IDS.includes(id)) (part.startsWith('-') ? out.revoke : out.grant).push(id);
+  }
+  return out;
 }
 
 /**
@@ -333,6 +372,15 @@ export function strengthFromUrl(p: URLSearchParams = params): Strength | undefin
   return s === 'normal' || s === 'strong' || s === 'objective' ? s : undefined;
 }
 
+/**
+ * Playtest shortcut: gun trucks on guard (SPEC §7.6) at every field battery and Breach wall
+ * (`?guard=on`), or at none (`?guard=off`). Undefined otherwise (the odds, `GUARD`).
+ */
+export function guardFromUrl(p: URLSearchParams = params): 'on' | 'off' | undefined {
+  const s = p.get('guard');
+  return s === 'on' || s === 'off' ? s : undefined;
+}
+
 /** Playtest shortcut: every battle's threat, after the difficulty (`?threat=12`). */
 export function threatFromUrl(p: URLSearchParams = params): number | undefined {
   return numberFromUrl('threat', p);
@@ -399,6 +447,42 @@ export function spawnFromUrl(p: URLSearchParams = params): Partial<Record<EnemyI
     if (id in ENEMIES && n > 0) out[id as EnemyId] = Math.min(50, n);
   }
   return out;
+}
+
+/** A sapper team's state for `?sappers=` (`devSappers`), with the part it's on, if one is named. */
+export interface SapperSetup {
+  state: 'climb' | 'aboard' | 'set' | 'laid';
+  component?: string;
+}
+
+/**
+ * Playtest shortcut: a sapper team put on the hull at the start (SPEC §7.5; `devSappers`):
+ * `?sappers=climb`, `aboard`, `set`, or `laid`, with a part's id after a colon for `aboard` and
+ * `set` (`?sappers=aboard:turret`, `?sappers=set:reactor`). Null for anything else; a part the team
+ * won't go for is the lever's to refuse.
+ */
+export function sappersFromUrl(p: URLSearchParams = params): SapperSetup | null {
+  const [state, component] = (p.get('sappers') ?? '').split(':');
+  if (state !== 'climb' && state !== 'aboard' && state !== 'set' && state !== 'laid') return null;
+  return component ? { state, component } : { state };
+}
+
+/**
+ * Playtest shortcut: a pair of jump troops beside the hull at the start, in one state (SPEC §7.7;
+ * `devJumpTroops`): `?jumptroops=leap`, `air`, or `ground`. Null for anything else.
+ */
+export function jumpTroopsFromUrl(p: URLSearchParams = params): 'leap' | 'air' | 'ground' | null {
+  const s = p.get('jumptroops');
+  return s === 'leap' || s === 'air' || s === 'ground' ? s : null;
+}
+
+/**
+ * Playtest shortcut: a mobile radar ahead at the start (SPEC §7.8; `devRadar`): `?radar=battery` or
+ * `launcher` puts one beside a field battery or a missile launcher, `none` one alone. Null for anything else.
+ */
+export function radarFromUrl(p: URLSearchParams = params): 'battery' | 'launcher' | 'none' | null {
+  const s = p.get('radar');
+  return s === 'battery' || s === 'launcher' || s === 'none' ? s : null;
 }
 
 /** Playtest shortcut: the battle's music (`?music=arctic`, a biome's piece; `?music=juggernaut`, any piece by its id; `off` for none). */

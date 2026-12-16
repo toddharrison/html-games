@@ -7,9 +7,11 @@ import { charge } from './charge';
 import { convoy } from './convoy';
 import { dodge } from './dodge';
 import { fixed } from './fixed';
+import { guard } from './guard';
 import { holdAhead } from './holdAhead';
 import { navigate, type Goal, type Velocity } from './nav';
 import { raider } from './raider';
+import { spotter } from './radar';
 import { screen } from './screen';
 import { fallBack } from './smarts';
 import { skirmisher } from './skirmisher';
@@ -29,6 +31,8 @@ const STEPS: { [K in BehaviorKind]: Step<K> } = {
   stalker,
   screen,
   raider,
+  guard,
+  spotter,
 };
 
 const step = (e: Enemy, d: BehaviorDef, w: World, dt: number) => (STEPS[d.kind] as (e: Enemy, d: BehaviorDef, w: World, dt: number) => Goal | null)(e, d, w, dt);

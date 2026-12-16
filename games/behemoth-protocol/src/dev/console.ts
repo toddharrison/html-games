@@ -5,6 +5,7 @@ import { APPROACHES } from '../content/approaches';
 import { BIOMES } from '../content/biomes';
 import { BOT_STYLE_IDS, BOT_STYLES, DEFAULT_BOT_STYLE, type BotStyleId } from '../content/botStyles';
 import { ARMOR_ARCS, CHASSIS, type ArmorArc } from '../content/chassis';
+import { COMMENDATION_IDS, COMMENDATIONS, type CommendationId } from '../content/commendations';
 import { CONDITIONS, type ConditionId } from '../content/conditions';
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_WEAPONS } from '../content/depot';
 import { DIRECTIVES } from '../content/directives';
@@ -17,14 +18,18 @@ import { MATERIALS } from '../content/terrain';
 import { TRAILER_MODULES } from '../content/trailer';
 import { GRADES, TRACKS } from '../content/upgrades';
 import { WEAPONS } from '../content/weapons';
-import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl } from '../config';
+import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, type SapperSetup } from '../config';
 import { MissionBuilder } from './builder';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devBfr, devDrones, devExtract, devKillAll, devMissileSalvo, devMonolith, devRearm, devRepair, devSpawn, devWave, setInvulnerable, type DevSide } from '../sim/dev';
+import { devBfr, devDrones, devExtract, devJumpTroops, devKillAll, devMissileSalvo, devMonolith, devRadar, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, setInvulnerable, type DevSide } from '../sim/dev';
+import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
+import { isEarned } from '../sim/record';
+import { pageRecord, setCommendation } from '../scenes/record';
 import { bankSalvage } from '../sim/salvage';
+import { sapperTargetKind } from '../sim/sappers';
 import type { World } from '../sim/world';
 import type { BattleDev, TopDownBattleScene } from '../scenes/TopDownBattleScene';
 import { TweakStore, leaves, type TweakValue } from './tweaks';
@@ -121,6 +126,8 @@ export class DevConsole {
   private liveChassis: TweakStore | null = null;
   private refreshTweaks: () => void = () => {};
   private refreshParts: () => void = () => {};
+  /** The parts a sapper team can be put on, from the live hull. */
+  private refreshSapperParts: () => void = () => {};
   private readonly syncs: (() => void)[] = [];
   private timer: number | null = null;
   private frames = 0;
@@ -208,6 +215,7 @@ export class DevConsole {
       this.world = w;
       this.liveChassis = new TweakStore({ [LIVE_CHASSIS]: w.behemoth.chassis }, null);
       this.refreshParts();
+      this.refreshSapperParts();
       this.refreshTweaks();
     }
     setInvulnerable(w, this.god);
@@ -219,10 +227,17 @@ export class DevConsole {
     this.status.textContent =
       `${scenes}  ${this.fps} fps  t ${w.time.toFixed(2)}s  ×${dev.timeScale}${dev.paused ? '  PAUSED' : ''}\n` +
       `seed ${w.seed}  ${w.terrain.recipe.biome}${w.terrain.recipe.approach ? '/' + w.terrain.recipe.approach : ''}  ${lookFor(w.terrain.recipe.biome, w.terrain.seed, lookFromUrl()).id}  ${w.objective.mode}  ${w.condition?.id ?? 'clear'}\n` +
-      `${Math.round((b.x - 70) / 10)} m of ${Math.round((w.exitX - 70) / 10)}  ${Math.round(b.vx)} u/s  enemies ${live}  threat ${w.threat}\n` +
+      `${this.distanceLine(w)}  ${Math.round(b.vx)} u/s  enemies ${live}  threat ${w.threat}\n` +
       `alert wave ${a.wave}, next ${a.cut ? 'cut' : a.next.toFixed(1) + 's'}  kills ${w.stats.kills}  salvage ${w.stats.salvage}` +
       this.monolithLine(w);
     for (const s of this.syncs) s();
+  }
+
+  /** How far the hull has come: of the battle's length, or in an endless run the distance, the last supply line, and the next one's distance. */
+  private distanceLine(w: World): string {
+    const e = w.endless;
+    if (!e) return `${Math.round((w.behemoth.x - 70) / 10)} m of ${Math.round((w.exitX - 70) / 10)}`;
+    return `${endlessDistance(w)} m  line ${e.line}, next in ${Math.max(0, Math.ceil((e.nextX - w.behemoth.x) / 10))} m`;
   }
 
   /** A Pursuit's Monolith for the status readout: its lead, pace, and whether it's on the machine. */
@@ -241,6 +256,7 @@ export class DevConsole {
       this.status,
       this.timeSection(),
       this.botSection(),
+      this.recordSection(),
       this.behemothSection(),
       this.enemySection(),
       this.weatherSection(),
@@ -320,6 +336,28 @@ export class DevConsole {
     return section('Bot', true, row(style, hand, take, state), line, h('div', { class: 'hint' }, 'Its choices are logged to the browser console, each line starting [bot <style>].'));
   }
 
+  /**
+   * The service record (SPEC §9.1): grants a commendation or takes it back, for the page's life
+   * (`setCommendation`). Granted in a running battle, its call goes up on the banner in its turn.
+   */
+  private recordSection(): HTMLElement {
+    const which = select(COMMENDATION_IDS.map((id) => [id, COMMENDATIONS[id].name] as const), 'skirtChaser');
+    const state = h('span', { class: 'hint' });
+    const id = () => which.value as CommendationId;
+    const show = () => (state.textContent = isEarned(pageRecord(), id()) ? 'earned' : 'not earned');
+    const grant = button('Grant', () => (setCommendation(id(), true), this.battle()?.announce(id()), show()), 'Earned on this page; in a battle its banner goes up');
+    const take = button('Take back', () => (setCommendation(id(), false), show()), 'Not earned on this page, and not earned again on it');
+    which.addEventListener('change', show);
+    this.syncs.push(show);
+    show();
+    return section(
+      'Service record',
+      false,
+      row(which, grant, take, state),
+      h('div', { class: 'hint' }, "For this page only: from the first grant or take-back, nothing is saved to the record (as ?commend=). The mission builder's Service record and Commendations set it from the start. Granting First extraction or Deep strike here also opens the Directive held back behind it (Interdiction, Breakthrough)."),
+    );
+  }
+
   private behemothSection(): HTMLElement {
     const god = checkbox('God mode', (on) => ((this.god = on), this.tick()));
     god.box.checked = this.god;
@@ -344,6 +382,15 @@ export class DevConsole {
     const drones = h('span', { class: 'hint' });
     const bfrAhead = num(220, 10, 0);
     const bfrLine = h('span', { class: 'hint' });
+    // An endless run (SPEC §3.2) has no extraction line: its lever is the next supply line instead.
+    const extract = button('Extract now', this.act((_, w) => devExtract(w)));
+    const supply = button('Next supply line', this.act((_, w) => devSupplyLine(w)), 'No extraction: the next supply line comes to the hull, crossed at once (rearm, repair, the threat up a step); the stretch after it is laid again from there');
+    supply.hidden = true;
+    this.syncs.push(() => {
+      const endless = !!this.world?.endless;
+      extract.hidden = endless;
+      supply.hidden = !endless;
+    });
     this.syncs.push(() => {
       const w = this.world;
       const c = w && part.value ? component(w.behemoth, part.value) : null;
@@ -361,7 +408,8 @@ export class DevConsole {
         row(
           button('Immobilize', this.hurt((w) => damageTreads(w.behemoth, Infinity, w.events))),
           button('Reactor critical', this.act((_, w) => igniteReactor(w.behemoth, w.events))),
-          button('Extract now', this.act((_, w) => devExtract(w))),
+          extract,
+          supply,
         ),
         row('Damage', part, amount, button('Hit', this.hurt((w) => damageComponent(w.behemoth, part.value, Number(amount.value), w.events))), partLine),
         row(
@@ -420,6 +468,23 @@ export class DevConsole {
     const threat = num(0, 1, 0);
     const pace = num(1, 0.25, 0);
     const result = h('span', { class: 'hint' });
+    // Sappers (SPEC §7.5): a team put on the hull in a state, on a part picked from the live hull.
+    const sapState = select(['climb', 'aboard', 'set', 'laid'], 'aboard');
+    const sapPart = h('select');
+    this.refreshSapperParts = () => {
+      const b = this.world?.behemoth;
+      if (!b) return;
+      const ids = [...b.hardpoints.map((hp) => hp.slot.id), 'sensors', 'reactor'].filter((id) => sapperTargetKind(b, id));
+      const was = sapPart.value;
+      sapPart.replaceChildren(h('option', { value: '' }, 'their pick'), ...ids.map((id) => h('option', { value: id }, id)));
+      if (ids.includes(was)) sapPart.value = was;
+    };
+    // Jump troops (SPEC §7.7): a pair beside the hull if none is alive, then every soldier in a state.
+    const jumpLine = h('span', { class: 'hint' });
+    const jump = (state: Parameters<typeof devJumpTroops>[1], tip: string) => button(state, this.act((_, w) => void (jumpLine.textContent = devJumpTroops(w, state))), tip);
+    // The mobile radar (SPEC §7.8): one put down ahead, beside a gun it serves or alone, tracking if it can.
+    const radarLine = h('span', { class: 'hint' });
+    const radar = (beside: Parameters<typeof devRadar>[1], tip: string) => button(beside, this.act((_, w) => void (radarLine.textContent = devRadar(w, beside))), tip);
     const monolith = (order: Parameters<typeof devMonolith>[1], done: string) => this.act((_, w) => void (result.textContent = devMonolith(w, order) ? done : 'no live Monolith (mode Pursuit)'));
     threat.addEventListener('change', this.act((_, w) => void (Number.isFinite(Number(threat.value)) && (w.threat = Number(threat.value)))));
     pace.addEventListener('change', this.act((_, w) => void (Number(pace.value) > 0 && (w.encounter.alert.pace = Number(pace.value)))));
@@ -454,6 +519,30 @@ export class DevConsole {
           salvo,
           salvoSide,
           button('Fire at hull', this.act((_, w) => void (result.textContent = `${devMissileSalvo(w, Number(salvo.value), salvoSide.value as WaveSide)} missiles`)), 'An enemy missile salvo homing on the hull, from that side'),
+        ),
+        row(
+          'Sappers',
+          sapState,
+          sapPart,
+          button(
+            'Put on',
+            this.act((_, w) => void (result.textContent = devSappers(w, sapState.value as SapperSetup['state'], sapPart.value || undefined))),
+            "climb: at the hull's right side (it falls off above the boarding speed unless enemies are frozen); aboard: on deck, crossing to the part; set: the charge set on it, its fuse running (their pick: the main gun); laid: a charge on the hull's line ahead (the part is ignored)",
+          ),
+        ),
+        row(
+          'Jump troops',
+          jump('leap', 'Let every hold go: they leapfrog as in play (a pair added beside the hull if none is alive)'),
+          jump('air', 'One of each pair held at the top of a leap, riding beside the hull; the other held on the ground'),
+          jump('ground', 'Every soldier held on the ground (one in the air comes down where it is); they still turn and fire'),
+          jumpLine,
+        ),
+        row(
+          'Radar',
+          radar('battery', "A field battery 100 off the hull's line ahead, and a radar beside it (each press adds one)"),
+          radar('launcher', "A missile launcher 100 off the hull's line ahead, and a radar beside it (each press adds one)"),
+          radar('none', "A radar alone 130 off the hull's line ahead, where it has a view of the hull (each press adds one)"),
+          radarLine,
         ),
         row(freeze.el, stop.el),
         row('Threat', threat, 'Alert pace', pace),

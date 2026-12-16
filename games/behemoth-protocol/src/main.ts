@@ -5,6 +5,7 @@ import { deskProblems, deskSession } from './audio/deskSession';
 import { BootScene } from './scenes/BootScene';
 import { DepotScene } from './scenes/DepotScene';
 import { MapScene } from './scenes/MapScene';
+import { RecordScene } from './scenes/RecordScene';
 import { SummaryScene } from './scenes/SummaryScene';
 import { EventScene } from './scenes/EventScene';
 import { TitleScene } from './scenes/TitleScene';
@@ -38,7 +39,7 @@ const game = new Phaser.Game({
     zoom: rs.cssZoom,
   },
   ...(context ? { audio: { context } } : {}),
-  scene: [BootScene, TitleScene, MapScene, TopDownBattleScene, DepotScene, EventScene, SummaryScene, DemoBattleScene, TerrainPreviewScene],
+  scene: [BootScene, TitleScene, MapScene, TopDownBattleScene, DepotScene, EventScene, SummaryScene, DemoBattleScene, TerrainPreviewScene, RecordScene],
 });
 dev?.attach(game);
 if (dev) exposeTextAudit(game);

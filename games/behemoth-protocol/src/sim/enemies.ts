@@ -7,7 +7,7 @@ import { joinSiege } from './ai/besiege';
 import { separation } from './ai/nav';
 import { hiddenNow } from './concealment';
 import { enemyCanSee, hoverScale } from './conditions';
-import { allocId, type Enemy, type EnemyGun } from './entities';
+import { allocId, aloft, type Enemy, type EnemyGun } from './entities';
 import type { KillCause } from './events';
 import { burnWreck, shootFlame, smoky } from './fire';
 import { frameRight, inFrame } from './frame';
@@ -20,11 +20,27 @@ import { roundSpec, shotSpec } from './projectiles';
 import { spawnProjectile } from './weapons';
 import type { World } from './world';
 import { paySalvage } from './salvage';
+import { sapperCourse, stepSapper } from './sappers';
+import { mayFire, pairUp, stepJump } from './jumpTroops';
+import { served } from './radar';
 import { trainSalvageShare, trainVehicleDestroyed } from './train';
 
 /** Shared enemy systems: spawning an instance, movement over terrain, turret, and firing. */
 
 export function spawnEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
+  const e = makeEnemy(w, id, x, y);
+  // Jump troops come as a pair (SPEC §7.7): the second beside the first, on ground it can stand on.
+  const jump = e.def.jump;
+  if (jump) {
+    const t = w.terrain;
+    const r = e.def.radius;
+    const dy = [jump.gap, -jump.gap].find((d) => y + d > r && y + d < t.height - r && t.speedAt(x, y + d, e.def.mobility) > 0) ?? 0;
+    pairUp(e, makeEnemy(w, id, x, y + dy));
+  }
+  return e;
+}
+
+function makeEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
   const def = ENEMIES[id];
   const b = w.behemoth;
   const e: Enemy = {
@@ -102,8 +118,11 @@ export function destroyEnemy(w: World, e: Enemy, cause: KillCause): void {
 }
 
 export function stepEnemies(w: World, dt: number): void {
-  // Nothing left to fight once the Behemoth is gone; survivors hold where they are.
-  if (w.behemoth.destroyed) return;
+  // Nothing left to fight once the Behemoth is gone; survivors hold where they are (a soldier in the air comes down first).
+  if (w.behemoth.destroyed) {
+    for (const e of w.enemies) if (e.alive && aloft(e)) stepJump(w, e, dt);
+    return;
+  }
   for (const e of w.enemies) {
     if (!e.alive) continue;
     // Knocked out by an EMP (SPEC §6): dead in the water, guns frozen, until it comes back.
@@ -117,7 +136,10 @@ export function stepEnemies(w: World, dt: number): void {
       }
       delete e.stunned;
     }
-    moveEnemy(w, e, dt);
+    // A sapper team on the hull is carried by it (SPEC §7.5); on the ground it walks like anyone.
+    // Jump troops leap instead of walking (SPEC §7.7).
+    if (e.def.jump) stepJump(w, e, dt);
+    else if (!(e.def.sappers && stepSapper(w, e, dt))) moveEnemy(w, e, dt);
     // A bomb truck that reaches the hull goes up against it (a moving hull runs it down first, in
     // collision.ts; this catches one driving into a stopped or slower hull, which it stops against
     // at its own radius, so a little slack).
@@ -125,8 +147,8 @@ export function stepEnemies(w: World, dt: number): void {
       destroyEnemy(w, e, 'crushed');
       continue;
     }
-    // A trapdoor team only shoots with its lid up, a masked unit with its cover off.
-    const ready = e.def.trapdoor ? stepLid(w, e, dt) : e.def.masked ? stepMask(w, e, dt) : true;
+    // A trapdoor team only shoots with its lid up, a masked unit with its cover off, a jump trooper on the ground off the bow.
+    const ready = e.def.trapdoor ? stepLid(w, e, dt) : e.def.masked ? stepMask(w, e, dt) : e.def.jump ? mayFire(w, e) : true;
     if (ready) aimAndFire(w, e, dt);
     if (e.ai.ramIn) e.ai.ramIn = Math.max(0, e.ai.ramIn - dt);
     if (!e.ai.sighted && !e.hidden && e.x <= frameRight(w.frame) && e.x >= w.frame.left) sight(w, e);
@@ -238,7 +260,8 @@ function moveEnemy(w: World, e: Enemy, dt: number): void {
   const t = w.terrain;
   // In the last stand everyone with a siege ring drops their usual behavior and closes in (`behave`).
   // Units keep clear of each other on top of that.
-  const want = behave(e, w, dt);
+  // A sapper team's own module says where it goes (its run for the hull, or its behavior at a walk).
+  const want = e.def.sappers ? sapperCourse(w, e, dt) : behave(e, w, dt);
   const apart = separation(e, w);
   want.vx += apart.vx;
   want.vy += apart.vy;
@@ -269,7 +292,8 @@ function moveEnemy(w: World, e: Enemy, dt: number): void {
   // Impassable tiles (intact buildings): slide along whichever axis is free; if forward is
   // blocked, swerve sideways in the orbit direction to get around.
   const r = e.def.radius;
-  const hull = stoppedHull(w);
+  // A team boarding a stopped hull walks up to its side: it's about to climb it.
+  const hull = e.ai.sap?.phase === 'board' ? [] : stoppedHull(w);
   const nx = e.x + e.vx * dt;
   if (t.speedAt(nx + Math.sign(e.vx) * r, e.y, mob) === 0) {
     e.vx = 0;
@@ -562,13 +586,15 @@ function fireRound(w: World, e: Enemy, g: EnemyGun, at: { x: number; y: number }
   const mx = at.x + Math.cos(g.turret) * g.weapon.muzzle;
   const my = at.y + Math.sin(g.turret) * g.weapon.muzzle;
   const zone = g.weapon.barrage ? g.zone : undefined;
+  // A mobile radar's track on the hull steadies the guns it serves (SPEC §7.8), as each round leaves.
+  const aid = served(w, e);
   if (g.weapon.projectile.kind === 'flame') {
     // A lick of a flamethrower's gout, drawn as a stream of its own from this gun.
     shootFlame(w, g.weapon, mx, my, g.turret, `enemy${e.id}.${g === e ? 'main' : e.guns.indexOf(g as (typeof e.guns)[number])}`, 'enemy');
   } else if (zone) {
     // Somewhere in the zone, landing `flight` seconds from now.
     const a = w.rng.range(0, Math.PI * 2);
-    const r = (g.weapon.barrage!.spread ?? zone.radius) * Math.sqrt(w.rng.next());
+    const r = (g.weapon.barrage!.spread ?? zone.radius) * (aid?.zone ?? 1) * Math.sqrt(w.rng.next());
     const tx = zone.x + Math.cos(a) * r;
     const ty = zone.y + Math.sin(a) * r;
     const reach = Math.max(1, Math.hypot(tx - mx, ty - my));
@@ -580,8 +606,9 @@ function fireRound(w: World, e: Enemy, g: EnemyGun, at: { x: number; y: number }
     const col = Math.floor(e.x / ts);
     const row = Math.floor(e.y / ts);
     // Out of smoke it shoots half blind (SPEC §6 "Fire").
-    const spreadMul = smoky(w, e.x, e.y) ? FIRE.smoke.spread : 1;
-    spawnProjectile(w, 'enemy', g.weapon, mx, my, g.turret, w.terrain.blocksShot(col, row) ? { shelter: { col, row }, spreadMul } : { spreadMul });
+    const spreadMul = (smoky(w, e.x, e.y) ? FIRE.smoke.spread : 1) * (aid?.spread ?? 1);
+    const p = spawnProjectile(w, 'enemy', g.weapon, mx, my, g.turret, w.terrain.blocksShot(col, row) ? { shelter: { col, row }, spreadMul } : { spreadMul });
+    if (aid?.turn) p.turn = aid.turn;
   }
   g.salvoLeft--;
   e.exposed = CONCEALMENT.afterFire;

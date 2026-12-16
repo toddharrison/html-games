@@ -131,6 +131,11 @@ export interface BattleReport {
   objective?: { mode: BattleModeId; destroyed: number; total: number; salvage?: number };
   /** A sector's objective battle: whether it was taken, by the Directive's rule (SPEC §3). */
   taken?: boolean;
+  /**
+   * A sector's objective missed: the extraction salvage the miss cost (what taking it would have paid
+   * more, `DIRECTIVE.missedPay`). Absent otherwise, on the run's last battle, and in older saves.
+   */
+  forfeit?: number;
 }
 
 /**
@@ -210,7 +215,7 @@ export function newRun(
     objectives: [],
     battle: 0,
     next: 'map',
-    map: generateMap(seed >>> 0, directive, sectors),
+    map: generateMap(seed >>> 0, directive, sectors, DIFFICULTIES[difficulty].finalMode),
     at: null,
     path: [],
     cache: 0,
@@ -534,14 +539,18 @@ export function completeBattle(run: RunState, w: World): RunState {
   // A sector's objective battle: taken or missed, by the Directive's rule (SPEC §3).
   const length = w.exitX - START_X;
   const taken = isObjectiveBattle(run) ? objectiveTakenBy(DIRECTIVES[run.directive], o, time, battlePar(run, length)) : undefined;
+  // The node's reward for extracting (the objective's shares were banked as each target fell). The last
+  // battle pays neither; a sector's objective missed pays a share of the reward (SPEC §3).
+  const reward = final ? 0 : salvageGain(run, intel.salvage);
+  const bonus = taken === false ? salvageWorth(reward, DIRECTIVE.missedPay) : reward;
   const report: BattleReport = {
     battle: run.battle + 1,
     kills: w.stats.kills,
     salvage: w.stats.salvage,
-    // The node's reward for extracting (the objective's shares were banked as each target fell). The last battle pays neither.
-    bonus: final ? 0 : salvageGain(run, intel.salvage),
+    bonus,
     ...(o.total > 0 ? { objective: { mode: o.mode, destroyed: o.destroyed, total: o.total, ...(o.unpaid ? {} : { salvage: objectiveBonus(o, w.salvageScale) }) } } : {}),
     ...(taken !== undefined ? { taken } : {}),
+    ...(reward > bonus ? { forfeit: reward - bonus } : {}),
     time,
   };
   return {

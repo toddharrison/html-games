@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DIRECTIVES, DIRECTIVE_IDS, objectiveMode } from '../../src/content/directives';
-import { DIRECTIVE, ENCOUNTER, RUN, SECTOR_MAP, TERRAIN_GEN } from '../../src/content/tuning';
+import { DIFFICULTY_IDS, type DifficultyId } from '../../src/content/difficulties';
+import { DIRECTIVES, DIRECTIVE_IDS, objectiveMode, type DirectiveId } from '../../src/content/directives';
+import { DIRECTIVE, ENCOUNTER, RUN, SCORE, SECTOR_MAP, TERRAIN_GEN } from '../../src/content/tuning';
 import { IDLE_COMMAND } from '../../src/sim/behemoth';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
 import type { SimEvent } from '../../src/sim/events';
@@ -11,18 +12,21 @@ import {
   battleObjective,
   battlePar,
   completeBattle,
+  currentBattle,
   directiveAsk,
   directiveFor,
   isFinalBattle,
   newRun,
   objectiveTakenBy,
   requiredTargets,
+  salvageGain,
   summarizeRun,
   type RunState,
 } from '../../src/sim/run';
 import { generateMap, objectiveNode } from '../../src/sim/sectorMap';
 import { createWorld, stepWorld, type World, type WorldOptions } from '../../src/sim/world';
 import { parseRun, serializeRun } from '../../src/save/runSave';
+import { runScore } from '../../src/sim/scores';
 
 const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
 const TS = TERRAIN_GEN.tileSize;
@@ -195,15 +199,15 @@ describe('interdiction and breakthrough', () => {
   });
 });
 
-describe('the run’s result', () => {
-  /** A battle the Behemoth has extracted from in `time` seconds, its objective `o`. */
-  function extracted(o: Partial<ObjectiveState>, time = 100): World {
-    const w = world({});
-    w.objective = objective(o);
-    w.extractedAt = time;
-    return w;
-  }
+/** A battle the Behemoth has extracted from in `time` seconds, its objective `o`. */
+function extracted(o: Partial<ObjectiveState>, time = 100): World {
+  const w = world({});
+  w.objective = objective(o);
+  w.extractedAt = time;
+  return w;
+}
 
+describe('the run’s result', () => {
   it('taking a sector’s objective earns depot actions; missing it only loses them', () => {
     const run = atObjective(newRun(6, 'class2', [], {}, [], undefined, 'interdiction'), 0);
     const intel = objectiveNode(run.map, 0)!.battle!;
@@ -351,5 +355,131 @@ describe('Decapitation ends on the Monolith', () => {
     expect(objectiveTakenBy(def, { ...w.objective, command: { ...w.objective.command!, state: 'destroyed' } }, 100, null)).toBe(true);
     expect(objectiveTakenBy(def, { ...w.objective, command: { ...w.objective.command!, state: 'lost' } }, 100, null)).toBe(false);
     expect(objectiveTakenBy(def, { ...w.objective, command: { ...w.objective.command!, state: 'standing' } }, 100, null)).toBe(false);
+  });
+});
+
+describe('a missed objective pays less', () => {
+  /** Interdiction's sector `s` objective on `difficulty`, the node holding a supply cache. */
+  function at(difficulty: DifficultyId, s = 0): RunState {
+    const run = atObjective(newRun(6, 'class2', [], {}, [], undefined, 'interdiction', difficulty), s);
+    objectiveNode(run.map, s)!.battle!.cache = true;
+    return run;
+  }
+  const taken = () => extracted({ mode: 'chase', total: 5, destroyed: 4, lost: 1 });
+  const missed = () => extracted({ mode: 'chase', total: 5, destroyed: 1, lost: 4 });
+
+  it('extracting from a missed sector objective pays half what taking it pays, at every difficulty', () => {
+    expect(DIRECTIVE.missedPay).toBe(0.5);
+    for (const difficulty of DIFFICULTY_IDS) {
+      const run = at(difficulty);
+      const full = salvageGain(run, objectiveNode(run.map, 0)!.battle!.salvage);
+      const half = Math.floor(full / 2 + 0.5);
+      const won = completeBattle(run, taken());
+      expect(won.lastBattle!.bonus, difficulty).toBe(full);
+      expect(won.lastBattle!.forfeit).toBeUndefined();
+      const lost = completeBattle(run, missed());
+      expect(lost.lastBattle!.bonus, difficulty).toBe(half);
+      expect(lost.lastBattle!.forfeit, difficulty).toBe(full - half);
+      expect(lost.salvage - run.salvage).toBe(lost.lastBattle!.salvage + half);
+    }
+    // Hard: the objective node's 125, rounded as salvage is (halves up).
+    const hard = completeBattle(at('hard'), missed()).lastBattle!;
+    expect([hard.bonus, hard.forfeit]).toEqual([63, 62]);
+  });
+
+  it('keeps what the battle banked (kills, structures, the targets taken) and the supply cache; only the +1 action goes', () => {
+    const run = at('normal');
+    const w = missed();
+    w.stats.salvage = 37;
+    const lost = completeBattle(run, w);
+    expect(lost.lastBattle!.salvage).toBe(37);
+    expect(lost.lastBattle!.objective).toEqual({ mode: 'chase', destroyed: 1, total: 5, salvage: objectiveBonus(w.objective, w.salvageScale) });
+    expect(lost.salvage).toBe(run.salvage + 37 + lost.lastBattle!.bonus);
+    expect(lost.cache).toBe(1);
+    expect(completeBattle(run, taken()).cache).toBe(1 + DIRECTIVE.sectorReward);
+  });
+
+  it('an ordinary battle and the run’s last objective are as they were', () => {
+    // An ordinary battle has nothing to miss: its reward in full.
+    const plain = { ...newRun(6, 'class2', [], {}, [], undefined, 'interdiction', 'normal'), at: { sector: 0, node: 0 }, next: 'battle' as const };
+    const done = completeBattle(plain, missed());
+    expect(done.lastBattle!.bonus).toBe(salvageGain(plain, plain.map.sectors[0]!.nodes[0]!.battle!.salvage));
+    expect(done.lastBattle!.forfeit).toBeUndefined();
+    // The last objective pays nothing either way, and decides the run.
+    const last = at('normal', SECTOR_MAP.sectors - 1);
+    const failed = completeBattle(last, missed());
+    expect(failed.next).toBe('failed');
+    expect(failed.lastBattle!.bonus).toBe(0);
+    expect(failed.lastBattle!.forfeit).toBeUndefined();
+    expect(failed.cache).toBe(last.cache);
+  });
+
+  it('the summary’s salvage earned and the score follow what was paid', () => {
+    const run = at('hard');
+    const won = completeBattle(run, taken());
+    const lost = completeBattle(run, missed());
+    expect(won.earned - lost.earned).toBe(62);
+    const [a, b] = [summarizeRun(won), summarizeRun(lost)];
+    expect(a.earned - b.earned).toBe(62);
+    // The score: the salvage, and the objective taken.
+    expect(runScore(a) - runScore(b)).toBe(62 * SCORE.salvage + SCORE.objective);
+  });
+
+  it('round-trips in the run save; a report from before it loads', () => {
+    const lost = completeBattle(at('hard'), missed());
+    expect(parseRun(serializeRun(lost))).toEqual(lost);
+    const { forfeit: _f, ...older } = lost.lastBattle!;
+    expect(parseRun(serializeRun({ ...lost, lastBattle: older }))!.lastBattle).toEqual(older);
+  });
+});
+
+describe('no Monolith on Easy', () => {
+  /** A run on `difficulty` of `directive`, standing at its last objective. */
+  function finale(difficulty: DifficultyId, directive: DirectiveId = 'decapitation', sectors = 3): RunState {
+    return atObjective(newRun(6, 'class2', [], {}, [], undefined, directive, difficulty, sectors), sectors - 1);
+  }
+
+  it('Decapitation on Easy ends on the high command behind a Breach wall; harder, on the Pursuit', () => {
+    for (const sectors of [1, 3, 5]) {
+      const easy = finale('easy', 'decapitation', sectors);
+      expect(currentBattle(easy).mode).toBe('breach');
+      expect(isFinalBattle(easy)).toBe(true);
+      expect(battleObjective(easy)).toEqual({ mode: 'breach', strength: 'objective', command: true, unpaid: true });
+      for (const d of DIFFICULTY_IDS.filter((id) => id !== 'easy')) expect(currentBattle(finale(d, 'decapitation', sectors)).mode, d).toBe('pursuit');
+    }
+    // The earlier sectors' objectives are Breaches on every difficulty.
+    for (const d of DIFFICULTY_IDS) for (const s of [0, 1]) expect(currentBattle(atObjective(finale(d), s)).mode).toBe('breach');
+  });
+
+  it('taken, it completes the Directive and pays nothing; missed, it fails it', () => {
+    const run = finale('easy');
+    const post = (state: 'destroyed' | 'lost') => extracted({ mode: 'breach', total: 5, destroyed: 2, lost: 3, unpaid: true, command: { x: 0, y: 0, state } });
+    const won = completeBattle(run, post('destroyed'));
+    expect(won.next).toBe('won');
+    expect(won.lastBattle!.bonus).toBe(0);
+    expect(won.lastBattle!.objective).toEqual({ mode: 'breach', destroyed: 2, total: 5 });
+    expect(completeBattle(run, post('lost')).next).toBe('failed');
+    expect(directiveAsk('decapitation', 'class2', null, currentBattle(run).mode)).toBe('Destroy the command post');
+  });
+
+  it('the map differs between difficulties at that one node, and only on Decapitation', () => {
+    const hard = newRun(6, 'class2', [], {}, [], undefined, 'decapitation', 'hard');
+    const easy = newRun(6, 'class2', [], {}, [], undefined, 'decapitation', 'easy');
+    const last = objectiveNode(hard.map, 2)!;
+    const changed = structuredClone(easy.map);
+    changed.sectors[2]!.nodes[last.id]!.battle!.mode = 'pursuit';
+    expect(changed).toEqual(hard.map);
+    for (const id of ['interdiction', 'breakthrough'] as const) {
+      const maps = DIFFICULTY_IDS.map((d) => newRun(6, 'class2', [], {}, [], undefined, id, d).map);
+      for (const m of maps) expect(m).toEqual(maps[2]);
+    }
+  });
+
+  it('a run saved with its map keeps it: one with the Monolith at the end goes on to it, on Easy too', () => {
+    const easy = newRun(6, 'class2', [], {}, [], undefined, 'decapitation', 'easy');
+    const before = { ...easy, map: newRun(6, 'class2', [], {}, [], undefined, 'decapitation', 'hard').map };
+    const loaded = parseRun(serializeRun(before))!;
+    expect(objectiveNode(loaded.map, 2)!.battle!.mode).toBe('pursuit');
+    expect(parseRun(serializeRun(easy))!.map).toEqual(easy.map);
   });
 });

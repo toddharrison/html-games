@@ -6,7 +6,11 @@ import type { EnemyId } from './enemies';
  * the battle's defenders and waves draw from the doctrine's mix (`sim/encounter.ts`), so the intel is accurate. M3 first pass: the
  * four M1 units, plus hovercraft for the raiders and field batteries for the long guns (a few for
  * the entrenched and combined arms), and siege tanks for the armored fist (rarely, combined arms);
- * later units (rocket artillery, …) join the mixes as they arrive. Biome units (SPEC §7.4, e.g. the
+ * later units (rocket artillery, …) join the mixes as they arrive. Sappers (SPEC §7.5) are in every mix at about a third
+ * of its infantry. Jump troops (SPEC §7.7) are rare, in the doctrines that field infantry or raiders (entrenched and
+ * mobile raiders 0.2, combined arms 0.1), and bought on a stream of their own (`EnemyDef.rare`). The mobile radar (SPEC §7.8)
+ * is never drawn: its weight is the chance that a post with a gun it serves buys one (`EnemyDef.radar`), mostly the long guns' (0.3),
+ * sometimes combined arms' and the entrenched (0.1), never the armored fist's or the raiders'. Biome units (SPEC §7.4, e.g. the
  * hedge gun, the bomb truck, ski troops, the trapdoor team, the spider walker) are in every mix but only turn up in their own biome (`EnemyDef.biome`).
  */
 
@@ -17,7 +21,7 @@ export interface DoctrineDef {
   name: string;
   /** What the map's intel panel says about the defenders. */
   intel: string;
-  /** Relative odds of each unit per spawn (missing = never). */
+  /** Relative odds of each unit per spawn (missing = never); the mobile radar's is a post's chance of buying one (`EnemyDef.radar`). */
   mix: Partial<Record<EnemyId, number>>;
   /** Relative odds of a battle node fielding this doctrine (0 = objectives only). */
   weight: number;
@@ -35,21 +39,21 @@ export const DOCTRINES: Record<DoctrineId, DoctrineDef> = {
     id: 'combined',
     name: 'Combined arms',
     intel: 'A balanced mix',
-    mix: { lightTank: 4, infantry: 3, heavyTank: 1.5, missileLauncher: 1.5, weaponsTeam: 1, artillery: 0.5, siegeTank: 0.2, hedgeGun: 1, bombTruck: 1, skiTroops: 1, trapdoorTeam: 1, spiderWalker: 1 },
+    mix: { lightTank: 4, infantry: 3, sappers: 1, jumpTroops: 0.1, heavyTank: 1.5, missileLauncher: 1.5, weaponsTeam: 1, artillery: 0.5, mobileRadar: 0.1, siegeTank: 0.2, hedgeGun: 1, bombTruck: 1, skiTroops: 1, trapdoorTeam: 1, spiderWalker: 1 },
     weight: 3,
   },
   armoredFist: {
     id: 'armoredFist',
     name: 'Armored fist',
     intel: 'Heavy armor',
-    mix: { heavyTank: 4, lightTank: 2, missileLauncher: 0.5, infantry: 0.5, siegeTank: 0.8, hedgeGun: 0.5, bombTruck: 2, skiTroops: 0.3, trapdoorTeam: 0.3, spiderWalker: 1 },
+    mix: { heavyTank: 4, lightTank: 2, missileLauncher: 0.5, infantry: 0.5, sappers: 0.2, siegeTank: 0.8, hedgeGun: 0.5, bombTruck: 2, skiTroops: 0.3, trapdoorTeam: 0.3, spiderWalker: 1 },
     weight: 2,
   },
   entrenched: {
     id: 'entrenched',
     name: 'Entrenched',
     intel: 'Infantry, dug in',
-    mix: { infantry: 6, weaponsTeam: 2, heavyTank: 1, lightTank: 1, missileLauncher: 0.5, artillery: 0.75, hedgeGun: 2.5, bombTruck: 0.5, skiTroops: 1, trapdoorTeam: 2.5, spiderWalker: 0.3 },
+    mix: { infantry: 6, sappers: 2, jumpTroops: 0.2, weaponsTeam: 2, heavyTank: 1, lightTank: 1, missileLauncher: 0.5, artillery: 0.75, mobileRadar: 0.1, hedgeGun: 2.5, bombTruck: 0.5, skiTroops: 1, trapdoorTeam: 2.5, spiderWalker: 0.3 },
     weight: 2,
     posts: 1.1,
     waves: 0.5,
@@ -58,7 +62,7 @@ export const DOCTRINES: Record<DoctrineId, DoctrineDef> = {
     id: 'raiders',
     name: 'Mobile raiders',
     intel: 'Fast skirmishers',
-    mix: { lightTank: 4, hovercraft: 3, infantry: 1, missileLauncher: 1, hedgeGun: 0.3, bombTruck: 1, skiTroops: 2.5, trapdoorTeam: 0.3, spiderWalker: 2 },
+    mix: { lightTank: 4, hovercraft: 3, infantry: 1, sappers: 0.3, jumpTroops: 0.2, missileLauncher: 1, hedgeGun: 0.3, bombTruck: 1, skiTroops: 2.5, trapdoorTeam: 0.3, spiderWalker: 2 },
     weight: 2,
     posts: 0.7,
     waves: 1.3,
@@ -67,7 +71,7 @@ export const DOCTRINES: Record<DoctrineId, DoctrineDef> = {
     id: 'longGuns',
     name: 'Long guns',
     intel: 'Missiles and artillery',
-    mix: { missileLauncher: 3, artillery: 2.5, lightTank: 1.5, infantry: 1.5, weaponsTeam: 1.5, heavyTank: 0.5, hedgeGun: 1, bombTruck: 0.3, skiTroops: 0.5, trapdoorTeam: 1, spiderWalker: 0.3 },
+    mix: { missileLauncher: 3, artillery: 2.5, mobileRadar: 0.3, lightTank: 1.5, infantry: 1.5, sappers: 0.5, weaponsTeam: 1.5, heavyTank: 0.5, hedgeGun: 1, bombTruck: 0.3, skiTroops: 0.5, trapdoorTeam: 1, spiderWalker: 0.3 },
     weight: 2,
   },
 };

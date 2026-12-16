@@ -11,6 +11,7 @@ import { chooseEventOption } from '../sim/mapEvents';
 import type { DirectiveId } from '../content/directives';
 import { completeBattle, directiveFor, enterMapNode, leaveDepot, newRun, summarizeRun, unusedActionsWorth, type RunSummary } from '../sim/run';
 import { createWorld, stepWorld } from '../sim/world';
+import { newTally, tallyReport, tallyStep, type BenchTally } from './bench';
 
 /**
  * The run bench (`npm run bench -- --runs N`, scripts/run-bench.mjs): a bot plays whole runs in the
@@ -93,6 +94,8 @@ export interface RunResult extends RunBenchOptions {
   actions: { kind: DepotAction['kind']; salvage: number }[];
   /** What the game refused, when the run ended `stuck`. */
   stuck?: string;
+  /** What the sappers and the guards came to, each battle fought (won, lost, or cut off), in order. */
+  tallies: BenchTally[];
 }
 
 /** One whole run by the bot, from a new run (the hull's own loadout, the seed's Directive) to its end. */
@@ -102,6 +105,7 @@ export function benchRun(opts: Pick<RunBenchOptions, 'seed' | 'hull' | 'style'> 
   const income = Object.fromEntries(INCOMES.map((k) => [k, 0])) as Record<Income, number>;
   const spent = Object.fromEntries(SPENDS.map((k) => [k, 0])) as Record<Spend, number>;
   const actions: RunResult['actions'] = [];
+  const tallies: BenchTally[] = [];
   let lowest = run.salvage;
   const done = (end: RunEnd, summary: RunSummary, stuck?: string): RunResult => ({
     ...o,
@@ -113,6 +117,7 @@ export function benchRun(opts: Pick<RunBenchOptions, 'seed' | 'hull' | 'style'> 
     lowest,
     actions,
     ...(stuck ? { stuck } : {}),
+    tallies,
   });
 
   for (;;) {
@@ -161,8 +166,11 @@ export function benchRun(opts: Pick<RunBenchOptions, 'seed' | 'hull' | 'style'> 
       }
       case 'battle': {
         const w = createWorld(battleWorldOptions(run, RUN_FIELD.frameWidth, RUN_FIELD.fieldRows));
+        const tally = newTally();
+        tallies.push(tally);
         while (w.time < o.cap && !w.behemoth.destroyed && w.extractedAt === null) {
           stepWorld(w, botCommand(w, o.style));
+          tallyStep(w, tally);
           w.events.length = 0;
         }
         if (w.behemoth.destroyed) {
@@ -182,15 +190,25 @@ export function benchRun(opts: Pick<RunBenchOptions, 'seed' | 'hull' | 'style'> 
   }
 }
 
+/** The runs a hull and style, styles in the Bot control's order and hulls in the Hull row's. */
+function grouped(results: readonly RunResult[]) {
+  return BOT_STYLE_IDS.flatMap((style) =>
+    (Object.keys(CHASSIS) as ChassisId[]).map((hull) => ({ hull, style, rs: results.filter((r) => r.hull === hull && r.style === style) })),
+  ).filter((g) => g.rs.length > 0);
+}
+
+/** The runs' tallies (`--tally`), a line a hull and style, means over every battle fought. */
+export function runTallyReport(results: readonly RunResult[]): string {
+  return tallyReport(grouped(results).map((g) => ({ name: `${CHASSIS[g.hull].name.padEnd(13)}${BOT_STYLES[g.style].name}`, tallies: g.rs.flatMap((r) => r.tallies) })));
+}
+
 /**
  * The run bench's tables, a line a hull and style (styles in the Bot control's order, hulls in the
  * Hull row's): how the runs ended, then where the salvage came from and went, means a run.
  */
 export function runBenchReport(results: readonly RunResult[]): string {
   const pad = (v: string | number, n: number) => String(v).padEnd(n);
-  const groups = BOT_STYLE_IDS.flatMap((style) =>
-    (Object.keys(CHASSIS) as ChassisId[]).map((hull) => ({ hull, style, rs: results.filter((r) => r.hull === hull && r.style === style) })),
-  ).filter((g) => g.rs.length > 0);
+  const groups = grouped(results);
   const name = (g: (typeof groups)[number]) => `${pad(CHASSIS[g.hull].name, 13)}${pad(BOT_STYLES[g.style].name, 12)}`;
   const mean = (rs: readonly RunResult[], f: (r: RunResult) => number) => rs.reduce((t, r) => t + f(r), 0) / Math.max(1, rs.length);
   const total = (rec: Record<string, number>) => Object.values(rec).reduce((t, v) => t + v, 0);

@@ -1,18 +1,24 @@
 import Phaser from 'phaser';
 import { RESOLUTION } from '../config';
 import { CHAR_W, LINE_H, tableRows, wrapText } from '../render/textLayout';
-import { updateText, uiText, type TextStyle } from '../render/uiText';
+import { below, updateText, uiText, type TextStyle } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
 import { BIOME_IDS } from '../content/biomes';
 import { CHASSIS, type ChassisId } from '../content/chassis';
 import { DEFAULT_DIFFICULTY, DIFFICULTIES, DIFFICULTY_IDS, difficultyBrief, type DifficultyId } from '../content/difficulties';
-import { DIRECTIVES, DIRECTIVE_IDS } from '../content/directives';
+import { DIRECTIVES, DIRECTIVE_IDS, NO_EXTRACTION, type DirectiveId } from '../content/directives';
+import { loadEndlessBest, type EndlessBest } from '../save/endless';
 import { loadRun } from '../save/runSave';
 import { loadScores } from '../save/scores';
 import { SCORE, SECTOR_MAP } from '../content/tuning';
 import type { ScoreEntry } from '../sim/scores';
 import { newRun, runWhere, type RunState } from '../sim/run';
-import { checkpoint, enterNode, randomSeed, type RunContext } from './flow';
+import { hasNews, lockFor, type ServiceRecord } from '../sim/record';
+import type { CommendationId, Unlock } from '../content/commendations';
+import { grouped } from './endless';
+import { checkpoint, enterNode, randomSeed, startEndless, type RunContext } from './flow';
+import { heldReleased, pageRecord } from './record';
+import { botDriving } from '../input/botSwitch';
 import { fitCamera } from './screen';
 import { keyLabel } from '../input/gamepad';
 import { padMenu } from '../input/padMenu';
@@ -24,24 +30,109 @@ const MARGIN = 8;
 /** The hulls the run setup offers, in `CHASSIS` order: the Class II first, and the default (SPEC §5.5). */
 export const HULL_CHOICES = Object.keys(CHASSIS) as ChassisId[];
 
+/**
+ * The run setup's list: the three Directives, then No extraction (SPEC §3.2), the endless run, at
+ * this index; the settings' rows follow them (`SETUP_ENTRIES` is the Hull row's).
+ */
+export const NO_EXTRACTION_ENTRY = DIRECTIVE_IDS.length;
+export const SETUP_ENTRIES = NO_EXTRACTION_ENTRY + 1;
+
 /** The line under the run setup's rows: the hull, the difficulty's rules, and what the length means. */
 export function setupSummary(hull: ChassisId, difficulty: DifficultyId, sectors: number): string {
   const length = sectors === 1 ? '1 sector: a short run' : sectors >= BIOME_IDS.length ? `${sectors} sectors: every biome, a long run` : `${sectors} sectors: the standard run`;
   return `${CHASSIS[hull].name}.  ${DIFFICULTIES[difficulty].name}: ${difficultyBrief(difficulty)}.  ${length}.`;
 }
 
+/** The line under the run setup's rows with No extraction chosen: the hull, and why the other two rows are dimmed. */
+export function endlessSummary(hull: ChassisId): string {
+  return `${CHASSIS[hull].name}.  ${NO_EXTRACTION.name}: difficulty and sectors don't apply; the defenders grow stronger as you go.`;
+}
+
+/** What the run setup has chosen. `directive`: null for No extraction, which is not a Directive (its difficulty and length don't apply). */
+export interface SetupChoice {
+  hull: ChassisId;
+  directive: DirectiveId | null;
+  difficulty: DifficultyId;
+  sectors: number;
+}
+
 /**
- * Title screen (SPEC §10): continue the saved run or start a new one. Starting over while a run is
- * saved asks for a second press, since it abandons that run. A new run starts with the run setup:
- * picking its Directive, its hull (SPEC §5.5), its difficulty, and its length in sectors (SPEC §3).
- * The setup is one list with a cursor: up and down move through the Directives and then the three
- * settings' rows, left and right change the setting the cursor is on, and everything can be
- * clicked. The chosen hull's line (its `blurb`) sits under the rows. Behind it, the attract
+ * Why a run can't start on this setup (SPEC §9.1): the line of the first lock in the order the
+ * setup lists them, the hull's, the Directive's, the difficulty's, then the run length's ("Locked.
+ * Destroy 10 hovercraft: 4 of 10."); with No extraction, the hull's then its own; null when all are
+ * open. A bot at the controls is never refused.
+ */
+export function startRefusal(record: ServiceRecord, c: SetupChoice, bot: boolean, released: readonly CommendationId[] = []): string | null {
+  if (bot) return null;
+  const lock = (choice: Unlock) => lockFor(record, choice, released);
+  if (c.directive === null) return (lock({ hull: c.hull }) ?? lock({ noExtraction: true }))?.line ?? null;
+  return (lock({ hull: c.hull }) ?? lock({ directive: c.directive }) ?? lock({ difficulty: c.difficulty }) ?? lock({ sectors: c.sectors }))?.line ?? null;
+}
+
+export type SetupKey = 'up' | 'down' | 'left' | 'right';
+
+/**
+ * Where a key takes the run setup's cursor, and the step it makes in the setting the cursor is on
+ * (-1, 0, or 1). The rows: the list's lines (the Directives 0, 1, 2, and No extraction 3), then
+ * Hull, Difficulty, and Sectors; `chosen` is the line chosen. On the list, up and down go round it
+ * and right goes to Hull; on the settings, up and down move between them (up from Hull back to the
+ * chosen line, down from the last nowhere) and left and right change the row's value. With No
+ * extraction chosen, Difficulty and Sectors don't apply: the cursor never goes past Hull.
+ */
+export function setupCursor(focus: number, chosen: number, key: SetupKey): { focus: number; change: number } {
+  const n = SETUP_ENTRIES;
+  if (focus < n) {
+    if (key === 'up' || key === 'down') return { focus: (focus + (key === 'up' ? n - 1 : 1)) % n, change: 0 };
+    return { focus: key === 'right' ? n : focus, change: 0 };
+  }
+  if (key === 'up') return { focus: focus === n ? chosen : focus - 1, change: 0 };
+  if (key === 'down') return { focus: Math.min(focus + 1, chosen === NO_EXTRACTION_ENTRY ? n : n + 2), change: 0 };
+  return { focus, change: key === 'left' ? -1 : 1 };
+}
+
+/**
+ * The run setup's key line, for where the cursor is: on the Directives, or on the settings. With No
+ * extraction chosen (`endless`) the Hull row is the only setting, so up is the one way off it.
+ */
+export function setupHint(focus: number, endless = false): string {
+  const enter = `${keyLabel('Enter', 'A')} - roll out`;
+  const esc = `${keyLabel('Esc', 'B')} - back`;
+  const keys =
+    focus < SETUP_ENTRIES
+      ? ['Up/Down - Directive', 'Right - settings']
+      : endless
+        ? ['Left/Right - change', 'Up - Directives']
+        : ['Up/Down - setting', 'Left/Right - change', 'Up from Hull - Directives'];
+  return [enter, ...keys, esc].join('    ');
+}
+
+/** A padlock, 5 × 5 pixels like a glyph: the mark beside a locked hull or Directive in the run setup. */
+function drawLock(g: Phaser.GameObjects.Graphics, x: number, y: number): void {
+  g.fillRect(x + 1, y, 3, 1).fillRect(x + 1, y + 1, 1, 1).fillRect(x + 3, y + 1, 1, 1).fillRect(x, y + 2, 5, 3);
+}
+
+/**
+ * Title screen (SPEC §10): continue the saved run or start a new one. A new run starts with the run
+ * setup: picking its Directive, its hull (SPEC §5.5), its difficulty, and its length in sectors
+ * (SPEC §3); or No extraction, the endless run (SPEC §3.2), under the Directives, which takes a hull
+ * and no difficulty or length (those rows are dimmed). Rolling out a Directive run while a run is
+ * saved asks first, since it abandons that run (the safe answer under the cursor); an endless run is
+ * never saved and leaves the saved run alone, so it asks nothing.
+ * The setup is two lists with a cursor (`setupCursor`): up and down go round the Directives, right
+ * goes on to the three settings' rows, where up and down move between them (up from the first back
+ * to the Directives) and left and right change the one the cursor is on. Everything can be clicked. The chosen hull's line (its `blurb`) sits under the rows. Behind it, the attract
  * mode (`DemoBattleScene`) plays short clips of the autopilot fighting in each biome.
+ *
+ * The service record (SPEC §9.1): an entry under the prompt opens it (`RecordScene`, over the
+ * title, which sleeps meanwhile and wakes as it was), marked while the record has news. A hull, a
+ * Directive, a difficulty, or a run length the record hasn't authorized is listed dimmed, with a
+ * padlock; with the cursor on it, the line under the rows says what opens it, and a run can't be
+ * started on it (`startRefusal`).
  */
 export class TitleScene extends Phaser.Scene {
   private saved: RunState | null = null;
-  private confirmNew = false;
+  /** The question over the saved run, asked as a Directive run rolls out: the answer under the cursor (0 keep it, 1 abandon it); null while not asked. */
+  private abandoning: 0 | 1 | null = null;
   private prompt!: Phaser.GameObjects.BitmapText;
   /** The title's own lines, hidden while the run setup is up. */
   private titleText: Phaser.GameObjects.GameObject[] = [];
@@ -67,6 +158,11 @@ export class TitleScene extends Phaser.Scene {
   private settingsBrief!: Phaser.GameObjects.BitmapText;
   /** The menu band's extension under the run setup, where it runs longer than the band. */
   private pickerBack!: Phaser.GameObjects.Rectangle;
+  /** The padlocks beside the locked choices, and the dark plates under them and their names. */
+  private lockMarks!: Phaser.GameObjects.Graphics;
+  private lockPlates!: Phaser.GameObjects.Graphics;
+  /** The service record's entry, under the prompt. */
+  private recordEntry!: Phaser.GameObjects.BitmapText;
 
   constructor() {
     super('title');
@@ -77,7 +173,7 @@ export class TitleScene extends Phaser.Scene {
     const { width, height } = RESOLUTION;
     const cx = width / 2;
     this.saved = loadRun();
-    this.confirmNew = false;
+    this.abandoning = null;
     this.choosing = null;
     this.picker = [];
     this.rowLabels = [];
@@ -105,23 +201,30 @@ export class TitleScene extends Phaser.Scene {
       this.add.rectangle(cx - 70, top + 62, 140, 1, hex(PAL.hudLine)).setOrigin(0, 0),
     ];
     this.prompt = text(Math.round(height * 0.62), '', PAL.hudText);
-    this.scoreList(loadScores().slice(0, SCORE.shown));
+    // The service record's entry, under the prompt (placed by `refresh`, as the prompt's lines change).
+    this.recordEntry = text(0, '', PAL.hudText, 1, { lines: 1 });
+    this.recordEntry.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.openRecord());
+    this.scoreList(loadScores().slice(0, SCORE.shown), loadEndlessBest());
     // The build's version, bottom right (the attract mode's caption takes the bottom left).
     uiText(this, width - 6, height - 6, VERSION, { color: PAL.hudDim, align: 'right', valign: 'bottom' }).setDepth(10);
 
     // The run setup (SPEC §10): choose the Directive, then the difficulty and the run's length under its orders.
+    // First the plates the locked choices sit on, so they're under the text.
+    this.lockPlates = this.add.graphics().setVisible(false);
     this.picker.push(text(top, 'Choose your Directive', PAL.glow, 2));
-    DIRECTIVE_IDS.forEach((id, i) => {
+    // The Directives, then No extraction (SPEC §3.2), listed as a Directive is.
+    const entries = [...DIRECTIVE_IDS.map((id) => DIRECTIVES[id]), NO_EXTRACTION];
+    entries.forEach((entry, i) => {
       // One line each, with room at the left for the cursor.
-      const line = text(top + 22 + i * 12, `${i + 1}  ${DIRECTIVES[id].name} - ${DIRECTIVES[id].brief}`, PAL.hudDim, 1, { lines: 1, width: width - 2 * MARGIN - 6 * CHAR_W });
+      const line = text(top + 22 + i * 12, `${i + 1}  ${entry.name} - ${entry.brief}`, PAL.hudDim, 1, { lines: 1, width: width - 2 * MARGIN - 6 * CHAR_W });
       line.setInteractive({ useHandCursor: true }).on('pointerdown', () => (this.choosing === i && this.focus === i ? this.startRun() : this.choose(i)));
       this.picker.push(line);
     });
-    const ordersY = top + 22 + DIRECTIVE_IDS.length * 12 + 8;
+    const ordersY = top + 22 + SETUP_ENTRIES * 12 + 8;
     this.orders = text(ordersY, '', PAL.hudText, 1, { width: this.ordersWidth() * CHAR_W });
     this.picker.push(this.orders);
     // The settings: three rows clear of the longest orders, their options in the same columns.
-    const ordersLines = Math.max(...DIRECTIVE_IDS.map((id) => wrapText(DIRECTIVES[id].orders, this.ordersWidth()).length));
+    const ordersLines = Math.max(...entries.map((e) => wrapText(e.orders, this.ordersWidth()).length));
     const rowY = ordersY + ordersLines * LINE_H + 7;
     const gap = 3 * CHAR_W;
     const rows: { label: string; options: string[]; into: Phaser.GameObjects.BitmapText[]; pick: (i: number) => void }[] = [
@@ -143,8 +246,10 @@ export class TitleScene extends Phaser.Scene {
         // The whole column is the target (a lone digit is four pixels wide).
         t.setInteractive({ hitArea: new Phaser.Geom.Rectangle(-gap / 2, -2, colW + gap, 9), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
         t.on('pointerdown', () => {
+          // With No extraction chosen, only the hull can be changed.
+          if (r > 0 && this.endless()) return;
           row.pick(i);
-          this.setFocus(DIRECTIVE_IDS.length + r);
+          this.setFocus(SETUP_ENTRIES + r);
         });
         row.into.push(t);
         this.picker.push(t);
@@ -165,6 +270,7 @@ export class TitleScene extends Phaser.Scene {
     // On a short screen the setup runs past the menu's band: more of it, behind the last lines.
     const bandEnd = Math.round(height * 0.25) + Math.round(height * 0.47);
     this.pickerBack = this.add.rectangle(0, bandEnd, width, Math.max(0, hintY + 12 - bandEnd), hex(PAL.hudBg), 0.5).setOrigin(0, 0).setDepth(-1).setVisible(false);
+    this.lockMarks = this.add.graphics().setVisible(false);
     this.setHull(this.hull);
     this.setDifficulty(this.difficulty);
     this.setSectors(this.sectors);
@@ -172,61 +278,67 @@ export class TitleScene extends Phaser.Scene {
     this.refresh();
 
     const kb = this.input.keyboard!;
-    const go = () => (this.choosing !== null ? this.startRun() : this.saved ? this.continueRun() : this.openPicker());
+    const go = () => (this.abandoning !== null ? this.answer() : this.choosing !== null ? this.startRun() : this.saved ? this.continueRun() : this.openPicker());
     kb.on('keydown-ENTER', go);
     kb.on('keydown-SPACE', go);
     kb.on('keydown-C', () => this.choosing === null && this.saved && this.continueRun());
-    const fresh = () => {
-      if (this.choosing !== null) return;
-      if (!this.saved || this.confirmNew) this.openPicker();
-      else {
-        this.confirmNew = true;
-        this.refresh();
-      }
-    };
+    // A new run: the setup opens straight away, saved run or not (the question waits for a Directive run's roll-out).
+    const fresh = () => this.choosing === null && this.openPicker();
     kb.on('keydown-N', fresh);
+    // The service record: from the title itself, not the run setup or the question over a saved run.
+    const record = () => this.choosing === null && this.openRecord();
+    kb.on('keydown-R', record);
+    // Back from the record: the title as it was, its mark brought up to date.
+    const woke = () => this.refresh();
+    this.events.on(Phaser.Scenes.Events.WAKE, woke);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.WAKE, woke));
+    // Back: from the question to the setup as it was (the run kept); from the setup to the title.
     const back = () => {
-      this.confirmNew = false;
-      this.choosing = null;
+      if (this.abandoning !== null) this.abandoning = null;
+      else this.choosing = null;
       this.refresh();
     };
     kb.on('keydown-ESC', back);
-    // Up and down move the cursor: through the Directives (choosing each as it lands), then the settings' rows.
-    const rowCount = DIRECTIVE_IDS.length + 3;
-    const move = (d: number) => {
-      if (this.choosing === null) return;
-      const to = (this.focus + d + rowCount) % rowCount;
-      if (to < DIRECTIVE_IDS.length) this.choose(to);
-      else this.setFocus(to);
-    };
-    // Left and right change the setting the cursor is on.
+    // The cursor (`setupCursor`): a Directive's line it lands on is chosen; on a setting, left and right change it.
     const step = <T,>(list: readonly T[], at: T, d: number): T => list[(list.indexOf(at) + d + list.length) % list.length]!;
-    const change = (d: number) => {
+    const press = (key: SetupKey) => {
       if (this.choosing === null) return;
-      const row = this.focus - DIRECTIVE_IDS.length;
-      if (row === 0) this.setHull(step(HULL_CHOICES, this.hull, d));
-      else if (row === 1) this.setDifficulty(step(DIFFICULTY_IDS, this.difficulty, d));
-      else if (row === 2) this.setSectors(step<number>(SECTOR_MAP.sectorChoices, this.sectors, d));
+      // On the question, any arrow moves between its two answers.
+      if (this.abandoning !== null) {
+        this.abandoning = this.abandoning === 0 ? 1 : 0;
+        this.refresh();
+        return;
+      }
+      const to = setupCursor(this.focus, this.choosing, key);
+      if (to.focus < SETUP_ENTRIES) {
+        if (to.focus !== this.focus) this.choose(to.focus);
+      } else if (to.focus !== this.focus) this.setFocus(to.focus);
+      if (to.change === 0) return;
+      const row = to.focus - SETUP_ENTRIES;
+      if (row === 0) this.setHull(step(HULL_CHOICES, this.hull, to.change));
+      else if (row === 1) this.setDifficulty(step(DIFFICULTY_IDS, this.difficulty, to.change));
+      else if (row === 2) this.setSectors(step<number>(SECTOR_MAP.sectorChoices, this.sectors, to.change));
     };
-    for (const k of ['UP', 'W']) kb.on(`keydown-${k}`, () => move(-1));
-    for (const k of ['DOWN', 'S']) kb.on(`keydown-${k}`, () => move(1));
-    for (const k of ['LEFT', 'A']) kb.on(`keydown-${k}`, () => change(-1));
-    for (const k of ['RIGHT', 'D']) kb.on(`keydown-${k}`, () => change(1));
-    // The pad: A (or Start) as Enter, B as Esc, Y as N, the D-pad or left stick to choose.
+    for (const k of ['UP', 'W']) kb.on(`keydown-${k}`, () => press('up'));
+    for (const k of ['DOWN', 'S']) kb.on(`keydown-${k}`, () => press('down'));
+    for (const k of ['LEFT', 'A']) kb.on(`keydown-${k}`, () => press('left'));
+    for (const k of ['RIGHT', 'D']) kb.on(`keydown-${k}`, () => press('right'));
+    // The pad: A (or Start) as Enter, B as Esc, Y as N, X as R, the D-pad or left stick to choose.
     padMenu(
       this,
-      { a: go, start: go, b: back, y: fresh, up: () => move(-1), down: () => move(1), left: () => change(-1), right: () => change(1) },
+      { a: go, start: go, b: back, y: fresh, x: record, up: () => press('up'), down: () => press('down'), left: () => press('left'), right: () => press('right') },
       () => this.refresh(),
     );
-    DIRECTIVE_IDS.forEach((_, i) => kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'][i]}`, () => this.choosing !== null && this.choose(i)));
+    for (let i = 0; i < SETUP_ENTRIES; i++) kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'][i]}`, () => this.choosing !== null && this.abandoning === null && this.choose(i));
   }
 
   /**
    * The score list (user request, Nov 2026): the best finished runs under the menu, each by its
-   * Behemoth's callsign, with how it ended and how far it got. Nothing until a run has ended.
+   * Behemoth's callsign, with how it ended and how far it got. Nothing until a run has ended. Under
+   * it, one line for the endless best (SPEC §3.2), in the list's place when there is no list.
    */
-  private scoreList(scores: readonly ScoreEntry[]): void {
-    if (scores.length === 0) return;
+  private scoreList(scores: readonly ScoreEntry[], best: EndlessBest | null): void {
+    if (scores.length === 0 && !best) return;
     const { width, height } = RESOLUTION;
     const result: Record<ScoreEntry['outcome'], string> = { won: 'Complete', failed: 'Failed', destroyed: 'Destroyed' };
     // Columns as wide as what's in them (the place and the score right-aligned), so any callsign or score lines up.
@@ -239,42 +351,90 @@ export class TitleScene extends Phaser.Scene {
     );
     const top = Math.round(height * 0.74);
     const rowH = 8;
+    // Rows: "Top runs" and the table, when there are runs; then the endless best's line.
+    const listRows = scores.length > 0 ? lines.length + 1 : 0;
     // Part of the title: it makes way for the run setup, which runs down into its space.
-    this.titleText.push(
-      this.add.rectangle(0, top - 4, width, (lines.length + 1) * rowH + 6, hex(PAL.hudBg), 0.6).setOrigin(0, 0),
-      uiText(this, width / 2, top, 'Top runs', { color: PAL.glow, align: 'center' }),
-    );
+    this.titleText.push(this.add.rectangle(0, top - 4, width, (listRows + (best ? 1 : 0)) * rowH + 6, hex(PAL.hudBg), 0.6).setOrigin(0, 0));
+    if (scores.length > 0) this.titleText.push(uiText(this, width / 2, top, 'Top runs', { color: PAL.glow, align: 'center' }));
     lines.forEach((line, i) => {
       // The header dim, the best run bright.
       const color = i === 0 ? PAL.hudDim : i === 1 ? PAL.amber : PAL.hudText;
       this.titleText.push(uiText(this, width / 2, top + (i + 1) * rowH + 2, line, { color, align: 'center' }));
     });
+    if (!best) return;
+    // One line, centered: its label in the list's heading colour, then the run.
+    const label = 'Endless best';
+    const run = [grouped(best.score), `${grouped(best.distance)} m`, best.callsign, CHASSIS[best.hull].name, best.date].join('  ');
+    const y = listRows > 0 ? top + listRows * rowH + 2 : top;
+    const left = Math.round(width / 2 - ((label.length + 3 + run.length) * CHAR_W) / 2);
+    this.titleText.push(uiText(this, left, y, label, { color: PAL.glow }), uiText(this, left + (label.length + 3) * CHAR_W, y, run, { color: PAL.hudText }));
   }
 
   private openPicker(): void {
-    this.confirmNew = false;
     this.choose(0);
   }
 
   private choose(i: number): void {
     this.choosing = i;
-    this.picker.forEach((line, k) => {
-      if (k >= 1 && k <= DIRECTIVE_IDS.length) line.setTint(hex(k - 1 === i ? PAL.glow : PAL.hudDim));
-    });
-    updateText(this.orders, DIRECTIVES[DIRECTIVE_IDS[i]!].orders);
+    this.tintChoices();
+    updateText(this.orders, i === NO_EXTRACTION_ENTRY ? NO_EXTRACTION.orders : DIRECTIVES[DIRECTIVE_IDS[i]!].orders);
     this.setFocus(i);
     this.refresh();
   }
 
-  /** Puts the cursor on a row: beside a Directive's line, or a setting's label (which lights up). */
+  /** No extraction is chosen: the endless run, with no difficulty or length. */
+  private endless(): boolean {
+    return this.choosing === NO_EXTRACTION_ENTRY;
+  }
+
+  /** Puts the cursor on a row: beside a list's line, or a setting's label (which lights up; with No extraction chosen, Difficulty's and Sectors' are dimmed). */
   private setFocus(row: number): void {
     this.focus = row;
-    const setting = row - DIRECTIVE_IDS.length;
-    this.rowLabels.forEach((label, r) => label.setTint(hex(r === setting ? PAL.hudText : PAL.hudDim)));
+    const setting = row - SETUP_ENTRIES;
+    this.rowLabels.forEach((label, r) => label.setTint(hex(r === setting ? PAL.hudText : r > 0 && this.endless() ? PAL.steel : PAL.hudDim)));
     const line = setting >= 0 ? this.rowLabels[setting]! : this.picker[1 + row]!;
     // A setting's label is drawn from its left edge; a Directive's line is centered.
     const left = setting >= 0 ? line.x : line.x - line.width / 2;
     this.cursor.setPosition(Math.round(left) - 2 * CHAR_W, line.y);
+    updateText(this.pickerHint, setupHint(row, this.endless()));
+    this.describeSettings();
+  }
+
+  /** A choice's lock (`lockFor`); none while a bot is at the controls, which no lock stops. */
+  private lockOf(choice: Unlock): { line: string } | null {
+    return botDriving() ? null : lockFor(pageRecord(), choice, heldReleased());
+  }
+
+  /**
+   * Lights the chosen Directive, hull, difficulty, and run length and dims the rest. A locked one is marked with a padlock
+   * and dimmed by its colour: darker than the others (`PAL.steel`), or, chosen, the lit colour's
+   * dim. It sits on a dark plate, so it reads over whatever the attract mode shows behind it.
+   */
+  private tintChoices(): void {
+    const g = this.lockMarks.clear().fillStyle(hex(PAL.hudDim));
+    const plates = this.lockPlates.clear().fillStyle(hex(PAL.hudBg), 0.9);
+    const mark = (t: Phaser.GameObjects.BitmapText, chosen: boolean, locked: boolean, lockX: number) => {
+      t.setTint(hex(chosen ? (locked ? PAL.glowDim : PAL.glow) : locked ? PAL.steel : PAL.hudDim));
+      if (!locked) return;
+      const x = Math.round(lockX);
+      const left = Math.min(x, t.x - t.originX * t.width);
+      plates.fillRect(left - 2, t.y - 2, t.x - t.originX * t.width + t.width - left + 3, 9);
+      drawLock(g, x, t.y);
+    };
+    // A Directive's padlock goes between its number and its name; a setting's in the gap before its column.
+    for (let i = 0; i < SETUP_ENTRIES; i++) {
+      const line = this.picker[1 + i]!;
+      const id = DIRECTIVE_IDS[i];
+      mark(line, this.choosing === i, !!this.lockOf(id ? { directive: id } : { noExtraction: true }), line.x - line.width / 2 + 5);
+    }
+    HULL_CHOICES.forEach((id, i) => mark(this.hulls[i]!, this.hull === id, !!this.lockOf({ hull: id }), this.hulls[i]!.x - 7));
+    // No extraction has no difficulty or length: those rows are dimmed whole, none of them chosen or locked.
+    if (this.endless()) {
+      for (const t of [...this.levels, ...this.lengths]) t.setTint(hex(PAL.steel));
+      return;
+    }
+    DIFFICULTY_IDS.forEach((id, i) => mark(this.levels[i]!, this.difficulty === id, !!this.lockOf({ difficulty: id }), this.levels[i]!.x - 7));
+    SECTOR_MAP.sectorChoices.forEach((n, i) => mark(this.lengths[i]!, this.sectors === n, !!this.lockOf({ sectors: n }), this.lengths[i]!.x - 7));
   }
 
   /** Characters across the orders' lines. */
@@ -284,46 +444,86 @@ export class TitleScene extends Phaser.Scene {
 
   private setHull(id: ChassisId): void {
     this.hull = id;
-    this.hulls.forEach((t, i) => t.setTint(hex(HULL_CHOICES[i] === id ? PAL.glow : PAL.hudDim)));
+    this.tintChoices();
     updateText(this.hullLine, CHASSIS[id].blurb);
     this.describeSettings();
   }
 
   private setDifficulty(id: DifficultyId): void {
     this.difficulty = id;
-    this.levels.forEach((t, i) => t.setTint(hex(DIFFICULTY_IDS[i] === id ? PAL.glow : PAL.hudDim)));
+    this.tintChoices();
     this.describeSettings();
   }
 
   private setSectors(n: number): void {
     this.sectors = n;
-    this.lengths.forEach((t, i) => t.setTint(hex(SECTOR_MAP.sectorChoices[i] === n ? PAL.glow : PAL.hudDim)));
+    this.tintChoices();
     this.describeSettings();
   }
 
-  /** The line under the settings (`setupSummary`). */
-  private describeSettings(): void {
-    updateText(this.settingsBrief, setupSummary(this.hull, this.difficulty, this.sectors));
+  /**
+   * The line under the settings: what's chosen (`setupSummary`; with No extraction, `endlessSummary`),
+   * or, with the cursor on a locked choice, what opens it; in red when a start on it has just been refused.
+   */
+  private describeSettings(refused = false): void {
+    const setting = this.focus - SETUP_ENTRIES;
+    const endless = this.endless();
+    const directive = this.choosing === null || endless ? null : DIRECTIVE_IDS[this.choosing]!;
+    const entry: Unlock | null = endless ? { noExtraction: true } : directive ? { directive } : null;
+    const choice: Unlock | null = setting === 0 ? { hull: this.hull } : setting === 1 ? { difficulty: this.difficulty } : setting === 2 ? { sectors: this.sectors } : entry;
+    const lock = choice && this.lockOf(choice);
+    updateText(this.settingsBrief, lock?.line ?? (endless ? endlessSummary(this.hull) : setupSummary(this.hull, this.difficulty, this.sectors)));
+    this.settingsBrief.setTint(hex(lock ? (refused ? PAL.bad : PAL.amber) : PAL.hudDim));
+  }
+
+  /** A start on a locked choice: the cursor goes to it (the first, in `startRefusal`'s order), its line turns red, and the screen shakes. */
+  private refuse(): void {
+    const chosen = this.choosing ?? 0;
+    const rows = SETUP_ENTRIES;
+    const entry: Unlock = this.endless() ? { noExtraction: true } : { directive: DIRECTIVE_IDS[chosen]! };
+    this.setFocus(
+      this.lockOf({ hull: this.hull }) ? rows : this.lockOf(entry) ? chosen : this.lockOf({ difficulty: this.difficulty }) ? rows + 1 : rows + 2,
+    );
+    this.describeSettings(true);
+    this.cameras.main.shake(150, 0.006);
   }
 
   private refresh(): void {
-    const picking = this.choosing !== null;
+    const asking = this.abandoning !== null;
+    // The question over the saved run is asked on the title, the setup put by (kept as it was).
+    const picking = this.choosing !== null && !asking;
     for (const o of this.titleText) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(!picking);
     for (const p of this.picker) p.setVisible(picking);
     this.pickerBack.setVisible(picking);
+    this.lockMarks.setVisible(picking);
+    this.lockPlates.setVisible(picking);
     this.prompt.setVisible(!picking);
     const s = this.saved;
     let lines: string[];
     const enter = keyLabel('Enter', 'A');
     const n = keyLabel('N', 'Y');
     const esc = keyLabel('Esc', 'B');
-    updateText(this.pickerHint, `${enter} - roll out    Up/Down - select    Left/Right - change    ${esc} - back`);
+    updateText(this.pickerHint, setupHint(this.focus, this.endless()));
     if (!s) lines = [`${enter} - new run`];
-    else if (this.confirmNew) lines = ['Abandon the saved run?', '', `${n} - yes, start over`, `${esc} - keep it`];
-    else {
+    else if (asking) {
+      // Two answers, the one under the cursor between marks (centered lines: the marks frame it); the safe one first, and under it when asked.
+      const answers = ['Keep it', 'Abandon it and roll out'];
+      lines = ['Abandon the saved run?', ...answers.map((a, i) => (this.abandoning === i ? `> ${a} <` : a)), `Up/Down - choose    ${enter} - answer    ${esc} - keep it`];
+    } else {
       lines = [`${enter} - continue ${s.callsign} (${runWhere(s)}, ${DIFFICULTIES[s.difficulty].name}, ${s.salvage} salvage)`, `${n} - new run`];
     }
     updateText(this.prompt, lines.join('\n'));
+    // The service record's entry, under the prompt's last line; amber, and saying so, while it has news.
+    const news = hasNews(pageRecord());
+    updateText(this.recordEntry, `${keyLabel('R', 'X')} - Service record${news ? ': new entries' : ''}`);
+    this.recordEntry.setTint(hex(news ? PAL.amber : PAL.hudText)).setY(below(this.prompt, 4)).setVisible(!picking && !asking);
+  }
+
+  /** Opens the service record over the title, which sleeps (and the attract mode with it) and wakes as it was. */
+  private openRecord(): void {
+    this.scene.sleep('demo');
+    this.scene.launch('record');
+    this.scene.sleep();
   }
 
   private continueRun(): void {
@@ -332,9 +532,41 @@ export class TitleScene extends Phaser.Scene {
     enterNode(this, ctx);
   }
 
+  /**
+   * Enter in the setup: refused on a locked choice; No extraction rolls straight out into its
+   * endless run (never saved: a saved run is left alone); a Directive run asks first over a saved
+   * run (`abandoning`), and otherwise rolls out.
+   */
   private startRun(): void {
+    const directive = this.endless() ? null : DIRECTIVE_IDS[this.choosing ?? 0]!;
+    if (startRefusal(pageRecord(), { hull: this.hull, directive, difficulty: this.difficulty, sectors: this.sectors }, botDriving() !== null, heldReleased())) {
+      this.refuse();
+      return;
+    }
+    if (!directive) {
+      startEndless(this, this.hull, randomSeed());
+      return;
+    }
+    if (this.saved) {
+      this.abandoning = 0;
+      this.refresh();
+      return;
+    }
+    this.rollOut(directive);
+  }
+
+  /** The question's answer under the cursor: abandon the saved run and roll out, or keep it and go back to the setup. */
+  private answer(): void {
+    if (this.abandoning === 1) this.rollOut(DIRECTIVE_IDS[this.choosing ?? 0]!);
+    else {
+      this.abandoning = null;
+      this.refresh();
+    }
+  }
+
+  /** A new Directive run from the setup, saved straight away. */
+  private rollOut(directive: DirectiveId): void {
     const seed = randomSeed();
-    const directive = DIRECTIVE_IDS[this.choosing ?? 0]!;
     const ctx: RunContext = { run: newRun(seed, this.hull, [], {}, [], undefined, directive, this.difficulty, this.sectors), persist: true };
     // Saved straight away, so the run exists from its first battle (and a stale save is replaced).
     checkpoint(ctx);

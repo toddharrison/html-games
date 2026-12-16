@@ -23,7 +23,7 @@ import {
   type BehemothState,
 } from './behemoth';
 import { destroyEnemy } from './enemies';
-import type { Enemy } from './entities';
+import { aloft, onHull, type Enemy } from './entities';
 import type { SimEvent } from './events';
 import { boxBounds, circleIntersectsBox, clamp, rectIntersectsBox, type Box, type Rect } from './math';
 import { feet, footCrushes, legged, legGround, stepsOver } from './strider';
@@ -175,8 +175,9 @@ function crushUnder(w: World, box: Box, dt: number, by: Rammer): void {
   }
 
   for (const e of w.enemies) {
-    // An armored train's vehicles are `meetTrain`'s.
-    if (!e.alive || e.train || !circleIntersectsBox(box, e.x, e.y, e.def.radius * RAM.crushRadius)) continue;
+    // An armored train's vehicles are `meetTrain`'s. A sapper team on the hull is out of the treads'
+    // reach (SPEC §7.5), and so is a unit in the air (SPEC §7.7).
+    if (!e.alive || e.train || onHull(e) || aloft(e) || !circleIntersectsBox(box, e.x, e.y, e.def.radius * RAM.crushRadius)) continue;
     if (feet && e.def.obstacle !== 'heavy' && !e.def.ramDamage) {
       if (footCrushes(e.def.obstacle) && feet.some((f) => circleIntersectsBox(f, e.x, e.y, e.def.radius * RAM.crushRadius))) destroyEnemy(w, e, 'crushed');
       continue;

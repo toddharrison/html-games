@@ -210,8 +210,8 @@ try {
   /**
    * A turn's new run, its hull chosen on the title's run setup as a player does. The page is opened
    * afresh with no run saved (but on the first turn, which has it so already), so Enter opens the
-   * setup; a run cut short is dropped this way. Up from the first Directive wraps round to the last
-   * row (Sectors), then Difficulty, then Hull; right steps along the Hull row; Enter rolls out.
+   * setup; a run cut short is dropped this way. Right from the first Directive goes to the Hull row,
+   * and right again steps along it; Enter rolls out.
    */
   const startRun = async (id, fresh) => {
     for (let attempt = 1; attempt <= 3; attempt++) {
@@ -221,8 +221,7 @@ try {
       }
       await enter();
       await sleep(500);
-      for (let i = 0; i < 3; i++) await press('ArrowUp');
-      for (let i = 0; i < ids.indexOf(id); i++) await press('ArrowRight');
+      for (let i = 0; i <= ids.indexOf(id); i++) await press('ArrowRight');
       await sleep(300);
       await shot('setup');
       await enter();

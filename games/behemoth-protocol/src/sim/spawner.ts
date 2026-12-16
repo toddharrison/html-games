@@ -12,21 +12,43 @@ import type { World } from './world';
  * field edge.
  */
 
-/** A unit drawn from `mix` that costs no more than `room` threat, or null if none fits. */
-export function drawUnit(rng: Rng, mix: Partial<Record<EnemyId, number>>, room: number): EnemyId | null {
-  const ids = (Object.keys(mix) as EnemyId[]).filter((id) => (mix[id] ?? 0) > 0 && ENEMIES[id].threat <= room);
-  return rng.weighted(ids, (i) => mix[i] ?? 0) ?? null;
+/**
+ * A unit drawn from `mix` that costs no more than `room` threat, or null if none fits. A rare unit
+ * (`EnemyDef.rare`, SPEC §7.7) is rolled for first on `rare`, a stream of its own, at the odds its
+ * weight gives it among all that fit; only if none is bought are the rest drawn from `rng`, which
+ * then gives what it would have given with the rare units left out of the mix. (With no stream of
+ * its own given, it rolls on `rng`.) A unit its battle places (`spawn: 'objective'`) is never drawn,
+ * whatever its weight (the mobile radar's is a post's chance of buying one, SPEC §7.8).
+ */
+export function drawUnit(rng: Rng, mix: Partial<Record<EnemyId, number>>, room: number, rare: Rng = rng): EnemyId | null {
+  const ids = drawable(mix).filter((id) => ENEMIES[id].threat <= room);
+  const weight = (id: EnemyId) => mix[id] ?? 0;
+  const odd = ids.filter((id) => ENEMIES[id].rare);
+  if (odd.length > 0) {
+    const sum = (list: EnemyId[]) => list.reduce((t, id) => t + weight(id), 0);
+    if (rare.chance(sum(odd) / sum(ids))) return rare.weighted(odd, weight) ?? null;
+  }
+  return rng.weighted(ids.filter((id) => !ENEMIES[id].rare), weight) ?? null;
 }
 
-/** The cheapest unit in a mix (its threat), or Infinity for an empty mix. */
+/** The cheapest unit a mix draws (its threat), or Infinity for none. */
 export function cheapest(mix: Partial<Record<EnemyId, number>>): number {
-  const costs = (Object.keys(mix) as EnemyId[]).filter((id) => (mix[id] ?? 0) > 0).map((id) => ENEMIES[id].threat);
+  const costs = drawable(mix).map((id) => ENEMIES[id].threat);
   return costs.length > 0 ? Math.min(...costs) : Infinity;
 }
 
-/** Live enemies' total threat. A train and the troops riding it are the battle's set piece: they cost the alert clock nothing. */
+/** The units a mix can draw: weighted above 0, and not placed by the battle. */
+function drawable(mix: Partial<Record<EnemyId, number>>): EnemyId[] {
+  return (Object.keys(mix) as EnemyId[]).filter((id) => (mix[id] ?? 0) > 0 && ENEMIES[id].spawn !== 'objective');
+}
+
+/**
+ * Live enemies' total threat. A train and the troops riding it are the battle's set piece: they cost
+ * the alert clock nothing. Nor does a sapper team whose charge is gone (SPEC §7.5): it is no threat.
+ * A jump trooper is half its pair's price (SPEC §7.7), so a lone survivor counts half.
+ */
 export function liveThreat(w: World): number {
-  return w.enemies.reduce((sum, e) => sum + (e.alive && !e.train ? e.def.threat : 0), 0);
+  return w.enemies.reduce((sum, e) => sum + (e.alive && !e.train && e.ai.sap?.phase !== 'spent' ? (e.def.jump ? e.def.threat / 2 : e.def.threat) : 0), 0);
 }
 
 /**

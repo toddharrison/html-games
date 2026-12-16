@@ -1,7 +1,7 @@
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import { MODES, type BattleModeId } from '../content/modes';
 import { isWet } from '../content/terrain';
-import { DIRECTIVE, OBJECTIVE, PURSUIT, SPAWNER, TERRAIN_GEN } from '../content/tuning';
+import { DIRECTIVE, GUARD, OBJECTIVE, PURSUIT, SPAWNER, TERRAIN_GEN } from '../content/tuning';
 import type { BehemothState } from './behemoth';
 import { spawnEnemy } from './enemies';
 import type { Enemy } from './entities';
@@ -9,6 +9,7 @@ import { frameRight } from './frame';
 import { Rng, hashSeed } from './rng';
 import type { Strength } from './sectorMap';
 import { cutAlert } from './encounter';
+import { gunOnHull } from './ai/guard';
 import { drawUnit, edgeSpot } from './spawner';
 import { chunkRiver, riverCenter, type FortressSpec, type Terrain, type TerrainRecipe } from './terrain';
 import type { World } from './world';
@@ -59,6 +60,8 @@ export interface ObjectiveSpec {
   monolith?: MonolithSetup;
   /** Its targets pay no salvage: the run's last battle, with nowhere left to spend it (SPEC §3). */
   unpaid?: boolean;
+  /** Practice: every field battery and Breach wall has a gun truck on guard ('on'), or none does ('off'); default the odds (`GUARD`, SPEC §7.6). */
+  guard?: 'on' | 'off';
 }
 
 /** A command post's fate: placed with the guns, then destroyed or left behind. */
@@ -71,10 +74,11 @@ export interface ObjectiveState {
   destroyed: number;
   lost: number;
   /**
-   * Breach: the guns waiting to be placed when the frame reaches the wall (x), and how many field
-   * batteries dig in behind it; null once placed.
+   * Breach: the guns waiting to be placed when the frame reaches the wall (x), how many field
+   * batteries dig in behind it, and the odds a gun truck stands guard behind it (`GUARD.wall`,
+   * rolled when it's placed); null once placed.
    */
-  fortress: { x: number; guns: { id: EnemyId; x: number; y: number }[]; batteries: number } | null;
+  fortress: { x: number; guns: { id: EnemyId; x: number; y: number }[]; batteries: number; guard: number } | null;
   /** Chase: the convoy's pace (world units/s). 0 outside a chase. */
   convoySpeed: number;
   /** Chase: seconds the convoy stays alarmed (> 0: the Behemoth is near, or was just now), and whether it has been yet. */
@@ -93,6 +97,8 @@ export interface ObjectiveState {
   command: { x: number; y: number; state: CommandState } | null;
   /** The targets pay no salvage (`ObjectiveSpec.unpaid`). */
   unpaid: boolean;
+  /** Practice: the gun trucks on guard forced on or off (`ObjectiveSpec.guard`). */
+  guard?: 'on' | 'off';
 }
 
 /**
@@ -151,7 +157,7 @@ export function planFortress(
 
 export function createObjective(spec: ObjectiveSpec | null, terrain: Terrain, b: BehemothState): ObjectiveState {
   const mode = spec?.mode ?? 'assault';
-  const o: ObjectiveState = { mode, total: 0, destroyed: 0, lost: 0, fortress: null, convoySpeed: 0, alarm: 0, alarmed: false, reinforce: null, command: null, unpaid: spec?.unpaid ?? false };
+  const o: ObjectiveState = { mode, total: 0, destroyed: 0, lost: 0, fortress: null, convoySpeed: 0, alarm: 0, alarmed: false, reinforce: null, command: null, unpaid: spec?.unpaid ?? false, ...(spec?.guard ? { guard: spec.guard } : {}) };
   const def = MODES[mode];
   if (def.fortress) {
     const plan = terrain.fortress();
@@ -166,7 +172,8 @@ export function createObjective(spec: ObjectiveSpec | null, terrain: Terrain, b:
         const id = ends && (i === 0 || i === last) ? f.howitzer.unit : f.units[(ends ? i - 1 : i) % f.units.length]!;
         return { id, x, y: ((a + z) / 2) * ts };
       });
-      o.fortress = { x, guns, batteries: spec ? def.fortress.batteries[spec.strength] : 0 };
+      const guard = spec?.guard ? (spec.guard === 'on' ? 1 : 0) : spec?.strength === 'objective' ? GUARD.wall.objective : GUARD.wall.chance;
+      o.fortress = { x, guns, batteries: spec ? def.fortress.batteries[spec.strength] : 0, guard };
       o.total = guns.length;
       const k = plan.keep;
       if (k) o.command = { x: (k.col + DIRECTIVE.keep.cols / 2) * ts, y: ((k.rows[0] + k.rows[1]) / 2) * ts, state: 'waiting' };
@@ -242,6 +249,25 @@ function guard(w: World, hauler: Enemy): void {
     e.heading = 0;
     e.vx = w.objective.convoySpeed;
   }
+}
+
+/**
+ * A gun truck on guard (SPEC §7.6) at a field battery or a Breach wall's gun (`post`): set down just
+ * beyond it from the hull, standing still with its gun on the hull, the guard role given
+ * (`GUARD.role`, sim/ai/guard.ts). Null with no open, dry ground there.
+ */
+export function postGuard(w: World, post: { x: number; y: number }): Enemy | null {
+  const b = w.behemoth;
+  const d = Math.hypot(post.x - b.x, post.y - b.y) || 1;
+  const behind = GUARD.role.behind;
+  const at = laneSpot(w, GUARD.unit, post.x + ((post.x - b.x) / d) * behind, post.y + ((post.y - b.y) / d) * behind);
+  if (!at) return null;
+  const e = spawnEnemy(w, GUARD.unit, at.x, at.y);
+  e.role = GUARD.role;
+  e.ai.anchor = { x: post.x, y: post.y };
+  e.vx = 0;
+  e.heading = gunOnHull(e, w);
+  return e;
 }
 
 /** A Chase escort: the screen role, on its side of the lane, screening a while before its first raid. */
@@ -401,6 +427,12 @@ export function stepObjective(w: World, dt: number): void {
       const e = spawnEnemy(w, 'artillery', at.x, at.y);
       e.heading = e.turret = Math.PI;
     }
+    // A gun truck on guard behind the gun nearest the wall's middle (SPEC §7.6), rolled on the battle
+    // seed's own stream and paid off the alert clock's waves; last, so the rest stands as it would without it.
+    const ys = o.fortress.guns.map((g) => g.y);
+    const mid = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const middle = o.fortress.guns.reduce<{ x: number; y: number } | null>((m, g) => (!m || Math.abs(g.y - mid) < Math.abs(m.y - mid) ? g : m), null);
+    if (middle && new Rng(hashSeed(w.seed, 0x6a2e)).chance(o.fortress.guard) && postGuard(w, middle)) w.encounter.alert.queue -= ENEMIES[GUARD.unit].threat;
     o.fortress = null;
   }
   // A Pursuit's post stands alone on the lane: placed when the frame reaches it, as a fortress's is.

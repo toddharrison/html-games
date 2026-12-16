@@ -149,7 +149,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
     },
     river: { shallows: 'ice', channel: 'thinIce' },
     // Open snowfields: fewer places for troops to hide, more armor.
-    forces: { infantry: 0.7, heavyTank: 1.2 },
+    forces: { infantry: 0.7, sappers: 0.7, heavyTank: 1.2 },
   },
   industrial: {
     // Explosive terrain used as a weapon by either side: tank farms that chain, factory halls,
@@ -183,7 +183,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
     },
     river: { shallows: 'shallows', channel: 'water' },
     // Troops garrison the halls.
-    forces: { infantry: 1.3 },
+    forces: { infantry: 1.3, sappers: 1.3 },
   },
   desert: {
     // Long sightlines (missile launchers' ground; artillery's, once it exists): little cover but
@@ -218,7 +218,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
     },
     river: { shallows: 'wadi', channel: 'wadi' },
     // Fast, open ground: skirmishers range wide; few troops.
-    forces: { lightTank: 1.3, infantry: 0.6 },
+    forces: { lightTank: 1.3, infantry: 0.6, sappers: 0.6 },
   },
   wasteland: {
     // An old battlefield, fought over until nothing stood: craters everywhere, towns and works in

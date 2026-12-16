@@ -163,6 +163,7 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   lightTankGun: { sound: 'cannon', size: 0.3 },
   heavyTankGun: { sound: 'cannon', size: 0.55 },
   infantryRockets: { sound: 'rocket', size: 0.4 },
+  jumpRocket: { sound: 'rocket', size: 0.4 },
   launcherMissiles: { sound: 'missile', size: 0.5 },
   guidedMissile: { sound: 'missile', size: 0.7 },
   emplacementGun: { sound: 'cannon', size: 0.75 },
@@ -338,6 +339,12 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
       return [{ sound: 'horn', size: 0.6 }];
     case 'extracted':
       return [{ sound: 'radio', size: 1 }];
+    // An endless run's supply line crossed (SPEC §3.2): the call on the radio, and the racks taking on ammo.
+    case 'supplyLine':
+      return [
+        { sound: 'radio', size: 1 },
+        { sound: 'clank', size: 0.6 },
+      ];
     // A mini-boss in view: the call over the radio.
     // A trapdoor lid lifting: a dull thump in the sand.
     case 'lidOpen':
@@ -350,6 +357,35 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
       return [{ sound: 'alarm', size: 0.5, x: ev.x, y: ev.y }];
     case 'sighted':
       return [{ sound: 'radio', size: 1 }];
+    // Sappers (SPEC §7.5): grapples on the hull's side; boots on the deck and the call on the radio;
+    // the alarm in the cab once a charge is set; its blast on the hull where it sat (a part lost to it
+    // is `componentDestroyed`'s, as any loss is); and the call when one is laid ahead.
+    case 'sapperClimb':
+      return [{ sound: 'clank', size: 0.4, x: ev.x, y: ev.y }];
+    case 'boarded':
+      return [
+        { sound: 'radio', size: 1 },
+        { sound: 'clank', size: 0.6 },
+      ];
+    case 'chargeSet':
+      return [{ sound: 'alarm', size: 0.6 }];
+    case 'chargeBlast':
+      return [
+        { sound: 'explosion', size: 0.8, x: ev.x, y: ev.y },
+        { sound: 'hullHit', size: 1.2, x: ev.x, y: ev.y },
+      ];
+    case 'chargeLaid':
+      return [{ sound: 'radio', size: 1 }];
+    // Jump troops (SPEC §7.7): the jets' burst going up (a small motor's light and roar, as long as
+    // the leap's first part), and the armor coming down on the ground (a dull metal thump).
+    case 'jumpTakeOff':
+      return [{ sound: 'missile', size: 0.2, x: ev.x, y: ev.y }];
+    case 'jumpLand':
+      return [{ sound: 'clank', size: 0.5, x: ev.x, y: ev.y }];
+    // A mobile radar (SPEC §7.8): the battle's first track is called on the radio, in the cab; a
+    // radar taking one later is seen by its trace, not heard.
+    case 'radarTrack':
+      return ev.first ? [{ sound: 'radio', size: 1 }] : [];
     // An armored train (SPEC §7.3): the radio calls it out, and it whistles as it pulls out of its
     // station. Stopped for good, its brakes squeal it to a stand (not off the rails: that's the pile).
     case 'trainStart':

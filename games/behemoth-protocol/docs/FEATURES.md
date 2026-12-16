@@ -51,6 +51,12 @@ Light tank (skirmisher) · Fairness pass · Enemy roster to 4 and the spawner ·
 ## [7. Enemies and AI: enemy smarts, encounters and the alert clock, fixed defenses, the field battery, the siege tank](features/07-encounters.md)
 Enemy smarts · Encounters and the alert clock · Fortress guns, convoy, and hovercraft · Field battery (placed artillery) · Howitzer pit (a Breach wall's lobbing gun) · Siege tank (two turrets, survives a ram)
 
+## [7. Enemies and AI: sappers, gun trucks on guard](features/07-sappers-and-guards.md)
+Sappers · Gun trucks on guard
+
+## [7. Enemies and AI: jump troops, the mobile radar](features/07-jump-troops-and-radar.md)
+Jump troops · Mobile radar
+
 ## [7. Enemies and AI: the biome units](features/07-biome-units.md)
 Spider walker (the wasteland's biome unit) · Trapdoor team (the desert's biome unit) · Ski troops (arctic's biome unit) · Bomb truck (industrial's biome unit) · Hedge gun (temperate's biome unit)
 
@@ -61,10 +67,16 @@ Discoveries (first-sighting popups) · Heavy weapons team (lock-on, guided missi
 Immobilized last stand · Last stand from all sides · Last stand pace: waves sooner and bigger
 
 ## [9. Run loop and saves: the run loop, battle modes, Directives, the last battle's rewards, the run summary, the run save, scores](features/09-run.md)
-Run loop · Battle modes: Breach and Chase · Directives and sector objectives · The last battle pays nothing · Run summary · Run save · Score list
+Run loop · Battle modes: Breach and Chase · Directives and sector objectives · The last battle pays nothing · A missed objective pays less · Run summary · Run save · Score list
 
 ## [9. Run loop and saves: difficulty, run length and setup, the title attract mode](features/09-difficulty-and-setup.md)
 Difficulty · Run length and the run setup · The hull choice · Title attract mode
+
+## [9. Run loop and saves: the service record](features/09-service-record.md)
+The service record
+
+## [9. Run loop and saves: No extraction, the endless run](features/09-no-extraction.md)
+No extraction
 
 ## [9. Run loop and saves: the armored train, its cars, the railway gun, the rework](features/09-train.md)
 Armored train (the Intercept mode) · Armored train: armed cars and building a train · Armored train: the railway gun · Armored train rework: longer, faster, wrecks and pileups, more guns

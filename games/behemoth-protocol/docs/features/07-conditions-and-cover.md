@@ -8,6 +8,7 @@ User request (Dec 6, 2026): "every discovery of every unit should have a popup j
 - **Sim**: `sight()` (sim/enemies.ts) makes a `per: 'first'` callout only when the kind isn't in `World.discovered`, and adds it. `WorldOptions.discovered` seeds it; missing means discoveries are off (`World.discovered` null): the tests, the attract mode, and `?discoveries=all`.
 - **Save**: `save/discoveries.ts` (`behemoth-protocol/discovered`, version 1, `{ units }`): `loadDiscoveries`, `saveDiscoveries` (merges), `parseDiscoveries` (a broken file is none, unknown kinds dropped). The battle scene loads it into the world (`discoveredFor`) and saves each discovery the moment its event arrives, in practice runs too.
 - **Banner queue**: `TopDownBattleScene.callQueue`: every `sighted` callout waits its turn and takes the objective banner once the one showing has had `BANNER_TIME` (3 s), so units met together are each called; objective calls still take the banner at once.
+- **The service record** (Dec 15; §9 "The service record"): every kind in this save is identified in the record on every load (the record never rewrites this save). "Once ever" now means until the player erases the record: *Erase record* deletes this save with it, so every banner comes again.
 - Practice: `?discoveries=fresh` (§1).
 - Tests: `tests/sim/discoveries.test.ts` (every non-train unit has a two-line callout, once per kind, none when met or off, the save merges and survives a broken file).
 - **Gotcha:** many units in view at a battle's start queue several banners in a row; the radio call plays for each at once, not with its banner.
@@ -20,6 +21,7 @@ User request: a heavy weapon infantry unit with a longer range, that looks diffe
 - **Mixes**: combined 1, entrenched 2, long guns 1.5; approach `forces` plain 0.6, forest 1.4, urban 1.4, pass 1.3.
 - **Render**: `hwt_1`/`hwt_2` (`makeWeaponsTeam`, placeholder.ts: a pale two-tone tube with a lit lens, a sight box, tripod legs, the soldiers); `EnemyArt.squad {prefix, soldiers}` generalizes the squad frames (`unitViews.ts`). `LockViews` (render/lockView.ts, depth 6.3, over the night veil): a red designator line from the muzzle to the hull flickering faster as the lock firms, a pulsing ring on the team, and corner brackets closing from 26 to 12 units on the hull, blinking in the last quarter. **Audio**: `lockOn` (a rising triangle trill, cues.ts/synth.ts) at the team; the launch uses the missile report and the usual missile warning.
 - Tests: `tests/sim/weaponsTeam.test.ts` (range, telegraph, doctrines; the lock event and the launch after it; revealed in a wood while locking; a hit breaks it; a wall breaks it and stops a new one).
+- **Served by a mobile radar** (Dec 15 · `uncommitted` · `playtest: pending`; §7 "Mobile radar"): within 220 of a radar holding a track, its guided missile turns 1.25× as hard; the lock, its beam, ring, brackets, and tone are as long and as they were. A radar's trace is phosphor green dots running to the hull, never a solid beam.
 - **Limits:** no bot data yet on how often it lands a missile or how it shifts the doctrines' difficulty.
 
 ## Missile launchers mark the hull
@@ -28,6 +30,7 @@ A gap since the missile units went in: a launcher laying a homing missile gave a
 - `missileLock(e)` (sim/enemies.ts): how far along (0–1) the furthest of a unit's mounts is in its windup on a homing missile, or null when none is. It leaves out a `lockOn` unit's main gun and `sight` missiles (the team's red lock is its own).
 - `LockViews` (render/lockView.ts) draws, for each such unit, an amber (`PAL.warn`) ring pulsing on the launcher and amber corner brackets closing on the hull, blinking in the last quarter; no designator line (a homing missile isn't held on a beam). The team's red line, ring, and brackets are unchanged; both kinds of bracket come from `brackets()`.
 - Tests: `tests/sim/roster.test.ts` (the progress rises through a launcher's windup and is null for a gun).
+- **Served by a mobile radar** (Dec 15 · `uncommitted` · `playtest: pending`; §7 "Mobile radar"): within 220 of a radar holding a track, a launcher's missiles leave with half the spread and turn 1.35× as hard; its windup, ring, brackets, and tone are as long and as they were. The radar's trace (green dots, no brackets) stops short of the hull, so the two marks never overlap there.
 - **Limits:** several launchers locking at once draw their brackets over each other on the hull; the lock tone is unchanged.
 
 ## Concealment

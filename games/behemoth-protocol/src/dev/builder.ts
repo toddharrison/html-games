@@ -94,7 +94,7 @@ interface Ctx {
 
 type Widget = (c: Ctx) => HTMLElement;
 
-const START_KEYS = ['objective', 'map', 'depot', 'event', 'summary'] as const;
+const START_KEYS = ['objective', 'map', 'depot', 'event', 'summary', 'endless'] as const;
 
 const WIDGETS: Record<WidgetId, Widget> = {
   start: startWidget,
@@ -326,9 +326,13 @@ function startWidget(c: Ctx): HTMLElement {
   const event = select([['', 'drawn from the seed'], ...Object.keys(MAP_EVENTS).map((id): [string, string] => [id, id])], c.p.get('event') ?? '');
   event.disabled = current !== 'event';
   event.addEventListener('change', () => c.setExactly('event', event.value));
-  const summary = select(['won', 'failed', 'destroyed'], c.p.get('summary') ?? 'won');
+  const summary = select(['won', 'failed', 'destroyed', 'endless'], c.p.get('summary') ?? 'won');
   summary.disabled = current !== 'summary';
   summary.addEventListener('change', () => c.set('summary', summary.value));
+  // No extraction from a later supply line: blank is the start (`?endless` alone).
+  const line = h('input', { type: 'number', class: 'n', min: 0, step: 1, value: c.p.get('endless') ?? '', placeholder: 'start' });
+  line.disabled = current !== 'endless';
+  line.addEventListener('input', () => c.setExactly('endless', line.value.trim()));
   return h(
     'div',
     {},
@@ -338,6 +342,7 @@ function startWidget(c: Ctx): HTMLElement {
     radio('depot', 'Depot, after battles won', '1', numberFor('depot', '1')),
     radio('event', 'Event', '', event),
     radio('summary', 'Run summary', 'won', summary),
+    radio('endless', 'No extraction, from supply line', '', line),
     h('div', { class: 'hint' }, 'Without any practice param, Launch opens the title (a real run, saved).'),
   );
 }

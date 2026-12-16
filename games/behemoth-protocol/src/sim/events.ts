@@ -1,4 +1,5 @@
 import type { ArmorArc } from '../content/chassis';
+import type { DoctrineId } from '../content/doctrines';
 import type { EnemyId, Facing } from '../content/enemies';
 import type { ObstacleClass } from '../content/obstacles';
 import type { MaterialId, TileState } from '../content/terrain';
@@ -25,8 +26,11 @@ export type SalvageSource = 'unit' | 'tile' | 'objective';
  */
 export type SimEvent =
   | { type: 'fire'; owner: Owner; weapon: WeaponId; x: number; y: number; angle: number; slot?: string }
-  /** A point-defense mount (`weapon`) fired at a round in flight from (x0, y0). */
-  | { type: 'intercept'; weapon: WeaponId; x0: number; y0: number; x: number; y: number; hit: boolean }
+  /**
+   * A point-defense mount (`weapon`) fired from (x0, y0) at a round in flight at (x, y); or, with
+   * `unit`, the hull's point defense at a unit in the air there (SPEC §7.7: a jump trooper's `Enemy.id`).
+   */
+  | { type: 'intercept'; weapon: WeaponId; x0: number; y0: number; x: number; y: number; hit: boolean; unit?: number }
   /**
    * A unit's ECM (at x0, y0) broke a player missile's lock (at x, y); `own`: the Behemoth's ECM
    * suite (its radome at x0, y0) broke an enemy missile's.
@@ -106,7 +110,7 @@ export type SimEvent =
   | { type: 'trainTunnel'; x: number; y: number; raid: boolean }
   /** Fire reached an oil spill (`sim/spills.ts`): the whole slick is alight. */
   | { type: 'oilIgnite'; x: number; y: number; radius: number }
-  /** A shield car's plate stopped one of the Behemoth's shots (`EnemyDef.shield`). */
+  /** A shield car's plate stopped one of the Behemoth's shots (`EnemyDef.shield`), or a sapper team's shield took most of one (`shieldShare`). */
   | { type: 'shieldBlock'; x: number; y: number }
   /**
    * A train's piece under way ran into the Behemoth on the track ahead of it (SPEC §T10).
@@ -176,6 +180,30 @@ export type SimEvent =
   | { type: 'convoyAlarm'; x: number; y: number }
   /** A bomb truck started its run at the Behemoth (SPEC §7.4). */
   | { type: 'charge'; id: number; x: number; y: number }
+  /** A sapper team (SPEC §7.5) reached the hull's side and started to climb it. */
+  | { type: 'sapperClimb'; id: number; x: number; y: number }
+  /** A climbing team fell away, alive, with its charge: the hull passed the boarding speed. Where it landed. */
+  | { type: 'sapperFell'; id: number; x: number; y: number }
+  /** A team got aboard, at (x, y), and is crossing the deck to `component`. */
+  | { type: 'boarded'; id: number; component: string; x: number; y: number }
+  /** A team set its charge against `component`, at (x, y) on the hull; it goes off in `fuse` s. */
+  | { type: 'chargeSet'; id: number; component: string; x: number; y: number; fuse: number }
+  /** A team that set its charge jumped clear of the hull: where it landed. */
+  | { type: 'sapperClear'; id: number; x: number; y: number }
+  /** A set charge went off against `component`, at (x, y) on the hull; `destroyed`: it finished the component. */
+  | { type: 'chargeBlast'; component: string; x: number; y: number; destroyed: boolean }
+  /** A team laid its charge (`GroundCharge.id`) on the hull's line, at (x, y). */
+  | { type: 'chargeLaid'; id: number; charge: number; x: number; y: number }
+  /** A charge on the ground went off (its blast's `explosion` follows): fired by its team's hand under the hull, or shot. */
+  | { type: 'chargeFired'; charge: number; x: number; y: number; radius: number; by: 'hand' | 'shot' }
+  /** A charge on the ground went dead: its team is gone, and nothing will set it off. */
+  | { type: 'chargeDead'; charge: number; x: number; y: number }
+  /** A jump trooper (SPEC §7.7) took off from (x, y) on a leap that comes down at (toX, toY) in `time` s. */
+  | { type: 'jumpTakeOff'; id: number; x: number; y: number; toX: number; toY: number; time: number }
+  /** A jump trooper came down at (x, y). */
+  | { type: 'jumpLand'; id: number; x: number; y: number }
+  /** A mobile radar (SPEC §7.8) gained a track on the hull: the dish at (x, y). `first`: the battle's first track by any radar (the radio call). */
+  | { type: 'radarTrack'; id: number; x: number; y: number; first?: true }
   /** A mini-boss came into view for the first time (`EnemyDef.callout`). */
   | { type: 'sighted'; enemy: EnemyId; x: number; y: number }
   /** A battery's volley went up: its target zone is marked, the first round lands in `flight` s (SPEC §7). */
@@ -188,5 +216,12 @@ export type SimEvent =
   /** Lightning struck: down onto the first point, then leaping through the rest; `hit`: it struck a unit (not just the ground). */
   | { type: 'lightning'; points: { x: number; y: number }[]; hit: boolean }
   | { type: 'extracted' }
+  /**
+   * An endless run's hull crossed a supply line (SPEC §3.2, `sim/endless.ts`), at world x `x`. `line`
+   * counts from the run's start (the first, at 500 m, is 1). What it gave: `rearmed` weapons and
+   * bunkers took on ammo, `repaired` parts got integrity back (0: there was nothing to give). From
+   * here the defenders are bought with `threat`, by `doctrine`.
+   */
+  | { type: 'supplyLine'; line: number; x: number; rearmed: number; repaired: number; threat: number; doctrine: DoctrineId }
   | { type: 'reactorCritical'; fuse: number }
   | { type: 'detonation'; x: number; y: number; radius: number; kills: number };

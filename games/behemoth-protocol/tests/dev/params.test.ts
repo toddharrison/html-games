@@ -3,6 +3,7 @@ import { ADDONS } from '../../src/content/addons';
 import { APPROACHES } from '../../src/content/approaches';
 import { BIOME_IDS } from '../../src/content/biomes';
 import { CHASSIS } from '../../src/content/chassis';
+import { COMMENDATION_IDS } from '../../src/content/commendations';
 import { CONDITIONS } from '../../src/content/conditions';
 import { DIFFICULTY_IDS } from '../../src/content/difficulties';
 import { DIRECTIVES } from '../../src/content/directives';
@@ -16,7 +17,7 @@ import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { JUGGERNAUT, PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
 import { BOT_STYLE_IDS, BOT_STYLES } from '../../src/content/botStyles';
-import { attractFromUrl, botFromUrl, modeFromUrl, monolithFromUrl, musicFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl } from '../../src/config';
+import { attractFromUrl, botFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl } from '../../src/config';
 import { PARAM_DEFS, PRACTICE_KEYS, paramDef } from '../../src/params';
 import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, wearPartsFor, writeLoadout } from '../../src/dev/scenario';
 import { applyWear, practiceBehemoth, practiceRun } from '../../src/sim/practice';
@@ -43,7 +44,7 @@ describe('the URL params (params.ts)', () => {
     const before = ['seed', 'immobilize', 'addons', 'trailer', 'weapons', 'shells', 'cookoff', 'grades', 'mods', 'depot', 'biome', 'approach', 'map', 'mode', 'directive', 'difficulty', 'sectors', 'objective', 'summary', 'condition', 'event', 'doctrine', 'mix'];
     for (const k of before) expect(PRACTICE_KEYS).toContain(k);
     // Cosmetic and dev-only params never start a practice run by themselves.
-    for (const k of ['look', 'exit', 'music', 'heat', 'god', 'freeze', 'nospawns', 'debug', 'speed', 'res', 'attract', 'bot']) expect(PRACTICE_KEYS).not.toContain(k);
+    for (const k of ['look', 'exit', 'music', 'heat', 'god', 'freeze', 'nospawns', 'debug', 'speed', 'res', 'attract', 'bot', 'record', 'commend']) expect(PRACTICE_KEYS).not.toContain(k);
   });
 
   it('ignores the retired ?depotLook= (the depot has one profile now): the builder drops it from a link', () => {
@@ -196,6 +197,44 @@ describe('the new params', () => {
     expect(spawnFromUrl(new URLSearchParams({ spawn: 'lightTank:2,nobody:3,heavyTank:0' }))).toEqual({ lightTank: 2 });
   });
 
+  it('sappers: a team in one state, on a component if one is named; a practice param in the Enemy section', () => {
+    const read = (s: string) => sappersFromUrl(new URLSearchParams({ sappers: s }));
+    expect(read('climb')).toEqual({ state: 'climb' });
+    expect(read('aboard')).toEqual({ state: 'aboard' });
+    expect(read('aboard:turret')).toEqual({ state: 'aboard', component: 'turret' });
+    expect(read('set:reactor')).toEqual({ state: 'set', component: 'reactor' });
+    expect(read('laid')).toEqual({ state: 'laid' });
+    expect(read('picnic')).toBeNull();
+    expect(read('')).toBeNull();
+    expect(sappersFromUrl(new URLSearchParams())).toBeNull();
+    expect(PRACTICE_KEYS).toContain('sappers');
+    expect(paramDef('sappers')).toMatchObject({ group: 'enemy', input: { kind: 'text' } });
+  });
+
+  it('jumptroops: a pair leaping, one held in the air, or both held on the ground; a practice param in the Enemy section', () => {
+    const read = (s: string) => jumpTroopsFromUrl(new URLSearchParams({ jumptroops: s }));
+    expect(read('leap')).toBe('leap');
+    expect(read('air')).toBe('air');
+    expect(read('ground')).toBe('ground');
+    expect(read('moon')).toBeNull();
+    expect(jumpTroopsFromUrl(new URLSearchParams())).toBeNull();
+    expect(PRACTICE_KEYS).toContain('jumptroops');
+    expect(paramDef('jumptroops')).toMatchObject({ group: 'enemy', input: { kind: 'select' } });
+    expect(options('jumptroops')).toEqual(['leap', 'air', 'ground']);
+  });
+
+  it('radar: a mobile radar beside a field battery, beside a missile launcher, or alone; a practice param in the Enemy section', () => {
+    const read = (s: string) => radarFromUrl(new URLSearchParams({ radar: s }));
+    expect(read('battery')).toBe('battery');
+    expect(read('launcher')).toBe('launcher');
+    expect(read('none')).toBe('none');
+    expect(read('dish')).toBeNull();
+    expect(radarFromUrl(new URLSearchParams())).toBeNull();
+    expect(PRACTICE_KEYS).toContain('radar');
+    expect(paramDef('radar')).toMatchObject({ group: 'enemy', input: { kind: 'select' } });
+    expect(options('radar')).toEqual(['battery', 'launcher', 'none']);
+  });
+
   it("music: a biome, a piece's id, or off", () => {
     expect(musicFromUrl(new URLSearchParams({ music: 'arctic' }))).toBe(PIECES.arctic);
     expect(musicFromUrl(new URLSearchParams({ music: PIECES.desert.id }))).toBe(PIECES.desert);
@@ -225,6 +264,26 @@ describe('the new params', () => {
     expect(botFromUrl(new URLSearchParams({ bot: 'standard' }), false)).toBeNull();
   });
 
+  it("record and commend: the service record's dev switches, without making a practice run or needing the dev console", () => {
+    for (const k of ['record', 'commend']) {
+      expect(paramDef(k)!.group).toBe('dev');
+      expect(paramDef(k)!.practice).toBe(false);
+    }
+    expect(options('record')).toEqual(['fresh', 'all']);
+    expect(recordFromUrl(new URLSearchParams('record=all'))).toBe('all');
+    expect(recordFromUrl(new URLSearchParams('record=fresh'))).toBe('fresh');
+    expect(recordFromUrl(new URLSearchParams('record=kazoo'))).toBeUndefined();
+    expect(recordFromUrl(new URLSearchParams())).toBeUndefined();
+    // Granted by id, taken back with a -; unknown ids are ignored.
+    expect(paramDef('commend')!.input.kind).toBe('text');
+    expect(commendFromUrl(new URLSearchParams('commend=skirtChaser,-deepStrike, hardLine ,kazoo,-kazoo,-toString,'))).toEqual({ grant: ['skirtChaser', 'hardLine'], revoke: ['deepStrike'] });
+    expect(commendFromUrl(new URLSearchParams('commend='))).toEqual({ grant: [], revoke: [] });
+    expect(commendFromUrl(new URLSearchParams())).toEqual({ grant: [], revoke: [] });
+    expect(commendFromUrl(new URLSearchParams({ commend: COMMENDATION_IDS.join(',') })).grant).toEqual(COMMENDATION_IDS);
+    // The builder's hint names every id there is to type.
+    for (const id of COMMENDATION_IDS) expect(paramDef('commend')!.help).toContain(id);
+  });
+
   it('threat and the dev switches', () => {
     expect(threatFromUrl(new URLSearchParams({ threat: '12.5' }))).toBe(12.5);
     expect(threatFromUrl(new URLSearchParams({ threat: '' }))).toBeUndefined();
@@ -249,5 +308,22 @@ describe('the new params', () => {
       expect(paramDef(k)?.input.kind).toBe('number');
       expect(PRACTICE_KEYS).not.toContain(k);
     }
+  });
+
+  it('endless: No extraction from the start or from supply line N, a practice start; and its summary preview', () => {
+    expect(endlessFromUrl(new URLSearchParams())).toBeNull();
+    expect(endlessFromUrl(new URLSearchParams('endless'))).toBe(0);
+    expect(endlessFromUrl(new URLSearchParams('endless='))).toBe(0);
+    expect(endlessFromUrl(new URLSearchParams('endless=8'))).toBe(8);
+    expect(endlessFromUrl(new URLSearchParams('endless=20.7'))).toBe(20);
+    expect(endlessFromUrl(new URLSearchParams('endless=-3'))).toBe(0);
+    expect(endlessFromUrl(new URLSearchParams('endless=far'))).toBe(0);
+    // A start of its own: the builder's start options offer it, and it skips the title.
+    expect(paramDef('endless')).toMatchObject({ group: 'start', practice: true, input: { kind: 'widget', widget: 'start' } });
+    expect(PRACTICE_KEYS).toContain('endless');
+    expect(summaryFromUrl(new URLSearchParams('summary=endless'))).toBe('endless');
+    expect(summaryFromUrl(new URLSearchParams('summary=destroyed'))).toBe('destroyed');
+    expect(summaryFromUrl(new URLSearchParams('summary'))).toBe('won');
+    expect(paramDef('summary')!.help).toContain('endless');
   });
 });

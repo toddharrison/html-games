@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { boundsOf, hullArt, SCHEMATIC_MID, schematicBoxes, schematicScale } from '../../src/render/hulls';
+import { endlessTally } from '../../src/render/hud';
+import { ENDLESS } from '../../src/content/tuning';
+import { endlessWorldOptions, stepSupplyLine } from '../../src/sim/endless';
+import { createWorld, START_X } from '../../src/sim/world';
+import { charsIn } from '../../src/render/textLayout';
 
 /** The battle HUD's right panel (render/hud.ts): how big the machine is drawn. */
 
@@ -30,5 +35,28 @@ describe("the HUD's schematic", () => {
     expect(schematicScale(hullArt('strider').schematic, w, h - 110)).toBe(2);
     // Wide enough, but no height for it.
     expect(schematicScale(hullArt('class2').schematic, 120, 150)).toBe(1);
+  });
+});
+
+describe("an endless run's tally (render/hud.ts)", () => {
+  it('counts the kills, the distance covered, and down to the next supply line, where a battle counts to the exit', () => {
+    const w = createWorld(endlessWorldOptions(5, 'class2', 324, 21));
+    expect(endlessTally(w)).toEqual(['Kills 0', 'Distance 0m', 'Line 1 in 500m']);
+    w.behemoth.x = START_X + 432.1 * ENDLESS.unitsPerMetre;
+    w.stats.kills = 57;
+    expect(endlessTally(w)).toEqual(['Kills 57', 'Distance 432m', 'Line 1 in 68m']);
+    // Over it: the next one, 500 m on.
+    w.behemoth.x = w.endless!.nextX;
+    stepSupplyLine(w);
+    expect(endlessTally(w)[2]).toBe('Line 2 in 500m');
+  });
+
+  it('fits the narrowest right panel at the farthest a run will go', () => {
+    const w = createWorld(endlessWorldOptions(5, 'class2', 324, 21, { startLine: 400 }));
+    w.stats.kills = 123456;
+    w.behemoth.x += 499.9 * ENDLESS.unitsPerMetre;
+    expect(endlessTally(w)[1]).toBe('Distance 200,499m');
+    // The right panel at 480: 96 px less its margins.
+    for (const line of endlessTally(w)) expect(line.length, line).toBeLessThanOrEqual(charsIn(96 - 12));
   });
 });

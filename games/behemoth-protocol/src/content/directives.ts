@@ -52,7 +52,7 @@ export const DIRECTIVES: Record<DirectiveId, DirectiveDef> = {
     name: 'Decapitation',
     brief: 'Destroy the enemy high command.',
     orders:
-      'Each sector is run from a command post behind a fortress wall. Break in and destroy it: with it go their orders, and the reinforcements stop. The last is the high command, and the Monolith comes for you there.',
+      'Each sector is run from a command post behind a fortress wall. Break in and destroy it: with it go their orders, and the reinforcements stop. The last is the high command.',
     mode: 'breach',
     finalMode: 'pursuit',
     goal: { kind: 'command' },
@@ -87,6 +87,17 @@ export const DIRECTIVES: Record<DirectiveId, DirectiveDef> = {
     length: 1.3,
     alertPace: 1.25,
   },
+};
+
+/**
+ * No extraction (SPEC §3.2): the run setup's fourth entry, under the three Directives. Not a
+ * Directive (it has no objective, no map, and no way out: one battlefield without end), so it is in
+ * none of their tables; only its words are here, as the setup shows a Directive's.
+ */
+export const NO_EXTRACTION: Pick<DirectiveDef, 'name' | 'brief' | 'orders'> = {
+  name: 'No extraction',
+  brief: 'Drive until the machine is stopped.',
+  orders: 'No objective and no way out: one battlefield without end, its defenders stronger the farther you go. Supply lines across it rearm you and patch what still works. Drive until the machine is stopped.',
 };
 
 /** The mode a Directive's objective battle is fought in: its own, or the last sector's (`finalMode`). */

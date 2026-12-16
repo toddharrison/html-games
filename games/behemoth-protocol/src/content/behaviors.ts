@@ -252,7 +252,45 @@ export interface RaiderDef extends Common {
   water: number;
 }
 
-export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef;
+/**
+ * Guard duty (SPEC §7.6: a gun truck posted with a field battery, or behind a Breach wall), given by
+ * the battle as a role. Of the units in `wards` within `roam` of its post (`ai.anchor`), it covers
+ * the one nearest the hull, standing `behind` beyond it on the line from the hull, so what is fired
+ * at that unit passes over it (its point defense takes it on) and the unit stands between it and the
+ * hull. Parked, it turns so its gun bears on the hull. With nothing left to cover (destroyed, or
+ * more than `leftBehind` behind the hull's middle) it takes `after` for good and comes for the hull.
+ */
+export interface GuardDef extends Common {
+  kind: 'guard';
+  wards: readonly EnemyId[];
+  roam: number;
+  behind: number;
+  leftBehind: number;
+  after: SkirmisherDef;
+}
+
+/**
+ * A spotter (SPEC §7.8, the mobile radar): it keeps a line to the hull for the guns it serves
+ * (`EnemyDef.radar`). Beside the nearest of them within its reach (not more than `leftBehind` behind
+ * the hull's middle) it parks within `park` of it, on its side away from the hull's line; with none,
+ * it keeps pace `off` from the hull's line, `ahead` of its middle. Every `recheck` s it looks for a
+ * spot round that point with a clear line to the hull, if the one it holds has none. It runs once the
+ * hull is within `run`, until it is beyond `safe`: away from the hull, leaning `lean` ahead (1: as
+ * much ahead as away). Unarmed, it may leave the frame.
+ */
+export interface SpotterDef extends Common {
+  kind: 'spotter';
+  park: number;
+  leftBehind: number;
+  off: number;
+  ahead: number;
+  run: number;
+  safe: number;
+  lean: number;
+  recheck: number;
+}
+
+export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef | GuardDef | SpotterDef;
 export type BehaviorKind = BehaviorDef['kind'];
 
 /** A behavior's settings: the unit's own numbers, with the preset's defaults for anything it leaves out. */
@@ -321,6 +359,11 @@ export function raider(o: Opts<RaiderDef, 'siege' | 'rearInset'>): RaiderDef {
 /** A role, not a unit's own behavior: the unit's own `rearInset`, last-stand ring, and weave still apply. */
 export function screen(o: Partial<Omit<ScreenDef, 'kind'>> = {}): ScreenDef {
   return { kind: 'screen', rearInset: 0, siege: null, standoff: 45, spread: 24, peel: null, join: null, nimble: [], ...o };
+}
+
+/** No last-stand ring: unarmed, it keeps its line and its distance from a stopped hull too. */
+export function spotter(o: Omit<SpotterDef, 'kind' | 'rearInset' | 'siege'>): SpotterDef {
+  return { kind: 'spotter', rearInset: 0, siege: null, ...o };
 }
 
 export function stalker(o: Opts<StalkerDef, 'hold' | 'siege' | 'rearInset'>): StalkerDef {

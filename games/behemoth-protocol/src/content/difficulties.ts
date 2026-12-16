@@ -15,11 +15,14 @@
  * - **Less threat is less to kill**: a battle won at 0.85 threat pays about 8% less than on Hard.
  *   The salvage bonuses sit over that: a battle won pays about 15% more than Hard on Easy, and
  *   about 8% more on Normal (an estimate between measured rows; 0.925 itself wasn't played).
+ *
+ * **Very hard** (the user, Dec 15, 2026: "a very hard mode that adds more point buy for the enemy")
+ * is Hard with 15% more threat and Hard's salvage. A first guess, never run through the autopilots.
  */
 
-export type DifficultyId = 'easy' | 'normal' | 'hard';
-/** Easiest first, as the picker lists them. */
-export const DIFFICULTY_IDS: readonly DifficultyId[] = ['easy', 'normal', 'hard'];
+export type DifficultyId = 'easy' | 'normal' | 'hard' | 'veryHard';
+/** Easiest first, as the picker lists them (and as "or harder" reads them). */
+export const DIFFICULTY_IDS: readonly DifficultyId[] = ['easy', 'normal', 'hard', 'veryHard'];
 
 export interface DifficultyDef {
   id: DifficultyId;
@@ -35,12 +38,20 @@ export interface DifficultyDef {
    * what a mode fields by the node's strength (fortress guns, haulers, raiders), aren't scaled.
    */
   threat: number;
+  /**
+   * Whether a Directive's last objective is fought in its own final mode (`finalMode`: Decapitation's
+   * Pursuit, the Monolith). False: in the Directive's ordinary mode, as its other sectors' are (Easy;
+   * the user, Dec 15, 2026: "easy should not have the monolith as the last battle"). Set in the map
+   * when a run starts, so a run under way keeps the battle its map shows.
+   */
+  finalMode: boolean;
 }
 
 export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
-  easy: { id: 'easy', name: 'Easy', salvage: 1.25, threat: 0.85 },
-  normal: { id: 'normal', name: 'Normal', salvage: 1.125, threat: 0.925 },
-  hard: { id: 'hard', name: 'Hard', salvage: 1, threat: 1 },
+  easy: { id: 'easy', name: 'Easy', salvage: 1.25, threat: 0.85, finalMode: false },
+  normal: { id: 'normal', name: 'Normal', salvage: 1.125, threat: 0.925, finalMode: true },
+  hard: { id: 'hard', name: 'Hard', salvage: 1, threat: 1, finalMode: true },
+  veryHard: { id: 'veryHard', name: 'Very hard', salvage: 1, threat: 1.15, finalMode: true },
 };
 
 /** What the run setup opens on, every time (user's call, Nov 2026). */

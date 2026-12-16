@@ -18,17 +18,19 @@ import { createCondition, stepCondition, type ConditionState } from './condition
 import type { ConditionId } from '../content/conditions';
 import { stepDrones } from './drones';
 import { createEncounter, homeMix, stepEncounter, type EncounterState } from './encounter';
+import { createEndless, endlessLineX, stepSupplyLine, type EndlessOptions, type EndlessState } from './endless';
 import { stepReactor } from './detonation';
 import { endVolleys, stepEnemies } from './enemies';
 import { stepLastStand, type LastStandState } from './lastStand';
 import { createMonolith, stepMonolith, type MonolithState } from './monolith';
 import { createObjective, planFortress, startObjective, stepObjective, type ObjectiveSpec, type ObjectiveState } from './objective';
-import type { Barrage, Drone, Enemy, Mine, OilSpill, Pool, Projectile, TileFire } from './entities';
+import type { Barrage, Drone, Enemy, GroundCharge, HullCharge, Mine, OilSpill, Pool, Projectile, TileFire } from './entities';
 import type { RoundSpec } from '../content/weapons';
 import type { SimEvent } from './events';
 import { centerFrame, createFrame, frameRight, stepFrame, type FrameState } from './frame';
 import { SIM_DT } from './loop';
 import { stepPools } from './pools';
+import { carryBoarders, hideWaiting, stepCharges } from './sappers';
 import { stepSpills } from './spills';
 import { stepFire } from './fire';
 import { stepLightning } from './lightning';
@@ -44,6 +46,7 @@ import { stepShields } from './shield';
 import { stepSidings } from './sidings';
 import { stepTrain, type TrainState } from './train';
 import { paySalvage } from './salvage';
+import { stepRadars } from './radar';
 
 /** The whole battle state plus the fixed-step update that advances it. */
 
@@ -81,6 +84,12 @@ export interface WorldOptions {
   discovered?: readonly EnemyId[];
   /** The run's difficulty bonus on salvage earned (×, default 1; `DIFFICULTIES`). */
   salvageScale?: number;
+  /**
+   * An endless world (SPEC §3.2 No extraction; `sim/endless.ts`): no extraction line, a supply line
+   * every `ENDLESS.lineSpacing`, the threat rising at each. Set only by `endlessWorldOptions`, which
+   * gives the first stretch's threat, mix, and split with it.
+   */
+  endless?: EndlessOptions;
 }
 
 export interface World {
@@ -98,6 +107,9 @@ export interface World {
   projectiles: Projectile[];
   /** Jettisoned trailers lying in the track (SPEC §5.5). */
   mines: Mine[];
+  /** Sapper teams' charges (SPEC §7.5, `sim/sappers.ts`): laid on the ground, and set against the hull's components with their fuses running. */
+  charges: GroundCharge[];
+  hullCharges: HullCharge[];
   /** Civilian cars under way (sim/civilians.ts), and the tiles of cars that have already had their turn. */
   civilians: Civilian[];
   civilianSpent: Set<number>;
@@ -120,10 +132,14 @@ export interface World {
   smoke: Map<number, number>;
   /** Fire's own stream (what catches, what spreads), so a fire never shifts the battle's combat draws. */
   fireRng: Rng;
+  /** The rare units' own stream (`drawUnit`: jump troops, SPEC §7.7), so a battle that buys none draws as it did without them. */
+  rareRng: Rng;
   /** Explosive terrain set off and waiting out its fuse (SPEC §4.6). */
   blasts: TerrainBlast[];
   /** Artillery target zones with a volley on the way (SPEC §7). */
   barrages: Barrage[];
+  /** A mobile radar has held a track on the hull this battle (SPEC §7.8: the first gets a radio call). */
+  radarTracked?: true;
   /** The drones' once-a-battle revive: drone-seconds of work done while it's under way. */
   revive: { work: number } | null;
   /** The revive has been used this battle (it worked). */
@@ -143,12 +159,14 @@ export interface World {
   train: TrainState | null;
   /** A Pursuit's Monolith, coming on behind the hull (SPEC §4.4, `sim/monolith.ts`); null in every other mode. */
   monolith: MonolithState | null;
-  /** World x of the extraction line: the Behemoth's center crossing it wins the battle (SPEC §4.4). */
+  /** World x of the extraction line: the Behemoth's center crossing it wins the battle (SPEC §4.4). `Infinity` in an endless world: there is none. */
   exitX: number;
   /** Sim time the Behemoth reached the extraction line; null until then. */
   extractedAt: number | null;
   /** Set once the Behemoth is Immobilized (SPEC §5.1). */
   lastStand: LastStandState | null;
+  /** An endless world's supply lines (SPEC §3.2, `sim/endless.ts`); null in every other world. `threat`, `mix`, and the encounter's wave split are then the current stretch's. */
+  endless: EndlessState | null;
   /** The battle's condition (SPEC §4.6: night, a storm); null for none. */
   condition: ConditionState | null;
   /** Unit kinds seen so far this run, this battle's included (SPEC §7.4 callouts, §9 first sight). */
@@ -202,7 +220,10 @@ export function createWorld(opts: WorldOptions): World {
   const mix = opts.mix ?? homeMix(DOCTRINES.combined.mix, (opts.recipe ?? DEFAULT_RECIPE).biome);
   const spec = opts.objective ?? null;
   const mode = MODES[spec?.mode ?? 'assault'];
-  const exitX = START_X + (opts.battleLength ?? RUN.battleLength) * (mode.length ?? 1);
+  const endless = opts.endless ?? null;
+  // An endless world has no extraction line, and may start at a later supply line.
+  const startX = endless ? endlessLineX(endless.startLine) : START_X;
+  const exitX = endless ? Infinity : START_X + (opts.battleLength ?? RUN.battleLength) * (mode.length ?? 1);
   const terrainSeed = hashSeed(opts.seed, 0x7e44);
   let recipe = opts.recipe ?? DEFAULT_RECIPE;
   // An Intercept's rail line runs the whole battle (SPEC §4.4).
@@ -212,7 +233,7 @@ export function createWorld(opts: WorldOptions): World {
   }
   const terrain = new Terrain(terrainSeed, opts.fieldRows, recipe);
   // Beside a rail line it starts in the lane, on the line's wide side.
-  const behemoth = restoreBehemoth(opts.behemoth ?? newRun(opts.seed).behemoth, START_X, terrain.hasLine ? terrain.laneY(START_X) : terrain.height / 2);
+  const behemoth = restoreBehemoth(opts.behemoth ?? newRun(opts.seed).behemoth, startX, terrain.hasLine ? terrain.laneY(START_X) : terrain.height / 2);
   const frame = createFrame({ ...CAMERA, width: opts.frameWidth }, frameFocus(behemoth), behemoth.chassis.speed.cruise);
   const world: World = {
     seed: opts.seed,
@@ -226,6 +247,8 @@ export function createWorld(opts: WorldOptions): World {
     enemies: [],
     projectiles: [],
     mines: [],
+    charges: [],
+    hullCharges: [],
     civilians: [],
     civilianSpent: new Set(),
     sidingsTo: 0,
@@ -238,6 +261,7 @@ export function createWorld(opts: WorldOptions): World {
     fireTick: 0,
     smoke: new Map(),
     fireRng: new Rng(hashSeed(opts.seed, 0xf12e)),
+    rareRng: new Rng(hashSeed(opts.seed, 0x1a78)),
     blasts: [],
     barrages: [],
     revive: null,
@@ -250,8 +274,9 @@ export function createWorld(opts: WorldOptions): World {
     encounter: createEncounter(
       opts.seed,
       { threat, mix, postScale: (opts.postScale ?? 1) * mode.posts, waveScale: opts.waveScale ?? 1, alertPace: opts.alertPace ?? 1 },
-      START_X,
-      exitX,
+      startX,
+      // An endless world's posts are laid a stretch at a time (`createEndless`): none here.
+      endless ? startX : exitX,
     ),
     objective: createObjective(spec, terrain, behemoth),
     train: null,
@@ -259,6 +284,7 @@ export function createWorld(opts: WorldOptions): World {
     exitX,
     extractedAt: null,
     lastStand: null,
+    endless: null,
     condition: createCondition(opts.condition ?? null, opts.seed),
     sighted: [...(opts.sighted ?? [])],
     discovered: opts.discovered ? [...opts.discovered] : null,
@@ -270,6 +296,7 @@ export function createWorld(opts: WorldOptions): World {
   // Before the ground is laid: a Pursuit's frame opens further back, on the prow.
   if (mode.monolith) openOnMonolith(world, (world.monolith = createMonolith(world, spec?.monolith)));
   ensureTerrain(world);
+  if (endless) world.endless = createEndless(world, endless.startLine);
   if (spec) startObjective(world, spec.strength, spec.train, spec.doctrine);
   return world;
 }
@@ -333,9 +360,11 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   if (!b.destroyed) {
     stepMovement(b, cmd, dt, w.terrain.height);
     resolveBehemothCollisions(w, dt, cmd.steer);
+    carryBoarders(w);
     stepTrailer(w, cmd, dt);
     resolveTrailerCollisions(w, dt);
     checkExtraction(w);
+    stepSupplyLine(w);
     // After the hull and its trailer have moved: it closes, grinds, and shoves (frozen with the enemy).
     if (!w.dev.frozen) stepMonolith(w, dt);
     stepTurrets(b, cmd.aimX, cmd.aimY, dt);
@@ -361,6 +390,8 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   if (!b.destroyed && !w.lastStand && w.extractedAt === null) stepEncounter(w, dt);
   if (!w.dev.frozen) stepSidings(w);
   if (!b.destroyed && w.extractedAt === null) stepObjective(w, dt);
+  // Before the guns fire: what a radar sees this step is what it gives them.
+  stepRadars(w);
   if (!w.dev.frozen) stepEnemies(w, dt);
   if (!w.dev.frozen) stepEnemyPointDefense(w, dt);
   stepProjectiles(w, dt);
@@ -368,10 +399,12 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   stepFire(w, dt);
   stepSpills(w, dt);
   stepLightning(w);
+  if (!w.dev.frozen) stepCharges(w, dt);
   stepHazards(w, dt);
   stepMines(w, dt);
   if (!w.dev.frozen) stepCivilians(w, dt);
   stepConcealment(w, dt);
+  hideWaiting(w);
   // Buildings knocked down this step pay out (SPEC §8.1).
   for (const d of w.terrain.takeSalvageDrops()) paySalvage(w, d.x, d.y, d.amount, 'tile');
 
@@ -380,6 +413,7 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   endVolleys(w, gone);
   w.enemies = w.enemies.filter((e) => !gone(e));
   w.projectiles = w.projectiles.filter((p) => p.alive);
+  if (w.charges.length > 0) w.charges = w.charges.filter((c) => c.alive && c.x > despawnX);
   w.barrages = w.barrages.filter((z) => z.until > w.time);
 }
 

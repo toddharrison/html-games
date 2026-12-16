@@ -14,14 +14,19 @@ import {
   DEV_ENABLED,
   devSwitchesFromUrl,
   doctrineFromUrl,
+  endlessFromUrl,
+  guardFromUrl,
   immobilizeAtFromUrl,
+  jumpTroopsFromUrl,
   lookFromUrl,
   mixFromUrl,
   modeFromUrl,
   monolithFromUrl,
   paceFromUrl,
+  radarFromUrl,
   recipeFromUrl,
   RESOLUTION,
+  sappersFromUrl,
   spawnFromUrl,
   strengthFromUrl,
   threatFromUrl,
@@ -52,14 +57,17 @@ import { DroneViews } from '../render/droneView';
 import { OilViews, PoolViews } from '../render/poolView';
 import { SalvageMotes } from '../render/salvageView';
 import { LockViews } from '../render/lockView';
+import { RadarTraces } from '../render/radarView';
 import { BarrageViews } from '../render/barrageView';
 import { MineRings } from '../render/mineView';
+import { ChargeViews } from '../render/sapperView';
+import { markerAlpha } from '../render/jumpView';
 import { WeatherView } from '../render/weatherView';
 import { CONDITIONS, conditionName } from '../content/conditions';
 import { sightRadius } from '../sim/conditions';
 import { UnitViews } from '../render/unitViews';
 import { ComponentFx, componentAnchors, hullToSim, trailerPartAt, UnitFx, type UnitStatus } from '../render/statusFx';
-import { baySites, canSelfDestruct, damageComponent, damageTreads, firingBinding, hitched, mountPosition, treadIntegrity } from '../sim/behemoth';
+import { baySites, type BehemothState, canSelfDestruct, damageComponent, damageTreads, firingBinding, hitched, mountPosition, treadIntegrity } from '../sim/behemoth';
 import { SIM_HZ } from '../sim/loop';
 import { createWorld, START_X, stepWorld, type World } from '../sim/world';
 import { OBSTACLE_CLASSES } from '../content/obstacles';
@@ -71,6 +79,7 @@ import { roundSpec } from '../sim/projectiles';
 import { viewX, viewY } from '../viewTransform';
 import { battlePar, completeBattle, directiveAsk, isFinalBattle, isObjectiveBattle, recipeName, requiredTargets, summarizeRun, type RunSummary } from '../sim/run';
 import { battleWorldOptions } from '../sim/battleSetup';
+import { endlessWorldOptions } from '../sim/endless';
 import { DIRECTIVES } from '../content/directives';
 import { ENEMIES, type EnemyId } from '../content/enemies';
 import { MODES } from '../content/modes';
@@ -84,8 +93,13 @@ import { CAPTION_MARGIN, createDemoWorld, DEMO, demoCaption, demoCaptionLines, d
 import { demoCommand } from '../input/demoBot';
 import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
 import type { ConditionId } from '../content/conditions';
-import { devCondition, devSpawn, setInvulnerable } from '../sim/dev';
+import { COMMENDATION_IDS, type CommendationId } from '../content/commendations';
+import { devCondition, devJumpTroops, devRadar, devSappers, devSpawn, setInvulnerable } from '../sim/dev';
+import { announceLines } from '../sim/record';
 import { fitCamera } from './screen';
+import { BattleRecord, battleSetting, countsAsReal, realFor, runEarned } from './recordHooks';
+import { endEndless, endlessRunLine, supplyLineCall, type EndlessSummary } from './endless';
+import { shownMode } from './record';
 
 /** The dev console's levers on the battle scene (`src/dev/console.ts`): the sim world itself, plus the scene's own state. */
 export interface BattleDev {
@@ -101,6 +115,8 @@ export interface BattleDev {
   setCondition(id: ConditionId | null): void;
   /** Starts this battle over from its start. */
   restart(): void;
+  /** Puts a commendation's call on the banner, in its turn (`callQueue`), as if it had just been earned. */
+  announce(id: CommendationId): void;
 }
 
 /** Seconds the battle keeps running after extraction before the depot opens. */
@@ -115,6 +131,13 @@ const BIG_BLAST = 40;
  */
 /** How long a banner call holds (s). */
 const BANNER_TIME = 3;
+/** The radius (sim units) a set charge's blast is drawn at on the deck: a hit's, not a shell's in the open. */
+const CHARGE_BLAST_LOOK = 14;
+
+/** A part's name for a call: a mount by its slot's ("Turret", "Left flank"), the core parts by theirs. */
+function partName(b: BehemothState, id: string): string {
+  return b.hardpoints.find((h) => h.slot.id === id)?.slot.name ?? (id === 'reactor' ? 'Reactor' : id === 'sensors' ? 'Sensors' : id);
+}
 /** A Pursuit's "caught" call comes at most once in this many seconds (s), however often the prow catches the hull. */
 const CAUGHT_CALL_GAP = 6;
 
@@ -151,9 +174,12 @@ export class TopDownBattleScene extends Phaser.Scene {
   private salvage!: SalvageMotes;
   /** Heavy weapons teams' lock-ons: the designator, the team's ring, the brackets on the hull. */
   private locks!: LockViews;
+  private traces!: RadarTraces;
   private barrages!: BarrageViews;
   private civilians!: CivilianViews;
   private mineRings!: MineRings;
+  /** Sappers' charges (SPEC §7.5): laid on the ground with their rings, set on the hull. */
+  private charges!: ChargeViews;
   /** The condition's veil and weather (SPEC §4.6); null for a clear battle. */
   private weather: WeatherView | null = null;
   private fx!: Effects;
@@ -190,6 +216,10 @@ export class TopDownBattleScene extends Phaser.Scene {
   private alertShownAt: number | null = null;
   /** The latest objective call (a target destroyed or lost, the objective done) and when (sim time). */
   private objectiveShown: { at: number; text: string } | null = null;
+  /** A Pursuit's opening call, held back until the Monolith's entrance while it is unidentified (`shownMode`). */
+  private withheld: string | null = null;
+  /** When the condition is called at the start, once a withheld call has pushed it back; null: as usual. */
+  private conditionAt: number | null = null;
   /** Sighting callouts waiting for the banner (each gets it once the one before has had its time). */
   private callQueue: string[] = [];
   /** When the latest squall began building (sim time), for its banner. */
@@ -216,6 +246,18 @@ export class TopDownBattleScene extends Phaser.Scene {
   private botTag: { text: Phaser.GameObjects.BitmapText; bg: Phaser.GameObjects.Rectangle } | null = null;
   /** The bot's pause before it goes on from a destroyed Behemoth to the run summary. */
   private botPace = new BotPace();
+  /** This battle's part in the service record (`scenes/recordHooks.ts`); null in the attract mode, which tells it nothing. */
+  private record: BattleRecord | null = null;
+  /** Commendations called after the extraction call, each for `BANNER_TIME`, before the outro ends. */
+  private outroCalls: string[] = [];
+  /** An endless run (SPEC §3.2): summed up, and offered to the endless best, at the detonation; null until then. */
+  private endlessEnd: EndlessSummary | null = null;
+  /** Every moment of this battle so far has counted as a real run's (`countsAsReal`): an endless run's best needs it. */
+  private counted = true;
+  /** An endless run's supply lines on the field: the one ahead, and the last one crossed until it scrolls away. */
+  private supplyMarks: { g: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.BitmapText }[] = [];
+  /** World x of the last supply line crossed in this attempt; null before the first. */
+  private crossedX: number | null = null;
 
   constructor(key = 'battle') {
     super(key);
@@ -230,6 +272,14 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.detonatedAt = null;
     this.final = null;
     this.botPace = new BotPace();
+    this.outroCalls = [];
+    this.endlessEnd = null;
+    this.counted = true;
+    this.crossedX = null;
+    // No commendation call is carried from one start of this scene to the next: not from an attempt
+    // abandoned with R (its kills are dropped, so nothing in it was earned), nor from a battle won
+    // (its calls had the outro). Discovery calls still wait their turn, as they always have.
+    this.callQueue = this.callQueue.filter((c) => !isCommendationCall(c));
   }
 
   create(): void {
@@ -240,29 +290,37 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.layout = demo ? fullWidthLayout() : battleLayout(RESOLUTION, TILE);
     fitCamera(this);
     const run = this.ctx.run;
+    const endless = !demo && !!this.ctx.endless;
+    this.record = demo ? null : new BattleRecord(run.seed, run.difficulty, endless ? { endless: true } : null);
 
     // The sim's frame runs along the direction of travel (screen height); its lateral rows span
     // the battlefield column.
     if (demo) {
       this.world = createDemoWorld(demo, height, this.layout.fieldTiles);
       prerollDemo(this.world, demo);
+    } else if (endless) {
+      // No extraction (SPEC §3.2): the run's hull as it starts, on the seed's ground and weather, or a practice URL's, from its supply line.
+      const over = { behemoth: run.behemoth, biome: recipeFromUrl().biome, condition: conditionFromUrl(), startLine: endlessFromUrl() ?? 0 };
+      this.world = createWorld({ ...endlessWorldOptions(run.seed, run.behemoth.chassis, height, this.layout.fieldTiles, over), ...discoveredFor(discoveriesFromUrl()) });
+      this.applyUrlSetup();
     } else {
-      this.world = createWorld(
-        battleWorldOptions(run, height, this.layout.fieldTiles, {
-          recipe: recipeFromUrl(),
-          mix: mixFromUrl(),
-          threat: threatFromUrl(),
-          doctrine: doctrineFromUrl(),
-          battleLength: battleLengthFromUrl() ?? undefined,
-          alertPace: paceFromUrl(),
-          mode: modeFromUrl(),
-          strength: strengthFromUrl(),
-          train: trainFromUrl(),
-          monolith: monolithFromUrl(),
-          condition: conditionFromUrl(),
-          ...discoveredFor(discoveriesFromUrl()),
-        }),
-      );
+      const opts = battleWorldOptions(run, height, this.layout.fieldTiles, {
+        recipe: recipeFromUrl(),
+        mix: mixFromUrl(),
+        threat: threatFromUrl(),
+        doctrine: doctrineFromUrl(),
+        battleLength: battleLengthFromUrl() ?? undefined,
+        alertPace: paceFromUrl(),
+        mode: modeFromUrl(),
+        strength: strengthFromUrl(),
+        train: trainFromUrl(),
+        monolith: monolithFromUrl(),
+        condition: conditionFromUrl(),
+        ...discoveredFor(discoveriesFromUrl()),
+      });
+      // Practice: the gun trucks on guard forced on or off (SPEC §7.6).
+      const guard = guardFromUrl();
+      this.world = createWorld(guard && opts.objective ? { ...opts, objective: { ...opts.objective, guard } } : opts);
       this.applyUrlSetup();
     }
     this.carry = 0;
@@ -291,9 +349,11 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.oil = new OilViews(this);
     this.salvage = new SalvageMotes(this, this.world.terrain.height);
     this.locks = new LockViews(this);
+    this.traces = new RadarTraces(this);
     this.barrages = new BarrageViews(this);
     this.civilians = new CivilianViews(this, this.terrainView.overlaySheet);
     this.mineRings = new MineRings(this);
+    this.charges = new ChargeViews(this);
     this.weather = WeatherView.create(this, this.layout, this.world);
     this.flames = new FlameLayer(this, this.layout);
     this.fx = new Effects(this, this.flames);
@@ -317,7 +377,8 @@ export class TopDownBattleScene extends Phaser.Scene {
           ...(this.objectiveBattle() ? { directive: this.directiveInfo() } : {}),
           ...(this.world.monolith ? { pursuit: true } : {}),
         });
-    this.drawExtractionLine();
+    if (this.world.endless) this.drawSupplyLines();
+    else this.drawExtractionLine();
     this.threats = demo ? null : new ThreatIndicators(this, this.layout);
     this.reticle = this.add.image(0, 0, 'reticle').setScrollFactor(0).setDepth(200).setVisible(!demo);
     if (!demo) {
@@ -330,7 +391,8 @@ export class TopDownBattleScene extends Phaser.Scene {
         bg: this.add.rectangle(x - 2, 8, 4, 11, hex(PAL.hudBg), 0.75).setOrigin(0, 0).setScrollFactor(0).setDepth(149).setVisible(false),
         text: uiText(this, x, 10, '', { color: PAL.amber, width: this.layout.fieldW - 6, lines: 1 }).setScrollFactor(0).setDepth(150).setVisible(false),
       };
-      botLog('battle', `starts battle ${run.battle + 1}, sector ${(run.at?.sector ?? 0) + 1}, ${this.world.objective.mode}, ${this.world.behemoth.chassis.id}`);
+      const e = this.world.endless;
+      botLog('battle', e ? `starts an endless run at supply line ${e.startLine}, ${this.world.terrain.recipe.biome}, ${this.world.behemoth.chassis.id}` : `starts battle ${run.battle + 1}, sector ${(run.at?.sector ?? 0) + 1}, ${this.world.objective.mode}, ${this.world.behemoth.chassis.id}`);
     } else {
       this.startDemo(demo);
     }
@@ -346,8 +408,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.objectiveShown = this.world.objective.total > 0 ? { at: 0, text: `${mode.name}\n${mode.goal}` } : null;
     // A Pursuit names what's behind (its prow is already in the frame).
     if (this.world.monolith) this.objectiveShown = { at: 0, text: 'The Monolith is behind you\nOutrun it: destroy its command post ahead' };
+    const head = isFinalBattle(run) ? 'Final objective' : `Sector ${(run.at?.sector ?? 0) + 1} objective`;
     if (this.objectiveBattle()) {
-      const head = isFinalBattle(run) ? 'Final objective' : `Sector ${(run.at?.sector ?? 0) + 1} objective`;
       // A Directive that ends on the Monolith names both: what's behind, and the ask ahead.
       this.objectiveShown = {
         at: 0,
@@ -356,6 +418,19 @@ export class TopDownBattleScene extends Phaser.Scene {
           : `${head}\n${directiveAsk(run.directive, run.behemoth.chassis, this.par(), this.world.objective.mode)}`,
       };
     }
+    // Until the Monolith is identified, a Pursuit opens as its Directive's own objective would, and
+    // the call above waits for the Monolith's entrance (`shownMode`).
+    const shown = shownMode(this.world.objective.mode, run.directive);
+    this.withheld = null;
+    this.conditionAt = null;
+    if (shown !== this.world.objective.mode) {
+      this.withheld = this.objectiveShown?.text ?? null;
+      const ask = this.objectiveBattle() ? `${head}\n${directiveAsk(run.directive, run.behemoth.chassis, this.par(), shown)}` : `${MODES[shown].name}\nDestroy the command post ahead`;
+      this.objectiveShown = { at: 0, text: ask };
+    }
+    // No extraction: what it is, called at the start (from a later line, which one).
+    const e = this.world.endless;
+    if (e) this.objectiveShown = { at: 0, text: `No extraction${e.startLine > 0 ? `: from supply line ${e.startLine}` : ''}\nA supply line every 500 m` };
 
     this.game.events.on(Phaser.Core.Events.BLUR, this.onBlur, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.BLUR, this.onBlur, this));
@@ -370,7 +445,7 @@ export class TopDownBattleScene extends Phaser.Scene {
 
   /** A sector's objective battle in a real run (not the attract mode). */
   private objectiveBattle(): boolean {
-    return !this.demo && isObjectiveBattle(this.ctx.run);
+    return !this.demo && !this.ctx.endless && isObjectiveBattle(this.ctx.run);
   }
 
   /** The battle's par (Breakthrough), from its actual length (a practice `?exit` changes it). */
@@ -387,8 +462,17 @@ export class TopDownBattleScene extends Phaser.Scene {
 
   /** The run summary for a destroyed run: the run so far plus this battle, and the blast's still. */
   private toSummary(): void {
+    if (this.ctx.endless) {
+      showSummary(this, { endless: this.endEndless(), shot: this.shot, earned: runEarned(this.ctx) });
+      return;
+    }
     const final = this.final ?? { summary: this.blastSummary(), rank: null };
-    showSummary(this, { summary: final.summary, shot: this.shot, rank: final.rank });
+    showSummary(this, { summary: final.summary, shot: this.shot, rank: final.rank, earned: runEarned(this.ctx) });
+  }
+
+  /** An endless run's end, once: summed up, and offered to the endless best if every moment of it counted. */
+  private endEndless(): EndlessSummary {
+    return (this.endlessEnd ??= endEndless(this.ctx.run, this.world, this.counted && realFor(this.ctx)));
   }
 
   /** The run summed up with the battle the reactor went up in. */
@@ -417,6 +501,43 @@ export class TopDownBattleScene extends Phaser.Scene {
     } catch {
       // No still on a renderer that can't take one.
     }
+  }
+
+  /**
+   * An endless run's supply lines (SPEC §3.2): a band across the field in the HUD's glow, two rules
+   * with a dashed line between them (not the extraction line's hazard stripes), and its number over
+   * its left end. Two are drawn, and moved as lines are crossed: the next one ahead, and the last one crossed.
+   */
+  private drawSupplyLines(): void {
+    const fieldW = this.world.terrain.height;
+    this.supplyMarks = [0, 1].map(() => {
+      const g = this.add.graphics().setDepth(1.5);
+      g.fillStyle(hex(PAL.outline), 0.55).fillRect(0, -4, fieldW, 8);
+      g.fillStyle(hex(PAL.glowDim)).fillRect(0, -3, fieldW, 1).fillRect(0, 2, fieldW, 1);
+      g.fillStyle(hex(PAL.glow));
+      for (let x = 2; x < fieldW; x += 8) g.fillRect(x, -1, 4, 2);
+      // At the field's left edge, where the hull (mid-field as often as not) doesn't cover it as it crosses.
+      const label = this.add.bitmapText(4, -6, FONT_KEY, '').setOrigin(0, 1).setTint(hex(PAL.glow)).setDepth(1.5);
+      return { g, label };
+    });
+    this.placeSupplyLines();
+  }
+
+  /** The supply line marks where the lines are now: the next one, and the last one crossed (none before the first). */
+  private placeSupplyLines(): void {
+    const e = this.world.endless!;
+    const at: [number, number | null][] = [
+      [e.line + 1, e.nextX],
+      [e.line, this.crossedX],
+    ];
+    this.supplyMarks.forEach(({ g, label }, i) => {
+      const [line, x] = at[i]!;
+      g.setVisible(x !== null);
+      label.setVisible(x !== null);
+      if (x === null) return;
+      g.setY(viewY(x));
+      label.setText(fontText(`Supply line ${line}`)).setY(viewY(x) - 6);
+    });
   }
 
   /** Hazard stripes across the field at the extraction line, with a label. */
@@ -450,7 +571,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (this.controls.restartPressed()) {
       // After the reactor goes, a real run is over: on to its summary. Otherwise R retries this
       // battle from its start (playtest convenience, like resuming a save mid-battle).
-      if (this.world.behemoth.destroyed && this.ctx.persist) this.toSummary();
+      if (this.world.behemoth.destroyed && realFor(this.ctx)) this.toSummary();
       else if (!this.won) this.scene.restart(this.ctx);
       return;
     }
@@ -595,6 +716,12 @@ export class TopDownBattleScene extends Phaser.Scene {
   private applyUrlSetup(): void {
     const w = this.world;
     for (const [id, n] of Object.entries(spawnFromUrl())) for (let i = 0; i < n; i++) devSpawn(w, id as EnemyId, 'near');
+    const sappers = sappersFromUrl();
+    if (sappers) devSappers(w, sappers.state, sappers.component);
+    const jump = jumpTroopsFromUrl();
+    if (jump) devJumpTroops(w, jump);
+    const radar = radarFromUrl();
+    if (radar) devRadar(w, radar);
     if (!DEV_ENABLED) return;
     const dev = devSwitchesFromUrl();
     // Only what's asked for: a readout or speed set from the console carries on into the next battle.
@@ -646,6 +773,7 @@ export class TopDownBattleScene extends Phaser.Scene {
         this.weather = WeatherView.create(this, this.layout, this.world);
       },
       restart: () => this.scene.restart(this.ctx),
+      announce: (id) => void this.callQueue.push(commendationCall(id)),
     };
   }
 
@@ -660,21 +788,25 @@ export class TopDownBattleScene extends Phaser.Scene {
       const n = w.stats.blastKills;
       const stand = ls ? `\nHeld out ${Math.floor(ls.time)}s against ${ls.wave} ${ls.wave === 1 ? 'wave' : 'waves'}` : '';
       const battles = this.ctx.run.battle;
-      const run = `\nRun over after ${battles} ${battles === 1 ? 'battle' : 'battles'} won`;
-      return `Reactor detonated\n${this.ctx.run.callsign} is lost\n${n} destroyed in the blast${stand}${run}\n${keyLabel('Enter', 'A')} - run summary${this.ctx.persist || usingPad() ? '' : '   R - restart'}`;
+      const run = w.endless ? `\n${endlessRunLine(w)}` : `\nRun over after ${battles} ${battles === 1 ? 'battle' : 'battles'} won`;
+      return `Reactor detonated\n${this.ctx.run.callsign} is lost\n${n} destroyed in the blast${stand}${run}\n${keyLabel('Enter', 'A')} - run summary${realFor(this.ctx) || usingPad() ? '' : '   R - restart'}`;
     }
     if (this.won) {
+      const call = this.outroCall();
+      if (call) return call;
       const r = this.won.run;
       const taken = r.lastBattle?.taken;
       // Over the line with the Monolith still coming (a Pursuit's post missed), it's an escape.
       const out = w.monolith?.alive ? 'Escaped the Monolith' : 'Extracted';
+      // What a sector objective missed cost in extraction salvage (SPEC §3).
+      const forfeit = r.lastBattle?.forfeit ? `: -${r.lastBattle.forfeit} salvage` : '';
       const head =
         r.next === 'won'
           ? `${out}\nDirective complete`
           : r.next === 'failed'
             ? `${out}\nDirective failed`
             : taken !== undefined
-              ? `${out}\nSector objective ${taken ? 'taken' : 'missed'}`
+              ? `${out}\nSector objective ${taken ? 'taken' : `missed${forfeit}`}`
               : `${out}\nBattle ${r.battle} won`;
       const o = r.lastBattle?.objective;
       // The run's last battle pays no shares (SPEC §3): its report carries no figure, and the banner names none.
@@ -732,7 +864,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     const w = this.world;
     const c = w.condition;
     if (!c || w.lastStand || w.extractedAt !== null) return null;
-    const start = this.objectiveShown?.at === 0 ? 3 : 0;
+    const start = this.conditionAt ?? (this.objectiveShown?.at === 0 ? 3 : 0);
     const name = conditionName(c.id, w.terrain.recipe.biome);
     if (w.time >= start && w.time < start + 3) return c.id === 'night' ? CONDITIONS.night.banner : `${name}\n${CONDITIONS[c.id].banner}`;
     if (this.squallShownAt !== null && w.time - this.squallShownAt < 2.5) return `${name}: squall\n${c.lightning ? 'Steer off the glow' : 'Sight closing in'}`;
@@ -809,6 +941,13 @@ export class TopDownBattleScene extends Phaser.Scene {
     return o.mode === 'chase' || o.mode === 'gauntlet' ? `A ${names[0]} got away\n${tail}` : `A ${names[0]} left behind\n${tail}`;
   }
 
+  /** After the extraction call has had `OUTRO_TIME`, each commendation the battle earned has the banner for `BANNER_TIME`. */
+  private outroCall(): string | null {
+    // The outro began at OUTRO_TIME + BANNER_TIME × calls: this is how long since the extraction's call ended.
+    const since = BANNER_TIME * this.outroCalls.length - this.outro;
+    return since >= 0 ? (this.outroCalls[Math.floor(since / BANNER_TIME)] ?? null) : null;
+  }
+
   /** For a few seconds after the alert clock sends a wave (SPEC §4.2): it's on its way. */
   private alertBanner(): string | null {
     const w = this.world;
@@ -871,7 +1010,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.lasers.update(dt, (slot) => this.behemothView.drawnMuzzle(b, slot));
     this.rails.update(dt, (slot) => this.behemothView.drawnMuzzle(b, slot), this.cameras.main);
     this.trailerView?.update(b, w.mines, this.interp, dt, w.time);
-    this.units.update(w.enemies, w.projectiles, this.interp, dt, w.frame.left - 64);
+    this.units.update(w, this.interp, dt, w.frame.left - 64);
     this.trainView.update(w.train, w.terrain, w.time, dt, this.fx);
     this.trainSmoke(w, dt);
     const m = w.monolith;
@@ -880,6 +1019,13 @@ export class TopDownBattleScene extends Phaser.Scene {
       const back = this.monolithView.update(m, this.interp.lerp(m, 0, m.x), left, this.layout.height, w.time, dt, this.fx);
       // Its prow back in the frame after it had been left behind.
       if (back && m.alive && !b.destroyed) this.objectiveShown = { at: w.time, text: 'Monolith closing in\nSpeed up to pull away' };
+      // Its entrance, where the opening didn't name it: what's behind, and the ask, as they are called once it is known.
+      if (this.withheld && this.monolithView.seen) {
+        this.objectiveShown = { at: w.time, text: this.withheld };
+        this.withheld = null;
+        // The weather's call, not made yet, waits for it.
+        if (w.time < BANNER_TIME) this.conditionAt = w.time + BANNER_TIME;
+      }
     }
     // Damaged vehicles spark, smoke, and burn. Hidden units give nothing away.
     const damaged: UnitStatus[] = [];
@@ -906,6 +1052,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.barrages.update(w.barrages, w.time);
     this.civilians.update(w.civilians, this.interp);
     this.mineRings.update(w.terrain, w.frame.left, this.layout.height, w.time);
+    this.charges.update(w, bp, w.time);
+    this.traces.update(w, this.interp, w.time);
     this.locks.update(w.enemies, b, this.interp, w.time);
     // Salvage flies to the hull (a gone hull: it scatters and fades).
     const landed = this.salvage.update(dt, b.destroyed ? null : bp);
@@ -1021,7 +1169,8 @@ export class TopDownBattleScene extends Phaser.Scene {
         return;
       }
       const at = pose(this.interp, e);
-      mark.setPosition(viewX(at.x, at.y), viewY(at.x)).setAlpha(pulse).setVisible(true);
+      // Dimmed on a soldier in the air (a salvo's missiles let go of it there).
+      mark.setPosition(viewX(at.x, at.y), viewY(at.x)).setAlpha(pulse * markerAlpha(e)).setVisible(true);
     });
   }
 
@@ -1030,6 +1179,11 @@ export class TopDownBattleScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const ts = w.terrain.tileSize;
     this.weather?.handle(w.events);
+    // The service record: what came into view and what was destroyed; a commendation earned takes its turn on the banner.
+    const real = countsAsReal(battleSetting(realFor(this.ctx), w));
+    this.counted &&= real;
+    const earned = this.record?.frame(w, real, this.monolithView?.seen ?? false) ?? [];
+    for (const id of earned) this.callQueue.push(commendationCall(id));
     for (const ev of w.events) {
       switch (ev.type) {
         case 'fire': {
@@ -1252,15 +1406,29 @@ export class TopDownBattleScene extends Phaser.Scene {
           this.won = { ...this.ctx, run: completeBattle(this.ctx.run, w) };
           // Saved the moment the line is crossed, so closing the tab during the outro keeps the win.
           checkpoint(this.won);
-          this.outro = OUTRO_TIME;
+          // The record too. The commendations still waiting for the banner, and those the battle's end
+          // earned, are called after the extraction's own call, the outro held long enough for each;
+          // after the run's last battle its summary lists them instead, straight after the usual outro.
+          const ended = (this.record?.extracted(w.objective.mode, this.won.run) ?? []).map(commendationCall);
+          const waiting = this.callQueue.filter(isCommendationCall);
+          this.outroCalls = this.won.run.next === 'map' ? [...waiting, ...ended] : [];
+          this.outro = OUTRO_TIME + BANNER_TIME * this.outroCalls.length;
           botLog('battle', `extracted, ${this.battleTally()}`);
           break;
         case 'detonation':
           if (!this.demo) {
             botLog('battle', `reactor detonated, ${this.battleTally()}`);
-            endRun(this.ctx);
-            const summary = this.blastSummary();
-            this.final = { summary, rank: recordRun(this.ctx, summary) };
+            // What it earned is on the run summary (the death message holds the field until then).
+            this.record?.detonated(ev.kills, this.ctx.run);
+            if (this.ctx.endless) {
+              // An endless run is never saved and never on the top runs: its score is offered to the endless best, right then (so closing the tab keeps it).
+              const end = this.endEndless();
+              botLog('battle', `endless run over: ${end.distance} m, ${end.lines} supply lines, score ${end.score.total}${end.best.beaten ? ', a new best' : ''}`);
+            } else {
+              endRun(this.ctx);
+              const summary = this.blastSummary();
+              this.final = { summary, rank: recordRun(this.ctx, summary) };
+            }
             this.detonatedAt = this.time.now;
             // Nothing left to aim: the reticle goes, and stays out of the summary's still.
             this.reticle.setVisible(false);
@@ -1353,6 +1521,13 @@ export class TopDownBattleScene extends Phaser.Scene {
           break;
         case 'objective':
           this.objectiveShown = { at: w.time, text: this.objectiveCall(ev.what, ev.done, ev.enemy, ev.stranded) };
+          break;
+        case 'supplyLine':
+          // No extraction (SPEC §3.2): the line just crossed stays drawn behind, the next one ahead; the banner says what it gave.
+          this.crossedX = ev.x;
+          this.placeSupplyLines();
+          this.objectiveShown = { at: w.time, text: supplyLineCall(ev) };
+          botLog('battle', `supply line ${ev.line} at ${Math.round(w.time)} s: ${ev.rearmed} rearmed, ${ev.repaired} repaired, threat ${ev.threat}`);
           break;
         case 'mineLaid':
         case 'lidOpen':
@@ -1460,6 +1635,33 @@ export class TopDownBattleScene extends Phaser.Scene {
         case 'convoyAlarm':
           this.objectiveShown = { at: w.time, text: MODES.chase.convoy?.alarm.call ?? '' };
           break;
+        // Sappers (SPEC §7.5): the calls go up at once, over whatever the banner holds.
+        case 'boarded':
+          this.objectiveShown = { at: w.time, text: `Boarders on the hull\n${partName(w.behemoth, ev.component)}` };
+          break;
+        case 'chargeSet':
+          this.objectiveShown = { at: w.time, text: `Charge set\n${partName(w.behemoth, ev.component)}: blast in ${Math.round(ev.fuse)} s` };
+          break;
+        case 'chargeBlast':
+          // On the deck where it was set; the part's loss, if it goes, is called as any loss is (`componentDestroyed`).
+          this.fx.explosion(ev.x, ev.y, CHARGE_BLAST_LOOK);
+          this.fx.hullHit(ev.x, ev.y, 30);
+          this.behemothView.onHit('top');
+          this.shake(250, 4);
+          break;
+        case 'chargeLaid':
+          this.objectiveShown = { at: w.time, text: 'Charge laid ahead\nSteer round it or shoot it' };
+          this.fx.smokePuff(ev.x, ev.y);
+          break;
+        case 'sapperClear':
+        case 'sapperFell':
+          this.fx.treadDust(ev.x, ev.y);
+          break;
+        // Jump troops (SPEC §7.7): the jets kick up dust going up, and the landing throws it.
+        case 'jumpTakeOff':
+        case 'jumpLand':
+          this.fx.treadDust(ev.x, ev.y);
+          break;
         case 'sighted': {
           // Queued, so units met together are each called in turn (a discovery is saved at once).
           const call = ENEMIES[ev.enemy].callout;
@@ -1539,6 +1741,15 @@ export class TopDownBattleScene extends Phaser.Scene {
       ...(w.lastStand ? [`WAVE ${w.lastStand.wave} NEXT ${w.lastStand.nextWave.toFixed(1)}`] : []),
     ];
   }
+}
+
+/** A commendation earned, as the banner calls it. */
+function commendationCall(id: CommendationId): string {
+  return announceLines(id).join('\n');
+}
+
+function isCommendationCall(call: string): boolean {
+  return COMMENDATION_IDS.some((id) => commendationCall(id) === call);
 }
 
 /** The attract mode's layout: the battlefield across the whole screen, in whole tiles. */

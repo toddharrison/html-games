@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import {
+  commendFromUrl,
   depotFromUrl,
   difficultyFromUrl,
   directiveFromUrl,
+  endlessFromUrl,
   sectorsFromUrl,
   eventFromUrl,
   loadoutFromUrl,
@@ -27,6 +29,8 @@ import { enterMapNode, summarizeRun, type RunState } from '../sim/run';
 import { objectiveNode, reachable } from '../sim/sectorMap';
 import { hashSeed } from '../sim/rng';
 import { MAP_EVENT_IDS } from '../content/mapEvents';
+import { endlessScore } from '../sim/endless';
+import type { EndlessSummary } from './endless';
 import { enterNode, randomSeed, showSummary, type RunContext } from './flow';
 
 /**
@@ -59,8 +63,18 @@ export class BootScene extends Phaser.Scene {
       if (salvage !== undefined) run = { ...run, salvage };
       applyWear(run.behemoth, wearFromUrl());
       const summary = summaryFromUrl();
+      if (summary === 'endless') {
+        showSummary(this, { endless: previewEndless(run), shot: null, earned: commendFromUrl().grant });
+        return;
+      }
       if (summary) {
-        showSummary(this, previewSummary(run, summary));
+        // It lists the commendations `?commend=` grants, as the ones the run earned.
+        showSummary(this, { ...previewSummary(run, summary), earned: commendFromUrl().grant });
+        return;
+      }
+      if (endlessFromUrl() !== null) {
+        // An endless run (SPEC §3.2): the battle reads its start line, ground, and weather from the URL.
+        this.scene.start('battle', { run: enterMapNode(run, reachable(run.map, null)[0]!), persist: false, endless: { real: false } } satisfies RunContext);
         return;
       }
       const objective = objectiveFromUrl();
@@ -133,6 +147,26 @@ function previewSummary(run: RunState, outcome: 'won' | 'failed' | 'destroyed') 
       ? { stats: { kills: 17, blastKills: 9, salvage: 64, blastBest: 'heavyTank' as const }, time: 141, stand: { time: 23, wave: 2 } }
       : null;
   return { summary: summarizeRun(played, final), shot: null };
+}
+
+/** A made-up endless summary for `?summary=endless` (practice): a run that beat the best before it. */
+function previewEndless(run: RunState): EndlessSummary {
+  const [distance, kills, blastKills] = [5818, 330, 14];
+  return {
+    callsign: run.callsign,
+    hull: run.behemoth.chassis,
+    biome: recipeFromUrl().biome ?? 'temperate',
+    condition: null,
+    seed: run.seed,
+    distance,
+    startLine: 0,
+    lines: 11,
+    kills,
+    time: 1534,
+    blast: { kills: blastKills, best: 'heavyTank', stand: { time: 23, waves: 2 } },
+    score: endlessScore({ distance, kills, blastKills }),
+    best: { counted: true, beaten: true, previous: { score: 6215, distance: 3870, callsign: 'Marchosias', hull: 'dreadnought', seed: 11, date: '2026-12-15' } },
+  };
 }
 
 /** Salvage a `?depot` practice run starts with. */

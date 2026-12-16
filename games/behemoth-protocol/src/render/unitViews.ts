@@ -1,10 +1,15 @@
 import Phaser from 'phaser';
 import { WEAPONS } from '../content/weapons';
 import { gunPivot } from '../sim/enemies';
-import type { Enemy, EnemyGun, Projectile } from '../sim/entities';
+import { aloft, altitude, type Enemy, type EnemyGun, type Projectile } from '../sim/entities';
 import { masked } from '../sim/mask';
+import { shieldFacing, shieldUp } from '../sim/sappers';
+import type { World } from '../sim/world';
 import { pose, type Interp } from './interp';
-import { ENEMY_ART, INFANTRY, PD_MOUNT } from './placeholder';
+import { JUMP_LOOK, jumpLook } from './jumpView';
+import { dishTurn } from './radarView';
+import { sapperLook } from './sapperView';
+import { ENEMY_ART, INFANTRY, JUMP_TROOPER, PD_MOUNT } from './placeholder';
 import { viewAngle, viewX, viewY } from '../viewTransform';
 
 /** Sprites for enemies and projectiles, kept in sync with sim entities by id. */
@@ -20,6 +25,8 @@ class EnemyView {
   private readonly glint: Phaser.GameObjects.Image;
   /** Troops riding a train car: the sandbagged nest they're in, made the first time they're seen riding. */
   private nest: Phaser.GameObjects.Image | null = null;
+  /** A unit that leaves the ground (jump troops): its shadow (its own silhouette), which it rises off in the air. */
+  private readonly shadow: Phaser.GameObjects.Image | null;
   /** Its point-defense mount (`EnemyArt.pd`), turned to where the gun last laid. */
   private readonly pd: Phaser.GameObjects.Image | null;
   /** The tip of its point-defense gun as last drawn (sim coordinates), where its laser's line starts. */
@@ -28,6 +35,8 @@ class EnemyView {
   private readonly extra: { img: Phaser.GameObjects.Image; glint: Phaser.GameObjects.Image }[];
   /** Last sim heading, so the wreck can be oriented after the entity is gone. */
   heading: number;
+  /** A mobile radar's dish (sim radians): the view turns it, the sim has no aim for it (render/radarView.ts). */
+  private dish: number;
   private static readonly HIDE_SECONDS = 0.5;
   private static readonly REVEAL_SECONDS = 0.12;
   private lastHp: number;
@@ -43,6 +52,9 @@ class EnemyView {
   constructor(scene: Phaser.Scene, e: Enemy) {
     const art = ENEMY_ART[e.def.id];
     this.body = scene.add.image(0, 0, art.body).setDepth(3);
+    // A jump trooper turns about its body, not the middle of a frame with room for its jets' flames.
+    if (e.def.jump) this.body.setOrigin(JUMP_TROOPER.cx / JUMP_TROOPER.w, 0.5);
+    this.shadow = e.def.jump ? scene.add.image(0, 0, art.body).setOrigin(this.body.originX, 0.5).setTint(0x000000).setTintMode(Phaser.TintModes.FILL) : null;
     this.turret = art.turret ? scene.add.image(0, 0, art.turret.key).setOrigin(art.turret.pivotX / art.turret.w, 0.5).setDepth(3.1) : null;
     this.glint = scene.add.image(0, 0, 'glint').setDepth(6.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.pd = art.pd && e.def.pointDefense ? scene.add.image(0, 0, art.pd.key ?? 'pd_mount').setOrigin((PD_MOUNT.pivotX + 0.5) / PD_MOUNT.w, 0.5).setDepth(3.12) : null;
@@ -51,12 +63,13 @@ class EnemyView {
       glint: scene.add.image(0, 0, 'glint').setDepth(6.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false),
     }));
     this.heading = e.heading;
+    this.dish = e.heading;
     this.lastHp = e.hp;
     this.visibility = e.hidden ? 0 : 1;
     this.wasHidden = e.hidden;
   }
 
-  update(e: Enemy, ip: Interp, dt: number): void {
+  update(e: Enemy, w: World, ip: Interp, dt: number): void {
     const at = pose(ip, e, e.turret);
     const x = viewX(at.x, at.y);
     const y = viewY(at.x);
@@ -89,6 +102,24 @@ class EnemyView {
     } else if (this.turret) {
       this.body.setPosition(x, y).setRotation(viewAngle(at.heading));
       this.turret.setPosition(x, y).setRotation(viewAngle(at.turret));
+      if (e.def.radar) {
+        // A radar's dish (SPEC §7.8): on the hull while it tracks, sweeping round otherwise; still while it's stunned.
+        const b = w.behemoth;
+        this.dish = dishTurn(this.dish, e.ai.track ? Math.atan2(b.y - at.y, b.x - at.x) : null, e.stunned ? 0 : dt);
+        this.turret.setRotation(viewAngle(this.dish));
+      }
+    } else if (this.shadow) {
+      // A jump trooper (SPEC §7.7), drawn by its height: in the air its shadow falls away from it, its
+      // jets flare, and it grows a little to the top of the leap; it faces the way it leaps, and on the
+      // ground the way its launcher points.
+      const up = aloft(e);
+      const look = jumpLook(up, altitude(e), this.clock);
+      this.body.setTexture(look.key).setScale(look.scale).setDepth(look.depth).setPosition(x, y).setRotation(viewAngle(up ? at.heading : at.turret));
+      this.shadow
+        .setPosition(Math.round(x + look.shadow.x), Math.round(y + look.shadow.y))
+        .setRotation(this.body.rotation)
+        .setScale(look.shadow.scale)
+        .setDepth(look.shadow.depth);
     } else if (e.def.mobility !== 'foot') {
       // An unarmed vehicle (convoy): just the hull.
       this.body.setPosition(x, y).setRotation(viewAngle(at.heading));
@@ -96,8 +127,13 @@ class EnemyView {
       // A squad thins out as it takes casualties.
       const squad = ENEMY_ART[e.def.id].squad ?? { prefix: 'inf_', soldiers: INFANTRY.soldiers };
       const left = Math.max(1, Math.ceil((e.hp / e.def.hp) * squad.soldiers));
-      const facing = squad.faceCourse ? at.heading : at.turret;
-      this.body.setTexture(`${squad.prefix}${left}`).setPosition(x, y).setRotation(viewAngle(facing));
+      // A sapper team with its shield up turns it to the hull, wherever it runs (SPEC §7.5).
+      const facing = shieldUp(e) ? shieldFacing(w, e) : squad.faceCourse ? at.heading : at.turret;
+      if (e.def.sappers) {
+        // A sapper team: drawn by what it's doing, on the ground or on the hull (SPEC §7.5).
+        const look = sapperLook(e.ai.sap, left, this.clock, e.def.sappers.climb);
+        this.body.setTexture(look.key).setOrigin(look.originX, 0.5).setDepth(look.depth).setPosition(x, y).setRotation(viewAngle(facing + look.turn));
+      } else this.body.setTexture(`${squad.prefix}${left}`).setPosition(x, y).setRotation(viewAngle(facing));
     }
     const pd = ENEMY_ART[e.def.id].pd;
     if (this.pd && pd) {
@@ -137,6 +173,7 @@ class EnemyView {
       // A train's vehicle in a tunnel is under the ground.
       img.setAlpha(this.visibility).setVisible(this.visibility > 0 && !e.ai.under && !(covered && img !== this.body));
     }
+    this.shadow?.setAlpha(JUMP_LOOK.shadow.alpha * this.visibility).setVisible(this.visibility > 0 && !e.ai.under);
     if (e.ai.under) {
       this.glint.setVisible(false);
       for (const v of this.extra) v.glint.setVisible(false);
@@ -146,6 +183,7 @@ class EnemyView {
   destroy(): void {
     this.body.destroy();
     this.nest?.destroy();
+    this.shadow?.destroy();
     this.turret?.destroy();
     this.pd?.destroy();
     this.glint.destroy();
@@ -194,9 +232,9 @@ export class UnitViews {
   }
 
   /** @param cullBehind sim x behind which decals are dropped. */
-  update(enemies: readonly Enemy[], projectiles: readonly Projectile[], ip: Interp, dt: number, cullBehind: number): void {
+  update(w: World, ip: Interp, dt: number, cullBehind: number): void {
     const liveE = new Set<number>();
-    for (const e of enemies) {
+    for (const e of w.enemies) {
       if (!e.alive) continue;
       liveE.add(e.id);
       let v = this.enemies.get(e.id);
@@ -204,7 +242,7 @@ export class UnitViews {
         v = new EnemyView(this.scene, e);
         this.enemies.set(e.id, v);
       }
-      v.update(e, ip, dt);
+      v.update(e, w, ip, dt);
     }
     for (const [id, v] of this.enemies) {
       if (!liveE.has(id)) {
@@ -214,7 +252,7 @@ export class UnitViews {
     }
 
     const liveP = new Set<number>();
-    for (const p of projectiles) {
+    for (const p of w.projectiles) {
       if (!p.alive) continue;
       liveP.add(p.id);
       let img = this.shells.get(p.id);

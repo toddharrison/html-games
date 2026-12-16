@@ -1,0 +1,477 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SimEvent } from '../../src/sim/events';
+import { RECOGNITION } from '../../src/content/recognition';
+import type { TrainCarId } from '../../src/content/trainCars';
+import { announceLines, IDENTIFY_THREAT, isEarned, isSeen, killsOf, lockFor, progressOf } from '../../src/sim/record';
+import { spawnEnemy } from '../../src/sim/enemies';
+import type { EnemyId } from '../../src/content/enemies';
+import { DIFFICULTIES } from '../../src/content/difficulties';
+import { ENCOUNTER } from '../../src/content/tuning';
+import { directiveAsk, newRun, type RunState } from '../../src/sim/run';
+import { MODE_IDS } from '../../src/content/modes';
+import { createWorld, type World } from '../../src/sim/world';
+import type { DeedSetting } from '../../src/scenes/recordHooks';
+import { quietBattle } from '../sim/trainHelpers';
+
+/** How the run tells the service record what happened (`scenes/recordHooks.ts`, SPEC §9.1 "What counts"). */
+
+const OPTS = { seed: 1, frameWidth: 324, fieldRows: 21 };
+const TRAIN_KINDS = RECOGNITION.find((g) => g.id === 'train')!.kinds;
+const SEED = 7;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.resetModules();
+});
+
+/** A page opened at this URL in a browser with no storage: the record lives in memory, for the page. */
+async function open(search = '') {
+  vi.resetModules();
+  vi.stubGlobal('window', { location: { search } });
+  vi.stubGlobal('localStorage', undefined);
+  return { ...(await import('../../src/scenes/recordHooks')), ...(await import('../../src/scenes/record')), ...(await import('../../src/input/botSwitch')) };
+}
+
+/** A run from the title, with the player at the controls and no dev switch on. */
+const REAL: DeedSetting = { persist: true, bot: false, god: false, freeze: false, noSpawns: false, shaped: false };
+
+const killed = (enemy: Extract<SimEvent, { type: 'enemyDestroyed' }>['enemy'], n: number, cause: 'shot' | 'blast' = 'shot'): SimEvent[] =>
+  Array.from({ length: n }, (_, i) => ({ type: 'enemyDestroyed', id: i, enemy, x: 0, y: 0, cause }));
+
+/** The world with these events, as a frame of the battle scene sees them (it clears them after). */
+const withEvents = (w: World, events: SimEvent[]): World => {
+  w.events.length = 0;
+  w.events.push(...events);
+  return w;
+};
+
+/** The run after a battle that didn't end it; a battle that did, won or failed, with its objective taken or not. */
+const going = (): RunState => newRun(SEED);
+const over = (next: 'won' | 'failed', taken: boolean): RunState => ({ ...newRun(SEED, 'class2', [], {}, [], undefined, 'decapitation', 'normal', 3), next, lastBattle: { taken } as RunState['lastBattle'] });
+
+describe('what counts as a real run', () => {
+  it('a run from the title, the player at the controls, no dev switch on: it counts', async () => {
+    const { countsAsReal } = await open();
+    expect(countsAsReal(REAL)).toBe(true);
+  });
+
+  it("a practice run doesn't, nor the title's preview: neither is kept in the run save", async () => {
+    const { countsAsReal } = await open();
+    expect(countsAsReal({ ...REAL, persist: false })).toBe(false);
+  });
+
+  it("a bot at the controls doesn't", async () => {
+    const { countsAsReal } = await open();
+    expect(countsAsReal({ ...REAL, bot: true })).toBe(false);
+  });
+
+  it("god mode, frozen enemies, and no spawns each stop it, and so does a URL that changes what a battle asks", async () => {
+    const { countsAsReal } = await open();
+    for (const k of ['god', 'freeze', 'noSpawns', 'shaped'] as const) expect(countsAsReal({ ...REAL, [k]: true }), k).toBe(false);
+  });
+
+  it('from the URL: the dev switches, the bot, and the params that reshape a battle stop it; params that only look or listen do not', async () => {
+    for (const q of ['?god', '?freeze', '?nospawns', '?bot=standard', '?exit=10', '?train=engine,gunCar', '?lead=5', '?monolith=0.5', '?battery=0', '?bays=0', '?rocket=0']) {
+      const { countsAsReal, pageSetting } = await open(q);
+      expect(countsAsReal(pageSetting(true)), q).toBe(false);
+    }
+    for (const q of ['', '?speed=4', '?debug', '?look=autumn', '?discoveries=fresh', '?record=fresh', '?attract=lance', '?res=480', '?music=off']) {
+      const { countsAsReal, pageSetting } = await open(q);
+      expect(countsAsReal(pageSetting(true)), q).toBe(true);
+      expect(countsAsReal(pageSetting(false)), `${q} practice`).toBe(false);
+    }
+  });
+
+  it('in battle the world says which dev switches are on, whether the URL or the console set them', async () => {
+    const { battleSetting, countsAsReal, setBot } = await open();
+    const w = createWorld(OPTS);
+    expect(countsAsReal(battleSetting(true, w))).toBe(true);
+    w.behemoth.invulnerable = true;
+    expect(battleSetting(true, w).god).toBe(true);
+    w.behemoth.invulnerable = false;
+    w.dev.frozen = true;
+    expect(countsAsReal(battleSetting(true, w))).toBe(false);
+    w.dev.frozen = false;
+    w.encounter.off = true;
+    expect(countsAsReal(battleSetting(true, w))).toBe(false);
+    w.encounter.off = false;
+    setBot('standard');
+    expect(countsAsReal(battleSetting(true, w))).toBe(false);
+    setBot(null);
+    expect(countsAsReal(battleSetting(true, w))).toBe(true);
+  });
+});
+
+describe("a battle's kills, its win, and the run's end", () => {
+  it('reach the record once, when the battle is won: the kills by kind, the battle and its mode', async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const w = createWorld(OPTS);
+    const b = new BattleRecord(SEED, 'normal');
+    b.frame(withEvents(w, [...killed('lightTank', 3), ...killed('hovercraft', 2)]), true, false);
+    b.frame(withEvents(w, killed('lightTank', 1)), true, false);
+    // Nothing but sightings is kept before the battle ends.
+    expect(pageRecord().kills).toEqual({});
+    expect(pageRecord().battles).toBe(0);
+    expect(b.extracted('chase', going())).toEqual(['firstExtraction']);
+    const r = pageRecord();
+    expect(r.kills).toEqual({ lightTank: 4, hovercraft: 2 });
+    expect([r.battles, r.battlesIn, r.objectives, r.runs]).toEqual([1, { chase: 1 }, 0, 0]);
+    // Once: the battle is over.
+    expect(b.extracted('chase', going())).toEqual([]);
+    b.detonated(9, going());
+    b.frame(withEvents(w, killed('lightTank', 5)), true, false);
+    expect(pageRecord()).toBe(r);
+  });
+
+  it("the last battle won also ends the run: its objective, the Directive, and an Intercept's own commendation", async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const earned = new BattleRecord(SEED, 'normal').extracted('intercept', over('won', true));
+    expect(earned).toEqual(['firstExtraction', 'objectiveTaken', 'endOfTheLine', 'directiveComplete', 'fullMeasure', 'longCampaign', 'decapitation']);
+    const r = pageRecord();
+    expect([r.battles, r.objectives, r.runs]).toEqual([1, 1, 1]);
+    expect(r.complete).toEqual([{ directive: 'decapitation', sectors: 3, difficulty: 'normal', runs: 1 }]);
+    expect(r.earned.every((e) => e.run === SEED)).toBe(true);
+  });
+
+  it('a failed Directive ends the run with nothing complete', async () => {
+    const { BattleRecord, pageRecord } = await open();
+    expect(new BattleRecord(SEED, 'normal').extracted('assault', over('failed', false))).toEqual(['firstExtraction']);
+    expect([pageRecord().runs, pageRecord().complete, pageRecord().objectives]).toEqual([1, [], 0]);
+  });
+
+  it("a detonation: its blast's kills with the rest of the battle's, the blast's own count, and the run's end", async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const w = createWorld(OPTS);
+    const b = new BattleRecord(SEED, 'normal');
+    b.frame(withEvents(w, killed('infantry', 2)), true, false);
+    // The blast's kills come in the same frame as the detonation, before it.
+    b.frame(withEvents(w, [...killed('heavyTank', 3, 'blast'), ...killed('infantry', 2, 'blast'), { type: 'detonation', x: 0, y: 0, radius: 90, kills: 5 }]), true, false);
+    b.detonated(5, going());
+    const r = pageRecord();
+    expect(r.kills).toEqual({ infantry: 4, heavyTank: 3 });
+    expect([r.bestBlast, r.runs, r.battles, r.complete]).toEqual([5, 1, 0, []]);
+    expect(r.earned).toEqual([{ id: 'partingGift', run: SEED }]);
+    // Once.
+    b.detonated(5, going());
+    expect(b.extracted('assault', going())).toEqual([]);
+    expect(pageRecord()).toBe(r);
+  });
+
+  it('a battle retried with R, or left by closing the tab, adds no kills and no battle; its sightings stay', async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const w = createWorld(OPTS);
+    w.sighted.push('gunTruck');
+    new BattleRecord(SEED, 'normal').frame(withEvents(w, killed('gunTruck', 4)), true, false);
+    // The retry is a new battle from its start; the first never ended.
+    new BattleRecord(SEED, 'normal').frame(withEvents(createWorld(OPTS), []), true, false);
+    const r = pageRecord();
+    expect([r.kills, r.battles, r.seen]).toEqual([{}, 0, ['gunTruck']]);
+  });
+
+  it("a battle with one moment that didn't count (a bot, a dev switch) notes no kills, no win, no run end; its sightings still count", async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const w = createWorld(OPTS);
+    const b = new BattleRecord(SEED, 'normal');
+    b.frame(withEvents(w, killed('hovercraft', 4)), true, false);
+    b.frame(withEvents(w, killed('hovercraft', 4)), false, false);
+    w.sighted.push('hovercraft');
+    b.frame(withEvents(w, killed('hovercraft', 4)), true, false);
+    expect(b.extracted('intercept', over('won', true))).toEqual([]);
+    const r = pageRecord();
+    expect([r.kills, r.battles, r.runs, r.earned, r.seen]).toEqual([{}, 0, 0, [], ['hovercraft']]);
+  });
+
+  it("a practice battle's sightings count; its kills and its win don't", async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const w = createWorld(OPTS);
+    w.sighted.push('lightTank', 'mineLayer');
+    const b = new BattleRecord(SEED, 'normal');
+    expect(b.frame(withEvents(w, killed('lightTank', 30)), false, false)).toEqual([]);
+    expect(b.extracted('assault', going())).toEqual([]);
+    expect(pageRecord().seen).toEqual(['lightTank', 'mineLayer']);
+    expect([pageRecord().kills, pageRecord().battles]).toEqual([{}, 0]);
+  });
+
+  it('a commendation is called the moment its deed is met mid-battle, once, and kept only when the battle ends', async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const w = createWorld(OPTS);
+    const b = new BattleRecord(SEED, 'normal');
+    expect(b.frame(withEvents(w, killed('hovercraft', 9)), true, false)).toEqual([]);
+    expect(b.frame(withEvents(w, killed('hovercraft', 1)), true, false)).toEqual(['skirtChaser']);
+    expect(b.frame(withEvents(w, killed('hovercraft', 1)), true, false)).toEqual([]);
+    expect(pageRecord().earned).toEqual([]);
+    // Already called: the extraction calls only what is new.
+    expect(b.extracted('assault', going())).toEqual(['firstExtraction']);
+    expect(pageRecord().earned).toEqual([
+      { id: 'skirtChaser', run: SEED },
+      { id: 'firstExtraction', run: SEED },
+    ]);
+    expect(killsOf(pageRecord(), 'hovercraft')).toBe(11);
+  });
+
+  it('a commendation earned by a sighting in a real battle is earned and called then', async () => {
+    const { BattleRecord, noteDeed, pageRecord } = await open();
+    noteDeed({ kind: 'sighted', kinds: TRAIN_KINDS.filter((k) => k !== 'trainCaboose'), difficulty: 'normal' }, null);
+    const w = createWorld(OPTS);
+    w.sighted.push('trainCaboose');
+    expect(new BattleRecord(SEED, 'normal').frame(withEvents(w, []), true, false)).toEqual(['trainspotter']);
+    expect(pageRecord().earned).toEqual([{ id: 'trainspotter', run: SEED }]);
+  });
+});
+
+describe('sightings', () => {
+  it('every kind the battle has seen is identified as it comes into view, the biome units and the siege tank included', async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const w = createWorld(OPTS);
+    const b = new BattleRecord(SEED, 'normal');
+    w.sighted.push('siegeTank');
+    b.frame(withEvents(w, []), true, false);
+    w.sighted.push('spiderWalker', 'skiTroops');
+    b.frame(withEvents(w, []), false, false);
+    expect(pageRecord().seen).toEqual(['siegeTank', 'spiderWalker', 'skiTroops']);
+  });
+
+  it('a train met identifies every car it carries, not only the ones in view', async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const w = quietBattle('intercept', ['engine', 'gunCar', 'troopCar', 'engine', 'boxcar', 'caboose']);
+    const b = new BattleRecord(SEED, 'normal');
+    b.frame(withEvents(w, []), true, false);
+    const kinds = ['trainEngine', 'trainGunCar', 'trainTroopCar', 'trainBoxcar', 'trainCaboose'] as const;
+    for (const k of kinds) expect(isSeen(pageRecord(), k), k).toBe(false);
+    // The last car comes into view (as `sight` marks it).
+    const vehicles = w.train!.vehicles;
+    w.enemies.find((e) => e.id === vehicles[vehicles.length - 1]!.enemyId)!.ai.sighted = true;
+    b.frame(withEvents(w, []), true, false);
+    for (const k of kinds) expect(isSeen(pageRecord(), k), k).toBe(true);
+  });
+
+  it('at Easy nothing is identified, in a real battle or a practice one: not a kind, a train, or the Monolith', async () => {
+    for (const real of [true, false]) {
+      const { BattleRecord, pageRecord } = await open();
+      const w = quietBattle('intercept', ['engine', 'gunCar', 'boxcar']);
+      w.sighted.push('hovercraft', 'lightTank');
+      for (const e of w.enemies) e.ai.sighted = true;
+      const b = new BattleRecord(SEED, 'easy');
+      b.frame(withEvents(w, killed('hovercraft', 2)), real, true);
+      expect(pageRecord().seen, String(real)).toEqual([]);
+      b.extracted('intercept', going());
+      // The kills and the win count at Easy, in a real run.
+      expect(killsOf(pageRecord(), 'hovercraft')).toBe(real ? 2 : 0);
+      expect(pageRecord().seen).toEqual([]);
+    }
+  });
+
+  it('at Normal and Hard a sighting identifies; a kind first seen at Easy is identified when next seen at Normal', async () => {
+    const { BattleRecord, pageRecord } = await open();
+    // A run at Easy meets the hovercraft (its banner is spent there: the discoveries save has it).
+    const easy = createWorld(OPTS);
+    easy.sighted.push('hovercraft');
+    new BattleRecord(SEED, 'easy').frame(withEvents(easy, []), true, false);
+    expect(isSeen(pageRecord(), 'hovercraft')).toBe(false);
+    // The next run, at Normal: no banner, but the battle's sighted list has it, and that identifies it.
+    const normal = createWorld(OPTS);
+    normal.sighted.push('hovercraft');
+    new BattleRecord(SEED + 1, 'normal').frame(withEvents(normal, []), false, false);
+    expect(isSeen(pageRecord(), 'hovercraft')).toBe(true);
+    const hard = createWorld(OPTS);
+    hard.sighted.push('lightTank');
+    new BattleRecord(SEED + 2, 'hard').frame(withEvents(hard, []), true, false);
+    expect(isSeen(pageRecord(), 'lightTank')).toBe(true);
+  });
+
+  it('Trainspotter: every car kind met across several trains, 15 of 15; not at 14', async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const meet = (layout: TrainCarId[], seed: number) => {
+      const w = quietBattle('intercept', layout);
+      for (const e of w.enemies) e.ai.sighted = true;
+      return new BattleRecord(seed, 'normal').frame(withEvents(w, []), true, false);
+    };
+    meet(['engine', 'railwayGun', 'gunCar', 'twinGunCar', 'autocannonCar', 'ammoCar', 'boxcar'], 1);
+    meet(['engine', 'howitzerCar', 'rocketCar', 'missileCar', 'troopCar', 'boxcar'], 2);
+    expect(meet(['engine', 'ambushCar', 'mineCar', 'shieldCar', 'gunCar'], 3)).toEqual([]);
+    expect(progressOf(pageRecord(), 'trainspotter')).toEqual({ have: 14, need: 15 });
+    expect(isEarned(pageRecord(), 'trainspotter')).toBe(false);
+    // The caboose, on an attack train's tail.
+    expect(meet(['engine', 'gunCar', 'caboose'], 4)).toEqual(['trainspotter']);
+    expect(progressOf(pageRecord(), 'trainspotter')).toEqual({ have: 15, need: 15 });
+  });
+
+  it('the Monolith is identified once it is in view, and counted destroyed by its own event in a real battle', async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const w = createWorld(OPTS);
+    const b = new BattleRecord(SEED, 'normal');
+    b.frame(withEvents(w, []), true, false);
+    expect(isSeen(pageRecord(), 'monolith')).toBe(false);
+    b.frame(withEvents(w, []), true, true);
+    expect(isSeen(pageRecord(), 'monolith')).toBe(true);
+    b.frame(withEvents(w, [{ type: 'monolithDestroyed', x: 0, y: 0 }]), true, false);
+    b.extracted('pursuit', going());
+    expect(killsOf(pageRecord(), 'monolith')).toBe(1);
+  });
+});
+
+describe('the run between battles', () => {
+  it('a sector reached counts as the run enters a node of it, in a real run only', async () => {
+    const page = await open();
+    const at = (sector: number) => ({ ...going(), at: { sector, node: 0 } });
+    page.noteSectorReached({ run: at(2), persist: false });
+    expect(page.pageRecord().deepest).toBe(0);
+    page.setBot('standard');
+    page.noteSectorReached({ run: at(2), persist: true });
+    expect(page.pageRecord().deepest).toBe(0);
+    page.setBot(null);
+    page.noteSectorReached({ run: at(1), persist: true });
+    expect(page.pageRecord().deepest).toBe(2);
+    page.noteSectorReached({ run: at(2), persist: true });
+    expect(page.pageRecord().deepest).toBe(3);
+    expect(page.pageRecord().earned).toEqual([{ id: 'deepStrike', run: SEED }]);
+    page.noteSectorReached({ run: { ...going(), at: null }, persist: true });
+    expect(page.pageRecord().deepest).toBe(3);
+  });
+
+  it("the summary's list: what the run earned, in the order it did, and nothing from another run or a practice run", async () => {
+    const { noteDeed, runEarned } = await open();
+    noteDeed({ kind: 'kills', byKind: { hovercraft: 10 } }, { run: 99 });
+    noteDeed({ kind: 'sectorReached', sector: 3 }, { run: SEED });
+    noteDeed({ kind: 'battleWon', mode: 'assault', taken: true }, { run: SEED });
+    expect(runEarned({ run: going(), persist: true })).toEqual(['deepStrike', 'firstExtraction', 'objectiveTaken']);
+    expect(runEarned({ run: { ...going(), seed: 99 }, persist: true })).toEqual(['skirtChaser']);
+    // A practice run on a seed a real run had earns nothing, and lists nothing.
+    expect(runEarned({ run: going(), persist: false })).toEqual([]);
+  });
+});
+
+describe('the Monolith kept out of sight until it is identified (no surprises)', () => {
+  it("a Pursuit shows as its Directive's own objective until the record identifies the Monolith", async () => {
+    const { shownMode } = await open('?record=fresh');
+    expect(shownMode('pursuit', 'decapitation')).toBe('breach');
+    expect(directiveAsk('decapitation', 'class2', null, shownMode('pursuit', 'decapitation'))).toBe('Destroy the command post');
+    // Every other mode shows as itself.
+    for (const mode of MODE_IDS.filter((m) => m !== 'pursuit')) expect(shownMode(mode, 'decapitation')).toBe(mode);
+  });
+
+  it('once identified (or with ?record=all), the Pursuit shows as itself', async () => {
+    const { shownMode } = await open('?record=all');
+    expect(shownMode('pursuit', 'decapitation')).toBe('pursuit');
+    expect(directiveAsk('decapitation', 'class2', null, shownMode('pursuit', 'decapitation'))).toBe("Destroy the Monolith's command post");
+  });
+
+  it('seen at Normal it is identified from then on; seen at Easy it stays hidden', async () => {
+    const { BattleRecord, shownMode } = await open();
+    const w = createWorld(OPTS);
+    new BattleRecord(SEED, 'easy').frame(withEvents(w, []), true, true);
+    expect(shownMode('pursuit', 'decapitation')).toBe('breach');
+    new BattleRecord(SEED, 'normal').frame(withEvents(w, []), true, true);
+    expect(shownMode('pursuit', 'decapitation')).toBe('pursuit');
+  });
+});
+
+describe('an endless battle (No extraction, SPEC §3.2)', () => {
+  /** Threat where an endless run starts (Easy's opening battle), short of what identifies. */
+  const START = ENCOUNTER.baseThreat * DIFFICULTIES.easy.threat;
+  /** A unit of this kind comes into view, as `sight` marks it: the unit, and its kind on the run's list the first time. */
+  const see = (w: World, kind: EnemyId) => {
+    const e = spawnEnemy(w, kind, 100, 5);
+    e.ai.sighted = true;
+    if (!w.sighted.includes(kind)) w.sighted.push(kind);
+    return e;
+  };
+  const endlessCtx = (real: boolean) => ({ run: going(), persist: false, endless: { real } });
+
+  it('identifies nothing below Normal\u2019s opening strength, and from it on', async () => {
+    const { BattleRecord, pageRecord } = await open();
+    expect(START).toBeLessThan(IDENTIFY_THREAT);
+    const w = createWorld(OPTS);
+    const b = new BattleRecord(SEED, 'easy', { endless: true });
+    w.threat = START;
+    see(w, 'lightTank');
+    b.frame(withEvents(w, []), true, false);
+    w.threat = IDENTIFY_THREAT - 0.01;
+    see(w, 'heavyTank');
+    b.frame(withEvents(w, []), true, false);
+    expect(pageRecord().seen).toEqual([]);
+    // At the threshold exactly, a new kind is identified (whatever the run's difficulty says).
+    w.threat = IDENTIFY_THREAT;
+    see(w, 'hovercraft');
+    b.frame(withEvents(w, []), true, false);
+    expect(pageRecord().seen).toEqual(['hovercraft']);
+  });
+
+  it('a kind seen only below it is identified when one is next seen above it, not before', async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const w = createWorld(OPTS);
+    const b = new BattleRecord(SEED, 'normal', { endless: true });
+    w.threat = START;
+    see(w, 'lightTank');
+    b.frame(withEvents(w, []), false, false);
+    // The ramp passes it: the light tank still in view since before is no new sighting.
+    w.threat = IDENTIFY_THREAT + 0.5;
+    b.frame(withEvents(w, []), false, false);
+    b.frame(withEvents(w, []), false, false);
+    expect(isSeen(pageRecord(), 'lightTank')).toBe(false);
+    // The next one to come into view is.
+    see(w, 'lightTank');
+    b.frame(withEvents(w, []), false, false);
+    expect(pageRecord().seen).toEqual(['lightTank']);
+  });
+
+  it('a real one: its kills by kind, its detonation, and a run finished; no battle, objective, sector, or Directive', async () => {
+    const { BattleRecord, pageRecord, realFor, battleSetting, countsAsReal } = await open();
+    const ctx = endlessCtx(true);
+    const w = createWorld(OPTS);
+    const b = new BattleRecord(SEED, ctx.run.difficulty, { endless: true });
+    const real = countsAsReal(battleSetting(realFor(ctx), w));
+    expect(real).toBe(true);
+    b.frame(withEvents(w, [...killed('lightTank', 6), ...killed('infantry', 3)]), real, false);
+    b.frame(withEvents(w, [...killed('heavyTank', 2, 'blast'), ...killed('infantry', 3, 'blast'), { type: 'detonation', x: 0, y: 0, radius: 90, kills: 5 }]), real, false);
+    // Never won.
+    expect(b.extracted('assault', going())).toEqual([]);
+    expect(pageRecord().runs).toBe(0);
+    b.detonated(5, ctx.run);
+    const r = pageRecord();
+    expect(r.kills).toEqual({ lightTank: 6, infantry: 6, heavyTank: 2 });
+    expect([r.bestBlast, r.runs, r.battles, r.battlesIn, r.objectives, r.deepest, r.complete]).toEqual([5, 1, 0, {}, 0, 0, []]);
+    expect(r.earned).toEqual([{ id: 'partingGift', run: SEED }]);
+    // Once.
+    b.detonated(5, ctx.run);
+    expect(pageRecord()).toBe(r);
+  });
+
+  it('a practice endless run, a bot, or a dev switch counts nothing but sightings', async () => {
+    for (const how of ['practice', 'bot', 'god', 'freeze'] as const) {
+      const { BattleRecord, pageRecord, realFor, battleSetting, countsAsReal, setBot, runEarned } = await open();
+      const ctx = endlessCtx(how !== 'practice');
+      const w = createWorld(OPTS);
+      w.threat = IDENTIFY_THREAT;
+      if (how === 'bot') setBot('standard');
+      if (how === 'god') w.behemoth.invulnerable = true;
+      if (how === 'freeze') w.dev.frozen = true;
+      const b = new BattleRecord(SEED, ctx.run.difficulty, { endless: true });
+      see(w, 'gunTruck');
+      b.frame(withEvents(w, killed('gunTruck', 12)), countsAsReal(battleSetting(realFor(ctx), w)), false);
+      b.detonated(4, ctx.run);
+      const r = pageRecord();
+      expect([r.kills, r.runs, r.bestBlast, r.earned], how).toEqual([{}, 0, 0, []]);
+      expect(r.seen, how).toEqual(['gunTruck']);
+      expect(runEarned(ctx), how).toEqual([]);
+      setBot(null);
+    }
+  });
+
+  it('Scrap merchant, earned in one, is called with "No extraction authorized" and listed for its summary', async () => {
+    const { BattleRecord, noteDeed, pageRecord, runEarned } = await open();
+    noteDeed({ kind: 'kills', byKind: { infantry: 499 } }, { run: 1 });
+    expect(lockFor(pageRecord(), { noExtraction: true })!.line).toBe('Locked. Destroy 500 enemies in all: 499 of 500.');
+    const ctx = endlessCtx(true);
+    const w = createWorld(OPTS);
+    const b = new BattleRecord(SEED, ctx.run.difficulty, { endless: true });
+    const called = b.frame(withEvents(w, killed('lightTank', 1)), true, false);
+    expect(called).toEqual(['scrapMerchant']);
+    expect(announceLines('scrapMerchant')).toEqual(['Commendation: Scrap merchant', 'No extraction authorized']);
+    b.detonated(0, ctx.run);
+    expect(lockFor(pageRecord(), { noExtraction: true })).toBeNull();
+    expect(runEarned(ctx)).toEqual(['scrapMerchant']);
+    // A practice endless run on the same seed lists nothing.
+    expect(runEarned(endlessCtx(false))).toEqual([]);
+  });
+});

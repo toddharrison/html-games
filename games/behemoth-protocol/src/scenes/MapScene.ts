@@ -40,6 +40,7 @@ import {
   type Strength,
 } from '../sim/sectorMap';
 import { checkpoint, enterNode, type RunContext } from './flow';
+import { shownMode } from './record';
 import { fitCamera } from './screen';
 import { usingPad } from '../input/gamepad';
 import { padMenu } from '../input/padMenu';
@@ -344,7 +345,8 @@ export class MapScene extends Phaser.Scene {
     g.lineBetween(bx - r + 1, by - r + 1, bx + r, by + r).lineBetween(bx + r, by - r + 1, bx - r + 1, by + r);
 
     // A Breach, Chase, or Intercept battle: its mode's initial on the other shoulder (SPEC §4.4). Never fogged.
-    const mode = n.battle!.mode;
+    // A Pursuit shows as its Directive's own until the Monolith is identified (`shownMode`).
+    const mode = shownMode(n.battle!.mode, this.run.directive);
     if (mode !== 'assault') {
       const mx = x - MAP_ICON / 2 + 3;
       g.fillStyle(hex(PAL.outline), 1).fillRect(mx - 4, by - 4, 9, 9);
@@ -459,13 +461,16 @@ export class MapScene extends Phaser.Scene {
       const o = r.objective;
       const names = o && MODES[o.mode].target;
       if (o && MODES[o.mode].monolith) {
-        // A Pursuit's one target: the Monolith's command post, destroyed, or missed and the battle an escape.
-        para(o.destroyed > 0 ? `${MODES[o.mode].name}: command post destroyed +${o.salvage ?? 0}` : `${MODES[o.mode].name}: escaped, command post missed`, o.destroyed > 0 ? PAL.glow : PAL.amber);
+        // A Pursuit's one target: the Monolith's command post, destroyed, or missed and the battle an escape
+        // (said as its Directive's own objective's until the Monolith is identified, `shownMode`).
+        const shown = shownMode(o.mode, run.directive);
+        const missed = shown === o.mode ? 'escaped, command post missed' : 'command post missed';
+        para(`${MODES[shown].name}: ${o.destroyed > 0 ? `command post destroyed +${o.salvage ?? 0}` : missed}`, o.destroyed > 0 ? PAL.glow : PAL.amber);
       } else if (o && names) {
         const paid = o.salvage !== undefined ? ` +${o.salvage}` : '';
         para(`${MODES[o.mode].name}: ${o.destroyed}/${o.total} ${names[1]} ${objectivePercent(o)}%${paid}`, o.destroyed === o.total ? PAL.glow : PAL.amber);
       }
-      if (r.taken !== undefined) para(r.taken ? `Objective taken: +${DIRECTIVE.sectorReward} action` : 'Objective missed', r.taken ? PAL.glow : PAL.amber);
+      if (r.taken !== undefined) para(r.taken ? `Objective taken: +${DIRECTIVE.sectorReward} action` : `Objective missed${r.forfeit ? `: -${r.forfeit} salvage` : ''}`, r.taken ? PAL.glow : PAL.amber);
     }
   }
 
@@ -542,12 +547,14 @@ export class MapScene extends Phaser.Scene {
       t(label, PAL.hudDim);
       t(value, color, 4);
     };
-    const mode = MODES[intel.mode];
+    // A Pursuit reads as its Directive's own objective until the Monolith is identified (`shownMode`).
+    const shown = shownMode(intel.mode, this.run.directive);
+    const mode = MODES[shown];
     if (objective) {
       // The Directive's ask, and what rides on it (SPEC §3).
-      field('Directive', `${mode.name}: ${directiveAsk(this.run.directive, this.run.behemoth.chassis, undefined, intel.mode).toLowerCase()}`, PAL.amber);
+      field('Directive', `${mode.name}: ${directiveAsk(this.run.directive, this.run.behemoth.chassis, undefined, shown).toLowerCase()}`, PAL.amber);
       t(final ? 'Decides the Directive' : `Taken: +${DIRECTIVE.sectorReward} depot action`, final ? PAL.glowHot : PAL.glow, 4);
-    } else field('Mode', `${mode.name}: ${mode.goal.toLowerCase()}`, intel.mode === 'assault' ? PAL.hudText : PAL.amber);
+    } else field('Mode', `${mode.name}: ${mode.goal.toLowerCase()}`, shown === 'assault' ? PAL.hudText : PAL.amber);
     field('Ground', fog('approach') ? '?' : intel.approach ? APPROACHES[intel.approach].name : `${BIOMES[this.run.map.sectors[this.sector]!.biome].name} mix`);
     field('Defenders', fog('doctrine') ? '?' : `${DOCTRINES[intel.doctrine].name}: ${DOCTRINES[intel.doctrine].intel.toLowerCase()}`);
     const strength = intel.strength === 'objective' ? 'Objective: heavy' : intel.strength === 'strong' ? 'Strong' : 'Normal';
@@ -560,7 +567,10 @@ export class MapScene extends Phaser.Scene {
     if (intel.condition) t(CONDITIONS[intel.condition].intel, PAL.hudDim, 4);
     // The run's last battle pays nothing: there is nowhere left to spend it (SPEC §3).
     if (final) return;
-    field('Reward', fog('reward') ? '?' : `+${salvageGain(this.run, intel.salvage)} salvage on extraction`, PAL.amber);
+    // A sector's objective pays a share of it when missed (SPEC §3).
+    const reward = salvageGain(this.run, intel.salvage);
+    const paid = objective ? `+${reward} on extraction, +${salvageWorth(reward, DIRECTIVE.missedPay)} if missed` : `+${reward} salvage on extraction`;
+    field('Reward', fog('reward') ? '?' : paid, PAL.amber);
     if (!fog('reward') && mode.bonus > 0) t(objectiveReward(intel.mode, fog('strength') ? null : intel.strength, salvageScale(this.run)), PAL.amber, 4);
     if (!fog('reward') && intel.cache) t('Supply cache: +1 depot action', PAL.glow, 4);
   }

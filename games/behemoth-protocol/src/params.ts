@@ -2,6 +2,7 @@ import { APPROACHES } from './content/approaches';
 import { BIOME_IDS, BIOMES } from './content/biomes';
 import { BOT_STYLE_IDS, BOT_STYLES } from './content/botStyles';
 import { CHASSIS } from './content/chassis';
+import { COMMENDATION_IDS } from './content/commendations';
 import { CONDITIONS } from './content/conditions';
 import { DIFFICULTIES } from './content/difficulties';
 import { DIRECTIVES } from './content/directives';
@@ -71,7 +72,8 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'map', group: 'start', label: 'Sector map', help: 'Opens the sector map at the start of sector N instead of a battle.', practice: true, input: { kind: 'widget', widget: 'start' } },
   { key: 'depot', group: 'start', label: 'Depot', help: 'Opens the depot after N battles won (stock for sector ⌈N/2⌉), with salvage to spend.', practice: true, input: { kind: 'widget', widget: 'start' } },
   { key: 'event', group: 'start', label: 'Event', help: 'Opens that event (blank: one drawn from the seed) with a worn Behemoth.', practice: true, input: { kind: 'widget', widget: 'start' } },
-  { key: 'summary', group: 'start', label: 'Run summary', help: 'Previews the run summary screen.', practice: true, input: { kind: 'widget', widget: 'start' } },
+  { key: 'summary', group: 'start', label: 'Run summary', help: "Previews the run summary screen (endless: an endless run's).", practice: true, input: { kind: 'widget', widget: 'start' } },
+  { key: 'endless', group: 'start', label: 'No extraction', help: 'An endless run (No extraction) on the hull, ground, weather, and seed asked for, from supply line N with its threat and distance (blank: the start). Ignores the lock; never counts for the endless best or the record.', practice: true, input: { kind: 'widget', widget: 'start' } },
 
   { key: 'seed', group: 'run', label: 'Seed', help: 'The run seed; its opening battle uses it. Blank: random.', practice: true, input: { kind: 'number', min: 0, step: 1, placeholder: 'random' } },
   { key: 'difficulty', group: 'run', label: 'Difficulty', help: 'The run\'s difficulty (a practice run without it is Normal).', practice: true, input: { kind: 'select', options: () => named(DIFFICULTIES) } },
@@ -82,6 +84,7 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'mode', group: 'battle', label: 'Mode', help: 'Every battle in that mode.', practice: true, input: { kind: 'select', options: () => named(MODES) } },
   { key: 'strength', group: 'battle', label: 'Strength', help: "The battle's strength (sets the objective's target count and a fortress's size).", practice: true, input: { kind: 'select', options: () => [['normal', 'normal'], ['strong', 'strong'], ['objective', 'objective']] } },
   { key: 'threat', group: 'battle', label: 'Threat', help: "The battle's threat, after the difficulty (sizes posts, waves, and a train's guns). Default: the node's.", practice: true, input: { kind: 'number', min: 0, step: 0.5 } },
+  { key: 'guard', group: 'battle', label: 'Gun truck guards', help: 'A gun truck on guard at every field battery and Breach wall (on), or at none (off). Default: the odds (`GUARD`: a battery in three, a wall in two, an objective\'s wall always).', practice: true, input: { kind: 'select', options: () => [['on', 'on'], ['off', 'off']] } },
   { key: 'pace', group: 'battle', label: 'Alert pace', help: 'How fast the alert clock runs (×). Default: 1, or the Directive\'s for an objective battle.', practice: true, input: { kind: 'number', min: 0.05, step: 0.25 } },
   { key: 'exit', group: 'battle', label: 'Exit (m)', help: 'Extraction line this many meters out. Alone, keeps the title and the save.', practice: false, input: { kind: 'number', min: 1, step: 10 } },
   { key: 'lead', group: 'battle', label: 'Lead (m)', help: "A Pursuit's Monolith starts with its prow this many meters behind the machine (mode Pursuit); 0: caught at once. Given, it starts there with no entrance. Default: it runs up from under the frame to `PURSUIT.lead`, a short one.", practice: false, input: { kind: 'number', min: 0, step: 1 } },
@@ -98,6 +101,9 @@ export const PARAM_DEFS: readonly ParamDef[] = [
 
   { key: 'doctrine', group: 'enemy', label: 'Doctrine', help: "The defenders' doctrine (their mix, and how they split posts and waves).", practice: true, input: { kind: 'select', options: () => named(DOCTRINES) } },
   { key: 'mix', group: 'enemy', label: 'Mix', help: "Every battle's enemy mix (relative odds), replacing the doctrine's.", practice: true, input: { kind: 'widget', widget: 'mix' } },
+  { key: 'sappers', group: 'enemy', label: 'Sappers', help: "A sapper team put on the hull at the start, in one state: climb (at its right side; add freeze to hold it there, or it falls off a hull above the boarding speed), aboard (on deck, crossing to a part), set (the charge set on a part, its fuse running), or laid (a charge on the hull's line ahead). aboard and set take a part's id after a colon (aboard:turret, set:reactor); without one, aboard is the team's own pick and set is the main gun.", practice: true, input: { kind: 'text', placeholder: 'aboard:turret' } },
+  { key: 'jumptroops', group: 'enemy', label: 'Jump troops', help: "A pair of jump troops beside the hull at the start (added when none is alive), in one state: leap (leapfrogging as in play), air (one held at the top of a leap, riding beside the hull, the other on the ground), or ground (both held on the ground, still firing). A state holds until the dev console sets another.", practice: true, input: { kind: 'select', options: () => (['leap', 'air', 'ground'] as const).map((s): Option => [s, s]) } },
+  { key: 'radar', group: 'enemy', label: 'Mobile radar', help: "A mobile radar ahead at the start, tracking the hull where it can: beside a field battery, beside a missile launcher (both put down 100 off the hull's line), or alone (130 off it). Each use adds one.", practice: true, input: { kind: 'select', options: () => (['battery', 'launcher', 'none'] as const).map((s): Option => [s, s]) } },
   { key: 'spawn', group: 'enemy', label: 'Spawn at start', help: 'Units put on screen ahead when the battle starts, on top of its own.', practice: true, input: { kind: 'widget', widget: 'spawn' } },
 
   { key: 'chassis', group: 'behemoth', label: 'Chassis', help: 'The hull built.', practice: true, input: { kind: 'select', options: () => Object.values(CHASSIS).map((c): Option => [c.id, c.name]) } },
@@ -120,6 +126,8 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'desk', group: 'audio', label: 'Sound desk session', help: "Plays the battle music with what the sound desk (sound.html) last saved in this browser: its settings, and each piece's changed parts.", practice: false, input: { kind: 'flag' } },
 
   { key: 'discoveries', group: 'dev', label: 'Discoveries', help: "Each unit's first-sighting popup: fresh (as if none were ever met; still saved), or all (none shown). Default: the saved list.", practice: false, input: { kind: 'select', options: () => [['fresh', 'fresh'], ['all', 'all met']] } },
+  { key: 'record', group: 'dev', label: 'Service record', help: "The service record this page plays with: fresh (an empty one, as a new player's), or all (every kind identified, every commendation earned, every choice open, the held-back Directives too). Keeps the title; nothing is saved to the real record while it's set. Default: the saved record.", practice: false, input: { kind: 'select', options: () => [['fresh', 'fresh'], ['all', 'all']] } },
+  { key: 'commend', group: 'dev', label: 'Commendations', help: `Commendations granted, or taken back with a -, over the saved record or the one above. Keeps the title; nothing is saved to the real record while it's set. Granting firstExtraction or deepStrike also opens the Directive held back behind it (Interdiction, Breakthrough; all with record=all). Ids: ${COMMENDATION_IDS.join(', ')}.`, practice: false, input: { kind: 'text', placeholder: 'skirtChaser,-deepStrike' } },
   { key: 'god', group: 'dev', label: 'God mode', help: 'Hits land but take nothing off (dev console).', practice: false, input: { kind: 'flag' } },
   { key: 'freeze', group: 'dev', label: 'Freeze enemies', help: 'Enemies hold still and hold fire (dev console).', practice: false, input: { kind: 'flag' } },
   { key: 'nospawns', group: 'dev', label: 'No spawns', help: 'Nothing new arrives: no posts filled, no waves (dev console).', practice: false, input: { kind: 'flag' } },

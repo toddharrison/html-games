@@ -2,7 +2,7 @@ import type { ApproachId } from '../content/approaches';
 import type { BiomeId } from '../content/biomes';
 import type { ConditionId } from '../content/conditions';
 import type { DoctrineId } from '../content/doctrines';
-import type { EnemyId } from '../content/enemies';
+import { ENEMIES, type EnemyId } from '../content/enemies';
 import type { BattleModeId } from '../content/modes';
 import type { TrainCarId } from '../content/trainCars';
 import type { MonolithSetup } from './monolith';
@@ -42,13 +42,17 @@ export interface BattleOverrides {
  */
 export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows: number, over: BattleOverrides = {}): WorldOptions {
   const recipe = battleRecipe(run, over.recipe);
+  const enemy = battleEnemy(run, recipe, over.doctrine);
+  // A run's opening battle is fought without the units kept out of it (`EnemyDef.notFirst`: sappers,
+  // SPEC §7.5), so it stays the plain fight it was. A practice mix (`over.mix`) fields what it says.
+  if (run.battle === 0) enemy.mix = Object.fromEntries(Object.entries(enemy.mix).filter(([id]) => !ENEMIES[id as EnemyId].notFirst));
   return {
     seed: battleSeed(run),
     recipe,
     frameWidth,
     fieldRows,
     behemoth: run.behemoth,
-    ...battleEnemy(run, recipe, over.doctrine),
+    ...enemy,
     ...(over.mix ? { mix: over.mix } : {}),
     ...(over.threat !== undefined ? { threat: over.threat } : {}),
     battleLength: over.battleLength ?? battleLength(run),

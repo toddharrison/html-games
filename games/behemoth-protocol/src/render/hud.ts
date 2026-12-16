@@ -1,5 +1,5 @@
 import { MODES } from '../content/modes';
-import { MASS } from '../content/tuning';
+import { ENDLESS, MASS } from '../content/tuning';
 import Phaser from 'phaser';
 import type { BattleLayout } from '../config';
 import type { ArmorArc } from '../content/chassis';
@@ -27,6 +27,8 @@ import { ecmSwitchedOn } from '../sim/ecm';
 import { poolUnder } from '../sim/pools';
 import { feedingInto } from '../sim/trailer';
 import { clock } from '../sim/run';
+import { endlessDistance } from '../sim/endless';
+import { sapperMarks } from '../sim/sappers';
 import type { World } from '../sim/world';
 import type { DirectiveGoal } from '../content/directives';
 import { boundsOf, hullArt, SCHEMATIC_MID, schematicBoxes, schematicMarks, schematicScale, trailerBoxes } from './hulls';
@@ -366,7 +368,7 @@ export class Hud {
 
     for (const row of this.rows) this.drawWeaponRow(b, row, bar);
 
-    this.display.draw(g, this.sx, this.sy, b, w.drones, w.time, this.flashes);
+    this.display.draw(g, this.sx, this.sy, b, w.drones, w.time, this.flashes, sapperMarks(w));
     this.updateReadouts(w, pending);
 
     // The objective (SPEC §4.4): the targets destroyed, amber while some are still out there.
@@ -544,16 +546,19 @@ export class Hud {
 
   /**
    * The right panel under the machine: at its foot, the tally (the battle, where it's fought, kills,
-   * salvage, the exit, the last stand) under the status rows. `pending`: salvage still flying to the hull.
+   * salvage, the exit, the last stand; an endless run's own, `endlessTally`) under the status rows. `pending`: salvage still flying to the hull.
    */
   private updateReadouts(w: World, pending: number): void {
     const b = w.behemoth;
-    const toGo = Math.max(0, Math.ceil((w.exitX - b.x) / 10));
-    const exit = w.extractedAt !== null ? 'Extracted' : `Exit ${toGo}m`;
     // The condition under where it's fought; a storm says when a squall is on.
     const squall = (w.condition?.squall ?? 0) > 0.3 ? ' - squall' : '';
-    const where = [`Battle ${this.run.battle}`, ...this.run.where.split('\n'), ...(this.run.condition ? [`${this.run.condition}${squall}`] : [])];
-    const tally = [`Kills ${w.stats.kills}`, `Salvage ${this.run.salvage + w.stats.salvage - pending}`, exit];
+    const where = [w.endless ? 'No extraction' : `Battle ${this.run.battle}`, ...this.run.where.split('\n'), ...(this.run.condition ? [`${this.run.condition}${squall}`] : [])];
+    let tally: string[];
+    if (w.endless) tally = endlessTally(w);
+    else {
+      const toGo = Math.max(0, Math.ceil((w.exitX - b.x) / 10));
+      tally = [`Kills ${w.stats.kills}`, `Salvage ${this.run.salvage + w.stats.salvage - pending}`, w.extractedAt !== null ? 'Extracted' : `Exit ${toGo}m`];
+    }
     const ls = w.lastStand;
     const stand = ls && !b.destroyed ? ['Last stand', `Wave ${ls.wave}  next ${Math.ceil(ls.nextWave)}s`, `Held ${Math.floor(ls.time)}s`] : [];
 
@@ -600,6 +605,16 @@ export class Hud {
     this.debug.setVisible(lines !== null);
     if (lines) updateText(this.debug, lines.join('\n'));
   }
+}
+
+/**
+ * An endless run's tally (SPEC §3.2), in place of a battle's kills, salvage, and exit: the kills, the
+ * distance covered, and the next supply line's number and how far off it is.
+ */
+export function endlessTally(w: World): string[] {
+  const e = w.endless!;
+  const toGo = Math.max(0, Math.ceil((e.nextX - w.behemoth.x) / ENDLESS.unitsPerMetre));
+  return [`Kills ${w.stats.kills}`, `Distance ${endlessDistance(w).toLocaleString('en-US')}m`, `Line ${e.line + 1} in ${toGo}m`];
 }
 
 /** What the HUD knows about the run: this battle's number, salvage banked, where it's fought, the callsign, and a sector objective's Directive ask. */

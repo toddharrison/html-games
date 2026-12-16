@@ -2,7 +2,8 @@
 // browser, rendering, or sound, as fast as the CPU goes, and prints a table (src/dev/bench.ts). Use it
 // to tune the autopilot or check battles; `npm run playtest` is for seeing the real page.
 //
-//   npm run bench [-- [--count N] [--first K] [--seconds S] [--stock] [--hull ID] [--style ID] [--mode pursuit]]
+//   npm run bench [-- [--count N] [--first K] [--seconds S] [--stock] [--hull ID] [--style ID] [--mode ID]
+//                     [--doctrine ID] [--patch FILE] [--tally]]
 //
 //   --count    battles to play (default 12)
 //   --first    the first attract-mode clip setting to play (default 0); each battle is the next clip's
@@ -14,14 +15,47 @@
 //              clip's seed), a table each, then a line a hull comparing them.
 //   --style    the bot's play style, by id: cautious, standard, aggressive (default standard;
 //              src/content/botStyles.ts). Any but standard is named in the header line.
-//   --mode     pursuit: every battle is its clip's as a Pursuit (the Monolith behind, its command post
-//              ahead), on the real battlefield (21 rows, not the attract mode's 36), default --seconds
-//              300; it prints a line a hull (post destroyed, outcomes, immobilized, seconds caught, the
-//              lowest and the mean lead, treads, armor) and no battle-by-battle tables. The only mode taken.
+//   --mode     every battle is its clip's fought as this mode (assault, breach, chase, intercept,
+//              gauntlet, pursuit), at its ordinary length on the real battlefield (21 rows, not the
+//              attract mode's 36), and the header line names it. pursuit: the Monolith behind, its
+//              command post ahead, default --seconds 300; it prints a line a hull (post destroyed,
+//              outcomes, immobilized, seconds caught, the lowest and the mean lead, treads, armor) and
+//              no battle-by-battle tables.
+//   --doctrine every battle against this doctrine's forces (combined, armoredFist, entrenched, raiders,
+//              longGuns) in place of each clip's own; the header line names it.
+//   --patch    a JSON file of values deep-merged into the content and tuning tables for the run, by
+//              table (enemies, doctrines, weapons, modes, biomes, approaches, chassis, tuning), e.g.
+//              {"doctrines": {"combined": {"mix": {"sappers": 0}}}}. A weight of 0 in a mix is the
+//              unit's absence. The header line names the file.
+//   --tally    after the tables, a line a hull of means a battle: sapper teams aboard, their charges
+//              gone off on the hull and on the ground, Breach wall guns and field batteries destroyed,
+//              and the player's rounds shot down by enemy point defense; then a second table for jump
+//              troops: pairs and soldiers fielded, soldiers killed and by what (the hull's PD, hunter
+//              drones, other fire on the ground, crushed, the reactor's blast), the hull damage their
+//              rockets did, all means a battle, and how long a soldier killed and a pair wiped out lived;
+//              then a third for mobile radars: fielded, seconds of track, killed and by what (crushed,
+//              missiles, shells, guns, beams, other), the hits and damage the hull took from the enemy's
+//              lobbed shells and its missiles (every battle), and how long a radar killed lived.
 //
 // Whole runs instead of battles: `npm run bench -- --runs N [...]`, the run bench (scripts/run-bench.mjs,
 // whose header lists its flags): the bot plays N whole runs a hull and style, map, depots, and events.
+//
+// No extraction, the endless run (SPEC §3.2), instead of battles (src/dev/endlessBench.ts):
+//
+//   npm run bench -- --endless [--count N] [--hull ID] [--seconds S] [--line N]
+//
+//   --count    runs to play a hull (default 6); run K is seed 7919 x (K + 1), the same ground for every hull
+//   --hull     one hull, by chassis id; without it, every hull plays the same seeds
+//   --seconds  most battle seconds a run (default 3600); a run still going then is counted under "cap"
+//   --line     every run starts at this supply line (its threat and its distance), default 0
+//
+// Every run is the mode's own: the hull's stock loadout (there is no other fit to ask for, so --stock
+// changes nothing), the biome and condition its seed draws. It prints a line a hull: runs; mean and best distance (m); means a run of lines crossed, kills, and the
+// final blast's kills; the mean score's parts from kills and from the blast (m) and the mean and best
+// score; and how many runs ended with the reactor (drive working), with the drive (the last stand),
+// or at the cap.
 
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
 
@@ -30,7 +64,33 @@ const args = process.argv.slice(2);
 
 // The run bench is loaded only when asked for: the battle bench never imports the run bot.
 if (args.includes('--runs')) await import('./run-bench.mjs');
+else if (args.includes('--endless')) await endlessBench();
 else await battleBench();
+
+async function endlessBench() {
+  const number = (name) => {
+    const i = args.indexOf(`--${name}`);
+    return i < 0 ? {} : { [name]: Number(args[i + 1]) };
+  };
+  const i = args.indexOf('--hull');
+  const hull = i < 0 ? undefined : args[i + 1];
+  const opts = { ...number('count'), ...number('seconds'), ...number('line') };
+  const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true }, appType: 'custom' });
+  try {
+    const bench = await server.ssrLoadModule('/src/dev/endlessBench.ts');
+    const { CHASSIS } = await server.ssrLoadModule('/src/content/chassis.ts');
+    if (hull !== undefined && !(hull in CHASSIS)) throw new Error(`--hull: no chassis "${hull}" (${Object.keys(CHASSIS).join(', ')})`);
+    const t0 = performance.now();
+    const all = hull !== undefined ? [{ hull, rows: bench.runEndlessBench({ ...opts, hull }) }] : bench.runEndlessBenchAll(opts);
+    const simSeconds = all.reduce((t, { rows }) => t + rows.reduce((u, r) => u + r.seconds, 0), 0);
+    console.log(`No extraction: ${all.map(({ hull }) => CHASSIS[hull].name).join(', ')}; stock fits${opts.line ? `; from line ${opts.line}` : ''}\n`);
+    console.log(bench.endlessReport(all));
+    const ms = performance.now() - t0;
+    console.log(`\n${Math.round(simSeconds)} s of battle in ${(ms / 1000).toFixed(1)} s (${Math.round((simSeconds * 1000) / ms)}x real time)`);
+  } finally {
+    await server.close();
+  }
+}
 
 async function battleBench() {
   const value = (name) => {
@@ -46,7 +106,9 @@ async function battleBench() {
     ...given('hull'),
     ...given('style'),
     ...given('mode'),
+    ...given('doctrine'),
   };
+  const patch = value('patch') === undefined ? undefined : JSON.parse(readFileSync(value('patch'), 'utf8'));
 
   // Vite compiles the TypeScript sim for Node; nothing is served.
   const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true }, appType: 'custom' });
@@ -56,27 +118,31 @@ async function battleBench() {
     const { BOT_STYLES, DEFAULT_BOT_STYLE } = await server.ssrLoadModule('/src/content/botStyles.ts');
     if (opts.hull !== undefined && !(opts.hull in CHASSIS)) throw new Error(`--hull: no chassis "${opts.hull}" (${Object.keys(CHASSIS).join(', ')})`);
     if (opts.style !== undefined && !(opts.style in BOT_STYLES)) throw new Error(`--style: no style "${opts.style}" (${Object.keys(BOT_STYLES).join(', ')})`);
-    if (opts.mode !== undefined && opts.mode !== 'pursuit') throw new Error(`--mode: only "pursuit" (the other modes come in the clips)`);
-    const style = opts.style !== undefined && opts.style !== DEFAULT_BOT_STYLE ? `; style: ${BOT_STYLES[opts.style].name}` : '';
+    const { MODES } = await server.ssrLoadModule('/src/content/modes.ts');
+    const { DOCTRINES } = await server.ssrLoadModule('/src/content/doctrines.ts');
+    if (opts.mode !== undefined && !(opts.mode in MODES)) throw new Error(`--mode: no mode "${opts.mode}" (${Object.keys(MODES).join(', ')})`);
+    if (opts.doctrine !== undefined && !(opts.doctrine in DOCTRINES)) throw new Error(`--doctrine: no doctrine "${opts.doctrine}" (${Object.keys(DOCTRINES).join(', ')})`);
+    const pursuit = opts.mode === 'pursuit';
+    const style =
+      (opts.style !== undefined && opts.style !== DEFAULT_BOT_STYLE ? `; style: ${BOT_STYLES[opts.style].name}` : '') +
+      (opts.mode !== undefined && !pursuit ? `; mode: ${MODES[opts.mode].name}` : '') +
+      (opts.doctrine !== undefined ? `; doctrine: ${DOCTRINES[opts.doctrine].name}` : '') +
+      (patch !== undefined ? `; patch: ${value('patch')}` : '');
     const t0 = performance.now();
-    let simSeconds;
-    if (opts.mode === 'pursuit') {
-      const all = opts.hull !== undefined ? [{ hull: opts.hull, rows: bench.runBench(opts) }] : bench.runBenchAll(opts);
-      simSeconds = all.reduce((t, { rows }) => t + rows.reduce((u, r) => u + r.seconds, 0), 0);
+    const all = bench.withBenchPatch(patch, () => (opts.hull !== undefined ? [{ hull: opts.hull, rows: bench.runBench(opts) }] : bench.runBenchAll(opts)));
+    const simSeconds = all.reduce((t, { rows }) => t + rows.reduce((u, r) => u + r.seconds, 0), 0);
+    if (pursuit) {
       const stock = opts.loadout === 'stock' ? 'stock fits' : 'random fits';
       console.log(`Pursuit: ${all.map(({ hull }) => CHASSIS[hull].name).join(', ')}; ${stock}${style}\n`);
       console.log(bench.pursuitReport(all));
     } else if (opts.hull !== undefined) {
-      const rows = bench.runBench(opts);
-      simSeconds = rows.reduce((t, r) => t + r.seconds, 0);
       console.log(`Hull: ${CHASSIS[opts.hull].name}${style}\n`);
-      console.log(bench.benchReport(rows));
+      console.log(bench.benchReport(all[0].rows));
     } else {
-      const all = bench.runBenchAll(opts);
-      simSeconds = all.reduce((t, { rows }) => t + rows.reduce((u, r) => u + r.seconds, 0), 0);
       console.log(`Hulls: ${all.map(({ hull }) => CHASSIS[hull].name).join(', ')}${style}\n`);
       console.log(bench.benchAllReport(all));
     }
+    if (args.includes('--tally')) console.log(`\n${bench.tallyReport(all.map(({ hull, rows }) => ({ name: CHASSIS[hull].name, tallies: rows.map((r) => r.tally) })))}`);
     const ms = performance.now() - t0;
     console.log(`\n${Math.round(simSeconds)} s of battle in ${(ms / 1000).toFixed(1)} s (${Math.round((simSeconds * 1000) / ms)}x real time)`);
   } finally {

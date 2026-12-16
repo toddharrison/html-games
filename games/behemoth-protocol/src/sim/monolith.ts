@@ -4,6 +4,7 @@ import { PURSUIT, SPAWNER } from '../content/tuning';
 import { WEAPONS } from '../content/weapons';
 import { applyHit, damageComponent, hitched, hullWidth, lateralLimit, mobile, speedLimits, towedFootprint, type BehemothState } from './behemoth';
 import { destroyEnemy, spawnEnemy } from './enemies';
+import { aloft } from './entities';
 import { TIMER_SLACK } from './loop';
 import { clamp } from './math';
 import { objectiveLost } from './objective';
@@ -431,8 +432,8 @@ function release(w: World, m: MonolithState): void {
 /** What the prow has passed is gone: units, jettisoned trailers, what burned or lay on the ground, and what stood on it. */
 function overrun(w: World, m: MonolithState): void {
   for (const e of w.enemies) {
-    // (A unit still rolling out of a bay isn't under it yet.)
-    if (!e.alive || e.x >= m.x || (e.bay ?? 0) > 0) continue;
+    // (A unit still rolling out of a bay isn't under it yet, nor is one in the air over it.)
+    if (!e.alive || e.x >= m.x || (e.bay ?? 0) > 0 || aloft(e)) continue;
     // The command post under it is a post missed; anything else just drops out (no kill, no salvage).
     if (e.objective) objectiveLost(w, e);
     else e.alive = false;
@@ -475,6 +476,7 @@ export function destroyMonolith(w: World): void {
   m.near = false;
   m.shots = [];
   m.doors = [0, 0];
-  for (const e of w.enemies) if (e.alive && e.x < m.x + PURSUIT.blast) destroyEnemy(w, e, 'hazard');
+  // (A unit in the air rides out its blast, SPEC §7.7.)
+  for (const e of w.enemies) if (e.alive && !aloft(e) && e.x < m.x + PURSUIT.blast) destroyEnemy(w, e, 'hazard');
   w.events.push({ type: 'monolithDestroyed', x: m.x, y: w.terrain.height / 2 });
 }

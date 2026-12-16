@@ -464,10 +464,13 @@ describe('battles without the combat drones', () => {
   // The battle's main stream after 90 s, pinned: none of the combat drones' randomness may come from
   // it. Re-pin only for a deliberate change to the sim. Driven by a fixed command (straight on at
   // cruise, the main guns firing straight ahead), not the autopilot, so a change to the bot can't
-  // move it (Dec 9: it was the autopilot's, re-pinned each time the bot changed).
+  // move it (Dec 9: it was the autopilot's, re-pinned each time the bot changed). Fought without
+  // sappers (the mix as it was before them), so it also pins that a battle with none plays as it did.
   function battle(bays: ModuleId[] | null) {
     const run = bays ? newRun(7, 'class2', ['trailer'], {}, bays) : newRun(7);
-    const w = createWorld({ seed: 7, frameWidth: 324, fieldRows: 21, behemoth: run.behemoth, threat: 9 });
+    const opts = { seed: 7, frameWidth: 324, fieldRows: 21, behemoth: run.behemoth, threat: 9 };
+    const { sappers: _, ...mix } = createWorld(opts).mix;
+    const w = createWorld({ ...opts, mix });
     let flew = 0;
     for (let i = 0; i < 60 * 90 && !w.behemoth.destroyed; i++) {
       stepWorld(w, { ...IDLE_COMMAND, aimX: w.behemoth.x + 200, aimY: w.behemoth.y, fireMain: true });

@@ -133,6 +133,58 @@ describe('cuesFor', () => {
       expect(cue.x).toBeUndefined();
     }
   });
+
+  it('calls sappers on the radio as they board and lay, sounds the alarm on a set charge, and blasts the hull', () => {
+    const at = { x: 5, y: 6 };
+    // Grapples on the side as a team starts up it.
+    expect(cuesFor({ type: 'sapperClimb', id: 1, ...at }, context())).toEqual([{ sound: 'clank', size: 0.4, ...at }]);
+    // Boots on the deck, in the cab, and the call on the radio.
+    const boarded = cuesFor({ type: 'boarded', id: 1, component: 'turret', ...at }, context());
+    expect(boarded.map((q) => q.sound)).toEqual(['radio', 'clank']);
+    expect(boarded.every((q) => q.x === undefined)).toBe(true);
+    expect(sounds({ type: 'chargeSet', id: 1, component: 'turret', ...at, fuse: 4 })).toEqual(['alarm']);
+    expect(cuesFor({ type: 'chargeSet', id: 1, component: 'turret', ...at, fuse: 4 }, context())[0]!.x).toBeUndefined();
+    // The blast on the hull, where it sits; the part's loss sounds as any loss does (componentDestroyed).
+    const blast = cuesFor({ type: 'chargeBlast', component: 'turret', ...at, destroyed: true }, context());
+    expect(blast.map((q) => q.sound)).toEqual(['explosion', 'hullHit']);
+    expect(blast.every((q) => q.x === at.x && q.y === at.y)).toBe(true);
+    expect(sounds({ type: 'chargeLaid', id: 1, charge: 2, ...at })).toEqual(['radio']);
+    // A laid charge going off is its blast's own explosion; jumping clear, falling off, and a dead charge are quiet.
+    for (const ev of [
+      { type: 'chargeFired', charge: 2, ...at, radius: 24, by: 'hand' },
+      { type: 'sapperClear', id: 1, ...at },
+      { type: 'sapperFell', id: 1, ...at },
+      { type: 'chargeDead', charge: 2, ...at },
+    ] as SimEvent[])
+      expect(sounds(ev)).toEqual([]);
+    // The calls are heard whatever else is sounding.
+    for (const s of ['radio', 'alarm'] as const) expect(VITAL.has(s)).toBe(true);
+  });
+
+  it("sounds a jump trooper's jets as it takes off and its armor as it lands, where it is", () => {
+    const at = { x: 5, y: 6 };
+    expect(cuesFor({ type: 'jumpTakeOff', id: 1, ...at, toX: 120, toY: 6, time: 1.2 }, context())).toEqual([{ sound: 'missile', size: 0.2, ...at }]);
+    expect(cuesFor({ type: 'jumpLand', id: 1, ...at }, context())).toEqual([{ sound: 'clank', size: 0.5, ...at }]);
+    // Neither is the cab's missile warning: that is for missiles fired at the hull.
+    expect(sounds({ type: 'jumpTakeOff', id: 1, ...at, toX: 120, toY: 6, time: 1.2 })).not.toContain('missileWarning');
+    // Point defense's shot at a soldier in the air sounds as its shot at a round does.
+    const pd = { type: 'intercept', weapon: 'pdLaser', x0: 0, y0: 0, x: 40, y: 10, hit: true } as const;
+    expect(sounds({ ...pd, unit: 7 })).toEqual(sounds(pd));
+  });
+
+  it("calls a battle's first radar track on the radio, in the cab; a radar's later tracks are quiet", () => {
+    const at = { x: 5, y: 6 };
+    const first = cuesFor({ type: 'radarTrack', id: 1, ...at, first: true }, context());
+    expect(first).toEqual([{ sound: 'radio', size: 1 }]);
+    expect(sounds({ type: 'radarTrack', id: 1, ...at })).toEqual([]);
+    expect(VITAL.has('radio')).toBe(true);
+  });
+
+  it("calls an endless run's supply line on the radio, the racks clanking as they fill, in the cab", () => {
+    const cues = cuesFor({ type: 'supplyLine', line: 4, x: 20070, rearmed: 3, repaired: 7, threat: 7.95, doctrine: 'armoredFist' }, context());
+    expect(cues.map((q) => q.sound)).toEqual(['radio', 'clank']);
+    expect(cues.every((q) => q.x === undefined)).toBe(true);
+  });
 });
 
 describe('place', () => {

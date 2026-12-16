@@ -3,7 +3,7 @@ import type { ArmorArc } from '../content/chassis';
 import { TERRAIN_GEN } from '../content/tuning';
 import type { WeaponDef } from '../content/weapons';
 import { autoGroupFor, autoReach, baySites, firingBinding, hitched, hullToWorld, hullWidth, IDLE_COMMAND, mountPosition, mountWorldAngle, ringOf, ringOnAuto, turretTraverseScale, type BehemothState, type HardpointState, type PlayerCommand } from '../sim/behemoth';
-import type { Enemy } from '../sim/entities';
+import { aloft, onHull, type Enemy } from '../sim/entities';
 import { frameRight } from '../sim/frame';
 import { angleDiff } from '../sim/math';
 import { roundRange } from '../sim/projectiles';
@@ -110,7 +110,8 @@ export function demoCommand(w: World): PlayerCommand {
 export function botCommand(w: World, style: BotStyleId): PlayerCommand {
   const b = w.behemoth;
   const top = frameRight(w.frame);
-  const seen = w.enemies.filter((e) => e.alive && !e.hidden && e.x > w.frame.left && e.x < top && e.y > 0 && e.y < w.terrain.height);
+  // Not a sapper team on its own hull, climbing or aboard (SPEC §7.5), nor a unit in the air (SPEC §7.7): nothing it fires can touch them.
+  const seen = w.enemies.filter((e) => e.alive && !e.hidden && !onHull(e) && !aloft(e) && e.x > w.frame.left && e.x < top && e.y > 0 && e.y < w.terrain.height);
   const fight = BOT_STYLES[style].fight;
   const { target, onto } = pickTarget(w, seen, fight);
   const aiming = onto !== null;

@@ -4,6 +4,7 @@
  * a chassis' own speeds and steering. Type-only imports, so any module can import this without
  * cycles.
  */
+import type { GuardDef } from './behaviors';
 import type { BiomeId } from './biomes';
 import type { EnemyId, WaveSide } from './enemies';
 
@@ -595,6 +596,39 @@ export const ENCOUNTER = {
      */
     sides: { ahead: 3, behind: 2, left: 1.5, right: 1.5 } as Record<WaveSide, number>,
   },
+};
+
+/**
+ * Gun trucks on guard (SPEC §7.6; the user, Dec 15, 2026: "a gun truck should also be placed in
+ * defence of field batteries from time to time, and for the breach wall"). Every number provisional.
+ * - `battery`: the odds a field battery a defenders' post buys has a truck posted with it, paid from
+ *   that post (it buys less else). Rolled from the battle seed's own stream.
+ * - `wall`: the odds a Breach wall has one behind it near the middle (`objective`: a sector
+ *   objective's wall), paid off the alert clock's waves. Rolled from the battle seed's own stream.
+ * - `role`: what it does there (`GuardDef`); `after` is its circle once there's nothing left to
+ *   cover (a light tank's).
+ */
+export const GUARD = {
+  unit: 'gunTruck' as EnemyId,
+  battery: { unit: 'artillery' as EnemyId, chance: 1 / 3 },
+  wall: { chance: 0.5, objective: 1 },
+  role: {
+    kind: 'guard',
+    rearInset: 0,
+    siege: null,
+    wards: ['artillery', 'gunEmplacement', 'weaponTower', 'rocketBunker', 'howitzerPit'],
+    roam: 70,
+    behind: 22,
+    leftBehind: 40,
+    after: {
+      kind: 'skirmisher',
+      orbit: { minRange: 70, maxRange: 120, angularSpeed: 0.35 },
+      replan: { every: [3, 7], flip: 0.4 },
+      lead: 0.6,
+      rearInset: 0.15,
+      siege: null,
+    },
+  } satisfies GuardDef,
 };
 
 /** How enemy units fire and move, across every unit type (per-unit numbers are in `ENEMIES`). */
@@ -1264,8 +1298,33 @@ export const RUN = {
 export const DIRECTIVE = {
   /** Extra actions at the next depot (the next sector's forward depot) for taking a sector's objective. */
   sectorReward: 1,
+  /**
+   * A sector's objective missed: the share of its extraction salvage still paid (the rest is what the
+   * miss cost; the user, Dec 15, 2026: "failing objectives on a single mission should reduce the
+   * payout"; the half is provisional, SPEC §16 Q62). Not the run's last objective, which pays nothing.
+   */
+  missedPay: 0.5,
   /** Decapitation: the command post's pad behind the fortress wall (columns behind the bunker row, and its size in tiles). */
   keep: { behind: 3, cols: 3, rows: 3 },
+};
+
+/**
+ * No extraction, the endless run (SPEC §3.2; `sim/endless.ts`). Every number provisional (§16 Q65).
+ * The ramp starts where Easy's first sector does (`ENCOUNTER.baseThreat` × Easy's threat share: no
+ * number of its own) and never stops.
+ */
+export const ENDLESS = {
+  /** World units from one supply line to the next: 500 m (10 units are a metre, as the HUD counts). */
+  lineSpacing: 5000,
+  /** World units to a metre of distance. */
+  unitsPerMetre: 10,
+  /** Threat added at every supply line, without a cap. */
+  threatStep: 0.5,
+  /** A supply line gives every part still working this share of its full integrity back. */
+  repair: 0.35,
+  /** The score, in metres: what every enemy destroyed is worth, and what one the final blast takes is worth on top. */
+  kill: 5,
+  blastKill: 50,
 };
 
 /**

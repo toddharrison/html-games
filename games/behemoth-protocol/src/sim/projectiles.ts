@@ -1,7 +1,7 @@
 import { BARRAGE, CONCEALMENT, SWARM } from '../content/tuning';
 import type { BeamSpec, ProjectileSpec, RoundSpec, ShellSpec, TargetClass, WeaponDef } from '../content/weapons';
 import { applyHit, hitArc, hitched, hullBox, inTrailer } from './behemoth';
-import { sealed, type Enemy, type Projectile } from './entities';
+import { aloft, onHull, reachedBy, sealed, type Enemy, type Projectile, type Reach } from './entities';
 import type { KillCause } from './events';
 import { blastDrones, burstOnDrones, damageDrone, droneAt } from './drones';
 import { breakLock, destroyEnemy, hitFacing } from './enemies';
@@ -11,7 +11,8 @@ import { fireBurst, igniteAt, igniteBlast, ignitesOf } from './fire';
 import { spawnPool } from './pools';
 import { shieldStop } from './shield';
 import { legged } from './strider';
-import { hitTrailer, hullBlast, mineAt, triggerMine } from './trailer';
+import { shieldShare, shootCharge } from './sappers';
+import { hitTrailer, hullBlast, mineAt, trailerMineAt, triggerMine } from './trailer';
 import type { World } from './world';
 
 /**
@@ -136,7 +137,9 @@ function steerMissile(w: World, p: Projectile, dt: number): void {
   const spec = roundSpec(p.weapon);
   if (spec.kind !== 'missile') return;
   if (p.owner === 'player') {
-    let t = p.targetId === null ? undefined : w.enemies.find((e) => e.id === p.targetId && e.alive);
+    // A team that has got onto the hull, climbing or aboard, is out of a missile's reach (SPEC §7.5),
+    // and so is a unit that has gone up into the air (SPEC §7.7): the lock is lost.
+    let t = p.targetId === null ? undefined : w.enemies.find((e) => e.id === p.targetId && e.alive && !onHull(e) && !aloft(e));
     // A swarm missile whose target is gone turns onto the nearest unit in view, if one's close.
     if (!t && p.targetId !== null && spec.swarm) t = swarmRetarget(w, p) ?? undefined;
     if (t && jam(w, p, t)) t = undefined;
@@ -152,7 +155,7 @@ function steerMissile(w: World, p: Projectile, dt: number): void {
     p.tx = w.behemoth.x;
     p.ty = w.behemoth.y;
   }
-  const heading = rotateToward(Math.atan2(p.vy, p.vx), Math.atan2(p.ty - p.y, p.tx - p.x), spec.turnRate * dt);
+  const heading = rotateToward(Math.atan2(p.vy, p.vx), Math.atan2(p.ty - p.y, p.tx - p.x), spec.turnRate * (p.turn ?? 1) * dt);
   p.vx = Math.cos(heading) * spec.speed;
   p.vy = Math.sin(heading) * spec.speed;
 }
@@ -214,13 +217,16 @@ function stepPlayerRound(w: World, p: Projectile, dt: number): void {
     return;
   }
   for (const e of w.enemies) {
-    // Rounds pass over a shut trapdoor.
-    if (e.alive && !sealed(e) && Math.hypot(e.x - p.x, e.y - p.y) <= e.def.radius + 1.5) {
+    // Rounds pass over a shut trapdoor, a sapper team on the hull, and a unit in the air; a hunter
+    // drone's hits one aboard and one in the air (SPEC §7.5, §7.7).
+    if (e.alive && (!sealed(e) || (p.hunter && reachedBy(e, 'hunter'))) && Math.hypot(e.x - p.x, e.y - p.y) <= e.def.radius + 1.5) {
       if (spec.kind === 'bullet') {
         p.alive = false;
         const armor = e.def.facing ? hitFacing(e, p.vx, p.vy) : undefined;
-        damageEnemy(w, e, spec, spec.damage, direct(p));
-        w.events.push({ type: 'impact', x: p.x, y: p.y, armor });
+        // A sapper team's shield bearer, between it and the hull, takes small arms from the hull's side (SPEC §7.5): they ring off him.
+        const shield = shieldShare(w, e, p);
+        damageEnemy(w, e, spec, spec.damage * shield, direct(p), 'shot', p.hunter ? 'hunter' : undefined);
+        w.events.push(shield < 1 ? { type: 'shieldBlock', x: p.x, y: p.y } : { type: 'impact', x: p.x, y: p.y, armor });
       } else {
         detonate(w, p, e);
       }
@@ -282,7 +288,8 @@ function stepEnemyRound(w: World, p: Projectile): void {
     burstOn(w, p, spec);
     return;
   }
-  const mine = mineAt(w, p.x, p.y);
+  // Enemy fire sets off a jettisoned trailer, never a sapper team's own charge.
+  const mine = trailerMineAt(w, p.x, p.y);
   if (mine) {
     triggerMine(mine);
     w.events.push({ type: 'impact', x: p.x, y: p.y });
@@ -390,6 +397,7 @@ function detonate(w: World, p: Projectile, target?: Enemy): void {
   if (spec.kind === 'shell' && spec.pool) spawnPool(w, p.x, p.y, spec, spec.pool);
   if (fire) fireBurst(w, p.x, p.y, r, fire, undefined, spec);
   for (const m of w.mines) if (Math.hypot(m.x - p.x, m.y - p.y) <= r + m.radius) triggerMine(m);
+  for (const c of w.charges) if (Math.hypot(c.x - p.x, c.y - p.y) <= r + c.body) shootCharge(c);
 
   // A lobbed shell comes down on top of whatever it catches.
   const from = spec.kind === 'shell' && spec.lobbed ? 'top' : 'splash';
@@ -427,6 +435,8 @@ function ownBlast(w: World, x: number, y: number, r: number, damage: number): vo
  */
 export function coverProtection(w: World, e: Enemy): number {
   if (e.ai.riding) return e.ai.parapet ?? 0;
+  // On the hull's side or its deck there is no cover, whatever ground it is passing over; nor in the air.
+  if (onHull(e) || aloft(e)) return 0;
   return e.def.mobility === 'foot' ? w.terrain.protectionAt(e.x, e.y) : 0;
 }
 
@@ -458,10 +468,11 @@ export function facingMultiplier(w: World, e: Enemy, spec: RoundSpec, from: HitF
   return m < 1 ? m + (1 - m) * (spec.penetration ?? 0) : m;
 }
 
-export function damageEnemy(w: World, e: Enemy, spec: RoundSpec, amount: number, from: HitFrom, cause: KillCause = 'shot'): void {
+export function damageEnemy(w: World, e: Enemy, spec: RoundSpec, amount: number, from: HitFrom, cause: KillCause = 'shot', by?: Reach): void {
   // Enemy fire never sets off a bomb truck (SPEC §7.4, user's call): only the Behemoth can. A
-  // trapdoor team's shut lid keeps everything out.
-  if ((cause === 'friendly' && e.def.bomb) || sealed(e)) return;
+  // trapdoor team's shut lid keeps everything out, and so does being aboard the hull or in the air,
+  // but for what `by` reaches past that with (a hunter drone's round, point defense: `reachedBy`).
+  if ((cause === 'friendly' && e.def.bomb) || (sealed(e) && !(by && reachedBy(e, by)))) return;
   const dealt = amount * damageMultiplier(spec, e.def.targetClass) * facingMultiplier(w, e, spec, from) * (1 - coverProtection(w, e));
   w.probe?.(e, spec, Math.min(Math.max(0, e.hp), dealt));
   e.hp -= dealt;

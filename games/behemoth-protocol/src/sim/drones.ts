@@ -14,7 +14,7 @@ import {
   type BehemothState,
   type ComponentId,
 } from './behemoth';
-import { allocId, sealed, type Drone, type Enemy, type Projectile } from './entities';
+import { aboard, allocId, reachedBy, sealed, type Drone, type Enemy, type Projectile } from './entities';
 import { frameRight } from './frame';
 import { endLastStand } from './lastStand';
 import { TIMER_SLACK } from './loop';
@@ -360,13 +360,16 @@ function rackOf(bay: HunterBay, out: number): { bursts: number; wait: number }[]
 }
 
 /**
- * Whether a unit is still fair game for a hunter: alive, not hidden or shut away, and within the
- * bay's reach of the hull's middle. (The clear line is only asked for when a target is picked: a
- * hunter on its prey keeps after it round cover, holding fire until it has a line again.)
+ * Whether a unit is still fair game for a hunter: alive, not hidden or shut away (a unit in the air
+ * is fair game: its rounds reach it, SPEC §7.7), and within the bay's reach of the hull's middle.
+ * (The clear line is only asked for when a target is picked: a hunter on its prey keeps after it
+ * round cover, holding fire until it has a line again.)
  */
 function huntable(w: World, def: HunterBayModule, e: Enemy): boolean {
   const b = w.behemoth;
-  return e.alive && !e.hidden && !sealed(e) && Math.hypot(e.x - b.x, e.y - b.y) - e.def.radius <= def.reach;
+  // A sapper team aboard the hull is always in reach, and a hunter's round is all that can touch it (SPEC §7.5).
+  if (aboard(e)) return e.alive;
+  return e.alive && !e.hidden && (!sealed(e) || reachedBy(e, 'hunter')) && Math.hypot(e.x - b.x, e.y - b.y) - e.def.radius <= def.reach;
 }
 
 /**
@@ -375,6 +378,9 @@ function huntable(w: World, def: HunterBayModule, e: Enemy): boolean {
  */
 function huntTarget(w: World, def: HunterBayModule): Enemy | null {
   const b = w.behemoth;
+  // Boarders before any other prey (SPEC §7.5).
+  const boarder = w.enemies.find((e) => e.alive && aboard(e));
+  if (boarder) return boarder;
   const near = w.enemies
     .filter((e) => huntable(w, def, e))
     .map((e) => ({ e, d: Math.hypot(e.x - b.x, e.y - b.y) - e.def.radius }))
@@ -407,9 +413,11 @@ function tasksHunters(w: World, site: BaySite, i: number, bay: HunterBay, dt: nu
   // Picked once a step, and only if a drone needs it.
   let prey: Enemy | null | undefined;
   const pick = () => (prey === undefined ? (prey = huntTarget(w, def)) : prey);
+  // With a team aboard the hull, a hunter drops whatever else it was after.
+  const boarded = w.enemies.some((e) => e.alive && aboard(e));
   for (const d of out) {
     const current = d.targetId != null ? w.enemies.find((e) => e.id === d.targetId) : undefined;
-    const e = !on || (d.bursts ?? 0) <= 0 ? null : current && huntable(w, def, current) ? current : pick();
+    const e = !on || (d.bursts ?? 0) <= 0 ? null : current && huntable(w, def, current) && (!boarded || aboard(current)) ? current : pick();
     d.targetId = e?.id ?? null;
     d.task = e ? 'hunt' : 'return';
   }
@@ -481,7 +489,10 @@ function flyHunter(w: World, site: BaySite, d: Drone, def: HunterBayModule, dt: 
   const lead = dist / spec.speed;
   const angle = Math.atan2(e.y + e.vy * lead - d.y, e.x + e.vx * lead - d.x);
   d.heading = angle;
+  const fired = w.projectiles.length;
   spawnProjectile(w, 'player', gun, d.x + Math.cos(angle) * gun.muzzle, d.y + Math.sin(angle) * gun.muzzle, angle, { rng: w.droneRng });
+  // A hunter's rounds are the one thing that hits a sapper team aboard the hull (SPEC §7.5).
+  for (let i = fired; i < w.projectiles.length; i++) w.projectiles[i]!.hunter = true;
   d.cooldown = gun.reload;
   d.bursts = (d.bursts ?? 0) - 1;
   if (d.bursts > 0) return;

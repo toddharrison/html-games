@@ -3,6 +3,7 @@ import { BEARING, BOMB, FIRE, MASS, TERRAIN_BLAST } from '../content/tuning';
 import { applyHit, damageComponent, damageTreads, groundFootprint, hitArc, hitched, hullBox, loadMass, trailerBox, wearPlow } from './behemoth';
 import { skimming } from './collision';
 import { destroyEnemy } from './enemies';
+import { aloft, onHull } from './entities';
 import { fireBurst } from './fire';
 import { boxBounds, distanceToBox, rectIntersectsBox } from './math';
 import { spillOil } from './spills';
@@ -40,7 +41,7 @@ export function stepHazards(w: World, dt: number): void {
   const ts = t.tileSize;
   for (const [c, r] of t.takeBroken()) {
     for (const e of w.enemies) {
-      if (!e.alive || Math.floor(e.x / ts) !== c || Math.floor(e.y / ts) !== r) continue;
+      if (!e.alive || onHull(e) || aloft(e) || Math.floor(e.x / ts) !== c || Math.floor(e.y / ts) !== r) continue;
       if (t.speedAt(e.x, e.y, e.def.mobility) === 0) destroyEnemy(w, e, 'hazard');
     }
   }

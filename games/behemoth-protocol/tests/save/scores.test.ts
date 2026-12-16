@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCORE } from '../../src/content/tuning';
+import { loadEndlessBest, offerEndlessBest } from '../../src/save/endless';
 import { loadScores, parseScores, recordScore, SCORES_KEY } from '../../src/save/scores';
 import { newRun, summarizeRun, type RunSummary } from '../../src/sim/run';
 import { addScore, runScore, scoreEntry } from '../../src/sim/scores';
@@ -47,5 +48,15 @@ describe('run scores', () => {
     expect(parseScores(JSON.stringify({ version: 1, scores: [{ callsign: 'x' }, scores[0]] }))).toHaveLength(1);
     // No storage at all: nothing breaks.
     expect(loadScores(null)).toEqual([]);
+  });
+
+  it('an endless run never enters the list: its best is kept apart, and the list is as it was', () => {
+    const st = storage();
+    recordScore(summary({ kills: 10 }), st, '2026-11-20');
+    const list = st.m.get(SCORES_KEY);
+    offerEndlessBest({ score: 999999, distance: 9000, callsign: 'Endless only', hull: 'class2', seed: 4, date: '2026-12-15' }, st);
+    expect(st.m.get(SCORES_KEY)).toBe(list);
+    expect(loadScores(st).map((e) => e.callsign)).not.toContain('Endless only');
+    expect(loadEndlessBest(st)?.score).toBe(999999);
   });
 });

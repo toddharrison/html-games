@@ -1,7 +1,7 @@
 # The party
 
 ## The party in the sim
-M0 item 9 (the sim's half) · uncommitted · playtest: pending · SPEC 7.9, 5.2, 7.4, 9.1, 10.2
+M0 item 9 (the sim's half) · ad445d9 · playtest: pending · SPEC 7.9, 5.2, 7.4, 9.1, 10.2
 
 Three adventurers walk in from the adit's mouth to the crystal and back by the light the hireling holds, give four orders, judge each by what is done, and keep an opinion of the hireling. Deterministic, plain state, played by commands. Every number is tuning, in `src/content/party.ts`; the words in `src/content/text/party.ts`.
 
@@ -40,7 +40,7 @@ What the page reads; nothing here needs a rule changed to be shown or bound to a
 - **For packages later** (nothing moved): the seeing measure (`seeingFrom`: a field, a place, a facing, two thresholds) is general enough for `@html-games/light` beside `seen`; the file march (keep within a step of the one ahead, held back by the light, squeezing past) and `closeUp` could be a small "followers" helper beside core's `dijkstra` once a second game has a party. Orders and opinion are minds (M1): this game's.
 
 ## The party drawn
-M0 item 9 (the figures) · uncommitted · playtest: pending · SPEC 7.9, 12.1
+M0 item 9 (the figures) · ad445d9 · playtest: pending · SPEC 7.9, 12.1
 
 The three adventurers drawn from above, each in a figure of their own, in the hireling's pixel style and size (whole art pixels, `BIG`, the dark line round it), told apart from each other and from the hireling at a glance by shape first and colour second: no pack and no hood on any of them. They stride, turn with their facing, tremble by `fearShown`, lie when down, and darken when dead, as the hireling does; none carries a light, and none is drawn brighter by itself (the layer lights them). Nobody the hireling can't see is drawn, nor their shadow, rings, or what they hold.
 - **Aldith Corrow** (`aldith`, body 1): a faded red coat, bareheaded with dark hair, a long sword in a pale leather scabbard slung back from the left hip, its guard, pommel, and chape steel.
@@ -55,7 +55,7 @@ The three adventurers drawn from above, each in a figure of their own, in the hi
 - **Gotcha:** the culling uses the view's `field` and `sight`, worked out on `turned()`; a body moved without a turn passing (a test, a script) is judged on the last turn's light until the page calls `turned()`.
 
 ## The party on the page
-M0 item 9 (the page) · uncommitted · playtest: pending · SPEC 7.9, 5.2, 12.2, 12.4, 12.6
+M0 item 9 (the page) · ad445d9 · playtest: pending · SPEC 7.9, 5.2, 12.2, 12.4, 12.6
 
 The party is played from the page: what they say shows over the speaker and in the log, an order carries its two answers as buttons, F follows them, and a line at the foot says what each thinks of the hireling. No rule changed: the page reads the seam above and sends the sim's commands. Drawn-only numbers (tuning): `src/ui/party.ts` `STAY`, `MOST`.
 - **The keys** (`src/ui/party.ts` `PARTY_KEYS`, bound in `src/platform/app.ts`): F `followParty`, Enter `obey`, N `refuse`. F and Enter wait their turn as the flame keys do (applied when the hireling can act; refused, the sim's reason is told and, in turns, no turn passes); N is sent at once, since saying no takes no hands (a refused N says why). One F in turns mode carries the turns until the sim stops the follow (the party halts, an order, a wound, a flame guttering or going out, the party out); one Enter on a Wait stands until they are done.

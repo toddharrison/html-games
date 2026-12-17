@@ -1,10 +1,10 @@
 # Behemoth Protocol: the battle music, for its composer
 
-This folder holds the game's five battle pieces as MIDI files you can open in Reaper, hear through the game's own instruments, change, and send back. What you send back is read straight into the game's scores, so a few things about how the files are laid out have to stay as they are. They are marked **Keep** below.
+This folder holds the game's six battle pieces as MIDI files you can open in Reaper, hear through the game's own instruments, change, and send back. What you send back is read straight into the game's scores, so a few things about how the files are laid out have to stay as they are. They are marked **Keep** below.
 
 ## What is here
 
-For each piece (`advance`, `whiteout`, `foundry`, `mirage`, `ashes`):
+For each piece (`advance`, `whiteout`, `foundry`, `mirage`, `ashes`, and the newest, `juggernaut`, which plays when a machine bigger than the Behemoth is hunting it):
 
 - **`<piece>.mid`**: every part of the piece, a track each.
 - **`<piece>.txt`**: the same tracks as a list: which instrument plays each, how loud it is in the mix, which bars it is in, and when the game plays it.

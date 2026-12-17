@@ -28,7 +28,7 @@ That builds `Bandstand.vst3`, `Bandstand.component` (the Audio Unit), and `Bands
 
 Then copy the `Bandstand.vst3` folder it names into `C:\Program Files\Common Files\VST3` and rescan plugins in the DAW (`.\build.ps1 -Install` from an administrator's PowerShell does the copy).
 
-**Without a compiler:** the *Bandstand plugin* workflow (`.github/workflows/plugin.yml`) builds both on GitHub and keeps them as downloads on the run's page. It runs when the plugin or a band changes on `main` or on a branch named `plugin/...`, or by hand from the Actions tab. A Mac build downloaded that way is unsigned: clear its quarantine once with `xattr -dr com.apple.quarantine Bandstand.vst3` (or build it on the Mac, which needs nothing).
+**Without a compiler:** the *Bandstand plugin* workflow (`.github/workflows/plugin.yml`) builds both on GitHub and keeps them as downloads on the run's page. It runs when the plugin or a band changes on `main` or on a branch named `plugin/...`, or by hand from the Actions tab. A released build is on the repository's Releases page ("Releasing", below). A Mac build downloaded that way is unsigned: clear its quarantine once with `xattr -dr com.apple.quarantine Bandstand.vst3` (or build it on the Mac, which needs nothing).
 
 The first build fetches JUCE (the framework that makes it a VST3 and an Audio Unit) into `build/`, which git ignores. JUCE is licensed under the AGPLv3 or JUCE's own licence, and nothing of it is in this repository. **The plugin is built and given out under JUCE's own licence, at its free tier** (the owner's choice, 2026-12-10), not under the AGPLv3, which would mean giving the plugin's source out under it too. The free tier has a limit on yearly revenue ($20,000 when it was read, 2026-12-09): read JUCE's `LICENSE.md` and the licence it links before that changes, or before anyone else builds and gives the plugin out. There is no VST2: Steinberg no longer licenses it.
 
@@ -89,6 +89,21 @@ What each layer's voice and gain are is the game's: each band's README lists the
 - **The hall is one roll of the dice.** The game rolls its hall's echoes and tail afresh each time it loads. Every instance of the plugin uses the same roll, so all the tracks are in one room.
 - **6 ms of latency** (the compressor's look-ahead), reported to the host, which lines the track up.
 - **Tempo, which layers play, and when** are the DAW's now: the director, the heat, and the bar clock aren't here.
+
+## Releasing
+
+A release is a tag. The workflow does the rest.
+
+1. Set the version: `project(Bandstand VERSION X.Y.Z ...)` in `CMakeLists.txt`.
+2. Write what is new under `## X.Y.Z: a headline` in [RELEASES.md](RELEASES.md), for whoever uses the plugin. The headline goes in the release's title.
+3. Commit, and get it to `main`.
+4. `git tag bandstand-vX.Y.Z`, and push the tag.
+
+The *Bandstand plugin* workflow then checks that the tag, the version, and the notes agree (in seconds, before anything is built), builds both systems, plays every voice through each built plugin, and makes a GitHub **pre-release** with `Bandstand-X.Y.Z-Windows-VST3.zip` and `Bandstand-X.Y.Z-macOS.zip` attached. It is never marked "Latest": that stays with a game's release. It takes about a quarter of an hour. If the check fails nothing is released: fix it, move the tag (`git tag -f`, `git push -f origin bandstand-vX.Y.Z`), and it runs again. Run again for a release that already exists, it replaces the two files and leaves the notes.
+
+- `node packages/sound/scripts/bandstand.mjs status` says which release is the newest and what a build is made from that has changed since (the plugin's source and every game's `band/`). **A band changed with no release since means the released plugin is behind its game**: the composer's Part list lacked a whole piece for two days in December 2026 before anyone noticed.
+- `check <tag>`, `title <version>`, and `notes <version>` are what the workflow runs; they can be tried here first.
+- A game's composer kit (Behemoth's `npm run music:kit`) fetches the newest release's Windows build by itself, and says so when that release is behind.
 
 ## Checking a band against its game
 

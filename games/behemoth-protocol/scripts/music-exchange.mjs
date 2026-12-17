@@ -5,10 +5,12 @@
 //   npm run music:import -- <file.mid> [--piece advance]
 //                                           what a file that came back changed, as notation for scores.ts
 //   npm run band:parts                      band/Parts.inc, the plugin's Part menu, from the scores
-//   npm run music:kit -- --plugin <Bandstand.vst3> [<out.zip>]
+//   npm run music:kit [-- [--plugin <Bandstand.vst3>] [<out.zip>]]
 //                                           everything a composer needs to start, zipped to send: the
 //                                           export, its renders as MP3s (ffmpeg, if there is one), the
-//                                           guide as a page, and that build of the plugin
+//                                           guide as a page, and the plugin for Windows: the newest
+//                                           Bandstand release's, fetched from GitHub (needs `gh`), unless
+//                                           a build is named. Says so if that release is behind the source
 //
 // Writes to renders/composer (git-ignored) unless told otherwise. Needs no browser: the scores and the
 // sound package's exchange are plain data and arithmetic.
@@ -113,8 +115,23 @@ if (command === 'export') {
   copyFileSync(join(root, 'docs/composer.md'), join(out, 'README.md'));
   console.log(join(out, 'README.md'));
 } else if (command === 'kit') {
-  const plugin = flag('plugin');
-  if (!plugin || !existsSync(resolve(plugin))) throw new Error('which build of the plugin? npm run music:kit -- --plugin <path to the Windows Bandstand.vst3>');
+  // The plugin a composer is sent is a released one, so he and his DAW can tell which he has; a build named here is for trying one first.
+  const { behindLines, fetchWindowsPlugin, newestRelease } = await import('@html-games/sound/tools');
+  let plugin = flag('plugin');
+  let release;
+  if (plugin) {
+    if (!existsSync(resolve(plugin))) throw new Error(`no plugin at ${resolve(plugin)}`);
+    release = newestRelease({ local: true });
+    console.log(`The plugin: the build at ${resolve(plugin)}, not a release's.`);
+  } else {
+    try {
+      ({ tag: release, path: plugin } = fetchWindowsPlugin(join(root, 'renders/plugin')));
+    } catch (e) {
+      throw new Error(`couldn't fetch the newest Bandstand release (${String(e.stderr || e.message).trim()}). Sign in with \`gh auth login\`, or name a build: npm run music:kit -- --plugin <path to the Windows Bandstand.vst3>`);
+    }
+    console.log(`The plugin: ${release}, from its release.`);
+  }
+  const behind = release ? behindLines(release) : [];
   const zip = resolve(root, plain[0] ?? 'renders/behemoth-music-kit.zip');
   const name = basename(zip, '.zip');
   const stage = join(root, 'renders/kit', name);
@@ -134,6 +151,8 @@ if (command === 'export') {
   mkdirSync(dirname(zip), { recursive: true });
   execFileSync('zip', ['-r', '-q', '-X', zip, name], { cwd: dirname(stage) });
   console.log(zip);
+  // Last, where it is read.
+  for (const line of behind) console.log(`\nNOTE: ${line}`);
 } else if (command === 'import') {
   const file = plain[0];
   if (!file) throw new Error('which file? npm run music:import -- <file.mid> [--piece advance]');
@@ -169,6 +188,6 @@ if (command === 'export') {
   writeFileSync(file, bandParts(SCORES.map((s) => s.piece), '`npm run band:parts` (games/behemoth-protocol)'));
   console.log(file);
 } else {
-  console.log('npm run music:export | music:import -- <file.mid> | band:parts | music:kit -- --plugin <Bandstand.vst3>');
+  console.log('npm run music:export | music:import -- <file.mid> | band:parts | music:kit [-- --plugin <Bandstand.vst3>]');
   process.exitCode = 1;
 }

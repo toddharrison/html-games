@@ -1,11 +1,16 @@
 # Builds Bandstand (packages/sound/plugin: the games' instruments as a DAW plugin) for Windows and macOS,
 # plays every voice through it, and keeps the plugins as downloads on the run's page.
+#
+# A tag bandstand-vX.Y.Z releases it: the same two builds, attached to a GitHub pre-release with the
+# notes packages/sound/plugin/RELEASES.md has for that version (the plugin's README, "Releasing").
 name: Bandstand plugin
 
 on:
   push:
     # A branch named plugin/... builds it too, so a change can be tried on Windows before it reaches main.
     branches: [main, 'plugin/**']
+    # A release. GitHub doesn't look at `paths` for a tag, so the tag alone starts it.
+    tags: ['bandstand-v*']
     paths:
       - packages/sound/plugin/**
       - games/*/band/**
@@ -16,6 +21,15 @@ permissions:
   contents: read
 
 jobs:
+  # A release tag has to name the version the plugin is built as, with notes written for it. Said here in
+  # seconds; the two builds take a quarter of an hour, and `release` waits for this.
+  ready:
+    if: startsWith(github.ref, 'refs/tags/bandstand-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: node packages/sound/scripts/bandstand.mjs check "$GITHUB_REF_NAME"
+
   windows:
     runs-on: windows-latest
     defaults:
@@ -57,3 +71,39 @@ jobs:
         with:
           name: Bandstand-macOS
           path: Bandstand-macOS.zip
+
+  # The two builds as a pre-release (never "Latest": that is a game's), named as the first releases were.
+  release:
+    if: startsWith(github.ref, 'refs/tags/bandstand-v')
+    needs: [ready, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Bandstand-Windows
+          path: windows
+      - uses: actions/download-artifact@v8
+        with:
+          name: Bandstand-macOS
+          path: macos
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#bandstand-v}"
+          # The Windows download holds the VST3 folder beside the linker's leftovers: only the folder is sent.
+          test -d windows/VST3/Bandstand.vst3
+          (cd windows/VST3 && zip -qr "$GITHUB_WORKSPACE/Bandstand-$version-Windows-VST3.zip" Bandstand.vst3)
+          mv macos/Bandstand-macOS.zip "Bandstand-$version-macOS.zip"
+          node packages/sound/scripts/bandstand.mjs notes "$version" > notes.md
+          title="$(node packages/sound/scripts/bandstand.mjs title "$version")"
+          # Run again for a release that is already there, the builds replace the ones it has.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "Bandstand-$version-Windows-VST3.zip" "Bandstand-$version-macOS.zip" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false --title "$title" --notes-file notes.md "Bandstand-$version-Windows-VST3.zip" "Bandstand-$version-macOS.zip"
+          fi

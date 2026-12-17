@@ -17,6 +17,8 @@ import { soundStats, statLines, summaryLine } from '../src/stats.ts';
 import { decodeWav } from '../src/wav.ts';
 
 export { openBrowser, sleep } from './browser.mjs';
+// The DAW plugin's releases, for a game's composer kit: the newest one's Windows build, and whether it is behind.
+export { behindLines, fetchWindowsPlugin, newestRelease } from './bandstand.mjs';
 
 /** A Vite dev server on a game's folder, on any free port. */
 export async function serve(root) {

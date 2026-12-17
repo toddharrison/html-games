@@ -2,8 +2,9 @@ import { commendFromUrl, recordFromUrl } from '../config';
 import { COMMENDATION_IDS, COMMENDATIONS, type CommendationId } from '../content/commendations';
 import { DIRECTIVES, type DirectiveId } from '../content/directives';
 import { MODES, type BattleModeId } from '../content/modes';
+import type { WeaponId } from '../content/weapons';
 import { eraseSaves, loadRecord, saveRecord, storedRecord } from '../save/record';
-import { applyDeed, emptyRecord, erasedRecord, isSeen, markViewed, mergeRecords, withCommendation, withEverything, type Deed, type ServiceRecord } from '../sim/record';
+import { applyDeed, emptyRecord, erasedRecord, isSeen, markViewed, mergeRecords, withCommendation, withEverything, withWeapon, type Deed, type ServiceRecord } from '../sim/record';
 
 /**
  * The page's service record (SPEC §9.1): loaded once, kept in memory for the page's life (so a
@@ -110,6 +111,12 @@ export function setCommendation(id: CommendationId, on: boolean): void {
   else takenBack.add(id);
   if (on && isHeld(id)) released.add(id);
   else released.delete(id);
+}
+
+/** Dev: authorizes a weapon or puts it back on trial, for the page's life: the next run's depots go by it. From then on nothing is saved. */
+export function setWeapon(id: WeaponId, on: boolean): void {
+  page = withWeapon(pageRecord(), id, on);
+  overridden = true;
 }
 
 /**

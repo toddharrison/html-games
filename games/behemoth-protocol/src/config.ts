@@ -29,6 +29,8 @@
  * `?sectors=N` (also a practice run) sets the run's length in sectors, 1 to the number of biomes.
  * `?endless` (also a practice run) plays an endless run (No extraction), `?endless=N` from supply line N;
  * with `?chassis`, `?biome`, `?condition`, `?seed`, and the loadout params, as any practice battle.
+ * `?trial=railgun` (also a practice run) puts that weapon on field trial, `&trialcount=2` with that much
+ * counted: on loan in a battle, offered by a depot (`trialFromUrl`).
  * `?dev` turns on the dev console (`src/dev/console.ts`) outside the dev server; it isn't a practice run.
  * `?attract=strider` holds the title's attract mode on that hull; it isn't a practice run either.
  * `?bot=standard` (with the dev console on) puts a playtest bot of that style at the controls; not a practice run.
@@ -51,10 +53,12 @@ import { DEFAULT_LATENCY, LATENCIES, type Latency } from './audio/context';
 import { DIFFICULTIES, type DifficultyId } from './content/difficulties';
 import { DIRECTIVES, type DirectiveId } from './content/directives';
 import { CONDITIONS, type ConditionId } from './content/conditions';
+import { TRIAL_IDS } from './content/trials';
 import { DOCTRINES, type DoctrineId } from './content/doctrines';
 import { ENEMIES, type EnemyId } from './content/enemies';
 import { MAP_EVENTS, type MapEventId } from './content/mapEvents';
 import { CHASSIS, type ChassisId } from './content/chassis';
+import type { WeaponId } from './content/weapons';
 import { COMMENDATION_IDS, type CommendationId } from './content/commendations';
 import { BOT_STYLE_IDS, type BotStyleId } from './content/botStyles';
 import type { MonolithSetup } from './sim/monolith';
@@ -140,6 +144,18 @@ export function endlessFromUrl(p: URLSearchParams = params): number | null {
   if (!p.has('endless')) return null;
   const n = Math.floor(Number(p.get('endless') || 0));
   return Number.isFinite(n) ? Math.max(0, n) : 0;
+}
+
+/**
+ * Playtest shortcut: a weapon's field trial (SPEC §9.2; `?trial=railgun`), every other weapon for sale.
+ * A battle starts with it on loan; a depot (`?depot`) offers it. `?trialcount=N`: N counted so far
+ * (its goal or more: passed), and a depot opens with it on loan. Undefined when not asked for.
+ */
+export function trialFromUrl(p: URLSearchParams = params): { weapon: WeaponId; have: number | null } | undefined {
+  const weapon = p.get('trial') as WeaponId | null;
+  if (!weapon || !TRIAL_IDS.includes(weapon)) return undefined;
+  const n = Math.floor(Number(p.get('trialcount') || NaN));
+  return { weapon, have: Number.isFinite(n) ? Math.max(0, n) : null };
 }
 
 /** Playtest shortcut: every battle in this condition (`?condition=night`, `storm`, `thunderstorm`; `none` for clear); undefined = the node's own. */

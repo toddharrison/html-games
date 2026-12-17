@@ -109,6 +109,45 @@ const DEPOT_STAGE = `
 `;
 
 /**
+ * Field trials at the depot (SPEC §9.2): every weapon with one that fits the hull, offered, on loan
+ * part way, on loan and passed (with and without the salvage to keep it), and leaving with it.
+ */
+const DEPOT_TRIAL_STAGE = `
+  const { TRIAL_IDS, TRIALS } = await load('/src/content/trials.ts');
+  const { practiceTrial } = await load('/src/sim/practice.ts');
+  const { openDepot } = await load('/src/sim/depot.ts');
+  const d = scene('depot');
+  const base = d.ctx.run;
+  const open = (run) => { d.ctx = { ...d.ctx, run }; d.history = []; d.confirmLeave = false; };
+  const at = (run) => ({ ...run, depot: openDepot(run, run.behemoth, 1, 3) });
+  for (const id of TRIAL_IDS) {
+    const offered = at(practiceTrial(base, id, null));
+    if (offered.depot.trial) state('offered ' + id, () => { open(offered); d.select({ kind: 'trial' }); });
+    const need = TRIALS[id].need;
+    for (const [name, have, salvage] of [['begun', need - 1, 400], ['passed', need, 99999], ['passed, broke', need, 3]]) {
+      const run = { ...at(practiceTrial(base, id, have)), salvage };
+      if (!run.loan) continue;
+      state(name + ' ' + id, () => { open(run); d.select({ kind: 'part', id: run.loan.slot }); });
+      if (name === 'passed') state('leaving ' + id, () => { open(run); d.selection = null; d.confirmLeave = true; d.refresh(); });
+    }
+  }
+`;
+
+/** A weapon on trial in battle: each one's opening call, its HUD row, and the call that it's passed. */
+const BATTLE_TRIAL_STAGE = `
+  const { TRIAL_IDS, TRIALS } = await load('/src/content/trials.ts');
+  const { trialLines } = await load('/src/sim/record.ts');
+  const { WEAPONS } = await load('/src/content/weapons.ts');
+  const b = scene('battle');
+  const w = b.world;
+  const show = async (weapon, have, text) => { w.trial = { weapon, from: 0, have, need: TRIALS[weapon].need }; b.callQueue.length = 0; b.objectiveShown = { at: w.time, text }; await frames(2); };
+  for (const id of TRIAL_IDS) {
+    state('on trial ' + id, () => show(id, TRIALS[id].need - 1, 'On trial: ' + WEAPONS[id].name + '\\n' + TRIALS[id].ask));
+    state('passed ' + id, () => show(id, TRIALS[id].need, trialLines(id).join('\\n')));
+  }
+`;
+
+/**
  * The depot's load line on a hull with lift (the Skimmer, SPEC §5.5): as it stands, and with the
  * pointer on each button that previews a change in load (`before>after`), for each part and for a
  * few heavy and light weapons for sale.
@@ -211,6 +250,9 @@ const SUMMARY_COMMEND_STAGE = `${SUMMARY_STAGE}
   const { COMMENDATION_IDS } = await load('/src/content/commendations.ts');
   state('every commendation', () => restart('summary', { ...data, summary: long, earned: COMMENDATION_IDS }));
   state('every commendation, with the still', () => restart('summary', { ...data, summary: long, rank: 7, shot: 'font_pixel', earned: COMMENDATION_IDS }));
+  const { TRIAL_IDS } = await load('/src/content/trials.ts');
+  state('field trials alone', () => restart('summary', { ...data, summary: long, earned: [], authorized: TRIAL_IDS.slice(0, 3) }));
+  state('a commendation and field trials, with the still', () => restart('summary', { ...data, summary: long, rank: 7, shot: 'font_pixel', earned: COMMENDATION_IDS.slice(0, 1), authorized: TRIAL_IDS }));
 `;
 
 /** The title: the prompt for a saved run, the score list, and the run setup with every choice. */
@@ -284,7 +326,7 @@ const RECORD_STAGE = `
     fn(r);
     r.draw();
   };
-  for (const page of ['recognition', 'commendations']) {
+  for (const page of ['recognition', 'commendations', 'trials']) {
     for (let k = 0; k <= lastFirst(PAGE_HEIGHTS[page], view); k++) state(page + ' from row ' + k, () => record((r) => { r.page = page; r.first[page] = k; }));
   }
   state('erase confirm', () => record((r) => { r.asking = 0; }));
@@ -537,6 +579,12 @@ const visits = [
   { name: 'depot stock hull', path: '/?seed=3&depot=3', stage: DEPOT_STAGE },
   { name: 'depot full hull', path: `/?seed=5&depot=6&${FULL}&grades=reactor:2,fireControl:2&mods=turret.traverse:2,reactor.capacitor:1`, stage: DEPOT_STAGE },
   { name: 'depot new parts', path: `/?seed=5&depot=6&${NEW_PARTS}`, stage: DEPOT_STAGE },
+  // Field trials (SPEC §9.2), on the stock hull and on the one with the longest mount names.
+  ...['class2', 'dreadnought'].flatMap((id) => [
+    { name: `depot trial ${id}`, path: `/?seed=3&depot=3&chassis=${id}`, stage: DEPOT_TRIAL_STAGE },
+    { name: `battle trial ${id}`, path: `/?seed=3&chassis=${id}&trial=railgun&${id === 'class2' ? FULL : ''}`, stage: BATTLE_TRIAL_STAGE },
+  ]),
+  { name: 'map trial', path: '/?seed=3&map=1&sectors=5&trial=ballisticMissile', stage: MAP_STAGE },
   ...['won', 'failed', 'destroyed'].map((o) => ({ name: `summary ${o}`, path: `/?seed=3&summary=${o}&sectors=5`, stage: SUMMARY_STAGE })),
   ...['won', 'destroyed'].map((o) => ({ name: `summary commendations ${o}`, path: `/?seed=3&summary=${o}&sectors=5&commend=firstExtraction,objectiveTaken,skirtChaser,deepStrike`, stage: SUMMARY_COMMEND_STAGE })),
   { name: 'battle stock hull', path: '/?seed=3', stage: BATTLE_STAGE },

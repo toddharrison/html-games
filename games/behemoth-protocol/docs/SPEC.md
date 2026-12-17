@@ -25,7 +25,7 @@ The spec is split into files by topic in [spec/](spec/), so a session reads only
 | 7.5–7.8 | [spec/07-enemies.md](spec/07-enemies.md) | Sappers: boarding, the shield bearer, the charge, the charge laid ahead (7.5); gun trucks on guard over batteries and Breach walls (7.6); jump troops, hit in the air only by point defense and hunter drones (7.7); the mobile radar, a spotter with the convoy's jammer (7.8) |
 | 7.4 | [spec/07-biome-units.md](spec/07-biome-units.md) | Each biome's own unit |
 | 8 | [spec/08-between-battles.md](spec/08-between-battles.md) | Resources (8.1), depot actions (8.2), events (8.3) |
-| 9 | [spec/09-progression.md](spec/09-progression.md) | Permadeath, unlocks, Protocol levels; the service record, its commendations, and what they open (9.1) |
+| 9 | [spec/09-progression.md](spec/09-progression.md) | Permadeath, unlocks, Protocol levels; the service record, its commendations, and what they open (9.1); weapons opened by field trials (9.2) |
 | 10 | [spec/10-hud.md](spec/10-hud.md) | UI and HUD |
 | 11.1–11.3 | [spec/11-art.md](spec/11-art.md) | Style, modular sprites, status feedback |
 | 11.4 | [spec/11-audio.md](spec/11-audio.md) | Audio |
@@ -38,7 +38,7 @@ The spec is split into files by topic in [spec/](spec/), so a session reads only
 | 15 | [spec/15-decisions-world.md](spec/15-decisions-world.md) | Decisions: the battlefield (rivers, biomes, looks, settlements, cities, conditions, lightning) |
 | 15 | [spec/15-decisions-run.md](spec/15-decisions-run.md) | Decisions: the run (run loop, depot, sector map, encounters, callsigns, modes, Directives, discoveries) |
 | 15 | [spec/15-decisions-sound.md](spec/15-decisions-sound.md) | Decisions: sound and music |
-| 16 | [spec/16-questions.md](spec/16-questions.md) | Open questions, numbered (next: Q69) |
+| 16 | [spec/16-questions.md](spec/16-questions.md) | Open questions, numbered (next: Q70) |
 | 17 | [spec/17-ideas.md](spec/17-ideas.md) | Ideas to discuss, not planned |
 
 ### The armored train (§T, a draft apart from the chapters until the user signs it off)

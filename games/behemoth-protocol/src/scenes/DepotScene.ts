@@ -7,7 +7,8 @@ import { ARC_NAMES, CHASSIS, type ChassisDef, type CoreComponent, type DriveKind
 import { DEPOT_ADDONS, DEPOT_GRADES, DEPOT_MODULES, DEPOT_WEAPONS } from '../content/depot';
 import { isDroneBay, moduleBlurb, moduleLoads, moduleMagazines, TRAILER_MODULES, type ModuleDef } from '../content/trailer';
 import { ARMOR_PARTS, armorArcsOf, GRADES, gradeBlurb, gradeName, trackMax, TRACKS, type TrackId } from '../content/upgrades';
-import { BINDINGS, defaultBinding, SHELL_TYPES, shellsOf, WEAPONS, withShell, type Binding, type WeaponDef } from '../content/weapons';
+import { TRIALS } from '../content/trials';
+import { BINDINGS, defaultBinding, SHELL_TYPES, shellsOf, WEAPONS, withShell, type Binding, type WeaponDef, type WeaponId } from '../content/weapons';
 import { integrityColor } from '../render/cutaway';
 import { drawProfile, onHull, PROFILE_BOX, PROFILE_ORIGIN, type ProfileLabel, type ProfilePart } from '../render/depotProfile';
 import { CHAR_W, charsIn, clipText, firstFit, fitRow, LINE_H, wrapParts, wrapText } from '../render/textLayout';
@@ -43,6 +44,7 @@ import {
   type DepotAction,
   type Load,
 } from '../sim/depot';
+import { isOpen, loanPassed } from '../sim/trials';
 import { currentBiome, leaveDepot, unusedActionsWorth, type BehemothSnapshot, type RunState } from '../sim/run';
 import { checkpoint, enterNode, type RunContext } from './flow';
 import { fitCamera } from './screen';
@@ -66,6 +68,8 @@ type Selection =
   | { kind: 'addon'; index: number }
   | { kind: 'module'; index: number }
   | { kind: 'grade'; index: number }
+  /** The weapon the depot offers on trial (SPEC §9.2). */
+  | { kind: 'trial' }
   | null;
 
 const CORE_INFO: Record<CoreComponent, [string, string]> = {
@@ -176,6 +180,8 @@ export class DepotScene extends Phaser.Scene {
     this.add.rectangle(this.panel.x - 6, 40, 1, height - 48, hex(PAL.hudLine)).setOrigin(0, 0);
     this.g = this.add.graphics();
     this.opened = this.time.now;
+    // A lent weapon to settle, or one still on trial, is the first thing shown.
+    if (this.run.loan) this.selection = { kind: 'part', id: this.run.loan.slot };
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       const id = this.partAt(p.worldX, p.worldY);
@@ -268,6 +274,7 @@ export class DepotScene extends Phaser.Scene {
     if (action.kind === 'installModule') this.selection = { kind: 'part', id: typeof action.bay === 'number' ? bayId(action.bay) : action.bay };
     if (action.kind === 'installGrade') this.selection = { kind: 'part', id: this.run.depot!.grades[action.stock]!.component };
     if (action.kind === 'removeAddon') this.selection = null;
+    if (action.kind === 'borrow') this.selection = { kind: 'part', id: action.slot };
     this.confirmLeave = false;
     this.refresh();
   }
@@ -376,9 +383,9 @@ export class DepotScene extends Phaser.Scene {
       return new Set(item && !item.sold ? [item.component] : []);
     }
     if (sel?.kind === 'module') return new Set(bayIds(this.run.behemoth));
-    if (sel?.kind !== 'stock') return new Set<string>();
-    const item = this.run.depot?.stock[sel.index];
-    if (!item || item.sold) return new Set();
+    const offer = this.run.depot?.trial;
+    const item = sel?.kind === 'stock' ? this.run.depot?.stock[sel.index] : sel?.kind === 'trial' && offer ? { weapon: offer.weapon, sold: offer.taken } : undefined;
+    if (!item || item.sold) return new Set<string>();
     return new Set(this.run.behemoth.hardpoints.filter((h) => fits(this.run.behemoth, h.slot, item.weapon)).map((h) => h.slot));
   }
 
@@ -606,7 +613,14 @@ export class DepotScene extends Phaser.Scene {
     const heading = this.text(14, y0, 'For sale', PAL.hudDim);
     this.loadText = this.text(314, y0, '', PAL.hudDim, { align: 'right', width: 314 - 14 - heading.width - 2 * CHAR_W, lines: 1 });
     this.showLoad();
-    const rows: { label: string; price: number; sold: boolean; dim?: boolean; onClick: () => void }[] = [];
+    const rows: { label: string; price: number | string; sold: boolean; dim?: boolean; onClick: () => void }[] = [];
+    // The weapon on trial heads the list while it's on offer (SPEC §9.2).
+    const offer = depot.trial;
+    if (offer && !offer.taken) {
+      const w = WEAPONS[offer.weapon];
+      const name = clipText(`${this.selection?.kind === 'trial' ? '> ' : ''}${w.name}`, 23);
+      rows.push({ label: `${name.padEnd(24)}${w.size}  ${`${w.mass ?? 0}t`.padStart(4)}  on trial`, price: 'Free', sold: false, onClick: () => this.select({ kind: 'trial' }) });
+    }
     depot.stock.forEach((item, i) => {
       const w = WEAPONS[item.weapon];
       const selected = this.selection?.kind === 'stock' && this.selection.index === i;
@@ -753,6 +767,28 @@ export class DepotScene extends Phaser.Scene {
       return;
     }
 
+    if (sel.kind === 'trial') {
+      const offer = run.depot?.trial;
+      if (!offer || offer.taken) return;
+      const weapon = WEAPONS[offer.weapon];
+      y = this.weaponInfo(x, y, weapon, `${weapon.size} hardpoint   lent free, no action`);
+      y = this.trialInfo(x, y, offer.weapon);
+      if (this.tight < 1) y = this.para(x, y, 'The depot holds the gun it replaces until you are back at one. Meet the goal and depots can sell it.', PAL.hudDim, 4);
+      this.choices(
+        x,
+        y,
+        w,
+        'Carry it on',
+        slotsOf(s)
+          .filter((slot) => fits(s, slot.id, offer.weapon))
+          .map((slot) => {
+            const cur = s.hardpoints.find((h) => h.slot === slot.id)?.weapon;
+            return { label: cur ? `${slot.name} (for ${WEAPONS[cur].short})` : `${slot.name} (empty)`, action: { kind: 'borrow', slot: slot.id } };
+          }),
+      );
+      return;
+    }
+
     if (sel.kind === 'stock') {
       const item = run.depot?.stock[sel.index];
       if (!item) return;
@@ -882,6 +918,8 @@ export class DepotScene extends Phaser.Scene {
       const weapon = WEAPONS[h.weapon];
       // Stats are for the shell it's loaded with.
       y = this.weaponInfo(x, y, withShell(weapon, shellOf(s, id)), null, slot);
+      const lent = run.loan?.slot === id ? run.loan : null;
+      if (lent) y = this.trialInfo(x, y, lent.weapon);
       y = this.integrityLine(x, y, h.hp / slot.hp);
       if (h.ammo !== null && weapon.ammo !== undefined) {
         this.text(x, y, 'Shots', PAL.hudDim);
@@ -894,19 +932,24 @@ export class DepotScene extends Phaser.Scene {
       y += 4;
       y = this.actionButton(x, y, w, `Repair ${weapon.short.toLowerCase()}`, { kind: 'repair', component: id });
       if (ammoMissing(s, id) !== null) y = this.rearmButtons(x, y, w, id, 'Rearm');
-      y = this.actionButton(x, y, w, 'Remove', { kind: 'remove', slot: id });
+      if (lent) {
+        const held = lent.held.weapon;
+        if (loanPassed(run)) y = this.actionButton(x, y, w, `Keep it${held ? `, sell the ${WEAPONS[held].short.toLowerCase()}` : ''}`, { kind: 'keepLoan' });
+        y = this.actionButton(x, y, w, held ? `Hand back for the ${WEAPONS[held].short.toLowerCase()}` : 'Hand it back', { kind: 'returnLoan' });
+      } else y = this.actionButton(x, y, w, 'Remove', { kind: 'remove', slot: id });
     } else {
       this.text(x, y, 'Empty', PAL.hudDim);
       y += 12;
     }
-    // The mount's upgrades stay with it whatever weapon it carries.
-    y = this.modRow(x, y, w, id);
+    // The mount's upgrades stay with it whatever weapon it carries (out of room, a lent gun is settled before they show).
+    if (this.tight < 2 || run.loan?.slot !== id || !loanPassed(run)) y = this.modRow(x, y, w, id);
     if (addon && !builtIn(s, addon.id)) {
       const loses = h.weapon ? ` (with ${WEAPONS[h.weapon].short.toLowerCase()})` : '';
       y = this.actionButton(x, y, w, `Remove ${ADDONS[addon.id].short.toLowerCase()}${loses}`, { kind: 'removeAddon', addon: addon.id });
     }
 
-    const stock = run.depot?.stock ?? [];
+    // Nothing goes over a lent weapon: it is handed back or kept first.
+    const stock = run.loan?.slot === id ? [] : (run.depot?.stock ?? []);
     const options = stock.map((item, i) => ({ item, i })).filter(({ item }) => !item.sold && fits(s, id, item.weapon));
     this.choices(x, y + 4, w, 'Install', options.map(({ item, i }) => ({ label: WEAPONS[item.weapon].name, action: { kind: 'install', slot: id, stock: i } })));
   }
@@ -1031,6 +1074,19 @@ export class DepotScene extends Phaser.Scene {
     return this.figures(x, y, weaponStats(weapon), 4);
   }
 
+  /** A weapon's field trial (SPEC §9.2): its goal and how far along it is, with a line of advice; or that it is passed. */
+  private trialInfo(x: number, y: number, weapon: WeaponId): number {
+    const def = TRIALS[weapon];
+    if (!def) return y;
+    if (isOpen(this.run.arsenal, weapon)) {
+      y = this.para(x, y, `Field trial passed: ${inline(WEAPONS[weapon].name)} authorized.`, PAL.amber);
+      return this.tight < 1 ? this.para(x, y, 'Keep it at half price, or it goes back when you roll out.', PAL.hudDim, 4) : y + 2;
+    }
+    const have = this.run.arsenal?.progress[weapon] ?? 0;
+    y = this.para(x, y, `Field trial: ${inline(def.ask)}${have > 0 ? ` (${have} of ${def.need})` : ''}.`, PAL.amber);
+    return this.tight < 2 ? this.para(x, y, def.advice, PAL.hudDim, 4) : y + 2;
+  }
+
   /** A bay (a trailer's or a deck bay, by component id): its module (repair, rearm, take out), or what could go in it. */
   private bayPanel(x: number, y: number, w: number, id: string): void {
     const s = this.run.behemoth;
@@ -1139,6 +1195,7 @@ function botSelection(a: DepotAction): Selection | undefined {
     case 'remove':
     case 'bind':
     case 'shell':
+    case 'borrow':
       return { kind: 'part', id: a.slot };
     case 'removeAddon':
       return { kind: 'part', id: a.addon };
@@ -1155,6 +1212,8 @@ function botSelection(a: DepotAction): Selection | undefined {
     case 'installGrade':
       return { kind: 'grade', index: a.stock };
     case 'rearmAll':
+    case 'returnLoan':
+    case 'keepLoan':
     case 'trade':
       return undefined;
   }
@@ -1181,7 +1240,7 @@ const STOCK_MARGIN = 4;
 const STOCK_GUTTER = 9;
 
 /** Actions whose buttons preview the change in load. */
-const LOAD_ACTIONS = new Set<DepotAction['kind']>(['install', 'remove', 'installAddon', 'removeAddon', 'repair', 'installModule', 'removeModule', 'installGrade']);
+const LOAD_ACTIONS = new Set<DepotAction['kind']>(['install', 'remove', 'installAddon', 'removeAddon', 'repair', 'installModule', 'removeModule', 'installGrade', 'borrow', 'returnLoan']);
 
 /** Reasons a button says shorter when the whole one won't fit beside its label. */
 const SHORT_REASON: Record<string, string> = { 'Not enough salvage': 'Salvage', 'No actions left': 'No actions', 'Fixed weapon': 'Fixed', Maxed: 'Max' };

@@ -288,10 +288,10 @@ export class Hud {
       ...(b.trailer && art.trailer ? [trailerBoxes(art.trailer.bar, b.trailer.bays.length).body] : []),
     ]);
     this.machineBottom = this.sy + (drawn.y + drawn.h) * this.scale;
-    // A row each for the ECM suite and every bay of drones, or one for a trailer that's gone.
+    // A row each for the weapon on trial, the ECM suite, and every bay of drones, or one for a trailer that's gone.
     const droneBays = [...b.deck, ...(b.trailer?.bays ?? [])].filter((bay) => bay && isDroneBay(bay.def)).length;
     const ecm = b.addons.some((a) => a.def.kind === 'ecm' && a.integrity) ? 1 : 0;
-    for (let i = 0; i < ecm + droneBays + (b.trailer ? 1 : 0); i++) {
+    for (let i = 0; i < ecm + droneBays + (b.trailer ? 1 : 0) + (run.trial ? 1 : 0); i++) {
       const r = uiRow(scene, this.rx, 0, this.rw, '', '', PAL.hudText, PAL.hudDim);
       fixed(r.label);
       fixed(r.value);
@@ -562,7 +562,7 @@ export class Hud {
     const ls = w.lastStand;
     const stand = ls && !b.destroyed ? ['Last stand', `Wave ${ls.wave}  next ${Math.ceil(ls.nextWave)}s`, `Held ${Math.floor(ls.time)}s`] : [];
 
-    const status = this.statusRows(b, w.revive).slice(0, this.status.length);
+    const status = [...trialRow(w), ...this.statusRows(b, w.revive)].slice(0, this.status.length);
     const statusH = status.length > 0 ? status.length * LINE_H + STATUS_GAP : 0;
     /** Where the foot starts with this many lines of tally. */
     const footTop = (lines: number) => this.layout.height - 3 - lines * LINE_H - statusH;
@@ -607,6 +607,14 @@ export class Hud {
   }
 }
 
+/** The weapon on trial (SPEC §9.2) as a status row: its name and its count, or that it's passed; none without one. */
+export function trialRow(w: Pick<World, 'trial'>): [name: string, value: string, color: string][] {
+  const t = w.trial;
+  if (!t) return [];
+  const passed = t.have >= t.need;
+  return [[`Trial ${WEAPONS[t.weapon].short}`, passed ? 'PASSED' : `${t.have}/${t.need}`, passed ? PAL.glow : PAL.amber]];
+}
+
 /**
  * An endless run's tally (SPEC §3.2), in place of a battle's kills, salvage, and exit: the kills, the
  * distance covered, and the next supply line's number and how far off it is.
@@ -627,6 +635,8 @@ export interface HudRun {
   directive?: { goal: DirectiveGoal; par: number | null; need: number | null };
   /** The battle's condition as named for its biome (SPEC §4.6: Night, Sandstorm, …); absent when clear. */
   condition?: string;
+  /** A weapon is on field trial (SPEC §9.2): a status row for its count. */
+  trial?: boolean;
   /** A Pursuit (SPEC §4.4): the left panel gives a row to the lead. */
   pursuit?: boolean;
 }

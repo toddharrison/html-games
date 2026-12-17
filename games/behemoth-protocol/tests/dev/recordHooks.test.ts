@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SimEvent } from '../../src/sim/events';
 import { RECOGNITION } from '../../src/content/recognition';
 import type { TrainCarId } from '../../src/content/trainCars';
-import { announceLines, IDENTIFY_THREAT, isEarned, isSeen, killsOf, lockFor, progressOf } from '../../src/sim/record';
+import { countTrial } from '../../src/sim/trials';
+import { announceLines, arsenalOf, IDENTIFY_THREAT, isEarned, isSeen, killsOf, lockFor, progressOf } from '../../src/sim/record';
 import { spawnEnemy } from '../../src/sim/enemies';
 import type { EnemyId } from '../../src/content/enemies';
 import { DIFFICULTIES } from '../../src/content/difficulties';
@@ -473,5 +474,40 @@ describe('an endless battle (No extraction, SPEC §3.2)', () => {
     expect(runEarned(ctx)).toEqual(['scrapMerchant']);
     // A practice endless run on the same seed lists nothing.
     expect(runEarned(endlessCtx(false))).toEqual([]);
+  });
+});
+
+describe('a field trial (SPEC §9.2)', () => {
+  const onTrial = (have: number) => createWorld({ ...OPTS, trial: { weapon: 'railgun', have } });
+
+  it("what a battle counted is the record's when it ends, won or lost, and passing it authorizes the weapon", async () => {
+    const { BattleRecord, pageRecord, runAuthorized } = await open();
+    const won = onTrial(0);
+    const first = new BattleRecord(SEED, 'normal');
+    first.frame(won, true, false);
+    countTrial(won, 2);
+    expect(pageRecord().trials).toEqual({});
+    first.extracted('assault', going());
+    expect(pageRecord().trials).toEqual({ railgun: 2 });
+    const lost = onTrial(2);
+    const second = new BattleRecord(SEED, 'normal');
+    countTrial(lost, 1);
+    second.frame(lost, true, false);
+    second.detonated(0, going());
+    expect(pageRecord().authorized).toEqual([{ id: 'railgun', run: SEED }]);
+    expect(arsenalOf(pageRecord()).open).toContain('railgun');
+    expect(runAuthorized({ run: going(), persist: true })).toEqual(['railgun']);
+    expect(runAuthorized({ run: going(), persist: false })).toEqual([]);
+  });
+
+  it("counts nothing from a practice run, a bot's, or one a dev switch touched", async () => {
+    const { BattleRecord, pageRecord } = await open();
+    const w = onTrial(0);
+    const r = new BattleRecord(SEED, 'normal');
+    r.frame(w, false, false);
+    countTrial(w, 3);
+    r.extracted('assault', going());
+    expect(pageRecord().trials).toEqual({});
+    expect(pageRecord().authorized).toEqual([]);
   });
 });

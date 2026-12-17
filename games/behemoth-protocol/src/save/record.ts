@@ -1,8 +1,9 @@
-import { COMMENDATION_IDS, type CommendationId } from '../content/commendations';
+import { COMMENDATION_IDS } from '../content/commendations';
 import { DIFFICULTY_IDS, type DifficultyId } from '../content/difficulties';
 import { DIRECTIVE_IDS, type DirectiveId } from '../content/directives';
 import { MODE_IDS, type BattleModeId } from '../content/modes';
 import { RECORD_KINDS, type RecordKind } from '../content/recognition';
+import { TRIAL_IDS } from '../content/trials';
 import { creditFromOldSaves, emptyRecord, erasedRecord, mergeRecords, type Completions, type ServiceRecord } from '../sim/record';
 import { DISCOVERIES_KEY, loadDiscoveries } from './discoveries';
 import { ENDLESS_KEY } from './endless';
@@ -38,6 +39,16 @@ const whole = (v: unknown): number => (typeof v === 'number' && Number.isInteger
 
 const known = <T extends string>(ids: readonly T[], v: unknown): v is T => typeof v === 'string' && (ids as readonly string[]).includes(v);
 
+/** The rows naming one of `ids`, the first of each, with the run it was earned in (null for none). */
+function credited<T extends string>(ids: readonly T[], rows: unknown[]): { id: T; run: number | null }[] {
+  const out: { id: T; run: number | null }[] = [];
+  for (const row of rows) {
+    const { id, run } = (row ?? {}) as Record<string, unknown>;
+    if (known(ids, id) && !out.some((x) => x.id === id)) out.push({ id, run: typeof run === 'number' && Number.isFinite(run) ? run : null });
+  }
+  return out;
+}
+
 /** The counts kept by id (`kills`, `battlesIn`): the known ids with a count above 0. */
 function counts<T extends string>(ids: readonly T[], v: unknown): Partial<Record<T, number>> {
   const out: Partial<Record<T, number>> = {};
@@ -67,13 +78,8 @@ function readRecord(file: unknown): ServiceRecord | null {
       const dup = complete.some((x) => x.directive === directive && x.sectors === sectors && x.difficulty === difficulty);
       if (known<DirectiveId>(DIRECTIVE_IDS, directive) && known<DifficultyId>(DIFFICULTY_IDS, difficulty) && sectors > 0 && runs > 0 && !dup) complete.push({ directive, sectors, difficulty, runs });
     }
-    const earned: ServiceRecord['earned'] = [];
-    for (const row of list(f['earned'])) {
-      const e = (row ?? {}) as Record<string, unknown>;
-      const id = e['id'];
-      const run = e['run'];
-      if (known<CommendationId>(COMMENDATION_IDS, id) && !earned.some((x) => x.id === id)) earned.push({ id, run: typeof run === 'number' && Number.isFinite(run) ? run : null });
-    }
+    const earned = credited(COMMENDATION_IDS, list(f['earned']));
+    const authorized = credited(TRIAL_IDS, list(f['authorized']));
     const viewed = f['viewed'] as Record<string, unknown> | null | undefined;
     return {
       seen,
@@ -86,8 +92,11 @@ function readRecord(file: unknown): ServiceRecord | null {
       runs: whole(f['runs']),
       complete,
       earned,
-      // No more than the record holds: a kind or a commendation dropped above was counted when it was opened.
-      viewed: typeof viewed === 'object' && viewed !== null ? { kinds: Math.min(seen.length, whole(viewed['kinds'])), earned: Math.min(earned.length, whole(viewed['earned'])) } : null,
+      // Field trials (Dec 16, 2026): a record from before them has none.
+      trials: counts(TRIAL_IDS, f['trials']),
+      authorized,
+      // No more than the record holds: a kind, a commendation, or a weapon dropped above was counted when it was opened.
+      viewed: typeof viewed === 'object' && viewed !== null ? { kinds: Math.min(seen.length, whole(viewed['kinds'])), earned: Math.min(earned.length, whole(viewed['earned'])), weapons: Math.min(authorized.length, whole(viewed['weapons'])) } : null,
       erased: whole(f['erased']),
     };
   } catch {

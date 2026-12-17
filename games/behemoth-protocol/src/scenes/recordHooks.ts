@@ -3,9 +3,11 @@ import type { CommendationId } from '../content/commendations';
 import type { DifficultyId } from '../content/difficulties';
 import type { BattleModeId } from '../content/modes';
 import type { RecordKind } from '../content/recognition';
+import type { WeaponId } from '../content/weapons';
 import { botDriving } from '../input/botSwitch';
-import { applyDeed, earnedInRun, IDENTIFY_THREAT, type Deed } from '../sim/record';
+import { applyDeed, authorizedInRun, earnedInRun, IDENTIFY_THREAT, type Deed } from '../sim/record';
 import type { RunOutcome, RunState } from '../sim/run';
+import type { TrialState } from '../sim/trials';
 import type { World } from '../sim/world';
 import type { RunContext } from './flow';
 import { noteDeed, pageRecord } from './record';
@@ -94,6 +96,8 @@ export class BattleRecord {
   private before: Set<number> | null = null;
   /** Enemies destroyed this battle, by kind (the Monolith by its own event). */
   private readonly kills: Partial<Record<RecordKind, number>> = {};
+  /** The battle's field trial (SPEC §9.2), as the world counts it; null without one. */
+  private trial: TrialState | null = null;
   /** Kinds already told to the record; the trains met (by `TrainVehicle.train`). */
   private readonly told = new Set<RecordKind>();
   private readonly trains = new Set<number>();
@@ -118,6 +122,7 @@ export class BattleRecord {
    */
   frame(w: World, real: boolean, monolith: boolean): CommendationId[] {
     this.counts &&= real;
+    this.trial = w.trial;
     const run = this.counts ? { run: this.seed } : null;
     const fresh: RecordKind[] = [];
     // An endless battle below Normal's strength identifies nothing, whatever comes into view.
@@ -189,7 +194,8 @@ export class BattleRecord {
     if (this.over) return [];
     this.over = true;
     if (!this.counts) return [];
-    const all: Deed[] = [{ kind: 'kills', byKind: this.kills }, ...deeds];
+    const t = this.trial;
+    const all: Deed[] = [{ kind: 'kills', byKind: this.kills }, ...(t ? [{ kind: 'trial' as const, weapon: t.weapon, count: t.have - t.from }] : []), ...deeds];
     return all.flatMap((d) => noteDeed(d, { run: this.seed }));
   }
 
@@ -215,4 +221,9 @@ export function noteSectorReached(ctx: RunContext): void {
 /** What the run earned for the record, in the order it did, for its summary; nothing for a practice run. */
 export function runEarned(ctx: RunContext): CommendationId[] {
   return realFor(ctx) ? earnedInRun(pageRecord(), ctx.run.seed) : [];
+}
+
+/** The weapons the run had authorized by field trial, in the order it did, for its summary; none for a practice run. */
+export function runAuthorized(ctx: RunContext): WeaponId[] {
+  return realFor(ctx) ? authorizedInRun(pageRecord(), ctx.run.seed) : [];
 }

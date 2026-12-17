@@ -32,6 +32,7 @@ import {
   type HardpointSnapshot,
   type RunState,
 } from './run';
+import { isOpen, loanPassed, trialPool, type Loan } from './trials';
 import { CORE_COMPONENTS, fitAddon, fitChassis } from './upgrades';
 
 /**
@@ -73,6 +74,8 @@ export interface DepotState {
   modules: DepotModuleItem[];
   /** Core components above the grade fitted. */
   grades: DepotGradeItem[];
+  /** The weapon it offers on trial (SPEC §9.2), and whether it has been taken; missing for none. */
+  trial?: { weapon: WeaponId; taken: boolean };
 }
 
 export type DepotAction =
@@ -111,6 +114,12 @@ export type DepotAction =
   | { kind: 'installGrade'; stock: number }
   /** Buy the next level of a mod track on a part (a core component, hardpoint slot, or `armorPart(arc)`). */
   | { kind: 'mod'; part: string; track: TrackId }
+  /** Take the weapon on trial, on this slot: the depot holds what was there (SPEC §9.2). Free, and takes no action. */
+  | { kind: 'borrow'; slot: string }
+  /** Hand the lent weapon back: what the depot held goes back on, as it was. Free, and takes no action. */
+  | { kind: 'returnLoan' }
+  /** Keep the lent weapon, its trial passed: `DEPOT.trialPrice` of its price, less what the held one sells for. Takes no action. */
+  | { kind: 'keepLoan' }
   /** Hand an action back for salvage (`DEPOT.actionSalvage`); leaving does it for every action left. */
   | { kind: 'trade' };
 
@@ -151,12 +160,14 @@ export function genOdds(sector: number, gen: Gen = 1): number {
  *   the one in tow. Modules are offered only when there's a bay to put them in: a trailer in tow or
  *   for sale here, or a deck bay. Add-ons, modules, and grades are each drawn on a stream of their
  *   own, so the weapons on sale don't depend on them.
+ * - **Trials** (SPEC §9.2): only weapons the run has open are sold, and with any still closed that fits
+ *   the hull, one is offered on trial (`trialPool`) unless one on loan is still being tried. Its own stream too.
  */
-export function openDepot(run: Pick<RunState, 'seed' | 'battle'>, s?: BehemothSnapshot, key: number = run.battle, sector = 0): DepotState {
+export function openDepot(run: Pick<RunState, 'seed' | 'battle' | 'arsenal' | 'loan'>, s?: BehemothSnapshot, key: number = run.battle, sector = 0): DepotState {
   const odds = (gen?: Gen) => genOdds(sector, gen);
   const rng = new Rng(hashSeed(run.seed, 0xde90, key));
   const weaponWeight = (id: WeaponId) => DEPOT_WEAPONS[id]!.weight * odds(DEPOT_WEAPONS[id]!.gen);
-  const sold = (Object.keys(DEPOT_WEAPONS) as WeaponId[]).filter((id) => weaponWeight(id) > 0);
+  const sold = (Object.keys(DEPOT_WEAPONS) as WeaponId[]).filter((id) => weaponWeight(id) > 0 && isOpen(run.arsenal, id));
   const count = rng.int(DEPOT.stock[0], DEPOT.stock[1]);
   const weapons: WeaponId[] = [];
   for (const size of HARDPOINT_SIZES) {
@@ -194,6 +205,8 @@ export function openDepot(run: Pick<RunState, 'seed' | 'battle'>, s?: BehemothSn
   const pool = CORE_COMPONENTS.flatMap((component) =>
     gens.filter((gen) => gen > (s?.grades[component] ?? 1) && odds(gen) > 0).map((gen) => ({ component, gen })),
   );
+  const closed = s && run.arsenal && (!run.loan || loanPassed(run)) ? trialPool(run.arsenal, (id) => s.hardpoints.some((h) => fits(s, h.slot, id))) : [];
+  const trial = closed.length > 0 ? new Rng(hashSeed(run.seed, 0x7e1a, key)).pick(closed) : null;
   const grades = draw(grng, pool, grng.int(DEPOT.gradeStock[0], DEPOT.gradeStock[1]), (g) => DEPOT_GRADES[g.component][g.gen].weight * odds(g.gen));
   return {
     actions: DEPOT.actions,
@@ -202,6 +215,7 @@ export function openDepot(run: Pick<RunState, 'seed' | 'battle'>, s?: BehemothSn
     addons: addons.map((addon) => ({ addon, sold: false })),
     modules: modules.map((module) => ({ module, sold: false })),
     grades: grades.map((g) => ({ ...g, sold: false })),
+    ...(trial ? { trial: { weapon: trial, taken: false } } : {}),
   };
 }
 
@@ -596,6 +610,21 @@ export function quote(run: RunState, action: DepotAction): Quote {
   switch (action.kind) {
     case 'trade':
       return depot.actions < 1 ? no('No actions left') : { ok: true, salvage: -DEPOT.actionSalvage, actions: 1 };
+    case 'borrow': {
+      const offer = depot.trial;
+      if (!offer || offer.taken) return no('Not offered');
+      if (run.loan) return no('One on loan');
+      if (!fits(s, action.slot, offer.weapon)) return no('Wrong size');
+      return { ok: true, salvage: 0, actions: 0 };
+    }
+    case 'returnLoan':
+      return run.loan ? { ok: true, salvage: 0, actions: 0 } : no('Nothing on loan');
+    case 'keepLoan': {
+      if (!run.loan) return no('Nothing on loan');
+      if (!loanPassed(run)) return no('Trial not passed');
+      const price = keepPrice(s, run.loan);
+      return run.salvage < price ? no('Not enough salvage') : { ok: true, salvage: price, actions: 0 };
+    }
     case 'bind': {
       const h = hardpoint(s, action.slot);
       const def = slotDef(s, action.slot);
@@ -617,6 +646,7 @@ export function quote(run: RunState, action: DepotAction): Quote {
     case 'remove': {
       const h = hardpoint(s, action.slot);
       if (!h?.weapon) return no('Empty');
+      if (run.loan?.slot === action.slot) return no('On loan');
       const position = slotDef(s, action.slot)?.position;
       if (position === 'trailer' || position === 'deck') return no('Built in');
       return payout(weaponResale(s, action.slot));
@@ -637,6 +667,7 @@ export function quote(run: RunState, action: DepotAction): Quote {
     case 'removeAddon': {
       if (!addonPart(s, action.addon)) return no('Not fitted');
       if (builtIn(s, action.addon)) return no('Built in');
+      if (run.loan && CHASSIS[s.chassis].addonMounts[action.addon]?.hardpoint?.id === run.loan.slot) return no('On loan');
       return payout(addonResale(s, action.addon));
     }
     case 'installAddon': {
@@ -729,6 +760,7 @@ export function quote(run: RunState, action: DepotAction): Quote {
       const item = depot.stock[action.stock];
       if (!item || item.sold) return no('Sold');
       if (!slotDef(s, action.slot)) return no('No such slot');
+      if (run.loan?.slot === action.slot) return no('On loan');
       if (!fits(s, action.slot, item.weapon)) return no('Wrong size');
       // Swapping a weapon for its twin buys nothing a repair and rearm don't, for far more.
       if (hardpoint(s, action.slot)?.weapon === item.weapon) return no('Fitted');
@@ -752,6 +784,7 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
   if (!q.ok || !run.depot) return run;
   const s: BehemothSnapshot = structuredClone(run.behemoth);
   const depot: DepotState = structuredClone(run.depot);
+  let loan = run.loan;
   depot.actions -= q.actions;
   const c = fittedChassis(s);
 
@@ -868,23 +901,22 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
     case 'install': {
       const item = depot.stock[action.stock]!;
       item.sold = true;
-      const h = hardpoint(s, action.slot)!;
-      const def = slotDef(s, action.slot)!;
-      // A turret that may go on Auto keeps it across a swap, if the new gun and the channels allow (SPEC §5.5).
-      const keep = def.autoChannels !== undefined && h.weapon !== null && h.binding === 'auto';
-      // A new weapon arrives in working order with a full load, on its default trigger.
-      h.weapon = item.weapon;
-      h.hp = def.hp;
-      h.ammo = WEAPONS[item.weapon].ammo ?? null;
-      h.binding = null;
-      h.shell = null;
-      const w = WEAPONS[item.weapon];
-      if (keep && allowedBindings(w, def).includes('auto')) {
-        const ch = channelsOf(s);
-        if (ch.used + channelCost(w, def, 'auto') <= ch.max) h.binding = 'auto';
-      }
+      fitWeapon(s, action.slot, item.weapon);
       break;
     }
+    case 'borrow':
+      depot.trial!.taken = true;
+      loan = lendWeapon(s, action.slot, depot.trial!.weapon);
+      break;
+    case 'returnLoan':
+      // Back on offer, if this is the depot that lent it.
+      if (depot.trial?.weapon === loan!.weapon) depot.trial.taken = false;
+      refitHeld(s, loan!);
+      loan = null;
+      break;
+    case 'keepLoan':
+      loan = null;
+      break;
     case 'installGrade': {
       const item = depot.grades[action.stock]!;
       item.sold = true;
@@ -906,7 +938,55 @@ export function applyAction(run: RunState, action: DepotAction): RunState {
       raiseMod(s, action.part, action.track);
       break;
   }
-  return { ...run, salvage: run.salvage - q.salvage, behemoth: s, depot };
+  return { ...run, salvage: run.salvage - q.salvage, behemoth: s, depot, ...(loan === run.loan ? {} : { loan }) };
+}
+
+/** Fits a weapon on a slot of `s`, in place, over whatever is there. */
+function fitWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId): void {
+  const h = hardpoint(s, slot)!;
+  const def = slotDef(s, slot)!;
+  // A turret that may go on Auto keeps it across a swap, if the new gun and the channels allow (SPEC §5.5).
+  const keep = def.autoChannels !== undefined && h.weapon !== null && h.binding === 'auto';
+  // A new weapon arrives in working order with a full load, on its default trigger.
+  const w = WEAPONS[weapon];
+  h.weapon = weapon;
+  h.hp = def.hp;
+  h.ammo = w.ammo ?? null;
+  h.binding = null;
+  h.shell = null;
+  if (keep && allowedBindings(w, def).includes('auto')) {
+    const ch = channelsOf(s);
+    if (ch.used + channelCost(w, def, 'auto') <= ch.max) h.binding = 'auto';
+  }
+}
+
+/** Lends a weapon on a slot of `s`, in place: what was there is held. */
+export function lendWeapon(s: BehemothSnapshot, slot: string, weapon: WeaponId): Loan {
+  const held = { ...hardpoint(s, slot)! };
+  fitWeapon(s, slot, weapon);
+  return { weapon, slot, held };
+}
+
+/** What the depot held goes back on its slot of `s`, in place, as it was. */
+function refitHeld(s: BehemothSnapshot, loan: Loan): void {
+  const h = hardpoint(s, loan.slot);
+  if (h) Object.assign(h, loan.held);
+}
+
+/** What keeping a lent weapon costs: its share of the price, less what the one held for it sells for (it can pay out). */
+function keepPrice(s: BehemothSnapshot, loan: Loan): number {
+  const { weapon, hp } = loan.held;
+  const max = slotDef(s, loan.slot)?.hp ?? hp;
+  const back = weapon ? Math.floor((DEPOT_WEAPONS[weapon]?.price ?? 0) * DEPOT.resale * Math.min(1, hp / max)) : 0;
+  return Math.ceil((DEPOT_WEAPONS[loan.weapon]?.price ?? 0) * DEPOT.trialPrice) - back;
+}
+
+/** The run rolling out: a lent weapon whose trial is passed goes back; one still on trial stays. */
+export function settleLoan(run: RunState): RunState {
+  if (!run.loan || !loanPassed(run)) return run;
+  const behemoth = structuredClone(run.behemoth);
+  refitHeld(behemoth, run.loan);
+  return { ...run, behemoth, loan: null };
 }
 
 /**

@@ -15,6 +15,7 @@ Part of the design spec; the index is [SPEC.md](../SPEC.md).
 - Repair or reactivate a destroyed hardpoint
 - Rearm one munitions weapon (or pod, cradle, or drone bay), or **Rearm all**: one action for everything spent, at the sum of the separate rearms' prices
 - Install a weapon from the depot's (random) stock, or swap/remove one
+- Borrow the weapon a depot offers on trial (§9.2): free, and takes no action. Depots sell only weapons that are open or authorized
 - Upgrade a weapon tier
 - Replace a core component with a higher grade from the stock, or buy a mod level on a part (§5.6)
 - Bolt on an **add-on** or **trailer module** (§5.5)

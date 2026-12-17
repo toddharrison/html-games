@@ -16,6 +16,7 @@ import {
   seedFromUrl,
   summaryFromUrl,
   TERRAIN_PREVIEW,
+  trialFromUrl,
   wearFromUrl,
 } from '../config';
 import { applySavedMute } from '../audio/mute';
@@ -24,7 +25,7 @@ import { hullArt } from '../render/hulls';
 import { generatePlaceholderArt } from '../render/placeholder';
 import { generatePixelFont } from '../render/pixelFont';
 import { openDepot } from '../sim/depot';
-import { applyWear, practiceRun } from '../sim/practice';
+import { applyWear, practiceRun, practiceTrial } from '../sim/practice';
 import { enterMapNode, summarizeRun, type RunState } from '../sim/run';
 import { objectiveNode, reachable } from '../sim/sectorMap';
 import { hashSeed } from '../sim/rng';
@@ -62,6 +63,9 @@ export class BootScene extends Phaser.Scene {
       const salvage = salvageFromUrl();
       if (salvage !== undefined) run = { ...run, salvage };
       applyWear(run.behemoth, wearFromUrl());
+      const trial = trialFromUrl();
+      // A depot with nothing counted offers it; anywhere else it is on loan already.
+      if (trial) run = practiceTrial(run, trial.weapon, trial.have ?? (depotFromUrl() !== null ? null : 0));
       const summary = summaryFromUrl();
       if (summary === 'endless') {
         showSummary(this, { endless: previewEndless(run), shot: null, earned: commendFromUrl().grant });
@@ -126,7 +130,7 @@ export class BootScene extends Phaser.Scene {
       // Two battles to a sector, for what the depot stocks (generations rise with the sector).
       if (depot !== null) {
         const sector = Math.floor((depot - 1) / 2);
-        run = { ...run, battle: depot, next: 'depot', salvage: salvage ?? PRACTICE_DEPOT_SALVAGE, depot: openDepot({ seed: run.seed, battle: depot }, run.behemoth, depot, sector) };
+        run = { ...run, battle: depot, next: 'depot', salvage: salvage ?? PRACTICE_DEPOT_SALVAGE, depot: openDepot({ ...run, battle: depot }, run.behemoth, depot, sector) };
       }
       const ctx: RunContext = { run, persist: false };
       enterNode(this, ctx);

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { RECORD_KINDS, RECOGNITION } from '../../src/content/recognition';
-import { commendationLine, groupLine, kindLine, lastFirst, PAGE_HEIGHTS, RECOGNITION_ROWS, recordFrame, rowsShown, ROW_H, totalsLine } from '../../src/render/recordLayout';
+import { TRIAL_IDS, TRIALS } from '../../src/content/trials';
+import { WEAPONS } from '../../src/content/weapons';
+import { arsenalLine, commendationLine, groupLine, kindLine, lastFirst, PAGE_HEIGHTS, RECOGNITION_ROWS, recordFrame, rowsShown, ROW_H, totalsLine, trialLine } from '../../src/render/recordLayout';
 import { charsIn } from '../../src/render/textLayout';
 import { CHASSIS, type ChassisId } from '../../src/content/chassis';
 import { COMMENDATION_IDS, COMMENDATION_ROWS } from '../../src/content/commendations';
 import { DIFFICULTY_IDS } from '../../src/content/difficulties';
 import { DIRECTIVE_IDS } from '../../src/content/directives';
-import { announceLines, emptyRecord, lockFor, withEverything, type ServiceRecord } from '../../src/sim/record';
+import { announceLines, arsenalOf, emptyRecord, lockFor, withEverything, type ServiceRecord } from '../../src/sim/record';
 
 /** The service record's screen (SPEC §9.1): its rows, its scrolling, and that it fits the smallest screen. */
 
@@ -57,8 +59,26 @@ describe('the Recognition page', () => {
   });
 });
 
+describe('the Field trials page', () => {
+  it('says how each trial stands, and what an authorized weapon is for', () => {
+    const arsenal = arsenalOf({ ...emptyRecord(), trials: { railgun: 2, flakCannon: 6 }, authorized: [{ id: 'flakCannon', run: 1 }] });
+    expect(trialLine(arsenal, 'railgun')).toMatchObject({ status: '2 of 3', text: TRIALS.railgun!.ask, size: 'L hardpoint', open: false });
+    expect(trialLine(arsenal, 'empEmitter').status).toBe('Not yet tried');
+    expect(trialLine(arsenal, 'flakCannon')).toMatchObject({ status: 'Authorized', text: WEAPONS.flakCannon.blurb, open: true });
+    expect(arsenalLine(arsenal)).toBe('Weapons authorized 13 of 26');
+    expect(arsenalLine(arsenalOf(FULL))).toBe('Weapons authorized 26 of 26');
+  });
+
+  it('fits a row across the smallest screen, trial or authorized', () => {
+    for (const record of [emptyRecord(), FULL]) for (const id of TRIAL_IDS) {
+      const line = trialLine(arsenalOf(record), id);
+      expect(line.text.length + 2 + line.size.length, line.text).toBeLessThanOrEqual(SMALL.commendText.chars);
+    }
+  });
+});
+
 describe('scrolling', () => {
-  for (const page of ['recognition', 'commendations'] as const) {
+  for (const page of ['recognition', 'commendations', 'trials'] as const) {
     it(`the ${page} list scrolls to its last row and no further`, () => {
       const heights = PAGE_HEIGHTS[page];
       for (const [w, h] of [[480, 270], [576, 324], [640, 360]] as const) {

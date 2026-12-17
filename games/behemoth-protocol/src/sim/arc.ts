@@ -5,6 +5,7 @@ import { igniteAt, ignitesOf } from './fire';
 import { damageEnemy } from './projectiles';
 import { legged } from './strider';
 import { mineAt, triggerMine } from './trailer';
+import { trialShot } from './trials';
 import type { World } from './world';
 
 /**
@@ -76,6 +77,7 @@ export function shootArc(w: World, weapon: WeaponDef, x: number, y: number, angl
       dmg *= spec.falloff;
       at = nextLeap(w, at, spec.jumpRange, struck);
     }
+    trialShot(w, spec, struck.size);
     hit = true;
   } else if (!hit) {
     points.push({ x: x + dx * spec.range, y: y + dy * spec.range });

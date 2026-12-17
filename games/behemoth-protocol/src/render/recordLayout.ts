@@ -1,6 +1,9 @@
 import { COMMENDATION_ROWS, COMMENDATIONS, rowText, type CommendationId } from '../content/commendations';
 import { kindAdvice, kindName, RECOGNITION, type RecognitionGroupId, type RecordKind } from '../content/recognition';
 import { authorizedLine, isEarned, isSeen, killsOf, progressOf, recordTotals, unlockName, type ServiceRecord } from '../sim/record';
+import { OPEN_WEAPONS, TRIAL_IDS, TRIALS } from '../content/trials';
+import { WEAPONS, type WeaponId } from '../content/weapons';
+import type { Arsenal } from '../sim/trials';
 import { charsIn } from './textLayout';
 
 /**
@@ -15,16 +18,17 @@ export type RecognitionRow = { group: RecognitionGroupId } | { kind: RecordKind 
 /** The Recognition page's rows: each group's heading, then its kinds, in `RECOGNITION`'s order. */
 export const RECOGNITION_ROWS: readonly RecognitionRow[] = RECOGNITION.flatMap((g): RecognitionRow[] => [{ group: g.id }, ...g.kinds.map((kind) => ({ kind }))]);
 
-/** Row heights in pixels: a group's heading, a kind (its sprite's box is as tall), a commendation (two lines). */
+/** Row heights in pixels: a group's heading, a kind (its sprite's box is as tall), a commendation or a field trial (two lines). */
 export const ROW_H = { group: 12, kind: 24, commendation: 18 };
 
 /** The box a kind's sprite is fitted to, at the left of its row. */
 export const SPRITE_W = 72;
 
-/** Each row's height, for both pages, in their order. */
+/** Each row's height, for each page, in their order. */
 export const PAGE_HEIGHTS = {
   recognition: RECOGNITION_ROWS.map((r) => ('group' in r ? ROW_H.group : ROW_H.kind)),
   commendations: COMMENDATION_ROWS.map(() => ROW_H.commendation),
+  trials: TRIAL_IDS.map(() => ROW_H.commendation),
 };
 
 /** The scroll gutter's width, right of the list. */
@@ -100,6 +104,24 @@ function authorizes(id: CommendationId, earned: boolean): string {
   const opens = COMMENDATIONS[id].authorizes;
   if (!opens) return 'Record only';
   return earned ? authorizedLine(opens) : `Authorizes: ${unlockName(opens)}`;
+}
+
+/**
+ * What a Field trials row says (SPEC §9.2). Line one: the weapon, and at the right "Authorized" or how
+ * far along its trial is. Line two: the trial's goal, or once it's open what the weapon is for, and
+ * at the right the hardpoint it takes.
+ */
+export function trialLine(arsenal: Arsenal, id: WeaponId): { name: string; status: string; text: string; size: string; open: boolean } {
+  const w = WEAPONS[id];
+  const def = TRIALS[id]!;
+  const open = arsenal.open.includes(id);
+  const have = arsenal.progress[id] ?? 0;
+  return { name: w.name, status: open ? 'Authorized' : have > 0 ? `${have} of ${def.need}` : 'Not yet tried', text: open ? (w.blurb ?? '') : def.ask, size: `${w.size} hardpoint`, open };
+}
+
+/** The page's count of weapons depots can sell. */
+export function arsenalLine(arsenal: Arsenal): string {
+  return `Weapons authorized ${arsenal.open.length} of ${OPEN_WEAPONS.length + TRIAL_IDS.length}`;
 }
 
 /**

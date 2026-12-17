@@ -6,6 +6,7 @@ import { igniteAt, ignitesOf } from './fire';
 import { damageEnemy } from './projectiles';
 import { mineAt, triggerMine } from './trailer';
 import { shieldStop } from './shield';
+import { trialShot } from './trials';
 import type { World } from './world';
 
 /**
@@ -102,6 +103,7 @@ export function shootRail(w: World, weapon: WeaponDef, x: number, y: number, ang
 
   // Ran its full length: whatever stands at the very end of its reach.
   if (end === range) strike(range);
+  trialShot(w, spec, next);
 
   w.events.push({ type: 'fire', owner: 'player', weapon: weapon.id, x, y, angle: a, slot: opts.slot });
   w.events.push({ type: 'rail', weapon: weapon.id, x0: x, y0: y, x1: x + dx * end, y1: y + dy * end, hits });

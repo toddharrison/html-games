@@ -3,29 +3,31 @@ import { RESOLUTION } from '../config';
 import { COMMENDATION_ROWS } from '../content/commendations';
 import { ENEMIES } from '../content/enemies';
 import type { RecordKind } from '../content/recognition';
+import { TRIAL_IDS } from '../content/trials';
 import { keyLabel } from '../input/gamepad';
 import { WheelRows } from '../input/listScroll';
 import { padMenu } from '../input/padMenu';
 import { MONO } from '../render/monolithArt';
 import { hex, PAL } from '../render/palette';
 import { ENEMY_ART, PD_MOUNT } from '../render/placeholder';
-import { commendationLine, groupLine, kindLine, lastFirst, PAGE_HEIGHTS, RECOGNITION_ROWS, recordFrame, ROW_H, rowsShown, SPRITE_W, totalsLine } from '../render/recordLayout';
+import { arsenalLine, commendationLine, groupLine, kindLine, lastFirst, PAGE_HEIGHTS, RECOGNITION_ROWS, recordFrame, ROW_H, rowsShown, SPRITE_W, totalsLine, trialLine } from '../render/recordLayout';
 import { CHAR_W, LINE_H } from '../render/textLayout';
 import { below, uiText, type TextStyle } from '../render/uiText';
-import { identified, isSeen } from '../sim/record';
+import { arsenalOf, identified, isSeen } from '../sim/record';
 import { eraseRecord, markRecordViewed, pageRecord, recordOverridden } from './record';
 import { fitCamera } from './screen';
 
-type Page = 'recognition' | 'commendations';
+type Page = 'recognition' | 'commendations' | 'trials';
 
 const PAGES: readonly { id: Page; name: string }[] = [
   { id: 'recognition', name: 'Recognition' },
   { id: 'commendations', name: 'Commendations' },
+  { id: 'trials', name: 'Field trials' },
 ];
 
 /** What erasing the record takes with it, as the confirm says it (SPEC §9.1 "Starting over"). */
 const ERASE_QUESTION = 'Erase the record?';
-const ERASE_WARNING = 'Every commendation, count, and identification is lost. Everything it opened locks again. The score list is cleared and the run under way ends.';
+const ERASE_WARNING = 'Every commendation, count, identification, and field trial is lost. Everything it opened locks again. The score list is cleared and the run under way ends.';
 /** Said under the warning while a dev switch (`?record=`, `?commend=`) is on: then nothing saved is touched. */
 const ERASE_DEV_NOTE = "Dev switch on: only this page's record is emptied. Nothing saved is touched.";
 
@@ -34,8 +36,8 @@ const SILHOUETTE = PAL.hudLine;
 
 /**
  * The service record (SPEC §9.1), opened from the title, which sleeps under it. A header of totals;
- * two pages, Recognition (every kind of enemy, its sprite or a dark silhouette) and Commendations
- * (the deeds, lit when earned), switched by left/right, a click on a tab, or the pad; each list
+ * three pages, Recognition (every kind of enemy, its sprite or a dark silhouette), Commendations
+ * (the deeds, lit when earned), and Field trials (the weapons opened by using them), switched by left/right, a click on a tab, or the pad; each list
  * scrolls a row at a time by up/down, the wheel, or the pad, and a page at a time by Page Up/Down.
  * Esc, B, or the Back button wakes the title as it was. *Erase record* (X, or its button) asks
  * first, with *Keep the record* under the cursor; erased, the way back starts the title afresh, so
@@ -44,7 +46,7 @@ const SILHOUETTE = PAL.hudLine;
 export class RecordScene extends Phaser.Scene {
   private page: Page = 'recognition';
   /** Each page's first row shown. */
-  private first: Record<Page, number> = { recognition: 0, commendations: 0 };
+  private first: Record<Page, number> = { recognition: 0, commendations: 0, trials: 0 };
   /** The erase confirm, while it's up: the answer under the cursor (0: keep the record, 1: erase it). */
   private asking: 0 | 1 | null = null;
   /** The record was erased here: the title is started afresh on the way back. */
@@ -59,7 +61,7 @@ export class RecordScene extends Phaser.Scene {
 
   init(): void {
     this.page = 'recognition';
-    this.first = { recognition: 0, commendations: 0 };
+    this.first = { recognition: 0, commendations: 0, trials: 0 };
     this.asking = null;
     this.erased = false;
     this.wheel = new WheelRows();
@@ -113,7 +115,7 @@ export class RecordScene extends Phaser.Scene {
     else this.scroll(d);
   }
 
-  /** Left or right: the other page, or the other answer in the confirm. */
+  /** Left or right: the next page, or the other answer in the confirm. */
   private turn(d: number): void {
     if (this.asking !== null) {
       this.move(d);
@@ -165,7 +167,7 @@ export class RecordScene extends Phaser.Scene {
     if (answer === 1) {
       eraseRecord();
       this.erased = true;
-      this.first = { recognition: 0, commendations: 0 };
+      this.first = { recognition: 0, commendations: 0, trials: 0 };
     }
     this.draw();
   }
@@ -216,12 +218,13 @@ export class RecordScene extends Phaser.Scene {
     this.text(width - f.margin, f.totalsY, totalsLine(record), PAL.hudText, { align: 'right', width: width - 2 * f.margin - title.width - 3 * CHAR_W, lines: 1 });
     rule(f.headRule);
 
-    // The pages' tabs, and the count of kinds identified at the right.
+    // The pages' tabs, and the page's count at the right.
     let x = f.margin;
     for (const p of PAGES) x += this.button(x, f.tabsY, p.name, p.id === this.page, () => this.show(p.id), PAL.hudDim) + 4;
-    if (this.page === 'recognition') {
-      const n = identified(record);
-      this.text(width - f.margin, f.tabsY + 3, `Identified ${n.have} of ${n.of}`, PAL.hudText, { align: 'right', width: width - x - f.margin, lines: 1 });
+    const n = identified(record);
+    const count = { recognition: `Identified ${n.have} of ${n.of}`, commendations: null, trials: arsenalLine(arsenalOf(record)) }[this.page];
+    if (count) {
+      this.text(width - f.margin, f.tabsY + 3, count, PAL.hudText, { align: 'right', width: width - x - f.margin, lines: 1 });
     }
     rule(f.tabsRule);
 
@@ -229,14 +232,15 @@ export class RecordScene extends Phaser.Scene {
     if (this.asking === null) {
       const heights = PAGE_HEIGHTS[this.page];
       const first = this.first[this.page];
-      const count = rowsShown(heights, first, f.list.h);
+      const shown = rowsShown(heights, first, f.list.h);
       let y = f.list.y;
-      for (let i = first; i < first + count; i++) {
+      for (let i = first; i < first + shown; i++) {
         if (this.page === 'recognition') this.recognitionRow(i, y);
-        else this.commendationRow(i, y);
+        else if (this.page === 'commendations') this.commendationRow(i, y);
+        else this.trialRow(i, y);
         y += heights[i]!;
       }
-      this.gutter(heights.length, first, count);
+      this.gutter(heights.length, first, shown);
     }
 
     // The footer: back at the left, erase at the right, the keys (or what just happened) between.
@@ -315,10 +319,7 @@ export class RecordScene extends Phaser.Scene {
     const textW = right - f.commendText.x;
     let x = f.margin + 2;
     for (const n of line.names) {
-      // The mark: filled amber when earned, an empty box when not.
-      const mark = this.add.rectangle(x, y + 3, 5, 5, hex(PAL.amber), n.earned ? 1 : 0).setOrigin(0, 0);
-      if (!n.earned) mark.setStrokeStyle(1, hex(PAL.hudDim));
-      this.ui.push(mark);
+      this.mark(x, y + 3, n.earned);
       const t = this.text(x + 7, y + 3, n.text, n.earned ? PAL.glow : PAL.hudDim, { lines: 1 });
       x = Math.round(t.x + t.width) + 3 * CHAR_W;
     }
@@ -327,6 +328,27 @@ export class RecordScene extends Phaser.Scene {
     const color = line.earned ? PAL.hudText : PAL.hudDim;
     this.text(f.commendText.x, y2, line.deed, color, { width: textW, lines: 1 });
     this.text(right, y2, line.authorizes, color, { align: 'right', width: textW, lines: 1 });
+  }
+
+  /** A row of the Field trials page (SPEC §9.2): a weapon, how its trial stands, and the goal (or, once open, what it's for). */
+  private trialRow(i: number, y: number): void {
+    const f = this.frame();
+    const line = trialLine(arsenalOf(pageRecord()), TRIAL_IDS[i]!);
+    const right = f.list.x + f.list.w - 3;
+    const textW = right - f.commendText.x;
+    const y2 = y + 3 + LINE_H + 2;
+    this.mark(f.margin + 2, y + 3, line.open);
+    this.text(f.commendText.x, y + 3, line.name, line.open ? PAL.glow : PAL.hudDim, { lines: 1 });
+    this.text(right, y + 3, line.status, line.open ? PAL.amber : PAL.hudDim, { align: 'right', width: textW, lines: 1 });
+    const size = this.text(right, y2, line.size, PAL.hudDim, { align: 'right', width: textW, lines: 1 });
+    this.text(f.commendText.x, y2, line.text, line.open ? PAL.hudText : PAL.hudDim, { width: textW - size.width - 2 * CHAR_W, lines: 1 });
+  }
+
+  /** A row's mark: filled amber when done, an empty box when not. */
+  private mark(x: number, y: number, done: boolean): void {
+    const mark = this.add.rectangle(x, y, 5, 5, hex(PAL.amber), done ? 1 : 0).setOrigin(0, 0);
+    if (!done) mark.setStrokeStyle(1, hex(PAL.hudDim));
+    this.ui.push(mark);
   }
 
   /** The scroll gutter right of the list: a thumb on a track, where the window is in the list; nothing while it all fits. */

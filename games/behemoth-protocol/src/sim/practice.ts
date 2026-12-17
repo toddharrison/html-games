@@ -2,12 +2,14 @@ import { ADDONS, type AddonId } from '../content/addons';
 import { ARMOR_ARCS, CHASSIS, type ChassisId } from '../content/chassis';
 import { DEFAULT_DIFFICULTY, type DifficultyId } from '../content/difficulties';
 import type { DirectiveId } from '../content/directives';
+import { DEPOT_WEAPONS } from '../content/depot';
 import { DEPOT } from '../content/tuning';
 import { moduleMagazines, TRAILER_MODULES, type ModuleId } from '../content/trailer';
 import { GRADES, trackMax, TRACKS, type TrackId, type Upgrades } from '../content/upgrades';
 import { BINDINGS, SHELL_TYPES, shellsOf, WEAPONS, type Binding, type ShellType, type WeaponId } from '../content/weapons';
 import { allowedBindings, bayIndex, createBehemoth, deckIndex, defaultBindingFor } from './behemoth';
-import { channelsOf, slotsOf } from './depot';
+import { channelsOf, fits, lendWeapon, slotsOf } from './depot';
+import { advanceTrial } from './trials';
 import { newRun, snapshotBehemoth, type BehemothSnapshot, type RunState } from './run';
 
 /**
@@ -75,6 +77,20 @@ export function practiceRun(
   const run = newRun(seed, r.chassis, r.addons, r.guns, r.bays, r.upgrades, opts.directive, opts.difficulty ?? DEFAULT_DIFFICULTY, opts.sectors, r.deck);
   finish(run.behemoth, l);
   return run;
+}
+
+/**
+ * A practice run with one weapon's field trial still open (SPEC §9.2) and every other weapon for sale.
+ * `have`: what is counted toward it so far, with the weapon already on loan, on the first slot it
+ * fits (its need or more: passed, to be kept or handed back). Null: for a depot to offer.
+ */
+export function practiceTrial(run: RunState, weapon: WeaponId, have: number | null): RunState {
+  const others = (Object.keys(DEPOT_WEAPONS) as WeaponId[]).filter((id) => id !== weapon);
+  const arsenal = advanceTrial({ open: others, progress: {} }, weapon, have ?? 0);
+  if (have === null) return { ...run, arsenal };
+  const behemoth = structuredClone(run.behemoth);
+  const slot = behemoth.hardpoints.find((h) => fits(behemoth, h.slot, weapon))?.slot;
+  return slot ? { ...run, arsenal, behemoth, loan: lendWeapon(behemoth, slot, weapon) } : { ...run, arsenal };
 }
 
 /** The practice Behemoth alone (no run, no map): for the builder's slot lists and load readout. */

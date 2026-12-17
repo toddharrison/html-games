@@ -5,9 +5,12 @@ import { DIRECTIVES, NO_EXTRACTION, type DirectiveId } from '../content/directiv
 import type { EnemyId } from '../content/enemies';
 import type { BattleModeId } from '../content/modes';
 import { RECOGNITION, RECORD_KINDS, type RecordKind } from '../content/recognition';
+import { OPEN_WEAPONS, TRIAL_IDS, TRIALS } from '../content/trials';
 import { ENCOUNTER } from '../content/tuning';
+import { WEAPONS, type WeaponId } from '../content/weapons';
 import type { RunOutcome } from './run';
 import type { ScoreEntry } from './scores';
+import type { Arsenal } from './trials';
 
 /**
  * The service record (SPEC §9.1): what the machine's file holds across runs, and the rules that
@@ -48,14 +51,18 @@ export interface ServiceRecord {
   complete: Completions[];
   /** Commendations earned, in the order they were. `run`: the seed of the run that earned it; null for one credited from an old save or granted by a dev switch. */
   earned: { id: CommendationId; run: number | null }[];
-  /** How many kinds and commendations the record held when it was last opened; null: never opened. */
-  viewed: { kinds: number; earned: number } | null;
+  /** What has been counted toward each field trial (SPEC §9.2). */
+  trials: Partial<Record<WeaponId, number>>;
+  /** Weapons whose trial was passed, in the order they were; `run` as in `earned`. */
+  authorized: { id: WeaponId; run: number | null }[];
+  /** How many kinds, commendations, and weapons authorized the record held when it was last opened; null: never opened. */
+  viewed: { kinds: number; earned: number; weapons: number } | null;
   /** How many times the record has been erased. Of two copies, the one erased more often is the later one, and the other is void (`mergeRecords`). */
   erased: number;
 }
 
 export function emptyRecord(): ServiceRecord {
-  return { seen: [], kills: {}, battles: 0, battlesIn: {}, objectives: 0, bestBlast: 0, deepest: 0, runs: 0, complete: [], earned: [], viewed: null, erased: 0 };
+  return { seen: [], kills: {}, battles: 0, battlesIn: {}, objectives: 0, bestBlast: 0, deepest: 0, runs: 0, complete: [], earned: [], trials: {}, authorized: [], viewed: null, erased: 0 };
 }
 
 /** Something that happened, for the record. */
@@ -71,6 +78,8 @@ export type Deed =
   | { kind: 'sectorReached'; sector: number }
   /** The run is over. `sectors`: its length. */
   | { kind: 'runEnded'; outcome: RunOutcome; directive: DirectiveId; sectors: number; difficulty: DifficultyId }
+  /** A battle counted this many toward a weapon's field trial (SPEC §9.2). */
+  | { kind: 'trial'; weapon: WeaponId; count: number }
   /** An endless run is over (SPEC §3.2): a run finished, never a Directive complete. */
   | { kind: 'endlessEnded' };
 
@@ -95,14 +104,14 @@ export const IDENTIFY_THREAT = ENCOUNTER.baseThreat * DIFFICULTIES[DIFFICULTY_ID
  * real run is earned here, at the next real deed). A deed that changes nothing returns `record` itself.
  */
 export function applyDeed(record: ServiceRecord, deed: Deed, real: { run: number } | null): { record: ServiceRecord; earned: CommendationId[] } {
-  const next = real || deed.kind === 'sighted' ? count(record, deed) : record;
+  const next = real || deed.kind === 'sighted' ? count(record, deed, real) : record;
   if (!real) return { record: next, earned: [] };
   const earned = COMMENDATION_IDS.filter((id) => !isEarned(next, id) && holds(next, COMMENDATIONS[id].goal));
   if (earned.length === 0) return { record: next, earned };
   return { record: { ...next, earned: [...next.earned, ...earned.map((id) => ({ id, run: real.run }))] }, earned };
 }
 
-function count(r: ServiceRecord, deed: Deed): ServiceRecord {
+function count(r: ServiceRecord, deed: Deed, real: { run: number } | null): ServiceRecord {
   switch (deed.kind) {
     case 'sighted':
       return IDENTIFIES[deed.difficulty] ? identify(r, deed.kinds) : r;
@@ -123,6 +132,16 @@ function count(r: ServiceRecord, deed: Deed): ServiceRecord {
       return { ...r, runs: r.runs + 1, complete: deed.outcome === 'won' ? withCompletion(r.complete, deed) : r.complete };
     case 'endlessEnded':
       return { ...r, runs: r.runs + 1 };
+    case 'trial': {
+      const def = TRIALS[deed.weapon];
+      if (!def || deed.count <= 0 || isAuthorized(r, deed.weapon)) return r;
+      const have = Math.min(def.need, (r.trials[deed.weapon] ?? 0) + deed.count);
+      return {
+        ...r,
+        trials: { ...r.trials, [deed.weapon]: have },
+        authorized: have >= def.need ? [...r.authorized, { id: deed.weapon, run: real?.run ?? null }] : r.authorized,
+      };
+    }
   }
 }
 
@@ -247,6 +266,31 @@ export function identified(record: ServiceRecord): { have: number; of: number } 
   return { have: record.seen.length, of: RECORD_KINDS.length };
 }
 
+/** Whether a weapon's field trial has been passed (a hull's own guns are open another way: `arsenalOf`). */
+export function isAuthorized(record: ServiceRecord, weapon: WeaponId): boolean {
+  return record.authorized.some((a) => a.id === weapon);
+}
+
+/**
+ * What a new run's depots may sell, and the trials begun (SPEC §9.2): the weapons open from the
+ * start, those whose trial was passed, and the guns every hull the record has open comes with.
+ */
+export function arsenalOf(record: ServiceRecord): Arsenal {
+  const hulls = Object.values(CHASSIS).filter((c) => !lockFor(record, { hull: c.id }));
+  const open = new Set<WeaponId>([...OPEN_WEAPONS, ...record.authorized.map((a) => a.id), ...hulls.flatMap((c) => Object.values(c.loadout))]);
+  return { open: [...open], progress: { ...record.trials } };
+}
+
+/** The weapons the run with this seed had authorized, in the order it did. */
+export function authorizedInRun(record: ServiceRecord, run: number): WeaponId[] {
+  return record.authorized.filter((a) => a.run === run).map((a) => a.id);
+}
+
+/** A field trial passed, as the banner calls it. */
+export function trialLines(weapon: WeaponId): [string, string] {
+  return ['Field trial passed', `${WEAPONS[weapon].name} authorized`];
+}
+
 /** The header's totals. */
 export function recordTotals(record: ServiceRecord): { runsFinished: number; directivesComplete: number; destroyed: number } {
   return {
@@ -263,11 +307,11 @@ export function earnedInRun(record: ServiceRecord, run: number): CommendationId[
 
 /** Something is new since the record was last opened: a kind identified, a commendation earned. A record never opened is new. */
 export function hasNews(record: ServiceRecord): boolean {
-  return !record.viewed || record.seen.length > record.viewed.kinds || record.earned.length > record.viewed.earned;
+  return !record.viewed || record.seen.length > record.viewed.kinds || record.earned.length > record.viewed.earned || record.authorized.length > record.viewed.weapons;
 }
 
 export function markViewed(record: ServiceRecord): ServiceRecord {
-  return { ...record, viewed: { kinds: record.seen.length, earned: record.earned.length } };
+  return { ...record, viewed: { kinds: record.seen.length, earned: record.earned.length, weapons: record.authorized.length } };
 }
 
 /**
@@ -299,9 +343,17 @@ export function creditFromOldSaves(discovered: readonly EnemyId[], scores: reado
   return { ...r, earned: COMMENDATION_IDS.filter((id) => holds(r, COMMENDATIONS[id].goal)).map((id) => ({ id, run: null })) };
 }
 
-/** Dev: every kind identified and every commendation earned, over what the record holds. */
+/** Dev: every kind identified, every commendation earned, and every weapon authorized, over what the record holds. */
 export function withEverything(record: ServiceRecord): ServiceRecord {
-  return COMMENDATION_IDS.reduce((r, id) => withCommendation(r, id, true), identify(record, RECORD_KINDS));
+  const r = COMMENDATION_IDS.reduce((x, id) => withCommendation(x, id, true), identify(record, RECORD_KINDS));
+  return TRIAL_IDS.reduce((x, id) => withWeapon(x, id, true), r);
+}
+
+/** Dev: the record with one weapon authorized (no run), or back on trial with nothing counted. */
+export function withWeapon(record: ServiceRecord, id: WeaponId, on: boolean): ServiceRecord {
+  if (on) return isAuthorized(record, id) ? record : { ...record, authorized: [...record.authorized, { id, run: null }] };
+  const { [id]: _, ...trials } = record.trials;
+  return { ...record, trials, authorized: record.authorized.filter((a) => a.id !== id) };
 }
 
 /** Dev: the record with one commendation granted (no run) or taken back. Its counts stay as they are. */
@@ -345,7 +397,9 @@ export function mergeRecords(a: ServiceRecord, b: ServiceRecord): ServiceRecord 
       ...b.complete.filter((d) => !a.complete.some((c) => sameCompletion(c, d))),
     ],
     earned: [...a.earned, ...b.earned.filter((e) => !isEarned(a, e.id))],
-    viewed: a.viewed && b.viewed ? { kinds: Math.max(a.viewed.kinds, b.viewed.kinds), earned: Math.max(a.viewed.earned, b.viewed.earned) } : (a.viewed ?? b.viewed),
+    trials: larger(a.trials, b.trials),
+    authorized: [...a.authorized, ...b.authorized.filter((x) => !isAuthorized(a, x.id))],
+    viewed: a.viewed && b.viewed ? { kinds: Math.max(a.viewed.kinds, b.viewed.kinds), earned: Math.max(a.viewed.earned, b.viewed.earned), weapons: Math.max(a.viewed.weapons, b.viewed.weapons) } : (a.viewed ?? b.viewed),
     erased: a.erased,
   };
 }

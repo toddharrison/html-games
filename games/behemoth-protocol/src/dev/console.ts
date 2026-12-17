@@ -17,7 +17,7 @@ import { OBSTACLE_CLASSES } from '../content/obstacles';
 import { MATERIALS } from '../content/terrain';
 import { TRAILER_MODULES } from '../content/trailer';
 import { GRADES, TRACKS } from '../content/upgrades';
-import { WEAPONS } from '../content/weapons';
+import { WEAPONS, type WeaponId } from '../content/weapons';
 import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, type SapperSetup } from '../config';
 import { MissionBuilder } from './builder';
 import { botDriving, setBot } from '../input/botSwitch';
@@ -26,8 +26,10 @@ import { applyHit, component, damageComponent, damageTreads, deckId, igniteReact
 import { devBfr, devDrones, devExtract, devJumpTroops, devKillAll, devMissileSalvo, devMonolith, devRadar, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
-import { isEarned } from '../sim/record';
-import { pageRecord, setCommendation } from '../scenes/record';
+import { isAuthorized, isEarned } from '../sim/record';
+import { countTrial } from '../sim/trials';
+import { TRIAL_IDS } from '../content/trials';
+import { pageRecord, setCommendation, setWeapon } from '../scenes/record';
 import { bankSalvage } from '../sim/salvage';
 import { sapperTargetKind } from '../sim/sappers';
 import type { World } from '../sim/world';
@@ -350,10 +352,26 @@ export class DevConsole {
     which.addEventListener('change', show);
     this.syncs.push(show);
     show();
+    // Field trials (SPEC §9.2): a weapon authorized or not, and the running battle's trial moved on.
+    const gun = select(TRIAL_IDS.map((w) => [w, WEAPONS[w].name] as const), TRIAL_IDS[0]!);
+    const gunState = h('span', { class: 'hint' });
+    const weapon = () => gun.value as WeaponId;
+    const showGun = () => (gunState.textContent = isAuthorized(pageRecord(), weapon()) ? 'authorized' : 'on trial');
+    const open = button('Authorize', () => (setWeapon(weapon(), true), showGun()), "The next run's depots sell it");
+    const shut = button('Back on trial', () => (setWeapon(weapon(), false), showGun()), 'Closed again, with nothing counted');
+    const step = (n: number) => () => {
+      const w = this.world;
+      if (w) countTrial(w, n);
+    };
+    gun.addEventListener('change', showGun);
+    this.syncs.push(showGun);
+    showGun();
     return section(
       'Service record',
       false,
       row(which, grant, take, state),
+      row(gun, open, shut, gunState),
+      row(h('span', {}, "This battle's trial"), button('+1', step(1), 'Count one toward it'), button('Pass', step(Infinity), 'Meet its goal')),
       h('div', { class: 'hint' }, "For this page only: from the first grant or take-back, nothing is saved to the record (as ?commend=). The mission builder's Service record and Commendations set it from the start. Granting First extraction or Deep strike here also opens the Directive held back behind it (Interdiction, Breakthrough)."),
     );
   }

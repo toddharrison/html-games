@@ -55,3 +55,44 @@ The Strider's deed was *Threat library* (identify 10 kinds) as first built; one 
 **Starting over** (the user, Dec 15, 2026: "we need to be able to reset all of this as well, to start from the beginning"): the Service record has an *Erase record* entry, with a confirm that says what goes. It empties the record for good: every commendation, every count, every kind identified, and the discoveries, so first-sight banners come again and every lock is back. The score list is cleared with it (the user, Dec 15: "reset should clear the score list too"), so nothing is left to credit the record from and an erased record stays erased. A run under way is ended with it (the user, Dec 15: "reset should end the run under way too"): its save is deleted without a summary or a score, so the title offers no run to continue. After an erase the browser is as a new player's.
 
 **Practice and dev:** practice URLs that name a hull or a mode ignore the locks, as do the title's preview and the bots. The mission builder can open everything, wipe the record, and grant or take back any one commendation.
+
+## 9.2 Field trials
+
+*The user's (Dec 16, 2026): "i wanted to make the weapons unlocks as well, so the player is not overwhelmed with all the immediate variety", then "would there be a way to incorporate into the game the player running with the weapon to get a feel for how they all work?", and to the design below, "yes! love it". That weapons unlock, and by being carried, are the user's; which are open, the goals, the order, and every number are mine and provisional (§15 "Field trials (Dec 16)", §16 Q69).*
+
+**A new player's depots sell twelve weapons.** Each of the other fourteen is opened by a **field trial**: a depot lends it, the player fights with it, and meeting its goal **authorizes** it, so depots sell it in every run from then on.
+
+**Open from the start:** heavy cannon, titan cannon, siege howitzer (L); autocannon, missile rack, rotary gun, mortar, flamethrower (M); anti-personnel guns, point-defense guns, point-defense laser, pulse laser (S). That is all the Class II carries, and at least four of each size, so the rule that a depot stocks every size (§8.2) holds.
+
+**The loan.** While any weapon is still closed, a depot offers one on trial, at the head of the For sale list:
+
+- It is **free and takes no action**. It goes on any mount it fits, whole and fully loaded, and the depot **holds the gun it replaces**, as it was.
+- It stays on until its goal is met, past further depots if need be. A lent weapon can't be sold or covered over; it can be handed back at any depot, and the held gun goes back on.
+- The battle opens with the weapon's name and its goal, the HUD counts it, and the banner calls it when it is passed. The depot adds one line on how to use the weapon.
+- At the next depot after it is passed the player **keeps it for half its price**, less what the held gun sells for, or **hands it back**. Rolling out without choosing hands it back. Neither takes an action. That depot also offers the next trial.
+- Trials are never required. Losing the lent weapon in battle costs nothing, and the count carries over, between battles and between runs, won or lost.
+
+**Which is offered.** The simplest first (the tiers below), only one that fits a mount the hull has, and one already begun before any other.
+
+| Tier | Weapon | Goal, with that weapon alone |
+|---|---|---|
+| 1 | Flak cannon | Destroy 6 infantry or hovercraft |
+| 1 | Beam laser | Destroy 8 enemies |
+| 1 | Swarm missile pod | Destroy 10 enemies |
+| 1 | Tesla coil | Destroy 4 enemies |
+| 2 | Heavy laser | Destroy 12 enemies |
+| 2 | Arc projector | Strike 3 or more enemies with one bolt, 3 times |
+| 2 | Ballistic missile launcher | Destroy 10 enemies |
+| 2 | Rocket artillery | Destroy 6 enemies |
+| 2 | Bunker-buster missiles | Destroy 3 vehicles or fortifications |
+| 2 | Coilgun | Hit 2 or more enemies with one slug, 3 times |
+| 3 | Railgun | Hit 2 or more enemies with one slug, 3 times |
+| 3 | Thermobaric launcher | Set 8 enemies burning |
+| 3 | Plasma thrower | Destroy 5 enemies |
+| 3 | EMP emitter | Disable 6 vehicles |
+
+**A hull brings its guns.** Opening a hull (§9.1) authorizes what it comes with: the Lance the arc projector, the Strider the heavy laser, the Skimmer the ballistic missile launcher.
+
+**The service record** has a third page, *Field trials*: the fourteen weapons, each with its goal, how far along it is, and, once authorized, what it is for. The run summary lists what the run authorized. *Erase record* closes them all again.
+
+**What ignores it:** a run already under way keeps depots that sell everything; so do practice runs, the mission builder, and the bots. Only weapons are gated: add-ons, modules, and upgrades are sold as before.

@@ -1,12 +1,13 @@
 import type Phaser from 'phaser';
 import type { ChassisId } from '../content/chassis';
 import type { CommendationId } from '../content/commendations';
+import type { WeaponId } from '../content/weapons';
 import { clearRun, saveRun } from '../save/runSave';
 import { recordScore } from '../save/scores';
 import { enterMapNode, newRun, summarizeRun, type RunState, type RunSummary } from '../sim/run';
 import { reachable } from '../sim/sectorMap';
 import type { EndlessSummary } from './endless';
-import { noteSectorReached, runEarned } from './recordHooks';
+import { noteSectorReached, runAuthorized, runEarned } from './recordHooks';
 
 /**
  * Scene-to-scene hand-off for a run: title → sector map → battle or depot → map … (SPEC §3).
@@ -58,6 +59,8 @@ export interface SummaryData {
   rank?: number | null;
   /** What the run earned for the service record, in the order it did (`runEarned`); missing: nothing. */
   earned?: readonly CommendationId[];
+  /** Weapons the run had authorized by field trial (`runAuthorized`); missing: none. */
+  authorized?: readonly WeaponId[];
   endless?: undefined;
 }
 
@@ -66,6 +69,8 @@ export interface EndlessSummaryData {
   endless: EndlessSummary;
   shot: string | null;
   earned?: readonly CommendationId[];
+  /** Never: an endless run has no depots. */
+  authorized?: undefined;
 }
 
 /** Puts a finished real run on the score list (practice runs never count). Returns its place, if it made the list. */
@@ -83,7 +88,7 @@ export function enterNode(scene: Phaser.Scene, ctx: RunContext): void {
   if (next === 'won' || next === 'failed') {
     endRun(ctx);
     const summary = summarizeRun(ctx.run);
-    showSummary(scene, { summary, shot: null, rank: recordRun(ctx, summary), earned: runEarned(ctx) });
+    showSummary(scene, { summary, shot: null, rank: recordRun(ctx, summary), earned: runEarned(ctx), authorized: runAuthorized(ctx) });
     return;
   }
   noteSectorReached(ctx);

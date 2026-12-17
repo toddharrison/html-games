@@ -6,6 +6,7 @@ import { markFlash } from './conditions';
 import { cutVolley } from './enemies';
 import { aloft, type Enemy } from './entities';
 import { fryFlung } from './trainCars';
+import { trialPulse } from './trials';
 import type { World } from './world';
 
 /**
@@ -94,6 +95,7 @@ export function firePulse(w: World, weapon: WeaponDef, x: number, y: number, slo
     stun(e, spec.stun * (spec.stunVs?.[e.def.targetClass] ?? 1));
     caught++;
   }
+  trialPulse(w, weapon.id, caught);
   for (const p of w.projectiles) {
     if (!p.alive || p.owner !== 'enemy' || p.kind !== 'missile' || Math.hypot(p.x - x, p.y - y) > spec.radius) continue;
     p.alive = false;

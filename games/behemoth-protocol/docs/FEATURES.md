@@ -75,6 +75,9 @@ Difficulty · Run length and the run setup · The hull choice · Title attract m
 ## [9. Run loop and saves: the service record](features/09-service-record.md)
 The service record
 
+## [9. Run loop and saves: field trials](features/09-field-trials.md)
+Field trials
+
 ## [9. Run loop and saves: No extraction, the endless run](features/09-no-extraction.md)
 No extraction
 

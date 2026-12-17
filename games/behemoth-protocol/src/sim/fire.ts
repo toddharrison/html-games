@@ -11,6 +11,7 @@ import { angleDiff, pointInBox, type Box } from './math';
 import { damageEnemy } from './projectiles';
 import { legged } from './strider';
 import { mineAt, triggerMine } from './trailer';
+import { trialLit } from './trials';
 import type { World } from './world';
 
 /**
@@ -136,7 +137,14 @@ export function igniteEnemy(e: Enemy, spec: RoundSpec, burn: BurnSpec): void {
  * `spec` scales the units' burn by class (missing: burning terrain's own, `FIRE.vs`).
  */
 export function fireBurst(w: World, x: number, y: number, r: number, burn: BurnSpec, fuel: number = FIRE.fuel.burst, spec: RoundSpec = FIRE_SPEC): void {
-  for (const e of w.enemies) if (e.alive && Math.hypot(e.x - x, e.y - y) - e.def.radius < r) igniteEnemy(e, spec, burn);
+  let lit = 0;
+  for (const e of w.enemies) {
+    if (!e.alive || Math.hypot(e.x - x, e.y - y) - e.def.radius >= r) continue;
+    const was = !!e.burn;
+    igniteEnemy(e, spec, burn);
+    if (!was && e.burn) lit++;
+  }
+  trialLit(w, spec, lit);
   tilesWithin(w, x, y, r + w.terrain.tileSize * 0.5, (c, row) => splashFuel(w, c, row, fuel));
 }
 

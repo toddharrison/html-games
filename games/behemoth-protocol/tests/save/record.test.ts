@@ -149,7 +149,10 @@ describe('the service record save', () => {
       ],
       // `threatLibrary`: the Strider's commendation as first built, gone since.
       earned: [{ id: 'skirtChaser', run: 12 }, { id: 'medalOfHonor', run: 3 }, { id: 'threatLibrary', run: 4 }, { id: 'skirtChaser', run: 13 }, { id: 'hardLine' }, { id: 'constructor', run: 1 }, 'firstExtraction', null],
-      viewed: { kinds: 40, earned: 1 },
+      // Field trials: an unknown weapon, one open from the start, and a repeat are dropped.
+      trials: { railgun: 2, flakCannon: -1, heavyCannon: 3, raygun: 4 },
+      authorized: [{ id: 'swarmPod', run: 12 }, { id: 'swarmPod', run: 13 }, { id: 'heavyCannon', run: 1 }, { id: 'raygun' }, null],
+      viewed: { kinds: 40, earned: 1, weapons: 9 },
       erased: 2,
       extra: true,
     };
@@ -164,7 +167,9 @@ describe('the service record save', () => {
       runs: 0,
       complete: [{ directive: 'decapitation', sectors: 3, difficulty: 'hard', runs: 2 }],
       earned: [{ id: 'skirtChaser', run: 12 }, { id: 'hardLine', run: null }],
-      viewed: { kinds: 2, earned: 1 },
+      trials: { railgun: 2 },
+      authorized: [{ id: 'swarmPod', run: 12 }],
+      viewed: { kinds: 2, earned: 1, weapons: 1 },
       erased: 2,
     });
     // A version 1 file with nothing else in it is an empty record.
@@ -213,7 +218,7 @@ describe('the service record save', () => {
     expect(loadRecord(null)).toEqual(emptyRecord());
     expect(storedRecord(null)).toBeNull();
     expect(() => saveRecord(played(), null)).not.toThrow();
-    expect(eraseSaves(null)).toEqual({ ...emptyRecord(), viewed: { kinds: 0, earned: 0 }, erased: 1 });
+    expect(eraseSaves(null)).toEqual({ ...emptyRecord(), viewed: { kinds: 0, earned: 0, weapons: 0 }, erased: 1 });
     // Storage that throws (blocked, or full) is no storage.
     const blocked: StorageLike = {
       getItem: () => {
@@ -249,7 +254,7 @@ describe('starting over (erasing the record)', () => {
     expect(loadRun(s)).not.toBeNull();
     expect(loadEndlessBest(s)).not.toBeNull();
     const left = eraseSaves(s);
-    expect(left).toEqual({ ...emptyRecord(), viewed: { kinds: 0, earned: 0 }, erased: 1 });
+    expect(left).toEqual({ ...emptyRecord(), viewed: { kinds: 0, earned: 0, weapons: 0 }, erased: 1 });
     const r = loadRecord(s);
     expect(r).toEqual(left);
     expect(identified(r).have).toBe(0);
@@ -273,7 +278,7 @@ describe('starting over (erasing the record)', () => {
     // No record file yet, only what 0.20 left: erased, the record isn't made from them, now or on any later load.
     const s = oldBrowser();
     eraseSaves(s);
-    const empty = { ...emptyRecord(), viewed: { kinds: 0, earned: 0 }, erased: 1 };
+    const empty = { ...emptyRecord(), viewed: { kinds: 0, earned: 0, weapons: 0 }, erased: 1 };
     expect(loadRecord(s)).toEqual(empty);
     expect(loadRecord(s)).toEqual(empty);
     // A score list that comes back (a tab still open on an older build ends a run) credits nothing: the record has its file.
@@ -290,7 +295,7 @@ describe('starting over (erasing the record)', () => {
     const stale = loadRecord(s);
     eraseSaves(s);
     saveRecord(stale, s);
-    expect(loadRecord(s)).toEqual({ ...emptyRecord(), viewed: { kinds: 0, earned: 0 }, erased: 1 });
+    expect(loadRecord(s)).toEqual({ ...emptyRecord(), viewed: { kinds: 0, earned: 0, weapons: 0 }, erased: 1 });
   });
 
   it('what is done after it is recorded as on any record', () => {
@@ -402,7 +407,7 @@ describe("the page's record (scenes/record.ts)", () => {
     const page = await open('', s);
     expect(page.pageRecord().earned.length).toBeGreaterThan(0);
     page.eraseRecord();
-    expect(page.pageRecord()).toEqual({ ...emptyRecord(), viewed: { kinds: 0, earned: 0 }, erased: 1 });
+    expect(page.pageRecord()).toEqual({ ...emptyRecord(), viewed: { kinds: 0, earned: 0, weapons: 0 }, erased: 1 });
     expect(locked(page.pageRecord())).toEqual(EVERY_LOCK);
     expect(hasNews(page.pageRecord())).toBe(false);
     expect([loadDiscoveries(s), loadScores(s), loadRun(s)]).toEqual([[], [], null]);
@@ -423,7 +428,7 @@ describe("the page's record (scenes/record.ts)", () => {
     expect(page.pageRecord()).toEqual(played());
     eraseSaves(s);
     expect(page.noteDeed({ kind: 'kills', byKind: { lightTank: 1 } }, { run: 50 })).toEqual([]);
-    expect(page.pageRecord()).toEqual({ ...emptyRecord(), kills: { lightTank: 1 }, viewed: { kinds: 0, earned: 0 }, erased: 1 });
+    expect(page.pageRecord()).toEqual({ ...emptyRecord(), kills: { lightTank: 1 }, viewed: { kinds: 0, earned: 0, weapons: 0 }, erased: 1 });
     expect(storedRecord(s)).toEqual(page.pageRecord());
   });
 

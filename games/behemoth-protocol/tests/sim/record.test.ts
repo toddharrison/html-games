@@ -571,7 +571,7 @@ describe('two copies of the record as one', () => {
   it('a copy erased since is the record: nothing from before the erasure comes back', () => {
     const full = after([sighted('lightTank'), kills({ hovercraft: 10 }), won('decapitation', 3, 'hard')]).record;
     const erased = erasedRecord(full);
-    expect(erased).toEqual({ ...emptyRecord(), viewed: { kinds: 0, earned: 0 }, erased: 1 });
+    expect(erased).toEqual({ ...emptyRecord(), viewed: { kinds: 0, earned: 0, weapons: 0 }, erased: 1 });
     expect(hasNews(erased)).toBe(false);
     expect(mergeRecords(erased, full)).toBe(erased);
     expect(mergeRecords(full, erased)).toBe(erased);

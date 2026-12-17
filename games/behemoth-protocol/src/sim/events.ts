@@ -88,6 +88,8 @@ export type SimEvent =
   | { type: 'reloaded'; slot: string }
   /** A direct hit on a vehicle's flank or rear, where its armor is thinner (SPEC §7). */
   | { type: 'facingHit'; facing: Exclude<Facing, 'front'>; x: number; y: number }
+  /** The weapon on trial has met its goal (SPEC §9.2): it is authorized. */
+  | { type: 'trialPassed'; weapon: WeaponId }
   | { type: 'enemyDestroyed'; id: number; enemy: EnemyId; x: number; y: number; cause: KillCause }
   /** An armored train (SPEC §7.3) pulls out of its station as the battle opens; `gun`: it has a railway gun. */
   | { type: 'trainStart'; x: number; y: number; engines: number; gun: boolean }

@@ -7,6 +7,7 @@ import type { BattleModeId } from '../content/modes';
 import type { TrainCarId } from '../content/trainCars';
 import type { MonolithSetup } from './monolith';
 import { battleAlertPace, battleCondition, battleEnemy, battleLength, battleObjective, battleRecipe, battleSeed, salvageScale, type RunState } from './run';
+import { battleTrial } from './trials';
 import type { Strength } from './sectorMap';
 import type { WorldOptions } from './world';
 
@@ -62,5 +63,6 @@ export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows:
     sighted: run.sighted,
     ...(over.discovered ? { discovered: over.discovered } : {}),
     salvageScale: salvageScale(run),
+    trial: battleTrial(run),
   };
 }

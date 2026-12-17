@@ -8,6 +8,8 @@ import { DIFFICULTIES } from './content/difficulties';
 import { DIRECTIVES } from './content/directives';
 import { DOCTRINES } from './content/doctrines';
 import { MODES } from './content/modes';
+import { TRIAL_IDS } from './content/trials';
+import { WEAPONS } from './content/weapons';
 import { LATENCIES } from './audio/context';
 import { JUGGERNAUT, PIECES } from './audio/music/scores';
 import { LOOKS } from './render/looks';
@@ -111,6 +113,8 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'trailer', group: 'behemoth', label: 'Trailer', help: "The trailer's modules, front bay first.", practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'deck', group: 'behemoth', label: 'Deck bays', help: "What the hull's deck bays hold, first first (- empties one). Default: the hull's own.", practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'weapons', group: 'behemoth', label: 'Weapons', help: 'A weapon per slot (- empties it).', practice: true, input: { kind: 'widget', widget: 'loadout' } },
+  { key: 'trial', group: 'behemoth', label: 'Field trial', help: 'A weapon on field trial, every other one for sale: on loan in a battle (the first slot it fits), offered by a depot.', practice: true, input: { kind: 'select', options: () => TRIAL_IDS.map((id): Option => [id, WEAPONS[id].name]) } },
+  { key: 'trialcount', group: 'behemoth', label: 'Trial count', help: "How much is counted toward that trial so far (its goal or more: passed, to keep or hand back). A depot then opens with the weapon on loan.", practice: true, input: { kind: 'number', min: 0, step: 1 } },
   { key: 'shells', group: 'behemoth', label: 'Shells', help: 'Main guns loaded with that shell.', practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'bindings', group: 'behemoth', label: 'Bindings', help: 'What fires a weapon, by slot: LMB, RMB, Space, or Auto, as the depot allows it (Auto only while fire control has a channel).', practice: true, input: { kind: 'widget', widget: 'loadout' } },
   { key: 'grades', group: 'behemoth', label: 'Grades', help: 'Core components above Gen 1.', practice: true, input: { kind: 'widget', widget: 'loadout' } },

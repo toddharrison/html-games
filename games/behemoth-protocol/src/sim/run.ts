@@ -30,12 +30,13 @@ import {
   type BayState,
   type BehemothState,
 } from './behemoth';
-import { openDepot, type DepotState } from './depot';
+import { openDepot, settleLoan, type DepotState } from './depot';
 import { depotKey, generateMap, isFinalNode, nodeAt, reachable, samePos, type BattleIntel, type MapNode, type MapPos, type SectorMap } from './sectorMap';
 import { Rng, hashSeed } from './rng';
 import type { TerrainRecipe } from './terrain';
 import { START_X, type BattleStats, type World } from './world';
 import { salvageWorth } from './salvage';
+import { advanceTrial, type Arsenal, type Loan } from './trials';
 import { objectiveBonus, objectiveComplete, type ObjectiveSpec, type ObjectiveState } from './objective';
 
 /**
@@ -183,6 +184,14 @@ export interface RunState {
    * a run; §9: the start of first-sight achievements). Battles won add to it.
    */
   sighted: EnemyId[];
+  /**
+   * What its depots may sell, and the trials begun (SPEC §9.2): from the service record as the run
+   * starts (`arsenalOf`), then kept by the run. Missing (practice, a bot's run, one saved before
+   * trials): everything is for sale and nothing is on trial.
+   */
+  arsenal?: Arsenal;
+  /** The weapon a depot has lent, and what it holds meanwhile; missing or null for none. */
+  loan?: Loan | null;
 }
 
 /**
@@ -567,16 +576,18 @@ export function completeBattle(run: RunState, w: World): RunState {
     behemoth,
     lastBattle: report,
     depot: null,
+    ...(run.arsenal && w.trial ? { arsenal: advanceTrial(run.arsenal, w.trial.weapon, w.trial.have - w.trial.from) } : {}),
     sighted: [...run.sighted, ...w.sighted.filter((id) => !run.sighted.includes(id))],
   };
 }
 
 /**
  * Rolls out of the depot. Every action left unused is handed back for salvage on the way out
- * (`DEPOT.actionSalvage` each; user's call, Nov 2026).
+ * (`DEPOT.actionSalvage` each; user's call, Nov 2026). A lent weapon whose trial is passed goes back,
+ * unless it was bought (SPEC §9.2).
  */
 export function leaveDepot(run: RunState): RunState {
-  return { ...run, next: 'map', depot: null, salvage: run.salvage + unusedActionsWorth(run) };
+  return { ...settleLoan(run), next: 'map', depot: null, salvage: run.salvage + unusedActionsWorth(run) };
 }
 
 /** What the depot's unused actions pay when the run rolls out. */

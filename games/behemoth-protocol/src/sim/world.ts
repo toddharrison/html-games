@@ -25,7 +25,7 @@ import { stepLastStand, type LastStandState } from './lastStand';
 import { createMonolith, stepMonolith, type MonolithState } from './monolith';
 import { createObjective, planFortress, startObjective, stepObjective, type ObjectiveSpec, type ObjectiveState } from './objective';
 import type { Barrage, Drone, Enemy, GroundCharge, HullCharge, Mine, OilSpill, Pool, Projectile, TileFire } from './entities';
-import type { RoundSpec } from '../content/weapons';
+import type { RoundSpec, WeaponId } from '../content/weapons';
 import type { SimEvent } from './events';
 import { centerFrame, createFrame, frameRight, stepFrame, type FrameState } from './frame';
 import { SIM_DT } from './loop';
@@ -45,6 +45,7 @@ import { stepEcm } from './ecm';
 import { stepShields } from './shield';
 import { stepSidings } from './sidings';
 import { stepTrain, type TrainState } from './train';
+import { startTrial, type TrialState } from './trials';
 import { paySalvage } from './salvage';
 import { stepRadars } from './radar';
 
@@ -90,6 +91,8 @@ export interface WorldOptions {
    * gives the first stretch's threat, mix, and split with it.
    */
   endless?: EndlessOptions;
+  /** The weapon on trial and its count so far (SPEC §9.2); default none. */
+  trial?: { weapon: WeaponId; have: number } | null;
 }
 
 export interface World {
@@ -174,6 +177,8 @@ export interface World {
   /** Unit kinds ever met, this battle's included; null when discoveries aren't called (SPEC §9). */
   discovered: EnemyId[] | null;
   stats: BattleStats;
+  /** The weapon on trial (SPEC §9.2, `sim/trials.ts`); null with none lent, or its trial passed before this battle. */
+  trial: TrialState | null;
   /**
    * Dev tools only (the weapon lab, `src/dev/weaponLab.ts`): told of every hit on a unit, with the
    * round that made it and the hit points it took. Never set in play.
@@ -288,6 +293,7 @@ export function createWorld(opts: WorldOptions): World {
     condition: createCondition(opts.condition ?? null, opts.seed),
     sighted: [...(opts.sighted ?? [])],
     discovered: opts.discovered ? [...opts.discovered] : null,
+    trial: startTrial(opts.trial),
     stats: { kills: 0, blastKills: 0, salvage: 0, blastBest: null },
     salvageScale: opts.salvageScale ?? 1,
     salvageCarry: 0,

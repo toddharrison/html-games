@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { RESOLUTION } from '../config';
 import { BIOMES } from '../content/biomes';
 import { CALLSIGNS } from '../content/callsigns';
-import { COMMENDATIONS, type CommendationId } from '../content/commendations';
+import { COMMENDATIONS } from '../content/commendations';
 import { DIFFICULTIES } from '../content/difficulties';
 import { CHASSIS } from '../content/chassis';
 import { conditionName } from '../content/conditions';
@@ -11,7 +11,7 @@ import { ENEMIES } from '../content/enemies';
 import { charsIn, fitText } from '../render/textLayout';
 import { below, updateText, uiRow, uiText, type TextStyle } from '../render/uiText';
 import { hex, PAL } from '../render/palette';
-import { announceLines } from '../sim/record';
+import { announceLines, trialLines } from '../sim/record';
 import { ENDLESS } from '../content/tuning';
 import { clock, type RunSummary } from '../sim/run';
 import { runScore } from '../sim/scores';
@@ -90,26 +90,26 @@ export class SummaryScene extends Phaser.Scene {
     const mx = colX(1);
     const [leftEnd, midEnd] = data.endless ? this.endlessColumns(data.endless, lx, mx, top, colW) : this.runColumns(data, lx, mx, top, colW);
 
-    // The commendations the run earned, under whichever of the two columns ends higher. Each is its
+    // The commendations the run earned, and the weapons it had authorized, under whichever of the two columns ends higher. Each is its
     // name over what it opened (or its deed); those that don't fit above the hint are counted.
-    const earned = data.earned ?? [];
+    const earned = [...(data.earned ?? []).map((id) => [COMMENDATIONS[id].name, announceLines(id)[1]] as const), ...(data.authorized ?? []).map((id) => trialLines(id))];
     if (earned.length > 0) {
       const [x, end] = midEnd <= leftEnd ? [mx, midEnd] : [lx, leftEnd];
       const foot = height - 18;
       y = end + 6;
-      this.text(x, y, 'Commendations', PAL.glow, { width: colW, lines: 1 });
+      // Field trials passed are listed under them, or alone.
+      this.text(x, y, data.earned?.length ? 'Commendations' : 'Field trials', PAL.glow, { width: colW, lines: 1 });
       y += 11;
-      const opened = (id: CommendationId) => announceLines(id)[1];
       for (let i = 0; i < earned.length; i++) {
-        const id = earned[i]!;
-        const tall = (1 + fitText(opened(id), charsIn(colW - 8), 2).length) * 7 + 4;
+        const [name, opened] = earned[i]!;
+        const tall = (1 + fitText(opened, charsIn(colW - 8), 2).length) * 7 + 4;
         const more = i < earned.length - 1 ? 9 : 0;
         if (y + tall + more > foot) {
           this.text(x, y, `+${earned.length - i} more: see the Service record`, PAL.hudDim, { width: colW, lines: 1 });
           break;
         }
-        y = below(this.text(x, y, COMMENDATIONS[id].name, PAL.amber, { width: colW, lines: 1 }), 0);
-        y = below(this.text(x + 8, y, opened(id), PAL.hudText, { width: colW - 8, lines: 2 }), 4);
+        y = below(this.text(x, y, name, PAL.amber, { width: colW, lines: 1 }), 0);
+        y = below(this.text(x + 8, y, opened, PAL.hudText, { width: colW - 8, lines: 2 }), 4);
       }
     }
 

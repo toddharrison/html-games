@@ -12,8 +12,9 @@ import { MAP_EVENTS, type MapEventId } from '../content/mapEvents';
 import { DEPOT, EVENTS } from '../content/tuning';
 import { GRADES, trackLimit, TRACKS, type TrackId } from '../content/upgrades';
 import { TRAILER_MODULES } from '../content/trailer';
-import { BINDINGS, SHELL_TYPES, WEAPONS } from '../content/weapons';
-import { callsignFor, RUN_NEXT, type RunState } from '../sim/run';
+import { TRIALS } from '../content/trials';
+import { BINDINGS, SHELL_TYPES, WEAPONS, type WeaponId } from '../content/weapons';
+import { callsignFor, RUN_NEXT, type HardpointSnapshot, type RunState } from '../sim/run';
 import { generateMap, INTEL_FIELDS, nodeAt, objectiveNode, setObjectiveModes, type MapPos, type SectorMap } from '../sim/sectorMap';
 import { gameStore, SLUG, type StorageLike } from './store';
 
@@ -45,7 +46,8 @@ export const RUN_SAVE_KEY = `${SLUG}/${RUN_KEY}`;
  * Older saves are migrated on load.
  * Fields added since without a new version are optional, so an older save loads without them: a
  * hunter bay's `magazines` (Dec 7, 2026; missing = a full store), and the hull's deck bays
- * (`BehemothSnapshot.deck`, Dec 2026; missing = every deck bay empty).
+ * (`BehemothSnapshot.deck`, Dec 2026; missing = every deck bay empty); field trials (`RunState.arsenal`
+ * and `loan`, the depot's `trial`, Dec 16, 2026; missing = every weapon for sale, nothing on trial).
  */
 export const RUN_SAVE_VERSION = 18;
 
@@ -351,7 +353,8 @@ function isRun(v: unknown): v is RunState {
       Array.isArray(depot['modules']) &&
       depot['modules'].every((i) => isObject(i) && typeof i['module'] === 'string' && i['module'] in TRAILER_MODULES && typeof i['sold'] === 'boolean') &&
       Array.isArray(depot['grades']) &&
-      depot['grades'].every((i) => isObject(i) && isCore(i['component']) && isGen(i['gen']) && typeof i['sold'] === 'boolean')
+      depot['grades'].every((i) => isObject(i) && isCore(i['component']) && isGen(i['gen']) && typeof i['sold'] === 'boolean') &&
+      (depot['trial'] === undefined || (isObject(depot['trial']) && isTrialWeapon(depot['trial']['weapon']) && typeof depot['trial']['taken'] === 'boolean'))
     )
   )
     return false;
@@ -381,16 +384,36 @@ function isRun(v: unknown): v is RunState {
   if (deck !== undefined && !(Array.isArray(deck) && deck.every(isBay))) return false;
   const hps = b['hardpoints'];
   if (!Array.isArray(hps)) return false;
-  return hps.every(
-    (h) =>
-      isObject(h) &&
-      typeof h['slot'] === 'string' &&
-      isNum(h['hp']) &&
-      (h['weapon'] === null || (typeof h['weapon'] === 'string' && h['weapon'] in WEAPONS)) &&
-      (h['ammo'] === null || isNum(h['ammo'])) &&
-      (h['binding'] === null || (typeof h['binding'] === 'string' && (BINDINGS as readonly string[]).includes(h['binding']))) &&
-      (h['shell'] === null || (typeof h['shell'] === 'string' && h['shell'] in SHELL_TYPES)),
+  if (!hps.every(isHardpoint)) return false;
+  return isArsenal(v['arsenal']) && isLoan(v['loan'], hps as HardpointSnapshot[]);
+}
+
+function isHardpoint(h: unknown): h is HardpointSnapshot {
+  return (
+    isObject(h) &&
+    typeof h['slot'] === 'string' &&
+    isNum(h['hp']) &&
+    (h['weapon'] === null || isWeapon(h['weapon'])) &&
+    (h['ammo'] === null || isNum(h['ammo'])) &&
+    (h['binding'] === null || (typeof h['binding'] === 'string' && (BINDINGS as readonly string[]).includes(h['binding']))) &&
+    (h['shell'] === null || (typeof h['shell'] === 'string' && h['shell'] in SHELL_TYPES))
   );
+}
+
+const isWeapon = (v: unknown): v is WeaponId => typeof v === 'string' && v in WEAPONS;
+const isTrialWeapon = (v: unknown): boolean => isWeapon(v) && v in TRIALS;
+
+function isArsenal(a: unknown): boolean {
+  if (a === undefined) return true;
+  if (!isObject(a) || !Array.isArray(a['open']) || !a['open'].every(isWeapon) || !isObject(a['progress'])) return false;
+  return Object.entries(a['progress']).every(([id, n]) => isTrialWeapon(id) && isNum(n));
+}
+
+/** A loan is on a slot the Behemoth has, carrying what was lent, with what was there held for the same slot. */
+function isLoan(l: unknown, hps: readonly HardpointSnapshot[]): boolean {
+  if (l === undefined || l === null) return true;
+  if (!isObject(l) || !isTrialWeapon(l['weapon']) || !isHardpoint(l['held']) || l['held'].slot !== l['slot']) return false;
+  return hps.some((h) => h.slot === l['slot'] && h.weapon === l['weapon']);
 }
 
 const isNumOrNull = (v: unknown) => v === null || isNum(v);

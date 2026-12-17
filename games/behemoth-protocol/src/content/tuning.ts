@@ -1445,6 +1445,8 @@ export const DEPOT = {
    * five unused are 100: a third of what a battle pays. Not scaled by the difficulty.
    */
   actionSalvage: 20,
+  /** What a lent weapon costs to keep once its trial is passed (SPEC §9.2): this share of its price. */
+  trialPrice: 0.5,
   /** Levels a mod track goes up to (an event's find can go `EVENTS.overLimit` past it). */
   maxModLevel: 3,
   /** Repair price: a flat fee, plus salvage per integrity point restored. */

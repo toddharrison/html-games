@@ -72,7 +72,8 @@ import { SIM_HZ } from '../sim/loop';
 import { createWorld, START_X, stepWorld, type World } from '../sim/world';
 import { OBSTACLE_CLASSES } from '../content/obstacles';
 import { isWet, MATERIALS } from '../content/terrain';
-import { WEAPONS } from '../content/weapons';
+import { TRIAL_IDS, TRIALS } from '../content/trials';
+import { WEAPONS, type WeaponId } from '../content/weapons';
 import { IDLE_COMMAND, type PlayerCommand } from '../sim/behemoth';
 import { missileLockTarget, swarmTargets } from '../sim/weapons';
 import { roundSpec } from '../sim/projectiles';
@@ -95,9 +96,9 @@ import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSw
 import type { ConditionId } from '../content/conditions';
 import { COMMENDATION_IDS, type CommendationId } from '../content/commendations';
 import { devCondition, devJumpTroops, devRadar, devSappers, devSpawn, setInvulnerable } from '../sim/dev';
-import { announceLines } from '../sim/record';
+import { announceLines, trialLines } from '../sim/record';
 import { fitCamera } from './screen';
-import { BattleRecord, battleSetting, countsAsReal, realFor, runEarned } from './recordHooks';
+import { BattleRecord, battleSetting, countsAsReal, realFor, runAuthorized, runEarned } from './recordHooks';
 import { endEndless, endlessRunLine, supplyLineCall, type EndlessSummary } from './endless';
 import { shownMode } from './record';
 
@@ -279,7 +280,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     // No commendation call is carried from one start of this scene to the next: not from an attempt
     // abandoned with R (its kills are dropped, so nothing in it was earned), nor from a battle won
     // (its calls had the outro). Discovery calls still wait their turn, as they always have.
-    this.callQueue = this.callQueue.filter((c) => !isCommendationCall(c));
+    this.callQueue = this.callQueue.filter((c) => !isRecordCall(c) && !isTrialCall(c));
   }
 
   create(): void {
@@ -376,6 +377,7 @@ export class TopDownBattleScene extends Phaser.Scene {
           ...(this.world.condition ? { condition: conditionName(this.world.condition.id, this.world.terrain.recipe.biome) } : {}),
           ...(this.objectiveBattle() ? { directive: this.directiveInfo() } : {}),
           ...(this.world.monolith ? { pursuit: true } : {}),
+          ...(this.world.trial ? { trial: true } : {}),
         });
     if (this.world.endless) this.drawSupplyLines();
     else this.drawExtractionLine();
@@ -432,6 +434,10 @@ export class TopDownBattleScene extends Phaser.Scene {
     const e = this.world.endless;
     if (e) this.objectiveShown = { at: 0, text: `No extraction${e.startLine > 0 ? `: from supply line ${e.startLine}` : ''}\nA supply line every 500 m` };
 
+    // A weapon on trial (SPEC §9.2): its goal, after the battle's own call.
+    const trial = this.world.trial;
+    if (trial) this.callQueue.push(trialCall(trial.weapon));
+
     this.game.events.on(Phaser.Core.Events.BLUR, this.onBlur, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.BLUR, this.onBlur, this));
 
@@ -467,7 +473,7 @@ export class TopDownBattleScene extends Phaser.Scene {
       return;
     }
     const final = this.final ?? { summary: this.blastSummary(), rank: null };
-    showSummary(this, { summary: final.summary, shot: this.shot, rank: final.rank, earned: runEarned(this.ctx) });
+    showSummary(this, { summary: final.summary, shot: this.shot, rank: final.rank, earned: runEarned(this.ctx), authorized: runAuthorized(this.ctx) });
   }
 
   /** An endless run's end, once: summed up, and offered to the endless best if every moment of it counted. */
@@ -1410,7 +1416,7 @@ export class TopDownBattleScene extends Phaser.Scene {
           // earned, are called after the extraction's own call, the outro held long enough for each;
           // after the run's last battle its summary lists them instead, straight after the usual outro.
           const ended = (this.record?.extracted(w.objective.mode, this.won.run) ?? []).map(commendationCall);
-          const waiting = this.callQueue.filter(isCommendationCall);
+          const waiting = this.callQueue.filter(isRecordCall);
           this.outroCalls = this.won.run.next === 'map' ? [...waiting, ...ended] : [];
           this.outro = OUTRO_TIME + BANNER_TIME * this.outroCalls.length;
           botLog('battle', `extracted, ${this.battleTally()}`);
@@ -1662,6 +1668,9 @@ export class TopDownBattleScene extends Phaser.Scene {
         case 'jumpLand':
           this.fx.treadDust(ev.x, ev.y);
           break;
+        case 'trialPassed':
+          this.callQueue.push(passedCall(ev.weapon));
+          break;
         case 'sighted': {
           // Queued, so units met together are each called in turn (a discovery is saved at once).
           const call = ENEMIES[ev.enemy].callout;
@@ -1748,8 +1757,22 @@ function commendationCall(id: CommendationId): string {
   return announceLines(id).join('\n');
 }
 
-function isCommendationCall(call: string): boolean {
-  return COMMENDATION_IDS.some((id) => commendationCall(id) === call);
+/** A call that the record has something new: a commendation earned, or a weapon's field trial passed. */
+function isRecordCall(call: string): boolean {
+  return COMMENDATION_IDS.some((id) => commendationCall(id) === call) || TRIAL_IDS.some((id) => passedCall(id) === call);
+}
+
+/** The opening call for a weapon on trial: its goal. */
+function trialCall(weapon: WeaponId): string {
+  return `On trial: ${WEAPONS[weapon].name}\n${TRIALS[weapon]!.ask}`;
+}
+
+function isTrialCall(call: string): boolean {
+  return TRIAL_IDS.some((id) => trialCall(id) === call);
+}
+
+function passedCall(weapon: WeaponId): string {
+  return trialLines(weapon).join('\n');
 }
 
 /** The attract mode's layout: the battlefield across the whole screen, in whole tiles. */

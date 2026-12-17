@@ -17,7 +17,8 @@ import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { JUGGERNAUT, PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
 import { BOT_STYLE_IDS, BOT_STYLES } from '../../src/content/botStyles';
-import { attractFromUrl, botFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl } from '../../src/config';
+import { attractFromUrl, botFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, trialFromUrl } from '../../src/config';
+import { TRIAL_IDS } from '../../src/content/trials';
 import { PARAM_DEFS, PRACTICE_KEYS, paramDef } from '../../src/params';
 import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, wearPartsFor, writeLoadout } from '../../src/dev/scenario';
 import { applyWear, practiceBehemoth, practiceRun } from '../../src/sim/practice';
@@ -50,6 +51,17 @@ describe('the URL params (params.ts)', () => {
   it('ignores the retired ?depotLook= (the depot has one profile now): the builder drops it from a link', () => {
     expect(paramDef('depotLook')).toBeUndefined();
     expect(toQuery(new URLSearchParams('seed=5&depot=2&depotLook=e'))).toBe('?depot=2&seed=5');
+  });
+});
+
+describe('?trial=', () => {
+  it('names a weapon with a field trial, and how much of it is counted', () => {
+    expect(trialFromUrl(new URLSearchParams('trial=railgun'))).toEqual({ weapon: 'railgun', have: null });
+    expect(trialFromUrl(new URLSearchParams('trial=railgun&trialcount=2'))).toEqual({ weapon: 'railgun', have: 2 });
+    expect(trialFromUrl(new URLSearchParams('trial=heavyCannon'))).toBeUndefined();
+    expect(trialFromUrl(new URLSearchParams('trialcount=2'))).toBeUndefined();
+    expect(options('trial')).toEqual(TRIAL_IDS);
+    for (const k of ['trial', 'trialcount']) expect(PRACTICE_KEYS).toContain(k);
   });
 });
 

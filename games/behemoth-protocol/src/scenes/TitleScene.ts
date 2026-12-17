@@ -13,7 +13,7 @@ import { loadScores } from '../save/scores';
 import { SCORE, SECTOR_MAP } from '../content/tuning';
 import type { ScoreEntry } from '../sim/scores';
 import { newRun, runWhere, type RunState } from '../sim/run';
-import { hasNews, lockFor, type ServiceRecord } from '../sim/record';
+import { arsenalOf, hasNews, lockFor, type ServiceRecord } from '../sim/record';
 import type { CommendationId, Unlock } from '../content/commendations';
 import { grouped } from './endless';
 import { checkpoint, enterNode, randomSeed, startEndless, type RunContext } from './flow';
@@ -567,7 +567,9 @@ export class TitleScene extends Phaser.Scene {
   /** A new Directive run from the setup, saved straight away. */
   private rollOut(directive: DirectiveId): void {
     const seed = randomSeed();
-    const ctx: RunContext = { run: newRun(seed, this.hull, [], {}, [], undefined, directive, this.difficulty, this.sectors), persist: true };
+    const run = newRun(seed, this.hull, [], {}, [], undefined, directive, this.difficulty, this.sectors);
+    // What the record has open is what the run's depots sell (SPEC §9.2); a bot has no locks.
+    const ctx: RunContext = { run: botDriving() ? run : { ...run, arsenal: arsenalOf(pageRecord()) }, persist: true };
     // Saved straight away, so the run exists from its first battle (and a stale save is replaced).
     checkpoint(ctx);
     enterNode(this, ctx);

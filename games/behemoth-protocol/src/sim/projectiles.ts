@@ -13,6 +13,7 @@ import { shieldStop } from './shield';
 import { legged } from './strider';
 import { shieldShare, shootCharge } from './sappers';
 import { hitTrailer, hullBlast, mineAt, trailerMineAt, triggerMine } from './trailer';
+import { trialKill } from './trials';
 import type { World } from './world';
 
 /**
@@ -477,7 +478,10 @@ export function damageEnemy(w: World, e: Enemy, spec: RoundSpec, amount: number,
   w.probe?.(e, spec, Math.min(Math.max(0, e.hp), dealt));
   e.hp -= dealt;
   e.exposed = Math.max(e.exposed, CONCEALMENT.afterHit);
-  if (e.hp <= 0) destroyEnemy(w, e, cause);
+  if (e.hp <= 0) {
+    if (e.alive) trialKill(w, e, spec);
+    destroyEnemy(w, e, cause);
+  }
   // A hit throws a lock-on off its target (SPEC §7 heavy weapons team).
   else if (amount > 0) breakLock(w, e);
 }

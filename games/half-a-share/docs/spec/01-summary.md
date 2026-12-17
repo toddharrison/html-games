@@ -1,6 +1,6 @@
 # 1. Summary
 
-**The Hireling** *(working title, Q1)* is a roguelike RPG about the person a party of adventurers hires to carry their things. You are not the hero. You are the porter and the torchbearer, signed on for half a share to follow four people with swords and spells into the Deep: carry the loot, hold the light, keep the map, tie the ropes, and stay out of the way when the fighting starts. They are the heroes, and they are people: proud, greedy, brave, scared, and not always kind to the help. They will send you ahead to see whether the floor holds. They may leave you behind when the roof comes down, short your pay at the table, or die and leave you alone four levels down with their gear and a torch that is burning low.
+**Half a Share** is a roguelike RPG about the person a party of adventurers hires to carry their things. You are not the hero. You are the porter and the torchbearer, signed on for half a share to follow four people with swords and spells into the Deep: carry the loot, hold the light, keep the map, tie the ropes, and stay out of the way when the fighting starts. They are the heroes, and they are people: proud, greedy, brave, scared, and not always kind to the help. They will send you ahead to see whether the floor holds. They may leave you behind when the roof comes down, short your pay at the table, or die and leave you alone four levels down with their gear and a torch that is burning low.
 
 **You hold the light, and the light is the magic.** Nothing in the Deep can be seen except by a flame, and what the party sees is what your flame reaches. Magic in this world is drawn from living flame (SPEC 9.3): the party's caster never takes your torch, but draws on its light where it burns, so how close you stand and how bright it is decide how strong the spell is, and every spell eats some of your flame. Light is the hireling's resource to manage, and the game's key idea: drawn with care, with shadows, glow round corners, and a Deep that is sometimes beautiful (SPEC 12.1). Some things down there flee the light, and some come to it. The light makes you useful, and it makes you a target.
 
@@ -12,7 +12,7 @@ A run is one expedition: sign on, go down, come up, get paid. It lasts about thi
 
 | | |
 |---|---|
-| Title | *The Hireling*, working title; candidates in Q1 |
+| Title | *Half a Share* (the user's call; `package.json` `title`) |
 | Genre | Roguelike RPG: a dungeon crawl from the porter's side of the party |
 | Player | One hireling, driven directly. The party is not steered: it is followed, helped, lit, obeyed, disobeyed, or left (SPEC 2.3) |
 | View | Top-down tiles. The dark is really dark: nothing is drawn outside a light (SPEC 12) |
@@ -27,7 +27,7 @@ A run is one expedition: sign on, go down, come up, get paid. It lasts about thi
 | Tone | Dry. The Companion's voice is the game's voice: an authoritative guide that digresses, disclaims, and is sometimes wrong (SPEC 12.4) |
 | Platform | Desktop browsers, mouse and keyboard |
 | Stack | TypeScript 7, Vite 8, Vitest 5, Canvas 2D with WebGL for the light, no game framework; `@html-games/core`, `@html-games/sound`, and a new shared `@html-games/light` (SPEC 13) |
-| Slug, storage | `hireling` *(provisional, follows the title)*; `localStorage` keys start `hireling/` |
+| Slug, storage | `half-a-share`; `localStorage` keys start `half-a-share/` |
 
 ## 1.2 Inspirations
 

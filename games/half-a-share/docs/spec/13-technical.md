@@ -1,6 +1,6 @@
 # 13. Technical
 
-Results May Vary's arrangement, on the repo's shared packages. *Provisional* where it isn't the repo's rule (Q20).
+Results May Vary's arrangement, on the repo's shared packages (the user's call, Q20).
 
 ## 13.1 Stack
 TypeScript 7, Vite 8 (`base: './'`), Vitest 5, Canvas 2D for the scene and **WebGL for the light** (SPEC 13.7), no game framework. `@html-games/light` for the light (SPEC 13.8), `@html-games/core` for seeded named streams, integer maths, the state hash, the save envelope, the frame loop, keys, pointer, the store, and the guard checks; `@html-games/sound` for sound. Imports carry `.ts`; erasable TypeScript only.
@@ -16,7 +16,7 @@ The world seed makes the world; each system rolls only its own named stream. Int
 - **The bot** plays the hireling (careful, greedy, loyal, cowardly) with real parties on many seeds, and reports expedition length in turns and minutes, deaths and their causes, how often parties come back, and what reaches the house copy. It is what measures the 30-minute target.
 
 ## 13.5 Saves
-The world (town, Deep, people, house copy, marks, bodies) and the expedition in progress, under `hireling/` keys in the shared store, in the core's save envelope, schema-numbered. An expedition resumes on reload; a dead hireling is never resumable.
+The world (town, Deep, people, house copy, marks, bodies) and the expedition in progress, under `half-a-share/` keys in the shared store, in the core's save envelope, schema-numbered. An expedition resumes on reload; a dead hireling is never resumable.
 
 ## 13.6 Checks
 A tour script for screenshots (through `openBrowser`, never a spawned browser), the originality test, the determinism and layer guards, goldens, and tests over a second given timeouts sized for CI.
@@ -28,7 +28,7 @@ A tour script for screenshots (through `openBrowser`, never a spawned browser), 
 - **Agreement is tested:** at each tile's centre the drawn light is lit exactly where the sim's light says it is (a test reads both from the same sources).
 
 ## 13.8 Shared packages
-The user's call (2026-12-17): **make common libraries where needed, for future games.** What is machinery and not this game's content goes into a package under `packages/` from the start, with the Hireling as its first user, built general (the way the sound desk is the sound package's, with a game's content as its first). The game keeps its content, its numbers, and its rules.
+The user's call (2026-12-17): **make common libraries where needed, for future games.** What is machinery and not this game's content goes into a package under `packages/` from the start, with Half a Share as its first user, built general (the way the sound desk is the sound package's, with a game's content as its first). The game keeps its content, its numbers, and its rules.
 
 | Package | Holds | Status |
 |---|---|---|
@@ -36,5 +36,5 @@ The user's call (2026-12-17): **make common libraries where needed, for future g
 | `@html-games/core/platform` (addition) | The turn clock: turns, or running at a set pace issuing *wait*, switched at any moment (SPEC 5.2) | Planned: M0, checked against core's frame loop |
 | Candidates, decided when their milestone comes | Tile-grid paths (M0, after reading Snowline's and Deadhead's own); people's minds and opinions (M1, after Deadhead's crew); rumour that bends as it travels (M4, after Deadhead's); in-world paper and handwriting (M3, after Results May Vary's and Deadhead's forms) | Each a look at what the other games have first, like core's [REVIEW.md](../../../../packages/core/docs/REVIEW.md) |
 
-- A package never imports from a game; the Hireling's numbers (a torch's strength, the draw's falloff) live in the game's `content/`.
+- A package never imports from a game; the game's numbers (a torch's strength, the draw's falloff) live in the game's `content/`.
 - A new package gets its own `CLAUDE.md`, `docs/`, and tests, and a line in the root CLAUDE.md, as `core` and `sound` have.

@@ -1,6 +1,6 @@
 # 10. Fights
 
-The user's call: combat is dangerous for the hireling, who is not a hero, but may be needed when the heroes aren't defending, or are dead. The rule is *provisional* (Q15).
+The user's call: combat is dangerous for the hireling, who is not a hero, but may be needed when the heroes aren't defending, or are dead. Wounds with places are the user's call (Q15); the numbers are *(tuning)*.
 
 ## 10.1 Whose fight it is
 Most fights are the party's. The hireling's part is the light: where it is decides who can see. Things go wrong for the hireling when:
@@ -11,6 +11,15 @@ Most fights are the party's. The hireling's part is the light: where it is decid
 
 ## 10.2 One rule for every body
 - A strike is reach, strength, agility, and training against the target's agility and armour (SPEC 6.5); it lands as a **graze** (bleeds a little), a **wound** (slows, bleeds), or a **grave wound** (down; dead in some turns unless bound) *(tuning)*. No hit points; no number shown, only the wound on the body.
+- **Every wound has a place** (the user's call, Q15), and the place decides what it costs. For a person *(tuning)*:
+  | Place | A wound | A grave wound |
+  |---|---|---|
+  | Head | Dazed: every action a turn longer, wits down | Out cold; the flame in hand falls |
+  | Arm (left or right) | That hand is weak: nothing heavy in it, no strike with it | That hand is useless: what it held drops, the light included |
+  | Body | Bleeds faster, winded sooner | Down, bleeding out |
+  | Leg | Slow; no climbing a rope | Can't walk: crawl, or be carried |
+  Where a strike lands follows the striker's reach and height and what the target is doing: a flame held high draws blows to the arm that holds it. Creatures have the places of their own body plans (SPEC 8.5).
+- With two hands and a flame to hold (SPEC 6.3), a wound's place is often the whole story: an arm wound in the light hand means choosing between the light and the knife.
 - Darkness: a body that can't see the one it strikes at is far worse at it, unless it hunts blind (SPEC 8.5).
 - How many wounds a body takes before it is down comes from endurance and armour. A hireling has no armour to speak of, a knife at best, and no training: two wounds and they're down, three if hardy. An adventurer takes several.
 

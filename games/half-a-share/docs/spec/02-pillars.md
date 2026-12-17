@@ -1,6 +1,6 @@
 # 2. Pillars
 
-When two ideas conflict, the one that serves these wins. Each says what it rules out. All *provisional* (Q2) except where marked the user's.
+When two ideas conflict, the one that serves these wins. Each says what it rules out. The set of nine is the user's (Q2); the wording of each is the director's.
 
 ## 2.1 You are the help
 The hireling is weak, cheap, and replaceable. The party does the fighting; a fight is dangerous for the hireling and usually a mistake, but sometimes it can't be avoided: the party isn't defending, or is dead, or is gone (the user's call). A hireling who survives grows by what they know, whom they know, and what they carry, not by killing.
@@ -29,3 +29,11 @@ A run is about thirty minutes (the user's call). Danger is fast, death is seen a
 ## 2.7 Things in the world are the interface
 The notice slips, the hiring chit, the chandler's counter, the Companion and its margins, the coins counted on the payday table, the map in the hireling's own hand. Each is as quick to use as the menu it replaces, and the best of them change the decision.
 **Rules out:** a menu where a thing in the world would do; an interface that jokes about being a game.
+
+## 2.8 The magic is fire
+Magic is real, strange, and drawn from living flame (SPEC 9.3): every spell takes light from somewhere, and in the Deep the light is in the hireling's hand. It is the party's power and the hireling's leverage. Hirelings get only small hedge knacks, and they cost flame too (SPEC 9.4). Where magic came from is the Deep's history (SPEC 9.5). (The user's call, Q2.)
+**Rules out:** a store of magic points; a spell with no cost in the world; a spell cast in the dark with no flame near (unless a magic thing holds one); a hireling who becomes a caster within a career.
+
+## 2.9 The Deep is worth seeing
+The Deep is detailed, varied, and now and then beautiful: every chamber holds something its history made, each level has its own rock, colour, and sound, and the light is what reveals it (SPEC 8.7, 12.1). Time spent on how it looks is time spent on the game. (The user's call, Q2.)
+**Rules out:** bare corridors and repeated filler rooms; one colour of rock everywhere; beauty placed as set dressing with no cause (SPEC 2.5); a level that looks like the one above it.

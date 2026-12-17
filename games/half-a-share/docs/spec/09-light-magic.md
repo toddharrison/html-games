@@ -1,6 +1,6 @@
 # 9. Light and magic
 
-**Light is the hireling's game** (the user's call, 2026-12-17). Fantasy and magic are the user's call ("welcome, needed even"); that the draw takes flame, not the torch, and that distance and the light's strength matter, are the user's calls too. The numbers and the rest are *provisional* (Q14, Q23).
+**Light is the hireling's game** (the user's call, 2026-12-17). Fantasy and magic are the user's call ("welcome, needed even"); that the draw takes flame, not the torch, and that distance and the light's strength matter, are the user's calls too. Magic from flame (Q14) and the draw's rule (Q23) are the user's calls; the numbers are *(tuning)*.
 
 ## 9.1 Light
 Light is a quantity in the world, worked out every turn, that everything reads: who sees whom, how well the party fights, what creatures do, what the wick can draw, what is drawn on the screen (SPEC 12.1).

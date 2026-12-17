@@ -1,6 +1,6 @@
 # 14. Milestones
 
-*Provisional* (Q21). Each ends with the user playing it. The first is small on purpose: whether following a party with the light in your hand is fun decides the rest.
+M0 first is the user's call (Q21); the rest is *provisional*. Each ends with the user playing it. The first is small on purpose: whether following a party with the light in your hand is fun decides the rest.
 
 | M | Name | What it adds | Done when |
 |---|---|---|---|

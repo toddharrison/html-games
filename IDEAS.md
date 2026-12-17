@@ -4,7 +4,7 @@ Pitches for games not yet started. When one is picked it gets its own `games/<sl
 
 What the existing games share, and what a new one should keep: an ordinary or out-of-place protagonist; a world made by simulation, not placed by hand; what the player learns as the real progression; real terms, few tropes. Snowline is already one person's body in the wilderness, so a new character-focused game should put its challenge somewhere else.
 
-## 1. The Hireling (picked, 2026-12-17: [games/hireling/](games/hireling/))
+## 1. The Hireling (picked, 2026-12-17, as *Half a Share*: [games/half-a-share/](games/half-a-share/))
 A dungeon crawl from the bottom of the party. You aren't the hero; you're the porter and torchbearer hired for half a share to follow four adventurers into the deep. Carry the loot, hold the light, keep the map, tie the ropes. They fight; you try to live and get paid. They are simulated people with tempers, debts, and grudges, who might leave you behind in a collapse, short your pay, or die and leave you alone four levels down with their gear. Stay loyal, steal, or pick up a dead man's sword.
 
 ## 2. The Impostor

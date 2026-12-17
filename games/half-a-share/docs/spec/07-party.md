@@ -1,9 +1,9 @@
 # 7. The party
 
-All *provisional* (Q10, Q11).
+The callings (Q10) and short choices to sway the party (Q11) are the user's calls; the rest is *provisional*.
 
 ## 7.1 Who they are
-Three to five adventurers, from the town and from the road (SPEC 7.8), each with a name, a past, the same four attributes as the hireling and training in their calling (SPEC 6.5), kit, a temper, and what they want from this expedition beyond the goal. They have histories with each other (old friends, a debt, a rivalry, a lover, a death they blame someone for) and with hirelings (the Companion's margins may say).
+Three to five adventurers, from the town and from the road (SPEC 7.8), each with a name, a past, the same five attributes as the hireling and training in their calling (SPEC 6.5), kit, a temper, and what they want from this expedition beyond the goal. **A party only ever hires one hireling** (the user's call, Q27). They have histories with each other (old friends, a debt, a rivalry, a lover, a death they blame someone for) and with hirelings (the Companion's margins may say).
 
 | Calling | Hirelings call them | Does | Wants from you |
 |---|---|---|---|
@@ -30,13 +30,13 @@ What the slip says the party is after, from the world's state: a thing in the De
 ## 7.6 Loot and payday
 - What the party picks up is handed to you to carry. The party knows roughly what it gave you; a careful leader counts. What you pick up yourself and say nothing of is yours, if nobody saw.
 - The dead's things: an adventurer's kit goes to the party by custom and to their kin by law. Carry it up alone and the kin will hear.
-- **The fence.** In a back room in town, a fence buys adventurers' gear with no questions: a dead man's sword, a ring, a wick's book. Cheap to sell to, dear to buy from, and the one place a hireling can buy a crossbow, a good lantern, or a bit of armour second-hand without anyone asking how they came by the money. Everyone knows the fence is there, kin and the law included; a dead adventurer's sword seen on someone else's hip is a question with an answer (SPEC 6.6) *(provisional, Q25)*.
+- **The fence.** In a back room in town, a fence buys adventurers' gear with no questions: a dead man's sword, a ring, a wick's book. Cheap to sell to, dear to buy from, and the one place a hireling can buy a crossbow, a good lantern, or a bit of armour second-hand without anyone asking how they came by the money. Everyone knows the fence is there, kin and the law included; a dead adventurer's sword seen on someone else's hip is a question with an answer (SPEC 6.6). **The fence has a price of their own** (the user's call, Q25): a person with opinions, who pays better to hirelings they trust and worse to those they don't, and who may sell your name to kin, or to the law, who come asking whose sword that was.
 - Payday is counted on the table (SPEC 12.3): the take, the shares, yours. A greedy leader rounds down; a proud one pays well in front of others. You can take it, argue (by your standing and their temper), or make a scene.
 
 ## 7.7 Other parties
 Other parties go down too, with their own hirelings, in the same world. They are met in the Deep: passed, traded with, robbed by, or found dead. Hirelings nod to each other, and talk in their cant in the adventurers' hearing (SPEC 11.7): that this leader sold his last porter, that the way left floods. Marks on the wall say the rest (SPEC 11.4).
 
 ## 7.8 From the town and from the road
-The Deep draws adventurers from far off, and the town lives off them: inns, the chandler, the fence, the smith, the temple that buries them. How many come, and what kind, follows the Deep's name abroad: a famous haul brings a crowd, a run of deaths thins it *(provisional, Q24)*.
+The Deep draws adventurers from far off, and the town lives off them: inns, the chandler, the fence, the smith, the temple that buries them. How many come, and what kind, follows the Deep's name abroad: a famous haul brings a crowd, a run of deaths thins it (the user's call, Q24).
 - **Locals** have a name at the table, kin in town, and a past the margins may know.
 - **Strangers** come by the road with kit from elsewhere, their own ways, and no one to vouch for them, until the table and the margins catch up. A slip from a stranger is a gamble in both directions.

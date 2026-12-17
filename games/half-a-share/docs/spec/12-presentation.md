@@ -1,6 +1,6 @@
 # 12. Presentation
 
-All *provisional* (Q19).
+The view (Q19) and how light behaves on screen are the user's calls; the rest is *provisional*.
 
 ## 12.1 The look
 - Top-down tiles, small pixel figures drawn in code, as Snowline is.
@@ -30,7 +30,7 @@ All *provisional* (Q19).
 | The chit | The hiring paper: the share, the supplies, the kin payment, the clauses; signed with a click |
 | The chandler's counter | Goods laid out with prices chalked by them |
 | The Companion | A book opened on the screen, printed text and margins in different hands |
-| The flyleaf | *Particulars of the Bearer*: the hireling's attributes and training as rows of boxes pencilled in (SPEC 6.5) |
+| The flyleaf | *Particulars of the Bearer*: the hireling's attributes, training, and trade skills as rows of boxes pencilled in (SPEC 6.5) |
 | The house copy | The same, bigger and scruffier, chained to a table |
 | The map | The hireling's own drawing on a sheet, made as they see: wobbly, with their notes |
 | The payday table | The take counted out in piles of coin, pushed across one share at a time |

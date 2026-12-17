@@ -1,15 +1,15 @@
-# The Hireling — Game Specification (index)
+# Half a Share — Game Specification (index)
 
-Status: **draft 2, 2026-12-17. Nothing is built.** The idea and the user's calls are marked as theirs; the user said to go ahead with every provisional call, so they are working calls, still open to change ([spec/15-decisions.md](spec/15-decisions.md), [spec/16-questions.md](spec/16-questions.md)). The build order is in [spec/14-milestones.md](spec/14-milestones.md); the next step is in [TODO.md](TODO.md).
+Status: **draft 3, 2026-12-17. Nothing is built.** Every question (Q1–Q30) has been answered by the user; what is still marked *provisional* or *(tuning)* in a section is a smaller working call ([spec/15-decisions.md](spec/15-decisions.md), [spec/16-questions.md](spec/16-questions.md)). The build order is in [spec/14-milestones.md](spec/14-milestones.md); the next step is in [TODO.md](TODO.md).
 
-The spec is split **one file per section** in [spec/](spec/), so a session reads only what its task needs. Section numbers (`SPEC 9.3`, `Q14`) are what code comments and the other docs cite. Paths are relative to `games/hireling/`. The repo-wide rules are in the root [CLAUDE.md](../../../CLAUDE.md).
+The spec is split **one file per section** in [spec/](spec/), so a session reads only what its task needs. Section numbers (`SPEC 9.3`, `Q14`) are what code comments and the other docs cite. Paths are relative to `games/half-a-share/`. The repo-wide rules are in the root [CLAUDE.md](../../../CLAUDE.md).
 
 ## Where to look
 
 | § | File | What it covers | Read it when |
 |---|---|---|---|
 | 1 | [spec/01-summary.md](spec/01-summary.md) | The pitch, the facts table, inspirations | Once |
-| 2 | [spec/02-pillars.md](spec/02-pillars.md) | The seven pillars and what each rules out | Settling a design argument |
+| 2 | [spec/02-pillars.md](spec/02-pillars.md) | The nine pillars and what each rules out | Settling a design argument |
 | 3 | [spec/03-originality.md](spec/03-originality.md) | The nearest works and what stays theirs; words | Writing any text, names, or content |
 | 4 | [spec/04-structure.md](spec/04-structure.md) | World, hireling, expedition; an expedition step by step; endings; careers; the long aim; length | Run structure, saves, endings |
 | 5 | [spec/05-time.md](spec/05-time.md) | The turn, **turns and running and the switch (5.2)** | Anything timed, input, the clock |
@@ -35,4 +35,5 @@ Every number marked *(tuning)* is a starting value: build it as written, measure
 
 ## Draft history
 - **Draft 1 (2026-12-17):** the whole design, from the user's pick of the idea and seven calls.
+- **Draft 3 (2026-12-17):** the user answered every question one at a time: the title *Half a Share* (the folder renamed), nine pillars, a lasting world, taking up arms earned by coming up, one great expedition to the bottom, wounds with places, nerve and trade skills, the dug works varying by world, the fence with a price, one hireling a party, guides by depth and word, living things and magical beauty.
 - **Draft 2 (2026-12-17):** stats; the user's notes (light as the key idea, the draw by distance and strength, the fence, the cant, guides, strangers, a beautiful Deep); WebGL for the light; shared packages; go-ahead on the provisional calls; M0's checklist.

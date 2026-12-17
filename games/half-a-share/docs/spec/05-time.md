@@ -1,6 +1,6 @@
 # 5. Time: turns, and running
 
-The user's call: turn-based, with the option to switch. How the switch works is *provisional* (Q7).
+The user's call: turn-based, with the option to switch. How the switch works is the user's call too (Q7); the numbers are *(tuning)*.
 
 ## 5.1 The turn
 - The sim moves in **turns**. A turn is about 2 seconds of the world's time *(tuning)*. Every body acts in every turn by the same rules, in a fixed order.
@@ -16,7 +16,7 @@ The user's call: turn-based, with the option to switch. How the switch works is 
 | Pause | Always, between turns | Space |
 
 - **Switch at any moment** with one key (Tab) or the button by the clock. Nothing else changes: the same commands on the same turns give the same run, so a replay is the commands and the turns they fell on.
-- **Running drops to turns by itself** when something comes into the light that wasn't seen, an adventurer gives you an order, or you are hurt *(provisional; each one a setting)*. Like Deadhead dropping out of lapse.
+- **Running drops to turns by itself** when something comes into the light that wasn't seen, an adventurer gives you an order, or you are hurt (the user's call, Q7; each one a setting). Like Deadhead dropping out of lapse.
 - **Turns don't drag.** *Follow* repeats until something changes (a new thing seen, an order, a fork where the party stops, a flame low); a click on a far tile walks there over many turns, stopping the same way. Most of a quiet passage is one key press.
 
 ## 5.3 Why both

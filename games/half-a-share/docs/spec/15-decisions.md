@@ -2,6 +2,17 @@
 
 Newest block first. **The user's** marks only the user's own calls; everything else is **provisional** until the user rules, with the question that holds it.
 
+## 2026-12-17: the look
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| Dust, smoke, fog, mist, and poison clouds in the light, and light bent through water and crystals | The user's ask | 12.1 | |
+| What is drawn is lit and in the hireling's sight; nothing shows through rock | Provisional (follows from 2.2) | 12.1, 13.7 | |
+| Daylight a short way in at the adit's mouth, in the sim's light too | The user's call | 9.1 | |
+| Gases needn't all be real ones: some can't be seen, some can | The user's call | 8.4 | |
+| Pixel art at 16 pixels a tile, as Snowline's, with the light drawn fine over it | Provisional | 12.1 | |
+| Mist, smoke, and dust are drawing only until the sim has air (M2's damps) | Provisional | 8.4, 13.7 | |
+
 ## 2026-12-17: the questions, one at a time
 
 | Decision | Whose | SPEC | Q |

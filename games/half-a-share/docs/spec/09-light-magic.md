@@ -13,6 +13,7 @@ Light is a quantity in the world, worked out every turn, that everything reads: 
 | Candle | Weak | Pale yellow | ~900 turns | Cheap; goes out if you run; left on a ledge as a light behind you |
 | A wick's glow | Medium | Cold white | While they hold it | Costs them dearly; they won't hold it long |
 | Fire | Whatever burns | Red to white | Until it doesn't | Spilled oil, a fungus bed, a timbered gallery |
+| Daylight | Medium, a short way | Cold white | Always | Only at a way in from outside (the user's call) |
 | Glow of the Deep | Very weak | Green, blue | Always | Certain fungus, the old works' stones; enough to see shapes by, not to fight by |
 
 - **It spreads as light does.** It falls off with distance, is stopped by rock and cast into shadows by walls, pillars, and bodies, and is thrown back by pale and wet rock, so it **glows round corners** a little: the light of a party ahead shows on the wall of a bend before the party does, and a creature can see yours the same way.

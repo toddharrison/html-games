@@ -4,15 +4,16 @@
 
 This game is in the html-games monorepo. The repo-wide rules are in the root [CLAUDE.md](../../CLAUDE.md). **Paths in this file and in this game's docs are relative to `games/half-a-share/`.**
 
-**It is not yet a workspace:** docs only, no `package.json`, so the repo's scripts and the site skip it. M0 makes it one (SPEC 14).
+**It is a workspace** (since M0 item 5): the repo's `npm test`, `typecheck`, and `build` include it, and the site lists it with an in-development notice. It imports [`@html-games/core`](../../packages/core/CLAUDE.md) (streams, integer maths, the hash, the turn clock, input, the store, the guard), [`@html-games/light`](../../packages/light/CLAUDE.md) (the light field and sight; its `/webgl` layer draws the light), and `@html-games/sound`.
 
 ## Starting a session (read little, in this order)
 1. **[docs/TODO.md](docs/TODO.md)**: the hand-off notes, then the open checklist.
 2. **Only the spec sections the task names.** [docs/SPEC.md](docs/SPEC.md) is a one-screen index; don't read the whole spec.
-3. Then the code, once there is some.
+3. Only the [docs/FEATURES.md](docs/FEATURES.md) entries for what you touch, and the [docs/MAP.md](docs/MAP.md) entries that say where they live.
+4. Then the code.
 
 ## Status
-Spec draft 3, 2026-12-17. Nothing is built. Every question (Q1–Q30) is answered by the user; what is still *provisional* or *(tuning)* in a section is a smaller working call. M0's checklist is in docs/TODO.md.
+Spec draft 3, 2026-12-17; every question (Q1–Q30) is answered by the user, and what is still *provisional* or *(tuning)* in a section is a smaller working call. **M0 is in progress** (docs/TODO.md): the shared light and turn clock, the workspace with its sim core, the placeholder level, the hireling walking it by the light they hold, and the look (the view, the baked ground, the air) are built.
 
 ## Source of truth
 - **The spec** is the design. A decision made in conversation goes into the section file it changes and a dated row in `docs/spec/15-decisions.md`; open questions are in `docs/spec/16-questions.md` (the next is Q31).
@@ -23,7 +24,18 @@ Spec draft 3, 2026-12-17. Nothing is built. Every question (Q1–Q30) is answere
 - **Light is the key idea (SPEC 2.2, 9, 12.1, 13.7).** Nothing is drawn or known outside a light; what looks lit is lit, by the sim's light; the light on screen gets real care (shadows, glow round corners, reflections). Casters draw from the hireling's flame where it is, never take it.
 - **Word needs a hand to carry it (SPEC 2.4, 11).** Nothing learned passes to a later hireling except by the house copy, the table, a mark, or the dead.
 - **Machinery goes in packages (SPEC 13.8; the user's call).** What isn't this game's content (the light field and its WebGL layer, the turn clock, and the candidates SPEC 13.8 lists) is built general in `packages/`, with this game as its first user; the game keeps its numbers and rules.
-- When code exists: Results May Vary's layers, determinism, and command rules (SPEC 13); storage keys start `half-a-share/`.
+- **Layers (SPEC 13.2).** `src/sim/` and `src/content/` never import from `render/`, `ui/`, `platform/`, or `tools/`, and use no browser API; the whole game runs in Node. **Their only package imports are the root entries of `@html-games/core` and `@html-games/light`** (never `/platform`, `/webgl`, `/guard`, or `@html-games/sound`); `content/` imports only `content/`. `render/` may import `sim/`, `content/`, `render/`; `ui/` those and `ui/`; `tools/` `sim/`, `content/`, `tools/`. `tests/determinism-guard.test.ts` enforces it.
+- **Determinism (SPEC 13.3).** In `sim/` and `content/`: no `Math.random`, `Date`, `performance`, browser globals, transcendental `Math`, or `**`; no classes, `Set`, or `Map`; integer units. Each system rolls only its own named stream (`sim/rng.ts`). `GameState` is plain JSON.
+- **The UI issues commands; only the sim changes state (SPEC 13.4).** A refused command changes nothing and isn't recorded. Turns and running are one sim: a running turn with nothing given is a wait.
+- **Nothing is seen through rock.** What the hireling knows is lit **and** in sight (`sim/light.ts` `seen`); a new glow, body, or sound's source is drawn only through it.
+- **The drawing agrees with the sim's light.** What the game draws lit, the sim's field calls lit (the layer takes the field each turn); the game's light numbers live in `content/`, never in the package. A glow drawn in the emissive canvas is also a weak source in the field.
+- **Text is data** in `src/content/text/` (SPEC 12.4); `say` throws on a missing key. The Companion's voice, never winking.
+- **Imports carry `.ts`; erasable TypeScript only.** Storage keys start `half-a-share/`. Sound rolls `dice()`, never `Math.random`.
+- **Tests over about a second need an explicit timeout** of at least ten times what they take here (CI is slower).
+- **Headless browsers only through `openBrowser`** (`@html-games/sound/tools`), and `pgrep -fl chrome-headless-shell` shows none of yours afterwards.
+
+## Commands
+From the repo root: `npm run dev|test|typecheck|build|shots -w half-a-share` (`shots`: pictures of five places on three seeds, with the agreement check, into `renders/shots/`). `/?seed=<seed>` starts a run on that seed. Keys (the shell): Tab switches turns and running, Space holds; arrows or WASD step (Q E Z C diagonals), `.` waits, Escape stops an order, X changes hands, a click walks there.
 
 ## Workflow
 Follow the root [CLAUDE.md](../../CLAUDE.md): leave changes uncommitted and commit only when asked.

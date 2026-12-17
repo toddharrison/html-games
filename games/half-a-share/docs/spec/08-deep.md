@@ -29,6 +29,8 @@ The bad air is real mining lore, found wherever its causes are (still low places
 | Whitedamp | A poison from fires, without smell | No warning | Headache, then collapse |
 A lantern hood and a low-held flame are how hirelings live through the first two; the third is learned from the margins, or the hard way.
 
+**Not every gas is a real one, and some can be seen** (the user's call, 2026-12-17): there is magic in the Deep. Beside the mines' own damps, which give themselves away only by the flame, are foul airs that hang in plain sight where there's light to see them: coloured, drifting, showing a beam. What each is, where it comes from, and what it does are M2's.
+
 ## 8.5 Creatures, by how they meet the light
 | Kind | Light | Means for the hireling |
 |---|---|---|

@@ -6,7 +6,7 @@ Results May Vary's arrangement, on the repo's shared packages (the user's call, 
 TypeScript 7, Vite 8 (`base: './'`), Vitest 5, Canvas 2D for the scene and **WebGL for the light** (SPEC 13.7), no game framework. `@html-games/light` for the light (SPEC 13.8), `@html-games/core` for seeded named streams, integer maths, the state hash, the save envelope, the frame loop, keys, pointer, the store, and the guard checks; `@html-games/sound` for sound. Imports carry `.ts`; erasable TypeScript only.
 
 ## 13.2 Layers
-`src/sim/` (the rules) and `src/content/` (data and text) run in Node with no browser API, importing only `@html-games/core`'s root entry. `render/` draws, `ui/` issues commands, `platform/` is the page, `tools/` the bot, scenes, and scripts. A guard test enforces it.
+`src/sim/` (the rules) and `src/content/` (data and text) run in Node with no browser API, importing only the root entries of `@html-games/core` and `@html-games/light`. `render/` draws, `ui/` issues commands, `platform/` is the page, `tools/` the bot, scenes, and scripts. A guard test enforces it.
 
 ## 13.3 Determinism
 The world seed makes the world; each system rolls only its own named stream. Integer units, entities in ID order, plain-JSON state, no `Math.random`, `Date`, or transcendental `Math` in the sim. The same seed and commands give the same hash.
@@ -22,10 +22,11 @@ The world (town, Deep, people, house copy, marks, bodies) and the expedition in 
 A tour script for screenshots (through `openBrowser`, never a spawned browser), the originality test, the determinism and layer guards, goldens, and tests over a second given timeouts sized for CI.
 
 ## 13.7 Light
-- **The sim's light** is worked out each turn, per tile, in integers, from every source: strength, falloff, shadowcasting from walls and bodies, and one bounce off pale and wet rock for the glow round corners. It is deterministic and is what every rule reads (sight, fighting, creatures, the draw, the damps).
+- **The sim's light** is worked out each turn, per tile, in integers, from every source: strength, falloff, shadowcasting from walls, and one bounce off pale and wet rock for the glow round corners. It is deterministic and is what every rule reads (sight, fighting, creatures, the draw, the damps).
 - **The drawn light** comes from the same sources at a finer resolution, with soft shadows, colour, flicker, and reflections, and agrees with the sim (SPEC 12.1).
 - **WebGL for the light from the start** (the user's call, Q28): the scene (tiles, formations, bodies) is drawn in Canvas 2D, then lit by a WebGL layer that takes the scene as a texture and the light's sources and occluders: soft shadows, colour, flicker, bounce round corners, reflections on water. Where WebGL is missing the page says so; there is no 2D fallback *(provisional)*.
-- **Agreement is tested:** at each tile's centre the drawn light is lit exactly where the sim's light says it is (a test reads both from the same sources).
+- **Agreement is tested:** at each tile's centre the drawn light is lit exactly where the sim says the tile is lit and in sight (`checkAgreement` in the light package; its `shots` and the game's check every tile on screen).
+- **Bodies shade light only in the drawing**, partly and never to black; the sim's light passes them, and its shadows are the rock's.
 
 ## 13.8 Shared packages
 The user's call (2026-12-17): **make common libraries where needed, for future games.** What is machinery and not this game's content goes into a package under `packages/` from the start, with Half a Share as its first user, built general (the way the sound desk is the sound package's, with a game's content as its first). The game keeps its content, its numbers, and its rules.

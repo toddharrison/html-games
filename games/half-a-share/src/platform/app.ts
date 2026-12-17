@@ -1,0 +1,165 @@
+// The page (M0's shell, until item 12's screen): a run, the turn clock, and the view of the hireling by the flame they
+// hold (render/view.ts). Where WebGL2 is missing the page says so and draws nothing else: there is no 2D
+// fallback (SPEC 13.7). The turn clock plays the same turns two ways (SPEC 5.2): Tab switches turns and running,
+// Space holds. Keys and clicks are commands, applied when the hireling can act: arrows or WASD step (Q, E, Z, C the
+// diagonals), a held direction walks on, `.` waits, Escape stops an order, X changes hands, a click walks there.
+// Running drops to turns when the hireling is hurt (each cause a setting, later).
+
+import { makeTurnClock, startTurnLoop, switchMode, trackKeys } from '@html-games/core/platform';
+import { say } from '../content/text/index.ts';
+import { createView } from '../render/view.ts';
+import { applyCommand, canAct, type Command, hirelingBusy } from '../sim/commands.ts';
+import { walkable } from '../sim/deep/level.ts';
+import { newGame } from '../sim/newGame.ts';
+import type { GameState, Recorded } from '../sim/state.ts';
+import { step } from '../sim/step.ts';
+
+/** Steps tapped ahead of the one being walked that are remembered: more would walk on after the player thinks better. */
+const AHEAD = 3;
+
+/** Turns a second while running, at 1× (SPEC 5.2, tuning). */
+const PACE = 3;
+
+const DIRS: Record<string, [number, number]> = {
+  ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0],
+  KeyQ: [-1, -1], KeyE: [1, -1], KeyZ: [-1, 1], KeyC: [1, 1],
+};
+
+export function startApp(root: HTMLElement, seed: string): void {
+  const notice = root.querySelector<HTMLElement>('.notice')!;
+  const clockText = root.querySelector<HTMLElement>('.clock')!;
+  notice.textContent = say('core.noticeShort');
+  notice.title = say('core.notice');
+
+  const s: GameState = newGame({ seed });
+  const canvas = root.querySelector<HTMLCanvasElement>('canvas.view')!;
+  const view = createView(canvas, s);
+  if (!view) {
+    canvas.hidden = true;
+    const refusal = root.querySelector<HTMLElement>('.refusal')!;
+    refusal.textContent = say('core.noLight');
+    refusal.hidden = false;
+    return;
+  }
+  window.addEventListener('resize', () => view.fit());
+
+  const record: Recorded[] = [];
+  const clock = makeTurnClock(PACE, 'turns');
+  /** Commands given and not yet begun, in order. A step waits behind the others; anything else takes their place. */
+  let waiting: Command[] = [];
+  const heldDirs: string[] = [];
+
+  /** The step a held direction asks for, or null. */
+  const heldStep = (): Command | null => {
+    const code = heldDirs[heldDirs.length - 1];
+    return code ? { c: 'step', dx: DIRS[code]![0], dy: DIRS[code]![1] } : null;
+  };
+
+  /** Apply a command now if the hireling can take it; recorded if taken. */
+  const send = (cmd: Command): boolean => {
+    if (!applyCommand(s, cmd)) return false;
+    if (cmd.c !== 'wait') record.push({ at: s.turn, cmd });
+    view.turned();
+    return true;
+  };
+
+  trackKeys(window, {
+    down(code, e) {
+      if (code === 'Tab') {
+        e.preventDefault();
+        switchMode(clock);
+      } else if (code === 'Space') {
+        e.preventDefault();
+        clock.paused = !clock.paused;
+      } else if (code === 'Period') {
+        waiting = [{ c: 'wait' }];
+      } else if (code === 'Escape') {
+        waiting = [];
+        send({ c: 'stop' });
+      } else if (code === 'KeyX') {
+        waiting = [{ c: 'swap' }];
+      } else if (DIRS[code]) {
+        e.preventDefault();
+        if (!heldDirs.includes(code)) heldDirs.push(code);
+        const [dx, dy] = DIRS[code]!;
+        if (waiting.length < AHEAD) waiting.push({ c: 'step', dx, dy });
+      }
+    },
+    up(code) {
+      const i = heldDirs.indexOf(code);
+      if (i >= 0) heldDirs.splice(i, 1);
+    },
+  });
+  canvas.addEventListener('click', (e) => {
+    const r = canvas.getBoundingClientRect();
+    const to = view.tileAt(e.clientX - r.left, e.clientY - r.top);
+    // A click on rock they can see is no order; one into the dark is theirs to try.
+    if (view.seenAt(to.x, to.y) && !walkable(s.level, to.y * s.level.w + to.x)) return;
+    waiting = [{ c: 'goto', ...to }];
+  });
+
+  const draw = (alpha: number, now: number) => {
+    const key = clock.paused ? 'core.clock.paused' : clock.mode === 'turns' ? 'core.clock.turns' : clock.speed === 2 ? 'core.clock.running2' : 'core.clock.running';
+    clockText.textContent = say(key, { n: s.turn });
+    view.draw(alpha, now);
+  };
+
+  startTurnLoop({
+    clock,
+    busy: () => waiting.length > 0 || heldDirs.length > 0 || hirelingBusy(s),
+    waiting: () => waiting.length,
+    turn() {
+      // A direction still held when the last step is done walks on; asked any sooner, a tap would walk twice.
+      const cmd = waiting[0] ?? heldStep();
+      if (cmd && canAct(s)) {
+        waiting.shift();
+        // Refused (a step into rock), it costs nothing: in turns, the world doesn't move on.
+        if (!send(cmd) && clock.mode === 'turns' && !hirelingBusy(s)) return 'none';
+      }
+      step(s);
+      view.turned();
+      if (s.events.some((e) => e.kind === 'hurt' && e.body === s.hireling.body)) {
+        // What was asked before the blow isn't walked into after it.
+        waiting = [];
+        return 'drop';
+      }
+    },
+    draw(alpha, now) {
+      draw(alpha, now);
+    },
+  });
+
+  // For scripts (the tour, screenshots): commands and turns, as the player gives them.
+  window.halfShare = {
+    state: () => s,
+    send,
+    advance(n: number) {
+      for (let i = 0; i < n; i++) step(s);
+      view.turned();
+      draw(1, 0);
+    },
+    still(on: boolean) {
+      view.hold(on);
+      clock.paused = on;
+      view.turned();
+      draw(1, 0);
+    },
+    seenAt: (x: number, y: number) => view.seenAt(x, y),
+    drawn: () => view.drawn(),
+    check: () => view.check(),
+  };
+}
+
+declare global {
+  interface Window {
+    halfShare?: {
+      state(): GameState;
+      send(cmd: Command): boolean;
+      advance(turns: number): void;
+      still(on: boolean): void;
+      seenAt(x: number, y: number): boolean;
+      drawn(): { x: number; y: number; viewX: number; viewY: number };
+      check(): { checked: number; mismatches: [number, number][] };
+    };
+  }
+}

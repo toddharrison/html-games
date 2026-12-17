@@ -8,7 +8,8 @@ The view (Q19) and how light behaves on screen are the user's calls; the rest is
   - each source in its own colour and strength (SPEC 9.1), flickering as a flame does, the torch smoking, sparks when it's knocked;
   - **shadows** cast by walls, pillars, formations, bodies, and the hireling's own hand, sliding as the flame moves;
   - **glow round corners**, from light thrown back off pale and wet rock: the bend ahead brightens before the party with a light comes round it;
-  - **reflections** in still water and on wet flowstone; mist and smoke that catch a beam;
+  - **reflections** in still water and on wet flowstone; water that bends what is under it and throws threads of light on its bed and the rock by it; crystals that split a flame's light into rays;
+  - **the air:** dust, smoke, mist, and foul clouds that take the light's colour, show a beam, and throw its shadows (the user's ask, 2026-12-17);
   - a held-high flame's wide pool, a held-low flame's tight one, a hooded lantern's slit, a bullseye's beam;
   - the Deep's own glows (fungus, the old works' stones) faint enough that a torch drowns them, and plain once it's out.
 - **Outside every light the screen is black**: not dimmed, not remembered. Far lights show as points and glows. What the hireling mapped is on the map (SPEC 12.3), not on the floor.

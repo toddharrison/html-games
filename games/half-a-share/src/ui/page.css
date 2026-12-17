@@ -1,0 +1,49 @@
+/* The page: the view under a thin top strip. System font stacks only; the true black outside the light is the
+   page's too (SPEC 12.1). */
+
+:root {
+  --strip: 26px;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  color: #e6dcc6;
+  font: 13px Georgia, 'Times New Roman', serif;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+#app > canvas.view {
+  position: absolute;
+  top: var(--strip);
+  left: 0;
+  display: block;
+  image-rendering: pixelated;
+}
+
+#app > .strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--strip);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-bottom: 1px solid #2a2620;
+}
+
+#app > .refusal {
+  max-width: 36em;
+  margin: calc(var(--strip) + 3em) auto 0;
+  line-height: 1.5;
+}

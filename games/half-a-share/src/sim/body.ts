@@ -1,0 +1,286 @@
+// Bodies (SPEC 6.2, 6.3, 10.2): every person and creature is one, by the same rules. Where a body is, its five
+// attributes, its wounds by place, blood, breath, fear, what it is doing, and what it holds. Items are kept in
+// `GameState.items` in id order; each says where it is (a hand, a belt, a pack, the floor).
+
+import { ATTRIBUTES, type Attribute, BODY, COST, FEAR, GRADE, type Grade, type Place, WEAK_HOLDS } from '../content/body.ts';
+import { ITEMS, type ItemName } from '../content/items.ts';
+import type { GameState } from './state.ts';
+
+export interface Wound {
+  place: Place;
+  grade: Grade;
+  /** Bound: it bleeds no more. */
+  bound: boolean;
+  /** Turns since it was taken. */
+  age: number;
+}
+
+/** A body's standing order, played out a step a turn until it ends or something stops it (SPEC 5.2). */
+export type Order = { o: 'goto'; x: number; y: number } | { o: 'follow'; body: number };
+
+export interface Body {
+  id: number;
+  x: number;
+  y: number;
+  /** The tile its last step left, the turn it took it in, and how many turns that step takes (to draw the step). */
+  px: number;
+  py: number;
+  moved: number;
+  stride: number;
+  /** The way it last faced: -1, 0, or 1 each. */
+  fx: number;
+  fy: number;
+  attrs: Record<Attribute, number>;
+  wounds: Wound[];
+  blood: number;
+  breath: number;
+  winded: boolean;
+  /** 0 to 100 (SPEC 6.5): shows on the body, never takes the player's hands away. */
+  fear: number;
+  /** The turn fear was last given a cause. */
+  feared: number;
+  /** Turns the action under way still takes; it can act again at 0. */
+  rest: number;
+  /** Whether the action under way cost breath. */
+  puffed: boolean;
+  order: Order | null;
+  down: boolean;
+  dead: boolean;
+}
+
+/** Where an item is. Hand 0 is the left, 1 the right. */
+export type Where =
+  | { on: 'floor'; x: number; y: number }
+  | { on: 'hand'; body: number; hand: 0 | 1 }
+  | { on: 'belt'; body: number }
+  | { on: 'pack'; body: number };
+
+export interface Item {
+  id: number;
+  kind: ItemName;
+  at: Where;
+  /** A flame burning (SPEC 9.1): only items that are flames. */
+  lit: boolean;
+  /** The party's, handed to the hireling to carry (SPEC 6.3). */
+  party: boolean;
+}
+
+export function makeBody(id: number, x: number, y: number, attrs: Record<Attribute, number>): Body {
+  return {
+    id,
+    x,
+    y,
+    px: x,
+    py: y,
+    moved: -1,
+    stride: 1,
+    fx: 1,
+    fy: 0,
+    attrs: { ...attrs },
+    wounds: [],
+    blood: BODY.blood,
+    breath: maxBreath(attrs),
+    winded: false,
+    fear: 0,
+    feared: -1,
+    rest: 0,
+    puffed: false,
+    order: null,
+    down: false,
+    dead: false,
+  };
+}
+
+export function maxBreath(attrs: Record<Attribute, number>): number {
+  return BODY.breathBase + attrs.endurance * BODY.breathPer;
+}
+
+/** The attributes as plain numbers for a new body: every one at `n`. */
+export function evenAttrs(n: number): Record<Attribute, number> {
+  const out = {} as Record<Attribute, number>;
+  for (const a of ATTRIBUTES) out[a] = n;
+  return out;
+}
+
+// ---- Items ----
+
+/** What body `b` holds in hand `hand`, or null. */
+export function inHand(s: GameState, b: number, hand: 0 | 1): Item | null {
+  for (const it of s.items) if (it.at.on === 'hand' && it.at.body === b && it.at.hand === hand) return it;
+  return null;
+}
+
+export function onBelt(s: GameState, b: number): Item[] {
+  return s.items.filter((it) => it.at.on === 'belt' && it.at.body === b);
+}
+
+export function inPack(s: GameState, b: number): Item[] {
+  return s.items.filter((it) => it.at.on === 'pack' && it.at.body === b);
+}
+
+export function addItem(s: GameState, kind: ItemName, at: Where, party = false, lit = false): Item {
+  const it: Item = { id: s.items.length, kind, at, lit, party };
+  s.items.push(it);
+  return it;
+}
+
+/** Grams carried: hands and belt at their weight, the pack less what packing training saves (SPEC 6.5). */
+export function load(s: GameState, b: number, packing: number): number {
+  let g = 0;
+  let pack = 0;
+  for (const it of s.items) {
+    if (it.at.on === 'floor' || it.at.body !== b) continue;
+    if (it.at.on === 'pack') pack += ITEMS[it.kind].weight;
+    else g += ITEMS[it.kind].weight;
+  }
+  return g + Math.floor((pack * (100 - packing * BODY.packingSaves)) / 100);
+}
+
+export function capacity(body: Body): number {
+  return BODY.loadBase + body.attrs.strength * BODY.loadPer;
+}
+
+/** Heavily loaded: every step costs more and winds (SPEC 6.3). */
+export function heavy(s: GameState, body: Body, packing: number): boolean {
+  return load(s, body.id, packing) * 100 >= capacity(body) * BODY.heavyAt;
+}
+
+/** Set what is in a hand down on the floor where the body is. */
+export function dropFromHand(s: GameState, body: Body, hand: 0 | 1): Item | null {
+  const it = inHand(s, body.id, hand);
+  if (it) it.at = { on: 'floor', x: body.x, y: body.y };
+  return it;
+}
+
+// ---- Wounds ----
+
+/** Wounds (a wound or worse), and how many put this body down. */
+export function woundCount(body: Body): number {
+  return body.wounds.filter((w) => w.grade >= GRADE.wound).length;
+}
+
+export function downAt(body: Body): number {
+  return BODY.downAt + (body.attrs.endurance >= BODY.hardy ? 1 : 0);
+}
+
+/** The worst wound in a place, or 0. */
+export function worst(body: Body, place: Place): number {
+  let g = 0;
+  for (const w of body.wounds) if (w.place === place && w.grade > g) g = w.grade;
+  return g;
+}
+
+/** Can a hand hold anything at all? (Not with a grave wound in its arm.) */
+export function handUsable(body: Body, hand: 0 | 1): boolean {
+  return worst(body, hand === 0 ? 'leftArm' : 'rightArm') < GRADE.grave;
+}
+
+/** Is an arm weak: nothing heavy in it, no strike with it? */
+export function handWeak(body: Body, hand: 0 | 1): boolean {
+  return worst(body, hand === 0 ? 'leftArm' : 'rightArm') >= GRADE.wound;
+}
+
+/** Can it walk on its legs? (No grave wound to either.) */
+export function canWalk(body: Body): boolean {
+  return worst(body, 'leftLeg') < GRADE.grave && worst(body, 'rightLeg') < GRADE.grave;
+}
+
+/** Fear for a body: what a cause gives, scaled by its nerve (nerve 5 takes it as given). */
+export function frighten(s: GameState, body: Body, amount: number): void {
+  const felt = Math.floor((amount * (12 - body.attrs.nerve)) / 7);
+  body.fear = Math.min(100, body.fear + Math.max(0, felt));
+  body.feared = s.turn;
+}
+
+/** 0 calm, 1 uneasy, 2 shaking, 3 terrified: what shows on the body. */
+export function fearShown(body: Body): 0 | 1 | 2 | 3 {
+  if (body.fear >= FEAR.terrified) return 3;
+  if (body.fear >= FEAR.shaking) return 2;
+  return body.fear > 0 ? 1 : 0;
+}
+
+/**
+ * Wound a body (SPEC 10.2): the place decides what it costs. A grave wound to an arm drops what that hand held; to
+ * the head it knocks the body out cold and to the body it downs it, each dropping both hands; enough wounds down it.
+ * A standing order is stopped. Fear follows, by the body's nerve.
+ */
+export function hurt(s: GameState, body: Body, place: Place, grade: Grade): void {
+  if (body.dead) return;
+  body.wounds.push({ place, grade, bound: false, age: 0 });
+  body.order = null;
+  frighten(s, body, FEAR.wound[grade]);
+  if (grade === GRADE.grave && (place === 'leftArm' || place === 'rightArm')) dropFromHand(s, body, place === 'leftArm' ? 0 : 1);
+  if (grade >= GRADE.wound && (place === 'leftArm' || place === 'rightArm')) {
+    const hand = place === 'leftArm' ? 0 : 1;
+    const it = inHand(s, body.id, hand);
+    if (it && ITEMS[it.kind].weight > WEAK_HOLDS) dropFromHand(s, body, hand);
+  }
+  if ((grade === GRADE.grave && (place === 'head' || place === 'body')) || woundCount(body) >= downAt(body)) goDown(s, body);
+  s.events.push({ kind: 'hurt', body: body.id });
+}
+
+function goDown(s: GameState, body: Body): void {
+  body.down = true;
+  body.order = null;
+  dropFromHand(s, body, 0);
+  dropFromHand(s, body, 1);
+}
+
+/** Blood lost this turn by a body's wounds. */
+export function bleeding(body: Body): number {
+  let n = 0;
+  for (const w of body.wounds) {
+    if (w.bound) continue;
+    let b = w.grade === GRADE.graze ? (w.age < BODY.grazeBleeds ? BODY.bleed.graze : 0) : w.grade === GRADE.wound ? BODY.bleed.wound : BODY.bleed.grave;
+    if (w.place === 'body') b *= BODY.bodyBleeds;
+    n += b;
+  }
+  return n;
+}
+
+/** Turns added to an action by the body's state: dazed by a head wound, winded, terrified. */
+export function slowness(body: Body): number {
+  let n = 0;
+  if (worst(body, 'head') >= GRADE.wound) n += COST.slow;
+  if (body.winded) n += COST.slow;
+  if (body.fear >= FEAR.terrified) n += COST.slow;
+  return n;
+}
+
+/** Start an action that takes `turns` (plus the body's slowness); `puff`: it costs breath. */
+export function begin(body: Body, turns: number, puff = false): void {
+  body.rest = turns + slowness(body);
+  body.puffed = puff;
+}
+
+/** How much of its last step a body has taken, `alpha` of the way into the next turn: 0 to 1. */
+export function strideDone(s: GameState, body: Body, alpha: number): number {
+  const t = (s.turn - 1 - body.moved + alpha) / body.stride;
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
+/** A body's turn passing: its action goes on, it bleeds, its breath comes back or goes, its fear passes. */
+export function tickBody(s: GameState, body: Body): void {
+  if (body.dead) return;
+  body.blood -= bleeding(body);
+  for (const w of body.wounds) w.age++;
+  if (body.blood <= 0) {
+    body.blood = 0;
+    body.dead = true;
+    goDown(s, body);
+    s.events.push({ kind: 'died', body: body.id });
+    return;
+  }
+  if (body.rest > 0) body.rest--;
+  const max = maxBreath(body.attrs);
+  if (body.puffed) {
+    // Shaking with fear, breath goes twice as fast.
+    body.breath = Math.max(0, body.breath - (body.fear >= FEAR.shaking ? 2 : 1));
+    if (body.breath === 0) body.winded = true;
+  } else {
+    body.breath = Math.min(max, body.breath + BODY.breathBack);
+  }
+  if (body.rest === 0) body.puffed = false;
+  if (body.winded && body.breath * 2 >= max) body.winded = false;
+  if (body.feared < s.turn) body.fear = Math.max(0, body.fear - FEAR.passes);
+}

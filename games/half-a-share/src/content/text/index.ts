@@ -1,0 +1,21 @@
+// The text table (SPEC 12.4): every line the player reads, with {slots}. No strings shown to the player anywhere
+// else. One file per area, each key starting with its area and a dot; this file merges them. The voice is the
+// Companion's: dry, digressive, fond of the reader, never winking at the player about being a game.
+
+import { CORE_TEXT } from './core.ts';
+
+/** Each area's own lines, by area name. */
+export const AREAS: Readonly<Record<string, Record<string, string>>> = {
+  core: CORE_TEXT,
+};
+
+export const TEXT: Readonly<Record<string, string>> = {
+  ...CORE_TEXT,
+};
+
+/** A line, its {slots} filled. An unknown key is a bug: it throws. */
+export function say(key: string, slots: Readonly<Record<string, string | number>> = {}): string {
+  const line = TEXT[key];
+  if (line === undefined) throw new Error(`no text "${key}"`);
+  return line.replace(/\{(\w+)\}/g, (m, name: string) => (name in slots ? String(slots[name]) : m));
+}

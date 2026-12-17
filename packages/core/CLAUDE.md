@@ -1,6 +1,6 @@
 # @html-games/core
 
-What every game's core needs, shared instead of copied: **seeded named random streams** (with the position hash and shuffle), **integer maths**, **the state hash**, **the save envelope**, the **fixed-tick frame loop**, **edge-triggered keys and pointer gestures**, a **namespaced store**, and **the determinism guard** a game's tests call with its own folders. Made from Deadhead's and Snowline's own versions (which was taken, and why, is in the review: [docs/REVIEW.md](docs/REVIEW.md)). Results May Vary is its first user; the other games don't use it yet.
+What every game's core needs, shared instead of copied: **seeded named random streams** (with the position hash and shuffle), **integer maths**, **the state hash**, **the save envelope**, **the shortest path**, the **fixed-tick frame loop**, a **turn clock** (turns, or running, switched at will), **edge-triggered keys and pointer gestures**, a **namespaced store**, and **the determinism guard** a game's tests call with its own folders. Made from Deadhead's and Snowline's own versions (which was taken, and why, is in the review: [docs/REVIEW.md](docs/REVIEW.md)). Results May Vary is its first user; Half a Share is being built on it (the turn clock was made for it); the other games don't use it yet.
 
 This is a workspace in the html-games monorepo, beside the games. The repo-wide rules are in the root [CLAUDE.md](../../CLAUDE.md). **Paths here are relative to `packages/core/`.**
 
@@ -12,12 +12,12 @@ This is a workspace in the html-games monorepo, beside the games. The repo-wide 
 ## Three entries
 | Import | Holds | Where it may run |
 |---|---|---|
-| `@html-games/core` (`src/index.ts`) | Streams, integer maths, the state hash, the save envelope (`sealEnvelope`, `openEnvelope`) | Anywhere, a game's `sim/` included: pure, no browser or Node API, and it passes the determinism rules itself |
-| `@html-games/core/platform` (`src/platform/`) | The frame loop, keys, pointer, the store | A game's page (`platform/`, `ui/`); never its sim |
+| `@html-games/core` (`src/index.ts`) | Streams, integer maths, the state hash, the save envelope (`sealEnvelope`, `openEnvelope`), the shortest path (`dijkstra`) | Anywhere, a game's `sim/` included: pure, no browser or Node API, and it passes the determinism rules itself |
+| `@html-games/core/platform` (`src/platform/`) | The frame loop, the turn clock, keys, pointer, the store | A game's page (`platform/`, `ui/`); never its sim |
 | `@html-games/core/guard` (`src/guard/`) | The determinism scan, the import rule, the layer rule | Node: a game's tests |
 
 ## What goes here, and what stays in a game
-- **Here:** a job at least two games do the same way, that a game needs, with nothing of any game in it. Only what a game uses, plus what costs nothing to carry with it: no speculative API.
+- **Here:** a job at least two games do the same way, that a game needs, with nothing of any game in it; or, by the root rule "make common libraries where needed, for future games", a new game's machinery built general from the start (the turn clock). Only what a game uses, plus what costs nothing to carry with it: no speculative API.
 - **In the game:** its list of stream names and which system rolls which; its speeds, bindings, and what a key or a click does; its camera; its save format; which of its folders are pure and which layer may import which. Its own maths helpers (Deadhead's `DIRECTIONS`) and its float randomness (Snowline's `chance(r, p)`).
 - **Not here yet:** the save stores (IndexedDB, files): each game keeps its own (REVIEW.md says what each has). The envelope is here; Results May Vary is the first game on it.
 - The package never imports from a game, not even in its tests: what it must match in a game is pinned as literals.

@@ -1,0 +1,10 @@
+# Features
+
+What has been built, filed by system, one file each in [features/](features/). Each entry: a tag line (milestone · commit or `uncommitted` · `playtest:` pending, approved, or n/a · SPEC sections), what it does, the key files and symbols, tuning values, and **Gotcha:** lines. Where the files are: [MAP.md](MAP.md). What the shared packages built for the game is in their own docs: [`@html-games/light`](../../../packages/light/docs/FEATURES.md), [`@html-games/core`](../../../packages/core/docs/FEATURES.md) (9, the turn clock).
+
+| File | Covers |
+|---|---|
+| [01-core.md](features/01-core.md) | The workspace, the packages' use, the state, streams, commands, the turn, run and replay, the guards, the deny list, the text table, the page shell |
+| [02-deep.md](features/02-deep.md) | The placeholder level: its rule, tiles, the light's view of it, and its drawing |
+| [03-hireling.md](features/03-hireling.md) | The hireling: who they are, the body (wounds by place, blood, breath, fear), hands and load, actions and their turns, walking and orders, the light they hold |
+| [04-look.md](features/04-look.md) | The view and its camera, the baked ground, the glows, the air, how bodies are drawn, the shots |

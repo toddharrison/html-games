@@ -63,3 +63,21 @@ Deadhead's `sim/save.ts`, generic over the game's name and what it saves. Made f
 - `openEnvelope<T>(text, game, schema)` → `{ ok: true, version, fields: Partial<T> }` or a `Refusal`: `{ ok: false, why: 'notSave' }` (not JSON, not an object, no `game` string, or this game's with no whole-number `schema` or string `version`), `'otherGame'` with the `game` it names, `'older'` or `'newer'` with the `version` that wrote it. No migration: before 1.0 a game refuses another schema.
 - The game checks its own fields (any may be missing in `fields`) and maps a refusal to its own text; what it leaves out of its state for the seed to rebuild is its own.
 - **Gotcha:** `otherGame` is decided before the rest of the header is checked, so any JSON object with another `game` string is "another game's", not "not a save".
+
+## 9. The turn clock (platform, `src/platform/turns.ts`)
+`uncommitted` · `tests/turns.test.ts`
+
+For a turn-based game that can also run: one sim of whole turns, played two ways and switched at any moment. Made for Half a Share (its SPEC 5.2), its first user.
+- `makeTurnClock(pace, mode = 'turns')` → `TurnClock { mode, pace, speed, paused, autoDrop, carry }` (plain data). `pace` is turns a second at 1×; `speed` multiplies it.
+- **Turns:** the world moves only while the game's `busy()` says the player has something to do. A command waiting runs a turn at once; an order that goes on (a walk) plays out at the pace; idle, the clock draws the last turn to its end at the pace, then holds a full turn ready. A command given while a turn is still being drawn follows on from it at the same speed. Only when more than one waits (`waiting()`) do turns pass faster, up to `HASTE.most`, the speed easing either way (`clock.haste`). **Running:** turns pass at the pace whether the player acts or not (the game makes an empty turn a wait).
+- `turnsDue(clock, elapsedMs, busy)` → `{ turns, carry }`: pure, on `frameSteps`. `switchMode(clock)` keeps the carry. `runFrame(hooks, elapsedMs)` → turns run: `before`, then the turns; in turns mode it stops mid-frame when `busy()` goes false; a turn returning `'drop'` while running, with `autoDrop` on, switches to turns and zeroes the carry; one returning `'none'` (a command refused, no turn passed) leaves the picture on the last turn. `startTurnLoop({ clock, busy, waiting?, before?, turn, draw })` runs it on `requestAnimationFrame` and draws every frame (a flame flickers while the world waits) → stop function.
+- **Gotcha:** `draw`'s alpha is the carry, which runs on to 1 and stays there when idle in turns: the picture rests on the latest turn, not between two.
+- **Gotcha:** read a held key in `turn`, not `before`: queued a frame after a step, it outlives the key and a tap walks twice.
+- **Gotcha:** don't hurry the turn being drawn for a single command: at five times the pace, two taps lurched (the user, 2026-12-17).
+
+## 10. The shortest path (root entry, `src/path.ts`)
+`uncommitted` · `tests/path.test.ts`
+
+Deadhead's and Results May Vary's path code is the same method (Dijkstra, integer costs, ties to the lower index): this is that method without either game's floor rules. Made for Half a Share's walking (its M0 item 7); Deadhead and Results May Vary keep their own until moved (REVIEW "By game").
+- `dijkstra(size, start, goal, neighbours)` → the nodes from `start` (not counted) to the goal, `[]` if already there, `null` if there is no way. Nodes are integer ids `0..size-1`; `neighbours(node, step)` calls `step(next, cost)` for each, costs whole and above 0. `goal` is a node or a test (the nearest node it accepts).
+- **Gotcha:** ties go to the lower id twice over: in the heap, and a node keeps the lower-numbered of two equally cheap ways in. The same question always gets the same path.

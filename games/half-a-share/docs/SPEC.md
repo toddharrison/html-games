@@ -1,6 +1,6 @@
 # Half a Share — Game Specification (index)
 
-Status: **draft 3, 2026-12-17. Nothing is built.** Every question (Q1–Q30) has been answered by the user; what is still marked *provisional* or *(tuning)* in a section is a smaller working call ([spec/15-decisions.md](spec/15-decisions.md), [spec/16-questions.md](spec/16-questions.md)). The build order is in [spec/14-milestones.md](spec/14-milestones.md); the next step is in [TODO.md](TODO.md).
+Status: **draft 3, 2026-12-17. M0 is in progress** ([TODO.md](TODO.md)). Every question (Q1–Q30) has been answered by the user; what is still marked *provisional* or *(tuning)* in a section is a smaller working call ([spec/15-decisions.md](spec/15-decisions.md), [spec/16-questions.md](spec/16-questions.md)). The build order is in [spec/14-milestones.md](spec/14-milestones.md); the next step is in [TODO.md](TODO.md).
 
 The spec is split **one file per section** in [spec/](spec/), so a session reads only what its task needs. Section numbers (`SPEC 9.3`, `Q14`) are what code comments and the other docs cite. Paths are relative to `games/half-a-share/`. The repo-wide rules are in the root [CLAUDE.md](../../../CLAUDE.md).
 

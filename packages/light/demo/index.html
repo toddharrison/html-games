@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Light: demo</title>
+    <style>
+      html, body { margin: 0; background: #000; color: #bba; font: 13px/1.4 ui-monospace, Menlo, monospace; }
+      #wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; }
+      canvas { image-rendering: pixelated; display: block; }
+      #help { max-width: 1152px; }
+      kbd { border: 1px solid #554; padding: 0 3px; border-radius: 2px; }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <canvas id="view" width="1152" height="720"></canvas>
+      <div id="help">
+        <kbd>WASD</kbd>/arrows walk · <kbd>1</kbd> torch <kbd>2</kbd> lantern <kbd>3</kbd> hooded <kbd>4</kbd> bullseye (aims at the mouse) <kbd>5</kbd> no light ·
+        <kbd>C</kbd> leave a candle · <kbd>F</kbd> the chamber's air · <kbd>K</kbd> check agreement
+        <span id="status"></span>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

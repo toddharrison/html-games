@@ -1,0 +1,45 @@
+// The turn (SPEC 5.1) and playing a run from its record (SPEC 13.4). Commands are applied only between turns, never
+// inside one.
+
+import { hashValue } from '@html-games/core';
+import { tickBody } from './body.ts';
+import { applyCommand } from './commands.ts';
+import { newGame } from './newGame.ts';
+import type { GameState, Recorded, Setup } from './state.ts';
+import { playOrder } from './walk.ts';
+
+/**
+ * One turn: last turn's events cleared, every body (in id order) that is free plays its standing order on a step,
+ * then every body's turn passes (its action goes on, it bleeds, its breath and fear move), then the count.
+ */
+export function step(s: GameState): void {
+  s.events = [];
+  for (const b of s.bodies) playOrder(s, b, b.id === s.hireling.body ? s.hireling.skills.packing : 0);
+  for (const b of s.bodies) tickBody(s, b);
+  s.turn++;
+}
+
+/**
+ * Apply each recorded command at its turn and step until `turns`. The record must be in turn order. A command recorded
+ * at turn t is applied when `s.turn === t`, before step t + 1; one recorded at `turns` is applied too.
+ */
+export function run(s: GameState, record: readonly Recorded[], turns: number): GameState {
+  let next = 0;
+  while (next < record.length && record[next]!.at < s.turn) next++;
+  while (s.turn < turns) {
+    while (next < record.length && record[next]!.at === s.turn) applyCommand(s, record[next++]!.cmd);
+    step(s);
+  }
+  while (next < record.length && record[next]!.at === s.turn) applyCommand(s, record[next++]!.cmd);
+  return s;
+}
+
+/** A whole run from its setup. */
+export function replay(setup: Setup, record: readonly Recorded[], turns: number): GameState {
+  return run(newGame(setup), record, turns);
+}
+
+/** The state's hash (golden replays, and checks that two runs went the same way). */
+export function hashState(s: GameState): string {
+  return hashValue(s);
+}

@@ -8,6 +8,7 @@ Browser games you can play in a web page. **Play them at https://toddharrison.gi
 | Snowline | [Play](https://toddharrison.github.io/html-games/snowline/) | A top-down survival game about a teenager alone in a mountain valley whose rules change with every seed. [More](games/snowline/README.md) |
 | Don't Be a Deadhead | [Play](https://toddharrison.github.io/html-games/deadhead/) | In development: a roguelike about the captain of a worn, mortgaged freighter. Walk the deck, keep her flying, and make the payment. [More](games/deadhead/README.md) |
 | Results May Vary | [Play](https://toddharrison.github.io/html-games/results-may-vary/) | In development: a roguelike about a scientist the academy threw out. Build a device you can't explain, try it on a subject, and write down what happened. [More](games/results-may-vary/README.md) |
+| Half a Share | [Play](https://toddharrison.github.io/html-games/half-a-share/) | In development: a roguelike about the hireling a party of adventurers takes into the Deep for half a share. Carry their things, hold the light their magic is drawn from, and come back up to be paid. [More](games/half-a-share/README.md) |
 
 ## Development
 Requires Node 22 or newer.

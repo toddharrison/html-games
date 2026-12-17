@@ -1,0 +1,38 @@
+# The Hireling — Game Specification (index)
+
+Status: **draft 2, 2026-12-17. Nothing is built.** The idea and the user's calls are marked as theirs; the user said to go ahead with every provisional call, so they are working calls, still open to change ([spec/15-decisions.md](spec/15-decisions.md), [spec/16-questions.md](spec/16-questions.md)). The build order is in [spec/14-milestones.md](spec/14-milestones.md); the next step is in [TODO.md](TODO.md).
+
+The spec is split **one file per section** in [spec/](spec/), so a session reads only what its task needs. Section numbers (`SPEC 9.3`, `Q14`) are what code comments and the other docs cite. Paths are relative to `games/hireling/`. The repo-wide rules are in the root [CLAUDE.md](../../../CLAUDE.md).
+
+## Where to look
+
+| § | File | What it covers | Read it when |
+|---|---|---|---|
+| 1 | [spec/01-summary.md](spec/01-summary.md) | The pitch, the facts table, inspirations | Once |
+| 2 | [spec/02-pillars.md](spec/02-pillars.md) | The seven pillars and what each rules out | Settling a design argument |
+| 3 | [spec/03-originality.md](spec/03-originality.md) | The nearest works and what stays theirs; words | Writing any text, names, or content |
+| 4 | [spec/04-structure.md](spec/04-structure.md) | World, hireling, expedition; an expedition step by step; endings; careers; the long aim; length | Run structure, saves, endings |
+| 5 | [spec/05-time.md](spec/05-time.md) | The turn, **turns and running and the switch (5.2)** | Anything timed, input, the clock |
+| 6 | [spec/06-hireling.md](spec/06-hireling.md) | Who they are, the body, **hands and load (6.3)**, actions, **stats and growth (6.5)**, standing, guides | Driving the hireling |
+| 7 | [spec/07-party.md](spec/07-party.md) | Callings, minds, how a party decides, **orders (7.4)**, goals, loot, the fence, and payday, other parties, from the town and the road | Adventurers |
+| 8 | [spec/08-deep.md](spec/08-deep.md) | **The history laid down (8.1)**, levels, what lasts and the shift, **bad air (8.4)**, creatures, traps, loot, **what it looks like (8.7)** | Generating or changing the Deep, drawing it |
+| 9 | [spec/09-light-magic.md](spec/09-light-magic.md) | **Light (9.1)**, **flame to manage (9.2)**, **the draw (9.3)**, hedge knacks, why, magic things | Light, magic |
+| 10 | [spec/10-fights.md](spec/10-fights.md) | Whose fight it is, **the one rule (10.2)**, what a hireling can do, death | Any fight |
+| 11 | [spec/11-word.md](spec/11-word.md) | **The Companion (11.1)**, margins and the house copy, the table, marks and soot, the dead, editions, the cant | New game plus, anything passed between hirelings |
+| 12 | [spec/12-presentation.md](spec/12-presentation.md) | **The look and the light (12.1)**, the screen, the things in the world, the voice, sound, controls | Drawing, UI, text, sound |
+| 13 | [spec/13-technical.md](spec/13-technical.md) | Stack, layers, determinism, turns and the bot, saves, checks, **light in the sim and on screen (13.7)**, **shared packages (13.8)** | Any code change |
+| 14 | [spec/14-milestones.md](spec/14-milestones.md) | M0–M6 and what "done" means; how work is tracked | Planning |
+| 15 | [spec/15-decisions.md](spec/15-decisions.md) | Every decision, dated, newest first, the user's or provisional | Checking why something is so |
+| 16 | [spec/16-questions.md](spec/16-questions.md) | Every provisional call with the option taken for now | Raising or answering a question (the next is Q31) |
+
+## Numbers
+Every number marked *(tuning)* is a starting value: build it as written, measure it with the bot (SPEC 13.4), report what it found, and change it only when the user asks.
+
+## Keeping it tidy
+- A design decision made in conversation goes into the section file it changes **and** a dated row in [15-decisions.md](spec/15-decisions.md). A new question goes in [16-questions.md](spec/16-questions.md) with the next number.
+- **Keep docs small.** A section file past about 120 lines is split into `NN-name-part.md` files listed above.
+- Bump the draft number and the status line when a round of decisions lands.
+
+## Draft history
+- **Draft 1 (2026-12-17):** the whole design, from the user's pick of the idea and seven calls.
+- **Draft 2 (2026-12-17):** stats; the user's notes (light as the key idea, the draw by distance and strength, the fence, the cant, guides, strangers, a beautiful Deep); WebGL for the light; shared packages; go-ahead on the provisional calls; M0's checklist.

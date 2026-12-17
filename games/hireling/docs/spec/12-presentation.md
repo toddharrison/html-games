@@ -1,0 +1,48 @@
+# 12. Presentation
+
+All *provisional* (Q19).
+
+## 12.1 The look
+- Top-down tiles, small pixel figures drawn in code, as Snowline is.
+- **Light is the key idea, and how it behaves on screen matters** (the user's call). It is the main drawing, and gets the care of one:
+  - each source in its own colour and strength (SPEC 9.1), flickering as a flame does, the torch smoking, sparks when it's knocked;
+  - **shadows** cast by walls, pillars, formations, bodies, and the hireling's own hand, sliding as the flame moves;
+  - **glow round corners**, from light thrown back off pale and wet rock: the bend ahead brightens before the party with a light comes round it;
+  - **reflections** in still water and on wet flowstone; mist and smoke that catch a beam;
+  - a held-high flame's wide pool, a held-low flame's tight one, a hooded lantern's slit, a bullseye's beam;
+  - the Deep's own glows (fungus, the old works' stones) faint enough that a torch drowns them, and plain once it's out.
+- **Outside every light the screen is black**: not dimmed, not remembered. Far lights show as points and glows. What the hireling mapped is on the map (SPEC 12.3), not on the floor.
+- **What looks lit is lit:** the drawing is finer than the sim's light (SPEC 13.7) but never shows something the sim says can't be seen, nor hides something it says can.
+- **The Deep is detailed and sometimes beautiful** (the user's call): its formations, water, mine works, and old works drawn with care, each level its own palette (SPEC 8.7). The light is what reveals them, so a flame raised in a new chamber is the moment the art is made for.
+- Bodies readable at a glance: who is wounded, who is carrying what, who is holding a flame.
+
+## 12.2 The screen
+- The Deep fills the window, following the hireling.
+- **The hands strip** along the bottom: left hand, right hand, belt, the flame's life as the stub of a torch or the oil in the glass, load, breath, wounds drawn on a small figure.
+- **The party strip:** each adventurer's face, mood, and wounds as you'd read them, not as numbers.
+- **Orders** appear over the speaker, with the key to answer (SPEC 7.4).
+- **The clock:** turns or running, the switch, 1× and 2× (SPEC 5.2).
+
+## 12.3 Things in the world
+| Thing | Is |
+|---|---|
+| The board | Notice slips pinned up, each in its own hand and its own terms |
+| The chit | The hiring paper: the share, the supplies, the kin payment, the clauses; signed with a click |
+| The chandler's counter | Goods laid out with prices chalked by them |
+| The Companion | A book opened on the screen, printed text and margins in different hands |
+| The flyleaf | *Particulars of the Bearer*: the hireling's attributes and training as rows of boxes pencilled in (SPEC 6.5) |
+| The house copy | The same, bigger and scruffier, chained to a table |
+| The map | The hireling's own drawing on a sheet, made as they see: wobbly, with their notes |
+| The payday table | The take counted out in piles of coin, pushed across one share at a time |
+| The marks | Chalk on the walls, in the world |
+
+## 12.4 Voice
+- **The Companion's voice is the game's voice**: an authoritative guide, digressive, dry, fond of the reader, unreliable on facts, never winking at the player about being a game.
+- Adventurers talk the way adventurers like to think they talk. Hirelings talk plainly.
+- Grim things happen; no gore.
+
+## 12.5 Sound
+Footsteps by floor, dripping, the river, the flame (it crackles; it gutters audibly before it goes), what moves beyond the light, and the party's voices as short barks. On `@html-games/sound`, with its `dice()`.
+
+## 12.6 Controls *(provisional)*
+Arrows or WASD to step (or a click to walk); F follow; Space wait a turn or pause; Tab turns or running; H hood; R raise or lower; L light a flame from the one in hand; C chalk; B the Companion; M the map; E act on what's in front; the keys of an order's answer when one is shown. Every key has a button.

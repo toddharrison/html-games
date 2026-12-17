@@ -65,7 +65,7 @@ Deadhead's `sim/save.ts`, generic over the game's name and what it saves. Made f
 - **Gotcha:** `otherGame` is decided before the rest of the header is checked, so any JSON object with another `game` string is "another game's", not "not a save".
 
 ## 9. The turn clock (platform, `src/platform/turns.ts`)
-`uncommitted` · `tests/turns.test.ts`
+f15d619 · `tests/turns.test.ts`
 
 For a turn-based game that can also run: one sim of whole turns, played two ways and switched at any moment. Made for Half a Share (its SPEC 5.2), its first user.
 - `makeTurnClock(pace, mode = 'turns')` → `TurnClock { mode, pace, speed, paused, autoDrop, carry }` (plain data). `pace` is turns a second at 1×; `speed` multiplies it.
@@ -76,7 +76,7 @@ For a turn-based game that can also run: one sim of whole turns, played two ways
 - **Gotcha:** don't hurry the turn being drawn for a single command: at five times the pace, two taps lurched (the user, 2026-12-17).
 
 ## 10. The shortest path (root entry, `src/path.ts`)
-`uncommitted` · `tests/path.test.ts`
+f15d619 · `tests/path.test.ts`
 
 Deadhead's and Results May Vary's path code is the same method (Dijkstra, integer costs, ties to the lower index): this is that method without either game's floor rules. Made for Half a Share's walking (its M0 item 7); Deadhead and Results May Vary keep their own until moved (REVIEW "By game").
 - `dijkstra(size, start, goal, neighbours)` → the nodes from `start` (not counted) to the goal, `[]` if already there, `null` if there is no way. Nodes are integer ids `0..size-1`; `neighbours(node, step)` calls `step(next, cost)` for each, costs whole and above 0. `goal` is a node or a test (the nearest node it accepts).

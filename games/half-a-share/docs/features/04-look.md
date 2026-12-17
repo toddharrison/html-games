@@ -1,7 +1,7 @@
 # The look
 
 ## The view, the ground, the glows, the air
-2026-12-17, ahead of M0 item 12 · uncommitted · playtest: pending · SPEC 8.7, 12.1, 12.2, 13.7
+2026-12-17, ahead of M0 item 12 · f15d619 · playtest: pending · SPEC 8.7, 12.1, 12.2, 13.7
 
 The Deep fills the window and follows the hireling, as pixel art (16 pixels a tile, drawn 2 to 6 times over) under light drawn fine, by [`@html-games/light/webgl`](../../../../packages/light/docs/FEATURES.md) (its FEATURES 2 and 3 say what the light does).
 - **The view** (`src/render/view.ts` `createView`): the camera eases after the hireling, moving with their own whole art pixels so they stay still on the screen, and settling by the canvas's finer ones; each frame it draws the scene, the glows, and the air over what is in view and renders them with the field, the lights, and **what the hireling has in sight** (`sim/light.ts` `sightOf`), so nothing shows through rock. `MOST` (30 × 17 tiles at most), `FOLLOW`, `EASE`, `PIXELS` (past it, a big window is lit at half or a third the size). Flames burn steady for someone who asks for reduced motion.

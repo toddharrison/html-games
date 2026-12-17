@@ -1,7 +1,7 @@
 # The hireling
 
 ## Who they are, and the body
-M0 item 7 · uncommitted · playtest: pending · SPEC 6.1, 6.2, 6.5, 10.2
+M0 item 7 · f15d619 · playtest: pending · SPEC 6.1, 6.2, 6.5, 10.2
 
 - **Made from the seed** (no town yet): `src/sim/hireling.ts` `rollHireling` on the `hireling` stream: each attribute 3 + 0–2 (`TOWNSFOLK`), a background (`src/content/hireling.ts` `BACKGROUNDS`) tilting one attribute +2 and starting one trade skill at practised. `placeHireling` puts body 0 a step in from the mouth with the kit (`content/items.ts` `KIT`): a lit torch in the left hand, knife, chalk, flint, candle on the belt, two torches, rope, bread, water, and the party's sack (`party: true`) in the pack. `GameState.hireling { body, background, skills }`.
 - **Bodies** (`src/sim/body.ts`, every body by the same rules): `Body { id, x, y, px, py, fx, fy, attrs, wounds, blood, breath, winded, fear, feared, rest, puffed, order, down, dead }` in `GameState.bodies`. Numbers in `src/content/body.ts` (`ATTRIBUTES`, `SKILLS`, `TRAINING`, `PLACES`, `GRADE`, `BODY`, `FEAR`, `COST`, `WEAK_HOLDS`).
@@ -11,14 +11,14 @@ M0 item 7 · uncommitted · playtest: pending · SPEC 6.1, 6.2, 6.5, 10.2
 - **Gotcha:** no cause of fear but a wound exists yet (the light failing, a thing from the dark, someone falling: items 8, 9, 11). Training's practice marks, knacks, and burdens are M1's. Binding is item 11's.
 
 ## Hands, belt, pack, load
-M0 item 7 · uncommitted · playtest: pending · SPEC 6.3
+M0 item 7 · f15d619 · playtest: pending · SPEC 6.3
 
 - Items (`GameState.items`, id order, never removed): `{ id, kind, at, lit, party }`, `at` a hand (0 left, 1 right), the belt, the pack, or the floor. `content/items.ts` `ITEMS` (weight in grams, belt or not, the flame it is), `BELT_HOLDS` 4.
 - Load: hands and belt at weight, the pack less 10% a step of packing; capacity 3 kg + 3 kg a point of strength; **heavy at 75%**: a step takes 2 turns and costs breath. With the kit (about 9.6 kg) a hireling of strength 3 or less is heavy.
 - Commands (`src/sim/commands.ts`): `swap`, `drop`, `take` (from the floor here or a step away, into a free hand: the right first), `stow` (belt if it goes there and there's room, else the pack; never a lit flame), `draw` (belt 1 turn; pack 3 less packing, at least 1).
 
 ## Actions, walking, orders
-M0 item 7 · uncommitted · playtest: pending · SPEC 5.1, 5.2, 6.4
+M0 item 7 · f15d619 · playtest: pending · SPEC 5.1, 5.2, 6.4
 
 - An action begins when given and takes its turns (`begin`: its cost plus `slowness`); the body acts again at `rest` 0, and every other command but `stop` is refused till then (`canAct`). `hirelingBusy` (an action under way, or an order) tells the turn clock turns are wanted.
 - Walking (`src/sim/walk.ts`): a step to any of the eight neighbours, never round a corner of rock (`canStep`); `wayTo` by core's `dijkstra` (straight 2, diagonal 3). Orders played a step a turn in each turn (`playOrder`): `goto` (a click) ends with the step that arrives, or with a `stopped` event when there is no way; `follow` keeps within a step of its body.

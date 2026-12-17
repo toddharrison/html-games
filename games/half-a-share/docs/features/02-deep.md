@@ -1,7 +1,7 @@
 # The Deep
 
 ## The placeholder level
-M0 item 6 · uncommitted · playtest: pending · SPEC 8.1, 8.2, 8.7
+M0 item 6 · f15d619 · playtest: pending · SPEC 8.1, 8.2, 8.7
 
 One level, 64 × 40 tiles, made from the seed by a small rule in the order SPEC 8.1 lays the Deep down, standing in for the world's making (M2). `makeLevel(rng.deep)` in `src/sim/deep/level.ts`, kept in `GameState.level` (plain arrays: `kind`, `detail`, `glow`; points `mouth`, `breakthrough`, `crystal`, `crystalFront`, `chamber`).
 1. **The rock and the joints:** limestone with two joints through a crossing, one about east-west (A), one about north-south (B).

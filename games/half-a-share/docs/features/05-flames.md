@@ -1,7 +1,7 @@
 # Flames
 
 ## Flames in the sim
-M0 item 8 (the sim's half) · uncommitted · playtest: pending · SPEC 9.1, 9.2, 5.1, 6.3, 6.5, 8.7
+M0 item 8 (the sim's half) · 4bb85c8 · playtest: pending · SPEC 9.1, 9.2, 5.1, 6.3, 6.5, 8.7
 
 Every torch, lantern, and candle is an item with a life that burns down each turn wherever it is (hand, hook, floor, seen or not), managed by commands, and each lit one is its own source in the sim's field every turn. Rules work for any body; the commands are the hireling's. Numbers: `src/content/flames.ts` (all tuning but the spec's lives, lighting 2, striking 3–8, putting out 1).
 
@@ -36,7 +36,7 @@ What the page reads; nothing here needs a rule changed to be drawn or bound to a
 - **For item 10:** each flame is its own source; its life is `Item.life` and its power comes from `flameGives`, so a shrink drawn by a caster goes there as one more shade.
 
 ## Flames on the page
-M0 item 8 (the drawing, the keys, the readout) · uncommitted · playtest: pending · SPEC 9.1, 9.2, 12.1, 12.2, 12.6, 6.5, 8.7
+M0 item 8 (the drawing, the keys, the readout) · 4bb85c8 · playtest: pending · SPEC 9.1, 9.2, 12.1, 12.2, 12.6, 6.5, 8.7
 
 Every flame the sim has is drawn as it has it, at the sim's power, reach, and beam (each shot's agreement check is zero), and the page plays them by key, says what happens to them, and shows the hands at its foot. Drawn-only numbers: `content/light.ts` `FLAME_LOOK`, `RINGS` (all tuning).
 - **The light each flame gives the layer** (`src/render/view.ts`): one `LayerLight` for each of `flames(s)` with its power, radius, and beam; held, at `FLAMES[kind].held` × `FLAME_LOOK.raised` (low 0.5, carried 1: the torch as it always was, high 1.5); on the hook at `FLAME_LOOK.hook.z`; set down at its kind's `set`. A slit is `sharp` (the light package's hard-edged beam). A shut lantern (power 0) gives the layer nothing.

@@ -13,7 +13,7 @@ This game is in the html-games monorepo. The repo-wide rules are in the root [CL
 4. Then the code.
 
 ## Status
-Spec draft 3, 2026-12-17; every question (Q1–Q30) is answered by the user, and what is still *provisional* or *(tuning)* in a section is a smaller working call. **M0 is in progress** (docs/TODO.md): the shared light and turn clock, the workspace with its sim core, the placeholder level, the hireling walking it by the light they hold, and the look (the view, the baked ground, the air) are built.
+Spec draft 3, 2026-12-17; every question (Q1–Q30) is answered by the user, and what is still *provisional* or *(tuning)* in a section is a smaller working call. **M0 is in progress** (docs/TODO.md): the shared light and turn clock, the workspace with its sim core, the placeholder level, the hireling walking it by the light they hold, the look (the view, the baked ground, the air), and flames (torch, lantern, candle with lives, held, hooded, set down, lit and struck, the draught, the crystal, the dark; drawn, keyed, and read out at the page's foot) are built.
 
 ## Source of truth
 - **The spec** is the design. A decision made in conversation goes into the section file it changes and a dated row in `docs/spec/15-decisions.md`; open questions are in `docs/spec/16-questions.md` (the next is Q31).
@@ -35,7 +35,7 @@ Spec draft 3, 2026-12-17; every question (Q1–Q30) is answered by the user, and
 - **Headless browsers only through `openBrowser`** (`@html-games/sound/tools`), and `pgrep -fl chrome-headless-shell` shows none of yours afterwards.
 
 ## Commands
-From the repo root: `npm run dev|test|typecheck|build|shots -w half-a-share` (`shots`: pictures of five places on three seeds, with the agreement check, into `renders/shots/`). `/?seed=<seed>` starts a run on that seed. Keys (the shell): Tab switches turns and running, Space holds; arrows or WASD step (Q E Z C diagonals), `.` waits, Escape stops an order, X changes hands, a click walks there.
+From the repo root: `npm run dev|test|typecheck|build|shots -w half-a-share` (`shots`: pictures of five places on three seeds and of the flames on one, with the agreement check, into `renders/shots/`). `/?seed=<seed>` starts a run on that seed. Keys (the shell): Tab switches turns and running, Space holds; arrows or WASD step (Q E Z C diagonals), `.` waits, Escape stops an order, X changes hands, a click walks there; flames (SPEC 12.6): L light, R raise, V lower, H hood, T wick, G set down or take up, O put out, P fill the lantern, K hang it on the hook or take it off.
 
 ## Workflow
 Follow the root [CLAUDE.md](../../CLAUDE.md): leave changes uncommitted and commit only when asked.

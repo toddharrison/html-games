@@ -28,6 +28,7 @@ const FACE: Rgb = [146, 134, 116];
 const DUG_FACE: Rgb = [120, 102, 82];
 const DEEP_ROCK: Rgb = [24, 22, 22];
 const BED: Rgb = [150, 146, 122];
+const SHOAL: Rgb = [174, 184, 156];
 const WOOD: Rgb = [122, 86, 52];
 const IRON: Rgb = [128, 98, 80];
 
@@ -89,6 +90,8 @@ export function bakeGround(l: Level): Ground {
   const pools = is(KIND.water);
   const wet = pools.some((v) => v === 1) ? rockField(w, h, pools, 8, (x, y) => (fbm(x * 0.9 + 60, y * 0.9) - 0.5) * 2.6) : null;
   const rim = is(KIND.rimstone);
+  // The shallows: the rimstone tiles' own outline, every one of their centres inside it and every other tile's out.
+  const shoal = rim.some((v) => v === 1) ? rockField(w, h, rim, 8, (x, y) => (fbm(x * 0.9 + 140, y * 0.9) - 0.5) * 0.6) : null;
   const rubble = is(KIND.rubble);
   const flow = is(KIND.flowstone);
   const column = is(KIND.column);
@@ -169,19 +172,33 @@ export function bakeGround(l: Level): Ground {
           up += dome * sz;
           tall = Math.max(tall, dome * sz * (1.1 + 0.8 * id));
         }
-        // Where the pool spills: terraces, each lip pale and the film behind it still.
+        // Where the pool spills: terraces, each lip pale; on the rimstone itself a thin sheet of still water stands
+        // behind each lip, its bed seen through it. Off the rimstone the terraces are dry.
         const step = share(rim, x, y);
-        if (step > 0.12 && edge > 0) {
+        const sheet = shoal ? distanceAt(shoal, x, y) : 99;
+        if ((step > 0.12 || sheet < 0) && edge > 0) {
           const q = edge * 2.5 + 0.9 * fbm(x * 1.5 + 70, y * 1.5);
           const f = q - Math.floor(q);
           const ridge = Math.exp(-(((f - 0.5) / 0.13) ** 2));
           const k = ramp(0.12, 0.5, step);
-          to([214, 200, 170], k * (0.3 + 0.7 * ridge));
           up += 0.13 * ridge * k;
-          if (ridge < 0.12 && k > 0.6) {
-            gl = 0.95;
-            tall = 0.05;
+          if (sheet < -0.05 && ridge < 0.5) {
+            // Its bed, pale calcite seen through water shallower than the pool's own margin, greened a little by it;
+            // the light layer lays the water on it by its depth.
+            r = SHOAL[0];
+            g = SHOAL[1];
+            b = SHOAL[2];
+            dim(0.9 + 0.14 * noise(x * 3, y * 3) + grain * 0.06);
+            to([214, 200, 170], 0.5 * ridge);
+            gl = 1;
+            tall = 0.025 + 0.03 * ramp(0.05, 0.3, -sheet) * (0.5 + noise(x * 1.3 + 20, y * 1.3));
+            up = 0;
+          } else if (sheet < 0 && ridge < 0.5) {
+            // Its edge: a pale wet line where the sheet meets the floor.
+            to(CALCITE, 0.55);
+            gl = 0.8;
           } else {
+            to([214, 200, 170], k * (0.3 + 0.7 * ridge));
             gl = Math.max(gl, 0.55 * k);
             tall = Math.max(tall, 0.1 * ridge * k);
           }

@@ -1,0 +1,56 @@
+// The flames' lines: a flame lit, guttering, going out and why, the light order's end, and why a command was refused.
+// Keys start `flames.`. The Companion's voice where it is a sentence: plain and dry. The general refusals (a step
+// into rock, busy hands) live here until the hands strip gives them an area of their own.
+
+export const FLAMES_TEXT: Record<string, string> = {
+  'flames.lit.torch': 'The torch is lit.',
+  'flames.lit.lantern': 'The lantern is lit.',
+  'flames.lit.candle': 'The candle is lit.',
+
+  'flames.gutter.torch': 'The torch is guttering.',
+  'flames.gutter.lantern': 'The lantern is guttering. The oil is nearly gone.',
+  'flames.gutter.candle': 'The candle is guttering.',
+
+  'flames.out.spent.torch': 'The torch has burnt out.',
+  'flames.out.spent.lantern': 'The lantern has burnt its oil and gone out.',
+  'flames.out.spent.candle': 'The candle has burnt down and gone out.',
+  'flames.out.blown.candle': 'The draught has put the candle out.',
+  'flames.out.drowned.torch': 'The torch went into the water, and out.',
+  'flames.out.drowned.candle': 'The candle went into the water, and out.',
+  'flames.out.hand.torch': 'The torch is out.',
+  'flames.out.hand.lantern': 'The lantern is out.',
+  'flames.out.hand.candle': 'The candle is out.',
+
+  'flames.stop.lit': 'There is light.',
+
+  'flames.refuse.busy': 'The hands are busy with something already.',
+  'flames.refuse.down': 'Not while down.',
+  'flames.refuse.noOrder': 'Nothing under way to stop.',
+  'flames.refuse.blocked': 'There is no way through there.',
+  'flames.refuse.nowhere': 'There is nowhere there to go.',
+  'flames.refuse.nobody': 'There is no one there to follow.',
+  'flames.refuse.emptyHands': 'Both hands are empty.',
+  'flames.refuse.emptyHand': 'That hand holds nothing.',
+  'flames.refuse.outOfReach': 'Out of reach.',
+  'flames.refuse.noFreeHand': 'No free hand.',
+  'flames.refuse.stowLit': 'A burning flame goes in no pack. Put it out first.',
+  'flames.refuse.notCarried': 'That is not being carried.',
+  'flames.refuse.noFlameThere': 'That is not a flame.',
+  'flames.refuse.notHeld': 'It has to be in hand for that.',
+  'flames.refuse.highest': 'It is held as high as it goes.',
+  'flames.refuse.lowest': 'It is held as low as it goes.',
+  'flames.refuse.notLantern': 'Only a lantern does that.',
+  'flames.refuse.already': 'It is set that way already.',
+  'flames.refuse.alreadyLit': 'It is burning already.',
+  'flames.refuse.spent': 'It is spent. There is nothing left of it to light.',
+  'flames.refuse.empty': 'The lantern has no oil in it.',
+  'flames.refuse.noFlame': 'No flame within reach to light it from.',
+  'flames.refuse.noFlint': 'No flint to strike.',
+  'flames.refuse.notLit': 'It is not burning.',
+  'flames.refuse.putOutFirst': 'A lantern is filled only when it is out.',
+  'flames.refuse.full': 'The lantern is full.',
+  'flames.refuse.noOil': 'No oil to fill it with.',
+  'flames.refuse.hookFull': 'The hook has a lantern on it already.',
+  'flames.refuse.hookEmpty': 'Nothing hangs on the hook.',
+  'flames.refuse.nothingToLight': 'Nothing left to light.',
+};

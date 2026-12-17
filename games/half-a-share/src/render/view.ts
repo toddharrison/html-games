@@ -3,15 +3,16 @@
 // light layer with the lights, the field, and what the hireling has in sight. It reads the state and changes nothing.
 
 import type { LightField, LightGrid } from '@html-games/light';
-import { type Agreement, checkAgreement, createLightLayer, flickerOf, type LayerFrame, type LayerLight } from '@html-games/light/webgl';
-import { CRYSTAL_RAYS, EXPOSURE, FLAMES, GLOWS, MOTES, SEE } from '../content/light.ts';
-import { KIND } from '../content/deep.ts';
+import { type Agreement, checkAgreement, createLightLayer, flickerOf, type LayerFrame, type LayerLight, type Wake } from '@html-games/light/webgl';
+import { CRYSTAL } from '../content/flames.ts';
+import { CRYSTAL_RAYS, EXPOSURE, FLAME_LOOK, FLAMES, GLOWS, MOTES, RINGS, SEE } from '../content/light.ts';
+import { KIND, KINDS } from '../content/deep.ts';
 import { lightGrid } from '../sim/deep/light.ts';
-import { fieldOf, flames, seen, sightOf } from '../sim/light.ts';
+import { crystalLight, fieldOf, flames, seen, sightOf } from '../sim/light.ts';
 import type { GameState } from '../sim/state.ts';
 import { AIR_PER, drawAir, kick, makeAir, settle, smoke } from './air.ts';
 import { drawBodies, drawnAt, flamesAt } from './bodies.ts';
-import { drawCrystal, drawDay, drawFlame, drawWorms } from './glow.ts';
+import { dipOf, drawCrystal, drawDay, drawFlame, drawWorms } from './glow.ts';
 import { ART, bakeGround } from './ground.ts';
 
 /** Tiles the window shows at most, across and down: past these, each is drawn bigger. */
@@ -66,8 +67,10 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
   let held = false;
   let frame: LayerFrame | null = null;
   let stepped = me().moved;
-  /** The light at the crystal, 0 to 1, as it drinks it: it brightens as a flame comes near. */
+  /** The light the crystal holds (the sim's), 0 to 1, eased from turn to turn. */
   let drunk = 0;
+  /** Each body's last step, and when the page saw it: the rings it makes stepping into water. */
+  const strides: { moved: number; at: number }[] = [];
 
   // What doesn't move: the day, the crystal's rest, the glow-worms (soft: many, and faint).
   const fixed: LayerLight[] = [
@@ -75,6 +78,11 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
     { x: l.mouth.x + 0.1, y: l.mouth.y + 0.98, z: 1.2, size: 0.5, halo: 0, ...GLOWS.day },
     { x: l.crystalFront.x + 0.5, y: l.crystalFront.y + 0.5, ...GLOWS.crystal, soft: true },
   ];
+  /** Shallow water a body can stand in. */
+  const shallow = (x: number, y: number) => {
+    const k = KINDS[l.kind[y * l.w + x]!]!;
+    return k.walk && k.water > 0;
+  };
   l.glow.forEach((n, i) => {
     if (n > 0) fixed.push({ x: (i % l.w) + 0.5, y: Math.floor(i / l.w) + 0.5, power: GLOWS.worm.power * n, radius: GLOWS.worm.radius, color: GLOWS.worm.color, soft: true });
   });
@@ -141,7 +149,7 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       scene.drawImage(ground.picture, -v.x0, -v.y0);
       drawBodies(scene, s, v, alpha, t);
 
-      const fires = flamesAt(s, alpha);
+      const fires = flamesAt(s, alpha, t, calm || held);
       if (held) settle(air, fires, t);
       else smoke(air, fires, t);
       if (me().moved !== stepped) {
@@ -151,26 +159,40 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       }
       drawAir(haze, air, corner.x, corner.y, t);
 
-      const near = l.crystalFront.y * l.w + l.crystalFront.x;
-      const given = Math.min(1, field.direct[near]! / EXPOSURE);
+      const given = s.crystal / CRYSTAL.most;
       drunk = held ? given : drunk + (given - drunk) * (1 - Math.exp(-gap / 900));
       glow.clearRect(0, 0, glow.canvas.width, glow.canvas.height);
       drawDay(glow, l, v);
       drawWorms(glow, l, field, v, t);
       drawCrystal(glow, l, v, t, drunk);
-      for (const f of fires) drawFlame(glow, f, v, t);
+      for (const f of fires) drawFlame(glow, f, v, t, held || calm);
 
       const lights: LayerLight[] = [...fixed];
+      const stored = crystalLight(s);
+      if (stored) lights.push({ x: stored.x + 0.5, y: stored.y + 0.5, power: stored.power, radius: stored.radius, color: GLOWS.held.color, soft: true });
       for (const f of flames(s)) {
+        // A shut lantern still burns, and gives nothing.
+        if (f.power <= 0) continue;
         const fire = fires.find((o) => o.id === f.item)!;
         const look = FLAMES[f.kind];
-        const beat = flickerOf(f.item, t, held || calm ? 0 : look.wild);
+        const beat = flickerOf(f.item, t, held || calm ? 0 : look.wild * (fire.shaken ? 1.6 : 1));
         // Its light comes from between the hand and the tile the sim counts it on, so their shadows keep together.
         const on = s.items[f.item]!.at;
         const home = on.on === 'floor' ? fire : drawnAt(s, s.bodies[on.body]!, alpha);
         const x = home.x + (fire.x - home.x) * 0.5;
         const y = home.y + (fire.y - home.y) * 0.5;
-        lights.push({ x: x + beat.dx, y: y + beat.dy, z: on.on === 'floor' ? look.set : look.held, size: look.size, color: look.color, power: f.power, radius: f.radius, flicker: beat.k });
+        const z = on.on === 'floor' ? look.set : on.on === 'hook' ? FLAME_LOOK.hook.z : look.held * FLAME_LOOK.raised[f.trim.height];
+        const together = fire.holder !== null && fires.some((o) => o !== fire && o.holder === fire.holder && o.hood !== 'dark') ? FLAME_LOOK.together : 1;
+        const flicker = beat.k * (1 - 0.6 * dipOf(fire, t, held || calm)) * together;
+        lights.push({ x: x + beat.dx, y: y + beat.dy, z, size: look.size, color: look.color, power: f.power, radius: f.radius, beam: f.beam, sharp: !!f.beam, flicker });
+      }
+      // Rings round each body standing in shallow water: strongest just after a step in.
+      const wakes: Wake[] = [];
+      for (const b of s.bodies) {
+        const last = strides[b.id];
+        if (!last || last.moved !== b.moved) strides[b.id] = { moved: b.moved, at: last ? now : now - 5000 };
+        if (b.dead || !shallow(b.x, b.y)) continue;
+        wakes.push({ ...drawnAt(s, b, alpha), since: held || calm ? RINGS.still : now - strides[b.id]!.at });
       }
       frame = {
         grid,
@@ -189,6 +211,7 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
         dust: MOTES,
         prisms: [prism],
         bodies: s.bodies.filter((b) => !b.down).map((b) => ({ ...drawnAt(s, b, alpha), r: 0.24, stops: 0.6 })),
+        wakes,
         time: t,
         ease: held ? 0 : EASE,
       };

@@ -2,6 +2,20 @@
 
 Newest block first. **The user's** marks only the user's own calls; everything else is **provisional** until the user rules, with the question that holds it.
 
+## 2026-12-17: flames (M0 item 8)
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| Ripples show round a body standing in shallow water, so the player knows | The user's ask | 12.1 | |
+| Shallow water (rimstone's pools) puts out a torch or candle set down in it | Provisional | 9.2 | |
+| Three heights: carried, held high, held low; changing one takes a turn | Provisional | 9.1 | |
+| Lighting one flame from another takes 2 turns (9.2 had said one, 5.1 two) | Provisional | 5.1, 9.2 | |
+| Striking needs what is being lit in one hand and the other empty, and works blind | Provisional | 9.2 | |
+| A flame can be put out and kept; a lantern is filled only when out; a dark lantern still burns | Provisional | 9.2 | |
+| A flame shrinks over its last stretch and stops a standing order when it starts to | Provisional (from 5.3) | 9.2 | |
+| The dark frightens, and alone takes fear no further than shaking | Provisional (from 6.5) | 9.2 | |
+| The hireling's placeholder kit has a lantern and a flask of oil, so all three flames can be played | Provisional, until the chandler (M3) | 9.2 | |
+
 ## 2026-12-17: the look
 
 | Decision | Whose | SPEC | Q |

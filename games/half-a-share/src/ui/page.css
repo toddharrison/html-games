@@ -1,5 +1,6 @@
-/* The page: the view under a thin top strip. System font stacks only; the true black outside the light is the
-   page's too (SPEC 12.1). */
+/* The page: the view under a thin top strip, with a quiet foot over its lower edge (what the player is told, and the
+   hands readout). System font stacks only; the true black outside the light is the page's too (SPEC 12.1): the foot
+   only darkens what is under it, and its words are dim. */
 
 :root {
   --strip: 26px;
@@ -46,4 +47,62 @@ body {
   max-width: 36em;
   margin: calc(var(--strip) + 3em) auto 0;
   line-height: 1.5;
+}
+
+#app > .foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18px 10px 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #857a66;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.8) 60%, rgba(0, 0, 0, 0));
+}
+
+.foot .log p {
+  margin: 0;
+  color: #a99d84;
+}
+
+.foot .log p:not(:last-child) {
+  opacity: 0.5;
+}
+
+.foot .hands {
+  margin-top: 3px;
+}
+
+.foot .slot {
+  margin-right: 1.6em;
+}
+
+.foot .name,
+.foot .keys {
+  color: #615a4c;
+}
+
+.foot .bar {
+  display: inline-block;
+  width: 30px;
+  height: 4px;
+  vertical-align: middle;
+  background: #1c1a16;
+}
+
+.foot .bar .fill {
+  display: block;
+  height: 100%;
+  background: #6e5a3a;
+}
+
+.foot .bar.low .fill {
+  background: #7a3e24;
+}
+
+.foot .keys {
+  display: block;
+  white-space: pre;
 }

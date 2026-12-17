@@ -5,6 +5,7 @@
 import type { Body, Item } from './body.ts';
 import type { Command } from './commands.ts';
 import type { Level } from './deep/level.ts';
+import type { DraughtMap } from './draught.ts';
 import type { Hireling } from './hireling.ts';
 import type { Streams } from './rng.ts';
 
@@ -13,11 +14,22 @@ export interface Setup {
   seed: string;
 }
 
+/** Why a flame went out: burnt to its end, blown out by the draught, in water, or put out by a hand. */
+export type OutCause = 'spent' | 'blown' | 'drowned' | 'hand';
+
 /**
  * Something that happened this turn, for the page (running drops to turns on some: SPEC 5.2) and for tests. Emptied
- * at the start of every turn, so after a step it holds that turn's.
+ * at the start of every turn, so after a step it holds that turn's (and a command's, until the next turn). `why` is
+ * the text key of the line that tells it. A flame's `body` is whoever held it (hand or hook), or null.
  */
-export type Event = { kind: 'hurt' | 'died' | 'stopped'; body: number };
+export type Event =
+  | { kind: 'hurt' | 'died'; body: number }
+  /** An order ended by itself: no way there (no `why`), or the light order done or refused. */
+  | { kind: 'stopped'; body: number; why?: string }
+  /** A flame began its last stretch (once a flame). */
+  | { kind: 'gutter'; item: number; body: number | null; why: string }
+  | { kind: 'out'; item: number; body: number | null; cause: OutCause; why: string }
+  | { kind: 'lit'; item: number; body: number | null; why: string };
 
 export interface GameState {
   setup: Setup;
@@ -31,6 +43,10 @@ export interface GameState {
   /** In id order; an item is never removed. */
   items: Item[];
   hireling: Hireling;
+  /** The level's draught, worked out once from it (sim/draught.ts). */
+  draught: DraughtMap;
+  /** The light the crystal holds, 0 to `CRYSTAL.most` (SPEC 8.7). */
+  crystal: number;
   events: Event[];
 }
 

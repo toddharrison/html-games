@@ -3,6 +3,7 @@
 // `GameState.items` in id order; each says where it is (a hand, a belt, a pack, the floor).
 
 import { ATTRIBUTES, type Attribute, BODY, COST, FEAR, GRADE, type Grade, type Place, WEAK_HOLDS } from '../content/body.ts';
+import { FUEL, BURN, type Height, type Hood, type Wick } from '../content/flames.ts';
 import { ITEMS, type ItemName } from '../content/items.ts';
 import type { GameState } from './state.ts';
 
@@ -15,8 +16,14 @@ export interface Wound {
   age: number;
 }
 
-/** A body's standing order, played out a step a turn until it ends or something stops it (SPEC 5.2). */
-export type Order = { o: 'goto'; x: number; y: number } | { o: 'follow'; body: number };
+/**
+ * A body's standing order, played out a step a turn until it ends or something stops it (SPEC 5.2). `light`: get
+ * another light going, a step at a time (sim/flames.ts `lightPlan`), until one is lit.
+ */
+export type Order = { o: 'goto'; x: number; y: number } | { o: 'follow'; body: number } | { o: 'light' };
+
+/** An action whose effect lands when its turns are done (sim/flames.ts `finishTask`). */
+export type Task = { t: 'light'; item: number; from: number } | { t: 'strike'; item: number } | { t: 'fill'; item: number };
 
 export interface Body {
   id: number;
@@ -44,6 +51,10 @@ export interface Body {
   /** Whether the action under way cost breath. */
   puffed: boolean;
   order: Order | null;
+  /** What the action under way does when it is done, if anything. */
+  task: Task | null;
+  /** Was the light on its tile under `SEE` at the last turn (SPEC 9.2: the dark's fear). */
+  inDark: boolean;
   down: boolean;
   dead: boolean;
 }
@@ -53,7 +64,21 @@ export type Where =
   | { on: 'floor'; x: number; y: number }
   | { on: 'hand'; body: number; hand: 0 | 1 }
   | { on: 'belt'; body: number }
-  | { on: 'pack'; body: number };
+  | { on: 'pack'; body: number }
+  /** The belt's hook: one lantern, lit or not, both hands free (SPEC 6.3). */
+  | { on: 'hook'; body: number };
+
+/** How a flame is held and trimmed (SPEC 9.1, 9.2). Hood and wick are a lantern's; the others keep them open and ordinary. */
+export interface Trim {
+  height: Height;
+  hood: Hood;
+  wick: Wick;
+  /** The way it faces (a slit's beam): its holder's while held, kept when set down. */
+  fx: number;
+  fy: number;
+  /** Its last stretch has been told (once a flame; a lantern again after it is filled). */
+  told: boolean;
+}
 
 export interface Item {
   id: number;
@@ -63,6 +88,10 @@ export interface Item {
   lit: boolean;
   /** The party's, handed to the hireling to carry (SPEC 6.3). */
   party: boolean;
+  /** Fuel left, in `BURN` units (a turn's burning is 100): a flame's life (a lantern's oil), or a flask's oil. */
+  life?: number;
+  /** Only on flames. */
+  trim?: Trim;
 }
 
 export function makeBody(id: number, x: number, y: number, attrs: Record<Attribute, number>): Body {
@@ -86,6 +115,8 @@ export function makeBody(id: number, x: number, y: number, attrs: Record<Attribu
     rest: 0,
     puffed: false,
     order: null,
+    task: null,
+    inDark: false,
     down: false,
     dead: false,
   };
@@ -118,10 +149,22 @@ export function inPack(s: GameState, b: number): Item[] {
   return s.items.filter((it) => it.at.on === 'pack' && it.at.body === b);
 }
 
+/** A new item, at full: a flame with its whole life (a lantern a fill of oil), held carried, open, ordinary; a full flask. */
 export function addItem(s: GameState, kind: ItemName, at: Where, party = false, lit = false): Item {
   const it: Item = { id: s.items.length, kind, at, lit, party };
+  if (kind in FUEL) it.life = FUEL[kind as keyof typeof FUEL] * BURN;
+  if ('flame' in ITEMS[kind]) it.trim = { height: 'carried', hood: 'open', wick: 'ordinary', fx: 1, fy: 0, told: false };
   s.items.push(it);
   return it;
+}
+
+/** A free hand that can hold `weight` grams: the right first (the left holds the light), or null. */
+export function freeHand(s: GameState, b: Body, weight: number): 0 | 1 | null {
+  for (const h of [1, 0] as const) {
+    if (inHand(s, b.id, h) || !handUsable(b, h) || (handWeak(b, h) && weight > WEAK_HOLDS)) continue;
+    return h;
+  }
+  return null;
 }
 
 /** Grams carried: hands and belt at their weight, the pack less what packing training saves (SPEC 6.5). */
@@ -145,10 +188,15 @@ export function heavy(s: GameState, body: Body, packing: number): boolean {
   return load(s, body.id, packing) * 100 >= capacity(body) * BODY.heavyAt;
 }
 
-/** Set what is in a hand down on the floor where the body is. */
+/** Set what is in a hand down on the floor where the body is (a flame keeps facing the way its holder did). */
 export function dropFromHand(s: GameState, body: Body, hand: 0 | 1): Item | null {
   const it = inHand(s, body.id, hand);
-  if (it) it.at = { on: 'floor', x: body.x, y: body.y };
+  if (!it) return null;
+  it.at = { on: 'floor', x: body.x, y: body.y };
+  if (it.trim) {
+    it.trim.fx = body.fx;
+    it.trim.fy = body.fy;
+  }
   return it;
 }
 

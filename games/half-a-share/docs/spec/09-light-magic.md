@@ -18,7 +18,7 @@ Light is a quantity in the world, worked out every turn, that everything reads: 
 
 - **It spreads as light does.** It falls off with distance, is stopped by rock and cast into shadows by walls, pillars, and bodies, and is thrown back by pale and wet rock, so it **glows round corners** a little: the light of a party ahead shows on the wall of a bend before the party does, and a creature can see yours the same way.
 - **Water and crystal throw it back:** a still pool doubles a flame; a wet flowstone wall shines.
-- **Held high** it reaches further and is seen further; **held low** it lights the floor (and the trap) and shows less of you.
+- **Held high** it reaches further and is seen further; **held low** it lights the floor (and the trap) and shows less of you. Between the two is how it is carried when nobody thinks about it *(three heights: provisional)*.
 - **The party fights badly outside the light, and follows it.** A hireling who steps back takes the party's eyes with them.
 - **A flame tells the air** (SPEC 8.4) and **leans in a draught** toward a way out.
 - **With no flame** the hireling is blind: walk by touch, a tile at a time, by memory and the map.
@@ -30,7 +30,14 @@ What the hireling carries is the party's light: every torch, candle, and flask o
 - **More light, faster burn.** Two torches see twice as far into a cavern and burn two torches. A trimmed lantern lasts and shows little.
 - **Light left behind:** a candle on a ledge at a fork, a torch in a bracket at the foot of a rope: the way back, lit, at the cost of the light you have now.
 - **The way back needs light too.** A hireling who burns half the fuel going down has none for the climb out; the Companion has a good deal to say about this.
-- **Striking a flame** with flint and steel takes turns and a free pair of hands; lighting one flame from another takes one.
+- **Striking a flame** with flint and steel takes 3–8 turns (SPEC 5.1) and both hands: what is being lit in one, the other empty for the steel. It can be done blind. Lighting one flame from another takes 2; the other flame may be in the other hand, or on the floor within reach.
+- **Putting one out** takes a turn and keeps what is left of it for later. A lantern's oil can be topped up from a flask only when the lantern is out.
+- **A hooded lantern** is open, down to a slit (a thin light the way its holder faces), or dark: still lit inside, still burning its oil.
+- **The wick** is turned down, ordinary, or turned up: less light for longer, or more for less.
+- **In a draught** a torch burns faster and its flame leans; a candle held in a strong one may go out; a lantern's glass keeps it out. A torch or a candle that falls in water goes out.
+- **Near its end** a flame gutters: it shrinks, over its last stretch, before it goes. That is the warning, and it stops a standing order.
+- **When the last light goes**, that is a fright (SPEC 6.5), and fear doesn't pass in the dark; it creeps up, as far as shaking hands and no further by the dark alone.
+- A trained hand (the flame skill, SPEC 6.5) lights quicker, loses less to a draught, and makes a flame last longer.
 - The **hands strip** shows each flame's life and the fuel in the pack at a glance (SPEC 12.2).
 
 ## 9.3 The draw

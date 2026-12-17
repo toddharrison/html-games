@@ -8,3 +8,4 @@ What has been built, filed by system, one file each in [features/](features/). E
 | [02-deep.md](features/02-deep.md) | The placeholder level: its rule, tiles, the light's view of it, and its drawing |
 | [03-hireling.md](features/03-hireling.md) | The hireling: who they are, the body (wounds by place, blood, breath, fear), hands and load, actions and their turns, walking and orders, the light they hold |
 | [04-look.md](features/04-look.md) | The view and its camera, the baked ground, the glows, the air, how bodies are drawn, the shots |
+| [05-flames.md](features/05-flames.md) | Flames in the sim: lives, heights, hood, wick, hook, lighting, striking, putting out, filling, the draught, water, the crystal that holds light, the dark's fear, the light order (L), refusals with reasons, the kit; the seam the screen reads. On the page: how each flame is drawn, the keys, the readout, what is told |

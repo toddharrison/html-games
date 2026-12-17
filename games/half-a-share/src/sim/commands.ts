@@ -1,14 +1,17 @@
 // Commands (SPEC 13.4): the only way anything outside the sim changes the game. Plain data, applied between turns;
-// one that can't be carried out is refused, changes nothing, and isn't recorded. In running time a turn with no
-// command given is a wait, so the two ways of playing are one sim (SPEC 5.2). Each is the hireling's: an action
-// begins now and takes its turns (SPEC 5.1); while one is under way, anything but `stop` is refused.
+// one that can't be carried out is refused, changes nothing, and isn't recorded, and `refusal` says why (a text
+// key) without changing anything. In running time a turn with no command given is a wait, so the two ways of
+// playing are one sim (SPEC 5.2). Each is the hireling's: an action begins now and takes its turns (SPEC 5.1); while
+// one is under way, anything but `stop` is refused. The light order (L) plays the same actions for any body.
 
 import { BELT_HOLDS, ITEMS } from '../content/items.ts';
-import { COST, WEAK_HOLDS } from '../content/body.ts';
-import { begin, type Body, handUsable, handWeak, inHand, inPack, onBelt } from './body.ts';
-import { hirelingBody } from './hireling.ts';
+import { COST } from '../content/body.ts';
+import type { Hood, Wick } from '../content/flames.ts';
+import { begin, type Body, dropFromHand, freeHand, handUsable, inHand, inPack, onBelt } from './body.ts';
+import { flameCommand, lightPlan } from './flames.ts';
+import { hirelingBody, skillOf } from './hireling.ts';
 import type { GameState } from './state.ts';
-import { step } from './walk.ts';
+import { canStep, step } from './walk.ts';
 
 export type Command =
   /** Let a turn pass. */
@@ -19,18 +22,37 @@ export type Command =
   | { c: 'goto'; x: number; y: number }
   /** Follow a body until stopped (SPEC 5.2). */
   | { c: 'follow'; body: number }
-  /** End the standing order. */
+  /** End the standing order, and break off a lighting, striking, or filling under way. */
   | { c: 'stop' }
   /** Change hands. */
   | { c: 'swap' }
-  /** Set what is in a hand down on the floor. */
+  /** Set what is in a hand down on the floor (a flame too, burning: G). */
   | { c: 'drop'; hand: 0 | 1 }
-  /** Take up an item from the floor here or a step away, into a free hand. */
+  /** Take up an item from the floor here or a step away, into a free hand (a flame still burning: G). */
   | { c: 'take'; item: number }
   /** Put what is in a hand on the belt (if it goes there and there is room) or in the pack. Never a lit flame. */
   | { c: 'stow'; hand: 0 | 1 }
   /** Take an item from the belt or the pack into a free hand. */
-  | { c: 'draw'; item: number };
+  | { c: 'draw'; item: number }
+  /** Hold a flame in hand higher (low, carried, high) or lower. */
+  | { c: 'raise'; item: number }
+  | { c: 'lower'; item: number }
+  /** A lantern in hand or on the hook: its hood, its wick. */
+  | { c: 'hood'; item: number; hood: Hood }
+  | { c: 'wick'; item: number; wick: Wick }
+  /** Light a flame in hand (or a lantern on the hook) from a burning one in the other hand, on the hook, or in reach on the floor. */
+  | { c: 'lightFrom'; item: number; from: number }
+  /** Strike flint and steel to light a flame in one hand, the other empty; works in the dark. */
+  | { c: 'strike'; item: number }
+  /** Put out a flame in hand, on the hook, or in reach on the floor, keeping what is left of it. */
+  | { c: 'putOut'; item: number }
+  /** Fill a lantern that is out, in hand or on the hook, from a flask carried. */
+  | { c: 'fill'; item: number }
+  /** Hang a lantern in hand on the belt's hook, or take it off into a free hand. */
+  | { c: 'hang'; item: number }
+  | { c: 'unhang' }
+  /** L: get another light going, a step at a time, until one is lit or something stops it. */
+  | { c: 'light' };
 
 /** Can the hireling begin an action now? */
 export function canAct(s: GameState): boolean {
@@ -44,94 +66,140 @@ export function hirelingBusy(s: GameState): boolean {
   return !b.dead && !b.down && (b.rest > 0 || b.order !== null);
 }
 
-/** A free hand that can hold `weight` grams: the right first (the left holds the light), or null. */
-function freeHand(s: GameState, b: Body, weight: number): 0 | 1 | null {
-  for (const h of [1, 0] as const) {
-    if (inHand(s, b.id, h) || !handUsable(b, h) || (handWeak(b, h) && weight > WEAK_HOLDS)) continue;
-    return h;
-  }
-  return null;
-}
-
-/** Apply a command between turns. False: refused, nothing changed. */
-export function applyCommand(s: GameState, cmd: Command): boolean {
-  const b = hirelingBody(s);
-  const packing = s.hireling.skills.packing;
+/**
+ * A command for body `b`: the reason it can't be done now (a text key), or null; and if `apply`, done. Nothing
+ * changes when it is refused or when `apply` is false.
+ */
+export function act(s: GameState, b: Body, cmd: Command, apply: boolean): string | null {
+  const packing = skillOf(s, b.id, 'packing');
   if (cmd.c === 'stop') {
-    if (!b.order) return false;
-    b.order = null;
-    return true;
+    if (!b.order && !b.task) return 'flames.refuse.noOrder';
+    if (apply) {
+      b.order = null;
+      if (b.task) {
+        b.task = null;
+        b.rest = 0;
+      }
+    }
+    return null;
   }
-  if (!canAct(s)) return false;
+  if (b.dead || b.down) return 'flames.refuse.down';
+  if (b.rest > 0) return 'flames.refuse.busy';
   switch (cmd.c) {
     case 'wait':
-      begin(b, COST.wait);
-      return true;
+      if (apply) begin(b, COST.wait);
+      return null;
     case 'step':
-      if (!step(s, b, cmd.dx, cmd.dy, packing)) return false;
-      b.order = null;
-      return true;
+      if (!canStep(s, b.x, b.y, cmd.dx, cmd.dy)) return 'flames.refuse.blocked';
+      if (apply) {
+        step(s, b, cmd.dx, cmd.dy, packing);
+        b.order = null;
+      }
+      return null;
     case 'goto': {
       const l = s.level;
-      if (cmd.x < 0 || cmd.y < 0 || cmd.x >= l.w || cmd.y >= l.h || (cmd.x === b.x && cmd.y === b.y)) return false;
-      b.order = { o: 'goto', x: cmd.x, y: cmd.y };
-      return true;
+      if (cmd.x < 0 || cmd.y < 0 || cmd.x >= l.w || cmd.y >= l.h || (cmd.x === b.x && cmd.y === b.y)) return 'flames.refuse.nowhere';
+      if (apply) b.order = { o: 'goto', x: cmd.x, y: cmd.y };
+      return null;
     }
     case 'follow': {
       const t = s.bodies[cmd.body];
-      if (!t || t.dead || t.id === b.id) return false;
-      b.order = { o: 'follow', body: t.id };
-      return true;
+      if (!t || t.dead || t.id === b.id) return 'flames.refuse.nobody';
+      if (apply) b.order = { o: 'follow', body: t.id };
+      return null;
     }
     case 'swap': {
       const l = inHand(s, b.id, 0);
       const r = inHand(s, b.id, 1);
-      if (!l && !r) return false;
-      if ((l && !handUsable(b, 1)) || (r && !handUsable(b, 0))) return false;
-      if (l) l.at = { on: 'hand', body: b.id, hand: 1 };
-      if (r) r.at = { on: 'hand', body: b.id, hand: 0 };
-      begin(b, COST.swap);
-      return true;
+      if (!l && !r) return 'flames.refuse.emptyHands';
+      if ((l && !handUsable(b, 1)) || (r && !handUsable(b, 0))) return 'flames.refuse.noFreeHand';
+      if (apply) {
+        if (l) l.at = { on: 'hand', body: b.id, hand: 1 };
+        if (r) r.at = { on: 'hand', body: b.id, hand: 0 };
+        begin(b, COST.swap);
+      }
+      return null;
     }
     case 'drop': {
-      const it = inHand(s, b.id, cmd.hand);
-      if (!it) return false;
-      it.at = { on: 'floor', x: b.x, y: b.y };
-      begin(b, COST.drop);
-      return true;
+      if (!inHand(s, b.id, cmd.hand)) return 'flames.refuse.emptyHand';
+      if (apply) {
+        dropFromHand(s, b, cmd.hand);
+        begin(b, COST.drop);
+      }
+      return null;
     }
     case 'take': {
       const it = s.items[cmd.item];
-      if (!it || it.at.on !== 'floor' || Math.abs(it.at.x - b.x) > 1 || Math.abs(it.at.y - b.y) > 1) return false;
+      if (!it || it.at.on !== 'floor' || Math.abs(it.at.x - b.x) > 1 || Math.abs(it.at.y - b.y) > 1) return 'flames.refuse.outOfReach';
       const h = freeHand(s, b, ITEMS[it.kind].weight);
-      if (h === null) return false;
-      it.at = { on: 'hand', body: b.id, hand: h };
-      begin(b, COST.take);
-      return true;
+      if (h === null) return 'flames.refuse.noFreeHand';
+      if (apply) {
+        it.at = { on: 'hand', body: b.id, hand: h };
+        begin(b, COST.take);
+      }
+      return null;
     }
     case 'stow': {
       const it = inHand(s, b.id, cmd.hand);
-      if (!it || it.lit) return false;
-      if (ITEMS[it.kind].belt && onBelt(s, b.id).length < BELT_HOLDS) {
-        it.at = { on: 'belt', body: b.id };
-        begin(b, COST.stowBelt);
-      } else {
-        it.at = { on: 'pack', body: b.id };
-        begin(b, COST.stowPack);
+      if (!it) return 'flames.refuse.emptyHand';
+      if (it.lit) return 'flames.refuse.stowLit';
+      if (apply) {
+        if (ITEMS[it.kind].belt && onBelt(s, b.id).length < BELT_HOLDS) {
+          it.at = { on: 'belt', body: b.id };
+          begin(b, COST.stowBelt);
+        } else {
+          it.at = { on: 'pack', body: b.id };
+          begin(b, COST.stowPack);
+        }
       }
-      return true;
+      return null;
     }
     case 'draw': {
       const it = s.items[cmd.item];
-      if (!it || (it.at.on !== 'belt' && it.at.on !== 'pack') || it.at.body !== b.id) return false;
+      if (!it || (it.at.on !== 'belt' && it.at.on !== 'pack') || it.at.body !== b.id) return 'flames.refuse.notCarried';
       const h = freeHand(s, b, ITEMS[it.kind].weight);
-      if (h === null) return false;
-      const fromPack = it.at.on === 'pack';
-      it.at = { on: 'hand', body: b.id, hand: h };
-      begin(b, fromPack ? Math.max(1, COST.drawPack - packing) : COST.drawBelt);
-      return true;
+      if (h === null) return 'flames.refuse.noFreeHand';
+      if (apply) {
+        const fromPack = it.at.on === 'pack';
+        it.at = { on: 'hand', body: b.id, hand: h };
+        begin(b, fromPack ? Math.max(1, COST.drawPack - packing) : COST.drawBelt);
+      }
+      return null;
     }
+    case 'light': {
+      const next = lightPlan(s, b);
+      if (typeof next === 'string') return next;
+      const why = act(s, b, next, false);
+      if (why) return why;
+      if (apply) {
+        b.order = { o: 'light' };
+        act(s, b, next, true);
+      }
+      return null;
+    }
+    default:
+      return flameCommand(s, b, cmd, apply);
   }
+}
+
+/** Apply a command between turns. False: refused, nothing changed. */
+export function applyCommand(s: GameState, cmd: Command): boolean {
+  return act(s, hirelingBody(s), cmd, true) === null;
+}
+
+/** Would the hireling take this command now? Null if so; else the text key of why not. Changes nothing. */
+export function refusal(s: GameState, cmd: Command): string | null {
+  return act(s, hirelingBody(s), cmd, false);
+}
+
+/** Play a body's light order on by its next step, or end it, saying why, when that step can't be taken. */
+export function playLight(s: GameState, b: Body): void {
+  if (b.order?.o !== 'light' || b.rest > 0 || b.down || b.dead) return;
+  const next = lightPlan(s, b);
+  const why = typeof next === 'string' ? next : act(s, b, next, true);
+  if (why === null) return;
+  b.order = null;
+  s.events.push({ kind: 'stopped', body: b.id, why });
 }
 
 /** The items in the pack and on the belt, for the screens (in id order). */

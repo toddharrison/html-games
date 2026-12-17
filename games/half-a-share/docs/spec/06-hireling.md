@@ -22,7 +22,7 @@ A background also tilts the starting attributes (SPEC 6.5): the mule driver is s
 - No hunger or thirst inside an expedition (the user's call, Q9): thirty minutes is too short for them to matter. Bread and water bind a wound's bleeding sooner and mend between expeditions.
 
 ## 6.3 Hands and load
-- **Two hands.** One usually holds the light. The other is free for a knife, a rope, a lantern, a thing handed over. Something that needs both hands (dragging a body, climbing a rope, a crossbow) means the light goes on the floor, on a belt hook (a lantern only, dimmer), or out.
+- **Two hands.** One usually holds the light. The other is free for a knife, a rope, a lantern, a thing handed over. Something that needs both hands (dragging a body, climbing a rope, a crossbow) means the light goes on the floor, on the belt's hook (one lantern, beside what else the belt holds; dimmer), or out.
 - **The pack, the belt, the back.** The pack holds the party's load and yours, by weight and bulk; the belt holds what is drawn in a turn (knife, chalk, flint, one flask). A body is carried on the back. Load slows and winds.
 - What is handed to you is the party's: they know what they gave you and may count it (SPEC 7.6).
 

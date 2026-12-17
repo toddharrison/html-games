@@ -32,6 +32,15 @@ export interface Prism {
   seed: number;
 }
 
+/** A body standing in water: rings spread from it over the water, and only the water (drawn only). */
+export interface Wake {
+  /** Where it stands, in tiles. */
+  x: number;
+  y: number;
+  /** Milliseconds since it stepped in: the first ring is the strongest, then a faint one now and then. Hold it still for a still ring. */
+  since: number;
+}
+
 /** A rectangle of the world, in tiles. */
 export interface Area {
   x: number;
@@ -78,6 +87,8 @@ export interface LayerFrame {
   prisms?: readonly Prism[];
   /** Bodies that shade light partly. At most 16. */
   bodies?: readonly Body[];
+  /** Bodies standing in water, with the rings round them. At most 8. */
+  wakes?: readonly Wake[];
   /** Milliseconds: ripples, drifting air and dust, and easing. */
   time: number;
   /** Milliseconds over which the tiles' light eases from one turn's to the next (default 0: at once). */
@@ -302,6 +313,9 @@ export function createLightLayer(canvas: HTMLCanvasElement): LightLayer | null {
       uploadPicture(glowTex, f.emissive);
       uploadPicture(airTex, f.air);
 
+      const wakes = (f.wakes ?? []).slice(0, 8);
+      const wakeData = new Float32Array(24);
+      wakes.forEach((w, i) => wakeData.set([w.x, w.y, w.since], i * 3));
       const world = (q: Program) => {
         gl.useProgram(q.p);
         gl.uniform3f(q.u('uView'), f.view.x, f.view.y, ppt);
@@ -315,6 +329,8 @@ export function createLightLayer(canvas: HTMLCanvasElement): LightLayer | null {
         gl.uniform1i(q.u('uRock'), ROCK);
         gl.uniform1i(q.u('uRelief'), RELIEF);
         gl.uniform1i(q.u('uAir'), AIR);
+        gl.uniform3fv(q.u('uWakes[0]'), wakeData);
+        gl.uniform1i(q.u('uWakeCount'), wakes.length);
         bindAt(ROCK, rockTex);
         bindAt(RELIEF, reliefTex);
         bindAt(AIR, airTex);
@@ -365,6 +381,7 @@ export function createLightLayer(canvas: HTMLCanvasElement): LightLayer | null {
           const m = Math.hypot(l.beam.dx, l.beam.dy) || 1;
           gl.uniform4f(lightProg.u('uBeam'), l.beam.dx / m, l.beam.dy / m, l.beam.num / l.beam.den, 1);
         } else gl.uniform4f(lightProg.u('uBeam'), 1, 0, 0, 0);
+        gl.uniform1f(lightProg.u('uBeamEdge'), l.sharp ? 0.85 : 0.35);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
       // The crystals' rays.

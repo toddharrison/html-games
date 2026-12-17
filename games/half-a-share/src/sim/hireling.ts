@@ -42,6 +42,11 @@ export function placeHireling(s: GameState, l: Level): void {
   for (const k of KIT.pack) addItem(s, k, { on: 'pack', body: body.id }, k === 'sack');
 }
 
+/** A body's training in a trade skill: the hireling's own; anyone else untrained, until the party has theirs. */
+export function skillOf(s: GameState, body: number, skill: Skill): number {
+  return body === s.hireling.body ? s.hireling.skills[skill] : 0;
+}
+
 /** The hireling's body. */
 export function hirelingBody(s: GameState) {
   return s.bodies[s.hireling.body]!;

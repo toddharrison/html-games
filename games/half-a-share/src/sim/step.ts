@@ -3,19 +3,30 @@
 
 import { hashValue } from '@html-games/core';
 import { tickBody } from './body.ts';
-import { applyCommand } from './commands.ts';
+import { applyCommand, playLight } from './commands.ts';
+import { finishTask, tickFlames, tickLight } from './flames.ts';
+import { skillOf } from './hireling.ts';
 import { newGame } from './newGame.ts';
 import type { GameState, Recorded, Setup } from './state.ts';
 import { playOrder } from './walk.ts';
 
 /**
- * One turn: last turn's events cleared, every body (in id order) that is free plays its standing order on a step,
- * then every body's turn passes (its action goes on, it bleeds, its breath and fear move), then the count.
+ * One turn: last turn's events cleared; every body (in id order) that is free plays its standing order on a step;
+ * every flame burns; the crystal drinks the light, and the dark frightens; every body's turn passes (its action goes
+ * on, it bleeds, its breath and fear move), and an action done lands (a flame lit, a lantern filled); then the count.
  */
 export function step(s: GameState): void {
   s.events = [];
-  for (const b of s.bodies) playOrder(s, b, b.id === s.hireling.body ? s.hireling.skills.packing : 0);
-  for (const b of s.bodies) tickBody(s, b);
+  for (const b of s.bodies) {
+    if (b.order?.o === 'light') playLight(s, b);
+    else playOrder(s, b, skillOf(s, b.id, 'packing'));
+  }
+  tickFlames(s);
+  tickLight(s);
+  for (const b of s.bodies) {
+    tickBody(s, b);
+    finishTask(s, b);
+  }
   s.turn++;
 }
 

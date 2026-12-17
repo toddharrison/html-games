@@ -24,6 +24,8 @@ export interface LayerLight {
   /** This frame's flicker, multiplied in (1 is steady). */
   flicker?: number;
   beam?: Beam;
+  /** A beam cut hard at its edge, as by a shutter's slit (default: soft at its rim, as a lens's). */
+  sharp?: boolean;
   /** How strong the glow round the flame itself is (default 1; 0 for light with no flame to see). */
   halo?: number;
   /** A faint glow spread over tiles, lit from the field alone: no shadow pass, so there may be many. */

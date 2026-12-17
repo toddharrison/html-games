@@ -22,7 +22,6 @@ export interface FlameKind extends Glow {
 export const FLAMES = {
   torch: { power: 1000, radius: 9, color: [1, 0.56, 0.23], held: 1.15, set: 0.3, size: 0.13, wild: 1, smoke: 3 },
   lantern: { power: 700, radius: 7, color: [1, 0.68, 0.34], held: 0.6, set: 0.25, size: 0.09, wild: 0.3, smoke: 0 },
-  hooded: { power: 220, radius: 2, color: [1, 0.6, 0.28], held: 0.6, set: 0.25, size: 0.06, wild: 0.3, smoke: 0 },
   candle: { power: 360, radius: 4, color: [1, 0.66, 0.32], held: 0.7, set: 0.2, size: 0.05, wild: 0.45, smoke: 0.4 },
 } as const satisfies Record<string, FlameKind>;
 
@@ -31,6 +30,8 @@ export const GLOWS = {
   worm: { power: 14, radius: 2, color: [0.08, 0.36, 0.34] },
   /** The crystal at rest, before it has drunk any light. */
   crystal: { power: 40, radius: 3, color: [0.5, 0.36, 1] },
+  /** The light the crystal has drunk, given back (SPEC 8.7): at its fullest; it gives what it holds (content/flames.ts `CRYSTAL`). */
+  held: { power: 300, radius: 3, color: [0.55, 0.78, 1] },
   /** What comes in at the adit's mouth: an overcast day, a little way. */
   day: { power: 520, radius: 7, color: [0.5, 0.7, 1] },
 } as const satisfies Record<string, Glow>;
@@ -57,3 +58,29 @@ export const MOTES = 0.4;
 export const SEE = 20;
 /** The light that draws a thing at its own colour. */
 export const EXPOSURE = 620;
+
+/**
+ * How a flame is drawn by how it is held and how it burns: the drawing's own numbers, never the sim's (its power and
+ * reach are `FLAMES` and content/flames.ts). Heights are in tiles; leans in art pixels; the rest shares. All tuning.
+ */
+export const FLAME_LOOK = {
+  /** A held flame's height, times its kind's `held`: carried is as it always was. */
+  raised: { low: 0.5, carried: 1, high: 1.5 },
+  /** A lantern on the belt's hook: its height, and where it hangs (tiles to the right of the body, and back). */
+  hook: { z: 0.45, side: 0.3, back: 0.06 },
+  /** The drawn flame's size by a lantern's wick. */
+  wick: { down: 0.7, ordinary: 1, up: 1.3 },
+  /** Art pixels a flame's tip leans at the draught's strongest (in proportion below); set down, half. A lantern's glass keeps it upright. */
+  lean: { torch: 6, lantern: 0, candle: 3 },
+  /** Tiles a second the draught at its strongest carries a flame's smoke and sparks toward the way out. */
+  carry: 0.9,
+  /** Each flame's share of its drawn light when one body holds more than one, so two by the body don't burn it white. */
+  together: 0.7,
+  /** Guttering, at its very end: the share of its height left, how much redder, how deep and how often it dips (ms). */
+  gutter: { small: 0.45, red: 0.35, dip: 0.55, every: 1400 },
+  /** Shaking hands (fear at shaking or more): a held flame drawn as guttering at least this far, swinging this far (tiles). */
+  shaking: { gutter: 45, swing: 0.06 },
+} as const;
+
+/** Rings round a body standing in shallow water: how long since the step in they are drawn for a picture or for reduced motion (ms). */
+export const RINGS = { still: 1300 } as const;

@@ -66,6 +66,39 @@ vec2 ripple(vec2 p) {
   s += vec2(0.17, -0.98) * cos(dot(q, vec2(0.17, -0.98)) * 17.0 + t * 2.1) * 0.7;
   return s * 0.5;
 }
+// Rings on the water round a body standing in it: one as it steps in, then a faint one now and then while it stands.
+const float RING_SPEED = 0.5;  // tiles a second
+const float RING_REACH = 1.05; // tiles: gone by here
+const float RING_EVERY = 1.3;  // seconds between the faint ones
+const float RING_WIDE = 0.06;  // tiles
+uniform vec3 uWakes[8];        // where each body stands (x, y), and milliseconds since it stepped in
+uniform int uWakeCount;
+/** One ring's slope at distance d from where it started: a crest spreading out and flattening as it goes. */
+float ringSlope(float d, float age, float tilt) {
+  float r = age * RING_SPEED;
+  if (age < 0.0 || r >= RING_REACH) return 0.0;
+  float u = (d - r) / RING_WIDE;
+  return abs(u) > 4.0 ? 0.0 : -tilt * sqrt(1.0 - r / RING_REACH) * u * exp(0.5 - 0.5 * u * u);
+}
+/** The slope the wakes give the water at p. */
+vec2 wake(vec2 p) {
+  vec2 s = vec2(0.0);
+  for (int i = 0; i < 8; i++) {
+    if (i >= uWakeCount) break;
+    vec2 v = p - uWakes[i].xy;
+    float d = length(v);
+    if (d >= RING_REACH || d < 1e-3) continue;
+    float t = uWakes[i].z * 0.001;
+    float g = ringSlope(d, t, 1.3);
+    float last = floor(t / RING_EVERY);
+    for (int k = 0; k < 2; k++) {
+      float n = last - float(k);
+      if (n >= 1.0) g += ringSlope(d, t - n * RING_EVERY, 0.55);
+    }
+    s += v / d * g;
+  }
+  return s;
+}
 /** Light gathered into bright threads by rippled water: 0 to about 1.6, about 0.4 on the whole. */
 float caustic(vec2 p) {
   float t = uTime * 0.00045;
@@ -134,6 +167,7 @@ uniform float uRadius;
 uniform vec3 uColor;
 uniform float uPower;     // the light's strength (uColor is its colour alone)
 uniform vec4 uBeam;       // dx, dy, tan² of the half angle, on (1) or off (0)
+uniform float uBeamEdge;  // where, out toward its rim (0 to 1 of tan²), a beam starts to fade
 uniform vec4 uBodies[16]; // x, y, radius in tiles, how much of the light it stops
 uniform int uBodyCount;
 uniform float uDust;
@@ -171,8 +205,8 @@ void main() {
     float dt = -dot(v, uBeam.xy);
     float cr = v.x * uBeam.y - v.y * uBeam.x;
     if (dt <= 0.0 || cr * cr > dt * dt * uBeam.z) discard;
-    // A lens's beam is soft at its rim.
-    edge = 1.0 - smoothstep(0.35, 1.0, (cr * cr) / (dt * dt * uBeam.z));
+    // A lens's beam is soft at its rim; a shutter's slit is cut hard.
+    edge = 1.0 - smoothstep(uBeamEdge, 1.0, (cr * cr) / (dt * dt * uBeam.z));
   }
   vec3 f = onFace(p);
   float open = past(f.xy, uLight.xy, uSize);
@@ -243,8 +277,10 @@ void main() {
   }
   float bed = 1.0;
   if (water > 0.0) {
-    N = normalize(vec3(-ripple(p) * 0.42, 1.0));
-    slope = mix(slope, 1.0, water);
+    vec2 rings = wake(p);
+    N = normalize(vec3(-ripple(p) * 0.42 - rings, 1.0));
+    // A ring's crest is lit on the side it turns to the flame.
+    slope = mix(slope, clamp(1.0 - 2.5 * dot(rings, L.xy) / L.z, 0.15, 2.6), water);
     // On the bed, the light lies in moving threads.
     bed = mix(1.0, 0.5 + 1.35 * caustic(p + N.xy * 0.2), water * smoothstep(0.02, 0.3, r.b * TALL));
   }
@@ -372,7 +408,7 @@ void main() {
   float onGrid = inside.x * inside.y;
   vec4 r = reliefAt(p);
   float water = waterOf(r);
-  vec2 bend = water > 0.0 ? -ripple(p) * 0.42 : vec2(0.0);
+  vec2 bend = water > 0.0 ? -ripple(p) * 0.42 - wake(p) : vec2(0.0);
   float depth = r.b * TALL * water;
 
   // The scene, its bed shifted where the water's surface bends the way down to it.

@@ -1,10 +1,12 @@
 // Bodies from above, unlit (the light layer lights them), in whole art pixels so they stay crisp whichever way they
-// face: legs that stride, shoulders, a pack with its roll, a hooded head, and what each hand holds. Fear shows on
-// the body (SPEC 6.5): shaking, the figure trembles. Down, it lies.
+// face: legs that stride, shoulders, a pack with its roll, a hooded head, what each hand holds, and a lantern on the
+// belt's hook. Fear shows on the body (SPEC 6.5): shaking, the figure trembles, and a flame in its hand swings. Down,
+// it lies.
 
-import { FLAMES } from '../content/light.ts';
-import { ITEMS } from '../content/items.ts';
+import { FLAME_LOOK } from '../content/light.ts';
 import { type Body, fearShown, inHand, type Item, strideDone } from '../sim/body.ts';
+import { draughtAt } from '../sim/draught.ts';
+import { flameOf, gutterOf } from '../sim/light.ts';
 import type { GameState } from '../sim/state.ts';
 import type { FlameAt, Window } from './glow.ts';
 import { noise } from './noise.ts';
@@ -25,18 +27,46 @@ export function handAt(s: GameState, b: Body, hand: 0 | 1, alpha: number): { x: 
   return { x: at.x + fx * 0.34 + fy * 0.25 * side, y: at.y + fy * 0.34 - fx * 0.25 * side };
 }
 
-/** Every flame alight, where its fire is drawn. */
-export function flamesAt(s: GameState, alpha: number): FlameAt[] {
+/** Where the belt's hook is, in tiles: at the right hip, a little back. */
+export function hookAt(s: GameState, b: Body, alpha: number): { x: number; y: number } {
+  const at = drawnAt(s, b, alpha);
+  const n = Math.hypot(b.fx, b.fy) || 1;
+  const fx = b.fx / n;
+  const fy = b.fy / n;
+  const { side, back } = FLAME_LOOK.hook;
+  return { x: at.x - fx * back - fy * side, y: at.y - fy * back + fx * side };
+}
+
+/**
+ * Every flame alight, where its fire is drawn and how: a lantern's wick and hood, how far it gutters, the draught it
+ * is in, and a held one swinging in shaking hands (not for someone who asks for less motion).
+ */
+export function flamesAt(s: GameState, alpha: number, t: number, calm: boolean): FlameAt[] {
   const out: FlameAt[] = [];
   for (const it of s.items) {
-    const kind = (ITEMS[it.kind] as { flame?: keyof typeof FLAMES }).flame;
-    if (!it.lit || !kind) continue;
-    if (it.at.on === 'floor') out.push({ id: it.id, kind, x: it.at.x + 0.5, y: it.at.y + 0.5 });
-    else if (it.at.on === 'hand') out.push({ id: it.id, kind, ...handAt(s, s.bodies[it.at.body]!, it.at.hand, alpha) });
-    else {
-      const at = drawnAt(s, s.bodies[it.at.body]!, alpha);
-      out.push({ id: it.id, kind, x: at.x, y: at.y });
+    const kind = flameOf(it);
+    if (!it.lit || !kind || !it.trim || it.at.on === 'belt' || it.at.on === 'pack') continue;
+    const holder = it.at.on === 'floor' ? null : s.bodies[it.at.body]!;
+    const at = it.at.on === 'floor' ? { x: it.at.x + 0.5, y: it.at.y + 0.5 } : it.at.on === 'hand' ? handAt(s, holder!, it.at.hand, alpha) : hookAt(s, holder!, alpha);
+    const shaken = it.at.on === 'hand' && fearShown(holder!) >= 2;
+    if (shaken && !calm) {
+      at.x += (noise(t * 0.003, it.id * 5 + 1) - 0.5) * 2 * FLAME_LOOK.shaking.swing;
+      at.y += (noise(t * 0.003, it.id * 5 + 2) - 0.5) * 2 * FLAME_LOOK.shaking.swing;
     }
+    const d = holder ? draughtAt(s, holder.x, holder.y) : draughtAt(s, (it.at as { x: number }).x, (it.at as { y: number }).y);
+    // Behind glass, no draught; set down, half of it.
+    const k = kind === 'lantern' ? 0 : (d.strength * (holder ? 1 : 0.5)) / 100 / (Math.hypot(d.dx, d.dy) || 1);
+    out.push({
+      id: it.id,
+      kind,
+      ...at,
+      holder: holder?.id ?? null,
+      size: kind === 'lantern' ? FLAME_LOOK.wick[it.trim.wick] : 1,
+      wind: { x: d.dx * k, y: d.dy * k },
+      gutter: Math.max(gutterOf(kind, it.life ?? 0), shaken ? FLAME_LOOK.shaking.gutter : 0),
+      hood: kind === 'lantern' ? it.trim.hood : 'open',
+      shaken,
+    });
   }
   return out;
 }
@@ -84,7 +114,8 @@ function drawHeld(g: CanvasRenderingContext2D, it: Item, x: number, y: number, f
     g.fillStyle = '#2a1d14';
     g.fillRect(px, py, 1, 1);
   } else if (it.kind === 'lantern') {
-    g.fillStyle = '#6e5a38';
+    // Shut, its shutters show dark.
+    g.fillStyle = it.trim?.hood === 'dark' ? '#3e3222' : '#6e5a38';
     g.fillRect(px - 1, py - 2, 3, 4);
   } else if (it.kind === 'candle') {
     g.fillStyle = '#e0d4b4';
@@ -138,6 +169,11 @@ export function drawBodies(g: CanvasRenderingContext2D, s: GameState, v: Window,
         g.fillStyle = `rgb(${Math.round(c[0]! * k)},${Math.round(c[1]! * k)},${Math.round(c[2]! * k)})`;
         g.fillRect(mx + px, my + py, 1, 1);
       }
+    }
+    const hooked = s.items.find((it) => it.at.on === 'hook' && it.at.body === b.id);
+    if (hooked && !b.down) {
+      const p = hookAt(s, b, alpha);
+      drawHeld(g, hooked, p.x, p.y, fx, fy, v);
     }
   }
 }

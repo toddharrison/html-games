@@ -35,3 +35,18 @@ Where each built thing lives, in the order built. Paths are relative to the game
 - Numbers: `src/content/light.ts`. Pictures: `scripts/shots.mjs`.
 - The light: [`packages/light/src/webgl/`](../../../packages/light/docs/FEATURES.md) (`layer.ts`, `shaders.ts`, `prep.ts`, `rock.ts`, `relief.ts`, `flame.ts`).
 - FEATURES: [04-look.md](features/04-look.md).
+
+## M0 item 8. Flames, the sim's half (2026-12-17)
+- The rules: `src/sim/flames.ts` (burning, guttering, going out, water, the draught's blowing out, the crystal, the dark, the flame commands, `finishTask`, `lightPlan`); the draught: `src/sim/draught.ts`; the light each flame gives: `src/sim/light.ts` (`flameGives`, `flames`, `crystalLight`).
+- State: `src/sim/body.ts` (`Item.life`, `Item.trim`, the hook, `Body.task`, `Body.inDark`, `freeHand`), `src/sim/state.ts` (`draught`, `crystal`, the flame events), `src/sim/commands.ts` (the commands, `act`, `refusal`, `playLight`), `src/sim/step.ts` (the turn), `src/sim/hireling.ts` (`skillOf`).
+- Numbers: `src/content/flames.ts`; `src/content/light.ts` (`GLOWS.held`); `src/content/items.ts` (`KIT`). Text: `src/content/text/flames.ts`.
+- Tests: `tests/flames.test.ts`.
+- FEATURES: [05-flames.md](features/05-flames.md).
+
+## M0 item 8. Flames, on the page (2026-12-17)
+- The drawing: `src/render/view.ts` (each flame's layer light, the crystal's held light, the rings), `glow.ts` (`drawFlame`, `dipOf`, `drawCrystal`), `bodies.ts` (`flamesAt`, `hookAt`, the hooked lantern), `air.ts` (smoke in the draught, one smoke a holder), `ground.ts` (the shallows' sheet of water).
+- The keys, the readout, the messages: `src/ui/hands.ts` (`commandFor`, `keysNow`, `lifeOf`, `readout`, `showHands`), `src/ui/messages.ts` (`toldOf`, `createLog`), `src/platform/app.ts`, `index.html`, `src/ui/page.css`.
+- Numbers: `src/content/light.ts` (`FLAME_LOOK`, `RINGS`). Text: `src/content/text/hands.ts`. Pictures: `scripts/shots.mjs`.
+- The light package: `LayerLight.sharp`, `LayerFrame.wakes` ([its FEATURES 2](../../../packages/light/docs/FEATURES.md)).
+- Tests: `tests/hands.test.ts`.
+- FEATURES: [05-flames.md](features/05-flames.md) ("Flames on the page").

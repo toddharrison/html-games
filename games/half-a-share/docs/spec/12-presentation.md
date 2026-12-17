@@ -8,7 +8,7 @@ The view (Q19) and how light behaves on screen are the user's calls; the rest is
   - each source in its own colour and strength (SPEC 9.1), flickering as a flame does, the torch smoking, sparks when it's knocked;
   - **shadows** cast by walls, pillars, formations, bodies, and the hireling's own hand, sliding as the flame moves;
   - **glow round corners**, from light thrown back off pale and wet rock: the bend ahead brightens before the party with a light comes round it;
-  - **reflections** in still water and on wet flowstone; water that bends what is under it and throws threads of light on its bed and the rock by it; crystals that split a flame's light into rays;
+  - **reflections** in still water and on wet flowstone; water that bends what is under it and throws threads of light on its bed and the rock by it; **ripples round a body standing in shallow water**, so the player knows they are in it (the user's ask); crystals that split a flame's light into rays;
   - **the air:** dust, smoke, mist, and foul clouds that take the light's colour, show a beam, and throw its shadows (the user's ask, 2026-12-17);
   - a held-high flame's wide pool, a held-low flame's tight one, a hooded lantern's slit, a bullseye's beam;
   - the Deep's own glows (fungus, the old works' stones) faint enough that a torch drowns them, and plain once it's out.
@@ -46,4 +46,4 @@ The view (Q19) and how light behaves on screen are the user's calls; the rest is
 Footsteps by floor, dripping, the river, the flame (it crackles; it gutters audibly before it goes), what moves beyond the light, and the party's voices as short barks. On `@html-games/sound`, with its `dice()`.
 
 ## 12.6 Controls *(provisional)*
-Arrows or WASD to step (or a click to walk); F follow; Space wait a turn or pause; Tab turns or running; H hood; R raise or lower; L light a flame from the one in hand; C chalk; B the Companion; M the map; E act on what's in front; the keys of an order's answer when one is shown. Every key has a button.
+Arrows or WASD to step (or a click to walk); F follow; Space wait a turn or pause; Tab turns or running; H hood; R raise, V lower; L get the next light going (from the one in hand, or by flint); G set down or take up; T the lantern's wick; O put out; C chalk; B the Companion; M the map; E act on what's in front; the keys of an order's answer when one is shown. Every key has a button.

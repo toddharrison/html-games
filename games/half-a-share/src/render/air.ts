@@ -1,10 +1,10 @@
 // The air the light shows (SPEC 12.1): mist over the cold pool where no draught stirs it, a torch's smoke hanging where
-// it was carried, dust off a dug floor underfoot. Drawn coarse on a canvas of its own; the light layer gives it the
+// it was carried in still air and streaming toward the way out in a draught, dust off a dug floor underfoot. Drawn coarse on a canvas of its own; the light layer gives it the
 // light's colour and shadows and tears it into wisps. The drawing's own: nothing in the sim reads it.
 
 import { distanceAt } from '@html-games/light/webgl';
 import { KIND, LEVEL } from '../content/deep.ts';
-import { AIR, FLAMES } from '../content/light.ts';
+import { AIR, FLAME_LOOK, FLAMES } from '../content/light.ts';
 import { distances, type Level } from '../sim/deep/level.ts';
 import type { FlameAt } from './glow.ts';
 import type { Ground } from './ground.ts';
@@ -62,12 +62,22 @@ export function makeAir(l: Level, ground: Ground): Air {
 
 function smokeFrom(a: Air, f: FlameAt, t: number): void {
   const n = a.count++;
-  a.puffs.push({ x: f.x, y: f.y - 0.35, born: t, life: 3600, from: 0.12, to: 0.95, vx: 0.14 * (rollAt(n, 1, 40) - 0.5), vy: -0.16 - 0.1 * rollAt(n, 2, 40), kind: 'smoke' });
+  // In a draught it goes with the air, toward the way out, and rises less.
+  const blow = Math.hypot(f.wind.x, f.wind.y);
+  const vx = 0.14 * (rollAt(n, 1, 40) - 0.5) * (1 - 0.5 * blow) + f.wind.x * FLAME_LOOK.carry;
+  const vy = (-0.16 - 0.1 * rollAt(n, 2, 40)) * (1 - 0.7 * blow) + f.wind.y * FLAME_LOOK.carry;
+  // Let go a little downwind, so a blown flame isn't wrapped in its own smoke.
+  a.puffs.push({ x: f.x + f.wind.x * 0.45, y: f.y - 0.35 * (1 - blow) + f.wind.y * 0.45, born: t, life: 3600, from: 0.12, to: 0.95, vx, vy, kind: 'smoke' });
+}
+
+/** The flames that smoke: those one body holds smoke as one (the first), so two in hand don't bury their holder. */
+function smokers(flames: readonly FlameAt[]): FlameAt[] {
+  return flames.filter((f, i) => f.holder === null || !flames.slice(0, i).some((o) => o.holder === f.holder && FLAMES[o.kind].smoke > 0));
 }
 
 /** A flame smokes as time passes: each puff stays where it was let go, and rises and spreads. */
 export function smoke(a: Air, flames: readonly FlameAt[], t: number): void {
-  for (const f of flames) {
+  for (const f of smokers(flames)) {
     const rate = FLAMES[f.kind].smoke;
     if (rate <= 0 || t - (a.last.get(f.id) ?? -1e9) < 1000 / rate) continue;
     a.last.set(f.id, t);
@@ -80,7 +90,7 @@ export function smoke(a: Air, flames: readonly FlameAt[], t: number): void {
 export function settle(a: Air, flames: readonly FlameAt[], t: number): void {
   a.puffs = [];
   a.count = 0;
-  for (const f of flames) for (let k = 0; k < FLAMES[f.kind].smoke * 3.6; k++) smokeFrom(a, f, t - (k * 1000) / FLAMES[f.kind].smoke);
+  for (const f of smokers(flames)) for (let k = 0; k < FLAMES[f.kind].smoke * 3.6; k++) smokeFrom(a, f, t - (k * 1000) / FLAMES[f.kind].smoke);
 }
 
 /** Dust off the floor where a foot came down. */

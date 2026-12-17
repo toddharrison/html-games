@@ -1,7 +1,8 @@
 // Walking (SPEC 5.1, 5.2, 6.4): a step to one of the eight tiles round a body, never cutting a corner of rock; the
 // way to a tile by core's `dijkstra` (a straight step costing 2, a diagonal 3, so ways run straight where they can);
 // and standing orders played out a step a turn: go to a tile, or follow a body. An order ends on arriving, when
-// there is no way, or when something stops it (a wound, and later what SPEC 5.2 lists).
+// there is no way, or when something stops it (a wound; a flame of theirs guttering or going out, sim/flames.ts; and
+// later what else SPEC 5.2 lists).
 
 import { dijkstra } from '@html-games/core';
 import { COST } from '../content/body.ts';
@@ -67,7 +68,8 @@ export function step(s: GameState, body: Body, dx: number, dy: number, packing: 
 /** Play a body's standing order on by one step, or end it. */
 export function playOrder(s: GameState, body: Body, packing: number): void {
   const o = body.order;
-  if (!o || body.rest > 0 || body.down || body.dead) return;
+  // The light order isn't walked (sim/commands.ts `playLight`).
+  if (!o || o.o === 'light' || body.rest > 0 || body.down || body.dead) return;
   const w = s.level.w;
   let way: number[] | null;
   if (o.o === 'goto') {

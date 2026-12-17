@@ -7,6 +7,8 @@ import type { Command } from './commands.ts';
 import type { Level } from './deep/level.ts';
 import type { DraughtMap } from './draught.ts';
 import type { Hireling } from './hireling.ts';
+import type { OrderKind, Outcome } from '../content/party.ts';
+import type { Party } from './party.ts';
 import type { Streams } from './rng.ts';
 
 /** What a run is made from. */
@@ -29,7 +31,12 @@ export type Event =
   /** A flame began its last stretch (once a flame). */
   | { kind: 'gutter'; item: number; body: number | null; why: string }
   | { kind: 'out'; item: number; body: number | null; cause: OutCause; why: string }
-  | { kind: 'lit'; item: number; body: number | null; why: string };
+  | { kind: 'lit'; item: number; body: number | null; why: string }
+  /**
+   * A line said aloud by one of the party (SPEC 7.9), heard whether or not the speaker can be seen: `why` is its key.
+   * `order`: the line gives that order, newly (running drops to turns). `reply`: it answers how the standing order went.
+   */
+  | { kind: 'said'; body: number; why: string; order?: OrderKind; reply?: Outcome };
 
 export interface GameState {
   setup: Setup;
@@ -38,7 +45,7 @@ export interface GameState {
   rng: Streams;
   /** The level the expedition is in (M0: the one placeholder level, from the seed). */
   level: Level;
-  /** In id order. Body 0 is the hireling. */
+  /** In id order. Body 0 is the hireling; 1 to 3 the party, in their order of march. */
   bodies: Body[];
   /** In id order; an item is never removed. */
   items: Item[];
@@ -47,6 +54,8 @@ export interface GameState {
   draught: DraughtMap;
   /** The light the crystal holds, 0 to `CRYSTAL.most` (SPEC 8.7). */
   crystal: number;
+  /** The party of three (SPEC 7.9): where they are on their way, the order standing, what they think of the hireling. */
+  party: Party;
   events: Event[];
 }
 

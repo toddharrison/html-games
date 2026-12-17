@@ -73,5 +73,14 @@ export const COST = {
   drawPack: 3,
 } as const;
 
+/**
+ * After two bodies change places, one squeezing past the other (sim/walk.ts `step`): the turns a body moving by
+ * itself (the party) won't step back into that trade, whichever did the passing, so whoever walks past gets past and
+ * stays past and no two trade the same places back and forth; and the extra cost any way (the hireling's click-walks
+ * and follows too) pays to go through the other's tile meanwhile, so it goes round if it can, and through if not.
+ * The hireling's own steps are never refused for it (SPEC 7.9: nobody blocks a gallery). Tuning.
+ */
+export const SQUEEZED = { turns: 10, around: 40 } as const;
+
 /** A body's hands: what each can hold heavy. A weak arm holds nothing over this. */
 export const WEAK_HOLDS = 1000;

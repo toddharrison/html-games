@@ -1,5 +1,5 @@
-/* The page: the view under a thin top strip, with a quiet foot over its lower edge (what the player is told, and the
-   hands readout). System font stacks only; the true black outside the light is the page's too (SPEC 12.1): the foot
+/* The page: the view under a thin top strip, with a quiet foot over its lower edge (what the player is told, the party
+   line, and the hands readout), and what the party says over them (or, from the dark, at the view's top). System font stacks only; the true black outside the light is the page's too (SPEC 12.1): the foot
    only darkens what is under it, and its words are dim. */
 
 :root {
@@ -105,4 +105,84 @@ body {
 .foot .keys {
   display: block;
   white-space: pre;
+}
+
+.foot .party {
+  margin-top: 3px;
+}
+
+/* A party key's button: the readout's quiet words in a thin frame, the only things in the foot that take a click. */
+#app button.answer {
+  font: inherit;
+  font-size: 12px;
+  color: #a99d84;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid #3a342a;
+  border-radius: 2px;
+  padding: 0 6px;
+  margin: 0 0.5em 0 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#app button.answer:hover {
+  border-color: #6e6250;
+  color: #d8ccb2;
+}
+
+#app button.answer.dim {
+  color: #615a4c;
+}
+
+/* What one of them says, over their head: short lines, the newest last, an order's answers under it. */
+#app > .said {
+  position: absolute;
+  transform: translate(-50%, -100%);
+}
+
+.said {
+  max-width: 22em;
+  padding: 3px 8px 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  color: #d8ccb2;
+  background: rgba(0, 0, 0, 0.62);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.said .line:not(:last-of-type) {
+  color: #a99d84;
+}
+
+/* The order standing: the brightest line on the page, brighter than any reply or passing remark. */
+.said .line.order {
+  color: #f6eedc;
+}
+
+.said .answers {
+  margin-top: 3px;
+}
+
+.said .answers .answer:last-child {
+  margin-right: 0;
+}
+
+/* A voice from the dark: at the top of the view, with nothing of where it came from. */
+#app > .voices {
+  position: absolute;
+  top: calc(var(--strip) + 10px);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.said .who {
+  color: #857a66;
+  font-style: italic;
 }

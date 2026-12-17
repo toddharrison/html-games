@@ -18,9 +18,11 @@ export interface Wound {
 
 /**
  * A body's standing order, played out a step a turn until it ends or something stops it (SPEC 5.2). `light`: get
- * another light going, a step at a time (sim/flames.ts `lightPlan`), until one is lit.
+ * another light going, a step at a time (sim/flames.ts `lightPlan`), until one is lit. `keep`: follow the party,
+ * keeping the light where it serves them (sim/party.ts `playKeep`). `stand`: stand still until the party's Wait is
+ * done (sim/orders.ts).
  */
-export type Order = { o: 'goto'; x: number; y: number } | { o: 'follow'; body: number } | { o: 'light' };
+export type Order = { o: 'goto'; x: number; y: number } | { o: 'follow'; body: number } | { o: 'light' } | { o: 'keep' } | { o: 'stand' };
 
 /** An action whose effect lands when its turns are done (sim/flames.ts `finishTask`). */
 export type Task = { t: 'light'; item: number; from: number } | { t: 'strike'; item: number } | { t: 'fill'; item: number };
@@ -55,6 +57,9 @@ export interface Body {
   task: Task | null;
   /** Was the light on its tile under `SEE` at the last turn (SPEC 9.2: the dark's fear). */
   inDark: boolean;
+  /** The last body this one changed places with, squeezing past (-1 none), and the turn: not to trade back for `SQUEEZED`. */
+  traded: number;
+  tradedAt: number;
   down: boolean;
   dead: boolean;
 }
@@ -117,6 +122,8 @@ export function makeBody(id: number, x: number, y: number, attrs: Record<Attribu
     order: null,
     task: null,
     inDark: false,
+    traded: -1,
+    tradedAt: -1,
     down: false,
     dead: false,
   };

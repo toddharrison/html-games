@@ -11,7 +11,7 @@ import { lightGrid } from '../sim/deep/light.ts';
 import { crystalLight, fieldOf, flames, seen, sightOf } from '../sim/light.ts';
 import type { GameState } from '../sim/state.ts';
 import { AIR_PER, drawAir, kick, makeAir, settle, smoke } from './air.ts';
-import { drawBodies, drawnAt, flamesAt } from './bodies.ts';
+import { drawBodies, drawnAt, flamesAt, shownBodies } from './bodies.ts';
 import { dipOf, drawCrystal, drawDay, drawFlame, drawWorms } from './glow.ts';
 import { ART, bakeGround } from './ground.ts';
 
@@ -29,6 +29,8 @@ export interface View {
   draw(alpha: number, now: number): void;
   /** The tile under a point of the canvas (CSS pixels from its corner). */
   tileAt(x: number, y: number): { x: number; y: number };
+  /** Over the head of a body as it was last drawn (CSS pixels from the canvas's corner), or null if it wasn't drawn. */
+  placeOf(body: number): { x: number; y: number } | null;
   /** Can the hireling see this tile now? */
   seenAt(x: number, y: number): boolean;
   /** Fit the canvas to its box on the page. */
@@ -66,6 +68,8 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
   let last = 0;
   let held = false;
   let frame: LayerFrame | null = null;
+  /** The bodies the last frame drew, and where (tiles). */
+  let placed: { id: number; x: number; y: number }[] = [];
   let stepped = me().moved;
   /** The light the crystal holds (the sim's), 0 to 1, eased from turn to turn. */
   let drunk = 0;
@@ -147,7 +151,10 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       scene.fillStyle = '#000';
       scene.fillRect(0, 0, scene.canvas.width, scene.canvas.height);
       scene.drawImage(ground.picture, -v.x0, -v.y0);
-      drawBodies(scene, s, v, alpha, t);
+      // Only who the hireling can see: their figures, shadows, and rings.
+      const shown = shownBodies(s, field, sight, alpha);
+      placed = shown.map((b) => ({ id: b.id, ...drawnAt(s, b, alpha) }));
+      drawBodies(scene, s, shown, v, alpha, t);
 
       const fires = flamesAt(s, alpha, t, calm || held);
       if (held) settle(air, fires, t);
@@ -191,7 +198,7 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       for (const b of s.bodies) {
         const last = strides[b.id];
         if (!last || last.moved !== b.moved) strides[b.id] = { moved: b.moved, at: last ? now : now - 5000 };
-        if (b.dead || !shallow(b.x, b.y)) continue;
+        if (b.dead || !shallow(b.x, b.y) || !shown.includes(b)) continue;
         wakes.push({ ...drawnAt(s, b, alpha), since: held || calm ? RINGS.still : now - strides[b.id]!.at });
       }
       frame = {
@@ -210,7 +217,7 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
         air: haze.canvas,
         dust: MOTES,
         prisms: [prism],
-        bodies: s.bodies.filter((b) => !b.down).map((b) => ({ ...drawnAt(s, b, alpha), r: 0.24, stops: 0.6 })),
+        bodies: shown.filter((b) => !b.down).map((b) => ({ ...drawnAt(s, b, alpha), r: 0.24, stops: 0.6 })),
         wakes,
         time: t,
         ease: held ? 0 : EASE,
@@ -220,6 +227,12 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
     tileAt(x, y) {
       const c = frame?.view ?? { x: 0, y: 0 };
       return { x: Math.floor(c.x + x / (ART * scale)), y: Math.floor(c.y + y / (ART * scale)) };
+    },
+    placeOf(body) {
+      const p = placed.find((b) => b.id === body);
+      if (!p || !frame) return null;
+      const per = ART * scale;
+      return { x: (p.x - frame.view.x) * per, y: (p.y - 0.45 - frame.view.y) * per };
     },
     seenAt(x, y) {
       const i = y * l.w + x;

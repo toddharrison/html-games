@@ -5,7 +5,7 @@
 // later what else SPEC 5.2 lists).
 
 import { dijkstra } from '@html-games/core';
-import { COST } from '../content/body.ts';
+import { COST, SQUEEZED } from '../content/body.ts';
 import { walkable } from './deep/level.ts';
 import { begin, type Body, canWalk, heavy, worst } from './body.ts';
 import type { GameState } from './state.ts';
@@ -32,14 +32,40 @@ export function canStep(s: GameState, x: number, y: number, dx: number, dy: numb
   return true;
 }
 
-/** The tiles (indices) of the way from (x, y) to (tx, ty), or to the nearest tile `goal` accepts; null if none. */
-export function wayTo(s: GameState, x: number, y: number, goal: number | ((i: number) => boolean)): number[] | null {
+/**
+ * The tiles (indices) of the way from (x, y) to (tx, ty), or to the nearest tile `goal` accepts; null if none. `extra`,
+ * if given, adds to the cost of stepping onto a tile (the party going round a body, or keeping to the wall).
+ */
+export function wayTo(s: GameState, x: number, y: number, goal: number | ((i: number) => boolean), extra?: (i: number) => number): number[] | null {
   const w = s.level.w;
   return dijkstra(w * s.level.h, y * w + x, goal, (i, step) => {
     const cx = i % w;
     const cy = (i - cx) / w;
-    for (const [dx, dy] of DIRS) if (canStep(s, cx, cy, dx, dy)) step((cy + dy) * w + cx + dx, dx !== 0 && dy !== 0 ? 3 : 2);
+    for (const [dx, dy] of DIRS) {
+      if (!canStep(s, cx, cy, dx, dy)) continue;
+      const j = (cy + dy) * w + cx + dx;
+      step(j, (dx !== 0 && dy !== 0 ? 3 : 2) + (extra ? extra(j) : 0));
+    }
   });
+}
+
+/** The standing body (not down, not dead) on a tile, other than `not`, or null. Bodies don't share a tile. */
+export function bodyAt(s: GameState, x: number, y: number, not: number): Body | null {
+  for (const o of s.bodies) if (o.id !== not && !o.down && !o.dead && o.x === x && o.y === y) return o;
+  return null;
+}
+
+/** The extra cost to `body` of stepping onto each tile: the tile of one it has only just changed places with. */
+export function passCost(s: GameState, body: Body): (i: number) => number {
+  const w = s.level.w;
+  const shut = s.bodies.filter((o) => o.id !== body.id && !o.down && !o.dead && justTraded(s, body, o)).map((o) => o.y * w + o.x);
+  return (i) => (shut.includes(i) ? SQUEEZED.around : 0);
+}
+
+/** Have these two only just changed places, whichever moved? */
+function justTraded(s: GameState, a: Body, b: Body): boolean {
+  const just = (x: Body, y: Body) => x.traded === y.id && s.turn - x.tradedAt < SQUEEZED.turns;
+  return just(a, b) || just(b, a);
 }
 
 /** Turns a step takes this body: heavy, a leg wound, a crawl on a leg that can't walk. */
@@ -50,16 +76,36 @@ export function stepCost(s: GameState, body: Body, packing: number): number {
   return n;
 }
 
-/** Take one step by (dx, dy), if it can be taken: the body moves now, and the step's turns begin. */
-export function step(s: GameState, body: Body, dx: number, dy: number, packing: number): boolean {
+/**
+ * Take one step by (dx, dy), if it can be taken: the body moves now, and the step's turns begin (times `pace`: the
+ * party picking its way, sim/party.ts). A body standing there squeezes past: the two change places, at the cost of the
+ * step to the one who moves, so nobody blocks a gallery for long. One moving by itself (the party) doesn't change
+ * places back with someone it has just changed places with, for `SQUEEZED` turns (the step isn't taken); the
+ * hireling always may. One lying down is stepped over.
+ */
+export function step(s: GameState, body: Body, dx: number, dy: number, packing: number, pace = 1): boolean {
   if (body.down || body.dead || body.rest > 0 || !canStep(s, body.x, body.y, dx, dy)) return false;
+  const other = bodyAt(s, body.x + dx, body.y + dy, body.id);
+  // One moving by itself doesn't step straight back into a trade; the hireling, played, always may (SPEC 7.9).
+  if (other && body.id !== s.hireling.body && justTraded(s, body, other)) return false;
+  if (other) {
+    other.traded = body.id;
+    body.traded = other.id;
+    other.tradedAt = body.tradedAt = s.turn;
+    other.px = other.x;
+    other.py = other.y;
+    other.x = body.x;
+    other.y = body.y;
+    other.moved = s.turn;
+    other.stride = 1;
+  }
   body.px = body.x;
   body.py = body.y;
   body.x += dx;
   body.y += dy;
   body.fx = dx;
   body.fy = dy;
-  begin(body, stepCost(s, body, packing), heavy(s, body, packing));
+  begin(body, stepCost(s, body, packing) * pace, heavy(s, body, packing));
   body.moved = s.turn;
   body.stride = body.rest;
   return true;
@@ -68,8 +114,8 @@ export function step(s: GameState, body: Body, dx: number, dy: number, packing: 
 /** Play a body's standing order on by one step, or end it. */
 export function playOrder(s: GameState, body: Body, packing: number): void {
   const o = body.order;
-  // The light order isn't walked (sim/commands.ts `playLight`).
-  if (!o || o.o === 'light' || body.rest > 0 || body.down || body.dead) return;
+  // The light order isn't walked (sim/commands.ts `playLight`); following the party and standing are the party's (sim/party.ts).
+  if (!o || (o.o !== 'goto' && o.o !== 'follow') || body.rest > 0 || body.down || body.dead) return;
   const w = s.level.w;
   let way: number[] | null;
   if (o.o === 'goto') {
@@ -77,7 +123,7 @@ export function playOrder(s: GameState, body: Body, packing: number): void {
       body.order = null;
       return;
     }
-    way = wayTo(s, body.x, body.y, o.y * w + o.x);
+    way = wayTo(s, body.x, body.y, o.y * w + o.x, passCost(s, body));
   } else {
     const t = s.bodies[o.body];
     if (!t || t.dead) {
@@ -87,7 +133,7 @@ export function playOrder(s: GameState, body: Body, packing: number): void {
     }
     // Keep a step behind: next to it is near enough.
     if (Math.abs(t.x - body.x) <= 1 && Math.abs(t.y - body.y) <= 1) return;
-    way = wayTo(s, body.x, body.y, (i) => Math.abs((i % w) - t.x) <= 1 && Math.abs(Math.floor(i / w) - t.y) <= 1);
+    way = wayTo(s, body.x, body.y, (i) => Math.abs((i % w) - t.x) <= 1 && Math.abs(Math.floor(i / w) - t.y) <= 1, passCost(s, body));
   }
   const next = way?.[0];
   if (next === undefined) {

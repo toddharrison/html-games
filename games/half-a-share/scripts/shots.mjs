@@ -1,8 +1,12 @@
 // Screenshots of the game in headless Chromium through `openBrowser` (the start of SPEC 13.6's tour): the hireling
 // walked to places worth seeing on a few seeds, by the commands a player gives; then the flames on one seed (each
 // height, the lantern's hood, wick, and hook, a candle left behind, two torches, guttering, the draught, the crystal
-// after the light, the rings in shallow water), each with a close-up round the hireling. Writes renders/shots/ (or
-// the folder given); exits non-zero on a page error or where the drawing and the sim's light disagree.
+// after the light, the rings in shallow water), each with a close-up round the hireling; then the party on the same
+// seed (setting off, the file in the gallery, an order over its speaker, a voice from the dark, the halt at the
+// crystal, turning for home, the three close up, the hireling hanging back), each with a close-up round what matters
+// in it. The party is in every picture as the run has it: where one of their orders stops a walk, the walk is given
+// again, as a player would. Writes renders/shots/ (or the folder given); exits non-zero on a page error or where the
+// drawing and the sim's light disagree.
 //
 //   npm run shots -w half-a-share [-- <folder>]
 
@@ -22,13 +26,26 @@ const url = server.resolvedUrls.local[0];
 const b = await openBrowser({ width: 1280, height: 800, name: 'half-a-share-shots', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 let failed = false;
 
+/**
+ * Walk to a tile as a player does, page code: a click there, and again each time one of the party's orders stops the
+ * walk (it is left to stand or lapse), until there or the walk can go no further.
+ */
+const GO = `(x, y) => { const h = window.halfShare; const s = h.state(); const me = s.bodies[s.hireling.body];
+  for (let k = 0; k < 20 && (me.x !== x || me.y !== y); k++) {
+    const order = s.party.order;
+    if (!h.send({ c: 'goto', x, y })) break;
+    h.advance(400, true);
+    // Stopped short with no new order: no way on.
+    if (s.party.order === order && (me.x !== x || me.y !== y)) break;
+  } }`;
+
 /** Walk the hireling to a tile (or as near as they can get) and settle the picture. */
 const walkTo = (expr) => `(() => {
   const h = window.halfShare; const s = h.state(); const l = s.level; const p = ${expr};
-  if (h.send({ c: 'goto', x: p.x, y: p.y })) h.advance(400, true);
+  (${GO})(p.x, p.y);
   h.still(true);
   const b = s.bodies[s.hireling.body];
-  return [b.x, b.y, p.x, p.y].join(' ');
+  return [b.x, b.y, p.x, p.y].join(' ') + ' on turn ' + s.turn;
 })()`;
 /** The walkable tile nearest a wanted one. */
 const near = (want) => `(() => { const q = ${want}; let best = null; let bd = 1e9;
@@ -59,8 +76,23 @@ const HELPERS = `(() => {
       if (!h.send(cmd)) throw new Error('refused: ' + JSON.stringify(cmd));
       h.advance(60, true);
     },
-    walk(x, y) { free(); if (h.send({ c: 'goto', x, y })) h.advance(400, true); },
+    walk(x, y) { free(); (${GO})(x, y); },
     item(kind) { return s.items.find((it) => it.kind === kind && it.at.on !== 'floor' && it.at.body === me().id); },
+    /** Give a command now, as a key does, and play no turn. */
+    press(cmd) { if (!h.send(cmd)) throw new Error('refused: ' + JSON.stringify(cmd)); },
+    /** Play turns as an obliging player: Enter to an order, else F, whenever free; until \`done()\` or \`most\` turns. */
+    oblige(done, most = 400) {
+      for (let n = 0; n < most && !done(); n++) {
+        if (me().rest === 0 && !me().order) h.send(s.party.order ? { c: 'obey' } : { c: 'followParty' });
+        h.advance(1);
+      }
+    },
+    /** The middle of where these bodies are drawn (those that are), in the window's pixels. */
+    mid(ids) {
+      const c = document.querySelector('canvas.view').getBoundingClientRect();
+      const at = ids.map((id) => h.placeOf(id)).filter((p) => p);
+      return [c.left + at.reduce((a, p) => a + p.x, 0) / at.length, c.top + at.reduce((a, p) => a + p.y, 0) / at.length];
+    },
     near(q) { let best = null; let bd = 1e9;
       for (let i = 0; i < l.kind.length; i++) { const x = i % l.w, y = Math.floor(i / l.w);
         if (![1, 2, 9].includes(l.kind[i]) || (l.detail[i] & 4)) continue;
@@ -117,6 +149,29 @@ const FLAME_SHOTS = [
   ]),
 ];
 
+/**
+ * The party's shots on the flame seed: a name, what to do before it is taken (page code), and where its close-up is
+ * centred (page code giving the window's pixels; the hireling, at the view's middle, if none).
+ */
+const PARTY_SHOTS = [
+  // F at once: Aldith's first Follow is done as it is said, and they set off in from the mouth.
+  ['party-mouth', `sh.press({ c: 'followParty' }); window.halfShare.advance(3);`, 'sh.mid([0, 1, 2, 3])'],
+  ['party-gallery', `sh.press({ c: 'followParty' }); window.halfShare.advance(16);`, 'sh.mid([0, 1, 2, 3])'],
+  // F carries to the halt at the breakthrough: Aldith's Wait stands over her, with its answers.
+  ['party-order', `sh.press({ c: 'followParty' }); window.halfShare.advance(200, true);`, 'sh.mid([sh.s.party.order.by])'],
+  // In the gallery the torch is put out: Light! from the dark, heard and not seen.
+  ['party-dark', `sh.press({ c: 'followParty' }); window.halfShare.advance(14); sh.press({ c: 'putOut', item: sh.item('torch').id });
+     for (let n = 0; n < 10 && sh.s.party.order?.kind !== 'light'; n++) window.halfShare.advance(1);`,
+   `(() => { const r = document.querySelector('.voices').getBoundingClientRect(); return [r.left + r.width / 2, r.top + 90]; })()`],
+  ['party-crystal', `sh.oblige(() => sh.s.party.crystal);`, 'sh.mid([3])'],
+  // Turning for home: Aldith's "Up." and her Follow, both over her, the Follow with its answers.
+  ['party-home', `sh.oblige(() => sh.s.party.stage === 'out');`, 'sh.mid([1])'],
+  // Following them round the gallery's bend, the three close by the hireling's torch.
+  ['party-close', `sh.oblige(() => sh.s.turn >= 24);`, 'sh.mid([0, 1, 2, 3])'],
+  // F a while, then stopped and left standing: they walk on to the edge of the light and stop there.
+  ['party-edge', `sh.press({ c: 'followParty' }); window.halfShare.advance(13); sh.press({ c: 'stop' }); window.halfShare.advance(9);`, 'sh.mid([1, 2, 3])'],
+];
+
 try {
   for (const seed of ['7', '42', '1234']) {
     await b.goto(`${url}?seed=${seed}`);
@@ -130,20 +185,26 @@ try {
       console.log(`${seed} ${name}: at ${where}; ${r.checked - r.mismatches.length}/${r.checked} tiles agree${r.mismatches.length ? ` (first: ${JSON.stringify(r.mismatches.slice(0, 5))})` : ''}`);
     }
   }
-  for (const [name, setUp] of FLAME_SHOTS) {
+  for (const [name, setUp, focus] of [...FLAME_SHOTS, ...PARTY_SHOTS]) {
     await b.goto(`${url}?seed=${FLAME_SEED}`);
     await b.waitFor('window.halfShare && true');
     await b.evaluate(HELPERS);
-    const where = await b.evaluate(`(() => { ${setUp}; window.halfShare.still(true); const m = sh.me(); return m.x + ' ' + m.y; })()`);
+    const where = await b.evaluate(`(() => { ${setUp}; window.halfShare.still(true); const m = sh.me(); return m.x + ' ' + m.y + ' on turn ' + sh.s.turn; })()`);
     await sleep(80);
     writeFileSync(resolve(out, `${FLAME_SEED}-${name}.png`), await b.screenshot());
-    // A close-up round the hireling, who is at the view's middle.
-    const box = await b.evaluate(`(() => { const r = document.querySelector('canvas.view').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-    const { data } = await b.send('Page.captureScreenshot', { format: 'png', clip: { x: box[0] - 160, y: box[1] - 100, width: 320, height: 200, scale: 2 } });
+    // A close-up round the hireling, who is at the view's middle, or round what the shot is of; kept in the window.
+    const box = await b.evaluate(
+      focus ?? `(() => { const r = document.querySelector('canvas.view').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+    );
+    const cx = Math.max(160, Math.min(1280 - 160, box[0]));
+    const cy = Math.max(100, Math.min(800 - 100, box[1]));
+    const { data } = await b.send('Page.captureScreenshot', { format: 'png', clip: { x: cx - 160, y: cy - 100, width: 320, height: 200, scale: 2 } });
     writeFileSync(resolve(out, `${FLAME_SEED}-${name}-close.png`), Buffer.from(data, 'base64'));
     const r = await b.evaluate('window.halfShare.check()');
     if (r.mismatches.length) failed = true;
-    console.log(`${FLAME_SEED} ${name}: at ${where}; ${r.checked - r.mismatches.length}/${r.checked} tiles agree${r.mismatches.length ? ` (first: ${JSON.stringify(r.mismatches.slice(0, 5))})` : ''}`);
+    const said = name.startsWith('party') ? await b.evaluate(`(() => { const s = window.halfShare.state(); const o = s.party.order;
+      return ' (turn ' + s.turn + ', ' + s.party.stage + (o ? ', ' + o.kind + ' by ' + o.by + (window.halfShare.placeOf(o.by) ? ', seen' : ', unseen') : '') + ')'; })()`) : '';
+    console.log(`${FLAME_SEED} ${name}: at ${where}${said}; ${r.checked - r.mismatches.length}/${r.checked} tiles agree${r.mismatches.length ? ` (first: ${JSON.stringify(r.mismatches.slice(0, 5))})` : ''}`);
   }
   if (b.errors.length) {
     failed = true;

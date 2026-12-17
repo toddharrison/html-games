@@ -25,6 +25,11 @@ function settle(s: GameState, max = 50): number {
   return n;
 }
 
+/** Take the party (bodies 1 to 3) out of play, for a test of the hireling alone: they walk and give orders that stop a walk. */
+function partyAside(s: GameState): void {
+  for (const m of s.party.members) s.bodies[m.body]!.dead = true;
+}
+
 /** Apply a command and play its turns out. */
 function act(s: GameState, cmd: Parameters<typeof applyCommand>[1]): number {
   expect(applyCommand(s, cmd), JSON.stringify(cmd)).toBe(true);
@@ -122,6 +127,7 @@ describe('walking', () => {
 
   it('goes to a clicked tile a step a turn, and stops there', () => {
     const s = newGame({ seed: 'goto' });
+    partyAside(s);
     const b = hirelingBody(s);
     b.attrs.strength = 8;
     const to = s.level.breakthrough;
@@ -143,15 +149,17 @@ describe('walking', () => {
 
   it('follows a body, keeping a step behind', () => {
     const s = newGame({ seed: 'follow' });
+    partyAside(s);
     const h = hirelingBody(s);
     h.attrs.strength = 8;
     const t = s.level.breakthrough;
-    s.bodies.push(makeBody(1, t.x, t.y, evenAttrs(5)));
-    expect(applyCommand(s, { c: 'follow', body: 1 })).toBe(true);
+    const id = s.bodies.length;
+    s.bodies.push(makeBody(id, t.x, t.y, evenAttrs(5)));
+    expect(applyCommand(s, { c: 'follow', body: id })).toBe(true);
     for (let i = 0; i < 80; i++) step(s);
     expect(Math.abs(h.x - t.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(h.y - t.y)).toBeLessThanOrEqual(1);
-    expect(h.order).toEqual({ o: 'follow', body: 1 });
+    expect(h.order).toEqual({ o: 'follow', body: id });
   });
 });
 

@@ -4,8 +4,10 @@
 // Space holds. Keys and clicks are commands, applied when the hireling can act: arrows or WASD step (Q, E, Z, C the
 // diagonals), a held direction walks on, `.` waits, Escape stops an order, X changes hands, a click walks there; the
 // flame keys (SPEC 12.6: L, R, V, H, T, G, O, and P to fill, K for the hook) are in ui/hands.ts, with the readout at the
-// foot. What happens to a flame, and why an order is refused, is told there too (ui/messages.ts). Running drops to
-// turns when the hireling is hurt or a flame goes out (each cause a setting, later).
+// foot. What happens to a flame, and why an order is refused, is told there too (ui/messages.ts). The party (ui/party.ts):
+// F follows them, Enter does the order standing, N refuses it (and the buttons by the order and at the foot); what
+// they say shows over them and in the log. Running drops to turns when the hireling is hurt, a flame goes out, or one
+// of them gives an order (each cause a setting, later).
 
 import { makeTurnClock, startTurnLoop, switchMode, trackKeys } from '@html-games/core/platform';
 import { say } from '../content/text/index.ts';
@@ -17,6 +19,7 @@ import type { Event, GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { commandFor, FLAME_KEYS, type FlameKey, showHands } from '../ui/hands.ts';
 import { createLog, toldOf } from '../ui/messages.ts';
+import { createSpeech, PARTY_KEYS, type PartyKey, showParty } from '../ui/party.ts';
 
 /** Steps tapped ahead of the one being walked that are remembered: more would walk on after the player thinks better. */
 const AHEAD = 3;
@@ -47,19 +50,32 @@ export function startApp(root: HTMLElement, seed: string): void {
   }
   window.addEventListener('resize', () => view.fit());
   const handsText = root.querySelector<HTMLElement>('.hands')!;
+  const partyText = root.querySelector<HTMLElement>('.party')!;
   const log = createLog(root.querySelector<HTMLElement>('.log')!);
-  /** The state changed: the light, and the readout. */
+  /** A party key or its button: F and Enter wait their turn as the flame keys do; saying no takes no hands, and is said now. */
+  const press = (key: PartyKey) => {
+    if (key !== 'KeyN') waiting = [PARTY_KEYS[key]];
+    else if (!send(PARTY_KEYS.KeyN)) log.tell(refusal(s, PARTY_KEYS.KeyN)!);
+  };
+  const speech = createSpeech(root, canvas, press);
+  /** Time on the page for how long a line stays, in ms: a script's turns (`advance`) pass at the running pace. */
+  let skipped = 0;
+  const pageNow = () => performance.now() + skipped;
+  /** The state changed: the light, and the readouts. */
   const changed = () => {
     view.turned();
     showHands(handsText, s);
+    showParty(partyText, s, press);
   };
   /** Tell what these events tell the player; true if running should drop to turns. */
   const tell = (events: readonly Event[]): boolean => {
+    speech.heard(s, events, pageNow());
     const told = toldOf(s, events, view.seenAt);
     for (const line of told.lines) log.tell(line);
     return told.drop;
   };
   showHands(handsText, s);
+  showParty(partyText, s, press);
 
   const record: Recorded[] = [];
   const clock = makeTurnClock(PACE, 'turns');
@@ -78,8 +94,8 @@ export function startApp(root: HTMLElement, seed: string): void {
     const before = s.events.length;
     if (!applyCommand(s, cmd)) return false;
     if (cmd.c !== 'wait') record.push({ at: s.turn, cmd });
-    tell(s.events.slice(before));
     changed();
+    tell(s.events.slice(before));
     return true;
   };
 
@@ -98,6 +114,9 @@ export function startApp(root: HTMLElement, seed: string): void {
         send({ c: 'stop' });
       } else if (code === 'KeyX') {
         waiting = [{ c: 'swap' }];
+      } else if (code in PARTY_KEYS) {
+        e.preventDefault();
+        press(code as PartyKey);
       } else if ((FLAME_KEYS as readonly string[]).includes(code)) {
         const cmd = commandFor(s, code as FlameKey);
         if (typeof cmd === 'string') log.tell(cmd);
@@ -126,6 +145,7 @@ export function startApp(root: HTMLElement, seed: string): void {
     const key = clock.paused ? 'core.clock.paused' : clock.mode === 'turns' ? 'core.clock.turns' : clock.speed === 2 ? 'core.clock.running2' : 'core.clock.running';
     clockText.textContent = say(key, { n: s.turn });
     view.draw(alpha, now);
+    speech.show(s, view.placeOf, pageNow());
   };
 
   startTurnLoop({
@@ -165,6 +185,8 @@ export function startApp(root: HTMLElement, seed: string): void {
     advance(n: number, untilFree = false) {
       for (let i = 0; i < n && !(untilFree && !hirelingBusy(s)); i++) {
         step(s);
+        skipped += 1000 / PACE;
+        view.turned();
         tell(s.events);
       }
       changed();
@@ -177,6 +199,7 @@ export function startApp(root: HTMLElement, seed: string): void {
       draw(1, 0);
     },
     seenAt: (x: number, y: number) => view.seenAt(x, y),
+    placeOf: (body: number) => view.placeOf(body),
     drawn: () => view.drawn(),
     check: () => view.check(),
   };
@@ -191,6 +214,8 @@ declare global {
       advance(turns: number, untilFree?: boolean): void;
       still(on: boolean): void;
       seenAt(x: number, y: number): boolean;
+      /** Over a body's head as last drawn (page pixels from the canvas's corner), or null if it wasn't drawn. */
+      placeOf(body: number): { x: number; y: number } | null;
       drawn(): { x: number; y: number; viewX: number; viewY: number };
       check(): { checked: number; mismatches: [number, number][] };
     };

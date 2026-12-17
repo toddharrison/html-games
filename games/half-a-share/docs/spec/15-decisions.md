@@ -2,6 +2,19 @@
 
 Newest block first. **The user's** marks only the user's own calls; everything else is **provisional** until the user rules, with the question that holds it.
 
+## 2026-12-17: the party of three (M0 item 9)
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| M0's three: Aldith Corrow (blade, leads), Bram Tolley (shield), Ivaine Sedge (wick); to the crystal and back, with two halts | Provisional, until the board (M3) | 7.9 | |
+| None of the party carries a light | Provisional (from 7.1) | 7.9 | |
+| One measure of how well a body sees (well, poorly, not at all) sets the party's pace, their orders, and later how they fight | Provisional (from 9.1) | 7.9, 10.2 | |
+| The party stops at the light's edge, and left in the dark too long gives up the goal and feels its way out | Provisional (from 7.3) | 7.9 | |
+| An order is judged by what is done, not by the key pressed: promptly, slowly, refused, or let pass | Provisional (from 7.4) | 7.9 | |
+| Enter does an order, N refuses it | Provisional | 12.6 | |
+| Opinion is never a number on the page: heard in the voice, read in a few words | Provisional (from 12.2) | 7.9 | |
+| Companions squeeze past each other; bodies don't share a tile | Provisional | 7.9 | |
+
 ## 2026-12-17: flames (M0 item 8)
 
 | Decision | Whose | SPEC | Q |

@@ -1,0 +1,115 @@
+// M0's party of three (SPEC 7.9): who they are, how they walk by the light, the halts on their way, their orders,
+// and what they think of the hireling. Names, callings, the route, the halts, and the four orders are the spec's; every
+// number here is tuning. The words are in content/text/party.ts; `LINES` says which keys each spoken line may take.
+
+import type { Attribute } from './body.ts';
+
+export type Who = 'aldith' | 'bram' | 'ivaine';
+export type Calling = 'blade' | 'shield' | 'wick';
+
+/** The order of march, which is also their bodies' order: body 1 leads. */
+export const FILE: readonly Who[] = ['aldith', 'bram', 'ivaine'];
+
+/** Each of the three: their calling, their name's text key, and the attributes their rolls are made round. */
+export const MEMBERS: Record<Who, { calling: Calling; name: string; attrs: Record<Attribute, number> }> = {
+  // Strong, quick, brave.
+  aldith: { calling: 'blade', name: 'party.name.aldith', attrs: { strength: 7, endurance: 6, agility: 7, wits: 5, nerve: 8 } },
+  // Very strong, hardy, slow.
+  bram: { calling: 'shield', name: 'party.name.bram', attrs: { strength: 9, endurance: 8, agility: 3, wits: 5, nerve: 6 } },
+  // Sharp, slight, easily frightened.
+  ivaine: { calling: 'wick', name: 'party.name.ivaine', attrs: { strength: 3, endurance: 4, agility: 5, wits: 8, nerve: 3 } },
+};
+/** Each attribute is rolled this much either side of its calling's (on the `party` stream), within 1 to 10. */
+export const ROLL = 1;
+
+/**
+ * How well a body sees (sim/light.ts `seeing`): not at all when its own tile is under `SEE` (content/light.ts);
+ * well when its own tile and the `ahead` tiles before it all have `well` or more; poorly otherwise. Set against the
+ * flames' reach (content/light.ts `FLAMES`): a torch carried at the back of the file lights the whole file well, a
+ * candle, a slit, or a torch held low doesn't (tests/party.test.ts).
+ */
+export const SEEING = { well: 500, ahead: 2 } as const;
+
+/** Turns a step takes, times the body's own: seeing well, poorly, and feeling the way in the dark. */
+export const PACE = { well: 1, poorly: 2, feel: 4 } as const;
+
+/** Extra path cost of a tile another body stands on (they go round when they can), and of one off the wall when feeling the way. */
+export const WAY = { body: 6, offWall: 4 } as const;
+
+/**
+ * The halts: at the breakthrough Aldith goes `ahead` steps on toward the crystal and looks for `turns`; at the crystal,
+ * once the leader is within `near` of the tile before it, Ivaine studies it for `turns`. A halt counts down only on
+ * turns its one (Aldith, Ivaine) can see where they stand.
+ */
+export const HALTS = { look: { turns: 12, ahead: 3 }, study: { turns: 20, near: 2 } } as const;
+
+export type OrderKind = 'light' | 'closer' | 'follow' | 'wait';
+export type Outcome = 'prompt' | 'slow' | 'refused' | 'letPass';
+export type Tone = 'well' | 'plain' | 'sour';
+
+export const ORDERS = {
+  /** Done within this many turns of being given is done promptly; later, slowly. */
+  prompt: { light: 10, closer: 6, follow: 4, wait: 3 },
+  /** Not done after this many turns, it has been let pass. A Wait runs to the end of its halt. */
+  lapse: { light: 30, closer: 20, follow: 15 },
+  /** Turns a condition holds before its order is given. */
+  notice: { light: 2, closer: 3, follow: 3 },
+  /** After an order is settled, the same one isn't given again for this many turns unless things are worse. */
+  quiet: 30,
+  /** An open flame this near (tiles, either way) to one of them is light near the party. */
+  near: 8,
+  /** The hireling this far from the nearest of them has fallen far behind. */
+  far: 7,
+  /** A Follow done by hand: the hireling has moved and is this near the nearest of them. */
+  file: 3,
+  /** A Follow given again while quiet only if the hireling has fallen this much further behind. */
+  worse: 4,
+  /** The others hear an order and how it went within this many tiles of the speaker. */
+  earshot: 12,
+} as const;
+
+/**
+ * What they think of the hireling, 0 to 100: starting at `start` give or take `spread` (rolled), moved by how each
+ * order went (the speaker by the whole step, the others who heard it by half), and by `dark` every `darkEvery` turns
+ * a body is left in the dark. Heard as a tone: sour under `sour`, well from `well`.
+ */
+export const OPINION = {
+  start: 50,
+  spread: 3,
+  most: 100,
+  sour: 40,
+  well: 60,
+  step: { prompt: 6, slow: 1, refused: -8, letPass: -12 } as Record<Outcome, number>,
+  dark: -1,
+  darkEvery: 4,
+} as const;
+
+/** Turns in a row they will stand for want of light before giving up the goal, by the leader's tone. */
+export const PATIENCE: Record<Tone, number> = { well: 55, plain: 40, sour: 28 };
+
+/**
+ * The spoken lines: each group's keys in the text table (content/text/party.ts). When a group is said again the next
+ * key is taken, round and round, so a line repeats only after its fellows.
+ */
+export const LINES: Record<string, readonly string[]> = {
+  'light.well': ['party.light.well.1'],
+  'light.plain': ['party.light.plain.1'],
+  'light.sour': ['party.light.sour.1'],
+  'closer.well': ['party.closer.well.1'],
+  'closer.plain': ['party.closer.plain.1'],
+  'closer.sour': ['party.closer.sour.1'],
+  'follow.well': ['party.follow.well.1', 'party.follow.well.2'],
+  'follow.plain': ['party.follow.plain.1', 'party.follow.plain.2'],
+  'follow.sour': ['party.follow.sour.1', 'party.follow.sour.2'],
+  'wait.well': ['party.wait.well.1'],
+  'wait.plain': ['party.wait.plain.1'],
+  'wait.sour': ['party.wait.sour.1'],
+  prompt: ['party.reply.prompt.1', 'party.reply.prompt.2'],
+  slow: ['party.reply.slow.1', 'party.reply.slow.2'],
+  refused: ['party.reply.refused.1', 'party.reply.refused.2'],
+  letPass: ['party.reply.letPass.1', 'party.reply.letPass.2'],
+  crystal: ['party.say.crystal'],
+  home: ['party.say.home'],
+  giveUp: ['party.say.giveUp'],
+  mouth: ['party.say.mouth'],
+};

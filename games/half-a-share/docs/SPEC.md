@@ -15,6 +15,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 5 | [spec/05-time.md](spec/05-time.md) | The turn, **turns and running and the switch (5.2)** | Anything timed, input, the clock |
 | 6 | [spec/06-hireling.md](spec/06-hireling.md) | Who they are, the body, **hands and load (6.3)**, actions, **stats and growth (6.5)**, standing, guides | Driving the hireling |
 | 7 | [spec/07-party.md](spec/07-party.md) | Callings, minds, how a party decides, **orders (7.4)**, goals, loot, the fence, and payday, other parties, from the town and the road | Adventurers |
+| 7.9 | [spec/07-party-m0.md](spec/07-party-m0.md) | M0's party of three: who, where they go, **following the light**, the four orders, opinion | The party in M0 |
 | 8 | [spec/08-deep.md](spec/08-deep.md) | **The history laid down (8.1)**, levels, what lasts and the shift, **bad air (8.4)**, creatures, traps, loot, **what it looks like (8.7)** | Generating or changing the Deep, drawing it |
 | 9 | [spec/09-light-magic.md](spec/09-light-magic.md) | **Light (9.1)**, **flame to manage (9.2)**, **the draw (9.3)**, hedge knacks, why, magic things | Light, magic |
 | 10 | [spec/10-fights.md](spec/10-fights.md) | Whose fight it is, **the one rule (10.2)**, what a hireling can do, death | Any fight |

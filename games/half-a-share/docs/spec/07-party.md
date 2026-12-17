@@ -40,3 +40,6 @@ Other parties go down too, with their own hirelings, in the same world. They are
 The Deep draws adventurers from far off, and the town lives off them: inns, the chandler, the fence, the smith, the temple that buries them. How many come, and what kind, follows the Deep's name abroad: a famous haul brings a crowd, a run of deaths thins it (the user's call, Q24).
 - **Locals** have a name at the table, kin in town, and a past the margins may know.
 - **Strangers** come by the road with kit from elsewhere, their own ways, and no one to vouch for them, until the table and the margins catch up. A slip from a stranger is a gamble in both directions.
+
+## 7.9 M0's party of three
+The fixed party of the first milestone, how the party follows the light, its four orders, and the simple opinion: [07-party-m0.md](07-party-m0.md).

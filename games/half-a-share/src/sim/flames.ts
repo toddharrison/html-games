@@ -5,7 +5,7 @@
 // out is told with its cause. Each turn the crystal drinks the flames' light and gives it back, and a body in the dark
 // grows afraid. Rules work for any body; the commands are the hireling's (sim/commands.ts). Numbers: content/flames.ts.
 
-import { addDirect } from '@html-games/light';
+import { addDirect, type LightField } from '@html-games/light';
 import { KINDS } from '../content/deep.ts';
 import { FEAR } from '../content/body.ts';
 import { BURN, CRYSTAL, DARK, DRAUGHT, FLAME_COST, FLAME_SKILL, FUEL, LIGHT_FIRST, STRIKE, WICK, type Wick } from '../content/flames.ts';
@@ -150,9 +150,9 @@ export function tickFlames(s: GameState): void {
  * The light's turn, once the flames have burned: the crystal takes in a share of the flames' light falling before
  * it and gives some back; then each body in the dark (the light on its tile under `SEE`) is frightened, sharply when
  * the light has just gone and a little each turn after, never past shaking by the dark alone, and its fear doesn't
- * pass there.
+ * pass there. The field it worked out is returned, for the party to walk by (sim/party.ts).
  */
-export function tickLight(s: GameState): void {
+export function tickLight(s: GameState): LightField {
   const l = s.level;
   const front = l.crystalFront;
   const near = flames(s).filter((f) => (f.x - front.x) * (f.x - front.x) + (f.y - front.y) * (f.y - front.y) < f.radius * f.radius);
@@ -175,6 +175,7 @@ export function tickLight(s: GameState): void {
     }
     b.inDark = dark;
   }
+  return field;
 }
 
 /** A body's action done: what it was for lands now (lit, struck, filled), if it still can. */

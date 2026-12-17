@@ -47,6 +47,11 @@ function game(seed: string): { s: GameState; b: Body; torch: Item } {
   return { s, b, torch: inHand(s, 0, 0)! };
 }
 
+/** Take the party (bodies 1 to 3) out of play, for a test of the hireling alone: they squeeze past and give orders. */
+function partyAside(s: GameState): void {
+  for (const m of s.party.members) s.bodies[m.body]!.dead = true;
+}
+
 function moveTo(b: Body, x: number, y: number): void {
   b.x = b.px = x;
   b.y = b.py = y;
@@ -126,6 +131,7 @@ describe('lives and burning (SPEC 9.1, 9.2)', () => {
     expect(burnPerTurn('torch', 'ordinary', 60, 2)).toBeLessThan(burnPerTurn('torch', 'ordinary', 60, 0));
     expect(burnPerTurn('candle', 'ordinary', 0, 3)).toBeLessThan(BURN);
     const { s, b, torch } = game('draught');
+    partyAside(s);
     const at = windy(s, 50);
     moveTo(b, at.x, at.y);
     const d = draughtAt(s, at.x, at.y).strength;

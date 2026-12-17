@@ -50,3 +50,18 @@ Where each built thing lives, in the order built. Paths are relative to the game
 - The light package: `LayerLight.sharp`, `LayerFrame.wakes` ([its FEATURES 2](../../../packages/light/docs/FEATURES.md)).
 - Tests: `tests/hands.test.ts`.
 - FEATURES: [05-flames.md](features/05-flames.md) ("Flames on the page").
+
+## M0 item 9. The party, the sim's half (2026-12-17)
+- Who, the march, the route, giving up, following them: `src/sim/party.ts` (`placeParty`, `tickParty`, `playKeep`, `playStand`, `partyNow`); the orders, opinion, and the commands: `src/sim/orders.ts` (`giveOrder`, `tickOrders`, `partyCommand`, `speak`, `toneOf`).
+- The seeing measure: `src/sim/light.ts` (`seeingFrom`, `seeing`). Squeezing past (the party not straight back) and paths with a cost: `src/sim/walk.ts` (`step`, `passCost`, `wayTo`, `bodyAt`), `SQUEEZED` in `src/content/body.ts`. State, events, orders, the turn: `src/sim/state.ts` (`party`, the `said` event), `body.ts` (`keep`, `stand`), `commands.ts`, `step.ts`, `newGame.ts`, `flames.ts` (`tickLight` returns the field).
+- Numbers: `src/content/party.ts`. Text: `src/content/text/party.ts`.
+- The scripted hireling: `src/tools/bot.ts`, `scripts/bot.ts` (`npm run bot`).
+- Tests: `tests/party.test.ts`.
+- FEATURES: [06-party.md](features/06-party.md) ("The party in the sim").
+
+## M0 item 9. The party, on the page (2026-12-17)
+- The party drawn: `src/render/bodies.ts` (`Look`, `HIRELING`, `ALDITH`, `BRAM`, `IVAINE`, `LOOKS` by the roster's `who`, `figure`, `shownBodies`; `drawBodies` takes the bodies to draw); `src/render/view.ts` (the figures, shadows, and rings of `shownBodies` only; `placeOf`, where a body was last drawn). Tests: `tests/figures.test.ts`.
+- What they say, the answers, the keys, the foot line: `src/ui/party.ts` (`PARTY_KEYS`, `answersOf`, `bubblesOf`, `footOf`, `showParty`, `createSpeech`, `STAY`); the log's lines: `src/ui/messages.ts` (`toldOf`, `Told`); bound in `src/platform/app.ts` (F, Enter, N, the buttons, an order dropping to turns, `window.halfShare.placeOf`); `index.html` (`.foot .party`), `src/ui/page.css` (`.said`, `.voices`, `button.answer`).
+- Text: `src/content/text/party.ts` (`party.page.*`, `party.answer.*`, `party.foot.*`). Pictures: `scripts/shots.mjs` (`PARTY_SHOTS`; walks given again when an order stops them).
+- Tests: `tests/party-page.test.ts`.
+- FEATURES: [06-party.md](features/06-party.md) ("The party drawn", "The party on the page").

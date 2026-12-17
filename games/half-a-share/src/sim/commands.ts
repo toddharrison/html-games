@@ -2,7 +2,8 @@
 // one that can't be carried out is refused, changes nothing, and isn't recorded, and `refusal` says why (a text
 // key) without changing anything. In running time a turn with no command given is a wait, so the two ways of
 // playing are one sim (SPEC 5.2). Each is the hireling's: an action begins now and takes its turns (SPEC 5.1); while
-// one is under way, anything but `stop` is refused. The light order (L) plays the same actions for any body.
+// one is under way, anything but `stop` and `refuse` is refused. The light order (L) plays the same actions for any
+// body.
 
 import { BELT_HOLDS, ITEMS } from '../content/items.ts';
 import { COST } from '../content/body.ts';
@@ -10,6 +11,7 @@ import type { Hood, Wick } from '../content/flames.ts';
 import { begin, type Body, dropFromHand, freeHand, handUsable, inHand, inPack, onBelt } from './body.ts';
 import { flameCommand, lightPlan } from './flames.ts';
 import { hirelingBody, skillOf } from './hireling.ts';
+import { partyCommand, type PartyCommand } from './orders.ts';
 import type { GameState } from './state.ts';
 import { canStep, step } from './walk.ts';
 
@@ -52,7 +54,9 @@ export type Command =
   | { c: 'hang'; item: number }
   | { c: 'unhang' }
   /** L: get another light going, a step at a time, until one is lit or something stops it. */
-  | { c: 'light' };
+  | { c: 'light' }
+  /** The party (sim/orders.ts): F follow them; Enter do the order standing; N refuse it. */
+  | PartyCommand;
 
 /** Can the hireling begin an action now? */
 export function canAct(s: GameState): boolean {
@@ -83,6 +87,8 @@ export function act(s: GameState, b: Body, cmd: Command, apply: boolean): string
     }
     return null;
   }
+  // Saying no takes no hands: it can be said while busy, or down.
+  if (cmd.c === 'refuse') return b.dead ? 'flames.refuse.down' : partyCommand(s, b, cmd, apply);
   if (b.dead || b.down) return 'flames.refuse.down';
   if (b.rest > 0) return 'flames.refuse.busy';
   switch (cmd.c) {
@@ -177,6 +183,9 @@ export function act(s: GameState, b: Body, cmd: Command, apply: boolean): string
       }
       return null;
     }
+    case 'followParty':
+    case 'obey':
+      return partyCommand(s, b, cmd, apply);
     default:
       return flameCommand(s, b, cmd, apply);
   }

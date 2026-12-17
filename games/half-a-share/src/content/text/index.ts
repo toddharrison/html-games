@@ -5,18 +5,21 @@
 import { CORE_TEXT } from './core.ts';
 import { FLAMES_TEXT } from './flames.ts';
 import { HANDS_TEXT } from './hands.ts';
+import { PARTY_TEXT } from './party.ts';
 
 /** Each area's own lines, by area name. */
 export const AREAS: Readonly<Record<string, Record<string, string>>> = {
   core: CORE_TEXT,
   flames: FLAMES_TEXT,
   hands: HANDS_TEXT,
+  party: PARTY_TEXT,
 };
 
 export const TEXT: Readonly<Record<string, string>> = {
   ...CORE_TEXT,
   ...FLAMES_TEXT,
   ...HANDS_TEXT,
+  ...PARTY_TEXT,
 };
 
 /** A line, its {slots} filled. An unknown key is a bug: it throws. */

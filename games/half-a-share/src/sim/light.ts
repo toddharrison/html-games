@@ -7,7 +7,9 @@ import { type Beam, lightField, type LightField, type LightSource, visibleFrom }
 import { BURN, FLOOR, FUEL, GUTTER, HEIGHT, HOOD, HOOK, type Shade, SLIT, WICK } from '../content/flames.ts';
 import { FLAMES, GLOWS, SEE } from '../content/light.ts';
 import { ITEMS } from '../content/items.ts';
-import type { Item, Trim, Where } from './body.ts';
+import { KINDS } from '../content/deep.ts';
+import { SEEING } from '../content/party.ts';
+import type { Body, Item, Trim, Where } from './body.ts';
 import { glowSources, lightGrid } from './deep/light.ts';
 import { type Draught, draughtAt } from './draught.ts';
 import type { GameState } from './state.ts';
@@ -104,4 +106,31 @@ export function sightOf(s: GameState, body: number): Uint8Array {
 /** Can a body see this tile: is it lit, with no rock between? (SPEC 2.2: nothing is known outside a light.) */
 export function seen(field: LightField, sight: Uint8Array, i: number): boolean {
   return sight[i] === 1 && field.total[i]! >= SEE;
+}
+
+/** How well a body sees (SPEC 7.9, 10.2): well, poorly, or not at all. */
+export type Seeing = 'well' | 'poorly' | 'none';
+
+/**
+ * How well a body at (x, y), looking the way (fx, fy), sees where it is and what is before it, by this turn's field:
+ * not at all when its own tile is under `SEE`; well when its own tile and the `SEEING.ahead` tiles before it (as far
+ * as rock lets it look) all have `SEEING.well` or more; poorly otherwise. Any body: the party's pace reads it, and the
+ * fight rule will (item 11).
+ */
+export function seeingFrom(s: GameState, field: LightField, x: number, y: number, fx: number, fy: number): Seeing {
+  const l = s.level;
+  let least = field.total[y * l.w + x]!;
+  if (least < SEE) return 'none';
+  for (let k = 1; k <= SEEING.ahead && (fx !== 0 || fy !== 0); k++) {
+    const ax = x + fx * k;
+    const ay = y + fy * k;
+    if (ax < 0 || ay < 0 || ax >= l.w || ay >= l.h || KINDS[l.kind[ay * l.w + ax]!]!.opaque) break;
+    least = Math.min(least, field.total[ay * l.w + ax]!);
+  }
+  return least >= SEEING.well ? 'well' : 'poorly';
+}
+
+/** How well a body sees now, the way it faces. */
+export function seeing(s: GameState, field: LightField, b: Body): Seeing {
+  return seeingFrom(s, field, b.x, b.y, b.fx, b.fy);
 }

@@ -3,7 +3,7 @@
 Part of the features index, [FEATURES.md](../FEATURES.md).
 
 ## Field trials
-`M3` · `uncommitted` · `playtest: pending` · SPEC §9.2, §15 "Field trials (Dec 16)", §16 Q69
+`M3` · `a27f56b` · `playtest: pending` · SPEC §9.2, §15 "Field trials (Dec 16)", §16 Q69
 
 User request (Dec 16, 2026): weapons as unlocks, "so the player is not overwhelmed with all the immediate variety", opened by "the player running with the weapon to get a feel for how they all work". Twelve weapons are for sale from the start; a depot lends one of the other fourteen at a time, and meeting its goal in battle authorizes it for depots in every run.
 

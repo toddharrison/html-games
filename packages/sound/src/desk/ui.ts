@@ -13,7 +13,7 @@ import type { DeskContent, DeskControl, Family } from './content.ts';
 import { Desk, SOUND_FILE, type Change, type Imported } from './desk.ts';
 import { filesOf, isEmpty, placeOf, sizeText } from './session.ts';
 import { STYLE } from './style.ts';
-import { explain, partWords, preview, rangeFor, shown, words } from './view.ts';
+import { explain, outOf, partWords, peakOf, peakWords, preview, rangeFor, shown, waveScale, words } from './view.ts';
 
 type Attrs = Record<string, string | number | boolean | ((e: Event) => void)>;
 
@@ -86,6 +86,8 @@ class Page<Voice extends string> {
   private readonly changesButton = button('What I changed', () => this.openChanges());
   private readonly fight = h('section', { class: 'desk-fight' });
   private readonly why = h('p', { class: 'desk-why' });
+  /** Each decoded recording's peak, so its waveform is drawn to it. */
+  private readonly peaks = new WeakMap<AudioBuffer, number>();
   private readonly time = h('canvas', { class: 'desk-time' });
   private readonly parts = h('div', { class: 'desk-parts' });
   private readonly roll = h('canvas', { class: 'desk-roll' });
@@ -427,12 +429,30 @@ class Page<Voice extends string> {
         gainOut.textContent = Number(gain.value).toFixed(2);
       },
     });
-    const lost = desk.missing.has(r.file);
-    const file = h('span', { class: `file${lost ? ' bad' : ''}`, title: lost ? `${r.file} is not in this browser: drop it on the page` : `${r.file}: its tempo, bars, and fades are under "This piece"` }, lost ? 'no file' : 'recording');
-    const remove = h('button', { type: 'button', class: 'undo', title: 'Take this recording out of the piece', onclick: () => desk.removeRecording(name) }, '✕');
-    const el = h('div', { class: 'desk-part recording' }, mute, solo, h('span', { class: 'name', title: `${name}: ${r.file}` }, words(name)), file, gain, gainOut, places(name, (change) => desk.editRecording(name, change)), remove);
+    const why = this.fileTrouble(r.file);
+    const sound = desk.recording(r.file);
+    const level = sound ? `; ${peakWords(this.peak(sound))} (its waveform is drawn to its own peak)` : '';
+    const file = h('span', { class: `file${why ? ' bad' : ''}`, title: why ?? `${r.file}${level}. Its tempo, bars, and fades are under "This piece"` }, why ? 'no file' : 'recording');
+    // One the score has is put back as the score has it; one the session brought is taken out.
+    const shipped = !!desk.shipped.piece.recordings?.[name];
+    const undo = h('button', { type: 'button', class: 'undo', title: shipped ? 'Back as the score has it' : 'Take this recording out of the piece', onclick: () => (shipped ? desk.resetPiece(name) : desk.removeRecording(name)) }, shipped ? '↺' : '✕');
+    const el = h('div', { class: 'desk-part recording' }, mute, solo, h('span', { class: 'name', title: `${name}: ${r.file}${shipped ? '' : ' (new: not in the score)'}` }, words(name)), file, gain, gainOut, places(name, (change) => desk.editRecording(name, change)), undo);
     this.partEls.set(name, el);
     return el;
+  }
+
+  /** A decoded file's peak, worked out once. */
+  private peak(sound: AudioBuffer): number {
+    let peak = this.peaks.get(sound);
+    if (peak === undefined) this.peaks.set(sound, (peak = peakOf(sound)));
+    return peak;
+  }
+
+  /** What is wrong with a recording's sound file, in a sentence; undefined if nothing is (it may still be loading). */
+  private fileTrouble(file: string): string | undefined {
+    if (this.desk.missing.has(file)) return `${file} is not in this browser: drop it on the page`;
+    const why = this.desk.lost.get(file);
+    return why === undefined ? undefined : `${file} could not be loaded (${why}): the piece plays without it`;
   }
 
   /** What a stinger silences while it plays: every layer and recording, by the group it is in. */
@@ -589,13 +609,16 @@ class Page<Voice extends string> {
     for (let c = 0; c <= this.loop; c++) pencil.fillRect(Math.round(c * cw), row.y + 3, 1, row.height - 6);
     const buffer = desk.recording(r.file);
     if (!buffer) {
-      pencil.fillStyle = desk.missing.has(r.file) ? ALARM : DIM;
-      pencil.fillText(desk.missing.has(r.file) ? `${r.file} is not in this browser: drop it on the page` : `${r.file}: press Play to load it`, 6, row.y + row.height / 2);
+      const why = this.fileTrouble(r.file);
+      pencil.fillStyle = why ? ALARM : DIM;
+      pencil.fillText(why ?? `${r.file}: loading`, 6, row.y + row.height / 2);
       return;
     }
     const own = (desk.live.beatsPerBar * 60) / (r.tempo ?? desk.live.tempo);
     const bars = Math.max(1, Math.round(r.bars));
     const data = buffer.getChannelData(0);
+    // Drawn to the file's own peak, so a quiet file's shape still shows (its level is said in words).
+    const scale = waveScale(this.peak(buffer));
     const mid = row.y + row.height / 2;
     const half = (row.height - 8) / 2;
     const draw = (g: CanvasRenderingContext2D, colour: string) => {
@@ -610,7 +633,7 @@ class Page<Voice extends string> {
           const step = Math.max(1, Math.floor(perPixel / 32));
           let peak = 0;
           for (let i = Math.max(0, a); i < Math.min(data.length, a + perPixel); i += step) peak = Math.max(peak, Math.abs(data[i]!));
-          const tall = Math.max(0.5, Math.min(1, peak) * half);
+          const tall = Math.max(0.5, Math.min(1, peak * scale) * half);
           g.fillRect(c * cw + x + 1, mid - tall, 1, tall * 2);
         }
       }
@@ -693,6 +716,7 @@ class Page<Voice extends string> {
     if (!all.length) return [...out, h('p', { class: 'hint' }, 'None yet. Drop a WAV or MP3 on the page (or use "Bring in a file") and it plays along with this piece as a background track: switched by level and theme on its row in the score, faded in and out, and kept in step with the bars whatever the tempo does.')];
     for (const [name, r] of all) {
       const facts = desk.edit.recordings?.[name]?.facts;
+      const sound = desk.recording(r.file);
       const own = (piece.beatsPerBar * 60) / (r.tempo ?? piece.tempo);
       const field = (label: string, hint: string, value: number, min: number, max: number, step: number, change: (v: number) => void) => {
         const box = h('input', { type: 'number', min, max, step, value: +value.toFixed(4), onchange: () => Number.isFinite(Number(box.value)) && box.value !== '' && change(Math.min(max, Math.max(min, Number(box.value)))) });
@@ -710,8 +734,8 @@ class Page<Voice extends string> {
         h(
           'details',
           { open: true },
-          h('summary', {}, h('b', {}, words(name)), h('i', {}, desk.missing.has(r.file) ? 'no file in this browser' : '')),
-          h('p', { class: 'hint', style: 'margin: 0 0 4px 16px' }, `${r.file}${facts ? `: ${sizeText(facts.bytes)}, ${facts.seconds.toFixed(2)} s, ${facts.channels === 1 ? 'mono' : 'stereo'}` : ''}. A bar of it is ${own.toFixed(3)} s, so ${r.bars} bar${r.bars > 1 ? 's' : ''} take ${(own * r.bars).toFixed(2)} s${facts && Math.abs(fits) > 0.05 ? `: ${fits > 0 ? `${fits.toFixed(2)} s of the file are never played` : `the file runs out ${(-fits).toFixed(2)} s before the last bar ends`}` : ''}.`),
+          h('summary', {}, h('b', {}, words(name)), h('i', {}, desk.missing.has(r.file) ? 'no file in this browser' : desk.lost.has(r.file) ? 'its file could not be loaded' : '')),
+          h('p', { class: 'hint', style: 'margin: 0 0 4px 16px' }, `${r.file}${facts ? `: ${sizeText(facts.bytes)}, ${facts.seconds.toFixed(2)} s, ${facts.channels === 1 ? 'mono' : 'stereo'}` : ''}${sound ? `; ${peakWords(this.peak(sound))}` : ''}. A bar of it is ${own.toFixed(3)} s, so ${r.bars} bar${r.bars > 1 ? 's' : ''} take ${(own * r.bars).toFixed(2)} s${facts && Math.abs(fits) > 0.05 ? `: ${fits > 0 ? `${fits.toFixed(2)} s of the file are never played` : `the file runs out ${(-fits).toFixed(2)} s before the last bar ends`}` : ''}.`),
           field('Recorded at, beats a minute', 'The tempo the file was made at. It is played faster or slower by how far the music is from this.', r.tempo ?? piece.tempo, 20, 400, 0.01, (v) => desk.editRecording(name, { tempo: v })),
           field('Bars it holds', 'It comes round after this many bars.', r.bars, 1, 256, 1, (v) => desk.editRecording(name, { bars: Math.round(v) })),
           field('First downbeat at, s', 'Seconds into the file where its first bar begins (silence or a pickup before it is skipped).', r.lead ?? 0, 0, 600, 0.001, (v) => desk.editRecording(name, { lead: v })),
@@ -949,11 +973,21 @@ class Page<Voice extends string> {
     const stingers = live && sounding ? sounding.bar.plan.stingers : [];
     for (const s of stingers) desk.live.stingers[s.id]?.parts.forEach((_, i) => desk.sounds(`${s.id}.${i}`) && lit.add(`${s.id}.${i}`));
 
-    const key = [...lit].join(' ');
+    // What the level or a theme would have playing that a theme or a stinger takes out, and why.
+    const input = live && sounding ? sounding.bar.input : { heat: desk.heatNow, themes: [...desk.present] };
+    const outs = new Map(outOf(desk.live, input, plan).map((o) => [o.part, o.why]));
+    const key = `${[...lit].join(' ')}|${[...outs].join(' ')}`;
     if (key !== this.litKey) {
       this.litKey = key;
-      for (const [name, el] of this.partEls) el.classList.toggle('lit', lit.has(name));
+      for (const [name, el] of this.partEls) {
+        el.classList.toggle('lit', lit.has(name));
+        el.classList.toggle('out', outs.has(name));
+        const label = el.querySelector<HTMLElement>('.name')!;
+        label.dataset.title ??= label.title;
+        label.title = `${label.dataset.title}${outs.has(name) ? `\nOut this bar: ${outs.get(name)}` : ''}`;
+      }
     }
+    const outText = outs.size ? ` Out: ${[...outs].map(([part, why]) => `${partWords(part).toLowerCase()}, ${why}`).join('; ')}.` : '';
     this.drawRoll(lit, live && sounding ? sounding : null);
     this.drawTime(sounding);
 
@@ -961,10 +995,10 @@ class Page<Voice extends string> {
       const { bar } = sounding;
       this.why.replaceChildren(
         explain(desk.live, bar.input, bar.plan),
-        h('small', {}, `Bar ${bar.plan.bar + 1}, bar ${(bar.plan.bar % this.loop) + 1} of ${this.loop} in the loop, at ${Math.round(bar.pace * 100)}% of the written tempo${desk.script ? `. Scripted: ${desk.script.def.label}` : ''}`),
+        h('small', {}, `Bar ${bar.plan.bar + 1}, bar ${(bar.plan.bar % this.loop) + 1} of ${this.loop} in the loop, at ${Math.round(bar.pace * 100)}% of the written tempo${desk.script ? `. Scripted: ${desk.script.def.label}` : ''}.${outText}`),
       );
     } else {
-      this.why.replaceChildren(`Stopped. At this heat the music would start at level ${plan.level}.`, h('small', {}, 'The parts inked in are the ones it would play. Press Play, or the space bar.'));
+      this.why.replaceChildren(`Stopped. At this heat the music would start at level ${plan.level}.`, h('small', {}, `The parts inked in are the ones it would play. Press Play, or the space bar.${outText}`));
     }
   }
 

@@ -1,18 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DeskContent } from '../../src/desk/content.ts';
 import { Desk, type Change } from '../../src/desk/desk.ts';
+import { memoryRecordings, type RecordingStore } from '../../src/desk/recordings.ts';
 import { revise, sessionKey } from '../../src/desk/session.ts';
 import type { Band } from '../../src/music/engine.ts';
 import { layout, pieceMidi, readPieceMidi } from '../../src/music/exchange.ts';
 import { encodeMidi, readMidi } from '../../src/music/midi.ts';
 import { unzip } from '../../src/zip.ts';
 import { parse } from '../../src/music/score.ts';
+import { fakeContext } from '../fakeAudio.ts';
 import { PIECE, type TestVoice } from '../music/piece.ts';
 
 const VOICES: TestVoice[] = ['drum', 'strings', 'brass', 'cymbal', 'choir'];
 
 /** A desk over the test piece (and a second, faster one), a band of silent instruments, and storage that is a map. */
-function desk(saved?: string) {
+function desk(saved?: string, more: Partial<DeskContent<TestVoice>> = {}, recordings?: RecordingStore) {
   const seats = { strings: { level: 0.18, pan: 0 }, brass: { level: 0.26, pan: 0.2 } };
   const hall = { low: 2.6 };
   const seat = { level: 1, pan: 0, wet: 0, loose: 0 };
@@ -37,7 +39,7 @@ function desk(saved?: string) {
   };
   const store = new Map<string, string>(saved ? [[sessionKey('test-game'), saved]] : []);
   const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) } as unknown as Storage;
-  const d = new Desk(content, storage);
+  const d = new Desk({ ...content, ...more }, storage, recordings);
   const told: Change[] = [];
   d.on((what) => told.push(what));
   const kept = () => (store.has(sessionKey('test-game')) ? JSON.parse(store.get(sessionKey('test-game'))!) : null);
@@ -365,5 +367,89 @@ describe('the desk', () => {
     expect(await other.d.takeRecording('bed.wav', new Uint8Array(4000))).toBe('bed');
     expect([...other.d.missing]).toEqual([]);
     await expect(other.d.openBundle(new TextEncoder().encode('nope'))).rejects.toThrow('not a zip archive');
+  });
+
+  describe('a recording that ships in a piece', () => {
+    const windy = { ...PIECE, id: 'windy', levels: PIECE.levels.map((ids) => [...ids, 'wind']), recordings: { wind: { file: 'Wind LOOP.mp3', gain: 1, bars: 2 } } };
+    const other = { ...PIECE, id: 'other', levels: PIECE.levels.map((ids) => [...ids, 'gust']), recordings: { gust: { file: 'Gust.mp3', gain: 1, bars: 2 } } };
+    /** A desk whose game ships the wind's file (three seconds of it) and not the gust's, with sound that decodes a second to every thousand bytes. */
+    function shipping(recordings?: RecordingStore) {
+      const fetched: string[] = [];
+      const made = desk(
+        undefined,
+        {
+          pieces: [
+            { id: 'test', label: 'Test', piece: PIECE },
+            { id: 'windy', label: 'Windy', piece: windy },
+            { id: 'other', label: 'Other', piece: other },
+          ],
+          recordingFile: async (file) => (fetched.push(file), file === 'Wind LOOP.mp3' ? new Uint8Array(3000).fill(1).buffer : undefined),
+        },
+        recordings,
+      );
+      const fakes = fakeContext();
+      Object.assign(fakes.raw, { state: 'running', decodeAudioData: async (b: ArrayBuffer) => fakes.ctx.createBuffer(2, Math.round((b.byteLength / 1000) * 44100), 44100) });
+      made.d.ctx = fakes.ctx as AudioContext;
+      made.d.out = fakes.ctx.createGain() as GainNode;
+      return { ...made, fakes, fetched };
+    }
+
+    it('is fetched for the piece on the stands only, decoded, and played with no session', async () => {
+      const { d, fakes, fetched, kept } = shipping();
+      expect(fetched).toEqual([]);
+      d.select('windy');
+      await vi.waitFor(() => expect(d.recording('Wind LOOP.mp3')).toMatchObject({ duration: 3 }));
+      expect(fetched).toEqual(['Wind LOOP.mp3']);
+      d.play();
+      const sources = fakes.nodes.filter((n) => n.kind === 'source' && n.buffer === d.recording('Wind LOOP.mp3'));
+      expect(sources).toHaveLength(1);
+      d.stop();
+      // Nothing of it is a change.
+      expect(kept()).toBeNull();
+      expect(d.report()).toBe('Nothing is changed.\n');
+      expect([...d.missing]).toEqual([]);
+      // A file the game hasn't got is said, and the piece plays without it.
+      d.select('other');
+      await vi.waitFor(() => expect(d.lost.get('Gust.mp3')).toBe('there is no such file'));
+      expect(fetched).toEqual(['Wind LOOP.mp3', 'Gust.mp3']);
+      expect(() => d.play()).not.toThrow();
+      d.stop();
+    });
+
+    it('is played from the desk\'s own copy when it keeps a file of the same name', async () => {
+      const store = memoryRecordings();
+      await store.put('Wind LOOP.mp3', new Uint8Array(5000).fill(1));
+      const { d, fetched } = shipping(store);
+      d.select('windy');
+      await vi.waitFor(() => expect(d.recording('Wind LOOP.mp3')).toMatchObject({ duration: 5 }));
+      expect(fetched).toEqual([]);
+    });
+
+    it('opens a session whose changes the score now has with nothing changed, and keeps it so', () => {
+      const saved = JSON.stringify({
+        version: 1,
+        game: 'test-game',
+        settings: {},
+        pieces: { test: { parts: { brass: { notation: 'G3:2 C4' } }, recordings: { wind: { file: 'Wind LOOP.mp3', gain: 1, bars: 2, facts: { bytes: 3000, seconds: 3, channels: 2 } } } }, second: { tempo: 150 } },
+        notes: 'Windier.',
+      });
+      const made = desk(saved, { pieces: [{ id: 'test', label: 'Test', piece: { ...PIECE, levels: windy.levels, recordings: windy.recordings } }, { id: 'second', label: 'Second', piece: { ...PIECE, id: 'second', tempo: 150 } }] });
+      expect(made.d.session.pieces).toEqual({});
+      expect(made.kept()).toEqual({ version: 1, game: 'test-game', settings: {}, pieces: {}, notes: 'Windier.' });
+      expect(Object.keys(made.d.live.recordings!)).toEqual(['wind']);
+      expect(made.d.report()).toBe('Notes\n  Windier.\n');
+    });
+
+    it('takes a shipped recording back as the score has it', () => {
+      const { d, kept } = shipping();
+      d.select('windy');
+      d.editRecording('wind', { gain: 0.5, levels: [2, 3] });
+      expect(kept().pieces.windy).toEqual({ recordings: { wind: { gain: 0.5, levels: [2, 3] } } });
+      d.editRecording('wind', { gain: 1 });
+      expect(kept().pieces.windy).toEqual({ recordings: { wind: { levels: [2, 3] } } });
+      d.resetPiece('wind');
+      expect(kept()).toBeNull();
+      expect(d.live).toEqual(windy);
+    });
   });
 });

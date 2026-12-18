@@ -1,5 +1,5 @@
 import { encodeWav, everyStep, rmsDb, seeded, toBase64 } from '@html-games/sound';
-import { barSeconds, layer, MusicPlayer, timeline, writeMidi, type MusicInput } from '@html-games/sound/music';
+import { barSeconds, layer, MusicPlayer, recordingLoader, timeline, writeMidi, type MusicInput, type RecordingLoader } from '@html-games/sound/music';
 import { CHASSIS } from '../../content/chassis';
 import { random } from '../random';
 import { MONOLITH_SOUND, place, TUNNEL_SOUND, WHISTLE_SIGNALS, type EngineState, type HoldId, type ReactorState, type SoundId, type WhistleSignal } from '../cues';
@@ -7,6 +7,7 @@ import { Synth } from '../synth';
 import { duckFor } from './duck';
 import { BAND, GM } from './orchestra';
 import { PACE, PaceGauge } from './pace';
+import { recordingFiles, shippedRecording } from './recordings';
 import type { Piece, VoiceId } from './score';
 import { LAST_STAND, SCORES } from './scores';
 
@@ -62,12 +63,32 @@ export interface Render {
 /**
  * The player a render ticks: the piece through the game's orchestra, its first downbeat at the render's
  * start, fed a scripted run of bars and over when they run out. Its first bar is planned at once.
+ * `recordings`: the piece's recordings' sounds (`recorded`), or none.
  */
-export function scripted(ctx: OfflineAudioContext, out: AudioNode, piece: Piece, inputs: readonly MusicInput[], band = BAND, pace?: () => number): MusicPlayer<VoiceId> {
+export function scripted(
+  ctx: OfflineAudioContext,
+  out: AudioNode,
+  piece: Piece,
+  inputs: readonly MusicInput[],
+  o: { band?: typeof BAND; pace?: () => number; recordings?: (file: string) => AudioBuffer | undefined } = {},
+): MusicPlayer<VoiceId> {
   let bar = 0;
-  const player = new MusicPlayer(ctx, out, band, piece, () => inputs[bar++] ?? null, { at: 0, pace });
+  const player = new MusicPlayer(ctx, out, o.band ?? BAND, piece, () => inputs[bar++] ?? null, { at: 0, pace: o.pace, recordings: o.recordings });
   player.tick(0);
   return player;
+}
+
+/** The shipped recordings, decoded once for every render on a context of their own (one renders a sound another decoded). */
+let decoded: RecordingLoader | undefined;
+
+/**
+ * A piece's recordings, fetched and decoded before its bar 1, so a render has them from its start as a
+ * battle has them once they arrive. One that can't be had is a page error, and the render script fails.
+ */
+export async function recorded(piece: Piece): Promise<(file: string) => AudioBuffer | undefined> {
+  const loader = (decoded ??= recordingLoader(new OfflineAudioContext(2, 1, SAMPLE_RATE), shippedRecording, (file, why) => console.error(`recording ${file}: ${why}`)));
+  await loader.ready(recordingFiles(piece));
+  return loader.sound;
 }
 
 /** How often a render of music alone ticks its player (s): as the game's timer does. */
@@ -77,7 +98,7 @@ async function render(name: string, piece: Piece, inputs: readonly MusicInput[])
   const { plans, notes } = timeline(piece, inputs);
   const bar = barSeconds(piece);
   const ctx = new OfflineAudioContext(2, Math.ceil((plans.length * bar + TAIL_SECONDS) * SAMPLE_RATE), SAMPLE_RATE);
-  const player = scripted(ctx, ctx.destination, piece, inputs);
+  const player = scripted(ctx, ctx.destination, piece, inputs, { recordings: await recorded(piece) });
   everyStep(ctx, TICK, (t) => player.tick(t));
   const audio = await ctx.startRendering();
   const log = plans.map(
@@ -211,7 +232,7 @@ async function renderTempo(piece: Piece, drive: Drive): Promise<Render> {
     return p;
   };
   gauge.observe(drive.speed(0), 0);
-  const player = scripted(ctx, ctx.destination, piece, drive.inputs, BAND, pace);
+  const player = scripted(ctx, ctx.destination, piece, drive.inputs, { pace, recordings: await recorded(piece) });
   let end: number | null = null;
   everyStep(ctx, TICK, (t) => {
     now = t;
@@ -384,7 +405,7 @@ async function renderBattle(piece: Piece): Promise<Render> {
   const synth = new Synth(ctx as unknown as AudioContext, stem(0));
   synth.startMachine();
   // Bars are planned a little ahead as the render steps, as they are in the game.
-  const music = scripted(ctx, stem(2), piece, SKIRMISH);
+  const music = scripted(ctx, stem(2), piece, SKIRMISH, { recordings: await recorded(piece) });
   const sfx = battle(bar);
   let next = 0;
   everyStep(ctx, STEP / SAMPLE_RATE, (t, dt) => {

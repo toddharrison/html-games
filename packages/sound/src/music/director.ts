@@ -99,12 +99,11 @@ export class Director {
       leaving = piece.levels[this.level]!.filter((l) => !below.includes(l));
     }
 
-    let layers = [...piece.levels[this.level]!];
-    for (const id of themes) {
-      const theme = piece.themes[id]!;
-      layers = layers.filter((l) => !theme.replaces.includes(l));
-      for (const l of theme.layers) if (!layers.includes(l)) layers.push(l);
-    }
+    // A layer a present theme replaces is out, whichever present theme brings it and in whatever order
+    // the themes are listed: a theme's layers too, but never by its own `replaces`.
+    const replaced = (l: string, own?: string) => themes.some((id) => id !== own && piece.themes[id]!.replaces.includes(l));
+    let layers = piece.levels[this.level]!.filter((l) => !replaced(l));
+    for (const id of themes) for (const l of piece.themes[id]!.layers) if (!layers.includes(l) && !replaced(l, id)) layers.push(l);
     const stingers = this.playing;
     const muted = new Set(stingers.flatMap((s) => piece.stingers[s.id]!.mutes));
     layers = layers.filter((l) => !muted.has(l));

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MusicInput } from '../../src/music/director.ts';
 import type { Band, Shot } from '../../src/music/engine.ts';
+import { recordingLoader } from '../../src/music/loader.ts';
 import { MusicPlayer } from '../../src/music/player.ts';
 import { fake, fakeContext, fakeParam } from '../fakeAudio.ts';
 import type { Piece } from '../../src/music/score.ts';
@@ -365,6 +366,45 @@ describe('MusicPlayer', () => {
       have = true;
       player.tick(1.75);
       expect(sources(nodes).map((n) => n.started)).toEqual([[[2, 2.5]]]);
+    });
+
+    it('with a loader: a sound that arrives late joins on a later bar line, at that bar\'s stretch of the file', async () => {
+      let arrive: (bytes: Uint8Array) => void = () => {};
+      const asked: string[] = [];
+      const loader = recordingLoader({ decodeAudioData: async () => buffer } as unknown as BaseAudioContext, (file) => (asked.push(file), new Promise((resolve) => (arrive = resolve))));
+      const { player, nodes, ctx } = run(taped(), [0.2], { recordings: loader.sound });
+      const buffer = ctx.createBuffer(2, 44100 * 6, 44100);
+      // Nothing is fetched until the first bar that wants it.
+      expect(asked).toEqual([]);
+      player.tick(0);
+      player.tick(1.75);
+      expect(asked).toEqual(['bed.wav']);
+      expect(sources(nodes)).toHaveLength(0);
+      arrive(new Uint8Array(10).fill(1));
+      await loader.ready(['bed.wav']);
+      player.tick(3.75);
+      player.tick(5.75);
+      // Bar 2 (4 s) is the recording's bar 0 (two bars long): half a second in; bar 3 is its bar 1.
+      expect(sources(nodes).map((n) => n.started)).toEqual([[[4, 0.5]], [[6, 2.5]]]);
+      // It comes in with its fade, as on the first bar.
+      expect(fakeParam(sources(nodes)[0]!.to[0]!.to[0]!.gain).calls).toEqual([['setTargetAtTime', 0.5, 0, 0.25]]);
+      expect(asked).toEqual(['bed.wav']);
+    });
+
+    it('with a loader: a sound that never comes leaves the rest of the music as it was', async () => {
+      const ticks = [0, 1.75, 3.75, 5.75];
+      const plain = run(PIECE, [0.2]);
+      for (const t of ticks) plain.player.tick(t);
+      const loader = recordingLoader({ decodeAudioData: async () => ({}) } as unknown as BaseAudioContext, async () => {
+        throw new Error('Failed to fetch');
+      });
+      const { player, played, nodes } = run(taped(), [0.2], { recordings: loader.sound });
+      player.tick(0);
+      await loader.ready(['bed.wav']);
+      for (const t of ticks.slice(1)) player.tick(t);
+      expect(loader.state('bed.wav')).toBe('failed');
+      expect(sources(nodes)).toHaveLength(0);
+      expect(played).toEqual(plain.played);
     });
   });
 });

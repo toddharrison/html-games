@@ -17,6 +17,7 @@ export {
   report,
   revise,
   sessionKey,
+  settle,
   sizeText,
   storedSession,
   takeRead,
@@ -29,4 +30,4 @@ export {
 } from './session.ts';
 export { leaves, Settings, type Leaf, type Overrides, type SettingValue } from './settings.ts';
 export { openDesk } from './ui.ts';
-export { explain, partWords, preview, rangeFor, shown, words } from './view.ts';
+export { explain, outOf, partWords, preview, rangeFor, shown, words } from './view.ts';

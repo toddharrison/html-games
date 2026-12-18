@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { explain, preview, partWords, rangeFor, shown, words } from '../../src/desk/view.ts';
+import { explain, outOf, partWords, peakOf, peakWords, preview, rangeFor, shown, waveScale, words } from '../../src/desk/view.ts';
 import { Director } from '../../src/music/director.ts';
-import { PIECE } from '../music/piece.ts';
+import { layer, type Piece } from '../../src/music/score.ts';
+import { PIECE, type TestVoice } from '../music/piece.ts';
 
 describe('the desk\'s view', () => {
   it('writes ids as words', () => {
@@ -31,6 +32,81 @@ describe('the desk\'s view', () => {
     expect(say(0.05)).toBe("Level 2, for the last bar: the heat (0.05) asks for level 0, so brass fades out over this bar's second half, and the next is at level 1.");
     expect(say(0.05)).toMatch(/^Level 1, on its way down/);
     expect(say(0.05, ['giant'])).toBe('Level 1: giant holds it there, whatever the heat (0.05).');
+  });
+
+  describe('why a part is out', () => {
+    /** Two themes over the test piece: the siege tank's arrival silences its own march, the last stand's silences the tank's, and each theme takes another's layer out. */
+    const TWO: Piece<TestVoice> = {
+      ...PIECE,
+      layers: { ...PIECE.layers, 'siegeTank.march': layer('drum', 1, 'C2:1*4', 4), 'lastStand.drums': layer('drum', 1, 'C2:2*2', 4) },
+      levels: PIECE.levels.map((ids, i) => (i === 2 ? [...ids, 'wind'] : ids)),
+      recordings: { wind: { file: 'wind.mp3', gain: 1, bars: 4 } },
+      stingers: {
+        ...PIECE.stingers,
+        siegeTank: { parts: [layer('brass', 1, 'C3:4!', 4)], mutes: ['siegeTank.march'] },
+        siegeTankDown: { parts: [layer('brass', 1, 'C4:4!', 4)], mutes: ['lastStand.drums'] },
+        lastStand: { parts: [layer('brass', 1, 'G3:4!', 4)], mutes: ['siegeTank.march', 'wind'] },
+      },
+      themes: {
+        siegeTank: { stinger: 'siegeTank', resolve: 'siegeTankDown', layers: ['siegeTank.march'], replaces: ['lastStand.drums'], floor: 1 },
+        lastStand: { stinger: 'lastStand', resolve: 'lastStand', layers: ['lastStand.drums'], replaces: ['brass'], floor: 2 },
+      },
+    };
+    const bars = (inputs: { heat: number; themes: string[]; ended?: string[] }[]) => {
+      const d = new Director(TWO);
+      return inputs.map((input) => outOf(TWO, input, d.next(input)));
+    };
+
+    it('names the stinger that silences a part, and the theme that plays in its place', () => {
+      const [arrives, held, last, both] = bars([
+        { heat: 0.5, themes: ['siegeTank'] },
+        { heat: 0.5, themes: ['siegeTank'] },
+        { heat: 0.5, themes: ['siegeTank', 'lastStand'] },
+        { heat: 0.5, themes: ['siegeTank', 'lastStand'] },
+      ]);
+      expect(arrives).toEqual([{ part: 'siegeTank.march', why: 'silenced while the siege tank stinger plays' }]);
+      expect(held).toEqual([]);
+      // The last stand's stinger over the tank: its march and the level's recording silenced; the level's brass, and the last stand's own drums (the tank's theme replaces them), out.
+      expect(last).toEqual([
+        { part: 'brass', why: 'replaced while last stand is present' },
+        { part: 'wind', why: 'silenced while the last stand stinger plays' },
+        { part: 'siegeTank.march', why: 'silenced while the last stand stinger plays' },
+        { part: 'lastStand.drums', why: 'replaced while siege tank is present' },
+      ]);
+      expect(both).toEqual([
+        { part: 'brass', why: 'replaced while last stand is present' },
+        { part: 'lastStand.drums', why: 'replaced while siege tank is present' },
+      ]);
+    });
+
+    it('holds a theme\'s layer out after the theme that replaced it is gone, for as long as its stinger silences it', () => {
+      const out = bars([
+        { heat: 0.5, themes: ['siegeTank', 'lastStand'] },
+        { heat: 0.5, themes: ['lastStand'], ended: ['siegeTank'] },
+        { heat: 0.5, themes: ['lastStand'] },
+      ]);
+      expect(out[1]).toEqual([
+        { part: 'brass', why: 'replaced while last stand is present' },
+        { part: 'lastStand.drums', why: 'silenced while the siege tank down stinger plays' },
+      ]);
+      expect(out[2]).toEqual([{ part: 'brass', why: 'replaced while last stand is present' }]);
+    });
+  });
+
+  it("draws a recording's waveform to its own peak, and says how loud it is in words", () => {
+    const sound = (...channels: number[][]) => ({ numberOfChannels: channels.length, getChannelData: (c: number) => Float32Array.from(channels[c]!) });
+    // A quiet file, its loudest sample in its second channel (about -30 dB).
+    const quiet = peakOf(sound([0.01, -0.02, 0.005], [0, -0.0316, 0.01]));
+    expect(quiet).toBeCloseTo(0.0316, 6);
+    expect(waveScale(quiet) * quiet).toBeCloseTo(1, 6);
+    expect(peakWords(quiet)).toBe('it peaks at -30 dB');
+    expect(peakWords(0.5)).toBe('it peaks at -6 dB');
+    expect(peakWords(1)).toBe('it peaks at 0 dB, at full scale');
+    // A silent file: no dividing by nothing, and a flat line.
+    const silent = peakOf(sound([0, 0, 0]));
+    expect(silent).toBe(0);
+    expect(waveScale(silent)).toBe(1);
+    expect(peakWords(silent)).toBe('it is silent');
   });
 
   it('previews what a director starting now would play', () => {

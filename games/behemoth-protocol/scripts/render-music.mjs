@@ -10,6 +10,10 @@
 // the Behemoth's speed gives it (slow, cruise, fast, a drive that changes speed); --laststand every
 // piece's last stand (a limp, the charge blended in, the detonation, the finale).
 //
+// A piece's recordings (the wind in Whiteout, Mirage, and Ashes) play in its renders as in a battle: the
+// page fetches the files from assets/music/ and the browser decodes them before bar 1 (Chromium decodes
+// MP3 itself; no ffmpeg). A file that can't be had or decoded is a page error, and the script exits 1.
+//
 // Each render is seeded, so it comes out the same every time: to tell whether a change altered the
 // sound, render before and after and `node ../../packages/sound/scripts/compare.mjs before/ after/`.
 //

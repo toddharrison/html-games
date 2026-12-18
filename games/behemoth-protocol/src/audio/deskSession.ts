@@ -1,5 +1,6 @@
-import { browserRecordings, filesOf, revise, Settings, storedSession, type DeskSession } from '@html-games/sound/desk';
+import { browserRecordings, revise, Settings, storedSession, type DeskSession, type RecordingStore } from '@html-games/sound/desk';
 import { BAND } from './music/orchestra';
+import { shippedRecording } from './music/recordings';
 import type { Piece } from './music/score';
 import { DESK_GAME, SOUND_TABLES } from './music/tables';
 
@@ -34,31 +35,19 @@ export function deskPiece(piece: Piece, from: DeskSession): Piece {
   return revised;
 }
 
-/** The sounds of the session's recordings, by file, as each is read from the desk's store and decoded. */
-const sounds = new Map<string, AudioBuffer>();
-let asked = false;
-
 /**
- * The session's recordings for a battle's music: the sound files the desk kept in this browser, decoded
- * the first time a battle asks. A recording joins the music on the bar after its sound is ready (the
- * player asks every bar), so the battle never waits for one.
+ * Where a `?desk` battle's recordings come from: the sound file the desk kept in this browser under that
+ * name (a session's, which wins), else the game's own file of the name. Asked only for the playing
+ * piece's files, as its music starts (`pieceRecordings`). A file in neither is said as not used.
  */
-export function deskRecordings(ctx: BaseAudioContext, from: DeskSession): (file: string) => AudioBuffer | undefined {
-  if (!asked) {
-    asked = true;
-    const store = browserRecordings(DESK_GAME);
-    for (const { file } of filesOf(from)) {
-      const lost = () => void problems.push(`recording ${file} is not in this browser, or can't be played`);
-      if (!store) lost();
-      else
-        void store
-          .get(file)
-          // A copy: decoding takes the bytes it is given away.
-          .then((bytes) => (bytes ? ctx.decodeAudioData(bytes.slice().buffer).then((sound) => void sounds.set(file, sound)) : lost()))
-          .catch(lost);
-    }
-  }
-  return (file) => sounds.get(file);
+export function deskRecordingBytes(store: RecordingStore | undefined = browserRecordings(DESK_GAME)): (file: string) => Promise<ArrayBuffer | Uint8Array | undefined> {
+  return async (file) => {
+    const kept = await store?.get(file).catch(() => undefined);
+    if (kept) return kept;
+    const shipped = await shippedRecording(file);
+    if (!shipped) problems.push(`recording ${file} is not in this browser, or can't be played`);
+    return shipped;
+  };
 }
 
 /** For the debug overlay: that the desk's session is playing, and how much of it couldn't be used. */

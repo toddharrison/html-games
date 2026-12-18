@@ -1,11 +1,12 @@
 import { bench, difference, everyStep, pauseCost, seeded, type BenchResult } from '@html-games/sound';
-import { barSeconds, timeline, voicesOf, type Band } from '@html-games/sound/music';
+import { barSeconds, timeline, voicesOf, type Band, type MusicInput } from '@html-games/sound/music';
 import { CueLimiter, HOLDS, place, WEAPON_SOUNDS, type Cue, type HoldId, type SoundId } from './cues';
 import { duckFor } from './music/duck';
 import { BAND } from './music/orchestra';
-import { battle, CRUISE_FRAC, DRIVE, REACTOR, scripted, SKIRMISH } from './music/render';
-import type { VoiceId } from './music/score';
-import { PIECES } from './music/scores';
+import { recordingFiles } from './music/recordings';
+import { battle, CRUISE_FRAC, DRIVE, REACTOR, recorded, scripted, SKIRMISH } from './music/render';
+import type { Piece, VoiceId } from './music/score';
+import { LAST_STAND, PIECES, SCORES } from './music/scores';
 import { random } from './random';
 import { Synth } from './synth';
 
@@ -206,7 +207,7 @@ export async function musicParts(runs = 3): Promise<BenchResult[]> {
       SKIRMISH_SECONDS,
       (ctx, watch) => {
         const was = random.use(seeded(1));
-        const music = scripted(ctx, ctx.destination, piece, SKIRMISH, only(band, keep));
+        const music = scripted(ctx, ctx.destination, piece, SKIRMISH, { band: only(band, keep) });
         everyStep(ctx, FRAME, (t) => music.tick(t), { watch });
         return () => {
           random.use(was);
@@ -229,5 +230,51 @@ export async function musicParts(runs = 3): Promise<BenchResult[]> {
     await one('the notes alone', alone),
   ];
   for (const voice of used) if (notes.some((n) => n.voice === voice)) out.push(await one(`the notes alone: ${voice}`, alone, (v) => v === voice));
+  return out;
+}
+
+/** The two scenes the busiest pieces are measured in: 16 bars at the top level, and 16 of the last stand. */
+const AT_FULL: MusicInput[] = Array.from({ length: 16 }, () => ({ heat: 1, themes: [], ended: [] }));
+const IN_STAND: MusicInput[] = Array.from({ length: 16 }, () => ({ heat: 1, themes: [LAST_STAND], ended: [] }));
+
+/**
+ * The music at its busiest, now and as it was (`npm run bench:sound -- --busiest`): for each scene, the
+ * piece with the most notes in it now, played with its recordings, then the same piece from `before`
+ * (the scores before the composer's revisions: the script brings in the test fixture, so the page needn't).
+ */
+export async function busiest(before: readonly { piece: Piece }[], runs = 1): Promise<BenchResult[]> {
+  const pauseMs = await pauseCost();
+  const out: BenchResult[] = [];
+  for (const [scene, inputs] of [
+    ['at the top level', AT_FULL],
+    ['in the last stand', IN_STAND],
+  ] as const) {
+    const notes = (piece: Piece) => timeline(piece, inputs).notes.length;
+    const now = SCORES.map((s) => s.piece).reduce((a, b) => (notes(b) > notes(a) ? b : a));
+    const was = before.find((s) => s.piece.id === now.id)!.piece;
+    for (const [when, piece] of [
+      ['before', was],
+      ['now', now],
+    ] as const) {
+      const recordings = await recorded(piece);
+      const files = recordingFiles(piece).length;
+      out.push(
+        await bench(
+          `${piece.id} ${scene}, ${when}`,
+          Math.ceil(inputs.length * barSeconds(piece) + TAIL),
+          (ctx, watch) => {
+            const roll = random.use(seeded(1));
+            const music = scripted(ctx, ctx.destination, piece, inputs, { recordings });
+            everyStep(ctx, FRAME, (t) => music.tick(t), { watch });
+            return () => {
+              random.use(roll);
+              return `${notes(piece)} notes${files ? `, ${files} recording${files > 1 ? 's' : ''}` : ''}`;
+            };
+          },
+          { runs, pauseMs },
+        ),
+      );
+    }
+  }
   return out;
 }

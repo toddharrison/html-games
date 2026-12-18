@@ -78,6 +78,12 @@ export interface DeskContent<Voice extends string> {
   bumps?(): { decay: number; most: number };
   /** The tempo the game would ask for, against the written one, asked once a bar. Without it the desk has a tempo slider of its own. */
   pace?(desk: Desk<Voice>): number;
+  /**
+   * The bytes of a sound file the shipped pieces' recordings play (a `Recording`'s `file`), or undefined
+   * if the game has none of that name. Asked only for the piece on the stands, the first time its
+   * recordings are wanted. A file of the same name the desk keeps (a session's) is played instead.
+   */
+  recordingFile?(file: string): Promise<ArrayBuffer | undefined>;
   /** The game's own controls, under the desk's. */
   sections?: DeskSection<Voice>[];
   scripts?: DeskScript<Voice>[];

@@ -3,6 +3,7 @@
 
 import { Director, levelFor, type BarPlan, type MusicInput } from '../music/director.ts';
 import type { Piece } from '../music/score.ts';
+import { db } from '../stats.ts';
 import type { DeskTable } from './content.ts';
 
 /** An id as words: `siegeTank` → "Siege tank", `lowBrass` → "Low brass", `siegeTank.march` → "Siege tank march". */
@@ -43,6 +44,43 @@ export function explain(piece: Pick<Piece, 'thresholds' | 'themes'>, input: Musi
   if (plan.level === 0) return piece.thresholds.length ? `Level 0: the heat (${two(input.heat)}) is under ${two(piece.thresholds[0]!)}.` : 'Level 0: the piece has one level.';
   return `Level ${plan.level}: the heat (${two(input.heat)}) has reached ${two(piece.thresholds[plan.level - 1]!)}.`;
 }
+
+/**
+ * Why each part this bar would have is out of it: each layer and recording of its level and of the
+ * present themes that the plan leaves out, with its cause in words: a present theme that replaces it
+ * (another theme's own layer too; a theme never takes out its own), or a stinger silencing it while
+ * it plays. As the director decides it (`Director.next`).
+ */
+export function outOf(piece: Pick<Piece, 'levels' | 'themes' | 'stingers'>, input: MusicInput, plan: BarPlan): { part: string; why: string }[] {
+  const themes = input.themes.filter((id) => piece.themes[id]);
+  const wanted = [...(piece.levels[plan.level] ?? [])];
+  for (const id of themes) for (const l of piece.themes[id]!.layers) if (!wanted.includes(l)) wanted.push(l);
+  const out: { part: string; why: string }[] = [];
+  for (const part of wanted) {
+    if (plan.layers.includes(part)) continue;
+    const by = themes.filter((id) => piece.themes[id]!.replaces.includes(part) && !piece.themes[id]!.layers.includes(part));
+    const silencing = plan.stingers.filter((s) => piece.stingers[s.id]?.mutes.includes(part)).map((s) => s.id);
+    const why = [
+      ...by.map((id) => `replaced while ${words(id).toLowerCase()} is present`),
+      ...[...new Set(silencing)].map((id) => `silenced while the ${words(id).toLowerCase()} stinger plays`),
+    ];
+    if (why.length) out.push({ part, why: why.join('; ') });
+  }
+  return out;
+}
+
+/** A sound's peak: the largest sample, in any channel (1 is full scale). */
+export function peakOf(sound: Pick<AudioBuffer, 'numberOfChannels' | 'getChannelData'>): number {
+  let peak = 0;
+  for (let c = 0; c < sound.numberOfChannels; c++) for (const v of sound.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+  return peak;
+}
+
+/** What a waveform is drawn at so that its peak fills the row, whatever the file's level: a silent file is drawn as it is (a flat line). */
+export const waveScale = (peak: number): number => (peak > 0 ? 1 / peak : 1);
+
+/** How loud a sound file is, in words, since its waveform is drawn to its own peak: "it peaks at -30 dB", "it is silent". */
+export const peakWords = (peak: number): string => (peak > 0 ? `it peaks at ${Math.round(db(peak))} dB${peak >= 1 ? ', at full scale' : ''}` : 'it is silent');
 
 /** What a director starting now would play: the layers of the level this heat and these themes ask for. */
 export function preview(piece: Piece, heat: number, themes: readonly string[]): BarPlan {

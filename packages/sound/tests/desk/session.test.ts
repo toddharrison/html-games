@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { emptySession, filesOf, isEmpty, NEW_RECORDING_GAIN, placeOf, readSession, report, revise, sessionKey, storedSession, takeRead, type DeskSession } from '../../src/desk/session.ts';
+import { emptySession, filesOf, isEmpty, NEW_RECORDING_GAIN, placeOf, readSession, report, revise, sessionKey, settle, storedSession, takeRead, type DeskSession } from '../../src/desk/session.ts';
 import { Settings } from '../../src/desk/settings.ts';
-import { barEvents, Director } from '../../src/music/director.ts';
+import { barEvents, Director, timeline } from '../../src/music/director.ts';
 import { pieceMidi, readPieceMidi } from '../../src/music/exchange.ts';
-import { layer, parse } from '../../src/music/score.ts';
+import { layer, parse, type Piece } from '../../src/music/score.ts';
 import { PIECE, type TestVoice } from '../music/piece.ts';
 
 const VOICES: TestVoice[] = ['drum', 'strings', 'brass', 'cymbal', 'choir'];
@@ -252,5 +252,69 @@ describe('a session beyond the notes', () => {
       '  Bed v2.wav: 4.2 MB, 9.85 s (test)',
       '',
     ]);
+  });
+});
+
+describe('a session read against the score as it now ships', () => {
+  /** What a session made against the test piece asked for, now in the score itself, written another way. */
+  const SHIPPED: Piece<TestVoice> = {
+    ...PIECE,
+    layers: { ...PIECE.layers, ground: layer('strings', 0.5, 'C3:2 E3 | D3:4', 4), counter: layer('strings', 0.4, 'E4:1 E4 E4 E4', 4) },
+    levels: PIECE.levels.map((ids, i) => (i >= 2 ? [...ids, 'bed'] : ids)),
+    stingers: { ...PIECE.stingers, giant: { ...PIECE.stingers.giant!, mutes: ['brass', 'counter'] } },
+    themes: { giant: { ...PIECE.themes.giant!, layers: ['giant.march', 'counter'] } },
+    recordings: { bed: { file: 'Bed v2.wav', gain: 0.5, bars: 4, tempo: 100, lead: 0, fadeOut: 2 } },
+  };
+  /** The session as it was saved, before the score took it in. */
+  const SAVED: DeskSession = {
+    ...emptySession('test-game'),
+    pieces: {
+      test: {
+        parts: { ground: { notation: 'C3:2 E3:2 | D3:4' }, counter: { voice: 'strings', gain: 0.4, notation: 'E4:1*4', themes: ['giant'] } },
+        stingers: { giant: { mutes: ['counter', 'brass'] } },
+        recordings: { bed: { file: 'Bed v2.wav', gain: 0.5, bars: 4, tempo: 100, levels: [2, 3], facts: { bytes: 4_233_644, seconds: 9.85, channels: 2, sha256: 'abc123' } } },
+      },
+    },
+    notes: 'The bed is for the hot bars.',
+  };
+  const inputs = [0.5, 0.8, 0.8, 0.2, 0.2, 0.2].map((heat, i) => ({ heat, themes: i >= 2 && i < 4 ? ['giant'] : [] }));
+
+  it('was a change against the score it was made on', () => {
+    expect(report(SAVED, { test: PIECE })).toContain('counter: new, a layer');
+    expect(timeline(revise(PIECE, SAVED.pieces.test), inputs)).not.toEqual(timeline(PIECE, inputs));
+  });
+
+  it('lists nothing and plays the score once when the score has every change, keeping its notes', () => {
+    const settled = settle(SAVED, { test: SHIPPED });
+    expect(settled.pieces).toEqual({});
+    expect(settled.notes).toBe(SAVED.notes);
+    expect(report(SAVED, { test: SHIPPED })).toBe('Notes\n  The bed is for the hot bars.\n');
+    // Played with the session or without it, the same bars, and no part or recording twice.
+    const revised = revise(SHIPPED, SAVED.pieces.test);
+    expect(timeline(revised, inputs)).toEqual(timeline(SHIPPED, inputs));
+    expect(revised.themes.giant!.layers).toEqual(['giant.march', 'counter']);
+    expect(Object.keys(revised.recordings!)).toEqual(['bed']);
+    expect(filesOf(settled)).toEqual([]);
+  });
+
+  it('still lists and plays a real difference among them, and only it', () => {
+    const one: DeskSession = structuredClone(SAVED);
+    one.pieces.test!.parts!.ground!.gain = 0.6;
+    one.pieces.test!.recordings!.bed!.fadeIn = 4;
+    expect(settle(one, { test: SHIPPED }).pieces).toEqual({ test: { parts: { ground: { gain: 0.6 } }, recordings: { bed: { fadeIn: 4, facts: SAVED.pieces.test!.recordings!.bed!.facts } } } });
+    const said = report(one, { test: SHIPPED }).split('\n');
+    expect(said.slice(0, 2)).toEqual(['test', '  ground: gain 0.5 -> 0.6']);
+    expect(said).toContain('      comes in over 4 s, goes out over 2 s; when the tempo moves it keeps time (its speed and pitch follow the tempo)');
+    expect(said.filter((l) => l.includes('counter'))).toEqual([]);
+    const revised = revise(SHIPPED, one.pieces.test);
+    expect(revised.layers.ground!.gain).toBe(0.6);
+    expect(revised.recordings!.bed!.fadeIn).toBe(4);
+  });
+
+  it('opens a version 1 session saved before, and keeps what it changes', () => {
+    const before = JSON.parse('{"version":1,"game":"test-game","settings":{"seats":{"brass.pan":-0.4}},"pieces":{"test":{"tempo":96,"parts":{"ground":{"gain":0.8}}}},"notes":""}');
+    const read = readSession(before, 'test-game');
+    expect(settle(read, { test: PIECE })).toEqual(before);
+    expect(report(read, { test: PIECE })).toContain('ground: gain 0.5 -> 0.8');
   });
 });

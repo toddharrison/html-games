@@ -100,6 +100,33 @@ describe('director', () => {
     expect(down.layers).not.toContain('ground'); // the resolution has the stage
   });
 
+  it("a theme's replaced layers are out while it is present, another present theme's layers too, in either order, never its own", () => {
+    const piece: Piece = {
+      ...PIECE,
+      layers: { ...PIECE.layers, 'raid.drums': layer('drum', 1, 'C2:2 C2:2', 4) },
+      themes: {
+        // The raid's drums give way to the giant's march; the raid takes the giant's march out.
+        giant: { ...PIECE.themes.giant!, replaces: ['ground', 'raid.drums'] },
+        raid: { layers: ['raid.drums', 'giant.march'], replaces: ['brass'], floor: 1 },
+      },
+    };
+    for (const order of [['giant', 'raid'], ['raid', 'giant']]) {
+      const d = new Director(piece);
+      d.next(at(0.5, order));
+      const both = d.next(at(0.5, order));
+      expect(both.layers, order.join(' then ')).not.toContain('raid.drums');
+      expect(both.layers, order.join(' then ')).not.toContain('ground');
+      expect(both.layers, order.join(' then ')).not.toContain('brass');
+      // The raid lists the march as its own as well, and the giant doesn't replace it: it plays.
+      expect(both.layers, order.join(' then ')).toContain('giant.march');
+    }
+    // A theme alone never takes out its own layers, even one it names in its replaces.
+    const self: Piece = { ...piece, themes: { raid: { layers: ['raid.drums'], replaces: ['raid.drums', 'brass'], floor: 1 } } };
+    const d = new Director(self);
+    d.next(at(0.5, ['raid']));
+    expect(d.next(at(0.5, ['raid'])).layers).toEqual(['pulse', 'ground', 'raid.drums']);
+  });
+
   it('a theme holds the music at its floor, at least', () => {
     const d = new Director(PIECE);
     expect(d.next(at(0, ['giant'])).level).toBe(1);

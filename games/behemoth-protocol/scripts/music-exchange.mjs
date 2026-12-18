@@ -8,7 +8,7 @@
 //   npm run music:kit [-- [--plugin <Bandstand.vst3>] [<out.zip>]]
 //                                           everything a composer needs to start, zipped to send: the
 //                                           export, its renders as MP3s (ffmpeg, if there is one), the
-//                                           guide as a page, and the plugin for Windows: the newest
+//                                           pieces' recordings, the guide as a page, and the plugin for Windows: the newest
 //                                           Bandstand release's, fetched from GitHub (needs `gh`), unless
 //                                           a build is named. Says so if that release is behind the source
 //
@@ -18,7 +18,9 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { bandParts, layout, partsTable, pieceMidi, readPieceMidi, titleOf, trackName } from '@html-games/sound/music';
+import { RECORDING_FILES } from '../src/audio/music/recordings.ts';
 import { SCORES } from '../src/audio/music/scores.ts';
 
 const root = resolve(import.meta.dirname, '..');
@@ -146,6 +148,9 @@ if (command === 'export') {
     }
   }
   writeFileSync(join(stage, 'Read me first.html'), guidePage(readFileSync(join(root, 'docs/composer.md'), 'utf8')));
+  // The recordings the pieces play, under the names the scores and the desk know them by.
+  mkdirSync(join(stage, 'recordings'));
+  for (const [file, url] of Object.entries(RECORDING_FILES)) copyFileSync(fileURLToPath(url), join(stage, 'recordings', file));
   cpSync(resolve(plugin), join(stage, 'plugin', basename(resolve(plugin))), { recursive: true });
   rmSync(zip, { force: true });
   mkdirSync(dirname(zip), { recursive: true });

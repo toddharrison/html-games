@@ -8,5 +8,6 @@ export { chain, echo, ensemble, eq, lean, type EqBand, type Insert } from './ins
 export { bandParts, layout, LOOP, partsTable, pieceMidi, readPieceMidi, readTrackName, titleOf, trackName, voiceNamed, type Layout, type Part, type PartRead, type PieceRead, type ReadOptions, type Section } from './exchange.ts';
 export { encodeMidi, readMidi, vlq, writeMidi, type GmVoice, type MidiFile, type MidiNote, type MidiTrack } from './midi.ts';
 export { filter, hit, hz, osc, phased, tune, vibrato, wave } from './patch.ts';
+export { recordingLoader, type RecordingLoader, type RecordingState } from './loader.ts';
 export { MusicPlayer, type PlannedBar, type PlayerOptions } from './player.ts';
 export { barSeconds, dynamicOf, layer, midi, notate, parse, pitchName, rebar, RECORDING_FADE, transpose, velocityOf, voicesOf, type Layer, type Note, type Piece, type Recording, type Stinger, type Theme } from './score.ts';

@@ -25,7 +25,7 @@ A piece isn't a tune from start to end. It is a **16-bar loop** in many layers, 
 - **Tempo.** The game plays a piece at its written tempo at cruising speed, up to 6% faster flat out and 8% slower at a crawl, and 12% faster in the last stand.
 - **Under the sound effects.** The music sits well under the guns, and dips further for a moment under the biggest sounds.
 
-The siege tank's music, the last stand's rhythm parts, and the stingers are **the same in every piece**, moved to each piece's key and meter. The last stand's fanfare is made from each piece's own melody. You can change any of them in one piece only, but say so when you send it, because the others will no longer match.
+The stingers are **the same in every piece**, moved to each piece's key and meter. The siege tank's and the last stand's parts are **each piece's own**: change one in one piece and the others stay as they are. Where a piece has none of its own, the game makes it the same way in every piece (the siege tank's march in *Juggernaut*, its treads in *Whiteout*, *Foundry*, and *Juggernaut*, the last stand's drums in *Advance*, its snare, and its crash), so a change to one of those is that piece's alone too.
 
 ## Setting up in Reaper
 
@@ -97,6 +97,7 @@ A piece can have recorded sound playing with the orchestra: a pad, a texture, a 
 - **It doesn't go through the game's hall.** Put the room you want in the recording.
 - **Leave headroom**, and expect to turn it down: the music sits well under the game's sound effects.
 - A recording brought in again under the same file name replaces the sound and keeps its settings.
+- **Your wind loops are in the game now** (*Whiteout*, *Mirage*, *Ashes*), and in the kit's `recordings` folder as you sent them. On the desk they are already a row of their piece, with no file to drop. A new take dropped under the same file name plays on your desk but is not sent with *Save everything to send*: give a new take a new name.
 
 ## Sending it back
 

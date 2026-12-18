@@ -83,6 +83,7 @@ export const STYLE = `
 .desk-part .name { font: italic 14px/1 var(--serif); flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
 .desk-part.lit .name { color: var(--bone); }
 .desk-part.off .name { text-decoration: line-through; color: var(--faint); }
+.desk-part.out .name { color: var(--faint); text-decoration: underline dotted var(--dim); text-underline-offset: 3px; }
 .desk-part.edited .name::after { content: " •"; color: var(--brass); font-style: normal; }
 .desk-part .ms { width: 18px; padding: 0; height: 18px; line-height: 16px; font-size: 10px; text-align: center; color: var(--dim); }
 .desk-part .ms.on { color: #17190f; }

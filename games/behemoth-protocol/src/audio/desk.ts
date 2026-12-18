@@ -7,6 +7,7 @@ import { duckFor } from './music/duck';
 import { HEAT, leadHeat } from './music/heat';
 import { BAND } from './music/orchestra';
 import { PaceGauge } from './music/pace';
+import { shippedRecording } from './music/recordings';
 import { AUDITION, AUDITION_TEMPO, battle, CRUISE_FRAC, DEMO, REACTOR, SKIRMISH } from './music/render';
 import type { VoiceId } from './music/score';
 import { LAST_STAND, MONOLITH_DOWN, SCORES } from './music/scores';
@@ -156,6 +157,8 @@ export const DESK: DeskContent<VoiceId> = {
   bumps: () => ({ decay: HEAT.decay, most: HEAT.bumpMax }),
   // As the battle does it: the speed smoothed, the tempo a step a bar toward what it asks for.
   pace: (desk) => pace.read(RATED, desk.present.has(LAST_STAND)),
+  // The wind loops the scores play, as a battle fetches them; a file the desk keeps of the same name wins.
+  recordingFile: shippedRecording,
   sections: [
     {
       title: 'The machine',

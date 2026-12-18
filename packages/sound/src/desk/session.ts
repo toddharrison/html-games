@@ -12,7 +12,7 @@
 
 import type { PieceRead } from '../music/exchange.ts';
 import { layout } from '../music/exchange.ts';
-import { parse, RECORDING_FADE, type Layer, type Piece, type Recording } from '../music/score.ts';
+import { parse, RECORDING_FADE, type Layer, type Note, type Piece, type Recording } from '../music/score.ts';
 import type { Overrides, Settings } from './settings.ts';
 
 /** What is changed about one part: a layer by its name, or a stinger's part as `stinger.n`. */
@@ -217,6 +217,92 @@ export function revise<Voice extends string>(
   return out;
 }
 
+/** Bars as something to compare: each note's numbers, a bar's notes in any order. */
+const barsKey = (bars: readonly (readonly Note[])[]) =>
+  bars.map((bar) => bar.map((n) => [n.beat, n.dur, n.pitch, n.vel].map((v) => +v.toFixed(6)).join(',')).sort().join(' ')).join(' | ');
+
+/** Whether notation gives these notes, however it is written. */
+function sameNotes(notation: string, bars: readonly (readonly Note[])[], beatsPerBar: number): boolean {
+  try {
+    return barsKey(parse(notation, beatsPerBar)) === barsKey(bars);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A piece's edit with what the piece as it ships already has taken out: a part's notes that parse to
+ * the notes it has, a voice, gain, levels, or themes it has, a recording's numbers it has (the file's
+ * facts alone are not a change), a stinger's silences as they are, the tempo and thresholds it has.
+ * What is left is what truly differs, and plays as the whole edit did.
+ */
+export function settleEdit<Voice extends string>(piece: Piece<Voice>, edit: PieceEdit): PieceEdit {
+  const out: PieceEdit = {};
+  if (edit.tempo !== undefined && edit.tempo !== piece.tempo) out.tempo = edit.tempo;
+  if (edit.thresholds && !(edit.thresholds.length === piece.thresholds.length && edit.thresholds.every((t, i) => t === piece.thresholds[i]))) out.thresholds = edit.thresholds;
+
+  const parts: Record<string, PartEdit> = {};
+  for (const [name, e] of Object.entries(edit.parts ?? {})) {
+    const stinger = stingerPart(piece, name);
+    const was = piece.layers[name] ?? (stinger ? piece.stingers[stinger.id]!.parts[stinger.index] : undefined);
+    if (!was) {
+      parts[name] = e;
+      continue;
+    }
+    const kept: PartEdit = { ...e };
+    if (kept.voice === was.voice) delete kept.voice;
+    if (kept.gain === was.gain) delete kept.gain;
+    if (kept.notation !== undefined && sameNotes(kept.notation, was.bars, piece.beatsPerBar)) delete kept.notation;
+    const at = placeOf(piece, name);
+    if (kept.levels && sameSet(kept.levels, at.levels)) delete kept.levels;
+    if (kept.themes && sameSet(kept.themes, at.themes)) delete kept.themes;
+    for (const k of Object.keys(kept) as (keyof PartEdit)[]) if (kept[k] === undefined) delete kept[k];
+    if (Object.keys(kept).length) parts[name] = kept;
+  }
+  if (Object.keys(parts).length) out.parts = parts;
+
+  const stingers: Record<string, { mutes: string[] }> = {};
+  for (const [id, s] of Object.entries(edit.stingers ?? {})) {
+    const was = piece.stingers[id];
+    if (!was || !sameSet(s.mutes, was.mutes)) stingers[id] = s;
+  }
+  if (Object.keys(stingers).length) out.stingers = stingers;
+
+  const recordings: Record<string, RecordingEdit> = {};
+  for (const [name, e] of Object.entries(edit.recordings ?? {})) {
+    const was = piece.recordings?.[name];
+    if (!was) {
+      recordings[name] = e;
+      continue;
+    }
+    const { levels, themes, facts, ...fields } = e;
+    // Each number as it is heard: one the score leaves out is its default.
+    const unless: Partial<Recording> = { lead: 0, fadeIn: RECORDING_FADE, fadeOut: RECORDING_FADE, keeps: 'time', tempo: piece.tempo };
+    const kept: RecordingEdit = {};
+    for (const [k, v] of Object.entries(fields) as [keyof Recording, unknown][]) if (v !== undefined && v !== (was[k] ?? unless[k])) Object.assign(kept, { [k]: v });
+    const at = placeOf(piece, name);
+    if (levels && !sameSet(levels, at.levels)) kept.levels = levels;
+    if (themes && !sameSet(themes, at.themes)) kept.themes = themes;
+    if (Object.keys(kept).length) recordings[name] = facts ? { ...kept, facts } : kept;
+  }
+  if (Object.keys(recordings).length) out.recordings = recordings;
+  return out;
+}
+
+/**
+ * A session read against the pieces as they now ship (`settleEdit` for each piece it names that is
+ * among them): what the scores have taken in is no longer a change, so it is neither listed nor
+ * played twice. Its settings and notes are kept as they are.
+ */
+export function settle<Voice extends string>(session: DeskSession, pieces: Record<string, Piece<Voice>>): DeskSession {
+  const out: Record<string, PieceEdit> = {};
+  for (const [id, edit] of Object.entries(session.pieces)) {
+    const e = pieces[id] ? settleEdit(pieces[id], edit) : edit;
+    if (!pieceUntouched(e)) out[id] = e;
+  }
+  return { ...session, pieces: out };
+}
+
 /** What taking a file in did to a piece's edit. */
 export interface Taken {
   edit: PieceEdit;
@@ -336,10 +422,13 @@ export function filesOf(session: DeskSession): { file: string; facts?: FileFacts
 /**
  * What a session changes, in words, for whoever puts it into the game: each piece's parts against the
  * score as shipped, what its stingers silence, its recordings with every number that places them, then
- * each setting against its default, and last the sound files that have to come with it. `settings` is
+ * each setting against its default, and last the sound files that have to come with it. What the
+ * pieces as they ship already have is left out (`settle`). `settings` is
  * the game's, with the session's overrides applied (or not: a setting's default is read from it either way).
  */
-export function report<Voice extends string>(session: DeskSession, pieces: Record<string, Piece<Voice>>, settings?: Settings, labels: Record<string, string> = {}): string {
+export function report<Voice extends string>(given: DeskSession, pieces: Record<string, Piece<Voice>>, settings?: Settings, labels: Record<string, string> = {}): string {
+  // Only what still differs from the scores as they ship.
+  const session = settle(given, pieces);
   const lines: string[] = [];
   for (const [id, edit] of Object.entries(session.pieces)) {
     const piece = pieces[id];

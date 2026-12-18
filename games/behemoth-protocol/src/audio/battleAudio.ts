@@ -4,16 +4,17 @@ import type { PlayerCommand } from '../sim/behemoth';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
 import { AlarmWatch, CueLimiter, cuesFor, engineState, HOLDS, MonolithWatch, monolithSound, place, reactorState, trainSound, WaveHorn, WHISTLE_RUN, WhistleClock, type Cue, type CueContext, type HoldId, type Listener, type SoundId } from './cues';
-import { MusicPlayer } from '@html-games/sound/music';
+import { MusicPlayer, type RecordingLoader } from '@html-games/sound/music';
 import { duckFor } from './music/duck';
 import { HeatGauge } from './music/heat';
 import { BAND } from './music/orchestra';
 import { PaceGauge } from './music/pace';
-import type { VoiceId } from './music/score';
+import { pieceRecordings, recordingStatus } from './music/recordings';
+import type { Piece, VoiceId } from './music/score';
 import { JUGGERNAUT, MONOLITH_DOWN, PIECES } from './music/scores';
 import { deskFromUrl, heatFromUrl, latencyFromUrl, musicFromUrl } from '../config';
 import { latencyLine } from './context';
-import { deskPiece, deskRecordings, deskSession, deskStatus } from './deskSession';
+import { deskPiece, deskRecordingBytes, deskSession, deskStatus } from './deskSession';
 import { random } from './random';
 import { Synth } from './synth';
 
@@ -44,6 +45,8 @@ export class BattleAudio {
   private dead = false;
   private paused = false;
   private music: MusicPlayer<VoiceId> | null = null;
+  /** The playing piece's recordings (the wind), fetched and decoded as its music starts. */
+  private recordings: { piece: Piece; loader: RecordingLoader } | null = null;
   private heat: HeatGauge | null = null;
   private readonly pace = new PaceGauge();
 
@@ -79,11 +82,13 @@ export class BattleAudio {
     if (chosen === 'off') return;
     const held = heatFromUrl();
     const read = held === undefined ? () => heat.read(w) : () => ({ ...heat.read(w), heat: w.lastStand ? 1 : held });
+    // Only this piece's sound files, from now; the music doesn't wait for them. `?desk`: the desk's kept file of a name wins.
+    const recordings = pieceRecordings(this.synth.ctx, piece, desk ? deskRecordingBytes() : undefined);
+    this.recordings = { piece, loader: recordings };
     // A timer ticks it, so its bars keep coming whatever the frame rate.
     this.music = new MusicPlayer(this.synth.ctx, this.out, BAND, piece, read, {
       pace: () => this.pace.read(w.behemoth.chassis.speed, !!w.lastStand),
-      // No shipped piece has a recording yet: the desk's session is the only place one comes from.
-      ...(desk ? { recordings: deskRecordings(this.synth.ctx, desk) } : {}),
+      recordings: recordings.sound,
     }).run();
     if (this.paused) this.music.setPaused(true);
   }
@@ -172,7 +177,8 @@ export class BattleAudio {
     if (!m.last) return 'MUSIC -';
     const { input, plan, pace } = m.last;
     const extra = [...input.themes, ...plan.stingers.map((s) => `[${s.id}]`)].join(' ');
-    return `MUSIC L${plan.level}${plan.leaving.length ? ' FADE' : ''} HEAT ${input.heat.toFixed(2)} TEMPO ${Math.round(pace * 100)}%${m.playing ? '' : ' OFF'}${extra ? ` ${extra}` : ''}${deskFromUrl() ? ` ${deskStatus()}` : ''}`;
+    const recorded = this.recordings ? recordingStatus(this.recordings.piece, this.recordings.loader, plan.layers) : '';
+    return `MUSIC L${plan.level}${plan.leaving.length ? ' FADE' : ''} HEAT ${input.heat.toFixed(2)} TEMPO ${Math.round(pace * 100)}%${m.playing ? '' : ' OFF'}${recorded}${extra ? ` ${extra}` : ''}${deskFromUrl() ? ` ${deskStatus()}` : ''}`;
   }
 
   setPaused(paused: boolean): void {

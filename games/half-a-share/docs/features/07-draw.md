@@ -1,7 +1,7 @@
 # The draw
 
 ## Taking from a flame
-M0 item 10 (the rule) · uncommitted · playtest: pending · SPEC 9.7, 9.3, 12.1
+M0 item 10 (the rule) · 457a1de · playtest: pending · SPEC 9.7, 9.3, 12.1
 
 One rule for anything that takes light from a flame: a wick's draw and a creature that eats flame. Nothing casts and nothing feeds yet (the spells are the party's packet, the moths the creatures'); this is the rule both will call. Numbers: `src/content/draw.ts`, all tuning.
 
@@ -23,7 +23,7 @@ One rule for anything that takes light from a flame: a wick's draw and a creatur
 - **For packages later** (nothing moved): the light of one source on one tile (here `addDirect` into a whole grid to read one tile) could be a `directAt(grid, source, x, y)` in `@html-games/light`, which SPEC 13.8 already lists ("the light falling on a point"). The taking rule itself (shrink, bear, come back, life) is this game's.
 
 ## The spells and Ivaine's casting
-M0 item 10 (the spells) · uncommitted · playtest: pending · SPEC 9.7, 9.3, 7.9, 10.5
+M0 item 10 (the spells) · 457a1de · playtest: pending · SPEC 9.7, 9.3, 7.9, 10.5
 
 Ivaine draws on the hireling's flame where it is, never takes it: a **spill** thrown at a creature she sees, or a **pale** set about her, each from the light that falls on her by the taking rule above, and her call for the flame when too little of it does. Deterministic, no rolls of its own (the spill's blow rolls on `fights`). Everything in `src/sim/cast.ts`; numbers in `src/content/draw.ts` (`SPILL`, `PALE`, `CAST`, `SHY`); words in `src/content/text/draw.ts` (the log's) and `src/content/text/party.ts` (hers).
 
@@ -64,7 +64,7 @@ Ivaine draws on the hireling's flame where it is, never takes it: a **spill** th
 - **For packages later** (nothing moved): the spill's light is ordinary point sources along a line; a `lineSources` in `@html-games/light` would be one place for it if a second game throws light. The spells are this game's.
 
 ## The draw on the page
-M0 item 10 (the page) · uncommitted · playtest: pending · SPEC 9.7, 12.1
+M0 item 10 (the page) · 457a1de · playtest: pending · SPEC 9.7, 12.1
 
 What the wick's work looks like and how it is told. No rule changed: the page reads `s.cast`, the flames' `shrunk`, and the cast's events. The light it gives the layer is exactly the sim's (`castLights`), so the agreement check stays at zero. Drawing-only numbers (tuning): `src/content/light.ts` `CAST_LOOK`.
 - **A flame drawn on** (`src/render/bodies.ts` `flamesAt`, `src/render/glow.ts` `drawFlame`): drawn smaller by `shrunk` (`CAST_LOOK.small` 0.6 at shrunk 100). While `s.cast.drawing` lists it, it leans toward the one drawing as a draught of strength `CAST_LOOK.lean` 0.8 would lean it; a lantern's glass keeps it upright. A flame that isn't shrunk or drawn on is drawn exactly as before.

@@ -1,7 +1,7 @@
 # Fights
 
 ## The one rule, wounds, binding, and the endings
-M0 item 11 (the rules) · uncommitted · playtest: pending · SPEC 10.2, 10.4, 10.5, 4.3, 6.5, 5.1
+M0 item 11 (the rules) · 457a1de · playtest: pending · SPEC 10.2, 10.4, 10.5, 4.3, 6.5, 5.1
 
 What every body's blows go by, what a wound does, going down and coming round, death, the hireling's strike, binding, crawl, and leaving, and the four endings. No creature is placed yet and nobody but the hireling strikes (the creatures and the party's fighting are the next packets); with none, the game plays as before. Numbers: `src/content/fight.ts`, `src/content/creatures.ts`, `src/content/body.ts`, all tuning, built to SPEC 10.5's anchors.
 
@@ -64,7 +64,7 @@ What the page reads; nothing here needs a rule changed to be shown or bound to a
 - **For packages later** (nothing moved): the rule of a blow (a chance from two bodies' numbers, a grade from weight against armour, a place from weights) is small and this game's; if a second game wants wounds with places, `placeOf`'s weighted pick and the `hurt` / down / bound / come round cycle are the parts that would lift out, after a look at Behemoth's and Snowline's damage. The endings are this game's.
 
 ## The creatures in the sim
-M0 item 11 (the creatures) · uncommitted · playtest: pending · SPEC 10.5, 8.5, 6.5, 5.2
+M0 item 11 (the creatures) · 457a1de · playtest: pending · SPEC 10.5, 8.5, 6.5, 5.2
 
 The tapper and the snuff-moth placed where the level's ecology puts them and living by their rules, by this turn's light. They meet the party's fighting, casting, and binding (the party's packet) only through the one rule and the bodies' state. Everything in `src/sim/creatures.ts`, rolled on the `creatures` stream only; numbers in `src/content/creatures.ts` (`PLACING`, `TAPPER`, `MOTH`, `FIRST_SIGHT`, and `flies` on each kind), all tuning.
 
@@ -100,7 +100,7 @@ The tapper and the snuff-moth placed where the level's ecology puts them and liv
 - **The level's homes:** `deadEnds(s)` and `roosts(level)` (for a map or a test).
 
 ## Fights on the page
-M0 item 11 (the page) · uncommitted · playtest: pending · SPEC 10.5, 4.3, 12.2, 12.6
+M0 item 11 (the page) · 457a1de · playtest: pending · SPEC 10.5, 4.3, 12.2, 12.6
 
 Creatures, blows, wounds, the fight keys, the foot, and the ending, as the page shows and tells them. No rule changed. Drawing-only numbers (tuning): `src/content/light.ts` `FIGHT_LOOK`, `CAST_LOOK.ember`.
 - **The creatures drawn** (`src/render/bodies.ts`):
@@ -140,7 +140,7 @@ Creatures, blows, wounds, the fight keys, the foot, and the ending, as the page 
 - **Gotcha:** by torchlight the moths are dark outlined shapes on the lit floor, darker and larger than its speckle, each apart from the others, so they can be counted at a glance (`42-moths-torch`). One that the fan puts in the torch's smoke, above the flame, reads paler than the others.
 
 ## Whole expeditions, measured
-M0 items 10 and 11 (the bot and the pictures) · uncommitted · playtest: pending · SPEC 13.4, 13.6, 10.5, 4.3
+M0 items 10 and 11 (the bot and the pictures) · 457a1de · playtest: pending · SPEC 13.4, 13.6, 10.5, 4.3
 
 The scripted hireling's four ways of being the help ([06-party.md](06-party.md) "The scripted hireling"), each played on 60 seeds (`bot-0` to `bot-59`) to the expedition's end with every creature, fight, cast, and ending in it: `npm run bot -w half-a-share`. Counted from the events (`src/tools/bot.ts` `BotRun`): an ending by `s.end`; "there and back" is the party at the crystal and the hireling up with them, in turns to the leaving; a run ending any other way is in its own row; a fight is the party's (`Party.fight` begun), and a run with one is a fight or any blow by or at a creature; deaths by the wound that bled most (`Death.by`, `place`); a spill's power from `s.cast.drawing` as it is drawn; a flame's life spent by a take is its shrink points that turn × `DRAW.life` (a flame put out by the take counted at the least it could have been), by her draw if her `drawing` lists it that turn, else by moths, and the rest of what it lost while burning is its burning.
 

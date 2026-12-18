@@ -148,7 +148,7 @@ describe('walking', () => {
   });
 
   it('follows a body, keeping a step behind', () => {
-    const s = newGame({ seed: 'follow' });
+    const s = newGame({ seed: 'follow', creatures: false });
     partyAside(s);
     const h = hirelingBody(s);
     h.attrs.strength = 8;
@@ -255,6 +255,7 @@ describe('wounds by place (SPEC 10.2)', () => {
 
   it('bleeds: a graze stops by itself, a grave wound to the body bleeds out', () => {
     const s = newGame({ seed: 'bleed' });
+    partyAside(s);
     const b = hirelingBody(s);
     hurt(s, b, 'rightArm', GRADE.graze);
     for (let i = 0; i < 20; i++) step(s);

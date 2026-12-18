@@ -1,5 +1,7 @@
 // A new run from its setup: everything the seed alone gives.
 
+import { newCast } from './cast.ts';
+import { placeCreatures } from './creatures.ts';
 import { makeLevel } from './deep/level.ts';
 import { makeDraught } from './draught.ts';
 import { placeHireling } from './hireling.ts';
@@ -22,9 +24,13 @@ export function newGame(setup: Setup): GameState {
     crystal: 0,
     // Made by `placeParty` below, once the hireling's body is in.
     party: undefined as unknown as Party,
+    creatures: [],
+    cast: newCast(),
+    end: null,
     events: [],
   };
   placeHireling(s, level);
   placeParty(s, level);
+  if (setup.creatures !== false) placeCreatures(s);
   return s;
 }

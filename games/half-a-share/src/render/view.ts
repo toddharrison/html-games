@@ -1,17 +1,21 @@
 // The view (SPEC 12.1, 12.2): the Deep filling the window, following the hireling, lit by the sim's own light. Each
 // frame it draws the unlit scene, what glows, and the air over the part of the level in view, and hands them to the
-// light layer with the lights, the field, and what the hireling has in sight. It reads the state and changes nothing.
+// light layer with the lights, the field, and what the hireling has in sight. The fight's moments (SPEC 9.7, 10.5): a
+// blow told is drawn for a moment as a lunge and a flinch, and the wick's work and the moths' embers (render/cast.ts)
+// are drawn with their light given to the layer. It reads the state and changes nothing.
 
 import type { LightField, LightGrid } from '@html-games/light';
 import { type Agreement, checkAgreement, createLightLayer, flickerOf, type LayerFrame, type LayerLight, type Wake } from '@html-games/light/webgl';
 import { CRYSTAL } from '../content/flames.ts';
-import { CRYSTAL_RAYS, EXPOSURE, FLAME_LOOK, FLAMES, GLOWS, MOTES, RINGS, SEE } from '../content/light.ts';
+import { CRYSTAL_RAYS, EXPOSURE, FIGHT_LOOK, FLAME_LOOK, FLAMES, GLOWS, MOTES, RINGS, SEE } from '../content/light.ts';
 import { KIND, KINDS } from '../content/deep.ts';
 import { lightGrid } from '../sim/deep/light.ts';
 import { crystalLight, fieldOf, flames, seen, sightOf } from '../sim/light.ts';
-import type { GameState } from '../sim/state.ts';
+import { creatureOf } from '../sim/creatures.ts';
+import type { Event, GameState } from '../sim/state.ts';
 import { AIR_PER, drawAir, kick, makeAir, settle, smoke } from './air.ts';
-import { drawBodies, drawnAt, flamesAt, shownBodies } from './bodies.ts';
+import { creatureAt, drawBodies, drawnAt, flamesAt, type Nudge, shownBodies } from './bodies.ts';
+import { castLayerLights, castMarks, drawCastGlow, drawRing } from './cast.ts';
 import { dipOf, drawCrystal, drawDay, drawFlame, drawWorms } from './glow.ts';
 import { ART, bakeGround } from './ground.ts';
 
@@ -26,6 +30,8 @@ const EASE = 90;
 export interface View {
   /** The state changed: work its light out again. */
   turned(): void;
+  /** These events were told at this time (ms, the frames' clock): a blow among them is drawn for a moment. */
+  told(events: readonly Event[], now: number): void;
   draw(alpha: number, now: number): void;
   /** The tile under a point of the canvas (CSS pixels from its corner). */
   tileAt(x: number, y: number): { x: number; y: number };
@@ -75,6 +81,35 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
   let drunk = 0;
   /** Each body's last step, and when the page saw it: the rings it makes stepping into water. */
   const strides: { moved: number; at: number }[] = [];
+  /** The blows told lately: who struck whom, whether it landed, the turn it was told on, and when (ms). */
+  let blows: { by: number; target: number; hit: boolean; turn: number; at: number }[] = [];
+  const seenAt = (x: number, y: number) => x >= 0 && y >= 0 && x < l.w && y < l.h && seen(field, sight, y * l.w + x);
+
+  /** Each body's lunge or flinch now: a blow is drawn over `FIGHT_LOOK.ms` from when it was told; held, those of this turn at their height. */
+  const nudgesAt = (now: number): Nudge[] => {
+    const out: Nudge[] = [];
+    const add = (body: number, x: number, y: number) => {
+      const n = out.find((o) => o.body === body);
+      if (n) {
+        n.x += x;
+        n.y += y;
+      } else out.push({ body, x, y });
+    };
+    for (const b of blows) {
+      const k = held ? (b.turn === s.turn ? 0.5 : -1) : (now - b.at) / FIGHT_LOOK.ms;
+      if (k < 0 || k > 1) continue;
+      const p = Math.sin(Math.PI * k);
+      const a = s.bodies[b.by]!;
+      const to = s.bodies[b.target]!;
+      let dx = to.x - a.x;
+      let dy = to.y - a.y;
+      if (dx === 0 && dy === 0) [dx, dy] = [a.fx, a.fy];
+      const n = Math.hypot(dx, dy) || 1;
+      add(a.id, (dx / n) * FIGHT_LOOK.lunge * p, (dy / n) * FIGHT_LOOK.lunge * p);
+      if (b.hit) add(to.id, (dx / n) * FIGHT_LOOK.flinch * p, (dy / n) * FIGHT_LOOK.flinch * p);
+    }
+    return out;
+  };
 
   // What doesn't move: the day, the crystal's rest, the glow-worms (soft: many, and faint).
   const fixed: LayerLight[] = [
@@ -132,6 +167,10 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       field = fieldOf(s);
       sight = sightOf(s, s.hireling.body);
     },
+    told(events, now) {
+      blows = blows.filter((b) => now - b.at < FIGHT_LOOK.ms || b.turn >= s.turn - 1);
+      for (const e of events) if (e.kind === 'struck' || e.kind === 'missed') blows.push({ by: e.body, target: e.target, hit: e.kind === 'struck', turn: s.turn, at: now });
+    },
     draw(alpha, now) {
       const t = held ? 4000 : now;
       const at = drawnAt(s, me(), alpha);
@@ -153,10 +192,17 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       scene.drawImage(ground.picture, -v.x0, -v.y0);
       // Only who the hireling can see: their figures, shadows, and rings.
       const shown = shownBodies(s, field, sight, alpha);
-      placed = shown.map((b) => ({ id: b.id, ...drawnAt(s, b, alpha) }));
-      drawBodies(scene, s, shown, v, alpha, t);
-
       const fires = flamesAt(s, alpha, t, calm || held);
+      const nudges = nudgesAt(now);
+      const marks = castMarks(s, shown, fires, nudges, alpha, t, calm || held);
+      const placeAt = (id: number) => {
+        const c = creatureOf(s, id);
+        return c ? creatureAt(s, s.bodies[id]!, c, fires, alpha, t, calm || held) : drawnAt(s, s.bodies[id]!, alpha);
+      };
+      placed = shown.map((b) => ({ id: b.id, ...placeAt(b.id) }));
+      drawRing(scene, marks, v, seenAt);
+      drawBodies(scene, s, shown, v, alpha, t, nudges, fires, calm || held);
+
       if (held) settle(air, fires, t);
       else smoke(air, fires, t);
       if (me().moved !== stepped) {
@@ -173,6 +219,7 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       drawWorms(glow, l, field, v, t);
       drawCrystal(glow, l, v, t, drunk);
       for (const f of fires) drawFlame(glow, f, v, t, held || calm);
+      drawCastGlow(glow, marks, v, seenAt, t, held ? 0 : alpha);
 
       const lights: LayerLight[] = [...fixed];
       const stored = crystalLight(s);
@@ -193,12 +240,13 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
         const flicker = beat.k * (1 - 0.6 * dipOf(fire, t, held || calm)) * together;
         lights.push({ x: x + beat.dx, y: y + beat.dy, z, size: look.size, color: look.color, power: f.power, radius: f.radius, beam: f.beam, sharp: !!f.beam, flicker });
       }
+      lights.push(...castLayerLights(s));
       // Rings round each body standing in shallow water: strongest just after a step in.
       const wakes: Wake[] = [];
       for (const b of s.bodies) {
         const last = strides[b.id];
         if (!last || last.moved !== b.moved) strides[b.id] = { moved: b.moved, at: last ? now : now - 5000 };
-        if (b.dead || !shallow(b.x, b.y) || !shown.includes(b)) continue;
+        if (b.dead || !shallow(b.x, b.y) || !shown.includes(b) || creatureOf(s, b.id)?.kind === 'moth') continue;
         wakes.push({ ...drawnAt(s, b, alpha), since: held || calm ? RINGS.still : now - strides[b.id]!.at });
       }
       frame = {
@@ -217,7 +265,10 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
         air: haze.canvas,
         dust: MOTES,
         prisms: [prism],
-        bodies: shown.filter((b) => !b.down).map((b) => ({ ...drawnAt(s, b, alpha), r: 0.24, stops: 0.6 })),
+        // A moth is too small to shade a flame it flutters at; the tapper flat and low.
+        bodies: shown
+          .filter((b) => !b.down && creatureOf(s, b.id)?.kind !== 'moth')
+          .map((b) => (creatureOf(s, b.id) ? { ...drawnAt(s, b, alpha), r: 0.2, stops: 0.4 } : { ...drawnAt(s, b, alpha), r: 0.24, stops: 0.6 })),
         wakes,
         time: t,
         ease: held ? 0 : EASE,
@@ -234,10 +285,7 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       const per = ART * scale;
       return { x: (p.x - frame.view.x) * per, y: (p.y - 0.45 - frame.view.y) * per };
     },
-    seenAt(x, y) {
-      const i = y * l.w + x;
-      return x >= 0 && y >= 0 && x < l.w && y < l.h && seen(field, sight, i);
-    },
+    seenAt,
     fit,
     hold(on) {
       held = on;

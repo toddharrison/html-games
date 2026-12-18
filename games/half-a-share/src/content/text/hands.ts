@@ -1,6 +1,8 @@
 // The hands readout's words (M0's stand-in for the hands strip, SPEC 12.2) and the flame keys' (SPEC 12.6): what each
 // hand and the hook hold, how a flame is held and how much is left of it, the spare light carried, the keys that do
-// something now, and what a key says when there is nothing for it to act on. Keys start `hands.`.
+// something now, and what a key says when there is nothing for it to act on. Then the rest of the quiet foot (SPEC
+// 10.5): the fight's keys, the hireling's own state and wounds in words, and each of the party's state beside what
+// they think of you. Never a number. Keys start `hands.`.
 
 export const HANDS_TEXT: Record<string, string> = {
   'hands.left': 'Left',
@@ -68,4 +70,29 @@ export const HANDS_TEXT: Record<string, string> = {
   'hands.none.lantern': 'No lantern in hand or on the hook.',
   'hands.none.lit': 'Nothing burning within reach.',
   'hands.none.floor': 'No flame in hand, and none within reach to take up.',
+
+  // The fight's keys (SPEC 10.5), free keys SPEC 12.6 gives nothing else: J jab, I bind, U up. Down, the arrows crawl.
+  'hands.do.stab': 'J strike',
+  'hands.do.bind': 'I bind',
+  'hands.do.leave': 'U go up',
+  'hands.do.crawl': 'arrows crawl',
+
+  // The hireling: how they are, and each wound by its place, a wound still bleeding or bound said so.
+  'hands.you.down': 'You are down',
+  'hands.you.cold': 'You are out cold',
+  'hands.you.bound': 'You are down, bound, waiting to come round',
+  'hands.you.round': 'You have come round, slowly',
+  'hands.wounds': 'Hurt: {list}',
+  'hands.wound.1': 'a graze to {place}',
+  'hands.wound.2': 'a wound to {place}',
+  'hands.wound.3': 'a grave wound to {place}',
+  'hands.wound.bleeding': '{wound}, bleeding',
+  'hands.wound.bound': '{wound}, bound',
+
+  // Each of the party, when something other than their opinion is the news.
+  'hands.party.cold': '{name} is down, out cold',
+  'hands.party.bound': '{name} is down, bound',
+  'hands.party.round': '{name} is up again, slowly, and {words}',
+  'hands.party.dead': '{name} is dead',
+  'hands.party.up': '{name} has gone up',
 };

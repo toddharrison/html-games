@@ -8,12 +8,14 @@
 import { addDirect, type LightField } from '@html-games/light';
 import { KINDS } from '../content/deep.ts';
 import { FEAR } from '../content/body.ts';
+import { DRAW } from '../content/draw.ts';
 import { BURN, CRYSTAL, DARK, DRAUGHT, FLAME_COST, FLAME_SKILL, FUEL, LIGHT_FIRST, STRIKE, WICK, type Wick } from '../content/flames.ts';
 import { SEE } from '../content/light.ts';
 import { ITEMS } from '../content/items.ts';
 import { nextInt } from '@html-games/core';
 import { begin, type Body, fearShown, freeHand, frighten, handUsable, inHand, type Item } from './body.ts';
 import type { Command } from './commands.ts';
+import { creatureOf } from './creatures.ts';
 import { lightGrid } from './deep/light.ts';
 import { draughtAt } from './draught.ts';
 import { skillOf } from './hireling.ts';
@@ -82,10 +84,13 @@ function flaskOf(s: GameState, b: Body): Item | null {
 
 // ---- Going out, guttering, lighting ----
 
-function out(s: GameState, it: Item, cause: OutCause): void {
+/** A flame goes out, for a cause: told, and (but by a hand) its holder's order stopped. It keeps the life it has; a shrunk one is whole when lit again. */
+export function out(s: GameState, it: Item, cause: OutCause): void {
   const kind = flameOf(it)!;
   const holder = holderOf(s, it);
   it.lit = false;
+  delete it.shrunk;
+  delete it.taken;
   s.events.push({ kind: 'out', item: it.id, body: holder?.id ?? null, cause, why: `flames.out.${cause}.${kind}` });
   // Spent, blown out, or drowned stops what its holder was doing; put out by hand, they meant it.
   if (holder && cause !== 'hand') holder.order = null;
@@ -110,7 +115,8 @@ function stopLighting(s: GameState, b: Body, why: string): void {
  * Every flame's turn, in id order: one set down in water goes out (a lantern's glass keeps it); a candle in a strong
  * draught may be blown out (held more often than set down); then it burns, by its wick, the draught, and the hand
  * that holds it. At its end it goes out, spent; on entering its last stretch it gutters, told once. Either stops its
- * holder's standing order.
+ * holder's standing order. One shrunk by a take (sim/draw.ts) comes back by `DRAW.back` a turn, left alone: not on
+ * the turn after one it was taken from.
  */
 export function tickFlames(s: GameState): void {
   for (const it of s.items) {
@@ -138,6 +144,13 @@ export function tickFlames(s: GameState): void {
       out(s, it, 'spent');
       continue;
     }
+    if (it.shrunk !== undefined && (it.taken ?? -1) < s.turn - 1) {
+      it.shrunk -= DRAW.back;
+      if (it.shrunk <= 0) {
+        delete it.shrunk;
+        delete it.taken;
+      }
+    }
     if (!it.trim.told && it.life < stretchOf(kind)) {
       it.trim.told = true;
       s.events.push({ kind: 'gutter', item: it.id, body: holder?.id ?? null, why: `flames.gutter.${kind}` });
@@ -150,7 +163,8 @@ export function tickFlames(s: GameState): void {
  * The light's turn, once the flames have burned: the crystal takes in a share of the flames' light falling before
  * it and gives some back; then each body in the dark (the light on its tile under `SEE`) is frightened, sharply when
  * the light has just gone and a little each turn after, never past shaking by the dark alone, and its fear doesn't
- * pass there. The field it worked out is returned, for the party to walk by (sim/party.ts).
+ * pass there (a creature has no fear of the dark). The field it worked out is returned, for the creatures and the
+ * party to move by.
  */
 export function tickLight(s: GameState): LightField {
   const l = s.level;
@@ -166,7 +180,7 @@ export function tickLight(s: GameState): LightField {
   s.crystal = Math.max(0, Math.min(CRYSTAL.most, s.crystal + Math.floor((given * CRYSTAL.drink) / 100) - CRYSTAL.fade));
   const field = fieldOf(s);
   for (const b of s.bodies) {
-    if (b.dead) continue;
+    if (b.dead || creatureOf(s, b.id)) continue;
     const dark = field.total[b.y * l.w + b.x]! < SEE;
     if (dark) {
       const before = b.fear;
@@ -181,7 +195,7 @@ export function tickLight(s: GameState): LightField {
 /** A body's action done: what it was for lands now (lit, struck, filled), if it still can. */
 export function finishTask(s: GameState, b: Body): void {
   const t = b.task;
-  if (!t || b.rest > 0) return;
+  if (!t || t.t === 'bind' || b.rest > 0) return;
   b.task = null;
   const it = s.items[t.item]!;
   const mine = (it.at.on === 'hand' || it.at.on === 'hook') && it.at.body === b.id;

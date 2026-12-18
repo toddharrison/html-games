@@ -84,3 +84,36 @@ export const FLAME_LOOK = {
 
 /** Rings round a body standing in shallow water: how long since the step in they are drawn for a picture or for reduced motion (ms). */
 export const RINGS = { still: 1300 } as const;
+
+/**
+ * A fight as it is drawn (SPEC 10.5's "seen and told"): the drawing's own numbers, never the sim's. A blow: how far
+ * (tiles) the striker lunges toward its mark and the one it lands on flinches back, and how long it takes (ms). A
+ * wound's mark and a binding's colour (screen). A hurt leg: the share of its swing it keeps, and how far (tiles) the
+ * body dips toward it in the stride. Moths feeding on a flame: how far out from it (tiles) they are drawn, and the angle (radians) those round a held one are
+ * fanned over, on its far side from its holder. All tuning.
+ */
+export const FIGHT_LOOK = {
+  lunge: 0.24,
+  flinch: 0.1,
+  ms: 300,
+  wound: [120, 16, 14],
+  bound: [190, 178, 150],
+  limp: { swing: 0.3, dip: 0.04 },
+  moth: { ring: 0.6, fan: 2.1 },
+} as const;
+
+/**
+ * The draw as it is drawn (SPEC 9.7): a flame drawn on is drawn this much smaller at shrunk 100 (in proportion
+ * below), and leans toward whoever draws on it as a draught of this strength (0–1) would lean it; the thread from it
+ * to the staff's head (screen colour, its strongest alpha). The spill's and the pale's light (linear colour, height
+ * in tiles) and how each is drawn: the streak's colour, the ring's colour and radius (tiles). A fed moth's ember:
+ * the layer's colour for its light, and the dot's. All tuning.
+ */
+export const CAST_LOOK = {
+  small: 0.6,
+  lean: 0.8,
+  thread: { color: [255, 238, 196], alpha: 0.95 },
+  spill: { color: [0.8, 0.9, 1], z: 0.8, streak: [236, 244, 255] },
+  pale: { color: [0.72, 0.82, 0.9], z: 0.15, ring: [222, 234, 242], radius: 1.45 },
+  ember: { color: [1, 0.42, 0.12], dot: [255, 150, 64] },
+} as const;

@@ -18,7 +18,9 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 7.9 | [spec/07-party-m0.md](spec/07-party-m0.md) | M0's party of three: who, where they go, **following the light**, the four orders, opinion | The party in M0 |
 | 8 | [spec/08-deep.md](spec/08-deep.md) | **The history laid down (8.1)**, levels, what lasts and the shift, **bad air (8.4)**, creatures, traps, loot, **what it looks like (8.7)** | Generating or changing the Deep, drawing it |
 | 9 | [spec/09-light-magic.md](spec/09-light-magic.md) | **Light (9.1)**, **flame to manage (9.2)**, **the draw (9.3)**, hedge knacks, why, magic things | Light, magic |
+| 9.7 | [spec/09-draw-m0.md](spec/09-draw-m0.md) | M0's draw: **taking from a flame**, the spill and the pale, when Ivaine casts, calling the flame over | The draw in M0, anything that takes light from a flame |
 | 10 | [spec/10-fights.md](spec/10-fights.md) | Whose fight it is, **the one rule (10.2)**, what a hireling can do, death | Any fight |
+| 10.5 | [spec/10-fights-m0.md](spec/10-fights-m0.md) | M0's creatures and fights: the tapper and the snuff-moth, the one rule's anchors, how the three fight, strike and bind, down and coming round, **how an expedition ends** | Creatures, fights, and endings in M0 |
 | 11 | [spec/11-word.md](spec/11-word.md) | **The Companion (11.1)**, margins and the house copy, the table, marks and soot, the dead, editions, the cant | New game plus, anything passed between hirelings |
 | 12 | [spec/12-presentation.md](spec/12-presentation.md) | **The look and the light (12.1)**, the screen, the things in the world, the voice, sound, controls | Drawing, UI, text, sound |
 | 13 | [spec/13-technical.md](spec/13-technical.md) | Stack, layers, determinism, turns and the bot, saves, checks, **light in the sim and on screen (13.7)**, **shared packages (13.8)** | Any code change |

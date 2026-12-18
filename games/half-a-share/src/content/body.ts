@@ -13,7 +13,9 @@ export const TRAINING = { untrained: 0, practised: 1, trained: 2, expert: 3 } as
 
 /** Where a wound can be (SPEC 10.2). Arms and legs are each side's; hand 0 is the left, hand 1 the right. */
 export const PLACES = ['head', 'leftArm', 'rightArm', 'body', 'leftLeg', 'rightLeg'] as const;
-export type Place = (typeof PLACES)[number];
+/** The places of the creatures' own bodies (SPEC 8.5, 10.5), beside the `body` every body has: which a kind has is content/creatures.ts. */
+export const CREATURE_PLACES = ['feelers', 'legs', 'wings'] as const;
+export type Place = (typeof PLACES)[number] | (typeof CREATURE_PLACES)[number];
 
 /** A graze bleeds a little; a wound slows and bleeds; a grave wound downs (SPEC 10.2). */
 export const GRADE = { graze: 1, wound: 2, grave: 3 } as const;
@@ -41,6 +43,10 @@ export const BODY = {
   heavyAt: 75,
   /** The pack's weight counts this percent less a step of packing training. */
   packingSaves: 10,
+  /** A body down with every wound bound comes round this many turns after the last was (SPEC 10.5). */
+  comesRound: 20,
+  /** Steps within which a fall is seen (and frightens), and within which a body counts as near a death. */
+  near: 4,
 } as const;
 
 export const FEAR = {
@@ -51,6 +57,8 @@ export const FEAR = {
   terrified: 70,
   /** Fear a wound gives, by grade, for a body of nerve 5; less with more nerve. */
   wound: { 1: 15, 2: 30, 3: 50 },
+  /** Fear when someone falls within `BODY.near` (SPEC 6.5, 10.5): people at a person's fall, by their nerve. */
+  fall: 25,
 } as const;
 
 /** Turns each action takes (SPEC 5.1). */
@@ -60,7 +68,7 @@ export const COST = {
   stepHeavy: 2,
   /** A step on a leg that can't walk: a crawl. */
   crawl: 4,
-  /** Added to every action: a leg wound to a step, a head wound (dazed), winded, terrified. */
+  /** Added to every action: a leg wound to a step, a head wound (dazed), winded, terrified, come round from being down. */
   slow: 1,
   wait: 1,
   swap: 1,

@@ -11,9 +11,9 @@ import { newGame } from '../src/sim/newGame.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { shownBodies } from '../src/render/bodies.ts';
 
-/** A run on seed 42 with bodies 1 to 3 in it (put in here until the sim places the party itself). */
+/** A run on seed 42 with bodies 1 to 3 in it (put in here until the sim places the party itself), and no creatures (fight-page.test.ts has theirs). */
 function start(): GameState {
-  const s = newGame({ seed: '42' });
+  const s = newGame({ seed: '42', creatures: false });
   for (let id = s.bodies.length; id <= 3; id++) s.bodies.push(makeBody(id, s.bodies[0]!.x, s.bodies[0]!.y, evenAttrs(5)));
   return s;
 }

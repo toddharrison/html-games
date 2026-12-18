@@ -1,8 +1,11 @@
 // Bodies (SPEC 6.2, 6.3, 10.2): every person and creature is one, by the same rules. Where a body is, its five
 // attributes, its wounds by place, blood, breath, fear, what it is doing, and what it holds. Items are kept in
-// `GameState.items` in id order; each says where it is (a hand, a belt, a pack, the floor).
+// `GameState.items` in id order; each says where it is (a hand, a belt, a pack, the floor). Going down (out cold, or
+// down but awake), coming round once bound, and bleeding to death are here too (SPEC 10.5); blows and binding are
+// sim/fight.ts.
 
 import { ATTRIBUTES, type Attribute, BODY, COST, FEAR, GRADE, type Grade, type Place, WEAK_HOLDS } from '../content/body.ts';
+import { type CreatureKind, CREATURES } from '../content/creatures.ts';
 import { FUEL, BURN, type Height, type Hood, type Wick } from '../content/flames.ts';
 import { ITEMS, type ItemName } from '../content/items.ts';
 import type { GameState } from './state.ts';
@@ -14,6 +17,21 @@ export interface Wound {
   bound: boolean;
   /** Turns since it was taken. */
   age: number;
+  /** The body that gave it, or -1. */
+  by: number;
+}
+
+/** How a body died (SPEC 10.4): when and where, the wound that bled most and who gave it, and who was near. */
+export interface Death {
+  turn: number;
+  x: number;
+  y: number;
+  /** The body that gave that wound, or -1. */
+  by: number;
+  place: Place;
+  grade: Grade;
+  /** The living bodies within `BODY.near` steps then, people and creatures, in id order. */
+  near: number[];
 }
 
 /**
@@ -24,8 +42,8 @@ export interface Wound {
  */
 export type Order = { o: 'goto'; x: number; y: number } | { o: 'follow'; body: number } | { o: 'light' } | { o: 'keep' } | { o: 'stand' };
 
-/** An action whose effect lands when its turns are done (sim/flames.ts `finishTask`). */
-export type Task = { t: 'light'; item: number; from: number } | { t: 'strike'; item: number } | { t: 'fill'; item: number };
+/** An action whose effect lands when its turns are done (sim/flames.ts `finishTask`; a binding, sim/fight.ts `finishBinding`). */
+export type Task = { t: 'light'; item: number; from: number } | { t: 'strike'; item: number } | { t: 'fill'; item: number } | { t: 'bind'; body: number };
 
 export interface Body {
   id: number;
@@ -60,8 +78,25 @@ export interface Body {
   /** The last body this one changed places with, squeezing past (-1 none), and the turn: not to trade back for `SQUEEZED`. */
   traded: number;
   tradedAt: number;
+  /** Down (SPEC 10.5): lying where it fell, both hands empty. Awake unless `cold`. */
   down: boolean;
+  /** Out cold: it can do nothing till it comes round. */
+  cold: boolean;
+  /** While down: the turn its last wound (a wound or worse) was bound, from which it comes round; -1 while any still bleeds. */
+  boundAt: number;
+  /** It has come round from being down: it walks slowly, and doesn't strike or cast again this expedition. */
+  cameRound: boolean;
+  /** The bodies that bound a wound of this one while it was down (who came back for it), in the order they did. */
+  tendedBy: number[];
+  /** The body it last struck at, and the turn (-1: none): for a while it is busy with that one. */
+  foe: number;
+  foeAt: number;
+  /** The body that last landed a blow on it, and the turn (-1: none): what it can strike back at unseen. */
+  struckBy: number;
+  struckAt: number;
   dead: boolean;
+  /** How it died, once it has. */
+  death: Death | null;
 }
 
 /** Where an item is. Hand 0 is the left, 1 the right. */
@@ -97,6 +132,9 @@ export interface Item {
   life?: number;
   /** Only on flames. */
   trim?: Trim;
+  /** A flame taken from (sim/draw.ts): how far it is shrunk now, 0 to 100, and the turn it was last taken from. */
+  shrunk?: number;
+  taken?: number;
 }
 
 export function makeBody(id: number, x: number, y: number, attrs: Record<Attribute, number>): Body {
@@ -125,7 +163,16 @@ export function makeBody(id: number, x: number, y: number, attrs: Record<Attribu
     traded: -1,
     tradedAt: -1,
     down: false,
+    cold: false,
+    boundAt: -1,
+    cameRound: false,
+    tendedBy: [],
+    foe: -1,
+    foeAt: -1,
+    struckBy: -1,
+    struckAt: -1,
     dead: false,
+    death: null,
   };
 }
 
@@ -209,11 +256,6 @@ export function dropFromHand(s: GameState, body: Body, hand: 0 | 1): Item | null
 
 // ---- Wounds ----
 
-/** Wounds (a wound or worse), and how many put this body down. */
-export function woundCount(body: Body): number {
-  return body.wounds.filter((w) => w.grade >= GRADE.wound).length;
-}
-
 export function downAt(body: Body): number {
   return BODY.downAt + (body.attrs.endurance >= BODY.hardy ? 1 : 0);
 }
@@ -235,9 +277,32 @@ export function handWeak(body: Body, hand: 0 | 1): boolean {
   return worst(body, hand === 0 ? 'leftArm' : 'rightArm') >= GRADE.wound;
 }
 
-/** Can it walk on its legs? (No grave wound to either.) */
+/** Can it walk on its legs? (No grave wound to either, nor to a creature's.) */
 export function canWalk(body: Body): boolean {
-  return worst(body, 'leftLeg') < GRADE.grave && worst(body, 'rightLeg') < GRADE.grave;
+  return worst(body, 'leftLeg') < GRADE.grave && worst(body, 'rightLeg') < GRADE.grave && worst(body, 'legs') < GRADE.grave;
+}
+
+/** The kind of creature a body is, or null for a person. */
+function kindOf(s: GameState, body: Body): CreatureKind | null {
+  return s.creatures.find((c) => c.body === body.id)?.kind ?? null;
+}
+
+/** The living bodies within `BODY.near` steps of one, people and creatures, in id order: not one of the party gone up. */
+function near(s: GameState, body: Body): Body[] {
+  return s.bodies.filter((o) => {
+    if (o.id === body.id || o.dead || s.party.members.some((m) => m.body === o.id && m.up)) return false;
+    return Math.max(Math.abs(o.x - body.x), Math.abs(o.y - body.y)) <= BODY.near;
+  });
+}
+
+/** The line's key for something that happens to a body: the hireling's own (second person), or anyone else's. */
+function whose(s: GameState, body: Body): 'you' | 'them' {
+  return body.id === s.hireling.body ? 'you' : 'them';
+}
+
+/** Has it a wound (a wound or worse) still unbound? */
+export function bleedsUnbound(body: Body): boolean {
+  return body.wounds.some((w) => !w.bound && w.grade >= GRADE.wound);
 }
 
 /** Fear for a body: what a cause gives, scaled by its nerve (nerve 5 takes it as given). */
@@ -255,48 +320,74 @@ export function fearShown(body: Body): 0 | 1 | 2 | 3 {
 }
 
 /**
- * Wound a body (SPEC 10.2): the place decides what it costs. A grave wound to an arm drops what that hand held; to
- * the head it knocks the body out cold and to the body it downs it, each dropping both hands; enough wounds down it.
- * A standing order is stopped. Fear follows, by the body's nerve.
+ * Wound a body (SPEC 10.2, 10.5): the place decides what it costs. A wound or worse to an arm drops what that hand
+ * held, the light included, still burning; a grave wound to the head knocks the body out cold and one to the body
+ * downs it; enough wounds down it (a creature by its kind's count). A standing order is stopped, and a wound or worse
+ * breaks off a binding under way. Fear follows, by the body's nerve. `by` is the body that gave it, if one did.
  */
-export function hurt(s: GameState, body: Body, place: Place, grade: Grade): void {
+export function hurt(s: GameState, body: Body, place: Place, grade: Grade, by = -1): void {
   if (body.dead) return;
-  body.wounds.push({ place, grade, bound: false, age: 0 });
+  body.wounds.push({ place, grade, bound: false, age: 0, by });
   body.order = null;
   frighten(s, body, FEAR.wound[grade]);
-  if (grade === GRADE.grave && (place === 'leftArm' || place === 'rightArm')) dropFromHand(s, body, place === 'leftArm' ? 0 : 1);
-  if (grade >= GRADE.wound && (place === 'leftArm' || place === 'rightArm')) {
-    const hand = place === 'leftArm' ? 0 : 1;
-    const it = inHand(s, body.id, hand);
-    if (it && ITEMS[it.kind].weight > WEAK_HOLDS) dropFromHand(s, body, hand);
-  }
-  if ((grade === GRADE.grave && (place === 'head' || place === 'body')) || woundCount(body) >= downAt(body)) goDown(s, body);
   s.events.push({ kind: 'hurt', body: body.id });
+  if (grade >= GRADE.wound) {
+    body.boundAt = -1;
+    if (body.task?.t === 'bind') {
+      body.task = null;
+      body.rest = 0;
+    }
+    if (place === 'leftArm' || place === 'rightArm') {
+      const it = dropFromHand(s, body, place === 'leftArm' ? 0 : 1);
+      if (it) s.events.push({ kind: 'dropped', body: body.id, item: it.id, why: `fight.dropped.${whose(s, body)}` });
+    }
+  }
+  const kind = kindOf(s, body);
+  const limit = kind ? CREATURES[kind].downAt : { grade: GRADE.wound, count: downAt(body) };
+  const cold = grade === GRADE.grave && place === 'head';
+  const many = body.wounds.filter((w) => w.grade >= limit.grade).length >= limit.count;
+  if (cold || (grade === GRADE.grave && place === 'body') || many) goDown(s, body, cold);
 }
 
-function goDown(s: GameState, body: Body): void {
+/**
+ * A body goes down: whatever it was doing is broken off and both hands let go. Told once, when it falls (or is
+ * knocked cold where it lay); a person's fall frightens the people near who are awake to see it (SPEC 6.5).
+ */
+function goDown(s: GameState, body: Body, cold = false): void {
+  const fell = !body.down;
+  const knocked = cold && !body.cold;
   body.down = true;
+  if (cold) body.cold = true;
   body.order = null;
+  body.task = null;
+  body.rest = 0;
   dropFromHand(s, body, 0);
   dropFromHand(s, body, 1);
+  if (!body.dead && (fell || knocked)) s.events.push({ kind: 'down', body: body.id, cold: body.cold, why: `fight.down.${body.cold ? 'cold.' : ''}${whose(s, body)}` });
+  if (!fell || kindOf(s, body)) return;
+  for (const o of near(s, body)) if (!o.cold && !kindOf(s, o)) frighten(s, o, FEAR.fall);
+}
+
+/** What one wound bleeds a turn. */
+function bleeds(w: Wound): number {
+  if (w.bound) return 0;
+  const b = w.grade === GRADE.graze ? (w.age < BODY.grazeBleeds ? BODY.bleed.graze : 0) : w.grade === GRADE.wound ? BODY.bleed.wound : BODY.bleed.grave;
+  return w.place === 'body' ? b * BODY.bodyBleeds : b;
 }
 
 /** Blood lost this turn by a body's wounds. */
 export function bleeding(body: Body): number {
   let n = 0;
-  for (const w of body.wounds) {
-    if (w.bound) continue;
-    let b = w.grade === GRADE.graze ? (w.age < BODY.grazeBleeds ? BODY.bleed.graze : 0) : w.grade === GRADE.wound ? BODY.bleed.wound : BODY.bleed.grave;
-    if (w.place === 'body') b *= BODY.bodyBleeds;
-    n += b;
-  }
+  for (const w of body.wounds) n += bleeds(w);
   return n;
 }
 
-/** Turns added to an action by the body's state: dazed by a head wound, winded, terrified. */
+/** Turns added to an action by the body's state: dazed by a head wound, winded, terrified, come round, a creature's legs hurt. */
 export function slowness(body: Body): number {
   let n = 0;
   if (worst(body, 'head') >= GRADE.wound) n += COST.slow;
+  if (body.cameRound) n += COST.slow;
+  if (worst(body, 'legs') >= GRADE.wound) n += COST.slow;
   if (body.winded) n += COST.slow;
   if (body.fear >= FEAR.terrified) n += COST.slow;
   return n;
@@ -314,17 +405,32 @@ export function strideDone(s: GameState, body: Body, alpha: number): number {
   return t < 0 ? 0 : t > 1 ? 1 : t;
 }
 
-/** A body's turn passing: its action goes on, it bleeds, its breath comes back or goes, its fear passes. */
+/**
+ * A body's turn passing: it bleeds, and with no blood left dies, where it is, of the wound that bled most; down with
+ * every wound bound for `BODY.comesRound` turns, it comes round; its action goes on, its breath comes back or goes,
+ * its fear passes.
+ */
 export function tickBody(s: GameState, body: Body): void {
   if (body.dead) return;
+  // The wound that bleeds most now (of equals, the gravest, then the latest): what it dies of, if it dies this turn.
+  let cause: Wound | null = null;
+  for (const w of body.wounds) if (bleeds(w) > 0 && (!cause || bleeds(w) > bleeds(cause) || (bleeds(w) === bleeds(cause) && w.grade >= cause.grade))) cause = w;
   body.blood -= bleeding(body);
   for (const w of body.wounds) w.age++;
-  if (body.blood <= 0) {
+  if (body.blood <= 0 && cause) {
     body.blood = 0;
     body.dead = true;
+    body.death = { turn: s.turn, x: body.x, y: body.y, by: cause.by, place: cause.place, grade: cause.grade, near: near(s, body).map((o) => o.id) };
     goDown(s, body);
-    s.events.push({ kind: 'died', body: body.id });
+    s.events.push({ kind: 'died', body: body.id, by: cause.by, place: cause.place, why: `fight.died.${whose(s, body)}` });
     return;
+  }
+  if (body.down && body.boundAt >= 0 && s.turn - body.boundAt >= BODY.comesRound) {
+    body.down = false;
+    body.cold = false;
+    body.boundAt = -1;
+    body.cameRound = true;
+    s.events.push({ kind: 'cameRound', body: body.id, why: `fight.round.${whose(s, body)}` });
   }
   if (body.rest > 0) body.rest--;
   const max = maxBreath(body.attrs);

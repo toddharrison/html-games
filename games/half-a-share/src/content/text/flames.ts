@@ -1,4 +1,4 @@
-// The flames' lines: a flame lit, guttering, going out and why, the light order's end, and why a command was refused.
+// The flames' lines: a flame lit, guttering, going out and why (drawn out or eaten: SPEC 9.7), the light order's end, and why a command was refused.
 // Keys start `flames.`. The Companion's voice where it is a sentence: plain and dry. The general refusals (a step
 // into rock, busy hands) live here until the hands strip gives them an area of their own.
 
@@ -17,6 +17,12 @@ export const FLAMES_TEXT: Record<string, string> = {
   'flames.out.blown.candle': 'The draught has put the candle out.',
   'flames.out.drowned.torch': 'The torch went into the water, and out.',
   'flames.out.drowned.candle': 'The candle went into the water, and out.',
+  'flames.out.drawn.torch': 'The torch is drawn down to nothing, and out.',
+  'flames.out.drawn.lantern': 'The lantern is drawn down to nothing, and out.',
+  'flames.out.drawn.candle': 'The candle is drawn down to nothing, and out.',
+  'flames.out.eaten.torch': 'The torch is eaten down to nothing, and out.',
+  'flames.out.eaten.lantern': 'The lantern is eaten down to nothing, and out.',
+  'flames.out.eaten.candle': 'The candle is eaten down to nothing, and out.',
   'flames.out.hand.torch': 'The torch is out.',
   'flames.out.hand.lantern': 'The lantern is out.',
   'flames.out.hand.candle': 'The candle is out.',

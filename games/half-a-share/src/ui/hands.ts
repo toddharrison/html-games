@@ -2,20 +2,36 @@
 // readout is a quiet line at the foot of the page: each hand and the hook, what is there and how its flame is held,
 // how much is left of it (a short bar and words, never a count of turns), the spare light carried, and the keys that
 // do something now. A flame key picks what it acts on: R and V the main flame in hand, G and O the lesser (the one
-// you would leave behind or put out), H, T, P, and K the lantern in hand or on the hook.
+// you would leave behind or put out), H, T, P, and K the lantern in hand or on the hook. The fight's keys (SPEC 10.5):
+// J strikes with the knife, I binds, U goes up at the mouth, each a button at the head of the keys when the sim would
+// take it; down but awake, the arrows crawl. What a strike or a binding acts on is the sim's pick (sim/fight.ts
+// `stabTarget`, `bindTarget`). Over the readout, the hireling's own state and wounds in words, when they have any.
 
+import { GRADE } from '../content/body.ts';
 import type { Hood, Wick } from '../content/flames.ts';
 import { say } from '../content/text/index.ts';
 import { inHand, type Item } from '../sim/body.ts';
-import { type Command, refusal } from '../sim/commands.ts';
+import { canStir, type Command, refusal } from '../sim/commands.ts';
 import { fuelOf, fullOf, reachable, spent } from '../sim/flames.ts';
 import { hirelingBody } from '../sim/hireling.ts';
 import { flameOf, gutterOf } from '../sim/light.ts';
 import type { GameState } from '../sim/state.ts';
+import { button } from './party.ts';
 
 /** The flame keys, in the order the readout lists them. P fills a lantern (pours), K hangs it on the hook or takes it off. */
 export const FLAME_KEYS = ['KeyL', 'KeyR', 'KeyV', 'KeyH', 'KeyT', 'KeyG', 'KeyO', 'KeyP', 'KeyK'] as const;
 export type FlameKey = (typeof FLAME_KEYS)[number];
+
+/** The fight's keys and what each asks of the sim, in the order the foot lists them. */
+export const FIGHT_KEYS = {
+  KeyJ: { c: 'stab' },
+  KeyI: { c: 'bind' },
+  KeyU: { c: 'leave' },
+} as const satisfies Record<string, Command>;
+export type FightKey = keyof typeof FIGHT_KEYS;
+
+/** The eight ways a crawl can go. */
+const WAYS = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]] as const;
 
 const HOODS: readonly Hood[] = ['open', 'slit', 'dark'];
 const WICKS: readonly Wick[] = ['down', 'ordinary', 'up'];
@@ -86,6 +102,34 @@ export function keysNow(s: GameState): string[] {
   return out;
 }
 
+/**
+ * The fight's keys the sim would take now, each with its label: J, I, U in that order, then (down but awake, with
+ * somewhere to crawl to) the arrows, which have no key of their own here.
+ */
+export function fightKeysNow(s: GameState): { key: FightKey | null; label: string }[] {
+  const out: { key: FightKey | null; label: string }[] = [];
+  for (const key of Object.keys(FIGHT_KEYS) as FightKey[]) if (refusal(s, FIGHT_KEYS[key]) === null) out.push({ key, label: say(`hands.do.${FIGHT_KEYS[key].c}`) });
+  if (canStir(s) && WAYS.some(([dx, dy]) => refusal(s, { c: 'crawl', dx, dy }) === null)) out.push({ key: null, label: say('hands.do.crawl') });
+  return out;
+}
+
+/**
+ * The hireling's own state and wounds, in words, or null with nothing to say: down (out cold, or bound and waiting),
+ * come round; then each wound by its place and grade, a wound or worse still bleeding or bound said so. Never a number.
+ */
+export function woundsOf(s: GameState): string | null {
+  const b = hirelingBody(s);
+  const parts: string[] = [];
+  if (b.down) parts.push(say(b.cold ? 'hands.you.cold' : b.boundAt >= 0 ? 'hands.you.bound' : 'hands.you.down'));
+  else if (b.cameRound) parts.push(say('hands.you.round'));
+  const list = b.wounds.map((w) => {
+    const wound = say(`hands.wound.${w.grade}`, { place: say(`fight.place.${w.place}`) });
+    return w.grade < GRADE.wound ? wound : say(w.bound ? 'hands.wound.bound' : 'hands.wound.bleeding', { wound });
+  });
+  if (list.length) parts.push(say('hands.wounds', { list: list.join('; ') }));
+  return parts.length ? `${parts.join('. ')}.` : null;
+}
+
 /** How much is left of a flame (a lantern's oil): its share of a full life, and the text key of the words for it. */
 export function lifeOf(it: Item): { share: number; words: string } {
   const kind = flameOf(it)!;
@@ -118,8 +162,8 @@ function describe(it: Item): string {
   return parts.join(', ');
 }
 
-/** The readout's words: the two hands and the hook, the spare light, and the keys that do something now. */
-export function readout(s: GameState): { slots: Slot[]; spare: string; keys: string[] } {
+/** The readout's words: the hireling's wounds, the two hands and the hook, the spare light, and the flame keys that do something now. */
+export function readout(s: GameState): { wounds: string | null; slots: Slot[]; spare: string; keys: string[] } {
   const b = hirelingBody(s);
   const slot = (name: string, it: Item | null): Slot => {
     if (!it) return { name: say(name), what: say('hands.empty'), life: null };
@@ -132,14 +176,15 @@ export function readout(s: GameState): { slots: Slot[]; spare: string; keys: str
   const counts: [string, number][] = [['torch', fuel.torches], ['candle', fuel.candles], ['lantern', lanterns], ['oil', fuel.flasks]];
   const list = counts.filter(([, n]) => n > 0).map(([k, n]) => say(`hands.count.${k}.${n === 1 ? 'one' : 'many'}`, { n }));
   return {
+    wounds: woundsOf(s),
     slots: [slot('hands.left', inHand(s, b.id, 0)), slot('hands.right', inHand(s, b.id, 1)), slot('hands.hook', hooked)],
     spare: list.length ? say('hands.spare', { list: list.join(', ') }) : say('hands.spare.none'),
     keys: keysNow(s),
   };
 }
 
-/** Write the readout into its element on the page. */
-export function showHands(el: HTMLElement, s: GameState): void {
+/** Write the readout into its element on the page: the fight's keys as buttons (`press`) at the head of the keys. */
+export function showHands(el: HTMLElement, s: GameState, press: (key: FightKey) => void): void {
   const r = readout(s);
   const span = (cls: string, text = '') => {
     const e = document.createElement('span');
@@ -161,5 +206,8 @@ export function showHands(el: HTMLElement, s: GameState): void {
     line.append(e);
   }
   line.append(span('slot', r.spare));
-  el.replaceChildren(line, span('keys', r.keys.join('   ')));
+  const keys = span('keys');
+  for (const k of fightKeysNow(s)) keys.append(k.key ? button(k.label, false, () => press(k.key!)) : span('crawl', k.label), '   ');
+  keys.append(r.keys.join('   '));
+  el.replaceChildren(...(r.wounds ? [span('wounds', r.wounds)] : []), line, keys);
 }

@@ -4,9 +4,12 @@
 // after the light, the rings in shallow water), each with a close-up round the hireling; then the party on the same
 // seed (setting off, the file in the gallery, an order over its speaker, a voice from the dark, the halt at the
 // crystal, turning for home, the three close up, the hireling hanging back), each with a close-up round what matters
-// in it. The party is in every picture as the run has it: where one of their orders stops a walk, the walk is given
-// again, as a player would. Writes renders/shots/ (or the folder given); exits non-zero on a page error or where the
-// drawing and the sim's light disagree.
+// in it; then the fights (a tapper at the light's edge, moths on the torch, the draw, a spill, a pale, a fight in the
+// chamber, a hireling wounded with the light on the floor, someone down and being bound), each played by one of the
+// scripted hirelings (src/tools/bot.ts) to the first turn it happens, with a close-up; and the four ending screens.
+// The party and the creatures are in every picture as the run has them: where one of the party's orders stops a walk,
+// the walk is given again, as a player would. Writes renders/shots/ (or the folder given); exits non-zero on a page
+// error or where the drawing and the sim's light disagree.
 //
 //   npm run shots -w half-a-share [-- <folder>]
 
@@ -27,16 +30,24 @@ const b = await openBrowser({ width: 1280, height: 800, name: 'half-a-share-shot
 let failed = false;
 
 /**
- * Walk to a tile as a player does, page code: a click there, and again each time one of the party's orders stops the
- * walk (it is left to stand or lapse), until there or the walk can go no further.
+ * Walk to a tile as a player does, page code: a click there, and again each time one of the party's orders or a blow
+ * at the hireling (a moth battering the torch) stops the walk (the order is left to stand or lapse), and with a light
+ * got going again (L) when the one in hand has gone out (eaten by moths), until there or the walk can go no further.
  */
 const GO = `(x, y) => { const h = window.halfShare; const s = h.state(); const me = s.bodies[s.hireling.body];
+  const lit = () => s.items.some((it) => it.lit && (it.at.on === 'hand' || it.at.on === 'hook') && it.at.body === me.id);
   for (let k = 0; k < 20 && (me.x !== x || me.y !== y); k++) {
+    if (!lit()) {
+      if (!h.send({ c: 'light' })) break;
+      h.advance(60, true);
+      continue;
+    }
     const order = s.party.order;
+    const wounds = me.wounds.length;
     if (!h.send({ c: 'goto', x, y })) break;
     h.advance(400, true);
-    // Stopped short with no new order: no way on.
-    if (s.party.order === order && (me.x !== x || me.y !== y)) break;
+    // Stopped short with no new order, no blow, and the light still going: no way on.
+    if (s.party.order === order && me.wounds.length === wounds && lit() && (me.x !== x || me.y !== y)) break;
   } }`;
 
 /** Walk the hireling to a tile (or as near as they can get) and settle the picture. */
@@ -87,10 +98,11 @@ const HELPERS = `(() => {
         h.advance(1);
       }
     },
-    /** The middle of where these bodies are drawn (those that are), in the window's pixels. */
+    /** The middle of where these bodies are drawn (those that are), in the window's pixels; none drawn, the hireling's. */
     mid(ids) {
       const c = document.querySelector('canvas.view').getBoundingClientRect();
       const at = ids.map((id) => h.placeOf(id)).filter((p) => p);
+      if (!at.length) return [c.left + c.width / 2, c.top + c.height / 2];
       return [c.left + at.reduce((a, p) => a + p.x, 0) / at.length, c.top + at.reduce((a, p) => a + p.y, 0) / at.length];
     },
     near(q) { let best = null; let bd = 1e9;
@@ -172,6 +184,81 @@ const PARTY_SHOTS = [
   ['party-edge', `sh.press({ c: 'followParty' }); window.halfShare.advance(13); sh.press({ c: 'stop' }); window.halfShare.advance(9);`, 'sh.mid([1, 2, 3])'],
 ];
 
+/**
+ * The fight shots: a name; the seed and the scripted hireling that play to it; when to stop (page code with `s` the
+ * state, `f` this turn's field, `m` the sim's modules, `sees(body)` the hireling sees that body); and where its
+ * close-up is centred (page code; the hireling if none, or if none of those bodies is drawn). Each is taken on the
+ * first turn its moment happens. Seed 42 where it happens there within a run with the bot; otherwise the nearest seed
+ * (in the order 42, 43, 41, 44, 40, ...) where it did in a search of the four policies, said in the comment.
+ */
+const PLAY_SHOTS = [
+  // An awake tapper the hireling sees, on a tile darker than it will stand on (its good light): at the edge.
+  ['tapper-edge', '42', 'obliging', `seenOf(0).some((b) => { const c = m.creatures.creatureOf(s, b.id); return c.kind === 'tapper' && c.awake && f.total[b.y * s.level.w + b.x] < m.content.TAPPER.good; })`,
+   `sh.mid([0, ...seenOf(0).filter((b) => m.creatures.creatureOf(s, b.id).kind === 'tapper').map((b) => b.id)])`],
+  // Two moths or more on the hireling's torch, shrunk by a quarter or more. Not on seed 42 with any of the four; 43 is
+  // the nearest.
+  ['moths-torch', '43', 'obliging', `(() => { const t = torch(); return t && (t.shrunk ?? 0) >= 25 && s.creatures.filter((c) => c.on === t.id).length >= 2; })()`, null],
+  // Ivaine began to draw on the hireling's torch this turn, and the hireling sees her.
+  ['the-draw', '42', 'obliging', `(() => { const d = s.cast.drawing; const t = torch(); return d && t && d.items.includes(t.id) && d.at === s.turn - 1 && sees(d.by); })()`,
+   `sh.mid([0, s.cast.drawing.by])`],
+  // The turn after a spill is thrown: its light along its way, and the streak.
+  ['spill', '42', 'obliging', `s.cast.spill && s.turn === s.cast.spill.turn + 1 && sees(s.cast.spill.by)`, `sh.mid([s.cast.spill.by, s.cast.spill.target])`],
+  // A pale set this turn.
+  ['pale', '42', 'obliging', `s.cast.pale && s.turn < s.cast.pale.until && s.events.some((e) => e.kind === 'cast' && e.spell === 'pale') && sees(s.cast.pale.by)`,
+   `sh.mid([s.cast.pale.by])`],
+  // A blow struck by Aldith or Bram at a tapper, or by a tapper at one of the people, both seen, within eight steps
+  // of the chamber's heart. On seed 42 none comes near the chamber with any of the four (only Ivaine's spills); seeds
+  // 37 and 47 are the nearest, and on 37 the obliging hireling plays it.
+  ['fight-chamber', '37', 'obliging', `m.party.apart(s.bodies[0], s.level.chamber) <= 8 && blows().length > 0`, `sh.mid([blows()[0].body, blows()[0].target])`],
+  // A wound to the hireling's arm drops the torch, burning. It never happened on the 25 seeds nearest 42 with any of
+  // the four; of 0 to 199, seed 76 (the slack hireling, a moth's wound) is the nearest.
+  ['wounded-dropped', '76', 'slack', `s.events.some((e) => e.kind === 'dropped' && e.body === 0 && s.items[e.item].lit)`, null],
+  // One of the party down and someone binding them, both seen, within four steps of the hireling with their torch
+  // burning. Seed 29 is the nearest (Bram binding Aldith by the obliging hireling's torch); on 37 the slack
+  // hireling's party binds its own, but by the glow-worms alone, too dark to see.
+  ['down-bound', '29', 'obliging', `torch() && binding().length > 0`, `sh.mid([binding()[0].id, binding()[0].task.body])`],
+  // The four endings. Up with the party: the obliging hireling on 42. Up alone: the deserter on 42, coming out once
+  // the party has gone up. Ran: given below by hand. Dead: seed 51 is the nearest (the deserter, by a tapper).
+  ['end-with-party', '42', 'obliging', `s.end?.kind === 'withParty'`, 'none'],
+  ['end-alone', '42', 'deserter', `s.end?.kind === 'alone'`, 'none'],
+  ['end-dead', '51', 'deserter', `s.end?.kind === 'dead'`, 'none'],
+];
+
+/** The page's helpers for the fight shots: the sim's modules and the bot, and what the predicates read. */
+const PLAY_HELPERS = `(async () => {
+  const [bot, commands, creatures, light, party, content] = await Promise.all(
+    ['/src/tools/bot.ts', '/src/sim/commands.ts', '/src/sim/creatures.ts', '/src/sim/light.ts', '/src/sim/party.ts', '/src/content/creatures.ts'].map((u) => import(u)));
+  const m = { bot, commands, creatures, light, party, content };
+  const s = window.halfShare.state();
+  const f = () => light.fieldOf(s);
+  Object.assign(window, {
+    m,
+    sees: (body) => { const b = s.bodies[body]; return light.seen(f(), light.sightOf(s, 0), b.y * s.level.w + b.x); },
+    seenOf: (body) => creatures.seenCreatures(s, f(), body),
+    torch: () => s.items.find((it) => it.lit && it.at.on === 'hand' && it.at.body === 0),
+    blows: () => s.events.filter((e) => (e.kind === 'struck' || e.kind === 'missed') && window.sees(e.body) && window.sees(e.target) &&
+      (([1, 2].includes(e.body) && creatures.creatureOf(s, e.target)?.kind === 'tapper') || (creatures.creatureOf(s, e.body)?.kind === 'tapper' && e.target < 4))),
+    binding: () => s.bodies.filter((b) => b.task?.t === 'bind' && b.task.body !== b.id && b.task.body < 4 && s.bodies[b.task.body].down &&
+      party.apart(s.bodies[0], s.bodies[b.task.body]) <= 4 && window.sees(b.id) && window.sees(b.task.body)),
+  });
+  return true;
+})()`;
+
+/** Play a scripted hireling, as keys would, a turn at a time, until `done` holds (page code), the end, or the most turns. */
+const play = (policy, done, most = 1500) => `(() => {
+  const h = window.halfShare; const s = h.state(); const away = m.bot.awayFrom(s);
+  const until = () => { const f = m.light.fieldOf(s); return ${done}; };
+  for (let n = 0; n < ${most} && !until(); n++) {
+    if (s.end) return 'ended ' + s.end.kind + ' on turn ' + s.turn + ' without it';
+    const cmd = m.bot.choose(s, '${policy}', away);
+    if (cmd && m.commands.refusal(s, cmd) === null) h.send(cmd);
+    if (!s.end) h.advance(1);
+  }
+  h.still(true);
+  const b = s.bodies[s.hireling.body];
+  return until() ? 'at ' + b.x + ' ' + b.y + ' on turn ' + s.turn : 'not found by turn ' + s.turn;
+})()`;
+
 try {
   for (const seed of ['7', '42', '1234']) {
     await b.goto(`${url}?seed=${seed}`);
@@ -205,6 +292,41 @@ try {
     const said = name.startsWith('party') ? await b.evaluate(`(() => { const s = window.halfShare.state(); const o = s.party.order;
       return ' (turn ' + s.turn + ', ' + s.party.stage + (o ? ', ' + o.kind + ' by ' + o.by + (window.halfShare.placeOf(o.by) ? ', seen' : ', unseen') : '') + ')'; })()`) : '';
     console.log(`${FLAME_SEED} ${name}: at ${where}${said}; ${r.checked - r.mismatches.length}/${r.checked} tiles agree${r.mismatches.length ? ` (first: ${JSON.stringify(r.mismatches.slice(0, 5))})` : ''}`);
+  }
+  for (const [name, seed, policy, done, focus] of PLAY_SHOTS) {
+    await b.goto(`${url}?seed=${seed}`);
+    await b.waitFor('window.halfShare && true');
+    await b.evaluate(HELPERS);
+    await b.evaluate(PLAY_HELPERS);
+    const where = await b.evaluate(play(policy, done));
+    if (!where.startsWith('at ')) failed = true;
+    await sleep(80);
+    writeFileSync(resolve(out, `${seed}-${name}.png`), await b.screenshot());
+    if (focus !== 'none') {
+      const box = await b.evaluate(`(() => { const s = window.halfShare.state(); return ${focus ?? 'sh.mid([0])'}; })()`);
+      const cx = Math.max(160, Math.min(1280 - 160, box[0]));
+      const cy = Math.max(100, Math.min(800 - 100, box[1]));
+      const { data } = await b.send('Page.captureScreenshot', { format: 'png', clip: { x: cx - 160, y: cy - 100, width: 320, height: 200, scale: 2 } });
+      writeFileSync(resolve(out, `${seed}-${name}-close.png`), Buffer.from(data, 'base64'));
+    }
+    const r = await b.evaluate('window.halfShare.check()');
+    if (r.mismatches.length) failed = true;
+    console.log(`${seed} ${name} (${policy}): ${where}; ${r.checked - r.mismatches.length}/${r.checked} tiles agree${r.mismatches.length ? ` (first: ${JSON.stringify(r.mismatches.slice(0, 5))})` : ''}`);
+  }
+  // Ran: on seed 42, F into the gallery, then back to the mouth alone and up (U) with the party still below.
+  {
+    await b.goto(`${url}?seed=42`);
+    await b.waitFor('window.halfShare && true');
+    await b.evaluate(HELPERS);
+    const where = await b.evaluate(`(() => { sh.press({ c: 'followParty' }); window.halfShare.advance(20);
+      sh.walk(sh.l.mouth.x, sh.l.mouth.y); sh.press({ c: 'leave' }); window.halfShare.still(true);
+      return (sh.s.end ? 'ended ' + sh.s.end.kind : 'not ended') + ' on turn ' + sh.s.turn; })()`);
+    if (!where.startsWith('ended ran')) failed = true;
+    await sleep(80);
+    writeFileSync(resolve(out, '42-end-ran.png'), await b.screenshot());
+    const r = await b.evaluate('window.halfShare.check()');
+    if (r.mismatches.length) failed = true;
+    console.log(`42 end-ran (by hand): ${where}; ${r.checked - r.mismatches.length}/${r.checked} tiles agree`);
   }
   if (b.errors.length) {
     failed = true;

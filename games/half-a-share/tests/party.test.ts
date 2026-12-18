@@ -6,6 +6,7 @@
 import { visibleFrom } from '@html-games/light';
 import { describe, expect, it } from 'vitest';
 import { GRADE, SQUEEZED } from '../src/content/body.ts';
+import { CREATURES } from '../src/content/creatures.ts';
 import { DETAIL } from '../src/content/deep.ts';
 import { SEE } from '../src/content/light.ts';
 import { FILE, LINES, MEMBERS, OPINION, ORDERS, type OrderKind, type Outcome, PATIENCE, ROLL } from '../src/content/party.ts';
@@ -26,7 +27,7 @@ import { choose, awayFrom, playBot, POLICIES } from '../src/tools/bot.ts';
 
 /** A game with an untrained hireling strong enough not to be slowed by the load. */
 function game(seed: string): { s: GameState; h: Body; torch: Item; a: Body; b: Body; v: Body } {
-  const s = newGame({ seed });
+  const s = newGame({ seed, creatures: false });
   for (const k of Object.keys(s.hireling.skills) as (keyof typeof s.hireling.skills)[]) s.hireling.skills[k] = 0;
   const h = hirelingBody(s);
   h.attrs.strength = 8;
@@ -389,7 +390,7 @@ describe('no nagging', () => {
 
   it('an obliging hireling hears a handful of orders in the whole trip', { timeout: 30000 }, () => {
     const counts = [0, 1, 2, 3, 4, 5].map((i) => {
-      const r = playBot(`nagging-${i}`, 'obliging');
+      const r = playBot(`nagging-${i}`, 'obliging', { creatures: false });
       expect(r.home && r.crystal).toBe(true);
       return Object.values(r.orders).reduce((a, n) => a + n, 0);
     });
@@ -422,7 +423,7 @@ describe('opinion', () => {
   it('heard as a tone, and patience follows it', { timeout: 10000 }, () => {
     expect(PATIENCE.sour).toBeLessThan(PATIENCE.plain);
     expect(PATIENCE.plain).toBeLessThan(PATIENCE.well);
-    const runs = POLICIES.map((p) => playBot('tone', p));
+    const runs = POLICIES.map((p) => playBot('tone', p, { creatures: false }));
     expect(runs[0]!.tones).not.toContain('sour');
     expect(runs[1]!.tones).not.toContain('well');
   });
@@ -569,7 +570,8 @@ describe('squeezing past (SPEC 7.9)', () => {
         const cmd = choose(s, policy, away);
         if (cmd && refusal(s, cmd) === null) applyCommand(s, cmd);
         step(s);
-        const tiles = s.bodies.filter((b) => !b.down && !b.dead).map((b) => b.y * s.level.w + b.x);
+        // Every standing body that takes up a tile; one that flies (a snuff-moth) is over them all.
+        const tiles = s.bodies.filter((b) => !b.down && !b.dead && !s.creatures.some((c) => c.body === b.id && CREATURES[c.kind].flies)).map((b) => b.y * s.level.w + b.x);
         expect(new Set(tiles).size, `${policy} turn ${s.turn}`).toBe(tiles.length);
       }
     }
@@ -610,7 +612,7 @@ describe('giving up in the dark', () => {
 
   it('a deserted party gets itself to the mouth', { timeout: 30000 }, () => {
     for (let i = 0; i < 4; i++) {
-      const r = playBot(`desert-${i}`, 'deserter');
+      const r = playBot(`desert-${i}`, 'deserter', { creatures: false });
       expect(r.home).toBe(true);
       expect(r.stuck).toBe(false);
     }
@@ -671,7 +673,7 @@ describe('following them (F), and standing for a Wait', () => {
   });
 
   it('at the crystal Ivaine says what she sees on arriving, then asks for the Wait, in the same turn', { timeout: 10000 }, () => {
-    const s = newGame({ seed: 'crystal-wait' });
+    const s = newGame({ seed: 'crystal-wait', creatures: false });
     const away = awayFrom(s);
     let said: Extract<Event, { kind: 'said' }>[] = [];
     while (s.turn < 600 && !s.party.crystal) {
@@ -709,7 +711,7 @@ describe('following them (F), and standing for a Wait', () => {
 describe('replay and refusals', () => {
   it('a run using the party commands replays to the same hash', { timeout: 20000 }, () => {
     for (const policy of ['obliging', 'refuser'] as const) {
-      const s = newGame({ seed: 'replay' });
+      const s = newGame({ seed: 'replay', creatures: false });
       const away = awayFrom(s);
       const record: Recorded[] = [];
       for (let t = 0; t < 250; t++) {
@@ -723,7 +725,7 @@ describe('replay and refusals', () => {
       const used = new Set(record.map((r) => r.cmd.c));
       expect(used.has('followParty')).toBe(true);
       expect(used.has(policy === 'obliging' ? 'obey' : 'refuse')).toBe(true);
-      expect(hashState(replay({ seed: 'replay' }, record, s.turn))).toBe(hashState(s));
+      expect(hashState(replay({ seed: 'replay', creatures: false }, record, s.turn))).toBe(hashState(s));
     }
   });
 

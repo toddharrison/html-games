@@ -28,6 +28,11 @@ export interface PartyOrder {
   ready: number;
   rx: number;
   ry: number;
+  /**
+   * A Closer that is Ivaine's call for the flame in a fight (SPEC 9.7): said in her own words, done by an open flame
+   * burning within a step of her rather than by her seeing well.
+   */
+  call: boolean;
 }
 
 /** What an opinion sounds like. */
@@ -50,9 +55,9 @@ function following(s: GameState, h: Body): boolean {
   return h.order?.o === 'keep' || (h.order?.o === 'follow' && memberOf(s, h.order.body) !== null);
 }
 
-/** An open flame burning near a body (a slit or a shut lantern isn't open). */
-function openNear(s: GameState, b: Body): boolean {
-  return flames(s).some((f) => f.power > 0 && f.trim.hood === 'open' && apart(f, b) <= ORDERS.near);
+/** An open flame burning within `near` of a body (a slit or a shut lantern isn't open). */
+export function openNear(s: GameState, b: Body, near: number = ORDERS.near): boolean {
+  return flames(s).some((f) => f.power > 0 && f.trim.hood === 'open' && apart(f, b) <= near);
 }
 
 /** Steps from the hireling to the nearest of them standing (the level's size when none stands). */
@@ -102,14 +107,15 @@ function mayGive(s: GameState, kind: OrderKind, field: LightField): boolean {
 /**
  * Give an order aloud. Any order standing is withdrawn first (a halt's Wait, a move off's Follow). It stops the
  * hireling's walk, follow, or standing (saying `why`), never an action under way or the light order; a Follow given
- * while they follow the party changes nothing and is done at once.
+ * while they follow the party changes nothing and is done at once. `call`: a Closer that is Ivaine's call for the
+ * flame, in her words (sim/cast.ts).
  */
-export function giveOrder(s: GameState, kind: OrderKind, by: Body, why: string): void {
+export function giveOrder(s: GameState, kind: OrderKind, by: Body, why: string, call = false): void {
   const p = s.party;
   if (p.order) withdraw(s);
   const h = hirelingBody(s);
-  const line = speak(s, by.id, `${kind}.${toneOf(memberOf(s, by.id)!.opinion)}`, { order: kind });
-  p.order = { kind, by: by.id, line, given: s.turn, x: h.x, y: h.y, ready: -1, rx: 0, ry: 0 };
+  const line = speak(s, by.id, `${call ? 'call' : kind}.${toneOf(memberOf(s, by.id)!.opinion)}`, { order: kind });
+  p.order = { kind, by: by.id, line, given: s.turn, x: h.x, y: h.y, ready: -1, rx: 0, ry: 0, call };
   if (kind === 'follow' && following(s, h)) return settle(s, 'prompt');
   const o = h.order?.o;
   if (o === 'goto' || o === 'follow' || o === 'keep' || o === 'stand') {
@@ -142,7 +148,7 @@ function settle(s: GameState, outcome: Outcome): void {
   const step = OPINION.step[outcome];
   for (const m of p.members) {
     const b = s.bodies[m.body]!;
-    if (b.dead) continue;
+    if (b.dead || m.up) continue;
     if (b.id === by.id) nudge(m, step);
     else if (apart(b, by) <= ORDERS.earshot) nudge(m, Math.trunc(step / 2));
   }
@@ -177,7 +183,7 @@ function resolve(s: GameState, field: LightField): void {
       if (openNear(s, by)) return done(s);
       break;
     case 'closer':
-      if (seeing(s, field, by) === 'well') return done(s);
+      if (o.call ? openNear(s, by, 1) : seeing(s, field, by) === 'well') return done(s);
       break;
     case 'follow':
       if (following(s, h) || ((h.x !== o.x || h.y !== o.y) && behind(s) <= ORDERS.file)) return done(s);
@@ -212,11 +218,17 @@ function coming(s: GameState, b: Body): boolean {
   return h.moved >= s.turn - 1 && apart({ x: h.px, y: h.py }, b) > apart(h, b);
 }
 
+/** May Ivaine call the flame over now: no order stands, and a Closer hasn't been settled too lately. */
+export function mayCall(s: GameState): boolean {
+  return !s.party.order && s.turn >= s.party.quiet.closer.until;
+}
+
 /**
  * The orders' turn: the one standing resolved, then, if none stands, the first whose reason has held long enough and
  * that isn't quiet: Light! (no open flame near any of them), Closer (a flame burns near, but one of them sees poorly or
- * not at all, and the hireling isn't coming), Follow (the hireling far behind). Wait and the Follow of moving off are
- * given by the halts (sim/party.ts). None once they have given up or are out.
+ * not at all, and the hireling isn't coming), Follow (the hireling far behind). In a fight only Light! is given this
+ * way (in the dark they call for light): the fight's Closer is Ivaine's call (sim/cast.ts). Wait and the Follow of
+ * moving off are given by the halts (sim/party.ts). None once they have given up or are out.
  */
 export function tickOrders(s: GameState, field: LightField): void {
   const p = s.party;
@@ -229,6 +241,7 @@ export function tickOrders(s: GameState, field: LightField): void {
   p.want.follow = behind(s) > ORDERS.far ? p.want.follow + 1 : 0;
   if (p.order || p.stage === 'start') return;
   if (p.want.light >= ORDERS.notice.light && mayGive(s, 'light', field)) giveOrder(s, 'light', chief(s)!, 'party.stop.order');
+  else if (p.fight) return;
   else if (worst && p.want.closer >= ORDERS.notice.closer && mayGive(s, 'closer', field)) giveOrder(s, 'closer', worst.b, 'party.stop.order');
   else if (p.want.follow >= ORDERS.notice.follow && mayGive(s, 'follow', field)) giveOrder(s, 'follow', chief(s)!, 'party.stop.order');
   else return;
@@ -243,8 +256,9 @@ export type PartyCommand = { c: 'followParty' } | { c: 'obey' } | { c: 'refuse' 
  * A party command for the hireling's body `b`: the reason it can't be done now (a text key), or null; and if `apply`,
  * done. `followParty` starts following them (F). `obey` does the standing order (Enter): Light! gets a flame burning
  * and open by them (opens a shut lantern, else follows them with the light, else the light order); Closer follows the
- * speaker, keeping at their side (or, beside them already, raises a flame held low); Follow follows them; Wait comes
- * up to them if far behind and stands until they are done. `refuse` says no (N). Nothing changes when it is refused or when `apply` is false.
+ * speaker, keeping at their side (or, beside them already, raises a flame held low; for Ivaine's call, opens a lantern
+ * or gets a light going); Follow follows them; Wait comes up to them if far behind and stands until they are done.
+ * `refuse` says no (N). Nothing changes when it is refused or when `apply` is false.
  */
 export function partyCommand(s: GameState, b: Body, cmd: PartyCommand, apply: boolean): string | null {
   const p = s.party;
@@ -271,6 +285,11 @@ export function partyCommand(s: GameState, b: Body, cmd: PartyCommand, apply: bo
     }
     case 'closer': {
       const by = s.bodies[o.by]!;
+      if (o.call && apart(b, by) <= 1) {
+        // Beside her already, with no open flame burning: open a lantern of theirs, else get a light going.
+        const shut = flames(s).find((f) => f.kind === 'lantern' && f.trim.hood !== 'open' && f.at.on !== 'floor' && f.at.body === b.id);
+        return shut ? act(s, b, { c: 'hood', item: shut.item, hood: 'open' }, apply) : act(s, b, { c: 'light' }, apply);
+      }
       if (apart(b, by) <= 1) {
         const low = [inHand(s, b.id, 0), inHand(s, b.id, 1)].find((it) => it?.lit && it.trim?.height === 'low');
         return low ? act(s, b, { c: 'raise', item: low.id }, apply) : 'party.refuse.closest';

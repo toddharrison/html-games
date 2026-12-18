@@ -39,7 +39,7 @@ function act(s: GameState, cmd: Command): number {
 
 /** A game with an untrained, steady hireling (no skill, fear, or load to slow anything). */
 function game(seed: string): { s: GameState; b: Body; torch: Item } {
-  const s = newGame({ seed });
+  const s = newGame({ seed, creatures: false });
   for (const k of Object.keys(s.hireling.skills) as (keyof typeof s.hireling.skills)[]) s.hireling.skills[k] = 0;
   const b = hirelingBody(s);
   b.attrs.strength = 8;

@@ -2,6 +2,32 @@
 
 Newest block first. **The user's** marks only the user's own calls; everything else is **provisional** until the user rules, with the question that holds it.
 
+## 2026-12-17: from the user's play of items 10 and 11
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| A flame points the way the air moves, never toward the top of the screen | **The user's** | 12.1 | |
+| In still air a flame held still is round, seen from above; carried, it trails behind the step | Provisional | 12.1 | |
+| A key to stay and do nothing for a turn, shown at the foot: Space in turns (it pauses when running), `.` either way | **The user's** (the key: provisional, from 12.6) | 12.6 | |
+
+## 2026-12-17: the draw, creatures, and fights (M0 items 10 and 11)
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| Items 10 and 11 are built together: the draw has nothing to strike without the creatures | Provisional | 9.7, 10.5 | |
+| One rule for anything that takes light from a flame (a wick's draw, a creature that eats flame): it shrinks at once, comes back over a few turns, loses life, and a hard take puts it out | Provisional (from 9.3) | 9.7 | |
+| Only flame can be drawn: not glow-worms, daylight, or the light the crystal holds | Provisional | 9.7 | |
+| Ivaine's two spells: the bolt, a *spill*, which is light and strikes by the one rule with the light drawn for strength; the ward, a *pale*, a ring that lightens blows | Provisional, until minds (M1) | 9.7 | |
+| Ivaine calls the flame over with *Closer with that light!* in her own words, judged like any order | Provisional (from 9.3, 7.4) | 9.7, 7.9 | |
+| M0's shy creature is the tapper (a cave whip spider grown large, in the dry tubes); its drawn one the snuff-moth (roosting by the glow-worms, eating flame) | Provisional, until the Deep's ecology (M2) | 10.5 | |
+| A snuff-moth that has fed glows faintly | Provisional | 10.5 | |
+| A body fights as well as it sees: poorly about half as often, blind about a quarter; the tapper the other way about | Provisional (from 10.2) | 10.5 | |
+| How the three fight: Aldith closes and doesn't chase, Bram covers Ivaine, Ivaine casts; they bind their own, leave the dead, and turn for home with two of three down | Provisional, until minds (M1) | 10.5 | |
+| Binding needs no bandage in M0; a body bound and down comes round in about twenty turns and walks, but doesn't fight again | Provisional | 10.5 | |
+| Whether one of the party comes back to bind a downed hireling is their opinion | Provisional (from 10.4) | 10.5 | |
+| Four endings in M0: up with the party, up alone, ran, dead; leaving is a key taken only at the mouth; the party, home first, waits a while | Provisional (from 4.3) | 10.5 | |
+| Carrying or dragging a body waits for M1 | Provisional | 10.5 | |
+
 ## 2026-12-17: the party of three (M0 item 9)
 
 | Decision | Whose | SPEC | Q |

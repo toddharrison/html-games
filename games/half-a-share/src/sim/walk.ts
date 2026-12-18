@@ -2,10 +2,12 @@
 // way to a tile by core's `dijkstra` (a straight step costing 2, a diagonal 3, so ways run straight where they can);
 // and standing orders played out a step a turn: go to a tile, or follow a body. An order ends on arriving, when
 // there is no way, or when something stops it (a wound; a flame of theirs guttering or going out, sim/flames.ts; and
-// later what else SPEC 5.2 lists).
+// later what else SPEC 5.2 lists). A creature on its feet that doesn't fly (a tapper) can't be stepped onto or
+// squeezed past; one that flies (a snuff-moth) shares any tile and is in nobody's way.
 
 import { dijkstra } from '@html-games/core';
 import { COST, SQUEEZED } from '../content/body.ts';
+import { CREATURES } from '../content/creatures.ts';
 import { walkable } from './deep/level.ts';
 import { begin, type Body, canWalk, heavy, worst } from './body.ts';
 import type { GameState } from './state.ts';
@@ -21,14 +23,24 @@ const DIRS: readonly (readonly [number, number])[] = [
   [-1, -1],
 ];
 
-/** Can a body step from (x, y) by (dx, dy)? Onto ground that can be walked, and on a diagonal both sides open. */
-export function canStep(s: GameState, x: number, y: number, dx: number, dy: number): boolean {
+/** Is the ground there for a step from (x, y) by (dx, dy)? Ground that can be walked, and on a diagonal both sides open. */
+export function ground(s: GameState, x: number, y: number, dx: number, dy: number): boolean {
   const l = s.level;
   const nx = x + dx;
   const ny = y + dy;
   if ((dx === 0 && dy === 0) || dx < -1 || dx > 1 || dy < -1 || dy > 1) return false;
   if (nx < 0 || ny < 0 || nx >= l.w || ny >= l.h || !walkable(l, ny * l.w + nx)) return false;
   if (dx !== 0 && dy !== 0) return walkable(l, y * l.w + nx) && walkable(l, ny * l.w + x);
+  return true;
+}
+
+/** Can a body step from (x, y) by (dx, dy)? The ground is there, and no creature that doesn't fly stands on it. */
+export function canStep(s: GameState, x: number, y: number, dx: number, dy: number): boolean {
+  if (!ground(s, x, y, dx, dy)) return false;
+  for (const c of s.creatures) {
+    const o = s.bodies[c.body]!;
+    if (!CREATURES[c.kind].flies && !o.down && !o.dead && o.x === x + dx && o.y === y + dy) return false;
+  }
   return true;
 }
 
@@ -49,10 +61,15 @@ export function wayTo(s: GameState, x: number, y: number, goal: number | ((i: nu
   });
 }
 
-/** The standing body (not down, not dead) on a tile, other than `not`, or null. Bodies don't share a tile. */
+/** The standing body (not down, not dead) on a tile, other than `not`, or null. Bodies don't share a tile, but one that flies is over them all: never this. */
 export function bodyAt(s: GameState, x: number, y: number, not: number): Body | null {
-  for (const o of s.bodies) if (o.id !== not && !o.down && !o.dead && o.x === x && o.y === y) return o;
+  for (const o of s.bodies) if (o.id !== not && !o.down && !o.dead && o.x === x && o.y === y && !flies(s, o)) return o;
   return null;
+}
+
+function flies(s: GameState, o: Body): boolean {
+  for (const c of s.creatures) if (c.body === o.id) return CREATURES[c.kind].flies;
+  return false;
 }
 
 /** The extra cost to `body` of stepping onto each tile: the tile of one it has only just changed places with. */

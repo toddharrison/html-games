@@ -1,15 +1,23 @@
-// What the player is told (SPEC 5.2, 9.2, 7.9): a flame of theirs, or one they can see, starting to gutter (once),
-// going out and why, being lit; the light order's end; why an order was refused; and every line the party says, with
-// who said it (by name only when the speaker can't be seen: a voice from the dark). A few quiet lines at the foot of
-// the page, the newest last, the older ones fading. A flame going out (not by hand) drops running to turns, and so does
-// an order given that still stands.
-
+// What the player is told (SPEC 5.2, 9.2, 7.9, 9.7, 10.5): a flame of theirs, or one they can see, starting to gutter
+// (once), going out and why (drawn out or eaten too), being lit; the light order's end; why an order was refused; every
+// line the party says, with who said it (by name only when the speaker can't be seen: a voice from the dark); and the
+// fight: blows landed or not, a thing dropped, down, binding and bound, coming round, death, the end; a creature first
+// seen, heard tapping (with no direction), feeding, fleeing; the wick beginning to draw, casting, or drawing nothing. A
+// few quiet lines at the foot of the page, the newest last, the older ones fading. A flame going out (not by hand),
+// an order given that still stands, a creature first seen, and anyone falling drop running to turns.
+//
+// What the hireling isn't in and can't see isn't told: a blow, a binding, a draw are told when the hireling gives or
+// takes them or sees either end of them (or a flame of theirs is drawn on); one of the party going down, coming round,
+// or dying is heard wherever they are. The line is the sim's (`why`); the page fills only its slots: {name} the
+// event's body and {target} its target, as the log names a body (ui/party.ts `nameOf`), {place} a wound's place,
+// {flame} the item's kind as the hands readout words it, {spell} the wick's word.
 import { say } from '../content/text/index.ts';
+import { creatureOf } from '../sim/creatures.ts';
 import type { Event, GameState } from '../sim/state.ts';
 import { nameOf } from './party.ts';
 
-/** Lines kept on the page. */
-const KEEP = 3;
+/** Lines kept on the page: a blow, its wound, and a fall can come in one turn. */
+const KEEP = 5;
 
 /** A line told: a text key, or one with its slots. */
 export type Told = string | { key: string; slots: Record<string, string> };
@@ -40,7 +48,14 @@ export function toldOf(s: GameState, events: readonly Event[], seen: (x: number,
       if (e.order && o?.by === e.body && o.line === e.why) drop = true;
       continue;
     }
-    if (e.kind !== 'gutter' && e.kind !== 'out' && e.kind !== 'lit') continue;
+    if (e.kind !== 'gutter' && e.kind !== 'out' && e.kind !== 'lit') {
+      const fight = toldFight(s, e, seen);
+      if (fight) {
+        lines.push(fight.line);
+        drop ||= fight.drop;
+      }
+      continue;
+    }
     // Theirs, or one they can see.
     const at = s.items[e.item]!.at;
     const holder = e.body === null ? null : s.bodies[e.body]!;
@@ -50,6 +65,75 @@ export function toldOf(s: GameState, events: readonly Event[], seen: (x: number,
     if (e.kind === 'out' && e.cause !== 'hand') drop = true;
   }
   return { lines, drop };
+}
+
+/** A body's tile is seen. */
+const sees = (s: GameState, seen: (x: number, y: number) => boolean, body: number) => {
+  const b = s.bodies[body];
+  return b !== undefined && seen(b.x, b.y);
+};
+
+/** A flame item's kind as the hands readout words it. */
+const flameWord = (s: GameState, item: number) => say(`hands.item.${s.items[item]!.kind}`);
+
+/**
+ * A fight's, a creature's, or the draw's event: its line with the slots filled, and whether it drops running to
+ * turns; or null where the hireling neither is in it nor sees it (nor, for one of the party, hears it).
+ */
+function toldFight(s: GameState, e: Event, seen: (x: number, y: number) => boolean): { line: Told; drop: boolean } | null {
+  const me = s.hireling.body;
+  const person = (body: number) => creatureOf(s, body) === null;
+  const member = (body: number) => s.party.members.some((m) => m.body === body);
+  const line = (key: string, slots: Record<string, string>, drop = false) => ({ line: { key, slots }, drop });
+  const names = (body: number, target?: number) => ({ name: nameOf(s, body), ...(target !== undefined && target >= 0 ? { target: nameOf(s, target) } : {}) });
+  const mine = (items: readonly number[]) => items.some((i) => {
+    const at = s.items[i]!.at;
+    return at.on !== 'floor' && at.body === me;
+  });
+  switch (e.kind) {
+    case 'struck':
+    case 'missed':
+    case 'binding':
+    case 'bound': {
+      if (e.body !== me && e.target !== me && !sees(s, seen, e.body) && !sees(s, seen, e.target)) return null;
+      return line(e.why, { ...names(e.body, e.target), ...('place' in e ? { place: say(`fight.place.${e.place}`) } : {}) });
+    }
+    case 'dropped':
+      if (e.body !== me && !sees(s, seen, e.body)) return null;
+      return line(e.why, { ...names(e.body), flame: flameWord(s, e.item) });
+    case 'down':
+    case 'died':
+    case 'cameRound':
+      if (e.body !== me && !member(e.body) && !sees(s, seen, e.body)) return null;
+      // Anyone falling drops running to turns: a person going down, or dying where they stood.
+      return line(e.why, { ...names(e.body), ...(e.kind === 'died' ? { place: say(`fight.place.${e.place}`) } : {}) }, e.kind !== 'cameRound' && person(e.body));
+    case 'ended':
+      return line(e.why, {});
+    case 'sighted':
+      return line(e.why, names(e.body), true);
+    case 'tapping':
+      // Heard, not seen: the name of what it is, and nothing of where.
+      return line(e.why, names(e.body));
+    case 'feeding':
+      if (!sees(s, seen, e.body) && !mine([e.item])) return null;
+      return line(e.why, { ...names(e.body), flame: flameWord(s, e.item) });
+    case 'fled':
+      if (!sees(s, seen, e.body)) return null;
+      return line(e.why, names(e.body));
+    case 'drawing':
+    case 'cast':
+      if (!sees(s, seen, e.body) && !mine(e.items) && !(e.kind === 'cast' && e.target >= 0 && sees(s, seen, e.target))) return null;
+      return line(e.why, {
+        ...names(e.body, e.kind === 'cast' ? e.target : undefined),
+        spell: say(`draw.spell.${e.spell}`),
+        ...(e.items.length ? { flame: flameWord(s, e.items[0]!) } : {}),
+      });
+    case 'nothing':
+      if (!sees(s, seen, e.body)) return null;
+      return line(e.why, names(e.body));
+    default:
+      return null;
+  }
 }
 
 /** The lines on the page: `tell` adds one, and only the last few stay. */

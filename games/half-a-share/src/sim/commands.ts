@@ -3,12 +3,15 @@
 // key) without changing anything. In running time a turn with no command given is a wait, so the two ways of
 // playing are one sim (SPEC 5.2). Each is the hireling's: an action begins now and takes its turns (SPEC 5.1); while
 // one is under way, anything but `stop` and `refuse` is refused. The light order (L) plays the same actions for any
-// body.
+// body. Down but awake, a body can still bind its own wound, crawl, and leave (SPEC 10.5); once the expedition has
+// ended, nothing is taken.
 
 import { BELT_HOLDS, ITEMS } from '../content/items.ts';
 import { COST } from '../content/body.ts';
 import type { Hood, Wick } from '../content/flames.ts';
 import { begin, type Body, dropFromHand, freeHand, handUsable, inHand, inPack, onBelt } from './body.ts';
+import { leave } from './end.ts';
+import { bind, stab } from './fight.ts';
 import { flameCommand, lightPlan } from './flames.ts';
 import { hirelingBody, skillOf } from './hireling.ts';
 import { partyCommand, type PartyCommand } from './orders.ts';
@@ -55,19 +58,36 @@ export type Command =
   | { c: 'unhang' }
   /** L: get another light going, a step at a time, until one is lit or something stops it. */
   | { c: 'light' }
+  /** Strike with the knife in hand at a creature a step away: `body`, or the one sim/fight.ts `stabTarget` picks. */
+  | { c: 'stab'; body?: number }
+  /** Bind a wound, six turns and both hands: `body` whose (someone down within a step, or their own id), or the one `bindTarget` picks. */
+  | { c: 'bind'; body?: number }
+  /** Down but awake: drag themselves one tile. */
+  | { c: 'crawl'; dx: number; dy: number }
+  /** Go up out of the Deep, on the mouth's tile: the expedition ends (sim/end.ts). */
+  | { c: 'leave' }
   /** The party (sim/orders.ts): F follow them; Enter do the order standing; N refuse it. */
   | PartyCommand;
 
-/** Can the hireling begin an action now? */
+/** Can the hireling, on their feet, begin an action now? */
 export function canAct(s: GameState): boolean {
   const b = hirelingBody(s);
-  return !b.dead && !b.down && b.rest === 0;
+  return !s.end && !b.dead && !b.down && b.rest === 0;
 }
 
-/** Is the hireling doing something that wants turns to pass: an action under way, or an order? */
+/** Can the hireling, down but awake, begin what is left to them now: binding their own wound, a crawl, leaving? */
+export function canStir(s: GameState): boolean {
+  const b = hirelingBody(s);
+  return !s.end && !b.dead && b.down && !b.cold && b.rest === 0;
+}
+
+/**
+ * Is the hireling in something that wants turns to pass: an action under way (down but awake, a binding or a crawl
+ * too), an order, or out cold (the turns pass until they come round or don't)?
+ */
 export function hirelingBusy(s: GameState): boolean {
   const b = hirelingBody(s);
-  return !b.dead && !b.down && (b.rest > 0 || b.order !== null);
+  return !s.end && !b.dead && (b.cold || b.rest > 0 || b.order !== null);
 }
 
 /**
@@ -75,6 +95,7 @@ export function hirelingBusy(s: GameState): boolean {
  * changes when it is refused or when `apply` is false.
  */
 export function act(s: GameState, b: Body, cmd: Command, apply: boolean): string | null {
+  if (s.end) return 'fight.refuse.ended';
   const packing = skillOf(s, b.id, 'packing');
   if (cmd.c === 'stop') {
     if (!b.order && !b.task) return 'flames.refuse.noOrder';
@@ -89,7 +110,9 @@ export function act(s: GameState, b: Body, cmd: Command, apply: boolean): string
   }
   // Saying no takes no hands: it can be said while busy, or down.
   if (cmd.c === 'refuse') return b.dead ? 'flames.refuse.down' : partyCommand(s, b, cmd, apply);
-  if (b.dead || b.down) return 'flames.refuse.down';
+  // Down, only what a body can do lying there, and that only awake.
+  if (b.dead || (b.down && cmd.c !== 'bind' && cmd.c !== 'crawl' && cmd.c !== 'leave')) return 'flames.refuse.down';
+  if (b.cold) return 'fight.refuse.cold';
   if (b.rest > 0) return 'flames.refuse.busy';
   switch (cmd.c) {
     case 'wait':
@@ -183,6 +206,30 @@ export function act(s: GameState, b: Body, cmd: Command, apply: boolean): string
       }
       return null;
     }
+    case 'stab':
+      return stab(s, b, cmd.body, apply);
+    case 'bind':
+      return bind(s, b, cmd.body, apply);
+    case 'crawl':
+      if (!b.down) return 'fight.refuse.notDown';
+      if (!canStep(s, b.x, b.y, cmd.dx, cmd.dy)) return 'flames.refuse.blocked';
+      if (apply) {
+        // As a step is taken (sim/walk.ts `step`), but lying down: over anyone, changing places with no one.
+        b.px = b.x;
+        b.py = b.y;
+        b.x += cmd.dx;
+        b.y += cmd.dy;
+        b.fx = cmd.dx;
+        b.fy = cmd.dy;
+        begin(b, COST.crawl);
+        b.moved = s.turn;
+        b.stride = b.rest;
+      }
+      return null;
+    case 'leave':
+      if (b.x !== s.level.mouth.x || b.y !== s.level.mouth.y) return 'fight.refuse.notMouth';
+      if (apply) leave(s);
+      return null;
     case 'followParty':
     case 'obey':
       return partyCommand(s, b, cmd, apply);

@@ -1,5 +1,5 @@
-// M0's party of three (SPEC 7.9): who they are, how they walk by the light, the halts on their way, their orders,
-// and what they think of the hireling. Names, callings, the route, the halts, and the four orders are the spec's; every
+// M0's party of three (SPEC 7.9, 10.5): who they are, how they walk by the light, the halts on their way, their orders,
+// what they think of the hireling, how they fight, and how long they wait at the mouth. Names, callings, the route, the halts, and the four orders are the spec's; every
 // number here is tuning. The words are in content/text/party.ts; `LINES` says which keys each spoken line may take.
 
 import type { Attribute } from './body.ts';
@@ -88,6 +88,27 @@ export const OPINION = {
 export const PATIENCE: Record<Tone, number> = { well: 55, plain: 40, sour: 28 };
 
 /**
+ * How the three fight (SPEC 10.5). A fight begins when one of them sees a creature that is a danger to them (awake, and
+ * coming at them, or within `near` steps of one of them or the hireling), or one strikes them, and ends when none has
+ * been seen, and none has struck, for `calm` turns. Aldith keeps within `leash` steps of Ivaine; a blow takes
+ * `blow` turns. Ivaine sets a pale when a creature is within `close` steps of her or someone within a step of her was
+ * struck by one within `hurt` turns.
+ */
+export const FIGHTING = { calm: 6, near: 2, leash: 3, blow: 1, close: 2, hurt: 1 } as const;
+
+/**
+ * With one of them come round from being down (who walks slowly), the leader steps on only while every one of them
+ * standing is within this many steps: the file keeps together.
+ */
+export const TOGETHER = 2;
+
+/**
+ * Home (SPEC 10.5): at the mouth they wait for the hireling this many turns, by the tone of what they think of them
+ * together (the mean of the living), counting only turns the hireling isn't there with them; then they go up.
+ */
+export const HOME: { wait: Record<Tone, number> } = { wait: { well: 40, plain: 20, sour: 6 } };
+
+/**
  * The spoken lines: each group's keys in the text table (content/text/party.ts). When a group is said again the next
  * key is taken, round and round, so a line repeats only after its fellows.
  */
@@ -112,4 +133,29 @@ export const LINES: Record<string, readonly string[]> = {
   home: ['party.say.home'],
   giveUp: ['party.say.giveUp'],
   mouth: ['party.say.mouth'],
+  // The fight: the leader calls what is seen (or what strikes in the dark), and calls it over.
+  'sight.tapper': ['party.sight.tapper.1', 'party.sight.tapper.2'],
+  'sight.moth': ['party.sight.moth.1', 'party.sight.moth.2'],
+  'sight.dark': ['party.sight.dark.1'],
+  clear: ['party.say.clear.1', 'party.say.clear.2'],
+  // Ivaine: her call for the flame (the Closer order in her words, by tone), the spells' words, nothing to draw, a spill with no mark left.
+  'call.well': ['party.call.well.1'],
+  'call.plain': ['party.call.plain.1'],
+  'call.sour': ['party.call.sour.1'],
+  spill: ['party.cast.spill.1', 'party.cast.spill.2'],
+  pale: ['party.cast.pale.1', 'party.cast.pale.2'],
+  nothing: ['party.say.nothing.1', 'party.say.nothing.2'],
+  lost: ['party.say.lost'],
+  // Binding one of theirs, and the hireling (only by one who thinks plainly or well of them).
+  bind: ['party.bind.1', 'party.bind.2'],
+  'bindYou.well': ['party.bindYou.well.1'],
+  'bindYou.plain': ['party.bindYou.plain.1'],
+  // A word for the dead, by who it was; turning for the mouth with two of three down; going up without the hireling.
+  'dead.aldith': ['party.dead.aldith'],
+  'dead.bram': ['party.dead.bram'],
+  'dead.ivaine': ['party.dead.ivaine'],
+  turnHome: ['party.say.turnHome'],
+  'up.well': ['party.up.well.1'],
+  'up.plain': ['party.up.plain.1'],
+  'up.sour': ['party.up.sour.1'],
 };

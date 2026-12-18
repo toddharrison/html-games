@@ -1,10 +1,12 @@
 // The party on the page (SPEC 7.9, 12.2, 12.6; M0's stand-in for item 12's party strip): what they say shown over the
 // speaker, an order with its two answers as buttons (Enter does it, N refuses), a voice from the dark shown at the
 // view's top with nothing of where it came from, and a foot line of what each of the three thinks of the hireling in
-// a few plain words. F follows them; its button is at the end of the foot line. Every word is in the text table.
+// a few plain words, or, when it is the news, how they are (down, out cold, bound, up again, dead, gone up). F follows
+// them; its button is at the end of the foot line. Every word is in the text table.
 
 import { say } from '../content/text/index.ts';
 import { type Command, refusal } from '../sim/commands.ts';
+import { creatureOf } from '../sim/creatures.ts';
 import { partyNow } from '../sim/party.ts';
 import type { Event, GameState } from '../sim/state.ts';
 
@@ -78,18 +80,29 @@ export function bubblesOf(s: GameState, heard: readonly Heard[], now: number): B
   return out;
 }
 
-/** The name of one of the party, by body. */
+/** A body as the log names it: one of the party by name, a creature by the hirelings' name for its kind ("a tapper"). */
 export function nameOf(s: GameState, body: number): string {
   const m = s.party.members.find((x) => x.body === body);
-  return m ? say(`party.name.${m.who}`) : '';
+  if (m) return say(`party.name.${m.who}`);
+  const c = creatureOf(s, body);
+  return c ? say(`creatures.name.${c.kind}`) : '';
 }
 
-/** The foot line, a phrase for each of the three: what they think of the hireling, and that they can't see, if so. */
+/**
+ * The foot line, a phrase for each of the three: what they think of the hireling, and that they can't see, if so; or
+ * how they are, when that is the news: gone up, dead, down (out cold, or bound and waiting to come round), or up
+ * again after it.
+ */
 export function footOf(s: GameState): string[] {
   return partyNow(s).map((m) => {
     const name = nameOf(s, m.body);
-    if (m.down || m.dead) return say('party.foot.down', { name });
-    return say(m.seeing === 'none' ? 'party.foot.blind' : 'party.foot.member', { name, words: say(`party.foot.${m.tone}`) });
+    const b = s.bodies[m.body]!;
+    const words = say(`party.foot.${m.tone}`);
+    if (s.party.members.find((x) => x.body === m.body)!.up) return say('hands.party.up', { name });
+    if (m.dead) return say('hands.party.dead', { name });
+    if (m.down) return say(b.cold ? 'hands.party.cold' : b.boundAt >= 0 ? 'hands.party.bound' : 'party.foot.down', { name });
+    if (b.cameRound) return say('hands.party.round', { name, words });
+    return say(m.seeing === 'none' ? 'party.foot.blind' : 'party.foot.member', { name, words });
   });
 }
 
@@ -102,8 +115,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '
   return e;
 }
 
-/** A button for a party key that doesn't take the keyboard's focus (so Enter stays the page's), dimmed if the sim won't take it now. */
-function button(label: string, dim: boolean, press: () => void): HTMLButtonElement {
+/** A button for a key that doesn't take the keyboard's focus (so Enter stays the page's), dimmed if the sim won't take it now. */
+export function button(label: string, dim: boolean, press: () => void): HTMLButtonElement {
   const e = el('button', dim ? 'answer dim' : 'answer', label);
   e.type = 'button';
   e.tabIndex = -1;

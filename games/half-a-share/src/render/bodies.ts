@@ -1,18 +1,24 @@
 // Bodies from above, unlit (the light layer lights them), in whole art pixels so they stay crisp whichever way they
 // face: legs that stride, shoulders, a pack with its roll, a hooded head, what each hand holds, and a lantern on the
 // belt's hook; the party of three each in a look of their own (SPEC 7.9). Fear shows on the body (SPEC 6.5): shaking,
-// the figure trembles, and a flame in its hand swings. Down, it lies. Nobody the hireling can't see is drawn.
+// the figure trembles, and a flame in its hand swings. Down, it lies. Wounds show at their place, small and dark red
+// (bound, a binding over them); a weak arm hangs, a hurt leg limps (SPEC 10.5). The creatures in the same style: the
+// tapper pale and flat on eight thin legs, two feelers twice its length tapping ahead of it; the snuff-moth grey and
+// dusty, its wings beating, fluttering about the flame it feeds on. A blow is drawn as a lunge and a flinch (the view
+// passes each body's `Nudge`). Nobody the hireling can't see is drawn, nor anyone gone up out of the Deep.
 
 import type { LightField } from '@html-games/light';
-import { FLAME_LOOK } from '../content/light.ts';
+import { GRADE, type Place } from '../content/body.ts';
+import { CAST_LOOK, FIGHT_LOOK, FLAME_LOOK } from '../content/light.ts';
 import type { Who } from '../content/party.ts';
-import { type Body, fearShown, inHand, type Item, strideDone } from '../sim/body.ts';
+import { type Body, fearShown, handWeak, inHand, type Item, strideDone, worst } from '../sim/body.ts';
+import { type Creature, creatureOf } from '../sim/creatures.ts';
 import { draughtAt } from '../sim/draught.ts';
 import { flameOf, gutterOf, seen } from '../sim/light.ts';
 import { memberOf } from '../sim/party.ts';
 import type { GameState } from '../sim/state.ts';
 import type { FlameAt, Window } from './glow.ts';
-import { noise } from './noise.ts';
+import { noise, rollAt } from './noise.ts';
 
 /** Where a body is drawn, in tiles (its centre), `alpha` of the way into the next turn. */
 export function drawnAt(s: GameState, b: Body, alpha: number): { x: number; y: number } {
@@ -59,13 +65,23 @@ export function flamesAt(s: GameState, alpha: number, t: number, calm: boolean):
     const d = holder ? draughtAt(s, holder.x, holder.y) : draughtAt(s, (it.at as { x: number }).x, (it.at as { y: number }).y);
     // Behind glass, no draught; set down, half of it.
     const k = kind === 'lantern' ? 0 : (d.strength * (holder ? 1 : 0.5)) / 100 / (Math.hypot(d.dx, d.dy) || 1);
+    const wind = { x: d.dx * k, y: d.dy * k };
+    // Drawn on, it leans toward whoever draws (SPEC 9.7), as a draught would lean it; a lantern's glass keeps it upright.
+    const draw = s.cast.drawing;
+    if (draw && draw.items.includes(it.id) && kind !== 'lantern') {
+      const to = drawnAt(s, s.bodies[draw.by]!, alpha);
+      const n = Math.hypot(to.x - at.x, to.y - at.y) || 1;
+      wind.x += ((to.x - at.x) / n) * CAST_LOOK.lean;
+      wind.y += ((to.y - at.y) / n) * CAST_LOOK.lean;
+    }
     out.push({
       id: it.id,
       kind,
       ...at,
       holder: holder?.id ?? null,
       size: kind === 'lantern' ? FLAME_LOOK.wick[it.trim.wick] : 1,
-      wind: { x: d.dx * k, y: d.dy * k },
+      shrunk: it.shrunk ?? 0,
+      wind,
       gutter: Math.max(gutterOf(kind, it.life ?? 0), shaken ? FLAME_LOOK.shaking.gutter : 0),
       hood: kind === 'lantern' ? it.trim.hood : 'open',
       shaken,
@@ -205,24 +221,197 @@ const IVAINE: Look = {
 /** Each of the party's look, by who they are in the sim's roster (SPEC 7.9); everyone else has the hireling's. */
 const LOOKS: Record<Who, Look> = { aldith: ALDITH, bram: BRAM, ivaine: IVAINE };
 
+/** What hurts show in a figure: a weak arm hangs (left, right), a hurt leg swings less (left, right). */
+interface Hurts {
+  hang: readonly [boolean, boolean];
+  limp: readonly [boolean, boolean];
+}
+const WHOLE: Hurts = { hang: [false, false], limp: [false, false] };
+
 /** The figure's colour at a point of its own (tiles; x ahead, y to its right), or null outside it. */
-function figure(look: Look, x: number, y: number, swing: number, reach: readonly [boolean, boolean]): Colour {
+function figure(look: Look, x: number, y: number, swing: number, reach: readonly [boolean, boolean], hurts: Hurts = WHOLE): Colour {
   const head = look.head(x, y);
   if (head) return head;
   const gear = look.gear(x, y);
   if (gear) return gear;
   for (const side of [-1, 1] as const) {
-    // An arm out to what it holds, or swinging at the side.
+    // An arm out to what it holds, or swinging at the side; a weak one hangs still, a little back and in.
     const hand = side === -1 ? 0 : 1;
-    const out = reach[hand] || look.holds[hand];
-    const ahead = out ? 0.24 : 0.02 + 0.08 * swing * side;
+    const hang = hurts.hang[hand];
+    const out = !hang && (reach[hand] || look.holds[hand]);
+    const ahead = hang ? -0.03 : out ? 0.24 : 0.02 + 0.08 * swing * side;
     const dx = x - Math.max(0, Math.min(ahead, x));
-    const dy = y - side * look.arm;
+    const dy = y - side * (hang ? look.arm - 0.015 : look.arm);
     if (dx * dx + dy * dy < 0.0046) return x > ahead - 0.06 ? SKIN : shade(look.coat, 0.86);
   }
   if (round(x, y, look.back, 0, look.long, look.wide) < 1) return look.coat;
-  for (const side of [-1, 1] as const) if (round(x, y, 0.15 * swing * side, side * 0.1, 0.12, 0.06) < 1) return BOOT;
+  for (const side of [-1, 1] as const) {
+    const k = hurts.limp[side === -1 ? 0 : 1] ? FIGHT_LOOK.limp.swing : 1;
+    if (round(x, y, 0.15 * swing * side * k, side * 0.1, 0.12, 0.06) < 1) return BOOT;
+  }
   return null;
+}
+
+/** Where a wound shows on a person, in their own tiles (x ahead, y to the right). */
+function woundAt(look: Look, place: Place): [number, number] {
+  switch (place) {
+    case 'head':
+      return [0.03, 0.05];
+    case 'leftArm':
+      return [0.04, -look.arm];
+    case 'rightArm':
+      return [0.04, look.arm];
+    case 'leftLeg':
+      return [look.back - look.long * 0.7, -0.12];
+    case 'rightLeg':
+      return [look.back - look.long * 0.7, 0.12];
+    default:
+      return [look.back - 0.03, 0.07];
+  }
+}
+
+// ---- The creatures ----
+
+/** Lines, for legs and feelers: is a point within `w` of the path through these points? */
+function onPath(x: number, y: number, pts: readonly (readonly [number, number])[], w: number): boolean {
+  for (let i = 1; i < pts.length; i++) if (across(x, y, pts[i - 1]![0], pts[i - 1]![1], pts[i]![0], pts[i]![1]).d < w) return true;
+  return false;
+}
+
+const TAPPER = { shell: [208, 202, 184], back: [182, 176, 158], leg: [176, 168, 150], feeler: [214, 208, 192] } as const;
+
+/**
+ * The tapper's eight legs (four a side: where each meets the body, its knee, and its foot, `side` 1 the right) and two
+ * feelers, in its own tiles. `step` swings the legs in alternate fours; `tap` (each feeler's) moves its tip; `curl` 0
+ * standing, 1 lying with its legs drawn in. A wounded feeler is drawn short.
+ */
+function tapperLines(step: number, tap: readonly [number, number], curl: number, short: boolean): { legs: [number, number][][]; feelers: [number, number][][] } {
+  const ROOTS = [0.12, 0.07, 0.02, -0.03];
+  const KNEE = [0.13, 0.05, -0.06, -0.14];
+  const FOOT = [0.28, 0.1, -0.13, -0.32];
+  const legs: [number, number][][] = [];
+  const reach = 1 - 0.55 * curl;
+  for (const side of [-1, 1]) {
+    ROOTS.forEach((r, i) => {
+      const go = (i + (side === 1 ? 1 : 0)) % 2 === 0 ? step : -step;
+      legs.push([
+        [r, side * 0.08],
+        [r + KNEE[i]! * reach, side * (0.08 + 0.22 * reach)],
+        [r + (FOOT[i]! + go * 0.06) * reach, side * (0.08 + 0.33 * reach)],
+      ]);
+    });
+  }
+  // Each feeler splays out ahead and bends back in toward its tip, which taps.
+  const feelers: [number, number][][] = [];
+  for (const side of [-1, 1]) {
+    const k = (side === -1 && short ? 0.4 : 1) * (1 - 0.4 * curl);
+    const t = tap[side === -1 ? 0 : 1];
+    feelers.push([
+      [0.17, side * 0.03],
+      [0.17 + 0.32 * k, side * (0.03 + 0.17 * k)],
+      [0.17 + 0.68 * k, side * (0.03 + 0.3 * k)],
+      [0.17 + (0.95 + 0.05 * t) * k, side * (0.03 + (0.3 + 0.08 * t) * k)],
+    ]);
+  }
+  return { legs, feelers };
+}
+
+/** The tapper's body alone: what the dark line goes round (its legs and feelers are too thin to bear one). */
+function tapperBody(x: number, y: number): Colour {
+  if (round(x, y, 0.07, 0, 0.11, 0.1) < 1) return TAPPER.shell;
+  if (round(x, y, -0.14, 0, 0.15, 0.09) < 1) return Math.floor((x + 0.3) / 0.05) % 2 === 0 ? TAPPER.back : TAPPER.shell;
+  return null;
+}
+
+/** The tapper at a point of its own: flat, pale, its back faintly banded, on thin legs, its feelers paler still. */
+function tapper(x: number, y: number, lines: ReturnType<typeof tapperLines>): Colour {
+  const body = tapperBody(x, y);
+  if (body) return body;
+  for (const f of lines.feelers) if (onPath(x, y, f, 0.024)) return TAPPER.feeler;
+  for (const l of lines.legs) if (onPath(x, y, l, 0.028)) return TAPPER.leg;
+  return null;
+}
+
+// Dark enough that, lit by the very flame it feeds on, it stands out against the floor round that flame as a shape
+// with its dark line, not a tint; the dust on its wings the lighter flecks.
+const MOTH = { body: [38, 34, 30], wing: [92, 88, 82], band: [64, 60, 56], dust: [150, 142, 130] } as const;
+
+/** Which side of the line a to b a point is (the sign of the cross product). */
+const sideOf = (x: number, y: number, ax: number, ay: number, bx: number, by: number) => (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+
+/**
+ * The snuff-moth at a point of its own: a furred body, two short feathered horns, and on each side a forewing swept
+ * back to a broad tip over a smaller round hindwing, `open` 0 to 1 across; the wings dark, dusted paler toward their
+ * outer edge, so the shape reads against lit floor.
+ */
+function moth(x: number, y: number, open: number, dust: number): Colour {
+  if (round(x, y, -0.01, 0, 0.11, 0.035) < 1) return MOTH.body;
+  if (onPath(x, y, [[0.08, -0.02], [0.15, -0.07]], 0.02) || onPath(x, y, [[0.08, 0.02], [0.15, 0.07]], 0.02)) return MOTH.body;
+  const w = Math.max(0.25, open);
+  for (const side of [-1, 1]) {
+    const yy = y * side;
+    // The forewing: a triangle from the body's front, out to its tip, back to its trailing corner.
+    const [ax, ay, bx, by, cx, cy] = [0.07, 0.02, 0.0, 0.24 * w, -0.13, 0.17 * w];
+    const s1 = sideOf(x, yy, ax, ay, bx, by);
+    const s2 = sideOf(x, yy, bx, by, cx, cy);
+    const s3 = sideOf(x, yy, cx, cy, ax, ay);
+    const fore = (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0);
+    const hind = round(x, yy, -0.09, 0.08 * w, 0.06, 0.08 * w) < 1;
+    if (fore || hind) {
+      // A dusty pale fleck along each forewing's edge, a dark band inside it, the rest dark grey, a fleck of dust here and there.
+      const out = yy / (0.24 * w);
+      if (fore && out > 0.84) return dust < 0.5 ? MOTH.wing : MOTH.dust;
+      if (fore && out > 0.55) return MOTH.band;
+      return dust > 0.9 ? MOTH.dust : MOTH.wing;
+    }
+  }
+  return null;
+}
+
+/** Where a wound shows on a creature, in its own tiles. */
+function creatureWoundAt(kind: Creature['kind'], place: Place): [number, number] {
+  if (kind === 'moth') return place === 'wings' ? [-0.03, -0.12] : [0, 0];
+  return place === 'feelers' ? [0.35, -0.08] : place === 'legs' ? [0.12, 0.28] : [-0.12, 0.03];
+}
+
+/**
+ * Where a creature is drawn, in tiles: the moths feeding on a flame flutter round it (`fires`, where each is drawn),
+ * spaced round it `FIGHT_LOOK.moth.ring` out; one on the wing about its tile; a tapper where it stands or steps. Calm: still.
+ */
+export function creatureAt(s: GameState, b: Body, c: Creature, fires: readonly FlameAt[], alpha: number, t: number, calm: boolean): { x: number; y: number } {
+  const at = drawnAt(s, b, alpha);
+  if (c.kind !== 'moth' || b.down || b.dead) return at;
+  const on = c.on >= 0 ? fires.find((f) => f.id === c.on) : undefined;
+  if (!on) {
+    const a = (calm ? 0 : t * 0.004) + b.id * 2.1;
+    return { x: at.x + Math.cos(a) * 0.12, y: at.y + Math.sin(a) * 0.08 };
+  }
+  // Those on one flame spaced round it where the floor shows them, each its own: a held flame's on its far side from
+  // the one holding it, fanned out and swaying; one set down, all the way round, turning slowly.
+  const mates = s.creatures.filter((o) => o.on === c.on && o.kind === 'moth' && !s.bodies[o.body]!.down && !s.bodies[o.body]!.dead);
+  const i = Math.max(0, mates.indexOf(c));
+  const n = Math.max(1, mates.length);
+  let a: number;
+  if (on.holder !== null) {
+    const h = drawnAt(s, s.bodies[on.holder]!, alpha);
+    const sway = calm ? 0 : 0.4 * (noise(t * 0.0015, on.id * 7 + 3) - 0.5) * 2;
+    a = Math.atan2(on.y - h.y, on.x - h.x) + (n > 1 ? (i / (n - 1) - 0.5) * FIGHT_LOOK.moth.fan : 0) + sway;
+  } else a = (calm ? 0 : t * 0.002) + (i * 2 * Math.PI) / n;
+  const wob = calm ? 1 : 0.85 + 0.15 * noise(t * 0.002, b.id * 13 + 1);
+  return { x: on.x + Math.cos(a) * FIGHT_LOOK.moth.ring * wob, y: on.y + Math.sin(a) * FIGHT_LOOK.moth.ring * 0.85 * wob };
+}
+
+/** Where a staff's head (or else the right hand) is, in tiles: what a wick draws a flame's light to. */
+export function staffHead(s: GameState, b: Body, alpha: number): { x: number; y: number } {
+  const m = memberOf(s, b.id);
+  if (m?.who !== 'ivaine' || b.down) return handAt(s, b, 1, alpha);
+  const at = drawnAt(s, b, alpha);
+  const n = Math.hypot(b.fx, b.fy) || 1;
+  const fx = b.fx / n;
+  const fy = b.fy / n;
+  // The staff's tip in Ivaine's own tiles (her look's `gear`), drawn a little bigger than life.
+  const [a, r] = [0.38 * BIG, 0.2 * BIG];
+  return { x: at.x + a * fx - r * fy, y: at.y + a * fy + r * fx };
 }
 
 /**
@@ -233,8 +422,17 @@ function figure(look: Look, x: number, y: number, swing: number, reach: readonly
 export function shownBodies(s: GameState, field: LightField, sight: Uint8Array, alpha: number): Body[] {
   const w = s.level.w;
   return s.bodies.filter(
-    (b) => b.id === s.hireling.body || seen(field, sight, b.y * w + b.x) || (strideDone(s, b, alpha) < 1 && seen(field, sight, b.py * w + b.px)),
+    (b) =>
+      b.id === s.hireling.body ||
+      (!memberOf(s, b.id)?.up && (seen(field, sight, b.y * w + b.x) || (strideDone(s, b, alpha) < 1 && seen(field, sight, b.py * w + b.px)))),
   );
+}
+
+/** How far a body is drawn off where it stands this frame (tiles): a blow's lunge, or a flinch from one. */
+export interface Nudge {
+  body: number;
+  x: number;
+  y: number;
 }
 
 /** What is held, along the way its holder faces. */
@@ -260,52 +458,117 @@ function drawHeld(g: CanvasRenderingContext2D, it: Item, x: number, y: number, f
   }
 }
 
-/** Draw these bodies, and what lies on the floor, onto the scene. */
-export function drawBodies(g: CanvasRenderingContext2D, s: GameState, bodies: readonly Body[], v: Window, alpha: number, t: number): void {
+/**
+ * Draw these bodies, and what lies on the floor, onto the scene: each moved by its `nudges` (a blow's lunge or
+ * flinch), a moth where `creatureAt` puts it about the flames as drawn (`fires`), still for someone who asks for less
+ * motion (`calm`). Each wound is a mark at its place.
+ */
+export function drawBodies(
+  g: CanvasRenderingContext2D,
+  s: GameState,
+  bodies: readonly Body[],
+  v: Window,
+  alpha: number,
+  t: number,
+  nudges: readonly Nudge[],
+  fires: readonly FlameAt[],
+  calm: boolean,
+): void {
   for (const it of s.items) if (it.at.on === 'floor') drawHeld(g, it, it.at.x + 0.5, it.at.y + 0.5, 0.7, -0.7, v);
   for (const b of bodies) {
+    const c = creatureOf(s, b.id);
     const member = memberOf(s, b.id);
     const who = member ? LOOKS[member.who] : HIRELING;
-    const at = drawnAt(s, b, alpha);
+    const at = c ? creatureAt(s, b, c, fires, alpha, t, calm) : drawnAt(s, b, alpha);
+    const push = nudges.find((n) => n.body === b.id);
+    if (push) {
+      at.x += push.x;
+      at.y += push.y;
+    }
     const fear = fearShown(b);
     if (fear >= 2 && !b.dead) {
       // Each to their own trembling.
       at.x += (noise(t * 0.03, 3 + b.id * 11) - 0.5) * 0.06 * fear;
       at.y += (noise(t * 0.03, 8 + b.id * 11) - 0.5) * 0.05 * fear;
     }
-    const n = Math.hypot(b.fx, b.fy) || 1;
-    const fx = b.fx / n;
-    const fy = b.fy / n;
+    // A moth round a flame flies round it, facing the way it goes.
+    const circling = c?.kind === 'moth' && !b.down && !b.dead ? fires.find((f) => f.id === c.on) : undefined;
+    const [hx, hy] = circling ? [circling.y - at.y, at.x - circling.x] : [b.fx, b.fy];
+    const n = Math.hypot(hx, hy) || 1;
+    const fx = hx / n;
+    const fy = hy / n;
     const done = strideDone(s, b, alpha);
     // One foot, then the other.
     const swing = done < 1 ? Math.sin(done * Math.PI) * ((b.x + b.y) % 2 === 0 ? 1 : -1) : 0;
     const held = [inHand(s, b.id, 0), inHand(s, b.id, 1)] as const;
-    for (const h of [0, 1] as const) {
-      const it = held[h];
-      const p = handAt(s, b, h, alpha);
-      if (it && !b.down) drawHeld(g, it, p.x, p.y, fx, fy, v);
+    let paint: (x: number, y: number) => Colour;
+    /** What the dark line goes round, if not the whole of it. */
+    let edged: ((x: number, y: number) => Colour) | null = null;
+    let R = 12;
+    if (c?.kind === 'tapper') {
+      const tap = (k: number) => (calm || b.down || b.dead ? 0 : noise(t * 0.005, b.id * 7 + k) * 2 - 1);
+      const lines = tapperLines(swing, [tap(0), tap(3)], b.down || b.dead ? 1 : 0, worst(b, 'feelers') >= GRADE.wound);
+      paint = (x, y) => tapper(x, y, lines);
+      edged = tapperBody;
+      R = 26;
+    } else if (c?.kind === 'moth') {
+      // Wings beating; lying, spread flat and still.
+      const open = b.down || b.dead || calm ? 1 : 0.3 + 0.7 * Math.abs(Math.sin(t * 0.03 + b.id));
+      paint = (x, y) => moth(x, y, open, rollAt(Math.round(x * 60), Math.round(y * 60), 31));
+      R = 9;
+    } else if (b.down) {
+      // Lying, it is the same figure at its length.
+      paint = (x, y) => figure(who, x * 0.62, y * 1.1, 0.9, [true, true]);
+    } else {
+      const hurts: Hurts = {
+        hang: [handWeak(b, 0), handWeak(b, 1)],
+        limp: [worst(b, 'leftLeg') >= GRADE.wound, worst(b, 'rightLeg') >= GRADE.wound],
+      };
+      // A hurt leg: the body dips toward it as it takes the weight.
+      const dip = (hurts.limp[1] ? 1 : 0) - (hurts.limp[0] ? 1 : 0);
+      if (dip !== 0) {
+        at.x -= fy * dip * FIGHT_LOOK.limp.dip * Math.abs(swing);
+        at.y += fx * dip * FIGHT_LOOK.limp.dip * Math.abs(swing);
+      }
+      paint = (x, y) => figure(who, x, y, swing, [held[0] !== null, held[1] !== null], hurts);
+    }
+    if (!c) {
+      for (const h of [0, 1] as const) {
+        const it = held[h];
+        const p = handAt(s, b, h, alpha);
+        if (it && !b.down) drawHeld(g, it, p.x, p.y, fx, fy, v);
+      }
     }
     const mx = Math.round(at.x * v.per - v.x0);
     const my = Math.round(at.y * v.per - v.y0);
-    const look = (px: number, py: number): Colour => {
+    const inTiles = (f: (x: number, y: number) => Colour) => (px: number, py: number): Colour => {
       const x = (px + 0.5) / v.per / BIG;
       const y = (py + 0.5) / v.per / BIG;
-      const ahead = x * fx + y * fy;
-      const right = y * fx - x * fy;
-      // Lying, it is the same figure at its length.
-      return b.down ? figure(who, ahead * 0.62, right * 1.1, 0.9, [true, true]) : figure(who, ahead, right, swing, [held[0] !== null, held[1] !== null]);
+      return f(x * fx + y * fy, y * fx - x * fy);
     };
-    const R = 12;
+    const look = inTiles(paint);
+    const rim = edged ? inTiles(edged) : look;
+    const k = b.dead ? 0.55 : 1;
+    const dot = (px: number, py: number, c: RGB) => {
+      g.fillStyle = `rgb(${Math.round(c[0]! * k)},${Math.round(c[1]! * k)},${Math.round(c[2]! * k)})`;
+      g.fillRect(px, py, 1, 1);
+    };
     for (let py = -R; py < R; py++) {
       for (let px = -R; px < R; px++) {
         let c = look(px, py);
         // A dark line round it, so it reads against any floor.
-        if (!c && (look(px + 1, py) || look(px - 1, py) || look(px, py + 1) || look(px, py - 1))) c = EDGE;
-        if (!c) continue;
-        const k = b.dead ? 0.55 : 1;
-        g.fillStyle = `rgb(${Math.round(c[0]! * k)},${Math.round(c[1]! * k)},${Math.round(c[2]! * k)})`;
-        g.fillRect(mx + px, my + py, 1, 1);
+        if (!c && (rim(px + 1, py) || rim(px - 1, py) || rim(px, py + 1) || rim(px, py - 1))) c = EDGE;
+        if (c) dot(mx + px, my + py, c);
       }
+    }
+    // Each wound at its place: a dark red mark, bigger as it is worse; a binding over a bound one.
+    for (const w of b.wounds) {
+      let [a, r] = c ? creatureWoundAt(c.kind, w.place) : woundAt(who, w.place);
+      if (!c && b.down) [a, r] = [a / 0.62, r / 1.1];
+      const wx = mx + Math.floor((a * fx - r * fy) * v.per * BIG);
+      const wy = my + Math.floor((a * fy + r * fx) * v.per * BIG);
+      const cells = w.grade === GRADE.graze ? 1 : w.grade === GRADE.wound ? 2 : 4;
+      for (let i = 0; i < cells; i++) dot(wx + (i % 2), wy + (i >> 1), w.bound && i > 0 ? FIGHT_LOOK.bound : FIGHT_LOOK.wound);
     }
     const hooked = s.items.find((it) => it.at.on === 'hook' && it.at.body === b.id);
     if (hooked && !b.down) {

@@ -3,7 +3,7 @@
 
 import type { LightField } from '@html-games/light';
 import type { Hood } from '../content/flames.ts';
-import { FLAME_LOOK } from '../content/light.ts';
+import { CAST_LOOK, FLAME_LOOK } from '../content/light.ts';
 import type { Level } from '../sim/deep/level.ts';
 import type { FlameName } from '../sim/light.ts';
 import { blades, onBlade } from './ground.ts';
@@ -24,6 +24,8 @@ export interface FlameAt {
   y: number;
   /** Its size as drawn (1 as it always was): a lantern's wick. */
   size: number;
+  /** How far a take has shrunk it, 0 to 100 (the sim's: SPEC 9.7). */
+  shrunk: number;
   /** Who holds it (hand or hook), or null on the floor. */
   holder: number | null;
   /** The draught it is in, the way it blows (toward the way out) times its strength, 0 to 1; none for a lantern. */
@@ -123,14 +125,14 @@ const SHAPE = {
 
 /**
  * A flame, a tongue of a few pixels licking upward, hot at its heart; a torch throws a spark now and then. Guttering,
- * it is smaller, ragged, and redder, and dips now and then. In a draught it is drawn out and bent the way the air goes,
+ * it is smaller, ragged, and redder, and dips now and then; shrunk by a take, smaller by that. In a draught it is drawn out and bent the way the air goes,
  * its tip by whole pixels, cooler toward the tip, and its sparks stream off that way. A shut lantern shows none.
  */
 export function drawFlame(g: CanvasRenderingContext2D, f: FlameAt, v: Window, t: number, calm: boolean): void {
   if (f.hood === 'dark') return;
   const shape = SHAPE[f.hood === 'slit' ? 'slit' : f.kind];
   const gut = f.gutter / 100;
-  const scale = f.size * (1 - gut * (1 - FLAME_LOOK.gutter.small)) * (1 - dipOf(f, t, calm));
+  const scale = f.size * (1 - gut * (1 - FLAME_LOOK.gutter.small)) * (1 - dipOf(f, t, calm)) * (1 - (f.shrunk / 100) * CAST_LOOK.small);
   const wide = shape.wide * Math.max(0.55, scale);
   const cx = f.x * v.per - v.x0;
   const cy = f.y * v.per - v.y0;

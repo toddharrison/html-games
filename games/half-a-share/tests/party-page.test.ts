@@ -206,11 +206,11 @@ describe('the foot line', () => {
     expect(foot.slice(1).some((x) => x.includes("can't see"))).toBe(false);
   });
 
-  it('one of them down: said so, no crash', () => {
+  it('one of them down: said so, no crash; dead, said so (fight-page.test.ts has the rest of their states)', () => {
     const { s, b } = held();
     b.down = true;
     expect(footOf(s)[1]).toBe('Bram Tolley is down');
     b.dead = true;
-    expect(footOf(s)[1]).toBe('Bram Tolley is down');
+    expect(footOf(s)[1]).toBe('Bram Tolley is dead');
   });
 });

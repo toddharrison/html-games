@@ -65,3 +65,42 @@ Where each built thing lives, in the order built. Paths are relative to the game
 - Text: `src/content/text/party.ts` (`party.page.*`, `party.answer.*`, `party.foot.*`). Pictures: `scripts/shots.mjs` (`PARTY_SHOTS`; walks given again when an order stops them).
 - Tests: `tests/party-page.test.ts`.
 - FEATURES: [06-party.md](features/06-party.md) ("The party drawn", "The party on the page").
+
+## M0 items 10 and 11. The rules: taking from a flame, the one rule, wounds, endings (2026-12-17)
+- Taking from a flame: `src/sim/draw.ts` (`drawable`, `takeFrom`, `Took`); the shrink in the light and its coming back: `src/sim/light.ts` (`flameGives`' `shrunk`, `Flame.shrunk`), `src/sim/flames.ts` (`tickFlames`, `out` with `drawn` and `eaten`), `src/sim/body.ts` (`Item.shrunk`, `Item.taken`). Numbers: `src/content/draw.ts` (`REACH`, `DRAW`, `TAKES`).
+- The cast's record (types and empty stubs for the party's packet): `src/sim/cast.ts` (`Cast`, `Spell`, `newCast`, `castLights`, `CastEvent`).
+- Creatures as bodies (empty stubs for the creatures' packet): `src/sim/creatures.ts` (`Creature`, `addCreature`, `creatureOf`, `seenCreatures`, `placeCreatures`, `tickCreatures`, `creatureLights`, `CreatureEvent`); `src/content/creatures.ts` (`CreatureKind`, `CREATURES`); `CREATURE_PLACES` in `src/content/body.ts`.
+- The one rule and binding: `src/sim/fight.ts` (`strike`, `canStrike`, `Blow`, `Struck`, `stab`, `stabTarget`, `bind`, `bindTarget`, `finishBinding`). Numbers: `src/content/fight.ts` (`FIGHT`, `WEAPONS`, `ARMS`, `HIRELING_ARMS`, `AIMS`, `BIND`, `END`).
+- Wounds, down, coming round, death: `src/sim/body.ts` (`hurt` with `by`, `goDown`, `tickBody`, `Body.cold`, `boundAt`, `cameRound`, `tendedBy`, `foe`, `struckBy`, `death`, `Death`, `Wound.by`, `bleedsUnbound`, the `bind` task); `BODY.comesRound`, `BODY.near`, `FEAR.fall` in `src/content/body.ts`. No fear of the dark for a creature: `src/sim/flames.ts` (`tickLight`).
+- The endings: `src/sim/end.ts` (`Ending`, `EndingKind`, `Fate`, `leave`, `tickEnd`); `Member.up` in `src/sim/party.ts`.
+- Commands, state, the turn: `src/sim/commands.ts` (`stab`, `bind`, `crawl`, `leave`; `canStir`; `hirelingBusy` out cold), `src/sim/state.ts` (`Setup.creatures`, `creatures`, `cast`, `end`, the fight events, `OutCause`), `src/sim/step.ts` (the order; nothing once ended), `src/sim/newGame.ts`; `playBot`'s `opts` in `src/tools/bot.ts`.
+- Text: `src/content/text/fight.ts`, `creatures.ts` (the two names), `draw.ts` (the two spell words), `end.ts` (empty), `flames.ts` (drawn out, eaten), registered in `index.ts`.
+- Tests: `tests/take.test.ts`, `tests/fight.test.ts`.
+- FEATURES: [07-draw.md](features/07-draw.md), [08-fights.md](features/08-fights.md).
+
+## M0 item 11. The creatures, in the sim (2026-12-17)
+- Where they live, their turn, what is seen and heard: `src/sim/creatures.ts` (`placeCreatures`, `deadEnds`, `roosts`, `tickCreatures` with `tapperTurn`, `mothTurn`, `sightings`; `creatureLights`; `Creature`'s `home`, `seenBy`, `want`, `circle`, `full`, `light`, `back`, `shy`, `told`). Numbers: `src/content/creatures.ts` (`PLACING`, `TAPPER`, `MOTH`, `FIRST_SIGHT`, `CREATURES.*.flies`).
+- Walking with creatures: `src/sim/walk.ts` (`ground`, the terrain rule; `canStep` refusing a tapper's tile; `bodyAt` passing over a moth).
+- Text: `src/content/text/creatures.ts` (`creatures.sighted.*`, `creatures.tapping.*`, `creatures.feeding.*`, `creatures.fled`).
+- Tests: `tests/creatures.test.ts`; `{ creatures: false }` where creatures would get in the way of a test of something else: `tests/flames.test.ts`, `tests/hireling.test.ts`, `tests/party.test.ts`.
+- FEATURES: [08-fights.md](features/08-fights.md) ("The creatures in the sim").
+
+## M0 items 10 and 11. The spells and the party in a fight (2026-12-17)
+- Ivaine's spells, her draw, her call: `src/sim/cast.ts` (`wickTurn`, `finishCast`, `spillPower`, `palePower`, `spillHere`, `wayOf`, `castLights`; `Cast.drawing.at`/`power`, `ready`, `tried`). Numbers: `src/content/draw.ts` (`SPILL`, `PALE`, `CAST`, `SHY`). Her call: `src/sim/orders.ts` (`PartyOrder.call`, `openNear`, `mayCall`; only Light! in a fight).
+- The party in a fight, binding, the dead, turning home, going up: `src/sim/party.ts` (`danger`, `foesSeen`, `tickFight`, `fightTurn`, `closeIn`, `strikeNear`, `carePlan`, `tend`, `waitingForOwn`, `mourn`, `turnHome`, `goUp`, `outside`; `Party.fight`, `mourned`, `atMouth`). Numbers: `src/content/party.ts` (`FIGHTING`, `TOGETHER`, `HOME`).
+- Text: `src/content/text/party.ts` (`party.sight.*`, `.say.clear.*`, `.call.*`, `.cast.*`, `.say.nothing.*`, `.say.lost`, `.bind.*`, `.bindYou.*`, `.dead.*`, `.say.turnHome`, `.up.*`), `src/content/text/draw.ts` (`draw.drawing.*`, `draw.cast.*`, `draw.nothing`).
+- Tests: `tests/draw.test.ts`, `tests/party-fight.test.ts`.
+- FEATURES: [07-draw.md](features/07-draw.md) ("The spells and Ivaine's casting"), [06-party.md](features/06-party.md) ("The party in a fight").
+
+## M0 items 10 and 11. Fights and the draw, on the page (2026-12-17)
+- The creatures drawn, wounds, hanging arm and limp, the lunge's nudge, a flame shrunk and leaning, who is drawn (not one gone up): `src/render/bodies.ts` (`tapperLines`, `tapper`, `moth`, `woundAt`, `creatureWoundAt`, `creatureAt`, `staffHead`, `Nudge`, `shownBodies`, `drawBodies`, `flamesAt`); `src/render/glow.ts` (`FlameAt.shrunk`, `drawFlame`).
+- The thread, the streak, the ring, the ember, and the layer's lights from `castLights` and `creatureLights`: `src/render/cast.ts` (`castLayerLights`, `castMarks`, `drawRing`, `drawCastGlow`). The blows and the marks in the frame: `src/render/view.ts` (`told`, `nudgesAt`).
+- The log: `src/ui/messages.ts` (`toldOf`). The keys and the foot: `src/ui/hands.ts` (`FIGHT_KEYS`, `fightKeysNow`, `woundsOf`, `readout`, `showHands`), `src/ui/party.ts` (`nameOf`, `footOf`, `button`). The ending screen: `src/ui/ending.ts` (`endingOf`, `whereOf`, `waysOn`, `showEnding`). Bound in `src/platform/app.ts` (J, I, U, crawl, `.` while down, the end); `src/ui/page.css` (`.foot .wounds`, `.ending`).
+- Numbers: `src/content/light.ts` (`FIGHT_LOOK`, `CAST_LOOK`). Text: `src/content/text/hands.ts`, `src/content/text/end.ts`.
+- Tests: `tests/fight-page.test.ts`; `{ creatures: false }` in `tests/figures.test.ts`.
+- FEATURES: [07-draw.md](features/07-draw.md) ("The draw on the page"), [08-fights.md](features/08-fights.md) ("Fights on the page").
+
+## M0 items 10 and 11. The bot and the pictures (2026-12-17)
+- The scripted hireling played to the expedition's end, its leaving, the obliging one's binding, and the counts: `src/tools/bot.ts` (`choose`, `goingUp`, `tendWounds`, `tendFlame` taking up a dropped light, `playBot`, `BotRun`, `Whom`, `TEND`); the table: `scripts/bot.ts` (a row a measure, a column a policy). Tests: `tests/bot.test.ts`.
+- The pictures of fights and endings, played by the bot in the page: `scripts/shots.mjs` (`PLAY_SHOTS`, `PLAY_HELPERS`, `play`; the ran ending by hand; `GO` given again after a blow and with a light got again).
+- FEATURES: [08-fights.md](features/08-fights.md) ("Whole expeditions, measured"), [07-draw.md](features/07-draw.md) ("What it costs, in play"), [06-party.md](features/06-party.md) ("The scripted hireling"), [04-look.md](features/04-look.md) ("Pictures").

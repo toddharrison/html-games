@@ -23,6 +23,9 @@ uniform int uHasRelief;
 uniform sampler2D uAir;      // what the air scatters (premultiplied), and how thick
 uniform int uHasAir;
 uniform vec4 uPicture;       // the scene's corner (x, y) and size (z, w), in tiles
+uniform sampler2D uHigh;     // what hangs overhead, over the picture's area (premultiplied), and how solid
+uniform int uHasHigh;
+uniform float uHighZ;        // how high it hangs, in tiles
 
 vec2 worldAt(vec2 frag) {
   return uView.xy + vec2(frag.x, uCanvasH - frag.y) / uView.z;
@@ -157,7 +160,8 @@ float fallAt(float d, float radius) {
 /**
  * One light. Into the first target, the light on the ground: its fall, the rock's soft shadow, what stands on the
  * floor and the bodies shading it, and the ground's own slope. Into the second, what doesn't take the ground's
- * colour: shine, the flame mirrored in water, dust and cloud in its light, and the glow round the flame itself.
+ * colour: shine, the flame mirrored in water, dust and cloud in its light, and the glow round the flame itself. Into
+ * the third, the light on what hangs overhead.
  */
 export const LIGHT = `#version 300 es
 precision highp float;
@@ -175,7 +179,28 @@ uniform float uHalo;       // the glow round this flame
 uniform float uScale;     // 1 for a float target; less to fit an 8-bit one
 layout(location = 0) out vec4 outLit;
 layout(location = 1) out vec4 outOver;
+layout(location = 2) out vec4 outHigh;
 ${WORLD}
+/**
+ * The light on what hangs overhead at p, seen from above: from a flame below it only its lower edges catch the light,
+ * those that turn to the flame, so it shows as a dark shape rimmed with light; from a light above it, its top too.
+ */
+float highLight(vec2 p, vec2 v) {
+  vec2 uv = (p - uPicture.xy) / uPicture.zw;
+  if (texture(uHigh, uv).a < 0.004) return 0.0;
+  vec2 px = 1.0 / vec2(textureSize(uHigh, 0));
+  // Its shape is wherever it is there at all; how solid it is is the composite's.
+  float l = step(texture(uHigh, uv - vec2(px.x, 0.0)).a, 0.004);
+  float r = step(texture(uHigh, uv + vec2(px.x, 0.0)).a, 0.004);
+  float u = step(texture(uHigh, uv - vec2(0.0, px.y)).a, 0.004);
+  float d = step(texture(uHigh, uv + vec2(0.0, px.y)).a, 0.004);
+  vec2 away = vec2(r - l, d - u);
+  float rim = max(max(l, r), max(u, d));
+  // A lower edge faces out and down; a speck all by itself, straight down.
+  vec3 n = length(away) > 0.5 ? normalize(vec3(normalize(away) * 0.8, -0.6)) : vec3(0.0, 0.0, -1.0);
+  vec3 L = normalize(vec3(v, uLight.z - uHighZ));
+  return rim * max(dot(n, L), 0.0) + max(L.z, 0.0);
+}
 /** Motes: one to a cell, drifting, each catching the light by turns as it tumbles. */
 float motes(vec2 p) {
   float sum = 0.0;
@@ -301,6 +326,8 @@ void main() {
   // The glow the flame has round it, wider in thick air.
   over += color * edge * open * uHalo * (0.1 * exp(-dist * dist * 7.0) + (0.02 + 0.22 * air.a) * exp(-dist * 1.5)) * clearOfRock;
   outOver = vec4(over * uScale, 1.0);
+  // Overhead: none of the floor's shadows or the bodies' reach it, nor its own slope.
+  outHigh = vec4(uHasHigh == 1 ? color * fall * highLight(p, v) * uScale : vec3(0.0), 1.0);
 }`;
 
 /**
@@ -315,6 +342,7 @@ uniform vec3 uColor;  // the light that reaches it, times the crystal's own colo
 uniform float uScale;
 layout(location = 0) out vec4 outLit;
 layout(location = 1) out vec4 outOver;
+layout(location = 2) out vec4 outHigh;
 ${WORLD}
 float ray(float a, float turn) {
   float x = a * 5.2 + turn * 10.4;
@@ -340,6 +368,7 @@ void main() {
   vec3 lit = uColor * c * open * k * k * 0.75 / (0.5 + 0.45 * d) * smoothstep(0.1, 0.8, d) * exp(-f.z * 4.0);
   outLit = vec4(lit * uScale, 1.0);
   outOver = vec4(lit * (0.05 + airAt(p).rgb * 0.8) * uScale, 1.0);
+  outHigh = vec4(0.0, 0.0, 0.0, 1.0);
 }`;
 
 /** The glow round what glows of itself: the emissive picture, blurred wide and thin, one way at a time. */
@@ -362,13 +391,15 @@ void main() {
 /**
  * The composite: the scene times the light (the traced lights, and the tiles' own: bounce and soft glows), held to
  * the sim's lit and seen tiles (what it calls dark is black; what it calls lit has a least light), with water bent
- * and tinted by its depth, the air between, what glows of itself on top, and the turn to the screen's colour.
+ * and tinted by its depth, the air between, what glows of itself on top, what hangs overhead over all of it, and the
+ * turn to the screen's colour.
  */
 export const COMPOSITE = `#version 300 es
 precision highp float;
 uniform sampler2D uScene;
 uniform sampler2D uLit;
 uniform sampler2D uOver;
+uniform sampler2D uHighLit; // the traced lights on what hangs overhead
 uniform sampler2D uTileA;  // untraced light, lit
 uniform sampler2D uTileB;  // least light, in sight
 uniform sampler2D uWet;    // how near water a tile is
@@ -436,10 +467,12 @@ void main() {
   // Light off the water, playing on the rock and the floor by it.
   float wet = smoothTiles(uWet, p).r * (1.0 - water);
   if (wet > 0.01) traced *= 1.0 + wet * (2.4 * caustic(p * 0.8 + 40.0) - 0.35);
-  if (uEye.z > 0.5 && dot(traced + over, vec3(1.0)) > 0.001) {
+  vec3 high = uHasHigh == 1 ? texture(uHighLit, vUv).rgb * uUnscale : vec3(0.0);
+  if (uEye.z > 0.5 && dot(traced + over + high, vec3(1.0)) > 0.001) {
     float eye = past(onFace(p).xy, uEye.xy, 0.12);
     traced *= eye;
     over *= eye;
+    high *= eye;
   }
   vec3 L = max(traced + tile * nook, least * mix(0.4, 1.0, nook));
   vec4 air = airAt(p) * (s < 0.0 ? exp(s * 7.0) : 1.0);
@@ -453,6 +486,15 @@ void main() {
     vec3 glow = texture(uGlow, guv).rgb * mix(1.0, 0.75, water) + texture(uBloom, guv).rgb * uBloomK;
     glow *= seen * mix(0.5, 1.0, gone);
     col = 1.0 - (1.0 - col) * (1.0 - clamp(glow, 0.0, 1.0));
+  }
+  // What hangs overhead, over all of it, where the sim says lit: the traced light on it, half the light with no one
+  // direction, and never less than the least light of the tile.
+  if (uHasHigh == 1) {
+    vec4 hi = texture(uHigh, (p - uPicture.xy) / uPicture.zw);
+    if (hi.a > 0.004) {
+      vec3 c = pow(hi.rgb / hi.a, vec3(2.2)) * max(high + tile * 0.5, least);
+      col = mix(col, pow(filmic(c * 0.92), vec3(1.0 / 2.2)), hi.a * lit);
+    }
   }
   // A dither against banding, but never in the true dark.
   float bright = max(col.r, max(col.g, col.b));

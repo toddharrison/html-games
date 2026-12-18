@@ -16,13 +16,13 @@ import { walkable } from '../src/sim/deep/level.ts';
 import { lightGrid } from '../src/sim/deep/light.ts';
 import { applyCommand, type Command, refusal } from '../src/sim/commands.ts';
 import { hirelingBody } from '../src/sim/hireling.ts';
-import { fieldOf, seeing, seeingFrom, stretchOf } from '../src/sim/light.ts';
+import { fieldOf, seeing, seeingFrom } from '../src/sim/light.ts';
 import { newGame } from '../src/sim/newGame.ts';
-import { endHalt, giveOrder } from '../src/sim/orders.ts';
+import { endHalt, giveOrder, tickOrders } from '../src/sim/orders.ts';
 import { apart, leaderOf, partyNow, standingMembers } from '../src/sim/party.ts';
 import type { Event, GameState, Recorded } from '../src/sim/state.ts';
 import { hashState, replay, step } from '../src/sim/step.ts';
-import { bodyAt, step as walkStep, wayTo } from '../src/sim/walk.ts';
+import { step as walkStep, wayTo } from '../src/sim/walk.ts';
 import { choose, awayFrom, playBot, POLICIES } from '../src/tools/bot.ts';
 
 /** A game with an untrained hireling strong enough not to be slowed by the load. */
@@ -227,14 +227,14 @@ describe('walking by the light', () => {
   });
 });
 
-describe('orders: four ways each can go (SPEC 7.9)', () => {
+describe('orders: three ways each can go, by what the hireling does (SPEC 7.9)', () => {
   /** Set up an order of a kind, with the hireling placed so it isn't done yet; returns the speaker. */
   function setUp(kind: OrderKind): { s: GameState; h: Body; torch: Item; by: Body } {
     for (let n = 0; ; n++) {
       const g = game(`order-${kind}-${n}`);
       const { s, h, torch } = g;
       hold(s);
-      let by = g.a;
+      const by = g.a;
       if (kind === 'light') {
         // At the mouth, in the day: the torch is out.
         torch.lit = false;
@@ -243,27 +243,29 @@ describe('orders: four ways each can go (SPEC 7.9)', () => {
         if (laidInFile(s, 4) === null || seeing(s, fieldOf(s), g.a) !== 'poorly') continue;
       } else if (kind === 'follow') {
         if (laidInFile(s, 6) === null) continue;
-      } else {
-        by = g.v;
       }
       giveOrder(s, kind, by, 'party.stop.order');
       return { s, h, torch, by };
     }
   }
 
-  /** Do it by key, at once or after `late` turns. */
-  function doIt(s: GameState, late: number): void {
+  /** Act it out with the keys a player has, at once or after `late` turns: L for a light, walking at the speaker's side for Closer, F for Follow. */
+  function doIt(s: GameState, kind: OrderKind, by: Body, late: number): void {
     for (let i = 0; i < late; i++) step(s);
-    expect(applyCommand(s, { c: 'obey' }), String(refusal(s, { c: 'obey' }))).toBe(true);
+    const cmd: Command = kind === 'light' ? { c: 'light' } : kind === 'closer' ? { c: 'follow', body: by.id } : { c: 'followParty' };
+    expect(applyCommand(s, cmd), String(refusal(s, cmd))).toBe(true);
   }
 
-  /** Play until the order is settled; how it went, with what each of them thinks before and after. */
+  /**
+   * Play until the order is settled (it is quiet from then: a fresh game's never was); how it went, by the speaker's
+   * reply (done promptly gets none), with what each of them thinks before and after.
+   */
   function settled(s: GameState, kind: OrderKind, before: number[], max = 60): { outcome: Outcome; deltas: number[] } {
-    let outcome: Outcome | undefined;
+    const over = () => (s.party.quiet[kind].until > 0 ? (lines(s).find((e) => e.reply)?.reply ?? 'prompt') : undefined);
+    let outcome = over();
     for (let n = 0; n < max && !outcome; n++) {
-      if (kind === 'wait' && n === 12) endHalt(s);
-      else step(s);
-      outcome = lines(s).find((e) => e.reply)?.reply;
+      step(s);
+      outcome = over();
     }
     expect(outcome, 'settled').toBeDefined();
     return { outcome: outcome!, deltas: opinions(s).map((o, i) => o - before[i]!) };
@@ -275,59 +277,38 @@ describe('orders: four ways each can go (SPEC 7.9)', () => {
     expect(deltas).toEqual([1, 2, 3].map((id) => (id === by ? st : Math.trunc(st / 2))));
   }
 
-  for (const kind of ['light', 'closer', 'follow', 'wait'] as const) {
-    it(`${kind}: done promptly raises them, done slowly hardly, refused lowers, let pass lowers more`, { timeout: 10000 }, () => {
-      // Promptly, by key.
+  for (const kind of ['light', 'closer', 'follow'] as const) {
+    it(`${kind}: done promptly raises them, done slowly hardly, let pass (not done) lowers`, { timeout: 10000 }, () => {
+      // Promptly.
       let g = setUp(kind);
       let before = opinions(g.s);
-      doIt(g.s, 0);
+      doIt(g.s, kind, g.by, 0);
       let r = settled(g.s, kind, before);
       expect(r.outcome).toBe('prompt');
       moved(r.deltas, g.by.id, 'prompt');
-      // Slowly: the key pressed late.
+      // Nobody thanks the help: done promptly, nothing is said.
+      expect(lines(g.s).filter((e) => e.reply)).toEqual([]);
+      // Slowly: done late.
       g = setUp(kind);
       before = opinions(g.s);
-      if (kind === 'wait') {
-        // Walking about past the time to stand (back and forth, never through one of them), then standing.
-        const first = [1, -1].find((d) => refusal(g.s, { c: 'step', dx: d, dy: 0 }) === null && !bodyAt(g.s, g.h.x + d, g.h.y, g.h.id))!;
-        for (let i = 0; i <= ORDERS.prompt.wait; i++) {
-          const d = i % 2 === 0 ? first : -first;
-          expect(applyCommand(g.s, { c: 'step', dx: d, dy: 0 })).toBe(true);
-          step(g.s);
-        }
-        doIt(g.s, 0);
-      } else doIt(g.s, ORDERS.prompt[kind] + (kind === 'light' ? 1 : 2));
+      doIt(g.s, kind, g.by, ORDERS.prompt[kind] + (kind === 'light' ? 1 : 2));
       r = settled(g.s, kind, before);
       expect(r.outcome).toBe('slow');
       moved(r.deltas, g.by.id, 'slow');
-      // Refused.
+      // Let pass: nothing done.
       g = setUp(kind);
       before = opinions(g.s);
-      expect(applyCommand(g.s, { c: 'refuse' })).toBe(true);
-      expect(lines(g.s).at(-1)).toMatchObject({ body: g.by.id, reply: 'refused' });
-      expect(g.s.party.order).toBeNull();
-      moved(opinions(g.s).map((o, i) => o - before[i]!), g.by.id, 'refused');
-      // Let pass: nothing done (for a Wait, moving off once in place).
-      g = setUp(kind);
-      before = opinions(g.s);
-      if (kind === 'wait') {
-        step(g.s);
-        step(g.s);
-        expect(g.s.party.order?.ready).toBeGreaterThanOrEqual(0);
-        expect(applyCommand(g.s, { c: 'step', dx: 1, dy: 0 })).toBe(true);
-        step(g.s);
-        expect(applyCommand(g.s, { c: 'step', dx: 1, dy: 0 })).toBe(true);
-      }
       r = settled(g.s, kind, before, 80);
       expect(r.outcome).toBe('letPass');
       moved(r.deltas, g.by.id, 'letPass');
     });
   }
 
-  it('done by hand counts the same as the key: a flame struck for Light!, steps taken for Follow', { timeout: 10000 }, () => {
+  it('done any way counts: a flame struck by flint for Light!, steps taken one by one for Follow', { timeout: 10000 }, () => {
     let g = setUp('light');
     expect(applyCommand(g.s, { c: 'strike', item: g.torch.id })).toBe(true);
-    expect(until(g.s, () => lines(g.s).some((e) => e.reply === 'prompt'), 20)).toBeGreaterThan(0);
+    expect(until(g.s, () => g.s.party.order === null, 20)).toBeGreaterThan(0);
+    expect(g.s.party.quiet.light.until).toBeGreaterThan(g.s.turn);
     g = setUp('follow');
     const last = g.s.bodies[3]!;
     for (let n = 0; n < 4 && apart(g.h, last) > ORDERS.file; n++) {
@@ -339,26 +320,179 @@ describe('orders: four ways each can go (SPEC 7.9)', () => {
     expect(g.s.party.quiet.follow.until).toBeGreaterThan(g.s.turn);
   });
 
-  it('taking the light away during a Wait lets it down', () => {
-    const g = setUp('wait');
-    step(g.s);
-    step(g.s);
-    expect(applyCommand(g.s, { c: 'putOut', item: g.torch.id })).toBe(true);
-    step(g.s);
-    expect(lines(g.s)).toContainEqual(expect.objectContaining({ reply: 'letPass', body: g.by.id }));
+  describe('a Wait: kept by keeping the light with those who wait, not the feet still (SPEC 7.9)', () => {
+    /** Ivaine asks for a Wait, the file laid in, the hireling `back` steps behind her with the torch burning. */
+    function waitFor(seed: string, back = 1): ReturnType<typeof game> {
+      for (let n = 0; ; n++) {
+        const g = game(`${seed}-${n}`);
+        hold(g.s);
+        if (laidInFile(g.s, back) === null) continue;
+        giveOrder(g.s, 'wait', g.v, 'party.stop.halt');
+        return g;
+      }
+    }
+
+    /** Play `turns` turns of the halt (`each` before each: what the hireling does), then end it; how it went. */
+    function halt(g: ReturnType<typeof game>, turns: number, each?: (i: number) => void): { outcome: Outcome; deltas: number[] } {
+      const before = opinions(g.s);
+      for (let i = 0; i < turns; i++) {
+        each?.(i);
+        step(g.s);
+        expect(g.s.party.order?.kind, 'still waiting').toBe('wait');
+      }
+      endHalt(g.s);
+      expect(g.s.party.order).toBeNull();
+      return { outcome: lines(g.s).find((e) => e.reply)?.reply ?? 'prompt', deltas: opinions(g.s).map((o, i) => o - before[i]!) };
+    }
+
+    /** A step for the hireling along the way to (x, y). */
+    function stepTo(s: GameState, h: Body, x: number, y: number): void {
+      const next = wayTo(s, h.x, h.y, y * s.level.w + x)![0]!;
+      const cmd: Command = { c: 'step', dx: (next % s.level.w) - h.x, dy: Math.floor(next / s.level.w) - h.y };
+      expect(applyCommand(s, cmd), String(refusal(s, cmd))).toBe(true);
+    }
+
+    it('there with the light when she asked, doing nothing: kept from the start, done promptly, and nothing said', () => {
+      const g = waitFor('kept');
+      expect(seeing(g.s, fieldOf(g.s), g.v)).toBe('well');
+      const r = halt(g, 12);
+      expect(r.outcome).toBe('prompt');
+      moved(r.deltas, g.v.id, 'prompt');
+      expect(lines(g.s).filter((e) => e.reply)).toEqual([]);
+    });
+
+    it('she says what she needs: with the light by her, to hold it there; with it still behind, to bring it and hold it', () => {
+      expect(waitFor('says-hold').s.party.order!.line).toMatch(/^party\.wait\./);
+      const far = waitFor('says-bring', 6);
+      expect(far.s.party.order!.line).toMatch(/^party\.bring\.ivaine\./);
+      expect(lines(far.s).at(-1)).toEqual(expect.objectContaining({ body: far.v.id, order: 'wait', why: far.s.party.order!.line }));
+      // Aldith at the breakthrough, the same in her words: the light with the two she leaves standing.
+      for (const back of [1, 6]) {
+        const g = waitFor(`says-look-${back}`, back);
+        g.s.party.stage = 'look';
+        const ahead = blind(g.s);
+        moveTo(g.a, ahead.x, ahead.y);
+        giveOrder(g.s, 'wait', g.a, 'party.stop.halt');
+        expect(g.s.party.order!.line, String(back)).toMatch(back === 1 ? /^party\.wait\./ : /^party\.bring\.aldith\./);
+      }
+      // Each of them has a pair for each tone, and every one is in the text table.
+      for (const who of ['ivaine', 'aldith']) for (const tone of ['well', 'plain', 'sour']) expect(LINES[`bring.${who}.${tone}`]).toHaveLength(2);
+    });
+
+    it('the wait key pressed turn by turn is the same as letting the turns run', () => {
+      const g = waitFor('key');
+      expect(halt(g, 12, () => expect(applyCommand(g.s, { c: 'wait' })).toBe(true)).outcome).toBe('prompt');
+    });
+
+    it('a step nearer, squeezed past by her, a step back: the light stayed, so it is kept', () => {
+      const g = waitFor('shift', 2);
+      const r = halt(g, 12, (i) => {
+        if (i === 2) stepTo(g.s, g.h, g.v.x, g.v.y);
+        if (i === 5) {
+          // She squeezes past: the two change places.
+          const [x, y] = [g.h.x, g.h.y];
+          moveTo(g.h, g.v.x, g.v.y);
+          moveTo(g.v, x, y);
+        }
+        if (i === 8) stepTo(g.s, g.h, g.s.level.mouth.x, g.s.level.mouth.y);
+      });
+      expect(r.outcome).toBe('prompt');
+    });
+
+    it("the light lost for a few turns that weren't the hireling's doing (a moth at the flame) is no matter", () => {
+      const g = waitFor('moth');
+      const r = halt(g, 12, (i) => {
+        if (i === 4) g.torch.lit = false;
+        if (i === 4 + ORDERS.lapses) g.torch.lit = true;
+      });
+      expect(r.outcome).toBe('prompt');
+    });
+
+    it('coming up with the light from far back, by steps or by F: the turns walking up are no matter', () => {
+      for (const how of ['steps', 'F'] as const) {
+        const g = waitFor(`far-${how}`, 6);
+        expect(seeing(g.s, fieldOf(g.s), g.v), how).not.toBe('well');
+        if (how === 'F') expect(applyCommand(g.s, { c: 'followParty' })).toBe(true);
+        let stopped = false;
+        const r = halt(g, 20, () => {
+          if (how === 'steps' && apart(g.h, g.v) > 1 && g.h.rest === 0) stepTo(g.s, g.h, g.v.x, g.v.y);
+          stopped ||= g.s.events.some((e) => e.kind === 'stopped' && e.body === 0 && e.why === 'party.stop.halt');
+        });
+        expect(r.outcome, how).toBe('prompt');
+        // F brought the light up and stopped there, saying why.
+        if (how === 'F') expect(stopped && g.h.order === null).toBe(true);
+      }
+    });
+
+    it('standing far back with it, where she cannot see well by it, lets it pass', () => {
+      const g = waitFor('far-still', 6);
+      const r = halt(g, 12);
+      expect(r.outcome).toBe('letPass');
+      moved(r.deltas, g.v.id, 'letPass');
+    });
+
+    it('the light kept only late, or for part of the halt: done slowly, and said so', () => {
+      // Put out when she asked, struck again a few turns on.
+      let g = waitFor('late');
+      expect(applyCommand(g.s, { c: 'putOut', item: g.torch.id })).toBe(true);
+      let r = halt(g, 24, (i) => {
+        if (i === ORDERS.prompt.wait + 1) expect(applyCommand(g.s, { c: 'strike', item: g.torch.id })).toBe(true);
+      });
+      // (Opinions move by being left in the dark too, so it is told by her reply.)
+      expect(r.outcome).toBe('slow');
+      expect(lines(g.s)).toContainEqual(expect.objectContaining({ reply: 'slow', body: g.v.id }));
+      // Kept, then put out halfway through for a while, and struck again.
+      g = waitFor('part');
+      r = halt(g, 24, (i) => {
+        if (i === 6) expect(applyCommand(g.s, { c: 'putOut', item: g.torch.id })).toBe(true);
+        if (i === 7 + ORDERS.lapses) expect(applyCommand(g.s, { c: 'strike', item: g.torch.id })).toBe(true);
+      });
+      expect(r.outcome).toBe('slow');
+    });
+
+    it('going off with the light, or leaving her dark for most of the halt, lets it down, and she says so', () => {
+      let g = waitFor('dark');
+      let r = halt(g, 12, (i) => {
+        if (i === 2) expect(applyCommand(g.s, { c: 'putOut', item: g.torch.id })).toBe(true);
+      });
+      expect(r.outcome).toBe('letPass');
+      expect(lines(g.s)).toContainEqual(expect.objectContaining({ reply: 'letPass', body: g.v.id }));
+      g = waitFor('off');
+      const { mouth } = g.s.level;
+      r = halt(g, 24, () => {
+        if (g.h.rest === 0 && apart(g.h, mouth) > 0) stepTo(g.s, g.h, mouth.x, mouth.y);
+      });
+      expect(r.outcome).toBe('letPass');
+    });
+
+    it("Aldith's Wait at the breakthrough is kept by the light with those who stand while she looks on into the dark", () => {
+      for (const out of [false, true]) {
+        const g = waitFor(`look-${out}`);
+        g.s.party.stage = 'look';
+        const ahead = blind(g.s);
+        moveTo(g.a, ahead.x, ahead.y);
+        giveOrder(g.s, 'wait', g.a, 'party.stop.halt');
+        if (out) expect(applyCommand(g.s, { c: 'putOut', item: g.torch.id })).toBe(true);
+        const r = halt(g, 12);
+        expect(r.outcome, String(out)).toBe(out ? 'letPass' : 'prompt');
+        if (out) expect(lines(g.s)).toContainEqual(expect.objectContaining({ reply: 'letPass', body: g.a.id }));
+      }
+    });
   });
 
   it('a reply that would repeat takes the next of its lines', () => {
     const { s, a } = game('again');
     hold(s);
+    // A Closer done late (she sees well here, but only after its prompt turns), three times over.
     const got: string[] = [];
     for (let i = 0; i < 3; i++) {
       giveOrder(s, 'closer', a, 'party.stop.order');
-      applyCommand(s, { c: 'refuse' });
+      s.turn += ORDERS.prompt.closer + 1;
+      s.events = [];
+      tickOrders(s, fieldOf(s));
       got.push(lines(s).at(-1)!.why);
-      step(s);
     }
-    expect(got).toEqual([LINES['refused']![0], LINES['refused']![1], LINES['refused']![0]]);
+    expect(got).toEqual([LINES['slow']![0], LINES['slow']![1], LINES['slow']![0]]);
   });
 });
 
@@ -643,12 +777,13 @@ describe('following them (F), and standing for a Wait', () => {
     for (let i = 0; i < 5; i++) step(s);
     giveOrder(s, 'follow', a, 'party.stop.order');
     expect(h.order).toEqual({ o: 'keep' });
-    expect(lines(s).map((e) => e.reply ?? e.order)).toEqual(['follow', 'prompt']);
+    // Done at once, and promptly: nothing said but the order.
+    expect(lines(s).map((e) => e.reply ?? e.order)).toEqual(['follow']);
+    expect(s.party.order).toBeNull();
     giveOrder(s, 'closer', a, 'party.stop.order');
     expect(h.order).toBeNull();
     expect(s.events).toContainEqual({ kind: 'stopped', body: 0, why: 'party.stop.order' });
     // Lighting is under way when Light! is shouted: it goes on.
-    expect(applyCommand(s, { c: 'refuse' })).toBe(true);
     expect(applyCommand(s, { c: 'putOut', item: torch.id })).toBe(true);
     step(s);
     expect(applyCommand(s, { c: 'light' })).toBe(true);
@@ -656,20 +791,24 @@ describe('following them (F), and standing for a Wait', () => {
     expect(h.order).toEqual({ o: 'light' });
   });
 
-  it('Wait: one Enter stands until they are done', { timeout: 10000 }, () => {
+  it('Wait: staying put with the light, doing nothing, until they are done is done promptly', { timeout: 10000 }, () => {
     const { s, h } = game('stand');
     applyCommand(s, { c: 'followParty' });
     expect(until(s, () => s.party.order?.kind === 'wait', 200)).toBeGreaterThan(0);
-    expect(applyCommand(s, { c: 'obey' })).toBe(true);
+    // The Wait stopped the follow: nothing more is needed but the turns passing.
+    expect(h.order).toBeNull();
     const at = [h.x, h.y];
-    let done: Event | undefined;
-    for (let n = 0; n < 60 && !done; n++) {
+    const before = s.party.members.map((m) => m.opinion);
+    const by = s.party.order!.by;
+    for (let n = 0; n < 60 && s.party.order?.kind === 'wait'; n++) {
       step(s);
-      done = s.events.find((e) => e.kind === 'stopped');
-      if (!done) expect([h.x, h.y, h.order?.o]).toEqual([...at, 'stand']);
+      expect([h.x, h.y]).toEqual(at);
     }
-    expect(done).toEqual({ kind: 'stopped', body: 0, why: 'party.stop.done' });
-    expect(lines(s)).toContainEqual(expect.objectContaining({ reply: 'prompt' }));
+    // Settled promptly at the halt's end: the speaker thinks the better of them by the whole step, with no word said.
+    expect(s.party.order?.kind).not.toBe('wait');
+    expect(s.party.quiet.wait.until).toBeGreaterThan(0);
+    const speaker = s.party.members.findIndex((m) => m.body === by);
+    expect(s.party.members[speaker]!.opinion - before[speaker]!).toBe(OPINION.step.prompt);
   });
 
   it('at the crystal Ivaine says what she sees on arriving, then asks for the Wait, in the same turn', { timeout: 10000 }, () => {
@@ -688,32 +827,15 @@ describe('following them (F), and standing for a Wait', () => {
     expect(at).toBeGreaterThanOrEqual(0);
     expect(said[at + 1]).toEqual(expect.objectContaining({ body: s.party.members[2]!.body, order: 'wait' }));
   });
-
-  it('a Wait’s standing breaks on a new order, a wound, or a flame guttering', () => {
-    for (const breaks of ['order', 'wound', 'gutter'] as const) {
-      const { s, h, a, torch } = game(`break-${breaks}`);
-      hold(s);
-      giveOrder(s, 'wait', a, 'party.stop.halt');
-      expect(applyCommand(s, { c: 'obey' })).toBe(true);
-      step(s);
-      expect(h.order).toEqual({ o: 'stand' });
-      if (breaks === 'order') giveOrder(s, 'closer', a, 'party.stop.order');
-      if (breaks === 'wound') hurt(s, h, 'rightArm', GRADE.graze);
-      if (breaks === 'gutter') {
-        torch.life = stretchOf('torch') + 50;
-        step(s);
-      }
-      expect(h.order, breaks).toBeNull();
-    }
-  });
 });
 
 describe('replay and refusals', () => {
-  it('a run using the party commands replays to the same hash', { timeout: 20000 }, () => {
-    for (const policy of ['obliging', 'refuser'] as const) {
+  it('a run with the party, its orders acted out, replays to the same hash', { timeout: 20000 }, () => {
+    for (const policy of ['obliging', 'stubborn'] as const) {
       const s = newGame({ seed: 'replay', creatures: false });
       const away = awayFrom(s);
       const record: Recorded[] = [];
+      let orders = 0;
       for (let t = 0; t < 250; t++) {
         const cmd = choose(s, policy, away);
         if (cmd && refusal(s, cmd) === null) {
@@ -721,16 +843,17 @@ describe('replay and refusals', () => {
           record.push({ at: s.turn, cmd });
         }
         step(s);
+        orders += lines(s).filter((e) => e.order).length;
       }
       const used = new Set(record.map((r) => r.cmd.c));
       expect(used.has('followParty')).toBe(true);
-      expect(used.has(policy === 'obliging' ? 'obey' : 'refuse')).toBe(true);
+      expect(orders, policy).toBeGreaterThan(0);
       expect(hashState(replay({ seed: 'replay', creatures: false }, record, s.turn))).toBe(hashState(s));
     }
   });
 
-  it('every party command refused changes nothing and says why, with a line in the text table', () => {
-    const { s, h, a } = game('refuse');
+  it('F refused changes nothing and says why, with a line in the text table', () => {
+    const { s, h } = game('refuse');
     hold(s);
     const check = (cmd: Command, why: string) => {
       const before = hashState(s);
@@ -739,26 +862,15 @@ describe('replay and refusals', () => {
       expect(hashState(s)).toBe(before);
       expect(TEXT[why], why).toBeDefined();
     };
-    check({ c: 'obey' }, 'party.refuse.noOrder');
-    check({ c: 'refuse' }, 'party.refuse.noOrder');
     applyCommand(s, { c: 'followParty' });
     check({ c: 'followParty' }, 'party.refuse.already');
-    // Closer, beside the speaker already, the light carried: nothing closer to do.
-    moveTo(h, a.x, a.y + (walkable(s.level, (a.y + 1) * s.level.w + a.x) ? 1 : -1));
-    giveOrder(s, 'closer', a, 'party.stop.order');
-    check({ c: 'obey' }, 'party.refuse.closest');
-    applyCommand(s, { c: 'refuse' });
-    giveOrder(s, 'wait', a, 'party.stop.halt');
-    applyCommand(s, { c: 'obey' });
-    check({ c: 'obey' }, 'party.refuse.already');
     // Busy, and down.
     applyCommand(s, { c: 'stop' });
     applyCommand(s, { c: 'wait' });
-    check({ c: 'obey' }, 'flames.refuse.busy');
     check({ c: 'followParty' }, 'flames.refuse.busy');
     step(s);
     h.down = true;
-    check({ c: 'obey' }, 'flames.refuse.down');
+    check({ c: 'followParty' }, 'flames.refuse.down');
     h.down = false;
     // Out at the mouth: no party to follow.
     applyCommand(s, { c: 'stop' });
@@ -768,7 +880,7 @@ describe('replay and refusals', () => {
 
   it('every line they can say is in the text table, and none names the hireling', () => {
     for (const keys of Object.values(LINES)) for (const k of keys) expect(TEXT[k], k).toBeDefined();
-    for (const k of ['party.stop.order', 'party.stop.halt', 'party.stop.home', 'party.stop.gone', 'party.stop.done']) expect(TEXT[k], k).toBeDefined();
+    for (const k of ['party.stop.order', 'party.stop.halt', 'party.stop.home', 'party.stop.gone']) expect(TEXT[k], k).toBeDefined();
     for (const m of Object.values(MEMBERS)) expect(TEXT[m.name]).toBeDefined();
   });
 });

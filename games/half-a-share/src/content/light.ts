@@ -70,8 +70,19 @@ export const FLAME_LOOK = {
   hook: { z: 0.45, side: 0.3, back: 0.06 },
   /** The drawn flame's size by a lantern's wick. */
   wick: { down: 0.7, ordinary: 1, up: 1.3 },
-  /** Art pixels a flame's tip leans at the draught's strongest (in proportion below); set down, half. A lantern's glass keeps it upright. */
-  lean: { torch: 6, lantern: 0, candle: 3 },
+  /**
+   * Seen from above (SPEC 12.1): in still air a round flame, its radius in art pixels (a lantern shut to a slit shows
+   * less); in moving air it streams downwind, its tongue this many art pixels longer at the strongest (in proportion
+   * below). A lantern's glass keeps its flame round.
+   */
+  round: { torch: 2.4, lantern: 1.1, slit: 0.6, candle: 1.2 },
+  stream: { torch: 9, lantern: 0, candle: 4.5 },
+  /**
+   * Carried, a flame trails behind the step: the air it feels is the draught and the wind of its own carrying, this
+   * share of the strongest draught at a step a turn (0: no trailing; provisional). It eases to the new air over `ease` ms.
+   */
+  trail: 0.6,
+  ease: 180,
   /** Tiles a second the draught at its strongest carries a flame's smoke and sparks toward the way out. */
   carry: 0.9,
   /** Each flame's share of its drawn light when one body holds more than one, so two by the body don't burn it white. */
@@ -89,8 +100,10 @@ export const RINGS = { still: 1300 } as const;
  * A fight as it is drawn (SPEC 10.5's "seen and told"): the drawing's own numbers, never the sim's. A blow: how far
  * (tiles) the striker lunges toward its mark and the one it lands on flinches back, and how long it takes (ms). A
  * wound's mark and a binding's colour (screen). A hurt leg: the share of its swing it keeps, and how far (tiles) the
- * body dips toward it in the stride. Moths feeding on a flame: how far out from it (tiles) they are drawn, and the angle (radians) those round a held one are
- * fanned over, on its far side from its holder. All tuning.
+ * body dips toward it in the stride. Moths feeding on a flame: how far out from it (tiles) they are drawn; the angle
+ * (radians) those round a held one are fanned over, on its far side from its holder, and how wide the fan may grow
+ * (each side) when it must; how far (radians) they keep from the tongue the air draws the flame into, and from anyone
+ * else standing within `near` tiles of it. All tuning.
  */
 export const FIGHT_LOOK = {
   lunge: 0.24,
@@ -99,7 +112,7 @@ export const FIGHT_LOOK = {
   wound: [120, 16, 14],
   bound: [190, 178, 150],
   limp: { swing: 0.3, dip: 0.04 },
-  moth: { ring: 0.6, fan: 2.1 },
+  moth: { ring: 0.6, fan: 2.1, widest: 2, tongue: 1.2, near: 1.3, body: 0.5 },
 } as const;
 
 /**
@@ -116,4 +129,31 @@ export const CAST_LOOK = {
   spill: { color: [0.8, 0.9, 1], z: 0.8, streak: [236, 244, 255] },
   pale: { color: [0.72, 0.82, 0.9], z: 0.15, ring: [222, 234, 242], radius: 1.45 },
   ember: { color: [1, 0.42, 0.12], dot: [255, 150, 64] },
+} as const;
+
+/**
+ * What hangs from the roof (SPEC 12.1 "what is overhead is drawn overhead"): the caps of the timber sets and the soda
+ * straws, drawn over everyone beneath. How high it hangs over the floor (tiles: over a torch held high), and how
+ * solid it is where someone is beneath it, so nobody is quite hidden (1: solid; elsewhere it is always solid). The
+ * page's `?overhead=<0 to 100>` sets that last as a percent, remembered (render/overhead.ts `overheadSolid`). All tuning.
+ */
+export const OVERHEAD = { z: 2, solid: 0.85 } as const;
+
+/**
+ * Nobody stands stock still (SPEC 12.1): a body on its feet and not stepping breathes, and now and then shifts its
+ * weight, looks about, or does what it does by habit, each in its own time. Breath: once every `every` ms (each body
+ * a little off it, by `spread`), the coat and shoulders swelling `swell` (the figure's own tiles: about an art pixel);
+ * winded, `winded.pace` times as quick and `winded.deep` as deep; each step of fear shown (0–3) quicker by
+ * `fear.pace` and shallower by `fear.deep`; out cold, `cold` as deep. A shift: once in about `every` ms (each body
+ * off it by `spread`), lasting `lasts` ms, a sway of the body over its feet (`sway`, own tiles), a look about (`look`,
+ * radians the head turns), or a habit, by these shares. The habits, at their fullest: the hireling eases the pack
+ * (moved ahead and aside, own tiles); Aldith's left hand goes to her hilt (ahead and out); Bram settles his shield
+ * (back and out); Ivaine turns her staff about her hand (radians). The tapper's legs flex with its breath, drawn in
+ * this share of the way they are lying. All tuning; drawing only.
+ */
+export const IDLE = {
+  breath: { every: 3000, spread: 0.12, swell: 0.05, winded: { pace: 2, deep: 0.6 }, fear: { pace: 0.25, deep: 0.15 }, cold: 0.4 },
+  shift: { every: 7000, spread: 0.3, lasts: 1800, sway: 0.05, look: 0.6, shares: { sway: 0.4, look: 0.35, habit: 0.25 } },
+  habit: { pack: [0.05, 0.04], hilt: [0.1, 0.07], shield: [-0.04, -0.05], staff: 0.32 },
+  tapper: 0.12,
 } as const;

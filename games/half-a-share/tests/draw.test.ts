@@ -12,7 +12,6 @@ import { LINES, MEMBERS, OPINION, ORDERS } from '../src/content/party.ts';
 import { TEXT } from '../src/content/text/index.ts';
 import { addItem, type Body, type Item, tickBody } from '../src/sim/body.ts';
 import { castLights, finishCast, palePower, spillPower, wayOf, wickTurn } from '../src/sim/cast.ts';
-import { applyCommand } from '../src/sim/commands.ts';
 import { addCreature, creatureOf, seenCreatures } from '../src/sim/creatures.ts';
 import { drawable, takeFrom } from '../src/sim/draw.ts';
 import { finishBinding, strike } from '../src/sim/fight.ts';
@@ -397,13 +396,10 @@ describe('her call for the flame (the Closer order, in her words)', () => {
     expect(o).toEqual(expect.objectContaining({ kind: 'closer', by: IVAINE, call: true }));
     expect(o.line).toMatch(/^party\.call\.(well|plain|sour)\./);
     expect(said(s)).toEqual([expect.objectContaining({ body: IVAINE, order: 'closer', why: o.line })]);
-    // Enter: the hireling goes to her side.
-    expect(applyCommand(s, { c: 'obey' })).toBe(true);
-    expect(hirelingBody(s).order).toEqual({ o: 'follow', body: IVAINE });
   });
 
-  it('is done by an open flame burning within a step of her; its four outcomes move opinion as any order does', () => {
-    const outcomes = ['prompt', 'slow', 'refused', 'letPass'] as const;
+  it('is done by bringing an open flame within a step of her; its three outcomes move opinion as any order does', () => {
+    const outcomes = ['prompt', 'slow', 'letPass'] as const;
     for (const outcome of outcomes) {
       const { s, h, v } = called();
       const before = s.party.members.map((m) => m.opinion);
@@ -416,31 +412,69 @@ describe('her call for the flame (the Closer order, in her words)', () => {
         s.turn += ORDERS.prompt.closer + 1;
         bring();
       }
-      if (outcome === 'refused') applyCommand(s, { c: 'refuse' });
       if (outcome === 'letPass') {
         s.turn += ORDERS.lapse.closer + 1;
         tickOrders(s, fieldOf(s));
       }
       expect(s.party.order, outcome).toBeNull();
-      expect(said(s).at(-1)).toEqual(expect.objectContaining({ body: IVAINE, reply: outcome }));
+      // Done promptly gets no word; slowly, or let pass, she says so.
+      if (outcome === 'prompt') expect(said(s).filter((e) => e.reply)).toEqual([]);
+      else expect(said(s).at(-1)).toEqual(expect.objectContaining({ body: IVAINE, reply: outcome }));
       const step = OPINION.step[outcome];
       expect(s.party.members.map((m, i) => m.opinion - before[i]!), outcome).toEqual([Math.trunc(step / 2), Math.trunc(step / 2), step]);
       expect(v.id).toBe(IVAINE);
     }
   });
 
-  it('is not given when the flame is beside her already (shrunk by her own draw, it must come back)', () => {
+  it('is not given when the flame is beside her already (shrunk by her own draw, it must come back, and she says nothing of it)', () => {
     const { s, v } = gallery(1);
     const t = tapper(s, 18, 22);
     s.items[0]!.shrunk = 70;
     expect(wickTurn(s, fieldOf(s), v, [t])).toBe(false);
     expect(s.party.order).toBeNull();
+    expect(said(s)).toEqual([]);
   });
+});
+
+describe('only a spark beside her', () => {
+  const sparks: [string, (s: GameState, torch: Item) => void][] = [
+    ['a torch held low', (_s, t) => (t.trim!.height = 'low')],
+    ['a candle', (s) => swapFor(s, 'candle')],
+    ['an open lantern', (s) => swapFor(s, 'lantern')],
+  ];
+  for (const [name, how] of sparks) {
+    it(`${name}: with a creature in sight she says the flame gives her too little and what would serve, now and then; nothing to answer, no opinion moved`, () => {
+      const { s, torch, v } = gallery(1);
+      how(s, torch);
+      const t = tapper(s, 16, 23);
+      expect(seenCreatures(s, fieldOf(s), v.id)).toContain(t);
+      expect(spillPower(Math.floor((drawable(s, v.x, v.y) * TAKES.hard) / 100))).toBeLessThan(SPILL.worth);
+      const before = s.party.members.map((m) => m.opinion);
+      expect(wickTurn(s, fieldOf(s), v, [t])).toBe(false);
+      expect(s.cast.drawing).toBeNull();
+      expect(s.party.order).toBeNull();
+      expect(said(s)).toEqual([expect.objectContaining({ body: IVAINE, why: expect.stringMatching(/^party\.say\.spark\./) })]);
+      expect(said(s)[0]!.order).toBeUndefined();
+      // Not every turn: not again until an order would be given again.
+      const lines = () => said(s).filter((e) => e.why.startsWith('party.say.spark.')).length;
+      for (let n = 1; n < ORDERS.quiet; n++) {
+        s.turn++;
+        s.events = [];
+        wickTurn(s, fieldOf(s), v, [t]);
+        expect(lines(), `turn ${n}`).toBe(0);
+      }
+      s.turn++;
+      wickTurn(s, fieldOf(s), v, [t]);
+      expect(lines()).toBe(1);
+      expect(s.party.members.map((m) => m.opinion)).toEqual(before);
+      expect(s.party.order).toBeNull();
+    });
+  }
 });
 
 describe('the words', () => {
   it('every line of the draw and of her casting is in the text table', () => {
     for (const k of ['draw.spell.spill', 'draw.spell.pale', 'draw.drawing.yours', 'draw.drawing.set', 'draw.cast.spill', 'draw.cast.pale', 'draw.nothing']) expect(TEXT[k], k).toBeDefined();
-    for (const g of ['call.well', 'call.plain', 'call.sour', 'spill', 'pale', 'nothing', 'lost']) for (const k of LINES[g]!) expect(TEXT[k], k).toBeDefined();
+    for (const g of ['call.well', 'call.plain', 'call.sour', 'spill', 'pale', 'nothing', 'lost', 'spark']) for (const k of LINES[g]!) expect(TEXT[k], k).toBeDefined();
   });
 });

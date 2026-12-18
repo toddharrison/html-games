@@ -10,7 +10,7 @@ import { finishBinding } from './fight.ts';
 import { finishTask, tickFlames, tickLight } from './flames.ts';
 import { skillOf } from './hireling.ts';
 import { newGame } from './newGame.ts';
-import { playKeep, playStand, tickParty } from './party.ts';
+import { playKeep, tickParty } from './party.ts';
 import type { GameState, Recorded, Setup } from './state.ts';
 import { playOrder } from './walk.ts';
 
@@ -28,7 +28,6 @@ export function step(s: GameState): void {
   for (const b of s.bodies) {
     if (b.order?.o === 'light') playLight(s, b);
     else if (b.order?.o === 'keep') playKeep(s, b);
-    else if (b.order?.o === 'stand') playStand(s, b);
     else playOrder(s, b, skillOf(s, b.id, 'packing'));
   }
   tickFlames(s);

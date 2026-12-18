@@ -22,7 +22,7 @@ Each has a temper on a few axes (brave–careful, greedy–fair, cruel–kind, p
 - **Leaving people:** a downed member may be carried, left, or finished, by temper and opinion. So may you.
 
 ## 7.4 Orders
-Adventurers give orders out loud: *Light! Rope here. Carry this. Go and look. Hold the door. Watch behind. Closer with that light! Bind him.* An order shows over the speaker with the key to obey. Obeying, obeying slowly, and refusing each move opinion; refusing at the wrong moment can mean a blow, docked pay, or being left. Being sent ahead to test the floor is an order too, and it can be refused.
+Adventurers give orders out loud: *Light! Rope here. Carry this. Go and look. Hold the door. Watch behind. Closer with that light! Bind him.* An order shows over the speaker. **There is no key to obey or to refuse** (the user's call, 2026-12-17): the player acts it out, and the order is judged by what the hireling does. Doing it, doing it slowly, and not doing it each move opinion; not doing it at the wrong moment can mean a blow, docked pay, or being left. Being sent ahead to test the floor is an order too, and a hireling can simply not go.
 
 ## 7.5 Goals
 What the slip says the party is after, from the world's state: a thing in the Deep (a named relic, a dead adventurer's sword for their kin), a creature to kill, a level to map, a missing party to find, plain loot. A goal says roughly how deep; the board shows how far each slip wants to go.

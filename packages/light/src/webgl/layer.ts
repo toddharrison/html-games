@@ -41,6 +41,22 @@ export interface Wake {
   since: number;
 }
 
+/**
+ * What hangs over everything on the floor, from a roof: a mine's timbers, straws of stone. It is drawn over the
+ * scene, its air, and what glows, only where the sim says lit (as the scene is), and lit from below by the same
+ * lights: a flame under it lights only its lower edges, those turned to the flame, so it shows as a dark shape rimmed
+ * with light; it throws no shadow, and the bodies' shading and what stands on the floor don't reach it.
+ */
+export interface Overhead {
+  /**
+   * Drawn by the game over the picture's area on nothing: its colour, and in alpha how solid it is (the game may make
+   * it less so, say over someone beneath it). Its shape, for the light on its edges, is wherever alpha is above zero.
+   */
+  picture: HTMLCanvasElement | OffscreenCanvas | ImageBitmap;
+  /** How high it hangs over the floor, in tiles (as a light's `z`). */
+  z: number;
+}
+
 /** A rectangle of the world, in tiles. */
 export interface Area {
   x: number;
@@ -82,6 +98,8 @@ export interface LayerFrame {
    * shadows, dims what is behind it, and is torn into wisps that drift.
    */
   air?: TexImageSource | null;
+  /** What hangs overhead, drawn over all the rest. */
+  overhead?: Overhead | null;
   /** Motes of dust in the light: 0 none, 1 thick with them. */
   dust?: number;
   prisms?: readonly Prism[];
@@ -168,6 +186,7 @@ function clearWay(r: RockField, ax: number, ay: number, bx: number, by: number):
 const ROCK = 0;
 const RELIEF = 1;
 const AIR = 2;
+const HIGH = 3;
 
 /** A light layer on `canvas`, or null where WebGL2 isn't to be had (the game says so; there is no fallback). */
 export function createLightLayer(canvas: HTMLCanvasElement): LightLayer | null {
@@ -210,6 +229,8 @@ export function createLightLayer(canvas: HTMLCanvasElement): LightLayer | null {
   const wetTex = texture(true);
   const litTex = texture(false);
   const overTex = texture(false);
+  const highTex = texture(false);
+  const highLitTex = texture(false);
   const bloomTex = [texture(true), texture(true)] as const;
   const lightFbo = gl.createFramebuffer()!;
   const bloomFbo = [gl.createFramebuffer()!, gl.createFramebuffer()!] as const;
@@ -263,10 +284,11 @@ export function createLightLayer(canvas: HTMLCanvasElement): LightLayer | null {
       if (targetW !== W || targetH !== H) {
         sized(litTex, W, H, float);
         sized(overTex, W, H, float);
+        sized(highLitTex, W, H, float);
         gl.bindFramebuffer(gl.FRAMEBUFFER, lightFbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, litTex, 0);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, overTex, 0);
-        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, highLitTex, 0);
         targetW = W;
         targetH = H;
       }
@@ -312,6 +334,7 @@ export function createLightLayer(canvas: HTMLCanvasElement): LightLayer | null {
       uploadPicture(sceneTex, scene);
       uploadPicture(glowTex, f.emissive);
       uploadPicture(airTex, f.air);
+      uploadPicture(highTex, f.overhead?.picture);
 
       const wakes = (f.wakes ?? []).slice(0, 8);
       const wakeData = new Float32Array(24);
@@ -329,11 +352,15 @@ export function createLightLayer(canvas: HTMLCanvasElement): LightLayer | null {
         gl.uniform1i(q.u('uRock'), ROCK);
         gl.uniform1i(q.u('uRelief'), RELIEF);
         gl.uniform1i(q.u('uAir'), AIR);
+        gl.uniform1i(q.u('uHigh'), HIGH);
+        gl.uniform1i(q.u('uHasHigh'), f.overhead ? 1 : 0);
+        gl.uniform1f(q.u('uHighZ'), f.overhead?.z ?? 0);
         gl.uniform3fv(q.u('uWakes[0]'), wakeData);
         gl.uniform1i(q.u('uWakeCount'), wakes.length);
         bindAt(ROCK, rockTex);
         bindAt(RELIEF, reliefTex);
         bindAt(AIR, airTex);
+        bindAt(HIGH, highTex);
       };
       /** Draw only where a circle in the world can reach; false if that is off the canvas. */
       const within = (x: number, y: number, r: number): boolean => {
@@ -349,6 +376,8 @@ export function createLightLayer(canvas: HTMLCanvasElement): LightLayer | null {
       // The lights, added up.
       gl.bindVertexArray(vao);
       gl.bindFramebuffer(gl.FRAMEBUFFER, lightFbo);
+      // The light on what hangs overhead only when there is something there.
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, f.overhead ? gl.COLOR_ATTACHMENT2 : gl.NONE]);
       gl.viewport(0, 0, W, H);
       gl.clearColor(0, 0, 0, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -444,11 +473,11 @@ export function createLightLayer(canvas: HTMLCanvasElement): LightLayer | null {
         gl.uniform3f(compProg.u('uEye'), ex, ey, 1);
       } else gl.uniform3f(compProg.u('uEye'), 0, 0, 0);
       const reads: [string, WebGLTexture][] = [
-        ['uScene', sceneTex], ['uLit', litTex], ['uOver', overTex], ['uTileA', tileATex], ['uTileB', tileBTex], ['uWet', wetTex], ['uGlow', glowTex], ['uBloom', bloomTex[1]],
+        ['uScene', sceneTex], ['uLit', litTex], ['uOver', overTex], ['uHighLit', highLitTex], ['uTileA', tileATex], ['uTileB', tileBTex], ['uWet', wetTex], ['uGlow', glowTex], ['uBloom', bloomTex[1]],
       ];
       reads.forEach(([name, t], i) => {
-        bindAt(3 + i, t);
-        gl.uniform1i(compProg.u(name), 3 + i);
+        bindAt(HIGH + 1 + i, t);
+        gl.uniform1i(compProg.u(name), HIGH + 1 + i);
       });
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },
@@ -480,9 +509,9 @@ export interface Agreement {
 }
 
 /**
- * Does the drawing agree with the sim? Draws `frame` over a white scene, with nothing that glows of itself, and looks
- * at the centre of every whole tile on the canvas: it must show light exactly where the field is at least `see` and
- * the tile is in sight. The next render puts the real picture back.
+ * Does the drawing agree with the sim? Draws `frame` over a white scene, with nothing that glows of itself and what
+ * hangs overhead white too, and looks at the centre of every whole tile on the canvas: it must show light exactly
+ * where the field is at least `see` and the tile is in sight. The next render puts the real picture back.
  */
 export function checkAgreement(layer: LightLayer, canvas: HTMLCanvasElement, frame: LayerFrame): Agreement {
   const white = document.createElement('canvas');
@@ -490,7 +519,19 @@ export function checkAgreement(layer: LightLayer, canvas: HTMLCanvasElement, fra
   const c = white.getContext('2d')!;
   c.fillStyle = '#fff';
   c.fillRect(0, 0, 1, 1);
-  layer.render(white, { ...frame, emissive: null, ease: 0 });
+  let overhead = frame.overhead ?? null;
+  if (overhead) {
+    const high = document.createElement('canvas');
+    high.width = overhead.picture.width;
+    high.height = overhead.picture.height;
+    const h = high.getContext('2d')!;
+    h.drawImage(overhead.picture, 0, 0);
+    h.globalCompositeOperation = 'source-in';
+    h.fillStyle = '#fff';
+    h.fillRect(0, 0, high.width, high.height);
+    overhead = { ...overhead, picture: high };
+  }
+  layer.render(white, { ...frame, emissive: null, overhead, ease: 0 });
   const { x: vx, y: vy, ppt } = frame.view;
   const points: [number, number][] = [];
   const tiles: [number, number][] = [];

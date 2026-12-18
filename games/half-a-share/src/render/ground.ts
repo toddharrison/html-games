@@ -369,19 +369,10 @@ export function bakeGround(l: Level): Ground {
         }
       }
       if (d & DETAIL.timber && (ty === 0 || !(l.detail[t - w]! & DETAIL.timber))) {
-        // A set: a post at each wall, and the cap across between them.
+        // A set: a post at each wall's foot. The cap across between them is overhead (render/overhead.ts).
         let last = ty;
         while (last + 1 < h && l.detail[(last + 1) * w + tx]! & DETAIL.timber) last++;
         const cx = tx + 0.5;
-        const lean = 0.16 * (rollAt(tx, ty, 18) - 0.5);
-        over(tx, ty - 0.2, tx + 1, last + 1.2, (x, y, i) => {
-          const e = (x - cx - lean * (y - ty - 1)) / 0.11;
-          if (Math.abs(e) >= 1) return;
-          set(i, WOOD, (0.6 + 0.4 * Math.sqrt(1 - e * e)) * (0.72 + 0.5 * noise(x * 26, y * 1.6 + tx)));
-          shape[i] = 0.5 + 0.12 * Math.sqrt(1 - e * e);
-          stand[i] = 0;
-          gloss[i] = 0.1;
-        });
         for (const cy of [ty + 0.06, last + 0.94]) {
           over(cx - 0.17, cy - 0.17, cx + 0.17, cy + 0.17, (x, y, i) => {
             const e = Math.hypot(x - cx, y - cy) / 0.17;

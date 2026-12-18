@@ -111,7 +111,7 @@ body {
   margin-top: 3px;
 }
 
-/* A party key's button: the readout's quiet words in a thin frame, the only things in the foot that take a click. */
+/* A key's button (F, the fight's keys, the ending's ways on): the readout's quiet words in a thin frame, the only things on the page that take a click. */
 #app button.answer {
   font: inherit;
   font-size: 12px;
@@ -130,11 +130,7 @@ body {
   color: #d8ccb2;
 }
 
-#app button.answer.dim {
-  color: #615a4c;
-}
-
-/* What one of them says, over their head: short lines, the newest last, an order's answers under it. */
+/* What one of them says, over their head: short lines, the newest last, an order standing brightest and with nothing under it to press. */
 #app > .said {
   position: absolute;
   transform: translate(-50%, -100%);
@@ -159,14 +155,6 @@ body {
 /* The order standing: the brightest line on the page, brighter than any reply or passing remark. */
 .said .line.order {
   color: #f6eedc;
-}
-
-.said .answers {
-  margin-top: 3px;
-}
-
-.said .answers .answer:last-child {
-  margin-right: 0;
 }
 
 /* A voice from the dark: at the top of the view, with nothing of where it came from. */

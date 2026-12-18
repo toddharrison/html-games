@@ -10,6 +10,7 @@ import { KIND } from '../content/deep.ts';
 import { hirelingBody } from '../sim/hireling.ts';
 import { apart } from '../sim/party.ts';
 import type { GameState } from '../sim/state.ts';
+import { woundList } from './hands.ts';
 import { nameOf } from './party.ts';
 
 /** A turn is about two seconds of the world's time (SPEC 5.1). */
@@ -55,8 +56,9 @@ export function endingOf(s: GameState): { title: string; line: string; lines: st
     const near = d.near.map((b) => nameOf(s, b)).filter((n) => n !== '');
     lines.push(near.length ? say('end.near', { list: listOf(near) }) : say('end.near.none'));
   } else {
-    const hurt = me.wounds.map((w) => woundWords(s, w));
-    lines.push(hurt.length ? say('end.hurt', { list: listOf(hurt) }) : say('end.unhurt'));
+    // As the foot says them: like with like, counted in words.
+    const hurt = woundList(me.wounds);
+    lines.push(hurt ? say('end.hurt', { list: hurt }) : say('end.unhurt'));
   }
   // Whether anyone came back: asked only of a hireling who was down at some point.
   if (d || me.down || me.cameRound || end.cameBack.length) {

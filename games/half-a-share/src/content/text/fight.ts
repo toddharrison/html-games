@@ -1,6 +1,6 @@
 // The fight's lines (SPEC 10.2, 10.5, 4.3): a blow landed or missed, a thing dropped, down, binding and bound, coming
-// round, death, the expedition's end, the words for a wound's place, and why a strike, a binding, a crawl, or leaving
-// was refused. Keys start `fight.`. An event's `why` is its line's key. A line about the hireling is a key of its own,
+// round, death, the expedition's end and what the step out of the mouth would be, the words for a wound's place, and
+// why a strike, a binding, a crawl, or leaving was refused. Keys start `fight.`. An event's `why` is its line's key. A line about the hireling is a key of its own,
 // in the second person (`.you`: it happens to them; `.yours`: they do it), and takes no slot for them. {name} is the
 // event's `body` and {target} its `target`, named as the log names a body (one of the party by name, a creature by
 // its `creatures.name.*` line); no line begins with a slot a creature's name could fill, except {name} where only a
@@ -67,6 +67,13 @@ export const FIGHT_TEXT: Record<string, string> = {
   'fight.end.alone': 'Daylight, and nobody with you.',
   'fight.end.ran': 'Daylight. They are still down there.',
   'fight.end.dead': 'The Deep keeps you.',
+
+  // The first push out at the mouth (the page's, ui/hands.ts `outLine`): this is the way out, one more step goes up,
+  // and, if it would be running, who of the party it leaves (names as the log gives them, listed).
+  'fight.out.withParty': 'The mouth, and the party with you. One more step out and you are all up in the daylight.',
+  'fight.out.alone': 'The mouth. One more step out and you are up in the daylight.',
+  'fight.out.ran.one': 'The mouth. One more step out and you are up in the daylight, and {names} is left below.',
+  'fight.out.ran.many': 'The mouth. One more step out and you are up in the daylight, and {names} are left below.',
 
   'fight.refuse.ended': 'That expedition is over.',
   'fight.refuse.cold': 'Out cold.',

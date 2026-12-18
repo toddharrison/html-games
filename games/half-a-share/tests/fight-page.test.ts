@@ -8,21 +8,22 @@
 import { describe, expect, it } from 'vitest';
 import { KINDS } from '../src/content/deep.ts';
 import { CAST_LOOK, SEE } from '../src/content/light.ts';
-import { say } from '../src/content/text/index.ts';
-import { flamesAt, shownBodies } from '../src/render/bodies.ts';
+import { say, TEXT } from '../src/content/text/index.ts';
+import { flamesAt, inDrawOrder, shownBodies } from '../src/render/bodies.ts';
 import { castLayerLights, castMarks } from '../src/render/cast.ts';
 import { addItem, type Body, hurt, inHand } from '../src/sim/body.ts';
 import { castLights } from '../src/sim/cast.ts';
-import { applyCommand, hirelingBusy, refusal } from '../src/sim/commands.ts';
+import { applyCommand, canStir, type Command, hirelingBusy, refusal } from '../src/sim/commands.ts';
 import { addCreature, creatureLights, creatureOf } from '../src/sim/creatures.ts';
+import { walkable } from '../src/sim/deep/level.ts';
 import { fieldOf, seen, sightOf } from '../src/sim/light.ts';
 import { newGame } from '../src/sim/newGame.ts';
-import type { Event, GameState } from '../src/sim/state.ts';
-import { step } from '../src/sim/step.ts';
+import type { Event, GameState, Recorded } from '../src/sim/state.ts';
+import { hashState, run, step } from '../src/sim/step.ts';
 import { endingOf, waysOn } from '../src/ui/ending.ts';
-import { FIGHT_KEYS, fightKeysNow, keysNow, woundsOf } from '../src/ui/hands.ts';
-import { type Told, toldOf } from '../src/ui/messages.ts';
-import { footOf } from '../src/ui/party.ts';
+import { createWayUp, FIGHT_KEYS, fightKeysNow, keysNow, outLine, waitKeysNow, wayOut, woundsOf } from '../src/ui/hands.ts';
+import { endsAWait, type Told, toldOf } from '../src/ui/messages.ts';
+import { bubblesOf, footOf } from '../src/ui/party.ts';
 
 const all = () => true;
 const none = () => false;
@@ -88,6 +89,20 @@ describe('which creatures are drawn', () => {
     expect(ids(s)).toContain(1);
     s.party.members[0]!.up = true;
     expect(ids(s)).not.toContain(1);
+  });
+
+  it('whatever lies on the floor is drawn under everyone on their feet and every moth on the wing, whatever the ids', () => {
+    const s = start();
+    const near = beside(s);
+    const tap = addCreature(s, 'tapper', near.x, near.y);
+    const moth = addCreature(s, 'moth', near.x, near.y);
+    const fallen = addCreature(s, 'moth', near.x, near.y);
+    Object.assign(tap, { dead: true, down: true });
+    fallen.down = true;
+    s.bodies[2]!.down = true;
+    const order = inDrawOrder([s.bodies[0]!, s.bodies[1]!, s.bodies[2]!, tap, moth, fallen]).map((b) => b.id);
+    // The fallen first, in the order given (Bram, the tapper, the moth down); then the standing, in theirs.
+    expect(order).toEqual([2, tap.id, fallen.id, 0, 1, moth.id]);
   });
 
   it("a fed moth's ember is drawn only where the field has its light: in the dark, its own light shows it", () => {
@@ -280,9 +295,11 @@ describe('the fight keys', () => {
     for (let n = 0; n < 20 && hirelingBusy(s); n++) step(s);
   }
 
-  it('J strikes, I binds, U goes up; each label starts with its key', () => {
-    expect(FIGHT_KEYS).toEqual({ KeyJ: { c: 'stab' }, KeyI: { c: 'bind' }, KeyU: { c: 'leave' } });
-    expect(['hands.do.stab', 'hands.do.bind', 'hands.do.leave'].map((k) => say(k))).toEqual(['J strike', 'I bind', 'U go up']);
+  it('J strikes, I binds, and no key goes up; each label starts with its key', () => {
+    expect(FIGHT_KEYS).toEqual({ KeyJ: { c: 'stab' }, KeyI: { c: 'bind' } });
+    expect(['hands.do.stab', 'hands.do.bind'].map((k) => say(k))).toEqual(['J strike', 'I bind']);
+    // Nothing on the page names a U key or offers one: no line of the text says it.
+    for (const [key, line] of Object.entries(TEXT)) expect(/(^|[^\p{L}])U\b/u.test(line), key).toBe(false);
   });
 
   it('at the start none is listed, and each is refused with the sim\'s reason', () => {
@@ -290,7 +307,7 @@ describe('the fight keys', () => {
     expect(fightKeysNow(s)).toEqual([]);
     expect(refusal(s, FIGHT_KEYS.KeyJ)).toBe('fight.refuse.noKnife');
     expect(refusal(s, FIGHT_KEYS.KeyI)).toBe('fight.refuse.noWound');
-    expect(refusal(s, FIGHT_KEYS.KeyU)).toBe('fight.refuse.notMouth');
+    expect(refusal(s, { c: 'leave' })).toBe('fight.refuse.notMouth');
     for (const k of ['fight.refuse.noKnife', 'fight.refuse.noWound', 'fight.refuse.notMouth']) expect(say(k)).toBeTruthy();
   });
 
@@ -308,16 +325,16 @@ describe('the fight keys', () => {
     expect(s.events.find((e) => e.kind === 'struck' || e.kind === 'missed')).toMatchObject({ body: 0, target: tap.id });
   });
 
-  it('a wound to bind: I is listed and binds; on the mouth, U is listed and ends it', () => {
+  it('a wound to bind: I is listed and binds; on the mouth, the way up is said after it, and gone once ended', () => {
     const s = start();
     hurt(s, s.bodies[0]!, 'leftLeg', 2);
     expect(labels(s)).toEqual(['I bind']);
     listedAreTaken(s);
     const me = s.bodies[0]!;
     put(me, s.level.mouth.x, s.level.mouth.y);
-    expect(labels(s)).toEqual(['I bind', 'U go up']);
+    expect(labels(s)).toEqual(['I bind', '← or A go up']);
     listedAreTaken(s);
-    expect(applyCommand(s, FIGHT_KEYS.KeyU)).toBe(true);
+    expect(applyCommand(s, { c: 'leave' })).toBe(true);
     expect(s.end).not.toBeNull();
     expect(fightKeysNow(s)).toEqual([]);
   });
@@ -345,11 +362,11 @@ describe('the foot', () => {
     hurt(s, me, 'leftArm', 1);
     expect(woundsOf(s)).toBe('Hurt: a graze to the left arm.');
     hurt(s, me, 'rightLeg', 2);
-    expect(woundsOf(s)).toBe('Hurt: a graze to the left arm; a wound to the right leg, bleeding.');
+    expect(woundsOf(s)).toBe('Hurt: a wound to the right leg, bleeding; a graze to the left arm.');
     me.wounds[1]!.bound = true;
-    expect(woundsOf(s)).toBe('Hurt: a graze to the left arm; a wound to the right leg, bound.');
+    expect(woundsOf(s)).toBe('Hurt: a wound to the right leg, bound; a graze to the left arm.');
     hurt(s, me, 'body', 3);
-    expect(woundsOf(s)).toMatch(/^You are down\. Hurt: .*a grave wound to the body, bleeding\.$/);
+    expect(woundsOf(s)).toBe('You are down. Hurt: a grave wound to the body, bleeding; a wound to the right leg, bound; a graze to the left arm.');
     me.wounds[2]!.bound = true;
     me.boundAt = s.turn;
     expect(woundsOf(s)).toMatch(/^You are down, bound, waiting to come round\. /);
@@ -357,7 +374,82 @@ describe('the foot', () => {
     expect(woundsOf(s)).toMatch(/^You are out cold\. /);
     Object.assign(me, { down: false, cold: false, cameRound: true });
     expect(woundsOf(s)).toMatch(/^You have come round, slowly\. /);
+    // Dead, said so, and nothing of being down.
+    Object.assign(me, { down: true, dead: true });
+    expect(woundsOf(s)).toMatch(/^You are dead\. Hurt: /);
     expect(woundsOf(s)).not.toMatch(/\d/);
+  });
+
+  it('two wounds alike in one place are said once, counted; a long list worst first, like with like', () => {
+    const s = start();
+    const me = s.bodies[0]!;
+    hurt(s, me, 'leftArm', 1);
+    hurt(s, me, 'leftArm', 1);
+    expect(woundsOf(s)).toBe('Hurt: two grazes to the left arm.');
+    // The 51-end-dead foot, as it was: nine wounds, said in the order given.
+    const t = start();
+    const b = t.bodies[0]!;
+    for (const [place, grade] of [['body', 2], ['rightLeg', 2], ['leftLeg', 2], ['leftArm', 2], ['rightLeg', 1], ['leftLeg', 1], ['leftLeg', 1], ['body', 3], ['body', 1]] as const) hurt(t, b, place, grade);
+    expect(woundsOf(t)).toBe(
+      'You are down. Hurt: a grave wound to the body, bleeding; wounds to the body, the left arm and each leg, bleeding; a graze to the body, two grazes to the left leg and a graze to the right leg.',
+    );
+    // Bound and bleeding are told apart; both arms alike are "each arm".
+    const u = start();
+    const c = u.bodies[0]!;
+    hurt(u, c, 'leftArm', 2);
+    hurt(u, c, 'rightArm', 2);
+    hurt(u, c, 'head', 2);
+    c.wounds[2]!.bound = true;
+    hurt(u, c, 'rightArm', 1);
+    hurt(u, c, 'leftArm', 1);
+    expect(woundsOf(u)).toBe('You are down. Hurt: a wound to each arm, bleeding; a wound to the head, bound; a graze to each arm.');
+    expect(woundsOf(t)).not.toMatch(/\d/);
+  });
+
+  it('the wait key is listed whenever a wait would be taken: Space or . in turns, . running, with Space to hold', () => {
+    const s = start();
+    expect(waitKeysNow(s, 'turns')).toEqual(['Space or . wait']);
+    expect(waitKeysNow(s, 'running')).toEqual(['. wait', 'Space hold']);
+    expect(waitKeysNow(s, 'held')).toEqual(['. wait', 'Space go on']);
+    expect(refusal(s, { c: 'wait' })).toBeNull();
+    // Busy with an action: no wait now.
+    expect(applyCommand(s, { c: 'putOut', item: torchOf(s).id })).toBe(true);
+    expect(hirelingBusy(s)).toBe(true);
+    expect(waitKeysNow(s, 'turns')).toEqual([]);
+    expect(waitKeysNow(s, 'running')).toEqual(['Space hold']);
+    // Down but awake, a turn can be let pass; out cold, the turns pass by themselves.
+    const t = start();
+    hurt(t, t.bodies[0]!, 'body', 3);
+    expect(waitKeysNow(t, 'turns')).toEqual(['Space or . wait']);
+    t.bodies[0]!.cold = true;
+    expect(waitKeysNow(t, 'turns')).toEqual([]);
+    // Ended: nothing.
+    const u = start();
+    put(u.bodies[0]!, u.level.mouth.x, u.level.mouth.y);
+    expect(applyCommand(u, { c: 'leave' })).toBe(true);
+    expect(waitKeysNow(u, 'turns')).toEqual([]);
+    expect(waitKeysNow(u, 'running')).toEqual([]);
+  });
+
+  it('a held wait key stops by itself where a walk would: an order given or settled, a creature seen, a wound, a flame of theirs guttering or going out', () => {
+    const s = start();
+    const me = s.hireling.body;
+    const stops: Event[] = [
+      { kind: 'said', body: 1, why: 'party.say.crystal', order: 'wait' },
+      { kind: 'said', body: 1, why: 'party.reply.slow.1', reply: 'slow' },
+      { kind: 'sighted', body: 9, why: 'creatures.sighted.moth' },
+      { kind: 'hurt', body: me },
+      { kind: 'gutter', item: torchOf(s).id, body: me, why: 'flames.gutter.torch' },
+      { kind: 'out', item: torchOf(s).id, body: me, cause: 'spent', why: 'flames.out.spent.torch' },
+    ];
+    for (const e of stops) expect(endsAWait(s, e)).toBe(true);
+    const goOn: Event[] = [
+      { kind: 'said', body: 1, why: 'party.say.crystal' },
+      { kind: 'hurt', body: 2 },
+      { kind: 'gutter', item: torchOf(s).id, body: 2, why: 'flames.gutter.torch' },
+      { kind: 'stopped', body: 2 },
+    ];
+    for (const e of goOn) expect(endsAWait(s, e)).toBe(false);
   });
 
   it("each of the party's state when it is the news: down, out cold, bound, up again, dead, gone up", () => {
@@ -377,8 +469,250 @@ describe('the foot', () => {
   });
 });
 
+describe('the way up: walking out through the mouth', () => {
+  /** The mouth's tiles on a seed, read from the level: the open tiles of the hillside's edge column (one or two). */
+  function mouthTiles(s: GameState): { x: number; y: number }[] {
+    const l = s.level;
+    const out: { x: number; y: number }[] = [];
+    for (let y = 0; y < l.h; y++) if (walkable(l, y * l.w + l.mouth.x)) out.push({ x: l.mouth.x, y });
+    return out;
+  }
+  const SEEDS = ['42', '1', '7', '21', '51', '76'];
+  /** The way out: the straight step off the level from the mouth (west: the foot's ← names it). */
+  const OUT = { dx: -1, dy: 0 };
+  /** Push the way out once, freshly; what the page would do with it. */
+  const push = (s: GameState, up: ReturnType<typeof createWayUp>) => up.press(s, OUT.dx, OUT.dy);
+  const labels = (s: GameState) => fightKeysNow(s).map((k) => k.label);
+
+  it("every seed's mouth is one tile or two, the named point among them, and the way out of each is west", () => {
+    for (const seed of SEEDS) {
+      const s = start(seed);
+      const at = mouthTiles(s);
+      expect(at.length, seed).toBeGreaterThanOrEqual(1);
+      expect(at.length, seed).toBeLessThanOrEqual(2);
+      expect(at, seed).toContainEqual(s.level.mouth);
+      for (const m of at) {
+        put(s.bodies[0]!, m.x, m.y);
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1]] as const) expect(wayOut(s, dx, dy), `${seed} ${m.y} ${dx},${dy}`).toBe(dx === -1 && dy === 0);
+      }
+    }
+  });
+
+  it('from either tile of the mouth, on every seed: the first push only tells, changing nothing; the second goes up', () => {
+    for (const seed of SEEDS) {
+      for (const m of mouthTiles(start(seed))) {
+        const s = start(seed);
+        put(s.bodies[0]!, m.x, m.y);
+        expect(labels(s), `${seed} ${m.y}`).toEqual(['← or A go up']);
+        const up = createWayUp();
+        const before = hashState(s);
+        const events = s.events.length;
+        const first = push(s, up);
+        expect(first, `${seed} ${m.y}`).toEqual({ tell: outLine(s) });
+        expect(hashState(s)).toBe(before);
+        expect(s.events.length).toBe(events);
+        expect(s.end).toBeNull();
+        const second = push(s, up);
+        expect(second).toEqual({ send: { c: 'leave' } });
+        expect(applyCommand(s, (second as { send: Command }).send)).toBe(true);
+        expect(s.end?.kind, `${seed} ${m.y}`).toBe('ran');
+      }
+    }
+  });
+
+  it('each of the three endings is judged at the step out as before, and the first push says which', () => {
+    const l = start().level;
+    const party = (s: GameState) => s.party.members.map((m) => s.bodies[m.body]!);
+    const leave = (s: GameState) => {
+      const up = createWayUp();
+      const told = push(s, up) as { tell: Told };
+      const sent = push(s, up) as { send: Command };
+      expect(applyCommand(s, sent.send)).toBe(true);
+      return { told: text(told.tell), kind: s.end!.kind };
+    };
+    for (const m of mouthTiles(start())) {
+      // Home, all three within a few steps of the mouth: with the party.
+      const home = start();
+      home.party.stage = 'home';
+      party(home).forEach((b, i) => put(b, l.mouth.x + 1 + i, l.mouth.y));
+      put(home.bodies[0]!, m.x, m.y);
+      expect(leave(home)).toEqual({ told: 'The mouth, and the party with you. One more step out and you are all up in the daylight.', kind: 'withParty' });
+      // None of them alive below: alone.
+      const alone = start();
+      for (const b of party(alone)) b.dead = true;
+      alone.party.members[1]!.up = true;
+      put(alone.bodies[0]!, m.x, m.y);
+      expect(leave(alone)).toEqual({ told: 'The mouth. One more step out and you are up in the daylight.', kind: 'alone' });
+      // Any of them alive below: ran, and the first push names whom it leaves.
+      const ran = start();
+      for (const b of party(ran)) put(b, l.chamber.x, l.chamber.y);
+      put(ran.bodies[0]!, m.x, m.y);
+      expect(leave(ran)).toEqual({ told: 'The mouth. One more step out and you are up in the daylight, and Aldith Corrow, Bram Tolley and Ivaine Sedge are left below.', kind: 'ran' });
+      const one = start();
+      one.party.stage = 'home';
+      party(one).forEach((b, i) => put(b, l.mouth.x + 1 + i, l.mouth.y));
+      put(one.bodies[3]!, l.chamber.x, l.chamber.y);
+      one.bodies[3]!.down = true;
+      one.bodies[1]!.dead = true;
+      put(one.bodies[0]!, m.x, m.y);
+      expect(leave(one)).toEqual({ told: 'The mouth. One more step out and you are up in the daylight, and Ivaine Sedge is left below.', kind: 'ran' });
+    }
+  });
+
+  it('nowhere but the mouth: no push out, no way up listed, and the sim refuses the leaving, changing nothing', () => {
+    const s = start();
+    const l = s.level;
+    const up = createWayUp();
+    const at = mouthTiles(s);
+    for (let i = 0; i < l.kind.length; i++) {
+      const x = i % l.w;
+      const y = (i - x) / l.w;
+      if (!walkable(l, i) || at.some((m) => m.x === x && m.y === y)) continue;
+      put(s.bodies[0]!, x, y);
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) expect(up.press(s, dx, dy)).toBeNull();
+      const before = hashState(s);
+      expect(applyCommand(s, { c: 'leave' })).toBe(false);
+      expect(refusal(s, { c: 'leave' })).toBe('fight.refuse.notMouth');
+      expect(hashState(s)).toBe(before);
+      expect(labels(s)).not.toContain('← or A go up');
+    }
+  });
+
+  it('a key held on from before, a click, a follow, and a held wait never leave', () => {
+    for (const m of mouthTiles(start())) {
+      const s = start();
+      const me = s.bodies[0]!;
+      put(me, m.x + 3, m.y);
+      // A walk by click to the mouth and beyond it: it gets there, and a click off the level is no order.
+      expect(applyCommand(s, { c: 'goto', x: m.x, y: m.y })).toBe(true);
+      for (let n = 0; n < 40; n++) step(s);
+      expect([me.x, me.y]).toEqual([m.x, m.y]);
+      expect(applyCommand(s, { c: 'goto', x: m.x - 1, y: m.y })).toBe(false);
+      // The held key's steps (the page gives them as steps; only a fresh press comes to `createWayUp`): off the level, refused.
+      for (let n = 0; n < 5; n++) expect(applyCommand(s, { c: 'step', ...OUT })).toBe(false);
+      // A follow of one of them, and a held wait, a long while at the mouth.
+      expect(applyCommand(s, { c: 'follow', body: 1 })).toBe(true);
+      for (let n = 0; n < 30; n++) step(s);
+      expect(applyCommand(s, { c: 'stop' })).toBe(true);
+      put(me, m.x, m.y);
+      for (let n = 0; n < 30; n++) {
+        if (refusal(s, { c: 'wait' }) === null) applyCommand(s, { c: 'wait' });
+        step(s);
+      }
+      expect(s.end).toBeNull();
+    }
+  });
+
+  it('moving away, or anything else pressed, forgets the first push', () => {
+    const m = start().level.mouth;
+    const s = start();
+    const me = s.bodies[0]!;
+    put(me, m.x, m.y);
+    const up = createWayUp();
+    expect(push(s, up)).toHaveProperty('tell');
+    // A step in and back: told again, not gone.
+    expect(up.press(s, 1, 0)).toBeNull();
+    expect(applyCommand(s, { c: 'step', dx: 1, dy: 0 })).toBe(true);
+    for (let n = 0; n < 10 && hirelingBusy(s); n++) step(s);
+    expect(applyCommand(s, { c: 'step', dx: -1, dy: 0 })).toBe(true);
+    for (let n = 0; n < 10 && hirelingBusy(s); n++) step(s);
+    expect([me.x, me.y]).toEqual([m.x, m.y]);
+    expect(push(s, up)).toHaveProperty('tell');
+    expect(push(s, up)).toHaveProperty('send');
+    // Moved without a key between (pushed aside, or a walk): told again.
+    const t = start();
+    put(t.bodies[0]!, m.x, m.y);
+    const up2 = createWayUp();
+    expect(push(t, up2)).toHaveProperty('tell');
+    t.bodies[0]!.moved = 5;
+    expect(push(t, up2)).toHaveProperty('tell');
+    // Another key pressed (the page's `forget`): told again.
+    up2.forget();
+    expect(push(t, up2)).toHaveProperty('tell');
+    expect(push(t, up2)).toHaveProperty('send');
+    // Turns passing alone (running, with the player reading the line) don't forget it.
+    const r = start();
+    put(r.bodies[0]!, m.x, m.y);
+    const up3 = createWayUp();
+    expect(push(r, up3)).toHaveProperty('tell');
+    for (let n = 0; n < 5; n++) step(r);
+    expect(push(r, up3)).toHaveProperty('send');
+  });
+
+  it('down but awake, the same two pushes crawl out, from either tile; out cold, nothing', () => {
+    for (const seed of SEEDS.slice(0, 3)) {
+      for (const m of mouthTiles(start(seed))) {
+        const s = start(seed);
+        put(s.bodies[0]!, m.x, m.y);
+        hurt(s, s.bodies[0]!, 'body', 3);
+        expect(canStir(s)).toBe(true);
+        expect(labels(s)).toContain('← or A crawl up');
+        const up = createWayUp();
+        const before = hashState(s);
+        expect(push(s, up)).toHaveProperty('tell');
+        expect(hashState(s)).toBe(before);
+        const sent = push(s, up) as { send: Command };
+        expect(applyCommand(s, sent.send)).toBe(true);
+        expect(s.end?.kind).toBe('ran');
+        const c = start(seed);
+        put(c.bodies[0]!, m.x, m.y);
+        hurt(c, c.bodies[0]!, 'head', 3);
+        expect(c.bodies[0]!.cold).toBe(true);
+        expect(createWayUp().press(c, OUT.dx, OUT.dy)).toBeNull();
+        expect(labels(c)).toEqual([]);
+      }
+    }
+  });
+
+  it('a replay of the same commands, the leaving the second push gave among them, gives the same hash', () => {
+    const play = (): Recorded[] => {
+      const s = start();
+      const m = s.level.mouth;
+      put(s.bodies[0]!, m.x + 2, m.y);
+      const out: Recorded[] = [];
+      const give = (cmd: Command) => {
+        expect(applyCommand(s, cmd)).toBe(true);
+        out.push({ at: s.turn, cmd });
+      };
+      give({ c: 'step', dx: -1, dy: 0 });
+      for (let n = 0; n < 10 && hirelingBusy(s); n++) step(s);
+      give({ c: 'step', dx: -1, dy: 0 });
+      for (let n = 0; n < 10 && hirelingBusy(s); n++) step(s);
+      const up = createWayUp();
+      push(s, up);
+      give((push(s, up) as { send: Command }).send);
+      expect(s.end?.kind).toBe('ran');
+      return out;
+    };
+    const cmds = play();
+    const fresh = () => {
+      const s = start();
+      put(s.bodies[0]!, s.level.mouth.x + 2, s.level.mouth.y);
+      return s;
+    };
+    const a = run(fresh(), cmds, 40);
+    const b = run(fresh(), cmds, 40);
+    expect(a.end?.kind).toBe('ran');
+    expect(hashState(a)).toBe(hashState(b));
+  });
+});
+
 describe('the ending screen', () => {
   const party = (s: GameState) => s.party.members.map((m) => s.bodies[m.body]!);
+
+  it("once it has ended, nothing of the party's speech or answers shows, and no key", () => {
+    const s = start();
+    const a = s.bodies[1]!;
+    s.party.order = { kind: 'closer', by: a.id, line: 'party.order.closer.0', given: s.turn, x: 0, y: 0, ready: -1, call: false, late: 0, lapsed: 0 };
+    const heard = [{ body: a.id, why: 'party.order.closer.0', turn: s.turn, at: 0 }, { body: 2, why: 'party.say.lost', turn: s.turn, at: 0 }];
+    expect(bubblesOf(s, heard, 0).length).toBeGreaterThan(0);
+    put(s.bodies[0]!, s.level.mouth.x, s.level.mouth.y);
+    expect(applyCommand(s, { c: 'leave' })).toBe(true);
+    expect(s.end).not.toBeNull();
+    expect(bubblesOf(s, heard, 0)).toEqual([]);
+    expect(keysNow(s)).toEqual([]);
+    expect(fightKeysNow(s)).toEqual([]);
+  });
 
   it('up with the party: who came up, the hireling unhurt, how long; the two ways on', () => {
     const s = start();
@@ -409,6 +743,8 @@ describe('the ending screen', () => {
     const tap = addCreature(s, 'tapper', s.level.chamber.x, s.level.chamber.y);
     hurt(s, s.bodies[0]!, 'leftArm', 2, tap.id);
     s.bodies[0]!.wounds[0]!.bound = true;
+    hurt(s, s.bodies[0]!, 'rightLeg', 1, tap.id);
+    hurt(s, s.bodies[0]!, 'rightLeg', 1, tap.id);
     for (const b of party(s)) {
       b.dead = true;
       b.death = { turn: 10, x: s.level.chamber.x, y: s.level.chamber.y, by: tap.id, place: 'body', grade: 3, near: [] };
@@ -420,7 +756,8 @@ describe('the ending screen', () => {
     const e = endingOf(s);
     expect(e.title).toBe('Up alone');
     expect(e.lines.slice(0, 4)).toEqual([
-      'You came up with a wound to the left arm from a tapper.',
+      // As the foot says them: like with like, counted in words.
+      'You came up with a wound to the left arm, bound; two grazes to the right leg.',
       'Aldith Corrow died below, in the chamber: a grave wound to the body from a tapper.',
       'Bram Tolley had already gone up.',
       'Ivaine Sedge died below, in the chamber: a grave wound to the body from a tapper.',

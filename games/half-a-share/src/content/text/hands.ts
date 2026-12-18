@@ -71,13 +71,22 @@ export const HANDS_TEXT: Record<string, string> = {
   'hands.none.lit': 'Nothing burning within reach.',
   'hands.none.floor': 'No flame in hand, and none within reach to take up.',
 
-  // The fight's keys (SPEC 10.5), free keys SPEC 12.6 gives nothing else: J jab, I bind, U up. Down, the arrows crawl.
+  // The fight's keys (SPEC 10.5), free keys SPEC 12.6 gives nothing else: J jab, I bind. Down, the arrows crawl. On
+  // either tile of the mouth, the way up: a step out of the level, which the adit opens west (sim/deep/level.ts puts
+  // the mouth on its left edge), walking or crawling.
   'hands.do.stab': 'J strike',
   'hands.do.bind': 'I bind',
-  'hands.do.leave': 'U go up',
   'hands.do.crawl': 'arrows crawl',
+  'hands.do.out': '← or A go up',
+  'hands.do.out.crawl': '← or A crawl up',
+  // Letting a turn pass (SPEC 12.6): Space in turns, `.` either way; running, Space holds the clock, and lets it go on.
+  'hands.do.wait.turns': 'Space or . wait',
+  'hands.do.wait': '. wait',
+  'hands.do.hold': 'Space hold',
+  'hands.do.go': 'Space go on',
 
   // The hireling: how they are, and each wound by its place, a wound still bleeding or bound said so.
+  'hands.you.dead': 'You are dead',
   'hands.you.down': 'You are down',
   'hands.you.cold': 'You are out cold',
   'hands.you.bound': 'You are down, bound, waiting to come round',
@@ -86,6 +95,22 @@ export const HANDS_TEXT: Record<string, string> = {
   'hands.wound.1': 'a graze to {place}',
   'hands.wound.2': 'a wound to {place}',
   'hands.wound.3': 'a grave wound to {place}',
+  // Several alike: in one place, counted ("two grazes to the left arm"); one in each of several places, said once
+  // ("wounds to the body and each leg"). {n} is `hands.n.*`; {place} a `fight.place.*` line, or `hands.place.each.*`.
+  'hands.wounds.1': '{n} grazes to {place}',
+  'hands.wounds.2': '{n} wounds to {place}',
+  'hands.wounds.3': '{n} grave wounds to {place}',
+  'hands.wounds.some.1': 'grazes to {place}',
+  'hands.wounds.some.2': 'wounds to {place}',
+  'hands.wounds.some.3': 'grave wounds to {place}',
+  'hands.n.2': 'two',
+  'hands.n.3': 'three',
+  'hands.n.4': 'four',
+  'hands.n.5': 'five',
+  'hands.n.many': 'many',
+  'hands.place.each.arm': 'each arm',
+  'hands.place.each.leg': 'each leg',
+  'hands.and': '{list} and {last}',
   'hands.wound.bleeding': '{wound}, bleeding',
   'hands.wound.bound': '{wound}, bound',
 

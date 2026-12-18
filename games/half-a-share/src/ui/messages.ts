@@ -67,6 +67,18 @@ export function toldOf(s: GameState, events: readonly Event[], seen: (x: number,
   return { lines, drop };
 }
 
+/**
+ * Whether an event stops a held wait key, as it would stop a walk: an order said or a reply to one, a creature first
+ * seen, the hireling hurt, or a flame of theirs guttering or going out. What drops running to turns (`toldOf`), and
+ * the order standing changing (given, or settled: one done promptly is settled without a word), stop it too (the page).
+ */
+export function endsAWait(s: GameState, e: Event): boolean {
+  const me = s.hireling.body;
+  if (e.kind === 'said') return e.order !== undefined || e.reply !== undefined;
+  if (e.kind === 'gutter' || e.kind === 'out' || e.kind === 'hurt') return e.body === me;
+  return e.kind === 'sighted';
+}
+
 /** A body's tile is seen. */
 const sees = (s: GameState, seen: (x: number, y: number) => boolean, body: number) => {
   const b = s.bodies[body];

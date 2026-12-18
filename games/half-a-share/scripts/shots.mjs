@@ -91,10 +91,19 @@ const HELPERS = `(() => {
     item(kind) { return s.items.find((it) => it.kind === kind && it.at.on !== 'floor' && it.at.body === me().id); },
     /** Give a command now, as a key does, and play no turn. */
     press(cmd) { if (!h.send(cmd)) throw new Error('refused: ' + JSON.stringify(cmd)); },
-    /** Play turns as an obliging player: Enter to an order, else F, whenever free; until \`done()\` or \`most\` turns. */
+    /**
+     * Play turns as an obliging player, whenever free, until \`done()\` or \`most\` turns: each order acted out (as the
+     * obliging bot does, src/tools/bot.ts): Light!, L (or F with a light already burning); Closer, walking at the
+     * speaker's side; Wait, staying put; else F.
+     */
     oblige(done, most = 400) {
       for (let n = 0; n < most && !done(); n++) {
-        if (me().rest === 0 && !me().order) h.send(s.party.order ? { c: 'obey' } : { c: 'followParty' });
+        if (me().rest === 0 && !me().order) {
+          const o = s.party.order;
+          const burning = s.items.some((it) => it.lit && it.at.on === 'hand' && it.at.body === me().id);
+          const cmd = o?.kind === 'wait' ? null : o?.kind === 'closer' ? { c: 'follow', body: o.by } : o?.kind === 'light' && !burning ? { c: 'light' } : { c: 'followParty' };
+          if (cmd) h.send(cmd);
+        }
         h.advance(1);
       }
     },
@@ -313,13 +322,18 @@ try {
     if (r.mismatches.length) failed = true;
     console.log(`${seed} ${name} (${policy}): ${where}; ${r.checked - r.mismatches.length}/${r.checked} tiles agree${r.mismatches.length ? ` (first: ${JSON.stringify(r.mismatches.slice(0, 5))})` : ''}`);
   }
-  // Ran: on seed 42, F into the gallery, then back to the mouth alone and up (U) with the party still below.
+  // Ran: on seed 42, F into the gallery, then back to the mouth alone and up with the party still below: two presses
+  // of the way out by real key events, the first only telling.
   {
     await b.goto(`${url}?seed=42`);
     await b.waitFor('window.halfShare && true');
     await b.evaluate(HELPERS);
-    const where = await b.evaluate(`(() => { sh.press({ c: 'followParty' }); window.halfShare.advance(20);
-      sh.walk(sh.l.mouth.x, sh.l.mouth.y); sh.press({ c: 'leave' }); window.halfShare.still(true);
+    await b.evaluate(`(() => { sh.press({ c: 'followParty' }); window.halfShare.advance(20); sh.walk(sh.l.mouth.x, sh.l.mouth.y); })()`);
+    await b.key('ArrowLeft');
+    await sleep(80);
+    await b.key('ArrowLeft');
+    await b.waitFor('window.halfShare.state().end !== null', 5000).catch(() => {});
+    const where = await b.evaluate(`(() => { window.halfShare.still(true);
       return (sh.s.end ? 'ended ' + sh.s.end.kind : 'not ended') + ' on turn ' + sh.s.turn; })()`);
     if (!where.startsWith('ended ran')) failed = true;
     await sleep(80);

@@ -28,18 +28,19 @@ One measure, **how well a body sees where it is and what is before it**, worked 
 - Bodies don't share a tile. Any two of the party, the hireling included, can squeeze past each other at the cost of the step; nobody can block a gallery.
 
 ## Orders in M0
-One order stands at a time. It is said aloud, shows over the speaker with the keys to answer, and is heard (and told) in the dark too. It drops running to turns.
+One order stands at a time. It is said aloud, shows over the speaker, and is heard (and told) in the dark too. Nothing answers it but what the hireling then does (the user's call, 2026-12-17: no key to do it, no key to refuse). It drops running to turns.
 
 | Order | Given by | When | Doing it |
 |---|---|---|---|
 | *Light!* | Aldith | No open flame is burning near the party | Getting a flame burning and open by them |
 | *Closer with that light!* | Whoever sees worst | A flame burns, but one of them sees poorly or not at all by it, for a few turns, and the hireling isn't already coming | Being near enough, or the flame bright enough, that the speaker sees well |
 | *Follow* | Aldith | They move off from a halt, or the hireling has fallen far behind | Moving with them |
-| *Wait* | Aldith at the breakthrough, Ivaine at the crystal | A halt begins | Standing still, the light burning and open, until they are done |
+| *Wait* | Aldith at the breakthrough, Ivaine at the crystal | A halt begins | Keeping the light with those who wait, burning and open, near enough that the one who asked sees well by it, until they are done. It is the light that must stay, not the feet: stepping nearer, shifting a step, or being squeezed past is no matter |
 
-- **What counts is what is done,** not the key. The *do it* key starts doing the order (the sim's light order; walking to a place by the speaker; *follow*; standing till they are done); doing it by hand counts the same. The *refuse* key says no out loud.
-- **Four ways it can go:** done promptly, done slowly, refused, or let pass (its time ran out). Moving off, or taking the light away, during a *Wait* is letting it down.
+- **What counts is what is done.** The hireling does an order with the keys they have for anything else: L for a light, walking or F to come closer or follow, staying put for a *Wait* (a held wait key keeps waiting). Refusing is not doing it.
+- **Three ways it can go:** done promptly, done slowly, or let pass (its time ran out).
+- **Done promptly gets no word** (the user's call, 2026-12-17: a "Good." each time was too much). The order goes from over the speaker and they carry on; nobody thanks the help. Slowly done and let pass are still remarked on. Going off with the light, or letting it go dark, during a *Wait* is letting it down. The one who asks says what they need: with the light already by them, to hold it there; with it still behind, to bring it and hold it, so nobody is told to stand still and then blamed for it. A *Wait* kept gets no word; one kept only late or in part is remarked on (the user's report, 2026-12-17: Ivaine was upset after every *Wait* at the crystal, however it was kept).
 - **They don't nag.** After an order is settled, whichever way, the same one isn't given again for a good while unless things get worse. A hireling who follows and keeps a torch burning hears a handful of orders in the whole trip: the first *Follow*, the two halts and the moving off after them.
 
 ## Opinion
-Each of the three has one number for what they think of the hireling, starting near the middle. Promptly done raises it a little, slowly hardly moves it, a refusal lowers it, letting it pass lowers it more; the speaker takes it in full, the others who saw or heard it, half. Being left in the dark lowers everyone's. It is never shown as a number: it is heard in how they speak (well, plain, sour), seen in how soon they lose patience, and read in a few words by each name.
+Each of the three has one number for what they think of the hireling, starting near the middle. Promptly done raises it a little, slowly hardly moves it, letting it pass lowers it; the speaker takes it in full, the others who saw or heard it, half. Being left in the dark lowers everyone's. It is never shown as a number: it is heard in how they speak (well, plain, sour), seen in how soon they lose patience, and read in a few words by each name.

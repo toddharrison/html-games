@@ -28,8 +28,10 @@ export interface FlameAt {
   shrunk: number;
   /** Who holds it (hand or hook), or null on the floor. */
   holder: number | null;
-  /** The draught it is in, the way it blows (toward the way out) times its strength, 0 to 1; none for a lantern. */
+  /** The draught it is in, the way it blows (toward the way out) times its strength, 0 to 1; none for a lantern. Its smoke goes with it. */
   wind: { x: number; y: number };
+  /** The air the flame feels: the draught, the wind of its carrying, and a lean toward one drawing on it; none for a lantern. */
+  air: { x: number; y: number };
   /** How far it gutters as drawn, 0 to 100: its last stretch, or shaking hands. */
   gutter: number;
   hood: Hood;
@@ -115,45 +117,45 @@ export function drawCrystal(g: CanvasRenderingContext2D, l: Level, v: Window, t:
   }
 }
 
-const SHAPE = {
-  torch: { wide: 2.3, high: 8 },
-  lantern: { wide: 1.1, high: 3 },
-  /** A lantern shut down to a slit: what shows through it. */
-  slit: { wide: 0.6, high: 2 },
-  candle: { wide: 0.8, high: 4 },
-} as const;
-
 /**
- * A flame, a tongue of a few pixels licking upward, hot at its heart; a torch throws a spark now and then. Guttering,
- * it is smaller, ragged, and redder, and dips now and then; shrunk by a take, smaller by that. In a draught it is drawn out and bent the way the air goes,
- * its tip by whole pixels, cooler toward the tip, and its sparks stream off that way. A shut lantern shows none.
+ * A flame seen from above, as everything is (SPEC 12.1): in still air a round flame, hot at its heart, its edge
+ * flickering, with no way it points; in moving air (`air`: the draught, its carrying, a draw on it) it streams
+ * downwind, longer and more pointed the stronger the air, cooler toward its tip, its sparks streaming that way too.
+ * A lantern's glass keeps it round. Guttering, it is smaller, ragged, and redder, and dips now and then; shrunk by a
+ * take, smaller by that. A torch throws a spark now and then. A shut lantern shows none.
  */
 export function drawFlame(g: CanvasRenderingContext2D, f: FlameAt, v: Window, t: number, calm: boolean): void {
   if (f.hood === 'dark') return;
-  const shape = SHAPE[f.hood === 'slit' ? 'slit' : f.kind];
   const gut = f.gutter / 100;
   const scale = f.size * (1 - gut * (1 - FLAME_LOOK.gutter.small)) * (1 - dipOf(f, t, calm)) * (1 - (f.shrunk / 100) * CAST_LOOK.small);
-  const wide = shape.wide * Math.max(0.55, scale);
   const cx = f.x * v.per - v.x0;
   const cy = f.y * v.per - v.y0;
   const beat = t / 90;
-  const blow = Math.hypot(f.wind.x, f.wind.y);
-  const lean = FLAME_LOOK.lean[f.kind] * scale;
-  // Blown, it is drawn out longer, thinner, and hotter along its tongue; a draught toward the viewer (south) shortens it.
-  const tall = Math.max(1.5, shape.high * scale * (0.75 + 0.4 * noise(beat * 0.8, f.id * 9 + 2)) * (1 + 0.6 * blow) - f.wind.y * lean * 0.6);
-  const reach = Math.ceil(Math.abs(f.wind.x) * lean);
-  for (let py = Math.floor(-tall); py <= 1; py++) {
-    const up = Math.max(0, -py / tall);
-    // The tip bends furthest: whole pixels off the base's line.
-    const bend = Math.round(f.wind.x * lean * up ** 1.4);
-    const sway = (noise(beat * 0.6 + up * 1.6, f.id * 9 + 5) - 0.5) * 3.2 * up * (f.shaken ? 1.6 : 1) * (1 - 0.6 * blow) + bend;
-    // Ragged as it gutters: its edge torn by a quicker noise.
-    const rag = 0.8 - 0.3 * gut + (0.4 + 0.8 * gut) * noise(beat * (1 + gut) + up * 3, f.id * 9 + 7);
-    const half = wide * (1 - up) ** 0.75 * (py > 0 ? 0.6 : 1) * rag * (1 - 0.3 * blow);
-    for (let px = Math.floor(-wide - 2 - reach); px <= wide + 2 + reach; px++) {
-      const e = Math.abs(px + 0.5 - sway) / Math.max(half, 0.35);
-      if (e > 1) continue;
-      const heat = (1 - e * 0.7) * (1 - up * (0.75 - 0.3 * blow)) * (1 - FLAME_LOOK.gutter.red * gut);
+  const blow = Math.min(1, Math.hypot(f.air.x, f.air.y));
+  const ux = blow > 0 ? f.air.x / Math.hypot(f.air.x, f.air.y) : 1;
+  const uy = blow > 0 ? f.air.y / Math.hypot(f.air.x, f.air.y) : 0;
+  const wild = f.shaken ? 1.6 : 1;
+  // Its heart, a little narrower as the air draws it out; its tongue, longer the stronger the air, never still.
+  const r = Math.max(0.6, FLAME_LOOK.round[f.hood === 'slit' ? 'slit' : f.kind] * Math.max(0.55, scale) * (0.9 + 0.2 * noise(beat * 0.8, f.id * 9 + 2)) * (1 - 0.25 * blow));
+  const tip = r + FLAME_LOOK.stream[f.kind] * scale * blow * (0.8 + 0.4 * noise(beat * 0.7, f.id * 9 + 3));
+  const point = 0.5 + 0.7 * blow;
+  const reach = Math.ceil(tip + r + 2);
+  for (let py = -reach; py <= reach; py++) {
+    for (let px = -reach; px <= reach; px++) {
+      const dx = Math.floor(cx) + px + 0.5 - cx;
+      const dy = Math.floor(cy) + py + 0.5 - cy;
+      const along = dx * ux + dy * uy;
+      if (along < -r - 1 || along > tip + 1) continue;
+      // The tongue's far end wavers across the air's way.
+      const out = Math.max(0, along) / tip;
+      const across = -dx * uy + dy * ux - (noise(beat * 0.6 + out * 1.6, f.id * 9 + 5) - 0.5) * 2.4 * out * wild * blow;
+      const half = along <= 0 ? Math.sqrt(Math.max(0, r * r - along * along)) : r * Math.max(0, 1 - out * out) ** point;
+      // Its edge flickers all round, torn as it gutters.
+      const th = Math.atan2(dy, dx);
+      const rag = 1 + (0.18 + 0.4 * gut) * wild * (noise(beat * (1 + gut) + Math.cos(th) * 1.5, f.id * 9 + 7) + noise(beat * (1 + gut) * 1.1 + Math.sin(th) * 1.5, f.id * 9 + 8) - 1);
+      const e = along <= 0 ? Math.hypot(along, across) / (r * rag) : Math.abs(across) / Math.max(0.35, half * rag);
+      if (e > 1 || (along > 0 && out > 1)) continue;
+      const heat = (1 - e * 0.75) * (1 - out * 0.85) * (1 - FLAME_LOOK.gutter.red * gut);
       g.fillStyle = heat > 0.62 ? '#fff3c4' : heat > 0.4 ? '#ffc766' : heat > 0.22 ? '#f58a2c' : '#b8401a';
       g.fillRect(Math.floor(cx) + px, Math.floor(cy) + py, 1, 1);
     }
@@ -163,14 +165,15 @@ export function drawFlame(g: CanvasRenderingContext2D, f: FlameAt, v: Window, t:
     const life = 1000 + 240 * k;
     const turn = Math.floor(t / life + k * 0.37);
     const age = t / life + k * 0.37 - turn;
-    // In a draught every one flies, drawn out along the way it goes.
+    // In moving air every one flies, drawn out along the way it goes; in still air they rise toward the eye and drift out a little.
     if (rollAt(turn, k + f.id * 8, 25) > 0.42 + blow) continue;
-    // Up from the flame and off with the draught.
     const off = age * FLAME_LOOK.carry * v.per * (1.2 + rollAt(turn, k, 28));
-    const x = cx + (rollAt(turn, k, 26) - 0.5) * 14 * age * (1 - 0.6 * blow) + (noise(age * 4, turn) - 0.5) * 4 + f.wind.x * off;
-    const y = cy - 5 - age * (12 + 9 * rollAt(turn, k, 27)) * (1 - 0.6 * blow) + f.wind.y * off;
+    const spread = (1 - 0.6 * blow) * age * (5 + 4 * rollAt(turn, k, 27));
+    const a = rollAt(turn, k, 26) * 2 * Math.PI;
+    const x = cx + Math.cos(a) * spread + (noise(age * 4, turn) - 0.5) * 3 + f.air.x * off;
+    const y = cy + Math.sin(a) * spread + (noise(age * 4, turn + 50) - 0.5) * 3 + f.air.y * off;
     g.fillStyle = age < 0.35 ? `rgba(255,214,130,${1 - age})` : `rgba(255,120,40,${1 - age})`;
     g.fillRect(Math.round(x), Math.round(y), 1, 1);
-    if (blow > 0.3) g.fillRect(Math.round(x - f.wind.x * 1.5), Math.round(y - f.wind.y * 1.5), 1, 1);
+    if (blow > 0.3) g.fillRect(Math.round(x - f.air.x * 1.5), Math.round(y - f.air.y * 1.5), 1, 1);
   }
 }

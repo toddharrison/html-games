@@ -1,16 +1,20 @@
 // A scripted hireling (M0 item 9; the seed of item 13's bot, SPEC 13.4): plays a whole expedition with the party
-// through commands only, as keys would, and counts how it went from the events. It never writes state. Four ways of
-// being the help:
-// - **obliging** follows (F) and does every order at once (Enter), Ivaine's call for the flame too; when its flame
-//   gutters lights the next from it, and takes up a light it dropped; binds the worst wound of anyone down beside it
-//   (going to one down within `TEND` steps), its own when no creature is in sight, and its own while down;
-// - **slack** keeps well behind the last of them, a step at a time, and answers nothing;
-// - **refuser** follows, keeps its flame going, and says no (N) to every order;
+// through commands only, as keys would, and counts how it went from the events. It never writes state. No key does an
+// order: each is acted out, as a player would (`doOrder`). Four ways of being the help:
+// - **obliging** follows (F) and does every order at once by hand, Ivaine's call for the flame too: a light going for
+//   Light!, closer for Closer, F for Follow, the light brought to the one who asked a Wait and kept there; when its flame gutters lights the next from it, and
+//   takes up a light it dropped; binds the worst wound of anyone down beside it (going to one down within `TEND`
+//   steps), its own when no creature is in sight, and its own while down;
+// - **slack** keeps well behind the last of them, a step at a time, and does no order;
+// - **stubborn** follows (F) with its flame going and does no order: called closer it stays where it is; asked to
+//   Wait it takes the light away, back the way they came till none of them is near it, and comes back (F) when they
+//   move on (`takeAway`); and it gets a light going only when its own goes out, never for Light!;
 // - **deserter** is obliging until `DESERT`, then takes the light away for good: puts it out and slips off in the dark
 //   to the place furthest from the party's way, and stays there.
 // Each comes to leave the same way: once the party is home and every one of them alive below is at the mouth, it walks
-// to the mouth's tile with a light and goes up (U); once none of them is alive below, it does the same (the deserter
-// only then). A run ends with the expedition's ending, or at `TURNS`.
+// to the mouth's tile with a light and goes up (`leave`, the command the page gives for the second push out of the
+// mouth: a script has no keys to hold, so needs no first); once none of them is alive below, it does the same (the
+// deserter only then). A run ends with the expedition's ending, or at `TURNS`.
 
 import { GRADE } from '../content/body.ts';
 import { END } from '../content/fight.ts';
@@ -22,15 +26,15 @@ import { applyCommand, canAct, canStir, type Command, refusal } from '../sim/com
 import { creatureOf, seenCreatures } from '../sim/creatures.ts';
 import type { EndingKind } from '../sim/end.ts';
 import { hirelingBody } from '../sim/hireling.ts';
-import { fieldOf, flameOf, gutterOf, type Seeing, seeing } from '../sim/light.ts';
+import { fieldOf, flameOf, flames, gutterOf, type Seeing, seeing } from '../sim/light.ts';
 import { newGame } from '../sim/newGame.ts';
 import { apart, danger, memberOf, opinionOf, standingMembers } from '../sim/party.ts';
 import type { GameState } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { wayTo } from '../sim/walk.ts';
-import type { OrderKind, Tone, Who } from '../content/party.ts';
+import { ORDERS, type OrderKind, type Tone, type Who } from '../content/party.ts';
 
-export const POLICIES = ['obliging', 'slack', 'refuser', 'deserter'] as const;
+export const POLICIES = ['obliging', 'slack', 'stubborn', 'deserter'] as const;
 export type Policy = (typeof POLICIES)[number];
 
 /** The longest a run is played, turns; the turn the deserter leaves; how far behind slack keeps; how far the obliging one goes to bind someone down. */
@@ -150,11 +154,61 @@ function tendWounds(s: GameState): Command | null {
   return seenCreatures(s, fieldOf(s), h.id).some((c) => danger(s, c)) ? null : { c: 'bind', body: h.id };
 }
 
+/** A step toward a body, as an arrow key would take it, or null with no way. */
+function stepToward(s: GameState, to: { x: number; y: number }): Command | null {
+  const h = hirelingBody(s);
+  const next = wayTo(s, h.x, h.y, to.y * s.level.w + to.x)?.[0];
+  return next === undefined ? null : { c: 'step', dx: (next % s.level.w) - h.x, dy: Math.floor(next / s.level.w) - h.y };
+}
+
+/**
+ * The order standing, acted out as a player would with the keys they have: Light!, a flame of its own burning and
+ * open by them (a shut lantern opened, else F with the light, else L); Closer, walking at the speaker's side (or,
+ * beside them already, a flame held low raised; for Ivaine's call, a lantern opened or a light got going); Follow, F;
+ * Wait, a step at a time up to within `ORDERS.file` of the one who asked (at the look, of the nearer of the two Aldith
+ * leaves standing), then nothing (staying put). Null: nothing to do for it this turn (`stay` true: and don't do
+ * anything else either).
+ */
+function doOrder(s: GameState): { cmd: Command | null; stay: boolean } {
+  const o = s.party.order!;
+  const h = hirelingBody(s);
+  const by = s.bodies[o.by]!;
+  const mine = flames(s).filter((f) => f.at.on !== 'floor' && f.at.body === h.id);
+  const shut = mine.find((f) => f.kind === 'lantern' && f.trim.hood !== 'open');
+  const open = shut ? { c: 'hood', item: shut.item, hood: 'open' } as const : null;
+  const keep = h.order?.o === 'keep' ? null : ({ c: 'followParty' } as const);
+  switch (o.kind) {
+    case 'light':
+      return { cmd: open ?? (mine.length > 0 ? keep : h.order?.o === 'light' ? null : { c: 'light' }), stay: false };
+    case 'closer': {
+      if (apart(h, by) > 1) return { cmd: h.order?.o === 'follow' && h.order.body === by.id ? null : { c: 'follow', body: by.id }, stay: false };
+      if (o.call) return { cmd: open ?? (mine.some((f) => f.trim.hood === 'open') ? null : { c: 'light' }), stay: false };
+      const low = [inHand(s, h.id, 0), inHand(s, h.id, 1)].find((it) => it?.lit && it.trim?.height === 'low');
+      return { cmd: low ? { c: 'raise', item: low.id } : null, stay: false };
+    }
+    case 'follow':
+      return { cmd: keep, stay: false };
+    case 'wait': {
+      const to = s.party.stage === 'look' ? standingMembers(s).filter((b) => b.id !== by.id).sort((a, b) => apart(h, a) - apart(h, b))[0] : by;
+      return { cmd: to && apart(h, to) > ORDERS.file && h.rest === 0 ? stepToward(s, to) : null, stay: true };
+    }
+  }
+}
+
+/**
+ * Asked to Wait, not standing for it: it takes the light away, a step at a time back toward the mouth, until none of
+ * them standing is within `ORDERS.near` of it, and stays there.
+ */
+function takeAway(s: GameState): Command | null {
+  const h = hirelingBody(s);
+  if (h.rest > 0 || standingMembers(s).every((b) => apart(h, b) > ORDERS.near)) return null;
+  return stepToward(s, s.level.mouth);
+}
+
 /** What a policy does this turn, or null to let it pass. */
 export function choose(s: GameState, policy: Policy, away: { x: number; y: number }): Command | null {
   const h = hirelingBody(s);
   const p = s.party;
-  if (policy === 'refuser' && p.order) return { c: 'refuse' };
   // Down but awake, the obliging one binds its own wound; the others lie there.
   if (canStir(s)) return policy === 'obliging' && refusal(s, { c: 'bind' }) === null ? { c: 'bind' } : null;
   if (!canAct(s)) return null;
@@ -175,8 +229,7 @@ export function choose(s: GameState, policy: Policy, away: { x: number; y: numbe
     if (!inHand(s, 0, 0)?.lit && !inHand(s, 0, 1)?.lit) return h.order?.o === 'light' ? null : { c: 'light' };
     const last = standingMembers(s).at(-1);
     if (!last || apart(h, last) <= SLACK) return null;
-    const next = wayTo(s, h.x, h.y, last.y * s.level.w + last.x)?.[0];
-    return next === undefined ? null : { c: 'step', dx: (next % s.level.w) - h.x, dy: Math.floor(next / s.level.w) - h.y };
+    return stepToward(s, last);
   }
   const tend = tendFlame(s);
   if (tend) return tend;
@@ -184,7 +237,14 @@ export function choose(s: GameState, policy: Policy, away: { x: number; y: numbe
     const bind = tendWounds(s);
     if (bind) return bind;
   }
-  if (p.order && refusal(s, { c: 'obey' }) === null) return { c: 'obey' };
+  if (p.order && policy !== 'stubborn') {
+    const { cmd, stay } = doOrder(s);
+    if (cmd && refusal(s, cmd) === null) return cmd;
+    if (stay) return null;
+  }
+  // Called closer, the stubborn one stays where it is; asked to Wait, it takes the light away (F again once they move on).
+  if (policy === 'stubborn' && p.order?.kind === 'closer') return null;
+  if (policy === 'stubborn' && p.order?.kind === 'wait') return takeAway(s);
   if (h.order === null) return { c: 'followParty' };
   return null;
 }

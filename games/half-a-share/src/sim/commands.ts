@@ -2,7 +2,7 @@
 // one that can't be carried out is refused, changes nothing, and isn't recorded, and `refusal` says why (a text
 // key) without changing anything. In running time a turn with no command given is a wait, so the two ways of
 // playing are one sim (SPEC 5.2). Each is the hireling's: an action begins now and takes its turns (SPEC 5.1); while
-// one is under way, anything but `stop` and `refuse` is refused. The light order (L) plays the same actions for any
+// one is under way, anything but `stop` is refused. The light order (L) plays the same actions for any
 // body. Down but awake, a body can still bind its own wound, crawl, and leave (SPEC 10.5); once the expedition has
 // ended, nothing is taken.
 
@@ -10,11 +10,11 @@ import { BELT_HOLDS, ITEMS } from '../content/items.ts';
 import { COST } from '../content/body.ts';
 import type { Hood, Wick } from '../content/flames.ts';
 import { begin, type Body, dropFromHand, freeHand, handUsable, inHand, inPack, onBelt } from './body.ts';
-import { leave } from './end.ts';
+import { atMouth, leave } from './end.ts';
 import { bind, stab } from './fight.ts';
 import { flameCommand, lightPlan } from './flames.ts';
 import { hirelingBody, skillOf } from './hireling.ts';
-import { partyCommand, type PartyCommand } from './orders.ts';
+import { followParty, type PartyCommand } from './orders.ts';
 import type { GameState } from './state.ts';
 import { canStep, step } from './walk.ts';
 
@@ -64,9 +64,9 @@ export type Command =
   | { c: 'bind'; body?: number }
   /** Down but awake: drag themselves one tile. */
   | { c: 'crawl'; dx: number; dy: number }
-  /** Go up out of the Deep, on the mouth's tile: the expedition ends (sim/end.ts). */
+  /** Go up out of the Deep, on a tile of the mouth: the expedition ends (sim/end.ts). The page gives it for the second push out (ui/hands.ts). */
   | { c: 'leave' }
-  /** The party (sim/orders.ts): F follow them; Enter do the order standing; N refuse it. */
+  /** The party (sim/orders.ts): F follow them. No command does an order or refuses one: the hireling acts it out. */
   | PartyCommand;
 
 /** Can the hireling, on their feet, begin an action now? */
@@ -108,8 +108,6 @@ export function act(s: GameState, b: Body, cmd: Command, apply: boolean): string
     }
     return null;
   }
-  // Saying no takes no hands: it can be said while busy, or down.
-  if (cmd.c === 'refuse') return b.dead ? 'flames.refuse.down' : partyCommand(s, b, cmd, apply);
   // Down, only what a body can do lying there, and that only awake.
   if (b.dead || (b.down && cmd.c !== 'bind' && cmd.c !== 'crawl' && cmd.c !== 'leave')) return 'flames.refuse.down';
   if (b.cold) return 'fight.refuse.cold';
@@ -227,12 +225,11 @@ export function act(s: GameState, b: Body, cmd: Command, apply: boolean): string
       }
       return null;
     case 'leave':
-      if (b.x !== s.level.mouth.x || b.y !== s.level.mouth.y) return 'fight.refuse.notMouth';
+      if (!atMouth(s, b.x, b.y)) return 'fight.refuse.notMouth';
       if (apply) leave(s);
       return null;
     case 'followParty':
-    case 'obey':
-      return partyCommand(s, b, cmd, apply);
+      return followParty(s, b, apply);
     default:
       return flameCommand(s, b, cmd, apply);
   }

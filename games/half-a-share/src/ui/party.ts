@@ -1,6 +1,6 @@
 // The party on the page (SPEC 7.9, 12.2, 12.6; M0's stand-in for item 12's party strip): what they say shown over the
-// speaker, an order with its two answers as buttons (Enter does it, N refuses), a voice from the dark shown at the
-// view's top with nothing of where it came from, and a foot line of what each of the three thinks of the hireling in
+// speaker, an order brightest of their lines and standing while it stands, with nothing to press under it (the
+// player acts it out: SPEC 7.4), a voice from the dark shown at the view's top with nothing of where it came from, and a foot line of what each of the three thinks of the hireling in
 // a few plain words, or, when it is the news, how they are (down, out cold, bound, up again, dead, gone up). F follows
 // them; its button is at the end of the foot line. Every word is in the text table.
 
@@ -10,11 +10,9 @@ import { creatureOf } from '../sim/creatures.ts';
 import { partyNow } from '../sim/party.ts';
 import type { Event, GameState } from '../sim/state.ts';
 
-/** What each party key asks of the sim. */
+/** What the party's one key asks of the sim: F follows them. No key answers an order. */
 export const PARTY_KEYS = {
   KeyF: { c: 'followParty' },
-  Enter: { c: 'obey' },
-  KeyN: { c: 'refuse' },
 } as const satisfies Record<string, Command>;
 export type PartyKey = keyof typeof PARTY_KEYS;
 
@@ -24,22 +22,6 @@ export const STAY = { turns: 4, ms: 3500 } as const;
 /** Lines shown over one speaker at most. */
 const MOST = 3;
 
-/** An answer to the order standing: its key, its label's text key, the command, and why the sim won't take it now (or null). */
-export interface Answer {
-  key: PartyKey;
-  label: string;
-  cmd: Command;
-  why: string | null;
-}
-
-/** The answers to the order standing: Enter, named for what it does, and N. None when no order stands. */
-export function answersOf(s: GameState): Answer[] {
-  const o = s.party.order;
-  if (!o) return [];
-  const answer = (key: 'Enter' | 'KeyN', label: string): Answer => ({ key, label, cmd: PARTY_KEYS[key], why: refusal(s, PARTY_KEYS[key]) });
-  return [answer('Enter', `party.answer.${o.kind}`), answer('KeyN', 'party.answer.refuse')];
-}
-
 /** A line heard: who said it (a body), its text key, and the turn and the time (ms) it was heard. */
 export interface Heard {
   body: number;
@@ -48,23 +30,25 @@ export interface Heard {
   at: number;
 }
 
-/** What shows over one speaker: their lines (text keys, oldest first), the order standing last if it is theirs, with its answers. */
+/** What shows over one speaker: their lines (text keys, oldest first), the order standing last if it is theirs (`order`). */
 export interface Bubble {
   body: number;
   lines: string[];
-  answers: Answer[];
+  order: boolean;
 }
 
 /**
  * What shows over each speaker now: the lines heard within `STAY` (turns and time both), and the order standing,
- * which stays while it stands. Speakers in the order they last spoke.
+ * which stays while it stands. Speakers in the order they last spoke. Once the expedition has ended, none.
  */
 export function bubblesOf(s: GameState, heard: readonly Heard[], now: number): Bubble[] {
+  // Ended, nothing more is said, nor any order answered.
+  if (s.end) return [];
   const o = s.party.order;
   const out: Bubble[] = [];
   const of = (body: number) => {
     let b = out.find((x) => x.body === body);
-    if (!b) out.push((b = { body, lines: [], answers: [] }));
+    if (!b) out.push((b = { body, lines: [], order: false }));
     return b;
   };
   for (const h of heard) {
@@ -74,7 +58,7 @@ export function bubblesOf(s: GameState, heard: readonly Heard[], now: number): B
   if (o) {
     const b = of(o.by);
     b.lines.push(o.line);
-    b.answers = answersOf(s);
+    b.order = true;
   }
   for (const b of out) b.lines = b.lines.slice(-MOST);
   return out;
@@ -115,9 +99,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '
   return e;
 }
 
-/** A button for a key that doesn't take the keyboard's focus (so Enter stays the page's), dimmed if the sim won't take it now. */
-export function button(label: string, dim: boolean, press: () => void): HTMLButtonElement {
-  const e = el('button', dim ? 'answer dim' : 'answer', label);
+/** A button for a key that doesn't take the keyboard's focus (so Space and the keys stay the page's). */
+export function button(label: string, press: () => void): HTMLButtonElement {
+  const e = el('button', 'answer', label);
   e.type = 'button';
   e.tabIndex = -1;
   e.addEventListener('mousedown', (ev) => ev.preventDefault());
@@ -128,7 +112,7 @@ export function button(label: string, dim: boolean, press: () => void): HTMLButt
 /** Write the foot line into its element: each of the three, then F's button when F would be taken. */
 export function showParty(box: HTMLElement, s: GameState, press: (key: PartyKey) => void): void {
   const line = footOf(s).map((t) => el('span', 'slot', t));
-  if (refusal(s, PARTY_KEYS.KeyF) === null) line.push(button(say('party.answer.followParty'), false, () => press('KeyF')));
+  if (refusal(s, PARTY_KEYS.KeyF) === null) line.push(button(say('party.answer.followParty'), () => press('KeyF')));
   box.replaceChildren(...line);
 }
 
@@ -141,7 +125,6 @@ export function showParty(box: HTMLElement, s: GameState, press: (key: PartyKey)
 export function createSpeech(
   layer: HTMLElement,
   canvas: HTMLCanvasElement,
-  press: (key: PartyKey) => void,
 ): {
   heard(s: GameState, events: readonly Event[], now: number): void;
   show(s: GameState, placeOf: (body: number) => { x: number; y: number } | null, now: number): void;
@@ -167,25 +150,20 @@ export function createSpeech(
       const over: { e: HTMLElement; x: number; y: number }[] = [];
       for (const b of bubbles) {
         const at = placeOf(b.body);
-        const was = JSON.stringify([b.lines, b.answers.map((a) => a.why === null), at === null]);
+        const was = JSON.stringify([b.lines, b.order, at === null]);
         let x = shown.get(b.body);
         if (!x || x.was !== was) {
           const e = el('div', at ? 'said' : 'said dark');
           if (!at) e.append(el('div', 'who', say('party.page.dark', { name: nameOf(s, b.body) })));
           // The order standing, last of its speaker's lines, reads brightest of all.
-          b.lines.forEach((l, i) => e.append(el('div', b.answers.length && i === b.lines.length - 1 ? 'line order' : 'line', say(l))));
-          if (b.answers.length) {
-            const row = el('div', 'answers');
-            for (const a of b.answers) row.append(button(say(a.label), a.why !== null, () => press(a.key)));
-            e.append(row);
-          }
+          b.lines.forEach((l, i) => e.append(el('div', b.order && i === b.lines.length - 1 ? 'line order' : 'line', say(l))));
           x?.e.remove();
           (at ? layer : dark).append(e);
           x = { e, was };
           shown.set(b.body, x);
         }
         // The order's own first, so it keeps its place over its speaker.
-        if (at) over[b.answers.length ? 'unshift' : 'push']({ e: x.e, ...at });
+        if (at) over[b.order ? 'unshift' : 'push']({ e: x.e, ...at });
       }
       // Over each figure's head, kept inside the view; one that would cover another already placed goes up above it.
       const placed: { left: number; right: number; top: number; bottom: number }[] = [];

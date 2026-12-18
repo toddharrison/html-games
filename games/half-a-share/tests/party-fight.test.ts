@@ -6,6 +6,7 @@
 // down, by opinion; home first, the wait by opinion, and going up; a replay with creatures and casting. Creatures are
 // placed by hand and held still (their own turn is never played), so what is tested is the party's decisions.
 
+import type { LightField } from '@html-games/light';
 import { describe, expect, it } from 'vitest';
 import { BODY, GRADE } from '../src/content/body.ts';
 import { BIND, END } from '../src/content/fight.ts';
@@ -16,7 +17,7 @@ import { type Body, hurt, type Item, tickBody } from '../src/sim/body.ts';
 import { applyCommand, refusal } from '../src/sim/commands.ts';
 import { addCreature, creatureOf, seenCreatures } from '../src/sim/creatures.ts';
 import { walkable } from '../src/sim/deep/level.ts';
-import { finishBinding } from '../src/sim/fight.ts';
+import { finishBinding, strike } from '../src/sim/fight.ts';
 import { finishTask, tickFlames, tickLight } from '../src/sim/flames.ts';
 import { hirelingBody } from '../src/sim/hireling.ts';
 import { fieldOf, seen, sightOf } from '../src/sim/light.ts';
@@ -68,11 +69,15 @@ function foe(s: GameState, x: number, y: number, kind: 'tapper' | 'moth' = 'tapp
   return b;
 }
 
-/** A turn with the creatures held: everything `step` does but the creatures' own turn. */
-function heldTurn(s: GameState): void {
+/**
+ * A turn with the creatures held: everything `step` does but the creatures' own turn; `theirs`, if given, in its place
+ * (after the light, before the party's turn).
+ */
+function heldTurn(s: GameState, theirs?: (field: LightField) => void): void {
   s.events = [];
   tickFlames(s);
   const field = tickLight(s);
+  theirs?.(field);
   tickParty(s, field);
   for (const b of s.bodies) {
     tickBody(s, b);
@@ -161,6 +166,91 @@ describe('seen: the fight begins, and ends', () => {
     heldTurn(s);
     expect(s.party.fight).not.toBeNull();
     expect(said(s)).toEqual(expect.arrayContaining([expect.objectContaining({ why: expect.stringMatching(/^party\.sight\.moth\./) })]));
+  });
+});
+
+describe('a creature that keeps its distance', () => {
+  const watchLines = (s: GameState) => said(s).filter((e) => e.why.startsWith('party.say.watch.'));
+
+  it('stood off a while, they go on, watchful (the leader says so, once); seen again it is no fight, even two steps off; beside one of them it is', () => {
+    const { s, a } = gallery('out');
+    noCasting(s);
+    const t = foe(s, 17, 23);
+    heldTurn(s);
+    expect(s.party.fight).not.toBeNull();
+    let over = -1;
+    let watched = 0;
+    for (let n = 1; n <= FIGHTING.standoff + 1 && over < 0; n++) {
+      heldTurn(s);
+      watched += watchLines(s).length;
+      if (s.party.fight === null) over = n;
+    }
+    // No blow has passed: after the standoff they go on, with a word from the leader, and a Follow.
+    expect(over).toBe(FIGHTING.standoff);
+    expect(watched).toBe(1);
+    expect(said(s)).toEqual(expect.arrayContaining([expect.objectContaining({ body: ALDITH, why: expect.stringMatching(/^party\.say\.watch\./) })]));
+    expect(said(s)).toEqual(expect.arrayContaining([expect.objectContaining({ body: ALDITH, order: 'follow' })]));
+    expect(s.party.watched).toEqual([t.id]);
+    // Still in sight as they go: no fight called again, no word again; they walk on.
+    expect(seenCreatures(s, fieldOf(s), ALDITH)).toContain(t);
+    const x = a.x;
+    for (let n = 0; n < 6; n++) {
+      heldTurn(s);
+      expect(s.party.fight, `turn ${n}`).toBeNull();
+      expect(watchLines(s)).toEqual([]);
+    }
+    expect(a.x).toBeLessThan(x);
+    // Two steps off one of them, keeping off: still no fight.
+    const last = [hirelingBody(s), ...standingMembers(s)].sort((p, q) => q.x - p.x)[0]!;
+    moveTo(t, last.x + FIGHTING.near, last.y);
+    expect(Math.min(...[hirelingBody(s), ...standingMembers(s)].map((o) => apart(o, t)))).toBe(FIGHTING.near);
+    expect(standingMembers(s).some((o) => seenCreatures(s, fieldOf(s), o.id).includes(t))).toBe(true);
+    heldTurn(s);
+    expect(s.party.fight).toBeNull();
+    // It comes up beside one of them: a fight again.
+    moveTo(t, last.x + FIGHTING.beside, last.y);
+    heldTurn(s);
+    expect(s.party.fight).not.toBeNull();
+  });
+
+  it('no standoff while blows pass', () => {
+    const { s, a } = gallery('out');
+    noCasting(s);
+    const t = foe(s, 17, 23);
+    for (let n = 0; n < FIGHTING.standoff * 2; n++) {
+      // Every few turns a blow passes (Aldith's, by the one rule, at no more than a graze's power): not a standoff.
+      heldTurn(s, (field) => {
+        if (n % 4 === 0) strike(s, field, a, t, { power: 1 });
+      });
+      expect(t.down).toBe(false);
+      expect(s.party.fight, `turn ${n}`).not.toBeNull();
+    }
+  });
+
+  it('called clear, the same creature seen again at a distance is no fight; striking one of them, it is', () => {
+    const { s, v } = gallery('out');
+    noCasting(s);
+    const t = foe(s, 17, 23);
+    heldTurn(s);
+    expect(s.party.fight).not.toBeNull();
+    // Out of sight in the dark: the fight is called clear after its calm turns.
+    moveTo(t, 23, 23);
+    for (let n = 0; n < FIGHTING.calm + 1 && s.party.fight; n++) heldTurn(s);
+    expect(s.party.fight).toBeNull();
+    expect(s.party.watched).toEqual([t.id]);
+    // Back at the edge of the light, keeping off: they walk on.
+    moveTo(t, s.bodies[ALDITH]!.x + 4, 23);
+    expect(seenCreatures(s, fieldOf(s), ALDITH)).toContain(t);
+    for (let n = 0; n < 3; n++) {
+      heldTurn(s);
+      expect(s.party.fight, `turn ${n}`).toBeNull();
+      expect(said(s).filter((e) => e.why.startsWith('party.sight.'))).toEqual([]);
+    }
+    // It strikes one of them: a fight.
+    v.struckBy = t.id;
+    v.struckAt = s.turn;
+    heldTurn(s);
+    expect(s.party.fight).not.toBeNull();
   });
 });
 

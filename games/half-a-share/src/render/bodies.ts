@@ -5,11 +5,14 @@
 // (bound, a binding over them); a weak arm hangs, a hurt leg limps (SPEC 10.5). The creatures in the same style: the
 // tapper pale and flat on eight thin legs, two feelers twice its length tapping ahead of it; the snuff-moth grey and
 // dusty, its wings beating, fluttering about the flame it feeds on. A blow is drawn as a lunge and a flinch (the view
-// passes each body's `Nudge`). Nobody the hireling can't see is drawn, nor anyone gone up out of the Deep.
+// passes each body's `Nudge`). Nobody stands stock still: standing, each breathes, and now and then shifts its weight,
+// looks about, or does what it does by habit, in its own time (`idleOf`). Nobody the hireling can't see is drawn, nor
+// anyone gone up out of the Deep.
 
 import type { LightField } from '@html-games/light';
 import { GRADE, type Place } from '../content/body.ts';
-import { CAST_LOOK, FIGHT_LOOK, FLAME_LOOK } from '../content/light.ts';
+import { CAST_LOOK, FIGHT_LOOK, FLAME_LOOK, IDLE } from '../content/light.ts';
+import { CREATURES } from '../content/creatures.ts';
 import type { Who } from '../content/party.ts';
 import { type Body, fearShown, handWeak, inHand, type Item, strideDone, worst } from '../sim/body.ts';
 import { type Creature, creatureOf } from '../sim/creatures.ts';
@@ -17,6 +20,7 @@ import { draughtAt } from '../sim/draught.ts';
 import { flameOf, gutterOf, seen } from '../sim/light.ts';
 import { memberOf } from '../sim/party.ts';
 import type { GameState } from '../sim/state.ts';
+import { airWayAt } from './air.ts';
 import type { FlameAt, Window } from './glow.ts';
 import { noise, rollAt } from './noise.ts';
 
@@ -47,8 +51,11 @@ export function hookAt(s: GameState, b: Body, alpha: number): { x: number; y: nu
 }
 
 /**
- * Every flame alight, where its fire is drawn and how: a lantern's wick and hood, how far it gutters, the draught it
- * is in, and a held one swinging in shaking hands (not for someone who asks for less motion).
+ * Every flame alight, where its fire is drawn and how: a lantern's wick and hood, how far it gutters, the air it
+ * feels, and a held one swinging in shaking hands (not for someone who asks for less motion). The air (SPEC 12.1):
+ * the draught where it is (set down, half of it); carried, the wind of its carrying, behind the step while the step
+ * is under way (`FLAME_LOOK.trail`); drawn on, a lean toward whoever draws (SPEC 9.7). A lantern's glass keeps all
+ * of it out. Its smoke goes with the draught alone.
  */
 export function flamesAt(s: GameState, alpha: number, t: number, calm: boolean): FlameAt[] {
   const out: FlameAt[] = [];
@@ -62,17 +69,26 @@ export function flamesAt(s: GameState, alpha: number, t: number, calm: boolean):
       at.x += (noise(t * 0.003, it.id * 5 + 1) - 0.5) * 2 * FLAME_LOOK.shaking.swing;
       at.y += (noise(t * 0.003, it.id * 5 + 2) - 0.5) * 2 * FLAME_LOOK.shaking.swing;
     }
+    // The draught's strength where it is (the sim's), the way the air runs there as the drawing has it (smooth along
+    // the gallery); behind glass, none; set down, half.
     const d = holder ? draughtAt(s, holder.x, holder.y) : draughtAt(s, (it.at as { x: number }).x, (it.at as { y: number }).y);
-    // Behind glass, no draught; set down, half of it.
-    const k = kind === 'lantern' ? 0 : (d.strength * (holder ? 1 : 0.5)) / 100 / (Math.hypot(d.dx, d.dy) || 1);
-    const wind = { x: d.dx * k, y: d.dy * k };
-    // Drawn on, it leans toward whoever draws (SPEC 9.7), as a draught would lean it; a lantern's glass keeps it upright.
+    const glass = kind === 'lantern';
+    const k = glass ? 0 : (d.strength * (holder ? 1 : 0.5)) / 100;
+    const way = k === 0 ? null : airWayAt(s, at.x, at.y);
+    const wind = way ? { x: way.x * k, y: way.y * k } : { x: 0, y: 0 };
+    const air = { ...wind };
+    // Carried, the wind of its own carrying while the step is under way: behind the step, faster for a longer one.
+    if (holder && !glass && strideDone(s, holder, alpha) < 1) {
+      air.x -= ((holder.x - holder.px) / holder.stride) * FLAME_LOOK.trail;
+      air.y -= ((holder.y - holder.py) / holder.stride) * FLAME_LOOK.trail;
+    }
+    // Drawn on, it leans toward whoever draws (SPEC 9.7), as a draught would lean it.
     const draw = s.cast.drawing;
-    if (draw && draw.items.includes(it.id) && kind !== 'lantern') {
+    if (draw && draw.items.includes(it.id) && !glass) {
       const to = drawnAt(s, s.bodies[draw.by]!, alpha);
       const n = Math.hypot(to.x - at.x, to.y - at.y) || 1;
-      wind.x += ((to.x - at.x) / n) * CAST_LOOK.lean;
-      wind.y += ((to.y - at.y) / n) * CAST_LOOK.lean;
+      air.x += ((to.x - at.x) / n) * CAST_LOOK.lean;
+      air.y += ((to.y - at.y) / n) * CAST_LOOK.lean;
     }
     out.push({
       id: it.id,
@@ -82,6 +98,7 @@ export function flamesAt(s: GameState, alpha: number, t: number, calm: boolean):
       size: kind === 'lantern' ? FLAME_LOOK.wick[it.trim.wick] : 1,
       shrunk: it.shrunk ?? 0,
       wind,
+      air,
       gutter: Math.max(gutterOf(kind, it.life ?? 0), shaken ? FLAME_LOOK.shaking.gutter : 0),
       hood: kind === 'lantern' ? it.trim.hood : 'open',
       shaken,
@@ -111,7 +128,8 @@ function across(x: number, y: number, ax: number, ay: number, bx: number, by: nu
  */
 interface Look {
   head(x: number, y: number): Colour;
-  gear(x: number, y: number): Colour;
+  /** What they wear or carry, `habit` (0 to 1) of the way through what they do with it by habit. */
+  gear(x: number, y: number, habit: number): Colour;
   coat: RGB;
   /** How far ahead the coat's middle sits (back is negative), half its length front to back, and half its width. */
   back: number;
@@ -120,6 +138,8 @@ interface Look {
   /** How far out to the side the arms hang. */
   arm: number;
   holds: readonly [boolean, boolean];
+  /** Where the left hand goes by habit, at its fullest (ahead and out), if it goes anywhere. */
+  hand?: readonly [number, number];
 }
 
 const SKIN = [214, 168, 134];
@@ -140,7 +160,10 @@ const HIRELING: Look = {
     const r = round(x, y, 0.04, 0, 0.145, 0.135);
     return r >= 1 ? null : x > 0.1 ? SKIN : r < 0.45 ? HOOD : shade(HOOD, 0.82);
   },
-  gear(x, y) {
+  gear(x, y, habit) {
+    // By habit, the pack eased on the shoulders.
+    x -= IDLE.habit.pack[0] * habit;
+    y -= IDLE.habit.pack[1] * habit;
     if (Math.abs(y) < 0.15 && x > -0.33 && x < -0.06) return x < -0.25 ? ROLL : Math.abs(y) > 0.11 ? shade(PACK, 0.75) : PACK;
     return null;
   },
@@ -173,6 +196,8 @@ const ALDITH: Look = {
   wide: 0.26,
   arm: 0.21,
   holds: [false, false],
+  // By habit, her hand to the hilt.
+  hand: IDLE.habit.hilt,
 };
 
 // Bram: broad, in dull green; a steel cap bright on the crown; a round shield on the left arm, its iron rim and boss.
@@ -183,7 +208,10 @@ const BRAM: Look = {
     if (x > 0.15) return SKIN;
     return r > 0.7 ? [104, 106, 112] : round(x, y, 0.07, 0.04, 0.08, 0.07) < 1 ? [214, 214, 212] : [156, 158, 162];
   },
-  gear(x, y) {
+  gear(x, y, habit) {
+    // By habit, the shield settled on the arm.
+    x -= IDLE.habit.shield[0] * habit;
+    y -= IDLE.habit.shield[1] * habit;
     const r = round(x, y, 0.06, -0.35, 0.16, 0.16);
     if (r >= 1) return null;
     return r > 0.62 ? [96, 96, 102] : r < 0.08 ? [196, 196, 198] : [150, 112, 66];
@@ -204,8 +232,11 @@ const IVAINE: Look = {
     if (r < 1) return x > 0.1 ? SKIN : r < 0.5 ? [206, 178, 120] : [176, 148, 96];
     return round(x, y, -0.13, 0, 0.07, 0.04) < 1 ? [176, 148, 96] : null;
   },
-  gear(x, y) {
-    const s = across(x, y, -0.18, 0.23, 0.38, 0.2);
+  gear(x, y, habit) {
+    // By habit, the staff turned about her hand.
+    const a = -IDLE.habit.staff * habit;
+    const [ux, uy] = [x - 0.24, y - 0.21];
+    const s = across(0.24 + ux * Math.cos(a) - uy * Math.sin(a), 0.21 + ux * Math.sin(a) + uy * Math.cos(a), -0.18, 0.23, 0.38, 0.2);
     if (s.d < 0.035) return s.k > 0.88 ? [204, 184, 128] : [136, 100, 62];
     if (x > -0.12 && x < 0.02 && Math.abs(y + 0.27) < 0.05) return x > -0.02 ? [222, 210, 176] : [122, 46, 40];
     return null;
@@ -228,23 +259,80 @@ interface Hurts {
 }
 const WHOLE: Hurts = { hang: [false, false], limp: [false, false] };
 
-/** The figure's colour at a point of its own (tiles; x ahead, y to its right), or null outside it. */
-function figure(look: Look, x: number, y: number, swing: number, reach: readonly [boolean, boolean], hurts: Hurts = WHOLE): Colour {
-  const head = look.head(x, y);
+/**
+ * A body's idle movement this frame (SPEC 12.1, "nobody stands stock still"): its breath, 0 to 1 of the deepest; how
+ * far it sways over its feet to its right (own tiles; the left negative); how far its head turns to its right
+ * (radians); and how far through its habit it is, 0 to 1.
+ */
+export interface Idle {
+  breath: number;
+  sway: number;
+  turn: number;
+  habit: number;
+}
+export const STILL: Idle = { breath: 0, sway: 0, turn: 0, habit: 0 };
+
+/** How a body breathes, by the sim's measures of it: once every so many ms, and how deep (1 at rest). */
+export function breathOf(b: Body): { every: number; deep: number } {
+  const { every, winded, fear, cold } = IDLE.breath;
+  const f = fearShown(b);
+  const pace = (1 + fear.pace * f) * (b.winded ? winded.pace : 1);
+  return { every: every / pace, deep: (1 - fear.deep * f) * (b.winded ? winded.deep : 1) * (b.cold ? cold : 1) };
+}
+
+/**
+ * How a body moves at time `t` (ms) while it isn't stepping: each in its own time, by its id. On its feet it
+ * breathes and, once in several seconds, sways, looks about, or does its habit; down, or a tapper, it only breathes;
+ * a moth is as its wings have it; the dead are still. Still for someone who asks for less motion and in a held picture (`calm`).
+ */
+export function idleOf(s: GameState, b: Body, alpha: number, t: number, calm: boolean): Idle {
+  const c = creatureOf(s, b.id);
+  if (calm || b.dead || c?.kind === 'moth' || strideDone(s, b, alpha) < 1) return { ...STILL };
+  const own = (k: number) => rollAt(b.id, 0, k);
+  const { every, deep } = breathOf(b);
+  const beat = every * (1 + IDLE.breath.spread * (2 * own(40) - 1));
+  const breath = deep * (0.5 - 0.5 * Math.cos((2 * Math.PI * t) / beat + 2 * Math.PI * own(41)));
+  if (b.down || c) return { ...STILL, breath };
+  const { lasts, sway, look, shares } = IDLE.shift;
+  const span = IDLE.shift.every * (1 + IDLE.shift.spread * (2 * own(42) - 1));
+  const u = t / span + own(43);
+  const n = Math.floor(u);
+  const into = ((u - n) * span) / lasts;
+  if (into >= 1) return { ...STILL, breath };
+  const k = Math.sin(Math.PI * into) ** 2;
+  const what = rollAt(n, b.id, 44);
+  const side = rollAt(n, b.id, 45) < 0.5 ? -1 : 1;
+  if (what < shares.sway) return { ...STILL, breath, sway: side * sway * k };
+  if (what < shares.sway + shares.look) return { ...STILL, breath, turn: side * look * k };
+  return { ...STILL, breath, habit: k };
+}
+
+/**
+ * The figure's colour at a point of its own (tiles; x ahead, y to its right), or null outside it, as it stands this
+ * frame (`idle`): its coat and shoulders swelling with its breath, its head and body swaying over its feet and the
+ * hands that hold things, its head turned, its habit.
+ */
+function figure(look: Look, x: number, y: number, swing: number, reach: readonly [boolean, boolean], hurts: Hurts = WHOLE, idle: Idle = STILL): Colour {
+  const swell = idle.breath * IDLE.breath.swell;
+  const by = y - idle.sway;
+  const [c, sn] = [Math.cos(idle.turn), Math.sin(idle.turn)];
+  const head = look.head(0.04 + (x - 0.04) * c + by * sn, by * c - (x - 0.04) * sn);
   if (head) return head;
-  const gear = look.gear(x, y);
+  const gear = look.gear(x, by, idle.habit);
   if (gear) return gear;
   for (const side of [-1, 1] as const) {
-    // An arm out to what it holds, or swinging at the side; a weak one hangs still, a little back and in.
+    // An arm out to what it holds, or swinging at the side; a weak one hangs still, a little back and in. One at the
+    // side goes with the shoulders; the left goes where the habit takes it.
     const hand = side === -1 ? 0 : 1;
     const hang = hurts.hang[hand];
     const out = !hang && (reach[hand] || look.holds[hand]);
-    const ahead = hang ? -0.03 : out ? 0.24 : 0.02 + 0.08 * swing * side;
+    const habit = hand === 0 && !hang && !out && look.hand ? look.hand : [0, 0];
+    const ahead = (hang ? -0.03 : out ? 0.24 : 0.02 + 0.08 * swing * side) + habit[0]! * idle.habit;
     const dx = x - Math.max(0, Math.min(ahead, x));
-    const dy = y - side * (hang ? look.arm - 0.015 : look.arm);
+    const dy = (out ? y : by) - side * ((hang ? look.arm - 0.015 : look.arm) + swell * 0.6 + habit[1]! * idle.habit);
     if (dx * dx + dy * dy < 0.0046) return x > ahead - 0.06 ? SKIN : shade(look.coat, 0.86);
   }
-  if (round(x, y, look.back, 0, look.long, look.wide) < 1) return look.coat;
+  if (round(x, by, look.back, 0, look.long, look.wide + swell) < 1) return look.coat;
   for (const side of [-1, 1] as const) {
     const k = hurts.limp[side === -1 ? 0 : 1] ? FIGHT_LOOK.limp.swing : 1;
     if (round(x, y, 0.15 * swing * side * k, side * 0.1, 0.12, 0.06) < 1) return BOOT;
@@ -391,14 +479,42 @@ export function creatureAt(s: GameState, b: Body, c: Creature, fires: readonly F
   const mates = s.creatures.filter((o) => o.on === c.on && o.kind === 'moth' && !s.bodies[o.body]!.down && !s.bodies[o.body]!.dead);
   const i = Math.max(0, mates.indexOf(c));
   const n = Math.max(1, mates.length);
-  let a: number;
-  if (on.holder !== null) {
-    const h = drawnAt(s, s.bodies[on.holder]!, alpha);
-    const sway = calm ? 0 : 0.4 * (noise(t * 0.0015, on.id * 7 + 3) - 0.5) * 2;
-    a = Math.atan2(on.y - h.y, on.x - h.x) + (n > 1 ? (i / (n - 1) - 0.5) * FIGHT_LOOK.moth.fan : 0) + sway;
-  } else a = (calm ? 0 : t * 0.002) + (i * 2 * Math.PI) / n;
+  const a = on.holder !== null ? fanned(s, on, i, n, alpha, calm ? 0 : 0.4 * (noise(t * 0.0015, on.id * 7 + 3) - 0.5) * 2) : (calm ? 0 : t * 0.002) + (i * 2 * Math.PI) / n;
   const wob = calm ? 1 : 0.85 + 0.15 * noise(t * 0.002, b.id * 13 + 1);
   return { x: on.x + Math.cos(a) * FIGHT_LOOK.moth.ring * wob, y: on.y + Math.sin(a) * FIGHT_LOOK.moth.ring * 0.85 * wob };
+}
+
+/**
+ * The way (radians) the `i`th of `n` moths on a held flame is from it: spread evenly over the fan on the flame's far
+ * side from its holder (turned by `sway`), leaving out the tongue the air draws the flame into and anyone else
+ * standing by it. Where those take much of the fan it widens, never round behind the flame toward the holder.
+ */
+function fanned(s: GameState, f: FlameAt, i: number, n: number, alpha: number, sway: number): number {
+  const h = drawnAt(s, s.bodies[f.holder!]!, alpha);
+  const mid = Math.atan2(f.y - h.y, f.x - h.x) + sway;
+  const blow = Math.hypot(f.air.x, f.air.y);
+  const clear: { a: number; by: number }[] = [];
+  if (blow > 0.05) clear.push({ a: Math.atan2(f.air.y, f.air.x), by: FIGHT_LOOK.moth.tongue * Math.min(1, blow * 2) });
+  for (const o of s.bodies) {
+    if (o.id === f.holder || o.dead || creatureOf(s, o.id)) continue;
+    const p = drawnAt(s, o, alpha);
+    if (Math.hypot(p.x - f.x, p.y - f.y) < FIGHT_LOOK.moth.near) clear.push({ a: Math.atan2(p.y - f.y, p.x - f.x), by: FIGHT_LOOK.moth.body });
+  }
+  const off = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  const STEPS = 48;
+  for (const keep of [clear, clear.slice(0, blow > 0.05 ? 1 : 0)]) {
+    for (let half = FIGHT_LOOK.moth.fan / 2; half <= FIGHT_LOOK.moth.widest + 1e-9; half += 0.1) {
+      const free: number[] = [];
+      for (let k = 0; k <= STEPS; k++) {
+        const a = mid - half + (2 * half * k) / STEPS;
+        if (keep.every((x) => off(a, x.a) >= x.by)) free.push(a);
+      }
+      if (free.length * ((2 * half) / STEPS) >= FIGHT_LOOK.moth.fan * 0.75 || (half + 0.1 > FIGHT_LOOK.moth.widest && free.length)) {
+        return free[n > 1 ? Math.round((i * (free.length - 1)) / (n - 1)) : Math.floor(free.length / 2)]!;
+      }
+    }
+  }
+  return mid;
 }
 
 /** Where a staff's head (or else the right hand) is, in tiles: what a wick draws a flame's light to. */
@@ -435,8 +551,11 @@ export interface Nudge {
   y: number;
 }
 
+/** What drawing a body takes of a canvas. */
+type Pen = Pick<CanvasRenderingContext2D, 'fillStyle' | 'fillRect'>;
+
 /** What is held, along the way its holder faces. */
-function drawHeld(g: CanvasRenderingContext2D, it: Item, x: number, y: number, fx: number, fy: number, v: Window): void {
+function drawHeld(g: Pen, it: Item, x: number, y: number, fx: number, fy: number, v: Window): void {
   const px = Math.round(x * v.per - v.x0);
   const py = Math.round(y * v.per - v.y0);
   if (it.kind === 'torch') {
@@ -459,12 +578,27 @@ function drawHeld(g: CanvasRenderingContext2D, it: Item, x: number, y: number, f
 }
 
 /**
+ * The order bodies are drawn in (SPEC 12.1): whatever lies on the floor (dead or down, creature or person) first, then
+ * everyone on their feet, then whatever is on the wing (by `s`'s creatures; without it, nothing is); within each, as
+ * given. What is overhead goes over them all (render/overhead.ts).
+ */
+export function inDrawOrder(bodies: readonly Body[], s?: GameState): Body[] {
+  const lying = (b: Body) => b.down || b.dead;
+  const flying = (b: Body) => {
+    const c = s && creatureOf(s, b.id);
+    return !!c && CREATURES[c.kind].flies;
+  };
+  return [...bodies.filter(lying), ...bodies.filter((b) => !lying(b) && !flying(b)), ...bodies.filter((b) => !lying(b) && flying(b))];
+}
+
+/**
  * Draw these bodies, and what lies on the floor, onto the scene: each moved by its `nudges` (a blow's lunge or
- * flinch), a moth where `creatureAt` puts it about the flames as drawn (`fires`), still for someone who asks for less
- * motion (`calm`). Each wound is a mark at its place.
+ * flinch), a moth where `creatureAt` puts it about the flames as drawn (`fires`), each standing body as it idles
+ * (`idleOf`), all still for someone who asks for less motion (`calm`). Each wound is a mark at its place. Every pixel
+ * drawn is marked in `under` (one a pixel of the canvas), for what hangs overhead to be seen through there.
  */
 export function drawBodies(
-  g: CanvasRenderingContext2D,
+  canvas: CanvasRenderingContext2D,
   s: GameState,
   bodies: readonly Body[],
   v: Window,
@@ -473,9 +607,26 @@ export function drawBodies(
   nudges: readonly Nudge[],
   fires: readonly FlameAt[],
   calm: boolean,
+  under?: Uint8Array,
 ): void {
+  const W = canvas.canvas.width;
+  const H = canvas.canvas.height;
+  const g: Pen = {
+    get fillStyle() {
+      return canvas.fillStyle;
+    },
+    set fillStyle(c) {
+      canvas.fillStyle = c;
+    },
+    fillRect(x, y, w, h) {
+      canvas.fillRect(x, y, w, h);
+      if (!under) return;
+      for (let py = Math.max(0, y); py < Math.min(H, y + h); py++) for (let px = Math.max(0, x); px < Math.min(W, x + w); px++) under[py * W + px] = 1;
+    },
+  };
   for (const it of s.items) if (it.at.on === 'floor') drawHeld(g, it, it.at.x + 0.5, it.at.y + 0.5, 0.7, -0.7, v);
-  for (const b of bodies) {
+  // Each with what is theirs (held things, wounds, the hook), so a standing figure's are over the fallen too.
+  for (const b of inDrawOrder(bodies, s)) {
     const c = creatureOf(s, b.id);
     const member = memberOf(s, b.id);
     const who = member ? LOOKS[member.who] : HIRELING;
@@ -485,6 +636,9 @@ export function drawBodies(
       at.x += push.x;
       at.y += push.y;
     }
+    // Idling, breathing through a blow but never swaying or looking about in it.
+    const idle = idleOf(s, b, alpha, t, calm);
+    if (push) Object.assign(idle, { sway: 0, turn: 0, habit: 0 });
     const fear = fearShown(b);
     if (fear >= 2 && !b.dead) {
       // Each to their own trembling.
@@ -507,7 +661,7 @@ export function drawBodies(
     let R = 12;
     if (c?.kind === 'tapper') {
       const tap = (k: number) => (calm || b.down || b.dead ? 0 : noise(t * 0.005, b.id * 7 + k) * 2 - 1);
-      const lines = tapperLines(swing, [tap(0), tap(3)], b.down || b.dead ? 1 : 0, worst(b, 'feelers') >= GRADE.wound);
+      const lines = tapperLines(swing, [tap(0), tap(3)], b.down || b.dead ? 1 : idle.breath * IDLE.tapper, worst(b, 'feelers') >= GRADE.wound);
       paint = (x, y) => tapper(x, y, lines);
       edged = tapperBody;
       R = 26;
@@ -518,7 +672,7 @@ export function drawBodies(
       R = 9;
     } else if (b.down) {
       // Lying, it is the same figure at its length.
-      paint = (x, y) => figure(who, x * 0.62, y * 1.1, 0.9, [true, true]);
+      paint = (x, y) => figure(who, x * 0.62, y * 1.1, 0.9, [true, true], WHOLE, idle);
     } else {
       const hurts: Hurts = {
         hang: [handWeak(b, 0), handWeak(b, 1)],
@@ -530,7 +684,7 @@ export function drawBodies(
         at.x -= fy * dip * FIGHT_LOOK.limp.dip * Math.abs(swing);
         at.y += fx * dip * FIGHT_LOOK.limp.dip * Math.abs(swing);
       }
-      paint = (x, y) => figure(who, x, y, swing, [held[0] !== null, held[1] !== null], hurts);
+      paint = (x, y) => figure(who, x, y, swing, [held[0] !== null, held[1] !== null], hurts, idle);
     }
     if (!c) {
       for (const h of [0, 1] as const) {

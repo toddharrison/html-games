@@ -37,10 +37,9 @@ export interface Death {
 /**
  * A body's standing order, played out a step a turn until it ends or something stops it (SPEC 5.2). `light`: get
  * another light going, a step at a time (sim/flames.ts `lightPlan`), until one is lit. `keep`: follow the party,
- * keeping the light where it serves them (sim/party.ts `playKeep`). `stand`: stand still until the party's Wait is
- * done (sim/orders.ts).
+ * keeping the light where it serves them (sim/party.ts `playKeep`).
  */
-export type Order = { o: 'goto'; x: number; y: number } | { o: 'follow'; body: number } | { o: 'light' } | { o: 'keep' } | { o: 'stand' };
+export type Order = { o: 'goto'; x: number; y: number } | { o: 'follow'; body: number } | { o: 'light' } | { o: 'keep' };
 
 /** An action whose effect lands when its turns are done (sim/flames.ts `finishTask`; a binding, sim/fight.ts `finishBinding`). */
 export type Task = { t: 'light'; item: number; from: number } | { t: 'strike'; item: number } | { t: 'fill'; item: number } | { t: 'bind'; body: number };

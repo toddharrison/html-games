@@ -2,12 +2,14 @@
 // frame it draws the unlit scene, what glows, and the air over the part of the level in view, and hands them to the
 // light layer with the lights, the field, and what the hireling has in sight. The fight's moments (SPEC 9.7, 10.5): a
 // blow told is drawn for a moment as a lunge and a flinch, and the wick's work and the moths' embers (render/cast.ts)
-// are drawn with their light given to the layer. It reads the state and changes nothing.
+// are drawn with their light given to the layer. What hangs from the roof (render/overhead.ts) is laid over all of it,
+// see-through a little over whoever is beneath. It reads the state and changes nothing.
 
 import type { LightField, LightGrid } from '@html-games/light';
+import { makeStore } from '@html-games/core/platform';
 import { type Agreement, checkAgreement, createLightLayer, flickerOf, type LayerFrame, type LayerLight, type Wake } from '@html-games/light/webgl';
 import { CRYSTAL } from '../content/flames.ts';
-import { CRYSTAL_RAYS, EXPOSURE, FIGHT_LOOK, FLAME_LOOK, FLAMES, GLOWS, MOTES, RINGS, SEE } from '../content/light.ts';
+import { CRYSTAL_RAYS, EXPOSURE, FIGHT_LOOK, FLAME_LOOK, FLAMES, GLOWS, MOTES, OVERHEAD, RINGS, SEE } from '../content/light.ts';
 import { KIND, KINDS } from '../content/deep.ts';
 import { lightGrid } from '../sim/deep/light.ts';
 import { crystalLight, fieldOf, flames, seen, sightOf } from '../sim/light.ts';
@@ -18,6 +20,7 @@ import { creatureAt, drawBodies, drawnAt, flamesAt, type Nudge, shownBodies } fr
 import { castLayerLights, castMarks, drawCastGlow, drawRing } from './cast.ts';
 import { dipOf, drawCrystal, drawDay, drawFlame, drawWorms } from './glow.ts';
 import { ART, bakeGround } from './ground.ts';
+import { bakeOverhead, layOverhead, overheadSolid } from './overhead.ts';
 
 /** Tiles the window shows at most, across and down: past these, each is drawn bigger. */
 const MOST = { across: 30, down: 17 };
@@ -61,6 +64,13 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
   const scene = sheet();
   const glow = sheet();
   const haze = sheet();
+  const roof = bakeOverhead(l);
+  // How solid it is over someone beneath: the page's ?overhead=, remembered, or the drawing's own number.
+  const solid = overheadSolid(new URLSearchParams(location.search).get('overhead'), makeStore('half-a-share'));
+  const hangs = sheet();
+  /** What hangs overhead in view, and which of its pixels have someone beneath. */
+  let overhead = new ImageData(1, 1);
+  let under = new Uint8Array(1);
   // Someone who asks their machine for less motion gets flames that burn steady.
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const me = () => s.bodies[s.hireling.body]!;
@@ -81,6 +91,8 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
   let drunk = 0;
   /** Each body's last step, and when the page saw it: the rings it makes stepping into water. */
   const strides: { moved: number; at: number }[] = [];
+  /** The air each flame felt as last drawn, by its item: a flame eases to the air it is in (`FLAME_LOOK.ease`). */
+  const airs = new Map<number, { x: number; y: number }>();
   /** The blows told lately: who struck whom, whether it landed, the turn it was told on, and when (ms). */
   let blows: { by: number; target: number; hit: boolean; turn: number; at: number }[] = [];
   const seenAt = (x: number, y: number) => x >= 0 && y >= 0 && x < l.w && y < l.h && seen(field, sight, y * l.w + x);
@@ -153,10 +165,12 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
     const coarse = ART / AIR_PER;
     const across = Math.ceil((wide / scale + 1) / coarse) * coarse;
     const down = Math.ceil((high / scale + 1) / coarse) * coarse;
-    for (const g of [scene, glow]) {
+    for (const g of [scene, glow, hangs]) {
       g.canvas.width = across;
       g.canvas.height = down;
     }
+    overhead = new ImageData(across, down);
+    under = new Uint8Array(across * down);
     haze.canvas.width = across / coarse;
     haze.canvas.height = down / coarse;
   };
@@ -193,6 +207,12 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       // Only who the hireling can see: their figures, shadows, and rings.
       const shown = shownBodies(s, field, sight, alpha);
       const fires = flamesAt(s, alpha, t, calm || held);
+      const ease = held ? 1 : 1 - Math.exp(-gap / FLAME_LOOK.ease);
+      for (const f of fires) {
+        const was = airs.get(f.id) ?? f.air;
+        f.air = { x: was.x + (f.air.x - was.x) * ease, y: was.y + (f.air.y - was.y) * ease };
+        airs.set(f.id, f.air);
+      }
       const nudges = nudgesAt(now);
       const marks = castMarks(s, shown, fires, nudges, alpha, t, calm || held);
       const placeAt = (id: number) => {
@@ -201,7 +221,10 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       };
       placed = shown.map((b) => ({ id: b.id, ...placeAt(b.id) }));
       drawRing(scene, marks, v, seenAt);
-      drawBodies(scene, s, shown, v, alpha, t, nudges, fires, calm || held);
+      under.fill(0);
+      drawBodies(scene, s, shown, v, alpha, t, nudges, fires, calm || held, under);
+      layOverhead(roof, overhead, v.x0, v.y0, seenAt, under, solid);
+      hangs.putImageData(overhead, 0, 0);
 
       if (held) settle(air, fires, t);
       else smoke(air, fires, t);
@@ -270,6 +293,7 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
           .filter((b) => !b.down && creatureOf(s, b.id)?.kind !== 'moth')
           .map((b) => (creatureOf(s, b.id) ? { ...drawnAt(s, b, alpha), r: 0.2, stops: 0.4 } : { ...drawnAt(s, b, alpha), r: 0.24, stops: 0.6 })),
         wakes,
+        overhead: { picture: hangs.canvas, z: OVERHEAD.z },
         time: t,
         ease: held ? 0 : EASE,
       };

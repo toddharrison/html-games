@@ -44,12 +44,20 @@ export const WAY = { body: 6, offWall: 4 } as const;
 export const HALTS = { look: { turns: 12, ahead: 3 }, study: { turns: 20, near: 2 } } as const;
 
 export type OrderKind = 'light' | 'closer' | 'follow' | 'wait';
-export type Outcome = 'prompt' | 'slow' | 'refused' | 'letPass';
+export type Outcome = 'prompt' | 'slow' | 'letPass';
 export type Tone = 'well' | 'plain' | 'sour';
 
 export const ORDERS = {
-  /** Done within this many turns of being given is done promptly; later, slowly. */
+  /**
+   * Done within this many turns of being given is done promptly; later, slowly. A Wait: the light kept by then, turns
+   * spent coming up with it not counted.
+   */
   prompt: { light: 10, closer: 6, follow: 4, wait: 3 },
+  /**
+   * A Wait kept promptly may still have lost the light for this many of its turns after it was first kept (a moth at
+   * the flame, a squeeze, a step to light it better): lapses that weren't the hireling letting it down.
+   */
+  lapses: 3,
   /** Not done after this many turns, it has been let pass. A Wait runs to the end of its halt. */
   lapse: { light: 30, closer: 20, follow: 15 },
   /** Turns a condition holds before its order is given. */
@@ -79,7 +87,7 @@ export const OPINION = {
   most: 100,
   sour: 40,
   well: 60,
-  step: { prompt: 6, slow: 1, refused: -8, letPass: -12 } as Record<Outcome, number>,
+  step: { prompt: 6, slow: 1, letPass: -12 } as Record<Outcome, number>,
   dark: -1,
   darkEvery: 4,
 } as const;
@@ -90,11 +98,13 @@ export const PATIENCE: Record<Tone, number> = { well: 55, plain: 40, sour: 28 };
 /**
  * How the three fight (SPEC 10.5). A fight begins when one of them sees a creature that is a danger to them (awake, and
  * coming at them, or within `near` steps of one of them or the hireling), or one strikes them, and ends when none has
- * been seen, and none has struck, for `calm` turns. Aldith keeps within `leash` steps of Ivaine; a blow takes
+ * been seen, and none has struck, for `calm` turns; or, a creature keeping its distance, when no blow has passed for
+ * `standoff` turns. A creature they have had a fight with is a danger again only `beside` one of them or the
+ * hireling, or striking. Aldith keeps within `leash` steps of Ivaine; a blow takes
  * `blow` turns. Ivaine sets a pale when a creature is within `close` steps of her or someone within a step of her was
  * struck by one within `hurt` turns.
  */
-export const FIGHTING = { calm: 6, near: 2, leash: 3, blow: 1, close: 2, hurt: 1 } as const;
+export const FIGHTING = { calm: 6, standoff: 12, near: 2, beside: 1, leash: 3, blow: 1, close: 2, hurt: 1 } as const;
 
 /**
  * With one of them come round from being down (who walks slowly), the leader steps on only while every one of them
@@ -125,20 +135,27 @@ export const LINES: Record<string, readonly string[]> = {
   'wait.well': ['party.wait.well.1'],
   'wait.plain': ['party.wait.plain.1'],
   'wait.sour': ['party.wait.sour.1'],
-  prompt: ['party.reply.prompt.1', 'party.reply.prompt.2'],
+  // A Wait with the light still behind them: bring it and hold it (Ivaine at the crystal, Aldith at the breakthrough).
+  'bring.ivaine.well': ['party.bring.ivaine.well.1', 'party.bring.ivaine.well.2'],
+  'bring.ivaine.plain': ['party.bring.ivaine.plain.1', 'party.bring.ivaine.plain.2'],
+  'bring.ivaine.sour': ['party.bring.ivaine.sour.1', 'party.bring.ivaine.sour.2'],
+  'bring.aldith.well': ['party.bring.aldith.well.1', 'party.bring.aldith.well.2'],
+  'bring.aldith.plain': ['party.bring.aldith.plain.1', 'party.bring.aldith.plain.2'],
+  'bring.aldith.sour': ['party.bring.aldith.sour.1', 'party.bring.aldith.sour.2'],
   slow: ['party.reply.slow.1', 'party.reply.slow.2'],
-  refused: ['party.reply.refused.1', 'party.reply.refused.2'],
   letPass: ['party.reply.letPass.1', 'party.reply.letPass.2'],
   crystal: ['party.say.crystal'],
   home: ['party.say.home'],
   giveUp: ['party.say.giveUp'],
   mouth: ['party.say.mouth'],
-  // The fight: the leader calls what is seen (or what strikes in the dark), and calls it over.
+  // The fight: the leader calls what is seen (or what strikes in the dark), and calls it over, or stood off.
   'sight.tapper': ['party.sight.tapper.1', 'party.sight.tapper.2'],
   'sight.moth': ['party.sight.moth.1', 'party.sight.moth.2'],
   'sight.dark': ['party.sight.dark.1'],
   clear: ['party.say.clear.1', 'party.say.clear.2'],
-  // Ivaine: her call for the flame (the Closer order in her words, by tone), the spells' words, nothing to draw, a spill with no mark left.
+  watch: ['party.say.watch.1', 'party.say.watch.2'],
+  // Ivaine: her call for the flame (the Closer order in her words, by tone), the spells' words, nothing to draw, a spill
+  // with no mark left, and only a spark from the flame beside her.
   'call.well': ['party.call.well.1'],
   'call.plain': ['party.call.plain.1'],
   'call.sour': ['party.call.sour.1'],
@@ -146,6 +163,7 @@ export const LINES: Record<string, readonly string[]> = {
   pale: ['party.cast.pale.1', 'party.cast.pale.2'],
   nothing: ['party.say.nothing.1', 'party.say.nothing.2'],
   lost: ['party.say.lost'],
+  spark: ['party.say.spark.1', 'party.say.spark.2'],
   // Binding one of theirs, and the hireling (only by one who thinks plainly or well of them).
   bind: ['party.bind.1', 'party.bind.2'],
   'bindYou.well': ['party.bindYou.well.1'],

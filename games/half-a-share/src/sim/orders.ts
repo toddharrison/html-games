@@ -1,13 +1,13 @@
-// The party's orders and opinion (SPEC 7.9, 7.4): one order stands at a time, said aloud by its speaker; what counts is
-// what the hireling does, by key or by hand. It goes one of four ways: done promptly, done slowly, refused (N), or let
-// pass (its time ran out; moving off or taking the light away during a Wait lets it down). Each moves what the
-// speaker thinks of the hireling by a step, and the others who heard it by half. Settled, the same order isn't given
-// again for a while unless things are worse. The commands that answer: `followParty` (F), `obey` (Enter), `refuse` (N).
+// The party's orders and opinion (SPEC 7.9, 7.4): one order stands at a time, said aloud by its speaker; nothing
+// answers it but what the hireling then does (no key does an order or refuses one: the user's call). It goes one of
+// three ways: done promptly, done slowly, or let pass (its time ran out; not doing it is letting it pass). A Wait is
+// judged at its halt's end by the light kept with those who wait: going off with it or leaving them dark lets it down. Each moves what the speaker thinks of the hireling by a step,
+// and the others who heard it by half; the speaker remarks on it, but for done promptly, which gets no word. Settled, the same order isn't given again for a while unless things are worse.
+// The one party command: `followParty` (F).
 
 import type { LightField } from '@html-games/light';
-import { LINES, OPINION, ORDERS, type OrderKind, type Outcome, type Tone } from '../content/party.ts';
-import { type Body, inHand } from './body.ts';
-import { act } from './commands.ts';
+import { LINES, OPINION, ORDERS, type OrderKind, type Outcome, SEEING, type Tone } from '../content/party.ts';
+import type { Body } from './body.ts';
 import { hirelingBody } from './hireling.ts';
 import { fieldOf, flames, seeing, type Seeing } from './light.ts';
 import { apart, chief, memberOf, nudge, standing, standingMembers } from './party.ts';
@@ -21,13 +21,16 @@ export interface PartyOrder {
   /** The text key it was said with. */
   line: string;
   given: number;
-  /** Where the hireling stood when it was given (a Follow), or at the last turn (a Wait). */
+  /** Where the hireling stood when it was given (a Follow). */
   x: number;
   y: number;
-  /** A Wait: the turn the hireling was first in place (still, no step under way) with the light open by them, and where; -1 not yet. */
+  /**
+   * A Wait: the first turn the light was kept for those who wait (`keepsLight`); -1 not yet. Of the turns it has stood, `late` before that and `lapsed` after, the turns the light was neither kept
+   * nor coming to them (`coming`).
+   */
   ready: number;
-  rx: number;
-  ry: number;
+  late: number;
+  lapsed: number;
   /**
    * A Closer that is Ivaine's call for the flame in a fight (SPEC 9.7): said in her own words, done by an open flame
    * burning within a step of her rather than by her seeing well.
@@ -106,40 +109,37 @@ function mayGive(s: GameState, kind: OrderKind, field: LightField): boolean {
 
 /**
  * Give an order aloud. Any order standing is withdrawn first (a halt's Wait, a move off's Follow). It stops the
- * hireling's walk, follow, or standing (saying `why`), never an action under way or the light order; a Follow given
- * while they follow the party changes nothing and is done at once. `call`: a Closer that is Ivaine's call for the
- * flame, in her words (sim/cast.ts).
+ * hireling's walk or follow (saying `why`), never an action under way or the light order; a Follow given
+ * while they follow the party changes nothing and is done at once; a Wait lets following them (F) bring the light up,
+ * and stops it once the light is with those who wait (`resolve`). A Wait says what is wanted: with the light already
+ * kept for those who wait, to hold it there; with it still behind, to bring it (`bring.<who>`) and hold it. `call`: a
+ * Closer that is Ivaine's call for the flame, in her words (sim/cast.ts).
  */
 export function giveOrder(s: GameState, kind: OrderKind, by: Body, why: string, call = false): void {
   const p = s.party;
   if (p.order) withdraw(s);
   const h = hirelingBody(s);
-  const line = speak(s, by.id, `${call ? 'call' : kind}.${toneOf(memberOf(s, by.id)!.opinion)}`, { order: kind });
-  p.order = { kind, by: by.id, line, given: s.turn, x: h.x, y: h.y, ready: -1, rx: 0, ry: 0, call };
+  const m = memberOf(s, by.id)!;
+  const bring = kind === 'wait' && !keepsLight(s, fieldOf(s), by, waitersOf(s, by));
+  const line = speak(s, by.id, `${call ? 'call' : bring ? `bring.${m.who}` : kind}.${toneOf(m.opinion)}`, { order: kind });
+  p.order = { kind, by: by.id, line, given: s.turn, x: h.x, y: h.y, ready: -1, late: 0, lapsed: 0, call };
   if (kind === 'follow' && following(s, h)) return settle(s, 'prompt');
   const o = h.order?.o;
-  if (o === 'goto' || o === 'follow' || o === 'keep' || o === 'stand') {
+  if (o === 'goto' || o === 'follow' || (o === 'keep' && kind !== 'wait')) {
     h.order = null;
     s.events.push({ kind: 'stopped', body: h.id, why });
   }
 }
 
-/** The hireling's standing for a Wait ends, if it stands. */
-function endStand(s: GameState): void {
-  const h = hirelingBody(s);
-  if (h.order?.o !== 'stand') return;
-  h.order = null;
-  s.events.push({ kind: 'stopped', body: h.id, why: 'party.stop.done' });
-}
-
 /** The order standing is dropped without an answer (a new one over it, its speaker down, the party given up or out). */
 export function withdraw(s: GameState): void {
-  const o = s.party.order;
   s.party.order = null;
-  if (o?.kind === 'wait') endStand(s);
 }
 
-/** How the order standing went: opinion moves, the speaker says so, and it is quiet for a while. */
+/**
+ * How the order standing went: opinion moves, the speaker says so (done promptly gets no word: nobody thanks the help),
+ * and it is quiet for a while.
+ */
 function settle(s: GameState, outcome: Outcome): void {
   const p = s.party;
   const o = p.order!;
@@ -153,8 +153,7 @@ function settle(s: GameState, outcome: Outcome): void {
     else if (apart(b, by) <= ORDERS.earshot) nudge(m, Math.trunc(step / 2));
   }
   p.quiet[o.kind] = { until: s.turn + ORDERS.quiet, mark: markOf(s, o.kind) };
-  speak(s, by.id, outcome, { reply: outcome });
-  if (o.kind === 'wait') endStand(s);
+  if (outcome !== 'prompt') speak(s, by.id, outcome, { reply: outcome });
 }
 
 /** Done, promptly or slowly by how long it took. */
@@ -163,12 +162,32 @@ function done(s: GameState): void {
   settle(s, s.turn - o.given <= ORDERS.prompt[o.kind] ? 'prompt' : 'slow');
 }
 
-/** A halt is over: its Wait is settled by how the hireling stood. */
+/**
+ * A halt is over: its Wait is settled by how the light was kept over the turns it stood (turns the hireling was
+ * coming up to them with it don't count against it). Kept within `ORDERS.prompt.wait` turns of the order, and lost for
+ * no more than `ORDERS.lapses` turns after (a moth at the flame, a squeeze, a step to light it better), it was kept
+ * promptly; never kept, or missing for more than half its turns (gone off with the light, hooded, dark), it was let
+ * pass; otherwise (late, or in part) slowly.
+ */
 export function endHalt(s: GameState): void {
   const o = s.party.order;
   if (o?.kind !== 'wait') return;
-  if (o.ready < 0) settle(s, 'letPass');
-  else settle(s, o.ready - o.given <= ORDERS.prompt.wait ? 'prompt' : 'slow');
+  if (o.ready < 0 || (o.late + o.lapsed) * 2 > s.turn - o.given) settle(s, 'letPass');
+  else settle(s, o.late <= ORDERS.prompt.wait && o.lapsed <= ORDERS.lapses ? 'prompt' : 'slow');
+}
+
+/** Those who wait in a Wait: the one who asked (Ivaine at the crystal), or, at the look, the others standing while Aldith goes on ahead into the dark. */
+function waitersOf(s: GameState, by: Body): Body[] {
+  return s.party.stage === 'look' ? standingMembers(s).filter((b) => b.id !== by.id) : [by];
+}
+
+/**
+ * Is the light kept for those who wait: an open flame burning near each (`ORDERS.near`), the one who asked seeing well
+ * by it, the others (at the look) standing on tiles lit well (`SEEING.well`)? Where the hireling's feet are is no matter.
+ */
+function keepsLight(s: GameState, field: LightField, by: Body, waiting: Body[]): boolean {
+  const well = (b: Body) => (b === by ? seeing(s, field, b) === 'well' : field.total[b.y * s.level.w + b.x]! >= SEEING.well);
+  return waiting.length > 0 && waiting.every((b) => openNear(s, b) && well(b));
 }
 
 /** Has the order standing been done, let down, or let pass? */
@@ -189,33 +208,32 @@ function resolve(s: GameState, field: LightField): void {
       if (following(s, h) || ((h.x !== o.x || h.y !== o.y) && behind(s) <= ORDERS.file)) return done(s);
       break;
     case 'wait': {
-      // The light stays put with them: an open flame burning in their hands, on their hook, or at their feet.
-      const lit = flames(s).some((f) => f.power > 0 && f.trim.hood === 'open' && apart(f, h) <= 1);
-      if (o.ready < 0) {
-        // In place: not stepped since last turn, and no step under way.
-        if (h.x === o.x && h.y === o.y && h.rest === 0 && lit) {
-          o.ready = s.turn;
-          o.rx = h.x;
-          o.ry = h.y;
+      // Judged at the halt's end (`endHalt`) by the turns the light was kept.
+      const waiting = waitersOf(s, by);
+      if (keepsLight(s, field, by, waiting)) {
+        if (h.order?.o === 'keep') {
+          h.order = null;
+          s.events.push({ kind: 'stopped', body: h.id, why: 'party.stop.halt' });
         }
-      } else if (!lit || apart(h, { x: o.rx, y: o.ry }) > 1) {
-        // Moved off, or took the light away.
-        return settle(s, 'letPass');
+        if (o.ready < 0) {
+          o.ready = s.turn;
+        }
+      } else if (!waiting.some((b) => coming(s, b))) {
+        if (o.ready < 0) o.late++;
+        else o.lapsed++;
       }
-      o.x = h.x;
-      o.y = h.y;
       return;
     }
   }
   if (s.turn - o.given > ORDERS.lapse[o.kind]) settle(s, 'letPass');
 }
 
-/** Is the hireling coming toward this body already: walking an order, or a step nearer it just now? */
+/** Is the hireling coming toward this body already: walking an order, or a step nearer it under way or just taken? */
 function coming(s: GameState, b: Body): boolean {
   const h = hirelingBody(s);
   const o = h.order?.o;
   if (o === 'keep' || o === 'follow' || o === 'goto') return true;
-  return h.moved >= s.turn - 1 && apart({ x: h.px, y: h.py }, b) > apart(h, b);
+  return s.turn - h.moved <= h.stride && apart({ x: h.px, y: h.py }, b) > apart(h, b);
 }
 
 /** May Ivaine call the flame over now: no order stands, and a Closer hasn't been settled too lately. */
@@ -248,60 +266,17 @@ export function tickOrders(s: GameState, field: LightField): void {
   p.want = { light: 0, closer: 0, follow: 0 };
 }
 
-// ---- The commands ----
+// ---- The command ----
 
-export type PartyCommand = { c: 'followParty' } | { c: 'obey' } | { c: 'refuse' };
+export type PartyCommand = { c: 'followParty' };
 
 /**
- * A party command for the hireling's body `b`: the reason it can't be done now (a text key), or null; and if `apply`,
- * done. `followParty` starts following them (F). `obey` does the standing order (Enter): Light! gets a flame burning
- * and open by them (opens a shut lantern, else follows them with the light, else the light order); Closer follows the
- * speaker, keeping at their side (or, beside them already, raises a flame held low; for Ivaine's call, opens a lantern
- * or gets a light going); Follow follows them; Wait comes up to them if far behind and stands until they are done.
- * `refuse` says no (N). Nothing changes when it is refused or when `apply` is false.
+ * F, follow them, for the hireling's body `b`: the reason it can't be done now (a text key), or null; and if `apply`,
+ * done. Nothing changes when it is refused or when `apply` is false.
  */
-export function partyCommand(s: GameState, b: Body, cmd: PartyCommand, apply: boolean): string | null {
-  const p = s.party;
-  if (cmd.c === 'refuse') {
-    if (!p.order) return 'party.refuse.noOrder';
-    if (apply) settle(s, 'refused');
-    return null;
-  }
-  if (cmd.c === 'followParty') {
-    if (!standingMembers(s).length || p.stage === 'home') return 'party.refuse.noParty';
-    if (b.order?.o === 'keep') return 'party.refuse.already';
-    if (apply) b.order = { o: 'keep' };
-    return null;
-  }
-  const o = p.order;
-  if (!o) return 'party.refuse.noOrder';
-  switch (o.kind) {
-    case 'light': {
-      const mine = flames(s).filter((f) => f.at.on !== 'floor' && f.at.body === b.id);
-      const shut = mine.find((f) => f.kind === 'lantern' && f.trim.hood !== 'open');
-      if (shut) return act(s, b, { c: 'hood', item: shut.item, hood: 'open' }, apply);
-      if (mine.length > 0) return partyCommand(s, b, { c: 'followParty' }, apply);
-      return act(s, b, { c: 'light' }, apply);
-    }
-    case 'closer': {
-      const by = s.bodies[o.by]!;
-      if (o.call && apart(b, by) <= 1) {
-        // Beside her already, with no open flame burning: open a lantern of theirs, else get a light going.
-        const shut = flames(s).find((f) => f.kind === 'lantern' && f.trim.hood !== 'open' && f.at.on !== 'floor' && f.at.body === b.id);
-        return shut ? act(s, b, { c: 'hood', item: shut.item, hood: 'open' }, apply) : act(s, b, { c: 'light' }, apply);
-      }
-      if (apart(b, by) <= 1) {
-        const low = [inHand(s, b.id, 0), inHand(s, b.id, 1)].find((it) => it?.lit && it.trim?.height === 'low');
-        return low ? act(s, b, { c: 'raise', item: low.id }, apply) : 'party.refuse.closest';
-      }
-      if (b.order?.o === 'follow' && b.order.body === by.id) return 'party.refuse.already';
-      return act(s, b, { c: 'follow', body: by.id }, apply);
-    }
-    case 'follow':
-      return partyCommand(s, b, { c: 'followParty' }, apply);
-    case 'wait':
-      if (b.order?.o === 'stand') return 'party.refuse.already';
-      if (apply) b.order = { o: 'stand' };
-      return null;
-  }
+export function followParty(s: GameState, b: Body, apply: boolean): string | null {
+  if (!standingMembers(s).length || s.party.stage === 'home') return 'party.refuse.noParty';
+  if (b.order?.o === 'keep') return 'party.refuse.already';
+  if (apply) b.order = { o: 'keep' };
+  return null;
 }

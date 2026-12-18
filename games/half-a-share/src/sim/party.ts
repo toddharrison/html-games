@@ -17,7 +17,7 @@ import { KINDS } from '../content/deep.ts';
 import { SEE } from '../content/light.ts';
 import { CREATURES } from '../content/creatures.ts';
 import { END } from '../content/fight.ts';
-import { FIGHTING, FILE, HALTS, HOME, MEMBERS, OPINION, ORDERS, type OrderKind, PACE, PATIENCE, ROLL, TOGETHER, type Tone, WAY, type Who } from '../content/party.ts';
+import { FIGHTING, FILE, HALTS, HOME, MEMBERS, OPINION, type OrderKind, PACE, PATIENCE, ROLL, TOGETHER, type Tone, WAY, type Who } from '../content/party.ts';
 import { begin, bleedsUnbound, type Body, makeBody } from './body.ts';
 import { finishCast, wickTurn } from './cast.ts';
 import { creatureOf, seenCreatures } from './creatures.ts';
@@ -65,8 +65,17 @@ export interface Party {
   want: { light: number; closer: number; follow: number };
   /** Times each group of lines has been said (content/party.ts `LINES`): picks the next. */
   said: Record<string, number>;
-  /** A fight under way (SPEC 10.5): the last turn one of them saw a creature or was struck by one; null: none. */
-  fight: { last: number } | null;
+  /**
+   * A fight under way (SPEC 10.5), null: none. `since` the turn it began; `last` the last turn one of them saw a
+   * creature that is a danger or was struck by one; `blow` the last turn a blow passed between them and a creature
+   * (-1: none yet); `foes` the creatures it has been with.
+   */
+  fight: { since: number; last: number; blow: number; foes: number[] } | null;
+  /**
+   * Creatures they have had a fight with that ended (seen off, or stood off): each makes a fight again only by
+   * striking one of them or coming `FIGHTING.beside` one of them or the hireling, not each time it is seen.
+   */
+  watched: number[];
   /** The bodies of the three a word has been said for, dead. */
   mourned: number[];
   /** Turns they have waited at the mouth for the hireling (only turns the hireling wasn't there with them). */
@@ -98,6 +107,7 @@ export function placeParty(s: GameState, l: Level): void {
     want: { light: 0, closer: 0, follow: 0 },
     said: {},
     fight: null,
+    watched: [],
     mourned: [],
     atMouth: 0,
   };
@@ -332,6 +342,8 @@ export function tickParty(s: GameState, field: LightField): void {
     if (job) tend(s, field, b, s.bodies[job.of]!);
     else if (fighting) fightTurn(s, field, b, m.who, foes);
   }
+  // A blow this turn between any of them and a creature, either way (the creatures' turn came first).
+  if (p.fight && s.events.some((e) => (e.kind === 'struck' || e.kind === 'missed') && (creatureOf(s, e.body) || creatureOf(s, e.target)))) p.fight.blow = s.turn;
   if (!fighting && care.length === 0 && !waitingForOwn(s)) {
     const actor = actorOf(s);
     const went = march(s, field, actor);
@@ -353,13 +365,16 @@ export function tickParty(s: GameState, field: LightField): void {
 /**
  * Is this creature a danger to them: awake, and coming at them (a tapper hunting, not frightened home; a moth making
  * for a flame or on one) or within `FIGHTING.near` of one of them or the hireling. A moth asleep on the roof across
- * the chamber, or a tapper gone home, is something to look at, not a fight.
+ * the chamber, or a tapper gone home, is something to look at, not a fight. One they have had a fight with already
+ * (`Party.watched`) is a danger only `FIGHTING.beside` one of them or the hireling (or striking, which is a fight).
  */
 export function danger(s: GameState, b: Body): boolean {
   const c = creatureOf(s, b.id);
   if (!c || !c.awake || b.down || b.dead) return false;
+  const us = [hirelingBody(s), ...standingMembers(s)].filter((o) => !o.dead);
+  if (s.party.watched.includes(b.id)) return us.some((o) => apart(o, b) <= FIGHTING.beside);
   const coming = c.kind === 'tapper' ? c.shy <= s.turn : !c.full && (c.on >= 0 || c.want >= 0);
-  return coming || [hirelingBody(s), ...standingMembers(s)].some((o) => !o.dead && apart(o, b) <= FIGHTING.near);
+  return coming || us.some((o) => apart(o, b) <= FIGHTING.near);
 }
 
 /** The creatures any of the three standing sees now that are a danger to them, in id order. */
@@ -370,28 +385,38 @@ function foesSeen(s: GameState, field: LightField): Body[] {
 }
 
 /**
- * A fight begins when one of them sees a creature or one strikes them: the leader calls it, and a Wait or Follow
- * standing is dropped (the march and any halt stop while it lasts). It ends once none has been seen, and none has
- * struck, for `FIGHTING.calm` turns: the leader says so and they go on. True while it lasts.
+ * A fight begins when one of them sees a creature that is a danger or one strikes them: the leader calls it, and a
+ * Wait or Follow standing is dropped (the march and any halt stop while it lasts). It ends once none has been seen,
+ * and none has struck, for `FIGHTING.calm` turns (the leader says so); or, stood off, when no blow has passed for
+ * `FIGHTING.standoff` turns (the leader says they go on, watchful). Either way they go on, and the creatures it was
+ * with are watched (`Party.watched`). True while it lasts.
  */
 function tickFight(s: GameState, foes: Body[]): boolean {
   const p = s.party;
   const struck = standingMembers(s).find((b) => b.struckAt === s.turn && creatureOf(s, b.struckBy) !== null);
   if (foes.length > 0 || struck) {
     if (!p.fight) {
-      p.fight = { last: s.turn };
+      p.fight = { since: s.turn, last: s.turn, blow: -1, foes: [] };
       const first = foes[0] ? creatureOf(s, foes[0].id)!.kind : 'dark';
       speak(s, chief(s)!.id, `sight.${first}`);
       if (p.order?.kind === 'wait' || p.order?.kind === 'follow') withdraw(s);
       p.waiting = 0;
     }
     p.fight.last = s.turn;
-  } else if (p.fight && s.turn - p.fight.last >= FIGHTING.calm) {
-    p.fight = null;
-    speak(s, chief(s)!.id, 'clear');
-    goOn(s);
-  }
+    if (struck) p.fight.blow = s.turn;
+    for (const c of foes) if (!p.fight.foes.includes(c.id)) p.fight.foes.push(c.id);
+    if (s.turn - Math.max(p.fight.since, p.fight.blow) >= FIGHTING.standoff) endFight(s, 'watch');
+  } else if (p.fight && s.turn - p.fight.last >= FIGHTING.calm) endFight(s, 'clear');
   return p.fight !== null;
+}
+
+/** The fight over, with the leader's word: the creatures it was with are watched from now on, and they go on. */
+function endFight(s: GameState, word: 'clear' | 'watch'): void {
+  const p = s.party;
+  for (const c of p.fight!.foes) if (!p.watched.includes(c)) p.watched.push(c);
+  p.fight = null;
+  speak(s, chief(s)!.id, word);
+  goOn(s);
 }
 
 /** After a fight they go on: a halt still to run has its Wait again; on the way, Follow (a move off). */
@@ -766,15 +791,4 @@ export function playKeep(s: GameState, b: Body): void {
   const last = standingMembers(s).at(-1);
   if (!last) return stopKeep(s, 'party.stop.gone');
   if (apart(b, last) > 1) closeUp(s, b, last, 1);
-}
-
-/**
- * The hireling's standing for a Wait (sim/orders.ts): first up to within `ORDERS.file` of the nearest of them, if
- * further, then still until they are done.
- */
-export function playStand(s: GameState, b: Body): void {
-  if (b.order?.o !== 'stand' || b.rest > 0 || !standing(b)) return;
-  let near: Body | null = null;
-  for (const m of standingMembers(s)) if (!near || apart(b, m) < apart(b, near)) near = m;
-  if (near && apart(b, near) > ORDERS.file) closeUp(s, b, near, ORDERS.file);
 }

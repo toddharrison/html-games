@@ -7,11 +7,12 @@
 
 import type { LightField, LightSource } from '@html-games/light';
 import { CAST, PALE, SHY, SPILL, TAKES } from '../content/draw.ts';
-import { FIGHTING } from '../content/party.ts';
+import { FIGHTING, ORDERS } from '../content/party.ts';
 import { type Body, frighten } from './body.ts';
 import { creatureOf, seenCreatures } from './creatures.ts';
 import { drawable, takeFrom } from './draw.ts';
 import { strike } from './fight.ts';
+import { flames } from './light.ts';
 import { giveOrder, mayCall, openNear, speak } from './orders.ts';
 import { apart, danger, memberOf } from './party.ts';
 import type { GameState } from './state.ts';
@@ -35,6 +36,11 @@ export interface Cast {
   ready: number;
   /** The turn she last tried with no flame's light on her (-1: never): not again for `CAST.retry` turns. */
   tried: number;
+  /**
+   * The turn she last said the flame beside her gives only a spark (-1: never): not again for `ORDERS.quiet` turns,
+   * as an order isn't given again.
+   */
+  spark: number;
 }
 
 export type CastEvent =
@@ -46,7 +52,7 @@ export type CastEvent =
   | { kind: 'nothing'; body: number; why: string };
 
 export function newCast(): Cast {
-  return { drawing: null, spill: null, pale: null, ready: 0, tried: -1 };
+  return { drawing: null, spill: null, pale: null, ready: 0, tried: -1, spark: -1 };
 }
 
 // ---- What the light drawn is worth ----
@@ -167,7 +173,9 @@ export function finishCast(s: GameState, field: LightField): boolean {
  * stands; else a spill at the nearest creature she sees within range. She draws only when the light on her is worth
  * more than a spark, and not while resting. With nothing on her at all she tries, nothing comes, she says so, and the
  * turn is lost (not again for `CAST.retry` turns). With too little, she calls the flame over (the Closer order in her
- * words) if no order stands, it isn't too soon, and no open flame burns beside her already. True if her turn is taken.
+ * words) if no order stands, it isn't too soon, and no open flame burns beside her already. With an open flame beside
+ * her that is worth only a spark as it burns (not shrunk by a draw), she says so now and then: a line, not an order.
+ * True if her turn is taken.
  */
 export function wickTurn(s: GameState, field: LightField, b: Body, foes: Body[]): boolean {
   if (b.cameRound) return false;
@@ -189,7 +197,15 @@ export function wickTurn(s: GameState, field: LightField, b: Body, foes: Body[])
     speak(s, b.id, 'nothing');
     return true;
   }
-  // The flame over, unless it is beside her already (shrunk by her own draw, it must come back).
-  if (seen.length > 0 && mayCall(s) && !openNear(s, b, 1)) giveOrder(s, 'closer', b, 'party.stop.order', true);
+  if (!openNear(s, b, 1)) {
+    if (seen.length > 0 && mayCall(s)) giveOrder(s, 'closer', b, 'party.stop.order', true);
+    return false;
+  }
+  // The flame beside her already: shrunk by her own draw, it must come back; a spark as it burns, she says so.
+  const beside = flames(s).filter((f) => f.power > 0 && f.trim.hood === 'open' && apart(f, b) <= 1);
+  if (beside.every((f) => f.shrunk === 0) && (s.cast.spark < 0 || s.turn - s.cast.spark >= ORDERS.quiet)) {
+    s.cast.spark = s.turn;
+    speak(s, b.id, 'spark');
+  }
   return false;
 }

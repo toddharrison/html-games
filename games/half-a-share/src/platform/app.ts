@@ -1,13 +1,17 @@
 // The page (M0's shell, until item 12's screen): a run, the turn clock, and the view of the hireling by the flame they
 // hold (render/view.ts). Where WebGL2 is missing the page says so and draws nothing else: there is no 2D
-// fallback (SPEC 13.7). The turn clock plays the same turns two ways (SPEC 5.2): Tab switches turns and running,
-// Space holds. Keys and clicks are commands, applied when the hireling can act: arrows or WASD step (Q, E, Z, C the
-// diagonals), a held direction walks on, `.` waits, Escape stops an order, X changes hands, a click walks there; the
+// fallback (SPEC 13.7). The turn clock plays the same turns two ways (SPEC 5.2): Tab switches turns and running;
+// Space waits a turn in turns and holds the clock running. Keys and clicks are commands, applied when the hireling can
+// act: arrows or WASD step (Q, E, Z, C the diagonals), a held direction walks on, `.` waits either way (both listed
+// at the foot when a wait would be taken; held, either keeps waiting until something happens), Escape stops an order, X changes hands, a click walks there; the
 // flame keys (SPEC 12.6: L, R, V, H, T, G, O, and P to fill, K for the hook) are in ui/hands.ts, with the readout at the
 // foot. What happens to a flame, and why an order is refused, is told there too (ui/messages.ts). The party (ui/party.ts):
-// F follows them, Enter does the order standing, N refuses it (and the buttons by the order and at the foot); what
-// they say shows over them and in the log. The fight (ui/hands.ts): J strikes, I binds, U goes up at the mouth (and
-// their buttons at the foot); down but awake, a direction (or a click beside them) crawls and `.` lets a turn pass.
+// F follows them (and its button at the foot); what they say shows over them and in the log. No key answers an
+// order: the player acts it out (SPEC 7.4), and the sim judges what they do. The fight (ui/hands.ts): J strikes, I binds
+// (and their buttons at the foot); down but awake, a direction (or a click beside them) crawls and `.` lets a turn pass.
+// Going up is walking out (no key does it): on either tile of the mouth a fresh press of the way out first only
+// tells, and a second goes up (ui/hands.ts `createWayUp`); a held key, a click, a follow, or a wait never does, and
+// anything else pressed forgets the first push.
 // Running drops to turns when the hireling is hurt, a flame goes out, one of them gives an order, a creature is first
 // seen, or anyone falls (each cause a setting, later). When the expedition ends, play stops and the ending screen
 // (ui/ending.ts) says what happened, with its two ways on.
@@ -21,8 +25,8 @@ import { newGame } from '../sim/newGame.ts';
 import type { Event, GameState, Recorded } from '../sim/state.ts';
 import { step } from '../sim/step.ts';
 import { showEnding } from '../ui/ending.ts';
-import { commandFor, FIGHT_KEYS, type FightKey, FLAME_KEYS, type FlameKey, showHands } from '../ui/hands.ts';
-import { createLog, toldOf } from '../ui/messages.ts';
+import { commandFor, createWayUp, FIGHT_KEYS, type FightKey, FLAME_KEYS, type FlameKey, showHands } from '../ui/hands.ts';
+import { createLog, endsAWait, toldOf } from '../ui/messages.ts';
 import { createSpeech, PARTY_KEYS, type PartyKey, showParty } from '../ui/party.ts';
 
 /** Steps tapped ahead of the one being walked that are remembered: more would walk on after the player thinks better. */
@@ -56,24 +60,32 @@ export function startApp(root: HTMLElement, seed: string): void {
   const handsText = root.querySelector<HTMLElement>('.hands')!;
   const partyText = root.querySelector<HTMLElement>('.party')!;
   const log = createLog(root.querySelector<HTMLElement>('.log')!);
-  /** A party key or its button: F and Enter wait their turn as the flame keys do; saying no takes no hands, and is said now. */
+  /** The two pushes at the mouth: whether the first push out has been told. */
+  const wayUp = createWayUp();
+  /** F or its button: it waits its turn as the flame keys do. */
   const press = (key: PartyKey) => {
-    if (key !== 'KeyN') waiting = [PARTY_KEYS[key]];
-    else if (!send(PARTY_KEYS.KeyN)) log.tell(refusal(s, PARTY_KEYS.KeyN)!);
+    wayUp.forget();
+    waiting = [PARTY_KEYS[key]];
   };
-  const speech = createSpeech(root, canvas, press);
+  const speech = createSpeech(root, canvas);
   /** A fight key or its button: it waits its turn as the flame keys do. */
   const pressFight = (key: FightKey) => {
+    wayUp.forget();
     waiting = [FIGHT_KEYS[key]];
   };
   let ended = false;
   /** Time on the page for how long a line stays, in ms: a script's turns (`advance`) pass at the running pace. */
   let skipped = 0;
   const pageNow = () => performance.now() + skipped;
+  const clock = makeTurnClock(PACE, 'turns');
+  /** The clock as the foot's keys read it. */
+  const clockNow = (): 'turns' | 'running' | 'held' => (clock.paused ? 'held' : clock.mode);
+  let footClock = clockNow();
   /** The state changed: the light, and the readouts. */
   const changed = () => {
     view.turned();
-    showHands(handsText, s, pressFight);
+    footClock = clockNow();
+    showHands(handsText, s, pressFight, footClock);
     showParty(partyText, s, press);
     if (s.end && !ended) {
       ended = true;
@@ -89,14 +101,14 @@ export function startApp(root: HTMLElement, seed: string): void {
     for (const line of told.lines) log.tell(line);
     return told.drop;
   };
-  showHands(handsText, s, pressFight);
-  showParty(partyText, s, press);
-
   const record: Recorded[] = [];
-  const clock = makeTurnClock(PACE, 'turns');
+  showHands(handsText, s, pressFight, footClock);
+  showParty(partyText, s, press);
   /** Commands given and not yet begun, in order. A step waits behind the others; anything else takes their place. */
   let waiting: Command[] = [];
   const heldDirs: string[] = [];
+  /** The wait key held down (Space in turns, or `.`): it keeps waiting, a turn at a time, until let go or stopped. */
+  let heldWait: string | null = null;
 
   /** The step a held direction asks for, or null. */
   const heldStep = (): Command | null => {
@@ -116,14 +128,19 @@ export function startApp(root: HTMLElement, seed: string): void {
 
   trackKeys(window, {
     down(code, e) {
+      if (!DIRS[code]) wayUp.forget();
       if (code === 'Tab') {
         e.preventDefault();
         switchMode(clock);
       } else if (code === 'Space') {
         e.preventDefault();
-        clock.paused = !clock.paused;
+        if (clock.mode === 'turns' && !clock.paused) {
+          waiting = [{ c: 'wait' }];
+          heldWait = code;
+        } else clock.paused = !clock.paused;
       } else if (code === 'Period') {
         waiting = [{ c: 'wait' }];
+        heldWait = code;
       } else if (code === 'Escape') {
         waiting = [];
         send({ c: 'stop' });
@@ -132,7 +149,6 @@ export function startApp(root: HTMLElement, seed: string): void {
       } else if (code in FIGHT_KEYS) {
         pressFight(code as FightKey);
       } else if (code in PARTY_KEYS) {
-        e.preventDefault();
         press(code as PartyKey);
       } else if ((FLAME_KEYS as readonly string[]).includes(code)) {
         const cmd = commandFor(s, code as FlameKey);
@@ -142,15 +158,21 @@ export function startApp(root: HTMLElement, seed: string): void {
         e.preventDefault();
         if (!heldDirs.includes(code)) heldDirs.push(code);
         const [dx, dy] = DIRS[code]!;
-        if (waiting.length < AHEAD) waiting.push({ c: 'step', dx, dy });
+        // On a tile of the mouth, the way out: told first, then up. Held on from here, it is a step off the level, refused.
+        const out = wayUp.press(s, dx, dy);
+        if (out && 'tell' in out) log.tell(out.tell);
+        else if (out) waiting = [out.send];
+        else if (waiting.length < AHEAD) waiting.push({ c: 'step', dx, dy });
       }
     },
     up(code) {
+      if (code === heldWait) heldWait = null;
       const i = heldDirs.indexOf(code);
       if (i >= 0) heldDirs.splice(i, 1);
     },
   });
   canvas.addEventListener('click', (e) => {
+    wayUp.forget();
     const r = canvas.getBoundingClientRect();
     const to = view.tileAt(e.clientX - r.left, e.clientY - r.top);
     // Down but awake, a click beside them is a crawl there; any further, nothing.
@@ -169,19 +191,25 @@ export function startApp(root: HTMLElement, seed: string): void {
   const draw = (alpha: number, now: number) => {
     const key = clock.paused ? 'core.clock.paused' : clock.mode === 'turns' ? 'core.clock.turns' : clock.speed === 2 ? 'core.clock.running2' : 'core.clock.running';
     clockText.textContent = say(key, { n: s.turn });
+    // The clock changed (Tab, Space, or running dropped to turns): the foot's wait keys follow it.
+    if (clockNow() !== footClock) {
+      footClock = clockNow();
+      showHands(handsText, s, pressFight, footClock);
+    }
     view.draw(alpha, now);
     speech.show(s, view.placeOf, pageNow());
   };
 
   startTurnLoop({
     clock,
-    busy: () => waiting.length > 0 || heldDirs.length > 0 || hirelingBusy(s),
+    busy: () => waiting.length > 0 || heldDirs.length > 0 || heldWait !== null || hirelingBusy(s),
     waiting: () => waiting.length,
     turn() {
       // Ended: nothing more is taken, and no turn passes.
       if (s.end) return 'none';
-      // A direction still held when the last step is done walks on; asked any sooner, a tap would walk twice.
-      const asked = waiting[0] ?? heldStep();
+      // A direction still held when the last step is done walks on; asked any sooner, a tap would walk twice. A wait
+      // key held the same.
+      const asked = waiting[0] ?? heldStep() ?? (heldWait ? { c: 'wait' } : null);
       const down = canStir(s);
       if (asked && (canAct(s) || down)) {
         waiting.shift();
@@ -195,9 +223,13 @@ export function startApp(root: HTMLElement, seed: string): void {
         }
         if (s.end) return 'drop';
       }
+      const standing = s.party.order;
       step(s);
       changed();
       const out = tell(s.events);
+      // A held wait stops by itself where a walk would, and when an order is given or settled (one done promptly says
+      // nothing): it is pressed again to go on waiting.
+      if (out || s.party.order !== standing || s.events.some((e) => endsAWait(s, e))) heldWait = null;
       if (out || s.events.some((e) => e.kind === 'hurt' && e.body === s.hireling.body)) {
         // What was asked before the blow (or the dark) isn't walked into after it.
         waiting = [];

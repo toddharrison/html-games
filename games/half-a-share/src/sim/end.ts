@@ -1,12 +1,13 @@
 // How an expedition ends (SPEC 4.3, 10.5): up with the party, up alone, ran, or dead. Leaving is the hireling's own
-// command, taken only on the mouth's tile, and which ending it is is judged then; death is judged in the turn it
-// happens. Once ended, the turn changes nothing and every command is refused. The record says what the screen will
-// word (SPEC 10.4): what killed the hireling and where, who was near, whether anyone came back for them, what became
-// of each of the party, and how long it took.
+// command, taken only on a tile of the mouth (the page gives it for a step out of the mouth: ui/hands.ts `createWayUp`),
+// and which ending it is is judged then; death is judged in the turn it happens. Once ended, the turn changes nothing
+// and every command is refused. The record says what the screen will word (SPEC 10.4): what killed the hireling and
+// where, who was near, whether anyone came back for them, what became of each of the party, and how long it took.
 
 import { END } from '../content/fight.ts';
 import type { Who } from '../content/party.ts';
 import type { Death } from './body.ts';
+import { walkable } from './deep/level.ts';
 import { hirelingBody } from './hireling.ts';
 import { apart, type Member } from './party.ts';
 import type { GameState } from './state.ts';
@@ -40,18 +41,38 @@ function fateOf(s: GameState, m: Member): Fate {
   return b.down ? 'down' : 'below';
 }
 
-/** The expedition ends now, this way: recorded, and told. */
-function end(s: GameState, kind: EndingKind | null, turns: number): void {
-  const h = hirelingBody(s);
+/**
+ * Is (x, y) a tile of the adit's mouth: the level's named point or an open tile beside it on the hillside's edge, with
+ * nothing but open ground between (the adit is dug two tiles wide, so the mouth is two, or one where the level's edge
+ * cuts it)? Leaving is taken from either.
+ */
+export function atMouth(s: GameState, x: number, y: number): boolean {
+  const l = s.level;
+  if (x !== l.mouth.x) return false;
+  for (let k = Math.min(y, l.mouth.y); k <= Math.max(y, l.mouth.y); k++) if (k < 0 || k >= l.h || !walkable(l, k * l.w + x)) return false;
+  return true;
+}
+
+/**
+ * What leaving now would be, and each of the three's fate by it: alone if none of them is alive below; with the party
+ * if every one who is is there at the mouth; else it is running. The page says it before the step out (ui/hands.ts).
+ */
+export function leaving(s: GameState): { kind: 'withParty' | 'alone' | 'ran'; party: Ending['party'] } {
   const party = s.party.members.map((m) => ({ body: m.body, who: m.who, fate: fateOf(s, m), death: s.bodies[m.body]!.death }));
-  // Leaving: alone if none of them is alive below; with the party if every one who is is there at the mouth; else it is running.
   const below = party.filter((p) => p.fate !== 'dead' && p.fate !== 'up');
-  kind ??= below.length === 0 ? 'alone' : below.every((p) => p.fate === 'there') ? 'withParty' : 'ran';
-  s.end = { kind, turns, death: h.death, cameBack: [...h.tendedBy], party };
+  return { kind: below.length === 0 ? 'alone' : below.every((p) => p.fate === 'there') ? 'withParty' : 'ran', party };
+}
+
+/** The expedition ends now, this way (null: leaving, judged now): recorded, and told. */
+function end(s: GameState, dead: 'dead' | null, turns: number): void {
+  const h = hirelingBody(s);
+  const judged = leaving(s);
+  const kind = dead ?? judged.kind;
+  s.end = { kind, turns, death: h.death, cameBack: [...h.tendedBy], party: judged.party };
   s.events.push({ kind: 'ended', ending: kind, why: `fight.end.${kind}` });
 }
 
-/** The hireling leaves by the mouth (the `leave` command, on the mouth's tile): which ending it is is judged now. */
+/** The hireling leaves by the mouth (the `leave` command, on a tile of the mouth): which ending it is is judged now. */
 export function leave(s: GameState): void {
   end(s, null, s.turn);
 }

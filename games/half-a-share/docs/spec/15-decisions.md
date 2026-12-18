@@ -9,6 +9,17 @@ Newest block first. **The user's** marks only the user's own calls; everything e
 | A flame points the way the air moves, never toward the top of the screen | **The user's** | 12.1 | |
 | In still air a flame held still is round, seen from above; carried, it trails behind the step | Provisional | 12.1 | |
 | A key to stay and do nothing for a turn, shown at the foot: Space in turns (it pauses when running), `.` either way | **The user's** (the key: provisional, from 12.6) | 12.6 | |
+| No key to do an order and none to refuse it (Enter and N are gone): the player acts it out, and an order is done promptly, done slowly, or let pass | **The user's** | 7.4, 7.9, 12.6 | |
+| With no spoken no, refusing is not doing it, and costs what letting an order pass costs | Provisional | 7.9 | |
+| An order done promptly gets no word from the party: no "Good." | **The user's** | 7.9 | |
+| The air in a straight gallery runs straight along it: a flame never leans on a diagonal there | **The user's** | 12.1 | |
+| The fallen are drawn under whoever stands; what hangs from a roof (timber caps, soda straws) is drawn over the figures beneath it | **The user's** | 12.1 | |
+| An overhead thing is a little see-through where a figure is beneath it | Provisional | 12.1 | |
+| Figures have idle movement (breathing, shifting, looking about), so they stand out from the background | **The user's** (what each does: provisional) | 12.1 | |
+| Going up is walking out through the mouth; there is no key for it (U is gone). The first push outward only says so; a second, fresh press leaves | **The user's** | 10.5 | |
+| Both tiles of the mouth are the way out | **The user's** | 10.5 | |
+| A *Wait* is kept by keeping the light with those who wait, not by standing on one spot; kept, it gets no word (from the user's report that Ivaine was upset after every *Wait*) | Provisional | 7.9 | |
+| A held wait key keeps waiting, so standing for a *Wait* in turns isn't twenty presses | Provisional | 12.6 | |
 
 ## 2026-12-17: the draw, creatures, and fights (M0 items 10 and 11)
 

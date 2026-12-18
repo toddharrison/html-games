@@ -1,7 +1,7 @@
 # The screen
 
 ## The page: layout, captions, a button for every key, the clock, settings
-2026-12-17, M0 item 12 (the page) · uncommitted · playtest: pending · SPEC 12.7, 12.2, 12.6, 5.2
+2026-12-17, M0 item 12 (the page) · f1ffe83 · playtest: pending · SPEC 12.7, 12.2, 12.6, 5.2
 
 The page's foot of dim lines is gone (the hands readout, the party's line, the keys line, the wounds line): M0's screen lays strips on the dark at the window's edges, over a darkening only, with no panel, frame, or bar behind anything, and every key but the steps has a quiet button beside what it acts on. The pictures in the strips are small canvases at their art size, painted each frame through `Pictures` (`src/ui/screen.ts`); this entry's page draws them through `STAND_IN`, which draws nothing, and the pictures' own section (below) wires the real ones in. No rule changed: the page reads the state and sends the sim's commands.
 - **Where everything goes** (`src/ui/screen.ts` `layoutOf`, `createScreen`; `index.html` `.top`, `.dusk`, `.stack.left`, `.stack.right`; `src/ui/page.css`). Top: the in-development notice at the left, the clock at the right, on the page's black row above the view as before (its line under it is gone). Bottom left (`.stack.left`): the log, then the bearer's strip. Bottom right (`.stack.right`): the party's strip. **Narrow** (below about 992 page pixels: the bearer, the party, and 160 pixels of clear view between them don't fit), the party sits above the bearer, under the log. The pictures' scale is whole, `max(3, min(5, floor(min(w / 420, h / 260))))` page pixels an art pixel: 3 at 800 × 600 and 1280 × 800, 4 at 1920 × 1080. Under the strips a darkening (`.dusk`, a gradient to the top, as tall as the taller stack) and nothing else.

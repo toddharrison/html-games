@@ -114,15 +114,16 @@ export async function pauseCost(): Promise<number> {
 /**
  * Times a render the caller has staged: `make` builds the graph on the context and sets its steps going
  * (`everyStep` with the stopwatch it's given), and may return a function that says something about the
- * run afterwards. Browser only.
+ * run afterwards. `rate`: the render's sample rate (44.1 kHz unless given), for what a context at a lower
+ * one would cost. Browser only.
  */
 export async function bench(
   name: string,
   seconds: number,
   make: (ctx: OfflineAudioContext, watch: Stopwatch) => void | (() => string) | Promise<void | (() => string)>,
-  o: { runs?: number; pauseMs?: number } = {},
+  o: { runs?: number; pauseMs?: number; rate?: number } = {},
 ): Promise<BenchResult> {
-  const rate = 44100;
+  const rate = o.rate ?? 44100;
   const runs: BenchRun[] = [];
   let note: string | undefined;
   for (let k = 0; k < (o.runs ?? 3); k++) {

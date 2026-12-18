@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Behemoth Protocol: sound check</title>
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #12150f; color: #d8d6c8; font: 16px/1.5 system-ui, sans-serif; }
+      main { max-width: 40rem; margin: 0 auto; padding: 2.5rem 1.25rem; }
+      h1 { font-size: 1.4rem; font-weight: 600; color: #e8b24a; margin: 0 0 1rem; }
+      button { font: inherit; padding: 0.45rem 1rem; border: 1px solid #e8b24a; border-radius: 4px; background: #e8b24a; color: #12150f; cursor: pointer; }
+      button:disabled { background: none; color: #e8b24a; cursor: default; }
+      ol { padding-left: 1.25rem; font-variant-numeric: tabular-nums; }
+      .verdict { font-weight: 600; }
+      .verdict[data-verdict='room'] { color: #8fd18a; }
+      .verdict[data-verdict='close'] { color: #e8b24a; }
+      .verdict[data-verdict='slow'] { color: #e8705a; }
+      textarea { display: block; width: 100%; box-sizing: border-box; margin-bottom: 0.75rem; padding: 0.6rem; border: 1px solid #3a3f31; border-radius: 4px; background: #1b1f17; color: inherit; font: 13px/1.45 ui-monospace, monospace; resize: vertical; }
+    </style>
+  </head>
+  <body>
+    <script type="module" src="/src/soundCheck.ts"></script>
+  </body>
+</html>

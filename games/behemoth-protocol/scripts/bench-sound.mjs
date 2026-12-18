@@ -12,6 +12,9 @@
 //                                     -> the music at its busiest, before the composer's revisions and now:
 //                                        the piece with the most notes at the top level and in the last
 //                                        stand, with its recording; renders/bench-busiest.txt
+//   npm run bench:sound -- --where [--runs 3] [--only "as played,kHz"]
+//                                     -> where the busiest music's cost is now, voice by voice, and what a
+//                                        context at 32 or 24 kHz or a shorter hall would save; renders/bench-where.txt
 //
 // Read the rows against each other, and against the last run's: it's one machine's numbers, not a promise.
 
@@ -38,6 +41,9 @@ try {
       `Promise.all([import('/src/audio/soundBench.ts'), import('/tests/audio/fixtures/scores-before.ts')]).then(([m, f]) => m.busiest(f.SCORES_BEFORE, ${runs}))`,
     );
     reportBench(root, 'Behemoth Protocol music at its busiest', runs, results, [], 'bench-busiest.txt');
+  } else if (args.includes('--where')) {
+    const results = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.where(${runs}, ${JSON.stringify(only)}))`);
+    reportBench(root, 'Behemoth Protocol music, where its cost is', runs, results, [], 'bench-where.txt');
   } else if (args.includes('--music')) {
     const results = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.musicParts(${runs}))`);
     reportBench(root, 'Behemoth Protocol music', runs, results, [], 'bench-music.txt');

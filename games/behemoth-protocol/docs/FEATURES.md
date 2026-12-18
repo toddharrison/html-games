@@ -19,7 +19,7 @@ Then a short description, key files and symbols, tuning, and gotchas (marked **G
 Spec, README, CLAUDE.md · Scaffold · Monorepo and GitHub Pages deploy · Version stamp · Sim core · Code health pass (Dec 15): layers, the core package, the train code · Tuning constants in one file · Practice URL parameters · Dev console · Mission builder · Headless screenshots
 
 ## [1. Project and dev tools: screenshots, previews, audio tooling, the autopilot, the weapon lab, the text audit](features/01-dev-tools.md)
-Terrain preview · Offline audio rendering · Sound benchmark · Autopilot bench · Sim bot · Autopilot playtest · Page profile · Weapon lab · Text audit
+Terrain preview · Offline audio rendering · Sound benchmark · Sound check, and where the music's cost is · Autopilot bench · Sim bot · Autopilot playtest · Page profile · Weapon lab · Text audit
 
 ## [2. Movement and camera](features/02-movement.md)
 Behemoth movement · Eased steering · Mass and tread capacity · Overload eases to a floor · Camera-follow frame · Vertical scrolling

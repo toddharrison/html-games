@@ -1,0 +1,75 @@
+import { pauseCost } from '@html-games/sound';
+import { AT_FULL, busiestPiece, IN_STAND, timed } from './audio/soundBench';
+import { resultText, timingLine, verdict, VERDICT_WORDS, type Timing } from './audio/soundCheck';
+import { VERSION } from './version';
+
+// The sound check's page (soundcheck.html; FEATURES §1 "Sound check"): times this machine playing the
+// music at its busiest, offline and silent, and shows numbers to send back. Apart from the game: no Phaser,
+// no battle. `?run` starts it without the button (for a script).
+
+/**
+ * The bench's own scenes, whole (`npm run bench:sound -- --where`, its "as played" and "at 32 kHz" rows), so
+ * a visitor's numbers read straight against the bench's on the machine the music is made on. One run each:
+ * the busiest moment is the noisier figure.
+ */
+const SCENES: { what: string; inputs: typeof AT_FULL; rate?: number }[] = [
+  { what: 'The last stand', inputs: IN_STAND },
+  { what: 'The hottest ordinary fight', inputs: AT_FULL },
+  { what: 'The last stand at 32 kHz', inputs: IN_STAND, rate: 32000 },
+];
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', into: HTMLElement = document.body): HTMLElementTagNameMap[K] => {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  into.append(node);
+  return node;
+};
+
+const main = el('main');
+el('h1', 'Behemoth Protocol: sound check', main);
+el('p', "This page measures how hard this computer has to work to play the game's music at its busiest. It makes no sound.", main);
+el('p', 'It takes about a minute, longer on a slow machine. Leave this tab in front while it runs.', main);
+const go = el('button', 'Run the check', main);
+const lines = el('ol', '', main);
+const outcome = el('p', '', main);
+outcome.className = 'verdict';
+
+async function run(): Promise<void> {
+  go.disabled = true;
+  go.textContent = 'Running…';
+  lines.replaceChildren();
+  outcome.textContent = '';
+  document.querySelector('.send')?.remove();
+  const pauseMs = await pauseCost();
+  const timings: Timing[] = [];
+  for (const scene of SCENES) {
+    const line = el('li', `${scene.what}: timing…`, lines);
+    const r = await timed(scene.what, busiestPiece(scene.inputs), scene.inputs, { pauseMs, rate: scene.rate });
+    const timing = { what: scene.what, share: r.dsp, peak: r.peak ?? r.dsp };
+    timings.push(timing);
+    line.textContent = timingLine(timing);
+  }
+  const worst = verdict(timings[0]!.peak);
+  outcome.textContent = VERDICT_WORDS[worst];
+  outcome.dataset.verdict = worst;
+  const send = el('section', '', main);
+  send.className = 'send';
+  el('p', 'Please copy this and send it to whoever gave you the link:', send);
+  const text = el('textarea', '', send);
+  text.readOnly = true;
+  text.rows = SCENES.length + 3;
+  text.value = resultText(timings, { version: VERSION, threads: navigator.hardwareConcurrency, memory: (navigator as { deviceMemory?: number }).deviceMemory, agent: navigator.userAgent });
+  const copy = el('button', 'Copy the result', send);
+  copy.onclick = () => {
+    text.select();
+    navigator.clipboard?.writeText(text.value).then(
+      () => (copy.textContent = 'Copied'),
+      () => (copy.textContent = 'Selected: copy it with your keyboard'),
+    );
+  };
+  go.disabled = false;
+  go.textContent = 'Run it again';
+}
+
+go.onclick = () => void run();
+if (new URLSearchParams(location.search).has('run')) void run();

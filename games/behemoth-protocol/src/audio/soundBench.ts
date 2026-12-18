@@ -234,8 +234,87 @@ export async function musicParts(runs = 3): Promise<BenchResult[]> {
 }
 
 /** The two scenes the busiest pieces are measured in: 16 bars at the top level, and 16 of the last stand. */
-const AT_FULL: MusicInput[] = Array.from({ length: 16 }, () => ({ heat: 1, themes: [], ended: [] }));
-const IN_STAND: MusicInput[] = Array.from({ length: 16 }, () => ({ heat: 1, themes: [LAST_STAND], ended: [] }));
+export const AT_FULL: MusicInput[] = Array.from({ length: 16 }, () => ({ heat: 1, themes: [], ended: [] }));
+export const IN_STAND: MusicInput[] = Array.from({ length: 16 }, () => ({ heat: 1, themes: [LAST_STAND], ended: [] }));
+
+/** The piece with the most notes in a scene: the one whose music costs most there. */
+export const busiestPiece = (inputs: readonly MusicInput[]): Piece => SCORES.map((s) => s.piece).reduce((a, b) => (timeline(b, inputs).notes.length > timeline(a, inputs).notes.length ? b : a));
+
+/**
+ * One scene of a piece's music, timed: `bars` of `inputs` through `band` on a context at `rate`.
+ * The sound check (soundCheck.ts) times a visitor's machine with this; the bench's own tables are made of it.
+ */
+export async function timed(
+  name: string,
+  piece: Piece,
+  inputs: readonly MusicInput[],
+  o: { band?: Band<VoiceId>; runs?: number; pauseMs?: number; rate?: number; note?: () => string } = {},
+): Promise<BenchResult> {
+  const recordings = await recorded(piece);
+  return bench(
+    name,
+    Math.ceil(inputs.length * barSeconds(piece) + TAIL),
+    (ctx, watch) => {
+      const roll = random.use(seeded(1));
+      const music = scripted(ctx, ctx.destination, piece, inputs, { band: o.band, recordings });
+      everyStep(ctx, FRAME, (t) => music.tick(t), { watch });
+      return () => {
+        random.use(roll);
+        return o.note?.() ?? '';
+      };
+    },
+    { runs: o.runs ?? 1, pauseMs: o.pauseMs, rate: o.rate },
+  );
+}
+
+/**
+ * Where the music's cost is now, and what three cheap changes would save (`npm run bench:sound -- --where`):
+ * the busiest piece at the top level and in the last stand, as played; on a context at 32 and at 24 kHz;
+ * without the hall, and with the hall's tail cut to half its length; its notes alone, and each voice's.
+ * `only`: just the rows whose names hold one of these (a quiet second look at a few).
+ */
+export async function where(runs = 3, only: readonly string[] = []): Promise<BenchResult[]> {
+  const pauseMs = await pauseCost();
+  const out: BenchResult[] = [];
+  const bare = Object.fromEntries(Object.entries(BAND.seats).map(([id, { insert: _, ...seat }]) => [id, seat])) as Band<VoiceId>['seats'];
+  const alone: Band<VoiceId> = { ...BAND, seats: bare, hall: undefined, glue: undefined };
+  /** The hall with only the first half of its tail (its level isn't matched: this is for the cost alone). */
+  const shortHall: Band<VoiceId> = {
+    ...BAND,
+    hall: {
+      ...BAND.hall!,
+      impulse: (ctx) => {
+        const whole = BAND.hall!.impulse(ctx);
+        const half = ctx.createBuffer(whole.numberOfChannels, whole.length >> 1, whole.sampleRate);
+        for (let c = 0; c < whole.numberOfChannels; c++) half.copyToChannel(whole.getChannelData(c).subarray(0, half.length), c);
+        return half;
+      },
+    },
+  };
+  for (const [scene, inputs] of [
+    ['at the top level', AT_FULL],
+    ['in the last stand', IN_STAND],
+  ] as const) {
+    const piece = busiestPiece(inputs);
+    const notes = timeline(piece, inputs).notes;
+    const one = async (what: string, o: { band?: Band<VoiceId>; rate?: number; keep?: (v: VoiceId) => boolean } = {}): Promise<void> => {
+      if (only.length && !only.some((part) => what.includes(part))) return;
+      const keep = o.keep;
+      const band = o.band ?? BAND;
+      const played = keep ? ({ ...band, instruments: Object.fromEntries(Object.entries(band.instruments).map(([id, play]) => [id, keep(id as VoiceId) ? play : () => undefined])) } as Band<VoiceId>) : band;
+      out.push(await timed(`${piece.id} ${scene}: ${what}`, piece, inputs, { band: played, runs, pauseMs, rate: o.rate, note: () => `${notes.filter((n) => !keep || keep(n.voice)).length} notes` }));
+    };
+    await one('as played');
+    await one('at 32 kHz', { rate: 32000 });
+    await one('at 24 kHz', { rate: 24000 });
+    await one('without the hall', { band: { ...BAND, hall: undefined } });
+    await one("half the hall's tail", { band: shortHall });
+    await one('the notes alone', { band: alone });
+    await one('without the legno', { keep: (v) => v !== 'legno' });
+    for (const voice of voicesOf(piece)) if (notes.some((n) => n.voice === voice)) await one(`the notes alone: ${voice}`, { band: alone, keep: (v) => v === voice });
+  }
+  return out;
+}
 
 /**
  * The music at its busiest, now and as it was (`npm run bench:sound -- --busiest`): for each scene, the
@@ -250,30 +329,14 @@ export async function busiest(before: readonly { piece: Piece }[], runs = 1): Pr
     ['in the last stand', IN_STAND],
   ] as const) {
     const notes = (piece: Piece) => timeline(piece, inputs).notes.length;
-    const now = SCORES.map((s) => s.piece).reduce((a, b) => (notes(b) > notes(a) ? b : a));
+    const now = busiestPiece(inputs);
     const was = before.find((s) => s.piece.id === now.id)!.piece;
     for (const [when, piece] of [
       ['before', was],
       ['now', now],
     ] as const) {
-      const recordings = await recorded(piece);
       const files = recordingFiles(piece).length;
-      out.push(
-        await bench(
-          `${piece.id} ${scene}, ${when}`,
-          Math.ceil(inputs.length * barSeconds(piece) + TAIL),
-          (ctx, watch) => {
-            const roll = random.use(seeded(1));
-            const music = scripted(ctx, ctx.destination, piece, inputs, { recordings });
-            everyStep(ctx, FRAME, (t) => music.tick(t), { watch });
-            return () => {
-              random.use(roll);
-              return `${notes(piece)} notes${files ? `, ${files} recording${files > 1 ? 's' : ''}` : ''}`;
-            };
-          },
-          { runs, pauseMs },
-        ),
-      );
+      out.push(await timed(`${piece.id} ${scene}, ${when}`, piece, inputs, { runs, pauseMs, note: () => `${notes(piece)} notes${files ? `, ${files} recording${files > 1 ? 's' : ''}` : ''}` }));
     }
   }
   return out;

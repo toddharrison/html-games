@@ -20,9 +20,10 @@ function buffer(channels: number, length: number, sampleRate: number) {
 
 /**
  * An offline context with no sound engine: its render is a buffer whose first `sounding` frames hold the
- * first roll the note made (so a take can be told by its dice), then silence. `fail` makes it refuse.
+ * first roll the note made (so a take can be told by its dice), then silence. `fail` makes it refuse;
+ * `spread`: the right side is quieter than the left (an instrument that sits to one side).
  */
-const offline = { sounding: 100, fail: false, made: 0 };
+const offline = { sounding: 100, fail: false, made: 0, spread: false };
 class FakeOffline {
   readonly length: number;
   readonly sampleRate: number;
@@ -40,7 +41,7 @@ class FakeOffline {
   startRendering() {
     if (offline.fail) return Promise.reject(new Error('no audio here'));
     const out = buffer(2, this.length, this.sampleRate);
-    for (let c = 0; c < 2; c++) out.getChannelData(c).fill(this.marks[0] ?? 1, 0, offline.sounding);
+    for (let c = 0; c < 2; c++) out.getChannelData(c).fill((this.marks[0] ?? 1) * (offline.spread && c ? 0.5 : 1), 0, offline.sounding);
     return Promise.resolve(out);
   }
 }
@@ -49,6 +50,7 @@ beforeEach(() => {
   offline.sounding = 100;
   offline.fail = false;
   offline.made = 0;
+  offline.spread = false;
   vi.stubGlobal('OfflineAudioContext', FakeOffline);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -209,9 +211,16 @@ describe('Bake', () => {
     expect(bake.status).toMatchObject({ state: 'pending', notes: 3, baked: 0, takes: 0, bytes: 0, ms: 0 });
     await bake.start(RATE);
     expect(offline.made).toBe(9);
-    // Each take cut at the end of its ring: 100 frames, two channels, four bytes a sample.
-    expect(bake.status).toMatchObject({ state: 'ready', notes: 3, baked: 3, takes: 9, bytes: 9 * 100 * 2 * 4 });
+    // Each take cut at the end of its ring: 100 frames, four bytes a sample, and one channel (both sides were the same).
+    expect(bake.status).toMatchObject({ state: 'ready', notes: 3, baked: 3, takes: 9, bytes: 9 * 100 * 4 });
     expect(bake.status.ms).toBeGreaterThanOrEqual(0);
+  });
+
+  it('keeps both sides of a take whose sides differ', async () => {
+    offline.spread = true;
+    const bake = new Bake(instrument, NOTES, options());
+    await bake.start(RATE);
+    expect(bake.status).toMatchObject({ state: 'ready', takes: 9, bytes: 9 * 100 * 2 * 4 });
   });
 
   it('rests between takes unless told not to', async () => {

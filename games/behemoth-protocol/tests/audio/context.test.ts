@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseRate, latencyLine, LIGHT_RATE, makeAudioContext, type RateChoice } from '../../src/audio/context';
+import { chooseRate, latencyLine, LIGHT_RATE, lightTier, makeAudioContext, type RateChoice } from '../../src/audio/context';
 import { LIMITS } from '../../src/audio/soundCheck';
 
 /** A stand-in for the browser's AudioContext: what it was asked for, at the device's rate unless given one; `refuse` throws on any rate. */
@@ -49,6 +49,17 @@ describe('choosing the sample rate', () => {
 });
 
 describe('making the context', () => {
+  it('knows a context made for the slow-machine tier: chosen by the probe or asked for, even refused, and no other', () => {
+    const light = (choice: RateChoice | undefined, o = {}) => lightTier(makeAudioContext('playback', choice, fakeContext(o).Context)!);
+    expect(light({ by: 'probe', reading: 0.9, rate: LIGHT_RATE })).toBe(true);
+    expect(light({ by: 'asked', rate: LIGHT_RATE })).toBe(true);
+    expect(light({ by: 'probe', reading: 0.9, rate: LIGHT_RATE }, { refuse: true })).toBe(true);
+    expect(light({ by: 'probe', reading: 0.35 })).toBe(false);
+    expect(light({ by: 'asked' })).toBe(false);
+    expect(light({ by: 'probe' })).toBe(false);
+    expect(light(undefined)).toBe(false);
+  });
+
   it("asks for no rate unless one was chosen: the context made as it was before the tier", () => {
     const { Context, made } = fakeContext();
     makeAudioContext('playback', { by: 'probe', reading: 0.35 }, Context);

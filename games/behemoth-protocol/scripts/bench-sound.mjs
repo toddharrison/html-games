@@ -3,7 +3,7 @@
 // its music, and both), each rendered offline in headless Chromium the way the battle scene plays it and
 // timed. Per second of sound: the audio thread's work as a share of one core, and the main thread's in
 // milliseconds. And what the 48-voice cap refused, and whether letting a voice go when its own sound
-// has ended cuts anything still to be heard, and whether a baked col legno note is the live one and the
+// has ended cuts anything still to be heard, and whether a baked note of each bakeable voice is the live one and the
 // change from live to baked is clean (`bakeCheck`; exits 1 if either fails). (`npm run bench` is the
 // autopilot's, with no sound.)
 //
@@ -15,8 +15,9 @@
 //                                        stand, with its recording; renders/bench-busiest.txt
 //   npm run bench:sound -- --where [--runs 3] [--only "as played,kHz"]
 //                                     -> where the busiest music's cost is now, voice by voice, and what a
-//                                        context at 32 or 24 kHz, the col legno baked (`?bake=legno`), or a shorter
-//                                        hall would save; then what the bake costs for each piece (time, memory);
+//                                        context at 32 or 24 kHz, the col legno baked (a battle's default), each
+//                                        further struck voice baked (`?bake=`), or a shorter hall would save; then
+//                                        what each voice's bake costs for each piece (time, memory);
 //                                        renders/bench-where.txt
 //
 // Read the rows against each other, and against the last run's: it's one machine's numbers, not a promise.

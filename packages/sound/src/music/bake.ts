@@ -156,7 +156,7 @@ export class Bake {
     }
   }
 
-  /** One take: the note alone, from its moment to the end of its ring, rolled from `seed`, then cut at the end of its ring. */
+  /** One take: the note alone, from its moment to the end of its ring, rolled from `seed`, then cut at the end of its ring (one channel if both sides are the same). */
   private async take(n: BakeNote, seed: number, rate: number): Promise<AudioBuffer> {
     const ctx = new OfflineAudioContext(2, Math.ceil(this.o.ring * rate), rate);
     this.o.dice.during(seeded(seed), () => this.live(ctx, ctx.destination, { f: n.f, t: 0, dur: 0, vel: n.vel, dyn: n.dyn }));
@@ -165,8 +165,12 @@ export class Bake {
     let end = 0;
     for (const x of channels) for (let i = x.length - 1; i >= end; i--) if (Math.abs(x[i]!) > SILENT) end = i + 1;
     if (end > whole.length * (1 - TAIL)) throw new Error(`a note still sounds ${this.o.ring} s after it starts`);
-    const take = ctx.createBuffer(channels.length, Math.max(1, end), rate);
-    channels.forEach((x, c) => take.copyToChannel(x.subarray(0, take.length), c));
+    // An instrument that sounds the same on both sides is kept as one channel: half the memory, and it
+    // goes into the voice's channel as the live note does (a mono source is heard equally on both sides).
+    const one = channels.every((x) => x.subarray(0, end).every((v, i) => v === channels[0]![i]));
+    const kept = one ? channels.slice(0, 1) : channels;
+    const take = ctx.createBuffer(kept.length, Math.max(1, end), rate);
+    kept.forEach((x, c) => take.copyToChannel(x.subarray(0, take.length), c));
     return take;
   }
 

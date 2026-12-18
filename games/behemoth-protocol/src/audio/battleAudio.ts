@@ -14,7 +14,7 @@ import { pieceRecordings, recordingStatus } from './music/recordings';
 import type { Piece, VoiceId } from './music/score';
 import { JUGGERNAUT, MONOLITH_DOWN, PIECES } from './music/scores';
 import { bakeFromUrl, deskFromUrl, heatFromUrl, latencyFromUrl, musicFromUrl } from '../config';
-import { latencyLine } from './context';
+import { latencyLine, lightTier } from './context';
 import { deskPiece, deskRecordingBytes, deskSession, deskStatus } from './deskSession';
 import { random } from './random';
 import { Synth } from './synth';
@@ -89,8 +89,8 @@ export class BattleAudio {
     // Only this piece's sound files, from now; the music doesn't wait for them. `?desk`: the desk's kept file of a name wins.
     const recordings = pieceRecordings(this.synth.ctx, piece, desk ? deskRecordingBytes() : undefined);
     this.recordings = { piece, loader: recordings };
-    // `?bake`: the voices asked for are rendered ahead, from now, at the context's own rate; each note plays live until its takes are ready.
-    const bake = bakeFromUrl();
+    // The baked voices (the col legno; every struck voice on the slow-machine tier; `?bake=` to say) are rendered ahead, from now, at the context's own rate; each note plays live until its takes are ready.
+    const bake = bakeFromUrl(undefined, lightTier(this.synth.ctx));
     this.bake = bake.length ? bakePiece(piece, bake, { seed: Math.floor(random() * 2 ** 31) }) : null;
     // A timer ticks it, so its bars keep coming whatever the frame rate.
     this.music = new MusicPlayer(this.synth.ctx, this.out, this.bake?.band ?? BAND, piece, read, {

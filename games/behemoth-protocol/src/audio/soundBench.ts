@@ -1,7 +1,7 @@
 import { bench, difference, everyStep, pauseCost, quantumFrame, same, seeded, type BenchResult, type Pcm } from '@html-games/sound';
 import { Bake, barSeconds, hz, timeline, voicesOf, type Band, type MusicInput, type Shot } from '@html-games/sound/music';
 import { CueLimiter, HOLDS, place, WEAPON_SOUNDS, type Cue, type HoldId, type SoundId } from './cues';
-import { BAKE, BAKE_VOICES, bakePiece } from './music/bake';
+import { BAKE, BAKE_DEFAULT, BAKE_VOICES, bakePiece, type BakeVoice } from './music/bake';
 import { duckFor } from './music/duck';
 import { BAND, BUS, PATCH } from './music/orchestra';
 import { recordingFiles } from './music/recordings';
@@ -188,10 +188,10 @@ export async function letGoCheck(): Promise<{ ok: boolean; line: string }> {
   return { ok, line: `Letting voices go ${ok ? 'cuts nothing' : 'CUTS SOMETHING'}: against never letting them go, the difference is ${d.level.toFixed(0)} dB beside ${d.of.toFixed(0)} dB.` };
 }
 
-/** A note of the col legno alone on a context of its own (a second long), as `play` plays it. */
-async function legnoNote(play: (ctx: OfflineAudioContext) => void): Promise<Pcm> {
+/** A note alone on a context of its own (`seconds` long), as `play` plays it. */
+async function loneNote(seconds: number, play: (ctx: OfflineAudioContext) => void): Promise<Pcm> {
   const rate = 44100;
-  const ctx = new OfflineAudioContext(2, rate, rate);
+  const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
   play(ctx);
   const buf = await ctx.startRendering();
   return { channels: [buf.getChannelData(0), buf.getChannelData(1)], rate };
@@ -207,8 +207,8 @@ function largestStep({ channels, rate }: Pcm, from = 0, to = Infinity): number {
 const db = (x: number) => 20 * Math.log10(Math.max(x, 1e-9));
 
 /**
- * The busiest piece's last stand, 8 bars, as played; or (`bakeAt`, in bars) with its col legno baked from
- * that moment: the render waits there while the bake makes every take, and goes on with them.
+ * The busiest piece's last stand, 8 bars, as played; or (`bakeAt`, in bars) with what a battle bakes (the
+ * col legno) baked from that moment: the render waits there while the bake makes every take, and goes on with them.
  */
 async function standChangeover(bakeAt?: number): Promise<Pcm> {
   const rate = 44100;
@@ -217,7 +217,7 @@ async function standChangeover(bakeAt?: number): Promise<Pcm> {
   const ctx = new OfflineAudioContext(2, Math.ceil((inputs.length * barSeconds(piece) + TAIL) * rate), rate);
   const recordings = await recorded(piece, rate);
   const roll = random.use(seeded(1));
-  const baked = bakeAt === undefined ? null : bakePiece(piece, BAKE_VOICES, { seed: 1, rest: 0 });
+  const baked = bakeAt === undefined ? null : bakePiece(piece, BAKE_DEFAULT, { seed: 1, rest: 0 });
   const music = scripted(ctx, ctx.destination, piece, inputs, { band: baked?.band, recordings });
   everyStep(ctx, FRAME, (t) => music.tick(t));
   if (baked) {
@@ -235,8 +235,8 @@ async function standChangeover(bakeAt?: number): Promise<Pcm> {
 }
 
 /**
- * Whether a baked col legno note is the live one (`?bake=legno`, `render:music -- --bake`): (a) at each
- * dynamic, a note baked from the same dice as a live note, played at the same moment and level, against
+ * Whether a baked note is the live one (`?bake=`, `render:music -- --bake`), for every voice `BAKE`
+ * allows: (a) at each dynamic, a note baked from the same dice as a live note, played at the same moment and level, against
  * that live note (the same sound: the difference 90 dB under it or more); (b, said, not judged) the same
  * at a moment between two samples, and at a touched level (6% over the baked one, the take scaled);
  * (c) the busiest piece's last stand changing from live to baked in its middle: no step from one sample to
@@ -244,28 +244,41 @@ async function standChangeover(bakeAt?: number): Promise<Pcm> {
  */
 export async function bakeCheck(): Promise<{ ok: boolean; lines: string[] }> {
   const rate = 44100;
-  const legno = BAND.instruments.legno;
   const f = hz(45);
   const lines: string[] = [];
   let ok = true;
-  const versus = async (seed: number, shot: Shot, bakedVel: number) => {
-    const bake = new Bake(legno, [{ f, dyn: shot.dyn, vel: bakedVel }], { takes: 1, ring: BAKE.legno.ring, numbers: () => PATCH.legno, dice: random, seed, reach: BUS.touch, rest: 0 });
-    await bake.start(rate);
-    const live = await legnoNote((ctx) => random.during(seeded(seed), () => legno(ctx, ctx.destination, shot)));
-    const baked = await legnoNote((ctx) => bake.instrument(ctx, ctx.destination, shot));
-    const d = difference(live, baked);
-    return { under: d.level - d.of, d };
-  };
-  const on = 4410 / rate;
-  for (const [i, dyn] of [0.4, 0.7, 1].entries()) {
+  // The note starts where a take's does: at the start of one of the browser's blocks of 128 samples.
+  const on = (35 * 128) / rate;
+  /** Samples into a block: where a live note may as well land. */
+  const LATE = 58;
+  for (const voice of BAKE_VOICES) for (const [i, dyn] of [0.4, 0.7, 1].entries()) {
+    const play = BAND.instruments[voice];
+    const { name, ring } = BAKE[voice];
+    /** The live note against itself played `LATE` samples into a block (and moved back by as many), the same dice: dB under it. */
+    const itself = async (seed: number, shot: Shot) => {
+      const at = (t: number) => loneNote(ring + 0.2, (ctx) => random.during(seeded(seed), () => play(ctx, ctx.destination, { ...shot, t })));
+      const [a, b] = [await at(shot.t), await at(shot.t + LATE / rate)];
+      const d = difference({ rate, channels: a.channels.map((x) => x.subarray(0, x.length - LATE)) }, { rate, channels: b.channels.map((x) => x.subarray(LATE)) });
+      return d.level - d.of;
+    };
+    const versus = async (seed: number, shot: Shot, bakedVel: number) => {
+      const bake = new Bake(play, [{ f, dyn: shot.dyn, vel: bakedVel }], { takes: 1, ring, numbers: () => PATCH[voice], dice: random, seed, reach: BUS.touch, rest: 0 });
+      await bake.start(rate);
+      const live = await loneNote(ring + 0.2, (ctx) => random.during(seeded(seed), () => play(ctx, ctx.destination, shot)));
+      const baked = await loneNote(ring + 0.2, (ctx) => bake.instrument(ctx, ctx.destination, shot));
+      const d = difference(live, baked);
+      return { under: d.level - d.of, d };
+    };
     const vel = dyn * 0.8;
     const { under, d } = await versus(100 + i, { f, t: on, dur: 0.5, vel, dyn }, vel);
     const good = under <= -90;
     ok &&= good;
     const between = (await versus(100 + i, { f, t: on + 0.37 / rate, dur: 0.5, vel, dyn }, vel)).under;
     const touched = (await versus(100 + i, { f, t: on, dur: 0.5, vel: vel * 1.06, dyn }, vel)).under;
+    const midBlock = (await versus(100 + i, { f, t: on + LATE / rate, dur: 0.5, vel, dyn }, vel)).under;
+    const self = await itself(100 + i, { f, t: on, dur: 0.5, vel, dyn });
     lines.push(
-      `A baked col legno note at dynamic ${dyn} ${good ? 'is' : 'IS NOT'} the live one with the same dice: the difference is ${d.level.toFixed(0)} dB beside ${d.of.toFixed(0)} dB (${under.toFixed(0)} dB under it). Between two samples: ${between.toFixed(0)} dB under; at a level 6% over the baked one: ${touched.toFixed(0)} dB under.`,
+      `A baked ${name} note at dynamic ${dyn} ${good ? 'is' : 'IS NOT'} the live one with the same dice: the difference is ${d.level.toFixed(0)} dB beside ${d.of.toFixed(0)} dB (${under.toFixed(0)} dB under it). Between two samples: ${between.toFixed(0)} dB under; at a level 6% over the baked one: ${touched.toFixed(0)} dB under; ${LATE} samples into a block: ${midBlock.toFixed(0)} dB under (the live note against itself there: ${self.toFixed(0)} dB under).`,
     );
   }
   const live = await standChangeover();
@@ -392,18 +405,22 @@ export async function where(runs = 3, only: readonly string[] = []): Promise<Ben
   ] as const) {
     const piece = busiestPiece(inputs);
     const notes = timeline(piece, inputs).notes;
-    const one = async (what: string, o: { band?: Band<VoiceId>; rate?: number; keep?: (v: VoiceId) => boolean; bake?: boolean } = {}): Promise<void> => {
+    const one = async (what: string, o: { band?: Band<VoiceId>; rate?: number; keep?: (v: VoiceId) => boolean; bake?: readonly BakeVoice[] } = {}): Promise<void> => {
       if (only.length && !only.some((part) => what.includes(part))) return;
       const keep = o.keep;
       // A bake is made before the timing starts, at the render's rate, and every run plays its takes.
-      const band = o.bake ? await bandFor(piece, o.rate ?? 44100, true) : (o.band ?? BAND);
+      const band = o.bake ? await bandFor(piece, o.rate ?? 44100, o.bake) : (o.band ?? BAND);
       const played = keep ? ({ ...band, instruments: Object.fromEntries(Object.entries(band.instruments).map(([id, play]) => [id, keep(id as VoiceId) ? play : () => undefined])) } as Band<VoiceId>) : band;
       out.push(await timed(`${piece.id} ${scene}: ${what}`, piece, inputs, { band: played, runs, pauseMs, rate: o.rate, note: () => `${notes.filter((n) => !keep || keep(n.voice)).length} notes` }));
     };
     await one('as played');
     await one('at 32 kHz', { rate: 32000 });
-    await one('the col legno baked', { bake: true });
-    await one('at 32 kHz, the col legno baked', { rate: 32000, bake: true });
+    await one('the col legno baked', { bake: ['legno'] });
+    await one('at 32 kHz, the col legno baked', { rate: 32000, bake: ['legno'] });
+    // Each further voice beside the col legno, then all of them: read against 'the col legno baked'.
+    for (const voice of BAKE_VOICES) if (voice !== 'legno' && notes.some((n) => n.voice === voice)) await one(`baked: the col legno and the ${BAKE[voice].name}`, { bake: ['legno', voice] });
+    await one('baked: every struck voice', { bake: BAKE_VOICES });
+    await one('at 32 kHz, baked: every struck voice', { rate: 32000, bake: BAKE_VOICES });
     await one('at 24 kHz', { rate: 24000 });
     await one('without the hall', { band: { ...BAND, hall: undefined } });
     await one("half the hall's tail", { band: shortHall });
@@ -420,19 +437,20 @@ export async function where(runs = 3, only: readonly string[] = []): Promise<Ben
  * take took). One line each, after `--where`'s table.
  */
 export async function bakeCosts(): Promise<string[]> {
-  const lines = ['The col legno baked, per piece (notes, takes, memory; its time with no rests, and as a battle paces it):'];
+  const lines = ['Each voice baked, per piece (notes, takes, memory; its time with no rests, and as a battle paces it):'];
   for (const { piece } of SCORES) {
-    for (const rate of [44100, 32000]) {
+    for (const voice of BAKE_VOICES) for (const rate of [44100, 32000]) {
       const status = async (rest: number) => {
-        const b = bakePiece(piece, BAKE_VOICES, { seed: 1, rest });
+        const b = bakePiece(piece, [voice], { seed: 1, rest });
         await b.start(rate);
         return b.bakes[0]![1].status;
       };
       const work = await status(0);
+      if (!work.notes) continue;
       const paced = await status(1);
       const mb = work.bytes / 1e6;
       lines.push(
-        `  ${piece.id.padEnd(11)} ${String(rate / 1000).padStart(4)} kHz  ${work.state} ${String(work.notes).padStart(3)} notes ${String(work.takes).padStart(3)} takes ${mb.toFixed(1).padStart(5)} MB${mb > 20 ? ' (OVER 20 MB)' : ''}  ${(work.ms / 1000).toFixed(2)} s, paced ${(paced.ms / 1000).toFixed(2)} s`,
+        `  ${piece.id.padEnd(11)} ${voice.padEnd(8)} ${String(rate / 1000).padStart(4)} kHz  ${work.state}${work.error ? ` (${work.error})` : ''} ${String(work.notes).padStart(3)} notes ${String(work.takes).padStart(3)} takes ${mb.toFixed(1).padStart(5)} MB${mb > 20 ? ' (OVER 20 MB)' : ''}  ${(work.ms / 1000).toFixed(2)} s, paced ${(paced.ms / 1000).toFixed(2)} s`,
       );
     }
   }

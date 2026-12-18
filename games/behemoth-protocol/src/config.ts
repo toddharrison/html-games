@@ -50,7 +50,7 @@ import { BIOMES, type BiomeId } from './content/biomes';
 import type { Piece } from './audio/music/score';
 import { PIECES, SCORES } from './audio/music/scores';
 import { DEFAULT_LATENCY, LATENCIES, RATES, type Latency, type RateAsk } from './audio/context';
-import { BAKE_VOICES, type BakeVoice } from './audio/music/bake';
+import { bakeVoices, type BakeVoice } from './audio/music/bake';
 import { DIFFICULTIES, type DifficultyId } from './content/difficulties';
 import { DIRECTIVES, type DirectiveId } from './content/directives';
 import { CONDITIONS, type ConditionId } from './content/conditions';
@@ -523,12 +523,12 @@ export function rateFromUrl(p: URLSearchParams = params): RateAsk {
 }
 
 /**
- * Playtest shortcut: the voices whose notes are rendered ahead and played from memory (`?bake=legno`; a
- * list, comma-separated, of the voices `BAKE` allows). None unless asked: every note live, as always.
+ * The voices whose notes are rendered ahead and played from memory. Unless asked, `BAKE_DEFAULT` (the
+ * col legno), or every voice `BAKE` allows on the slow-machine tier (`light`). Playtest shortcut: `?bake=` a list, comma-separated, of the voices `BAKE` allows
+ * (`?bake=legno,timpani`), `all` of them, or `none` (every note live).
  */
-export function bakeFromUrl(p: URLSearchParams = params): BakeVoice[] {
-  const asked = (p.get('bake') ?? '').split(',');
-  return BAKE_VOICES.filter((v) => asked.includes(v));
+export function bakeFromUrl(p: URLSearchParams = params, light = false): BakeVoice[] {
+  return bakeVoices(p.get('bake'), light);
 }
 
 /** Playtest shortcut: the music's heat held at this (`?heat=0.6`, 0 to 1). */

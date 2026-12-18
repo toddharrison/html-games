@@ -10,8 +10,10 @@
 // the Behemoth's speed gives it (slow, cruise, fast, a drive that changes speed); --laststand every
 // piece's last stand (a limp, the charge blended in, the detonation, the finale). --rate renders at another
 // sample rate than 44.1 kHz (`--rate 32000`: what the slow-machine tier sounds like), the effects too.
-// --bake plays the music's col legno (every voice src/audio/music/bake.ts's `BAKE` allows) from takes
-// rendered before each render starts, as `?bake=legno` does in a battle once its takes are ready.
+// --bake plays the voices a battle bakes (src/audio/music/bake.ts's `BAKE_DEFAULT`: the col legno) from
+// takes rendered before each render starts, as a battle does once its takes are ready. --bake=<voices>
+// names them (`--bake=legno,timpani`, or `--bake=all` the table allows), as `?bake=` does. Without it,
+// every note is live.
 //
 // A piece's recordings (the wind in Whiteout, Mirage, and Ashes) play in its renders as in a battle: the
 // page fetches the files from assets/music/ and the browser decodes them before bar 1 (Chromium decodes
@@ -33,7 +35,9 @@ const only = ['sounds', 'voices', 'demos', 'tempo', 'laststand'].find((o) => arg
 const at = args.indexOf('--rate');
 const rate = at < 0 ? undefined : Number(args[at + 1]);
 if (rate !== undefined && !(rate >= 8000 && rate <= 96000)) throw new Error(`--rate ${args[at + 1]}: give a sample rate in Hz, 8000 to 96000`);
-const bake = args.includes('--bake');
+// What `?bake=` would hold: nothing baked without the flag, the default voices (null) with it bare, or its list.
+const baking = args.find((a) => a === '--bake' || a.startsWith('--bake='));
+const bake = baking === undefined ? 'none' : baking === '--bake' ? null : baking.slice('--bake='.length);
 const outDir = resolve(root, args.find((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'renders/music');
 
 const server = await serve(root);
@@ -42,7 +46,9 @@ try {
   // Any same-origin page will do; this one doesn't boot the game.
   await b.goto(`${server.url}src/audio/music/render.ts`);
   // Keep the renders in the page and fetch them one at a time: all at once is too big a message.
-  const count = await b.evaluate(`import('/src/audio/music/render.ts').then(async (m) => (window.renders = await m.renderAll(${JSON.stringify(only)}, ${rate ?? 'undefined'}, ${bake})).length)`);
+  const count = await b.evaluate(
+    `Promise.all([import('/src/audio/music/render.ts'), import('/src/audio/music/bake.ts')]).then(async ([m, k]) => (window.renders = await m.renderAll(${JSON.stringify(only)}, ${rate ?? 'undefined'}, k.bakeVoices(${JSON.stringify(bake)}))).length)`,
+  );
   mkdirSync(outDir, { recursive: true });
   for (let i = 0; i < count; i++) {
     const r = await b.evaluate(`window.renders[${i}]`);

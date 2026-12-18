@@ -73,6 +73,15 @@ export function makeAudioContext(latency: Latency, choice?: RateChoice, Context:
   return ctx;
 }
 
+/**
+ * Whether the context was made for the slow-machine tier: the probe read the machine as slow, or `?rate=32000`
+ * asked for it (so the tier can be heard on any machine). True even where the browser refused the rate:
+ * the machine is as slow. What else the tier lightens reads this (the bake: `BAKE_LIGHT`).
+ */
+export function lightTier(ctx: BaseAudioContext): boolean {
+  return chosen.get(ctx)?.rate !== undefined;
+}
+
 /** Why the context has its rate, for the debug overlay: `ASKED`, or `PROBE` and its reading and what it chose; `REFUSED` if the browser didn't give it. */
 function rateWhy(ctx: BaseAudioContext, choice: RateChoice | undefined): string {
   if (!choice) return '';

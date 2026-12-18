@@ -5,7 +5,7 @@ import { random } from '../random';
 import { MONOLITH_SOUND, place, TUNNEL_SOUND, WHISTLE_SIGNALS, type EngineState, type HoldId, type ReactorState, type SoundId, type WhistleSignal } from '../cues';
 import { Synth } from '../synth';
 import { duckFor } from './duck';
-import { BAKE_VOICES, bakePiece } from './bake';
+import { bakePiece, type BakeVoice } from './bake';
 import { BAND, GM } from './orchestra';
 import { PACE, PaceGauge } from './pace';
 import { recordingFiles, shippedRecording } from './recordings';
@@ -102,13 +102,13 @@ export async function recorded(piece: Piece, rate = SAMPLE_RATE): Promise<(file:
 const BAKE_SEED = 1;
 
 /**
- * The band a render plays a piece with: the game's, or (`bake`: `render:music -- --bake`) with every voice
- * `BAKE` allows rendered ahead at the render's rate, every take made before bar 1, so the whole render plays
+ * The band a render plays a piece with: the game's, or (`bake`: `render:music -- --bake`) with those
+ * voices rendered ahead at the render's rate, every take made before bar 1, so the whole render plays
  * them and two renders are the same. A bake that fails is a page error, and the render script fails.
  */
-export async function bandFor(piece: Piece, rate: number, bake: boolean): Promise<typeof BAND> {
-  if (!bake) return BAND;
-  const baked = bakePiece(piece, BAKE_VOICES, { seed: BAKE_SEED, rest: 0 });
+export async function bandFor(piece: Piece, rate: number, bake: readonly BakeVoice[]): Promise<typeof BAND> {
+  if (!bake.length) return BAND;
+  const baked = bakePiece(piece, bake, { seed: BAKE_SEED, rest: 0 });
   await baked.start(rate);
   for (const [voice, b] of baked.bakes) if (b.status.state !== 'ready') throw new Error(`${piece.id}: the ${voice} bake ${b.status.state}: ${b.status.error ?? ''}`);
   return baked.band;
@@ -117,7 +117,7 @@ export async function bandFor(piece: Piece, rate: number, bake: boolean): Promis
 /** How often a render of music alone ticks its player (s): as the game's timer does. */
 const TICK = 0.05;
 
-async function render(name: string, piece: Piece, inputs: readonly MusicInput[], rate: number, bake: boolean): Promise<Render> {
+async function render(name: string, piece: Piece, inputs: readonly MusicInput[], rate: number, bake: readonly BakeVoice[]): Promise<Render> {
   const { plans, notes } = timeline(piece, inputs);
   const bar = barSeconds(piece);
   const ctx = new OfflineAudioContext(2, Math.ceil((plans.length * bar + TAIL_SECONDS) * rate), rate);
@@ -155,7 +155,7 @@ export const AUDITION_TEMPO = 96;
 const SLOT = 3;
 
 /** Every instrument in turn, alone in the hall, for judging (and comparing) the sounds themselves. */
-async function renderVoices(rate: number, bake: boolean): Promise<Render> {
+async function renderVoices(rate: number, bake: readonly BakeVoice[]): Promise<Render> {
   const ids = Object.keys(AUDITION) as VoiceId[];
   const rest = (n: number) => Array.from({ length: n }, () => '.:4');
   // A piece with a part per voice, each silent but for its own slot.
@@ -237,7 +237,7 @@ const LAST_STAND_DRIVE: Drive = {
   detonate: 1.5,
 };
 
-async function renderTempo(piece: Piece, drive: Drive, rate: number, bake: boolean): Promise<Render> {
+async function renderTempo(piece: Piece, drive: Drive, rate: number, bake: readonly BakeVoice[]): Promise<Render> {
   const bar = barSeconds(piece);
   const ctx = new OfflineAudioContext(2, Math.ceil(((drive.inputs.length * bar) / PACE.slow + FINALE_DELAY + bar + TAIL_SECONDS) * rate), rate);
   const { plans } = timeline(piece, drive.inputs);
@@ -280,10 +280,10 @@ async function renderTempo(piece: Piece, drive: Drive, rate: number, bake: boole
  * and the scripted battle. `only` stops short: the battles are slow, and a change to one sound or
  * one voice only needs its audition. `tempo` and `laststand` render something else: every piece at
  * the tempos the Behemoth's speed gives it (`drives`), and every piece's last stand. `rate`: the sample rate
- * they are rendered at (`render:music -- --rate 32000`). `bake`: the music with the voices `BAKE` allows
- * played from takes made before it starts (`render:music -- --bake`; `bandFor`).
+ * they are rendered at (`render:music -- --rate 32000`). `bake`: the music with those voices played
+ * from takes made before it starts (`render:music -- --bake`; `bandFor`). None: every note live.
  */
-export async function renderAll(only?: 'sounds' | 'voices' | 'demos' | 'tempo' | 'laststand', rate = SAMPLE_RATE, bake = false): Promise<Render[]> {
+export async function renderAll(only?: 'sounds' | 'voices' | 'demos' | 'tempo' | 'laststand', rate = SAMPLE_RATE, bake: readonly BakeVoice[] = []): Promise<Render[]> {
   if (only === 'tempo' || only === 'laststand') {
     const out: Render[] = [];
     for (const { piece } of SCORES) for (const drive of only === 'tempo' ? drives() : [LAST_STAND_DRIVE]) out.push(await repeatable(() => renderTempo(piece, drive, rate, bake)));
@@ -412,7 +412,7 @@ const ONSET = 0.15;
  * the battle scene would each frame. Writes their sum, and reports how far each kind of sound
  * stands above the music in the moment it lands.
  */
-async function renderBattle(piece: Piece, rate: number, bake: boolean): Promise<Render> {
+async function renderBattle(piece: Piece, rate: number, bake: readonly BakeVoice[]): Promise<Render> {
   const bar = barSeconds(piece);
   const ctx = new OfflineAudioContext(4, Math.ceil((SKIRMISH.length * bar + TAIL_SECONDS) * rate), rate);
   const merge = ctx.createChannelMerger(4);

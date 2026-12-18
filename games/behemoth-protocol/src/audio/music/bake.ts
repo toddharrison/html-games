@@ -10,16 +10,42 @@ import type { Piece, VoiceId } from './score';
  * to nothing (-140 dB), with room to spare (a take still sounding then fails the bake: live throughout).
  * The sound package's `Bake` does the work; this says what.
  *
- * Only the col legno: it alone makes 14 to 19 points of the music's busiest tenth of a second, and its
- * sound follows only its pitch, its dynamic, and its level, never a note's length. Its notes ring down to
- * nothing by 0.29 s at the most (its lowest note, accented, at 44.1 and at 32 kHz), so half a second.
+ * Only struck voices: each one's sound follows its pitch, its dynamic, and its level, never a note's
+ * length or a slur (the bake can't follow those). The col legno alone makes 14 to 19 points of the music's
+ * busiest tenth of a second; its notes ring down to nothing by 0.29 s at the most (its lowest note,
+ * accented, at 44.1 and at 32 kHz), so half a second. The timpani, the snare, and the anvil are far
+ * cheaper live (FEATURES §13 "The struck voices, baked" has what each saves and holds). The timpani has
+ * one take: its notes are long (three takes held 33 to 54 MB a piece), and all it rolls is where its
+ * mallet's two short bursts of noise start, so one stroke is not told from the next.
  */
 export const BAKE = {
   legno: { name: 'col legno', takes: 3, ring: 0.5 },
+  timpani: { name: 'timpani', takes: 1, ring: 2 },
+  snare: { name: 'snare', takes: 3, ring: 0.4 },
+  anvil: { name: 'anvil', takes: 3, ring: 1.5 },
 } as const satisfies Partial<Record<VoiceId, { name: string; takes: number; ring: number }>>;
 
 export type BakeVoice = keyof typeof BAKE;
 export const BAKE_VOICES = Object.keys(BAKE) as BakeVoice[];
+/** The voices a battle bakes unless `?bake=` says otherwise: the col legno (the user's call, Dec 18, having heard it). */
+export const BAKE_DEFAULT: readonly BakeVoice[] = ['legno'];
+/**
+ * And on the slow-machine tier (`lightTier` in audio/context.ts; the user, Dec 18): every voice the table
+ * allows. The others save little and a baked timpani or snare is a little less varied, which a machine
+ * that would otherwise crackle can spare.
+ */
+export const BAKE_LIGHT: readonly BakeVoice[] = BAKE_VOICES;
+
+/**
+ * The voices `?bake=` (or `render:music -- --bake=`) asks for: a list, comma-separated, of those `BAKE`
+ * allows, `all` of them, or `none`; not given at all (`null`), `BAKE_DEFAULT`, or `BAKE_LIGHT` on the
+ * slow-machine tier (`light`).
+ */
+export function bakeVoices(asked: string | null, light = false): BakeVoice[] {
+  if (asked === null) return [...(light ? BAKE_LIGHT : BAKE_DEFAULT)];
+  const names = asked.split(',');
+  return BAKE_VOICES.filter((v) => names.includes(v) || names.includes('all'));
+}
 
 /**
  * Every note of `voice` the piece can play, as the score gives it: every layer (each level's, then every
@@ -68,7 +94,7 @@ export function bakePiece(piece: Piece, voices: readonly BakeVoice[], o: { seed:
   };
 }
 
-/** The debug overlay's line: each baked voice pending (notes made of those asked), ready (notes, takes, memory, time), failed or stale (both: live). */
+/** The debug overlay's lines, one a baked voice: pending (notes made of those asked), ready (notes, takes, memory, time), failed or stale (both: live). */
 export function bakeLine(bakes: PieceBake['bakes']): string {
   const one = (voice: BakeVoice, s: BakeStatus) => {
     const name = voice.toUpperCase();
@@ -76,5 +102,5 @@ export function bakeLine(bakes: PieceBake['bakes']): string {
     if (s.state === 'ready') return `${name} READY ${s.notes} NOTES ${s.takes} TAKES ${(s.bytes / 1e6).toFixed(1)}MB ${(s.ms / 1000).toFixed(1)}S`;
     return `${name} ${s.state === 'failed' ? 'FAILED' : 'STALE'} (LIVE)`;
   };
-  return `BAKE ${bakes.map(([voice, bake]) => one(voice, bake.status)).join(' ')}`;
+  return bakes.map(([voice, bake]) => `BAKE ${one(voice, bake.status)}`).join('\n');
 }

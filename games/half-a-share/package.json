@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "shots": "node scripts/shots.mjs",
     "play": "node scripts/play.mjs",
+    "screen": "node scripts/screen.mjs",
     "bot": "node scripts/bot.ts",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -121,12 +121,12 @@ Where each built thing lives, in the order built. Paths are relative to the game
 - FEATURES: [04-look.md](features/04-look.md) ("What is overhead is drawn overhead", "Nobody stands stock still"); the light package's [FEATURES 2](../../../packages/light/docs/FEATURES.md).
 
 ## Going up by walking out (2026-12-17)
-- From either tile of the mouth, no key (U is gone): `src/ui/hands.ts` (`wayOut`, `outLine`, `createWayUp`, the foot's "← or A go up"), `src/platform/app.ts` (a fresh press tells, a second sends `leave`; anything else forgets), `src/sim/end.ts` (`atMouth`, `leaving`), `src/sim/commands.ts` (`leave` on either tile). Text: `fight.out.*` in `src/content/text/fight.ts`, `hands.do.out*`. The shots' ran ending by two real presses (`scripts/shots.mjs`).
+- From either tile of the mouth, no key (U is gone): `src/ui/hands.ts` (`wayOut`, `outLine`, `createWayUp`, the way up's button, which says its key: FEATURES 09), `src/platform/app.ts` (a fresh press tells, a second sends `leave`; anything else forgets), `src/sim/end.ts` (`atMouth`, `leaving`), `src/sim/commands.ts` (`leave` on either tile). Text: `fight.out.*` in `src/content/text/fight.ts`, `hands.do.out*`. The shots' ran ending by two real presses (`scripts/shots.mjs`).
 - Tests: `tests/fight-page.test.ts` ("the way up").
 - FEATURES: [08-fights.md](features/08-fights.md).
 
 ## M0 item 12. The screen: the page (2026-12-17)
-- The layout, the strips, the clock's words, the pictures' seam: `src/ui/screen.ts` (`layoutOf`, `Layout`, `createScreen`, `Screen`, `Pictures`, `STAND_IN`, `BEARER`, `FACE`); `index.html` (`.top`, `.clock`, `.dusk`, `.stack.left` with `.log`, `.stack.right`); `src/ui/page.css` (`.stack`, `.bearer`, `.party`, `.top .clock`, `.settings`, `button.answer.dim|.on`).
+- The layout, the strips, the clock's words, the pictures' seam: `src/ui/screen.ts` (`layoutOf`, `Layout`, `createScreen`, `Screen`, `Pictures`; the bearer's size is `BEARER_ART`, `src/render/bearer.ts`, a face's `FACE_ART`, `src/render/faces.ts`); `index.html` (`.top`, `.clock`, `.dusk`, `.stack.left` with `.log`, `.stack.right`); `src/ui/page.css` (`.stack`, `.bearer`, `.party`, `.top .clock`, `.settings`, `button.answer.dim|.on`).
 - The keys and their buttons: `src/ui/keys.ts` (`DIRS`, `ClockNow`, `KeyAct`, `keyAct`, `Shown`, `Spot`, `keysShown`, `spotOf`); bound in `src/platform/app.ts` (`keyDown`, `keyUp`, a button as a press and a let go, 1 and 2 and the clock's speed, Escape shutting settings, `pointAt` for scripts).
 - The captions: `src/ui/hands.ts` (`captionsOf`, `Captions`; the readout gone), `src/ui/party.ts` (`faceWordsOf`; `showParty` and `footOf` gone; `Box`, and `createSpeech`'s `avoid`).
 - Settings: `src/ui/settings.ts` (`CAUSES`, `MOTIONS`, `Settings`, `readSettings`, `keepSetting`, `lessMotion`, `dropsFor`, `createSettings`); the drops as causes: `src/ui/messages.ts` (`Drop`, `toldOf`'s `drop`).
@@ -135,3 +135,12 @@ Where each built thing lives, in the order built. Paths are relative to the game
 - Tests: `tests/screen-page.test.ts`; `tests/hands.test.ts`, `tests/fight-page.test.ts`, `tests/party-page.test.ts` updated.
 - The runs by pointer and by keys, and the layout check: `scripts/play.mjs` (`npm run play`).
 - FEATURES: [09-screen.md](features/09-screen.md).
+
+## M0 item 12. The screen: the pictures (2026-12-18)
+- The bearer's picture: `src/render/bearer.ts` (`BEARER_ART`, `BEARER_PARTS`, `Bearer`, `Thing`, `Burning`, `LifeStep`, `Hand`, `Mark`, `Marks`, `drawBearer`; `Pixels` and `show`); what it shows: `src/ui/strips.ts` (`bearerOf`). `src/render/bodies.ts` exports `SKIN`, `BOOT`, `EDGE`, `STEEL`, `COAT`, `HOOD`, `PACK`, `ROLL`, `LOOKS` for it and the faces.
+- The party's faces: `src/render/faces.ts` (`FACE_ART` 32 × 32, `Face`, `drawFace`, `facePixels`, `faceRelief` (its `metal`: the steel), `catchlights` (where each open eye catches a light); inside it `Sitter`, `eyesOf`, the three sitters, `write`); what each shows, as they are now: `src/ui/strips.ts` (`createFaces`).
+- Painted and lit on the page: `src/ui/pictures.ts` (`createPictures`: the `Pictures` the page paints with; `litFace`; `catchlightOf`, the strongest light on someone and its side); the frame's lights from `src/render/view.ts` (`View.frameLights`); wired in `src/platform/app.ts`. The light itself: `lightSprite` in `@html-games/light/webgl` (the light package's [FEATURES 5](../../../packages/light/docs/FEATURES.md)).
+- Numbers: `src/content/light.ts` `STRIP_LOOK` (the bearer's, and the faces' `blink`, `glance`, `speak`, `flinch`, `wan`, `sunk`, `foe`), `FACE_LIGHT` (a face's height over the floor standing and down, the eyes' least glint).
+- Tests: `tests/strips.test.ts`.
+- The pictures of every state: `scripts/screen.mjs` (`npm run screen`, into `renders/screen/`); the layout check's longest wound list: `scripts/play.mjs`.
+- FEATURES: [09-screen.md](features/09-screen.md) ("The pictures").

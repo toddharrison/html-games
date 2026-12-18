@@ -9,7 +9,7 @@ import type { Store } from '@html-games/core/platform';
 import { say } from '../content/text/index.ts';
 import { overheadSolid } from '../render/overhead.ts';
 import type { Drop } from './messages.ts';
-import { button } from './party.ts';
+import { button, el } from './party.ts';
 
 /** The drops to turns the player may switch off: something new seen, an order given, the hireling hurt. */
 export const CAUSES = ['seen', 'order', 'hurt'] as const;
@@ -64,15 +64,9 @@ export function dropsFor(set: Settings, causes: readonly (Drop | 'hurt')[]): boo
  * settings read at the start itself).
  */
 export function createSettings(root: HTMLElement, store: Store, set: Settings, apply: () => void): { toggle(): void; shut(): void; open(): boolean } {
-  const box = document.createElement('section');
-  box.className = 'settings';
+  const box = el('section', 'settings');
   box.hidden = true;
-  const line = (cls: string, text = '') => {
-    const e = document.createElement('div');
-    e.className = cls;
-    e.textContent = text;
-    return e;
-  };
+  const line = (cls: string, text = '') => el('div', cls, text);
   /** A choice's button: the one chosen is marked; a click chooses it. */
   const choice = (label: string, chosen: () => boolean, choose: () => void) => {
     const b = button(label, () => {

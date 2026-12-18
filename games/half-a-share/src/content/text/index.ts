@@ -25,17 +25,7 @@ export const AREAS: Readonly<Record<string, Record<string, string>>> = {
   screen: SCREEN_TEXT,
 };
 
-export const TEXT: Readonly<Record<string, string>> = {
-  ...CORE_TEXT,
-  ...FLAMES_TEXT,
-  ...HANDS_TEXT,
-  ...PARTY_TEXT,
-  ...FIGHT_TEXT,
-  ...CREATURES_TEXT,
-  ...DRAW_TEXT,
-  ...END_TEXT,
-  ...SCREEN_TEXT,
-};
+export const TEXT: Readonly<Record<string, string>> = Object.assign({}, ...Object.values(AREAS));
 
 /** A line, its {slots} filled. An unknown key is a bug: it throws. */
 export function say(key: string, slots: Readonly<Record<string, string | number>> = {}): string {

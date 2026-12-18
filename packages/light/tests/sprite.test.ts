@@ -169,3 +169,79 @@ describe('a sprite lit by the world', () => {
     }
   });
 });
+
+describe('metal: a light’s brightness without its tint', () => {
+  const grey = (gloss = 0) => {
+    const d = dome(12, gloss);
+    return { ...d, rgba: Uint8ClampedArray.from(d.rgba, (v, i) => (i % 4 === 3 ? v : v && 140)) };
+  };
+  const marked = (sp: Sprite, k: number): Sprite => ({ ...sp, metal: Float32Array.from(sp.height, (v) => (v > 0 ? k : 0)) });
+  const scenes = [world([torch(2, 3)]), world([torch(8, 3, { color: cold, flicker: 0.7 }), torch(5, 4)]), world([torch(1, 1, { power: 30, radius: 3 })])];
+  const mid = (6 * 12 + 6) * 4;
+
+  it('a sprite unmarked, or marked 0, lights exactly as before', () => {
+    for (const o of scenes) {
+      const plain = lightSprite(dome(12, 0.6), stand, o);
+      expect(lightSprite(marked(dome(12, 0.6), 0), stand, o)).toEqual(plain);
+      expect(lightSprite({ ...dome(12, 0.6), metal: new Uint8Array(144) }, stand, o)).toEqual(plain);
+    }
+  });
+
+  it('in white light, metal draws exactly as anything else', () => {
+    const white = world([torch(2, 3, { color: [1, 1, 1] }), torch(8, 2, { color: [1, 1, 1], flicker: 0.8 })]);
+    expect(lightSprite(marked(dome(12, 0.8), 1), stand, white)).toEqual(lightSprite(dome(12, 0.8), stand, white));
+  });
+
+  it('takes a warm light as grey, about as bright; a little marking takes a little of the tint', () => {
+    const o = world([torch(5, 4)]);
+    const plain = lightSprite(grey(), stand, o);
+    const steel = lightSprite(marked(grey(), 1), stand, o);
+    const some = lightSprite(marked(grey(), 0.8), stand, o);
+    const warmth = (out: Uint8ClampedArray) => out[mid]! - out[mid + 2]!;
+    expect(warmth(plain)).toBeGreaterThan(40);
+    expect(Math.abs(steel[mid]! - steel[mid + 1]!)).toBeLessThanOrEqual(1);
+    expect(Math.abs(steel[mid]! - steel[mid + 2]!)).toBeLessThanOrEqual(1);
+    expect(warmth(some)).toBeGreaterThan(warmth(steel));
+    expect(warmth(some)).toBeLessThan(warmth(plain) / 2);
+    // As bright to the eye: its brightness is the light's, not more or less.
+    const luma = (out: Uint8ClampedArray) => 0.2126 * out[mid]! + 0.7152 * out[mid + 1]! + 0.0722 * out[mid + 2]!;
+    expect(Math.abs(luma(steel) - luma(plain))).toBeLessThan(0.1 * luma(plain));
+  });
+
+  it('is brighter and dimmer as the light is, and its shine still moves with the light', () => {
+    const near = lightSprite(marked(grey(), 0.8), stand, world([torch(5, 4)]));
+    const dim = lightSprite(marked(grey(), 0.8), stand, world([torch(5, 4, { flicker: 0.5 })]));
+    expect(sum(near, 12)).toBeGreaterThan(sum(dim, 12) * 1.2);
+    const wet = marked(grey(1), 0.8);
+    const brightest = (out: Uint8ClampedArray) => {
+      let best = -1;
+      let at = 0;
+      for (let i = 0; i < out.length / 4; i++) if (!wet.glint[i] && out[i * 4]! > best) [best, at] = [out[i * 4]!, i % 12];
+      return at;
+    };
+    expect(brightest(lightSprite(wet, stand, world([torch(2, 3)])))).toBeLessThan(6);
+    expect(brightest(lightSprite(wet, stand, world([torch(8, 3)])))).toBeGreaterThanOrEqual(6);
+  });
+
+  it('keeps agreement: a dark tile black but the glint, the least light kept, and more light never darker', () => {
+    const steel = marked(dome(), 0.8);
+    const far = world([torch(1, 1, { power: 30, radius: 3 })]);
+    const out = lightSprite(steel, stand, far);
+    for (let i = 0; i < 144; i++) if (!steel.glint[i]) expect(out[i * 4]! + out[i * 4 + 1]! + out[i * 4 + 2]!).toBe(0);
+    expect(lightSprite(steel, stand, far)).toEqual(lightSprite(dome(), stand, far));
+    const o = world([torch(5, 1, { power: 140, radius: 4, flicker: 0.2 })]);
+    const least = tileLight(g, o.field, o.lights, { see: 20, exposure: 600, floor: 0.3, shade: [0.5, 0.56, 0.7] });
+    const lit = lightSprite(steel, stand, o);
+    const i = 2 * g.w + 5;
+    for (let p = 0; p < 144; p++) {
+      if (!steel.rgba[p * 4 + 3]) continue;
+      for (let c = 0; c < 3; c++) {
+        const x = (steel.rgba[p * 4 + c]! / 255) ** 2.2 * least[i * TILE_FLOATS + 4 + c]! * 0.92;
+        expect(lit[p * 4 + c]!).toBeGreaterThanOrEqual(Math.round(255 * ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)) ** (1 / 2.2)));
+      }
+    }
+    const one = lightSprite(steel, stand, world([torch(2, 1, { power: 300 })]));
+    const two = lightSprite(steel, stand, world([torch(2, 1, { power: 300 }), torch(8, 4, { color: cold, power: 300 })]));
+    for (let k = 0; k < one.length; k++) expect(two[k]!).toBeGreaterThanOrEqual(one[k]!);
+  });
+});

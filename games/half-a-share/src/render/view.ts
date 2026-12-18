@@ -51,8 +51,10 @@ export interface View {
   drawn(): { x: number; y: number; viewX: number; viewY: number };
   /** Does the drawing agree with the sim's light, at every tile in view? */
   check(): Agreement;
-  /** The field and the hireling's sight the view last worked out (`turned`), the ones it draws by. */
-  lightNow(): { field: LightField; sight: Uint8Array };
+  /** The field the view last worked out (`turned`), the one it draws by. */
+  lightNow(): { field: LightField };
+  /** The lights the last frame handed the layer (flicker and all), and the grid they were worked on: what lights the faces. */
+  frameLights(): { grid: LightGrid; lights: readonly LayerLight[] };
   /**
    * How it is drawn: how solid what hangs overhead is over someone beneath it (0 to 1), and less motion (flames burn
    * steady, rings and wings still). The page's settings; until told, the drawing's own overhead and the machine's ask.
@@ -343,7 +345,8 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
     check() {
       return frame ? checkAgreement(layer, canvas, frame) : { checked: 0, mismatches: [] };
     },
-    lightNow: () => ({ field, sight }),
+    lightNow: () => ({ field }),
+    frameLights: () => ({ grid, lights: frame?.lights ?? fixed }),
     look(overhead, still) {
       solid = overhead;
       calm = still;

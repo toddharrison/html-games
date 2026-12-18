@@ -3,17 +3,19 @@
 // is remembered of a member's wounds when the hireling can't see them; and the pictures themselves and a face's shape
 // for the light, on a stand-in for a canvas (render/bearer.ts, render/faces.ts).
 
+import { type LayerLight, lightSprite } from '@html-games/light/webgl';
 import { describe, expect, it } from 'vitest';
 import { BODY, FEAR, GRADE, type Grade, PLACES } from '../src/content/body.ts';
 import { BURN, FUEL } from '../src/content/flames.ts';
-import { FLAME_LOOK, SEE, STRIP_LOOK } from '../src/content/light.ts';
+import { EXPOSURE, FACE_LIGHT, FLAME_LOOK, SEE, STRIP_LOOK } from '../src/content/light.ts';
 import { KINDS } from '../src/content/deep.ts';
 import { BEARER_ART, BEARER_PARTS, type Bearer, drawBearer } from '../src/render/bearer.ts';
 import { LOOKS } from '../src/render/bodies.ts';
-import { drawFace, type Face, FACE_ART, facePixels, faceRelief } from '../src/render/faces.ts';
+import { catchlights, drawFace, type Face, FACE_ART, facePixels, faceRelief } from '../src/render/faces.ts';
 import { type Body, hurt, inHand, type Item } from '../src/sim/body.ts';
 import { applyCommand, type Command, hirelingBusy, refusal } from '../src/sim/commands.ts';
 import { addCreature } from '../src/sim/creatures.ts';
+import { lightGrid } from '../src/sim/deep/light.ts';
 import { hirelingBody } from '../src/sim/hireling.ts';
 import { fieldOf, gutterOf, seen, sightOf, stretchOf } from '../src/sim/light.ts';
 import { newGame } from '../src/sim/newGame.ts';
@@ -21,6 +23,7 @@ import { giveOrder } from '../src/sim/orders.ts';
 import { partyNow } from '../src/sim/party.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { hashState, step } from '../src/sim/step.ts';
+import { createPictures } from '../src/ui/pictures.ts';
 import { bearerOf, createFaces } from '../src/ui/strips.ts';
 
 /** A run with the party standing where it starts and no creatures; the hireling strong enough not to be heavy. */
@@ -268,7 +271,7 @@ describe("the party's faces", () => {
   it('how well each sees is as the sim has it now, seen by the hireling or not', () => {
     const { s } = start();
     const strip = createFaces(s);
-    const look = () => strip.turned(fieldOf(s), sightOf(s, 0));
+    const look = () => strip.turned(fieldOf(s));
     expect(strip.faces().map((f) => f.seeing)).toEqual(partyNow(s).map((m) => m.seeing));
     put(s.bodies[2]!, darkTile(s));
     look();
@@ -279,7 +282,7 @@ describe("the party's faces", () => {
   it('hurt by the worst wound, with each place marked; bound; out cold; dead; gone up', () => {
     const { s } = start();
     const strip = createFaces(s);
-    const look = () => strip.turned(fieldOf(s), sightOf(s, 0));
+    const look = () => strip.turned(fieldOf(s));
     const [aldith, bram, ivaine] = [s.bodies[1]!, s.bodies[2]!, s.bodies[3]!];
     hurt(s, aldith, 'leftLeg', GRADE.graze);
     hurt(s, aldith, 'rightArm', GRADE.wound);
@@ -305,44 +308,32 @@ describe("the party's faces", () => {
     const { s } = start();
     const strip = createFaces(s);
     giveOrder(s, 'light', s.bodies[2]!, 'party.stop.order');
-    strip.turned(fieldOf(s), sightOf(s, 0));
+    strip.turned(fieldOf(s));
     expect(strip.faces().map((f) => f.speaks)).toEqual([false, true, false]);
     s.party.order = null;
-    strip.turned(fieldOf(s), sightOf(s, 0));
+    strip.turned(fieldOf(s));
     expect(strip.faces().map((f) => f.speaks)).toEqual([false, false, false]);
   });
 
-  it("a wound given out of the hireling's sight isn't on the face until they are seen again; nor a binding", () => {
+  it("a wound given out of the hireling's sight is on the face at once, and so is its binding", () => {
     const { s } = start();
     const strip = createFaces(s);
-    const look = () => strip.turned(fieldOf(s), sightOf(s, 0));
+    const look = () => strip.turned(fieldOf(s));
     const bram = s.bodies[2]!;
-    const home = { x: bram.x, y: bram.y };
-    const seenNow = () => seen(fieldOf(s), sightOf(s, 0), bram.y * s.level.w + bram.x);
-    expect(seenNow()).toBe(true);
     put(bram, darkTile(s));
-    expect(seenNow()).toBe(false);
+    expect(seen(fieldOf(s), sightOf(s, 0), bram.y * s.level.w + bram.x)).toBe(false);
     hurt(s, bram, 'body', GRADE.wound);
     look();
-    // Unhurt, for all the hireling knows; that he can't see is told as it is.
-    expect(strip.faces()[1]).toMatchObject({ pain: 0, seeing: 'none', marks: { body: { open: 0, bound: 0 } } });
-    put(bram, home);
-    look();
-    expect(strip.faces()[1]).toMatchObject({ pain: GRADE.wound, marks: { body: { open: GRADE.wound, bleeds: true } } });
-    // Bound out of sight: still open on the face, till seen.
-    put(bram, darkTile(s));
+    expect(strip.faces()[1]).toMatchObject({ pain: GRADE.wound, seeing: 'none', marks: { body: { open: GRADE.wound, bleeds: true } } });
     bram.wounds[0]!.bound = true;
     look();
-    expect(strip.faces()[1]!.marks.body).toMatchObject({ open: GRADE.wound, bound: 0 });
-    put(bram, home);
-    look();
-    expect(strip.faces()[1]!.marks.body).toMatchObject({ open: 0, bound: GRADE.wound });
+    expect(strip.faces()[1]!.marks.body).toMatchObject({ open: 0, bound: GRADE.wound, bleeds: false });
   });
 
-  it('seen to take a wound, they are counted struck once for it; a wound taken out of sight is never counted', () => {
+  it('taking a wound, seen or not, they are counted struck once for it', () => {
     const { s } = start();
     const strip = createFaces(s);
-    const look = () => strip.turned(fieldOf(s), sightOf(s, 0));
+    const look = () => strip.turned(fieldOf(s));
     const [aldith, bram] = [s.bodies[1]!, s.bodies[2]!];
     hurt(s, aldith, 'leftArm', GRADE.graze);
     look();
@@ -355,22 +346,19 @@ describe("the party's faces", () => {
     hurt(s, aldith, 'body', GRADE.graze);
     look();
     expect(strip.faces()[0]!.struck).toBe(2);
-    // Out of sight: the wound shows when he is seen again, with no flinch for it.
-    const home = { x: bram.x, y: bram.y };
+    // Out of the hireling's sight: the same, at once.
     put(bram, darkTile(s));
     hurt(s, bram, 'body', GRADE.wound);
     look();
-    put(bram, home);
-    look();
-    expect(strip.faces()[1]).toMatchObject({ struck: 0, pain: GRADE.wound });
+    expect(strip.faces()[1]).toMatchObject({ struck: 1, pain: GRADE.wound });
     // Already hurt when the strip is made: nothing to flinch at.
     expect(createFaces(s).faces().map((f) => f.struck)).toEqual([0, 0, 0]);
   });
 
-  it('a face is set for a fight while a creature they see is near them, and they are on their feet in the hireling\'s sight', () => {
+  it('a face is set for a fight while a creature they see themselves is near them and they are on their feet', () => {
     const { s } = start();
     const strip = createFaces(s);
-    const look = () => strip.turned(fieldOf(s), sightOf(s, 0));
+    const look = () => strip.turned(fieldOf(s));
     const aldith = s.bodies[1]!;
     expect(strip.faces().map((f) => f.fight)).toEqual([false, false, false]);
     // A tapper on a lit tile beside her that she sees.
@@ -396,10 +384,25 @@ describe("the party's faces", () => {
     put(tapper, darkTile(s));
     look();
     expect(strip.faces().map((f) => f.fight)).toEqual([false, false, false]);
-    // In the dark herself, with it beside her: nothing of it on her face.
+    // In the dark herself, with it beside her: she can't see it, so nothing of it on her face.
     put(aldith, darkTile(s));
     look();
     expect(strip.faces()[0]).toMatchObject({ fight: false, seeing: 'none' });
+    // Out of the hireling's sight but lit, with it beside her and seen by her: set for it.
+    const away = s.level;
+    let spot: { x: number; y: number } | null = null;
+    const f = fieldOf(s);
+    const mine = sightOf(s, 0);
+    for (let i = 0; i < away.kind.length && !spot; i++) {
+      const [x, y] = [i % away.w, Math.floor(i / away.w)];
+      const j = i + 1;
+      if (KINDS[away.kind[i]!]!.walk && KINDS[away.kind[j]!]!.walk && f.total[i]! >= SEE * 2 && f.total[j]! >= SEE * 2 && !mine[i] && !s.bodies.some((b) => (b.x === x || b.x === x + 1) && b.y === y)) spot = { x, y };
+    }
+    put(aldith, spot!);
+    put(tapper, { x: spot!.x + 1, y: spot!.y });
+    expect(seen(fieldOf(s), sightOf(s, 0), spot!.y * away.w + spot!.x)).toBe(false);
+    look();
+    expect(strip.faces()[0]!.fight).toBe(true);
   });
 
   it('a fresh strip has already looked: someone hurt in plain sight is hurt on it at once', () => {
@@ -408,7 +411,7 @@ describe("the party's faces", () => {
     expect(createFaces(s).faces()[0]).toMatchObject({ pain: GRADE.graze, marks: { head: { open: GRADE.graze } } });
   });
 
-  it("the light the hireling's sight is judged by is the field's: nobody is seen with every flame out, away from the day", () => {
+  it('with every flame out, away from the day, a wound is still on the face at once', () => {
     const { s, me, torch } = start();
     const strip = createFaces(s);
     // Deep in, with the torch out: the three beside the hireling, in the dark.
@@ -418,8 +421,207 @@ describe("the party's faces", () => {
     torch.lit = false;
     expect(fieldOf(s).total[deep.y * s.level.w + deep.x]!).toBeLessThan(SEE);
     hurt(s, s.bodies[1]!, 'head', GRADE.wound);
-    strip.turned(fieldOf(s), sightOf(s, 0));
-    expect(strip.faces()[0]).toMatchObject({ pain: 0, seeing: 'none' });
+    strip.turned(fieldOf(s));
+    expect(strip.faces()[0]).toMatchObject({ pain: GRADE.wound, struck: 1, seeing: 'none' });
+  });
+});
+
+describe('the faces lit on the page', () => {
+  /**
+   * The page's pictures on a run, as the view would hand them their light: the sim's field and the hireling's sight
+   * (`sight` given, in place of theirs: the faces don't use it), and these lights for the frame.
+   */
+  function page(s: GameState, lights: () => LayerLight[], sight?: () => Uint8Array) {
+    const grid = lightGrid(s.level);
+    return createPictures(s, { lightNow: () => ({ field: fieldOf(s), sight: sight?.() ?? sightOf(s, 0) }), frameLights: () => ({ grid, lights: lights() }) });
+  }
+  /** A light as the view hands one to the layer: a torch's, at a face's height, at a point (tiles). */
+  const lamp = (x: number, y: number, flicker = 1): LayerLight => ({ x, y, z: FACE_LIGHT.z, size: 0.13, color: [1, 0.56, 0.23], power: 1000, radius: 9, flicker });
+  const sum = (rgba: Uint8ClampedArray, x0 = 0, x1: number = FACE_ART.w) => {
+    let n = 0;
+    for (let i = 0; i < rgba.length / 4; i++) if (i % FACE_ART.w >= x0 && i % FACE_ART.w < x1) n += rgba[i * 4]! + rgba[i * 4 + 1]! + rgba[i * 4 + 2]!;
+    return n;
+  };
+  /** Open tiles for Aldith with the hireling just south of her, and a tile open on each side of her. */
+  function standing(s: GameState): { x: number; y: number } {
+    const l = s.level;
+    const open = (x: number, y: number) => KINDS[l.kind[y * l.w + x]!]!.walk;
+    const me = hirelingBody(s);
+    let best: { x: number; y: number } | null = null;
+    for (let y = 1; y < l.h - 2; y++) {
+      for (let x = 1; x < l.w - 1; x++) {
+        if (!open(x, y) || !open(x, y + 1) || !open(x - 1, y) || !open(x + 1, y)) continue;
+        if (!best || Math.abs(x - me.x) + Math.abs(y - me.y) < Math.abs(best.x - me.x) + Math.abs(best.y - me.y)) best = { x, y };
+      }
+    }
+    return best!;
+  }
+
+  it("in the hireling's sight, a face is lit by the frame's lights, as it faces the hireling: a light to its left lights the picture's right", () => {
+    const { s, me } = start();
+    const at = standing(s);
+    put(s.bodies[1]!, at);
+    put(me, { x: at.x, y: at.y + 1 });
+    // Facing south, her left is the east.
+    let lights = [lamp(at.x + 1.5, at.y + 0.5)];
+    const pics = page(s, () => lights);
+    pics.changed();
+    const east = pics.litFace(0, 0, true);
+    lights = [lamp(at.x - 0.5, at.y + 0.5)];
+    const west = pics.litFace(0, 0, true);
+    // (The field's own light on her tile, the hireling's torch, is none of these lamps: it lights her evenly.)
+    expect(sum(east, 16)).toBeGreaterThan(sum(west, 16) * 1.1);
+    expect(sum(west, 0, 16)).toBeGreaterThan(sum(east, 0, 16) * 1.1);
+    // Every frame, flicker and all: the same light at half its strength lights it less.
+    lights = [lamp(at.x - 0.5, at.y + 0.5, 0.5)];
+    expect(sum(pics.litFace(0, 0, true))).toBeLessThan(sum(west));
+    // Not lit any other way: the frame's lights, the field, the face's shape, and the library; and over that the
+    // eyes' catchlight, no darker than what was under it.
+    const f = createFaces(s).faces()[0]!;
+    const sprite = { ...FACE_ART, rgba: facePixels(f, 0, true), ...faceRelief(f) };
+    const world = { grid: lightGrid(s.level), field: fieldOf(s), lights, see: SEE, exposure: EXPOSURE, glint: FACE_LIGHT.glint };
+    const library = lightSprite(sprite, { x: at.x + 0.5, y: at.y + 0.5, z: FACE_LIGHT.z, facing: { dx: 0, dy: 1 } }, world);
+    const drawn = pics.litFace(0, 0, true);
+    const caught = catchlights(f, 0, true, -1);
+    expect(caught.length).toBe(2);
+    for (let i = 0; i < drawn.length; i++) {
+      if (caught.includes(i >> 2)) expect(drawn[i]!).toBeGreaterThanOrEqual(library[i]!);
+      else expect(drawn[i], `at ${i}`).toBe(library[i]);
+    }
+  });
+
+  it('each open eye catches the strongest light on them, on its side, in its colour, brighter with more light', () => {
+    const { s, me } = start();
+    const at = standing(s);
+    put(s.bodies[1]!, at);
+    put(me, { x: at.x, y: at.y + 1 });
+    const f = createFaces(s).faces()[0]!;
+    let lights = [lamp(at.x + 1.5, at.y + 0.5)];
+    const pics = page(s, () => lights);
+    const rgbAt = (out: Uint8ClampedArray, ps: number[]) => ps.map((p): [number, number, number] => [out[p * 4]!, out[p * 4 + 1]!, out[p * 4 + 2]!]);
+    const look = () => {
+      pics.changed();
+      return pics.litFace(0, 0, true);
+    };
+    // To her left (the picture's right): the eyes' right; in front of her: the middle; to her right: the left.
+    for (const [x, y, side] of [[at.x + 1.5, at.y + 0.5, 1], [at.x + 0.5, at.y + 1.2, 0], [at.x - 0.5, at.y + 0.5, -1]] as const) {
+      lights = [lamp(x, y), lamp(at.x - 3.5, at.y + 0.5, 0.2)];
+      const out = look();
+      const spots = catchlights(f, 0, true, side);
+      // Warm, as the torch is.
+      for (const [r, , b] of rgbAt(out, spots)) expect(r, `side ${side}`).toBeGreaterThan(b + 40);
+      // Bright beside the lit iris round it: the eye's other places hold no catchlight.
+      const glow = (p: number) => out[p * 4]! + out[p * 4 + 1]! + out[p * 4 + 2]!;
+      for (const other of [-1, 0, 1] as const) {
+        for (const p of catchlights(f, 0, true, other)) if (!spots.includes(p)) expect(Math.min(...spots.map(glow))).toBeGreaterThan(1.5 * glow(p));
+      }
+    }
+    // A pale's is cold; a weaker light's dimmer.
+    lights = [{ ...lamp(at.x + 1.5, at.y + 0.5), color: [0.45, 0.65, 1] }];
+    for (const [r, , b] of rgbAt(look(), catchlights(f, 0, true, 1))) expect(b).toBeGreaterThan(r + 40);
+    const glow = (k: number) => {
+      lights = [lamp(at.x + 1.5, at.y + 0.5, k)];
+      return rgbAt(look(), catchlights(f, 0, true, 1)).flat().reduce((a, b) => a + b, 0);
+    };
+    expect(glow(0.3)).toBeLessThan(glow(1));
+    // A light behind them makes none.
+    lights = [lamp(at.x + 0.5, at.y - 0.5)];
+    const behind = look();
+    const lit = lightSprite({ ...FACE_ART, rgba: facePixels(f, 0, true), ...faceRelief(f) }, { x: at.x + 0.5, y: at.y + 0.5, z: FACE_LIGHT.z, facing: { dx: 0, dy: 1 } }, { grid: lightGrid(s.level), field: fieldOf(s), lights, see: SEE, exposure: EXPOSURE, glint: FACE_LIGHT.glint });
+    expect(behind).toEqual(lit);
+  });
+
+  it("steel keeps its colour: Bram's cap stays cool under a torch, and in white light draws as before", () => {
+    const { s, me } = start();
+    const at = standing(s);
+    put(s.bodies[2]!, at);
+    put(me, { x: at.x, y: at.y + 1 });
+    let lights = [lamp(at.x + 1.5, at.y + 0.5)];
+    const pics = page(s, () => lights);
+    pics.changed();
+    const f = createFaces(s).faces()[1]!;
+    const relief = faceRelief(f);
+    const sprite = { ...FACE_ART, rgba: facePixels(f, 0, true), ...relief };
+    const lightOf = () => ({ grid: lightGrid(s.level), field: fieldOf(s), lights, see: SEE, exposure: EXPOSURE, glint: FACE_LIGHT.glint });
+    const stand = { x: at.x + 0.5, y: at.y + 0.5, z: FACE_LIGHT.z, facing: { dx: 0, dy: 1 } };
+    const unmarked = { ...sprite, metal: undefined };
+    const cap = 5 * FACE_ART.w + 14;
+    expect(relief.metal[cap]).toBe(Math.fround(FACE_LIGHT.steel));
+    const warm = pics.litFace(1, 0, true);
+    const was = lightSprite(unmarked, stand, lightOf());
+    // Cooler than the torch would tint it, about as bright.
+    expect(warm[cap * 4]! - warm[cap * 4 + 2]!).toBeLessThan((was[cap * 4]! - was[cap * 4 + 2]!) / 2);
+    expect(warm[cap * 4 + 2]!).toBeGreaterThanOrEqual(was[cap * 4 + 2]!);
+    // The skin beside it is the torch's as before.
+    const cheek = 17 * FACE_ART.w + 7;
+    expect(relief.metal[cheek]).toBe(0);
+    expect([...warm.slice(cheek * 4, cheek * 4 + 4)]).toEqual([...was.slice(cheek * 4, cheek * 4 + 4)]);
+    // In white light, nothing changes but the eyes' catchlight.
+    lights = [{ ...lamp(at.x + 1.5, at.y + 0.5), color: [1, 1, 1] }];
+    const white = pics.litFace(1, 0, true);
+    const plain = lightSprite(unmarked, stand, lightOf());
+    const caught = catchlights(f, 0, true, 1);
+    for (let i = 0; i < white.length; i++) if (!caught.includes(i >> 2)) expect(white[i], `at ${i}`).toBe(plain[i]);
+  });
+
+  it("out of the hireling's sight, a face is lit by the light on them now, every frame, as in sight", () => {
+    const { s, me } = start();
+    const at = standing(s);
+    put(s.bodies[1]!, at);
+    put(me, { x: at.x, y: at.y + 1 });
+    let lights = [lamp(at.x + 1.5, at.y + 0.5)];
+    let blind = false;
+    const pics = page(s, () => lights, () => (blind ? new Uint8Array(s.level.w * s.level.h) : sightOf(s, 0)));
+    pics.changed();
+    const seenLit = pics.litFace(0, 0, true);
+    blind = true;
+    pics.changed();
+    // Unseen, the same light gives the same face.
+    expect(pics.litFace(0, 0, true)).toEqual(seenLit);
+    // And it follows the light this frame: from her other side, and with its flicker.
+    lights = [lamp(at.x - 0.5, at.y + 0.5)];
+    const west = pics.litFace(0, 0, true);
+    expect(west).not.toEqual(seenLit);
+    expect(sum(west, 0, 16)).toBeGreaterThan(sum(seenLit, 0, 16));
+    lights = [lamp(at.x - 0.5, at.y + 0.5, 0.5)];
+    expect(sum(pics.litFace(0, 0, true))).toBeLessThan(sum(west));
+  });
+
+  it('someone the hireling has never seen is lit by whatever light falls on them', () => {
+    const { s, me } = start();
+    const at = standing(s);
+    put(s.bodies[1]!, at);
+    put(me, { x: at.x, y: at.y + 1 });
+    const blind = () => new Uint8Array(s.level.w * s.level.h);
+    const pics = page(s, () => [lamp(at.x + 1.5, at.y + 0.5)], blind);
+    const lit = pics.litFace(0, 0, true);
+    const { glint } = faceRelief(createFaces(s).faces()[0]!);
+    let beyond = 0;
+    for (let i = 0; i < glint.length; i++) if (!glint[i]) beyond += lit[i * 4]! + lit[i * 4 + 1]! + lit[i * 4 + 2]!;
+    expect(beyond).toBeGreaterThan(10000);
+  });
+
+  it("in the dark, a face is dark: only the eyes' glint shows", () => {
+    const { s } = start();
+    const pics = page(s, () => [lamp(hirelingBody(s).x + 0.5, hirelingBody(s).y + 0.5)]);
+    pics.changed();
+    expect(sum(pics.litFace(0, 0, true))).toBeGreaterThan(0);
+    put(s.bodies[1]!, darkTile(s));
+    pics.changed();
+    const f = createFaces(s).faces()[0]!;
+    expect(f.seeing).toBe('none');
+    const dark = pics.litFace(0, 0, true);
+    const { glint } = faceRelief(f);
+    for (let i = 0; i < glint.length; i++) if (!glint[i]) expect(dark[i * 4]! + dark[i * 4 + 1]! + dark[i * 4 + 2]!).toBe(0);
+    expect(sum(dark)).toBeGreaterThan(0);
+  });
+
+  it('gone up, nothing', () => {
+    const { s } = start();
+    s.party.members[2]!.up = true;
+    const pics = page(s, () => []);
+    pics.changed();
+    expect(opaque(pics.litFace(2, 0, false)).every((a) => a === 0)).toBe(true);
   });
 });
 
@@ -430,7 +632,7 @@ describe('reading the state changes nothing', () => {
     hurt(s, s.bodies[1]!, 'body', GRADE.wound);
     const before = hashState(s);
     const strip = createFaces(s);
-    strip.turned(fieldOf(s), sightOf(s, 0));
+    strip.turned(fieldOf(s));
     const { g } = canvas();
     drawBearer(g, bearerOf(s), 1234, false);
     for (const f of strip.faces()) {
@@ -696,10 +898,74 @@ describe('a face', () => {
     }
   });
 
-  it('the three are told apart by their outlines alone', () => {
-    const [a, b, i] = WHO.map((who) => opaque(facePixels(face(who), 0, true)));
-    const apart = (x: number[], y: number[]) => x.filter((v, k) => v !== y[k]).length;
-    for (const [x, y] of [[a, b], [a, i], [b, i]] as const) expect(apart(x!, y!)).toBeGreaterThan(120);
+  /** Where a face's skin lies in a row, ears and all (by its gloss: hair, linen, and cloth are dry), and how wide that is. */
+  const skinAt = (who: Face['who'], y: number) => {
+    const r = faceRelief(face(who));
+    const xs = Array.from({ length: FACE_ART.w }, (_, x) => x).filter((x) => r.gloss[y * FACE_ART.w + x]! > 0);
+    return { from: xs[0]!, to: xs.at(-1)!, wide: xs.at(-1)! - xs[0]! + 1 };
+  };
+  /** The row of a face's eyes, and the columns of their whites and irises in it. */
+  const eyesOf = (who: Face['who']) => {
+    const r = faceRelief(face(who));
+    const y = Math.floor([...r.glint].indexOf(1) / FACE_ART.w);
+    return { y, xs: Array.from({ length: FACE_ART.w }, (_, x) => x).filter((x) => r.gloss[y * FACE_ART.w + x]! > 0.85) };
+  };
+
+  it("each is a head in a person's proportions: the eyes a fifth of the face across and about an eye apart, the jaw narrower than the face at the eyes and no point", () => {
+    for (const who of WHO) {
+      const { y, xs } = eyesOf(who);
+      const gap = xs.findIndex((x, k) => k > 0 && x > xs[k - 1]! + 1);
+      const [left, right] = [xs.slice(0, gap), xs.slice(gap)];
+      expect(left.length, who).toBe(right.length);
+      const eye = left.length;
+      const between = right[0]! - left.at(-1)! - 1;
+      const at = skinAt(who, y);
+      // An eye is about a fifth of the face across (a sixth in a broad one, ears counted), an eye or an eye and a half from the other.
+      expect(eye / at.wide, who).toBeGreaterThanOrEqual(0.15);
+      expect(eye / at.wide, who).toBeLessThanOrEqual(0.25);
+      expect(between / eye, who).toBeGreaterThanOrEqual(1);
+      expect(between / eye, who).toBeLessThanOrEqual(1.5);
+      // The eyes sit evenly in the face.
+      expect(Math.abs(left[0]! - at.from - (at.to - right.at(-1)!)), who).toBeLessThanOrEqual(1);
+      // At the mouth the face is narrower than at the eyes, and still most of it: no jaw swollen past the skull, no face drawn to a point.
+      const jaw = skinAt(who, y + 9).wide / at.wide;
+      expect(jaw, who).toBeLessThan(0.9);
+      expect(jaw, who).toBeGreaterThan(0.6);
+      // The face is nowhere wider below the eyes than it is at them (the lash line and the two rows of the eye).
+      const widest = Math.max(...[y - 2, y - 1, y].map((row) => skinAt(who, row).wide));
+      for (let row = y + 1; row <= y + 9; row++) expect(skinAt(who, row).wide, `${who} row ${row}`).toBeLessThanOrEqual(widest);
+    }
+  });
+
+  it('the three are told apart as people are: by build (fine-boned, lean, heavy), and by their hair or cap, coat, and marks', () => {
+    const wide = WHO.map((who) => skinAt(who, eyesOf(who).y).wide);
+    const jaw = WHO.map((who) => skinAt(who, eyesOf(who).y + 9).wide);
+    // Ivaine's face is the narrowest, Bram's the widest, at the eyes and at the jaw.
+    expect(wide[2]!).toBeLessThan(wide[0]!);
+    expect(wide[0]!).toBeLessThan(wide[1]!);
+    expect(jaw[2]!).toBeLessThan(jaw[0]!);
+    expect(jaw[0]!).toBeLessThan(jaw[1]!);
+    // Each head has its own shape: its outline is not another's.
+    const outlines = WHO.map((who) => opaque(facePixels(face(who), 0, true)));
+    for (const [x, y] of [[0, 1], [0, 2], [1, 2]] as const) expect(outlines[x]!.filter((v, k) => v !== outlines[y]![k]).length, `${WHO[x]} and ${WHO[y]}`).toBeGreaterThan(30);
+    // Most of each picture is its own in colour.
+    const [a, b, i] = WHO.map((who) => facePixels(face(who), 0, true));
+    const apart = (x: Uint8ClampedArray, y: Uint8ClampedArray) => opaque(x).filter((_, k) => [0, 1, 2, 3].some((c) => x[k * 4 + c] !== y[k * 4 + c])).length;
+    for (const [x, y] of [[a, b], [a, i], [b, i]] as const) expect(apart(x!, y!)).toBeGreaterThan(400);
+  });
+
+  it('the three moods are three faces by brow and by mouth both, with the eyes still open', () => {
+    for (const who of WHO) {
+      const { y } = eyesOf(who);
+      const [well, plain, sour] = (['well', 'plain', 'sour'] as const).map((mood) => facePixels(face(who, { mood }), 0, true));
+      const changed = (p: Uint8ClampedArray, q: Uint8ClampedArray, rows: (row: number) => boolean) => opaque(p).filter((_, k) => rows(Math.floor(k / FACE_ART.w)) && [0, 1, 2].some((c) => p[k * 4 + c] !== q[k * 4 + c])).length;
+      for (const [p, q, pair] of [[well, plain, 'well and plain'], [plain, sour, 'plain and sour'], [well, sour, 'well and sour']] as const) {
+        // Over the eyes: the brows lifted, level, or drawn down. Under the nose: the mouth's corners up, level, or down.
+        expect(changed(p!, q!, (row) => row < y - 2), `${who}: ${pair}, the brows`).toBeGreaterThanOrEqual(12);
+        expect(changed(p!, q!, (row) => row > y + 4), `${who}: ${pair}, the mouth`).toBeGreaterThanOrEqual(6);
+      }
+      for (const mood of ['well', 'plain', 'sour'] as const) expect(faceRelief(face(who, { mood })).glint.filter((v) => v).length, `${who} ${mood}`).toBe(2);
+    }
   });
 
   it('the face fills its square: the head from its top row to its bottom, and most of its width', () => {
@@ -822,5 +1088,51 @@ describe("a face's shape for the light", () => {
     // Bram's cap is bright.
     const bram = faceRelief(face('bram'));
     expect(bram.gloss[3 * FACE_ART.w + 16]).toBeGreaterThanOrEqual(0.7);
+  });
+
+  it('each open eye has one catchlight, on its iris, at the left, middle, or right as the light is; none shut', () => {
+    for (const who of WHO) {
+      for (const st of [{}, { mood: 'well' }, { mood: 'sour' }, { fight: true }, { speaks: true }, { pain: 1 }, { pain: 2 }, { down: true }] as Partial<Face>[]) {
+        const f = face(who, st);
+        const rgba = facePixels(f, 0, true);
+        const [l, m, r] = ([-1, 0, 1] as const).map((side) => catchlights(f, 0, true, side));
+        for (const spots of [l!, m!, r!]) {
+          expect(spots.length, `${who} ${JSON.stringify(st)}`).toBe(2);
+          // On each eye's iris (its darkest pixel), one in each half of the face.
+          expect(spots[0]! % FACE_ART.w).toBeLessThan(FACE_ART.w / 2);
+          expect(spots[1]! % FACE_ART.w).toBeGreaterThanOrEqual(FACE_ART.w / 2);
+          for (const p of spots) expect(faceRelief(f).glint[p]).toBe(0);
+          const ink = (p: number) => rgba[p * 4]! + rgba[p * 4 + 1]! + rgba[p * 4 + 2]!;
+          for (const p of spots) expect(ink(p)).toBe(ink(spots[0]!));
+        }
+        // Left of right in each eye; the middle toward the nose.
+        for (const e of [0, 1]) expect(l![e]!).toBeLessThan(r![e]!);
+        expect(m![0]).toBe(r![0]);
+        expect(m![1]).toBe(l![1]);
+      }
+      expect(catchlights(face(who, { pain: 3 }), 0, true, 0).length, who).toBe(1);
+      for (const st of [{ cold: true, down: true }, { dead: true, down: true }, { up: true }] as Partial<Face>[]) expect(catchlights(face(who, st), 0, true, 0), `${who} ${JSON.stringify(st)}`).toEqual([]);
+    }
+    // Not in a blink: some moment in the first ten seconds the eyes are shut, and then none.
+    const f = face('bram');
+    const shut = Array.from({ length: 1000 }, (_, k) => k * 10).filter((t) => catchlights(f, t, false, 0).length === 0);
+    expect(shut.length).toBeGreaterThan(0);
+  });
+
+  it("what is steel is marked metal: Bram's cap and mail, and nothing on the others", () => {
+    for (const who of WHO) {
+      for (const st of states) {
+        const r = faceRelief(face(who, st));
+        const marked = [...r.metal].filter((v) => v > 0);
+        if (who !== 'bram') expect(marked, `${who} ${JSON.stringify(st)}`).toEqual([]);
+        else {
+          expect(marked.length).toBeGreaterThan(100);
+          expect(marked.every((v) => v === Math.fround(FACE_LIGHT.steel))).toBe(true);
+        }
+      }
+    }
+    const bram = faceRelief(face('bram'));
+    // The cap, the mail at the throat; not the skin, the eyes, or the coat at the corner.
+    for (const [x, y, k] of [[16, 3, FACE_LIGHT.steel], [16, 30, FACE_LIGHT.steel], [7, 17, 0], [1, 31, 0]] as const) expect(bram.metal[y * FACE_ART.w + x], `${x},${y}`).toBe(Math.fround(k));
   });
 });

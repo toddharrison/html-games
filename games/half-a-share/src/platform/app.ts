@@ -29,7 +29,8 @@ import { createWayUp } from '../ui/hands.ts';
 import { type ClockNow, DIRS, keyAct } from '../ui/keys.ts';
 import { createLog, type Drop, endsAWait, toldOf } from '../ui/messages.ts';
 import { createSpeech } from '../ui/party.ts';
-import { createScreen, STAND_IN } from '../ui/screen.ts';
+import { createPictures } from '../ui/pictures.ts';
+import { createScreen } from '../ui/screen.ts';
 import { createSettings, dropsFor, lessMotion, readSettings } from '../ui/settings.ts';
 
 /** Steps tapped ahead of the one being walked that are remembered: more would walk on after the player thinks better. */
@@ -65,8 +66,8 @@ export function startApp(root: HTMLElement, seed: string): void {
   /** The two pushes at the mouth: whether the first push out has been told. */
   const wayUp = createWayUp();
   const speech = createSpeech(root, canvas);
-  // What paints the bearer and the faces: stand-ins that draw nothing, for now.
-  const pictures = STAND_IN;
+  // What paints the bearer and the faces, the faces by the light the view last drew with.
+  const pictures = createPictures(s, view);
   let ended = false;
   /** Time on the page for how long a line stays, in ms: a script's turns (`advance`) pass at the running pace. */
   let skipped = 0;
@@ -238,9 +239,7 @@ export function startApp(root: HTMLElement, seed: string): void {
         if (dropsFor(settings, causes)) return 'drop';
       }
     },
-    draw(alpha, now) {
-      draw(alpha, now);
-    },
+    draw,
   });
 
   // For scripts (the tour, screenshots): commands and turns, as the player gives them.

@@ -10,12 +10,16 @@ Newest block first. **The user's** marks only the user's own calls; everything e
 | The hands strip is one picture of the bearer seen from behind (their left is the screen's left), a hand's things drawn large either side, hook, belt, and the pack's spare light beside | Provisional | 12.7 | |
 | The faces are pixel art like the game's figures, placed a pixel at a time, not shapes | **The user's** | 12.7 | |
 | Each face is an artistic portrait of someone who has lived: scars, moles, brow ridges, medieval in dress and cut | **The user's** (who has which: provisional) | 12.7 | |
-| The faces are caricatures, their features exaggerated | **The user's** | 12.7 | |
+| The faces are caricatures, their features exaggerated (2026-12-17; withdrawn the next day, the row below) | **The user's** | 12.7 | |
+| The faces are drawn near to life, in a real person's proportions, not caricatures (2026-12-18, on seeing them: "too much a caricature") | **The user's** | 12.7 | |
+| The faces drawn near to life are good; a little more exaggeration is welcome, never as far as the caricatures, and near to life wins a doubt (2026-12-18) | **The user's** | 12.7 | |
+| Steel on a face takes a light's brightness but little of its tint; each open eye has one catchlight pixel on the strongest light's side, in its colour. The simple way, chosen over mirroring the lights in the metal (2026-12-18) | **The user's** | 12.7 | |
 | The faces are in the manner of the original Doom's status-bar face: painted, filling the frame, glancing about, flinching, bloodier with hurt (its manner only, no likeness) | **The user's** (32 pixels square, and what each reaction is: provisional) | 12.7, 3 | |
 | The faces are lit by the light library, by the light falling on each person in the Deep | **The user's** | 12.7 | |
 | That light is a general function in `@html-games/light/webgl` that lights a small picture with relief by the same lights and the field's own rule, on the CPU; the WebGL layer is untouched | Provisional | 12.7, 13.8 | |
-| Out of sight, a face keeps the light it had when last seen; the bearer is not lit by the Deep | Provisional | 12.7 | |
-| The party is a face each: mood on the face, hurt only as the hireling has seen it | Provisional | 12.7 | |
+| The bearer is not lit by the Deep (a face keeping the light it had when last seen: overturned 2026-12-18, the row below) | Provisional | 12.7 | |
+| The party is a face each: mood on the face (hurt only as the hireling has seen it: overturned 2026-12-18, the row below) | Provisional | 12.7 | |
+| A face shows its person as they are now, seen or not: the light on them, their wounds and bindings, every state (2026-12-18) | **The user's** | 12.7 | |
 | The screen tells nothing the view, the log, and the old foot didn't | Provisional | 12.7 | |
 | Every key's button sits with the thing it acts on and shows only while it would be taken | Provisional (from 12.6) | 12.7 | |
 | 1 and 2 set running's pace; settings has a button and no key | Provisional | 12.6, 12.7 | |

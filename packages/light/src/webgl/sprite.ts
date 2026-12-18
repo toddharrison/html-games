@@ -2,8 +2,9 @@
 // lights the layer draws the world with. Each light reaches it as the sim's field says it reaches the thing's tile
 // (shadowcasting, the beam, the falloff), in its own colour and flicker, from its side as the thing faces; the bounce
 // comes from all round; and what the sim calls dark is black, what it calls lit keeps the layer's least light. The
-// picture's height and gloss per pixel shape it as the relief shapes the ground. Worked on the CPU a whole pixel at a
-// time, so pixel art stays pixel art; no WebGL here, so it is tested in Node.
+// picture's height and gloss per pixel shape it as the relief shapes the ground; what is marked metal takes a light's
+// brightness but sheds its tint. Worked on the CPU a whole pixel at a time, so pixel art stays pixel art; no WebGL
+// here, so it is tested in Node.
 
 import { type Bounce, BOUNCE, type LightField } from '../field.ts';
 import type { LightGrid } from '../grid.ts';
@@ -21,6 +22,12 @@ export interface Sprite {
   gloss: ArrayLike<number>;
   /** Per pixel, non-zero where it catches light even when almost none falls (an eye). */
   glint: ArrayLike<number>;
+  /**
+   * Per pixel, 0 to 1: how much of a light's tint it sheds, as polished metal does (steel by firelight stays grey). At
+   * 1 it takes each light's brightness and none of its colour; at 0, or left out, it takes both, as anything else.
+   * Its shine stays the light's own colour.
+   */
+  metal?: ArrayLike<number>;
 }
 
 /** Where the thing stands and which way it faces. */
@@ -132,6 +139,7 @@ export function lightSprite(sprite: Sprite, at: SpriteStand, world: SpriteLighti
   }
 
   const height = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : sprite.height[y * w + x]!);
+  const metal = sprite.metal;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const p = y * w + x;
@@ -167,6 +175,12 @@ export function lightSprite(sprite: Sprite, at: SpriteStand, world: SpriteLighti
             L[c] = L[c]! + d.rgb[c]! * on;
             over[c] = over[c]! + d.rgb[c]! * shine;
           }
+        }
+        // Metal takes the light's brightness (its luminance) and sheds as much of its tint as it is marked.
+        const m = metal ? metal[p]! : 0;
+        if (m > 0) {
+          const lum = 0.2126 * L[0]! + 0.7152 * L[1]! + 0.0722 * L[2]!;
+          for (let c = 0; c < 3; c++) L[c] = L[c]! + (lum - L[c]!) * m;
         }
         for (let c = 0; c < 3; c++) L[c] = Math.max(L[c]!, least[c]!);
       }

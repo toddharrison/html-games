@@ -30,12 +30,16 @@ export function drawnAt(s: GameState, b: Body, alpha: number): { x: number; y: n
   return { x: b.px + (b.x - b.px) * k + 0.5, y: b.py + (b.y - b.py) * k + 0.5 };
 }
 
+/** The way a body faces, as a unit vector (zero if it faces nowhere). */
+const facing = (b: Body) => {
+  const n = Math.hypot(b.fx, b.fy) || 1;
+  return { fx: b.fx / n, fy: b.fy / n };
+};
+
 /** Where a hand is, in tiles: out to its side and a little ahead. Hand 0 is the left. */
 export function handAt(s: GameState, b: Body, hand: 0 | 1, alpha: number): { x: number; y: number } {
   const at = drawnAt(s, b, alpha);
-  const n = Math.hypot(b.fx, b.fy) || 1;
-  const fx = b.fx / n;
-  const fy = b.fy / n;
+  const { fx, fy } = facing(b);
   const side = hand === 0 ? 1 : -1;
   return { x: at.x + fx * 0.34 + fy * 0.25 * side, y: at.y + fy * 0.34 - fx * 0.25 * side };
 }
@@ -43,9 +47,7 @@ export function handAt(s: GameState, b: Body, hand: 0 | 1, alpha: number): { x: 
 /** Where the belt's hook is, in tiles: at the right hip, a little back. */
 export function hookAt(s: GameState, b: Body, alpha: number): { x: number; y: number } {
   const at = drawnAt(s, b, alpha);
-  const n = Math.hypot(b.fx, b.fy) || 1;
-  const fx = b.fx / n;
-  const fy = b.fy / n;
+  const { fx, fy } = facing(b);
   const { side, back } = FLAME_LOOK.hook;
   return { x: at.x - fx * back - fy * side, y: at.y - fy * back + fx * side };
 }
@@ -522,9 +524,7 @@ export function staffHead(s: GameState, b: Body, alpha: number): { x: number; y:
   const m = memberOf(s, b.id);
   if (m?.who !== 'ivaine' || b.down) return handAt(s, b, 1, alpha);
   const at = drawnAt(s, b, alpha);
-  const n = Math.hypot(b.fx, b.fy) || 1;
-  const fx = b.fx / n;
-  const fy = b.fy / n;
+  const { fx, fy } = facing(b);
   // The staff's tip in Ivaine's own tiles (her look's `gear`), drawn a little bigger than life.
   const [a, r] = [0.38 * BIG, 0.2 * BIG];
   return { x: at.x + a * fx - r * fy, y: at.y + a * fy + r * fx };

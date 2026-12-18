@@ -9,6 +9,8 @@
 // when what they say changes. The view keeps the hireling in the clear between the strips (`layoutOf` `keep`).
 
 import { say } from '../content/text/index.ts';
+import { BEARER_ART, BEARER_PARTS } from '../render/bearer.ts';
+import { FACE_ART } from '../render/faces.ts';
 import type { GameState } from '../sim/state.ts';
 import { captionsOf } from './hands.ts';
 import { type ClockNow, keysShown, type Shown, type Spot } from './keys.ts';
@@ -25,12 +27,8 @@ export interface Pictures {
   face(g: CanvasRenderingContext2D, member: number, now: number, calm: boolean): void;
 }
 
-/** Pictures that draw nothing: the strips' places, until the real ones are wired in. */
-export const STAND_IN: Pictures = { changed() {}, bearer() {}, face() {} };
-
-/** The pictures' sizes in art pixels: the bearer's (the figure from art pixel 24 to 56, the left hand before it), a face's. */
-export const BEARER = { w: 128, h: 40, figure: 24, right: 56 } as const;
-export const FACE = { w: 24, h: 24 } as const;
+/** The bearer's size in art pixels and where its figure and right hand start (render/bearer.ts); a face's size is `FACE_ART`. */
+const BEARER = { w: BEARER_ART.w, h: BEARER_ART.h, figure: BEARER_PARTS.figure[0], right: BEARER_PARTS.right[0] };
 
 /** Page pixels: the window's margin, the gap between things, the least width for a hand's caption and a face's, the figure's words. */
 const SPACE = { margin: 10, gap: 10, hand: 120, face: 120, figureWords: 260 } as const;
@@ -61,7 +59,7 @@ export function layoutOf(w: number, h: number, top: number): Layout {
   const scale = Math.max(3, Math.min(5, Math.floor(Math.min(w / 420, h / 260))));
   const pad = Math.max(0, SPACE.hand - BEARER.figure * scale);
   const bearer = pad + BEARER.w * scale;
-  const face = Math.max(SPACE.face, FACE.w * scale + 16);
+  const face = Math.max(SPACE.face, FACE_ART.w * scale + 16);
   const party = 3 * face + 2 * SPACE.gap;
   const narrow = SPACE.margin * 2 + bearer + party + CLEAR > w;
   const left = SPACE.margin + (narrow ? Math.max(bearer, party) : bearer) + SPACE.gap;
@@ -116,7 +114,7 @@ export function createScreen(root: HTMLElement, canvas: HTMLCanvasElement, s: Ga
   const row = el('div', 'faces');
   const faces = s.party.members.map(() => {
     const box = el('div', 'member');
-    const art = picture('picture', FACE.w, FACE.h);
+    const art = picture('picture', FACE_ART.w, FACE_ART.h);
     const words = el('div', 'words');
     box.append(art.canvas, words);
     return { box, art, words };
@@ -204,7 +202,7 @@ export function createScreen(root: HTMLElement, canvas: HTMLCanvasElement, s: Ga
     party.style.width = `${layout.party}px`;
     for (const f of faces) {
       f.box.style.width = `${layout.face}px`;
-      f.art.canvas.style.width = f.art.canvas.style.height = `${FACE.w * k}px`;
+      f.art.canvas.style.width = f.art.canvas.style.height = `${FACE_ART.w * k}px`;
     }
     // Narrow, the party goes above the bearer, under the log.
     if (layout.narrow) left.insertBefore(party, bearer);

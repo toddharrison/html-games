@@ -164,6 +164,18 @@ export const STRIP_LOOK = {
 } as const;
 
 /**
+ * The light on the party's faces (SPEC 12.7; ui/pictures.ts, by the light library's `lightSprite`): how high a face
+ * is over the floor, in tiles, standing and down (a carried torch is at 1.15, so it falls a little from above); the
+ * least an open eye's glint shows, lit or dark, as a share of its own colour; how much of a light's tint steel sheds
+ * (the library's metal marking: 0.8 keeps a fifth of a torch's warmth, so a cap stays cool grey beside skin); and each
+ * open eye's catchlight, from the strongest light falling straight on them: to one side of the eye when that light is
+ * further aside of straight ahead than `side` (the sine of the angle: 0.5 is 30°), in the middle otherwise, at
+ * `strength` × that light on their tile over `EXPOSURE`, in its colour (its strongest channel at most the screen's
+ * white). Drawing only. All tuning.
+ */
+export const FACE_LIGHT = { z: 0.85, down: 0.2, glint: 0.25, steel: 0.8, catchlight: { side: 0.5, strength: 1 } } as const;
+
+/**
  * What hangs from the roof (SPEC 12.1 "what is overhead is drawn overhead"): the caps of the timber sets and the soda
  * straws, drawn over everyone beneath. How high it hangs over the floor (tiles: over a torch held high), and how
  * solid it is where someone is beneath it, so nobody is quite hidden (1: solid; elsewhere it is always solid). The

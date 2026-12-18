@@ -17,10 +17,10 @@
 // page error, or on no ending within the time; it prints the ending, the turn, and what was clicked or pressed.
 //
 // The layout (`--layout`): at each size, the screen at the start, with an order standing over a speaker in sight, with
-// one from the dark, and with settings open: the boxes of the strips (the log, the bearer, the party), the clock and
-// the notice, settings, and every caption, button, and picture in them; none may overlap another or the window's edge,
-// and the hireling's drawn place and the order's words must be clear of every strip. A picture of each into
-// renders/play/ (or the folder given). Kept so it can be run again with the real pictures in.
+// one from the dark, with settings open, and with the longest list of wounds under the figure (seed 109): the boxes of
+// the strips (the log, the bearer, the party), the clock and the notice, settings, and every caption, button, and
+// picture in them; none may overlap another or the window's edge, and the hireling's drawn place and the order's words
+// must be clear of every strip. A picture of each into renders/play/ (or the folder given).
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -69,7 +69,7 @@ const HELPERS = `(async () => {
   const toward = (x, y) => {
     const me = s.bodies[s.hireling.body];
     const way = walk.wayTo(s, me.x, me.y, y * l.w + x) ?? [];
-    const tiles = [...way.map((i) => [i % l.w, Math.floor(i / l.w)])].reverse();
+    const tiles = way.map((i) => [i % l.w, Math.floor(i / l.w)]).reverse();
     for (const [tx, ty] of tiles) { const p = clear(tx, ty); if (p) return { ...p, what: 'tile ' + tx + ',' + ty }; }
     const p = clear(x, y);
     return p ? { ...p, what: 'tile ' + x + ',' + y } : null;
@@ -207,7 +207,7 @@ const MEASURE = `(() => {
   return { bad, boxes: tops.map(round), leaves: leaves.length, me: me.map((p) => [Math.round(p.x), Math.round(p.y)]), order: [...order, ...dark].map(round), turn: s.turn };
 })()`;
 
-/** Check the layout at three sizes, at the start, with an order standing (seen, and from the dark), and with settings open. */
+/** Check the layout at three sizes, at the start, with an order standing (seen, and from the dark), with settings open, and with the longest wound list. */
 async function checkLayout() {
   const out = resolve(args.find((a, i) => i > 0 && args[i - 1] === '--layout' && !a.startsWith('--')) ?? resolve(root, 'renders/play'));
   mkdirSync(out, { recursive: true });
@@ -220,13 +220,17 @@ async function checkLayout() {
       h.advance(10, true); h.send({ c: 'putOut', item: t.id }); h.advance(5, true);
       for (let n = 0; n < 200 && !(s.party.order && !h.placeOf(s.party.order.by)); n++) h.advance(1);`],
     ['settings', 'document.querySelector(".top .clock > button.answer").click();'],
+    // The longest words under the figure the sim gives a hireling still in the Deep (a search of seeds 0 to 199 with
+    // the four scripted hirelings): seed 109, the slack hireling on turn 436, down with thirteen wounds.
+    ['wounds', `const [bot, commands] = await Promise.all(['/src/tools/bot.ts', '/src/sim/commands.ts'].map((u) => import(u)));
+      const away = bot.awayFrom(s); while (s.turn < 436 && !s.end) { const c = bot.choose(s, 'slack', away); if (c && commands.refusal(s, c) === null) h.send(c); h.advance(1); }`, '109'],
   ];
   for (const [w, hh] of [[800, 600], [1280, 800], [1920, 1080]]) {
     await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: hh, deviceScaleFactor: 1, mobile: false });
-    for (const [name, setup] of CASES) {
-      await b.goto(`${url}?seed=${seed}`);
+    for (const [name, setup, own] of CASES) {
+      await b.goto(`${url}?seed=${own ?? seed}`);
       await b.waitFor('window.halfShare && true');
-      await b.evaluate(`(() => { const h = window.halfShare; const s = h.state(); ${setup} h.still(true); })()`);
+      await b.evaluate(`(async () => { const h = window.halfShare; const s = h.state(); ${setup} h.still(true); })()`);
       await sleep(150);
       const m = await b.evaluate(MEASURE);
       writeFileSync(resolve(out, `${w}x${hh}-${name}.png`), await b.screenshot());

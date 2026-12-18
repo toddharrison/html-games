@@ -1,13 +1,10 @@
-// The hands readout's words (M0's stand-in for the hands strip, SPEC 12.2) and the flame keys' (SPEC 12.6): what each
-// hand and the hook hold, how a flame is held and how much is left of it, the spare light carried, the keys that do
-// something now, and what a key says when there is nothing for it to act on. Then the rest of the quiet foot (SPEC
-// 10.5): the fight's keys, the hireling's own state and wounds in words, and each of the party's state beside what
-// they think of you. Never a number. Keys start `hands.`.
+// The bearer's captions (SPEC 12.7: under each hand and the figure) and the flame keys' buttons (SPEC 12.6): what each
+// hand and the hook hold, how a flame is held and how much is left of it, the keys' labels, and what a key says when
+// there is nothing for it to act on. Then the fight's (SPEC 10.5): the fight's keys, the hireling's own state and
+// wounds in words, and each of the party's state beside what they think of you. The spare light has no
+// words: the bearer's picture draws each spare thing once. Never a number on the screen. Keys start `hands.`.
 
 export const HANDS_TEXT: Record<string, string> = {
-  'hands.left': 'Left',
-  'hands.right': 'Right',
-  'hands.hook': 'Hook',
   'hands.empty': 'empty',
 
   'hands.item.torch': 'torch',
@@ -39,17 +36,6 @@ export const HANDS_TEXT: Record<string, string> = {
   'hands.life.spent': 'spent',
   'hands.life.empty': 'no oil',
 
-  'hands.spare': 'Spare: {list}.',
-  'hands.spare.none': 'No spare light.',
-  'hands.count.torch.one': 'a torch',
-  'hands.count.torch.many': '{n} torches',
-  'hands.count.candle.one': 'a candle',
-  'hands.count.candle.many': '{n} candles',
-  'hands.count.lantern.one': 'a lantern',
-  'hands.count.lantern.many': '{n} lanterns',
-  'hands.count.oil.one': 'a flask of oil',
-  'hands.count.oil.many': '{n} flasks of oil',
-
   'hands.do.light': 'L light',
   'hands.do.raise': 'R raise',
   'hands.do.lower': 'V lower',
@@ -65,6 +51,7 @@ export const HANDS_TEXT: Record<string, string> = {
   'hands.do.fill': 'P fill',
   'hands.do.hang': 'K hang on the hook',
   'hands.do.unhang': 'K off the hook',
+  'hands.do.swap': 'X change hands',
 
   'hands.none.flame': 'No flame in hand.',
   'hands.none.lantern': 'No lantern in hand or on the hook.',

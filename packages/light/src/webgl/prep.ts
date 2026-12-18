@@ -37,8 +37,8 @@ export function tileOf(l: LayerLight): [number, number] {
   return [Math.floor(l.x), Math.floor(l.y)];
 }
 
-/** One light's tiles: which, and its direct and bounced light on each, in the game's units. */
-interface Share {
+/** One light's tiles: which (in order), and its direct and bounced light on each, in the game's units. */
+export interface Share {
   tiles: Int32Array;
   direct: Int32Array;
   bounce: Int32Array;
@@ -47,7 +47,8 @@ interface Share {
 /** Each light's share kept between frames: it changes only as the light moves to another tile. One for each grid. */
 export type ShareCache = Map<string, Share>;
 
-function shareOf(g: LightGrid, l: LayerLight, b: Bounce, cache: ShareCache | undefined): Share {
+/** A light's share, from the cache if it has it. */
+export function shareOf(g: LightGrid, l: LayerLight, b: Bounce, cache: ShareCache | undefined): Share {
   const [x, y] = tileOf(l);
   const m = l.beam;
   const key = `${x},${y},${l.power},${l.radius},${b.keep},${b.steps},${m ? `${m.dx},${m.dy},${m.num},${m.den}` : ''}`;
@@ -81,8 +82,12 @@ export interface TileLightOptions {
   cache?: ShareCache;
 }
 
+/** The layer's defaults for `floor` and `shade`. */
+export const FLOOR = 0.3;
+export const SHADE = [0.5, 0.56, 0.7] as const;
+
 /** The least a lit tile is drawn with however dim it is: dark, but not black. */
-const LEAST = 0.02;
+export const LEAST = 0.02;
 
 /** Floats a tile in `tileLight`'s arrays. */
 export const TILE_FLOATS = 8;

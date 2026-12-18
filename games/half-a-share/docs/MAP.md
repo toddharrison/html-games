@@ -124,3 +124,14 @@ Where each built thing lives, in the order built. Paths are relative to the game
 - From either tile of the mouth, no key (U is gone): `src/ui/hands.ts` (`wayOut`, `outLine`, `createWayUp`, the foot's "← or A go up"), `src/platform/app.ts` (a fresh press tells, a second sends `leave`; anything else forgets), `src/sim/end.ts` (`atMouth`, `leaving`), `src/sim/commands.ts` (`leave` on either tile). Text: `fight.out.*` in `src/content/text/fight.ts`, `hands.do.out*`. The shots' ran ending by two real presses (`scripts/shots.mjs`).
 - Tests: `tests/fight-page.test.ts` ("the way up").
 - FEATURES: [08-fights.md](features/08-fights.md).
+
+## M0 item 12. The screen: the page (2026-12-17)
+- The layout, the strips, the clock's words, the pictures' seam: `src/ui/screen.ts` (`layoutOf`, `Layout`, `createScreen`, `Screen`, `Pictures`, `STAND_IN`, `BEARER`, `FACE`); `index.html` (`.top`, `.clock`, `.dusk`, `.stack.left` with `.log`, `.stack.right`); `src/ui/page.css` (`.stack`, `.bearer`, `.party`, `.top .clock`, `.settings`, `button.answer.dim|.on`).
+- The keys and their buttons: `src/ui/keys.ts` (`DIRS`, `ClockNow`, `KeyAct`, `keyAct`, `Shown`, `Spot`, `keysShown`, `spotOf`); bound in `src/platform/app.ts` (`keyDown`, `keyUp`, a button as a press and a let go, 1 and 2 and the clock's speed, Escape shutting settings, `pointAt` for scripts).
+- The captions: `src/ui/hands.ts` (`captionsOf`, `Captions`; the readout gone), `src/ui/party.ts` (`faceWordsOf`; `showParty` and `footOf` gone; `Box`, and `createSpeech`'s `avoid`).
+- Settings: `src/ui/settings.ts` (`CAUSES`, `MOTIONS`, `Settings`, `readSettings`, `keepSetting`, `lessMotion`, `dropsFor`, `createSettings`); the drops as causes: `src/ui/messages.ts` (`Drop`, `toldOf`'s `drop`).
+- The view: `src/render/view.ts` (`View.lightNow`, `look`, `keepAt`, `pointOf`; `?overhead=` no longer read here).
+- Text: `src/content/text/screen.ts` (`screen.*`), `hands.do.swap`.
+- Tests: `tests/screen-page.test.ts`; `tests/hands.test.ts`, `tests/fight-page.test.ts`, `tests/party-page.test.ts` updated.
+- The runs by pointer and by keys, and the layout check: `scripts/play.mjs` (`npm run play`).
+- FEATURES: [09-screen.md](features/09-screen.md).

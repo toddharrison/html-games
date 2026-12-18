@@ -142,19 +142,19 @@ interface Look {
   hand?: readonly [number, number];
 }
 
-const SKIN = [214, 168, 134];
-const BOOT = [44, 36, 32];
-const EDGE = [12, 10, 12];
-const STEEL = [178, 178, 174];
+export const SKIN = [214, 168, 134];
+export const BOOT = [44, 36, 32];
+export const EDGE = [12, 10, 12];
+export const STEEL = [178, 178, 174];
 /** Drawn a little bigger than life, to be read at a glance (SPEC 12.1). */
 const BIG = 1.22;
 
 // The hireling: a blue wool coat that goes dark by flame and stands off ground that goes gold; a hood; the pack and
 // its roll on the back.
-const COAT = [58, 70, 92];
-const HOOD = [78, 90, 112];
-const PACK = [128, 72, 44];
-const ROLL = [184, 164, 124];
+export const COAT = [58, 70, 92];
+export const HOOD = [78, 90, 112];
+export const PACK = [128, 72, 44];
+export const ROLL = [184, 164, 124];
 const HIRELING: Look = {
   head(x, y) {
     const r = round(x, y, 0.04, 0, 0.145, 0.135);
@@ -250,7 +250,7 @@ const IVAINE: Look = {
 };
 
 /** Each of the party's look, by who they are in the sim's roster (SPEC 7.9); everyone else has the hireling's. */
-const LOOKS: Record<Who, Look> = { aldith: ALDITH, bram: BRAM, ivaine: IVAINE };
+export const LOOKS: Record<Who, Look> = { aldith: ALDITH, bram: BRAM, ivaine: IVAINE };
 
 /** What hurts show in a figure: a weak arm hangs (left, right), a hurt leg swings less (left, right). */
 interface Hurts {

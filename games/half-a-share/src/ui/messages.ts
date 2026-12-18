@@ -3,8 +3,9 @@
 // line the party says, with who said it (by name only when the speaker can't be seen: a voice from the dark); and the
 // fight: blows landed or not, a thing dropped, down, binding and bound, coming round, death, the end; a creature first
 // seen, heard tapping (with no direction), feeding, fleeing; the wick beginning to draw, casting, or drawing nothing. A
-// few quiet lines at the foot of the page, the newest last, the older ones fading. A flame going out (not by hand),
-// an order given that still stands, a creature first seen, and anyone falling drop running to turns.
+// few quiet lines above the bearer's strip, the newest last, the older ones fading. A flame going out (not by hand),
+// an order given that still stands, a creature first seen, and anyone falling drop running to turns: each told as
+// its cause, so the page can leave out those the player has switched off (ui/settings.ts).
 //
 // What the hireling isn't in and can't see isn't told: a blow, a binding, a draw are told when the hireling gives or
 // takes them or sees either end of them (or a flame of theirs is drawn on); one of the party going down, coming round,
@@ -28,11 +29,20 @@ export type Told = string | { key: string; slots: Record<string, string> };
  */
 const SAID_BY = { order: ['party.stop.order', 'party.stop.halt'], reply: ['party.stop.done'] } as const;
 
-/** What these events tell the player, and whether running should drop to turns for them. */
-export function toldOf(s: GameState, events: readonly Event[], seen: (x: number, y: number) => boolean): { lines: Told[]; drop: boolean } {
+/**
+ * Why running drops to turns: something new seen (a creature first seen), an order given, a flame going out (not by
+ * hand), anyone falling. The first two are settings; the hireling hurt, the third, is the page's (ui/settings.ts).
+ */
+export type Drop = 'seen' | 'order' | 'out' | 'fall';
+
+/** What these events tell the player, and why running should drop to turns for them (none: it shouldn't). */
+export function toldOf(s: GameState, events: readonly Event[], seen: (x: number, y: number) => boolean): { lines: Told[]; drop: Drop[] } {
   const me = s.hireling.body;
   const lines: Told[] = [];
-  let drop = false;
+  const drop: Drop[] = [];
+  const why = (d: Drop) => {
+    if (!drop.includes(d)) drop.push(d);
+  };
   const told: string[] = [];
   for (const e of events) if (e.kind === 'said') told.push(...(e.order ? SAID_BY.order : e.reply ? SAID_BY.reply : []));
   for (const e of events) {
@@ -45,14 +55,14 @@ export function toldOf(s: GameState, events: readonly Event[], seen: (x: number,
       lines.push({ key: seen(b.x, b.y) ? 'party.page.said' : 'party.page.heard', slots: { name: nameOf(s, e.body), line: say(e.why) } });
       // Newly given and still standing: one done in the same breath (a Follow while following) asks nothing.
       const o = s.party.order;
-      if (e.order && o?.by === e.body && o.line === e.why) drop = true;
+      if (e.order && o?.by === e.body && o.line === e.why) why('order');
       continue;
     }
     if (e.kind !== 'gutter' && e.kind !== 'out' && e.kind !== 'lit') {
       const fight = toldFight(s, e, seen);
       if (fight) {
         lines.push(fight.line);
-        drop ||= fight.drop;
+        if (fight.drop) why(fight.drop);
       }
       continue;
     }
@@ -62,7 +72,7 @@ export function toldOf(s: GameState, events: readonly Event[], seen: (x: number,
     const visible = e.body === me || (at.on === 'floor' ? seen(at.x, at.y) : holder !== null && seen(holder.x, holder.y));
     if (!visible) continue;
     lines.push(e.why);
-    if (e.kind === 'out' && e.cause !== 'hand') drop = true;
+    if (e.kind === 'out' && e.cause !== 'hand') why('out');
   }
   return { lines, drop };
 }
@@ -89,14 +99,14 @@ const sees = (s: GameState, seen: (x: number, y: number) => boolean, body: numbe
 const flameWord = (s: GameState, item: number) => say(`hands.item.${s.items[item]!.kind}`);
 
 /**
- * A fight's, a creature's, or the draw's event: its line with the slots filled, and whether it drops running to
- * turns; or null where the hireling neither is in it nor sees it (nor, for one of the party, hears it).
+ * A fight's, a creature's, or the draw's event: its line with the slots filled, and why it drops running to turns, if
+ * it does; or null where the hireling neither is in it nor sees it (nor, for one of the party, hears it).
  */
-function toldFight(s: GameState, e: Event, seen: (x: number, y: number) => boolean): { line: Told; drop: boolean } | null {
+function toldFight(s: GameState, e: Event, seen: (x: number, y: number) => boolean): { line: Told; drop: Drop | null } | null {
   const me = s.hireling.body;
   const person = (body: number) => creatureOf(s, body) === null;
   const member = (body: number) => s.party.members.some((m) => m.body === body);
-  const line = (key: string, slots: Record<string, string>, drop = false) => ({ line: { key, slots }, drop });
+  const line = (key: string, slots: Record<string, string>, drop: Drop | null = null) => ({ line: { key, slots }, drop });
   const names = (body: number, target?: number) => ({ name: nameOf(s, body), ...(target !== undefined && target >= 0 ? { target: nameOf(s, target) } : {}) });
   const mine = (items: readonly number[]) => items.some((i) => {
     const at = s.items[i]!.at;
@@ -118,11 +128,11 @@ function toldFight(s: GameState, e: Event, seen: (x: number, y: number) => boole
     case 'cameRound':
       if (e.body !== me && !member(e.body) && !sees(s, seen, e.body)) return null;
       // Anyone falling drops running to turns: a person going down, or dying where they stood.
-      return line(e.why, { ...names(e.body), ...(e.kind === 'died' ? { place: say(`fight.place.${e.place}`) } : {}) }, e.kind !== 'cameRound' && person(e.body));
+      return line(e.why, { ...names(e.body), ...(e.kind === 'died' ? { place: say(`fight.place.${e.place}`) } : {}) }, e.kind !== 'cameRound' && person(e.body) ? 'fall' : null);
     case 'ended':
       return line(e.why, {});
     case 'sighted':
-      return line(e.why, names(e.body), true);
+      return line(e.why, names(e.body), 'seen');
     case 'tapping':
       // Heard, not seen: the name of what it is, and nothing of where.
       return line(e.why, names(e.body));

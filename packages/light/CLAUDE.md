@@ -12,7 +12,7 @@ This is a workspace in the html-games monorepo. The repo-wide rules are in the r
 | Import | Holds | Where it may run |
 |---|---|---|
 | `@html-games/light` (`src/`) | The grid, `fieldOfView`, `visibleFrom`, `canSee`, `lightField`, `lightAt`, `bounceOf`, `inBeam`, `falloff` | Anywhere, a game's `sim/` included: pure, whole numbers, under core's determinism rules (`tests/light.test.ts` scans it) |
-| `@html-games/light/webgl` (`src/webgl/`) | `createLightLayer`, `checkAgreement`, and what a game builds for it: `rockField` (the rock's outline), `makeRelief` (the ground's shape), `flickerOf`. All but the layer is tested in Node | A game's page |
+| `@html-games/light/webgl` (`src/webgl/`) | `createLightLayer`, `checkAgreement`, and what a game builds for it: `rockField` (the rock's outline), `makeRelief` (the ground's shape), `flickerOf`; and `lightSprite`, a small picture of something standing in the world lit by the same lights on the CPU. All but the layer is tested in Node | A game's page (`lightSprite` runs in Node too, but not in a sim) |
 
 ## Rules
 - **The root entry is held to core's determinism rules** (no `Math.random`, transcendental `Math`, `**`, `Date`, browser APIs, classes, `Set`, or `Map`), and imports nothing outside `src/`. Typed arrays inside, plain numbers out.

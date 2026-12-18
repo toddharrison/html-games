@@ -1,7 +1,8 @@
 // Fights and the draw on the page (M0 items 10 and 11's page, SPEC 9.7, 10.5 "seen and told", 4.3): which creatures
 // are drawn and what of the wick's work and a moth's ember, only where the hireling sees and the field has the light;
-// what the log tells for each event, the slots filled, and which drop running to turns; the fight's keys, listed only
-// when the sim would take them; the foot's words for wounds and the party; the ending screen. States are built by
+// what the log tells for each event, the slots filled, and which drop running to turns; the fight's keys' buttons,
+// shown only when the sim would take them; the old foot's words for wounds and the party, now captions (item 12); the
+// ending screen. States are built by
 // hand: creatures with `addCreature`, wounds with `hurt`, a moth's glow and the cast's record set directly (the light
 // each gives the field is the sim's own: sim/creatures.ts `creatureLights`, sim/cast.ts `castLights`).
 
@@ -21,9 +22,13 @@ import { newGame } from '../src/sim/newGame.ts';
 import type { Event, GameState, Recorded } from '../src/sim/state.ts';
 import { hashState, run, step } from '../src/sim/step.ts';
 import { endingOf, waysOn } from '../src/ui/ending.ts';
-import { createWayUp, FIGHT_KEYS, fightKeysNow, keysNow, outLine, waitKeysNow, wayOut, woundsOf } from '../src/ui/hands.ts';
+import { captionsOf, createWayUp, FIGHT_KEYS, FLAME_KEYS, outLine, wayOut, woundsOf } from '../src/ui/hands.ts';
+import { type ClockNow, keysShown } from '../src/ui/keys.ts';
 import { endsAWait, type Told, toldOf } from '../src/ui/messages.ts';
-import { bubblesOf, footOf } from '../src/ui/party.ts';
+import { bubblesOf, faceWordsOf } from '../src/ui/party.ts';
+
+/** Each face's caption as the old foot line said it: the name, then the words. */
+const footOf = (s: GameState) => faceWordsOf(s).map((w) => `${w.name} ${w.words}`);
 
 const all = () => true;
 const none = () => false;
@@ -60,6 +65,18 @@ function beside(s: GameState): { x: number; y: number } {
 const ids = (s: GameState) => shownBodies(s, fieldOf(s), sightOf(s, 0), 1).map((b) => b.id);
 const text = (l: Told) => (typeof l === 'string' ? say(l) : say(l.key, l.slots));
 const torchOf = (s: GameState) => inHand(s, 0, 0)!;
+
+const TURNS: ClockNow = { mode: 'turns', held: false, pace: 1 };
+/** The fight's buttons by the figure (J, I, the way up) by label, and, down but awake, the crawl's words under it. */
+const fightKeysNow = (s: GameState) => [
+  ...keysShown(s, TURNS).filter((k) => k.at === 'figure' && k.code !== 'Period' && k.code !== 'Escape').map((k) => k.label),
+  ...(captionsOf(s).crawl ? [captionsOf(s).crawl!] : []),
+];
+/** The flame keys' buttons by label. */
+const keysNow = (s: GameState) => keysShown(s, TURNS).filter((k) => (FLAME_KEYS as readonly string[]).includes(k.code)).map((k) => k.label);
+/** The buttons that let a turn pass, by the clock: the wait by the figure, Space's hold and go on by the clock. */
+const waitKeysNow = (s: GameState, clock: 'turns' | 'running' | 'held') =>
+  keysShown(s, { mode: clock === 'turns' ? 'turns' : 'running', held: clock === 'held', pace: 1 }).filter((k) => k.code === 'Period' || k.code === 'Space').map((k) => k.label);
 
 describe('which creatures are drawn', () => {
   it('a creature lit and in sight is drawn; one in the dark, or lit behind rock, is not', () => {
@@ -183,7 +200,7 @@ describe('what the log tells', () => {
     const { s, tap } = scene();
     const mine = one(s, { kind: 'struck', body: tap.id, target: 0, place: 'leftArm', grade: 2, why: 'fight.struck.2.you' });
     expect(mine.lines.map(text)).toEqual(['You are wounded in the left arm by a tapper. It bleeds.']);
-    expect(mine.drop).toBe(false);
+    expect(mine.drop).toEqual([]);
     const theirs: Event = { kind: 'struck', body: tap.id, target: 1, place: 'leftLeg', grade: 2, why: 'fight.struck.2.them' };
     expect(one(s, theirs).lines).toEqual([]);
     expect(one(s, theirs, all).lines.map(text)).toEqual(['A blow from a tapper lands on Aldith Corrow: the left leg, a wound.']);
@@ -198,20 +215,20 @@ describe('what the log tells', () => {
   it('anyone falling drops running to turns; one of the party is heard going down, coming round, or dying wherever they are', () => {
     const { s, tap, moth } = scene();
     const down = one(s, { kind: 'down', body: 1, cold: false, why: 'fight.down.them' });
-    expect(down).toEqual({ lines: [{ key: 'fight.down.them', slots: { name: 'Aldith Corrow' } }], drop: true });
-    expect(one(s, { kind: 'down', body: 0, cold: true, why: 'fight.down.cold.you' }).drop).toBe(true);
+    expect(down).toEqual({ lines: [{ key: 'fight.down.them', slots: { name: 'Aldith Corrow' } }], drop: ['fall'] });
+    expect(one(s, { kind: 'down', body: 0, cold: true, why: 'fight.down.cold.you' }).drop).toEqual(['fall']);
     // A creature falling is told only when seen, and is no fall to stop for.
     expect(one(s, { kind: 'down', body: tap.id, cold: false, why: 'fight.down.them' }).lines).toEqual([]);
     expect(one(s, { kind: 'down', body: moth.id, cold: false, why: 'fight.down.them' }, all)).toEqual({
       lines: [{ key: 'fight.down.them', slots: { name: 'a snuff-moth' } }],
-      drop: false,
+      drop: [],
     });
     const died = one(s, { kind: 'died', body: 1, by: tap.id, place: 'body', why: 'fight.died.them' });
     expect(died.lines.map(text)).toEqual(['That is the end of Aldith Corrow.']);
-    expect(died.drop).toBe(true);
+    expect(died.drop).toEqual(['fall']);
     const round = one(s, { kind: 'cameRound', body: 1, why: 'fight.round.them' });
     expect(round.lines.map(text)).toEqual(['Aldith Corrow comes round, and gets up slowly.']);
-    expect(round.drop).toBe(false);
+    expect(round.drop).toEqual([]);
     expect(one(s, { kind: 'died', body: tap.id, by: 0, place: 'body', why: 'fight.died.them' }).lines).toEqual([]);
   });
 
@@ -228,26 +245,26 @@ describe('what the log tells', () => {
 
   it('a creature first seen drops running to turns; tapping is told with its name and nothing of where; feeding and fleeing when seen or on your flame', () => {
     const { s, tap, moth } = scene();
-    expect(one(s, { kind: 'sighted', body: tap.id, why: 'creatures.x' })).toEqual({ lines: [{ key: 'creatures.x', slots: { name: 'a tapper' } }], drop: true });
+    expect(one(s, { kind: 'sighted', body: tap.id, why: 'creatures.x' })).toEqual({ lines: [{ key: 'creatures.x', slots: { name: 'a tapper' } }], drop: ['seen'] });
     const tapping = one(s, { kind: 'tapping', body: tap.id, why: 'creatures.y' });
-    expect(tapping).toEqual({ lines: [{ key: 'creatures.y', slots: { name: 'a tapper' } }], drop: false });
+    expect(tapping).toEqual({ lines: [{ key: 'creatures.y', slots: { name: 'a tapper' } }], drop: [] });
     const torch = torchOf(s);
     expect(one(s, { kind: 'feeding', body: moth.id, item: torch.id, why: 'creatures.z' })).toEqual({
       lines: [{ key: 'creatures.z', slots: { name: 'a snuff-moth', flame: 'torch' } }],
-      drop: false,
+      drop: [],
     });
     const candle = addItem(s, 'candle', { on: 'floor', x: moth.x, y: moth.y }, false, true);
     expect(one(s, { kind: 'feeding', body: moth.id, item: candle.id, why: 'creatures.z' }).lines).toEqual([]);
     expect(one(s, { kind: 'feeding', body: moth.id, item: candle.id, why: 'creatures.z' }, all).lines).toHaveLength(1);
     expect(one(s, { kind: 'fled', body: tap.id, why: 'creatures.w' }).lines).toEqual([]);
-    expect(one(s, { kind: 'fled', body: tap.id, why: 'creatures.w' }, all)).toEqual({ lines: [{ key: 'creatures.w', slots: { name: 'a tapper' } }], drop: false });
+    expect(one(s, { kind: 'fled', body: tap.id, why: 'creatures.w' }, all)).toEqual({ lines: [{ key: 'creatures.w', slots: { name: 'a tapper' } }], drop: [] });
   });
 
   it("the draw: who draws on whose flame, the spell by her word, its mark; told when it is the hireling's flame or seen", () => {
     const { s, tap } = scene();
     const torch = torchOf(s);
     const drawing = one(s, { kind: 'drawing', body: 3, spell: 'spill', items: [torch.id], why: 'draw.a' });
-    expect(drawing).toEqual({ lines: [{ key: 'draw.a', slots: { name: 'Ivaine Sedge', spell: 'a spill', flame: 'torch' } }], drop: false });
+    expect(drawing).toEqual({ lines: [{ key: 'draw.a', slots: { name: 'Ivaine Sedge', spell: 'a spill', flame: 'torch' } }], drop: [] });
     const cast = one(s, { kind: 'cast', body: 3, spell: 'pale', items: [torch.id], target: tap.id, why: 'draw.b' });
     expect(cast.lines).toEqual([{ key: 'draw.b', slots: { name: 'Ivaine Sedge', target: 'a tapper', spell: 'a pale', flame: 'torch' } }]);
     const candle = addItem(s, 'candle', { on: 'floor', x: tap.x, y: tap.y }, false, true);
@@ -261,7 +278,7 @@ describe('what the log tells', () => {
     const torch = torchOf(s);
     for (const cause of ['drawn', 'eaten'] as const) {
       const told = one(s, { kind: 'out', item: torch.id, body: 0, cause, why: `flames.out.${cause}.torch` });
-      expect(told).toEqual({ lines: [`flames.out.${cause}.torch`], drop: true });
+      expect(told).toEqual({ lines: [`flames.out.${cause}.torch`], drop: ['out'] });
       expect(say(`flames.out.${cause}.torch`)).toBeTruthy();
     }
     void moth;
@@ -277,16 +294,16 @@ describe('what the log tells', () => {
     const told = toldOf(s, s.events, all);
     for (const l of told.lines.map(text)) expect(l).not.toMatch(/\{/);
     expect(told.lines.map(text)).toEqual(['Your hand lets go of what it held: torch.', 'You are down. The floor is nearer than it was, and less use.']);
-    expect(told.drop).toBe(true);
+    expect(told.drop).toEqual(['fall']);
   });
 });
 
 describe('the fight keys', () => {
   /** Every key listed would be taken now. */
   const listedAreTaken = (s: GameState) => {
-    for (const k of fightKeysNow(s)) if (k.key) expect(refusal(s, FIGHT_KEYS[k.key])).toBeNull();
+    for (const k of keysShown(s, TURNS)) if (k.code in FIGHT_KEYS) expect(refusal(s, FIGHT_KEYS[k.code as keyof typeof FIGHT_KEYS])).toBeNull();
   };
-  const labels = (s: GameState) => fightKeysNow(s).map((k) => k.label);
+  const labels = fightKeysNow;
 
   /** The knife from the belt or pack into the free right hand. */
   function knife(s: GameState): void {
@@ -482,7 +499,7 @@ describe('the way up: walking out through the mouth', () => {
   const OUT = { dx: -1, dy: 0 };
   /** Push the way out once, freshly; what the page would do with it. */
   const push = (s: GameState, up: ReturnType<typeof createWayUp>) => up.press(s, OUT.dx, OUT.dy);
-  const labels = (s: GameState) => fightKeysNow(s).map((k) => k.label);
+  const labels = fightKeysNow;
 
   it("every seed's mouth is one tile or two, the named point among them, and the way out of each is west", () => {
     for (const seed of SEEDS) {

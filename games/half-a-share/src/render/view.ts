@@ -6,7 +6,6 @@
 // see-through a little over whoever is beneath. It reads the state and changes nothing.
 
 import type { LightField, LightGrid } from '@html-games/light';
-import { makeStore } from '@html-games/core/platform';
 import { type Agreement, checkAgreement, createLightLayer, flickerOf, type LayerFrame, type LayerLight, type Wake } from '@html-games/light/webgl';
 import { CRYSTAL } from '../content/flames.ts';
 import { CRYSTAL_RAYS, EXPOSURE, FIGHT_LOOK, FLAME_LOOK, FLAMES, GLOWS, MOTES, OVERHEAD, RINGS, SEE } from '../content/light.ts';
@@ -20,7 +19,7 @@ import { creatureAt, drawBodies, drawnAt, flamesAt, type Nudge, shownBodies } fr
 import { castLayerLights, castMarks, drawCastGlow, drawRing } from './cast.ts';
 import { dipOf, drawCrystal, drawDay, drawFlame, drawWorms } from './glow.ts';
 import { ART, bakeGround } from './ground.ts';
-import { bakeOverhead, layOverhead, overheadSolid } from './overhead.ts';
+import { bakeOverhead, layOverhead } from './overhead.ts';
 
 /** Tiles the window shows at most, across and down: past these, each is drawn bigger. */
 const MOST = { across: 30, down: 17 };
@@ -38,6 +37,8 @@ export interface View {
   draw(alpha: number, now: number): void;
   /** The tile under a point of the canvas (CSS pixels from its corner). */
   tileAt(x: number, y: number): { x: number; y: number };
+  /** The middle of a tile as last drawn (CSS pixels from the canvas's corner). */
+  pointOf(x: number, y: number): { x: number; y: number };
   /** Over the head of a body as it was last drawn (CSS pixels from the canvas's corner), or null if it wasn't drawn. */
   placeOf(body: number): { x: number; y: number } | null;
   /** Can the hireling see this tile now? */
@@ -50,6 +51,18 @@ export interface View {
   drawn(): { x: number; y: number; viewX: number; viewY: number };
   /** Does the drawing agree with the sim's light, at every tile in view? */
   check(): Agreement;
+  /** The field and the hireling's sight the view last worked out (`turned`), the ones it draws by. */
+  lightNow(): { field: LightField; sight: Uint8Array };
+  /**
+   * How it is drawn: how solid what hangs overhead is over someone beneath it (0 to 1), and less motion (flames burn
+   * steady, rings and wings still). The page's settings; until told, the drawing's own overhead and the machine's ask.
+   */
+  look(overhead: number, calm: boolean): void;
+  /**
+   * Keep the hireling at this point of the canvas (CSS pixels from its corner), clear of what lies over the view; null,
+   * its middle. Whole canvas pixels, so the camera's following is as before.
+   */
+  keepAt(at: { x: number; y: number } | null): void;
 }
 
 /** The view on `canvas`, or null where there is no WebGL2 to draw the light. */
@@ -65,14 +78,16 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
   const glow = sheet();
   const haze = sheet();
   const roof = bakeOverhead(l);
-  // How solid it is over someone beneath: the page's ?overhead=, remembered, or the drawing's own number.
-  const solid = overheadSolid(new URLSearchParams(location.search).get('overhead'), makeStore('half-a-share'));
+  // How solid it is over someone beneath: the page's setting (ui/settings.ts), or the drawing's own number.
+  let solid: number = OVERHEAD.solid;
   const hangs = sheet();
   /** What hangs overhead in view, and which of its pixels have someone beneath. */
   let overhead = new ImageData(1, 1);
   let under = new Uint8Array(1);
-  // Someone who asks their machine for less motion gets flames that burn steady.
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Someone who asks for less motion (their machine, or the page's setting) gets flames that burn steady.
+  let calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Where the hireling is kept on the canvas, CSS pixels from its corner; null, the middle. */
+  let keep: { x: number; y: number } | null = null;
   const me = () => s.bodies[s.hireling.body]!;
 
   let field: LightField = fieldOf(s);
@@ -80,6 +95,8 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
   /** The page's pixels an art pixel, and the canvas's. */
   let scale = 3;
   let fine = 3;
+  /** The page's pixels a canvas pixel. */
+  let per = 1;
   let camera: { x: number; y: number } | null = null;
   let last = 0;
   let held = false;
@@ -154,6 +171,7 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
     const times = [1, 2, 3].filter((n) => scale % n === 0 && scale / n >= 2);
     const n = times.find((k) => (wide * high) / (k * k) <= PIXELS) ?? times[times.length - 1]!;
     fine = scale / n;
+    per = n;
     const w = Math.ceil(wide / n);
     const h = Math.ceil(high / n);
     if (canvas.width === w && canvas.height === h) return;
@@ -194,9 +212,10 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       camera = camera ? { x: camera.x + (at.x - camera.x) * k, y: camera.y + (at.y - camera.y) * k } : { ...at };
       // Bodies are drawn on whole art pixels, so the view moves with the hireling's own: they stay still on the screen
       // as the ground goes by. How far it trails them is in the canvas's finer pixels, so it settles without a jerk.
-      const from = (body: number, eye: number, size: number) => Math.round((Math.round(body * ART) - (body - eye) * ART) * fine - size / 2) / fine;
-      const fx0 = from(at.x, camera.x, canvas.width);
-      const fy0 = from(at.y, camera.y, canvas.height);
+      // Where they are kept is a whole canvas pixel, so moving it moves nothing else.
+      const from = (body: number, eye: number, mid: number) => Math.round((Math.round(body * ART) - (body - eye) * ART) * fine - mid) / fine;
+      const fx0 = from(at.x, camera.x, keep ? Math.round(keep.x / per) : canvas.width / 2);
+      const fy0 = from(at.y, camera.y, keep ? Math.round(keep.y / per) : canvas.height / 2);
       // The pictures start on the art pixel the view's corner is in.
       const v = { x0: Math.floor(fx0), y0: Math.floor(fy0), per: ART };
       const corner = { x: v.x0 / ART, y: v.y0 / ART };
@@ -303,6 +322,10 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
       const c = frame?.view ?? { x: 0, y: 0 };
       return { x: Math.floor(c.x + x / (ART * scale)), y: Math.floor(c.y + y / (ART * scale)) };
     },
+    pointOf(x, y) {
+      const c = frame?.view ?? { x: 0, y: 0 };
+      return { x: (x + 0.5 - c.x) * ART * scale, y: (y + 0.5 - c.y) * ART * scale };
+    },
     placeOf(body) {
       const p = placed.find((b) => b.id === body);
       if (!p || !frame) return null;
@@ -319,6 +342,14 @@ export function createView(canvas: HTMLCanvasElement, s: GameState): View | null
     },
     check() {
       return frame ? checkAgreement(layer, canvas, frame) : { checked: 0, mismatches: [] };
+    },
+    lightNow: () => ({ field, sight }),
+    look(overhead, still) {
+      solid = overhead;
+      calm = still;
+    },
+    keepAt(at) {
+      keep = at;
     },
   };
 }

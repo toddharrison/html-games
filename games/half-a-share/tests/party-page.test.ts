@@ -1,7 +1,7 @@
 // The party on the page (M0 item 9's page, SPEC 7.9, 5.2, 12.2, 12.6): what is told for each line they speak (the
 // speaker named, a voice from the dark without a place, an order dropping running to turns), what is shown over a
 // speaker and for how long (an order with nothing to press under it: the player acts it out, SPEC 7.4), F, the one
-// party key, and the foot line of what each thinks of you.
+// party key, and the old foot line of what each thinks of you, now the words under each face (item 12).
 
 import { describe, expect, it } from 'vitest';
 import { say } from '../src/content/text/index.ts';
@@ -14,7 +14,10 @@ import { giveOrder } from '../src/sim/orders.ts';
 import type { Event, GameState } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
 import { toldOf } from '../src/ui/messages.ts';
-import { bubblesOf, footOf, type Heard, PARTY_KEYS, STAY } from '../src/ui/party.ts';
+import { bubblesOf, faceWordsOf, type Heard, PARTY_KEYS, STAY } from '../src/ui/party.ts';
+
+/** Each face's caption as the old foot line said it: the name, then the words. */
+const footOf = (s: GameState) => faceWordsOf(s).map((w) => `${w.name} ${w.words}`);
 
 const all = () => true;
 const none = () => false;
@@ -53,20 +56,20 @@ describe('what is told when they speak', () => {
   it('an order newly given drops running to turns; a reply, a plain line, or a Follow done at once does not', () => {
     const { s, a } = held();
     giveOrder(s, 'closer', a, 'party.stop.order');
-    expect(toldOf(s, s.events, all).drop).toBe(true);
+    expect(toldOf(s, s.events, all).drop).toEqual(['order']);
     s.events = [];
     settle(s, 'letPass');
     const reply = toldOf(s, s.events, all);
-    expect(reply.drop).toBe(false);
+    expect(reply.drop).toEqual([]);
     expect(reply.lines.map(text)).toEqual([`Aldith Corrow: "${say('party.reply.letPass.1')}"`]);
     // A Follow given while following is done in the same breath: nothing to answer.
     s.events = [];
     applyCommand(s, { c: 'followParty' });
     giveOrder(s, 'follow', a, 'party.stop.order');
     expect(s.party.order).toBeNull();
-    expect(toldOf(s, s.events, all).drop).toBe(false);
+    expect(toldOf(s, s.events, all).drop).toEqual([]);
     s.events = [{ kind: 'said', body: a.id, why: 'party.say.crystal' }];
-    expect(toldOf(s, s.events, all).drop).toBe(false);
+    expect(toldOf(s, s.events, all).drop).toEqual([]);
   });
 
   it('an order that stops a walk or a follow says why itself, and an answer to a Wait that ends the standing: the stop is not told as well', () => {

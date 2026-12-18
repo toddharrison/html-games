@@ -132,6 +132,38 @@ export const CAST_LOOK = {
 } as const;
 
 /**
+ * The strips' pictures (SPEC 12.7): the drawing's own numbers, never the sim's. The bearer: every colour at `quiet`
+ * of the figures' own, so the strip stays quiet beside the light; with no blood left the figure is `pale` of the way
+ * to `ashen`, and dead `dead.grey` of the way to grey at `dead.dark`. Where a hand is (rows from the picture's top)
+ * with a flame held high, carried, or low: `grip` one held from below (a torch, a candle), `bail` one that hangs from
+ * the hand (a lantern). A flame at its full size, wide and tall in art pixels, flickering every `flicker` ms. A
+ * shaking figure trembles every `shake` ms. A drop falls from a bleeding wound over `drip` ms. The faces: a blink once
+ * in about `blink.every` ms lasting `blink.lasts`; once in about `glance.every` ms the eyes may go aside for
+ * `glance.lasts`; the mouth of whoever's order stands opens and shuts every `speak` ms; a face seen struck flinches
+ * for `flinch` ms; with a grave wound its skin is `wan` of the way to `ashen`; someone down sits `sunk` rows lower;
+ * a face is set for a fight while a creature they see is within `foe` tiles of them. All tuning.
+ */
+export const STRIP_LOOK = {
+  quiet: 0.85,
+  pale: 0.5,
+  ashen: [206, 204, 196],
+  dead: { grey: 0.8, dark: 0.7 },
+  grip: { high: 18, carried: 23, low: 28 },
+  bail: { high: 7, carried: 13, low: 19 },
+  flame: { torch: [4, 5], candle: [2, 3], lantern: [3, 3] },
+  flicker: 110,
+  shake: 33,
+  drip: 900,
+  blink: { every: 4200, lasts: 140 },
+  glance: { every: 3400, lasts: 900 },
+  speak: 320,
+  flinch: 380,
+  wan: 0.4,
+  sunk: 2,
+  foe: 4,
+} as const;
+
+/**
  * What hangs from the roof (SPEC 12.1 "what is overhead is drawn overhead"): the caps of the timber sets and the soda
  * straws, drawn over everyone beneath. How high it hangs over the floor (tiles: over a torch held high), and how
  * solid it is where someone is beneath it, so nobody is quite hidden (1: solid; elsewhere it is always solid). The

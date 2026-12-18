@@ -1,5 +1,6 @@
-// The hands readout and the flame keys (M0 item 8's page, SPEC 12.2, 12.6): what each key acts on, the keys listed as
-// doing something now, the words for how much is left of a flame, the readout's lines, and what the player is told.
+// The flame keys and the bearer's captions (M0 item 8's page, SPEC 12.2, 12.6; item 12's screen, 12.7): what each key
+// acts on, the flame keys' buttons shown as doing something now, the words for how much is left of a flame, the
+// captions under each hand, and what the player is told.
 
 import { describe, expect, it } from 'vitest';
 import { BURN, FUEL } from '../src/content/flames.ts';
@@ -11,8 +12,12 @@ import { stretchOf } from '../src/sim/light.ts';
 import { newGame } from '../src/sim/newGame.ts';
 import type { GameState } from '../src/sim/state.ts';
 import { step } from '../src/sim/step.ts';
-import { commandFor, keysNow, lifeOf, readout } from '../src/ui/hands.ts';
+import { captionsOf, commandFor, FLAME_KEYS, lifeOf } from '../src/ui/hands.ts';
+import { keysShown } from '../src/ui/keys.ts';
 import { toldOf } from '../src/ui/messages.ts';
+
+/** The flame keys' buttons shown now, by their labels (in turns). */
+const keysNow = (s: GameState) => keysShown(s, { mode: 'turns', held: false, pace: 1 }).filter((k) => (FLAME_KEYS as readonly string[]).includes(k.code)).map((k) => k.label);
 
 /** Apply a command and play its turns out. */
 function act(s: GameState, cmd: Command | string): void {
@@ -125,22 +130,21 @@ describe('how much is left', () => {
   });
 });
 
-describe('the readout', () => {
-  it('says each hand, the hook, and the spare light', () => {
+describe("the captions under the bearer's hands", () => {
+  it('say what each hand holds and what is left of it; an empty hand, empty; nothing on the hook, nothing', () => {
     const { s } = start();
-    const r = readout(s);
-    expect(r.slots.map((x) => `${x.name}: ${x.what}`)).toEqual(['Left: torch', 'Right: empty', 'Hook: empty']);
-    expect(r.slots[0]!.life).toMatchObject({ share: 1, words: 'whole' });
-    expect(r.spare).toBe('Spare: a torch, a candle, a lantern, a flask of oil.');
+    expect(captionsOf(s)).toMatchObject({ left: ['torch', 'whole'], right: ['empty'], hook: [] });
   });
 
-  it('says how a flame is held and trimmed', () => {
+  it('say how a flame is held and trimmed, and what hangs on the hook', () => {
     const { s, torch } = start();
     act(s, { c: 'raise', item: torch.id });
     const lantern = lanternInHand(s);
     act(s, { c: 'hood', item: lantern.id, hood: 'slit' });
     act(s, { c: 'wick', item: lantern.id, wick: 'down' });
-    expect(readout(s).slots.map((x) => x.what)).toEqual(['torch, held high', 'lantern, unlit, shut to a slit, wick down', 'empty']);
+    expect(captionsOf(s)).toMatchObject({ left: ['torch, held high', 'whole'], right: ['lantern, unlit, shut to a slit, wick down', 'whole'], hook: [] });
+    act(s, { c: 'hang', item: lantern.id });
+    expect(captionsOf(s)).toMatchObject({ right: ['empty'], hook: ['on the hook: lantern, unlit, shut to a slit, wick down', 'whole'] });
   });
 });
 
@@ -150,13 +154,13 @@ describe('what the player is told', () => {
     const candle = s.items.find((it) => it.kind === 'candle')!;
     const all = () => true;
     const none = () => false;
-    expect(toldOf(s, [{ kind: 'gutter', item: torch.id, body: 0, why: 'flames.gutter.torch' }], none)).toEqual({ lines: ['flames.gutter.torch'], drop: false });
-    expect(toldOf(s, [{ kind: 'out', item: torch.id, body: 0, cause: 'spent', why: 'flames.out.spent.torch' }], none).drop).toBe(true);
-    expect(toldOf(s, [{ kind: 'out', item: torch.id, body: 0, cause: 'hand', why: 'flames.out.hand.torch' }], none).drop).toBe(false);
+    expect(toldOf(s, [{ kind: 'gutter', item: torch.id, body: 0, why: 'flames.gutter.torch' }], none)).toEqual({ lines: ['flames.gutter.torch'], drop: [] });
+    expect(toldOf(s, [{ kind: 'out', item: torch.id, body: 0, cause: 'spent', why: 'flames.out.spent.torch' }], none).drop).toEqual(['out']);
+    expect(toldOf(s, [{ kind: 'out', item: torch.id, body: 0, cause: 'hand', why: 'flames.out.hand.torch' }], none).drop).toEqual([]);
     candle.at = { on: 'floor', x: 3, y: 3 };
     const far = [{ kind: 'out', item: candle.id, body: null, cause: 'blown', why: 'flames.out.blown.candle' }] as const;
-    expect(toldOf(s, far, none)).toEqual({ lines: [], drop: false });
-    expect(toldOf(s, far, all)).toEqual({ lines: ['flames.out.blown.candle'], drop: true });
+    expect(toldOf(s, far, none)).toEqual({ lines: [], drop: [] });
+    expect(toldOf(s, far, all)).toEqual({ lines: ['flames.out.blown.candle'], drop: ['out'] });
     expect(toldOf(s, [{ kind: 'stopped', body: 0, why: 'flames.stop.lit' }, { kind: 'stopped', body: 0 }], none).lines).toEqual(['flames.stop.lit']);
   });
 });

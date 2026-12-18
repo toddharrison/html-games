@@ -26,6 +26,7 @@ The view (Q19) and how light behaves on screen are the user's calls; the rest is
 - **The party strip:** each adventurer's face, mood, and wounds as you'd read them, not as numbers.
 - **Orders** appear over the speaker, with no key to answer them: the player acts (SPEC 7.4).
 - **The clock:** turns or running, the switch, 1× and 2× (SPEC 5.2).
+- How M0 builds these is [SPEC 12.7](12-screen-m0.md).
 
 ## 12.3 Things in the world
 | Thing | Is |
@@ -49,4 +50,4 @@ The view (Q19) and how light behaves on screen are the user's calls; the rest is
 Footsteps by floor, dripping, the river, the flame (it crackles; it gutters audibly before it goes), what moves beyond the light, and the party's voices as short barks. On `@html-games/sound`, with its `dice()`.
 
 ## 12.6 Controls *(provisional)*
-Arrows or WASD to step (or a click to walk); F follow; Space wait a turn (in turns) or pause (running), `.` wait a turn either way, both shown at the foot (the user's ask, 2026-12-17); Tab turns or running; H hood; R raise, V lower; L get the next light going (from the one in hand, or by flint); G set down or take up; T the lantern's wick; O put out; C chalk; B the Companion; M the map; E act on what's in front; no key answers an order (SPEC 7.4); a held wait key keeps waiting. Every key has a button.
+Arrows or WASD to step (or a click to walk); F follow; Space wait a turn (in turns) or pause (running), `.` wait a turn either way, both shown at the foot (the user's ask, 2026-12-17); Tab turns or running; H hood; R raise, V lower; L get the next light going (from the one in hand, or by flint); G set down or take up; T the lantern's wick; O put out; C chalk; B the Companion; M the map; E act on what's in front; no key answers an order (SPEC 7.4); a held wait key keeps waiting; 1 and 2 set running's pace (SPEC 12.7). Every key has a button.

@@ -1,11 +1,12 @@
-// The party on the page (SPEC 7.9, 12.2, 12.6; M0's stand-in for item 12's party strip): what they say shown over the
-// speaker, an order brightest of their lines and standing while it stands, with nothing to press under it (the
-// player acts it out: SPEC 7.4), a voice from the dark shown at the view's top with nothing of where it came from, and a foot line of what each of the three thinks of the hireling in
-// a few plain words, or, when it is the news, how they are (down, out cold, bound, up again, dead, gone up). F follows
-// them; its button is at the end of the foot line. Every word is in the text table.
+// The party on the page (SPEC 7.9, 12.2, 12.6, 12.7): what they say shown over the speaker, an order brightest of
+// their lines and standing while it stands, with nothing to press under it (the player acts it out: SPEC 7.4), a voice
+// from the dark shown at the view's top with nothing of where it came from; and under each face of the party's strip
+// (ui/screen.ts), their name, what each thinks of the hireling in a few plain words or, when it is the news, how they
+// are (down, out cold, bound, up again, dead, gone up), and the order's words under whoever's order stands. F follows
+// them; its button is on the party's strip. Every word is in the text table.
 
 import { say } from '../content/text/index.ts';
-import { type Command, refusal } from '../sim/commands.ts';
+import type { Command } from '../sim/commands.ts';
 import { creatureOf } from '../sim/creatures.ts';
 import { partyNow } from '../sim/party.ts';
 import type { Event, GameState } from '../sim/state.ts';
@@ -73,26 +74,38 @@ export function nameOf(s: GameState, body: number): string {
 }
 
 /**
- * The foot line, a phrase for each of the three: what they think of the hireling, and that they can't see, if so; or
- * how they are, when that is the news: gone up, dead, down (out cold, or bound and waiting to come round), or up
- * again after it.
+ * The captions under each face (SPEC 12.7), in `s.party.members` order: the name; the old foot line's words for them
+ * without it: what they think of the hireling, and that they can't see, if so ("thinks well of you, and can't see"), or
+ * how they are, when that is the news: gone up, dead, down (out cold, or bound and waiting to come round), or up again
+ * after it; and, under the name of whoever's order stands, the order's words. Never a number.
  */
-export function footOf(s: GameState): string[] {
+export function faceWordsOf(s: GameState): { name: string; words: string; order: string | null }[] {
+  const o = s.party.order;
   return partyNow(s).map((m) => {
     const name = nameOf(s, m.body);
     const b = s.bodies[m.body]!;
     const words = say(`party.foot.${m.tone}`);
-    if (s.party.members.find((x) => x.body === m.body)!.up) return say('hands.party.up', { name });
-    if (m.dead) return say('hands.party.dead', { name });
-    if (m.down) return say(b.cold ? 'hands.party.cold' : b.boundAt >= 0 ? 'hands.party.bound' : 'party.foot.down', { name });
-    if (b.cameRound) return say('hands.party.round', { name, words });
-    return say(m.seeing === 'none' ? 'party.foot.blind' : 'party.foot.member', { name, words });
+    // Each line is the old foot line's, "{name} ...", said here without the name.
+    const key = m.up ? 'hands.party.up'
+      : m.dead ? 'hands.party.dead'
+      : m.down ? (b.cold ? 'hands.party.cold' : b.boundAt >= 0 ? 'hands.party.bound' : 'party.foot.down')
+      : b.cameRound ? 'hands.party.round'
+      : m.seeing === 'none' ? 'party.foot.blind' : 'party.foot.member';
+    return { name, words: say(key, { name: '', words }).trim(), order: o && o.by === m.body ? say(o.line) : null };
   });
 }
 
 // ---- On the page ----
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] {
+/** A box on the page, CSS pixels. */
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   e.className = cls;
   e.textContent = text;
@@ -109,25 +122,19 @@ export function button(label: string, press: () => void): HTMLButtonElement {
   return e;
 }
 
-/** Write the foot line into its element: each of the three, then F's button when F would be taken. */
-export function showParty(box: HTMLElement, s: GameState, press: (key: PartyKey) => void): void {
-  const line = footOf(s).map((t) => el('span', 'slot', t));
-  if (refusal(s, PARTY_KEYS.KeyF) === null) line.push(button(say('party.answer.followParty'), () => press('KeyF')));
-  box.replaceChildren(...line);
-}
-
 /**
  * The speech on the page, over `layer` (the element the view's canvas sits in): `heard` takes a turn's events, `show`
  * puts each speaker's lines over where they are drawn (`placeOf`: over their head, page pixels from the canvas's
  * corner; or null where they aren't drawn: then at the view's top, named, and nothing more), every frame. `now` is
- * the page's time in ms.
+ * the page's time in ms. `avoid` are the strips (CSS pixels from the canvas's corner): a speaker's lines that would be
+ * under one go up above it, or, with no room above, beside it.
  */
 export function createSpeech(
   layer: HTMLElement,
   canvas: HTMLCanvasElement,
 ): {
   heard(s: GameState, events: readonly Event[], now: number): void;
-  show(s: GameState, placeOf: (body: number) => { x: number; y: number } | null, now: number): void;
+  show(s: GameState, placeOf: (body: number) => { x: number; y: number } | null, now: number, avoid?: readonly Box[]): void;
 } {
   let heard: Heard[] = [];
   const dark = el('div', 'voices');
@@ -138,7 +145,7 @@ export function createSpeech(
     heard(s, events, now) {
       for (const e of events) if (e.kind === 'said') heard.push({ body: e.body, why: e.why, turn: s.turn, at: now });
     },
-    show(s, placeOf, now) {
+    show(s, placeOf, now, avoid = []) {
       const bubbles = bubblesOf(s, heard, now);
       heard = heard.filter((h) => bubbles.some((b) => b.body === h.body && b.lines.includes(h.why)));
       for (const [body, x] of shown) {
@@ -165,23 +172,26 @@ export function createSpeech(
         // The order's own first, so it keeps its place over its speaker.
         if (at) over[b.order ? 'unshift' : 'push']({ e: x.e, ...at });
       }
-      // Over each figure's head, kept inside the view; one that would cover another already placed goes up above it.
-      const placed: { left: number; right: number; top: number; bottom: number }[] = [];
+      // Over each figure's head, kept inside the view; one that would cover another already placed, or a strip, goes up
+      // above it.
+      const placed: Box[] = [];
       for (const o of over) {
         const w = o.e.offsetWidth;
         const h = o.e.offsetHeight;
-        const mid = Math.max(4 + w / 2, Math.min(canvas.clientWidth - 4 - w / 2, o.x));
+        let mid = Math.max(4 + w / 2, Math.min(canvas.clientWidth - 4 - w / 2, o.x));
         let bottom = o.y;
-        for (let hit = true; hit; ) {
+        for (let hit = true, n = 0; hit && n < 20; n++) {
           hit = false;
-          for (const p of placed) {
+          for (const p of [...placed, ...avoid]) {
             if (mid - w / 2 < p.right && mid + w / 2 > p.left && bottom - h < p.bottom && bottom > p.top) {
-              bottom = p.top - 3;
+              // Up above what it would cover; with no room there (a strip reaching the view's top), beside it.
+              if (p.top - 3 - h >= 4) bottom = p.top - 3;
+              else mid = p.right + 3 + w / 2;
               hit = true;
             }
           }
+          bottom = Math.max(h + 4, bottom);
         }
-        bottom = Math.max(h + 4, bottom);
         placed.push({ left: mid - w / 2, right: mid + w / 2, top: bottom - h, bottom });
         o.e.style.left = `${mid}px`;
         o.e.style.top = `${bottom + canvas.offsetTop}px`;

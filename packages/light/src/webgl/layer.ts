@@ -5,7 +5,7 @@
 
 import { type Bounce, inBeam, type LightField } from '../field.ts';
 import type { LightGrid } from '../grid.ts';
-import { type LayerLight, nearWater, type ShareCache, tileLight, TILE_FLOATS } from './prep.ts';
+import { FLOOR, type LayerLight, nearWater, SHADE, type ShareCache, tileLight, TILE_FLOATS } from './prep.ts';
 import type { Relief } from './relief.ts';
 import { distanceAt, keepClear, rockField, type RockField } from './rock.ts';
 import { BLUR, COMPOSITE, LIGHT, PRISM, VERTEX } from './shaders.ts';
@@ -312,7 +312,7 @@ export function createLightLayer(canvas: HTMLCanvasElement): LightLayer | null {
       }
 
       // The tiles' own light, eased from the last turn's.
-      const options = { see: f.see, exposure: f.exposure, floor: f.floor ?? 0.3, shade: f.shade ?? ([0.5, 0.56, 0.7] as const), sight: f.sight ?? null, cache };
+      const options = { see: f.see, exposure: f.exposure, floor: f.floor ?? FLOOR, shade: f.shade ?? SHADE, sight: f.sight ?? null, cache };
       const now = tileLight(g, f.field, f.lights, f.bounce ? { ...options, bounce: f.bounce } : options);
       const gap = f.time - lastTime;
       lastTime = f.time;

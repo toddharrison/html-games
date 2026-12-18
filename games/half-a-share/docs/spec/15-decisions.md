@@ -2,6 +2,25 @@
 
 Newest block first. **The user's** marks only the user's own calls; everything else is **provisional** until the user rules, with the question that holds it.
 
+## 2026-12-17: the screen (M0 item 12)
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| The foot's lines of words become pictures with a few of the same words under them; no panels or frames, the Deep keeps the window | Provisional | 12.7 | |
+| The hands strip is one picture of the bearer seen from behind (their left is the screen's left), a hand's things drawn large either side, hook, belt, and the pack's spare light beside | Provisional | 12.7 | |
+| The faces are pixel art like the game's figures, placed a pixel at a time, not shapes | **The user's** | 12.7 | |
+| Each face is an artistic portrait of someone who has lived: scars, moles, brow ridges, medieval in dress and cut | **The user's** (who has which: provisional) | 12.7 | |
+| The faces are caricatures, their features exaggerated | **The user's** | 12.7 | |
+| The faces are in the manner of the original Doom's status-bar face: painted, filling the frame, glancing about, flinching, bloodier with hurt (its manner only, no likeness) | **The user's** (32 pixels square, and what each reaction is: provisional) | 12.7, 3 | |
+| The faces are lit by the light library, by the light falling on each person in the Deep | **The user's** | 12.7 | |
+| That light is a general function in `@html-games/light/webgl` that lights a small picture with relief by the same lights and the field's own rule, on the CPU; the WebGL layer is untouched | Provisional | 12.7, 13.8 | |
+| Out of sight, a face keeps the light it had when last seen; the bearer is not lit by the Deep | Provisional | 12.7 | |
+| The party is a face each: mood on the face, hurt only as the hireling has seen it | Provisional | 12.7 | |
+| The screen tells nothing the view, the log, and the old foot didn't | Provisional | 12.7 | |
+| Every key's button sits with the thing it acts on and shows only while it would be taken | Provisional (from 12.6) | 12.7 | |
+| 1 and 2 set running's pace; settings has a button and no key | Provisional | 12.6, 12.7 | |
+| Settings in M0: running's three drops to turns, how solid the overhead is over a figure, less motion | Provisional (the drops: from Q7) | 12.7, 5.2 | |
+
 ## 2026-12-17: from the user's play of items 10 and 11
 
 | Decision | Whose | SPEC | Q |

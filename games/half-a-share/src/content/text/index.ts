@@ -10,6 +10,7 @@ import { FIGHT_TEXT } from './fight.ts';
 import { FLAMES_TEXT } from './flames.ts';
 import { HANDS_TEXT } from './hands.ts';
 import { PARTY_TEXT } from './party.ts';
+import { SCREEN_TEXT } from './screen.ts';
 
 /** Each area's own lines, by area name. */
 export const AREAS: Readonly<Record<string, Record<string, string>>> = {
@@ -21,6 +22,7 @@ export const AREAS: Readonly<Record<string, Record<string, string>>> = {
   creatures: CREATURES_TEXT,
   draw: DRAW_TEXT,
   end: END_TEXT,
+  screen: SCREEN_TEXT,
 };
 
 export const TEXT: Readonly<Record<string, string>> = {
@@ -32,6 +34,7 @@ export const TEXT: Readonly<Record<string, string>> = {
   ...CREATURES_TEXT,
   ...DRAW_TEXT,
   ...END_TEXT,
+  ...SCREEN_TEXT,
 };
 
 /** A line, its {slots} filled. An unknown key is a bug: it throws. */

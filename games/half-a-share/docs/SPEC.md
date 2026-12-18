@@ -23,6 +23,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 10.5 | [spec/10-fights-m0.md](spec/10-fights-m0.md) | M0's creatures and fights: the tapper and the snuff-moth, the one rule's anchors, how the three fight, strike and bind, down and coming round, **how an expedition ends** | Creatures, fights, and endings in M0 |
 | 11 | [spec/11-word.md](spec/11-word.md) | **The Companion (11.1)**, margins and the house copy, the table, marks and soot, the dead, editions, the cant | New game plus, anything passed between hirelings |
 | 12 | [spec/12-presentation.md](spec/12-presentation.md) | **The look and the light (12.1)**, the screen, the things in the world, the voice, sound, controls | Drawing, UI, text, sound |
+| 12.7 | [spec/12-screen-m0.md](spec/12-screen-m0.md) | M0's screen: **the bearer (the hands strip)**, the party's faces, the clock and settings, a button for every key | The strips, the clock, buttons, settings in M0 |
 | 13 | [spec/13-technical.md](spec/13-technical.md) | Stack, layers, determinism, turns and the bot, saves, checks, **light in the sim and on screen (13.7)**, **shared packages (13.8)** | Any code change |
 | 14 | [spec/14-milestones.md](spec/14-milestones.md) | M0–M6 and what "done" means; how work is tracked | Planning |
 | 15 | [spec/15-decisions.md](spec/15-decisions.md) | Every decision, dated, newest first, the user's or provisional | Checking why something is so |

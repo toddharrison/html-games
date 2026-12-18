@@ -16,7 +16,7 @@ The Deep fills the window and follows the hireling, as pixel art (16 pixels a ti
 - **Gotcha:** the crystal glows by `s.crystal`, the sim's, and its held light is a soft layer light: traced, it would be split into rays by its own prism.
 
 ## What is overhead is drawn overhead
-2026-12-17 (the user's ask) · uncommitted · playtest: pending · SPEC 12.1
+2026-12-17 (the user's ask) · 9085873 · playtest: pending · SPEC 12.1
 
 The cap of each timber set (the beam across the gallery's roof, from post to post, its ends in the rock) and the chamber's soda straws hang over everyone beneath them; the posts stay on the ground.
 - **Baked apart from the ground** (`src/render/overhead.ts` `bakeOverhead`): the cap's wood and grain only (no shading from above: the light gives it its shape), and over each tile of straws a clutch of 8 to 16, each a pixel of wet calcite tube, darker than the floor, with its pale tip beside it, round the spot the ground's saucer marks. `ground.ts` no longer paints the cap: under it is the floor (rails, stones), as it is where nothing is overhead; the ground elsewhere is unchanged.
@@ -29,7 +29,7 @@ The cap of each timber set (the beam across the gallery's roof, from post to pos
 - **Gotcha:** the cap's ends lie in the wall's tiles; a wall tile the hireling doesn't see cuts the cap off at its edge.
 
 ## Nobody stands stock still
-2026-12-17 (the user's ask) · uncommitted · playtest: pending · SPEC 12.1
+2026-12-17 (the user's ask) · 9085873 · playtest: pending · SPEC 12.1
 
 A figure on its feet and not stepping idles, each in its own time (by its id: its own breath's pace and phase, its own span between shifts), so the living stand out from the rock as the moths' wings do (`src/render/bodies.ts` `idleOf`, `breathOf`, `Idle`; numbers `IDLE` in `content/light.ts`).
 - **Breath:** once in about 3 s (each body up to 12% off it), the coat widening and the shoulders out by up to an art pixel. Winded, twice as quick and 0.6 as deep; each step of fear shown (`fearShown`, 0–3) a quarter quicker and 15% shallower. The trembling at shaking and more is as it was, on top.

@@ -105,14 +105,14 @@ Where each built thing lives, in the order built. Paths are relative to the game
 - The pictures of fights and endings, played by the bot in the page: `scripts/shots.mjs` (`PLAY_SHOTS`, `PLAY_HELPERS`, `play`; the ran ending by hand; `GO` given again after a blow and with a light got again).
 - FEATURES: [08-fights.md](features/08-fights.md) ("Whole expeditions, measured"), [07-draw.md](features/07-draw.md) ("What it costs, in play"), [06-party.md](features/06-party.md) ("The scripted hireling"), [04-look.md](features/04-look.md) ("Pictures").
 
-## The flame seen from above, the wait keys, no key for an order, the foot's wounds (2026-12-17, uncommitted)
+## The flame seen from above, the wait keys, no key for an order, the foot's wounds (2026-12-17, 9085873)
 - The air each flame feels and its drawing from above: `src/render/bodies.ts` (`flamesAt`: `FlameAt.air` from the draught, the carrying, a draw), `src/render/glow.ts` (`FlameAt.air`, `drawFlame`), `src/render/view.ts` (the air eased per flame), `src/render/air.ts` (`airWayAt`: the way the air runs, worked out once a level; `smokeFrom`: still air spreads, the draught carries). Numbers: `src/content/light.ts` (`FLAME_LOOK.round`, `stream`, `trail`, `ease`).
 - The moths kept clear of the tongue and of anyone by the flame: `src/render/bodies.ts` (`fanned`); `FIGHT_LOOK.moth` (`widest`, `tongue`, `near`, `body`).
 - Space and `.` and the foot's wait keys: `src/platform/app.ts` (the Space key, a held wait key, the foot following the clock), `src/ui/hands.ts` (`waitKeysNow`, `showHands`'s clock), `src/ui/messages.ts` (`endsAWait`). No key answers an order: `src/ui/party.ts` (`Bubble.order`; `answersOf` gone). The wounds said once, worst first: `src/ui/hands.ts` (`woundList`, `woundsOf`), and on the ending screen `src/ui/ending.ts`. What lies on the floor drawn under whoever stands: `src/render/bodies.ts` (`inDrawOrder`). Nothing said over the end: `src/ui/party.ts` (`bubblesOf`). Text: `src/content/text/hands.ts`.
 - Tests: `tests/flame-page.test.ts`; `tests/fight-page.test.ts` (the foot, the wait keys, the end).
 - FEATURES: [05-flames.md](features/05-flames.md) ("Flames on the page"), [06-party.md](features/06-party.md) ("The party on the page"), [07-draw.md](features/07-draw.md) ("The draw on the page"), [08-fights.md](features/08-fights.md) ("Fights on the page").
 
-## What is overhead, and nobody standing stock still (2026-12-17, uncommitted)
+## What is overhead, and nobody standing stock still (2026-12-17, 9085873)
 - What hangs from the roof: `src/render/overhead.ts` (`bakeOverhead`, `layOverhead`, `overheadSolid`, `Overhead`, `Pixels`); laid in each frame by `src/render/view.ts` (the `under` mask, `?overhead=` read with core's `makeStore`, `LayerFrame.overhead`); the cap no longer in the ground: `src/render/ground.ts`. The light package's overhead input: `packages/light/src/webgl/layer.ts` (`Overhead`, `LayerFrame.overhead`, the check drawing it white), `shaders.ts` (`highLight`, the third target, the composite).
 - The order and the mask: `src/render/bodies.ts` (`inDrawOrder` with what flies last; `drawBodies`' `under`, its `Pen`).
 - Idling: `src/render/bodies.ts` (`Idle`, `STILL`, `breathOf`, `idleOf`; `figure`'s `idle`; each look's `gear` by its habit, `Look.hand`).

@@ -7,7 +7,7 @@
 //   npm run play -w half-a-share -- --layout [folder]          the layout at 800 × 600, 1280 × 800, 1920 × 1080
 //
 // The runs: the obliging scripted hireling (src/tools/bot.ts `choose`, imported into the page from the dev server)
-// decides each move from the state, as shots.mjs plays it; here each move is made as a player makes it, never by
+// decides each move from the state, as tour.mjs plays it; here each move is made as a player makes it, never by
 // `window.halfShare.send`. With no light left to get going (or past turn 1200) it walks back to the mouth and goes
 // up. By pointer: a button for every key (the one with the key's command, `data-key`), the way up
 // at the mouth by its button pressed twice (the first press tells, the second goes up), and a walk, a follow, a step,
@@ -41,10 +41,11 @@ if (!layout && by !== 'pointer' && by !== 'keys') {
   process.exit(2);
 }
 
-const server = await createServer({ root, logLevel: 'error', server: { port: 0, hmr: false, watch: null } });
+// `mpa`: a file that isn't there is a 404, not the page served in its place.
+const server = await createServer({ root, logLevel: 'error', appType: 'mpa', server: { port: 0, hmr: false, watch: null } });
 await server.listen();
 const url = server.resolvedUrls.local[0];
-const b = await openBrowser({ width: 1280, height: 800, name: 'half-a-share-play', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await openBrowser({ width: 1280, height: 800, name: 'half-a-share-play', missingFiles: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 let failed = false;
 
 /** The page's helpers: the bot and the sim's pieces it needs, imported from the dev server. */

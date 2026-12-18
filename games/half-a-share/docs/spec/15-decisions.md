@@ -2,6 +2,15 @@
 
 Newest block first. **The user's** marks only the user's own calls; everything else is **provisional** until the user rules, with the question that holds it.
 
+## 2026-12-18: the bot and the tour (M0 item 13)
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| M0's bot is six scripted hirelings: the four measures of obedience it had (the obliging one is 13.4's *loyal*), and two tempers, careful and cowardly; greedy waits for loot (M1) | Provisional | 13.4 | |
+| The cowardly one backs off from what is seen and comes back at the all-clear, and runs for good when hurt, when one of the three goes down, or when its last flame is out | Provisional | 13.4 | |
+| The bot's minutes are running's, at 1× and 2×, given as the least a player could take, beside the Deep's own time | Provisional | 13.4 | |
+| The tour is `npm run tour` (it was `shots`), and it fails on a page error, a scene that never came about, or light that disagrees | Provisional | 13.6 | |
+
 ## 2026-12-17: the screen (M0 item 12)
 
 | Decision | Whose | SPEC | Q |

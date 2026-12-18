@@ -32,7 +32,7 @@ Where each built thing lives, in the order built. Paths are relative to the game
 ## The look, ahead of M0 item 12 (2026-12-17)
 - `src/render/`: `view.ts` (the camera, the frame), `ground.ts` (the baked level), `glow.ts`, `air.ts`, `bodies.ts`, `noise.ts`.
 - Sight: `src/sim/light.ts` (`sightOf`, `seen`); how a step is drawn: `src/sim/body.ts` (`strideDone`).
-- Numbers: `src/content/light.ts`. Pictures: `scripts/shots.mjs`.
+- Numbers: `src/content/light.ts`. Pictures: `scripts/tour.mjs`.
 - The light: [`packages/light/src/webgl/`](../../../packages/light/docs/FEATURES.md) (`layer.ts`, `shaders.ts`, `prep.ts`, `rock.ts`, `relief.ts`, `flame.ts`).
 - FEATURES: [04-look.md](features/04-look.md).
 
@@ -46,7 +46,7 @@ Where each built thing lives, in the order built. Paths are relative to the game
 ## M0 item 8. Flames, on the page (2026-12-17)
 - The drawing: `src/render/view.ts` (each flame's layer light, the crystal's held light, the rings), `glow.ts` (`drawFlame`, `dipOf`, `drawCrystal`), `bodies.ts` (`flamesAt`, `hookAt`, the hooked lantern), `air.ts` (smoke in the draught, one smoke a holder), `ground.ts` (the shallows' sheet of water).
 - The keys, the readout, the messages: `src/ui/hands.ts` (`commandFor`, `keysNow`, `lifeOf`, `readout`, `showHands`), `src/ui/messages.ts` (`toldOf`, `createLog`), `src/platform/app.ts`, `index.html`, `src/ui/page.css`.
-- Numbers: `src/content/light.ts` (`FLAME_LOOK`, `RINGS`). Text: `src/content/text/hands.ts`. Pictures: `scripts/shots.mjs`.
+- Numbers: `src/content/light.ts` (`FLAME_LOOK`, `RINGS`). Text: `src/content/text/hands.ts`. Pictures: `scripts/tour.mjs`.
 - The light package: `LayerLight.sharp`, `LayerFrame.wakes` ([its FEATURES 2](../../../packages/light/docs/FEATURES.md)).
 - Tests: `tests/hands.test.ts`.
 - FEATURES: [05-flames.md](features/05-flames.md) ("Flames on the page").
@@ -62,7 +62,7 @@ Where each built thing lives, in the order built. Paths are relative to the game
 ## M0 item 9. The party, on the page (2026-12-17)
 - The party drawn: `src/render/bodies.ts` (`Look`, `HIRELING`, `ALDITH`, `BRAM`, `IVAINE`, `LOOKS` by the roster's `who`, `figure`, `shownBodies`; `drawBodies` takes the bodies to draw); `src/render/view.ts` (the figures, shadows, and rings of `shownBodies` only; `placeOf`, where a body was last drawn). Tests: `tests/figures.test.ts`.
 - What they say, F, the foot line: `src/ui/party.ts` (`PARTY_KEYS`, `bubblesOf`, `footOf`, `showParty`, `createSpeech`, `STAY`; no key answers an order); the log's lines: `src/ui/messages.ts` (`toldOf`, `Told`); bound in `src/platform/app.ts` (F, its button, an order dropping to turns, `window.halfShare.placeOf`); `index.html` (`.foot .party`), `src/ui/page.css` (`.said`, `.voices`, `button.answer`).
-- Text: `src/content/text/party.ts` (`party.page.*`, `party.answer.*`, `party.foot.*`). Pictures: `scripts/shots.mjs` (`PARTY_SHOTS`; walks given again when an order stops them).
+- Text: `src/content/text/party.ts` (`party.page.*`, `party.answer.*`, `party.foot.*`). Pictures: `scripts/tour.mjs` (the `party-*` pictures in `PICTURES`; walks given again when an order stops them).
 - Tests: `tests/party-page.test.ts`.
 - FEATURES: [06-party.md](features/06-party.md) ("The party drawn", "The party on the page").
 
@@ -102,7 +102,7 @@ Where each built thing lives, in the order built. Paths are relative to the game
 
 ## M0 items 10 and 11. The bot and the pictures (2026-12-17)
 - The scripted hireling played to the expedition's end, its leaving, the obliging one's binding, and the counts: `src/tools/bot.ts` (`choose`, `goingUp`, `tendWounds`, `tendFlame` taking up a dropped light, `playBot`, `BotRun`, `Whom`, `TEND`); the table: `scripts/bot.ts` (a row a measure, a column a policy). Tests: `tests/bot.test.ts`.
-- The pictures of fights and endings, played by the bot in the page: `scripts/shots.mjs` (`PLAY_SHOTS`, `PLAY_HELPERS`, `play`; the ran ending by hand; `GO` given again after a blow and with a light got again).
+- The pictures of fights and endings, played by the bot in the page: `scripts/tour.mjs` (the fights and endings in `PICTURES`, `sh.play` in `HELPERS`; the ran ending by hand; `GO` given again after a blow and with a light got again).
 - FEATURES: [08-fights.md](features/08-fights.md) ("Whole expeditions, measured"), [07-draw.md](features/07-draw.md) ("What it costs, in play"), [06-party.md](features/06-party.md) ("The scripted hireling"), [04-look.md](features/04-look.md) ("Pictures").
 
 ## The flame seen from above, the wait keys, no key for an order, the foot's wounds (2026-12-17, 9085873)
@@ -121,7 +121,7 @@ Where each built thing lives, in the order built. Paths are relative to the game
 - FEATURES: [04-look.md](features/04-look.md) ("What is overhead is drawn overhead", "Nobody stands stock still"); the light package's [FEATURES 2](../../../packages/light/docs/FEATURES.md).
 
 ## Going up by walking out (2026-12-17)
-- From either tile of the mouth, no key (U is gone): `src/ui/hands.ts` (`wayOut`, `outLine`, `createWayUp`, the way up's button, which says its key: FEATURES 09), `src/platform/app.ts` (a fresh press tells, a second sends `leave`; anything else forgets), `src/sim/end.ts` (`atMouth`, `leaving`), `src/sim/commands.ts` (`leave` on either tile). Text: `fight.out.*` in `src/content/text/fight.ts`, `hands.do.out*`. The shots' ran ending by two real presses (`scripts/shots.mjs`).
+- From either tile of the mouth, no key (U is gone): `src/ui/hands.ts` (`wayOut`, `outLine`, `createWayUp`, the way up's button, which says its key: FEATURES 09), `src/platform/app.ts` (a fresh press tells, a second sends `leave`; anything else forgets), `src/sim/end.ts` (`atMouth`, `leaving`), `src/sim/commands.ts` (`leave` on either tile). Text: `fight.out.*` in `src/content/text/fight.ts`, `hands.do.out*`. The tour's ran ending by two real presses (`scripts/tour.mjs`).
 - Tests: `tests/fight-page.test.ts` ("the way up").
 - FEATURES: [08-fights.md](features/08-fights.md).
 
@@ -144,3 +144,10 @@ Where each built thing lives, in the order built. Paths are relative to the game
 - Tests: `tests/strips.test.ts`.
 - The pictures of every state: `scripts/screen.mjs` (`npm run screen`, into `renders/screen/`); the layout check's longest wound list: `scripts/play.mjs`.
 - FEATURES: [09-screen.md](features/09-screen.md) ("The pictures").
+
+## M0 item 13. The bot and the tour (2026-12-18)
+- The bot's six scripted hirelings (obliging, slack, stubborn, deserter, careful, cowardly) and their table: `src/tools/bot.ts`, `scripts/bot.ts` (`npm run bot`); tests `tests/bot.test.ts`.
+- The clock's numbers: `src/content/time.ts` (`TIME`: `running`, running's pace, read by `src/platform/app.ts` for the turn clock and a script's turns; `seconds`, a turn's seconds of the Deep's time, read by `src/ui/ending.ts` and the bot).
+- The tour: `scripts/tour.mjs` (`npm run tour`, into `renders/tour/` with `list.txt`): `PICTURES` (each a name, seed, what it shows, its set-up, the check that its scene came about, and its close-up), `HELPERS` (`window.sh`: `act`, `walk`, `lit`, `at`, `oblige`, `play`, `mid`, `near`; `sees`, `seenOf`, `torch`, `blows`, `binding`), `GO`, `take` (one picture: its page errors, its scene, its agreement, each a fault naming it). The page held for a picture the same every run: `src/platform/app.ts` (`held`, set by `window.halfShare.still`; `HELD_AT`; the draw's `alpha`, the strips' time, and the spoken lines' time while held).
+- Page errors in the page scripts: `openBrowser`'s `missingFiles` in `packages/sound/scripts/browser.mjs` (its [FEATURES 7](../../../packages/sound/docs/FEATURES.md)); `scripts/tour.mjs`, `scripts/screen.mjs` (`take`, `faults`), and `scripts/play.mjs` turn it on, each with the dev server at `appType: 'mpa'`.
+- FEATURES: [04-look.md](features/04-look.md) ("Pictures: the tour"), [09-screen.md](features/09-screen.md) ("The pictures"), [06-party.md](features/06-party.md) ("The scripted hireling"), [08-fights.md](features/08-fights.md) ("Whole expeditions, measured").

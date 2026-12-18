@@ -14,12 +14,17 @@ The world seed makes the world; each system rolls only its own named stream. Int
 ## 13.4 Turns, commands, the bot
 - The UI issues commands; only the sim changes state; a refused command changes nothing. A turn is one sim step (SPEC 5.1); running mode is the frame loop issuing *wait* when no command is pending, so turns and running are the same sim.
 - **The bot** plays the hireling (careful, greedy, loyal, cowardly) with real parties on many seeds, and reports expedition length in turns and minutes, deaths and their causes, how often parties come back, and what reaches the house copy. It is what measures the 30-minute target.
+- **The bot in M0** *(provisional)*: six scripted hirelings, each a way a player might be the help, told apart by what they do and never by what they are told. Four are measures of obedience (SPEC 7.9): **obliging**, which is this section's *loyal* (every order done at once, the party's wounds bound, up only with them), slack, stubborn, and the deserter. Two more are tempers:
+  - **Careful** does what the obliging one does and looks after itself and the light besides: it has the next flame going before the one in hand gutters, binds any wound of its own as soon as nothing is within reach of it, keeps a fighter between itself and whatever the party is fighting while still lighting them, and takes a flame out of a flame-eater's reach when it can do so without leaving the party dark.
+  - **Cowardly** does as it is told while it is quiet. When something is seen it backs off toward the mouth with the light, as far as keeps the thing out of sight, and comes back when the party calls the fight clear. Hurt, or seeing one of the three go down, or its last flame put out, it makes for the mouth and goes up without them: the ending a hireling gets by running, come to by play.
+  - *Greedy* waits for loot to be greedy about (M1).
+- Its report, a column a hireling: how each expedition ended and how often the party came back (all three, some, none); its length in turns, in the Deep's time (SPEC 5.1), and in minutes of play at running's 1× and 2× (the least a player could take; one who plays by turns takes longer); deaths and their causes; flame used (what burning, the draw, and flame-eaters each took, and what was left in the pack). Nothing is tuned by it (SPEC "Numbers").
 
 ## 13.5 Saves
 The world (town, Deep, people, house copy, marks, bodies) and the expedition in progress, under `half-a-share/` keys in the shared store, in the core's save envelope, schema-numbered. An expedition resumes on reload; a dead hireling is never resumable.
 
 ## 13.6 Checks
-A tour script for screenshots (through `openBrowser`, never a spawned browser), the originality test, the determinism and layer guards, goldens, and tests over a second given timeouts sized for CI.
+A tour script for screenshots (through `openBrowser`, never a spawned browser; it fails, naming the picture, on a page error, on a picture whose scene never came about, and on drawn light that disagrees with the sim's), the originality test, the determinism and layer guards, goldens, and tests over a second given timeouts sized for CI.
 
 ## 13.7 Light
 - **The sim's light** is worked out each turn, per tile, in integers, from every source: strength, falloff, shadowcasting from walls, and one bounce off pale and wet rock for the glow round corners. It is deterministic and is what every rule reads (sight, fighting, creatures, the draw, the damps).

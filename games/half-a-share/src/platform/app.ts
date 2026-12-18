@@ -18,6 +18,7 @@
 
 import { makeStore, makeTurnClock, startTurnLoop, switchMode, trackKeys } from '@html-games/core/platform';
 import { say } from '../content/text/index.ts';
+import { TIME } from '../content/time.ts';
 import { createView } from '../render/view.ts';
 import { applyCommand, canAct, canStir, type Command, hirelingBusy, refusal } from '../sim/commands.ts';
 import { walkable } from '../sim/deep/level.ts';
@@ -36,8 +37,8 @@ import { createSettings, dropsFor, lessMotion, readSettings } from '../ui/settin
 /** Steps tapped ahead of the one being walked that are remembered: more would walk on after the player thinks better. */
 const AHEAD = 3;
 
-/** Turns a second while running, at 1× (SPEC 5.2, tuning). */
-const PACE = 3;
+/** The time the strips are drawn at while a script holds the page (`still`): the view's own held time (render/view.ts). */
+const HELD_AT = 4000;
 
 export function startApp(root: HTMLElement, seed: string): void {
   const notice = root.querySelector<HTMLElement>('.notice')!;
@@ -69,10 +70,12 @@ export function startApp(root: HTMLElement, seed: string): void {
   // What paints the bearer and the faces, the faces by the light the view last drew with.
   const pictures = createPictures(s, view);
   let ended = false;
+  /** A script holds the page still for a picture (`still`): not the clock's pause, which Space gives a player too. */
+  let held = false;
   /** Time on the page for how long a line stays, in ms: a script's turns (`advance`) pass at the running pace. */
   let skipped = 0;
   const pageNow = () => performance.now() + skipped;
-  const clock = makeTurnClock(PACE, 'turns');
+  const clock = makeTurnClock(TIME.running, 'turns');
   /** Running's pace, 1× or 2× (keys 1 and 2): the clock goes at it only while running. */
   let pace: 1 | 2 = 1;
   /** The clock as the keys and buttons read it. */
@@ -193,9 +196,11 @@ export function startApp(root: HTMLElement, seed: string): void {
   const draw = (alpha: number, now: number) => {
     // The clock changed (Tab, Space, 1, 2, or running dropped to turns): its buttons and the figure's wait follow it.
     if (JSON.stringify(clockNow()) !== shownClock) showScreen();
-    view.draw(alpha, now);
-    screen.draw(s, clockNow(), now, calm());
-    speech.show(s, view.placeOf, pageNow(), screen.boxes());
+    // Held for a script's picture, a frame is the same however long it is held: the last turn drawn whole, the strips at
+    // one time, and a spoken line shown by its turns alone, as a player sees it once they have paused past its seconds.
+    view.draw(held ? 1 : alpha, now);
+    screen.draw(s, clockNow(), held ? HELD_AT : now, calm());
+    speech.show(s, view.placeOf, held ? Infinity : pageNow(), screen.boxes());
   };
 
   startTurnLoop({
@@ -249,7 +254,7 @@ export function startApp(root: HTMLElement, seed: string): void {
     advance(n: number, untilFree = false) {
       for (let i = 0; i < n && !s.end && !(untilFree && !hirelingBusy(s)); i++) {
         step(s);
-        skipped += 1000 / PACE;
+        skipped += 1000 / TIME.running;
         view.turned();
         tell(s.events);
       }
@@ -257,6 +262,7 @@ export function startApp(root: HTMLElement, seed: string): void {
       draw(1, 0);
     },
     still(on: boolean) {
+      held = on;
       view.hold(on);
       clock.paused = on;
       changed();

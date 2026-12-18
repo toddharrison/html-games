@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "shots": "node scripts/shots.mjs",
+    "tour": "node scripts/tour.mjs",
     "play": "node scripts/play.mjs",
     "screen": "node scripts/screen.mjs",
     "bot": "node scripts/bot.ts",

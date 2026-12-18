@@ -7,14 +7,12 @@
 import type { Grade, Place } from '../content/body.ts';
 import { say } from '../content/text/index.ts';
 import { KIND } from '../content/deep.ts';
+import { TIME } from '../content/time.ts';
 import { hirelingBody } from '../sim/hireling.ts';
 import { apart } from '../sim/party.ts';
 import type { GameState } from '../sim/state.ts';
 import { woundList } from './hands.ts';
 import { nameOf } from './party.ts';
-
-/** A turn is about two seconds of the world's time (SPEC 5.1). */
-const SECONDS = 2;
 
 /** Names as a list: "a", "a and b", "a, b and c". */
 function listOf(names: readonly string[]): string {
@@ -70,7 +68,7 @@ export function endingOf(s: GameState): { title: string; line: string; lines: st
     if (p.fate === 'dead' && p.death) lines.push(say('end.fate.dead', { name, where: whereOf(s, p.death.x, p.death.y), wound: woundWords(s, p.death) }));
     else lines.push(say(p.fate === 'there' && end.kind === 'dead' ? 'end.fate.waiting' : `end.fate.${p.fate}`, { name }));
   }
-  const minutes = Math.round((end.turns * SECONDS) / 60);
+  const minutes = Math.round((end.turns * TIME.seconds) / 60);
   lines.push(minutes <= 1 ? say('end.time.minute') : minutes < 120 ? say('end.time.minutes', { n: minutes }) : say('end.time.hours', { n: Math.round(minutes / 60) }));
   return { title: say(`end.title.${end.kind}`), line: say(`fight.end.${end.kind}`), lines };
 }

@@ -6,8 +6,9 @@
 // keys would, to the first turn it happens, on seed 42 where a run reaches it and otherwise the nearest seed where one
 // did (in the order 42, 43, 41, 44, 40, ...; found by a search of the four policies, said beside each); what is done by
 // hand after that is said in its `how`. Writes renders/screen/ (or the folder given), with list.txt: each picture's
-// seed, turn, how it was reached, and its agreement check. Exits non-zero on a page error, a state not reached, or
-// where the drawing and the sim's light disagree.
+// seed, turn, how it was reached, and its agreement check. Exits non-zero on a page error (a throw, a logged error, or
+// a file that isn't there; a line at the end names the picture it came in, and a throw in a picture's own page code
+// fails that picture, not the run), a state not reached, or where the drawing and the sim's light disagree.
 //
 //   npm run screen -w half-a-share [-- <folder>]
 
@@ -20,13 +21,16 @@ const root = resolve(import.meta.dirname, '..');
 const out = resolve(process.argv[2] ?? resolve(root, 'renders/screen'));
 mkdirSync(out, { recursive: true });
 
-const server = await createServer({ root, logLevel: 'error', server: { port: 0, hmr: false, watch: null } });
+// `mpa`: a file that isn't there is a 404, not the page served in its place.
+const server = await createServer({ root, logLevel: 'error', appType: 'mpa', server: { port: 0, hmr: false, watch: null } });
 await server.listen();
 const url = server.resolvedUrls.local[0];
 // SwiftShader gives the headless shell WebGL2 without a GPU.
-const b = await openBrowser({ width: 1280, height: 800, name: 'half-a-share-screen', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const b = await openBrowser({ width: 1280, height: 800, name: 'half-a-share-screen', missingFiles: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 let failed = false;
 const list = [];
+/** The page errors, each with the picture it came in. */
+const faults = [];
 
 /**
  * The page's helpers: the sim's modules and the bot; `play(policy, done)` plays a scripted hireling a turn at a time
@@ -194,6 +198,19 @@ async function closeUp(sel, scale, file) {
 }
 
 async function take(name, seed, how, setUp, extra = [], partyScale = 3, size = [1280, 800]) {
+  const stem = `${name}${size[0] === 1280 ? '' : `-${size[0]}x${size[1]}`}`;
+  const seen = b.errors.length;
+  try {
+    await picture(stem, seed, how, setUp, extra, partyScale, size);
+  } catch (e) {
+    faults.push(`${stem}: its page code threw: ${String(e.message ?? e).split('\n')[0]}`);
+    list.push(`${stem}: not taken, its page code threw`);
+    console.log(list[list.length - 1]);
+  }
+  for (const e of b.errors.slice(seen)) faults.push(`${stem}: the page had an error: ${String(e).split('\n')[0]}`);
+}
+
+async function picture(stem, seed, how, setUp, extra, partyScale, size) {
   await b.send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
   await b.goto(`${url}?seed=${seed}`);
   await b.waitFor('window.halfShare && true');
@@ -212,7 +229,6 @@ async function take(name, seed, how, setUp, extra = [], partyScale = 3, size = [
   if (/^(not|ended|no )/.test(said)) failed = true;
   await sleep(120);
   const files = [];
-  const stem = `${name}${size[0] === 1280 ? '' : `-${size[0]}x${size[1]}`}`;
   const whole = `${stem}.png`;
   writeFileSync(resolve(out, whole), await b.screenshot());
   files.push(whole);
@@ -233,14 +249,14 @@ try {
     await take('start', '42', 'the first frame', '', [], 3, size);
     await take('order-seen', '42', CASES.find((c) => c[0] === 'order-seen')[2], ORDER_SEEN, [], 3, size);
   }
-  if (b.errors.length) {
-    failed = true;
-    console.log('page errors:\n' + b.errors.join('\n'));
-  }
 } finally {
   await b.close();
   await server.close();
 }
 writeFileSync(resolve(out, 'list.txt'), list.join('\n') + '\n');
 console.log(`pictures in ${out}`);
+if (faults.length) {
+  failed = true;
+  console.log(`\n${faults.join('\n')}`);
+}
 process.exit(failed ? 1 : 0);

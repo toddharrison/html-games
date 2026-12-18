@@ -62,7 +62,7 @@ Part of FEATURES; the index, the tag line, and the rules are in [FEATURES.md](..
 - **The held sounds rest** (`Hold`: beam, scrape, burn, flame): half a second after one has faded out its sources are stopped, and made again at its next trigger. Left running, the four cost about 1% of a core for the rest of a battle once each had been used (bench scene `idling after every hold was used`, each used once: 2.7%, was 3.5%, against 2.3% for the machine alone). The scene now wakes each a second time, and reads 2.9%.
 
 ## Sound check, and where the music's cost is
-`M5` · `uncommitted` · `playtest: pending` · SPEC §15 "What the music costs (Dec 18)", §16 Q71
+`M5` · `87a5480` · `playtest: pending` · SPEC §15 "What the music costs (Dec 18)", §16 Q71
 
 The user, Dec 18, after the composer's revisions put the music's cost up a quarter: is it too dear for a lesser machine than his, and what are the options? He has no slow machine, only a friend's old Intel Mac. His calls: the pitch stays true (no speeding a baked bar up and down with the machine); the smallest changes with the most effect first, measured as we go. Two tools came of it, and no change to what is played.
 

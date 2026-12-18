@@ -278,6 +278,8 @@ export type WeaponId =
   | 'trapdoorRocket'
   | 'walkerGuns'
   | 'siegeAutocannon'
+  | 'twinSiegeCannon'
+  | 'barragePod'
   | 'trainMissiles'
   | 'trainAutocannon'
   | 'trainFlamer'
@@ -332,6 +334,13 @@ export interface WeaponDef {
   ammo?: number;
   /** Fires several rounds per trigger. */
   salvo?: { count: number; interval: number };
+  /**
+   * Enemy guns with more than one barrel side by side (SPEC §7.1 twin siege tank): each barrel's
+   * offset across the turret's line (+ to the right), the salvo's rounds leaving from them in turn,
+   * the first from the first. Each round's telegraph is at its own barrel (`telegraph`, sim/enemies.ts):
+   * the aim before the first, the salvo's interval before each one after. Missing = one barrel, on the line.
+   */
+  barrels?: readonly number[];
   /** Auto weapons: the toggle group (keys 1–4) this weapon belongs to. */
   autoGroup?: 1 | 2 | 3 | 4;
   /**
@@ -539,6 +548,34 @@ const BALLISTIC: ShellSpec = {
   look: 'ballistic',
   ignites: 0.3,
   vs: { heavy: 1.2 },
+};
+
+/** The siege cannon's shell, and the twin siege cannon's: one object, so an edit to it changes both guns. */
+const SIEGE_SHELL: ShellSpec = {
+  kind: 'shell',
+  speed: 250,
+  damage: 26,
+  blastRadius: 8,
+  tileDamage: 60,
+  minRange: 0,
+  maxRange: 280,
+  spread: 0.025,
+};
+
+/** The missile launcher's missile, and the barrage pod's (one object, as `SIEGE_SHELL` is). */
+const LAUNCHER_MISSILE: MissileSpec = {
+  kind: 'missile',
+  // Slow, so point defense gets a few shots at each one.
+  speed: 105,
+  turnRate: 2.2,
+  damage: 9,
+  blastRadius: 0,
+  tileDamage: 15,
+  range: 340,
+  spread: 0.35,
+  lockRadius: 0,
+  // Top-attack warheads seek the weapon mounts.
+  strike: { target: 'hardpoints', bypass: 0.5 },
 };
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
@@ -1275,20 +1312,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     muzzle: 5,
     traverseDegPerSec: 90,
     salvo: { count: 3, interval: 0.28 },
-    projectile: {
-      kind: 'missile',
-      // Slow, so point defense gets a few shots at each one.
-      speed: 105,
-      turnRate: 2.2,
-      damage: 9,
-      blastRadius: 0,
-      tileDamage: 15,
-      range: 340,
-      spread: 0.35,
-      lockRadius: 0,
-      // Top-attack warheads seek the weapon mounts.
-      strike: { target: 'hardpoints', bypass: 0.5 },
-    },
+    projectile: LAUNCHER_MISSILE,
   },
   trapdoorRocket: {
     id: 'trapdoorRocket',
@@ -1604,16 +1628,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 5,
     muzzle: 20,
     traverseDegPerSec: 35,
-    projectile: {
-      kind: 'shell',
-      speed: 250,
-      damage: 26,
-      blastRadius: 8,
-      tileDamage: 60,
-      minRange: 0,
-      maxRange: 280,
-      spread: 0.025,
-    },
+    projectile: SIEGE_SHELL,
   },
   trainMissiles: {
     id: 'trainMissiles',
@@ -1858,5 +1873,37 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       maxRange: 220,
       spread: 0.05,
     },
+  },
+  twinSiegeCannon: {
+    id: 'twinSiegeCannon',
+    name: 'Twin siege cannon',
+    short: 'Twin gun',
+    role: 'auto',
+    category: 'ballistic',
+    // Two siege cannons on one turret (SPEC §7.1 twin siege tank): the pair a little slower to load
+    // than the one (5 s), so with the aim a cycle is 7 s against the siege tank's 6: the twin's 52 a
+    // cycle on the hull is about what the siege tank's two guns put on it together (26 a 6 s cycle,
+    // and the rear autocannon's 9 a 3.1 s one).
+    reload: 6,
+    muzzle: 20,
+    traverseDegPerSec: 35,
+    // One barrel after the other at the same target.
+    salvo: { count: 2, interval: 0.4 },
+    barrels: [-3, 3],
+    projectile: SIEGE_SHELL,
+  },
+  barragePod: {
+    id: 'barragePod',
+    name: 'Barrage pod',
+    short: 'Pod',
+    role: 'auto',
+    category: 'munitions',
+    // Six of the missile launcher's missiles rippled off a boxed pod (SPEC §7.1 barrage tank), at the
+    // launcher's pace between them, then about twice the siege cannon's reload.
+    reload: 10,
+    muzzle: 6,
+    traverseDegPerSec: 90,
+    salvo: { count: 6, interval: 0.28 },
+    projectile: LAUNCHER_MISSILE,
   },
 };

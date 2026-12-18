@@ -480,6 +480,23 @@ const RADAR_STAGE = `
   state('radar alone', async () => { devRadar(w, 'none'); await frames(2); });
 `;
 
+/**
+ * The siege tanks (SPEC §7.1): each one's first-sight banner (its callout's text) over it, put on
+ * screen ahead, the siege tank first, then the twin and the barrage tank beside the ones before.
+ * Enemies held and the hull unhurt, so each state stays as staged.
+ */
+const SIEGE_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devSpawn, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { ENEMIES } = await load('/src/content/enemies.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  for (const id of ['siegeTank', 'twinSiegeTank', 'barrageTank']) {
+    state(ENEMIES[id].name.toLowerCase() + ' first sight', async () => { devSpawn(w, id, 'near'); b.objectiveShown = { at: w.time, text: ENEMIES[id].callout.text }; await frames(2); });
+  }
+`;
+
 // ── No extraction on the title (SPEC §3.2) ──────────────────────────────────────────────────────
 
 /**
@@ -621,6 +638,9 @@ const visits = [
   // The mobile radar's first-sight banner (SPEC §7.8), beside the stock hull and the widest, at night too.
   { name: 'battle radar', path: '/?seed=3', stage: RADAR_STAGE },
   { name: 'battle radar dreadnought night', path: '/?seed=3&chassis=dreadnought&condition=night', stage: RADAR_STAGE },
+  // The siege tanks' first-sight banners (SPEC §7.1), beside the stock hull and the widest.
+  { name: 'battle siege tanks', path: '/?seed=3', stage: SIEGE_STAGE },
+  { name: 'battle siege tanks dreadnought', path: '/?seed=3&chassis=dreadnought', stage: SIEGE_STAGE },
   { name: 'battle last stand', path: `/?seed=6&immobilize=1&condition=storm&biome=wasteland&approach=urban&${FULL}`, stage: BATTLE_STAGE },
   // A playtest bot at the controls: its tag over the battle, and its choices between battles.
   { name: 'battle bot', path: `/?seed=3&bot=aggressive&${FULL}`, stage: BATTLE_STAGE },

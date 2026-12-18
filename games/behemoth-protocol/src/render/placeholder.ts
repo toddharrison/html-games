@@ -1179,6 +1179,10 @@ export const SIEGE = {
   turret: { w: 32, h: 13 },
   pivotX: 10,
   aux: { w: 12, h: 7, pivotX: 4 },
+  /** The twin siege tank's turret: its barrels' muzzles 20 ahead of the pivot, as the siege tank's is. */
+  twin: { w: 32, h: 16, pivotX: 10 },
+  /** The barrage tank's launch pod, in place of the main turret. */
+  pod: { w: 18, h: 12, pivotX: 8 },
 };
 
 function makeSiegeTank(scene: Phaser.Scene): void {
@@ -1240,6 +1244,63 @@ function makeSiegeTank(scene: Phaser.Scene): void {
     p.rect(5, 4, tw - 5, 2, PAL.outline);
     p.disc(SIEGE.aux.pivotX, 3.5, 3.4, PAL.outline);
     p.disc(SIEGE.aux.pivotX, 3.5, 2.6, PAL.enemy, PAL.enemyHi, PAL.enemyDark);
+  });
+  // The twin siege tank's turret (SPEC §7.1): wider, with two long barrels side by side, each centered
+  // on its offset in `twinSiegeCannon.barrels` (3 either side of the turret's line).
+  canvasTexture(scene, 'siege_twin_turret', SIEGE.twin.w, SIEGE.twin.h, (p) => {
+    const { w: tw, h: th } = SIEGE.twin;
+    for (const [y, out] of [[th / 2 - 5, -1], [th / 2 + 1, 1]] as const) {
+      // A barrel four rows thick, its fume extractor and muzzle brake bulging outward only, so the gap
+      // between the two stays open.
+      const bulge = out < 0 ? y - 1 : y;
+      p.rect(17, y, tw - 19, 4, PAL.outline);
+      p.rect(17, y + 1, tw - 20, 2, PAL.enemy);
+      p.rect(17, y + 1, tw - 20, 1, PAL.enemyHi);
+      p.rect(21, bulge, 4, 5, PAL.outline);
+      p.rect(22, bulge + 1, 2, 3, PAL.enemyDark);
+      p.rect(tw - 4, bulge, 4, 5, PAL.outline);
+      p.rect(tw - 3, bulge + 1, 2, 3, PAL.enemyDark);
+    }
+    // A broad turret with its front corners cut, a full-width mantlet over both barrels.
+    p.rect(0, 0, 18, th, PAL.outline);
+    p.rect(1, 1, 16, th - 2, PAL.enemy);
+    p.rect(1, 1, 16, 1, PAL.enemyHi);
+    p.rect(1, th - 2, 16, 1, PAL.enemyDark);
+    p.rect(1, 2, 3, th - 4, PAL.enemyDark); // the bustle
+    p.rect(14, 2, 3, th - 4, PAL.enemyHi);
+    p.rect(14, 2, 1, th - 4, PAL.outline);
+    p.clear(17, 0, 1, 1);
+    p.clear(17, th - 1, 1, 1);
+    p.disc(8, 4.5, 2.2, PAL.outline); // the cupola
+    p.disc(8, 4.5, 1.4, PAL.enemyDark);
+    p.disc(8, th - 4, 1.4, PAL.enemyDark); // a hatch
+  });
+  // The barrage tank's launch pod (SPEC §7.1): a long armored box of six tubes on a cradle, the tubes
+  // ribbed along its top and their mouths in two ranks of three across its launch face.
+  canvasTexture(scene, 'siege_pod', SIEGE.pod.w, SIEGE.pod.h, (p) => {
+    const { w: tw, h: th } = SIEGE.pod;
+    // The cradle, behind the pivot.
+    p.rect(0, 2, 6, th - 4, PAL.outline);
+    p.rect(1, 3, 4, th - 6, PAL.enemyDark);
+    // The box.
+    p.rect(3, 0, tw - 3, th, PAL.outline);
+    p.rect(4, 1, tw - 5, th - 2, PAL.enemy);
+    p.rect(4, 1, tw - 5, 1, PAL.enemyHi);
+    p.rect(4, th - 2, tw - 5, 1, PAL.enemyDark);
+    // Three tube ribs along the top.
+    for (const y of [2, 5, 8]) {
+      p.rect(5, y, tw - 11, 1, PAL.enemyHi);
+      p.rect(5, y + 2, tw - 11, 1, PAL.enemyDark);
+    }
+    // The launch face: six open tubes, each with a glint in it.
+    p.rect(tw - 7, 1, 1, th - 2, PAL.outline);
+    p.rect(tw - 6, 1, 5, th - 2, PAL.enemyDark);
+    for (const y of [2, 5, 8]) {
+      for (const x of [tw - 6, tw - 3]) {
+        p.rect(x, y, 2, 2, PAL.hole);
+        p.px(x, y, PAL.amberHot);
+      }
+    }
   });
 }
 
@@ -2585,6 +2646,15 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   siegeTank: {
     body: 'siege_body',
     turret: { key: 'siege_turret', pivotX: SIEGE.pivotX, w: SIEGE.turret.w },
+    wreck: 'siege_wreck',
+    extra: [{ key: 'siege_aux', pivotX: SIEGE.aux.pivotX, w: SIEGE.aux.w }],
+  },
+  // The siege tank's hull under each: the twin's one wide turret, its rear deck bare; the barrage
+  // tank's launch pod, with the siege tank's rear gun.
+  twinSiegeTank: { body: 'siege_body', turret: { key: 'siege_twin_turret', pivotX: SIEGE.twin.pivotX, w: SIEGE.twin.w }, wreck: 'siege_wreck' },
+  barrageTank: {
+    body: 'siege_body',
+    turret: { key: 'siege_pod', pivotX: SIEGE.pod.pivotX, w: SIEGE.pod.w },
     wreck: 'siege_wreck',
     extra: [{ key: 'siege_aux', pivotX: SIEGE.aux.pivotX, w: SIEGE.aux.w }],
   },

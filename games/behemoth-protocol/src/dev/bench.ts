@@ -30,7 +30,8 @@ import { createWorld, stepWorld, type World } from '../sim/world';
  * With a `mode` every battle is the clip's fought as that mode, at its ordinary length on the real
  * battlefield (`PURSUIT_BENCH.field`); a Pursuit (SPEC §4.4: the Monolith behind, its command post
  * ahead) for up to `PURSUIT_BENCH.seconds`, with `pursuitReport` giving a line a hull. With a
- * `doctrine` the defenders are that doctrine's in every battle. Every row carries a `BenchTally`
+ * `doctrine` the defenders are that doctrine's in every battle, and with a `threat` every battle is
+ * fought at it. Every row carries a `BenchTally`
  * (`tallyReport`), and `withBenchPatch` plays any of it with the content tables changed.
  */
 
@@ -48,11 +49,45 @@ export interface BenchOptions {
   style: BotStyleId;
   /** Every battle fought as this mode, on the real field (`PURSUIT_BENCH.field`; a Pursuit also to `PURSUIT_BENCH.seconds`); null: each clip's own mode, on the attract mode's field. */
   mode: BattleModeId | null;
+  /** Every battle at this threat (how much the defenders may field at once); null: each clip's own. */
+  threat: number | null;
   /** Every battle against this doctrine's forces; null: each clip's own. */
   doctrine: DoctrineId | null;
 }
 
-/** What the sappers, the guards, the jump troops, and the mobile radars came to in a battle (counts and sums; the bench's `--tally`). */
+/** The siege tanks (SPEC §7.1), the tally's fourth table, a line a kind. */
+export const SIEGE_TANKS = ['siegeTank', 'twinSiegeTank', 'barrageTank'] as const satisfies readonly EnemyId[];
+type SiegeTank = (typeof SIEGE_TANKS)[number];
+
+/** What one kind of siege tank came to in a battle (counts and sums). */
+export interface TankTally {
+  /** Fielded, seen (come into view), and killed. */
+  fielded: number;
+  seen: number;
+  killed: number;
+  /** Seconds from first sight to death, one a tank seen and killed. */
+  lives: number[];
+  /** Seconds alive after first sight, summed over them. */
+  inSight: number;
+  /** Rounds their guns fired (a missile is a round), and those that hit the hull or the trailer. */
+  shots: number;
+  hits: number;
+  /** The damage those did, by the main gun and by the other turrets. */
+  mainDamage: number;
+  rearDamage: number;
+  /** What killed them, as for the radars. */
+  crushed: number;
+  missile: number;
+  shell: number;
+  gun: number;
+  beam: number;
+  other: number;
+}
+
+/** What killed a unit: the treads or a ram, or the last round that hurt it by its kind. */
+type KilledBy = 'crushed' | 'missile' | 'shell' | 'gun' | 'beam' | 'other';
+
+/** What the sappers, the guards, the jump troops, the mobile radars, and the siege tanks came to in a battle (counts and sums; the bench's `--tally`). */
 export interface BenchTally {
   /** Sapper teams that got aboard. */
   aboard: number;
@@ -97,9 +132,14 @@ export interface BenchTally {
   lobbedDamage: number;
   missileHits: number;
   missileDamage: number;
+  /** Each kind of siege tank. */
+  tanks: Record<SiegeTank, TankTally>;
 }
 
-const TALLY: readonly (readonly [keyof BenchTally, string])[] = [
+/** The tally's counts (all but the siege tanks' own). */
+type Count = Exclude<keyof BenchTally, 'tanks'>;
+
+const TALLY: readonly (readonly [Count, string])[] = [
   ['aboard', 'aboard'],
   ['hullCharges', 'on hull'],
   ['groundCharges', 'on ground'],
@@ -108,7 +148,7 @@ const TALLY: readonly (readonly [keyof BenchTally, string])[] = [
   ['shotDown', 'shot down'],
 ];
 
-const JUMP_TALLY: readonly (readonly [keyof BenchTally, string])[] = [
+const JUMP_TALLY: readonly (readonly [Count, string])[] = [
   ['jumpPairs', 'pairs'],
   ['jumpSoldiers', 'soldiers'],
   ['jumpKilled', 'killed'],
@@ -120,7 +160,7 @@ const JUMP_TALLY: readonly (readonly [keyof BenchTally, string])[] = [
   ['jumpDamage', 'rocket dmg'],
 ];
 
-const RADAR_TALLY: readonly (readonly [keyof BenchTally, string])[] = [
+const RADAR_TALLY: readonly (readonly [Count, string])[] = [
   ['radars', 'radars'],
   ['radarTrack', 'track s'],
   ['radarKilled', 'killed'],
@@ -170,10 +210,13 @@ export function newTally(): BenchTally {
     lobbedDamage: 0,
     missileHits: 0,
     missileDamage: 0,
+    tanks: Object.fromEntries(
+      SIEGE_TANKS.map((k) => [k, { fielded: 0, seen: 0, killed: 0, lives: [] as number[], inSight: 0, shots: 0, hits: 0, mainDamage: 0, rearDamage: 0, crushed: 0, missile: 0, shell: 0, gun: 0, beam: 0, other: 0 }]),
+    ) as Record<SiegeTank, TankTally>,
   };
 }
 
-/** What the tally keeps of a battle's jump troops and radars between its steps. */
+/** What the tally keeps of a battle's jump troops, radars, and siege tanks between its steps. */
 interface Watch {
   /** When each soldier was first seen, and its pair (the lower of the two ids). */
   born: Map<number, { t: number; pair: number }>;
@@ -187,11 +230,20 @@ interface Watch {
   radars: Map<number, number>;
   /** The enemy's lobbed shells and missiles in flight after the last step. */
   rounds: Projectile[];
+  /** Each siege tank's kind, and when it was first seen. */
+  tanks: Map<number, { kind: SiegeTank; seen: number | null }>;
+  /** The siege tanks' rounds in flight after the last step, each with the kind that fired it and whether from its main gun. */
+  tankRounds: { p: Projectile; kind: SiegeTank; main: boolean }[];
 }
 
 const WATCH = new WeakMap<World, Watch>();
 
 const WALL_GUNS: readonly EnemyId[] = [...MODES.breach.fortress!.units, MODES.breach.fortress!.howitzer.unit];
+
+const isTank = (id: EnemyId): id is SiegeTank => (SIEGE_TANKS as readonly EnemyId[]).includes(id);
+
+/** The weapons the siege tanks carry, any gun of theirs. */
+const TANK_GUNS: ReadonlySet<WeaponId> = new Set(SIEGE_TANKS.flatMap((k) => [ENEMIES[k].weapon, ...(ENEMIES[k].turrets ?? []).map((g) => g.weapon)]).filter((id) => id !== null));
 
 /** Adds the step's events to a tally (before they're cleared). An interception by a gun that isn't the hull's or its drones' is the enemy's. */
 export function tallyStep(w: World, t: BenchTally): void {
@@ -210,6 +262,15 @@ export function tallyStep(w: World, t: BenchTally): void {
       }
     }
     if (ev.type === 'enemyDestroyed' && ev.enemy === 'mobileRadar') radarKilled(w, jw, t, ev.id, ev.cause);
+    if (ev.type === 'enemyDestroyed' && isTank(ev.enemy)) tankKilled(w, jw, t.tanks[ev.enemy], ev.id, ev.cause);
+    if (ev.type === 'behemothHit' || ev.type === 'trailerHit') {
+      const r = jw.tankRounds.find((r) => !r.p.alive && r.p.x === ev.x && r.p.y === ev.y);
+      if (r) {
+        t.tanks[r.kind].hits++;
+        if (r.main) t.tanks[r.kind].mainDamage += ev.damage;
+        else t.tanks[r.kind].rearDamage += ev.damage;
+      }
+    }
     if (ev.type === 'boarded') t.aboard++;
     else if (ev.type === 'chargeBlast') t.hullCharges++;
     else if (ev.type === 'chargeFired') t.groundCharges++;
@@ -222,29 +283,65 @@ export function tallyStep(w: World, t: BenchTally): void {
   jw.rockets = w.projectiles.filter((p) => p.alive && p.weapon.id === 'jumpRocket');
   jw.rounds = w.projectiles.filter((p) => p.alive && p.owner === 'enemy' && (p.kind === 'missile' || (p.weapon.projectile.kind === 'shell' && !!p.weapon.projectile.lobbed)));
   for (const e of w.enemies) if (e.def.radar && e.alive && e.ai.track) t.radarTrack += SIM_DT;
+  // A siege tank's round newly in flight is the nearest tank's that carries its gun (the barrage tank's rear gun is the siege tank's).
+  const kept = new Map(jw.tankRounds.map((r) => [r.p, r]));
+  jw.tankRounds = [];
+  for (const p of w.projectiles) {
+    if (!p.alive || p.owner !== 'enemy' || !TANK_GUNS.has(p.weapon.id)) continue;
+    const r = kept.get(p) ?? firedBy(w, p);
+    if (!r) continue;
+    if (!kept.has(p)) t.tanks[r.kind].shots++;
+    jw.tankRounds.push(r);
+  }
 }
+
+function firedBy(w: World, p: Projectile): Watch['tankRounds'][number] | null {
+  let best: Watch['tankRounds'][number] | null = null;
+  let near = Infinity;
+  for (const e of w.enemies) {
+    if (!isTank(e.def.id)) continue;
+    const main = e.weapon?.id === p.weapon.id;
+    if (!main && !e.guns.some((g) => g.weapon?.id === p.weapon.id)) continue;
+    const d = Math.hypot(e.x - p.x, e.y - p.y);
+    if (d < near) [best, near] = [{ p, kind: e.def.id, main }, d];
+  }
+  return best;
+}
+
+/** What killed a unit: the treads, a ram, or the trailer; else the kind of the last round that hurt it (anything but a shot is `other`). */
+function killedBy(cause: KillCause, spec: RoundSpec | undefined): KilledBy {
+  const kind = spec?.kind;
+  if (cause === 'crushed' || cause === 'trailer') return 'crushed';
+  if (cause !== 'shot') return 'other';
+  if (kind === 'missile' || kind === 'shell') return kind;
+  if (kind === 'bullet') return 'gun';
+  if (kind === 'beam' || kind === 'rail' || kind === 'arc') return 'beam';
+  return 'other';
+}
+
+const RADAR_KILLED: Record<KilledBy, Count> = { crushed: 'radarCrushed', missile: 'radarMissile', shell: 'radarShell', gun: 'radarGun', beam: 'radarBeam', other: 'radarOther' };
 
 function radarKilled(w: World, jw: Watch, t: BenchTally, id: number, cause: KillCause): void {
   t.radarKilled++;
   const born = jw.radars.get(id);
   if (born !== undefined) t.radarLife += w.time - born;
-  const kind = jw.hurt.get(id)?.kind;
-  if (cause === 'crushed' || cause === 'trailer') t.radarCrushed++;
-  else if (cause !== 'shot') t.radarOther++;
-  else if (kind === 'missile') t.radarMissile++;
-  else if (kind === 'shell') t.radarShell++;
-  else if (kind === 'bullet') t.radarGun++;
-  else if (kind === 'beam' || kind === 'rail' || kind === 'arc') t.radarBeam++;
-  else t.radarOther++;
+  t[RADAR_KILLED[killedBy(cause, jw.hurt.get(id))]]++;
 }
 
-/** The battle's jump troops and radars newly fielded counted, and what is kept of them between steps (the probe set on the first). */
+function tankKilled(w: World, jw: Watch, k: TankTally, id: number, cause: KillCause): void {
+  k.killed++;
+  const seen = jw.tanks.get(id)?.seen ?? null;
+  if (seen !== null) k.lives.push(w.time - seen);
+  k[killedBy(cause, jw.hurt.get(id))]++;
+}
+
+/** The battle's jump troops, radars, and siege tanks newly fielded counted (a siege tank newly seen too), and what is kept of them between steps (the probe set on the first). */
 function watch(w: World, t: BenchTally): Watch {
   let jw = WATCH.get(w);
   if (!jw) {
-    const kept: Watch = { born: new Map(), pairs: new Map(), hurt: new Map(), rockets: [], radars: new Map(), rounds: [] };
+    const kept: Watch = { born: new Map(), pairs: new Map(), hurt: new Map(), rockets: [], radars: new Map(), rounds: [], tanks: new Map(), tankRounds: [] };
     w.probe = (e, spec) => {
-      if (e.def.jump || e.def.radar) kept.hurt.set(e.id, spec);
+      if (e.def.jump || e.def.radar || isTank(e.def.id)) kept.hurt.set(e.id, spec);
     };
     WATCH.set(w, (jw = kept));
   }
@@ -252,6 +349,20 @@ function watch(w: World, t: BenchTally): Watch {
     if (!e.def.radar || jw.radars.has(e.id)) continue;
     jw.radars.set(e.id, w.time);
     t.radars++;
+  }
+  for (const e of w.enemies) {
+    if (!isTank(e.def.id)) continue;
+    const k = t.tanks[e.def.id];
+    let tank = jw.tanks.get(e.id);
+    if (!tank) {
+      jw.tanks.set(e.id, (tank = { kind: e.def.id, seen: null }));
+      k.fielded++;
+    }
+    if (tank.seen === null && e.ai.sighted) {
+      tank.seen = w.time;
+      k.seen++;
+    }
+    if (tank.seen !== null && e.alive) k.inSight += SIM_DT;
   }
   for (const e of w.enemies) {
     if (!e.def.jump || jw.born.has(e.id)) continue;
@@ -297,24 +408,54 @@ export function tallyReport(groups: readonly { name: string; tallies: readonly B
   const width = Math.max(13, ...groups.map((g) => g.name.length + 2));
   const lines = ['Sappers and guards, means a battle:', `${pad('', width)}${pad('battles', 9)}${TALLY.map(([, head]) => pad(head, head.length + 2)).join('')}`.trimEnd()];
   for (const g of groups) {
-    const mean = (k: keyof BenchTally) => (g.tallies.reduce((t, r) => t + r[k], 0) / Math.max(1, g.tallies.length)).toFixed(2);
+    const mean = (k: Count) => (g.tallies.reduce((t, r) => t + r[k], 0) / Math.max(1, g.tallies.length)).toFixed(2);
     lines.push(`${pad(g.name, width)}${pad(g.tallies.length, 9)}${TALLY.map(([k, head]) => pad(mean(k), head.length + 2)).join('')}`.trimEnd());
   }
   lines.push('', 'Jump troops, means a battle; lives in seconds, a soldier killed and a pair wiped out:', `${pad('', width)}${pad('battles', 9)}${JUMP_TALLY.map(([, head]) => pad(head, head.length + 2)).join('')}${pad('life', 7)}pair life`);
   for (const g of groups) {
-    const sum = (k: keyof BenchTally) => g.tallies.reduce((t, r) => t + r[k], 0);
-    const mean = (k: keyof BenchTally) => (sum(k) / Math.max(1, g.tallies.length)).toFixed(2);
-    const per = (k: keyof BenchTally, n: keyof BenchTally) => (sum(n) > 0 ? (sum(k) / sum(n)).toFixed(1) : '-');
+    const sum = (k: Count) => g.tallies.reduce((t, r) => t + r[k], 0);
+    const mean = (k: Count) => (sum(k) / Math.max(1, g.tallies.length)).toFixed(2);
+    const per = (k: Count, n: Count) => (sum(n) > 0 ? (sum(k) / sum(n)).toFixed(1) : '-');
     lines.push(`${pad(g.name, width)}${pad(g.tallies.length, 9)}${JUMP_TALLY.map(([k, head]) => pad(mean(k), head.length + 2)).join('')}${pad(per('jumpLife', 'jumpKilled'), 7)}${per('jumpPairLife', 'jumpPairsDead')}`.trimEnd());
   }
   lines.push('', 'Mobile radars and the hits they aim, means a battle; life in seconds, a radar killed:', `${pad('', width)}${pad('battles', 9)}${RADAR_TALLY.map(([, head]) => pad(head, head.length + 2)).join('')}life`);
   for (const g of groups) {
-    const sum = (k: keyof BenchTally) => g.tallies.reduce((t, r) => t + r[k], 0);
-    const mean = (k: keyof BenchTally) => (sum(k) / Math.max(1, g.tallies.length)).toFixed(2);
+    const sum = (k: Count) => g.tallies.reduce((t, r) => t + r[k], 0);
+    const mean = (k: Count) => (sum(k) / Math.max(1, g.tallies.length)).toFixed(2);
     lines.push(`${pad(g.name, width)}${pad(g.tallies.length, 9)}${RADAR_TALLY.map(([k, head]) => pad(mean(k), head.length + 2)).join('')}${sum('radarKilled') > 0 ? (sum('radarLife') / sum('radarKilled')).toFixed(1) : '-'}`.trimEnd());
+  }
+  lines.push(
+    '',
+    'Siege tanks, totals: battles with one; fielded, seen, killed, and by what; rounds fired and on the hull or the trailer; their damage',
+    'a tank seen, by the main gun, the other turrets, and both, and a minute in sight; life in seconds from first sight, a tank killed:',
+    `${pad('', width)}${pad('', 17)}${pad('battles', 9)}${TANK_TALLY.map((head) => pad(head, col(head))).join('')}range`,
+  );
+  for (const g of groups) {
+    for (const kind of SIEGE_TANKS) {
+      const ks = g.tallies.map((r) => r.tanks[kind]);
+      const sum = (f: (k: TankTally) => number) => ks.reduce((t, k) => t + f(k), 0);
+      const seen = sum((k) => k.seen);
+      const a = (v: number, n: number) => (n > 0 ? (v / n).toFixed(1) : '-');
+      const lives = ks.flatMap((k) => k.lives);
+      const values = [
+        ks.filter((k) => k.fielded > 0).length,
+        ...(['fielded', 'seen', 'killed', 'crushed', 'missile', 'shell', 'gun', 'beam', 'other', 'shots', 'hits'] as const).map((f) => sum((k) => k[f])),
+        a(sum((k) => k.mainDamage), seen),
+        a(sum((k) => k.rearDamage), seen),
+        a(sum((k) => k.mainDamage + k.rearDamage), seen),
+        a(sum((k) => k.mainDamage + k.rearDamage), sum((k) => k.inSight) / 60),
+        a(lives.reduce((t, v) => t + v, 0), lives.length),
+      ];
+      const range = lives.length > 0 ? `${Math.min(...lives).toFixed(0)}-${Math.max(...lives).toFixed(0)}` : '-';
+      lines.push(`${pad(g.name, width)}${pad(ENEMIES[kind].name, 17)}${pad(g.tallies.length, 9)}${TANK_TALLY.map((head, i) => pad(values[i]!, col(head))).join('')}${range}`);
+    }
   }
   return lines.join('\n');
 }
+
+/** The siege tanks' table's columns after `battles` (the life's range last, unpadded); each at least 8 wide. */
+const TANK_TALLY = ['with', 'fielded', 'seen', 'killed', 'crushed', 'missiles', 'shells', 'guns', 'beams', 'other', 'shots', 'hits', 'main dmg', 'rear dmg', 'dmg', 'dmg/min', 'life'];
+const col = (head: string) => Math.max(8, head.length + 2);
 
 /** The tables a patch can reach, by the name it uses for each. */
 const PATCHED = { enemies: ENEMIES, doctrines: DOCTRINES, weapons: WEAPONS, modes: MODES, biomes: BIOMES, approaches: APPROACHES, chassis: CHASSIS, tuning: TUNING };
@@ -393,7 +534,7 @@ export interface PursuitStats {
   leadSteps: number;
 }
 
-const BENCH_DEFAULTS: BenchOptions = { count: 12, first: 0, seconds: 120, loadout: 'random', hull: 'class2', style: DEFAULT_BOT_STYLE, mode: null, doctrine: null };
+const BENCH_DEFAULTS: BenchOptions = { count: 12, first: 0, seconds: 120, loadout: 'random', hull: 'class2', style: DEFAULT_BOT_STYLE, mode: null, threat: null, doctrine: null };
 
 /** The attract mode's field: the default 576×324 screen, battlefield across the whole width. */
 const FIELD = { frameWidth: 324, fieldRows: 36 };
@@ -441,7 +582,7 @@ export function runBench(opts: Partial<BenchOptions> = {}): BenchRow[] {
     // The hull played draws its own loadout from the clip's seed, whichever hull the attract mode gives the clip.
     const loadout = o.loadout === 'stock' ? { addons: [], bays: [], weapons: {} } : demoLoadout(clip.seed, o.hull);
     // A mode asked for is the clip's battle at its ordinary length (not a preview Breach's short strip).
-    const played = { ...clip, ...(o.mode ? { mode: o.mode, battleLength: undefined } : {}), loadout: { ...loadout, chassis: o.hull } };
+    const played = { ...clip, ...(o.mode ? { mode: o.mode, battleLength: undefined } : {}), ...(o.threat !== null ? { threat: o.threat } : {}), loadout: { ...loadout, chassis: o.hull } };
     const w = benchWorld(played, field, o.doctrine);
     const startX = w.behemoth.x;
     const cruise = speedLimits(w.behemoth).cruise;

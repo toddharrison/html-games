@@ -48,8 +48,8 @@ Component damage model · Split front armor · Power · Reactor detonation and s
 ## [7. Enemies and AI: the roster, behaviors and navigation, the Chase convoy, the hovercraft](features/07-enemies.md)
 Light tank (skirmisher) · Fairness pass · Enemy roster to 4 and the spawner · Behaviors as data and shared navigation · Smarter Chase convoy and escort roles · Chase convoy, harder: hovercraft escorts that dodge, gun trucks, bridges · Hovercraft raider
 
-## [7. Enemies and AI: enemy smarts, encounters and the alert clock, fixed defenses, the field battery, the siege tank](features/07-encounters.md)
-Enemy smarts · Encounters and the alert clock · Fortress guns, convoy, and hovercraft · Field battery (placed artillery) · Howitzer pit (a Breach wall's lobbing gun) · Siege tank (two turrets, survives a ram)
+## [7. Enemies and AI: enemy smarts, encounters and the alert clock, fixed defenses, the field battery, the siege tank, the twin siege tank and the barrage tank](features/07-encounters.md)
+Enemy smarts · Encounters and the alert clock · Fortress guns, convoy, and hovercraft · Field battery (placed artillery) · Howitzer pit (a Breach wall's lobbing gun) · Siege tank (two turrets, survives a ram) · The twin siege tank and the barrage tank
 
 ## [7. Enemies and AI: sappers, gun trucks on guard](features/07-sappers-and-guards.md)
 Sappers · Gun trucks on guard

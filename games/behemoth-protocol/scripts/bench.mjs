@@ -3,7 +3,7 @@
 // to tune the autopilot or check battles; `npm run playtest` is for seeing the real page.
 //
 //   npm run bench [-- [--count N] [--first K] [--seconds S] [--stock] [--hull ID] [--style ID] [--mode ID]
-//                     [--doctrine ID] [--patch FILE] [--tally]]
+//                     [--threat N] [--doctrine ID] [--patch FILE] [--tally]]
 //
 //   --count    battles to play (default 12)
 //   --first    the first attract-mode clip setting to play (default 0); each battle is the next clip's
@@ -21,6 +21,8 @@
 //              command post ahead, default --seconds 300; it prints a line a hull (post destroyed,
 //              outcomes, immobilized, seconds caught, the lowest and the mean lead, treads, armor) and
 //              no battle-by-battle tables.
+//   --threat   every battle fought at this threat (what the defenders may field at once) in place of
+//              each clip's own (10); the header line names it.
 //   --doctrine every battle against this doctrine's forces (combined, armoredFist, entrenched, raiders,
 //              longGuns) in place of each clip's own; the header line names it.
 //   --patch    a JSON file of values deep-merged into the content and tuning tables for the run, by
@@ -35,7 +37,11 @@
 //              rockets did, all means a battle, and how long a soldier killed and a pair wiped out lived;
 //              then a third for mobile radars: fielded, seconds of track, killed and by what (crushed,
 //              missiles, shells, guns, beams, other), the hits and damage the hull took from the enemy's
-//              lobbed shells and its missiles (every battle), and how long a radar killed lived.
+//              lobbed shells and its missiles (every battle), and how long a radar killed lived;
+//              then a fourth for the siege tanks, a line each kind: battles with one, totals fielded,
+//              seen, killed and by what, rounds fired and those on the hull or the trailer, their
+//              damage a tank seen (main gun, other turrets, both) and a minute in sight, and how long
+//              one killed lived from first sight (the mean and the range).
 //
 // Whole runs instead of battles: `npm run bench -- --runs N [...]`, the run bench (scripts/run-bench.mjs,
 // whose header lists its flags): the bot plays N whole runs a hull and style, map, depots, and events.
@@ -106,6 +112,7 @@ async function battleBench() {
     ...given('hull'),
     ...given('style'),
     ...given('mode'),
+    ...given('threat', Number),
     ...given('doctrine'),
   };
   const patch = value('patch') === undefined ? undefined : JSON.parse(readFileSync(value('patch'), 'utf8'));
@@ -121,11 +128,13 @@ async function battleBench() {
     const { MODES } = await server.ssrLoadModule('/src/content/modes.ts');
     const { DOCTRINES } = await server.ssrLoadModule('/src/content/doctrines.ts');
     if (opts.mode !== undefined && !(opts.mode in MODES)) throw new Error(`--mode: no mode "${opts.mode}" (${Object.keys(MODES).join(', ')})`);
+    if (opts.threat !== undefined && !(opts.threat > 0)) throw new Error('--threat: more than 0');
     if (opts.doctrine !== undefined && !(opts.doctrine in DOCTRINES)) throw new Error(`--doctrine: no doctrine "${opts.doctrine}" (${Object.keys(DOCTRINES).join(', ')})`);
     const pursuit = opts.mode === 'pursuit';
     const style =
       (opts.style !== undefined && opts.style !== DEFAULT_BOT_STYLE ? `; style: ${BOT_STYLES[opts.style].name}` : '') +
       (opts.mode !== undefined && !pursuit ? `; mode: ${MODES[opts.mode].name}` : '') +
+      (opts.threat !== undefined ? `; threat: ${opts.threat}` : '') +
       (opts.doctrine !== undefined ? `; doctrine: ${DOCTRINES[opts.doctrine].name}` : '') +
       (patch !== undefined ? `; patch: ${value('patch')}` : '');
     const t0 = performance.now();

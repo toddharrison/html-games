@@ -105,6 +105,42 @@ describe('music heat', () => {
     expect(g.read(w).ended).toEqual([]); // handed over once
   });
 
+  describe("the siege tank's kin (SPEC §7.1): heard as the siege tank", () => {
+    const down = (e: Enemy) => {
+      e.alive = false;
+      return { type: 'enemyDestroyed' as const, id: e.id, enemy: e.def.id, x: 0, y: 0, cause: 'shot' as const };
+    };
+
+    it("a twin siege tank sighted, or a barrage tank alone, brings the siege tank's theme", () => {
+      for (const kind of ['twinSiegeTank', 'barrageTank'] as const) {
+        const w = world();
+        onScreen(w, kind);
+        expect(gauge().read(w).themes).toEqual(['siegeTank']);
+      }
+    });
+
+    it('a siege tank and a twin together bring it once', () => {
+      const w = world();
+      onScreen(w, 'siegeTank');
+      onScreen(w, 'twinSiegeTank', 160);
+      expect(gauge().read(w).themes).toEqual(['siegeTank']);
+    });
+
+    it('with one of each on the field, the first death is no fall (the theme stays); the last is', () => {
+      const w = world();
+      const g = gauge();
+      const twin = onScreen(w, 'twinSiegeTank');
+      const barrage = onScreen(w, 'barrageTank', 180);
+      expect(g.read(w).themes).toEqual(['siegeTank']);
+      g.observe([down(twin)], 0);
+      // The director plays a fall only for a theme gone from `themes` and named in `ended`.
+      const first = g.read(w);
+      expect(first.themes).toEqual(['siegeTank']);
+      g.observe([down(barrage)], 0);
+      expect(g.read(w)).toMatchObject({ themes: [], ended: ['siegeTank'] });
+    });
+  });
+
   describe('with a Monolith behind (a Pursuit)', () => {
     /** A quiet Pursuit with the lead at this share of its ceiling. */
     function pursuit(share: number): World {

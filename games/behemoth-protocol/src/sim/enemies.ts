@@ -387,7 +387,7 @@ function aimAndFire(w: World, e: Enemy, dt: number): void {
     }
     return;
   }
-  aimGun(w, e, e, { turretDegPerSec: d.turretDegPerSec, fireRange: d.fireRange, aimTime: d.aimTime, pivot: CENTER, target: d.target ?? 'behemoth' }, dt);
+  aimGun(w, e, e, { turretDegPerSec: d.turretDegPerSec, fireRange: d.fireRange, minRange: d.minRange, aimTime: d.aimTime, pivot: CENTER, target: d.target ?? 'behemoth' }, dt);
   for (const g of e.guns) aimGun(w, e, g, g.def, dt);
 }
 
@@ -451,6 +451,14 @@ function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number): void 
     g.salvoLeft = 0;
     return;
   }
+  // A gun that can't engage up close (SPEC §7.1 barrage tank's pod): with its target inside the
+  // mount's minimum range it lays nothing, drops an aim under way, and cuts off its volley. The
+  // reload counts on, so it lays again (a whole aim) once the target is back outside.
+  if (m.minRange !== undefined && d < m.minRange) {
+    g.windup = 0;
+    g.salvoLeft = 0;
+    return;
+  }
 
   if (g.salvoLeft > 0) {
     g.salvoTimer -= dt;
@@ -485,6 +493,37 @@ function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number): void 
   if (!enemyCanSee(w, e)) return;
   g.windup = m.aimTime;
   if (e.def.lockOn && g === e) w.events.push({ type: 'lockOn', id: e.id, x: e.x, y: e.y, time: m.aimTime });
+}
+
+/**
+ * Where a gun's round leaves: the muzzle of the barrel that fires it, `WeaponDef.barrels`' offset
+ * across the turret's line (one barrel: on the line).
+ */
+export function muzzleAt(at: { x: number; y: number }, turret: number, weapon: WeaponDef, barrel: number): { x: number; y: number } {
+  const side = weapon.barrels?.[barrel] ?? 0;
+  const c = Math.cos(turret);
+  const s = Math.sin(turret);
+  return { x: at.x + c * weapon.muzzle - s * side, y: at.y + s * weapon.muzzle + c * side };
+}
+
+/** The barrel a gun's next round leaves from: a volley's rounds go from its barrels in turn, the first from the first. */
+function nextBarrel(g: EnemyGun): number {
+  const round = g.salvoLeft > 0 ? (g.weapon?.salvo?.count ?? 1) - g.salvoLeft : 0;
+  return round % (g.weapon?.barrels?.length ?? 1);
+}
+
+/**
+ * A gun's telegraph, for the view's glint: the barrel its next round leaves from, and how far along
+ * (0 to 1) the wait for that round is. The aim before a volley's first round; on a gun of several
+ * barrels (`WeaponDef.barrels`, SPEC §7.1 twin siege tank) also the salvo's interval before each
+ * round after it, at that round's own barrel. Null when it isn't laying a round.
+ */
+export function telegraph(g: EnemyGun, aimTime: number): { barrel: number; progress: number } | null {
+  if (!g.weapon) return null;
+  if (g.windup > 0) return { barrel: 0, progress: aimTime > 0 ? clamp(1 - g.windup / aimTime, 0, 1) : 1 };
+  const interval = g.weapon.salvo?.interval ?? 0;
+  if (g.weapon.barrels && g.salvoLeft > 0 && interval > 0) return { barrel: nextBarrel(g), progress: clamp(1 - g.salvoTimer / interval, 0, 1) };
+  return null;
 }
 
 /** Whether a weapon's missile finds the hull by itself (a guided one is steered in by its team: that's the red lock). */
@@ -589,8 +628,7 @@ export function endVolleys(w: World, gone: (e: Enemy) => boolean): void {
 
 function fireRound(w: World, e: Enemy, g: EnemyGun, at: { x: number; y: number }): void {
   if (!g.weapon) return;
-  const mx = at.x + Math.cos(g.turret) * g.weapon.muzzle;
-  const my = at.y + Math.sin(g.turret) * g.weapon.muzzle;
+  const { x: mx, y: my } = muzzleAt(at, g.turret, g.weapon, nextBarrel(g));
   const zone = g.weapon.barrage ? g.zone : undefined;
   // A mobile radar's track on the hull steadies the guns it serves (SPEC §7.8), as each round leaves.
   const aid = served(w, e);

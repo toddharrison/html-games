@@ -175,6 +175,9 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   batteryShells: { sound: 'howitzer', size: 1 },
   siegeCannon: { sound: 'howitzer', size: 0.95 },
   siegeAutocannon: { sound: 'autocannon', size: 0.4 },
+  // The twin siege tank's barrels and the barrage tank's pod: the siege cannon's and the launcher's own.
+  twinSiegeCannon: { sound: 'howitzer', size: 0.95 },
+  barragePod: { sound: 'missile', size: 0.5 },
   // A sharp crack from the hedge, smaller than a tank's gun.
   hedgeGunShot: { sound: 'cannon', size: 0.45 },
   trapdoorRocket: { sound: 'rocket', size: 0.5 },

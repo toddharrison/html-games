@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { WEAPONS } from '../content/weapons';
-import { gunPivot } from '../sim/enemies';
+import { gunPivot, muzzleAt, telegraph } from '../sim/enemies';
 import { aloft, altitude, type Enemy, type EnemyGun, type Projectile } from '../sim/entities';
 import { masked } from '../sim/mask';
 import { shieldFacing, shieldUp } from '../sim/sappers';
@@ -194,19 +194,22 @@ class EnemyView {
   }
 }
 
-/** A gun's aim telegraph at its muzzle: grows and brightens as the shot approaches; hidden otherwise. */
+/**
+ * A gun's telegraph at the muzzle its next round leaves from (`telegraph`): grows and brightens as
+ * the shot approaches; hidden otherwise. A gun of several barrels (the twin siege tank's) shows it at
+ * each barrel in turn, before each round.
+ */
 function showGlint(glint: Phaser.GameObjects.Image, g: EnemyGun, aimTime: number, x: number, y: number, turret: number): void {
-  if (!(g.windup > 0 && g.weapon)) {
+  const t = telegraph(g, aimTime);
+  if (!t || !g.weapon) {
     glint.setVisible(false);
     return;
   }
-  const progress = 1 - g.windup / aimTime;
-  const mx = x + Math.cos(turret) * g.weapon.muzzle;
-  const my = y + Math.sin(turret) * g.weapon.muzzle;
+  const m = muzzleAt({ x, y }, turret, g.weapon, t.barrel);
   glint
-    .setPosition(viewX(mx, my), viewY(mx))
-    .setScale(progress < 0.5 ? 1 : 2)
-    .setAlpha(0.5 + 0.5 * progress)
+    .setPosition(viewX(m.x, m.y), viewY(m.x))
+    .setScale(t.progress < 0.5 ? 1 : 2)
+    .setAlpha(0.5 + 0.5 * t.progress)
     .setVisible(true);
 }
 

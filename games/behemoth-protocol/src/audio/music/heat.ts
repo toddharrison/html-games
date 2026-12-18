@@ -1,3 +1,4 @@
+import { ENEMIES, type EnemyId } from '../../content/enemies';
 import type { SimEvent } from '../../sim/events';
 import { frameRight } from '../../sim/frame';
 import { pursuitLead } from '../../sim/monolith';
@@ -18,7 +19,9 @@ import { LAST_STAND } from './scores';
  *   behind and the whole orchestra when it is on you, with or without a fight ahead.
  *
  * A themed big enemy is on the field from its first sighting until it dies or is left behind
- * (despawned), so one backing in and out of the frame doesn't replay its stinger.
+ * (despawned), so one backing in and out of the frame doesn't replay its stinger. A kind may carry
+ * another's theme (`EnemyDef.theme`: the twin siege tank and the barrage tank are heard as the
+ * siege tank), and the theme is on the field while any of the kinds that carry it is.
  */
 export const HEAT = {
   /** Threat on screen that counts as a full fight (a heavy tank is 2, a siege tank 4). */
@@ -52,12 +55,17 @@ export function leadHeat(lead: number, ceiling: number, caught: boolean): number
   return caught ? 1 : HEAT.monolith * Math.max(0, 1 - lead / ceiling);
 }
 
+/** The theme a kind of enemy is heard by: its own, or the one it carries (`EnemyDef.theme`). */
+function themeOf(kind: EnemyId): string {
+  return ENEMIES[kind].theme ?? kind;
+}
+
 export class HeatGauge {
   private bump = 0;
   private time: number | null = null;
   private downed: string[] = [];
 
-  /** `themed`: whether a kind of enemy has a theme in the music. */
+  /** `themed`: whether a theme (named by the kind it is for) is in the music. */
   constructor(private readonly themed: (enemy: string) => boolean) {}
 
   /** Takes in a frame's events. */
@@ -77,9 +85,11 @@ export class HeatGauge {
         case 'alert':
           this.add(HEAT.alertWave);
           break;
-        case 'enemyDestroyed':
-          if (this.themed(ev.enemy)) this.downed.push(ev.enemy);
+        case 'enemyDestroyed': {
+          const theme = themeOf(ev.enemy);
+          if (this.themed(theme)) this.downed.push(theme);
           break;
+        }
       }
     }
   }
@@ -92,7 +102,8 @@ export class HeatGauge {
     const right = frameRight(w.frame);
     for (const e of w.enemies) {
       if (!e.alive || !e.ai.sighted) continue;
-      if (this.themed(e.def.id)) bosses.add(e.def.id);
+      const theme = themeOf(e.def.id);
+      if (this.themed(theme)) bosses.add(theme);
       if (!e.hidden && e.x >= w.frame.left && e.x <= right) threat += e.def.threat;
     }
     const presence = Math.min(1, threat / HEAT.presenceFull);

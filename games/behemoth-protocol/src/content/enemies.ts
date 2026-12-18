@@ -29,6 +29,8 @@ export type EnemyId =
   | 'commandPost'
   | 'artillery'
   | 'siegeTank'
+  | 'twinSiegeTank'
+  | 'barrageTank'
   | 'hedgeGun'
   | 'bombTruck'
   | 'skiTroops'
@@ -110,6 +112,8 @@ export interface EnemyTurretDef {
   pivot: { x: number; y: number };
   turretDegPerSec: number;
   fireRange: number;
+  /** It can't engage a target nearer than this (SPEC §7.1 barrage tank's pod); see `EnemyDef.minRange`. Missing = none. */
+  minRange?: number;
   aimTime: number;
   target: GunTarget;
 }
@@ -148,6 +152,12 @@ export interface EnemyDef {
   target?: GunTarget;
   /** Engagement range for opening fire. */
   fireRange: number;
+  /**
+   * The main gun can't engage a target nearer than this (SPEC §7.1 barrage tank: its pod can't
+   * bring its missiles round that tight). Inside it the gun starts no aim, and one under way is
+   * dropped and its volley cut off, the reload already counting (`aimGun`, sim/enemies.ts). Missing = none.
+   */
+  minRange?: number;
   /**
    * Aim telegraph: seconds the unit visibly lines up before each shot, so the player can react.
    * Big attacks get longer telegraphs. Units only open fire while inside the visible frame
@@ -251,6 +261,11 @@ export interface EnemyDef {
   jump?: JumpDef;
   /** A mobile radar (SPEC §7.8, `sim/radar.ts`): while it holds a track on the hull, the guns it serves shoot straighter. */
   radar?: RadarDef;
+  /**
+   * The kind whose theme the music plays for it (SPEC §11.4; `HeatGauge`): the twin siege tank and
+   * the barrage tank are heard as the siege tank, its stinger, march, and fall. Missing = its own.
+   */
+  theme?: EnemyId;
 }
 
 /**
@@ -383,6 +398,44 @@ function trainVehicle() {
     behavior: fixed(),
     spawn: 'objective',
     threat: 0,
+  } satisfies Partial<EnemyDef>;
+}
+
+/** The siege tank's rear-deck autocannon, which the barrage tank keeps: for the drones and the trailer, then the hull. */
+function rearAutocannon(): EnemyTurretDef {
+  return { weapon: 'siegeAutocannon', pivot: { x: -9, y: 0 }, turretDegPerSec: 140, fireRange: 200, aimTime: 0.5, target: 'support' };
+}
+
+/**
+ * What the three siege tanks share (SPEC §7.1): the superheavy hull, its armor and speed, how it
+ * holds the line ahead and backs off glacis first, its price, and its ram rule. Each entry gives its
+ * guns and its banner. A function, as `trainVehicle` is, so no two units share a behavior object.
+ */
+function siegeHull() {
+  return {
+    // A mini-boss: about 20 s under everything a stock Behemoth has, head-on.
+    hp: 360,
+    targetClass: 'heavy',
+    facing: SUPERHEAVY_FACING,
+    // Backs up at its full (slow) speed, so its glacis stays toward the Behemoth until it's passed.
+    reverseSpeed: 30,
+    radius: 13,
+    obstacle: 'heavy',
+    mobility: 'tracked',
+    canHide: false,
+    // Slower than the Behemoth's cruise: it can't hold its distance for long.
+    maxSpeed: 30,
+    accel: 16,
+    behavior: holdAhead({
+      orbit: { minRange: 100, maxRange: 150, angularSpeed: 0.15 },
+      arc: 20,
+      rearInset: 0.2,
+      siege: { minRange: 80, maxRange: 130, angularSpeed: 0.15, coverReach: 0 },
+    }),
+    spawn: 'ahead',
+    threat: 4,
+    salvage: 45,
+    ramDamage: 90,
   } satisfies Partial<EnemyDef>;
 }
 
@@ -899,36 +952,55 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     // flank, or drive it down: it's too big to crush, but a ram hurts it badly.
     id: 'siegeTank',
     name: 'Siege tank',
-    // A mini-boss: about 20 s under everything a stock Behemoth has, head-on.
-    hp: 360,
-    targetClass: 'heavy',
-    facing: SUPERHEAVY_FACING,
-    // Backs up at its full (slow) speed, so its glacis stays toward the Behemoth until it's passed.
-    reverseSpeed: 30,
-    radius: 13,
-    obstacle: 'heavy',
-    mobility: 'tracked',
-    canHide: false,
-    // Slower than the Behemoth's cruise: it can't hold its distance for long.
-    maxSpeed: 30,
-    accel: 16,
+    ...siegeHull(),
     turretDegPerSec: 35,
     weapon: 'siegeCannon',
     fireRange: 260,
     aimTime: 1,
+    // The rear deck's autocannon: for the drones and the trailer while the main gun works the hull.
+    turrets: [rearAutocannon()],
+    callout: { text: 'Siege tank sighted\nGo for its flanks', per: 'unit' },
+  },
+  twinSiegeTank: {
+    // The siege tank's hull with one turret carrying two siege cannons (SPEC §7.1; the user's, Dec 18,
+    // 2026): the pair fires one barrel after the other at the hull, then a long reload. No second
+    // turret: a repair drone and the trailer are safe from it, and nothing guards its rear deck.
+    id: 'twinSiegeTank',
+    name: 'Twin siege tank',
+    ...siegeHull(),
+    turretDegPerSec: 35,
+    weapon: 'twinSiegeCannon',
+    fireRange: 260,
+    aimTime: 1,
+    callout: { text: 'Twin siege tank sighted\nIts rear deck is unguarded', per: 'unit' },
+    rare: true,
+    theme: 'siegeTank',
+  },
+  barrageTank: {
+    // The siege tank's hull with a boxed launch pod where the main turret was (SPEC §7.1; the user's,
+    // Dec 18, 2026): it ripples six of the missile launcher's missiles from the launcher's range, with
+    // the launcher's lock, and can't engage up close. It keeps the siege tank's rear autocannon.
+    id: 'barrageTank',
+    name: 'Barrage tank',
+    ...siegeHull(),
+    // It stands off past the pod's minimum range, where the siege tank closes to 100-150.
     behavior: holdAhead({
-      orbit: { minRange: 100, maxRange: 150, angularSpeed: 0.15 },
+      orbit: { minRange: 150, maxRange: 200, angularSpeed: 0.15 },
       arc: 20,
       rearInset: 0.2,
-      siege: { minRange: 80, maxRange: 130, angularSpeed: 0.15, coverReach: 0 },
+      siege: { minRange: 130, maxRange: 180, angularSpeed: 0.15, coverReach: 0 },
     }),
-    spawn: 'ahead',
-    threat: 4,
-    salvage: 45,
-    // The rear deck's autocannon: for the drones and the trailer while the main gun works the hull.
-    turrets: [{ weapon: 'siegeAutocannon', pivot: { x: -9, y: 0 }, turretDegPerSec: 140, fireRange: 200, aimTime: 0.5, target: 'support' }],
-    ramDamage: 90,
-    callout: { text: 'Siege tank sighted\nGo for its flanks', per: 'unit' },
+    // The pod is laid as a missile launcher's is: its traverse, range, and lock.
+    turretDegPerSec: 90,
+    weapon: 'barragePod',
+    fireRange: 300,
+    // About where the hull's AP guns start to reach (the mobile radar runs from 110).
+    minRange: 110,
+    aimTime: 1.1,
+    turrets: [rearAutocannon()],
+    callout: { text: 'Barrage tank sighted\nClose in, or shoot its missiles down', per: 'unit' },
+    rare: true,
+    theme: 'siegeTank',
   },
   hedgeGun: {
     // Temperate's own unit (SPEC §7.4): a towed anti-tank gun dug into a hedgerow beside the path,

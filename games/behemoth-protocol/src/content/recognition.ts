@@ -30,6 +30,8 @@ const PLACE: Record<EnemyId, GroupId> = {
   gunTruck: 'field',
   mobileRadar: 'field',
   siegeTank: 'field',
+  twinSiegeTank: 'field',
+  barrageTank: 'field',
   hovercraft: 'field',
   gunEmplacement: 'fixed',
   rocketBunker: 'fixed',

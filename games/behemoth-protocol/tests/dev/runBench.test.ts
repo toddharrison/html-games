@@ -9,10 +9,10 @@ import { TILE } from '../../src/render/tileFrames';
 import { DOCTRINE_IDS, DOCTRINES } from '../../src/content/doctrines';
 import { benchReport, newTally, PURSUIT_BENCH, runBench, tallyReport, tallyStep, withBenchPatch, type BenchPatch } from '../../src/dev/bench';
 import { benchRun, INCOMES, RUN_FIELD, runBenchReport, runTallyReport, SPEND_OF, SPENDS, type RunResult } from '../../src/dev/runBench';
-import { demoRun } from '../../src/scenes/demo';
+import { DEMO, demoRun } from '../../src/scenes/demo';
 import { currentBattle } from '../../src/sim/run';
 import { createWorld } from '../../src/sim/world';
-import { WEAPONS, type ShellSpec } from '../../src/content/weapons';
+import { WEAPONS, type MissileSpec, type ShellSpec } from '../../src/content/weapons';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
 import { damageEnemy } from '../../src/sim/projectiles';
 import { POINT_DEFENSE_SHOT, spawnProjectile } from '../../src/sim/weapons';
@@ -163,6 +163,17 @@ describe('the benches\u2019 patch, mode, doctrine, and tally', () => {
     expect(row).not.toEqual(plain);
   });
 
+  it('a threat asked for is every battle\u2019s, and changes nothing else', { timeout: 30_000 }, () => {
+    const plain = runBench({ count: 2, seconds: 10 });
+    expect(plain.every((r) => r.clip.threat === DEMO.threat)).toBe(true);
+    expect(runBench({ count: 2, seconds: 10, threat: DEMO.threat })).toEqual(plain);
+    const rows = runBench({ count: 2, seconds: 10, threat: 7 });
+    expect(rows.map((r) => r.clip)).toEqual(plain.map((r) => ({ ...r.clip, threat: 7 })));
+    expect(rows).not.toEqual(plain);
+    // A doctrine's battle too.
+    expect(runBench({ count: 1, seconds: 1, doctrine: 'armoredFist', threat: 7 })[0]!.clip.threat).toBe(7);
+  });
+
   it('the tally counts teams aboard, charges gone off, wall guns, batteries, and rounds the enemy shot down', () => {
     const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21 });
     const own = w.behemoth.hardpoints.find((h) => h.weapon?.projectile.kind === 'intercept')!.weapon!.id;
@@ -263,20 +274,82 @@ describe('the benches\u2019 patch, mode, doctrine, and tally', () => {
     expect(report[10]!.split(/\s{2,}/)).toEqual(['Class II', '1', '2.00', '0.02', '2.00', '1.00', '0.00', '1.00', '0.00', '0.00', '0.00', '1.00', '10.00', '1.00', '9.00', '4.5']);
   });
 
+  it('the tally counts each siege tank fielded, seen, and killed, what killed it, its life from first sight, and what each gun of it did to the hull', () => {
+    const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21 });
+    w.enemies.length = 0;
+    const b = w.behemoth;
+    const t = newTally();
+    const step = () => {
+      tallyStep(w, t);
+      w.events.length = 0;
+    };
+    const siege = spawnEnemy(w, 'siegeTank', b.x + 150, b.y - 60);
+    const twin = spawnEnemy(w, 'twinSiegeTank', b.x + 150, b.y + 60);
+    const barrage = spawnEnemy(w, 'barrageTank', b.x + 250, b.y);
+    siege.ai.sighted = twin.ai.sighted = true;
+    step();
+    // The twin's pair, the siege tank's cannon, and the barrage tank's pod and its rear gun (the siege tank's gun, the barrage tank's round).
+    const from = (e: typeof siege, weapon: 'twinSiegeCannon' | 'siegeCannon' | 'barragePod' | 'siegeAutocannon', dy = 0) => spawnProjectile(w, 'enemy', WEAPONS[weapon], e.x - 15, e.y + dy, Math.PI);
+    const pair = [from(twin, 'twinSiegeCannon', -3), from(twin, 'twinSiegeCannon', 3)];
+    from(siege, 'siegeCannon');
+    const missile = from(barrage, 'barragePod');
+    const rear = from(barrage, 'siegeAutocannon', 4);
+    step();
+    // The barrage tank comes into view a second in; the pair strikes the hull and the trailer, the missile and the rear gun's round the hull, and something else the hull.
+    w.time += 1;
+    barrage.ai.sighted = true;
+    for (const p of [...pair, missile, rear]) p.alive = false;
+    w.events.push(
+      { type: 'behemothHit', arc: 'right', damage: 26, x: pair[0]!.x, y: pair[0]!.y },
+      { type: 'trailerHit', damage: 26, x: pair[1]!.x, y: pair[1]!.y },
+      { type: 'behemothHit', arc: 'right', damage: 9, x: missile.x, y: missile.y },
+      { type: 'behemothHit', arc: 'right', damage: 3, x: rear.x, y: rear.y },
+      { type: 'behemothHit', arc: 'right', damage: 5, x: b.x, y: b.y + 40 },
+    );
+    step();
+    // The twin to a missile 4 s after it was seen, the siege tank rammed 2 s later; the barrage tank lives.
+    w.time += 3;
+    damageEnemy(w, twin, WEAPONS.launcherMissiles.projectile as MissileSpec, 1e4, 'top', 'shot');
+    step();
+    w.time += 2;
+    destroyEnemy(w, siege, 'crushed');
+    step();
+    const none = { crushed: 0, missile: 0, shell: 0, gun: 0, beam: 0, other: 0 };
+    expect(t.tanks.siegeTank).toMatchObject({ ...none, fielded: 1, seen: 1, killed: 1, lives: [6], shots: 1, hits: 0, mainDamage: 0, rearDamage: 0, crushed: 1 });
+    expect(t.tanks.twinSiegeTank).toMatchObject({ ...none, fielded: 1, seen: 1, killed: 1, lives: [4], shots: 2, hits: 2, mainDamage: 52, rearDamage: 0, missile: 1 });
+    expect(t.tanks.barrageTank).toMatchObject({ ...none, fielded: 1, seen: 1, killed: 0, lives: [], shots: 2, hits: 2, mainDamage: 9, rearDamage: 3 });
+    // A step's time in sight for each step it was alive and seen.
+    expect(t.tanks.twinSiegeTank.inSight).toBeCloseTo(3 / 60);
+    const report = tallyReport([{ name: 'Class II', tallies: [t, newTally()] }]).split('\n');
+    expect(report.slice(12, 14).join(' ')).toBe(
+      'Siege tanks, totals: battles with one; fielded, seen, killed, and by what; rounds fired and on the hull or the trailer; their damage a tank seen, by the main gun, the other turrets, and both, and a minute in sight; life in seconds from first sight, a tank killed:',
+    );
+    expect(report[14]!.trim().split(/\s{2,}/)).toEqual(['battles', 'with', 'fielded', 'seen', 'killed', 'crushed', 'missiles', 'shells', 'guns', 'beams', 'other', 'shots', 'hits', 'main dmg', 'rear dmg', 'dmg', 'dmg/min', 'life', 'range']);
+    expect(report.slice(15).map((l) => l.split(/\s{2,}/)[1])).toEqual(['Siege tank', 'Twin siege tank', 'Barrage tank']);
+    expect(report[16]!.split(/\s{2,}/)).toEqual(['Class II', 'Twin siege tank', '2', '1', '1', '1', '1', '0', '1', '0', '0', '0', '0', '2', '2', '52.0', '0.0', '52.0', '62400.0', '4.0', '4-4']);
+  });
+
   it('every battle of both benches carries its tally; the tables say nothing of it unless asked', { timeout: 30_000 }, () => {
     const rows = runBench({ count: 2, seconds: 3 });
-    for (const r of rows) expect(Object.keys(r.tally)).toEqual(Object.keys(newTally()));
+    for (const r of rows) {
+      expect(Object.keys(r.tally)).toEqual(Object.keys(newTally()));
+      expect(Object.keys(r.tally.tanks)).toEqual(Object.keys(newTally().tanks));
+    }
     expect(benchReport(rows)).not.toContain('Sappers');
     const run = benchRun({ seed: 3, hull: 'class2', style: 'standard', ...SHORT });
     expect(run.tallies.length).toBeGreaterThanOrEqual(Math.max(1, run.summary.battles));
     expect(runBenchReport([run])).not.toContain('Sappers');
     const lines = runTallyReport([run]).split('\n');
-    // The sappers' and guards' table, the jump troops', and the mobile radars'.
-    expect(lines).toHaveLength(11);
+    // The sappers' and guards' table, the jump troops', the mobile radars', and the siege tanks' (a line a kind).
+    expect(lines).toHaveLength(18);
     const name = `${CHASSIS.class2.name.padEnd(13)}${BOT_STYLES.standard.name}`;
     for (const line of [lines[2]!, lines[6]!, lines[10]!]) {
       expect(line.startsWith(name)).toBe(true);
       expect(line.slice(name.length).trim().split(/\s+/)[0]).toBe(String(run.tallies.length));
+    }
+    for (const line of lines.slice(15)) {
+      expect(line.startsWith(name)).toBe(true);
+      expect(line.slice(name.length).trim().split(/\s{2,}/)[1]).toBe(String(run.tallies.length));
     }
   });
 });

@@ -21,8 +21,8 @@
 //   --tally       after the tables, a line a hull and style of means over every battle fought: sapper
 //                 teams aboard, their charges gone off on the hull and on the ground, Breach wall guns
 //                 and field batteries destroyed, the player's rounds shot down by enemy point defense;
-//                 then the jump troops' table and the mobile radars' (the battle bench's --tally,
-//                 scripts/bench.mjs)
+//                 then the jump troops' table, the mobile radars', and the siege tanks' (the battle
+//                 bench's --tally, scripts/bench.mjs)
 
 import { fork } from 'node:child_process';
 import { readFileSync } from 'node:fs';

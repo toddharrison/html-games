@@ -472,11 +472,11 @@ describe('Recognition', () => {
     expect([...RECORD_KINDS].sort()).toEqual([...ENEMY_IDS, 'monolith'].sort());
     expect(new Set(RECORD_KINDS).size).toBe(RECORD_KINDS.length);
     expect(RECORD_KINDS).toEqual(RECOGNITION.flatMap((g) => g.kinds));
-    expect(RECORD_KINDS).toHaveLength(40);
+    expect(RECORD_KINDS).toHaveLength(42);
   });
 
   it('groups them as the page does, each group in the roster order', () => {
-    expect(RECOGNITION.map((g) => [g.name, g.kinds.length])).toEqual([['Field units', 13], ['Fixed defenses', 6], ['Biome units', 5], ['The armored train', 15], ['The Monolith', 1]]);
+    expect(RECOGNITION.map((g) => [g.name, g.kinds.length])).toEqual([['Field units', 15], ['Fixed defenses', 6], ['Biome units', 5], ['The armored train', 15], ['The Monolith', 1]]);
     const [field, fixed, biome, train, monolith] = RECOGNITION.map((g) => g.kinds as readonly string[]);
     for (const kinds of [field!, fixed!, biome!, train!]) expect(kinds).toEqual(ENEMY_IDS.filter((id) => kinds.includes(id)));
     const cars = Object.values(TRAIN_CARS).map((c) => c.enemy);
@@ -728,7 +728,7 @@ describe('credit from the saves of a browser that has played before', () => {
       expect(r.earned.map((e) => e.id)).toEqual(['firstExtraction', 'objectiveTaken', 'deepStrike', 'directiveComplete', 'fullMeasure', 'longCampaign', 'hardLine', 'hardCampaign', 'decapitation']);
       expect(lockFor(r, { hull: 'skimmer' })!.line).toBe('Locked. Destroy 10 hovercraft: 0 of 10.');
       expect(lockFor(r, { hull: 'strider' })!.line).toBe('Locked. Identify every car of the armored train: 0 of 15.');
-      expect(identified(r)).toEqual({ have: 10, of: 40 });
+      expect(identified(r)).toEqual({ have: 10, of: 42 });
       expect(recordTotals(r)).toEqual({ runsFinished: 1, directivesComplete: 1, destroyed: 0 });
     });
 

@@ -37,6 +37,8 @@ All enemies are small next to the Behemoth. Variety comes from **role**, so the 
 | Armored train | Mini-boss | Runs on rail lines; a chain of destructible cars (see §7.3) | Everything |
 | Spider walker | Assault | Climbs ridges and rubble that block other vehicles. Wasteland biome unit (§7.4) | Rear armor, trailer |
 | Siege tank | Mini-boss | Superheavy; slow; **two turrets** (a huge cannon and a second gun, each tracking its own target; user's call, Nov 2026) | Front armor |
+| Twin siege tank | Mini-boss | The siege tank's hull with **one turret carrying two siege cannons** and no second turret (user's call, Dec 18, 2026): the pair fires one barrel after the other at one target, then a long reload. Nothing guards its rear deck | Front armor |
+| Barrage tank | Mini-boss | The siege tank's hull with **a multi-missile launch pod in place of the main turret** (user's call, Dec 18, 2026): a rippled salvo of guided missiles from long range; it keeps the siege tank's second turret. The pod can't engage up close | Hardpoints |
 | Jump troops | Fast armored infantry | A pair in powered armor with jump jets (§7.7). They keep pace with the hull in leaps and fire rockets from the ground between them; in the air only point defense and hunter drones can hit them | Flank and rear armor |
 | Attack helicopter | Air | Fast strafing runs; only PD, flak, and AP can hit it | Hardpoints |
 | *Stretch:* Bomber | Air | High-altitude bombing runs along a telegraphed line | Everything in the line |

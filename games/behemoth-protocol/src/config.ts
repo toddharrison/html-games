@@ -49,7 +49,8 @@ import { APPROACHES, type ApproachId } from './content/approaches';
 import { BIOMES, type BiomeId } from './content/biomes';
 import type { Piece } from './audio/music/score';
 import { PIECES, SCORES } from './audio/music/scores';
-import { DEFAULT_LATENCY, LATENCIES, type Latency } from './audio/context';
+import { DEFAULT_LATENCY, LATENCIES, RATES, type Latency, type RateAsk } from './audio/context';
+import { BAKE_VOICES, type BakeVoice } from './audio/music/bake';
 import { DIFFICULTIES, type DifficultyId } from './content/difficulties';
 import { DIRECTIVES, type DirectiveId } from './content/directives';
 import { CONDITIONS, type ConditionId } from './content/conditions';
@@ -513,6 +514,21 @@ export function musicFromUrl(p: URLSearchParams = params): Piece | 'off' | undef
 export function latencyFromUrl(p: URLSearchParams = params): Latency {
   const l = p.get('latency');
   return (LATENCIES as readonly string[]).includes(l ?? '') ? (l as Latency) : DEFAULT_LATENCY;
+}
+
+/** Playtest shortcut: the sound's sample rate (`?rate=device`, the device's own; `32000`). Default `auto`: the probe at start decides (audio/context.ts). */
+export function rateFromUrl(p: URLSearchParams = params): RateAsk {
+  const r = p.get('rate');
+  return (RATES as readonly string[]).includes(r ?? '') ? (r as RateAsk) : 'auto';
+}
+
+/**
+ * Playtest shortcut: the voices whose notes are rendered ahead and played from memory (`?bake=legno`; a
+ * list, comma-separated, of the voices `BAKE` allows). None unless asked: every note live, as always.
+ */
+export function bakeFromUrl(p: URLSearchParams = params): BakeVoice[] {
+  const asked = (p.get('bake') ?? '').split(',');
+  return BAKE_VOICES.filter((v) => asked.includes(v));
 }
 
 /** Playtest shortcut: the music's heat held at this (`?heat=0.6`, 0 to 1). */

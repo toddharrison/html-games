@@ -2,6 +2,7 @@
 // the game supplies, and a player that keeps the bars coming (docs/FEATURES.md §18–§21).
 // Imported as `@html-games/sound/music`.
 
+export { Bake, type BakeNote, type BakeOptions, type BakeStatus } from './bake.ts';
 export { barEvents, barRecordings, Director, FADE_FROM, HOLD_BARS, levelFor, timeline, type BarPlan, type MusicInput, type NoteEvent, type StingerPlay } from './director.ts';
 export { MusicEngine, SEAM, type Band, type Duck, type Instrument, type Seat, type Shot, type Stretch } from './engine.ts';
 export { chain, echo, ensemble, eq, lean, type EqBand, type Insert } from './inserts.ts';

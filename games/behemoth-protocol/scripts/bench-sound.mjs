@@ -3,8 +3,9 @@
 // its music, and both), each rendered offline in headless Chromium the way the battle scene plays it and
 // timed. Per second of sound: the audio thread's work as a share of one core, and the main thread's in
 // milliseconds. And what the 48-voice cap refused, and whether letting a voice go when its own sound
-// has ended cuts anything still to be heard (exits 1 if it does). (`npm run bench` is the autopilot's,
-// with no sound.)
+// has ended cuts anything still to be heard, and whether a baked col legno note is the live one and the
+// change from live to baked is clean (`bakeCheck`; exits 1 if either fails). (`npm run bench` is the
+// autopilot's, with no sound.)
 //
 //   npm run bench:sound [-- --runs 3 --only "two rotary guns,the machine idling"]   -> prints a table; renders/bench-sound.txt
 //   npm run bench:sound -- --music    -> where the music's cost goes, part by part; renders/bench-music.txt
@@ -14,7 +15,9 @@
 //                                        stand, with its recording; renders/bench-busiest.txt
 //   npm run bench:sound -- --where [--runs 3] [--only "as played,kHz"]
 //                                     -> where the busiest music's cost is now, voice by voice, and what a
-//                                        context at 32 or 24 kHz or a shorter hall would save; renders/bench-where.txt
+//                                        context at 32 or 24 kHz, the col legno baked (`?bake=legno`), or a shorter
+//                                        hall would save; then what the bake costs for each piece (time, memory);
+//                                        renders/bench-where.txt
 //
 // Read the rows against each other, and against the last run's: it's one machine's numbers, not a promise.
 
@@ -43,15 +46,17 @@ try {
     reportBench(root, 'Behemoth Protocol music at its busiest', runs, results, [], 'bench-busiest.txt');
   } else if (args.includes('--where')) {
     const results = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.where(${runs}, ${JSON.stringify(only)}))`);
-    reportBench(root, 'Behemoth Protocol music, where its cost is', runs, results, [], 'bench-where.txt');
+    const bakes = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.bakeCosts())`);
+    reportBench(root, 'Behemoth Protocol music, where its cost is', runs, results, bakes, 'bench-where.txt');
   } else if (args.includes('--music')) {
     const results = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.musicParts(${runs}))`);
     reportBench(root, 'Behemoth Protocol music', runs, results, [], 'bench-music.txt');
   } else {
     const letGo = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.letGoCheck())`);
-    if (!letGo.ok) process.exitCode = 1;
+    const baked = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.bakeCheck())`);
+    if (!letGo.ok || !baked.ok) process.exitCode = 1;
     const results = await b.evaluate(`import('/src/audio/soundBench.ts').then((m) => m.run(${runs}, ${JSON.stringify(only)}))`);
-    reportBench(root, 'Behemoth Protocol', runs, results, [letGo.line]);
+    reportBench(root, 'Behemoth Protocol', runs, results, [letGo.line, ...baked.lines]);
   }
   if (b.errors.length) {
     console.log(b.errors.join('\n'));

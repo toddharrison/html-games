@@ -7,12 +7,13 @@ import { AlarmWatch, CueLimiter, cuesFor, engineState, HOLDS, MonolithWatch, mon
 import { MusicPlayer, type RecordingLoader } from '@html-games/sound/music';
 import { duckFor } from './music/duck';
 import { HeatGauge } from './music/heat';
+import { bakeLine, bakePiece, type PieceBake } from './music/bake';
 import { BAND } from './music/orchestra';
 import { PaceGauge } from './music/pace';
 import { pieceRecordings, recordingStatus } from './music/recordings';
 import type { Piece, VoiceId } from './music/score';
 import { JUGGERNAUT, MONOLITH_DOWN, PIECES } from './music/scores';
-import { deskFromUrl, heatFromUrl, latencyFromUrl, musicFromUrl } from '../config';
+import { bakeFromUrl, deskFromUrl, heatFromUrl, latencyFromUrl, musicFromUrl } from '../config';
 import { latencyLine } from './context';
 import { deskPiece, deskRecordingBytes, deskSession, deskStatus } from './deskSession';
 import { random } from './random';
@@ -48,6 +49,8 @@ export class BattleAudio {
   /** The playing piece's recordings (the wind), fetched and decoded as its music starts. */
   private recordings: { piece: Piece; loader: RecordingLoader } | null = null;
   private heat: HeatGauge | null = null;
+  /** `?bake`: the piece's baked voices, rendered ahead as its music starts. */
+  private bake: PieceBake | null = null;
   private readonly pace = new PaceGauge();
 
   private constructor(
@@ -64,6 +67,7 @@ export class BattleAudio {
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       audio.synth.destroy();
       audio.music?.destroy();
+      audio.bake?.stop();
     });
     return audio;
   }
@@ -85,12 +89,18 @@ export class BattleAudio {
     // Only this piece's sound files, from now; the music doesn't wait for them. `?desk`: the desk's kept file of a name wins.
     const recordings = pieceRecordings(this.synth.ctx, piece, desk ? deskRecordingBytes() : undefined);
     this.recordings = { piece, loader: recordings };
+    // `?bake`: the voices asked for are rendered ahead, from now, at the context's own rate; each note plays live until its takes are ready.
+    const bake = bakeFromUrl();
+    this.bake = bake.length ? bakePiece(piece, bake, { seed: Math.floor(random() * 2 ** 31) }) : null;
     // A timer ticks it, so its bars keep coming whatever the frame rate.
-    this.music = new MusicPlayer(this.synth.ctx, this.out, BAND, piece, read, {
+    this.music = new MusicPlayer(this.synth.ctx, this.out, this.bake?.band ?? BAND, piece, read, {
       pace: () => this.pace.read(w.behemoth.chassis.speed, !!w.lastStand),
       recordings: recordings.sound,
     }).run();
     if (this.paused) this.music.setPaused(true);
+    void this.bake?.start(this.synth.ctx.sampleRate).then(() => {
+      for (const [, b] of this.bake?.bakes ?? []) if (b.status.error) console.warn(`The music plays its notes live: the bake failed (${b.status.error}).`);
+    });
   }
 
   handle(events: readonly SimEvent[], w: World, wet: (x: number, y: number) => boolean): void {
@@ -179,6 +189,11 @@ export class BattleAudio {
     const extra = [...input.themes, ...plan.stingers.map((s) => `[${s.id}]`)].join(' ');
     const recorded = this.recordings ? recordingStatus(this.recordings.piece, this.recordings.loader, plan.layers) : '';
     return `MUSIC L${plan.level}${plan.leaving.length ? ' FADE' : ''} HEAT ${input.heat.toFixed(2)} TEMPO ${Math.round(pace * 100)}%${m.playing ? '' : ' OFF'}${recorded}${extra ? ` ${extra}` : ''}${deskFromUrl() ? ` ${deskStatus()}` : ''}`;
+  }
+
+  /** `?bake`'s state for the debug overlay, or null when nothing is baked. */
+  bakeStatus(): string | null {
+    return this.bake && bakeLine(this.bake.bakes);
   }
 
   setPaused(paused: boolean): void {

@@ -11,6 +11,7 @@ import { MODES } from './content/modes';
 import { TRIAL_IDS } from './content/trials';
 import { WEAPONS } from './content/weapons';
 import { LATENCIES } from './audio/context';
+import { BAKE, BAKE_VOICES } from './audio/music/bake';
 import { JUGGERNAUT, PIECES } from './audio/music/scores';
 import { LOOKS } from './render/looks';
 
@@ -126,6 +127,8 @@ export const PARAM_DEFS: readonly ParamDef[] = [
 
   { key: 'music', group: 'audio', label: 'Piece', help: "The battle's music: any piece, or off. Default: the biome's own, or the Monolith's in a Pursuit.", practice: false, input: { kind: 'select', options: () => [['off', 'off'], ...Object.entries(PIECES).map(([biome, p]): Option => [biome, `${p.id} (${biome})`]), [JUGGERNAUT.id, `${JUGGERNAUT.id} (a Pursuit)`]] } },
   { key: 'latency', group: 'audio', label: 'Latency', help: "The sound's output buffer: larger rides out the busy moments on a slow machine, smaller is heard sooner. Default: playback. Takes a reload.", practice: false, input: { kind: 'select', options: () => LATENCIES.map((l): Option => [l, l]) } },
+  { key: 'rate', group: 'audio', label: 'Sample rate', help: "The sound's sample rate: the device's own, or 32 kHz (a third cheaper; nothing above 16 kHz is heard). Default: a quick check at start picks 32 kHz on a machine too slow for the music. Takes a reload.", practice: false, input: { kind: 'select', options: () => [['device', "the device's own"], ['32000', '32 kHz']] } },
+  { key: 'bake', group: 'audio', label: 'Bake voices', help: "Renders every note of that voice the battle's piece can play ahead, on this machine, three takes each, and plays them from memory: lighter on a slow machine. Each note plays live until its takes are ready (the debug overlay's BAKE line). Default: every note live.", practice: false, input: { kind: 'select', options: () => BAKE_VOICES.map((v): Option => [v, BAKE[v].name]) } },
   { key: 'heat', group: 'audio', label: 'Heat', help: "Holds the music's heat (0 to 1) to hear each level; the last stand is still full.", practice: false, input: { kind: 'number', min: 0, max: 1, step: 0.1 } },
   { key: 'desk', group: 'audio', label: 'Sound desk session', help: "Plays the battle music with what the sound desk (sound.html) last saved in this browser: its settings, and each piece's changed parts.", practice: false, input: { kind: 'flag' } },
 

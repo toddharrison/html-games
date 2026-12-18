@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { deskFromUrl, latencyFromUrl, RESOLUTION, renderScale } from './config';
-import { makeAudioContext } from './audio/context';
+import { deskFromUrl, latencyFromUrl, rateFromUrl, RESOLUTION, renderScale } from './config';
+import { chooseRate, makeAudioContext } from './audio/context';
+import { probe } from './audio/probe';
 import { deskProblems, deskSession } from './audio/deskSession';
 import { BootScene } from './scenes/BootScene';
 import { DepotScene } from './scenes/DepotScene';
@@ -24,8 +25,9 @@ if (deskFromUrl()) {
 }
 
 const rs = renderScale(RESOLUTION);
-// Our own context, so the output buffer is ours to choose (audio/context.ts); Phaser unlocks it on the first click as it would its own.
-const context = makeAudioContext(latencyFromUrl());
+// Our own context, so the output buffer and the sample rate are ours to choose (audio/context.ts); Phaser unlocks it on the
+// first click as it would its own. Its rate can't change once it is made: the probe (a few tens of ms) decides it first.
+const context = makeAudioContext(latencyFromUrl(), await chooseRate(rateFromUrl(), probe));
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',

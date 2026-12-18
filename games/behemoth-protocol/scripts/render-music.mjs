@@ -2,13 +2,16 @@
 // the game: starts a Vite dev server, loads src/audio/music/render.ts in Playwright's headless
 // Chromium shell over the DevTools protocol, and writes what renderAll() returns.
 //
-//   npm run render:music [-- [--demos | --voices | --sounds | --tempo | --laststand] <out dir>]
+//   npm run render:music [-- [--demos | --voices | --sounds | --tempo | --laststand] [--rate <Hz>] [--bake] <out dir>]
 //
 // Writes to renders/music (git-ignored) unless told otherwise. --demos skips the slow battle
 // renders; --voices renders only the instruments on their own (voices.wav); --sounds only the
 // sound effects on their own (sounds.wav); --tempo renders something else: every piece at the tempos
 // the Behemoth's speed gives it (slow, cruise, fast, a drive that changes speed); --laststand every
-// piece's last stand (a limp, the charge blended in, the detonation, the finale).
+// piece's last stand (a limp, the charge blended in, the detonation, the finale). --rate renders at another
+// sample rate than 44.1 kHz (`--rate 32000`: what the slow-machine tier sounds like), the effects too.
+// --bake plays the music's col legno (every voice src/audio/music/bake.ts's `BAKE` allows) from takes
+// rendered before each render starts, as `?bake=legno` does in a battle once its takes are ready.
 //
 // A piece's recordings (the wind in Whiteout, Mirage, and Ashes) play in its renders as in a battle: the
 // page fetches the files from assets/music/ and the browser decodes them before bar 1 (Chromium decodes
@@ -27,7 +30,11 @@ import { openBrowser, serve } from '@html-games/sound/tools';
 const root = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 const only = ['sounds', 'voices', 'demos', 'tempo', 'laststand'].find((o) => args.includes(`--${o}`));
-const outDir = resolve(root, args.find((a) => !a.startsWith('--')) ?? 'renders/music');
+const at = args.indexOf('--rate');
+const rate = at < 0 ? undefined : Number(args[at + 1]);
+if (rate !== undefined && !(rate >= 8000 && rate <= 96000)) throw new Error(`--rate ${args[at + 1]}: give a sample rate in Hz, 8000 to 96000`);
+const bake = args.includes('--bake');
+const outDir = resolve(root, args.find((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'renders/music');
 
 const server = await serve(root);
 const b = await openBrowser({ name: 'behemoth', args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -35,7 +42,7 @@ try {
   // Any same-origin page will do; this one doesn't boot the game.
   await b.goto(`${server.url}src/audio/music/render.ts`);
   // Keep the renders in the page and fetch them one at a time: all at once is too big a message.
-  const count = await b.evaluate(`import('/src/audio/music/render.ts').then(async (m) => (window.renders = await m.renderAll(${JSON.stringify(only)})).length)`);
+  const count = await b.evaluate(`import('/src/audio/music/render.ts').then(async (m) => (window.renders = await m.renderAll(${JSON.stringify(only)}, ${rate ?? 'undefined'}, ${bake})).length)`);
   mkdirSync(outDir, { recursive: true });
   for (let i = 0; i < count; i++) {
     const r = await b.evaluate(`window.renders[${i}]`);

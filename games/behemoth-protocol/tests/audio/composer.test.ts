@@ -37,7 +37,14 @@ const part = (l: Layer) => ({ voice: l.voice, gain: l.gain, bars: notes(l.bars) 
 const sorted = (a: readonly string[]) => [...a].sort();
 const map = <T, U>(o: Record<string, T>, f: (v: T) => U) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
 
-/** A piece as it is heard: every note, voice, and gain; which layers play where (their order means nothing); its recordings. */
+/**
+ * The wind loops' gain is the composer's later word, not the session's (the user, Dec 18, 2026: "the composer
+ * recommended these changes"): 1.25 in all three pieces, where the session has 1, 1, and 0.5. So a recording
+ * is compared without its gain, and the gain has a test of its own.
+ */
+const WIND_GAIN = 1.25;
+
+/** A piece as it is heard: every note, voice, and gain; which layers play where (their order means nothing); its recordings, but for their gain. */
 function heard(p: Piece) {
   return {
     id: p.id,
@@ -50,7 +57,7 @@ function heard(p: Piece) {
     stingers: map(p.stingers, (s) => ({ mutes: sorted(s.mutes), parts: s.parts.map(part) })),
     themes: map(p.themes, (t) => ({ ...t, layers: sorted(t.layers), replaces: sorted(t.replaces) })),
     rises: p.rises,
-    recordings: p.recordings ?? {},
+    recordings: map(p.recordings ?? {}, ({ gain: _, ...rest }) => rest),
   };
 }
 
@@ -109,6 +116,12 @@ describe("the composer's session, transcribed", () => {
         const problems: string[] = [];
         expect(heard(revise(piece, SESSION.pieces[piece.id], { problems }))).toEqual(heard(piece));
         expect(problems).toEqual([]);
+      });
+
+      it("its wind loop, if it has one, plays at the composer's later gain", () => {
+        const session = SESSION.pieces[piece.id]!.recordings ?? {};
+        expect(Object.keys(piece.recordings ?? {})).toEqual(Object.keys(session));
+        for (const r of Object.values(piece.recordings ?? {})) expect(r.gain).toBe(WIND_GAIN);
       });
 
       it('parts before and after', () => {

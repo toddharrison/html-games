@@ -1,11 +1,13 @@
 import { pauseCost } from '@html-games/sound';
 import { AT_FULL, busiestPiece, IN_STAND, timed } from './audio/soundBench';
-import { resultText, timingLine, verdict, VERDICT_WORDS, type Timing } from './audio/soundCheck';
+import { probe } from './audio/probe';
+import { probeLine, resultText, timingLine, verdict, VERDICT_WORDS, type Timing } from './audio/soundCheck';
 import { VERSION } from './version';
 
 // The sound check's page (soundcheck.html; FEATURES §1 "Sound check"): times this machine playing the
-// music at its busiest, offline and silent, and shows numbers to send back. Apart from the game: no Phaser,
-// no battle. `?run` starts it without the button (for a script).
+// music at its busiest, offline and silent, and shows numbers to send back, with what the game's own quick
+// check at start would choose on this machine (audio/probe.ts). Apart from the game: no Phaser, no battle.
+// `?run` starts it without the button (for a script).
 
 /**
  * The bench's own scenes, whole (`npm run bench:sound -- --where`, its "as played" and "at 32 kHz" rows), so
@@ -28,7 +30,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', into: HTML
 const main = el('main');
 el('h1', 'Behemoth Protocol: sound check', main);
 el('p', "This page measures how hard this computer has to work to play the game's music at its busiest. It makes no sound.", main);
-el('p', 'It takes about a minute, longer on a slow machine. Leave this tab in front while it runs.', main);
+el('p', 'It takes about a minute, longer on a slow machine. For a fair reading, close other apps and browser tabs first, and leave this tab in front while it runs.', main);
 const go = el('button', 'Run the check', main);
 const lines = el('ol', '', main);
 const outcome = el('p', '', main);
@@ -40,6 +42,8 @@ async function run(): Promise<void> {
   lines.replaceChildren();
   outcome.textContent = '';
   document.querySelector('.send')?.remove();
+  // First, as the game runs it: at the start, before anything else has warmed the machine up.
+  const reading = await probe();
   const pauseMs = await pauseCost();
   const timings: Timing[] = [];
   for (const scene of SCENES) {
@@ -49,6 +53,8 @@ async function run(): Promise<void> {
     timings.push(timing);
     line.textContent = timingLine(timing);
   }
+  // What the game would choose here: the line the probe's threshold is set from, beside the first.
+  el('li', probeLine(reading), lines);
   const worst = verdict(timings[0]!.peak);
   outcome.textContent = VERDICT_WORDS[worst];
   outcome.dataset.verdict = worst;
@@ -57,8 +63,8 @@ async function run(): Promise<void> {
   el('p', 'Please copy this and send it to whoever gave you the link:', send);
   const text = el('textarea', '', send);
   text.readOnly = true;
-  text.rows = SCENES.length + 3;
-  text.value = resultText(timings, { version: VERSION, threads: navigator.hardwareConcurrency, memory: (navigator as { deviceMemory?: number }).deviceMemory, agent: navigator.userAgent });
+  text.rows = SCENES.length + 4;
+  text.value = resultText(timings, { version: VERSION, threads: navigator.hardwareConcurrency, memory: (navigator as { deviceMemory?: number }).deviceMemory, agent: navigator.userAgent }, reading);
   const copy = el('button', 'Copy the result', send);
   copy.onclick = () => {
     text.select();

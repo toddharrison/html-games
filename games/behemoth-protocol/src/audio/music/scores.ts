@@ -806,7 +806,7 @@ export const WHITEOUT: Piece = (() => {
         cymbal: S('cymbal', 0.3, { 9: 'E4:6!' }),
       },
       // The wind (the composer's recording), in step with the bars at every level.
-      recordings: { behemothWhiteoutWINDLOOP: { file: 'Behemoth Whiteout WIND LOOP.mp3', gain: 1, bars: 16, tempo: 132 } },
+      recordings: { behemothWhiteoutWINDLOOP: { file: 'Behemoth Whiteout WIND LOOP.mp3', gain: 1.25, bars: 16, tempo: 132 } },
       levels: stack(['pulse', 'glint', 'drone', 'behemothWhiteoutWINDLOOP'], ['ground', 'timpani', 'bass'], ['choir', 'horns', 'answer'], ['high', 'harmony high', 'harmony', 'tamtam', 'swell', 'cymbal']),
     },
     siegeTank(4, [3, 3], {
@@ -1309,7 +1309,7 @@ export const MIRAGE: Piece = (() => {
         cymbal: S('cymbal', 0.3, { 9: 'E4:9!' }),
       },
       // The wind (the composer's recording), in step with the bars at every level.
-      recordings: { behemothMirageWindLOOP: { file: 'Behemoth Mirage Wind LOOP.mp3', gain: 1, bars: 16, tempo: 264 } },
+      recordings: { behemothMirageWindLOOP: { file: 'Behemoth Mirage Wind LOOP.mp3', gain: 1.25, bars: 16, tempo: 264 } },
       levels: stack(['pulse', 'drone', 'behemothMirageWindLOOP'], ['ground', 'drum', 'bass'], ['snare', 'reed', 'answer'], ['horns', 'tamtam', 'swell', 'cymbal']),
     },
     siegeTank(2, [2, 2, 2, 3], {
@@ -1603,7 +1603,7 @@ export const ASHES: Piece = (() => {
         cymbal: S('cymbal', 0.3, { 9: 'E4:4!' }),
       },
       // The wind (the composer's recording), in step with the bars at every level.
-      recordings: { behemothAshesWindLOOP: { file: 'Behemoth Ashes Wind LOOP.mp3', gain: 0.5, bars: 16, tempo: 88 } },
+      recordings: { behemothAshesWindLOOP: { file: 'Behemoth Ashes Wind LOOP.mp3', gain: 1.25, bars: 16, tempo: 88 } },
       levels: stack(['pulse', 'toll', 'drone', 'behemothAshesWindLOOP'], ['ground', 'timpani', 'bass'], ['choir', 'horns', 'answer'], ['brass', 'harmony', 'tamtam', 'swell', 'cymbal']),
     },
     siegeTank(-2, [1.5, 1.5, 1], {

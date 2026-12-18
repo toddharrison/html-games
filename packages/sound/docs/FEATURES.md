@@ -29,6 +29,7 @@ What's built in `@html-games/sound`, by part. See [../CLAUDE.md](../CLAUDE.md) f
 24. [Music: out to a DAW and back](#24-music-out-to-a-daw-and-back)
 25. [The sound desk](#25-the-sound-desk)
 26. [A zip archive, written and read](#26-a-zip-archive-written-and-read)
+27. [Music: a voice baked ahead](#27-music-a-voice-baked-ahead)
 
 ## 1. The package
 `step 1` · `b6ede6c` · n/a
@@ -375,4 +376,18 @@ The user's request (2026-12-12), for work with Behemoth's composer: a sound dash
 `after the plan` · `e751dcd` · `tests/zip.test.ts` (4)
 
 `src/zip.ts`, pure apart from the browser's `DecompressionStream` on the way in: `zip(entries)` writes named files as a zip, stored, not compressed (sound files and MIDI gain little, and it needs no library), with UTF-8 names and a fixed date so the same files give the same bytes; `unzip(bytes)` reads one back, stored or deflated (so an archive a person re-zipped with their own tool still opens), passing over folders, and throws `not a zip archive` for anything else. `crc32`. For the sound desk's *Save everything to send* (§25).
+
+## 27. Music: a voice baked ahead
+`after the plan` · `uncommitted` · `tests/music/bake.test.ts` (12)
+
+`src/music/bake.ts` (`Bake`, exported from `@html-games/sound/music`): a voice's notes rendered ahead into memory and played from there, so a note built of many nodes costs one buffer source and a gain. General: the game gives the instrument, the notes, and its numbers; nothing in it names a game or a voice. Behemoth's col legno is the first (its FEATURES §13 "The col legno, baked"; `?bake=legno`).
+- **What a note is baked by:** its pitch, its dynamic, and its level as the score gives it (the dynamic times its part's gain), the three things the engine's contract says an instrument's sound follows (§20: tone follows `dyn`, level follows `vel`). The scheduler still places every note (its raggedness, the tempo) and still rolls its touch; the take is started at the note's own moment into the channel it was given (the voice's insert, seat, hall send, and a leaving layer's fader all after it) and scaled to the touched level when that is within `reach` of the baked one (the band's `touch`), live beyond it. **An instrument whose sound follows a note's length or a slur can't be baked by this**: a take is never stretched or sped up.
+- **Takes:** `takes` of each note, take `k` of the `i`th note rolled from `seed + i × takes + k` through the game's own dice (`dice.during`, synchronously, so a render's seeded run is untouched), each on an `OfflineAudioContext` of its own at the playing context's rate (so the instrument makes its noise afresh from that take's seed). A take is cut where it has rung down to -140 dB; one still sounding in the last 2% of `ring` fails the bake. Which take plays is rolled on the same dice, never the one the note played last.
+- **When:** `start(rate)` makes one take at a time and rests after each as long as it took (`rest`, 1 unless given; 0 in a render), so it never takes more than half a core from a machine already playing; a note plays from its takes once all of them are made, so the change from live to baked comes note by note. `stop()` makes no more.
+- **Never stale:** `numbers()` (what the instrument reads from its tables) is kept as JSON when the bake starts and compared before a take is played; once they differ the bake is `stale` and every note plays live (a desk or a console has moved a number). A failed bake (`failed`, with its `error`) plays live throughout.
+- `status`: `pending` / `ready` / `failed` / `stale`, the notes asked for and made, the takes, their memory (bytes), and the milliseconds it took.
+- **Proved in Behemoth's bench** (`bakeCheck`, run by `npm run bench:sound`, which fails on it): a note baked from the same dice as a live note, at the same moment and level, is the live note (107 to 115 dB under it, at each of the three dynamics); the busiest last stand changing from live to baked in its middle steps no further from sample to sample than as played, and two such renders are the same.
+- **Gotcha:** a note between two samples is not quite the same baked: a live note's envelope lands on the sample after its moment, a take is started between them (52 to 60 dB under the note); and a take scaled 6% for a touched level differs from the live note at that level by 45 dB under it, because `hit` decays to a fixed floor (0.0003), not to a share of its peak. Neither is meant to be heard; both are measured in the bench's check lines.
+- **Gotcha:** a `Band` with getters (Behemoth's reads `BUS` when asked) loses them in a spread: the game builds its baked band from the property descriptors.
+- **Limits:** one voice baked so far; not the plugin's concern (the engine and the instruments are unchanged, so `plugin/src/dsp/` owes nothing).
 

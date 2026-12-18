@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIMITS, resultText, timingLine, verdict, VERDICT_WORDS } from '../../src/audio/soundCheck';
+import { LIMITS, probeLine, resultText, timingLine, verdict, VERDICT_WORDS } from '../../src/audio/soundCheck';
 
 describe('the sound check', () => {
   it('judges a machine by the busiest moment of the last stand', () => {
@@ -29,6 +29,22 @@ describe('the sound check', () => {
       `Verdict: ${VERDICT_WORDS.slow}`,
       'Machine: 4 threads, 8 GB or more of memory; A browser',
     ]);
+  });
+
+  it("says what the game's quick check would choose, by the same limit as the verdict's slow", () => {
+    expect(probeLine(0.341)).toBe("The game's quick check at start: 34.1% at its busiest. This computer would play the game at full quality.");
+    expect(probeLine(LIMITS.slow)).toBe("The game's quick check at start: 70.0% at its busiest. This computer would play the game at a lighter sound quality (32 kHz).");
+  });
+
+  it("puts the quick check's line after the scenes and before the verdict, the other lines as they were", () => {
+    const timings = [
+      { what: 'The last stand', share: 0.55, peak: 0.98 },
+      { what: 'The hottest ordinary fight', share: 0.38, peak: 0.62 },
+    ];
+    const about = { version: 'v0.24.0 abc1234', threads: 4, memory: 8, agent: 'A browser' };
+    const without = resultText(timings, about).split('\n');
+    const lines = resultText(timings, about, 0.9).split('\n');
+    expect(lines).toEqual([...without.slice(0, 3), probeLine(0.9), ...without.slice(3)]);
   });
 
   it('says what it can of a machine that tells it little', () => {

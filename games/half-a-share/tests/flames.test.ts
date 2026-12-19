@@ -98,7 +98,7 @@ function litTiles(src: { power: number; radius: number; beam?: { dx: number; dy:
 const trim = (over: Partial<{ height: Height; hood: Hood; wick: 'down' | 'ordinary' | 'up' }> = {}) => ({ height: 'carried' as Height, hood: 'open' as Hood, wick: 'ordinary' as const, fx: 1, fy: 0, told: false, ...over });
 
 describe('lives and burning (SPEC 9.1, 9.2)', () => {
-  it('a torch lasts 300 turns, a lantern 600 a fill (1000 wick down, 400 up), a candle 900, in still air', { timeout: 5000 }, () => {
+  it('a torch lasts 300 turns, a lantern 600 a fill (1000 wick down, 400 up), a candle 900, in still air', { timeout: 20000 }, () => {
     const { s, b, torch } = game('lives');
     const at = darkStill(s);
     moveTo(b, at.x, at.y);

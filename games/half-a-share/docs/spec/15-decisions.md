@@ -2,6 +2,64 @@
 
 Newest block first. **The user's** marks only the user's own calls; everything else is **provisional** until the user rules, with the question that holds it.
 
+## 2026-12-18: what the game is (the user, on the bot's numbers at the playtest's opening)
+
+Direction, drafted together in SPEC 4.8; the older sections these change (4.2, 7.5, 7.6, 13.4, 14) wait for the design pass with the user.
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| Flame and light management are the real core game. Moving and taking actions are needed; missions, personalities, and the rest are flavour on top. It has to be a real game, wrapped in "I'm playing the hireling" | **The user's** | 2.2, 9 | |
+| The player is the hireling, and by the light manages the party abstractly | **The user's** | 2.3, 7 | |
+| The hireling, as the player, knows and understands the mission and accepts it, unless running a different angle of their own | **The user's** | 4.2, 7.5 | |
+| There are things in the Deep the hireling can grab for profit | **The user's** | 7.6, 8 | |
+| The bot plays as a player would; a temper like the coward (running off at one wound) is an NPC's and tells nothing | **The user's** | 13.4 | |
+| The hireling pays for the light | **The user's** | 4.8, 4.2 | |
+| The hireling may take what the party thinks worthless (stones, what a creature leaves, things found below), openly; while it doesn't cross the party's aim they don't much care, unless they realise a thing is valuable | **The user's** | 4.8, 7.6 | Q32 |
+| The hireling never has to put the light down, deceive, or leave the party to do well; those belong to a larger, riskier aim the player chooses | **The user's** | 4.8 | |
+| What there is to spend: carrying capacity, the party's pay (up front and at the end), light, what else the hireling and the party bring down, and what is found in the Deep | **The user's** | 4.8 | |
+| What a thing is worth is what the hireling knows (own trips, the Companion, the margins): the guidebook is part of the profit game. The director's idea; the user: good | **The user's** | 4.8, 11 | |
+| The draft that puts these together (the chandler, the light turn by turn, the pack, when to turn back, the count; worth as what the hireling knows) | Director (a draft, not built) | 4.8 | Q32, Q33 |
+
+## 2026-12-18: the face-maker (after M0's item 13)
+
+| Decision | Whose | SPEC | Q |
+|---|---|---|---|
+| Faces are put together from reusable parts, since many people are coming | **The user's** | 12.8 | |
+| Some parts (hair, a nose, and the like) may fit only some face shapes; how is to be worked out with the user | **The user's** | 12.8 | Q31 |
+| The first stage is built before the playtest's findings, on the director's provisional design, and draws nothing new: only the parts cut from the three (the user's pick of what to build, 2026-12-18) | **The user's** (the scope); the design provisional | 12.8 | |
+| A recipe names a build, nose, brows, eyes, mouth, ears, hair or headgear, dress, and any marks, with skin, hair, and eye colours as ramps the parts are painted in | Provisional | 12.8 | |
+| For now a build says where its features sit, a part says which builds it fits, and a part is never stretched or scaled to fit | Provisional | 12.8 | Q31 |
+| The outline is worked out from the whole head after its parts are on | Provisional (from the user's ask) | 12.8 | |
+| The three of M0 become the first three recipes with no pixel changed, held by a test | Provisional (from the user's ask) | 12.8 | |
+| The putting together, the pick, and the sheets are a package, `@html-games/faces`; parts, ramps, recipes, and numbers are the game's | Provisional | 12.8, 13.8 | |
+| The seeded pick is safe in the sim, and a recipe is plain data fit for a save | Provisional | 12.8, 13.3 | |
+| The face-maker is a library (a package), confirmed | **The user's** | 12.8, 13.8 | |
+| After its first iteration the face-maker is worked on round by round with the user: its result is discussed together before feedback goes back | **The user's** | 12.8 | |
+| It gets a web interface where the user plays with the options directly (the face desk; in the package, general, a game filling it with its parts) | **The user's** (a page; its place in the package: provisional) | 12.8 | |
+| The face desk is built first in the next round, before new parts are drawn | **The user's** | 12.8 | |
+| Bare heads, and fit by seam (on seeing the first stage's sheets): a build is a whole head of skin that nose, ears, marks, brows, eyes, and mouth are laid over; hair and headgear fit a crown, dress a jaw | **The user's** | 12.8 | ~~Q31~~ |
+| The round after the first stage builds the face desk, with the three's heads made bare, the fit by seam, and the first measures beside it; a first few skin, hair, and eye colours come with it for the user to tune on the desk | **The user's** (the desk, bare heads, seams); the colours and measures now: provisional | 12.8 | |
+| Parts may overlap or go behind: they lie in layers; hair has an in-front layer and a behind layer (on using the desk) | **The user's** | 12.8 | |
+| Hats are independent of hair: headgear is its own kind, worn over any hair or none | **The user's** (how often the pick gives a hat: provisional) | 12.8 | |
+| The head band is gear, not part of the hair | **The user's** | 12.8 | |
+| The thick brow is two pixels thick, plainly unlike the others (it looked the same as `level` at rest) | **The user's** | 12.8 | |
+| A fourth head, square (wide and angular), built in the round after facial hair | **The user's** (on the director's proposal; its drawing: provisional) | 12.8 | |
+| Age lines and sunken cheeks are marks too (age by marks on any head, not by a head) | **The user's** (on the director's proposal) | 12.8 | |
+| More hairstyles, and a small button nose; a knot tied back and a single long braid among them | **The user's** (the other four: provisional: cropped, receding, bowl, curly) | 12.8 | |
+| A head between the narrow and the normal one: oval (medium and soft), drawn in the same round as the square head, first | **The user's** (its shape and the round: provisional) | 12.8 | |
+| A face's picture is 36 by 36, square: four rows of room over the head for a knot, taller hair, or a hat's crown, two columns each side; grown, not moved down (2026-12-19) | **The user's** | 12.8 | |
+| Next for the faces: what makes more appealing female faces (2026-12-19) | **The user's** (which parts: the director's, provisional) | 12.8 | |
+| Probabilities and gender guidelines for the pick come later, after the base processes work: no weights, no ties (age marks to grey hair, facial hair to a head, a commonest head) until then | **The user's** | 12.8 | |
+| Facial hair in degrees: clean, stubble, a beard, a moustache | **The user's** (a kind of its own in the hair's colour, on any head; how often the pick gives each: provisional) | 12.8 | |
+| The head is whole with no hair: the skull drawn to its top, not flat; ears on a bare head | **The user's** | 12.8 | |
+| The three need not stay exact with how they were: experiment to find what works well; freer than "the same three people": they may be redrawn where the face-maker works better for it. The record is taken again when a round changes them (overturns "no pixel changed") | **The user's** (re-recording: provisional) | 12.8 | |
+| The face-maker is to work for other games too, like Deadhead, in the future | **The user's** | 12.8, 13.8 | |
+| Marks like the scar and the burn must not assume a skin colour | **The user's** (lips, lids, swelling, and pallor following the skin too: provisional) | 12.8 | |
+| On the desk, a person chosen from the seed's row gets a selection box and the row stays as it is | **The user's** | 12.8 | |
+| To vary: skin colours, ears, hair, mouths, noses, eyes, how far apart the eyes sit, and so on; so a recipe holds measures as well as parts | **The user's** (the list); measures by whole pixels: provisional | 12.8 | Q31 |
+| `sim/` and `content/` may import the root entry of `@html-games/faces`, as they may core's and light's | Provisional | 13.2 | |
+| A person from a seed rolls a stream of their own, aside from the game's named streams, so the state and hash are as they were; which stream names people in M1 is M1's | Provisional | 12.8, 13.3 | |
+
 ## 2026-12-18: the bot and the tour (M0 item 13)
 
 | Decision | Whose | SPEC | Q |

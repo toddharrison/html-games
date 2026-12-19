@@ -1,6 +1,6 @@
 # Half a Share — Game Specification (index)
 
-Status: **draft 3, 2026-12-17. M0 is in progress** ([TODO.md](TODO.md)). Every question (Q1–Q30) has been answered by the user; what is still marked *provisional* or *(tuning)* in a section is a smaller working call ([spec/15-decisions.md](spec/15-decisions.md), [spec/16-questions.md](spec/16-questions.md)). The build order is in [spec/14-milestones.md](spec/14-milestones.md); the next step is in [TODO.md](TODO.md).
+Status: **draft 3, 2026-12-17. M0 is in progress** ([TODO.md](TODO.md)). Every question (Q1–Q30) has been answered by the user; what is still marked *provisional* or *(tuning)* in a section is a smaller working call ([spec/15-decisions.md](spec/15-decisions.md), [spec/16-questions.md](spec/16-questions.md); Q32 and Q33 are open). The build order is in [spec/14-milestones.md](spec/14-milestones.md); the next step is in [TODO.md](TODO.md).
 
 The spec is split **one file per section** in [spec/](spec/), so a session reads only what its task needs. Section numbers (`SPEC 9.3`, `Q14`) are what code comments and the other docs cite. Paths are relative to `games/half-a-share/`. The repo-wide rules are in the root [CLAUDE.md](../../../CLAUDE.md).
 
@@ -12,6 +12,7 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 2 | [spec/02-pillars.md](spec/02-pillars.md) | The nine pillars and what each rules out | Settling a design argument |
 | 3 | [spec/03-originality.md](spec/03-originality.md) | The nearest works and what stays theirs; words | Writing any text, names, or content |
 | 4 | [spec/04-structure.md](spec/04-structure.md) | World, hireling, expedition; an expedition step by step; endings; careers; the long aim; length | Run structure, saves, endings |
+| 4.8 | [spec/04-game.md](spec/04-game.md) | **The game in the hireling's hands** (a draft from the user's calls of 2026-12-18): what there is to spend, the mission, what the hireling may take, where the decisions are, the count | Deciding what to build next, anything about what the player is actually playing |
 | 5 | [spec/05-time.md](spec/05-time.md) | The turn, **turns and running and the switch (5.2)** | Anything timed, input, the clock |
 | 6 | [spec/06-hireling.md](spec/06-hireling.md) | Who they are, the body, **hands and load (6.3)**, actions, **stats and growth (6.5)**, standing, guides | Driving the hireling |
 | 7 | [spec/07-party.md](spec/07-party.md) | Callings, minds, how a party decides, **orders (7.4)**, goals, loot, the fence, and payday, other parties, from the town and the road | Adventurers |
@@ -24,10 +25,11 @@ The spec is split **one file per section** in [spec/](spec/), so a session reads
 | 11 | [spec/11-word.md](spec/11-word.md) | **The Companion (11.1)**, margins and the house copy, the table, marks and soot, the dead, editions, the cant | New game plus, anything passed between hirelings |
 | 12 | [spec/12-presentation.md](spec/12-presentation.md) | **The look and the light (12.1)**, the screen, the things in the world, the voice, sound, controls | Drawing, UI, text, sound |
 | 12.7 | [spec/12-screen-m0.md](spec/12-screen-m0.md) | M0's screen: **the bearer (the hands strip)**, the party's faces, the clock and settings, a button for every key | The strips, the clock, buttons, settings in M0 |
+| 12.8 | [spec/12-faces.md](spec/12-faces.md) | The face-maker: a face from a recipe of parts, **what fits what**, a person from a seed, the three of M0 as the first recipes, the contact sheets, its stages | Faces, anyone generated who has one |
 | 13 | [spec/13-technical.md](spec/13-technical.md) | Stack, layers, determinism, turns and the bot, saves, checks, **light in the sim and on screen (13.7)**, **shared packages (13.8)** | Any code change |
 | 14 | [spec/14-milestones.md](spec/14-milestones.md) | M0–M6 and what "done" means; how work is tracked | Planning |
 | 15 | [spec/15-decisions.md](spec/15-decisions.md) | Every decision, dated, newest first, the user's or provisional | Checking why something is so |
-| 16 | [spec/16-questions.md](spec/16-questions.md) | Every provisional call with the option taken for now | Raising or answering a question (the next is Q31) |
+| 16 | [spec/16-questions.md](spec/16-questions.md) | Every provisional call with the option taken for now | Raising or answering a question (the next is Q34) |
 
 ## Numbers
 Every number marked *(tuning)* is a starting value: build it as written, measure it with the bot (SPEC 13.4), report what it found, and change it only when the user asks.

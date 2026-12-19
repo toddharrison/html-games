@@ -13,6 +13,7 @@ import type { LightField } from '@html-games/light';
 import { GRADE, type Place } from '../content/body.ts';
 import { CAST_LOOK, FIGHT_LOOK, FLAME_LOOK, IDLE } from '../content/light.ts';
 import { CREATURES } from '../content/creatures.ts';
+import { FIGURES } from '../content/faces/colours.ts';
 import type { Who } from '../content/party.ts';
 import { type Body, fearShown, handWeak, inHand, type Item, strideDone, worst } from '../sim/body.ts';
 import { type Creature, creatureOf } from '../sim/creatures.ts';
@@ -144,9 +145,9 @@ interface Look {
   hand?: readonly [number, number];
 }
 
-export const SKIN = [214, 168, 134];
+export const SKIN: number[] = [...FIGURES.skin];
 export const BOOT = [44, 36, 32];
-export const EDGE = [12, 10, 12];
+export const EDGE: number[] = [...FIGURES.edge];
 export const STEEL = [178, 178, 174];
 /** Drawn a little bigger than life, to be read at a glance (SPEC 12.1). */
 const BIG = 1.22;
@@ -183,7 +184,7 @@ const HIRELING: Look = {
 const ALDITH: Look = {
   head(x, y) {
     const r = round(x, y, 0.04, 0, 0.14, 0.13);
-    return r >= 1 ? null : x > 0.11 ? SKIN : r < 0.5 ? [86, 56, 38] : [64, 42, 30];
+    return r >= 1 ? null : x > 0.11 ? SKIN : r < 0.5 ? FIGURES.hair.aldith[0] : FIGURES.hair.aldith[1];
   },
   gear(x, y) {
     if (Math.abs(x - 0.03) < 0.03 && Math.abs(y + 0.3) < 0.08) return STEEL;
@@ -192,7 +193,7 @@ const ALDITH: Look = {
     if (s.d < 0.035) return s.k > 0.9 ? STEEL : [132, 100, 66];
     return null;
   },
-  coat: [140, 64, 54],
+  coat: FIGURES.coat.aldith,
   back: -0.03,
   long: 0.16,
   wide: 0.26,
@@ -208,7 +209,7 @@ const BRAM: Look = {
     const r = round(x, y, 0.03, 0, 0.165, 0.16);
     if (r >= 1) return null;
     if (x > 0.15) return SKIN;
-    return r > 0.7 ? [104, 106, 112] : round(x, y, 0.07, 0.04, 0.08, 0.07) < 1 ? [214, 214, 212] : [156, 158, 162];
+    return r > 0.7 ? [104, 106, 112] : round(x, y, 0.07, 0.04, 0.08, 0.07) < 1 ? FIGURES.steel[1] : FIGURES.steel[0];
   },
   gear(x, y, habit) {
     // By habit, the shield settled on the arm.
@@ -218,7 +219,7 @@ const BRAM: Look = {
     if (r >= 1) return null;
     return r > 0.62 ? [96, 96, 102] : r < 0.08 ? [196, 196, 198] : [150, 112, 66];
   },
-  coat: [66, 88, 54],
+  coat: FIGURES.coat.bram,
   back: -0.02,
   long: 0.17,
   wide: 0.32,
@@ -231,8 +232,8 @@ const BRAM: Look = {
 const IVAINE: Look = {
   head(x, y) {
     const r = round(x, y, 0.04, 0, 0.13, 0.12);
-    if (r < 1) return x > 0.1 ? SKIN : r < 0.5 ? [206, 178, 120] : [176, 148, 96];
-    return round(x, y, -0.13, 0, 0.07, 0.04) < 1 ? [176, 148, 96] : null;
+    if (r < 1) return x > 0.1 ? SKIN : r < 0.5 ? FIGURES.hair.ivaine[0] : FIGURES.hair.ivaine[1];
+    return round(x, y, -0.13, 0, 0.07, 0.04) < 1 ? FIGURES.hair.ivaine[1] : null;
   },
   gear(x, y, habit) {
     // By habit, the staff turned about her hand.
@@ -243,7 +244,7 @@ const IVAINE: Look = {
     if (x > -0.12 && x < 0.02 && Math.abs(y + 0.27) < 0.05) return x > -0.02 ? [222, 210, 176] : [122, 46, 40];
     return null;
   },
-  coat: [106, 118, 128],
+  coat: FIGURES.coat.ivaine,
   back: -0.09,
   long: 0.24,
   wide: 0.24,

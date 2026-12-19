@@ -4,6 +4,8 @@ export default defineConfig({
   base: './',
   build: {
     target: 'es2022',
+    // Two pages: the game, and the face desk (face-desk.html), which runs no game.
+    rolldownOptions: { input: { main: 'index.html', desk: 'face-desk.html' } },
   },
   test: {
     include: ['tests/**/*.test.ts'],

@@ -25,7 +25,7 @@ describe('determinism guard (SPEC 13.3)', () => {
     // content/ imports only content/; sim/ imports sim/ and content/; both may import the packages' root entries.
     const dirs = file.startsWith(dir('content') + '/') ? [dir('content')] : [dir('sim'), dir('content')];
     it(`${name} imports only what its layer may`, () => {
-      expect(importProblems(text, file, { dirs, packages: ['@html-games/core', '@html-games/light'] })).toEqual([]);
+      expect(importProblems(text, file, { dirs, packages: ['@html-games/core', '@html-games/faces', '@html-games/light'] })).toEqual([]);
     });
   }
 });

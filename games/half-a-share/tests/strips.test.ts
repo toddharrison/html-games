@@ -25,6 +25,7 @@ import type { GameState } from '../src/sim/state.ts';
 import { hashState, step } from '../src/sim/step.ts';
 import { createPictures } from '../src/ui/pictures.ts';
 import { bearerOf, createFaces } from '../src/ui/strips.ts';
+import { eyesIn, skinIn } from './face-measures.ts';
 
 /** A run with the party standing where it starts and no creatures; the hireling strong enough not to be heavy. */
 function start(): { s: GameState; me: Body; torch: Item } {
@@ -545,7 +546,7 @@ describe('the faces lit on the page', () => {
     const lightOf = () => ({ grid: lightGrid(s.level), field: fieldOf(s), lights, see: SEE, exposure: EXPOSURE, glint: FACE_LIGHT.glint });
     const stand = { x: at.x + 0.5, y: at.y + 0.5, z: FACE_LIGHT.z, facing: { dx: 0, dy: 1 } };
     const unmarked = { ...sprite, metal: undefined };
-    const cap = 5 * FACE_ART.w + 14;
+    const cap = 9 * FACE_ART.w + 16;
     expect(relief.metal[cap]).toBe(Math.fround(FACE_LIGHT.steel));
     const warm = pics.litFace(1, 0, true);
     const was = lightSprite(unmarked, stand, lightOf());
@@ -553,7 +554,7 @@ describe('the faces lit on the page', () => {
     expect(warm[cap * 4]! - warm[cap * 4 + 2]!).toBeLessThan((was[cap * 4]! - was[cap * 4 + 2]!) / 2);
     expect(warm[cap * 4 + 2]!).toBeGreaterThanOrEqual(was[cap * 4 + 2]!);
     // The skin beside it is the torch's as before.
-    const cheek = 17 * FACE_ART.w + 7;
+    const cheek = 21 * FACE_ART.w + 9;
     expect(relief.metal[cheek]).toBe(0);
     expect([...warm.slice(cheek * 4, cheek * 4 + 4)]).toEqual([...was.slice(cheek * 4, cheek * 4 + 4)]);
     // In white light, nothing changes but the eyes' catchlight.
@@ -898,18 +899,10 @@ describe('a face', () => {
     }
   });
 
-  /** Where a face's skin lies in a row, ears and all (by its gloss: hair, linen, and cloth are dry), and how wide that is. */
-  const skinAt = (who: Face['who'], y: number) => {
-    const r = faceRelief(face(who));
-    const xs = Array.from({ length: FACE_ART.w }, (_, x) => x).filter((x) => r.gloss[y * FACE_ART.w + x]! > 0);
-    return { from: xs[0]!, to: xs.at(-1)!, wide: xs.at(-1)! - xs[0]! + 1 };
-  };
+  /** Where a face's skin lies in a row, and how wide that is (tests/face-measures.ts, which a made face is measured by too). */
+  const skinAt = (who: Face['who'], y: number) => skinIn(face(who), y);
   /** The row of a face's eyes, and the columns of their whites and irises in it. */
-  const eyesOf = (who: Face['who']) => {
-    const r = faceRelief(face(who));
-    const y = Math.floor([...r.glint].indexOf(1) / FACE_ART.w);
-    return { y, xs: Array.from({ length: FACE_ART.w }, (_, x) => x).filter((x) => r.gloss[y * FACE_ART.w + x]! > 0.85) };
-  };
+  const eyesOf = (who: Face['who']) => eyesIn(face(who));
 
   it("each is a head in a person's proportions: the eyes a fifth of the face across and about an eye apart, the jaw narrower than the face at the eyes and no point", () => {
     for (const who of WHO) {
@@ -968,13 +961,14 @@ describe('a face', () => {
     }
   });
 
-  it('the face fills its square: the head from its top row to its bottom, and most of its width', () => {
+  it('the face fills its square: the head from under the room over it to the bottom, and most of its width', () => {
     for (const who of WHO) {
       const solid = opaque(facePixels(face(who), 0, true));
       const rows = solid.map((a, i) => (a > 0 ? Math.floor(i / FACE_ART.w) : -1)).filter((y) => y >= 0);
       const cols = solid.map((a, i) => (a > 0 ? i % FACE_ART.w : -1)).filter((x) => x >= 0);
-      expect([Math.min(...rows), Math.max(...rows)]).toEqual([0, FACE_ART.h - 1]);
-      expect(Math.max(...cols) - Math.min(...cols)).toBeGreaterThanOrEqual(FACE_ART.w - 2);
+      // The line over the skull (or over the cap) on row 4, under the four rows of room; across, the collar and its line.
+      expect([Math.min(...rows), Math.max(...rows)]).toEqual([4, FACE_ART.h - 1]);
+      expect(Math.max(...cols) - Math.min(...cols)).toBeGreaterThanOrEqual(31);
     }
   });
 
@@ -1071,8 +1065,8 @@ describe("a face's shape for the light", () => {
       const first = row.findIndex((v) => v > 1);
       const nose = Math.max(...row);
       const cheek = at(ex + 1, ey + 3);
-      expect(row.indexOf(nose)).toBeGreaterThan(12);
-      expect(row.indexOf(nose)).toBeLessThan(19);
+      expect(row.indexOf(nose)).toBeGreaterThan(14);
+      expect(row.indexOf(nose)).toBeLessThan(21);
       expect(nose - cheek, who).toBeGreaterThan(1.5);
       expect(cheek - row[first]!, who).toBeGreaterThan(2);
       // The eye lies under the brow over it and behind the nose beside it.
@@ -1087,7 +1081,7 @@ describe("a face's shape for the light", () => {
     }
     // Bram's cap is bright.
     const bram = faceRelief(face('bram'));
-    expect(bram.gloss[3 * FACE_ART.w + 16]).toBeGreaterThanOrEqual(0.7);
+    expect(bram.gloss[7 * FACE_ART.w + 18]).toBeGreaterThanOrEqual(0.7);
   });
 
   it('each open eye has one catchlight, on its iris, at the left, middle, or right as the light is; none shut', () => {
@@ -1133,6 +1127,6 @@ describe("a face's shape for the light", () => {
     }
     const bram = faceRelief(face('bram'));
     // The cap, the mail at the throat; not the skin, the eyes, or the coat at the corner.
-    for (const [x, y, k] of [[16, 3, FACE_LIGHT.steel], [16, 30, FACE_LIGHT.steel], [7, 17, 0], [1, 31, 0]] as const) expect(bram.metal[y * FACE_ART.w + x], `${x},${y}`).toBe(Math.fround(k));
+    for (const [x, y, k] of [[18, 7, FACE_LIGHT.steel], [18, 34, FACE_LIGHT.steel], [9, 21, 0], [3, 35, 0]] as const) expect(bram.metal[y * FACE_ART.w + x], `${x},${y}`).toBe(Math.fround(k));
   });
 });

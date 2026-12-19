@@ -6,7 +6,7 @@ Results May Vary's arrangement, on the repo's shared packages (the user's call, 
 TypeScript 7, Vite 8 (`base: './'`), Vitest 5, Canvas 2D for the scene and **WebGL for the light** (SPEC 13.7), no game framework. `@html-games/light` for the light (SPEC 13.8), `@html-games/core` for seeded named streams, integer maths, the state hash, the save envelope, the frame loop, keys, pointer, the store, and the guard checks; `@html-games/sound` for sound. Imports carry `.ts`; erasable TypeScript only.
 
 ## 13.2 Layers
-`src/sim/` (the rules) and `src/content/` (data and text) run in Node with no browser API, importing only the root entries of `@html-games/core` and `@html-games/light`. `render/` draws, `ui/` issues commands, `platform/` is the page, `tools/` the bot, scenes, and scripts. A guard test enforces it.
+`src/sim/` (the rules) and `src/content/` (data and text) run in Node with no browser API, importing only the root entries of `@html-games/core`, `@html-games/light`, and `@html-games/faces` (SPEC 12.8: who a person is to look at is content, and from M1 state). `render/` draws, `ui/` issues commands, `platform/` is the page, `tools/` the bot, scenes, and scripts. A guard test enforces it.
 
 ## 13.3 Determinism
 The world seed makes the world; each system rolls only its own named stream. Integer units, entities in ID order, plain-JSON state, no `Math.random`, `Date`, or transcendental `Math` in the sim. The same seed and commands give the same hash.
@@ -40,6 +40,7 @@ The user's call (2026-12-17): **make common libraries where needed, for future g
 |---|---|---|
 | **`@html-games/light`** (new, at M0) | Root entry, pure and safe in a sim: the tile light field (sources, integer falloff, shadowcasting over an opacity grid, one bounce off reflective tiles), sight and field of view, and the light falling on a point (what the draw reads). `/webgl`: the light layer (a scene canvas in, lit out), its shaders, and the agreement check. A page to work on light, like the sound desk, if and when a second game wants one | Planned: M0 |
 | `@html-games/core/platform` (addition) | The turn clock: turns, or running at a set pace issuing *wait*, switched at any moment (SPEC 5.2) | Planned: M0, checked against core's frame loop |
+| **`@html-games/faces`** (new, after M0; the name provisional) | A face put together from a recipe of parts: the picture and its relief, the outline, the seeded pick, the contact sheets (SPEC 12.8). The parts and recipes are the game's | Planned: the first stage, before M1 |
 | Candidates, decided when their milestone comes | Tile-grid paths (M0, after reading Snowline's and Deadhead's own); people's minds and opinions (M1, after Deadhead's crew); rumour that bends as it travels (M4, after Deadhead's); in-world paper and handwriting (M3, after Results May Vary's and Deadhead's forms) | Each a look at what the other games have first, like core's [REVIEW.md](../../../../packages/core/docs/REVIEW.md) |
 
 - A package never imports from a game; the game's numbers (a torch's strength, the draw's falloff) live in the game's `content/`.

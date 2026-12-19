@@ -53,6 +53,22 @@ function catchlightOf(lit: SpriteLighting, x: number, y: number, fx: number, fy:
 }
 
 /**
+ * One face's pixels at `now` (the frame's time, ms), lit as the page lights them (RGBA, `FACE_ART` in size): the light
+ * library's `lightSprite` with `world` (what the page hands it this frame) and the face's own shape (`relief`), standing
+ * at the middle of tile (`at.x`, `at.y`) facing (`at.dx`, `at.dy`) (any length), then the catchlight over each open
+ * eye. In the dark the library draws it black but the eyes' glint. For a face in no game state, as for the page's own.
+ */
+export function lightFace(f: Face, relief: ReturnType<typeof faceRelief>, now: number, calm: boolean, at: { x: number; y: number; dx: number; dy: number }, world: SpriteLighting): Uint8ClampedArray {
+  const sprite = { ...FACE_ART, rgba: facePixels(f, now, calm), ...relief };
+  const out = lightSprite(sprite, { x: at.x + 0.5, y: at.y + 0.5, z: f.down ? FACE_LIGHT.down : FACE_LIGHT.z, facing: { dx: at.dx, dy: at.dy } }, world);
+  // The catchlight over the lit eye, never darker than it was.
+  const m = Math.hypot(at.dx, at.dy) || 1;
+  const glint = catchlightOf(world, at.x, at.y, at.dx / m, at.dy / m);
+  if (glint) for (const p of catchlights(f, now, calm, glint.side)) for (let c = 0; c < 3; c++) out[p * 4 + c] = Math.max(out[p * 4 + c]!, glint.rgb[c]!);
+  return out;
+}
+
+/**
  * The pictures for `s`, lit by what `view` last worked out and drew. `litFace` is a face's pixels at `now` (the frame's
  * time, ms), lit, as painted (RGBA, `FACE_ART` in size).
  */
@@ -77,18 +93,11 @@ export function createPictures(s: GameState, view: Pick<View, 'lightNow' | 'fram
    */
   const litFace = (i: number, now: number, calm: boolean) => {
     const f = faces[i]!;
-    const sprite = { ...FACE_ART, rgba: facePixels(f, now, calm), ...relief[i]! };
     const b = s.bodies[f.id]!;
     const me = s.bodies[s.hireling.body]!;
     const [dx, dy] = me.x !== b.x || me.y !== b.y ? [me.x - b.x, me.y - b.y] : [b.fx, b.fy];
     const { grid, lights } = view.frameLights();
-    const world = { grid, field: view.lightNow().field, lights, see: SEE, exposure: EXPOSURE, glint: FACE_LIGHT.glint, cache };
-    const out = lightSprite(sprite, { x: b.x + 0.5, y: b.y + 0.5, z: f.down ? FACE_LIGHT.down : FACE_LIGHT.z, facing: { dx, dy } }, world);
-    // The catchlight over the lit eye, never darker than it was.
-    const m = Math.hypot(dx, dy) || 1;
-    const glint = catchlightOf(world, b.x, b.y, dx / m, dy / m);
-    if (glint) for (const p of catchlights(f, now, calm, glint.side)) for (let c = 0; c < 3; c++) out[p * 4 + c] = Math.max(out[p * 4 + c]!, glint.rgb[c]!);
-    return out;
+    return lightFace(f, relief[i]!, now, calm, { x: b.x, y: b.y, dx, dy }, { grid, field: view.lightNow().field, lights, see: SEE, exposure: EXPOSURE, glint: FACE_LIGHT.glint, cache });
   };
 
   return {

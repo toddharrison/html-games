@@ -1,11 +1,14 @@
 # 16. Questions
 
-Every provisional call, with the option taken for now so nothing is blocked. Answer one by changing the section it names and adding a row to [15-decisions.md](15-decisions.md); then strike it here. The next question is number **31**.
+Every provisional call, with the option taken for now so nothing is blocked. Answer one by changing the section it names and adding a row to [15-decisions.md](15-decisions.md); then strike it here. The next question is number **34**.
 
-**All of Q1–Q30 were answered by the user on 2026-12-17**, one at a time; the answers are in 15-decisions.md. Smaller calls still marked *provisional* or *(tuning)* in the sections (a set of knacks, the controls, numbers) are working calls the bot and playtests will settle; raise one here as a new question when it matters.
+**Q32 and Q33 are open.** **All of Q1–Q30 were answered by the user on 2026-12-17**, one at a time; the answers are in 15-decisions.md. Smaller calls still marked *provisional* or *(tuning)* in the sections (a set of knacks, the controls, numbers) are working calls the bot and playtests will settle; raise one here as a new question when it matters.
 
 | Q | Question | Taken for now | Also considered | SPEC |
 |---|---|---|---|---|
+| Q33 | What the end pay is | Half a share of the take (what the goal fetches and what the party claimed below), nothing if the goal is unmet but the hireling's share of what was claimed; the advance a fixed sum on the chit, kept whatever happens | A fixed fee and a bonus; a share with a floor | 4.8, 7.6 |
+| Q32 | How the party comes to realise a thing the hireling took is valuable | By the kind of thing and who is in the party (a wick knows a crystal, a greedy leader looks twice), which the slip lets the hireling foresee; never by chance alone | A count of what the hireling carries; only at the payday table; never, in M0 | 4.8, 7.6 |
+| ~~Q31~~ | ~~Which parts of a face fit which head shapes~~ | **Answered (the user, 2026-12-18, on the first stage's sheets): bare heads, and fit by seam** (a build is a whole head of skin that features are laid over; hair and headgear fit a crown, dress a jaw) | | 12.8 |
 | ~~Q1~~ | ~~The title~~ | **Answered (the user, 2026-12-17): *Half a Share*, slug `half-a-share`** | | 1.1 |
 | ~~Q2~~ | ~~The pillars~~ | **Answered (the user, 2026-12-17): nine; added the magic is fire and the Deep is worth seeing** | | 2 |
 | ~~Q3~~ | ~~The book's name~~ | **Answered (the user, 2026-12-17): *The Hireling's Companion*, voice only** | | 3, 11.1 |

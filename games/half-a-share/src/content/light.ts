@@ -140,7 +140,8 @@ export const CAST_LOOK = {
  * shaking figure trembles every `shake` ms. A drop falls from a bleeding wound over `drip` ms. The faces: a blink once
  * in about `blink.every` ms lasting `blink.lasts`; once in about `glance.every` ms the eyes may go aside for
  * `glance.lasts`; the mouth of whoever's order stands opens and shuts every `speak` ms; a face seen struck flinches
- * for `flinch` ms; with a grave wound its skin is `wan` of the way to `ashen`; someone down sits `sunk` rows lower;
+ * for `flinch` ms; with a grave wound its skin is `wan` of the way to its own ash (`ashen` brought to that skin's own
+ * lightness, then `blanch` times lighter: so a dark skin goes grey, not pale as a light one); someone down sits `sunk` rows lower;
  * a face is set for a fight while a creature they see is within `foe` tiles of them. All tuning.
  */
 export const STRIP_LOOK = {
@@ -159,6 +160,7 @@ export const STRIP_LOOK = {
   speak: 320,
   flinch: 380,
   wan: 0.4,
+  blanch: 1.12,
   sunk: 2,
   foe: 4,
 } as const;

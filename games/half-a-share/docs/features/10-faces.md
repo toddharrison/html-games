@@ -1,7 +1,7 @@
 # The face-maker
 
 ## A face made from parts: the first stage, the second round (bare heads, fit by seam, measures, colours), the third (layers, whole heads, marks that follow the skin), the fourth (headgear of its own, the thick brows), the fifth (facial hair in degrees, age as marks), the sixth (two more heads, oval and square), the seventh (six more heads of hair, a button nose), the eighth (room over the head: the picture 36 square), and the ninth, unfinished (a soft cast for every head, lashed eyes, arched brows, a bowed mouth, two more heads of hair)
-2026-12-18, the face-maker's first stage and its second, third, fourth, fifth, sixth, and seventh rounds; 2026-12-19, its eighth and the part of its ninth that is built · uncommitted · playtest: pending (the user judges it on the face desk and the contact sheets) · SPEC 12.8, 12.7
+2026-12-18, the face-maker's first stage and its second, third, fourth, fifth, sixth, and seventh rounds; 2026-12-19, its eighth and the part of its ninth that is built · 9c4d9be · playtest: pending (the user judges it on the face desk and the contact sheets) · SPEC 12.8, 12.7
 
 A face is no longer a head written out whole. A person is a **recipe** (a build, one part of each other kind, any marks, a ramp for skin, hair, and eyes, and the build's measures), the parts are the game's content, cut out of Aldith's, Bram's, and Ivaine's pictures, and [`@html-games/faces`](../../../../packages/faces/docs/FEATURES.md) puts them together: the parts' shapes laid down, the one dark line worked out round the whole, then brows, eyes, mouth, blood, and linen set in for what the face shows. The three are the first three recipes. Through the second round they came out pixel for pixel as they were drawn whole; the third round redrew them a little, on the user's word, so that every part goes on every head (below, "Layers and whole heads"), and took their record again. A person from a seed is a recipe picked from the same parts, and their face does all the three's do with no code of its own. The game still shows only the three: nothing is added to the state, no stream to `src/sim/rng.ts`, and the hash, saves, and replays are as before.
 
@@ -129,7 +129,7 @@ The user, 2026-12-19: "agree on the space over the top of the head" (a spare row
 - **Gotcha:** a test or a sheet that names a row or a column names it in the 36-square picture: the eighth round moved every such number in `tests/made-faces.test.ts`, `tests/hair-nose.test.ts`, and `tests/strips.test.ts` by (2, 4).
 
 ### A soft cast, new features, and two more heads of hair (the ninth round, unfinished)
-2026-12-19 · uncommitted · playtest: pending · SPEC 12.8
+2026-12-19 · 9c4d9be · playtest: pending · SPEC 12.8
 
 The user asked for faces that read as women and are pleasant to look at, by parts and with no field for sex. What is built; the round was stopped before its end.
 

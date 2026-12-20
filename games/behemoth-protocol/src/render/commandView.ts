@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { commandedBy, commanders } from '../sim/command';
+import type { Enemy } from '../sim/entities';
 import type { World } from '../sim/world';
 import { pose, type Interp } from './interp';
 import { hex, PAL } from './palette';
@@ -10,18 +11,22 @@ import { viewX, viewY } from '../viewTransform';
  * placeholder.ts, its mast's lamp blinking): while a jeep commands, a faint dotted ring on the ground
  * at its radius, its dots creeping round, so the player sees its reach and can follow it back to the
  * jeep; and over each unit it commands, a small chevron, so what it does is plain. Both go out the
- * moment it stops commanding (killed, stunned, gone).
+ * moment it stops commanding (killed, stunned, gone). Over the jeep itself, for as long as it lives,
+ * a mark of the same family and a higher rank: two chevrons stacked under a pip (the user, Dec 20,
+ * 2026: "the command jeep should show a similar symbol over it, but higher rank than the single
+ * chevron").
  *
  * Pale straw, which nothing else on the field uses: not the radar's green trace, the launchers' amber
  * lock, the laser tower's red and magenta, the jammer's cyan, point defense's white, or plasma's
  * violet. Every pixel has a dark one under it to the lower right, so it reads on snow and sand as on
- * grass and rock. A unit hidden in cover shows no chevron: the mark must not give it away.
+ * grass and rock. A unit hidden in cover shows no chevron, and a hidden jeep no rank: the mark must
+ * not give it away.
  */
 
 /**
  * The ring's numbers (game px): a dot every `spacing` round it, `alpha` faint, its shadow `shadow` of
  * that; the dots creep round at `creep` px a second. The chevron sits `lift` px above the unit's top
- * edge (its radius), at `markAlpha`.
+ * edge (its radius), at `markAlpha`; the jeep's rank stands on the same line.
  */
 export const COMMAND_LOOK = { spacing: 5, alpha: 0.5, shadow: 0.5, creep: 6, lift: 3, markAlpha: 1 };
 
@@ -31,13 +36,26 @@ export const COMMAND_DEPTH = 5.95;
 const COLOR = 0xefe08a;
 
 /** The chevron's pixels, from its point: a small "^" five wide and three high. */
-const CHEVRON = [
+export const CHEVRON: readonly (readonly [number, number])[] = [
   [0, 0],
   [-1, 1],
   [1, 1],
   [-2, 2],
   [2, 2],
-] as const;
+];
+
+/**
+ * The jeep's rank, from its pip: the pip, a clear row, and two chevrons one under the other, the
+ * lower one's point under the upper one's feet (nested closer, the dark pixel under each pixel fills
+ * the gaps and the two read as one chequered wedge). Five wide and eight high.
+ */
+export const RANK: readonly (readonly [number, number])[] = [[0, 0], ...[2, 5].flatMap((top) => CHEVRON.map(([dx, dy]) => [dx, top + dy] as const))];
+const RANK_HEIGHT = 8;
+
+/** The jeeps that show their rank: every one alive, commanding or not (a stunned one too), but one the sim hides. */
+export function ranked(enemies: readonly Enemy[]): Enemy[] {
+  return enemies.filter((e) => e.def.command && e.alive && !e.hidden);
+}
 
 /** The ring's dots round (x, y) at radius `r` (screen px) at `time` (s): whole pixels, a dot every `COMMAND_LOOK.spacing`, creeping round. */
 export function ringDots(x: number, y: number, r: number, time: number): { x: number; y: number }[] {
@@ -51,7 +69,7 @@ export function ringDots(x: number, y: number, r: number, time: number): { x: nu
   return dots;
 }
 
-/** Every commanding jeep's ring, and the chevron over each unit it commands. */
+/** Every commanding jeep's ring, the chevron over each unit it commands, and every living jeep's rank. */
 export class CommandView {
   private readonly g: Phaser.GameObjects.Graphics;
 
@@ -63,7 +81,6 @@ export class CommandView {
     const g = this.g;
     g.clear();
     const jeeps = commanders(w);
-    if (jeeps.length === 0) return;
     const dark = hex(PAL.outline);
     const dot = (x: number, y: number, a: number) => {
       g.fillStyle(dark, a * COMMAND_LOOK.shadow).fillRect(x + 1, y + 1, 1, 1);
@@ -73,12 +90,14 @@ export class CommandView {
       const p = pose(ip, j);
       for (const d of ringDots(viewX(p.x, p.y), viewY(p.x), j.def.command!.radius, time)) dot(d.x, d.y, COMMAND_LOOK.alpha);
     }
-    for (const e of w.enemies) {
-      if (e.hidden || !commandedBy(jeeps, e)) continue;
+    // A mark `high` px tall over a unit, its foot on the line `lift` px above the unit's top edge.
+    const mark = (e: Enemy, pixels: readonly (readonly [number, number])[], high: number) => {
       const p = pose(ip, e);
       const x = Math.round(viewX(p.x, p.y));
-      const y = Math.round(viewY(p.x) - e.def.radius - COMMAND_LOOK.lift - 3);
-      for (const [dx, dy] of CHEVRON) dot(x + dx, y + dy, COMMAND_LOOK.markAlpha);
-    }
+      const y = Math.round(viewY(p.x) - e.def.radius - COMMAND_LOOK.lift - high);
+      for (const [dx, dy] of pixels) dot(x + dx, y + dy, COMMAND_LOOK.markAlpha);
+    };
+    for (const e of w.enemies) if (!e.hidden && commandedBy(jeeps, e)) mark(e, CHEVRON, 3);
+    for (const j of ranked(w.enemies)) mark(j, RANK, RANK_HEIGHT);
   }
 }

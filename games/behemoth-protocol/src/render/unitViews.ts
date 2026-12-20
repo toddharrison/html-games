@@ -7,9 +7,10 @@ import { shieldFacing, shieldUp } from '../sim/sappers';
 import type { World } from '../sim/world';
 import { pose, type Interp } from './interp';
 import { JUMP_LOOK, jumpLook } from './jumpView';
+import { lightPilot } from './lightSwitch';
 import { dishTurn } from './radarView';
 import { sapperLook } from './sapperView';
-import { ENEMY_ART, INFANTRY, JUMP_TROOPER, PD_MOUNT } from './placeholder';
+import { ENEMY_ART, INFANTRY, JUMP_TROOPER, PD_MOUNT, type EnemyArt } from './placeholder';
 import { viewAngle, viewX, viewY } from '../viewTransform';
 
 /** Sprites for enemies and projectiles, kept in sync with sim entities by id. */
@@ -18,6 +19,13 @@ import { viewAngle, viewX, viewY } from '../viewTransform';
 const RIDER_DEPTH = 3.2;
 /** How dark a tall emplacement's shadow lies on the ground (`EnemyArt.tall`). */
 const TALL_SHADOW_ALPHA = 0.5;
+
+/**
+ * How a tall emplacement is stood up the screen (`EnemyArt.tall`). Under the light pilot (`?light`)
+ * it isn't: the tower is drawn from straight above, its head on its base, with no column and no
+ * painted shadow (the light throws its shadow), so this is undefined.
+ */
+const tallOf = (art: EnemyArt): EnemyArt['tall'] => (lightPilot() ? undefined : art.tall);
 
 class EnemyView {
   readonly body: Phaser.GameObjects.Image;
@@ -61,9 +69,10 @@ class EnemyView {
     if (e.def.jump) this.body.setOrigin(JUMP_TROOPER.cx / JUMP_TROOPER.w, 0.5);
     this.shadow = e.def.jump ? scene.add.image(0, 0, art.body).setOrigin(this.body.originX, 0.5).setTint(0x000000).setTintMode(Phaser.TintModes.FILL) : null;
     this.turret = art.turret ? scene.add.image(0, 0, art.turret.key).setOrigin(art.turret.pivotX / art.turret.w, 0.5).setDepth(3.1) : null;
-    this.column = art.tall ? scene.add.image(0, 0, art.tall.column).setOrigin(0.5, 1).setDepth(3.05) : null;
-    this.tallShadow = art.tall ? scene.add.image(0, 0, art.tall.shadow).setDepth(2.95).setAlpha(TALL_SHADOW_ALPHA) : null;
-    if (art.tall && this.tallShadow) this.tallShadow.setOrigin(art.tall.foot / this.tallShadow.width, art.tall.foot / this.tallShadow.height);
+    const tall = tallOf(art);
+    this.column = tall ? scene.add.image(0, 0, tall.column).setOrigin(0.5, 1).setDepth(3.05) : null;
+    this.tallShadow = tall ? scene.add.image(0, 0, tall.shadow).setDepth(2.95).setAlpha(TALL_SHADOW_ALPHA) : null;
+    if (tall && this.tallShadow) this.tallShadow.setOrigin(tall.foot / this.tallShadow.width, tall.foot / this.tallShadow.height);
     this.glint = scene.add.image(0, 0, 'glint').setDepth(6.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.pd = art.pd && e.def.pointDefense ? scene.add.image(0, 0, art.pd.key ?? 'pd_mount').setOrigin((PD_MOUNT.pivotX + 0.5) / PD_MOUNT.w, 0.5).setDepth(3.12) : null;
     this.extra = (art.extra ?? []).map((t) => ({
@@ -115,7 +124,7 @@ class EnemyView {
     } else if (this.turret) {
       this.body.setPosition(x, y).setRotation(viewAngle(at.heading));
       // A tall emplacement's turret stands on its pylon, up the screen, its shadow thrown down and to the right.
-      const lift = ENEMY_ART[e.def.id].tall?.lift ?? 0;
+      const lift = tallOf(ENEMY_ART[e.def.id])?.lift ?? 0;
       this.turret.setPosition(x, y - lift).setRotation(viewAngle(at.turret));
       this.column?.setPosition(x, y);
       this.tallShadow?.setPosition(x, y);
@@ -164,7 +173,7 @@ class EnemyView {
       this.pdMuzzle = { x: px + Math.cos(aim) * muzzle, y: py + Math.sin(aim) * muzzle };
     }
     // Telegraph: the glint grows and brightens as the shot approaches.
-    showGlint(this.glint, e, e.def.aimTime, at.x, at.y, at.turret, ENEMY_ART[e.def.id].tall?.lift);
+    showGlint(this.glint, e, e.def.aimTime, at.x, at.y, at.turret, tallOf(ENEMY_ART[e.def.id])?.lift);
     // Extra turrets ride the hull at their pivots (their angles aren't interpolated).
     e.guns.forEach((g, i) => {
       const v = this.extra[i];

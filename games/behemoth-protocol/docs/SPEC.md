@@ -29,6 +29,7 @@ The spec is split into files by topic in [spec/](spec/), so a session reads only
 | 10 | [spec/10-hud.md](spec/10-hud.md) | UI and HUD |
 | 11.1–11.3 | [spec/11-art.md](spec/11-art.md) | Style, modular sprites, status feedback |
 | 11.4 | [spec/11-audio.md](spec/11-audio.md) | Audio |
+| 11.5 | [spec/11-light.md](spec/11-light.md) | Light: pictures as colour and height, the sun and the battle's lights, shadows, plan view, what light never touches (being built in stages) |
 | 12 | [spec/12-architecture.md](spec/12-architecture.md) | Architecture sketch |
 | 13, 14 | [spec/13-milestones.md](spec/13-milestones.md) | Milestones, content targets (13.1), out of scope for v1 (14) |
 | 15 | [spec/15-decisions-foundations.md](spec/15-decisions-foundations.md) | Decisions: platform, camera, controls, art, power, target classes, difficulty, run length, the playtest batches |
@@ -38,7 +39,7 @@ The spec is split into files by topic in [spec/](spec/), so a session reads only
 | 15 | [spec/15-decisions-world.md](spec/15-decisions-world.md) | Decisions: the battlefield (rivers, biomes, looks, settlements, cities, conditions, lightning) |
 | 15 | [spec/15-decisions-run.md](spec/15-decisions-run.md) | Decisions: the run (run loop, depot, sector map, encounters, callsigns, modes, Directives, discoveries) |
 | 15 | [spec/15-decisions-sound.md](spec/15-decisions-sound.md) | Decisions: sound and music |
-| 16 | [spec/16-questions.md](spec/16-questions.md) | Open questions, numbered (next: Q80) |
+| 16 | [spec/16-questions.md](spec/16-questions.md) | Open questions, numbered (next: Q84) |
 | 17 | [spec/17-ideas.md](spec/17-ideas.md) | Ideas to discuss, not planned |
 
 ### The armored train (§T, a draft apart from the chapters until the user signs it off)

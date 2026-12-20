@@ -137,7 +137,7 @@ interface Program {
   u(name: string): WebGLUniformLocation | null;
 }
 
-function compile(gl: WebGL2RenderingContext, fs: string): Program {
+export function compile(gl: WebGL2RenderingContext, fs: string): Program {
   const make = (type: number, src: string) => {
     const s = gl.createShader(type)!;
     gl.shaderSource(s, src);

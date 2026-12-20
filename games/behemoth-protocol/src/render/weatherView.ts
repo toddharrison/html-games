@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import type { BiomeId } from '../content/biomes';
 import { stormy, type ConditionId } from '../content/conditions';
-import { CONCEALMENT, CONDITION } from '../content/tuning';
+import { CONCEALMENT, CONDITION, LIGHT } from '../content/tuning';
 import type { BattleLayout } from '../config';
 import { sightRadius } from '../sim/conditions';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
 import { pose, type Interp } from './interp';
+import { lightPilot } from './lightSwitch';
 import { viewX, viewY } from '../viewTransform';
 
 /**
@@ -31,7 +32,7 @@ const STORM: Record<BiomeId, { color: number; haze: number; squall: number; part
 };
 
 /** Depth: over the units (3) and the Behemoth (5), under rounds (6) and effects. */
-const VEIL_DEPTH = 5.8;
+export const VEIL_DEPTH = 5.8;
 /** Most burning tiles that light the night at once (each is an image erased from the veil). */
 const MAX_FIRE_LIGHTS = 70;
 const LIGHT_KEY = 'veil_light';
@@ -141,7 +142,8 @@ export class WeatherView {
     const rt = this.rt;
     rt.clear();
     if (this.id === 'night') {
-      rt.fill(NIGHT.color, NIGHT.alpha);
+      // Under the light pilot (`?light`) the moon makes part of the dark, and the veil is thinner by that much.
+      rt.fill(NIGHT.color, lightPilot() ? LIGHT.veil : NIGHT.alpha);
       if (sight !== null && !b.destroyed) lights.push({ ...local(bp.x, bp.y), r: sight * 1.3, a: 1 });
       for (const e of w.enemies) {
         // A unit that just fired glows where it stands, fading as it slips back into the dark.

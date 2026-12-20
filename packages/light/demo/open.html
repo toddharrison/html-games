@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Light: the open layer</title>
+    <style>
+      html, body { margin: 0; background: #000; color: #bba; font: 13px/1.4 ui-monospace, Menlo, monospace; }
+      #wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; }
+      #stage { position: relative; }
+      canvas { image-rendering: pixelated; display: block; }
+      #marks { position: absolute; left: 0; top: 0; pointer-events: none; }
+      #help { max-width: 960px; }
+      kbd { border: 1px solid #554; padding: 0 3px; border-radius: 2px; }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <div id="stage"><canvas id="view"></canvas><canvas id="marks"></canvas></div>
+      <div id="help">
+        <kbd>1</kbd>–<kbd>4</kbd> morning, noon, evening, night · <kbd>B</kbd> a blast <kbd>L</kbd> a beam <kbd>M</kbd> many lights <kbd>U</kbd> a blast by the head on legs <kbd>P</kbd> a vehicle's spotlights (<kbd>R</kbd> swings its turret's) <kbd>N</kbd> none ·
+        <kbd>G</kbd> the lights add their colour · <kbd>O</kbd> a head on legs: none, open under, solid ·
+        <kbd>V</kbd> stepped, soft, or smooth · <kbd>C</kbd> colours or the light alone (and what the lights add, below it) · <kbd>WASD</kbd>/arrows move the view a pixel ·
+        rings: solid throws shadows, dashed glows without
+        <div id="status"></div>
+      </div>
+    </div>
+    <script type="module" src="./open.ts"></script>
+  </body>
+</html>

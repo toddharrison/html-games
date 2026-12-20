@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { FlameLayer } from './flameLayer';
+import type { BattleLights } from './light/lights';
 import { hex, PAL } from './palette';
 import type { StatusEmitter } from './statusFx';
 import { viewAngle, viewX, viewY } from '../viewTransform';
@@ -69,9 +70,11 @@ export class Effects implements StatusEmitter {
   private readonly arcs: Emitter;
   private readonly column: Emitter;
 
+  /** @param lights under the light pilot (`?light`), what is told of each explosion and muzzle flash, to light the field by it */
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly flames: FlameLayer,
+    private readonly lights?: BattleLights,
   ) {
     // Burning fragments thrown out of a blast: small, fast, gone quickly. The fireball itself is the flame layer's.
     this.fire = scene.add
@@ -236,7 +239,9 @@ export class Effects implements StatusEmitter {
   }
 
   explosion(x: number, y: number, radius: number): void {
-    this.flames.burst(x, y, Math.max(3, radius * 0.42), 0.16 + radius * 0.004);
+    const seconds = 0.16 + radius * 0.004;
+    this.flames.burst(x, y, Math.max(3, radius * 0.42), seconds);
+    this.lights?.blast(x, y, radius, seconds);
     [x, y] = [viewX(x, y), viewY(x)];
     const k = radius / 18;
     this.fire.explode(Math.round(7 * k), x, y);
@@ -248,6 +253,7 @@ export class Effects implements StatusEmitter {
 
   bigExplosion(x: number, y: number): void {
     this.flames.burst(x, y, 11, 0.3);
+    this.lights?.blast(x, y, 22, 0.3);
     [x, y] = [viewX(x, y), viewY(x)];
     this.fire.explode(12, x, y);
     this.debris.explode(18, x, y);
@@ -486,10 +492,12 @@ export class Effects implements StatusEmitter {
   }
 
   muzzle(x: number, y: number, angle: number, big: boolean): void {
+    const ms = big ? 70 : 40;
+    this.lights?.flash(x, y, big ? 'big' : 'small', ms / 1000);
     [x, y] = [viewX(x, y), viewY(x)];
     angle = viewAngle(angle);
     const flash = this.scene.add.image(x, y, 'flash').setRotation(angle).setDepth(7).setScale(big ? 1.4 : 0.6);
-    this.scene.time.delayedCall(big ? 70 : 40, () => flash.destroy());
+    this.scene.time.delayedCall(ms, () => flash.destroy());
     if (big) {
       this.smoke.explode(4, x + Math.cos(angle) * 4, y + Math.sin(angle) * 4);
       this.sparkBurst.explode(4, x, y);
@@ -498,6 +506,7 @@ export class Effects implements StatusEmitter {
 
   /** A rifle's shot (SPEC §7.12): a pinprick of flash at the muzzle, there and gone, so a line of them reads as a crackle. */
   riflePop(x: number, y: number, angle: number): void {
+    this.lights?.flash(x, y, 'rifle', 0.03);
     [x, y] = [viewX(x, y), viewY(x)];
     const flash = this.scene.add.image(x, y, 'flash').setRotation(viewAngle(angle)).setDepth(7).setScale(0.3);
     this.scene.time.delayedCall(30, () => flash.destroy());

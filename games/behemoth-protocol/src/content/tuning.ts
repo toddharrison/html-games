@@ -1278,6 +1278,118 @@ export const CAMERA = {
   centerRate: 1.2,
 };
 
+// ── Light (drawing only) ────────────────────────────────────────────────────────────────────────
+
+/**
+ * The light's drawing numbers (SPEC §11.5), read only by the drawing (render/light/, behind `?light`):
+ * nothing in the sim reads them, and a battle plays the same whatever they are. Light is a multiplier
+ * on a surface's own colour: 1 is the colour as painted, 2 the most the picture can hold. Read live,
+ * so the dev console's Tweaks change the picture as you look.
+ */
+export const LIGHT = {
+  /** The stepped look: how many steps a surface's own colour is divided into. */
+  steps: 5,
+  /** How much of a light's direct light a shadow takes away (1 leaves only the sky and the other lights). */
+  shadow: 0.6,
+  /** The least light anywhere, by day or night, so a unit in shadow is still seen and read. */
+  least: 0.22,
+  /** How many of the battle's lights throw shadows at once (the strongest); the rest glow without. */
+  casters: 8,
+  /** What the tallest height the light can tell stands for, in game pixels: just over the tallest thing drawn (the laser tower's head, 26). Smaller gives low things finer slopes. */
+  top: 28,
+  /** Under the light, how dark the night condition's veil is drawn (0.8 without): the moon does part of its work. */
+  veil: 0.5,
+  /**
+   * The sun's one arc through the sky (the user's call, Dec 20, 2026), and the moon's: it rises on
+   * the right of the screen, stands due ahead (straight up the screen) at its top, and sets on the
+   * left, so every shadow falls down the screen or across it, toward the player. `noon` is how
+   * high its top is, in degrees over the horizon, well short of overhead: at 48 a thing's shadow at
+   * noon is nine tenths as long as the thing is tall.
+   */
+  arc: { noon: 48 },
+  /**
+   * The sun at each time of day, and the moon by night. `along` is where it stands on the arc, in
+   * degrees from its top: -90 is rising on the right, 0 is noon, 90 is setting on the left (60
+   * from the top it is 22 degrees up, 21 degrees ahead of square across the screen). Then its
+   * `color` and `strength` (what its light on open level ground adds), and `sky`, the light that
+   * fills every shadow. Open ground takes `sky` + `color` × `strength`.
+   */
+  sun: {
+    morning: { along: -60, color: [1, 0.86, 0.64], strength: 0.74, sky: [0.26, 0.3, 0.38] },
+    noon: { along: 0, color: [1, 0.98, 0.93], strength: 0.72, sky: [0.3, 0.31, 0.34] },
+    afternoon: { along: 60, color: [1, 0.68, 0.42], strength: 0.78, sky: [0.26, 0.27, 0.36] },
+    night: { along: 35, color: [0.62, 0.74, 1], strength: 0.34, sky: [0.13, 0.16, 0.25] },
+  },
+  /**
+   * What the battle's own lights do (SPEC §11.5 "The lights"): each brightens what it falls on by
+   * `strength` (the surface's own colour, more of it: grass goes a brighter green), and lays
+   * `add` × `strength` of its own `color` over the surface besides (grass goes orange under an
+   * orange blast; past 1, on toward white). So `strength` is kept low and `add` does most of the
+   * work: the other way round a blast on grass is lime. 0 adds nothing; the sun and the moon
+   * never add.
+   *
+   * An explosion: it reaches `reach` times its blast radius (at least `min` px), `z` px over what it
+   * stands on, at full `strength` while the fireball swells, then fades over `after` seconds.
+   */
+  blast: { reach: 2.5, min: 30, z: 7, strength: 0.5, add: 0.8, after: 0.3, color: [1, 0.52, 0.2] },
+  /** A muzzle flash, for as long as the flash is drawn: a main gun's (`big`), any other gun's (`small`), a rifle's. `z` px over the barrel. */
+  flash: {
+    z: 2,
+    add: 1,
+    color: [1, 0.8, 0.45],
+    big: { reach: 70, strength: 0.5 },
+    small: { reach: 36, strength: 0.35 },
+    rifle: { reach: 20, strength: 0.25 },
+  },
+  /**
+   * The heavy laser tower's beam: light along its length, `reach` px to either side, `z` px up (it comes down from the head to
+   * the ground), beginning `clear` px out from the emitter, so the tower throws its own shadow away from its beam.
+   */
+  beam: { reach: 56, z: 9, clear: 5, strength: 0.4, add: 1.1, color: [1, 0.36, 0.86] },
+  /** The dev console's eight test lights, in a ring `ring` px round the hull. */
+  test: { ring: 74, reach: 110, z: 10, strength: 0.5, add: 0.6 },
+  /**
+   * The Behemoth's spotlights by night (SPEC §11.5 "Searchlights"; the user, Dec 20, 2026: "at night
+   * the behemoth should send out spotlights, it's not trying to hide"): a pale, slightly cool white,
+   * each lamp `strength` strong and laying `add` of its own colour over what it falls on (kept low:
+   * where the three overlap they sum). `spread` and `edge` are a beam's width and its soft edge, in
+   * degrees; `reach` how far it carries (px), never past what the sim lets the player see by night;
+   * `z` how high the lamp stands over the ground, clear of what carries it.
+   *
+   * `prow`: two on the prow's shoulders, `inset` px back from the hull's front and `side` px either
+   * side of its centerline, each turned `splay` degrees outward. `turret`: one on the main turret's
+   * roof, `forward` and `side` px from its pivot (beside the barrel, which would shade a beam from
+   * over it), following its aim.
+   */
+  lamps: {
+    color: [0.86, 0.93, 1],
+    strength: 0.7,
+    add: 0.2,
+    prow: { inset: 7, side: 6, splay: 6, z: 10, reach: 150, spread: 44, edge: 14 },
+    turret: { forward: 8, side: 6, z: 16, reach: 170, spread: 26, edge: 10 },
+  },
+  /**
+   * A vehicle's headlights by night (SPEC §11.5 "Headlights"; the user, Dec 20, 2026: "vehicles
+   * should have headlights at night too"): a pair of short beams ahead of it, warmer, dimmer, and
+   * shorter than the hull's spotlights, so those still read as the strong ones. `spread` and `edge`
+   * in degrees, `reach` in px. `kinds`: the vehicles that have them (by enemy id; so far the two
+   * with lit pictures), and where each one's lamps are: `forward` and `side` px from its middle (one
+   * either side), `z` px over the ground, clear of its own gun.
+   */
+  headlights: {
+    color: [1, 0.84, 0.56],
+    strength: 0.4,
+    add: 0.15,
+    reach: 52,
+    spread: 38,
+    edge: 18,
+    kinds: {
+      lightTank: { forward: 7.5, side: 2.5, z: 7 },
+      commandJeep: { forward: 6.5, side: 2.5, z: 4.5 },
+    },
+  },
+};
+
 // ── Run and depot ───────────────────────────────────────────────────────────────────────────────
 
 /**

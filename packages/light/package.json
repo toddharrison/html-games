@@ -1,6 +1,6 @@
 {
   "name": "@html-games/light",
-  "description": "Light for a tile game: a deterministic light field with shadows and one bounce, sight by symmetric shadowcasting, and a WebGL2 layer that draws it.",
+  "description": "Light for the games: for a tile game, a deterministic light field with shadows and one bounce, sight by symmetric shadowcasting, and a WebGL2 layer that draws it; for an open scene, a WebGL2 layer that lights a picture of heights by a sun, placed lights, and line lights, in stepped pixel light or smooth.",
   "private": true,
   "version": "0.0.0",
   "type": "module",

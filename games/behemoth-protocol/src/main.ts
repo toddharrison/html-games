@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { deskFromUrl, latencyFromUrl, rateFromUrl, RESOLUTION, renderScale } from './config';
+import { deskFromUrl, latencyFromUrl, lightFromUrl, rateFromUrl, RESOLUTION, renderScale } from './config';
 import { chooseRate, makeAudioContext } from './audio/context';
 import { probe } from './audio/probe';
 import { deskProblems, deskSession } from './audio/deskSession';
@@ -14,6 +14,7 @@ import { TerrainPreviewScene } from './scenes/TerrainPreviewScene';
 import { DemoBattleScene, TopDownBattleScene } from './scenes/TopDownBattleScene';
 import { DevConsole, devEnabled } from './dev/console';
 import { exposeTextAudit } from './dev/textAudit';
+import { setLightPilot } from './render/lightSwitch';
 
 // Before the game is made: it puts saved tuning tweaks back first.
 const dev = devEnabled() ? new DevConsole() : null;
@@ -23,6 +24,11 @@ if (deskFromUrl()) {
   deskSession();
   for (const problem of deskProblems()) console.warn(`sound desk: ${problem}`);
 }
+
+// `?light`: the dynamic light pilot (render/light/pilot.ts). Its code, the lit pictures, and the light package are fetched
+// only now, and it stays off in a browser without WebGL2: the game then draws as it always has.
+const look = lightFromUrl();
+if (look) setLightPilot((await import('./render/light/pilot')).makeLight(look));
 
 const rs = renderScale(RESOLUTION);
 // Our own context, so the output buffer and the sample rate are ours to choose (audio/context.ts); Phaser unlocks it on the

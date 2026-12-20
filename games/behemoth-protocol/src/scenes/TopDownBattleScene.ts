@@ -65,6 +65,8 @@ import { LockViews } from '../render/lockView';
 import { RadarTraces } from '../render/radarView';
 import { CommandView } from '../render/commandView';
 import { LaserLanes } from '../render/laserLanes';
+import type { BattleLight } from '../render/light/pilot';
+import { lightPilot } from '../render/lightSwitch';
 import { BarrageViews } from '../render/barrageView';
 import { MineRings } from '../render/mineView';
 import { ChargeViews } from '../render/sapperView';
@@ -125,6 +127,8 @@ export interface BattleDev {
   restart(): void;
   /** Puts a commendation's call on the banner, in its turn (`callQueue`), as if it had just been earned. */
   announce(id: CommendationId): void;
+  /** The light pilot's live levers (`?light`): the time of day, the look, the eight test lights, and the lamps by night (the hull's spotlights and the vehicles' headlights); null without it. */
+  readonly light: Pick<BattleLight, 'time' | 'look' | 'tests' | 'lamps'> | null;
 }
 
 /** Seconds the battle keeps running after extraction before the depot opens. */
@@ -204,6 +208,8 @@ export class TopDownBattleScene extends Phaser.Scene {
   private boltSlot: string | null = null;
   private fires!: FireView;
   private flames!: FlameLayer;
+  /** This battle under the light pilot (`?light`, SPEC §11.5); null without it, and then nothing here is drawn any differently. */
+  private light: BattleLight | null = null;
   /** Where each ballistic missile in flight will come down. */
   private landing!: Phaser.GameObjects.Graphics;
   private status!: ComponentFx;
@@ -342,6 +348,10 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.carry = 0;
     if (!demo) this.controls = new Controls(this);
     this.terrainView = new TerrainView(this, this.world.terrain, demo ? undefined : lookFromUrl());
+    // Under the light: the lit pictures onto the terrain's sheets, just made if this is the first battle on them.
+    const pilot = lightPilot();
+    pilot?.swap(this.textures);
+    this.light = pilot?.battle(this, this.layout, this.world) ?? null;
     this.behemothView = hullArt(this.world.behemoth.chassis.id).view(this, this.world.behemoth);
     this.behemothView.root.setDepth(5);
     const trailer = this.world.behemoth.trailer;
@@ -374,7 +384,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.charges = new ChargeViews(this);
     this.weather = WeatherView.create(this, this.layout, this.world);
     this.flames = new FlameLayer(this, this.layout);
-    this.fx = new Effects(this, this.flames);
+    this.fx = new Effects(this, this.flames, this.light?.lights);
     this.lasers = new LaserView(this, this.fx);
     this.rails = new RailView(this, this.layout);
     this.pinned = new PinnedLines(this, this.fx);
@@ -460,6 +470,7 @@ export class TopDownBattleScene extends Phaser.Scene {
 
     this.syncCamera();
     this.render(0);
+    this.light?.update(0, this.world);
   }
 
   private onBlur(): void {
@@ -649,6 +660,8 @@ export class TopDownBattleScene extends Phaser.Scene {
     } else {
       this.carry = 0;
     }
+    // After every view has drawn, and while paused too (the console's levers show at once): the frame's light.
+    this.light?.update(this.paused && !stepOnce ? 0 : dt, this.world);
 
     const hud = this.hud!;
     hud.update(this.world, this.paused ? 0 : dt, this.salvage.inFlight());
@@ -720,6 +733,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.syncCamera();
     this.handleEvents();
     this.render(dt);
+    this.light?.update(dt, this.world);
     const before = this.demoLeft;
     this.demoLeft -= dt;
     // An extraction ends the clip early (the line would scroll by into empty ground); a detonation
@@ -805,6 +819,9 @@ export class TopDownBattleScene extends Phaser.Scene {
       },
       restart: () => this.scene.restart(this.ctx),
       announce: (id) => void this.callQueue.push(commendationCall(id)),
+      get light() {
+        return scene.light;
+      },
     };
   }
 
@@ -1045,7 +1062,8 @@ export class TopDownBattleScene extends Phaser.Scene {
   private render(dt: number): void {
     const w = this.world;
     const b = w.behemoth;
-    this.terrainView.update(w.frame.left, this.layout.height, w.time);
+    // Under the light, the ground is drawn a shadow's length further ahead: what stands there throws its shadow into the view.
+    this.terrainView.update(w.frame.left, this.layout.height + (this.light?.reach ?? 0), w.time);
     const bp = pose(this.interp, b);
     const rings = b.turrets.map((t) => this.interp.lerpAngle(t, 0, t.angle));
     const mounts = b.hardpoints.map((h) => this.interp.lerpAngle(h, 0, h.angle));

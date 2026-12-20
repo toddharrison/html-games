@@ -135,7 +135,7 @@ A **command jeep** is a light wheeled jeep carrying officers and a radio mast: f
 
 **Command.** Every enemy unit with a weapon **within its command radius** (a tuning number, about half a screen) **fires faster**: its reload between shots is cut by a share (a tuning number; a quarter to start). **No warning gets shorter**: a muzzle glint, a missile lock, a marked zone, a targeting laser lasts as long as it does without a jeep (the fairness rules stand, as for the mobile radar). Fixed guns and vehicles and troops alike are commanded; trains and the Monolith are not. Two jeeps don't stack: a unit in reach of two is commanded once.
 
-**What the player sees.** A faint ring on the ground round the jeep marks its radius while it lives, and a commanded unit carries a small mark, so the player can see what the jeep is doing and find it. The mast's light blinks.
+**What the player sees.** A faint ring on the ground round the jeep marks its radius while it lives, and a commanded unit carries a small mark, so the player can see what the jeep is doing and find it. The mast's light blinks. **The jeep carries a mark of its own, of the same family and a higher rank** (the user, Dec 20: "the command jeep should show a similar symbol over it, but higher rank than the single chevron"): where a commanded unit has one small chevron, the jeep has two stacked under a pip, in the same pale colour, for as long as it lives. *(Two chevrons under a pip were mine; he approved the mark the same day.)*
 
 **How it moves.** It keeps **behind its units**, at the edge of the hull's reach where it can, moving to keep the most of them inside its radius, and runs from the hull when it closes. It never rams.
 

@@ -54,6 +54,7 @@ import { bakeVoices, type BakeVoice } from './audio/music/bake';
 import { DIFFICULTIES, type DifficultyId } from './content/difficulties';
 import { DIRECTIVES, type DirectiveId } from './content/directives';
 import { CONDITIONS, type ConditionId } from './content/conditions';
+import { LIGHT } from './content/tuning';
 import { TRIAL_IDS } from './content/trials';
 import { DOCTRINES, type DoctrineId } from './content/doctrines';
 import { ENEMIES, type EnemyId } from './content/enemies';
@@ -66,7 +67,7 @@ import type { ApcLoad } from './sim/apc';
 import type { MonolithSetup } from './sim/monolith';
 import type { Strength } from './sim/sectorMap';
 import type { PracticeLoadout } from './sim/practice';
-import { PRACTICE_KEYS } from './params';
+import { LIGHT_LOOKS, PRACTICE_KEYS } from './params';
 
 export interface Resolution {
   width: number;
@@ -165,6 +166,29 @@ export function conditionFromUrl(p: URLSearchParams = params): ConditionId | nul
   const c = p.get('condition');
   if (c === 'none') return null;
   return c && c in CONDITIONS ? (c as ConditionId) : undefined;
+}
+
+/** One of the light's looks (`LIGHT_LOOKS`, params.ts). */
+export type LightLook = (typeof LIGHT_LOOKS)[number];
+
+/**
+ * The dynamic light pilot (SPEC §11.5; render/light/): `?light` turns it on in the soft look,
+ * `?light=stepped` or `?light=smooth` in one of the two kept for comparison (any other value is
+ * the soft look). Null without it: the
+ * game draws as it always has, and none of the pilot is loaded.
+ */
+export function lightFromUrl(p: URLSearchParams = params): LightLook | null {
+  if (!p.has('light')) return null;
+  return LIGHT_LOOKS.find((look) => look === p.get('light')) ?? 'soft';
+}
+
+/** A time of day the light can be set to (`LIGHT.sun`): three by day, and night. */
+export type TimeOfDay = keyof typeof LIGHT.sun;
+
+/** With the light on, the time of day (`?sun=morning`, `noon`, `afternoon`, `night`); null for anything else: the battle's own. */
+export function sunFromUrl(p: URLSearchParams = params): TimeOfDay | null {
+  const s = p.get('sun');
+  return s !== null && Object.hasOwn(LIGHT.sun, s) ? (s as TimeOfDay) : null;
 }
 
 /**

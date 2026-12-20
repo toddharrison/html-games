@@ -9,6 +9,7 @@ import { DIRECTIVES } from './content/directives';
 import { DOCTRINES } from './content/doctrines';
 import { MODES } from './content/modes';
 import { TRIAL_IDS } from './content/trials';
+import { LIGHT } from './content/tuning';
 import { WEAPONS } from './content/weapons';
 import { LATENCIES } from './audio/context';
 import { BAKE, BAKE_VOICES } from './audio/music/bake';
@@ -68,6 +69,14 @@ export interface ParamDef {
 const ids = (table: object): Option[] => Object.keys(table).map((id) => [id, id]);
 const named = (table: Record<string, { name: string }>): Option[] => Object.entries(table).map(([id, d]) => [id, d.name]);
 
+/**
+ * The light's looks (SPEC §11.5 "The look"), all worked from the same heights. `soft` is the game's:
+ * smooth light a game pixel at a time, as chunky as the art. The other two are kept to compare it
+ * with: `stepped` (a game pixel at a time, in steps, hard shadows) and `smooth` (three times finer
+ * than the art, blended).
+ */
+export const LIGHT_LOOKS = ['soft', 'stepped', 'smooth'] as const;
+
 /** In the builder's order within each group. */
 export const PARAM_DEFS: readonly ParamDef[] = [
   // Start: where the practice run opens (one of these, or the opening battle).
@@ -102,6 +111,8 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'approach', group: 'ground', label: 'Approach', help: "Every battle on that approach (none: the biome's own mix).", practice: true, input: { kind: 'select', options: () => [['none', 'none (biome mix)'], ...named(APPROACHES)] } },
   { key: 'look', group: 'ground', label: 'Look', help: "Every battle's look (season); one the biome lacks is ignored. Cosmetic.", practice: false, input: { kind: 'select', options: () => BIOME_IDS.flatMap((b) => LOOKS[b].map((l): Option => [l.id, `${l.name} (${b})`])) } },
   { key: 'condition', group: 'ground', label: 'Weather', help: 'Every battle in that condition.', practice: true, input: { kind: 'select', options: () => [['none', 'clear'], ...ids(CONDITIONS)] } },
+  { key: 'light', group: 'ground', label: 'Light', help: "The dynamic light pilot (off by default): the battle drawn in the lit pictures under the shared light package's sun, moon, and battle lights, in the soft look (smooth light a game pixel at a time, as chunky as the art); stepped (in steps, hard shadows) and smooth (three times finer than the art) are kept to compare it with. The lit ground is temperate in its spring look; the dev console's Light section switches it live. Needs WebGL2: without it the game draws as it always has.", practice: true, input: { kind: 'select', options: () => LIGHT_LOOKS.map((look): Option => [look, look]) } },
+  { key: 'sun', group: 'ground', label: 'Time of day', help: "With the light on: where the sun stands. Default: a clear battle's is drawn from its seed among morning, noon, and afternoon; a night battle's is night (moonlight).", practice: true, input: { kind: 'select', options: () => ids(LIGHT.sun) } },
 
   { key: 'doctrine', group: 'enemy', label: 'Doctrine', help: "The defenders' doctrine (their mix, and how they split posts and waves).", practice: true, input: { kind: 'select', options: () => named(DOCTRINES) } },
   { key: 'mix', group: 'enemy', label: 'Mix', help: "Every battle's enemy mix (relative odds), replacing the doctrine's.", practice: true, input: { kind: 'widget', widget: 'mix' } },

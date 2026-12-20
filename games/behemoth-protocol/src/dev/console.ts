@@ -18,8 +18,9 @@ import { MATERIALS } from '../content/terrain';
 import { TRAILER_MODULES } from '../content/trailer';
 import { GRADES, TRACKS } from '../content/upgrades';
 import { WEAPONS, type WeaponId } from '../content/weapons';
-import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, parseApcLoad, type SapperSetup } from '../config';
+import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, parseApcLoad, type SapperSetup, type TimeOfDay } from '../config';
 import { MissionBuilder } from './builder';
+import { LIGHT_LOOKS } from '../params';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
@@ -262,6 +263,7 @@ export class DevConsole {
       this.behemothSection(),
       this.enemySection(),
       this.weatherSection(),
+      this.lightSection(),
       this.missionSection(),
       this.tweakSection(),
     );
@@ -645,6 +647,30 @@ export class DevConsole {
       'Weather (live)',
       true,
       this.battleFields(row(...buttons), h('div', { class: 'hint' }, 'Terrain, biome, mode, and doctrine need a new battle: see below.')),
+    );
+  }
+
+  /** The light pilot's levers (`?light`, SPEC §11.5): the time of day, the look, eight test lights, and the lamps by night (the hull's spotlights, the vehicles' headlights). Its numbers are the Tweaks' `LIGHT` table. */
+  private lightSection(): HTMLElement {
+    const times = (Object.keys(TUNING.LIGHT.sun) as TimeOfDay[]).map((time) => button(time, this.act((d) => d.light && (d.light.time = time))));
+    const looks = LIGHT_LOOKS.map((look) => button(look, this.act((d) => d.light && (d.light.look = look))));
+    const tests = checkbox('Eight test lights', (on) => this.act((d) => d.light && (d.light.tests = on))());
+    const lamps = checkbox('Spotlights and headlights', (on) => this.act((d) => d.light && (d.light.lamps = on))());
+    const state = h('div', { class: 'hint' });
+    this.syncs.push(() => {
+      const light = this.battle()?.light;
+      times.forEach((btn) => btn.classList.toggle('on', btn.textContent === light?.time));
+      looks.forEach((btn) => btn.classList.toggle('on', btn.textContent === light?.look));
+      if (light) tests.box.checked = light.tests;
+      if (light) lamps.box.checked = light.lamps;
+      state.textContent = light
+        ? "The sun's arc (how high it stands at noon, and how far along it each time of day is), what each of the battle's lights adds of its own colour, the spotlights' and the headlights' reach, spread, strength, and colour (lamps, headlights), steps, shadow, and the least light are LIGHT in Tweaks below: they show as you change them. Soft is the game's look; stepped and smooth are for comparison."
+        : 'Off: launch with ?light (the mission builder, Ground and weather). Without WebGL2 it stays off.';
+    });
+    return section(
+      'Light (live)',
+      true,
+      this.battleFields(row('Time of day', ...times), row('Look', ...looks), row(tests.el, 'round the hull, each throwing shadows'), row(lamps.el, "the hull's three and each vehicle's pair, by night"), state),
     );
   }
 

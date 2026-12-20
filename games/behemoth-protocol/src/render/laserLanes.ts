@@ -2,12 +2,14 @@ import type Phaser from 'phaser';
 import type { LaserLane } from '../sim/entities';
 import { viewX, viewY } from '../viewTransform';
 import { LASER_HOT, LASER_LIGHT, LASER_TOWER, SIGHT_HOT, SIGHT_LIGHT } from './placeholder';
+import { lightPilot } from './lightSwitch';
 import { hex, PAL } from './palette';
 
 /**
  * A heavy laser tower's lanes as drawn (SPEC §7.11; the tower is `laser_*` in placeholder.ts).
  *
  * Both leave the emitter up on its pylon (`LASER_TOWER.lift`), so the beam comes down onto the ground.
+ * Under the light pilot (`?light`) the tower is drawn from straight above, its head on its base, and both leave it there.
  *
  * The targeting laser: a thin magenta line from the emitter to the strike point, where the beam will
  * touch down (half the rake short of where the hull will be as it passes), marked with a small
@@ -45,6 +47,9 @@ export const LASER_LOOK = {
 
 /** Over the night's and a storm's veil (5.8, its rain 5.9), so the laser reads in the dark; under rounds in flight (6). */
 const DEPTH = 5.96;
+
+/** How far up the screen from the tower's place the emitter is drawn: on its pylon, or (under the light, in plan) not at all. */
+const lift = () => (lightPilot() ? 0 : LASER_TOWER.lift);
 
 export class LaserLanes {
   private readonly g: Phaser.GameObjects.Graphics;
@@ -100,7 +105,7 @@ export class LaserLanes {
     // Its last half second: bright, and flickering hard.
     if (late && Math.sin(time * L.flicker * Math.PI * 2 + l.id) < -0.3) return;
     const a = late ? 1 : L.base + (1 - L.base) * (1 - l.t / l.span) * 0.4;
-    const [x0, y0, sx, sy, x1, y1] = [viewX(l.x0, l.y0), viewY(l.x0) - LASER_TOWER.lift, viewX(l.sx, l.sy), viewY(l.sx), viewX(l.x1, l.y1), viewY(l.x1)];
+    const [x0, y0, sx, sy, x1, y1] = [viewX(l.x0, l.y0), viewY(l.x0) - lift(), viewX(l.sx, l.sy), viewY(l.sx), viewX(l.x1, l.y1), viewY(l.x1)];
     for (const [c, k, o] of [[dark, 0.8, 1], [light, 1, 0]] as const) {
       g.lineStyle(1, c, a * k).lineBetween(x0 + o, y0 + o, sx + o, sy + o);
     }
@@ -134,7 +139,7 @@ export class LaserLanes {
   private beam(l: LaserLane, tx: number, ty: number, time: number): void {
     const g = this.g;
     const L = LASER_LOOK;
-    const [x0, y0, x, y] = [viewX(l.x0, l.y0), viewY(l.x0) - LASER_TOWER.lift, viewX(tx, ty), viewY(tx)];
+    const [x0, y0, x, y] = [viewX(l.x0, l.y0), viewY(l.x0) - lift(), viewX(tx, ty), viewY(tx)];
     const shimmer = 0.85 + 0.15 * Math.sin(time * 60 + l.id);
     const [outer, mid, core] = L.beam;
     g.lineStyle(outer!, hex(LASER_LIGHT), 0.3 * shimmer).lineBetween(x0, y0, x, y);

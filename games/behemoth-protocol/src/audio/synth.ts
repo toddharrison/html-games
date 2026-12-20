@@ -30,6 +30,7 @@ const LEVEL: Record<SoundId, number> = {
   autocannon: 0.7,
   rotary: 0.7,
   machineGun: 0.8,
+  rifle: 0.35,
   mortar: 0.5,
   missile: 0.6,
   rocket: 1,
@@ -44,6 +45,7 @@ const LEVEL: Record<SoundId, number> = {
   pierce: 0.6,
   ricochet: 0.5,
   hullHit: 0.62,
+  rifleHit: 0.3,
   vehicleKill: 0.8,
   crush: 0.7,
   wood: 0.8,
@@ -504,6 +506,18 @@ const RECIPES: Record<SoundId, Recipe> = {
     if (v.near > 0.6) v.noise({ type: 'highpass', f: 5500, peak: 0.07, attack: 0.0005, decay: 0.012, delay: rand(0.03, 0.05) });
     v.echo(0.1);
   },
+  // A rifle (an infantry regiment's, SPEC §7.12), fired at the hull: the round's snap going by, then the
+  // muzzle's flat bang a moment behind it (more of a moment the further off: the round outruns its own
+  // sound), the bore's small pop, and the shot slapping back off the land. Higher and sharper than the
+  // machine gun's rap, and two-part where the rap is one; a line of them is a ragged crackle with its
+  // echoes rolling under it.
+  rifle: (v, s) => {
+    const lag = 0.012 + 0.05 * (1 - v.near);
+    v.noise({ type: 'highpass', f: vary(4200, 0.1), peak: 0.55, attack: 0.0003, decay: 0.007 });
+    v.noise({ color: 'pink', type: 'bandpass', f: vary(780, 0.1), q: 1.1, peak: 2.2, attack: 0.001, decay: 0.05 + 0.05 * s, delay: lag });
+    v.tone({ f: vary(150), f1: 75, glide: 0.04, peak: 0.25, attack: 0.001, decay: 0.05, delay: lag });
+    v.echo(0.3);
+  },
   // Tube artillery: the hollow "thoonk" of a round leaving a resonant pipe.
   mortar: (v) => {
     v.tone({ f: vary(240), f1: 150, glide: 0.12, peak: 0.6, attack: 0.002, decay: 0.25 });
@@ -614,6 +628,13 @@ const RECIPES: Record<SoundId, Recipe> = {
       v.noise({ color: 'crackle', type: 'bandpass', f: 2500, q: 0.8, peak: 0.5, attack: 0.002, decay: 0.4, delay: 0.01 });
       v.noise({ color: 'crackle', type: 'bandpass', f: 800, q: 0.7, peak: 0.35, attack: 0.01, decay: 0.5, delay: 0.03 });
     }
+  },
+  // A rifle round on the hull: a small round's hard tick on the plate, a short high ping, a spit of
+  // grit, and nothing through the frame. A regiment's rounds coming in are a patter, as hail on a roof.
+  rifleHit: (v) => {
+    v.noise({ type: 'highpass', f: vary(3600, 0.15), peak: 0.6, attack: 0.0003, decay: 0.006 });
+    v.modes(vary(1150, 0.2), PLATE.slice(0, 3), 0.07, 0.06);
+    v.noise({ color: 'crackle', type: 'bandpass', f: 2600, q: 0.9, peak: 0.2, attack: 0.002, decay: 0.04, delay: 0.004 });
   },
   // A vehicle brewing up: the blast, its hull ringing, ammunition cooking off, and plate coming down.
   vehicleKill: (v, s) => {

@@ -1,4 +1,4 @@
-import { DEGRADE, ENEMY, EVASION, LAY_DEG_PER_SEC, RIPPLE_GAP } from '../content/tuning';
+import { DEGRADE, ENEMY, EVASION, FIRE_CONTROL, LAY_DEG_PER_SEC, RIPPLE_GAP } from '../content/tuning';
 import { WEAPONS, type BeamSpec, type InterceptSpec, type MissileSpec, type PulseSpec, type RoundSpec, type ShellSpec, type WeaponDef } from '../content/weapons';
 import {
   autoGroupFor,
@@ -63,6 +63,8 @@ export interface SpawnOptions {
   speed?: number;
   /** The stream its spread is drawn from (default the battle's own): a drone's gun has its own. */
   rng?: Rng;
+  /** Fallen short of its target (`FIRE_CONTROL.short`): marked so a bullet kicks up the ground where it ends. */
+  short?: boolean;
 }
 
 /**
@@ -105,6 +107,7 @@ function spawnRound(w: World, owner: Owner, weapon: WeaponDef, x: number, y: num
     alive: true,
   };
   if (opts.shelter) p.shelter = opts.shelter;
+  if (opts.short) p.short = true;
   w.projectiles.push(p);
   return p;
 }
@@ -568,7 +571,11 @@ function stepAutoGun(w: World, h: HardpointState, weapon: WeaponDef, dt: number)
   shootAuto(w, h, weapon, spec, target, ax, ay);
 }
 
-/** An auto gun's shot at a target, aimed at (ax, ay) and spread by fire control (`ready` has already been checked). */
+/**
+ * An auto gun's shot at a target, aimed at (ax, ay) and spread by fire control (`ready` has already
+ * been checked). A bullet or shell falls short one time in (1 − `FIRE_CONTROL.accuracy`): it ends
+ * `FIRE_CONTROL.short` of the way to the target's near edge (a shell no nearer than its minimum range).
+ */
 function shootAuto(w: World, h: HardpointState, weapon: WeaponDef, spec: RoundSpec, target: Enemy, ax: number, ay: number): void {
   const b = w.behemoth;
   const m = muzzleOf(b, h, weapon);
@@ -577,9 +584,15 @@ function shootAuto(w: World, h: HardpointState, weapon: WeaponDef, spec: RoundSp
     spend(b, h, weapon);
     return;
   }
+  const reach = dist(m.x, m.y, ax, ay);
   // Shells burst where the target will be, not at their maximum range.
-  const fuse = spec.kind === 'shell' ? clamp(dist(m.x, m.y, ax, ay), spec.minRange, spec.maxRange) : undefined;
-  spawnProjectile(w, 'player', weapon, m.x, m.y, m.angle, { spreadMul, slot: h.slot.id, ...(fuse !== undefined ? { fuse } : {}) });
+  let fuse = spec.kind === 'shell' ? clamp(reach, spec.minRange, spec.maxRange) : undefined;
+  const short = (spec.kind === 'bullet' || spec.kind === 'shell') && w.rng.chance(1 - FIRE_CONTROL.accuracy);
+  if (short) {
+    const to = Math.max(0, reach - target.def.radius) * w.rng.range(...FIRE_CONTROL.short);
+    fuse = spec.kind === 'shell' ? clamp(to, spec.minRange, spec.maxRange) : Math.max(1, to);
+  }
+  spawnProjectile(w, 'player', weapon, m.x, m.y, m.angle, { spreadMul, slot: h.slot.id, ...(fuse !== undefined ? { fuse } : {}), ...(short ? { short } : {}) });
   spend(b, h, weapon);
 }
 

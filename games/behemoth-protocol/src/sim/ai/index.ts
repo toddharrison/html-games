@@ -5,6 +5,7 @@ import { ambusher } from './ambusher';
 import { besiege } from './besiege';
 import { carrier } from './carrier';
 import { charge } from './charge';
+import { commander } from './command';
 import { convoy } from './convoy';
 import { dodge } from './dodge';
 import { fixed } from './fixed';
@@ -17,6 +18,7 @@ import { spotter } from './radar';
 import { screen } from './screen';
 import { fallBack } from './smarts';
 import { skirmisher } from './skirmisher';
+import { skirmishLine } from './skirmishLine';
 import { stalker } from './stalker';
 import { weave } from './weave';
 
@@ -27,6 +29,7 @@ const STEPS: { [K in BehaviorKind]: Step<K> } = {
   skirmisher,
   holdAhead,
   ambusher,
+  skirmishLine,
   fixed,
   convoy,
   charge,
@@ -35,6 +38,7 @@ const STEPS: { [K in BehaviorKind]: Step<K> } = {
   raider,
   guard,
   spotter,
+  commander,
   carrier,
   getaway,
 };

@@ -528,6 +528,39 @@ const APC_STAGE = `
 `;
 
 /**
+ * The infantry regiment (SPEC §7.12): its first-sight banner (its callout's text) over its sixteen
+ * riflemen in a line across the field ahead (\`devRegiment\`'s near). Enemies held and the hull
+ * unhurt, so the state stays as staged.
+ */
+const REGIMENT_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devRegiment, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { ENEMIES } = await load('/src/content/enemies.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  state('regiment first sight, packed', async () => { devRegiment(w, 'near'); b.objectiveShown = { at: w.time, text: ENEMIES.infantryRegiment.callout.text }; await frames(2); });
+`;
+
+/**
+ * The command jeep (SPEC §7.13): its first-sight banner (its callout's text) over it behind a gun, a
+ * tank, and a squad, its ring and their marks shown (\`devJeep\`'s guns); then the call when it is
+ * destroyed (the scene's own, from its \`commandLost\`). Enemies held and the hull unhurt, so each
+ * state stays as staged.
+ */
+const JEEP_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devJeep, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { destroyEnemy } = await load('/src/sim/enemies.ts');
+  const { ENEMIES } = await load('/src/content/enemies.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  state('command jeep first sight, behind its units', async () => { devJeep(w, 'guns'); b.objectiveShown = { at: w.time, text: ENEMIES.commandJeep.callout.text }; await frames(2); });
+  state('command jeep destroyed', async () => { for (const e of w.enemies) if (e.def.command && e.alive) destroyEnemy(w, e, 'shot'); await frames(3); });
+`;
+
+/**
  * The mobile command post (SPEC §7.9), in a Decapitation objective battle that has it: its first-sight
  * banner over it, parked in view (`devMobilePost`'s here); its pull-out's banner (the event's own call)
  * and the HUD's row with it running; then the row and the calls as it is destroyed, escapes, and is
@@ -700,6 +733,10 @@ const visits = [
   { name: 'battle laser tower dreadnought', path: '/?seed=3&chassis=dreadnought', stage: LASER_STAGE },
   { name: 'battle apc', path: '/?seed=3', stage: APC_STAGE },
   { name: 'battle apc dreadnought', path: '/?seed=3&chassis=dreadnought', stage: APC_STAGE },
+  { name: 'battle regiment', path: '/?seed=3', stage: REGIMENT_STAGE },
+  { name: 'battle regiment dreadnought', path: '/?seed=3&chassis=dreadnought', stage: REGIMENT_STAGE },
+  { name: 'battle command jeep', path: '/?seed=3', stage: JEEP_STAGE },
+  { name: 'battle command jeep dreadnought', path: '/?seed=3&chassis=dreadnought', stage: JEEP_STAGE },
   // The mobile command post (SPEC §7.9) in a Decapitation objective battle, on the stock hull and the widest.
   { name: 'battle mobile post', path: '/?seed=4&objective=1&directive=decapitation&post=mobile', stage: MOBILE_POST_STAGE },
   { name: 'battle mobile post dreadnought', path: `/?seed=4&objective=1&directive=decapitation&post=mobile&chassis=dreadnought&condition=thunderstorm&${FULL}`, stage: MOBILE_POST_STAGE },

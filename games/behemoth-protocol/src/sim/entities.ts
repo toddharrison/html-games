@@ -184,6 +184,12 @@ export interface AiMemory {
   apc?: ApcState;
   /** Riding an APC's deck (`sim/apc.ts`): the APC's `Enemy.id`. It carries the unit, which neither moves nor fires of its own. */
   carrier?: number;
+  /** A rifleman of an infantry regiment (`EnemyDef.regiment`, `sim/regiment.ts`): the regiment he is one of, shared by all of it. */
+  regiment?: Regiment;
+  /** A rifleman (`SkirmishLineDef`): on a rush (or scattering) to `anchor`, not firing; else holding there and firing. */
+  rushing?: boolean;
+  /** A rifleman fanning out from his regiment's pack (`fanOut`, sim/regiment.ts): his place in its line, and when the fan-out ends (`World.time`). */
+  fan?: { x: number; y: number; until: number };
   /** A mobile radar (`EnemyDef.radar`, `sim/radar.ts`): it holds a track on the hull this step. */
   track?: boolean;
   /** A spotter (`SpotterDef`): running from the hull; and where it stands, off the point it keeps to: the gun it serves (`of`, its id), or its place by the hull (`of` 0). */
@@ -191,6 +197,16 @@ export interface AiMemory {
   spot?: { dx: number; dy: number; of: number };
   /** A getaway (`GetawayDef`, the mobile command post): it has pulled out and is running (`stepObjective` sets it). */
   running?: boolean;
+}
+
+/**
+ * An infantry regiment in the field (SPEC §7.12): one object, shared by every rifleman of it
+ * (`AiMemory.regiment`). `id`: its first rifleman's `Enemy.id`. `left`: riflemen not yet dead; one
+ * left behind by the frame is never dead, so a regiment with one so left is never killed.
+ */
+export interface Regiment {
+  id: number;
+  left: number;
 }
 
 /**
@@ -350,8 +366,13 @@ export interface LaserLane {
   struck: number[];
   /** The last tile the rake crossed (`fireKey`), so each is cut and set burning once. */
   tile: number;
-  /** Raked out or dropped (the tower gone, stunned, or the battle over): gone next step. */
+  /** Raked out or dropped (the tower destroyed or stunned, or the battle over): gone next step. */
   done?: true;
+  /**
+   * Its tower, once the frame has left it behind and it is cleared off the field with this lane laid
+   * (SPEC §7.11: a lane once laid is fired): the lane is stepped through it from then on (`stepLeftLanes`).
+   */
+  left?: Enemy;
 }
 
 export interface Projectile {
@@ -375,6 +396,8 @@ export interface Projectile {
   alive: boolean;
   /** The tile it was fired from inside (a garrisoned building): its walls don't stop it. */
   shelter?: { col: number; row: number };
+  /** An auto shot fire control let fall short of its target (`FIRE_CONTROL.short`): a bullet kicks up the ground where it ends (`groundHit`). */
+  short?: true;
   /**
    * An enemy missile the Behemoth's ECM suite has tested (`sim/ecm.ts`, once each): `fooled` lost its
    * lock and flies on to (tx, ty), where it bursts; `held` kept it.

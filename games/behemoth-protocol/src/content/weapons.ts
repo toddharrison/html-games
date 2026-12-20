@@ -258,6 +258,7 @@ export type WeaponId =
   | 'lightTankGun'
   | 'heavyTankGun'
   | 'infantryRockets'
+  | 'rifle'
   | 'jumpRocket'
   | 'guidedMissile'
   | 'launcherMissiles'
@@ -952,7 +953,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       // Small, quick, and agile: light warheads that shred troops and soft vehicles, not tanks.
       speed: 200,
       turnRate: 6.5,
-      damage: 9,
+      // The user, Dec 19, 2026: "increase the damage caused by swarm missiles 10%" (9 before).
+      damage: 9.9,
       blastRadius: 8,
       tileDamage: 10,
       range: 400,
@@ -1266,6 +1268,21 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       // Aimed low at the running gear: ignores the armor (SPEC §5.1).
       strike: { target: 'treads', bypass: 1 },
     },
+  },
+  rifle: {
+    // An infantry regiment's rifleman's rifle (SPEC §7.12): a bullet, so the hull's point defense lets
+    // it be, at the hull's armor by arc and at a drone in reach. Each round does very little (the gun
+    // truck's shell is 3); sixteen of them keep the hits coming. Reach a little past the squad's 115
+    // (`EnemyDef.fireRange` 130; the round flies on to 150, so it reaches the hull's far side).
+    id: 'rifle',
+    name: 'Rifle',
+    short: 'Rifle',
+    role: 'auto',
+    category: 'ballistic',
+    reload: 1.6,
+    muzzle: 3,
+    traverseDegPerSec: 360,
+    projectile: { kind: 'bullet', speed: 330, damage: 0.35, tileDamage: 0.5, range: 150, spread: 0.05 },
   },
   jumpRocket: {
     // A jump trooper's anti-armor rocket (SPEC §7.7): one a landing, from the ground, at the hull's

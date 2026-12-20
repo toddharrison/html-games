@@ -472,11 +472,11 @@ describe('Recognition', () => {
     expect([...RECORD_KINDS].sort()).toEqual([...ENEMY_IDS, 'monolith'].sort());
     expect(new Set(RECORD_KINDS).size).toBe(RECORD_KINDS.length);
     expect(RECORD_KINDS).toEqual(RECOGNITION.flatMap((g) => g.kinds));
-    expect(RECORD_KINDS).toHaveLength(45);
+    expect(RECORD_KINDS).toHaveLength(47);
   });
 
   it('groups them as the page does, each group in the roster order', () => {
-    expect(RECOGNITION.map((g) => [g.name, g.kinds.length])).toEqual([['Field units', 17], ['Fixed defenses', 7], ['Biome units', 5], ['The armored train', 15], ['The Monolith', 1]]);
+    expect(RECOGNITION.map((g) => [g.name, g.kinds.length])).toEqual([['Field units', 19], ['Fixed defenses', 7], ['Biome units', 5], ['The armored train', 15], ['The Monolith', 1]]);
     const [field, fixed, biome, train, monolith] = RECOGNITION.map((g) => g.kinds as readonly string[]);
     for (const kinds of [field!, fixed!, biome!, train!]) expect(kinds).toEqual(ENEMY_IDS.filter((id) => kinds.includes(id)));
     const cars = Object.values(TRAIN_CARS).map((c) => c.enemy);
@@ -678,7 +678,7 @@ describe('credit from the saves of a browser that has played before', () => {
   it('Full recognition: never (the discoveries save never held the train, the Monolith, or any unit with a banner of its own)', () => {
     expect(credit('fullRecognition', ENEMY_IDS, [wonRun()])).toBe(false);
     expect(identified(creditFromOldSaves(ENEMY_IDS, [])).have).toBe(RECORD_KINDS.length - 1);
-    expect(FIRSTS).toHaveLength(21);
+    expect(FIRSTS).toHaveLength(23);
   });
 
   it('Scrap merchant: never (kills were not kept apart from the score)', () => {
@@ -728,7 +728,7 @@ describe('credit from the saves of a browser that has played before', () => {
       expect(r.earned.map((e) => e.id)).toEqual(['firstExtraction', 'objectiveTaken', 'deepStrike', 'directiveComplete', 'fullMeasure', 'longCampaign', 'hardLine', 'hardCampaign', 'decapitation']);
       expect(lockFor(r, { hull: 'skimmer' })!.line).toBe('Locked. Destroy 10 hovercraft: 0 of 10.');
       expect(lockFor(r, { hull: 'strider' })!.line).toBe('Locked. Identify every car of the armored train: 0 of 15.');
-      expect(identified(r)).toEqual({ have: 10, of: 45 });
+      expect(identified(r)).toEqual({ have: 10, of: 47 });
       expect(recordTotals(r)).toEqual({ runsFinished: 1, directivesComplete: 1, destroyed: 0 });
     });
 

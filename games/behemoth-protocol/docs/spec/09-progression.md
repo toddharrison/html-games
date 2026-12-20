@@ -68,7 +68,7 @@ The Strider's deed was *Threat library* (identify 10 kinds) as first built; one 
 
 - It is **free and takes no action**. It goes on any mount it fits, whole and fully loaded, and the depot **holds the gun it replaces**, as it was.
 - It stays on until its goal is met, past further depots if need be. A lent weapon can't be sold or covered over; it can be handed back at any depot, and the held gun goes back on.
-- The battle opens with the weapon's name and its goal, the HUD counts it, and the banner calls it when it is passed. The depot adds one line on how to use the weapon.
+- The battle opens with the weapon's name and its goal, the HUD counts it, and the banner calls it when it is passed. The depot adds one line on how to use the weapon. **The offer says plainly that it is a loan** (the user, Dec 19, 2026: "when someone selects a field trial, the text should be clear that they want it back or you have to buy it after the trial"): its price reads *Loan*, not *Free*, and its panel says that once the goal is met it is bought at half price or handed back, the held gun waiting at the depot.
 - At the next depot after it is passed the player **keeps it for half its price**, less what the held gun sells for, or **hands it back**. Rolling out without choosing hands it back. Neither takes an action. That depot also offers the next trial.
 - Trials are never required. Losing the lent weapon in battle costs nothing, and the count carries over, between battles and between runs, won or lost.
 

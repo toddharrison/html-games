@@ -78,7 +78,7 @@ function sendWave(w: World, budget: number): number {
   const mix = mobileMix(w.mix);
   // A few extra tries cover placements that come up empty.
   for (let tries = 0; tries < 40 && budget > 0; tries++) {
-    const id = drawUnit(w.rng, mix, Math.min(budget, LAST_STAND.maxThreat - live), w.rareRng);
+    const id = drawUnit(w.rng, mix, Math.min(budget, LAST_STAND.maxThreat - live), w.rareRng, w.regimentRng);
     if (!id) break;
     const def = ENEMIES[id];
     const at = wavePlacement(w, def);

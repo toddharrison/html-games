@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHASSIS } from '../../src/content/chassis';
-import { WEAPONS, type WeaponId } from '../../src/content/weapons';
+import { WEAPONS, type BulletSpec, type WeaponId } from '../../src/content/weapons';
 import {
   AlarmWatch,
   CueLimiter,
@@ -31,6 +31,7 @@ import {
   type CueContext,
 } from '../../src/audio/cues';
 import { duckFor } from '../../src/audio/music/duck';
+import { regimentFire } from '../../src/audio/music/render';
 import { plainTrain, type TrainCarId } from '../../src/content/trainCars';
 import { STEREO } from '../../src/content/tuning';
 import { createBehemoth, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
@@ -148,7 +149,9 @@ describe('cuesFor', () => {
     const blast = cuesFor({ type: 'chargeBlast', component: 'turret', ...at, destroyed: true }, context());
     expect(blast.map((q) => q.sound)).toEqual(['explosion', 'hullHit']);
     expect(blast.every((q) => q.x === at.x && q.y === at.y)).toBe(true);
-    expect(sounds({ type: 'chargeLaid', id: 1, charge: 2, ...at })).toEqual(['radio']);
+    // Only the battle's first charge laid ahead is called (SPEC §7.5); a later one is quiet.
+    expect(sounds({ type: 'chargeLaid', id: 1, charge: 2, ...at, first: true })).toEqual(['radio']);
+    expect(sounds({ type: 'chargeLaid', id: 1, charge: 3, ...at })).toEqual([]);
     // A laid charge going off is its blast's own explosion; jumping clear, falling off, and a dead charge are quiet.
     for (const ev of [
       { type: 'chargeFired', charge: 2, ...at, radius: 24, by: 'hand' },
@@ -180,6 +183,12 @@ describe('cuesFor', () => {
     expect(VITAL.has('radio')).toBe(true);
   });
 
+  it("calls a command jeep's death on the radio, in the cab; its wreck goes up as any light vehicle's", () => {
+    const at = { x: 500, y: 100 };
+    expect(cuesFor({ type: 'commandLost', id: 1, ...at }, context())).toEqual([{ sound: 'radio', size: 1 }]);
+    expect(sounds({ type: 'enemyDestroyed', id: 1, enemy: 'commandJeep', ...at, cause: 'shot' })).toEqual(['vehicleKill']);
+  });
+
   it("calls a battle's mobile command post pulling out on the radio, its treads clanking where it stood; a bare one only clanks", () => {
     const at = { x: 5, y: 6 };
     expect(cuesFor({ type: 'postRunning', id: 1, ...at, objective: true }, context())).toEqual([{ sound: 'radio', size: 1 }, { sound: 'clank', size: 0.8, ...at }]);
@@ -193,6 +202,24 @@ describe('cuesFor', () => {
     expect(cuesFor({ type: 'laserBeam', ...lane, time: 1 }, context())).toEqual([{ sound: 'laserBeam', size: 1, x: 100, y: 60 }]);
     const kill = { id: 4, enemy: 'heavyTank' as const, x: 10, y: 20 };
     expect(cuesFor({ type: 'enemyBurned', ...kill, cause: 'laser' }, context())).toEqual(cuesFor({ type: 'enemyDestroyed', ...kill, cause: 'shot' }, context()));
+  });
+
+  it("gives an infantry regiment's rifle a report of its own, and its rounds on the hull a patter of their own", () => {
+    expect(cuesFor({ type: 'fire', owner: 'enemy', weapon: 'rifle', x: 5, y: 6, angle: 0 }, context())).toEqual([{ sound: 'rifle', size: WEAPON_SOUNDS.rifle.size, x: 5, y: 6 }]);
+    // A rifle round's 0.35 on the hull is a small round's tick, not the frame ringing; anything heavier rings it as before.
+    expect(cuesFor({ type: 'behemothHit', arc: 'left', damage: (WEAPONS.rifle.projectile as BulletSpec).damage, x: 3, y: 4 }, context())).toEqual([{ sound: 'rifleHit', size: 1, x: 3, y: 4 }]);
+    expect(cuesFor({ type: 'behemothHit', arc: 'left', damage: 0.8, x: 3, y: 4 }, context())).toEqual([{ sound: 'hullHit', size: 0.15, x: 3, y: 4 }]);
+    expect(cuesFor({ type: 'behemothHit', arc: 'left', damage: 20, x: 3, y: 4 }, context())).toEqual([{ sound: 'hullHit', size: 1, x: 3, y: 4 }]);
+    // A rifleman's fall makes no sound of its own (the round that killed him made its noise), nor does the last one's.
+    expect(sounds({ type: 'riflemanDown', id: 2, x: 0, y: 0, cause: 'shot' })).toEqual([]);
+    expect(sounds({ type: 'enemyDestroyed', id: 1, enemy: 'infantryRegiment', x: 0, y: 0, cause: 'shot' })).toEqual([]);
+  });
+
+  it("leaves the hull's own guns' reports as they were", () => {
+    expect(WEAPON_SOUNDS.apGuns).toEqual({ sound: 'machineGun', size: 0.3 });
+    expect(WEAPON_SOUNDS.pdGuns).toEqual({ sound: 'machineGun', size: 0.25 });
+    expect(WEAPON_SOUNDS.rotaryGun).toEqual({ sound: 'rotary', size: 0.5 });
+    expect([MIN_GAP.machineGun, MIN_GAP.rotary, PITCH_SPREAD.machineGun, PITCH_SPREAD.rotary]).toEqual([0.03, 0.03, 0.7, 0.6]);
   });
 
   it("calls an endless run's supply line on the radio, the racks clanking as they fill, in the cab", () => {
@@ -287,6 +314,70 @@ describe('CueLimiter', () => {
     const lim = new CueLimiter();
     expect(lim.filter([item('beam'), item('beam')], 0)).toHaveLength(2);
     expect(lim.filter([item('impact', 0.01, 0.4)], 0)).toHaveLength(0);
+  });
+
+  describe("a full infantry regiment's rifles (SPEC §7.12)", () => {
+    const FRAME = 1 / 60;
+    const SECONDS = 6;
+    const listener = { x: 0, y: 0 };
+
+    /** A full regiment's fire as the sim has it (`regimentFire`: 7.7 rounds a second, 9.7 commanded), as the events it makes: each round fired, and on the hull. */
+    const regiment = (commanded: boolean) =>
+      regimentFire(SECONDS, commanded).map(({ t, sound, x, y }) => ({
+        t,
+        ev: (sound === 'rifle' ? { type: 'fire', owner: 'enemy', weapon: 'rifle', x, y, angle: 0 } : { type: 'behemothHit', arc: 'left', damage: (WEAPONS.rifle.projectile as BulletSpec).damage, x, y }) as SimEvent,
+      }));
+
+    /** What passes the limiter frame by frame, as `BattleAudio.sound` plays it, with the AP guns' bursts and an alarm beside it. */
+    function play(fire: { t: number; ev: SimEvent }[]) {
+      const lim = new CueLimiter();
+      const ap: SimEvent = { type: 'fire', owner: 'player', weapon: 'apGuns', x: 9, y: 6, angle: 0 };
+      const heard: { t: number; sound: string }[] = [];
+      let next = 0;
+      for (let f = 0; f * FRAME < SECONDS; f++) {
+        const t = f * FRAME;
+        const events: SimEvent[] = [];
+        for (; next < fire.length && fire[next]!.t < t + FRAME; next++) events.push(fire[next]!.ev);
+        // The AP guns firing every 0.08 s (five frames), and an alarm every 1.5 s.
+        if (f % 5 === 0) events.push(ap);
+        if (f % 90 === 45) events.push({ type: 'componentDestroyed', component: 'treads' });
+        const cues = events.flatMap((ev) => cuesFor(ev, context()));
+        for (const { cue } of lim.filter(cues.map((cue) => ({ cue, at: place(listener, cue) })), t)) heard.push({ t, sound: cue.sound });
+      }
+      const count = (sound: string) => heard.filter((h) => h.sound === sound).length;
+      const rounds = fire.filter((f) => f.ev.type === 'fire').length;
+      return { rounds: rounds / SECONDS, rifles: count('rifle') / SECONDS, hits: count('rifleHit') / SECONDS, ap: count('machineGun'), blown: count('componentBlown'), heard };
+    }
+
+    it('passes as a bounded number of cracks a second however fast it fires, never crowding out the AP guns or a vital sound', () => {
+      const bound = 1 / MIN_GAP.rifle;
+      expect(bound).toBeLessThanOrEqual(8.5);
+      for (const commanded of [false, true]) {
+        const r = play(regiment(commanded));
+        // The line fires about as the sim measures it.
+        expect(r.rounds).toBeGreaterThan(commanded ? 8.5 : 6.8);
+        expect(r.rounds).toBeLessThan(commanded ? 10.8 : 8.6);
+        // Fewer cracks than rounds, still enough to read as many rifles, never past the bound in any second.
+        expect(r.rifles).toBeLessThan(r.rounds * 0.6);
+        expect(r.rifles).toBeGreaterThan(3);
+        // Their rounds on the hull: a patter, thinned by its own gap, never the frame's ring.
+        expect(r.hits).toBeGreaterThan(3);
+        expect(r.hits).toBeLessThanOrEqual(1 / MIN_GAP.rifleHit);
+        expect(r.heard.some((h) => h.sound === 'hullHit')).toBe(false);
+        for (let s = 0; s < SECONDS; s++) expect(r.heard.filter((h) => h.sound === 'rifle' && h.t >= s && h.t < s + 1).length).toBeLessThanOrEqual(bound);
+        // Every AP round the guns fire is heard, as with no rifles about; so is every component lost.
+        expect(r.ap).toBe(play([]).ap);
+        expect(r.blown).toBe(4);
+        expect(VITAL.has('componentBlown')).toBe(true);
+      }
+    });
+
+    it('sixteen rifles in one frame are one crack', () => {
+      const volley = regiment(false).filter(({ ev }) => ev.type === 'fire').slice(0, 16).map(({ ev }) => ({ t: 0, ev }));
+      const first = play(volley).heard.filter((h) => h.t === 0);
+      expect(first.filter((h) => h.sound === 'rifle')).toHaveLength(1);
+      expect(first.filter((h) => h.sound === 'machineGun')).toHaveLength(1);
+    });
   });
 });
 

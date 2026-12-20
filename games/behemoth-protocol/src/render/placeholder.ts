@@ -92,7 +92,9 @@ export function generatePlaceholderArt(scene: Phaser.Scene): void {
   makeMobilePost(scene);
   makeMissileLauncher(scene);
   makeMobileRadar(scene);
+  makeCommandJeep(scene);
   makeInfantry(scene);
+  makeRiflemen(scene);
   makeWeaponsTeam(scene);
   makeSappers(scene);
   makeJumpTroops(scene);
@@ -1604,6 +1606,57 @@ function makeMobileRadar(scene: Phaser.Scene): void {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Command jeep (SPEC §7.13): a small open jeep, four wheels at its corners, a flat bonnet forward of a
+// windscreen, two officers in its seats, a radio set at the back and its whip aerial leaning back off
+// it, a lamp at the tip that blinks (`jeep_lit`, `EnemyArt.blink`). Smaller than a gun truck (13 by 8,
+// a gun on its bed) and the radar's truck (18 by 10, its dish wider than the truck), and no gun.
+
+/** The jeep (its body from x 2, the aerial's tip in the corner behind it), facing +x. */
+export const JEEP = { w: 14, h: 9 };
+
+function makeCommandJeep(scene: Phaser.Scene): void {
+  const { w, h } = JEEP;
+  const body = (p: Painter, look: 'dark' | 'lit' | 'dead') => {
+    const dead = look === 'dead';
+    const main = dead ? PAL.ash : PAL.enemy;
+    const hi = dead ? PAL.ashLight : PAL.enemyHi;
+    const dark = dead ? PAL.hole : PAL.enemyDark;
+    // Four wheels, out at its corners.
+    for (const x of [3, w - 4]) {
+      p.rect(x, 1, 2, 1, PAL.outline);
+      p.rect(x, h - 1, 2, 1, PAL.outline);
+    }
+    // The tub, open behind the windscreen, and the bonnet ahead of it.
+    p.rect(2, 2, w - 2, h - 3, PAL.outline);
+    p.rect(3, 3, w - 4, h - 5, dark);
+    p.rect(3, 3, w - 4, 1, main);
+    p.rect(w - 4, 3, 3, h - 5, main);
+    p.rect(w - 4, 3, 3, 1, hi);
+    p.px(w - 1, 4, dead ? PAL.hole : PAL.steelHi);
+    p.rect(w - 5, 3, 1, h - 5, dead ? PAL.hole : PAL.steelGlint);
+    if (dead) {
+      p.px(5, 4, PAL.ember);
+      p.px(8, 5, PAL.ember);
+      return;
+    }
+    // Two officers, side by side, caps lit.
+    for (const y of [3, 5]) {
+      p.px(7, y, PAL.outline);
+      p.px(8, y, PAL.enemyHi);
+    }
+    // The radio set at the back, its aerial leaning back off it to the lamp at its tip.
+    p.rect(3, 4, 2, 2, PAL.steelDark);
+    p.px(3, 4, PAL.steelMid);
+    p.px(2, 2, PAL.steelHi);
+    p.px(1, 1, PAL.steelHi);
+    p.px(0, 0, look === 'lit' ? PAL.lampHot : PAL.lampOff);
+  };
+  canvasTexture(scene, 'jeep_body', w, h, (p) => body(p, 'dark'));
+  canvasTexture(scene, 'jeep_lit', w, h, (p) => body(p, 'lit'));
+  canvasTexture(scene, 'jeep_wreck', w, h, (p) => body(p, 'dead'));
+}
+
+// ---------------------------------------------------------------------------------------------
 // Infantry: a loose squad of soldiers; frames for 1–4 still standing
 
 /** Soldier positions (top-left of each 4×4 figure) in the squad texture, facing +x, in the order they fall. */
@@ -1629,6 +1682,38 @@ function makeInfantry(scene: Phaser.Scene): void {
       }
     });
   }
+}
+
+/**
+ * An infantry regiment's rifleman (SPEC §7.12): one soldier a sprite, in ordinary kit, so a line of
+ * sixteen reads as many small figures where a squad is a knot of four: a dark tunic across his
+ * shoulders and a plain steel helmet (a squad's figures are bright, their helmets lit), a long rifle
+ * held out forward (+x), its stock at his shoulder. `rifle_1` standing (the squad frame for one man
+ * left), `rifle_down` fallen, left on the ground where he dies (`EnemyArt.fallen`).
+ */
+export const RIFLEMAN = { w: 6, h: 4 };
+
+/** Smaller since Dec 20 (the user: "make the regiment units smaller"; was 8 × 5, fallen 7 × 3). */
+function makeRiflemen(scene: Phaser.Scene): void {
+  canvasTexture(scene, 'rifle_1', RIFLEMAN.w, RIFLEMAN.h, (p) => {
+    // Shoulders across, outlined, the corners off so he reads round.
+    p.rect(0, 1, 3, 2, PAL.outline);
+    p.rect(1, 0, 1, 4, PAL.outline);
+    // A dark tunic at the shoulder, and the helmet over the middle of him.
+    p.px(1, 1, PAL.enemyDark);
+    p.px(1, 2, PAL.steel);
+    // The rifle out forward: the stock in his shoulder, the barrel dark.
+    p.rect(2, 2, 4, 1, PAL.outline);
+    p.px(2, 2, PAL.trunk);
+  });
+  canvasTexture(scene, 'rifle_down', 5, 2, (p) => {
+    // Fallen on his side: the body long, the helmet at one end, the rifle under him.
+    p.rect(0, 0, 4, 2, PAL.outline);
+    p.px(1, 0, PAL.enemyDark);
+    p.px(2, 0, PAL.enemyDark);
+    p.px(0, 0, PAL.steel);
+    p.px(4, 1, PAL.outline);
+  });
 }
 
 /**
@@ -2853,6 +2938,10 @@ export interface EnemyArt {
   tall?: { lift: number; column: string; shadow: string; foot: number };
   /** An APC (SPEC §7.10): its body with the rear ramp down, drawn while it unloads. */
   ramp?: string;
+  /** Troops who leave a body where they fall (SPEC §7.12 riflemen): its decal. Missing: none (a squad's death is a puff). */
+  fallen?: string;
+  /** A lamp that blinks (SPEC §7.13 the command jeep's mast): the body with it lit, shown `on` of every `period` s (dark while stunned). */
+  blink?: { lit: string; period: number; on: number };
 }
 
 export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
@@ -2862,6 +2951,8 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   apc: { body: 'apc_body', turret: { key: 'apc_turret', pivotX: APC_ART.pivotX, w: APC_ART.turret.w }, wreck: 'apc_wreck', pd: { x: 6 }, ramp: 'apc_open' },
   missileLauncher: { body: 'ml_body', turret: { key: 'ml_turret', pivotX: ML.pivotX, w: ML.turret.w }, wreck: 'ml_wreck' },
   infantry: { body: `inf_${SQUAD.length}`, turret: null, wreck: null, squad: { prefix: 'inf_', soldiers: SQUAD.length } },
+  // One rifleman a unit: a squad of one, always the one frame; a body where he falls.
+  infantryRegiment: { body: 'rifle_1', turret: null, wreck: null, squad: { prefix: 'rifle_', soldiers: 1 }, fallen: 'rifle_down' },
   // Drawn by its state (render/sapperView.ts `sapperLook`): its frames are the `sap_` ones.
   sappers: { body: `sap_${SAPPERS.length}`, turret: null, wreck: null, squad: { prefix: 'sap_', soldiers: SAPPERS.length, faceCourse: true } },
   // One soldier a sprite, drawn by its height (render/jumpView.ts `jumpLook`): its frames are the `jt_` ones.
@@ -2879,6 +2970,8 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   rocketBunker: { body: 'bunker_body', turret: { key: 'bunker_turret', pivotX: BUNKER.pivotX, w: BUNKER.turret.w }, wreck: 'bunker_wreck' },
   hauler: { body: 'haul_body', turret: null, wreck: 'haul_wreck', pd: { x: -2 } },
   // Its dish is drawn as a turret, turned by render/radarView.ts `dishTurn` (the sim has no aim for it).
+  // Its mast's lamp blinks (`blink`).
+  commandJeep: { body: 'jeep_body', turret: null, wreck: 'jeep_wreck', blink: { lit: 'jeep_lit', period: 0.8, on: 0.3 } },
   mobileRadar: { body: 'radar_body', turret: { key: 'radar_dish', pivotX: RADAR.pivotX, w: RADAR.dish.w }, wreck: 'radar_wreck' },
   mineLayer: { body: 'layer_body', turret: null, wreck: 'layer_wreck', pd: { x: 1 } },
   gunTruck: { body: 'guntruck_body', turret: { key: 'guntruck_turret', pivotX: GUN_TRUCK.pivotX, w: GUN_TRUCK.turret.w }, wreck: 'guntruck_wreck', pd: { x: 4.5 } },
@@ -3029,6 +3122,12 @@ function makeFx(scene: Phaser.Scene): void {
   canvasTexture(scene, 'bullet', 3, 1, (p) => {
     p.rect(0, 0, 3, 1, PAL.shellPlayer);
     p.px(2, 0, PAL.white);
+  });
+  // A rifleman's round (SPEC §7.12): a tracer, longer and hotter than the pale bullet, so a line's fire reads over the ground.
+  canvasTexture(scene, 'rifleRound', 4, 1, (p) => {
+    p.rect(0, 0, 2, 1, PAL.amber);
+    p.px(2, 0, PAL.amberHot);
+    p.px(3, 0, PAL.white);
   });
   canvasTexture(scene, 'missile', 6, 3, (p) => {
     p.rect(1, 0, 4, 3, PAL.outline);

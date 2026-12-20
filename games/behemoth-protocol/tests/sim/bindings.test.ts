@@ -176,11 +176,45 @@ describe('firing by binding', () => {
 describe('fire control', () => {
   it('auto spread widens with damage and is worst under local control', () => {
     const b = battle().behemoth;
-    expect(fireControlSpread(b)).toBe(1);
+    expect(fireControlSpread(b)).toBeCloseTo(1 / FIRE_CONTROL.accuracy);
     b.fireControl.hp = b.fireControl.max / 2;
-    expect(fireControlSpread(b)).toBeCloseTo(1 + FIRE_CONTROL.damaged / 2);
+    expect(fireControlSpread(b)).toBeCloseTo((1 + FIRE_CONTROL.damaged / 2) / FIRE_CONTROL.accuracy);
     b.fireControl.hp = 0;
-    expect(fireControlSpread(b)).toBe(FIRE_CONTROL.local);
+    expect(fireControlSpread(b)).toBeCloseTo(FIRE_CONTROL.local / FIRE_CONTROL.accuracy);
+  });
+
+  it("an auto gun's bullet or shell falls short about one time in (1 - accuracy), ending before its target (the user, Dec 20)", () => {
+    const w = battle();
+    const b = w.behemoth;
+    hp(w, 'prow').binding = 'auto';
+    b.autoEnabled.fill(true);
+    const e = dummy(w, b.x + 110, b.y);
+    const seen = new Set<number>();
+    let rounds = 0;
+    let short = 0;
+    let dirt = 0;
+    for (let i = 0; i < 60 * 30; i++) {
+      // Kept the same way ahead of the hull, so every shot has the same reach.
+      e.x = b.x + 110;
+      e.y = b.y;
+      stepWorld(w, { ...IDLE_COMMAND, aimX: b.x + 150, aimY: b.y });
+      dirt += w.events.filter((ev) => ev.type === 'groundHit').length;
+      w.events.length = 0;
+      for (const p of w.projectiles) {
+        if (p.owner !== 'player' || seen.has(p.id) || (p.kind !== 'bullet' && p.kind !== 'shell')) continue;
+        seen.add(p.id);
+        rounds++;
+        if (!p.short) continue;
+        short++;
+        expect(p.fuse).toBeLessThan(Math.hypot(e.x - p.x, e.y - p.y) - e.def.radius);
+      }
+    }
+    expect(rounds).toBeGreaterThan(100);
+    const rate = short / rounds;
+    expect(rate).toBeGreaterThan((1 - FIRE_CONTROL.accuracy) * 0.5);
+    expect(rate).toBeLessThan((1 - FIRE_CONTROL.accuracy) * 1.6);
+    // A bullet fallen short kicks up the ground where it ends.
+    expect(dirt).toBeGreaterThan(0);
   });
 
   it('destroyed: player-bound autos fall back to their trigger; built-in autos keep firing', () => {

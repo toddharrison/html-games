@@ -8,6 +8,7 @@ import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
 import type { Enemy } from '../../src/sim/entities';
 import { burning, fireKey, igniteTile } from '../../src/sim/fire';
 import { newRun } from '../../src/sim/run';
+import { layCharge } from '../../src/sim/sappers';
 import type { TrainState } from '../../src/sim/train';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 import { spawnProjectile } from '../../src/sim/weapons';
@@ -266,6 +267,99 @@ describe('EMP emitter', () => {
     expect(fried).toHaveLength(1);
     expect(fried[0]).toMatchObject({ x: (near.x0 + near.x) / 2, y: b.y });
     expect(w.events.some((e) => e.type === 'emp' && e.mines === 1)).toBe(true);
+  });
+
+  /** A sapper team held where it stands (it can't run its charge anywhere). */
+  const sappers = (w: World, x: number, y: number): Enemy => {
+    const e = spawnEnemy(w, 'sappers', x, y);
+    e.def = { ...e.def, maxSpeed: 0, accel: 0 };
+    return e;
+  };
+
+  /** A charge laid on the hull's line `ahead` of its middle by a team that stands off to fire it by hand. */
+  const laid = (w: World, ahead: number) => {
+    const b = w.behemoth;
+    const team = sappers(w, b.x + ahead, b.y);
+    layCharge(w, team);
+    return { team, charge: w.charges[w.charges.length - 1]! };
+  };
+
+  it('kills a sapper charge laid on the ground and one set aboard, neither going off; a charge its team still carries, and one out of reach, are untouched', () => {
+    const w = battle({ prow: 'empEmitter' });
+    const b = w.behemoth;
+    slot(w, 'prow').binding = 'rmb';
+    const { team, charge } = laid(w, 70);
+    const far = laid(w, spec.radius + 80).charge;
+    const carrier = sappers(w, b.x + 40, b.y + 60);
+    const part = b.hardpoints[0]!.slot.id;
+    const before = b.hardpoints[0]!.integrity.hp;
+    w.hullCharges.push({ component: part, hx: 0, hy: 0, fuse: 3, total: 3, damage: 60 });
+    b.power.stored = b.power.max;
+    w.events.length = 0;
+    steps(w, 1, { fireSecondary: true });
+    expect(w.events.some((e) => e.type === 'emp')).toBe(true);
+    const fried = w.events.filter((e) => e.type === 'chargeFried');
+    expect(fried).toHaveLength(2);
+    expect(fried.filter((e) => e.type === 'chargeFried' && e.component === part)).toHaveLength(1);
+    // The one on the ground lies dead; the one aboard is gone; the far one and the carried one are as they were.
+    expect(charge).toMatchObject({ alive: true, dead: true });
+    expect(far.dead).toBe(false);
+    expect(w.hullCharges).toHaveLength(0);
+    expect(carrier.alive).toBe(true);
+    expect(carrier.stunned).toBeUndefined();
+    expect(carrier.ai.sap?.charge ?? true).toBe(true);
+    // Its team gives the dead one up, and the hull drives over it: nothing goes off.
+    steps(w, 1);
+    expect(team.ai.sap?.phase).toBe('spent');
+    w.enemies.splice(w.enemies.indexOf(carrier), 1);
+    const seen: string[] = [];
+    for (let i = 0; i < 360; i++) {
+      steps(w, 1);
+      for (const e of w.events) seen.push(e.type);
+      w.events.length = 0;
+    }
+    expect(b.x).toBeGreaterThan(charge.x + 40);
+    expect(seen).not.toContain('chargeFired');
+    expect(seen).not.toContain('chargeBlast');
+    expect(b.hardpoints[0]!.integrity.hp).toBe(before);
+  });
+
+  it("on Auto, pulses for a sapper charge laid in the hull's path once it's close, and at once for one set aboard", () => {
+    const auto = () => {
+      const w = battle({ prow: 'empEmitter' });
+      // Only the emitter aboard, so nothing else shoots the charge or its team.
+      for (const h of w.behemoth.hardpoints) if (h.slot.id !== 'prow') h.weapon = null;
+      w.behemoth.autoEnabled.fill(true);
+      w.behemoth.power.stored = w.behemoth.power.max;
+      return w;
+    };
+    const pulsed = (w: World) => w.events.some((e) => e.type === 'emp');
+    const w = auto();
+    const b = w.behemoth;
+    const nose = b.chassis.length / 2;
+    steps(w, 2);
+    expect(pulsed(w)).toBe(false);
+    const { charge } = laid(w, nose + EMP.mineAhead + 120);
+    steps(w, 2);
+    expect(pulsed(w)).toBe(false);
+    let fired = false;
+    for (let i = 0; i < 600 && !fired; i++) {
+      steps(w, 1);
+      fired = pulsed(w);
+    }
+    expect(fired).toBe(true);
+    const gap = charge.x - (b.x + nose);
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThanOrEqual(EMP.mineAhead + 1);
+    expect(charge.dead).toBe(true);
+    // Set aboard: at once.
+    const v = auto();
+    steps(v, 2);
+    expect(pulsed(v)).toBe(false);
+    v.hullCharges.push({ component: v.behemoth.hardpoints[0]!.slot.id, hx: 0, hy: 0, fuse: 3, total: 3, damage: 60 });
+    steps(v, 1);
+    expect(pulsed(v)).toBe(true);
+    expect(v.hullCharges).toHaveLength(0);
   });
 
   it("waits for the power to fire", () => {

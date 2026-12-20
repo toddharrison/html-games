@@ -5,7 +5,7 @@ import { BAKE, BAKE_DEFAULT, BAKE_VOICES, bakePiece, type BakeVoice } from './mu
 import { duckFor } from './music/duck';
 import { BAND, BUS, PATCH } from './music/orchestra';
 import { recordingFiles } from './music/recordings';
-import { bandFor, battle, CRUISE_FRAC, DRIVE, REACTOR, recorded, scripted, SKIRMISH } from './music/render';
+import { bandFor, battle, CRUISE_FRAC, DRIVE, REACTOR, recorded, regimentFire, scripted, SKIRMISH } from './music/render';
 import type { Piece, VoiceId } from './music/score';
 import { PIECES, SCORES } from './music/scores';
 import { busiestPiece, IN_STAND } from './probe';
@@ -75,6 +75,8 @@ const holdsUsed = (): { t: number; cue: Cue }[] =>
 
 const skirmish = () => battle(barSeconds(PIECE)).map((e) => ({ t: e.t, cue: { sound: e.sound, size: e.size, x: e.x, y: e.y } }));
 const SKIRMISH_SECONDS = Math.ceil(SKIRMISH.length * barSeconds(PIECE) + TAIL);
+/** A full infantry regiment in reach and commanded (its fastest: 9.7 rounds a second), its rounds striking the hull. */
+const regiment = (seconds: number) => regimentFire(seconds, true).map((e) => ({ t: e.t, cue: { sound: e.sound, size: e.size, x: e.x, y: e.y } }));
 
 const SCENES: Scene[] = [
   { name: 'the machine idling', seconds: 20, machine: true, music: false, cues: () => [] },
@@ -86,6 +88,9 @@ const SCENES: Scene[] = [
   { name: 'a skirmish: both', seconds: SKIRMISH_SECONDS, machine: true, music: true, cues: skirmish },
   // The skirmish again with two rotary guns never letting up: what the voice cap does to everything else.
   { name: 'a skirmish with two rotaries', seconds: SKIRMISH_SECONDS, machine: true, music: true, cues: () => [...skirmish(), ...rotaries(2, SKIRMISH_SECONDS)].sort((p, q) => p.t - q.t) },
+  { name: 'a regiment commanded', seconds: 20, machine: true, music: false, cues: () => regiment(18) },
+  // The skirmish with a regiment firing all through it: whether the rifles take anything from the rest.
+  { name: 'a skirmish with a regiment', seconds: SKIRMISH_SECONDS, machine: true, music: true, cues: () => [...skirmish(), ...regiment(SKIRMISH_SECONDS - TAIL)].sort((p, q) => p.t - q.t) },
   { name: 'a barrage past the cap', seconds: 16, machine: true, music: false, cues: barrage },
 ];
 

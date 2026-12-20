@@ -619,7 +619,7 @@ export class DepotScene extends Phaser.Scene {
     if (offer && !offer.taken) {
       const w = WEAPONS[offer.weapon];
       const name = clipText(`${this.selection?.kind === 'trial' ? '> ' : ''}${w.name}`, 23);
-      rows.push({ label: `${name.padEnd(24)}${w.size}  ${`${w.mass ?? 0}t`.padStart(4)}  on trial`, price: 'Free', sold: false, onClick: () => this.select({ kind: 'trial' }) });
+      rows.push({ label: `${name.padEnd(24)}${w.size}  ${`${w.mass ?? 0}t`.padStart(4)}  on trial`, price: 'Loan', sold: false, onClick: () => this.select({ kind: 'trial' }) });
     }
     depot.stock.forEach((item, i) => {
       const w = WEAPONS[item.weapon];
@@ -771,9 +771,9 @@ export class DepotScene extends Phaser.Scene {
       const offer = run.depot?.trial;
       if (!offer || offer.taken) return;
       const weapon = WEAPONS[offer.weapon];
-      y = this.weaponInfo(x, y, weapon, `${weapon.size} hardpoint   lent free, no action`);
+      y = this.weaponInfo(x, y, weapon, `${weapon.size} hardpoint   on loan, no action`);
       y = this.trialInfo(x, y, offer.weapon);
-      if (this.tight < 1) y = this.para(x, y, 'The depot holds the gun it replaces until you are back at one. Meet the goal and depots can sell it.', PAL.hudDim, 4);
+      y = this.para(x, y, this.tight < 1 ? 'A loan, not yours to keep. Meet the goal, and at the next depot buy it at half price or hand it back. The depot holds the gun it replaces until then.' : 'A loan: after the goal, buy it or hand it back.', PAL.hudText, 4);
       this.choices(
         x,
         y,
@@ -1080,7 +1080,7 @@ export class DepotScene extends Phaser.Scene {
     if (!def) return y;
     if (isOpen(this.run.arsenal, weapon)) {
       y = this.para(x, y, `Field trial passed: ${inline(WEAPONS[weapon].name)} authorized.`, PAL.amber);
-      return this.tight < 1 ? this.para(x, y, 'Keep it at half price, or it goes back when you roll out.', PAL.hudDim, 4) : y + 2;
+      return this.tight < 1 ? this.para(x, y, 'It was a loan: buy it at half price, or hand it back. Roll out without buying and it goes back.', PAL.hudText, 4) : y + 2;
     }
     const have = this.run.arsenal?.progress[weapon] ?? 0;
     y = this.para(x, y, `Field trial: ${inline(def.ask)}${have > 0 ? ` (${have} of ${def.need})` : ''}.`, PAL.amber);

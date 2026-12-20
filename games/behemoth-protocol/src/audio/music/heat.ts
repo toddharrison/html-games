@@ -2,6 +2,7 @@ import { ENEMIES, type EnemyId } from '../../content/enemies';
 import type { SimEvent } from '../../sim/events';
 import { frameRight } from '../../sim/frame';
 import { pursuitLead } from '../../sim/monolith';
+import { unitThreat } from '../../sim/spawner';
 import type { World } from '../../sim/world';
 import type { MusicInput } from '@html-games/sound/music';
 import { LAST_STAND } from './scores';
@@ -33,6 +34,12 @@ export const HEAT = {
   hitMax: 0.3,
   /** An enemy shot fired. */
   incoming: 0.03,
+  /**
+   * A rifle round (an infantry regiment's, SPEC §7.12) in place of `incoming`: a full line in reach fires
+   * about 7.7 a second (9.7 commanded), an infantry squad one rocket every 4.3 s, so at this a regiment
+   * heats the music about as a squad does, not as thirty.
+   */
+  rifle: 0.001,
   componentLost: 0.3,
   alertWave: 0.25,
   /** The most the bumps can add up to. */
@@ -77,7 +84,7 @@ export class HeatGauge {
           this.add(Math.min(HEAT.hitMax, ev.damage * HEAT.hit));
           break;
         case 'fire':
-          if (ev.owner === 'enemy') this.add(HEAT.incoming);
+          if (ev.owner === 'enemy') this.add(ev.weapon === 'rifle' ? HEAT.rifle : HEAT.incoming);
           break;
         case 'componentDestroyed':
           this.add(HEAT.componentLost);
@@ -104,7 +111,7 @@ export class HeatGauge {
       if (!e.alive || !e.ai.sighted) continue;
       const theme = themeOf(e.def.id);
       if (this.themed(theme)) bosses.add(theme);
-      if (!e.hidden && e.x >= w.frame.left && e.x <= right) threat += e.def.threat;
+      if (!e.hidden && e.x >= w.frame.left && e.x <= right) threat += unitThreat(e); // a rifleman is his share of the regiment's (SPEC §7.12)
     }
     const presence = Math.min(1, threat / HEAT.presenceFull);
     const heat = w.lastStand ? 1 : Math.min(1, presence * HEAT.presenceShare + this.bump + monolithHeat(w));

@@ -1,8 +1,11 @@
 import { encodeWav, everyStep, rmsDb, seeded, toBase64 } from '@html-games/sound';
 import { barSeconds, layer, MusicPlayer, recordingLoader, timeline, writeMidi, type MusicInput, type RecordingLoader } from '@html-games/sound/music';
 import { CHASSIS } from '../../content/chassis';
+import { ENEMIES } from '../../content/enemies';
+import { ENEMY } from '../../content/tuning';
+import { WEAPONS, type BulletSpec } from '../../content/weapons';
 import { random } from '../random';
-import { MONOLITH_SOUND, place, TUNNEL_SOUND, WHISTLE_SIGNALS, type EngineState, type HoldId, type ReactorState, type SoundId, type WhistleSignal } from '../cues';
+import { CueLimiter, MONOLITH_SOUND, place, TUNNEL_SOUND, WEAPON_SOUNDS, WHISTLE_SIGNALS, type EngineState, type HoldId, type Placement, type ReactorState, type SoundId, type WhistleSignal } from '../cues';
 import { Synth } from '../synth';
 import { duckFor } from './duck';
 import { bakePiece, type BakeVoice } from './bake';
@@ -396,6 +399,46 @@ export function battle(bar: number): Sfx[] {
   return out.sort((p, q) => p.t - q.t);
 }
 
+/**
+ * A full infantry regiment's rifle fire (SPEC §7.12) as the sim has it with all sixteen in reach: the
+ * riflemen spread along both sides of the hull's path, 20 to 100 ahead and 34 to 110 to the side, each
+ * firing every `reload × jitter + aim + 0.1` s (the 0.1 brings it to the 7.7 rounds a second the sim
+ * measures; `commanded`, the reload cut by a command jeep's share: 9.7), from a random point of the first.
+ * Each round's report where it was fired and its strike on the hull's near side when it gets there
+ * (nearly all of them hit). Every one, before the limiter.
+ */
+export function regimentFire(seconds: number, commanded = false, seed = 17): Sfx[] {
+  const roll = seeded(seed);
+  const [lo, hi] = ENEMY.reloadJitter;
+  const reload = WEAPONS.rifle.reload * (commanded ? 1 - ENEMIES.commandJeep.command!.cut : 1);
+  const period = () => reload * (lo + roll() * (hi - lo)) + ENEMIES.infantryRegiment.aimTime + 0.1;
+  const out: Sfx[] = [];
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? 1 : -1;
+    const x = 20 + roll() * 80;
+    const y = side * (34 + roll() * 76);
+    const flight = Math.hypot(x, y) / (WEAPONS.rifle.projectile as BulletSpec).speed;
+    for (let t = roll() * period(); t < seconds; t += period()) {
+      out.push({ t, sound: 'rifle', size: WEAPON_SOUNDS.rifle.size, x, y });
+      out.push({ t: t + flight, sound: 'rifleHit', size: 1, x: roll() * 20 - 10, y: side * 12 });
+    }
+  }
+  return out.sort((p, q) => p.t - q.t);
+}
+
+/** What a battle plays of these, heard from the hull at 0, 0: through the limiter a frame (1/60 s) at a time. */
+export function heard(shots: readonly Sfx[]): Sfx[] {
+  const limiter = new CueLimiter();
+  const out: Sfx[] = [];
+  for (let i = 0; i < shots.length; ) {
+    const frame = Math.floor(shots[i]!.t * 60);
+    const items: { cue: Sfx; at: Placement }[] = [];
+    for (; i < shots.length && Math.floor(shots[i]!.t * 60) === frame; i++) items.push({ cue: shots[i]!, at: place({ x: 0, y: 0 }, shots[i]!) });
+    for (const { cue } of limiter.filter(items, frame / 60)) out.push(cue);
+  }
+  return out;
+}
+
 export const DRIVE: EngineState = { speed: 0.6, load: 0.5, treadWear: 0.1, running: true };
 export const REACTOR: ReactorState = { charge: 0.8, damage: 0.1, meltdown: 0 };
 export const CRUISE_FRAC = 0.6;
@@ -465,6 +508,8 @@ interface Take {
   seconds: number;
   /** What a whistle says. */
   signal?: WhistleSignal;
+  /** Shots at their own times (from the take's start) and places, in place of `far` and `burst`. */
+  fire?: Sfx[];
 }
 
 const take = (name: string, sound: SoundId, size: number, seconds: number, far?: number, burst?: [number, number]): Take => ({ name, sound, size, seconds, far, burst });
@@ -476,6 +521,9 @@ const whistle = (sound: 'trainWhistle' | 'raidWhistle', signal: WhistleSignal, f
   far,
   signal,
 });
+
+/** A regiment's rifles for `seconds`, and their rounds on the hull, as a battle plays them: what passes the limiter. */
+const regiment = (name: string, seconds: number, commanded: boolean): Take => ({ name, sound: 'rifle', size: WEAPON_SOUNDS.rifle.size, seconds: seconds + 1.5, fire: heard(regimentFire(seconds, commanded)) });
 
 /** Every one-shot at the sizes and distances the game plays it, each alone. */
 const TAKES: Take[] = [
@@ -490,6 +538,10 @@ const TAKES: Take[] = [
   take('rotary: own burst', 'rotary', 0.5, 2, 20, [10, 0.05]),
   take('machineGun: AP burst', 'machineGun', 0.3, 2, 20, [8, 0.08]),
   take('machineGun: point defense', 'machineGun', 0.25, 2, 20, [8, 0.06]),
+  take('rifle: one, mid', 'rifle', WEAPON_SOUNDS.rifle.size, 2, 90),
+  regiment('rifle: a full regiment, 5 s', 5, false),
+  regiment('rifle: a full regiment commanded, 5 s', 5, true),
+  take('rifleHit: a rifle round on the hull', 'rifleHit', 1, 1, 10),
   take('mortar', 'mortar', 0.7, 2, 20),
   take('missile: rack', 'missile', 0.6, 3, 20),
   take('missile: ballistic', 'missile', 1.4, 3.5, 20),
@@ -606,8 +658,9 @@ async function renderSounds(rate: number): Promise<Render> {
   let at = 0.1;
   const mark = (name: string) => log.push(`${at.toFixed(1).padStart(6)} s  ${name}`);
   for (const k of TAKES) {
-    mark(`${k.name} (${k.sound} ${k.size}${k.far === undefined ? ', on board' : `, ${k.far} off`})`);
-    const [count, every] = k.burst ?? [1, 0];
+    mark(`${k.name} (${k.sound} ${k.size}${k.fire ? `, ${k.fire.length} shots` : k.far === undefined ? ', on board' : `, ${k.far} off`})`);
+    for (const f of k.fire ?? []) shots.push({ t: at + f.t, go: () => synth.play(f.sound, f.size, place({ x: 0, y: 0 }, f)) });
+    const [count, every] = k.fire ? [0, 0] : (k.burst ?? [1, 0]);
     const placed = place({ x: 0, y: 0 }, k.far === undefined ? {} : { x: k.far, y: k.far * 0.3 });
     for (let i = 0; i < count; i++) shots.push({ t: at + i * every, go: () => synth.play(k.sound, k.size, placed, k.signal) });
     at += k.seconds;

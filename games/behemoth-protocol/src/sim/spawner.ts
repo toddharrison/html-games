@@ -6,6 +6,7 @@ import { frameRight } from './frame';
 import { bayEntry } from './monolith';
 import type { World } from './world';
 import { insideThreat } from './apc';
+import type { Enemy } from './entities';
 
 /**
  * Where units enter the field, shared by the defenders, the alert clock's waves (`encounter.ts`),
@@ -18,15 +19,22 @@ import { insideThreat } from './apc';
  * (`EnemyDef.rare`, SPEC §7.7) is rolled for first on `rare`, a stream of its own, at the odds its
  * weight gives it among all that fit; only if none is bought are the rest drawn from `rng`, which
  * then gives what it would have given with the rare units left out of the mix. (With no stream of
- * its own given, it rolls on `rng`.) A unit its battle places (`spawn: 'objective'`) is never drawn,
- * whatever its weight (the mobile radar's is a post's chance of buying one, SPEC §7.8).
+ * its own given, it rolls on `rng`.) Before that, a unit bought on a stream of its own
+ * (`EnemyDef.ownStream`, SPEC §7.12 the infantry regiment) is rolled for on `own` the same way, at
+ * its weight's share of all that fit; not bought, it is left out of everything after, so the rare
+ * roll and the draw go exactly as they would without it. With no `own` stream it is never drawn. A
+ * unit its battle places (`spawn: 'objective'`) is never drawn, whatever its weight (the mobile
+ * radar's is a post's chance of buying one, SPEC §7.8).
  */
-export function drawUnit(rng: Rng, mix: Partial<Record<EnemyId, number>>, room: number, rare: Rng = rng): EnemyId | null {
-  const ids = drawable(mix).filter((id) => ENEMIES[id].threat <= room);
+export function drawUnit(rng: Rng, mix: Partial<Record<EnemyId, number>>, room: number, rare: Rng = rng, own?: Rng): EnemyId | null {
+  const fit = drawable(mix).filter((id) => ENEMIES[id].threat <= room);
   const weight = (id: EnemyId) => mix[id] ?? 0;
+  const sum = (list: EnemyId[]) => list.reduce((t, id) => t + weight(id), 0);
+  const alone = fit.filter((id) => ENEMIES[id].ownStream);
+  if (own && alone.length > 0 && own.chance(sum(alone) / sum(fit))) return own.weighted(alone, weight) ?? null;
+  const ids = fit.filter((id) => !ENEMIES[id].ownStream);
   const odd = ids.filter((id) => ENEMIES[id].rare);
   if (odd.length > 0) {
-    const sum = (list: EnemyId[]) => list.reduce((t, id) => t + weight(id), 0);
     if (rare.chance(sum(odd) / sum(ids))) return rare.weighted(odd, weight) ?? null;
   }
   return rng.weighted(ids.filter((id) => !ENEMIES[id].rare), weight) ?? null;
@@ -44,13 +52,23 @@ function drawable(mix: Partial<Record<EnemyId, number>>): EnemyId[] {
 }
 
 /**
+ * A unit's own threat: its kind's, but for a rifleman of an infantry regiment (SPEC §7.12), whose
+ * kind's is the whole regiment's price: his is his share of it. What the alert clock counts, and how
+ * dangerous the autopilot reads him (a player sees one rifleman, not the regiment's price).
+ */
+export function unitThreat(e: Enemy): number {
+  return e.def.regiment ? e.def.threat / e.def.regiment.size : e.def.threat;
+}
+
+/**
  * Live enemies' total threat. A train and the troops riding it are the battle's set piece: they cost
  * the alert clock nothing. Nor does a sapper team whose charge is gone (SPEC §7.5): it is no threat.
- * A jump trooper is half its pair's price (SPEC §7.7), so a lone survivor counts half. An APC counts
- * the teams still inside it too (SPEC §7.10; its riders are units of their own).
+ * A jump trooper is half its pair's price (SPEC §7.7), so a lone survivor counts half; a rifleman his
+ * share of his regiment's (`unitThreat`). An APC counts the teams still inside it too (SPEC §7.10;
+ * its riders are units of their own).
  */
 export function liveThreat(w: World): number {
-  return w.enemies.reduce((sum, e) => sum + (e.alive && !e.train && e.ai.sap?.phase !== 'spent' ? (e.def.jump ? e.def.threat / 2 : e.def.threat) + insideThreat(e) : 0), 0);
+  return w.enemies.reduce((sum, e) => sum + (e.alive && !e.train && e.ai.sap?.phase !== 'spent' ? (e.def.jump ? e.def.threat / 2 : unitThreat(e)) + insideThreat(e) : 0), 0);
 }
 
 /**

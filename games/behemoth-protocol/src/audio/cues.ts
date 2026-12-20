@@ -23,6 +23,7 @@ export type SoundId =
   | 'autocannon'
   | 'rotary'
   | 'machineGun'
+  | 'rifle'
   | 'mortar'
   | 'missile'
   | 'rocket'
@@ -37,6 +38,7 @@ export type SoundId =
   | 'pierce'
   | 'ricochet'
   | 'hullHit'
+  | 'rifleHit'
   | 'vehicleKill'
   | 'crush'
   | 'wood'
@@ -165,6 +167,9 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   lightTankGun: { sound: 'cannon', size: 0.3 },
   heavyTankGun: { sound: 'cannon', size: 0.55 },
   infantryRockets: { sound: 'rocket', size: 0.4 },
+  // An infantry regiment's (SPEC §7.12): a crack of its own, thinned by its own gap (`MIN_GAP.rifle`), so a
+  // line of sixteen is a crackle and not sixteen times one rifle; small, so at the voice cap it goes first.
+  rifle: { sound: 'rifle', size: 0.3 },
   jumpRocket: { sound: 'rocket', size: 0.4 },
   launcherMissiles: { sound: 'missile', size: 0.5 },
   guidedMissile: { sound: 'missile', size: 0.7 },
@@ -204,6 +209,13 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
 };
 
 const RAM_SIZE: Record<ObstacleClass, number> = { none: 0, soft: 0, trivial: 0, rubble: 0.3, light: 0.3, medium: 0.6, heavy: 1, trap: 0.45, immovable: 0.8, rock: 0.9 };
+
+/**
+ * A hit on the hull no heavier than this is a rifle round (0.35; no other round that strikes the hull is this light):
+ * a small round's tick on the plate (`rifleHit`), not the frame ringing (`hullHit`), so a regiment's
+ * hits are a patter, don't duck the music, and don't take the gap the heavy hits need.
+ */
+export const SMALL_ARMS = 0.5;
 
 /** Blast radius (units) that counts as size 1. */
 export const BLAST_UNIT = 30;
@@ -265,6 +277,7 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
     case 'facingHit':
       return [{ sound: 'pierce', size: ev.facing === 'rear' ? 1 : 0.5, x: ev.x, y: ev.y }];
     case 'behemothHit':
+      if (ev.damage <= SMALL_ARMS) return [{ sound: 'rifleHit', size: 1, x: ev.x, y: ev.y }];
       return [{ sound: 'hullHit', size: clamp(ev.damage / 20, 0.15, 1.5), x: ev.x, y: ev.y }];
     case 'trailerHit':
       return [{ sound: 'hullHit', size: clamp(ev.damage / 25, 0.1, 1.2), x: ev.x, y: ev.y }];
@@ -375,7 +388,7 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
       return [{ sound: 'radio', size: 1 }];
     // Sappers (SPEC §7.5): grapples on the hull's side; boots on the deck and the call on the radio;
     // the alarm in the cab once a charge is set; its blast on the hull where it sat (a part lost to it
-    // is `componentDestroyed`'s, as any loss is); and the call when one is laid ahead.
+    // is `componentDestroyed`'s, as any loss is); and the call when the battle's first is laid ahead.
     case 'sapperClimb':
       return [{ sound: 'clank', size: 0.4, x: ev.x, y: ev.y }];
     case 'boarded':
@@ -390,8 +403,9 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
         { sound: 'explosion', size: 0.8, x: ev.x, y: ev.y },
         { sound: 'hullHit', size: 1.2, x: ev.x, y: ev.y },
       ];
+    // Only the battle's first charge laid ahead is called (SPEC §7.5); the rest show by their mark.
     case 'chargeLaid':
-      return [{ sound: 'radio', size: 1 }];
+      return ev.first ? [{ sound: 'radio', size: 1 }] : [];
     // Jump troops (SPEC §7.7): the jets' burst going up (a small motor's light and roar, as long as
     // the leap's first part), and the armor coming down on the ground (a dull metal thump).
     case 'jumpTakeOff':
@@ -401,6 +415,9 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
     // An APC (SPEC §7.10): its rear ramp coming down, a heavy metal clank where it stopped.
     case 'apcDrop':
       return [{ sound: 'clank', size: 0.9, x: ev.x, y: ev.y }];
+    // A command jeep destroyed (SPEC §7.13): the radio says so, in the cab (its wreck is `enemyDestroyed`'s).
+    case 'commandLost':
+      return [{ sound: 'radio', size: 1 }];
     // A mobile radar (SPEC §7.8): the battle's first track is called on the radio, in the cab; a
     // radar taking one later is seen by its trace, not heard.
     case 'radarTrack':
@@ -539,6 +556,10 @@ export const MIN_GAP: Record<SoundId, number> = {
   autocannon: 0.04,
   rotary: 0.03,
   machineGun: 0.03,
+  // A line of rifles is heard as at most eight cracks a second, each from its own rifleman, however many
+  // fire: about half a full regiment's rounds (7.7 a second; 9.7 commanded), all of a lone rifleman's.
+  // So what is heard grows far less than the rifles firing: a full line is about nine times one rifleman's cracks, not sixteen.
+  rifle: 0.12,
   mortar: 0.05,
   missile: 0.06,
   rocket: 0.06,
@@ -553,6 +574,7 @@ export const MIN_GAP: Record<SoundId, number> = {
   pierce: 0.06,
   ricochet: 0.05,
   hullHit: 0.05,
+  rifleHit: 0.1,
   vehicleKill: 0.08,
   crush: 0.1,
   wood: 0.07,
@@ -608,6 +630,8 @@ export const PITCH_SPREAD: Record<SoundId, number> = {
   // A gun's rounds are alike: only a little, or a burst sounds like several guns.
   rotary: 0.6,
   machineGun: 0.7,
+  // Many rifles, each its own: as much as a blast's.
+  rifle: 1.2,
   mortar: 1.2,
   missile: 1.5,
   rocket: 1.5,
@@ -622,6 +646,7 @@ export const PITCH_SPREAD: Record<SoundId, number> = {
   pierce: 1.5,
   ricochet: 2,
   hullHit: 1.8,
+  rifleHit: 2,
   vehicleKill: 1.2,
   crush: 1.5,
   wood: 2,

@@ -165,6 +165,14 @@ export const FIRE_CONTROL = {
   damaged: 1,
   /** Spread multiplier for built-in autos under local control, once it's destroyed. Tune in playtest. */
   local: 2.5,
+  /**
+   * Everything on Auto aims this well (user, Dec 20, 2026: 10% less accurate): its spread is divided
+   * by it, point defense's odds multiplied, and one shot in (1 − this) of an auto gun's bullets and
+   * shells falls short (`short`).
+   */
+  accuracy: 0.9,
+  /** A shot falling short ends this fraction of the way to the near edge of its target (the user, Dec 20: "cause some shots to fall short"). */
+  short: [0.55, 0.85] as const,
   /** Toggle group (key) for weapons with no group of their own that the player put on Auto. */
   group: 4 as const,
 };

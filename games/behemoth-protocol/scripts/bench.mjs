@@ -53,7 +53,17 @@
 //              seventh setting the APC beside the heavy tank, the light tank, and the gun truck, a line
 //              each kind: battles with one, totals fielded and seen, their rounds on the hull or the
 //              trailer and their damage a unit seen, with a line for the troops the APCs let out (their
-//              rounds on the hull and their damage a seen APC; sapper charges are the first table's).
+//              rounds on the hull and their damage a seen APC; sapper charges are the first table's);
+//              then the infantry regiments (SPEC §7.12), a line a hull: battles with one, totals of
+//              regiments fielded, seen, wiped out, riflemen fielded, killed, and left alive, rifle
+//              rounds fired, on the hull or the trailer, and on drones, their damage a regiment seen,
+//              and a regiment's life from first sight to its last death (mean and range); what killed
+//              the riflemen (a shot by its weapon); and the regiment beside the infantry squad and the
+//              heavy weapons team, a line each: as the seventh table's; then the command jeeps (SPEC §7.13),
+//              a line a hull: battles with one, totals of jeeps fielded, seen, and killed, the rounds
+//              of the armed units it commands (in the frame) a unit-minute, within a live jeep's
+//              reach and out of it, the hull's damage a battle with a jeep and without, and a jeep's
+//              life from first sight to its death (mean and range); and what killed the jeeps.
 //
 // The command post (SPEC §7.9), mobile against static, instead of battles (src/dev/runBench.ts `benchPost`):
 //
@@ -210,7 +220,7 @@ async function battleBench() {
     }
     if (args.includes('--tally')) {
       const groups = all.map(({ hull, rows }) => ({ name: CHASSIS[hull].name, tallies: rows.map((r) => r.tally) }));
-      console.log(`\n${bench.tallyReport(groups)}\n\n${bench.fixedTallyReport(groups)}\n\n${bench.apcTallyReport(groups)}`);
+      console.log(`\n${bench.tallyReport(groups)}\n\n${bench.fixedTallyReport(groups)}\n\n${bench.apcTallyReport(groups)}\n\n${bench.regimentTallyReport(groups)}\n\n${bench.jeepTallyReport(groups)}`);
     }
     const ms = performance.now() - t0;
     console.log(`\n${Math.round(simSeconds)} s of battle in ${(ms / 1000).toFixed(1)} s (${Math.round((simSeconds * 1000) / ms)}x real time)`);

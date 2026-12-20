@@ -19,6 +19,8 @@ import {
   postFromUrl,
   laserFromUrl,
   apcFromUrl,
+  regimentFromUrl,
+  jeepFromUrl,
   immobilizeAtFromUrl,
   jumpTroopsFromUrl,
   lookFromUrl,
@@ -61,6 +63,7 @@ import { OilViews, PoolViews } from '../render/poolView';
 import { SalvageMotes } from '../render/salvageView';
 import { LockViews } from '../render/lockView';
 import { RadarTraces } from '../render/radarView';
+import { CommandView } from '../render/commandView';
 import { LaserLanes } from '../render/laserLanes';
 import { BarrageViews } from '../render/barrageView';
 import { MineRings } from '../render/mineView';
@@ -99,7 +102,7 @@ import { demoCommand } from '../input/demoBot';
 import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
 import type { ConditionId } from '../content/conditions';
 import { COMMENDATION_IDS, type CommendationId } from '../content/commendations';
-import { devApc, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, setInvulnerable } from '../sim/dev';
+import { devApc, devJeep, devRegiment, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, setInvulnerable } from '../sim/dev';
 import { announceLines, trialLines } from '../sim/record';
 import { fitCamera } from './screen';
 import { BattleRecord, battleSetting, countsAsReal, realFor, runAuthorized, runEarned } from './recordHooks';
@@ -138,6 +141,8 @@ const BIG_BLAST = 40;
 const BANNER_TIME = 3;
 /** The banner when a battle's mobile command post pulls out to run (SPEC §7.9). */
 const POST_RUNNING_CALL = 'Command post on the move\nRun it down before it escapes';
+/** A command jeep destroyed (SPEC §7.13): its units' fire slows at once. */
+const COMMAND_LOST_CALL = 'Command jeep destroyed\nTheir fire slows';
 /** The radius (sim units) a set charge's blast is drawn at on the deck: a hit's, not a shell's in the open. */
 const CHARGE_BLAST_LOOK = 14;
 
@@ -182,6 +187,7 @@ export class TopDownBattleScene extends Phaser.Scene {
   /** Heavy weapons teams' lock-ons: the designator, the team's ring, the brackets on the hull. */
   private locks!: LockViews;
   private traces!: RadarTraces;
+  private command!: CommandView;
   private lanes!: LaserLanes;
   private barrages!: BarrageViews;
   private civilians!: CivilianViews;
@@ -360,6 +366,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.salvage = new SalvageMotes(this, this.world.terrain.height);
     this.locks = new LockViews(this);
     this.traces = new RadarTraces(this);
+    this.command = new CommandView(this);
     this.lanes = new LaserLanes(this);
     this.barrages = new BarrageViews(this);
     this.civilians = new CivilianViews(this, this.terrainView.overlaySheet);
@@ -742,6 +749,10 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (laser === 'near' || laser === 'far') devLaser(w, laser);
     const apc = apcFromUrl();
     if (apc) devApc(w, apc.how, apc.load);
+    const regiment = regimentFromUrl();
+    if (regiment) devRegiment(w, regiment);
+    const jeep = jeepFromUrl();
+    if (jeep) devJeep(w, jeep);
     if (!DEV_ENABLED) return;
     const dev = devSwitchesFromUrl();
     // Only what's asked for: a readout or speed set from the console carries on into the next battle.
@@ -998,6 +1009,13 @@ export class TopDownBattleScene extends Phaser.Scene {
     cam.shake(ms, gamePx / (cam.width * cam.zoom));
   }
 
+  /** Troops on foot falling: a hit and a puff, and the body left on the ground for those who leave one (`EnemyArt.fallen`), lying as he faced. */
+  private troopDown(fallen: string | undefined, id: number, x: number, y: number): void {
+    this.fx.impact(x, y);
+    this.fx.smokePuff(x, y);
+    if (fallen && !this.wet(x, y)) this.units.addDecal(fallen, x, y, this.units.enemyHeading(id), 1.6);
+  }
+
   /** Remember what's drawn before a sim step, for render interpolation. */
   private capture(): void {
     const w = this.world;
@@ -1079,6 +1097,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.mineRings.update(w.terrain, w.frame.left, this.layout.height, w.time);
     this.charges.update(w, bp, w.time);
     this.traces.update(w, this.interp, w.time);
+    this.command.update(w, this.interp, w.time);
     this.lanes.update(w.lanes, w.time, (x, y) => this.units.addDecal('char', x, y, Math.random() * Math.PI * 2, 1.5, 0.9 + Math.random() * 0.4));
     this.locks.update(w.enemies, b, this.interp, w.time);
     // Salvage flies to the hull (a gone hull: it scatters and fades).
@@ -1239,6 +1258,8 @@ export class TopDownBattleScene extends Phaser.Scene {
             this.shake(80, 1);
           } else if (role === 'missile') {
             this.fx.smokePuff(ev.x, ev.y);
+          } else if (ev.weapon === 'rifle') {
+            this.fx.riflePop(ev.x, ev.y, ev.angle);
           } else {
             this.fx.muzzle(ev.x, ev.y, ev.angle, false);
           }
@@ -1320,6 +1341,9 @@ export class TopDownBattleScene extends Phaser.Scene {
           break;
         case 'impact':
           this.fx.impact(ev.x, ev.y);
+          break;
+        case 'groundHit':
+          this.fx.groundHit(ev.x, ev.y);
           break;
         case 'facingHit':
           this.fx.weakSpot(ev.x, ev.y, ev.facing === 'rear');
@@ -1482,9 +1506,8 @@ export class TopDownBattleScene extends Phaser.Scene {
             break;
           }
           if (!wreck) {
-            // Infantry: no wreck, no fireball.
-            this.fx.impact(ev.x, ev.y);
-            this.fx.smokePuff(ev.x, ev.y);
+            // Infantry: no wreck, no fireball; a rifleman leaves his body.
+            this.troopDown(ENEMY_ART[ev.enemy].fallen, ev.id, ev.x, ev.y);
             break;
           }
           if (this.wet(ev.x, ev.y)) this.fx.splash(ev.x, ev.y, 24);
@@ -1494,6 +1517,10 @@ export class TopDownBattleScene extends Phaser.Scene {
           this.shake(120, ev.cause === 'crushed' ? 1.5 : 2.5);
           break;
         }
+        // A rifleman of a regiment not its last (SPEC §7.12): he falls as any of them does.
+        case 'riflemanDown':
+          this.troopDown(ENEMY_ART.infantryRegiment.fallen, ev.id, ev.x, ev.y);
+          break;
         case 'tileChanged': {
           const x = (ev.col + 0.5) * ts;
           const y = (ev.row + 0.5) * ts;
@@ -1682,9 +1709,18 @@ export class TopDownBattleScene extends Phaser.Scene {
           this.behemothView.onHit('top');
           this.shake(250, 4);
           break;
+        // Only the battle's first charge laid ahead is called (SPEC §7.5); the rest show by their mark.
         case 'chargeLaid':
-          this.objectiveShown = { at: w.time, text: 'Charge laid ahead\nSteer round it or shoot it' };
+          if (ev.first) this.objectiveShown = { at: w.time, text: 'Charge laid ahead\nSteer round it or shoot it' };
           this.fx.smokePuff(ev.x, ev.y);
+          break;
+        // An EMP killed a charge (SPEC §7.5): its fuze burnt out with a crackle, as a mine's; one on the ground lies dead, one aboard is gone.
+        case 'chargeFried':
+          this.fx.sparks(ev.x, ev.y);
+          break;
+        // A command jeep destroyed (SPEC §7.13): its ring and marks are already out; the call.
+        case 'commandLost':
+          this.objectiveShown = { at: w.time, text: COMMAND_LOST_CALL };
           break;
         case 'sapperClear':
         case 'sapperFell':

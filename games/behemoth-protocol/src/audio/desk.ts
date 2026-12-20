@@ -8,10 +8,11 @@ import { HEAT, leadHeat } from './music/heat';
 import { BAND } from './music/orchestra';
 import { PaceGauge } from './music/pace';
 import { shippedRecording } from './music/recordings';
-import { AUDITION, AUDITION_TEMPO, battle, CRUISE_FRAC, DEMO, REACTOR, SKIRMISH } from './music/render';
+import { AUDITION, AUDITION_TEMPO, battle, CRUISE_FRAC, DEMO, heard, REACTOR, regimentFire, SKIRMISH } from './music/render';
 import type { VoiceId } from './music/score';
 import { LAST_STAND, MONOLITH_DOWN, SCORES } from './music/scores';
 import { DESK_GAME, SOUND_TABLES, type SoundTableId } from './music/tables';
+import { random } from './random';
 import { Synth } from './synth';
 
 /**
@@ -254,6 +255,9 @@ export const DESK: DeskContent<VoiceId> = {
         sound('Missile warning', 'missileWarning', 1),
         burst('AP burst', 'machineGun', 0.3, 6, 0.08, 'Six shots: these never duck the music'),
         burst('Autocannon', 'autocannon', 0.6, 3, 0.25, 'Three shots: these never duck the music'),
+        press('Rifle line', 'Four seconds of a full infantry regiment firing at the machine, its rounds striking the hull, as a battle thins them: these never duck the music', (desk) => {
+          for (const e of heard(regimentFire(4, false, Math.floor(random() * 2 ** 31)))) setTimeout(() => sfx(desk, e.sound, e.size, place({ x: 0, y: 0 }, e)), e.t * 1000);
+        }),
       ],
     },
   ],

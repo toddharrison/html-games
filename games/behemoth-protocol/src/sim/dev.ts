@@ -19,6 +19,7 @@ import { lineToHull, parkSpots, placeRadar, radarGround, stepRadars } from './ra
 import { light, spawnProjectile } from './weapons';
 import { sidePoint } from './ai/carrier';
 import { drawLoad, fieldApc, type ApcLoad } from './apc';
+import { commandable, commanders, commandedBy, placeJeep } from './command';
 import { pullOut, standPost } from './objective';
 import { hashSeed, Rng } from './rng';
 import type { World } from './world';
@@ -397,6 +398,63 @@ export function devApc(w: World, how: 'run' | 'drop', load: ApcLoad | null = nul
   }
   return 'No open ground for an APC';
 }
+
+/**
+ * An infantry regiment (SPEC §7.12) for looking at, as in play: its line put down across the field
+ * through the hull's line, `near` (in view, `DEV_REGIMENT.near` ahead of the hull's middle, coming
+ * into reach) or at the post line (`post`: past the frame's leading edge, where a post's units come
+ * on). Returns what it did, for the console to show.
+ */
+export function devRegiment(w: World, where: 'near' | 'post'): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull to fight';
+  const x = where === 'near' ? b.x + DEV_REGIMENT.near : frameRight(w.frame) + SPAWNER.spawnDistance;
+  const e = spawnEnemy(w, 'infantryRegiment', x, b.y);
+  return `Infantry regiment ${where === 'near' ? 'ahead, in view' : 'at the post line'}: ${e.ai.regiment?.left ?? 1} riflemen`;
+}
+
+/** Where `devRegiment`'s near line goes: this far ahead of the hull's middle, a little past a rifle's reach. */
+const DEV_REGIMENT = { near: 150 };
+
+/**
+ * A command jeep (SPEC §7.13) for looking at, in view ahead of the hull: behind units for it to
+ * command (`guns`: a gun emplacement, a light tank, and an infantry squad ahead and off the hull's
+ * line, on ground they stand on; `regiment`: an infantry regiment's line, `devRegiment`'s near), or
+ * alone off the hull's line. Each call adds one. Returns what it did, for the console to show.
+ */
+export function devJeep(w: World, beside: 'guns' | 'regiment' | 'alone'): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull to fight';
+  const start = w.enemies.length;
+  if (beside === 'regiment') spawnEnemy(w, 'infantryRegiment', b.x + DEV_REGIMENT.near, b.y);
+  else if (beside === 'guns') {
+    for (const [id, dx, dy] of DEV_JEEP.guns) {
+      for (const side of [1, -1]) {
+        const x = b.x + dx;
+        const y = b.y + side * dy;
+        if (radarGround(w, ENEMIES[id], x, y) && !w.terrain.blocksShotAt(x, y)) {
+          spawnEnemy(w, id, x, y);
+          break;
+        }
+      }
+    }
+  }
+  const units = w.enemies.slice(start).filter(commandable);
+  const jeep = placeJeep(w, units.length > 0 ? units : [{ x: b.x + DEV_JEEP.alone.ahead, y: b.y + DEV_JEEP.alone.off }]);
+  const by = commanders(w);
+  const led = units.filter((u) => commandedBy(by, u) === jeep).length;
+  return units.length > 0 ? `Command jeep behind ${units.length} units, commanding ${led}` : 'Command jeep alone';
+}
+
+/** Where `devJeep` puts things: its units (kind, ahead of the hull's middle, off its line either side), or the jeep alone (ahead and off its line). */
+const DEV_JEEP = {
+  guns: [
+    ['gunEmplacement', 150, 70],
+    ['lightTank', 130, 100],
+    ['infantry', 170, 40],
+  ] as const satisfies readonly (readonly [EnemyId, number, number])[],
+  alone: { ahead: 150, off: 100 },
+};
 
 /**
  * A mobile command post (SPEC §7.9) for looking at: `here` brings the battle's own, still to be

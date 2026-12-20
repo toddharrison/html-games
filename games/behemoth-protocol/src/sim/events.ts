@@ -71,6 +71,8 @@ export type SimEvent =
    * armored face (the front glances off; a flank or rear hit also raises `facingHit`).
    */
   | { type: 'impact'; x: number; y: number; armor?: Facing }
+  /** A bullet fallen short into the ground (an auto shot, `Projectile.short`): a kick of dirt where it ends. */
+  | { type: 'groundHit'; x: number; y: number }
   | { type: 'behemothHit'; arc: Arc; damage: number; x: number; y: number }
   /** A round struck the trailer (its armor first). */
   | { type: 'trailerHit'; damage: number; x: number; y: number }
@@ -100,6 +102,12 @@ export type SimEvent =
    * pays salvage hears of it.
    */
   | { type: 'enemyBurned'; id: number; enemy: EnemyId; x: number; y: number; cause: 'laser' }
+  /**
+   * A rifleman of an infantry regiment (SPEC §7.12) fell, not the last of it: he dies as any troop
+   * does, but the regiment is one kill, made by its last (`enemyDestroyed`, or `enemyBurned` to the
+   * laser), so nothing that counts kills or pays salvage hears of him. `cause`: what killed him.
+   */
+  | { type: 'riflemanDown'; id: number; x: number; y: number; cause: KillCause }
   /**
    * A heavy laser tower (`id`) laid its targeting laser from (x0, y0) through the strike point (sx, sy)
    * to the rake's end (x1, y1); its beam touches down in `time` s (SPEC §7.11).
@@ -212,12 +220,14 @@ export type SimEvent =
   | { type: 'sapperClear'; id: number; x: number; y: number }
   /** A set charge went off against `component`, at (x, y) on the hull; `destroyed`: it finished the component. */
   | { type: 'chargeBlast'; component: string; x: number; y: number; destroyed: boolean }
-  /** A team laid its charge (`GroundCharge.id`) on the hull's line, at (x, y). */
-  | { type: 'chargeLaid'; id: number; charge: number; x: number; y: number }
+  /** A team laid its charge (`GroundCharge.id`) on the hull's line, at (x, y). `first`: the battle's first (the banner and the radio call; later ones only by their mark). */
+  | { type: 'chargeLaid'; id: number; charge: number; x: number; y: number; first?: true }
   /** A charge on the ground went off (its blast's `explosion` follows): fired by its team's hand under the hull, or shot. */
   | { type: 'chargeFired'; charge: number; x: number; y: number; radius: number; by: 'hand' | 'shot' }
   /** A charge on the ground went dead: its team is gone, and nothing will set it off. */
   | { type: 'chargeDead'; charge: number; x: number; y: number }
+  /** An EMP pulse killed a sapper charge at (x, y) without setting it off: one on the ground (now dead), or one set aboard against `component` (gone). */
+  | { type: 'chargeFried'; x: number; y: number; component?: string }
   /** A jump trooper (SPEC §7.7) took off from (x, y) on a leap that comes down at (toX, toY) in `time` s. */
   | { type: 'jumpTakeOff'; id: number; x: number; y: number; toX: number; toY: number; time: number }
   /** A jump trooper came down at (x, y). */
@@ -228,6 +238,8 @@ export type SimEvent =
   | { type: 'apcUnload'; id: number; unit: EnemyId; team: number; x: number; y: number }
   /** An APC was destroyed with troops aboard: `inside` teams lost with it, `thrown` riders thrown off its deck. */
   | { type: 'apcLost'; id: number; x: number; y: number; inside: number; thrown: number }
+  /** A command jeep (SPEC §7.13) was destroyed at (x, y): its command is over (the banner and the radio call). */
+  | { type: 'commandLost'; id: number; x: number; y: number }
   /** A mobile radar (SPEC §7.8) gained a track on the hull: the dish at (x, y). `first`: the battle's first track by any radar (the radio call). */
   | { type: 'radarTrack'; id: number; x: number; y: number; first?: true }
   /** A mini-boss came into view for the first time (`EnemyDef.callout`). */

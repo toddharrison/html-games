@@ -17,7 +17,7 @@ import { stepConcealment } from './concealment';
 import { createCondition, stepCondition, type ConditionState } from './conditions';
 import type { ConditionId } from '../content/conditions';
 import { stepDrones } from './drones';
-import { createEncounter, homeMix, stepEncounter, type EncounterState } from './encounter';
+import { createEncounter, homeMix, REGIMENT_SALT, stepEncounter, type EncounterState } from './encounter';
 import { createEndless, endlessLineX, stepSupplyLine, type EndlessOptions, type EndlessState } from './endless';
 import { stepReactor } from './detonation';
 import { endVolleys, stepEnemies } from './enemies';
@@ -49,6 +49,7 @@ import { stepTrain, type TrainState } from './train';
 import { startTrial, type TrialState } from './trials';
 import { paySalvage } from './salvage';
 import { stepRadars } from './radar';
+import { stepLeftLanes } from './laser';
 
 /** The whole battle state plus the fixed-step update that advances it. */
 
@@ -138,6 +139,8 @@ export interface World {
   fireRng: Rng;
   /** The rare units' own stream (`drawUnit`: jump troops, SPEC §7.7), so a battle that buys none draws as it did without them. */
   rareRng: Rng;
+  /** The infantry regiment's own stream in waves (`drawUnit`'s `own`, SPEC §7.12), for the same reason. */
+  regimentRng: Rng;
   /** Explosive terrain set off and waiting out its fuse (SPEC §4.6). */
   blasts: TerrainBlast[];
   /** Artillery target zones with a volley on the way (SPEC §7). */
@@ -146,6 +149,8 @@ export interface World {
   lanes: LaserLane[];
   /** A mobile radar has held a track on the hull this battle (SPEC §7.8: the first gets a radio call). */
   radarTracked?: true;
+  /** A sapper team has laid a charge in the hull's path this battle (SPEC §7.5: only the first is called). */
+  chargeCalled?: true;
   /** The drones' once-a-battle revive: drone-seconds of work done while it's under way. */
   revive: { work: number } | null;
   /** The revive has been used this battle (it worked). */
@@ -270,6 +275,7 @@ export function createWorld(opts: WorldOptions): World {
     smoke: new Map(),
     fireRng: new Rng(hashSeed(opts.seed, 0xf12e)),
     rareRng: new Rng(hashSeed(opts.seed, 0x1a78)),
+    regimentRng: new Rng(hashSeed(opts.seed, REGIMENT_SALT.waves)),
     blasts: [],
     barrages: [],
     lanes: [],
@@ -403,6 +409,8 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   // Before the guns fire: what a radar sees this step is what it gives them.
   stepRadars(w);
   if (!w.dev.frozen) stepEnemies(w, dt);
+  // Lanes laid by towers since cleared off the field are fired out where their towers' steps were (SPEC §7.11).
+  if (!w.dev.frozen) stepLeftLanes(w, dt);
   if (!w.dev.frozen) stepEnemyPointDefense(w, dt);
   stepProjectiles(w, dt);
   stepPools(w, dt);
@@ -423,12 +431,17 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   const despawnX = w.frame.left - DESPAWN_BEHIND;
   const gone = (e: Enemy) => !e.alive || (!e.train && e.x <= despawnX);
   endVolleys(w, gone);
+  // A tower the frame leaves behind with its lane laid still fires it (SPEC §7.11); one destroyed or stunned doesn't.
+  for (const l of w.lanes) {
+    const tower = l.left ? null : w.enemies.find((e) => e.id === l.id);
+    if (tower?.alive && !tower.stunned && gone(tower)) l.left = tower;
+  }
   w.enemies = w.enemies.filter((e) => !gone(e));
   w.projectiles = w.projectiles.filter((p) => p.alive);
   if (w.charges.length > 0) w.charges = w.charges.filter((c) => c.alive && c.x > despawnX);
   w.barrages = w.barrages.filter((z) => z.until > w.time);
-  // A lane goes when it has fired out, and with its tower (dead, gone, or stunned) or the hull.
-  if (w.lanes.length > 0) w.lanes = w.lanes.filter((l) => !l.done && !b.destroyed && w.enemies.some((e) => e.id === l.id && !e.stunned));
+  // A lane goes when it has fired out, with the hull, and with its tower destroyed or stunned; a tower cleared off the field leaves it to fire.
+  if (w.lanes.length > 0) w.lanes = w.lanes.filter((l) => !l.done && !b.destroyed && (l.left !== undefined || w.enemies.some((e) => e.id === l.id && !e.stunned)));
 }
 
 /**

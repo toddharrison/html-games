@@ -60,6 +60,12 @@ Jump troops · Mobile radar
 ## [7. Enemies and AI: the heavy laser tower, the APC, and the mobile command post](features/07-laser-apc-and-mobile-post.md)
 Heavy laser tower · APC · Mobile command post
 
+## [7. Enemies and AI: the infantry regiment](features/07-infantry-regiment.md)
+Infantry regiment
+
+## [7. Enemies and AI: the command jeep](features/07-command-jeep.md)
+Command jeep
+
 ## [7. Enemies and AI: the biome units](features/07-biome-units.md)
 Spider walker (the wasteland's biome unit) · Trapdoor team (the desert's biome unit) · Ski troops (arctic's biome unit) · Bomb truck (industrial's biome unit) · Hedge gun (temperate's biome unit)
 
@@ -106,7 +112,7 @@ Add-ons: plow, outboard treads, sponsons · Ram plow · Plow upgrades: Harden an
 Placeholder art and font · Text that can't leave its box · Biome tile sheets · Juice · Salvage pickups · Off-screen threat indicators · Smooth rendering · Schematic HUD · The right panel: the machine over the tally · The damage display: a heads-up schematic · Train strip · Status visuals · Wrecked treads look broken · Damage particles pass · Flames and smoke (the flame layer) · EMP pulse on the ground · Mouse cursor outside battle
 
 ## [13. Audio: sound effects and train sounds](features/13-sound.md)
-Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab) · Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer · The slow-machine tier · BFR launch and blast · The Monolith's sounds · The heavy rocket's sounds
+Sound effects · Train sounds · Train sounds: second pass (whistle signals, the attack trains' whistle, couplings, steam, louder wheels) · Sound effects: second pass (body, stereo, echoes, the cab) · Audio fixes from the code review · The battle's sound let go whole when the battle ends · A larger output buffer · The slow-machine tier · BFR launch and blast · The Monolith's sounds · The heavy rocket's sounds · The infantry regiment's rifles
 
 ## [13. Audio: music](features/13-music.md)
 Music (proof of concept) · Music in battle · Music tempo follows the Behemoth's speed · Last stand music · Music for each biome · Music: second pass (instruments and form) · The battle orchestra as a band (the DAW plugin) · Out to a DAW and back (for a composer) · The sound desk · Juggernaut: the Monolith's piece · The Monolith on the sound desk · The composer's first sessions on the desk: new tracks, recordings, silences, the fade bar · The composer's first revisions · The col legno, baked · The struck voices, baked

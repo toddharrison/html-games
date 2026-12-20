@@ -466,6 +466,11 @@ export class Effects implements StatusEmitter {
     this.dust.explode(1, x, y);
   }
 
+  /** A bullet fallen short into the ground (an auto shot, `FIRE_CONTROL.short`): a kick of dirt, no sparks. */
+  groundHit(x: number, y: number): void {
+    this.dust.explode(3, viewX(x, y), viewY(x));
+  }
+
   /**
    * A direct hit on a vehicle's flank or rear (SPEC §7): a hot flash and a spray of sparks on top
    * of the usual impact, bigger from behind, so players learn where the thin armor is.
@@ -489,6 +494,13 @@ export class Effects implements StatusEmitter {
       this.smoke.explode(4, x + Math.cos(angle) * 4, y + Math.sin(angle) * 4);
       this.sparkBurst.explode(4, x, y);
     }
+  }
+
+  /** A rifle's shot (SPEC §7.12): a pinprick of flash at the muzzle, there and gone, so a line of them reads as a crackle. */
+  riflePop(x: number, y: number, angle: number): void {
+    [x, y] = [viewX(x, y), viewY(x)];
+    const flash = this.scene.add.image(x, y, 'flash').setRotation(viewAngle(angle)).setDepth(7).setScale(0.3);
+    this.scene.time.delayedCall(30, () => flash.destroy());
   }
 
   buildingCollapse(x: number, y: number): void {

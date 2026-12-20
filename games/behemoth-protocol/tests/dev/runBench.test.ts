@@ -7,15 +7,15 @@ import { RUN } from '../../src/content/tuning';
 import { battleLayout, RESOLUTION } from '../../src/config';
 import { TILE } from '../../src/render/tileFrames';
 import { DOCTRINE_IDS, DOCTRINES } from '../../src/content/doctrines';
-import { apcTallyReport, benchReport, fixedTallyReport, newTally, PURSUIT_BENCH, runBench, tallyReport, tallyStep, withBenchPatch, type BenchPatch } from '../../src/dev/bench';
+import { apcTallyReport, benchReport, fixedTallyReport, jeepTallyReport, newTally, PURSUIT_BENCH, regimentTallyReport, runBench, tallyReport, tallyStep, withBenchPatch, type BenchPatch } from '../../src/dev/bench';
 import { benchPost, benchRun, INCOMES, postReport, RUN_FIELD, runBenchReport, runTallyReport, SPEND_OF, SPENDS, type RunResult } from '../../src/dev/runBench';
 import { DEMO, demoRun } from '../../src/scenes/demo';
 import { currentBattle } from '../../src/sim/run';
 import { createWorld, stepWorld } from '../../src/sim/world';
 import { IDLE_COMMAND } from '../../src/sim/behemoth';
-import { WEAPONS, type MissileSpec, type ShellSpec } from '../../src/content/weapons';
+import { WEAPONS, type MissileSpec, type RoundSpec, type ShellSpec } from '../../src/content/weapons';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
-import { devApc } from '../../src/sim/dev';
+import { devApc, devJeep, devRegiment } from '../../src/sim/dev';
 import { damageEnemy } from '../../src/sim/projectiles';
 import { POINT_DEFENSE_SHOT, spawnProjectile } from '../../src/sim/weapons';
 
@@ -391,6 +391,84 @@ describe('the benches\u2019 patch, mode, doctrine, and tally', () => {
     expect(report[3]!.split(/\s{2,}/).slice(1, 14)).toEqual(['1', '1', '2', '2', '1', '1', '1', '2', '2', '1', '0', '1', '0']);
     expect(report[3]).toContain('Infantry squad 1, Heavy weapons team 1, Sappers 1 / Infantry squad 1, Jump troops 1');
     expect(report.slice(8, 13).map((l) => l.split(/\s{2,}/)[1])).toEqual(['APC', 'Heavy tank', 'Light tank', 'Gun truck', 'APC troops']);
+  });
+
+  it("the tally counts infantry regiments fielded, seen, and wiped out, their riflemen and what killed them, their rifles' rounds and damage beside the squad's and the weapons team's", () => {
+    const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21 });
+    w.encounter.off = true;
+    w.exitX = Infinity;
+    w.enemies.length = 0;
+    w.behemoth.invulnerable = true;
+    w.behemoth.autoEnabled.fill(false);
+    devRegiment(w, 'near');
+    const t = newTally();
+    const run = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        stepWorld(w, IDLE_COMMAND);
+        tallyStep(w, t);
+        w.events.length = 0;
+      }
+    };
+    // Past the fan-out from its pack (about 7 s), firing from its line.
+    run(60 * 9);
+    const r = t.regiment;
+    expect(r).toMatchObject({ fielded: 1, seen: 1, wiped: 0, men: 16, killed: 0 });
+    expect(r.shots).toBeGreaterThan(0);
+    expect(r.beside.infantryRegiment).toMatchObject({ fielded: 1, seen: 1 });
+    expect(r.beside.infantryRegiment.hits).toBeGreaterThan(0);
+    expect(r.beside.infantryRegiment.damage).toBeCloseTo(r.beside.infantryRegiment.hits * (WEAPONS.rifle.projectile as { damage: number }).damage, 6);
+    // All but one shot by AP bullets, the last one crushed: one regiment wiped out, a life from its first sight.
+    const men = w.enemies.filter((e) => e.alive && e.def.regiment);
+    for (const e of men.slice(1)) damageEnemy(w, e, WEAPONS.apGuns.projectile as RoundSpec, 2, 'splash');
+    destroyEnemy(w, men[0]!, 'crushed');
+    run(1);
+    expect(r).toMatchObject({ wiped: 1, killed: 16, by: { [WEAPONS.apGuns.name]: 15, crushed: 1 } });
+    expect(r.lives).toHaveLength(1);
+    expect(r.lives[0]!).toBeGreaterThan(0);
+    const report = regimentTallyReport([{ name: 'Class II', tallies: [t, newTally()] }]).split('\n');
+    expect(report[2]!.trim().split(/\s{2,}/)).toEqual(['battles', 'with', 'fielded', 'seen', 'wiped', 'men', 'killed', 'alive', 'shots', 'hits', 'on drones', 'dmg/seen', 'life', 'range']);
+    expect(report[3]!.split(/\s{2,}/).slice(1, 9)).toEqual(['2', '1', '1', '1', '1', '16', '16', '0']);
+    expect(report[6]).toContain(`${WEAPONS.apGuns.name} 15, crushed 1`);
+    expect(report.slice(11, 14).map((l) => l.split(/\s{2,}/)[1])).toEqual(['Infantry regiment', 'Infantry squad', 'Heavy weapons team']);
+  });
+
+  it('the tally counts command jeeps fielded, seen, and killed and by what, the rounds of the units in their reach and out of it a unit-minute, and the hull damage of battles with one and without', () => {
+    const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21 });
+    w.encounter.off = true;
+    w.exitX = Infinity;
+    w.enemies.length = 0;
+    w.behemoth.invulnerable = true;
+    w.behemoth.autoEnabled.fill(false);
+    devJeep(w, 'guns');
+    const t = newTally();
+    const run = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        stepWorld(w, IDLE_COMMAND);
+        tallyStep(w, t);
+        w.events.length = 0;
+      }
+    };
+    run(60 * 8);
+    const j = t.jeep;
+    expect(j).toMatchObject({ fielded: 1, seen: 1, killed: 0 });
+    expect(j.inTime).toBeGreaterThan(0);
+    expect(j.inShots).toBeGreaterThan(0);
+    expect(j.damage).toBeGreaterThan(0);
+    const jeep = w.enemies.find((e) => e.def.command)!;
+    damageEnemy(w, jeep, WEAPONS.apGuns.projectile as RoundSpec, 999, 'splash');
+    run(1);
+    expect(j).toMatchObject({ killed: 1, by: { [WEAPONS.apGuns.name]: 1 } });
+    expect(j.lives).toHaveLength(1);
+    expect(j.lives[0]!).toBeGreaterThan(0);
+    // Without a live jeep every unit's time is out of reach.
+    const inTime = j.inTime;
+    run(60);
+    expect(j.inTime).toBe(inTime);
+    const report = jeepTallyReport([{ name: 'Class II', tallies: [t, newTally()] }]).split('\n');
+    expect(report[2]!.trim().split(/\s{2,}/)).toEqual(['battles', 'with', 'fielded', 'seen', 'killed', 'rpm in', 'rpm out', 'dmg with', 'dmg w/o', 'life', 'range']);
+    expect(report[3]!.split(/\s{2,}/).slice(1, 6)).toEqual(['2', '1', '1', '1', '1']);
+    expect(report[3]!.split(/\s{2,}/)[9]).toBe('0.0');
+    expect(report[6]).toContain(`${WEAPONS.apGuns.name} 1`);
   });
 
   it('every battle of both benches carries its tally; the tables say nothing of it unless asked', { timeout: 30_000 }, () => {

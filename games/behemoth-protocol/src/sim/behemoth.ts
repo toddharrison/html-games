@@ -1071,11 +1071,11 @@ export function autoGroupFor(b: BehemothState, h: HardpointState): number {
 /**
  * Spread multiplier fire control puts on everything firing on Auto: 1 when sound, widening with
  * damage, and the local-control penalty once it's destroyed (SPEC §5.2), all times its grade's
- * spread (SPEC §5.6).
+ * spread (SPEC §5.6), over the autos' own accuracy (`FIRE_CONTROL.accuracy`).
  */
 export function fireControlSpread(b: BehemothState): number {
   const i = fraction(b.fireControl);
-  return (i > 0 ? 1 + FIRE_CONTROL.damaged * (1 - i) : FIRE_CONTROL.local) * (b.chassis.fireControl.spread ?? 1);
+  return ((i > 0 ? 1 + FIRE_CONTROL.damaged * (1 - i) : FIRE_CONTROL.local) * (b.chassis.fireControl.spread ?? 1)) / FIRE_CONTROL.accuracy;
 }
 
 /** World position of a hardpoint's pivot (a turret slot's turns with its ring; a trailer pod's is on the trailer, a deck pod's on its bay's pad). */

@@ -257,8 +257,11 @@ function stepPlayerRound(w: World, p: Projectile, dt: number): void {
     return;
   }
   if (spent(p) || outOfField(w, p)) {
-    if (spec.kind === 'bullet') p.alive = false;
-    else detonate(w, p);
+    if (spec.kind === 'bullet') {
+      p.alive = false;
+      // An auto shot fallen short (`FIRE_CONTROL.short`) kicks up the ground where it ends, so the miss shows.
+      if (p.short && spent(p)) w.events.push({ type: 'groundHit', x: p.x, y: p.y });
+    } else detonate(w, p);
   }
 }
 
@@ -482,12 +485,14 @@ export function damageEnemy(w: World, e: Enemy, spec: RoundSpec, amount: number,
   // trapdoor team's shut lid keeps everything out, and so does being aboard the hull or in the air,
   // but for what `by` reaches past that with (a hunter drone's round, point defense: `reachedBy`).
   if (((cause === 'friendly' || cause === 'laser') && e.def.bomb) || (sealed(e) && !(by && reachedBy(e, by)))) return;
-  const dealt = amount * damageMultiplier(spec, e.def.targetClass) * facingMultiplier(w, e, spec, from) * (1 - coverProtection(w, e));
+  // A rifleman of an infantry regiment has no durability (SPEC §7.12): any hit at all kills him, whatever its class or his cover.
+  const dealt = e.def.regiment ? (amount > 0 ? e.hp : 0) : amount * damageMultiplier(spec, e.def.targetClass) * facingMultiplier(w, e, spec, from) * (1 - coverProtection(w, e));
   w.probe?.(e, spec, Math.min(Math.max(0, e.hp), dealt));
   e.hp -= dealt;
   e.exposed = Math.max(e.exposed, CONCEALMENT.afterHit);
   if (e.hp <= 0) {
-    if (e.alive) trialKill(w, e, spec);
+    // A regiment's riflemen are one kill, the last's (SPEC §7.12): a field trial counts only that.
+    if (e.alive && (e.ai.regiment?.left ?? 1) <= 1) trialKill(w, e, spec);
     destroyEnemy(w, e, cause);
   }
   // A hit throws a lock-on off its target (SPEC §7 heavy weapons team).

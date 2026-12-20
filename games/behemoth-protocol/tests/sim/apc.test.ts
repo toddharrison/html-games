@@ -503,3 +503,115 @@ describe('determinism', () => {
     expect(none.print).not.toBe(a.print);
   }, 60_000);
 });
+
+describe('an infantry regiment in the hold (SPEC §7.10, §7.12)', () => {
+  const REGIMENT: ApcLoad = { inside: ['infantryRegiment'], riders: null };
+  const tileOf = (w: World, e: Enemy) => `${Math.floor(e.x / w.terrain.tileSize)},${Math.floor(e.y / w.terrain.tileSize)}`;
+  const riflemen = (w: World) => w.enemies.filter((o) => o.alive && o.def.regiment);
+
+  it('fills the hold alone: rolled first on a stream of its own at its share; any other load is drawn as without it; too dear, or with no stream of its own, never (4000 draws)', () => {
+    const mix = { ...DOCTRINES.entrenched.mix };
+    const main = [new Rng(21), new Rng(21)];
+    const own = new Rng(5);
+    let regiments = 0;
+    let riding = 0;
+    const n = 4000;
+    for (let i = 0; i < n; i++) {
+      const load = drawLoad(main[0]!, mix, undefined, own)!;
+      if (load.inside.includes('infantryRegiment')) {
+        regiments++;
+        expect(load.inside).toEqual(['infantryRegiment']);
+        if (load.riders) riding++;
+      } else expect(load).toEqual(drawLoad(main[1]!, mix));
+    }
+    const kinds = (Object.keys(A.inside) as EnemyId[]).filter((id) => (mix[id] ?? 0) > 0);
+    expect(regiments / n).toBeCloseTo(A.inside.infantryRegiment! / kinds.reduce((t, id) => t + A.inside[id]!, 0), 1);
+    expect(riding).toBeGreaterThan(0);
+    expect(main[0]!.state).toBe(main[1]!.state);
+    // No room for it and the APC: nothing rolled. No stream of its own (a dev lever's draw): never.
+    const before = own.state;
+    drawLoad(main[0]!, mix, undefined, own, apcPrice(REGIMENT) - 0.5);
+    expect(own.state).toBe(before);
+    for (let i = 0; i < 500; i++) expect(drawLoad(main[0]!, mix)!.inside).not.toContain('infantryRegiment');
+    // A wave's regiment in an APC: alone in the hold.
+    expect(drawLoad(main[0]!, mix, 'infantryRegiment')!.inside).toEqual(['infantryRegiment']);
+  });
+
+  it("posts' APCs carry one now and then; a battle whose APCs carry none plans as it did without it (200 seeds)", () => {
+    const forces = battleForces(14, 'entrenched', 'temperate', null);
+    const weight = A.inside.infantryRegiment;
+    let carried = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const plan = planDefenders(seed, forces, 0, 5000);
+      A.inside.infantryRegiment = 0;
+      const before = planDefenders(seed, forces, 0, 5000);
+      A.inside.infantryRegiment = weight;
+      if (plan.some((p) => p.apc?.inside.includes('infantryRegiment'))) carried++;
+      else expect(plan, `${seed}`).toEqual(before);
+    }
+    expect(carried).toBeGreaterThan(0);
+  });
+
+  it('comes down the ramp packed in one tile behind it, then fans out into its line (8 seeds)', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const w = world(seed);
+      const e = apcAhead(w, REGIMENT, 190, seed % 2 === 0 ? 80 : -80);
+      const log: SimEvent[] = [];
+      while (w.time < 20 && of(log, 'apcUnload').length === 0) steps(w, 1, log);
+      const u = of(log, 'apcUnload')[0]!;
+      expect(u.unit).toBe('infantryRegiment');
+      const men = riflemen(w);
+      expect(men).toHaveLength(ENEMIES.infantryRegiment.regiment!.size);
+      expect(new Set(men.map((m) => tileOf(w, m))).size).toBe(1);
+      const back = (u.x - e.x) * Math.cos(e.heading) + (u.y - e.y) * Math.sin(e.heading);
+      expect(back).toBeLessThan(-DEF.radius);
+      const until = men[0]!.ai.fan!.until;
+      while (w.time < until + 0.5) steps(w, 1);
+      expect(new Set(men.map((m) => tileOf(w, m))).size).toBeGreaterThan(8);
+      expect(men.every((m) => m.ai.fan === undefined)).toBe(true);
+    }
+  }, 20_000);
+
+  it('destroyed with it inside: discharged packed round the wreck, then fans out; still one kill, at its last (8 seeds)', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const w = world(seed);
+      const e = apcAhead(w, REGIMENT, 150, 80);
+      steps(w, 1);
+      destroyEnemy(w, e, 'shot');
+      const log = steps(w, 1);
+      expect(of(log, 'apcUnload').map((u) => u.unit)).toEqual(['infantryRegiment']);
+      const men = riflemen(w);
+      expect(men).toHaveLength(ENEMIES.infantryRegiment.regiment!.size);
+      expect(new Set(men.map((m) => tileOf(w, m))).size).toBe(1);
+      expect(men.every((m) => m.ai.fan !== undefined)).toBe(true);
+      const kills = w.stats.kills;
+      w.events.length = 0;
+      for (const m of men) destroyEnemy(w, m, 'shot');
+      expect(w.stats.kills).toBe(kills + 1);
+      expect(of(w.events, 'enemyDestroyed').map((ev) => ev.enemy)).toEqual(['infantryRegiment']);
+      expect(of(w.events, 'riflemanDown')).toHaveLength(men.length - 1);
+    }
+  });
+
+  it('come down the ramp, still one kill, at the last', () => {
+    const w = world(3);
+    apcAhead(w, REGIMENT, 190, 80);
+    const log: SimEvent[] = [];
+    while (w.time < 20 && of(log, 'apcUnload').length === 0) steps(w, 1, log);
+    const men = riflemen(w);
+    const kills = w.stats.kills;
+    w.events.length = 0;
+    for (const m of men.slice(1)) destroyEnemy(w, m, 'shot');
+    expect(w.stats.kills).toBe(kills);
+    destroyEnemy(w, men[0]!, 'crushed');
+    expect(w.stats.kills).toBe(kills + 1);
+  });
+
+  it('?apcload= names it alone in the hold, riders or not; never beside a team', async () => {
+    const { parseApcLoad } = await import('../../src/config');
+    expect(parseApcLoad('infantryRegiment')).toEqual(REGIMENT);
+    expect(parseApcLoad('infantryRegiment/jumpTroops')).toEqual({ inside: ['infantryRegiment'], riders: 'jumpTroops' });
+    expect(parseApcLoad('infantryRegiment,infantry')).toBeNull();
+    expect(parseApcLoad('sappers,infantryRegiment')).toBeNull();
+  });
+});

@@ -552,6 +552,23 @@ describe('sappers: the charge on the ground', () => {
     expect(phase(e)).toBe('spent');
   });
 
+  it("is called (the banner and the radio) only the first time in a battle; a later one shows by its mark alone; a new battle calls its first again", () => {
+    for (const battle of [world(), world()]) {
+      steps(battle, 60);
+      devSappers(battle, 'laid');
+      const first = of(battle.events, 'chargeLaid');
+      battle.events.length = 0;
+      devSappers(battle, 'laid');
+      const second = of(battle.events, 'chargeLaid');
+      expect(first).toHaveLength(1);
+      expect(first[0]!.first).toBe(true);
+      expect(second).toHaveLength(1);
+      expect(second[0]!.first).toBeUndefined();
+      // Both lie marked on the ground.
+      expect(battle.charges.filter((c) => c.alive && !c.dead)).toHaveLength(2);
+    }
+  });
+
   it('is not fired while the hull is beside it, only over it', () => {
     const w = world();
     steps(w, 60);
@@ -1091,8 +1108,9 @@ describe('sappers: the dev lever and the whole battle', () => {
     const a = script(27);
     const b = script(27);
     expect(a.state).toBe(b.state);
-    // Sappers were in it, and did all of it: aboard with a charge gone off on the hull, and one laid and fired.
-    expect([...a.seen].sort()).toEqual(['boarded', 'chargeBlast', 'chargeFired', 'chargeLaid', 'sapperClimb']);
+    // Sappers were in it, and did all of it: aboard with a charge gone off on the hull, and one laid and fired
+    // (between two battles: since auto shots fall short, Dec 20, no one seed of 20 to 59 does it all in one).
+    expect([...new Set([...a.seen, ...script(31).seen])].sort()).toEqual(['boarded', 'chargeBlast', 'chargeFired', 'chargeLaid', 'sapperClimb']);
     expect(a.state).not.toBe(script(28).state);
   }, 30000);
 });

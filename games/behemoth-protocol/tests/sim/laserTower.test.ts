@@ -9,7 +9,8 @@ import { hullWidth, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { battleWorldOptions } from '../../src/sim/battleSetup';
 import { devLaser } from '../../src/sim/dev';
 import { battleForces, createEncounter, planDefenders, stepEncounter } from '../../src/sim/encounter';
-import { spawnEnemy } from '../../src/sim/enemies';
+import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
+import { stun } from '../../src/sim/emp';
 import type { Enemy, LaserLane } from '../../src/sim/entities';
 import type { SimEvent } from '../../src/sim/events';
 import { burning } from '../../src/sim/fire';
@@ -212,6 +213,47 @@ describe('the heavy laser tower', () => {
     // Raked out: the lane is gone and the tower reloads.
     expect(w.lanes).toHaveLength(0);
     expect(e.cooldown).toBeGreaterThan(WEAPONS.towerLaser.reload * 0.8);
+  });
+
+  it('a tower cleared off the field behind the frame with its lane laid still fires it, from where it stood, and the hull in it is hit; one destroyed or stunned before its beam fires nothing (8 seeds)', () => {
+    const fired = (seed: number, end: 'culled' | 'destroyed' | 'stunned') => {
+      const w = world(seed);
+      const e = tower(w, 320);
+      run(w, 3, () => w.lanes.length > 0);
+      const lane = w.lanes[0]!;
+      expect(lane.phase).toBe('aim');
+      const from = { x: lane.x0, y: lane.y0 };
+      if (end === 'culled') e.x = w.frame.left - 500;
+      else if (end === 'destroyed') destroyEnemy(w, e, 'shot');
+      else stun(e, 30);
+      const seen = run(w, DEF.aimTime + LASER.beam + 0.1);
+      if (end === 'culled') {
+        expect(w.enemies.includes(e)).toBe(false);
+        expect({ x: lane.x0, y: lane.y0 }).toEqual(from);
+      }
+      return { hits: hullHits(seen).length, beams: seen.filter((ev) => ev.type === 'laserBeam').length, lanes: w.lanes.length };
+    };
+    for (let seed = 1; seed <= 8; seed++) {
+      expect(fired(seed, 'culled'), `seed ${seed}`).toEqual({ hits: 1, beams: 1, lanes: 0 });
+      expect(fired(seed, 'destroyed'), `seed ${seed}`).toEqual({ hits: 0, beams: 0, lanes: 0 });
+      expect(fired(seed, 'stunned'), `seed ${seed}`).toEqual({ hits: 0, beams: 0, lanes: 0 });
+    }
+  }, 20_000);
+
+  it('a lane its tower left behind kills no kill of the player’s either', () => {
+    const w = world();
+    const b = w.behemoth;
+    const e = standing(w, 'laserTower', b.x + 300, b.y + 100);
+    laid(w, e, { x: b.x + 200, y: b.y + 100 }, { x: b.x - 100, y: b.y + 100 }, 0.5);
+    const tank = standing(w, 'lightTank', b.x + 150, b.y + 100);
+    tank.hp = 1;
+    step(w);
+    e.x = w.frame.left - 500;
+    const seen = run(w, 2);
+    expect(w.enemies.includes(e)).toBe(false);
+    expect(tank.alive).toBe(false);
+    expect(seen.some((ev) => ev.type === 'enemyBurned' && ev.id === tank.id)).toBe(true);
+    expect(w.stats).toMatchObject({ kills: 0, salvage: 0 });
   });
 
   it('a unit it kills is no kill of the player’s: nothing counted, nothing paid; the mode’s targets take nothing', () => {

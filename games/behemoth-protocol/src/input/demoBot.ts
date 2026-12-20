@@ -8,6 +8,7 @@ import { frameRight } from '../sim/frame';
 import { angleDiff } from '../sim/math';
 import { roundRange } from '../sim/projectiles';
 import { pursuitLead } from '../sim/monolith';
+import { unitThreat } from '../sim/spawner';
 import { legged } from '../sim/strider';
 import { aimsByHull } from '../sim/weapons';
 import type { World } from '../sim/world';
@@ -175,7 +176,7 @@ export function botCommand(w: World, style: BotStyleId): PlayerCommand {
     aimY: aim.y,
     fireMain: (target !== null || plan.clear !== null) && laid(b, 'lmb', aim, size),
     fireSecondary: fireSecondary && laid(b, 'rmb', aim, size),
-    fireMissile: target !== null && (target.objective || target.def.threat >= BOT.missileThreat) && !bfrOnUs(b, aim),
+    fireMissile: target !== null && (target.objective || unitThreat(target) >= BOT.missileThreat) && !bfrOnUs(b, aim),
   };
 }
 
@@ -249,7 +250,7 @@ function pickTarget(w: World, seen: Enemy[], fight: BotFighting): { target: Enem
   if (mine.length > 0) pool = mine;
   if (!aimsByHull(b)) return { target: best(w, pool), onto: null };
   const before = pool.filter((e) => ahead(b, e));
-  const worth = before.filter((e) => e.objective || e.def.threat >= fight.turnFor);
+  const worth = before.filter((e) => e.objective || unitThreat(e) >= fight.turnFor);
   if (worth.length > 0) {
     const onto = best(w, worth)!;
     const due = b.hardpoints.some((h) => onTrigger(b, h) && bears(b, h, onto) && h.cooldown <= BOT.relay);
@@ -284,7 +285,7 @@ function best(w: World, pool: Enemy[]): Enemy | null {
   let bestScore = Infinity;
   for (const e of pool) {
     const blocked = w.terrain.lineBlocked(b.x, b.y, e.x, e.y, legged(b)) ? 1.6 : 1;
-    const score = (dist(b, e) * blocked) / (1 + 0.35 * e.def.threat);
+    const score = (dist(b, e) * blocked) / (1 + 0.35 * unitThreat(e));
     if (score < bestScore) {
       found = e;
       bestScore = score;
@@ -436,7 +437,7 @@ function exposure(b: BehemothState, f: DriveFacts, weights: Record<ArmorArc, num
   const front = part(across, Infinity) * weigh(right ? 'frontRight' : 'frontLeft');
   const flank = part(-across, across) * weigh(right ? 'right' : 'left');
   const rear = part(-Infinity, -across) * weigh('rear');
-  return (e.def.threat * (front + flank + rear)) / span;
+  return (unitThreat(e) * (front + flank + rear)) / span;
 }
 
 /**
@@ -454,7 +455,7 @@ function runDown(b: BehemothState, f: DriveFacts, fight: BotFighting, e: Enemy, 
   if (near <= 0) return 0;
   const cls = e.def.obstacle;
   const cost = e.def.bomb ? DRIVE.explosive : f.walls.has(cls) ? DRIVE.cantCrush : f.classCost[cls];
-  const ram = !e.def.bomb && !e.def.ramDamage && !f.walls.has(cls) ? fight.ram * e.def.threat : 0;
+  const ram = !e.def.bomb && !e.def.ramDamage && !f.walls.has(cls) ? fight.ram * unitThreat(e) : 0;
   // What moves is priced only as something to run down: it won't be where it is by the time the hull gets there.
   const paid = e.objective || e.def.maxSpeed > 0 ? 0 : cost <= DRIVE.cheap ? cost * f.style.crush : cost;
   return near * (paid - ram);

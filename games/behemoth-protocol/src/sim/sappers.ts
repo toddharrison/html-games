@@ -217,7 +217,9 @@ export function layCharge(w: World, e: Enemy): void {
   let to = back(side);
   if (to.y < e.def.radius || to.y > w.terrain.height - e.def.radius) to = back(-side);
   Object.assign(s, { phase: 'stand', charge: false, t: 0, laid: charge.id, backX: to.x, backY: to.y });
-  w.events.push({ type: 'chargeLaid', id: e.id, charge: charge.id, x: charge.x, y: charge.y });
+  // The battle's first is called (SPEC §7.5, the user, Dec 19, 2026: "only the first time"); the rest show by their mark.
+  w.events.push({ type: 'chargeLaid', id: e.id, charge: charge.id, x: charge.x, y: charge.y, ...(w.chargeCalled ? {} : { first: true as const }) });
+  w.chargeCalled = true;
 }
 
 /**
@@ -339,7 +341,8 @@ export function stepSapper(w: World, e: Enemy, dt: number): boolean {
     }
     case 'stand': {
       const charge = w.charges.find((c) => c.id === s.laid && c.alive);
-      if (!charge) s.phase = 'spent';
+      // Gone, or dead (an EMP killed it): nothing left to fire.
+      if (!charge || charge.dead) s.phase = 'spent';
       // Fired by hand, while the hull is over it.
       else if (!b.destroyed && w.extractedAt === null && pointInBox(hullBox(b), charge.x, charge.y)) charge.off ??= 'hand';
       return false;
@@ -464,7 +467,7 @@ export function stepCharges(w: World, dt: number): void {
 
   for (const c of w.charges) {
     if (!c.alive) continue;
-    if (c.off) {
+    if (c.off && !c.dead) {
       c.alive = false;
       w.blasts.push({ x: c.x, y: c.y, radius: c.radius, damage: c.damage, fuse: 0 });
       w.events.push({ type: 'chargeFired', charge: c.id, x: c.x, y: c.y, radius: c.radius, by: c.off });

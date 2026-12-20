@@ -33,7 +33,8 @@ export function detonate(w: World): void {
   for (const e of w.enemies) {
     if (!e.alive) continue;
     const d = Math.hypot(e.x - b.x, e.y - b.y) - e.def.radius;
-    if (d <= radius) destroyEnemy(w, e, 'blast');
+    // A rifleman of an infantry regiment (SPEC §7.12) dies to any of it, the fringe too.
+    if (d <= radius || (e.def.regiment && d < radius + fringe)) destroyEnemy(w, e, 'blast');
     else if (d < radius + fringe) {
       e.hp -= damage * (1 - (d - radius) / fringe) * 0.5;
       if (e.hp <= 0) destroyEnemy(w, e, 'blast');

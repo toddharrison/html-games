@@ -26,10 +26,22 @@ import { served } from './radar';
 import { trainSalvageShare, trainVehicleDestroyed } from './train';
 import { stepLaserTower } from './laser';
 import { apcDestroyed, stepApc } from './apc';
+import { crowds, fanOut, fanning, lastOfRegiment, lineSpots, packSpots, spread } from './regiment';
+import { commanders, reloadPace } from './command';
 
 /** Shared enemy systems: spawning an instance, movement over terrain, turret, and firing. */
 
 export function spawnEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
+  // An infantry regiment comes as all its riflemen, sharing one `Regiment` (SPEC §7.12): packed in one
+  // tile at (x, y), fanning out to their line across the field through it.
+  if (ENEMIES[id].regiment) {
+    const line = lineSpots(w, ENEMIES[id], x, y);
+    const men = packSpots(w, ENEMIES[id], x, y, line.length).map((at) => makeEnemy(w, id, at.x, at.y));
+    const regiment = { id: men[0]!.id, left: men.length };
+    for (const m of men) m.ai.regiment = regiment;
+    fanOut(w, men, line);
+    return men[0]!;
+  }
   const e = makeEnemy(w, id, x, y);
   // Jump troops come as a pair (SPEC §7.7): the second beside the first, on ground it can stand on.
   const jump = e.def.jump;
@@ -100,6 +112,12 @@ function makeEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
 export function destroyEnemy(w: World, e: Enemy, cause: KillCause): void {
   if (!e.alive) return;
   e.alive = false;
+  // An infantry regiment is one kill, the last of its riflemen's (SPEC §7.12): any before him is none,
+  // counted nowhere and paid nothing; he falls as any troop does (`riflemanDown`).
+  if (!lastOfRegiment(e)) {
+    w.events.push({ type: 'riflemanDown', id: e.id, x: e.x, y: e.y, cause });
+    return;
+  }
   // A heavy laser tower's beam is no kill of the player's (SPEC §7.11): it isn't counted, and pays nothing.
   const credited = cause !== 'laser';
   if (credited) w.stats.kills++;
@@ -121,6 +139,8 @@ export function destroyEnemy(w: World, e: Enemy, cause: KillCause): void {
   if (e.train) trainVehicleDestroyed(w, e, cause);
   // An APC's riders are thrown off and its teams inside discharged (SPEC §7.10, sim/apc.ts).
   if (e.def.apc) apcDestroyed(w, e);
+  // A command jeep's command ends with it (SPEC §7.13): called on the banner and the radio.
+  if (e.def.command) w.events.push({ type: 'commandLost', id: e.id, x: e.x, y: e.y });
 }
 
 export function stepEnemies(w: World, dt: number): void {
@@ -129,6 +149,8 @@ export function stepEnemies(w: World, dt: number): void {
     for (const e of w.enemies) if (e.alive && aloft(e)) stepJump(w, e, dt);
     return;
   }
+  // The command jeeps at work this step (SPEC §7.13): the units in their reach reload faster.
+  const jeeps = commanders(w);
   for (const e of w.enemies) {
     if (!e.alive) continue;
     // Knocked out by an EMP (SPEC §6): dead in the water, guns frozen, until it comes back.
@@ -160,11 +182,14 @@ export function stepEnemies(w: World, dt: number): void {
     }
     // A trapdoor team only shoots with its lid up, a masked unit with its cover off, a jump trooper on the ground off the bow.
     // An APC fires only once it has unloaded.
-    const ready = e.def.trapdoor ? stepLid(w, e, dt) : e.def.masked ? stepMask(w, e, dt) : e.def.jump ? mayFire(w, e) : e.def.apc ? stepApc(w, e, dt) : true;
+    // A rifleman holds his fire on a rush (SPEC §7.12; in the last stand he closes in as anyone, firing),
+    // but not fanning out of the pack into the line: the regiment opens fire as it spreads.
+    const ready = e.def.trapdoor ? stepLid(w, e, dt) : e.def.masked ? stepMask(w, e, dt) : e.def.jump ? mayFire(w, e) : e.def.apc ? stepApc(w, e, dt) : e.def.regiment ? !e.ai.rushing || fanning(w, e) || w.lastStand !== null : true;
     // A heavy laser tower lays its lanes and fires its beam by its own rules (SPEC §7.11, sim/laser.ts).
     if (ready) {
-      if (e.def.laser) stepLaserTower(w, e, dt);
-      else aimAndFire(w, e, dt);
+      const pace = reloadPace(jeeps, e);
+      if (e.def.laser) stepLaserTower(w, e, dt, pace);
+      else aimAndFire(w, e, dt, pace);
     }
     if (e.ai.ramIn) e.ai.ramIn = Math.max(0, e.ai.ramIn - dt);
     if (!e.ai.sighted && !e.hidden && e.x <= frameRight(w.frame) && e.x >= w.frame.left) sight(w, e);
@@ -282,6 +307,12 @@ function moveEnemy(w: World, e: Enemy, dt: number): void {
   const apart = separation(e, e.def.apc ? { ...w, enemies: w.enemies.filter((o) => o.ai.carrier !== e.id) } : w);
   want.vx += apart.vx;
   want.vy += apart.vy;
+  // A rifleman keeps spread out from the rest of the line (SPEC §7.12).
+  if (e.def.regiment) {
+    const out = spread(w, e);
+    want.vx += out.vx;
+    want.vy += out.vy;
+  }
 
   const mob = e.def.mobility;
   // A sidestep out of a main gun's round skids harder and faster (`DodgeDef.thrust`, `boost`).
@@ -317,14 +348,14 @@ function moveEnemy(w: World, e: Enemy, dt: number): void {
     // swerve against it cancelled its way out of a gap between buildings, and a Chase convoy stood
     // stuck behind its lead for good: the user's playtest, Dec 6, 2026.)
     if (Math.abs(want.vy) < Math.abs(want.vx)) e.vy += e.ai.orbitDir * e.def.accel * dt;
-  } else if (entersHull(hull, e, nx, e.y)) {
+  } else if (entersHull(hull, e, nx, e.y) || (e.def.regiment && crowds(w, e, nx, e.y))) {
     e.vx = 0;
   } else {
     e.x = nx;
   }
   const y0 = e.y;
   const ny = e.y + e.vy * dt;
-  if (t.speedAt(e.x, ny + Math.sign(e.vy) * r, mob) === 0 || entersHull(hull, e, e.x, ny)) {
+  if (t.speedAt(e.x, ny + Math.sign(e.vy) * r, mob) === 0 || entersHull(hull, e, e.x, ny) || (e.def.regiment && crowds(w, e, e.x, ny))) {
     e.vy = 0;
   } else {
     e.y = ny;
@@ -393,8 +424,8 @@ type GunMount = Omit<EnemyTurretDef, 'weapon'>;
 
 const CENTER = { x: 0, y: 0 };
 
-/** Every gun on the unit: the main one (on its center), then any extra turrets. */
-function aimAndFire(w: World, e: Enemy, dt: number): void {
+/** Every gun on the unit: the main one (on its center), then any extra turrets; their reloads count down at `pace` (a command jeep's, `reloadPace`). */
+function aimAndFire(w: World, e: Enemy, dt: number, pace: number): void {
   const d = e.def;
   // A train's vehicle abandoned behind a wreck: its crew has left the guns (SPEC §7.3). One in a tunnel can't see to shoot.
   if (e.train && (e.ai.charging || e.ai.under)) {
@@ -404,8 +435,8 @@ function aimAndFire(w: World, e: Enemy, dt: number): void {
     }
     return;
   }
-  aimGun(w, e, e, { turretDegPerSec: d.turretDegPerSec, fireRange: d.fireRange, minRange: d.minRange, aimTime: d.aimTime, pivot: CENTER, target: d.target ?? 'behemoth' }, dt);
-  for (const g of e.guns) aimGun(w, e, g, g.def, dt);
+  aimGun(w, e, e, { turretDegPerSec: d.turretDegPerSec, fireRange: d.fireRange, minRange: d.minRange, aimTime: d.aimTime, pivot: CENTER, target: d.target ?? 'behemoth' }, dt, pace);
+  for (const g of e.guns) aimGun(w, e, g, g.def, dt, pace);
 }
 
 /** Where a gun's turret turns, in the world, for a hull at (x, y) facing `heading`. */
@@ -417,10 +448,20 @@ export function gunPivot(e: { x: number; y: number; heading: number }, pivot: { 
 
 /**
  * What a gun shoots at, and how it's moving. A 'support' gun goes for a repair drone that's out,
- * then the trailer, then the hull (SPEC §7 siege tank).
+ * then the trailer, then the hull (SPEC §7 siege tank); a 'drone' gun for the nearest drone of any
+ * kind within its `reach`, then the hull (SPEC §7.12 riflemen). A drone is led as the hull is.
  */
-export function gunTarget(w: World, at: { x: number; y: number }, target: GunTarget): { x: number; y: number; vx: number; vy: number } {
+export function gunTarget(w: World, at: { x: number; y: number }, target: GunTarget, reach = Infinity): { x: number; y: number; vx: number; vy: number } {
   const b = w.behemoth;
+  if (target === 'drone') {
+    let best: { x: number; y: number } | null = null;
+    let near = reach;
+    for (const dr of w.drones) {
+      const d = Math.hypot(dr.x - at.x, dr.y - at.y);
+      if (dr.alive && d <= near) [best, near] = [dr, d];
+    }
+    if (best) return { x: best.x, y: best.y, vx: b.vx, vy: b.vy };
+  }
   if (target === 'support') {
     let best: { x: number; y: number } | null = null;
     for (const dr of w.drones) {
@@ -433,12 +474,12 @@ export function gunTarget(w: World, at: { x: number; y: number }, target: GunTar
   return { x: b.x, y: b.y, vx: b.vx, vy: b.vy };
 }
 
-function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number): void {
+function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number, pace: number): void {
   if (!g.weapon) return;
   const weapon = g.weapon;
   const spec = shotSpec(weapon);
   const at = gunPivot(e, m.pivot);
-  const tgt = gunTarget(w, at, m.target);
+  const tgt = gunTarget(w, at, m.target, m.fireRange);
   const d = Math.hypot(tgt.x - at.x, tgt.y - at.y);
   // Lead the target by the round's flight time (missiles home, so they just point at it; a
   // battery lays its guns on the zone it will mark; a flame is there at once).
@@ -452,7 +493,8 @@ function aimGun(w: World, e: Enemy, g: EnemyGun, m: GunMount, dt: number): void 
   const lay = mount ? mount.at + Math.max(-arc, Math.min(arc, angleDiff(mount.at, want))) : want;
   g.turret = rotateToward(g.turret, lay, ((m.turretDegPerSec * Math.PI) / 180) * dt);
 
-  g.cooldown -= dt;
+  // The reload counts down, faster under a command jeep (SPEC §7.13); the aim, a salvo's gaps, and every warning don't.
+  g.cooldown -= dt * pace;
   // The Behemoth has extracted: the battle is over, and so is any shot being lined up.
   if (w.extractedAt !== null) {
     g.windup = 0;

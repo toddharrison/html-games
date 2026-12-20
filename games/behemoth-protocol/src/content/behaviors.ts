@@ -103,6 +103,28 @@ export interface AmbusherDef extends Common {
   score: { inPath: number; farOff: number; behind: number };
 }
 
+/**
+ * A rifleman of an infantry regiment's skirmish line (SPEC §7.12, `sim/ai/skirmishLine.ts`): he holds
+ * where he stands and fires for `hold` seconds, then, if he is out of place, rushes up to `rush`
+ * toward his place (giving up after `rushTime` s) and holds again, in cover within `cover` of where
+ * the rush ends if there is any. His place keeps his side of the hull's path, `laneClear` beyond its
+ * side and no more than `stand` × his reach off it, and no more than `ahead` in front of its middle
+ * (behind it, as far forward as a rush takes him). Within `warn` seconds of the hull's treads, in its
+ * path or nearer it than `laneClear` beyond its side, he scatters out of that lane, on his side if
+ * there is room and on the other if not.
+ */
+export interface SkirmishLineDef extends Common {
+  kind: 'skirmishLine';
+  hold: readonly [number, number];
+  rush: number;
+  rushTime: number;
+  cover: number;
+  laneClear: number;
+  stand: number;
+  ahead: number;
+  warn: number;
+}
+
 /** Never moves; only its turrets turn (fortress guns, batteries, hedge guns, trapdoor teams). */
 export interface FixedDef extends Common {
   kind: 'fixed';
@@ -291,6 +313,33 @@ export interface SpotterDef extends Common {
 }
 
 /**
+ * A commander (SPEC §7.13, the command jeep; its command is `EnemyDef.command`'s, sim/command.ts). It
+ * keeps behind its units: every `recheck` s it finds the thickest knot of the armed units within
+ * `gather` of it (not more than `leftBehind` behind the hull's middle), those within `within` × its
+ * radius of one of them, and holds beyond their middle on the line from the hull, `back` beyond it or
+ * as far as puts it `stand` from the hull, but never more than `within` × its radius, so they stay in
+ * its reach. It keeps `inset` inside the frame's leading edge once its units are inside it. With no
+ * units it keeps pace `off` from the hull's line, `ahead` of its middle. It runs once the hull is
+ * within `run`, until it is beyond `safe`: away from the hull, leaning `lean` ahead. Unarmed, it
+ * never rams, and may leave the frame running.
+ */
+export interface CommanderDef extends Common {
+  kind: 'commander';
+  stand: number;
+  back: number;
+  within: number;
+  gather: number;
+  leftBehind: number;
+  inset: number;
+  run: number;
+  safe: number;
+  lean: number;
+  recheck: number;
+  off: number;
+  ahead: number;
+}
+
+/**
  * A troop carrier (SPEC §7.10, the APC; its load and its drop are `EnemyDef.apc`'s, sim/apc.ts). On
  * its run it makes for its drop point, `ahead` beyond the hull's nose and `out` beyond its side, on
  * the side it came in on (the other where there's no room), keeping pace with it; within `arrive`
@@ -324,7 +373,7 @@ export interface GetawayDef extends Common {
   sight: number;
 }
 
-export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef | GuardDef | SpotterDef | CarrierDef | GetawayDef;
+export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | SkirmishLineDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef | GuardDef | SpotterDef | CommanderDef | CarrierDef | GetawayDef;
 export type BehaviorKind = BehaviorDef['kind'];
 
 /** A behavior's settings: the unit's own numbers, with the preset's defaults for anything it leaves out. */
@@ -365,6 +414,10 @@ export function ambusher(o: Opts<AmbusherDef, 'reach' | 'siege'>): AmbusherDef {
   };
 }
 
+export function skirmishLine(o: Opts<SkirmishLineDef, 'siege'>): SkirmishLineDef {
+  return { kind: 'skirmishLine', rearInset: 0, hold: [2.5, 5], rush: 30, rushTime: 2.5, cover: 16, laneClear: 14, stand: 0.85, ahead: 100, warn: 2, ...o };
+}
+
 export function fixed(): FixedDef {
   return { kind: 'fixed', rearInset: 0, siege: null };
 }
@@ -402,6 +455,11 @@ export function screen(o: Partial<Omit<ScreenDef, 'kind'>> = {}): ScreenDef {
 /** No last-stand ring: unarmed, it keeps its line and its distance from a stopped hull too. */
 export function spotter(o: Omit<SpotterDef, 'kind' | 'rearInset' | 'siege'>): SpotterDef {
   return { kind: 'spotter', rearInset: 0, siege: null, ...o };
+}
+
+/** No last-stand ring: unarmed, it keeps behind its units and its distance from a stopped hull too. */
+export function commander(o: Omit<CommanderDef, 'kind' | 'rearInset' | 'siege'>): CommanderDef {
+  return { kind: 'commander', rearInset: 0, siege: null, ...o };
 }
 
 /** No last-stand ring: against a stopped hull it unloads and fights as against a moving one (its points are the hull's). */

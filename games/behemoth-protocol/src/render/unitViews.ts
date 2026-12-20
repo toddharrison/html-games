@@ -138,7 +138,9 @@ class EnemyView {
         .setScale(look.shadow.scale)
         .setDepth(look.shadow.depth);
     } else if (e.def.mobility !== 'foot') {
-      // An unarmed vehicle (convoy): just the hull.
+      // An unarmed vehicle (convoy): just the hull; a lamp on it blinks (the command jeep's mast), but not while it's stunned.
+      const blink = ENEMY_ART[e.def.id].blink;
+      if (blink) this.body.setTexture(!e.stunned && (w.time + e.id * 0.13) % blink.period < blink.period * blink.on ? blink.lit : ENEMY_ART[e.def.id].body);
       this.body.setPosition(x, y).setRotation(viewAngle(at.heading));
     } else {
       // A squad thins out as it takes casualties.
@@ -235,6 +237,7 @@ function showGlint(glint: Phaser.GameObjects.Image, g: EnemyGun, aimTime: number
 
 function roundTexture(p: Projectile): string {
   // An armor-piercing round from a main gun reads as a shell, not a bullet; canister pellets are bullets.
+  if (p.weapon.id === 'rifle') return 'rifleRound';
   if (p.kind === 'bullet') return p.weapon.size === 'L' && !(p.weapon.projectile.kind === 'bullet' && p.weapon.projectile.pellets) ? 'shell' : 'bullet';
   if (p.kind === 'missile') return p.owner === 'enemy' ? 'emissile' : p.weapon.projectile.kind === 'missile' && p.weapon.projectile.swarm ? 'swarmMissile' : 'missile';
   if (p.kind === 'shell' && p.weapon.projectile.kind === 'shell' && p.weapon.projectile.pool) return 'plasma';

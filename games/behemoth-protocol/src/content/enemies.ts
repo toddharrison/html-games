@@ -1,4 +1,4 @@
-import { ambusher, carrier, charge, convoy, fixed, getaway, holdAhead, raider, skirmisher, spotter, stalker, type BehaviorDef } from './behaviors';
+import { ambusher, carrier, charge, commander, convoy, fixed, getaway, holdAhead, raider, skirmisher, skirmishLine, spotter, stalker, type BehaviorDef } from './behaviors';
 import type { BiomeId } from './biomes';
 import type { ObstacleClass } from './obstacles';
 import type { UnitMobility } from './terrain';
@@ -14,6 +14,7 @@ export type EnemyId =
   | 'heavyTank'
   | 'missileLauncher'
   | 'infantry'
+  | 'infantryRegiment'
   | 'sappers'
   | 'jumpTroops'
   | 'apc'
@@ -27,6 +28,7 @@ export type EnemyId =
   | 'mineLayer'
   | 'gunTruck'
   | 'mobileRadar'
+  | 'commandJeep'
   | 'hovercraft'
   | 'commandPost'
   | 'mobilePost'
@@ -104,9 +106,10 @@ export type SpawnPlacement = 'edges' | 'ahead' | 'cover' | 'edge' | 'hedge' | 'b
 /**
  * What a unit's extra turret shoots at (SPEC §7 siege tank: each turret tracks its own target).
  * 'behemoth': the hull. 'support': the Behemoth's support first: a repair drone that's out, then
- * the trailer, then the hull.
+ * the trailer, then the hull. 'drone': the nearest drone of any kind within the gun's reach, else the
+ * hull (SPEC §7.12 riflemen: a drone is what a rifle can really hurt).
  */
-export type GunTarget = 'behemoth' | 'support';
+export type GunTarget = 'behemoth' | 'support' | 'drone';
 
 /** A turret beyond the unit's main one (which turns on the unit's center with `EnemyDef.weapon`). */
 export interface EnemyTurretDef {
@@ -260,6 +263,16 @@ export interface EnemyDef {
    * left out, so putting it in a mix changes no battle that never buys one (SPEC §7.7).
    */
   rare?: true;
+  /**
+   * Bought on a random stream of its own, apart from the rare units' shared one (`drawUnit`'s `own`;
+   * SPEC §7.12 the infantry regiment): at the odds its weight gives it in the whole mix, and a draw
+   * that doesn't buy it, or one with no such stream (a laser tower's or an APC's refill), takes the
+   * numbers it would have with the unit left out, so neither battles without one nor the rare units'
+   * odds change.
+   */
+  ownStream?: true;
+  /** An infantry regiment (SPEC §7.12, `sim/regiment.ts`): one bought is `size` riflemen on foot, each a unit, whom any hit kills. */
+  regiment?: RegimentDef;
   /** Jump troops (SPEC §7.7, `sim/jumpTroops.ts`): one bought is a pair of soldiers who leap after the hull. */
   jump?: JumpDef;
   /** A mobile radar (SPEC §7.8, `sim/radar.ts`): while it holds a track on the hull, the guns it serves shoot straighter. */
@@ -268,6 +281,8 @@ export interface EnemyDef {
   laser?: LaserDef;
   /** An APC (SPEC §7.10, `sim/apc.ts`): troops inside and riders on its deck, run up to the hull's line and let out there. */
   apc?: ApcDef;
+  /** A command jeep (SPEC §7.13, `sim/command.ts`): the armed units within its radius reload faster. */
+  command?: CommandDef;
   /**
    * The kind whose theme the music plays for it (SPEC §11.4; `HeatGauge`): the twin siege tank and
    * the barrage tank are heard as the siege tank, its stinger, march, and fall. Missing = its own.
@@ -290,6 +305,22 @@ export interface RadarDef {
   /** The guns it serves, and what a track does for each. */
   serves: Partial<Record<EnemyId, Served>>;
   /** A wave's served gun buys one at this share of a post's chance. */
+  wave: number;
+}
+
+/**
+ * What a command jeep does for the units round it (SPEC §7.13, `sim/command.ts`). While it lives, is
+ * not stunned, and is on screen, every armed enemy unit within `radius` of it (but a train's and the
+ * Monolith's guns, which are not units of the field) reloads faster: the reload between its shots is
+ * cut by `cut` (its reload counts down at 1 / (1 − `cut`) the pace). Nothing else changes: not an aim,
+ * a glint, a lock, a zone's warning, a salvo's gaps, or a laser tower's targeting laser. Two jeeps
+ * don't add up. It is never drawn from a mix: a post with units for it to command buys one at its
+ * weight in the battle's mix (a chance, as the mobile radar's), and an alert wave at `wave` × that,
+ * one to a post or a wave, paid from what the post or the wave would otherwise bring.
+ */
+export interface CommandDef {
+  radius: number;
+  cut: number;
   wave: number;
 }
 
@@ -324,6 +355,9 @@ export interface LaserDef {
  * its damage. Stopped to unload, the riders jump down at once and the ramp takes `ramp` s to come
  * down, then a team comes out every `each` s. Everyone let out stays in sight `show` s, wherever it
  * lands. A wave's troop of a kind it carries inside arrives in one at `wave` × its weight in the mix.
+ * An infantry regiment (a kind with `EnemyDef.regiment`, SPEC §7.12) fills the hold alone, in place of
+ * the teams: it is rolled for first, at its weight's share, on a stream of its own (`drawLoad`'s
+ * `own`), so a load without one is drawn as it was; it comes down the ramp packed, then fans out.
  */
 export interface ApcDef {
   inside: Partial<Record<EnemyId, number>>;
@@ -374,6 +408,29 @@ export interface JumpDef {
   abaft: number;
   /** How far apart the two are put down (units). */
   gap: number;
+}
+
+/**
+ * An infantry regiment (SPEC §7.12): `size` riflemen, bought together at the unit's `threat`. They
+ * arrive packed in one tile (`packSpots`, sim/regiment.ts) and fan out together, holding their fire,
+ * into a wide skirmish line across the field (`lineSpots`, `fanOut`), taking `fan` seconds or as long
+ * as the farthest needs at his top speed, whichever is more: `spacing` apart across it, in two ranks
+ * (every other one `stagger` ahead of the line, the rest as far behind, each up to `jitter` off that),
+ * each in cover within `cover` of its place if there is any. Each
+ * rifleman is a unit of its own with no armor: any hit kills him (`damageEnemy`). Once he has fanned
+ * out, no two living riflemen ever come nearer than `gap` (a move that would is refused), and each is
+ * pushed off any nearer than `spacing` (at most `push` × his top speed). The regiment is one kill, and
+ * pays its `salvage`, when the last of its riflemen dies; one dying before that counts nothing.
+ */
+export interface RegimentDef {
+  size: number;
+  spacing: number;
+  stagger: number;
+  jitter: number;
+  cover: number;
+  gap: number;
+  push: number;
+  fan: number;
 }
 
 /** The kinds of hull component a sapper team sets its charge against: the main gun, another weapon mount, the sensors, the reactor. */
@@ -635,6 +692,51 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     salvage: 3,
     callout: { text: 'Infantry squads\nRockets at your treads from cover', per: 'first' },
   },
+  infantryRegiment: {
+    // Sixteen riflemen on foot without powered armor (SPEC §7.12; the user, Dec 19, 2026: "a
+    // conventional troop regiment... 16 troops, that don't have power armor. lots of small arms fire,
+    // but no durability"; "they should only count as one kill, and provide very minimal scrap"). One
+    // bought is the whole line (`spawnEnemy`); each rifleman is a unit with the numbers here; any hit
+    // kills one. Their own module lays out the line and keeps its spacing (`sim/regiment.ts`), their
+    // behavior moves it (`skirmishLine`).
+    id: 'infantryRegiment',
+    name: 'Infantry regiment',
+    // Any hit kills one, whatever its size (`damageEnemy`): this is only what a hit takes off.
+    hp: 1,
+    targetClass: 'infantry',
+    reverseSpeed: 0,
+    // One soldier, small (the user, Dec 20: "make the regiment units smaller"; was 3): a squad is 5.
+    radius: 2,
+    obstacle: 'trivial',
+    mobility: 'foot',
+    canHide: true,
+    // A rush: a little quicker than a squad's walk (18), short of a hull's cruise.
+    maxSpeed: 22,
+    accel: 70,
+    turretDegPerSec: 360,
+    weapon: 'rifle',
+    // At a drone in reach before the hull.
+    target: 'drone',
+    // A squad's reach (115) or a little more.
+    fireRange: 130,
+    aimTime: 0.3,
+    // A line ahead and beside the hull, 34 to 110 off its path, never more than 100 ahead of its
+    // middle; firing 2.5 to 5 s from where it stands, then a rush of up to 30 if it is out of place.
+    // In the hull's path, within 2 s of the treads, a rifleman scatters out of it.
+    behavior: skirmishLine({ siege: { minRange: 50, maxRange: 110, angularSpeed: 0, coverReach: 60 } }),
+    spawn: 'cover',
+    // The whole line's price: a heavy tank's, or a jump pair's. Very minimal pay (the user): a squad's is 3.
+    threat: 2,
+    salvage: 2,
+    callout: { text: 'Infantry regiment\nMany rifles, no armor: sweep them', per: 'first' },
+    ownStream: true,
+    // 12 apart across the field (a line of 16 is 180 across a 336 field), in two ranks 8 apart (±4, and up to 1.5 off):
+    // closer than they were (the user, Dec 20: "they shouldn't fan out so far, they can stay closer to each other";
+    // was 20 apart, ±6, a gap of 12, cover within 14), so a heavy cannon's burst (18) on one man takes him and a
+    // neighbor or two. Packed on arrival a burst takes them all; the fan-out from one tile to the line takes about
+    // 4 s (the end men's 90 at 22, over the regiment's 3 s).
+    regiment: { size: 16, spacing: 12, stagger: 4, jitter: 1.5, cover: 10, gap: 8, push: 0.6, fan: 3 },
+  },
   sappers: {
     // A few soldiers and one heavy charge (SPEC §7.5): unarmed, hidden in cover until the hull is in
     // reach, then a sprint for its side (slow enough, they board it) or for its line (too fast, they
@@ -720,11 +822,12 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   apc: {
     // An armored troop carrier (SPEC §7.10; the user, Dec 19, 2026: "an armored APC, that carries
     // troops of different kinds internally and externally and carries a light autocannon and point
-    // defense"): a tracked hull the heavy tank's size, two teams inside and a squad or a jump pair
-    // riding on its deck (`apc`). It runs them up to the hull's line ahead and off to a side, stops,
-    // and lets them out (`carrier`), then fights the hull's flank. Its point defense is the gun
-    // truck's. It is bought with its load, never drawn from a mix (`spawn: 'objective'`; its weight
-    // in a doctrine's mix is a post's chance of buying one, `sim/apc.ts`).
+    // defense"): a tracked hull the heavy tank's size, two teams inside (or an infantry regiment,
+    // filling the hold) and a squad or a jump pair riding on its deck (`apc`). It runs them up to the
+    // hull's line ahead and off to a side, stops, and lets them out (`carrier`), then fights the
+    // hull's flank. Its point defense is the gun truck's. It is bought with its load, never drawn
+    // from a mix (`spawn: 'objective'`; its weight in a doctrine's mix is a post's chance of buying
+    // one, `sim/apc.ts`).
     id: 'apc',
     name: 'APC',
     // Between the light tank (30) and the heavy (90): the convoy hauler's armored hull.
@@ -756,7 +859,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     callout: { text: 'APC\nKill it before it unloads', per: 'first' },
     notFirst: true,
     apc: {
-      inside: { infantry: 2, weaponsTeam: 1, sappers: 1 },
+      inside: { infantry: 2, weaponsTeam: 1, sappers: 1, infantryRegiment: 1 },
       seats: 2,
       second: 0.6,
       riders: { infantry: 3, jumpTroops: 1 },
@@ -1106,6 +1209,44 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
       },
       wave: 0.5,
     },
+  },
+  commandJeep: {
+    // A light wheeled jeep with officers and a radio mast (SPEC §7.13; the user, Dec 19, 2026: "a
+    // command unit in a jeep, within a specific range it enhances enemy units. maybe it reduces their
+    // cooldown on firing"). Unarmed: its danger is what it does for the others (`command`). It hangs
+    // back behind its units at the edge of the hull's reach and runs from the hull (`commander`). It is
+    // bought beside them, never drawn from a mix (`spawn: 'objective'`; its weight in a doctrine's mix
+    // is a post's chance of buying one).
+    id: 'commandJeep',
+    name: 'Command jeep',
+    // Lighter than a light tank (30) or a gun truck (45): an AP burst or one shell.
+    hp: 24,
+    targetClass: 'light',
+    facing: VEHICLE_FACING,
+    reverseSpeed: 30,
+    // A gun truck's size.
+    radius: 5,
+    obstacle: 'light',
+    mobility: 'tracked',
+    canHide: false,
+    // Fast: past a light tank (72), short of a gun truck (95).
+    maxSpeed: 85,
+    accel: 90,
+    turretDegPerSec: 0,
+    weapon: null,
+    fireRange: 0,
+    aimTime: 0,
+    // Behind its units, 170 from the hull if it can (past the AP guns' reach), keeping them within half
+    // its radius; inside the frame's leading edge; it runs once the hull is within 110, until 170.
+    behavior: commander({ stand: 170, back: 40, within: 0.5, gather: 400, leftBehind: 20, inset: 20, run: 110, safe: 170, lean: 0.5, recheck: 0.5, off: 120, ahead: 120 }),
+    spawn: 'objective',
+    // A missile launcher's price, as the radar's; a modest salvage (the radar's 8, a light tank's 5).
+    threat: 1.5,
+    salvage: 6,
+    callout: { text: 'Command jeep\nIts units fire faster: kill it first', per: 'first' },
+    notFirst: true,
+    // About half the frame's length (324); a quarter off the reload; a wave's armed unit buys one at half a post's chance.
+    command: { radius: 160, cut: 0.25, wave: 0.5 },
   },
   artillery: {
     // Area denial (SPEC §7): dug in near a side of the field, it lays a volley on the ground the

@@ -23,7 +23,7 @@ import { MissionBuilder } from './builder';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devBfr, devDrones, devExtract, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devMobilePost, devMonolith, devRadar, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devBfr, devJeep, devRegiment, devDrones, devExtract, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devMobilePost, devMonolith, devRadar, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -506,6 +506,12 @@ export class DevConsole {
     // The heavy laser tower (SPEC §7.11): one put down in view or far ahead, laying its lane at once.
     const laserLine = h('span', { class: 'hint' });
     const laser = (where: Parameters<typeof devLaser>[1], tip: string) => button(where, this.act((_, w) => void (laserLine.textContent = devLaser(w, where))), tip);
+    // The command jeep (SPEC §7.13): one in view ahead, behind units for it to command, or alone.
+    const jeepLine = h('span', { class: 'hint' });
+    const jeep = (beside: Parameters<typeof devJeep>[1], tip: string) => button(beside, this.act((_, w) => void (jeepLine.textContent = devJeep(w, beside))), tip);
+    // The infantry regiment (SPEC §7.12): its line put down across the field ahead, in view or at the post line.
+    const regimentLine = h('span', { class: 'hint' });
+    const regiment = (where: Parameters<typeof devRegiment>[1], tip: string) => button(where, this.act((_, w) => void (regimentLine.textContent = devRegiment(w, where))), tip);
     // The mobile command post (SPEC §7.9): the battle's own (or a bare one) parked in view, or every parked one set running.
     const postLine = h('span', { class: 'hint' });
     const post = (order: Parameters<typeof devMobilePost>[1], tip: string) => button(order, this.act((_, w) => void (postLine.textContent = devMobilePost(w, order))), tip);
@@ -585,6 +591,19 @@ export class DevConsole {
           laser('near', "A heavy laser tower in view ahead, 70 off the hull's line, laying its lane at once (each press adds one)"),
           laser('far', 'A heavy laser tower 800 ahead, past the frame: its lane on screen and its edge arrow (each press adds one)'),
           laserLine,
+        ),
+        row(
+          'Regiment',
+          regiment('near', "An infantry regiment's line across the field 150 ahead of the hull, in view, coming into reach (each press adds one)"),
+          regiment('post', "An infantry regiment's line just past the frame's leading edge, where a post's units come on (each press adds one)"),
+          regimentLine,
+        ),
+        row(
+          'Command jeep',
+          jeep('guns', 'A command jeep in view ahead, behind a gun emplacement, a light tank, and an infantry squad off the hull\'s line: they reload a quarter faster in its ring (each press adds one)'),
+          jeep('regiment', "A command jeep behind an infantry regiment's line 150 ahead of the hull (each press adds one)"),
+          jeep('alone', 'A command jeep alone, ahead and off the hull\'s line (each press adds one)'),
+          jeepLine,
         ),
         row(
           'Mobile post',

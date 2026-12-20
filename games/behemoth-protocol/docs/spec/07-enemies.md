@@ -7,6 +7,7 @@ All enemies are small next to the Behemoth. Variety comes from **role**, so the 
 | Unit | Role | Behavior | Threat to |
 |---|---|---|---|
 | Infantry squad | Swarm / anti-armor | Spreads out, hides in forests and buildings, fires short-range rockets at the treads | Treads |
+| Infantry regiment | Massed small arms | Sixteen riflemen without powered armor (§7.12): a wide skirmish line that pours rifle fire at the hull. Any hit kills one | Armor, drones |
 | Heavy weapons team | Long-range anti-armor | Two soldiers and a guided missile on a tripod (user request, Nov 2026). Digs into cover well off the path, out-ranges the squads, and **locks on** before firing: a designator on the hull for about 2 s. Breaking line of sight or hitting the team breaks the lock | Armor |
 | Light tank | Skirmisher | Circles and harasses, fast | Flank/rear armor |
 | Heavy tank | Line unit | Slow, frontal assault, high armor | Front armor |
@@ -15,6 +16,7 @@ All enemies are small next to the Behemoth. Variety comes from **role**, so the 
 | Artillery | Area denial | Stays at the edge; telegraphs a target zone, then shells it | Everything in the zone |
 | Engineers | Support | Lay mines, repair units, **blow bridges** | Treads |
 | Command post | Force multiplier | Static; buffs nearby units. Destroying it makes them panic. | — |
+| Command jeep | Force multiplier | A light, unarmed jeep (§7.13). Enemy units within its command radius fire faster (a shorter reload; never a shorter warning). Hangs back behind its units; kill it first | — (what it commands) |
 | Mobile command post | Objective | Decapitation's command post on heavy treads (§7.9): it pulls out when the hull comes and drives up the field, slower than the hull's cruise, to be caught and killed before it gets away. Unarmed, huge, too big to crush | — |
 | Gun emplacement / bunker | Fortification | Static, armored, sits in walls | Front armor |
 | Heavy laser tower | Fortification | Static, at posts and in Breach walls (§7.11). A harmless targeting laser marks a straight fire lane through where the hull will be, then a heavy beam strikes there and rakes outward along it, burning a furrow. Reaches across several screens, like the railway gun, and fires over anything on the ground; the lane is the warning | Whatever stands in the lane |
@@ -111,4 +113,4 @@ A boss of its own kind. Where the Behemoth is one big machine, a train is **long
 
 Rail lines also affect your Behemoth: crossing a track is fine, but driving *along* rails damages them (and therefore disables train routes). That's a deliberate way to shut down the trains in an area.
 
-The later units (§7.5–7.11: sappers, gun trucks on guard, jump troops, the mobile radar, the mobile command post, the APC, the heavy laser tower) are in [07-enemies-later.md](07-enemies-later.md).
+The later units (§7.5–7.13: sappers, gun trucks on guard, jump troops, the mobile radar, the mobile command post, the APC, the heavy laser tower, the infantry regiment, the command jeep) are in [07-enemies-later.md](07-enemies-later.md).

@@ -35,20 +35,38 @@ import type { World } from './world';
  * player's: uncounted and unpaid (`destroyEnemy`'s `laser` cause).
  */
 
-/** One step of a tower's cycle (from `stepEnemies`, so not while it is stunned or the enemy is frozen). */
-export function stepLaserTower(w: World, e: Enemy, dt: number): void {
+/**
+ * One step of a tower's cycle (from `stepEnemies`, so not while it is stunned or the enemy is frozen).
+ * Its reload counts down at `pace` (a command jeep's, SPEC §7.13); its targeting laser's warning doesn't.
+ */
+export function stepLaserTower(w: World, e: Enemy, dt: number, pace: number): void {
   const lane = w.lanes.find((l) => l.id === e.id && !l.done);
   const turn = ((e.def.turretDegPerSec * Math.PI) / 180) * dt;
-  e.cooldown -= dt;
-  // The battle is over once the hull is out: the lane goes, as an artillery zone does.
-  if (w.extractedAt !== null) {
-    if (lane) lane.done = true;
-    e.windup = 0;
-    return;
-  }
+  e.cooldown -= dt * pace;
   if (!lane) {
     e.windup = 0;
-    layLane(w, e, turn);
+    if (w.extractedAt === null) layLane(w, e, turn);
+    return;
+  }
+  stepLane(w, e, lane, dt);
+}
+
+/**
+ * The lanes whose towers were cleared off the field behind the hull (`LaserLane.left`, set as the
+ * frame leaves them, `World`'s step) once laid: each is fired out as its tower would have (SPEC §7.11,
+ * the user, Dec 19, 2026: "if a laser tower has marked the screen, it should complete the fire").
+ * Stepped after the units, where its tower's step would have been; not while the enemy is frozen.
+ */
+export function stepLeftLanes(w: World, dt: number): void {
+  for (const lane of w.lanes) if (lane.left && !lane.done) stepLane(w, lane.left, lane, dt);
+}
+
+/** A laid lane's step: its targeting laser running down to the beam, then the rake outward to the lane's end, and the tower's reload once it's done. */
+function stepLane(w: World, e: Enemy, lane: LaserLane, dt: number): void {
+  // The battle is over once the hull is out: the lane goes, as an artillery zone does.
+  if (w.extractedAt !== null) {
+    lane.done = true;
+    e.windup = 0;
     return;
   }
   lane.t -= dt;
@@ -69,7 +87,8 @@ export function stepLaserTower(w: World, e: Enemy, dt: number): void {
   e.turret = Math.atan2(lane.sy + (lane.y1 - lane.sy) * k - lane.y0, lane.sx + (lane.x1 - lane.sx) * k - lane.x0);
   if (lane.t <= DUE) {
     lane.done = true;
-    e.cooldown = (e.weapon?.reload ?? 0) * w.rng.range(...ENEMY.reloadJitter);
+    // A tower gone from the field has nothing to reload.
+    if (!lane.left) e.cooldown = (e.weapon?.reload ?? 0) * w.rng.range(...ENEMY.reloadJitter);
   }
 }
 

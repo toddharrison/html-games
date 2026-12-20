@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHASSIS } from '../../src/content/chassis';
 import { DEPOT_GRADES, DEPOT_TRACKS } from '../../src/content/depot';
-import { DEPOT } from '../../src/content/tuning';
+import { DEPOT, FIRE_CONTROL } from '../../src/content/tuning';
 import { ADDONS } from '../../src/content/addons';
 import { ARMOR_PARTS, armorArcsOf, GRADES, NO_UPGRADES, TRACKS, type TrackId, type Upgrades } from '../../src/content/upgrades';
 import { WEAPONS } from '../../src/content/weapons';
@@ -65,7 +65,7 @@ describe('grades', () => {
   it('Gen 2 fire control adds a channel and tightens auto fire', () => {
     const b = make({ grades: { fireControl: 2 }, mods: {} });
     expect(b.chassis.fireControl.channels).toBe(c.fireControl.channels + 1);
-    expect(fireControlSpread(b)).toBeCloseTo(GRADES.fireControl[2].spread!);
+    expect(fireControlSpread(b)).toBeCloseTo(GRADES.fireControl[2].spread! / FIRE_CONTROL.accuracy);
     // A third weapon on Auto survives a reload with the extra channel, and not without it.
     const run = newRun(1, 'class2', ['sponsonL'], { sponsonL: 'autocannon' });
     for (const id of ['prow', 'spine', 'sponsonL']) run.behemoth.hardpoints.find((h) => h.slot === id)!.binding = 'auto';

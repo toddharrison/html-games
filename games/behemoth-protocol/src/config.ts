@@ -522,6 +522,18 @@ export function laserFromUrl(p: URLSearchParams = params): 'near' | 'far' | 'wal
   return s === 'near' || s === 'far' || s === 'wall' ? s : null;
 }
 
+/** Playtest shortcut: a command jeep at the start (SPEC §7.13; `devJeep`): `?jeep=guns`, `regiment`, or `alone`. Null for anything else. */
+export function jeepFromUrl(p: URLSearchParams = params): 'guns' | 'regiment' | 'alone' | null {
+  const s = p.get('jeep');
+  return s === 'guns' || s === 'regiment' || s === 'alone' ? s : null;
+}
+
+/** Playtest shortcut: an infantry regiment at the start (SPEC §7.12; `devRegiment`): `?regiment=near` or `post`. Null for anything else. */
+export function regimentFromUrl(p: URLSearchParams = params): 'near' | 'post' | null {
+  const s = p.get('regiment');
+  return s === 'near' || s === 'post' ? s : null;
+}
+
 /**
  * Playtest shortcut: an APC at the start (SPEC §7.10; `devApc`): `?apc=run` or `drop`, carrying
  * `?apcload=` (`parseApcLoad`) or, without one, a load drawn from the battle's mix. Null for anything else.
@@ -534,8 +546,9 @@ export function apcFromUrl(p: URLSearchParams = params): { how: 'run' | 'drop'; 
 
 /**
  * An APC's load as written for `?apcload=` and the dev console: one or two teams inside, of the kinds
- * it carries there (`ApcDef.inside`), then after a slash what rides its deck (`ApcDef.riders`, or
- * `none`): `sappers,infantry/jumpTroops`. Null for blank or anything it couldn't carry.
+ * it carries there (`ApcDef.inside`), or an infantry regiment alone (it fills the hold), then after a
+ * slash what rides its deck (`ApcDef.riders`, or `none`): `sappers,infantry/jumpTroops`,
+ * `infantryRegiment/infantry`. Null for blank or anything it couldn't carry.
  */
 export function parseApcLoad(text: string): ApcLoad | null {
   const a = ENEMIES.apc.apc!;
@@ -543,6 +556,7 @@ export function parseApcLoad(text: string): ApcLoad | null {
   const inside = teams.split(',').map((t) => t.trim()).filter((t) => t.length > 0) as EnemyId[];
   const riders = deck.trim() || 'none';
   if (inside.length === 0 || inside.length > a.seats || !inside.every((id) => (a.inside[id] ?? 0) > 0)) return null;
+  if (inside.length > 1 && inside.some((id) => ENEMIES[id].regiment)) return null;
   if (riders !== 'none' && !((a.riders[riders as EnemyId] ?? 0) > 0)) return null;
   return { inside, riders: riders === 'none' ? null : (riders as EnemyId) };
 }

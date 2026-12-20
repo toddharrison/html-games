@@ -68,6 +68,32 @@ describe('music heat', () => {
     expect(g.read(w).heat).toBeCloseTo(hot / Math.E);
   });
 
+  it("weighs a full regiment's rifle fire about as an infantry squad's, not as sixteen squads'", () => {
+    /** The mean heat over 20 s of `units` firing `weapon`, one round each every `period` s (staggered), sampled every frame. */
+    const meanHeat = (weapon: 'rifle' | 'infantryRockets', units: number, period: number) => {
+      const w = world();
+      const g = gauge();
+      let sum = 0;
+      const frames = 20 * 60;
+      for (let f = 0; f < frames; f++) {
+        const t = f / 60;
+        const fired = Array.from({ length: units }, (_, i) => Math.floor((t + (i * period) / units) / period) !== Math.floor((t - 1 / 60 + (i * period) / units) / period));
+        g.observe(fired.filter(Boolean).map(() => ({ type: 'fire' as const, owner: 'enemy' as const, weapon, x: 0, y: 0, angle: 0 })), t);
+        w.time = t;
+        sum += g.read(w).heat;
+      }
+      return sum / frames;
+    };
+    // As the sim has them in reach: a rifleman every 2.08 s (the line's 7.7 rounds a second), a squad's rocket every 4.27 s.
+    const regiment = meanHeat('rifle', 16, 2.08);
+    const squad = meanHeat('infantryRockets', 1, 4.27);
+    expect(regiment / squad).toBeGreaterThan(0.7);
+    expect(regiment / squad).toBeLessThan(1.5);
+    expect(meanHeat('infantryRockets', 16, 4.27)).toBeGreaterThan(10 * regiment);
+    // Commanded (9.7 a second), still nothing like a heavy fight.
+    expect(meanHeat('rifle', 16, 1.65) / squad).toBeLessThan(2);
+  });
+
   it('caps a single hit and the bumps together', () => {
     const w = world();
     const g = gauge();

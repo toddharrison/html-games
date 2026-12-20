@@ -13,6 +13,8 @@ import * as TUNING from '../content/tuning';
 import { PURSUIT, TERRAIN_GEN } from '../content/tuning';
 import { isRingMain, speedLimits, treadIntegrity, type BehemothState } from '../sim/behemoth';
 import type { Enemy, LaserLane, Projectile } from '../sim/entities';
+import { commandable, commandedBy, commanders } from '../sim/command';
+import { inFrame } from '../sim/frame';
 import { laneDistance } from '../sim/laser';
 import type { KillCause } from '../sim/events';
 import { POINT_DEFENSE_SHOT } from '../sim/weapons';
@@ -143,6 +145,49 @@ export interface ApcTally {
   troopDamage: number;
 }
 
+/** The infantry regiment (SPEC §7.12) and the foot units set beside it in the tally's seventh table. */
+export const BESIDE_REGIMENT = ['infantryRegiment', 'infantry', 'weaponsTeam'] as const satisfies readonly EnemyId[];
+type BesideRegiment = (typeof BESIDE_REGIMENT)[number];
+
+/** What a battle's infantry regiments (SPEC §7.12) came to. */
+export interface RegimentTally {
+  /** Regiments fielded, seen (one of them come into view), and wiped out (their last killed). */
+  fielded: number;
+  seen: number;
+  wiped: number;
+  /** Riflemen fielded, and killed. */
+  men: number;
+  killed: number;
+  /** Seconds from a regiment's first sight to its last death, one a regiment seen and wiped out. */
+  lives: number[];
+  /** What killed riflemen: the cause, or for a shot the weapon whose round it was. */
+  by: Record<string, number>;
+  /** Rifle rounds fired, and those that struck a drone. */
+  shots: number;
+  droneHits: number;
+  /** The regiment and the units set beside it: fielded and seen (a regiment once), their rounds on the hull or the trailer, and the damage. */
+  beside: Record<BesideRegiment, ComparedTally>;
+}
+
+/** What a battle's command jeeps (SPEC §7.13) came to. */
+export interface JeepTally {
+  /** Jeeps fielded, seen, and killed. */
+  fielded: number;
+  seen: number;
+  killed: number;
+  /** Seconds from a jeep's first sight to its death, one a jeep seen and killed. */
+  lives: number[];
+  /** What killed them: the cause, or for a shot the weapon whose round it was. */
+  by: Record<string, number>;
+  /** The armed units it commands, in the frame: seconds of them (summed over the units) within a live jeep's radius, and outside every one; their rounds fired in each. */
+  inTime: number;
+  inShots: number;
+  outTime: number;
+  outShots: number;
+  /** The damage the hull and its trailer took in the battle, from anything. */
+  damage: number;
+}
+
 /** What killed a unit: the treads or a ram, or the last round that hurt it by its kind. */
 type KilledBy = 'crushed' | 'missile' | 'shell' | 'gun' | 'beam' | 'other';
 
@@ -204,10 +249,14 @@ export interface BenchTally {
   /** APCs, and the units set beside them. */
   apc: ApcTally;
   compared: Record<Compared, ComparedTally>;
+  /** Infantry regiments, and the foot units set beside them. */
+  regiment: RegimentTally;
+  /** Command jeeps, and the rounds of the units in and out of their reach. */
+  jeep: JeepTally;
 }
 
-/** The tally's counts (all but the siege tanks', the fixed guns', and the APCs' own). */
-type Count = Exclude<keyof BenchTally, 'tanks' | 'fixed' | 'apc' | 'compared'>;
+/** The tally's counts (all but the siege tanks', the fixed guns', the APCs', the regiments', and the jeeps' own). */
+type Count = Exclude<keyof BenchTally, 'tanks' | 'fixed' | 'apc' | 'compared' | 'regiment' | 'jeep'>;
 
 const TALLY: readonly (readonly [Count, string])[] = [
   ['aboard', 'aboard'],
@@ -307,6 +356,19 @@ export function newTally(): BenchTally {
       troopDamage: 0,
     },
     compared: Object.fromEntries(COMPARED.map((k) => [k, { fielded: 0, seen: 0, hits: 0, damage: 0 }])) as Record<Compared, ComparedTally>,
+    regiment: {
+      fielded: 0,
+      seen: 0,
+      wiped: 0,
+      men: 0,
+      killed: 0,
+      lives: [],
+      by: {},
+      shots: 0,
+      droneHits: 0,
+      beside: Object.fromEntries(BESIDE_REGIMENT.map((k) => [k, { fielded: 0, seen: 0, hits: 0, damage: 0 }])) as Record<BesideRegiment, ComparedTally>,
+    },
+    jeep: { fielded: 0, seen: 0, killed: 0, lives: [], by: {}, inTime: 0, inShots: 0, outTime: 0, outShots: 0, damage: 0 },
   };
 }
 
@@ -341,6 +403,13 @@ interface Watch {
   fromApc: Set<number>;
   /** Those units' and troops' rounds in flight after the last step. */
   unitRounds: { p: Projectile; by: Compared | 'troops' }[];
+  /** Each regiment (by its id) and when it was first seen; each rifleman, squad, and weapons team counted, and whether seen (a rifleman's is his regiment's); their rounds in flight after the last step. */
+  regiments: Map<number, { seen: number | null }>;
+  foot: Map<number, { kind: BesideRegiment; seen: boolean; regiment?: number }>;
+  footRounds: { p: Projectile; kind: BesideRegiment }[];
+  /** Each command jeep and when it was first seen; the enemy's rounds in flight after the last step. */
+  jeeps: Map<number, { seen: number | null }>;
+  enemyRounds: Set<Projectile>;
 }
 
 const WATCH = new WeakMap<World, Watch>();
@@ -350,6 +419,10 @@ const WALL_GUNS: readonly EnemyId[] = [...MODES.breach.fortress!.units, MODES.br
 const isTank = (id: EnemyId): id is SiegeTank => (SIEGE_TANKS as readonly EnemyId[]).includes(id);
 const isFixed = (id: EnemyId): id is FixedGun => (FIXED_GUNS as readonly EnemyId[]).includes(id);
 const isCompared = (id: EnemyId): id is Compared => (COMPARED as readonly EnemyId[]).includes(id);
+const isFoot = (id: EnemyId): id is BesideRegiment => (BESIDE_REGIMENT as readonly EnemyId[]).includes(id);
+
+/** The weapons the regiment and the units beside it carry. */
+const FOOT_GUNS: ReadonlySet<WeaponId> = new Set(BESIDE_REGIMENT.map((k) => ENEMIES[k].weapon).filter((id) => id !== null));
 
 /** The weapons the units set beside the APC carry, and its troops'. */
 const UNIT_GUNS: ReadonlySet<WeaponId> = new Set([...COMPARED, ...APC_INSIDE, ...APC_DECK].map((k) => ENEMIES[k].weapon).filter((id) => id !== null));
@@ -414,6 +487,8 @@ export function tallyStep(w: World, t: BenchTally): void {
         t.compared[r.by].damage += ev.damage;
       }
     }
+    regimentEvent(w, jw, t.regiment, ev);
+    jeepEvent(w, jw, t.jeep, ev);
     if (ev.type === 'boarded') t.aboard++;
     else if (ev.type === 'chargeBlast') t.hullCharges++;
     else if (ev.type === 'chargeFired') t.groundCharges++;
@@ -456,6 +531,105 @@ export function tallyStep(w: World, t: BenchTally): void {
     if (r) jw.unitRounds.push(r);
   }
   jw.riding = new Map(w.enemies.filter((e) => e.alive && e.ai.carrier !== undefined).map((e) => [e.id, e.ai.carrier!]));
+  // The same for the regiment and the foot units beside it; a rifle round newly in flight is a shot.
+  const going = new Map(jw.footRounds.map((r) => [r.p, r]));
+  jw.footRounds = [];
+  for (const p of w.projectiles) {
+    if (!p.alive || p.owner !== 'enemy' || !FOOT_GUNS.has(p.weapon.id)) continue;
+    const r = going.get(p) ?? footBy(w, p);
+    if (!r) continue;
+    if (!going.has(p) && r.kind === 'infantryRegiment') t.regiment.shots++;
+    jw.footRounds.push(r);
+  }
+  jeepStep(w, jw, t.jeep);
+}
+
+/** A jeep's death, and the hull's damage, on the jeeps' tally. */
+function jeepEvent(w: World, jw: Watch, j: JeepTally, ev: World['events'][number]): void {
+  if (ev.type === 'behemothHit' || ev.type === 'trailerHit') j.damage += ev.damage;
+  else if (ev.type === 'commandLost') {
+    j.killed++;
+    const seen = jw.jeeps.get(ev.id)?.seen ?? null;
+    if (seen !== null) j.lives.push(w.time - seen);
+  } else if ((ev.type === 'enemyDestroyed' || ev.type === 'enemyBurned') && ev.enemy === 'commandJeep') {
+    const how = ev.type === 'enemyBurned' ? 'laser' : ev.cause === 'shot' ? roundName(jw.hurt.get(ev.id)) : ev.cause;
+    j.by[how] = (j.by[how] ?? 0) + 1;
+  }
+}
+
+/**
+ * The step's jeeps (fielded, seen), the commandable units in the frame by whether a live jeep has
+ * them in reach (its time), and the rounds newly in flight by whose: the nearest in-frame unit that
+ * carries the gun (main or turret), counted in reach or out by the same test.
+ */
+function jeepStep(w: World, jw: Watch, j: JeepTally): void {
+  for (const e of w.enemies) {
+    if (!e.def.command) continue;
+    let jeep = jw.jeeps.get(e.id);
+    if (!jeep) {
+      jw.jeeps.set(e.id, (jeep = { seen: null }));
+      j.fielded++;
+    }
+    if (jeep.seen === null && e.ai.sighted) {
+      jeep.seen = w.time;
+      j.seen++;
+    }
+  }
+  const jeeps = commanders(w);
+  const units = w.enemies.filter((e) => commandable(e) && inFrame(w.frame, e));
+  const inReach = new Set(units.filter((e) => commandedBy(jeeps, e) !== null));
+  j.inTime += inReach.size * SIM_DT;
+  j.outTime += (units.length - inReach.size) * SIM_DT;
+  const flying = new Set<Projectile>();
+  for (const p of w.projectiles) {
+    if (!p.alive || p.owner !== 'enemy') continue;
+    flying.add(p);
+    if (jw.enemyRounds.has(p)) continue;
+    let near: Enemy | null = null;
+    for (const e of units) if ((e.weapon?.id === p.weapon.id || e.guns.some((g) => g.weapon?.id === p.weapon.id)) && (!near || Math.hypot(e.x - p.x, e.y - p.y) < Math.hypot(near.x - p.x, near.y - p.y))) near = e;
+    if (near && inReach.has(near)) j.inShots++;
+    else if (near) j.outShots++;
+  }
+  jw.enemyRounds = flying;
+}
+
+/** A round's hit on the hull or the trailer, or a rifle round's on a drone, and a rifleman's death, on the regiments' tally. */
+function regimentEvent(w: World, jw: Watch, r: RegimentTally, ev: World['events'][number]): void {
+  if (ev.type === 'behemothHit' || ev.type === 'trailerHit') {
+    const by = jw.footRounds.find((f) => !f.p.alive && f.p.x === ev.x && f.p.y === ev.y);
+    if (by) {
+      r.beside[by.kind].hits++;
+      r.beside[by.kind].damage += ev.damage;
+    }
+  } else if (ev.type === 'impact') {
+    const rifle = jw.footRounds.some((f) => f.kind === 'infantryRegiment' && !f.p.alive && f.p.x === ev.x && f.p.y === ev.y);
+    if (rifle && w.drones.some((d) => Math.hypot(d.x - ev.x, d.y - ev.y) <= d.radius + 2)) r.droneHits++;
+  } else if (ev.type === 'riflemanDown' || (ev.type === 'enemyDestroyed' && ev.enemy === 'infantryRegiment')) {
+    r.killed++;
+    const how = ev.cause === 'shot' ? roundName(jw.hurt.get(ev.id)) : ev.cause;
+    r.by[how] = (r.by[how] ?? 0) + 1;
+    if (ev.type === 'enemyDestroyed') {
+      r.wiped++;
+      const regiment = jw.foot.get(ev.id)?.regiment;
+      const seen = regiment !== undefined ? (jw.regiments.get(regiment)?.seen ?? null) : null;
+      if (seen !== null) r.lives.push(w.time - seen);
+    }
+  }
+}
+
+/** Whose a round newly in flight is: the nearest unit's that carries its gun, if that is the regiment or a unit set beside it. */
+function footBy(w: World, p: Projectile): Watch['footRounds'][number] | null {
+  let near: Enemy | null = null;
+  for (const e of w.enemies) if (e.weapon?.id === p.weapon.id && (!near || Math.hypot(e.x - p.x, e.y - p.y) < Math.hypot(near.x - p.x, near.y - p.y))) near = e;
+  return near && isFoot(near.def.id) ? { p, kind: near.def.id } : null;
+}
+
+/** The weapon a round is of, by name (point defense its own; anything else, the ground's fire among it, `other`). */
+function roundName(spec: RoundSpec | undefined): string {
+  if (!spec) return 'other';
+  if (spec === POINT_DEFENSE_SHOT) return 'point defense';
+  const w = Object.values(WEAPONS).find((d) => d.projectile === spec || Object.values(d.shells ?? {}).some((shell) => shell === spec));
+  return w?.name ?? 'other';
 }
 
 /** An APC's drop, its teams out (down its ramp, or out of its wreck), and its end, on the tally (its riders let out are the troops it fielded too). */
@@ -548,10 +722,10 @@ function tankKilled(w: World, jw: Watch, k: TankTally, id: number, cause: KillCa
 function watch(w: World, t: BenchTally): Watch {
   let jw = WATCH.get(w);
   if (!jw) {
-    const kept: Watch = { born: new Map(), pairs: new Map(), hurt: new Map(), rockets: [], radars: new Map(), rounds: [], tanks: new Map(), tankRounds: [], fixed: new Map(), fixedRounds: [], lanes: [], posts: w.encounter.posts.length, compared: new Map(), riding: new Map(), fromApc: new Set(), unitRounds: [] };
+    const kept: Watch = { born: new Map(), pairs: new Map(), hurt: new Map(), rockets: [], radars: new Map(), rounds: [], tanks: new Map(), tankRounds: [], fixed: new Map(), fixedRounds: [], lanes: [], posts: w.encounter.posts.length, compared: new Map(), riding: new Map(), fromApc: new Set(), unitRounds: [], regiments: new Map(), foot: new Map(), footRounds: [], jeeps: new Map(), enemyRounds: new Set() };
     if (w.objective.fortress) t.walls++;
     w.probe = (e, spec) => {
-      if (e.def.jump || e.def.radar || isTank(e.def.id)) kept.hurt.set(e.id, spec);
+      if (e.def.jump || e.def.radar || e.def.regiment || e.def.command || isTank(e.def.id)) kept.hurt.set(e.id, spec);
     };
     WATCH.set(w, (jw = kept));
   }
@@ -606,6 +780,31 @@ function watch(w: World, t: BenchTally): Watch {
       unit.seen = true;
       t.compared[e.def.id].seen++;
       if (e.ai.apc) t.apc.seen++;
+    }
+  }
+  for (const e of w.enemies) {
+    if (!isFoot(e.def.id)) continue;
+    const k = t.regiment.beside[e.def.id];
+    const regiment = e.ai.regiment;
+    let unit = jw.foot.get(e.id);
+    if (!unit) {
+      jw.foot.set(e.id, (unit = { kind: e.def.id, seen: false, ...(regiment ? { regiment: regiment.id } : {}) }));
+      if (regiment) t.regiment.men++;
+      if (!regiment || !jw.regiments.has(regiment.id)) k.fielded++;
+      if (regiment && !jw.regiments.has(regiment.id)) {
+        jw.regiments.set(regiment.id, { seen: null });
+        t.regiment.fielded++;
+      }
+    }
+    if (!unit.seen && e.ai.sighted) {
+      unit.seen = true;
+      const r = regiment && jw.regiments.get(regiment.id);
+      if (!r) k.seen++;
+      else if (r.seen === null) {
+        r.seen = w.time;
+        k.seen++;
+        t.regiment.seen++;
+      }
     }
   }
   for (const e of w.enemies) {
@@ -763,6 +962,111 @@ export function apcTallyReport(groups: readonly { name: string; tallies: readonl
   }
   return lines.join('\n');
 }
+
+/**
+ * The infantry regiments' tables (`--tally`, after `apcTallyReport`'s): a line a group of the
+ * regiments fielded, seen, and wiped out, their riflemen fielded, killed, and left alive (got away or
+ * still fighting at the end), rifle rounds fired, on the hull or the trailer, and on drones, their
+ * damage a regiment seen, and a regiment's life from first sight to its last death; then what killed
+ * the riflemen; then a line a kind and group of the regiment beside the infantry squad and the heavy
+ * weapons team: fielded, seen, their rounds on the hull or the trailer, the damage a unit seen (a
+ * regiment is one unit).
+ */
+export function regimentTallyReport(groups: readonly { name: string; tallies: readonly BenchTally[] }[]): string {
+  const pad = (v: string | number, n: number) => String(v).padEnd(n);
+  const width = Math.max(13, ...groups.map((g) => g.name.length + 2));
+  const a = (v: number, n: number) => (n > 0 ? (v / n).toFixed(1) : '-');
+  const lines = [
+    'Infantry regiments, totals: battles with one; regiments fielded, seen, wiped out; riflemen fielded, killed, left alive; rifle rounds fired,',
+    'on the hull or the trailer, on drones; their damage a regiment seen; life in seconds from first sight to the last death, a regiment wiped out:',
+    `${pad('', width)}${pad('battles', 9)}${REGIMENT_TALLY.map((head) => pad(head, col(head))).join('')}range`,
+  ];
+  for (const g of groups) {
+    const rs = g.tallies.map((t) => t.regiment);
+    const sum = (f: (r: RegimentTally) => number) => rs.reduce((t, r) => t + f(r), 0);
+    const lives = rs.flatMap((r) => r.lives);
+    const values = [
+      rs.filter((r) => r.fielded > 0).length,
+      ...(['fielded', 'seen', 'wiped', 'men', 'killed'] as const).map((f) => sum((r) => r[f])),
+      sum((r) => r.men - r.killed),
+      sum((r) => r.shots),
+      sum((r) => r.beside.infantryRegiment.hits),
+      sum((r) => r.droneHits),
+      a(sum((r) => r.beside.infantryRegiment.damage), sum((r) => r.seen)),
+      a(lives.reduce((t, v) => t + v, 0), lives.length),
+    ];
+    const range = lives.length > 0 ? `${Math.min(...lives).toFixed(0)}-${Math.max(...lives).toFixed(0)}` : '-';
+    lines.push(`${pad(g.name, width)}${pad(g.tallies.length, 9)}${REGIMENT_TALLY.map((head, i) => pad(values[i]!, col(head))).join('')}${range}`);
+  }
+  lines.push('', 'What killed the riflemen, totals (a shot by its weapon):');
+  for (const g of groups) {
+    const by: Record<string, number> = {};
+    for (const t of g.tallies) for (const [k, n] of Object.entries(t.regiment.by)) by[k] = (by[k] ?? 0) + n;
+    const list = Object.entries(by).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+    lines.push(`${pad(g.name, width)}${list.length > 0 ? list.map(([k, n]) => `${k} ${n}`).join(', ') : '-'}`);
+  }
+  lines.push('', 'The regiment beside the infantry squad and the heavy weapons team, totals: battles with one; fielded, seen, their rounds on the hull', 'or the trailer, their damage a unit seen:', `${pad('', width)}${pad('', 21)}${pad('battles', 9)}${COMPARED_TALLY.map((head) => pad(head, col(head))).join('')}`.trimEnd());
+  for (const g of groups) {
+    for (const kind of BESIDE_REGIMENT) {
+      const ks = g.tallies.map((t) => t.regiment.beside[kind]);
+      const sum = (f: (k: ComparedTally) => number) => ks.reduce((t, k) => t + f(k), 0);
+      const values = [ks.filter((k) => k.fielded > 0).length, sum((k) => k.fielded), sum((k) => k.seen), sum((k) => k.hits), a(sum((k) => k.damage), sum((k) => k.seen))];
+      lines.push(`${pad(g.name, width)}${pad(ENEMIES[kind].name, 21)}${pad(g.tallies.length, 9)}${COMPARED_TALLY.map((head, i) => pad(values[i]!, col(head))).join('')}`.trimEnd());
+    }
+  }
+  return lines.join('\n');
+}
+
+/**
+ * The command jeeps (SPEC §7.13), a line a group: battles with one; totals of jeeps fielded, seen, and
+ * killed; the commandable units' rounds a unit-minute in the frame, within a live jeep's reach and
+ * outside it; the hull's damage a battle, over the battles with a jeep and over those without; a
+ * jeep's life from first sight to its death (mean and range); then what killed them.
+ */
+export function jeepTallyReport(groups: readonly { name: string; tallies: readonly BenchTally[] }[]): string {
+  const pad = (v: string | number, n: number) => String(v).padEnd(n);
+  const width = Math.max(13, ...groups.map((g) => g.name.length + 2));
+  const a = (v: number, n: number) => (n > 0 ? (v / n).toFixed(1) : '-');
+  const lines = [
+    'Command jeeps, totals: battles with one; jeeps fielded, seen, killed; rounds a unit-minute in the frame, in a jeep\'s reach and out of it;',
+    'hull damage a battle, with a jeep and without; life in seconds from first sight to death, a jeep killed:',
+    `${pad('', width)}${pad('battles', 9)}${JEEP_TALLY.map((head) => pad(head, col(head))).join('')}range`,
+  ];
+  for (const g of groups) {
+    const js = g.tallies.map((t) => t.jeep);
+    const sum = (f: (j: JeepTally) => number, of = js) => of.reduce((t, j) => t + f(j), 0);
+    const lives = js.flatMap((j) => j.lives);
+    const withOne = js.filter((j) => j.fielded > 0);
+    const without = js.filter((j) => j.fielded === 0);
+    const values = [
+      withOne.length,
+      sum((j) => j.fielded),
+      sum((j) => j.seen),
+      sum((j) => j.killed),
+      a(sum((j) => j.inShots), sum((j) => j.inTime) / 60),
+      a(sum((j) => j.outShots), sum((j) => j.outTime) / 60),
+      a(sum((j) => j.damage, withOne), withOne.length),
+      a(sum((j) => j.damage, without), without.length),
+      a(lives.reduce((t, v) => t + v, 0), lives.length),
+    ];
+    const range = lives.length > 0 ? `${Math.min(...lives).toFixed(0)}-${Math.max(...lives).toFixed(0)}` : '-';
+    lines.push(`${pad(g.name, width)}${pad(g.tallies.length, 9)}${JEEP_TALLY.map((head, i) => pad(values[i]!, col(head))).join('')}${range}`);
+  }
+  lines.push('', 'What killed the jeeps, totals (a shot by its weapon):');
+  for (const g of groups) {
+    const by: Record<string, number> = {};
+    for (const t of g.tallies) for (const [k, n] of Object.entries(t.jeep.by)) by[k] = (by[k] ?? 0) + n;
+    const list = Object.entries(by).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+    lines.push(`${pad(g.name, width)}${list.length > 0 ? list.map(([k, n]) => `${k} ${n}`).join(', ') : '-'}`);
+  }
+  return lines.join('\n');
+}
+
+/** The jeeps' table's columns after `battles` (the life's range last, unpadded); each at least 8 wide. */
+const JEEP_TALLY = ['with', 'fielded', 'seen', 'killed', 'rpm in', 'rpm out', 'dmg with', 'dmg w/o', 'life'];
+
+/** The regiments' table's columns after `battles` (the life's range last, unpadded); each at least 8 wide. */
+const REGIMENT_TALLY = ['with', 'fielded', 'seen', 'wiped', 'men', 'killed', 'alive', 'shots', 'hits', 'on drones', 'dmg/seen', 'life'];
 
 /** The APCs' tables' columns after `battles`; each at least 8 wide. */
 const APC_TALLY = ['with', 'fielded', 'seen', 'killed', 'early', 'drops', 'teams out', 'riders down', 'thrown', 'rider kills', 'discharged', 'lost inside'];

@@ -18,7 +18,8 @@ import type { World } from './world';
  *   inside (`waveApc`), so a battle that buys none draws as it did. Never drawn from a mix.
  * - **Inside** (`ApcState.inside`): kinds, not units. Nothing on the field reaches them; they come
  *   out of the rear ramp when it unloads, or spill out round the wreck, unhurt, when it is destroyed
- *   (`apcDestroyed`, `discharge`), but for the reactor's detonation, which takes them with it.
+ *   (`apcDestroyed`, `discharge`), but for the reactor's detonation, which takes them with it. An
+ *   infantry regiment fills the hold alone, and comes out packed in one tile (`spawnEnemy`), then fans out.
  * - **Riders** (`Enemy.ai.carrier`): ordinary units carried on its deck (`carry`), out of sight
  *   when it is (`concealRiders`), holding their fire. Splash on the deck catches them as anyone;
  *   a round without a blast on the APC gives each a share of its damage (`hitDeck`). They jump
@@ -46,18 +47,29 @@ function fielded(table: Partial<Record<EnemyId, number>>, mix: Partial<Record<En
 /**
  * A load drawn on `rng` from the kinds the battle's mix fields (`ApcDef`'s weights): one team inside
  * (`first`, if one is aboard already: a wave's troop), a second `second` of the time, and riders
- * `ride` of the time. Null if the mix fields none of the kinds that ride inside.
+ * `ride` of the time. Null if the mix fields none of the kinds that ride inside. An infantry regiment
+ * (SPEC §7.12) fills the hold alone: as `first`, or rolled for before anything else on `own`, a
+ * stream of its own, at its weight's share of all the kinds inside, if it and the APC cost no more
+ * than `room` (its riders then drawn on `own` too). Not bought, or with no `own`, the load is drawn
+ * from the teams on `rng` exactly as it would be without it.
  */
-export function drawLoad(rng: Rng, mix: Partial<Record<EnemyId, number>>, first?: EnemyId): ApcLoad | null {
+export function drawLoad(rng: Rng, mix: Partial<Record<EnemyId, number>>, first?: EnemyId, own?: Rng, room = Infinity): ApcLoad | null {
   const a = ENEMIES.apc.apc!;
-  const inner = fielded(a.inside, mix);
-  const lead = first ?? rng.weighted(inner, (id) => a.inside[id]!);
+  const weight = (id: EnemyId) => a.inside[id]!;
+  const sum = (ids: EnemyId[]) => ids.reduce((t, id) => t + weight(id), 0);
+  const kinds = fielded(a.inside, mix);
+  const whole = kinds.filter((id) => ENEMIES[id].regiment);
+  const inner = kinds.filter((id) => !ENEMIES[id].regiment);
+  const deck = fielded(a.riders, mix);
+  const ridersOn = (r: Rng) => (deck.length > 0 && r.chance(a.ride) ? r.weighted(deck, (id) => a.riders[id]!)! : null);
+  if (first && ENEMIES[first].regiment) return { inside: [first], riders: ridersOn(rng) };
+  const fits = whole.filter((id) => apcPrice({ inside: [id], riders: null }) <= room + 1e-9);
+  if (!first && own && fits.length > 0 && own.chance(sum(fits) / sum([...fits, ...inner]))) return { inside: [own.weighted(fits, weight)!], riders: ridersOn(own) };
+  const lead = first ?? rng.weighted(inner, weight);
   if (!lead) return null;
   const inside = [lead];
-  while (inside.length < a.seats && inner.length > 0 && rng.chance(a.second)) inside.push(rng.weighted(inner, (id) => a.inside[id]!)!);
-  const deck = fielded(a.riders, mix);
-  const riders = deck.length > 0 && rng.chance(a.ride) ? rng.weighted(deck, (id) => a.riders[id]!)! : null;
-  return { inside, riders };
+  while (inside.length < a.seats && inner.length > 0 && rng.chance(a.second)) inside.push(rng.weighted(inner, weight)!);
+  return { inside, riders: ridersOn(rng) };
 }
 
 /** The load cut down until it and the APC cost no more than `room`: the riders first, then the last teams; null if the APC and one team don't fit. */

@@ -480,7 +480,7 @@ describe('battles without the combat drones', () => {
   }
 
   it('play out as they did, a repair drone bay included', () => {
-    expect(battle(null)).toEqual({ rng: 779026169, tick: 5400, kills: 15, x: 2955325, flew: 0 });
-    expect(battle(['droneBay', 'ammoBunker'])).toEqual({ rng: 3577286237, tick: 5400, kills: 18, x: 2985216, flew: 2146 });
+    expect(battle(null)).toEqual({ rng: 1782687218, tick: 5400, kills: 13, x: 2855684, flew: 0 });
+    expect(battle(['droneBay', 'ammoBunker'])).toEqual({ rng: 1639652224, tick: 5400, kills: 13, x: 2953448, flew: 2158 });
   }, 15000);
 });

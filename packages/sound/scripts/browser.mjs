@@ -133,12 +133,14 @@ function keyEvent(code) {
  * (PNG bytes), the page `errors` seen so far, and `close()`. For what those don't cover: `send(method,
  * params)` is the DevTools protocol itself, on this page, and `on(listener)` hears every event the page
  * sends as it comes (`{ method, params }`: a console line of any kind, an exception), where `errors`
- * only gathers them.
+ * only gathers them. `missingFiles`: a request for a file that isn't there (a status of 400 or more, or a
+ * request that failed) goes into `errors` too, as `missing file: 404 <url>` (a failure's reason in place
+ * of the status).
  *
  * What `evaluate` hands back comes as one message: a long render's bytes are too big for it (the call
  * never returns). Keep renders in the page and fetch them one at a time.
  */
-export async function openBrowser({ width = 1152, height = 648, args = [], name = 'html-games' } = {}) {
+export async function openBrowser({ width = 1152, height = 648, args = [], name = 'html-games', missingFiles = false } = {}) {
   const profile = mkdtempSync(join(tmpdir(), `${name}-browser-`));
   const { proc, ws } = await launch(findShell(), profile, args);
   const cdp = await devtools(ws);
@@ -148,10 +150,17 @@ export async function openBrowser({ width = 1152, height = 648, args = [], name 
   await page('Runtime.enable');
   await page('Page.enable');
   await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  if (missingFiles) await page('Network.enable');
   const errors = [];
   const listeners = [];
+  const requests = new Map();
   cdp.on((msg) => {
     if (msg.sessionId !== sessionId) return;
+    if (missingFiles) {
+      if (msg.method === 'Network.requestWillBeSent') requests.set(msg.params.requestId, msg.params.request.url);
+      if (msg.method === 'Network.responseReceived' && msg.params.response.status >= 400) errors.push(`missing file: ${msg.params.response.status} ${msg.params.response.url}`);
+      if (msg.method === 'Network.loadingFailed' && !msg.params.canceled) errors.push(`missing file: ${msg.params.errorText} ${requests.get(msg.params.requestId) ?? ''}`);
+    }
     if (msg.method === 'Runtime.exceptionThrown') {
       const d = msg.params.exceptionDetails;
       errors.push(d.exception?.description ?? d.text);

@@ -1,0 +1,25 @@
+{
+  "name": "@html-games/faces",
+  "description": "Faces put together from parts: a recipe of parts and colours in, a picture and its relief out; a person picked from a seed.",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./relief": "./src/relief/index.ts",
+    "./sheets": "./src/sheets/index.ts",
+    "./desk": "./src/desk/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json"
+  },
+  "devDependencies": {
+    "@html-games/core": "*",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  },
+  "license": "UNLICENSED"
+}

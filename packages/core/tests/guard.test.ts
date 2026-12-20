@@ -41,7 +41,7 @@ describe('the determinism scan', () => {
 
   it("passes the package's own root entry", () => {
     const files = sourceFiles(src).filter((f) => !f.includes('/platform/') && !f.includes('/guard/'));
-    expect(files.map((f) => f.slice(src.length + 1))).toEqual(['hash.ts', 'index.ts', 'math.ts', 'rng.ts', 'save.ts']);
+    expect(files.map((f) => f.slice(src.length + 1))).toEqual(['hash.ts', 'index.ts', 'math.ts', 'path.ts', 'rng.ts', 'save.ts']);
     for (const f of files) {
       const text = readFileSync(f, 'utf8');
       expect(determinismProblems(text), f).toEqual([]);

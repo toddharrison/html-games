@@ -1,0 +1,112 @@
+// What the strips' pictures show (SPEC 12.7), worked out from the state: the bearer (render/bearer.ts draws it) and the
+// party's faces (render/faces.ts). Reading only: nothing here changes the state. The hireling's own body and hands
+// are as they are, known in the dark by feel. Each of the party is as they are now, seen or not (SPEC 12.7, the
+// user's call of 2026-12-18): what they think, how well they see, their wounds and bindings, struck, in a fight, down,
+// out cold, dead, gone up.
+
+import type { LightField } from '@html-games/light';
+import { BODY, type Grade } from '../content/body.ts';
+import { FLAME_LOOK, STRIP_LOOK } from '../content/light.ts';
+import type { Bearer, LifeStep, Marks, Thing } from '../render/bearer.ts';
+import { breathOf } from '../render/bodies.ts';
+import type { Face } from '../render/faces.ts';
+import { bleeding, type Body, fearShown, handWeak, heavy, inHand, inPack, type Item, onBelt } from '../sim/body.ts';
+import { seenCreatures } from '../sim/creatures.ts';
+import { fullOf } from '../sim/flames.ts';
+import { hirelingBody, skillOf } from '../sim/hireling.ts';
+import { fieldOf, flameOf, gutterOf } from '../sim/light.ts';
+import { apart, partyNow } from '../sim/party.ts';
+import type { GameState } from '../sim/state.ts';
+import { lifeOf } from './hands.ts';
+
+/** A thing as the picture shows it: a flame by how it is held and trimmed, how it burns, and how much is left of it (`lifeOf`'s step). */
+function thingOf(s: GameState, it: Item): Thing {
+  const kind = flameOf(it);
+  const full = fullOf(it);
+  const left = full === null ? null : Math.max(0, Math.min(1, (it.life ?? 0) / full));
+  if (!kind || !it.trim) return { id: it.id, kind: it.kind, left, flame: null };
+  // In shaking hands a flame gutters, as the Deep draws it (render/bodies.ts `flamesAt`).
+  const shaken = it.at.on === 'hand' && fearShown(s.bodies[it.at.body]!) >= 2;
+  return {
+    id: it.id,
+    kind: it.kind,
+    left,
+    flame: {
+      lit: it.lit,
+      step: lifeOf(it).words.slice('hands.life.'.length) as LifeStep,
+      height: it.at.on === 'hand' ? it.trim.height : 'carried',
+      hood: it.trim.hood,
+      wick: it.trim.wick,
+      gutter: it.lit ? Math.max(gutterOf(kind, it.life ?? 0), shaken ? FLAME_LOOK.shaking.gutter : 0) : 0,
+      shrunk: it.lit ? (it.shrunk ?? 0) : 0,
+    },
+  };
+}
+
+/** Wounds by place: the worst still open and the worst bound in each, and whether any there bleeds this turn (the sim's `bleeding`). */
+function marksOf(b: Body): Marks {
+  const none = () => ({ open: 0 as Grade | 0, bound: 0 as Grade | 0, bleeds: false });
+  const out: Marks = { head: none(), leftArm: none(), rightArm: none(), body: none(), leftLeg: none(), rightLeg: none() };
+  for (const w of b.wounds) {
+    const m = out[w.place as keyof Marks];
+    if (!m) continue;
+    if (w.bound) m.bound = Math.max(m.bound, w.grade) as Grade;
+    else m.open = Math.max(m.open, w.grade) as Grade;
+    if (bleeding({ ...b, wounds: [w] }) > 0) m.bleeds = true;
+  }
+  return out;
+}
+
+/** What the bearer's picture shows now. */
+export function bearerOf(s: GameState): Bearer {
+  const b = hirelingBody(s);
+  const hand = (h: 0 | 1) => {
+    const it = inHand(s, b.id, h);
+    return { thing: it && thingOf(s, it), weak: handWeak(b, h) };
+  };
+  const hooked = s.items.find((it) => it.at.on === 'hook' && it.at.body === b.id);
+  return {
+    id: b.id,
+    hands: [hand(0), hand(1)],
+    hook: hooked ? thingOf(s, hooked) : null,
+    belt: onBelt(s, b.id).map((it) => thingOf(s, it)),
+    spare: inPack(s, b.id).filter((it) => flameOf(it) || it.kind === 'oil').map((it) => thingOf(s, it)),
+    marks: marksOf(b),
+    breath: breathOf(b),
+    winded: b.winded,
+    fear: fearShown(b),
+    blood: Math.max(0, b.blood) / BODY.blood,
+    heavy: heavy(s, b, skillOf(s, b.id, 'packing')),
+    down: b.down,
+    cold: b.cold,
+    dead: b.dead,
+  };
+}
+
+/**
+ * The party's faces, one a member in `s.party.members` order, each as that person is now, in the hireling's sight or
+ * out of it. `turned` is called after every change of state with the field the view has just worked out: their
+ * wounds and bindings as they are, counted struck when they have a wound more than at the last turn (`Face.struck`:
+ * the face flinches as it goes up), and in a fight while a creature they see themselves is within `STRIP_LOOK.foe`
+ * tiles of them and they are on their feet. Already turned once when made, by `fieldOf`. `faces()` gives the same
+ * array until the next `turned`.
+ */
+export function createFaces(s: GameState): { turned(field: LightField): void; faces(): Face[] } {
+  const wounds = s.party.members.map((m) => s.bodies[m.body]!.wounds.length);
+  const struck = s.party.members.map(() => 0);
+  let faces: Face[] = [];
+  const turned = (field: LightField) => {
+    const order = s.end ? null : s.party.order;
+    faces = partyNow(s, field).map((m, i) => {
+      const b = s.bodies[m.body]!;
+      if (b.wounds.length > wounds[i]!) struck[i]!++;
+      wounds[i] = b.wounds.length;
+      const marks = marksOf(b);
+      const pain = Math.max(0, ...Object.values(marks).map((k) => Math.max(k.open, k.bound))) as Grade | 0;
+      const fight = !m.up && !m.down && seenCreatures(s, field, m.body).some((c) => apart(c, b) <= STRIP_LOOK.foe);
+      return { id: m.body, who: m.who, up: m.up, mood: m.tone, seeing: m.seeing, marks, pain, fight, struck: struck[i]!, down: m.down, cold: b.cold, dead: m.dead, speaks: order?.by === m.body };
+    });
+  };
+  turned(fieldOf(s));
+  return { turned, faces: () => faces };
+}

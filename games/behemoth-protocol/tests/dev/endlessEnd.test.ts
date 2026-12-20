@@ -35,13 +35,14 @@ function memory(): StorageLike & { data: Map<string, string>; writes: string[] }
   };
 }
 
-/** An endless world as the reactor goes: `metres` out, with these kills, the blast's among them. */
-function ended(metres: number, kills: number, blastKills: number, startLine = 0): World {
+/** An endless world as the reactor goes: `metres` out, with these kills, the blast's among them, and this salvage banked. */
+function ended(metres: number, kills: number, blastKills: number, startLine = 0, salvage = kills * 10): World {
   const w = createWorld(endlessWorldOptions(11, 'strider', 324, 21, { startLine }));
   w.behemoth.x = START_X + metres * ENDLESS.unitsPerMetre;
   w.endless!.line = startLine + 3;
   w.stats.kills = kills;
   w.stats.blastKills = blastKills;
+  w.stats.salvage = salvage;
   w.stats.blastBest = 'heavyTank';
   w.time = 412.5;
   return w;
@@ -51,13 +52,23 @@ const RUN = { seed: 11, callsign: 'Glasya-Labolas' };
 const DATE = '2026-12-15';
 
 describe("an endless run's end (endEndless)", () => {
-  it('sums up the run: the distance, the lines crossed, the kills, the blast, and the score in three parts', () => {
-    const e = endEndless(RUN, ended(1840, 40, 6, 4), false, memory(), DATE);
+  it('sums up the run: the distance, the lines crossed, the kills, the salvage, the blast, and the score in three parts', () => {
+    const e = endEndless(RUN, ended(1840, 40, 6, 4, 515), false, memory(), DATE);
     expect([e.callsign, e.hull, e.seed]).toEqual(['Glasya-Labolas', 'strider', 11]);
     // A run started at line 4 counts its distance from the run's start, and the lines it crossed itself.
-    expect([e.distance, e.startLine, e.lines, e.kills, e.time]).toEqual([1840, 4, 3, 40, 412.5]);
+    expect([e.distance, e.startLine, e.lines, e.kills, e.salvage, e.time]).toEqual([1840, 4, 3, 40, 515, 412.5]);
     expect(e.blast).toEqual({ kills: 6, best: 'heavyTank', stand: null });
-    expect(e.score).toEqual({ distance: 1840, kills: 40 * ENDLESS.kill, blast: 6 * ENDLESS.blastKill, total: 1840 + 40 * ENDLESS.kill + 6 * ENDLESS.blastKill });
+    const salvage = Math.floor(515 * ENDLESS.salvage);
+    expect(e.score).toEqual({ distance: 1840, salvage, blast: 6 * ENDLESS.blastKill, total: 1840 + salvage + 6 * ENDLESS.blastKill });
+  });
+
+  it('scores the salvage, not the kills: more kills for the same salvage score the same', () => {
+    const few = endEndless(RUN, ended(1840, 40, 6, 0, 515), false, memory(), DATE);
+    const many = endEndless(RUN, ended(1840, 4000, 6, 0, 515), false, memory(), DATE);
+    expect(many.score).toEqual(few.score);
+    expect(endEndless(RUN, ended(1840, 4000, 6, 0, 0), false, memory(), DATE).score.total).toBe(1840 + 6 * ENDLESS.blastKill);
+    // Salvage does score.
+    expect(endEndless(RUN, ended(1840, 40, 6, 0, 1515), false, memory(), DATE).score.total).toBeGreaterThan(few.score.total);
   });
 
   it('a real run offers its score to the endless best and writes nothing else: no run save, no top runs', () => {

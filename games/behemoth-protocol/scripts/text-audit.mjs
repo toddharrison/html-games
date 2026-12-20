@@ -497,6 +497,58 @@ const SIEGE_STAGE = `
   }
 `;
 
+/**
+ * The heavy laser tower (SPEC §7.11): its first-sight banner (its callout's text) over it, set in
+ * view ahead (`devLaser`'s near). Enemies held and the hull unhurt, so the state stays as staged.
+ */
+const LASER_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devLaser, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { ENEMIES } = await load('/src/content/enemies.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  state('laser tower first sight', async () => { devLaser(w, 'near'); b.objectiveShown = { at: w.time, text: ENEMIES.laserTower.callout.text }; await frames(2); });
+`;
+
+/**
+ * The APC (SPEC §7.10): its first-sight banner (its callout's text) over one on its run with a full
+ * load, its riders on its deck; then one stopped at its drop point beside it. Enemies held and the
+ * hull unhurt, so each state stays as staged.
+ */
+const APC_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devApc, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { ENEMIES } = await load('/src/content/enemies.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  state('apc first sight, on its run', async () => { devApc(w, 'run', { inside: ['infantry', 'sappers'], riders: 'infantry' }); b.objectiveShown = { at: w.time, text: ENEMIES.apc.callout.text }; await frames(2); });
+  state('apc at its drop point', async () => { devApc(w, 'drop', { inside: ['weaponsTeam'], riders: 'jumpTroops' }); await frames(2); });
+`;
+
+/**
+ * The mobile command post (SPEC §7.9), in a Decapitation objective battle that has it: its first-sight
+ * banner over it, parked in view (`devMobilePost`'s here); its pull-out's banner (the event's own call)
+ * and the HUD's row with it running; then the row and the calls as it is destroyed, escapes, and is
+ * bypassed. Enemies held and the hull unhurt, so each state stays as staged.
+ */
+const MOBILE_POST_STAGE = `
+  const b = scene('battle');
+  const w = b.world;
+  const { devMobilePost, setInvulnerable } = await load('/src/sim/dev.ts');
+  const { ENEMIES } = await load('/src/content/enemies.ts');
+  setInvulnerable(w, true);
+  w.dev.frozen = true;
+  const c = w.objective.command;
+  const call = (what) => { b.objectiveShown = { at: w.time, text: b.objectiveCall(what, true, 'mobilePost') }; };
+  state('mobile post first sight, parked', async () => { devMobilePost(w, 'here'); b.objectiveShown = { at: w.time, text: ENEMIES.mobilePost.callout.text }; await frames(2); });
+  state('mobile post pulling out', async () => { devMobilePost(w, 'run'); await frames(4); });
+  state('mobile post destroyed', () => { c.state = 'destroyed'; call('destroyed'); });
+  state('mobile post escaped', () => { c.state = 'lost'; c.mobile.state = 'escaped'; call('lost'); });
+  state('mobile post bypassed', () => { c.state = 'lost'; c.mobile.state = 'running'; call('lost'); });
+`;
+
 // ── No extraction on the title (SPEC §3.2) ──────────────────────────────────────────────────────
 
 /**
@@ -530,7 +582,7 @@ const TITLE_BEST_STAGE = `
 
 /**
  * An endless battle (SPEC §3.2): a battle's states with the endless tally on the HUD, then a supply
- * line crossed (its banner), the longest banner a line can call, and the death message's endless
+ * line crossed (its banner), the tally's salvage at its widest, the longest banner a line can call, and the death message's endless
  * line at its longest. The hull can't be hurt, so it stays put for each.
  */
 const ENDLESS_BATTLE_STAGE = `${BATTLE_STAGE}
@@ -539,6 +591,7 @@ const ENDLESS_BATTLE_STAGE = `${BATTLE_STAGE}
   setInvulnerable(b.world, true);
   const live = () => { b.paused = false; b.statusMessage = Object.getPrototypeOf(b).statusMessage; };
   state('supply line crossed', async () => { live(); devSupplyLine(b.world); await frames(4); });
+  state('the most salvage a tally shows', async () => { live(); b.world.stats.salvage = 12345678; await frames(4); });
   state('the longest supply line call', () => { live(); b.objectiveShown = { at: b.world.time, text: supplyLineCall({ type: 'supplyLine', line: 1234, x: 0, rearmed: 0, repaired: 25, threat: 0, doctrine: 'raiders' }) }; });
   state('the death message', () => { b.statusMessage = () => 'Reactor detonated\\nGlasya-Labolas is lost\\n1234 destroyed in the blast\\nHeld out 999s against 99 waves\\nRun over at 200,499 m, 1234 supply lines crossed\\nEnter - run summary   R - restart'; });
 `;
@@ -554,7 +607,7 @@ const ENDLESS_SUMMARY_STAGE = `
   const { COMMENDATION_IDS } = await load('/src/content/commendations.ts');
   const e = data.endless;
   const previous = { ...e.best.previous, score: 12345678, callsign: 'Glasya-Labolas' };
-  const long = { ...e, callsign: 'Glasya-Labolas', hull: 'dreadnought', biome: 'wasteland', condition: 'thunderstorm', distance: 200499, startLine: 400, lines: 1234, kills: 123456, time: 35999, blast: { kills: 1234, best: 'heavyTank', stand: { time: 999, waves: 99 } }, score: { distance: 200499, kills: 617280, blast: 61700, total: 879479 }, best: { counted: true, beaten: true, previous } };
+  const long = { ...e, callsign: 'Glasya-Labolas', hull: 'dreadnought', biome: 'wasteland', condition: 'thunderstorm', distance: 200499, startLine: 400, lines: 1234, kills: 123456, salvage: 1234567, time: 35999, blast: { kills: 1234, best: 'heavyTank', stand: { time: 999, waves: 99 } }, score: { distance: 200499, salvage: 925925, blast: 61700, total: 1188124 }, best: { counted: true, beaten: true, previous } };
   const as = (best, more = {}) => restart('summary', { ...data, endless: { ...long, best }, ...more });
   state('as it is', () => {});
   state('long names, new best', () => as(long.best));
@@ -592,6 +645,8 @@ const visits = [
   ...['fresh', 'all'].map((r) => ({ name: `map final decapitation record ${r}`, path: `/?seed=3&map=3&sectors=3&directive=decapitation&record=${r}`, stage: MAP_STAGE })),
   // On Easy the Monolith does not come: the last objective is the high command behind a Breach wall.
   { name: 'map final decapitation easy', path: '/?seed=3&map=3&sectors=3&directive=decapitation&difficulty=easy&record=all', stage: MAP_STAGE },
+  // A Decapitation objective whose command post is the mobile one (SPEC §7.9): seed 3's first two are.
+  { name: 'map decapitation mobile post', path: '/?seed=3&map=1&sectors=3&directive=decapitation', stage: MAP_STAGE },
   ...['convoy', 'orders', 'hulk', 'dump', 'drop', 'scavengers', 'workshop', 'relay', 'deserters', 'vault'].map((id) => ({ name: `event ${id}`, path: `/?seed=3&event=${id}`, stage: EVENT_STAGE })),
   { name: 'depot stock hull', path: '/?seed=3&depot=3', stage: DEPOT_STAGE },
   { name: 'depot full hull', path: `/?seed=5&depot=6&${FULL}&grades=reactor:2,fireControl:2&mods=turret.traverse:2,reactor.capacitor:1`, stage: DEPOT_STAGE },
@@ -641,6 +696,13 @@ const visits = [
   // The siege tanks' first-sight banners (SPEC §7.1), beside the stock hull and the widest.
   { name: 'battle siege tanks', path: '/?seed=3', stage: SIEGE_STAGE },
   { name: 'battle siege tanks dreadnought', path: '/?seed=3&chassis=dreadnought', stage: SIEGE_STAGE },
+  { name: 'battle laser tower', path: '/?seed=3', stage: LASER_STAGE },
+  { name: 'battle laser tower dreadnought', path: '/?seed=3&chassis=dreadnought', stage: LASER_STAGE },
+  { name: 'battle apc', path: '/?seed=3', stage: APC_STAGE },
+  { name: 'battle apc dreadnought', path: '/?seed=3&chassis=dreadnought', stage: APC_STAGE },
+  // The mobile command post (SPEC §7.9) in a Decapitation objective battle, on the stock hull and the widest.
+  { name: 'battle mobile post', path: '/?seed=4&objective=1&directive=decapitation&post=mobile', stage: MOBILE_POST_STAGE },
+  { name: 'battle mobile post dreadnought', path: `/?seed=4&objective=1&directive=decapitation&post=mobile&chassis=dreadnought&condition=thunderstorm&${FULL}`, stage: MOBILE_POST_STAGE },
   { name: 'battle last stand', path: `/?seed=6&immobilize=1&condition=storm&biome=wasteland&approach=urban&${FULL}`, stage: BATTLE_STAGE },
   // A playtest bot at the controls: its tag over the battle, and its choices between battles.
   { name: 'battle bot', path: `/?seed=3&bot=aggressive&${FULL}`, stage: BATTLE_STAGE },

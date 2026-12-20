@@ -290,7 +290,41 @@ export interface SpotterDef extends Common {
   recheck: number;
 }
 
-export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef | GuardDef | SpotterDef;
+/**
+ * A troop carrier (SPEC §7.10, the APC; its load and its drop are `EnemyDef.apc`'s, sim/apc.ts). On
+ * its run it makes for its drop point, `ahead` beyond the hull's nose and `out` beyond its side, on
+ * the side it came in on (the other where there's no room), keeping pace with it; within `arrive`
+ * of it, on screen, it stops there to unload, and so it does wherever it is once it has been `late`
+ * s on screen without getting there, or has fallen back level with the hull's nose (it can't get
+ * ahead of it now). Unloaded, it fights from the hull's flank, holding `flank`
+ * beyond its side and `abeam` ahead of its middle, keeping pace.
+ */
+export interface CarrierDef extends Common {
+  kind: 'carrier';
+  ahead: number;
+  out: number;
+  arrive: number;
+  late: number;
+  flank: number;
+  abeam: number;
+}
+
+/**
+ * Runs from the hull (SPEC §7.9, the mobile command post). It waits where it was put until it has
+ * the hull in sight within `sight` (on screen, with a line to it, by the rules units fire by), is
+ * hit, or the hull comes through the Breach wall it waits behind (`stepObjective` decides, and sets
+ * `AiMemory.running`). Then it drives up the field, steering for a point `lookAhead` up the
+ * guaranteed lane, at `pace` × the hull's rated cruise (its own top speed the cap), and never
+ * turns to fight.
+ */
+export interface GetawayDef extends Common {
+  kind: 'getaway';
+  pace: number;
+  lookAhead: number;
+  sight: number;
+}
+
+export type BehaviorDef = SkirmisherDef | HoldAheadDef | AmbusherDef | FixedDef | ConvoyDef | ChargeDef | StalkerDef | ScreenDef | RaiderDef | GuardDef | SpotterDef | CarrierDef | GetawayDef;
 export type BehaviorKind = BehaviorDef['kind'];
 
 /** A behavior's settings: the unit's own numbers, with the preset's defaults for anything it leaves out. */
@@ -339,6 +373,10 @@ export function convoy(o: Partial<Omit<ConvoyDef, 'kind'>> = {}): ConvoyDef {
   return { kind: 'convoy', rearInset: 0, siege: null, lookAhead: 60, idlePace: 0.6, wade: 8, farBank: 12, mainRoad: 3, ...o };
 }
 
+export function getaway(o: Omit<GetawayDef, 'kind' | 'rearInset' | 'siege'>): GetawayDef {
+  return { kind: 'getaway', rearInset: 0, siege: null, ...o };
+}
+
 export function charge(o: Partial<Omit<ChargeDef, 'kind'>> = {}): ChargeDef {
   return { kind: 'charge', rearInset: 0, siege: null, maxLead: 1.5, ...o };
 }
@@ -364,6 +402,11 @@ export function screen(o: Partial<Omit<ScreenDef, 'kind'>> = {}): ScreenDef {
 /** No last-stand ring: unarmed, it keeps its line and its distance from a stopped hull too. */
 export function spotter(o: Omit<SpotterDef, 'kind' | 'rearInset' | 'siege'>): SpotterDef {
   return { kind: 'spotter', rearInset: 0, siege: null, ...o };
+}
+
+/** No last-stand ring: against a stopped hull it unloads and fights as against a moving one (its points are the hull's). */
+export function carrier(o: Omit<CarrierDef, 'kind' | 'rearInset' | 'siege'>): CarrierDef {
+  return { kind: 'carrier', rearInset: 0.2, siege: null, ...o };
 }
 
 export function stalker(o: Opts<StalkerDef, 'hold' | 'siege' | 'rearInset'>): StalkerDef {

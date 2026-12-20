@@ -18,12 +18,12 @@ import { MATERIALS } from '../content/terrain';
 import { TRAILER_MODULES } from '../content/trailer';
 import { GRADES, TRACKS } from '../content/upgrades';
 import { WEAPONS, type WeaponId } from '../content/weapons';
-import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, type SapperSetup } from '../config';
+import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, parseApcLoad, type SapperSetup } from '../config';
 import { MissionBuilder } from './builder';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devBfr, devDrones, devExtract, devJumpTroops, devKillAll, devMissileSalvo, devMonolith, devRadar, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devBfr, devDrones, devExtract, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devMobilePost, devMonolith, devRadar, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -503,6 +503,24 @@ export class DevConsole {
     // The mobile radar (SPEC §7.8): one put down ahead, beside a gun it serves or alone, tracking if it can.
     const radarLine = h('span', { class: 'hint' });
     const radar = (beside: Parameters<typeof devRadar>[1], tip: string) => button(beside, this.act((_, w) => void (radarLine.textContent = devRadar(w, beside))), tip);
+    // The heavy laser tower (SPEC §7.11): one put down in view or far ahead, laying its lane at once.
+    const laserLine = h('span', { class: 'hint' });
+    const laser = (where: Parameters<typeof devLaser>[1], tip: string) => button(where, this.act((_, w) => void (laserLine.textContent = devLaser(w, where))), tip);
+    // The mobile command post (SPEC §7.9): the battle's own (or a bare one) parked in view, or every parked one set running.
+    const postLine = h('span', { class: 'hint' });
+    const post = (order: Parameters<typeof devMobilePost>[1], tip: string) => button(order, this.act((_, w) => void (postLine.textContent = devMobilePost(w, order))), tip);
+    // The APC (SPEC §7.10): one put down on its run or at its drop point, with the load written (blank: drawn).
+    const apcLine = h('span', { class: 'hint' });
+    const apcLoad = h('input', { type: 'text', placeholder: 'sappers,infantry/jumpTroops', size: '24' });
+    const apc = (how: Parameters<typeof devApc>[1], tip: string) =>
+      button(
+        how,
+        this.act((_, w) => {
+          const load = parseApcLoad(apcLoad.value);
+          apcLine.textContent = apcLoad.value.trim() && !load ? 'Load not understood (teams inside, then /riders)' : devApc(w, how, load);
+        }),
+        tip,
+      );
     const monolith = (order: Parameters<typeof devMonolith>[1], done: string) => this.act((_, w) => void (result.textContent = devMonolith(w, order) ? done : 'no live Monolith (mode Pursuit)'));
     threat.addEventListener('change', this.act((_, w) => void (Number.isFinite(Number(threat.value)) && (w.threat = Number(threat.value)))));
     pace.addEventListener('change', this.act((_, w) => void (Number(pace.value) > 0 && (w.encounter.alert.pace = Number(pace.value)))));
@@ -561,6 +579,25 @@ export class DevConsole {
           radar('launcher', "A missile launcher 100 off the hull's line ahead, and a radar beside it (each press adds one)"),
           radar('none', "A radar alone 130 off the hull's line ahead, where it has a view of the hull (each press adds one)"),
           radarLine,
+        ),
+        row(
+          'Laser tower',
+          laser('near', "A heavy laser tower in view ahead, 70 off the hull's line, laying its lane at once (each press adds one)"),
+          laser('far', 'A heavy laser tower 800 ahead, past the frame: its lane on screen and its edge arrow (each press adds one)'),
+          laserLine,
+        ),
+        row(
+          'Mobile post',
+          post('here', "The battle's mobile command post, still to be placed, parked in view ahead (in another battle, a bare one that is no objective)"),
+          post('run', 'Every parked mobile command post pulls out and runs, as when the hull comes'),
+          postLine,
+        ),
+        row(
+          'APC',
+          apcLoad,
+          apc('run', "An APC in view near the frame's leading edge, off the hull's line, making for its drop point as in play (each press adds one)"),
+          apc('drop', 'An APC at its drop point ahead of the hull and off its line, stopping to unload at once (each press adds one)'),
+          apcLine,
         ),
         row(freeze.el, stop.el),
         row('Threat', threat, 'Alert pace', pace),

@@ -214,7 +214,7 @@ export class SummaryScene extends Phaser.Scene {
     y = top;
     const sc = e.score;
     row(mx, 'Distance', `${grouped(sc.distance)} m`);
-    row(mx, `Kills ${grouped(e.kills)} x ${ENDLESS.kill}`, `${grouped(sc.kills)} m`);
+    row(mx, `Salvage ${grouped(e.salvage)} x ${ENDLESS.salvage}`, `${grouped(sc.salvage)} m`);
     row(mx, `Blast kills ${grouped(e.blast.kills)} x ${ENDLESS.blastKill}`, `${grouped(sc.blast)} m`);
     y += 4;
     row(mx, 'Score', grouped(sc.total), PAL.glow);

@@ -1,5 +1,5 @@
 import type { BehaviorDef } from '../content/behaviors';
-import type { EnemyDef, EnemyTurretDef } from '../content/enemies';
+import type { EnemyDef, EnemyId, EnemyTurretDef } from '../content/enemies';
 import type { PoolSpec, ProjectileKind, RoundSpec, ShellSpec, WeaponDef } from '../content/weapons';
 import type { NavState } from './ai/nav';
 import type { Owner } from './events';
@@ -180,11 +180,38 @@ export interface AiMemory {
   sap?: SapperState;
   /** A jump trooper's state (`EnemyDef.jump`, `sim/jumpTroops.ts`); set when it is fielded. */
   jump?: JumpState;
+  /** An APC (`EnemyDef.apc`, `sim/apc.ts`): what it still carries, and where it is in its run. */
+  apc?: ApcState;
+  /** Riding an APC's deck (`sim/apc.ts`): the APC's `Enemy.id`. It carries the unit, which neither moves nor fires of its own. */
+  carrier?: number;
   /** A mobile radar (`EnemyDef.radar`, `sim/radar.ts`): it holds a track on the hull this step. */
   track?: boolean;
   /** A spotter (`SpotterDef`): running from the hull; and where it stands, off the point it keeps to: the gun it serves (`of`, its id), or its place by the hull (`of` 0). */
   fleeing?: boolean;
   spot?: { dx: number; dy: number; of: number };
+  /** A getaway (`GetawayDef`, the mobile command post): it has pulled out and is running (`stepObjective` sets it). */
+  running?: boolean;
+}
+
+/**
+ * Where an APC is in its work (SPEC §7.10, `sim/apc.ts`):
+ * - `run`: making for its drop point (`CarrierDef`), troops aboard;
+ * - `halt`: there, braking to a stop;
+ * - `drop`: stopped, its ramp down: `t` seconds since it stopped (the riders are down, and a team
+ *   comes out every `ApcDef.each` s once the ramp is);
+ * - `fight`: empty, at the hull's flank with its autocannon.
+ */
+export interface ApcState {
+  phase: 'run' | 'halt' | 'drop' | 'fight';
+  t: number;
+  /** The teams still inside, by kind: not on the field, out of reach of everything. */
+  inside: EnemyId[];
+  /** Its riders' `Enemy.id`s, still on its deck (gone ones are dropped as it carries them). */
+  riders: number[];
+  /** The side of the hull's line it drops on (+1 the hull's right). */
+  side: 1 | -1;
+  /** Seconds on screen while on its run (`CarrierDef.late`). */
+  seen: number;
 }
 
 /**
@@ -290,6 +317,41 @@ export interface Barrage {
   heavy?: boolean;
   /** A gun's volley: when the last round fired so far lands. A volley cut short ends its mark then (`cutVolley`). */
   last?: number;
+}
+
+/**
+ * A heavy laser tower's lane (SPEC §7.11, `sim/laser.ts`), fixed once laid: its targeting laser runs
+ * from the emitter (x0, y0) through the strike point (sx, sy), where the beam touches down, half the
+ * rake short of where the hull will be when the rake crosses it, to the end of the rake (x1, y1). First the harmless targeting laser (`aim`); then the beam
+ * (`beam`) touches down at the strike point and rakes outward to the end, hitting what it crosses
+ * within `half` of the line.
+ */
+export interface LaserLane {
+  /** The tower's `Enemy.id`. */
+  id: number;
+  x0: number;
+  y0: number;
+  sx: number;
+  sy: number;
+  x1: number;
+  y1: number;
+  half: number;
+  phase: 'aim' | 'beam';
+  /** Seconds left in the phase, and the phase's whole length. */
+  t: number;
+  span: number;
+  /** Seconds the rake takes (known while the targeting laser is still up). */
+  beam: number;
+  /** How far past the strike point the beam has raked so far. */
+  d: number;
+  /** What the rake has hit already, each once: the hull, its trailer, and drones' and units' ids. */
+  hull?: true;
+  trailer?: true;
+  struck: number[];
+  /** The last tile the rake crossed (`fireKey`), so each is cut and set burning once. */
+  tile: number;
+  /** Raked out or dropped (the tower gone, stunned, or the battle over): gone next step. */
+  done?: true;
 }
 
 export interface Projectile {

@@ -264,6 +264,7 @@ export type WeaponId =
   | 'emplacementGun'
   | 'bunkerRockets'
   | 'towerGuns'
+  | 'towerLaser'
   | 'hoverGun'
   | 'truckGun'
   | 'convoyPd'
@@ -278,6 +279,7 @@ export type WeaponId =
   | 'trapdoorRocket'
   | 'walkerGuns'
   | 'siegeAutocannon'
+  | 'apcAutocannon'
   | 'twinSiegeCannon'
   | 'barragePod'
   | 'trainMissiles'
@@ -1423,6 +1425,24 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       strike: { target: 'hardpoints', bypass: 0.3 },
     },
   },
+  towerLaser: {
+    // A heavy laser tower's beam projector (SPEC §7.11; `EnemyDef.laser` says how it lays and
+    // fires): a heavy beam raking out along a fixed lane, everything it crosses hit once.
+    id: 'towerLaser',
+    name: 'Heavy laser tower',
+    short: 'Lsr tower',
+    role: 'auto',
+    category: 'energy',
+    // From the beam's end to the next lane: the user's "about 9 s".
+    reload: 9,
+    // The emitter head's tip (`LASER_TOWER` in render/placeholder.ts).
+    muzzle: 17,
+    traverseDegPerSec: 45,
+    // `damage` on each thing the rake crosses, once (a railway gun shell is 45, a field battery's
+    // volley four of 12); `tileDamage` on each standing structure it crosses: a house's 120, so it
+    // cuts one down, and holes a wall (200) or a bunker (360). `range`: the tower's `fireRange`.
+    projectile: { kind: 'beam', damage: 40, tileDamage: 120, range: 900, spread: 0 },
+  },
   hoverGun: {
     id: 'hoverGun',
     name: 'Hovercraft gun',
@@ -1861,6 +1881,30 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     category: 'ballistic',
     reload: 2.6,
     muzzle: 8,
+    traverseDegPerSec: 140,
+    salvo: { count: 3, interval: 0.12 },
+    projectile: {
+      kind: 'shell',
+      speed: 280,
+      damage: 3,
+      blastRadius: 0,
+      tileDamage: 4,
+      minRange: 0,
+      maxRange: 220,
+      spread: 0.05,
+    },
+  },
+  apcAutocannon: {
+    // The APC's light autocannon (SPEC §7.10: "a light autocannon", a medium gun of the rotary's
+    // class): the siege tank's rear gun's numbers on a turret of its own, a weapon of its own so the
+    // bench can tell whose rounds are whose.
+    id: 'apcAutocannon',
+    name: 'APC autocannon',
+    short: 'Autocannon',
+    role: 'auto',
+    category: 'ballistic',
+    reload: 2.6,
+    muzzle: 7,
     traverseDegPerSec: 140,
     salvo: { count: 3, interval: 0.12 },
     projectile: {

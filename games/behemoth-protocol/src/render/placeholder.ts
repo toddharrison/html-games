@@ -87,7 +87,9 @@ export function generatePlaceholderArt(scene: Phaser.Scene): void {
   makeStatusArt(scene);
   makeLightTank(scene);
   makeHeavyTank(scene);
+  makeApc(scene);
   makeSiegeTank(scene);
+  makeMobilePost(scene);
   makeMissileLauncher(scene);
   makeMobileRadar(scene);
   makeInfantry(scene);
@@ -1367,6 +1369,129 @@ function makeHeavyTank(scene: Phaser.Scene): void {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Mobile command post (SPEC §7.9): the command post on heavy treads. A superheavy hull a little
+// smaller than the siege tank's, wide single tracks, a thick glacis forward (+x) and the engine deck
+// at the back, which it shows as it runs; on top, where a turret would be, the post's concrete
+// blockhouse with its dish and two masts with red lights. Unarmed: no turret.
+
+export const MOBILE_POST = { body: { w: 30, h: 22 } };
+
+function makeMobilePost(scene: Phaser.Scene): void {
+  const { w, h } = MOBILE_POST.body;
+  const body = (p: Painter, dead: boolean) => {
+    const main = dead ? PAL.ash : PAL.enemy;
+    const hi = dead ? PAL.ashLight : PAL.enemyHi;
+    const dark = dead ? PAL.hole : PAL.enemyDark;
+    const tread = dead ? PAL.hole : PAL.enemyTread;
+    // Wide single tracks, the hull's full length.
+    for (const y0 of [0, h - 5]) {
+      p.rect(0, y0, w, 5, PAL.outline);
+      p.rect(1, y0 + 1, w - 2, 3, tread);
+      for (let x = 1; x < w - 1; x += 2) {
+        p.px(x, y0 + 1, dead ? PAL.ash : PAL.treadLink);
+        p.px(x, y0 + 3, dead ? PAL.ash : PAL.treadLink);
+      }
+    }
+    // The hull between them: slab sides, the glacis forward, the engine deck and its grilles aft.
+    p.rect(1, 4, w - 2, h - 8, PAL.outline);
+    p.rect(2, 5, w - 4, h - 10, main);
+    p.rect(2, 5, w - 4, 1, hi);
+    p.rect(2, h - 6, w - 4, 1, dark);
+    p.rect(w - 5, 5, 3, h - 10, hi);
+    p.rect(w - 5, 5, 1, h - 10, PAL.outline);
+    p.rect(2, 6, 5, h - 12, dark);
+    for (let y = 7; y < h - 7; y += 2) p.rect(3, y, 3, 1, PAL.outline);
+    // The blockhouse on the deck.
+    p.rect(8, 5, 15, h - 10, PAL.outline);
+    p.rect(9, 6, 13, h - 12, dead ? PAL.ash : PAL.concreteDark);
+    p.rect(10, 7, 11, h - 14, dead ? PAL.hole : PAL.concrete);
+    p.rect(10, 7, 11, 1, dead ? PAL.ashLight : PAL.concreteHi);
+    if (dead) {
+      for (const [x, y] of [[12, 9], [17, 12], [5, 10], [24, 8]] as const) p.px(x, y, PAL.ember);
+      return;
+    }
+    // The dish toward the way it faces, and two masts with red warning lights.
+    p.disc(17, h / 2, 3, PAL.outline);
+    p.disc(17, h / 2, 2, PAL.steelMid, PAL.steelGlint, PAL.steelDark);
+    p.px(18, h / 2, PAL.outline);
+    for (const [x, y] of [[11, 8], [11, h - 9]] as const) {
+      p.rect(x - 1, y - 1, 3, 3, PAL.outline);
+      p.px(x, y, PAL.enemyHi);
+    }
+  };
+  canvasTexture(scene, 'mpost_body', w, h, (p) => body(p, false));
+  canvasTexture(scene, 'mpost_wreck', w, h, (p) => body(p, true));
+}
+
+// ---------------------------------------------------------------------------------------------
+// APC (SPEC §7.10): a tracked box the heavy tank's size, a flat deck with grab rails for riders, a
+// small autocannon turret forward, and a rear ramp that comes down to unload (`apc_open`). The
+// texture is the hull with room behind it for the ramp lowered, and as much in front, so its middle
+// is the hull's.
+
+/** The texture (the hull `hull` wide from `x0`, the ramp's reach behind it), and the autocannon turret, its pivot at `pivotX`. */
+export const APC_ART = { body: { w: 26, h: 14 }, hull: 20, x0: 3, turret: { w: 12, h: 6 }, pivotX: 3 };
+
+function makeApc(scene: Phaser.Scene): void {
+  const { w, h } = APC_ART.body;
+  const x0 = APC_ART.x0;
+  const len = APC_ART.hull;
+  const body = (p: Painter, dead: boolean, open: boolean) => {
+    const main = dead ? PAL.ash : PAL.enemy;
+    const hi = dead ? PAL.ashLight : PAL.enemyHi;
+    const dark = dead ? PAL.hole : PAL.enemyDark;
+    const tread = dead ? PAL.hole : PAL.enemyTread;
+    // Tracks the hull's length.
+    p.rect(x0, 0, len, 4, PAL.outline);
+    p.rect(x0, h - 4, len, 4, PAL.outline);
+    p.rect(x0 + 1, 1, len - 2, 2, tread);
+    p.rect(x0 + 1, h - 3, len - 2, 2, tread);
+    for (let x = x0 + 1; x < x0 + len - 1; x += 2) {
+      p.px(x, 1, dead ? PAL.ash : PAL.treadLink);
+      p.px(x, h - 2, dead ? PAL.ash : PAL.treadLink);
+    }
+    // The box: high flat sides, a sloped nose plate, the deck between two grab rails.
+    p.rect(x0, 3, len, h - 6, PAL.outline);
+    p.rect(x0 + 1, 4, len - 2, h - 8, main);
+    p.rect(x0 + 1, 4, len - 2, 1, hi);
+    p.rect(x0 + 1, h - 5, len - 2, 1, dark);
+    p.rect(x0 + len - 4, 5, 3, h - 10, hi);
+    p.px(x0 + len - 3, 6, PAL.outline);
+    for (let x = x0 + 4; x < x0 + 12; x += 2) {
+      p.px(x, 5, dark);
+      p.px(x, h - 6, dark);
+    }
+    if (open) {
+      // The ramp down behind it, ribbed, and the dark troop bay open behind the deck.
+      p.rect(0, 4, x0 + 1, h - 8, PAL.outline);
+      p.rect(0, 5, x0, h - 10, PAL.steelMid);
+      for (let y = 5; y < h - 5; y += 2) p.px(1, y, PAL.steelDark);
+      p.rect(x0 + 1, 5, 3, h - 10, PAL.hole);
+    } else {
+      // The rear door shut: a dark plate with its hinge.
+      p.rect(x0 + 1, 5, 2, h - 10, dark);
+      p.px(x0 + 1, Math.floor(h / 2), PAL.outline);
+    }
+    if (dead) {
+      p.px(x0 + 6, 6, PAL.ember);
+      p.px(x0 + 12, 8, PAL.ember);
+      p.px(x0 + 3, 7, PAL.ember);
+    }
+  };
+  canvasTexture(scene, 'apc_body', w, h, (p) => body(p, false, false));
+  canvasTexture(scene, 'apc_open', w, h, (p) => body(p, false, true));
+  canvasTexture(scene, 'apc_wreck', w, h, (p) => body(p, true, false));
+  canvasTexture(scene, 'apc_turret', APC_ART.turret.w, APC_ART.turret.h, (p) => {
+    const tw = APC_ART.turret.w;
+    // A thin autocannon barrel off a small round turret.
+    p.rect(4, 2, tw - 4, 2, PAL.outline);
+    p.rect(5, 2, tw - 6, 1, PAL.enemyDark);
+    p.disc(APC_ART.pivotX, 3, 2.8, PAL.outline);
+    p.disc(APC_ART.pivotX, 3, 2, PAL.enemy, PAL.enemyHi, PAL.enemyDark);
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
 // Missile launcher: wheeled truck with a traversing launcher box
 
 export const ML = {
@@ -1743,6 +1868,19 @@ function makeJumpTroops(scene: Phaser.Scene): void {
 
 export const EMP = { body: 22, turret: { w: 22, h: 9 }, pivotX: 7 };
 export const TOWER = { body: 18, turret: { w: 15, h: 9 }, pivotX: 5 };
+/**
+ * The heavy laser tower (SPEC §7.11): an eight-sided concrete base, a lattice pylon standing `lift`
+ * px up the screen from it to the emitter head, and the pylon's and head's long shadow thrown down
+ * and to the right on the ground (`shadow`: its far end from the base, as the game's other shadows
+ * fall), so it reads as standing far above everything round it. The head's tip is the weapon's muzzle.
+ */
+export const LASER_TOWER = { body: 22, turret: { w: 24, h: 11 }, pivotX: 7, lift: 26, column: { w: 10, top: 6 }, shadow: { x: 22, y: 32 } };
+/** Its emitter's lens and its laser's magenta, and the hot core (`render/laserLanes.ts`). */
+export const LASER_LIGHT = '#ff4fd8';
+export const LASER_HOT = '#ffe0f6';
+/** The harmless targeting laser's own red, and its pulses' and strike mark's hot red, so it can't be taken for the beam. */
+export const SIGHT_LIGHT = '#ff3434';
+export const SIGHT_HOT = '#ffb4a8';
 export const BUNKER = { body: 22, turret: { w: 11, h: 9 }, pivotX: 4 };
 export const PIT = { body: 22 };
 export const HAUL = { body: { w: 24, h: 14 } };
@@ -1848,6 +1986,93 @@ function makeObjectiveUnits(scene: Phaser.Scene): void {
     for (const y of [2, 5]) p.rect(6, y, tw - 6, 2, PAL.outline);
     p.disc(TOWER.pivotX, 4.5, 4, PAL.outline);
     p.disc(TOWER.pivotX, 4.5, 3, PAL.enemy, PAL.enemyHi, PAL.enemyDark);
+  });
+
+  // Heavy laser tower: an eight-sided concrete base with the pylon's foot (four struts to a ring); the
+  // pylon, the head, and their shadow are their own textures, drawn in screen space (`EnemyArt.tall`).
+  const laserBody = (p: Painter, dead: boolean) => {
+    const n = LASER_TOWER.body;
+    p.rect(3, 0, n - 6, n, PAL.outline);
+    p.rect(0, 3, n, n - 6, PAL.outline);
+    p.rect(1, 2, n - 2, n - 4, PAL.outline);
+    p.rect(4, 1, n - 8, n - 2, dead ? PAL.ash : PAL.concreteDark);
+    p.rect(1, 4, n - 2, n - 8, dead ? PAL.ash : PAL.concreteDark);
+    p.rect(2, 3, n - 4, n - 6, dead ? PAL.ash : PAL.concrete);
+    p.rect(3, 2, n - 6, 1, dead ? PAL.ashLight : PAL.concreteHi);
+    for (const [x, y] of [[4, 4], [n - 6, 4], [4, n - 6], [n - 6, n - 6]] as const) p.rect(x, y, 2, 2, dead ? PAL.hole : PAL.enemyDark);
+    p.disc(n / 2, n / 2, 5, PAL.outline);
+    p.disc(n / 2, n / 2, 4, dead ? PAL.hole : PAL.enemyDark, dead ? PAL.ashLight : PAL.enemy, PAL.enemyTread);
+    if (dead) {
+      p.px(n / 2, n / 2, PAL.ember);
+      p.px(n / 2 + 3, n / 2 - 2, PAL.ember);
+    }
+  };
+  canvasTexture(scene, 'laser_body', LASER_TOWER.body, LASER_TOWER.body, (p) => laserBody(p, false));
+  canvasTexture(scene, 'laser_wreck', LASER_TOWER.body, LASER_TOWER.body, (p) => laserBody(p, true));
+  // The pylon, seen from above and a little to the south: an open steel lattice mast tapering from its
+  // foot (the texture's bottom) to the head (its top), the ground showing through between its two
+  // legs, cross-braced, lit from the upper left.
+  {
+    const { w, top } = LASER_TOWER.column;
+    const h = LASER_TOWER.lift;
+    canvasTexture(scene, 'laser_column', w, h, (p) => {
+      const edge = (y: number) => {
+        const half = (top + ((w - top) * y) / (h - 1)) / 2;
+        return [Math.round(w / 2 - half), Math.round(w / 2 + half) - 1] as const;
+      };
+      for (let y = 0; y < h; y++) {
+        const [l, r] = edge(y);
+        // The legs: dark outside, lit inside on the left, shaded on the right.
+        p.px(l, y, PAL.outline);
+        p.px(l + 1, y, PAL.enemyHi);
+        p.px(r - 1, y, PAL.enemyDark);
+        p.px(r, y, PAL.outline);
+        // The bracing: a rung every six rows, an X between.
+        const k = y % 6;
+        if (k === 0) p.rect(l + 1, y, r - l - 1, 1, PAL.outline);
+        else {
+          const span = r - l - 3;
+          const a = l + 2 + Math.round((span * (k - 1)) / 4);
+          const b = r - 2 - Math.round((span * (k - 1)) / 4);
+          p.px(a, y, PAL.enemyDark);
+          p.px(b, y, PAL.enemyDark);
+        }
+      }
+    });
+    // The shadow: the pylon's from its foot (the texture's top left) to the head's, a blot at the end.
+    const { x: sx, y: sy } = LASER_TOWER.shadow;
+    canvasTexture(scene, 'laser_shadow', sx + 10, sy + 10, (p) => {
+      for (let i = 0; i <= sy; i++) {
+        const k = i / sy;
+        const half = 3 - k * 1.2;
+        p.rect(Math.round(3 + sx * k - half), 3 + i, Math.round(half * 2), 1, PAL.outline);
+      }
+      p.disc(3 + sx, 3 + sy, 4.5, PAL.outline);
+      p.rect(sx - 4, sy + 2, 13, 3, PAL.outline);
+    });
+  }
+  canvasTexture(scene, 'laser_turret', LASER_TOWER.turret.w, LASER_TOWER.turret.h, (p) => {
+    const { w: tw, h: th } = LASER_TOWER.turret;
+    const c = LASER_TOWER.pivotX;
+    const m = Math.floor(th / 2);
+    // The emitter: a heavy housing out to a flared lens cap, three coils round it glowing magenta.
+    p.rect(c, 2, tw - c - 3, th - 4, PAL.outline);
+    p.rect(c, 3, tw - c - 4, th - 6, PAL.enemyDark);
+    p.rect(c, 3, tw - c - 4, 1, PAL.enemyHi);
+    for (const x of [c + 4, c + 7, c + 10]) {
+      p.rect(x, 1, 2, th - 2, PAL.outline);
+      p.rect(x, 2, 1, th - 4, PAL.enemyHi);
+      p.px(x + 1, m, LASER_LIGHT);
+    }
+    p.rect(tw - 4, 0, 4, th, PAL.outline);
+    p.rect(tw - 3, 1, 2, th - 2, PAL.enemy);
+    p.rect(tw - 2, 3, 2, th - 6, LASER_LIGHT);
+    p.px(tw - 1, m, LASER_HOT);
+    // The head: an armored drum the emitter is mounted in.
+    p.disc(c, m, 5.5, PAL.outline);
+    p.disc(c, m, 4.5, PAL.enemy, PAL.enemyHi, PAL.enemyDark);
+    p.rect(c - 1, m - 1, 3, 3, PAL.outline);
+    p.px(c, m, LASER_LIGHT);
   });
 
   // Rocket bunker: a low, thick concrete pillbox, a launcher box in a slit.
@@ -2620,11 +2845,21 @@ export interface EnemyArt {
   pd?: { x: number; key?: string };
   /** Legs (SPEC §7.4 spider walker): body frames stepped through as it moves, one per `stride` world units walked. */
   gait?: { frames: readonly string[]; stride: number };
+  /**
+   * A tall emplacement (SPEC §7.11 heavy laser tower): its turret drawn `lift` px up the screen from
+   * the body on a `column` (bottom at the body's middle), and a `shadow` from its foot (the
+   * texture's `foot` px) down and to the right, all in screen space whatever its heading.
+   */
+  tall?: { lift: number; column: string; shadow: string; foot: number };
+  /** An APC (SPEC §7.10): its body with the rear ramp down, drawn while it unloads. */
+  ramp?: string;
 }
 
 export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   lightTank: { body: 'lt_body', turret: { key: 'lt_turret', pivotX: LT.pivotX, w: LT.turret.w }, wreck: 'lt_wreck' },
   heavyTank: { body: 'ht_body', turret: { key: 'ht_turret', pivotX: HT.pivotX, w: HT.turret.w }, wreck: 'ht_wreck' },
+  // Its ramp-down body while it unloads (`ramp`); riders are drawn on its deck as units (unitViews.ts).
+  apc: { body: 'apc_body', turret: { key: 'apc_turret', pivotX: APC_ART.pivotX, w: APC_ART.turret.w }, wreck: 'apc_wreck', pd: { x: 6 }, ramp: 'apc_open' },
   missileLauncher: { body: 'ml_body', turret: { key: 'ml_turret', pivotX: ML.pivotX, w: ML.turret.w }, wreck: 'ml_wreck' },
   infantry: { body: `inf_${SQUAD.length}`, turret: null, wreck: null, squad: { prefix: 'inf_', soldiers: SQUAD.length } },
   // Drawn by its state (render/sapperView.ts `sapperLook`): its frames are the `sap_` ones.
@@ -2635,6 +2870,12 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   gunEmplacement: { body: 'emp_body', turret: { key: 'emp_turret', pivotX: EMP.pivotX, w: EMP.turret.w }, wreck: 'emp_wreck' },
   howitzerPit: { body: 'pit_body', turret: { key: 'train_howitzer_gun', pivotX: TRAIN_ART.howitzer.pivotX, w: TRAIN_ART.howitzer.w }, wreck: 'pit_wreck' },
   weaponTower: { body: 'tower_body', turret: { key: 'tower_turret', pivotX: TOWER.pivotX, w: TOWER.turret.w }, wreck: 'tower_wreck' },
+  laserTower: {
+    body: 'laser_body',
+    turret: { key: 'laser_turret', pivotX: LASER_TOWER.pivotX, w: LASER_TOWER.turret.w },
+    wreck: 'laser_wreck',
+    tall: { lift: LASER_TOWER.lift, column: 'laser_column', shadow: 'laser_shadow', foot: 3 },
+  },
   rocketBunker: { body: 'bunker_body', turret: { key: 'bunker_turret', pivotX: BUNKER.pivotX, w: BUNKER.turret.w }, wreck: 'bunker_wreck' },
   hauler: { body: 'haul_body', turret: null, wreck: 'haul_wreck', pd: { x: -2 } },
   // Its dish is drawn as a turret, turned by render/radarView.ts `dishTurn` (the sim has no aim for it).
@@ -2643,6 +2884,7 @@ export const ENEMY_ART: Record<EnemyId, EnemyArt> = {
   gunTruck: { body: 'guntruck_body', turret: { key: 'guntruck_turret', pivotX: GUN_TRUCK.pivotX, w: GUN_TRUCK.turret.w }, wreck: 'guntruck_wreck', pd: { x: 4.5 } },
   hovercraft: { body: 'hover_body', turret: { key: 'hover_turret', pivotX: HOVER.pivotX, w: HOVER.turret.w }, wreck: 'hover_wreck' },
   commandPost: { body: 'post_body', turret: null, wreck: 'post_wreck' },
+  mobilePost: { body: 'mpost_body', turret: null, wreck: 'mpost_wreck' },
   siegeTank: {
     body: 'siege_body',
     turret: { key: 'siege_turret', pivotX: SIEGE.pivotX, w: SIEGE.turret.w },

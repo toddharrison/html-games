@@ -447,8 +447,10 @@ export class Hud {
     switch (d.goal.kind) {
       case 'command': {
         const state = o.command?.state ?? 'waiting';
-        label = 'Command post';
-        value = { waiting: 'ahead', standing: 'standing', destroyed: 'destroyed', lost: 'bypassed' }[state];
+        const mobile = o.command?.mobile;
+        // The mobile post (SPEC §7.9): parked behind its wall, then running, and escaped if it got over the line.
+        label = mobile ? 'Mobile post' : 'Command post';
+        value = { waiting: 'ahead', standing: mobile ? (mobile.state === 'running' ? 'running' : 'parked') : 'standing', destroyed: 'destroyed', lost: mobile?.state === 'escaped' ? 'escaped' : 'bypassed' }[state];
         color = state === 'destroyed' ? PAL.glow : state === 'lost' ? PAL.bad : PAL.amber;
         break;
       }
@@ -554,7 +556,7 @@ export class Hud {
     const squall = (w.condition?.squall ?? 0) > 0.3 ? ' - squall' : '';
     const where = [w.endless ? 'No extraction' : `Battle ${this.run.battle}`, ...this.run.where.split('\n'), ...(this.run.condition ? [`${this.run.condition}${squall}`] : [])];
     let tally: string[];
-    if (w.endless) tally = endlessTally(w);
+    if (w.endless) tally = endlessTally(w, pending);
     else {
       const toGo = Math.max(0, Math.ceil((w.exitX - b.x) / 10));
       tally = [`Kills ${w.stats.kills}`, `Salvage ${this.run.salvage + w.stats.salvage - pending}`, w.extractedAt !== null ? 'Extracted' : `Exit ${toGo}m`];
@@ -616,13 +618,14 @@ export function trialRow(w: Pick<World, 'trial'>): [name: string, value: string,
 }
 
 /**
- * An endless run's tally (SPEC §3.2), in place of a battle's kills, salvage, and exit: the kills, the
- * distance covered, and the next supply line's number and how far off it is.
+ * An endless run's tally (SPEC §3.2), in place of a battle's kills, salvage, and exit: the salvage
+ * earned (what scores, where kills don't; `pending`, still flying to the hull, counted when it lands),
+ * the distance covered, and the next supply line's number and how far off it is.
  */
-export function endlessTally(w: World): string[] {
+export function endlessTally(w: World, pending: number): string[] {
   const e = w.endless!;
   const toGo = Math.max(0, Math.ceil((e.nextX - w.behemoth.x) / ENDLESS.unitsPerMetre));
-  return [`Kills ${w.stats.kills}`, `Distance ${endlessDistance(w).toLocaleString('en-US')}m`, `Line ${e.line + 1} in ${toGo}m`];
+  return [`Salvage ${(w.stats.salvage - pending).toLocaleString('en-US')}`, `Distance ${endlessDistance(w).toLocaleString('en-US')}m`, `Line ${e.line + 1} in ${toGo}m`];
 }
 
 /** What the HUD knows about the run: this battle's number, salvage banked, where it's fought, the callsign, and a sector objective's Directive ask. */

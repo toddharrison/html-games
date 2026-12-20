@@ -1,4 +1,4 @@
-import { ambusher, charge, convoy, fixed, holdAhead, raider, skirmisher, spotter, stalker, type BehaviorDef } from './behaviors';
+import { ambusher, carrier, charge, convoy, fixed, getaway, holdAhead, raider, skirmisher, spotter, stalker, type BehaviorDef } from './behaviors';
 import type { BiomeId } from './biomes';
 import type { ObstacleClass } from './obstacles';
 import type { UnitMobility } from './terrain';
@@ -16,17 +16,20 @@ export type EnemyId =
   | 'infantry'
   | 'sappers'
   | 'jumpTroops'
+  | 'apc'
   | 'weaponsTeam'
   | 'gunEmplacement'
   | 'rocketBunker'
   | 'weaponTower'
   | 'howitzerPit'
+  | 'laserTower'
   | 'hauler'
   | 'mineLayer'
   | 'gunTruck'
   | 'mobileRadar'
   | 'hovercraft'
   | 'commandPost'
+  | 'mobilePost'
   | 'artillery'
   | 'siegeTank'
   | 'twinSiegeTank'
@@ -261,6 +264,10 @@ export interface EnemyDef {
   jump?: JumpDef;
   /** A mobile radar (SPEC §7.8, `sim/radar.ts`): while it holds a track on the hull, the guns it serves shoot straighter. */
   radar?: RadarDef;
+  /** A heavy laser tower (SPEC §7.11, `sim/laser.ts`): it marks a fixed lane with a harmless targeting laser, then burns its beam down it. */
+  laser?: LaserDef;
+  /** An APC (SPEC §7.10, `sim/apc.ts`): troops inside and riders on its deck, run up to the hull's line and let out there. */
+  apc?: ApcDef;
   /**
    * The kind whose theme the music plays for it (SPEC §11.4; `HeatGauge`): the twin siege tank and
    * the barrage tank are heard as the siege tank, its stinger, march, and fall. Missing = its own.
@@ -283,6 +290,55 @@ export interface RadarDef {
   /** The guns it serves, and what a track does for each. */
   serves: Partial<Record<EnemyId, Served>>;
   /** A wave's served gun buys one at this share of a post's chance. */
+  wave: number;
+}
+
+/**
+ * A heavy laser tower's beam (SPEC §7.11, `sim/laser.ts`). It aims at where the hull will be, on its
+ * present course and speed, when the beam fires (the strike point), and lays its targeting laser
+ * from the emitter through that point and on, away from the tower, for `rake` (or to the field's
+ * edge): the lane, fixed from then on. `aimTime` seconds later the beam touches down at the strike
+ * point and rakes outward to the lane's end over `beam` s, hitting once each what it crosses within
+ * `half` of the line (the weapon's `damage`), cutting standing structures (its `tileDamage`), and
+ * setting alight what burns. The tower is tall: nothing on the ground
+ * stops its line or its beam. It lays with the hull within `fireRange`, from anywhere on the field,
+ * on screen or off: the one exception beside the railway gun's to the rule that nothing fires from
+ * off screen, since the lane across the screen is the warning. It is never drawn from a mix: a post
+ * buys one at its weight in the battle's mix (a chance, as the mobile radar's), and it is put down
+ * once the hull is within its reach.
+ */
+export interface LaserDef {
+  beam: number;
+  rake: number;
+  half: number;
+}
+
+/**
+ * An APC's load and how it lets it out (SPEC §7.10, `sim/apc.ts`). A load is drawn when it is bought,
+ * from the kinds here that the battle's mix fields, by these weights: one team inside, a second
+ * `second` of the time (up to `seats`), and `ride` of the time a squad or a pair riding on the deck.
+ * It costs the battle the APC's own threat and each one's. Those inside are not on the field until
+ * they get out: nothing touches them, and they die with the APC. Riders are units on its deck,
+ * carried there, holding their fire: what splashes on the deck catches them as it would anyone, and
+ * a round without a blast that hits the APC (a bullet, solid shot, a beam) gives each `deckShare` of
+ * its damage. Stopped to unload, the riders jump down at once and the ramp takes `ramp` s to come
+ * down, then a team comes out every `each` s. Everyone let out stays in sight `show` s, wherever it
+ * lands. A wave's troop of a kind it carries inside arrives in one at `wave` × its weight in the mix.
+ */
+export interface ApcDef {
+  inside: Partial<Record<EnemyId, number>>;
+  seats: number;
+  second: number;
+  riders: Partial<Record<EnemyId, number>>;
+  ride: number;
+  /** Where riders sit on the deck (hull space): `x` along it, and `spacing` across between two soldiers of a pair. */
+  deck: { x: number; spacing: number };
+  ramp: number;
+  /** How far behind its middle a team steps off the ramp (past the end of the drawn ramp), less the team's own radius. */
+  back: number;
+  each: number;
+  deckShare: number;
+  show: number;
   wave: number;
 }
 
@@ -661,6 +717,59 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     rare: true,
     jump: { air: 1.2, ground: 1.2, leap: 150, ahead: 0.8, out: 40, inset: 40, ready: 0.6, warn: 0.5, clear: 6, abaft: 55, gap: 12 },
   },
+  apc: {
+    // An armored troop carrier (SPEC §7.10; the user, Dec 19, 2026: "an armored APC, that carries
+    // troops of different kinds internally and externally and carries a light autocannon and point
+    // defense"): a tracked hull the heavy tank's size, two teams inside and a squad or a jump pair
+    // riding on its deck (`apc`). It runs them up to the hull's line ahead and off to a side, stops,
+    // and lets them out (`carrier`), then fights the hull's flank. Its point defense is the gun
+    // truck's. It is bought with its load, never drawn from a mix (`spawn: 'objective'`; its weight
+    // in a doctrine's mix is a post's chance of buying one, `sim/apc.ts`).
+    id: 'apc',
+    name: 'APC',
+    // Between the light tank (30) and the heavy (90): the convoy hauler's armored hull.
+    hp: 70,
+    targetClass: 'heavy',
+    facing: VEHICLE_FACING,
+    reverseSpeed: 30,
+    // The heavy tank's size.
+    radius: 9,
+    obstacle: 'medium',
+    mobility: 'tracked',
+    canHide: false,
+    // Between the heavy tank (42) and the light (72): quicker than any hull at cruise.
+    maxSpeed: 55,
+    accel: 50,
+    turretDegPerSec: 140,
+    weapon: 'apcAutocannon',
+    fireRange: 200,
+    aimTime: 0.5,
+    pointDefense: 'convoyPd',
+    // Its drop point 80 beyond the hull's nose and 50 beyond its side (a Class II's: 110 ahead of its
+    // middle and 70 off its line; a squad's rockets reach 115); unloaded, it keeps pace 70 beyond the
+    // hull's side, level with its middle.
+    behavior: carrier({ ahead: 80, out: 50, arrive: 20, late: 10, flank: 70, abeam: 0 }),
+    spawn: 'objective',
+    // Its own price; its load is paid on top (`apcPrice`). The heavy tank's price and pay.
+    threat: 2,
+    salvage: 12,
+    callout: { text: 'APC\nKill it before it unloads', per: 'first' },
+    notFirst: true,
+    apc: {
+      inside: { infantry: 2, weaponsTeam: 1, sappers: 1 },
+      seats: 2,
+      second: 0.6,
+      riders: { infantry: 3, jumpTroops: 1 },
+      ride: 0.8,
+      deck: { x: -4, spacing: 7 },
+      ramp: 0.6,
+      back: 20,
+      each: 0.5,
+      deckShare: 0.5,
+      show: 2,
+      wave: 0.5,
+    },
+  },
   gunEmplacement: {
     id: 'gunEmplacement',
     name: 'Gun emplacement',
@@ -759,6 +868,47 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     salvage: 20,
     callout: { text: 'Howitzer pits\nThey shell a marked zone: get clear', per: 'first' },
   },
+  laserTower: {
+    // A heavy laser tower (SPEC §7.11; the user's, Dec 19, 2026: "it telegraphs its fire lane ahead
+    // of time so the player can dodge"): a tall emplacement with one beam projector. It marks a
+    // straight lane through where the hull will be with a harmless targeting laser, and 2 s later
+    // its beam strikes there and rakes outward down the lane (`laser`, sim/laser.ts), from up to
+    // about three screens off, like the railway gun, and over anything on the ground. It stands at
+    // posts (bought from threat) and in some Breach walls in place of one of the wall's guns
+    // (`MODES.breach.fortress.laser`).
+    id: 'laserTower',
+    name: 'Heavy laser tower',
+    // Between the weapon tower (90) and the gun emplacement (110).
+    hp: 100,
+    targetClass: 'heavy',
+    // An emplacement: thick plate on the face toward the approach, open behind.
+    facing: EMPLACEMENT_FACING,
+    reverseSpeed: 0,
+    radius: 9,
+    obstacle: 'heavy',
+    mobility: 'tracked',
+    canHide: false,
+    maxSpeed: 0,
+    accel: 0,
+    // The emitter turns slowly: a sharp turn by the hull gets it out of the lane being lined up.
+    turretDegPerSec: 45,
+    weapon: 'towerLaser',
+    // It lays a lane on a hull up to this far off: 2.8 frames of 324 (the railway gun's reach is 1200).
+    fireRange: 900,
+    // The targeting laser's warning: the user's "about 2 s".
+    aimTime: 2,
+    behavior: fixed(),
+    // Put down by its post or its wall (`sim/laser.ts`), never drawn from a mix.
+    spawn: 'objective',
+    // A fortress gun's price and pay.
+    threat: 3,
+    salvage: 20,
+    callout: { text: 'Heavy laser towers\nWatch for the targeting laser: leave the lane', per: 'first' },
+    notFirst: true,
+    // The rake: 300 out from the strike point (about a screen, 324) in a second; its lane 10 wide,
+    // a quarter of a Class II's 40.
+    laser: { beam: 1, rake: 300, half: 5 },
+  },
   commandPost: {
     // Decapitation's target (SPEC §3): unarmed, but while it stands the fortress keeps calling in
     // reinforcements; destroying it stops the alert clock (`sim/objective.ts`).
@@ -783,6 +933,47 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     threat: 4,
     salvage: 40,
     callout: { text: 'Command post\nUnarmed: shoot it or plow through', per: 'first' },
+  },
+  mobilePost: {
+    // Decapitation's command post on heavy treads (SPEC §7.9; the user, Dec 19, 2026: "make a mobile
+    // version of the enemy command base that moves on heavy treads"): in half of its objective
+    // battles it waits behind the Breach wall where the pad would be, pulls out when the hull comes,
+    // and runs up the field (`getaway`). Killing it is killing the post (`sim/objective.ts`); if it
+    // gets over the extraction line first, the objective is missed. Unarmed, as the post is.
+    id: 'mobilePost',
+    name: 'Mobile command post',
+    // As tough again as the siege tank (360): twice its hull points, behind its armor.
+    hp: 720,
+    targetClass: 'heavy',
+    // A superheavy's plate: its glacis toward a hull it waits for, its soft engine deck to the hull chasing it.
+    facing: SUPERHEAVY_FACING,
+    // It never backs away: it turns and runs, showing its rear.
+    reverseSpeed: 0,
+    // A little smaller than the siege tank's hull (13), the static post's size.
+    radius: 12,
+    obstacle: 'heavy',
+    mobility: 'tracked',
+    canHide: false,
+    // Its pace is the behavior's share of the hull's rated cruise; this only caps it (a Skimmer's
+    // cruise, 49, × 0.8 is 39).
+    maxSpeed: 40,
+    // Slower to get going than the siege tank (16).
+    accel: 12,
+    turretDegPerSec: 0,
+    weapon: null,
+    fireRange: 0,
+    aimTime: 0,
+    // Four fifths of the hull's rated cruise: a Class II at cruise (36) closes at 7 a second.
+    behavior: getaway({ pace: 0.8, lookAhead: 80, sight: 220 }),
+    spawn: 'objective',
+    // The static post's price and pay.
+    threat: 4,
+    salvage: 40,
+    // Too big to crush: the siege tank's ram rule and number.
+    ramDamage: 90,
+    callout: { text: 'Mobile command post\nCatch it before it gets away', per: 'first' },
+    // Heard as the static post is.
+    theme: 'commandPost',
   },
   hauler: {
     id: 'hauler',

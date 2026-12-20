@@ -1306,6 +1306,12 @@ export const DIRECTIVE = {
   missedPay: 0.5,
   /** Decapitation: the command post's pad behind the fortress wall (columns behind the bunker row, and its size in tiles). */
   keep: { behind: 3, cols: 3, rows: 3 },
+  /**
+   * Decapitation: the share of its objective Breach battles whose command post is the mobile one
+   * (SPEC §7.9, §16 Q73), drawn from each battle's own seed (`mobileCommand`, sim/run.ts), so the
+   * map's intel and the battle agree. Never the Monolith's post.
+   */
+  mobile: 0.5,
 };
 
 /**
@@ -1322,8 +1328,11 @@ export const ENDLESS = {
   threatStep: 0.5,
   /** A supply line gives every part still working this share of its full integrity back. */
   repair: 0.35,
-  /** The score, in metres: what every enemy destroyed is worth, and what one the final blast takes is worth on top. */
-  kill: 5,
+  /**
+   * The score, in metres (SPEC §3.2): what a point of salvage the run banked is worth (kills score
+   * nothing of their own), and what each enemy the final blast takes is worth.
+   */
+  salvage: 0.75,
   blastKill: 50,
 };
 

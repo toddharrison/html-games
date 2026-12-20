@@ -5,6 +5,7 @@ import type { Rng } from './rng';
 import { frameRight } from './frame';
 import { bayEntry } from './monolith';
 import type { World } from './world';
+import { insideThreat } from './apc';
 
 /**
  * Where units enter the field, shared by the defenders, the alert clock's waves (`encounter.ts`),
@@ -45,10 +46,11 @@ function drawable(mix: Partial<Record<EnemyId, number>>): EnemyId[] {
 /**
  * Live enemies' total threat. A train and the troops riding it are the battle's set piece: they cost
  * the alert clock nothing. Nor does a sapper team whose charge is gone (SPEC §7.5): it is no threat.
- * A jump trooper is half its pair's price (SPEC §7.7), so a lone survivor counts half.
+ * A jump trooper is half its pair's price (SPEC §7.7), so a lone survivor counts half. An APC counts
+ * the teams still inside it too (SPEC §7.10; its riders are units of their own).
  */
 export function liveThreat(w: World): number {
-  return w.enemies.reduce((sum, e) => sum + (e.alive && !e.train && e.ai.sap?.phase !== 'spent' ? (e.def.jump ? e.def.threat / 2 : e.def.threat) : 0), 0);
+  return w.enemies.reduce((sum, e) => sum + (e.alive && !e.train && e.ai.sap?.phase !== 'spent' ? (e.def.jump ? e.def.threat / 2 : e.def.threat) + insideThreat(e) : 0), 0);
 }
 
 /**

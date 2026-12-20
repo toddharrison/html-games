@@ -145,6 +145,19 @@ describe('autopilot', () => {
     expect(demoCommand(w).steer).not.toBe(0);
   });
 
+  it("steers out of a heavy laser tower's lane laid along its line, and steers as it would for one well off it", () => {
+    const steer = (dy: number | null) => {
+      const w = quiet(createWorld(OPTS));
+      clearAhead(w);
+      const b = w.behemoth;
+      // A lane down the hull's line (or `dy` off it): striking just ahead of it and raking back over it.
+      if (dy !== null) w.lanes.push({ id: 1, x0: b.x + 600, y0: b.y + dy, sx: b.x + 60, sy: b.y + dy, x1: b.x - 240, y1: b.y + dy, half: 5, phase: 'aim', t: 1.5, span: 2, beam: 1, d: 0, struck: [], tile: -1 });
+      return demoCommand(w).steer;
+    };
+    expect(steer(0)).not.toBe(steer(null));
+    expect(steer(120)).toBe(steer(null));
+  });
+
   it('keeps out of reach of a flamethrower riding beside it (user request, Nov 2026), and comes back to its line once it is gone', { timeout: 30_000 }, () => {
     const w = w0();
     clearAhead(w);

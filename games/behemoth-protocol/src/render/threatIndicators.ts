@@ -4,6 +4,7 @@ import type { BattleLayout } from '../config';
 import type { Enemy } from '../sim/entities';
 import { frameRight, type FrameState } from '../sim/frame';
 import { markerAlpha } from './jumpView';
+import { LASER_LIGHT } from './placeholder';
 
 /**
  * Edge arrows for enemies outside the visible frame (SPEC §10 threat indicators). Each arrow sits
@@ -12,6 +13,8 @@ import { markerAlpha } from './jumpView';
  * field's sides (last stand). Arrows get bolder as the enemy gets closer. Hidden units get none.
  * A target known before it stands (a Pursuit's command post, `post`) is marked as one that does.
  * A soldier in the air (jump troops) is marked dimmed: nothing of the hull's but point defense reaches it.
+ * A heavy laser tower with a lane laid (`lanes`, SPEC §7.11) is marked however far off, in its laser's
+ * magenta, so the lane on the screen can be followed back to it.
  */
 export class ThreatIndicators {
   private readonly pool: Phaser.GameObjects.Image[] = [];
@@ -24,12 +27,14 @@ export class ThreatIndicators {
     private readonly layout: BattleLayout,
   ) {}
 
-  update(enemies: readonly Enemy[], frame: FrameState, time: number, post: { x: number; y: number } | null = null): void {
+  update(enemies: readonly Enemy[], frame: FrameState, time: number, post: { x: number; y: number } | null = null, lanes: readonly { id: number }[] = []): void {
     const { fieldX, fieldW, height } = this.layout;
     const ahead = frameRight(frame);
     let n = 0;
     // Concealed units give no warning (SPEC §4.5).
-    const marks: (Pick<Enemy, 'x' | 'y' | 'objective' | 'id'> & { dim: number })[] = enemies.filter((e) => e.alive && !e.hidden).map((e) => ({ x: e.x, y: e.y, objective: e.objective, id: e.id, dim: markerAlpha(e) }));
+    const marks: (Pick<Enemy, 'x' | 'y' | 'objective' | 'id'> & { dim: number; laying?: boolean })[] = enemies
+      .filter((e) => e.alive && !e.hidden)
+      .map((e) => ({ x: e.x, y: e.y, objective: e.objective, id: e.id, dim: markerAlpha(e), laying: lanes.some((l) => l.id === e.id) }));
     if (post) marks.push({ x: post.x, y: post.y, objective: true, id: 0, dim: 1 });
     for (const e of marks) {
       const fwd = e.x > ahead ? e.x - ahead : 0;
@@ -38,9 +43,10 @@ export class ThreatIndicators {
       const rightOf = e.y > fieldW ? e.y - fieldW : 0;
       const beyond = Math.max(fwd, behind, leftOf, rightOf);
       // A battle mode's targets (SPEC §4.4) are always marked, however far off, in amber.
-      if (beyond <= 0 || (beyond > ThreatIndicators.RANGE && !e.objective)) continue;
+      if (beyond <= 0 || (beyond > ThreatIndicators.RANGE && !e.objective && !e.laying)) continue;
       const img = this.arrow(n++);
-      if (e.objective) img.setTint(hex(PAL.amber)).setTintMode(Phaser.TintModes.FILL);
+      if (e.laying) img.setTint(hex(LASER_LIGHT)).setTintMode(Phaser.TintModes.FILL);
+      else if (e.objective) img.setTint(hex(PAL.amber)).setTintMode(Phaser.TintModes.FILL);
       else img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
       if (fwd > 0 || behind > 0) {
         const x = Phaser.Math.Clamp(fieldX + Math.round(e.y), fieldX + 5, fieldX + fieldW - 5);
@@ -51,7 +57,7 @@ export class ThreatIndicators {
         img.setPosition(leftOf > 0 ? fieldX + 3 : fieldX + fieldW - 3, y).setRotation(leftOf > 0 ? -Math.PI / 2 : Math.PI / 2);
       }
       // Pulse, and fade with distance so the nearest threats stand out.
-      const near = Math.max(e.objective ? 0.5 : 0, 1 - beyond / ThreatIndicators.RANGE);
+      const near = Math.max(e.objective || e.laying ? 0.5 : 0, 1 - beyond / ThreatIndicators.RANGE);
       const pulse = 0.75 + 0.25 * Math.sin(time * 8 + e.id);
       img.setAlpha((0.35 + 0.65 * near) * pulse * e.dim).setVisible(true);
     }

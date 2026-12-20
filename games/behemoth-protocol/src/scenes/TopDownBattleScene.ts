@@ -16,6 +16,9 @@ import {
   doctrineFromUrl,
   endlessFromUrl,
   guardFromUrl,
+  postFromUrl,
+  laserFromUrl,
+  apcFromUrl,
   immobilizeAtFromUrl,
   jumpTroopsFromUrl,
   lookFromUrl,
@@ -58,6 +61,7 @@ import { OilViews, PoolViews } from '../render/poolView';
 import { SalvageMotes } from '../render/salvageView';
 import { LockViews } from '../render/lockView';
 import { RadarTraces } from '../render/radarView';
+import { LaserLanes } from '../render/laserLanes';
 import { BarrageViews } from '../render/barrageView';
 import { MineRings } from '../render/mineView';
 import { ChargeViews } from '../render/sapperView';
@@ -95,7 +99,7 @@ import { demoCommand } from '../input/demoBot';
 import { BotPace, botDriving, botLine, botLog, commandFor } from '../input/botSwitch';
 import type { ConditionId } from '../content/conditions';
 import { COMMENDATION_IDS, type CommendationId } from '../content/commendations';
-import { devCondition, devJumpTroops, devRadar, devSappers, devSpawn, setInvulnerable } from '../sim/dev';
+import { devApc, devCondition, devJumpTroops, devLaser, devRadar, devSappers, devSpawn, setInvulnerable } from '../sim/dev';
 import { announceLines, trialLines } from '../sim/record';
 import { fitCamera } from './screen';
 import { BattleRecord, battleSetting, countsAsReal, realFor, runAuthorized, runEarned } from './recordHooks';
@@ -132,6 +136,8 @@ const BIG_BLAST = 40;
  */
 /** How long a banner call holds (s). */
 const BANNER_TIME = 3;
+/** The banner when a battle's mobile command post pulls out to run (SPEC §7.9). */
+const POST_RUNNING_CALL = 'Command post on the move\nRun it down before it escapes';
 /** The radius (sim units) a set charge's blast is drawn at on the deck: a hit's, not a shell's in the open. */
 const CHARGE_BLAST_LOOK = 14;
 
@@ -176,6 +182,7 @@ export class TopDownBattleScene extends Phaser.Scene {
   /** Heavy weapons teams' lock-ons: the designator, the team's ring, the brackets on the hull. */
   private locks!: LockViews;
   private traces!: RadarTraces;
+  private lanes!: LaserLanes;
   private barrages!: BarrageViews;
   private civilians!: CivilianViews;
   private mineRings!: MineRings;
@@ -316,12 +323,14 @@ export class TopDownBattleScene extends Phaser.Scene {
         strength: strengthFromUrl(),
         train: trainFromUrl(),
         monolith: monolithFromUrl(),
+        post: postFromUrl(),
         condition: conditionFromUrl(),
         ...discoveredFor(discoveriesFromUrl()),
       });
-      // Practice: the gun trucks on guard forced on or off (SPEC §7.6).
+      // Practice: the gun trucks on guard forced on or off (SPEC §7.6), and a laser tower on every Breach wall (SPEC §7.11).
       const guard = guardFromUrl();
-      this.world = createWorld(guard && opts.objective ? { ...opts, objective: { ...opts.objective, guard } } : opts);
+      const wall = laserFromUrl() === 'wall';
+      this.world = createWorld((guard || wall) && opts.objective ? { ...opts, objective: { ...opts.objective, ...(guard && { guard }), ...(wall && { laser: 'on' as const }) } } : opts);
       this.applyUrlSetup();
     }
     this.carry = 0;
@@ -351,6 +360,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.salvage = new SalvageMotes(this, this.world.terrain.height);
     this.locks = new LockViews(this);
     this.traces = new RadarTraces(this);
+    this.lanes = new LaserLanes(this);
     this.barrages = new BarrageViews(this);
     this.civilians = new CivilianViews(this, this.terrainView.overlaySheet);
     this.mineRings = new MineRings(this);
@@ -417,7 +427,7 @@ export class TopDownBattleScene extends Phaser.Scene {
         at: 0,
         text: this.world.monolith
           ? `${head}: the Monolith is behind you\nOutrun it: destroy the high command ahead`
-          : `${head}\n${directiveAsk(run.directive, run.behemoth.chassis, this.par(), this.world.objective.mode)}`,
+          : `${head}\n${directiveAsk(run.directive, run.behemoth.chassis, this.par(), this.world.objective.mode, !!this.world.objective.command?.mobile)}`,
       };
     }
     // Until the Monolith is identified, a Pursuit opens as its Directive's own objective would, and
@@ -728,6 +738,10 @@ export class TopDownBattleScene extends Phaser.Scene {
     if (jump) devJumpTroops(w, jump);
     const radar = radarFromUrl();
     if (radar) devRadar(w, radar);
+    const laser = laserFromUrl();
+    if (laser === 'near' || laser === 'far') devLaser(w, laser);
+    const apc = apcFromUrl();
+    if (apc) devApc(w, apc.how, apc.load);
     if (!DEV_ENABLED) return;
     const dev = devSwitchesFromUrl();
     // Only what's asked for: a readout or speed set from the console carries on into the next battle.
@@ -912,6 +926,11 @@ export class TopDownBattleScene extends Phaser.Scene {
         : 'Command post missed\nThe Monolith keeps coming: make for the extraction line';
     }
     if (enemy === 'commandPost') return what === 'destroyed' ? 'Command post destroyed\nReinforcements cut off' : 'Command post bypassed\nObjective missed';
+    // The mobile one (SPEC §7.9): got away over the extraction line, or left behind.
+    if (enemy === 'mobilePost') {
+      if (what === 'destroyed') return 'Mobile command post destroyed\nReinforcements cut off';
+      return o.command?.mobile?.state === 'escaped' ? 'Mobile command post escaped\nObjective missed' : 'Mobile command post bypassed\nObjective missed';
+    }
     // A sector objective's share of the convoy (Interdiction): the moment it's taken.
     const goal = this.objectiveBattle() ? DIRECTIVES[this.ctx.run.directive].goal : null;
     if (what === 'destroyed' && goal?.kind === 'share' && o.destroyed === requiredTargets(goal.share, o.total) && !done) {
@@ -1060,6 +1079,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.mineRings.update(w.terrain, w.frame.left, this.layout.height, w.time);
     this.charges.update(w, bp, w.time);
     this.traces.update(w, this.interp, w.time);
+    this.lanes.update(w.lanes, w.time, (x, y) => this.units.addDecal('char', x, y, Math.random() * Math.PI * 2, 1.5, 0.9 + Math.random() * 0.4));
     this.locks.update(w.enemies, b, this.interp, w.time);
     // Salvage flies to the hull (a gone hull: it scatters and fades).
     const landed = this.salvage.update(dt, b.destroyed ? null : bp);
@@ -1067,7 +1087,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.weather?.update(w, this.interp, this.cameras.main, dt);
     // A Pursuit's post is marked from the start, before it stands.
     const post = w.monolith && w.objective.command?.state === 'waiting' ? w.objective.command : null;
-    this.threats?.update(w.enemies, w.frame, w.time, post);
+    this.threats?.update(w.enemies, w.frame, w.time, post, w.lanes);
     this.updateLockMark();
     this.landing.clear();
     for (const p of w.projectiles) {
@@ -1451,6 +1471,8 @@ export class TopDownBattleScene extends Phaser.Scene {
           cam.flash(250, 255, 255, 255);
           this.shake(900, 14);
           break;
+        // A unit a laser tower's beam killed (SPEC §7.11) goes up as any does; it is only no kill of the player's.
+        case 'enemyBurned':
         case 'enemyDestroyed': {
           const wreck = ENEMY_ART[ev.enemy].wreck;
           if (ENEMY_ART[ev.enemy].hulk) {
@@ -1641,6 +1663,11 @@ export class TopDownBattleScene extends Phaser.Scene {
         case 'convoyAlarm':
           this.objectiveShown = { at: w.time, text: MODES.chase.convoy?.alarm.call ?? '' };
           break;
+        // The battle's mobile command post pulling out (SPEC §7.9): called, and its treads throw up dust.
+        case 'postRunning':
+          if (ev.objective) this.objectiveShown = { at: w.time, text: POST_RUNNING_CALL };
+          for (let i = 0; i < 6; i++) this.fx.treadDust(ev.x + (Math.random() - 0.5) * 24, ev.y + (Math.random() - 0.5) * 20);
+          break;
         // Sappers (SPEC §7.5): the calls go up at once, over whatever the banner holds.
         case 'boarded':
           this.objectiveShown = { at: w.time, text: `Boarders on the hull\n${partName(w.behemoth, ev.component)}` };
@@ -1666,6 +1693,11 @@ export class TopDownBattleScene extends Phaser.Scene {
         // Jump troops (SPEC §7.7): the jets kick up dust going up, and the landing throws it.
         case 'jumpTakeOff':
         case 'jumpLand':
+          this.fx.treadDust(ev.x, ev.y);
+          break;
+        // An APC (SPEC §7.10): its ramp slams down, and each team out of it kicks up dust.
+        case 'apcDrop':
+        case 'apcUnload':
           this.fx.treadDust(ev.x, ev.y);
           break;
         case 'trialPassed':

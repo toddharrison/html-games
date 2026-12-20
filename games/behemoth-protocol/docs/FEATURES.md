@@ -57,6 +57,9 @@ Sappers · Gun trucks on guard
 ## [7. Enemies and AI: jump troops, the mobile radar](features/07-jump-troops-and-radar.md)
 Jump troops · Mobile radar
 
+## [7. Enemies and AI: the heavy laser tower, the APC, and the mobile command post](features/07-laser-apc-and-mobile-post.md)
+Heavy laser tower · APC · Mobile command post
+
 ## [7. Enemies and AI: the biome units](features/07-biome-units.md)
 Spider walker (the wasteland's biome unit) · Trapdoor team (the desert's biome unit) · Ski troops (arctic's biome unit) · Bomb truck (industrial's biome unit) · Hedge gun (temperate's biome unit)
 
@@ -79,7 +82,7 @@ The service record
 Field trials
 
 ## [9. Run loop and saves: No extraction, the endless run](features/09-no-extraction.md)
-No extraction
+No extraction · No extraction scores salvage
 
 ## [9. Run loop and saves: the armored train, its cars, the railway gun, the rework](features/09-train.md)
 Armored train (the Intercept mode) · Armored train: armed cars and building a train · Armored train: the railway gun · Armored train rework: longer, faster, wrecks and pileups, more guns

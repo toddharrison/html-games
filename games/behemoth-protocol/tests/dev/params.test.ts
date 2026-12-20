@@ -17,7 +17,7 @@ import { WEAPONS, type WeaponId } from '../../src/content/weapons';
 import { JUGGERNAUT, PIECES } from '../../src/audio/music/scores';
 import { LOOKS } from '../../src/render/looks';
 import { BOT_STYLE_IDS, BOT_STYLES } from '../../src/content/botStyles';
-import { attractFromUrl, botFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, trialFromUrl } from '../../src/config';
+import { apcFromUrl, attractFromUrl, botFromUrl, commendFromUrl, endlessFromUrl, jumpTroopsFromUrl, laserFromUrl, modeFromUrl, radarFromUrl, monolithFromUrl, musicFromUrl, postFromUrl, recordFromUrl, sappersFromUrl, spawnFromUrl, wearFromUrl, weaponsFromUrl, devSwitchesFromUrl, threatFromUrl, summaryFromUrl, trialFromUrl } from '../../src/config';
 import { TRIAL_IDS } from '../../src/content/trials';
 import { PARAM_DEFS, PRACTICE_KEYS, paramDef } from '../../src/params';
 import { ALL_UNITS, BOLT_ONS, loadoutOf, MIX_UNITS, MODULE_IDS, partRows, slotRows, toQuery, TRAILERS, trailerOf, wearPartsFor, writeLoadout } from '../../src/dev/scenario';
@@ -245,6 +245,45 @@ describe('the new params', () => {
     expect(PRACTICE_KEYS).toContain('radar');
     expect(paramDef('radar')).toMatchObject({ group: 'enemy', input: { kind: 'select' } });
     expect(options('radar')).toEqual(['battery', 'launcher', 'none']);
+  });
+
+  it('laser: a heavy laser tower in view ahead, far ahead past the frame, or on every Breach wall; a practice param in the Enemy section', () => {
+    const read = (s: string) => laserFromUrl(new URLSearchParams({ laser: s }));
+    expect(read('near')).toBe('near');
+    expect(read('far')).toBe('far');
+    expect(read('wall')).toBe('wall');
+    expect(read('beam')).toBeNull();
+    expect(laserFromUrl(new URLSearchParams())).toBeNull();
+    expect(PRACTICE_KEYS).toContain('laser');
+    expect(paramDef('laser')).toMatchObject({ group: 'enemy', input: { kind: 'select' } });
+    expect(options('laser')).toEqual(['near', 'far', 'wall']);
+  });
+
+  it('post: a Decapitation objective battle’s command post forced mobile or static; a practice param in the Battle section', () => {
+    const read = (s: string) => postFromUrl(new URLSearchParams({ post: s }));
+    expect(read('mobile')).toBe('mobile');
+    expect(read('static')).toBe('static');
+    expect(read('tracked')).toBeUndefined();
+    expect(postFromUrl(new URLSearchParams())).toBeUndefined();
+    expect(PRACTICE_KEYS).toContain('post');
+    expect(paramDef('post')).toMatchObject({ group: 'battle', input: { kind: 'select' } });
+    expect(options('post')).toEqual(['mobile', 'static']);
+  });
+
+  it('apc: an APC on its run or unloading, with the load written (teams inside / what rides) or one drawn; practice params in the Enemy section', () => {
+    const read = (q: Record<string, string>) => apcFromUrl(new URLSearchParams(q));
+    expect(read({ apc: 'run' })).toEqual({ how: 'run', load: null });
+    expect(read({ apc: 'drop', apcload: 'sappers,infantry/jumpTroops' })).toEqual({ how: 'drop', load: { inside: ['sappers', 'infantry'], riders: 'jumpTroops' } });
+    expect(read({ apc: 'run', apcload: 'weaponsTeam' })).toEqual({ how: 'run', load: { inside: ['weaponsTeam'], riders: null } });
+    expect(read({ apc: 'run', apcload: 'infantry/none' })!.load).toEqual({ inside: ['infantry'], riders: null });
+    // What it can't carry: a drawn load instead.
+    for (const bad of ['lightTank', 'infantry,infantry,infantry', 'jumpTroops', 'infantry/sappers', '/infantry']) expect(read({ apc: 'run', apcload: bad })!.load).toBeNull();
+    expect(read({ apc: 'park' })).toBeNull();
+    expect(read({})).toBeNull();
+    expect(PRACTICE_KEYS).toContain('apc');
+    expect(paramDef('apc')).toMatchObject({ group: 'enemy', input: { kind: 'select' } });
+    expect(options('apc')).toEqual(['run', 'drop']);
+    expect(paramDef('apcload')).toMatchObject({ group: 'enemy', input: { kind: 'text' } });
   });
 
   it("music: a biome, a piece's id, or off", () => {

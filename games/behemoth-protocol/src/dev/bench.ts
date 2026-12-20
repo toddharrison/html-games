@@ -12,7 +12,8 @@ import { createDemoWorld, demoClip, demoLoadout, demoRun, type DemoClip } from '
 import * as TUNING from '../content/tuning';
 import { PURSUIT, TERRAIN_GEN } from '../content/tuning';
 import { isRingMain, speedLimits, treadIntegrity, type BehemothState } from '../sim/behemoth';
-import type { Projectile } from '../sim/entities';
+import type { Enemy, LaserLane, Projectile } from '../sim/entities';
+import { laneDistance } from '../sim/laser';
 import type { KillCause } from '../sim/events';
 import { POINT_DEFENSE_SHOT } from '../sim/weapons';
 import { SIM_DT } from '../sim/loop';
@@ -84,10 +85,68 @@ export interface TankTally {
   other: number;
 }
 
+/** The fixed guns set beside the heavy laser tower (SPEC §7.11) in the tally's fifth table, a line a kind. */
+export const FIXED_GUNS = ['laserTower', 'artillery', 'howitzerPit', 'weaponTower'] as const satisfies readonly EnemyId[];
+type FixedGun = (typeof FIXED_GUNS)[number];
+
+/** What one kind of fixed gun came to in a battle (counts and sums). */
+export interface FixedTally {
+  /** Fielded (of them on a Breach wall), seen (come into view), and killed. */
+  fielded: number;
+  onWall: number;
+  seen: number;
+  killed: number;
+  /** Seconds alive after first sight, summed over them. */
+  inSight: number;
+  /** Its hits on the hull or the trailer, and their damage. */
+  hits: number;
+  damage: number;
+}
+
+/** The units the APC (SPEC §7.10) is set beside in the tally's sixth table, a line a kind. */
+export const COMPARED = ['apc', 'heavyTank', 'lightTank', 'gunTruck'] as const satisfies readonly EnemyId[];
+type Compared = (typeof COMPARED)[number];
+
+/** What one kind of unit set beside the APC came to in a battle: fielded, seen (come into view), and its rounds' hits on the hull or the trailer and their damage. */
+export interface ComparedTally {
+  fielded: number;
+  seen: number;
+  hits: number;
+  damage: number;
+}
+
+/** The kinds an APC carries inside, and on its deck, as the tally counts its loads. */
+const APC_INSIDE = ['infantry', 'weaponsTeam', 'sappers'] as const satisfies readonly EnemyId[];
+const APC_DECK = ['infantry', 'jumpTroops'] as const satisfies readonly EnemyId[];
+
+/** What a battle's APCs (SPEC §7.10) came to. */
+export interface ApcTally {
+  /** Fielded, seen (come into view), killed, and killed before they dropped. */
+  fielded: number;
+  seen: number;
+  killed: number;
+  early: number;
+  /** Their loads: teams carried inside by kind, and decks carried by what rode them. */
+  inside: Record<(typeof APC_INSIDE)[number], number>;
+  deck: Record<(typeof APC_DECK)[number], number>;
+  /** Drops made; teams let out of the ramp; riders who got down there, and riders thrown off alive by its end. */
+  drops: number;
+  teamsOut: number;
+  ridersDown: number;
+  thrown: number;
+  /** Riders killed on the deck (the blast that killed it among what did); teams discharged out of its wreck, and teams lost inside (only to the reactor's detonation). */
+  riderKills: number;
+  discharged: number;
+  lostInside: number;
+  /** The rounds of the troops it let out (teams and riders) on the hull or the trailer, and their damage. */
+  troopHits: number;
+  troopDamage: number;
+}
+
 /** What killed a unit: the treads or a ram, or the last round that hurt it by its kind. */
 type KilledBy = 'crushed' | 'missile' | 'shell' | 'gun' | 'beam' | 'other';
 
-/** What the sappers, the guards, the jump troops, the mobile radars, and the siege tanks came to in a battle (counts and sums; the bench's `--tally`). */
+/** What the sappers, the guards, the jump troops, the mobile radars, the siege tanks, and the fixed guns and laser towers came to in a battle (counts and sums; the bench's `--tally`). */
 export interface BenchTally {
   /** Sapper teams that got aboard. */
   aboard: number;
@@ -134,10 +193,21 @@ export interface BenchTally {
   missileDamage: number;
   /** Each kind of siege tank. */
   tanks: Record<SiegeTank, TankTally>;
+  /** Each kind of fixed gun set beside the laser tower. */
+  fixed: Record<FixedGun, FixedTally>;
+  /** Heavy laser towers (SPEC §7.11): lanes laid, beams fired, and beams that hit the hull; the defenders' posts taken in, and whether the battle had a Breach wall. */
+  lanes: number;
+  beams: number;
+  beamHits: number;
+  posts: number;
+  walls: number;
+  /** APCs, and the units set beside them. */
+  apc: ApcTally;
+  compared: Record<Compared, ComparedTally>;
 }
 
-/** The tally's counts (all but the siege tanks' own). */
-type Count = Exclude<keyof BenchTally, 'tanks'>;
+/** The tally's counts (all but the siege tanks', the fixed guns', and the APCs' own). */
+type Count = Exclude<keyof BenchTally, 'tanks' | 'fixed' | 'apc' | 'compared'>;
 
 const TALLY: readonly (readonly [Count, string])[] = [
   ['aboard', 'aboard'],
@@ -213,6 +283,30 @@ export function newTally(): BenchTally {
     tanks: Object.fromEntries(
       SIEGE_TANKS.map((k) => [k, { fielded: 0, seen: 0, killed: 0, lives: [] as number[], inSight: 0, shots: 0, hits: 0, mainDamage: 0, rearDamage: 0, crushed: 0, missile: 0, shell: 0, gun: 0, beam: 0, other: 0 }]),
     ) as Record<SiegeTank, TankTally>,
+    fixed: Object.fromEntries(FIXED_GUNS.map((k) => [k, { fielded: 0, onWall: 0, seen: 0, killed: 0, inSight: 0, hits: 0, damage: 0 }])) as Record<FixedGun, FixedTally>,
+    lanes: 0,
+    beams: 0,
+    beamHits: 0,
+    posts: 0,
+    walls: 0,
+    apc: {
+      fielded: 0,
+      seen: 0,
+      killed: 0,
+      early: 0,
+      inside: { infantry: 0, weaponsTeam: 0, sappers: 0 },
+      deck: { infantry: 0, jumpTroops: 0 },
+      drops: 0,
+      teamsOut: 0,
+      ridersDown: 0,
+      thrown: 0,
+      riderKills: 0,
+      discharged: 0,
+      lostInside: 0,
+      troopHits: 0,
+      troopDamage: 0,
+    },
+    compared: Object.fromEntries(COMPARED.map((k) => [k, { fielded: 0, seen: 0, hits: 0, damage: 0 }])) as Record<Compared, ComparedTally>,
   };
 }
 
@@ -234,13 +328,31 @@ interface Watch {
   tanks: Map<number, { kind: SiegeTank; seen: number | null }>;
   /** The siege tanks' rounds in flight after the last step, each with the kind that fired it and whether from its main gun. */
   tankRounds: { p: Projectile; kind: SiegeTank; main: boolean }[];
+  /** Each fixed gun's kind, and whether it has been seen; their rounds in flight after the last step; the laser towers' lanes after it. */
+  fixed: Map<number, { kind: FixedGun; seen: boolean }>;
+  fixedRounds: { p: Projectile; kind: FixedGun }[];
+  lanes: LaserLane[];
+  /** The posts still to be taken in after the last step. */
+  posts: number;
+  /** Each APC and unit set beside it, its kind and whether it has been seen; whether each APC has dropped, and whether it is a wreck. */
+  compared: Map<number, { kind: Compared; seen: boolean; dropped: boolean; dead: boolean }>;
+  /** Who rode an APC after the last step (rider to APC), and the troops APCs have let out (teams and riders). */
+  riding: Map<number, number>;
+  fromApc: Set<number>;
+  /** Those units' and troops' rounds in flight after the last step. */
+  unitRounds: { p: Projectile; by: Compared | 'troops' }[];
 }
 
 const WATCH = new WeakMap<World, Watch>();
 
-const WALL_GUNS: readonly EnemyId[] = [...MODES.breach.fortress!.units, MODES.breach.fortress!.howitzer.unit];
+const WALL_GUNS: readonly EnemyId[] = [...MODES.breach.fortress!.units, MODES.breach.fortress!.howitzer.unit, MODES.breach.fortress!.laser.unit];
 
 const isTank = (id: EnemyId): id is SiegeTank => (SIEGE_TANKS as readonly EnemyId[]).includes(id);
+const isFixed = (id: EnemyId): id is FixedGun => (FIXED_GUNS as readonly EnemyId[]).includes(id);
+const isCompared = (id: EnemyId): id is Compared => (COMPARED as readonly EnemyId[]).includes(id);
+
+/** The weapons the units set beside the APC carry, and its troops'. */
+const UNIT_GUNS: ReadonlySet<WeaponId> = new Set([...COMPARED, ...APC_INSIDE, ...APC_DECK].map((k) => ENEMIES[k].weapon).filter((id) => id !== null));
 
 /** The weapons the siege tanks carry, any gun of theirs. */
 const TANK_GUNS: ReadonlySet<WeaponId> = new Set(SIEGE_TANKS.flatMap((k) => [ENEMIES[k].weapon, ...(ENEMIES[k].turrets ?? []).map((g) => g.weapon)]).filter((id) => id !== null));
@@ -250,8 +362,28 @@ export function tallyStep(w: World, t: BenchTally): void {
   const jw = watch(w, t);
   // A lobbed shell's burst (its `explosion` where the shell came down) hurts the hull at the nearest point of it within its radius.
   let burst: { x: number; y: number; radius: number } | null = null;
+  // A fixed gun's round that came down this step, and its burst.
+  let fixedBurst: { x: number; y: number; radius: number; kind: FixedGun } | null = null;
+  const lanes = [...jw.lanes, ...w.lanes];
   for (const ev of w.events) {
     if (ev.type === 'explosion') burst = jw.rounds.some((p) => !p.alive && p.kind === 'shell' && p.x === ev.x && p.y === ev.y) ? ev : null;
+    if (ev.type === 'explosion') {
+      const r = jw.fixedRounds.find((r) => !r.p.alive && r.p.x === ev.x && r.p.y === ev.y);
+      fixedBurst = r ? { ...ev, kind: r.kind } : null;
+    }
+    if (ev.type === 'laserLane') t.lanes++;
+    else if (ev.type === 'laserBeam') t.beams++;
+    else if (ev.type === 'enemyDestroyed' && jw.fixed.has(ev.id)) t.fixed[jw.fixed.get(ev.id)!.kind].killed++;
+    if (ev.type === 'behemothHit' || ev.type === 'trailerHit') {
+      // A beam's hit lies on its lane; a round's where it came down, or in its burst.
+      const beam = lanes.some((l) => l.phase === 'beam' && laneDistance(l, ev.x, ev.y) < 0.5);
+      const kind = beam ? 'laserTower' : (jw.fixedRounds.find((r) => !r.p.alive && r.p.x === ev.x && r.p.y === ev.y)?.kind ?? (fixedBurst && Math.hypot(ev.x - fixedBurst.x, ev.y - fixedBurst.y) <= fixedBurst.radius + 1e-6 ? fixedBurst.kind : null));
+      if (beam && ev.type === 'behemothHit') t.beamHits++;
+      if (kind) {
+        t.fixed[kind].hits++;
+        t.fixed[kind].damage += ev.damage;
+      }
+    }
     if (ev.type === 'behemothHit' || ev.type === 'trailerHit') {
       if (jw.rounds.some((p) => !p.alive && p.kind === 'missile' && p.x === ev.x && p.y === ev.y)) {
         t.missileHits++;
@@ -271,6 +403,17 @@ export function tallyStep(w: World, t: BenchTally): void {
         else t.tanks[r.kind].rearDamage += ev.damage;
       }
     }
+    apcEvent(jw, t.apc, ev);
+    if (ev.type === 'behemothHit' || ev.type === 'trailerHit') {
+      const r = jw.unitRounds.find((r) => !r.p.alive && r.p.x === ev.x && r.p.y === ev.y);
+      if (r?.by === 'troops') {
+        t.apc.troopHits++;
+        t.apc.troopDamage += ev.damage;
+      } else if (r) {
+        t.compared[r.by].hits++;
+        t.compared[r.by].damage += ev.damage;
+      }
+    }
     if (ev.type === 'boarded') t.aboard++;
     else if (ev.type === 'chargeBlast') t.hullCharges++;
     else if (ev.type === 'chargeFired') t.groundCharges++;
@@ -283,6 +426,17 @@ export function tallyStep(w: World, t: BenchTally): void {
   jw.rockets = w.projectiles.filter((p) => p.alive && p.weapon.id === 'jumpRocket');
   jw.rounds = w.projectiles.filter((p) => p.alive && p.owner === 'enemy' && (p.kind === 'missile' || (p.weapon.projectile.kind === 'shell' && !!p.weapon.projectile.lobbed)));
   for (const e of w.enemies) if (e.def.radar && e.alive && e.ai.track) t.radarTrack += SIM_DT;
+  jw.lanes = w.lanes.map((l) => ({ ...l }));
+  t.posts += Math.max(0, jw.posts - w.encounter.posts.length);
+  jw.posts = w.encounter.posts.length;
+  // A fixed gun's round newly in flight is the nearest fixed gun's that carries its weapon.
+  const was = new Map(jw.fixedRounds.map((r) => [r.p, r]));
+  jw.fixedRounds = [];
+  for (const p of w.projectiles) {
+    if (!p.alive || p.owner !== 'enemy') continue;
+    const r = was.get(p) ?? fixedBy(w, p);
+    if (r) jw.fixedRounds.push(r);
+  }
   // A siege tank's round newly in flight is the nearest tank's that carries its gun (the barrage tank's rear gun is the siege tank's).
   const kept = new Map(jw.tankRounds.map((r) => [r.p, r]));
   jw.tankRounds = [];
@@ -293,6 +447,61 @@ export function tallyStep(w: World, t: BenchTally): void {
     if (!kept.has(p)) t.tanks[r.kind].shots++;
     jw.tankRounds.push(r);
   }
+  // The same for the units set beside the APC, and the troops it let out.
+  const flying = new Map(jw.unitRounds.map((r) => [r.p, r]));
+  jw.unitRounds = [];
+  for (const p of w.projectiles) {
+    if (!p.alive || p.owner !== 'enemy' || !UNIT_GUNS.has(p.weapon.id)) continue;
+    const r = flying.get(p) ?? unitBy(w, jw, p);
+    if (r) jw.unitRounds.push(r);
+  }
+  jw.riding = new Map(w.enemies.filter((e) => e.alive && e.ai.carrier !== undefined).map((e) => [e.id, e.ai.carrier!]));
+}
+
+/** An APC's drop, its teams out (down its ramp, or out of its wreck), and its end, on the tally (its riders let out are the troops it fielded too). */
+function apcEvent(jw: Watch, a: ApcTally, ev: World['events'][number]): void {
+  const letOut = (apc: number) => {
+    for (const [rider, by] of jw.riding) if (by === apc) jw.fromApc.add(rider);
+  };
+  if (ev.type === 'apcDrop') {
+    a.drops++;
+    a.ridersDown += ev.riders;
+    jw.compared.get(ev.id)!.dropped = true;
+    letOut(ev.id);
+  } else if (ev.type === 'apcUnload') {
+    if (jw.compared.get(ev.id)?.dead) a.discharged++;
+    else a.teamsOut++;
+    jw.fromApc.add(ev.team);
+  } else if (ev.type === 'apcLost') {
+    a.lostInside += ev.inside;
+    a.thrown += ev.thrown;
+    letOut(ev.id);
+  } else if (ev.type === 'enemyDestroyed' && ev.enemy === 'apc') {
+    a.killed++;
+    const apc = jw.compared.get(ev.id);
+    if (apc) apc.dead = true;
+    if (!apc?.dropped) a.early++;
+  } else if (ev.type === 'enemyDestroyed' && jw.riding.has(ev.id)) a.riderKills++;
+}
+
+/** Whose a round newly in flight is: the nearest unit's that carries its gun, if that is one set beside the APC or a troop an APC let out. */
+function unitBy(w: World, jw: Watch, p: Projectile): Watch['unitRounds'][number] | null {
+  let near: Enemy | null = null;
+  for (const e of w.enemies) if (e.weapon?.id === p.weapon.id && (!near || Math.hypot(e.x - p.x, e.y - p.y) < Math.hypot(near.x - p.x, near.y - p.y))) near = e;
+  if (!near) return null;
+  if (isCompared(near.def.id)) return { p, by: near.def.id };
+  return jw.fromApc.has(near.id) ? { p, by: 'troops' } : null;
+}
+
+function fixedBy(w: World, p: Projectile): Watch['fixedRounds'][number] | null {
+  let best: Watch['fixedRounds'][number] | null = null;
+  let near = Infinity;
+  for (const e of w.enemies) {
+    if (!isFixed(e.def.id) || e.weapon?.id !== p.weapon.id) continue;
+    const d = Math.hypot(e.x - p.x, e.y - p.y);
+    if (d < near) [best, near] = [{ p, kind: e.def.id }, d];
+  }
+  return best;
 }
 
 function firedBy(w: World, p: Projectile): Watch['tankRounds'][number] | null {
@@ -339,7 +548,8 @@ function tankKilled(w: World, jw: Watch, k: TankTally, id: number, cause: KillCa
 function watch(w: World, t: BenchTally): Watch {
   let jw = WATCH.get(w);
   if (!jw) {
-    const kept: Watch = { born: new Map(), pairs: new Map(), hurt: new Map(), rockets: [], radars: new Map(), rounds: [], tanks: new Map(), tankRounds: [] };
+    const kept: Watch = { born: new Map(), pairs: new Map(), hurt: new Map(), rockets: [], radars: new Map(), rounds: [], tanks: new Map(), tankRounds: [], fixed: new Map(), fixedRounds: [], lanes: [], posts: w.encounter.posts.length, compared: new Map(), riding: new Map(), fromApc: new Set(), unitRounds: [] };
+    if (w.objective.fortress) t.walls++;
     w.probe = (e, spec) => {
       if (e.def.jump || e.def.radar || isTank(e.def.id)) kept.hurt.set(e.id, spec);
     };
@@ -363,6 +573,40 @@ function watch(w: World, t: BenchTally): Watch {
       k.seen++;
     }
     if (tank.seen !== null && e.alive) k.inSight += SIM_DT;
+  }
+  for (const e of w.enemies) {
+    if (!isFixed(e.def.id)) continue;
+    const k = t.fixed[e.def.id];
+    let gun = jw.fixed.get(e.id);
+    if (!gun) {
+      jw.fixed.set(e.id, (gun = { kind: e.def.id, seen: false }));
+      k.fielded++;
+      if (e.objective) k.onWall++;
+    }
+    if (!gun.seen && e.ai.sighted) {
+      gun.seen = true;
+      k.seen++;
+    }
+    if (gun.seen && e.alive) k.inSight += SIM_DT;
+  }
+  for (const e of w.enemies) {
+    if (!isCompared(e.def.id)) continue;
+    let unit = jw.compared.get(e.id);
+    if (!unit) {
+      jw.compared.set(e.id, (unit = { kind: e.def.id, seen: false, dropped: false, dead: false }));
+      t.compared[e.def.id].fielded++;
+      if (e.ai.apc) {
+        t.apc.fielded++;
+        for (const id of e.ai.apc.inside) if (id in t.apc.inside) t.apc.inside[id as keyof ApcTally['inside']]++;
+        const rider = w.enemies.find((r) => r.ai.carrier === e.id)?.def.id;
+        if (rider && rider in t.apc.deck) t.apc.deck[rider as keyof ApcTally['deck']]++;
+      }
+    }
+    if (!unit.seen && e.ai.sighted) {
+      unit.seen = true;
+      t.compared[e.def.id].seen++;
+      if (e.ai.apc) t.apc.seen++;
+    }
   }
   for (const e of w.enemies) {
     if (!e.def.jump || jw.born.has(e.id)) continue;
@@ -452,6 +696,80 @@ export function tallyReport(groups: readonly { name: string; tallies: readonly B
   }
   return lines.join('\n');
 }
+
+/**
+ * The fixed guns' table (`--tally`, after `tallyReport`'s): a line a kind and group, the heavy laser
+ * tower (SPEC §7.11) beside the field battery, the howitzer pit, and the weapon tower; then a line a
+ * group of the towers' lanes and beams, and how many posts and walls carried one.
+ */
+export function fixedTallyReport(groups: readonly { name: string; tallies: readonly BenchTally[] }[]): string {
+  const pad = (v: string | number, n: number) => String(v).padEnd(n);
+  const width = Math.max(13, ...groups.map((g) => g.name.length + 2));
+  const lines = [
+    'Fixed guns beside the heavy laser tower, totals: battles with one; fielded, on a wall, seen, killed; hits on the hull or the trailer;',
+    'their damage a gun seen and a minute in sight. Then the towers: lanes laid, beams, beams on the hull; posts taken in, towers at posts; walls, with a tower:',
+    `${pad('', width)}${pad('', 19)}${pad('battles', 9)}${FIXED_TALLY.map((head) => pad(head, col(head))).join('')}`.trimEnd(),
+  ];
+  for (const g of groups) {
+    for (const kind of FIXED_GUNS) {
+      const ks = g.tallies.map((r) => r.fixed[kind]);
+      const sum = (f: (k: FixedTally) => number) => ks.reduce((t, k) => t + f(k), 0);
+      const a = (v: number, n: number) => (n > 0 ? (v / n).toFixed(1) : '-');
+      const values = [ks.filter((k) => k.fielded > 0).length, ...(['fielded', 'onWall', 'seen', 'killed', 'hits'] as const).map((f) => sum((k) => k[f])), a(sum((k) => k.damage), sum((k) => k.seen)), a(sum((k) => k.damage), sum((k) => k.inSight) / 60)];
+      lines.push(`${pad(g.name, width)}${pad(ENEMIES[kind].name, 19)}${pad(g.tallies.length, 9)}${FIXED_TALLY.map((head, i) => pad(values[i]!, col(head))).join('')}`.trimEnd());
+    }
+    const sum = (k: Count) => g.tallies.reduce((t, r) => t + r[k], 0);
+    const tower = g.tallies.map((r) => r.fixed.laserTower);
+    const towers = `lanes ${sum('lanes')}, beams ${sum('beams')}, on the hull ${sum('beamHits')}; posts ${sum('posts')}, towers at posts ${tower.reduce((t, k) => t + k.fielded - k.onWall, 0)}; walls ${sum('walls')}, with a tower ${tower.filter((k) => k.onWall > 0).length}`;
+    lines.push(`${pad(g.name, width)}${pad('', 19)}${towers}`);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * The APCs' tables (`--tally`, after `fixedTallyReport`'s): a line a group of the APCs fielded, seen,
+ * and killed (before they dropped among them), their drops, the teams and riders they let out, the
+ * riders killed on the deck, the teams discharged out of a wreck and those lost inside, and their
+ * loads; then a line a kind and group of the APC beside the heavy tank, the light tank, and the gun
+ * truck: fielded, seen, their rounds on the hull or the trailer and the damage a unit seen, with the
+ * troops the APCs let out on the APC's line after it (their damage a seen APC).
+ */
+export function apcTallyReport(groups: readonly { name: string; tallies: readonly BenchTally[] }[]): string {
+  const pad = (v: string | number, n: number) => String(v).padEnd(n);
+  const width = Math.max(13, ...groups.map((g) => g.name.length + 2));
+  const a = (v: number, n: number) => (n > 0 ? (v / n).toFixed(1) : '-');
+  const lines = [
+    'APCs, totals: battles with one; fielded, seen, killed, killed before the drop; drops, teams out, riders down, riders thrown off;',
+    "riders killed on the deck, teams discharged out of a wreck, teams lost inside (the reactor's detonation); loads (teams inside by kind / decks by rider):",
+    `${pad('', width)}${pad('battles', 9)}${APC_TALLY.map((head) => pad(head, col(head))).join('')}loads`,
+  ];
+  for (const g of groups) {
+    const as = g.tallies.map((r) => r.apc);
+    const sum = (f: (k: ApcTally) => number) => as.reduce((t, k) => t + f(k), 0);
+    const values = [as.filter((k) => k.fielded > 0).length, ...(['fielded', 'seen', 'killed', 'early', 'drops', 'teamsOut', 'ridersDown', 'thrown', 'riderKills', 'discharged', 'lostInside'] as const).map((f) => sum((k) => k[f]))];
+    const loads = `${APC_INSIDE.map((id) => `${ENEMIES[id].name} ${sum((k) => k.inside[id])}`).join(', ')} / ${APC_DECK.map((id) => `${ENEMIES[id].name} ${sum((k) => k.deck[id])}`).join(', ')}`;
+    lines.push(`${pad(g.name, width)}${pad(g.tallies.length, 9)}${APC_TALLY.map((head, i) => pad(values[i]!, col(head))).join('')}${loads}`);
+  }
+  lines.push('', 'The APC beside the tanks and the gun truck, totals: battles with one; fielded, seen, their rounds on the hull or the trailer, their damage', "a unit seen; then the APCs' troops (teams and riders let out), their damage a seen APC:", `${pad('', width)}${pad('', 17)}${pad('battles', 9)}${COMPARED_TALLY.map((head) => pad(head, col(head))).join('')}`.trimEnd());
+  for (const g of groups) {
+    for (const kind of COMPARED) {
+      const ks = g.tallies.map((r) => r.compared[kind]);
+      const sum = (f: (k: ComparedTally) => number) => ks.reduce((t, k) => t + f(k), 0);
+      const values = [ks.filter((k) => k.fielded > 0).length, sum((k) => k.fielded), sum((k) => k.seen), sum((k) => k.hits), a(sum((k) => k.damage), sum((k) => k.seen))];
+      lines.push(`${pad(g.name, width)}${pad(ENEMIES[kind].name, 17)}${pad(g.tallies.length, 9)}${COMPARED_TALLY.map((head, i) => pad(values[i]!, col(head))).join('')}`.trimEnd());
+    }
+    const sum = (f: (k: ApcTally) => number) => g.tallies.reduce((t, r) => t + f(r.apc), 0);
+    lines.push(`${pad(g.name, width)}${pad('APC troops', 17)}${pad(g.tallies.length, 9)}${pad('', col('with') + col('fielded') + col('seen'))}${pad(sum((k) => k.troopHits), col('hits'))}${a(sum((k) => k.troopDamage), sum((k) => k.seen))}`);
+  }
+  return lines.join('\n');
+}
+
+/** The APCs' tables' columns after `battles`; each at least 8 wide. */
+const APC_TALLY = ['with', 'fielded', 'seen', 'killed', 'early', 'drops', 'teams out', 'riders down', 'thrown', 'rider kills', 'discharged', 'lost inside'];
+const COMPARED_TALLY = ['with', 'fielded', 'seen', 'hits', 'dmg/seen'];
+
+/** The fixed guns' table's columns after `battles`; each at least 8 wide. */
+const FIXED_TALLY = ['with', 'fielded', 'on wall', 'seen', 'killed', 'hits', 'dmg', 'dmg/min'];
 
 /** The siege tanks' table's columns after `battles` (the life's range last, unpadded); each at least 8 wide. */
 const TANK_TALLY = ['with', 'fielded', 'seen', 'killed', 'crushed', 'missiles', 'shells', 'guns', 'beams', 'other', 'shots', 'hits', 'main dmg', 'rear dmg', 'dmg', 'dmg/min', 'life'];

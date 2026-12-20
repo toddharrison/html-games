@@ -14,6 +14,7 @@ import { legged } from './strider';
 import { shieldShare, shootCharge } from './sappers';
 import { hitTrailer, hullBlast, mineAt, trailerMineAt, triggerMine } from './trailer';
 import { trialKill } from './trials';
+import { hitDeck } from './apc';
 import type { World } from './world';
 
 /**
@@ -111,6 +112,8 @@ export function fireBeam(w: World, weapon: WeaponDef, x: number, y: number, angl
     if (plate !== null) w.events.push({ type: 'shieldBlock', x: end.x, y: end.y });
     return { ...end, hit: plate !== null };
   }
+  // On an APC its riders take their share (SPEC §7.10).
+  hitDeck(w, target, spec, spec.damage);
   damageEnemy(w, target, spec, spec.damage, { dx, dy, ...end });
   // It can light what burns where it strikes (a unit among the trees).
   igniteAt(w, target.x, target.y, ignitesOf(spec));
@@ -226,6 +229,7 @@ function stepPlayerRound(w: World, p: Projectile, dt: number): void {
         const armor = e.def.facing ? hitFacing(e, p.vx, p.vy) : undefined;
         // A sapper team's shield bearer, between it and the hull, takes small arms from the hull's side (SPEC §7.5): they ring off him.
         const shield = shieldShare(w, e, p);
+        hitDeck(w, e, spec, spec.damage);
         damageEnemy(w, e, spec, spec.damage * shield, direct(p), 'shot', p.hunter ? 'hunter' : undefined);
         w.events.push(shield < 1 ? { type: 'shieldBlock', x: p.x, y: p.y } : { type: 'impact', x: p.x, y: p.y, armor });
       } else {
@@ -384,6 +388,8 @@ function detonate(w: World, p: Projectile, target?: Enemy): void {
   const spec = roundSpec(p.weapon);
   if (spec.kind === 'bullet') return;
   const r = spec.blastRadius;
+  // A round with no blast on an APC: its riders take their share (one with a blast catches them in it, below).
+  if (target && r <= 0) hitDeck(w, target, spec, spec.damage);
   if (target) damageEnemy(w, target, spec, spec.damage, direct(p));
 
   if (r <= 0) {
@@ -432,10 +438,12 @@ function ownBlast(w: World, x: number, y: number, r: number, damage: number): vo
 
 /**
  * Share of the damage a unit avoids where it stands: troops on foot use cover (SPEC §4.5). Troops
- * riding a train car have its parapet, whatever ground the train is passing over.
+ * riding a train car have its parapet, whatever ground the train is passing over; troops riding an APC, nothing.
  */
 export function coverProtection(w: World, e: Enemy): number {
   if (e.ai.riding) return e.ai.parapet ?? 0;
+  // On an APC's deck there is none (SPEC §7.10).
+  if (e.ai.carrier !== undefined) return 0;
   // On the hull's side or its deck there is no cover, whatever ground it is passing over; nor in the air.
   if (onHull(e) || aloft(e)) return 0;
   return e.def.mobility === 'foot' ? w.terrain.protectionAt(e.x, e.y) : 0;
@@ -470,10 +478,10 @@ export function facingMultiplier(w: World, e: Enemy, spec: RoundSpec, from: HitF
 }
 
 export function damageEnemy(w: World, e: Enemy, spec: RoundSpec, amount: number, from: HitFrom, cause: KillCause = 'shot', by?: Reach): void {
-  // Enemy fire never sets off a bomb truck (SPEC §7.4, user's call): only the Behemoth can. A
+  // Enemy fire never sets off a bomb truck (SPEC §7.4, user's call), a laser tower's beam included: only the Behemoth can. A
   // trapdoor team's shut lid keeps everything out, and so does being aboard the hull or in the air,
   // but for what `by` reaches past that with (a hunter drone's round, point defense: `reachedBy`).
-  if ((cause === 'friendly' && e.def.bomb) || (sealed(e) && !(by && reachedBy(e, by)))) return;
+  if (((cause === 'friendly' || cause === 'laser') && e.def.bomb) || (sealed(e) && !(by && reachedBy(e, by)))) return;
   const dealt = amount * damageMultiplier(spec, e.def.targetClass) * facingMultiplier(w, e, spec, from) * (1 - coverProtection(w, e));
   w.probe?.(e, spec, Math.min(Math.max(0, e.hp), dealt));
   e.hp -= dealt;

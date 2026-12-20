@@ -17,6 +17,10 @@ import { componentAt, goAboard, layCharge, sapperTargetKind, setCharge, startCli
 import { entryPoint, openSpot } from './spawner';
 import { lineToHull, parkSpots, placeRadar, radarGround, stepRadars } from './radar';
 import { light, spawnProjectile } from './weapons';
+import { sidePoint } from './ai/carrier';
+import { drawLoad, fieldApc, type ApcLoad } from './apc';
+import { pullOut, standPost } from './objective';
+import { hashSeed, Rng } from './rng';
 import type { World } from './world';
 
 /**
@@ -334,3 +338,89 @@ export function devRadar(w: World, beside: 'battery' | 'launcher' | 'none'): str
 
 /** Where `devRadar` puts things: this far ahead of the hull's middle (the first that fits), and the gun this far off its line (a field battery's shortest range is 90). */
 const DEV_RADAR = { ahead: [120, 90, 150, 60, 180], out: 100 };
+
+/**
+ * A heavy laser tower (SPEC §7.11) for looking at: in the frame ahead of the hull and off its line
+ * (`near`), or several screens ahead (`far`), on open ground; reloaded and its emitter on the hull,
+ * so it lays its lane at once. Returns what it did, for the console to show.
+ */
+export function devLaser(w: World, where: 'near' | 'far'): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull to aim at';
+  const def = ENEMIES.laserTower;
+  const { ahead, out } = DEV_LASER[where];
+  w.terrain.ensure(frameRight(w.frame), b.x + ahead + 4 * w.terrain.tileSize);
+  for (let k = 0; k < 24; k++) {
+    const x = b.x + ahead + Math.floor(k / 4) * w.terrain.tileSize;
+    const y = b.y + (k % 2 === 0 ? 1 : -1) * out * (1 + (k % 4 >> 1));
+    if (!radarGround(w, def, x, y) || w.terrain.blocksShotAt(x, y)) continue;
+    const e = spawnEnemy(w, def.id, x, y);
+    e.cooldown = 0;
+    e.turret = Math.atan2(b.y + b.vy * def.aimTime - y, b.x + b.vx * def.aimTime - x);
+    return `Heavy laser tower ${where === 'near' ? 'ahead, in view' : `${Math.round(x - frameRight(w.frame))} past the frame`}`;
+  }
+  return 'No open ground for a laser tower';
+}
+
+/** Where `devLaser` puts its tower: this far ahead of the hull's middle, this far off its line (or twice that). */
+const DEV_LASER = { near: { ahead: 170, out: 70 }, far: { ahead: 800, out: 40 } };
+
+/**
+ * An APC (SPEC §7.10) for looking at, on any hull, frozen or not, carrying `load` (or one drawn as a
+ * post's is, from the battle's mix, or from every kind it carries if the mix fields none of those
+ * that ride inside): `run`, put down in the frame near its leading edge, off the hull's line, to
+ * make for its drop point as in play; `drop`, put down at its drop point, stopping there to unload
+ * at once. Returns what it did, for the console to show.
+ */
+export function devApc(w: World, how: 'run' | 'drop', load: ApcLoad | null = null): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull to fight';
+  const def = ENEMIES.apc;
+  const a = def.apc!;
+  const rng = new Rng(hashSeed(w.seed, 0xa9c2, w.nextId));
+  const cargo = load ?? drawLoad(rng, w.mix) ?? drawLoad(rng, { ...a.inside, ...a.riders })!;
+  const d = def.behavior.kind === 'carrier' ? def.behavior : null;
+  for (const side of [1, -1] as const) {
+    // Where it drops, as its behavior has it; or near the frame's leading edge, farther out.
+    const p = how === 'drop' && d ? sidePoint(w, def.radius, side, b.chassis.length / 2 + d.ahead, d.out) : sidePoint(w, def.radius, side, frameRight(w.frame) - b.x - def.radius - 12, (d?.out ?? 50) + 30);
+    if (!radarGround(w, def, p.x, p.y)) continue;
+    const e = fieldApc(w, cargo, p.x, p.y);
+    e.ai.apc!.side = p.side;
+    if (how === 'drop') {
+      e.vx = 0;
+      e.vy = 0;
+      e.heading = 0;
+      e.ai.apc!.phase = 'halt';
+    }
+    const what = `${cargo.inside.map((id) => ENEMIES[id].name).join(' + ')} inside, ${cargo.riders ? ENEMIES[cargo.riders].name : 'no one'} riding`;
+    return `APC ${how === 'drop' ? 'unloading' : 'on its run'}: ${what}`;
+  }
+  return 'No open ground for an APC';
+}
+
+/**
+ * A mobile command post (SPEC §7.9) for looking at: `here` brings the battle's own, still to be
+ * placed behind its wall, up to open ground on screen ahead, parked as it would be on its pad (a
+ * bare one, no objective, in a battle without one); `run` sets every parked one running, as the hull
+ * coming would. Returns what it did, for the console to show.
+ */
+export function devMobilePost(w: World, order: 'here' | 'run'): string {
+  if (order === 'run') {
+    const parked = w.enemies.filter((e) => e.alive && e.def.behavior.kind === 'getaway' && !e.ai.running);
+    for (const e of parked) pullOut(w, e);
+    return parked.length > 0 ? 'Mobile command post pulling out' : 'No mobile command post parked';
+  }
+  const at = nearSpot(w, ENEMIES.mobilePost);
+  if (!at) return 'No open ground for a mobile command post';
+  const c = w.objective.command;
+  if (c?.mobile && c.state === 'waiting') {
+    c.x = at.x;
+    c.y = at.y;
+    standPost(w, c);
+    return "Mobile command post: the battle's own, parked ahead";
+  }
+  const e = spawnEnemy(w, 'mobilePost', at.x, at.y);
+  e.heading = Math.PI;
+  e.vx = 0;
+  return 'Mobile command post, parked ahead (not an objective)';
+}

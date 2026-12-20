@@ -5,6 +5,7 @@ import { MATERIALS } from '../../content/terrain';
 import { MOVEMENT, TERRAIN_GEN } from '../../content/tuning';
 import { breaksRock, hullWidth, lateralLimit, loadMass, ramRating, speedLimits, treadSets, type BehemothState } from '../../sim/behemoth';
 import { frameRight } from '../../sim/frame';
+import { laneDistance } from '../../sim/laser';
 import { stepsOver } from '../../sim/strider';
 import { SIM_DT } from '../../sim/loop';
 import { clamp, easeToward } from '../../sim/math';
@@ -93,6 +94,8 @@ export const DRIVE = {
   /** A tile a hull on skirts crosses as if it were open ground where a tracked one would ford, wade, crack, or set off a mine: a road to it. */
   road: 0.2,
   artilleryZone: 30,
+  /** A heavy laser tower's lane (SPEC §7.11) the hull would be in while its beam rakes it: priced as a marked artillery zone, at the middle of the lane (less toward its edge). */
+  laserLane: 30,
   /** A plasma pool burning on the line (SPEC §6: it burns the treads too). */
   pool: 20,
   /**
@@ -402,6 +405,22 @@ function lineCost(w: World, f: DriveFacts, y: number, cost: (col: number, row: n
     const ahead = z.x - nose;
     if (ahead < -z.radius || ahead > f.reach) continue;
     if (Math.abs(at(z.x - b.x) - z.y) < z.radius + f.half) total += DRIVE.artilleryZone;
+  }
+  // Heavy laser towers' lanes: where the beam will rake while the hull would be in reach of it (a
+  // few moments of the rake's second, the hull where this line would have it then), costing more the
+  // deeper in it the hull would be, so a line that gets further out is the better one even if no line
+  // gets clear.
+  for (const l of w.lanes) {
+    if (l.done) continue;
+    const from = l.phase === 'aim' ? l.t : 0;
+    const to = l.phase === 'aim' ? l.t + l.beam : l.t;
+    const rake = { x0: l.sx, y0: l.sy, x1: l.x1, y1: l.y1 };
+    let deepest = 0;
+    for (let k = 0; k <= 4; k++) {
+      const s = f.speed * (from + ((to - from) * k) / 4);
+      deepest = Math.max(deepest, 1 - laneDistance(rake, b.x + s, at(s)) / (l.half + f.half));
+    }
+    total += DRIVE.laserLane * deepest;
   }
   // Plasma pools still burning where the hull would drive over them.
   for (const p of w.pools) {

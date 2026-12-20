@@ -5,7 +5,9 @@ import { DIRECTIVE, GUARD, OBJECTIVE, PURSUIT, SPAWNER, TERRAIN_GEN } from '../c
 import type { BehemothState } from './behemoth';
 import { spawnEnemy } from './enemies';
 import type { Enemy } from './entities';
-import { frameRight } from './frame';
+import { frameRight, inFrame } from './frame';
+import { enemyCanSee } from './conditions';
+import { legged } from './strider';
 import { Rng, hashSeed } from './rng';
 import type { Strength } from './sectorMap';
 import { cutAlert } from './encounter';
@@ -14,6 +16,7 @@ import { drawUnit, edgeSpot } from './spawner';
 import { chunkRiver, riverCenter, type FortressSpec, type Terrain, type TerrainRecipe } from './terrain';
 import type { World } from './world';
 import { bankSalvage } from './salvage';
+import { towerDue } from './laser';
 import { createTrain } from './train';
 import { destroyMonolith, type MonolithSetup } from './monolith';
 import { TRAIN_DOCTRINE, type TrainCarId } from '../content/trainCars';
@@ -43,7 +46,9 @@ import type { DoctrineId } from '../content/doctrines';
  *
  * A Decapitation objective (SPEC §3) adds a **command post** on a pad behind the fortress's bunkers.
  * It's tallied on its own (`ObjectiveState.command`), not with the guns; destroying it stops the
- * alert clock for the rest of the battle.
+ * alert clock for the rest of the battle. In half of them (SPEC §7.9, `ObjectiveSpec.mobile`) it is
+ * the **mobile command post**, waiting on the pad: it pulls out when the hull comes (`stepGetaway`)
+ * and runs up the field. Destroyed, it is the post destroyed; over the extraction line, the post lost.
  */
 
 /** What the battle's node asks for: its mode and strength (which sizes the objective). */
@@ -52,6 +57,8 @@ export interface ObjectiveSpec {
   strength: Strength;
   /** Breach only: a command post stands behind the wall (a Decapitation objective, SPEC §3). */
   command?: boolean;
+  /** With `command`: the post is the mobile one (SPEC §7.9), waiting on the pad to run. */
+  mobile?: boolean;
   /** Intercept only: the train's vehicles, front to back (a practice layout); default built from the node's threat. */
   train?: readonly TrainCarId[];
   /** Intercept only: the defenders' doctrine, which shades what the train carries (SPEC §T6); default combined arms. */
@@ -62,10 +69,22 @@ export interface ObjectiveSpec {
   unpaid?: boolean;
   /** Practice: every field battery and Breach wall has a gun truck on guard ('on'), or none does ('off'); default the odds (`GUARD`, SPEC §7.6). */
   guard?: 'on' | 'off';
+  /** Practice: every Breach wall has a heavy laser tower (SPEC §7.11); default the odds (`MODES.breach.fortress.laser`). */
+  laser?: 'on';
 }
 
 /** A command post's fate: placed with the guns, then destroyed or left behind. */
 export type CommandState = 'waiting' | 'standing' | 'destroyed' | 'lost';
+
+/**
+ * A mobile command post (SPEC §7.9) beside its `CommandState`: the wall's column it waits behind
+ * (`wall`, world x), and whether it is still parked, running, or got away over the extraction line
+ * (`escaped`; a post left behind the frame is lost but not escaped).
+ */
+export interface MobileCommand {
+  wall: number;
+  state: 'parked' | 'running' | 'escaped';
+}
 
 export interface ObjectiveState {
   mode: BattleModeId;
@@ -75,10 +94,11 @@ export interface ObjectiveState {
   lost: number;
   /**
    * Breach: the guns waiting to be placed when the frame reaches the wall (x), how many field
-   * batteries dig in behind it, and the odds a gun truck stands guard behind it (`GUARD.wall`,
-   * rolled when it's placed); null once placed.
+   * batteries dig in behind it, the odds a gun truck stands guard behind it (`GUARD.wall`,
+   * rolled when it's placed), and the odds one of its guns is a heavy laser tower (SPEC §7.11,
+   * rolled when that tower would be put down, then 0); a gun already put down is `placed`. Null once placed.
    */
-  fortress: { x: number; guns: { id: EnemyId; x: number; y: number }[]; batteries: number; guard: number } | null;
+  fortress: { x: number; guns: { id: EnemyId; x: number; y: number; placed?: true }[]; batteries: number; guard: number; laser: number } | null;
   /** Chase: the convoy's pace (world units/s). 0 outside a chase. */
   convoySpeed: number;
   /** Chase: seconds the convoy stays alarmed (> 0: the Behemoth is near, or was just now), and whether it has been yet. */
@@ -94,7 +114,7 @@ export interface ObjectiveState {
    * (behind a Breach's fortress, tallied apart from the guns) or Pursuit's (on the lane late on the
    * route, and the mode's one target: it's in `total`, `destroyed`, and `lost` too).
    */
-  command: { x: number; y: number; state: CommandState } | null;
+  command: { x: number; y: number; state: CommandState; mobile?: MobileCommand } | null;
   /** The targets pay no salvage (`ObjectiveSpec.unpaid`). */
   unpaid: boolean;
   /** Practice: the gun trucks on guard forced on or off (`ObjectiveSpec.guard`). */
@@ -173,10 +193,11 @@ export function createObjective(spec: ObjectiveSpec | null, terrain: Terrain, b:
         return { id, x, y: ((a + z) / 2) * ts };
       });
       const guard = spec?.guard ? (spec.guard === 'on' ? 1 : 0) : spec?.strength === 'objective' ? GUARD.wall.objective : GUARD.wall.chance;
-      o.fortress = { x, guns, batteries: spec ? def.fortress.batteries[spec.strength] : 0, guard };
+      const laser = spec?.laser === 'on' ? 1 : spec ? f.laser.chance[spec.strength] : 0;
+      o.fortress = { x, guns, batteries: spec ? def.fortress.batteries[spec.strength] : 0, guard, laser };
       o.total = guns.length;
       const k = plan.keep;
-      if (k) o.command = { x: (k.col + DIRECTIVE.keep.cols / 2) * ts, y: ((k.rows[0] + k.rows[1]) / 2) * ts, state: 'waiting' };
+      if (k) o.command = { x: (k.col + DIRECTIVE.keep.cols / 2) * ts, y: ((k.rows[0] + k.rows[1]) / 2) * ts, state: 'waiting', ...(spec?.mobile ? { mobile: { wall: x, state: 'parked' as const } } : {}) };
     }
   }
   if (def.convoy && spec) {
@@ -368,12 +389,46 @@ function planPost(w: World): void {
   posts.sort((a, b) => a.x - b.x);
 }
 
-/** Puts a command post where it was planned, facing the way the Behemoth comes. */
-function standPost(w: World, c: NonNullable<ObjectiveState['command']>): void {
-  const e = spawnEnemy(w, 'commandPost', c.x, c.y);
+/** Puts a command post where it was planned, facing the way the Behemoth comes: the mobile one parked there. */
+export function standPost(w: World, c: NonNullable<ObjectiveState['command']>): void {
+  const e = spawnEnemy(w, c.mobile ? 'mobilePost' : 'commandPost', c.x, c.y);
   e.objective = true;
   e.heading = e.turret = Math.PI;
+  e.vx = 0;
   c.state = 'standing';
+}
+
+/** Whether a unit is a command post of either kind (SPEC §3, §7.9). */
+export function isCommandPost(id: EnemyId): boolean {
+  return id === 'commandPost' || id === 'mobilePost';
+}
+
+/**
+ * A getaway still parked (SPEC §7.9, the mobile command post) pulls out once the hull comes: it has
+ * the hull in sight within its `sight` (on screen, with a line to it, by the rules units fire by),
+ * it is hit, or (the battle's post) the hull's nose is through the wall it waits behind. From then
+ * it runs (`AiMemory.running`, read by its behavior); the battle's post is called.
+ */
+function stepGetaway(w: World): void {
+  const b = w.behemoth;
+  const c = w.objective.command;
+  for (const e of w.enemies) {
+    const d = e.def.behavior;
+    if (!e.alive || d.kind !== 'getaway' || e.ai.running || e.stunned) continue;
+    const post = e.objective && c?.mobile && c.state === 'standing' ? c.mobile : null;
+    const through = !!post && b.x + b.chassis.length / 2 >= post.wall;
+    const seen = inFrame(w.frame, e) && Math.hypot(b.x - e.x, b.y - e.y) <= d.sight && enemyCanSee(w, e) && !w.terrain.lineBlocked(e.x, e.y, b.x, b.y, legged(b));
+    if (through || seen || e.hp < e.def.hp) pullOut(w, e);
+  }
+}
+
+/** A parked getaway pulls out and runs (`stepGetaway`, and the dev console's lever); the battle's post is called. */
+export function pullOut(w: World, e: Enemy): void {
+  const c = w.objective.command;
+  const post = e.objective && c?.mobile && c.state === 'standing' ? c.mobile : null;
+  e.ai.running = true;
+  if (post) post.state = 'running';
+  w.events.push({ type: 'postRunning', id: e.id, x: e.x, y: e.y, objective: !!post });
 }
 
 /** Open, dry ground for a unit near (x, y): the nearest row that will do, a few rows either way. */
@@ -408,9 +463,11 @@ function shutIn(w: World, x: number, y: number, cols: number): boolean {
 /** Advances the objective: places the fortress guns, loses targets left behind or escaped, lays mines. */
 export function stepObjective(w: World, dt: number): void {
   const o = w.objective;
+  if (o.fortress && o.fortress.laser > 0 && towerDue(w, o.fortress.x)) wallTower(w, o.fortress);
   if (o.fortress && o.fortress.x <= frameRight(w.frame) + SPAWNER.spawnDistance) {
     const how = MODES.breach.fortress?.howitzer;
     for (const g of o.fortress.guns) {
+      if (g.placed) continue;
       // A gun that fires straight can't fire out of rock: a position rock shuts in lobs instead.
       const e = spawnEnemy(w, how && shutIn(w, g.x, g.y, how.shutIn) ? how.unit : g.id, g.x, g.y);
       e.objective = true;
@@ -438,6 +495,7 @@ export function stepObjective(w: World, dt: number): void {
   // A Pursuit's post stands alone on the lane: placed when the frame reaches it, as a fortress's is.
   const c = o.command;
   if (c?.state === 'waiting' && w.monolith && c.x <= frameRight(w.frame) + SPAWNER.spawnDistance) standPost(w, c);
+  stepGetaway(w);
   stepAlarm(w, dt);
   stepReinforce(w, dt);
   for (const e of w.enemies) {
@@ -447,6 +505,31 @@ export function stepObjective(w: World, dt: number): void {
     if (e.objective && (e.x >= w.exitX + OBJECTIVE.escapeBeyond || e.x < w.frame.left - OBJECTIVE.lostBehind)) objectiveLost(w, e);
     else if (d.kind === 'convoy' && d.mines) layMines(w, e, d.mines.range, dt);
   }
+}
+
+/**
+ * Whether a Breach wall has a heavy laser tower (SPEC §7.11), rolled on the battle seed's own stream
+ * once the hull is within its reach: if so it takes the place of one of the wall's guns (not an end's
+ * howitzer), picked on that stream, and is put down now, a target like the gun it replaces, the rest
+ * of the wall to follow when the frame reaches it.
+ */
+function wallTower(w: World, f: NonNullable<ObjectiveState['fortress']>): void {
+  const rng = new Rng(hashSeed(w.seed, 0x1a64));
+  const odds = f.laser;
+  f.laser = 0;
+  if (!rng.chance(odds)) return;
+  const how = MODES.breach.fortress!.howitzer;
+  const unit = MODES.breach.fortress!.laser.unit;
+  // Any gun but an end's howitzer: rock that would shut a straight-firing gun in is nothing to a tower that fires over it.
+  const open = f.guns.filter((g) => g.id !== how.unit);
+  if (open.length === 0) return;
+  const g = rng.pick(open);
+  g.id = unit;
+  g.placed = true;
+  const e = spawnEnemy(w, unit, g.x, g.y);
+  e.objective = true;
+  e.heading = Math.PI;
+  e.turret = Math.PI;
 }
 
 /** The Chase convoy's alarm (`MODES.chase.convoy.alarm`): the Behemoth within range of any of its vehicles. */
@@ -519,8 +602,11 @@ export function objectiveStranded(w: World, engines: readonly Enemy[]): void {
 /** A target that's gone without being destroyed: it drops out of the battle. */
 export function objectiveLost(w: World, e: Enemy): void {
   e.alive = false;
-  if (e.def.id === 'commandPost' && w.objective.command) {
-    w.objective.command.state = 'lost';
+  const c = w.objective.command;
+  if (isCommandPost(e.def.id) && c) {
+    c.state = 'lost';
+    // A mobile post over the extraction line got away; one left behind the frame is only lost.
+    if (c.mobile && e.x >= w.exitX) c.mobile.state = 'escaped';
     // A Pursuit's post is the mode's one target too.
     if (w.monolith) w.objective.lost++;
     w.events.push({ type: 'objective', what: 'lost', enemy: e.def.id, x: e.x, y: e.y, done: objectiveSettled(w.objective) });
@@ -532,7 +618,7 @@ export function objectiveLost(w: World, e: Enemy): void {
 
 /** Called by `destroyEnemy` for a target. */
 export function objectiveTaken(w: World, e: Enemy): void {
-  const post = e.def.id === 'commandPost' ? w.objective.command : null;
+  const post = isCommandPost(e.def.id) ? w.objective.command : null;
   if (post) {
     // Its orders die with it: no more reinforcements this battle.
     post.state = 'destroyed';

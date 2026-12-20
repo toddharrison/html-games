@@ -7,13 +7,15 @@ import { RUN } from '../../src/content/tuning';
 import { battleLayout, RESOLUTION } from '../../src/config';
 import { TILE } from '../../src/render/tileFrames';
 import { DOCTRINE_IDS, DOCTRINES } from '../../src/content/doctrines';
-import { benchReport, newTally, PURSUIT_BENCH, runBench, tallyReport, tallyStep, withBenchPatch, type BenchPatch } from '../../src/dev/bench';
-import { benchRun, INCOMES, RUN_FIELD, runBenchReport, runTallyReport, SPEND_OF, SPENDS, type RunResult } from '../../src/dev/runBench';
+import { apcTallyReport, benchReport, fixedTallyReport, newTally, PURSUIT_BENCH, runBench, tallyReport, tallyStep, withBenchPatch, type BenchPatch } from '../../src/dev/bench';
+import { benchPost, benchRun, INCOMES, postReport, RUN_FIELD, runBenchReport, runTallyReport, SPEND_OF, SPENDS, type RunResult } from '../../src/dev/runBench';
 import { DEMO, demoRun } from '../../src/scenes/demo';
 import { currentBattle } from '../../src/sim/run';
-import { createWorld } from '../../src/sim/world';
+import { createWorld, stepWorld } from '../../src/sim/world';
+import { IDLE_COMMAND } from '../../src/sim/behemoth';
 import { WEAPONS, type MissileSpec, type ShellSpec } from '../../src/content/weapons';
 import { destroyEnemy, spawnEnemy } from '../../src/sim/enemies';
+import { devApc } from '../../src/sim/dev';
 import { damageEnemy } from '../../src/sim/projectiles';
 import { POINT_DEFENSE_SHOT, spawnProjectile } from '../../src/sim/weapons';
 
@@ -329,6 +331,68 @@ describe('the benches\u2019 patch, mode, doctrine, and tally', () => {
     expect(report[16]!.split(/\s{2,}/)).toEqual(['Class II', 'Twin siege tank', '2', '1', '1', '1', '1', '0', '1', '0', '0', '0', '0', '2', '2', '52.0', '0.0', '52.0', '62400.0', '4.0', '4-4']);
   });
 
+  it("the tally counts a heavy laser tower's lanes, beams, and beams on the hull, and its damage beside the other fixed guns'", () => {
+    const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21 });
+    w.encounter.off = true;
+    w.behemoth.invulnerable = true;
+    const b = w.behemoth;
+    const e = spawnEnemy(w, 'laserTower', b.x + 320, b.y);
+    e.cooldown = 0;
+    e.turret = Math.PI;
+    e.ai.sighted = true;
+    const t = newTally();
+    for (let i = 0; i < 60 * 4; i++) {
+      stepWorld(w, IDLE_COMMAND);
+      tallyStep(w, t);
+      w.events.length = 0;
+    }
+    expect([t.lanes, t.beams, t.beamHits]).toEqual([1, 1, 1]);
+    expect(t.fixed.laserTower).toMatchObject({ fielded: 1, onWall: 0, seen: 1, killed: 0, hits: 1, damage: (WEAPONS.towerLaser.projectile as { damage: number }).damage });
+    expect(t.fixed.artillery.fielded).toBe(0);
+    const report = fixedTallyReport([{ name: 'Class II', tallies: [t] }]).split('\n');
+    expect(report[2]!.trim().split(/\s{2,}/)).toEqual(['battles', 'with', 'fielded', 'on wall', 'seen', 'killed', 'hits', 'dmg', 'dmg/min']);
+    expect(report.slice(3, 7).map((l) => l.split(/\s{2,}/)[1])).toEqual(['Heavy laser tower', 'Field battery', 'Howitzer pit', 'Weapon tower']);
+    expect(report[3]!.split(/\s{2,}/).slice(2, 8)).toEqual(['1', '1', '1', '0', '1', '0']);
+    expect(report[7]).toContain('lanes 1, beams 1, on the hull 1');
+  });
+
+  it("the tally counts APCs fielded, seen, and killed, their loads, drops, and troops, and their own and their troops' damage beside the tanks' and the gun truck's", () => {
+    const w = createWorld({ seed: 1, frameWidth: 324, fieldRows: 21 });
+    w.encounter.off = true;
+    w.exitX = Infinity;
+    w.enemies.length = 0;
+    w.behemoth.invulnerable = true;
+    devApc(w, 'run', { inside: ['infantry', 'sappers'], riders: 'jumpTroops' });
+    const t = newTally();
+    const run = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        stepWorld(w, IDLE_COMMAND);
+        tallyStep(w, t);
+        w.events.length = 0;
+      }
+    };
+    run(60 * 20);
+    expect(t.apc).toMatchObject({ fielded: 1, seen: 1, killed: 0, early: 0, drops: 1, teamsOut: 2, ridersDown: 2, thrown: 0, riderKills: 0, lostInside: 0 });
+    expect(t.apc.inside).toEqual({ infantry: 1, weaponsTeam: 0, sappers: 1 });
+    expect(t.apc.deck).toEqual({ infantry: 0, jumpTroops: 1 });
+    expect(t.compared.apc).toMatchObject({ fielded: 1, seen: 1 });
+    expect(t.compared.apc.hits).toBeGreaterThan(0);
+    expect(t.compared.apc.damage).toBeGreaterThan(0);
+    expect(t.apc.troopHits).toBeGreaterThan(0);
+    expect(t.compared.heavyTank.fielded).toBe(0);
+    // One killed loaded, before its drop: its teams lost inside, its riders thrown off.
+    devApc(w, 'run', { inside: ['weaponsTeam'], riders: 'infantry' });
+    run(1);
+    destroyEnemy(w, w.enemies.find((e) => e.def.apc && e.alive && e.ai.apc!.phase === 'run')!, 'shot');
+    run(1);
+    expect(t.apc).toMatchObject({ fielded: 2, killed: 1, early: 1, discharged: 1, lostInside: 0, thrown: 1, drops: 1 });
+    const report = apcTallyReport([{ name: 'Class II', tallies: [t] }]).split('\n');
+    expect(report[2]!.trim().split(/\s{2,}/)).toEqual(['battles', 'with', 'fielded', 'seen', 'killed', 'early', 'drops', 'teams out', 'riders down', 'thrown', 'rider kills', 'discharged', 'lost inside', 'loads']);
+    expect(report[3]!.split(/\s{2,}/).slice(1, 14)).toEqual(['1', '1', '2', '2', '1', '1', '1', '2', '2', '1', '0', '1', '0']);
+    expect(report[3]).toContain('Infantry squad 1, Heavy weapons team 1, Sappers 1 / Infantry squad 1, Jump troops 1');
+    expect(report.slice(8, 13).map((l) => l.split(/\s{2,}/)[1])).toEqual(['APC', 'Heavy tank', 'Light tank', 'Gun truck', 'APC troops']);
+  });
+
   it('every battle of both benches carries its tally; the tables say nothing of it unless asked', { timeout: 30_000 }, () => {
     const rows = runBench({ count: 2, seconds: 3 });
     for (const r of rows) {
@@ -351,5 +415,24 @@ describe('the benches\u2019 patch, mode, doctrine, and tally', () => {
       expect(line.startsWith(name)).toBe(true);
       expect(line.slice(name.length).trim().split(/\s{2,}/)[1]).toBe(String(run.tallies.length));
     }
+  });
+});
+
+describe('the command post bench', () => {
+  it('fights a seed’s first Decapitation objective twice, the post mobile then static, and reports the mobile one’s fate beside the static one’s', { timeout: 60_000 }, () => {
+    const results = (['mobile', 'static'] as const).map((post) => benchPost({ seed: 1, hull: 'class2', style: 'standard', post, cap: 900 }));
+    for (const r of results) {
+      expect(['killed', 'escaped', 'bypassed', 'standing']).toContain(r.fate);
+      expect(['extracted', 'destroyed', 'cutoff']).toContain(r.end);
+      // Killed, it died after it pulled out; a static post never pulls out.
+      if (r.fate === 'killed') expect(r.killed).not.toBeNull();
+    }
+    expect(results[1]!.pulled).toBeNull();
+    if (results[0]!.killed !== null) expect(results[0]!.pulled).not.toBeNull();
+    // The same twice.
+    expect(benchPost({ seed: 1, hull: 'class2', style: 'standard', post: 'mobile', cap: 900 })).toEqual(results[0]);
+    const lines = postReport(results).split('\n');
+    expect(lines.filter((l) => l.startsWith(CHASSIS.class2.name))).toHaveLength(1);
+    expect(lines.some((l) => l.startsWith(CHASSIS.lance.name))).toBe(false);
   });
 });

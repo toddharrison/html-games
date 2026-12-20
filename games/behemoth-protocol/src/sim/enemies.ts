@@ -24,6 +24,8 @@ import { sapperCourse, stepSapper } from './sappers';
 import { mayFire, pairUp, stepJump } from './jumpTroops';
 import { served } from './radar';
 import { trainSalvageShare, trainVehicleDestroyed } from './train';
+import { stepLaserTower } from './laser';
+import { apcDestroyed, stepApc } from './apc';
 
 /** Shared enemy systems: spawning an instance, movement over terrain, turret, and firing. */
 
@@ -98,23 +100,27 @@ function makeEnemy(w: World, id: EnemyId, x: number, y: number): Enemy {
 export function destroyEnemy(w: World, e: Enemy, cause: KillCause): void {
   if (!e.alive) return;
   e.alive = false;
-  w.stats.kills++;
+  // A heavy laser tower's beam is no kill of the player's (SPEC §7.11): it isn't counted, and pays nothing.
+  const credited = cause !== 'laser';
+  if (credited) w.stats.kills++;
   // Final-blast kills count toward progression like any other (SPEC §5.1).
   if (cause === 'blast') {
     w.stats.blastKills++;
     const best = w.stats.blastBest;
     if (!best || e.def.threat > ENEMIES[best].threat) w.stats.blastBest = e.def.id;
   }
-  w.events.push({ type: 'enemyDestroyed', id: e.id, enemy: e.def.id, x: e.x, y: e.y, cause });
+  w.events.push(credited ? { type: 'enemyDestroyed', id: e.id, enemy: e.def.id, x: e.x, y: e.y, cause } : { type: 'enemyBurned', id: e.id, enemy: e.def.id, x: e.x, y: e.y, cause: 'laser' });
   // A bomb goes up however its carrier dies (SPEC §7.4 bomb truck); `stepHazards` sets it off.
   const bomb = e.def.bomb;
   if (bomb) w.blasts.push({ x: e.x, y: e.y, radius: bomb.radius, damage: bomb.damage, fuse: 0, bomb: true });
   // A vehicle brews up where it died and its wreck burns (SPEC §6 "Fire"); one crushed flat or lost to the ground doesn't.
   if (e.def.mobility !== 'foot' && cause !== 'crushed' && cause !== 'hazard') burnWreck(w, e.x, e.y);
-  paySalvage(w, e.x, e.y, Math.round(e.def.salvage * (e.train ? trainSalvageShare(w, e, cause) : 1)), 'unit');
+  if (credited) paySalvage(w, e.x, e.y, Math.round(e.def.salvage * (e.train ? trainSalvageShare(w, e, cause) : 1)), 'unit');
   if (e.objective) objectiveTaken(w, e);
   // A train's vehicle wrecks where it is and parts the chain (SPEC §7.3).
   if (e.train) trainVehicleDestroyed(w, e, cause);
+  // An APC's riders are thrown off and its teams inside discharged (SPEC §7.10, sim/apc.ts).
+  if (e.def.apc) apcDestroyed(w, e);
 }
 
 export function stepEnemies(w: World, dt: number): void {
@@ -138,6 +144,11 @@ export function stepEnemies(w: World, dt: number): void {
     }
     // A sapper team on the hull is carried by it (SPEC §7.5); on the ground it walks like anyone.
     // Jump troops leap instead of walking (SPEC §7.7).
+    // Riders on an APC's deck are carried by it, and hold their fire (SPEC §7.10, `sim/apc.ts`).
+    if (e.ai.carrier !== undefined) {
+      if (!e.ai.sighted && !e.hidden && e.x <= frameRight(w.frame) && e.x >= w.frame.left) sight(w, e);
+      continue;
+    }
     if (e.def.jump) stepJump(w, e, dt);
     else if (!(e.def.sappers && stepSapper(w, e, dt))) moveEnemy(w, e, dt);
     // A bomb truck that reaches the hull goes up against it (a moving hull runs it down first, in
@@ -148,8 +159,13 @@ export function stepEnemies(w: World, dt: number): void {
       continue;
     }
     // A trapdoor team only shoots with its lid up, a masked unit with its cover off, a jump trooper on the ground off the bow.
-    const ready = e.def.trapdoor ? stepLid(w, e, dt) : e.def.masked ? stepMask(w, e, dt) : e.def.jump ? mayFire(w, e) : true;
-    if (ready) aimAndFire(w, e, dt);
+    // An APC fires only once it has unloaded.
+    const ready = e.def.trapdoor ? stepLid(w, e, dt) : e.def.masked ? stepMask(w, e, dt) : e.def.jump ? mayFire(w, e) : e.def.apc ? stepApc(w, e, dt) : true;
+    // A heavy laser tower lays its lanes and fires its beam by its own rules (SPEC §7.11, sim/laser.ts).
+    if (ready) {
+      if (e.def.laser) stepLaserTower(w, e, dt);
+      else aimAndFire(w, e, dt);
+    }
     if (e.ai.ramIn) e.ai.ramIn = Math.max(0, e.ai.ramIn - dt);
     if (!e.ai.sighted && !e.hidden && e.x <= frameRight(w.frame) && e.x >= w.frame.left) sight(w, e);
   }
@@ -262,7 +278,8 @@ function moveEnemy(w: World, e: Enemy, dt: number): void {
   // Units keep clear of each other on top of that.
   // A sapper team's own module says where it goes (its run for the hull, or its behavior at a walk).
   const want = e.def.sappers ? sapperCourse(w, e, dt) : behave(e, w, dt);
-  const apart = separation(e, w);
+  // An APC keeps clear of everyone but the riders on its own deck.
+  const apart = separation(e, e.def.apc ? { ...w, enemies: w.enemies.filter((o) => o.ai.carrier !== e.id) } : w);
   want.vx += apart.vx;
   want.vy += apart.vy;
 

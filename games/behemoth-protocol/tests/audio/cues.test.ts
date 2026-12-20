@@ -180,6 +180,21 @@ describe('cuesFor', () => {
     expect(VITAL.has('radio')).toBe(true);
   });
 
+  it("calls a battle's mobile command post pulling out on the radio, its treads clanking where it stood; a bare one only clanks", () => {
+    const at = { x: 5, y: 6 };
+    expect(cuesFor({ type: 'postRunning', id: 1, ...at, objective: true }, context())).toEqual([{ sound: 'radio', size: 1 }, { sound: 'clank', size: 0.8, ...at }]);
+    expect(sounds({ type: 'postRunning', id: 1, ...at, objective: false })).toEqual(['clank']);
+  });
+
+  it("whines in the cab as a laser tower's targeting laser is laid, never lost under other sounds; its beam heard where it strikes; a unit it kills goes up as any does", () => {
+    const lane = { id: 3, x0: 900, y0: 40, sx: 100, sy: 60, x1: -200, y1: 70 };
+    expect(cuesFor({ type: 'laserLane', ...lane, time: 2 }, context())).toEqual([{ sound: 'laserLock', size: 2 }]);
+    expect(VITAL.has('laserLock')).toBe(true);
+    expect(cuesFor({ type: 'laserBeam', ...lane, time: 1 }, context())).toEqual([{ sound: 'laserBeam', size: 1, x: 100, y: 60 }]);
+    const kill = { id: 4, enemy: 'heavyTank' as const, x: 10, y: 20 };
+    expect(cuesFor({ type: 'enemyBurned', ...kill, cause: 'laser' }, context())).toEqual(cuesFor({ type: 'enemyDestroyed', ...kill, cause: 'shot' }, context()));
+  });
+
   it("calls an endless run's supply line on the radio, the racks clanking as they fill, in the cab", () => {
     const cues = cuesFor({ type: 'supplyLine', line: 4, x: 20070, rearmed: 3, repaired: 7, threat: 7.95, doctrine: 'armoredFist' }, context());
     expect(cues.map((q) => q.sound)).toEqual(['radio', 'clank']);

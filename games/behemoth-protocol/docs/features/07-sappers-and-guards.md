@@ -2,6 +2,8 @@
 
 Part of FEATURES; the index, the tag line, and the rules are in [FEATURES.md](../FEATURES.md). The units of Dec 15's queue that work against the hull up close: sappers who board it or lay a charge on its line, and the gun truck posted to guard a battery or a wall. Split out of [07-enemies.md](07-enemies.md) and [07-encounters.md](07-encounters.md) when the first passed the docs' 30 KB guideline.
 
+Sapper teams also come inside the APC (Dec 19), out of its rear ramp when it stops ahead of the hull: [07-laser-apc-and-mobile-post.md](07-laser-apc-and-mobile-post.md) "APC".
+
 ## Sappers
 `M3` · `5db8ed2` · `playtest: pending` · SPEC §7.5, §15 "Sappers (Dec 15)", "Sappers: the shield bearer (Dec 15)", §16 Q63
 The user's request (Dec 15, 2026): infantry with a heavy charge who board the Behemoth when it is slow, set the charge against a component, and jump clear; too fast to board, they lay it in its path and fire it. One unit, `sappers` ("Sappers", a sapper team): the roster's sappers and SPEC §17 idea 1's boarders. Built in two packets (the sim; what is seen and heard).

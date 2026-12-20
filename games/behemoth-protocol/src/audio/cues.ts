@@ -71,6 +71,8 @@ export type SoundId =
   | 'monolithFall'
   | 'heavyRocket'
   | 'heavyInbound'
+  | 'laserLock'
+  | 'laserBeam'
   | 'detonation';
 
 /** Sustained sounds that keep going while their events keep coming, and fade once they stop. */
@@ -119,7 +121,7 @@ export const HOLDS: ReadonlySet<string> = new Set<HoldId>(['beam', 'scrape', 'bu
  * fight) and the moments a battle turns on. With every voice taken, one of these is never refused and
  * never cut short for another sound (`Synth.play`).
  */
-export const VITAL: ReadonlySet<SoundId> = new Set<SoundId>(['alarm', 'missileWarning', 'lockOn', 'incoming', 'heavyInbound', 'radio', 'horn', 'componentBlown', 'immobilized', 'detonation']);
+export const VITAL: ReadonlySet<SoundId> = new Set<SoundId>(['alarm', 'missileWarning', 'lockOn', 'incoming', 'heavyInbound', 'laserLock', 'radio', 'horn', 'componentBlown', 'immobilized', 'detonation']);
 
 /** Every weapon's report. A Record, so a new weapon doesn't compile until it has one. */
 export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: number }> = {
@@ -169,12 +171,15 @@ export const WEAPON_SOUNDS: Record<WeaponId, { sound: SoundId | HoldId; size: nu
   emplacementGun: { sound: 'cannon', size: 0.75 },
   bunkerRockets: { sound: 'rocket', size: 0.5 },
   towerGuns: { sound: 'autocannon', size: 0.4 },
+  // A heavy laser tower fires no rounds (its beam is the `laserBeam` cue); this is what it would sound like.
+  towerLaser: { sound: 'laserBeam', size: 1 },
   hoverGun: { sound: 'autocannon', size: 0.3 },
   truckGun: { sound: 'autocannon', size: 0.35 },
   // Big guns well off: a deep boom per gun, the volley rippling along the battery.
   batteryShells: { sound: 'howitzer', size: 1 },
   siegeCannon: { sound: 'howitzer', size: 0.95 },
   siegeAutocannon: { sound: 'autocannon', size: 0.4 },
+  apcAutocannon: { sound: 'autocannon', size: 0.4 },
   // The twin siege tank's barrels and the barrage tank's pod: the siege cannon's and the launcher's own.
   twinSiegeCannon: { sound: 'howitzer', size: 0.95 },
   barragePod: { sound: 'missile', size: 0.5 },
@@ -273,6 +278,8 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
       return [{ sound: 'revive', size: 1 }];
     case 'reloaded':
       return [{ sound: 'clank', size: 0.4 }];
+    // A unit the laser tower's beam killed goes up as any does (it is just no kill of the player's).
+    case 'enemyBurned':
     case 'enemyDestroyed': {
       const def = ENEMIES[ev.enemy];
       // Infantry make no fireball; whatever got them already made its noise.
@@ -332,6 +339,12 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
         { sound: 'thunder', size: 1, x: at.x, y: at.y },
       ];
     }
+    // A heavy laser tower's targeting laser on the hull's path (SPEC §7.11): the cab's sensors
+    // catch it and whine up to the beam (`size` = seconds to it). Its beam: heard where it strikes.
+    case 'laserLane':
+      return [{ sound: 'laserLock', size: ev.time }];
+    case 'laserBeam':
+      return [{ sound: 'laserBeam', size: ev.time, x: ev.sx, y: ev.sy }];
     case 'barrage':
       // A heavy rocket's mark: its own howl coming down in place of a shell's whistle, and the lock
       // tone in the cab, as for anything guided at the hull.
@@ -385,10 +398,17 @@ export function cuesFor(ev: SimEvent, ctx: CueContext): Cue[] {
       return [{ sound: 'missile', size: 0.2, x: ev.x, y: ev.y }];
     case 'jumpLand':
       return [{ sound: 'clank', size: 0.5, x: ev.x, y: ev.y }];
+    // An APC (SPEC §7.10): its rear ramp coming down, a heavy metal clank where it stopped.
+    case 'apcDrop':
+      return [{ sound: 'clank', size: 0.9, x: ev.x, y: ev.y }];
     // A mobile radar (SPEC §7.8): the battle's first track is called on the radio, in the cab; a
     // radar taking one later is seen by its trace, not heard.
     case 'radarTrack':
       return ev.first ? [{ sound: 'radio', size: 1 }] : [];
+    // A mobile command post pulling out (SPEC §7.9): the battle's own is called on the radio, in the
+    // cab, and its heavy treads clank into motion where it stood.
+    case 'postRunning':
+      return [...(ev.objective ? [{ sound: 'radio' as const, size: 1 }] : []), { sound: 'clank', size: 0.8, x: ev.x, y: ev.y }];
     // An armored train (SPEC §7.3): the radio calls it out, and it whistles as it pulls out of its
     // station. Stopped for good, its brakes squeal it to a stand (not off the rails: that's the pile).
     case 'trainStart':
@@ -570,6 +590,9 @@ export const MIN_GAP: Record<SoundId, number> = {
   monolithFall: 1,
   heavyRocket: 2,
   heavyInbound: 2,
+  // One a lane: two towers laying at once are two warnings.
+  laserLock: 0.3,
+  laserBeam: 0.3,
   detonation: 1,
 };
 
@@ -634,6 +657,8 @@ export const PITCH_SPREAD: Record<SoundId, number> = {
   heavyRocket: 0.8,
   // A warning: near enough fixed to be known at once.
   heavyInbound: 0.3,
+  laserLock: 0,
+  laserBeam: 0.8,
   detonation: 0.6,
 };
 

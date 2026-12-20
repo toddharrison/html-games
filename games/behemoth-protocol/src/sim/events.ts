@@ -14,8 +14,11 @@ export type Owner = 'player' | 'enemy';
  * `blast` is the reactor's detonation (it counts toward the final-blast tally); `trailer` a trailer
  * going up; `hazard` the terrain (a fuel tank going up, the ground giving way under a vehicle).
  */
-/** `friendly`: the enemy's own artillery (SPEC §7). */
-export type KillCause = 'shot' | 'crushed' | 'blast' | 'trailer' | 'hazard' | 'friendly';
+/**
+ * `friendly`: the enemy's own artillery (SPEC §7). `laser`: a heavy laser tower's beam (SPEC §7.11),
+ * no kill of the player's: it is never counted or paid for (`enemyBurned`, not `enemyDestroyed`).
+ */
+export type KillCause = 'shot' | 'crushed' | 'blast' | 'trailer' | 'hazard' | 'friendly' | 'laser';
 
 /** Where banked salvage came from: a unit destroyed, a structure knocked down, or a mode's target (its objective share). */
 export type SalvageSource = 'unit' | 'tile' | 'objective';
@@ -91,6 +94,19 @@ export type SimEvent =
   /** The weapon on trial has met its goal (SPEC §9.2): it is authorized. */
   | { type: 'trialPassed'; weapon: WeaponId }
   | { type: 'enemyDestroyed'; id: number; enemy: EnemyId; x: number; y: number; cause: KillCause }
+  /**
+   * A unit a heavy laser tower's beam killed (SPEC §7.11): it dies as any does, wreck and all, but
+   * it is no kill of the player's, so it is not an `enemyDestroyed`: nothing that counts kills or
+   * pays salvage hears of it.
+   */
+  | { type: 'enemyBurned'; id: number; enemy: EnemyId; x: number; y: number; cause: 'laser' }
+  /**
+   * A heavy laser tower (`id`) laid its targeting laser from (x0, y0) through the strike point (sx, sy)
+   * to the rake's end (x1, y1); its beam touches down in `time` s (SPEC §7.11).
+   */
+  | { type: 'laserLane'; id: number; x0: number; y0: number; sx: number; sy: number; x1: number; y1: number; time: number }
+  /** Its beam touches down at (sx, sy) and rakes out to (x1, y1) over `time` s. */
+  | { type: 'laserBeam'; id: number; x0: number; y0: number; sx: number; sy: number; x1: number; y1: number; time: number }
   /** An armored train (SPEC §7.3) pulls out of its station as the battle opens; `gun`: it has a railway gun. */
   | { type: 'trainStart'; x: number; y: number; engines: number; gun: boolean }
   /** Vehicles stranded behind a wreck (`cars` of them) are abandoned by their crews; the scuttling charges are counting down. */
@@ -180,6 +196,8 @@ export type SimEvent =
   | { type: 'lidDuck'; id: number; x: number; y: number }
   /** The Behemoth came within range of the Chase convoy for the first time: it scatters (`MODES.chase.convoy.alarm`). */
   | { type: 'convoyAlarm'; x: number; y: number }
+  /** A mobile command post (SPEC §7.9) pulled out to run, at (x, y). `objective`: it is the battle's command post (the banner and the radio call). */
+  | { type: 'postRunning'; id: number; x: number; y: number; objective: boolean }
   /** A bomb truck started its run at the Behemoth (SPEC §7.4). */
   | { type: 'charge'; id: number; x: number; y: number }
   /** A sapper team (SPEC §7.5) reached the hull's side and started to climb it. */
@@ -204,6 +222,12 @@ export type SimEvent =
   | { type: 'jumpTakeOff'; id: number; x: number; y: number; toX: number; toY: number; time: number }
   /** A jump trooper came down at (x, y). */
   | { type: 'jumpLand'; id: number; x: number; y: number }
+  /** An APC (SPEC §7.10) stopped at (x, y), facing `heading`, and its ramp is coming down; `riders`: the soldiers jumping down off its deck. */
+  | { type: 'apcDrop'; id: number; x: number; y: number; heading: number; riders: number }
+  /** A team (`unit`, its new `team` id) came out of an APC's rear ramp, or out of its wreck, at (x, y). */
+  | { type: 'apcUnload'; id: number; unit: EnemyId; team: number; x: number; y: number }
+  /** An APC was destroyed with troops aboard: `inside` teams lost with it, `thrown` riders thrown off its deck. */
+  | { type: 'apcLost'; id: number; x: number; y: number; inside: number; thrown: number }
   /** A mobile radar (SPEC §7.8) gained a track on the hull: the dish at (x, y). `first`: the battle's first track by any radar (the radio call). */
   | { type: 'radarTrack'; id: number; x: number; y: number; first?: true }
   /** A mini-boss came into view for the first time (`EnemyDef.callout`). */

@@ -441,11 +441,25 @@ describe('no end but the detonation', () => {
 });
 
 describe('the score', () => {
-  it('is the distance, a kill’s worth for every kill, and a blast kill’s worth on top, in metres', () => {
-    expect(endlessScore({ distance: 1234, kills: 40, blastKills: 6 })).toEqual({ distance: 1234, kills: 40 * ENDLESS.kill, blast: 6 * ENDLESS.blastKill, total: 1234 + 40 * ENDLESS.kill + 6 * ENDLESS.blastKill });
-    expect(endlessScore({ distance: 0, kills: 0, blastKills: 0 })).toEqual({ distance: 0, kills: 0, blast: 0, total: 0 });
-    expect(endlessScore({ distance: 500, kills: 0, blastKills: 0 }).total).toBe(500);
-    expect([ENDLESS.kill, ENDLESS.blastKill, ENDLESS.threatStep, ENDLESS.repair, ENDLESS.lineSpacing]).toEqual([5, 50, 0.5, 0.35, 5000]);
+  it('is the distance, the salvage earned at a salvage point’s worth, and a blast kill’s worth for each the blast took, in metres', () => {
+    const salvage = Math.floor(400 * ENDLESS.salvage);
+    expect(endlessScore({ distance: 1234, salvage: 400, blastKills: 6 })).toEqual({ distance: 1234, salvage, blast: 6 * ENDLESS.blastKill, total: 1234 + salvage + 6 * ENDLESS.blastKill });
+    expect(endlessScore({ distance: 0, salvage: 0, blastKills: 0 })).toEqual({ distance: 0, salvage: 0, blast: 0, total: 0 });
+    expect(endlessScore({ distance: 500, salvage: 0, blastKills: 0 }).total).toBe(500);
+    // Whole metres: a part's fraction is dropped.
+    const odd = endlessScore({ distance: 7, salvage: 3, blastKills: 0 });
+    expect(Number.isInteger(odd.salvage) && Number.isInteger(odd.total)).toBe(true);
+    expect([ENDLESS.salvage, ENDLESS.blastKill, ENDLESS.threatStep, ENDLESS.repair, ENDLESS.lineSpacing]).toEqual([0.75, 50, 0.5, 0.35, 5000]);
+  });
+
+  it('kills add nothing of their own: a run with many kills and no salvage scores its distance and its blast', () => {
+    const w = endless(8, 'class2');
+    w.behemoth.x = START_X + 2345 * ENDLESS.unitsPerMetre;
+    w.stats.kills = 900;
+    w.stats.blastKills = 4;
+    w.stats.salvage = 0;
+    expect(endlessScore({ distance: endlessDistance(w), salvage: w.stats.salvage, blastKills: w.stats.blastKills })).toEqual({ distance: 2345, salvage: 0, blast: 4 * ENDLESS.blastKill, total: 2345 + 4 * ENDLESS.blastKill });
+    expect(Object.keys(ENDLESS)).not.toContain('kill');
   });
 });
 

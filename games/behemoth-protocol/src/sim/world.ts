@@ -24,13 +24,14 @@ import { endVolleys, stepEnemies } from './enemies';
 import { stepLastStand, type LastStandState } from './lastStand';
 import { createMonolith, stepMonolith, type MonolithState } from './monolith';
 import { createObjective, planFortress, startObjective, stepObjective, type ObjectiveSpec, type ObjectiveState } from './objective';
-import type { Barrage, Drone, Enemy, GroundCharge, HullCharge, Mine, OilSpill, Pool, Projectile, TileFire } from './entities';
+import type { Barrage, Drone, Enemy, GroundCharge, HullCharge, LaserLane, Mine, OilSpill, Pool, Projectile, TileFire } from './entities';
 import type { RoundSpec, WeaponId } from '../content/weapons';
 import type { SimEvent } from './events';
 import { centerFrame, createFrame, frameRight, stepFrame, type FrameState } from './frame';
 import { SIM_DT } from './loop';
 import { stepPools } from './pools';
 import { carryBoarders, hideWaiting, stepCharges } from './sappers';
+import { concealRiders, dischargeWrecks } from './apc';
 import { stepSpills } from './spills';
 import { stepFire } from './fire';
 import { stepLightning } from './lightning';
@@ -141,6 +142,8 @@ export interface World {
   blasts: TerrainBlast[];
   /** Artillery target zones with a volley on the way (SPEC §7). */
   barrages: Barrage[];
+  /** Heavy laser towers' lanes, their targeting laser up or their beam burning (SPEC §7.11, `sim/laser.ts`). */
+  lanes: LaserLane[];
   /** A mobile radar has held a track on the hull this battle (SPEC §7.8: the first gets a radio call). */
   radarTracked?: true;
   /** The drones' once-a-battle revive: drone-seconds of work done while it's under way. */
@@ -269,6 +272,7 @@ export function createWorld(opts: WorldOptions): World {
     rareRng: new Rng(hashSeed(opts.seed, 0x1a78)),
     blasts: [],
     barrages: [],
+    lanes: [],
     revive: null,
     revived: false,
     events: [],
@@ -411,6 +415,8 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   if (!w.dev.frozen) stepCivilians(w, dt);
   stepConcealment(w, dt);
   hideWaiting(w);
+  dischargeWrecks(w);
+  concealRiders(w);
   // Buildings knocked down this step pay out (SPEC §8.1).
   for (const d of w.terrain.takeSalvageDrops()) paySalvage(w, d.x, d.y, d.amount, 'tile');
 
@@ -421,6 +427,8 @@ export function stepWorld(w: World, cmd: PlayerCommand): void {
   w.projectiles = w.projectiles.filter((p) => p.alive);
   if (w.charges.length > 0) w.charges = w.charges.filter((c) => c.alive && c.x > despawnX);
   w.barrages = w.barrages.filter((z) => z.until > w.time);
+  // A lane goes when it has fired out, and with its tower (dead, gone, or stunned) or the hull.
+  if (w.lanes.length > 0) w.lanes = w.lanes.filter((l) => !l.done && !b.destroyed && w.enemies.some((e) => e.id === l.id && !e.stunned));
 }
 
 /**

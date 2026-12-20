@@ -155,7 +155,7 @@ function previewSummary(run: RunState, outcome: 'won' | 'failed' | 'destroyed') 
 
 /** A made-up endless summary for `?summary=endless` (practice): a run that beat the best before it. */
 function previewEndless(run: RunState): EndlessSummary {
-  const [distance, kills, blastKills] = [5818, 330, 14];
+  const [distance, kills, salvage, blastKills] = [5818, 330, 2310, 14];
   return {
     callsign: run.callsign,
     hull: run.behemoth.chassis,
@@ -166,9 +166,10 @@ function previewEndless(run: RunState): EndlessSummary {
     startLine: 0,
     lines: 11,
     kills,
+    salvage,
     time: 1534,
     blast: { kills: blastKills, best: 'heavyTank', stand: { time: 23, waves: 2 } },
-    score: endlessScore({ distance, kills, blastKills }),
+    score: endlessScore({ distance, salvage, blastKills }),
     best: { counted: true, beaten: true, previous: { score: 6215, distance: 3870, callsign: 'Marchosias', hull: 'dreadnought', seed: 11, date: '2026-12-15' } },
   };
 }

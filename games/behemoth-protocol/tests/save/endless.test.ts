@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ENDLESS_KEY, loadEndlessBest, offerEndlessBest, type EndlessBest } from '../../src/save/endless';
 import { loadRun, RUN_SAVE_KEY, saveRun } from '../../src/save/runSave';
 import type { StorageLike } from '../../src/save/store';
+import { ENDLESS } from '../../src/content/tuning';
+import { endEndless } from '../../src/scenes/endless';
+import { endlessWorldOptions } from '../../src/sim/endless';
 import { newRun } from '../../src/sim/run';
+import { createWorld, START_X } from '../../src/sim/world';
 
 /** The endless best (SPEC §3.2 "The record") and an endless run's hands off the run save (§3.2 "One sitting"). */
 
@@ -55,6 +59,36 @@ describe('the endless best', () => {
     const better = best(5001, { callsign: 'Asmodeus', hull: 'skimmer', distance: 2210, seed: 3, date: '2026-12-16' });
     expect(offerEndlessBest(better, s)).toEqual({ beaten: true, previous: best(5000) });
     expect(loadEndlessBest(s)).toEqual(better);
+  });
+
+  it('an old best, scored before salvage counted, loads and stands as it was stored; a run beats it only by scoring more', () => {
+    const s = memory();
+    // A best as the Dec 15 build wrote it (its score the distance, 5 m a kill, and the blast's bonus): no new field, the same version.
+    const old = JSON.stringify({ version: 1, best: { score: 8168, distance: 5818, callsign: 'Marchosias', hull: 'class2', seed: 7919, date: '2026-12-15' } });
+    s.data.set(ENDLESS_KEY, old);
+    expect(loadEndlessBest(s)).toEqual({ score: 8168, distance: 5818, callsign: 'Marchosias', hull: 'class2', seed: 7919, date: '2026-12-15' });
+    // A run under the new score: level with it is not kept, and the file stays byte for byte.
+    const run = (salvage: number) => {
+      const w = createWorld(endlessWorldOptions(3, 'class2', 324, 21));
+      w.behemoth.x = START_X + 6000 * ENDLESS.unitsPerMetre;
+      w.stats.salvage = salvage;
+      w.stats.blastKills = 0;
+      return endEndless({ seed: 3, callsign: 'Belial' }, w, true, s, '2026-12-19');
+    };
+    // The salvage that brings a 6,000 m run level with 8,168, and one point more.
+    let level = 0;
+    while (Math.floor((level + 1) * ENDLESS.salvage) <= 2168) level++;
+    expect(6000 + Math.floor(level * ENDLESS.salvage)).toBeLessThanOrEqual(8168);
+    const short = run(level);
+    expect(short.best).toEqual({ counted: true, beaten: false, previous: loadEndlessBest(s) });
+    expect(s.data.get(ENDLESS_KEY)).toBe(old);
+    s.writes.length = 0;
+    const beat = run(level + 1);
+    expect(beat.score.total).toBeGreaterThan(8168);
+    expect(beat.best.beaten).toBe(true);
+    expect(beat.best.previous?.score).toBe(8168);
+    expect(loadEndlessBest(s)).toEqual({ score: beat.score.total, distance: 6000, callsign: 'Belial', hull: 'class2', seed: 3, date: '2026-12-19' });
+    expect(JSON.parse(s.data.get(ENDLESS_KEY)!).version).toBe(1);
   });
 
   it('survives a reload: a fresh read of the same storage has it', async () => {

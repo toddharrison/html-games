@@ -31,7 +31,7 @@ Raised by the rework's second pass (Nov 24):
 
 22. **Longer cars cost balance (§T4, §T5).** Longer cars make a longer train and a longer chase under fire. At 40 × 18 the autopilot's wins fell from 24 of 32 to 16, so the cars are 38 × 18 (you said "slightly") and the pace is eased from 0.78 to 0.75 of top speed; that measures 22 of 32. Would you rather keep the pace and have fewer cars, or longer cars still and a slower train?
 23. **Which track the train runs on (§T3).** The one nearer the lane, so the fight is at the same distance as before and wrecks are thrown across the second track. The other choice puts an empty track between the Behemoth and the train. Nothing runs on the second track; a second train, or the train switching tracks, would be new work.
-24. **Train sounds (§T13).** Wheels, an engine's exhaust beat, a whistle, derailing, and brakes, all synthesized. I can't hear them: the levels and the whistle's chord are set by reasoning, not by ear, and want your ears most of all.
+24. ~~**Train sounds (§T13).**~~ *user, Dec 19:* closed as built ("mark sound and music questions as completed").
 Raised by the third pass (Nov 24), all in §T20:
 
 25. **Which way attack trains come.** From behind, overtaking: they run the same way as everything else, faster than the hull can go, so each is a drive-by of 15–30 s. Oncoming trains on the other track (a closing speed of 100+, a few seconds each) would be a different, sharper thing. Which did you picture, or both?
@@ -44,7 +44,7 @@ Raised by the third pass (Nov 24), all in §T20:
 
 Raised by the sounds' second pass (Nov 24, §T13):
 
-32. **More whistles, and how many is too many.** You asked for more train sounds, whistles, and a bit louder rails. My calls: the wheels are up about 3 dB and the whistle about 2 dB with them (so the louder wheels don't bury it); the armored train whistles every 16–30 s (it was 24–44) with five signals in place of one; attack trains have a shriller whistle of their own and sound it every 8–14 s as they pass; a train whistles going into a tunnel and shrieks short blasts when it hits you. Is that the right amount, and do the two whistles tell the trains apart? Left out: a flange squeal on the bends (the line steps tile by tile, so it would chirp), a bell, the railway gun's traverse.
+32. ~~**More whistles, and how many is too many.**~~ *user, Dec 19:* closed as built ("mark sound and music questions as completed").
 
 Raised by the fourth pass (Nov 24, §T21):
 

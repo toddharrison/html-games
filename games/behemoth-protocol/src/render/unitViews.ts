@@ -14,8 +14,10 @@ import { viewAngle, viewX, viewY } from '../viewTransform';
 
 /** Sprites for enemies and projectiles, kept in sync with sim entities by id. */
 
-/** Units are drawn at depth 3, their turrets just over that; troops riding a train car go over both. */
+/** Units are drawn at depth 3, their turrets just over that; troops riding a train car or an APC go over both. */
 const RIDER_DEPTH = 3.2;
+/** How dark a tall emplacement's shadow lies on the ground (`EnemyArt.tall`). */
+const TALL_SHADOW_ALPHA = 0.5;
 
 class EnemyView {
   readonly body: Phaser.GameObjects.Image;
@@ -27,6 +29,9 @@ class EnemyView {
   private nest: Phaser.GameObjects.Image | null = null;
   /** A unit that leaves the ground (jump troops): its shadow (its own silhouette), which it rises off in the air. */
   private readonly shadow: Phaser.GameObjects.Image | null;
+  /** A tall emplacement (`EnemyArt.tall`): the pylon its turret stands on, and its long shadow. */
+  private readonly column: Phaser.GameObjects.Image | null;
+  private readonly tallShadow: Phaser.GameObjects.Image | null;
   /** Its point-defense mount (`EnemyArt.pd`), turned to where the gun last laid. */
   private readonly pd: Phaser.GameObjects.Image | null;
   /** The tip of its point-defense gun as last drawn (sim coordinates), where its laser's line starts. */
@@ -56,6 +61,9 @@ class EnemyView {
     if (e.def.jump) this.body.setOrigin(JUMP_TROOPER.cx / JUMP_TROOPER.w, 0.5);
     this.shadow = e.def.jump ? scene.add.image(0, 0, art.body).setOrigin(this.body.originX, 0.5).setTint(0x000000).setTintMode(Phaser.TintModes.FILL) : null;
     this.turret = art.turret ? scene.add.image(0, 0, art.turret.key).setOrigin(art.turret.pivotX / art.turret.w, 0.5).setDepth(3.1) : null;
+    this.column = art.tall ? scene.add.image(0, 0, art.tall.column).setOrigin(0.5, 1).setDepth(3.05) : null;
+    this.tallShadow = art.tall ? scene.add.image(0, 0, art.tall.shadow).setDepth(2.95).setAlpha(TALL_SHADOW_ALPHA) : null;
+    if (art.tall && this.tallShadow) this.tallShadow.setOrigin(art.tall.foot / this.tallShadow.width, art.tall.foot / this.tallShadow.height);
     this.glint = scene.add.image(0, 0, 'glint').setDepth(6.5).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.pd = art.pd && e.def.pointDefense ? scene.add.image(0, 0, art.pd.key ?? 'pd_mount').setOrigin((PD_MOUNT.pivotX + 0.5) / PD_MOUNT.w, 0.5).setDepth(3.12) : null;
     this.extra = (art.extra ?? []).map((t) => ({
@@ -85,9 +93,14 @@ class EnemyView {
     const mask = ENEMY_ART[e.def.id].masked;
     const covered = !!mask && masked(e);
     if (mask) this.body.setTexture(covered ? mask : ENEMY_ART[e.def.id].body);
+    // An APC unloading has its ramp down (SPEC §7.10).
+    const ramp = ENEMY_ART[e.def.id].ramp;
+    if (ramp) this.body.setTexture(e.ai.apc?.phase === 'drop' ? ramp : ENEMY_ART[e.def.id].body);
     // Troops on a train car's roof are drawn over it and its turrets, in a sandbagged nest that
     // turns with the car. Down off it, the nest stays behind (gone).
-    this.body.setDepth(e.ai.riding ? RIDER_DEPTH : 3);
+    // Troops riding an APC's deck are drawn over it the same way, with no nest.
+    const deck = e.ai.carrier !== undefined;
+    this.body.setDepth(e.ai.riding || deck ? RIDER_DEPTH : 3);
     if (e.ai.riding) {
       this.nest ??= this.body.scene.add.image(0, 0, 'rider_nest').setDepth(RIDER_DEPTH - 0.05);
       this.nest.setPosition(x, y).setRotation(viewAngle(at.heading)).setVisible(!e.ai.under && !e.hidden);
@@ -101,7 +114,11 @@ class EnemyView {
       this.body.setTexture(shut ? lid.shut : lid.open).setPosition(x, y).setRotation(shut ? 0 : viewAngle(at.turret));
     } else if (this.turret) {
       this.body.setPosition(x, y).setRotation(viewAngle(at.heading));
-      this.turret.setPosition(x, y).setRotation(viewAngle(at.turret));
+      // A tall emplacement's turret stands on its pylon, up the screen, its shadow thrown down and to the right.
+      const lift = ENEMY_ART[e.def.id].tall?.lift ?? 0;
+      this.turret.setPosition(x, y - lift).setRotation(viewAngle(at.turret));
+      this.column?.setPosition(x, y);
+      this.tallShadow?.setPosition(x, y);
       if (e.def.radar) {
         // A radar's dish (SPEC §7.8): on the hull while it tracks, sweeping round otherwise; still while it's stunned.
         const b = w.behemoth;
@@ -114,7 +131,7 @@ class EnemyView {
       // ground the way its launcher points.
       const up = aloft(e);
       const look = jumpLook(up, altitude(e), this.clock);
-      this.body.setTexture(look.key).setScale(look.scale).setDepth(look.depth).setPosition(x, y).setRotation(viewAngle(up ? at.heading : at.turret));
+      this.body.setTexture(look.key).setScale(look.scale).setDepth(deck ? RIDER_DEPTH : look.depth).setPosition(x, y).setRotation(viewAngle(up ? at.heading : at.turret));
       this.shadow
         .setPosition(Math.round(x + look.shadow.x), Math.round(y + look.shadow.y))
         .setRotation(this.body.rotation)
@@ -145,7 +162,7 @@ class EnemyView {
       this.pdMuzzle = { x: px + Math.cos(aim) * muzzle, y: py + Math.sin(aim) * muzzle };
     }
     // Telegraph: the glint grows and brightens as the shot approaches.
-    showGlint(this.glint, e, e.def.aimTime, at.x, at.y, at.turret);
+    showGlint(this.glint, e, e.def.aimTime, at.x, at.y, at.turret, ENEMY_ART[e.def.id].tall?.lift);
     // Extra turrets ride the hull at their pivots (their angles aren't interpolated).
     e.guns.forEach((g, i) => {
       const v = this.extra[i];
@@ -167,13 +184,14 @@ class EnemyView {
     // Concealed units melt into the trees, and pop out quickly when spotted.
     const fade = e.hidden ? -dt / EnemyView.HIDE_SECONDS : dt / EnemyView.REVEAL_SECONDS;
     this.visibility = Phaser.Math.Clamp(this.visibility + fade, 0, 1);
-    for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...(this.pd ? [this.pd] : []), ...this.extra.map((v) => v.img)]) {
+    for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...(this.column ? [this.column] : []), ...(this.pd ? [this.pd] : []), ...this.extra.map((v) => v.img)]) {
       if (this.flash > 0 || strobe) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
       else img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
       // A train's vehicle in a tunnel is under the ground.
       img.setAlpha(this.visibility).setVisible(this.visibility > 0 && !e.ai.under && !(covered && img !== this.body));
     }
     this.shadow?.setAlpha(JUMP_LOOK.shadow.alpha * this.visibility).setVisible(this.visibility > 0 && !e.ai.under);
+    this.tallShadow?.setAlpha(TALL_SHADOW_ALPHA * this.visibility).setVisible(this.visibility > 0);
     if (e.ai.under) {
       this.glint.setVisible(false);
       for (const v of this.extra) v.glint.setVisible(false);
@@ -184,6 +202,8 @@ class EnemyView {
     this.body.destroy();
     this.nest?.destroy();
     this.shadow?.destroy();
+    this.column?.destroy();
+    this.tallShadow?.destroy();
     this.turret?.destroy();
     this.pd?.destroy();
     this.glint.destroy();
@@ -199,7 +219,7 @@ class EnemyView {
  * the shot approaches; hidden otherwise. A gun of several barrels (the twin siege tank's) shows it at
  * each barrel in turn, before each round.
  */
-function showGlint(glint: Phaser.GameObjects.Image, g: EnemyGun, aimTime: number, x: number, y: number, turret: number): void {
+function showGlint(glint: Phaser.GameObjects.Image, g: EnemyGun, aimTime: number, x: number, y: number, turret: number, lift = 0): void {
   const t = telegraph(g, aimTime);
   if (!t || !g.weapon) {
     glint.setVisible(false);
@@ -207,7 +227,7 @@ function showGlint(glint: Phaser.GameObjects.Image, g: EnemyGun, aimTime: number
   }
   const m = muzzleAt({ x, y }, turret, g.weapon, t.barrel);
   glint
-    .setPosition(viewX(m.x, m.y), viewY(m.x))
+    .setPosition(viewX(m.x, m.y), viewY(m.x) - lift)
     .setScale(t.progress < 0.5 ? 1 : 2)
     .setAlpha(0.5 + 0.5 * t.progress)
     .setVisible(true);

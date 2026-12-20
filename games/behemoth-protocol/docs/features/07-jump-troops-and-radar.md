@@ -2,6 +2,8 @@
 
 Part of FEATURES; the index, the tag line, and the rules are in [FEATURES.md](../FEATURES.md). Dec 15's second queue: the first enemy that leaves the ground (jump troops) and the first whose danger is what it does for the others (the mobile radar). Split out beside [07-sappers-and-guards.md](07-sappers-and-guards.md), which is near the docs' 30 KB guideline.
 
+A jump pair can also ride the APC's deck (Dec 19), jumping down when it stops ahead of the hull or thrown off when it dies: [07-laser-apc-and-mobile-post.md](07-laser-apc-and-mobile-post.md) "APC".
+
 ## Jump troops
 `M3` · `5db8ed2` · `playtest: pending` · SPEC §7.7, §15 "Jump troops (Dec 15)", §16 Q66
 The user (Dec 15, 2026): "a small squad, maybe 2, that are jump jet power armor soldiers. they can only be hit when in the air by point defence"; then "yes to the job, incoming fire first. think that hunter drones should be able to engage them too". The infantry a fast hull can't outrun, and a second job for the hull's point defense and its hunter drones. Built in two packets (the sim; what is seen and heard). The numbers are mine, provisional (§16 Q66).

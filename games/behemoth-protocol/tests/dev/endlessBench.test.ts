@@ -24,17 +24,21 @@ describe('the endless bench', () => {
         expect(r.ended).toBe('cap');
         expect(r.seconds).toBeCloseTo(15, 1);
         expect(r.score.distance).toBeGreaterThan(20);
-        expect(r.score.total).toBe(r.score.distance + r.kills * ENDLESS.kill + r.blastKills * ENDLESS.blastKill);
+        expect(r.score.salvage).toBe(Math.floor(r.salvage * ENDLESS.salvage + 1e-9));
+        expect(r.score.total).toBe(r.score.distance + r.score.salvage + r.blastKills * ENDLESS.blastKill);
       }
     }
     const [head, ...rest] = endlessReport(all).split('\n');
-    expect(head!.split(/\s{2,}/)).toEqual(['hull', 'runs', 'dist', 'best', 'lines', 'kills', 'blast', 'kills m', 'blast m', 'score', 'best', 'reactor', 'drive', 'cap']);
+    expect(head!.split(/\s{2,}/)).toEqual(['hull', 'runs', 'dist', 'best', 'lines', 'kills', 'salvage', 'blast', 'salvage m', 'blast m', 'score', 'best', 'dist %', 'salv %', 'blast %', 'reactor', 'drive', 'cap']);
     expect(rest).toHaveLength(HULLS.length);
     rest.forEach((line, i) => {
       expect(line.startsWith(CHASSIS[HULLS[i]!].name)).toBe(true);
-      // Runs, distance, best, then lines, kills, and blast kills to a tenth, then whole metres and counts.
+      // Runs, distance, best, then lines, kills, salvage, and blast kills to a tenth, then whole metres, whole percents, and counts.
       const cells = line.slice(13).trim().split(/\s+/);
-      expect(cells).toEqual(['2', ...Array(2).fill(expect.stringMatching(/^\d+$/)), ...Array(3).fill(expect.stringMatching(/^\d+\.\d$/)), ...Array(4).fill(expect.stringMatching(/^\d+$/)), '0', '0', '2']);
+      expect(cells).toEqual(['2', ...Array(2).fill(expect.stringMatching(/^\d+$/)), ...Array(4).fill(expect.stringMatching(/^\d+\.\d$/)), ...Array(7).fill(expect.stringMatching(/^\d+$/)), '0', '0', '2']);
+      // The shares are of the mean score, and come to about a hundred.
+      const [d, sv, bl] = cells.slice(11, 14).map(Number);
+      expect(Math.abs(d! + sv! + bl! - 100)).toBeLessThanOrEqual(2);
     });
     // One hull by name plays its rows as in the every-hull run.
     expect(runEndlessBench({ count: 2, seconds: 15, hull: 'skimmer' })).toEqual(all[HULLS.indexOf('skimmer')]!.rows);
@@ -50,12 +54,14 @@ describe('the endless bench', () => {
       // A start line's distance is in the score; the lines counted are those crossed.
       expect(r.score.distance).toBeGreaterThanOrEqual((30 + r.lines) * 500);
       expect(r.score.distance).toBeLessThan((31 + r.lines) * 500);
-      expect(r.score.kills).toBe(r.kills * ENDLESS.kill);
+      expect(r.score.salvage).toBe(Math.floor(r.salvage * ENDLESS.salvage + 1e-9));
       expect(r.score.blast).toBe(r.blastKills * ENDLESS.blastKill);
       expect(r.kills).toBeGreaterThanOrEqual(r.blastKills);
-      expect(r.score.total).toBe(r.score.distance + r.score.kills + r.score.blast);
+      expect(r.score.total).toBe(r.score.distance + r.score.salvage + r.score.blast);
     }
     expect(rows.some((r) => r.kills > 0)).toBe(true);
+    // Kills pay salvage, so a run that kills banks some, and that is what scores.
+    expect(rows.some((r) => r.salvage > 0 && r.score.salvage > 0)).toBe(true);
     const report = endlessReport([{ hull: 'lance', rows }]);
     expect(endlessReport([{ hull: 'lance', rows: once() }])).toBe(report);
     expect(report.split('\n')[1]!.trim().split(/\s+/).slice(-3)).toEqual([String(rows.filter((r) => r.ended === 'reactor').length), String(rows.filter((r) => r.ended === 'drive').length), '0']);

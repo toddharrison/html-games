@@ -44,6 +44,9 @@ import { DRIVE, planLine, steerPlan, type DriveFacts, type LineFight } from './b
  *   into that, braking only for what it can't crush), and under `lead.press` it surges whatever is
  *   ahead. The command post is the mode's target like any other; with nothing aboard that could
  *   shoot it, it steers onto the post to plow it.
+ * - A mobile command post that has pulled out (SPEC §7.9) is chased: it surges after it while it is
+ *   far ahead (holding cruise into what it would pay for), then sits on its tail, its guns on the post's
+ *   rear, braking to let it back in front rather than overrun it; it shoots it as any target.
  */
 
 export const BOT = {
@@ -99,6 +102,12 @@ export const BOT = {
   dronePull: 0.15,
   droneIn: 0.9,
   pointBlank: 0.5,
+  /**
+   * A mobile command post on the run (SPEC §7.9): it surges after one more than `far` ahead of the
+   * hull's nose, holds cruise inside that, and brakes inside `near`, or with the post level or behind,
+   * so it stays on its tail, its guns on the post's rear, rather than overrunning it.
+   */
+  chase: { near: 40, far: 120 },
 } as const;
 
 /** The standard style's command: the title's preview, the weapon lab, and the tests. */
@@ -123,6 +132,9 @@ export function botCommand(w: World, style: BotStyleId): PlayerCommand {
 
   // A convoy still ahead: run it down. Fortress guns ahead and in sight: slow down and shoot.
   const objectivesAhead = w.enemies.filter((e) => e.alive && e.objective && e.x > b.x);
+  // A mobile command post on the run, anywhere in the frame or ahead of it.
+  const nose = b.x + b.chassis.length / 2;
+  const chasing = w.enemies.find((e) => e.alive && e.objective && e.ai.running && e.x > w.frame.left);
   const drive = BOT_STYLES[style].drive;
   let throttle: -1 | 0 | 1 = 0;
   // Something on its line ahead that it can't crush, or anything it pays for close ahead: no surging into
@@ -138,6 +150,10 @@ export function botCommand(w: World, style: BotStyleId): PlayerCommand {
   else if (plan.hard >= drive.brakeAt) throttle = -1;
   // An armored train outruns a cruise: surge the whole way up it, easing off only once level with the lead engine.
   else if ((w.objective.mode === 'chase' || w.objective.mode === 'intercept') && objectivesAhead.length > 0) throttle = walled ? 0 : 1;
+  // A mobile command post that has pulled out (SPEC §7.9) runs slower than the hull's cruise: run it
+  // down, surging while it is far ahead, then sit on its tail where the guns are on its rear, braking
+  // to let it back out in front if the hull has come up level with it.
+  else if (chasing) throttle = chasing.x - nose < BOT.chase.near ? -1 : chasing.x - nose < BOT.chase.far || walled ? 0 : 1;
   else if (w.objective.mode === 'breach' && objectivesAhead.some((e) => e.x < top)) throttle = -1;
   // Fighting from reach: a gun ahead just outside its own reach, and inside the hull's, is fought from there.
   else if (fight.standOff > 0 && seen.some((e) => standsOff(b, e, fight.standOff))) throttle = -1;

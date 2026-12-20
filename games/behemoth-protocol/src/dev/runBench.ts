@@ -9,7 +9,9 @@ import { battleWorldOptions } from '../sim/battleSetup';
 import { applyAction, quote, type DepotAction } from '../sim/depot';
 import { chooseEventOption } from '../sim/mapEvents';
 import type { DirectiveId } from '../content/directives';
-import { completeBattle, directiveFor, enterMapNode, leaveDepot, newRun, summarizeRun, unusedActionsWorth, type RunSummary } from '../sim/run';
+import { completeBattle, directiveFor, enterMapNode, leaveDepot, newRun, summarizeRun, unusedActionsWorth, type RunState, type RunSummary } from '../sim/run';
+import { objectiveNode } from '../sim/sectorMap';
+import { isCommandPost } from '../sim/objective';
 import { createWorld, stepWorld } from '../sim/world';
 import { newTally, tallyReport, tallyStep, type BenchTally } from './bench';
 
@@ -246,5 +248,79 @@ export function runBenchReport(results: readonly RunResult[]): string {
   );
   const stuck = results.filter((r) => r.end === 'stuck');
   if (stuck.length > 0) lines.push('', `Stuck:${stuck.map((r) => `${CHASSIS[r.hull].name} ${r.style} seed ${r.seed}: ${r.stuck}`).join('; ')}`);
+  return lines.join('\n');
+}
+
+/** A Decapitation objective's command post in one battle of `benchPost`: what became of it, and when. */
+export interface PostResult {
+  seed: number;
+  hull: ChassisId;
+  post: 'mobile' | 'static';
+  /** Destroyed; got away over the extraction line; left behind; or still standing when the battle ended (the hull destroyed, or cut off). */
+  fate: 'killed' | 'escaped' | 'bypassed' | 'standing';
+  /** How the battle ended for the hull. */
+  end: 'extracted' | 'destroyed' | 'cutoff';
+  /** Sim seconds the mobile post pulled out, and the post died; null if it never did. */
+  pulled: number | null;
+  killed: number | null;
+}
+
+/**
+ * The command post bench (`npm run bench -- --posts N`, scripts/bench.mjs; SPEC §7.9): a Decapitation
+ * run of seed `seed` on Normal, straight into its first sector's objective battle with the hull's own
+ * loadout, fought by the bot of `style` with the post forced `post` (mobile or static), so the two are
+ * the same battle but for the post. Pure.
+ */
+export function benchPost(o: { seed: number; hull: ChassisId; style: BotStyleId; post: 'mobile' | 'static'; cap: number }): PostResult {
+  const fresh = newRun(o.seed, o.hull, [], {}, [], NO_UPGRADES, 'decapitation', RUN_BENCH_DEFAULTS.difficulty, RUN_BENCH_DEFAULTS.sectors);
+  const at = { sector: 0, node: objectiveNode(fresh.map, 0)!.id };
+  const run: RunState = { ...fresh, at, path: [at], next: 'battle' };
+  const w = createWorld(battleWorldOptions(run, RUN_FIELD.frameWidth, RUN_FIELD.fieldRows, { post: o.post }));
+  let pulled: number | null = null;
+  let killed: number | null = null;
+  while (w.time < o.cap && !w.behemoth.destroyed && w.extractedAt === null) {
+    stepWorld(w, botCommand(w, o.style));
+    for (const ev of w.events) {
+      if (ev.type === 'postRunning' && ev.objective) pulled = w.time;
+      if (ev.type === 'objective' && ev.what === 'destroyed' && isCommandPost(ev.enemy)) killed = w.time;
+    }
+    w.events.length = 0;
+  }
+  const c = w.objective.command;
+  const fate = c?.state === 'destroyed' ? 'killed' : c?.state === 'lost' ? (c.mobile?.state === 'escaped' ? 'escaped' : 'bypassed') : 'standing';
+  return { seed: o.seed, hull: o.hull, post: o.post, fate, end: w.behemoth.destroyed ? 'destroyed' : w.extractedAt !== null ? 'extracted' : 'cutoff', pulled, killed };
+}
+
+/**
+ * The command post bench's table, a line a hull (in the Hull row's order): the mobile post's battles,
+ * caught, escaped, bypassed, still standing at the battle's end, the hull destroyed, the catch rate,
+ * and the seconds from its pull-out to its death (mean, shortest, longest); then the static post's
+ * kills and the hull destroyed, over the same battles.
+ */
+export function postReport(results: readonly PostResult[]): string {
+  const pad = (v: string | number, n: number) => String(v).padEnd(n);
+  const lines = [
+    'The mobile command post against the static one, the same battles (counts; chase: seconds from pull-out to kill):',
+    `${pad('hull', 13)}${pad('battles', 9)}| ${pad('caught', 8)}${pad('escaped', 9)}${pad('bypassed', 10)}${pad('standing', 10)}${pad('hull lost', 11)}${pad('caught %', 10)}${pad('chase s', 9)}${pad('range', 10)}| ${pad('static killed', 15)}${pad('hull lost', 11)}killed %`,
+  ];
+  for (const hull of Object.keys(CHASSIS) as ChassisId[]) {
+    const mobile = results.filter((r) => r.hull === hull && r.post === 'mobile');
+    const fixed = results.filter((r) => r.hull === hull && r.post === 'static');
+    if (mobile.length + fixed.length === 0) continue;
+    const n = (rs: readonly PostResult[], f: (r: PostResult) => boolean) => rs.filter(f).length;
+    const chases = mobile.filter((r) => r.pulled !== null && r.killed !== null).map((r) => r.killed! - r.pulled!);
+    const pct = (k: number, of: number) => (of > 0 ? `${Math.round((100 * k) / of)}%` : '-');
+    const caught = n(mobile, (r) => r.fate === 'killed');
+    const killed = n(fixed, (r) => r.fate === 'killed');
+    lines.push(
+      `${pad(CHASSIS[hull].name, 13)}${pad(mobile.length, 9)}| ${pad(caught, 8)}${pad(n(mobile, (r) => r.fate === 'escaped'), 9)}${pad(n(mobile, (r) => r.fate === 'bypassed'), 10)}${pad(n(mobile, (r) => r.fate === 'standing'), 10)}${pad(n(mobile, (r) => r.end === 'destroyed'), 11)}${pad(pct(caught, mobile.length), 10)}${pad(chases.length > 0 ? (chases.reduce((t, s) => t + s, 0) / chases.length).toFixed(1) : '-', 9)}${pad(chases.length > 0 ? `${Math.min(...chases).toFixed(0)}-${Math.max(...chases).toFixed(0)}` : '-', 10)}| ${pad(killed, 15)}${pad(n(fixed, (r) => r.end === 'destroyed'), 11)}${pct(killed, fixed.length)}`,
+    );
+  }
+  lines.push(
+    '',
+    "Each seed's Decapitation run on Normal, straight into its first objective battle, the hull's own loadout, fought twice: the post",
+    'mobile, then static. standing: the battle ended (the hull destroyed, or cut off) with the post still there. A post killed after',
+    'the hull was lost counts as caught only if it died first.',
+  );
   return lines.join('\n');
 }

@@ -9,6 +9,8 @@ import { burrowSpot, cheapest, coverSpot, drawUnit, edgeSpot, entryPoint, hedgeS
 import { spawnEnemy } from './enemies';
 import { postGuard } from './objective';
 import { placeRadar, waveRadar } from './radar';
+import { postTower, towerDue } from './laser';
+import { apcPrice, drawLoad, fieldApc, fitLoad, waveApc, type ApcLoad } from './apc';
 import type { World } from './world';
 
 /**
@@ -29,6 +31,10 @@ export interface DefenderPost {
   guards?: number;
   /** A mobile radar (SPEC §7.8) parks beside the first gun it serves, paid from `units`. */
   radar?: true;
+  /** A heavy laser tower (SPEC §7.11) stands at it, paid from `units` and put down ahead of them, once the hull is within its reach (`postTower`); unset once it is. */
+  laser?: true;
+  /** An APC (SPEC §7.10) comes with it, carrying this, paid from `units` (`apcPost`). */
+  apc?: ApcLoad;
 }
 
 export interface AlertClock {
@@ -99,8 +105,9 @@ export function homeMix(mix: Partial<Record<EnemyId, number>>, biome: BiomeId): 
  * Lays out the defenders between the start and the extraction line. Its own random stream, so the
  * same battle seed always has the same posts, however the fighting goes. Whether a field battery
  * has a gun truck on guard is rolled from a second stream of the seed's (`GUARD.battery`), a rare
- * unit (jump troops, SPEC §7.7) from a third (`drawUnit`), and a mobile radar (SPEC §7.8) from a
- * fourth, so a battle with none of them in it draws exactly the posts it did without them.
+ * unit (jump troops, SPEC §7.7) from a third (`drawUnit`), a mobile radar (SPEC §7.8) from a
+ * fourth, a heavy laser tower (SPEC §7.11) from a fifth, and an APC (SPEC §7.10) from one of each
+ * post's own, so a battle with none of them in it draws exactly the posts it did without them.
  */
 export function planDefenders(seed: number, forces: Forces, startX: number, exitX: number): DefenderPost[] {
   const { threat, mix, postScale } = forces;
@@ -109,9 +116,10 @@ export function planDefenders(seed: number, forces: Forces, startX: number, exit
   const guardRng = new Rng(hashSeed(seed, 0x6a2d));
   const rareRng = new Rng(hashSeed(seed, 0x1a77));
   const radarRng = new Rng(hashSeed(seed, 0x4ad0));
+  const laserRng = new Rng(hashSeed(seed, 0x1a5e));
   const floor = cheapest(mix);
   const posts: DefenderPost[] = [];
-  for (let x = startX + rng.range(d.first[0], d.first[1]); x < exitX - d.clearOfExit; x += rng.range(d.spacing[0], d.spacing[1])) {
+  for (let x = startX + rng.range(d.first[0], d.first[1]), k = 0; x < exitX - d.clearOfExit; x += rng.range(d.spacing[0], d.spacing[1]), k++) {
     const share = threat * postScale * rng.range(d.share[0], d.share[1]);
     let budget = share;
     const units: EnemyId[] = [];
@@ -121,11 +129,70 @@ export function planDefenders(seed: number, forces: Forces, startX: number, exit
       units.push(id);
       budget -= ENEMIES[id].threat;
     }
-    const guards = guardPost(guardRng, units, share);
-    const radar = radarPost(radarRng, mix.mobileRadar ?? 0, units, share, guards);
-    if (units.length > 0) posts.push({ x, units, ...(guards > 0 ? { guards } : {}), ...(radar ? { radar } : {}) });
+    const laser = laserPost(laserRng, mix, units, share, floor);
+    const towered = laser ? share - ENEMIES.laserTower.threat : share;
+    // The APC's draws are the post's own (`k`th), so what one post's tower did to its units can't change another's.
+    const apc = apcPost(new Rng(hashSeed(seed, 0xa9c3, k)), mix, units, towered, floor);
+    const left = apc ? towered - apcPrice(apc) : towered;
+    const guards = guardPost(guardRng, units, left);
+    const radar = radarPost(radarRng, mix.mobileRadar ?? 0, units, left, guards);
+    if (units.length > 0 || laser || apc) posts.push({ x, units, ...(guards > 0 ? { guards } : {}), ...(radar ? { radar } : {}), ...(laser ? { laser } : {}), ...(apc ? { apc } : {}) });
   }
   return posts;
+}
+
+/** Whether a post buys a heavy laser tower (SPEC §7.11), all on `rng`, a stream of its own: it rolls the tower's weight in the mix, and pays as `buyBeside` says. */
+function laserPost(rng: Rng, mix: Partial<Record<EnemyId, number>>, units: EnemyId[], share: number, floor: number): true | undefined {
+  const odds = mix.laserTower ?? 0;
+  if (odds <= 0 || !rng.chance(odds)) return undefined;
+  return buyBeside(rng, mix, units, share, floor, ENEMIES.laserTower.threat) ? true : undefined;
+}
+
+/**
+ * Whether a post buys an APC (SPEC §7.10), all on `rng`, a stream of its own: it rolls the APC's
+ * weight in the mix, draws a load (`drawLoad`), cuts it to the room the post has beside what it keeps
+ * and its first unit (`fitLoad`: it is never the whole post), and pays as `buyBeside` says, which
+ * then never gives up that first unit. Returns the load bought.
+ */
+function apcPost(rng: Rng, mix: Partial<Record<EnemyId, number>>, units: EnemyId[], share: number, floor: number): ApcLoad | undefined {
+  const odds = mix.apc ?? 0;
+  if (odds <= 0 || !rng.chance(odds)) return undefined;
+  const drawn = drawLoad(rng, mix);
+  // What it keeps, and the post's first unit: an APC is never the whole of a post.
+  const load = drawn && fitLoad(drawn, share - threatOf(units.filter((_, i) => i === 0 || kept(units, i))));
+  return load && buyBeside(rng, mix, units, share, floor, apcPrice(load)) ? load : undefined;
+}
+
+const threatOf = (ids: readonly EnemyId[]) => ids.reduce((t, id) => t + ENEMIES[id].threat, 0);
+
+/** Whether a unit bought beside a post's own leaves it the `i`th: every field battery (a guard is rolled for each), and with none, the first gun a mobile radar serves (a radar is rolled for only where there is one). */
+function kept(units: readonly EnemyId[], i: number): boolean {
+  const serves = ENEMIES.mobileRadar.radar!.serves;
+  const anchor = units.some((id) => id === GUARD.battery.unit) ? -1 : units.findIndex((id) => serves[id]);
+  return units[i] === GUARD.battery.unit || i === anchor;
+}
+
+/**
+ * A unit bought beside a post's own (a laser tower, an APC) at `price`, paid on `rng`: from the post's
+ * last-drawn units until it fits in its `share`, but never what it must keep (`kept`), so the guards' and the
+ * radar's rolls go as they would without it. What that leaves over it spends on more units from the
+ * mix, down to less than its cheapest (`floor`), as its own draws did: never a battery or a served
+ * gun, for the same reason. A post with no room for it beside what it keeps buys none, and is as it
+ * was (false).
+ */
+function buyBeside(rng: Rng, mix: Partial<Record<EnemyId, number>>, units: EnemyId[], share: number, floor: number, price: number): boolean {
+  const serves = ENEMIES.mobileRadar.radar!.serves;
+  const cost = (ids: EnemyId[]) => ids.reduce((sum, id) => sum + ENEMIES[id].threat, price);
+  if (cost(units.filter((_, i) => kept(units, i))) > share) return false;
+  for (let i = units.length - 1; cost(units) > share; i--) if (!kept(units, i)) units.splice(i, 1);
+  const rest = Object.fromEntries(Object.entries(mix).filter(([id]) => id !== GUARD.battery.unit && !serves[id as EnemyId]));
+  for (let budget = share - cost(units); budget >= floor; ) {
+    const id = drawUnit(rng, rest, budget);
+    if (!id) break;
+    units.push(id);
+    budget -= ENEMIES[id].threat;
+  }
+  return true;
 }
 
 /**
@@ -201,6 +268,13 @@ export function stepEncounter(w: World, dt: number): void {
 /** Posts the frame has reached send in their units just beyond its leading edge. */
 function stepDefenders(w: World): void {
   const enc = w.encounter;
+  // A post's laser tower is put down once the hull is within its reach, far ahead of the rest (SPEC §7.11).
+  for (const post of enc.posts) {
+    if (!towerDue(w, post.x)) break;
+    if (!post.laser) continue;
+    delete post.laser;
+    postTower(w, post.x);
+  }
   const reach = frameRight(w.frame) + SPAWNER.spawnDistance;
   while (enc.posts.length > 0 && enc.posts[0]!.x <= reach) {
     const post = enc.posts.shift()!;
@@ -235,6 +309,12 @@ function stepDefenders(w: World): void {
       }
       if (radar && ENEMIES.mobileRadar.radar!.serves[id] && placeRadar(w, unit)) radar = false;
     }
+    // Its APC drives in from the post's line with its load (SPEC §7.10).
+    if (post.apc) {
+      let at: { x: number; y: number } | null = null;
+      for (let step = 0; !at && step < 4; step++) at = openSpot(w, ENEMIES.apc, reach + step * 2 * w.terrain.tileSize);
+      if (at) fieldApc(w, post.apc, at.x, at.y);
+    }
   }
 }
 
@@ -258,6 +338,13 @@ function stepAlert(w: World, dt: number): void {
   }
   const id = drawUnit(w.rng, w.mix, Math.min(a.queue, cap - liveThreat(w)), w.rareRng);
   if (!id) return;
+  // A troop an APC carries may come in one (SPEC §7.10), if the queue and the cap have room for it and its load.
+  const apc = waveApc(w, id, Math.min(a.queue, cap - liveThreat(w)));
+  if (apc) {
+    a.trickle = ENCOUNTER.alert.trickle;
+    a.queue -= apcPrice(apc);
+    return;
+  }
   const at = arrival(w, id);
   // No way in this time (rock along an edge, a river across the frame): another try next trickle.
   a.trickle = ENCOUNTER.alert.trickle;

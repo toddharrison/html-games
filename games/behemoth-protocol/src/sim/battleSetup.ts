@@ -32,6 +32,8 @@ export interface BattleOverrides {
   monolith?: MonolithSetup;
   /** `null`: a clear battle. */
   condition?: ConditionId | null;
+  /** A Decapitation objective's command post forced mobile or static (SPEC §7.9); missing, the battle's own draw. */
+  post?: 'mobile' | 'static';
   /** Unit kinds ever met (`save/discoveries.ts`); missing, no discovery is called. */
   discovered?: readonly EnemyId[];
 }
@@ -58,7 +60,7 @@ export function battleWorldOptions(run: RunState, frameWidth: number, fieldRows:
     ...(over.threat !== undefined ? { threat: over.threat } : {}),
     battleLength: over.battleLength ?? battleLength(run),
     alertPace: over.alertPace ?? battleAlertPace(run),
-    objective: { ...battleObjective(run, over.mode, over.doctrine), ...(over.strength ? { strength: over.strength } : {}), ...(over.train ? { train: over.train } : {}), ...(over.monolith ? { monolith: over.monolith } : {}) },
+    objective: { ...battleObjective(run, over.mode, over.doctrine, over.post), ...(over.strength ? { strength: over.strength } : {}), ...(over.train ? { train: over.train } : {}), ...(over.monolith ? { monolith: over.monolith } : {}) },
     condition: battleCondition(run, over.condition),
     sighted: run.sighted,
     ...(over.discovered ? { discovered: over.discovered } : {}),

@@ -62,6 +62,7 @@ import { CHASSIS, type ChassisId } from './content/chassis';
 import type { WeaponId } from './content/weapons';
 import { COMMENDATION_IDS, type CommendationId } from './content/commendations';
 import { BOT_STYLE_IDS, type BotStyleId } from './content/botStyles';
+import type { ApcLoad } from './sim/apc';
 import type { MonolithSetup } from './sim/monolith';
 import type { Strength } from './sim/sectorMap';
 import type { PracticeLoadout } from './sim/practice';
@@ -398,6 +399,15 @@ export function guardFromUrl(p: URLSearchParams = params): 'on' | 'off' | undefi
   return s === 'on' || s === 'off' ? s : undefined;
 }
 
+/**
+ * Playtest shortcut: a Decapitation objective battle's command post forced mobile (SPEC §7.9,
+ * `?post=mobile`) or static (`?post=static`). Undefined otherwise (the battle's own draw).
+ */
+export function postFromUrl(p: URLSearchParams = params): 'mobile' | 'static' | undefined {
+  const s = p.get('post');
+  return s === 'mobile' || s === 'static' ? s : undefined;
+}
+
 /** Playtest shortcut: every battle's threat, after the difficulty (`?threat=12`). */
 export function threatFromUrl(p: URLSearchParams = params): number | undefined {
   return numberFromUrl('threat', p);
@@ -500,6 +510,41 @@ export function jumpTroopsFromUrl(p: URLSearchParams = params): 'leap' | 'air' |
 export function radarFromUrl(p: URLSearchParams = params): 'battery' | 'launcher' | 'none' | null {
   const s = p.get('radar');
   return s === 'battery' || s === 'launcher' || s === 'none' ? s : null;
+}
+
+/**
+ * Playtest shortcut: a heavy laser tower (SPEC §7.11): `?laser=near` puts one in view ahead at the
+ * start and `far` one several screens ahead (`devLaser`); `wall` gives every Breach wall one
+ * (`ObjectiveSpec.laser`). Null for anything else.
+ */
+export function laserFromUrl(p: URLSearchParams = params): 'near' | 'far' | 'wall' | null {
+  const s = p.get('laser');
+  return s === 'near' || s === 'far' || s === 'wall' ? s : null;
+}
+
+/**
+ * Playtest shortcut: an APC at the start (SPEC §7.10; `devApc`): `?apc=run` or `drop`, carrying
+ * `?apcload=` (`parseApcLoad`) or, without one, a load drawn from the battle's mix. Null for anything else.
+ */
+export function apcFromUrl(p: URLSearchParams = params): { how: 'run' | 'drop'; load: ApcLoad | null } | null {
+  const how = p.get('apc');
+  if (how !== 'run' && how !== 'drop') return null;
+  return { how, load: parseApcLoad(p.get('apcload') ?? '') };
+}
+
+/**
+ * An APC's load as written for `?apcload=` and the dev console: one or two teams inside, of the kinds
+ * it carries there (`ApcDef.inside`), then after a slash what rides its deck (`ApcDef.riders`, or
+ * `none`): `sappers,infantry/jumpTroops`. Null for blank or anything it couldn't carry.
+ */
+export function parseApcLoad(text: string): ApcLoad | null {
+  const a = ENEMIES.apc.apc!;
+  const [teams = '', deck = 'none'] = text.trim().split('/');
+  const inside = teams.split(',').map((t) => t.trim()).filter((t) => t.length > 0) as EnemyId[];
+  const riders = deck.trim() || 'none';
+  if (inside.length === 0 || inside.length > a.seats || !inside.every((id) => (a.inside[id] ?? 0) > 0)) return null;
+  if (riders !== 'none' && !((a.riders[riders as EnemyId] ?? 0) > 0)) return null;
+  return { inside, riders: riders === 'none' ? null : (riders as EnemyId) };
 }
 
 /** Playtest shortcut: the battle's music (`?music=arctic`, a biome's piece; `?music=juggernaut`, any piece by its id; `off` for none). */

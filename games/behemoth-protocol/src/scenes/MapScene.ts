@@ -6,6 +6,7 @@ import { APPROACHES } from '../content/approaches';
 import { BIOMES } from '../content/biomes';
 import { ARMOR_ARCS } from '../content/chassis';
 import { DOCTRINES } from '../content/doctrines';
+import { ENEMIES } from '../content/enemies';
 import { DEPOT, DIRECTIVE } from '../content/tuning';
 import { WEAPONS } from '../content/weapons';
 import { CALLSIGNS } from '../content/callsigns';
@@ -19,7 +20,7 @@ import { hex, PAL } from '../render/palette';
 import { openDepot } from '../sim/depot';
 import { objectivePercent } from '../sim/objective';
 import { hashSeed } from '../sim/rng';
-import { directiveAsk, enterMapNode, restoreBehemoth, salvageGain, salvageScale, type RunState } from '../sim/run';
+import { directiveAsk, enterMapNode, mobileCommand, restoreBehemoth, salvageGain, salvageScale, type RunState } from '../sim/run';
 import { salvageWorth } from '../sim/salvage';
 import { lastEventOutcome } from '../sim/mapEvents';
 import { CONDITIONS, conditionName } from '../content/conditions';
@@ -544,7 +545,9 @@ export class MapScene extends Phaser.Scene {
     const fog = (f: IntelField) => hidden.includes(f);
     const objective = intel.strength === 'objective';
     const def = DIRECTIVES[this.run.directive];
-    const title = objective ? `Objective: ${final ? def.final : def.objective}` : intel.strength === 'strong' ? 'Battle: strong defenses' : 'Battle';
+    // A Decapitation objective whose post is the mobile one is named so (SPEC §7.9), its last one too.
+    const mobile = mobileCommand(this.run.directive, intel);
+    const title = objective ? `Objective: ${mobile ? ENEMIES.mobilePost.name : final ? def.final : def.objective}` : intel.strength === 'strong' ? 'Battle: strong defenses' : 'Battle';
     t(title, intel.strength === 'normal' ? PAL.enemyHi : PAL.amber);
     gap();
     const field = (label: string, value: string, color: string = PAL.hudText) => {
@@ -556,7 +559,7 @@ export class MapScene extends Phaser.Scene {
     const mode = MODES[shown];
     if (objective) {
       // The Directive's ask, and what rides on it (SPEC §3).
-      field('Directive', `${mode.name}: ${directiveAsk(this.run.directive, this.run.behemoth.chassis, undefined, shown).toLowerCase()}`, PAL.amber);
+      field('Directive', `${mode.name}: ${directiveAsk(this.run.directive, this.run.behemoth.chassis, undefined, shown, mobile).toLowerCase()}`, PAL.amber);
       t(final ? 'Decides the Directive' : `Taken: +${DIRECTIVE.sectorReward} depot action`, final ? PAL.glowHot : PAL.glow, 4);
     } else field('Mode', `${mode.name}: ${mode.goal.toLowerCase()}`, shown === 'assault' ? PAL.hudText : PAL.amber);
     field('Ground', fog('approach') ? '?' : intel.approach ? APPROACHES[intel.approach].name : `${BIOMES[this.run.map.sectors[this.sector]!.biome].name} mix`);

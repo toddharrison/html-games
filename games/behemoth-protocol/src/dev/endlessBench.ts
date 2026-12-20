@@ -34,8 +34,10 @@ export interface EndlessBenchRow {
   /** Supply lines crossed (not counting a start line). */
   lines: number;
   kills: number;
+  /** Salvage banked in the run (`BattleStats.salvage`). */
+  salvage: number;
   blastKills: number;
-  /** The run's score, in metres: its distance (a start line's included), its kills' worth, its blast kills' worth, and their sum. */
+  /** The run's score, in metres: its distance (a start line's included), its salvage's worth, its blast kills' worth, and their sum. */
   score: EndlessScore;
 }
 
@@ -64,8 +66,9 @@ export function runEndlessBench(opts: Partial<EndlessBenchOptions> = {}): Endles
       seconds: steps * SIM_DT,
       lines: w.endless!.line - w.endless!.startLine,
       kills: w.stats.kills,
+      salvage: w.stats.salvage,
       blastKills: w.stats.blastKills,
-      score: endlessScore({ distance: endlessDistance(w), kills: w.stats.kills, blastKills: w.stats.blastKills }),
+      score: endlessScore({ distance: endlessDistance(w), salvage: w.stats.salvage, blastKills: w.stats.blastKills }),
     });
   }
   return rows;
@@ -78,21 +81,24 @@ export function runEndlessBenchAll(opts: Partial<Omit<EndlessBenchOptions, 'hull
 
 /**
  * A line a hull, in the order given: runs; the mean and the best distance (m); means a run of the
- * lines crossed, the kills, and the final blast's kills; the mean score's three parts in metres (the
- * distance is the first column again, so only the kills' and the blast's are repeated) and the mean
- * and best score; then how many runs ended each way (`EndlessEnd`).
+ * lines crossed, the kills, the salvage banked, and the final blast's kills; the mean score's parts in
+ * metres (the distance is the first column again, so only the salvage's and the blast's are repeated)
+ * and the mean and best score; the mean score's shares (whole percent: distance, salvage, blast); then
+ * how many runs ended each way (`EndlessEnd`).
  */
 export function endlessReport(all: readonly { hull: ChassisId; rows: readonly EndlessBenchRow[] }[]): string {
   const pad = (v: string | number, n: number) => String(v).padEnd(n);
   const lines = [
-    `${pad('hull', 13)}${pad('runs', 6)}${pad('dist', 7)}${pad('best', 7)}${pad('lines', 7)}${pad('kills', 7)}${pad('blast', 7)}${pad('kills m', 9)}${pad('blast m', 9)}${pad('score', 7)}${pad('best', 7)}${pad('reactor', 9)}${pad('drive', 7)}cap`,
+    `${pad('hull', 13)}${pad('runs', 6)}${pad('dist', 7)}${pad('best', 7)}${pad('lines', 7)}${pad('kills', 7)}${pad('salvage', 9)}${pad('blast', 7)}${pad('salvage m', 11)}${pad('blast m', 9)}${pad('score', 7)}${pad('best', 7)}${pad('dist %', 8)}${pad('salv %', 8)}${pad('blast %', 9)}${pad('reactor', 9)}${pad('drive', 7)}cap`,
   ];
   for (const { hull, rows } of all) {
     const mean = (f: (r: EndlessBenchRow) => number) => rows.reduce((t, r) => t + f(r), 0) / Math.max(1, rows.length);
     const best = (f: (r: EndlessBenchRow) => number) => Math.max(0, ...rows.map(f));
     const n = (e: EndlessEnd) => rows.filter((r) => r.ended === e).length;
+    const total = mean((r) => r.score.total);
+    const share = (f: (r: EndlessBenchRow) => number) => Math.round((100 * mean(f)) / Math.max(1, total));
     lines.push(
-      `${pad(CHASSIS[hull].name, 13)}${pad(rows.length, 6)}${pad(Math.round(mean((r) => r.score.distance)), 7)}${pad(best((r) => r.score.distance), 7)}${pad(mean((r) => r.lines).toFixed(1), 7)}${pad(mean((r) => r.kills).toFixed(1), 7)}${pad(mean((r) => r.blastKills).toFixed(1), 7)}${pad(Math.round(mean((r) => r.score.kills)), 9)}${pad(Math.round(mean((r) => r.score.blast)), 9)}${pad(Math.round(mean((r) => r.score.total)), 7)}${pad(best((r) => r.score.total), 7)}${pad(n('reactor'), 9)}${pad(n('drive'), 7)}${n('cap')}`,
+      `${pad(CHASSIS[hull].name, 13)}${pad(rows.length, 6)}${pad(Math.round(mean((r) => r.score.distance)), 7)}${pad(best((r) => r.score.distance), 7)}${pad(mean((r) => r.lines).toFixed(1), 7)}${pad(mean((r) => r.kills).toFixed(1), 7)}${pad(mean((r) => r.salvage).toFixed(1), 9)}${pad(mean((r) => r.blastKills).toFixed(1), 7)}${pad(Math.round(mean((r) => r.score.salvage)), 11)}${pad(Math.round(mean((r) => r.score.blast)), 9)}${pad(Math.round(total), 7)}${pad(best((r) => r.score.total), 7)}${pad(share((r) => r.score.distance), 8)}${pad(share((r) => r.score.salvage), 8)}${pad(share((r) => r.score.blast), 9)}${pad(n('reactor'), 9)}${pad(n('drive'), 7)}${n('cap')}`,
     );
   }
   return lines.join('\n');

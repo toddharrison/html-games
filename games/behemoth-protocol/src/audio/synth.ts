@@ -57,6 +57,8 @@ const LEVEL: Record<SoundId, number> = {
   alarm: 0.22,
   missileWarning: 0.25,
   incoming: 0.3,
+  laserLock: 0.2,
+  laserBeam: 0.9,
   horn: 0.26,
   radio: 0.25,
   lockOn: 0.22,
@@ -723,6 +725,29 @@ const RECIPES: Record<SoundId, Recipe> = {
     v.tone({ type: 'sine', f: vary(1900, 0.05), f1: vary(700, 0.05), glide: fall, peak: 0.5, attack: fall - 0.05, decay: 0.05, delay: start });
     v.tone({ type: 'sine', f: vary(2050, 0.05), f1: vary(780, 0.05), glide: fall, peak: 0.3, attack: fall - 0.05, decay: 0.05, delay: start });
     v.noise({ type: 'bandpass', f: 2600, f1: 900, glide: fall, q: 4, peak: 0.25, attack: fall - 0.05, decay: 0.05, delay: start });
+  },
+  // A heavy laser tower's targeting laser on the hull's path (SPEC §7.11), as the cab's sensors
+  // hear it: a thin whine climbing to the beam (`size` = seconds to it), ticks quickening under it,
+  // and a hard flutter in its last half second, as the laser on the screen flickers.
+  laserLock: (v, s) => {
+    const dur = Math.max(0.6, s);
+    v.tone({ type: 'sine', f: 520, f1: 2300, glide: dur, peak: 0.28, attack: dur - 0.04, decay: 0.06, filter: { type: 'bandpass', f: 1600, q: 0.5 } });
+    for (let t = 0, gap = 0.36; t < dur - 0.5; t += gap, gap = Math.max(0.09, gap * 0.78)) v.tone({ type: 'square', f: 1400 + 500 * (t / dur), peak: 0.32, attack: 0.003, decay: 0.05, delay: t, filter: { type: 'bandpass', f: 1800, q: 0.6 } });
+    v.tone({ type: 'square', f: 2300, peak: 0.3, attack: 0.01, decay: 0.5, delay: dur - 0.5, am: { f: 18, depth: 0.9 }, filter: { type: 'bandpass', f: 2000, q: 0.7 } });
+  },
+  // Its beam striking and raking out (`size` = the rake's seconds): the air along it flashing to
+  // plasma (the heavy laser's crack, bigger), then a searing tearing hiss dragged down the furrow,
+  // the ground boiling and crackling under it, and the land throwing it back.
+  laserBeam: (v, s) => {
+    const dur = Math.max(0.5, s);
+    v.noise({ type: 'highpass', f: 1400, peak: 1, attack: 0.0005, decay: 0.06 });
+    v.tone({ f: 64, f1: 26, glide: 0.6, peak: 1, attack: 0.003, decay: 0.9, dest: v.driven });
+    v.noise({ type: 'bandpass', f: vary(4200, 0.08), f1: 1300, glide: dur, q: 1.1, peak: 0.8, attack: 0.01, decay: dur * 1.3, am: { f: vary(95, 0.1), depth: 0.55 } });
+    v.noise({ color: 'pink', type: 'bandpass', f: 620, f1: 380, glide: dur, q: 1.3, peak: 2.2, attack: 0.005, decay: dur * 1.2, rough: 0.5, dest: v.driven });
+    v.noise({ color: 'crackle', type: 'bandpass', f: 1500, q: 0.7, peak: 0.9, attack: 0.05, decay: dur * 1.8, delay: 0.05 });
+    v.noise({ color: 'brown', f: 420, f1: 110, glide: dur + 0.6, peak: 0.8, attack: 0.03, decay: dur + 1.6, delay: 0.04, wide: 1, rough: 0.4 });
+    v.send.gain.value *= 2;
+    v.echo(0.7);
   },
   // An armored train's whistle, and an attack train's (`WHISTLES`), sounding a signal.
   trainWhistle: (v, _s, signal) => whistle(v, WHISTLES.train, signal),

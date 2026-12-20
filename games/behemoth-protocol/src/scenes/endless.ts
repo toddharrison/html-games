@@ -51,6 +51,8 @@ export interface EndlessSummary {
   startLine: number;
   lines: number;
   kills: number;
+  /** Salvage banked in the run: what scores in the kills' place. */
+  salvage: number;
   /** Seconds in battle. */
   time: number;
   /** The final blast, as a run summary has it. */
@@ -72,7 +74,7 @@ export interface EndlessSummary {
 export function endEndless(run: { seed: number; callsign: string }, w: World, counts: boolean, storage?: StorageLike | null, date = new Date().toISOString().slice(0, 10)): EndlessSummary {
   const e = w.endless;
   const distance = endlessDistance(w);
-  const score = endlessScore({ distance, kills: w.stats.kills, blastKills: w.stats.blastKills });
+  const score = endlessScore({ distance, salvage: w.stats.salvage, blastKills: w.stats.blastKills });
   const hull = w.behemoth.chassis.id;
   const best = counts
     ? { counted: true, ...offerEndlessBest({ score: score.total, distance, callsign: run.callsign, hull, seed: run.seed, date }, storage) }
@@ -88,6 +90,7 @@ export function endEndless(run: { seed: number; callsign: string }, w: World, co
     startLine: e?.startLine ?? 0,
     lines: e ? e.line - e.startLine : 0,
     kills: w.stats.kills,
+    salvage: w.stats.salvage,
     time: w.time,
     blast: { kills: w.stats.blastKills, best: w.stats.blastBest, stand: ls ? { time: ls.time, waves: ls.wave } : null },
     score,

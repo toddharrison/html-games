@@ -439,15 +439,29 @@ export function battleEnemy(run: RunState, recipe: TerrainRecipe = battleRecipe(
 
 /**
  * The battle's mode and strength (SPEC §4.4), which set its objective; `mode` overrides it (practice).
- * A Decapitation objective's fortress holds a command post (SPEC §3).
+ * A Decapitation objective's fortress holds a command post (SPEC §3), the mobile one if the battle
+ * draws it (`mobileCommand`, SPEC §7.9); `post` forces it one way or the other (practice).
  */
-export function battleObjective(run: RunState, mode?: BattleModeId, doctrine?: DoctrineId): ObjectiveSpec {
+export function battleObjective(run: RunState, mode?: BattleModeId, doctrine?: DoctrineId, post?: 'mobile' | 'static'): ObjectiveSpec {
   const b = currentBattle(run);
   const m = mode ?? b.mode;
   const command = isObjectiveBattle(run) && m === 'breach' && DIRECTIVES[run.directive].goal.kind === 'command';
+  const mobile = command && (post ? post === 'mobile' : mobileCommand(run.directive, b, m));
   // An Intercept's train is armed by the defenders' doctrine (SPEC §T6); `doctrine` replaces the node's (practice).
   const train = MODES[m].train ? { doctrine: doctrine ?? b.doctrine } : {};
-  return { mode: m, strength: b.strength, ...(command ? { command } : {}), ...train, ...(isFinalBattle(run) ? { unpaid: true } : {}) };
+  return { mode: m, strength: b.strength, ...(command ? { command } : {}), ...(mobile ? { mobile } : {}), ...train, ...(isFinalBattle(run) ? { unpaid: true } : {}) };
+}
+
+/**
+ * Whether a battle's command post is the mobile one (SPEC §7.9): a Decapitation objective fought as
+ * a Breach (never a Pursuit, so never the Monolith's post), `DIRECTIVE.mobile` of the time, drawn
+ * from the battle's own seed, which the run keeps, so the map's intel and the battle always agree.
+ * `mode`: the mode it is fought in (the node's).
+ */
+export function mobileCommand(directive: DirectiveId, intel: BattleIntel, mode: BattleModeId = intel.mode): boolean {
+  if (intel.strength !== 'objective' || mode !== 'breach' || DIRECTIVES[directive].goal.kind !== 'command') return false;
+  // The salt keeps the static post in the battles tests/sim/directives.test.ts pins (seed 4's sector 2, seed 6's last on Easy).
+  return new Rng(hashSeed(intel.seed, 0x30cc)).chance(DIRECTIVE.mobile);
 }
 
 /**
@@ -515,13 +529,14 @@ export function objectiveTakenBy(def: DirectiveDef, o: ObjectiveState, time: num
  * The Directive's ask for a sector's objective battle, for the map and the banners. `mode`: the
  * mode that battle is fought in (the last sector's may be the Directive's final one).
  */
-export function directiveAsk(directive: DirectiveId, chassis: ChassisId, par: number | null = parFor(directive, chassis), mode: BattleModeId = DIRECTIVES[directive].mode): string {
+export function directiveAsk(directive: DirectiveId, chassis: ChassisId, par: number | null = parFor(directive, chassis), mode: BattleModeId = DIRECTIVES[directive].mode, mobile = false): string {
   const def = DIRECTIVES[directive];
   const goal = def.goal;
   switch (goal.kind) {
     case 'command':
       // The high command is run from behind the Monolith (SPEC §4.4): the post is ahead, the Monolith behind.
-      return MODES[mode].monolith ? "Destroy the Monolith's command post" : 'Destroy the command post';
+      if (MODES[mode].monolith) return "Destroy the Monolith's command post";
+      return mobile ? 'Destroy the mobile command post' : 'Destroy the command post';
     case 'share': {
       const mode = MODES[def.mode];
       const total = mode.convoy?.haulers.objective ?? mode.fortress?.guns.objective ?? 0;

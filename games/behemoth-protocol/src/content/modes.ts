@@ -66,6 +66,13 @@ export interface ModeDef {
      */
     batteries: ByStrength;
     batteryDepth: number;
+    /**
+     * A heavy laser tower (SPEC §7.11) in place of one of the wall's straight-firing guns (not an end
+     * position, not one rock shuts in): the odds a wall has one, by strength, rolled on the battle
+     * seed's own stream. It is one of the wall's guns, a target like the rest, put down as soon as its
+     * reach touches the frame, ahead of the others (`sim/laser.ts`).
+     */
+    laser: { unit: EnemyId; chance: ByStrength };
   };
   /**
    * Intercept and Gauntlet: a double rail line the whole length of the field (SPEC §4.4), and what
@@ -180,6 +187,7 @@ export const MODES: Record<BattleModeId, ModeDef> = {
       gateWidth: [3, 4],
       batteries: { normal: 1, strong: 1, objective: 2 },
       batteryDepth: 150,
+      laser: { unit: 'laserTower', chance: { normal: 0.25, strong: 0.35, objective: 0.5 } },
     },
   },
   chase: {

@@ -41,7 +41,34 @@
 //              then a fourth for the siege tanks, a line each kind: battles with one, totals fielded,
 //              seen, killed and by what, rounds fired and those on the hull or the trailer, their
 //              damage a tank seen (main gun, other turrets, both) and a minute in sight, and how long
-//              one killed lived from first sight (the mean and the range).
+//              one killed lived from first sight (the mean and the range); then a fifth for the fixed
+//              guns, a line each kind (the heavy laser tower, the field battery, the howitzer pit, the
+//              weapon tower): battles with one, totals fielded, on a Breach wall, seen, killed, hits on
+//              the hull or the trailer, their damage a gun seen and a minute in sight; and a line a hull
+//              of the towers' lanes laid, beams fired, beams on the hull, posts taken in and towers at
+//              posts, and Breach walls and those with a tower; then a sixth for the APCs, a line a hull:
+//              battles with one, totals fielded, seen, killed, killed before their drop, drops, teams
+//              let out of the ramp, riders who got down, riders thrown off alive, riders killed on the
+//              deck, teams lost inside, and their loads (teams inside by kind, decks by rider); and a
+//              seventh setting the APC beside the heavy tank, the light tank, and the gun truck, a line
+//              each kind: battles with one, totals fielded and seen, their rounds on the hull or the
+//              trailer and their damage a unit seen, with a line for the troops the APCs let out (their
+//              rounds on the hull and their damage a seen APC; sapper charges are the first table's).
+//
+// The command post (SPEC §7.9), mobile against static, instead of battles (src/dev/runBench.ts `benchPost`):
+//
+//   npm run bench -- --posts N [--hull ID] [--style ID] [--first K] [--seconds S]
+//
+//   --posts    seeds a hull: K, K+1, …; each seed's Decapitation run on Normal, straight into its first
+//              objective battle with the hull's own loadout, fought twice: the post forced mobile, then static
+//   --hull     one hull, by chassis id (default every hull, the same seeds)
+//   --style    the bot's play style (default standard)
+//   --first    the first seed (default 1)
+//   --seconds  most battle seconds each (default 900, the run bench's cap)
+//
+// It prints a line a hull: the mobile post caught, escaped over the extraction line, bypassed, still
+// standing at the end, the hull lost, the catch rate, and the seconds from its pull-out to its death
+// (mean and range); then the static post's kills and the hull lost on the same battles.
 //
 // Whole runs instead of battles: `npm run bench -- --runs N [...]`, the run bench (scripts/run-bench.mjs,
 // whose header lists its flags): the bot plays N whole runs a hull and style, map, depots, and events.
@@ -70,8 +97,38 @@ const args = process.argv.slice(2);
 
 // The run bench is loaded only when asked for: the battle bench never imports the run bot.
 if (args.includes('--runs')) await import('./run-bench.mjs');
+else if (args.includes('--posts')) await postBench();
 else if (args.includes('--endless')) await endlessBench();
 else await battleBench();
+
+async function postBench() {
+  const value = (name, dflt) => {
+    const i = args.indexOf(`--${name}`);
+    return i < 0 ? dflt : args[i + 1];
+  };
+  const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true }, appType: 'custom' });
+  try {
+    const bench = await server.ssrLoadModule('/src/dev/runBench.ts');
+    const { CHASSIS } = await server.ssrLoadModule('/src/content/chassis.ts');
+    const { BOT_STYLES, DEFAULT_BOT_STYLE } = await server.ssrLoadModule('/src/content/botStyles.ts');
+    const count = Number(value('posts'));
+    const first = Number(value('first', 1));
+    const cap = Number(value('seconds', bench.RUN_BENCH_DEFAULTS.cap));
+    const hull = value('hull');
+    const style = value('style', DEFAULT_BOT_STYLE);
+    if (!Number.isInteger(count) || count < 1) throw new Error('--posts: a whole number of 1 or more');
+    if (hull !== undefined && !(hull in CHASSIS)) throw new Error(`--hull: no chassis "${hull}" (${Object.keys(CHASSIS).join(', ')})`);
+    if (!(style in BOT_STYLES)) throw new Error(`--style: no style "${style}" (${Object.keys(BOT_STYLES).join(', ')})`);
+    const hulls = hull !== undefined ? [hull] : Object.keys(CHASSIS);
+    const t0 = performance.now();
+    const results = hulls.flatMap((h) => Array.from({ length: count }, (_, k) => ['mobile', 'static'].map((post) => bench.benchPost({ seed: first + k, hull: h, style, post, cap }))).flat());
+    console.log(`Command posts: ${hulls.map((h) => CHASSIS[h].name).join(', ')}; seeds ${first}-${first + count - 1}; ${BOT_STYLES[style].name}\n`);
+    console.log(bench.postReport(results));
+    console.log(`\n${results.length} battles in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  } finally {
+    await server.close();
+  }
+}
 
 async function endlessBench() {
   const number = (name) => {
@@ -151,7 +208,10 @@ async function battleBench() {
       console.log(`Hulls: ${all.map(({ hull }) => CHASSIS[hull].name).join(', ')}${style}\n`);
       console.log(bench.benchAllReport(all));
     }
-    if (args.includes('--tally')) console.log(`\n${bench.tallyReport(all.map(({ hull, rows }) => ({ name: CHASSIS[hull].name, tallies: rows.map((r) => r.tally) })))}`);
+    if (args.includes('--tally')) {
+      const groups = all.map(({ hull, rows }) => ({ name: CHASSIS[hull].name, tallies: rows.map((r) => r.tally) }));
+      console.log(`\n${bench.tallyReport(groups)}\n\n${bench.fixedTallyReport(groups)}\n\n${bench.apcTallyReport(groups)}`);
+    }
     const ms = performance.now() - t0;
     console.log(`\n${Math.round(simSeconds)} s of battle in ${(ms / 1000).toFixed(1)} s (${Math.round((simSeconds * 1000) / ms)}x real time)`);
   } finally {

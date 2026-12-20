@@ -79,7 +79,7 @@ A typical Class II score is 71% distance, 20% kills, 9% the blast. Nothing was t
 - **Limits:** one biome and one weather a run, an Assault's field only (no walls, convoys, trains, or Monolith); `?threat=`, `?doctrine=`, `?mix=`, `?mode=`, and `?approach=` don't apply to it. One best, not one a hull. The title's preview never shows an endless run. The bench plays the standard bot and the stock fit only.
 
 ## No extraction scores salvage
-`M3` · `uncommitted` · `playtest: pending` · SPEC §3.2, §15 "No extraction scores salvage (Dec 19)", §16 Q76
+`M3` · `a424014` · `playtest: pending` · SPEC §3.2, §15 "No extraction scores salvage (Dec 19)", §16 Q76
 
 The user (Dec 19, 2026): "no extraction mode should count salvage instead of kills for score, added to the distance and the bonus for the last stand". Built the same day.
 

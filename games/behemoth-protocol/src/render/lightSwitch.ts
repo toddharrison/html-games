@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
-import type { Quality } from '../config';
+import type { Sun } from '@html-games/light/webgl';
+import type { Quality, TimeOfDay } from '../config';
 import type { LightPilot } from './light/pilot';
 
 /**
@@ -32,6 +33,29 @@ export function lightPilot(): LightPilot | null {
 /** The quality the page is at now: off without a light layer (asked for, or no WebGL2), else as asked or as the dev console last set it. */
 export function lightQuality(): Quality {
   return pilot?.layer ? asked : 'off';
+}
+
+/** The sky a battle's light was last worked under: its time of day, its sun (or moon), and the least light handed with it. */
+export interface LitSky {
+  time: TimeOfDay;
+  sun: Sun;
+  least: number;
+}
+
+let sky: LitSky | null = null;
+
+/**
+ * The sky the battle's light is worked under this frame (`BattleLight.light` keeps it current, so
+ * the console's live switch of the time is followed), for what is drawn beside the light and must
+ * follow it (the smoke, the effects by night); null where the light is not worked (off).
+ */
+export function litSky(): LitSky | null {
+  return lightQuality() === 'off' ? null : sky;
+}
+
+/** Said by the battle's light each frame it is worked. */
+export function setLitSky(now: LitSky): void {
+  sky = now;
 }
 
 /**

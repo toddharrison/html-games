@@ -15,7 +15,10 @@ import { viewX, viewY } from '../viewTransform';
  * render texture filled dark, or with the storm's haze) has soft holes erased in it wherever there's
  * light: the Behemoth's sight, muzzle flashes and blasts for a moment, plasma and fires burning, and a fading
  * glow on a unit that has just fired (it gave itself away). The veil sits over the ground and the
- * units but under rounds and effects, so tracers and fireballs light up the dark. A storm also
+ * units but under rounds and effects, so tracers and fireballs light up the dark. **By night with
+ * the light worked** (quality full and low) the night is the moon and what is alight, and the veil
+ * is drawn only if `LIGHT.veil` is raised in the Tweaks (it is 0): at 0 nothing of it is drawn or
+ * worked a frame. At off it is drawn as before the light. A storm's haze is drawn at every quality. A storm also
  * blows particles across the column (rain, snow, sand, or ash) that thicken in a squall. In a
  * thunderstorm, a glow builds where lightning is about to strike, and a strike whitens the column
  * and lifts the haze for a moment.
@@ -63,6 +66,8 @@ export class WeatherView {
   private readonly flashRect: Phaser.GameObjects.Rectangle | null;
   /** Seconds left of the haze lifting after a strike. */
   private flashLeft = 0;
+  /** Whether the veil holds anything from the last frame (so a veil given up is cleared once). */
+  private veiled = false;
   private wind = 0;
 
   private constructor(
@@ -115,7 +120,7 @@ export class WeatherView {
         });
       }
     }
-    if (this.id !== 'night') return;
+    if (this.id !== 'night' || nightVeil() <= 0) return;
     for (const ev of events) {
       if (ev.type === 'fire') this.glow(ev.x, ev.y, 26, 0.18);
       else if (ev.type === 'beam') this.glow(ev.x1, ev.y1, 18, 0.12);
@@ -132,6 +137,16 @@ export class WeatherView {
   update(w: World, interp: Interp, cam: Phaser.Cameras.Scene2D.Camera, dt: number): void {
     const c = w.condition;
     if (!c) return;
+    const rt = this.rt;
+    const veil = this.id === 'night' ? nightVeil() : 1;
+    if (veil <= 0) {
+      // The night with the light worked and no veil asked for: nothing drawn, nothing worked.
+      this.glows.length = 0;
+      if (this.veiled) rt.clear().render();
+      this.veiled = false;
+      return;
+    }
+    this.veiled = true;
     const b = w.behemoth;
     // A sim point on the veil: its screen position (view coordinates less the camera scroll), from the column's left edge.
     const local = (x: number, y: number) => ({ x: viewX(x, y) - cam.scrollX - this.layout.fieldX, y: viewY(x) - cam.scrollY });
@@ -139,11 +154,9 @@ export class WeatherView {
     const sight = sightRadius(w);
     const bp = pose(interp, b);
 
-    const rt = this.rt;
     rt.clear();
     if (this.id === 'night') {
-      // With the light worked (quality full or low) the moon makes part of the dark, and the veil is thinner by that much.
-      rt.fill(NIGHT.color, lightQuality() !== 'off' ? LIGHT.veil : NIGHT.alpha);
+      rt.fill(NIGHT.color, veil);
       if (sight !== null && !b.destroyed) lights.push({ ...local(bp.x, bp.y), r: sight * 1.3, a: 1 });
       for (const e of w.enemies) {
         // A unit that just fired glows where it stands, fading as it slips back into the dark.
@@ -257,6 +270,11 @@ export class WeatherView {
       }
     }
   }
+}
+
+/** How dark the night's veil is drawn: at off as before the light; with the light worked, `LIGHT.veil` (0: none). */
+function nightVeil(): number {
+  return lightQuality() !== 'off' ? LIGHT.veil : NIGHT.alpha;
 }
 
 /** A soft round light: full in the middle, fading out over its outer half. */

@@ -8,6 +8,7 @@ import type { Effects } from './effects';
 import type { FlameLayer } from './flameLayer';
 import type { Interp } from './interp';
 import { pose } from './interp';
+import { revealed } from './reveal';
 
 /**
  * Fire and EMP status on the field (SPEC §6 "Fire", §11.3), render-only: everything comes from sim
@@ -172,16 +173,18 @@ export class FireView {
       for (let n = count(SMOKE.rate, dt); n > 0; n--) flames.smoke(x0 + Math.random() * ts, row * ts + Math.random() * ts, rnd(...SMOKE.r), rnd(...SMOKE.density) * k);
     }
 
+    // A burning or stunned unit's flames, smoke, and crackle, as much as it is drawn (render/reveal.ts): by night they come up and go down with a unit the dark hid, its flames cooler and its smoke and sparks fewer while it fades.
     for (const e of w.enemies) {
-      if (!e.alive || e.hidden || (!e.burn && !e.stunned)) continue;
+      const shown = revealed(e);
+      if (!e.alive || shown <= 0 || (!e.burn && !e.stunned)) continue;
       const p = pose(ip, e);
       const r = e.def.radius;
       if (e.burn) {
         const big = Math.min(3, 1.2 + r * 0.2);
-        for (let n = count(30 + r * 5, dt); n > 0; n--) flames.spot(p.x + rnd(-0.7, 0.7) * r, p.y + rnd(-0.7, 0.7) * r, rnd(1, big), rnd(160, 255));
-        if (Math.random() < 1.2 * dt) flames.smoke(p.x, p.y, rnd(2, 3.5), rnd(60, 100));
+        for (let n = count(30 + r * 5, dt); n > 0; n--) flames.spot(p.x + rnd(-0.7, 0.7) * r, p.y + rnd(-0.7, 0.7) * r, rnd(1, big), rnd(160, 255) * shown);
+        if (Math.random() < 1.2 * dt * shown) flames.smoke(p.x, p.y, rnd(2, 3.5), rnd(60, 100));
       }
-      if (e.stunned && Math.random() < STUN_ARCS * dt) fx.arc(p.x + rnd(-0.7, 0.7) * r, p.y + rnd(-0.7, 0.7) * r);
+      if (e.stunned && Math.random() < STUN_ARCS * dt * shown) fx.arc(p.x + rnd(-0.7, 0.7) * r, p.y + rnd(-0.7, 0.7) * r);
     }
   }
 

@@ -25,7 +25,7 @@ import { lightPilot, lightQuality, setLightQuality } from '../render/lightSwitch
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
-import { devApc, devBfr, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
+import { devApc, devBfr, devJeep, devRegiment, devDrones, devEmp, devExtract, devFire, devJumpTroops, devKillAll, devMissileSalvo, devLaser, devLasers, devMobilePost, devMonolith, devPlasma, devRadar, devSmoke, devRearm, devRepair, devSappers, devSpawn, devSupplyLine, devWave, devWreck, setInvulnerable, type DevSide } from '../sim/dev';
 import { endlessDistance } from '../sim/endless';
 import { pursuitLead } from '../sim/monolith';
 import { isAuthorized, isEarned } from '../sim/record';
@@ -651,7 +651,7 @@ export class DevConsole {
     );
   }
 
-  /** The light's levers (SPEC §11.5): its quality (full, low, off, live), the time of day, the look, eight test lights, the lamps by night (the hull's spotlights, the vehicles' headlights), something set burning ahead to see fire and plasma as lights, and the hull's lasers and an EMP pulse for their light. Its numbers are the Tweaks' `LIGHT` table. */
+  /** The light's levers (SPEC §11.5): its quality (full, low, off, live), the time of day, the look, eight test lights, the lamps by night (the hull's spotlights, the vehicles' headlights), something set burning ahead to see fire and plasma as lights, thick smoke laid ahead to see its shade and how it takes the light, and the hull's lasers and an EMP pulse for their light. Its numbers are the Tweaks' `LIGHT` table. */
   private lightSection(): HTMLElement {
     // The quality, live, all three: off puts the pictures lit once in the battle's textures and stops working the light; full or
     // low from off brings it back (making its layer, on a page that began at off). Without WebGL2 the page stays at off.
@@ -700,6 +700,7 @@ export class DevConsole {
           alight('Fire ahead', devFire, 'What burns round the house, wood, or hedge nearest a point 150 ahead of the hull catches, and other ground there burns a few seconds (each press sets more)'),
           alight('Burning wreck', devWreck, 'A light tank brewed up on open ground ahead, off the hull\'s line: its wreck burns 7 s (each press adds one)'),
           alight('Plasma pool', devPlasma, "The plasma thrower's pool on the hull's line 80 ahead, burning 3 s: the hull drives into it (each press adds one)"),
+          alight('Smoke ahead', devSmoke, "Thick smoke over 5 by 5 tiles on the hull's line 150 ahead, hanging 12 s with nothing burning under it: it hides what stands in it, as smoke does (each press tops it up)"),
           fireLine,
         ),
         row(
@@ -709,6 +710,11 @@ export class DevConsole {
           shineLine,
         ),
         h('div', { class: 'hint' }, "The other new lights have levers already: the detonation is Behemoth's Reactor critical (or Immobilize, then the self-destruct key); an enemy's beam is Enemies' Laser tower, and a spider walker's point defence a spawned spider walker; the reactor's glow follows its charge (Rearm fills it), its damage (Damage on reactor), and its fuse."),
+        h(
+          'div',
+          { class: 'hint' },
+          "By night the dark is the moon and what is alight: LIGHT.veil is 0, so the old veil is not drawn; raise it in Tweaks and the veil comes back over the moonlight at that strength, with its pool of sight and its holes. The night's numbers: the moon (sun.night), the night's least light (nightLeast), the light on a unit given away by firing (exposed), and how long a unit the dark hid takes to come up into sight and go out of it (reveal). Smoke's: smoke.shade (how much light thick smoke takes off the ground under it by day), smoke.wisp and smoke.thick (how thin smoke gives none, and from how thick it gives all), smoke.lean (how far its shade falls away from the sun), and smoke.night (its grey by night).",
+        ),
         state,
       ),
     );

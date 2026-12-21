@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES, type EnemyId } from '../../src/content/enemies';
 import { applyHit, damageComponent, IDLE_COMMAND } from '../../src/sim/behemoth';
 import { TRAILER_MODULES } from '../../src/content/trailer';
-import { devBfr, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSpawn, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
+import { devBfr, devCondition, devDrones, devEmp, devExtract, devFire, devLasers, devKillAll, devMissileSalvo, devMonolith, devPlasma, devRearm, devRepair, devSmoke, devSpawn, devWave, devWreck, setInvulnerable } from '../../src/sim/dev';
 import { FIRE } from '../../src/content/tuning';
 import { WEAPONS } from '../../src/content/weapons';
 import { MATERIALS } from '../../src/content/terrain';
 import { battleWorldOptions } from '../../src/sim/battleSetup';
 import { pursuitLead } from '../../src/sim/monolith';
 import { newRun } from '../../src/sim/run';
+import { concealed } from '../../src/sim/concealment';
+import { spawnEnemy } from '../../src/sim/enemies';
+import { smoky } from '../../src/sim/fire';
 import { frameRight } from '../../src/sim/frame';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
@@ -325,6 +328,26 @@ describe('dev console: what burns, for looking at fire and plasma as lights', ()
     expect(p.pool).toEqual(WEAPONS.plasmaThrower.projectile.kind === 'shell' && WEAPONS.plasmaThrower.projectile.pool);
     run(w, 3.1);
     expect(w.pools.length).toBe(0);
+  });
+
+  it("the smoke lever lays the sim's own thick smoke ahead, on the hull's line, with nothing burning, and says what", () => {
+    const w = world();
+    const b = w.behemoth;
+    expect(devSmoke(w)).toBe('Smoke ahead: 25 tiles for 12 s, nothing burning');
+    expect(w.fires.size).toBe(0);
+    expect(w.smoke.size).toBe(25);
+    // A square 5 tiles a side whose middle is 150 before the hull's middle, on its line.
+    const at = { x: b.x + 150, y: b.y };
+    for (const [dx, dy] of [[0, 0], [32, 32], [-32, -32], [32, -32]] as const) expect(smoky(w, at.x + dx, at.y + dy)).toBe(true);
+    for (const [dx, dy] of [[48, 0], [0, 48], [-48, 0]] as const) expect(smoky(w, at.x + dx, at.y + dy)).toBe(false);
+    for (const left of w.smoke.values()) expect(left).toBe(12);
+    // It hides what stands in it, as the sim's smoke does.
+    const tank = spawnEnemy(w, 'lightTank', at.x + 24, at.y);
+    expect(concealed(w, tank)).toBe(true);
+    // And thins out and goes as the sim's smoke does.
+    run(w, 12.2);
+    expect(w.smoke.size).toBe(0);
+    expect(concealed(w, tank)).toBe(false);
   });
 });
 

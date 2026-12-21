@@ -1291,8 +1291,15 @@ export const LIGHT = {
   steps: 5,
   /** How much of a light's direct light a shadow takes away (1 leaves only the sky and the other lights). */
   shadow: 0.6,
-  /** The least light anywhere, by day or night, so a unit in shadow is still seen and read. */
+  /** The least light anywhere by day, so a unit in shadow is still seen and read (by night it is `nightLeast`). */
   least: 0.22,
+  /**
+   * The least light anywhere by night, with no veil over the moonlight: what a slope turned from
+   * the moon in a moon shadow still takes. Under the moon's own sky (`sun.night.sky`), so the
+   * moon's shadows keep their sky and stay soft and faint; a unit the sim shows in one is still
+   * told from the ground (tests/render/nightSmoke.test.ts states by how much). A first guess.
+   */
+  nightLeast: 0.08,
   /** How many of the battle's lights throw shadows at once (the strongest); the rest glow without. */
   casters: 8,
   /**
@@ -1312,8 +1319,13 @@ export const LIGHT = {
    * a 255th (a quarter of a pixel).
    */
   top: 64,
-  /** With the light worked (quality full or low), how dark the night condition's veil is drawn (0.8 at off): the moon does part of its work. */
-  veil: 0.5,
+  /**
+   * With the light worked (quality full or low), how dark the night condition's old veil is drawn
+   * over the moonlight: 0, none, and nothing of it worked a frame (the night is the moon and what
+   * is alight). Raised in the Tweaks, the veil comes back at once at that strength, with its pool
+   * of sight and its holes, to see the two together. At off it is drawn at 0.8 whatever this is.
+   */
+  veil: 0,
   /**
    * The sun's one arc through the sky (the user's call, Dec 20, 2026), and the moon's: it rises on
    * the right of the screen, stands due ahead (straight up the screen) at its top, and sets on the
@@ -1333,7 +1345,8 @@ export const LIGHT = {
     morning: { along: -60, color: [1, 0.86, 0.64], strength: 0.74, sky: [0.26, 0.3, 0.38] },
     noon: { along: 0, color: [1, 0.98, 0.93], strength: 0.72, sky: [0.3, 0.31, 0.34] },
     afternoon: { along: 60, color: [1, 0.68, 0.42], strength: 0.78, sky: [0.26, 0.27, 0.36] },
-    night: { along: 35, color: [0.62, 0.74, 1], strength: 0.34, sky: [0.13, 0.16, 0.25] },
+    // The moon, set for a night with no veil over it: open ground about three tenths as bright as at noon, its shadows soft and faint (they keep its sky).
+    night: { along: 35, color: [0.62, 0.74, 1], strength: 0.24, sky: [0.1, 0.12, 0.18] },
   },
   /**
    * The one fixed light every picture is lit once by (SPEC §11.5 "Outside the battle", "Slow
@@ -1589,6 +1602,31 @@ export const LIGHT = {
    * stronger.
    */
   fade: { seconds: 0.2, flashes: 8, keep: 1.25 },
+  /**
+   * By night, how long a unit the dark hid takes to come up from nothing to fully drawn when the
+   * sim shows it, and to go out again when it hides it: the picture's only; the sim's sight and its
+   * timing are untouched (the user, Dec 21: "things hidden by the dark should fade in before
+   * becoming fully visible, no abrupt snap visible"). A first guess.
+   */
+  reveal: { seconds: 0.33 },
+  /**
+   * By night, a unit the sim shows because it fired (it gave itself away: `CONCEALMENT.afterFire`)
+   * carries a small warm light while it is shown so, the veil's glow on it before: `strength` (and
+   * `add` of its `color`) at the shot, going down as its exposure runs out, `reach` px past its
+   * own radius, `z` px over its ground. No shadow; eased in and out by the fade. A first guess.
+   */
+  exposed: { color: [1, 0.8, 0.45], strength: 0.35, add: 0.3, reach: 14, z: 8 },
+  /**
+   * Smoke and the light (render/smokeShade.ts, render/flameLayer.ts). Thick smoke shades the ground
+   * and the enemy's units under it: at most `shade` of the light taken off where it is thickest by
+   * day (held so nothing under it falls below the least light: at noon all of it, in the morning
+   * and the late afternoon, under a dimmer sky, less), by night the moon's share of that, hardly
+   * seen. Smoke thinner than `wisp` (its density, 0 to 255, over four game pixels square) gives
+   * none; it deepens to full at `thick`. The shade falls a little away from the sun, as from smoke
+   * standing `lean` px over the ground. By night the smoke's own grey is `night` of itself, so away
+   * from a fire it is a dark shape; over one it takes the fire's light. First guesses.
+   */
+  smoke: { shade: 0.25, wisp: 40, thick: 140, lean: 4, night: 0.55 },
 };
 
 // ── Run and depot ───────────────────────────────────────────────────────────────────────────────

@@ -7,6 +7,7 @@ import { hashSeed } from '../../sim/rng';
 import type { World } from '../../sim/world';
 import type { Flame } from './drawn';
 import { viewX, viewY } from '../../viewTransform';
+import { revealed } from '../reveal';
 
 /**
  * What burns, as light (SPEC §11.5 "The lights"; `LIGHT.fire`, `LIGHT.plasma`), for the drawing
@@ -27,6 +28,11 @@ import { viewX, viewY } from '../../viewTransform';
  * place against a newcomer until that one is `keep` times bigger. One coming into those few
  * or leaving them eases in or out (`slot`), so the bound never makes a light pop. Each breathes,
  * its strength alone (never its place), on its own time.
+ *
+ * What burns on a unit (its fire, a vehicle's critical flames) is as strong as the unit is drawn
+ * (render/reveal.ts), its rank and its shadow's claim untouched. By night one the dark hid comes up
+ * with it already alight (it burned in the dark: no catching again), and one it hides goes down
+ * with it and is gone when it is; by day one the sim hides goes down where it was last seen.
  */
 
 /** A fire or plasma light as handed to the layer, with the name it keeps from frame to frame. */
@@ -66,6 +72,8 @@ interface Burning {
   part: number;
   goal: number;
   most: number;
+  /** How much of the unit it burns on is drawn (render/reveal.ts): 1 for what burns on the ground. */
+  share: number;
   /** The frame it was last seen burning. */
   seen: number;
 }
@@ -78,6 +86,8 @@ interface Burning {
 interface Group {
   plasma: boolean;
   flame?: Rgb;
+  /** Its unit's share (a light of its own), or 1. */
+  share: number;
   w: number;
   x: number;
   y: number;
@@ -91,6 +101,8 @@ interface Shown {
   flame?: Rgb;
   /** 0 to 1: coming in or going out of the few handed on. */
   slot: number;
+  /** How much of its unit is drawn, which its strength is that share of (1 for what burns on the ground). */
+  share: number;
   x: number;
   y: number;
   z: number;
@@ -148,13 +160,16 @@ export class FireLights {
     const P = LIGHT.plasma;
     this.time += dt;
     const frame = ++this.frame;
-    const see = (key: number | string, x: number, y: number, size: number, left: number, plasma: boolean, own: boolean, flat = false, flame?: Rgb) => {
+    const see = (key: number | string, x: number, y: number, size: number, left: number, plasma: boolean, own: boolean, flat = false, flame?: Rgb, share = 1) => {
+      const goal = size * Math.min(1, left);
       let b = this.burning.get(key);
-      if (!b) this.burning.set(key, (b = { x, y, plasma, own, flat, ...(flame ? { flame } : {}), part: 0, goal: 0, most: 0, seen: frame }));
+      // Coming up with a unit the dark hid, it is alight already.
+      if (!b) this.burning.set(key, (b = { x, y, plasma, own, flat, ...(flame ? { flame } : {}), part: share < 1 ? goal : 0, goal: 0, most: 0, share, seen: frame }));
       b.x = x;
       b.y = y;
-      b.goal = size * Math.min(1, left);
+      b.goal = goal;
       b.most = Math.max(b.most, size);
+      b.share = share;
       b.seen = frame;
     };
 
@@ -166,8 +181,11 @@ export class FireLights {
       const size = f.fuel === undefined ? (sizes[w.terrain.tile(f.col, f.row)?.mat ?? 'forest'] ?? F.size.forest) : f.smokes ? F.size.wreck : F.size.fuel;
       see(key, viewX(sx, sy), viewY(sx), size, f.fuel === undefined ? 1 : f.fuel / F.fall, false, false);
     }
-    // Burning units the sim shows (one it hides goes down where it was last seen).
-    for (const e of w.enemies) if (e.alive && !e.hidden && e.burn) see(`u${e.id}`, viewX(e.x, e.y), viewY(e.x), F.size.unit * e.def.radius, 1, false, true);
+    // Burning units the sim shows, as much as each is drawn.
+    for (const e of w.enemies) {
+      const shown = revealed(e);
+      if (e.alive && shown > 0 && e.burn) see(`u${e.id}`, viewX(e.x, e.y), viewY(e.x), F.size.unit * e.def.radius, 1, false, true, false, undefined, shown);
+    }
     // A wrecked train car while its fire burns (not one ploughed flat into the ground: render/trainView.ts draws none).
     for (const v of w.train?.vehicles ?? []) {
       if (v.alive || v.state === 'gone' || (v.burnsUntil ?? 0) <= w.time) continue;
@@ -194,13 +212,19 @@ export class FireLights {
       }
     }
     // What section 3 left unlit: each a light of its own, in its own colour.
-    for (const f of flames) see(f.key, f.x, f.y, f.size, f.left, false, true, false, f.color);
+    for (const f of flames) see(f.key, f.x, f.y, f.size, f.left, false, true, false, f.color, f.shown);
 
     // Each part toward its goal, at its own pace (none outside the area); gathered by the square it lies in.
     const groups = new Map<string, Group>();
     const members: [Burning, Group][] = [];
     const inside = (x: number, y: number) => x >= area.x && y >= area.y && x < area.x + area.w && y < area.y + area.h;
     for (const [key, t] of this.burning) {
+      // Gone from sight while it went down with its unit (by night): gone with it, from as little as one step of the unit's share.
+      if (t.seen !== frame && t.share < 1) {
+        this.burning.delete(key);
+        this.shown.delete(String(key));
+        continue;
+      }
       const k = kindOf(t);
       const goal = t.seen === frame && inside(t.x, t.y) ? t.goal : 0;
       t.part = goal > t.part ? Math.min(goal, t.part + (dt * t.most) / k.rise) : Math.max(goal, t.part - (dt * t.most) / k.fall);
@@ -210,7 +234,7 @@ export class FireLights {
       }
       const name = t.own ? String(key) : `${t.plasma ? 'p' : 'f'}${Math.floor(t.x / F.cell)},${Math.floor(t.y / F.cell)}`;
       let g = groups.get(name);
-      if (!g) groups.set(name, (g = { plasma: t.plasma, ...(t.flame ? { flame: t.flame } : {}), w: 0, x: 0, y: 0, off: 0, h2: 0 }));
+      if (!g) groups.set(name, (g = { plasma: t.plasma, ...(t.flame ? { flame: t.flame } : {}), share: t.share, w: 0, x: 0, y: 0, off: 0, h2: 0 }));
       const h = t.flat ? groundAt(t.x, t.y) : heightAt(t.x, t.y);
       g.w += t.part;
       g.x += t.part * t.x;
@@ -243,9 +267,11 @@ export class FireLights {
         const h = hashKey(name);
         const rates = WAVES.map((wave, i) => wave.rate * (0.7 + (0.6 * (hashSeed(h, i) & 0xff)) / 255));
         const phases = WAVES.map((_, i) => ((hashSeed(h, i + 3) & 0xffff) / 0xffff) * Math.PI * 2);
-        this.shown.set(name, (s = { plasma: g.plasma, ...(g.flame ? { flame: g.flame } : {}), slot: 0, x, y, z, reach: 0, base: 0, color: [0, 0, 0], rates, phases }));
+        // One coming up with a unit the dark hid takes its place at once: its share eases it in.
+        this.shown.set(name, (s = { plasma: g.plasma, ...(g.flame ? { flame: g.flame } : {}), slot: g.share < 1 ? 1 : 0, share: g.share, x, y, z, reach: 0, base: 0, color: [0, 0, 0], rates, phases }));
       }
       s.slot = Math.min(1, s.slot + dt / F.slot);
+      s.share = g.share;
       const { strength, t } = gathered(k, g.w);
       s.x = x;
       s.y = y;
@@ -265,7 +291,7 @@ export class FireLights {
     return out.map(({ key, s, rank }, i): FireLight => {
       const k = kindOf(s);
       const wave = WAVES.reduce((sum, wv, j) => sum + wv.share * Math.sin(this.time * k.pace * s.rates[j]! + s.phases[j]!), 0);
-      return { key, x: s.x, y: s.y, z: s.z, color: s.color, strength: rank * (1 + k.breath * wave), add: k.add, reach: s.reach, shadows: !s.flame && i < room };
+      return { key, x: s.x, y: s.y, z: s.z, color: s.color, strength: rank * (1 + k.breath * wave) * s.share, add: k.add, reach: s.reach, shadows: !s.flame && i < room };
     });
   }
 }

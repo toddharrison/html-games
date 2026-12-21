@@ -1,5 +1,6 @@
 import { aloft, type Enemy } from '../sim/entities';
 import { clamp } from '../sim/math';
+import { revealed } from './reveal';
 
 /**
  * Jump troops as drawn (SPEC §7.7; the textures are `makeJumpTroops` in placeholder.ts): each soldier
@@ -50,7 +51,7 @@ export function jumpLook(up: boolean, height: number, clock: number): JumpLook {
   return { key: `jt_air_${frame}`, scale: 1 + (JUMP_LOOK.apexScale - 1) * h, depth: AIR_DEPTH, shadow };
 }
 
-/** How strongly a unit's markers are drawn: dimmed while it is in the air, as any unit's on the ground. */
+/** How strongly a unit's markers (its off-screen arrow, a lock bracket) are drawn: as much as the unit is (render/reveal.ts), dimmed while it is in the air. */
 export function markerAlpha(e: Enemy): number {
-  return aloft(e) ? MARKER_DIM : 1;
+  return (aloft(e) ? MARKER_DIM : 1) * revealed(e);
 }

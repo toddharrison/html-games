@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { createOpenLayer, LONGEST_SHADOW, type OpenFrame, type OpenLayer, type OpenLight, type OpenLine } from '@html-games/light/webgl';
 import { sunFromUrl, type BattleLayout, type LightLook, type TimeOfDay } from '../../config';
-import { lightQuality, outsideKey } from '../lightSwitch';
+import { lightQuality, outsideKey, setLitSky } from '../lightSwitch';
 import { BIOME_IDS, type BiomeId } from '../../content/biomes';
-import { LIGHT } from '../../content/tuning';
+import { CONCEALMENT, LIGHT } from '../../content/tuning';
 import { sightRadius } from '../../sim/conditions';
 import type { World } from '../../sim/world';
 import { viewX, viewY } from '../../viewTransform';
@@ -360,14 +360,28 @@ interface Kept {
   scaleY: number;
   flipX: boolean | undefined;
   flipY: boolean | undefined;
-  shown: boolean;
+  alpha: number;
   floor: boolean;
   heights: Float32Array | undefined;
   turn: number;
 }
 
-/** Whether Phaser draws `o` as a surface: what isn't drawn throws no shadow (a unit out of sight must not be given away by one), and a glow is no surface. */
-const shown = (o: Thing): boolean => o.visible !== false && (o.alpha ?? 1) >= 0.5 && o.blendMode !== Phaser.BlendModes.ADD;
+/**
+ * How much of `o` Phaser draws as a surface, 0 to 1: its alpha, and none where it isn't drawn (a
+ * unit out of sight must not be given away by a shadow) or is a glow (no surface).
+ */
+const drawnAlpha = (o: Thing): number => (o.visible === false || o.blendMode === Phaser.BlendModes.ADD ? 0 : Math.max(0, Math.min(1, o.alpha ?? 1)));
+
+/**
+ * A picture drawn at `alpha` stands that share of its height (and its undersides that share of
+ * theirs), so what it throws rises and falls with how much of it is drawn: a unit fading into
+ * sight comes up from flat, its shadow with it, and never switches on at once. At 1 it is as it is.
+ */
+function standingAt(s: HeightPicture, alpha: number): HeightPicture {
+  if (alpha >= 1) return s;
+  const scale = (list: Uint16Array) => list.map((v) => Math.round(v * alpha));
+  return { w: s.w, h: s.h, levels: scale(s.levels), ...(s.unders ? { unders: scale(s.unders) } : {}) };
+}
 
 /** A picture's pixels (or a tile sprite's area, `w` × `h`) to its parent's, as Phaser places an image: about its origin, a flipped one mirrored in place. */
 function placing(parent: Affine, o: Thing, w: number, h: number): Affine {
@@ -455,45 +469,50 @@ export class FieldBuild {
     const world: Affine = [1, 0, 0, 1, -x0, -y0];
     // What covers takes only what was placed before it: so all of it goes in the order it is drawn (a stable sort, and a frame with nothing covering is placed as it comes).
     if (covers) this.movers.sort((a, b) => a.depth! - b.depth!);
-    for (const o of this.movers) this.stand(o, world, 0, on, false);
+    for (const o of this.movers) this.stand(o, world, 0, on, false, 1);
   }
 
   /** A still picture: set again only if it is not as it was when last looked at. */
   private keep(o: Thing, said: NonNullable<ReturnType<Reader['stillOf']>>): void {
     const k = this.kept.get(o);
-    const show = shown(o);
-    if (k && k.frame === o.frame && k.x === o.x && k.y === o.y && k.rotation === o.rotation && k.scaleX === o.scaleX && k.scaleY === o.scaleY && k.flipX === o.flipX && k.flipY === o.flipY && k.shown === show && k.floor === said.floor && k.heights === said.heights) {
+    const alpha = drawnAlpha(o);
+    if (k && k.frame === o.frame && k.x === o.x && k.y === o.y && k.rotation === o.rotation && k.scaleX === o.scaleX && k.scaleY === o.scaleY && k.flipX === o.flipX && k.flipY === o.flipY && k.alpha === alpha && k.floor === said.floor && k.heights === said.heights) {
       k.turn = this.turn;
       return;
     }
-    const s = !show ? undefined : said.heights ? this.lit.groundOf(said) : o.frame && this.lit.heightsOf(o.frame);
+    // The painted ground is the ground whatever its alpha; a thing on it stands as much of its height as is drawn.
+    const pic = alpha <= 0 ? undefined : said.heights ? this.lit.groundOf(said) : o.frame && this.lit.heightsOf(o.frame);
+    const s = pic && !said.heights ? standingAt(pic, alpha) : pic;
     this.still.set(o, s ? { pic: s, m: placing(WORLD, o, s.w, s.h), kind: said.heights ? 'ground' : said.floor ? 'floor' : 'standing' } : undefined);
-    this.kept.set(o, { frame: o.frame, x: o.x, y: o.y, rotation: o.rotation, scaleX: o.scaleX, scaleY: o.scaleY, flipX: o.flipX, flipY: o.flipY, shown: show, floor: said.floor, heights: said.heights, turn: this.turn });
+    this.kept.set(o, { frame: o.frame, x: o.x, y: o.y, rotation: o.rotation, scaleX: o.scaleX, scaleY: o.scaleY, flipX: o.flipX, flipY: o.flipY, alpha, floor: said.floor, heights: said.heights, turn: this.turn });
   }
 
   /**
    * Places what `o` stands in the field: its own picture's heights (tiled across a tile sprite's
    * area), or a container's parts in the order they are drawn, each `ride` game pixels higher than
-   * its picture says; covering what is under it if it or its container `covers`.
+   * its picture says; covering what is under it if it or its container `covers`. Drawn at an alpha
+   * (its own times its container's, `alpha`), it stands that share of its height and its ride.
    */
-  private stand(o: Thing, parent: Affine, ride: number, on: Footing, covers: boolean): void {
-    if (!shown(o)) return;
+  private stand(o: Thing, parent: Affine, ride: number, on: Footing, covers: boolean, alpha: number): void {
+    alpha *= drawnAlpha(o);
+    if (alpha <= 0) return;
     ride += this.lit.rideOf(o);
     covers ||= this.lit.coversOf(o);
     if (o.list) {
       const m = within(parent, o.x, o.y, o.rotation, o.scaleX, o.scaleY);
-      for (const part of o.list) this.stand(part, m, ride, on, covers);
+      for (const part of o.list) this.stand(part, m, ride, on, covers, alpha);
       return;
     }
-    const s = o.frame && this.lit.heightsOf(o.frame);
-    if (!s) return;
+    const pic = o.frame && this.lit.heightsOf(o.frame);
+    if (!pic) return;
+    const s = alpha < 1 ? { ...standingAt(pic, alpha), overlay: pic.overlay } : pic;
     this.moved++;
     const tile = o.type === 'TileSprite' ? { w: o.width!, h: o.height!, at: tiling(o) } : undefined;
     place(this.field, s, placing(parent, o, tile ? tile.w : s.w, tile ? tile.h : s.h), {
       on: covers ? undefined : on,
       cover: covers,
       tile,
-      ride: Math.round((ride / LIGHT.top) * FULL),
+      ride: Math.round(((ride * alpha) / LIGHT.top) * FULL),
       // A wear sheet's dent is lower than its plate: kept, unless what is there stands more than a dent and a level over it.
       ...(s.overlay ? { sink: Math.ceil((HEIGHTS.behemoth.dent / LIGHT.top) * FULL) + LEVEL } : {}),
     });
@@ -605,9 +624,10 @@ export class BattleLight {
    * explosions and muzzle flashes, the strongest first; (3) where each beam lands, the strongest
    * first; (4) the test lights; (5) the hull's spotlights; (6) the reactor's glow; (7) the EMP's
    * front; (8) what burns, the biggest first (render/light/fires.ts); (9) what section 3 left
-   * unlit (the flames); (10) the headlights, nearest the hull first. (1) and (2) are flashes (in
+   * unlit (the flames); (10) the headlights, nearest the hull first; (11) by night, a unit that gave
+   * itself away by firing, while the sim shows it so (no shadow). (1) and (2) are flashes (in
    * at full in their first frame, gone with their source, taking whatever of the 32 is free and
-   * `LIGHT.fade.flashes` of them always); (3) to (10) share the other places in that order, (3),
+   * `LIGHT.fade.flashes` of them always); (3) to (11) share the other places in that order, (3),
    * (8), and (9) coming and going with their source as it eases itself (a beam's landing with its
    * picture, a fire with its own part), the rest eased in and out by the fade. The lines are the
    * beams, the strongest first: the laser tower's eased in and out, the others flashes.
@@ -617,7 +637,8 @@ export class BattleLight {
    * the package ranked them before the fade); then what burns, the biggest first; then the other
    * beams, the strongest first; then the headlights, nearest first. The quality's number of them
    * (`LIGHT.casters`, low `LIGHT.lowCasters`) throw shadows; the reactor, the EMP, a beam's
-   * landing, and the flames throw none.
+   * landing, the flames, and a unit given away by firing throw none. By night the least light handed is
+   * `LIGHT.nightLeast`; the sky it is worked under is said to `setLitSky` (render/lightSwitch.ts).
    */
   light(x0: number, y0: number, world: World, dt = 0, drawn: Drawn = NOTHING_DRAWN): void {
     const b = world.behemoth;
@@ -650,6 +671,16 @@ export class BattleLight {
     if (lit) {
       for (const k of keyedHeadlights(world.enemies, b, sight, Infinity)) offer(k.key, (ground(k.light), k.light), false, 4);
     }
+    const night = this.time === 'night';
+    if (night) {
+      // A unit the sim shows because it fired: the veil's glow on it, as a small light going down with its exposure.
+      const x = LIGHT.exposed;
+      for (const e of world.enemies) {
+        if (!e.alive || e.hidden || e.exposed <= 0) continue;
+        const l: OpenLight = { x: viewX(e.x, e.y), y: viewY(e.x), z: x.z, color: [x.color[0]!, x.color[1]!, x.color[2]!], strength: x.strength * Math.min(1, e.exposed / CONCEALMENT.afterFire), add: x.add, reach: x.reach + e.def.radius, shadows: false };
+        offer(`exposed:${e.id}`, (ground(l), l), false);
+      }
+    }
     // The lines: the laser tower's beam over the ground its tower stands on, and every other beam over the ground at its muzzle.
     const lines: Offer<OpenLine>[] = [];
     const up = (l: OpenLine) => (l.z += this.groundAt(x0, y0, l.x0, l.y0));
@@ -658,17 +689,21 @@ export class BattleLight {
 
     const handed = this.fade.hand(dt, lights, lines, casters);
     this.lastKeys = handed.keys;
+    const sun = sunOf(this.time);
+    // By night the least light is the night's, under the moon's own sky, so the moon's shadows stay its own.
+    const least = night ? LIGHT.nightLeast : LIGHT.least;
+    setLitSky({ time: this.time, sun, least });
     this.last = {
       heights: this.heights,
       fine: true,
       area: { x: x0, y: y0, w: this.field.w, h: this.field.h },
       top: LIGHT.top,
       margin: LONGEST_SHADOW,
-      sun: sunOf(this.time),
+      sun,
       lights: handed.lights,
       lines: handed.lines,
       casters: handed.casters,
-      least: LIGHT.least,
+      least,
       steps: LIGHT.steps,
       shadow: LIGHT.shadow,
       look: this.look,

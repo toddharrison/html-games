@@ -13,6 +13,7 @@ import { jumpTrooper } from './lit/heights/troops';
 import { trainRide } from './lit/heights/trains';
 import { apc, pdRide } from './lit/heights/vehicles';
 import { dishTurn } from './radarView';
+import { byNight, revealed } from './reveal';
 import { boarderRide, sapperLook } from './sapperView';
 import { ENEMY_ART, INFANTRY, JUMP_TROOPER, PD_MOUNT, type EnemyArt } from './placeholder';
 import { viewAngle, viewX, viewY } from '../viewTransform';
@@ -84,7 +85,7 @@ class EnemyView {
   private clock = 0;
   /** World units walked, for a walker's leg frames. */
   private walked = 0;
-  /** 0 = hidden in the trees, 1 = fully visible; fades between the two. */
+  /** 0 = hidden, 1 = fully visible: by day it fades between the two by its own times, by night it is the unit's share (render/reveal.ts). */
   private visibility: number;
   private wasHidden: boolean;
 
@@ -118,6 +119,13 @@ class EnemyView {
 
   update(e: Enemy, w: World, ip: Interp, dt: number): void {
     const at = pose(ip, e, e.turret);
+    const night = byNight(w);
+    // How much of it is drawn (render/reveal.ts): by night eased, by day as the sim says. What goes with it (its nest, its glints) follows it.
+    const shown = revealed(e);
+    // A train's vehicle in a tunnel is under the ground: by day gone at once, by night gone with its share.
+    const buried = !!e.ai.under && !night;
+    // A warning is never taken away: a unit the sim hides while it lines up a shot (a rider on a hidden carrier) shows its glint whole, as before; one coming into sight brings its glint up with it.
+    const tell = e.hidden ? 1 : shown;
     const x = viewX(at.x, at.y);
     const y = viewY(at.x);
     this.heading = e.heading;
@@ -143,7 +151,7 @@ class EnemyView {
     lightPilot()?.rides(this.body, rideOf(e, w, deck));
     if (e.ai.riding) {
       this.nest ??= this.body.scene.add.image(0, 0, 'rider_nest').setDepth(RIDER_DEPTH - 0.05);
-      this.nest.setPosition(x, y).setRotation(viewAngle(at.heading)).setVisible(!e.ai.under && !e.hidden);
+      this.nest.setPosition(x, y).setRotation(viewAngle(at.heading)).setAlpha(shown).setVisible(!buried && shown > 0);
       lightPilot()?.rides(this.nest, roofOf(e, w));
     } else if (this.nest) {
       this.nest.destroy();
@@ -205,17 +213,17 @@ class EnemyView {
       this.pdMuzzle = { x: px + Math.cos(aim) * muzzle, y: py + Math.sin(aim) * muzzle };
     }
     // Telegraph: the glint grows and brightens as the shot approaches.
-    showGlint(this.glint, e, e.def.aimTime, at.x, at.y, at.turret, tallOf(ENEMY_ART[e.def.id])?.lift);
+    showGlint(this.glint, e, e.def.aimTime, at.x, at.y, at.turret, tell, tallOf(ENEMY_ART[e.def.id])?.lift);
     // Extra turrets ride the hull at their pivots (their angles aren't interpolated).
     e.guns.forEach((g, i) => {
       const v = this.extra[i];
       if (!v) return;
       const p = gunPivot(at, g.def.pivot);
       v.img.setPosition(viewX(p.x, p.y), viewY(p.x)).setRotation(viewAngle(g.turret));
-      showGlint(v.glint, g, g.def.aimTime, p.x, p.y, g.turret);
+      showGlint(v.glint, g, g.def.aimTime, p.x, p.y, g.turret, tell);
     });
-    // Being hit or spotted flashes white.
-    if (e.hp < this.lastHp || (this.wasHidden && !e.hidden)) this.flash = 0.06;
+    // Being hit flashes white, and by day so does being spotted (by night what the dark hid fades in, with no snap of white).
+    if (e.hp < this.lastHp || (!night && this.wasHidden && !e.hidden)) this.flash = 0.06;
     this.lastHp = e.hp;
     this.wasHidden = e.hidden;
     this.flash = Math.max(0, this.flash - dt);
@@ -224,16 +232,15 @@ class EnemyView {
     // in the last stretch.
     // A train's vehicle abandoned behind a wreck strobes the same way while its scuttling charge counts down (SPEC §7.3).
     const strobe = (!!e.def.bomb || !!e.train) && !!e.ai.charging && Math.floor(this.clock * (e.ai.close ? 20 : 8)) % 2 === 0;
-    // Concealed units melt into the trees, and pop out quickly when spotted.
+    // By day concealed units melt into the trees, and pop out quickly when spotted; by night they come and go with their share.
     const fade = e.hidden ? -dt / EnemyView.HIDE_SECONDS : dt / EnemyView.REVEAL_SECONDS;
-    this.visibility = Phaser.Math.Clamp(this.visibility + fade, 0, 1);
+    this.visibility = night ? shown : Phaser.Math.Clamp(this.visibility + fade, 0, 1);
     for (const img of [this.body, ...(this.turret ? [this.turret] : []), ...(this.column ? [this.column] : []), ...(this.pd ? [this.pd] : []), ...this.extra.map((v) => v.img)]) {
       if (this.flash > 0 || strobe) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
       else img.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
-      // A train's vehicle in a tunnel is under the ground.
-      img.setAlpha(this.visibility).setVisible(this.visibility > 0 && !e.ai.under && !(covered && img !== this.body));
+      img.setAlpha(this.visibility).setVisible(this.visibility > 0 && !buried && !(covered && img !== this.body));
     }
-    this.shadow?.setAlpha(JUMP_LOOK.shadow.alpha * this.visibility).setVisible(this.visibility > 0 && !e.ai.under && lightQuality() === 'off');
+    this.shadow?.setAlpha(JUMP_LOOK.shadow.alpha * this.visibility).setVisible(this.visibility > 0 && !buried && lightQuality() === 'off');
     this.tallShadow?.setAlpha(TALL_SHADOW_ALPHA * this.visibility).setVisible(this.visibility > 0);
     if (e.ai.under) {
       this.glint.setVisible(false);
@@ -260,11 +267,13 @@ class EnemyView {
 /**
  * A gun's telegraph at the muzzle its next round leaves from (`telegraph`): grows and brightens as
  * the shot approaches; hidden otherwise. A gun of several barrels (the twin siege tank's) shows it at
- * each barrel in turn, before each round.
+ * each barrel in turn, before each round, at `shown` of its strength: a unit coming into sight
+ * brings it up with it (render/reveal.ts; its first is small), but a unit the sim hides while it
+ * lines up a shot shows it whole, as before.
  */
-function showGlint(glint: Phaser.GameObjects.Image, g: EnemyGun, aimTime: number, x: number, y: number, turret: number, lift = 0): void {
+function showGlint(glint: Phaser.GameObjects.Image, g: EnemyGun, aimTime: number, x: number, y: number, turret: number, shown: number, lift = 0): void {
   const t = telegraph(g, aimTime);
-  if (!t || !g.weapon) {
+  if (!t || !g.weapon || shown <= 0) {
     glint.setVisible(false);
     return;
   }
@@ -272,7 +281,7 @@ function showGlint(glint: Phaser.GameObjects.Image, g: EnemyGun, aimTime: number
   glint
     .setPosition(viewX(m.x, m.y), viewY(m.x) - lift)
     .setScale(t.progress < 0.5 ? 1 : 2)
-    .setAlpha(0.5 + 0.5 * t.progress)
+    .setAlpha((0.5 + 0.5 * t.progress) * shown)
     .setVisible(true);
 }
 

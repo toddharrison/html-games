@@ -4,13 +4,15 @@ import type { BattleLayout } from '../config';
 import type { Enemy } from '../sim/entities';
 import { frameRight, type FrameState } from '../sim/frame';
 import { markerAlpha } from './jumpView';
+import { revealed } from './reveal';
 import { LASER_LIGHT } from './placeholder';
 
 /**
  * Edge arrows for enemies outside the visible frame (SPEC §10 threat indicators). Each arrow sits
  * on the battlefield edge the enemy is beyond, level with it and pointing toward it: the top or
  * bottom edge for units ahead or behind, the left or right edge for units coming in across the
- * field's sides (last stand). Arrows get bolder as the enemy gets closer. Hidden units get none.
+ * field's sides (last stand). Arrows get bolder as the enemy gets closer. Hidden units get none (by
+ * night an arrow comes and goes with its unit's share, render/reveal.ts, through `markerAlpha`).
  * A target known before it stands (a Pursuit's command post, `post`) is marked as one that does.
  * A soldier in the air (jump troops) is marked dimmed: nothing of the hull's but point defense reaches it.
  * A heavy laser tower with a lane laid (`lanes`, SPEC §7.11) is marked however far off, in its laser's
@@ -33,7 +35,7 @@ export class ThreatIndicators {
     let n = 0;
     // Concealed units give no warning (SPEC §4.5).
     const marks: (Pick<Enemy, 'x' | 'y' | 'objective' | 'id'> & { dim: number; laying?: boolean })[] = enemies
-      .filter((e) => e.alive && !e.hidden)
+      .filter((e) => e.alive && revealed(e) > 0)
       .map((e) => ({ x: e.x, y: e.y, objective: e.objective, id: e.id, dim: markerAlpha(e), laying: lanes.some((l) => l.id === e.id) }));
     if (post) marks.push({ x: post.x, y: post.y, objective: true, id: 0, dim: 1 });
     for (const e of marks) {

@@ -4,6 +4,7 @@ import { missileLock } from '../sim/enemies';
 import type { Enemy } from '../sim/entities';
 import { pose, type Interp } from './interp';
 import { hex, PAL } from './palette';
+import { revealed } from './reveal';
 import { viewX, viewY } from '../viewTransform';
 
 /** Corner brackets on the hull: how far out they start and where they close to (world units from its center). */
@@ -21,6 +22,9 @@ const BRACKET_ARM = 4;
  * A launcher locking its homing missiles on (a missile launcher, a train's missile car) marks the
  * hull the same way, in amber and with no beam: the brackets close over its aim time and a ring
  * pulses on the launcher. It had a tone at launch and nothing on the hull (Dec 2026).
+ *
+ * Each belongs to its unit: as strong as the unit is drawn (render/reveal.ts), so by night a team
+ * the dark hid, shown from the step it starts its lock, brings its lock up with it.
  */
 export class LockViews {
   private readonly g: Phaser.GameObjects.Graphics;
@@ -39,7 +43,8 @@ export class LockViews {
     const red = hex(PAL.bad);
     const amber = hex(PAL.warn);
     for (const e of enemies) {
-      if (!e.alive || e.hidden) continue;
+      const shown = revealed(e);
+      if (!e.alive || shown <= 0) continue;
       const at = pose(ip, e, e.turret);
       const ex = viewX(at.x, at.y);
       const ey = viewY(at.x);
@@ -47,9 +52,9 @@ export class LockViews {
       // Homing missiles locking on, from its main mount or any turret: the furthest along marks the hull.
       const locking = missileLock(e);
       if (locking !== null) {
-        g.lineStyle(1, amber, 0.6 + 0.4 * Math.sin(time * 10));
+        g.lineStyle(1, amber, (0.6 + 0.4 * Math.sin(time * 10)) * shown);
         g.strokeCircle(ex, ey, e.def.radius + 3 + Math.sin(time * 10) * 1.2);
-        this.brackets(hx, hy, locking, amber, time);
+        this.brackets(hx, hy, locking, amber, time, shown);
       }
 
       if (!e.def.lockOn || e.windup <= 0 || !e.weapon) continue;
@@ -63,22 +68,22 @@ export class LockViews {
       const on = progress > 0.85 || Math.sin(time * rate + e.id) > -0.4;
 
       if (on) {
-        g.lineStyle(1, red, 0.3 + 0.5 * progress);
+        g.lineStyle(1, red, (0.3 + 0.5 * progress) * shown);
         g.lineBetween(sx, sy, hx, hy);
       }
       // The team: a ring around it, pulsing.
-      g.lineStyle(1, red, 0.6 + 0.4 * Math.sin(time * 10));
+      g.lineStyle(1, red, (0.6 + 0.4 * Math.sin(time * 10)) * shown);
       g.strokeCircle(ex, ey, 7 + Math.sin(time * 10) * 1.2);
-      this.brackets(hx, hy, progress, red, time);
+      this.brackets(hx, hy, progress, red, time, shown);
     }
   }
 
-  /** Corner brackets on the hull, closing in as a lock completes (`progress` 0 to 1) and blinking hard in its last quarter. */
-  private brackets(hx: number, hy: number, progress: number, color: number, time: number): void {
+  /** Corner brackets on the hull, closing in as a lock completes (`progress` 0 to 1) and blinking hard in its last quarter, as strong as `shown` of its unit is drawn. */
+  private brackets(hx: number, hy: number, progress: number, color: number, time: number, shown: number): void {
     if (progress >= 0.75 && Math.floor(time * 14) % 2 !== 0) return;
     const g = this.g;
     const r = BRACKET_FROM + (BRACKET_TO - BRACKET_FROM) * progress;
-    g.lineStyle(1, color, 0.7 + 0.3 * progress);
+    g.lineStyle(1, color, (0.7 + 0.3 * progress) * shown);
     for (const [cx, cy] of [
       [-1, -1],
       [1, -1],

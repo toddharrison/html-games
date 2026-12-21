@@ -3,7 +3,9 @@
 // section 3's own (500 burning tiles ahead of the hull, four plasma pools beside them) by day, the same by night (the
 // hull's three spotlights lit), and a heavy scene: the same by night with seven vehicles' headlights near the hull, a
 // dozen beams (the hull's lasers held), an EMP rolling out and the detonation going off again and again so both are
-// always alight, and a blast every half second. For each: how many lights and lines the layer is handed, how many throw
+// always alight, and a blast every half second; and section 5's: a burning town by night (seed 37's temperate village,
+// the console's *Fire ahead* and *Smoke ahead*) with three light tanks just given away by firing, each carrying its
+// small light (the smoke's shade is not the light's: `npm run lit:night` times it). For each: how many lights and lines the layer is handed, how many throw
 // shadows at full and at low, and the main thread's time a frame to work out the battle's whole list of lights
 // (`BattleLight.light`, the heights not built, the layer stood in for), the median over many frames. No browser.
 //
@@ -53,6 +55,9 @@ try {
   const { spawnPool } = await server.ssrLoadModule('/src/sim/pools.ts');
   const { spawnEnemy } = await server.ssrLoadModule('/src/sim/enemies.ts');
   const { viewY } = await server.ssrLoadModule('/src/viewTransform.ts');
+  const { battleWorldOptions } = await server.ssrLoadModule('/src/sim/battleSetup.ts');
+  const { devFire, devSmoke } = await server.ssrLoadModule('/src/sim/dev.ts');
+  const { CONCEALMENT } = await server.ssrLoadModule('/src/content/tuning.ts');
 
   const layout = battleLayout(RESOLUTION, TILE);
   const pilot = { look: 'soft', layer: { render: () => {} } };
@@ -60,6 +65,18 @@ try {
 
   /** Section 3's scene: 500 burning tiles ahead of the hull, twenty across, and four plasma pools beside them; with `heavy`, seven vehicles near the hull. */
   function world(night, heavy) {
+    if (heavy === 'town') {
+      const t = createWorld(battleWorldOptions(newRun(37, 'class2'), 324, 21, { recipe: { biome: 'temperate', approach: null }, condition: 'night' }));
+      t.encounter.off = true;
+      devFire(t);
+      devSmoke(t);
+      for (let i = 0; i < 3; i++) {
+        const e = spawnEnemy(t, 'lightTank', t.behemoth.x + 90 + 30 * i, t.behemoth.y - 50 + 50 * i);
+        e.hidden = false;
+        e.exposed = 1e6 * CONCEALMENT.afterFire;
+      }
+      return t;
+    }
     const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 1, behemoth: newRun(1, 'class2').behemoth, ...(night ? { condition: 'night' } : {}) });
     const b = w.behemoth;
     const [col, row] = [Math.floor(b.x / 16) + 2, 0];
@@ -84,10 +101,10 @@ try {
     const light = new BattleLight(pilot, scene, layout, w);
     light.time = night ? 'night' : 'noon';
     const [x0, y0] = [-104, Math.floor(viewY(b.x) - 0.75 * layout.height) - 104];
-    const drawn = heavy ? { ...NOTHING_DRAWN, beams: beams(b), reactor: { x: b.x - 15, y: b.y } } : NOTHING_DRAWN;
+    const drawn = heavy === true ? { ...NOTHING_DRAWN, beams: beams(b), reactor: { x: b.x - 15, y: b.y } } : NOTHING_DRAWN;
     let i = 0;
     const step = () => {
-      if (heavy) {
+      if (heavy === true) {
         if (i % 60 === 0) light.lights.emp(b.x, b.y, 130, 0.42, 0.836);
         if (i % 90 === 0) light.lights.detonation(b.x, b.y - 30);
         if (i % 30 === 0) light.lights.blast(b.x + 90, b.y + 20, 14, 0.3);
@@ -119,6 +136,7 @@ try {
     ['fires alone (500 tiles), by day', false, false],
     ['fires alone (500 tiles), by night', true, false],
     ['heavy: fires by night, 7 vehicles, 12 beams, EMP, detonation, blasts', true, true],
+    ['a burning town by night (seed 37) with its smoke, 3 units given away by firing', true, 'town'],
   ]) {
     const full = await play('full', night, heavy, FRAMES);
     const low = await play('low', night, heavy, 120);

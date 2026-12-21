@@ -39,3 +39,12 @@ export function overLight(o: Drawn): boolean {
 export function litDepth(o: Drawn): number {
   return overLight(o) && o.depth < LIGHT_DEPTH ? LIGHT_DEPTH + 0.005 * (1 + Math.max(0, o.depth)) : o.depth;
 }
+
+/**
+ * Where an effect drawn over the light by day (a puff of smoke or dust, debris, spray: render/effects.ts) is drawn by
+ * night with the light worked, so the moon and what is alight light it and nothing of it reads as daylit in the dark:
+ * just under the light, over the drones (5.72), keeping the order its day depth (6 to 9) gave it among its kind.
+ */
+export function underLight(depth: number): number {
+  return LIGHT_DEPTH - 0.02 + 0.006 * (Math.max(6, Math.min(9, depth)) - 6);
+}

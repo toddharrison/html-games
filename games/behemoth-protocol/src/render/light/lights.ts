@@ -7,6 +7,7 @@ import { hashSeed } from '../../sim/rng';
 import { viewX, viewY } from '../../viewTransform';
 import { FLAME_RAMP } from '../flameField';
 import { hullLampsOf } from '../lit';
+import { revealed } from '../reveal';
 
 /**
  * The battle's lights (SPEC §11.5 "The lights"), for the drawing only: the sun on its arc by the
@@ -260,7 +261,9 @@ export function lampLights(b: BehemothState, sight: number | null): OpenLight[] 
  * The headlights of the enemy's vehicles (`LIGHT.headlights`; SPEC §11.5 "Headlights"): for each
  * living vehicle of a kind that has them, a pair of short beams ahead of it, turning as it turns. A
  * wreck has none, nor a vehicle the sim hides, nor one past `sight` from the hull (how far the sim
- * lets the player see; null for no limit): the picture gives away nothing the sim keeps dark.
+ * lets the player see; null for no limit): the picture gives away nothing the sim keeps dark. Each
+ * pair is as strong as its vehicle is drawn (render/reveal.ts), so by night it comes up and goes
+ * down with a vehicle the dark hid; its key and its place in the order are its own as ever.
  *
  * They come last for shadows: only `room` of them throw any (what is left of the cap on
  * shadow-throwing lights after the battle's own lights and the hull's spotlights), the vehicles
@@ -276,14 +279,15 @@ export function keyedHeadlights(enemies: readonly Enemy[], b: BehemothState, sig
   const kinds: Partial<Record<string, { forward: number; side: number; z: number }>> = LIGHT.headlights.kinds;
   const far = (e: Enemy) => Math.hypot(e.x - b.x, e.y - b.y);
   return enemies
-    .filter((e) => e.alive && !e.hidden && kinds[e.def.id] && (sight === null || far(e) <= sight))
+    .filter((e) => e.alive && revealed(e) > 0 && kinds[e.def.id] && (sight === null || far(e) <= sight))
     .sort((a, c) => far(a) - far(c))
     .flatMap((e) => {
       const at = kinds[e.def.id]!;
       const [c, s] = [Math.cos(e.heading), Math.sin(e.heading)];
+      const shown = revealed(e);
       return [-1, 1].map((side): Keyed => {
         const [x, y] = [e.x + at.forward * c - side * at.side * s, e.y + at.forward * s + side * at.side * c];
-        return { key: `head:${e.id}:${side}`, light: { x: viewX(x, y), y: viewY(x), z: at.z, color: rgb(color), strength, add, reach, shadows: room-- > 0, spot: { bearing: e.heading, spread: spread * RAD, edge: edge * RAD } } };
+        return { key: `head:${e.id}:${side}`, light: { x: viewX(x, y), y: viewY(x), z: at.z, color: rgb(color), strength: strength * shown, add, reach, shadows: room-- > 0, spot: { bearing: e.heading, spread: spread * RAD, edge: edge * RAD } } };
       });
     });
 }

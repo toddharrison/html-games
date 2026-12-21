@@ -249,38 +249,59 @@ export class HeatField {
    * hottest pixel, spread to the blocks round it. `out` is (width/cell)×(height/cell), 0–255.
    */
   glow(out: Uint8Array, cell: number): void {
-    const { width, height, heat } = this;
+    this.blocks(out, cell, false);
+  }
+
+  /**
+   * How thick the field is, at 1/`cell` scale: for each block of `cell`×`cell` pixels, the mean of
+   * its pixels. `out` is (width/cell)×(height/cell), 0–255. Smoke's shade (render/smokeShade.ts).
+   */
+  thickness(out: Uint8Array, cell: number): void {
+    this.blocks(out, cell, true);
+  }
+
+  /** Each block's hottest pixel, blurred over the blocks round it (or, `mean`, its mean, not blurred). */
+  private blocks(out: Uint8Array, cell: number, mean: boolean): void {
+    const { width, heat } = this;
     const gw = Math.floor(width / cell);
-    const gh = Math.floor(height / cell);
+    const gh = Math.floor(this.height / cell);
     out.fill(0);
     if (this.bottom < this.top) return;
-    const peak = new Uint8Array(gw * gh);
+    const peak = new Uint32Array(gw * gh);
     for (let y = this.top; y <= Math.min(this.bottom, gh * cell - 1); y++) {
       const gy = Math.floor(y / cell);
       for (let x = 0; x < gw * cell; x++) {
         const v = heat[y * width + x]!;
         const g = gy * gw + Math.floor(x / cell);
-        if (v > peak[g]!) peak[g] = v;
+        if (mean) peak[g]! += v;
+        else if (v > peak[g]!) peak[g] = v;
       }
     }
+    if (mean) {
+      for (let i = 0; i < peak.length; i++) out[i] = Math.round(peak[i]! / (cell * cell));
+      return;
+    }
     // A blur over the blocks round each one: the light falls off over a couple of cells.
-    const g0 = Math.max(0, Math.floor(this.top / cell) - 2);
-    const g1 = Math.min(gh - 1, Math.floor(this.bottom / cell) + 2);
-    for (let gy = g0; gy <= g1; gy++) {
-      for (let gx = 0; gx < gw; gx++) {
-        let sum = 0;
-        for (let dy = -2; dy <= 2; dy++) {
-          const yy = gy + dy;
-          if (yy < 0 || yy >= gh) continue;
-          for (let dx = -2; dx <= 2; dx++) {
-            const xx = gx + dx;
-            if (xx < 0 || xx >= gw) continue;
-            sum += peak[yy * gw + xx]! * (3 - Math.max(Math.abs(dx), Math.abs(dy)));
-          }
+    spread(peak, out, gw, gh, Math.floor(this.top / cell) - 2, Math.floor(this.bottom / cell) + 2);
+  }
+}
+
+/** `from` (blocks `gw` × `gh`) blurred over the blocks round each one into `to`, rows `g0` to `g1`, held to 255. */
+export function spread(from: ArrayLike<number>, to: Uint8Array, gw: number, gh: number, g0: number, g1: number): void {
+  for (let gy = Math.max(0, g0); gy <= Math.min(gh - 1, g1); gy++) {
+    for (let gx = 0; gx < gw; gx++) {
+      let sum = 0;
+      for (let dy = -2; dy <= 2; dy++) {
+        const yy = gy + dy;
+        if (yy < 0 || yy >= gh) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const xx = gx + dx;
+          if (xx < 0 || xx >= gw) continue;
+          sum += from[yy * gw + xx]! * (3 - Math.max(Math.abs(dx), Math.abs(dy)));
         }
-        // Weights: 3 (center) + 8×2 + 16×1 = 35.
-        out[gy * gw + gx] = Math.min(255, Math.round(sum / 35));
       }
+      // Weights: 3 (center) + 8×2 + 16×1 = 35.
+      to[gy * gw + gx] = Math.min(255, Math.round(sum / 35));
     }
   }
 }

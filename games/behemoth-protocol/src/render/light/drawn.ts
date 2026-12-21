@@ -5,6 +5,7 @@ import { damageLevel } from '../../sim/damageLevel';
 import type { World } from '../../sim/world';
 import { viewX, viewY } from '../../viewTransform';
 import { glowShown, SPUTTER } from '../compositor';
+import { revealed } from '../reveal';
 import { burningParts } from '../statusFx';
 import type { Keyed } from './lights';
 
@@ -96,13 +97,15 @@ export interface Flame {
   size: number;
   left: number;
   color: Rgb;
+  /** How much of what it burns on is drawn (render/reveal.ts; left out, 1): its light is that share of itself. */
+  shown?: number;
 }
 
 /**
  * The flames section 3 left unlit (`LIGHT.flames`), from the sim's state and what the views drew:
  * (a) each enemy vehicle the sim has at critical damage, alive, not hidden (and not a burning unit,
- * which is lit as one); (b) each of the hull's parts the drawing shows burning, at each place its
- * flames come from (`burningParts`); (c) each flamethrower's stream, at the middle of its reach
+ * which is lit as one), as much as it is drawn (render/reveal.ts); (b) each of the hull's parts the
+ * drawing shows burning, at each place its flames come from (`burningParts`); (c) each flamethrower's stream, at the middle of its reach
  * from its nozzle as drawn, for as long as it is drawn (it is held between the licks that feed it,
  * so its light never beats with them), the enemy's in its blue; (d) the Monolith's wreck along its
  * face, three lights across it, going down over the last of its burn.
@@ -111,10 +114,11 @@ export function flamesOf(w: World, drawn: Drawn): Flame[] {
   const FL = LIGHT.flames;
   const warm = rgb(FL.color);
   const out: Flame[] = [];
-  const at = (key: string, x: number, y: number, size: number, left = 1, color = warm) => out.push({ key, x: viewX(x, y), y: viewY(x), size, left, color });
+  const at = (key: string, x: number, y: number, size: number, left = 1, color = warm, shown = 1) => out.push({ key, x: viewX(x, y), y: viewY(x), size, left, color, shown });
   for (const e of w.enemies) {
-    if (!e.alive || e.hidden || e.ai.under || e.burn || e.def.mobility === 'foot') continue;
-    if (damageLevel(e.hp / e.def.hp) === 'critical') at(`vehicle:${e.id}`, e.x, e.y, FL.size.vehicle);
+    const shown = revealed(e);
+    if (!e.alive || shown <= 0 || e.ai.under || e.burn || e.def.mobility === 'foot') continue;
+    if (damageLevel(e.hp / e.def.hp) === 'critical') at(`vehicle:${e.id}`, e.x, e.y, FL.size.vehicle, 1, warm, shown);
   }
   for (const part of burningParts(w.behemoth)) part.at.forEach((p, i) => at(`part:${part.id}:${i}`, p.x, p.y, FL.size.part));
   for (const s of drawn.streams) at(`stream:${s.slot}`, s.x + (Math.cos(s.angle) * s.reach) / 2, s.y + (Math.sin(s.angle) * s.reach) / 2, FL.size.stream, 1, s.hot ? rgb(FL.hot) : warm);

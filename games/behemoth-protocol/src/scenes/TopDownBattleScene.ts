@@ -73,6 +73,7 @@ import { BarrageViews } from '../render/barrageView';
 import { MineRings } from '../render/mineView';
 import { ChargeViews } from '../render/sapperView';
 import { markerAlpha } from '../render/jumpView';
+import { byNight, onBeat, revealed, stepReveal } from '../render/reveal';
 import { WeatherView } from '../render/weatherView';
 import { CONDITIONS, conditionName } from '../content/conditions';
 import { sightRadius } from '../sim/conditions';
@@ -251,6 +252,8 @@ export class TopDownBattleScene extends Phaser.Scene {
   /** The magazine's cook-off, called out for a few seconds (`statusMessage`). */
   private cookOffShown: { at: number; vented: boolean } | null = null;
   private stackTimer = 0;
+  /** By night, each engine's part of a puff of stack smoke (render/reveal.ts `onBeat`). */
+  private readonly stackCarry = new Map<number, number>();
   private ctx!: RunContext;
   /** Set once the Behemoth extracts: the run with this battle won, and seconds until the depot. */
   private won: RunContext | null = null;
@@ -931,7 +934,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     return o.text;
   }
 
-  /** An armored train's engines under way pour smoke from their stacks; one left behind a wreck has let its fire go. */
+  /** An armored train's engines under way pour smoke from their stacks; one left behind a wreck has let its fire go. By night as much of it as the engine is drawn: none from one the dark hides. */
   private trainSmoke(w: World, dt: number): void {
     const tr = w.train;
     this.stackTimer -= dt;
@@ -939,6 +942,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.stackTimer = 0.06;
     for (const e of w.enemies) {
       if (!e.alive || e.def.id !== TRAIN_CARS.engine.enemy || e.ai.charging || e.ai.under || Math.abs(e.x - w.behemoth.x) > this.layout.height) continue;
+      if (byNight(w) && !onBeat(this.stackCarry, e.id, revealed(e))) continue;
       const at = pose(this.interp, e);
       const x = at.x + Math.cos(at.heading) * TRAIN_ART.engine.stack;
       const y = at.y + Math.sin(at.heading) * TRAIN_ART.engine.stack;
@@ -1066,6 +1070,8 @@ export class TopDownBattleScene extends Phaser.Scene {
   private render(dt: number): void {
     const w = this.world;
     const b = w.behemoth;
+    // By night, how much of each unit is drawn, once a frame before anything is (render/reveal.ts): every view and light reads it.
+    stepReveal(w, dt);
     // Under the light, the ground is drawn a shadow's length further ahead: what stands there throws its shadow into the view.
     this.terrainView.update(w.frame.left, this.layout.height + (this.light?.reach ?? 0), w.time);
     const bp = pose(this.interp, b);
@@ -1092,12 +1098,13 @@ export class TopDownBattleScene extends Phaser.Scene {
         if (w.time < BANNER_TIME) this.conditionAt = w.time + BANNER_TIME;
       }
     }
-    // Damaged vehicles spark, smoke, and burn. Hidden units give nothing away.
+    // Damaged vehicles spark, smoke, and burn. Hidden units give nothing away; by night one the dark hid gives off as much as it is drawn.
     const damaged: UnitStatus[] = [];
     for (const e of w.enemies) {
-      if (!e.alive || e.hidden || e.ai.under || e.def.mobility === 'foot') continue;
+      const shown = revealed(e);
+      if (!e.alive || shown <= 0 || e.ai.under || e.def.mobility === 'foot') continue;
       const at = pose(this.interp, e, e.turret);
-      damaged.push({ id: e.id, x: at.x, y: at.y, frac: e.hp / e.def.hp, radius: e.def.radius });
+      damaged.push({ id: e.id, x: at.x, y: at.y, frac: e.hp / e.def.hp, radius: e.def.radius, shown });
     }
     this.unitFx.update(damaged, dt, this.fx);
     this.drones.update(w.behemoth, w.drones, this.interp, dt, w.time, this.fx);
@@ -1225,8 +1232,8 @@ export class TopDownBattleScene extends Phaser.Scene {
         else if (lock) ids = [lock.id];
       }
     }
-    // A salvo keeps homing on a unit that slips back into the trees, but the bracket mustn't show where.
-    const shown = ids.map((id) => w.enemies.find((en) => en.id === id && en.alive && !en.hidden)).filter((e) => e !== undefined);
+    // A salvo keeps homing on a unit that slips back into the trees, but the bracket mustn't show where (by night it goes out with the unit, `markerAlpha`).
+    const shown = ids.map((id) => w.enemies.find((en) => en.id === id && en.alive && revealed(en) > 0)).filter((e) => e !== undefined);
     while (this.lockMarks.length < shown.length) this.lockMarks.push(this.add.image(0, 0, 'lock').setDepth(9));
     const pulse = rack?.salvo ? 1 : 0.6 + 0.4 * Math.sin(w.time * 10);
     this.lockMarks.forEach((mark, i) => {
@@ -1236,7 +1243,7 @@ export class TopDownBattleScene extends Phaser.Scene {
         return;
       }
       const at = pose(this.interp, e);
-      // Dimmed on a soldier in the air (a salvo's missiles let go of it there).
+      // As strong as the unit is drawn, and dimmed on a soldier in the air (a salvo's missiles let go of it there).
       mark.setPosition(viewX(at.x, at.y), viewY(at.x)).setAlpha(pulse * markerAlpha(e)).setVisible(true);
     });
   }

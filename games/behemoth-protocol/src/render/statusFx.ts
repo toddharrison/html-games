@@ -312,6 +312,8 @@ export interface UnitStatus {
   frac: number;
   /** Body radius, for scattering emissions over the hull. */
   radius: number;
+  /** How much of it is drawn, 0 to 1 (render/reveal.ts; left out, 1): it gives off that share of what it would, so by night it comes and goes with a unit the dark hid. */
+  shown?: number;
 }
 
 /** Emits sparks, smoke, and fire off damaged enemy vehicles (`UNIT_EMISSIONS`). */
@@ -327,7 +329,7 @@ export class UnitFx {
     for (const u of units) {
       const key = String(u.id);
       live.add(key);
-      this.timers.run(key, UNIT_EMISSIONS[damageLevel(u.frac)], dt, (kind) => {
+      this.timers.run(key, UNIT_EMISSIONS[damageLevel(u.frac)], dt * (u.shown ?? 1), (kind) => {
         const r = u.radius * 0.6;
         out[kind](u.x + (this.random() * 2 - 1) * r, u.y + (this.random() * 2 - 1) * r);
       });

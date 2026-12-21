@@ -560,6 +560,32 @@ export function devWreck(w: World): string {
   return 'No open ground for a wreck';
 }
 
+/** Where *Smoke ahead* lays its smoke: a square `half` tiles either side of the tile this far before the hull's middle, on its line, hanging `seconds`. */
+const DEV_SMOKE = { ahead: 150, half: 2, seconds: 12 };
+
+/**
+ * Thick smoke for looking at (SPEC §6 "Fire", §11.5 "Smoke"), with no fire under it: the tiles of
+ * `DEV_SMOKE`'s square ahead of the hull are filled with the sim's own smoke (`w.smoke`) for
+ * `DEV_SMOKE.seconds` (more where some already hangs), so it hides what stands in it as smoke does
+ * in play, and thins out and goes as the sim's smoke does. Returns what it did, for the console.
+ */
+export function devSmoke(w: World): string {
+  const b = w.behemoth;
+  if (b.destroyed) return 'No hull';
+  const ts = w.terrain.tileSize;
+  const { ahead, half, seconds } = DEV_SMOKE;
+  const [col, row] = [Math.floor((b.x + ahead) / ts), Math.floor(b.y / ts)];
+  let tiles = 0;
+  for (let c = col - half; c <= col + half; c++) {
+    for (let r = Math.max(0, row - half); r <= Math.min(w.terrain.rows - 1, row + half); r++) {
+      const key = fireKey(c, r);
+      w.smoke.set(key, Math.max(seconds, w.smoke.get(key) ?? 0));
+      tiles++;
+    }
+  }
+  return `Smoke ahead: ${tiles} tiles for ${seconds} s, nothing burning`;
+}
+
 /**
  * A plasma pool for looking at (SPEC §6): the plasma thrower's own (`WEAPONS.plasmaThrower`: 13 px,
  * burning 3 s) laid on dry ground `DEV_FIRE.pool.ahead` before the hull, on its line, so the hull

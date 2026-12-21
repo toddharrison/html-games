@@ -110,7 +110,7 @@ try {
       }
     }
     const lamps = [[40, 40], [200, 30], [120, 100], [60, 160], [220, 150], [150, 60]].map(([x, y]) => ({ x, y, z: 14, color: [1, 0.84, 0.56], strength: 0.6, add: 0.2, reach: 60, shadows: true }));
-    const scene = { area: { x: 0, y: 0, w: SW, h: SH }, top: LIGHT.top, sun: sunOf('night'), lights: lamps, casters: LIGHT.casters, least: LIGHT.least, steps: LIGHT.steps, shadow: LIGHT.shadow, added: true };
+    const scene = { area: { x: 0, y: 0, w: SW, h: SH }, top: LIGHT.top, sun: sunOf('night'), lights: lamps, casters: LIGHT.casters, least: LIGHT.nightLeast, steps: LIGHT.steps, shadow: LIGHT.shadow, added: true };
     const night = time(() => lightHeights({ w: SW, h: SH, data, fine }, scene, 'soft'));
     rows.push([`a night scene ${SW} × ${SH}: the moon and ${lamps.length} lamps, each throwing shadows (lightHeights, soft)`, night.ms, '']);
     return rows;

@@ -62,8 +62,8 @@ export const MADE_ELSEWHERE: Readonly<Record<string, { readonly makes: string; r
     why: 'the ground painter’s own (render/ground.ts): its colours and its heights under the light are made there, not as a lit picture',
   },
   'render/flameLayer.ts': {
-    makes: '`flame_field`, `hot_flame_field`, `smoke_field`, `flame_glow`: fire and smoke',
-    why: 'effects, over the light or lit as flat (render/light/order.ts); fire as a light and smoke that shades are a later stage',
+    makes: '`flame_field`, `hot_flame_field`, `smoke_field`, `flame_glow`, `smoke_shade`: fire, smoke, and the shade under smoke',
+    why: 'effects, over the light or lit as flat (render/light/order.ts): fire is a light of its own (render/light/fires.ts), the smoke is lit as flat, and its shade is black laid under it',
   },
   'render/railView.ts': {
     makes: '`rail_wake`, `rail_flash0`, `rail_flash1`: a rail slug’s wake and its muzzle flash',

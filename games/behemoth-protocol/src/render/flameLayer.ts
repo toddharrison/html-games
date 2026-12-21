@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import type { BattleLayout } from '../config';
+import { LIGHT } from '../content/tuning';
 import { FLAME_RAMP, HeatField, HOT_RAMP, rampTable, type RampStop } from './flameField';
+import { litSky, type LitSky } from './lightSwitch';
+import { paintShade, shadeDepth, shadeLean } from './smokeShade';
 import { viewX, viewY } from '../viewTransform';
 
 /**
@@ -12,6 +15,12 @@ import { viewX, viewY } from '../viewTransform';
  *
  * There are two kinds of flame, each its own field: ordinary fire (red through yellow), and the
  * **hot** blue flame of an enemy's projector, the only fire that burns the Behemoth (`HOT_RAMP`).
+ *
+ * **With the light worked** (quality full and low) the smoke is under the light, so it takes the
+ * light of what burns in or under it and the moon's by night; by night its own grey is darker
+ * (`LIGHT.smoke.night`), so away from a fire it is a dark shape; and thick smoke shades the ground
+ * and the enemy's units under it (render/smokeShade.ts), a soft picture made from the smoke field
+ * at a quarter scale, drawn just under the smoke. At off none of that: the smoke as before.
  */
 
 /**
@@ -33,14 +42,16 @@ const GLOW_ALPHA = 0.42;
 /**
  * Depths: the glow on the ground under the units (3); smoke over the ground and the enemy's units
  * but under the Behemoth and its trailer (4.5, 5), so it hides them and never the player's own
- * machine; flames over everything on the field.
+ * machine, and its shade just under it (on the ground and the enemy's units, not on the hull or
+ * the trailer); flames over everything on the field.
  */
 const GLOW_DEPTH = 1.95;
+const SHADE_DEPTH = 4.19;
 const SMOKE_DEPTH = 4.2;
 const FLAME_DEPTH = 7;
 
 /** Smoke's own ramp: thin grey at the edges, near-black and nearly solid where it's thick. */
-const SMOKE_RAMP: readonly RampStop[] = [
+export const SMOKE_RAMP: readonly RampStop[] = [
   { heat: 20, color: 0x6e6a64, alpha: 0.3 },
   { heat: 46, color: 0x5e5a55, alpha: 0.5 },
   { heat: 80, color: 0x4e4b47, alpha: 0.66 },
@@ -86,7 +97,8 @@ class Sheet {
   private readonly tex: Phaser.Textures.CanvasTexture;
   private readonly data: ImageData;
   private readonly pixels: Uint32Array;
-  private readonly ramp: Uint32Array;
+  /** The colours it is painted in (the smoke's change by night). */
+  ramp: Uint32Array;
   private acc = 0;
   private shown = false;
   /** View y of the field's top row when the texture was last drawn: where its image belongs. */
@@ -138,6 +150,16 @@ export class FlameLayer {
   private readonly glowData: ImageData;
   private readonly glowHeat: Uint8Array;
   private readonly hotGlowHeat: Uint8Array;
+  /** Smoke's shade: its picture at the glow's scale, the smoke's thickness it is made from, and how deep it was last made. */
+  private readonly shadeTex: Phaser.Textures.CanvasTexture;
+  private readonly shadeImage: Phaser.GameObjects.Image;
+  private readonly shadeData: ImageData;
+  private readonly shadeThick: Uint8Array;
+  private shadeMade = 0;
+  private shading = false;
+  /** The smoke's own colours by day, and by night (made again when `LIGHT.smoke.night` changes). */
+  private readonly smokeDay = rampTable(SMOKE_RAMP);
+  private smokeNight: { k: number; ramp: Uint32Array } | null = null;
   /** View y of the fields' top row; null until the first update. */
   private originY: number | null = null;
   private readonly gobs: Gob[] = [];
@@ -161,6 +183,13 @@ export class FlameLayer {
     this.glowHeat = new Uint8Array(gw * gh);
     this.hotGlowHeat = new Uint8Array(gw * gh);
     this.glowImage = scene.add.image(0, 0, 'flame_glow').setOrigin(0, 0).setScale(GLOW_CELL).setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+
+    if (scene.textures.exists('smoke_shade')) scene.textures.remove('smoke_shade');
+    this.shadeTex = scene.textures.createCanvas('smoke_shade', gw, gh)!;
+    this.shadeTex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.shadeData = new ImageData(gw, gh);
+    this.shadeThick = new Uint8Array(gw * gh);
+    this.shadeImage = scene.add.image(0, 0, 'smoke_shade').setOrigin(0, 0).setScale(GLOW_CELL).setDepth(SHADE_DEPTH).setVisible(false);
   }
 
   /** Field coordinates of a sim point (before the first update there's no field to put it in). */
@@ -258,11 +287,47 @@ export class FlameLayer {
     this.stepGobs(dt);
     this.stepBursts(dt);
 
-    this.smokeSheet.update(dt, SMOKE_RATE, origin);
+    const sky = litSky();
+    this.smokeSheet.ramp = sky?.time === 'night' ? this.nightSmoke() : this.smokeDay;
+    this.drawShade(sky, this.smokeSheet.update(dt, SMOKE_RATE, origin));
     // One glow serves both flames: redrawn whenever either has moved.
     const fire = this.fire.update(dt, FIRE_RATE, origin);
     const hot = this.hot.update(dt, FIRE_RATE, origin);
     if (fire || hot) this.drawGlow(origin);
+  }
+
+  /** The smoke's colours by night: its grey, `LIGHT.smoke.night` of itself. */
+  private nightSmoke(): Uint32Array {
+    const k = LIGHT.smoke.night;
+    if (this.smokeNight?.k !== k) {
+      const dim = (c: number) => (Math.round(((c >> 16) & 0xff) * k) << 16) | (Math.round(((c >> 8) & 0xff) * k) << 8) | Math.round((c & 0xff) * k);
+      this.smokeNight = { k, ramp: rampTable(SMOKE_RAMP.map((s) => ({ ...s, color: dim(s.color) }))) };
+    }
+    return this.smokeNight.ramp;
+  }
+
+  /**
+   * Smoke's shade under `sky` (none where the light is not worked): made again from the smoke field
+   * whenever the smoke is redrawn (`redrawn`) or the shade's depth changes, and laid where the smoke's
+   * picture is, a little away from the sun.
+   */
+  private drawShade(sky: LitSky | null, redrawn: boolean): void {
+    const depth = sky ? shadeDepth(sky) : 0;
+    if (depth <= 0 || !this.smokeSheet.image.visible) {
+      this.shading = false;
+      this.shadeMade = 0;
+      this.shadeImage.setVisible(false);
+      return;
+    }
+    if (redrawn || depth !== this.shadeMade) {
+      this.smokeSheet.field.thickness(this.shadeThick, GLOW_CELL);
+      this.shading = paintShade(this.shadeThick, this.shadeData.width, this.shadeData.height, depth, this.shadeData.data);
+      this.shadeMade = depth;
+      this.shadeTex.getContext().putImageData(this.shadeData, 0, 0);
+      this.shadeTex.refresh();
+    }
+    const lean = shadeLean(sky!.sun);
+    this.shadeImage.setPosition(-PAD_X + lean.x, this.smokeSheet.paintedAt + lean.y).setVisible(this.shading);
   }
 
   /** The light both flames throw on the ground: each cell colored by which flame lights it more. */

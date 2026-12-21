@@ -14,6 +14,7 @@ import { keepOutside, lightPilot, lightQuality, outsideKey, setLightQuality, sta
 import { LOOKS } from '../../src/render/looks';
 import { TILE } from '../../src/render/tileFrames';
 import { WeatherView } from '../../src/render/weatherView';
+import { devFire, devSmoke } from '../../src/sim/dev';
 import { spawnEnemy } from '../../src/sim/enemies';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
@@ -135,18 +136,29 @@ function battleTextures() {
   return { manager, pixels };
 }
 
-/** How dark the night's veil is drawn over a battle at the page's quality (weatherView.ts), on a scene that draws nothing. */
-function veilOf(w: World): number {
+/** What the battle's veil or haze (weatherView.ts) draws in a frame at the page's quality, on a scene that draws nothing: how dark each fill, and how many holes are erased in it. */
+function veilDrawn(w: World): { fills: number[]; holes: number } {
   const fills: number[] = [];
+  let holes = 0;
   // A scene, its textures, its camera, and every game object it makes: anything asked of one gives it back; a number of it is 0.
   const anything: unknown = new Proxy(function () {}, {
-    get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : key === 'fill' ? (_color: number, alpha: number) => (fills.push(alpha), anything) : anything),
+    get: (_, key) =>
+      key === Symbol.toPrimitive
+        ? () => 0
+        : key === 'fill'
+          ? (_color: number, alpha: number) => (fills.push(alpha), anything)
+          : key === 'erase'
+            ? (images: unknown[]) => ((holes += images.length), anything)
+            : anything,
     apply: () => anything,
   });
   const view = WeatherView.create(anything as Phaser.Scene, battleLayout(RESOLUTION, TILE), w)!;
   view.update(w, new Interp(), anything as Phaser.Cameras.Scene2D.Camera, 1 / 60);
-  return fills[0]!;
+  return { fills, holes };
 }
+
+/** How dark the night's veil is drawn over a battle at the page's quality. */
+const veilOf = (w: World): number | undefined => veilDrawn(w).fills[0];
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -208,12 +220,47 @@ describe('the page at its quality (startLight, as main.ts starts it)', () => {
     expect(pixels('lt_body')).toBe(bytes(onceSet().get('lt_body')!.get(BASE_FRAME)!));
   }, 20_000);
 
-  it('the night’s veil is the thinner one where the light is worked, the old one at off', async () => {
+  it('by night with the light worked no veil is drawn and nothing of it worked; raised in the Tweaks it is back over the moonlight with its pool of sight and its holes; at off it is the old one', async () => {
+    expect(LIGHT.veil).toBe(0);
+    // A unit that has just fired, for a hole of its own beside the hull's pool of sight.
+    const fired = () => {
+      const w = nightBattle();
+      const e = spawnEnemy(w, 'lightTank', w.behemoth.x + 120, w.behemoth.y);
+      e.hidden = false;
+      e.exposed = 2;
+      return w;
+    };
+    for (const quality of ['full', 'low'] as const) {
+      await withPilot(quality);
+      expect(veilDrawn(fired()), quality).toEqual({ fills: [], holes: 0 });
+      try {
+        (LIGHT as { veil: number }).veil = 0.4;
+        expect(veilDrawn(fired()), `${quality}, raised`).toEqual({ fills: [0.4], holes: 2 });
+      } finally {
+        (LIGHT as { veil: number }).veil = 0;
+      }
+    }
+    vi.stubGlobal('document', { createElement: () => ({}) });
+    await startLight('off', load);
+    expect(veilDrawn(fired())).toEqual({ fills: [0.8], holes: 2 });
+  }, 20_000);
+
+  it("a storm's haze and its sight hole are drawn the same at full, low, and off", async () => {
+    const storm = () => {
+      const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 11, behemoth: newRun(11, 'class2').behemoth, recipe: { biome: 'temperate', approach: null }, condition: 'storm' });
+      w.condition!.squall = 0.7;
+      return w;
+    };
     await withPilot('full');
-    expect(veilOf(nightBattle())).toBe(LIGHT.veil);
+    const full = veilDrawn(storm());
+    expect(full.fills[0]).toBeGreaterThan(0);
+    expect(full.holes).toBe(1);
     await withPilot('low');
-    expect(veilOf(nightBattle())).toBe(LIGHT.veil);
-  });
+    expect(veilDrawn(storm())).toEqual(full);
+    vi.stubGlobal('document', { createElement: () => ({}) });
+    await startLight('off', load);
+    expect(veilDrawn(storm())).toEqual(full);
+  }, 20_000);
 
   it("the dev console's lever moves full, low, and off live; off and back puts the other pictures in", async () => {
     const pilot = await withLitPilot('full');
@@ -308,7 +355,7 @@ describe('low: the same look and the same lights, fewer of them throwing shadows
 
 describe('the sim is untouched by the quality', () => {
   /** The battle's world stepped 15 s with the light worked every step at `quality` (none at off): a hash of what the sim holds, and the most lights the layer was handed in a frame. */
-  async function played(quality: 'full' | 'low' | 'off'): Promise<{ hash: string; most: number }> {
+  async function played(quality: 'full' | 'low' | 'off', alight = false): Promise<{ hash: string; most: number }> {
     if (quality === 'off') {
       // The pilot is made at off too (it makes no layer, and asks the canvas nothing).
       vi.stubGlobal('document', { createElement: () => ({}) });
@@ -320,6 +367,11 @@ describe('the sim is untouched by the quality', () => {
     // The pilot battle's spawn (`spawn=lightTank:2,infantry:3`), close, so there are flashes and headlights to light.
     for (let i = 0; i < 2; i++) spawnEnemy(w, 'lightTank', b.x + 110, b.y - 30 + 60 * i);
     for (let i = 0; i < 3; i++) spawnEnemy(w, 'infantry', b.x + 90, b.y - 40 + 40 * i);
+    // And, asked for, a fire and thick smoke ahead (section 5's night and smoke).
+    if (alight) {
+      devFire(w);
+      devSmoke(w);
+    }
     const light = quality === 'off' ? null : battleLight(w, 'night');
     let most = 0;
     for (let i = 0; i < 900; i++) {
@@ -338,6 +390,14 @@ describe('the sim is untouched by the quality', () => {
     expect(full.most).toBeGreaterThan(3);
     expect(full.hash).toBe(off.hash);
     expect((await played('low')).hash).toBe(off.hash);
+  }, 60_000);
+
+  it('a night battle with fires and thick smoke gives the same state hash at full, low, and off', async () => {
+    const off = await played('off', true);
+    const full = await played('full', true);
+    expect(full.most).toBeGreaterThan(3);
+    expect(full.hash).toBe(off.hash);
+    expect((await played('low', true)).hash).toBe(off.hash);
   }, 60_000);
 });
 

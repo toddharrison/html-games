@@ -24,6 +24,7 @@
     "profile": "node scripts/profile.mjs",
     "lab": "node scripts/weapon-lab.mjs",
     "lit:pictures": "node scripts/lit-pictures.mjs",
+    "lit:cost": "node scripts/lit-once-cost.mjs",
     "light:shots": "node scripts/light-shots.mjs",
     "desk:pictures": "node scripts/picture-desk.mjs"
   },

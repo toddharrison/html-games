@@ -1336,6 +1336,17 @@ export const LIGHT = {
     night: { along: 35, color: [0.62, 0.74, 1], strength: 0.34, sky: [0.13, 0.16, 0.25] },
   },
   /**
+   * The one fixed light every picture is lit once by (SPEC §11.5 "Outside the battle", "Slow
+   * machines and old browsers"): what a battle at quality off (and a browser without WebGL2) draws
+   * with no light worked a frame, and what the screens outside the battle show, at every quality.
+   * From the upper left, as the old art was lit: `bearing` in degrees clockwise from up the screen
+   * (-45: the upper left), `elevation` in degrees over the horizon; `color`, `strength`, and `sky`
+   * as a sun's (level open ground takes `sky` + `color` × `strength`, about 1: its colour as
+   * painted). Read when the pictures are lit, at boot and as a battle first needs a biome's sheets:
+   * a change in the Tweaks shows in what is lit after it. First guesses.
+   */
+  once: { bearing: -45, elevation: 45, color: [1, 0.97, 0.9], strength: 0.72, sky: [0.3, 0.31, 0.34] },
+  /**
    * What the battle's own lights do (SPEC §11.5 "The lights"): each brightens what it falls on by
    * `strength` (the surface's own colour, more of it: grass goes a brighter green), and lays
    * `add` × `strength` of its own `color` over the surface besides (grass goes orange under an

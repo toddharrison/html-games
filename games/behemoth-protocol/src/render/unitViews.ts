@@ -8,7 +8,7 @@ import { shieldFacing, shieldUp } from '../sim/sappers';
 import type { World } from '../sim/world';
 import { pose, type Interp } from './interp';
 import { JUMP_LOOK, jumpLook } from './jumpView';
-import { lightPilot } from './lightSwitch';
+import { lightPilot, lightQuality } from './lightSwitch';
 import { jumpTrooper } from './lit/heights/troops';
 import { trainRide } from './lit/heights/trains';
 import { apc, pdRide } from './lit/heights/vehicles';
@@ -60,7 +60,7 @@ class EnemyView {
   private nest: Phaser.GameObjects.Image | null = null;
   /** Jump troops: drawn by their height (`jumpLook`). */
   private readonly jumps: boolean;
-  /** A unit that leaves the ground (jump troops): its shadow (its own silhouette), which it rises off in the air. None under the light pilot (`?light`): the light throws the figure's own. */
+  /** A unit that leaves the ground (jump troops): its shadow (its own silhouette), which it rises off in the air. Shown only where the light is not worked (at off): the light throws the figure's own. */
   private readonly shadow: Phaser.GameObjects.Image | null;
   /** A tall emplacement (`EnemyArt.tall`): the pylon its turret stands on, and its long shadow. */
   private readonly column: Phaser.GameObjects.Image | null;
@@ -93,7 +93,7 @@ class EnemyView {
     // A jump trooper turns about its body, not the middle of a frame with room for its jets' flames.
     if (e.def.jump) this.body.setOrigin(JUMP_TROOPER.cx / JUMP_TROOPER.w, 0.5);
     this.jumps = !!e.def.jump;
-    this.shadow = e.def.jump && !lightPilot() ? scene.add.image(0, 0, art.body).setOrigin(this.body.originX, 0.5).setTint(0x000000).setTintMode(Phaser.TintModes.FILL) : null;
+    this.shadow = e.def.jump ? scene.add.image(0, 0, art.body).setOrigin(this.body.originX, 0.5).setTint(0x000000).setTintMode(Phaser.TintModes.FILL) : null;
     this.turret = art.turret ? scene.add.image(0, 0, art.turret.key).setOrigin(art.turret.pivotX / art.turret.w, 0.5).setDepth(3.1) : null;
     const tall = tallOf(art);
     this.column = tall ? scene.add.image(0, 0, tall.column).setOrigin(0.5, 1).setDepth(3.05) : null;
@@ -232,7 +232,7 @@ class EnemyView {
       // A train's vehicle in a tunnel is under the ground.
       img.setAlpha(this.visibility).setVisible(this.visibility > 0 && !e.ai.under && !(covered && img !== this.body));
     }
-    this.shadow?.setAlpha(JUMP_LOOK.shadow.alpha * this.visibility).setVisible(this.visibility > 0 && !e.ai.under);
+    this.shadow?.setAlpha(JUMP_LOOK.shadow.alpha * this.visibility).setVisible(this.visibility > 0 && !e.ai.under && lightQuality() === 'off');
     this.tallShadow?.setAlpha(TALL_SHADOW_ALPHA * this.visibility).setVisible(this.visibility > 0);
     if (e.ai.under) {
       this.glint.setVisible(false);

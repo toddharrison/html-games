@@ -4,37 +4,47 @@ import type { LightPilot } from './light/pilot';
 
 /**
  * The page's light (SPEC §11.5; render/light/pilot.ts): the pilot, and the quality the page is at.
- * main.ts starts it before the game is made (`startLight`). At full and low there is a pilot: a
- * battle is drawn in the lit pictures under the light. At off, asked for or because the browser
- * has no WebGL2, there is none, and every view draws as the game did before the light; what must
- * draw differently under the light asks here.
+ * main.ts starts it before the game is made (`startLight`). There is a pilot at every quality: it
+ * holds the lit pictures, as they are and lit once by a fixed light, and every view draws them
+ * (`lightPilot`: the tower in plan, rides, stills). At full and low the pilot has a light layer and
+ * a battle is lit by it each frame; at off, asked for or because the browser has no WebGL2, it has
+ * none, the battle draws the pictures lit once, and nothing of the light is worked a frame. What
+ * must draw differently when the light is not worked asks `lightQuality()`.
  */
 let pilot: LightPilot | null = null;
-let worked: Exclude<Quality, 'off'> = 'full';
+let asked: Quality = 'full';
 
 /**
- * The page's light at `asked` (`qualityFromUrl`): at full or low the pilot's code is fetched
- * (`load`) and made; where it can't be (no WebGL2: `makeLight` gives null) the page is at off,
- * with no error. At off nothing is fetched.
+ * The page's light at `asked` (`qualityFromUrl`): the pilot's code is fetched (`load`) and made, with
+ * a light layer at full or low; where one can't be made (no WebGL2) the page is at off, with no
+ * error.
  */
-export async function startLight(asked: Quality, load: () => Promise<{ makeLight(): LightPilot | null }>): Promise<void> {
-  pilot = asked === 'off' ? null : (await load()).makeLight();
-  if (asked !== 'off') worked = asked;
+export async function startLight(quality: Quality, load: () => Promise<{ makeLight(worked: boolean): LightPilot }>): Promise<void> {
+  pilot = (await load()).makeLight(quality !== 'off');
+  asked = quality;
 }
 
-/** The pilot for this page, or null at off: whether a battle draws the lit pictures. */
+/** The pilot for this page (null only before `startLight`): the lit pictures, and the light where it is worked. */
 export function lightPilot(): LightPilot | null {
   return pilot;
 }
 
-/** The quality the page is at now: off without a pilot (asked for, or no WebGL2), else full or low as asked or as the dev console last set it. */
+/** The quality the page is at now: off without a light layer (asked for, or no WebGL2), else as asked or as the dev console last set it. */
 export function lightQuality(): Quality {
-  return pilot ? worked : 'off';
+  return pilot?.layer ? asked : 'off';
 }
 
-/** The dev console's lever, between full and low, live; with no pilot (at off) it does nothing. */
-export function setLightQuality(quality: Exclude<Quality, 'off'>): void {
-  worked = quality;
+/**
+ * The dev console's lever, live: full, low, or off. Off, or the light back from it, puts the other
+ * set of pictures in the boot's textures and the terrain's sheets (`textures`; the painted ground
+ * follows as the terrain view draws it). The light from a page that began at off makes the light
+ * layer then; without WebGL2 the page stays at off. Gives the quality the page is at after it.
+ */
+export function setLightQuality(quality: Quality, textures: Phaser.Textures.TextureManager): Quality {
+  if (!pilot || (quality !== 'off' && !pilot.openLayer())) return lightQuality();
+  asked = quality;
+  pilot.swap(textures);
+  return lightQuality();
 }
 
 /** What a boot texture's copy for the screens outside the battle is named: its key and this. */
@@ -43,8 +53,9 @@ const OUTSIDE = '~outside';
 /**
  * The screens outside the battle keep pictures of their own: before the light's pictures take
  * the boot textures `keys` (BootScene, the pilot's `bootKeys`), each is copied as it is, frames
- * and all, under its key and `OUTSIDE`, once. A lit picture with no light on it reads flat, and the
- * title's attract battle holds the lit ones under the same keys while the service record is open.
+ * and all, under its key and `OUTSIDE`, once, and the pilot's `swap` puts the pictures lit once in
+ * the copy. A lit picture with no light on it reads flat, and the title's attract battle holds the
+ * lit ones under the same keys while the service record is open.
  */
 export function keepOutside(textures: Phaser.Textures.TextureManager, keys: readonly string[]): void {
   for (const key of keys) {
@@ -61,7 +72,7 @@ export function keepOutside(textures: Phaser.Textures.TextureManager, keys: read
   }
 }
 
-/** The texture a screen outside the battle (the service record) draws for the boot texture `key`: the copy `keepOutside` made, or, where there is none (at off, or a texture the light leaves alone), the key itself. */
+/** The texture a screen outside the battle (the service record) draws for the boot texture `key`: the copy `keepOutside` made, its pictures lit once, or, where there is none (a texture the light leaves alone), the key itself. */
 export function outsideKey(textures: Phaser.Textures.TextureManager, key: string): string {
   return textures.exists(key + OUTSIDE) ? key + OUTSIDE : key;
 }

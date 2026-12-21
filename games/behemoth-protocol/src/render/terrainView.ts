@@ -4,7 +4,7 @@ import { hashSeed } from '../sim/rng';
 import { MATERIALS } from '../content/terrain';
 import { TERRAIN_GEN } from '../content/tuning';
 import { GroundPainter, groundKey } from './ground';
-import { lightPilot } from './lightSwitch';
+import { lightPilot, lightQuality } from './lightSwitch';
 import { lookFor, lookPalette, type Look, type Pal } from './looks';
 import { lookSheets } from './tileArt';
 import { CLUMP, TILE, tileFrame, tileOverlay } from './tileFrames';
@@ -50,13 +50,13 @@ const isFloor = (t: Tile): boolean => MATERIALS[t.mat].obstacle[t.state] === 'no
  */
 export class TerrainView {
   private readonly columns = new Map<number, Column>();
-  /** Painted ground under each chunk in view, and its texture key. */
-  private readonly grounds = new Map<number, { img: Phaser.GameObjects.Image; key: string }>();
+  /** Painted ground under each chunk in view, its texture key, what painted it, and whether it is drawn lit once (at off). */
+  private readonly grounds = new Map<number, { img: Phaser.GameObjects.Image; key: string; painter: GroundPainter; once: boolean }>();
   /** Chunks being painted ahead of the view, and the next column each needs. */
   private readonly painting = new Map<number, { painter: GroundPainter; next: number }>();
   /** Painted chunks whose tiles changed in a way their ground shows (a wood gone, a bridge down): repainted. */
   private readonly stale = new Set<number>();
-  /** The dynamic light for this page, or null: then nothing here is made or drawn any differently. */
+  /** The pilot for this page (its lit pictures at every quality, and the light where it is worked); null only without one. */
   private readonly light = lightPilot();
 
   /** The battle's look: its season or the like (SPEC §4.6 "Looks"). */
@@ -112,6 +112,9 @@ export class TerrainView {
       const fresh = !this.grounds.has(ci);
       if (fresh || this.painting.has(ci)) this.paintGround(ci, fresh && ci <= k1 ? CHUNK : PAINT_BUDGET);
     }
+    // The dev console's quality lever, to off or back: the painted ground in view in the other colours.
+    const once = lightQuality() === 'off';
+    for (const g of this.grounds.values()) if (g.once !== once) this.colour(g, once);
 
     for (const [col, column] of this.columns) {
       if (col < c0 || col > c1) {
@@ -202,16 +205,25 @@ export class TerrainView {
     // A repaint replaces the chunk's old ground.
     this.dropGround(ci);
     if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
-    const tex = this.scene.textures.createCanvas(key, painter.width, painter.height);
-    if (!tex) return;
-    tex.getContext().putImageData(new ImageData(painter.pixels as Uint8ClampedArray<ArrayBuffer>, painter.width, painter.height), 0, 0);
-    tex.refresh();
+    if (!this.scene.textures.createCanvas(key, painter.width, painter.height)) return;
     const img = this.scene.add
       .image(0, -(ci + 1) * CHUNK * TILE, key)
       .setOrigin(0, 0)
       .setDepth(-0.5);
-    this.grounds.set(ci, { img, key });
+    const g = { img, key, painter, once: false };
+    this.colour(g, lightQuality() === 'off');
+    this.grounds.set(ci, g);
     if (painter.heights) this.light?.ground(img, painter.heights, painter.width);
+  }
+
+  /** A chunk's painted ground into its texture: as painted, or at off (`once`) lit once by the fixed light (`LightPilot.groundOnce`). */
+  private colour(g: { key: string; painter: GroundPainter; once: boolean }, once: boolean): void {
+    const { painter } = g;
+    const tex = this.scene.textures.get(g.key) as Phaser.Textures.CanvasTexture;
+    const pixels = once && this.light && painter.heights ? this.light.groundOnce(painter.pixels, painter.heights, painter.width) : painter.pixels;
+    tex.getContext().putImageData(new ImageData(pixels as Uint8ClampedArray<ArrayBuffer>, painter.width, painter.height), 0, 0);
+    tex.refresh();
+    g.once = once;
   }
 
   private dropGround(ci: number): void {

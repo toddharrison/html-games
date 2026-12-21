@@ -282,8 +282,9 @@ export class RecordScene extends Phaser.Scene {
    * A kind's sprite in the box at the left of its row, as it's drawn in battle (its body, turrets,
    * and point defense, unturned: nose to the right), shrunk by a whole factor if it's too big; the
    * Monolith by its bow. Unseen, every part is filled flat dark: a silhouette. In the pictures kept
-   * for the screens outside the battle (`outsideKey`): a battle's own are lit pictures, flat with no
-   * light on them, and the title's attract battle has them in under the same keys.
+   * for the screens outside the battle (`outsideKey`), lit once by the fixed light from the upper
+   * left at every quality: a battle's own are lit pictures, flat with no light on them, and the
+   * title's attract battle has them in under the same keys.
    */
   private sprite(kind: RecordKind, x: number, y: number, seen: boolean): void {
     const boxH = ROW_H.kind;

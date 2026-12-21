@@ -25,9 +25,10 @@ if (deskFromUrl()) {
   for (const problem of deskProblems()) console.warn(`sound desk: ${problem}`);
 }
 
-// The light (render/light/pilot.ts), at the page's quality (`?quality`; full without it). Its code, the lit pictures, and
-// the light package are a chunk of their own, fetched now at full or low and never at off; a browser without WebGL2
-// fetches it, makes no pilot, and is at off: the game then draws as it did before the light.
+// The light (render/light/pilot.ts), at the page's quality (`?quality`; full without it). Its code, the lit pictures (as
+// they are and lit once), and the light package are a chunk of their own, fetched now at every quality. At full and low
+// the pilot makes its light layer; at off, or in a browser without WebGL2, it makes none, and a battle draws the
+// pictures lit once with no light worked a frame.
 await startLight(qualityFromUrl(), () => import('./render/light/pilot'));
 
 const rs = renderScale(RESOLUTION);

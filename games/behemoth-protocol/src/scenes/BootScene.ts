@@ -48,7 +48,8 @@ export class BootScene extends Phaser.Scene {
     generatePlaceholderArt(this);
     // Each hull's own textures.
     for (const c of Object.values(CHASSIS)) hullArt(c.id).textures(this);
-    // Under the light (quality full or low), the lit pictures take the old ones' places; the screens outside the battle keep copies of the old first.
+    // The lit pictures take the old ones' places: as they are where the light is worked (full, low), lit once at off; the
+    // screens outside the battle are given copies first, which hold them lit once at every quality.
     const pilot = lightPilot();
     if (pilot) {
       keepOutside(this.textures, pilot.bootKeys());

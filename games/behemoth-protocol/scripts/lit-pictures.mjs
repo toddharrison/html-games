@@ -1,9 +1,11 @@
 // Lit pictures' contact sheets (src/render/lit/, docs/features/12-rendering.md "Lit pictures"): every
-// picture of a family, enlarged with hard pixels, three ways side by side: its colours; its heights as a
-// grey ramp (the family's tallest pixel white, transparent pixels dark blue); and the old picture it replaces, as the
-// old generators draw it (src/render/lit/old.ts). The families are the registry's
-// (src/render/lit/families.ts): a family added there needs nothing here. The laser tower large, on
-// its own, old and new, with the `enemies` family. No browser.
+// picture of a family, enlarged with hard pixels, four ways side by side: its colours; the same lit once by
+// the fixed light from the upper left (src/render/lit/once.ts, `LIGHT.once`: what a battle at quality off and
+// the screens outside the battle show); its heights as a grey ramp (the family's tallest pixel white,
+// transparent pixels dark blue); and the old picture it replaces, as the old generators draw it
+// (src/render/lit/old.ts). The families are the registry's (src/render/lit/families.ts): a family added
+// there needs nothing here. The laser tower large, on its own, old and new, with the `enemies` family; a
+// stretch of painted ground as painted and lit once, with the `ground` family. No browser.
 //
 //   npm run lit:pictures [-- <family id> ...] [--biome <id>] [--look <id>] [--out DIR]
 //
@@ -138,7 +140,7 @@ const heights = (pic, white) => (i) => (pic.rgba[i * 4 + 3] === 0 ? null : ((g) 
 function contactSheets(file, title, items, ground, white) {
   const s = Math.max(1, Math.min(6, Math.floor(240 / Math.max(...items.map(({ pic }) => pic.w)))));
   const [gap, label, pad] = [6, 14, 12];
-  const cells = items.map((item) => ({ ...item, w: Math.max(item.pic.w * s * 3 + gap * 2, item.name.length * 8) + pad, h: label + item.pic.h * s + pad }));
+  const cells = items.map((item) => ({ ...item, w: Math.max(item.pic.w * s * 4 + gap * 3, item.name.length * 8) + pad, h: label + item.pic.h * s + pad }));
   // Rows, then pages of rows.
   const pages = [[]];
   let [x, y, rowH] = [pad, 40, 0];
@@ -154,13 +156,14 @@ function contactSheets(file, title, items, ground, white) {
   }
   return pages.map((page, n) => {
     const sheet = new Sheet(Math.max(900, ...page.map((c) => c.x + c.w)), Math.max(...page.map((c) => c.y + c.h)), PAGE);
-    sheet.text(pad, 10, 2, `${title}${pages.length > 1 ? ` (${n + 1} of ${pages.length})` : ''}: colour, height (white ${white} px), old`);
-    for (const { name, pic, old, x, y } of page) {
+    sheet.text(pad, 10, 2, `${title}${pages.length > 1 ? ` (${n + 1} of ${pages.length})` : ''}: colour, lit once, height (white ${white} px), old`);
+    for (const { name, pic, once, old, x, y } of page) {
       sheet.text(x, y, 2, name, LABEL);
       const step = pic.w * s + gap;
       sheet.image(x, y + label, pic.w, pic.h, s, colours(pic, ground), ground);
-      sheet.image(x + step, y + label, pic.w, pic.h, s, heights(pic, white), VOID);
-      if (old) sheet.image(x + step * 2, y + label, old.w, old.h, s, colours(old, ground), ground);
+      sheet.image(x + step, y + label, pic.w, pic.h, s, colours(once, ground), ground);
+      sheet.image(x + step * 2, y + label, pic.w, pic.h, s, heights(pic, white), VOID);
+      if (old) sheet.image(x + step * 3, y + label, old.w, old.h, s, colours(old, ground), ground);
     }
     return sheet.write(`${file}${pages.length > 1 ? `-${n + 1}` : ''}.png`);
   });
@@ -171,6 +174,7 @@ function contactSheets(file, title, items, ground, white) {
 const server = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', plugins: [phaserStub], ssr: { noExternal: ['phaser'] } });
 try {
   const lit = await server.ssrLoadModule('/src/render/lit/index.ts');
+  const { setOnce, sheetOnce, lightOnce } = await server.ssrLoadModule('/src/render/lit/once.ts');
   const { FAMILIES } = await server.ssrLoadModule('/src/render/lit/families.ts');
   const { oldArt, oldSheets, oldPicture } = await server.ssrLoadModule('/src/render/lit/old.ts');
   const { LOOKS, lookPalette } = await server.ssrLoadModule('/src/render/looks.ts');
@@ -190,17 +194,20 @@ try {
   mkdirSync(out, { recursive: true });
   const written = [];
   let shown = 0;
+  /** Every boot picture lit once, as the pilot makes them (a wear sheet lit over its plate). */
+  const bootOnce = setOnce(lit.makeLitSet(), lit.litOverlays());
   for (const family of families) {
     // Its pictures under boot keys, on the home look's ground.
     const boot = (family.pictures?.() ?? []).flatMap(([key, pictures]) => {
       const tex = oldArt().get(key);
       const frames = pictures instanceof Map ? [...pictures] : Array.isArray(pictures) ? pictures.map((pic, i) => [String(i), pic]) : [[undefined, pictures]];
-      return frames.map(([frame, pic]) => ({ name: frame === undefined ? key : `${key} ${frame}`, pic, old: tex && oldPicture(tex, frame) }));
+      return frames.map(([frame, pic]) => ({ name: frame === undefined ? key : `${key} ${frame}`, pic, once: bootOnce.get(key).get(frame ?? lit.BASE_FRAME), old: tex && oldPicture(tex, frame) }));
     });
     // Its frames on the two terrain sheets of the biome and look asked for.
     const frames = family.sheets?.(biome, look, lookPalette(biome, look)) ?? {};
     const old = family.sheets && oldSheets(biome, look);
-    const terrain = ['tiles', 'clumps'].flatMap((part) => [...(frames[part] ?? [])].map(([name, pic]) => ({ name, pic, old: oldPicture(old[part], name) })));
+    const once = sheetOnce({ tiles: frames.tiles ?? new Map(), clumps: frames.clumps ?? new Map() });
+    const terrain = ['tiles', 'clumps'].flatMap((part) => [...(frames[part] ?? [])].map(([name, pic]) => ({ name, pic, once: once[part].get(name), old: oldPicture(old[part], name) })));
     const where = family.sheets ? `${biome} ${look.id}` : '';
     if (boot.length + terrain.length === 0) {
       console.log(`${family.id}: no lit pictures yet${where ? ` in ${where}` : ''}`);
@@ -286,6 +293,38 @@ try {
     sheet.image(12 + span * s + 24, 40, span, n, s, heights(wide, tallest), VOID);
     if (ob) sheet.image(12 + (span * s + 24) * 2, 40, OW, OH, 6, colours(ocv, GROUND), GROUND);
     written.push(sheet.write('laser-tower.png'));
+  }
+
+  // A stretch of painted ground (render/ground.ts, the painter's `lit`), as painted and lit once, as a battle at off draws it: the
+  // pilot battle's ground (seed 11) in the biome and look asked for, the chunk the battle starts on and the two after it.
+  if (families.some((f) => f.id === 'ground')) {
+    const { GroundPainter } = await server.ssrLoadModule('/src/render/ground.ts');
+    const { TILE } = await server.ssrLoadModule('/src/render/tileFrames.ts');
+    const { TERRAIN_GEN } = await server.ssrLoadModule('/src/content/tuning.ts');
+    const { createWorld } = await server.ssrLoadModule('/src/sim/world.ts');
+    const { newRun } = await server.ssrLoadModule('/src/sim/run.ts');
+    const w = createWorld({ frameWidth: 324, fieldRows: 21, seed: 11, behemoth: newRun(11, 'class2').behemoth, recipe: { biome, approach: null } });
+    const CHUNK = TERRAIN_GEN.chunkCols;
+    const chunks = [0, 1, 2].map((ci) => {
+      const p = new GroundPainter(w.terrain, look, lookPalette(biome, look), ci, CHUNK, TILE, { lit: true });
+      for (let c = 0; c < CHUNK; c++) p.paintColumn(c);
+      return p;
+    });
+    // One picture of the three, the furthest up the field at the top, as the battle lays them.
+    const [W, H] = [chunks[0].width, chunks[0].height];
+    const join = (pick) => {
+      const rgba = new Uint8ClampedArray(W * H * 3 * 4);
+      chunks.forEach((p, k) => rgba.set(pick(p), (2 - k) * W * H * 4));
+      return { w: W, h: H * 3, rgba };
+    };
+    const painted = join((p) => p.pixels);
+    const lightened = join((p) => lightOnce(p.pixels, p.heights, p.width, p.height, 'repeat'));
+    const s = 2;
+    const sheet = new Sheet(12 + (W * s + 24) * 2, 50 + H * 3 * s + 12, PAGE);
+    sheet.text(12, 10, 2, `painted ground, ${biome} ${look.id} (the pilot battle's first three chunks): as painted, lit once`);
+    sheet.image(12, 40, W, H * 3, s, colours(painted, VOID), VOID);
+    sheet.image(12 + W * s + 24, 40, W, H * 3, s, colours(lightened, VOID), VOID);
+    written.push(sheet.write(`ground-chunk${away ? `-${biome}-${look.id}` : ''}.png`));
   }
 
   console.log(`${shown} lit pictures of ${families.length} ${families.length === 1 ? 'family' : 'families'}; heights shown against each family's tallest pixel (named in the sheet's title)`);

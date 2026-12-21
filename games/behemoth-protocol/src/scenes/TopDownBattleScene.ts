@@ -208,7 +208,7 @@ export class TopDownBattleScene extends Phaser.Scene {
   private boltSlot: string | null = null;
   private fires!: FireView;
   private flames!: FlameLayer;
-  /** This battle under the light pilot (`?light`, SPEC §11.5); null without it, and then nothing here is drawn any differently. */
+  /** This battle's light (SPEC §11.5): worked each frame at full and low, idle at off (its lights only age), so the console's quality lever can bring it back; null only without a pilot. */
   private light: BattleLight | null = null;
   /** Where each ballistic missile in flight will come down. */
   private landing!: Phaser.GameObjects.Graphics;
@@ -348,7 +348,7 @@ export class TopDownBattleScene extends Phaser.Scene {
     this.carry = 0;
     if (!demo) this.controls = new Controls(this);
     this.terrainView = new TerrainView(this, this.world.terrain, demo ? undefined : lookFromUrl());
-    // Under the light: the lit pictures onto the terrain's sheets, just made if this is the first battle on them.
+    // The lit pictures onto the terrain's sheets, just made if this is the first battle on them: as they are where the light is worked, lit once at off.
     const pilot = lightPilot();
     pilot?.swap(this.textures);
     this.light = pilot?.battle(this, this.layout, this.world) ?? null;

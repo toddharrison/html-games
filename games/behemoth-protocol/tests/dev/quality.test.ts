@@ -1,21 +1,35 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fnv1a } from '@html-games/core';
 import { shadowCasters, type OpenFrame } from '@html-games/light/webgl';
 import { battleLayout, RESOLUTION } from '../../src/config';
 import { LIGHT } from '../../src/content/tuning';
 import { demoCommand } from '../../src/input/demoBot';
-import { BattleLight, type LightPilot } from '../../src/render/light/pilot';
+import { Interp } from '../../src/render/interp';
+import { BattleLight, LightPilot } from '../../src/render/light/pilot';
+import { BASE_FRAME, litOverlays, litSheet, makeLitSet, type LitPicture, type LitSet } from '../../src/render/lit';
+import { hashOf, oldArt, oldSheets, type OldTexture } from '../../src/render/lit/old';
+import { setOnce, sheetOnce } from '../../src/render/lit/once';
 import { keepOutside, lightPilot, lightQuality, outsideKey, setLightQuality, startLight } from '../../src/render/lightSwitch';
+import { LOOKS } from '../../src/render/looks';
 import { TILE } from '../../src/render/tileFrames';
+import { WeatherView } from '../../src/render/weatherView';
 import { spawnEnemy } from '../../src/sim/enemies';
 import { newRun } from '../../src/sim/run';
 import { createWorld, stepWorld, type World } from '../../src/sim/world';
 
 /** The light's quality as the page stands at it (SPEC §11.5 "Slow machines and old browsers"; render/lightSwitch.ts): full, low, off, and off by itself without WebGL2. */
 
-// The pilot is Phaser code; nothing here draws.
-vi.mock('phaser', () => ({ default: { Textures: { CanvasTexture: class {} }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } }));
+// The pilot is Phaser code; nothing here draws. The weather's view makes images of its own: anything asked of one gives it back.
+vi.mock('phaser', () => {
+  class Image {
+    constructor() {
+      const anything: unknown = new Proxy(function () {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : anything), apply: () => anything });
+      return anything as Image;
+    }
+  }
+  return { default: { Textures: { CanvasTexture: class {} }, GameObjects: { Image }, BlendModes: { ADD: 1 }, TintModes: { FILL: 1, MULTIPLY: 0 }, Scene: class {} } };
+});
 
 /** The pilot's own code, as main.ts fetches it. */
 const load = () => import('../../src/render/light/pilot');
@@ -26,6 +40,112 @@ const withPilot = async (quality: 'full' | 'low') => startLight(quality, async (
 /** A browser with no WebGL2: every canvas gives no context. */
 function noWebgl2(): void {
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
+}
+
+/** Two real pilots, made once (each makes the whole lit set and its once-lit set): one with a stand-in light layer, one without (at off). */
+let pilots: { lit: LightPilot; dark: LightPilot } | null = null;
+/** The page started at `quality` with a real pilot: its light layer stood in for where the light is worked. */
+async function withLitPilot(quality: 'full' | 'low' | 'off'): Promise<LightPilot> {
+  pilots ??= { lit: new LightPilot({} as HTMLCanvasElement, { render: () => {} } as never), dark: new LightPilot({} as HTMLCanvasElement, null) };
+  const pilot = quality === 'off' ? pilots.dark : pilots.lit;
+  await startLight(quality, async () => ({ makeLight: () => pilot }));
+  return pilot;
+}
+
+let once: LitSet | null = null;
+/** The boot set lit once, as the pilot makes it. */
+const onceSet = (): LitSet => (once ??= setOnce(makeLitSet(), litOverlays()));
+const bytes = (p: LitPicture): string => hashOf(p.rgba);
+
+/** Node has no ImageData: one that holds what it is made from (a size, or pixels and their size). */
+function standInImageData(): void {
+  vi.stubGlobal(
+    'ImageData',
+    class {
+      readonly data: Uint8ClampedArray;
+      readonly width: number;
+      readonly height: number;
+      constructor(a: number | Uint8ClampedArray, b: number, c?: number) {
+        [this.data, this.width, this.height] = typeof a === 'number' ? [new Uint8ClampedArray(a * b * 4), a, b] : [a, b, c!];
+      }
+    },
+  );
+}
+
+/** A canvas texture as the pilot and `keepOutside` read and write one: its pixels and frames. */
+class Tex extends (Phaser.Textures.CanvasTexture as unknown as new () => object) {
+  readonly frames = new Map<string, { name: string; cutX: number; cutY: number; cutWidth: number; cutHeight: number }>();
+  readonly data: Uint8ClampedArray;
+  constructor(
+    readonly key: string,
+    readonly width: number,
+    readonly height: number,
+  ) {
+    super();
+    this.data = new Uint8ClampedArray(width * height * 4);
+    this.add(BASE_FRAME, 0, 0, 0, width, height);
+  }
+  add(name: string | number, _source: number, x: number, y: number, w: number, h: number) {
+    const frame = { name: String(name), cutX: x, cutY: y, cutWidth: w, cutHeight: h };
+    this.frames.set(String(name), frame);
+    return frame;
+  }
+  has = (name: string | number) => this.frames.has(String(name));
+  get = (name: string | number = BASE_FRAME) => this.frames.get(String(name))!;
+  getFrameNames = () => [...this.frames.keys()].filter((n) => n !== BASE_FRAME);
+  getSourceImage = () => this;
+  getContext = () => ({
+    putImageData: (img: { width: number; height: number; data: Uint8ClampedArray }, x: number, y: number) => {
+      for (let j = 0; j < img.height; j++) this.data.set(img.data.subarray(j * img.width * 4, (j + 1) * img.width * 4), ((y + j) * this.width + x) * 4);
+    },
+    drawImage: (source: Tex) => this.data.set(source.data),
+  });
+  refresh = () => this;
+}
+
+/** The temperate spring battle's two terrain sheets, by key. */
+const SHEETS = ['tiles_temperate_spring', 'clumps_temperate_spring'] as const;
+const oldSheetOf = (key: string): OldTexture => oldSheets('temperate', LOOKS.temperate[0]!)[key.startsWith('tiles') ? 'tiles' : 'clumps'];
+
+/** A page's textures as a battle has them before the light's pictures go in: every texture the boot makes, and a temperate spring battle's two sheets, in the old art. */
+function battleTextures() {
+  standInImageData();
+  const made = new Map<string, Tex>();
+  const make = (key: string, w: number, h: number) => {
+    const tex = new Tex(key, w, h);
+    made.set(key, tex);
+    return tex;
+  };
+  const from = (key: string, old: OldTexture) => {
+    const tex = make(key, old.w, old.h);
+    tex.data.set(old.rgba);
+    for (const [name, f] of old.frames) tex.add(name, 0, f.x, f.y, f.w, f.h);
+  };
+  for (const [key, old] of oldArt()) from(key, old);
+  for (const key of SHEETS) from(key, oldSheetOf(key));
+  const manager = { exists: (key: string) => made.has(key), get: (key: string) => made.get(key)!, createCanvas: make } as unknown as Phaser.Textures.TextureManager;
+  /** A frame's pixels as the texture holds them now. */
+  const pixels = (key: string, frame: string = BASE_FRAME): string => {
+    const tex = made.get(key)!;
+    const f = tex.get(frame);
+    const out = new Uint8ClampedArray(f.cutWidth * f.cutHeight * 4);
+    for (let j = 0; j < f.cutHeight; j++) out.set(tex.data.subarray(((f.cutY + j) * tex.width + f.cutX) * 4, ((f.cutY + j) * tex.width + f.cutX + f.cutWidth) * 4), j * f.cutWidth * 4);
+    return hashOf(out);
+  };
+  return { manager, pixels };
+}
+
+/** How dark the night's veil is drawn over a battle at the page's quality (weatherView.ts), on a scene that draws nothing. */
+function veilOf(w: World): number {
+  const fills: number[] = [];
+  // A scene, its textures, its camera, and every game object it makes: anything asked of one gives it back; a number of it is 0.
+  const anything: unknown = new Proxy(function () {}, {
+    get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : key === 'fill' ? (_color: number, alpha: number) => (fills.push(alpha), anything) : anything),
+    apply: () => anything,
+  });
+  const view = WeatherView.create(anything as Phaser.Scene, battleLayout(RESOLUTION, TILE), w)!;
+  view.update(w, new Interp(), anything as Phaser.Cameras.Scene2D.Camera, 1 / 60);
+  return fills[0]!;
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -39,46 +159,76 @@ describe('the page at its quality (startLight, as main.ts starts it)', () => {
     expect(lightQuality()).toBe('low');
   });
 
-  it("at off nothing of the pilot's code is fetched, and there is no pilot", async () => {
-    await withPilot('full');
+  it("at off the pilot's code is fetched and made, with its pictures and no light layer: none is asked for", async () => {
+    const canvas = { getContext: vi.fn(() => null) };
+    vi.stubGlobal('document', { createElement: () => canvas });
     const fetched = vi.fn(load);
     await startLight('off', fetched);
-    expect(fetched).not.toHaveBeenCalled();
-    expect(lightPilot()).toBeNull();
+    expect(fetched).toHaveBeenCalledOnce();
+    expect(lightPilot()).not.toBeNull();
+    expect(lightPilot()!.layer).toBeNull();
+    expect(canvas.getContext).not.toHaveBeenCalled();
     expect(lightQuality()).toBe('off');
-  });
+  }, 20_000);
 
   it('a browser without WebGL2 (the layer gives none) is at off by itself, with no error, at whatever was asked', async () => {
     noWebgl2();
     for (const asked of ['full', 'low'] as const) {
       await expect(startLight(asked, load)).resolves.toBeUndefined();
-      expect(lightPilot(), asked).toBeNull();
+      expect(lightPilot(), asked).not.toBeNull();
+      expect(lightPilot()!.layer, asked).toBeNull();
       expect(lightQuality(), asked).toBe('off');
     }
-  });
+  }, 20_000);
 
-  it("without WebGL2 a battle's setup goes as the game's at off: no pilot to give it a light, and its world steps", async () => {
+  it("without WebGL2 a battle's setup goes as at off: the pictures lit once under the battle's keys, its light idle, the veil at its old strength, and its world steps", async () => {
     noWebgl2();
     await startLight('full', load);
-    // What TopDownBattleScene asks while it sets a battle up (`create`): the swap and the battle's light come from the pilot, and there is none.
+    const pilot = lightPilot()!;
+    const { manager, pixels } = battleTextures();
+    // What BootScene and TopDownBattleScene ask while they set a battle up (`create`): the swap, and the battle's light.
+    keepOutside(manager, pilot.bootKeys());
+    pilot.swap(manager);
+    expect(pixels('lt_body')).toBe(bytes(onceSet().get('lt_body')!.get(BASE_FRAME)!));
     const w = nightBattle();
-    expect(lightPilot()?.battle({} as Phaser.Scene, battleLayout(RESOLUTION, TILE), w) ?? null).toBeNull();
-    // And what the weather asks to set the night's veil: the light is not worked.
-    expect(lightQuality()).toBe('off');
-    for (let i = 0; i < 120; i++) stepWorld(w, demoCommand(w));
+    standInImageData();
+    const light = pilot.battle({ textures: { exists: () => false } } as unknown as Phaser.Scene, battleLayout(RESOLUTION, TILE), w);
+    // At off it works nothing a frame: nothing is handed to a layer, and nothing throws a shadow up the field past the view.
+    for (let i = 0; i < 120; i++) {
+      stepWorld(w, demoCommand(w));
+      light.update(1 / 60, w);
+    }
+    expect(light.last).toBeNull();
+    expect(light.reach).toBe(0);
     expect(w.tick).toBe(120);
+    // And the night's veil is the game's without the light, with its holes.
+    expect(veilOf(w)).toBe(0.8);
+    // The lever asks for the light: there is no WebGL2 to work it with, and the page stays at off.
+    expect(setLightQuality('full', manager)).toBe('off');
+    expect(pixels('lt_body')).toBe(bytes(onceSet().get('lt_body')!.get(BASE_FRAME)!));
+  }, 20_000);
+
+  it('the night’s veil is the thinner one where the light is worked, the old one at off', async () => {
+    await withPilot('full');
+    expect(veilOf(nightBattle())).toBe(LIGHT.veil);
+    await withPilot('low');
+    expect(veilOf(nightBattle())).toBe(LIGHT.veil);
   });
 
-  it("the dev console's lever moves full and low live, and leaves a page at off at off", async () => {
-    await withPilot('full');
-    setLightQuality('low');
+  it("the dev console's lever moves full, low, and off live; off and back puts the other pictures in", async () => {
+    const pilot = await withLitPilot('full');
+    const { manager, pixels } = battleTextures();
+    keepOutside(manager, pilot.bootKeys());
+    pilot.swap(manager);
+    expect(setLightQuality('low', manager)).toBe('low');
     expect(lightQuality()).toBe('low');
-    setLightQuality('full');
-    expect(lightQuality()).toBe('full');
-    await startLight('off', load);
-    setLightQuality('low');
+    expect(pixels('lt_body')).toBe(bytes(makeLitSet().get('lt_body')!.get(BASE_FRAME)!));
+    expect(setLightQuality('off', manager)).toBe('off');
     expect(lightQuality()).toBe('off');
-  });
+    expect(pixels('lt_body')).toBe(bytes(onceSet().get('lt_body')!.get(BASE_FRAME)!));
+    expect(setLightQuality('full', manager)).toBe('full');
+    expect(pixels('lt_body')).toBe(bytes(makeLitSet().get('lt_body')!.get(BASE_FRAME)!));
+  }, 20_000);
 });
 
 /** The pilot battle's ground by night, its standard bot driving: the hull's lamps lit, the headlights of what drives. */
@@ -89,18 +239,7 @@ function nightBattle(): World {
 /** A battle's light with the pilot standing in, its time set by hand. */
 function battleLight(w: World, time: BattleLight['time']): BattleLight {
   // The picture of heights is an ImageData, which Node has not got.
-  vi.stubGlobal(
-    'ImageData',
-    class {
-      readonly data: Uint8ClampedArray;
-      constructor(
-        readonly width: number,
-        readonly height: number,
-      ) {
-        this.data = new Uint8ClampedArray(width * height * 4);
-      }
-    },
-  );
+  standInImageData();
   const scene = { textures: { exists: () => false } } as unknown as Phaser.Scene;
   const light = new BattleLight(standIn(), scene, battleLayout(RESOLUTION, TILE), w);
   light.time = time;
@@ -170,7 +309,11 @@ describe('low: the same look and the same lights, fewer of them throwing shadows
 describe('the sim is untouched by the quality', () => {
   /** The battle's world stepped 15 s with the light worked every step at `quality` (none at off): a hash of what the sim holds, and the most lights the layer was handed in a frame. */
   async function played(quality: 'full' | 'low' | 'off'): Promise<{ hash: string; most: number }> {
-    if (quality === 'off') await startLight('off', load);
+    if (quality === 'off') {
+      // The pilot is made at off too (it makes no layer, and asks the canvas nothing).
+      vi.stubGlobal('document', { createElement: () => ({}) });
+      await startLight('off', load);
+    }
     else await withPilot(quality);
     const w = nightBattle();
     const b = w.behemoth;
@@ -241,9 +384,59 @@ describe('the screens outside the battle keep their own pictures (keepOutside, o
     expect(made.has('nothing_made~outside')).toBe(false);
   });
 
-  it('at off nothing is copied, and every screen draws the key itself', () => {
-    const { make, manager } = textures();
-    make('lt_body', 18, 12);
-    expect(outsideKey(manager, 'lt_body')).toBe('lt_body');
-  });
+});
+
+describe('the pictures lit once: what off draws, and what the screens outside the battle show', () => {
+  /** Every boot key's every frame and both terrain sheets of a biome and look, as the textures hold them, as one string. */
+  const shot = (pixels: (key: string, frame?: string) => string) =>
+    [...makeLitSet()].flatMap(([key, frames]) => [...frames.keys()].map((f) => pixels(key, f))).join('|') + SHEETS.map((key) => [...oldSheetOf(key).frames.keys()].map((f) => pixels(key, f)).join('|')).join('|');
+
+  it("the service record's pictures are the ones lit once at full, low, and off, while the battle's textures hold the lit ones where the light is worked", async () => {
+    const once = onceSet();
+    const lit = makeLitSet();
+    for (const quality of ['full', 'low', 'off'] as const) {
+      const pilot = await withLitPilot(quality);
+      const { manager, pixels } = battleTextures();
+      keepOutside(manager, pilot.bootKeys());
+      pilot.swap(manager);
+      for (const key of ['lt_body', 'bh_hull', 'bh_tread', 'inf_1', 'laser_turret', 'mono_body', 'bh_wear_rear']) {
+        expect(outsideKey(manager, key), key).toBe(`${key}~outside`);
+        for (const [frame, pic] of once.get(key)!) {
+          expect(pixels(outsideKey(manager, key), frame), `${quality} ${key}#${frame} outside`).toBe(bytes(pic));
+          expect(pixels(key, frame), `${quality} ${key}#${frame} in battle`).toBe(bytes((quality === 'off' ? once : lit).get(key)!.get(frame)!));
+        }
+      }
+    }
+  }, 60_000);
+
+  it("the battle's setup at off puts the pictures lit once under the battle's keys: the boot's, the terrain's sheets, and the boulders", async () => {
+    const pilot = await withLitPilot('off');
+    const { manager, pixels } = battleTextures();
+    keepOutside(manager, pilot.bootKeys());
+    pilot.swap(manager);
+    const once = onceSet();
+    for (const [key, frames] of once) for (const [frame, pic] of frames) expect(pixels(key, frame), `${key}#${frame}`).toBe(bytes(pic));
+    const sheet = sheetOnce(litSheet('temperate', LOOKS.temperate[0]!));
+    for (const [name, pic] of sheet.tiles) expect(pixels('tiles_temperate_spring', name), name).toBe(bytes(pic));
+    for (const [name, pic] of sheet.clumps) expect(pixels('clumps_temperate_spring', name), name).toBe(bytes(pic));
+  }, 60_000);
+
+  it('the lever, full to off and back, gives the same pictures under the battle\'s keys as a battle started at each', async () => {
+    const started = async (quality: 'full' | 'off') => {
+      const pilot = await withLitPilot(quality);
+      const t = battleTextures();
+      keepOutside(t.manager, pilot.bootKeys());
+      pilot.swap(t.manager);
+      return { pilot, ...t };
+    };
+    const atOff = shot((await started('off')).pixels);
+    const full = await started('full');
+    const atFull = shot(full.pixels);
+    expect(atFull).not.toBe(atOff);
+    setLightQuality('off', full.manager);
+    expect(shot(full.pixels)).toBe(atOff);
+    setLightQuality('full', full.manager);
+    expect(shot(full.pixels)).toBe(atFull);
+  }, 60_000);
+
 });

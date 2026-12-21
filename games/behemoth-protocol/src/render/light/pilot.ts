@@ -1,16 +1,17 @@
 import Phaser from 'phaser';
 import { createOpenLayer, LONGEST_SHADOW, type OpenFrame, type OpenLayer, type OpenLight } from '@html-games/light/webgl';
 import { sunFromUrl, type BattleLayout, type LightLook, type TimeOfDay } from '../../config';
-import { lightQuality } from '../lightSwitch';
-import { BIOME_IDS } from '../../content/biomes';
+import { lightQuality, outsideKey } from '../lightSwitch';
+import { BIOME_IDS, type BiomeId } from '../../content/biomes';
 import { LIGHT } from '../../content/tuning';
 import { sightRadius } from '../../sim/conditions';
 import type { World } from '../../sim/world';
 import { viewX, viewY } from '../../viewTransform';
 import { hashSeed } from '../../sim/rng';
-import { LIT_ROCKS, litOverlays, litSheet, makeLitSet, OUTCROP, rockFrame, type LitPicture } from '../lit';
+import { LIT_ROCKS, litOverlays, litSheet, makeLitSet, OUTCROP, rockFrame, type LitPicture, type LitSheet } from '../lit';
+import { lightOnce, setOnce, sheetOnce } from '../lit/once';
 import { HEIGHTS } from '../lit/heights';
-import { LOOKS } from '../looks';
+import { LOOKS, type Look } from '../looks';
 import { TILE } from '../tileFrames';
 import { FULL, LEVEL, levelsOf, markOf, place, Still, within, type Affine, type Footing, type HeightField, type HeightPicture } from './heights';
 import { BattleLights, beamLines, headlights, lampLights, sunOf, testLights, timeOfDay } from './lights';
@@ -18,10 +19,12 @@ import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
 
 /**
  * The dynamic light (SPEC §11.5; docs/features/12-rendering.md "The light pilot"), on by default
- * and loaded at the page's quality, full or low, never at off (main.ts, render/lightSwitch.ts).
- * Phaser goes on drawing the colours on its own canvas, as ever; the shared light package's open
- * layer works the light in a WebGL2 context of its own, on a canvas that is never shown. Each frame
- * a battle:
+ * and made at the page's start at every quality (main.ts, render/lightSwitch.ts): it holds the lit
+ * pictures, and the same pictures lit once by a fixed light (render/lit/once.ts), which are what
+ * quality off draws, with no light worked a frame, and what the screens outside the battle show.
+ * At full and low, Phaser goes on drawing the colours on its own canvas, as ever; the shared light
+ * package's open layer works the light in a WebGL2 context of its own, on a canvas that is never
+ * shown. Each frame a battle:
  *
  * 1. builds one picture of heights for the field, a game pixel a pixel: the ground and what the
  *    terrain stands on it, kept from the frame before and brought up to date where it changed, and
@@ -98,10 +101,17 @@ export interface Thing {
   tileRotation?: number;
 }
 
-/** The pilot for this page: the light layer, the look, and the lit pictures. One, made before the game is. */
+/** The pilot for this page: the light layer (none at off), the look, and the lit pictures, as they are and lit once. One, made before the game is. */
 export class LightPilot {
   private readonly set = makeLitSet();
-  private readonly swapped = new WeakSet<Phaser.Textures.Texture>();
+  /** The same pictures lit once by the fixed light (`LIGHT.once`): what a battle at off draws, and the screens outside the battle at every quality. */
+  private readonly once = setOnce(this.set, litOverlays());
+  /** A biome and look's two terrain sheets lit once, made when a battle at off first needs them. */
+  private readonly onceSheets = new Map<string, LitSheet>();
+  /** Which pictures a texture holds now: the lit ones, for the light to work over (true), or lit once (false). */
+  private readonly holds = new WeakMap<Phaser.Textures.Texture, boolean>();
+  /** Whether a layer was asked for and the browser has no WebGL2 to make one with. */
+  private refused = false;
   private readonly standing = new WeakMap<Phaser.Textures.Frame, Standing>();
   private readonly stills = new WeakMap<object, Declared>();
   private readonly riding = new WeakMap<object, number>();
@@ -111,10 +121,20 @@ export class LightPilot {
   constructor(
     /** The layer's own canvas (never shown), which holds the light picture after each frame. */
     readonly canvas: HTMLCanvasElement,
-    readonly layer: OpenLayer,
+    /** The light layer: null at off until the dev console's lever asks for the light, and for good without WebGL2. */
+    public layer: OpenLayer | null,
     /** Soft, the game's, or one of the two kept to compare it with: switched live by the dev console. */
     public look: LightLook = 'soft',
   ) {}
+
+  /** Makes the light layer if there is none (the lever from off on a page that began at off): false where the browser has no WebGL2. */
+  openLayer(): boolean {
+    if (!this.layer && !this.refused) {
+      this.layer = createOpenLayer(this.canvas);
+      this.refused = !this.layer;
+    }
+    return !!this.layer;
+  }
 
   /** A battle's light, for the scene that draws it. */
   battle(scene: Phaser.Scene, layout: BattleLayout, world: World): BattleLight {
@@ -123,23 +143,45 @@ export class LightPilot {
 
   /**
    * Puts the lit pictures in place of the old ones, under the old keys and frames, for every
-   * texture that has been made and not yet done: the boot's, and the two terrain sheets of each
-   * biome and look, which are made with the first battle that needs them (and whose lit frames are
-   * made then, all at once: `litSheet`). A picture no family has redrawn stays as it is, and lies
-   * flat under the light.
+   * texture that has been made: the boot's, and the two terrain sheets of each biome and look,
+   * which are made with the first battle that needs them (and whose lit frames are made then, all
+   * at once: `litSheet`). With the light worked (full, low) they are the lit pictures; at off, the
+   * same lit once (a biome and look's sheets lit once when a battle at off first needs them). Said
+   * again when the quality changes (the dev console's lever), it puts the other set in where a
+   * texture holds the wrong one; else it does nothing to a texture already done. The copies of the
+   * boot's textures kept for the screens outside the battle (`keepOutside`, made first at boot) hold
+   * the pictures lit once at every quality. A picture no family has redrawn stays as it is.
    */
   swap(textures: Phaser.Textures.TextureManager): void {
-    for (const [key, frames] of this.set) this.put(textures, key, frames, litOverlays().has(key));
+    const worked = lightQuality() !== 'off';
+    for (const [key, frames] of this.set) {
+      const outside = outsideKey(textures, key);
+      if (outside !== key) this.put(textures, outside, frames, this.once.get(key)!, false, false);
+      this.put(textures, key, frames, worked ? frames : this.once.get(key)!, worked, litOverlays().has(key));
+    }
     for (const biome of BIOME_IDS) {
       for (const look of LOOKS[biome]) {
         // As `lookSheets` names them (render/tileArt.ts).
         for (const part of ['tiles', 'clumps'] as const) {
           const key = `${part}_${biome}_${look.id}`;
-          if (textures.exists(key) && !this.swapped.has(textures.get(key))) this.put(textures, key, litSheet(biome, look)[part], false);
+          if (textures.exists(key) && this.holds.get(textures.get(key)) !== worked) this.put(textures, key, litSheet(biome, look)[part], (worked ? litSheet(biome, look) : this.sheetOnce(biome, look))[part], worked, false);
         }
       }
     }
-    this.rocks(textures);
+    this.rocks(textures, worked);
+  }
+
+  /** A biome and look's two terrain sheets lit once, made the first time they are asked for, and kept. */
+  private sheetOnce(biome: BiomeId, look: Look): LitSheet {
+    const id = `${biome}_${look.id}`;
+    let sheet = this.onceSheets.get(id);
+    if (!sheet) this.onceSheets.set(id, (sheet = sheetOnce(litSheet(biome, look))));
+    return sheet;
+  }
+
+  /** A chunk of painted ground's colours lit once (`GroundPainter`'s `lit` pixels and heights, a row `width` long at a time), as a battle at off draws it: it joins the chunks beside it. */
+  groundOnce(pixels: Uint8ClampedArray, heights: Float32Array, width: number): Uint8ClampedArray {
+    return lightOnce(pixels, heights, width, heights.length / width, 'repeat');
   }
 
   /** The boot's textures whose pictures `swap` takes (the terrain's sheets, made with a battle, are not among them). */
@@ -147,36 +189,39 @@ export class LightPilot {
     return [...this.set.keys()].filter((key) => key !== LIT_ROCKS);
   }
 
-  /** Lit pictures over the frames of one texture that has been made, each where the old frame of its name and size is. */
-  private put(textures: Phaser.Textures.TextureManager, key: string, frames: ReadonlyMap<string, LitPicture>, overlay: boolean): void {
+  /**
+   * Lit pictures (`lit`) over the frames of one texture that has been made, each where the old frame
+   * of its name and size is, in the colours of `shown` (the same pictures, or the same lit once:
+   * `worked` says which, and if the texture holds those already nothing is done). What stands there
+   * is the lit picture's heights either way.
+   */
+  private put(textures: Phaser.Textures.TextureManager, key: string, lit: ReadonlyMap<string, LitPicture>, shown: ReadonlyMap<string, LitPicture>, worked: boolean, overlay: boolean): void {
     if (!textures.exists(key)) return;
     const tex = textures.get(key);
-    if (this.swapped.has(tex) || !(tex instanceof Phaser.Textures.CanvasTexture)) return;
-    this.swapped.add(tex);
-    for (const [name, pic] of frames) {
+    if (this.holds.get(tex) === worked || !(tex instanceof Phaser.Textures.CanvasTexture)) return;
+    this.holds.set(tex, worked);
+    for (const [name, pic] of lit) {
       if (!tex.has(name)) continue;
       const frame = tex.get(name);
       if (frame.cutWidth !== pic.w || frame.cutHeight !== pic.h) continue;
-      tex.getContext().putImageData(new ImageData(pic.rgba as Uint8ClampedArray<ArrayBuffer>, pic.w, pic.h), frame.cutX, frame.cutY);
+      tex.getContext().putImageData(new ImageData(shown.get(name)!.rgba as Uint8ClampedArray<ArrayBuffer>, pic.w, pic.h), frame.cutX, frame.cutY);
       this.standing.set(frame, standing(pic, overlay));
     }
     tex.refresh();
   }
 
-  /** The outcrop's boulders, every biome's and look's, as a sheet of their own, made once: one frame a picture, in rows. */
-  private rocks(textures: Phaser.Textures.TextureManager): void {
+  /** The outcrop's boulders, every biome's and look's, as a sheet of their own, made once (one frame a picture, in rows), holding the lit ones (`worked`) or the same lit once. */
+  private rocks(textures: Phaser.Textures.TextureManager, worked: boolean): void {
     const frames = this.set.get(LIT_ROCKS);
-    if (!frames || textures.exists(LIT_ROCKS)) return;
-    const pics = [...frames];
-    const [w, h] = [Math.max(...pics.map(([, pic]) => pic.w)), Math.max(...pics.map(([, pic]) => pic.h))];
-    const across = Math.ceil(Math.sqrt(pics.length));
-    const tex = textures.createCanvas(LIT_ROCKS, across * w, Math.ceil(pics.length / across) * h)!;
-    pics.forEach(([name, pic], k) => {
-      const [x, y] = [(k % across) * w, Math.floor(k / across) * h];
-      tex.getContext().putImageData(new ImageData(pic.rgba as Uint8ClampedArray<ArrayBuffer>, pic.w, pic.h), x, y);
-      this.standing.set(tex.add(name, 0, x, y, pic.w, pic.h)!, standing(pic, false));
-    });
-    tex.refresh();
+    if (!frames) return;
+    if (!textures.exists(LIT_ROCKS)) {
+      const pics = [...frames];
+      const [w, h] = [Math.max(...pics.map(([, pic]) => pic.w)), Math.max(...pics.map(([, pic]) => pic.h))];
+      const across = Math.ceil(Math.sqrt(pics.length));
+      const tex = textures.createCanvas(LIT_ROCKS, across * w, Math.ceil(pics.length / across) * h)!;
+      pics.forEach(([name, pic], k) => tex.add(name, 0, (k % across) * w, Math.floor(k / across) * h, pic.w, pic.h));
+    }
+    this.put(textures, LIT_ROCKS, frames, worked ? frames : this.once.get(LIT_ROCKS)!, worked, false);
   }
 
   /**
@@ -288,11 +333,15 @@ export class LightPilot {
   }
 }
 
-/** The pilot, in the soft look, or null where there is no WebGL2: the page is then at off, and draws as the game did before the light. */
-export function makeLight(): LightPilot | null {
-  const canvas = document.createElement('canvas');
-  const layer = createOpenLayer(canvas);
-  return layer && new LightPilot(canvas, layer);
+/**
+ * The pilot, in the soft look, with the light layer where the light is to be worked (`worked`: the
+ * page is at full or low) and the browser has WebGL2 to make it with; without one the page is at
+ * off, and draws the pictures lit once with no light worked a frame.
+ */
+export function makeLight(worked: boolean): LightPilot {
+  const pilot = new LightPilot(document.createElement('canvas'), null);
+  if (worked) pilot.openLayer();
+  return pilot;
 }
 
 /** What the pilot tells a frame's build of a thing Phaser draws. */
@@ -491,12 +540,22 @@ export class BattleLight {
     if (scene.textures.exists(TEXTURE)) scene.textures.remove(TEXTURE);
   }
 
-  /** How far past the view, along the field, things must be drawn for their shadows to reach into it. */
-  readonly reach = PAD + LONGEST_SHADOW;
+  /** How far past the view, along the field, things must be drawn for their shadows to reach into it (none at off: nothing throws one). */
+  get reach(): number {
+    return lightQuality() !== 'off' ? PAD + LONGEST_SHADOW : 0;
+  }
 
-  /** Once a frame, after every view has drawn: `dt` seconds on for the lights, then the frame's light. */
+  /**
+   * Once a frame, after every view has drawn: `dt` seconds on for the lights, then the frame's
+   * light. At off nothing of the light is worked and its two pictures are hidden: the lights only
+   * age, so none is left over when the lever brings the light back.
+   */
   update(dt: number, world: World): void {
     this.lights.step(dt);
+    if (lightQuality() === 'off') {
+      for (const image of this.images) image.setVisible(false);
+      return;
+    }
     const cam = this.scene.cameras.main;
     // The lit view's corner on a whole game pixel of the world, and the height picture's, a shadow's length further out.
     const x = Math.floor(cam.scrollX + this.layout.fieldX) - PAD;
@@ -561,7 +620,7 @@ export class BattleLight {
       look: this.look,
       added: true,
     };
-    this.pilot.layer.render(this.last);
+    this.pilot.layer?.render(this.last);
   }
 
   /** The layer's canvas into Phaser, and its two halves laid over the field with their corner at (x, y) of the world. */
@@ -592,6 +651,6 @@ export class BattleLight {
     const filter = this.look === 'smooth' ? gl.LINEAR : gl.NEAREST;
     source.glTexture!.update(canvas, canvas.width, canvas.height, source.flipY, gl.CLAMP_TO_EDGE, gl.CLAMP_TO_EDGE, filter, filter, gl.RGBA);
     // The same ground whatever the look: the picture covers the field less the shadows' margin.
-    for (const image of this.images) image.setPosition(x, y).setDisplaySize(this.field.w - 2 * LONGEST_SHADOW, this.field.h - 2 * LONGEST_SHADOW);
+    for (const image of this.images) image.setVisible(true).setPosition(x, y).setDisplaySize(this.field.w - 2 * LONGEST_SHADOW, this.field.h - 2 * LONGEST_SHADOW);
   }
 }

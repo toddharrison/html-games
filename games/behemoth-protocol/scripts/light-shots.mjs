@@ -1,4 +1,5 @@
-// The light pilot's pictures and checks (`?light`; docs/features/12-rendering.md "The light pilot"), from
+// The light's pictures and checks (on by default; `?quality=off` is the game without it; docs/features/12-rendering.md
+// "The light pilot"), from
 // the game itself in a headless browser:
 //
 //   npm run light:shots [-- shots|same|cost ...]     (all three with none named)
@@ -10,8 +11,8 @@
 //          slant and the hull's turret swung, close; the main gun swung square to the shadows, by morning, at
 //          noon, and by night under its own lamp; the vehicles' headlights by night; the tower's beam, an explosion by day and by night, and a muzzle
 //          flash as lights; two frames a few screen pixels of scroll apart, and whether still ground kept its
-//          light between them (the shimmer check, in each look); that a page without the param asks for none
-//          of the pilot's files; the same battle asked for the light in a browser with no WebGL2; a night
+//          light between them (the shimmer check, in each look); that a page at `?quality=off` asks for none
+//          of the pilot's files; the same battle in a browser with no WebGL2 (by itself at off); a night
 //          battle with the hull's spotlights and with them out, whole and close on a squad and on the
 //          command jeep in a beam; the jeep's rank mark among the units it commands, with the light off and
 //          on; and every storm the game has, in its biome, between squalls and in one, the light off beside on.
@@ -21,7 +22,7 @@
 //          sun alone, the sun with the eight test lights, the moon alone, and the moon with every lamp (the
 //          hull's three spotlights and each vehicle's headlights); and what the copies between the two canvases cost.
 //          On the machine's own GPU if the headless browser can be given it, else on the software one.
-//          `battle=<practice params>` beside it measures that battle in place of the pilot's (no `light`,
+//          `battle=<practice params>` beside it measures that battle in place of the pilot's (no `quality`,
 //          `sun`, `god`, or `bot` in it: each row adds its own), e.g.
 //          npm run light:shots -- cost 'battle=seed=11&biome=desert&spawn=lightTank:2,infantry:3'
 //
@@ -324,15 +325,15 @@ if (wanted('shots')) {
     const ROCK = { left: 176, up: 120, w: 352, h: 240, scale: 3 };
     const light = (time, look = 'soft') => js(b, `s.light.time = '${time}'; s.light.look = '${look}'; p.relight();`);
 
-    // The old game at the same steps: the tower stood up the screen, and the held frame with the light off.
-    await open(`${PILOT}&god`);
+    // The old game at the same steps (`?quality=off`): the tower stood up the screen, and the held frame with the light off.
+    await open(`${PILOT}&god&quality=off`);
     await js(b, `p.to(${EARLY});`);
     await close('tower-old.png', await tower(), 0, TOWER);
     const off = await js(b, `p.to(${HELD}); return p.hash().hash;`);
     await shot('noon-off.png');
     const offFiles = pilotFiles();
-    console.log(`with the param off the page asked for ${offFiles} of the pilot's files (its code, the lit pictures, the light package); noon-off.png is the game as it is without the light, which since Dec 20 differs from the game before wherever a command jeep is on screen: the jeep carries its rank mark (two chevrons under a pip), a feature of the game itself, drawn with the light off or on`);
-    if (offFiles > 0) fail("a page without ?light fetched the pilot's code");
+    console.log(`at ?quality=off the page asked for ${offFiles} of the pilot's files (its code, the lit pictures, the light package); noon-off.png is the game as it is without the light, which since Dec 20 differs from the game before wherever a command jeep is on screen: the jeep carries its rank mark (two chevrons under a pip), a feature of the game itself, drawn with the light off or on`);
+    if (offFiles > 0) fail("a page at ?quality=off fetched the pilot's code");
     // On until an outcrop of rock is in view, for the old rock.
     // The widest first: an outcrop of twenty tiles or more in the nine by five round its middle, else of twelve, else any.
     let rock = null;
@@ -347,12 +348,12 @@ if (wanted('shots')) {
       await close('rock-old.png', rock, 0, ROCK);
     }
 
-    // The pilot, with nobody at the controls (the turret swung by the pointer, as a player's would be). `?light` alone: the game's look.
-    await open(`${PILOT}&god&light&sun=noon`);
-    if (pilotFiles() === 0) fail("the check that a page without ?light leaves the pilot's files alone saw none asked for with it either");
+    // The pilot, with nobody at the controls (the turret swung by the pointer, as a player's would be). No quality param: full, in the game's look.
+    await open(`${PILOT}&god&sun=noon`);
+    if (pilotFiles() === 0) fail("the check that a page at ?quality=off leaves the pilot's files alone saw none asked for at full either");
     const look = await js(b, `return s.light.look;`);
-    console.log(`?light alone gives the ${look} look`);
-    if (look !== 'soft') fail('?light alone did not give the soft look');
+    console.log(`the page with no light param gives the ${look} look`);
+    if (look !== 'soft') fail('the page with no light param did not give the soft look');
     await js(b, `p.to(${EARLY});`);
     for (const time of ['morning', 'noon', 'afternoon']) {
       await light(time);
@@ -434,7 +435,7 @@ if (wanted('shots')) {
 
     // The rock, at the step and place the old one was looked at.
     if (rock) {
-      await open(`${PILOT}&god&light&sun=noon`);
+      await open(`${PILOT}&god&sun=noon`);
       const there = await js(b, `p.to(${rock.at}); return p.hash().hash;`);
       if (there !== rock.world) fail('the rock under the light is not looked at in the same world as the old rock');
       for (const time of ['noon', 'morning']) {
@@ -445,7 +446,7 @@ if (wanted('shots')) {
     }
 
     // The bot at the controls, for the hull's own gun and a kill: a muzzle flash, then an explosion.
-    await open(`${PILOT}&god&light&sun=noon&bot=standard`);
+    await open(`${PILOT}&god&sun=noon&bot=standard`);
     const flash = await js(b, `const at = p.until((s) => s.light.lights.lit.some((l) => l.fade === 0 && l.light.reach > 60), 2400); return at;`);
     if (flash < 0) console.log('no muzzle flash of a main gun was caught');
     else {
@@ -467,7 +468,7 @@ if (wanted('shots')) {
     // The main gun swung, for the open air under it, on the same ground before anything comes at the hull, each
     // time across the way shadows fall: by morning ahead and to the left (the sun low on the right); at noon out to
     // the left (the sun ahead); by night out to the right, under the turret's own lamp, and the whole frame so.
-    await open(`seed=11&biome=temperate&look=spring&god&light&sun=noon`);
+    await open(`seed=11&biome=temperate&look=spring&god&sun=noon`);
     for (const [time, ahead, right, steps] of [['morning', 150, -150, 90], ['noon', 10, -160, 110], ['night', 15, 160, 200]]) {
       const at = await hull();
       await aim({ x: at.x + ahead, y: at.y + right }, steps);
@@ -480,7 +481,7 @@ if (wanted('shots')) {
     // A night battle (the sim's night: sight closed in), the hull's spotlights and the vehicles' headlights lit and
     // put out. The hull's own guns are switched off from the start (a player's keys 1 to 4, and no trigger pulled),
     // so what comes into the beams lives to be looked at.
-    await open(`${JEEP}&spawn=lightTank:2,infantry:3&condition=night&god&light`);
+    await open(`${JEEP}&spawn=lightTank:2,infantry:3&condition=night&god`);
     await js(b, `s.world.behemoth.autoEnabled.fill(false);`);
     // The hull's three come first among the lamps; the rest are headlights.
     const night = await js(b, `p.to(${HELD}); const spots = s.light.last.lights.filter((l) => l.spot); return { time: s.light.time, reach: spots.map((l) => Math.round(l.reach)), condition: s.world.condition && s.world.condition.id };`);
@@ -543,13 +544,13 @@ if (wanted('shots')) {
     // The weather under the light, as it is: nothing in how weather draws is changed. Each storm in its biome,
     // between squalls and in one, the light off and on at the same sim step.
     for (const [name, query] of WEATHER) {
-      await open(`seed=11&${query}&spawn=lightTank:2,infantry:3&god`);
+      await open(`seed=11&${query}&spawn=lightTank:2,infantry:3&god&quality=off`);
       const calm = await js(b, `p.to(${HELD}); return { world: p.hash().hash, squall: s.world.condition.squall };`);
       await shot(`weather-${name}-calm-off.png`);
       const squall = await js(b, `const at = p.until((s) => s.world.condition.squall >= 1, 3000); if (at < 0) return null; p.to(at + 45); return { at: s.world.tick, world: p.hash().hash };`);
       if (squall) await shot(`weather-${name}-squall-off.png`);
       else fail(`no squall blew in the ${name}`);
-      await open(`seed=11&${query}&spawn=lightTank:2,infantry:3&god&light`);
+      await open(`seed=11&${query}&spawn=lightTank:2,infantry:3&god`);
       const lit = await js(b, `p.to(${HELD}); return { world: p.hash().hash, time: s.light.time };`);
       await shot(`weather-${name}-calm-on.png`);
       beside(`weather-${name}-calm.png`, [`weather-${name}-calm-off.png`, `weather-${name}-calm-on.png`]);
@@ -564,15 +565,15 @@ if (wanted('shots')) {
       if (!same) fail(`the ${name}'s pictures with the light off and on are not of the same world`);
     }
 
-    // A browser with no WebGL2, asked for the light: the game as it is without it, old pictures and all.
+    // A browser with no WebGL2, asked for nothing: at off by itself, the game as it is without the light, old pictures and all.
     await b.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `{ const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind === 'webgl2' ? null : real.call(this, kind, ...rest); }; }`,
     });
-    await open(`${PILOT}&god&light&sun=noon`);
+    await open(`${PILOT}&god&sun=noon`);
     const bare = await js(b, `p.to(${HELD}); return { lit: !!s.light, hash: p.hash().hash };`);
     await shot('no-webgl2.png');
     const asToday = !bare.lit && bare.hash === off;
-    console.log(`without WebGL2, ?light: ${bare.lit ? 'THE LIGHT IS ON' : 'no light'}, the world at the held step ${bare.hash}: ${asToday ? 'the game as it is today (compare no-webgl2.png with noon-off.png)' : 'NOT the game as it is today'}`);
+    console.log(`without WebGL2, no param: ${bare.lit ? 'THE LIGHT IS ON' : 'no light'}, the world at the held step ${bare.hash}: ${asToday ? 'the game as it is today (compare no-webgl2.png with noon-off.png)' : 'NOT the game as it is today'}`);
     if (!asToday) fail('with no WebGL2 the game did not fall back to what it is today');
   });
   await withBrowser('behemoth-light-rank', REAL, async ({ b, open, close }) => {
@@ -582,7 +583,7 @@ if (wanted('shots')) {
     // it whole, and so does the software one with one texture fewer on screen), which would pass for the light's fault.
     const RANK = { left: 250, up: 70, w: 500, h: 300, scale: 2 };
     const marks = [];
-    for (const [name, query] of [['off', ''], ['on', '&light&sun=noon']]) {
+    for (const [name, query] of [['off', '&quality=off'], ['on', '&sun=noon']]) {
       await open(`${JEEP}&god${query}`);
       const j = await js(b, `p.to(150); const j = p.jeep(); return j && { ...j, world: p.hash().hash, lit: !!s.light };`);
       if (name === 'off') console.log(`the jeep's rank mark is drawn by ${await b.evaluate(`(() => { const gl = window.__ui.game.renderer.gl; const e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'an unnamed GPU'; })()`)}`);
@@ -609,8 +610,10 @@ if (wanted('same')) {
   const STEPS = 1500;
   await withBrowser('behemoth-light-same', SOFTWARE, async ({ b, open }) => {
     const ends = [];
-    for (const [name, light] of [['light off', ''], ...LOOKS.map((l) => [l, l === 'soft' ? '&light' : `&light=${l}`]), ['by night', '&light&sun=night']]) {
-      await open(`${PILOT}&bot=standard${light}`);
+    // The looks have no URL param: each is set as the battle is taken hold of, as the dev console's lever sets it.
+    for (const [name, query, look] of [['light off', '&quality=off'], ...LOOKS.map((l) => [l, '', l]), ['by night', '&sun=night']]) {
+      await open(`${PILOT}&bot=standard${query}`);
+      if (look) await js(b, `s.light.look = '${look}';`);
       const half = await js(b, `p.to(${STEPS / 2}); return p.hash();`);
       const end = await js(b, `p.to(${STEPS}); return { ...p.hash(), tick: s.world.tick, lit: !!s.light, spots: s.light ? s.light.last.lights.filter((l) => l.spot).length : 0, kills: s.world.stats.kills, alive: !s.world.behemoth.destroyed };`);
       console.log(`same battle, ${name.padEnd(9)} (light ${end.lit ? `on, ${end.spots} lamps at the end` : 'off'}): step ${STEPS / 2} world ${half.hash}; step ${end.tick} world ${end.hash} (${end.length} characters), ${end.kills} kills, hull ${end.alive ? 'alive' : 'destroyed'}`);
@@ -682,16 +685,18 @@ if (wanted('cost')) {
     let real = false;
     await withBrowser('behemoth-light-cost', args, async ({ b }) => {
       /** The same battle from its start each time, three seconds in before the clock starts, so every row is of the same stretch of it. */
-      const start = async (query, tests, dark = false) => {
+      const start = async (query, tests, dark = false, look = null) => {
         await b.evaluate('localStorage.clear()').catch(() => {});
         await b.goto(`${game.url}?${MEASURED}&god&bot=standard${query}&dev`);
         await b.waitFor('!!window.__ui && !!window.__ui.game.scene.getScenes(true).find((s) => s.world)');
         await b.evaluate(PAGE);
+        // The looks have no URL param: set as the dev console's lever sets it.
+        if (look) await b.evaluate(`window.__pilot.scene().light.look = '${look}'`);
         if (tests) await b.evaluate('window.__pilot.scene().light.tests = true');
         if (dark) await b.evaluate('window.__pilot.scene().light.lamps = false');
         await b.evaluate('new Promise((r) => setTimeout(r, 3000))');
       };
-      await start('', false);
+      await start('&quality=off', false);
       const gpu = await b.evaluate(`(() => { const gl = window.__ui.game.renderer.gl; const e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()`);
       real = !/swiftshader|llvmpipe|software/i.test(gpu);
       if (wantReal && !real) return;
@@ -711,7 +716,7 @@ if (wanted('cost')) {
           ['the moon and every lamp', '&sun=night', false, false],
         ];
         for (const [name, sun, tests, dark] of rows) {
-          await start(`&light=${look}${sun}`, tests, dark);
+          await start(sun, tests, dark, look);
           // The bot has wrecked the vehicles by the end of the stretch, and their headlights with them: the lamps'
           // row is also measured at its start, with every vehicle still driving.
           if (name === 'the moon and every lamp') {

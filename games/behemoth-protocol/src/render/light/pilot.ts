@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { createOpenLayer, LONGEST_SHADOW, type OpenFrame, type OpenLayer, type OpenLight } from '@html-games/light/webgl';
 import { sunFromUrl, type BattleLayout, type LightLook, type TimeOfDay } from '../../config';
+import { lightQuality } from '../lightSwitch';
 import { BIOME_IDS } from '../../content/biomes';
 import { LIGHT } from '../../content/tuning';
 import { sightRadius } from '../../sim/conditions';
@@ -16,10 +17,11 @@ import { BattleLights, beamLines, headlights, lampLights, sunOf, testLights, tim
 import { ADDED_DEPTH, LIGHT_DEPTH, litDepth } from './order';
 
 /**
- * The dynamic light pilot (SPEC §11.5; docs/features/12-rendering.md "The light pilot"), behind
- * `?light` and loaded only then (main.ts). Phaser goes on drawing the colours on its own canvas,
- * as ever; the shared light package's open layer works the light in a WebGL2 context of its own,
- * on a canvas that is never shown. Each frame a battle:
+ * The dynamic light (SPEC §11.5; docs/features/12-rendering.md "The light pilot"), on by default
+ * and loaded at the page's quality, full or low, never at off (main.ts, render/lightSwitch.ts).
+ * Phaser goes on drawing the colours on its own canvas, as ever; the shared light package's open
+ * layer works the light in a WebGL2 context of its own, on a canvas that is never shown. Each frame
+ * a battle:
  *
  * 1. builds one picture of heights for the field, a game pixel a pixel: the ground and what the
  *    terrain stands on it, kept from the frame before and brought up to date where it changed, and
@@ -110,8 +112,8 @@ export class LightPilot {
     /** The layer's own canvas (never shown), which holds the light picture after each frame. */
     readonly canvas: HTMLCanvasElement,
     readonly layer: OpenLayer,
-    /** Soft, or one of the two kept to compare it with: switched live by the dev console. */
-    public look: LightLook,
+    /** Soft, the game's, or one of the two kept to compare it with: switched live by the dev console. */
+    public look: LightLook = 'soft',
   ) {}
 
   /** A battle's light, for the scene that draws it. */
@@ -138,6 +140,11 @@ export class LightPilot {
       }
     }
     this.rocks(textures);
+  }
+
+  /** The boot's textures whose pictures `swap` takes (the terrain's sheets, made with a battle, are not among them). */
+  bootKeys(): string[] {
+    return [...this.set.keys()].filter((key) => key !== LIT_ROCKS);
   }
 
   /** Lit pictures over the frames of one texture that has been made, each where the old frame of its name and size is. */
@@ -281,11 +288,11 @@ export class LightPilot {
   }
 }
 
-/** The pilot, or null where there is no WebGL2: the game then draws as it always has, old pictures and all. */
-export function makeLight(look: LightLook): LightPilot | null {
+/** The pilot, in the soft look, or null where there is no WebGL2: the page is then at off, and draws as the game did before the light. */
+export function makeLight(): LightPilot | null {
   const canvas = document.createElement('canvas');
   const layer = createOpenLayer(canvas);
-  return layer && new LightPilot(canvas, layer, look);
+  return layer && new LightPilot(canvas, layer);
 }
 
 /** What the pilot tells a frame's build of a thing Phaser draws. */
@@ -518,9 +525,11 @@ export class BattleLight {
     return (on.level[(j + on.y) * on.w + i + on.x]! / FULL) * LIGHT.top;
   }
 
-  /** The layer works the light for the height picture at (x0, y0). */
-  private light(x0: number, y0: number, world: World): void {
+  /** The layer works the light for the height picture at (x0, y0) (public for the tests: `last` is what it was handed). */
+  light(x0: number, y0: number, world: World): void {
     const b = world.behemoth;
+    // How many lights throw shadows at the page's quality: low keeps the look and the lights, and lets fewer throw them.
+    const casters = lightQuality() === 'low' ? LIGHT.lowCasters : LIGHT.casters;
     const placed: OpenLight[] = [...this.lights.lights(), ...(this.tests ? testLights(viewX(b.x, b.y), viewY(b.x)) : [])];
     // Each light's own height is over whatever it stands on (a flash over its barrel), or that would shade it all.
     for (const l of placed) l.z += this.heightAt(x0, y0, l.x, l.y);
@@ -532,7 +541,7 @@ export class BattleLight {
       const sight = sightRadius(world);
       const lamps = lampLights(b, sight);
       // The headlights throw shadows only while the cap has room after everything else that does.
-      lamps.push(...headlights(world.enemies, b, sight, LIGHT.casters - [...placed, ...lines, ...lamps].filter((l) => l.shadows).length));
+      lamps.push(...headlights(world.enemies, b, sight, casters - [...placed, ...lines, ...lamps].filter((l) => l.shadows).length));
       for (const l of lamps) l.z += this.groundAt(x0, y0, l.x, l.y);
       placed.push(...lamps);
     }
@@ -545,7 +554,7 @@ export class BattleLight {
       sun: sunOf(this.time),
       lights: placed,
       lines,
-      casters: LIGHT.casters,
+      casters,
       least: LIGHT.least,
       steps: LIGHT.steps,
       shadow: LIGHT.shadow,

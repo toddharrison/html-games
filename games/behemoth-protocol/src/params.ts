@@ -77,6 +77,13 @@ const named = (table: Record<string, { name: string }>): Option[] => Object.entr
  */
 export const LIGHT_LOOKS = ['soft', 'stepped', 'smooth'] as const;
 
+/**
+ * How much light is worked (SPEC §11.5 "Slow machines and old browsers"): `full`, everything;
+ * `low`, the same look and the same lights, fewer of them throwing shadows (`LIGHT.lowCasters`);
+ * `off`, none worked. Off is what a browser without WebGL2 gets by itself.
+ */
+export const QUALITIES = ['full', 'low', 'off'] as const;
+
 /** In the builder's order within each group. */
 export const PARAM_DEFS: readonly ParamDef[] = [
   // Start: where the practice run opens (one of these, or the opening battle).
@@ -111,8 +118,8 @@ export const PARAM_DEFS: readonly ParamDef[] = [
   { key: 'approach', group: 'ground', label: 'Approach', help: "Every battle on that approach (none: the biome's own mix).", practice: true, input: { kind: 'select', options: () => [['none', 'none (biome mix)'], ...named(APPROACHES)] } },
   { key: 'look', group: 'ground', label: 'Look', help: "Every battle's look (season); one the biome lacks is ignored. Cosmetic.", practice: false, input: { kind: 'select', options: () => BIOME_IDS.flatMap((b) => LOOKS[b].map((l): Option => [l.id, `${l.name} (${b})`])) } },
   { key: 'condition', group: 'ground', label: 'Weather', help: 'Every battle in that condition.', practice: true, input: { kind: 'select', options: () => [['none', 'clear'], ...ids(CONDITIONS)] } },
-  { key: 'light', group: 'ground', label: 'Light', help: "The dynamic light pilot (off by default): the battle drawn in the lit pictures under the shared light package's sun, moon, and battle lights, in the soft look (smooth light a game pixel at a time, as chunky as the art); stepped (in steps, hard shadows) and smooth (three times finer than the art) are kept to compare it with. Every picture a battle draws is lit, in every biome; the dev console's Light section switches it live. Needs WebGL2: without it the game draws as it always has.", practice: true, input: { kind: 'select', options: () => LIGHT_LOOKS.map((look): Option => [look, look]) } },
-  { key: 'sun', group: 'ground', label: 'Time of day', help: "With the light on: where the sun stands. Default: a clear battle's is drawn from its seed among morning, noon, and afternoon; a night battle's is night (moonlight).", practice: true, input: { kind: 'select', options: () => ids(LIGHT.sun) } },
+  { key: 'sun', group: 'ground', label: 'Time of day', help: "With the light worked (quality full or low): where the sun stands. Default: a clear battle's is drawn from its seed among morning, noon, and afternoon; a night battle's is night (moonlight).", practice: true, input: { kind: 'select', options: () => ids(LIGHT.sun) } },
+  { key: 'quality', group: 'ground', label: 'Light quality', help: "How much light is worked: full (the battle under the light, every light it has), low (the same look and the same lights, fewer of them throwing shadows), or off (the game as it was drawn before the light: the old pictures, the night's veil, a storm's haze). Default: full; a browser without WebGL2 is at off by itself. The whole visit plays at it; the dev console's Light section changes it.", practice: false, input: { kind: 'select', options: () => QUALITIES.map((q): Option => [q, q]) } },
 
   { key: 'doctrine', group: 'enemy', label: 'Doctrine', help: "The defenders' doctrine (their mix, and how they split posts and waves).", practice: true, input: { kind: 'select', options: () => named(DOCTRINES) } },
   { key: 'mix', group: 'enemy', label: 'Mix', help: "Every battle's enemy mix (relative odds), replacing the doctrine's.", practice: true, input: { kind: 'widget', widget: 'mix' } },

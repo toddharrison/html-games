@@ -1,73 +1,117 @@
 import { describe, expect, it } from 'vitest';
-import { lightFromUrl, sunFromUrl } from '../../src/config';
+import * as config from '../../src/config';
+import { qualityFromUrl, sunFromUrl } from '../../src/config';
 import { LIGHT } from '../../src/content/tuning';
 import { put, toQuery } from '../../src/dev/scenario';
-import { LIGHT_LOOKS, paramDef, PRACTICE_KEYS } from '../../src/params';
+import { paramDef, PRACTICE_KEYS, QUALITIES } from '../../src/params';
+import configSource from '../../src/config.ts?raw';
 
-/** `?light` and `?sun` (the dynamic light pilot, SPEC §11.5): what the page's URL asks for, and what the mission builder offers. */
+/** The light's params (SPEC §11.5): `?quality` and `?sun`, and `?light`, which is gone. What the page's URL asks for, and what the mission builder offers. */
 
 const q = (s: string) => new URLSearchParams(s);
+/** Would the page with this query be a practice run (`PRACTICE`, config.ts)? */
+const practice = (s: string) => PRACTICE_KEYS.some((k) => q(s).has(k));
 
-describe('?light', () => {
-  it('is off without the param: nothing of the pilot is asked for', () => {
-    expect(lightFromUrl(q(''))).toBeNull();
-    expect(lightFromUrl(q('seed=4&look=spring&sun=noon'))).toBeNull();
+describe('?quality', () => {
+  it('with no param the light is on at full', () => {
+    expect(qualityFromUrl(q(''))).toBe('full');
+    expect(qualityFromUrl(q('seed=11&biome=temperate&look=spring'))).toBe('full');
   });
 
-  it("bare or `soft` is the soft look, the game's; `stepped` and `smooth` are the two kept to compare it with", () => {
-    expect(lightFromUrl(q('light'))).toBe('soft');
-    expect(lightFromUrl(q('light='))).toBe('soft');
-    expect(lightFromUrl(q('light=soft'))).toBe('soft');
-    expect(lightFromUrl(q('light=stepped'))).toBe('stepped');
-    expect(lightFromUrl(q('light=smooth'))).toBe('smooth');
-    expect(LIGHT_LOOKS[0]).toBe('soft');
+  it('full, low, and off give those', () => {
+    expect(QUALITIES).toEqual(['full', 'low', 'off']);
+    for (const quality of QUALITIES) expect(qualityFromUrl(q(`quality=${quality}`))).toBe(quality);
+    expect(qualityFromUrl(q('seed=11&quality=low&sun=noon'))).toBe('low');
   });
 
-  it('a value it does not know still turns the light on, in the soft look', () => {
-    expect(lightFromUrl(q('light=hard'))).toBe('soft');
-    expect(lightFromUrl(q('light=SMOOTH'))).toBe('soft');
-    expect(lightFromUrl(q('light=0'))).toBe('soft');
-    expect(lightFromUrl(q('light=constructor'))).toBe('soft');
+  it('bare, empty, or a value it does not know is full', () => {
+    for (const s of ['quality', 'quality=', 'quality=high', 'quality=OFF', 'quality=0', 'quality=constructor', 'quality=soft']) expect(qualityFromUrl(q(s)), s).toBe('full');
+  });
+
+  it('is not a practice param: alone it opens the title, and the whole visit plays at it', () => {
+    expect(PRACTICE_KEYS).not.toContain('quality');
+    expect(practice('quality=low')).toBe(false);
+    expect(practice('quality=off&seed=11')).toBe(true);
+  });
+});
+
+describe('?light is gone', () => {
+  /** Every parser of the page's URL in config.ts, by name. */
+  const parsers = Object.entries(config as Record<string, unknown>).filter((e): e is [string, (p: URLSearchParams) => unknown] => e[0].endsWith('FromUrl') && typeof e[1] === 'function');
+  const links = ['', 'seed=11&biome=temperate&look=spring&laser=near&jeep=alone&spawn=lightTank:2,infantry:3', 'seed=11&biome=temperate&look=spring&approach=river&sun=morning', 'quality=low', 'seed=4&condition=night&quality=off'];
+
+  it('nothing reads it, and the builder offers it no more', () => {
+    expect(paramDef('light')).toBeUndefined();
+    expect(configSource).not.toMatch(/(get|has)\('light'\)/);
+    expect('lightFromUrl' in config).toBe(false);
+  });
+
+  it('bare, with any value, alone or with other params, the setup a URL gives is the same with it as without', () => {
+    expect(parsers.length).toBeGreaterThan(40);
+    for (const link of links) {
+      for (const light of ['light', 'light=', 'light=soft', 'light=stepped', 'light=smooth', 'light=off', 'light=1']) {
+        const withIt = [light, link].filter(Boolean).join('&');
+        for (const [name, read] of parsers) expect(read(q(withIt)), `${name}: ?${withIt}`).toEqual(read(q(link)));
+        expect(practice(withIt), `?${withIt}`).toBe(practice(link));
+      }
+    }
+  });
+
+  it('is no longer a practice param: alone it opens the title; with a battle\'s params it is that battle', () => {
+    expect(PRACTICE_KEYS).not.toContain('light');
+    expect(practice('light')).toBe(false);
+    expect(practice('light=smooth')).toBe(false);
+    expect(practice('light&seed=11')).toBe(true);
+  });
+
+  it('a link the builder writes leaves it out', () => {
+    expect(toQuery(q('light&seed=11&sun=noon'))).toBe('?seed=11&sun=noon');
+    expect(toQuery(q('light=stepped&quality=low'))).toBe('?quality=low');
   });
 });
 
 describe('?sun', () => {
-  it('names a time of day in the light table', () => {
-    for (const time of ['morning', 'noon', 'afternoon', 'night'] as const) expect(sunFromUrl(q(`light&sun=${time}`))).toBe(time);
+  it('names a time of day in the light table, at full and at low', () => {
+    for (const time of ['morning', 'noon', 'afternoon', 'night'] as const) {
+      expect(sunFromUrl(q(`sun=${time}`))).toBe(time);
+      expect(sunFromUrl(q(`quality=low&sun=${time}`))).toBe(time);
+    }
     expect(Object.keys(LIGHT.sun)).toEqual(['morning', 'noon', 'afternoon', 'night']);
   });
 
   it("is the battle's own without the param, bare, or with a value it does not know", () => {
-    expect(sunFromUrl(q('light'))).toBeNull();
-    expect(sunFromUrl(q('light&sun'))).toBeNull();
-    expect(sunFromUrl(q('light&sun=dusk'))).toBeNull();
-    expect(sunFromUrl(q('light&sun=Noon'))).toBeNull();
+    expect(sunFromUrl(q(''))).toBeNull();
+    expect(sunFromUrl(q('sun'))).toBeNull();
+    expect(sunFromUrl(q('sun=dusk'))).toBeNull();
+    expect(sunFromUrl(q('sun=Noon'))).toBeNull();
     // A name every object has is no time of day.
-    expect(sunFromUrl(q('light&sun=constructor'))).toBeNull();
-    expect(sunFromUrl(q('light&sun=toString'))).toBeNull();
+    expect(sunFromUrl(q('sun=constructor'))).toBeNull();
+    expect(sunFromUrl(q('sun=toString'))).toBeNull();
   });
 });
 
 describe('the mission builder', () => {
-  it('offers both under Ground and weather, as practice params', () => {
-    for (const key of ['light', 'sun']) {
-      expect(paramDef(key)?.group).toBe('ground');
-      expect(PRACTICE_KEYS).toContain(key);
-    }
+  it('offers both under Ground and weather: the time of day a practice param, the quality not', () => {
+    for (const key of ['quality', 'sun']) expect(paramDef(key)?.group).toBe('ground');
+    expect(paramDef('sun')!.practice).toBe(true);
+    expect(paramDef('quality')!.practice).toBe(false);
   });
 
-  it("offers the three looks and the table's times of day, and launches with them", () => {
-    const light = paramDef('light')!.input;
+  it("offers the three qualities and the table's times of day, and launches with the ones picked", () => {
+    const quality = paramDef('quality')!.input;
     const sun = paramDef('sun')!.input;
-    if (light.kind !== 'select' || sun.kind !== 'select') throw new Error('?light and ?sun are selects');
-    expect(light.options().map(([id]) => id)).toEqual(['soft', 'stepped', 'smooth']);
+    if (quality.kind !== 'select' || sun.kind !== 'select') throw new Error('?quality and ?sun are selects');
+    expect(quality.options().map(([id]) => id)).toEqual(['full', 'low', 'off']);
     expect(sun.options().map(([id]) => id)).toEqual(Object.keys(LIGHT.sun));
-    const p = new URLSearchParams('seed=11');
-    put(p, 'light', 'smooth');
+    const p = q('seed=11');
+    put(p, 'quality', 'low');
     put(p, 'sun', 'night');
-    expect(lightFromUrl(new URLSearchParams(toQuery(p)))).toBe('smooth');
-    expect(sunFromUrl(new URLSearchParams(toQuery(p)))).toBe('night');
-    put(p, 'light', '');
-    expect(lightFromUrl(new URLSearchParams(toQuery(p)))).toBeNull();
+    const launched = q(toQuery(p));
+    expect(qualityFromUrl(launched)).toBe('low');
+    expect(sunFromUrl(launched)).toBe('night');
+    put(p, 'quality', 'off');
+    expect(qualityFromUrl(q(toQuery(p)))).toBe('off');
+    put(p, 'quality', '');
+    expect(qualityFromUrl(q(toQuery(p)))).toBe('full');
   });
 });

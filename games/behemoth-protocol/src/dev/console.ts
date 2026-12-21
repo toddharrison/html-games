@@ -18,9 +18,10 @@ import { MATERIALS } from '../content/terrain';
 import { TRAILER_MODULES } from '../content/trailer';
 import { GRADES, TRACKS } from '../content/upgrades';
 import { WEAPONS, type WeaponId } from '../content/weapons';
-import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, parseApcLoad, type SapperSetup, type TimeOfDay } from '../config';
+import { DEV_ENABLED, devSwitchesFromUrl, lookFromUrl, parseApcLoad, qualityFromUrl, type Quality, type SapperSetup, type TimeOfDay } from '../config';
 import { MissionBuilder } from './builder';
-import { LIGHT_LOOKS } from '../params';
+import { LIGHT_LOOKS, QUALITIES } from '../params';
+import { lightQuality, setLightQuality } from '../render/lightSwitch';
 import { botDriving, setBot } from '../input/botSwitch';
 import { lookFor } from '../render/looks';
 import { applyHit, component, damageComponent, damageTreads, deckId, igniteReactor } from '../sim/behemoth';
@@ -650,8 +651,9 @@ export class DevConsole {
     );
   }
 
-  /** The light pilot's levers (`?light`, SPEC §11.5): the time of day, the look, eight test lights, and the lamps by night (the hull's spotlights, the vehicles' headlights). Its numbers are the Tweaks' `LIGHT` table. */
+  /** The light's levers (SPEC §11.5): its quality, the time of day, the look, eight test lights, and the lamps by night (the hull's spotlights, the vehicles' headlights). Its numbers are the Tweaks' `LIGHT` table. */
   private lightSection(): HTMLElement {
+    const qualities = QUALITIES.map((q) => button(q, () => this.quality(q)));
     const times = (Object.keys(TUNING.LIGHT.sun) as TimeOfDay[]).map((time) => button(time, this.act((d) => d.light && (d.light.time = time))));
     const looks = LIGHT_LOOKS.map((look) => button(look, this.act((d) => d.light && (d.light.look = look))));
     const tests = checkbox('Eight test lights', (on) => this.act((d) => d.light && (d.light.tests = on))());
@@ -659,19 +661,42 @@ export class DevConsole {
     const state = h('div', { class: 'hint' });
     this.syncs.push(() => {
       const light = this.battle()?.light;
+      qualities.forEach((btn) => btn.classList.toggle('on', btn.textContent === lightQuality()));
       times.forEach((btn) => btn.classList.toggle('on', btn.textContent === light?.time));
       looks.forEach((btn) => btn.classList.toggle('on', btn.textContent === light?.look));
       if (light) tests.box.checked = light.tests;
       if (light) lamps.box.checked = light.lamps;
-      state.textContent = light
-        ? "The sun's arc (how high it stands at noon, and how far along it each time of day is), what each of the battle's lights adds of its own colour, the spotlights' and the headlights' reach, spread, strength, and colour (lamps, headlights), steps, shadow, and the least light are LIGHT in Tweaks below: they show as you change them. Soft is the game's look; stepped and smooth are for comparison."
-        : 'Off: launch with ?light (the mission builder, Ground and weather). Without WebGL2 it stays off.';
+      state.textContent = lightQuality() !== 'off'
+        ? `Full and low change at once (low: no more than ${TUNING.LIGHT.lowCasters} lights throw shadows, for ${TUNING.LIGHT.casters}); off reloads the page at off. The sun's arc (how high it stands at noon, and how far along it each time of day is), what each of the battle's lights adds of its own colour, the spotlights' and the headlights' reach, spread, strength, and colour (lamps, headlights), steps, shadow, and the least light are LIGHT in Tweaks below: they show as you change them. Soft is the game's look; stepped and smooth are for comparison.`
+        : qualityFromUrl() === 'off'
+          ? 'Off: the game as it was drawn before the light (the old pictures, the veil, the haze). Full or low reloads the page at that quality.'
+          : 'Off: this browser has no WebGL2, so the light cannot be worked.';
     });
     return section(
       'Light (live)',
       true,
-      this.battleFields(row('Time of day', ...times), row('Look', ...looks), row(tests.el, 'round the hull, each throwing shadows'), row(lamps.el, "the hull's three and each vehicle's pair, by night"), state),
+      this.battleFields(row('Quality', ...qualities), row('Time of day', ...times), row('Look', ...looks), row(tests.el, 'round the hull, each throwing shadows'), row(lamps.el, "the hull's three and each vehicle's pair, by night"), state),
     );
+  }
+
+  /**
+   * The quality lever: full and low change live; off, or back from it, reloads the page at that
+   * quality (off draws the old pictures, which the boot gave up to the lit ones). Without WebGL2
+   * the page stays at off.
+   */
+  private quality(q: Quality): void {
+    const now = lightQuality();
+    if (q === now) return;
+    if (q !== 'off' && now !== 'off') {
+      setLightQuality(q);
+      this.tick();
+      return;
+    }
+    if (now === 'off' && qualityFromUrl() !== 'off') return;
+    const p = new URLSearchParams(window.location.search);
+    if (q === 'full') p.delete('quality');
+    else p.set('quality', q);
+    window.location.search = p.toString();
   }
 
   /** The mission builder (every URL param, `builder.ts`), made the first time it's opened. */

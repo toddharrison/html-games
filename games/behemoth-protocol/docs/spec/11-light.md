@@ -1,6 +1,6 @@
 # 11.5 Light
 
-Part of the design spec; the index is [SPEC.md](../SPEC.md). The user's request (Dec 20, 2026): "revamp the graphics... incorporate our light library to make the lighting in the game dynamic. remove the shading on the existing sprites. add heightmaps. fix the laser tower so that it is viewed from above but the shadow is cast on the ground by the lighting source. allow things like explosions and lasers to cast shadow." The decisions are logged in §15 "Dynamic light (Dec 20)"; what is still open is §16 Q80. **Being built in stages** (docs/TODO.md "Graphics: dynamic light"); until a stage lands, the game is drawn as §11.1–11.3 say.
+Part of the design spec; the index is [SPEC.md](../SPEC.md). The user's request (Dec 20, 2026): "revamp the graphics... incorporate our light library to make the lighting in the game dynamic. remove the shading on the existing sprites. add heightmaps. fix the laser tower so that it is viewed from above but the shadow is cast on the ground by the lighting source. allow things like explosions and lasers to cast shadow." The decisions are logged in §15 "Dynamic light (Dec 20)"; what is still open is §16 Q80 to Q84. **Being built in stages** (docs/TODO.md "Graphics: dynamic light"); until a stage lands, the game is drawn as §11.1–11.3 say.
 
 ## The rule
 **Nothing in the art is light painted by hand. Every picture is a colour and a height, and the light does the rest.** A sprite or a ground tile says what colour each pixel is and how high it stands; the highlights, the dark sides, and the shadows on the ground come from the lights in the battle, so they move when the lights do.
@@ -41,6 +41,23 @@ The depot, the HUD's schematic, the map's icons, the title, and the service reco
 - A quality setting (a URL param and the dev console until there is a settings screen): full, low (fewer lights that throw shadows), off.
 - **Off, and any browser without WebGL2:** every picture is lit once at boot by a fixed sun, much as the art looked before. The game plays the same.
 - A frame budget is measured before release on the user's own machines (which one sets the target: Q80).
+
+## Stage 3's calls
+*(Mine, Dec 21, taken so stage 3 could be built in one run; each holds until the user says otherwise: §16 Q84.)*
+- **Everything is the picture's only.** No light changes who sees what: a searchlight on the hull, a lit street, a headlight, and a lit window change no rule of sight (Q81, Q82).
+- **Lamps are on by night only** (a night battle), not in a storm: the hull's spotlights, headlights, streetlights, lit buildings, searchlights.
+- **Night:** the veil is not drawn. Its strength stays a tuning number, 0, that can be raised to see it back over the moonlight.
+- **Storms:** as a squall blows in the sun fades, the sky's own light rises, and shadows go soft and short, eased both ways; a storm is dimmer than a clear day. The haze and its sight hole stay as the weather's own body, over the light. Rain, snow, sand, and ash take the colour of what is alight near them. Lightning is a light at the strike and the white sheet is gone; its warning is unchanged.
+- **Smoke** dims the ground under it by day and glows with the fire in or under it. It need not throw a shadow from a blast or a lamp.
+- **The battle's lights** also take in every laser and energy beam of the hull's and the enemy's, and the EMP's pulse. The detonation is the biggest light in the game. A light that starts, ends, or loses its place among the strongest fades; it never pops.
+- **The Monolith carries three searchlights,** each on its own slow wander over the field ahead; inside their reach they find the hull and hold on it, a little behind its movement. **A wall's** stand where a tower or a gun position gives them a place, sweep the ground before the wall, swing to the hull within reach, and go out with what they stand on. Both are cooler and longer than the hull's lamps. A unit under the Monolith shows no lamps.
+- **Streetlights:** on industrial ground along every paved road; in temperate, arctic, and desert country only inside a settlement or a city; in the wasteland dead, with about one in twelve alight and flickering. Spaced so the pools along a street nearly meet, alternating sides. A paler warm than a window.
+- **Lit buildings:** the same buildings lit for a whole battle; out when damaged or destroyed.
+- **The traffic's headlights:** moving cars only; a parked car has none.
+- **Quality:** full, low, off. Off draws the battle's conditions as the game did before the light (the veil with its holes, the haze, the white sheet), with every picture lit once at boot. Off's fixed light and the outside screens' are the same one, from the upper left. Quality is not remembered between visits, and nothing but a missing WebGL2 chooses it for the player.
+- **`?light` is gone**; a link that has it plays as one without.
+- **The old pictures are deleted last,** at the user's word, after he has played the game with the light on.
+- **The map's icons are redrawn** (the user's, Dec 21: "redraw the map icons"; not one of mine): as colour and height like every other picture, keeping their view from the front and above, and shown lit once by the same fixed light as the other screens outside the battle. The event screen shows the same ones. Built after the once-lit pictures exist.
 
 ## Toward 1.0.0
 This is one of the things 1.0.0 waits for, not the whole of it (the user, Dec 20: "the graphics update alone won't get us there"). The last stage is a review of every screen, biome, condition, and unit under the light.

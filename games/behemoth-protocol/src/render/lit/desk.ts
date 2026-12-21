@@ -2,7 +2,6 @@ import type { DeskContent, DeskEntry, DeskFamily, DeskLamp, OldPicture } from '@
 import type { BiomeId } from '../../content/biomes';
 import { CHASSIS } from '../../content/chassis';
 import { LIGHT } from '../../content/tuning';
-import { lightFromUrl } from '../../config';
 import { sunOf } from '../light/lights';
 import { lookPalette, type Look } from '../looks';
 import { BH, ENEMY_ART, LASER_TOWER, TURRET_BARREL } from '../placeholder';
@@ -257,8 +256,8 @@ export function pictureDesk(biome: BiomeId, look: Look, lamp: DeskLampKind, scal
     least: LIGHT.least,
     shadow: LIGHT.shadow,
     steps: LIGHT.steps,
-    // The look a plain `?light` gives.
-    look: lightFromUrl(new URLSearchParams('light'))!,
+    // The game's look.
+    look: 'soft',
     lamp: lampOf(lamp),
     ground: [ground[0], ground[1], ground[2]],
     scale,

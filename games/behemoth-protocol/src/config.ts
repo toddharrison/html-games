@@ -67,7 +67,7 @@ import type { ApcLoad } from './sim/apc';
 import type { MonolithSetup } from './sim/monolith';
 import type { Strength } from './sim/sectorMap';
 import type { PracticeLoadout } from './sim/practice';
-import { LIGHT_LOOKS, PRACTICE_KEYS } from './params';
+import { LIGHT_LOOKS, PRACTICE_KEYS, QUALITIES } from './params';
 
 export interface Resolution {
   width: number;
@@ -168,24 +168,26 @@ export function conditionFromUrl(p: URLSearchParams = params): ConditionId | nul
   return c && c in CONDITIONS ? (c as ConditionId) : undefined;
 }
 
-/** One of the light's looks (`LIGHT_LOOKS`, params.ts). */
+/** One of the light's looks (`LIGHT_LOOKS`, params.ts): soft is the game's; the dev console switches to the other two to compare. */
 export type LightLook = (typeof LIGHT_LOOKS)[number];
 
+/** How much light is worked (`QUALITIES`, params.ts). */
+export type Quality = (typeof QUALITIES)[number];
+
 /**
- * The dynamic light pilot (SPEC §11.5; render/light/): `?light` turns it on in the soft look,
- * `?light=stepped` or `?light=smooth` in one of the two kept for comparison (any other value is
- * the soft look). Null without it: the
- * game draws as it always has, and none of the pilot is loaded.
+ * The light's quality the page is asked for (SPEC §11.5 "Slow machines and old browsers"):
+ * `?quality=full`, `low`, or `off`; full without it, or for a value it does not know. Not a
+ * practice param: the whole visit plays at it. What the page is at now (off without WebGL2, or as
+ * the dev console changed it) is `lightQuality()` (render/lightSwitch.ts), never this.
  */
-export function lightFromUrl(p: URLSearchParams = params): LightLook | null {
-  if (!p.has('light')) return null;
-  return LIGHT_LOOKS.find((look) => look === p.get('light')) ?? 'soft';
+export function qualityFromUrl(p: URLSearchParams = params): Quality {
+  return QUALITIES.find((q) => q === p.get('quality')) ?? 'full';
 }
 
 /** A time of day the light can be set to (`LIGHT.sun`): three by day, and night. */
 export type TimeOfDay = keyof typeof LIGHT.sun;
 
-/** With the light on, the time of day (`?sun=morning`, `noon`, `afternoon`, `night`); null for anything else: the battle's own. */
+/** With the light worked (full or low), the time of day (`?sun=morning`, `noon`, `afternoon`, `night`); null for anything else: the battle's own. */
 export function sunFromUrl(p: URLSearchParams = params): TimeOfDay | null {
   const s = p.get('sun');
   return s !== null && Object.hasOwn(LIGHT.sun, s) ? (s as TimeOfDay) : null;

@@ -8,6 +8,7 @@ import { keyLabel } from '../input/gamepad';
 import { WheelRows } from '../input/listScroll';
 import { padMenu } from '../input/padMenu';
 import { MONO } from '../render/monolithArt';
+import { outsideKey } from '../render/lightSwitch';
 import { hex, PAL } from '../render/palette';
 import { ENEMY_ART, PD_MOUNT } from '../render/placeholder';
 import { arsenalLine, commendationLine, groupLine, kindLine, lastFirst, PAGE_HEIGHTS, RECOGNITION_ROWS, recordFrame, ROW_H, rowsShown, SPRITE_W, totalsLine, trialLine } from '../render/recordLayout';
@@ -280,22 +281,25 @@ export class RecordScene extends Phaser.Scene {
   /**
    * A kind's sprite in the box at the left of its row, as it's drawn in battle (its body, turrets,
    * and point defense, unturned: nose to the right), shrunk by a whole factor if it's too big; the
-   * Monolith by its bow. Unseen, every part is filled flat dark: a silhouette.
+   * Monolith by its bow. Unseen, every part is filled flat dark: a silhouette. In the pictures kept
+   * for the screens outside the battle (`outsideKey`): a battle's own are lit pictures, flat with no
+   * light on them, and the title's attract battle has them in under the same keys.
    */
   private sprite(kind: RecordKind, x: number, y: number, seen: boolean): void {
     const boxH = ROW_H.kind;
     const parts: Phaser.GameObjects.Image[] = [];
+    const image = (px: number, py: number, key: string) => this.add.image(px, py, outsideKey(this.textures, key));
     if (kind === 'monolith') {
       // Its bow: the teeth, and the glacis with its lamps, the middle of it as wide as the box.
       const cut = (MONO.w - SPRITE_W) / 2;
-      parts.push(this.add.image(x - cut, y, 'mono_body').setOrigin(0, 0).setCrop(cut, 0, SPRITE_W, boxH - 1));
+      parts.push(image(x - cut, y, 'mono_body').setOrigin(0, 0).setCrop(cut, 0, SPRITE_W, boxH - 1));
       this.ui.push(parts[0]!);
     } else {
       const art = ENEMY_ART[kind];
       const def = ENEMIES[kind];
-      const at = (px: number, py: number, key: string, pivotX: number, w: number) => this.add.image(px, py, key).setOrigin(pivotX / w, 0.5);
+      const at = (px: number, py: number, key: string, pivotX: number, w: number) => image(px, py, key).setOrigin(pivotX / w, 0.5);
       // A trapdoor team shown up out of its pit, not as the lid it hides under.
-      parts.push(this.add.image(0, 0, art.lid?.open ?? art.body));
+      parts.push(image(0, 0, art.lid?.open ?? art.body));
       if (art.turret) parts.push(at(0, 0, art.turret.key, art.turret.pivotX, art.turret.w));
       (art.extra ?? []).forEach((t, k) => {
         const p = def.turrets?.[k]?.pivot ?? { x: 0, y: 0 };

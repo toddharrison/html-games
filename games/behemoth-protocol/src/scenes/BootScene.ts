@@ -24,7 +24,7 @@ import { CHASSIS } from '../content/chassis';
 import { hullArt } from '../render/hulls';
 import { generatePlaceholderArt } from '../render/placeholder';
 import { generatePixelFont } from '../render/pixelFont';
-import { lightPilot } from '../render/lightSwitch';
+import { keepOutside, lightPilot } from '../render/lightSwitch';
 import { openDepot } from '../sim/depot';
 import { applyWear, practiceRun, practiceTrial } from '../sim/practice';
 import { enterMapNode, summarizeRun, type RunState } from '../sim/run';
@@ -48,8 +48,12 @@ export class BootScene extends Phaser.Scene {
     generatePlaceholderArt(this);
     // Each hull's own textures.
     for (const c of Object.values(CHASSIS)) hullArt(c.id).textures(this);
-    // Under the light (`?light`), the lit pictures take the old ones' places.
-    lightPilot()?.swap(this.textures);
+    // Under the light (quality full or low), the lit pictures take the old ones' places; the screens outside the battle keep copies of the old first.
+    const pilot = lightPilot();
+    if (pilot) {
+      keepOutside(this.textures, pilot.bootKeys());
+      pilot.swap(this.textures);
+    }
     generatePixelFont(this);
     applySavedMute(this.sound);
     if (TERRAIN_PREVIEW) {

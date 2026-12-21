@@ -1296,6 +1296,13 @@ export const LIGHT = {
   /** How many of the battle's lights throw shadows at once (the strongest); the rest glow without. */
   casters: 8,
   /**
+   * At the light's quality low (`?quality=low`), how many throw shadows: the same lights, the same
+   * look, fewer shadows, which are most of the light's cost on the GPU (stage 1's measure: 0.18 ms
+   * a frame with the sun alone, 1.1 with eight lights throwing them). 3 leaves the hull's three
+   * spotlights theirs by night; the headlights then throw none. A first guess.
+   */
+  lowCasters: 3,
+  /**
    * The tallest anything may stand, in game pixels over the lowest the ground goes: a picture that
    * says more is cut off there. 64 holds a city block of a dozen storeys (about 50) and the
    * Monolith's deck with room over them; nothing taller would show for it, since a shadow is cut at
@@ -1305,7 +1312,7 @@ export const LIGHT = {
    * a 255th (a quarter of a pixel).
    */
   top: 64,
-  /** Under the light, how dark the night condition's veil is drawn (0.8 without): the moon does part of its work. */
+  /** With the light worked (quality full or low), how dark the night condition's veil is drawn (0.8 at off): the moon does part of its work. */
   veil: 0.5,
   /**
    * The sun's one arc through the sky (the user's call, Dec 20, 2026), and the moon's: it rises on

@@ -81,6 +81,10 @@ export const MADE_ELSEWHERE: Readonly<Record<string, { readonly makes: string; r
     makes: '`font_pixel`: the font',
     why: 'letters, over the light and outside the battle',
   },
+  'render/lightSwitch.ts': {
+    makes: '`<key>~outside`: a copy of each boot texture the lit pictures take, made before they take it, for the screens outside the battle',
+    why: 'outside the battle (the service record draws them)',
+  },
   'render/light/pilot.ts': {
     makes: '`light_picture` (the light itself) and `lit_rocks` (the rock family’s own sheet)',
     why: 'the light’s own',

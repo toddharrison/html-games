@@ -7,7 +7,7 @@ import { sightRadius } from '../sim/conditions';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
 import { pose, type Interp } from './interp';
-import { lightPilot } from './lightSwitch';
+import { lightQuality } from './lightSwitch';
 import { viewX, viewY } from '../viewTransform';
 
 /**
@@ -142,8 +142,8 @@ export class WeatherView {
     const rt = this.rt;
     rt.clear();
     if (this.id === 'night') {
-      // Under the light pilot (`?light`) the moon makes part of the dark, and the veil is thinner by that much.
-      rt.fill(NIGHT.color, lightPilot() ? LIGHT.veil : NIGHT.alpha);
+      // With the light worked (quality full or low) the moon makes part of the dark, and the veil is thinner by that much.
+      rt.fill(NIGHT.color, lightQuality() !== 'off' ? LIGHT.veil : NIGHT.alpha);
       if (sight !== null && !b.destroyed) lights.push({ ...local(bp.x, bp.y), r: sight * 1.3, a: 1 });
       for (const e of w.enemies) {
         // A unit that just fired glows where it stands, fading as it slips back into the dark.
